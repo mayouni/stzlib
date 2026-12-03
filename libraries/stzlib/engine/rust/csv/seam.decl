@@ -1,0 +1,17 @@
+# stz_csv -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_csv.zig's Reg table (stzlib 9f08c4dec).
+#
+# A parsed text crosses as a handle: parse answers the null handle 0 for the empty text, and every query takes 0 as
+# "no document" and answers its neutral value, as the Zig bridge's getH does; a destroyed document's handle, or a
+# number that is no handle, is refused. A text and a separator are read as bytes (gs/gss); a row and a column are
+# usize counted from 0 (@intFromFloat into usize). dump answers a list and is written by hand (native.rs).
+#
+# name                        function                                                  answer
+stzenginecsvparse             csv::parse(bytes, bytes)                                  -> optional<csv::Csv>?
+stzenginecsvfree              csv::free(release<csv::Csv>)                              -> none
+stzenginecsvrowcount          csv::row_count(nullable<csv::Csv>)                        -> usize
+stzenginecsvcolcount          csv::col_count(nullable<csv::Csv>, usize)                 -> usize
+stzenginecsvgetcell           csv::get_cell(nullable<csv::Csv>, usize, usize)           -> bytes
+stzenginecsvdump              native::dump!
+stzenginecsvisvalid           csv::is_valid(bytes, bytes)                               -> i32?
+stzenginecsvtostring          csv::to_string(nullable<csv::Csv>)                        -> bytes

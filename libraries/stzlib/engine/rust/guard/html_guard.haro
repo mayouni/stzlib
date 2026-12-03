@@ -1,0 +1,514 @@
+# html_guard.haro -- the frozen host guard of the html group, on haro.exe
+#
+# WHAT THIS IS. The 20 names a stz_html library registers, called as stzHtml.ring, stzTwinCoverage.ring and
+# stzStringEncoder.haro call them, and compared with values fixed BEFORE either library ran: read from
+# engine/src/html.zig, html_dom.zig and ring_bridge_html.zig at stzlib 9f08c4dec (their 21 test blocks among them),
+# from Zig 0.15.2's std.unicode.utf8Encode, which decode writes a code point with, and computed by hand. The October
+# proof of concept ported this group too; nothing here is taken from its answers.
+#
+# The contract as html.zig writes it: encode and encodeattribute write & < > " ' as &amp; &lt; &gt; &quot; &#39;;
+# decode reads those, &apos; and &nbsp; (a plain space), and numeric entities up to U+10FFFF, a surrogate as ?, and
+# keeps anything else as written; striptags drops everything from a < to the next >; neutralizebidi writes U+202A to
+# U+202E as the markers [U+202A] to [U+202E] and leaves every other byte.
+#
+# The contract as html_dom.zig writes it: parse answers a document, or the null handle 0 for an empty text; the
+# elements are one flat list in document order, places counted from 1; a tag and an attribute's name are matched with
+# the case of the letters set aside, an id and a class as written; an element ends at the FIRST closing tag of its
+# name; a closing tag lowers the depth whatever its name; a void or self-closing element, and a script or style,
+# keep their parent's depth; a script or style body is left out of every text, and the parser still reads a < inside
+# it as a tag; classpairs answers [tag, rank among the elements of that tag] for each element of a class. A document
+# that is not there (the null handle 0) answers 0, -1 for childrencount, an empty text, or an empty list.
+#
+#   4  handles and the input rule, each case in a child process (html_refusal.haro): the null handle 0, and Haro's
+#      empty value, are "no document"; a freed document's handle, a number that is no handle, and a value no
+#      parameter can hold are refused; a second free releases nothing
+#   5  a text, an attribute and a tag name longer than the Zig bridge's buffers (65,536, 4,096 and 256 bytes) are
+#      answered whole
+#
+# THE LAW. This file and html_refusal.haro are FROZEN at their first commit (stzlib-rust batch 4, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_HTML_DLL=<library under test> haro html_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 145 -- 20 for the seam, 125 in scenes 1 to 5.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 145
+$tDll = SysGet("STZ_HTML_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_HTML_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "html guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 4, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the text transforms", 1)
+Scene("2. the test blocks of html_dom.zig", 2)
+Scene("3. the parser, as html_dom.zig writes it", 3)
+Scene("4. handles and the input rule", 4)
+Scene("5. texts, attributes and tags longer than the Zig bridge's buffers", 5)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "html guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneTransforms()
+		elseif nWhich = 2
+			SceneZigTests()
+		elseif nWhich = 3
+			SceneQuirks()
+		elseif nWhich = 4
+			SceneRefusals()
+		else
+			SceneLong()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "html_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "html") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# the pairs classpairs answers, written tag:rank and joined by commas
+func Pairs(vL)
+	tOut = ""
+	nN = Len(vL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		vP = vL[k]
+		tOut = tOut + String(vP[1]) + ":" + String(vP[2])
+	end
+	return tOut
+end
+
+# ---- scene 0: the seam (20) ------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. The document:
+# <ul id="u"><li class="x">a</li><li>b</li></ul> -- three elements: ul (1), li (2), li (3).
+
+func SceneSeam
+	tB = Char(226) + Char(128)
+	try
+		Chk("stzenginehtmlencode answers &lt;a&gt;", stzenginehtmlencode("<a>"), "&lt;a&gt;")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlencode raised: " + e
+	end
+	try
+		Chk("stzenginehtmlneutralizebidi answers a[U+202E]b", stzenginehtmlneutralizebidi("a" + tB + Char(174) + "b"), "a[U+202E]b")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlneutralizebidi raised: " + e
+	end
+	try
+		Chk("stzenginehtmldecode answers <a>", stzenginehtmldecode("&lt;a&gt;"), "<a>")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmldecode raised: " + e
+	end
+	try
+		Chk("stzenginehtmlstriptags answers x", stzenginehtmlstriptags("<b>x</b>"), "x")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlstriptags raised: " + e
+	end
+	try
+		Chk("stzenginehtmlencodeattribute answers a&quot;b", stzenginehtmlencodeattribute("a" + $tQ + "b"), "a&quot;b")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlencodeattribute raised: " + e
+	end
+	xH = 0
+	try
+		xH = stzenginehtmlparse("<ul id=" + $tQ + "u" + $tQ + "><li class=" + $tQ + "x" + $tQ + ">a</li><li>b</li></ul>")
+		bLive = xH > 0
+		Chk("stzenginehtmlparse answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlparse raised: " + e
+	end
+	try
+		Chk("stzenginehtmlcount answers 3", stzenginehtmlcount(xH), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlcount raised: " + e
+	end
+	try
+		Chk("stzenginehtmlcountbytag answers 2 li", stzenginehtmlcountbytag(xH, "li"), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlcountbytag raised: " + e
+	end
+	try
+		Chk("stzenginehtmltextoftag answers b for the second li", stzenginehtmltextoftag(xH, "li", 2), "b")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmltextoftag raised: " + e
+	end
+	try
+		Chk("stzenginehtmlattroftag answers u for the ul's id", stzenginehtmlattroftag(xH, "ul", 1, "id"), "u")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlattroftag raised: " + e
+	end
+	try
+		Chk("stzenginehtmlalltext answers ab", stzenginehtmlalltext(xH), "ab")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlalltext raised: " + e
+	end
+	try
+		Chk("stzenginehtmltagof answers li for element 2", stzenginehtmltagof(xH, 2), "li")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmltagof raised: " + e
+	end
+	try
+		Chk("stzenginehtmlfindbyid answers 1 for u", stzenginehtmlfindbyid(xH, "u"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlfindbyid raised: " + e
+	end
+	try
+		Chk("stzenginehtmlcountbyclass answers 1 for x", stzenginehtmlcountbyclass(xH, "x"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlcountbyclass raised: " + e
+	end
+	try
+		Chk("stzenginehtmlfindbyclass answers element 2 for x, 1", stzenginehtmlfindbyclass(xH, "x", 1), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlfindbyclass raised: " + e
+	end
+	try
+		Chk("stzenginehtmlclasspairs answers li:1 for x", Pairs(stzenginehtmlclasspairs(xH, "x")), "li:1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlclasspairs raised: " + e
+	end
+	try
+		Chk("stzenginehtmlchildrencount answers 2 for the ul", stzenginehtmlchildrencount(xH, 1), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlchildrencount raised: " + e
+	end
+	try
+		Chk("stzenginehtmlchildat answers element 3 for the ul's child 2", stzenginehtmlchildat(xH, 1, 2), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlchildat raised: " + e
+	end
+	try
+		Chk("stzenginehtmlparentof answers 1 for element 3", stzenginehtmlparentof(xH, 3), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlparentof raised: " + e
+	end
+	try
+		Chk("stzenginehtmlfree answers nothing", stzenginehtmlfree(xH), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginehtmlfree raised: " + e
+	end
+end
+
+# ---- scene 1: the text transforms (27) -------------------------------------------------------------------------------------
+
+func SceneTransforms
+	tB = Char(226) + Char(128)
+	Chk("encode: the test block",                        stzenginehtmlencode("<div class=" + $tQ + "main" + $tQ + ">&hello</div>"), "&lt;div class=&quot;main&quot;&gt;&amp;hello&lt;/div&gt;")
+	Chk("encode: an apostrophe is &#39;",                stzenginehtmlencode("it's"), "it&#39;s")
+	Chk("encode of an empty text: empty",                stzenginehtmlencode(""), "")
+	tT = "Hello <World> & " + $tQ + "Friends" + $tQ
+	Chk("decode undoes encode",                          stzenginehtmldecode(stzenginehtmlencode(tT)), tT)
+	Chk("decode &#65;&#x42;&#x43;: ABC",                 stzenginehtmldecode("&#65;&#x42;&#x43;"), "ABC")
+	Chk("decode &#x263A;: U+263A, E2 98 BA",             stzenginehtmldecode("&#x263A;"), Char(226) + Char(152) + Char(186))
+	Chk("decode &apos;&nbsp;&quot;: an apostrophe, a space, a quote", stzenginehtmldecode("&apos;&nbsp;&quot;"), "' " + $tQ)
+	Chk("decode reads once: &amp;lt; is &lt;",           stzenginehtmldecode("&amp;lt;"), "&lt;")
+	Chk("decode keeps what is no entity: &unknown; & &#;", stzenginehtmldecode("&unknown; & &#;"), "&unknown; & &#;")
+	Chk("decode keeps a number with no semicolon: &#65", stzenginehtmldecode("&#65"), "&#65")
+	Chk("  and a name with none: &lt",                   stzenginehtmldecode("&lt"), "&lt")
+	Chk("decode of a surrogate, &#xD800;: ?",            stzenginehtmldecode("&#xD800;"), "?")
+	Chk("decode past U+10FFFF, &#1114112;: kept as written", stzenginehtmldecode("&#1114112;"), "&#1114112;")
+	Chk("decode &#x10FFFF;: F4 8F BF BF",                stzenginehtmldecode("&#x10FFFF;"), Char(244) + Char(143) + Char(191) + Char(191))
+	Chk("decode &#X41; (a capital X): A",                stzenginehtmldecode("&#X41;"), "A")
+	Chk("strip tags: the test block",                    stzenginehtmlstriptags("<p>Hello <b>World</b></p>"), "Hello World")
+	Chk("strip tags of a text with none",                stzenginehtmlstriptags("No tags here"), "No tags here")
+	Chk("strip tags: a < opens a tag that runs to the end", stzenginehtmlstriptags("a < b"), "a ")
+	Chk("strip tags: a > outside a tag is dropped",      stzenginehtmlstriptags("x > y"), "x  y")
+	Chk("encode attribute: the test block",              stzenginehtmlencodeattribute("value with " + $tQ + "quotes" + $tQ + " & <angle>"), "value with &quot;quotes&quot; &amp; &lt;angle&gt;")
+	Chk("encode attribute: an apostrophe is &#39;",      stzenginehtmlencodeattribute("'"), "&#39;")
+	Chk("neutralize bidi: U+202A to U+202E become five markers", stzenginehtmlneutralizebidi(tB + Char(170) + tB + Char(171) + tB + Char(172) + tB + Char(173) + tB + Char(174)), "[U+202A][U+202B][U+202C][U+202D][U+202E]")
+	tKeep = Char(226) + Char(129) + Char(166) + "x" + tB + Char(142)
+	Chk("  an isolate (U+2066) and a mark (U+200E) are left as they are", stzenginehtmlneutralizebidi(tKeep), tKeep)
+	Chk("  an empty text: empty",                        stzenginehtmlneutralizebidi(""), "")
+	Chk("  a control as the last three bytes: x[U+202E]", stzenginehtmlneutralizebidi("x" + tB + Char(174)), "x[U+202E]")
+	Chk("  a control cut short is left as it is",        stzenginehtmlneutralizebidi("x" + tB), "x" + tB)
+	Chk("encode of 100,000 < answers 400,000 bytes",     Len(stzenginehtmlencode(Copy("<", 100000))), 400000)
+end
+
+# ---- scene 2: the test blocks of html_dom.zig (33) -------------------------------------------------------------------------
+
+func SceneZigTests
+	xH = stzenginehtmlparse("<html><body><p>one</p><p>two</p></body></html>")
+	Chk("count by tag: p, 2",                            stzenginehtmlcountbytag(xH, "p"), 2)
+	Chk("  body, 1",                                     stzenginehtmlcountbytag(xH, "body"), 1)
+	Chk("  BODY, 1 (the case set aside)",                stzenginehtmlcountbytag(xH, "BODY"), 1)
+	Chk("  span, 0",                                     stzenginehtmlcountbytag(xH, "span"), 0)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<html><body><p>alpha</p><p>beta</p></body></html>")
+	Chk("text of the first p: alpha",                    stzenginehtmltextoftag(xH, "p", 1), "alpha")
+	Chk("  of the second: beta",                         stzenginehtmltextoftag(xH, "p", 2), "beta")
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<a href=" + $tQ + "x" + $tQ + ">one</a><a href='y'>two</a>")
+	Chk("href of the first a: x",                        stzenginehtmlattroftag(xH, "a", 1, "href"), "x")
+	Chk("  of the second, in single quotes: y",          stzenginehtmlattroftag(xH, "a", 2, "href"), "y")
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<html><body>hello <b>world</b></body></html>")
+	Chk("all text: hello world",                         stzenginehtmlalltext(xH), "hello world")
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<p>top</p><script>var x = 1;</script><p>bottom</p>")
+	Chk("all text leaves the script body out: topbottom", stzenginehtmlalltext(xH), "topbottom")
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<p>before</p><!-- comment --><p>after</p>")
+	Chk("a comment is skipped: 2 p",                     stzenginehtmlcountbytag(xH, "p"), 2)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<p>x</p><br/><p>y</p>")
+	Chk("a self-closing br between: 2 p",                stzenginehtmlcountbytag(xH, "p"), 2)
+	Chk("  and 1 br",                                    stzenginehtmlcountbytag(xH, "br"), 1)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<input disabled type=" + $tQ + "checkbox" + $tQ + ">")
+	Chk("a bare attribute before another: type is checkbox", stzenginehtmlattroftag(xH, "input", 1, "type"), "checkbox")
+	Chk("  and the bare one, disabled, is empty",        stzenginehtmlattroftag(xH, "input", 1, "disabled"), "")
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<div id=" + $tQ + "a" + $tQ + ">A</div><div id=" + $tQ + "b" + $tQ + ">B</div>")
+	Chk("find by id a: element 1",                       stzenginehtmlfindbyid(xH, "a"), 1)
+	Chk("  b: element 2",                                stzenginehtmlfindbyid(xH, "b"), 2)
+	Chk("  missing: 0",                                  stzenginehtmlfindbyid(xH, "missing"), 0)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<p class=" + $tQ + "foo" + $tQ + ">one</p><p class=" + $tQ + "foo bar" + $tQ + ">two</p><p>three</p>")
+	Chk("count by class foo: 2",                         stzenginehtmlcountbyclass(xH, "foo"), 2)
+	Chk("  bar: 1",                                      stzenginehtmlcountbyclass(xH, "bar"), 1)
+	Chk("  baz: 0",                                      stzenginehtmlcountbyclass(xH, "baz"), 0)
+	Chk("find by class foo, the first: element 1",       stzenginehtmlfindbyclass(xH, "foo", 1), 1)
+	Chk("  the second: element 2",                       stzenginehtmlfindbyclass(xH, "foo", 2), 2)
+	Chk("  the third: 0",                                stzenginehtmlfindbyclass(xH, "foo", 3), 0)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<ul><li>a</li><li>b</li><li>c</li></ul>")
+	Chk("children of the ul: 3",                         stzenginehtmlchildrencount(xH, 1), 3)
+	Chk("  of the first li: 0",                          stzenginehtmlchildrencount(xH, 2), 0)
+	Chk("child 1 of the ul: element 2",                  stzenginehtmlchildat(xH, 1, 1), 2)
+	Chk("  child 2: element 3",                          stzenginehtmlchildat(xH, 1, 2), 3)
+	Chk("  child 3: element 4",                          stzenginehtmlchildat(xH, 1, 3), 4)
+	Chk("  child 4: 0",                                  stzenginehtmlchildat(xH, 1, 4), 0)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<ul><li>a</li><li>b</li></ul>")
+	Chk("parent of the ul: 0, a root",                   stzenginehtmlparentof(xH, 1), 0)
+	Chk("  of the first li: 1",                          stzenginehtmlparentof(xH, 2), 1)
+	Chk("  of the second li: 1",                         stzenginehtmlparentof(xH, 3), 1)
+	stzenginehtmlfree(xH)
+end
+
+# ---- scene 3: the parser, as html_dom.zig writes it (37) -------------------------------------------------------------------
+
+func SceneQuirks
+	xH = stzenginehtmlparse("<div><br><p>x</p></div>")
+	Chk("a void br keeps its parent's depth: the div has 1 child, the p", stzenginehtmlchildrencount(xH, 1), 1)
+	Chk("  and the br reads as a root: its parent is 0", stzenginehtmlparentof(xH, 2), 0)
+	Chk("  the p's parent is the div, 1",                stzenginehtmlparentof(xH, 3), 1)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<div><div>in</div>out</div>")
+	Chk("a div in a div ends the outer one at the first </div>: the outer's text is in", stzenginehtmltextoftag(xH, "div", 1), "in")
+	Chk("  the inner's text is in",                      stzenginehtmltextoftag(xH, "div", 2), "in")
+	Chk("  the whole text is inout",                     stzenginehtmlalltext(xH), "inout")
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<a></b><c></c>")
+	Chk("a closing tag lowers the depth whatever its name: the c's parent is 0", stzenginehtmlparentof(xH, 2), 0)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<p>abc")
+	Chk("an element never closed runs to the end: abc", stzenginehtmltextoftag(xH, "p", 1), "abc")
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<script>if (a<b) x</script>")
+	Chk("a < in a script body is read as a tag: 2 elements", stzenginehtmlcount(xH), 2)
+	Chk("  the script's text stops at it: if (a",       stzenginehtmltextoftag(xH, "script", 1), "if (a")
+	Chk("  and the whole text leaves the script out: empty", stzenginehtmlalltext(xH), "")
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<!-- <p>x</p> --><p>y</p>")
+	Chk("a p inside a comment is no element: 1 element", stzenginehtmlcount(xH), 1)
+	Chk("  and its text is y",                           stzenginehtmltextoftag(xH, "p", 1), "y")
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<!DOCTYPE html><?xml x?><p>z</p>")
+	Chk("a doctype and a processing instruction are skipped: 1 element", stzenginehtmlcount(xH), 1)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<a x=1 y='2' z = " + $tQ + "3" + $tQ + " w>t</a>")
+	Chk("a value with no quotes: x is 1",                stzenginehtmlattroftag(xH, "a", 1, "x"), "1")
+	Chk("a value in single quotes: y is 2",              stzenginehtmlattroftag(xH, "a", 1, "y"), "2")
+	Chk("blanks around the = sign: z is 3",              stzenginehtmlattroftag(xH, "a", 1, "z"), "3")
+	Chk("a bare attribute: w is empty",                  stzenginehtmlattroftag(xH, "a", 1, "w"), "")
+	Chk("an attribute not there: q is empty",            stzenginehtmlattroftag(xH, "a", 1, "q"), "")
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<a HREF=" + $tQ + "Up" + $tQ + ">t</a>")
+	Chk("an attribute's name, the case set aside; its value as written: Up", stzenginehtmlattroftag(xH, "a", 1, "href"), "Up")
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<a></a><A></A>")
+	Chk("a and A are one tag: 2",                        stzenginehtmlcountbytag(xH, "A"), 2)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<p>1</p><p>2</p>")
+	Chk("the text of p 0: empty",                        stzenginehtmltextoftag(xH, "p", 0), "")
+	Chk("the text of p 3 of 2: empty",                   stzenginehtmltextoftag(xH, "p", 3), "")
+	Chk("the tag of element 0: empty",                   stzenginehtmltagof(xH, 0), "")
+	Chk("the tag of element 99: empty",                  stzenginehtmltagof(xH, 99), "")
+	Chk("the children of element 99: -1",                stzenginehtmlchildrencount(xH, 99), -1)
+	Chk("child 0 of element 1: 0",                       stzenginehtmlchildat(xH, 1, 0), 0)
+	Chk("the parent of element 0: 0",                    stzenginehtmlparentof(xH, 0), 0)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<i id=" + $tQ + "Ab" + $tQ + "></i>")
+	Chk("an id is matched as written: ab finds nothing", stzenginehtmlfindbyid(xH, "ab"), 0)
+	Chk("  Ab finds element 1",                          stzenginehtmlfindbyid(xH, "Ab"), 1)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<i class=" + $tQ + "a" + Char(9) + "b" + Char(10) + "c" + $tQ + "></i>")
+	Chk("a class list splits at a tab and a line end: b", stzenginehtmlcountbyclass(xH, "b"), 1)
+	Chk("  c",                                           stzenginehtmlcountbyclass(xH, "c"), 1)
+	Chk("  and a b, with a blank, is no class",          stzenginehtmlcountbyclass(xH, "a b"), 0)
+	stzenginehtmlfree(xH)
+	tK = " class=" + $tQ + "k" + $tQ
+	xH = stzenginehtmlparse("<div" + tK + "></div><p" + tK + "></p><div></div><div" + tK + "></div>")
+	Chk("class pairs: div 1, p 1, div 3 -- each element's rank among its tag", Pairs(stzenginehtmlclasspairs(xH, "k")), "div:1,p:1,div:3")
+	Chk("class pairs of an empty class: none",           Pairs(stzenginehtmlclasspairs(xH, "")), "")
+	Chk("class pairs of a class nobody has: none",       Pairs(stzenginehtmlclasspairs(xH, "z")), "")
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<P" + tK + "></P><p" + tK + "></p>")
+	Chk("class pairs count P and p as one tag, each written as it is: P 1, p 2", Pairs(stzenginehtmlclasspairs(xH, "k")), "P:1,p:2")
+	stzenginehtmlfree(xH)
+end
+
+# ---- scene 4: handles and the input rule (21) ------------------------------------------------------------------------------
+# The cases are written in html_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkAnswer("parse of an empty text answers the null handle 0", "emptyparse", "0")
+	ChkAnswer("count of the null handle 0: 0", "nullcount", "0")
+	ChkAnswer("childrencount of the null handle 0: -1", "nullchildren", "-1")
+	ChkAnswer("textoftag of the null handle 0: an empty text", "nulltext", "")
+	ChkAnswer("classpairs of the null handle 0: an empty list", "nullpairs", "0")
+	ChkAnswer("count of Haro's empty value, as stzHtml.ring may pass it: 0", "emptycount", "0")
+	ChkAnswer("free of the null handle 0 answers nothing", "nullfree", "")
+	ChkAnswer("a second free of the same document answers nothing", "freetwice", "")
+	ChkRefused("count of a freed document's handle is refused", "stalecount")
+	ChkRefused("textoftag of a freed document's handle is refused", "staletext")
+	ChkRefused("count of 12345, a number that is no handle, is refused", "nohandle")
+	ChkRefused("count(" + $tQ + "abc" + $tQ + "): a text is no handle", "texthandle")
+	ChkRefused("tagof(h, 1.5): a fraction is no place", "fracindex")
+	ChkRefused("tagof(h, 3000000000): past the largest i32", "bigindex")
+	ChkRefused("parse(42): a number where a text is wanted", "parsenumber")
+	ChkRefused("encode(42): a number where a text is wanted", "encodenumber")
+	ChkRefused("parse(): one argument missing", "parsemissing")
+	ChkRefused("attroftag(h, a, 1): one argument missing", "attrmissing")
+	ChkRefused("encode(a, b): one argument too many", "encodeextra")
+	ChkRefused("classpairs(h): one argument missing", "pairsmissing")
+	ChkAnswer("after a refusal the library answers the next call: count of <p></p> is 1", "after", "1")
+end
+
+# ---- scene 5: longer than the Zig bridge's buffers (7) ---------------------------------------------------------------------
+
+func SceneLong
+	xH = stzenginehtmlparse("<p>" + Copy("t", 70000) + "</p>")
+	Chk("the text of a p of 70,000 bytes is answered whole", Len(stzenginehtmltextoftag(xH, "p", 1)), 70000)
+	Chk("  and the whole text: 70,000 bytes",            Len(stzenginehtmlalltext(xH)), 70000)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<p>" + Copy("t", 65536) + "</p>")
+	Chk("a text of exactly 65,536 bytes is answered",    Len(stzenginehtmltextoftag(xH, "p", 1)), 65536)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<a href=" + $tQ + Copy("h", 5000) + $tQ + "></a>")
+	Chk("an attribute of 5,000 bytes is answered whole", Len(stzenginehtmlattroftag(xH, "a", 1, "href")), 5000)
+	stzenginehtmlfree(xH)
+	xH = stzenginehtmlparse("<a href=" + $tQ + Copy("h", 4096) + $tQ + "></a>")
+	Chk("an attribute of exactly 4,096 bytes is answered", Len(stzenginehtmlattroftag(xH, "a", 1, "href")), 4096)
+	stzenginehtmlfree(xH)
+	tTag = Copy("t", 300)
+	xH = stzenginehtmlparse("<" + tTag + "></" + tTag + ">")
+	Chk("a tag name of 300 bytes is answered whole",     Len(stzenginehtmltagof(xH, 1)), 300)
+	stzenginehtmlfree(xH)
+	tTag = Copy("t", 256)
+	xH = stzenginehtmlparse("<" + tTag + "></" + tTag + ">")
+	Chk("a tag name of exactly 256 bytes is answered",   Len(stzenginehtmltagof(xH, 1)), 256)
+	stzenginehtmlfree(xH)
+end

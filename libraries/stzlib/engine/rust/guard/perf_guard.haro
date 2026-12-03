@@ -1,0 +1,1018 @@
+# perf_guard.haro -- the frozen host guard of the perf group, on haro.exe
+#
+# WHAT THIS IS. The 56 names a stz_perf library registers with Haro, called as base/perf/*.ring and stzMetricFamily
+# call them, and compared with values fixed BEFORE either library ran: read from engine/src/perf.zig and
+# ring_bridge_perf.zig at stzlib 9f08c4dec (its fifteen test blocks among them) and worked out by hand.
+#
+# The contract as perf.zig writes it: the senses answer bytes (memory) and nanoseconds (CPU time), -1 when the system
+# refuses; a series is a ring of (time, value) samples of a fixed capacity, read 1-based and oldest first, with last,
+# min, max, a Kahan mean, a least-squares slope per ms and an exact nearest-rank percentile over the retained window;
+# a trace ring keeps [trace id, path, status, duration, wall] the same way; a profiler accumulates calls, total and
+# self nanoseconds per path of frames ("a;b"), folds the paths past its bound into "_overflow", stacks at most 32
+# frames, and a sampler thread counts the frames it finds live; the trace scope is one process-wide text; a family
+# gives each key one child series (and, for a timer, kind 2, one child histogram), up to its bound, and answers the
+# same handle for the same key. The null handle 0 is "no object" and answers each function's neutral value.
+#
+# LIVE READS ARE RANGES (the perf laws of stzlib's CLAUDE.md): memory, CPU time, the profiler's nanoseconds and the
+# sampler's ticks are asserted as bounds and as relations that hold exactly (a frame's self time is its total less
+# its children's), never as values, and no two reads of a live quantity are asserted equal. The profiler's clock is
+# monotonic; the series and the trace ring take the caller's times.
+#
+#   8   TEXTS ARE KEPT WHOLE. perf.zig keeps the first 64 bytes of a trace id, 96 of a path, 48 of a frame name, 64 of
+#       the scope and 128 of a family key, and drops the frames that pass 255 bytes of a profiler path.
+#   9   HANDLES AND THE INPUT RULE, each case in a child process (perf_refusal.haro, on the same haro): a destroyed
+#       object's handle is refused (the Zig bridge's getHandleOrRaise raises), a family's child series is its family's
+#       (destroying it alone is refused, and after the family is destroyed its handle is refused), a value no
+#       parameter can hold is refused (SUBSTRATE-INPUT-01), and capacities no memory holds answer no object.
+#   10  THE CLUSTER'S PROOF (RUSTPORT-SHAREDOBJECT-01): a timer family's child histogram is handed to stz_histogram's
+#       natives, as stzLatencyHistogram.haro does. This scene runs ONLY when STZ_HISTOGRAM_DLL is set too, to the
+#       stz_histogram library of the SAME side (Zig with Zig, Rust with Rust); without it, its assertions are counted
+#       as not run, and the guard says so by name.
+#
+# THE LAW. This file and perf_refusal.haro are FROZEN at their first commit (stzlib-rust batch 4, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_PERF_DLL=<library> STZ_HISTOGRAM_DLL=<stz_histogram of the same side> haro perf_guard.haro
+# The exit code is the number of assertions that failed or did not run, and 255 when that number passes 255 (an exit
+# code is one byte: 318 would read as 62, and 256 failures as 0, a green).
+#
+# ASSERTION COUNT: 318 -- 56 for the seam, 262 in scenes 1 to 10: 33 of them in child processes, and 12 in the
+# cluster scene (2 of those in children), which count as not run when STZ_HISTOGRAM_DLL is not set.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 318
+$nClusterCount = 12
+$tDll = SysGet("STZ_PERF_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_PERF_DLL is not set (the absolute path of the library under test)"
+	Shutdown(255)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown(255)
+end
+LoadLib($tDll)
+? "perf guard -- library: " + $tDll
+$tHistDll = SysGet("STZ_HISTOGRAM_DLL")
+$bCluster = false
+if $tHistDll != "" and FExists($tHistDll)
+	LoadLib($tHistDll)
+	$bCluster = true
+	? "  with stz_histogram: " + $tHistDll
+else
+	? "  stz_histogram NOT loaded: STZ_HISTOGRAM_DLL is not set to a library, so scene 10 will not run"
+end
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 9 and 10, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the senses: memory and CPU time, as ranges", 1)
+Scene("2. the series: window, ring, statistics, slope, percentile, reset", 2)
+Scene("3. the trace ring", 3)
+Scene("4. the profiler: frames, paths, self and total, the overflow path, the depth bound", 4)
+Scene("5. the profiler's sampler, as ranges", 5)
+Scene("6. the trace scope", 6)
+Scene("7. the metric family", 7)
+Scene("8. texts are kept whole", 8)
+Scene("9. handles and the input rule", 9)
+Scene("10. the cluster: a perf-made histogram read by stz_histogram", 10)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "perf guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if not $bCluster
+	? "NOT RUN: scene 10, the cluster's proof (" + String($nClusterCount) + " assertions) -- STZ_HISTOGRAM_DLL is not set"
+end
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+nExit = $nFail + nNotRun
+if nExit > 255
+	nExit = 255
+end
+Shutdown(nExit)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneSenses()
+		elseif nWhich = 2
+			SceneSeries()
+		elseif nWhich = 3
+			SceneTrace()
+		elseif nWhich = 4
+			SceneFrames()
+		elseif nWhich = 5
+			SceneSampler()
+		elseif nWhich = 6
+			SceneScope()
+		elseif nWhich = 7
+			SceneFamily()
+		elseif nWhich = 8
+			SceneWhole()
+		elseif nWhich = 9
+			SceneHandles()
+		else
+			SceneCluster()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "perf_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native, and it is not Haro's error for a name nobody registered (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	tLow = Lower(tGot)
+	bNamed = SubStr(tLow, "stzengineperf") > 0 or SubStr(tLow, "stzengineprof") > 0 or SubStr(tLow, "stzenginehistogram") > 0
+	if Left(tGot, 8) = "REFUSED " and bNamed and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (56) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. A name that
+# takes an object is called with the null handle 0 and answers the neutral value perf.zig answers for a null pointer.
+
+func SceneSeam
+	try
+		Chk("stzengineperfmemrss answers more than 1 MB", stzengineperfmemrss() > 1048576, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfmemrss raised: " + e
+	end
+	try
+		Chk("stzengineperfmempeak answers more than 1 MB", stzengineperfmempeak() > 1048576, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfmempeak raised: " + e
+	end
+	try
+		Chk("stzengineperfsysmemtotal answers more than 1 GB", stzengineperfsysmemtotal() > 1073741824, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfsysmemtotal raised: " + e
+	end
+	try
+		Chk("stzengineperfsysmemfree answers more than 0", stzengineperfsysmemfree() > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfsysmemfree raised: " + e
+	end
+	try
+		Chk("stzengineperfcpuns answers 0 or more", stzengineperfcpuns() >= 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfcpuns raised: " + e
+	end
+	try
+		Chk("stzengineperfseriescreate answers a handle", stzengineperfseriescreate(8) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfseriescreate raised: " + e
+	end
+	try
+		Chk("stzengineperfseriesrecord on 0 answers 0", stzengineperfseriesrecord(0, 1, 2), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfseriesrecord raised: " + e
+	end
+	try
+		Chk("stzengineperfseriescount on 0 answers 0", stzengineperfseriescount(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfseriescount raised: " + e
+	end
+	try
+		Chk("stzengineperfseriessize on 0 answers 0", stzengineperfseriessize(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfseriessize raised: " + e
+	end
+	try
+		Chk("stzengineperfseriestimeat on 0 answers -1", stzengineperfseriestimeat(0, 1), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfseriestimeat raised: " + e
+	end
+	try
+		Chk("stzengineperfseriesvalueat on 0 answers -1", stzengineperfseriesvalueat(0, 1), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfseriesvalueat raised: " + e
+	end
+	try
+		Chk("stzengineperfserieslast on 0 answers 0", stzengineperfserieslast(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfserieslast raised: " + e
+	end
+	try
+		Chk("stzengineperfseriesmin on 0 answers 0", stzengineperfseriesmin(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfseriesmin raised: " + e
+	end
+	try
+		Chk("stzengineperfseriesmax on 0 answers 0", stzengineperfseriesmax(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfseriesmax raised: " + e
+	end
+	try
+		Chk("stzengineperfseriesmean on 0 answers 0", stzengineperfseriesmean(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfseriesmean raised: " + e
+	end
+	try
+		Chk("stzengineperfseriesslopeperms on 0 answers 0", stzengineperfseriesslopeperms(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfseriesslopeperms raised: " + e
+	end
+	try
+		Chk("stzengineperfseriespercentile on 0 answers 0", stzengineperfseriespercentile(0, 50), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfseriespercentile raised: " + e
+	end
+	try
+		Chk("stzengineperfseriesreset on 0 answers 0", stzengineperfseriesreset(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfseriesreset raised: " + e
+	end
+	try
+		Chk("stzengineperfseriesdestroy on 0 answers 0", stzengineperfseriesdestroy(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperfseriesdestroy raised: " + e
+	end
+	try
+		Chk("stzengineperftracecreate answers a handle", stzengineperftracecreate(4) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperftracecreate raised: " + e
+	end
+	try
+		Chk("stzengineperftracerecord on 0 answers 0", stzengineperftracerecord(0, "id", "/p", 200, 1.5, 1000), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperftracerecord raised: " + e
+	end
+	try
+		Chk("stzengineperftracecount on 0 answers 0", stzengineperftracecount(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperftracecount raised: " + e
+	end
+	try
+		Chk("stzengineperftracesize on 0 answers 0", stzengineperftracesize(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperftracesize raised: " + e
+	end
+	try
+		Chk("stzengineperftraceidat on 0 answers empty", stzengineperftraceidat(0, 1), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperftraceidat raised: " + e
+	end
+	try
+		Chk("stzengineperftracepathat on 0 answers empty", stzengineperftracepathat(0, 1), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperftracepathat raised: " + e
+	end
+	try
+		Chk("stzengineperftracestatusat on 0 answers -1", stzengineperftracestatusat(0, 1), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperftracestatusat raised: " + e
+	end
+	try
+		Chk("stzengineperftracedurat on 0 answers -1", stzengineperftracedurat(0, 1), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperftracedurat raised: " + e
+	end
+	try
+		Chk("stzengineperftracewallat on 0 answers -1", stzengineperftracewallat(0, 1), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperftracewallat raised: " + e
+	end
+	try
+		Chk("stzengineperftracereset on 0 answers 0", stzengineperftracereset(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperftracereset raised: " + e
+	end
+	try
+		Chk("stzengineperftracedestroy on 0 answers 0", stzengineperftracedestroy(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperftracedestroy raised: " + e
+	end
+	try
+		Chk("stzengineprofcreate answers a handle", stzengineprofcreate(4) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofcreate raised: " + e
+	end
+	try
+		Chk("stzengineprofenter on 0 answers 0", stzengineprofenter(0, "a"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofenter raised: " + e
+	end
+	try
+		Chk("stzengineprofleave on 0 answers 0", stzengineprofleave(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofleave raised: " + e
+	end
+	try
+		Chk("stzengineprofdepth on 0 answers 0", stzengineprofdepth(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofdepth raised: " + e
+	end
+	try
+		Chk("stzengineprofsamplestart on 0 answers -1", stzengineprofsamplestart(0, 5), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofsamplestart raised: " + e
+	end
+	try
+		Chk("stzengineprofsamplestop on 0 answers 0", stzengineprofsamplestop(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofsamplestop raised: " + e
+	end
+	try
+		Chk("stzengineprofissampling on 0 answers 0", stzengineprofissampling(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofissampling raised: " + e
+	end
+	try
+		Chk("stzengineprofticks on 0 answers 0", stzengineprofticks(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofticks raised: " + e
+	end
+	try
+		Chk("stzengineprofpathcount on 0 answers 0", stzengineprofpathcount(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofpathcount raised: " + e
+	end
+	try
+		Chk("stzengineprofpathat on 0 answers empty", stzengineprofpathat(0, 1), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofpathat raised: " + e
+	end
+	try
+		Chk("stzengineprofcallsat on 0 answers -1", stzengineprofcallsat(0, 1), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofcallsat raised: " + e
+	end
+	try
+		Chk("stzengineproftotalnsat on 0 answers -1", stzengineproftotalnsat(0, 1), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineproftotalnsat raised: " + e
+	end
+	try
+		Chk("stzengineprofselfnsat on 0 answers -1", stzengineprofselfnsat(0, 1), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofselfnsat raised: " + e
+	end
+	try
+		Chk("stzengineprofsamplesat on 0 answers -1", stzengineprofsamplesat(0, 1), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofsamplesat raised: " + e
+	end
+	try
+		Chk("stzengineprofreset on 0 answers 0", stzengineprofreset(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofreset raised: " + e
+	end
+	try
+		Chk("stzengineprofdestroy on 0 answers 0", stzengineprofdestroy(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprofdestroy raised: " + e
+	end
+	try
+		Chk("stzengineperftracescopeset answers 0", stzengineperftracescopeset("seam"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperftracescopeset raised: " + e
+	end
+	try
+		Chk("stzengineperftracescopeget answers what was set", stzengineperftracescopeget(), "seam")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperftracescopeget raised: " + e
+	end
+	try
+		Chk("stzengineperftracescopeclear answers 0", stzengineperftracescopeclear(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperftracescopeclear raised: " + e
+	end
+	try
+		Chk("stzengineperffamilycreate answers a handle", stzengineperffamilycreate(2, 8, 4) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperffamilycreate raised: " + e
+	end
+	try
+		Chk("stzengineperffamilycanadd on 0 answers 0", stzengineperffamilycanadd(0, "k"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperffamilycanadd raised: " + e
+	end
+	try
+		Chk("stzengineperffamilychildseries on 0 answers 0", stzengineperffamilychildseries(0, "k"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperffamilychildseries raised: " + e
+	end
+	try
+		Chk("stzengineperffamilychildhist on 0 answers 0", stzengineperffamilychildhist(0, "k"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperffamilychildhist raised: " + e
+	end
+	try
+		Chk("stzengineperffamilysize on 0 answers 0", stzengineperffamilysize(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperffamilysize raised: " + e
+	end
+	try
+		Chk("stzengineperffamilykeyat on 0 answers empty", stzengineperffamilykeyat(0, 1), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperffamilykeyat raised: " + e
+	end
+	try
+		Chk("stzengineperffamilydestroy on 0 answers 0", stzengineperffamilydestroy(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineperffamilydestroy raised: " + e
+	end
+end
+
+# ---- scene 1: the senses (9) -------------------------------------------------------------------------------------------
+# The Zig tests "rss and peak are sane and ordered", "system memory is sane", "cpu time advances with work". Every
+# read is a bound or an order, never a value.
+
+func SceneSenses
+	nRss = stzengineperfmemrss()
+	nPeak = stzengineperfmempeak()
+	nTotal = stzengineperfsysmemtotal()
+	nFree = stzengineperfsysmemfree()
+	Chk("rss: more than 1 MB",                                  nRss > 1048576, true)
+	Chk("peak, read after it: at least the rss",                nPeak >= nRss, true)
+	Chk("total memory: more than 1 GB",                         nTotal > 1073741824, true)
+	Chk("rss: less than the machine's memory",                  nRss < nTotal, true)
+	Chk("free memory: more than 0",                             nFree > 0, true)
+	Chk("free memory: less than the total",                     nFree < nTotal, true)
+	nA = stzengineperfcpuns()
+	nT0 = Clock()
+	nX = 0
+	while Clock() - nT0 < 250
+		nX = nX + 1
+	end
+	nB = stzengineperfcpuns()
+	Chk("cpu time: 0 or more",                                  nA >= 0, true)
+	Chk("cpu time never goes back",                             nB >= nA, true)
+	Chk("250 ms of work advance it",                            nB > nA, true)
+end
+
+# ---- scene 2: the series (64) -------------------------------------------------------------------------------------------
+# The Zig tests "record/read below capacity", "ring overwrites oldest past capacity", "slope finds the trend",
+# "exact percentile, nearest rank", "reset empties, capacity survives"; then the edges.
+
+func SceneSeries
+	xS = stzengineperfseriescreate(8)
+	Chk("create(8) answers a handle",                           xS > 0, true)
+	Chk("record(1, 10) answers 0",                              stzengineperfseriesrecord(xS, 1, 10), 0)
+	stzengineperfseriesrecord(xS, 2, 30)
+	stzengineperfseriesrecord(xS, 3, 20)
+	Chk("  count = 3",                                          stzengineperfseriescount(xS), 3)
+	Chk("  size = 3",                                           stzengineperfseriessize(xS), 3)
+	Chk("  last = 20",                                          stzengineperfserieslast(xS), 20)
+	Chk("  min = 10",                                           stzengineperfseriesmin(xS), 10)
+	Chk("  max = 30",                                           stzengineperfseriesmax(xS), 30)
+	Chk("  mean = 20",                                          stzengineperfseriesmean(xS), 20)
+	Chk("  value_at(1) = 10, the oldest",                       stzengineperfseriesvalueat(xS, 1), 10)
+	Chk("  time_at(3) = 3",                                     stzengineperfseriestimeat(xS, 3), 3)
+	Chk("  time_at(1) = 1",                                     stzengineperfseriestimeat(xS, 1), 1)
+	Chk("  value_at(0) = -1",                                   stzengineperfseriesvalueat(xS, 0), -1)
+	Chk("  value_at(4) = -1: past the retained window",         stzengineperfseriesvalueat(xS, 4), -1)
+	Chk("  time_at(-1) = -1",                                   stzengineperfseriestimeat(xS, -1), -1)
+	Chk("  percentile 50 of 10, 30, 20: rank 2 -> 20",          stzengineperfseriespercentile(xS, 50), 20)
+	Chk("  slope of (1,10), (2,30), (3,20): 10 / 2 = 5",        stzengineperfseriesslopeperms(xS), 5)
+
+	xR = stzengineperfseriescreate(3)
+	for i = 1 to 5
+		stzengineperfseriesrecord(xR, i, i * 100)
+	end
+	Chk("capacity 3, 5 records: count = 5",                     stzengineperfseriescount(xR), 5)
+	Chk("  size = 3",                                           stzengineperfseriessize(xR), 3)
+	Chk("  value_at(1) = 300: the oldest retained",             stzengineperfseriesvalueat(xR, 1), 300)
+	Chk("  value_at(3) = 500",                                  stzengineperfseriesvalueat(xR, 3), 500)
+	Chk("  time_at(1) = 3",                                     stzengineperfseriestimeat(xR, 1), 3)
+	Chk("  value_at(4) = -1",                                   stzengineperfseriesvalueat(xR, 4), -1)
+	Chk("  min = 300",                                          stzengineperfseriesmin(xR), 300)
+	Chk("  max = 500",                                          stzengineperfseriesmax(xR), 500)
+	Chk("  last = 500",                                         stzengineperfserieslast(xR), 500)
+	Chk("  mean = 400",                                         stzengineperfseriesmean(xR), 400)
+
+	xL = stzengineperfseriescreate(16)
+	for i = 0 to 10
+		stzengineperfseriesrecord(xL, i, 2 * i + 5)
+	end
+	Chk("v = 2t + 5 for t = 0 to 10: slope 2 per ms",           stzengineperfseriesslopeperms(xL), 2)
+	xF = stzengineperfseriescreate(8)
+	stzengineperfseriesrecord(xF, 1, 7)
+	stzengineperfseriesrecord(xF, 2, 7)
+	stzengineperfseriesrecord(xF, 3, 7)
+	Chk("a flat series: slope 0",                               stzengineperfseriesslopeperms(xF), 0)
+	xE = stzengineperfseriescreate(4)
+	stzengineperfseriesrecord(xE, 5, 1)
+	Chk("one sample: slope 0",                                  stzengineperfseriesslopeperms(xE), 0)
+	stzengineperfseriesrecord(xE, 5, 2)
+	stzengineperfseriesrecord(xE, 5, 3)
+	Chk("three samples at one time: slope 0",                   stzengineperfseriesslopeperms(xE), 0)
+
+	xP = stzengineperfseriescreate(100)
+	for i = 1 to 100
+		stzengineperfseriesrecord(xP, i, i)
+	end
+	Chk("1 to 100: percentile 50 = 50",                         stzengineperfseriespercentile(xP, 50), 50)
+	Chk("  percentile 95 = 95",                                 stzengineperfseriespercentile(xP, 95), 95)
+	Chk("  percentile 100 = 100",                               stzengineperfseriespercentile(xP, 100), 100)
+	Chk("  percentile 0 = 1: the rank is at least 1",           stzengineperfseriespercentile(xP, 0), 1)
+	Chk("  percentile 25 = 25",                                 stzengineperfseriespercentile(xP, 25), 25)
+	Chk("  percentile 2.5: rank 3 -> 3",                        stzengineperfseriespercentile(xP, 2.5), 3)
+	Chk("  percentile 150 is read as 100",                      stzengineperfseriespercentile(xP, 150), 100)
+	Chk("  percentile -5 is read as 0 -> 1",                    stzengineperfseriespercentile(xP, -5), 1)
+
+	xU = stzengineperfseriescreate(5)
+	stzengineperfseriesrecord(xU, 1, 5)
+	stzengineperfseriesrecord(xU, 2, 1)
+	stzengineperfseriesrecord(xU, 3, 4)
+	stzengineperfseriesrecord(xU, 4, 2)
+	stzengineperfseriesrecord(xU, 5, 3)
+	Chk("5, 1, 4, 2, 3: percentile 50, rank 3 -> 3",            stzengineperfseriespercentile(xU, 50), 3)
+	Chk("  percentile 80, rank 4 -> 4",                         stzengineperfseriespercentile(xU, 80), 4)
+	Chk("  percentile 20, rank 1 -> 1",                         stzengineperfseriespercentile(xU, 20), 1)
+	Chk("  the order of the samples is kept: value_at(1) = 5",  stzengineperfseriesvalueat(xU, 1), 5)
+
+	xZ = stzengineperfseriescreate(4)
+	Chk("an empty series: count = 0",                           stzengineperfseriescount(xZ), 0)
+	Chk("  size = 0",                                           stzengineperfseriessize(xZ), 0)
+	Chk("  last = 0",                                           stzengineperfserieslast(xZ), 0)
+	Chk("  min = 0",                                            stzengineperfseriesmin(xZ), 0)
+	Chk("  max = 0",                                            stzengineperfseriesmax(xZ), 0)
+	Chk("  mean = 0",                                           stzengineperfseriesmean(xZ), 0)
+	Chk("  slope = 0",                                          stzengineperfseriesslopeperms(xZ), 0)
+	Chk("  percentile 50 = 0",                                  stzengineperfseriespercentile(xZ, 50), 0)
+	Chk("  value_at(1) = -1",                                   stzengineperfseriesvalueat(xZ, 1), -1)
+
+	stzengineperfseriesrecord(xZ, 1, 1)
+	Chk("reset answers 0",                                      stzengineperfseriesreset(xZ), 0)
+	Chk("  count = 0",                                          stzengineperfseriescount(xZ), 0)
+	Chk("  last = 0",                                           stzengineperfserieslast(xZ), 0)
+	stzengineperfseriesrecord(xZ, 2, 9)
+	Chk("  a record after it: last = 9",                        stzengineperfserieslast(xZ), 9)
+	Chk("  size = 1",                                           stzengineperfseriessize(xZ), 1)
+	for i = 1 to 5
+		stzengineperfseriesrecord(xZ, 2 + i, i)
+	end
+	Chk("  the capacity survives: 6 records, size = 4",         stzengineperfseriessize(xZ), 4)
+	Chk("  count = 6",                                          stzengineperfseriescount(xZ), 6)
+
+	xN = stzengineperfseriescreate(4)
+	stzengineperfseriesrecord(xN, 1, -5)
+	stzengineperfseriesrecord(xN, 2, 3)
+	stzengineperfseriesrecord(xN, 3, 0.5)
+	Chk("-5, 3, 0.5: min = -5",                                 stzengineperfseriesmin(xN), -5)
+	Chk("  mean = -0.5",                                        stzengineperfseriesmean(xN), -0.5)
+	Chk("  last = 0.5",                                         stzengineperfserieslast(xN), 0.5)
+	Chk("create(1): a capacity of one is a series",             stzengineperfseriescreate(1) > 0, true)
+	Chk("create(0) answers 0: no series",                       stzengineperfseriescreate(0), 0)
+	Chk("create(-3) answers 0",                                 stzengineperfseriescreate(-3), 0)
+end
+
+# ---- scene 3: the trace ring (30) ---------------------------------------------------------------------------------------
+# The Zig test "trace ring: record, read back, overwrite oldest"; then the edges.
+
+func SceneTrace
+	xT = stzengineperftracecreate(3)
+	Chk("create(3) answers a handle",                           xT > 0, true)
+	Chk("record(aaa, /one, 200, 1.5, 1000) answers 0",          stzengineperftracerecord(xT, "aaa", "/one", 200, 1.5, 1000), 0)
+	stzengineperftracerecord(xT, "bbbb", "/two", 404, 2.5, 2000)
+	Chk("  count = 2",                                          stzengineperftracecount(xT), 2)
+	Chk("  size = 2",                                           stzengineperftracesize(xT), 2)
+	Chk("  id_at(1) = aaa",                                     stzengineperftraceidat(xT, 1), "aaa")
+	Chk("  path_at(2) = /two",                                  stzengineperftracepathat(xT, 2), "/two")
+	Chk("  status_at(2) = 404",                                 stzengineperftracestatusat(xT, 2), 404)
+	Chk("  dur_at(1) = 1.5",                                    stzengineperftracedurat(xT, 1), 1.5)
+	Chk("  wall_at(2) = 2000",                                  stzengineperftracewallat(xT, 2), 2000)
+	Chk("  id_at(3) = empty: no third trace",                   stzengineperftraceidat(xT, 3), "")
+	Chk("  status_at(3) = -1",                                  stzengineperftracestatusat(xT, 3), -1)
+	Chk("  dur_at(0) = -1",                                     stzengineperftracedurat(xT, 0), -1)
+	Chk("  path_at(-1) = empty",                                stzengineperftracepathat(xT, -1), "")
+	stzengineperftracerecord(xT, "cccc", "/three", 200, 3.5, 3000)
+	stzengineperftracerecord(xT, "dddd", "/four", 500, 4.5, 4000)
+	Chk("two more: count = 4",                                  stzengineperftracecount(xT), 4)
+	Chk("  size = 3",                                           stzengineperftracesize(xT), 3)
+	Chk("  id_at(1) = bbbb: aaa was overwritten",               stzengineperftraceidat(xT, 1), "bbbb")
+	Chk("  id_at(3) = dddd",                                    stzengineperftraceidat(xT, 3), "dddd")
+	Chk("  status_at(3) = 500",                                 stzengineperftracestatusat(xT, 3), 500)
+	Chk("  path_at(2) = /three",                                stzengineperftracepathat(xT, 2), "/three")
+	Chk("  wall_at(1) = 2000",                                  stzengineperftracewallat(xT, 1), 2000)
+	Chk("  dur_at(3) = 4.5",                                    stzengineperftracedurat(xT, 3), 4.5)
+	Chk("reset answers 0",                                      stzengineperftracereset(xT), 0)
+	Chk("  count = 0",                                          stzengineperftracecount(xT), 0)
+	Chk("  size = 0",                                           stzengineperftracesize(xT), 0)
+	Chk("  id_at(1) = empty",                                   stzengineperftraceidat(xT, 1), "")
+	stzengineperftracerecord(xT, "eee", "/five", 201, 0.25, 5000)
+	Chk("a record after reset: id_at(1) = eee",                 stzengineperftraceidat(xT, 1), "eee")
+	Chk("  count = 1",                                          stzengineperftracecount(xT), 1)
+	stzengineperftracerecord(xT, "", "", 0, 0, 0)
+	Chk("an empty id and path are kept empty: id_at(2) = empty", stzengineperftraceidat(xT, 2), "")
+	Chk("  status_at(2) = 0",                                   stzengineperftracestatusat(xT, 2), 0)
+	Chk("create(0) answers 0: no ring",                         stzengineperftracecreate(0), 0)
+end
+
+# ---- scene 4: the profiler's frames (46) --------------------------------------------------------------------------------
+# The Zig tests "nested frames accumulate paths with self vs total" and "bounded paths fold into overflow". The
+# nanoseconds are live: asserted as bounds, and as the relation every leave computes exactly (self = total less the
+# children's totals).
+
+func SceneFrames
+	xP = stzengineprofcreate(16)
+	Chk("create(16) answers a handle",                          xP > 0, true)
+	nT0 = Clock()
+	Chk("enter(a) answers 0",                                   stzengineprofenter(xP, "a"), 0)
+	Chk("  depth = 1",                                          stzengineprofdepth(xP), 1)
+	SysSleep(20)
+	stzengineprofenter(xP, "b")
+	Chk("enter(b): depth = 2",                                  stzengineprofdepth(xP), 2)
+	SysSleep(30)
+	Chk("leave answers 0",                                      stzengineprofleave(xP), 0)
+	Chk("  depth = 1",                                          stzengineprofdepth(xP), 1)
+	stzengineprofleave(xP)
+	nT1 = Clock()
+	Chk("leave: depth = 0",                                     stzengineprofdepth(xP), 0)
+	Chk("path_count = 2",                                       stzengineprofpathcount(xP), 2)
+	Chk("path_at(1) = a;b, the first to close",                 stzengineprofpathat(xP, 1), "a;b")
+	Chk("path_at(2) = a",                                       stzengineprofpathat(xP, 2), "a")
+	Chk("calls_at(1) = 1",                                      stzengineprofcallsat(xP, 1), 1)
+	Chk("calls_at(2) = 1",                                      stzengineprofcallsat(xP, 2), 1)
+	nTb = stzengineproftotalnsat(xP, 1)
+	nTa = stzengineproftotalnsat(xP, 2)
+	nSb = stzengineprofselfnsat(xP, 1)
+	nSa = stzengineprofselfnsat(xP, 2)
+	Chk("a's total covers b's",                                 nTa >= nTb, true)
+	Chk("a's self is its total less b's total, exactly",        nSa + nTb, nTa)
+	Chk("b, which has no child: self = total",                  nSb, nTb)
+	Chk("b's total covers its 30 ms sleep (at least 20 ms)",    nTb >= 20000000, true)
+	Chk("a's total covers both sleeps (at least 40 ms)",        nTa >= 40000000, true)
+	Chk("a's self covers its own 20 ms sleep (at least 10 ms)", nSa >= 10000000, true)
+	Chk("a's total is at most the wall time around it, + 40 ms", nTa <= (nT1 - nT0 + 40) * 1000000, true)
+	Chk("samples_at(1) = 0: no sampler ran",                    stzengineprofsamplesat(xP, 1), 0)
+	Chk("path_at(0) = empty",                                   stzengineprofpathat(xP, 0), "")
+	Chk("path_at(3) = empty",                                   stzengineprofpathat(xP, 3), "")
+	Chk("calls_at(3) = -1",                                     stzengineprofcallsat(xP, 3), -1)
+	Chk("total_ns_at(0) = -1",                                  stzengineproftotalnsat(xP, 0), -1)
+	Chk("self_ns_at(3) = -1",                                   stzengineprofselfnsat(xP, 3), -1)
+	Chk("samples_at(9) = -1",                                   stzengineprofsamplesat(xP, 9), -1)
+	Chk("leave with no frame answers 0",                        stzengineprofleave(xP), 0)
+	Chk("  depth stays 0",                                      stzengineprofdepth(xP), 0)
+	Chk("  path_count stays 2",                                 stzengineprofpathcount(xP), 2)
+	stzengineprofenter(xP, "a")
+	stzengineprofleave(xP)
+	Chk("a again: calls_at(2) = 2",                             stzengineprofcallsat(xP, 2), 2)
+	Chk("  path_count stays 2",                                 stzengineprofpathcount(xP), 2)
+	Chk("reset answers 0",                                      stzengineprofreset(xP), 0)
+	Chk("  path_count = 0",                                     stzengineprofpathcount(xP), 0)
+	Chk("  path_at(1) = empty",                                 stzengineprofpathat(xP, 1), "")
+	Chk("  ticks = 0",                                          stzengineprofticks(xP), 0)
+
+	xO = stzengineprofcreate(2)
+	stzengineprofenter(xO, "one")
+	stzengineprofleave(xO)
+	stzengineprofenter(xO, "two")
+	stzengineprofleave(xO)
+	stzengineprofenter(xO, "three")
+	stzengineprofleave(xO)
+	Chk("a bound of 2, three paths: path_count = 2",            stzengineprofpathcount(xO), 2)
+	Chk("  path_at(1) = one",                                   stzengineprofpathat(xO, 1), "one")
+	Chk("  path_at(2) = _overflow: the last slot relabelled",   stzengineprofpathat(xO, 2), "_overflow")
+	Chk("  calls_at(2) = 2: two's call and three's",            stzengineprofcallsat(xO, 2), 2)
+	stzengineprofenter(xO, "four")
+	stzengineprofleave(xO)
+	Chk("  four folds in too: calls_at(2) = 3",                 stzengineprofcallsat(xO, 2), 3)
+	Chk("  path_count stays 2",                                 stzengineprofpathcount(xO), 2)
+	stzengineprofenter(xO, "one")
+	stzengineprofleave(xO)
+	Chk("  one keeps its own slot: calls_at(1) = 2",            stzengineprofcallsat(xO, 1), 2)
+	Chk("create(1) answers 0: a bound below 2",                 stzengineprofcreate(1), 0)
+
+	xD = stzengineprofcreate(64)
+	for i = 1 to 40
+		stzengineprofenter(xD, "f" + String(i))
+	end
+	Chk("40 enters: depth = 32, the bound",                     stzengineprofdepth(xD), 32)
+	for i = 1 to 40
+		stzengineprofleave(xD)
+	end
+	Chk("40 leaves: depth = 0",                                 stzengineprofdepth(xD), 0)
+	Chk("  32 frames closed, 32 paths",                         stzengineprofpathcount(xD), 32)
+end
+
+# ---- scene 5: the sampler (17) ------------------------------------------------------------------------------------------
+# The Zig test "the sampler photographs the active path". Ticks and samples are live: bounds and orders only.
+
+func SceneSampler
+	xS = stzengineprofcreate(16)
+	nT0 = Clock()
+	Chk("sample_start(5 ms) answers 0",                         stzengineprofsamplestart(xS, 5), 0)
+	Chk("  a second start while sampling answers -2",           stzengineprofsamplestart(xS, 5), -2)
+	Chk("  is_sampling = 1",                                    stzengineprofissampling(xS), 1)
+	stzengineprofenter(xS, "hot")
+	SysSleep(200)
+	stzengineprofleave(xS)
+	Chk("sample_stop answers 0",                                stzengineprofsamplestop(xS), 0)
+	nT1 = Clock()
+	Chk("  is_sampling = 0",                                    stzengineprofissampling(xS), 0)
+	nTicks = stzengineprofticks(xS)
+	Chk("the sampler woke at least 3 times in 200 ms",          nTicks >= 3, true)
+	Chk("  and not more often than every 5 ms",                 nTicks * 5 <= nT1 - nT0 + 5, true)
+	Chk("one path: path_count = 1",                             stzengineprofpathcount(xS), 1)
+	Chk("  path_at(1) = hot",                                   stzengineprofpathat(xS, 1), "hot")
+	nSamples = stzengineprofsamplesat(xS, 1)
+	Chk("the hot frame was photographed at least once",         nSamples >= 1, true)
+	Chk("  never more often than the sampler woke",             nSamples <= nTicks, true)
+	SysSleep(30)
+	Chk("30 ms after the stop, the ticks have not moved",       stzengineprofticks(xS), nTicks)
+	Chk("a second stop answers 0",                              stzengineprofsamplestop(xS), 0)
+	Chk("a start after the stop answers 0",                     stzengineprofsamplestart(xS, 1), 0)
+	Chk("  and destroy while sampling answers 0",               stzengineprofdestroy(xS), 0)
+	xH = stzengineprofcreate(4)
+	Chk("an interval below 1 ms is read as 1: start answers 0", stzengineprofsamplestart(xH, 0.5), 0)
+	Chk("  stop answers 0",                                     stzengineprofsamplestop(xH), 0)
+end
+
+# ---- scene 6: the trace scope (7) --------------------------------------------------------------------------------------
+# The Zig test "trace scope: set, read back, clear".
+
+func SceneScope
+	tTp = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+	Chk("set(00-abc-def-01) answers 0",                         stzengineperftracescopeset("00-abc-def-01"), 0)
+	Chk("  get = 00-abc-def-01",                                stzengineperftracescopeget(), "00-abc-def-01")
+	Chk("clear answers 0",                                      stzengineperftracescopeclear(), 0)
+	Chk("  get = empty",                                        stzengineperftracescopeget(), "")
+	stzengineperftracescopeset("a")
+	stzengineperftracescopeset("b")
+	Chk("a second set replaces the first: get = b",             stzengineperftracescopeget(), "b")
+	stzengineperftracescopeset(tTp)
+	Chk("a W3C traceparent of 55 bytes is read back",           stzengineperftracescopeget(), tTp)
+	stzengineperftracescopeset("")
+	Chk("set of an empty text: get = empty",                    stzengineperftracescopeget(), "")
+end
+
+# ---- scene 7: the metric family (39) ------------------------------------------------------------------------------------
+# The Zig tests "family: children are keyed, created once, bounded" and "family: counter kind has no histogram".
+# Handles are compared as text: the same object answers the same handle.
+
+func SceneFamily
+	xF = stzengineperffamilycreate(2, 16, 3)
+	Chk("create(timer, window 16, 3 children) answers a handle", xF > 0, true)
+	Chk("can_add(GET|/a) on an empty family = 1",               stzengineperffamilycanadd(xF, "GET|/a"), 1)
+	xA = stzengineperffamilychildseries(xF, "GET|/a")
+	xB = stzengineperffamilychildseries(xF, "GET|/b")
+	Chk("child_series(GET|/a) answers a handle",                xA > 0, true)
+	Chk("  GET|/b answers another",                             String(xA) != String(xB), true)
+	Chk("  GET|/a again answers the same handle",               stzengineperffamilychildseries(xF, "GET|/a"), xA)
+	stzengineperfseriesrecord(xA, 1, 10)
+	Chk("the child is a series: last = 10 after a record",      stzengineperfserieslast(xA), 10)
+	Chk("  and GET|/b's series is another: count = 0",          stzengineperfseriescount(xB), 0)
+	xH = stzengineperffamilychildhist(xF, "GET|/a")
+	Chk("a timer's child has a histogram: a handle",            xH > 0, true)
+	Chk("  GET|/a again answers the same histogram handle",     stzengineperffamilychildhist(xF, "GET|/a"), xH)
+	Chk("  the histogram is not the series",                    String(xH) != String(xA), true)
+	Chk("  GET|/b's histogram is another",                      String(stzengineperffamilychildhist(xF, "GET|/b")) != String(xH), true)
+	Chk("size = 2",                                             stzengineperffamilysize(xF), 2)
+	Chk("child_series(GET|/c), the third: a handle",            stzengineperffamilychildseries(xF, "GET|/c") > 0, true)
+	Chk("  size = 3",                                           stzengineperffamilysize(xF), 3)
+	Chk("child_series(GET|/d) in a full family answers 0",      stzengineperffamilychildseries(xF, "GET|/d"), 0)
+	Chk("  child_hist(GET|/d) answers 0",                       stzengineperffamilychildhist(xF, "GET|/d"), 0)
+	Chk("  size stays 3",                                       stzengineperffamilysize(xF), 3)
+	Chk("can_add(GET|/a), a known key = 1",                     stzengineperffamilycanadd(xF, "GET|/a"), 1)
+	Chk("can_add(GET|/d), new in a full family = 0",            stzengineperffamilycanadd(xF, "GET|/d"), 0)
+	Chk("key_at(1) = GET|/a",                                   stzengineperffamilykeyat(xF, 1), "GET|/a")
+	Chk("key_at(2) = GET|/b",                                   stzengineperffamilykeyat(xF, 2), "GET|/b")
+	Chk("key_at(3) = GET|/c",                                   stzengineperffamilykeyat(xF, 3), "GET|/c")
+	Chk("key_at(4) = empty",                                    stzengineperffamilykeyat(xF, 4), "")
+	Chk("key_at(0) = empty",                                    stzengineperffamilykeyat(xF, 0), "")
+	Chk("keys are compared by case: can_add(get|/a) = 0",       stzengineperffamilycanadd(xF, "get|/a"), 0)
+
+	xT = stzengineperffamilycreate(2, 8, 2)
+	Chk("child_hist of a new key makes the child: a handle",    stzengineperffamilychildhist(xT, "x") > 0, true)
+	Chk("  size = 1",                                           stzengineperffamilysize(xT), 1)
+	Chk("  and its series is there: a handle",                  stzengineperffamilychildseries(xT, "x") > 0, true)
+	Chk("  size stays 1",                                       stzengineperffamilysize(xT), 1)
+
+	xK = stzengineperffamilycreate(0, 8, 2)
+	Chk("a counter family (kind 0): child_series is a handle",  stzengineperffamilychildseries(xK, "x") > 0, true)
+	Chk("  child_hist answers 0: no histogram",                 stzengineperffamilychildhist(xK, "x"), 0)
+	xG = stzengineperffamilycreate(1, 8, 2)
+	Chk("a gauge family (kind 1): child_hist answers 0",        stzengineperffamilychildhist(xG, "x"), 0)
+	xQ = stzengineperffamilycreate(3, 8, 2)
+	Chk("kind 3, which is no timer: child_hist answers 0",      stzengineperffamilychildhist(xQ, "x"), 0)
+
+	xW = stzengineperffamilycreate(1, 2, 2)
+	xS = stzengineperffamilychildseries(xW, "k")
+	stzengineperfseriesrecord(xS, 1, 1)
+	stzengineperfseriesrecord(xS, 2, 2)
+	stzengineperfseriesrecord(xS, 3, 3)
+	Chk("a window of 2: the child keeps 2 samples",             stzengineperfseriessize(xS), 2)
+	Chk("  value_at(1) = 2",                                    stzengineperfseriesvalueat(xS, 1), 2)
+
+	Chk("create with window 0 answers 0",                       stzengineperffamilycreate(2, 0, 3), 0)
+	Chk("create with 0 children answers 0",                     stzengineperffamilycreate(2, 8, 0), 0)
+	Chk("create with window -1 answers 0",                      stzengineperffamilycreate(2, -1, 3), 0)
+	Chk("destroy answers 0",                                    stzengineperffamilydestroy(xQ), 0)
+end
+
+# ---- scene 8: texts are kept whole (7) ---------------------------------------------------------------------------------
+
+func SceneWhole
+	xT = stzengineperftracecreate(2)
+	stzengineperftracerecord(xT, Copy("i", 100), Copy("p", 200), 200, 1, 1)
+	Chk("a trace id of 100 bytes is answered whole",            Len(stzengineperftraceidat(xT, 1)), 100)
+	Chk("a trace path of 200 bytes is answered whole",          Len(stzengineperftracepathat(xT, 1)), 200)
+
+	xP = stzengineprofcreate(32)
+	stzengineprofenter(xP, Copy("m", 60))
+	stzengineprofleave(xP)
+	Chk("a frame name of 60 bytes is a path of 60 bytes",       Len(stzengineprofpathat(xP, 1)), 60)
+	for i = 1 to 10
+		stzengineprofenter(xP, Copy("a", 40))
+	end
+	for i = 1 to 10
+		stzengineprofleave(xP)
+	end
+	Chk("ten frames of 40 bytes: a path of 409 bytes",          Len(stzengineprofpathat(xP, 2)), 409)
+
+	stzengineperftracescopeset(Copy("s", 100))
+	Chk("a scope of 100 bytes is read back whole",              Len(stzengineperftracescopeget()), 100)
+	stzengineperftracescopeclear()
+
+	xF = stzengineperffamilycreate(0, 4, 4)
+	stzengineperffamilychildseries(xF, Copy("k", 200))
+	Chk("a family key of 200 bytes is answered whole",          Len(stzengineperffamilykeyat(xF, 1)), 200)
+	stzengineperffamilychildseries(xF, Copy("k", 200) + "x")
+	Chk("two keys sharing their first 200 bytes: two children", stzengineperffamilysize(xF), 2)
+end
+
+# ---- scene 9: handles and the input rule (31) --------------------------------------------------------------------------
+# The cases are written in perf_refusal.haro; each is named here by its word.
+
+func SceneHandles
+	ChkRefused("count on a destroyed series' handle is refused", "seriesstale")
+	ChkRefused("a second destroy of the same series is refused", "seriestwice")
+	ChkRefused("count on a destroyed trace ring's handle is refused", "tracestale")
+	ChkRefused("depth on a destroyed profiler's handle is refused", "profstale")
+	ChkRefused("size on a destroyed family's handle is refused", "familystale")
+	ChkRefused("a family's child series, after the family is destroyed, is refused", "childafterfamily")
+	ChkRefused("destroying a family's child series alone is refused: the family frees it", "ownedseries")
+	ChkAnswer("  and the child series still answers: count = 1", "ownedstays", "1")
+	ChkRefused("series count on a trace ring's handle: another kind of object", "wrongkind")
+	ChkRefused("series count on 12345, a number that is no handle", "nohandle")
+	ChkAnswer("destroy of a sampling profiler stops it and answers 0", "destroysampling", "0")
+	ChkRefused("series_create(2.5): a fraction is no capacity", "fractioncap")
+	ChkRefused("series_create(NaN)", "nancap")
+	ChkRefused("series_create(" + $tQ + "8" + $tQ + "): a text where a number is wanted", "textcap")
+	ChkRefused("record(s, 1, NaN): a value that is no number", "nanvalue")
+	ChkRefused("record(s, infinity, 1): a time that is no number", "inftime")
+	ChkRefused("percentile(s, NaN)", "nanpercentile")
+	ChkRefused("value_at(s, 1.5): a fraction is no index", "fractionindex")
+	ChkRefused("trace record(t, 42, /p, ...): a number where an id is wanted", "numberid")
+	ChkRefused("enter(p, 7): a number where a name is wanted", "numbername")
+	ChkRefused("sample_start(p, NaN)", "naninterval")
+	ChkRefused("family_create(300, 8, 2): a kind past 255", "kindabove")
+	ChkRefused("family_create(-1, 8, 2): a kind below 0", "kindbelow")
+	ChkRefused("child_series(f): one argument missing", "missing")
+	ChkRefused("series count(s, 1): one argument too many", "extra")
+	ChkRefused("trace_scope_set(): one argument missing", "scopemissing")
+	ChkAnswer("a refused record records nothing: count = 1", "after", "1")
+	ChkAnswer("series_create(2^60): no memory holds it, answers 0", "hugeseries", "0")
+	ChkAnswer("trace_create(2^60) answers 0", "hugetrace", "0")
+	ChkAnswer("prof_create(2^60) answers 0", "hugeprof", "0")
+	ChkAnswer("family_create(2, 8, 2^60) answers 0", "hugefamily", "0")
+end
+
+# ---- scene 10: the cluster's proof (RUSTPORT-SHAREDOBJECT-01) (12) -----------------------------------------------------
+# A timer family's child histogram, made by stz_perf, recorded and read through stz_histogram's natives, as
+# stzLatencyHistogram.haro adopts it. Buckets end at 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50 ...; a percentile is the bound
+# of the bucket where the rank ceil(count * p / 100), at least 1, falls. Runs only when STZ_HISTOGRAM_DLL is set.
+
+func SceneCluster
+	if not $bCluster
+		? "  NOT RUN: STZ_HISTOGRAM_DLL is not set -- the cluster's proof needs stz_perf and stz_histogram loaded together"
+		return
+	end
+	xF = stzengineperffamilycreate(2, 16, 3)
+	xH = stzengineperffamilychildhist(xF, "GET|/a")
+	Chk("stz_histogram records on a perf-made histogram: answers 0", stzenginehistogramrecord(xH, 10), 0)
+	stzenginehistogramrecord(xH, 30)
+	Chk("  count = 2",                                          stzenginehistogramcount(xH), 2)
+	Chk("  sum = 40",                                           stzenginehistogramsum(xH), 40)
+	Chk("  percentile 50: rank 1 -> 10, the bound of 10's bucket", stzenginehistogrampercentile(xH, 50), 10)
+	Chk("  percentile 100: rank 2 -> 50, the bound of 30's bucket", stzenginehistogrampercentile(xH, 100), 50)
+	Chk("the same key's histogram has those samples: count = 2", stzenginehistogramcount(stzengineperffamilychildhist(xF, "GET|/a")), 2)
+	Chk("another key's histogram is empty: count = 0",          stzenginehistogramcount(stzengineperffamilychildhist(xF, "GET|/b")), 0)
+	Chk("reset through stz_histogram answers 0",                stzenginehistogramreset(xH), 0)
+	Chk("  count = 0",                                          stzenginehistogramcount(xH), 0)
+	Chk("the family's child series is untouched: count = 0",    stzengineperfseriescount(stzengineperffamilychildseries(xF, "GET|/a")), 0)
+	ChkRefused("stz_histogram's record on a perf SERIES handle: another kind of object", "histonseries")
+	ChkRefused("perf's series count on a stz_histogram histogram: another kind of object", "seriesonhist")
+end

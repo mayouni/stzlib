@@ -1,0 +1,139 @@
+csv guard -- library: <rust-target>/release/stz_csv.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginecsvparse answers a handle
+  ok   stzenginecsvfree answers nothing
+  ok   stzenginecsvrowcount answers
+  ok   stzenginecsvcolcount answers
+  ok   stzenginecsvgetcell answers
+  ok   stzenginecsvdump answers
+  ok   stzenginecsvisvalid answers
+  ok   stzenginecsvtostring answers
+  (scene wall time: 0 ms)
+
+-- Scene 1. reading: lines, separators, empty fields, ranges --
+  ok   name;age / Alice;30 / Bob;25: 3 rows
+  ok     row 0 has 2 cells
+  ok     cell (0, 0) = name
+  ok     cell (1, 0) = Alice
+  ok     cell (1, 1) = 30
+  ok     cell (2, 1) = 25
+  ok   a,b,c / 1,2,3 with a comma: 2 rows
+  ok     of 3 cells
+  ok   CR LF ends a line: 3 rows
+  ok     cell (2, 1) = 4
+  ok   a CR alone ends a line: 2 rows
+  ok   LF then CR: the empty line between is skipped, 2 rows
+  ok   empty lines are skipped: 2 rows
+  ok   the empty separator is ;
+  ok   a TAB separator
+  ok   a;;b: 3 cells
+  ok     the middle one empty
+  ok   ;a: 2 cells
+  ok     the first one empty
+  ok   col_count of row 9 = 0: no such row
+  ok   cell (0, 9) = empty: no such column
+  ok   cell (9, 0) = empty: no such row
+  (scene wall time: 0 ms)
+
+-- Scene 2. quotes: doubled, unterminated, across a line --
+  ok   cell (1, 1) = hello, world
+  ok   cell (1, 0) = Alice, unquoted
+  ok   a separator inside quotes: 2 cells
+  ok     the first = a;b
+  ok   doubled quotes are one quote each: say 'hi'
+  ok     then x
+  ok   two quotes: the empty cell
+  ok     then x: 2 cells
+  ok   four quotes: one quote
+  ok   no closing quote: one cell
+  ok     running to the end of the line: abc;d
+  ok   no closing quote stops at the line's end: 2 rows
+  ok     cell (1, 1) = y
+  ok     cell (0, 0) = abc
+  ok   a quote inside an unquoted field is a byte: ab'c
+  ok   'ab'' with no closing quote: ab'
+  (scene wall time: 0 ms)
+
+-- Scene 3. is_valid --
+  ok   a;b / 1;2 / 3;4 is valid
+  ok   a;b / 1;2;3 is not
+  ok   one row is not
+  ok   the empty text is not
+  ok   a,b / 1,2 with a comma is valid
+  ok   a;b / 1;2 with a comma: one cell a row, valid
+  ok   two empty lines: no row, not valid
+  ok   CR LF lines are valid
+  (scene wall time: 0 ms)
+
+-- Scene 4. dump: the whole grid as Haro lists --
+  ok   a;b / 1;2 -> 2 rows
+  ok     row 2's cell 2 = 2
+  ok     row 1 has 2 cells
+  ok   the empty text -> the empty list
+  ok   a quoted cell keeps its separator: x;y
+  ok   an Arabic cell keeps its bytes
+  ok   an emoji cell keeps its bytes
+  ok   byte FF is a cell of one byte
+  ok   byte C0 is a cell as it is
+  ok   the empty separator is ;
+  ok   1,000 lines -> 1,000 rows
+  (scene wall time: 1 ms)
+
+-- Scene 5. to_string --
+  ok   name;age / Alice;30 / Bob;25 comes back as it was
+  ok   CR LF lines come back with LF
+  ok   a quoted cell comes back as its content
+  ok   an empty line is gone
+  ok   a TAB-separated text is joined by TAB
+  ok   the empty separator joins by ;
+  ok   a text of empty lines has no row: empty
+  (scene wall time: 0 ms)
+
+-- Scene 6. hostile texts: numbers, UTF-8, bytes, width, height --
+  ok   a 30-digit number is a text of 30 digits
+  ok   e-acute;euro: cell (0, 1) = the euro's 3 bytes
+  ok   FF;C0: cell (0, 0) = byte FF
+  ok   10,000 cells on one line
+  ok   5,000 lines
+  (scene wall time: 1 ms)
+
+-- Scene 7. answers past the bridge's fixed buffers --
+  ok   get_cell of a 10,000-byte cell: 10000 bytes
+  ok     all of it
+  ok   to_string of 1,000 rows of 69 bytes: 69999 bytes
+  ok     the text without its last LF
+  ok   dump of a 10,000-byte cell: 10000 bytes (the control)
+  (scene wall time: 1 ms)
+
+-- Scene 8. the null handle 0 --
+  ok   parse of the empty text = 0
+  ok   row_count(0) = 0
+  ok   col_count(0, 0) = 0
+  ok   get_cell(0, 0, 0) = empty
+  ok   to_string(0) = empty
+  ok   free(0) answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 9. the input rule: a value the type cannot hold is refused, never converted --
+  ok   row_count on a freed document's handle -- REFUSED stzenginecsvrowcount: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   row_count(12345): a number that is no handle -- REFUSED stzenginecsvrowcount: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   parse(5, ;): a number is no text -- REFUSED stzenginecsvparse: argument 1 is a number where a text is wanted
+  ok   parse(a, 5): a number is no separator -- REFUSED stzenginecsvparse: argument 2 is a number where a text is wanted
+  ok   parse(a;b, ab): a separator of two bytes -- REFUSED stzenginecsvparse: the separator is 2 bytes; a separator is one byte, or empty for ;
+  ok   parse(a,b, the Arabic comma U+060C): a separator of two bytes -- REFUSED stzenginecsvparse: the separator is 2 bytes; a separator is one byte, or empty for ;
+  ok   dump(a, ab): a separator of two bytes -- REFUSED stzenginecsvdump: the separator is 2 bytes; a separator is one byte, or empty for ;
+  ok   is_valid(a LF b, ;;): a separator of two bytes -- REFUSED stzenginecsvisvalid: the separator is 2 bytes; a separator is one byte, or empty for ;
+  ok   col_count(h, -1): a negative row -- REFUSED stzenginecsvcolcount: argument 2 is -1, outside the range of an unsigned 64-bit integer
+  ok   col_count(h, 1.5): a fractional row -- REFUSED stzenginecsvcolcount: argument 2 is 1.5, which is no whole number
+  ok   get_cell(h, 0, -1): a negative column -- REFUSED stzenginecsvgetcell: argument 3 is -1, outside the range of an unsigned 64-bit integer
+  ok   get_cell(h, "0", 0): a text is no row -- REFUSED stzenginecsvgetcell: argument 2 is a text where a number is wanted
+  ok   col_count(h): the row missing -- REFUSED stzenginecsvcolcount: takes 2 arguments, and 1 was given
+  ok   row_count(h, 1): one argument too many -- REFUSED stzenginecsvrowcount: takes 1 argument, and 2 were given
+  ok   dump(5, ;): a number is no text -- REFUSED stzenginecsvdump: argument 1 is a number where a text is wanted
+  ok   dump(a): the separator missing -- REFUSED stzenginecsvdump: takes 2 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: row_count = 1
+  (scene wall time: 401 ms)
+
+csv guard: 105 passed, 0 failed, 0 not run, of 105 assertions
+ALL GREEN: 105 of 105

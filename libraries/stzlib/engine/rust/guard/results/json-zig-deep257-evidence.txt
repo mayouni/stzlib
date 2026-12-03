@@ -1,0 +1,37 @@
+json-zig-deep257-evidence.txt -- the Zig library's answer to the "deep257" case of json_guard.haro (scene 12)
+stzlib-rust batch 5, phase 2, 2026-12-03. Guard frozen at 77538a396. Zig library: <shared-engine>/zig-out/bin/stz_json.dll
+(the shared engine's build aa2898dda, ReleaseSafe). Rust library: <rust-target>/release/stz_json.dll. Runtime: haro.exe
+built from haro main (vm/zig-out/bin).
+
+THE CASE. to_string of 257 nested arrays, "[" x 257 then "]" x 257. The right answer is the same 514 bytes.
+
+1. In the guard (json-zig-aa2898dda-releasesafe.txt, scene 12):
+     ok   to_string of 256 nested arrays: 512 bytes
+     FAIL to_string of 257 nested arrays: 514 bytes -- got STOPPED: the child wrote nothing and ended with code 3,
+          wanted ANSWER 514
+     FAIL to_string of 100,000 nested arrays: 200000 bytes -- got STOPPED: the child wrote nothing and ended with code 3
+     ok   100,000 nested arrays are a valid document      (the parse itself is iterative and holds)
+
+2. The child alone, from the guard folder:
+     STZ_JSON_DLL=<shared-engine>/zig-out/bin/stz_json.dll haro json_refusal.haro deep257
+   standard output: nothing; exit code 3
+   standard error, its first line, then 261 frames inside stz_json.dll (279 lines in all):
+     thread 8824 panic: index out of bounds: index 32, len 32
+   The same case "deep100k" stops the same way: "panic: index out of bounds: index 32, len 32", exit 3.
+   "deep256" answers 512 bytes.
+
+3. The Rust library on the same two cases: ANSWER 514, ANSWER 200000.
+
+READING. std.json's Stringify (Zig 0.15.2, std/json/Stringify.zig) keeps its nesting in a fixed stack when the build has
+safety checks: safety_checks_hint = .checked_to_fixed_depth = 256, stored as [32]u8 (256 bits). Level 257 indexes byte
+32 of a 32-byte array, and ReleaseSafe stops the host process; Haro's try cannot catch it. "index 32, len 32" is that
+index. The document parses (the parse keeps its nesting in a growable BitStack), so any document Haro hands over
+deeper than 256 levels stops the host the moment it is written: to_string, to_string_pretty, and filter_features on a
+collection with a feature that deep. The Rust column writes with a stack of its own and has no depth limit.
+Finding JSON-DEPTH256-01.
+
+ALSO STOPPED IN THE SAME RUN, each a child, each exit 3, each with its own panic on standard error:
+  floatbig    get_int of 1e300        "panic: integer part of floating point value out of bounds" (@intFromFloat)
+  atfloatbig  array_at_int of -1e300  the same
+  bigidx      array_at_int(h, 3000000000)  the same panic, converting the index into c_int
+  after       its first call is array_at_int(h, 3000000000)

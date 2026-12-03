@@ -1,0 +1,54 @@
+# similarity_refusal.haro -- one case of scene 7 of similarity_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 4, 2026-12-03). It loads the library STZ_SIMILARITY_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code.
+#
+#   haro similarity_refusal.haro <case>
+
+LoadLib(SysGet("STZ_SIMILARITY_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "notalist"
+		xA = stzenginesimcosine(5, [1])
+	elseif tCase = "textitem"
+		xA = stzenginesimcosine([1, "a"], [1, 2])
+	elseif tCase = "listitem"
+		xA = stzenginesimcosine([1, [2]], [1, 2])
+	elseif tCase = "secondnotalist"
+		xA = stzenginesimeuclidean([1], 5)
+	elseif tCase = "textnotalist"
+		xA = stzenginesimmagnitude("abc")
+	elseif tCase = "pairmissing"
+		xA = stzenginesimdotproduct([1])
+	elseif tCase = "pairextra"
+		xA = stzenginesimmanhattan([1], [1], [1])
+	elseif tCase = "magnitudemissing"
+		xA = stzenginesimmagnitude()
+	elseif tCase = "threemissing"
+		xA = stzenginesimcosine3(1, 2, 3, 4, 5)
+	elseif tCase = "threetext"
+		xA = stzenginesimcosine3("1", 0, 0, 1, 0, 0)
+	elseif tCase = "threeextra"
+		xA = stzenginesimeuclidean3(1, 2, 3, 4, 5, 6, 7)
+	elseif tCase = "after"
+		try
+			xA = stzenginesimcosine(5, [1])
+		catch e
+			xA = 0
+		end
+		xA = stzenginesimmagnitude([3, 4])
+	else
+		Raise("similarity_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

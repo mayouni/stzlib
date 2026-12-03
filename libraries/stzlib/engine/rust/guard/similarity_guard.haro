@@ -1,0 +1,309 @@
+# similarity_guard.haro -- the frozen host guard of the similarity group, on haro.exe
+#
+# WHAT THIS IS. The 9 names a stz_similarity library registers, called as stzSimilarity.ring, stzKMeans.ring,
+# stzKnn.ring and stzNeuralModel.haro call them, and compared with values fixed BEFORE either library ran: read from
+# engine/src/similarity.zig and ring_bridge_similarity.zig at stzlib 9f08c4dec (its test blocks among them), and
+# computed by hand. Every expected value is exact -- an integer, or a half or a quarter -- so the comparison as text
+# is exact too.
+#
+# The contract as the bridge writes it: cosine, euclidean, manhattan and dotproduct take two lists of numbers, and
+# magnitude takes one; two lists of different lengths, or an empty list, answer 0; the cosine of a vector whose
+# magnitude is 0 is 0; the magnitude of a vector is its Euclidean distance from the zero vector; cosine3,
+# euclidean3, manhattan3 and dotproduct3 take the six numbers of two vectors of three. There is no length cap: a
+# vector of 1,600 numbers is measured as one of 3 is.
+#
+#   7  the input rule, each case in a child process (similarity_refusal.haro): a list argument that is no list, a
+#      list holding a text or a list, a text where a number is wanted, a missing and an extra argument are refused
+#
+# THE LAW. This file and similarity_refusal.haro are FROZEN at their first commit (stzlib-rust batch 4, 2026-12-03),
+# made before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_SIMILARITY_DLL=<library under test> haro similarity_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 63 -- 9 for the seam, 54 in scenes 1 to 7.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 63
+$tDll = SysGet("STZ_SIMILARITY_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_SIMILARITY_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "similarity guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 7, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the test blocks of similarity.zig", 1)
+Scene("2. cosines that are exact", 2)
+Scene("3. lengths across the eight lanes", 3)
+Scene("4. what answers 0: lengths that differ, an empty list", 4)
+Scene("5. decimals and negative numbers in a list", 5)
+Scene("6. the three-number forms", 6)
+Scene("7. the input rule", 7)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "similarity guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneZigTests()
+		elseif nWhich = 2
+			SceneCosines()
+		elseif nWhich = 3
+			SceneLanes()
+		elseif nWhich = 4
+			SceneZero()
+		elseif nWhich = 5
+			SceneDecimals()
+		elseif nWhich = 6
+			SceneThree()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "similarity_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "sim") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# a list of nN copies of xV
+func Filled(nN, xV)
+	vL = []
+	for k = 1 to nN
+		Add(vL, xV)
+	end
+	return vL
+end
+
+# ---- scene 0: the seam (9) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzenginesimcosine answers 1 for two equal vectors", stzenginesimcosine([1, 0, 0], [1, 0, 0]), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesimcosine raised: " + e
+	end
+	try
+		Chk("stzenginesimeuclidean answers 5 for [0, 0] and [3, 4]", stzenginesimeuclidean([0, 0], [3, 4]), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesimeuclidean raised: " + e
+	end
+	try
+		Chk("stzenginesimmanhattan answers 7 for [1, 2, 3] and [4, 6, 3]", stzenginesimmanhattan([1, 2, 3], [4, 6, 3]), 7)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesimmanhattan raised: " + e
+	end
+	try
+		Chk("stzenginesimdotproduct answers 32 for [1, 2, 3] and [4, 5, 6]", stzenginesimdotproduct([1, 2, 3], [4, 5, 6]), 32)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesimdotproduct raised: " + e
+	end
+	try
+		Chk("stzenginesimmagnitude answers 5 for [3, 4]", stzenginesimmagnitude([3, 4]), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesimmagnitude raised: " + e
+	end
+	try
+		Chk("stzenginesimcosine3 answers 1 for (1, 0, 0) and (1, 0, 0)", stzenginesimcosine3(1, 0, 0, 1, 0, 0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesimcosine3 raised: " + e
+	end
+	try
+		Chk("stzenginesimeuclidean3 answers 3 for (0, 0, 0) and (1, 2, 2)", stzenginesimeuclidean3(0, 0, 0, 1, 2, 2), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesimeuclidean3 raised: " + e
+	end
+	try
+		Chk("stzenginesimmanhattan3 answers 7 for (1, 2, 3) and (4, 6, 3)", stzenginesimmanhattan3(1, 2, 3, 4, 6, 3), 7)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesimmanhattan3 raised: " + e
+	end
+	try
+		Chk("stzenginesimdotproduct3 answers 32 for (1, 2, 3) and (4, 5, 6)", stzenginesimdotproduct3(1, 2, 3, 4, 5, 6), 32)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesimdotproduct3 raised: " + e
+	end
+end
+
+# ---- scene 1: the test blocks of similarity.zig (11) -----------------------------------------------------------------------
+
+func SceneZigTests
+	Chk("cosine of [1, 0, 0] and [0, 1, 0]: 0",              stzenginesimcosine([1, 0, 0], [0, 1, 0]), 0)
+	Chk("euclidean of [0, 0] and [3, 4]: 5",                  stzenginesimeuclidean([0, 0], [3, 4]), 5)
+	Chk("manhattan of [1, 2, 3] and [4, 6, 3]: 7",            stzenginesimmanhattan([1, 2, 3], [4, 6, 3]), 7)
+	Chk("dot product of [1, 2, 3] and [4, 5, 6]: 32",         stzenginesimdotproduct([1, 2, 3], [4, 5, 6]), 32)
+	vOnes = Filled(1600, 1)
+	Chk("no cap: cosine of two vectors of 1,600 ones: 1",     stzenginesimcosine(vOnes, vOnes), 1)
+	Chk("  euclidean: 0",                                     stzenginesimeuclidean(vOnes, vOnes), 0)
+	Chk("  manhattan: 0",                                     stzenginesimmanhattan(vOnes, vOnes), 0)
+	Chk("  dot product: 1600",                                stzenginesimdotproduct(vOnes, vOnes), 1600)
+	Chk("  magnitude: 40",                                    stzenginesimmagnitude(vOnes), 40)
+	Chk("cosine of [3, 4] and its negation: -1",              stzenginesimcosine([3, 4], [-3, -4]), -1)
+	Chk("euclidean is symmetric: [3, 4] to [0, 0] is 5 too",  stzenginesimeuclidean([3, 4], [0, 0]), 5)
+end
+
+# ---- scene 2: cosines that are exact (6) -----------------------------------------------------------------------------------
+
+func SceneCosines
+	Chk("[1, 1, 1, 1] and [1, 1, 1, -1]: 2 / 4 = 0.5",        stzenginesimcosine([1, 1, 1, 1], [1, 1, 1, -1]), 0.5)
+	Chk("[1, 1, 1, 1] and [1, 1, -1, -1]: 0",                 stzenginesimcosine([1, 1, 1, 1], [1, 1, -1, -1]), 0)
+	Chk("[2, 0, 0, 0] and [-1, -1, -1, -1]: -2 / 4 = -0.5",   stzenginesimcosine([2, 0, 0, 0], [-1, -1, -1, -1]), -0.5)
+	Chk("[1, 0, 0, 0] and [1, 1, 1, 1]: 1 / 2 = 0.5",         stzenginesimcosine([1, 0, 0, 0], [1, 1, 1, 1]), 0.5)
+	Chk("a vector of magnitude 0: [0, 0] and [1, 1]: 0",      stzenginesimcosine([0, 0], [1, 1]), 0)
+	Chk("scaling does not change a cosine: [100, 0, 0, 0] and [1, 1, 1, 1]: 0.5", stzenginesimcosine([100, 0, 0, 0], [1, 1, 1, 1]), 0.5)
+end
+
+# ---- scene 3: lengths across the eight lanes (8) ---------------------------------------------------------------------------
+
+func SceneLanes
+	vA = Filled(16, 1)
+	vB = Filled(4, 1)
+	for k = 1 to 12
+		Add(vB, 0)
+	end
+	Chk("16 ones and 4 ones then 12 zeros: cosine 4 / (4 * 2) = 0.5", stzenginesimcosine(vA, vB), 0.5)
+	vZ = Filled(10, 0)
+	vC = [0, 0, 0, 0, 0, 0, 0, 0, 3, 4]
+	Chk("10 numbers, the 3 and the 4 past the first eight: euclidean 5", stzenginesimeuclidean(vZ, vC), 5)
+	Chk("  manhattan 7",                                      stzenginesimmanhattan(vZ, vC), 7)
+	Chk("9 numbers, a 3 first and a 4 last: euclidean 5",     stzenginesimeuclidean(Filled(9, 0), [3, 0, 0, 0, 0, 0, 0, 0, 4]), 5)
+	Chk("17 ones and 17 twos: dot product 34",                stzenginesimdotproduct(Filled(17, 1), Filled(17, 2)), 34)
+	Chk("24 zeros and 24 halves: manhattan 12",               stzenginesimmanhattan(Filled(24, 0), Filled(24, 0.5)), 12)
+	Chk("magnitude of 16 ones: 4",                            stzenginesimmagnitude(Filled(16, 1)), 4)
+	Chk("magnitude of 9 twos: 6",                             stzenginesimmagnitude(Filled(9, 2)), 6)
+end
+
+# ---- scene 4: what answers 0 (6) -------------------------------------------------------------------------------------------
+
+func SceneZero
+	Chk("cosine of lists of lengths 2 and 3: 0",              stzenginesimcosine([1, 2], [1, 2, 3]), 0)
+	Chk("euclidean of lists of lengths 1 and 2: 0",           stzenginesimeuclidean([1], [1, 2]), 0)
+	Chk("dot product of lists of lengths 3 and 1: 0",         stzenginesimdotproduct([1, 2, 3], [1]), 0)
+	Chk("cosine of two empty lists: 0",                       stzenginesimcosine([], []), 0)
+	Chk("magnitude of an empty list: 0",                      stzenginesimmagnitude([]), 0)
+	Chk("manhattan of an empty list and [1]: 0",              stzenginesimmanhattan([], [1]), 0)
+end
+
+# ---- scene 5: decimals and negative numbers in a list (4) ------------------------------------------------------------------
+
+func SceneDecimals
+	Chk("euclidean of [0.5] and [0]: 0.5",                    stzenginesimeuclidean([0.5], [0]), 0.5)
+	Chk("dot product of [0.5, 0.25] and [2, 4]: 2",           stzenginesimdotproduct([0.5, 0.25], [2, 4]), 2)
+	Chk("manhattan of [1.5, -2.5] and [0, 0]: 4",             stzenginesimmanhattan([1.5, -2.5], [0, 0]), 4)
+	Chk("magnitude of [-3, -4]: 5",                           stzenginesimmagnitude([-3, -4]), 5)
+end
+
+# ---- scene 6: the three-number forms (7) -----------------------------------------------------------------------------------
+
+func SceneThree
+	Chk("cosine3 of (1, 0, 0) and (0, 1, 0): 0",              stzenginesimcosine3(1, 0, 0, 0, 1, 0), 0)
+	Chk("cosine3 of (1, 2, 2) and (2, 4, 4): 18 / (3 * 6) = 1", stzenginesimcosine3(1, 2, 2, 2, 4, 4), 1)
+	Chk("cosine3 of (0, 0, 0) and (1, 2, 3): 0",              stzenginesimcosine3(0, 0, 0, 1, 2, 3), 0)
+	Chk("euclidean3 of (1, 1, 1) and itself: 0",              stzenginesimeuclidean3(1, 1, 1, 1, 1, 1), 0)
+	Chk("manhattan3 of (-1, -2, -3) and (1, 2, 3): 12",       stzenginesimmanhattan3(-1, -2, -3, 1, 2, 3), 12)
+	Chk("dotproduct3 of (0.5, 0.5, 0.5) and (2, 2, 2): 3",    stzenginesimdotproduct3(0.5, 0.5, 0.5, 2, 2, 2), 3)
+	Chk("dotproduct3 of (-1, 2, -3) and (4, -5, 6): -32",     stzenginesimdotproduct3(-1, 2, -3, 4, -5, 6), -32)
+end
+
+# ---- scene 7: the input rule (12) ------------------------------------------------------------------------------------------
+# The cases are written in similarity_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkRefused("cosine(5, [1]): a number where a list is wanted", "notalist")
+	ChkRefused("cosine([1, " + $tQ + "a" + $tQ + "], [1, 2]): a text in a list of numbers", "textitem")
+	ChkRefused("cosine([1, [2]], [1, 2]): a list in a list of numbers", "listitem")
+	ChkRefused("euclidean([1], 5): the second argument is no list", "secondnotalist")
+	ChkRefused("magnitude(" + $tQ + "abc" + $tQ + "): a text where a list is wanted", "textnotalist")
+	ChkRefused("dotproduct([1]): one argument missing", "pairmissing")
+	ChkRefused("manhattan([1], [1], [1]): one argument too many", "pairextra")
+	ChkRefused("magnitude(): one argument missing", "magnitudemissing")
+	ChkRefused("cosine3(1, 2, 3, 4, 5): one argument missing", "threemissing")
+	ChkRefused("cosine3(" + $tQ + "1" + $tQ + ", 0, 0, 1, 0, 0): a text where a number is wanted", "threetext")
+	ChkRefused("euclidean3(1, 2, 3, 4, 5, 6, 7): one argument too many", "threeextra")
+	ChkAnswer("after a refusal the library answers the next call: magnitude([3, 4]) = 5", "after", "5")
+end

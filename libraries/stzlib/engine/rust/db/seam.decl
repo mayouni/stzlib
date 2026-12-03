@@ -1,0 +1,18 @@
+# stz_db -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_db.zig's Reg table. A database crosses as its slot number, 1 to 64, as db.zig numbers
+# it (not a handle of Haro's table); 0 names none. The statement is `bytes`, as the Zig reads it (gs/gss).
+#
+# name                       function                              answer
+stzenginedbopen              db::open(bytes)                       -> i32
+stzenginedbexec              db::exec(i32, bytes)                  -> i32
+stzenginedbquery             db::query(i32, bytes)                 -> i32
+stzenginedbresult            db::result()                          -> bytes
+stzenginedberror             db::error()                           -> bytes
+stzenginedbclose             db::close(i32)                        -> i32
+# the bound verbs take a list of parameters, and queryp answers a list of rows: written by hand
+stzenginedbexecp             native::exec_p!
+stzenginedbqueryp            native::query_p!
+stzenginedbbegin             db::begin(i32)                        -> i32?
+stzenginedbcommit            db::commit(i32)                       -> i32?
+stzenginedbrollback          db::rollback(i32)                     -> i32?
+stzenginedblastinsertid      db::last_insert_id(i32)               -> i64

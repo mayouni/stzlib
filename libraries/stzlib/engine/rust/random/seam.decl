@@ -1,0 +1,21 @@
+# stz_random -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The one source of the library's seam: build.rs gives it to stz_bridgegen, which writes the natives and the table
+# rpp_init registers. The order is the Reg table's of ring_bridge_random.zig. The four bulk draws answer a list, which
+# the seam has no type for: written by hand in native.rs. A trial count is read as a double, as the bridge's trialsOf
+# reads it (a value with no integer meaning answers -1).
+#
+# name                             function                                        answer
+stzenginerandomseed                random::seed(u64)                               -> none
+stzenginerandomint                 random::int(i64, i64)                           -> i64
+stzenginerandomfloat               random::float(f64, f64)                         -> f64
+stzenginerandombool                random::bool_draw(f64)                          -> i32
+stzenginerandomgauss               random::gauss(f64, f64)                         -> f64
+stzenginerandomexp                 random::exp(f64)                                -> f64
+stzenginerandomngauss              native::n_gauss!
+stzenginerandomnexp                native::n_exp!
+stzenginerandompoisson             random::poisson(f64)                            -> i64
+stzenginerandombinomial            random::binomial(f64, f64)                      -> i64
+stzenginerandomnpoisson            native::n_poisson!
+stzenginerandomnbinomial           native::n_binomial!
+stzenginerandomninrange            random::n_in_range(usize, i64, i64)             -> bytes
+stzenginerandomnuniqueinrange      random::n_unique_in_range(usize, i64, i64)      -> bytes

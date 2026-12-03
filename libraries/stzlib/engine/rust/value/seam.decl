@@ -1,0 +1,38 @@
+# stz_value -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_value.zig's Reg table.
+#
+# A value crosses as a handle to a value::Node (stz_valuecore's, which stz_hashmap's values are too); the null handle
+# 0 and Haro's empty value are a null value, as the bridge's getH reads them, and a stale or foreign handle is refused.
+# A list index is a usize counted from 1 (0 is read as 1, as the bridge reads it); new_int's argument an i64, new_bool's
+# an i32, new_float's a double, as the bridge's @intFromFloat and gn read them. free answers nothing, as its bridge.
+#
+# name                          function                                                                answer
+stzenginevaluenewnull           value::new_null()                                                       -> handle<value::Node>
+stzenginevaluenewbool           value::new_bool(i32)                                                    -> handle<value::Node>
+stzenginevaluenewint            value::new_int(i64)                                                     -> handle<value::Node>
+stzenginevaluenewfloat          value::new_float(f64)                                                   -> handle<value::Node>
+stzenginevaluenewstring         value::new_string(bytes)                                                -> handle<value::Node>
+stzenginevaluenewlist           value::new_list()                                                       -> handle<value::Node>
+stzenginevaluefree              value::free(release<value::Node>)                                       -> none
+stzenginevaluetype              value::type_code(nullable<value::Node>)                                 -> i32
+stzenginevalueisnull            value::is_null(nullable<value::Node>)                                   -> i32
+stzenginevaluetypename          value::type_name(nullable<value::Node>)                                 -> text
+stzenginevaluegetbool           value::get_bool(nullable<value::Node>)                                  -> i32
+stzenginevaluegetint            value::get_int(nullable<value::Node>)                                   -> i64?
+stzenginevaluegetfloat          value::get_float(nullable<value::Node>)                                 -> f64
+stzenginevaluegetstring         value::get_string(nullable<value::Node>)                                -> bytes
+stzenginevaluelistlen           value::list_len(nullable<value::Node>)                                  -> usize
+stzenginevaluelistget           value::list_get(nullable<value::Node>, usize)                           -> optional<value::Node>
+stzenginevaluelistappend        value::list_append(nullable<value::Node>, nullable<value::Node>)        -> i32
+stzenginevaluelistset           value::list_set(nullable<value::Node>, usize, nullable<value::Node>)    -> i32
+stzenginevaluelistremove        value::list_remove(nullable<value::Node>, usize)                        -> i32
+stzenginevaluelistinsert        value::list_insert(nullable<value::Node>, usize, nullable<value::Node>) -> i32
+stzenginevaluelistfind          value::list_find(nullable<value::Node>, nullable<value::Node>)          -> i64
+stzenginevaluelistcontains      value::list_contains(nullable<value::Node>, nullable<value::Node>)      -> i32
+stzenginevaluelistreverse       value::list_reverse(nullable<value::Node>)                              -> i32
+stzenginevaluelistsort          value::list_sort(nullable<value::Node>)                                 -> i32
+stzenginevaluelistclear         value::list_clear(nullable<value::Node>)                                -> i32
+stzenginevalueequals            value::equals(nullable<value::Node>, nullable<value::Node>)             -> i32
+stzenginevaluecompare           value::compare(nullable<value::Node>, nullable<value::Node>)            -> i32
+stzenginevalueclone             value::clone(nullable<value::Node>)                                     -> optional<value::Node>
+stzenginevaluetostring          value::to_string(nullable<value::Node>)                                 -> bytes

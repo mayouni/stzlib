@@ -1,0 +1,96 @@
+intseq guard -- library: <shared-engine>/zig-out/bin/stz_intseq.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineintseqcreatecycle answers a handle above 0
+  ok   stzengineintseqlen answers
+  ok   stzengineintseqat answers
+  ok   stzengineintseqfirst answers
+  ok   stzengineintseqlast answers
+  ok   stzengineintseqsum answers
+  ok   stzengineintseqmin answers
+  ok   stzengineintseqmax answers
+  ok   stzengineintseqcountvalue answers
+  ok   stzengineintseqtoringlist answers
+  ok   stzengineintseqfree answers 1
+  (scene wall time: 0 ms)
+
+-- Scene 1. mode 1: reset when the index or the value reaches the cycle --
+  ok   test block: (1, 1, 4, 1, 10, 1) = 1,2,3 three times then 1
+  ok   test block: the first 9 sum to 18
+  ok     min = 1
+  ok     max = 3
+  ok   count of 1 in the 10 = 4
+  ok   count of 2 in the 10 = 3
+  ok   count of 9 in the 10 = 0
+  ok   at(0) = 1: at counts from 0
+  ok   at(9) = 1
+  ok   cycle 0 never resets: (0, 2, 0, 0, 4, 1)
+  ok   (5, 2, 0, 0, 4, 1) = 5,7,9,11
+  ok   the index reset: (3, 1, 5, 3, 6, 1)
+  ok   a negative step: (10, -3, 0, 0, 4, 1)
+  ok     sum 22, min 1, max 10, first 10, last 1
+  (scene wall time: 0 ms)
+
+-- Scene 2. mode 2: reset after the skip; any other mode fills zeros --
+  ok   (1, 1, 4, 0, 8, 2): what intseq.zig's loop gives
+  ok     len = 8, as the test block says
+  ok     first = 1
+  ok   (0, 1, 2, 0, 7, 2) = 0,1,2 then again
+  ok   a cycle of -1 never resets: (1, 1, -1, 0, 4, 2)
+  ok   mode 0 fills zeros
+  ok   mode 7 fills zeros
+  (scene wall time: 0 ms)
+
+-- Scene 3. reads past the end, empty sequences, and the null handle 0 --
+  ok   at(10) = 0: past the end
+  ok   at(99) = 0
+  ok   a count of 0 makes an empty sequence, a handle above 0
+  ok     len 0, first 0, last 0, sum 0, min 0, max 0
+  ok     at(0) = 0
+  ok     to_ring_list has no item
+  ok   a count of -3 is empty too
+  ok   len(0) = 0
+  ok   at(0, 0) = 0
+  ok   first(0) = 0
+  ok   last(0) = 0
+  ok   sum(0) = 0
+  ok   min(0) = 0
+  ok   max(0) = 0
+  ok   count_value(0, 0) = 0
+  ok   to_ring_list(0) has no item
+  ok   free(0) answers 1
+  ok   len of Haro's empty value = 0
+  (scene wall time: 0 ms)
+
+-- Scene 4. values past 2^53 are kept exactly --
+  FAIL first of (2^53 + 1, 1, 0, 0, 2, 1) exactly -- got 9007199254740992, wanted 9007199254740993
+  FAIL   last = 2^53 + 2 -- got 9007199254740992, wanted 9007199254740994
+  FAIL   sum = 2^54 + 3 -- got 18014398509481984, wanted 18014398509481987
+  (scene wall time: 0 ms)
+
+-- Scene 5. a freed, unknown or text handle is refused --
+  FAIL len of a freed sequence's handle is refused -- got ANSWER 3, wanted a refusal naming the function
+  FAIL a second free of one handle releases nothing and answers 1 -- got STOPPED: the child wrote nothing and ended with code 116, wanted ANSWER 1
+  FAIL len(12345): a number that is no handle -- got ANSWER 0, wanted a refusal naming the function
+  FAIL len("abc"): a text where a handle is wanted -- got ANSWER 0, wanted a refusal naming the function
+  (scene wall time: 224 ms)
+
+-- Scene 6. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL create_cycle with a count of 2.5 -- got ANSWER 1, wanted a refusal naming the function
+  FAIL create_cycle with a count of NaN -- got ANSWER 0, wanted a refusal naming the function
+  FAIL create_cycle("1", ...): a text where a start is wanted -- got ANSWER 1, wanted a refusal naming the function
+  FAIL create_cycle with a mode of 3000000000: past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL at(h, -1): no index is negative -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL at(h, 1.5): a fraction is no index -- got ANSWER 2, wanted a refusal naming the function
+  FAIL count_value(h, "1"): a text where a number is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL at(h): one argument missing -- got ANSWER 1, wanted a refusal naming the function
+  FAIL len(h, 1): one argument too many -- got ANSWER 3, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: len = 3
+  (scene wall time: 238 ms)
+
+-- Scene 7. a value or a sum past i64 is refused --
+  FAIL create_cycle(2^63 - 1, 1, 0, 0, 2, 1): the second value passes i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL sum of 2^62 and 2^62: passes i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  (scene wall time: 138 ms)
+
+intseq guard: 51 passed, 18 failed, 0 not run, of 69 assertions

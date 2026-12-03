@@ -1,0 +1,167 @@
+html guard -- library: <rust-target>/release/stz_html.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginehtmlencode answers &lt;a&gt;
+  ok   stzenginehtmlneutralizebidi answers a[U+202E]b
+  ok   stzenginehtmldecode answers <a>
+  ok   stzenginehtmlstriptags answers x
+  ok   stzenginehtmlencodeattribute answers a&quot;b
+  ok   stzenginehtmlparse answers a handle above 0
+  ok   stzenginehtmlcount answers 3
+  ok   stzenginehtmlcountbytag answers 2 li
+  ok   stzenginehtmltextoftag answers b for the second li
+  ok   stzenginehtmlattroftag answers u for the ul's id
+  ok   stzenginehtmlalltext answers ab
+  ok   stzenginehtmltagof answers li for element 2
+  ok   stzenginehtmlfindbyid answers 1 for u
+  ok   stzenginehtmlcountbyclass answers 1 for x
+  ok   stzenginehtmlfindbyclass answers element 2 for x, 1
+  ok   stzenginehtmlclasspairs answers li:1 for x
+  ok   stzenginehtmlchildrencount answers 2 for the ul
+  ok   stzenginehtmlchildat answers element 3 for the ul's child 2
+  ok   stzenginehtmlparentof answers 1 for element 3
+  ok   stzenginehtmlfree answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 1. the text transforms --
+  ok   encode: the test block
+  ok   encode: an apostrophe is &#39;
+  ok   encode of an empty text: empty
+  ok   decode undoes encode
+  ok   decode &#65;&#x42;&#x43;: ABC
+  ok   decode &#x263A;: U+263A, E2 98 BA
+  ok   decode &apos;&nbsp;&quot;: an apostrophe, a space, a quote
+  ok   decode reads once: &amp;lt; is &lt;
+  ok   decode keeps what is no entity: &unknown; & &#;
+  ok   decode keeps a number with no semicolon: &#65
+  ok     and a name with none: &lt
+  ok   decode of a surrogate, &#xD800;: ?
+  ok   decode past U+10FFFF, &#1114112;: kept as written
+  ok   decode &#x10FFFF;: F4 8F BF BF
+  ok   decode &#X41; (a capital X): A
+  ok   strip tags: the test block
+  ok   strip tags of a text with none
+  ok   strip tags: a < opens a tag that runs to the end
+  ok   strip tags: a > outside a tag is dropped
+  ok   encode attribute: the test block
+  ok   encode attribute: an apostrophe is &#39;
+  ok   neutralize bidi: U+202A to U+202E become five markers
+  ok     an isolate (U+2066) and a mark (U+200E) are left as they are
+  ok     an empty text: empty
+  ok     a control as the last three bytes: x[U+202E]
+  ok     a control cut short is left as it is
+  ok   encode of 100,000 < answers 400,000 bytes
+  (scene wall time: 0 ms)
+
+-- Scene 2. the test blocks of html_dom.zig --
+  ok   count by tag: p, 2
+  ok     body, 1
+  ok     BODY, 1 (the case set aside)
+  ok     span, 0
+  ok   text of the first p: alpha
+  ok     of the second: beta
+  ok   href of the first a: x
+  ok     of the second, in single quotes: y
+  ok   all text: hello world
+  ok   all text leaves the script body out: topbottom
+  ok   a comment is skipped: 2 p
+  ok   a self-closing br between: 2 p
+  ok     and 1 br
+  ok   a bare attribute before another: type is checkbox
+  ok     and the bare one, disabled, is empty
+  ok   find by id a: element 1
+  ok     b: element 2
+  ok     missing: 0
+  ok   count by class foo: 2
+  ok     bar: 1
+  ok     baz: 0
+  ok   find by class foo, the first: element 1
+  ok     the second: element 2
+  ok     the third: 0
+  ok   children of the ul: 3
+  ok     of the first li: 0
+  ok   child 1 of the ul: element 2
+  ok     child 2: element 3
+  ok     child 3: element 4
+  ok     child 4: 0
+  ok   parent of the ul: 0, a root
+  ok     of the first li: 1
+  ok     of the second li: 1
+  (scene wall time: 0 ms)
+
+-- Scene 3. the parser, as html_dom.zig writes it --
+  ok   a void br keeps its parent's depth: the div has 1 child, the p
+  ok     and the br reads as a root: its parent is 0
+  ok     the p's parent is the div, 1
+  ok   a div in a div ends the outer one at the first </div>: the outer's text is in
+  ok     the inner's text is in
+  ok     the whole text is inout
+  ok   a closing tag lowers the depth whatever its name: the c's parent is 0
+  ok   an element never closed runs to the end: abc
+  ok   a < in a script body is read as a tag: 2 elements
+  ok     the script's text stops at it: if (a
+  ok     and the whole text leaves the script out: empty
+  ok   a p inside a comment is no element: 1 element
+  ok     and its text is y
+  ok   a doctype and a processing instruction are skipped: 1 element
+  ok   a value with no quotes: x is 1
+  ok   a value in single quotes: y is 2
+  ok   blanks around the = sign: z is 3
+  ok   a bare attribute: w is empty
+  ok   an attribute not there: q is empty
+  ok   an attribute's name, the case set aside; its value as written: Up
+  ok   a and A are one tag: 2
+  ok   the text of p 0: empty
+  ok   the text of p 3 of 2: empty
+  ok   the tag of element 0: empty
+  ok   the tag of element 99: empty
+  ok   the children of element 99: -1
+  ok   child 0 of element 1: 0
+  ok   the parent of element 0: 0
+  ok   an id is matched as written: ab finds nothing
+  ok     Ab finds element 1
+  ok   a class list splits at a tab and a line end: b
+  ok     c
+  ok     and a b, with a blank, is no class
+  ok   class pairs: div 1, p 1, div 3 -- each element's rank among its tag
+  ok   class pairs of an empty class: none
+  ok   class pairs of a class nobody has: none
+  ok   class pairs count P and p as one tag, each written as it is: P 1, p 2
+  (scene wall time: 0 ms)
+
+-- Scene 4. handles and the input rule --
+  ok   parse of an empty text answers the null handle 0
+  ok   count of the null handle 0: 0
+  ok   childrencount of the null handle 0: -1
+  ok   textoftag of the null handle 0: an empty text
+  ok   classpairs of the null handle 0: an empty list
+  ok   count of Haro's empty value, as stzHtml.ring may pass it: 0
+  ok   free of the null handle 0 answers nothing
+  ok   a second free of the same document answers nothing
+  ok   count of a freed document's handle is refused -- REFUSED stzenginehtmlcount: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   textoftag of a freed document's handle is refused -- REFUSED stzenginehtmltextoftag: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   count of 12345, a number that is no handle, is refused -- REFUSED stzenginehtmlcount: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   count("abc"): a text is no handle -- REFUSED stzenginehtmlcount: argument 1 is a text where a handle is wanted
+  ok   tagof(h, 1.5): a fraction is no place -- REFUSED stzenginehtmltagof: argument 2 is 1.5, which is no whole number
+  ok   tagof(h, 3000000000): past the largest i32 -- REFUSED stzenginehtmltagof: argument 2 is 3000000000, outside the range of a 32-bit integer
+  ok   parse(42): a number where a text is wanted -- REFUSED stzenginehtmlparse: argument 1 is a number where a text is wanted
+  ok   encode(42): a number where a text is wanted -- REFUSED stzenginehtmlencode: argument 1 is a number where a text is wanted
+  ok   parse(): one argument missing -- REFUSED stzenginehtmlparse: takes 1 argument, and 0 were given
+  ok   attroftag(h, a, 1): one argument missing -- REFUSED stzenginehtmlattroftag: takes 4 arguments, and 3 were given
+  ok   encode(a, b): one argument too many -- REFUSED stzenginehtmlencode: takes 1 argument, and 2 were given
+  ok   classpairs(h): one argument missing -- REFUSED stzenginehtmlclasspairs: takes 2 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: count of <p></p> is 1
+  (scene wall time: 346 ms)
+
+-- Scene 5. texts, attributes and tags longer than the Zig bridge's buffers --
+  ok   the text of a p of 70,000 bytes is answered whole
+  ok     and the whole text: 70,000 bytes
+  ok   a text of exactly 65,536 bytes is answered
+  ok   an attribute of 5,000 bytes is answered whole
+  ok   an attribute of exactly 4,096 bytes is answered
+  ok   a tag name of 300 bytes is answered whole
+  ok   a tag name of exactly 256 bytes is answered
+  (scene wall time: 1 ms)
+
+html guard: 145 passed, 0 failed, 0 not run, of 145 assertions
+ALL GREEN: 145 of 145

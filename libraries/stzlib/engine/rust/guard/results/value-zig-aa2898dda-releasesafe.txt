@@ -1,0 +1,146 @@
+value guard -- library: <shared-engine>/zig-out/bin/stz_value.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginevaluenewnull answers a handle above 0
+  ok   stzenginevaluenewbool answers a handle above 0
+  ok   stzenginevaluenewint answers a handle above 0
+  ok   stzenginevaluenewfloat answers a handle above 0
+  ok   stzenginevaluenewstring answers a handle above 0
+  ok   stzenginevaluenewlist answers a handle above 0
+  ok   stzenginevaluefree answers nothing
+  ok   stzenginevaluetype answers 2 for an int
+  ok   stzenginevalueisnull answers 1 for null
+  ok   stzenginevaluetypename answers string
+  ok   stzenginevaluegetbool answers 1
+  ok   stzenginevaluegetint answers 42
+  ok   stzenginevaluegetfloat answers 2.5
+  ok   stzenginevaluegetstring answers hi
+  ok   stzenginevaluelistlen answers 0 for an empty list
+  ok   stzenginevaluelistappend answers 0
+  ok   stzenginevaluelistget answers a handle above 0
+  ok   stzenginevaluelistset answers 0
+  ok   stzenginevaluelistinsert answers 0
+  ok   stzenginevaluelistfind answers 2
+  ok   stzenginevaluelistcontains answers 1
+  ok   stzenginevaluelistreverse answers 0
+  ok   stzenginevaluelistsort answers 0
+  ok   stzenginevaluelistremove answers 0
+  ok   stzenginevaluelistclear answers 0
+  ok   stzenginevalueequals answers 1 for a value and itself
+  ok   stzenginevaluecompare answers -2 for an int and a text (2 - 4)
+  ok   stzenginevalueclone answers a handle above 0
+  ok   stzenginevaluetostring answers 42
+  (scene wall time: 1 ms)
+
+-- Scene 1. scalars: null, bool, int, float, text, an empty list --
+  ok   null: type = 0
+  ok   null: is_null = 1
+  ok   null: type_name = null
+  ok   null: to_string = NULL
+  ok   null: get_int = 0
+  ok   bool(1): get_bool = 1
+  ok   bool(0): get_bool = 0
+  ok   bool(5): any number but 0 is true
+  ok   bool(1) and bool(0) are not equal
+  ok   bool: type = 1
+  ok   bool: type_name = bool
+  ok   true: to_string = TRUE
+  ok   false: to_string = FALSE
+  ok   true: get_int = 1
+  ok   false: get_int = 0
+  ok   true: get_float = 0, only numbers convert
+  ok   true: is_null = 0
+  ok   int 42: get_int = 42
+  ok   int: type = 2
+  ok   int: type_name = int
+  ok   int 42: to_string = 42
+  ok   int 7: get_float = 7
+  ok   int -5: get_int = -5
+  ok   int -17: to_string = -17
+  FAIL int 2^53 + 1: get_int = 9007199254740993, exactly -- got 9007199254740992, wanted 9007199254740993
+  FAIL int 2^53 + 1: to_string = 9007199254740993 -- got 9007199254740992, wanted 9007199254740993
+  ok   int: get_bool = 0, only bools
+  ok   int: get_string = empty, only texts
+  ok   float 2.5: get_float = 2.5
+  ok   float: type = 3
+  ok   float: type_name = float
+  ok   float 9.0: get_int = 9
+  ok   float 2.7: get_int = 2, the integer part
+  ok   float -2.7: get_int = -2
+  ok   float 3.14: to_string = 3.14
+  ok   float 5.0: to_string = 5
+  ok   float 0.1: to_string = 0.1
+  ok   float -0.5: to_string = -0.5
+  ok   float 0.0000001: to_string with no exponent
+  ok   float 1e21: to_string with no exponent
+  ok   float infinity: to_string = inf
+  ok   float -infinity: to_string = -inf
+  ok   float NaN: type = 3
+  ok   text: get_string = Hello, World!
+  ok   text: type = 4
+  ok   text: to_string is the text
+  ok   an empty text: get_string = empty
+  ok   an empty text: type = 4
+  ok   the bytes 0 and 255 come back
+  ok   Ni + e-acute + ger: 7 bytes come back
+  ok   text: get_int = 0
+  ok   text: get_float = 0
+  ok   list: type = 5
+  ok   list: type_name = list
+  ok   an empty list: to_string = []
+  ok   an empty list: list_len = 0
+  (scene wall time: 0 ms)
+
+-- Scene 2. the null handle: 0 and Haro's empty value --
+  ok   type(0) = -1
+  ok   is_null(0) = 1
+  ok   type_name(0) = unknown
+  ok   get_bool(0) = 0
+  ok   get_int(0) = 0
+  ok   get_float(0) = 0
+  ok   get_string(0) = empty
+  ok   list_len(0) = 0
+  ok   list_get(0, 1) = 0, the null handle
+  ok   list_append(0, an int) = -1
+  ok   list_append(a list, 0) = -1: no item
+  ok   list_set(0, 1, an int) = -1
+  ok   list_remove(0, 1) = -1
+  ok   list_insert(0, 1, an int) = -1
+  ok   list_find(0, an int) = 0
+  ok   list_contains(0, an int) = 0
+  ok   list_reverse(0) = -1
+  ok   list_sort(0) = -1
+  ok   list_clear(0) = -1
+  ok   equals(0, 0) = 1
+  ok   equals(0, an int) = 0
+  ok   equals(an int, 0) = 0
+  ok   compare(0, 0) = 0
+  ok   compare(0, an int) = -1
+  ok   compare(an int, 0) = 1
+  ok   clone(0) = 0
+  ok   to_string(0) = empty
+  ok   free(0) answers nothing
+  ok   type of Haro's empty value = -1, the null handle
+  ok   is_null of Haro's empty value = 1
+  (scene wall time: 0 ms)
+thread 1756 panic: @memcpy arguments alias
+???:?:?: 0x7ffb3b2e5abf in ??? (stz_value.dll)
+???:?:?: 0x7ffb3b2e59a2 in ??? (stz_value.dll)
+???:?:?: 0x7ffb3b2e775a in ??? (stz_value.dll)
+<haro>\vm\src\main.zig:7303:22: 0x7ff63ba35b99 in runFrom (haro_zcu.obj)
+                if (f(&buf, n_args, &out) != 0) {
+                     ^
+<haro>\vm\src\haro.zig:4618:29: 0x7ff63b9c6a31 in main (haro_zcu.obj)
+                try runImage(parts, argv[2]);
+                            ^
+<zig>\lib\std\start.zig:602:28: 0x7ff63b9eb93e in main (haro_zcu.obj)
+    return callMainWithArgs(@as(usize, @intCast(c_argc)), @as([*][*:0]u8, @ptrCast(c_argv)), envp);
+                           ^
+<zig>\lib\libc\mingw\crt\crtexe.c:259:0: 0x7ff63bb9000b in __tmainCRTStartup (crt2.obj)
+    mainret = _tmain (argc, argv, envp);
+
+<zig>\lib\libc\mingw\crt\crtexe.c:179:0: 0x7ff63bb9006b in mainCRTStartup (crt2.obj)
+  ret = __tmainCRTStartup ();
+
+???:?:?: 0x7ffb9115dda6 in ??? (KERNEL32.DLL)
+???:?:?: 0x7ffb92e79c5b in ??? (ntdll.dll)

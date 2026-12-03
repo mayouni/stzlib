@@ -1,0 +1,100 @@
+# json_refusal.haro -- one case of scene 12 of json_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_JSON_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered (for the deep cases, a length or a count, as each case says)
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro json_refusal.haro <case>
+
+LoadLib(SysGet("STZ_JSON_DLL"))
+tCase = sysargv[3]
+tQ = Char(34)
+tOut = ""
+try
+	xA = 0
+	xH = 0
+	if tCase = "stale"
+		xH = stzenginejsonparse("[1]")
+		stzenginejsonfree(xH)
+		xA = stzenginejsonisvalid(xH)
+	elseif tCase = "nohandle"
+		xA = stzenginejsonisvalid(12345)
+	elseif tCase = "textparse"
+		xA = stzenginejsonparse(5)
+	elseif tCase = "numkey"
+		xH = stzenginejsonparse("{" + tQ + "5" + tQ + ":1}")
+		xA = stzenginejsongetint(xH, 5)
+	elseif tCase = "fracidx"
+		xH = stzenginejsonparse("[1,2]")
+		xA = stzenginejsonarrayatint(xH, 1.5)
+	elseif tCase = "bigidx"
+		xH = stzenginejsonparse("[1,2]")
+		xA = stzenginejsonarrayatint(xH, 3000000000)
+	elseif tCase = "missing"
+		xH = stzenginejsonparse("[1,2]")
+		xA = stzenginejsonarrayatint(xH)
+	elseif tCase = "extra"
+		xH = stzenginejsonparse("[1,2]")
+		xA = stzenginejsonisvalid(xH, 1)
+	elseif tCase = "floatbig"
+		xH = stzenginejsonparse("{" + tQ + "n" + tQ + ":1e300}")
+		xA = stzenginejsongetint(xH, "n")
+	elseif tCase = "intbig"
+		xH = stzenginejsonparse("{" + tQ + "n" + tQ + ":12345678901234567890}")
+		xA = stzenginejsongetint(xH, "n")
+	elseif tCase = "inf"
+		xH = stzenginejsonparse("{" + tQ + "n" + tQ + ":1e400}")
+		xA = stzenginejsongetint(xH, "n")
+	elseif tCase = "atfloatbig"
+		xH = stzenginejsonparse("[-1e300]")
+		xA = stzenginejsonarrayatint(xH, 1)
+	elseif tCase = "listnum"
+		xA = stzenginejsonparsetolist(5)
+	elseif tCase = "listmissing"
+		xA = stzenginejsonparsetolist()
+	elseif tCase = "filternum"
+		xA = stzenginejsonfilterfeatures(5, "k", "v")
+	elseif tCase = "escapenum"
+		xA = stzenginejsonescapenonascii(5)
+	elseif tCase = "encodenum"
+		xA = stzenginejsonencodestring(5)
+	elseif tCase = "deep256"
+		xH = stzenginejsonparse(Copy("[", 256) + Copy("]", 256))
+		xA = Len(stzenginejsontostring(xH))
+	elseif tCase = "deep257"
+		xH = stzenginejsonparse(Copy("[", 257) + Copy("]", 257))
+		xA = Len(stzenginejsontostring(xH))
+	elseif tCase = "deep100k"
+		xH = stzenginejsonparse(Copy("[", 100000) + Copy("]", 100000))
+		xA = Len(stzenginejsontostring(xH))
+	elseif tCase = "deepvalid"
+		xH = stzenginejsonparse(Copy("[", 100000) + Copy("]", 100000))
+		xA = stzenginejsonisvalid(xH)
+	elseif tCase = "deeplist"
+		# 7 inside 1,000 arrays: the answer is the outer array's items, so 1,000 lists down from it, then 7
+		xL = stzenginejsonparsetolist(Copy("[", 1000) + "7" + Copy("]", 1000))
+		nDepth = 0
+		while Type(xL) = "LIST"
+			nDepth = nDepth + 1
+			xL = xL[1]
+		end
+		xA = String(nDepth) + " " + String(xL)
+	elseif tCase = "after"
+		try
+			xA = stzenginejsonarrayatint(stzenginejsonparse("[1]"), 3000000000)
+		catch e
+			xA = 0
+		end
+		xA = stzenginejsonisvalid(stzenginejsonparse("[1]"))
+	else
+		Raise("json_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

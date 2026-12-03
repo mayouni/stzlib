@@ -1,0 +1,182 @@
+natlang guard -- library: <shared-engine>/zig-out/bin/stz_natlang.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengine_ngram_train answers a handle above 0
+  ok   stzengine_natlang_word_count answers
+  ok   stzengine_natlang_sentence_count answers
+  ok   stzengine_natlang_char_count answers
+  ok   stzengine_natlang_syllable_count answers
+  ok   stzengine_natlang_avg_word_len answers
+  ok   stzengine_natlang_is_upper answers
+  ok   stzengine_natlang_is_lower answers
+  ok   stzengine_natlang_is_title answers
+  ok   stzengine_natlang_has_digits answers
+  ok   stzengine_natlang_is_alpha answers
+  ok   stzengine_natlang_is_alnum answers
+  ok   stzengine_ngram_add_doc answers
+  ok   stzengine_ngram_bigram_prob answers
+  ok   stzengine_ngram_log_prob answers
+  ok   stzengine_ngram_token_count answers
+  ok   stzengine_ngram_vocab_size answers
+  ok   stzengine_ngram_uni_count answers
+  ok   stzengine_ngram_doc_count answers
+  ok   stzengine_ngram_tf answers
+  ok   stzengine_ngram_df answers
+  ok   stzengine_ngram_idf answers
+  ok   stzengine_ngram_vocab answers
+  ok   stzengine_ngram_most_frequent answers
+  ok   stzengine_ngram_top_terms answers
+  ok   stzengine_ngram_free answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 1. words, sentences, characters, syllables, in bytes --
+  ok   word_count of four words (natlang.zig's test)
+  ok   word_count among blanks (natlang.zig's test)
+  ok   word_count of an empty text (natlang.zig's test)
+  ok   word_count across a tab, an LF and a CR
+  ok   sentence_count(Hello. World.) (natlang.zig's test)
+  ok   sentence_count(Hello!) (natlang.zig's test)
+  ok   sentence_count(Hello): no end is one sentence (natlang.zig's test)
+  ok   sentence_count of an empty text: 0
+  ok   sentence_count of a blank text: 1
+  ok   sentence_count(Hi. TAB There.): a point before a tab ends nothing
+  ok   sentence_count(Wait... ok.): the last point of ... ends one
+  ok   char_count(hello world) (natlang.zig's test)
+  ok   char_count(cafe-acute): 5 BYTES
+  ok   syllable_count(cat) (natlang.zig's test)
+  ok   syllable_count(beautiful) (natlang.zig's test)
+  ok   syllable_count(cake): a final e drops one
+  ok   syllable_count(the cat): the vowel runs of the whole text
+  (scene wall time: 0 ms)
+
+-- Scene 2. average word length and the letter tests --
+  ok   avg_word_len(hi there): 7 bytes over 2 words
+  ok   avg_word_len(abc de): 2.5
+  ok   avg_word_len of an empty text: 0
+  ok   avg_word_len of a blank text: 0
+  ok   avg_word_len(cafe-acute): 5 bytes over 1 word
+  ok   is_upper(ABC) (natlang.zig's test)
+  ok   is_upper(Abc) (natlang.zig's test)
+  ok   is_upper(123): no small letter
+  ok   is_upper of an empty text: 0
+  ok   is_lower(abc) (natlang.zig's test)
+  ok   is_lower(aBc)
+  ok   is_title(Hello) (natlang.zig's test)
+  ok   is_title(hELLO) (natlang.zig's test)
+  ok   is_title(Hello World): a second capital
+  ok   is_title(H)
+  ok   has_digits(abc123) (natlang.zig's test)
+  ok   has_digits(abc) (natlang.zig's test)
+  ok   is_alpha(Hello) (natlang.zig's test)
+  ok   is_alpha(Hello1) (natlang.zig's test)
+  ok   is_alpha(cafe-acute): e-acute's bytes are no ASCII letters
+  ok   is_alnum(Hello1) (natlang.zig's test)
+  ok   is_alnum(Hello 1): a space
+  (scene wall time: 0 ms)
+
+-- Scene 3. a model of three documents: counts, tf, df, idf --
+  ok   9 tokens
+  ok   6 words
+  ok   3 documents
+  ok   uni_count(the): 2
+  ok   uni_count(THE): 2, the word is lowercased
+  ok   uni_count(dog): 1
+  ok   uni_count(bird): 0
+  ok   uni_count(the cat): 0, a word is not split
+  ok   tf(cat, 1): 1
+  ok   tf(cat, 2): 0
+  ok   tf(cat, 3): 1
+  ok   tf(cat, 0): 0, no document 0
+  ok   tf(cat, 4): 0, past the documents
+  ok   df(sat): 2
+  ok   df(ran): 1
+  ok   df(bird): 0
+  ok   idf(the) = ln(4/3) + 1 = 1.28768...: Floor(x * 10000)
+  ok   idf(bird) = ln(4) + 1 = 2.38629...: Floor(x * 10000)
+  (scene wall time: 0 ms)
+
+-- Scene 4. bigram_prob and log_prob --
+  ok   bigram_prob(the, cat) = (1 + 1) / (2 + 6)
+  ok   bigram_prob(cat, the) = (0 + 1) / (2 + 6): never seen
+  ok   bigram_prob(dog, sat) = (1 + 1) / (1 + 6)
+  ok   bigram_prob(THE, CAT): lowercased, 0.25
+  ok   bigram_prob(bird, x) = (0 + 1) / (0 + 6)
+  ok   bigram_prob(sat, the) = 1 / 8: no pair across a document's end
+  ok   log_prob(the cat) = ln(0.25): Floor(x * 10000)
+  ok   log_prob(the cat sat) = 2 ln(0.25): Floor(x * 10000)
+  ok   log_prob(The   CAT): blanks and case do not count
+  ok   log_prob(the): no pair, 0
+  ok   log_prob of an empty text: 0
+  ok   log_prob(cat the) = ln(1/8): Floor(x * 10000)
+  (scene wall time: 0 ms)
+
+-- Scene 5. most_frequent, top_terms and the vocabulary --
+  ok   most_frequent(3): 3 pairs
+  ok     b first, 3 times
+  ok     then a, 2 times; then c, once
+  ok   most_frequent(1): 1 pair
+  ok   most_frequent(0): no pair
+  ok   most_frequent(10): the 3 there are
+  ok   top_terms(1, 2): b 3 then a 2
+  ok   top_terms(2, 5): no document 2, no pair
+  ok   vocab: 3 words
+  ok     a, b and c, in any order
+  (scene wall time: 0 ms)
+
+-- Scene 6. Unicode lowercasing, and long tokens whole --
+  ok   E-acute-t-e-acute, E-acute-T-E-acute, e-acute-t-e-acute: one word
+  ok     counted 3 times, asked lowercase
+  ok     counted 3 times, asked in capitals
+  ok     the vocabulary holds the lowercase word
+  ok   dotted capital I lowercases to i and a combining dot (3 bytes)
+  ok     and is found when asked as it was written
+  ok   a token of 300 capitals, asked in capitals: found
+  FAIL   asked in small letters: found too, it was lowercased whole (NGRAM-TOKMAX) -- got [0], wanted [1]
+  ok   a pair of 200 bytes and 1: counted, (1 + 1) / (1 + 2)
+  FAIL a token of 600 bytes starts a pair too: (1 + 1) / (1 + 2) (NGRAM-TOKMAX) -- got [0.3333333333333333], wanted [0.6666666666666666]
+  ok     and is counted
+  FAIL a pair of 500 and 600 bytes, 1,101 with its space: counted, 2/3 (NGRAM-TOKMAX) -- got [0.3333333333333333], wanted [0.6666666666666666]
+  ok   a pair of 500 and 500 bytes: counted, 2/3
+  (scene wall time: 0 ms)
+
+-- Scene 7. add_doc, and corpora with empty documents --
+  ok   add_doc: 2 documents, 8 tokens, b 4 times
+  ok     tf(b, 2) 1, df(b) 2, df(d) 1
+  ok   add_doc of x, LF, y: ONE document more, the LF a blank inside it
+  ok     and the pair x y is counted: (1 + 1) / (1 + 6)
+  ok   train(a, LF): 2 documents, the second empty
+  (scene wall time: 0 ms)
+
+-- Scene 8. the null handle 0 is no model --
+  ok   token_count(0): 0
+  ok   vocab_size(0): 0
+  ok   doc_count(0): 0
+  ok   uni_count(0, a): 0
+  ok   tf(0, a, 1): 0
+  ok   df(0, a): 0
+  ok   idf(0, a): 0
+  ok   bigram_prob(0, a, b): 0
+  ok   log_prob(0, a b): 0
+  ok   add_doc(0, x): nothing
+  ok   vocab(0): nothing
+  ok   most_frequent(0, 3): nothing
+  ok   top_terms(0, 1, 3): nothing
+  (scene wall time: 0 ms)
+
+-- Scene 9. handles and the input rule --
+  FAIL token_count of a freed model's handle -- got ANSWER 0, wanted a refusal naming the native
+  ok   a second free of the same handle answers nothing
+  FAIL token_count(12345), a number that is no handle -- got ANSWER 0, wanted a refusal naming the native
+  FAIL token_count("abc"): a text where a handle is wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL train of a text that is no UTF-8 (a, byte 255) -- got ANSWER 1, wanted a refusal naming the native
+  FAIL tf(h, a, -1): a negative document -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL most_frequent(h, 1.5): a fraction is no count -- got REFUSED Bad parameter type!, wanted a refusal naming the native
+  FAIL top_terms(h, 1, -2): a negative count -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL word_count(42): a number where a text is wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL train(42): a number where a corpus is wanted -- got ANSWER 1, wanted a refusal naming the native
+  FAIL bigram_prob(h, a): one argument missing -- got ANSWER 0.3333333333333333, wanted a refusal naming the native
+  FAIL vocab_size(h, 1): one argument too many -- got ANSWER 2, wanted a refusal naming the native
+  ok   after a refusal the library answers the next call: vocab_size of a b
+  (scene wall time: 338 ms)
+
+natlang guard: 135 passed, 14 failed, 0 not run, of 149 assertions

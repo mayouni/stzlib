@@ -1,0 +1,90 @@
+similarity guard -- library: <shared-engine>/zig-out/bin/stz_similarity.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginesimcosine answers 1 for two equal vectors
+  ok   stzenginesimeuclidean answers 5 for [0, 0] and [3, 4]
+  ok   stzenginesimmanhattan answers 7 for [1, 2, 3] and [4, 6, 3]
+  ok   stzenginesimdotproduct answers 32 for [1, 2, 3] and [4, 5, 6]
+  ok   stzenginesimmagnitude answers 5 for [3, 4]
+  ok   stzenginesimcosine3 answers 1 for (1, 0, 0) and (1, 0, 0)
+  ok   stzenginesimeuclidean3 answers 3 for (0, 0, 0) and (1, 2, 2)
+  ok   stzenginesimmanhattan3 answers 7 for (1, 2, 3) and (4, 6, 3)
+  ok   stzenginesimdotproduct3 answers 32 for (1, 2, 3) and (4, 5, 6)
+  (scene wall time: 0 ms)
+
+-- Scene 1. the test blocks of similarity.zig --
+  ok   cosine of [1, 0, 0] and [0, 1, 0]: 0
+  ok   euclidean of [0, 0] and [3, 4]: 5
+  ok   manhattan of [1, 2, 3] and [4, 6, 3]: 7
+  ok   dot product of [1, 2, 3] and [4, 5, 6]: 32
+  ok   no cap: cosine of two vectors of 1,600 ones: 1
+  ok     euclidean: 0
+  ok     manhattan: 0
+  ok     dot product: 1600
+  ok     magnitude: 40
+  ok   cosine of [3, 4] and its negation: -1
+  ok   euclidean is symmetric: [3, 4] to [0, 0] is 5 too
+  (scene wall time: 1 ms)
+
+-- Scene 2. cosines that are exact --
+  ok   [1, 1, 1, 1] and [1, 1, 1, -1]: 2 / 4 = 0.5
+  ok   [1, 1, 1, 1] and [1, 1, -1, -1]: 0
+  ok   [2, 0, 0, 0] and [-1, -1, -1, -1]: -2 / 4 = -0.5
+  ok   [1, 0, 0, 0] and [1, 1, 1, 1]: 1 / 2 = 0.5
+  ok   a vector of magnitude 0: [0, 0] and [1, 1]: 0
+  ok   scaling does not change a cosine: [100, 0, 0, 0] and [1, 1, 1, 1]: 0.5
+  (scene wall time: 0 ms)
+
+-- Scene 3. lengths across the eight lanes --
+  ok   16 ones and 4 ones then 12 zeros: cosine 4 / (4 * 2) = 0.5
+  ok   10 numbers, the 3 and the 4 past the first eight: euclidean 5
+  ok     manhattan 7
+  ok   9 numbers, a 3 first and a 4 last: euclidean 5
+  ok   17 ones and 17 twos: dot product 34
+  ok   24 zeros and 24 halves: manhattan 12
+  ok   magnitude of 16 ones: 4
+  ok   magnitude of 9 twos: 6
+  (scene wall time: 0 ms)
+
+-- Scene 4. what answers 0: lengths that differ, an empty list --
+  ok   cosine of lists of lengths 2 and 3: 0
+  ok   euclidean of lists of lengths 1 and 2: 0
+  ok   dot product of lists of lengths 3 and 1: 0
+  ok   cosine of two empty lists: 0
+  ok   magnitude of an empty list: 0
+  ok   manhattan of an empty list and [1]: 0
+  (scene wall time: 0 ms)
+
+-- Scene 5. decimals and negative numbers in a list --
+  ok   euclidean of [0.5] and [0]: 0.5
+  ok   dot product of [0.5, 0.25] and [2, 4]: 2
+  ok   manhattan of [1.5, -2.5] and [0, 0]: 4
+  ok   magnitude of [-3, -4]: 5
+  (scene wall time: 0 ms)
+
+-- Scene 6. the three-number forms --
+  ok   cosine3 of (1, 0, 0) and (0, 1, 0): 0
+  ok   cosine3 of (1, 2, 2) and (2, 4, 4): 18 / (3 * 6) = 1
+  ok   cosine3 of (0, 0, 0) and (1, 2, 3): 0
+  ok   euclidean3 of (1, 1, 1) and itself: 0
+  ok   manhattan3 of (-1, -2, -3) and (1, 2, 3): 12
+  ok   dotproduct3 of (0.5, 0.5, 0.5) and (2, 2, 2): 3
+  ok   dotproduct3 of (-1, 2, -3) and (4, -5, 6): -32
+  (scene wall time: 0 ms)
+
+-- Scene 7. the input rule --
+  FAIL cosine(5, [1]): a number where a list is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL cosine([1, "a"], [1, 2]): a text in a list of numbers -- got ANSWER 0.4472135954999579, wanted a refusal naming the function
+  FAIL cosine([1, [2]], [1, 2]): a list in a list of numbers -- got ANSWER 0.4472135954999579, wanted a refusal naming the function
+  FAIL euclidean([1], 5): the second argument is no list -- got ANSWER 0, wanted a refusal naming the function
+  FAIL magnitude("abc"): a text where a list is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL dotproduct([1]): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL manhattan([1], [1], [1]): one argument too many -- got ANSWER 0, wanted a refusal naming the function
+  FAIL magnitude(): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL cosine3(1, 2, 3, 4, 5): one argument missing -- got ANSWER 0.5843487097907776, wanted a refusal naming the function
+  FAIL cosine3("1", 0, 0, 1, 0, 0): a text where a number is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL euclidean3(1, 2, 3, 4, 5, 6, 7): one argument too many -- got ANSWER 5.196152422706632, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: magnitude([3, 4]) = 5
+  (scene wall time: 221 ms)
+
+similarity guard: 52 passed, 11 failed, 0 not run, of 63 assertions

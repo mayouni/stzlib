@@ -1,0 +1,329 @@
+# locale_guard.haro -- the frozen host guard of the locale group and its twin, on haro.exe
+#
+# WHAT THIS IS. The 15 names a stz_locale library registers with Haro -- and stk_locale, its twin: build.zig builds
+# both from ring_bridge_locale.zig, and both entries export its ringlib_init, so both register these same 15 names --
+# called as stzLocale.ring calls them, and compared with values fixed BEFORE either library ran: read from
+# engine/src/locale.zig, locale_data.zig and ring_bridge_locale.zig at stzlib 9f08c4dec, from Zig 0.15.2's
+# std/fmt/float.zig (which format_number's "{d:.N}" runs), from locale.zig's own test blocks, and computed by hand.
+#
+# The contract as those files write it:
+#   - the case conversions change the ASCII letters only, BYTE by byte: e-acute (Char(195) + Char(169)) is copied
+#     as it is; to_titlecase raises a letter that follows a space, a tab, an LF, a hyphen or the start, and lowers
+#     every other byte (a digit or a byte past 127 ends "after a space" without being raised);
+#   - format_number writes the double with 0 to 4 decimals (any other count is 2) from its SHORTEST digits, rounded
+#     half up (0.125 gives 0.13; 1.2345678901234567e19 is written with zeros, not its exact value), then puts a comma
+#     between every three digits of the whole part;
+#   - months count 1 to 12 and days 1 (Monday) to 7 (Sunday); anything else answers "";
+#   - the currency table holds 143 rows; a name or an ISO code is found without regard to ASCII case; one the table
+#     does not hold answers "", never a guess; currency_name_at counts from 1; the symbols are UTF-8 (the euro sign
+#     is 3 bytes).
+#
+# Scene 5 asks the case conversions for texts past the bridge's 4,096-byte buffer (Zig answers ""): answered whole.
+# Scene 6 runs each case in a child process (locale_refusal.haro): a value a parameter's type cannot hold is refused,
+# never converted -- a month, a day or a decimals count past 255 included, where the bridge's @intFromFloat into a
+# u8 stops the host; a number whose digits and commas pass 64 bytes is answered whole (Zig's 64-byte array stops the
+# host); the library answers after a refusal.
+#
+# THE LAW. This file and locale_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before any library ran under them; run unchanged against stz_locale and stk_locale, Zig and Rust; never edited to
+# pass.
+#
+# RUN, from this folder:   STZ_LOCALE_DLL=<stz_locale or stk_locale under test> haro locale_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 98 -- 15 for the seam, 14 + 16 + 15 + 20 + 4 in scenes 1 to 5, 14 in scene 6.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 98
+$tDll = SysGet("STZ_LOCALE_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_LOCALE_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "locale guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$tTab = Char(9)
+$tE = Char(195) + Char(169)
+$tEuro = Char(226) + Char(130) + Char(172)
+$tYen = Char(194) + Char(165)
+$xInf = Pow(10, 400)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 6, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. case conversion: ASCII letters, byte by byte", 1)
+Scene("2. format_number, rounded as Zig 0.15.2 rounds, with commas", 2)
+Scene("3. month and day names", 3)
+Scene("4. the currency table", 4)
+Scene("5. texts past 4,096 bytes, whole", 5)
+Scene("6. the input rule, and a number past 64 bytes", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "locale guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneCase()
+		elseif nWhich = 2
+			SceneNumber()
+		elseif nWhich = 3
+			SceneNames()
+		elseif nWhich = 4
+			SceneCurrency()
+		elseif nWhich = 5
+			SceneLong()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "locale_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: its message names the locale group, and it is not Haro's error for an unregistered
+# name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "locale") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the locale group"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- scene 0: the seam (15) ------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	vCalls = [
+		["stzenginelocaleamtext", "AM"], ["stzenginelocalepmtext", "PM"], ["stzenginelocaletoupper", "ABC"],
+		["stzenginelocaletolower", "abc"], ["stzenginelocaletotitlecase", "Hello World"],
+		["stzenginelocaleformatnumber", "1,234.5"], ["stzenginelocalemonthname", "January"],
+		["stzenginelocalemonthabbr", "Dec"], ["stzenginelocalecurrencyiso", "EUR"],
+		["stzenginelocalecurrencysymbol", Char(194) + Char(163)], ["stzenginelocalecurrencysymbolbyiso", "$"],
+		["stzenginelocalecurrencynameat", "Afghan_afghani"], ["stzenginelocalecurrencycount", 143],
+		["stzenginelocaledayname", "Monday"], ["stzenginelocaledayabbr", "Sun"]
+	]
+	nCalls = Len(vCalls)
+	for i = 1 to nCalls
+		tName = vCalls[i][1]
+		try
+			xGot = SeamCall(tName)
+			Chk(tName + " answers", xGot, vCalls[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + tName + " raised: " + e
+		end
+	end
+end
+
+func SeamCall(tName)
+	if tName = "stzenginelocaleamtext"
+		return stzenginelocaleamtext()
+	elseif tName = "stzenginelocalepmtext"
+		return stzenginelocalepmtext()
+	elseif tName = "stzenginelocaletoupper"
+		return stzenginelocaletoupper("abc")
+	elseif tName = "stzenginelocaletolower"
+		return stzenginelocaletolower("ABC")
+	elseif tName = "stzenginelocaletotitlecase"
+		return stzenginelocaletotitlecase("hello world")
+	elseif tName = "stzenginelocaleformatnumber"
+		return stzenginelocaleformatnumber(1234.5f, 1)
+	elseif tName = "stzenginelocalemonthname"
+		return stzenginelocalemonthname(1)
+	elseif tName = "stzenginelocalemonthabbr"
+		return stzenginelocalemonthabbr(12)
+	elseif tName = "stzenginelocalecurrencyiso"
+		return stzenginelocalecurrencyiso("Euro")
+	elseif tName = "stzenginelocalecurrencysymbol"
+		return stzenginelocalecurrencysymbol("Pound_sterling")
+	elseif tName = "stzenginelocalecurrencysymbolbyiso"
+		return stzenginelocalecurrencysymbolbyiso("USD")
+	elseif tName = "stzenginelocalecurrencynameat"
+		return stzenginelocalecurrencynameat(1)
+	elseif tName = "stzenginelocalecurrencycount"
+		return stzenginelocalecurrencycount()
+	elseif tName = "stzenginelocaledayname"
+		return stzenginelocaledayname(1)
+	end
+	return stzenginelocaledayabbr(7)
+end
+
+# ---- scene 1: case conversion (14) -----------------------------------------------------------------------------------------
+
+func SceneCase
+	Chk("to_upper(hello world) (locale.zig's test)", stzenginelocaletoupper("hello world"), "HELLO WORLD")
+	Chk("to_lower(HELLO WORLD) (locale.zig's test)", stzenginelocaletolower("HELLO WORLD"), "hello world")
+	Chk("to_titlecase(hello world) (locale.zig's test)", stzenginelocaletotitlecase("hello world"), "Hello World")
+	Chk("to_titlecase(jean-pierre dupont): a hyphen starts a word (locale.zig's test)", stzenginelocaletotitlecase("jean-pierre dupont"), "Jean-Pierre Dupont")
+	Chk("to_titlecase(hELLO wORLD): the rest is lowered", stzenginelocaletotitlecase("hELLO wORLD"), "Hello World")
+	Chk("to_titlecase(1st place): a digit takes the place of the capital", stzenginelocaletotitlecase("1st place"), "1st Place")
+	Chk("to_titlecase(a TAB b LF c)", stzenginelocaletotitlecase("a" + $tTab + "b" + $tLF + "c"), "A" + $tTab + "B" + $tLF + "C")
+	Chk("to_titlecase(x.y): a point is no space", stzenginelocaletotitlecase("x.y"), "X.y")
+	Chk("to_upper(cafe-acute): e-acute is copied as it is", stzenginelocaletoupper("caf" + $tE), "CAF" + $tE)
+	Chk("to_lower(E-acute COLE): E-acute is copied as it is", stzenginelocaletolower(Char(195) + Char(137) + "COLE"), Char(195) + Char(137) + "cole")
+	Chk("to_titlecase(e-acute lan vital): e-acute is not raised and ends the start", stzenginelocaletotitlecase($tE + "lan vital"), $tE + "lan Vital")
+	Chk("to_upper of an empty text: empty", stzenginelocaletoupper(""), "")
+	Chk("to_titlecase of an empty text: empty", stzenginelocaletotitlecase(""), "")
+	Chk("to_upper(a1-b_c)", stzenginelocaletoupper("a1-b_c"), "A1-B_C")
+end
+
+# ---- scene 2: format_number (16) -------------------------------------------------------------------------------------------
+
+func SceneNumber
+	Chk("1234567.89 to 2 (locale.zig's test)", stzenginelocaleformatnumber(1234567.89f, 2), "1,234,567.89")
+	Chk("42.0 to 0 (locale.zig's test)", stzenginelocaleformatnumber(42.0f, 0), "42")
+	Chk("-500.5 to 1 (locale.zig's test): no comma in three digits", stzenginelocaleformatnumber(-500.5f, 1), "-500.5")
+	Chk("the integer 1000 to 0", stzenginelocaleformatnumber(1000, 0), "1,000")
+	Chk("999.5 to 0: rounds up to 1,000", stzenginelocaleformatnumber(999.5f, 0), "1,000")
+	Chk("1234.5678 to 4", stzenginelocaleformatnumber(1234.5678f, 4), "1,234.5678")
+	Chk("1234.5678 to 3", stzenginelocaleformatnumber(1234.5678f, 3), "1,234.568")
+	Chk("1234.5678 to 5: a count past 4 is 2", stzenginelocaleformatnumber(1234.5678f, 5), "1,234.57")
+	Chk("0.125 to 2: digits 125, the 5 rounds up", stzenginelocaleformatnumber(0.125f, 2), "0.13")
+	Chk("-1234567 to 0", stzenginelocaleformatnumber(-1234567, 0), "-1,234,567")
+	Chk("123456 to 1", stzenginelocaleformatnumber(123456, 1), "123,456.0")
+	Chk("0.0 to 2", stzenginelocaleformatnumber(0.0f, 2), "0.00")
+	Chk("12345678901234567890 to 0: its shortest 17 digits, then zeros", stzenginelocaleformatnumber(12345678901234567890.0f, 0), "12,345,678,901,234,567,000")
+	Chk("infinity to 2: inf", stzenginelocaleformatnumber($xInf, 2), "inf")
+	Chk("minus infinity to 0: -inf", stzenginelocaleformatnumber(-$xInf, 0), "-inf")
+	Chk("1.5 to 255: a count past 4 is 2", stzenginelocaleformatnumber(1.5f, 255), "1.50")
+end
+
+# ---- scene 3: month and day names (15) -------------------------------------------------------------------------------------
+
+func SceneNames
+	Chk("month 1 (locale.zig's test)", stzenginelocalemonthname(1), "January")
+	Chk("month 12", stzenginelocalemonthname(12), "December")
+	Chk("month 9", stzenginelocalemonthname(9), "September")
+	Chk("month 0: empty", stzenginelocalemonthname(0), "")
+	Chk("month 13: empty", stzenginelocalemonthname(13), "")
+	Chk("month abbreviation 1", stzenginelocalemonthabbr(1), "Jan")
+	Chk("month abbreviation 12 (locale.zig's test)", stzenginelocalemonthabbr(12), "Dec")
+	Chk("month abbreviation 255: empty", stzenginelocalemonthabbr(255), "")
+	Chk("day 1 (locale.zig's test): Monday", stzenginelocaledayname(1), "Monday")
+	Chk("day 3: Wednesday", stzenginelocaledayname(3), "Wednesday")
+	Chk("day 7: Sunday", stzenginelocaledayname(7), "Sunday")
+	Chk("day 0: empty", stzenginelocaledayname(0), "")
+	Chk("day 8: empty", stzenginelocaledayname(8), "")
+	Chk("day abbreviation 1", stzenginelocaledayabbr(1), "Mon")
+	Chk("day abbreviation 7 (locale.zig's test)", stzenginelocaledayabbr(7), "Sun")
+end
+
+# ---- scene 4: the currency table (20) --------------------------------------------------------------------------------------
+
+func SceneCurrency
+	Chk("143 currencies (locale.zig's test)", stzenginelocalecurrencycount(), 143)
+	Chk("iso of Euro", stzenginelocalecurrencyiso("Euro"), "EUR")
+	Chk("iso of Japanese_yen (locale.zig's test)", stzenginelocalecurrencyiso("Japanese_yen"), "JPY")
+	Chk("iso of japanese_YEN: case ignored", stzenginelocalecurrencyiso("japanese_YEN"), "JPY")
+	Chk("iso of no_such_money: empty (locale.zig's test)", stzenginelocalecurrencyiso("no_such_money"), "")
+	Chk("iso of an empty name: empty", stzenginelocalecurrencyiso(""), "")
+	Chk("symbol of Euro: the euro sign (locale.zig's test)", stzenginelocalecurrencysymbol("Euro"), $tEuro)
+	Chk("  which is 3 bytes", Len(stzenginelocalecurrencysymbol("Euro")), 3)
+	Chk("symbol of Indian_rupee: Rs", stzenginelocalecurrencysymbol("Indian_rupee"), "Rs")
+	Chk("symbol of Moroccan_dirham: dal, point, mim, point (6 bytes)", stzenginelocalecurrencysymbol("Moroccan_dirham"), Char(216) + Char(175) + "." + Char(217) + Char(133) + ".")
+	Chk("symbol of no_such_money: empty (locale.zig's test)", stzenginelocalecurrencysymbol("no_such_money"), "")
+	Chk("symbol by iso JPY: JP and the yen sign (locale.zig's test)", stzenginelocalecurrencysymbolbyiso("JPY"), "JP" + $tYen)
+	Chk("symbol by iso cny: case ignored, CN and the yen sign", stzenginelocalecurrencysymbolbyiso("cny"), "CN" + $tYen)
+	Chk("symbol by iso EUR", stzenginelocalecurrencysymbolbyiso("EUR"), $tEuro)
+	Chk("symbol by iso XYZ: empty", stzenginelocalecurrencysymbolbyiso("XYZ"), "")
+	Chk("name at 1", stzenginelocalecurrencynameat(1), "Afghan_afghani")
+	Chk("name at 143: the last row", stzenginelocalecurrencynameat(143), "Antarctic_dollar")
+	Chk("name at 0: empty (locale.zig's test)", stzenginelocalecurrencynameat(0), "")
+	Chk("name at 144: empty (locale.zig's test)", stzenginelocalecurrencynameat(144), "")
+	Chk("name at -1: empty", stzenginelocalecurrencynameat(-1), "")
+end
+
+# ---- scene 5: texts past 4,096 bytes, whole (4) ----------------------------------------------------------------------------
+
+func SceneLong
+	Chk("to_upper of 5,000 bytes", stzenginelocaletoupper(Copy("ab", 2500)), Copy("AB", 2500))
+	Chk("to_lower of 5,000 bytes", stzenginelocaletolower(Copy("XY", 2500)), Copy("xy", 2500))
+	Chk("to_titlecase of 6,000 bytes", stzenginelocaletotitlecase(Copy("ab ", 2000)), Copy("Ab ", 2000))
+	Chk("to_upper of 5,000 bytes is 5,000 bytes long", Len(stzenginelocaletoupper(Copy("a", 5000))), 5000)
+end
+
+# ---- scene 6: in children (14) ---------------------------------------------------------------------------------------------
+# The cases are written in locale_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkRefused("month_name(256): past the largest u8", "monthbyte")
+	ChkRefused("month_name(-1): below 0", "monthneg")
+	ChkRefused("month_name(1.5): a fraction is no month", "monthfrac")
+	ChkRefused("day_name(" + $tQ + "1" + $tQ + "): a text where a number is wanted", "daytext")
+	ChkRefused("format_number(1.5, 256): a decimals count past the largest u8", "decbyte")
+	ChkRefused("to_upper(42): a number where a text is wanted", "uppernumber")
+	ChkRefused("to_titlecase(): the argument missing", "titlemissing")
+	ChkRefused("to_upper(" + $tQ + "a" + $tQ + ", " + $tQ + "b" + $tQ + "): one argument too many", "upperextra")
+	ChkRefused("currency_iso(42): a number where a name is wanted", "isonumber")
+	ChkRefused("currency_name_at(3000000000): past the largest i32", "nameatabove")
+	ChkRefused("am_text(1): one argument too many", "amextra")
+	ChkRefused("currency_count(1): one argument too many", "countextra")
+	ChkAnswer("format_number(1e50, 2): 51 digits and 16 commas, whole (70 bytes)", "bignumber", "100" + Copy(",000", 16) + ".00")
+	ChkAnswer("after a refusal the library answers the next call: month_name(2)", "after", "February")
+end

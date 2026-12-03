@@ -1,0 +1,33 @@
+# stz_hashmap -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_hashmap.zig's Reg table.
+#
+# A map crosses as a handle to a hashmap::StzHashMap, a value as a handle to a hashmap::Node (stz_valuecore's, the type
+# stz_value makes); the null handle 0 and Haro's empty value are a null pointer, as the bridge's getM/getV read them,
+# and a stale or foreign handle is refused. Keys and text values cross as bytes (gs, gss); put_int's value as an i64,
+# the case flag as an i32 and a position as a usize counted from 1, as the bridge's @intFromFloat reads them; a float
+# value as a double (g). free answers nothing, as its bridge.
+#
+# name                          function                                                                    answer
+stzenginehashmapnew             hashmap::new()                                                              -> handle<hashmap::StzHashMap>
+stzenginehashmapfree            hashmap::free(release<hashmap::StzHashMap>)                                 -> none
+stzenginehashmaplen             hashmap::len(nullable<hashmap::StzHashMap>)                                 -> usize
+stzenginehashmapput             hashmap::put(nullable<hashmap::StzHashMap>, bytes, nullable<hashmap::Node>) -> i32
+stzenginehashmapputint          hashmap::put_int(nullable<hashmap::StzHashMap>, bytes, i64)                 -> i32
+stzenginehashmapputfloat        hashmap::put_float(nullable<hashmap::StzHashMap>, bytes, f64)               -> i32
+stzenginehashmapputstring       hashmap::put_string(nullable<hashmap::StzHashMap>, bytes, bytes)            -> i32
+stzenginehashmapget             hashmap::get(nullable<hashmap::StzHashMap>, bytes)                          -> optional<hashmap::Node>
+stzenginehashmapgetcs           hashmap::get_cs(nullable<hashmap::StzHashMap>, bytes, i32)                  -> optional<hashmap::Node>
+stzenginehashmapgetint          hashmap::get_int(nullable<hashmap::StzHashMap>, bytes)                      -> i64?
+stzenginehashmapgetfloat        hashmap::get_float(nullable<hashmap::StzHashMap>, bytes)                    -> f64
+stzenginehashmapgetstring       hashmap::get_string(nullable<hashmap::StzHashMap>, bytes)                   -> bytes
+stzenginehashmaphaskey          hashmap::has_key(nullable<hashmap::StzHashMap>, bytes)                      -> i32
+stzenginehashmaphaskeycs        hashmap::has_key_cs(nullable<hashmap::StzHashMap>, bytes, i32)              -> i32
+stzenginehashmapfindkey         hashmap::find_key(nullable<hashmap::StzHashMap>, bytes)                     -> i64
+stzenginehashmapfindkeycs       hashmap::find_key_cs(nullable<hashmap::StzHashMap>, bytes, i32)             -> i64
+stzenginehashmapremove          hashmap::remove(nullable<hashmap::StzHashMap>, bytes)                       -> i32
+stzenginehashmapkeyat           hashmap::key_at(nullable<hashmap::StzHashMap>, usize)                       -> bytes
+stzenginehashmapvalueat         hashmap::value_at(nullable<hashmap::StzHashMap>, usize)                     -> optional<hashmap::Node>
+stzenginehashmapclear           hashmap::clear(nullable<hashmap::StzHashMap>)                               -> i32
+stzenginehashmapclone           hashmap::clone(nullable<hashmap::StzHashMap>)                               -> optional<hashmap::StzHashMap>
+stzenginehashmapkeys            hashmap::keys(nullable<hashmap::StzHashMap>)                                -> bytes
+stzenginehashmapmerge           hashmap::merge(nullable<hashmap::StzHashMap>, nullable<hashmap::StzHashMap>) -> i32

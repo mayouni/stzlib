@@ -1,0 +1,152 @@
+yielder guard -- library: <shared-engine>/zig-out/bin/stz_yielder.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineyieldermap(0, 1) answers nothing
+  ok   stzengineyielderfilter(0, 1) answers nothing
+  ok   stzengineyielderreduce(0, 0) answers nothing
+  ok   stzengineyielderreduceconcat(0, -) answers nothing
+  ok   stzengineyielderfiltermap(0, 7, 4) answers nothing
+  ok   stzengineyieldercountwhere(0, 1) answers nothing
+  ok   stzengineyielderfree(0) answers nothing
+  ok   stzengineyieldermapindexed(0, 1) answers nothing
+  ok   stzengineyieldermapdirect answers
+  FAIL stzengineyieldermapindexeddirect answers -- got <list>, wanted [1,5]
+  ok   stzengineyielderfilterdirect answers
+  ok   stzengineyielderfiltermapdirect answers
+  ok   stzengineyielderreducedirect answers
+  ok   stzengineyieldercountwheredirect answers
+  ok   stzengineyielderreduceconcatdirect answers
+  (scene wall time: 0 ms)
+
+-- Scene 1. the library's direct test and the test blocks of yielder.zig --
+  ok   map abs (op 1)
+  ok   map negate (op 2)
+  ok   filter is_positive (op 7)
+  ok   reduce sum (op 0) = 3
+  ok   reduce product (op 1) = 120
+  ok   count_where is_negative (op 8) = 2
+  ok   reduce_concat of a, b, c with - = a-b-c
+  ok   filter_map: positives squared
+  ok   test block: map type_name of 42 and hello
+  ok   test block: map square of 5 and -3
+  ok   test block: filter is_positive
+  ok   test block: reduce sum of 1 to 5 = 15
+  ok   test block: reduce product of 2, 3, 4 = 24
+  ok   test block: reduce min of 7, 2, 9, 1, 5 = 1
+  ok   test block: reduce max = 9
+  ok   test block: filter_map positives doubled
+  (scene wall time: 0 ms)
+
+-- Scene 2. the 17 transforms on an integer, a float, a text and 0 --
+  ok   op 0 type_name
+  ok   op 1 abs
+  ok   op 2 negate
+  ok   op 3 double
+  ok   op 4 square
+  ok   op 5 to_string
+  ok   op 6 to_int: toward 0, a text is 0
+  ok   op 7 to_float: a text is 0
+  ok   op 8 str_len: 0 for a number
+  ok   op 9 str_upper
+  ok   op 10 str_lower
+  ok   op 11 str_trim
+  ok   op 12 str_reverse
+  ok   op 13 increment
+  ok   op 14 decrement
+  ok   op 15 is_even: true only for an even integer, as 1
+  ok   op 16 sign
+  (scene wall time: 0 ms)
+
+-- Scene 3. the 17 filters on numbers, texts and a list --
+  ok   count_where op 0 is_string = 2
+  ok   count_where op 1 is_number = 3
+  ok   count_where op 2 is_int = 2
+  ok   count_where op 3 is_float = 1
+  ok   count_where op 4 is_bool = 0
+  ok   count_where op 5 is_null = 0
+  ok   count_where op 6 is_list = 1
+  ok   count_where op 7 is_positive = 1
+  ok   count_where op 8 is_negative = 1
+  ok   count_where op 9 is_zero = 1
+  ok   count_where op 10 is_nonzero = 5: texts and lists count
+  ok   count_where op 11 is_empty = 1
+  ok   count_where op 12 is_notempty = 5
+  ok   count_where op 13 is_even = 1
+  ok   count_where op 14 is_odd = 1
+  ok   count_where op 15 is_true = 2
+  ok   count_where op 16 is_false = 1
+  ok   filter is_string keeps the empty text and x
+  ok   filter is_float keeps -2.5
+  FAIL filter is_list keeps the list itself -- got <list>, wanted [1,2]
+  (scene wall time: 0 ms)
+
+-- Scene 4. the 10 reductions and the concatenation --
+  ok   op 0 sum = 4.5
+  ok   op 1 product = -30
+  ok   op 2 min = -2.5
+  ok   op 3 max = 4
+  ok   op 4 count = 4
+  ok   op 5 count_strings = 1
+  ok   op 6 count_numbers = 3
+  ok   op 7 concat = 0: concatenation is its own call
+  ok   op 8 any_true = 1
+  ok   op 9 all_true = 0: a text is not true
+  ok   all_true of 2 and 3 = 1
+  ok   sum of an empty list = 0
+  ok   min of a list with no number = 0
+  ok   max of a list with no number = 0
+  ok   concat of a, 1, 2.5, b with a comma and a space
+  ok   concat writes a list item as [list]
+  ok   concat of an empty list is empty
+  ok   concat with an empty separator
+  (scene wall time: 0 ms)
+
+-- Scene 5. map with its index, and nested lists --
+  FAIL map_indexed abs of 5, -3: pairs of index and value -- got <list>|<list>, wanted [1,5]|[2,3]
+  ok   map_indexed of an empty list is empty
+  FAIL map abs leaves a list item as it is -- got <list>|3, wanted [1,-2]|3
+  ok   map type_name of 1 and a list
+  (scene wall time: 0 ms)
+
+-- Scene 6. a first argument that is not a list answers the empty answer --
+  ok   map_direct(5, 1) is an empty list
+  ok   map_indexed_direct(5, 1) is an empty list
+  ok   filter_direct(abc, 0) is an empty list
+  ok   filter_map_direct(5, 7, 4) is an empty list
+  ok   reduce_direct(x, 0) = 0
+  ok   count_where_direct(5, 1) = 0
+  ok   reduce_concat_direct(5, -) is empty
+  (scene wall time: 0 ms)
+
+-- Scene 7. a float written in full --
+  FAIL to_string of 2^-240 has 90 characters -- got 1, wanted 90
+  FAIL concat of 2^-240 ends 5659799424266695 -- got ?, wanted 5659799424266695
+  (scene wall time: 0 ms)
+
+-- Scene 8. a handle the library cannot read is refused --
+  FAIL map(12345, 1): a number that is no handle -- got ANSWER , wanted a refusal naming the function
+  FAIL reduce("abc", 0): a text where a handle is wanted -- got ANSWER , wanted a refusal naming the function
+  ok   free(12345) releases nothing and answers nothing
+  (scene wall time: 54 ms)
+
+-- Scene 9. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL map_direct([1], 17): no transform 17 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL map_direct([1], 256): past the largest u8 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL map_direct([1], -1) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL map_direct([1], 1.5): a fraction is no operation -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL filter_direct([1], 17): no filter 17 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL reduce_direct([1], 10): no reduction 10 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL reduce_concat_direct([1], 5): a number where the separator text is wanted -- got ANSWER 1, wanted a refusal naming the function
+  FAIL map_direct([1]): one argument missing -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL count_where_direct([1], 1, 2): one argument too many -- got ANSWER 1, wanted a refusal naming the function
+  FAIL after a refusal the library answers the next call: abs of -2 = 2 -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 2
+  (scene wall time: 334 ms)
+
+-- Scene 10. items the Zig cannot take --
+  FAIL map_direct([-2^63], 1): its abs passes i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL to_string of the item 10^100: 101 characters -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 101
+  FAIL map_direct([10^100], 6): to_int passes i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  ok   type_name of a NaN item: float
+  (scene wall time: 137 ms)
+
+yielder guard: 95 passed, 21 failed, 0 not run, of 116 assertions

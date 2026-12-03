@@ -1,0 +1,411 @@
+# db_guard.haro -- the frozen host guard of the db group, on haro.exe
+#
+# WHAT THIS IS. The 12 names a stz_db library registers (SQLite databases numbered 1 to 64, the plain verbs exec and
+# query, and the BOUND verbs execp and queryp, which bind every value to a `?` and never splice it into the statement),
+# called as stzDatabase.haro calls them, and compared with values fixed BEFORE either library ran: read from
+# engine/src/db.zig and ring_bridge_db.zig at stzlib 9f08c4dec, from SQLite's documented behaviour (3.53.4, the vendored
+# amalgamation: a REAL is written as text with at least one decimal, "1.0"; its error texts "no such table: X", "near
+# "X": syntax error" and "integer overflow"), and computed by hand.
+#
+#   2  SQL built from caller text is where injection lives. A value bound through execp or queryp is DATA: a quote, a
+#      "' OR '1'='1", a "'); DROP TABLE", a tab, a line end or a NUL byte reaches the table as written and changes
+#      nothing the statement says -- shown beside the same text spliced into a plain query, which it does change. A
+#      text binds as TEXT, a whole number as INTEGER, any other number as REAL. A statement holding a second statement
+#      is refused before anything runs (scene 6).
+#   5  a database file, in a fresh folder under the system's temp folder, closed and opened again
+#   6  the input rule and the library's own refusals, each case in a child process (db_refusal.haro)
+#
+# THE LAW. This file and db_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_DB_DLL=<library under test> haro db_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 98 -- 12 for the seam, 86 in scenes 1 to 6.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 98
+$tDll = SysGet("STZ_DB_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_DB_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "db guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tTab = Char(9)
+$tLF = Char(10)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 6, in a child process" + $tQ)
+$tTmpDir = SysGet("TEMP") + Char(92) + "stz_db_guard_" + String(Random(1000000000))
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the plain verbs: exec, query, result, error", 1)
+Scene("2. the bound verbs: every value is data", 2)
+Scene("3. transactions", 3)
+Scene("4. the table of 64 databases", 4)
+Scene("5. a database file", 5)
+Scene("6. the input rule and the library's own refusals", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "db guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			ScenePlain()
+		elseif nWhich = 2
+			SceneBound()
+		elseif nWhich = 3
+			SceneTransactions()
+		elseif nWhich = 4
+			SceneTable()
+		elseif nWhich = 5
+			SceneFile()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "db_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it carries tWord (lowercase), and it is not Haro's error for an unregistered name
+func ChkRefused(tWhat, tCase, tWord)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), tWord) > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming " + tWord
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# the rows a bound query answers, as text: cells joined by , and rows by ;
+func Rows(vRows)
+	tOut = ""
+	for i = 1 to Len(vRows)
+		if i > 1
+			tOut = tOut + ";"
+		end
+		for j = 1 to Len(vRows[i])
+			if j > 1
+				tOut = tOut + ","
+			end
+			tOut = tOut + String(vRows[i][j])
+		end
+	end
+	return tOut
+end
+
+# the kind of each cell of the first row: n a number, s a text
+func Kinds(vRows)
+	tOut = ""
+	for j = 1 to Len(vRows[1])
+		if j > 1
+			tOut = tOut + ","
+		end
+		if IsNumber(vRows[1][j])
+			tOut = tOut + "n"
+		else
+			tOut = tOut + "s"
+		end
+	end
+	return tOut
+end
+
+# ---- scene 0: the seam (12) -------------------------------------------------------------------------------------------------
+
+func SceneSeam
+	try
+		Chk("stzenginedbopen answers 1, the first database of the process", stzenginedbopen(":memory:"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedbopen raised: " + e
+	end
+	try
+		Chk("stzenginedbexec answers 0 rows changed by a CREATE", stzenginedbexec(1, "CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT, score REAL)"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedbexec raised: " + e
+	end
+	try
+		Chk("stzenginedbquery answers 1 row", stzenginedbquery(1, "SELECT 1, 'a'"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedbquery raised: " + e
+	end
+	try
+		Chk("stzenginedbresult answers 1 TAB a", stzenginedbresult(), "1" + $tTab + "a")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedbresult raised: " + e
+	end
+	try
+		stzenginedbexec(1, "SELEC 1")
+		Chk("stzenginedberror answers SQLite's message for SELEC 1", stzenginedberror(), "near " + $tQ + "SELEC" + $tQ + ": syntax error")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedberror raised: " + e
+	end
+	try
+		Chk("stzenginedbexecp answers 1 row inserted", stzenginedbexecp(1, "INSERT INTO t (name, score) VALUES (?, ?)", ["dana", 2.5]), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedbexecp raised: " + e
+	end
+	try
+		Chk("stzenginedbqueryp answers the row: dana, 2.5", Rows(stzenginedbqueryp(1, "SELECT name, score FROM t", [], 0)), "dana,2.5")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedbqueryp raised: " + e
+	end
+	try
+		Chk("stzenginedbbegin answers 1", stzenginedbbegin(1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedbbegin raised: " + e
+	end
+	try
+		Chk("stzenginedbcommit answers 1", stzenginedbcommit(1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedbcommit raised: " + e
+	end
+	try
+		stzenginedbbegin(1)
+		Chk("stzenginedbrollback answers 1", stzenginedbrollback(1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedbrollback raised: " + e
+	end
+	try
+		Chk("stzenginedblastinsertid answers 1", stzenginedblastinsertid(1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedblastinsertid raised: " + e
+	end
+	try
+		Chk("stzenginedbclose answers 1", stzenginedbclose(1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedbclose raised: " + e
+	end
+end
+
+# ---- scene 1: the plain verbs (21) ------------------------------------------------------------------------------------------
+
+func ScenePlain
+	nH = stzenginedbopen(":memory:")
+	Chk("CREATE: 0 rows changed",                     stzenginedbexec(nH, "CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT, score REAL)"), 0)
+	Chk("INSERT of three rows: 3",                    stzenginedbexec(nH, "INSERT INTO t (name, score) VALUES ('a', 1), ('b', 2.5), (NULL, NULL)"), 3)
+	Chk("the last insert's rowid: 3",                 stzenginedblastinsertid(nH), 3)
+	Chk("SELECT: 3 rows",                             stzenginedbquery(nH, "SELECT name, score FROM t ORDER BY id"), 3)
+	Chk("  TAB between cells, a line end between rows, NULL as empty, a REAL as 1.0", stzenginedbresult(), "a" + $tTab + "1.0" + $tLF + "b" + $tTab + "2.5" + $tLF + $tTab)
+	Chk("UPDATE of two rows: 2",                      stzenginedbexec(nH, "UPDATE t SET score = 0 WHERE name IS NOT NULL"), 2)
+	Chk("two statements in one exec: the last one's count, 1", stzenginedbexec(nH, "INSERT INTO t (name) VALUES ('c'); INSERT INTO t (name) VALUES ('d')"), 1)
+	stzenginedbquery(nH, "SELECT count(*) FROM t")
+	Chk("  both ran: 5 rows",                         stzenginedbresult(), "5")
+	Chk("a SELECT of no row: 0",                      stzenginedbquery(nH, "SELECT name FROM t WHERE id > 100"), 0)
+	Chk("  its result is empty",                      stzenginedbresult(), "")
+	Chk("a cell holding a NUL byte: 1 row",           stzenginedbquery(nH, "SELECT 'a' || char(0) || 'b'"), 1)
+	Chk("  the cell is answered whole: a NUL b",      stzenginedbresult(), "a" + Char(0) + "b")
+	Chk("exec on a table that does not exist: -1",    stzenginedbexec(nH, "DELETE FROM nope"), -1)
+	Chk("  the error: no such table: nope",           stzenginedberror(), "no such table: nope")
+	Chk("query of SELEC 1: -1",                       stzenginedbquery(nH, "SELEC 1"), -1)
+	Chk("  the error: near SELEC: syntax error",      stzenginedberror(), "near " + $tQ + "SELEC" + $tQ + ": syntax error")
+	stzenginedbexec(nH, "CREATE TABLE n (v INTEGER); INSERT INTO n VALUES (1), (-9223372036854775807 - 1)")
+	Chk("a query that fails at its second row: -1",   stzenginedbquery(nH, "SELECT abs(v) FROM n ORDER BY rowid"), -1)
+	Chk("  no row read before the failure is kept",   stzenginedbresult(), "")
+	Chk("  the error: integer overflow",              stzenginedberror(), "integer overflow")
+	Chk("handle 99 names no database: exec -1, query -1, lastinsertid 0, close 0", String(stzenginedbexec(99, "SELECT 1")) + "," + String(stzenginedbquery(99, "SELECT 1")) + "," +
+		String(stzenginedblastinsertid(99)) + "," + String(stzenginedbclose(99)), "-1,-1,0,0")
+	Chk("close of the null handle 0: 0",              stzenginedbclose(0), 0)
+	stzenginedbclose(nH)
+end
+
+# ---- scene 2: the bound verbs (16) ------------------------------------------------------------------------------------------
+
+func SceneBound
+	nH = stzenginedbopen(":memory:")
+	stzenginedbexec(nH, "CREATE TABLE t2 (id INTEGER PRIMARY KEY, name TEXT, n INTEGER)")
+	Chk("bind a quote: O'Brien inserted, 1",          stzenginedbexecp(nH, "INSERT INTO t2 (name, n) VALUES (?, ?)", ["O'Brien", 7]), 1)
+	Chk("  read back by a bound WHERE",               Rows(stzenginedbqueryp(nH, "SELECT name, n FROM t2 WHERE name = ?", ["O'Brien"], 0)), "O'Brien,7")
+	stzenginedbexecp(nH, "INSERT INTO t2 (name, n) VALUES (?, ?)", ["alice", 1])
+	stzenginedbexecp(nH, "INSERT INTO t2 (name, n) VALUES (?, ?)", ["bob", 2])
+	Chk("bound: name = x' OR '1'='1 matches no row: 0", Rows(stzenginedbqueryp(nH, "SELECT count(*) FROM t2 WHERE name = ?", ["x' OR '1'='1"], 0)), "0")
+	stzenginedbquery(nH, "SELECT count(*) FROM t2 WHERE name = 'x' OR '1'='1'")
+	Chk("  the same text SPLICED into a plain query matches all 3", stzenginedbresult(), "3")
+	Chk("bind '); DROP TABLE t2; -- : 1 row inserted", stzenginedbexecp(nH, "INSERT INTO t2 (name, n) VALUES (?, ?)", ["'); DROP TABLE t2; --", 9]), 1)
+	Chk("  the table is still there, 4 rows",          Rows(stzenginedbqueryp(nH, "SELECT count(*) FROM t2", [], 0)), "4")
+	Chk("  and the value is stored as written",        Rows(stzenginedbqueryp(nH, "SELECT name FROM t2 WHERE n = ?", [9], 0)), "'); DROP TABLE t2; --")
+	tV = "a" + $tTab + "b" + $tLF + "c'd" + Char(0) + "e"
+	stzenginedbexecp(nH, "INSERT INTO t2 (name, n) VALUES (?, ?)", [tV, 10])
+	vBack = stzenginedbqueryp(nH, "SELECT name FROM t2 WHERE n = ?", [10], 0)
+	tBack = vBack[1][1]
+	Chk("a tab, a line end, a quote and a NUL are data: read back whole, 9 bytes", Len(tBack), 9)
+	Chk("  and equal to what was bound",               tBack = tV, true)
+	Chk("a text binds TEXT, a whole number INTEGER, another number REAL, true INTEGER, 3.0 INTEGER", Rows(stzenginedbqueryp(nH, "SELECT typeof(?), typeof(?), typeof(?), typeof(?), typeof(?)", [42, 2.5, "42", true, 3.0], 0)), "integer,real,text,integer,integer")
+	vU = stzenginedbqueryp(nH, "SELECT 42, 2.5, 'x', NULL", [], 0)
+	Chk("untyped: every cell a text",                  Kinds(vU), "s,s,s,s")
+	Chk("  42, 2.5, x and NULL as empty",              Rows(vU), "42,2.5,x,")
+	vT = stzenginedbqueryp(nH, "SELECT 42, 2.5, 'x', NULL", [], 1)
+	Chk("typed: INTEGER and REAL are numbers, TEXT and NULL texts", Kinds(vT), "n,n,s,s")
+	Chk("a bound query of no row: an empty list",      Len(stzenginedbqueryp(nH, "SELECT name FROM t2 WHERE n = ?", [12345], 0)), 0)
+	Chk("a bound UPDATE answers the rows changed: 5",  stzenginedbexecp(nH, "UPDATE t2 SET n = n + 100", []), 5)
+	Chk("a statement may end with ; and spaces: 1",    stzenginedbexecp(nH, "INSERT INTO t2 (name, n) VALUES (?, ?);  ", ["z", 11]), 1)
+	stzenginedbclose(nH)
+end
+
+# ---- scene 3: transactions (6) ------------------------------------------------------------------------------------------------
+
+func SceneTransactions
+	nH = stzenginedbopen(":memory:")
+	stzenginedbexec(nH, "CREATE TABLE t3 (v TEXT)")
+	Chk("begin: 1",                                   stzenginedbbegin(nH), 1)
+	stzenginedbexecp(nH, "INSERT INTO t3 (v) VALUES (?)", ["x"])
+	Chk("rollback: 1",                                stzenginedbrollback(nH), 1)
+	Chk("  the insert is gone: 0 rows",               Rows(stzenginedbqueryp(nH, "SELECT count(*) FROM t3", [], 0)), "0")
+	stzenginedbbegin(nH)
+	stzenginedbexecp(nH, "INSERT INTO t3 (v) VALUES (?)", ["y"])
+	Chk("commit: 1",                                  stzenginedbcommit(nH), 1)
+	Chk("  the insert stays: 1 row",                  Rows(stzenginedbqueryp(nH, "SELECT v FROM t3", [], 0)), "y")
+	Chk("  and its rowid is the last insert's: 1",    stzenginedblastinsertid(nH), 1)
+	stzenginedbclose(nH)
+end
+
+# ---- scene 4: the table of 64 databases (6) ---------------------------------------------------------------------------------
+
+func SceneTable
+	vH = []
+	nOk = 0
+	for k = 1 to 64
+		nH = stzenginedbopen(":memory:")
+		if nH > 0
+			nOk = nOk + 1
+		end
+		vH + nH
+	end
+	Chk("64 databases open at once",                  nOk, 64)
+	Chk("  a 65th: 0",                                stzenginedbopen(":memory:"), 0)
+	nClosed = 0
+	for k = 1 to 64
+		nClosed = nClosed + stzenginedbclose(vH[k])
+	end
+	Chk("all 64 close: 64",                           nClosed, 64)
+	Chk("the next open takes the first free number: 1", stzenginedbopen(":memory:"), 1)
+	Chk("close: 1, and again: 0",                     String(stzenginedbclose(1)) + "," + String(stzenginedbclose(1)), "1,0")
+	Chk("a closed database: exec -1, lastinsertid 0", String(stzenginedbexec(1, "SELECT 1")) + "," + String(stzenginedblastinsertid(1)), "-1,0")
+end
+
+# ---- scene 5: a database file (5) -------------------------------------------------------------------------------------------
+
+func SceneFile
+	MakeDir($tTmpDir)
+	tP = $tTmpDir + Char(92) + "guard.db"
+	nH = stzenginedbopen(tP)
+	Chk("open a new file: a database",                nH > 0, true)
+	stzenginedbexec(nH, "CREATE TABLE f (id INTEGER PRIMARY KEY, name TEXT)")
+	Chk("two rows written: 2",                        stzenginedbexecp(nH, "INSERT INTO f (name) VALUES (?), (?)", ["a", "b"]), 2)
+	Chk("closed: 1",                                  stzenginedbclose(nH), 1)
+	nH = stzenginedbopen(tP)
+	Chk("opened again: the rows are there",           stzenginedbquery(nH, "SELECT name FROM f ORDER BY id"), 2)
+	Chk("  a, b",                                     stzenginedbresult(), "a" + $tLF + "b")
+	stzenginedbclose(nH)
+	Remove(tP)
+end
+
+# ---- scene 6: the input rule and the library's own refusals (32) ----------------------------------------------------------
+
+func SceneRefusals
+	ChkRefused("execp of two statements: refused before anything runs", "multi", "sql")
+	ChkAnswer("  the second statement, a DROP, did not run: the table holds its row", "multinotrun", "1")
+	ChkRefused("execp of an empty statement", "empty", "sql")
+	ChkRefused("execp of ; alone, an empty statement", "semicolon", "sql")
+	ChkRefused("execp with 1 parameter for 2 places", "countfew", "sql")
+	ChkRefused("execp with 2 parameters for 1 place", "countmany", "sql")
+	ChkRefused("execp whose parameters are a number, not a list", "notlist", "sql")
+	ChkRefused("execp with no parameters at all", "nolist", "sql")
+	ChkRefused("execp with a list as a parameter", "listparam", "sql")
+	ChkRefused("queryp with a list as a parameter", "querylistparam", "sql")
+	ChkRefused("execp on a table that does not exist", "notable", "sql")
+	ChkRefused("execp breaking a UNIQUE constraint", "unique", "sql")
+	ChkRefused("queryp failing at its second row: refused whole, no row answered", "midway", "sql")
+	ChkRefused("commit with no transaction", "commitnone", "commit")
+	ChkRefused("rollback with no transaction", "rollbacknone", "roll")
+	ChkRefused("begin inside a transaction", "begintwice", "begin")
+	ChkRefused("begin on handle 99", "beginbad", "begin")
+	ChkRefused("open(42): a number where a path is wanted", "opennumber", "db")
+	ChkRefused("open(): the path missing", "openmissing", "db")
+	ChkRefused("exec(" + $tQ + "1" + $tQ + ", sql): a text where a handle is wanted", "exectext", "db")
+	ChkRefused("exec(1.5, sql): a fraction", "execfrac", "db")
+	ChkRefused("exec(3000000000, sql): past the largest i32", "execbig", "db")
+	ChkRefused("query(1, 42): a number where a statement is wanted", "querynumber", "db")
+	ChkRefused("execp(1, 42, []): a number where a statement is wanted", "execpnumber", "db")
+	ChkRefused("execp(1, sql, [], 5): one argument too many", "execpextra", "db")
+	ChkRefused("queryp(1, sql, [], " + $tQ + "x" + $tQ + "): a text where the typed flag is wanted", "querypflag", "db")
+	ChkRefused("queryp with five arguments", "querypextra", "db")
+	ChkRefused("close(1.5): a fraction", "closefrac", "db")
+	ChkRefused("lastinsertid(" + $tQ + "a" + $tQ + ")", "lastidtext", "db")
+	ChkRefused("result(1): one argument too many", "resultextra", "db")
+	ChkRefused("exec(1): the statement missing", "execmissing", "db")
+	ChkAnswer("after a refusal the library answers the next call: open answers 1", "after", "1")
+end

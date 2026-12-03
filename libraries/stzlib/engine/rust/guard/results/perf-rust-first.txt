@@ -1,0 +1,356 @@
+perf guard -- library: <rust-target>/release/stz_perf.dll
+  with stz_histogram: <rust-target>/release/stz_histogram.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineperfmemrss answers more than 1 MB
+  ok   stzengineperfmempeak answers more than 1 MB
+  ok   stzengineperfsysmemtotal answers more than 1 GB
+  ok   stzengineperfsysmemfree answers more than 0
+  ok   stzengineperfcpuns answers 0 or more
+  ok   stzengineperfseriescreate answers a handle
+  ok   stzengineperfseriesrecord on 0 answers 0
+  ok   stzengineperfseriescount on 0 answers 0
+  ok   stzengineperfseriessize on 0 answers 0
+  ok   stzengineperfseriestimeat on 0 answers -1
+  ok   stzengineperfseriesvalueat on 0 answers -1
+  ok   stzengineperfserieslast on 0 answers 0
+  ok   stzengineperfseriesmin on 0 answers 0
+  ok   stzengineperfseriesmax on 0 answers 0
+  ok   stzengineperfseriesmean on 0 answers 0
+  ok   stzengineperfseriesslopeperms on 0 answers 0
+  ok   stzengineperfseriespercentile on 0 answers 0
+  ok   stzengineperfseriesreset on 0 answers 0
+  ok   stzengineperfseriesdestroy on 0 answers 0
+  ok   stzengineperftracecreate answers a handle
+  ok   stzengineperftracerecord on 0 answers 0
+  ok   stzengineperftracecount on 0 answers 0
+  ok   stzengineperftracesize on 0 answers 0
+  ok   stzengineperftraceidat on 0 answers empty
+  ok   stzengineperftracepathat on 0 answers empty
+  ok   stzengineperftracestatusat on 0 answers -1
+  ok   stzengineperftracedurat on 0 answers -1
+  ok   stzengineperftracewallat on 0 answers -1
+  ok   stzengineperftracereset on 0 answers 0
+  ok   stzengineperftracedestroy on 0 answers 0
+  ok   stzengineprofcreate answers a handle
+  ok   stzengineprofenter on 0 answers 0
+  ok   stzengineprofleave on 0 answers 0
+  ok   stzengineprofdepth on 0 answers 0
+  ok   stzengineprofsamplestart on 0 answers -1
+  ok   stzengineprofsamplestop on 0 answers 0
+  ok   stzengineprofissampling on 0 answers 0
+  ok   stzengineprofticks on 0 answers 0
+  ok   stzengineprofpathcount on 0 answers 0
+  ok   stzengineprofpathat on 0 answers empty
+  ok   stzengineprofcallsat on 0 answers -1
+  ok   stzengineproftotalnsat on 0 answers -1
+  ok   stzengineprofselfnsat on 0 answers -1
+  ok   stzengineprofsamplesat on 0 answers -1
+  ok   stzengineprofreset on 0 answers 0
+  ok   stzengineprofdestroy on 0 answers 0
+  ok   stzengineperftracescopeset answers 0
+  ok   stzengineperftracescopeget answers what was set
+  ok   stzengineperftracescopeclear answers 0
+  ok   stzengineperffamilycreate answers a handle
+  ok   stzengineperffamilycanadd on 0 answers 0
+  ok   stzengineperffamilychildseries on 0 answers 0
+  ok   stzengineperffamilychildhist on 0 answers 0
+  ok   stzengineperffamilysize on 0 answers 0
+  ok   stzengineperffamilykeyat on 0 answers empty
+  ok   stzengineperffamilydestroy on 0 answers 0
+  (scene wall time: 0 ms)
+
+-- Scene 1. the senses: memory and CPU time, as ranges --
+  ok   rss: more than 1 MB
+  ok   peak, read after it: at least the rss
+  ok   total memory: more than 1 GB
+  ok   rss: less than the machine's memory
+  ok   free memory: more than 0
+  ok   free memory: less than the total
+  ok   cpu time: 0 or more
+  ok   cpu time never goes back
+  ok   250 ms of work advance it
+  (scene wall time: 250 ms)
+
+-- Scene 2. the series: window, ring, statistics, slope, percentile, reset --
+  ok   create(8) answers a handle
+  ok   record(1, 10) answers 0
+  ok     count = 3
+  ok     size = 3
+  ok     last = 20
+  ok     min = 10
+  ok     max = 30
+  ok     mean = 20
+  ok     value_at(1) = 10, the oldest
+  ok     time_at(3) = 3
+  ok     time_at(1) = 1
+  ok     value_at(0) = -1
+  ok     value_at(4) = -1: past the retained window
+  ok     time_at(-1) = -1
+  ok     percentile 50 of 10, 30, 20: rank 2 -> 20
+  ok     slope of (1,10), (2,30), (3,20): 10 / 2 = 5
+  ok   capacity 3, 5 records: count = 5
+  ok     size = 3
+  ok     value_at(1) = 300: the oldest retained
+  ok     value_at(3) = 500
+  ok     time_at(1) = 3
+  ok     value_at(4) = -1
+  ok     min = 300
+  ok     max = 500
+  ok     last = 500
+  ok     mean = 400
+  ok   v = 2t + 5 for t = 0 to 10: slope 2 per ms
+  ok   a flat series: slope 0
+  ok   one sample: slope 0
+  ok   three samples at one time: slope 0
+  ok   1 to 100: percentile 50 = 50
+  ok     percentile 95 = 95
+  ok     percentile 100 = 100
+  ok     percentile 0 = 1: the rank is at least 1
+  ok     percentile 25 = 25
+  ok     percentile 2.5: rank 3 -> 3
+  ok     percentile 150 is read as 100
+  ok     percentile -5 is read as 0 -> 1
+  ok   5, 1, 4, 2, 3: percentile 50, rank 3 -> 3
+  ok     percentile 80, rank 4 -> 4
+  ok     percentile 20, rank 1 -> 1
+  ok     the order of the samples is kept: value_at(1) = 5
+  ok   an empty series: count = 0
+  ok     size = 0
+  ok     last = 0
+  ok     min = 0
+  ok     max = 0
+  ok     mean = 0
+  ok     slope = 0
+  ok     percentile 50 = 0
+  ok     value_at(1) = -1
+  ok   reset answers 0
+  ok     count = 0
+  ok     last = 0
+  ok     a record after it: last = 9
+  ok     size = 1
+  ok     the capacity survives: 6 records, size = 4
+  ok     count = 6
+  ok   -5, 3, 0.5: min = -5
+  ok     mean = -0.5
+  ok     last = 0.5
+  ok   create(1): a capacity of one is a series
+  ok   create(0) answers 0: no series
+  ok   create(-3) answers 0
+  (scene wall time: 0 ms)
+
+-- Scene 3. the trace ring --
+  ok   create(3) answers a handle
+  ok   record(aaa, /one, 200, 1.5, 1000) answers 0
+  ok     count = 2
+  ok     size = 2
+  ok     id_at(1) = aaa
+  ok     path_at(2) = /two
+  ok     status_at(2) = 404
+  ok     dur_at(1) = 1.5
+  ok     wall_at(2) = 2000
+  ok     id_at(3) = empty: no third trace
+  ok     status_at(3) = -1
+  ok     dur_at(0) = -1
+  ok     path_at(-1) = empty
+  ok   two more: count = 4
+  ok     size = 3
+  ok     id_at(1) = bbbb: aaa was overwritten
+  ok     id_at(3) = dddd
+  ok     status_at(3) = 500
+  ok     path_at(2) = /three
+  ok     wall_at(1) = 2000
+  ok     dur_at(3) = 4.5
+  ok   reset answers 0
+  ok     count = 0
+  ok     size = 0
+  ok     id_at(1) = empty
+  ok   a record after reset: id_at(1) = eee
+  ok     count = 1
+  ok   an empty id and path are kept empty: id_at(2) = empty
+  ok     status_at(2) = 0
+  ok   create(0) answers 0: no ring
+  (scene wall time: 0 ms)
+
+-- Scene 4. the profiler: frames, paths, self and total, the overflow path, the depth bound --
+  ok   create(16) answers a handle
+  ok   enter(a) answers 0
+  ok     depth = 1
+  ok   enter(b): depth = 2
+  ok   leave answers 0
+  ok     depth = 1
+  ok   leave: depth = 0
+  ok   path_count = 2
+  ok   path_at(1) = a;b, the first to close
+  ok   path_at(2) = a
+  ok   calls_at(1) = 1
+  ok   calls_at(2) = 1
+  ok   a's total covers b's
+  ok   a's self is its total less b's total, exactly
+  ok   b, which has no child: self = total
+  ok   b's total covers its 30 ms sleep (at least 20 ms)
+  ok   a's total covers both sleeps (at least 40 ms)
+  ok   a's self covers its own 20 ms sleep (at least 10 ms)
+  ok   a's total is at most the wall time around it, + 40 ms
+  ok   samples_at(1) = 0: no sampler ran
+  ok   path_at(0) = empty
+  ok   path_at(3) = empty
+  ok   calls_at(3) = -1
+  ok   total_ns_at(0) = -1
+  ok   self_ns_at(3) = -1
+  ok   samples_at(9) = -1
+  ok   leave with no frame answers 0
+  ok     depth stays 0
+  ok     path_count stays 2
+  ok   a again: calls_at(2) = 2
+  ok     path_count stays 2
+  ok   reset answers 0
+  ok     path_count = 0
+  ok     path_at(1) = empty
+  ok     ticks = 0
+  ok   a bound of 2, three paths: path_count = 2
+  ok     path_at(1) = one
+  ok     path_at(2) = _overflow: the last slot relabelled
+  ok     calls_at(2) = 2: two's call and three's
+  ok     four folds in too: calls_at(2) = 3
+  ok     path_count stays 2
+  ok     one keeps its own slot: calls_at(1) = 2
+  ok   create(1) answers 0: a bound below 2
+  ok   40 enters: depth = 32, the bound
+  ok   40 leaves: depth = 0
+  ok     32 frames closed, 32 paths
+  (scene wall time: 54 ms)
+
+-- Scene 5. the profiler's sampler, as ranges --
+  ok   sample_start(5 ms) answers 0
+  ok     a second start while sampling answers -2
+  ok     is_sampling = 1
+  ok   sample_stop answers 0
+  ok     is_sampling = 0
+  ok   the sampler woke at least 3 times in 200 ms
+  ok     and not more often than every 5 ms
+  ok   one path: path_count = 1
+  ok     path_at(1) = hot
+  ok   the hot frame was photographed at least once
+  ok     never more often than the sampler woke
+  ok   30 ms after the stop, the ticks have not moved
+  ok   a second stop answers 0
+  ok   a start after the stop answers 0
+  ok     and destroy while sampling answers 0
+  ok   an interval below 1 ms is read as 1: start answers 0
+  ok     stop answers 0
+  (scene wall time: 252 ms)
+
+-- Scene 6. the trace scope --
+  ok   set(00-abc-def-01) answers 0
+  ok     get = 00-abc-def-01
+  ok   clear answers 0
+  ok     get = empty
+  ok   a second set replaces the first: get = b
+  ok   a W3C traceparent of 55 bytes is read back
+  ok   set of an empty text: get = empty
+  (scene wall time: 0 ms)
+
+-- Scene 7. the metric family --
+  ok   create(timer, window 16, 3 children) answers a handle
+  ok   can_add(GET|/a) on an empty family = 1
+  ok   child_series(GET|/a) answers a handle
+  ok     GET|/b answers another
+  ok     GET|/a again answers the same handle
+  ok   the child is a series: last = 10 after a record
+  ok     and GET|/b's series is another: count = 0
+  ok   a timer's child has a histogram: a handle
+  ok     GET|/a again answers the same histogram handle
+  ok     the histogram is not the series
+  ok     GET|/b's histogram is another
+  ok   size = 2
+  ok   child_series(GET|/c), the third: a handle
+  ok     size = 3
+  ok   child_series(GET|/d) in a full family answers 0
+  ok     child_hist(GET|/d) answers 0
+  ok     size stays 3
+  ok   can_add(GET|/a), a known key = 1
+  ok   can_add(GET|/d), new in a full family = 0
+  ok   key_at(1) = GET|/a
+  ok   key_at(2) = GET|/b
+  ok   key_at(3) = GET|/c
+  ok   key_at(4) = empty
+  ok   key_at(0) = empty
+  ok   keys are compared by case: can_add(get|/a) = 0
+  ok   child_hist of a new key makes the child: a handle
+  ok     size = 1
+  ok     and its series is there: a handle
+  ok     size stays 1
+  ok   a counter family (kind 0): child_series is a handle
+  ok     child_hist answers 0: no histogram
+  ok   a gauge family (kind 1): child_hist answers 0
+  ok   kind 3, which is no timer: child_hist answers 0
+  ok   a window of 2: the child keeps 2 samples
+  ok     value_at(1) = 2
+  ok   create with window 0 answers 0
+  ok   create with 0 children answers 0
+  ok   create with window -1 answers 0
+  ok   destroy answers 0
+  (scene wall time: 0 ms)
+
+-- Scene 8. texts are kept whole --
+  ok   a trace id of 100 bytes is answered whole
+  ok   a trace path of 200 bytes is answered whole
+  ok   a frame name of 60 bytes is a path of 60 bytes
+  ok   ten frames of 40 bytes: a path of 409 bytes
+  ok   a scope of 100 bytes is read back whole
+  ok   a family key of 200 bytes is answered whole
+  ok   two keys sharing their first 200 bytes: two children
+  (scene wall time: 0 ms)
+
+-- Scene 9. handles and the input rule --
+  ok   count on a destroyed series' handle is refused -- REFUSED stzengineperfseriescount: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   a second destroy of the same series is refused -- REFUSED stzengineperfseriesdestroy: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   count on a destroyed trace ring's handle is refused -- REFUSED stzengineperftracecount: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   depth on a destroyed profiler's handle is refused -- REFUSED stzengineprofdepth: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   size on a destroyed family's handle is refused -- REFUSED stzengineperffamilysize: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   a family's child series, after the family is destroyed, is refused -- REFUSED stzengineperfseriescount: this series belonged to a metric family that was destroyed
+  ok   destroying a family's child series alone is refused: the family frees it -- REFUSED stzengineperfseriesdestroy: this series belongs to a metric family, and destroying the family frees it
+  ok     and the child series still answers: count = 1
+  ok   series count on a trace ring's handle: another kind of object -- REFUSED stzengineperfseriescount: argument 1 is a handle to another kind of object
+  ok   series count on 12345, a number that is no handle -- REFUSED stzengineperfseriescount: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   destroy of a sampling profiler stops it and answers 0
+  ok   series_create(2.5): a fraction is no capacity -- REFUSED stzengineperfseriescreate: argument 1 is 2.5, which is no whole number
+  ok   series_create(NaN) -- REFUSED stzengineperfseriescreate: argument 1 is NaN, outside the range of a 64-bit integer
+  ok   series_create("8"): a text where a number is wanted -- REFUSED stzengineperfseriescreate: argument 1 is a text where a number is wanted
+  ok   record(s, 1, NaN): a value that is no number -- REFUSED stzengineperfseriesrecord: argument 3 is NaN, and a finite number is wanted
+  ok   record(s, infinity, 1): a time that is no number -- REFUSED stzengineperfseriesrecord: argument 2 is inf, and a finite number is wanted
+  ok   percentile(s, NaN) -- REFUSED stzengineperfseriespercentile: argument 2 is NaN, and a finite number is wanted
+  ok   value_at(s, 1.5): a fraction is no index -- REFUSED stzengineperfseriesvalueat: argument 2 is 1.5, which is no whole number
+  ok   trace record(t, 42, /p, ...): a number where an id is wanted -- REFUSED stzengineperftracerecord: argument 2 is a number where a text is wanted
+  ok   enter(p, 7): a number where a name is wanted -- REFUSED stzengineprofenter: argument 2 is a number where a text is wanted
+  ok   sample_start(p, NaN) -- REFUSED stzengineprofsamplestart: argument 2 is NaN, and a finite number is wanted
+  ok   family_create(300, 8, 2): a kind past 255 -- REFUSED stzengineperffamilycreate: the kind 300 is no family kind (0 counter, 1 gauge, 2 timer)
+  ok   family_create(-1, 8, 2): a kind below 0 -- REFUSED stzengineperffamilycreate: the kind -1 is no family kind (0 counter, 1 gauge, 2 timer)
+  ok   child_series(f): one argument missing -- REFUSED stzengineperffamilychildseries: takes 2 arguments, and 1 was given
+  ok   series count(s, 1): one argument too many -- REFUSED stzengineperfseriescount: takes 1 argument, and 2 were given
+  ok   trace_scope_set(): one argument missing -- REFUSED stzengineperftracescopeset: takes 1 argument, and 0 were given
+  ok   a refused record records nothing: count = 1
+  ok   series_create(2^60): no memory holds it, answers 0
+  ok   trace_create(2^60) answers 0
+  ok   prof_create(2^60) answers 0
+  ok   family_create(2, 8, 2^60) answers 0
+  (scene wall time: 670 ms)
+
+-- Scene 10. the cluster: a perf-made histogram read by stz_histogram --
+  ok   stz_histogram records on a perf-made histogram: answers 0
+  ok     count = 2
+  ok     sum = 40
+  ok     percentile 50: rank 1 -> 10, the bound of 10's bucket
+  ok     percentile 100: rank 2 -> 50, the bound of 30's bucket
+  ok   the same key's histogram has those samples: count = 2
+  ok   another key's histogram is empty: count = 0
+  ok   reset through stz_histogram answers 0
+  ok     count = 0
+  ok   the family's child series is untouched: count = 0
+  ok   stz_histogram's record on a perf SERIES handle: another kind of object -- REFUSED stzenginehistogramrecord: argument 1 is a handle to another kind of object
+  ok   perf's series count on a stz_histogram histogram: another kind of object -- REFUSED stzengineperfseriescount: argument 1 is a handle to another kind of object
+  (scene wall time: 38 ms)
+
+perf guard: 318 passed, 0 failed, 0 not run, of 318 assertions
+ALL GREEN: 318 of 318

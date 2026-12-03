@@ -1,0 +1,533 @@
+# random_guard.haro -- the frozen host guard of the random group, on haro.exe
+#
+# WHAT THIS IS. The 14 names a stz_random library registers with Haro, called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran. The draws come from ONE generator of the process, Zig 0.15.2's
+# std.Random.DefaultPrng (Xoshiro256++ seeded through SplitMix64), so a SEEDED sequence is a fixed list of numbers: the
+# guard asserts them exactly. They were computed by an independent reimplementation in Python of Zig's std.Random
+# (int, intRangeLessThan, float, the ziggurat of floatNorm and floatExp, with the tables Zig computes at compile time)
+# and of engine/src/random.zig at stzlib 9f08c4dec (Poisson by inversion and PTRS, binomial by inversion and BTRS, and
+# std.math.lgamma, log1p and the compiler_rt log and exp the Zig library links), checked bit for bit against Zig's
+# Xoshiro256 test vector and against 3258 draws printed by Zig's own std.Random (int, float, floatNorm, floatExp),
+# never against the library under test. An UNSEEDED draw (a child process that never seeds) is asserted by range only.
+#
+# The contract as random.zig and its bridge write it: seed(s) fixes the sequence; int(min, max) is uniform in [min, max]
+# (min when min >= max); float(min, max) is min + r (max - min) for r in [0, 1); bool(p) is 1 when r < p; gauss(mean,
+# sd) and exp(lambda) ride the ziggurat (exp answers 0 for lambda <= 0); poisson and binomial answer -1 for an argument
+# with no draw (a negative or NaN lambda, one past 1e15; a trial count that is negative, NaN or past 2^53, a p outside
+# [0, 1]); the n-forms answer the draws n scalar calls would give, as a list (n of 0 or past 10,000,000: an empty list),
+# and n_in_range and n_unique_in_range as a text of numbers joined by commas (n of 0 or past 10,000: an empty text).
+#
+# Scenes 4 to 6 run each case in a child process (random_refusal.haro, on the same haro), so a library that STOPS the
+# host on such a value is seen as an exit code, and the guard goes on:
+#   4  UNSEEDED: a fresh process that never seeds draws in range. 1 case.
+#   5  THE INPUT RULE (SUBSTRATE-INPUT-01). A value a parameter's type cannot hold -- a negative or fractional seed or
+#      count, a text where a number is wanted, an integer no double holds exactly, a missing or an extra argument -- is
+#      refused with an error Haro can catch, never converted. 12 cases, and 1 check that the library still answers
+#      after a refusal.
+#   6  ANSWERS THE ZIG CANNOT GIVE: int over the whole i64 range (Zig's own Xoshiro256 test vector after seed 0), a
+#      text of 10,000 numbers longer than the bridge's 80,000-byte buffer, the text of -2^63; and a unique draw whose
+#      range passes i64, refused. 4 cases.
+#
+# THE LAW. This file and random_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_RANDOM_DLL=<absolute path of the library> haro random_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 97 -- 14 for the seam, 65 in scenes 1 to 3, 1 in scene 4, 13 in scene 5, 4 in scene 6.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 97
+$tDll = SysGet("STZ_RANDOM_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_RANDOM_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "random guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 4 to 6, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. seeded sequences, exactly", 1)
+Scene("2. the edges: degenerate ranges and arguments with no draw", 2)
+Scene("3. moments of 20000 seeded draws inside their bands", 3)
+Scene("4. an unseeded process draws in range", 4)
+Scene("5. the input rule: a value the type cannot hold is refused, never converted", 5)
+Scene("6. answers the Zig cannot give", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "random guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneSeeded()
+		elseif nWhich = 2
+			SceneEdges()
+		elseif nWhich = 3
+			SceneMoments()
+		elseif nWhich = 4
+			SceneUnseeded()
+		elseif nWhich = 5
+			SceneInputRule()
+		else
+			SceneAnswerRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# a list's items joined by commas, to compare a whole list at once
+func Joined(vL)
+	tOut = ""
+	nN = Len(vL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(vL[k])
+	end
+	return tOut
+end
+
+func IntDraws(nCount, nMin, nMax)
+	tOut = ""
+	for k = 1 to nCount
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(stzenginerandomint(nMin, nMax))
+	end
+	return tOut
+end
+
+func FloatDraws(nCount, xMin, xMax)
+	tOut = ""
+	for k = 1 to nCount
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(stzenginerandomfloat(xMin, xMax))
+	end
+	return tOut
+end
+
+func BoolDraws(nCount, xP)
+	tOut = ""
+	for k = 1 to nCount
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(stzenginerandombool(xP))
+	end
+	return tOut
+end
+
+func GaussDraws(nCount, xMean, xSd)
+	tOut = ""
+	for k = 1 to nCount
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(stzenginerandomgauss(xMean, xSd))
+	end
+	return tOut
+end
+
+func ExpDraws(nCount, xLambda)
+	tOut = ""
+	for k = 1 to nCount
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(stzenginerandomexp(xLambda))
+	end
+	return tOut
+end
+
+func PoissonDraws(nCount, xLambda)
+	tOut = ""
+	for k = 1 to nCount
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(stzenginerandompoisson(xLambda))
+	end
+	return tOut
+end
+
+func BinomialDraws(nCount, xTrials, xP)
+	tOut = ""
+	for k = 1 to nCount
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(stzenginerandombinomial(xTrials, xP))
+	end
+	return tOut
+end
+
+# the mean of a list of floats, over its 20000 items
+func Mean20000(vL)
+	fSum = 0.0f
+	for k = 1 to 20000
+		fSum = fSum + Float(vL[k])
+	end
+	return fSum / 20000.0f
+end
+
+# the mean of the squares of a list of floats, over its 20000 items
+func MeanSq20000(vL)
+	fSum = 0.0f
+	for k = 1 to 20000
+		fSum = fSum + Float(vL[k]) * Float(vL[k])
+	end
+	return fSum / 20000.0f
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "random_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginerandom") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (14) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. Asked by range,
+# so this scene leans on no exact draw.
+
+func SceneSeam
+	try
+		Chk("stzenginerandomseed answers nothing", stzenginerandomseed(42), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerandomseed raised: " + e
+	end
+	try
+		nV = stzenginerandomint(1, 10)
+		bIn = nV >= 1 and nV <= 10
+		Chk("stzenginerandomint answers in [1, 10]", bIn, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerandomint raised: " + e
+	end
+	try
+		fV = Float(stzenginerandomfloat(0, 1))
+		bIn = fV >= 0.0f and fV < 1.0f
+		Chk("stzenginerandomfloat answers in [0, 1)", bIn, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerandomfloat raised: " + e
+	end
+	try
+		nV = stzenginerandombool(0.5)
+		bIn = (nV = 0) or (nV = 1)
+		Chk("stzenginerandombool answers 0 or 1", bIn, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerandombool raised: " + e
+	end
+	try
+		fV = Float(stzenginerandomgauss(0, 1))
+		bIn = fV > -10.0f and fV < 10.0f
+		Chk("stzenginerandomgauss answers a number near 0", bIn, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerandomgauss raised: " + e
+	end
+	try
+		fV = Float(stzenginerandomexp(1))
+		bIn = fV >= 0.0f
+		Chk("stzenginerandomexp answers a number from 0", bIn, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerandomexp raised: " + e
+	end
+	try
+		Chk("stzenginerandomngauss answers a list of 3", Len(stzenginerandomngauss(3, 0, 1)), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerandomngauss raised: " + e
+	end
+	try
+		Chk("stzenginerandomnexp answers a list of 3", Len(stzenginerandomnexp(3, 1)), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerandomnexp raised: " + e
+	end
+	try
+		nV = stzenginerandompoisson(3)
+		bIn = nV >= 0
+		Chk("stzenginerandompoisson answers a count", bIn, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerandompoisson raised: " + e
+	end
+	try
+		nV = stzenginerandombinomial(10, 0.5)
+		bIn = nV >= 0 and nV <= 10
+		Chk("stzenginerandombinomial answers in [0, 10]", bIn, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerandombinomial raised: " + e
+	end
+	try
+		Chk("stzenginerandomnpoisson answers a list of 3", Len(stzenginerandomnpoisson(3, 2)), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerandomnpoisson raised: " + e
+	end
+	try
+		Chk("stzenginerandomnbinomial answers a list of 3", Len(stzenginerandomnbinomial(3, 10, 0.5)), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerandomnbinomial raised: " + e
+	end
+	try
+		Chk("stzenginerandomninrange answers 3 numbers of 1 to 5", Len(stzenginerandomninrange(3, 1, 5)), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerandomninrange raised: " + e
+	end
+	try
+		Chk("stzenginerandomnuniqueinrange answers 3 numbers of 1 to 5", Len(stzenginerandomnuniqueinrange(3, 1, 5)), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginerandomnuniqueinrange raised: " + e
+	end
+end
+
+# ---- scene 1: seeded sequences, exactly (28) -----------------------------------------------------------------------------
+# Each value is the reimplementation's; a float is written as its shortest digits, as Haro's String writes it.
+
+func SceneSeeded
+	stzenginerandomseed(42)
+	Chk("seed 42: int(1, 10) eight times",            IntDraws(8, 1, 10), "9,4,10,8,8,6,2,7")
+	stzenginerandomseed(42)
+	Chk("seed 42 again: the same first draw",         stzenginerandomint(1, 10), 9)
+	stzenginerandomseed(7)
+	Chk("seed 7: float(0, 1) five times",             FloatDraws(5, 0, 1), "0.05488586922664005,0.24831747743631694,0.5959108785343814,0.4628549545013987,0.574700812758336")
+	stzenginerandomseed(8)
+	Chk("seed 8: float(-5, 5) three times",           FloatDraws(3, -5, 5), "-1.71193386744552,-1.8273971878740318,-2.4757259236242906")
+	stzenginerandomseed(99)
+	Chk("seed 99: bool(0.5) ten times",               BoolDraws(10, 0.5), "1,0,1,1,0,0,0,0,0,0")
+	stzenginerandomseed(4242)
+	Chk("seed 4242: gauss(0, 1) five times",          GaussDraws(5, 0, 1), "-0.5933814983490797,-1.4059196142426391,0.45347894047162984,-0.9556950589847792,-1.2221401507816516")
+	stzenginerandomseed(7)
+	Chk("seed 7: gauss(10, 2)",                       stzenginerandomgauss(10, 2), "6.346649383381019")
+	stzenginerandomseed(1234)
+	Chk("seed 1234: exp(2) five times",               ExpDraws(5, 2), "0.6759441570880093,0.15313379195031893,1.3138527534920614,0.007765239460271464,0.34217499175590244")
+	stzenginerandomseed(55)
+	Chk("seed 55: poisson(3.5) by inversion",         PoissonDraws(6, 3.5), "3,2,2,4,3,2")
+	stzenginerandomseed(56)
+	Chk("seed 56: poisson(47.5) by PTRS",             PoissonDraws(6, 47.5), "41,51,44,52,45,48")
+	stzenginerandomseed(57)
+	Chk("seed 57: binomial(20, 0.3) by inversion",    BinomialDraws(6, 20, 0.3), "7,4,8,1,6,7")
+	stzenginerandomseed(58)
+	Chk("seed 58: binomial(4000, 0.37) by BTRS",      BinomialDraws(6, 4000, 0.37), "1478,1472,1486,1489,1535,1460")
+	stzenginerandomseed(59)
+	Chk("seed 59: binomial(100, 0.8), drawn as 100 - Binomial(100, 0.2)", BinomialDraws(5, 100, 0.8), "81,76,89,82,77")
+	stzenginerandomseed(66)
+	Chk("seed 66: binomial(2.5, 0.5): the trial count read as 2", BinomialDraws(5, 2.5, 0.5), "0,1,2,0,2")
+	stzenginerandomseed(60)
+	Chk("seed 60: n_in_range(10, -5, 5)",             stzenginerandomninrange(10, -5, 5), "3,0,5,0,-4,4,-2,2,-4,-3")
+	stzenginerandomseed(61)
+	Chk("seed 61: n_unique_in_range(5, 1, 10), the pool path", stzenginerandomnuniqueinrange(5, 1, 10), "1,8,6,7,3")
+	stzenginerandomseed(62)
+	Chk("seed 62: n_unique_in_range(20, 1, 1000000), the rejection path", stzenginerandomnuniqueinrange(20, 1, 1000000), "773723,887517,240829,74755,789564,444744,803025,702285,66895,997640,823511,523839,867994,172569,410995,877185,344675,998205,785248,423653")
+	stzenginerandomseed(67)
+	Chk("seed 67: n_unique_in_range(10, 1, 3): capped at 3", stzenginerandomnuniqueinrange(10, 1, 3), "3,1,2")
+	stzenginerandomseed(63)
+	Chk("seed 63: int(-2, 1) six times",              IntDraws(6, -2, 1), "-1,0,-2,-2,-2,0")
+	stzenginerandomseed(65)
+	Chk("seed 65: int(2^53 - 2, 2^53 + 7) exactly",   IntDraws(3, 9007199254740990, 9007199254740999), "9007199254740999,9007199254740995,9007199254740994")
+	stzenginerandomseed(99)
+	Chk("seed 99: n_gauss(8, 1.5, 0.5)",              Joined(stzenginerandomngauss(8, 1.5, 0.5)), "1.007815845030986,2.4246499587615324,1.487995993312713,0.061631503699703494,1.6386237977035822,1.5233520116487436,2.309465100865616,2.0766742997635106")
+	stzenginerandomseed(99)
+	Chk("  is the scalar sequence: gauss(1.5, 0.5) eight times", GaussDraws(8, 1.5, 0.5), "1.007815845030986,2.4246499587615324,1.487995993312713,0.061631503699703494,1.6386237977035822,1.5233520116487436,2.309465100865616,2.0766742997635106")
+	stzenginerandomseed(98)
+	Chk("seed 98: n_exp(6, 3)",                       Joined(stzenginerandomnexp(6, 3)), "0.48127510308471383,0.04763267409055185,0.0816926519525031,0.4228288490992865,0.004787897975466411,0.18881982784440157")
+	stzenginerandomseed(98)
+	Chk("  is the scalar sequence",                   ExpDraws(6, 3), "0.48127510308471383,0.04763267409055185,0.0816926519525031,0.4228288490992865,0.004787897975466411,0.18881982784440157")
+	stzenginerandomseed(97)
+	Chk("seed 97: n_poisson(6, 12.5)",                Joined(stzenginerandomnpoisson(6, 12.5)), "12,9,7,16,12,12")
+	stzenginerandomseed(97)
+	Chk("  is the scalar sequence",                   PoissonDraws(6, 12.5), "12,9,7,16,12,12")
+	stzenginerandomseed(96)
+	Chk("seed 96: n_binomial(6, 60, 0.45)",           Joined(stzenginerandomnbinomial(6, 60, 0.45)), "25,25,27,21,29,31")
+	stzenginerandomseed(96)
+	Chk("  is the scalar sequence",                   BinomialDraws(6, 60, 0.45), "25,25,27,21,29,31")
+end
+
+# ---- scene 2: the edges (31) ---------------------------------------------------------------------------------------------
+
+func SceneEdges
+	xI = Pow(10, 400)
+	stzenginerandomseed(1)
+	Chk("int(5, 5) = 5",                              stzenginerandomint(5, 5), 5)
+	Chk("int(7, 3) = 7: min when min >= max",         stzenginerandomint(7, 3), 7)
+	Chk("float(2, 2) = 2",                            stzenginerandomfloat(2, 2), 2)
+	Chk("float(3, 1) = 3",                            stzenginerandomfloat(3, 1), 3)
+	Chk("exp(0) = 0",                                 stzenginerandomexp(0), 0)
+	Chk("exp(-1) = 0",                                stzenginerandomexp(-1), 0)
+	Chk("n_exp(3, 0) is empty",                       Len(stzenginerandomnexp(3, 0)), 0)
+	Chk("n_gauss(0, 0, 1) is empty",                  Len(stzenginerandomngauss(0, 0, 1)), 0)
+	Chk("n_gauss(10000001, 0, 1) is empty: past ten million", Len(stzenginerandomngauss(10000001, 0, 1)), 0)
+	Chk("n_poisson(5, -1) is empty",                  Len(stzenginerandomnpoisson(5, -1)), 0)
+	Chk("n_binomial(5, 10, 2) is empty",              Len(stzenginerandomnbinomial(5, 10, 2)), 0)
+	Chk("poisson(-0.5) = -1",                         stzenginerandompoisson(-0.5), -1)
+	Chk("poisson(NaN) = -1",                          stzenginerandompoisson(xI - xI), -1)
+	Chk("poisson(infinity) = -1",                     stzenginerandompoisson(xI), -1)
+	Chk("poisson(2e15) = -1: past 1e15",              stzenginerandompoisson(2000000000000000), -1)
+	Chk("poisson(0) = 0",                             stzenginerandompoisson(0), 0)
+	Chk("binomial(-1, 0.5) = -1",                     stzenginerandombinomial(-1, 0.5), -1)
+	Chk("binomial(-0.5, 0.5) = -1",                   stzenginerandombinomial(-0.5, 0.5), -1)
+	Chk("binomial(NaN, 0.5) = -1",                    stzenginerandombinomial(xI - xI, 0.5), -1)
+	Chk("binomial(10, -0.1) = -1",                    stzenginerandombinomial(10, -0.1), -1)
+	Chk("binomial(10, 1.1) = -1",                     stzenginerandombinomial(10, 1.1), -1)
+	Chk("binomial(10, NaN) = -1",                     stzenginerandombinomial(10, xI - xI), -1)
+	Chk("binomial(0, 0.5) = 0",                       stzenginerandombinomial(0, 0.5), 0)
+	Chk("binomial(100, 0) = 0",                       stzenginerandombinomial(100, 0), 0)
+	Chk("binomial(100, 1) = 100",                     stzenginerandombinomial(100, 1), 100)
+	Chk("n_in_range(0, 1, 5) is empty",               stzenginerandomninrange(0, 1, 5), "")
+	Chk("n_in_range(10001, 1, 5) is empty: past 10000", stzenginerandomninrange(10001, 1, 5), "")
+	Chk("n_in_range(3, 5, 1) is empty: min above max", stzenginerandomninrange(3, 5, 1), "")
+	Chk("n_unique_in_range(3, 5, 1) is empty",        stzenginerandomnuniqueinrange(3, 5, 1), "")
+	Chk("n_unique_in_range(0, 1, 5) is empty",        stzenginerandomnuniqueinrange(0, 1, 5), "")
+	Chk("n_in_range(10000, 1, 9) has 19999 characters", Len(stzenginerandomninrange(10000, 1, 9)), 19999)
+end
+
+# ---- scene 3: moments of 20000 seeded draws (6) -------------------------------------------------------------------------
+# The bands are six standard errors wide, set by arithmetic: gauss mean 0 (se 0.0071), mean square 1 (se 0.01); exp(2)
+# mean 0.5 (se 0.0035); Poisson(250) mean 250 (se 0.112); Binomial(10000, 0.2) mean 2000 (se 0.283).
+
+func SceneMoments
+	stzenginerandomseed(4242)
+	vG = stzenginerandomngauss(20000, 0, 1)
+	Chk("n_gauss(20000, 0, 1) has 20000 draws",       Len(vG), 20000)
+	fMean = Mean20000(vG)
+	bIn = fMean > -0.04f and fMean < 0.04f
+	Chk("  mean within 0.04 of 0",                    bIn, true)
+	fSq = MeanSq20000(vG)
+	bIn = fSq > 0.94f and fSq < 1.06f
+	Chk("  mean square within 0.06 of 1",             bIn, true)
+	stzenginerandomseed(1234)
+	fMean = Mean20000(stzenginerandomnexp(20000, 2))
+	bIn = fMean > 0.479f and fMean < 0.521f
+	Chk("n_exp(20000, 2): mean within 0.021 of 0.5",  bIn, true)
+	stzenginerandomseed(301)
+	fMean = Mean20000(stzenginerandomnpoisson(20000, 250))
+	bIn = fMean > 249.33f and fMean < 250.67f
+	Chk("n_poisson(20000, 250): mean within 0.67 of 250", bIn, true)
+	stzenginerandomseed(302)
+	fMean = Mean20000(stzenginerandomnbinomial(20000, 10000, 0.2))
+	bIn = fMean > 1998.3f and fMean < 2001.7f
+	Chk("n_binomial(20000, 10000, 0.2): mean within 1.7 of 2000", bIn, true)
+end
+
+# ---- scene 4: unseeded (1) ----------------------------------------------------------------------------------------------
+# The cases are written in random_refusal.haro; each is named here by its word.
+
+func SceneUnseeded
+	ChkAnswer("a process that never seeds: 200 int(1, 6) and 200 float(0, 1) in range", "unseeded", "ok")
+end
+
+# ---- scene 5: the input rule (13) ---------------------------------------------------------------------------------------
+
+func SceneInputRule
+	ChkRefused("seed(-1): no u64 is negative", "seednegative")
+	ChkRefused("seed(1.5): a fraction is no seed", "seedfraction")
+	ChkRefused("int(" + $tQ + "1" + $tQ + ", 5): a text where a number is wanted", "inttext")
+	ChkRefused("int(1.5, 5): a fraction is no i64", "intfraction")
+	ChkRefused("float(" + $tQ + "0" + $tQ + ", 1)", "floattext")
+	ChkRefused("n_gauss(-1, 0, 1): no count is negative", "ngaussnegative")
+	ChkRefused("n_gauss(2.5, 0, 1): a fraction is no count", "ngaussfraction")
+	ChkRefused("n_in_range(-1, 1, 5)", "ninrangenegative")
+	ChkRefused("poisson(" + $tQ + "3" + $tQ + ")", "poissontext")
+	ChkRefused("binomial(2^53 + 1, 0.5): no double holds the trial count exactly", "binomialbig")
+	ChkRefused("int(1): one argument missing", "missing")
+	ChkRefused("bool(0.5, 1): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: seed 42, int(1, 10) = 9", "after", "9")
+end
+
+# ---- scene 6: answers the Zig cannot give (4) ---------------------------------------------------------------------------
+
+func SceneAnswerRule
+	ChkAnswer("seed 0: int over the whole i64 range four times = Zig's Xoshiro256 test vector", "fullrange", "5987356902031041503,7051070477665621255,6633766593972829180,211316841551650330")
+	ChkAnswer("seed 1: n_in_range(10000, -10^18, 10^18) whole, 193819 characters", "ninrangelong", "193819")
+	ChkAnswer("n_in_range(1, -2^63, -2^63) = -9223372036854775808", "ninrangemin", "-9223372036854775808")
+	ChkRefused("n_unique_in_range(3, -2^63, 2^63 - 1): the range passes i64", "uniquewide")
+end

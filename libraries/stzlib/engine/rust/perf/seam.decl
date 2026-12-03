@@ -1,0 +1,63 @@
+# stz_perf -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_perf.zig's Reg table. A series, a trace ring, a profiler and a family cross as handles
+# in Haro's one table; the null handle 0 is "no object" and answers the neutral value Zig answers for a null pointer,
+# a destroyed object's handle is refused (the Zig bridge's getHandleOrRaise raises). A `?`: refused when the series'
+# family was destroyed, a count passes i64, an interval passes u64, or a family kind is outside 0 to 255.
+#
+# name                                 function                                                            answer
+stzengineperfmemrss                    perf::mem_rss()                                                     -> i64
+stzengineperfmempeak                   perf::mem_peak()                                                    -> i64
+stzengineperfsysmemtotal               perf::sys_mem_total()                                               -> i64
+stzengineperfsysmemfree                perf::sys_mem_free()                                                -> i64
+stzengineperfcpuns                     perf::cpu_ns()                                                      -> i64
+stzengineperfseriescreate              perf::series_create(i64)                                            -> optional<perf::Series>
+stzengineperfseriesrecord              perf::series_record(nullable<perf::Series>, finite, finite)         -> zero?
+stzengineperfseriescount               perf::series_count(nullable<perf::Series>)                          -> u64?
+stzengineperfseriessize                perf::series_size(nullable<perf::Series>)                           -> usize?
+stzengineperfseriestimeat              perf::series_time_at(nullable<perf::Series>, i64)                   -> f64?
+stzengineperfseriesvalueat             perf::series_value_at(nullable<perf::Series>, i64)                  -> f64?
+stzengineperfserieslast                perf::series_last(nullable<perf::Series>)                           -> f64?
+stzengineperfseriesmin                 perf::series_min(nullable<perf::Series>)                            -> f64?
+stzengineperfseriesmax                 perf::series_max(nullable<perf::Series>)                            -> f64?
+stzengineperfseriesmean                perf::series_mean(nullable<perf::Series>)                           -> f64?
+stzengineperfseriesslopeperms          perf::series_slope_per_ms(nullable<perf::Series>)                   -> f64?
+stzengineperfseriespercentile          perf::series_percentile(nullable<perf::Series>, finite)             -> f64?
+stzengineperfseriesreset               perf::series_reset(nullable<perf::Series>)                          -> zero?
+stzengineperfseriesdestroy             native::series_destroy!
+stzengineperftracecreate               perf::trace_create(i64)                                             -> optional<perf::TraceRing>
+stzengineperftracerecord               perf::trace_record(nullable<perf::TraceRing>, bytes, bytes, f64, f64, f64) -> zero
+stzengineperftracecount                perf::trace_count(nullable<perf::TraceRing>)                        -> u64
+stzengineperftracesize                 perf::trace_size(nullable<perf::TraceRing>)                         -> usize
+stzengineperftraceidat                 perf::trace_id_at(nullable<perf::TraceRing>, i64)                   -> bytes
+stzengineperftracepathat               perf::trace_path_at(nullable<perf::TraceRing>, i64)                 -> bytes
+stzengineperftracestatusat             perf::trace_status_at(nullable<perf::TraceRing>, i64)               -> f64
+stzengineperftracedurat                perf::trace_dur_at(nullable<perf::TraceRing>, i64)                  -> f64
+stzengineperftracewallat               perf::trace_wall_at(nullable<perf::TraceRing>, i64)                 -> f64
+stzengineperftracereset                perf::trace_reset(nullable<perf::TraceRing>)                        -> zero
+stzengineperftracedestroy              native::trace_destroy!
+stzengineprofcreate                    perf::prof_create(i64)                                              -> optional<perf::Profiler>
+stzengineprofenter                     perf::prof_enter(nullable<perf::Profiler>, bytes)                   -> zero
+stzengineprofleave                     perf::prof_leave(nullable<perf::Profiler>)                          -> zero
+stzengineprofdepth                     perf::prof_depth(nullable<perf::Profiler>)                          -> usize
+stzengineprofsamplestart               perf::prof_sample_start(nullable<perf::Profiler>, finite)           -> i32?
+stzengineprofsamplestop                perf::prof_sample_stop(nullable<perf::Profiler>)                    -> zero
+stzengineprofissampling                perf::prof_is_sampling(nullable<perf::Profiler>)                    -> i32
+stzengineprofticks                     perf::prof_ticks(nullable<perf::Profiler>)                          -> u64
+stzengineprofpathcount                 perf::prof_path_count(nullable<perf::Profiler>)                     -> usize
+stzengineprofpathat                    perf::prof_path_at(nullable<perf::Profiler>, i64)                   -> bytes
+stzengineprofcallsat                   perf::prof_calls_at(nullable<perf::Profiler>, i64)                  -> i64?
+stzengineproftotalnsat                 perf::prof_total_ns_at(nullable<perf::Profiler>, i64)               -> i64?
+stzengineprofselfnsat                  perf::prof_self_ns_at(nullable<perf::Profiler>, i64)                -> i64?
+stzengineprofsamplesat                 perf::prof_samples_at(nullable<perf::Profiler>, i64)                -> i64?
+stzengineprofreset                     perf::prof_reset(nullable<perf::Profiler>)                          -> zero
+stzengineprofdestroy                   native::prof_destroy!
+stzengineperftracescopeset             perf::trace_scope_set(bytes)                                        -> zero
+stzengineperftracescopeget             perf::trace_scope_get()                                             -> bytes
+stzengineperftracescopeclear           perf::trace_scope_clear()                                           -> zero
+stzengineperffamilycreate              perf::family_create(i64, i64, i64)                                  -> optional<perf::Family>?
+stzengineperffamilycanadd              perf::family_can_add(nullable<perf::Family>, bytes)                 -> i32
+stzengineperffamilychildseries         native::family_child_series!
+stzengineperffamilychildhist           native::family_child_hist!
+stzengineperffamilysize                perf::family_size(nullable<perf::Family>)                           -> usize
+stzengineperffamilykeyat               perf::family_key_at(nullable<perf::Family>, i64)                    -> bytes
+stzengineperffamilydestroy             native::family_destroy!

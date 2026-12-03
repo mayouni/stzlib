@@ -1,0 +1,273 @@
+value guard -- library: <rust-target>/release/stz_value.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginevaluenewnull answers a handle above 0
+  ok   stzenginevaluenewbool answers a handle above 0
+  ok   stzenginevaluenewint answers a handle above 0
+  ok   stzenginevaluenewfloat answers a handle above 0
+  ok   stzenginevaluenewstring answers a handle above 0
+  ok   stzenginevaluenewlist answers a handle above 0
+  ok   stzenginevaluefree answers nothing
+  ok   stzenginevaluetype answers 2 for an int
+  ok   stzenginevalueisnull answers 1 for null
+  ok   stzenginevaluetypename answers string
+  ok   stzenginevaluegetbool answers 1
+  ok   stzenginevaluegetint answers 42
+  ok   stzenginevaluegetfloat answers 2.5
+  ok   stzenginevaluegetstring answers hi
+  ok   stzenginevaluelistlen answers 0 for an empty list
+  ok   stzenginevaluelistappend answers 0
+  ok   stzenginevaluelistget answers a handle above 0
+  ok   stzenginevaluelistset answers 0
+  ok   stzenginevaluelistinsert answers 0
+  ok   stzenginevaluelistfind answers 2
+  ok   stzenginevaluelistcontains answers 1
+  ok   stzenginevaluelistreverse answers 0
+  ok   stzenginevaluelistsort answers 0
+  ok   stzenginevaluelistremove answers 0
+  ok   stzenginevaluelistclear answers 0
+  ok   stzenginevalueequals answers 1 for a value and itself
+  ok   stzenginevaluecompare answers -2 for an int and a text (2 - 4)
+  ok   stzenginevalueclone answers a handle above 0
+  ok   stzenginevaluetostring answers 42
+  (scene wall time: 0 ms)
+
+-- Scene 1. scalars: null, bool, int, float, text, an empty list --
+  ok   null: type = 0
+  ok   null: is_null = 1
+  ok   null: type_name = null
+  ok   null: to_string = NULL
+  ok   null: get_int = 0
+  ok   bool(1): get_bool = 1
+  ok   bool(0): get_bool = 0
+  ok   bool(5): any number but 0 is true
+  ok   bool(1) and bool(0) are not equal
+  ok   bool: type = 1
+  ok   bool: type_name = bool
+  ok   true: to_string = TRUE
+  ok   false: to_string = FALSE
+  ok   true: get_int = 1
+  ok   false: get_int = 0
+  ok   true: get_float = 0, only numbers convert
+  ok   true: is_null = 0
+  ok   int 42: get_int = 42
+  ok   int: type = 2
+  ok   int: type_name = int
+  ok   int 42: to_string = 42
+  ok   int 7: get_float = 7
+  ok   int -5: get_int = -5
+  ok   int -17: to_string = -17
+  ok   int 2^53 + 1: get_int = 9007199254740993, exactly
+  ok   int 2^53 + 1: to_string = 9007199254740993
+  ok   int: get_bool = 0, only bools
+  ok   int: get_string = empty, only texts
+  ok   float 2.5: get_float = 2.5
+  ok   float: type = 3
+  ok   float: type_name = float
+  ok   float 9.0: get_int = 9
+  ok   float 2.7: get_int = 2, the integer part
+  ok   float -2.7: get_int = -2
+  ok   float 3.14: to_string = 3.14
+  ok   float 5.0: to_string = 5
+  ok   float 0.1: to_string = 0.1
+  ok   float -0.5: to_string = -0.5
+  ok   float 0.0000001: to_string with no exponent
+  ok   float 1e21: to_string with no exponent
+  ok   float infinity: to_string = inf
+  ok   float -infinity: to_string = -inf
+  ok   float NaN: type = 3
+  ok   text: get_string = Hello, World!
+  ok   text: type = 4
+  ok   text: to_string is the text
+  ok   an empty text: get_string = empty
+  ok   an empty text: type = 4
+  ok   the bytes 0 and 255 come back
+  ok   Ni + e-acute + ger: 7 bytes come back
+  ok   text: get_int = 0
+  ok   text: get_float = 0
+  ok   list: type = 5
+  ok   list: type_name = list
+  ok   an empty list: to_string = []
+  ok   an empty list: list_len = 0
+  (scene wall time: 0 ms)
+
+-- Scene 2. the null handle: 0 and Haro's empty value --
+  ok   type(0) = -1
+  ok   is_null(0) = 1
+  ok   type_name(0) = unknown
+  ok   get_bool(0) = 0
+  ok   get_int(0) = 0
+  ok   get_float(0) = 0
+  ok   get_string(0) = empty
+  ok   list_len(0) = 0
+  ok   list_get(0, 1) = 0, the null handle
+  ok   list_append(0, an int) = -1
+  ok   list_append(a list, 0) = -1: no item
+  ok   list_set(0, 1, an int) = -1
+  ok   list_remove(0, 1) = -1
+  ok   list_insert(0, 1, an int) = -1
+  ok   list_find(0, an int) = 0
+  ok   list_contains(0, an int) = 0
+  ok   list_reverse(0) = -1
+  ok   list_sort(0) = -1
+  ok   list_clear(0) = -1
+  ok   equals(0, 0) = 1
+  ok   equals(0, an int) = 0
+  ok   equals(an int, 0) = 0
+  ok   compare(0, 0) = 0
+  ok   compare(0, an int) = -1
+  ok   compare(an int, 0) = 1
+  ok   clone(0) = 0
+  ok   to_string(0) = empty
+  ok   free(0) answers nothing
+  ok   type of Haro's empty value = -1, the null handle
+  ok   is_null of Haro's empty value = 1
+  (scene wall time: 0 ms)
+
+-- Scene 3. lists: append, get, set, insert, remove, find, positions --
+  ok   append(int 10) = 0
+  ok   append(text hello) = 0
+  ok   list_len = 2
+  ok   item 1 is 10
+  ok   item 2 is hello
+  ok   position 0 is read as 1: item 10
+  ok   position 3, past the end: the null handle
+  ok   insert(2, int 2) into [1, 3] = 0
+  ok   list_len = 3
+  ok   item 2 is 2
+  ok   remove(2) = 0
+  ok   [1, 3] again
+  ok   item 2 is 3
+  ok   insert(1, int 0): at the front
+  ok   insert(4, int 4): one past the end appends
+  ok   [0, 1, 3, 4]
+  ok   insert(6, ...) = -1: two past the end
+  ok   insert(0, int -1): 0 is read as 1
+  ok   set(2, int 99) = 0
+  ok   [-1, 99, 1, 3, 4]
+  ok   set(9, ...) = -1: past the end
+  ok   remove(9) = -1: past the end
+  ok   remove(0): 0 is read as 1
+  ok   [99, 1, 3, 4]
+  ok   find(alpha) = 1
+  ok   find(beta) = 2
+  ok   find(gamma) = 0
+  ok   contains(beta) = 1
+  ok   contains(gamma) = 0
+  ok   find(Alpha) = 0: case counts
+  ok   find(int 5) in [5.0] = 0: an int is never a float
+  ok   an int is no list: append = -1
+  ok   an int is no list: list_len = 0
+  ok   an int is no list: list_get = 0
+  ok   an int is no list: sort = -1
+  ok   an int is no list: clear = -1
+  ok   an int is no list: find = 0
+  ok   a list appended to itself: = 0
+  ok   it holds a copy of itself: [1, [1]]
+  ok   clear = 0
+  ok   cleared: []
+  ok   nested: [[7]]
+  ok   nested: item 1 is a list
+  ok   nested: item 1 of item 1 is 7
+  (scene wall time: 1 ms)
+
+-- Scene 4. order: compare, equals, sort, reverse --
+  ok   compare(3, 7) = -1
+  ok   compare(7, 3) = 1
+  ok   compare(3, 3) = 0
+  ok   compare(int 2, float 2.5) = -1: numbers by number
+  ok   compare(float 2.5, int 2) = 1
+  ok   compare(int 5, float 5.0) = 0
+  ok   compare(apple, banana) = -1
+  ok   compare(banana, apple) = 1
+  ok   compare(ab, abc) = -1: the shorter first
+  ok   compare(b, abc) = 1
+  ok   compare(a, a) = 0
+  ok   compare(null, int) = -2: type codes 0 - 2
+  ok   compare(int, null) = 2
+  ok   compare(text, list) = -1: 4 - 5
+  ok   compare(list, null) = 5
+  ok   compare(bool, int) = -1
+  ok   compare(true, false) = 1
+  ok   compare(false, true) = -1
+  ok   compare([1, 2], [1, 3]) = -1
+  ok   compare([1], [1, 0]) = -1: the shorter first
+  ok   compare([2], [1, 9]) = 1
+  ok   equals(10, 10) = 1
+  ok   equals(10, 20) = 0
+  ok   equals(int 5, float 5.0) = 0: the types differ
+  ok   equals(a, a) = 1
+  ok   equals(a, A) = 0: case counts
+  ok   equals([1, x], [1, x]) = 1
+  ok   equals([1], [1, 2]) = 0
+  ok   equals(null, null) = 1
+  ok   equals(true, false) = 0
+  ok   equals(0.0, -0.0) = 1
+  ok   equals(NaN, NaN) = 0
+  ok   sort [5, 3, 8, 1, 4] = 0
+  ok   [1, 3, 4, 5, 8]
+  ok   sort by type codes, numbers by number: [NULL, TRUE, 1.5, 3, a, b]
+  ok   sort texts: [apple, fig, pear]
+  ok   sort is stable: int 2 stays before float 2.0 (item 2 an int)
+  ok   ... and item 3 the float
+  ok   sort of an empty list = 0
+  ok   reverse [1, 2, 3] = 0
+  ok   [3, 2, 1]
+  (scene wall time: 0 ms)
+
+-- Scene 5. copies and texts --
+  ok   clone(test) equals it
+  ok   the clone reads test
+  ok   clone([42]) equals it
+  ok   the list cleared: list_len = 0
+  ok   its clone keeps its item: list_len = 1
+  ok   append put a copy: the item stays [1]
+  ok   a list of every type: to_string
+  ok   a 10,000-byte text: to_string whole
+  ok   a 10,000-byte text: get_string whole
+  ok   a list of 2,000 ints: to_string whole (2,000 x 4 bytes + 1,999 x 2 + 2)
+  (scene wall time: 0 ms)
+
+-- Scene 6. an item's handle is the item --
+  ok   a change through an item's handle is a change of the item: [[7, 8]]
+  ok   the list appended stays [7]: append put a copy
+  ok   a second handle to the item names the same item: list_len = 2
+  ok   set through the item's handle: [[70, 8]]
+  ok   an item's handle names the item after a sort: 3
+  (scene wall time: 0 ms)
+
+-- Scene 7. an item's handle outlives what held it --
+  ok   freeing an item's handle leaves its list whole: [10, 20]
+  ok   an item read after its list is freed: 10
+  ok   an item read after its place is set anew: 10
+  ok   an item read after its list is cleared: 10
+  ok   an item read after it is removed: 10
+  (scene wall time: 78 ms)
+
+-- Scene 8. the input rule: a value the type cannot hold is refused, never converted --
+  ok   new_int(2.5): a fraction is no i64 -- REFUSED stzenginevaluenewint: argument 1 is 2.5, which is no whole number
+  ok   new_int(9300000000000000000.0f): past the largest i64 -- REFUSED stzenginevaluenewint: argument 1 is 9300000000000000000, outside the range of a 64-bit integer
+  ok   new_int(NaN) -- REFUSED stzenginevaluenewint: argument 1 is NaN, outside the range of a 64-bit integer
+  ok   new_bool(0.5): a fraction is no i32 -- REFUSED stzenginevaluenewbool: argument 1 is 0.5, which is no whole number
+  ok   new_bool(3000000000): past the largest i32 -- REFUSED stzenginevaluenewbool: argument 1 is 3000000000, outside the range of a 32-bit integer
+  ok   new_string(5): a number is no text -- REFUSED stzenginevaluenewstring: argument 1 is a number where a text is wanted
+  ok   new_float("2.5"): a text is no number -- REFUSED stzenginevaluenewfloat: argument 1 is a text where a number is wanted
+  ok   get_int("x"): a text is no handle -- REFUSED stzenginevaluegetint: argument 1 is a text where a handle is wanted
+  ok   get_int(12345): a number that is no handle -- REFUSED stzenginevaluegetint: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   get_int of a freed value: a stale handle -- REFUSED stzenginevaluegetint: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   list_get(a list, -1): a negative is no position -- REFUSED stzenginevaluelistget: argument 2 is -1, outside the range of an unsigned 64-bit integer
+  ok   list_get(a list, 1.5): a fraction is no position -- REFUSED stzenginevaluelistget: argument 2 is 1.5, which is no whole number
+  ok   get_int(): the handle missing -- REFUSED stzenginevaluegetint: takes 1 argument, and 0 were given
+  ok   new_int(1, 2): one argument too many -- REFUSED stzenginevaluenewint: takes 1 argument, and 2 were given
+  ok   list_append(a list): the item missing -- REFUSED stzenginevaluelistappend: takes 2 arguments, and 1 was given
+  ok   get_int of the float 10^300: no i64 holds its integer part -- REFUSED stzenginevaluegetint: the value is the float 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, whose integer part no 64-bit integer holds
+  ok   get_int of the float NaN -- REFUSED stzenginevaluegetint: the value is the float -nan, whose integer part no 64-bit integer holds
+  ok   get_int of the float infinity -- REFUSED stzenginevaluegetint: the value is the float inf, whose integer part no 64-bit integer holds
+  ok   new_int(2^63 - 1), get_int: 9223372036854775807 exactly
+  ok   new_int(-2^63), get_int: -9223372036854775808 exactly
+  ok   a second free of a value releases nothing
+  ok   after a refusal the library answers the next call: get_int(new_int(3)) = 3
+  (scene wall time: 326 ms)
+
+value guard: 242 passed, 0 failed, 0 not run, of 242 assertions
+ALL GREEN: 242 of 242

@@ -1,0 +1,26 @@
+# meta, Zig library: why format_error answers "Unknown error code" from its 9th string on -- a finding for the Haro
+# desk, not for meta.zig
+# library: <shared-engine>/zig-out/bin/stz_meta.dll (shared engine, aa2898dda, ReleaseSafe); runtime haro 6152918
+#
+# WHAT IT SHOWS. Under haro.exe the Zig bridges read a text through haro's shim, engine/ring_api_haro.zig (haro
+# 68e2f3e). Its ring_vm_api_getstring (lines 147-166) copies each text into one of EIGHT rotating buffers
+# (`var sbuf: [8][]u8`, the comment: "the widest in this engine takes three") and answers that buffer's pointer. When
+# a buffer is too small for the new text it is freed and replaced (lines 157-161).
+# ring_bridge_meta.zig's ring_FormatError (9f08c4dec) reads the code first, then up to 16 key and value pairs: up to
+# 33 texts in one call. The 9th text reuses the code's buffer: it overwrites the code's bytes, or, when it is longer
+# than the code, frees that buffer -- and the code's slice, still in use, then points at freed memory. So any
+# format_error call of 9 texts or more looks up a code that is no longer there.
+#
+# In the frozen guard this is why the Zig fails "STRUCTURED" (9 texts) and "7 pairs" (15 texts) in scenes 3 and 7.
+# The Rust library reads its arguments through stz_seam, which lends each text for the whole call, and answers both.
+
+== probe (not a guard case, scratch file): stz_meta_init(), then format_error with 4, 8 and 9 texts; two runs, alike
+4 strings: [p must not be zero!]
+8 strings: [${param} must not be zero!]
+9 strings, the 9th short: [Unknown error code]
+9 strings, the 9th longer than the code: [Unknown error code]
+== exit code 0
+
+# The 8-string line is the bridge ignoring an unpaired key (the Rust refuses that call: an input rule case of
+# scene 8). The 9-string lines should answer "p must not be zero!" and "LLLL...L must not be zero!".
+# No stop was seen: the freed buffer's read went unnoticed, which is what makes it a finding and not a crash.

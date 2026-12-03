@@ -1,0 +1,743 @@
+# file_guard.haro -- the frozen host guard of the file group (stz_file and its twin stk_file), on haro.exe
+#
+# WHAT THIS IS. The 38 names a stz_file library registers -- files, folders and paths (file.zig), and the native PDF
+# reader's state (pdf.zig, through ring_bridge_file.zig) -- called as the library calls them, and compared with values
+# fixed BEFORE either library ran: read from engine/src/file.zig, ring_bridge_file.zig and pdf.zig at stzlib
+# 9f08c4dec (file.zig's test blocks among them), and from how Windows resolves a path. stk_file registers the same
+# names from the same bridge: this guard runs unchanged against both, STZ_FILE_DLL naming the one under test.
+#
+# The contract as file.zig writes it: a path that is empty, or (on Windows) holds < > " | ? * or a control character,
+# fails at once; a failure answers 0, -1, "" or []; a folder is no file (file_exists, file_size and file_mtime of a
+# folder answer 0 and -1); append of no bytes answers 1 and makes nothing; dir_delete_tree of nothing there answers 1;
+# the path functions take / and \ alike.
+#
+#   6  PATHS: ".." resolved by name inside the guard's folder, the names Windows refuses (none of them may reach the
+#      disk -- a wildcard handed to dir_delete_tree deletes nothing), the empty path, and a path of 400 characters
+#   7  answers whole where the Zig's buffers empty them: a file of 64 MiB + 1 byte (file.zig reads at most 64 MiB),
+#      an extension of 301 bytes, a base name and a folder name of 1,100 bytes
+#   9  a one-page PDF, written here, read by the engine's PDF reader
+#  10  the input rule, each case in a child process (file_refusal.haro)
+#
+# FILES. Every file and folder this guard and its child cases touch is inside one fresh folder of the system's temp
+# folder (TempName); nothing is read or written elsewhere, and only what this run made is deleted.
+#
+# THE LAW. This file and file_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_FILE_DLL=<stz_file or stk_file library under test> haro file_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 239 -- 38 for the seam, 185 in scenes 1 to 9, 16 in scene 10.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 239
+$tDll = SysGet("STZ_FILE_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_FILE_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+$tDir = TempName()
+MakeDir($tDir)
+if not DirExists($tDir)
+	? "GUARD CANNOT RUN: cannot make a folder at " + $tDir
+	Shutdown($nExpected)
+end
+? "file guard -- library: " + $tDll
+? "folder: " + $tDir
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 10, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. write, read, append, delete", 1)
+Scene("2. copy and replace", 2)
+Scene("3. folders: make, count, list, delete", 3)
+Scene("4. paths: extension, base name, folder name", 4)
+Scene("5. read-only, executable, private, out of the cache", 5)
+Scene("6. paths: .., the names Windows refuses, the empty path, a long path", 6)
+Scene("7. answered whole", 7)
+Scene("8. the PDF part with no document open, its errors, and the OCR lines", 8)
+Scene("9. a one-page PDF", 9)
+Scene("10. the input rule", 10)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "file guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneReadWrite()
+		elseif nWhich = 2
+			SceneCopy()
+		elseif nWhich = 3
+			SceneFolders()
+		elseif nWhich = 4
+			ScenePaths()
+		elseif nWhich = 5
+			ScenePermissions()
+		elseif nWhich = 6
+			SceneNames()
+		elseif nWhich = 7
+			SceneWhole()
+		elseif nWhich = 8
+			ScenePdfState()
+		elseif nWhich = 9
+			ScenePdfRead()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "file_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function (every registered name begins "stzengine"), and it is not
+# Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# the items of a list of texts joined by "|"; "" for an empty list; what came instead when it is no list
+func Joined(xL)
+	if not IsList(xL)
+		return "(no list) " + String(xL)
+	end
+	tOut = ""
+	nN = Len(xL)
+	for i = 1 to nN
+		if i > 1
+			tOut = tOut + "|"
+		end
+		tOut = tOut + xL[i]
+	end
+	return tOut
+end
+
+# a fresh sub-folder of the guard's folder, made with Haro's own MakeDir
+func Folder(tName)
+	tF = $tDir + "/" + tName
+	MakeDir(tF)
+	return tF
+end
+
+# ---- scene 0: the seam (38) --------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	tS = Folder("seam")
+	tA = tS + "/a.txt"
+	Write(tA, "seam")
+	try
+		Chk("stzenginepdfopen answers", stzenginepdfopen(tS + "/missing.pdf"), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepdfopen raised: " + e
+	end
+	try
+		Chk("stzenginepdferror answers", stzenginepdferror(), "the file does not exist")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepdferror raised: " + e
+	end
+	try
+		Chk("stzenginepdfinfo answers", Joined(stzenginepdfinfo()), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepdfinfo raised: " + e
+	end
+	try
+		Chk("stzenginepdfblocks answers", Joined(stzenginepdfblocks()), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepdfblocks raised: " + e
+	end
+	try
+		Chk("stzenginepdftext answers", stzenginepdftext(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepdftext raised: " + e
+	end
+	try
+		Chk("stzenginepdfimages answers", Joined(stzenginepdfimages()), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepdfimages raised: " + e
+	end
+	try
+		Chk("stzenginepdfimagesave answers", stzenginepdfimagesave(1, tS + "/i.bmp"), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepdfimagesave raised: " + e
+	end
+	try
+		Chk("stzenginepdfclose answers", stzenginepdfclose(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepdfclose raised: " + e
+	end
+	try
+		Chk("stzenginepdfocrclear answers", stzenginepdfocrclear(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepdfocrclear raised: " + e
+	end
+	try
+		Chk("stzenginepdfocradd answers", stzenginepdfocradd(1, 0, 0, 10, 10, "x", 1, 2), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepdfocradd raised: " + e
+	end
+	try
+		Chk("stzenginepdfopenocr answers", stzenginepdfopenocr(tS + "/missing.pdf"), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepdfopenocr raised: " + e
+	end
+	try
+		Chk("stzenginepdfocrmark answers", stzenginepdfocrmark(1, "rule", 0, 0, 5, 5), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepdfocrmark raised: " + e
+	end
+	try
+		Chk("stzenginefilesetreadonly answers", stzenginefilesetreadonly(tA, 0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefilesetreadonly raised: " + e
+	end
+	try
+		Chk("stzenginefilewriteprivate answers", stzenginefilewriteprivate(tS + "/p.txt", "k"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefilewriteprivate raised: " + e
+	end
+	try
+		Chk("stzenginefilesetexecutable answers", stzenginefilesetexecutable(tA), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefilesetexecutable raised: " + e
+	end
+	try
+		Chk("stzenginefileisreadonly answers", stzenginefileisreadonly(tA), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefileisreadonly raised: " + e
+	end
+	try
+		Chk("stzenginefileexists answers", stzenginefileexists(tA), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefileexists raised: " + e
+	end
+	try
+		Chk("stzenginefilesize answers", stzenginefilesize(tA), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefilesize raised: " + e
+	end
+	try
+		Chk("stzenginefiledropcache answers", stzenginefiledropcache(tA), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefiledropcache raised: " + e
+	end
+	try
+		Chk("stzenginefilemtime answers", stzenginefilemtime(tA) > 1700000000, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefilemtime raised: " + e
+	end
+	try
+		Chk("stzenginefileread answers", stzenginefileread(tA), "seam")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefileread raised: " + e
+	end
+	try
+		Chk("stzenginefilewrite answers", stzenginefilewrite(tS + "/w.txt", "w"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefilewrite raised: " + e
+	end
+	try
+		Chk("stzenginefileappend answers", stzenginefileappend(tS + "/w.txt", "x"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefileappend raised: " + e
+	end
+	try
+		Chk("stzenginefiledelete answers", stzenginefiledelete(tS + "/w.txt"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefiledelete raised: " + e
+	end
+	try
+		Chk("stzenginefilecopy answers", stzenginefilecopy(tA, tS + "/c.txt"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefilecopy raised: " + e
+	end
+	try
+		Chk("stzenginedirexists answers", stzenginedirexists(tS), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedirexists raised: " + e
+	end
+	try
+		Chk("stzenginedircreate answers", stzenginedircreate(tS + "/d"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedircreate raised: " + e
+	end
+	try
+		Chk("stzenginedircreatepath answers", stzenginedircreatepath(tS + "/e/f"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedircreatepath raised: " + e
+	end
+	try
+		Chk("stzenginedirdelete answers", stzenginedirdelete(tS + "/d"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedirdelete raised: " + e
+	end
+	try
+		Chk("stzenginedirdeletetree answers", stzenginedirdeletetree(tS + "/e"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedirdeletetree raised: " + e
+	end
+	try
+		Chk("stzenginefilereplace answers", stzenginefilereplace(tS + "/c.txt", tS + "/r.txt"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginefilereplace raised: " + e
+	end
+	try
+		Chk("stzenginedircountfiles answers", stzenginedircountfiles(tS), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedircountfiles raised: " + e
+	end
+	try
+		Chk("stzenginedircountdirs answers", stzenginedircountdirs(tS), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedircountdirs raised: " + e
+	end
+	try
+		Chk("stzenginedirlistfiles answers", Joined(stzenginedirlistfiles(tS)), "a.txt|p.txt|r.txt")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedirlistfiles raised: " + e
+	end
+	try
+		Chk("stzenginedirlistdirs answers", Joined(stzenginedirlistdirs(tS)), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginedirlistdirs raised: " + e
+	end
+	try
+		Chk("stzenginepathextension answers", stzenginepathextension("a.txt"), ".txt")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepathextension raised: " + e
+	end
+	try
+		Chk("stzenginepathbasename answers", stzenginepathbasename("x/a.txt"), "a.txt")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepathbasename raised: " + e
+	end
+	try
+		Chk("stzenginepathdirname answers", stzenginepathdirname("x/a.txt"), "x")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepathdirname raised: " + e
+	end
+end
+
+# ---- scene 1: write, read, append, delete (28) ------------------------------------------------------------------------
+# file.zig's tests "file write and read", "file append" and "nonexistent file", in a folder of this run.
+
+func SceneReadWrite
+	tF = Folder("rw")
+	tT = tF + "/test.tmp"
+	Chk("write Hello Engine",                    stzenginefilewrite(tT, "Hello Engine"), 1)
+	Chk("  exists",                              stzenginefileexists(tT), 1)
+	Chk("  12 bytes",                            stzenginefilesize(tT), 12)
+	Chk("  read back",                           stzenginefileread(tT), "Hello Engine")
+	Chk("  modified after 2023-11-14",           stzenginefilemtime(tT) > 1700000000, true)
+	Chk("delete",                                stzenginefiledelete(tT), 1)
+	Chk("  exists no more",                      stzenginefileexists(tT), 0)
+	Chk("  its size is -1",                      stzenginefilesize(tT), -1)
+	Chk("  its time is -1",                      stzenginefilemtime(tT), -1)
+	Chk("  reads as an empty text",              stzenginefileread(tT), "")
+	Chk("  a second delete answers 0",           stzenginefiledelete(tT), 0)
+	tA = tF + "/append.tmp"
+	stzenginefilewrite(tA, "Hello")
+	Chk("append World to Hello",                 stzenginefileappend(tA, " World"), 1)
+	Chk("  read back: 11 bytes",                 stzenginefileread(tA), "Hello World")
+	Chk("append to no file makes it",            stzenginefileappend(tF + "/new.tmp", "abc"), 1)
+	Chk("  read back",                           stzenginefileread(tF + "/new.tmp"), "abc")
+	Chk("append of no bytes answers 1",          stzenginefileappend(tF + "/none.tmp", ""), 1)
+	Chk("  and makes nothing",                   stzenginefileexists(tF + "/none.tmp"), 0)
+	tE = tF + "/empty.tmp"
+	Chk("write no bytes",                        stzenginefilewrite(tE, ""), 1)
+	Chk("  the file is there",                   stzenginefileexists(tE), 1)
+	Chk("  0 bytes",                             stzenginefilesize(tE), 0)
+	Chk("  reads as an empty text",              stzenginefileread(tE), "")
+	Chk("write xy over Hello World",             stzenginefilewrite(tA, "xy"), 1)
+	Chk("  the file is cut to 2 bytes",          stzenginefilesize(tA), 2)
+	tZ = tF + "/bytes.bin"
+	tBytes = Char(0) + Char(255) + "A" + Char(13) + Char(10)
+	stzenginefilewrite(tZ, tBytes)
+	Chk("a zero byte, 255, CR LF: read back byte for byte", stzenginefileread(tZ) = tBytes, true)
+	Chk("  5 bytes",                             stzenginefilesize(tZ), 5)
+	Chk("a folder is no file: exists 0",         stzenginefileexists(tF), 0)
+	Chk("  its size is -1",                      stzenginefilesize(tF), -1)
+	Chk("  delete answers 0",                    stzenginefiledelete(tF), 0)
+end
+
+# ---- scene 2: copy and replace (13) ------------------------------------------------------------------------------------
+
+func SceneCopy
+	tF = Folder("cp")
+	tA = tF + "/a.txt"
+	stzenginefilewrite(tA, "content")
+	Chk("copy a.txt to b.txt",                   stzenginefilecopy(tA, tF + "/b.txt"), 1)
+	Chk("  b.txt holds it",                      stzenginefileread(tF + "/b.txt"), "content")
+	Chk("  a.txt is still there",                stzenginefileexists(tA), 1)
+	Chk("copy of no file answers 0",             stzenginefilecopy(tF + "/none.txt", tF + "/c.txt"), 0)
+	Chk("  and makes nothing",                   stzenginefileexists(tF + "/c.txt"), 0)
+	stzenginefilewrite(tF + "/d.txt", "old")
+	Chk("copy over a file",                      stzenginefilecopy(tA, tF + "/d.txt"), 1)
+	Chk("  it holds the copy",                   stzenginefileread(tF + "/d.txt"), "content")
+	stzenginefilewrite(tF + "/one.txt", "new")
+	stzenginefilewrite(tF + "/two.txt", "old")
+	Chk("replace two.txt by one.txt",            stzenginefilereplace(tF + "/one.txt", tF + "/two.txt"), 1)
+	Chk("  one.txt is gone",                     stzenginefileexists(tF + "/one.txt"), 0)
+	Chk("  two.txt is 3 bytes",                  stzenginefilesize(tF + "/two.txt"), 3)
+	Chk("  and holds new",                       stzenginefileread(tF + "/two.txt"), "new")
+	Chk("replace again: no source, 0",           stzenginefilereplace(tF + "/one.txt", tF + "/two.txt"), 0)
+	Chk("  two.txt is untouched",                stzenginefileread(tF + "/two.txt"), "new")
+end
+
+# ---- scene 3: folders (26) ---------------------------------------------------------------------------------------------
+
+func SceneFolders
+	tF = Folder("dirs")
+	tD = tF + "/d"
+	tFile = tF + "/plain.txt"
+	stzenginefilewrite(tFile, "x")
+	Chk("dir_exists of the guard's folder",      stzenginedirexists($tDir), 1)
+	Chk("dir_exists of a file is 0",             stzenginedirexists(tFile), 0)
+	Chk("dir_exists of nothing is 0",            stzenginedirexists(tF + "/none"), 0)
+	Chk("dir_create d",                          stzenginedircreate(tD), 1)
+	Chk("  again: it is there, 0",               stzenginedircreate(tD), 0)
+	Chk("dir_create d/x/y: no d/x, 0",           stzenginedircreate(tD + "/x/y"), 0)
+	Chk("dir_create_path d/x/y",                 stzenginedircreatepath(tD + "/x/y"), 1)
+	Chk("  again: 1",                            stzenginedircreatepath(tD + "/x/y"), 1)
+	Chk("dir_create_path over a file: 0",        stzenginedircreatepath(tFile), 0)
+	Chk("dir_delete of a folder that holds one: 0", stzenginedirdelete(tD), 0)
+	Chk("dir_delete of the empty d/x/y",         stzenginedirdelete(tD + "/x/y"), 1)
+	stzenginefilewrite(tD + "/b.txt", "b")
+	stzenginefilewrite(tD + "/a.txt", "a")
+	Chk("count_files(d) = 2",                    stzenginedircountfiles(tD), 2)
+	Chk("count_dirs(d) = 1",                     stzenginedircountdirs(tD), 1)
+	Chk("count_files of nothing = -1",           stzenginedircountfiles(tF + "/none"), -1)
+	Chk("count_files of a file = -1",            stzenginedircountfiles(tFile), -1)
+	Chk("list_files(d)",                         Joined(stzenginedirlistfiles(tD)), "a.txt|b.txt")
+	Chk("list_dirs(d)",                          Joined(stzenginedirlistdirs(tD)), "x")
+	Chk("list_files of nothing: an empty list",  Joined(stzenginedirlistfiles(tF + "/none")), "")
+	tU = Folder("dirs/u")
+	tName = Hex2Str("c3a9") + Hex2Str("d8b3") + ".txt"
+	stzenginefilewrite(tU + "/" + tName, "u")
+	Chk("list_files: a name in UTF-8, byte for byte", Joined(stzenginedirlistfiles(tU)) = tName, true)
+	Chk("  and the name opens the file",         stzenginefileread(tU + "/" + Joined(stzenginedirlistfiles(tU))), "u")
+	Chk("dir_delete_tree(d)",                    stzenginedirdeletetree(tD), 1)
+	Chk("  d is gone",                           stzenginedirexists(tD), 0)
+	Chk("dir_delete_tree of nothing there: 1",   stzenginedirdeletetree(tD), 1)
+	Chk("dir_delete_tree of a file deletes it: 1", stzenginedirdeletetree(tFile), 1)
+	Chk("  the file is gone",                    stzenginefileexists(tFile), 0)
+	Chk("  the folder around it is not",         stzenginedirexists(tF), 1)
+end
+
+# ---- scene 4: paths (19) -----------------------------------------------------------------------------------------------
+# A backslash in a Haro text is kept as written: "a\b" is the three bytes a, \, b.
+
+func ScenePaths
+	Chk("extension(document.txt) = .txt",        stzenginepathextension("document.txt"), ".txt")
+	Chk("extension(a.tar.gz) = .gz",             stzenginepathextension("a.tar.gz"), ".gz")
+	Chk("extension(noext) is empty",             stzenginepathextension("noext"), "")
+	Chk("extension(.bashrc) = .bashrc",          stzenginepathextension(".bashrc"), ".bashrc")
+	Chk("extension(a/b.c/d): the dot is before the separator", stzenginepathextension("a/b.c/d"), "")
+	Chk("extension(dir.d\file): the same with \", stzenginepathextension("dir.d\file"), "")
+	Chk("extension(a.) = .",                     stzenginepathextension("a."), ".")
+	Chk("extension of an empty path is empty",   stzenginepathextension(""), "")
+	Chk("extension(what?.txt): ? is refused, empty", stzenginepathextension("what?.txt"), "")
+	Chk("basename(path/to/file.zig)",            stzenginepathbasename("path/to/file.zig"), "file.zig")
+	Chk("basename(path\to\file.zig)",            stzenginepathbasename("path\to\file.zig"), "file.zig")
+	Chk("basename(file.zig)",                    stzenginepathbasename("file.zig"), "file.zig")
+	Chk("basename(dir/) is empty",               stzenginepathbasename("dir/"), "")
+	Chk("basename(C:\x\y.txt)",                  stzenginepathbasename("C:\x\y.txt"), "y.txt")
+	Chk("dirname(path/to/file.zig)",             stzenginepathdirname("path/to/file.zig"), "path/to")
+	Chk("dirname(path\to\file.zig)",             stzenginepathdirname("path\to\file.zig"), "path\to")
+	Chk("dirname(file.zig) is empty",            stzenginepathdirname("file.zig"), "")
+	Chk("dirname(/file) is empty",               stzenginepathdirname("/file"), "")
+	Chk("dirname(a/b\c) = a/b: the last of either", stzenginepathdirname("a/b\c"), "a/b")
+end
+
+# ---- scene 5: permissions (20) ------------------------------------------------------------------------------------------
+
+func ScenePermissions
+	tF = Folder("perm")
+	tR = tF + "/r.txt"
+	tP = tF + "/private.txt"
+	stzenginefilewrite(tR, "ro")
+	Chk("set_readonly(r.txt, 1)",                stzenginefilesetreadonly(tR, 1), 1)
+	Chk("  is_readonly = 1",                     stzenginefileisreadonly(tR), 1)
+	Chk("  a write is refused by the system: 0", stzenginefilewrite(tR, "no"), 0)
+	Chk("  the bytes are untouched",             stzenginefileread(tR), "ro")
+	Chk("set_readonly(r.txt, 0)",                stzenginefilesetreadonly(tR, 0), 1)
+	Chk("  is_readonly = 0",                     stzenginefileisreadonly(tR), 0)
+	Chk("  a write is taken",                    stzenginefilewrite(tR, "yes"), 1)
+	Chk("  and read back",                       stzenginefileread(tR), "yes")
+	Chk("set_readonly of no file: 0",            stzenginefilesetreadonly(tF + "/none.txt", 1), 0)
+	Chk("is_readonly of no file: 0",             stzenginefileisreadonly(tF + "/none.txt"), 0)
+	Chk("set_executable(r.txt): Windows has no such bit, 1 for a file", stzenginefilesetexecutable(tR), 1)
+	Chk("set_executable of no file: 0",          stzenginefilesetexecutable(tF + "/none.txt"), 0)
+	Chk("write_private",                         stzenginefilewriteprivate(tP, "secret"), 1)
+	Chk("  its owner reads it",                  stzenginefileread(tP), "secret")
+	Chk("write_private over it replaces it",     stzenginefilewriteprivate(tP, "two"), 1)
+	Chk("  read back",                           stzenginefileread(tP), "two")
+	Chk("  it is not read-only",                 stzenginefileisreadonly(tP), 0)
+	Chk("drop_cache(r.txt)",                     stzenginefiledropcache(tR), 1)
+	Chk("drop_cache of no file: 0",              stzenginefiledropcache(tF + "/none.txt"), 0)
+	Chk("drop_cache of a folder: 0",             stzenginefiledropcache(tF), 0)
+end
+
+# ---- scene 6: names (38) -----------------------------------------------------------------------------------------------
+# Windows resolves ".." and "." by NAME, before it looks at the disk: tr/in/x/../../lex.txt is tr/lex.txt even though
+# tr/in/x does not exist. Every path here stays inside this run's folder.
+
+func SceneNames
+	tF = Folder("tr")
+	Folder("tr/in")
+	Chk("write tr/in/../dotdot.txt",             stzenginefilewrite(tF + "/in/../dotdot.txt", "x"), 1)
+	Chk("  it is tr/dotdot.txt",                 stzenginefileexists(tF + "/dotdot.txt"), 1)
+	Chk("  read through tr/in/./../dotdot.txt",  stzenginefileread(tF + "/in/./../dotdot.txt"), "x")
+	Chk("write tr/in/x/../../lex.txt (no tr/in/x)", stzenginefilewrite(tF + "/in/x/../../lex.txt", "l"), 1)
+	Chk("  it is tr/lex.txt",                    stzenginefileread(tF + "/lex.txt"), "l")
+	Chk("write a?b.txt: refused, 0",             stzenginefilewrite(tF + "/a?b.txt", "x"), 0)
+	Chk("write a<b.txt: 0",                      stzenginefilewrite(tF + "/a<b.txt", "x"), 0)
+	Chk("write a>b.txt: 0",                      stzenginefilewrite(tF + "/a>b.txt", "x"), 0)
+	Chk("write a|b.txt: 0",                      stzenginefilewrite(tF + "/a|b.txt", "x"), 0)
+	Chk("write a" + $tQ + "b.txt: 0",            stzenginefilewrite(tF + "/a" + $tQ + "b.txt", "x"), 0)
+	Chk("write a*b.txt: 0",                      stzenginefilewrite(tF + "/a*b.txt", "x"), 0)
+	Chk("write a name holding a tab: 0",         stzenginefilewrite(tF + "/a" + Char(9) + "b.txt", "x"), 0)
+	Chk("write a name holding a zero byte: 0",   stzenginefilewrite(tF + "/a" + Char(0) + "b.txt", "x"), 0)
+	Chk("read a?b.txt: empty",                   stzenginefileread(tF + "/a?b.txt"), "")
+	Chk("exists *.txt: 0",                       stzenginefileexists(tF + "/*.txt"), 0)
+	Chk("append to a?b.txt: 0",                  stzenginefileappend(tF + "/a?b.txt", "x"), 0)
+	Chk("dir_create x?y: 0",                     stzenginedircreate(tF + "/x?y"), 0)
+	Chk("dir_create_path x*y/z: 0",              stzenginedircreatepath(tF + "/x*y/z"), 0)
+	Chk("delete tr/*: 0",                        stzenginefiledelete(tF + "/*"), 0)
+	Chk("dir_delete_tree tr/*: 0",               stzenginedirdeletetree(tF + "/*"), 0)
+	Chk("  tr is still there",                   stzenginedirexists(tF), 1)
+	Chk("  and dotdot.txt in it",                stzenginefileexists(tF + "/dotdot.txt"), 1)
+	Chk("copy to a?b.txt: 0",                    stzenginefilecopy(tF + "/dotdot.txt", tF + "/a?b.txt"), 0)
+	Chk("  the folder holds what it held",       Joined(stzenginedirlistfiles(tF)), "dotdot.txt|lex.txt")
+	Chk("exists of the empty path: 0",           stzenginefileexists(""), 0)
+	Chk("size of the empty path: -1",            stzenginefilesize(""), -1)
+	Chk("write to the empty path: 0",            stzenginefilewrite("", "x"), 0)
+	Chk("read of the empty path: empty",         stzenginefileread(""), "")
+	Chk("dir_delete_tree of the empty path: 0, not 1", stzenginedirdeletetree(""), 0)
+	tLong = $tDir + "/long/" + Copy("d", 120) + "/" + Copy("e", 120)
+	tLongFile = tLong + "/" + Copy("f", 100) + ".txt"
+	Chk("dir_create_path of a path past 260 characters", stzenginedircreatepath(tLong), 1)
+	Chk("  write a file there (" + String(Len(tLongFile)) + " characters)", stzenginefilewrite(tLongFile, "deep"), 1)
+	Chk("  exists",                              stzenginefileexists(tLongFile), 1)
+	Chk("  4 bytes",                             stzenginefilesize(tLongFile), 4)
+	Chk("  read back",                           stzenginefileread(tLongFile), "deep")
+	Chk("  listed by its name",                  Joined(stzenginedirlistfiles(tLong)), Copy("f", 100) + ".txt")
+	Chk("  dir_delete_tree takes the whole of it", stzenginedirdeletetree($tDir + "/long"), 1)
+	Chk("  gone",                                stzenginedirexists($tDir + "/long"), 0)
+	Chk("both separators in one path: write \mix/m.txt, read /mix\m.txt",
+		stzenginedircreate($tDir + "\mix") + stzenginefilewrite($tDir + "\mix/m.txt", "m") + Len(stzenginefileread($tDir + "/mix\m.txt")), 3)
+end
+
+# ---- scene 7: answered whole (4) ----------------------------------------------------------------------------------------
+
+func SceneWhole
+	# the 64 MiB file is removed whatever the read does
+	tBig = $tDir + "/big.bin"
+	Write(tBig, Copy("z", 67108865))
+	tRead = "-1 (the read raised)"
+	try
+		tRead = String(Len(stzenginefileread(tBig)))
+	catch e
+		tRead = "the read raised: " + e
+	end
+	Remove(tBig)
+	Chk("read a file of 64 MiB + 1 byte: every byte", tRead, "67108865")
+	Chk("extension of 300 letters after a dot: 301 bytes", Len(stzenginepathextension("x." + Copy("e", 300))), 301)
+	Chk("basename of 1,100 bytes",               Len(stzenginepathbasename("a/" + Copy("b", 1100))), 1100)
+	Chk("dirname of 1,100 bytes",                Len(stzenginepathdirname(Copy("d", 1100) + "/f")), 1100)
+end
+
+# ---- scene 8: the PDF part with no document open, its errors, the OCR lines (26) ----------------------------------------
+
+func ScenePdfState
+	tF = Folder("pdf")
+	tImg = tF + "/i.bmp"
+	Chk("close with nothing open: 1",            stzenginepdfclose(), 1)
+	Chk("info with nothing open: an empty list", Joined(stzenginepdfinfo()), "")
+	Chk("blocks: an empty list",                 Joined(stzenginepdfblocks()), "")
+	Chk("images: an empty list",                 Joined(stzenginepdfimages()), "")
+	Chk("text: empty",                           stzenginepdftext(), "")
+	Chk("image_save(1): 0",                      stzenginepdfimagesave(1, tImg), 0)
+	Chk("  error: no PDF is open",               stzenginepdferror(), "no PDF is open")
+	Chk("  and no file was written",             FExists(tImg), false)
+	Chk("open of no file: -1",                   stzenginepdfopen(tF + "/none.pdf"), -1)
+	Chk("  error: the file does not exist",      stzenginepdferror(), "the file does not exist")
+	Write(tF + "/text.pdf", "plain words, no PDF header anywhere")
+	Chk("open of a text: -1",                    stzenginepdfopen(tF + "/text.pdf"), -1)
+	Chk("  error: the file is not a PDF",        stzenginepdferror(), "the file is not a PDF")
+	Write(tF + "/short.pdf", "%PDF-1.")
+	Chk("open of 7 bytes, %PDF-1.: -1",          stzenginepdfopen(tF + "/short.pdf"), -1)
+	Chk("  error: the file is not a PDF",        stzenginepdferror(), "the file is not a PDF")
+	Write(tF + "/locked.pdf", "%PDF-1.4" + $tLF + "1 0 obj" + $tLF + "<< /Type /Catalog >>" + $tLF + "endobj" + $tLF +
+		"trailer" + $tLF + "<< /Root 1 0 R /Encrypt 2 0 R >>" + $tLF + "%%EOF" + $tLF)
+	Chk("open of an encrypted PDF: -1",          stzenginepdfopen(tF + "/locked.pdf"), -1)
+	Chk("  error: encrypted",                    stzenginepdferror(), "the PDF is encrypted; it is not read")
+	Chk("open_ocr of no file: -1",               stzenginepdfopenocr(tF + "/none.pdf"), -1)
+	Chk("  error: the file does not exist",      stzenginepdferror(), "the file does not exist")
+	Chk("ocr_clear",                             stzenginepdfocrclear(), 1)
+	Chk("ocr_add, 8 arguments: 1 line held",     stzenginepdfocradd(1, 10, 20, 110, 40, "first", 1, 2), 1)
+	Chk("ocr_add, 10 arguments: 2 lines held",   stzenginepdfocradd(1, 10, 50, 110, 70, "second", 0, 2, 52, 68), 2)
+	Chk("ocr_mark: 1 mark held",                 stzenginepdfocrmark(1, "rule", 0, 80, 200, 81), 1)
+	Chk("ocr_mark of an empty kind: 2 marks held", stzenginepdfocrmark(1, "", 0, 90, 200, 91), 2)
+	Chk("ocr_clear again",                       stzenginepdfocrclear(), 1)
+	Chk("  ocr_add counts from 1 again",         stzenginepdfocradd(2, 0, 0, 5, 5, "x", 1, 0), 1)
+	Chk("  ocr_mark counts from 1 again",        stzenginepdfocrmark(2, "dot", 1, 1, 2, 2), 1)
+end
+
+# ---- scene 9: a one-page PDF (11) ---------------------------------------------------------------------------------------
+# One page, MediaBox 612 x 792, Helvetica 12 points, "Hello" drawn at (72, 400); a trailer naming the catalog, no
+# cross-reference table (pdf.zig scans every "N G obj"). And a file with the header and nothing else: no page.
+
+func ScenePdfRead
+	tF = Folder("pdfread")
+	tN = $tLF
+	tStream = "BT /F1 12 Tf 72 400 Td (Hello) Tj ET"
+	Write(tF + "/hello.pdf", "%PDF-1.4" + tN +
+		"1 0 obj" + tN + "<< /Type /Catalog /Pages 2 0 R >>" + tN + "endobj" + tN +
+		"2 0 obj" + tN + "<< /Type /Pages /Kids [3 0 R] /Count 1 >>" + tN + "endobj" + tN +
+		"3 0 obj" + tN + "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>" + tN + "endobj" + tN +
+		"4 0 obj" + tN + "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>" + tN + "endobj" + tN +
+		"5 0 obj" + tN + "<< /Length " + String(Len(tStream)) + " >>" + tN + "stream" + tN + tStream + tN + "endstream" + tN + "endobj" + tN +
+		"trailer" + tN + "<< /Root 1 0 R >>" + tN + "%%EOF" + tN)
+	Write(tF + "/nopage.pdf", "%PDF-1.4" + tN + "%%EOF" + tN)
+	Chk("open of a PDF with no page: -1",        stzenginepdfopen(tF + "/nopage.pdf"), -1)
+	Chk("  error: no page",                      stzenginepdferror(), "the PDF has no page that could be found")
+	Chk("open hello.pdf: 1 page",                stzenginepdfopen(tF + "/hello.pdf"), 1)
+	Chk("  the error is empty",                  stzenginepdferror(), "")
+	vInfo = stzenginepdfinfo()
+	Chk("  info: 1 page",                        vInfo[1], 1)
+	Chk("  info: version 1.4",                   vInfo[2], "1.4")
+	Chk("  info: not encrypted",                 vInfo[3], 0)
+	Chk("  info: not tagged",                    vInfo[4], 0)
+	Chk("  info: the page is 792 points high",   vInfo[7][1], 792)
+	Chk("  the text holds Hello",                SubStr(stzenginepdftext(), "Hello") > 0, true)
+	Chk("close, then info is an empty list",     String(stzenginepdfclose()) + Joined(stzenginepdfinfo()), "1")
+end
+
+# ---- scene 10: the input rule (16) -------------------------------------------------------------------------------------
+# The cases are written in file_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkRefused("file_exists(5): a number is no path", "number")
+	ChkRefused("file_exists(): the path missing", "missing")
+	ChkRefused("file_exists(p, p): one argument too many", "extra")
+	ChkRefused("set_readonly(p, 0.5): a fraction is no flag", "fraction")
+	ChkRefused("set_readonly(p, " + $tQ + "1" + $tQ + "): a text is no flag", "textfornumber")
+	ChkRefused("set_readonly(p, 3000000000): past the largest i32", "abovei32")
+	ChkRefused("file_write(p): the bytes missing", "writemissing")
+	ChkRefused("path_extension(7): a number is no path", "extnumber")
+	ChkRefused("dir_list_files(9): a number is no path", "listnumber")
+	ChkRefused("dir_list_files(): the path missing", "listmissing")
+	ChkRefused("pdf_image_save(1.5, p): a fraction is no image number", "imagefraction")
+	ChkRefused("pdf_image_save(-1, p): no image number is negative", "imagenegative")
+	ChkRefused("pdf_ocr_add with 9 arguments: 8, or 10", "ocrnine")
+	ChkRefused("pdf_ocr_add(1.5, ...): a fraction is no page", "ocrpagefraction")
+	ChkRefused("pdf_ocr_mark(1, rule, NaN, ...): NaN is no coordinate", "marknan")
+	ChkAnswer("after a refusal the library answers the next call: basename(a/b)", "after", "b")
+end

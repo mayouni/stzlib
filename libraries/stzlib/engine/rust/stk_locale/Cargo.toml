@@ -1,0 +1,19 @@
+[package]
+name = "stk_locale"
+version = "0.1.0"
+description = "The Rust twin of the engine's stk_locale library: the locale group built a second time, as build.zig builds it"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stk_locale"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+stz_seam = { path = "../seam" }
+
+[build-dependencies]
+stz_bridgegen = { path = "../bridgegen" }

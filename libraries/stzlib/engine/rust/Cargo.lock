@@ -11,6 +11,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stk_locale"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_adverb"
 version = "0.1.0"
 dependencies = [
@@ -101,10 +109,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_csv"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_datetime"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_db"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
  "stz_seam",
 ]
 
@@ -149,6 +174,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_hashmap"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+ "stz_valuecore",
+]
+
+[[package]]
 name = "stz_histcore"
 version = "0.1.0"
 
@@ -162,10 +197,59 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_html"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_intseq"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_json"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_locale"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_meta"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_namedvars"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_natlang"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
  "stz_seam",
 ]
 
@@ -190,6 +274,15 @@ name = "stz_pattern"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_perf"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_histcore",
  "stz_seam",
 ]
 
@@ -219,6 +312,14 @@ dependencies = [
 
 [[package]]
 name = "stz_profiler"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_random"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -271,7 +372,32 @@ name = "stz_seam"
 version = "0.1.0"
 
 [[package]]
+name = "stz_seclog"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_sectmerge"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_sequence"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_similarity"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -425,9 +551,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_value"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+ "stz_valuecore",
+]
+
+[[package]]
+name = "stz_valuecore"
+version = "0.1.0"
+dependencies = [
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_watch"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
  "stz_seam",
 ]
+
+[[package]]
+name = "stz_yielder"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+

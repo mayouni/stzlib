@@ -1,0 +1,148 @@
+# seclog_refusal.haro -- one case of scenes 6 and 7 of seclog_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_SECLOG_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code.
+# The door cases load a stz_testsrv library after this one: STZ_TESTSRV_ZIG_DLL or STZ_TESTSRV_RUST_DLL.
+#
+#   haro seclog_refusal.haro <case>
+
+LoadLib(SysGet("STZ_SECLOG_DLL"))
+
+# a door line without its wall, then " wall" when the wall is a time in milliseconds (13 digits or more)
+func LineAndWall(tLine)
+	tC = tLine
+	if Right(tC, 1) = "|"
+		tC = Left(tC, Len(tC) - 1)
+	end
+	nAt = 0
+	for k = 1 to Len(tC)
+		if SubStr(tC, k, 1) = "|"
+			nAt = k
+		end
+	end
+	if nAt = 0
+		return tLine + " nowall"
+	end
+	tWall = SubStr(tC, nAt + 1, Len(tC) - nAt)
+	tBody = Left(tC, nAt - 1)
+	if Len(tWall) >= 13 and IsDigit(tWall)
+		return tBody + " wall"
+	end
+	return tBody + " nowall:" + tWall
+end
+
+# loads the stz_testsrv library the variable names, after asking this library one question
+func LoadTestsrv(tVar)
+	nBefore = stzengineseclogdoorrecords()
+	tLib = SysGet(tVar)
+	if tLib = ""
+		Raise(tVar + " is not set: the stz_testsrv library the door case loads")
+	end
+	LoadLib(tLib)
+	return nBefore
+end
+
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "doorzig" or tCase = "doorrust"
+		if tCase = "doorzig"
+			LoadTestsrv("STZ_TESTSRV_ZIG_DLL")
+		else
+			LoadTestsrv("STZ_TESTSRV_RUST_DLL")
+		end
+		nProbe = stzenginetestsrvdoorprobe("llama", "guard probe")
+		nRec = stzengineseclogdoorrecords()
+		xC = stzengineseclogcurrent()
+		tCur = "none"
+		if xC > 0
+			tCur = "yes"
+		end
+		xA = String(nProbe) + " " + String(nRec) + " " + tCur + " " + String(stzengineseclogcount(xC)) + " " + String(stzengineseclogcapacity(xC)) + " " + LineAndWall(stzengineseclogcanonicalat(xC, 1))
+	elseif tCase = "doorcurrentzig" or tCase = "doorcurrentrust"
+		if tCase = "doorcurrentzig"
+			LoadTestsrv("STZ_TESTSRV_ZIG_DLL")
+		else
+			LoadTestsrv("STZ_TESTSRV_RUST_DLL")
+		end
+		xH = stzengineseclogcreate(8)
+		stzengineseclogsetcurrent(xH)
+		nProbe = stzenginetestsrvdoorprobe("a|b", "x|y")
+		nRec = stzengineseclogdoorrecords()
+		tCur = "other"
+		if stzengineseclogcurrent() = xH
+			tCur = "same"
+		end
+		xA = String(nProbe) + " " + String(nRec) + " " + tCur + " " + String(stzengineseclogcount(xH)) + " " + String(stzengineseclogcapacity(xH)) + " " + LineAndWall(stzengineseclogcanonicalat(xH, 1))
+	elseif tCase = "createfrac"
+		xA = stzengineseclogcreate(2.5)
+	elseif tCase = "createneg"
+		xA = stzengineseclogcreate(-1)
+	elseif tCase = "createzero"
+		xA = stzengineseclogcreate(0)
+	elseif tCase = "sevbig"
+		xH = stzengineseclogcreate(4)
+		xA = stzengineseclogappend(xH, "a|b", 1, 300)
+	elseif tCase = "sevfrac"
+		xH = stzengineseclogcreate(4)
+		xA = stzengineseclogappend(xH, "a|b", 1, 1.5)
+	elseif tCase = "wallnan"
+		xH = stzengineseclogcreate(4)
+		xI = Pow(10, 400)
+		xA = stzengineseclogappend(xH, "a|b", xI - xI, 0)
+	elseif tCase = "appendnumber"
+		xH = stzengineseclogcreate(4)
+		xA = stzengineseclogappend(xH, 42, 1, 0)
+	elseif tCase = "indexfrac"
+		xH = stzengineseclogcreate(4)
+		stzengineseclogappend(xH, "a|b", 1, 0)
+		xA = stzengineseclogcanonicalat(xH, 1.5)
+	elseif tCase = "nohandle"
+		xA = stzengineseclogcount(12345)
+	elseif tCase = "stale"
+		xH = stzengineseclogcreate(4)
+		stzengineseclogdestroy(xH)
+		xA = stzengineseclogappend(xH, "a|b", 1, 0)
+	elseif tCase = "destroytwice"
+		xH = stzengineseclogcreate(4)
+		stzengineseclogdestroy(xH)
+		xA = stzengineseclogdestroy(xH)
+	elseif tCase = "budgetneg"
+		xH = stzengineseclogcreate(4)
+		xA = stzengineseclogsetrefusalbudget(xH, -1, 0)
+	elseif tCase = "budgetbig"
+		xH = stzengineseclogcreate(4)
+		xA = stzengineseclogsetrefusalbudget(xH, 5000000000, 1)
+	elseif tCase = "anchorfrac"
+		xH = stzengineseclogcreate(4)
+		xA = stzengineseclogverifyanchor(xH, 2.5, "x")
+	elseif tCase = "currentsev"
+		xH = stzengineseclogcreate(4)
+		stzengineseclogsetcurrent(xH)
+		xA = stzengineseclogcurrentappend("a|b", 1, 256)
+	elseif tCase = "createmissing"
+		xA = stzengineseclogcreate()
+	elseif tCase = "countextra"
+		xH = stzengineseclogcreate(4)
+		xA = stzengineseclogcount(xH, 1)
+	elseif tCase = "after"
+		try
+			xA = stzengineseclogcreate(2.5)
+		catch e
+			xA = 0
+		end
+		xA = stzengineseclogcount(stzengineseclogcreate(4))
+	else
+		Raise("seclog_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

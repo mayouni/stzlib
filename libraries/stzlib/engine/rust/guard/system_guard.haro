@@ -1,0 +1,568 @@
+# system_guard.haro -- the frozen host guard of the system group, on haro.exe
+#
+# WHAT THIS IS. The 28 names a stz_system library registers -- commands, child processes, the environment, the
+# working folder, the host -- called as the library calls them, and compared with values fixed BEFORE either library
+# ran: read from engine/src/system.zig and ring_bridge_system.zig at stzlib 9f08c4dec (their test blocks among them),
+# and from what cmd.exe prints for echo and answers for exit.
+#
+# The contract as system.zig writes it: run, run_xt, exec and spawn go through cmd.exe /c; run_argv and spawn_argv
+# take the program and its arguments joined by a zero byte, no shell between; run_xt and run_argv answer
+# [ stdout, exit code, stderr ]; a command that cannot start answers "", -1, [ "", -1, "" ] or the null handle 0; the
+# null handle gets the neutral answer ("", -1 or 0); wait is remembered; wait_for leaves the pipes open, so what the
+# child wrote can be read after it ended; read_stdout_available answers the bytes waiting, or 0 (nothing yet), -2
+# (the stream ended), -1 (no process); env_set writes the store a child inherits.
+#
+#   1, 2  an exit code is answered whole: exit 300 is 300 (Zig's std keeps its low 8 bits, 44, in run_xt, exec and
+#         wait); env reads what env_set wrote (the Zig reads the C runtime's copy, made at start); values longer than
+#         the Zig's buffers (4,096 and 256 bytes) are answered whole
+#   7     the input rule, each case in a child process (system_refusal.haro)
+#
+# WHAT RUNS. The only program this guard and its child cases start is %SystemRoot%\System32\cmd.exe, given /c and an
+# echo or an exit (the shell forms name cmd.exe and the library finds it); the only variables it reads are ones it set
+# itself in this process (its own names, and COMPUTERNAME and USERNAME set to values of its own before hostname and
+# username read them). open_default is called only with paths it must refuse: no application is ever opened. Every
+# folder it names is inside one fresh folder of the system's temp folder (TempName); the working folder it moves to is
+# that one, and it moves back.
+#
+# THE LAW. This file and system_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_SYSTEM_DLL=<library under test> haro system_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 125 -- 28 for the seam, 85 in scenes 1 to 6, 12 in scene 7.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 125
+$tDll = SysGet("STZ_SYSTEM_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_SYSTEM_DLL does not name a library"
+	Shutdown($nExpected)
+end
+$tCmd = SysGet("SystemRoot") + "\System32\cmd.exe"
+if not FExists($tCmd)
+	? "GUARD CANNOT RUN: no cmd.exe at " + $tCmd
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+$tDir = TempName()
+MakeDir($tDir)
+if not DirExists($tDir)
+	? "GUARD CANNOT RUN: cannot make a folder at " + $tDir
+	Shutdown($nExpected)
+end
+? "system guard -- library: " + $tDll
+? "folder: " + $tDir
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$tCRLF = Char(13) + Char(10)
+$tZ = Char(0)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 7, in a child process" + $tQ)
+$tVar = "STZ_SYSGUARD_" + String(Random(1000000000))
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. run, run_xt, run_argv, exec", 1)
+Scene("2. the environment", 2)
+Scene("3. the working folder", 3)
+Scene("4. child processes", 4)
+Scene("5. open_default refuses what it must, and the platform", 5)
+Scene("6. the null handle 0", 6)
+Scene("7. the input rule", 7)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "system guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneRun()
+		elseif nWhich = 2
+			SceneEnv()
+		elseif nWhich = 3
+			SceneCwd()
+		elseif nWhich = 4
+			SceneProcesses()
+		elseif nWhich = 5
+			ScenePlatform()
+		elseif nWhich = 6
+			SceneNull()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "system_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function (every registered name begins "stzengine"), and it is not
+# Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# [ stdout, exit code, stderr ] as "stdout|code|stderr"; what came instead when it is no list of three
+func Triple(xL)
+	if not IsList(xL)
+		return "(no list) " + String(xL)
+	end
+	if Len(xL) != 3
+		return "(a list of " + String(Len(xL)) + ")"
+	end
+	return String(xL[1]) + "|" + String(xL[2]) + "|" + String(xL[3])
+end
+
+# 1 when the list holds the text, 0 when not; -1 when it is no list
+func ListHas(xL, tWant)
+	if not IsList(xL)
+		return -1
+	end
+	nN = Len(xL)
+	for i = 1 to nN
+		if xL[i] = tWant
+			return 1
+		end
+	end
+	return 0
+end
+
+# what follows the last \ or / of a path
+func Leaf(tP)
+	nAt = Len(tP)
+	while nAt > 0
+		if tP[nAt] = "\" or tP[nAt] = "/"
+			return Right(tP, Len(tP) - nAt)
+		end
+		nAt = nAt - 1
+	end
+	return tP
+end
+
+# the program and its arguments, joined by a zero byte
+func Packed3(tA, tB, tC)
+	return tA + $tZ + tB + $tZ + tC
+end
+
+# a child's whole stdout (or stderr), read chunk by chunk to the end of the stream: a line may come in two reads
+func ReadAllOut(xH)
+	tOut = ""
+	for i = 1 to 1000
+		tC = stzengineprocessreadstdout(xH)
+		if tC = ""
+			return tOut
+		end
+		tOut = tOut + tC
+	end
+	return tOut
+end
+
+func ReadAllErr(xH)
+	tOut = ""
+	for i = 1 to 1000
+		tC = stzengineprocessreadstderr(xH)
+		if tC = ""
+			return tOut
+		end
+		tOut = tOut + tC
+	end
+	return tOut
+end
+
+# ---- scene 0: the seam (28) --------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	tV = $tVar + "_SEAM"
+	xA = 0
+	xB = 0
+	try
+		Chk("stzenginesystemrun answers", stzenginesystemrun("echo seam"), "seam" + $tCRLF)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemrun raised: " + e
+	end
+	try
+		Chk("stzenginesystemrunxt answers", Triple(stzenginesystemrunxt("exit 4")), "|4|")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemrunxt raised: " + e
+	end
+	try
+		Chk("stzenginesystemrunargv answers", Triple(stzenginesystemrunargv(Packed3($tCmd, "/c", "exit 5"))), "|5|")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemrunargv raised: " + e
+	end
+	try
+		Chk("stzenginesystemopendefault answers", stzenginesystemopendefault(""), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemopendefault raised: " + e
+	end
+	try
+		Chk("stzenginesystemexec answers", stzenginesystemexec("exit 6"), 6)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemexec raised: " + e
+	end
+	try
+		Chk("stzenginesystemenvset answers", stzenginesystemenvset(tV, "seam"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemenvset raised: " + e
+	end
+	try
+		Chk("stzenginesystemenv answers", IsString(stzenginesystemenv(tV)), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemenv raised: " + e
+	end
+	try
+		Chk("stzenginesystemenvget answers", stzenginesystemenvget(tV), "seam")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemenvget raised: " + e
+	end
+	try
+		Chk("stzenginesystemenvlist answers", ListHas(stzenginesystemenvlist(), tV + "=seam"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemenvlist raised: " + e
+	end
+	try
+		Chk("stzenginesystemenvunset answers", stzenginesystemenvunset(tV), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemenvunset raised: " + e
+	end
+	try
+		Chk("stzenginesystemcwdget answers", Len(stzenginesystemcwdget()) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemcwdget raised: " + e
+	end
+	try
+		Chk("stzenginesystemcwdset answers", stzenginesystemcwdset(stzenginesystemcwdget()), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemcwdset raised: " + e
+	end
+	try
+		stzenginesystemenvset("COMPUTERNAME", "STZGUARDHOST")
+		Chk("stzenginesystemhostname answers", stzenginesystemhostname(), "STZGUARDHOST")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemhostname raised: " + e
+	end
+	try
+		stzenginesystemenvset("USERNAME", "stzguarduser")
+		Chk("stzenginesystemusername answers", stzenginesystemusername(), "stzguarduser")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemusername raised: " + e
+	end
+	try
+		Chk("stzenginesystemcpucount answers", stzenginesystemcpucount() > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemcpucount raised: " + e
+	end
+	try
+		xA = stzengineprocessspawn("exit 7")
+		Chk("stzengineprocessspawn answers", xA > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocessspawn raised: " + e
+	end
+	try
+		xB = stzengineprocessspawnargv(Packed3($tCmd, "/c", "echo argv"), "")
+		Chk("stzengineprocessspawnargv answers", xB > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocessspawnargv raised: " + e
+	end
+	try
+		Chk("stzengineprocessreadstdout answers", ReadAllOut(xB), "argv" + $tCRLF)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocessreadstdout raised: " + e
+	end
+	try
+		Chk("stzengineprocessreadstderr answers", stzengineprocessreadstderr(xA), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocessreadstderr raised: " + e
+	end
+	try
+		Chk("stzengineprocesswaitfor answers", stzengineprocesswaitfor(xB, 30000), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocesswaitfor raised: " + e
+	end
+	try
+		Chk("stzengineprocessreadstdoutavailable answers", stzengineprocessreadstdoutavailable(xB), -2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocessreadstdoutavailable raised: " + e
+	end
+	try
+		Chk("stzengineprocesswait answers", stzengineprocesswait(xA), 7)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocesswait raised: " + e
+	end
+	try
+		Chk("stzengineprocesskill answers", stzengineprocesskill(xA), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocesskill raised: " + e
+	end
+	try
+		Chk("stzengineprocesschildpid answers", stzengineprocesschildpid(xA) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocesschildpid raised: " + e
+	end
+	try
+		Chk("stzengineprocessspawnfree answers", String(stzengineprocessspawnfree(xA)) + String(stzengineprocessspawnfree(xB)), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineprocessspawnfree raised: " + e
+	end
+	try
+		Chk("stzenginesystemiswindows answers", stzenginesystemiswindows(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemiswindows raised: " + e
+	end
+	try
+		Chk("stzenginesystemislinux answers", stzenginesystemislinux(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemislinux raised: " + e
+	end
+	try
+		Chk("stzenginesystemismacos answers", stzenginesystemismacos(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginesystemismacos raised: " + e
+	end
+end
+
+# ---- scene 1: commands (19) --------------------------------------------------------------------------------------------
+# cmd.exe's echo ends its line with CR LF.
+
+func SceneRun
+	Chk("run(echo hello)",                       stzenginesystemrun("echo hello"), "hello" + $tCRLF)
+	Chk("run(exit 3): no output",                stzenginesystemrun("exit 3"), "")
+	Chk("run of an empty command: empty",        stzenginesystemrun(""), "")
+	Chk("run_xt(echo hello)",                    Triple(stzenginesystemrunxt("echo hello")), "hello" + $tCRLF + "|0|")
+	Chk("run_xt(exit 3)",                        Triple(stzenginesystemrunxt("exit 3")), "|3|")
+	Chk("run_xt: a line to stderr",              Triple(stzenginesystemrunxt("1>&2 echo oops")), "|0|oops" + $tCRLF)
+	Chk("run_xt: both streams and a code, one run", Triple(stzenginesystemrunxt("echo out& 1>&2 echo err& exit 2")), "out" + $tCRLF + "|2|err" + $tCRLF)
+	Chk("run_xt(exit 300): the whole code",      Triple(stzenginesystemrunxt("exit 300")), "|300|")
+	Chk("run_xt of an empty command: [ '', -1, '' ]", Triple(stzenginesystemrunxt("")), "|-1|")
+	Chk("run_argv(cmd.exe, /c, echo argv)",      Triple(stzenginesystemrunargv(Packed3($tCmd, "/c", "echo argv"))), "argv" + $tCRLF + "|0|")
+	Chk("run_argv(cmd.exe, /c, exit 9)",         Triple(stzenginesystemrunargv(Packed3($tCmd, "/c", "exit 9"))), "|9|")
+	Chk("run_argv of nothing: [ '', -1, '' ]",   Triple(stzenginesystemrunargv("")), "|-1|")
+	Chk("run_argv with an empty program: [ '', -1, '' ]", Triple(stzenginesystemrunargv($tZ + "x")), "|-1|")
+	Chk("run_argv of no such program: [ '', -1, '' ]", Triple(stzenginesystemrunargv($tDir + "\no-such-program.exe")), "|-1|")
+	Chk("exec(exit 6)",                          stzenginesystemexec("exit 6"), 6)
+	Chk("exec(exit 0)",                          stzenginesystemexec("exit 0"), 0)
+	Chk("exec(exit 300): the whole code",        stzenginesystemexec("exit 300"), 300)
+	Chk("exec of an empty command: -1",          stzenginesystemexec(""), -1)
+	Chk("run(echo hello) again: one run, one answer", stzenginesystemrun("echo hello"), "hello" + $tCRLF)
+end
+
+# ---- scene 2: the environment (22) -------------------------------------------------------------------------------------
+
+func SceneEnv
+	tV = $tVar
+	tLong = $tVar + "_LONG"
+	Chk("env_get of a name this run has not set: empty", stzenginesystemenvget(tV), "")
+	Chk("env_set(" + tV + ", alpha)",            stzenginesystemenvset(tV, "alpha"), 1)
+	Chk("  env_get reads it",                    stzenginesystemenvget(tV), "alpha")
+	Chk("  env reads it too: one store",         stzenginesystemenv(tV), "alpha")
+	Chk("  env_list holds it",                   ListHas(stzenginesystemenvlist(), tV + "=alpha"), 1)
+	Chk("  a child inherits it: echo %" + tV + "%", Triple(stzenginesystemrunxt("echo %" + tV + "%")), "alpha" + $tCRLF + "|0|")
+	Chk("env_set(" + tV + ", beta)",             stzenginesystemenvset(tV, "beta"), 1)
+	Chk("  env_get reads beta",                  stzenginesystemenvget(tV), "beta")
+	Chk("  env_list holds beta, not alpha",      String(ListHas(stzenginesystemenvlist(), tV + "=beta")) + String(ListHas(stzenginesystemenvlist(), tV + "=alpha")), "10")
+	Chk("env_set to an empty value",             stzenginesystemenvset(tV, ""), 1)
+	Chk("  env_get reads an empty text",         stzenginesystemenvget(tV), "")
+	Chk("env_unset",                             stzenginesystemenvunset(tV), 1)
+	Chk("  env_get reads nothing",               stzenginesystemenvget(tV), "")
+	Chk("  env reads nothing",                   stzenginesystemenv(tV), "")
+	Chk("env_set of an empty name: 0",           stzenginesystemenvset("", "x"), 0)
+	Chk("env_set of 5,000 bytes",                stzenginesystemenvset(tLong, Copy("v", 5000)), 1)
+	Chk("  env_get reads all 5,000",             Len(stzenginesystemenvget(tLong)), 5000)
+	Chk("  env reads all 5,000",                 Len(stzenginesystemenv(tLong)), 5000)
+	stzenginesystemenvunset(tLong)
+	Chk("username of 300 bytes, set here",       stzenginesystemenvset("USERNAME", Copy("u", 300)) + Len(stzenginesystemusername()), 301)
+	Chk("hostname, set here",                    stzenginesystemenvset("COMPUTERNAME", "STZ-GUARD-2") + Len(stzenginesystemhostname()), 12)
+	Chk("username with USERNAME unset: empty",   stzenginesystemenvunset("USERNAME") + Len(stzenginesystemusername()), 1)
+	Chk("env of an empty name: empty",           stzenginesystemenv(""), "")
+end
+
+# ---- scene 3: the working folder (7) -----------------------------------------------------------------------------------
+
+func SceneCwd
+	tOrig = stzenginesystemcwdget()
+	tLeaf = Leaf($tDir)
+	Write($tDir + "/here.txt", "h")
+	Chk("cwd_set(the guard's temp folder)",      stzenginesystemcwdset($tDir), 1)
+	Chk("  cwd_get ends with its name",          Right(stzenginesystemcwdget(), Len(tLeaf)), tLeaf)
+	Chk("  a name without a folder is found there", FExists("here.txt"), true)
+	Chk("cwd_set of no folder: 0",               stzenginesystemcwdset($tDir + "\no-such-folder"), 0)
+	Chk("cwd_set of an empty path: 0",           stzenginesystemcwdset(""), 0)
+	Chk("cwd_set back",                          stzenginesystemcwdset(tOrig), 1)
+	Chk("  cwd_get is the first folder again",   stzenginesystemcwdget(), tOrig)
+end
+
+# ---- scene 4: child processes (23) -------------------------------------------------------------------------------------
+
+func SceneProcesses
+	tLeaf = Leaf($tDir)
+	xH = stzengineprocessspawn("echo spawned")
+	Chk("spawn(echo spawned): a handle",         xH > 0, true)
+	Chk("  read_stdout to the end",              ReadAllOut(xH), "spawned" + $tCRLF)
+	Chk("  read_stdout at the end: empty",       stzengineprocessreadstdout(xH), "")
+	Chk("  wait: 0",                             stzengineprocesswait(xH), 0)
+	Chk("  wait again: 0, remembered",           stzengineprocesswait(xH), 0)
+	Chk("  read_stdout after wait: empty",       stzengineprocessreadstdout(xH), "")
+	Chk("  kill after wait: 1",                  stzengineprocesskill(xH), 1)
+	Chk("  child_pid > 0",                       stzengineprocesschildpid(xH) > 0, true)
+	stzengineprocessspawnfree(xH)
+	xH = stzengineprocessspawn("exit 300")
+	Chk("spawn(exit 300): wait_for answers 300", stzengineprocesswaitfor(xH, 30000), 300)
+	Chk("  wait answers 300, remembered",        stzengineprocesswait(xH), 300)
+	stzengineprocessspawnfree(xH)
+	xH = stzengineprocessspawnargv(Packed3($tCmd, "/c", "1>&2 echo errline"), "")
+	Chk("spawn_argv: a line to stderr",          ReadAllErr(xH), "errline" + $tCRLF)
+	Chk("  wait: 0",                             stzengineprocesswait(xH), 0)
+	stzengineprocessspawnfree(xH)
+	xH = stzengineprocessspawnargv(Packed3($tCmd, "/c", "echo %CD%"), $tDir)
+	Chk("spawn_argv in the guard's folder: %CD% ends with its name", Right(ReadAllOut(xH), Len(tLeaf) + 2), tLeaf + $tCRLF)
+	Chk("  wait: 0",                             stzengineprocesswait(xH), 0)
+	stzengineprocessspawnfree(xH)
+	Chk("spawn_argv in no such folder: the null handle", stzengineprocessspawnargv(Packed3($tCmd, "/c", "exit 12"), $tDir + "\no-such-folder"), 0)
+	Chk("spawn of an empty command: the null handle", stzengineprocessspawn(""), 0)
+	Chk("spawn_argv of nothing: the null handle", stzengineprocessspawnargv("", ""), 0)
+	xH = stzengineprocessspawn("echo avail")
+	Chk("spawn(echo avail): wait_for 0",         stzengineprocesswaitfor(xH, 30000), 0)
+	Chk("  the pipe stayed open: read_stdout_available", stzengineprocessreadstdoutavailable(xH), "avail" + $tCRLF)
+	Chk("  then the stream has ended: -2",       stzengineprocessreadstdoutavailable(xH), -2)
+	Chk("  wait after wait_for: 0, remembered",  stzengineprocesswait(xH), 0)
+	stzengineprocessspawnfree(xH)
+	xH = stzengineprocessspawn("exit 0")
+	Chk("spawn_free of a process: answers nothing", stzengineprocessspawnfree(xH), "")
+	Chk("run after all that: the library still runs a command", stzenginesystemrun("echo still"), "still" + $tCRLF)
+end
+
+# ---- scene 5: open_default, the platform (6) ---------------------------------------------------------------------------
+# Only paths open_default must refuse: nothing is ever opened.
+
+func ScenePlatform
+	Chk("open_default of an empty path: -1",     stzenginesystemopendefault(""), -1)
+	Chk("open_default of a path holding a zero byte: -1", stzenginesystemopendefault("a" + $tZ + "b"), -1)
+	Chk("open_default of a path that is no UTF-8: -2", stzenginesystemopendefault(Char(255) + Char(254)), -2)
+	Chk("is_windows = 1",                        stzenginesystemiswindows(), 1)
+	Chk("is_linux + is_macos = 0",               stzenginesystemislinux() + stzenginesystemismacos(), 0)
+	Chk("cpu_count > 0",                         stzenginesystemcpucount() > 0, true)
+end
+
+# ---- scene 6: the null handle 0 (8) ------------------------------------------------------------------------------------
+
+func SceneNull
+	Chk("read_stdout(0): empty",                 stzengineprocessreadstdout(0), "")
+	Chk("read_stderr(0): empty",                 stzengineprocessreadstderr(0), "")
+	Chk("read_stdout_available(0): -1",          stzengineprocessreadstdoutavailable(0), -1)
+	Chk("wait(0): -1",                           stzengineprocesswait(0), -1)
+	Chk("wait_for(0, 10): -1",                   stzengineprocesswaitfor(0, 10), -1)
+	Chk("kill(0): 0",                            stzengineprocesskill(0), 0)
+	Chk("child_pid(0): -1",                      stzengineprocesschildpid(0), -1)
+	Chk("spawn_free(0): answers nothing",        stzengineprocessspawnfree(0), "")
+end
+
+# ---- scene 7: the input rule (12) --------------------------------------------------------------------------------------
+# The cases are written in system_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkRefused("run(5): a number is no command", "number")
+	ChkRefused("run(): the command missing", "missing")
+	ChkRefused("run(echo x, 1): one argument too many", "extra")
+	ChkRefused("env_set(name): the value missing", "setmissing")
+	ChkRefused("wait_for(0, 1.5): a fraction is no count of milliseconds", "waitfraction")
+	ChkRefused("wait_for(0, 5000000000): past the largest wait", "waitpast")
+	ChkRefused("wait(" + $tQ + "x" + $tQ + "): a text is no handle", "waittext")
+	ChkRefused("wait(12345): a number that is no handle", "waitnohandle")
+	ChkRefused("wait of a freed process: a stale handle", "stale")
+	ChkRefused("child_pid(1.5): a fraction is no handle", "pidfraction")
+	ChkRefused("spawn_argv(x): the folder missing", "spawnargvmissing")
+	ChkAnswer("after a refusal the library answers the next call: run(echo after)", "after", "after")
+end

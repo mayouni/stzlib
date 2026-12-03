@@ -1,0 +1,102 @@
+# hashmap_refusal.haro -- one case of scenes 7 and 8 of hashmap_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 4, 2026-12-03). It loads the library STZ_HASHMAP_DLL names (and, for the
+# case freevalue, the stz_value library STZ_VALUE_DLL names), runs the one case its argument names, and writes ONE
+# line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro hashmap_refusal.haro <case>
+
+LoadLib(SysGet("STZ_HASHMAP_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xM = stzenginehashmapnew()
+	if tCase = "valueafterfree" or tCase = "valueafterput" or tCase = "valueafterclear" or tCase = "valueafterremove"
+		stzenginehashmapputint(xM, "a", 42)
+		xV = stzenginehashmapget(xM, "a")
+		if tCase = "valueafterfree"
+			stzenginehashmapfree(xM)
+		elseif tCase = "valueafterput"
+			stzenginehashmapputint(xM, "a", 7)
+		elseif tCase = "valueafterclear"
+			stzenginehashmapclear(xM)
+		else
+			stzenginehashmapremove(xM, "a")
+		end
+		xN = stzenginehashmapnew()
+		stzenginehashmapput(xN, "x", xV)
+		xA = stzenginehashmapgetint(xN, "x")
+	elseif tCase = "freevalue"
+		LoadLib(SysGet("STZ_VALUE_DLL"))
+		stzenginehashmapputint(xM, "a", 42)
+		stzenginevaluefree(stzenginehashmapget(xM, "a"))
+		xA = stzenginehashmapgetint(xM, "a")
+	elseif tCase = "keynumber"
+		xA = stzenginehashmapputint(xM, 5, 1)
+	elseif tCase = "valuetext"
+		xA = stzenginehashmapputint(xM, "a", "1")
+	elseif tCase = "intfraction"
+		xA = stzenginehashmapputint(xM, "a", 1.5f)
+	elseif tCase = "intpast"
+		xA = stzenginehashmapputint(xM, "a", 9300000000000000000.0f)
+	elseif tCase = "floattext"
+		xA = stzenginehashmapputfloat(xM, "a", "x")
+	elseif tCase = "stringnumber"
+		xA = stzenginehashmapputstring(xM, "a", 5)
+	elseif tCase = "flagfraction"
+		stzenginehashmapputint(xM, "a", 1)
+		xA = stzenginehashmapgetcs(xM, "a", 0.5f)
+	elseif tCase = "indexneg"
+		stzenginehashmapputint(xM, "a", 1)
+		xA = stzenginehashmapkeyat(xM, -1)
+	elseif tCase = "nohandle"
+		xA = stzenginehashmaplen(12345)
+	elseif tCase = "stale"
+		stzenginehashmapfree(xM)
+		xA = stzenginehashmaplen(xM)
+	elseif tCase = "maptext"
+		xA = stzenginehashmaplen("m")
+	elseif tCase = "missing"
+		xA = stzenginehashmapputint(xM, "a")
+	elseif tCase = "extra"
+		xA = stzenginehashmaplen(xM, 1)
+	elseif tCase = "putvaluetext"
+		xA = stzenginehashmapput(xM, "a", "v")
+	elseif tCase = "mapasvalue"
+		xA = stzenginehashmapput(xM, "a", xM)
+	elseif tCase = "valueasmap"
+		stzenginehashmapputint(xM, "a", 1)
+		xA = stzenginehashmaplen(stzenginehashmapget(xM, "a"))
+	elseif tCase = "bigfloat"
+		stzenginehashmapputfloat(xM, "f", Pow(10, 300))
+		xA = stzenginehashmapgetint(xM, "f")
+	elseif tCase = "intmax"
+		stzenginehashmapputint(xM, "a", 9223372036854775807)
+		xA = stzenginehashmapgetint(xM, "a")
+	elseif tCase = "freetwice"
+		stzenginehashmapfree(xM)
+		stzenginehashmapfree(xM)
+		xA = "released"
+	elseif tCase = "after"
+		try
+			xA = stzenginehashmaplen("m")
+		catch e
+			xA = 0
+		end
+		xN = stzenginehashmapnew()
+		stzenginehashmapputint(xN, "a", 5)
+		xA = stzenginehashmapgetint(xN, "a")
+	else
+		Raise("hashmap_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

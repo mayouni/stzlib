@@ -1,0 +1,103 @@
+sequence guard -- library: <rust-target>/release/stz_sequence.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineseqclear answers nothing
+  ok   stzengineseqcreate answers the first slot, 0
+  ok   stzengineseqsetbounds answers 1
+  ok   stzengineseqnext answers the start, 0
+  ok   stzengineseqcurrent answers 1
+  ok   stzengineseqiteration answers 1
+  ok   stzengineseqreset answers 1
+  ok   stzengineseqcount answers 1
+  ok   stzengineseqdestroy answers 1
+  ok   stzenginecounterfill answers the list 5, 7, 9, 11
+  (scene wall time: 0 ms)
+
+-- Scene 1. the test blocks of sequence.zig --
+  ok   step from 0 by 1: next 0
+  ok     next 1
+  ok     next 2
+  ok     current 3
+  ok   repeat between 0 and 2: next 0
+  ok     next 1
+  ok     next 2
+  ok     next 0 (past the top, the bottom)
+  ok   bounce between 0 and 2: next 0
+  ok     next 1
+  ok     next 2
+  ok     next 1 (back down)
+  ok   reset: current back to the start, 10
+  ok     iteration back to 0
+  ok   two sequences: count 2
+  ok     one destroyed: count 1
+  ok     cleared: count 0
+  ok   iteration before any next: 0
+  ok     after one next: 1
+  ok     after three: 3
+  ok   a negative step from 100 by -10: next 100
+  ok     next 90
+  ok     next 80
+  (scene wall time: 1 ms)
+
+-- Scene 2. slots, names, bounds and modes --
+  ok   create answers its slot: a, 0
+  ok     b, 1
+  ok     after a is destroyed, c takes its slot, 0
+  ok   two sequences named d: the first answers, 0
+  ok     the first destroyed, the second answers, 100
+  ok   a name nobody created: next 0
+  ok     current 0
+  ok     iteration 0
+  ok     setbounds 0
+  ok     reset answers 1
+  ok     destroy answers 1
+  ok   repeat down from 2 by -1 between 0 and 2: 2, 1, 0, 2
+  ok   bounce by 3 between 0 and 7: 0, 3, 6, 7, 4, 1, 0
+  ok   mode 5 bounces, as mode 2: 0, 1, 2, 1
+  ok   32 sequences: the last takes slot 31
+  ok     a 33rd answers -1
+  ok     count 32
+  ok   a name of 70 bytes: create answers slot 0
+  ok     next answers its start, 5
+  ok     current 6
+  ok   a name that is not ASCII, cafe-acute: next answers its start, 7
+  (scene wall time: 0 ms)
+
+-- Scene 3. counterfill --
+  ok   mode 1, no cycle: 5 items from 0 by 1
+  ok   mode 1, cycle 4, restart 1: 1, 2, 3, 1, 2, 3
+  ok   mode 2, cycle 2 (every 3 items), restart 0: 0, 1, 2, 0, 1, 2, 0
+  ok   mode 1, from 10 by -3: 10, 7, 4, 1
+  ok   a fill of 3 items answers 3 items
+  ok   a count of 0: no item
+  ok   a count of -3: no item
+  ok   mode 0: no item
+  ok   mode 7: no item
+  (scene wall time: 0 ms)
+
+-- Scene 4. a step past the range of an i64, a negative mode --
+  ok   next from 9223372036854775807 by 1: the value passes the largest i64 -- REFUSED stzengineseqnext: the next value passes the range of a 64-bit integer
+  ok     and the sequence is left as it was: current 9223372036854775807
+  ok   counterfill from 9223372036854775807 by 1, 2 items: the second passes the largest i64 -- REFUSED stzenginecounterfill: a value passes the range of a 64-bit integer
+  ok   create with mode -1 -- REFUSED stzengineseqcreate: mode -1 is no mode: 0 steps, 1 repeats between the bounds, 2 bounces between them
+  (scene wall time: 74 ms)
+
+-- Scene 5. the input rule --
+  ok   create(s, 1.5, 1, 0): a fraction is no i64 -- REFUSED stzengineseqcreate: argument 2 is 1.5, which is no whole number
+  ok   create(s, 0, 1, 2.5): a fraction is no mode -- REFUSED stzengineseqcreate: argument 4 is 2.5, which is no whole number
+  ok   create(42, 0, 1, 0): a number where a name is wanted -- REFUSED stzengineseqcreate: argument 1 is a number where a text is wanted
+  ok   create(s, "0", 1, 0): a text where a number is wanted -- REFUSED stzengineseqcreate: argument 2 is a text where a number is wanted
+  ok   create(s, 0, 1): one argument missing -- REFUSED stzengineseqcreate: takes 4 arguments, and 3 were given
+  ok   next(s, 1): one argument too many -- REFUSED stzengineseqnext: takes 1 argument, and 2 were given
+  ok   next(): one argument missing -- REFUSED stzengineseqnext: takes 1 argument, and 0 were given
+  ok   count(1): one argument too many -- REFUSED stzengineseqcount: takes 0 arguments, and 1 was given
+  ok   clear(1): one argument too many -- REFUSED stzengineseqclear: takes 0 arguments, and 1 was given
+  ok   setbounds(s, 0, 9300000000000000000.0f): past the largest i64 -- REFUSED stzengineseqsetbounds: argument 3 is 9300000000000000000, outside the range of a 64-bit integer
+  ok   counterfill(0, 1, 0, 0, 2.5, 1): a fraction is no count -- REFUSED stzenginecounterfill: argument 5 is 2.5, which is no whole number
+  ok   counterfill(0, 1, 0, 0, 3): one argument missing -- REFUSED stzenginecounterfill: takes 6 arguments, and 5 were given
+  ok   counterfill("0", 1, 0, 0, 3, 1): a text where a number is wanted -- REFUSED stzenginecounterfill: argument 1 is a text where a number is wanted
+  ok   after a refusal the library answers the next call: next of a new sequence from 7 is 7
+  (scene wall time: 237 ms)
+
+sequence guard: 81 passed, 0 failed, 0 not run, of 81 assertions
+ALL GREEN: 81 of 81

@@ -1,0 +1,476 @@
+# natlang_guard.haro -- the frozen host guard of the natlang group, on haro.exe
+#
+# WHAT THIS IS. The 26 names a stz_natlang library registers with Haro -- eleven measures of a text and fifteen names
+# of the n-gram model -- called as stzCorpus.haro calls them, and compared with values fixed BEFORE either library
+# ran: read from engine/src/natlang.zig, ngram.zig, unicode.zig (its full lowercase mapping) and
+# ring_bridge_natlang.zig at stzlib 9f08c4dec, from natlang.zig's own test blocks, and computed by hand.
+#
+# The contract as those files write it:
+#   - the measures count BYTES: a word ends at an ASCII space, tab, LF or CR; char_count counts the bytes that are
+#     none of those, so e-acute (Char(195) + Char(169)) counts 2; the letter tests are ASCII; syllable_count counts
+#     the vowel runs of the WHOLE text; sentence_count answers 1 for a text with no end, a blank text included;
+#   - the model cuts its corpus into documents at each LF, a document into tokens at each blank, and lowercases each
+#     token with Unicode's full mapping (E-acute to e-acute; dotted capital I to i and a combining dot, 3 bytes); a
+#     pair is counted inside one document only. A token of ANY length is lowercased, starts a pair and is counted:
+#     ngram.zig works through a 512-byte token buffer, so it leaves a token past 256 bytes as written, lets a token
+#     past 512 bytes start no pair and drops a pair past 1,025 bytes -- limits of a fixed buffer, which the desk ruled
+#     are not reproduced (NGRAM-TOKMAX); scene 6 asks for whole tokens;
+#   - bigram_prob is (pair + 1) / (count of the first word + vocabulary size); log_prob sums the natural logarithms
+#     of those chances over the query's pairs; idf is ln((1 + documents) / (1 + documents holding the word)) + 1;
+#     top_terms weighs a word by its count in the document times its idf; most_frequent and top_terms answer
+#     [ word, number ] pairs, the highest first, and the vocabulary comes in no particular order (so the guard asks
+#     no order of words with equal numbers, and a logarithm is compared after Floor(x * 10000));
+#   - the null handle 0 is no model: 0 for a number, nothing for a list or an action.
+#
+# Scene 9 runs each case in a child process (natlang_refusal.haro): a stale handle, a number that is no handle and a
+# text that is no UTF-8 corpus are refused; a value a parameter's type cannot hold is refused, never converted -- a
+# negative document or count included, where the bridge's @intFromFloat into usize stops the host; a freed model
+# frees nothing the second time; the library answers after a refusal.
+#
+# THE LAW. This file and natlang_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_NATLANG_DLL=<library under test> haro natlang_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 149 -- 26 for the seam, 17 + 22 + 18 in scenes 1 to 3, 12 + 10 + 13 + 5 in scenes 4 to 7, 13 in
+# scene 8 (the null handle), 13 in scene 9.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 149
+$tDll = SysGet("STZ_NATLANG_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_NATLANG_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "natlang guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$tCR = Char(13)
+$tTab = Char(9)
+$tE = Char(195) + Char(169)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 9, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. words, sentences, characters, syllables, in bytes", 1)
+Scene("2. average word length and the letter tests", 2)
+Scene("3. a model of three documents: counts, tf, df, idf", 3)
+Scene("4. bigram_prob and log_prob", 4)
+Scene("5. most_frequent, top_terms and the vocabulary", 5)
+Scene("6. Unicode lowercasing, and long tokens whole", 6)
+Scene("7. add_doc, and corpora with empty documents", 7)
+Scene("8. the null handle 0 is no model", 8)
+Scene("9. handles and the input rule", 9)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "natlang guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneCounts()
+		elseif nWhich = 2
+			SceneTests()
+		elseif nWhich = 3
+			SceneModel()
+		elseif nWhich = 4
+			SceneProb()
+		elseif nWhich = 5
+			SceneLists()
+		elseif nWhich = 6
+			SceneUnicode()
+		elseif nWhich = 7
+			SceneAddDoc()
+		elseif nWhich = 8
+			SceneNull()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "natlang_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native, and it is not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	tLow = Lower(tGot)
+	bOwn = SubStr(tLow, "stzengine_natlang") > 0 or SubStr(tLow, "stzengine_ngram") > 0
+	if Left(tGot, 8) = "REFUSED " and bOwn and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# 1 when the list holds the text, else 0
+func HasItem(vList, tItem)
+	nN = Len(vList)
+	for i = 1 to nN
+		if vList[i] = tItem
+			return 1
+		end
+	end
+	return 0
+end
+
+# ---- scene 0: the seam (26) ------------------------------------------------------------------------------------------------
+# Each name inside its own try. The model names work on a model of "b b a" (uni b 2, a 1; one pair "b b", one "b a"),
+# to which add_doc adds a second document "c": 4 tokens, vocabulary 3, so bigram_prob(b, b) = (1 + 1) / (2 + 3) and
+# idf(zzz) = ln(3) + 1 = 2.09861..., compared as Floor(x * 10000).
+
+func SceneSeam
+	xH = 0
+	try
+		xH = stzengine_ngram_train("b b a")
+		bLive = xH > 0
+		Chk("stzengine_ngram_train answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_ngram_train raised: " + e
+	end
+	vCalls = [
+		["stzengine_natlang_word_count", 2], ["stzengine_natlang_sentence_count", 1], ["stzengine_natlang_char_count", 2],
+		["stzengine_natlang_syllable_count", 2], ["stzengine_natlang_avg_word_len", 1.5f], ["stzengine_natlang_is_upper", 1],
+		["stzengine_natlang_is_lower", 1], ["stzengine_natlang_is_title", 1], ["stzengine_natlang_has_digits", 1],
+		["stzengine_natlang_is_alpha", 1], ["stzengine_natlang_is_alnum", 1],
+		["stzengine_ngram_add_doc", ""], ["stzengine_ngram_bigram_prob", 0.4f], ["stzengine_ngram_log_prob", 0],
+		["stzengine_ngram_token_count", 4], ["stzengine_ngram_vocab_size", 3], ["stzengine_ngram_uni_count", 2],
+		["stzengine_ngram_doc_count", 2], ["stzengine_ngram_tf", 2], ["stzengine_ngram_df", 1], ["stzengine_ngram_idf", 20986],
+		["stzengine_ngram_vocab", 3], ["stzengine_ngram_most_frequent", "b"], ["stzengine_ngram_top_terms", "b"]
+	]
+	nCalls = Len(vCalls)
+	for i = 1 to nCalls
+		tName = vCalls[i][1]
+		try
+			xGot = SeamCall(tName, xH)
+			Chk(tName + " answers", xGot, vCalls[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + tName + " raised: " + e
+		end
+	end
+	try
+		Chk("stzengine_ngram_free answers nothing", stzengine_ngram_free(xH), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_ngram_free raised: " + e
+	end
+end
+
+# add_doc("c") makes the model: 2 documents, 4 tokens, uni b 2, a 1, c 1, vocabulary 3
+func SeamCall(tName, xH)
+	if tName = "stzengine_natlang_word_count"
+		return stzengine_natlang_word_count("a b")
+	elseif tName = "stzengine_natlang_sentence_count"
+		return stzengine_natlang_sentence_count("Hi.")
+	elseif tName = "stzengine_natlang_char_count"
+		return stzengine_natlang_char_count("a b")
+	elseif tName = "stzengine_natlang_syllable_count"
+		return stzengine_natlang_syllable_count("hello")
+	elseif tName = "stzengine_natlang_avg_word_len"
+		return stzengine_natlang_avg_word_len("a bc")
+	elseif tName = "stzengine_natlang_is_upper"
+		return stzengine_natlang_is_upper("AB")
+	elseif tName = "stzengine_natlang_is_lower"
+		return stzengine_natlang_is_lower("ab")
+	elseif tName = "stzengine_natlang_is_title"
+		return stzengine_natlang_is_title("Ab")
+	elseif tName = "stzengine_natlang_has_digits"
+		return stzengine_natlang_has_digits("a1")
+	elseif tName = "stzengine_natlang_is_alpha"
+		return stzengine_natlang_is_alpha("ab")
+	elseif tName = "stzengine_natlang_is_alnum"
+		return stzengine_natlang_is_alnum("a1")
+	elseif tName = "stzengine_ngram_add_doc"
+		return stzengine_ngram_add_doc(xH, "c")
+	elseif tName = "stzengine_ngram_bigram_prob"
+		return stzengine_ngram_bigram_prob(xH, "b", "b")
+	elseif tName = "stzengine_ngram_log_prob"
+		return stzengine_ngram_log_prob(xH, "b")
+	elseif tName = "stzengine_ngram_token_count"
+		return stzengine_ngram_token_count(xH)
+	elseif tName = "stzengine_ngram_vocab_size"
+		return stzengine_ngram_vocab_size(xH)
+	elseif tName = "stzengine_ngram_uni_count"
+		return stzengine_ngram_uni_count(xH, "b")
+	elseif tName = "stzengine_ngram_doc_count"
+		return stzengine_ngram_doc_count(xH)
+	elseif tName = "stzengine_ngram_tf"
+		return stzengine_ngram_tf(xH, "b", 1)
+	elseif tName = "stzengine_ngram_df"
+		return stzengine_ngram_df(xH, "c")
+	elseif tName = "stzengine_ngram_idf"
+		return Floor(stzengine_ngram_idf(xH, "zzz") * 10000.0f)
+	elseif tName = "stzengine_ngram_vocab"
+		return Len(stzengine_ngram_vocab(xH))
+	elseif tName = "stzengine_ngram_most_frequent"
+		return stzengine_ngram_most_frequent(xH, 1)[1][1]
+	end
+	return stzengine_ngram_top_terms(xH, 1, 1)[1][1]
+end
+
+# ---- scene 1: words, sentences, characters, syllables (17) -----------------------------------------------------------------
+
+func SceneCounts
+	Chk("word_count of four words (natlang.zig's test)", stzengine_natlang_word_count("hello world foo bar"), 4)
+	Chk("word_count among blanks (natlang.zig's test)", stzengine_natlang_word_count("  a  b  c  "), 3)
+	Chk("word_count of an empty text (natlang.zig's test)", stzengine_natlang_word_count(""), 0)
+	Chk("word_count across a tab, an LF and a CR", stzengine_natlang_word_count("a" + $tTab + "b" + $tLF + "c" + $tCR + "d"), 4)
+	Chk("sentence_count(Hello. World.) (natlang.zig's test)", stzengine_natlang_sentence_count("Hello. World."), 2)
+	Chk("sentence_count(Hello!) (natlang.zig's test)", stzengine_natlang_sentence_count("Hello!"), 1)
+	Chk("sentence_count(Hello): no end is one sentence (natlang.zig's test)", stzengine_natlang_sentence_count("Hello"), 1)
+	Chk("sentence_count of an empty text: 0", stzengine_natlang_sentence_count(""), 0)
+	Chk("sentence_count of a blank text: 1", stzengine_natlang_sentence_count("   "), 1)
+	Chk("sentence_count(Hi. TAB There.): a point before a tab ends nothing", stzengine_natlang_sentence_count("Hi." + $tTab + "There."), 1)
+	Chk("sentence_count(Wait... ok.): the last point of ... ends one", stzengine_natlang_sentence_count("Wait... ok."), 2)
+	Chk("char_count(hello world) (natlang.zig's test)", stzengine_natlang_char_count("hello world"), 10)
+	Chk("char_count(cafe-acute): 5 BYTES", stzengine_natlang_char_count("caf" + $tE), 5)
+	Chk("syllable_count(cat) (natlang.zig's test)", stzengine_natlang_syllable_count("cat"), 1)
+	Chk("syllable_count(beautiful) (natlang.zig's test)", stzengine_natlang_syllable_count("beautiful"), 3)
+	Chk("syllable_count(cake): a final e drops one", stzengine_natlang_syllable_count("cake"), 1)
+	Chk("syllable_count(the cat): the vowel runs of the whole text", stzengine_natlang_syllable_count("the cat"), 2)
+end
+
+# ---- scene 2: average word length and the letter tests (22) ----------------------------------------------------------------
+
+func SceneTests
+	Chk("avg_word_len(hi there): 7 bytes over 2 words", stzengine_natlang_avg_word_len("hi there"), 3.5f)
+	Chk("avg_word_len(abc de): 2.5", stzengine_natlang_avg_word_len("abc de"), 2.5f)
+	Chk("avg_word_len of an empty text: 0", stzengine_natlang_avg_word_len(""), 0)
+	Chk("avg_word_len of a blank text: 0", stzengine_natlang_avg_word_len("   "), 0)
+	Chk("avg_word_len(cafe-acute): 5 bytes over 1 word", stzengine_natlang_avg_word_len("caf" + $tE), 5)
+	Chk("is_upper(ABC) (natlang.zig's test)", stzengine_natlang_is_upper("ABC"), 1)
+	Chk("is_upper(Abc) (natlang.zig's test)", stzengine_natlang_is_upper("Abc"), 0)
+	Chk("is_upper(123): no small letter", stzengine_natlang_is_upper("123"), 1)
+	Chk("is_upper of an empty text: 0", stzengine_natlang_is_upper(""), 0)
+	Chk("is_lower(abc) (natlang.zig's test)", stzengine_natlang_is_lower("abc"), 1)
+	Chk("is_lower(aBc)", stzengine_natlang_is_lower("aBc"), 0)
+	Chk("is_title(Hello) (natlang.zig's test)", stzengine_natlang_is_title("Hello"), 1)
+	Chk("is_title(hELLO) (natlang.zig's test)", stzengine_natlang_is_title("hELLO"), 0)
+	Chk("is_title(Hello World): a second capital", stzengine_natlang_is_title("Hello World"), 0)
+	Chk("is_title(H)", stzengine_natlang_is_title("H"), 1)
+	Chk("has_digits(abc123) (natlang.zig's test)", stzengine_natlang_has_digits("abc123"), 1)
+	Chk("has_digits(abc) (natlang.zig's test)", stzengine_natlang_has_digits("abc"), 0)
+	Chk("is_alpha(Hello) (natlang.zig's test)", stzengine_natlang_is_alpha("Hello"), 1)
+	Chk("is_alpha(Hello1) (natlang.zig's test)", stzengine_natlang_is_alpha("Hello1"), 0)
+	Chk("is_alpha(cafe-acute): e-acute's bytes are no ASCII letters", stzengine_natlang_is_alpha("caf" + $tE), 0)
+	Chk("is_alnum(Hello1) (natlang.zig's test)", stzengine_natlang_is_alnum("Hello1"), 1)
+	Chk("is_alnum(Hello 1): a space", stzengine_natlang_is_alnum("Hello 1"), 0)
+end
+
+# ---- scene 3: a model of three documents (18) ------------------------------------------------------------------------------
+# the cat sat / the dog sat / a cat ran: uni the 2, cat 2, sat 2, dog 1, a 1, ran 1; df the same.
+
+func SceneModel
+	xH = stzengine_ngram_train("the cat sat" + $tLF + "the dog sat" + $tLF + "a cat ran")
+	Chk("9 tokens", stzengine_ngram_token_count(xH), 9)
+	Chk("6 words", stzengine_ngram_vocab_size(xH), 6)
+	Chk("3 documents", stzengine_ngram_doc_count(xH), 3)
+	Chk("uni_count(the): 2", stzengine_ngram_uni_count(xH, "the"), 2)
+	Chk("uni_count(THE): 2, the word is lowercased", stzengine_ngram_uni_count(xH, "THE"), 2)
+	Chk("uni_count(dog): 1", stzengine_ngram_uni_count(xH, "dog"), 1)
+	Chk("uni_count(bird): 0", stzengine_ngram_uni_count(xH, "bird"), 0)
+	Chk("uni_count(the cat): 0, a word is not split", stzengine_ngram_uni_count(xH, "the cat"), 0)
+	Chk("tf(cat, 1): 1", stzengine_ngram_tf(xH, "cat", 1), 1)
+	Chk("tf(cat, 2): 0", stzengine_ngram_tf(xH, "cat", 2), 0)
+	Chk("tf(cat, 3): 1", stzengine_ngram_tf(xH, "cat", 3), 1)
+	Chk("tf(cat, 0): 0, no document 0", stzengine_ngram_tf(xH, "cat", 0), 0)
+	Chk("tf(cat, 4): 0, past the documents", stzengine_ngram_tf(xH, "cat", 4), 0)
+	Chk("df(sat): 2", stzengine_ngram_df(xH, "sat"), 2)
+	Chk("df(ran): 1", stzengine_ngram_df(xH, "ran"), 1)
+	Chk("df(bird): 0", stzengine_ngram_df(xH, "bird"), 0)
+	Chk("idf(the) = ln(4/3) + 1 = 1.28768...: Floor(x * 10000)", Floor(stzengine_ngram_idf(xH, "the") * 10000.0f), 12876)
+	Chk("idf(bird) = ln(4) + 1 = 2.38629...: Floor(x * 10000)", Floor(stzengine_ngram_idf(xH, "bird") * 10000.0f), 23862)
+	stzengine_ngram_free(xH)
+end
+
+# ---- scene 4: bigram_prob and log_prob (12) --------------------------------------------------------------------------------
+
+func SceneProb
+	xH = stzengine_ngram_train("the cat sat" + $tLF + "the dog sat" + $tLF + "a cat ran")
+	Chk("bigram_prob(the, cat) = (1 + 1) / (2 + 6)", stzengine_ngram_bigram_prob(xH, "the", "cat"), 0.25f)
+	Chk("bigram_prob(cat, the) = (0 + 1) / (2 + 6): never seen", stzengine_ngram_bigram_prob(xH, "cat", "the"), 0.125f)
+	Chk("bigram_prob(dog, sat) = (1 + 1) / (1 + 6)", stzengine_ngram_bigram_prob(xH, "dog", "sat"), 0.2857142857142857f)
+	Chk("bigram_prob(THE, CAT): lowercased, 0.25", stzengine_ngram_bigram_prob(xH, "THE", "CAT"), 0.25f)
+	Chk("bigram_prob(bird, x) = (0 + 1) / (0 + 6)", stzengine_ngram_bigram_prob(xH, "bird", "x"), 0.16666666666666666f)
+	Chk("bigram_prob(sat, the) = 1 / 8: no pair across a document's end", stzengine_ngram_bigram_prob(xH, "sat", "the"), 0.125f)
+	Chk("log_prob(the cat) = ln(0.25): Floor(x * 10000)", Floor(stzengine_ngram_log_prob(xH, "the cat") * 10000.0f), -13863)
+	Chk("log_prob(the cat sat) = 2 ln(0.25): Floor(x * 10000)", Floor(stzengine_ngram_log_prob(xH, "the cat sat") * 10000.0f), -27726)
+	Chk("log_prob(The   CAT): blanks and case do not count", Floor(stzengine_ngram_log_prob(xH, "The   CAT") * 10000.0f), -13863)
+	Chk("log_prob(the): no pair, 0", stzengine_ngram_log_prob(xH, "the"), 0)
+	Chk("log_prob of an empty text: 0", stzengine_ngram_log_prob(xH, ""), 0)
+	Chk("log_prob(cat the) = ln(1/8): Floor(x * 10000)", Floor(stzengine_ngram_log_prob(xH, "cat the") * 10000.0f), -20795)
+	stzengine_ngram_free(xH)
+end
+
+# ---- scene 5: lists (10) ---------------------------------------------------------------------------------------------------
+# b b b a a c, one document: uni b 3, a 2, c 1; idf of each is ln(2/2) + 1 = 1, so a weight is the count.
+
+func SceneLists
+	xH = stzengine_ngram_train("b b b a a c")
+	vM = stzengine_ngram_most_frequent(xH, 3)
+	Chk("most_frequent(3): 3 pairs", Len(vM), 3)
+	Chk("  b first, 3 times", vM[1][1] + " " + String(vM[1][2]), "b 3")
+	Chk("  then a, 2 times; then c, once", vM[2][1] + " " + String(vM[2][2]) + " " + vM[3][1] + " " + String(vM[3][2]), "a 2 c 1")
+	Chk("most_frequent(1): 1 pair", Len(stzengine_ngram_most_frequent(xH, 1)), 1)
+	Chk("most_frequent(0): no pair", Len(stzengine_ngram_most_frequent(xH, 0)), 0)
+	Chk("most_frequent(10): the 3 there are", Len(stzengine_ngram_most_frequent(xH, 10)), 3)
+	vT = stzengine_ngram_top_terms(xH, 1, 2)
+	Chk("top_terms(1, 2): b 3 then a 2", vT[1][1] + " " + String(vT[1][2]) + " " + vT[2][1] + " " + String(vT[2][2]), "b 3 a 2")
+	Chk("top_terms(2, 5): no document 2, no pair", Len(stzengine_ngram_top_terms(xH, 2, 5)), 0)
+	vV = stzengine_ngram_vocab(xH)
+	Chk("vocab: 3 words", Len(vV), 3)
+	Chk("  a, b and c, in any order", HasItem(vV, "a") + HasItem(vV, "b") + HasItem(vV, "c"), 3)
+	stzengine_ngram_free(xH)
+end
+
+# ---- scene 6: Unicode lowercasing, and long tokens whole (13) --------------------------------------------------------------
+
+func SceneUnicode
+	tCapE = Char(195) + Char(137)
+	xH = stzengine_ngram_train(tCapE + "t" + $tE + " " + tCapE + "T" + tCapE + " " + $tE + "t" + $tE)
+	Chk("E-acute-t-e-acute, E-acute-T-E-acute, e-acute-t-e-acute: one word", stzengine_ngram_vocab_size(xH), 1)
+	Chk("  counted 3 times, asked lowercase", stzengine_ngram_uni_count(xH, $tE + "t" + $tE), 3)
+	Chk("  counted 3 times, asked in capitals", stzengine_ngram_uni_count(xH, tCapE + "T" + tCapE), 3)
+	Chk("  the vocabulary holds the lowercase word", stzengine_ngram_vocab(xH)[1], $tE + "t" + $tE)
+	stzengine_ngram_free(xH)
+	xH = stzengine_ngram_train(Char(196) + Char(176))
+	Chk("dotted capital I lowercases to i and a combining dot (3 bytes)", stzengine_ngram_vocab(xH)[1], "i" + Char(204) + Char(135))
+	Chk("  and is found when asked as it was written", stzengine_ngram_uni_count(xH, Char(196) + Char(176)), 1)
+	stzengine_ngram_free(xH)
+	tLongA = Copy("A", 300)
+	xH = stzengine_ngram_train(tLongA)
+	Chk("a token of 300 capitals, asked in capitals: found", stzengine_ngram_uni_count(xH, tLongA), 1)
+	Chk("  asked in small letters: found too, it was lowercased whole (NGRAM-TOKMAX)", stzengine_ngram_uni_count(xH, Copy("a", 300)), 1)
+	stzengine_ngram_free(xH)
+	xH = stzengine_ngram_train(Copy("x", 200) + " y")
+	Chk("a pair of 200 bytes and 1: counted, (1 + 1) / (1 + 2)", stzengine_ngram_bigram_prob(xH, Copy("x", 200), "y"), 0.6666666666666666f)
+	stzengine_ngram_free(xH)
+	xH = stzengine_ngram_train(Copy("x", 600) + " y")
+	Chk("a token of 600 bytes starts a pair too: (1 + 1) / (1 + 2) (NGRAM-TOKMAX)", stzengine_ngram_bigram_prob(xH, Copy("x", 600), "y"), 0.6666666666666666f)
+	Chk("  and is counted", stzengine_ngram_uni_count(xH, Copy("x", 600)), 1)
+	stzengine_ngram_free(xH)
+	xH = stzengine_ngram_train(Copy("p", 500) + " " + Copy("q", 600))
+	Chk("a pair of 500 and 600 bytes, 1,101 with its space: counted, 2/3 (NGRAM-TOKMAX)", stzengine_ngram_bigram_prob(xH, Copy("p", 500), Copy("q", 600)), 0.6666666666666666f)
+	stzengine_ngram_free(xH)
+	xH = stzengine_ngram_train(Copy("p", 500) + " " + Copy("q", 500))
+	Chk("a pair of 500 and 500 bytes: counted, 2/3", stzengine_ngram_bigram_prob(xH, Copy("p", 500), Copy("q", 500)), 0.6666666666666666f)
+	stzengine_ngram_free(xH)
+end
+
+# ---- scene 7: add_doc, and corpora with empty documents (5) ----------------------------------------------------------------
+
+func SceneAddDoc
+	xH = stzengine_ngram_train("b b b a a c")
+	stzengine_ngram_add_doc(xH, "b d")
+	Chk("add_doc: 2 documents, 8 tokens, b 4 times", String(stzengine_ngram_doc_count(xH)) + " " + String(stzengine_ngram_token_count(xH)) + " " + String(stzengine_ngram_uni_count(xH, "b")), "2 8 4")
+	Chk("  tf(b, 2) 1, df(b) 2, df(d) 1", String(stzengine_ngram_tf(xH, "b", 2)) + " " + String(stzengine_ngram_df(xH, "b")) + " " + String(stzengine_ngram_df(xH, "d")), "1 2 1")
+	stzengine_ngram_add_doc(xH, "x" + $tLF + "y")
+	Chk("add_doc of x, LF, y: ONE document more, the LF a blank inside it", stzengine_ngram_doc_count(xH), 3)
+	Chk("  and the pair x y is counted: (1 + 1) / (1 + 6)", stzengine_ngram_bigram_prob(xH, "x", "y"), 0.2857142857142857f)
+	stzengine_ngram_free(xH)
+	xH = stzengine_ngram_train("a" + $tLF)
+	Chk("train(a, LF): 2 documents, the second empty", stzengine_ngram_doc_count(xH), 2)
+	stzengine_ngram_free(xH)
+end
+
+# ---- scene 8: the null handle 0 (13) ---------------------------------------------------------------------------------------
+
+func SceneNull
+	Chk("token_count(0): 0", stzengine_ngram_token_count(0), 0)
+	Chk("vocab_size(0): 0", stzengine_ngram_vocab_size(0), 0)
+	Chk("doc_count(0): 0", stzengine_ngram_doc_count(0), 0)
+	Chk("uni_count(0, a): 0", stzengine_ngram_uni_count(0, "a"), 0)
+	Chk("tf(0, a, 1): 0", stzengine_ngram_tf(0, "a", 1), 0)
+	Chk("df(0, a): 0", stzengine_ngram_df(0, "a"), 0)
+	Chk("idf(0, a): 0", stzengine_ngram_idf(0, "a"), 0)
+	Chk("bigram_prob(0, a, b): 0", stzengine_ngram_bigram_prob(0, "a", "b"), 0)
+	Chk("log_prob(0, a b): 0", stzengine_ngram_log_prob(0, "a b"), 0)
+	Chk("add_doc(0, x): nothing", stzengine_ngram_add_doc(0, "x"), "")
+	Chk("vocab(0): nothing", stzengine_ngram_vocab(0), "")
+	Chk("most_frequent(0, 3): nothing", stzengine_ngram_most_frequent(0, 3), "")
+	Chk("top_terms(0, 1, 3): nothing", stzengine_ngram_top_terms(0, 1, 3), "")
+end
+
+# ---- scene 9: handles and the input rule, in children (13) -----------------------------------------------------------------
+# The cases are written in natlang_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkRefused("token_count of a freed model's handle", "stale")
+	ChkAnswer("a second free of the same handle answers nothing", "freetwice", "")
+	ChkRefused("token_count(12345), a number that is no handle", "nohandle")
+	ChkRefused("token_count(" + $tQ + "abc" + $tQ + "): a text where a handle is wanted", "handletext")
+	ChkRefused("train of a text that is no UTF-8 (a, byte 255)", "badutf8")
+	ChkRefused("tf(h, a, -1): a negative document", "tfneg")
+	ChkRefused("most_frequent(h, 1.5): a fraction is no count", "mostfrac")
+	ChkRefused("top_terms(h, 1, -2): a negative count", "topneg")
+	ChkRefused("word_count(42): a number where a text is wanted", "textnumber")
+	ChkRefused("train(42): a number where a corpus is wanted", "trainnumber")
+	ChkRefused("bigram_prob(h, a): one argument missing", "missing")
+	ChkRefused("vocab_size(h, 1): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: vocab_size of a b", "after", "2")
+end

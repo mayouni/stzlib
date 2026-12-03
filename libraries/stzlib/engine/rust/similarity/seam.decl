@@ -1,0 +1,14 @@
+# stz_similarity -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_similarity.zig's Reg table. The five names that take lists are written by hand
+# (src/native.rs): the seam has no list type yet.
+#
+# name                        function                                                          answer
+stzenginesimcosine            native::cosine!
+stzenginesimeuclidean         native::euclidean!
+stzenginesimmanhattan         native::manhattan!
+stzenginesimdotproduct        native::dot_product!
+stzenginesimmagnitude         native::magnitude!
+stzenginesimcosine3           similarity::cosine3(f64, f64, f64, f64, f64, f64)                  -> f64
+stzenginesimeuclidean3        similarity::euclidean3(f64, f64, f64, f64, f64, f64)               -> f64
+stzenginesimmanhattan3        similarity::manhattan3(f64, f64, f64, f64, f64, f64)               -> f64
+stzenginesimdotproduct3       similarity::dot_product3(f64, f64, f64, f64, f64, f64)             -> f64

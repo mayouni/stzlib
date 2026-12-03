@@ -1,0 +1,106 @@
+SUPPLEMENTARY RUN, NOT THE FROZEN GUARD AS COMMITTED: a scratch copy of the value guard frozen at 77538a396 that runs
+only scenes 4 to 8 (83 assertions), because on the Zig library the whole guard stops the host in scene 3
+(VALUE-LISTREMOVE-ALIAS: list_remove shifts items with @memcpy over overlapping ranges). The official Zig run is
+value-zig-aa2898dda-releasesafe.txt; scene 3 alone is in value-zig-listremove-evidence.txt. Run 2026-12-03 by a helper of the desk.
+
+value guard -- library: <shared-engine>/zig-out/bin/stz_value.dll
+
+-- Scene 4. order: compare, equals, sort, reverse --
+  ok   compare(3, 7) = -1
+  ok   compare(7, 3) = 1
+  ok   compare(3, 3) = 0
+  ok   compare(int 2, float 2.5) = -1: numbers by number
+  ok   compare(float 2.5, int 2) = 1
+  ok   compare(int 5, float 5.0) = 0
+  ok   compare(apple, banana) = -1
+  ok   compare(banana, apple) = 1
+  ok   compare(ab, abc) = -1: the shorter first
+  ok   compare(b, abc) = 1
+  ok   compare(a, a) = 0
+  ok   compare(null, int) = -2: type codes 0 - 2
+  ok   compare(int, null) = 2
+  ok   compare(text, list) = -1: 4 - 5
+  ok   compare(list, null) = 5
+  ok   compare(bool, int) = -1
+  ok   compare(true, false) = 1
+  ok   compare(false, true) = -1
+  ok   compare([1, 2], [1, 3]) = -1
+  ok   compare([1], [1, 0]) = -1: the shorter first
+  ok   compare([2], [1, 9]) = 1
+  ok   equals(10, 10) = 1
+  ok   equals(10, 20) = 0
+  ok   equals(int 5, float 5.0) = 0: the types differ
+  ok   equals(a, a) = 1
+  ok   equals(a, A) = 0: case counts
+  ok   equals([1, x], [1, x]) = 1
+  ok   equals([1], [1, 2]) = 0
+  ok   equals(null, null) = 1
+  ok   equals(true, false) = 0
+  ok   equals(0.0, -0.0) = 1
+  ok   equals(NaN, NaN) = 0
+  ok   sort [5, 3, 8, 1, 4] = 0
+  ok   [1, 3, 4, 5, 8]
+  ok   sort by type codes, numbers by number: [NULL, TRUE, 1.5, 3, a, b]
+  ok   sort texts: [apple, fig, pear]
+  ok   sort is stable: int 2 stays before float 2.0 (item 2 an int)
+  ok   ... and item 3 the float
+  ok   sort of an empty list = 0
+  ok   reverse [1, 2, 3] = 0
+  ok   [3, 2, 1]
+  (scene wall time: 0 ms)
+
+-- Scene 5. copies and texts --
+  ok   clone(test) equals it
+  ok   the clone reads test
+  ok   clone([42]) equals it
+  ok   the list cleared: list_len = 0
+  ok   its clone keeps its item: list_len = 1
+  ok   append put a copy: the item stays [1]
+  ok   a list of every type: to_string
+  FAIL a 10,000-byte text: to_string whole -- got 0, wanted 10000
+  ok   a 10,000-byte text: get_string whole
+  FAIL a list of 2,000 ints: to_string whole (2,000 x 4 bytes + 1,999 x 2 + 2) -- got 0, wanted 12000
+  (scene wall time: 1 ms)
+
+-- Scene 6. an item's handle is the item --
+  ok   a change through an item's handle is a change of the item: [[7, 8]]
+  ok   the list appended stays [7]: append put a copy
+  ok   a second handle to the item names the same item: list_len = 2
+  ok   set through the item's handle: [[70, 8]]
+  ok   an item's handle names the item after a sort: 3
+  (scene wall time: 0 ms)
+
+-- Scene 7. an item's handle outlives what held it --
+  ok   freeing an item's handle leaves its list whole: [10, 20]
+  ok   an item read after its list is freed: 10
+  ok   an item read after its place is set anew: 10
+  ok   an item read after its list is cleared: 10
+  ok   an item read after it is removed: 10
+  (scene wall time: 86 ms)
+
+-- Scene 8. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL new_int(2.5): a fraction is no i64 -- got ANSWER 1, wanted a refusal naming the function
+  FAIL new_int(9300000000000000000.0f): past the largest i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL new_int(NaN) -- got ANSWER 1, wanted a refusal naming the function
+  FAIL new_bool(0.5): a fraction is no i32 -- got ANSWER 1, wanted a refusal naming the function
+  FAIL new_bool(3000000000): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL new_string(5): a number is no text -- got ANSWER 1, wanted a refusal naming the function
+  FAIL new_float("2.5"): a text is no number -- got ANSWER 1, wanted a refusal naming the function
+  FAIL get_int("x"): a text is no handle -- got ANSWER 0, wanted a refusal naming the function
+  FAIL get_int(12345): a number that is no handle -- got ANSWER 0, wanted a refusal naming the function
+  FAIL get_int of a freed value: a stale handle -- got ANSWER 0, wanted a refusal naming the function
+  FAIL list_get(a list, -1): a negative is no position -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL list_get(a list, 1.5): a fraction is no position -- got ANSWER 0, wanted a refusal naming the function
+  FAIL get_int(): the handle missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL new_int(1, 2): one argument too many -- got ANSWER 1, wanted a refusal naming the function
+  FAIL list_append(a list): the item missing -- got ANSWER -1, wanted a refusal naming the function
+  FAIL get_int of the float 10^300: no i64 holds its integer part -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL get_int of the float NaN -- got ANSWER -9223372036854776000, wanted a refusal naming the function
+  FAIL get_int of the float infinity -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL new_int(2^63 - 1), get_int: 9223372036854775807 exactly -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 9223372036854775807
+  FAIL new_int(-2^63), get_int: -9223372036854775808 exactly -- got ANSWER -9223372036854776000, wanted ANSWER -9223372036854775808
+  ok   a second free of a value releases nothing
+  ok   after a refusal the library answers the next call: get_int(new_int(3)) = 3
+  (scene wall time: 585 ms)
+
+value guard: 61 passed, 22 failed, 0 not run, of 83 assertions

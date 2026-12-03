@@ -1,0 +1,67 @@
+# natlang_refusal.haro -- one case of scene 9 of natlang_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 5, 2026-12-03). It loads the library STZ_NATLANG_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro natlang_refusal.haro <case>
+
+LoadLib(SysGet("STZ_NATLANG_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = 0
+	if tCase = "stale"
+		xH = stzengine_ngram_train("a b")
+		stzengine_ngram_free(xH)
+		xA = stzengine_ngram_token_count(xH)
+	elseif tCase = "freetwice"
+		xH = stzengine_ngram_train("a b")
+		xA = stzengine_ngram_free(xH)
+		xA = stzengine_ngram_free(xH)
+	elseif tCase = "nohandle"
+		xA = stzengine_ngram_token_count(12345)
+	elseif tCase = "handletext"
+		xA = stzengine_ngram_token_count("abc")
+	elseif tCase = "badutf8"
+		xA = stzengine_ngram_train("a" + Char(255))
+	elseif tCase = "tfneg"
+		xH = stzengine_ngram_train("a b")
+		xA = stzengine_ngram_tf(xH, "a", -1)
+	elseif tCase = "mostfrac"
+		xH = stzengine_ngram_train("a b")
+		xA = stzengine_ngram_most_frequent(xH, 1.5)
+	elseif tCase = "topneg"
+		xH = stzengine_ngram_train("a b")
+		xA = stzengine_ngram_top_terms(xH, 1, -2)
+	elseif tCase = "textnumber"
+		xA = stzengine_natlang_word_count(42)
+	elseif tCase = "trainnumber"
+		xA = stzengine_ngram_train(42)
+	elseif tCase = "missing"
+		xH = stzengine_ngram_train("a b")
+		xA = stzengine_ngram_bigram_prob(xH, "a")
+	elseif tCase = "extra"
+		xH = stzengine_ngram_train("a b")
+		xA = stzengine_ngram_vocab_size(xH, 1)
+	elseif tCase = "after"
+		try
+			xA = stzengine_natlang_word_count(42)
+		catch e
+			xA = 0
+		end
+		xH = stzengine_ngram_train("a b")
+		xA = stzengine_ngram_vocab_size(xH)
+	else
+		Raise("natlang_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

@@ -1,0 +1,377 @@
+# meta_guard.haro -- the frozen host guard of the meta group, on haro.exe
+#
+# WHAT THIS IS. The 13 names a stz_meta library registers with Haro, called as test_meta_engine.ring calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/meta.zig, named_params.zig,
+# error_catalog.zig, method_gen.zig and ring_bridge_meta.zig at stzlib 9f08c4dec, from their own test blocks, and
+# computed by hand.
+#
+# The contract as those files write it:
+#   - ONE engine per process, made at its first use: registry, catalog and alias tables empty, param checks on (1),
+#     history off (0). init fills the registry with 768 keywords and the catalog with 18 templates, and gives the
+#     bridge's rule set the 79 stzList rules (49 cs, 21 fluent_q, 9 passive, in method_gen.zig's order); a second
+#     init leaves the same. shutdown drops the engine and the rules: the next use starts fresh;
+#   - every lookup is exact, byte for byte: "casesensitive" is not "CaseSensitive", "stzlist" is not "stzList";
+#   - format_error(code, key, value, ...) replaces each ${key} by the value of the FIRST pair with that key, keeps a
+#     ${key} no pair names, copies values without reading them again, and answers "Unknown error code" for a code the
+#     catalog does not hold;
+#   - an alias registered again takes the new canonical; resolve answers "" for an unknown class or alias;
+#   - gen_rule_get(class, i) counts from 1 and answers "kind|generated|canonical", or "" outside the rules.
+#
+# The scenes share the one engine of this process, in order. Scene 7 asks format_error for a text past the bridge's
+# 1,024-byte buffer (the bridge answers "Unknown error code"): answered whole; and for 7 pairs, the most a Haro call
+# carries (a call takes at most 16 arguments), so the bridge's own cap of 16 pairs cannot be reached from Haro. Scene 8
+# runs each case in a child process (meta_refusal.haro): the engine before any init, and the input rule -- a value a
+# parameter's type cannot hold is refused, never converted, a negative rule index included, where the bridge's
+# @intFromFloat into usize stops the host; the library answers after a refusal.
+#
+# THE LAW. This file and meta_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_META_DLL=<library under test> haro meta_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 120 -- 13 for the seam, 17 + 12 + 18 + 20 + 16 in scenes 1 to 5, 2 in scene 6, 3 in scene 7,
+# 19 in scene 8.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 120
+$tDll = SysGet("STZ_META_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_META_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "meta guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$tE = Char(195) + Char(169)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 8, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the named-param registry, after init", 1)
+Scene("2. the two toggles, and shutdown resets them", 2)
+Scene("3. format_error", 3)
+Scene("4. the alias tables, and shutdown clears them", 4)
+Scene("5. the method generation rules", 5)
+Scene("6. a second init leaves the same", 6)
+Scene("7. more than the bridge holds, whole", 7)
+Scene("8. a fresh engine, and the input rule", 8)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "meta guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneNamed()
+		elseif nWhich = 2
+			SceneToggles()
+		elseif nWhich = 3
+			SceneFormat()
+		elseif nWhich = 4
+			SceneAliases()
+		elseif nWhich = 5
+			SceneRules()
+		elseif nWhich = 6
+			SceneInitTwice()
+		elseif nWhich = 7
+			SceneWhole()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "meta_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the native, and it is not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stz_meta") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the native"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- scene 0: the seam (13) ------------------------------------------------------------------------------------------------
+# Each name inside its own try, in an order that makes sense of the state: init first, shutdown last.
+
+func SceneSeam
+	vCalls = [
+		["stz_meta_init", ""], ["stz_meta_is_named_param", 1], ["stz_meta_param_check_enabled", 1],
+		["stz_meta_set_param_check", ""], ["stz_meta_format_error", "n must not be zero!"],
+		["stz_meta_register_alias", ""], ["stz_meta_resolve_alias", "Size"], ["stz_meta_alias_count", 1],
+		["stz_meta_gen_rule_count", 79], ["stz_meta_gen_rule_get", "cs|FindAllOccurrences|FindAllOccurrencesCS"],
+		["stz_meta_history_enabled", 0], ["stz_meta_set_history", ""], ["stz_meta_shutdown", ""]
+	]
+	nCalls = Len(vCalls)
+	for i = 1 to nCalls
+		tName = vCalls[i][1]
+		try
+			xGot = SeamCall(tName)
+			Chk(tName + " answers", xGot, vCalls[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + tName + " raised: " + e
+		end
+	end
+end
+
+func SeamCall(tName)
+	if tName = "stz_meta_init"
+		return stz_meta_init()
+	elseif tName = "stz_meta_is_named_param"
+		return stz_meta_is_named_param("With")
+	elseif tName = "stz_meta_param_check_enabled"
+		return stz_meta_param_check_enabled()
+	elseif tName = "stz_meta_set_param_check"
+		return stz_meta_set_param_check(1)
+	elseif tName = "stz_meta_format_error"
+		return stz_meta_format_error("ZERO_VALUE", "param", "n")
+	elseif tName = "stz_meta_register_alias"
+		return stz_meta_register_alias("stzSeam", "Sz", "Size")
+	elseif tName = "stz_meta_resolve_alias"
+		return stz_meta_resolve_alias("stzSeam", "Sz")
+	elseif tName = "stz_meta_alias_count"
+		return stz_meta_alias_count("stzSeam")
+	elseif tName = "stz_meta_gen_rule_count"
+		return stz_meta_gen_rule_count("stzList")
+	elseif tName = "stz_meta_gen_rule_get"
+		return stz_meta_gen_rule_get("stzList", 1)
+	elseif tName = "stz_meta_history_enabled"
+		return stz_meta_history_enabled()
+	elseif tName = "stz_meta_set_history"
+		return stz_meta_set_history(0)
+	end
+	return stz_meta_shutdown()
+end
+
+# ---- scene 1: the named-param registry (17) --------------------------------------------------------------------------------
+# The engine is fresh here (scene 0 ended with shutdown): init first.
+
+func SceneNamed
+	stz_meta_init()
+	vKw = ["With", "Using", "In", "From", "To", "By", "Between", "Where", "Step", "Direction"]
+	nKw = Len(vKw)
+	for i = 1 to nKw
+		Chk(vKw[i] + " is a named param (named_params.zig's test)", stz_meta_is_named_param(vKw[i]), 1)
+	end
+	Chk("CaseSensitive is one (named_params.zig's test)", stz_meta_is_named_param("CaseSensitive"), 1)
+	Chk("casesensitive is not: the match is exact (named_params.zig's test)", stz_meta_is_named_param("casesensitive"), 0)
+	Chk("CASESENSITIVE is not (named_params.zig's test)", stz_meta_is_named_param("CASESENSITIVE"), 0)
+	Chk("After, the first keyword of the table", stz_meta_is_named_param("After"), 1)
+	Chk("YieldSections, the last keyword of the table", stz_meta_is_named_param("YieldSections"), 1)
+	Chk("NotRegistered is not", stz_meta_is_named_param("NotRegistered"), 0)
+	Chk("With and a space is not", stz_meta_is_named_param("With "), 0)
+end
+
+# ---- scene 2: the toggles (12) ---------------------------------------------------------------------------------------------
+
+func SceneToggles
+	Chk("param checks are on by default", stz_meta_param_check_enabled(), 1)
+	stz_meta_set_param_check(0)
+	Chk("set_param_check(0) turns them off", stz_meta_param_check_enabled(), 0)
+	stz_meta_set_param_check(5)
+	Chk("set_param_check(5): any number but 0 turns them on", stz_meta_param_check_enabled(), 1)
+	stz_meta_set_param_check(0)
+	stz_meta_set_param_check(0.5)
+	Chk("set_param_check(0.5): on", stz_meta_param_check_enabled(), 1)
+	stz_meta_set_param_check(-1)
+	Chk("set_param_check(-1): on", stz_meta_param_check_enabled(), 1)
+	Chk("history is off by default", stz_meta_history_enabled(), 0)
+	stz_meta_set_history(1)
+	Chk("set_history(1) turns it on", stz_meta_history_enabled(), 1)
+	stz_meta_set_history(0)
+	Chk("set_history(0) turns it off", stz_meta_history_enabled(), 0)
+	stz_meta_set_history(1)
+	stz_meta_set_param_check(0)
+	Chk("  history on before shutdown", stz_meta_history_enabled(), 1)
+	Chk("  param checks off before shutdown", stz_meta_param_check_enabled(), 0)
+	stz_meta_shutdown()
+	Chk("after shutdown, history is off again", stz_meta_history_enabled(), 0)
+	Chk("after shutdown, param checks are on again", stz_meta_param_check_enabled(), 1)
+end
+
+# ---- scene 3: format_error (18) --------------------------------------------------------------------------------------------
+
+func SceneFormat
+	stz_meta_init()
+	Chk("PARAM_TYPE (meta.zig's test)", stz_meta_format_error("PARAM_TYPE", "param", "pItem", "expected", "string"), "Incorrect param type! pItem must be a string.")
+	Chk("OUT_OF_RANGE (error_catalog.zig's test)", stz_meta_format_error("OUT_OF_RANGE", "n", "15", "max", "10"), "Index 15 is out of range [1, 10]!")
+	Chk("CONFLICTING_PARAMS (error_catalog.zig's test)", stz_meta_format_error("CONFLICTING_PARAMS", "param1", "CaseSensitive", "param2", "CS"), ":CaseSensitive and :CS can not be used at the same time.")
+	Chk("EMPTY_LIST (error_catalog.zig's test)", stz_meta_format_error("EMPTY_LIST", "op", "Sort"), "Operation Sort is not available on an empty list!")
+	Chk("LIST_SIZE_MISMATCH (error_catalog.zig's test)", stz_meta_format_error("LIST_SIZE_MISMATCH", "size1", "5", "size2", "3"), "The two lists must have the same size! Got 5 and 3.")
+	Chk("DEPRECATED (error_catalog.zig's test)", stz_meta_format_error("DEPRECATED", "old", "FindItems()", "new", "FindAll()"), "FindItems() is deprecated. Use FindAll() instead.")
+	Chk("NOT_IMPLEMENTED (error_catalog.zig's test)", stz_meta_format_error("NOT_IMPLEMENTED", "feature", "ParallelSort"), "Feature ParallelSort is not yet implemented!")
+	Chk("STRUCTURED: three LFs and the aligned labels", stz_meta_format_error("STRUCTURED", "where", "f.ring", "what", "w", "why", "y", "todo", "t"), "in file f.ring:" + $tLF + "   What : w" + $tLF + "   Why  : y" + $tLF + "   Todo : t")
+	Chk("a key no pair names keeps its placeholder", stz_meta_format_error("PARAM_TYPE", "param", "x"), "Incorrect param type! x must be a ${expected}.")
+	Chk("the pairs in any order", stz_meta_format_error("OUT_OF_RANGE", "max", "10", "n", "15"), "Index 15 is out of range [1, 10]!")
+	Chk("two pairs with one key: the first is used", stz_meta_format_error("ZERO_VALUE", "param", "a", "param", "b"), "a must not be zero!")
+	Chk("a pair no placeholder names is ignored", stz_meta_format_error("ZERO_VALUE", "param", "p", "extra", "q"), "p must not be zero!")
+	Chk("a template with no placeholder, and no pair", stz_meta_format_error("ITEM_NOT_FOUND"), "Item not found in the list!")
+	Chk("an unknown code: Unknown error code", stz_meta_format_error("NONEXISTENT"), "Unknown error code")
+	Chk("a code is exact: param_type is unknown", stz_meta_format_error("param_type", "param", "x"), "Unknown error code")
+	Chk("a value holding ${param} is copied, not read again", stz_meta_format_error("ZERO_VALUE", "param", "${param}"), "${param} must not be zero!")
+	Chk("a UTF-8 value: e-acute", stz_meta_format_error("ZERO_VALUE", "param", $tE), $tE + " must not be zero!")
+	Chk("an empty value", stz_meta_format_error("WALKER_EXISTS", "name", ""), "Can not add walker: '' already exists!")
+end
+
+# ---- scene 4: the alias tables (20) ----------------------------------------------------------------------------------------
+
+func SceneAliases
+	Chk("a class with no table: 0 aliases", stz_meta_alias_count("stzA"), 0)
+	stz_meta_register_alias("stzA", "Value", "Content")
+	stz_meta_register_alias("stzA", "Size", "NumberOfItems")
+	stz_meta_register_alias("stzA", "Length", "NumberOfItems")
+	Chk("Value -> Content (meta.zig's test)", stz_meta_resolve_alias("stzA", "Value"), "Content")
+	Chk("Size -> NumberOfItems (meta.zig's test)", stz_meta_resolve_alias("stzA", "Size"), "NumberOfItems")
+	Chk("Length -> NumberOfItems (meta.zig's test)", stz_meta_resolve_alias("stzA", "Length"), "NumberOfItems")
+	Chk("an unknown alias: empty (meta.zig's test)", stz_meta_resolve_alias("stzA", "Unknown"), "")
+	Chk("3 aliases (meta.zig's test)", stz_meta_alias_count("stzA"), 3)
+	stz_meta_register_alias("stzB", "Text", "Content")
+	Chk("another class's table (meta.zig's test)", stz_meta_resolve_alias("stzB", "Text"), "Content")
+	Chk("  and its alias is not in the first table (meta.zig's test)", stz_meta_resolve_alias("stzA", "Text"), "")
+	Chk("an unknown class: empty (meta.zig's test)", stz_meta_resolve_alias("stzC", "Value"), "")
+	Chk("a class is exact: stza is not stzA", stz_meta_resolve_alias("stza", "Value"), "")
+	Chk("an alias is exact: value is not Value", stz_meta_resolve_alias("stzA", "value"), "")
+	stz_meta_register_alias("stzA", "Value", "Items")
+	Chk("an alias registered again takes the new canonical", stz_meta_resolve_alias("stzA", "Value"), "Items")
+	Chk("  and the table still holds 3", stz_meta_alias_count("stzA"), 3)
+	stz_meta_register_alias("stzA", "caf" + $tE, "Coffee")
+	Chk("a UTF-8 alias, cafe-acute", stz_meta_resolve_alias("stzA", "caf" + $tE), "Coffee")
+	Chk("  4 aliases", stz_meta_alias_count("stzA"), 4)
+	Chk("the second class holds 1", stz_meta_alias_count("stzB"), 1)
+	stz_meta_shutdown()
+	Chk("after shutdown, Value resolves to nothing", stz_meta_resolve_alias("stzA", "Value"), "")
+	Chk("  and the class holds 0", stz_meta_alias_count("stzA"), 0)
+	Chk("  and the second class too", stz_meta_alias_count("stzB"), 0)
+	Chk("  and the registry is empty: With is no named param", stz_meta_is_named_param("With"), 0)
+end
+
+# ---- scene 5: the method generation rules (16) -----------------------------------------------------------------------------
+# The engine and the rules are gone here (scene 4 ended with shutdown).
+
+func SceneRules
+	Chk("before init: 0 rules for stzList", stz_meta_gen_rule_count("stzList"), 0)
+	Chk("before init: rule 1 is empty", stz_meta_gen_rule_get("stzList", 1), "")
+	stz_meta_init()
+	Chk("79 rules for stzList", stz_meta_gen_rule_count("stzList"), 79)
+	Chk("0 for stzlist: the class is exact", stz_meta_gen_rule_count("stzlist"), 0)
+	Chk("0 for stzString", stz_meta_gen_rule_count("stzString"), 0)
+	Chk("rule 1", stz_meta_gen_rule_get("stzList", 1), "cs|FindAllOccurrences|FindAllOccurrencesCS")
+	Chk("rule 19, the last of the Find family", stz_meta_gen_rule_get("stzList", 19), "cs|ContainsMany|ContainsManyCS")
+	Chk("rule 49, the last cs rule", stz_meta_gen_rule_get("stzList", 49), "cs|Content|ContentCS")
+	Chk("rule 50, the first fluent_q rule", stz_meta_gen_rule_get("stzList", 50), "fluent_q|FlattenQ|Flatten")
+	Chk("rule 70, the last fluent_q rule", stz_meta_gen_rule_get("stzList", 70), "fluent_q|AssociateWithQ|AssociateWith")
+	Chk("rule 71, the first passive rule", stz_meta_gen_rule_get("stzList", 71), "passive|Flattened|Flatten")
+	Chk("rule 79, the last", stz_meta_gen_rule_get("stzList", 79), "passive|AssociatedWith|AssociateWith")
+	Chk("rule 0: empty", stz_meta_gen_rule_get("stzList", 0), "")
+	Chk("rule 80: empty", stz_meta_gen_rule_get("stzList", 80), "")
+	Chk("rule 1 of stzString: empty", stz_meta_gen_rule_get("stzString", 1), "")
+	Chk("rule 60", stz_meta_gen_rule_get("stzList", 60), "fluent_q|RemoveCSQ|RemoveCS")
+end
+
+# ---- scene 6: a second init (2) --------------------------------------------------------------------------------------------
+
+func SceneInitTwice
+	stz_meta_init()
+	Chk("a second init: still 79 rules", stz_meta_gen_rule_count("stzList"), 79)
+	Chk("  and the registry answers as before", stz_meta_is_named_param("Between"), 1)
+end
+
+# ---- scene 7: more than the bridge holds (3) -------------------------------------------------------------------------------
+
+func SceneWhole
+	tLong = Copy("x", 2000)
+	Chk("a value of 2,000 bytes: the text whole, 2,018 bytes", Len(stz_meta_format_error("ZERO_VALUE", "param", tLong)), 2018)
+	Chk("  ending as the template ends", Right(stz_meta_format_error("ZERO_VALUE", "param", tLong), 18), " must not be zero!")
+	Chk("7 pairs, the most one Haro call carries (16 arguments): the 7th is read", stz_meta_format_error("ZERO_VALUE", "k1", "v", "k2", "v", "k3", "v", "k4", "v", "k5", "v", "k6", "v", "param", "p"), "p must not be zero!")
+end
+
+# ---- scene 8: in children (19) ---------------------------------------------------------------------------------------------
+# The cases are written in meta_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkAnswer("a fresh process: With is no named param before init", "freshnamed", "0")
+	ChkAnswer("a fresh process: 0 rules before init", "freshrules", "0")
+	ChkAnswer("a fresh process: no template before init", "freshformat", "Unknown error code")
+	ChkRefused("is_named_param(42): a number where a text is wanted", "namednumber")
+	ChkRefused("is_named_param(): the argument missing", "namedmissing")
+	ChkRefused("format_error(): the code missing", "formatnone")
+	ChkRefused("format_error(42): a number where the code is wanted", "formatnumber")
+	ChkRefused("format_error(ZERO_VALUE, param): a key without its value", "formatodd")
+	ChkRefused("format_error(ZERO_VALUE, param, 5): a number where a value is wanted", "formatpairnumber")
+	ChkRefused("register_alias(stzA, x): one argument missing", "aliasmissing")
+	ChkRefused("resolve_alias(stzA, 5): a number where a text is wanted", "aliasnumber")
+	ChkRefused("gen_rule_get(stzList, 1.5): a fraction is no index", "rulefrac")
+	ChkRefused("gen_rule_get(stzList, -1): a negative index", "ruleneg")
+	ChkRefused("gen_rule_get(stzList, " + $tQ + "1" + $tQ + "): a text where a number is wanted", "ruletext")
+	ChkRefused("set_param_check(" + $tQ + "1" + $tQ + "): a text where a number is wanted", "setchecktext")
+	ChkRefused("init(1): one argument too many", "initextra")
+	ChkRefused("alias_count(" + $tQ + "a" + $tQ + ", " + $tQ + "b" + $tQ + "): one argument too many", "countextra")
+	ChkRefused("set_history(): the argument missing", "historymissing")
+	ChkAnswer("after a refusal the library answers the next call: With after init", "after", "1")
+end

@@ -1,0 +1,748 @@
+# json_guard.haro -- the frozen host guard of the json group, on haro.exe
+#
+# WHAT THIS IS. The 19 names a stz_json library registers with Haro, called as stzJson.ring, stzJsonFuncs.ring,
+# stzGeoFeatures.ring and stzKernelRecords.haro call them, and compared with values fixed BEFORE either library ran:
+# read from engine/src/json.zig and ring_bridge_json.zig at stzlib 9f08c4dec (their test blocks first), from the parts
+# of Zig 0.15.2's std.json those files call (Scanner.zig over a complete input, dynamic.zig's Value parser with its
+# default options, Stringify.zig, std.fmt.float's decimal form), and computed by hand.
+#
+# HOW THE TEXTS ARE WRITTEN HERE. A JSON text is written with ' for each double quote and ~ for each backslash, and
+# Js() turns them into " and \ before the text is used; no other character of these texts is changed. Bytes that are
+# not ASCII are written as Char(n), each computed by hand from its code point.
+#
+# HOW A JSON NUMBER CROSSES, which this guard asserts exactly:
+#   a number written like an integer (no point, no exponent, not -0) is held as an i64 when it fits, else as its text;
+#   any other number as an f64 when finite, else as its text (1e400) -- std.json's Value.parseFromNumberSlice;
+#   get_int and array_at_int answer the i64 EXACTLY (9007199254740993 stays 9007199254740993), a float truncated toward
+#   zero, 0 for a value that is no number, and REFUSE a number with no i64 value (1e300, 12345678901234567890, 1e400);
+#   to_string writes an i64 in decimal, an f64 as its shortest round-trip decimal digits with no exponent (1e2 -> 100,
+#   1e-7 -> 0.0000001, -0 -> -0), a number held as text as it was written;
+#   parse_to_list hands over an integer within +/-(2^53-1) as a Haro integer, an integer past it as its decimal digits
+#   (a text), a float as a Haro number (a whole one below 2^53 is an integer: 2.0 -> 2, -0 -> 0), a number held as text
+#   as that text; true and false as 1 and 0, null as the empty text.
+#
+#   0      the seam: each of the 19 names answers one call
+#   1-10   objects, arrays, numbers, strings and escapes, writing (minified and four-space), invalid documents and the
+#          name of each error, escape_nonascii and encode_string, filter_features, parse_to_list, and answers past
+#          every fixed buffer of the bridge (get_string, array_at_string and keys answer EMPTY past 4,096 bytes there)
+#   11     the null handle 0 answers every query's neutral value, as the Zig bridge's getH does
+#   12     THE INPUT RULE and deep documents, each case in a child process (json_refusal.haro, on the same haro): a
+#          destroyed document's handle, a number that is no handle, a value a parameter's type cannot hold, a missing or
+#          an extra argument, and a number with no i64 value, are refused; documents nested 256, 257 and 100,000 levels
+#          deep are parsed and written whole (Zig's Stringify keeps its nesting in a fixed 256-level stack in
+#          ReleaseSafe), and one nested 1,000 levels crosses as Haro lists 1,000 levels deep
+#
+# THE LAW. This file and json_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library, and
+# the result files sit in results/. They are never edited to pass: a reason one cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_JSON_DLL=<absolute path of the library> haro json_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 263 -- 19 for the seam; 28, 16, 33, 11, 11, 39, 28, 12, 21 and 7 in scenes 1 to 10; 15 in scene
+# 11; 23 in scene 12.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 263
+$tDll = SysGet("STZ_JSON_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_JSON_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "json guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tBs = Char(92)
+$tLF = Char(10)
+$tEacute = Char(195) + Char(169)                                   # U+00E9
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 12, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. objects: size, keys, strings, integers, booleans", 1)
+Scene("2. arrays: items counted from 1", 2)
+Scene("3. numbers: how a JSON number crosses", 3)
+Scene("4. strings: escapes in, escapes out", 4)
+Scene("5. writing: minified and four-space", 5)
+Scene("6. invalid documents and the name of each error", 6)
+Scene("7. escape_nonascii and encode_string", 7)
+Scene("8. filter_features", 8)
+Scene("9. parse_to_list: the document as Haro lists", 9)
+Scene("10. answers past the bridge's fixed buffers", 10)
+Scene("11. the null handle 0", 11)
+Scene("12. the input rule, and deep documents", 12)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "json guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneObjects()
+		elseif nWhich = 2
+			SceneArrays()
+		elseif nWhich = 3
+			SceneNumbers()
+		elseif nWhich = 4
+			SceneStrings()
+		elseif nWhich = 5
+			SceneWriting()
+		elseif nWhich = 6
+			SceneErrors()
+		elseif nWhich = 7
+			SceneEscapes()
+		elseif nWhich = 8
+			SceneFilter()
+		elseif nWhich = 9
+			SceneToList()
+		elseif nWhich = 10
+			SceneLong()
+		elseif nWhich = 11
+			SceneNull()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# a JSON text written with ' for " and ~ for a backslash
+func Js(tText)
+	return SubStr(SubStr(tText, "'", $tQ), "~", $tBs)
+end
+
+# 1 when two texts are the same bytes, 0 otherwise: for long texts, so a failure does not print them
+func Same(tA, tB)
+	if tA = tB
+		return 1
+	end
+	return 0
+end
+
+# 1 for a number above 0 (a handle), 0 for anything else
+func Positive(xV)
+	if Type(xV) = "NUMBER"
+		if xV > 0
+			return 1
+		end
+	end
+	return 0
+end
+
+# the name of the error that stopped the parse of a text, read and the document freed
+func ErrorOf(tText)
+	xH = stzenginejsonparse(tText)
+	tE = stzenginejsonerror(xH)
+	stzenginejsonfree(xH)
+	return tE
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "json_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "json") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (19) -------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	xH = 0
+	xA = 0
+	try
+		xH = stzenginejsonparse(Js("{'a':1,'s':'x'}"))
+		xA = stzenginejsonparse(Js("['x',5]"))
+	catch e
+		xH = 0
+	end
+	try
+		Chk("stzenginejsonparse answers a handle", Positive(stzenginejsonparse("[1]")), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsonparse raised: " + e
+	end
+	try
+		Chk("stzenginejsonescapenonascii answers", stzenginejsonescapenonascii("a"), "a")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsonescapenonascii raised: " + e
+	end
+	try
+		Chk("stzenginejsonencodestring answers", stzenginejsonencodestring("a"), Js("'a'"))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsonencodestring raised: " + e
+	end
+	try
+		Chk("stzenginejsonparsetolist answers", Len(stzenginejsonparsetolist("[7]")), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsonparsetolist raised: " + e
+	end
+	try
+		Chk("stzenginejsonfilterfeatures answers", stzenginejsonfilterfeatures(Js("{'features':[]}"), "k", "v"), Js("{'features':[]}"))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsonfilterfeatures raised: " + e
+	end
+	try
+		Chk("stzenginejsonfree answers nothing", stzenginejsonfree(stzenginejsonparse("[2]")), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsonfree raised: " + e
+	end
+	try
+		Chk("stzenginejsonisvalid answers", stzenginejsonisvalid(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsonisvalid raised: " + e
+	end
+	try
+		Chk("stzenginejsonisarray answers", stzenginejsonisarray(xH), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsonisarray raised: " + e
+	end
+	try
+		Chk("stzenginejsonsize answers", stzenginejsonsize(xH), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsonsize raised: " + e
+	end
+	try
+		Chk("stzenginejsonhaskey answers", stzenginejsonhaskey(xH, "a"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsonhaskey raised: " + e
+	end
+	try
+		Chk("stzenginejsongetstring answers", stzenginejsongetstring(xH, "s"), "x")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsongetstring raised: " + e
+	end
+	try
+		Chk("stzenginejsongetint answers", stzenginejsongetint(xH, "a"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsongetint raised: " + e
+	end
+	try
+		Chk("stzenginejsongetbool answers", stzenginejsongetbool(xH, "a"), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsongetbool raised: " + e
+	end
+	try
+		Chk("stzenginejsonarrayatstring answers", stzenginejsonarrayatstring(xA, 1), "x")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsonarrayatstring raised: " + e
+	end
+	try
+		Chk("stzenginejsonarrayatint answers", stzenginejsonarrayatint(xA, 2), 5)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsonarrayatint raised: " + e
+	end
+	try
+		Chk("stzenginejsontostring answers", stzenginejsontostring(xH), Js("{'a':1,'s':'x'}"))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsontostring raised: " + e
+	end
+	try
+		Chk("stzenginejsontostringpretty answers", stzenginejsontostringpretty(xA), Js("[" + $tLF + "    'x'," + $tLF + "    5" + $tLF + "]"))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsontostringpretty raised: " + e
+	end
+	try
+		Chk("stzenginejsonkeys answers", stzenginejsonkeys(xH), "a" + $tLF + "s")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsonkeys raised: " + e
+	end
+	try
+		Chk("stzenginejsonerror answers", stzenginejsonerror(xH), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginejsonerror raised: " + e
+	end
+end
+
+# ---- scene 1: objects (28) ---------------------------------------------------------------------------------------------
+# From json.zig's test blocks "parse object", "boolean values", "missing key", "nested json", "empty object and array",
+# "keys extraction"; keys come in the order they were written (std.json's ObjectMap keeps it).
+
+func SceneObjects
+	xH = stzenginejsonparse(Js("{'name':'Zin','version':1}"))
+	Chk("{name: Zin, version: 1} is valid", stzenginejsonisvalid(xH), 1)
+	Chk("  is no array", stzenginejsonisarray(xH), 0)
+	Chk("  has 2 members", stzenginejsonsize(xH), 2)
+	Chk("  has the key name", stzenginejsonhaskey(xH, "name"), 1)
+	Chk("  has no key nope", stzenginejsonhaskey(xH, "nope"), 0)
+	Chk("  get_string(name) = Zin", stzenginejsongetstring(xH, "name"), "Zin")
+	Chk("  get_int(version) = 1", stzenginejsongetint(xH, "version"), 1)
+	Chk("  get_bool(version) = -1: a number is no boolean", stzenginejsongetbool(xH, "version"), -1)
+	Chk("  get_string(missing) = empty", stzenginejsongetstring(xH, "missing"), "")
+	Chk("  get_int(missing) = 0", stzenginejsongetint(xH, "missing"), 0)
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(Js("{'active':true,'deleted':false}"))
+	Chk("get_bool(active) = 1", stzenginejsongetbool(xH, "active"), 1)
+	Chk("get_bool(deleted) = 0", stzenginejsongetbool(xH, "deleted"), 0)
+	Chk("get_bool(missing) = -1", stzenginejsongetbool(xH, "missing"), -1)
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(Js("{'user':{'name':'Zin'},'tags':[1,2]}"))
+	Chk("{user: {...}, tags: [1, 2]} is valid", stzenginejsonisvalid(xH), 1)
+	Chk("  has 2 members", stzenginejsonsize(xH), 2)
+	Chk("  get_string(user) = empty: an object is no string", stzenginejsongetstring(xH, "user"), "")
+	Chk("  get_int(tags) = 0: an array is no number", stzenginejsongetint(xH, "tags"), 0)
+	Chk("  has the key user", stzenginejsonhaskey(xH, "user"), 1)
+	Chk("  keys = user LF tags", stzenginejsonkeys(xH), "user" + $tLF + "tags")
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(Js("{'b':1,'a':2,'c':3}"))
+	Chk("keys keep the order written: b LF a LF c", stzenginejsonkeys(xH), "b" + $tLF + "a" + $tLF + "c")
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse("{}")
+	Chk("{} has 0 members", stzenginejsonsize(xH), 0)
+	Chk("  its keys are empty", stzenginejsonkeys(xH), "")
+	Chk("  is no array", stzenginejsonisarray(xH), 0)
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse("[]")
+	Chk("[] is an array", stzenginejsonisarray(xH), 1)
+	Chk("  of 0 items", stzenginejsonsize(xH), 0)
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(Js("['k']"))
+	Chk("get_string on an array = empty", stzenginejsongetstring(xH, "k"), "")
+	Chk("has_key on an array = 0", stzenginejsonhaskey(xH, "k"), 0)
+	Chk("get_bool on an array = -1", stzenginejsongetbool(xH, "k"), -1)
+	stzenginejsonfree(xH)
+end
+
+# ---- scene 2: arrays (16) ----------------------------------------------------------------------------------------------
+# From the test blocks "parse array", "array of strings", "array out of bounds". An index counts from 1.
+
+func SceneArrays
+	xH = stzenginejsonparse("[10,20,30]")
+	Chk("[10, 20, 30] is an array", stzenginejsonisarray(xH), 1)
+	Chk("  of 3 items", stzenginejsonsize(xH), 3)
+	Chk("  item 2 = 20", stzenginejsonarrayatint(xH, 2), 20)
+	Chk("  item 1 = 10", stzenginejsonarrayatint(xH, 1), 10)
+	Chk("  item 3 = 30", stzenginejsonarrayatint(xH, 3), 30)
+	Chk("  item 0 = 0: no item 0", stzenginejsonarrayatint(xH, 0), 0)
+	Chk("  item 4 = 0: past the end", stzenginejsonarrayatint(xH, 4), 0)
+	Chk("  item -1 = 0", stzenginejsonarrayatint(xH, -1), 0)
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(Js("['a','bb','ccc',4]"))
+	Chk("[a, bb, ccc, 4]: item 2 = bb", stzenginejsonarrayatstring(xH, 2), "bb")
+	Chk("  item 3 = ccc", stzenginejsonarrayatstring(xH, 3), "ccc")
+	Chk("  item 4 as a string = empty: a number is no string", stzenginejsonarrayatstring(xH, 4), "")
+	Chk("  item 5 = empty: past the end", stzenginejsonarrayatstring(xH, 5), "")
+	Chk("  item 0 = empty", stzenginejsonarrayatstring(xH, 0), "")
+	Chk("  item 1 as an integer = 0: a string is no number", stzenginejsonarrayatint(xH, 1), 0)
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(Js("{'k':[1]}"))
+	Chk("array_at_int on an object = 0", stzenginejsonarrayatint(xH, 1), 0)
+	Chk("array_at_string on an object = empty", stzenginejsonarrayatstring(xH, 1), "")
+	stzenginejsonfree(xH)
+end
+
+# ---- scene 3: numbers (33) ---------------------------------------------------------------------------------------------
+
+func SceneNumbers
+	xH = stzenginejsonparse(Js("{'big':9007199254740993,'min':-9223372036854775808,'max':9223372036854775807,'f':2.9,'nf':-2.9,'e':1e2,'z':-0,'s':'7','safe':9007199254740991}"))
+	Chk("get_int(9007199254740993) is exact, past 2^53", stzenginejsongetint(xH, "big"), "9007199254740993")
+	Chk("get_int(-9223372036854775808), the smallest i64", stzenginejsongetint(xH, "min"), "-9223372036854775808")
+	Chk("get_int(9223372036854775807), the largest i64", stzenginejsongetint(xH, "max"), "9223372036854775807")
+	Chk("get_int(2.9) = 2: a float truncated toward zero", stzenginejsongetint(xH, "f"), 2)
+	Chk("get_int(-2.9) = -2", stzenginejsongetint(xH, "nf"), -2)
+	Chk("get_int(1e2) = 100", stzenginejsongetint(xH, "e"), 100)
+	Chk("get_int(-0) = 0", stzenginejsongetint(xH, "z"), 0)
+	Chk("get_int of the string 7 = 0: a string is no number", stzenginejsongetint(xH, "s"), 0)
+	Chk("get_int(9007199254740991) = 2^53 - 1", stzenginejsongetint(xH, "safe"), "9007199254740991")
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse("[7,2.5,-1]")
+	Chk("array_at_int: item 1 of [7, 2.5, -1] = 7", stzenginejsonarrayatint(xH, 1), 7)
+	Chk("  item 2 = 2", stzenginejsonarrayatint(xH, 2), 2)
+	Chk("  item 3 = -1", stzenginejsonarrayatint(xH, 3), -1)
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse("[1.5,0.1,1e2,-0,1e400,12345678901234567890,9007199254740993,-7,0,2.0,1e-7]")
+	Chk("to_string writes each number as it is held", stzenginejsontostring(xH), "[1.5,0.1,100,-0,1e400,12345678901234567890,9007199254740993,-7,0,2,0.0000001]")
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(Js("{'n':9007199254740993}"))
+	Chk("to_string of {n: 9007199254740993} keeps every digit", stzenginejsontostring(xH), Js("{'n':9007199254740993}"))
+	stzenginejsonfree(xH)
+	tBig = "[" + Copy("9", 1000) + "]"
+	xH = stzenginejsonparse(tBig)
+	Chk("to_string of a 1,000-digit integer writes it as it was", Same(stzenginejsontostring(xH), tBig), 1)
+	stzenginejsonfree(xH)
+	vL = stzenginejsonparsetolist("[9007199254740991,9007199254740993,12345678901234567890,1.5,2.0,-0,1e400,0.1,-7,true,false,null]")
+	Chk("parse_to_list: 9007199254740991 crosses as it is", vL[1], "9007199254740991")
+	Chk("  as a number", Type(vL[1]), "NUMBER")
+	Chk("  9007199254740993, past 2^53 - 1, crosses as its digits", vL[2], "9007199254740993")
+	Chk("  as a text", Type(vL[2]), "STRING")
+	Chk("  12345678901234567890, past the i64, crosses as its digits", vL[3], "12345678901234567890")
+	Chk("  as a text", Type(vL[3]), "STRING")
+	Chk("  1.5 crosses as 1.5", vL[4], "1.5")
+	Chk("  as a number", Type(vL[4]), "NUMBER")
+	Chk("  2.0 crosses as 2", vL[5], "2")
+	Chk("  -0 crosses as 0", vL[6], "0")
+	Chk("  1e400 crosses as its text", vL[7], "1e400")
+	Chk("  as a text", Type(vL[7]), "STRING")
+	Chk("  0.1 crosses as 0.1", vL[8], "0.1")
+	Chk("  -7 crosses as -7", vL[9], "-7")
+	Chk("  true crosses as 1", vL[10], 1)
+	Chk("  false crosses as 0", vL[11], 0)
+	Chk("  null crosses as the empty text", vL[12], "")
+	Chk("  12 items", Len(vL), 12)
+end
+
+# ---- scene 4: strings and escapes (11) ---------------------------------------------------------------------------------
+# Every escape of RFC 8259 read; a surrogate pair read as one character; written back with the quote, the backslash
+# and each byte below 0x20 escaped, every other byte as it is.
+
+func SceneStrings
+	xH = stzenginejsonparse(Js("{'e':'~u00e9','g':'~ud83d~ude00','s':'~/','c':'~b~f~n~r~t','q':'a~'b~~c','raw':'" + $tEacute + "','nul':'a~u0000b','u':'~u0041'}"))
+	Chk("get_string of an escaped e-acute = C3 A9", stzenginejsongetstring(xH, "e"), $tEacute)
+	Chk("get_string of a surrogate pair = U+1F600, four bytes", stzenginejsongetstring(xH, "g"), Char(240) + Char(159) + Char(152) + Char(128))
+	Chk("get_string of an escaped slash = /", stzenginejsongetstring(xH, "s"), "/")
+	Chk("get_string of the five named escapes = BS FF LF CR TAB", stzenginejsongetstring(xH, "c"), Char(8) + Char(12) + Char(10) + Char(13) + Char(9))
+	Chk("get_string of an escaped quote and backslash", stzenginejsongetstring(xH, "q"), "a" + $tQ + "b" + $tBs + "c")
+	Chk("get_string of a raw e-acute = C3 A9", stzenginejsongetstring(xH, "raw"), $tEacute)
+	Chk("get_string of a, U+0000, b is 3 bytes", Len(stzenginejsongetstring(xH, "nul")), 3)
+	Chk("get_string of an escaped A = A", stzenginejsongetstring(xH, "u"), "A")
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(Js("{'s':'~u0001~'~~~/" + $tEacute + "~u001f~u007f'}"))
+	Chk("to_string escapes U+0001, the quote, the backslash and U+001F; writes /, e-acute and DEL as they are", stzenginejsontostring(xH), Js("{'s':'~u0001~'~~/" + $tEacute + "~u001f" + Char(127) + "'}"))
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(Js("{'a~nb':1}"))
+	Chk("to_string escapes a key: a LF b", stzenginejsontostring(xH), Js("{'a~nb':1}"))
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(Js("{'e':'~u00e9'}"))
+	Chk("to_string writes an escaped e-acute back as its UTF-8 bytes", stzenginejsontostring(xH), Js("{'e':'" + $tEacute + "'}"))
+	stzenginejsonfree(xH)
+end
+
+# ---- scene 5: writing (11) ---------------------------------------------------------------------------------------------
+# Minified: no whitespace. Pretty: a newline and four spaces per level before each member, ": " after a key, an empty
+# container written [] or {}.
+
+func SceneWriting
+	tDoc = Js("{'a':1,'b':[true,false,null],'c':{},'d':[]}")
+	xH = stzenginejsonparse(tDoc)
+	Chk("to_string writes the document back minified", stzenginejsontostring(xH), tDoc)
+	Chk("to_string_pretty indents by four", stzenginejsontostringpretty(xH), Js("{" + $tLF + "    'a': 1," + $tLF + "    'b': [" + $tLF + "        true," + $tLF + "        false," + $tLF + "        null" + $tLF + "    ]," + $tLF + "    'c': {}," + $tLF + "    'd': []" + $tLF + "}"))
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse("[ 1 , 2 ]")
+	Chk("to_string drops the whitespace: [1,2]", stzenginejsontostring(xH), "[1,2]")
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(" 42 ")
+	Chk("a top-level number: 42", stzenginejsontostring(xH), "42")
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(Js("'x'"))
+	Chk("a top-level string", stzenginejsontostring(xH), Js("'x'"))
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse("null")
+	Chk("a top-level null", stzenginejsontostring(xH), "null")
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse("[]")
+	Chk("to_string_pretty of [] = []", stzenginejsontostringpretty(xH), "[]")
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(Js("{'o':{'p':[1,{'q':2}]}}"))
+	Chk("to_string_pretty of a nested document", stzenginejsontostringpretty(xH), Js("{" + $tLF + "    'o': {" + $tLF + "        'p': [" + $tLF + "            1," + $tLF + "            {" + $tLF + "                'q': 2" + $tLF + "            }" + $tLF + "        ]" + $tLF + "    }" + $tLF + "}"))
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse("7")
+	Chk("to_string_pretty of 7 = 7", stzenginejsontostringpretty(xH), "7")
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse("{bad}")
+	Chk("to_string of an invalid document = empty", stzenginejsontostring(xH), "")
+	Chk("to_string_pretty of an invalid document = empty", stzenginejsontostringpretty(xH), "")
+	stzenginejsonfree(xH)
+end
+
+# ---- scene 6: invalid documents (39) -----------------------------------------------------------------------------------
+# A text that is no JSON still answers a handle, whose error names why: SyntaxError (a byte the grammar does not allow
+# there), UnexpectedEndOfInput (the text ends inside a value or a container), DuplicateField (a key twice in one
+# object). From the test blocks "invalid json" and "error message on invalid", then Scanner.zig state by state.
+
+func SceneErrors
+	Chk("{bad}: SyntaxError", ErrorOf("{bad}"), "SyntaxError")
+	Chk("{broken: SyntaxError", ErrorOf("{broken"), "SyntaxError")
+	Chk("{ alone: UnexpectedEndOfInput", ErrorOf("{"), "UnexpectedEndOfInput")
+	Chk("[1,2 unclosed: UnexpectedEndOfInput", ErrorOf("[1,2"), "UnexpectedEndOfInput")
+	Chk("an unterminated string: UnexpectedEndOfInput", ErrorOf(Js("'abc")), "UnexpectedEndOfInput")
+	Chk("[1,] a trailing comma: SyntaxError", ErrorOf("[1,]"), "SyntaxError")
+	Chk("{a: 1,} a trailing comma: SyntaxError", ErrorOf(Js("{'a':1,}")), "SyntaxError")
+	Chk("{a 1} no colon: SyntaxError", ErrorOf(Js("{'a' 1}")), "SyntaxError")
+	Chk("01 a leading zero: SyntaxError", ErrorOf("01"), "SyntaxError")
+	Chk("1 2 two values: SyntaxError", ErrorOf("1 2"), "SyntaxError")
+	Chk("tru: UnexpectedEndOfInput", ErrorOf("tru"), "UnexpectedEndOfInput")
+	Chk("trux: SyntaxError", ErrorOf("trux"), "SyntaxError")
+	Chk("NaN: SyntaxError", ErrorOf("NaN"), "SyntaxError")
+	Chk("- alone: UnexpectedEndOfInput", ErrorOf("-"), "UnexpectedEndOfInput")
+	Chk("1. : UnexpectedEndOfInput", ErrorOf("1."), "UnexpectedEndOfInput")
+	Chk("1.e5: SyntaxError", ErrorOf("1.e5"), "SyntaxError")
+	Chk("+1: SyntaxError", ErrorOf("+1"), "SyntaxError")
+	Chk(".5: SyntaxError", ErrorOf(".5"), "SyntaxError")
+	Chk("{a: 1, a: 2}: DuplicateField", ErrorOf(Js("{'a':1,'a':2}")), "DuplicateField")
+	Chk("an unknown escape ~x: SyntaxError", ErrorOf(Js("['~x']")), "SyntaxError")
+	Chk("a lone high surrogate ~ud800: SyntaxError", ErrorOf(Js("'~ud800'")), "SyntaxError")
+	Chk("a lone low surrogate ~udc00: SyntaxError", ErrorOf(Js("'~udc00'")), "SyntaxError")
+	Chk("a raw TAB inside a string: SyntaxError", ErrorOf(Js("['a" + Char(9) + "b']")), "SyntaxError")
+	Chk("byte FF inside a string: SyntaxError", ErrorOf(Js("['" + Char(255) + "']")), "SyntaxError")
+	Chk("C0 80, an overlong NUL, inside a string: SyntaxError", ErrorOf(Js("['" + Char(192) + Char(128) + "']")), "SyntaxError")
+	Chk("ED A0 80, a surrogate's bytes, inside a string: SyntaxError", ErrorOf(Js("['" + Char(237) + Char(160) + Char(128) + "']")), "SyntaxError")
+	Chk("a string that ends inside a character: UnexpectedEndOfInput", ErrorOf(Js("'" + Char(195))), "UnexpectedEndOfInput")
+	Chk("a UTF-8 byte order mark before {}: SyntaxError", ErrorOf(Char(239) + Char(187) + Char(191) + "{}"), "SyntaxError")
+	Chk("spaces alone: UnexpectedEndOfInput", ErrorOf("   "), "UnexpectedEndOfInput")
+	Chk("[1]x: SyntaxError", ErrorOf("[1]x"), "SyntaxError")
+	Chk("] alone: SyntaxError", ErrorOf("]"), "SyntaxError")
+	Chk("{}}: SyntaxError", ErrorOf("{}}"), "SyntaxError")
+	Chk("[1} a wrong closer: SyntaxError", ErrorOf("[1}"), "SyntaxError")
+	Chk("a high surrogate then the closing quote: SyntaxError", ErrorOf(Js("['~ud83d']")), "SyntaxError")
+	Chk("a high surrogate then ~u0041: SyntaxError", ErrorOf(Js("'~ud83d~u0041'")), "SyntaxError")
+	Chk("a valid document's error is empty", ErrorOf(Js("{'a':1}")), "")
+	xH = stzenginejsonparse("{bad}")
+	Chk("an invalid document is not valid", stzenginejsonisvalid(xH), 0)
+	stzenginejsonfree(xH)
+	Chk("the empty text answers no handle: 0", stzenginejsonparse(""), 0)
+	xH = stzenginejsonparse(" { " + $tQ + "a" + $tQ + " : [ 1 , 2 ] } " + Char(13) + $tLF + Char(9))
+	Chk("whitespace (space, CR, LF, TAB) between every token is valid", stzenginejsonisvalid(xH), 1)
+	stzenginejsonfree(xH)
+end
+
+# ---- scene 7: escape_nonascii and encode_string (28) -------------------------------------------------------------------
+
+func SceneEscapes
+	Chk("escape_nonascii of the empty text = empty", stzenginejsonescapenonascii(""), "")
+	Chk("escape_nonascii(abc) = abc", stzenginejsonescapenonascii("abc"), "abc")
+	Chk("t, U+00F4, u -> t~u00f4u", stzenginejsonescapenonascii("t" + Char(195) + Char(180) + "u"), Js("t~u00f4u"))
+	Chk("U+1F600 -> its surrogate pair ~ud83d~ude00", stzenginejsonescapenonascii(Char(240) + Char(159) + Char(152) + Char(128)), Js("~ud83d~ude00"))
+	Chk("U+20AC -> ~u20ac", stzenginejsonescapenonascii(Char(226) + Char(130) + Char(172)), Js("~u20ac"))
+	Chk("byte FF passes as it is", stzenginejsonescapenonascii(Char(255)), Char(255))
+	Chk("a, then C3 alone at the end: passes as it is", stzenginejsonescapenonascii("a" + Char(195)), "a" + Char(195))
+	Chk("C0 80, an overlong form: passes as it is", stzenginejsonescapenonascii(Char(192) + Char(128)), Char(192) + Char(128))
+	Chk("ED A0 80, a surrogate's bytes: pass as they are", stzenginejsonescapenonascii(Char(237) + Char(160) + Char(128)), Char(237) + Char(160) + Char(128))
+	Chk("F4 90 80 80, past U+10FFFF: passes as it is", stzenginejsonescapenonascii(Char(244) + Char(144) + Char(128) + Char(128)), Char(244) + Char(144) + Char(128) + Char(128))
+	Chk("a document: {k: e-acute} -> {k: ~u00e9}", stzenginejsonescapenonascii(Js("{'k':'" + $tEacute + "'}")), Js("{'k':'~u00e9'}"))
+	Chk("U+10FFFF -> ~udbff~udfff", stzenginejsonescapenonascii(Char(244) + Char(143) + Char(191) + Char(191)), Js("~udbff~udfff"))
+	Chk("encode_string of the empty text = two quotes", stzenginejsonencodestring(""), $tQ + $tQ)
+	Chk("encode_string(ab)", stzenginejsonencodestring("ab"), Js("'ab'"))
+	Chk("encode_string of a quote and a backslash", stzenginejsonencodestring("a" + $tQ + "b" + $tBs + "c"), Js("'a~'b~~c'"))
+	Chk("encode_string of LF CR TAB BS FF: the named escapes", stzenginejsonencodestring(Char(10) + Char(13) + Char(9) + Char(8) + Char(12)), Js("'~n~r~t~b~f'"))
+	Chk("encode_string of NUL = ~u0000", stzenginejsonencodestring(Char(0)), Js("'~u0000'"))
+	Chk("encode_string of U+0001 = ~u0001", stzenginejsonencodestring(Char(1)), Js("'~u0001'"))
+	Chk("encode_string of U+001F = ~u001f", stzenginejsonencodestring(Char(31)), Js("'~u001f'"))
+	Chk("encode_string of e-acute keeps its bytes", stzenginejsonencodestring($tEacute), $tQ + $tEacute + $tQ)
+	Chk("encode_string of U+202E = ~u202e", stzenginejsonencodestring(Char(226) + Char(128) + Char(174)), Js("'~u202e'"))
+	Chk("encode_string of U+202A = ~u202a", stzenginejsonencodestring(Char(226) + Char(128) + Char(170)), Js("'~u202a'"))
+	Chk("encode_string of U+2066 keeps its bytes", stzenginejsonencodestring(Char(226) + Char(129) + Char(166)), $tQ + Char(226) + Char(129) + Char(166) + $tQ)
+	Chk("encode_string of U+200F keeps its bytes", stzenginejsonencodestring(Char(226) + Char(128) + Char(143)), $tQ + Char(226) + Char(128) + Char(143) + $tQ)
+	Chk("encode_string of DEL keeps it", stzenginejsonencodestring(Char(127)), $tQ + Char(127) + $tQ)
+	Chk("encode_string of byte FF keeps it", stzenginejsonencodestring(Char(255)), $tQ + Char(255) + $tQ)
+	Chk("encode_string of / keeps it", stzenginejsonencodestring("/"), Js("'/'"))
+	Chk("encode_string of E2 80 cut at the end keeps both bytes", stzenginejsonencodestring(Char(226) + Char(128)), $tQ + Char(226) + Char(128) + $tQ)
+end
+
+# ---- scene 8: filter_features (12) -------------------------------------------------------------------------------------
+# The features whose property matches -- a string equal ignoring ASCII case, an integer whose digits are the value --
+# kept in order; every other member of the collection kept, then "features" written last.
+
+func SceneFilter
+	tF1 = "{'type':'Feature','properties':{'iso':'NE','id':250}}"
+	tF2 = "{'type':'Feature','properties':{'iso':'ML','id':466}}"
+	tF3 = "{'type':'Feature','properties':{'iso':'ne','id':2.5}}"
+	tFC = Js("{'type':'FeatureCollection','features':[" + tF1 + "," + tF2 + "," + tF3 + ",{'type':'Feature'},7],'bbox':[1,2]}")
+	tHead = "{'type':'FeatureCollection','bbox':[1,2],'features':["
+	Chk("iso = NE keeps NE and ne, features last", stzenginejsonfilterfeatures(tFC, "iso", "NE"), Js(tHead + tF1 + "," + tF3 + "]}"))
+	Chk("id = 250 keeps the integer 250", stzenginejsonfilterfeatures(tFC, "id", "250"), Js(tHead + tF1 + "]}"))
+	Chk("id = 2.5 keeps nothing: a float matches no value", stzenginejsonfilterfeatures(tFC, "id", "2.5"), Js(tHead + "]}"))
+	Chk("iso = XX keeps nothing", stzenginejsonfilterfeatures(tFC, "iso", "XX"), Js(tHead + "]}"))
+	Chk("iso = ne keeps NE and ne", stzenginejsonfilterfeatures(tFC, "iso", "ne"), Js(tHead + tF1 + "," + tF3 + "]}"))
+	Chk("a text that is no JSON: empty", stzenginejsonfilterfeatures("{bad", "iso", "NE"), "")
+	Chk("a top-level array: empty", stzenginejsonfilterfeatures("[1]", "iso", "NE"), "")
+	Chk("no features member: empty", stzenginejsonfilterfeatures(Js("{'type':'x'}"), "iso", "NE"), "")
+	Chk("features that are no array: empty", stzenginejsonfilterfeatures(Js("{'features':{}}"), "iso", "NE"), "")
+	Chk("the empty key: empty", stzenginejsonfilterfeatures(tFC, "", "NE"), "")
+	Chk("the empty document: empty", stzenginejsonfilterfeatures("", "iso", "NE"), "")
+	Chk("a UTF-8 value matches its own bytes", stzenginejsonfilterfeatures(Js("{'features':[{'properties':{'n':'" + $tEacute + "'}}]}"), "n", $tEacute), Js("{'features':[{'properties':{'n':'" + $tEacute + "'}}]}"))
+end
+
+# ---- scene 9: parse_to_list (21) ---------------------------------------------------------------------------------------
+# The top level is the answer: an object as its [key, value] pairs, an array as its items, a scalar as a list of one.
+# Invalid JSON and the empty text answer the empty list.
+
+func SceneToList
+	vL = stzenginejsonparsetolist(Js("{'a':1,'b':'x'}"))
+	Chk("{a: 1, b: x} -> 2 pairs", Len(vL), 2)
+	Chk("  pair 1's key = a", vL[1][1], "a")
+	Chk("  pair 1's value = 1", vL[1][2], 1)
+	Chk("  pair 2's value = x", vL[2][2], "x")
+	vL = stzenginejsonparsetolist(Js("[1,[2,3],{'k':null}]"))
+	Chk("[1, [2, 3], {k: null}] -> 3 items", Len(vL), 3)
+	Chk("  item 2's item 2 = 3", vL[2][2], 3)
+	Chk("  item 3's pair 1's key = k", vL[3][1][1], "k")
+	Chk("  and its value, null, = the empty text", vL[3][1][2], "")
+	Chk("  item 3 holds 1 pair", Len(vL[3]), 1)
+	vL = stzenginejsonparsetolist("true")
+	Chk("true -> a list of one", Len(vL), 1)
+	Chk("  holding 1", vL[1], 1)
+	Chk("null -> a list holding the empty text", stzenginejsonparsetolist("null")[1], "")
+	Chk("a top-level string -> a list holding it", stzenginejsonparsetolist(Js("'s'"))[1], "s")
+	Chk("{bad -> the empty list", Len(stzenginejsonparsetolist("{bad")), 0)
+	Chk("the empty text -> the empty list", Len(stzenginejsonparsetolist("")), 0)
+	Chk("[] -> the empty list", Len(stzenginejsonparsetolist("[]")), 0)
+	Chk("{} -> the empty list", Len(stzenginejsonparsetolist("{}")), 0)
+	vL = stzenginejsonparsetolist(Js("['~u00e9','" + $tEacute + "']"))
+	Chk("an escaped e-acute -> C3 A9", vL[1], $tEacute)
+	Chk("a raw e-acute -> C3 A9", vL[2], $tEacute)
+	Chk("[[[5]]] -> 5 three lists down", stzenginejsonparsetolist("[[[5]]]")[1][1][1], 5)
+	Chk("{o: {p: [1, 2]}} -> 2 at [1][2][1][2][2]", stzenginejsonparsetolist(Js("{'o':{'p':[1,2]}}"))[1][2][1][2][2], 2)
+end
+
+# ---- scene 10: answers past the bridge's fixed buffers (7) -------------------------------------------------------------
+# The Zig bridge copies get_string, array_at_string and keys through 4,096-byte buffers, and answers the EMPTY text
+# when the answer is longer.
+
+func SceneLong
+	tLong = Copy("x", 5000)
+	xH = stzenginejsonparse(Js("{'s':'" + tLong + "','t':'" + Copy("y", 4096) + "'}"))
+	Chk("get_string of a 5,000-byte value: 5000 bytes", Len(stzenginejsongetstring(xH, "s")), 5000)
+	Chk("get_string of a 4,096-byte value: 4096 bytes", Len(stzenginejsongetstring(xH, "t")), 4096)
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(Js("['" + tLong + "']"))
+	Chk("array_at_string of a 5,000-byte item: 5000 bytes", Len(stzenginejsonarrayatstring(xH, 1)), 5000)
+	stzenginejsonfree(xH)
+	tKa = Copy("a", 3000)
+	tKb = Copy("b", 3000)
+	xH = stzenginejsonparse(Js("{'" + tKa + "':1,'" + tKb + "':2}"))
+	tKeys = stzenginejsonkeys(xH)
+	Chk("keys of two 3,000-byte keys: 6001 bytes", Len(tKeys), 6001)
+	Chk("  the two keys, LF between", Same(tKeys, tKa + $tLF + tKb), 1)
+	stzenginejsonfree(xH)
+	xH = stzenginejsonparse(Js("{'s':'" + Copy("z", 100000) + "'}"))
+	Chk("to_string of a 100,000-byte value: 100008 bytes (no fixed buffer there)", Len(stzenginejsontostring(xH)), 100008)
+	stzenginejsonfree(xH)
+	Chk("parse_to_list of a 5,000-byte item: 5000 bytes (no fixed buffer there)", Len(stzenginejsonparsetolist(Js("['" + tLong + "']"))[1]), 5000)
+end
+
+# ---- scene 11: the null handle 0 (15) ----------------------------------------------------------------------------------
+
+func SceneNull
+	Chk("parse of the empty text = 0", stzenginejsonparse(""), 0)
+	Chk("is_valid(0) = 0", stzenginejsonisvalid(0), 0)
+	Chk("is_array(0) = 0", stzenginejsonisarray(0), 0)
+	Chk("size(0) = 0", stzenginejsonsize(0), 0)
+	Chk("has_key(0, k) = 0", stzenginejsonhaskey(0, "k"), 0)
+	Chk("get_string(0, k) = empty", stzenginejsongetstring(0, "k"), "")
+	Chk("get_int(0, k) = 0", stzenginejsongetint(0, "k"), 0)
+	Chk("get_bool(0, k) = -1", stzenginejsongetbool(0, "k"), -1)
+	Chk("array_at_string(0, 1) = empty", stzenginejsonarrayatstring(0, 1), "")
+	Chk("array_at_int(0, 1) = 0", stzenginejsonarrayatint(0, 1), 0)
+	Chk("to_string(0) = empty", stzenginejsontostring(0), "")
+	Chk("to_string_pretty(0) = empty", stzenginejsontostringpretty(0), "")
+	Chk("keys(0) = empty", stzenginejsonkeys(0), "")
+	Chk("error(0) = empty", stzenginejsonerror(0), "")
+	Chk("free(0) answers nothing", stzenginejsonfree(0), "")
+end
+
+# ---- scene 12: the input rule, and deep documents (23) -----------------------------------------------------------------
+# The cases are written in json_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("is_valid on a freed document's handle", "stale")
+	ChkRefused("is_valid(12345): a number that is no handle", "nohandle")
+	ChkRefused("parse(5): a number is no text", "textparse")
+	ChkRefused("get_int(h, 5): a number is no key", "numkey")
+	ChkRefused("array_at_int(h, 1.5): a fraction is no index", "fracidx")
+	ChkRefused("array_at_int(h, 3000000000): past the largest i32", "bigidx")
+	ChkRefused("array_at_int(h): the index missing", "missing")
+	ChkRefused("is_valid(h, 1): one argument too many", "extra")
+	ChkRefused("get_int of 1e300: no i64 holds it", "floatbig")
+	ChkRefused("get_int of 12345678901234567890: no i64 holds it", "intbig")
+	ChkRefused("get_int of 1e400: no i64 holds it", "inf")
+	ChkRefused("array_at_int of -1e300: no i64 holds it", "atfloatbig")
+	ChkRefused("parse_to_list(5): a number is no text", "listnum")
+	ChkRefused("parse_to_list(): the text missing", "listmissing")
+	ChkRefused("filter_features(5, k, v): a number is no text", "filternum")
+	ChkRefused("escape_nonascii(5): a number is no text", "escapenum")
+	ChkRefused("encode_string(5): a number is no text", "encodenum")
+	ChkAnswer("to_string of 256 nested arrays: 512 bytes", "deep256", "512")
+	ChkAnswer("to_string of 257 nested arrays: 514 bytes", "deep257", "514")
+	ChkAnswer("to_string of 100,000 nested arrays: 200000 bytes", "deep100k", "200000")
+	ChkAnswer("100,000 nested arrays are a valid document", "deepvalid", "1")
+	ChkAnswer("parse_to_list of 7 inside 1,000 arrays: 1,000 lists down, then 7", "deeplist", "1000 7")
+	ChkAnswer("after a refusal the library answers the next call: is_valid([1]) = 1", "after", "1")
+end
