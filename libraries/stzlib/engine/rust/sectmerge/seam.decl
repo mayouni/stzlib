@@ -1,0 +1,12 @@
+# stz_sectmerge -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The one source of the library's seam: build.rs gives it to stz_bridgegen, which writes the natives and the table
+# rpp_init registers. The order is the Reg table's of ring_bridge_sectmerge.zig.
+#
+# name                          function                              answer
+stzenginesmpadd                 sectmerge::add(i64, i64)              -> i32
+stzenginesmpcount               sectmerge::count()                    -> i32
+stzenginesmpmerge               sectmerge::merge()                    -> i32
+stzenginesmpcontains            sectmerge::contains(i64)              -> i32
+stzenginesmptotalspan           sectmerge::total_span()               -> i64?
+stzenginesmpoverlapcount        sectmerge::overlap_count()            -> i32
+stzenginesmpclear               sectmerge::clear()                    -> none

@@ -1,0 +1,90 @@
+deepops guard -- library: <rust-target>/release/stz_deepops.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginedeepclear answers nothing
+  ok   stzenginedeepsetnesting answers nothing
+  ok   stzenginedeeptotalelements answers
+  ok   stzenginedeepelementatflat answers
+  ok   stzenginedeepdepth answers
+  ok   stzenginedeepflatten answers
+  ok   stzenginedeepfind answers
+  (scene wall time: 0 ms)
+
+-- Scene 1. a nesting of 3, 2 and 4, read back --
+  ok   after clear: depth = 0
+  ok   after clear: total = 0
+  ok   after clear: flatten = 0
+  ok   after clear: element_at_flat(0) = -1
+  ok   set_nesting(3, 3,2,4) answers nothing
+  ok   depth = 3
+  ok   total = 9
+  ok   flatten = 9
+  ok   element_at_flat(0) = 0
+  ok   element_at_flat(2) = 2
+  ok   element_at_flat(3) = 100
+  ok   element_at_flat(4) = 101
+  ok   element_at_flat(5) = 200
+  ok   element_at_flat(8) = 203
+  ok   element_at_flat(9) = -1: past the end
+  ok   element_at_flat(-1) = -1
+  ok   find(0) = 1
+  ok   find(101) = 1
+  ok   find(203) = 1
+  ok   find(204) = 0: level 2 holds 4
+  ok   find(3) = 0: level 0 holds 3
+  ok   find(300) = 0: there is no level 3
+  ok   find(-1) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 2. how the sizes text and the bounds are read --
+  ok   set_nesting(2, 3,2,4): the depth bounds the levels -> 2 5
+  ok   set_nesting(5, 3,2): the sizes bound the levels -> 2 5
+  ok   set_nesting(3,  1, x2 ,-3): only digits are read -> 3 6
+  ok     element_at_flat(3) = 200
+  ok   set_nesting(3, 2,,2): an empty size is 0 -> 3 4
+  ok     element_at_flat(2) = 200
+  ok   set_nesting(2, 3,): a comma at the end adds no level -> 1 3
+  ok   set_nesting(2, ,3): a comma first is a size 0 -> 2 3
+  ok     element_at_flat(0) = 100
+  ok   set_nesting(2, an empty text) -> 0 0
+  ok   set_nesting(0, 5) -> 0 0
+  ok   set_nesting(1, 100): a level holds at most 64 -> 1 64
+  ok     element_at_flat(63) = 63
+  ok     element_at_flat(64) = -1
+  ok   set_nesting(1, 2147483647): the largest i32 -> 1 64
+  ok   set_nesting(20, sixteen 1s): at most 16 levels -> 16 16
+  ok     element_at_flat(15) = 1500
+  ok     find(1500) = 1
+  ok   set_nesting(16, sixteen 64s) -> 16 1024
+  ok     flatten = 1024
+  ok     element_at_flat(1023) = 1563
+  ok   set_nesting(2, 1,1) after it -> 2 2
+  ok     element_at_flat(1) = 100
+  ok   clear -> 0 0
+  ok     element_at_flat(0) = -1
+  ok     find(0) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 3. the input rule: a value the type cannot hold is refused, never converted --
+  ok   set_nesting("3", 3,2): a text where the depth is wanted -- REFUSED stzenginedeepsetnesting: argument 1 is a text where a number is wanted
+  ok   set_nesting(3, 5): a number where the sizes text is wanted -- REFUSED stzenginedeepsetnesting: argument 2 is a number where a text is wanted
+  ok   set_nesting(2.5, 1): a fraction is no i32 -- REFUSED stzenginedeepsetnesting: argument 1 is 2.5, which is no whole number
+  ok   set_nesting(3000000000, 1): past the largest i32 -- REFUSED stzenginedeepsetnesting: argument 1 is 3000000000, outside the range of a 32-bit integer
+  ok   element_at_flat(NaN) -- REFUSED stzenginedeepelementatflat: argument 1 is NaN, outside the range of a 64-bit integer
+  ok   element_at_flat(2147483648): past the largest i32 -- REFUSED stzenginedeepelementatflat: argument 1 is 2147483648, outside the range of a 32-bit integer
+  ok   find("1"): a text where a number is wanted -- REFUSED stzenginedeepfind: argument 1 is a text where a number is wanted
+  ok   find(0.5): a fraction is no i32 -- REFUSED stzenginedeepfind: argument 1 is 0.5, which is no whole number
+  ok   set_nesting(3): one argument missing -- REFUSED stzenginedeepsetnesting: takes 2 arguments, and 1 was given
+  ok   depth(1): one argument too many -- REFUSED stzenginedeepdepth: takes 0 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: set_nesting(2, 3,4), total = 7
+  (scene wall time: 261 ms)
+
+-- Scene 4. a negative depth, a size past i32, seventeen sizes --
+  ok   set_nesting(-1, 3): a negative depth -- REFUSED stzenginedeepsetnesting: the depth -1 is below 0
+  ok   set_nesting(1, 3000000000): a size past the largest i32 -- REFUSED stzenginedeepsetnesting: a size passes the largest 32-bit integer
+  ok   a refused set_nesting leaves the nesting as it was -> 2 7
+  ok   set_nesting(20, seventeen 1s) -> 16 levels: 16 16
+  (scene wall time: 107 ms)
+
+deepops guard: 71 passed, 0 failed, 0 not run, of 71 assertions
+ALL GREEN: 71 of 71

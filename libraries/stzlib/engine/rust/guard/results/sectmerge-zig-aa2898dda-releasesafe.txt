@@ -1,0 +1,100 @@
+sectmerge guard -- library: <shared-engine>/zig-out/bin/stz_sectmerge.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginesmpclear answers nothing
+  ok   stzenginesmpadd answers
+  ok   stzenginesmpcount answers
+  ok   stzenginesmpmerge answers
+  ok   stzenginesmpcontains answers
+  ok   stzenginesmptotalspan answers
+  ok   stzenginesmpoverlapcount answers
+  (scene wall time: 1 ms)
+
+-- Scene 1. three sections: add, count, merge, span, overlaps, contains --
+  ok   after clear: count = 0
+  ok   after clear: merge = 0
+  ok   after clear: total_span = 0
+  ok   after clear: overlap_count = 0
+  ok   after clear: contains(0) = 0
+  ok   add(0, 10) = slot 0
+  ok   add(5, 15) = slot 1
+  ok   add(20, 30) = slot 2
+  ok   count = 3
+  ok   merge = 2
+  ok   total_span = 25
+  ok   overlap_count = 1
+  ok   contains(15) = 1
+  ok   contains(17) = 0: between the ranges
+  ok   contains(20) = 1: a start is included
+  ok   contains(30) = 1: an end is included
+  ok   contains(31) = 0
+  ok   contains(-1) = 0
+  ok   contains(0) = 1
+  (scene wall time: 0 ms)
+
+-- Scene 2. merging: order, touching, nesting, neighbours, a point --
+  ok   add(15, 20) = slot 3
+  ok     [15, 20] joins [0, 15] and [20, 30]: merge = 1
+  ok     total_span = 30
+  ok     overlap_count = 3
+  ok   add(50, 60) = slot 0
+  ok   add(15, 35) = slot 3
+  ok     sorted by start: [10, 40] and [50, 60]: merge = 2
+  ok     total_span = 40
+  ok     overlap_count = 2
+  ok     merge keeps the sections: count = 4
+  ok     contains(45) = 0
+  ok   a section inside another: merge = 1
+  ok     total_span = 100
+  ok     overlap_count = 1
+  ok   sections that touch at -5 merge: merge = 1
+  ok     total_span = 10
+  ok     contains(-7) = 1
+  ok   neighbours that share no point stay two: merge = 2
+  ok     total_span = 2
+  ok     overlap_count = 0
+  ok   a section of one point: merge = 1
+  ok     total_span = 0
+  ok     contains(5) = 1
+  ok     contains(4) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 3. the bounds: 256 sections, and spans past 2^53 --
+  ok   256 adds answer the slots 0 to 255
+  ok   a 257th add = -1
+  ok   count = 256
+  ok   merge = 256
+  ok   total_span = 1280
+  ok   overlap_count = 0
+  ok   contains(2563) = 1: the last section
+  ok   contains(2557) = 0
+  ok   clear: count = 0
+  ok   the slots are free again: add(0, 1) = 0
+  FAIL [0, 2^53 + 1]: total_span = 9007199254740993 -- got 9007199254740992, wanted 9007199254740993
+  ok     contains(2^53 + 1) = 1
+  ok     contains(2^53 + 2) = 0
+  FAIL [-2^63, -1]: total_span = 2^63 - 1, the largest i64 -- got 9223372036854776000, wanted 9223372036854775807
+  ok     contains(-2^63) = 1
+  (scene wall time: 0 ms)
+
+-- Scene 4. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL add(1.5, 2): a fraction is no i64 -- got ANSWER 0, wanted a refusal naming the function
+  FAIL add("1", 2): a text where a number is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL add(9300000000000000000.0f, 1): past the largest i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL add(1, -9300000000000000000.0f): below the smallest i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL add(NaN, 1) -- got ANSWER 0, wanted a refusal naming the function
+  FAIL contains(infinity) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL contains("5"): a text where a number is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL add(1): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL count(1): one argument too many -- got ANSWER 0, wanted a refusal naming the function
+  FAIL after a refusal the library answers the next call: add(1, 2) = 0 -- got ANSWER 1, wanted ANSWER 0
+  (scene wall time: 407 ms)
+
+-- Scene 5. a total span past the largest i64 is refused --
+  FAIL [-2^62, 0] and [0, 2^62] merge into a span of 2^63 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL [-2^63, 2^63 - 1]: a span of 2^64 - 1 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL [-2^63, -2] and [0, 5]: 2^63 - 2 + 5 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL after a refused total_span the store answers: count 2, merge 1 -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 2 1
+  (scene wall time: 351 ms)
+
+sectmerge guard: 63 passed, 16 failed, 0 not run, of 79 assertions
