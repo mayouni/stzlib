@@ -1,0 +1,160 @@
+statemachine guard -- library: <shared-engine>/zig-out/bin/stz_statemachine.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginefsmclear answers nothing
+  ok   stzenginefsmcreate answers the first slot, 0
+  ok   stzenginefsmaddstate answers the first state's slot, 0
+  ok   stzenginefsmaddtransition answers 1
+  ok   stzenginefsmsetstate answers 1
+  ok   stzenginefsmsend answers 1
+  ok   stzenginefsmcurrentstate answers a
+  ok   stzenginefsmstatecount answers 1
+  ok   stzenginefsmtransitioncount answers 1
+  ok   stzenginefsmdestroy answers 1
+  (scene wall time: 1 ms)
+
+-- Scene 1. machines, states and transitions, and their counts --
+  ok   create(traffic) after clear = 0, the first slot
+  ok     add_state(red) = 0
+  ok     add_state(green) = 1
+  ok     add_state(yellow) = 2
+  ok     state_count = 3
+  ok     add_transition(red, go, green) = 1
+  ok     add_transition(green, slow, yellow) = 1
+  ok     add_transition(yellow, stop, red) = 1
+  ok     transition_count = 3
+  ok     a new machine stands in its first state: red
+  ok   create(door) = 1, the next slot
+  ok     a machine with no state has no current state
+  ok     state_count = 0
+  ok     transition_count = 0
+  ok     the first machine still counts 3 states
+  ok   create(traffic) a second time = 2: a name may repeat
+  ok     it is a machine of its own: state_count = 0
+  (scene wall time: 0 ms)
+
+-- Scene 2. send and set_state --
+  ok   create(door) = 0
+  ok   set_state(closed) = 1
+  ok     current_state = closed
+  ok   send(push) = 1
+  ok     current_state = open
+  ok   send(push) again = 0: no transition from open on push
+  ok     current_state stays open
+  ok   send(pull) = 1
+  ok     current_state = closed
+  ok   send(invalid) = 0
+  ok   send of an empty event = 0
+  ok   send(PUSH) = 0: events are compared byte for byte
+  ok     current_state stays closed
+  ok   set_state(unknown) = 0
+  ok     current_state stays closed
+  ok   set_state(open) = 1: a state is set with no event
+  ok     current_state = open
+  ok   two events from off: send(boost) = 1
+  ok     current_state = bright
+  ok   a cycle A, B, C: send(next) from A = 1
+  ok     current_state = B
+  ok     a second next: C
+  ok     a third next: back to A
+  ok     set_state(a) = 0: state names are compared by case
+  ok   add_transition(a, go, b) = 1
+  ok   add_transition(a, go, c) = 1: the same event again is kept
+  ok     transition_count = 2
+  ok     send(go) from a follows the first added: b
+  ok   add_transition(b, stay, b) = 1: a state to itself
+  ok     send(stay) = 1
+  ok     current_state = b
+  ok   add_state(a) a second time takes a new slot: 3
+  ok     state_count = 4
+  ok     set_state(a) = 1: the first a is found
+  ok     send(go) from it = 1
+  ok     and leads to b
+  (scene wall time: 0 ms)
+
+-- Scene 3. an index outside the table, unknown states, destroy, a slot reused, clear --
+  ok   after clear, add_state(0, s) = -1: no machine at slot 0
+  ok   add_state(-1, s) = -1
+  ok   add_state(16, s) = -1: one past the last slot
+  ok   add_state(999, s) = -1
+  ok   state_count(-1) = 0
+  ok   transition_count(-1) = 0
+  ok   send(-1, e) = 0
+  ok   set_state(-1, s) = 0
+  ok   add_transition(-1, a, e, b) = 0
+  ok   current_state(-1) = empty
+  ok   current_state(16) = empty
+  ok   state_count(15) = 0: a slot with no machine
+  ok   send(15, e) = 0
+  ok   destroy(-1) answers 1
+  ok   destroy(99) answers 1
+  ok   create(m) = 0
+  ok     add_transition(a, go, b), b unknown = 0
+  ok     add_transition(b, go, a), b unknown = 0
+  ok     transition_count = 0
+  ok   destroy(0) answers 1
+  ok     state_count(0) = 0 once destroyed
+  ok     current_state(0) = empty
+  ok     add_state(0, b) = -1
+  ok     set_state(0, a) = 0
+  ok     destroy(0) a second time answers 1
+  ok   create(second) reuses slot 0
+  ok     it starts with no state: state_count = 0
+  ok     no transition
+  ok     and no current state
+  ok   create(third) = 1
+  ok     add_state(1, x) = 0
+  ok   clear answers nothing
+  ok     state_count(1) = 0 after clear
+  ok     create(c) after clear = 0
+  (scene wall time: 0 ms)
+
+-- Scene 4. the table's sizes: 16 machines, 32 states, 64 transitions --
+  ok   16 machines take slots 0 to 15
+  ok     a 17th answers -1
+  ok     with slot 7 destroyed, create takes slot 7
+  ok   32 states take slots 0 to 31
+  ok     a 33rd answers -1
+  ok     state_count = 32
+  ok   64 transitions are added
+  ok     a 65th answers 0
+  ok     transition_count = 64
+  ok     send(e64), the last one added, = 1
+  ok     and leads to s2
+  ok     send(e65), not kept, = 0
+  (scene wall time: 0 ms)
+
+-- Scene 5. names are bytes, kept whole --
+  ok   create with a name of 100 bytes = 0
+  ok   add_state with a name of 70 bytes = 0
+  FAIL   set_state finds it by its whole name = 1 -- got [0], wanted [1]
+  FAIL   current_state answers it whole: 70 bytes -- got [64], wanted [70]
+  FAIL   set_state by its first 64 bytes = 0: another name -- got [1], wanted [0]
+  ok   add_state(x) = 1
+  FAIL add_transition with an event of 100 bytes = 1 -- got [0], wanted [1]
+  FAIL   send of the whole event = 1 -- got [0], wanted [1]
+  FAIL   current_state = x -- got [ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss], wanted [x]
+  FAIL add_transition(x, its first 64 bytes, long) = 1 -- got [0], wanted [1]
+  ok     send of the 100-byte event from x = 0: another event
+  FAIL   current_state stays x -- got [ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss], wanted [x]
+  ok   add_state of a UTF-8 name, e-acute t e-acute = 2
+  ok     set_state finds it = 1
+  ok     current_state answers its 5 bytes
+  (scene wall time: 0 ms)
+
+-- Scene 6. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL create(42): a number where a text is wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL add_state(0.5, a): a fraction is no i32 -- got ANSWER -1, wanted a refusal naming the native
+  FAIL add_state(3000000000, a): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL add_state(-2147483649, a): below the smallest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL add_state(infinity, a) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
+  FAIL add_state(NaN, a) -- got ANSWER -1, wanted a refusal naming the native
+  FAIL add_state("0", a): a text where a number is wanted -- got ANSWER -1, wanted a refusal naming the native
+  FAIL add_transition(0, a, go, 7): a number where a text is wanted -- got ANSWER 0, wanted a refusal naming the native
+  FAIL send(0): one argument missing -- got ANSWER 0, wanted a refusal naming the native
+  FAIL send(0, go, 1): one argument too many -- got ANSWER 0, wanted a refusal naming the native
+  FAIL clear(1): an argument where none is taken -- got ANSWER , wanted a refusal naming the native
+  FAIL a refused add_state adds nothing: state_count = 1 -- got ANSWER 2, wanted ANSWER 1
+  (scene wall time: 310 ms)
+
+statemachine guard: 116 passed, 20 failed, 0 not run, of 136 assertions

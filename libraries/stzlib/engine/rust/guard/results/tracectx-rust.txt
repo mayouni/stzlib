@@ -1,0 +1,111 @@
+tracectx guard -- library: <rust-target>/release/stz_tracectx.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginetracenew answers a header of 55 bytes
+  ok   stzenginetracechild answers a header of 55 bytes
+  ok   stzenginetraceisvalid answers 1
+  ok   stzenginetraceid answers the trace id
+  ok   stzenginetracespanid answers the span id
+  ok   stzenginetracesampled answers 1
+  (scene wall time: 1 ms)
+
+-- Scene 1. a header read: the W3C example, its flags, versions, upper-case digits --
+  ok   the W3C example is valid
+  ok     trace_id = 0af7651916cd43dd8448eb211c80319c
+  ok     span_id = b7ad6b7169203331
+  ok     flags 01: sampled = 1
+  ok   flags 00: valid
+  ok     sampled = 0
+  ok   flags 02: sampled = 0, bit 0 alone counts
+  ok   flags 03: sampled = 1
+  ok   flags ff: sampled = 1
+  ok   version 01: valid, any version but ff is read
+  ok     its trace_id
+  ok   upper-case hex digits are read: valid
+  ok     trace_id is answered in lower case
+  ok     span_id too
+  ok     sampled = 1
+  ok   ids with one byte that is not zero are valid
+  ok     trace_id = 31 zeros and a 1
+  ok     span_id = 15 zeros and a 1
+  (scene wall time: 0 ms)
+
+-- Scene 2. a text that is no header --
+  ok   garbage: valid = 0
+  ok   an empty text: valid = 0
+  ok   a trace id of 3 characters: valid = 0
+  ok   a trace id of zeros: valid = 0
+  ok   a short trace id: valid = 0
+  ok   version ff: valid = 0
+  ok   a span id of zeros: valid = 0
+  ok   a g in the trace id: valid = 0
+  ok   a g in the span id: valid = 0
+  ok   flags 0g: valid = 0
+  ok   flags of one digit: valid = 0
+  ok   a fifth field: valid = 0
+  ok   three fields: valid = 0
+  ok   a space before it: valid = 0
+  ok   a line feed after it: valid = 0
+  ok   a text of 100,000 bytes: valid = 0
+  ok   trace_id(garbage) = empty
+  ok   span_id(garbage) = empty
+  ok   sampled(garbage) = -1
+  ok   child(garbage) = empty
+  ok   child of an empty text = empty
+  ok   trace_id of a header whose span id is zeros = empty
+  (scene wall time: 0 ms)
+
+-- Scene 3. new: the shape of a fresh header, and that fresh headers differ --
+  ok   new answers 55 bytes
+  ok     it begins with version 00
+  ok     a hyphen after the trace id, byte 36
+  ok     a hyphen after the span id, byte 53
+  ok     it ends with flags 01, sampled
+  ok     bytes 4 to 35 are 32 lower-case hex digits
+  ok     bytes 37 to 52 are 16 lower-case hex digits
+  ok     it is valid
+  ok     it is sampled
+  ok     trace_id answers bytes 4 to 35
+  ok     span_id answers bytes 37 to 52
+  ok   two headers from new differ
+  ok     in their trace ids
+  ok     and in their span ids
+  ok   200 headers from new: 200 valid and sampled
+  ok     200 different trace ids
+  ok     200 different span ids
+  (scene wall time: 1 ms)
+
+-- Scene 4. child: the parent's trace id and flags, a new span id --
+  ok   child of the W3C example: 55 bytes
+  ok     it is valid
+  ok     the parent's trace id
+  ok     a span id of its own
+  ok     16 lower-case hex digits
+  ok     version 00
+  ok     the parent's flags, 01
+  ok     sampled = 1
+  ok   two children of one parent share its trace id
+  ok     and differ in their span ids
+  ok   child of a header with flags 00 keeps them
+  ok     and is not sampled
+  ok   child of a header with flags ff keeps them
+  ok   child of a version 01 header is written as version 00
+  ok   child of an upper-case header is written in lower case
+  ok     with the parent's trace id
+  ok   a grandchild keeps the trace id of new's header
+  ok     with a span id of its own
+  (scene wall time: 0 ms)
+
+-- Scene 5. the input rule: a value the type cannot hold is refused, never converted --
+  ok   is_valid(42): a number where a text is wanted -- REFUSED stzenginetraceisvalid: argument 1 is a number where a text is wanted
+  ok   trace_id(42) -- REFUSED stzenginetraceid: argument 1 is a number where a text is wanted
+  ok   child(42) -- REFUSED stzenginetracechild: argument 1 is a number where a text is wanted
+  ok   sampled of a list, where a text is wanted -- REFUSED stzenginetracesampled: argument 1 is a list where a text is wanted
+  ok   is_valid(): one argument missing -- REFUSED stzenginetraceisvalid: takes 1 argument, and 0 were given
+  ok   child(header, 1): one argument too many -- REFUSED stzenginetracechild: takes 1 argument, and 2 were given
+  ok   new(1): an argument where none is taken -- REFUSED stzenginetracenew: takes 0 arguments, and 1 was given
+  ok   after a refusal the library answers: is_valid(the W3C example) = 1
+  (scene wall time: 269 ms)
+
+tracectx guard: 89 passed, 0 failed, 0 not run, of 89 assertions
+ALL GREEN: 89 of 89

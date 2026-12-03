@@ -3,15 +3,92 @@
 version = 4
 
 [[package]]
+name = "stz_adverb"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_bridgegen"
 version = "0.1.0"
+
+[[package]]
+name = "stz_cache"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
 
 [[package]]
 name = "stz_cbuild"
 version = "0.1.0"
 
 [[package]]
+name = "stz_ccode"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_codec"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_constraint"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_deepops"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_embed"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_gridnav"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_histcore"
+version = "0.1.0"
+
+[[package]]
 name = "stz_histogram"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_histcore",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_namedvars"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -20,6 +97,22 @@ dependencies = [
 
 [[package]]
 name = "stz_numtheory"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_pattern"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_reactive"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -36,11 +129,83 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_relations"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_seam"
 version = "0.1.0"
 
 [[package]]
+name = "stz_sectmerge"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_solver"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_statemachine"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_stream"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_tcp"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_timeline"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_tracectx"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_validator"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_watch"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",

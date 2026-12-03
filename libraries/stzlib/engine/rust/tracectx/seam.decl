@@ -1,0 +1,12 @@
+# stz_tracectx -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_tracectx.zig's Reg table. A traceparent header crosses as bytes, as the Zig bridge reads
+# it; a text that is no header answers 0, -1 or an empty text, as in Zig. new and child's `?`: the system's random
+# generator failing is refused.
+#
+# name                              function                                                    answer
+stzenginetracenew                   tracectx::new()                                             -> bytes?
+stzenginetracechild                 tracectx::child(bytes)                                      -> bytes?
+stzenginetraceisvalid               tracectx::is_valid(bytes)                                   -> i32
+stzenginetraceid                    tracectx::trace_id(bytes)                                   -> bytes
+stzenginetracespanid                tracectx::span_id(bytes)                                    -> bytes
+stzenginetracesampled               tracectx::sampled(bytes)                                    -> i32

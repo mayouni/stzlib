@@ -1,0 +1,131 @@
+timeline guard -- library: <rust-target>/release/stz_timeline.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginetimelineclear answers nothing
+  ok   stzenginetimelineaddevent answers the first slot, 0
+  ok   stzenginetimelineeventcount answers 1
+  ok   stzenginetimelineeventlabel answers seam
+  ok   stzenginetimelineeventtime answers 1000
+  ok   stzenginetimelineeventsbetween answers 1
+  ok   stzenginetimelineeventssorted answers 1
+  ok   stzenginetimelineduration answers 0
+  ok   stzenginetimelineremove answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 1. events: add, count, label, time --
+  ok   event_count = 0 after clear
+  ok   add_event(start, 1000) = 0
+  ok   add_event(middle, 2000) = 1
+  ok   add_event(end, 3000) = 2
+  ok     event_count = 3
+  ok     event_label(0) = start
+  ok     event_label(1) = middle
+  ok     event_label(2) = end
+  ok     event_time(1) = 2000
+  ok   event_label(3) = empty: no event there
+  ok   event_time(3) = 0
+  ok   event_label(-1) = empty
+  ok   event_time(-1) = 0
+  ok   event_label(256) = empty: past the store
+  ok   event_time(256) = 0
+  ok   add_event(ts, 42000) = 3
+  ok     event_time(3) = 42000
+  ok   add_event(neg, -500) = 4: a time before 0
+  ok     event_time(4) = -500
+  ok   add_event(epoch, 1733200000000) = 5: epoch ms
+  ok     event_time(5) = 1733200000000
+  ok   the same label again: add_event(start, 5) = 6
+  ok     event_count = 7
+  ok   add_event of a UTF-8 label, caf e-acute = 7
+  ok     event_label(7) answers its 5 bytes
+  (scene wall time: 0 ms)
+
+-- Scene 2. events_between and events_sorted --
+  ok   events_between(150, 350) = 2
+  ok   events_between(350, 150) = 2: the ends in either order
+  ok   events_between(100, 400) = 4: both ends included
+  ok   events_between(100, 100) = 1
+  ok   events_between(401, 500) = 0
+  ok   events_between(the smallest i64, 2^62) = 4
+  ok   events_sorted = 4
+  ok   with b removed, events_between(100, 400) = 3
+  ok     events_sorted = 3
+  ok   events_sorted of an empty store = 0
+  ok   events_between(0, 0) of an empty store = 0
+  ok   events_sorted of three events added unsorted = 3
+  ok     the sort moves no event: event_label(0) = c
+  ok     event_time(1) = 100
+  ok     events_between(150, 250) = 1
+  (scene wall time: 0 ms)
+
+-- Scene 3. duration, remove and clear --
+  ok   add_event(x, 1000) = 0
+  ok   add_event(y, 3500) = 1
+  ok   duration(0, 1) = 2500
+  ok   duration(1, 0) = 2500: the absolute difference
+  ok   duration(0, 0) = 0
+  ok   duration(0, 2) = 0: no event at 2
+  ok   duration(-1, 0) = 0
+  ok   duration(0, 256) = 0
+  ok   remove(0) answers nothing
+  ok     event_count = 1
+  ok     event_label(0) = empty
+  ok     duration(0, 1) = 0: the removed event is gone
+  ok   remove(0) a second time answers nothing
+  ok     event_count stays 1
+  ok   remove(-1) answers nothing
+  ok   remove(256) answers nothing
+  ok     event_count stays 1
+  ok   add_event(z, -1500) fills the freed slot 0
+  ok     event_count = 2
+  ok     duration(0, 1) = 5000: from -1500 to 3500
+  ok   clear answers nothing
+  ok     event_count = 0
+  ok     event_label(1) = empty
+  ok     add_event after clear takes slot 0
+  (scene wall time: 0 ms)
+
+-- Scene 4. the store's size: 256 events --
+  ok   256 events take slots 0 to 255
+  ok     a 257th answers -1
+  ok     event_count = 256
+  ok     events_sorted = 256
+  ok     events_between(10, 1000) = 100
+  ok     event_label(255) = e256
+  ok     duration(0, 255) = 2550
+  (scene wall time: 0 ms)
+
+-- Scene 5. labels kept whole, times exact --
+  ok   add_event with a label of 200 bytes = 0
+  ok     event_label(0) answers it whole: 200 bytes
+  ok   add_event(exact, 2^53 + 1) = 1
+  ok     event_time(1) = 2^53 + 1, exactly
+  ok     events_between(2^53 + 1, 2^53 + 1) = 1
+  ok     events_between(2^53, 2^53) = 0
+  ok     duration(0, 1) = 2^53: from 1 to 2^53 + 1
+  (scene wall time: 0 ms)
+
+-- Scene 6. the input rule, and the answers an i64 cannot hold --
+  ok   add_event(42, 1): a number where a label is wanted -- REFUSED stzenginetimelineaddevent: argument 1 is a number where a text is wanted
+  ok   add_event(a, 2.5): a fraction is no i64 -- REFUSED stzenginetimelineaddevent: argument 2 is 2.5, which is no whole number
+  ok   add_event(a, 9300000000000000000.0f): past the largest i64 -- REFUSED stzenginetimelineaddevent: argument 2 is 9300000000000000000, outside the range of a 64-bit integer
+  ok   add_event(a, NaN) -- REFUSED stzenginetimelineaddevent: argument 2 is NaN, outside the range of a 64-bit integer
+  ok   add_event(a, infinity) -- REFUSED stzenginetimelineaddevent: argument 2 is inf, outside the range of a 64-bit integer
+  ok   add_event(a, "100"): a text where a time is wanted -- REFUSED stzenginetimelineaddevent: argument 2 is a text where a number is wanted
+  ok   event_label(3000000000): past the largest i32 -- REFUSED stzenginetimelineeventlabel: argument 1 is 3000000000, outside the range of a 32-bit integer
+  ok   event_time(1.5): a fraction is no index -- REFUSED stzenginetimelineeventtime: argument 1 is 1.5, which is no whole number
+  ok   duration(0, -2147483649): below the smallest i32 -- REFUSED stzenginetimelineduration: argument 2 is -2147483649, outside the range of a 32-bit integer
+  ok   remove("a"): a label where an index is wanted -- REFUSED stzenginetimelineremove: argument 1 is a text where a number is wanted
+  ok     a refused remove removes nothing: event_count = 1
+  ok   add_event(a): one argument missing -- REFUSED stzenginetimelineaddevent: takes 2 arguments, and 1 was given
+  ok   add_event(a, 1, 2): one argument too many -- REFUSED stzenginetimelineaddevent: takes 2 arguments, and 3 were given
+  ok   a refused add_event adds nothing: event_count = 1
+  ok   the largest i64 is kept: event_time = 9223372036854775807
+  ok   events_between(the smallest i64, the largest) counts both events: 2
+  ok   duration from -(2^63 - 1) to 0 = 2^63 - 1, the largest i64
+  ok   duration from the smallest i64 to the largest: the answer passes the largest i64 -- REFUSED stzenginetimelineduration: the duration from -9223372036854775808 to 9223372036854775807 passes the largest 64-bit integer
+  ok   duration from 0 to the smallest i64: the answer, 2^63, passes the largest i64 -- REFUSED stzenginetimelineduration: the duration from 0 to -9223372036854775808 passes the largest 64-bit integer
+  (scene wall time: 369 ms)
+
+timeline guard: 106 passed, 0 failed, 0 not run, of 106 assertions
+ALL GREEN: 106 of 106

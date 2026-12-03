@@ -1,0 +1,15 @@
+# stz_statemachine -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_statemachine.zig's Reg table. A machine is named by its slot in the one table of the
+# process (0 to 15), an i32, as the Zig bridge reads it; names are bytes, compared exactly.
+#
+# name                              function                                                    answer
+stzenginefsmcreate                  statemachine::create(bytes)                                 -> i32
+stzenginefsmaddstate                statemachine::add_state(i32, bytes)                         -> i32
+stzenginefsmaddtransition           statemachine::add_transition(i32, bytes, bytes, bytes)      -> i32
+stzenginefsmsetstate                statemachine::set_state(i32, bytes)                         -> i32
+stzenginefsmsend                    statemachine::send(i32, bytes)                              -> i32
+stzenginefsmcurrentstate            statemachine::current_state(i32)                            -> bytes
+stzenginefsmstatecount              statemachine::state_count(i32)                              -> i32
+stzenginefsmtransitioncount         statemachine::transition_count(i32)                         -> i32
+stzenginefsmdestroy                 statemachine::destroy(i32)                                  -> i32
+stzenginefsmclear                   statemachine::clear()                                       -> none
