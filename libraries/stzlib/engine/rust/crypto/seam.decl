@@ -1,0 +1,66 @@
+# stz_crypto -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_crypto.zig's Reg table. A secret cell crosses as a handle; the null handle 0 (and Haro's
+# empty value) is "no secret", which the Zig bridge answers with "", 0 or 0, so the natives take it as Zig does. Every
+# text argument is `bytes`: the Zig reads them as bytes (gs/gss), and a key, a blob or an XML document is not checked
+# for UTF-8 there.
+#
+# name                               function                                                                   answer
+stzenginesecretcompareratio          secret::compare_ratio(nullable<secret::Cell>, bytes, bytes, usize, usize, finite) -> f64
+stzenginesecrethold                  secret::hold(bytes)                                                        -> handle<secret::Cell>?
+stzenginesecretholdenv               secret::hold_env(bytes)                                                    -> handle<secret::Cell>?
+stzenginesecretholdfile              secret::hold_file(bytes)                                                   -> handle<secret::Cell>?
+stzenginesecretholdrandomhex         secret::hold_random_hex(usize)                                             -> handle<secret::Cell>?
+stzenginesecretreveal                secret::reveal(nullable<secret::Cell>)                                     -> bytes
+stzenginesecretsize                  secret::size(nullable<secret::Cell>)                                       -> usize
+stzenginesecretequals                secret::equals(nullable<secret::Cell>, bytes)                              -> i32
+stzenginesecureequals                secret::secure_equals(bytes, bytes)                                        -> i32
+# a released secret's id answers 0 here instead of being refused: written by hand
+stzenginesecretislocked              native::secret_is_locked!
+stzenginesecretrelease               secret::release(release<secret::Cell>)                                     -> usize
+stzenginesecretlastresiduebefore     secret::last_residue_before()                                              -> usize
+stzenginesecretlastresidueafter      secret::last_residue_after()                                               -> usize
+stzenginesecretlive                  secret::live()                                                             -> usize
+stzenginecryptosha256                crypto::sha256(bytes)                                                      -> bytes
+stzenginecryptohmacsha256            crypto::hmac_sha256(bytes, bytes)                                          -> bytes
+stzenginecryptomd5                   crypto::md5(bytes)                                                         -> bytes
+stzenginecryptocrc32                 crypto::crc32(bytes)                                                       -> u32
+stzenginecryptofnv32                 crypto::fnv32(bytes)                                                       -> u32
+stzenginecryptofnv64                 crypto::fnv64(bytes)                                                       -> f64
+stzenginecryptoconstequal            crypto::const_equal(bytes, bytes)                                          -> i32
+stzenginecryptopbkdf2                crypto::pbkdf2(bytes, bytes, u32, usize)                                   -> bytes
+stzenginecryptoargon2idhash          crypto::argon2id_hash(bytes)                                               -> bytes
+stzenginecryptoargon2idverify        crypto::argon2id_verify(bytes, bytes)                                      -> i32
+stzenginecryptoseal                  crypto::seal(bytes, bytes, bytes)                                          -> bytes?
+stzenginecryptohexencode             crypto::hex_encode(bytes)                                                  -> bytes
+stzenginecryptohexdecode             crypto::hex_decode(bytes)                                                  -> bytes?
+stzenginecryptoopen                  crypto::open(bytes, bytes, bytes)                                          -> bytes?
+stzenginecryptorandomhex             crypto::random_hex(usize)                                                  -> bytes
+stzenginecryptototp                  crypto::totp(bytes, u64, u32, u32)                                         -> bytes
+stzenginecryptoverifyes256           crypto::verify_es256(bytes, bytes, bytes, bytes)                           -> i32
+stzenginecryptoverifyrs256           crypto::verify_rs256(bytes, bytes, bytes, bytes)                           -> i32
+stzenginecryptob64urldecode          crypto::b64url_decode(bytes)                                               -> bytes
+stzenginecryptoes256keypair          crypto::es256_keypair(bytes)                                               -> bytes
+stzenginecryptosignes256             crypto::sign_es256(bytes, bytes)                                           -> bytes
+stzenginewebauthnparseattestation    webauthn::parse_attestation(bytes)                                         -> bytes
+stzenginewebauthnverify              webauthn::verify(bytes, bytes, bytes, bytes, bytes, bytes)                 -> i32
+stzenginewebauthnparseauthdata       webauthn::parse_authdata(bytes)                                            -> bytes
+stzenginewebauthnmakecredential      webauthn::make_credential(bytes, bytes)                                    -> bytes
+stzenginewebauthnmakeassertion       webauthn::make_assertion(bytes, bytes, bytes, u32)                         -> bytes
+stzenginesamlverify                  xmldsig::saml_verify(bytes, bytes, bytes, bytes)                           -> bytes
+stzenginesamlsign                    xmldsig::saml_sign(bytes, bytes)                                           -> bytes
+stzenginecertificatekey              x509::certificate_key(bytes)                                               -> bytes
+stzenginecertificatefingerprint      x509::certificate_fingerprint(bytes)                                       -> bytes
+stzenginecertificatedescribe         x509::certificate_describe(bytes)                                          -> bytes
+stzenginesamlmetadata                xmldsig::saml_metadata(bytes)                                              -> bytes
+stzenginersakeypair                  x509::rsa_keypair(u32)                                                     -> bytes
+stzenginersapublickey                x509::rsa_public_key(bytes)                                                -> bytes
+stzenginersasign                     x509::rsa_sign(bytes, bytes)                                               -> bytes
+stzenginesamlsignrsa                 xmldsig::saml_sign_rsa(bytes, bytes)                                       -> bytes
+stzenginexmlvalid                    xml::valid(bytes)                                                          -> i32
+stzenginexmlroot                     xml::root(bytes)                                                           -> bytes
+stzenginexmltext                     xml::text(bytes, bytes)                                                    -> bytes
+stzenginexmlattr                     xml::attr(bytes, bytes, bytes)                                             -> bytes
+stzenginexmlnamespace                xml::namespace(bytes, bytes)                                               -> bytes
+stzenginexmlcount                    xml::count(bytes, bytes)                                                   -> i64
+stzenginexmlchildren                 xml::children(bytes, bytes)                                                -> bytes
+stzenginexmlpretty                   xml::pretty(bytes)                                                         -> bytes

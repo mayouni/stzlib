@@ -1,0 +1,18 @@
+# stz_compress -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_compress.zig's Reg table: the ZIP container first, then the checksums and codecs.
+# Paths, names, sizes and data cross as texts of bytes; a failed zip call answers "", -1 or 0 and keeps its reason
+# for stzengineziplasterror, as the Zig does. The append flag is a whole number, any value but 0 meaning append.
+#
+# name                               function                                            answer
+stzenginezipnames                    zip::names(bytes)                                   -> bytes
+stzenginezipread                     zip::read(bytes, bytes)                             -> bytes
+stzenginezipcrc                      zip::crc(bytes, bytes)                              -> i64
+stzenginezipwrite                    zip::write(bytes, bytes, bytes, bytes, i64)         -> i64
+stzenginezipextractall               zip::extract_all(bytes, bytes)                      -> i64
+stzengineziplasterror                zip::last_error()                                   -> bytes
+stzenginecompresscrc32               compress::crc32(bytes)                              -> u32
+stzenginecompressadler32             compress::adler32(bytes)                            -> u32
+stzenginecompressrleencode           compress::rle_encode(bytes)                         -> bytes
+stzenginecompressrledecode           compress::rle_decode(bytes)                         -> bytes
+stzenginecompresssimple              compress::simple(bytes)                             -> bytes
+stzenginecompresssimpledecompress    compress::simple_decompress(bytes)                  -> bytes

@@ -1,0 +1,354 @@
+crypto guard -- library: <shared-engine>/zig-out/bin/stz_crypto.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginesecretcompareratio answers a ratio above 0
+  ok   stzenginesecrethold answers a handle above 0
+  ok   stzenginesecretholdenv answers a handle above 0
+  ok   stzenginesecretholdfile answers a handle above 0
+  ok   stzenginesecretholdrandomhex answers a handle above 0
+  ok   stzenginesecretreveal answers invented-value
+  ok   stzenginesecretsize answers 14
+  ok   stzenginesecretequals answers 1 for the same value
+  ok   stzenginesecureequals answers 1 for equal texts
+  ok   stzenginesecretislocked answers 1: the cell is locked in RAM
+  ok   stzenginesecretrelease answers 0: nothing non-zero after the wipe
+  ok   stzenginesecretlastresiduebefore answers 14
+  ok   stzenginesecretlastresidueafter answers 0
+  ok   stzenginesecretlive answers 4: four cells held
+  ok   stzenginecryptosha256 answers SHA-256(abc) (FIPS 180-2)
+  ok   stzenginecryptohmacsha256 answers RFC 4231 case 2
+  ok   stzenginecryptomd5 answers MD5(abc) (RFC 1321)
+  ok   stzenginecryptocrc32 answers the check value of 123456789: 0xCBF43926
+  ok   stzenginecryptofnv32 answers FNV-1a(a) = 0xe40c292c
+  ok   stzenginecryptofnv64 answers the FNV-1a 64 offset basis for an empty text, as a double
+  ok   stzenginecryptoconstequal answers 1 for equal texts
+  ok   stzenginecryptopbkdf2 answers the first 16 bytes of RFC 7914's first vector
+  ok   stzenginecryptoargon2idhash answers a PHC string with OWASP's parameters
+  ok   stzenginecryptoargon2idverify answers 1 for the reference vector
+  ok   stzenginecryptoseal answers a blob of (14 + 40) * 2 hex characters
+  ok   stzenginecryptohexencode answers 6869 for hi
+  ok   stzenginecryptohexdecode answers hi for 6869
+  ok   stzenginecryptoopen opens the XChaCha20-Poly1305 draft vector
+  ok   stzenginecryptorandomhex answers 32 hex characters for 16 bytes
+  ok   stzenginecryptototp answers RFC 6238's SHA-1 code at T=59: 94287082
+  ok   stzenginecryptoverifyes256 answers 1 for RFC 7515 A.3
+  ok   stzenginecryptoverifyrs256 answers 1 for crypto.zig's OpenSSL vector
+  ok   stzenginecryptob64urldecode reads a JWT payload
+  ok   stzenginecryptoes256keypair answers keypair(seed)
+  ok   stzenginecryptosignes256 answers the deterministic signature
+  ok   stzenginewebauthnparseattestation reads the virtual credential
+  ok   stzenginewebauthnverify answers 1 for the virtual assertion
+  ok   stzenginewebauthnparseauthdata answers flags|count = 5|7
+  ok   stzenginewebauthnmakecredential answers the credential of the seed
+  ok   stzenginewebauthnmakeassertion answers the assertion with count 7
+  ok   stzenginesamlverify reads the claims of xmldsig.zig's signed assertion
+  ok   stzenginesamlsign answers the ES256-signed assertion
+  ok   stzenginecertificatekey answers ISRG Root X1's RSA key
+  ok   stzenginecertificatefingerprint answers ISRG Root X1's published fingerprint
+  ok   stzenginecertificatedescribe answers ISRG Root X1's subject and validity
+  ok   stzenginesamlmetadata answers entityID|redirect endpoint|signing certificate
+  ok   stzenginersakeypair answers a record that begins with a PEM
+  ok   stzenginersapublickey answers the record's n|e
+  ok   stzenginersasign answers a 2048-bit signature: 342 base64url characters
+  ok   stzenginesamlsignrsa answers an assertion signed rsa-sha256
+  ok   stzenginexmlvalid answers 1 for xml.zig's SAMPLE
+  ok   stzenginexmlroot answers library
+  ok   stzenginexmltext answers Dune for library/book/title
+  ok   stzenginexmlattr answers 2 for the second book's isbn
+  ok   stzenginexmlnamespace answers urn:lib
+  ok   stzenginexmlcount answers 2 books
+  ok   stzenginexmlchildren answers title and year, one per line
+  ok   stzenginexmlpretty answers the indented tree
+  (scene wall time: 613 ms)
+
+-- Scene 1. digests, checksums, constant-time equality, hex --
+  ok   sha256 of the empty text (FIPS 180-2)
+  ok   sha256 of the 448-bit message (FIPS 180-2)
+  ok   sha256 of hello (crypto.zig's test)
+  ok   md5 of the empty text (RFC 1321)
+  ok   md5 of message digest (RFC 1321)
+  ok   md5 of hello (crypto.zig's test)
+  ok   hmac-sha256, RFC 4231 case 1 (key 20 x 0b)
+  ok   hmac-sha256 of an empty message under an empty key
+  ok   crc32 of the empty text = 0
+  ok   crc32 of hello = 0x3610a686 (crypto.zig's test)
+  ok   fnv32 of the empty text = the offset basis 0x811c9dc5
+  ok   fnv32 of foobar = 0xbf9cf968
+  ok   fnv64 of a = 0xaf63dc4c8601ec8c, as a double
+  ok   fnv64 of foobar = 0x85944171f73967e8, as a double
+  ok   constequal(abc, abd) = 0
+  ok   constequal(abc, abcd) = 0: lengths differ
+  ok   constequal of two empty texts = 1
+  ok   hexencode of h i NUL 0xFF = 686900ff
+  ok   hexencode of the empty text is empty
+  ok   hexdecode reads upper case: 686900FF round-trips to 686900ff
+  ok   hexdecode of the empty text is empty
+  (scene wall time: 0 ms)
+
+-- Scene 2. keys from passwords: PBKDF2 and Argon2 --
+  ok   pbkdf2(passwd, salt, 1, 64): RFC 7914 section 11, first vector
+  ok   pbkdf2(Password, NaCl, 80000, 64): RFC 7914 section 11, second vector
+  ok   pbkdf2 of 0 bytes answers an empty text
+  ok   pbkdf2 of 65 bytes answers an empty text (64 at most)
+  ok   pbkdf2 of 0 rounds answers an empty text
+  ok   argon2id hash: $argon2id$v=19$m=19456,t=2,p=1$ then salt and hash
+  ok   argon2id hash: 118 characters (a 32-byte salt and a 32-byte hash, base64 unpadded)
+  ok   argon2id hash verifies with its password
+  ok   argon2id hash does not verify another password
+  ok   two hashes of one password differ (random salts)
+  ok   argon2id reference vector verifies
+  ok   argon2i reference vector verifies (the variant the string names)
+  ok   argon2d reference vector verifies
+  ok   argon2id reference vector, another password: 0
+  ok   a variant Argon2 does not have, argon2x: 0 (strVerify fails the verification)
+  ok   salt:hash is not a PHC string: -1
+  ok   version 16 is not Argon2 version 0x13: -1
+  ok   a salt of 4 bytes is too short: -1
+  ok   a string with no hash: -1
+  (scene wall time: 133 ms)
+
+-- Scene 3. one-time codes (HOTP/TOTP) --
+  ok   SHA-1,   T=59:          94287082
+  ok   SHA-256, T=59:          46119246
+  ok   SHA-1,   T=1111111109:  07081804
+  ok   SHA-256, T=1111111109:  68084774
+  ok   SHA-1,   T=1111111111:  14050471
+  ok   SHA-256, T=1111111111:  67062674
+  ok   SHA-1,   T=1234567890:  89005924
+  ok   SHA-256, T=1234567890:  91819424
+  ok   SHA-1,   T=2000000000:  69279037
+  ok   SHA-256, T=2000000000:  90698825
+  ok   SHA-1,   T=20000000000: 65353130
+  ok   SHA-256, T=20000000000: 77737706
+  ok   SHA-1, T=59, 6 digits (the authenticator default): 287082
+  ok   an odd-length key answers an empty text
+  ok   a key that is not hex answers an empty text
+  ok   0 digits answers an empty text
+  ok   10 digits answers an empty text (9 at most)
+  ok   a key of 258 hex characters answers an empty text (256 at most)
+  (scene wall time: 0 ms)
+
+-- Scene 4. sealing with XChaCha20-Poly1305 --
+  ok   open: draft-irtf-cfrg-xchacha-03 A.3.1
+  ok   open reads a blob in upper-case hex
+  ok   seal: nonce(24) + 14 bytes + tag(16), as hex: 108 characters
+  ok   the sealed blob opens to the plaintext
+  ok   two seals of one plaintext differ (random nonces)
+  ok   seal of an empty text: 80 characters
+  ok   and it opens to the empty text
+  ok   open under another key is refused -- REFUSED open: refused -- wrong key, or the sealed data was altered
+  ok   open with another aad is refused -- REFUSED open: refused -- wrong key, or the sealed data was altered
+  ok   open of a blob with one byte altered is refused -- REFUSED open: refused -- wrong key, or the sealed data was altered
+  ok   open with a key of 5 characters is refused -- REFUSED open: the key must be 64 hex characters (32 bytes)
+  ok   open of zz, too short to be a blob, is refused -- REFUSED open: not a sealed blob
+  ok   open of a blob of odd length is refused -- REFUSED open: not a sealed blob
+  ok   open of 80 characters that are not hex is refused -- REFUSED open: not a sealed blob
+  ok   seal with a key of 5 characters is refused -- REFUSED seal: the key must be 64 hex characters (32 bytes) -- see StzNewSealKey()
+  (scene wall time: 181 ms)
+
+-- Scene 5. random hex --
+  ok   16 random bytes are 32 hex characters
+  ok   they are lowercase hex
+  ok   two draws differ
+  ok   64 random bytes are 128 hex characters
+  ok   0 bytes answers an empty text
+  ok   65 bytes answers an empty text (64 at most)
+  (scene wall time: 0 ms)
+
+-- Scene 6. JWS: ES256 and RS256 verification, base64url, ES256 keys and signatures --
+  ok   ES256, RFC 7515 A.3: 1
+  ok   ES256, RFC 7515 A.3 with the signing input's last character altered: 0
+  ok   ES256, crypto.zig's OpenSSL vector: 1
+  ok   ES256, its payload altered: 0
+  ok   ES256, a signature of the right shape but wrong: 0
+  ok   ES256, a signature that is not base64url: -1
+  ok   ES256, coordinates of 3 bytes: -1
+  ok   ES256, a signature of 63 bytes: 0
+  ok   ES256, x and y swapped, a point off the curve: -1
+  ok   RS256, crypto.zig's OpenSSL vector (2048 bits): 1
+  ok   RS256, its payload altered: 0
+  ok   RS256, a signature of 255 bytes for a modulus of 256: 0
+  ok   RS256, an even exponent (AAAA, 0): -1
+  ok   b64urldecode of a JWT payload
+  ok   b64urldecode tolerates trailing =
+  ok   b64urldecode of the empty text is empty
+  ok   b64urldecode of !! answers an empty text
+  ok   es256keypair(seed) = d|x|y, by hand
+  ok   es256keypair(seed) again: the same key
+  ok   es256keypair(seed2) = d|x|y, by hand
+  ok   es256keypair of no seed: d|x|y, three fields of 43 characters
+  ok   two keys of no seed differ
+  ok   es256keypair of a seed that is not 64 hex characters: empty
+  ok   signes256(msg, d): the deterministic signature, by hand
+  ok   that signature verifies against x and y
+  ok   signes256 with a d of 3 bytes: empty
+  ok   signes256 with d = n, the order of P-256: empty
+  (scene wall time: 7 ms)
+
+-- Scene 7. WebAuthn: the virtual authenticator, attestation, assertion --
+  ok   makecredential(example.com, seed) = attObj|d|credId, by hand
+  ok   parseattestation = credId|EC|x|y|0|69 (flags UP, UV, AT)
+  ok   the credential's key is keypair(seed)'s
+  ok   makeassertion(example.com, clientData, d, 7) = authData|sig, by hand
+  ok   parseauthdata = 5|7 (UP, UV; the count asked for)
+  ok   verify the assertion: 1
+  ok   verify with another clientData (challenge XXX): 0
+  ok   verify with the signature as DER, as a hardware key emits it: 1
+  ok   verify against another key (seed2's): 0
+  ok   verify with the key type OKP: -1
+  ok   parseattestation of an RSA COSE key = credId|RSA|n|e|3|65
+  ok   makecredential with no seed: its attestation parses, an EC key
+  ok   parseattestation of !!! answers an empty text
+  ok   parseauthdata of 3 bytes answers an empty text
+  ok   makeassertion with a d of 3 bytes answers an empty text
+  (scene wall time: 4 ms)
+
+-- Scene 8. XML: well-formedness, paths, namespaces, decoding, pretty print --
+  ok   valid(SAMPLE) = 1
+  ok   valid(<broken>) = 0
+  ok   a DOCTYPE is refused: valid = 0
+  ok   an ENTITY declaration is refused: valid = 0
+  ok   root(SAMPLE) = library
+  ok   root of a broken document is empty
+  ok   text library/book/title = Dune
+  ok   text library/book[2]/title = Ubik
+  ok   text //year = 1965
+  ok   text //year[2] = 1969
+  ok   text of a missing path is empty
+  ok   attr isbn of library/book[2] = 2
+  ok   attr name of library = City
+  ok   a missing attribute is empty
+  ok   namespace of library/book[2] = urn:lib
+  ok   count library/book = 2
+  ok   count //book = 2
+  ok   count library/book[2] = 1: an index asks about one element
+  ok   count library/book[9] = 0
+  ok   count //title[9] = 0
+  ok   count library/nope = 0
+  ok   count library = 1
+  ok   count in a broken document = -1
+  ok   children of library/book: title, year
+  ok   children of the empty path (the root): book, book
+  ok   text comes back decoded: Tom & Jerry <fun>
+  ok   an attribute comes back decoded: x & y
+  ok   a numeric reference &#233; decodes to e-acute in UTF-8
+  ok   pretty(SAMPLE): the indented tree
+  ok   a prefixed root's namespace: urn:A
+  ok   an unprefixed child takes the default namespace: urn:D
+  ok   paths match local names: Root/Kid = hello
+  (scene wall time: 0 ms)
+
+-- Scene 9. SAML: verifying, signing, wrapping, metadata --
+  ok   verify xmldsig.zig's signed assertion: the claims
+  ok   verify it with one NameID altered: the digest does not match
+  ok   verify the wrapping attack: the claims of the signed assertion only
+  ok     and the attacker's identity is nowhere in the answer
+  ok   verify with the key type OKP: unsupported key type
+  ok   verify against another RSA key: the signature does not verify
+  ok   verify <a>: not well-formed
+  ok   verify a document with no signature
+  ok   sign the unsigned assertion with keypair(seed)'s d: by hand
+  ok   our own verification reads its claims
+  ok   bob promoted to eve after signing: the digest does not match
+  ok   sign a document that is not an Assertion: empty
+  ok   sign with a d of 3 bytes: empty
+  ok   metadata: entityID|the redirect endpoint|the signing certificate, unwrapped
+  ok   metadata with no entityID: empty
+  ok   metadata that is not XML: empty
+  (scene wall time: 2 ms)
+
+-- Scene 10. X.509 certificates: key, fingerprint, description --
+  ok   ISRG Root X1: RSA|n|e
+  ok   ISRG Root X1: the published SHA-256 fingerprint
+  ok   ISRG Root X1: subject|notBefore|notAfter
+  ok   ISRG Root X1 as PEM: the same fingerprint
+  ok   Amazon Root CA 3 (P-256): EC|x|y
+  ok   Amazon Root CA 3: subject|notBefore|notAfter
+  ok   Amazon Root CA 3: its SHA-256 fingerprint
+  ok   ISRG Root X2 is P-384, which ES256 does not read: key empty
+  ok   ISRG Root X2: subject|notBefore|notAfter
+  ok   abc is no certificate: key empty
+  ok   abc: fingerprint empty
+  ok   abc: description empty
+  ok   AAAA decodes but is no certificate: key empty
+  (scene wall time: 0 ms)
+
+-- Scene 11. RSA keys and RS256 signing --
+  ok   the record begins with a PEM
+  ok   e is 65537: AQAB
+  ok   n is 256 bytes (2048 bits)
+  ok   rsapublickey(pem) = n|e
+  ok   rsasign: 342 base64url characters
+  ok   our RS256 verifier accepts it
+  ok   and refuses it for another message
+  ok   RSASSA-PKCS1-v1_5 is deterministic: a second signature is the same
+  ok   samlsignrsa, then our own verification reads the claims
+  ok   rsakeypair(1024): empty (2048 to 4096 bits)
+  ok   rsakeypair(8192): empty
+  ok   rsasign with a text that is not a PEM: empty
+  ok   rsapublickey of nope: empty
+  (scene wall time: 13 ms)
+
+-- Scene 12. secret cells --
+  ok   hold: one more live cell
+  ok   reveal = invented-value
+  ok   size = 14
+  ok   equals the same value: 1
+  ok   equals one byte changed: 0
+  ok   equals a longer text: 0
+  ok   equals a shorter text: 0
+  ok   the cell is locked in RAM: 1
+  ok   release: 0 bytes non-zero after the wipe
+  ok     and 14 before it
+  ok     and 0 after it
+  ok     and one live cell fewer
+  ok   a released secret is not locked: 0
+  ok   holdrandomhex(32): 64 characters
+  ok     lowercase hex
+  ok     and two such cells differ
+  ok   holdenv holds the variable's value
+  ok   holdenv of an unset variable holds the empty text: size 0
+  ok   holdfile holds the file, spaces and the line end trimmed
+  ok   secureequals(a, a) = 1
+  ok   secureequals(a, b) = 0
+  ok   secureequals(a, aa) = 0
+  ok   compareratio over 5 rounds of 10,000: a ratio above 0
+  ok   compareratio of 0 rounds: 0
+  ok   compareratio of the null handle 0: 0
+  ok   reveal of the null handle 0: empty
+  ok   size of the null handle 0: 0
+  ok   equals of the null handle 0: 0
+  ok   islocked of the null handle 0: 0
+  ok   release of the null handle 0: 0
+  (scene wall time: 1 ms)
+
+-- Scene 13. the input rule and the library's own refusals --
+  ok   reveal of a released secret -- REFUSED This secret was destroyed: a copy of it holds a handle that is no longer valid.
+  ok   size of 12345, a number that is no handle -- REFUSED This secret was destroyed: a copy of it holds a handle that is no longer valid.
+  FAIL reveal of abc, a text where a handle is wanted -- got ANSWER , wanted a refusal naming secret
+  ok   a second release of a released secret answers 0
+  ok   islocked of a released secret answers 0
+  ok   holdrandomhex(0): 1 to 1024 bytes -- REFUSED secret: random size must be 1..1024 bytes
+  ok   holdrandomhex(2000) -- REFUSED secret: random size must be 1..1024 bytes
+  FAIL holdrandomhex(2.5): a fraction -- got ANSWER 1, wanted a refusal naming secret
+  ok   holdfile of a file that does not exist -- REFUSED secret: the file source could not be read
+  FAIL compareratio with NaN for its flag -- got ANSWER 0, wanted a refusal naming secret
+  FAIL pbkdf2 with 1.5 rounds -- got ANSWER 372cc9815244c4a2b75955b1358cde090d9c122d1a7de302a904e04d35ba6b06, wanted a refusal naming crypto
+  FAIL pbkdf2 of -1 bytes -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming crypto
+  FAIL pbkdf2 with 5000000000 rounds: past the largest u32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming crypto
+  FAIL randomhex(2.5) -- got ANSWER 1ac2, wanted a refusal naming crypto
+  FAIL totp at counter -1 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming crypto
+  FAIL totp of 6.5 digits -- got ANSWER 287082, wanted a refusal naming crypto
+  FAIL rsakeypair(2048.5) -- got ANSWER -----BEGIN RSA PRIVATE KEY-----, wanted a refusal naming rsa
+  FAIL makeassertion with count -1 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming webauthn
+  FAIL sha256(42): a number where a text is wanted -- got ANSWER e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855, wanted a refusal naming crypto
+  FAIL sha256(): one argument missing -- got ANSWER e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855, wanted a refusal naming crypto
+  FAIL sha256(a, b): one argument too many -- got ANSWER ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb, wanted a refusal naming crypto
+  FAIL xmlcount(42, x): a number where a text is wanted -- got ANSWER -1, wanted a refusal naming xml
+  FAIL samlverify(1, 2, 3, 4) -- got ANSWER 0|the document is not well-formed XML (or declares a DOCTYPE/ENTITY, which is refused), wanted a refusal naming saml
+  ok   hexdecode(abc): an odd length -- REFUSED hex: odd length
+  ok   hexdecode(zz): not hexadecimal -- REFUSED hex: not hexadecimal
+  ok   after a refusal the library answers the next call: sha256(abc)
+  (scene wall time: 1312 ms)
+
+crypto guard: 293 passed, 16 failed, 0 not run, of 309 assertions

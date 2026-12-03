@@ -1,0 +1,74 @@
+polyglot guard -- library: <shared-engine>/zig-out/bin/stz_polyglot.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginepolyglotparse answers
+  ok   stzenginepolyglotparsepython answers
+  (scene wall time: 0 ms)
+
+-- Scene 1. Python --
+  ok   import os, sys as system / from a.b import c
+  ok   a class with a base and a metaclass, a method, two calls
+  ok   a function inside a function: no FUNC record, its calls are its own
+  ok   a class without bases
+  ok   a class with empty parentheses
+  ok   dotted bases, an async method, a chained call (outer call first)
+  ok   a decorator's call, the decorated function on line 2, a module-level call
+  ok   a call in a class body has no caller
+  ok   a call through a subscript has no callee name: no record
+  ok   a call in a call's arguments
+  ok   a call written inside a string is text, not a call
+  ok   a program of seven lines
+  ok   an empty source: empty
+  ok   a comment only: empty
+  ok   parse_python answers as parse(python, ...)
+  ok   py names Python too
+  (scene wall time: 1 ms)
+
+-- Scene 2. JavaScript --
+  ok   two imports, double and single quotes
+  ok   a class with a base, a constructor calling super (no record), a method with two calls
+  ok   a function; new is no call
+  ok   an arrow function under its variable's name
+  ok   an exported generator function
+  ok   an object's method: no owner class, no METHOD record
+  ok   a module-level call
+  ok   a named class expression
+  ok   a call through a subscript: no record
+  ok   a function inside a function: no FUNC record
+  ok   a program of twelve lines
+  ok   js names JavaScript too
+  ok   an empty source: empty
+  (scene wall time: 0 ms)
+
+-- Scene 3. the language names --
+  ok   ruby: unsupported
+  ok   the empty name: unsupported
+  ok   Python with a capital: unsupported, names are matched exactly
+  ok   an Arabic name (U+0644 063A 0629) comes back as its bytes
+  ok   parse_python of the empty source: empty
+  (scene wall time: 0 ms)
+
+-- Scene 4. UTF-8 subjects: names are the source's own bytes --
+  ok   Python: Latin names with accents, an Arabic string, an Arabic class on line 4
+  ok   JavaScript: Japanese names, Latin names with accents
+  ok   Python: a call after a 4-byte character on the same line
+  (scene wall time: 0 ms)
+
+-- Scene 5. an answer longer than 1 MiB is answered whole --
+  FAIL the answer is 1,200,015 bytes -- got [1048575], wanted [1200015]
+  FAIL   and it is the two records -- got [0], wanted [1]
+  (scene wall time: 11 ms)
+
+-- Scene 6. the input rule, and a deeply nested source --
+  FAIL parse(1, "x()"): a number is no language name -- got ANSWER ERROR|unsupported language: , wanted a refusal naming the function
+  FAIL parse(python, 5): a number is no source -- got ANSWER , wanted a refusal naming the function
+  FAIL parse(python): the source missing -- got ANSWER , wanted a refusal naming the function
+  FAIL parse(python, x(), 1): one argument too many -- got ANSWER CALL||x, wanted a refusal naming the function
+  FAIL parse_python(5): a number is no source -- got ANSWER , wanted a refusal naming the function
+  FAIL parse_python(): the source missing -- got ANSWER , wanted a refusal naming the function
+  FAIL parse_python(x(), 1): one argument too many -- got ANSWER CALL||x, wanted a refusal naming the function
+  FAIL x = 200,000 parentheses around g(): the answer CALL||g and its LF, 8 bytes -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 8
+  ok   after a refusal the library answers the next call: CALL||x
+  (scene wall time: 339 ms)
+
+polyglot guard: 40 passed, 10 failed, 0 not run, of 50 assertions

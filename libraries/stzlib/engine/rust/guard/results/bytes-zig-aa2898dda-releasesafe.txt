@@ -1,0 +1,203 @@
+bytes guard -- library: <shared-engine>/zig-out/bin/stz_bytes.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginebytesnew answers a handle above 0
+  ok   stzenginebytesfrom answers a handle above 0
+  ok   stzenginebytesdata answers
+  ok   stzenginebytessize answers
+  ok   stzenginebytesisempty answers
+  ok   stzenginebytesclear answers nothing
+  ok   stzenginebytesappend answers nothing
+  ok   stzenginebytesat answers
+  ok   stzenginebytesinsert answers nothing
+  ok   stzenginebytesremove answers nothing
+  ok   stzenginebytesleft answers
+  ok   stzenginebytesright answers
+  ok   stzenginebytesmid answers
+  ok   stzenginebytesfill answers nothing
+  ok   stzenginebytesreplace answers nothing
+  ok   stzenginebytesresize answers nothing
+  ok   stzenginebytestolower answers
+  ok   stzenginebytestoupper answers
+  ok   stzenginebytestobase64 answers
+  ok   stzenginebytesfrombase64 answers
+  ok   stzenginebytestohex answers
+  ok   stzenginebytesfromhex answers
+  ok   stzenginebytestopercent answers
+  ok   stzenginebytesfrompercent answers
+  ok   stzenginebytesfree answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 1. the test blocks of bytes.zig --
+  ok   lifecycle: size of hello = 5
+  ok   lifecycle: at(1) = 104 (h)
+  ok   base64: Hello World -> SGVsbG8gV29ybGQ=
+  ok   base64: from_base64 back = 1
+  ok     data = Hello World
+  ok     size = 11
+  ok   hex: AB -> 4142
+  ok   hex: from_hex(4142) = 1
+  ok     data = AB
+  ok   empty: is_empty = 1
+  ok   empty: size = 0
+  ok   empty: data is empty
+  ok   append abc: size = 3
+  ok     is_empty = 0
+  ok   clear: size 0, is_empty 1
+  ok   insert(2, b) into ac -> abc
+  ok     at(2) = 98 (b)
+  ok   remove(2, 2) from abcde -> ade
+  ok   left(hello, 3) = hel
+  ok   right(hello, 2) = lo
+  ok   mid(hello, 2, 3) = ell
+  ok   fill(255, 4): size = 4
+  ok     at(1) = 255
+  ok     hex = ffffffff
+  ok   resize(abc, 5): size = 5
+  ok     at(4) = 0
+  ok     hex = 6162630000
+  ok   resize(2) -> ab
+  ok   to_upper(Hello) = HELLO
+  ok   to_lower(Hello) = hello
+  ok   to_percent(a b&c) = a%20b%26c
+  ok   from_percent(a%20b%26c) = 1
+  ok     data = a b&c
+  ok   replace(2, 2, XY) in abcde -> aXYde
+  ok   at(0) = -1
+  ok   at(3) = -1
+  (scene wall time: 0 ms)
+
+-- Scene 2. the edges of each call --
+  ok   left(0) is empty
+  ok   left(-1) is empty: a negative count
+  ok   left(99) = hello
+  ok   right(-1) is empty
+  ok   right(99) = hello
+  ok   mid(0, 2) is empty: a position before 1
+  ok   mid(2, -1) is empty
+  ok   mid(6, 1) is empty: past the end
+  ok   mid(4, 99) = lo
+  ok   at(-5) = -1
+  ok   insert at 0 changes nothing
+  ok   insert at length + 1 appends -> abcd
+  ok   insert past length + 1 changes nothing
+  ok   insert of an empty text changes nothing
+  ok   remove at 0 changes nothing
+  ok   remove past the end changes nothing
+  ok   remove(3, 99) removes to the end -> ab
+  ok   append of an empty text changes nothing
+  ok   replace(1, 0, X) inserts -> Xab
+  ok   replace past the end changes nothing
+  ok   replace(2, 99, empty) removes to the end -> X
+  ok   resize(0) -> size 0
+  ok   fill(0, 3) -> hex 000000
+  ok   fill(66, 0) -> size 0
+  ok   to_upper moves a-z only
+  ok   to_lower moves A-Z only
+  ok   from_hex(00FFa0) = 1: either case
+  ok     to_hex = 00ffa0
+  ok     size = 3
+  ok     at(2) = 255
+  ok   to_percent(-_.~ /?) = -_.~%20%2F%3F
+  ok   from_percent(%41%4a%zz%4) = 1
+  ok     a % without two hex digits is kept -> AJ%zz%4
+  ok   from_percent of an empty text: 1, and size 0
+  ok   from_base64(abc) = 0: a length not a multiple of 4
+  ok   from_base64(ab!=) = 0: a character outside the alphabet
+  ok   from_base64(QR==) = 0: bits left after the last byte
+  ok   from_base64(Q===) = 0: too much padding
+  ok   from_base64 of an empty text = 0
+  ok     a failed from_base64 leaves the buffer: keep
+  ok   from_base64(QQ==) = 1
+  ok     data = A
+  ok   from_base64(QUI=) -> AB
+  ok   from_base64(QUJD) -> ABC
+  ok   from_hex of an empty text = 0
+  ok   from_hex(abc) = 0: an odd length
+  ok     both leave the buffer: ABC
+  ok   from_hex(zz) = 0
+  ok   to_base64 of a: YQ==
+  ok   to_base64 of ab: YWI=
+  ok   to_base64 of abc: YWJj
+  ok   an empty buffer: base64, hex, percent and data all empty
+  (scene wall time: 0 ms)
+
+-- Scene 3. the null handle 0 is no buffer --
+  ok   data(0) is empty
+  ok   size(0) = 0
+  ok   is_empty(0) = 1
+  ok   at(0, 1) = -1
+  ok   left(0, 1) is empty
+  ok   right(0, 1) is empty
+  ok   mid(0, 1, 1) is empty
+  ok   to_lower(0) is empty
+  ok   to_upper(0) is empty
+  ok   to_base64(0) is empty
+  ok   to_hex(0) is empty
+  ok   to_percent(0) is empty
+  ok   from_base64(0, QQ==) = 0
+  ok   from_hex(0, 41) = 0
+  ok   from_percent(0, a) = 0
+  ok   clear(0) answers nothing
+  ok   append(0, a) answers nothing
+  ok   insert(0, 1, a) answers nothing
+  ok   remove(0, 1, 1) answers nothing
+  ok   fill(0, 65, 1) answers nothing
+  ok   replace(0, 1, 1, a) answers nothing
+  ok   resize(0, 3) answers nothing
+  ok   free(0) answers nothing
+  ok   size of Haro's empty value = 0
+  ok   remove(0, 1, -1) answers nothing
+  ok   replace(0, 1, -1, a) answers nothing
+  ok   resize(0, -1) answers nothing
+  ok   fill(0, 65, -1) answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 4. 100000 bytes come back whole --
+  ok   size = 100000
+  ok   data is the 100000 bytes
+  ok   to_base64 has 133336 characters
+  ok   to_hex has 200000 characters
+  ok   to_upper has 100000 characters
+  ok   to_percent has 100000 characters
+  ok   mid(2, 99998) has 99998 characters
+  (scene wall time: 1 ms)
+
+-- Scene 5. two buffers are two --
+  ok   two buffers have two handles
+  ok   appending to one leaves the other: b
+  ok     and the one it went to: ax
+  (scene wall time: 0 ms)
+
+-- Scene 6. a freed, unknown or text handle is refused --
+  FAIL size of a freed buffer's handle is refused -- got ANSWER 0, wanted a refusal naming the function
+  ok   a second free of one handle releases nothing
+  FAIL size(12345): a number that is no handle -- got ANSWER 0, wanted a refusal naming the function
+  FAIL size("abc"): a text where a handle is wanted -- got ANSWER 0, wanted a refusal naming the function
+  (scene wall time: 96 ms)
+
+-- Scene 7. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL from(5): a number where a text is wanted -- got ANSWER 1, wanted a refusal naming the function
+  FAIL at(h, "1"): a text where a position is wanted -- got ANSWER -1, wanted a refusal naming the function
+  FAIL at(h, 1.5): a fraction is no position -- got ANSWER 97, wanted a refusal naming the function
+  FAIL at(h, 2147483648): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL insert(h, 1, 5): a number where a text is wanted -- got ANSWER , wanted a refusal naming the function
+  FAIL fill(h, 256, 1): no byte is 256 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL fill(h, -1, 1): no byte is -1 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL fill(h, NaN, 1) -- got ANSWER , wanted a refusal naming the function
+  FAIL at(h): one argument missing -- got ANSWER -1, wanted a refusal naming the function
+  FAIL size(h, 1): one argument too many -- got ANSWER 2, wanted a refusal naming the function
+  FAIL new(1): an argument to a call that takes none -- got ANSWER 1, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: at(ab, 1) = 97
+  (scene wall time: 284 ms)
+
+-- Scene 8. a negative count or size --
+  FAIL remove(abc, 1, -1) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL replace(abc, 1, -1, x) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL resize(abc, -1) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL fill(abc, 65, -1) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL a refused fill leaves the buffer: abc -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER abc
+  ok   remove(abc, 0, -1): a position before 1 changes nothing, as in Zig
+  (scene wall time: 252 ms)
+
+bytes guard: 154 passed, 19 failed, 0 not run, of 173 assertions

@@ -1,0 +1,299 @@
+softanzuter guard -- library: <shared-engine>/zig-out/bin/stz_softanzuter.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineagentloopclear answers nothing
+  ok   stzenginezuterclear answers nothing
+  ok   stzenginezutercreate answers the first slot, 0
+  ok   stzenginezutersetstate answers 0
+  ok   stzenginezutergetstate answers 1
+  ok   stzenginezutersendmsg answers 0
+  ok   stzenginezuterinboxcount answers 1
+  ok   stzenginezuterrecvmsg answers hi
+  ok   stzenginezutercount answers 1
+  ok   stzenginezutername answers seam
+  ok   stzenginezuterfind answers 0
+  ok   stzenginezuterrefusedsends answers 0
+  ok   stzengineagentloopregister answers 0
+  ok   stzengineagentlooplastrefusal answers nothing after a registration
+  ok   stzengineagentloopcount answers 1
+  ok   stzengineagentloopisregistered answers 1
+  ok   stzengineagentloopcoverage answers the statement
+  ok   stzengineagentloopreversibility answers 1
+  ok   stzengineagentlooppriority answers 5
+  ok   stzengineagentloopticks answers 0
+  ok   stzengineagentlooppause answers 0
+  ok   stzengineagentloopnoteevents answers 0 pending
+  ok   stzengineagentlooptick answers 0: a manual agent is never due
+  ok   stzengineagentloopnudge answers 1
+  ok   stzengineagentlooppending answers 1
+  ok   stzengineagentloopnext answers 1
+  ok   stzengineagentloopcurrentslot answers 0
+  ok   stzengineagentloopcurrentreason answers 4, manual
+  ok   stzengineagentloopdropped answers 0
+  ok   stzengineagentloopderegister answers 0
+  ok   stzengineagentloopcoveragestatement begins SCHEDULES:
+  (scene wall time: 0 ms)
+
+-- Scene 1. agents: create, count, name, find, state --
+  ok   after clear no agent lives: count = 0
+  ok   create worker: slot 0
+  ok   create parser: slot 1
+  ok   count = 2
+  ok   name(1) = parser
+  ok   find parser: slot 1
+  ok   find gamma: -1
+  ok   a new agent is idle: get_state(0) = 0
+  ok   set_state(0, 1) answers 0
+  ok   get_state(0) = 1, active
+  ok   set_state(0, 3) answers 0
+  ok   get_state(0) = 3, error
+  ok   set_state(0, 4): -1, no such state
+  ok   set_state(0, -1): -1
+  ok   the state did not change: 3
+  ok   set_state(-1, 0): -1
+  ok   get_state(999): -1
+  ok   get_state(64): -1, past the last slot
+  ok   set_state(5, 1) on a slot holding no agent: -1
+  ok   get_state(5): -1
+  ok   name(5) is empty
+  ok   name(-1) is empty
+  ok   an empty name is a name: create answers slot 2
+  ok   find of the empty name: slot 2
+  ok   a name may be taken twice: worker again, slot 3
+  ok   find answers the first: slot 0
+  ok   count = 4
+  ok   clear answers nothing
+  ok   count = 0
+  ok   a cleared agent is not found
+  ok   its name reads empty
+  ok   its state: -1
+  ok   the next create takes slot 0
+  (scene wall time: 0 ms)
+
+-- Scene 2. the mailbox is a queue of 8 --
+  ok   send one from s to r: 0
+  ok   send two: 0
+  ok   send three: 0
+  ok   three wait
+  ok   the oldest comes first: one
+  ok   then two
+  ok   then three
+  ok   none waits
+  ok   recv of an empty mailbox is empty
+  ok   eight sends fill the mailbox, each answering 0
+  ok   a ninth: -2, refused
+  ok   and counted: refused_sends = 1
+  ok   the mailbox holds 8, none overwritten
+  ok   4 taken, then new1 is queued: 0
+  ok   new2: 0
+  ok   past the end of the ring, the 4 older messages come first
+  ok   then new1
+  ok   then new2
+  ok   send to slot 5, which holds no agent: -1
+  ok   send to -1: -1
+  ok   send to 64: -1
+  ok   inbox_count(5): -1
+  ok   inbox_count(-1): -1
+  ok   recv(5) is empty
+  ok   recv(-3) is empty
+  ok   the sender is not read: from 999 is queued, 0
+  ok   and received
+  ok   an empty message is a message: 0
+  ok   one waits
+  ok   it reads empty
+  ok   and is taken: none waits
+  FAIL a message of 1,000 bytes comes back whole: 1,000 bytes -- got 512, wanted 1000
+  FAIL and they are the bytes sent -- got false, wanted true
+  ok   bytes that are no UTF-8 come back as sent
+  ok   a mailbox is its own agent's: s has none
+  ok   refused_sends is still 1
+  ok   clear zeroes refused_sends
+  ok   clear empties the mailboxes: a remade r has none
+  ok   and recv answers empty
+  (scene wall time: 0 ms)
+
+-- Scene 3. a name longer than 128 bytes --
+  ok   an agent named by 200 bytes: slot 0
+  FAIL its name comes back whole: 200 bytes -- got 128, wanted 200
+  ok   find by the whole name: slot 0
+  FAIL find by its first 128 bytes: -1, another name -- got 0, wanted -1
+  FAIL an agent named by those 128 bytes is another: find answers slot 1 -- got 0, wanted 1
+  (scene wall time: 0 ms)
+
+-- Scene 4. a full table of 64 agents --
+  ok   64 agents take the slots 0 to 63
+  ok   a 65th: -1
+  ok   count = 64
+  (scene wall time: 0 ms)
+
+-- Scene 5. registration: the gate and its diagnostics --
+  ok   no coverage statement: -4
+  ok   its diagnostic names the code, the agent and what to do
+  ok   nothing registered: count = 0
+  ok   no reversibility class, 0: -5
+  ok   its diagnostic
+  ok   a class of 4: -5
+  ok   a class of -1: -5
+  ok   the coverage is asked before the class: neither given, -4
+  ok   an llm actor holding effectful: -6
+  ok   its diagnostic, in the Ring layer's words
+  ok   an llm actor without effectful registers: 0
+  ok   a registration that passes leaves no diagnostic
+  ok   the same slot again: -3
+  ok   its diagnostic
+  ok   slot 64: -1
+  ok   its diagnostic
+  ok   slot -1: -1
+  ok   its diagnostic
+  ok   slot 10, which holds no agent: -2
+  ok   its diagnostic
+  ok   a timer with an interval of 0: -8
+  ok   its diagnostic
+  ok   as an event agent it needs no interval: 0
+  ok   a trigger of 7 is read as a timer: an interval of 0 is refused, -8
+  ok   count = 2
+  ok   the loop's clear answers nothing
+  ok   and empties it: count = 0
+  ok   and its diagnostic
+  (scene wall time: 0 ms)
+
+-- Scene 6. a registration read back, and what answers for a slot not registered --
+  ok   kitchen registers: class 2, priority 5, a timer of 10 ms
+  ok   is_registered(0) = 1
+  ok   reversibility(0) = 2
+  ok   priority(0) = 5
+  ok   coverage(0) is the statement given
+  ok   ticks(0) = 0
+  ok   a slot not registered: is_registered(1) = 0
+  ok   reversibility(1) = -1
+  ok   priority(1) = 0
+  ok   ticks(1) = -1
+  ok   coverage(1) is empty
+  ok   pause(1, 1) = -1
+  ok   nudge(1) = -1
+  ok   note_events(1, 3, 1) = -1
+  ok   deregister(1) = -1
+  ok   outside 0..63: is_registered(64) = 0
+  ok   reversibility(-1) = -1
+  ok   priority(64) = 0
+  ok   ticks(64) = -1
+  ok   coverage(-1) is empty
+  ok   pause(64, 0) = -1
+  ok   deregister(-1) = -1
+  ok   note_events(64, 1, 1) = -1
+  ok   nudge(-1) = -1
+  ok   deregister(0) answers 0
+  ok   then it is not registered
+  ok   count = 0
+  ok   it may register again, as a mailbox agent of class 3 and priority -4: 0
+  ok   with its new class, 3
+  ok   and its new priority, -4
+  FAIL a coverage statement of 300 bytes comes back whole: 300 bytes -- got 256, wanted 300
+  (scene wall time: 0 ms)
+
+-- Scene 7. timers --
+  ok   the first pass arms the timer and fires it: tick(1000) = 1
+  ok   next answers 1
+  ok   the visit is slot 0
+  ok   for its timer: reason 1
+  ok   tick(1050): 0, too soon
+  ok   tick(1100): 1, due
+  ok   ticks(0) = 2
+  ok   pending = 1: the visit is not drained yet
+  ok   an empty queue: next answers 0
+  ok   and no visit is current: slot -1
+  ok   reason 0
+  ok   a pass 250 ms late still fires: tick(1350) = 1
+  ok   and the next is not due at 1449
+  ok   but at 1450
+  ok   pending = 1
+  (scene wall time: 0 ms)
+
+-- Scene 8. events: catch-up, and a new generation --
+  ok   note_events(0, 3, 7): 3 pending
+  ok   a burst of three is three visits: tick = 3
+  ok   pending = 3
+  ok   each visit is slot 0, for an event (reason 2)
+  ok   the queue is drained: next answers 0
+  ok   nothing new: tick = 0
+  ok   the count grew to 5 on the same channel: 2 pending
+  ok   tick = 2
+  ok   the channel made again (generation 8) counts from its own 3: 3 pending
+  ok   tick = 3, the agent is not deaf
+  ok   a count that went back on the same generation is a reset: 1 pending
+  ok   tick = 1
+  ok   ticks(0) = 3 + 2 + 3 + 1 = 9
+  (scene wall time: 0 ms)
+
+-- Scene 9. mailbox agents --
+  ok   an empty inbox is not due: tick = 0
+  ok   a message waits: tick = 1
+  ok   the visit is for the mailbox: reason 3
+  ok   the loop does not take the message: tick = 1 again
+  ok   the agent takes it
+  ok   then the inbox is empty: tick = 0
+  (scene wall time: 0 ms)
+
+-- Scene 10. the order of a pass, and the same order twice --
+  ok   four timers, all due: tick = 4
+  ok   priority first, then registration order: slots 1, 2, 3, 0
+  ok   agentloop.zig's script of three passes visits 1,1,3,0,2 then 1,3,0,2 then 0,3,0,2
+  ok   a second run over the same sequence visits in the same order
+  (scene wall time: 0 ms)
+
+-- Scene 11. pause and nudge --
+  ok   pause answers 0
+  ok   a paused agent is not scheduled: tick = 0
+  ok   nor nudged: nudge answers 0
+  ok   and nothing is queued
+  ok   pause(0, 0) answers 0
+  ok   it runs again: tick = 1
+  ok   nudge answers 1
+  ok   two visits wait
+  ok   the timer's first: reason 1
+  ok   then the nudge's: reason 4
+  ok   a nudge counts as a tick: ticks(0) = 2
+  (scene wall time: 0 ms)
+
+-- Scene 12. an over-full queue drops and counts --
+  ok   266 events: 266 pending
+  ok   tick answers 266: every visit decided
+  ok   the queue holds 256
+  ok   10 dropped, and counted
+  ok   ticks(0) = 266
+  ok   the loop's clear answers nothing
+  ok   and empties the queue
+  ok   and zeroes the dropped count
+  ok   and the registrations
+  ok   the loop's clear frees no agent: 1 lives
+  (scene wall time: 0 ms)
+
+-- Scene 13. the loop's coverage statement, and the two clears --
+  ok   the loop's own coverage statement, as agentloop.zig writes it
+  ok   the agents' clear does not reach the loop: is_registered(0) = 1
+  (scene wall time: 0 ms)
+
+-- Scene 14. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL create(42): a number where a name is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL set_state(1.5, 0): a fraction is no slot -- got ANSWER -1, wanted a refusal naming the function
+  FAIL set_state(0, 3000000000): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL send_msg(0, 0, 42): a number where the message is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL send_msg(0, 0): the message missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL register with 7 arguments: the coverage statement missing -- got ANSWER -4, wanted a refusal naming the function
+  FAIL register(0, 0, 1, 0, 0, 0, 1.5, cov): an interval that is no whole number -- got ANSWER 0, wanted a refusal naming the function
+  FAIL register(0, 0, 1, 0, 0, 0, 9300000000000000000.0f, cov): past the largest i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL tick(NaN) -- got ANSWER 0, wanted a refusal naming the function
+  FAIL tick(infinity) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL tick("1000"): a text where a clock is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL note_events(0, 1, 2, 3): one argument too many -- got ANSWER -1, wanted a refusal naming the function
+  FAIL count(1): an argument where none is taken -- got ANSWER 0, wanted a refusal naming the function
+  FAIL a refused create makes no agent: count = 0 -- got ANSWER 1, wanted ANSWER 0
+  (scene wall time: 339 ms)
+
+-- Scene 15. an answer or a step past the type is refused, and keeps nothing --
+  FAIL note_events(0, 3000000000, 1): the events pending pass the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL and the refused call kept nothing: tick finds nothing pending, 0 -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 0
+  FAIL tick, with a timer whose next due time passes the largest i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  (scene wall time: 139 ms)
+
+softanzuter guard: 225 passed, 23 failed, 0 not run, of 248 assertions

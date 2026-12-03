@@ -39,6 +39,14 @@ name = "stz_bridgegen"
 version = "0.1.0"
 
 [[package]]
+name = "stz_bytes"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_cache"
 version = "0.1.0"
 dependencies = [
@@ -67,10 +75,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_compress"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_constraint"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_crypto"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
  "stz_seam",
 ]
 
@@ -136,6 +162,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_number"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_numtheory"
 version = "0.1.0"
 dependencies = [
@@ -145,6 +179,14 @@ dependencies = [
 
 [[package]]
 name = "stz_pattern"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_polyglot"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -221,6 +263,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_softanzuter"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_solver"
 version = "0.1.0"
 dependencies = [
@@ -265,6 +315,15 @@ name = "stz_tracectx"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_unicode"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
  "stz_seam",
 ]
 
