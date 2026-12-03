@@ -39,6 +39,13 @@
 # THE LAW. This file and sound_refusal_b.haro are FROZEN at their first commit (stzlib-rust batch 7, 2026-12-03), made
 # before either library ran under them; run unchanged against both; never edited to pass.
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Under revision 1 (22ced3b5b) Haro's Sin and Pow
+# answer a whole result as an INTEGER (Sin(0.0f) is 0, Pow(x, 0.0f) is 1), and a float times an integer raises
+# NUMBER_MIX, so the scene raised on both libraries alike (sound phase 2, 2026-12-03). Revision 2 reads them through
+# Float(): SineB's Sin and SyllableB's Pow, two lines; nothing else changes, and sound_refusal_b.haro's
+# SyllableChildB the same way.
+# Revision 1's runs are kept as results/sound-r1-*.
+#
 # ASSERTION COUNT: 196 -- 22 for the seam, 157 in scenes b1 to b7, 17 in b8 (in child processes); counted with
 #   grep -cE "^\s*(Chk|ChkNear|ChkRefused|ChkAnswer)\(" sound_guard_b.haro
 
@@ -108,7 +115,7 @@ end
 func SineB(fHz, nFrames, fAmp)
 	xB = stzenginesoundnewsilent(nFrames, 1, 48000)
 	for i = 1 to nFrames
-		stzenginesoundset(xB, i, 1, fAmp * Sin(2.0f * 3.141592653589793f * fHz * Float(i - 1) / 48000.0f))
+		stzenginesoundset(xB, i, 1, fAmp * Float(Sin(2.0f * 3.141592653589793f * fHz * Float(i - 1) / 48000.0f)))
 	end
 	return xB
 end
@@ -144,7 +151,7 @@ func SyllableB
 	fY2b = 0.0f
 	for i = 2205 to 26459
 		fT = Float(i - 2205) / fRate
-		fPh = fPh + 180.0f * Pow(140.0f / 180.0f, fT / 1.1f) / fRate
+		fPh = fPh + 180.0f * Float(Pow(140.0f / 180.0f, fT / 1.1f)) / fRate
 		fE = 0.0f
 		if fPh >= 1.0f
 			fPh = fPh - 1.0f

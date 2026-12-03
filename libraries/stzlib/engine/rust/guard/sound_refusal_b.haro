@@ -85,7 +85,7 @@ func SyllableChildB
 	fY2b = 0.0f
 	for i = 2205 to 26459
 		fT = Float(i - 2205) / fRate
-		fPh = fPh + 180.0f * Pow(140.0f / 180.0f, fT / 1.1f) / fRate
+		fPh = fPh + 180.0f * Float(Pow(140.0f / 180.0f, fT / 1.1f)) / fRate
 		fE = 0.0f
 		if fPh >= 1.0f
 			fPh = fPh - 1.0f

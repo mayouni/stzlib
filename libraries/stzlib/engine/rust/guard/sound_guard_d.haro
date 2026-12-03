@@ -30,6 +30,12 @@
 # THE LAW. This file and sound_refusal_d.haro are FROZEN at their first commit (stzlib-rust batch 7, 2026-12-03), made
 # before either library ran under them; run unchanged against both; never edited to pass.
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Under revision 1 (7de76ef22) Haro's Sin
+# answer a whole result as an INTEGER (Sin(0.0f) is 0), and a float times an integer raises
+# NUMBER_MIX, so the scene raised on both libraries alike (sound phase 2, 2026-12-03). Revision 2 reads it through Float() in
+# ToneD and ClicksD, two lines; nothing else changes.
+# Revision 1's runs are kept as results/sound-r1-*.
+#
 # ASSERTION COUNT: 125 -- 20 for the seam, 94 in scenes d1 to d5, 11 in d6 (in child processes); counted with
 #   grep -cE "^\s*(Chk|ChkNear|ChkRefused|ChkAnswer)\(" sound_guard_d.haro
 
@@ -87,7 +93,7 @@ func ToneD(fHz, nFrames, fAmp)
 	xB = stzenginesoundnewsilent(nFrames, 1, 48000)
 	fW = 2.0f * 3.141592653589793f * fHz / 48000.0f
 	for i = 1 to nFrames
-		stzenginesoundset(xB, i, 1, fAmp * Sin(fW * Float(i - 1)))
+		stzenginesoundset(xB, i, 1, fAmp * Float(Sin(fW * Float(i - 1))))
 	end
 	return xB
 end
@@ -101,7 +107,7 @@ func ClicksD
 		for i = 0 to 1999
 			fEnv = 1.0f - Float(i) / 2000.0f
 			fT = Float(i) / 48000.0f
-			stzenginesoundset(xB, nAt + i + 1, 1, 0.9f * fEnv * Sin(2.0f * 3.141592653589793f * 1200.0f * fT))
+			stzenginesoundset(xB, nAt + i + 1, 1, 0.9f * fEnv * Float(Sin(2.0f * 3.141592653589793f * 1200.0f * fT)))
 		end
 	end
 	return xB

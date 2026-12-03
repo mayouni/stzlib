@@ -27,6 +27,12 @@
 # THE LAW. This file and sound_refusal_c.haro are FROZEN at their first commit (stzlib-rust batch 7, 2026-12-03), made
 # before either library ran under them; run unchanged against both; never edited to pass.
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Under revision 1 (9bc26f065) OscGraphC's parameters fHz and fAmp are lettered f, and
+# its callers give whole numbers and decimals (12000, 440, 1, 0.5), which Haro refuses (TYPE_LETTER), so scenes
+# c2, c5, c7, c8 and c9 raised on both libraries alike (sound phase 2, 2026-12-03). Revision 2 names them xHz and
+# xAmp and hands Float() of each to stzenginesoundgraphaddosc; nothing else changes.
+# Revision 1's runs are kept as results/sound-r1-*.
+#
 # ASSERTION COUNT: 233 -- 46 for the seam, 187 in scenes c1 to c10 (19 of them in child processes); counted with
 #   grep -cE "^\s*(Chk|ChkNear|ChkRefused|ChkAnswer)\(" sound_guard_c.haro
 
@@ -131,9 +137,9 @@ func CloseC(xB, vWant, fTol)
 end
 
 # a prepared graph of one oscillator; answers the graph
-func OscGraphC(nCh, nRate, nBlock, nWave, fHz, fAmp)
+func OscGraphC(nCh, nRate, nBlock, nWave, xHz, xAmp)
 	xG = stzenginesoundgraphnew(nCh, nRate, nBlock)
-	nO = stzenginesoundgraphaddosc(xG, nWave, fHz, fAmp)
+	nO = stzenginesoundgraphaddosc(xG, nWave, Float(xHz), Float(xAmp))
 	stzenginesoundgraphsetoutput(xG, nO)
 	stzenginesoundgraphprepare(xG)
 	return xG
