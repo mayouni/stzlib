@@ -55,6 +55,12 @@ state log whose entries record the trigger, the pattern, the value matched, the 
 | Listexuter | `StateByPosition` sorts by a position the entries do not record | the order is unchanged and every entry gains `position = ""` |
 | Listexuter | a single pattern name given to `AddTrigger` raises R3 | the Regexuter accepts a library pattern's name; the Listexuter cannot |
 
+Writing the S0 guard found a seventh: on haro.exe, a Regexuter code that returns a number stopped `Process` with a
+type error, because its result was compared with the matched text.
+
+**S0 is done** (2026-12-03, guard `base/test/regex/softanzuter_s0_narrated.haro`, 22 assertions, each planted failing
+first; the two older Xuter guards stay green, 26 and 27). The seven defects are repaired as section 3 describes.
+
 The record of 2026-12-03 also names `StateByPosition` and `StateByComputationOrder` as stubs. They are filled in the
 Regexuter; in the Listexuter the first one is the defect in the table.
 
@@ -81,8 +87,8 @@ Each rung closes with a narrated guard. A guard is born as a standalone probe an
 Every defect gets its assertion planted first, failing on the code as it is.
 
 **S0 -- rung 1 made sound.** In both Xuters: every code attached to a trigger runs, in the order attached, each on the
-value the one before it produced; a code that raises leaves the value unchanged and writes a failure entry in the
-state log (the trigger, the value, the error's text), readable through a new `Failures()`; nothing is silent. In the
+value the one before it produced; a code that raises leaves the value unchanged and is recorded (the trigger, the
+value, the error's text), readable through a new `Failures()`; nothing is silent. A code may return a number. In the
 Regexuter, each match carries its own position, found from the end of the match before it. In the Listexuter, a list
 matched as a whole is reported once; each match records the position of its first item, so `StateByPosition` sorts;
 `AddTrigger` accepts a library pattern's name as the Regexuter does. The headers' examples are rewritten in the form
