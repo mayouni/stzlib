@@ -1,0 +1,22 @@
+# stz_yielder -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The one source of the library's seam: build.rs gives it to stz_bridgegen, which writes the table rpp_init registers.
+# The order is the Reg table's of ring_bridge_yielder.zig. Every native is written by hand in native.rs: the direct
+# family reads a Haro list (and four of its names answer one), which the seam has no type for, and the handle family
+# answers nothing on the null handle 0, which no generated answer form writes.
+#
+# name                                   native
+stzengineyieldermap                      native::map!
+stzengineyielderfilter                   native::filter!
+stzengineyielderreduce                   native::reduce!
+stzengineyielderreduceconcat             native::reduce_concat!
+stzengineyielderfiltermap                native::filter_map!
+stzengineyieldercountwhere               native::count_where!
+stzengineyielderfree                     native::free!
+stzengineyieldermapindexed               native::map_indexed!
+stzengineyieldermapdirect                native::map_direct!
+stzengineyieldermapindexeddirect         native::map_indexed_direct!
+stzengineyielderfilterdirect             native::filter_direct!
+stzengineyielderfiltermapdirect          native::filter_map_direct!
+stzengineyielderreducedirect             native::reduce_direct!
+stzengineyieldercountwheredirect         native::count_where_direct!
+stzengineyielderreduceconcatdirect       native::reduce_concat_direct!

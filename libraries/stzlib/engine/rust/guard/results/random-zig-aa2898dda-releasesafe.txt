@@ -1,0 +1,121 @@
+random guard -- library: <shared-engine>/zig-out/bin/stz_random.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginerandomseed answers nothing
+  ok   stzenginerandomint answers in [1, 10]
+  ok   stzenginerandomfloat answers in [0, 1)
+  ok   stzenginerandombool answers 0 or 1
+  ok   stzenginerandomgauss answers a number near 0
+  ok   stzenginerandomexp answers a number from 0
+  ok   stzenginerandomngauss answers a list of 3
+  ok   stzenginerandomnexp answers a list of 3
+  ok   stzenginerandompoisson answers a count
+  ok   stzenginerandombinomial answers in [0, 10]
+  ok   stzenginerandomnpoisson answers a list of 3
+  ok   stzenginerandomnbinomial answers a list of 3
+  ok   stzenginerandomninrange answers 3 numbers of 1 to 5
+  ok   stzenginerandomnuniqueinrange answers 3 numbers of 1 to 5
+  (scene wall time: 0 ms)
+
+-- Scene 1. seeded sequences, exactly --
+  ok   seed 42: int(1, 10) eight times
+  ok   seed 42 again: the same first draw
+  ok   seed 7: float(0, 1) five times
+  ok   seed 8: float(-5, 5) three times
+  ok   seed 99: bool(0.5) ten times
+  ok   seed 4242: gauss(0, 1) five times
+  ok   seed 7: gauss(10, 2)
+  ok   seed 1234: exp(2) five times
+  ok   seed 55: poisson(3.5) by inversion
+  ok   seed 56: poisson(47.5) by PTRS
+  ok   seed 57: binomial(20, 0.3) by inversion
+  ok   seed 58: binomial(4000, 0.37) by BTRS
+  ok   seed 59: binomial(100, 0.8), drawn as 100 - Binomial(100, 0.2)
+  ok   seed 66: binomial(2.5, 0.5): the trial count read as 2
+  ok   seed 60: n_in_range(10, -5, 5)
+  ok   seed 61: n_unique_in_range(5, 1, 10), the pool path
+  ok   seed 62: n_unique_in_range(20, 1, 1000000), the rejection path
+  ok   seed 67: n_unique_in_range(10, 1, 3): capped at 3
+  ok   seed 63: int(-2, 1) six times
+  FAIL seed 65: int(2^53 - 2, 2^53 + 7) exactly -- got 9007199254741000,9007199254740996,9007199254740996, wanted 9007199254740999,9007199254740995,9007199254740994
+  ok   seed 99: n_gauss(8, 1.5, 0.5)
+  ok     is the scalar sequence: gauss(1.5, 0.5) eight times
+  ok   seed 98: n_exp(6, 3)
+  ok     is the scalar sequence
+  ok   seed 97: n_poisson(6, 12.5)
+  ok     is the scalar sequence
+  ok   seed 96: n_binomial(6, 60, 0.45)
+  ok     is the scalar sequence
+  (scene wall time: 0 ms)
+
+-- Scene 2. the edges: degenerate ranges and arguments with no draw --
+  ok   int(5, 5) = 5
+  ok   int(7, 3) = 7: min when min >= max
+  ok   float(2, 2) = 2
+  ok   float(3, 1) = 3
+  ok   exp(0) = 0
+  ok   exp(-1) = 0
+  ok   n_exp(3, 0) is empty
+  ok   n_gauss(0, 0, 1) is empty
+  ok   n_gauss(10000001, 0, 1) is empty: past ten million
+  ok   n_poisson(5, -1) is empty
+  ok   n_binomial(5, 10, 2) is empty
+  ok   poisson(-0.5) = -1
+  ok   poisson(NaN) = -1
+  ok   poisson(infinity) = -1
+  ok   poisson(2e15) = -1: past 1e15
+  ok   poisson(0) = 0
+  ok   binomial(-1, 0.5) = -1
+  ok   binomial(-0.5, 0.5) = -1
+  ok   binomial(NaN, 0.5) = -1
+  ok   binomial(10, -0.1) = -1
+  ok   binomial(10, 1.1) = -1
+  ok   binomial(10, NaN) = -1
+  ok   binomial(0, 0.5) = 0
+  ok   binomial(100, 0) = 0
+  ok   binomial(100, 1) = 100
+  ok   n_in_range(0, 1, 5) is empty
+  ok   n_in_range(10001, 1, 5) is empty: past 10000
+  ok   n_in_range(3, 5, 1) is empty: min above max
+  ok   n_unique_in_range(3, 5, 1) is empty
+  ok   n_unique_in_range(0, 1, 5) is empty
+  ok   n_in_range(10000, 1, 9) has 19999 characters
+  (scene wall time: 0 ms)
+
+-- Scene 3. moments of 20000 seeded draws inside their bands --
+  ok   n_gauss(20000, 0, 1) has 20000 draws
+  ok     mean within 0.04 of 0
+  ok     mean square within 0.06 of 1
+  ok   n_exp(20000, 2): mean within 0.021 of 0.5
+  ok   n_poisson(20000, 250): mean within 0.67 of 250
+  ok   n_binomial(20000, 10000, 0.2): mean within 1.7 of 2000
+  (scene wall time: 8 ms)
+
+-- Scene 4. an unseeded process draws in range --
+  ok   a process that never seeds: 200 int(1, 6) and 200 float(0, 1) in range
+  (scene wall time: 19 ms)
+
+-- Scene 5. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL seed(-1): no u64 is negative -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL seed(1.5): a fraction is no seed -- got ANSWER , wanted a refusal naming the function
+  FAIL int("1", 5): a text where a number is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL int(1.5, 5): a fraction is no i64 -- got ANSWER 3, wanted a refusal naming the function
+  FAIL float("0", 1) -- got ANSWER 0.22940203921733637, wanted a refusal naming the function
+  FAIL n_gauss(-1, 0, 1): no count is negative -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL n_gauss(2.5, 0, 1): a fraction is no count -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL n_in_range(-1, 1, 5) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL poisson("3") -- got ANSWER 0, wanted a refusal naming the function
+  FAIL binomial(2^53 + 1, 0.5): no double holds the trial count exactly -- got ANSWER 4503599651198067, wanted a refusal naming the function
+  FAIL int(1): one argument missing -- got ANSWER 1, wanted a refusal naming the function
+  FAIL bool(0.5, 1): one argument too many -- got ANSWER 0, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: seed 42, int(1, 10) = 9
+  (scene wall time: 316 ms)
+
+-- Scene 6. answers the Zig cannot give --
+  FAIL seed 0: int over the whole i64 range four times = Zig's Xoshiro256 test vector -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 5987356902031041503,7051070477665621255,6633766593972829180,211316841551650330
+  FAIL seed 1: n_in_range(10000, -10^18, 10^18) whole, 193819 characters -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 193819
+  FAIL n_in_range(1, -2^63, -2^63) = -9223372036854775808 -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER -9223372036854775808
+  FAIL n_unique_in_range(3, -2^63, 2^63 - 1): the range passes i64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  (scene wall time: 188 ms)
+
+random guard: 80 passed, 17 failed, 0 not run, of 97 assertions

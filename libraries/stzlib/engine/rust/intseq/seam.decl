@@ -1,0 +1,19 @@
+# stz_intseq -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The one source of the library's seam: build.rs gives it to stz_bridgegen, which writes the natives and the table
+# rpp_init registers. The order is the Reg table's of ring_bridge_intseq.zig. A sequence crosses as a handle in
+# Haro's one table; the bridge reads it with getHandle, so the null handle 0 (and Haro's empty value) is "no sequence",
+# answered 0, and a stale or foreign handle is refused. stzengineintseqtoringlist answers a list, which the seam has
+# no type for: written by hand in native.rs.
+#
+# name                          function                                                answer
+stzengineintseqcreatecycle      intseq::create_cycle(i64, i64, i64, i64, i64, i32)      -> optional<intseq::IntSeq>
+stzengineintseqlen              intseq::len(nullable<intseq::IntSeq>)                   -> usize
+stzengineintseqat               intseq::at(nullable<intseq::IntSeq>, usize)             -> i64
+stzengineintseqfirst            intseq::first(nullable<intseq::IntSeq>)                 -> i64
+stzengineintseqlast             intseq::last(nullable<intseq::IntSeq>)                  -> i64
+stzengineintseqsum              intseq::sum(nullable<intseq::IntSeq>)                   -> i64
+stzengineintseqmin              intseq::min(nullable<intseq::IntSeq>)                   -> i64
+stzengineintseqmax              intseq::max(nullable<intseq::IntSeq>)                   -> i64
+stzengineintseqcountvalue       intseq::count_value(nullable<intseq::IntSeq>, i64)      -> usize
+stzengineintseqtoringlist       native::to_ring_list!
+stzengineintseqfree             intseq::free(release<intseq::IntSeq>)                   -> i32

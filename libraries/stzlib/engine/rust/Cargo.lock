@@ -170,6 +170,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_intseq"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_namedvars"
 version = "0.1.0"
 dependencies = [
@@ -227,6 +235,14 @@ dependencies = [
 
 [[package]]
 name = "stz_profiler"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_random"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -456,3 +472,10 @@ dependencies = [
  "stz_seam",
 ]
 
+[[package]]
+name = "stz_yielder"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
