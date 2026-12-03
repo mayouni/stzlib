@@ -66,3 +66,13 @@ Principal's, and nothing is deleted, switched in the shared engine, or changed i
   three groups. Their guards rerun on the shared crate.
 - **A guard defect shown before any library ran** is fixed by a revision committed on its own, like any other
   revision. Example: Haro has no Split, found by a probe that loads no library (neural G, revision 2).
+- **SOFTANZUTER-NAME-01, ruled by the intelligence desk under the Principal's delegation (LEDGER.md line 487; design
+  in stzlib 203a071eb, base/doc/design/SOFTANZA_SOFTANZUTER.md section 4); this desk schedules it.** The agent
+  substrate (engine/src/softanzuter.zig, crate softanzuter) becomes "agent slots": crate agentslots, DLL
+  stz_agentslots, bridge names StzEngineAgentSlot*, with the StzEngineZuter* names kept as aliases for one release.
+  "Softanzuter" belongs to the pattern machine.
+  **When: at this group's switch, not before.** Until then the Rust library registers exactly the Zig's names (the
+  seam gate), and Haro loads it under the Zig DLL's name, so a rename before the switch would break both. At the
+  switch: the crate is renamed; it registers the new names and the aliases; the guard gains scenes for both spellings;
+  library callers move to the new names while the aliases cover them for one release; and softanzuter.zig is retired
+  only after haro.exe has run the replacement. Until then, nothing in the crate presents it as the pattern machine.
