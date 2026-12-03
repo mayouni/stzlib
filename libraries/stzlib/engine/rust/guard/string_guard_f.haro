@@ -1,0 +1,956 @@
+# string_guard_f.haro -- part F of the string guard (STRING-SPLIT-01): format, encode, locale; loaded by string_guard.haro,
+# which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, DataOf)
+#
+# WHAT THIS IS. Part F's 102 names -- the 62 of format.zig, the 31 of encode.zig, the 8 of locale.zig and the list
+# native stzenginestringscriptnameslist -- compared with values read from engine/src/string/format.zig, encode.zig,
+# locale.zig and ring_bridge_string.zig at stzlib 9f08c4dec and worked out by hand. The digests are the published
+# vectors (FIPS 180-4, RFC 1321, RFC 4231, the BLAKE3 test vectors: bytes i mod 251) and, for the 1,025-byte input,
+# what Zig 0.15.2's std.crypto answers for it. A string answer is read through part A's stzenginestringdata.
+#
+# UNITS, as the three files count them:
+#   rotate, repeattolength, truncate, mask, abbreviate, wrapat and substringsofnchars count CODEPOINTS; swapchars takes
+#     two CODEPOINT positions counted from 1; truncate adds its ellipsis after max codepoints; abbreviate answers at
+#     most max codepoints, "..." included (just "..." below 3); wrapat, after its first wrap, counts the BYTES after
+#     the space it broke at
+#   hide, chop, leftpad-like byte work: hide and chop count BYTES; hide masks with ONE byte, the first of its mask text
+#     read as a C string (NUL for the empty text); quote wraps with one such byte
+#   repeatchar(cp, n): a codepoint and a count; the null handle 0 for a value that is no codepoint
+#   words: sortwords, uniquewords, truncatewords, reverseeachword split at spaces; reversewords at Unicode spaces;
+#     initials at spaces, tabs, line feeds and carriage returns; lines at line feeds
+#   a case argument of 0 compares case-folded; allsubstringscs, uniquecharscs and substringsofnchars answer texts
+#     separated by NUL (allsubstringscs with case 0 keeps each distinct substring once; uniquecharscs with case 0
+#     lowers capitals)
+#   scanint: the first run of digits, negative after a leading minus; tonumber: the leading number as a double
+#   every encode name reads and writes BYTES; hash is the 64-bit FNV-1a as a double; entropy is bits per byte times
+#     100, truncated; the digests are lowercase hex
+#   detectscript: 0 unknown, 1 Latin, 2 Arabic, 3 Hebrew, 4 Cyrillic, 5 Greek, 6 CJK, 7 Devanagari, 8 Thai, 99 mixed;
+#     detectdirection: 0 LTR, 1 RTL, 2 mixed, 3 neutral (the strong bidi classes vote); hasrtl: 1 for R, AL or AN;
+#     scriptnameslist: pcre2's script names in the order they first appear; scriptcount leaves out common, inherited
+#     and unknown, scriptcountall does not; localecompare: -1, 0, 1 on the case folds
+# Handles: the null handle 0 is no string; each name answers what Zig answers for it (the null handle, an empty
+# string of its own -- told apart by appending to it -- a number, or a name); a stale handle is refused.
+# Divergences from the Zig column, each asserted here as the Rust library answers: sortwords and uniquewords read every
+# word (Zig, the first 256), deduplicatelines every line (Zig stops after 1,024 distinct lines), reversewords every
+# word (Zig, 8,192), swapchars every codepoint (Zig, 32,768); substringscount answers n(n+1)/2 inside i32 where Zig's
+# 32-bit product overflows from n = 46,341 and stops the host; scanint, runlengthdecode and repeatchar refuse a number
+# past their integer or a codepoint past 2^21 where Zig stops the host.
+#
+# THE LAW. Frozen with string_guard.haro once part F's scenes are written (stzlib-rust batch 5, 2026-12-03), before
+# any library runs under them; never edited to pass.
+#
+# ASSERTION COUNT: 431 -- F0 102, F1 102, F2 70, F3 41, F4 102, F5 14 (children in string_refusal_f.haro).
+
+func PartFCount
+	return 431
+end
+
+func PartF
+	Scene("F0. the seam: each of part F's 102 names answers a call", "f", 0)
+	Scene("F1. format: codepoints, words, numbers", "f", 1)
+	Scene("F2. encode: byte forms, ciphers, digests", "f", 2)
+	Scene("F3. locale: scripts and directions", "f", 3)
+	Scene("F4. the null handle 0 is no string", "f", 4)
+	Scene("F5. the input rule", "f", 5)
+end
+
+func SceneF(nWhich)
+	if nWhich = 0
+		SceneF0()
+	elseif nWhich = 1
+		SceneF1()
+	elseif nWhich = 2
+		SceneF2()
+	elseif nWhich = 3
+		SceneF3()
+	elseif nWhich = 4
+		SceneF4()
+	else
+		SceneF5()
+	end
+end
+
+func FStr(tText)
+	return stzenginestring(tText)
+end
+
+# the text of a string answer after "!" is appended to it: "!" for an empty string of its own, "" for the null handle
+func FOwn(xH)
+	stzenginestringappend(xH, "!")
+	return DataOf(xH)
+end
+
+# tPre + number for each number from nFrom up to nTo, joined by tSep
+func FUp(tPre, nFrom, nTo, tSep)
+	tW = ""
+	for i = nFrom to nTo
+		if i > nFrom
+			tW = tW + tSep
+		end
+		tW = tW + tPre + String(i)
+	end
+	return tW
+end
+
+# the same, from nTo down to nFrom
+func FDown(tPre, nFrom, nTo, tSep)
+	tW = ""
+	nSpan = nTo - nFrom
+	for i = 0 to nSpan
+		if i > 0
+			tW = tW + tSep
+		end
+		tW = tW + tPre + String(nTo - i)
+	end
+	return tW
+end
+
+# the bytes 0 to 250, the block the BLAKE3 test vectors repeat
+func FBlock
+	tB = ""
+	for i = 0 to 250
+		tB = tB + Char(i)
+	end
+	return tB
+end
+
+# a string holding any bytes: appended to a new string, unchecked as UTF-8
+func FBytes(tBytes)
+	xB = stzenginestringnew()
+	stzenginestringappend(xB, tBytes)
+	return xB
+end
+
+# ---- F0: the seam (102) ---------------------------------------------------------------------------------------------------
+
+func SceneF0
+	tNl = Char(10)
+	tZ = Char(0)
+	vSeam = [
+		["stzenginestringreverse: abc", "cba"], ["stzenginestringrepeat: ab 3 times", "ababab"],
+		["stzenginestringconcat: ab, cd", "abcd"], ["stzenginestringurlencode: a b", "a%20b"],
+		["stzenginestringurldecode: a%20b", "a b"], ["stzenginestringspacify: abc", "a b c"],
+		["stzenginestringbytesperchar: a e-acute", "1 2"], ["stzenginestringsortcharsasc: cab", "abc"],
+		["stzenginestringsortcharsdesc: cab", "cba"], ["stzenginestringhash: oqaa, its FNV-1a below 2^53", 3018934245886863],
+		["stzenginestringsha256: abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"], ["stzenginestringmd5: abc", "900150983cd24fb0d6963f7d28e17f72"],
+		["stzenginestringblake3: abc", "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"], ["stzenginestringhmacsha256: RFC 4231 case 2", "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"],
+		["stzenginestringdetectscript: Hello, 1 Latin", 1], ["stzenginestringscriptname: Hello", "Latin"],
+		["stzenginestringdetectdirection: Hello, 0 LTR", 0], ["stzenginestringdirectionname: Hello", "LTR"],
+		["stzenginestringhasrtl: abc, 0", 0], ["stzenginestringscriptcount: Hello 123, 1", 1],
+		["stzenginestringscriptcountall: Hello 123, 2 with common", 2], ["stzenginestringscriptnameslist: a1, 2 names", 2],
+		["stzenginestringlocalecompare: Hello, hello: 0", 0], ["stzenginestringcopy: abc", "abc"],
+		["stzenginestringrepeatchar: 42 three times", "***"], ["stzenginestringtruncate: abcdef to 3 and ..", "abc.."],
+		["stzenginestringwrapat: aa bb cc at 4", "aa" + tNl + "bb" + tNl + "cc"], ["stzenginestringensureprefix: Hello  before World", "Hello World"],
+		["stzenginestringensuresuffix: ! after Hello", "Hello!"], ["stzenginestringcharfrequency: aab", "a:2" + tNl + "b:1" + tNl],
+		["stzenginestringonlyletters: a1b2", "ab"], ["stzenginestringonlydigits: a1b2", "12"],
+		["stzenginestringonlypunctuation: a,b.", ",."], ["stzenginestringonlysymbols: a+b=c", "+="],
+		["stzenginestringonlyspaces: a b tab c", " " + Char(9)], ["stzenginestringonlymarks: e and a combining acute", Char(204) + Char(129)],
+		["stzenginestringonlycontrols: A, byte 1, B", Char(1)], ["stzenginestringinterleave: - between abc", "a-b-c"],
+		["stzenginestringsurround: [ab]", "[ab]"], ["stzenginestringrotate: abcde by 2", "cdeab"],
+		["stzenginestringrepeattolength: ab to 5", "ababa"], ["stzenginestringswapchars: 1 and 3 of abc", "cba"],
+		["stzenginestringencodehex: AB", "4142"], ["stzenginestringdecodehex: 4142", "AB"],
+		["stzenginestringreversewords: one two three", "three two one"], ["stzenginestringmask: secret keeping 1", "s****t"],
+		["stzenginestringonlyvowels: Hello World", "eoo"], ["stzenginestringslug: Hello World! Test", "hello-world-test"],
+		["stzenginestringcameltowords: camelCaseString", "camel Case String"], ["stzenginestringinitials: Hello World", "HW"],
+		["stzenginestringescapehtml: <a&b>", "&lt;a&amp;b&gt;"], ["stzenginestringunescapehtml: &lt;a&gt;", "<a>"],
+		["stzenginestringtitlesmart: the lord of the rings", "The Lord of the Rings"], ["stzenginestringcaesar: abc by 3", "def"],
+		["stzenginestringmirror: abc", "abccba"], ["stzenginestringrepeateachchar: abc twice", "aabbcc"],
+		["stzenginestringtobinary: A", "01000001"], ["stzenginestringsortwords: banana apple cherry", "apple banana cherry"],
+		["stzenginestringuniquewords: a b a c", "a b c"], ["stzenginestringbinary: 01000001", "A"],
+		["stzenginestringrunlengthencode: aaabbc", "3a2b1c"], ["stzenginestringrunlengthdecode: 3a2b1c", "aaabbc"],
+		["stzenginestringzigzag: HELLO on 3 rails", "HOELL"], ["stzenginestringtomorse: SOS", "... --- ..."],
+		["stzenginestringtobase64: Hello", "SGVsbG8="], ["stzenginestringbase64: SGVsbG8=", "Hello"],
+		["stzenginestringxorcipher: A xor 1", "@"], ["stzenginestringxorcipherkey: AB xor byte 1", "@C"],
+		["stzenginestringxorencryptb64: Hello with key", "IwAVBwo="], ["stzenginestringxordecryptb64: IwAVBwo= with key", "Hello"],
+		["stzenginestringentropy: aabb, 100", 100], ["stzenginestringcharfrequencytop: abb", "b"],
+		["stzenginestringwrapwith: < ab >", "<ab>"], ["stzenginestringabbreviate: abcdefgh to 6", "abc..."],
+		["stzenginestringtohex: Hi", "4869"], ["stzenginestringhex: 4869", "Hi"],
+		["stzenginestringvigenereencrypt: hello with key", "rijvs"], ["stzenginestringatbash: abc", "zyx"],
+		["stzenginestringtruncatewords: one two three to 2", "one two"], ["stzenginestringrot47: Hello", "w6==@"],
+		["stzenginestringreverseeachword: ab cd", "ba dc"], ["stzenginestringstriptags: <b>hi</b>", "hi"],
+		["stzenginestringtoslug: Hello World", "hello-world"], ["stzenginestringdeduplicatelines: a, b, a", "a" + tNl + "b"],
+		["stzenginestringquote: hi in '", "'hi'"], ["stzenginestringunquote: 'hi'", "hi"],
+		["stzenginestringtocsvfield: a,b", $tQ + "a,b" + $tQ], ["stzenginestringnumberlines: a, b", "1: a" + tNl + "2: b"],
+		["stzenginestringhide: abcdef keeping 1 and 2", "a###ef"], ["stzenginestringchop: abc", "ab"],
+		["stzenginestringscanint: x-42y", -42], ["stzenginestringtonumber: -1.5e2", -150],
+		["stzenginestringtoordinal: 23", "23rd"], ["stzenginestringallsubstringscs: abc with case", "a" + tZ + "ab" + tZ + "abc" + tZ + "b" + tZ + "bc" + tZ + "c"],
+		["stzenginestringuniquecharscs: AaB without case", "a" + tZ + "b"], ["stzenginestringsubstringscount: abc, 6", 6],
+		["stzenginestringsubstringsofnchars: Hello by 2", "He" + tZ + "el" + tZ + "ll" + tZ + "lo"], ["stzenginestringensureprefixcs: HE on Hello without case", "Hello"],
+		["stzenginestringensuresuffixcs: LO on Hello without case", "Hello"], ["stzenginestringdeduplicatelinescs: a, A without case", "a"],
+		["stzenginestringsortwordscs: b A c without case", "A b c"], ["stzenginestringuniquewordscs: a A b without case", "a b"]
+	]
+	nSeam = Len(vSeam)
+	for i = 1 to nSeam
+		try
+			Chk(vSeam[i][1], F0Call(i), vSeam[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + vSeam[i][1] + " raised: " + e
+		end
+	end
+end
+
+func F0Call(nI)
+	tNl = Char(10)
+	tE = Char(195) + Char(169)
+	if nI = 1
+		return DataOf(stzenginestringreverse(FStr("abc")))
+	elseif nI = 2
+		return DataOf(stzenginestringrepeat(FStr("ab"), 3))
+	elseif nI = 3
+		return DataOf(stzenginestringconcat(FStr("ab"), FStr("cd")))
+	elseif nI = 4
+		return DataOf(stzenginestringurlencode(FStr("a b")))
+	elseif nI = 5
+		return DataOf(stzenginestringurldecode(FStr("a%20b")))
+	elseif nI = 6
+		return DataOf(stzenginestringspacify(FStr("abc")))
+	elseif nI = 7
+		return DataOf(stzenginestringbytesperchar(FStr("a" + tE)))
+	elseif nI = 8
+		return DataOf(stzenginestringsortcharsasc(FStr("cab")))
+	elseif nI = 9
+		return DataOf(stzenginestringsortcharsdesc(FStr("cab")))
+	elseif nI = 10
+		return stzenginestringhash(FStr("oqaa"))
+	elseif nI = 11
+		return DataOf(stzenginestringsha256(FStr("abc")))
+	elseif nI = 12
+		return DataOf(stzenginestringmd5(FStr("abc")))
+	elseif nI = 13
+		return DataOf(stzenginestringblake3(FStr("abc")))
+	elseif nI = 14
+		return DataOf(stzenginestringhmacsha256(FStr("what do ya want for nothing?"), "Jefe"))
+	elseif nI = 15
+		return stzenginestringdetectscript(FStr("Hello"))
+	elseif nI = 16
+		return DataOf(stzenginestringscriptname(FStr("Hello")))
+	elseif nI = 17
+		return stzenginestringdetectdirection(FStr("Hello"))
+	elseif nI = 18
+		return DataOf(stzenginestringdirectionname(FStr("Hello")))
+	elseif nI = 19
+		return stzenginestringhasrtl(FStr("abc"))
+	elseif nI = 20
+		return stzenginestringscriptcount(FStr("Hello 123"))
+	elseif nI = 21
+		return stzenginestringscriptcountall(FStr("Hello 123"))
+	elseif nI = 22
+		return Len(stzenginestringscriptnameslist(FStr("a1")))
+	elseif nI = 23
+		return stzenginestringlocalecompare(FStr("Hello"), FStr("hello"))
+	elseif nI = 24
+		return DataOf(stzenginestringcopy(FStr("abc")))
+	elseif nI = 25
+		return DataOf(stzenginestringrepeatchar(42, 3))
+	elseif nI = 26
+		return DataOf(stzenginestringtruncate(FStr("abcdef"), 3, ".."))
+	elseif nI = 27
+		return DataOf(stzenginestringwrapat(FStr("aa bb cc"), 4))
+	elseif nI = 28
+		return DataOf(stzenginestringensureprefix(FStr("World"), "Hello "))
+	elseif nI = 29
+		return DataOf(stzenginestringensuresuffix(FStr("Hello"), "!"))
+	elseif nI = 30
+		return DataOf(stzenginestringcharfrequency(FStr("aab")))
+	elseif nI = 31
+		return DataOf(stzenginestringonlyletters(FStr("a1b2")))
+	elseif nI = 32
+		return DataOf(stzenginestringonlydigits(FStr("a1b2")))
+	elseif nI = 33
+		return DataOf(stzenginestringonlypunctuation(FStr("a,b.")))
+	elseif nI = 34
+		return DataOf(stzenginestringonlysymbols(FStr("a+b=c")))
+	elseif nI = 35
+		return DataOf(stzenginestringonlyspaces(FStr("a b" + Char(9) + "c")))
+	elseif nI = 36
+		return DataOf(stzenginestringonlymarks(FStr("e" + Char(204) + Char(129))))
+	elseif nI = 37
+		return DataOf(stzenginestringonlycontrols(FStr("A" + Char(1) + "B")))
+	elseif nI = 38
+		return DataOf(stzenginestringinterleave(FStr("abc"), "-"))
+	elseif nI = 39
+		return DataOf(stzenginestringsurround(FStr("ab"), "[", "]"))
+	elseif nI = 40
+		return DataOf(stzenginestringrotate(FStr("abcde"), 2))
+	elseif nI = 41
+		return DataOf(stzenginestringrepeattolength(FStr("ab"), 5))
+	elseif nI = 42
+		return DataOf(stzenginestringswapchars(FStr("abc"), 1, 3))
+	elseif nI = 43
+		return DataOf(stzenginestringencodehex(FStr("AB")))
+	elseif nI = 44
+		return DataOf(stzenginestringdecodehex(FStr("4142")))
+	elseif nI = 45
+		return DataOf(stzenginestringreversewords(FStr("one two three")))
+	elseif nI = 46
+		return DataOf(stzenginestringmask(FStr("secret"), "*", 1))
+	elseif nI = 47
+		return DataOf(stzenginestringonlyvowels(FStr("Hello World")))
+	elseif nI = 48
+		return DataOf(stzenginestringslug(FStr("Hello World! Test")))
+	elseif nI = 49
+		return DataOf(stzenginestringcameltowords(FStr("camelCaseString")))
+	elseif nI = 50
+		return DataOf(stzenginestringinitials(FStr("Hello World")))
+	elseif nI = 51
+		return DataOf(stzenginestringescapehtml(FStr("<a&b>")))
+	elseif nI = 52
+		return DataOf(stzenginestringunescapehtml(FStr("&lt;a&gt;")))
+	elseif nI = 53
+		return DataOf(stzenginestringtitlesmart(FStr("the lord of the rings")))
+	elseif nI = 54
+		return DataOf(stzenginestringcaesar(FStr("abc"), 3))
+	elseif nI = 55
+		return DataOf(stzenginestringmirror(FStr("abc")))
+	elseif nI = 56
+		return DataOf(stzenginestringrepeateachchar(FStr("abc"), 2))
+	elseif nI = 57
+		return DataOf(stzenginestringtobinary(FStr("A")))
+	elseif nI = 58
+		return DataOf(stzenginestringsortwords(FStr("banana apple cherry")))
+	elseif nI = 59
+		return DataOf(stzenginestringuniquewords(FStr("a b a c")))
+	elseif nI = 60
+		return DataOf(stzenginestringbinary(FStr("01000001")))
+	elseif nI = 61
+		return DataOf(stzenginestringrunlengthencode(FStr("aaabbc")))
+	elseif nI = 62
+		return DataOf(stzenginestringrunlengthdecode(FStr("3a2b1c")))
+	elseif nI = 63
+		return DataOf(stzenginestringzigzag(FStr("HELLO"), 3))
+	elseif nI = 64
+		return DataOf(stzenginestringtomorse(FStr("SOS")))
+	elseif nI = 65
+		return DataOf(stzenginestringtobase64(FStr("Hello")))
+	elseif nI = 66
+		return DataOf(stzenginestringbase64(FStr("SGVsbG8=")))
+	elseif nI = 67
+		return DataOf(stzenginestringxorcipher(FStr("A"), 1))
+	elseif nI = 68
+		return DataOf(stzenginestringxorcipherkey(FStr("AB"), Char(1)))
+	elseif nI = 69
+		return DataOf(stzenginestringxorencryptb64(FStr("Hello"), "key"))
+	elseif nI = 70
+		return DataOf(stzenginestringxordecryptb64(FStr("IwAVBwo="), "key"))
+	elseif nI = 71
+		return stzenginestringentropy(FStr("aabb"))
+	elseif nI = 72
+		return DataOf(stzenginestringcharfrequencytop(FStr("abb")))
+	elseif nI = 73
+		return DataOf(stzenginestringwrapwith(FStr("ab"), "<", ">"))
+	elseif nI = 74
+		return DataOf(stzenginestringabbreviate(FStr("abcdefgh"), 6))
+	elseif nI = 75
+		return DataOf(stzenginestringtohex(FStr("Hi")))
+	elseif nI = 76
+		return DataOf(stzenginestringhex(FStr("4869")))
+	elseif nI = 77
+		return DataOf(stzenginestringvigenereencrypt(FStr("hello"), "key"))
+	elseif nI = 78
+		return DataOf(stzenginestringatbash(FStr("abc")))
+	elseif nI = 79
+		return DataOf(stzenginestringtruncatewords(FStr("one two three"), 2))
+	elseif nI = 80
+		return DataOf(stzenginestringrot47(FStr("Hello")))
+	elseif nI = 81
+		return DataOf(stzenginestringreverseeachword(FStr("ab cd")))
+	elseif nI = 82
+		return DataOf(stzenginestringstriptags(FStr("<b>hi</b>")))
+	elseif nI = 83
+		return DataOf(stzenginestringtoslug(FStr("Hello World")))
+	elseif nI = 84
+		return DataOf(stzenginestringdeduplicatelines(FStr("a" + tNl + "b" + tNl + "a")))
+	elseif nI = 85
+		return DataOf(stzenginestringquote(FStr("hi"), "'"))
+	elseif nI = 86
+		return DataOf(stzenginestringunquote(FStr("'hi'")))
+	elseif nI = 87
+		return DataOf(stzenginestringtocsvfield(FStr("a,b")))
+	elseif nI = 88
+		return DataOf(stzenginestringnumberlines(FStr("a" + tNl + "b")))
+	elseif nI = 89
+		return DataOf(stzenginestringhide(FStr("abcdef"), "#", 1, 2))
+	elseif nI = 90
+		return DataOf(stzenginestringchop(FStr("abc")))
+	elseif nI = 91
+		return stzenginestringscanint(FStr("x-42y"))
+	elseif nI = 92
+		return stzenginestringtonumber(FStr("-1.5e2"))
+	elseif nI = 93
+		return DataOf(stzenginestringtoordinal(FStr("23")))
+	elseif nI = 94
+		return DataOf(stzenginestringallsubstringscs(FStr("abc"), 1))
+	elseif nI = 95
+		return DataOf(stzenginestringuniquecharscs(FStr("AaB"), 0))
+	elseif nI = 96
+		return stzenginestringsubstringscount(FStr("abc"))
+	elseif nI = 97
+		return DataOf(stzenginestringsubstringsofnchars(FStr("Hello"), 2))
+	elseif nI = 98
+		return DataOf(stzenginestringensureprefixcs(FStr("Hello"), "HE", 0))
+	elseif nI = 99
+		return DataOf(stzenginestringensuresuffixcs(FStr("Hello"), "LO", 0))
+	elseif nI = 100
+		return DataOf(stzenginestringdeduplicatelinescs(FStr("a" + tNl + "A"), 0))
+	elseif nI = 101
+		return DataOf(stzenginestringsortwordscs(FStr("b A c"), 0))
+	else
+		return DataOf(stzenginestringuniquewordscs(FStr("a A b"), 0))
+	end
+end
+
+# ---- F1: format (102) -----------------------------------------------------------------------------------------------------
+# S is a, e-acute, b, e-acute, c: 5 codepoints in 7 bytes (a 1, e-acute 2-3, b 4, e-acute 5-6, c 7).
+
+func SceneF1
+	tE = Char(195) + Char(169)
+	tEU = Char(195) + Char(137)
+	tZ = Char(0)
+	tNl = Char(10)
+	tAlpha = Char(206) + Char(177)
+	tBeta = Char(206) + Char(178)
+	tS = "a" + tE + "b" + tE + "c"
+	Chk("reverse(S): codepoints",                                DataOf(stzenginestringreverse(FStr(tS))), "c" + tE + "b" + tE + "a")
+	Chk("reverse(the empty string) = the empty text",            DataOf(stzenginestringreverse(FStr(""))), "")
+	Chk("repeat(ab, 0) = the empty text",                        DataOf(stzenginestringrepeat(FStr("ab"), 0)), "")
+	Chk("repeat(the empty string, 3) = the empty text",          DataOf(stzenginestringrepeat(FStr(""), 3)), "")
+	Chk("concat(0, ab) = ab: no string reads as empty",          DataOf(stzenginestringconcat(0, FStr("ab"))), "ab")
+	Chk("spacify(S)",                                            DataOf(stzenginestringspacify(FStr(tS))), "a " + tE + " b " + tE + " c")
+	Chk("bytesperchar(S) = 1 2 1 2 1",                           DataOf(stzenginestringbytesperchar(FStr(tS))), "1 2 1 2 1")
+	Chk("sortcharsasc(e-acute b a) = a b e-acute: by codepoint", DataOf(stzenginestringsortcharsasc(FStr(tE + "ba"))), "ab" + tE)
+	Chk("sortcharsdesc(e-acute b a)",                            DataOf(stzenginestringsortcharsdesc(FStr(tE + "ba"))), tE + "ba")
+	Chk("repeatchar(233, 2) = two e-acutes",                     DataOf(stzenginestringrepeatchar(233, 2)), tE + tE)
+	Chk("repeatchar(42, 0) = the empty text",                    DataOf(stzenginestringrepeatchar(42, 0)), "")
+	Chk("repeatchar(55296, 1): a surrogate, the null handle 0",  stzenginestringrepeatchar(55296, 1), 0)
+	Chk("truncate(S, 3, ...): codepoints, then the ellipsis",    DataOf(stzenginestringtruncate(FStr(tS), 3, "...")), "a" + tE + "b...")
+	Chk("truncate(abc, 3, ...) = abc: it fits",                  DataOf(stzenginestringtruncate(FStr("abc"), 3, "...")), "abc")
+	Chk("truncate(abc, 0, ...) = the empty text",                DataOf(stzenginestringtruncate(FStr("abc"), 0, "...")), "")
+	Chk("truncate(abcd, 2, the empty text) = ab",                DataOf(stzenginestringtruncate(FStr("abcd"), 2, "")), "ab")
+	Chk("wrapat(aaa bbb ccc, 5)",                                DataOf(stzenginestringwrapat(FStr("aaa bbb ccc"), 5)), "aaa" + tNl + "bbb" + tNl + "ccc")
+	Chk("wrapat(abcdef, 3): no space, unchanged",                DataOf(stzenginestringwrapat(FStr("abcdef"), 3)), "abcdef")
+	Chk("wrapat(a b, 0): unchanged",                             DataOf(stzenginestringwrapat(FStr("a b"), 0)), "a b")
+	Chk("ensureprefix(ab, the empty text) = ab",                 DataOf(stzenginestringensureprefix(FStr("ab"), "")), "ab")
+	Chk("ensureprefix(xab, x) = xab",                            DataOf(stzenginestringensureprefix(FStr("xab"), "x")), "xab")
+	Chk("ensuresuffix(ab, b) = ab",                              DataOf(stzenginestringensuresuffix(FStr("ab"), "b")), "ab")
+	Chk("ensuresuffixcs(abC, c, 0) = abC",                       DataOf(stzenginestringensuresuffixcs(FStr("abC"), "c", 0)), "abC")
+	Chk("ensuresuffixcs(abC, c, 1) = abCc",                      DataOf(stzenginestringensuresuffixcs(FStr("abC"), "c", 1)), "abCc")
+	Chk("ensureprefixcs(e-acute t, E-acute, 0): already there",  DataOf(stzenginestringensureprefixcs(FStr(tE + "t"), tEU, 0)), tE + "t")
+	Chk("charfrequency(e-acute a e-acute)",                      DataOf(stzenginestringcharfrequency(FStr(tE + "a" + tE))), tE + ":2" + tNl + "a:1" + tNl)
+	Chk("onlyletters(alpha beta 1)",                             DataOf(stzenginestringonlyletters(FStr(tAlpha + tBeta + "1"))), tAlpha + tBeta)
+	Chk("interleave(ab, the empty text) = ab",                   DataOf(stzenginestringinterleave(FStr("ab"), "")), "ab")
+	Chk("interleave(S, ,)",                                      DataOf(stzenginestringinterleave(FStr(tS), ",")), "a," + tE + ",b," + tE + ",c")
+	Chk("rotate(S, -1): one to the right",                       DataOf(stzenginestringrotate(FStr(tS), -1)), "ca" + tE + "b" + tE)
+	Chk("rotate(S, 5) = S",                                      DataOf(stzenginestringrotate(FStr(tS), 5)), tS)
+	Chk("rotate(S, 7) = rotate(S, 2)",                           DataOf(stzenginestringrotate(FStr(tS), 7)), "b" + tE + "ca" + tE)
+	Chk("repeattolength(S, 7)",                                  DataOf(stzenginestringrepeattolength(FStr(tS), 7)), tS + "a" + tE)
+	Chk("repeattolength(ab, 0) = the empty text",                DataOf(stzenginestringrepeattolength(FStr("ab"), 0)), "")
+	Chk("swapchars(S, 2, 3)",                                    DataOf(stzenginestringswapchars(FStr(tS), 2, 3)), "ab" + tE + tE + "c")
+	Chk("swapchars(S, 1, 9): past the end, S",                   DataOf(stzenginestringswapchars(FStr(tS), 1, 9)), tS)
+	Chk("swapchars(S, 2, 2) = S",                                DataOf(stzenginestringswapchars(FStr(tS), 2, 2)), tS)
+	Chk("reversewords(  a  b  ) = b a",                          DataOf(stzenginestringreversewords(FStr("  a  b  "))), "b a")
+	Chk("reversewords(three spaces): no word, unchanged",        DataOf(stzenginestringreversewords(FStr("   "))), "   ")
+	Chk("mask(S, *, 2)",                                         DataOf(stzenginestringmask(FStr(tS), "*", 2)), "a" + tE + "*" + tE + "c")
+	Chk("mask(abcd, *, 2) = abcd: nothing left to mask",         DataOf(stzenginestringmask(FStr("abcd"), "*", 2)), "abcd")
+	Chk("mask(abc, the empty text, 0) = abc",                    DataOf(stzenginestringmask(FStr("abc"), "", 0)), "abc")
+	Chk("mask(abc, ##, 0): the mask text per codepoint",         DataOf(stzenginestringmask(FStr("abc"), "##", 0)), "######")
+	Chk("slug(--Hello__World--) = hello-world",                  DataOf(stzenginestringslug(FStr("--Hello__World--"))), "hello-world")
+	Chk("toslug( Hi there ) = -hi-there: a leading dash kept",   DataOf(stzenginestringtoslug(FStr(" Hi there "))), "-hi-there")
+	Chk("cameltowords(XMLParser) = XML Parser",                  DataOf(stzenginestringcameltowords(FStr("XMLParser"))), "XML Parser")
+	Chk("initials( hello  big lf world) = hbw",                  DataOf(stzenginestringinitials(FStr(" hello  big" + tNl + "world"))), "hbw")
+	Chk("titlesmart(a tale of two cities)",                      DataOf(stzenginestringtitlesmart(FStr("a tale of two cities"))), "A Tale of Two Cities")
+	Chk("mirror(S)",                                             DataOf(stzenginestringmirror(FStr(tS))), tS + "c" + tE + "b" + tE + "a")
+	Chk("repeateachchar(e-acute a, 2)",                          DataOf(stzenginestringrepeateachchar(FStr(tE + "a"), 2)), tE + tE + "aa")
+	Chk("repeateachchar(ab, 0) = the empty text",                DataOf(stzenginestringrepeateachchar(FStr("ab"), 0)), "")
+	Chk("charfrequencytop(abcab) = a: the first on a tie",       DataOf(stzenginestringcharfrequencytop(FStr("abcab"))), "a")
+	Chk("abbreviate(abc, 3) = abc",                              DataOf(stzenginestringabbreviate(FStr("abc"), 3)), "abc")
+	Chk("abbreviate(abcdef, 2) = ...",                           DataOf(stzenginestringabbreviate(FStr("abcdef"), 2)), "...")
+	Chk("abbreviate(S, 4) = a...: codepoints",                   DataOf(stzenginestringabbreviate(FStr(tS), 4)), "a...")
+	Chk("abbreviate(abc, -1) = the empty text",                  DataOf(stzenginestringabbreviate(FStr("abc"), -1)), "")
+	Chk("striptags(a<b>c</b>d) = acd",                           DataOf(stzenginestringstriptags(FStr("a<b>c</b>d"))), "acd")
+	Chk("deduplicatelines(a lf lf a lf) = a lf",                 DataOf(stzenginestringdeduplicatelines(FStr("a" + tNl + tNl + "a" + tNl))), "a" + tNl)
+	Chk("deduplicatelinescs(H e-acute, H E-acute, 0): folded",   DataOf(stzenginestringdeduplicatelinescs(FStr("H" + tE + tNl + "H" + tEU), 0)), "H" + tE)
+	Chk("numberlines(the empty string) = 1: ",                   DataOf(stzenginestringnumberlines(FStr(""))), "1: ")
+	Chk("hide(abc, the empty text, 0, 0): NUL bytes",            DataOf(stzenginestringhide(FStr("abc"), "", 0, 0)), tZ + tZ + tZ)
+	Chk("hide(abc, *, 2, 2) = abc",                              DataOf(stzenginestringhide(FStr("abc"), "*", 2, 2)), "abc")
+	Chk("chop(S): the last byte",                                DataOf(stzenginestringchop(FStr(tS))), "a" + tE + "b" + tE)
+	Chk("chop(the empty string) = the empty text",               DataOf(stzenginestringchop(FStr(""))), "")
+	Chk("scanint(abc) = 0",                                      stzenginestringscanint(FStr("abc")), 0)
+	Chk("scanint(12-3) = 12",                                    stzenginestringscanint(FStr("12-3")), 12)
+	Chk("scanint(-) = 0",                                        stzenginestringscanint(FStr("-")), 0)
+	Chk("tonumber(  42abc) = 42",                                stzenginestringtonumber(FStr("  42abc")), 42)
+	Chk("tonumber(abc) = 0",                                     stzenginestringtonumber(FStr("abc")), 0)
+	Chk("tonumber(.5e1) = 5",                                    stzenginestringtonumber(FStr(".5e1")), 5)
+	Chk("tonumber(1e3) = 1000",                                  stzenginestringtonumber(FStr("1e3")), 1000)
+	Chk("tonumber(+7) = 7",                                      stzenginestringtonumber(FStr("+7")), 7)
+	Chk("toordinal(11) = 11th",                                  DataOf(stzenginestringtoordinal(FStr("11"))), "11th")
+	Chk("toordinal(1) = 1st",                                    DataOf(stzenginestringtoordinal(FStr("1"))), "1st")
+	Chk("toordinal(102) = 102nd",                                DataOf(stzenginestringtoordinal(FStr("102"))), "102nd")
+	Chk("toordinal(-3) = -3rd",                                  DataOf(stzenginestringtoordinal(FStr("-3"))), "-3rd")
+	Chk("toordinal(x) = xth",                                    DataOf(stzenginestringtoordinal(FStr("x"))), "xth")
+	Chk("sortwordscs(b B a, 1) = B a b: bytes",                  DataOf(stzenginestringsortwordscs(FStr("b B a"), 1)), "B a b")
+	Chk("sortwordscs(b B a, 0) = a b B: folded, stable",         DataOf(stzenginestringsortwordscs(FStr("b B a"), 0)), "a b B")
+	Chk("uniquewordscs(H e-acute, H E-acute, x, 0)",             DataOf(stzenginestringuniquewordscs(FStr("H" + tE + " H" + tEU + " x"), 0)), "H" + tE + " x")
+	Chk("uniquewords(a  a) = a",                                 DataOf(stzenginestringuniquewords(FStr("a  a"))), "a")
+	Chk("runlengthencode(twelve a) = 12a",                       DataOf(stzenginestringrunlengthencode(FStr(Copy("a", 12)))), "12a")
+	Chk("runlengthdecode(12a) = twelve a",                       DataOf(stzenginestringrunlengthdecode(FStr("12a"))), Copy("a", 12))
+	Chk("runlengthdecode(ab) = ab: a missing count is 1",        DataOf(stzenginestringrunlengthdecode(FStr("ab"))), "ab")
+	Chk("runlengthdecode(3) = the empty text",                   DataOf(stzenginestringrunlengthdecode(FStr("3"))), "")
+	Chk("truncatewords(one two, 5) = one two",                   DataOf(stzenginestringtruncatewords(FStr("one two"), 5)), "one two")
+	Chk("truncatewords(one, 0) = the empty text",                DataOf(stzenginestringtruncatewords(FStr("one"), 0)), "")
+	Chk("reverseeachword( ab  c ) =  ba  c ",                    DataOf(stzenginestringreverseeachword(FStr(" ab  c "))), " ba  c ")
+	Chk("allsubstringscs(aa, 0): each distinct once",            DataOf(stzenginestringallsubstringscs(FStr("aa"), 0)), "a" + tZ + "aa")
+	Chk("allsubstringscs(aa, 1): all three",                     DataOf(stzenginestringallsubstringscs(FStr("aa"), 1)), "a" + tZ + "aa" + tZ + "a")
+	Chk("allsubstringscs(e-acute b, 1): codepoints",             DataOf(stzenginestringallsubstringscs(FStr(tE + "b"), 1)), tE + tZ + tE + "b" + tZ + "b")
+	Chk("uniquecharscs(e-acute E-acute a, 0)",                   DataOf(stzenginestringuniquecharscs(FStr(tE + tEU + "a"), 0)), tE + tZ + "a")
+	Chk("uniquecharscs(e-acute E-acute, 1)",                     DataOf(stzenginestringuniquecharscs(FStr(tE + tEU), 1)), tE + tZ + tEU)
+	Chk("substringscount(S) = 15",                               stzenginestringsubstringscount(FStr(tS)), 15)
+	Chk("substringscount(the empty string) = 0",                 stzenginestringsubstringscount(FStr("")), 0)
+	Chk("substringsofnchars(S, 4)",                              DataOf(stzenginestringsubstringsofnchars(FStr(tS), 4)), "a" + tE + "b" + tE + tZ + tE + "b" + tE + "c")
+	Chk("substringsofnchars(ab, 3) = the empty text",            DataOf(stzenginestringsubstringsofnchars(FStr("ab"), 3)), "")
+	Chk("sortwords(300 words) sorts every word",                 DataOf(stzenginestringsortwords(FStr(FDown("w", 100, 399, " ")))), FUp("w", 100, 399, " "))
+	Chk("uniquewords(300 words, then w399) drops the repeat",    DataOf(stzenginestringuniquewords(FStr(FUp("w", 100, 399, " ") + " w399"))), FUp("w", 100, 399, " "))
+	Chk("deduplicatelines(1,025 lines, then the last) reads every line", DataOf(stzenginestringdeduplicatelines(FStr(FUp("l", 1000, 2024, tNl) + tNl + "l2024"))), FUp("l", 1000, 2024, tNl))
+	Chk("reversewords(8,193 words) keeps every word",            DataOf(stzenginestringreversewords(FStr(FUp("w", 10000, 18192, " ")))), FDown("w", 10000, 18192, " "))
+	Chk("swapchars(32,769 codepoints, 1, 32769)",                DataOf(stzenginestringswapchars(FStr("b" + Copy("a", 32767) + "c"), 1, 32769)), "c" + Copy("a", 32767) + "b")
+end
+
+# ---- F2: encode (70) ------------------------------------------------------------------------------------------------------
+
+func SceneF2
+	tE = Char(195) + Char(169)
+	tZ = Char(0)
+	tNl = Char(10)
+	tMarhaba = Char(217) + Char(133) + Char(216) + Char(177) + Char(216) + Char(173) + Char(216) + Char(168) + Char(216) + Char(167)
+	tBlock = FBlock()
+	tB1025 = tBlock + tBlock + tBlock + tBlock + Left(tBlock, 21)
+	Chk("urlencode(a/b~c) = a%2Fb~c",                            DataOf(stzenginestringurlencode(FStr("a/b~c"))), "a%2Fb~c")
+	Chk("urlencode(e-acute) = %C3%A9: bytes, capital hex",       DataOf(stzenginestringurlencode(FStr(tE))), "%C3%A9")
+	Chk("urldecode(%C3%A9) = e-acute",                           DataOf(stzenginestringurldecode(FStr("%C3%A9"))), tE)
+	Chk("urldecode(%zz%4): not hex, as it is",                   DataOf(stzenginestringurldecode(FStr("%zz%4"))), "%zz%4")
+	Chk("urldecode(%41) = A",                                    DataOf(stzenginestringurldecode(FStr("%41"))), "A")
+	Chk("urldecode(%4): too short, as it is",                    DataOf(stzenginestringurldecode(FStr("%4"))), "%4")
+	Chk("hash(oqaa) = 3018934245886863",                         stzenginestringhash(FStr("oqaa")), 3018934245886863)
+	Chk("hash(abc) is the same twice",                           stzenginestringhash(FStr("abc")), stzenginestringhash(FStr("abc")))
+	bSame = (String(stzenginestringhash(FStr("abc"))) = String(stzenginestringhash(FStr("abd"))))
+	Chk("hash(abc) is not hash(abd)",                            bSame, false)
+	Chk("sha256(the empty string)",                              DataOf(stzenginestringsha256(FStr(""))), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+	Chk("md5(the empty string)",                                 DataOf(stzenginestringmd5(FStr(""))), "d41d8cd98f00b204e9800998ecf8427e")
+	Chk("blake3(the empty string)",                              DataOf(stzenginestringblake3(FStr(""))), "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262")
+	Chk("blake3(1,025 bytes i mod 251): two chunks",             DataOf(stzenginestringblake3(FBytes(tB1025))), "d00278ae47eb27b34faecf67b4fe263f82d5412916c1ffd97c8cb7fb814b8444")
+	Chk("sha256(1,025 bytes i mod 251)",                         DataOf(stzenginestringsha256(FBytes(tB1025))), "bc0b6b10b89b9487a12fda2a8cc13194e7091c217aabf8b92846274026f4bcd0")
+	Chk("md5(1,025 bytes i mod 251)",                            DataOf(stzenginestringmd5(FBytes(tB1025))), "3f3789452b88cb32b8cbfbafe715e29a")
+	Chk("hmacsha256(hello, a 100-byte key): hashed first",       DataOf(stzenginestringhmacsha256(FStr("hello"), Left(tBlock, 100))), "bd4309d7c1f80fda895d7068d21a5077d61daedbb3ccd12e55fcb7b58feb4ab8")
+	Chk("hmacsha256(the empty string, k)",                       DataOf(stzenginestringhmacsha256(FStr(""), "k")), "8bb990c40a7d61cb97597a942125025be50ac8beb74436e3735b98893a7f6620")
+	Chk("hmacsha256(abc, the empty key): the null handle 0",     stzenginestringhmacsha256(FStr("abc"), ""), 0)
+	Chk("encodehex(e-acute) = c3a9",                             DataOf(stzenginestringencodehex(FStr(tE))), "c3a9")
+	Chk("decodehex(4G41) = A: a pair that is not hex skipped",   DataOf(stzenginestringdecodehex(FStr("4G41"))), "A")
+	Chk("decodehex(414) = A: the odd digit dropped",             DataOf(stzenginestringdecodehex(FStr("414"))), "A")
+	Chk("tohex(the empty string) = the empty text",              DataOf(stzenginestringtohex(FStr(""))), "")
+	Chk("escapehtml(quote, apostrophe)",                         DataOf(stzenginestringescapehtml(FStr($tQ + "'"))), "&quot;&#39;")
+	Chk("escapehtml(the empty string) = the empty text",         DataOf(stzenginestringescapehtml(FStr(""))), "")
+	Chk("unescapehtml(&amp;lt;) = &lt;: one pass",               DataOf(stzenginestringunescapehtml(FStr("&amp;lt;"))), "&lt;")
+	Chk("unescapehtml(&nbsp;&): as it is",                       DataOf(stzenginestringunescapehtml(FStr("&nbsp;&"))), "&nbsp;&")
+	Chk("caesar(xyz, 3) = abc",                                  DataOf(stzenginestringcaesar(FStr("xyz"), 3)), "abc")
+	Chk("caesar(abc, -1) = zab",                                 DataOf(stzenginestringcaesar(FStr("abc"), -1)), "zab")
+	Chk("caesar(Hello, World, 13)",                              DataOf(stzenginestringcaesar(FStr("Hello, World"), 13)), "Uryyb, Jbeyq")
+	Chk("tobinary(AB)",                                          DataOf(stzenginestringtobinary(FStr("AB"))), "01000001 01000010")
+	Chk("tobinary(the empty string) = the empty text",           DataOf(stzenginestringtobinary(FStr(""))), "")
+	Chk("binary(01000001 0100) = A: a short group ends it",      DataOf(stzenginestringbinary(FStr("01000001 0100"))), "A")
+	Chk("binary(0100000x) = the empty text",                     DataOf(stzenginestringbinary(FStr("0100000x"))), "")
+	Chk("binary(  01000010) = B: spaces skipped",                DataOf(stzenginestringbinary(FStr("  01000010"))), "B")
+	Chk("tomorse(Hi 5)",                                         DataOf(stzenginestringtomorse(FStr("Hi 5"))), ".... .. / .....")
+	Chk("tomorse(a,b): the comma dropped",                       DataOf(stzenginestringtomorse(FStr("a,b"))), ".- -...")
+	Chk("tobase64(a) = YQ==",                                    DataOf(stzenginestringtobase64(FStr("a"))), "YQ==")
+	Chk("tobase64(ab) = YWI=",                                   DataOf(stzenginestringtobase64(FStr("ab"))), "YWI=")
+	Chk("tobase64(abc) = YWJj",                                  DataOf(stzenginestringtobase64(FStr("abc"))), "YWJj")
+	Chk("tobase64(the empty string) = the empty text",           DataOf(stzenginestringtobase64(FStr(""))), "")
+	Chk("base64(YQ==) = a",                                      DataOf(stzenginestringbase64(FStr("YQ=="))), "a")
+	Chk("base64(YWJj) = abc",                                    DataOf(stzenginestringbase64(FStr("YWJj"))), "abc")
+	Chk("base64(YWI): no group of four, the empty text",         DataOf(stzenginestringbase64(FStr("YWI"))), "")
+	Chk("base64(*WJj): not base64, the empty text",              DataOf(stzenginestringbase64(FStr("*WJj"))), "")
+	Chk("xorcipher(A, 257): the low byte, @",                    DataOf(stzenginestringxorcipher(FStr("A"), 257)), "@")
+	Chk("xorcipherkey(abc, the empty key): the null handle 0",   stzenginestringxorcipherkey(FStr("abc"), ""), 0)
+	Chk("xorencryptb64(Hello, key) = IwAVBwo=",                  DataOf(stzenginestringxorencryptb64(FStr("Hello"), "key")), "IwAVBwo=")
+	Chk("xordecryptb64 of xorencryptb64 gives Arabic back",      DataOf(stzenginestringxordecryptb64(stzenginestringxorencryptb64(FStr(tMarhaba), "key"), "key")), tMarhaba)
+	Chk("entropy(the empty string) = 0",                         stzenginestringentropy(FStr("")), 0)
+	Chk("entropy(aaaa) = 0",                                     stzenginestringentropy(FStr("aaaa")), 0)
+	Chk("entropy(abcd) = 200",                                   stzenginestringentropy(FStr("abcd")), 200)
+	Chk("entropy(aab) = 91: each term truncated",                stzenginestringentropy(FStr("aab")), 91)
+	Chk("entropy(Hello World 123) = 331",                        stzenginestringentropy(FStr("Hello World 123")), 331)
+	Chk("vigenereencrypt(Hello, World, key)",                    DataOf(stzenginestringvigenereencrypt(FStr("Hello, World"), "key")), "Rijvs, Uyvjn")
+	Chk("vigenereencrypt(abc, b1): a key digit moves nothing",   DataOf(stzenginestringvigenereencrypt(FStr("abc"), "b1")), "bbd")
+	Chk("vigenereencrypt(abc, the empty key): the null handle 0", stzenginestringvigenereencrypt(FStr("abc"), ""), 0)
+	Chk("atbash(Hello) = Svool",                                 DataOf(stzenginestringatbash(FStr("Hello"))), "Svool")
+	Chk("rot47 twice gives Hi! back",                            DataOf(stzenginestringrot47(stzenginestringrot47(FStr("Hi!")))), "Hi!")
+	Chk("zigzag(abc, 1): below 2 rails, abc",                    DataOf(stzenginestringzigzag(FStr("abc"), 1)), "abc")
+	Chk("zigzag(WEAREDISCOVERED, 3)",                            DataOf(stzenginestringzigzag(FStr("WEAREDISCOVERED"), 3)), "WECRERDSOEEAIVD")
+	Chk("zigzag(abcdef, 9): more rails than bytes",              DataOf(stzenginestringzigzag(FStr("abcdef"), 9)), "abcdef")
+	Chk("zigzag(the empty string, 3) = the empty text",          DataOf(stzenginestringzigzag(FStr(""), 3)), "")
+	Chk("quote(hi, the empty text): NUL bytes",                  DataOf(stzenginestringquote(FStr("hi"), "")), tZ + "hi" + tZ)
+	Chk("quote(hi, <>): the first byte",                         DataOf(stzenginestringquote(FStr("hi"), "<>")), "<hi<")
+	Chk("unquote('hi quote): no pair, unchanged",                DataOf(stzenginestringunquote(FStr("'hi" + $tQ))), "'hi" + $tQ)
+	Chk("unquote(two backquotes) = the empty text",              DataOf(stzenginestringunquote(FStr("``"))), "")
+	Chk("unquote(x) = x",                                        DataOf(stzenginestringunquote(FStr("x"))), "x")
+	Chk("tocsvfield(plain) = plain",                             DataOf(stzenginestringtocsvfield(FStr("plain"))), "plain")
+	Chk("tocsvfield(say quote hi quote): quotes doubled",        DataOf(stzenginestringtocsvfield(FStr("say " + $tQ + "hi" + $tQ))), $tQ + "say " + $tQ + $tQ + "hi" + $tQ + $tQ + $tQ)
+	Chk("tocsvfield(a lf b): quoted",                            DataOf(stzenginestringtocsvfield(FStr("a" + tNl + "b"))), $tQ + "a" + tNl + "b" + $tQ)
+end
+
+# ---- F3: locale (41) ------------------------------------------------------------------------------------------------------
+
+func SceneF3
+	tMarhaba = Char(217) + Char(133) + Char(216) + Char(177) + Char(216) + Char(173) + Char(216) + Char(168) + Char(216) + Char(167)
+	tShalom = Char(215) + Char(169) + Char(215) + Char(156) + Char(215) + Char(149) + Char(215) + Char(157)
+	tMir = Char(208) + Char(188) + Char(208) + Char(184) + Char(209) + Char(128)
+	tAlpha = Char(206) + Char(177)
+	tBeta = Char(206) + Char(178)
+	tShijie = Char(228) + Char(184) + Char(150) + Char(231) + Char(149) + Char(140)
+	tKa = Char(224) + Char(164) + Char(149)
+	tKoKai = Char(224) + Char(184) + Char(129)
+	tSheva = Char(214) + Char(176)
+	tThree = Char(217) + Char(163)
+	tAlef = Char(215) + Char(144)
+	tAcute = Char(204) + Char(129)
+	tHira = Char(227) + Char(129) + Char(130)
+	tKata = Char(227) + Char(130) + Char(162)
+	tHan = Char(237) + Char(149) + Char(156)
+	Chk("detectscript(Arabic) = 2",                              stzenginestringdetectscript(FStr(tMarhaba)), 2)
+	Chk("detectscript(Hebrew) = 3",                              stzenginestringdetectscript(FStr(tShalom)), 3)
+	Chk("detectscript(Cyrillic) = 4",                            stzenginestringdetectscript(FStr(tMir)), 4)
+	Chk("detectscript(Greek) = 5",                               stzenginestringdetectscript(FStr(tAlpha + tBeta)), 5)
+	Chk("detectscript(CJK) = 6",                                 stzenginestringdetectscript(FStr(tShijie)), 6)
+	Chk("detectscript(Devanagari) = 7",                          stzenginestringdetectscript(FStr(tKa)), 7)
+	Chk("detectscript(Thai) = 8",                                stzenginestringdetectscript(FStr(tKoKai)), 8)
+	Chk("detectscript(123 !) = 0: no script",                    stzenginestringdetectscript(FStr("123 !")), 0)
+	Chk("detectscript(Hello and Arabic) = 99: mixed",            stzenginestringdetectscript(FStr("Hello " + tMarhaba)), 99)
+	Chk("detectscript(the empty string) = 0",                    stzenginestringdetectscript(FStr("")), 0)
+	Chk("scriptname(Hebrew) = Hebrew",                           DataOf(stzenginestringscriptname(FStr(tShalom))), "Hebrew")
+	Chk("scriptname(123) = Unknown",                             DataOf(stzenginestringscriptname(FStr("123"))), "Unknown")
+	Chk("scriptname(Hello and Arabic) = Mixed",                  DataOf(stzenginestringscriptname(FStr("Hello " + tMarhaba))), "Mixed")
+	Chk("detectdirection(Hebrew) = 1: R is right-to-left",       stzenginestringdetectdirection(FStr(tShalom)), 1)
+	Chk("detectdirection(Hello and Hebrew) = 2",                 stzenginestringdetectdirection(FStr("Hello " + tShalom)), 2)
+	Chk("detectdirection(12345) = 3: digits do not vote",        stzenginestringdetectdirection(FStr("12345")), 3)
+	Chk("detectdirection(,) = 3",                                stzenginestringdetectdirection(FStr(",")), 3)
+	Chk("detectdirection(a Hebrew point) = 3",                   stzenginestringdetectdirection(FStr(tSheva)), 3)
+	Chk("detectdirection(Arabic and 123) = 1",                   stzenginestringdetectdirection(FStr(tMarhaba + "123")), 1)
+	Chk("directionname(123) = Neutral",                          DataOf(stzenginestringdirectionname(FStr("123"))), "Neutral")
+	Chk("directionname(Hello and Hebrew) = Mixed",               DataOf(stzenginestringdirectionname(FStr("Hello " + tShalom))), "Mixed")
+	Chk("directionname(Arabic) = RTL",                           DataOf(stzenginestringdirectionname(FStr(tMarhaba))), "RTL")
+	Chk("hasrtl(an Arabic-Indic digit) = 1: AN counts here",     stzenginestringhasrtl(FStr(tThree)), 1)
+	Chk("hasrtl(12) = 0",                                        stzenginestringhasrtl(FStr("12")), 0)
+	Chk("hasrtl(Hebrew) = 1",                                    stzenginestringhasrtl(FStr(tShalom)), 1)
+	Chk("scriptcount(Hello and Cyrillic) = 2",                   stzenginestringscriptcount(FStr("Hello " + tMir)), 2)
+	Chk("scriptcountall(Hello and Cyrillic) = 3: common too",    stzenginestringscriptcountall(FStr("Hello " + tMir)), 3)
+	Chk("scriptcount(123) = 0",                                  stzenginestringscriptcount(FStr("123")), 0)
+	Chk("scriptcountall(123) = 1",                               stzenginestringscriptcountall(FStr("123")), 1)
+	Chk("scriptcount(the empty string) = 0",                     stzenginestringscriptcount(FStr("")), 0)
+	vN = stzenginestringscriptnameslist(FStr("a1" + tAlpha + "b" + tAlef + tAcute))
+	Chk("scriptnameslist(a 1 alpha b alef acute): 5 names",      Len(vN), 5)
+	Chk("the second is common",                                  vN[2], "common")
+	Chk("the third is greek",                                    vN[3], "greek")
+	Chk("the fifth is inherited",                                vN[5], "inherited")
+	Chk("scriptnameslist(the empty string): no name",            Len(stzenginestringscriptnameslist(FStr(""))), 0)
+	vK = stzenginestringscriptnameslist(FStr(tHira + tKata + tHan))
+	Chk("scriptnameslist(hiragana katakana hangul): hiragana first", vK[1], "hiragana")
+	Chk("...and hangul third",                                   vK[3], "hangul")
+	Chk("localecompare(apple, Banana) = -1: folded",             stzenginestringlocalecompare(FStr("apple"), FStr("Banana")), -1)
+	Chk("localecompare(b, A) = 1",                               stzenginestringlocalecompare(FStr("b"), FStr("A")), 1)
+	Chk("localecompare(Strasse with sharp s, STRASSE) = 0",      stzenginestringlocalecompare(FStr("Stra" + Char(195) + Char(159) + "e"), FStr("STRASSE")), 0)
+	Chk("localecompare(the empty string, a) = -1",               stzenginestringlocalecompare(FStr(""), FStr("a")), -1)
+end
+
+# ---- F4: the null handle (102) --------------------------------------------------------------------------------------------
+# A name answers the null handle 0, an empty string of its own (read as "!" once "!" is appended), a number or a name.
+
+func SceneF4
+	vNull = [
+		["reverse(0): an empty string", "!"], ["repeat(0, 2): an empty string", "!"],
+		["concat(0, 0): an empty string", "!"], ["urlencode(0): the null handle 0", 0],
+		["urldecode(0): the null handle 0", 0], ["spacify(0): the null handle 0", 0],
+		["bytesperchar(0): the null handle 0", 0], ["sortcharsasc(0): the null handle 0", 0],
+		["sortcharsdesc(0): the null handle 0", 0], ["hash(0) = 0", 0],
+		["sha256(0): the null handle 0", 0], ["md5(0): the null handle 0", 0],
+		["blake3(0): the null handle 0", 0], ["hmacsha256(0, k): the null handle 0", 0],
+		["detectscript(0) = 0", 0], ["scriptname(0) = Unknown", "Unknown"],
+		["detectdirection(0) = 3", 3], ["directionname(0) = Neutral", "Neutral"],
+		["hasrtl(0) = 0", 0], ["scriptcount(0) = 0", 0],
+		["scriptcountall(0) = 0", 0], ["scriptnameslist(0): no name", 0],
+		["localecompare(0, 0) = 0", 0], ["copy(0): the null handle 0", 0],
+		["repeatchar(42, 0): an empty string (it takes no handle)", "!"], ["truncate(0, 3, ...): the null handle 0", 0],
+		["wrapat(0, 3): the null handle 0", 0], ["ensureprefix(0, a): the null handle 0", 0],
+		["ensuresuffix(0, a): the null handle 0", 0], ["charfrequency(0): the null handle 0", 0],
+		["onlyletters(0): an empty string", "!"], ["onlydigits(0): an empty string", "!"],
+		["onlypunctuation(0): an empty string", "!"], ["onlysymbols(0): an empty string", "!"],
+		["onlyspaces(0): an empty string", "!"], ["onlymarks(0): an empty string", "!"],
+		["onlycontrols(0): an empty string", "!"], ["interleave(0, -): an empty string", "!"],
+		["surround(0, [, ]): an empty string", "!"], ["rotate(0, 1): the null handle 0", 0],
+		["repeattolength(0, 3): the null handle 0", 0], ["swapchars(0, 1, 2): the null handle 0", 0],
+		["encodehex(0): the null handle 0", 0], ["decodehex(0): the null handle 0", 0],
+		["reversewords(0): the null handle 0", 0], ["mask(0, *, 1): the null handle 0", 0],
+		["onlyvowels(0): the null handle 0", 0], ["slug(0): the null handle 0", 0],
+		["cameltowords(0): the null handle 0", 0], ["initials(0): the null handle 0", 0],
+		["escapehtml(0): the null handle 0", 0], ["unescapehtml(0): the null handle 0", 0],
+		["titlesmart(0): the null handle 0", 0], ["caesar(0, 1): the null handle 0", 0],
+		["mirror(0): the null handle 0", 0], ["repeateachchar(0, 2): the null handle 0", 0],
+		["tobinary(0): the null handle 0", 0], ["sortwords(0): the null handle 0", 0],
+		["uniquewords(0): the null handle 0", 0], ["binary(0): the null handle 0", 0],
+		["runlengthencode(0): the null handle 0", 0], ["runlengthdecode(0): the null handle 0", 0],
+		["zigzag(0, 3): the null handle 0", 0], ["tomorse(0): the null handle 0", 0],
+		["tobase64(0): the null handle 0", 0], ["base64(0): the null handle 0", 0],
+		["xorcipher(0, 1): the null handle 0", 0], ["xorcipherkey(0, k): the null handle 0", 0],
+		["xorencryptb64(0, k): the null handle 0", 0], ["xordecryptb64(0, k): the null handle 0", 0],
+		["entropy(0) = 0", 0], ["charfrequencytop(0): the null handle 0", 0],
+		["wrapwith(0, <, >): the null handle 0", 0], ["abbreviate(0, 3): the null handle 0", 0],
+		["tohex(0): the null handle 0", 0], ["hex(0): the null handle 0", 0],
+		["vigenereencrypt(0, k): the null handle 0", 0], ["atbash(0): the null handle 0", 0],
+		["truncatewords(0, 1): the null handle 0", 0], ["rot47(0): the null handle 0", 0],
+		["reverseeachword(0): the null handle 0", 0], ["striptags(0): the null handle 0", 0],
+		["toslug(0): the null handle 0", 0], ["deduplicatelines(0): the null handle 0", 0],
+		["quote(0, quote): the null handle 0", 0], ["unquote(0): the null handle 0", 0],
+		["tocsvfield(0): the null handle 0", 0], ["numberlines(0): the null handle 0", 0],
+		["hide(0, *, 1, 1): the null handle 0", 0], ["chop(0): the null handle 0", 0],
+		["scanint(0) = 0", 0], ["tonumber(0) = 0", 0],
+		["toordinal(0): the null handle 0", 0], ["allsubstringscs(0, 1): the null handle 0", 0],
+		["uniquecharscs(0, 1): the null handle 0", 0], ["substringscount(0) = 0", 0],
+		["substringsofnchars(0, 1): an empty string", "!"], ["ensureprefixcs(0, a, 0): the null handle 0", 0],
+		["ensuresuffixcs(0, a, 0): the null handle 0", 0], ["deduplicatelinescs(0, 0): the null handle 0", 0],
+		["sortwordscs(0, 0): the null handle 0", 0], ["uniquewordscs(0, 0): the null handle 0", 0]
+	]
+	nNull = Len(vNull)
+	for i = 1 to nNull
+		try
+			Chk(vNull[i][1], F4Call(i), vNull[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + vNull[i][1] + " raised: " + e
+		end
+	end
+end
+
+func F4Call(nI)
+	if nI = 1
+		return FOwn(stzenginestringreverse(0))
+	elseif nI = 2
+		return FOwn(stzenginestringrepeat(0, 2))
+	elseif nI = 3
+		return FOwn(stzenginestringconcat(0, 0))
+	elseif nI = 4
+		return stzenginestringurlencode(0)
+	elseif nI = 5
+		return stzenginestringurldecode(0)
+	elseif nI = 6
+		return stzenginestringspacify(0)
+	elseif nI = 7
+		return stzenginestringbytesperchar(0)
+	elseif nI = 8
+		return stzenginestringsortcharsasc(0)
+	elseif nI = 9
+		return stzenginestringsortcharsdesc(0)
+	elseif nI = 10
+		return stzenginestringhash(0)
+	elseif nI = 11
+		return stzenginestringsha256(0)
+	elseif nI = 12
+		return stzenginestringmd5(0)
+	elseif nI = 13
+		return stzenginestringblake3(0)
+	elseif nI = 14
+		return stzenginestringhmacsha256(0, "k")
+	elseif nI = 15
+		return stzenginestringdetectscript(0)
+	elseif nI = 16
+		return DataOf(stzenginestringscriptname(0))
+	elseif nI = 17
+		return stzenginestringdetectdirection(0)
+	elseif nI = 18
+		return DataOf(stzenginestringdirectionname(0))
+	elseif nI = 19
+		return stzenginestringhasrtl(0)
+	elseif nI = 20
+		return stzenginestringscriptcount(0)
+	elseif nI = 21
+		return stzenginestringscriptcountall(0)
+	elseif nI = 22
+		return Len(stzenginestringscriptnameslist(0))
+	elseif nI = 23
+		return stzenginestringlocalecompare(0, 0)
+	elseif nI = 24
+		return stzenginestringcopy(0)
+	elseif nI = 25
+		return FOwn(stzenginestringrepeatchar(42, 0))
+	elseif nI = 26
+		return stzenginestringtruncate(0, 3, "...")
+	elseif nI = 27
+		return stzenginestringwrapat(0, 3)
+	elseif nI = 28
+		return stzenginestringensureprefix(0, "a")
+	elseif nI = 29
+		return stzenginestringensuresuffix(0, "a")
+	elseif nI = 30
+		return stzenginestringcharfrequency(0)
+	elseif nI = 31
+		return FOwn(stzenginestringonlyletters(0))
+	elseif nI = 32
+		return FOwn(stzenginestringonlydigits(0))
+	elseif nI = 33
+		return FOwn(stzenginestringonlypunctuation(0))
+	elseif nI = 34
+		return FOwn(stzenginestringonlysymbols(0))
+	elseif nI = 35
+		return FOwn(stzenginestringonlyspaces(0))
+	elseif nI = 36
+		return FOwn(stzenginestringonlymarks(0))
+	elseif nI = 37
+		return FOwn(stzenginestringonlycontrols(0))
+	elseif nI = 38
+		return FOwn(stzenginestringinterleave(0, "-"))
+	elseif nI = 39
+		return FOwn(stzenginestringsurround(0, "[", "]"))
+	elseif nI = 40
+		return stzenginestringrotate(0, 1)
+	elseif nI = 41
+		return stzenginestringrepeattolength(0, 3)
+	elseif nI = 42
+		return stzenginestringswapchars(0, 1, 2)
+	elseif nI = 43
+		return stzenginestringencodehex(0)
+	elseif nI = 44
+		return stzenginestringdecodehex(0)
+	elseif nI = 45
+		return stzenginestringreversewords(0)
+	elseif nI = 46
+		return stzenginestringmask(0, "*", 1)
+	elseif nI = 47
+		return stzenginestringonlyvowels(0)
+	elseif nI = 48
+		return stzenginestringslug(0)
+	elseif nI = 49
+		return stzenginestringcameltowords(0)
+	elseif nI = 50
+		return stzenginestringinitials(0)
+	elseif nI = 51
+		return stzenginestringescapehtml(0)
+	elseif nI = 52
+		return stzenginestringunescapehtml(0)
+	elseif nI = 53
+		return stzenginestringtitlesmart(0)
+	elseif nI = 54
+		return stzenginestringcaesar(0, 1)
+	elseif nI = 55
+		return stzenginestringmirror(0)
+	elseif nI = 56
+		return stzenginestringrepeateachchar(0, 2)
+	elseif nI = 57
+		return stzenginestringtobinary(0)
+	elseif nI = 58
+		return stzenginestringsortwords(0)
+	elseif nI = 59
+		return stzenginestringuniquewords(0)
+	elseif nI = 60
+		return stzenginestringbinary(0)
+	elseif nI = 61
+		return stzenginestringrunlengthencode(0)
+	elseif nI = 62
+		return stzenginestringrunlengthdecode(0)
+	elseif nI = 63
+		return stzenginestringzigzag(0, 3)
+	elseif nI = 64
+		return stzenginestringtomorse(0)
+	elseif nI = 65
+		return stzenginestringtobase64(0)
+	elseif nI = 66
+		return stzenginestringbase64(0)
+	elseif nI = 67
+		return stzenginestringxorcipher(0, 1)
+	elseif nI = 68
+		return stzenginestringxorcipherkey(0, "k")
+	elseif nI = 69
+		return stzenginestringxorencryptb64(0, "k")
+	elseif nI = 70
+		return stzenginestringxordecryptb64(0, "k")
+	elseif nI = 71
+		return stzenginestringentropy(0)
+	elseif nI = 72
+		return stzenginestringcharfrequencytop(0)
+	elseif nI = 73
+		return stzenginestringwrapwith(0, "<", ">")
+	elseif nI = 74
+		return stzenginestringabbreviate(0, 3)
+	elseif nI = 75
+		return stzenginestringtohex(0)
+	elseif nI = 76
+		return stzenginestringhex(0)
+	elseif nI = 77
+		return stzenginestringvigenereencrypt(0, "k")
+	elseif nI = 78
+		return stzenginestringatbash(0)
+	elseif nI = 79
+		return stzenginestringtruncatewords(0, 1)
+	elseif nI = 80
+		return stzenginestringrot47(0)
+	elseif nI = 81
+		return stzenginestringreverseeachword(0)
+	elseif nI = 82
+		return stzenginestringstriptags(0)
+	elseif nI = 83
+		return stzenginestringtoslug(0)
+	elseif nI = 84
+		return stzenginestringdeduplicatelines(0)
+	elseif nI = 85
+		return stzenginestringquote(0, $tQ)
+	elseif nI = 86
+		return stzenginestringunquote(0)
+	elseif nI = 87
+		return stzenginestringtocsvfield(0)
+	elseif nI = 88
+		return stzenginestringnumberlines(0)
+	elseif nI = 89
+		return stzenginestringhide(0, "*", 1, 1)
+	elseif nI = 90
+		return stzenginestringchop(0)
+	elseif nI = 91
+		return stzenginestringscanint(0)
+	elseif nI = 92
+		return stzenginestringtonumber(0)
+	elseif nI = 93
+		return stzenginestringtoordinal(0)
+	elseif nI = 94
+		return stzenginestringallsubstringscs(0, 1)
+	elseif nI = 95
+		return stzenginestringuniquecharscs(0, 1)
+	elseif nI = 96
+		return stzenginestringsubstringscount(0)
+	elseif nI = 97
+		return FOwn(stzenginestringsubstringsofnchars(0, 1))
+	elseif nI = 98
+		return stzenginestringensureprefixcs(0, "a", 0)
+	elseif nI = 99
+		return stzenginestringensuresuffixcs(0, "a", 0)
+	elseif nI = 100
+		return stzenginestringdeduplicatelinescs(0, 0)
+	elseif nI = 101
+		return stzenginestringsortwordscs(0, 0)
+	else
+		return stzenginestringuniquewordscs(0, 0)
+	end
+end
+
+# ---- F5: the input rule (14) ----------------------------------------------------------------------------------------------
+# The cases are written in string_refusal_f.haro; each is named here by its word.
+
+func SceneF5
+	ChkRefused("interleave(h, 42): a number where a text is wanted", "f", "numsep")
+	ChkRefused("repeat(h, 1.5): a fraction of a count", "f", "fraccount")
+	ChkRefused("repeat(h, 2147483648): past the largest i32", "f", "bigcount")
+	ChkRefused("repeatchar(-1, 2): a negative codepoint", "f", "negcp")
+	ChkRefused("repeatchar(2097152, 1): a codepoint past 2^21", "f", "bigcp")
+	ChkRefused("caesar(h, " + $tQ + "3" + $tQ + "): a text where a number is wanted", "f", "textshift")
+	ChkRefused("hmacsha256(h): one argument missing", "f", "missing")
+	ChkRefused("md5(h, 1): one argument too many", "f", "extra")
+	ChkRefused("sha256 on a freed string's handle", "f", "stale")
+	ChkRefused("scanint(99999999999): past i32", "f", "bigscan")
+	ChkRefused("runlengthdecode(a count of twenty nines): past usize", "f", "bigrle")
+	ChkRefused("substringscount(65,536 codepoints): past i32", "f", "bigsubs")
+	ChkAnswer("substringscount(46,341 codepoints) = 1073767311: inside i32", "f", "midsubs", "1073767311")
+	ChkAnswer("after a refusal the library answers the next call: md5(abc)", "f", "after", "900150983cd24fb0d6963f7d28e17f72")
+end

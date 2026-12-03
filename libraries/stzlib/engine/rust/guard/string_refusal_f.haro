@@ -1,0 +1,60 @@
+# string_refusal_f.haro -- one child case of part F of the string guard, run as a child process
+#
+# FROZEN with string_guard.haro once part F's cases are written (stzlib-rust batch 5, 2026-12-03). It loads the library
+# STZ_STRING_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro string_refusal_f.haro <case>
+
+LoadLib(SysGet("STZ_STRING_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xH = stzenginestring("abc")
+	if tCase = "numsep"
+		xA = stzenginestringinterleave(xH, 42)
+	elseif tCase = "fraccount"
+		xA = stzenginestringrepeat(xH, 1.5)
+	elseif tCase = "bigcount"
+		xA = stzenginestringrepeat(xH, 2147483648)
+	elseif tCase = "negcp"
+		xA = stzenginestringrepeatchar(-1, 2)
+	elseif tCase = "bigcp"
+		xA = stzenginestringrepeatchar(2097152, 1)
+	elseif tCase = "textshift"
+		xA = stzenginestringcaesar(xH, "3")
+	elseif tCase = "missing"
+		xA = stzenginestringhmacsha256(xH)
+	elseif tCase = "extra"
+		xA = stzenginestringmd5(xH, 1)
+	elseif tCase = "stale"
+		stzenginestringfree(xH)
+		xA = stzenginestringsha256(xH)
+	elseif tCase = "bigscan"
+		xA = stzenginestringscanint(stzenginestring("99999999999"))
+	elseif tCase = "bigrle"
+		xA = stzenginestringrunlengthdecode(stzenginestring("99999999999999999999a"))
+	elseif tCase = "bigsubs"
+		xA = stzenginestringsubstringscount(stzenginestring(Copy("a", 65536)))
+	elseif tCase = "midsubs"
+		xA = stzenginestringsubstringscount(stzenginestring(Copy("a", 46341)))
+	elseif tCase = "after"
+		try
+			xA = stzenginestringcaesar(xH, "3")
+		catch e
+			xA = 0
+		end
+		xA = stzenginestringdata(stzenginestringmd5(stzenginestring("abc")))
+	else
+		Raise("string_refusal_f: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
