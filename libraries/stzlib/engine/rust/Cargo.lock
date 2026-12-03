@@ -259,6 +259,7 @@ dependencies = [
  "stz_bridgegen",
  "stz_histcore",
  "stz_seam",
+ "stz_tls",
 ]
 
 [[package]]
@@ -407,7 +408,9 @@ name = "stz_pool"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_cbuild",
  "stz_seam",
+ "stz_tls",
 ]
 
 [[package]]
@@ -643,6 +646,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_tls"
+version = "0.1.0"
+dependencies = [
+ "stz_cbuild",
+]
+
+[[package]]
 name = "stz_tracectx"
 version = "0.1.0"
 dependencies = [
@@ -723,6 +733,7 @@ dependencies = [
  "stz_bridgegen",
  "stz_cbuild",
  "stz_seam",
+ "stz_tls",
 ]
 
 [[package]]

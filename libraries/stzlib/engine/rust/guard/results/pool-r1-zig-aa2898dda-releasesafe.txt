@@ -1,0 +1,146 @@
+pool guard -- library: <shared-engine>/zig-out/bin/stz_pool.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginepoolcreate answers a handle above 0
+  ok   stzenginepoolcreatext answers a handle above 0
+  ok   stzenginepoollasterror answers the empty text after a create
+  ok   stzenginepoolsubmit answers 1, the first id
+  ok   stzenginepoolpollwithdeadline answers the empty text for job kind 7
+  ok   stzenginepoollaststatus answers -99, an unknown job kind
+  ok   stzenginepoolpoll answers the empty text
+  ok   stzenginepoolpending answers 0
+  ok   stzenginepoolinflight answers 0
+  ok   stzenginecancelcreate answers a handle above 0
+  ok   stzenginecancelsignal answers 0
+  ok   stzenginecanceliscancelled answers 1
+  ok   stzenginepoolsubmitwithcancel answers 1, the second pool's first id
+  ok   stzenginepooldrain answers 0
+  ok   stzenginepooldestroy answers nothing
+  ok   stzenginecanceldestroy answers 0
+  (scene wall time: 23 ms)
+
+-- Scene 1. jobs that need no network: ids, statuses, draining a polled job --
+  ok   last_error is the empty text after a create
+  ok   the first job's id is 1
+  ok   the second's is 2
+  ok   a URL that does not parse: its poll answers the empty text
+  ok   and status -1, a transport error
+  ok   a second poll of it answers the empty text
+  ok   status -2: a polled job is drained
+  ok   job kind 7: the empty text
+  ok   status -99: an unknown job kind
+  ok   poll of an id never given: the empty text
+  ok   status -2
+  ok   a deadline poll of it: the empty text, at once
+  ok   status -2
+  ok   a scheme other than http: status -1
+  ok   a port nobody listens on: status -1
+  ok   pending = 0
+  ok   inflight = 0
+  (scene wall time: 2054 ms)
+
+-- Scene 2. an HTTP GET from 127.0.0.1 --
+  ok   while the server has not answered, the job runs: a poll with a deadline of 1 s answers -4
+  ok   inflight = 1
+  ok   the GET answers status 200
+  ok   and the body the server sent
+  FAIL a body of 5,000,000 bytes: status 200 -- got [-3], wanted [200]
+  FAIL answered whole: 5,000,000 bytes -- got [0], wanted [5000000]
+  (scene wall time: 2091 ms)
+
+-- Scene 3. the queue, and its bound --
+  ok   the held GET is job 1
+  ok   it runs: a poll with a deadline answers -4
+  ok   inflight = 1
+  ok   pending = 0
+  ok   job 2 waits in the queue
+  ok   job 3 waits in the queue
+  ok   pending = 2
+  ok   a fourth is refused, the queue holds 2: -2
+  ok   last_error = queue full (backpressure)
+  ok   poll of job 2 while it waits: the empty text
+  ok   status -1: not done
+  ok   a deadline poll of 50 ms of job 2: the empty text
+  ok   status -4: the time ran out
+  ok   a deadline of 0 polls at once: status -1
+  ok   job 1, answered: its body
+  ok   status 200
+  ok   job 2 ran: status -99
+  ok   job 3 ran: status -99
+  ok   the next job is 4: the refused one took no id
+  ok   pending = 0
+  ok   inflight = 0
+  (scene wall time: 1104 ms)
+
+-- Scene 4. cancel tokens --
+  ok   cancel_create answers a handle above 0
+  ok   a new token is not cancelled: 0
+  ok   signal answers 0
+  ok   is_cancelled = 1
+  ok   a second signal answers 0
+  ok   is_cancelled = 1 still
+  ok   is_cancelled(0) = 0: the null token
+  ok   signal(0) answers 0
+  ok   cancel_destroy(0) answers 0
+  ok   a job whose token is already signalled is skipped: status -5
+  ok   with a token not signalled the job runs: status -99
+  ok   with the null token the job runs: status -99
+  ok   a job signalled while it waits in the queue is skipped when its turn comes: -5
+  ok   cancel_destroy answers 0
+  (scene wall time: 1064 ms)
+
+-- Scene 5. drain --
+  ok   drain of an idle pool = 0
+  ok   then submit = -4
+  ok   last_error = pool draining
+  ok   drain of 100 ms with one job running and one queued = 2
+  ok   submit once a drain began = -4
+  ok   drain of 10 s once the server answers = 0
+  ok   a drained pool's results are still polled: the held job's body
+  ok   its status: 200
+  (scene wall time: 1106 ms)
+
+-- Scene 6. the null handle 0 is no pool --
+  ok   pending(0) = -1
+  ok   inflight(0) = -1
+  ok   submit(0, 0, x) = -1
+  ok   last_error = null pool
+  ok   submit_with_cancel(0, 0, x, 0) = -1
+  ok   poll(0, 1): the empty text
+  ok   status -2
+  ok   poll_with_deadline(0, 1, 100): the empty text
+  ok   status -2
+  ok   drain(0, 10) = -1
+  ok   pool_destroy(0) answers nothing
+  ok   pending(the empty text) = -1: no pool either
+  (scene wall time: 0 ms)
+
+-- Scene 7. handles: destroyed, foreign, not a handle --
+  FAIL a second pool_destroy of the same handle releases nothing and answers nothing -- got [REFUSED This worker pool was destroyed: a copy of it holds a handle that is no longer valid.], wanted [ANSWER ]
+  ok   pending on a destroyed pool's handle -- REFUSED This worker pool was destroyed: a copy of it holds a handle that is no longer valid.
+  FAIL a second cancel_destroy of the same handle releases nothing and answers 0 -- got [REFUSED This cancel token was destroyed: a copy of it holds a handle that is no longer valid.], wanted [ANSWER 0]
+  ok   is_cancelled on a destroyed token's handle -- REFUSED This cancel token was destroyed: a copy of it holds a handle that is no longer valid.
+  ok   pending(12345): a number that is no handle -- REFUSED This worker pool was destroyed: a copy of it holds a handle that is no longer valid.
+  FAIL is_cancelled(a pool's handle): a handle to another kind of object -- got ANSWER 0, wanted a refusal naming the function
+  FAIL submit_with_cancel(p, 7, x, a pool's handle as the token) -- got ANSWER 1, wanted a refusal naming the function
+  FAIL pending("p"): a text where a handle is wanted -- got ANSWER -1, wanted a refusal naming the function
+  (scene wall time: 150 ms)
+
+-- Scene 8. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL create(1.5): a fraction of a worker -- got ANSWER 1, wanted a refusal naming the function
+  FAIL create(-1): a negative count -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL create(4294967296): past the largest u32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL create_xt(1, -1): a negative queue bound -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL submit(p, -1, x): a negative job kind -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL submit(p, 0, 42): a number is no argument text -- got ANSWER 1, wanted a refusal naming the function
+  FAIL poll(p, -1): a negative id -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL poll(p, 1.5): a fraction of an id -- got ANSWER , wanted a refusal naming the function
+  FAIL poll_with_deadline(p, 1, -5): a negative deadline -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL drain(p, -1): a negative timeout -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL poll(p, "1"): a text is no id -- got ANSWER , wanted a refusal naming the function
+  FAIL submit(p, 0): one argument missing -- got ANSWER 1, wanted a refusal naming the function
+  FAIL pending(p, 1): one argument too many -- got ANSWER 0, wanted a refusal naming the function
+  FAIL a refused submit takes no id, and the library answers the next call: submit = 1 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 1]
+  (scene wall time: 561 ms)
+
+pool guard: 95 passed, 21 failed, 0 not run, of 116 assertions

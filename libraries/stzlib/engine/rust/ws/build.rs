@@ -1,7 +1,7 @@
 // stz_ws: zlib 1.3.1 from the engine's vendor folder for permessage-deflate, built by stz_cbuild as build.zig's addZlib
 // builds it for stz_ws (needs_zlib) -- every .c file of vendor/zlib, the fifteen compress/build.rs names, with
-// -DHAVE_UNISTD_H=0 -- then the seam generated from seam.decl. wss is not built here: build.zig also links Mbed TLS
-// into stz_ws for it, and that is owed (WS-HTTPS-01).
+// -DHAVE_UNISTD_H=0 -- then the seam generated from seam.decl. wss runs over the Mbed TLS that stz_tls builds, as
+// build.zig links Mbed TLS into stz_ws (WS-HTTPS-01).
 fn main() {
     stz_cbuild::build(&stz_cbuild::CLib {
         name: "z",

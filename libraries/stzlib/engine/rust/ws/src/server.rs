@@ -4,12 +4,15 @@
 //! frames not masked going out and required to be masked coming in. BeginAccept runs the wait on a thread, so one
 //! program can be both ends, and EndAccept joins it.
 //!
+//! wss: a certificate and a key name files read at listen (PEM, up to 1 MiB, as ws_server.zig reads them); each
+//! accepted connection runs a TLS handshake (stz_tls) from them within the handshake timeout before the opening
+//! handshake, and a failure refuses the client with "tls: " and ws_tls.zig's words (WS-HTTPS-01).
+//!
 //! Differences from the Zig column, recorded in the batch report: the listener does not set SO_REUSEADDR (TCP-REUSEADDR-01:
-//! on Windows it lets a second socket bind a port another listens on); wss is refused (a certificate and key are read,
-//! then no server is made: WS-HTTPS-01); the last error is kept whole (256 bytes in Zig).
+//! on Windows it lets a second socket bind a port another listens on); the last error is kept whole (256 bytes in Zig).
 
 use crate::poll;
-use crate::ws::{Client, Core, DEFAULT_MAX_MESSAGE};
+use crate::ws::{Client, Core, DEFAULT_MAX_MESSAGE, Transport};
 use std::net::{IpAddr, SocketAddr, TcpListener};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -31,6 +34,8 @@ struct Inner {
     listener: TcpListener,
     port: u16,
     settings: Mutex<Settings>,
+    /// wss: the certificate and key, as PEM text
+    tls: Option<(Vec<u8>, Vec<u8>)>,
 }
 
 pub struct Server {
@@ -50,24 +55,27 @@ impl Inner {
 }
 
 /// Listens on host (empty: 127.0.0.1), port (0: one the system chooses). A certificate or a key asks for wss: both
-/// must be named and readable, and then no server is made, wss being owed (WS-HTTPS-01). None when it cannot listen.
+/// must be named and readable (up to 1 MiB each). None when it cannot listen.
 pub fn listen(host: &[u8], port: u16, cert: &[u8], key: &[u8]) -> Option<Server> {
     let h: &[u8] = if host.is_empty() { b"127.0.0.1" } else { host };
     let ip: IpAddr = std::str::from_utf8(h).ok()?.parse().ok()?;
     let want_tls = !cert.is_empty() || !key.is_empty();
-    if want_tls {
+    let tls = if want_tls {
         if cert.is_empty() || key.is_empty() {
             return None;
         }
-        std::fs::read(std::str::from_utf8(cert).ok()?).ok()?;
-        std::fs::read(std::str::from_utf8(key).ok()?).ok()?;
-        return None;
-    }
+        // readFileAlloc(..., 1 << 20): a file past 1 MiB is unreadable
+        let read = |p: &[u8]| std::fs::read(std::str::from_utf8(p).ok()?).ok().filter(|b| b.len() <= 1 << 20);
+        Some((read(cert)?, read(key)?))
+    } else {
+        None
+    };
     let listener = TcpListener::bind(SocketAddr::new(ip, port)).ok()?;
     let bound = listener.local_addr().ok()?.port();
     Some(Server {
         inner: Arc::new(Inner {
             listener,
+            tls,
             port: bound,
             settings: Mutex::new(Settings {
                 max_message: DEFAULT_MAX_MESSAGE,
@@ -145,6 +153,15 @@ pub fn last_error(s: Option<&Server>) -> Vec<u8> {
     with(s, Vec::new(), |k| k.err.clone())
 }
 
+/// ws_tls.zig's accept: the certificate and key parsed from their PEM text for this connection, then the handshake
+/// within `timeout_ms` (0 allows 1 ms, as there).
+pub fn tls_accept(stream: std::net::TcpStream, cert: &[u8], key: &[u8], timeout_ms: u32) -> Result<Transport, stz_tls::TlsError> {
+    let mut b = stz_tls::Builder::server(b"softanza-ws")?;
+    b.own_pem(cert, key)?;
+    let deadline = std::time::Instant::now().checked_add(std::time::Duration::from_millis(u64::from(timeout_ms.max(1))));
+    b.done().accept(stream, deadline, &|| false).map(Transport::tls)
+}
+
 fn accept_on(inner: &Inner, timeout_ms: i32) -> Option<Client> {
     {
         let mut k = inner.settings();
@@ -170,7 +187,19 @@ fn accept_on(inner: &Inner, timeout_ms: i32) -> Option<Client> {
         let k = inner.settings();
         (k.max_message, k.handshake_ms, k.close_wait_ms, k.compression, k.subprotocols.clone(), k.origins.clone())
     };
-    let mut core = Core::accepted(stream, max, hs, cw, comp);
+    let tr = match &inner.tls {
+        None => Transport::new(stream),
+        Some((cert, key)) => match tls_accept(stream, cert, key, hs) {
+            Ok(t) => t,
+            Err(e) => {
+                let mut k = inner.settings();
+                k.err = format!("tls: {}", e.describe()).into_bytes();
+                k.refused = k.refused.wrapping_add(1);
+                return None;
+            }
+        },
+    };
+    let mut core = Core::accepted_on(tr, max, hs, cw, comp);
     if !core.accept_handshake(&subs, &origins) {
         let mut k = inner.settings();
         k.err = core.last_error().to_vec();

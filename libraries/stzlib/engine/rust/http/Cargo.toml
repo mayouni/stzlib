@@ -14,6 +14,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 stz_seam = { path = "../seam" }
+# TLS over the vendored Mbed TLS, shared by http, ws, reactor and pool (HTTP-, WS-, REACTOR-, POOL-HTTPS-01)
+stz_tls = { path = "tls" }
 # the request-latency histogram is histogram.zig's, as http.zig takes it: the shared crate stz_histogram and stz_perf use
 stz_histcore = { path = "../histcore" }
 

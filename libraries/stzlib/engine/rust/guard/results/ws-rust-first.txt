@@ -1,5 +1,9 @@
+# results header -- ws guard REVISION 2, frozen at c27b2f8c6 (stzlib-rust, TLS). TEMP/TMP fresh for this run; every
+# socket on 127.0.0.1.
+# INSTRUMENT, the same on both runs (only STZ_WS_DLL changes): STZ_OPENSSL=C:/Git/mingw64/bin/openssl.exe (scene 11's
+# certificate, made at run time).
 ws guard -- library: <rust-target>/release/stz_ws.dll
-  echo server on 127.0.0.1:50994
+  echo server on 127.0.0.1:60343
 
 -- Scene 0. the seam: every registered name answers a call --
   ok   stzenginewsnew answers a handle above 0
@@ -64,7 +68,7 @@ ws guard -- library: <rust-target>/release/stz_ws.dll
   ok   stzenginewsechopongs answers 0
   ok   stzenginewsechoresetcounters answers 1
   ok   stzenginewsechostop answers 1
-  (scene wall time: 162 ms)
+  (scene wall time: 156 ms)
 
 -- Scene 1. a session with the echo server --
   ok   connect: open
@@ -92,7 +96,7 @@ ws guard -- library: <rust-target>/release/stz_ws.dll
   ok   the echo counted 1 connection
   ok   ...7 messages, its commands among them
   ok   ...1 ping and 1 pong
-  (scene wall time: 68 ms)
+  (scene wall time: 97 ms)
 
 -- Scene 2. closing --
   ok   close(1000, bye): the echo answers, 1
@@ -110,7 +114,7 @@ ws guard -- library: <rust-target>/release/stz_ws.dll
   ok   ...1006, connection closed without a close frame
   ok   a peer that cuts a frame: recv = -1
   ok   ...1006, connection closed mid-frame
-  (scene wall time: 4 ms)
+  (scene wall time: 5 ms)
 
 -- Scene 3. a server that breaks the protocol --
   ok   !masked: recv = -1, close code 1002
@@ -141,7 +145,7 @@ ws guard -- library: <rust-target>/release/stz_ws.dll
   ok   !big:2000: protocol: frame over max 1000 bytes (1009)
   ok   !fragbig:3000:3: recv = -1, close code 1009
   ok   !fragbig:3000:3: protocol: message over max 2000 bytes (1009)
-  (scene wall time: 18 ms)
+  (scene wall time: 20 ms)
 
 -- Scene 4. a handshake that breaks it --
   ok   mode 1: handshake: status 403 not 101
@@ -158,7 +162,7 @@ ws guard -- library: <rust-target>/release/stz_ws.dll
   ok   mode 12: handshake: extension refused: permessage-deflate; server_max_window_bits=7
   ok   all 12 connects answered 0
   ok   mode 0 again: a correct handshake opens
-  (scene wall time: 11 ms)
+  (scene wall time: 12 ms)
 
 -- Scene 5. addresses, timeouts, a client that is not open --
   ok   http: Bad WebSocket scheme: http
@@ -182,7 +186,7 @@ ws guard -- library: <rust-target>/release/stz_ws.dll
   ok   a client never connected: send 0, recv -1, ping 0
   ok   ...not open
   ok   the null handle 0: isopen 0, connect 0, recv -1, lasterror empty
-  (scene wall time: 4432 ms)
+  (scene wall time: 5413 ms)
 
 -- Scene 6. the server --
   ok   beginaccept(5000) = 1
@@ -212,7 +216,7 @@ ws guard -- library: <rust-target>/release/stz_ws.dll
   ok   close with an accept in flight returns once its 300 ms are up, within 2 s
   ok   listen on a host that is no address = 0
   ok   listen with certificate files that cannot be read = 0
-  (scene wall time: 507 ms)
+  (scene wall time: 533 ms)
 
 -- Scene 7. permessage-deflate --
   ok   offered and accepted: active on both ends
@@ -227,7 +231,7 @@ ws guard -- library: <rust-target>/release/stz_ws.dll
   ok   ...and arrives whole
   ok   a server with compression off: not active
   ok   the null handle 0: not active
-  (scene wall time: 3 ms)
+  (scene wall time: 4 ms)
 
 -- Scene 8. the byte helpers --
   ok   bytesequal of two equal texts = 1
@@ -248,7 +252,7 @@ ws guard -- library: <rust-target>/release/stz_ws.dll
   ok   TLS with certificate files that cannot be read = -1
   ok   ...certificate file unreadable
   ok   a new echo server answers
-  (scene wall time: 2045 ms)
+  (scene wall time: 2013 ms)
 
 -- Scene 10. the input rule: a value the type cannot hold is refused, never converted --
   ok   send(c, -1, x): below the smallest u32 -- REFUSED stzenginewssend: argument 2 is -1, outside the range of an unsigned 32-bit integer
@@ -277,7 +281,23 @@ ws guard -- library: <rust-target>/release/stz_ws.dll
   ok   bytesfromlist([1.5]): an item that is no whole number -- REFUSED stzenginewsbytesfromlist: item 1 of the list is 1.5, which is no byte (a whole number from 0 to 255)
   ok   bytesfromlist([-1]): an item below a byte -- REFUSED stzenginewsbytesfromlist: item 1 of the list is -1, which is no byte (a whole number from 0 to 255)
   ok   after a refusal the library answers the next call: wsnew above 0
-  (scene wall time: 649 ms)
+  (scene wall time: 552 ms)
 
-ws guard: 245 passed, 0 failed, 0 not run, of 245 assertions
-ALL GREEN: 245 of 245
+-- Scene 11. wss: the echo server and the server over TLS, the client's checks --
+  ok   the echo server over TLS, from a certificate and key made now: a port
+  ok   a wss client, the certificate as its CA: connected
+  ok   ...a text comes back over TLS
+  ok   a wss client checking against the system's roots: refused by name
+  ok   ...the insecure mode, named: connected
+  ok   a CA file that cannot be read: refused by name
+  ok   a plain ws client at the TLS echo: not connected
+  ok   the echo over TLS with a certificate that cannot be read: -1, by name
+  ok   the server over TLS: a server
+  ok   a wss client connects to it; endaccept hands over the server side
+  ok   ...the server side receives it, decrypted
+  ok   a client that refuses the server's certificate: neither end opens; the server names a TLS failure and counts it
+  ok   the server over TLS with a key that cannot be read: no server
+  (scene wall time: 2086 ms)
+
+ws guard: 258 passed, 0 failed, 0 not run, of 258 assertions
+ALL GREEN: 258 of 258

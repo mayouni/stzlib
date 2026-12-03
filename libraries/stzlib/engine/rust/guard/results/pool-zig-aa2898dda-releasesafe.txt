@@ -1,3 +1,7 @@
+# results header -- pool guard REVISION 2, frozen at c27b2f8c6 (stzlib-rust, TLS). TEMP/TMP fresh for this run; every
+# socket on 127.0.0.1.
+# INSTRUMENTS, the same library on both runs (only STZ_POOL_DLL changes): STZ_REACTOR_INSTRUMENT_DLL=<shared-engine>/zig-out/bin/
+# stz_reactor.dll (scene 9's HTTP and TLS server), STZ_OPENSSL=C:/Git/mingw64/bin/openssl.exe (scene 9's certificate).
 pool guard -- library: <shared-engine>/zig-out/bin/stz_pool.dll
 
 -- Scene 0. the seam: every registered name answers a call --
@@ -17,7 +21,7 @@ pool guard -- library: <shared-engine>/zig-out/bin/stz_pool.dll
   ok   stzenginepooldrain answers 0
   ok   stzenginepooldestroy answers nothing
   ok   stzenginecanceldestroy answers 0
-  (scene wall time: 23 ms)
+  (scene wall time: 27 ms)
 
 -- Scene 1. jobs that need no network: ids, statuses, draining a polled job --
   ok   last_error is the empty text after a create
@@ -37,7 +41,7 @@ pool guard -- library: <shared-engine>/zig-out/bin/stz_pool.dll
   ok   a port nobody listens on: status -1
   ok   pending = 0
   ok   inflight = 0
-  (scene wall time: 2054 ms)
+  (scene wall time: 2078 ms)
 
 -- Scene 2. an HTTP GET from 127.0.0.1 --
   ok   while the server has not answered, the job runs: a poll with a deadline of 1 s answers -4
@@ -46,7 +50,7 @@ pool guard -- library: <shared-engine>/zig-out/bin/stz_pool.dll
   ok   and the body the server sent
   FAIL a body of 5,000,000 bytes: status 200 -- got [-3], wanted [200]
   FAIL answered whole: 5,000,000 bytes -- got [0], wanted [5000000]
-  (scene wall time: 2091 ms)
+  (scene wall time: 2055 ms)
 
 -- Scene 3. the queue, and its bound --
   ok   the held GET is job 1
@@ -70,7 +74,7 @@ pool guard -- library: <shared-engine>/zig-out/bin/stz_pool.dll
   ok   the next job is 4: the refused one took no id
   ok   pending = 0
   ok   inflight = 0
-  (scene wall time: 1104 ms)
+  (scene wall time: 1099 ms)
 
 -- Scene 4. cancel tokens --
   ok   cancel_create answers a handle above 0
@@ -87,7 +91,7 @@ pool guard -- library: <shared-engine>/zig-out/bin/stz_pool.dll
   ok   with the null token the job runs: status -99
   ok   a job signalled while it waits in the queue is skipped when its turn comes: -5
   ok   cancel_destroy answers 0
-  (scene wall time: 1064 ms)
+  (scene wall time: 1045 ms)
 
 -- Scene 5. drain --
   ok   drain of an idle pool = 0
@@ -124,7 +128,7 @@ pool guard -- library: <shared-engine>/zig-out/bin/stz_pool.dll
   FAIL is_cancelled(a pool's handle): a handle to another kind of object -- got ANSWER 0, wanted a refusal naming the function
   FAIL submit_with_cancel(p, 7, x, a pool's handle as the token) -- got ANSWER 1, wanted a refusal naming the function
   FAIL pending("p"): a text where a handle is wanted -- got ANSWER -1, wanted a refusal naming the function
-  (scene wall time: 150 ms)
+  (scene wall time: 217 ms)
 
 -- Scene 8. the input rule: a value the type cannot hold is refused, never converted --
   FAIL create(1.5): a fraction of a worker -- got ANSWER 1, wanted a refusal naming the function
@@ -141,6 +145,19 @@ pool guard -- library: <shared-engine>/zig-out/bin/stz_pool.dll
   FAIL submit(p, 0): one argument missing -- got ANSWER 1, wanted a refusal naming the function
   FAIL pending(p, 1): one argument too many -- got ANSWER 0, wanted a refusal naming the function
   FAIL a refused submit takes no id, and the library answers the next call: submit = 1 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 1]
-  (scene wall time: 561 ms)
+  (scene wall time: 684 ms)
 
-pool guard: 95 passed, 21 failed, 0 not run, of 116 assertions
+-- Scene 9. compressed bodies, Basic authorization from the URL, https --
+  ok   a GET asks for gzip and deflate
+  ok   a gzip body, inflated
+  ok   ...status 200
+  ok   a deflate body (the zlib format), inflated
+  ok   an encoding it did not ask for: the empty text
+  ok   ...status -1, a transport error
+  ok   user information in the URL: authorization: Basic, user:pass in base64
+  ok   ...and the answer comes back
+  ok   https to a certificate no system root vouches for: the empty text
+  ok   ...status -1, a transport error
+  (scene wall time: 345 ms)
+
+pool guard: 105 passed, 21 failed, 0 not run, of 126 assertions

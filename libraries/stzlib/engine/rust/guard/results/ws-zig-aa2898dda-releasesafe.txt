@@ -1,5 +1,9 @@
+# results header -- ws guard REVISION 2, frozen at c27b2f8c6 (stzlib-rust, TLS). TEMP/TMP fresh for this run; every
+# socket on 127.0.0.1.
+# INSTRUMENT, the same on both runs (only STZ_WS_DLL changes): STZ_OPENSSL=C:/Git/mingw64/bin/openssl.exe (scene 11's
+# certificate, made at run time).
 ws guard -- library: <shared-engine>/zig-out/bin/stz_ws.dll
-  echo server on 127.0.0.1:50880
+  echo server on 127.0.0.1:60223
 
 -- Scene 0. the seam: every registered name answers a call --
   ok   stzenginewsnew answers a handle above 0
@@ -64,7 +68,7 @@ ws guard -- library: <shared-engine>/zig-out/bin/stz_ws.dll
   ok   stzenginewsechopongs answers 0
   ok   stzenginewsechoresetcounters answers 1
   ok   stzenginewsechostop answers 1
-  (scene wall time: 172 ms)
+  (scene wall time: 157 ms)
 
 -- Scene 1. a session with the echo server --
   ok   connect: open
@@ -92,7 +96,7 @@ ws guard -- library: <shared-engine>/zig-out/bin/stz_ws.dll
   ok   the echo counted 1 connection
   ok   ...7 messages, its commands among them
   ok   ...1 ping and 1 pong
-  (scene wall time: 78 ms)
+  (scene wall time: 65 ms)
 
 -- Scene 2. closing --
   ok   close(1000, bye): the echo answers, 1
@@ -110,7 +114,7 @@ ws guard -- library: <shared-engine>/zig-out/bin/stz_ws.dll
   ok   ...1006, connection closed without a close frame
   ok   a peer that cuts a frame: recv = -1
   ok   ...1006, connection closed mid-frame
-  (scene wall time: 21 ms)
+  (scene wall time: 44 ms)
 
 -- Scene 3. a server that breaks the protocol --
   ok   !masked: recv = -1, close code 1002
@@ -141,7 +145,7 @@ ws guard -- library: <shared-engine>/zig-out/bin/stz_ws.dll
   ok   !big:2000: protocol: frame over max 1000 bytes (1009)
   ok   !fragbig:3000:3: recv = -1, close code 1009
   ok   !fragbig:3000:3: protocol: message over max 2000 bytes (1009)
-  (scene wall time: 136 ms)
+  (scene wall time: 84 ms)
 
 -- Scene 4. a handshake that breaks it --
   ok   mode 1: handshake: status 403 not 101
@@ -158,7 +162,7 @@ ws guard -- library: <shared-engine>/zig-out/bin/stz_ws.dll
   ok   mode 12: handshake: extension refused: permessage-deflate; server_max_window_bits=7
   ok   all 12 connects answered 0
   ok   mode 0 again: a correct handshake opens
-  (scene wall time: 161 ms)
+  (scene wall time: 102 ms)
 
 -- Scene 5. addresses, timeouts, a client that is not open --
   ok   http: Bad WebSocket scheme: http
@@ -182,7 +186,7 @@ ws guard -- library: <shared-engine>/zig-out/bin/stz_ws.dll
   ok   a client never connected: send 0, recv -1, ping 0
   ok   ...not open
   ok   the null handle 0: isopen 0, connect 0, recv -1, lasterror empty
-  (scene wall time: 5457 ms)
+  (scene wall time: 5427 ms)
 
 -- Scene 6. the server --
   ok   beginaccept(5000) = 1
@@ -212,7 +216,7 @@ ws guard -- library: <shared-engine>/zig-out/bin/stz_ws.dll
   ok   close with an accept in flight returns once its 300 ms are up, within 2 s
   ok   listen on a host that is no address = 0
   ok   listen with certificate files that cannot be read = 0
-  (scene wall time: 560 ms)
+  (scene wall time: 567 ms)
 
 -- Scene 7. permessage-deflate --
   ok   offered and accepted: active on both ends
@@ -227,7 +231,7 @@ ws guard -- library: <shared-engine>/zig-out/bin/stz_ws.dll
   ok   ...and arrives whole
   ok   a server with compression off: not active
   ok   the null handle 0: not active
-  (scene wall time: 38 ms)
+  (scene wall time: 25 ms)
 
 -- Scene 8. the byte helpers --
   ok   bytesequal of two equal texts = 1
@@ -248,7 +252,7 @@ ws guard -- library: <shared-engine>/zig-out/bin/stz_ws.dll
   ok   TLS with certificate files that cannot be read = -1
   ok   ...certificate file unreadable
   ok   a new echo server answers
-  (scene wall time: 2039 ms)
+  (scene wall time: 2029 ms)
 
 -- Scene 10. the input rule: a value the type cannot hold is refused, never converted --
   FAIL send(c, -1, x): below the smallest u32 -- got ANSWER 0, wanted a refusal naming the function
@@ -271,12 +275,28 @@ ws guard -- library: <shared-engine>/zig-out/bin/stz_ws.dll
   FAIL isopen(c, 1): one argument too many -- got ANSWER 0, wanted a refusal naming the function
   FAIL serverlisten(127.0.0.1): one argument missing -- got ANSWER 2, wanted a refusal naming the function
   FAIL pattern(): one argument missing -- got ANSWER , wanted a refusal naming the function
-  FAIL echostart(0, 0, a, b, c): one argument too many -- got ANSWER 50962, wanted a refusal naming the function
+  FAIL echostart(0, 0, a, b, c): one argument too many -- got ANSWER 60306, wanted a refusal naming the function
   FAIL bytesfromlist("x"): a text where a list is wanted -- got ANSWER , wanted a refusal naming the function
   FAIL bytesfromlist([256]): an item past a byte -- got ANSWER  , wanted a refusal naming the function
   FAIL bytesfromlist([1.5]): an item that is no whole number -- got ANSWER , wanted a refusal naming the function
   FAIL bytesfromlist([-1]): an item below a byte -- got ANSWER  , wanted a refusal naming the function
   ok   after a refusal the library answers the next call: wsnew above 0
-  (scene wall time: 611 ms)
+  (scene wall time: 894 ms)
 
-ws guard: 220 passed, 25 failed, 0 not run, of 245 assertions
+-- Scene 11. wss: the echo server and the server over TLS, the client's checks --
+  ok   the echo server over TLS, from a certificate and key made now: a port
+  ok   a wss client, the certificate as its CA: connected
+  ok   ...a text comes back over TLS
+  ok   a wss client checking against the system's roots: refused by name
+  ok   ...the insecure mode, named: connected
+  ok   a CA file that cannot be read: refused by name
+  ok   a plain ws client at the TLS echo: not connected
+  ok   the echo over TLS with a certificate that cannot be read: -1, by name
+  ok   the server over TLS: a server
+  ok   a wss client connects to it; endaccept hands over the server side
+  ok   ...the server side receives it, decrypted
+  ok   a client that refuses the server's certificate: neither end opens; the server names a TLS failure and counts it
+  ok   the server over TLS with a key that cannot be read: no server
+  (scene wall time: 2199 ms)
+
+ws guard: 233 passed, 25 failed, 0 not run, of 258 assertions

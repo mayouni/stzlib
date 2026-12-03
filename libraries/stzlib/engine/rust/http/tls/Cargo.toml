@@ -1,0 +1,15 @@
+[package]
+name = "stz_tls"
+version = "0.1.0"
+description = "TLS for the network groups (http, ws, reactor, pool) over the vendored Mbed TLS: one build, a small safe API"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stz_tls"
+path = "src/lib.rs"
+
+[build-dependencies]
+stz_cbuild = { path = "../../cbuild" }
