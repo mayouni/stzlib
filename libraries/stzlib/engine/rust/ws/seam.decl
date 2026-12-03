@@ -1,0 +1,73 @@
+# stz_ws -- the names the library registers with Haro, the Rust function that answers each, and their types, in the
+# order of ring_bridge_ws.zig's Reg table. A client (or a connection a server accepted) and a server cross as handles;
+# the bridge reads them with getHandleOrRaise, so the null handle 0 (or Haro's empty value) is "no object" -- nullable
+# here, answering the neutral value -- and a stale handle is refused. Free and serverclose release. ring_bridge_ws.zig
+# clamps every number into its parameter's range; here a number the type cannot hold is refused (the input rule).
+# The setters answer nothing, as their bridge functions return no value.
+#
+# name                                  function                                                       answer
+stzenginewsnew                          ws::new_client()                                               -> handle<ws::Client>
+stzenginewsfree                         ws::free(release<ws::Client>)                                  -> none
+stzenginewssetmaxmessage                ws::set_max_message(nullable<ws::Client>, u64)                 -> none
+stzenginewssetconnecttimeout            ws::set_connect_timeout(nullable<ws::Client>, u32)             -> none
+stzenginewssetclosewait                 ws::set_close_wait(nullable<ws::Client>, u32)                  -> none
+stzenginewssetsubprotocols              ws::set_subprotocols(nullable<ws::Client>, bytes)              -> none
+stzenginewssetheaders                   ws::set_headers(nullable<ws::Client>, bytes)                   -> none
+stzenginewssetcafile                    ws::set_ca_file(nullable<ws::Client>, bytes)                   -> none
+stzenginewssetinsecure                  ws::set_insecure(nullable<ws::Client>, i32)                    -> none
+stzenginewssetcompression               ws::set_compression(nullable<ws::Client>, i32)                 -> none
+stzenginewscompressionactive            ws::compression_active(nullable<ws::Client>)                   -> i32
+stzenginewslastwirein                   ws::last_wire_in(nullable<ws::Client>)                         -> usize
+stzenginewslastwireout                  ws::last_wire_out(nullable<ws::Client>)                        -> usize
+stzenginewsserversetcompression         server::set_compression(nullable<server::Server>, i32)         -> none
+stzenginewsconnect                      ws::connect(nullable<ws::Client>, bytes)                       -> i32
+stzenginewssend                         ws::send(nullable<ws::Client>, u32, bytes)                     -> i32
+stzenginewssendfragmented               ws::send_fragmented(nullable<ws::Client>, u32, bytes, u32)     -> i32
+stzenginewsping                         ws::ping(nullable<ws::Client>, bytes)                          -> i32
+stzenginewsrecv                         ws::recv(nullable<ws::Client>, i32)                            -> i32
+stzenginewslastpayload                  ws::last_payload(nullable<ws::Client>)                         -> bytes
+stzenginewslastkind                     ws::last_kind(nullable<ws::Client>)                            -> i32
+stzenginewsclose                        ws::close(nullable<ws::Client>, u16, bytes)                    -> i32
+stzenginewsisopen                       ws::is_open(nullable<ws::Client>)                              -> i32
+stzenginewsclosecode                    ws::close_code(nullable<ws::Client>)                           -> i32
+stzenginewsclosereason                  ws::close_reason(nullable<ws::Client>)                         -> bytes
+stzenginewsclosebypeer                  ws::close_by_peer(nullable<ws::Client>)                        -> i32
+stzenginewsclosehandshakedone           ws::close_handshake_done(nullable<ws::Client>)                 -> i32
+stzenginewssubprotocol                  ws::subprotocol(nullable<ws::Client>)                          -> bytes
+stzenginewslasterror                    ws::last_error(nullable<ws::Client>)                           -> bytes
+stzenginewspingsreceived                ws::pings_received(nullable<ws::Client>)                       -> u32
+stzenginewspongssent                    ws::pongs_sent(nullable<ws::Client>)                           -> u32
+stzenginewsframessent                   ws::frames_sent(nullable<ws::Client>)                          -> u32
+stzenginewsrequesttarget                ws::request_target(nullable<ws::Client>)                       -> bytes
+stzenginewsrequestheader                ws::request_header(nullable<ws::Client>, bytes)                -> bytes
+stzenginewsisserverside                 ws::is_server_side(nullable<ws::Client>)                       -> i32
+# listen takes a host and a port, then a certificate and a key for wss: 2 to 4 arguments, so it is written by hand
+stzenginewsserverlisten                 native::server_listen!
+stzenginewsserverclose                  server::close(release<server::Server>)                         -> none
+stzenginewsserveraccept                 server::accept(nullable<server::Server>, i32)                  -> optional<ws::Client>
+stzenginewsserverbeginaccept            server::begin_accept(nullable<server::Server>, i32)            -> i32
+stzenginewsserverendaccept              server::end_accept(nullable<server::Server>)                   -> optional<ws::Client>
+stzenginewsserverport                   server::port(nullable<server::Server>)                         -> i32
+stzenginewsserversetmaxmessage          server::set_max_message(nullable<server::Server>, u64)         -> none
+stzenginewsserversethandshaketimeout    server::set_handshake_timeout(nullable<server::Server>, u32)   -> none
+stzenginewsserversetclosewait           server::set_close_wait(nullable<server::Server>, u32)          -> none
+stzenginewsserversetsubprotocols        server::set_subprotocols(nullable<server::Server>, bytes)      -> none
+stzenginewsserversetorigins             server::set_origins(nullable<server::Server>, bytes)           -> none
+stzenginewsservertimedout               server::timed_out(nullable<server::Server>)                    -> i32
+stzenginewsserveraccepted               server::accepted(nullable<server::Server>)                     -> u32
+stzenginewsserverrefused                server::refused(nullable<server::Server>)                      -> u32
+stzenginewsserverlasterror              server::last_error(nullable<server::Server>)                   -> bytes
+stzenginewsbytesequal                   ws::bytes_equal(bytes, bytes)                                  -> i32
+# pattern takes a length and, optionally, a seed; bytesfromlist reads a list
+stzenginewspattern                      native::pattern!
+stzenginewsbytesfromlist                native::bytes_from_list!
+# echostart takes a port, then whether to speak TLS, a certificate and a key: 1 to 4 arguments
+stzenginewsechostart                    native::echo_start!
+stzenginewsechostop                     echo::stop()                                                   -> i32
+stzenginewsechosethandshakemode         echo::set_handshake_mode(i32)                                  -> none
+stzenginewsechoconnections              echo::connections()                                            -> u32
+stzenginewsechomessages                 echo::messages()                                               -> u32
+stzenginewsechopings                    echo::pings()                                                  -> u32
+stzenginewsechopongs                    echo::pongs()                                                  -> u32
+stzenginewsechoresetcounters            echo::reset_counters()                                         -> i32
+stzenginewsecholasterror                echo::last_error()                                             -> bytes

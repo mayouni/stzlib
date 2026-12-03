@@ -1,0 +1,227 @@
+reactor guard -- library: <shared-engine>/zig-out/bin/stz_reactor.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginereactorversion answers a text that is not empty
+  ok   stzenginereactorselftest answers 1: one timer fired
+  ok   stzenginereactorcreate answers a handle above 0
+  ok   stzenginereactorsubmittimer answers job 1 on a new reactor
+  ok   stzenginereactorawait answers 0 when it fires
+  ok   stzenginereactorpoll answers -2 for a job already drained
+  ok   stzenginereactorjobstate answers -2 for a job it never had
+  ok   stzenginereactorpending answers 0
+  ok   stzenginereactorlisten answers server 2: ids count jobs and servers alike
+  ok   stzenginereactorserverport answers the bound port, above 0
+  ok   stzenginereactorserverconns answers 0
+  ok   stzenginereactorserverpoll answers 0: no event
+  ok   stzenginereactorserverawait answers 0 after 10 ms of none
+  ok   stzenginereactorserverlastconn answers 0 before any event
+  ok   stzenginereactorserverlastdata answers an empty text
+  ok   stzenginereactorserverwrite answers 0: queued
+  ok   stzenginereactorserversetinbox answers 0
+  ok   stzenginereactorserveroverflow answers 0
+  ok   stzenginereactorserverpendingdata answers 0
+  ok   stzenginereactorservercloseconn answers 0: queued
+  ok   stzenginereactorsubmittcp answers job 3
+  ok   stzenginereactortcpawait answers what the server wrote back: ok
+  ok   stzenginereactortcppoll answers an empty text for a drained job
+  ok   stzenginereactortcplaststatus answers 0
+  ok   stzenginereactorserverstop answers 0
+  ok   stzenginereactorsubmitspawn answers a job above 0
+  ok   stzenginereactorspawnawait answers the child's output
+  ok   stzenginereactorspawnpoll answers an empty text for a drained job
+  ok   stzenginereactorspawnlaststatus answers the exit code 0
+  ok   stzenginereactorspawnkill answers -2 for a job no longer held
+  ok   stzenginereactorconnect answers a channel above 0
+  ok   stzenginereactorconnecttls answers -18 when verification is 0
+  ok   stzenginereactorlistentls answers -13 for a certificate that cannot be read
+  ok   stzenginereactortlsrequest answers an empty text when verification is 0
+  ok   stzenginereactortlsclientstatus answers -18
+  ok   stzenginestzmpack answers a frame of 59 bytes
+  ok   stzenginestzmunpack answers the value: 1
+  ok   stzenginestzmframelen answers 59
+  ok   stzenginestzmlaststatus answers 0
+  ok   stzenginestzmlastcorrelation answers 0
+  ok   stzenginestzmlastflags answers 0
+  ok   stzenginestzmnetdefaults answers a list of 3
+  ok   stzenginereactorsubmitcurl answers a job above 0
+  ok   stzenginereactorcurlawait answers an empty text for method 9
+  ok   stzenginereactorcurlpoll answers an empty text for a drained job
+  ok   stzenginereactorcurllaststatus answers -1
+  ok   stzenginereactordestroy answers 0
+  (scene wall time: 101 ms)
+
+-- Scene 1. timers and the job table --
+  ok   a first timer of 300 ms: job 1
+  ok   ...poll at once: -1, it runs
+  ok   ...jobstate: -1
+  ok   ...await of 10 ms: -1, the timeout
+  ok   ...await of 2 s: 0
+  ok   ...drained: jobstate -2
+  ok   the next id is 2
+  ok   a fired timer not yet polled: jobstate 0
+  ok   ...poll drains it: 0, then -2
+  ok   a timer of 50 ms is awaited after at least 40 ms and within 1 s
+  ok   10 timers of 20 ms: each awaited to 0
+  (scene wall time: 390 ms)
+
+-- Scene 2. a TCP request against the reactor's own server --
+  ok   the server accepts: event 1
+  ok   ...its first connection is conn 1
+  ok   ...one live connection
+  ok   the payload arrives: event 2
+  ok   ...hello
+  ok   ...from conn 1
+  ok   a write with close-after: 0
+  ok   the request reads to the end: world
+  ok   ...status 0
+  ok   the server reports the close: event 3
+  ok   ...no live connection
+  ok   a request to a port nobody listens on: an empty text
+  ok   ...a negative status
+  ok   listen on a port in use: a negative answer
+  ok   listen on a host that is no address: -1
+  ok   listen on localhost, read as 127.0.0.1: a server
+  (scene wall time: 16 ms)
+
+-- Scene 3. HTTP and STZM framing --
+  ok   two pipelined requests: the first is one event
+  ok   ...exactly the first request
+  ok   ...then the second, its body with it
+  ok   the answer reaches the request
+  ok   STZM mode: accept
+  ok   ...a whole frame per event: the first
+  ok   ...the second
+  ok   ...bytes that are no frame close the connection: event 3
+  ok   ...and the request sees the end: an empty answer, status 0
+  ok   raw mode: the bytes as they come
+  (scene wall time: 17 ms)
+
+-- Scene 4. the bounded inbox --
+  ok   DropNewest: one queued, one overflow
+  ok   ...the data event kept is the first
+  ok   ...and no other follows
+  ok   DropOldest: one queued, one overflow
+  ok   ...the data event kept is the second
+  ok   ...and no other follows
+  ok   Refuse: one queued, one overflow
+  ok   ...the data event kept is the first
+  ok   ...and the connection is closed: event 3
+  ok   setinbox on a server it does not hold: -2
+  ok   overflow of a server it does not hold: -1
+  ok   pendingdata of a server it does not hold: -1
+  (scene wall time: 2048 ms)
+
+-- Scene 5. client channels --
+  ok   a channel id above 0
+  ok   link-up: event 1 on the channel
+  ok   ...its conn is 1
+  ok   the server accepts it: event 1
+  ok   the channel writes; the server reads ping
+  ok   the server writes; the channel reads pong
+  ok   stop the channel: 0
+  ok   ...the server sees the close: event 3
+  ok   ...and the stopped channel is forgotten: -2
+  ok   a dial nobody answers: event 3
+  ok   ...for conn 1
+  ok   a host that is no address: event 3 for conn 0
+  (scene wall time: 20 ms)
+
+-- Scene 6. child processes --
+  ok   cmd /c echo hello: its output
+  ok   ...exit code 0
+  ok   cmd /c exit 3: no output
+  ok   ...exit code 3
+  ok   a program that does not exist: a negative status
+  ok   an empty command: no output
+  ok   ...status -1
+  ok   a running child killed with 9: 0
+  ok   ...it ends with code 1
+  ok   a child that exited, not yet drained: kill answers -3
+  ok   kill of a timer: -4
+  ok   kill of a job never held: -2
+  (scene wall time: 414 ms)
+
+-- Scene 7. HTTP requests as jobs --
+  ok   a GET job reaches the server: one request
+  ok   ...GET /x HTTP/1.1
+  ok   ...the job answers the body: ok
+  ok   ...status 200
+  ok   a POST job sends its body last: abc
+  ok   ...made, status 201
+  ok   a port nobody listens on: an empty text
+  ok   ...status -1
+  ok   method 9: status -1
+  (scene wall time: 25 ms)
+
+-- Scene 8. STZM frames --
+  ok   pack(1): the header, then 01 and 1.0 as f64 little-endian
+  ok   pack(hi): 02, length 2, hi
+  ok   unpack(pack(1.5)) = 1.5
+  ok   ...its correlation id 7
+  ok   a correlation id of 2^40 is kept exactly
+  ok   msgpack 42: one byte, a frame of 51
+  ok   msgpack 42: the byte is 42
+  ok   msgpack -1: one byte, ff
+  ok   msgpack 200: cc c8
+  ok   msgpack 100000: d2 and 4 bytes big-endian
+  ok   msgpack 1.5: cb and 8 bytes, a frame of 59
+  ok   msgpack hi: a2 hi
+  ok   unpack of a msgpack frame: 42, flags 16
+  ok   a list [1, a, [2]] in STZB: a frame of 84
+  ok   ...unpacked: 3 items, 1, a, and [2]
+  ok   ...the same in msgpack
+  ok   flags 3 are kept; the encoding bit is the encoding's
+  ok   framelen of a frame cut short: 0
+  ok   framelen of two frames: the first's, 59
+  ok   framelen of bytes that are no frame: 0
+  ok   unpack of garbage: an empty text, status -1
+  ok   netdefaults: 2000 12000 13000, calib.zig's seeds
+  (scene wall time: 0 ms)
+
+-- Scene 9. TLS, before the wire --
+  ok   connecttls with verify 0: -18
+  ok   connecttls with verify 5: -18
+  ok   connecttls with a client certificate that cannot be read: -13
+  ok   connecttls with a CA file that cannot be read: -17
+  ok   listentls with a certificate that cannot be read: -13
+  ok   tlsrequest with verify 0: an empty text, status -18
+  ok   tlsrequest with a CA file that cannot be read: status -4
+  ok   tlsrequest with a client certificate that cannot be read: status -4
+  ok   tlsrequest, insecure, to a port nobody listens on: status -1
+  (scene wall time: 2024 ms)
+
+-- Scene 10. the null handle and a destroyed reactor --
+  ok   submittimer on the null handle 0: -1
+  ok   poll on 0: -2
+  ok   pending on 0: -1
+  ok   serverport on 0: -2
+  ok   listen on 0: -1
+  FAIL a destroyed reactor's handle is refused -- got REFUSED This reactor was destroyed: a copy of it holds a handle that is no longer valid., wanted a refusal naming the function
+  (scene wall time: 33 ms)
+
+-- Scene 11. answers of 5 MiB, past the Zig bridge's 4 MiB buffers --
+  FAIL pack of a text of 5 MiB: a frame of 5 MiB + 55 bytes (header 50, tag 1, length 4) -- got [0], wanted [5242935]
+  ok   unpack of a frame carrying 5 MiB: the text whole
+  FAIL a request of 5 MiB is one data event, whole -- got [-3 false], wanted [2 true]
+  FAIL an answer of 5 MiB reaches the request whole -- got [0], wanted [5242880]
+  (scene wall time: 47 ms)
+
+-- Scene 12. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL submittimer(r, -1): below the smallest u64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL submittimer(r, 1.5): a fraction is no delay -- got ANSWER 1, wanted a refusal naming the function
+  FAIL poll(r, -1): below the smallest u64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL await(r, 1, -5): below the smallest u64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL submittcp(r, 127.0.0.1, 70000, x): past the largest u16 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL listen(r, 127.0.0.1, -1, 0): below the smallest u16 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL serverwrite(r, 1, 1, 42, 0): a number where a text is wanted -- got ANSWER -1, wanted a refusal naming the function
+  FAIL submittimer(r): one argument missing -- got ANSWER 1, wanted a refusal naming the function
+  FAIL stzmpack(1, 0, -1, 0): a correlation id below the smallest u64 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL stzmpack(1, 0, 0, 300): flags past a byte -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL stzmunpack(42): a number where a frame is wanted -- got ANSWER , wanted a refusal naming the function
+  FAIL submittimer(12345, 1): a number that is no handle -- got REFUSED This reactor was destroyed: a copy of it holds a handle that is no longer valid., wanted a refusal naming the function
+  FAIL spawnkill(r, 1, 2.5): a fraction is no signal -- got ANSWER -2, wanted a refusal naming the function
+  FAIL stzmpack(1, 0, 0, 0, 0): one argument too many -- got ANSWER STZM 	                                                 ð?, wanted a refusal naming the function
+  FAIL after a refusal the library answers the next call: a new reactor above 0 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 1]
+  (scene wall time: 772 ms)
+
+reactor guard: 166 passed, 19 failed, 0 not run, of 185 assertions

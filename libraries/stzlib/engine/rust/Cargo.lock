@@ -11,6 +11,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stk_file"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stk_locale"
 version = "0.1.0"
 dependencies = [
@@ -158,6 +166,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_file"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_fswatch"
 version = "0.1.0"
 dependencies = [
@@ -201,6 +217,15 @@ name = "stz_html"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_http"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_histcore",
  "stz_seam",
 ]
 
@@ -346,6 +371,14 @@ dependencies = [
 
 [[package]]
 name = "stz_reactive"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_reactor"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
@@ -597,6 +630,15 @@ name = "stz_watch"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_ws"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
  "stz_seam",
 ]
 

@@ -1,0 +1,44 @@
+# stz_http -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_http.zig's Reg table. Numbers are read as the bridge reads them (@intFromFloat into i32,
+# u16, u32 or u64; a latency kept as a double); texts as bytes. A request answers its body when its status is above
+# 0, else an empty text, as the bridge does. The parallel GET takes one to five arguments (the bridge reads paracount),
+# so it is written by hand.
+#
+# name                                  function                                                                       answer
+stzenginehttpdownloadverified           http::download_verified(bytes, bytes, bytes, u64, bytes)                       -> i64
+stzenginehttpdownloadsha256             http::download_sha256()                                                        -> text
+stzenginehttpdownloadbytes              http::download_bytes()                                                         -> u64
+stzenginehttpengineversion              http::engine_version()                                                         -> text
+stzenginehttplastversion                http::last_version()                                                           -> i32
+stzenginehttpget                        http::get(bytes)                                                               -> bytes
+stzenginehttpgetstatus                  http::get_status(bytes)                                                        -> i32
+stzenginehttppost                       http::post(bytes, bytes, bytes)                                                -> bytes
+stzenginehttplasterror                  http::last_error()                                                             -> bytes
+stzenginehttprequest                    http::request(i32, bytes, bytes, bytes, bytes)                                 -> bytes
+stzenginehttplaststatus                 http::last_status()                                                            -> i32
+stzenginehttpparallelget                native::parallel_get!
+stzenginehttpsetdefaulttimeouts         http::set_default_timeouts(u32, u32, u32)                                      -> zero
+stzenginehttprequestwithtimeouts        http::request_with_timeouts(i32, bytes, bytes, bytes, bytes, u32, u32)         -> bytes
+stzenginehttprequestex                  http::request_ex(i32, bytes, bytes, bytes, bytes, u32, u32, bytes)             -> bytes
+stzenginehttplastheaders                http::last_headers()                                                           -> bytes
+stzenginehttppoolstats                  http::pool_stats()                                                             -> text
+stzenginehttppoolshutdown               http::pool_shutdown()                                                          -> i32
+stzenginednsresolve                     http::dns_resolve(bytes, u16)                                                  -> text
+stzenginednsstats                       http::dns_stats()                                                              -> text
+stzenginednscacheclear                  http::dns_cache_clear()                                                        -> zero
+stzenginehttplatencypercentile          http::latency_percentile(finite)                                               -> f64
+stzenginehttplatencycount               http::latency_count()                                                          -> u64
+stzenginehttplatencyreset               http::latency_reset()                                                          -> zero
+stzengineoutlierconfig                  outlier::config(u32, u64)                                                      -> zero
+# the latency is read and kept for a later refinement, as in resilience.zig; it changes nothing
+stzengineoutlierrecord                  outlier::record(bytes, i32, f64)                                               -> zero
+stzengineoutliershouldeject             outlier::should_eject(bytes)                                                   -> i32
+stzengineoutlierreset                   outlier::reset(bytes)                                                          -> zero
+stzenginehttpbrokergrant                http::broker_grant(bytes, bytes, bytes, bytes, bytes)                          -> i32
+stzenginehttpbrokerseal                 http::broker_seal()                                                            -> i32
+stzenginehttpbrokerissealed             http::broker_is_sealed()                                                       -> i32
+stzenginehttpbrokerrevoke               http::broker_revoke(bytes)                                                     -> i32
+stzenginehttpbrokercount                http::broker_count()                                                           -> usize
+stzenginehttpbrokerdescribe             http::broker_describe()                                                        -> bytes
+stzenginehttpbrokerlasterror            http::broker_last_error()                                                      -> bytes
+stzenginehttprequestbrokered            http::request_brokered(bytes, i32, bytes, bytes, bytes, bytes, u32, u32)       -> bytes
