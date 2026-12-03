@@ -1,0 +1,264 @@
+# DOCREFORM step 5 -- the doc gate: what is written stays written, and nothing new lands unwritten.
+#
+#   ? StzDocGateFindings("libraries/stzlib/base", "libraries/stzlib/base/doc/doc_baseline.txt")
+#   ? StzDocGateBaselineUpdate("libraries/stzlib/base", "libraries/stzlib/base/doc/doc_baseline.txt")
+#
+# The extractor (stzDocRecord / stzDocExport) scores every ROOT method with five checks; a root PASSES when
+# checks 1-4 hold (brief in the house voice, brief not restating the name, every parameter described, returns
+# stated). The library is migrated in waves, so most roots still fail: that debt is the BASELINE, a file with
+# one `class.method` (lowercase) per line.
+#
+# A ratchet, in the same unified finding shape as the other house rules
+# [ :rule, :subject, :where, :severity, :message ] -> stzRuleReport.Ingest():
+#
+#   doc-floor          ERROR    a root that is NOT in the baseline fails check 1 or 2: a new or renamed method
+#                               must at least say, in a third-person verb, what it does, and not repeat its name
+#   doc-complete       WARNING  a root NOT in the baseline fails check 3 or 4: a parameter without a role, or no
+#                               'returns' (cheap to add while the method is fresh)
+#   doc-baseline-stale WARNING  a root IN the baseline now passes: take it out (StzDocGateBaselineUpdate) so the
+#                               debt can only shrink
+#
+# StzDocGateBaselineUpdate never ADDS a key: it keeps the baseline roots that still fail, so a regression of a
+# written method shows as a doc-floor error (it is no longer in the baseline) and cannot be hidden by running
+# the update. The first call, with no baseline file, seeds it with every failing root.
+#
+# The cost is one export of the whole library, about a minute in one process: a pre-commit / CI gate, not an
+# edit-time check. For one class use StzReferenceExportOnly(base, out, "x", "x", [ "stzX" ]) and StzDocFailures().
+
+# the failing roots of the library as [ key, c1, c2, c3, c4 ]
+func StzDocGateFailing(ptBase)
+	tTmp = String(ptBase)
+	if StzRight(tTmp, 1) != "/" and StzRight(tTmp, 1) != "\\"
+		tTmp += "/"
+	end
+	tTmp += ".doc_gate_export.tmp.json"
+	StzReferenceExportOnly(ptBase, tTmp, "gate", "gate", [])
+	Remove(tTmp)
+	return StzDocFailures()
+end
+# the baseline keys, sorted, as a list of strings ([] when the file is absent)
+func StzDocGateBaseline(ptBaselinePath)
+	vOut = []
+	if not FExists(ptBaselinePath)
+		return vOut
+	end
+	xLines = Str2List(Read(ptBaselinePath))
+	nN = Len(xLines)
+	for i = 1 to nN
+		tC = Trim(xLines[i])
+		if tC != "" and Left(tC, 1) != "#"
+			vOut + Lower(tC)
+		end
+	end
+	return Sort(vOut)
+end
+# binary search in a SORTED list of strings: the position, 0 when absent
+func _StzDocGateFind(pxSorted, ptKey)
+	xLo = 1
+	xHi = Len(pxSorted)
+	while xLo <= xHi
+		nMid = Floor((xLo + xHi) / 2)
+		nCmp = StrCmp(pxSorted[nMid], ptKey)
+		if nCmp = 0
+			return nMid
+		end
+		if nCmp < 0
+			xLo = nMid + 1
+		else
+			xHi = nMid - 1
+		end
+	end
+	return 0
+end
+# THE gate: findings (unified shape) over a failing list and a baseline. Pure: no export, so it is testable
+# on a fixture. paFailing = [ [ key, c1, c2, c3, c4 ], ... ], paBaseline = sorted keys.
+func StzDocGateJudge(pxFailing, pxBaseline)
+	vOut = []
+	nF = Len(pxFailing)
+	xFailKeys = []
+	for i = 1 to nF
+		xFailKeys + pxFailing[i][1]
+	end
+	xFailKeys = Sort(xFailKeys)
+	for i = 1 to nF
+		xF = pxFailing[i]
+		tKey = xF[1]
+		if _StzDocGateFind(pxBaseline, tKey) > 0
+			loop
+		end
+		if xF[2] = 0 or xF[3] = 0
+			tWhy = ""
+			if xF[2] = 0
+				tWhy = "its brief is missing or does not begin with a third-person verb, Returns or TRUE if"
+			else
+				tWhy = "its brief only restates its name"
+			end
+			vOut + [ [:rule, "doc-floor"], [:subject, tKey], [:where, tKey], [:severity, :error],
+			           [:message, "a method that is not in the doc baseline must be documented: " + tWhy] ]
+		elseif xF[4] = 0 or xF[5] = 0
+			tWhy2 = ""
+			if xF[4] = 0
+				tWhy2 = "a parameter has no role (write it, or name it in doc/params.txt)"
+			else
+				tWhy2 = "it does not say what it returns"
+			end
+			vOut + [ [:rule, "doc-complete"], [:subject, tKey], [:where, tKey], [:severity, :warning],
+			           [:message, tWhy2] ]
+		end
+	end
+	nB = Len(pxBaseline)
+	for i = 1 to nB
+		if _StzDocGateFind(xFailKeys, pxBaseline[i]) = 0
+			vOut + [ [:rule, "doc-baseline-stale"], [:subject, pxBaseline[i]], [:where, pxBaseline[i]],
+			           [:severity, :warning],
+			           [:message, "this method now passes (or is gone): remove it from the baseline with StzDocGateBaselineUpdate"] ]
+		end
+	end
+	return vOut
+end
+func StzDocGateFindings(ptBase, ptBaselinePath)
+	return StzDocGateJudge( StzDocGateFailing(ptBase), StzDocGateBaseline(ptBaselinePath) )
+end
+# Writes the baseline: the keys of the old baseline that still fail (so it only shrinks), or, with no baseline
+# yet or pxSeed = 1, every failing root. Returns [ :kept = n, :removed = n, :written = n ].
+func StzDocGateBaselineUpdate(ptBase, ptBaselinePath, pxSeed)
+	xFailing = StzDocGateFailing(ptBase)
+	return StzDocGateBaselineWrite(xFailing, ptBaselinePath, pxSeed)
+end
+func StzDocGateBaselineWrite(pxFailing, ptBaselinePath, pxSeed)
+	xKeys = []
+	nF = Len(pxFailing)
+	for i = 1 to nF
+		xKeys + pxFailing[i][1]
+	end
+	xKeys = Sort(xKeys)
+	xOld = StzDocGateBaseline(ptBaselinePath)
+	xNew = []
+	if Len(xOld) = 0 or StzIsTrue(pxSeed)
+		xNew = xKeys
+	else
+		nO = Len(xOld)
+		for i = 1 to nO
+			if _StzDocGateFind(xKeys, xOld[i]) > 0
+				xNew + xOld[i]
+			end
+		end
+	end
+	tOut = "# DOCREFORM doc baseline: the roots that do not yet pass checks 1-4. One class.method per line, sorted." + Char(10) +
+	         "# It only shrinks: `StzDocGateBaselineUpdate` keeps the keys that still fail and never adds one." + Char(10)
+	nN = Len(xNew)
+	tBody = ""
+	for i = 1 to nN
+		tBody += xNew[i] + Char(10)
+	end
+	xFp = FOpen(ptBaselinePath, "wb")
+	FWrite(xFp, tOut + tBody)
+	FClose(xFp)
+	return [ [:kept, nN], [:removed, Len(xOld) - nN], [:written, nN] ]
+end
+# --- the extractor's findings in the gate: dead forwards as a ratchet, internals and typos as warnings ---
+#
+# StzDocFindings (meta/stzDocExport.ring) reports three kinds. The gate keeps them like the doc floor:
+#
+#   doc-dead-forward     ERROR    when the forwarding name is NOT in the forward baseline (a new dead forward);
+#                                 a listed one is debt, counted and written to findings.json, not printed
+#   doc-forward-stale    WARNING  a listed name no longer forwards to nothing: take it out with --update
+#   doc-internal-shown   WARNING  passed through (a pvt name shown as public)
+#   doc-typo-word        WARNING  passed through (a word one edit from a frequent one)
+#
+# The baseline is one class.method per line, lowercase, sorted, like doc_baseline.txt.
+
+# Pure: the extractor's findings and a sorted forward baseline in, the gate's findings out.
+func StzDocGateForwardJudge(pxFindings, pxFwdBaseline)
+	vOut = []
+	xDead = []
+	nF = Len(pxFindings)
+	for i = 1 to nF
+		xF = pxFindings[i]
+		if xF[:rule] = "doc-dead-forward"
+			tKey = Lower(xF[:subject])
+			xDead + tKey
+			if _StzDocGateFind(pxFwdBaseline, tKey) = 0
+				vOut + [ [:rule, "doc-dead-forward"], [:subject, tKey], [:where, xF[:where]], [:severity, :error],
+				           [:message, "a new dead forward: " + xF[:message]] ]
+			end
+		else
+			vOut + [ [:rule, xF[:rule]], [:subject, xF[:subject]], [:where, xF[:where]], [:severity, :warning],
+			           [:message, xF[:message]] ]
+		end
+	end
+	xDead = Sort(xDead)
+	nB = Len(pxFwdBaseline)
+	for i = 1 to nB
+		if _StzDocGateFind(xDead, pxFwdBaseline[i]) = 0
+			vOut + [ [:rule, "doc-forward-stale"], [:subject, pxFwdBaseline[i]], [:where, pxFwdBaseline[i]],
+			           [:severity, :warning],
+			           [:message, "this name no longer forwards to nothing: remove it from the forward baseline (--update)"] ]
+		end
+	end
+	return vOut
+end
+# Writes the forward baseline from the extractor's findings. pxSeed = 1, or no file yet: every dead forward;
+# otherwise only the listed names that are still dead (it never adds one). Returns [ :kept, :removed, :written ].
+func StzDocGateForwardBaselineWrite(pxFindings, ptPath, pxSeed)
+	xDead = []
+	nF = Len(pxFindings)
+	for i = 1 to nF
+		if pxFindings[i][:rule] = "doc-dead-forward"
+			xDead + Lower(pxFindings[i][:subject])
+		end
+	end
+	xDead = Sort(xDead)
+	xOld = StzDocGateBaseline(ptPath)
+	xNew = []
+	if Len(xOld) = 0 or StzIsTrue(pxSeed)
+		xNew = xDead
+	else
+		nO = Len(xOld)
+		for i = 1 to nO
+			if _StzDocGateFind(xDead, xOld[i]) > 0
+				xNew + xOld[i]
+			end
+		end
+	end
+	tBody = "# DOCREFORM forward baseline: public names that forward to a method no class of their chain defines." + Char(10) +
+	          "# Each raises when called. It only shrinks: fix the forward (or remove the name), then gate.ring --update." + Char(10)
+	nN = Len(xNew)
+	for i = 1 to nN
+		tBody += xNew[i] + Char(10)
+	end
+	xFp = FOpen(ptPath, "wb")
+	FWrite(xFp, tBody)
+	FClose(xFp)
+	return [ [:kept, nN], [:removed, Len(xOld) - nN], [:written, nN] ]
+end
+# Writes the extractor's findings as JSON, sorted by rule then subject, so the file is a pure function of the sources.
+func StzDocFindingsWriteJson(pxFindings, ptPath)
+	vtRows = []
+	nF = Len(pxFindings)
+	for i = 1 to nF
+		xF = pxFindings[i]
+		vtRows + ( xF[:rule] + Char(9) + xF[:subject] + Char(9) + xF[:where] + Char(9) + xF[:severity] + Char(9) + xF[:message] )
+	end
+	vtRows = Sort(vtRows)
+	tOut = '{"schema": 1, "count": ' + String(nF) + ', "findings": ['
+	for i = 1 to nF
+		vtP = StzSplit(vtRows[i], Char(9))
+		if i > 1
+			tOut += ","
+		end
+		tOut += Char(10) + ' {"rule": "' + _StzDocGateJs(vtP[1]) + '", "subject": "' + _StzDocGateJs(vtP[2]) +
+		          '", "where": "' + _StzDocGateJs(vtP[3]) + '", "severity": "' + _StzDocGateJs(vtP[4]) +
+		          '", "message": "' + _StzDocGateJs(vtP[5]) + '"}'
+	end
+	tOut += Char(10) + "]}" + Char(10)
+	xFp = FOpen(ptPath, "wb")
+	FWrite(xFp, tOut)
+	FClose(xFp)
+	return nF
+end
+func _StzDocGateJs(ptText)
+	xC = StzReplace(String(ptText), Char(92), Char(92) + Char(92))
+	xC = StzReplace(xC, Char(34), Char(92) + Char(34))
+	return xC
+end

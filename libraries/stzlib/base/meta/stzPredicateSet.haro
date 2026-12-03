@@ -19,13 +19,13 @@
 #   seal | <sha256 of the body above>
 
 
-func StzSectionAfter(pcLine)
-	_acParts_ = StzSplit(pcLine, "|")
-	if len(_acParts_) >= 2
-		return ring_trim(_acParts_[2])
-	ok
+func StzSectionAfter(ptLine)
+	vtParts = StzSplit(ptLine, "|")
+	if Len(vtParts) >= 2
+		return ring_trim(vtParts[2])
+	end
 	return ""
-
+end
 
 # Holds a declared set of governance predicates, house code rules and agent-graph invariants, that can be saved with a seal and enforced.
 #
@@ -50,35 +50,35 @@ func StzSectionAfter(pcLine)
 class stzPredicateSet from stzObject
 
 	@tName = ""
-	@acRules = []        # code rules (stzCodeRules names)
-	@acInvariants = []   # agent-graph invariants (stzGovernanceChecks)
-	@cSeal = ""
+	@vtRules = []        # code rules (stzCodeRules names)
+	@vtInvariants = []   # agent-graph invariants (stzGovernanceChecks)
+	@tSeal = ""
 
 	# Builds an empty named set of governance predicates: code rules and agent-graph invariants.
 	#
 	#   pcName     the set's name, written into a saved file
 	#   returns    nothing; the object is built
 	#   see        AddRule, AddInvariant, Save
-	def init(pcName)
-		@tName = "" + pcName
-
+	def init(ptName)
+		@tName = String(ptName)
+	end
 	# Changes the name under which the set is saved, replacing the one it was built with.
 	#
 	#   pcName     the new name
 	#   returns    the set itself, so calls chain
 	#   note       LoadFrom also replaces the name with the one in the file
 	#   see        Name_
-	def SetName(pcName)
-		@tName = "" + pcName
-		return This
-
+	def SetName(ptName)
+		@tName = String(ptName)
+		return this
+	end
 	# Returns the name of the set.
 	#
 	#   returns    a text
 	#   see        SetName
-	def Name_()
+	def Name_
 		return @tName
-
+	end
 	# Adds a code rule to the set by name; adding one already held changes nothing.
 	#
 	#   pcRule     the name of a house code rule, in any case, as StzCodeRuleNames lists them
@@ -86,19 +86,19 @@ class stzPredicateSet from stzObject
 	#   note       names are stored in lower case
 	#   warning    raises an error naming StzCodeRuleNames for a rule it does not know
 	#   see        Rules, EnforceOnCode
-	def AddRule(pcRule)
-		_cR_ = StzLower(ring_trim("" + pcRule))
-		if ring_find(StzCodeRuleNames(), _cR_) = 0
-			stzraise("Unknown code rule '" + _cR_ + "' -- see StzCodeRuleNames().")
-		ok
-		if ring_find(@acRules, _cR_) = 0
-			@acRules + _cR_
-		ok
-
-		def AddRuleQ(pcRule)
-			This.AddRule(pcRule)
-			return This
-
+	def AddRule(ptRule)
+		tR = StzLower(ring_trim(String(ptRule)))
+		if ring_find(StzCodeRuleNames(), tR) = 0
+			StzRaise("Unknown code rule '" + tR + "' -- see StzCodeRuleNames().")
+		end
+		if ring_find(@vtRules, tR) = 0
+			@vtRules + tR
+		end
+	end
+		def AddRuleQ(ptRule)
+			this.AddRule(ptRule)
+			return this
+		end
 	# Adds an agent-graph invariant to the set by name; adding one already held changes nothing.
 	#
 	#   pcInv      the name of a governance invariant, in any case, as StzGovernanceInvariantNames
@@ -108,46 +108,46 @@ class stzPredicateSet from stzObject
 	#   warning    raises an error naming StzGovernanceInvariantNames for an invariant it does not
 	#              know
 	#   see        Invariants, EnforceOnGraph
-	def AddInvariant(pcInv)
-		_cI_ = StzLower(ring_trim("" + pcInv))
-		if ring_find(StzGovernanceInvariantNames(), _cI_) = 0
-			stzraise("Unknown governance invariant '" + _cI_ + "' -- see StzGovernanceInvariantNames().")
-		ok
-		if ring_find(@acInvariants, _cI_) = 0
-			@acInvariants + _cI_
-		ok
-
-		def AddInvariantQ(pcInv)
-			This.AddInvariant(pcInv)
-			return This
-
+	def AddInvariant(ptInv)
+		tI = StzLower(ring_trim(String(ptInv)))
+		if ring_find(StzGovernanceInvariantNames(), tI) = 0
+			StzRaise("Unknown governance invariant '" + tI + "' -- see StzGovernanceInvariantNames().")
+		end
+		if ring_find(@vtInvariants, tI) = 0
+			@vtInvariants + tI
+		end
+	end
+		def AddInvariantQ(ptInv)
+			this.AddInvariant(ptInv)
+			return this
+		end
 	# Returns the code rules in the set, in the order added.
 	#
 	#   returns    a list of text
 	#   see        AddRule, EnforceOnCode
-	def Rules()
-		return @acRules
-
+	def Rules
+		return @vtRules
+	end
 	# Returns the agent-graph invariants in the set, in the order added.
 	#
 	#   returns    a list of text
 	#   see        AddInvariant, EnforceOnGraph
-	def Invariants()
-		return @acInvariants
-
-	def _Body()
-		_c_ = 'predicateset "' + @tName + '"' + char(10) + "rules" + char(10)
-		_n_ = len(@acRules)
-		for _i_ = 1 to _n_
-			_c_ += "    " + @acRules[_i_] + char(10)
-		next
-		_c_ += "invariants" + char(10)
-		_n_ = len(@acInvariants)
-		for _i_ = 1 to _n_
-			_c_ += "    " + @acInvariants[_i_] + char(10)
-		next
-		return _c_
-
+	def Invariants
+		return @vtInvariants
+	end
+	def _Body
+		tC = 'predicateset "' + @tName + '"' + Char(10) + "rules" + Char(10)
+		nN = Len(@vtRules)
+		for i = 1 to nN
+			tC += "    " + @vtRules[i] + Char(10)
+		end
+		tC += "invariants" + Char(10)
+		nN = Len(@vtInvariants)
+		for i = 1 to nN
+			tC += "    " + @vtInvariants[i] + Char(10)
+		end
+		return tC
+	end
 	# Returns the SHA-256 digest of the set's body: its name, its rules and its invariants.
 	#
 	#   returns    a text of 64 hexadecimal characters
@@ -156,9 +156,9 @@ class stzPredicateSet from stzObject
 	#              seal line being redone, and it does not authenticate who wrote the file, since
 	#              anyone who edits the body can recompute the seal
 	#   see        Verify, Save
-	def Seal()
-		return StzEngineCryptoSha256(This._Body())
-
+	def Seal
+		return StzEngineCryptoSha256(this._Body())
+	end
 	# Reads a saved .zrlz file into this set: the name, the rules, the invariants and the seal recorded in it.
 	#
 	#   pcFile     the full path of the file, extension included
@@ -169,48 +169,48 @@ class stzPredicateSet from stzObject
 	#              library lacks
 	#   see        Save, Verify
 	#@ aka  LOAD a sealed .stzrules back INTO this set -- the mirror of Save(), and the object's OWN act (LoadFrom: 'Load' is a Ring keyword).
-	def LoadFrom(pcFile)
-		_cContent_ = StzReplace(read(pcFile), char(13), "")
-		_acLines_ = StzSplit(_cContent_, char(10))
-		_cSection_ = ""
-		_nLen_ = len(_acLines_)
-		for _i_ = 1 to _nLen_
-			_cL_ = ring_trim(_acLines_[_i_])
-			if _cL_ = ""
+	def LoadFrom(ptFile)
+		tContent = StzReplace(Read(ptFile), Char(13), "")
+		vtLines = StzSplit(tContent, Char(10))
+		tSection = ""
+		nLen = Len(vtLines)
+		for i = 1 to nLen
+			tL = ring_trim(vtLines[i])
+			if tL = ""
 				loop
-			ok
-			if StzLeft(_cL_, 13) = 'predicateset '
-				_acQ_ = StzSplit(_cL_, '"')
-				if len(_acQ_) >= 2
-					This.SetName(_acQ_[2])
-				ok
-			but _cL_ = "rules"
-				_cSection_ = "rules"
-			but _cL_ = "invariants"
-				_cSection_ = "invariants"
-			but StzLeft(_cL_, 6) = "seal |"
-				This._SetSeal(StzSectionAfter(_cL_))
-			but _cSection_ = "rules"
-				This.AddRule(_cL_)
-			but _cSection_ = "invariants"
-				This.AddInvariant(_cL_)
-			ok
-		next
-		return This
-
+			end
+			if StzLeft(tL, 13) = 'predicateset '
+				vtQ = StzSplit(tL, '"')
+				if Len(vtQ) >= 2
+					this.SetName(vtQ[2])
+				end
+			elseif tL = "rules"
+				tSection = "rules"
+			elseif tL = "invariants"
+				tSection = "invariants"
+			elseif StzLeft(tL, 6) = "seal |"
+				this._SetSeal(StzSectionAfter(tL))
+			elseif tSection = "rules"
+				this.AddRule(tL)
+			elseif tSection = "invariants"
+				this.AddInvariant(tL)
+			end
+		end
+		return this
+	end
 	# Writes the set to a .zrlz file as readable lines ending with its seal, adding the extension when it is missing.
 	#
 	#   pcFile     the path of the file to write
 	#   returns    a text, the path written
 	#   note       LoadFrom does not add the extension, so pass it the returned path
 	#   see        LoadFrom, Seal
-	def Save(pcFile)
-		if StzRight(pcFile, 5) != ".zrlz"
-			pcFile += ".zrlz"
-		ok
-		write(pcFile, This._Body() + "seal | " + This.Seal() + char(10))
-		return pcFile
-
+	def Save(ptFile)
+		if StzRight(ptFile, 5) != ".zrlz"
+			ptFile += ".zrlz"
+		end
+		Write(ptFile, this._Body() + "seal | " + this.Seal() + Char(10))
+		return ptFile
+	end
 	# TRUE if a seal was loaded and it matches the body now held.
 	#
 	#   returns    TRUE or FALSE; FALSE for a set built in memory, which has loaded no seal
@@ -219,12 +219,12 @@ class stzPredicateSet from stzObject
 	#              edited with the seal recomputed answers TRUE
 	#   see        Seal, LoadFrom
 	#@ aka  TRUE when the loaded seal matches the body -- a reviewer signs the seal; any silent edit to the rules breaks it.
-	def Verify()
-		if @cSeal = ""
-			return 0
-		ok
-		return @cSeal = This.Seal()
-
+	def Verify
+		if @tSeal = ""
+			return false
+		end
+		return @tSeal = this.Seal()
+	end
 	# Runs the house code checks on a source text and keeps only the findings of this set's rules.
 	#
 	#   pcSource   the Ring source text to check
@@ -233,17 +233,17 @@ class stzPredicateSet from stzObject
 	#   note       a source that breaks a rule the set does not hold gives no finding
 	#   see        AddRule, EnforceOnGraph
 	#@ aka  run ONLY this set's code rules over source; structured findings
-	def EnforceOnCode(pcSource)
-		_aAll_ = StzCheckCode(pcSource)
-		_aF_ = []
-		_n_ = len(_aAll_)
-		for _i_ = 1 to _n_
-			if ring_find(@acRules, _aAll_[_i_][:rule]) > 0
-				_aF_ + _aAll_[_i_]
-			ok
-		next
-		return _aF_
-
+	def EnforceOnCode(ptSource)
+		xAll = StzCheckCode(ptSource)
+		vF = []
+		nN = Len(xAll)
+		for i = 1 to nN
+			if ring_find(@vtRules, xAll[i][:rule]) > 0
+				vF + xAll[i]
+			end
+		end
+		return vF
+	end
 	# Runs the agent-graph checks on a graph and keeps only the findings of this set's invariants.
 	#
 	#   poGraph    the agent graph to check, such as the graph an stzAgentGraph holds
@@ -252,15 +252,17 @@ class stzPredicateSet from stzObject
 	#   see        AddInvariant, EnforceOnCode
 	#@ aka  run ONLY this set's graph invariants over a colored agent graph
 	def EnforceOnGraph(poGraph)
-		_aAll_ = StzCheckAgentGraph(poGraph)
-		_aF_ = []
-		_n_ = len(_aAll_)
-		for _i_ = 1 to _n_
-			if ring_find(@acInvariants, _aAll_[_i_][:invariant]) > 0
-				_aF_ + _aAll_[_i_]
-			ok
-		next
-		return _aF_
-
-	def _SetSeal(pcSeal)
-		@cSeal = ring_trim("" + pcSeal)
+		xAll = StzCheckAgentGraph(poGraph)
+		vF = []
+		nN = Len(xAll)
+		for i = 1 to nN
+			if ring_find(@vtInvariants, xAll[i][:invariant]) > 0
+				vF + xAll[i]
+			end
+		end
+		return vF
+	end
+	def _SetSeal(ptSeal)
+		@tSeal = ring_trim(String(ptSeal))
+	end
+end

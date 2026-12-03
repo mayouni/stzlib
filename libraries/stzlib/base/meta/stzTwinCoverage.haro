@@ -1,0 +1,285 @@
+# twin-coverage -- the rule between the three projections of a .panel document
+#
+# A page has more than one reader. A stzUiDocument projects to HTML (for a
+# browser), to text (for a person or an AI agent reading the source) and to the
+# accessibility JSON (for a screen reader and for an agent operating the
+# screen). This rule asks ONE question of every named box that holds a text:
+# does each twin carry that text? Taken from Proa's coverage lint (RX2,
+# 2026-10-22), with its discipline kept whole:
+#
+#   - a twin that drops a box is an ERROR
+#   - an exception is taken only WITH A REASON: [ name, reason ]; a bare one is
+#     refused (an error), and the exception is declared by the caller who
+#     judges, never written into the document that is judged
+#   - a STALE exception -- a box every twin carries, or a box that is not in the
+#     document -- is a WARNING, so the list of exceptions cannot rot in silence
+#   - the court NEVER WRITES an exception for the author
+#   - the report PRINTS ITS LIMITS: a comparison proves sameness, never
+#     rightness. This rule does not certify equivalent meaning, order,
+#     cardinality, or accessibility; it checks that each named box's text is
+#     carried by each twin, and nothing more.
+#
+# Findings are the unified shape [ :rule, :subject, :where, :severity, :message ]
+# and go through stzRuleReport; one report, no second runner.
+#
+#   example    oD = new stzUiDocument("my.panel")
+#              aF = StzTwinCoverage(oD, [])
+#              StzTwinCoverageReportQ(oD, []).Report()
+#
+# How "carried" is read, twin by twin, by an oracle independent of the writer:
+#   html           the engine parses the page; the element whose id is the box's
+#                  name must exist and its decoded text must be the content
+#   text           the DEFINE TEXT block of that name must appear, and the content
+#                  after it
+#   accessibility  the engine parses the JSON; the node whose id is the box's name
+#                  must exist and its accessible name must be the content (a box
+#                  with a LABEL names itself by the label: that is the exception
+#                  this rule was built to take with a reason)
+
+# Returns the twin-coverage findings of a document, producing the three projections itself.
+#
+#   poDoc          a clean stzUiDocument
+#   paExceptions   a list of [ name, reason ] pairs, possibly empty
+#   returns        a list of findings in the unified shape
+#   see            StzTwinCoverageXT, StzTwinCoverageReportQ
+func StzTwinCoverage(poDoc, pvExceptions)
+	tJ = StzAccessibilityTreeQ(poDoc, "").ToJSON()
+	return StzTwinCoverageXT(poDoc, poDoc.ToHtml(), poDoc.ToText(), tJ, pvExceptions)
+end
+# Returns the twin-coverage findings of a document over three projections given explicitly.
+#
+#   poDoc          the stzUiDocument the projections came from
+#   pcHtml         its HTML projection
+#   pcText         its text projection
+#   pcJson         its accessibility JSON
+#   paExceptions   a list of [ name, reason ] pairs, possibly empty
+#   returns        a list of findings; the exceptions list and the document are not changed
+#   note           giving the projections is what lets a guard show a twin that drops a box
+#   see            StzTwinCoverage
+func StzTwinCoverageXT(poDoc, ptHtml, ptText, ptJson, pvExceptions)
+	vOut = []
+	tRule = "twin-coverage"
+
+	# 1. the exceptions, read before anything is judged: a bare one is refused
+	vEx = []            # [ name, reason, used ]
+	if not IsList(pvExceptions)
+		pvExceptions = []
+	end
+	nE = Len(pvExceptions)
+	for i = 1 to nE
+		xE = pvExceptions[i]
+		tName = "?"
+		if IsList(xE) and Len(xE) >= 1 and IsString(xE[1])
+			tName = xE[1]
+		end
+		if not IsList(xE) or Len(xE) < 2 or not IsString(xE[2]) or ring_trim(String(xE[2])) = ""
+			vOut + [ [:rule, tRule], [:subject, tName], [:where, "exceptions"],
+			           [:severity, :error],
+			           [:message, "a bare exception is refused: an exception takes a written" +
+			                      " reason, [ name, reason ], and this one has none."] ]
+			loop
+		end
+		vEx + [ tName, xE[2], 0 ]
+	end
+
+	# 2. the named boxes that hold a text
+	vBoxes = []         # [ name, content ]
+	xNames = poDoc.Names()
+	nN = Len(xNames)
+	for i = 1 to nN
+		xD = poDoc.DeclOf(xNames[i])
+		if Len(xD) = 0 or StrCmp(xD[:kind], "TEXT") != 0
+			loop
+		end
+		tC = poDoc._StrField(poDoc._EffectiveFields(xD), "CONTENT", "")
+		if tC = ""
+			loop
+		end
+		vBoxes + [ xD[:name], tC ]
+	end
+
+	# 3. every box against every twin
+	xH = StzEngineHtmlParse(String(ptHtml))
+	xNodes = _StzTwinA11yNodes(String(ptJson))
+	nB = Len(vBoxes)
+	for i = 1 to nB
+		tName = vBoxes[i][1]
+		tC = vBoxes[i][2]
+		vDropped = []
+		if not _StzTwinHtmlCarries(xH, tName, tC)
+			vDropped + "html"
+		end
+		if not _StzTwinTextCarries(String(ptText), tName, tC)
+			vDropped + "text"
+		end
+		if not _StzTwinA11yCarries(xNodes, tName, tC)
+			vDropped + "accessibility"
+		end
+		nD = Len(vDropped)
+		if nD = 0
+			loop
+		end
+		nX = _StzTwinExceptionOf(vEx, tName)
+		for k = 1 to nD
+			if nX > 0
+				vEx[nX][3] = 1
+				vOut + [ [:rule, tRule], [:subject, tName], [:where, vDropped[k]],
+				           [:severity, :info],
+				           [:message, "the box's text is not carried by the " + vDropped[k] +
+				                      " twin, excepted with the reason: " + vEx[nX][2]] ]
+			else
+				vOut + [ [:rule, tRule], [:subject, tName], [:where, vDropped[k]],
+				           [:severity, :error],
+				           [:message, "the box's text is not carried by the " + vDropped[k] +
+				                      " twin; a reader of that twin does not see what the" +
+				                      " others show. Repair the twin, or except the box WITH" +
+				                      " a reason."] ]
+			end
+		end
+	end
+	if not IsString(xH)
+		StzEngineHtmlFree(xH)
+	end
+
+	# 4. the stale exceptions: a box every twin carries, or no such box
+	nX = Len(vEx)
+	for i = 1 to nX
+		if vEx[i][3] = 1
+			loop
+		end
+		tWhy = "every twin carries the box, so the exception is stale and should go"
+		if _StzTwinBoxIndex(vBoxes, vEx[i][1]) = 0
+			tWhy = "no named box with a text has this name, so the exception names nothing"
+		end
+		vOut + [ [:rule, tRule], [:subject, vEx[i][1]], [:where, "exceptions"],
+		           [:severity, :warning],
+		           [:message, "stale exception: " + tWhy + " (its reason was: " +
+		                      vEx[i][2] + ")"] ]
+	end
+
+	# 5. the limits, printed every time: sameness is not rightness
+	vOut + [ [:rule, tRule], [:subject, "document"], [:where, "limits"],
+	           [:severity, :info],
+	           [:message, "twin-coverage checked that " + String(nB) + " named box(es) with a text" +
+	                      " are carried by the html, text and accessibility twins. It proves" +
+	                      " sameness, never rightness: it does not certify equivalent meaning," +
+	                      " order, cardinality, or accessibility."] ]
+	return vOut
+end
+# Returns a stzRuleReport named twin-coverage holding the findings of a document.
+#
+#   poDoc          a clean stzUiDocument
+#   paExceptions   a list of [ name, reason ] pairs, possibly empty
+#   returns        a stzRuleReport; Report() prints it, IsSound() answers
+#   see            StzTwinCoverage
+func StzTwinCoverageReportQ(poDoc, pvExceptions)
+	# built in two steps: a chained call on a fresh object is the Ring trap
+	# that returns nothing from a method's return value
+	xOR = StzRuleReportQ("twin-coverage")
+	xOR.Ingest(StzTwinCoverage(poDoc, pvExceptions))
+	return xOR
+end
+# -- the three oracles --------------------------------------------------------
+
+# 1 when the parsed page holds an element with the box's name as id whose decoded text is the content
+func _StzTwinHtmlCarries(pxH, ptName, ptContent)
+	if IsString(pxH)
+		return false
+	end
+	nIdx = StzEngineHtmlFindById(pxH, ptName)
+	if nIdx <= 0
+		return false
+	end
+	# the element's text is read by tag and occurrence: count the same tag up to the index
+	tTag = StzEngineHtmlTagOf(pxH, nIdx)
+	nOcc = 0
+	for i = 1 to nIdx
+		if StzLower(StzEngineHtmlTagOf(pxH, i)) = StzLower(tTag)
+			nOcc++
+		end
+	end
+	tT = StzEngineHtmlDecode(StzEngineHtmlTextOfTag(pxH, tTag, nOcc))
+	if StrCmp(tT, ptContent) = 0
+		return true
+	end
+	return false
+end
+# 1 when the text projection declares the box and carries the content after the declaration
+func _StzTwinTextCarries(ptText, ptName, ptContent)
+	nP = StzFindFirst("DEFINE TEXT " + ptName + " (", ptText)
+	if nP = 0
+		return false
+	end
+	if StzFindFirst(ptContent, StzMidToEnd(ptText, nP)) > 0
+		return true
+	end
+	return false
+end
+# the nodes of the accessibility JSON as Ring lists, [] when the JSON does not parse
+func _StzTwinA11yNodes(ptJson)
+	if not StzJsonIsValid(ptJson)
+		return []
+	end
+	xA = StzEngineJsonParseToList(ptJson)
+	if not IsList(xA)
+		return []
+	end
+	nN = Len(xA)
+	for i = 1 to nN
+		if IsList(xA[i]) and Len(xA[i]) = 2 and IsString(xA[i][1]) and
+		   StrCmp(xA[i][1], "nodes") = 0 and IsList(xA[i][2])
+			return xA[i][2]
+		end
+	end
+	return []
+end
+# 1 when a node with the box's name as id carries the content as its accessible name
+func _StzTwinA11yCarries(pxNodes, ptName, ptContent)
+	nN = Len(pxNodes)
+	for i = 1 to nN
+		xD = pxNodes[i]
+		if not IsList(xD)
+			loop
+		end
+		tId = _StzTwinPair(xD, "id")
+		if StrCmp(tId, ptName) = 0
+			if StrCmp(_StzTwinPair(xD, "name"), ptContent) = 0
+				return true
+			end
+			return false
+		end
+	end
+	return false
+end
+# the text value under a key of a parsed JSON object, "" when absent
+func _StzTwinPair(pvObj, ptKey)
+	nN = Len(pvObj)
+	for i = 1 to nN
+		if IsList(pvObj[i]) and Len(pvObj[i]) = 2 and IsString(pvObj[i][1]) and
+		   StrCmp(pvObj[i][1], ptKey) = 0
+			if IsString(pvObj[i][2])
+				return pvObj[i][2]
+			end
+			return String(pvObj[i][2])
+		end
+	end
+	return ""
+end
+func _StzTwinExceptionOf(pxEx, ptName)
+	nN = Len(pxEx)
+	for i = 1 to nN
+		if StrCmp(pxEx[i][1], ptName) = 0
+			return i
+		end
+	end
+	return 0
+end
+func _StzTwinBoxIndex(pxBoxes, ptName)
+	nN = Len(pxBoxes)
+	for i = 1 to nN
+		if StrCmp(pxBoxes[i][1], ptName) = 0
+			return i
+		end
+	end
+	return 0
+end

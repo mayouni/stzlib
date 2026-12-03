@@ -1,0 +1,2845 @@
+# R2 -- stzCodeRules: THE MACHINE DOOR (LAW 6 made runnable)
+#
+# "Agents can't RUN folklore": the house rules become validators any
+# programmer -- human or machine -- executes over source BEFORE it
+# lands. Findings are STRUCTURED: [ :rule, :line, :severity, :message ].
+#
+#   ? StzCheckCode(cRingSource)          # source text
+#   ? StzCheckCodeFile("path/x.ring")    # a file
+#   ? StzCodeRuleNames()                 # what is checked
+#
+# The first rule set (grows with the doctrine; each rule = one house
+# law the library actually enforces):
+#   no-len-method    never define Len()/len() on a class (shadows the
+#                    builtin and breaks every caller)
+#   q-returns-object a ...Q() method must return a chainable OBJECT
+#                    (return This / return new ...) -- the Q convention
+#   no-aggressive-verbs  no Kill*/Destroy* method names (Softanza tone)
+#   engine-first     Ring's substr()/lower()/upper() are byte-oriented;
+#                    NEW code reaches for the Stz* engine forms
+#                    (severity :warning -- existing hot-ASCII residue
+#                    is deliberate, see the engine-first scope ruling)
+
+func StzCodeRuleNames
+	return [ "no-len-method", "q-returns-object", "no-aggressive-verbs",
+	         "engine-first", "q-has-plain-twin", "no-case-collision",
+	         "dead-knob", "setter-resets-on-reject",
+	         "setter-only-moves-one-way", "misspelled-name", "library-prints",
+	         "empty-method-body", "writes-a-mutable-constant",
+	         "value-called-as-function", "raw-markup-door",
+	         "markup-concatenation",
+	         # the autumn's bug shapes (SOFTANZA_ONE_HOUR.md A5 / B3, W2a)
+	         "global-restored-by-hand", "listener-binds-all",
+	         "text-run-as-code", "last-error-read",
+	         "handle-held-across-raise" ]
+end
+func StzCheckCodeFile(ptPath)
+	return StzCheckCode(Read(ptPath))
+end
+# StzCheckProject(dir): the whole-library check. Builds ONE code graph across
+# every .ring file under pcDir (call edges and all), then runs the project rule
+# set -- the snippet rules PLUS no-dead-code / no-cyclic-calls, which only mean
+# something over a complete call graph. Returns findings in the UNIFIED shape
+# [ :rule, :subject, :where, :severity, :message ] (a whole-graph check, not the
+# per-line StzCheckCode adapter). This is what a rule can do that a text scan
+# never could: see the library as a model. Cost is real -- see the guard, which
+# measures it.
+func StzCheckProject(ptDir)
+	oCG = new stzRingCodeGraph(String(ptDir))   # scans dir + resolves calls in init
+	return StzCodeProjectRuleSetQ().Check(oCG)
+end
+# The DEEP audit: everything StzCheckProject runs PLUS no-cyclic-calls, which is
+# expensive (the code graph's CyclicCalls is O(calls^2 . methods) -- measured
+# ~36s over base/graph). For a periodic audit, not a per-commit gate.
+func StzCheckProjectDeep(ptDir)
+	oCG = new stzRingCodeGraph(String(ptDir))
+	return StzCodeDeepRuleSetQ().Check(oCG)
+end
+# THE KNOB RULES OVER A WHOLE TREE.
+#
+# StzCheckProject runs the GRAPH rules; the knob rules are text passes, so they
+# need their own walk. Findings carry the file in :where -- one gate, one shape,
+# whichever pass produced them.
+#
+# Recursive, because base/ is a tree of module folders and a rule that only
+# looked at the top level would report a clean library by looking at nothing.
+func StzCheckProjectKnobs(ptDir)
+	vOut = []
+	tDir = String(ptDir)
+	if StzRight(tDir, 1) != "/" and StzRight(tDir, 1) != "\\"
+		tDir += "/"
+	end
+	xEntries = []
+	try
+		xEntries = Dir(tDir)
+	catch
+		return vOut
+	end
+	nN = Len(xEntries)
+	for i = 1 to nN
+		tName = xEntries[i][1]
+		if tName = "." or tName = ".."
+			loop
+		end
+		if xEntries[i][2] = 1
+			# a folder: recurse, but never into the tests or the archives
+			tLow = StzLower(tName)
+			if tLow = "test" or tLow = "archive" or StzLeft(tLow, 1) = "_"
+				loop
+			end
+			xSub = StzCheckProjectKnobs(tDir + tName)
+			nS = Len(xSub)
+			for j = 1 to nS
+				vOut + xSub[j]
+			end
+			loop
+		end
+		if StzLower(StzRight(tName, 5)) != ".ring"
+			loop
+		end
+		tPath = tDir + tName
+		tSrc = ""
+		try
+			tSrc = Read(tPath)
+		catch
+			loop
+		end
+		# ONE list of passes, walked once. This used to be a copy-pasted block per
+		# rule, and when three new rules were added to StzCheckCode() they were not
+		# added here -- so the project walk reported a clean library by running two
+		# rules out of five. A list cannot half-land that way.
+		xPasses = _StzTextPassFindings(tSrc)
+		nP = Len(xPasses)
+		for j = 1 to nP
+			vOut + [ [:rule, xPasses[j][:rule]], [:subject, :code],
+			           [:where, tPath + ":" + xPasses[j][:line]],
+			           [:severity, xPasses[j][:severity]],
+			           [:message, xPasses[j][:message]] ]
+		end
+	end
+	return vOut
+end
+# THE text-pass rule set, in one place. Both entry points read it from here:
+# StzCheckCode() for a snippet, StzCheckProjectKnobs() for a tree. These are the
+# rules that need statement-level detail -- which attribute a line assigns,
+# whether an else-branch overwrites it -- that the class/method/call graph the
+# graph rules run on does not carry.
+func _StzTextPassFindings(ptSource)
+	vOut = []
+
+	# DOCUMENTATION IS NOT CODE. Almost every method in this library carries a
+	# worked sample in a /* */ block -- real Ring lines, showing real calls. The
+	# text passes had no idea those blocks existed, so they read the samples as
+	# statements: 245 of 259 reported prints were documentation. The same blindness
+	# runs the other way for the knob rules, where a sample that merely MENTIONS an
+	# attribute counted as a consumer and could hide a dead one.
+	#
+	# Blanked, not removed -- line numbers have to survive, or every finding points
+	# at the wrong line.
+	tClean = _StzStripBlockComments(ptSource)
+
+	vPasses = [
+		_StzCheckDeadKnobs(tClean),
+		_StzCheckSetterResets(tClean),
+		_StzCheckOneWaySetters(tClean),
+		_StzCheckMisspelledNames(tClean),
+		_StzCheckLibraryPrints(tClean),
+		_StzCheckEmptyBodies(tClean),
+		_StzCheckConstantWrites(tClean),
+		_StzCheckRawMarkupDoor(tClean),
+		_StzCheckMarkupConcat(tClean),
+		_StzCheckValueCalls(tClean),
+		_StzCheckForInLoops(tClean),
+		_StzCheckGlobalRestoredByHand(tClean),
+		_StzCheckListenerBindsAll(tClean),
+		_StzCheckTextRunAsCode(tClean),
+		_StzCheckLastErrorRead(tClean),
+		_StzCheckHandleHeldAcrossRaise(tClean)
+	]
+	nP = Len(vPasses)
+	for i = 1 to nP
+		xOne = vPasses[i]
+		nQ = Len(xOne)
+		for j = 1 to nQ
+			vOut + xOne[j]
+		end
+	end
+	return vOut
+end
+# Blank out every /* ... */ region, keeping the line structure intact so a
+# finding's :line still points where a reader would look. Comment characters
+# become nothing rather than spaces -- no pass cares about a line's width, and
+# an emptied line simply matches no rule.
+#
+# Block state is carried ACROSS lines, which is the whole point: a sample opens
+# on one line and closes several lines later, and a per-line strip cannot see it.
+func _StzStripBlockComments(ptSource)
+	tSrc = StzReplace(String(ptSource), Char(13), "")
+	if Len(StzFindCS("/*", tSrc, 1)) = 0
+		return tSrc
+	end
+
+	vtLines = StzSplit(tSrc, Char(10))
+	nLen = Len(vtLines)
+	bIn = false
+	tOut = ""
+
+	for i = 1 to nLen
+		tKept = ""
+		tRest = vtLines[i]
+
+		while true
+			if bIn
+				nEnd = StzFindFirst("*/", tRest)
+				if nEnd = 0
+					exit   # the block runs on into the next line
+				end
+				bIn = false
+				tRest = StzMidToEnd(tRest, nEnd + 2)
+			else
+				nSt = StzFindFirst("/*", tRest)
+				if nSt = 0
+					tKept += tRest
+					exit
+				end
+				if nSt > 1
+					tKept += StzMid(tRest, 1, nSt - 1)
+				end
+				bIn = true
+				tRest = StzMidToEnd(tRest, nSt + 2)
+			end
+		end
+
+		tOut += tKept + Char(10)
+	end
+	return tOut
+end
+# TRUE when a whole project has no ERROR-severity finding (warnings advise).
+func StzProjectIsClean(ptDir)
+	xF = StzCheckProject(ptDir)
+	nN = Len(xF)
+	for i = 1 to nN
+		if String(xF[i][:severity]) = "error"
+			return false
+		end
+	end
+	return true
+end
+# StzCheckCode is now a THIN WRAPPER over the graph-rule engine (graph-rules
+# plan, phase 3): it builds a Ring CODE GRAPH from the source, runs the
+# stzCodeRuleSet (no-len-method / no-aggressive-verbs / engine-first -- each a
+# rule over real method/function/call data, not a text scan), then runs the ONE
+# rule the graph cannot model -- q-returns-object, which needs return statements
+# -- as a text pass, and MERGES both into the unchanged [ :rule, :line,
+# :severity, :message ] shape, sorted by line. The signature and the finding
+# shape are frozen; callers (StzCodeIsClean, stzPredicateSet, the codegraph
+# guard) do not move.
+func StzCheckCode(ptSource)
+	tSrc = StzReplace(String(ptSource), Char(13), "")
+	vFindings = []
+
+	# 1. the graph-based rules, over a real Ring code graph
+	oCG = new stzRingCodeGraph("")
+	oCG.ScanSource(tSrc, "src")
+	xG = StzCodeRuleSetQ().Check(oCG)
+	nG = Len(xG)
+	for i = 1 to nG
+		vFindings + [ [:rule, xG[i][:rule]], [:line, xG[i][:where]],
+			[:severity, _StzCodeSevSym(xG[i][:severity])],
+			[:message, xG[i][:message]] ]
+	end
+
+	# 2. q-returns-object -- a text pass (the code graph has no return model)
+	xQ = _StzCheckQReturns(tSrc)
+	nQ = Len(xQ)
+	for i = 1 to nQ
+		vFindings + xQ[i]
+	end
+
+	# 3. the text-pass rules -- knobs, ratchets, names, prints. They come from
+	#    _StzTextPassFindings() so that this entry point and the project walk can
+	#    never disagree about which rules exist.
+	xK = _StzTextPassFindings(tSrc)
+	nK = Len(xK)
+	for i = 1 to nK
+		vFindings + xK[i]
+	end
+
+	return _StzCodeSortByLine(vFindings)
+end
+# The one house rule that stays TEXT-based: a ...Q() method must return a
+# chainable object, which requires reading its BODY for a chainable return --
+# something the code graph (classes/methods/calls, no returns) cannot see. Kept
+# verbatim from the original scanner, returning the frozen finding shape.
+func _StzCheckQReturns(ptSource)
+	vtLines = StzSplit(ptSource, Char(10))
+	nLen = Len(vtLines)
+	vOut = []
+	for i = 1 to nLen
+		tL = StzLower(ring_trim(StzReplace(vtLines[i], Char(9), " ")))
+		if StzLeft(tL, 1) = "#" or StzLeft(tL, 2) = "//"
+			loop
+		end
+		if StzLeft(tL, 4) = "def "
+			vtNm = StzSplit(tL, "(")
+			tM = ring_trim(StzReplace(vtNm[1], "def ", ""))
+			if StzRight(tM, 1) = "q" and StzLen(tM) > 1
+				bOk = false
+				xJ = i + 1
+				while xJ <= nLen and xJ <= i + 40
+					tB = StzLower(ring_trim(StzReplace(vtLines[xJ], Char(9), " ")))
+					if StzLeft(tB, 4) = "def " or StzLeft(tB, 6) = "class "
+						exit
+					end
+					if Len(StzFind("return this", tB)) > 0 or
+					   Len(StzFind("return new ", tB)) > 0 or
+					   Len(StzFind("return @", tB)) > 0 or
+					   Len(StzFind("q(", tB)) > 0
+						bOk = true
+						exit
+					end
+					xJ++
+				end
+				if bOk = false
+					vOut + [ [:rule, "q-returns-object"], [:line, i],
+						[:severity, :error],
+						[:message, "'" + tM + "' ends in Q but no chainable return found (return This / return new ...) -- the Q convention: Q = OBJECT, plain = data"] ]
+				end
+			end
+		end
+	end
+	return vOut
+end
+# "error"/"warning"/"info" (the rule-object severity) -> the finding symbols the
+# frozen shape uses.
+func _StzCodeSevSym(ptSev)
+	if ptSev = "warning"
+		return :warning
+	elseif ptSev = "info"
+		return :info
+	end
+	return :error
+end
+# stable insertion sort of findings by :line, so a merged (graph + text) result
+# reads top-to-bottom like the old single-pass scanner did.
+func _StzCodeSortByLine(pxFindings)
+	xA = pxFindings
+	nN = Len(xA)
+	for i = 2 to nN
+		xX = xA[i]
+		xJ = i - 1
+		while xJ >= 1 and xA[xJ][:line] > xX[:line]
+			xA[xJ + 1] = xA[xJ]
+			xJ--
+		end
+		xA[xJ + 1] = xX
+	end
+	return xA
+end
+# convenience verdict: TRUE when no :error-severity finding remains
+func StzCodeIsClean(ptSource)
+	xF = StzCheckCode(ptSource)
+	nLen = Len(xF)
+	for i = 1 to nLen
+		if xF[i][:severity] = :error
+			return false
+		end
+	end
+	return true
+end
+#=====================================================================#
+#  THE KNOB RULES -- a setting that cannot change anything            #
+#=====================================================================#
+# Nine hand audits of one library found the same defect over and over: a
+# public setting that does nothing. SetBarChar("=") and the bars keep their
+# old character. SetTotalLabel("GRAND") and the table still says TOTAL.
+# Nothing raises, nothing warns -- the setter runs, stores the value, and no
+# code ever looks at it again.
+#
+# The law is one sentence: IF YOU CAN SET IT, IT MUST BE ABLE TO CHANGE
+# SOMETHING. These two rules are the mechanical half of it.
+#
+#   dead-knob                an attribute a setter writes and nothing reads
+#   setter-resets-on-reject  a setter that answers a value it dislikes by
+#                            overwriting what was already there
+#
+# What they CANNOT do, and why a person is still needed: they do not know
+# what a knob is FOR, only that nothing consumes it. They cannot see past the
+# Ring/Zig boundary -- a value marshalled into a blob and dropped engine-side
+# still looks alive here. And they cannot tell whether a TEST of a knob could
+# ever fail (a lockout test using 900 against a default of 900 passes either
+# way). Those three stay manual.
+
+# Attribute names on a line, lowercased -- Ring folds case, so @nStep and
+# @NSTEP are the same attribute and must count as one.
+func _StzKnobAttrsIn(ptLine)
+	vOut = []
+	tC = String(ptLine)
+	nN = Len(tC)
+	xI = 1
+	while xI <= nN
+		if tC[xI] = "@"
+			tName = ""
+			xJ = xI + 1
+			while xJ <= nN
+				xCh = tC[xJ]
+				# BYTE VALUES, not string comparison: Ring's >= coerces a string
+				# operand to a number and raises R41 on a letter.
+				nA = Ascii(xCh)
+				if (nA >= 97 and nA <= 122) or (nA >= 65 and nA <= 90) or
+				   (nA >= 48 and nA <= 57) or xCh = "_"
+					tName += xCh
+					xJ++
+				else
+					exit
+				end
+			end
+			if tName != ""
+				vOut + StzLower(tName)
+			end
+			xI = xJ
+		else
+			xI++
+		end
+	end
+	return vOut
+end
+# Everything after an unquoted # is a comment: an attribute named there is
+# prose, not a read. Quote-aware because colours like "#ff0000" are real.
+func _StzKnobStrip(ptLine)
+	tC = String(ptLine)
+	nN = Len(tC)
+	tOut = ""
+	tQuote = ""
+	for i = 1 to nN
+		xCh = tC[i]
+		if tQuote != ""
+			if xCh = tQuote
+				tQuote = ""
+			end
+			tOut += xCh
+			loop
+		end
+		if xCh = Char(34) or xCh = Char(39)
+			tQuote = xCh
+			tOut += xCh
+			loop
+		end
+		if xCh = "#"
+			exit
+		end
+		tOut += xCh
+	end
+	return tOut
+end
+# The attribute a line ASSIGNS, or "" when it assigns none.
+#
+# Ring spells equality and assignment the same way, so "if @x = :Horizontal"
+# is a READ. Only a line that OPENS with the attribute is a write -- counting
+# the comparison as one hides the very consumer this rule looks for, which is
+# exactly what a first version of this scan did.
+func _StzKnobAssignedAt(ptLine)
+	xC = ring_trim(StzReplace(String(ptLine), Char(9), " "))
+	if StzLeft(xC, 1) != "@"
+		return ""
+	end
+	xAt = _StzKnobAttrsIn(xC)
+	if Len(xAt) = 0
+		return ""
+	end
+	tName = xAt[1]
+	tRest = ring_trim(StzMidToEnd(xC, Len(tName) + 2))
+	if StzLeft(tRest, 2) = "=="
+		return ""
+	end
+	if StzLeft(tRest, 1) = "="
+		return tName
+	end
+	return ""
+end
+func _StzKnobIsSetterName(ptName)
+	xC = StzLower(String(ptName))
+	vPrefix = [ "set", "with", "without", "use", "add", "enable", "disable",
+	              "include", "exclude" ]
+	nN = Len(vPrefix)
+	for i = 1 to nN
+		if StzLeft(xC, Len(vPrefix[i])) = vPrefix[i]
+			return true
+		end
+	end
+	return false
+end
+# def / class lines, so a scan can tell which method a line sits in.
+func _StzKnobDefName(ptLine)
+	xC = ring_trim(StzReplace(String(ptLine), Char(9), " "))
+	if StzLeft(xC, 4) != "def "
+		return ""
+	end
+	tRest = ring_trim(StzMidToEnd(xC, 5))
+	xP = StzSplit(tRest, "(")
+	return ring_trim(xP[1])
+end
+func _StzKnobClassName(ptLine)
+	xC = ring_trim(StzReplace(String(ptLine), Char(9), " "))
+	if StzLower(StzLeft(xC, 6)) != "class "
+		return ""
+	end
+	tRest = ring_trim(StzMidToEnd(xC, 7))
+	xP = StzSplit(tRest, " ")
+	return ring_trim(xP[1])
+end
+# DEAD-KNOB: an attribute a setter writes and nothing reads.
+#
+# Two verdicts, because two things are wrong to different degrees:
+#
+#   :error    nothing reads it at all. @nSteps was written by SetNumberOfSteps
+#             and read by no one -- the live attribute was @nStep, one letter
+#             away, which Parse() set and NumberOfSteps() returned. A dead
+#             attribute beside a live twin is how the next reader "fixes" a bug
+#             by writing to the wrong one, so the message names the twin.
+#
+#   :warning  the ONLY reader is its own getter. @cEdgePenStyle returned exactly
+#             what you set while nothing drew it -- a knob that answers you and
+#             changes nothing. It is a warning and not an error because another
+#             class may call that getter, which this per-file pass cannot see;
+#             it is suppressed when the getter is named anywhere else in the
+#             same source.
+func _StzCheckDeadKnobs(ptSource)
+	vOut = []
+	tSrc = StzReplace(String(ptSource), Char(13), "")
+	vtLines = StzSplit(tSrc, Char(10))
+	nLen = Len(vtLines)
+
+	# class spans
+	vtCls = []
+	viClsFrom = []
+	for i = 1 to nLen
+		tC = _StzKnobClassName(vtLines[i])
+		if tC != ""
+			vtCls + tC
+			viClsFrom + i
+		end
+	end
+	nCls = Len(vtCls)
+	if nCls = 0
+		return vOut
+	end
+
+	for k = 1 to nCls
+		nFrom = viClsFrom[k]
+		nTo = nLen
+		if k < nCls
+			nTo = viClsFrom[k + 1] - 1
+		end
+		# A parent DEFINED IN THIS FILE is one we can read: its uses were counted
+		# with everything else. Only a parent living elsewhere forces a softer
+		# verdict -- so stzListParser (whose stzParser sits above it in the same
+		# file) still gets an error, while stzHttpClient (whose stzNetwork is in
+		# another file) gets a warning naming the class to go and check.
+		tParent = _StzKnobParentName(vtLines[nFrom])
+		if tParent != "" and StzFindFirst(StzLower(tParent), _StzKnobLower(vtCls)) > 0
+			tParent = ""
+		end
+		xF = _StzKnobScanClass(vtLines, nFrom, nTo, tParent, tSrc)
+		nF = Len(xF)
+		for i = 1 to nF
+			vOut + xF[i]
+		end
+	end
+	return vOut
+end
+func _StzKnobScanClass(pvtLines, pnFrom, pnTo, ptParent, ptSrc)
+	vOut = []
+
+	# A REAL DOMAIN PARENT LIVES IN ANOTHER FILE, and may be the one reading the
+	# attribute -- stzHttpClient writes @timeout_seconds for stzNetwork.Timeout()
+	# to return. This pass sees one file, so a class with such a parent gets a
+	# warning where a standalone class gets an error. stzObject is not a real
+	# parent for this purpose: everything descends from it and it reads nothing.
+	bInherits = (ptParent != "" and StzLower(ptParent) != "stzobject")
+
+	# ── method spans inside the class
+	vtM = []
+	viMFrom = []
+	for i = pnFrom to pnTo
+		tM = _StzKnobDefName(pvtLines[i])
+		if tM != ""
+			vtM + tM
+			viMFrom + i
+		end
+	end
+	nM = Len(vtM)
+	if nM = 0
+		return vOut
+	end
+
+	# ── what each setter writes at statement start
+	vtWrit = []
+	vtWritBy = []
+	viWritAt = []
+	for j = 1 to nM
+		if not _StzKnobIsSetterName(vtM[j])
+			loop
+		end
+		if StzLower(vtM[j]) = "init"
+			loop
+		end
+		nMTo = pnTo
+		if j < nM
+			nMTo = viMFrom[j + 1] - 1
+		end
+		for i = viMFrom[j] + 1 to nMTo
+			tA = _StzKnobAssignedAt(_StzKnobStrip(pvtLines[i]))
+			if tA != "" and StzFindFirst(tA, vtWrit) = 0
+				vtWrit + tA
+				vtWritBy + vtM[j]
+				viWritAt + i
+			end
+		end
+	end
+	nW = Len(vtWrit)
+	if nW = 0
+		return vOut
+	end
+
+	# ── every attribute the class mentions, for the twin hint
+	vtAll = []
+	for i = pnFrom to pnTo
+		xA = _StzKnobAttrsIn(_StzKnobStrip(pvtLines[i]))
+		nA = Len(xA)
+		for q = 1 to nA
+			if StzFindFirst(xA[q], vtAll) = 0
+				vtAll + xA[q]
+			end
+		end
+	end
+
+	# ── count the reads of each written attribute, and note which of them
+	#    happen inside a method that does nothing but return it
+	for w = 1 to nW
+		tAttr = vtWrit[w]
+		nReads = 0
+		nGetterReads = 0
+		tGetter = ""
+
+		# every line of the FILE, because a sibling class in the same file may
+		# read the attribute directly (@oDiagram.@cArrowHead) -- scoping this to
+		# the declaring class called six live diagram knobs dead
+		nAll = Len(pvtLines)
+		for i = 1 to nAll
+			if i >= pnFrom and i <= pnTo
+				loop        # the declaring class is walked method by method below
+			end
+			tL = _StzKnobStrip(pvtLines[i])
+			xA = _StzKnobAttrsIn(tL)
+			nA = Len(xA)
+			for q = 1 to nA
+				if xA[q] = tAttr
+					nReads++
+				end
+			end
+		end
+
+		for j = 1 to nM
+			nMTo = pnTo
+			if j < nM
+				nMTo = viMFrom[j + 1] - 1
+			end
+			bTrivial = StzIsTrue(_StzKnobIsTrivialGetter(pvtLines, viMFrom[j], nMTo, tAttr))
+			for i = viMFrom[j] + 1 to nMTo
+				tL = _StzKnobStrip(pvtLines[i])
+				if _StzKnobAssignedAt(tL) = tAttr
+					loop
+				end
+				xA = _StzKnobAttrsIn(tL)
+				nA = Len(xA)
+				for q = 1 to nA
+					if xA[q] = tAttr
+						nReads++
+						if bTrivial
+							nGetterReads++
+							tGetter = vtM[j]
+						end
+					end
+				end
+			end
+		end
+
+		if nReads = 0
+			tMsg = "@" + tAttr + " is written by " + vtWritBy[w] +
+			         "() and read by nothing -- the setting cannot change anything"
+			tTwin = _StzKnobTwinOf(tAttr, vtAll)
+			if tTwin != ""
+				tMsg += " (@" + tTwin + " is the live one, one letter away)"
+			end
+			tSev = :error
+			if bInherits
+				tSev = :warning
+				tMsg += " here -- check " + ptParent + ", which may read it"
+			end
+			vOut + [ [:rule, :dead_knob], [:line, viWritAt[w]],
+			           [:severity, tSev], [:message, tMsg] ]
+
+		elseif nReads = nGetterReads and tGetter != ""
+			# suppressed when something else in this source names the getter
+			if _StzKnobGetterUsedElsewhere(ptSrc, tGetter)
+				loop
+			end
+			vOut + [ [:rule, :dead_knob], [:line, viWritAt[w]],
+			           [:severity, :warning],
+			           [:message, "@" + tAttr + " is written by " + vtWritBy[w] +
+			           "() and read only by " + tGetter +
+			           "() -- it answers you and changes nothing"] ]
+		end
+	end
+	return vOut
+end
+# A method whose whole body is "return @attr".
+func _StzKnobIsTrivialGetter(pvtLines, pnDef, pnTo, ptAttr)
+	nSeen = 0
+	bMatch = false
+	for i = pnDef + 1 to pnTo
+		tL = ring_trim(StzReplace(_StzKnobStrip(pvtLines[i]), Char(9), " "))
+		if tL = ""
+			loop
+		end
+		nSeen++
+		if nSeen > 1
+			return 0
+		end
+		if StzLower(tL) = "return @" + ptAttr
+			bMatch = true
+		end
+	end
+	return bMatch and nSeen = 1
+end
+# Does anything outside its own definition name this getter?
+#
+# The match must sit on a WORD BOUNDARY. Without that, SetGetterOnly() contains
+# GetterOnly( and every getter looks used -- which silently switched this whole
+# verdict off the first time it ran.
+func _StzKnobGetterUsedElsewhere(ptSrc, ptGetter)
+	tNeedle = "" + ptGetter + "("
+	xHit = StzFindCS(tNeedle, String(ptSrc), 0)
+	nN = Len(xHit)
+	for i = 1 to nN
+		nAt = xHit[i]
+		if nAt > 1
+			nB = Ascii(StzMid(String(ptSrc), nAt - 1, 1))
+			if (nB >= 97 and nB <= 122) or (nB >= 65 and nB <= 90) or
+			   (nB >= 48 and nB <= 57) or nB = 95
+				loop        # a longer name ending in this one
+			end
+		end
+		# its own definition does not count as a use
+		nLineStart = nAt - 8
+		if nLineStart < 1
+			nLineStart = 1
+		end
+		tBefore = StzLower(StzMid(String(ptSrc), nLineStart, nAt - nLineStart))
+		if Len(StzFindCS("def ", tBefore, 0)) > 0
+			loop
+		end
+		return true
+	end
+	return false
+end
+# @nSteps beside @nStep: the same name give or take a trailing s.
+func _StzKnobTwinOf(ptAttr, pvtAll)
+	tC = String(ptAttr)
+	if StzRight(tC, 1) = "s"
+		tShort = StzLeft(tC, Len(tC) - 1)
+		if StzFindFirst(tShort, pvtAll) > 0
+			return tShort
+		end
+	end
+	if StzFindFirst(tC + "s", pvtAll) > 0
+		return tC + "s"
+	end
+	return ""
+end
+# SETTER-RESETS-ON-REJECT: a setter that answers a value it dislikes by
+# overwriting what was already there.
+#
+# SetSplines("ortho") then SetSplines("dashed") left you with "spline" -- the
+# default. Not the value you asked for the first time, not the one you asked
+# for the second. Every other validating setter in that class leaves the knob
+# alone when it refuses, which is what makes this one a defect and not a taste.
+#
+# The shape: inside a setter, an if-branch assigns an attribute from the
+# parameter, and the else-branch assigns the SAME attribute something that does
+# not mention the parameter.
+func _StzCheckSetterResets(ptSource)
+	vOut = []
+	tSrc = StzReplace(String(ptSource), Char(13), "")
+	vtLines = StzSplit(tSrc, Char(10))
+	nLen = Len(vtLines)
+
+	tMethod = ""
+	tParam = ""
+	nMethodAt = 0
+	vtIfWrit = []
+	bInElse = false
+
+	for i = 1 to nLen
+		tRaw = _StzKnobStrip(vtLines[i])
+		tL = ring_trim(StzReplace(tRaw, Char(9), " "))
+
+		tD = _StzKnobDefName(vtLines[i])
+		if tD != "" or StzLower(StzLeft(tL, 6)) = "class "
+			tMethod = tD
+			nMethodAt = i
+			tParam = _StzKnobFirstParam(vtLines[i])
+			vtIfWrit = []
+			bInElse = false
+			loop
+		end
+
+		if tMethod = "" or not _StzKnobIsSetterName(tMethod)
+			loop
+		end
+
+		if StzLower(tL) = "else"
+			bInElse = true
+			loop
+		end
+		if StzLower(tL) = "ok"
+			bInElse = false
+			vtIfWrit = []
+			loop
+		end
+
+		tA = _StzKnobAssignedAt(tRaw)
+		if tA = ""
+			loop
+		end
+
+		if not bInElse
+			if StzFindFirst(tA, vtIfWrit) = 0
+				vtIfWrit + tA
+			end
+			loop
+		end
+
+		# in the else branch, assigning something the if branch already set
+		if StzFindFirst(tA, vtIfWrit) = 0
+			loop
+		end
+		if tParam != "" and Len(StzFindCS(tParam, tL, 0)) > 0
+			loop        # still derived from the caller's value -- not a reset
+		end
+		vOut + [ [:rule, :setter_resets_on_reject], [:line, i],
+		           [:severity, :warning],
+		           [:message, tMethod + "() overwrites @" + tA +
+		           " when it refuses a value -- a rejected value should leave " +
+		           "the knob as it was, not reset it"] ]
+	end
+	return vOut
+end
+func _StzKnobFirstParam(ptLine)
+	xC = ring_trim(StzReplace(String(ptLine), Char(9), " "))
+	nOpen = StzFindFirst("(", xC)
+	if nOpen = 0
+		return ""
+	end
+	tRest = StzMidToEnd(xC, nOpen + 1)
+	nClose = StzFindFirst(")", tRest)
+	if nClose > 0
+		tRest = StzLeft(tRest, nClose - 1)
+	end
+	xP = StzSplit(tRest, ",")
+	if Len(xP) = 0
+		return ""
+	end
+	return ring_trim(xP[1])
+end
+# "class stzHttpClient from stzNetwork" -> stzNetwork
+func _StzKnobParentName(ptLine)
+	xC = ring_trim(StzReplace(String(ptLine), Char(9), " "))
+	nAt = StzFindFirst(" from ", StzLower(xC))
+	if nAt = 0
+		return ""
+	end
+	xP = StzSplit(ring_trim(StzMidToEnd(xC, nAt + 6)), " ")
+	if Len(xP) = 0
+		return ""
+	end
+	return ring_trim(xP[1])
+end
+func _StzKnobLower(pvNames)
+	vOut = []
+	nN = Len(pvNames)
+	for i = 1 to nN
+		vOut + StzLower(String(pvNames[i]))
+	end
+	return vOut
+end
+#=====================================================================#
+#  THREE SHAPES THE HAND AUDITS KEPT FINDING                          #
+#=====================================================================#
+# Sixteen module audits followed the first two knob rules. The gate caught the
+# defect twice; the other fourteen were found by a person -- and each was a
+# SHAPE that came back. These are the three that recurred often enough, and
+# precisely enough, to be worth a rule.
+
+# SETTER-ONLY-MOVES-ONE-WAY: max() or min() against the attribute being set.
+#
+#     @nVizHeight = max([@nVizHeight, n])
+#
+# That is a ratchet: the value can only ever rise, and a smaller one is
+# swallowed without a word. The sibling setter one line up floors against a
+# MINIMUM -- max([@nVizMinHeight, n]) -- which is what was meant. The same line
+# had propagated into two classes, and the demo that exercised it only ever
+# raised the value, where a ratchet and a working setter agree.
+func _StzCheckOneWaySetters(ptSource)
+	vOut = []
+	vtLines = StzSplit(StzReplace(String(ptSource), Char(13), ""), Char(10))
+	nLen = Len(vtLines)
+	tMethod = ""
+
+	for i = 1 to nLen
+		tD = _StzKnobDefName(vtLines[i])
+		if tD != ""
+			tMethod = tD
+			loop
+		end
+		if tMethod = "" or not _StzKnobIsSetterName(tMethod)
+			loop
+		end
+
+		tL = _StzKnobStrip(vtLines[i])
+		tA = _StzKnobAssignedAt(tL)
+		if tA = ""
+			loop
+		end
+
+		tLow = StzLower(tL)
+		if Len(StzFindCS("max(", tLow, 0)) = 0 and
+		   Len(StzFindCS("min(", tLow, 0)) = 0
+			loop
+		end
+
+		# the attribute has to appear on the RIGHT of the assignment too
+		nEq = StzFindFirst("=", tL)
+		if nEq = 0
+			loop
+		end
+		tRhs = StzMidToEnd(tL, nEq + 1)
+		xRhs = _StzKnobAttrsIn(tRhs)
+		if StzFindFirst(tA, xRhs) = 0
+			loop
+		end
+
+		vOut + [ [:rule, :setter_only_moves_one_way], [:line, i],
+		           [:severity, :error],
+		           [:message, tMethod + "() bounds @" + tA + " against ITSELF" +
+		           " -- the value can only move one way, and the other direction is" +
+		           " swallowed. A floor belongs in a separate minimum."] ]
+	end
+	return vOut
+end
+# MISSPELLED-NAME: a method whose name carries a known misspelling while the
+# correctly spelled name does NOT exist.
+#
+# Recieve, RecieveMany, OnRecieved, SetCurrenCell -- four across three classes,
+# and in every case the name a caller reaches for simply was not there. The old
+# spelling is not the defect; the MISSING one is, so a file that offers both is
+# left alone.
+
+# TRUE when a name carries the camel segment "Curren" -- capital C, and the next
+# character opens the next word (or the name ends). Current and Currency are the
+# correct spellings and never fire.
+func _StzNameHasCamelCurren(ptName)
+	tC = String(ptName)
+	if Len(StzFindCS("Current", tC, 1)) > 0 or
+	   Len(StzFindCS("Currenc", tC, 1)) > 0
+		return false
+	end
+	xAt = StzFindCS("Curren", tC, 1)
+	nN = Len(xAt)
+	for i = 1 to nN
+		nAfter = xAt[i] + 6
+		if nAfter > StzLen(tC)
+			return true
+		end
+		# Uppercase = a character that DIFFERS from its own lowercase form. Ring
+		# raises R41 comparing strings with >=, and ascii() raises on anything that
+		# is not exactly one character -- this needs neither.
+		#
+		# StzMid is (start, COUNT): the second argument used to repeat the
+		# position, so this compared the whole REST of the name against its
+		# lowercase and answered "there is an uppercase somewhere after Curren"
+		# instead of "the next character opens a word". It reached the right
+		# verdict on SetCurrenCell by luck.
+		tNext = StzMid(tC, nAfter, 1)
+		if tNext != "" and tNext != StzLower(tNext)
+			return true
+		end
+	end
+	return false
+end
+func _StzMisspellings
+	return [
+		[ "recieve",   "receive"   ],
+		[ "recieved",  "received"  ],
+		[ "seperat",   "separat"   ],
+		[ "occurence", "occurrence"],
+		[ "lenght",    "length"    ],
+		[ "adress",    "address"   ],
+		[ "sucess",    "success"   ],
+		[ "retreive",  "retrieve"  ],
+		[ "existance", "existence" ],
+		[ "independant","independent" ]
+	]
+end
+func _StzCheckMisspelledNames(ptSource)
+	vOut = []
+	tSrc = StzReplace(String(ptSource), Char(13), "")
+	vtLines = StzSplit(tSrc, Char(10))
+	nLen = Len(vtLines)
+	tLowSrc = StzLower(tSrc)
+	xPairs = _StzMisspellings()
+	nP = Len(xPairs)
+	vtSeen = []
+
+	for i = 1 to nLen
+		tD = _StzKnobDefName(vtLines[i])
+		if tD = ""
+			loop
+		end
+		tLowD = StzLower(tD)
+
+		for k = 1 to nP
+			if Len(StzFindCS(xPairs[k][1], tLowD, 0)) = 0
+				loop
+			end
+			tRight = StzReplace(tLowD, xPairs[k][1], xPairs[k][2])
+			# already offered? then the old spelling is a kept alias, not a gap
+			if Len(StzFindCS("def " + tRight + "(", tLowSrc, 0)) > 0
+				loop
+			end
+			if StzFindFirst(tLowD, vtSeen) > 0
+				loop
+			end
+			vtSeen + tLowD
+			vOut + [ [:rule, :misspelled_name], [:line, i],
+			           [:severity, :warning],
+			           [:message, tD + "() is misspelled and " + tRight +
+			           "() does not exist -- the name a caller reaches for is missing"] ]
+		end
+
+		# "Curren" without the t: SetCurrenCell.
+		#
+		# This must read the CAMEL segment, not the lowercased name. Occurrence
+		# contains c-u-r-r-e-n -- O-c-CURREN-ce -- so a lowercase search called
+		# every CountOccurrencesOf() in the library a typo: 878 findings, all of
+		# them noise, from one fragment that is a real English substring.
+		# The segment only counts when it OPENS a camel word.
+		if _StzNameHasCamelCurren(tD)
+			tRight2 = StzReplace(tLowD, "curren", "current")
+			if Len(StzFindCS("def " + tRight2 + "(", tLowSrc, 0)) = 0
+				vOut + [ [:rule, :misspelled_name], [:line, i],
+				           [:severity, :warning],
+				           [:message, tD + "() is missing the T of Current, and " +
+				           tRight2 + "() does not exist"] ]
+			end
+		end
+	end
+	return vOut
+end
+# LIBRARY-PRINTS: a class method that writes to the console while it works.
+#
+# A stream at capacity printed four different warnings from inside its overflow
+# switch -- with non-ASCII glyphs, against the house rule on console output --
+# while an OnOverflow handler seam sat right above it, already being called.
+# A library that prints during data flow is doing the caller's job.
+#
+# Methods whose whole purpose is to display are exempt: Show*, Narrate, Explain,
+# Display, Print, Dump, and anything named *Report.
+func _StzPrintExemptMethod(ptName)
+	xC = StzLower(String(ptName))
+
+	# a leading underscore marks an internal helper, it does not change what the
+	# method is FOR: _showFormattedPivotTable1D displays, like ShowTable does.
+	while StzLeft(xC, 1) = "_"
+		xC = StzMidToEnd(xC, 2)
+	end
+
+	vEx = [ "show", "narrate", "explain", "display", "print", "dump",
+	          "trace", "log", "report", "emit" ]
+	nN = Len(vEx)
+	for i = 1 to nN
+		if StzLeft(xC, Len(vEx[i])) = vEx[i]
+			return true
+		end
+	end
+	if StzRight(xC, 6) = "report"
+		return true
+	end
+	return false
+end
+# A print the caller ASKED for is not the library talking over you.
+#
+#     if @bDebugMode
+#         ? "Tokens parsed: " + len(@aTokens)
+#     ok
+#
+# That is the correct shape -- a knob, off by default, that the caller turns on
+# -- and the regex classes use it consistently. Flagging it would have buried
+# the handful of unconditional prints under a hundred correct ones.
+func _StzUnderADebugFlag(pvtOpenIfs)
+	vWords = [ "debug", "verbose", "trace", "tracing" ]
+	nN = Len(pvtOpenIfs)
+	nW = Len(vWords)
+	for i = 1 to nN
+		for j = 1 to nW
+			if Len(StzFindCS(vWords[j], String(pvtOpenIfs[i]), 0)) > 0
+				return true
+			end
+		end
+	end
+	return false
+end
+# A VALUE CANNOT BE CALLED, so `)(` is never valid Ring -- there is no
+# currying and no call-on-result. It is, however, exactly what a blind token
+# replacement leaves behind, and it PARSES: the failure waits until the line
+# actually runs and then reads R20, "Calling function with extra number of
+# parameters", which points at the arity of a function that was never wrong.
+#
+# Paid for: the NL sweep rewrote calls to the accessor NL() into `char(10)()`.
+# Eighteen sites survived in stzGrid and stzTile, because the only guard that
+# would have executed them was itself dead for an unrelated reason -- so the
+# damage sat behind a failure that looked like someone else's problem.
+#
+# The same sweep damaged DEFINITION names (`func NL@@NL(p)` became
+# `func char(10)@@NL(p)`), so a def whose name does not end where its
+# parameter list begins is flagged by the same rule.
+#
+# Strings are blanked first, across the WHOLE source rather than line by line
+# -- see _StzBlankStringsAll. That is not a detail: base/extercode/ holds C in
+# multi-line literals, where `)(` is a legitimate function-pointer form, and
+# stzStringArtData holds ASCII art full of it. A per-line blanker reported 549
+# findings here, every one of them noise.
+# THE LOOP BOUND IS READ ONCE -- and `for X in SOURCE` cannot read it
+# once, which is why the form is refused rather than merely discouraged.
+#
+# Ring re-evaluates a for/in SOURCE on every step. Measured on Ring 1.27
+# with a 400-element list:
+#
+#     for _x_ in This._Method()   ->  the method ran 801 TIMES
+#     hoisted into a variable     ->  once
+#
+# Twice per iteration plus one. When the source is a method that sorts,
+# filters or builds -- and in this library most of them are -- the loop
+# is quadratic with a heavy constant, and nothing in the source looks
+# slow. Over a plain list it is still 3x, because the list is copied.
+#
+# The Principal found it in stzDiagram at `for _cd_ in
+# This._ClusterDepths()`, a method that SORTS, called once per cluster
+# per cluster. The rule was already in this project's operating notes
+# and had been ignored across 193 sites in that one file.
+#
+# THE FORM THAT IS ALWAYS RIGHT:
+#
+#     _aX_ = <source>
+#     _nX_ = len(_aX_)
+#     for _i_ = 1 to _nX_
+#         _x_ = _aX_[_i_]
+#
+# Reported for library code only -- a test or a one-shot script may use
+# whichever form reads best, since neither the size nor the source is a
+# surprise there.
+func _StzCheckForInLoops(ptSource)
+	vOut = []
+	tBlank = _StzBlankStringsAll(StzReplace(String(ptSource), Char(13), ""))
+	vtLines = StzSplit(tBlank, Char(10))
+	nLen = Len(vtLines)
+
+	for i = 1 to nLen
+		tL = StzTrim(String(vtLines[i]))
+		if StzLeft(tL, 1) = "#"  loop  end
+		if StzLeft(tL, 4) != "for "  loop  end
+		# `for X in ...` -- never `for X = 1 to N`, which is the form
+		# this rule exists to ask for
+		if StzFindFirst(" in ", tL) < 1  loop  end
+		if StzFindFirst(" = ", tL) > 0 and
+		   StzFindFirst(" = ", tL) < StzFindFirst(" in ", tL)
+			loop
+		end
+		vOut + [ [:rule, :for_in_loop], [:line, i],
+			[:severity, :warning],
+			[:message, "the loop source is re-read on every step -- " +
+				"hoist it: aX = <source> / nX = len(aX) / " +
+				"for i = 1 to nX"] ]
+	end
+	return vOut
+end
+func _StzCheckValueCalls(ptSource)
+	vOut = []
+	tBlank = _StzBlankStringsAll(StzReplace(String(ptSource), Char(13), ""))
+	vtLines = StzSplit(tBlank, Char(10))
+	nLen = Len(vtLines)
+
+	for i = 1 to nLen
+		tL = vtLines[i]
+		nN = Len(tL)
+		if nN < 2
+			loop
+		end
+
+		bDef = false
+		tT = StzLower(ring_trim(StzReplace(tL, Char(9), " ")))
+		if StzLeft(tT, 5) = "func " or StzLeft(tT, 4) = "def "
+			bDef = true
+		end
+
+		for j = 1 to nN - 1
+			if tL[j] != ")"
+				loop
+			end
+
+			# ADJACENCY IS REQUIRED, and it is what keeps this rule honest.
+			# A token sweep substitutes in place, so the damage it leaves is
+			# always glued: `char(10)()`, `char(10)@@NL(p)`. Allowing spaces
+			# instead flagged 545 innocent lines -- every same-line method
+			# body in the library, `def Width()   return @nW`, reads as a
+			# name followed by more name once you skip the gap.
+			tNext = tL[j + 1]
+
+			if tNext = "("
+				vOut + [ [:rule, :value_called_as_function], [:line, i],
+				           [:severity, :error],
+				           [:message, "')(' calls the RESULT of a call -- Ring has no" +
+				           " such form. This is the shape a token sweep leaves when it" +
+				           " rewrites a call like NL() into char(10)(). It parses, then" +
+				           " dies R20 at run time."] ]
+				exit
+			end
+
+			# On a definition line only: the name must END at its paren.
+			# `func char(10)@@NL(p)` is a name glued to a call. `@` is not in
+			# _StzIsIdentChar's alphabet (it lives in stzListFunc.ring and is
+			# reused rather than redefined -- a second definition is a C22 that
+			# takes the whole library's load down with it), so add it here.
+			if bDef and (_StzIsIdentChar(tNext) or tNext = "@")
+				vOut + [ [:rule, :value_called_as_function], [:line, i],
+				           [:severity, :error],
+				           [:message, "a definition NAME does not end where its" +
+				           " parameter list begins -- the shape a token sweep leaves" +
+				           " when it rewrites the name of a func, not its body"] ]
+				exit
+			end
+		end
+	end
+	return vOut
+end
+# Replace every string literal's CONTENT with spaces, over the WHOLE source
+# rather than line by line, keeping newlines and line widths so a finding's
+# :line still points where a reader would look.
+#
+# Whole-source is the entire point. A Ring literal spans newlines, so a
+# per-line blanker resets its quote state at every line break and reads the
+# INSIDE of a multi-line literal as code. Measured, not assumed: the per-line
+# version of this rule reported 549 findings across the library -- ASCII art
+# in stzStringArtData, C in extercode, SVG and DOT templates in graph and
+# graphics, all of which legitimately contain ')('. This version reports the
+# real damage only.
+func _StzBlankStringsAll(ptSource)
+	tC = String(ptSource)
+	nN = Len(tC)
+	tOut = ""
+	tQuote = ""
+	nI = 1
+
+	while nI <= nN
+		xCh = tC[nI]
+
+		if tQuote != ""
+			# Newlines survive so the line numbering does; everything else
+			# inside the literal becomes a space.
+			if xCh = Char(10)
+				tOut += xCh
+			elseif xCh = tQuote
+				tOut += xCh
+				tQuote = ""
+			else
+				tOut += " "
+			end
+			nI++
+			loop
+		end
+
+		if xCh = Char(34) or xCh = Char(39)
+			tQuote = xCh
+			tOut += xCh
+			nI++
+			loop
+		end
+
+		# A comment runs to the end of ITS line, and a quote inside it must
+		# not open a literal -- prose says "don't" often enough to matter.
+		if xCh = "#" or (xCh = "/" and nI < nN and tC[nI+1] = "/")
+			while nI <= nN and tC[nI] != Char(10)
+				nI++
+			end
+			if nI <= nN
+				tOut += Char(10)
+				nI++
+			end
+			loop
+		end
+
+		tOut += xCh
+		nI++
+	end
+	return tOut
+end
+func _StzCheckLibraryPrints(ptSource)
+	vOut = []
+	vtLines = StzSplit(StzReplace(String(ptSource), Char(13), ""), Char(10))
+	nLen = Len(vtLines)
+	tMethod = ""
+	bInClass = false
+	vtOpenIfs = []
+
+	for i = 1 to nLen
+		if _StzKnobClassName(vtLines[i]) != ""
+			bInClass = true
+			tMethod = ""
+			vtOpenIfs = []
+			loop
+		end
+		tD = _StzKnobDefName(vtLines[i])
+		if tD != ""
+			tMethod = tD
+			vtOpenIfs = []
+			loop
+		end
+
+		# Which if-blocks is this line inside? Pushed on "if", popped on "ok" --
+		# enough to answer the only question that matters below: is the print
+		# CONDITIONAL on a debug flag.
+		tT = StzLower(ring_trim(StzReplace(_StzKnobStrip(vtLines[i]), Char(9), " ")))
+		if StzLeft(tT, 3) = "if "
+			vtOpenIfs + tT
+		elseif tT = "ok" and Len(vtOpenIfs) > 0
+			Del(vtOpenIfs, Len(vtOpenIfs))
+		end
+
+		if not bInClass or tMethod = ""
+			loop
+		end
+		if _StzPrintExemptMethod(tMethod)
+			loop
+		end
+		if _StzUnderADebugFlag(vtOpenIfs)
+			loop
+		end
+
+		tL = ring_trim(StzReplace(_StzKnobStrip(vtLines[i]), Char(9), " "))
+		if StzLeft(tL, 2) != "? "
+			loop
+		end
+		vOut + [ [:rule, :library_prints], [:line, i],
+		           [:severity, :warning],
+		           [:message, tMethod + "() writes to the console -- a library" +
+		           " reports through its return value or a handler, not stdout"] ]
+	end
+	return vOut
+end
+# EMPTY-METHOD-BODY: a class method that is declared and does nothing.
+#
+# stzReactiveSystem.SetTimeoutXT was one. It sat between RunAfterXT and
+# RunAfter, was declared, and the next line was the next method -- so every call
+# scheduled no timer and answered nothing, while SetTimeout one screen down
+# delegates correctly. Nothing raised, and nothing could: the method existed.
+#
+# A PREDICATE that does nothing is the worse half and gets the harsher verdict.
+# A Ring method with no return answers NULL, which reads as FALSE -- so an empty
+# ContainsValues() does not fail, it confidently says "no" about everything.
+#
+# THREE FORMS OF SAME-LINE BODY have to be excluded, and each was found the
+# expensive way -- a first, second and third draft of this rule reported 83, 51
+# and 32 sites where the truth was 23:
+#
+#     def Image(pc)      { @cImage = pc ; return This }      # brace form
+#     def SetTopP(n) @nTopP = n                              # bare form
+#     def Ping()  # nothing to do here                       # comment only
+#
+# The first two are ordinary Ring and must never be flagged. The third IS an
+# empty method and is flagged -- a comment saying nothing happens does not make
+# the caller any less misled.
+#
+# init() is exempt: a class that keeps its state in the engine, or has none at
+# all, legitimately has nothing to initialise.
+func _StzCheckEmptyBodies(ptSource)
+	vOut = []
+	vtLines = StzSplit(StzReplace(String(ptSource), Char(13), ""), Char(10))
+	nLen = Len(vtLines)
+	bInClass = false
+
+	for i = 1 to nLen
+		if _StzKnobClassName(vtLines[i]) != ""
+			bInClass = true
+			loop
+		end
+		if not bInClass
+			loop
+		end
+
+		tName = _StzKnobDefName(vtLines[i])
+		if tName = "" or StzLower(tName) = "init"
+			loop
+		end
+		if _StzDefSameLineBody(vtLines[i]) != ""
+			loop
+		end
+
+		# The body is whatever comes before the next def or class. Blank lines
+		# and comments are not statements, so they are skipped rather than
+		# counted -- which is what makes a comment-only body register as empty.
+		bEmpty = true
+		for j = i + 1 to nLen
+			tNext = ring_trim(_StzKnobStrip(vtLines[j]))
+			if tNext = ""
+				loop
+			end
+			if StzLeft(StzLower(tNext), 4) = "def " or
+			   StzLeft(StzLower(tNext), 6) = "class "
+				exit
+			end
+			bEmpty = false
+			exit
+		end
+
+		if not bEmpty
+			loop
+		end
+
+		# A predicate MUST answer. Anything else merely fails to act.
+		tSev = :warning
+		tWhy = " is declared and does nothing"
+		if _StzNameIsPredicate(tName)
+			tSev = :error
+			tWhy = " is a predicate that does nothing -- with no return it" +
+			         " answers NULL, which reads as FALSE, so it says no about" +
+			         " everything without ever failing"
+		end
+
+		vOut + [ [:rule, :empty_method_body], [:line, i],
+		           [:severity, tSev],
+		           [:message, tName + "()" + tWhy] ]
+	end
+	return vOut
+end
+# The text after a def line's matching ")", or "" when the line ends there.
+# Ring puts a whole body on the def line in two ordinary ways, and neither is
+# an empty method.
+func _StzDefSameLineBody(ptLine)
+	xC = _StzKnobStrip(ptLine)
+	nOpen = StzFindFirst("(", xC)
+	if nOpen = 0
+		return ""
+	end
+
+	# StzMid is (start, COUNT), not (start, end) -- StzMid(s, 20, 20) hands back
+	# TWENTY characters from position 20, which made every one of these walks
+	# fall straight through and report an empty body for a method that had one.
+	nDepth = 0
+	nLen = StzLen(xC)
+	for i = nOpen to nLen
+		xCh = StzMid(xC, i, 1)
+		if xCh = "("
+			nDepth++
+		elseif xCh = ")"
+			nDepth--
+			if nDepth = 0
+				return ring_trim(StzMidToEnd(xC, i + 1))
+			end
+		end
+	end
+	return ""
+end
+# Is/Has/Contains/Can/Are/Was -- a name that promises a yes or a no.
+func _StzNameIsPredicate(ptName)
+	xC = StzLower(String(ptName))
+	while StzLeft(xC, 1) = "_"
+		xC = StzMidToEnd(xC, 2)
+	end
+	vP = [ "is", "has", "contains", "can", "are", "was", "should" ]
+	nN = Len(vP)
+	for i = 1 to nN
+		if StzLeft(xC, Len(vP[i])) = vP[i]
+			return true
+		end
+	end
+	return false
+end
+# MARKUP-CONCATENATION: a tag literal joined to a dynamic operand, with no
+# escaping face on the line.
+#
+# The HTML builder escapes by default and the engine owns the escaping faces
+# (RX1, 2026-10-22), but a writer that builds markup by concatenation goes
+# through neither: the RX0 census found three of them, and nothing stopped a
+# fourth. This rule counts them. Severity :info -- it counts and never refuses,
+# and it can be dropped later at no cost.
+#
+# IT IS A TEXT HEURISTIC, NOT A DATA-FLOW ANALYSIS, and every finding says so.
+# It reads one line at a time. A line is a finding when it holds a string
+# literal that opens or closes a tag ("<li>", "</p>", '<td class="x">'), AND
+# joins it with + to an operand that is not a literal, a number, a newline name
+# or char(n), AND names no escaping face on that line. It misses a tag built in
+# one statement and joined in another, and it cannot know whether an operand is
+# untrusted: it points a person at a writer to read, as raw-markup-door does for
+# the one door.
+func _StzCheckMarkupConcat(ptSource)
+	vOut = []
+	vtLines = StzSplit(StzReplace(String(ptSource), Char(13), ""), Char(10))
+	nLen = Len(vtLines)
+	for i = 1 to nLen
+		tL = vtLines[i]
+		# cheap pre-filter: only a line with a < and a + can be a finding
+		if StzFindFirst("<", tL) = 0 or StzFindFirst("+", tL) = 0
+			loop
+		end
+		tT = StzLower(ring_trim(tL))
+		if StzFindFirst("def ", tT) = 1 or StzFindFirst("func ", tT) = 1
+			loop
+		end
+		xP = _StzMarkupLineParts(tL)
+		if xP[1] and xP[2] and not xP[3]
+			vOut + [ [:rule, :markup_concatenation], [:line, i],
+			           [:severity, :info],
+			           [:message, "joins a tag literal to a dynamic operand with no escaping face" +
+			           " on the line -- build it with stzHtmlBuilder (SetText and SetAttr escape)" +
+			           " or pass the operand through StzHtmlEscaped. Counted, not refused: a text" +
+			           " heuristic over one line, not a data-flow analysis; it cannot know whether" +
+			           " the operand is untrusted."] ]
+		end
+	end
+	return vOut
+end
+# [ has a tag literal, has a dynamic operand, names an escaping face ] for one line
+func _StzMarkupLineParts(ptLine)
+	tC = String(ptLine)
+	nN = Len(tC)
+	tPH = Char(1)
+	tSkel = ""
+	tQ = ""
+	tLit = ""
+	bTag = false
+	for i = 1 to nN
+		xCh = tC[i]
+		if tQ != ""
+			if xCh = tQ
+				tQ = ""
+				if _StzMarkupIsTagLiteral(tLit)
+					bTag = true
+				end
+				tSkel += tPH
+			else
+				tLit += xCh
+			end
+			loop
+		end
+		if xCh = Char(34) or xCh = Char(39)
+			tQ = xCh
+			tLit = ""
+			loop
+		end
+		if xCh = "#"
+			exit
+		end
+		if xCh = "/" and i < nN and tC[i + 1] = "/"
+			exit
+		end
+		tSkel += xCh
+	end
+	if bTag = false
+		return [ false, false, false ]
+	end
+
+	# an escaping face named anywhere on the line settles it
+	tLow = StzLower(tSkel)
+	bEsc = false
+	vtEsc = [ "escape", "_esc", "_xml(", "htmlencode" ]
+	for k = 1 to Len(vtEsc)
+		if StzFindFirst(vtEsc[k], tLow) > 0
+			bEsc = true
+		end
+	end
+
+	# the right-hand side: after return, else after the first =, else all of it
+	tLhs = ""
+	tRhs = tSkel
+	tTrim = ring_trim(tSkel)
+	if StzFindFirst("return ", StzLower(tTrim)) = 1
+		tRhs = StzMidToEnd(tTrim, 8)
+	else
+		nEq = StzFindFirst("=", tSkel)
+		if nEq > 0
+			tLhs = ring_trim(StzLeft(tSkel, nEq - 1))
+			if StzRight(tLhs, 1) = "+"
+				tLhs = ring_trim(StzLeft(tLhs, Len(tLhs) - 1))
+			end
+			tRhs = StzMidToEnd(tSkel, nEq + 1)
+		end
+	end
+
+	vtPieces = StzSplit(tRhs, "+")
+	bDyn = false
+	for k = 1 to Len(vtPieces)
+		tP = StzReplace(vtPieces[k], tPH, "")
+		tP = StzReplace(tP, " ", "")
+		tP = StzReplace(tP, Char(9), "")
+		tP = StzReplace(tP, ")", "")
+		tP = StzReplace(tP, "(", "")
+		tP = StzReplace(tP, ",", "")
+		tP = StzReplace(tP, ";", "")
+		if tP = ""
+			loop
+		end
+		tPL = StzLower(tP)
+		nB = Ascii(tP[1])
+		if nB >= 48 and nB <= 57
+			loop
+		end
+		if tPL = StzLower(StzReplace(tLhs, " ", ""))
+			loop
+		end
+		if tPL = "nl" or tPL = "_cnl_" or tPL = "cnl" or tPL = "_nl_" or
+		   tPL = "newline" or tPL = "crlf" or tPL = "$crlf" or tPL = "tab"
+			loop
+		end
+		if StzFindFirst("char", tPL) = 1 or StzFindFirst("ring_char", tPL) = 1
+			loop
+		end
+		bDyn = true
+	end
+	return [ bTag, bDyn, bEsc ]
+end
+# 1 when a string literal opens or closes a tag: < then a letter, ! or / and a letter
+func _StzMarkupIsTagLiteral(ptLit)
+	nN = Len(ptLit)
+	for i = 1 to nN - 1
+		if ptLit[i] != "<"
+			loop
+		end
+		nB = Ascii(ptLit[i + 1])
+		if (nB >= 65 and nB <= 90) or (nB >= 97 and nB <= 122) or nB = 33
+			return true
+		end
+		if nB = 47 and i + 2 <= nN
+			nB2 = Ascii(ptLit[i + 2])
+			if (nB2 >= 65 and nB2 <= 90) or (nB2 >= 97 and nB2 <= 122)
+				return true
+			end
+		end
+	end
+	return false
+end
+# RAW-MARKUP-DOOR: every use of the one door that writes markup as given.
+#
+# The HTML builder escapes text by default (RX1, 2026-10-22); a caller holding
+# markup says so with SetMarkup, and that call is the whole exception. This rule
+# does not forbid it -- severity :info -- it COUNTS it, so that every place where
+# text could reach the markup unescaped can be read in one report. The door is
+# declared by the caller who judges, never by the one judged; a mention in a
+# comment or a text, and the door's own definition, are not uses.
+func _StzCheckRawMarkupDoor(ptSource)
+	vOut = []
+	vtLines = StzSplit(StzReplace(String(ptSource), Char(13), ""), Char(10))
+	nLen = Len(vtLines)
+	for i = 1 to nLen
+		tL = StzLower(ring_trim(_StzRawDoorStrip(vtLines[i])))
+		if StzFindFirst("def ", tL) = 1 or StzFindFirst("func ", tL) = 1
+			loop
+		end
+		if StzFindFirst("setmarkup(", tL) > 0 or StzFindFirst("setmarkupq(", tL) > 0
+			vOut + [ [:rule, :raw_markup_door], [:line, i],
+			           [:severity, :info],
+			           [:message, "writes markup as given through SetMarkup, the one raw door" +
+			           " of the HTML builder -- counted, not refused; what it carries must" +
+			           " be the caller's own markup, never untrusted text."] ]
+		end
+	end
+	return vOut
+end
+# a line with its comment dropped and its string literals blanked, so that a
+# mention of the door inside a comment or a text is not a use of it
+func _StzRawDoorStrip(ptLine)
+	tC = String(ptLine)
+	nN = Len(tC)
+	tOut = ""
+	tQ = ""
+	for i = 1 to nN
+		xCh = tC[i]
+		if tQ != ""
+			if xCh = tQ
+				tQ = ""
+				tOut += xCh
+			end
+			loop
+		end
+		if xCh = "#"
+			exit
+		end
+		if xCh = Char(34) or xCh = Char(39)
+			tQ = xCh
+			tOut += xCh
+			loop
+		end
+		tOut += xCh
+	end
+	return tOut
+end
+# WRITES-A-MUTABLE-CONSTANT: assigning to true, false, null, nl, tab or cr.
+#
+# In Ring these are ordinary global variables, and Ring is case-insensitive, so
+#
+#     nL = len(cPixels)
+#
+# silently replaces the NL newline constant with a NUMBER. That one was found in
+# the field: library code built a string with NL and raised deep inside
+# StzReplaceCS, with nothing in the message pointing back at the caller.
+#
+# TRUE / FALSE / NULL are the same mechanism with a far worse ending. NL raises;
+# these do not. Set `true = 0` and every `= TRUE` comparison in reach quietly
+# answers the opposite -- verified: with TRUE clobbered, `(1=1) = TRUE` is 0.
+# Nothing errors, the logic simply runs backwards.
+#
+# This rule catches the WRITE, which is the trigger and is rare, rather than
+# every read, which is common and is being retired module by module. It fires
+# nowhere in the library today; it exists so that it keeps firing nowhere.
+func _StzCheckConstantWrites(ptSource)
+	vOut = []
+	vtLines = StzSplit(StzReplace(String(ptSource), Char(13), ""), Char(10))
+	nLen = Len(vtLines)
+	vtNames = [ "true", "false", "null", "nl", "tab", "cr" ]
+	nN = Len(vtNames)
+
+	for i = 1 to nLen
+		tL = ring_trim(_StzKnobStrip(vtLines[i]))
+		if tL = ""
+			loop
+		end
+
+		nEq = StzFindFirst("=", tL)
+		if nEq < 2
+			loop
+		end
+
+		# what stands to the LEFT of the first "=" ...
+		tLhs = StzLower(ring_trim(StzMid(tL, 1, nEq - 1)))
+
+		# ...but not a comparison, and not += or similar
+		tAfter = StzMid(tL, nEq + 1, 1)
+		if tAfter = "="
+			loop
+		end
+		if StzRight(tLhs, 1) = "!" or StzRight(tLhs, 1) = "<" or
+		   StzRight(tLhs, 1) = ">" or StzRight(tLhs, 1) = "+"
+			loop
+		end
+
+		for k = 1 to nN
+			if tLhs != vtNames[k]
+				loop
+			end
+			vOut + [ [:rule, :writes_a_mutable_constant], [:line, i],
+			           [:severity, :error],
+			           [:message, "assigns to " + StzUpper(vtNames[k]) +
+			           " -- Ring is case-insensitive, so this replaces the global" +
+			           " constant for every caller. NL raises somewhere far away;" +
+			           " TRUE and FALSE just invert the answer in silence."] ]
+		end
+	end
+	return vOut
+end
+#---------------------------------------------------------------------------
+# THE PLAN OF RECORD IS A CLAIM ABOUT THE SUITE, AND A CLAIM GOES STALE.
+#
+# Every plane in this library keeps a plan of record -- a markdown file that
+# says what shipped, what each guard section proves, and what is still open.
+# Nothing checks it. Closing work and updating the plan are two acts and only
+# the first is enforced, so the plan lags by exactly the amount its author
+# forgot, and the lag is INVISIBLE FROM INSIDE THE SESSION THAT CAUSED IT --
+# which is the whole difficulty. The graph plane's plan went stale twice in
+# two days, 2026-09-03 and 2026-09-04, both times because a session closed an
+# item and did not walk back to the paragraph that called it open.
+#
+# Two rules, running in OPPOSITE directions, because the plan can be wrong
+# in two ways and only one of them was ever obvious:
+#
+#   plan_cites_a_missing_guard  -- the plan names a guard section that does
+#       not exist. Fires when a section is renumbered or removed, and when a
+#       plan claims proof it never had.
+#
+#   plan_calls_closed_work_open -- a heading says "still open" and every item
+#       under it is struck through and marked closed. THIS IS THE ONE THE
+#       DEFECT ACTUALLY RAN THROUGH: the citation direction was always fine,
+#       because a session adding a guard cites it correctly in the same
+#       breath. It is the paragraph three screens UP, the one that still says
+#       the work is pending, that nobody goes back to.
+#
+# Findings come out in the unified shape, so this joins the one gate rather
+# than becoming a second one.
+#
+# WHY THE SECTION SIGN IS BUILT FROM ITS BYTES AND NEVER WRITTEN AS A
+# LITERAL: this project's notes forbid non-ASCII in console output, and a
+# source file carrying one is a single bad save away from mojibake. A
+# corrupted marker here does not raise -- it matches NOTHING, and the rule
+# reports a clean plan by reading none of it. A rule that fails silent is
+# worse than no rule, because it is also a green.
+func StzCheckPlanOfRecord(ptPlanPath, pvtSuitePaths)
+	tP = String(ptPlanPath)
+	tTxt = ""
+	try
+		tTxt = Read(tP)
+	catch
+		return []
+	end
+	return StzCheckPlanText(tTxt, tP, pvtSuitePaths)
+end
+# The same rules over TEXT the caller already holds, labelled with whatever
+# name should appear in :where.
+#
+# This split exists because of how the guard for these rules kept breaking.
+# Its positive cases were perturbations of the LIVE plan -- strike an item,
+# rename a heading -- and the first repair the rules provoked rewrote those
+# very sentences, so every positive silently became a negative and the guard
+# went green by testing nothing. A guard must not source its positives from
+# the artefact it guards. It builds them.
+func StzCheckPlanText(ptPlanText, ptLabel, pvtSuitePaths)
+	return StzCheckPlanTextXT(String(ptPlanText), String(ptLabel),
+	                          StzGuardSectionsOf(pvtSuitePaths))
+end
+# Every section key the given suites define, read ONCE.
+#
+# This is separated because the guard for these rules made the exact defect
+# the rules' own plane keeps finding. Seven checks against one suite parsed
+# that suite seven times: 7.07s where a single parse is 0.95s, added to a
+# gate whose whole budget is 66s -- a text pass costing more than two of the
+# large-diagram renders it sits next to. A caller with several plans, or a
+# guard with several cases, extracts once and passes the keys.
+func StzGuardSectionsOf(pvtSuitePaths)
+	vtSections = []
+	xSuites = pvtSuitePaths
+	if IsString(xSuites)  xSuites = [ xSuites ]  end
+	nSu = Len(xSuites)
+	for s = 1 to nSu
+		tSrc = ""
+		try
+			tSrc = Read(String(xSuites[s]))
+		catch
+			loop
+		end
+		xKeys = _StzGuardSectionKeys(tSrc)
+		nK = Len(xKeys)
+		for k = 1 to nK
+			vtSections + xKeys[k]
+		end
+	end
+	return vtSections
+end
+# The rules over plan TEXT and section keys the caller already holds.
+func StzCheckPlanTextXT(ptPlanText, ptLabel, pvtSectionKeys)
+	vOut = []
+	tPlanPath = String(ptLabel)
+	tPlan = String(ptPlanText)
+	if tPlan = ""  return vOut  end
+	vtSections = pvtSectionKeys
+
+	vtLines = StzSplit(StzReplace(tPlan, Char(13), ""), Char(10))
+	nL = Len(vtLines)
+	nSec = Len(vtSections)
+
+	# ---- direction one: a cited guard must exist -------------------------
+	xRefs = _StzPlanGuardRefs(vtLines)
+	nR = Len(xRefs)
+	for i = 1 to nR
+		tRef = xRefs[i][2]
+		bFound = false
+		for j = 1 to nSec
+			if vtSections[j] = tRef
+				bFound = true
+				exit
+			end
+		end
+		if not bFound
+			vOut + [ [:rule, :plan_cites_a_missing_guard], [:subject, :plan],
+			  [:where, tPlanPath + ":" + xRefs[i][1]],
+			  [:severity, :warning],
+			  [:message, "the plan cites guard section " + tRef +
+			    ", which no suite defines -- either the section was" +
+			    " renumbered, or the plan claims a proof it never had"] ]
+		end
+	end
+
+	# ---- direction two: a heading calling work open, over closed work ----
+	for i = 1 to nL
+		tH = StzTrim(String(vtLines[i]))
+		if StzLeft(tH, 2) != "##"  loop  end
+		if StzFindFirst("still open", StzLower(tH)) < 1  loop  end
+
+		# the block runs to the next heading of any depth
+		nEnd = nL
+		for j = i + 1 to nL
+			if StzLeft(StzTrim(String(vtLines[j])), 2) = "##"
+				nEnd = j - 1
+				exit
+			end
+		end
+
+		nItems = 0
+		nClosed = 0
+		# AN ITEM IS A PARAGRAPH, and this is the whole correctness of the
+		# rule. The first version counted only bullets and struck-through
+		# lines, so a LIVE item written as plain prose -- which is how an
+		# open item is usually written -- was invisible, and a heading with
+		# one live item and one closed one still read as all-closed. Worse
+		# in the other direction: two headings in this plane's own plan sat
+		# silent under that version and both were silent because their items
+		# could not be SEEN, not because they were open. A rule that passes
+		# for the wrong reason is a green nobody earned.
+		#
+		# So: an item begins at a non-blank line that opens a paragraph (the
+		# line before it is blank) or that opens a list entry, and it runs
+		# until the next such line. Its whole text votes, once.
+		tItem = ""
+		bPrevBlank = true
+		for j = i + 1 to nEnd + 1
+			if j <= nEnd
+				tB = StzTrim(String(vtLines[j]))
+			else
+				tB = ""          # a sentinel, so the last item is counted
+			end
+			bStarts = false
+			if tB != "" and (bPrevBlank or StzLeft(tB, 2) = "- ")
+				bStarts = true
+			end
+			if bStarts or j > nEnd
+				if tItem != ""
+					nItems++
+					# closed == struck through AND saying so
+					if StzFindFirst("~~", tItem) > 0 and
+					   StzFindFirst("closed", StzLower(tItem)) > 0
+						nClosed++
+					end
+				end
+				tItem = ""
+			end
+			if tB != ""  tItem += (" " + tB)  end
+			bPrevBlank = (tB = "")
+		end
+
+		if nItems > 0 and nClosed = nItems
+			vOut + [ [:rule, :plan_calls_closed_work_open], [:subject, :plan],
+			  [:where, tPlanPath + ":" + i],
+			  [:severity, :warning],
+			  [:message, "this heading says work is still open and all " +
+			    String(nItems) + " items under it are struck through and " +
+			    "marked closed -- the heading is the stale part, and it " +
+			    "is what a reader of this plan sees first"] ]
+		end
+	end
+
+	return vOut
+end
+# The keys a guard suite defines: sec("-- 43. TITLE ---") -> "43".
+# Walks BYTES with s[i]. The tokens are ASCII, so byte walking is exact --
+# and it is the cheap form. substr on a large buffer measured ~0.3ms per
+# call in this project, which IS the entire cost of a per-byte scan.
+func _StzGuardSectionKeys(ptSource)
+	vKeys = []
+	vtL = StzSplit(StzReplace(String(ptSource), Char(13), ""), Char(10))
+	nN = Len(vtL)
+	for i = 1 to nN
+		tL = StzTrim(String(vtL[i]))
+		if StzLeft(tL, 6) != 'sec("-'  loop  end
+		tKey = ""
+		bSeen = false
+		nC = Len(tL)
+		for j = 7 to nC
+			xC = tL[j]
+			if xC = "."  exit  end
+			if _StzIsRefChar(xC)
+				tKey += xC
+				bSeen = true
+			elseif xC != "-" and xC != " "
+				exit
+			end
+		end
+		if bSeen  vKeys + tKey  end
+	end
+	return vKeys
+end
+# Every guard reference in the plan, as [ line, key ].
+func _StzPlanGuardRefs(pvtLines)
+	vRefs = []
+	tB1 = Char(194)
+	tB2 = Char(167)
+	nN = Len(pvtLines)
+	for i = 1 to nN
+		tL = String(pvtLines[i])
+		nC = Len(tL)
+		xK = 1
+		while xK < nC
+			if tL[xK] != tB1 or tL[xK + 1] != tB2
+				xK++
+				loop
+			end
+			tRef = ""
+			xM = xK + 2
+			while xM <= nC
+				xC = tL[xM]
+				if _StzIsRefChar(xC)
+					tRef += xC
+					xM++
+				else
+					exit
+				end
+			end
+			if tRef != ""  vRefs + [ i, tRef ]  end
+			xK = xM
+		end
+	end
+	return vRefs
+end
+# ascii(), never _c_ >= "0". Ring coerces a numeric-looking string inside a
+# comparison, so "-" >= "0" raises R41 rather than answering false. A
+# character class has to be asked in code points.
+func _StzIsRefChar(ptChar)
+	nN = Ascii(ptChar)
+	return (nN >= 48 and nN <= 57) or (nN >= 97 and nN <= 122)
+end
+#---------------------------------------------------------------------------
+# THE OTHER DIRECTION: A GUARD DECLARES WHAT IT DISCHARGES, AND THE PLAN'S
+# STATUS IS GENERATED FROM THAT RATHER THAN REMEMBERED.
+#
+# The rules above check the plan's own claims. They close the cheap half of
+# the staleness defect and they cannot close the rest, for a reason worth
+# stating: A PLAN CITING GUARDS IS AMBIGUOUS BY CONSTRUCTION. This plane's
+# plan carried two references that looked exactly like guard citations and
+# were not -- one to another document's section, one to a section of the
+# plan itself -- and the second RESOLVED BY COINCIDENCE, because a guard
+# with that number happened to exist. A check that passes by coincidence is
+# the thing this whole file exists to refuse.
+#
+# Inverted, the ambiguity disappears. A guard section says, in the suite,
+# which plan item it discharges:
+#
+#     sec("-- 39. GG8: a picture larger than its medium is TILED ---")
+#     discharges("GG8")
+#
+# There is nothing to resolve: the declaration sits inside the section that
+# proves the thing, in the file that runs. From those declarations the
+# plan's status table is GENERATED, and a rule compares the generated table
+# against the one in the file -- so the table cannot drift, because drifting
+# is what it is checked for.
+#
+# What this still does not do is decide whether an item is done. A human
+# writes that, here as anywhere. What it removes is the SECOND place the
+# answer had to be repeated, which is where every one of this plane's four
+# stalenesses actually happened.
+
+# Every [ itemId, sectionKey ] a suite declares.
+func StzSuiteDischargesOf(pvtSuitePaths)
+	vOut = []
+	xSuites = pvtSuitePaths
+	if IsString(xSuites)  xSuites = [ xSuites ]  end
+	nSu = Len(xSuites)
+	for s = 1 to nSu
+		tSrc = ""
+		try
+			tSrc = Read(String(xSuites[s]))
+		catch
+			loop
+		end
+		xOne = _StzSuiteDischarges(tSrc)
+		nO = Len(xOne)
+		for o = 1 to nO
+			vOut + xOne[o]
+		end
+	end
+	return vOut
+end
+# Walks a suite once, carrying the section it is inside.
+func _StzSuiteDischarges(ptSource)
+	vOut = []
+	vtL = StzSplit(StzReplace(String(ptSource), Char(13), ""), Char(10))
+	nN = Len(vtL)
+	tCur = ""
+	for i = 1 to nN
+		tL = StzTrim(String(vtL[i]))
+		if StzLeft(tL, 6) = 'sec("-'
+			xK = _StzGuardSectionKeys(tL)
+			if Len(xK) > 0  tCur = xK[1]  end
+			loop
+		end
+		if StzLeft(tL, 11) != "discharges("  loop  end
+		if tCur = ""  loop  end
+		# discharges("GG8")  ->  GG8
+		tId = ""
+		nC = Len(tL)
+		bIn = false
+		for j = 12 to nC
+			xC = tL[j]
+			if xC = '"'
+				if bIn  exit  end
+				bIn = true
+				loop
+			end
+			if bIn  tId += xC  end
+		end
+		if tId != ""  vOut + [ tId, tCur ]  end
+	end
+	return vOut
+end
+# Every item the plan DEFINES, as [ id, status, line ].
+#
+# An item is defined where its id opens a heading or a bullet -- never
+# mid-prose, or a sentence mentioning GG5 would define it a second time.
+# The FIRST definition wins: this plan legitimately re-mentions an id in a
+# later section heading, and that is a reference, not a redefinition.
+func StzPlanItemsOf(ptPlanText)
+	# THE GENERATED BLOCK IS NOT PART OF THE PLAN'S PROSE, and reading it as
+	# if it were makes the table decide the statuses it is supposed to
+	# report. An item's body runs to the next item, so an item standing last
+	# before the table absorbed it -- and the table says "closed" on nearly
+	# every row, so that item read as closed whatever its own words said. It
+	# is a feedback loop with a plausible answer, which is the kind that
+	# survives review: the table looked right, because it had made itself
+	# right.
+	vtL = StzSplit(StzReplace(_StzWithoutCoverage(String(ptPlanText)),
+	                            Char(13), ""), Char(10))
+	nL = Len(vtL)
+
+	# pass one: where the definitions are
+	vSites = []
+	for i = 1 to nL
+		tId = _StzPlanItemIdAt(String(vtL[i]))
+		if tId = ""  loop  end
+		vSites + [ i, tId ]
+	end
+
+	# pass two: EVERY definition of an id contributes to its status.
+	#
+	# THIS USED TO KEEP THE FIRST DEFINITION AND SILENTLY DROP THE REST, and
+	# that one word -- first -- was wrong in both directions.
+	#
+	# It under-reported, which is what it cost every day. These plans open
+	# with a ROADMAP: a list of one-line bullets, each opening with an item
+	# id and naming no status, hundreds of lines above the section that
+	# actually defines the item. The bullet is a definition by this file's
+	# own convention, it comes first, and so it WON. Measured 2026-09-08
+	# across the 26 plans in this library: 15 items of 125 reported a status
+	# their plan does not hold, 14 of them shipped work reported "unstated"
+	# -- GR0, GR1, GR3, GR5, SN1 to SN5, SS1, SS3, VC4, VC5, VC6. Worse
+	# than useless: `plan_item_open_but_discharged` exists to catch a plan
+	# understating proven work, so a shadowed item made the checker accuse
+	# the plan of the very staleness it did not have.
+	#
+	# And it hid a contradiction, which is how it was found. A plan may
+	# define one id twice with OPPOSITE statuses -- this file's own plan
+	# did, DN9g reading SHIPPED at line 3056 and "Not started" at 3454,
+	# both committed -- and first-wins answered "shipped" and reported
+	# nothing. A checker that resolves a disagreement by ignoring one side
+	# is not reading the document; it is voting on it.
+	#
+	# So the body of an id is EVERY body it has, and what the fold can now
+	# see is returned beside it: how many definitions, whether two of them
+	# state different explicit statuses, and whether one is a verbatim copy
+	# of another. The first line stays the one reported, because that is
+	# where a reader starts looking.
+	# FLAT AND PARALLEL, not a list of lists: Ring's `+` appends a list
+	# operand as ONE ELEMENT, so `_a_ + [ [ body ] ]` nests a level deeper
+	# than it reads and `_acB_[j]` comes back a list where a string was
+	# meant -- R21, several frames from the line that caused it. Each site
+	# records the id it belongs to and its own body; the fold walks the
+	# sites owned by an id. Same house trap as the option-list one.
+	vIds = []
+	viOwner = []
+	vtBody = []
+	nS = Len(vSites)
+	for k = 1 to nS
+		tId = vSites[k][2]
+		nFrom = vSites[k][1]
+		nTo = nL
+		if k < nS  nTo = vSites[k + 1][1] - 1  end
+		tBody = ""
+		for b = nFrom to nTo
+			tBody += (" " + vtL[b])
+		end
+		nAt = 0
+		nO = Len(vIds)
+		for q = 1 to nO
+			if vIds[q][1] = tId
+				nAt = q
+				exit
+			end
+		end
+		if nAt = 0
+			vIds + [ tId, nFrom ]
+			nAt = Len(vIds)
+		end
+		viOwner + nAt
+		vtBody + tBody
+	end
+
+	vOut = []
+	nI = Len(vIds)
+	nSites = Len(viOwner)
+	for i = 1 to nI
+		viMine = []
+		for s = 1 to nSites
+			if viOwner[s] = i  viMine + s  end
+		end
+		nB = Len(viMine)
+		tFold = ""
+		vtSt = []
+		for j = 1 to nB
+			tFold += (" " + vtBody[viMine[j]])
+			vtSt + _StzPlanItemStatus(vtBody[viMine[j]])
+		end
+		tContra = ""
+		bVerb = false
+		for j = 1 to nB
+			for m = j + 1 to nB
+				if vtSt[j] != "unstated" and vtSt[m] != "unstated" and
+				   vtSt[j] != vtSt[m] and tContra = ""
+					tContra = vtSt[j] + " and " + vtSt[m]
+				end
+				if StzTrim(vtBody[viMine[j]]) =
+				   StzTrim(vtBody[viMine[m]])
+					bVerb = true
+				end
+			end
+		end
+		vOut + [ vIds[i][1], _StzPlanItemStatus(tFold),
+		           vIds[i][2], nB, tContra, bVerb ]
+	end
+	return vOut
+end
+# "closed", "open", "undecided" or "unstated" -- read from the item's own
+# words.
+#
+# UNDECIDED IS NOT A POLITE WORD FOR UNSTATED, and the difference is the
+# point. Writing this rule turned up items whose status the author of the
+# rule was not entitled to settle: GG3 has an implementation in stzScene
+# and gpu_scene3d and no guard section named for it, and whether that is
+# "shipped" is a judgement belonging to whoever owns that tier. A plan of
+# record must say SOMETHING about every item it defines -- but "nobody has
+# adjudicated this" is a legitimate thing to say, and saying it out loud is
+# a different act from leaving the reader to guess. Only silence is
+# reported.
+#
+# Checked before the closed words on purpose: an item explaining WHY it is
+# undecided will often mention work that shipped around it.
+func _StzPlanItemStatus(ptBody)
+	tU = StzUpper(String(ptBody))
+	if StzFindFirst("UNDECIDED", tU) > 0  return "undecided"  end
+	if StzFindFirst("SHIPPED", tU) > 0 or
+	   StzFindFirst("DELIVERED", tU) > 0 or
+	   StzFindFirst("DONE", tU) > 0 or
+	   StzFindFirst("CLOSED", tU) > 0
+		return "closed"
+	end
+	if StzFindFirst("NEXT", tU) > 0 or
+	   StzFindFirst("NOT STARTED", tU) > 0 or
+	   StzFindFirst("PLANNED", tU) > 0
+		return "open"
+	end
+	return "unstated"
+end
+# The id opening a heading or bullet, or "" -- MARKUP STRIPPED FIRST, since
+# the same id arrives as "### GG8 ", "- **DN0 " and "**DN5b ".
+func _StzPlanItemIdAt(ptLine)
+	tL = StzTrim(String(ptLine))
+	if tL = ""  return ""  end
+	bOpener = false
+	if StzLeft(tL, 1) = "#" or StzLeft(tL, 1) = "-" or
+	   StzLeft(tL, 2) = "**"
+		bOpener = true
+	end
+	if not bOpener  return ""  end
+	nC = Len(tL)
+	nAt = 0
+	for i = 1 to nC
+		xC = tL[i]
+		if xC != "#" and xC != "-" and xC != "*" and xC != " "
+			nAt = i
+			exit
+		end
+	end
+	if nAt = 0  return ""  end
+	# [A-Z][A-Z][0-9] then an optional lowercase letter
+	if nAt + 2 > nC  return ""  end
+	nN1 = Ascii(tL[nAt])
+	nN2 = Ascii(tL[nAt + 1])
+	nN3 = Ascii(tL[nAt + 2])
+	if not (nN1 >= 65 and nN1 <= 90)  return ""  end
+	if not (nN2 >= 65 and nN2 <= 90)  return ""  end
+	if not (nN3 >= 48 and nN3 <= 57)  return ""  end
+	tId = tL[nAt] + tL[nAt + 1] + tL[nAt + 2]
+	nNx = nAt + 3
+	# A SERIES MAY REACH TEN. The pattern was two capitals, one digit and
+	# an optional lowercase letter, so DN10 read as DN1 -- a second
+	# definition of an item that already existed, and a plan whose tenth
+	# item cannot be named is a plan that quietly miscounts. A second digit
+	# is admitted here, and only immediately after the first: a line
+	# reading "GG1 2026-08-09" still names GG1, because a space ends it.
+	if nNx <= nC
+		nN4 = Ascii(tL[nNx])
+		if nN4 >= 48 and nN4 <= 57
+			tId += tL[nNx]
+			nNx++
+		end
+	end
+	if nNx <= nC
+		nN5 = Ascii(tL[nNx])
+		if nN5 >= 97 and nN5 <= 122
+			tId += tL[nNx]
+		end
+	end
+	return tId
+end
+# The generated status table, as markdown.
+#
+# Plan order, not alphabetical: the table is read next to the prose it
+# summarises, and a reader looking for DN3b wants it where DN3 was.
+func StzPlanCoverageTable(ptPlanText, pxDischarges)
+	xItems = StzPlanItemsOf(ptPlanText)
+	nI = Len(xItems)
+	nD = Len(pxDischarges)
+	tT = "| item | status | discharged by |" + Char(10) +
+	       "| ---- | ------ | ------------- |" + Char(10)
+	for i = 1 to nI
+		tId = xItems[i][1]
+		tWho = ""
+		for d = 1 to nD
+			if pxDischarges[d][1] = tId
+				if tWho != ""  tWho += ", "  end
+				tWho += pxDischarges[d][2]
+			end
+		end
+		if tWho = ""  tWho = "-"  end
+		tT += ("| " + tId + " | " + xItems[i][2] + " | " +
+		         tWho + " |" + Char(10))
+	end
+	return tT
+end
+func StzPlanCoverageBeginMark
+	return "<!-- COVERAGE:BEGIN generated -- do not edit by hand -->"
+end
+func StzPlanCoverageEndMark
+	return "<!-- COVERAGE:END -->"
+end
+# THE RULES THAT MAKE THE DECLARATION WORTH MAKING.
+func StzCheckPlanCoverage(ptPlanText, ptLabel, pxDischarges)
+	vOut = []
+	tLabel = String(ptLabel)
+	tPlan = String(ptPlanText)
+	if tPlan = ""  return vOut  end
+
+	xItems = StzPlanItemsOf(tPlan)
+	nI = Len(xItems)
+	nD = Len(pxDischarges)
+
+	# ---- a declaration naming an item the plan does not have -------------
+	for d = 1 to nD
+		tId = pxDischarges[d][1]
+		bK = false
+		for i = 1 to nI
+			if xItems[i][1] = tId
+				bK = true
+				exit
+			end
+		end
+		if not bK
+			vOut + [ [:rule, :guard_discharges_unknown_item],
+			  [:subject, :plan], [:where, tLabel + ":0"], [:severity, :warning],
+			  [:message, "guard section " + pxDischarges[d][2] +
+			    " declares it discharges plan item " + tId + ", which " +
+			    "this plan does not define -- the item was renamed, or the " +
+			    "declaration is a typo that no run would ever notice"] ]
+		end
+	end
+
+	for i = 1 to nI
+		tId = xItems[i][1]
+		tSt = xItems[i][2]
+
+		bDis = false
+		tWho = ""
+		for d = 1 to nD
+			if pxDischarges[d][1] = tId
+				bDis = true
+				if tWho != ""  tWho += ", "  end
+				tWho += pxDischarges[d][2]
+			end
+		end
+
+		# ---- THE DEFECT, now caught at the ITEM and not the heading ------
+		#
+		# NOT-CLOSED, never merely "open". The first version asked only about
+		# items the plan called open, and it missed the larger group: five
+		# items proved by guard sections 40 to 44 whose prose never said they
+		# had shipped at all. A plan that UNDERSTATES proven work is stale in
+		# exactly the same way as one that calls closed work open -- the
+		# reader is misled in the same direction, about the same item, by the
+		# same missing edit.
+		if tSt != "closed" and bDis
+			vOut + [ [:rule, :plan_item_open_but_discharged],
+			  [:subject, :plan],
+			  [:where, tLabel + ":" + xItems[i][3]], [:severity, :warning],
+			  [:message, "the plan does not call item " + tId + " closed " +
+			    "(it reads " + tSt + "), and guard section " + tWho +
+			    " already proves it -- this is the shape this plane's plan " +
+			    "went stale in four times"] ]
+		end
+
+		# ---- an item whose status a reader cannot determine --------------
+		# Only where no guard discharges it, or the item above would be
+		# reported twice for one defect.
+		if tSt = "unstated" and not bDis
+			vOut + [ [:rule, :plan_item_status_unstated], [:subject, :plan],
+			  [:where, tLabel + ":" + xItems[i][3]], [:severity, :warning],
+			  [:message, "item " + tId + " states no status a reader can " +
+			    "find -- a plan of record whose items do not say where they " +
+			    "stand is the condition staleness hides in"] ]
+		end
+
+		# ---- a parent whose children have all shipped --------------------
+		#
+		# An item is delivered AS its sub-items more often than not here, and
+		# when the last one closes nobody goes back to the parent's own
+		# heading. It keeps saying "planned" over eight closed children.
+		#
+		# Same family as plan_item_open_but_discharged directly above -- a
+		# plan understating proven work -- but that rule cannot see this
+		# case, because a parent has no guard section of its own to
+		# discharge it. Its children have them.
+		#
+		# THE CHILD TEST IS EXACT, NOT A PREFIX MATCH. The id grammar is
+		# capitals, then one or two digits, then an OPTIONAL LOWERCASE
+		# LETTER, so the only real parent-child pair is an id and that id
+		# plus one lowercase letter. A plain prefix test would read DN10 as
+		# a child of DN1 -- they are siblings -- and a plan reaching its
+		# tenth item would start reporting nonsense about its first. Same
+		# two-digit trap that made DN10 redefine DN1 when this grammar was
+		# written.
+		#
+		# UNDECIDED IS LEFT ALONE, deliberately. It is an explicit statement
+		# that nobody has adjudicated the item, which the closed children do
+		# not settle -- a parent may hold a question its parts do not answer.
+		# Only "open" and "unstated" are understatements.
+		if tSt = "open" or tSt = "unstated"
+			nKids = 0
+			nShut = 0
+			nIdLen = Len(tId)
+			for k = 1 to nI
+				if k = i  loop  end
+				tK = xItems[k][1]
+				if Len(tK) != nIdLen + 1  loop  end
+				if StzLeft(tK, nIdLen) != tId  loop  end
+				nLast = Ascii(tK[nIdLen + 1])
+				if not (nLast >= 97 and nLast <= 122)  loop  end
+				nKids++
+				if xItems[k][2] = "closed"  nShut++  end
+			end
+			if nKids > 0 and nKids = nShut
+				vOut + [ [:rule, :plan_parent_understates_its_children],
+				  [:subject, :plan],
+				  [:where, tLabel + ":" + String(xItems[i][3])],
+				  [:severity, :warning],
+				  [:message, "item " + tId + " reads " + tSt + " while " +
+				    "all " + String(nKids) + " of its sub-items are closed -- the " +
+				    "work landed as the parts and nobody went back to the " +
+				    "whole, which is how a plan understates itself"] ]
+			end
+		end
+
+		# ---- a plan that contradicts itself about one item ---------------
+		#
+		# Two definitions of one id, each stating a status, and the two
+		# disagree. Until the fold above, this was UNREPORTABLE: the reader
+		# of the file saw both, and the checker saw only the first.
+		#
+		# THE RULE IS NARROW ON PURPOSE, and the width was measured rather
+		# than guessed. An id defined more than once is ordinary here -- 29
+		# of 125 items are, because a roadmap bullet names the item before
+		# its section defines it -- so reporting every repeat would file 29
+		# findings about a convention the plans use deliberately. Silence is
+		# not disagreement either: a bullet that states nothing contradicts
+		# nothing. Two EXPLICIT and different statuses is the case that can
+		# only be an error, and across the same 26 plans it fires zero times
+		# today and once on the defect that prompted it.
+		if xItems[i][5] != ""
+			vOut + [ [:rule, :plan_item_status_contradicts],
+			  [:subject, :plan],
+			  [:where, tLabel + ":" + String(xItems[i][3])], [:severity, :error],
+			  [:message, "item " + tId + " is defined " +
+			    String(xItems[i][4]) + " times and its definitions disagree: " +
+			    xItems[i][5] + " -- a reader takes whichever they " +
+			    "reach first, and so did this checker until the statuses " +
+			    "were folded"] ]
+		end
+
+		# ---- the same item defined twice, word for word ------------------
+		#
+		# Never intentional, and the way an editing accident looks from the
+		# outside: an insert that was meant to replace. It is how this rule
+		# came to exist -- the DN9g commit left 342 duplicated lines in the
+		# graph plane's plan, carrying a stale copy of seven items and one
+		# contradiction, and every check in this file passed over it.
+		if xItems[i][6]
+			vOut + [ [:rule, :plan_item_defined_verbatim_twice],
+			  [:subject, :plan],
+			  [:where, tLabel + ":" + String(xItems[i][3])], [:severity, :error],
+			  [:message, "item " + tId + " is defined " +
+			    String(xItems[i][4]) + " times and two of those definitions are " +
+			    "the same text -- an edit that inserted where it meant to " +
+			    "replace, which leaves the older copy standing behind the " +
+			    "newer one"] ]
+		end
+	end
+
+	# ---- the generated table, against the one in the file ----------------
+	tWant = StzPlanCoverageTable(tPlan, pxDischarges)
+	tB = StzPlanCoverageBeginMark()
+	tE = StzPlanCoverageEndMark()
+	nB = _StzFindBytes(tB, tPlan)
+	if nB > 0
+		nE = _StzFindBytes(tE, tPlan)
+		if nE > nB
+			tGot = _StzBetween(tPlan, nB + Len(tB), nE - 1)
+			if StzTrim(StzReplace(tGot, Char(13), "")) !=
+			   StzTrim(tWant)
+				vOut + [ [:rule, :plan_coverage_table_is_stale],
+				  [:subject, :plan], [:where, tLabel + ":0"],
+				  [:severity, :warning],
+				  [:message, "the generated status table in this file no " +
+				    "longer matches what the suite's declarations say -- " +
+				    "regenerate it with StzPlanCoverageTable()"] ]
+			end
+		end
+	end
+
+	return vOut
+end
+# Characters n1..n2 of a string, by BYTE index. The callers here are
+# markdown markers, which are ASCII by construction -- and the index came
+# from StzFindFirst on the same buffer, so the two agree.
+func _StzBetween(ptStr, pnFrom, pnTo)
+	tC = ""
+	tS = String(ptStr)
+	nN = Len(tS)
+	xA = pnFrom
+	xB = pnTo
+	if xA < 1  xA = 1  end
+	if xB > nN  xB = nN  end
+	for i = xA to xB
+		tC += tS[i]
+	end
+	return tC
+end
+# Rewrite the generated table in a plan file, in place.
+#
+# THIS is what makes the word "generated" true rather than aspirational.
+# Regenerating has to be ONE call, or the table is still remembered -- and a
+# thing that is remembered is the defect this whole file exists to close.
+# Returns TRUE when the file changed.
+func StzWritePlanCoverage(ptPlanPath, pvtSuitePaths)
+	tP = String(ptPlanPath)
+	tSrc = ""
+	try
+		tSrc = Read(tP)
+	catch
+		return false
+	end
+	tB = StzPlanCoverageBeginMark()
+	tE = StzPlanCoverageEndMark()
+	nB = _StzFindBytes(tB, tSrc)
+	if nB < 1  return false  end
+	nE = _StzFindBytes(tE, tSrc)
+	if nE <= nB  return false  end
+
+	xDis = StzSuiteDischargesOf(pvtSuitePaths)
+	tTab = StzPlanCoverageTable(tSrc, xDis)
+
+	tHead = _StzBetween(tSrc, 1, nB + Len(tB) - 1)
+	tTail = _StzBetween(tSrc, nE, Len(tSrc))
+	tNew = tHead + Char(10) + tTab + tTail
+	if tNew = tSrc  return false  end
+	Write(tP, tNew)
+	return true
+end
+# Position of a needle in a haystack, IN BYTES, or 0.
+#
+# StzFindFirst answers in CODEPOINTS, and `s[i]` and `len(s)` are BYTES.
+# Mixing them is silent on ASCII and wrong on anything else, which is the
+# worst way for it to be wrong: the plan this was written for is full of
+# em-dashes at three bytes each, so a marker found at codepoint 4,100 sat
+# at byte 4,240, and slicing to the codepoint index cut 140 bytes off the
+# head. The generated table was written INTO the middle of its own opening
+# marker, and the only reason it was caught is that the damage was visible
+# in the file. On a pure-ASCII document it would have been correct, and
+# would have stayed correct until the first accented character.
+func _StzFindBytes(ptNeedle, ptHay)
+	tN = String(ptNeedle)
+	tH = String(ptHay)
+	nN = Len(tN)
+	nH = Len(tH)
+	if nN < 1 or nN > nH  return 0  end
+	xC1 = tN[1]
+	nLast = nH - nN + 1
+	for i = 1 to nLast
+		if tH[i] != xC1  loop  end
+		bAll = true
+		for j = 2 to nN
+			if tH[i + j - 1] != tN[j]
+				bAll = false
+				exit
+			end
+		end
+		if bAll  return i  end
+	end
+	return 0
+end
+# The plan with its generated block blanked out, LINE STRUCTURE INTACT so a
+# finding's line number still points where a reader would look. The same
+# discipline the block-comment stripper above uses, and for the same reason.
+func _StzWithoutCoverage(ptText)
+	tT = String(ptText)
+	tB = StzPlanCoverageBeginMark()
+	tE = StzPlanCoverageEndMark()
+	nB = _StzFindBytes(tB, tT)
+	if nB < 1  return tT  end
+	nE = _StzFindBytes(tE, tT)
+	if nE <= nB  return tT  end
+	tOut = _StzBetween(tT, 1, nB + Len(tB) - 1)
+	nFrom = nB + Len(tB)
+	nTo = nE - 1
+	for i = nFrom to nTo
+		if tT[i] = Char(10)
+			tOut += Char(10)
+		elseif tT[i] = Char(13)
+			tOut += Char(13)
+		else
+			tOut += " "
+		end
+	end
+	tOut += _StzBetween(tT, nE, Len(tT))
+	return tOut
+end
+# ---------------------------------------------------------------------------
+# THE AUTUMN'S BUG SHAPES AS RULES (SOFTANZA_ONE_HOUR.md A5 / B3, rung W2a).
+# Five shapes that cost PHP, Linux and Node-RED this autumn, read against Ring.
+# Each is a text pass by function body, each names the measurement behind it,
+# and each has a negative sibling in shape_rules_narrated. The same five go to
+# rnxc check (RINGPP-ONEHOUR-01), so the two tools agree.
+# ---------------------------------------------------------------------------
+
+# the bodies of a source: [ [ name, firstLine, lastLine ], ... ]
+func _StzShapeBodies(pvtLines)
+	vB = []
+	nLen = Len(pvtLines)
+	tCur = ""
+	nStart = 0
+	for i = 1 to nLen
+		tL = StzTrim(String(pvtLines[i]))
+		if StzLeft(tL, 4) = "def " or StzLeft(tL, 5) = "func "
+			if nStart > 0
+				vB + [ tCur, nStart, i - 1 ]
+			end
+			tCur = tL
+			nStart = i
+		end
+	end
+	if nStart > 0
+		vB + [ tCur, nStart, nLen ]
+	end
+	return vB
+end
+func _StzShapeIsName(ptText)
+	nN = Len(ptText)
+	if nN = 0
+		return false
+	end
+	for i = 1 to nN
+		xC = ptText[i]
+		if not (IsAlnum(xC) or xC = "_" or xC = "$" or xC = "@")
+			return false
+		end
+	end
+	return true
+end
+# PHP2Shell's shape (and SECURITY-AMBIENT-01, measured 2026-11-05: 8 sites in
+# the library, 2 unprotected). A body saves a $global into a local and later
+# writes the global back from that local, with no try on the path: a raise in
+# between leaves the global set for whoever runs next.
+func _StzCheckGlobalRestoredByHand(ptSource)
+	vOut = []
+	vtLines = StzSplit(StzReplace(String(ptSource), Char(13), ""), Char(10))
+	xB = _StzShapeBodies(vtLines)
+	nB = Len(xB)
+	for b = 1 to nB
+		vSaved = []
+		bTry = false
+		for i = xB[b][2] to xB[b][3]
+			tL = StzTrim(String(vtLines[i]))
+			if StzLeft(tL, 1) = "#"
+				loop
+			end
+			if tL = "try" or StzLeft(tL, 4) = "try "
+				bTry = true
+			end
+			nEq = StzFindFirst(" = ", tL)
+			if nEq < 2
+				loop
+			end
+			tLhs = StzTrim(StzLeft(tL, nEq - 1))
+			tRhs = StzTrim(StzRight(tL, Len(tL) - nEq - 2))
+			if StzLeft(tRhs, 1) = "$" and StzLeft(tLhs, 1) != "$" and _StzShapeIsName(tRhs) and _StzShapeIsName(tLhs)
+				vSaved + [ StzLower(tLhs), StzLower(tRhs), i ]
+				loop
+			end
+			if StzLeft(tLhs, 1) = "$" and _StzShapeIsName(tRhs)
+				nS = Len(vSaved)
+				for k = 1 to nS
+					if vSaved[k][2] = StzLower(tLhs) and vSaved[k][1] = StzLower(tRhs) and bTry = false
+						vOut + [ [:rule, :global_restored_by_hand], [:line, vSaved[k][3]],
+							[:severity, :warning],
+							[:message, tLhs + " is saved here and restored by hand at line " + String(i) +
+								" with no try between: a raise leaves it set for the next caller -- " +
+								"restore it in a catch and raise again (or within, once Ring++ ships it)"] ]
+					end
+				end
+			end
+		end
+	end
+	return vOut
+end
+# Node-RED's shape: a listener whose default reaches every interface. A literal
+# "0.0.0.0" or "::" in library code is a finding; a caller may still ask for it.
+func _StzCheckListenerBindsAll(ptSource)
+	vOut = []
+	vtLines = StzSplit(StzReplace(String(ptSource), Char(13), ""), Char(10))
+	nLen = Len(vtLines)
+	tAll4 = Char(34) + "0.0" + ".0.0" + Char(34)     # split, so this rule does not find itself
+	tAll6 = Char(34) + ":" + ":" + Char(34)
+	for i = 1 to nLen
+		tL = StzTrim(String(vtLines[i]))
+		if StzLeft(tL, 1) = "#"
+			loop
+		end
+		if StzFindFirst(tAll4, tL) > 0 or StzFindFirst(tAll6, tL) > 0
+			vOut + [ [:rule, :listener_binds_all], [:line, i], [:severity, :warning],
+				[:message, "a listener bound to every interface by a literal -- " +
+					"bind 127.0.0.1 unless the caller asked for more"] ]
+		end
+	end
+	return vOut
+end
+# R17's shape, kept closed: eval( on anything that is not a literal and did not
+# pass StzIsQueryCondition in the same body.
+func _StzCheckTextRunAsCode(ptSource)
+	vOut = []
+	vtLines = StzSplit(StzReplace(String(ptSource), Char(13), ""), Char(10))
+	xB = _StzShapeBodies(vtLines)
+	nB = Len(xB)
+	for b = 1 to nB
+		bChecked = false
+		for i = xB[b][2] to xB[b][3]
+			# a body that checked its text first: a query condition, or a plain identifier
+			if StzFindFirst("StzIsQueryCondition", String(vtLines[i])) > 0 or StzFindFirst("StzIsPlainIdentifier", String(vtLines[i])) > 0
+				bChecked = true
+			end
+		end
+		if bChecked = true
+			loop
+		end
+		for i = xB[b][2] to xB[b][3]
+			tL = StzTrim(String(vtLines[i]))
+			if StzLeft(tL, 1) = "#"
+				loop
+			end
+			nE = StzFindFirst("eval(", StzLower(tL))
+			if nE = 0
+				loop
+			end
+			tArg = StzTrim(StzRight(tL, Len(tL) - nE - 4))
+			# a literal is ONE quoted text; a quote followed by a + is text built at run time
+			if (StzLeft(tArg, 1) = Char(34) or StzLeft(tArg, 1) = Char(39)) and StzFindFirst("+", tArg) = 0
+				loop
+			end
+			vOut + [ [:rule, :text_run_as_code], [:line, i], [:severity, :error],
+				[:message, "text runs as code here and nothing in this body checked it -- " +
+					"route a condition through the engine W evaluator or StzIsQueryCondition (R17)"] ]
+		end
+	end
+	return vOut
+end
+# The process-wide last error, read outside the catch that made it: PHP's
+# worker-global shape in one name (ruling 2 retires it once catch e ships).
+func _StzCheckLastErrorRead(ptSource)
+	vOut = []
+	vtLines = StzSplit(StzReplace(String(ptSource), Char(13), ""), Char(10))
+	nLen = Len(vtLines)
+	bInCatch = false
+	for i = 1 to nLen
+		tL = StzTrim(String(vtLines[i]))
+		if StzLeft(tL, 1) = "#"
+			loop
+		end
+		if tL = "catch" or StzLeft(tL, 6) = "catch "
+			bInCatch = true
+			loop
+		end
+		if tL = "done" or StzLeft(tL, 5) = "done "
+			bInCatch = false
+			loop
+		end
+		if StzFindFirst("ccatch" + "error", StzLower(tL)) > 0 and bInCatch = false
+			vOut + [ [:rule, :last_error_read], [:line, i], [:severity, :note],
+				[:message, "cCatchError read outside a catch: it is the process's LAST error, " +
+					"whoever raised it -- keep the message in the catch that owns it"] ]
+		end
+	end
+	return vOut
+end
+# KERN-07's residue: an engine secret cell taken into a LOCAL by a body that never
+# releases it -- a raise loses the handle and the value stays in locked memory. A
+# cell stored in a member (@nCell) is kept on purpose, for Release() to find.
+func _StzCheckHandleHeldAcrossRaise(ptSource)
+	vOut = []
+	vtLines = StzSplit(StzReplace(String(ptSource), Char(13), ""), Char(10))
+	xB = _StzShapeBodies(vtLines)
+	nB = Len(xB)
+	for b = 1 to nB
+		nHeld = 0
+		bReleased = false
+		for i = xB[b][2] to xB[b][3]
+			tL = StzLower(StzTrim(String(vtLines[i])))
+			if StzLeft(tL, 1) = "#"
+				loop
+			end
+			if StzFindFirst("= stzenginesecrethold", tL) > 0 and nHeld = 0
+				tTo = StzTrim(StzLeft(tL, StzFindFirst("= stzenginesecrethold", tL) - 1))
+				if StzLeft(tTo, 1) != "@" and StzLeft(tTo, 1) != "$"
+					nHeld = i
+				end
+			end
+			if StzFindFirst("release(", tL) > 0 or StzFindFirst("destroy(", tL) > 0 or StzFindFirst("close(", tL) > 0
+				bReleased = true
+			end
+		end
+		if nHeld > 0 and bReleased = false
+			vOut + [ [:rule, :handle_held_across_raise], [:line, nHeld], [:severity, :warning],
+				[:message, "a secret cell is held here and this body never releases it -- " +
+					"Release() on every path (or using, once Ring++ ships it)"] ]
+		end
+	end
+	return vOut
+end
