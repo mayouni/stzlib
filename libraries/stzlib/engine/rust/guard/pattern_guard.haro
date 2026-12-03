@@ -1,0 +1,349 @@
+# pattern_guard.haro -- the frozen host guard of the pattern group, on haro.exe
+#
+# WHAT THIS IS. The nine names a stz_pattern library registers with Haro, called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/pattern.zig and ring_bridge_pattern.zig
+# at stzlib 9f08c4dec (its test blocks on texts first) and computed by hand. stz_pattern had no host guard in stzlib,
+# and no library code calls it at that ref; this is its first guard.
+#
+# The contract as pattern.zig writes it, on texts counted in BYTES (every case here is ASCII, whose bytes are its
+# characters): a palindrome reads the same from either end, the empty text and one byte included; the period of a
+# text is the shortest p, up to half its length, with byte i equal to byte i mod p -- the length when there is none,
+# 0 for the empty text -- and a text need not hold a whole number of periods; the repeat count is the length divided
+# by the period, rounded down, 1 when the period is the length; extract_repeat answers the first period; has_prefix
+# and has_suffix answer 0 for an empty pattern or one longer than the text; occurrences are counted from the left and
+# do not overlap; lcp and lcs count the bytes two texts share at their start and at their end.
+#
+#   6  LONG TEXTS: a repeating unit of 1,100 bytes and a text of 1,501 bytes with no period are answered WHOLE by
+#      extract_repeat (the Zig bridge's buffer is 1,024 bytes), and texts of 2,000 to 5,000 bytes are read whole.
+#   7  THE INPUT RULE (SUBSTRATE-INPUT-01): a number where a text is wanted, a missing or an extra argument -- each
+#      refused, never converted. Each case runs in a child process (pattern_refusal.haro), so a library that STOPS
+#      the host on it is read as an exit code.
+#
+# THE LAW. This file and pattern_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library; they
+# are never edited to pass: an assertion found wrong is reported, with its evidence.
+#
+# RUN, from this folder:
+#   STZ_PATTERN_DLL=<absolute path of the library under test> haro pattern_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 105 -- 9 for the seam, 88 in scenes 1 to 6, 8 in scene 7.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 105
+$tDll = SysGet("STZ_PATTERN_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_PATTERN_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "pattern guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 7, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. palindromes", 1)
+Scene("2. periods: repeat_len, repeat_count, extract_repeat", 2)
+Scene("3. prefix and suffix", 3)
+Scene("4. occurrences that do not overlap", 4)
+Scene("5. the longest common prefix and suffix", 5)
+Scene("6. long texts, answered whole", 6)
+Scene("7. the input rule: a value the type cannot hold is refused, never converted", 7)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "pattern guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			ScenePalindromes()
+		elseif nWhich = 2
+			SceneRepeats()
+		elseif nWhich = 3
+			SceneAffixes()
+		elseif nWhich = 4
+			SceneOccurrences()
+		elseif nWhich = 5
+			SceneCommon()
+		elseif nWhich = 6
+			SceneLong()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "pattern_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function, and it is not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "pattern") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- scene 0: the seam (9) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	try
+		Chk("stzengine_pattern_is_palindrome answers 1 for abcba", stzengine_pattern_is_palindrome("abcba"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_pattern_is_palindrome raised: " + e
+	end
+	try
+		Chk("stzengine_pattern_repeat_len answers 2 for abababab", stzengine_pattern_repeat_len("abababab"), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_pattern_repeat_len raised: " + e
+	end
+	try
+		Chk("stzengine_pattern_repeat_count answers 4 for abababab", stzengine_pattern_repeat_count("abababab"), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_pattern_repeat_count raised: " + e
+	end
+	try
+		Chk("stzengine_pattern_extract_repeat answers abc for abcabc", stzengine_pattern_extract_repeat("abcabc"), "abc")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_pattern_extract_repeat raised: " + e
+	end
+	try
+		Chk("stzengine_pattern_has_prefix answers 1", stzengine_pattern_has_prefix("hello world", "hello"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_pattern_has_prefix raised: " + e
+	end
+	try
+		Chk("stzengine_pattern_has_suffix answers 1", stzengine_pattern_has_suffix("hello world", "world"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_pattern_has_suffix raised: " + e
+	end
+	try
+		Chk("stzengine_pattern_count_occ answers 3", stzengine_pattern_count_occ("abcabcabc", "abc"), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_pattern_count_occ raised: " + e
+	end
+	try
+		Chk("stzengine_pattern_lcp answers 4", stzengine_pattern_lcp("abcdef", "abcdxy"), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_pattern_lcp raised: " + e
+	end
+	try
+		Chk("stzengine_pattern_lcs answers 3", stzengine_pattern_lcs("abcxyz", "defxyz"), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengine_pattern_lcs raised: " + e
+	end
+end
+
+# ---- scene 1: palindromes (12) ---------------------------------------------------------------------------------------------
+
+func ScenePalindromes
+	Chk("abcba = 1",                                         stzengine_pattern_is_palindrome("abcba"), 1)
+	Chk("abcde = 0",                                         stzengine_pattern_is_palindrome("abcde"), 0)
+	Chk("a = 1: one byte",                                   stzengine_pattern_is_palindrome("a"), 1)
+	Chk("the empty text = 1",                                stzengine_pattern_is_palindrome(""), 1)
+	Chk("abba = 1: an even length",                          stzengine_pattern_is_palindrome("abba"), 1)
+	Chk("ab = 0",                                            stzengine_pattern_is_palindrome("ab"), 0)
+	Chk("aa = 1",                                            stzengine_pattern_is_palindrome("aa"), 1)
+	Chk("racecar = 1",                                       stzengine_pattern_is_palindrome("racecar"), 1)
+	Chk("Racecar = 0: case counts",                          stzengine_pattern_is_palindrome("Racecar"), 0)
+	Chk("a b a = 1: spaces are bytes too",                   stzengine_pattern_is_palindrome("a b a"), 1)
+	Chk("12321 = 1",                                         stzengine_pattern_is_palindrome("12321"), 1)
+	Chk("123 = 0",                                           stzengine_pattern_is_palindrome("123"), 0)
+end
+
+# ---- scene 2: periods (26) -------------------------------------------------------------------------------------------------
+
+func SceneRepeats
+	Chk("repeat_len(abababab) = 2",                          stzengine_pattern_repeat_len("abababab"), 2)
+	Chk("repeat_count(abababab) = 4",                        stzengine_pattern_repeat_count("abababab"), 4)
+	Chk("repeat_len(aaaa) = 1",                              stzengine_pattern_repeat_len("aaaa"), 1)
+	Chk("repeat_count(aaaa) = 4",                            stzengine_pattern_repeat_count("aaaa"), 4)
+	Chk("repeat_len(hello) = 5: no shorter period",          stzengine_pattern_repeat_len("hello"), 5)
+	Chk("repeat_count(hello) = 1",                           stzengine_pattern_repeat_count("hello"), 1)
+	Chk("repeat_len(the empty text) = 0",                    stzengine_pattern_repeat_len(""), 0)
+	Chk("repeat_count(the empty text) = 0",                  stzengine_pattern_repeat_count(""), 0)
+	Chk("repeat_len(a) = 1",                                 stzengine_pattern_repeat_len("a"), 1)
+	Chk("repeat_count(a) = 1",                               stzengine_pattern_repeat_count("a"), 1)
+	Chk("repeat_len(ab) = 2",                                stzengine_pattern_repeat_len("ab"), 2)
+	Chk("repeat_count(ab) = 1",                              stzengine_pattern_repeat_count("ab"), 1)
+	Chk("repeat_len(abcabc) = 3",                            stzengine_pattern_repeat_len("abcabc"), 3)
+	Chk("repeat_count(abcabc) = 2",                          stzengine_pattern_repeat_count("abcabc"), 2)
+	Chk("repeat_len(abcab) = 5: a period is tried up to half the length", stzengine_pattern_repeat_len("abcab"), 5)
+	Chk("repeat_count(abcab) = 1",                           stzengine_pattern_repeat_count("abcab"), 1)
+	Chk("repeat_len(abababa) = 2: no whole number of periods is needed", stzengine_pattern_repeat_len("abababa"), 2)
+	Chk("repeat_count(abababa) = 3: 7 / 2 rounded down",     stzengine_pattern_repeat_count("abababa"), 3)
+	Chk("repeat_len(abcabcab) = 3",                          stzengine_pattern_repeat_len("abcabcab"), 3)
+	Chk("repeat_count(abcabcab) = 2: 8 / 3 rounded down",    stzengine_pattern_repeat_count("abcabcab"), 2)
+	Chk("repeat_len(aab) = 3",                               stzengine_pattern_repeat_len("aab"), 3)
+	Chk("extract_repeat(abcabc) = abc",                      stzengine_pattern_extract_repeat("abcabc"), "abc")
+	Chk("extract_repeat(aaaa) = a",                          stzengine_pattern_extract_repeat("aaaa"), "a")
+	Chk("extract_repeat(hello) = hello",                     stzengine_pattern_extract_repeat("hello"), "hello")
+	Chk("extract_repeat(the empty text) = the empty text",   stzengine_pattern_extract_repeat(""), "")
+	Chk("extract_repeat(abababa) = ab",                      stzengine_pattern_extract_repeat("abababa"), "ab")
+end
+
+# ---- scene 3: prefix and suffix (13) ---------------------------------------------------------------------------------------
+
+func SceneAffixes
+	Chk("has_prefix(hello world, hello) = 1",                stzengine_pattern_has_prefix("hello world", "hello"), 1)
+	Chk("has_prefix(hello world, world) = 0",                stzengine_pattern_has_prefix("hello world", "world"), 0)
+	Chk("has_suffix(hello world, world) = 1",                stzengine_pattern_has_suffix("hello world", "world"), 1)
+	Chk("has_suffix(hello world, hello) = 0",                stzengine_pattern_has_suffix("hello world", "hello"), 0)
+	Chk("has_prefix(abc, the empty text) = 0: an empty pattern answers 0", stzengine_pattern_has_prefix("abc", ""), 0)
+	Chk("has_suffix(abc, the empty text) = 0",               stzengine_pattern_has_suffix("abc", ""), 0)
+	Chk("has_prefix(ab, abc) = 0: the pattern is longer than the text", stzengine_pattern_has_prefix("ab", "abc"), 0)
+	Chk("has_suffix(ab, abc) = 0",                           stzengine_pattern_has_suffix("ab", "abc"), 0)
+	Chk("has_prefix(abc, abc) = 1: the whole text",          stzengine_pattern_has_prefix("abc", "abc"), 1)
+	Chk("has_suffix(abc, abc) = 1",                          stzengine_pattern_has_suffix("abc", "abc"), 1)
+	Chk("has_prefix(the empty text, the empty text) = 0",    stzengine_pattern_has_prefix("", ""), 0)
+	Chk("has_prefix(Hello, hello) = 0: case counts",         stzengine_pattern_has_prefix("Hello", "hello"), 0)
+	Chk("has_suffix(x.txt, .txt) = 1",                       stzengine_pattern_has_suffix("x.txt", ".txt"), 1)
+end
+
+# ---- scene 4: occurrences (10) ---------------------------------------------------------------------------------------------
+
+func SceneOccurrences
+	Chk("count_occ(abcabcabc, abc) = 3",                     stzengine_pattern_count_occ("abcabcabc", "abc"), 3)
+	Chk("count_occ(hello, xyz) = 0",                         stzengine_pattern_count_occ("hello", "xyz"), 0)
+	Chk("count_occ(aaaa, aa) = 2: occurrences do not overlap", stzengine_pattern_count_occ("aaaa", "aa"), 2)
+	Chk("count_occ(aaa, aa) = 1",                            stzengine_pattern_count_occ("aaa", "aa"), 1)
+	Chk("count_occ(abc, the empty text) = 0",                stzengine_pattern_count_occ("abc", ""), 0)
+	Chk("count_occ(ab, abc) = 0",                            stzengine_pattern_count_occ("ab", "abc"), 0)
+	Chk("count_occ(abc, abc) = 1",                           stzengine_pattern_count_occ("abc", "abc"), 1)
+	Chk("count_occ(a,b,,c, comma) = 3",                      stzengine_pattern_count_occ("a,b,,c", ","), 3)
+	Chk("count_occ(banana, ana) = 1: found from the left",   stzengine_pattern_count_occ("banana", "ana"), 1)
+	Chk("count_occ(banana, na) = 2",                         stzengine_pattern_count_occ("banana", "na"), 2)
+end
+
+# ---- scene 5: common prefix and suffix (15) --------------------------------------------------------------------------------
+
+func SceneCommon
+	Chk("lcp(abcdef, abcdxy) = 4",                           stzengine_pattern_lcp("abcdef", "abcdxy"), 4)
+	Chk("lcs(abcxyz, defxyz) = 3",                           stzengine_pattern_lcs("abcxyz", "defxyz"), 3)
+	Chk("lcp(abc, abc) = 3",                                 stzengine_pattern_lcp("abc", "abc"), 3)
+	Chk("lcp(abc, abcdef) = 3: the shorter text whole",      stzengine_pattern_lcp("abc", "abcdef"), 3)
+	Chk("lcp(abcdef, abc) = 3",                              stzengine_pattern_lcp("abcdef", "abc"), 3)
+	Chk("lcp(abc, xyz) = 0",                                 stzengine_pattern_lcp("abc", "xyz"), 0)
+	Chk("lcp(the empty text, abc) = 0",                      stzengine_pattern_lcp("", "abc"), 0)
+	Chk("lcp(the empty text, the empty text) = 0",           stzengine_pattern_lcp("", ""), 0)
+	Chk("lcp(Abc, abc) = 0: case counts",                    stzengine_pattern_lcp("Abc", "abc"), 0)
+	Chk("lcs(abc, abc) = 3",                                 stzengine_pattern_lcs("abc", "abc"), 3)
+	Chk("lcs(xbc, abc) = 2",                                 stzengine_pattern_lcs("xbc", "abc"), 2)
+	Chk("lcs(c, abc) = 1",                                   stzengine_pattern_lcs("c", "abc"), 1)
+	Chk("lcs(abc, the empty text) = 0",                      stzengine_pattern_lcs("abc", ""), 0)
+	Chk("lcs(abc, abd) = 0",                                 stzengine_pattern_lcs("abc", "abd"), 0)
+	Chk("lcs(report.txt, notes.txt) = 4",                    stzengine_pattern_lcs("report.txt", "notes.txt"), 4)
+end
+
+# ---- scene 6: long texts (12) ----------------------------------------------------------------------------------------------
+# tT is a unit of 1,100 bytes (1,099 a then b) twice: its period is the unit, since the b at byte 1,100 matches no
+# shorter period. tN is ab 750 times then c (1,501 bytes): the final c matches no period up to 750, so it has none.
+
+func SceneLong
+	tUnit = Copy("a", 1099) + "b"
+	tT = tUnit + tUnit
+	Chk("repeat_len(a unit of 1,100 bytes twice) = 1100",    stzengine_pattern_repeat_len(tT), 1100)
+	Chk("repeat_count of it = 2",                            stzengine_pattern_repeat_count(tT), 2)
+	Chk("extract_repeat of it is 1,100 bytes long: answered whole", Len(stzengine_pattern_extract_repeat(tT)), 1100)
+	Chk("extract_repeat of it = the unit",                   stzengine_pattern_extract_repeat(tT), tUnit)
+	tN = Copy("ab", 750) + "c"
+	Chk("repeat_len(1,501 bytes with no period) = 1501",     stzengine_pattern_repeat_len(tN), 1501)
+	Chk("repeat_count of it = 1",                            stzengine_pattern_repeat_count(tN), 1)
+	Chk("extract_repeat of it is 1,501 bytes long: answered whole", Len(stzengine_pattern_extract_repeat(tN)), 1501)
+	Chk("extract_repeat of it = the whole text",             stzengine_pattern_extract_repeat(tN), tN)
+	Chk("is_palindrome(ab 1,000 times then ba 1,000 times) = 1", stzengine_pattern_is_palindrome(Copy("ab", 1000) + Copy("ba", 1000)), 1)
+	Chk("count_occ(ab 1,000 times, ab) = 1000",              stzengine_pattern_count_occ(Copy("ab", 1000), "ab"), 1000)
+	Chk("lcp(5,000 x, 5,000 x) = 5000",                      stzengine_pattern_lcp(Copy("x", 5000), Copy("x", 5000)), 5000)
+	Chk("lcs(3,000 y, 4,000 y) = 3000",                      stzengine_pattern_lcs(Copy("y", 3000), Copy("y", 4000)), 3000)
+end
+
+# ---- scene 7: the input rule (8) -------------------------------------------------------------------------------------------
+# The cases are written in pattern_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("is_palindrome(121): a number is no text", "numtext")
+	ChkRefused("has_prefix(abc, 1): a number is no pattern", "numpattern")
+	ChkRefused("lcp(12, " + $tQ + "12" + $tQ + "): a number is no text", "numfirst")
+	ChkRefused("extract_repeat(42)", "numextract")
+	ChkRefused("count_occ(abc): one argument missing", "missing")
+	ChkRefused("repeat_len(): no argument", "noargs")
+	ChkRefused("lcs(a, b, c): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: is_palindrome(aba) = 1", "after", "1")
+end

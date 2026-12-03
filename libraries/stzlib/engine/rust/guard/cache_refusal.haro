@@ -1,0 +1,61 @@
+# cache_refusal.haro -- one case of scene 8 of cache_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_CACHE_DLL names, runs the one case
+# its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro cache_refusal.haro <case>
+
+LoadLib(SysGet("STZ_CACHE_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "numkey"
+		xA = stzenginecacheput(42, "v", 0)
+	elseif tCase = "numvalue"
+		xA = stzenginecacheput("k", 42, 0)
+	elseif tCase = "negttl"
+		xA = stzenginecacheput("k", "v", -1)
+	elseif tCase = "fracttl"
+		xA = stzenginecacheput("k", "v", 1.5)
+	elseif tCase = "nanttl"
+		xI = Pow(10, 400)
+		xA = stzenginecacheput("k", "v", xI - xI)
+	elseif tCase = "aboveu64"
+		xA = stzenginecacheput("k", "v", 18446744073709551616.0f)
+	elseif tCase = "textttl"
+		xA = stzenginecacheput("k", "v", "0")
+	elseif tCase = "numget"
+		xA = stzenginecacheget(42)
+	elseif tCase = "missing"
+		xA = stzenginecacheput("k", "v")
+	elseif tCase = "extra"
+		xA = stzenginecachesize(1)
+	elseif tCase = "after"
+		try
+			xA = stzenginecacheput("k", "v", -1)
+		catch e
+			xA = 0
+		end
+		xA = stzenginecachehas("k")
+	elseif tCase = "next"
+		try
+			xA = stzenginecacheget(42)
+		catch e
+			xA = 0
+		end
+		stzenginecacheput("k", "v", 0)
+		xA = stzenginecacheget("k")
+	else
+		Raise("cache_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

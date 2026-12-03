@@ -1,0 +1,390 @@
+# stream_guard.haro -- the frozen host guard of the stream group, on haro.exe
+#
+# WHAT THIS IS. The ten names a stz_stream library registers with Haro, called as a Haro program calls them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/stream.zig and ring_bridge_stream.zig at
+# stzlib 9f08c4dec (its six test blocks first) and computed by hand. stz_stream had no host guard in stzlib, and no
+# library code calls it at that ref; this is its first guard.
+#
+# The contract as stream.zig writes it: 32 streams numbered 0 to 31, chosen by the caller (a number, not a handle);
+# each holds up to 65,536 BYTES; write appends whole or answers -2 and writes nothing; read takes from the read cursor
+# and moves it, peek does not; seek moves the read cursor from 0 up to the bytes written, -2 past them; reset empties
+# the stream; open empties it too; a number past the table or a stream not open answers -1 (read and peek: the empty
+# text). Reading never frees room: only reset does.
+#
+#   9  THE INPUT RULE (SUBSTRATE-INPUT-01): a value a parameter cannot hold -- a fraction, a negative number or one
+#      past 2^32 where a u32 or a size is wanted, infinity, NaN, a text where a number is wanted, a number where a
+#      text is wanted, a missing or an extra argument -- is refused, never converted. Each case runs in a child
+#      process (stream_refusal.haro), so a library that STOPS the host on it is read as an exit code.
+#
+# THE LAW. This file and stream_refusal.haro are FROZEN at their first commit (stzlib-rust batch 1, 2026-12-03), made
+# before either library ran under them. They run unchanged against the Zig library and against the Rust library; they
+# are never edited to pass: an assertion found wrong is reported, with its evidence.
+#
+# RUN, from this folder:
+#   STZ_STREAM_DLL=<absolute path of the library under test> haro stream_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 111 -- 10 for the seam, 87 in scenes 1 to 8, 14 in scene 9.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 111
+$tDll = SysGet("STZ_STREAM_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_STREAM_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "stream guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tE = Char(195) + Char(169)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 9, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. open, close, is_open", 1)
+Scene("2. write and read, in bytes", 2)
+Scene("3. peek does not move the read cursor", 3)
+Scene("4. seek", 4)
+Scene("5. reset", 5)
+Scene("6. a stream not open, and a number past the table", 6)
+Scene("7. a stream holds 65,536 bytes", 7)
+Scene("8. two streams are two", 8)
+Scene("9. the input rule: a value the type cannot hold is refused, never converted", 9)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "stream guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneOpenClose()
+		elseif nWhich = 2
+			SceneWriteRead()
+		elseif nWhich = 3
+			ScenePeek()
+		elseif nWhich = 4
+			SceneSeek()
+		elseif nWhich = 5
+			SceneReset()
+		elseif nWhich = 6
+			SceneNotOpen()
+		elseif nWhich = 7
+			SceneCapacity()
+		elseif nWhich = 8
+			SceneTwo()
+		else
+			SceneInputRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "stream_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function, and it is not Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stream") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# ---- scene 0: the seam (10) ------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. Stream 0 is
+# opened, written "abc", read, sought, reset and closed.
+
+func SceneSeam
+	try
+		Chk("stzenginestreamopen answers 0", stzenginestreamopen(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestreamopen raised: " + e
+	end
+	try
+		Chk("stzenginestreamwrite answers 3 for abc", stzenginestreamwrite(0, "abc"), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestreamwrite raised: " + e
+	end
+	try
+		Chk("stzenginestreamsize answers 3", stzenginestreamsize(0), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestreamsize raised: " + e
+	end
+	try
+		Chk("stzenginestreamavailable answers 3", stzenginestreamavailable(0), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestreamavailable raised: " + e
+	end
+	try
+		Chk("stzenginestreampeek answers ab", stzenginestreampeek(0, 2), "ab")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestreampeek raised: " + e
+	end
+	try
+		Chk("stzenginestreamread answers ab", stzenginestreamread(0, 2), "ab")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestreamread raised: " + e
+	end
+	try
+		Chk("stzenginestreamseek answers 0", stzenginestreamseek(0, 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestreamseek raised: " + e
+	end
+	try
+		Chk("stzenginestreamreset answers 0", stzenginestreamreset(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestreamreset raised: " + e
+	end
+	try
+		Chk("stzenginestreamisopen answers 1", stzenginestreamisopen(0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestreamisopen raised: " + e
+	end
+	try
+		Chk("stzenginestreamclose answers 0", stzenginestreamclose(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestreamclose raised: " + e
+	end
+end
+
+# ---- scene 1: open, close, is_open (13) ------------------------------------------------------------------------------------
+
+func SceneOpenClose
+	Chk("open(0) = 0",                                       stzenginestreamopen(0), 0)
+	Chk("is_open(0) = 1",                                    stzenginestreamisopen(0), 1)
+	Chk("close(0) = 0",                                      stzenginestreamclose(0), 0)
+	Chk("is_open(0) = 0 after close",                        stzenginestreamisopen(0), 0)
+	Chk("open(31) = 0: the last number of the table",        stzenginestreamopen(31), 0)
+	Chk("is_open(31) = 1",                                   stzenginestreamisopen(31), 1)
+	Chk("close(31) = 0",                                     stzenginestreamclose(31), 0)
+	Chk("open(32) = -1: past the table",                     stzenginestreamopen(32), -1)
+	Chk("is_open(32) = 0",                                   stzenginestreamisopen(32), 0)
+	Chk("close(32) = -1",                                    stzenginestreamclose(32), -1)
+	Chk("close(30), never opened, = 0: any number of the table closes", stzenginestreamclose(30), 0)
+	Chk("open(4294967295) = -1: the largest u32, past the table", stzenginestreamopen(4294967295), -1)
+	Chk("is_open(4294967295) = 0",                           stzenginestreamisopen(4294967295), 0)
+end
+
+# ---- scene 2: write and read (16) ------------------------------------------------------------------------------------------
+
+func SceneWriteRead
+	stzenginestreamopen(1)
+	Chk("write(1, hello stream) = 12",                       stzenginestreamwrite(1, "hello stream"), 12)
+	Chk("size(1) = 12",                                      stzenginestreamsize(1), 12)
+	Chk("available(1) = 12",                                 stzenginestreamavailable(1), 12)
+	Chk("read(1, 64) = hello stream",                        stzenginestreamread(1, 64), "hello stream")
+	Chk("available(1) = 0 once all is read",                 stzenginestreamavailable(1), 0)
+	Chk("size(1) = 12 still: reading does not change the size", stzenginestreamsize(1), 12)
+	Chk("read(1, 64) = the empty text: nothing is left",     stzenginestreamread(1, 64), "")
+	Chk("write(1, ab) = 2, after what was read",             stzenginestreamwrite(1, "ab"), 2)
+	Chk("size(1) = 14",                                      stzenginestreamsize(1), 14)
+	Chk("read(1, 1) = a",                                    stzenginestreamread(1, 1), "a")
+	Chk("read(1, 5) = b: fewer bytes than asked",            stzenginestreamread(1, 5), "b")
+	Chk("write(1, the empty text) = 0",                      stzenginestreamwrite(1, ""), 0)
+	stzenginestreamwrite(1, "xyz")
+	Chk("read(1, 0) = the empty text",                       stzenginestreamread(1, 0), "")
+	Chk("available(1) = 3: a read of 0 takes nothing",       stzenginestreamavailable(1), 3)
+	Chk("write(1, e-acute) = 2: a two-byte character counts two bytes", stzenginestreamwrite(1, $tE), 2)
+	Chk("read(1, 64) = xyz then e-acute's two bytes",        stzenginestreamread(1, 64), "xyz" + $tE)
+end
+
+# ---- scene 3: peek (6) -----------------------------------------------------------------------------------------------------
+
+func ScenePeek
+	stzenginestreamopen(2)
+	stzenginestreamwrite(2, "abc")
+	Chk("peek(2, 64) = abc",                                 stzenginestreampeek(2, 64), "abc")
+	Chk("available(2) = 3: peek moved nothing",              stzenginestreamavailable(2), 3)
+	Chk("peek(2, 2) = ab",                                   stzenginestreampeek(2, 2), "ab")
+	Chk("read(2, 1) = a",                                    stzenginestreamread(2, 1), "a")
+	Chk("peek(2, 64) = bc: peek starts at the read cursor",  stzenginestreampeek(2, 64), "bc")
+	Chk("available(2) = 2",                                  stzenginestreamavailable(2), 2)
+end
+
+# ---- scene 4: seek (10) ----------------------------------------------------------------------------------------------------
+
+func SceneSeek
+	stzenginestreamopen(3)
+	stzenginestreamwrite(3, "abcdef")
+	Chk("read(3, 3) of abcdef = abc",                        stzenginestreamread(3, 3), "abc")
+	Chk("seek(3, 0) = 0",                                    stzenginestreamseek(3, 0), 0)
+	Chk("available(3) = 6 after seeking to 0",               stzenginestreamavailable(3), 6)
+	Chk("seek(3, 4) = 0",                                    stzenginestreamseek(3, 4), 0)
+	Chk("read(3, 64) = ef",                                  stzenginestreamread(3, 64), "ef")
+	Chk("seek(3, 6) = 0: the end of what was written is a place", stzenginestreamseek(3, 6), 0)
+	Chk("available(3) = 0",                                  stzenginestreamavailable(3), 0)
+	Chk("seek(3, 7) = -2: past what was written",            stzenginestreamseek(3, 7), -2)
+	Chk("available(3) = 0: a seek answered -2 leaves the cursor", stzenginestreamavailable(3), 0)
+	stzenginestreamseek(3, 2)
+	Chk("seek(3, 2), then peek(3, 2) = cd",                  stzenginestreampeek(3, 2), "cd")
+end
+
+# ---- scene 5: reset (6) ----------------------------------------------------------------------------------------------------
+
+func SceneReset
+	stzenginestreamopen(4)
+	stzenginestreamwrite(4, "data")
+	Chk("reset(4) = 0",                                      stzenginestreamreset(4), 0)
+	Chk("size(4) = 0 after reset",                           stzenginestreamsize(4), 0)
+	Chk("available(4) = 0 after reset",                      stzenginestreamavailable(4), 0)
+	Chk("read(4, 64) = the empty text after reset",          stzenginestreamread(4, 64), "")
+	Chk("write(4, new) = 3",                                 stzenginestreamwrite(4, "new"), 3)
+	Chk("read(4, 64) = new",                                 stzenginestreamread(4, 64), "new")
+end
+
+# ---- scene 6: a stream not open, a number past the table (18) --------------------------------------------------------------
+# Stream 5 is never opened by this guard.
+
+func SceneNotOpen
+	Chk("write(5, x) = -1: stream 5 is not open",            stzenginestreamwrite(5, "x"), -1)
+	Chk("available(5) = -1",                                 stzenginestreamavailable(5), -1)
+	Chk("size(5) = -1",                                      stzenginestreamsize(5), -1)
+	Chk("reset(5) = -1",                                     stzenginestreamreset(5), -1)
+	Chk("seek(5, 0) = -1",                                   stzenginestreamseek(5, 0), -1)
+	Chk("read(5, 10) = the empty text",                      stzenginestreamread(5, 10), "")
+	Chk("peek(5, 10) = the empty text",                      stzenginestreampeek(5, 10), "")
+	Chk("write(32, x) = -1: past the table",                 stzenginestreamwrite(32, "x"), -1)
+	Chk("available(32) = -1",                                stzenginestreamavailable(32), -1)
+	Chk("size(32) = -1",                                     stzenginestreamsize(32), -1)
+	Chk("reset(32) = -1",                                    stzenginestreamreset(32), -1)
+	Chk("seek(32, 0) = -1",                                  stzenginestreamseek(32, 0), -1)
+	Chk("read(32, 4) = the empty text",                      stzenginestreamread(32, 4), "")
+	Chk("peek(32, 4) = the empty text",                      stzenginestreampeek(32, 4), "")
+	stzenginestreamopen(6)
+	stzenginestreamwrite(6, "abc")
+	stzenginestreamclose(6)
+	Chk("size(6) = -1 once closed",                          stzenginestreamsize(6), -1)
+	Chk("read(6, 10) = the empty text: a closed stream's bytes are not read", stzenginestreamread(6, 10), "")
+	Chk("open(6) again = 0",                                 stzenginestreamopen(6), 0)
+	Chk("size(6) = 0: opening empties the stream",           stzenginestreamsize(6), 0)
+end
+
+# ---- scene 7: 65,536 bytes (13) --------------------------------------------------------------------------------------------
+
+func SceneCapacity
+	stzenginestreamopen(7)
+	Chk("write(7, 65,536 bytes) = 65536",                    stzenginestreamwrite(7, Copy("x", 65536)), 65536)
+	Chk("size(7) = 65536",                                   stzenginestreamsize(7), 65536)
+	Chk("write(7, y) = -2: the stream is full",              stzenginestreamwrite(7, "y"), -2)
+	Chk("size(7) = 65536: nothing of it was written",        stzenginestreamsize(7), 65536)
+	Chk("read(7, 100000) answers the whole stream: 65536 bytes", Len(stzenginestreamread(7, 100000)), 65536)
+	Chk("available(7) = 0",                                  stzenginestreamavailable(7), 0)
+	Chk("write(7, y) = -2 still: reading frees no room",     stzenginestreamwrite(7, "y"), -2)
+	stzenginestreamreset(7)
+	Chk("after reset, write(7, 65,537 bytes) = -2: more than a stream holds", stzenginestreamwrite(7, Copy("x", 65537)), -2)
+	Chk("size(7) = 0: nothing of it was written",            stzenginestreamsize(7), 0)
+	Chk("write(7, 60,000 bytes) = 60000",                    stzenginestreamwrite(7, Copy("a", 60000)), 60000)
+	Chk("write(7, 5,536 bytes) = 5536: the stream is exactly full", stzenginestreamwrite(7, Copy("b", 5536)), 5536)
+	Chk("write(7, c) = -2",                                  stzenginestreamwrite(7, "c"), -2)
+	Chk("peek(7, 65536) = the 60,000 a then the 5,536 b",    stzenginestreampeek(7, 65536), Copy("a", 60000) + Copy("b", 5536))
+end
+
+# ---- scene 8: two streams (5) ----------------------------------------------------------------------------------------------
+
+func SceneTwo
+	stzenginestreamopen(8)
+	stzenginestreamopen(9)
+	stzenginestreamwrite(8, "eight")
+	stzenginestreamwrite(9, "nine")
+	Chk("size(8) = 5",                                       stzenginestreamsize(8), 5)
+	Chk("size(9) = 4",                                       stzenginestreamsize(9), 4)
+	Chk("read(8, 64) = eight",                               stzenginestreamread(8, 64), "eight")
+	Chk("read(9, 64) = nine",                                stzenginestreamread(9, 64), "nine")
+	stzenginestreamclose(8)
+	Chk("closing 8 leaves 9 open: is_open(9) = 1",           stzenginestreamisopen(9), 1)
+end
+
+# ---- scene 9: the input rule (14) ------------------------------------------------------------------------------------------
+# The cases are written in stream_refusal.haro; each is named here by its word.
+
+func SceneInputRule
+	ChkRefused("open(1.5): a fraction is no stream number", "frac")
+	ChkRefused("open(-1): a negative number is no u32", "neg")
+	ChkRefused("open(4294967296): past the largest u32", "aboveu32")
+	ChkRefused("open(infinity)", "infinity")
+	ChkRefused("open(NaN)", "nan")
+	ChkRefused("open(" + $tQ + "1" + $tQ + "): a text is no number", "textid")
+	ChkRefused("write(0, 42): a number is no text", "numdata")
+	ChkRefused("read(0, -1): a negative count", "negmax")
+	ChkRefused("read(0, 2.5): a fraction is no count", "fracmax")
+	ChkRefused("seek(0, -1): a negative position", "negpos")
+	ChkRefused("seek(0, 4294967296): past the largest u32", "posabove")
+	ChkRefused("write(0): one argument missing", "missing")
+	ChkRefused("size(0, 1): one argument too many", "extra")
+	ChkAnswer("a refused write writes nothing, and the library answers the next call: size = 3", "after", "3")
+end

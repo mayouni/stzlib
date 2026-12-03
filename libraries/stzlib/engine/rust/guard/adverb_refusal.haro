@@ -1,0 +1,62 @@
+# adverb_refusal.haro -- one case of scene 7 of adverb_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 1, 2026-12-03). It loads the library STZ_ADVERB_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro adverb_refusal.haro <case>
+
+LoadLib(SysGet("STZ_ADVERB_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "fracflags"
+		xA = stzengine_adverb_define("X", 1.5)
+	elseif tCase = "negflags"
+		xA = stzengine_adverb_define("X", -1)
+	elseif tCase = "aboveu32"
+		xA = stzengine_adverb_define("X", 4294967296)
+	elseif tCase = "nanflags"
+		xI = Pow(10, 400)
+		xA = stzengine_adverb_define("X", xI - xI)
+	elseif tCase = "numname"
+		xA = stzengine_adverb_define(7, 1)
+	elseif tCase = "textflags"
+		xA = stzengine_adverb_define("X", "1")
+	elseif tCase = "negflag"
+		stzengine_adverb_init_defaults()
+		xA = stzengine_adverb_has_flag("CS", -1)
+	elseif tCase = "numcompose"
+		stzengine_adverb_init_defaults()
+		xA = stzengine_adverb_compose("CS", 2)
+	elseif tCase = "missing"
+		xA = stzengine_adverb_define("X")
+	elseif tCase = "extra"
+		xA = stzengine_adverb_count(1)
+	elseif tCase = "after"
+		try
+			xA = stzengine_adverb_define("X", -1)
+		catch e
+			xA = 0
+		end
+		xA = stzengine_adverb_count()
+	elseif tCase = "next"
+		try
+			xA = stzengine_adverb_define(7, 1)
+		catch e
+			xA = 0
+		end
+		xA = stzengine_adverb_define("X", 1)
+	else
+		Raise("adverb_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
