@@ -1,0 +1,153 @@
+system guard -- library: <shared-engine>/zig-out/bin/stz_system.dll
+folder: <temp>\ringtempe05b0b50
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginesystemrun answers
+  ok   stzenginesystemrunxt answers
+  ok   stzenginesystemrunargv answers
+  ok   stzenginesystemopendefault answers
+  ok   stzenginesystemexec answers
+  ok   stzenginesystemenvset answers
+  ok   stzenginesystemenv answers
+  ok   stzenginesystemenvget answers
+  ok   stzenginesystemenvlist answers
+  ok   stzenginesystemenvunset answers
+  ok   stzenginesystemcwdget answers
+  ok   stzenginesystemcwdset answers
+  ok   stzenginesystemhostname answers
+  ok   stzenginesystemusername answers
+  ok   stzenginesystemcpucount answers
+  ok   stzengineprocessspawn answers
+  ok   stzengineprocessspawnargv answers
+  ok   stzengineprocessreadstdout answers
+  ok   stzengineprocessreadstderr answers
+  ok   stzengineprocesswaitfor answers
+  ok   stzengineprocessreadstdoutavailable answers
+  ok   stzengineprocesswait answers
+  ok   stzengineprocesskill answers
+  FAIL stzengineprocesschildpid answers -- got [false], wanted [true]
+  ok   stzengineprocessspawnfree answers
+  ok   stzenginesystemiswindows answers
+  ok   stzenginesystemislinux answers
+  ok   stzenginesystemismacos answers
+  (scene wall time: 272 ms)
+
+-- Scene 1. run, run_xt, run_argv, exec --
+  ok   run(echo hello)
+  ok   run(exit 3): no output
+  ok   run of an empty command: empty
+  ok   run_xt(echo hello)
+  ok   run_xt(exit 3)
+  ok   run_xt: a line to stderr
+  ok   run_xt: both streams and a code, one run
+  FAIL run_xt(exit 300): the whole code -- got [|44|], wanted [|300|]
+  ok   run_xt of an empty command: [ '', -1, '' ]
+  ok   run_argv(cmd.exe, /c, echo argv)
+  ok   run_argv(cmd.exe, /c, exit 9)
+  ok   run_argv of nothing: [ '', -1, '' ]
+  ok   run_argv with an empty program: [ '', -1, '' ]
+  ok   run_argv of no such program: [ '', -1, '' ]
+  ok   exec(exit 6)
+  ok   exec(exit 0)
+  FAIL exec(exit 300): the whole code -- got [44], wanted [300]
+  ok   exec of an empty command: -1
+  ok   run(echo hello) again: one run, one answer
+  (scene wall time: 796 ms)
+
+-- Scene 2. the environment --
+  ok   env_get of a name this run has not set: empty
+  ok   env_set(STZ_SYSGUARD_7435, alpha)
+  ok     env_get reads it
+  FAIL   env reads it too: one store -- got [], wanted [alpha]
+  ok     env_list holds it
+  ok     a child inherits it: echo %STZ_SYSGUARD_7435%
+  ok   env_set(STZ_SYSGUARD_7435, beta)
+  ok     env_get reads beta
+  ok     env_list holds beta, not alpha
+  ok   env_set to an empty value
+  ok     env_get reads an empty text
+  ok   env_unset
+  ok     env_get reads nothing
+  ok     env reads nothing
+  ok   env_set of an empty name: 0
+  ok   env_set of 5,000 bytes
+  ok     env_get reads all 5,000
+  FAIL   env reads all 5,000 -- got [0], wanted [5000]
+  FAIL username of 300 bytes, set here -- got [1], wanted [301]
+  ok   hostname, set here
+  ok   username with USERNAME unset: empty
+  ok   env of an empty name: empty
+  (scene wall time: 68 ms)
+
+-- Scene 3. the working folder --
+  ok   cwd_set(the guard's temp folder)
+  ok     cwd_get ends with its name
+  ok     a name without a folder is found there
+  ok   cwd_set of no folder: 0
+  ok   cwd_set of an empty path: 0
+  ok   cwd_set back
+  ok     cwd_get is the first folder again
+  (scene wall time: 1 ms)
+
+-- Scene 4. child processes --
+  ok   spawn(echo spawned): a handle
+  ok     read_stdout to the end
+  ok     read_stdout at the end: empty
+  ok     wait: 0
+  ok     wait again: 0, remembered
+  ok     read_stdout after wait: empty
+  ok     kill after wait: 1
+  FAIL   child_pid > 0 -- got [false], wanted [true]
+  ok   spawn(exit 300): wait_for answers 300
+  ok     wait answers 300, remembered
+  ok   spawn_argv: a line to stderr
+  ok     wait: 0
+  ok   spawn_argv in the guard's folder: %CD% ends with its name
+  ok     wait: 0
+  ok   spawn_argv in no such folder: the null handle
+  ok   spawn of an empty command: the null handle
+  ok   spawn_argv of nothing: the null handle
+  ok   spawn(echo avail): wait_for 0
+  ok     the pipe stayed open: read_stdout_available
+  ok     then the stream has ended: -2
+  ok     wait after wait_for: 0, remembered
+  ok   spawn_free of a process: answers nothing
+  ok   run after all that: the library still runs a command
+  (scene wall time: 383 ms)
+
+-- Scene 5. open_default refuses what it must, and the platform --
+  ok   open_default of an empty path: -1
+  ok   open_default of a path holding a zero byte: -1
+  ok   open_default of a path that is no UTF-8: -2
+  ok   is_windows = 1
+  ok   is_linux + is_macos = 0
+  ok   cpu_count > 0
+  (scene wall time: 0 ms)
+
+-- Scene 6. the null handle 0 --
+  ok   read_stdout(0): empty
+  ok   read_stderr(0): empty
+  ok   read_stdout_available(0): -1
+  ok   wait(0): -1
+  ok   wait_for(0, 10): -1
+  ok   kill(0): 0
+  ok   child_pid(0): -1
+  ok   spawn_free(0): answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 7. the input rule --
+  FAIL run(5): a number is no command -- got ANSWER , wanted a refusal naming the function
+  FAIL run(): the command missing -- got ANSWER , wanted a refusal naming the function
+  FAIL run(echo x, 1): one argument too many -- got ANSWER x, wanted a refusal naming the function
+  FAIL env_set(name): the value missing -- got ANSWER 1, wanted a refusal naming the function
+  FAIL wait_for(0, 1.5): a fraction is no count of milliseconds -- got ANSWER -1, wanted a refusal naming the function
+  FAIL wait_for(0, 5000000000): past the largest wait -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL wait("x"): a text is no handle -- got ANSWER -1, wanted a refusal naming the function
+  FAIL wait(12345): a number that is no handle -- got ANSWER -1, wanted a refusal naming the function
+  FAIL wait of a freed process: a stale handle -- got ANSWER -1, wanted a refusal naming the function
+  FAIL child_pid(1.5): a fraction is no handle -- got ANSWER -1, wanted a refusal naming the function
+  FAIL spawn_argv(x): the folder missing -- got ANSWER 0, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: run(echo after)
+  (scene wall time: 549 ms)
+
+system guard: 107 passed, 18 failed, 0 not run, of 125 assertions

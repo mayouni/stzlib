@@ -1,0 +1,34 @@
+# stz_system -- the names the library registers with Haro, the Rust function that answers each, and their types, in
+# the order of ring_bridge_system.zig's Reg table. A command, a name, a value and a path cross as bytes. A child
+# process is a handle: the null handle 0 is "no process" and gets the neutral answer ("", -1 or 0), as the Zig's
+# getHandle gives it; a stale handle is refused. The four natives marked ! are written by hand in native.rs.
+#
+# name                                   function                                                answer
+stzenginesystemrun                       system::run(bytes)                                      -> bytes
+stzenginesystemrunxt                     native::run_xt!
+stzenginesystemrunargv                   native::run_argv!
+stzenginesystemopendefault               system::open_default(bytes)                             -> i32
+stzenginesystemexec                      system::exec(bytes)                                     -> i64
+stzenginesystemenv                       system::env(bytes)                                      -> bytes
+stzenginesystemenvget                    system::env_get(bytes)                                  -> bytes
+stzenginesystemenvset                    system::env_set(bytes, bytes)                           -> i32
+stzenginesystemenvunset                  system::env_unset(bytes)                                -> i32
+stzenginesystemenvlist                   native::env_list!
+stzenginesystemcwdget                    system::cwd_get()                                       -> bytes
+stzenginesystemcwdset                    system::cwd_set(bytes)                                  -> i32
+stzenginesystemhostname                  system::hostname()                                      -> bytes
+stzenginesystemusername                  system::username()                                      -> bytes
+stzenginesystemcpucount                  system::cpu_count()                                     -> i32
+stzengineprocessspawn                    system::spawn(bytes)                                    -> optional<system::Process>
+stzengineprocessspawnargv                system::spawn_argv(bytes, bytes)                        -> optional<system::Process>
+stzengineprocessreadstdout               system::read_stdout(nullable<system::Process>)          -> bytes
+stzengineprocessreadstderr               system::read_stderr(nullable<system::Process>)          -> bytes
+stzengineprocessreadstdoutavailable      native::read_stdout_available!
+stzengineprocesswait                     system::wait(nullable<system::Process>)                 -> i64
+stzengineprocesswaitfor                  system::wait_for(nullable<system::Process>, i64)        -> i64?
+stzengineprocesskill                     system::kill(nullable<system::Process>)                 -> i32
+stzengineprocesschildpid                 system::pid(nullable<system::Process>)                  -> i64
+stzengineprocessspawnfree                system::free(release<system::Process>)                  -> none
+stzenginesystemiswindows                 system::is_windows()                                    -> i32
+stzenginesystemislinux                   system::is_linux()                                      -> i32
+stzenginesystemismacos                   system::is_macos()                                      -> i32

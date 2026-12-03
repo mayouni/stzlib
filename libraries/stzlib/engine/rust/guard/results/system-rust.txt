@@ -1,0 +1,154 @@
+system guard -- library: <rust-target>/release/stz_system.dll
+folder: <temp>\ringtemp46a2ca59
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginesystemrun answers
+  ok   stzenginesystemrunxt answers
+  ok   stzenginesystemrunargv answers
+  ok   stzenginesystemopendefault answers
+  ok   stzenginesystemexec answers
+  ok   stzenginesystemenvset answers
+  ok   stzenginesystemenv answers
+  ok   stzenginesystemenvget answers
+  ok   stzenginesystemenvlist answers
+  ok   stzenginesystemenvunset answers
+  ok   stzenginesystemcwdget answers
+  ok   stzenginesystemcwdset answers
+  ok   stzenginesystemhostname answers
+  ok   stzenginesystemusername answers
+  ok   stzenginesystemcpucount answers
+  ok   stzengineprocessspawn answers
+  ok   stzengineprocessspawnargv answers
+  ok   stzengineprocessreadstdout answers
+  ok   stzengineprocessreadstderr answers
+  ok   stzengineprocesswaitfor answers
+  ok   stzengineprocessreadstdoutavailable answers
+  ok   stzengineprocesswait answers
+  ok   stzengineprocesskill answers
+  ok   stzengineprocesschildpid answers
+  ok   stzengineprocessspawnfree answers
+  ok   stzenginesystemiswindows answers
+  ok   stzenginesystemislinux answers
+  ok   stzenginesystemismacos answers
+  (scene wall time: 369 ms)
+
+-- Scene 1. run, run_xt, run_argv, exec --
+  ok   run(echo hello)
+  ok   run(exit 3): no output
+  ok   run of an empty command: empty
+  ok   run_xt(echo hello)
+  ok   run_xt(exit 3)
+  ok   run_xt: a line to stderr
+  ok   run_xt: both streams and a code, one run
+  ok   run_xt(exit 300): the whole code
+  ok   run_xt of an empty command: [ '', -1, '' ]
+  ok   run_argv(cmd.exe, /c, echo argv)
+  ok   run_argv(cmd.exe, /c, exit 9)
+  ok   run_argv of nothing: [ '', -1, '' ]
+  ok   run_argv with an empty program: [ '', -1, '' ]
+  ok   run_argv of no such program: [ '', -1, '' ]
+  ok   exec(exit 6)
+  ok   exec(exit 0)
+  ok   exec(exit 300): the whole code
+  ok   exec of an empty command: -1
+  ok   run(echo hello) again: one run, one answer
+  (scene wall time: 594 ms)
+
+-- Scene 2. the environment --
+  ok   env_get of a name this run has not set: empty
+  ok   env_set(STZ_SYSGUARD_7464, alpha)
+  ok     env_get reads it
+  ok     env reads it too: one store
+  ok     env_list holds it
+  ok     a child inherits it: echo %STZ_SYSGUARD_7464%
+  ok   env_set(STZ_SYSGUARD_7464, beta)
+  ok     env_get reads beta
+  ok     env_list holds beta, not alpha
+  ok   env_set to an empty value
+  ok     env_get reads an empty text
+  ok   env_unset
+  ok     env_get reads nothing
+  ok     env reads nothing
+  ok   env_set of an empty name: 0
+  ok   env_set of 5,000 bytes
+  ok     env_get reads all 5,000
+  ok     env reads all 5,000
+  ok   username of 300 bytes, set here
+  ok   hostname, set here
+  ok   username with USERNAME unset: empty
+  ok   env of an empty name: empty
+  (scene wall time: 50 ms)
+
+-- Scene 3. the working folder --
+  ok   cwd_set(the guard's temp folder)
+  ok     cwd_get ends with its name
+  ok     a name without a folder is found there
+  ok   cwd_set of no folder: 0
+  ok   cwd_set of an empty path: 0
+  ok   cwd_set back
+  ok     cwd_get is the first folder again
+  (scene wall time: 1 ms)
+
+-- Scene 4. child processes --
+  ok   spawn(echo spawned): a handle
+  ok     read_stdout to the end
+  ok     read_stdout at the end: empty
+  ok     wait: 0
+  ok     wait again: 0, remembered
+  ok     read_stdout after wait: empty
+  ok     kill after wait: 1
+  ok     child_pid > 0
+  ok   spawn(exit 300): wait_for answers 300
+  ok     wait answers 300, remembered
+  ok   spawn_argv: a line to stderr
+  ok     wait: 0
+  ok   spawn_argv in the guard's folder: %CD% ends with its name
+  ok     wait: 0
+  ok   spawn_argv in no such folder: the null handle
+  ok   spawn of an empty command: the null handle
+  ok   spawn_argv of nothing: the null handle
+  ok   spawn(echo avail): wait_for 0
+  ok     the pipe stayed open: read_stdout_available
+  ok     then the stream has ended: -2
+  ok     wait after wait_for: 0, remembered
+  ok   spawn_free of a process: answers nothing
+  ok   run after all that: the library still runs a command
+  (scene wall time: 370 ms)
+
+-- Scene 5. open_default refuses what it must, and the platform --
+  ok   open_default of an empty path: -1
+  ok   open_default of a path holding a zero byte: -1
+  ok   open_default of a path that is no UTF-8: -2
+  ok   is_windows = 1
+  ok   is_linux + is_macos = 0
+  ok   cpu_count > 0
+  (scene wall time: 0 ms)
+
+-- Scene 6. the null handle 0 --
+  ok   read_stdout(0): empty
+  ok   read_stderr(0): empty
+  ok   read_stdout_available(0): -1
+  ok   wait(0): -1
+  ok   wait_for(0, 10): -1
+  ok   kill(0): 0
+  ok   child_pid(0): -1
+  ok   spawn_free(0): answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 7. the input rule --
+  ok   run(5): a number is no command -- REFUSED stzenginesystemrun: argument 1 is a number where a text is wanted
+  ok   run(): the command missing -- REFUSED stzenginesystemrun: takes 1 argument, and 0 were given
+  ok   run(echo x, 1): one argument too many -- REFUSED stzenginesystemrun: takes 1 argument, and 2 were given
+  ok   env_set(name): the value missing -- REFUSED stzenginesystemenvset: takes 2 arguments, and 1 was given
+  ok   wait_for(0, 1.5): a fraction is no count of milliseconds -- REFUSED stzengineprocesswaitfor: argument 2 is 1.5, which is no whole number
+  ok   wait_for(0, 5000000000): past the largest wait -- REFUSED stzengineprocesswaitfor: 5000000000 milliseconds pass the largest wait, 4294967295
+  ok   wait("x"): a text is no handle -- REFUSED stzengineprocesswait: argument 1 is a text where a handle is wanted
+  ok   wait(12345): a number that is no handle -- REFUSED stzengineprocesswait: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   wait of a freed process: a stale handle -- REFUSED stzengineprocesswait: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   child_pid(1.5): a fraction is no handle -- REFUSED stzengineprocesschildpid: argument 1 is no handle: a handle is a whole number from 1
+  ok   spawn_argv(x): the folder missing -- REFUSED stzengineprocessspawnargv: takes 2 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: run(echo after)
+  (scene wall time: 473 ms)
+
+system guard: 125 passed, 0 failed, 0 not run, of 125 assertions
+ALL GREEN: 125 of 125
