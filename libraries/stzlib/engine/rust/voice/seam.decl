@@ -1,0 +1,43 @@
+# stz_voice -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_voice.zig's Reg table, then ring_bridge_listen.zig's (stz_voice_entry.zig registers both).
+#
+# A voice and a listener are numbers (open answers them): the slot in the low 32 bits, the generation in the high ones;
+# the bridges read them with @intFromFloat, so they are i64 here. installedname, installedlanguage and selectvoice
+# take an index counted from 1 (the bridge subtracts one). counter takes an index of the counters, a usize.
+stzenginevoiceisavailable          voice::is_available() -> i32
+stzenginevoicelasterror            voice::last_error() -> bytes
+stzenginevoiceopen                 voice::open() -> i64
+stzenginevoicefree                 voice::free(i64) -> i32
+stzenginevoicelivecount            voice::live_count() -> i64
+stzenginevoicespeak                voice::speak(i64, bytes) -> i64
+stzenginevoicespeakssml            voice::speak_ssml(i64, bytes) -> i64
+stzenginevoicelastbytes            voice::last_bytes(i64) -> bytes
+stzenginevoicelastbytesptr         voice::last_bytes_ptr(i64) -> i64
+stzenginevoicelastbyteslen         voice::last_bytes_len(i64) -> i64
+stzenginevoiceinstalledcount       voice::installed_count() -> i64
+stzenginevoiceinstalledname        voice::installed_name(i64) -> bytes
+stzenginevoiceinstalledlanguage    voice::installed_language(i64) -> bytes
+stzenginevoiceselectvoice          voice::select_voice(i64, i64) -> i32
+stzenginevoicesetrate              voice::set_rate(i64, i64) -> i32
+stzenginevoicesetvolume            voice::set_volume(i64, i64) -> i32
+stzenginevoicesamplerate           voice::sample_rate() -> i64
+stzenginevoicechannelcount         voice::channel_count() -> i64
+stzenginevoicebitspersample        voice::bits_per_sample() -> i64
+stzenginevoicecounter              voice::counter(usize) -> f64
+stzenginevoicecountersreset        voice::counters_reset() -> zero
+stzenginelistenisavailable         listen::is_available() -> i32
+stzenginelistenlasterror           listen::last_error() -> bytes
+stzenginelistenopen                listen::open() -> i64
+stzenginelistenfree                listen::free(i64) -> i32
+stzenginelistenlivecount           listen::live_count() -> i64
+stzenginelistensetphrases          listen::set_phrases(i64, bytes) -> i32
+stzenginelistenphrasecount         listen::phrase_count(i64) -> i64
+stzenginelistentowav               listen::listen_to_wav(i64, bytes) -> i32
+stzenginelistentomicrophone        listen::listen_to_microphone(i64, i64) -> i32
+stzenginelistenlasttext            listen::last_text(i64) -> bytes
+stzenginelistenlastconfidence      listen::last_confidence(i64) -> f64
+stzenginelisteninstalledcount      listen::installed_count() -> i64
+stzenginelisteninstalledname       listen::installed_name(i64) -> bytes
+stzenginelisteninstalledlanguage   listen::installed_language(i64) -> bytes
+stzenginelistencounter             listen::counter(usize) -> f64
+stzenginelistencountersreset       listen::counters_reset() -> zero

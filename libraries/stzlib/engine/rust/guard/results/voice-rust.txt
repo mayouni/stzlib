@@ -1,0 +1,177 @@
+# results header (stzlib-rust desk): voice guard (frozen at 4aca9ce88), the Rust library <rust-target>/release/stz_voice.dll, SHA-256 ccb301e23c52f24fabec4e9d37cce12b85f289e35f0b645669b8c5d5a22e8282, a fresh TEMP. The first run, which needed no fix.
+# PERCEIVED by the Principal at the machine, 2026-12-04 00:17 (CENTRAL-PERCEPTGATE-01), who played the four WAV files (the Zig and Rust files are byte-identical, so one listening serves both): ASK 1 one-two-three.wav -- 'Yes, clear and normal'; ASK 2 ssml-slow.wav -- 'Yes, slowed'; ASK 3 voice-first.wav and voice-last.wav (Hortense, French; Zira, English US) -- 'Yes, two voices'. The microphone was not opened (STZ_VOICE_MICROPHONE unset).
+voice guard -- library: <rust-target>/release/stz_voice.dll
+the WAV files to play are written to: <temp>\ringtempb757b133
+THIS GUARD WRITES SPEECH TO PLAY: run it with a person at the machine, who answers the ASK lines.
+
+-- Scene 0. the seam: every registered name answers a call (one synthesis in memory, nothing played, no microphone) --
+  ok   stzenginevoiceisavailable answers 1
+  ok   stzenginevoicelasterror answers a text
+  ok   stzenginevoiceopen answers a number above 0
+  ok   stzenginevoicelivecount answers 1
+  ok   stzenginevoicespeak answers more than 44 bytes
+  ok   stzenginevoicespeakssml answers more than 44 bytes
+  ok   stzenginevoicelastbytes answers more than 44 bytes
+  ok   stzenginevoicelastbytesptr answers an address above 0
+  ok   stzenginevoicelastbyteslen answers the length of lastbytes
+  ok   stzenginevoiceinstalledcount answers at least 1
+  ok   stzenginevoiceinstalledname(1) answers a name
+  ok   stzenginevoiceinstalledlanguage(1) answers a tag like en-US
+  ok   stzenginevoiceselectvoice(v, 1) answers 0
+  ok   stzenginevoicesetrate(v, 0) answers 0
+  ok   stzenginevoicesetvolume(v, 100) answers 0
+  ok   stzenginevoicesamplerate answers 22050
+  ok   stzenginevoicechannelcount answers 1
+  ok   stzenginevoicebitspersample answers 16
+  ok   stzenginevoicecounter(1) answers 2 syntheses
+  ok   stzenginevoicecountersreset answers 0
+  ok   stzenginevoicefree answers 0
+  ok   stzenginelistenisavailable answers 1: a recogniser is installed
+  ok   stzenginelistenlasterror answers a text
+  ok   stzenginelistenopen answers a number above 0
+  ok   stzenginelistenlivecount answers 1
+  ok   stzenginelistensetphrases answers 0
+  ok   stzenginelistenphrasecount answers 3
+  ok   stzenginelistentowav answers 2 for a text that is no WAV
+  ok   stzenginelistenlastconfidence answers 0
+  ok   stzenginelistenlasttext answers the empty text
+  ok   stzenginelisteninstalledcount answers at least 1
+  ok   stzenginelisteninstalledname(1) answers a name
+  ok   stzenginelisteninstalledlanguage(1) answers a tag
+  ok   stzenginelistencounter(3) answers 1 refusal (the text that was no WAV)
+  ok   stzenginelistencountersreset answers 0
+  ok   stzenginelistenfree answers 0
+  ok   stzenginelistentomicrophone on the freed listener answers 1 (STALE): no microphone
+  (scene wall time: 138 ms)
+
+-- Scene 1. 'one two three' synthesised into a WAV: its header, its length, its samples -- one-two-three.wav to play --
+  ok   open answers a number above 0
+  ok   speak(one two three) answers more than 44 bytes
+  ok   lastbyteslen = the length speak answered
+  ok   lastbytes is that many bytes
+  ok   bytes 0..3 = RIFF
+  ok   bytes 8..11 = WAVE
+  ok   bytes 12..15 = fmt and a space
+  ok   the fmt chunk is 16 bytes: the canonical layout
+  ok   format 1: PCM
+  ok   1 channel
+  ok   22050 samples a second
+  ok   44100 bytes a second
+  ok   2 bytes a frame
+  ok   16 bits a sample
+  ok   bytes 36..39 = data
+  ok   the data length is the rest: length - 44
+  ok   the RIFF length is length - 8
+  ok   the samples are not silence: peak above 1000
+  ok   counter(1) = 1 synthesis
+  ok   counter(2) = the frames: (length - 44) / 2
+  ASK  Play one-two-three.wav: did you hear 'one two three', clearly and at a normal speed?
+  (scene wall time: 36 ms)
+
+-- Scene 2. silence, SSML and what is refused -- ssml-slow.wav to play --
+  ok   speak(the empty text) = 44: a header and no samples
+  ok   its data length is 0
+  ok   speakssml(slow down at -40%) answers more than 44 bytes
+  ASK  Play ssml-slow.wav: did you hear 'slow down', slower than normal speech?
+  ok   an unclosed tag: 0
+  ok   lasterror names it
+  ok   a mismatched closing tag: 0
+  ok   lasterror names it
+  ok   no root: 0
+  ok   lasterror names it
+  ok   a closing tag with nothing open: 0
+  ok   lasterror names it
+  ok   a '<' with no '>': 0
+  ok   lasterror names it
+  ok   33 tags deep: 0
+  ok   lasterror names it
+  ok   a refused synthesis keeps the last one: lastbyteslen unchanged
+  ok   counter(3) = 6 refusals
+  ok   speak(bytes that are not UTF-8) = 0
+  ok   lasterror names it
+  ok   setrate(99) = 0: clamped
+  ok   lasterror reports the clamp
+  ok   setrate(-99) = 0
+  ok   lasterror reports the clamp
+  ok   setvolume(150) = 0: clamped
+  ok   lasterror reports the clamp
+  ok   setvolume(-1) = 0
+  ok   lasterror reports the clamp
+  ok   setrate(3) = 0
+  ok   an in-range rate is not reported: counter(3) = 0
+  (scene wall time: 18 ms)
+
+-- Scene 3. the installed voices -- voice-first.wav and voice-last.wav to play --
+  ok   installedcount: at least 1
+  ok   installedname(1): a name
+  ok   installedlanguage(1): a tag like en-US
+  ok   installedname(0) = the empty text: counted from 1
+  ok   installedlanguage(0) = the empty text
+  ok   installedname(count + 5) = the empty text
+  ok   lasterror: no such voice (counted from 0 in the message)
+  ok   selectvoice(count + 1) = 2: BAD_ARG
+  ok   lasterror: cannot select it
+  ok   voice 1 and voice count say it differently (or are one voice)
+  ASK  Play voice-first.wav and voice-last.wav: did each say 'one two three', in 2 voice(s) of the installed ones (Microsoft Hortense Desktop - French / Microsoft Zira Desktop - English (United States))?
+  (scene wall time: 29 ms)
+
+-- Scene 4. stale numbers and the counters --
+  ok   free = 0
+  ok   free again = 1: STALE
+  ok   speak(stale) = 0
+  ok   lastbytes(stale) = the empty text
+  ok   lastbytesptr(stale) = 0
+  ok   lastbyteslen(stale) = 0
+  ok   setrate(stale) = 1
+  ok   setvolume(stale) = 1
+  ok   selectvoice(stale) = 1
+  ok   counter(4) = 9 stale hits (lastbytes looks the number up twice)
+  ok   counter(9) = 0: past the counters
+  ok   livecount = 0
+  ok   open again answers a number above 0
+  ok   its number differs from the freed one
+  ok   free = 0
+  ok   free(0) = 1
+  (scene wall time: 1 ms)
+
+-- Scene 5. recognition of a phrase this library spoke (the microphone only with STZ_VOICE_MICROPHONE=yes) --
+  ok   the recogniser's language is a tag: fr-FR
+  ok   an installed voice speaks the recogniser's language
+  ok   listen open answers a number above 0
+  ok   setphrases(blank lines) = 2
+  ok   lasterror: no usable phrases
+  ok   phrasecount = 0
+  ok   setphrases(three phrases) = 0
+  ok   phrasecount = 3
+  ok   listentowav before any phrase = 2
+  ok   lasterror: declare the phrases first
+  ok   listentowav(not a WAV) = 2
+  ok   lasterror: not a WAV
+  ok   listentowav(the voice saying enregistrer) = 0: recognised
+  ok   lasttext = enregistrer
+  ok   lastconfidence above 0.5
+  ok   counter(1) = 1 recognition
+  (the microphone is not opened: set STZ_VOICE_MICROPHONE=yes to try it)
+  ok   listen free = 0
+  ok   listen free again = 1: STALE
+  ok   listentowav(stale) = 1
+  ok   phrasecount(stale) = 0
+  ok   lasttext(stale) = the empty text
+  (scene wall time: 100 ms)
+
+-- Scene 6. the input rule and the host stops, each case in a child process --
+  ok   voice free(4294967296): slot bits 0 name no voice, STALE
+  ok   listen free(4294967296): STALE
+  ok   selectvoice(v, 0): no voice 0, BAD_ARG
+  ok   counter(-1): a negative counter index -- REFUSED stzenginevoicecounter: argument 1 is -1, outside the range of an unsigned 64-bit integer
+  ok   speak(1, 42): a number where the text is wanted -- REFUSED stzenginevoicespeak: argument 2 is a number where a text is wanted
+  ok   free(1.5): a fraction of a voice number -- REFUSED stzenginevoicefree: argument 1 is 1.5, which is no whole number
+  ok   speak(1): one argument missing -- REFUSED stzenginevoicespeak: takes 2 arguments, and 1 was given
+  ok   open(1): one argument too many -- REFUSED stzenginevoiceopen: takes 0 arguments, and 1 was given
+  ok   listentowav(1): one argument missing -- REFUSED stzenginelistentowav: takes 2 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: samplerate() = 22050
+  (scene wall time: 240 ms)
+
+voice guard: 143 passed, 0 failed, 0 not run, of 143 assertions
+questions for the person: 3 (ASK lines above; not counted) -- the files are in <temp>\ringtempb757b133
+ALL GREEN: 143 of 143

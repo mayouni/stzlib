@@ -1,0 +1,145 @@
+# results header (stzlib-rust desk): audiodev guard revision 2 (2b6dd2953), the Rust library (SHA-256 ec17f8f0b1ecfdfca977ab9870d2c50abd14d153f4bd91ee1ff80ccdac58ec7f), kept: scenes 5 and 6 raised on both libraries alike.
+# PERCEIVED under revision 2, the Principal, 2026-12-04 00:05: P1 -- 'Same pitch and length' (Zig run). P2 was answered 'All three, whole' and P3 'Heard no notes', but scenes 5 and 6 raised before writing a sample under revision 2, so neither answer is about this run's beeps; both were asked again under revision 3.
+audiodev guard -- library: <rust-target>/release/stz_audiodev.dll
+  the rings' producer: <rust-target>/release/stz_sound.dll
+  listener: Principal -- scenes 4 to 7 play about ten seconds of tones and listen to the microphone for 1.5 s
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineaudiodevisavailable: 0 or 1
+  ok   stzengineaudiodevlasterror answers a text
+  ok   stzengineaudiodevbackendname: a name, or none
+  ok   stzengineaudiodevrefresh: 0, or 1 with no backend
+  ok   stzengineaudiodevcount: a count, or -1
+  ok   stzengineaudiodevname of device 0 (below 1): empty
+  ok   stzengineaudiodevdefaultindex: from 1, or -1
+  ok   stzengineaudiodevcounter 0: a count
+  ok   stzengineaudiodevcountersreset answers 1
+  ok   stzengineaudiodevshutdown answers 1
+  ok   stzengineaudiodevplaybackopen of a null ring: 0
+  ok   stzengineaudiodevplaybackstart of sink 0: 3
+  ok   stzengineaudiodevplaybackstop of sink 0: 3
+  ok   stzengineaudiodevplaybackclose of sink 0: 3
+  ok   stzengineaudiodevplaybackcallbacks of sink 0: -1
+  ok   stzengineaudiodevplaybackframesout of sink 0: -1
+  ok   stzengineaudiodevplaybackworstus of sink 0: -1
+  ok   stzengineaudiodevplaybackunderruns of sink 0: -1
+  ok   stzengineaudiodevsinkcounter 0 (not a sink counter): 0
+  ok   stzengineaudiodevcaptureopen of a null ring: 0
+  ok   stzengineaudiodevcapturestart of capture 0: 3
+  ok   stzengineaudiodevcapturestop of capture 0: 3
+  ok   stzengineaudiodevcaptureclose of capture 0: 3
+  ok   stzengineaudiodevcaptureframesin of capture 0: -1
+  ok   stzengineaudiodevcaptureoverruns of capture 0: -1
+  (scene wall time: 19 ms)
+
+-- Scene 1. absence is a counted refusal, presence is coherent --
+  ok   isavailable: 0 or 1 -- 1
+  ok   present: the backend has a name -- WASAPI
+  ok   present: refresh 0
+  ok   present: one enumeration counted (counter 1)
+  ok   present: playback devices, 0 or more -- 1
+  ok   present: capture devices, 0 or more -- 1
+    playback device 1: Haut-parleurs (Realtek(R) Audio)
+  ok   present: every playback device has a name
+  ok   present: the default is inside the list, or -1 -- 1
+  (scene wall time: 6 ms)
+
+-- Scene 2. a bad kind or index is refused and counted; below 1 is no device and no refusal --
+  ok   count of kind 7: -1
+  ok   ...counted
+  ok   name of kind 7: empty
+  ok   name of playback device 9999: empty
+  ok   default of kind 7: -1
+  ok   ...four refusals counted
+  ok   name of device 0: empty
+  ok   name of device -5: empty
+  ok   ...and neither is counted
+  ok   counter 3 (past the list): 0
+  ok   sinkcounter 6 (not a sink counter): 0
+  (scene wall time: 0 ms)
+
+-- Scene 3. a ring address is checked before a byte is read through it --
+  ok   playbackopen of 0: 0
+  ok   ...a null ring pointer
+  ok   playbackopen of 8 (not a multiple of 64): 0
+  ok   ...misaligned
+  ok   playbackopen of a live ring's address + 64: 0
+  ok   ...not a live ring buffer
+  ok   captureopen of 0: 0
+  ok   ...a null ring pointer
+  ok   captureopen of 8: 0
+  ok   captureopen of the live ring + 64: 0
+  ok   ...six refusals counted
+  ok   no sink was left open: sink 1 of generation 1 answers 3
+  (scene wall time: 0 ms)
+
+-- Scene 4. P1 -- the rate the ring carries is the rate the device plays (two tones, 22050 and 48000 Hz) --
+  ok   a sink on the 22050 Hz ring: above 0
+  ok   ...started: 0
+  ok   ...stopped: 0
+  ok   ...frames asked for each second, within a quarter of 22050 -- 22239.38223938224
+  ok   ...the worst callback inside the 10 ms period -- 1.2 us
+  ok   a sink on the 48000 Hz ring: above 0
+  ok   ...started: 0
+  ok   ...stopped: 0
+  ok   ...frames asked for each second, within a quarter of 48000 -- 48241.628365068944
+  ok   ...the worst callback inside the 10 ms period -- 14 us
+  ok   both sinks closed: their ids now answer 3
+  (scene wall time: 5088 ms)
+
+-- Scene 5. P2 and P4 -- three beeps to the last frame, the console printing as each is read --
+  FAIL scene raised and stopped: Error (NUMBER_MIX) : float * integer -- an integer and a float do not mix; convert one: Float(i)
+  (scene wall time: 0 ms)
+
+-- Scene 6. P3 -- a five-second phrase, once, from its first note --
+  FAIL scene raised and stopped: Error (NUMBER_MIX) : float * integer -- an integer and a float do not mix; convert one: Float(i)
+  (scene wall time: 0 ms)
+
+-- Scene 7. capture: the microphone at the rate asked for --
+  listening to the default microphone for 1.5 s; the samples stay in memory and are freed, nothing is written
+  ok   a capture on the recorder's ring: above 0
+  ok   ...started: 0
+  ok   ...stopped: 0
+  ok   frames recorded each second, within a quarter of 16000 -- 16000
+  ok   no frame was dropped (overruns 0)
+  ok   the device delivered at least what the recorder kept
+  ok   closed: 0
+  ok   the recording is an ordinary buffer at 16000 Hz
+  (scene wall time: 2000 ms)
+
+-- Scene 8. the closed sinks' totals, and shutdown --
+  ok   the closed sinks' callbacks were added up -- 422
+  ok   ...their frames -- 108032
+  ok   ...the worst callback, inside the 10 ms period -- 14 us
+  ok   shutdown: 1
+  ok   the tier answers again after shutdown
+  (scene wall time: 1 ms)
+
+-- Scene 9. the input rule, and two addresses the Zig does not survive --
+  ok   count(-1): a negative kind -- REFUSED stzengineaudiodevcount: argument 1 is -1, outside the range of an unsigned 32-bit integer
+  ok   count(0.5): a fraction of a kind -- REFUSED stzengineaudiodevcount: argument 1 is 0.5, which is no whole number
+  ok   name("0", 1): a text where the kind is wanted -- REFUSED stzengineaudiodevname: argument 1 is a text where a number is wanted
+  ok   name(0, 1.5): a fraction of an index -- REFUSED stzengineaudiodevname: argument 2 is 1.5, which is no whole number
+  ok   counter(-1): a negative counter -- REFUSED stzengineaudiodevcounter: argument 1 is -1, outside the range of an unsigned 64-bit integer
+  ok   playbackopen(0, -1): a negative period -- REFUSED stzengineaudiodevplaybackopen: argument 2 is -1, outside the range of an unsigned 32-bit integer
+  ok   playbackopen(1.5, 256): a fraction of an address -- REFUSED stzengineaudiodevplaybackopen: argument 1 is 1.5, which is no whole number
+  ok   playbackstart("1"): a text where the id is wanted -- REFUSED stzengineaudiodevplaybackstart: argument 1 is a text where a number is wanted
+  ok   playbackstart(): an argument missing -- REFUSED stzengineaudiodevplaybackstart: takes 1 argument, and 0 were given
+  ok   isavailable(1): an argument too many -- REFUSED stzengineaudiodevisavailable: takes 0 arguments, and 1 was given
+  ok   playbackopen(-64, 256): a negative address is refused and counted, 0 (the Zig's @intCast of it stops)
+  ok   playbackopen(64, 256): an aligned address with no memory is refused and counted, 0 (the Zig reads it)
+  (scene wall time: 234 ms)
+
+==== FOR THE LISTENER (Principal) -- answer each in the run's record, with your name ====
+P1 (speed). Scene 4 played two tones of 1.5 s, both the A above middle C (440 Hz): the first from a ring at 22050
+   samples a second, the second at 48000. Were they the SAME pitch and length? (The second higher, or the first an
+   octave or more above the second, is the double-speed defect.)   measured: 22050 Hz ring: 22239 frames/s; 48000 Hz ring: 48241 frames/s; 
+P2 (the ending). Scene 5 played three short beeps rising (A, C sharp, E); the third is the shortest and ends on the
+   phrase's very last frame. Did you hear all THREE, the third whole? (Two beeps, or a click for the third, is the
+   cut-ending defect.)   measured: 
+P3 (the start). Scene 6 played ten notes rising over five seconds. Did they play ONCE, from the lowest to the
+   highest? (Starting near the top, or starting again, is the restart defect.)   measured: 
+P4 (the console). During scene 5 the lines NOW 1, NOW 2, NOW 3 were printed. Did each appear together with its
+   beep, and not clearly before it?   measured: 
+
+audiodev guard: 92 passed, 2 failed, 19 not run, of 113 assertions

@@ -36,6 +36,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_a11y"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_adverb"
 version = "0.1.0"
 dependencies = [
@@ -56,6 +64,15 @@ name = "stz_asp"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_audiodev"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
  "stz_seam",
 ]
 
@@ -249,6 +266,15 @@ name = "stz_gridnav"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_gui"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_gpucore",
  "stz_seam",
 ]
 
@@ -798,6 +824,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_voice"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_wasm"
 version = "0.1.0"
 dependencies = [
@@ -819,6 +853,15 @@ name = "stz_wgsl"
 version = "0.1.0"
 dependencies = [
  "stz_gpunum",
+]
+
+[[package]]
+name = "stz_window"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
 ]
 
 [[package]]

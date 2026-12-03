@@ -1,0 +1,40 @@
+# stz_gui -- the names the library registers with Haro, the Rust function that answers each, and their types, in the
+# order of ring_bridge_gui.zig's Reg table (stzlib 9f08c4dec).
+#
+# A context is a number (gui::context_new answers it): its slot in the low 32 bits, its generation in the high ones;
+# the bridge reads it with @intFromFloat, so it is an i64 here, and a stale number answers 2 (STALE), "" or [].
+# A `?` answer refuses what the Zig hands C++ cut short or stops the host on: a name holding a zero byte, a text past
+# a C int (see src/gui.rs).
+stzengineguiinit                gui::init() -> i32
+stzengineguiisavailable         gui::is_available() -> i32
+stzengineguishutdown            gui::shutdown() -> zero
+stzengineguicontextnew          gui::context_new(i32, i32) -> i64
+stzengineguicontextfree         gui::context_free(i64) -> i32
+stzengineguicontextresize       gui::context_resize(i64, i32, i32) -> i32
+stzengineguiloadrml             gui::load_rml(i64, bytes) -> i32?
+stzengineguiupdate              gui::update(i64) -> i32
+stzengineguirender              gui::render(i64) -> i32
+stzengineguiverts               gui::verts() -> list
+stzengineguiindices             gui::indices() -> list
+stzengineguicounters            gui::counters() -> list
+stzengineguielementbox          gui::element_box(i64, bytes) -> list?
+stzengineguisettext             gui::set_text(i64, bytes, bytes) -> i32?
+stzengineguisetstyle            gui::set_style(i64, bytes, bytes, bytes) -> i32?
+stzengineguilasterror           gui::last_error() -> bytes
+stzengineguifontregister        gui::font_register(bytes, bytes) -> i64?
+stzengineguifontcount           gui::font_count() -> i32
+stzengineguitexts               gui::texts() -> list
+stzengineguipointermove         gui::pointer_move(i64, f64, f64, i32) -> i32
+stzengineguipointerbutton       gui::pointer_button(i64, i32, f64, i32) -> i32
+stzengineguipointerleave        gui::pointer_leave(i64) -> i32
+stzengineguikey                 gui::key(i64, i32, f64, i32) -> i32
+stzengineguitextinput           gui::text_input(i64, bytes) -> i32?
+stzengineguisetinputsource      gui::set_input_source(i32) -> zero
+stzengineguifocus               gui::focus(i64, bytes) -> i32?
+stzengineguifocused             gui::focused(i64) -> bytes
+stzengineguifocusmove           gui::focus_move(i64, i32) -> i32
+stzengineguielementat           gui::element_at(i64, f64, f64) -> bytes
+stzengineguievents              gui::events() -> list
+stzengineguieventsclear         gui::events_clear() -> zero
+stzengineguieventsdropped       gui::events_dropped() -> i32
+stzengineguisettime             gui::set_time(f64) -> zero

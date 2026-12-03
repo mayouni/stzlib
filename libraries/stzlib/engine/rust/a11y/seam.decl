@@ -1,0 +1,14 @@
+# stz_a11y -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_a11y.zig's Reg table.
+#
+# An adapter is a number (a11y::attach answers it, or a negative status): its slot in the low 16 bits, its generation
+# above. attach reads the native window handle as a double, as the bridge does, so a negative one answers BAD_ARG (-1)
+# rather than a refusal; stats answers [ updates, activations, nodes ], or an empty list.
+stzenginea11yload            a11y::load(bytes) -> i32
+stzenginea11yisavailable     a11y::is_available() -> i32
+stzenginea11ylasterror       a11y::last_error() -> bytes
+stzenginea11yattach          a11y::attach(f64) -> i64?
+stzenginea11yupdate          a11y::update(i64, bytes) -> i64
+stzenginea11ydetach          a11y::detach(i64) -> i64
+stzenginea11yislive          a11y::is_live(i64) -> i32
+stzenginea11ystats           a11y::stats(i64) -> list
