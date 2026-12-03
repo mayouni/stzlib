@@ -776,6 +776,10 @@ answer, and a plan aimed with `--target` at the five functions killed 5 of their
 takes). Writing it found the slices refusing a number they were written to widen: their parameter was lettered a text,
 and `"" + x` is refused; it is lettered x and widened with `String()` now.
 
+**The next step** (decided 2026-12-03, when the Testoor book's chapter 31 named it): the mutation record read beside the
+grades of a walk, in `testoor report`: a function whose mutant survived named beside its grade 2, `exemplified`, since that
+grade says a kept tour ran it and the survivor says no claim of that tour told its answer from another.
+
 ### 6.12 Three ways of one operation must agree: `testoor excursions` (roadmap P5, TR5)
 
     testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]
@@ -837,6 +841,10 @@ with `FINDINGS.md`): two are refusals by design -- `stzListOfLists.Flatten` and 
 repaired: `stzStringList` takes a list of texts, and the lists of lists, pairs and numbers hold no empty list, which their
 constructors refuse; and the Haro face read a caught error's text, printed under a failed claim, as the tour's own break
 (the face now leaves the helper's `expected:` and `got:` lines out of its endings; golden `haro/judge/H7`).
+
+**The next step** (decided 2026-12-03, when the Testoor book's chapter 32 named it): the tour of the library's own triples
+written with `--input` and run by `testoor property` on inputs the core makes, as the book runs the tour of its class
+`PriceList` on 200 lists, where the library's tour runs today on the 3 to 8 inputs of each class's domain.
 
 **The differential across a knob's options** the roadmap names with TR5 has no subject in the library's own code: an
 `<R:ALGO>` tag stands only in documents and in the strings of the refinable code's tests. It is P6's knob-space excursion,
@@ -1168,7 +1176,10 @@ to the standard error, `N case(s): K the same as their stored verdict, M differe
 cannot be judged, **2** when DIR holds no case. Measured 2026-12-03: the 7 cases of `golden/haro/judge/` and the 14 of
 `golden/judge/` the same. Written for the Testoor book's chapter 33, where a reader runs it on a copy of a case: H7, whose
 `meta.json` without the face's `detail` rule (the rule that keeps `expected:` and `got:` lines out of the endings) is
-judged `BROKE` where the stored verdict says `DIVERGED`, the defect the rule repaired on 2026-11-29 (6.12).
+judged `BROKE` where the stored verdict says `DIVERGED`, the defect the rule repaired on 2026-11-29 (6.12). A case
+stores the face it was read with, and the harness judges it with that face, so a change to the reader's own rules would
+pass it unseen: a test of the core holds `testoor_reader.zig`'s Haro face to H7's (2026-12-03), and the reader's face
+with its `detail` rule removed fails that test and no other.
 
 **Mistakes put into the judge on purpose, 2026-12-03**: eight, one line each of `engine/src/testoor_verdict.zig`, one at a
 time, each walked by `zig build test-testoor` and the file restored after it. **All eight were caught.** Seven failed the

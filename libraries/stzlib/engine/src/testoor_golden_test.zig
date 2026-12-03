@@ -175,6 +175,28 @@ fn logbookCase(a: Allocator, dir: []const u8, lsub: []const u8, jsub: []const u8
     try expectFile(a, dir, try std.fs.path.join(a, &.{ lsub, case, "expected.exit" }), ex);
 }
 
+test "the Haro face Testoor reads a tour with holds the rules its newest stored Haro case was judged with (H7)" {
+    // A case stores the face it was read with, in meta.json, and the harness judges it with that face, so a change to the
+    // reader's own rules would pass the case unseen. This test holds testoor_reader.zig's Haro face to H7's, the case
+    // stored with the rule that keeps `expected:` and `got:` lines out of the endings (TESTOOR_PROTOCOL_3.md 6.12, 6.21).
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const dir = try goldenDir(a);
+    const meta_t = try readAll(a, dir, "haro/judge/H7_a_reported_error_is_not_a_break/meta.json");
+    const meta = try V.metaFromValue(a, try J.parse(a, meta_t));
+    const want = Rd.face;
+    try std.testing.expectEqualStrings(want.ignore, meta.face.ignore);
+    try std.testing.expectEqualStrings(want.verdicts, meta.face.verdicts);
+    try std.testing.expectEqual(want.detail.len, meta.face.detail.len);
+    for (want.detail, meta.face.detail) |w, g| try std.testing.expectEqualStrings(w, g);
+    try std.testing.expectEqual(want.endings.len, meta.face.endings.len);
+    for (want.endings, meta.face.endings) |w, g| {
+        try std.testing.expectEqualStrings(w.text, g.text);
+        try std.testing.expectEqualStrings(w.ending, g.ending);
+    }
+}
+
 test "every judge case reproduces its expected files" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
