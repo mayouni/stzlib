@@ -76,3 +76,11 @@ Principal's, and nothing is deleted, switched in the shared engine, or changed i
   switch: the crate is renamed; it registers the new names and the aliases; the guard gains scenes for both spellings;
   library callers move to the new names while the aliases cover them for one release; and softanzuter.zig is retired
   only after haro.exe has run the replacement. Until then, nothing in the crate presents it as the pattern machine.
+- **RADAR-FORMALPAPERS-01 (b), google/anneal (a Lean 4 verifier that aims to prove unsafe Rust free of undefined
+  behaviour; Apache-2.0; alpha, created 2026-11-24): ADAPT, decided 2026-12-10.** Measured at stzlib 251b11666: 3,274
+  lines mention `unsafe` in 296 files, mostly gpu (527), neural (505) and stats (244). Most of those are calls into
+  C and C++ (wgpu-native, ggml, harfbuzz, SAPI, WinRT, miniaudio), where a Rust proof covers the Rust side only. The
+  trial targets pure-Rust unsafe code, where a proof covers everything: stz_seam first (83 lines; every group's
+  arguments and handles cross it), then the wasm build's linear-memory helpers (137). **The event: anneal's first
+  release that is not marked alpha.** This desk checks for it at each memo to Central. The download goes through
+  PRINCIPAL-DOWNLOADBANDS-01 (the Lean 4 toolchain is in the 10 to 500 MB band). Nothing changes before the event.
