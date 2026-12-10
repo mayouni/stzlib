@@ -400,6 +400,15 @@ are read Modern Standard Arabic; the dialects Voxtral is trained for wait on rec
 `results/arabic_voxtral.tsv`, `results/arabic_whisper_base.tsv`, `results/arabic_whisper_small.tsv`; Voxtral's time
 per recording: `results/arabic_voxtral_times.tsv`.
 
+## How an engine is compared with another (RADAR-ENGINEPROTOCOL-01, adopted 2026-12-10)
+
+Whenever the engine is measured against llama.cpp or another engine: **the same model file** on both sides; the
+two engines **alternated**, one session each in turn, and the **median of at least three sessions** reported for
+each; the **greedy output hashed** on both sides, so "the same answer" is a fact and not an impression; the **KL
+divergence** of the next-token probabilities over a fixed set of prompts, so "close" has a number; and **the gaps
+named beside the gains** (the protocol is Underkeel's, MIT, which names llama.cpp leading prefill 1.7 to 2.1 times).
+This desk's practice already alternated and took medians; the hash and the divergence are new.
+
 ## Naming what a person's line means, for a page in a browser (AICHA-ATELIER-SLM-01, 2026-12-04)
 
 **The rule of the second set, written at 2026-12-04 01:04, before any of its lines was run.** On the first set this desk saw
