@@ -109,21 +109,18 @@ static int our_select(curl_socket_t maxfd,   /* highest socket number */
  *    [bitmask] = action as described below
  *
  * CURL_CSELECT_IN - first socket is readable
- * CURL_CSELECT_IN2 - second socket is readable
  * CURL_CSELECT_OUT - write socket is writable
  * CURL_CSELECT_ERR - an error condition occurred
  */
-int Curl_socket_check(curl_socket_t readfd0, /* two sockets to read from */
-                      curl_socket_t readfd1,
+int Curl_socket_check(curl_socket_t readfd, /* socket to read from */
                       curl_socket_t writefd, /* socket to write to */
                       timediff_t timeout_ms) /* milliseconds to wait */
 {
-  struct pollfd pfd[3];
+  struct pollfd pfd[2];
   int num;
   int r;
 
-  if((readfd0 == CURL_SOCKET_BAD) && (readfd1 == CURL_SOCKET_BAD) &&
-     (writefd == CURL_SOCKET_BAD)) {
+  if((readfd == CURL_SOCKET_BAD) && (writefd == CURL_SOCKET_BAD)) {
     /* no sockets, wait */
     return curlx_wait_ms(timeout_ms);
   }
@@ -134,14 +131,8 @@ int Curl_socket_check(curl_socket_t readfd0, /* two sockets to read from */
      value indicating a blocking call should be performed. */
 
   num = 0;
-  if(readfd0 != CURL_SOCKET_BAD) {
-    pfd[num].fd = readfd0;
-    pfd[num].events = POLLRDNORM | POLLIN | POLLRDBAND | POLLPRI;
-    pfd[num].revents = 0;
-    num++;
-  }
-  if(readfd1 != CURL_SOCKET_BAD) {
-    pfd[num].fd = readfd1;
+  if(readfd != CURL_SOCKET_BAD) {
+    pfd[num].fd = readfd;
     pfd[num].events = POLLRDNORM | POLLIN | POLLRDBAND | POLLPRI;
     pfd[num].revents = 0;
     num++;
@@ -159,16 +150,9 @@ int Curl_socket_check(curl_socket_t readfd0, /* two sockets to read from */
 
   r = 0;
   num = 0;
-  if(readfd0 != CURL_SOCKET_BAD) {
+  if(readfd != CURL_SOCKET_BAD) {
     if(pfd[num].revents & (POLLRDNORM | POLLIN | POLLERR | POLLHUP))
       r |= CURL_CSELECT_IN;
-    if(pfd[num].revents & (POLLPRI | POLLNVAL))
-      r |= CURL_CSELECT_ERR;
-    num++;
-  }
-  if(readfd1 != CURL_SOCKET_BAD) {
-    if(pfd[num].revents & (POLLRDNORM | POLLIN | POLLERR | POLLHUP))
-      r |= CURL_CSELECT_IN2;
     if(pfd[num].revents & (POLLPRI | POLLNVAL))
       r |= CURL_CSELECT_ERR;
     num++;
@@ -348,9 +332,11 @@ void Curl_pollfds_cleanup(struct curl_pollfds *cpfds)
 {
   DEBUGASSERT(cpfds);
   if(cpfds->allocated_pfds) {
-    curlx_free(cpfds->pfds);
+    curlx_safefree(cpfds->pfds);
+    cpfds->count = 0;
+    cpfds->allocated_pfds = FALSE;
   }
-  memset(cpfds, 0, sizeof(*cpfds));
+  cpfds->n = 0;
 }
 
 static CURLcode cpfds_increase(struct curl_pollfds *cpfds, unsigned int inc)
@@ -385,10 +371,8 @@ static CURLcode cpfds_add_sock(struct curl_pollfds *cpfds,
     }
   }
   /* not folded, add new entry */
-  if(cpfds->n >= cpfds->count) {
-    if(cpfds_increase(cpfds, 100))
-      return CURLE_OUT_OF_MEMORY;
-  }
+  if(cpfds->n >= cpfds->count && cpfds_increase(cpfds, 100))
+    return CURLE_OUT_OF_MEMORY;
   cpfds->pfds[cpfds->n].fd = sock;
   cpfds->pfds[cpfds->n].events = events;
   ++cpfds->n;
@@ -414,10 +398,8 @@ CURLcode Curl_pollfds_add_ps(struct curl_pollfds *cpfds,
       events |= POLLIN;
     if(ps->actions[i] & CURL_POLL_OUT)
       events |= POLLOUT;
-    if(events) {
-      if(cpfds_add_sock(cpfds, ps->sockets[i], events, TRUE))
-        return CURLE_OUT_OF_MEMORY;
-    }
+    if(events && cpfds_add_sock(cpfds, ps->sockets[i], events, TRUE))
+      return CURLE_OUT_OF_MEMORY;
   }
   return CURLE_OK;
 }
@@ -478,19 +460,17 @@ unsigned int Curl_waitfds_add_ps(struct Curl_waitfds *cwfds,
   return need;
 }
 
+/* @unittest 1693 */
 void Curl_pollset_reset(struct easy_pollset *ps)
 {
-  unsigned int i;
-  ps->n = 0;
 #ifdef DEBUGBUILD
   DEBUGASSERT(ps->init == CURL_EASY_POLLSET_MAGIC);
 #endif
-  DEBUGASSERT(ps->count);
-  for(i = 0; i < ps->count; i++)
-    ps->sockets[i] = CURL_SOCKET_BAD;
-  memset(ps->actions, 0, ps->count * sizeof(ps->actions[0]));
+  ps->n = 0;
 }
 
+/* @unittest 1693
+   @unittest 2606 */
 void Curl_pollset_init(struct easy_pollset *ps)
 {
 #ifdef DEBUGBUILD
@@ -511,6 +491,8 @@ struct easy_pollset *Curl_pollset_create(void)
   return ps;
 }
 
+/* @unittest 1693
+   @unittest 2606 */
 void Curl_pollset_cleanup(struct easy_pollset *ps)
 {
 #ifdef DEBUGBUILD
@@ -634,6 +616,23 @@ CURLcode Curl_pollset_set(struct Curl_easy *data,
                              (do_out ? CURL_POLL_OUT : 0),
                              (!do_in ? CURL_POLL_IN : 0) |
                              (!do_out ? CURL_POLL_OUT : 0));
+}
+
+void Curl_pollset_remove(struct easy_pollset *ps, curl_socket_t sock)
+{
+  unsigned int i;
+  for(i = 0; i < ps->n; ++i) {
+    if(ps->sockets[i] == sock) {
+      if((i + 1) < ps->n) {
+        memmove(&ps->sockets[i], &ps->sockets[i + 1],
+                (ps->n - (i + 1)) * sizeof(ps->sockets[0]));
+        memmove(&ps->actions[i], &ps->actions[i + 1],
+                (ps->n - (i + 1)) * sizeof(ps->actions[0]));
+      }
+      --ps->n;
+      return;
+    }
+  }
 }
 
 /*

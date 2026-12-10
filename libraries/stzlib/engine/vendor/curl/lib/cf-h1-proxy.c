@@ -68,16 +68,19 @@ struct h1_tunnel_state {
   } keepon;
   curl_off_t cl; /* size of content to read and ignore */
   h1_tunnel_state tunnel_state;
+  BIT(has_transfer_encoding);
   BIT(chunked_encoding);
   BIT(close_connection);
   BIT(maybe_folded);
   BIT(leading_unfold);
+  BIT(udp_tunnel);
+  BIT(using_proxy_auth);
 };
 
 /* Persistent context for the H1-PROXY filter */
 struct cf_h1_proxy_ctx {
+  struct Curl_peer *peer;
   struct h1_tunnel_state *ts;
-  BIT(udp_tunnel);
 };
 
 static bool tunnel_is_established(struct h1_tunnel_state *ts)
@@ -93,7 +96,7 @@ static bool tunnel_is_failed(struct h1_tunnel_state *ts)
 static bool h1_proxy_is_udp(struct Curl_cfilter *cf)
 {
   struct cf_h1_proxy_ctx *pctx = cf->ctx;
-  return (pctx->udp_tunnel ? TRUE : FALSE);
+  return (bool)(pctx->ts && pctx->ts->udp_tunnel);
 }
 
 static CURLcode tunnel_reinit(struct Curl_cfilter *cf,
@@ -111,6 +114,8 @@ static CURLcode tunnel_reinit(struct Curl_cfilter *cf,
   ts->close_connection = FALSE;
   ts->maybe_folded = FALSE;
   ts->leading_unfold = FALSE;
+  ts->has_transfer_encoding = FALSE;
+  ts->chunked_encoding = FALSE;
   ts->nsent = 0;
   ts->headerlines = 0;
   return CURLE_OK;
@@ -122,8 +127,8 @@ static CURLcode tunnel_init(struct Curl_cfilter *cf,
 {
   struct h1_tunnel_state *ts;
 
-  if(cf->conn->scheme->flags & PROTOPT_NOTCPPROXY) {
-    failf(data, "%s cannot be done over CONNECT", cf->conn->scheme->name);
+  if(CF_CONN(cf)->scheme->flags & PROTOPT_NOTCPPROXY) {
+    failf(data, "%s cannot be done over CONNECT", CF_CONN(cf)->scheme->name);
     return CURLE_UNSUPPORTED_PROTOCOL;
   }
 
@@ -189,10 +194,6 @@ static void h1_tunnel_go_state(struct Curl_cfilter *cf,
     /* restore the protocol pointer */
     data->info.httpcode = 0; /* clear it as it might have been used for the
                                 proxy */
-    /* If a proxy-authorization header was used for the proxy, then we should
-       make sure that it is not accidentally used for the document request
-       after we have connected. Let's thus free and clear it here. */
-    curlx_safefree(data->req.hd_proxy_auth);
     break;
   }
 }
@@ -232,6 +233,7 @@ static CURLcode start_CONNECT(struct Curl_cfilter *cf,
                               struct Curl_easy *data,
                               struct h1_tunnel_state *ts)
 {
+  struct cf_h1_proxy_ctx *pctx = cf->ctx;
   struct httpreq *req = NULL;
   int http_minor;
   CURLcode result;
@@ -241,15 +243,18 @@ static CURLcode start_CONNECT(struct Curl_cfilter *cf,
      and we do not really use the newly cloned URL here then. Free it. */
   curlx_safefree(data->req.newurl);
 
-  result = Curl_http_proxy_create_tunnel_request(&req, cf, data, ts->dest,
-                                                  PROXY_HTTP_V1,
-                                                  h1_proxy_is_udp(cf));
+  result = Curl_http_proxy_create_tunnel_request(&req, cf, data,
+                                                 pctx->peer, ts->dest,
+                                                 PROXY_HTTP_V1,
+                                                 h1_proxy_is_udp(cf));
   if(result)
     goto out;
 
   curlx_dyn_reset(&ts->request_data);
   ts->nsent = 0;
   ts->headerlines = 0;
+  ts->using_proxy_auth =
+    !!Curl_dynhds_get(&req->headers, STRCONST("Proxy-Authorization"));
   http_minor = ts->httpversion % 10;
 
   result = Curl_h1_req_write_head(req, http_minor, &ts->request_data);
@@ -299,90 +304,28 @@ out:
   return result;
 }
 
-static CURLcode on_resp_header_udp(struct Curl_cfilter *cf,
-                                   struct Curl_easy *data,
-                                   struct h1_tunnel_state *ts,
-                                   const char *header)
+static CURLcode on_resp_status(struct Curl_cfilter *cf,
+                               struct Curl_easy *data,
+                               struct h1_tunnel_state *ts,
+                               const char *header)
 {
-  CURLcode result = CURLE_OK;
   struct SingleRequest *k = &data->req;
 
-  if((checkprefix("WWW-Authenticate:", header) && (401 == k->httpcode)) ||
-     (checkprefix("Proxy-authenticate:", header) && (407 == k->httpcode))) {
-
-    bool proxy = (k->httpcode == 407);
-    char *auth = Curl_copy_header_value(header);
-    if(!auth)
-      return CURLE_OUT_OF_MEMORY;
-
-    CURL_TRC_CF(data, cf, "CONNECT-UDP: fwd auth header '%s'", header);
-    result = Curl_http_input_auth(data, proxy, auth);
-
-    curlx_free(auth);
-
-    if(result)
-      return result;
-  }
-  else if(checkprefix("Content-Length:", header)) {
-    if(k->httpcode / 100 == 2 || k->httpcode == 101) {
-      infof(data, "Ignoring Content-Length in CONNECT-UDP %03d response",
-            k->httpcode);
-    }
-    else {
-      const char *p = header + CURL_CSTRLEN("Content-Length:");
-      if(curlx_str_numblanks(&p, &ts->cl)) {
-        failf(data, "Unsupported Content-Length value");
-        return CURLE_WEIRD_SERVER_REPLY;
-      }
-    }
-  }
-  else if(checkprefix("Transfer-Encoding:", header)) {
-    if(k->httpcode / 100 == 2 || k->httpcode == 101) {
-      infof(data, "Ignoring Transfer-Encoding in "
-            "CONNECT-UDP %03d response", k->httpcode);
-    }
-    else if(Curl_compareheader(header,
-                               STRCONST("Transfer-Encoding:"),
-                               STRCONST("chunked"))) {
-      CURL_TRC_CF(data, cf, "CONNECT-UDP Response --> "
-                  "Transfer-Encoding: chunked");
-      ts->chunked_encoding = TRUE;
-      /* reset our chunky engine */
-      Curl_httpchunk_reset(data, &ts->ch, TRUE);
-    }
-  }
-  else if(checkprefix("Capsule-protocol:", header)) {
-    if(Curl_compareheader(header,
-                           STRCONST("Capsule-protocol:"),
-                           STRCONST("?1"))) {
-      CURL_TRC_CF(data, cf, "CONNECT-UDP Response --> Capsule-protocol: ?1");
-    }
-  }
-  else if(Curl_compareheader(header,
-                              STRCONST("Connection:"), STRCONST("close"))) {
-    ts->close_connection = TRUE;
-    CURL_TRC_CF(data, cf, "CONNECT-UDP Response --> Connection: close");
-  }
-  else if(Curl_compareheader(header,
-                             STRCONST("Proxy-Connection:"),
-                             STRCONST("close"))) {
-    ts->close_connection = TRUE;
-    CURL_TRC_CF(data, cf,
-                "CONNECT-UDP Response --> Proxy-Connection: close");
-  }
-  else if(!strncmp(header, "HTTP/1.", 7) &&
-           ((header[7] == '0') || (header[7] == '1')) &&
-           (header[8] == ' ') &&
-           ISDIGIT(header[9]) && ISDIGIT(header[10]) && ISDIGIT(header[11]) &&
-           !ISDIGIT(header[12])) {
+  (void)ts;
+  if(!strncmp(header, "HTTP/1.", 7) &&
+          ((header[7] == '0') || (header[7] == '1')) &&
+          (header[8] == ' ') &&
+          ISDIGIT(header[9]) && ISDIGIT(header[10]) && ISDIGIT(header[11]) &&
+          !ISDIGIT(header[12])) {
     /* store the HTTP code from the proxy */
-    data->info.httpproxycode = k->httpcode =
-      ((header[9] - '0') * 100) +
-      ((header[10] - '0') * 10) +
-      (header[11] - '0');
-    CURL_TRC_CF(data, cf, "CONNECT-UDP Response --> %d", k->httpcode);
+    data->info.httpproxycode = k->httpcode = ((header[9] - '0') * 100) +
+      ((header[10] - '0') * 10) + (header[11] - '0');
+    CURL_TRC_CF(data, cf, "CONNECT%s HTTP status %d",
+                h1_proxy_is_udp(cf) ? "-UDP" : "", k->httpcode);
+    return CURLE_OK;
   }
-  return result;
+  failf(data, "Invalid response header");
+  return CURLE_WEIRD_SERVER_REPLY;
 }
 
 static CURLcode on_resp_header(struct Curl_cfilter *cf,
@@ -392,17 +335,17 @@ static CURLcode on_resp_header(struct Curl_cfilter *cf,
 {
   CURLcode result = CURLE_OK;
   struct SingleRequest *k = &data->req;
-  (void)cf;
+  bool is_udp = h1_proxy_is_udp(cf);
 
-  if((checkprefix("WWW-Authenticate:", header) && (401 == k->httpcode)) ||
-     (checkprefix("Proxy-authenticate:", header) && (407 == k->httpcode))) {
+  if(checkprefix("Proxy-authenticate:", header) && (407 == k->httpcode)) {
 
     bool proxy = (k->httpcode == 407);
     char *auth = Curl_copy_header_value(header);
     if(!auth)
       return CURLE_OUT_OF_MEMORY;
 
-    CURL_TRC_CF(data, cf, "CONNECT: fwd auth header '%s'", header);
+    CURL_TRC_CF(data, cf, "CONNECT%s: fwd auth header '%s'",
+                is_udp ? "-UDP" : "", header);
     result = Curl_http_input_auth(data, proxy, auth);
 
     curlx_free(auth);
@@ -411,14 +354,19 @@ static CURLcode on_resp_header(struct Curl_cfilter *cf,
       return result;
   }
   else if(checkprefix("Content-Length:", header)) {
-    if(k->httpcode / 100 == 2) {
+    if(k->httpcode < 300) {
+      if(k->httpcode < 200) {
+        /* Informational 1xx responses cannot carry a body. RFC 9110 15.2 */
+        failf(data, "Invalid Content-Length: in %03d response", k->httpcode);
+        return CURLE_WEIRD_SERVER_REPLY;
+      }
       /* A client MUST ignore any Content-Length or Transfer-Encoding
          header fields received in a successful response to CONNECT.
          "Successful" described as: 2xx (Successful). RFC 7231 4.3.6 */
-      infof(data, "Ignoring Content-Length in CONNECT %03d response",
-            k->httpcode);
+      infof(data, "Ignoring Content-Length in CONNECT%s %03d response",
+            is_udp ? "-UDP" : "", k->httpcode);
     }
-    else {
+    else if(!ts->has_transfer_encoding) {
       const char *p = header + CURL_CSTRLEN("Content-Length:");
       if(curlx_str_numblanks(&p, &ts->cl)) {
         failf(data, "Unsupported Content-Length value");
@@ -427,37 +375,46 @@ static CURLcode on_resp_header(struct Curl_cfilter *cf,
     }
   }
   else if(Curl_compareheader(header,
-                             STRCONST("Connection:"), STRCONST("close")))
+                             STRCONST("Connection:"), STRCONST("close"))) {
+    CURL_TRC_CF(data, cf, "CONNECT%s Connection: close", is_udp ? "-UDP" : "");
     ts->close_connection = TRUE;
+  }
   else if(checkprefix("Transfer-Encoding:", header)) {
-    if(k->httpcode / 100 == 2) {
+    if(k->httpcode < 300) {
+      if(k->httpcode < 200) {
+        /* Informational 1xx responses cannot carry a body. RFC 9110 15.2 */
+        failf(data, "Invalid Transfer-Encoding: in %03d response",
+              k->httpcode);
+        return CURLE_WEIRD_SERVER_REPLY;
+      }
       /* A client MUST ignore any Content-Length or Transfer-Encoding
          header fields received in a successful response to CONNECT.
          "Successful" described as: 2xx (Successful). RFC 7231 4.3.6 */
       infof(data, "Ignoring Transfer-Encoding in "
-            "CONNECT %03d response", k->httpcode);
+            "CONNECT%s %03d response", is_udp ? "-UDP" : "", k->httpcode);
     }
-    else if(Curl_compareheader(header,
-                               STRCONST("Transfer-Encoding:"),
-                               STRCONST("chunked"))) {
-      infof(data, "CONNECT responded chunked");
-      ts->chunked_encoding = TRUE;
-      /* reset our chunky engine */
-      Curl_httpchunk_reset(data, &ts->ch, TRUE);
+    else {
+      /* Do not use Content-Length to frame a Transfer-Encoding response. */
+      ts->has_transfer_encoding = TRUE;
+      ts->cl = 0;
+      ts->chunked_encoding = Curl_compareheader(header,
+                                                STRCONST("Transfer-Encoding:"),
+                                                STRCONST("chunked"));
+    }
+  }
+  else if(is_udp && checkprefix("Capsule-protocol:", header)) {
+    if(Curl_compareheader(header,
+                           STRCONST("Capsule-protocol:"),
+                           STRCONST("?1"))) {
+      CURL_TRC_CF(data, cf, "CONNECT-UDP Response --> Capsule-protocol: ?1");
     }
   }
   else if(Curl_compareheader(header,
                              STRCONST("Proxy-Connection:"),
-                             STRCONST("close")))
+                             STRCONST("close"))) {
+    CURL_TRC_CF(data, cf, "CONNECT%s Proxy-Connection: close",
+                is_udp ? "-UDP" : "");
     ts->close_connection = TRUE;
-  else if(!strncmp(header, "HTTP/1.", 7) &&
-          ((header[7] == '0') || (header[7] == '1')) &&
-          (header[8] == ' ') &&
-          ISDIGIT(header[9]) && ISDIGIT(header[10]) && ISDIGIT(header[11]) &&
-          !ISDIGIT(header[12])) {
-    /* store the HTTP code from the proxy */
-    data->info.httpproxycode = k->httpcode = ((header[9] - '0') * 100) +
-      ((header[10] - '0') * 10) + (header[11] - '0');
   }
   return result;
 }
@@ -499,8 +456,23 @@ static CURLcode single_header(struct Curl_cfilter *cf,
 
   if(ISNEWLINE(linep[0])) {
     /* end of response-headers from the proxy */
-
-    if((407 == k->httpcode) && !data->state.authproblem) {
+    if(ts->has_transfer_encoding) {
+      if(ts->chunked_encoding) {
+        CURL_TRC_CF(data, cf, "CONNECT response chunked");
+        Curl_httpchunk_reset(data, &ts->ch, TRUE);
+      }
+      else {
+        /* The final transfer coding is not chunked, so the response body
+           ends at connection close. Do not reuse it for an auth retry. */
+        CURL_TRC_CF(data, cf, "CONNECT response close-delimited");
+        ts->close_connection = TRUE;
+      }
+    }
+    if(ts->headerlines == 1) {
+      ts->keepon = KEEPON_DONE;
+      result = CURLE_WEIRD_SERVER_REPLY;
+    }
+    else if((407 == k->httpcode) && !data->state.authproblem) {
       /* If we get a 407 response code with content length
          when we have no auth problem, we must ignore the
          whole response-body */
@@ -529,13 +501,10 @@ static CURLcode single_header(struct Curl_cfilter *cf,
     return result;
   }
 
-  if(h1_proxy_is_udp(cf)) {
-    result = on_resp_header_udp(cf, data, ts, linep);
-  }
-  else {
+  if(ts->headerlines == 1)
+    result = on_resp_status(cf, data, ts, linep);
+  else
     result = on_resp_header(cf, data, ts, linep);
-  }
-
   if(result)
     return result;
 
@@ -550,6 +519,7 @@ static CURLcode recv_CONNECT_resp(struct Curl_cfilter *cf,
 {
   CURLcode result = CURLE_OK;
   int error;
+  size_t taken = 0;
 
 #define SELECT_OK      0
 #define SELECT_ERROR   1
@@ -563,7 +533,15 @@ static CURLcode recv_CONNECT_resp(struct Curl_cfilter *cf,
 
     /* Read one byte at a time to avoid a race condition. Wait at most one
        second before looping to ensure continuous pgrsUpdates. */
-    result = Curl_conn_recv(data, cf->sockindex, &byte, 1, &nread);
+
+    /* Bound the read so other transfers on this multi can run, and ask the
+       multi to run us again right away instead of waiting for the socket. */
+    if(taken >= 16384) {
+      Curl_multi_mark_dirty(data);
+      return CURLE_OK;
+    }
+
+    result = Curl_conn_cf_recv(cf->next, data, &byte, 1, &nread);
     if(result == CURLE_AGAIN)
       /* socket buffer drained, return */
       return CURLE_OK;
@@ -585,7 +563,7 @@ static CURLcode recv_CONNECT_resp(struct Curl_cfilter *cf,
         ts->maybe_folded = FALSE;
       }
       if(data->set.proxyauth && data->state.authproxy.avail &&
-         data->req.hd_proxy_auth) {
+         ts->using_proxy_auth) {
         /* proxy auth was requested and there was proxy auth available,
            then deem this as "mere" proxy disconnect */
         ts->close_connection = TRUE;
@@ -598,6 +576,8 @@ static CURLcode recv_CONNECT_resp(struct Curl_cfilter *cf,
       ts->keepon = KEEPON_DONE;
       break;
     }
+
+    taken += nread;
 
     if(ts->keepon == KEEPON_IGNORE) {
       /* This means we are currently ignoring a response-body */
@@ -696,7 +676,7 @@ static CURLcode H1_CONNECT(struct Curl_cfilter *cf,
                            struct Curl_easy *data,
                            struct h1_tunnel_state *ts)
 {
-  struct connectdata *conn = cf->conn;
+  struct connectdata *conn = CF_CONN(cf);
   CURLcode result;
   bool done;
 
@@ -804,12 +784,8 @@ static CURLcode H1_CONNECT(struct Curl_cfilter *cf,
   /* 2xx response, SUCCESS! */
   /* 101 Switching Protocol for CONNECT-UDP */
   h1_tunnel_go_state(cf, ts, H1_TUNNEL_ESTABLISHED, data);
-  if(h1_proxy_is_udp(cf))
-    infof(data, "CONNECT-UDP tunnel established, response %d",
-                                    data->info.httpproxycode);
-  else
-    infof(data, "CONNECT tunnel established, response %d",
-                                    data->info.httpproxycode);
+  infof(data, "CONNECT%s tunnel established, response %d",
+        h1_proxy_is_udp(cf) ? "-UDP" : "", data->info.httpproxycode);
   result = CURLE_OK;
 
 out:
@@ -849,7 +825,6 @@ static CURLcode cf_h1_proxy_connect(struct Curl_cfilter *cf,
   result = H1_CONNECT(cf, data, ts);
   if(result)
     goto out;
-  curlx_safefree(data->req.hd_proxy_auth);
 
 out:
   *done = (result == CURLE_OK) && tunnel_is_established(pctx->ts);
@@ -875,7 +850,7 @@ static CURLcode cf_h1_proxy_adjust_pollset(struct Curl_cfilter *cf,
   if(!cf->connected) {
     /* If we are not connected, but the filter "below" is
      * and not waiting on something, we are tunneling. */
-    curl_socket_t sock = Curl_conn_cf_get_socket(cf, data);
+    curl_socket_t sock = cf->chain->sock;
     if(ts) {
       /* when we have sent a CONNECT to a proxy, we should rather either
          wait for the socket to become readable to be able to get the
@@ -905,9 +880,14 @@ static bool cf_h1_proxy_data_pending(struct Curl_cfilter *cf,
 static void cf_h1_proxy_destroy(struct Curl_cfilter *cf,
                                 struct Curl_easy *data)
 {
+  struct cf_h1_proxy_ctx *pctx = cf->ctx;
+
   CURL_TRC_CF(data, cf, "destroy");
-  cf_tunnel_free(cf, data);
-  curlx_safefree(cf->ctx);
+  if(pctx) {
+    cf_tunnel_free(cf, data);
+    Curl_peer_unlink(&pctx->peer);
+    curlx_safefree(cf->ctx);
+  }
 }
 
 static CURLcode cf_h1_proxy_query(struct Curl_cfilter *cf,
@@ -956,6 +936,7 @@ struct Curl_cftype Curl_cft_h1_proxy = {
 
 CURLcode Curl_cf_h1_proxy_insert_after(struct Curl_cfilter *cf_at,
                                        struct Curl_easy *data,
+                                       struct Curl_peer *peer,
                                        struct Curl_peer *dest,
                                        int httpversion,
                                        bool udp_tunnel)
@@ -977,6 +958,7 @@ CURLcode Curl_cf_h1_proxy_insert_after(struct Curl_cfilter *cf_at,
     goto out;
   }
   Curl_peer_link(&ts->dest, dest);
+  ts->udp_tunnel = udp_tunnel;
   ts->httpversion = httpversion;
   curlx_dyn_init(&ts->rcvbuf, DYN_PROXY_CONNECT_HEADERS);
   curlx_dyn_init(&ts->request_data, DYN_HTTP_REQUEST);
@@ -987,10 +969,11 @@ CURLcode Curl_cf_h1_proxy_insert_after(struct Curl_cfilter *cf_at,
     result = CURLE_OUT_OF_MEMORY;
     goto out;
   }
-  pctx->udp_tunnel = udp_tunnel;
+  Curl_peer_link(&pctx->peer, peer);
   pctx->ts = ts;
   result = Curl_cf_create(&cf, &Curl_cft_h1_proxy, pctx);
   if(result) {
+    Curl_peer_unlink(&pctx->peer);
     curlx_free(pctx);
     goto out;
   }

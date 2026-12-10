@@ -103,7 +103,6 @@ typedef enum {
 struct imap_conn {
   struct pingpong pp;
   struct SASL sasl;           /* SASL-related parameters */
-  struct dynbuf dyn;          /* for the IMAP commands */
   char *mailbox;              /* The last selected mailbox */
   imapstate state;            /* Always use imap.c:state() to change state! */
   unsigned int mb_uidvalidity; /* UIDVALIDITY parsed from select response */
@@ -155,12 +154,13 @@ struct ulbits {
  */
 static CURLcode imap_sendf(struct Curl_easy *data,
                            struct imap_conn *imapc,
-                           const char *fmt, ...) CURL_PRINTF(3, 0);
+                           const char *fmt, ...) CURL_PRINTF(3, 4);
 static CURLcode imap_sendf(struct Curl_easy *data,
                            struct imap_conn *imapc,
                            const char *fmt, ...)
 {
   CURLcode result = CURLE_OK;
+  va_list ap;
 
   DEBUGASSERT(fmt);
 
@@ -169,24 +169,9 @@ static CURLcode imap_sendf(struct Curl_easy *data,
                  'A' + curlx_sltosi((long)(data->conn->connection_id % 26)),
                  ++imapc->cmdid);
 
-  /* start with a blank buffer */
-  curlx_dyn_reset(&imapc->dyn);
-
-  /* append tag + space + fmt */
-  result = curlx_dyn_addf(&imapc->dyn, "%s %s", imapc->resptag, fmt);
-  if(!result) {
-    va_list ap;
-    va_start(ap, fmt);
-#ifdef __clang__
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wformat-nonliteral"
-#endif
-    result = Curl_pp_vsendf(data, &imapc->pp, curlx_dyn_ptr(&imapc->dyn), ap);
-#ifdef __clang__
-#pragma clang diagnostic pop
-#endif
-    va_end(ap);
-  }
+  va_start(ap, fmt);
+  result = Curl_pp_vsendf(data, &imapc->pp, imapc->resptag, fmt, ap);
+  va_end(ap);
   return result;
 }
 
@@ -412,6 +397,17 @@ static bool imap_endofresp(struct Curl_easy *data, struct connectdata *conn,
     return TRUE;
   }
 
+  if(imapc->state == IMAP_FETCH_FINAL && imap_find_literal(line, len)) {
+    /* FETCH_FINAL only waits for the tagged completion of the command. A
+       literal marker here means the server sent more response data (e.g.
+       another literal of a multi-section FETCH) than the transfer consumed.
+       Fail visibly instead of silently dropping the rest. */
+    failf(data, "Multiple literals in FETCH response, "
+          "only the first can be downloaded");
+    *resp = -1;
+    return TRUE;
+  }
+
   return FALSE; /* Nothing for us */
 }
 
@@ -553,9 +549,9 @@ static CURLcode imap_perform_upgrade_tls(struct Curl_easy *data,
   CURLcode result;
   bool ssldone = FALSE;
 
-  if(!Curl_conn_is_ssl(conn, FIRSTSOCKET)) {
+  if(!Curl_conn_is_ssl(conn)) {
     result = Curl_ssl_cfilter_add(
-      data, Curl_conn_get_origin(conn, FIRSTSOCKET), conn, FIRSTSOCKET);
+      data, Curl_conn_get_origin(conn), &conn->chain);
     if(result)
       goto out;
     /* Change the connection handler */
@@ -563,7 +559,7 @@ static CURLcode imap_perform_upgrade_tls(struct Curl_easy *data,
   }
 
   DEBUGASSERT(!imapc->ssldone);
-  result = Curl_conn_connect(data, FIRSTSOCKET, FALSE, &ssldone);
+  result = Curl_conn_connect(data, FALSE, &ssldone);
   DEBUGF(infof(data, "imap_perform_upgrade_tls, connect -> %d, %d",
                (int)result, ssldone));
   if(!result && ssldone) {
@@ -867,21 +863,18 @@ static CURLcode imap_perform_append(struct Curl_easy *data,
 #ifndef CURL_DISABLE_MIME
   /* Prepare the mime data if some. */
   if(IS_MIME_POST(data)) {
-    curl_mimepart *postp = data->set.mimepostp;
+    curl_mimepart *postp = data->set.a.mimepostp;
 
     /* Use the whole structure as data. */
     postp->flags &= ~(unsigned int)MIME_BODY_ONLY;
 
     /* Add external headers and mime version. */
-    curl_mime_headers(postp, data->set.headers, 0);
-    result = Curl_mime_prepare_headers(data, postp, NULL,
-                                       NULL, MIMESTRATEGY_MAIL);
-
+    result = Curl_mime_frzn_headers(postp, data->set.a.headers);
     if(!result)
-      if(!Curl_checkheaders(data, STRCONST("Mime-Version")))
-        result = Curl_mime_add_header(&postp->curlheaders,
-                                      "Mime-Version: 1.0");
-
+      result = Curl_mime_prepare_headers(data, postp, NULL,
+                                         NULL, MIMESTRATEGY_MAIL);
+    if(!result && !Curl_checkheaders(data, STRCONST("Mime-Version")))
+      result = Curl_mime_add_header(&postp->curlheaders, "Mime-Version: 1.0");
     if(!result)
       result = Curl_creader_set_mime(data, postp);
     if(result)
@@ -931,12 +924,11 @@ static CURLcode imap_perform_append(struct Curl_easy *data,
     }
 
     for(i = 0; ulflag[i].bit; i++) {
-      if(data->set.upload_flags & ulflag[i].bit) {
-        if((curlx_dyn_len(&flags) > 2 && curlx_dyn_add(&flags, " ")) ||
-           curlx_dyn_add(&flags, "\\") ||
-           curlx_dyn_add(&flags, ulflag[i].flag))
-          goto cleanup;
-      }
+      if(data->set.upload_flags & ulflag[i].bit &&
+         ((curlx_dyn_len(&flags) > 2 && curlx_dyn_add(&flags, " ")) ||
+          curlx_dyn_add(&flags, "\\") ||
+          curlx_dyn_add(&flags, ulflag[i].flag)))
+        goto cleanup;
     }
 
     if(curlx_dyn_add(&flags, ")"))
@@ -1082,7 +1074,7 @@ static CURLcode imap_state_capability_resp(struct Curl_easy *data,
       line += wordlen;
     }
   }
-  else if(data->set.use_ssl && !Curl_conn_is_ssl(data->conn, FIRSTSOCKET)) {
+  else if(data->set.use_ssl && !Curl_conn_is_ssl(data->conn)) {
     /* PREAUTH is not compatible with STARTTLS. */
     if(imapcode == IMAP_RESP_OK && imapc->tls_supported && !imapc->preauth) {
       /* Switch to TLS connection now */
@@ -1210,11 +1202,10 @@ static bool is_custom_fetch_listing(struct IMAP *imap)
     const char *p = imap->custom_params;
     return is_custom_fetch_listing_match(p);
   }
-  else if(curl_strequal(imap->custom, "UID") && imap->custom_params) {
-    if(curl_strnequal(imap->custom_params, " FETCH ", 7)) {
-      const char *p = imap->custom_params + 6;
-      return is_custom_fetch_listing_match(p);
-    }
+  else if(curl_strequal(imap->custom, "UID") && imap->custom_params &&
+          curl_strnequal(imap->custom_params, " FETCH ", 7)) {
+    const char *p = imap->custom_params + 6;
+    return is_custom_fetch_listing_match(p);
   }
   return FALSE;
 }
@@ -1276,7 +1267,7 @@ static CURLcode imap_state_listsearch_resp(struct Curl_easy *data,
           pp->nfinal = 0; /* done */
 
           /* Limit chunk to the literal size */
-          if(chunk > (size_t)size)
+          if((curl_off_t)chunk > size)
             chunk = (size_t)size;
 
           if(chunk) {
@@ -1293,6 +1284,16 @@ static CURLcode imap_state_listsearch_resp(struct Curl_easy *data,
             /* Keep the data after the literal body */
             pp->overflow = after_header - chunk;
             curlx_dyn_tail(&pp->recvbuf, pp->overflow);
+
+            if(imap_find_literal(curlx_dyn_ptr(&pp->recvbuf), pp->overflow)) {
+              /* The buffered remainder contains another literal, meaning
+                 this FETCH response carries more body sections than the
+                 single transfer set up above can deliver. Fail visibly
+                 instead of silently dropping the rest. */
+              failf(data, "Multiple literals in FETCH response, "
+                    "only the first can be downloaded");
+              return CURLE_WEIRD_SERVER_REPLY;
+            }
           }
           else {
             pp->overflow = 0;
@@ -1322,7 +1323,7 @@ static CURLcode imap_state_listsearch_resp(struct Curl_easy *data,
              maxdownload and transfer size include both header line and
              literal body */
           data->req.maxdownload = size;
-          Curl_xfer_setup_recv(data, FIRSTSOCKET, size);
+          Curl_xfer_setup_recv(data, size);
         }
         /* End of DO phase */
         imap_state(data, imapc, IMAP_STOP);
@@ -1444,7 +1445,7 @@ static CURLcode imap_state_fetch_resp(struct Curl_easy *data,
       curlx_dyn_tail(&pp->recvbuf, chunk);
       pp->nfinal = 0; /* done */
 
-      if(chunk > (size_t)size)
+      if((curl_off_t)chunk > size)
         /* The conversion from curl_off_t to size_t is always fine here */
         chunk = (size_t)size;
 
@@ -1480,7 +1481,7 @@ static CURLcode imap_state_fetch_resp(struct Curl_easy *data,
     else {
       /* IMAP download */
       data->req.maxdownload = size;
-      Curl_xfer_setup_recv(data, FIRSTSOCKET, size);
+      Curl_xfer_setup_recv(data, size);
     }
   }
   else {
@@ -1531,7 +1532,7 @@ static CURLcode imap_state_append_resp(struct Curl_easy *data,
     Curl_pgrsSetUploadSize(data, data->state.infilesize);
 
     /* IMAP upload */
-    Curl_xfer_setup_send(data, FIRSTSOCKET);
+    Curl_xfer_setup_send(data);
 
     /* End of DO phase */
     imap_state(data, imapc, IMAP_STOP);
@@ -1586,7 +1587,7 @@ upgrade_tls:
 
   do {
     /* Read the response from the server */
-    result = Curl_pp_readresp(data, FIRSTSOCKET, pp, &imapcode, &nread);
+    result = Curl_pp_readresp(data, pp, &imapcode, &nread);
     if(result)
       return result;
 
@@ -1673,20 +1674,19 @@ static CURLcode imap_multi_statemach(struct Curl_easy *data, bool *done)
   *done = FALSE;
   if(!imapc)
     return CURLE_FAILED_INIT;
-  result = Curl_pp_statemach(data, &imapc->pp, FALSE, FALSE);
+  result = Curl_pp_statemach(data, &imapc->pp, FALSE);
   *done = (imapc->state == IMAP_STOP);
 
   return result;
 }
 
 static CURLcode imap_block_statemach(struct Curl_easy *data,
-                                     struct imap_conn *imapc,
-                                     bool disconnecting)
+                                     struct imap_conn *imapc)
 {
   CURLcode result = CURLE_OK;
 
   while(imapc->state != IMAP_STOP && !result)
-    result = Curl_pp_statemach(data, &imapc->pp, TRUE, disconnecting);
+    result = Curl_pp_statemach(data, &imapc->pp, TRUE);
 
   return result;
 }
@@ -2007,15 +2007,13 @@ static CURLcode imap_done(struct Curl_easy *data, CURLcode status,
   struct imap_conn *imapc = Curl_conn_meta_get(conn, CURL_META_IMAP_CONN);
   struct IMAP *imap = Curl_meta_get(data, CURL_META_IMAP_EASY);
 
-  (void)premature;
-
   if(!imapc)
     return CURLE_FAILED_INIT;
   if(!imap)
     return CURLE_OK;
 
-  if(status) {
-    CURL_TRC_M(data, "IMAP done with bad status");
+  if(status || premature) {
+    CURL_TRC_M(data, "IMAP done, not finalizing transfer");
     connclose(conn); /* marked for closure */
     result = status;         /* use the already set error code */
   }
@@ -2038,7 +2036,7 @@ static CURLcode imap_done(struct Curl_easy *data, CURLcode status,
 
     /* Run the state-machine */
     if(!result)
-      result = imap_block_statemach(data, imapc, FALSE);
+      result = imap_block_statemach(data, imapc);
   }
 
   imap_easy_reset(imap);
@@ -2076,7 +2074,9 @@ static CURLcode imap_perform(struct Curl_easy *data, bool *connected,
   /* Determine if the requested mailbox (with the same UIDVALIDITY if set)
      has already been selected on this connection */
   if(imap->mailbox && imapc->mailbox &&
-     curl_strequal(imap->mailbox, imapc->mailbox) &&
+     (!strcmp(imap->mailbox, imapc->mailbox) ||
+      (curl_strequal(imap->mailbox, "INBOX") &&
+       curl_strequal(imapc->mailbox, "INBOX"))) &&
      (!imap->uidvalidity_set || !imapc->mb_uidvalidity_set ||
       (imap->uidvalidity == imapc->mb_uidvalidity)))
     selected = TRUE;
@@ -2108,7 +2108,7 @@ static CURLcode imap_perform(struct Curl_easy *data, bool *connected,
   /* Run the state-machine */
   result = imap_multi_statemach(data, dophase_done);
 
-  *connected = Curl_conn_is_connected(conn, FIRSTSOCKET);
+  *connected = Curl_conn_is_connected(conn);
 
   if(*dophase_done)
     DEBUGF(infof(data, "DO phase is complete"));
@@ -2206,17 +2206,16 @@ static CURLcode imap_disconnect(struct Curl_easy *data,
 {
   struct imap_conn *imapc = Curl_conn_meta_get(conn, CURL_META_IMAP_CONN);
 
-  if(imapc) {
-    /* We cannot send quit unconditionally. If this connection is stale or
-       bad in any way (pingpong has pending data to send),
-       sending quit and waiting around here will make the
-       disconnect wait in vain and cause more problems than we need to. */
-    if(!dead_connection && conn->bits.protoconnstart &&
-       !Curl_pp_needs_flush(data, &imapc->pp)) {
-      if(!imap_perform_logout(data, imapc))
-        (void)imap_block_statemach(data, imapc, TRUE); /* ignore errors */
-    }
-  }
+  if(imapc &&
+     /* We cannot send quit unconditionally. If this connection is stale or
+        bad in any way (pingpong has pending data to send),
+        sending quit and waiting around here will make the
+        disconnect wait in vain and cause more problems than we need to. */
+     !dead_connection && conn->bits.protoconnstart &&
+     !Curl_pp_needs_flush(data, &imapc->pp) &&
+     !imap_perform_logout(data, imapc))
+    (void)imap_block_statemach(data, imapc); /* ignore errors */
+
   return CURLE_OK;
 }
 
@@ -2241,7 +2240,7 @@ static CURLcode imap_doing(struct Curl_easy *data, bool *dophase_done)
   return result;
 }
 
-static void imap_easy_dtor(void *key, size_t klen, void *entry)
+static void imap_easy_dtor(const void *key, size_t klen, void *entry)
 {
   struct IMAP *imap = entry;
   (void)key;
@@ -2250,13 +2249,12 @@ static void imap_easy_dtor(void *key, size_t klen, void *entry)
   curlx_free(imap);
 }
 
-static void imap_conn_dtor(void *key, size_t klen, void *entry)
+static void imap_conn_dtor(const void *key, size_t klen, void *entry)
 {
   struct imap_conn *imapc = entry;
   (void)key;
   (void)klen;
   Curl_pp_disconnect(&imapc->pp);
-  curlx_dyn_free(&imapc->dyn);
   curlx_safefree(imapc->mailbox);
   curlx_free(imapc);
 }
@@ -2293,7 +2291,6 @@ static CURLcode imap_setup_connection(struct Curl_easy *data,
   imapc->preftype = IMAP_TYPE_ANY;
   Curl_sasl_init(&imapc->sasl, data, &saslimap);
 
-  curlx_dyn_init(&imapc->dyn, DYN_IMAP_CMD);
   Curl_pp_init(pp, Curl_pgrs_now(data));
 
   if(Curl_conn_meta_set(conn, CURL_META_IMAP_CONN, imapc, imap_conn_dtor))
@@ -2312,6 +2309,7 @@ static CURLcode imap_setup_connection(struct Curl_easy *data,
  */
 const struct Curl_protocol Curl_protocol_imap = {
   imap_setup_connection,            /* setup_connection */
+  ZERO_NULL,                        /* setup_filters */
   imap_do,                          /* do_it */
   imap_done,                        /* done */
   ZERO_NULL,                        /* do_more */

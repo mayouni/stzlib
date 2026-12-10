@@ -46,7 +46,7 @@
 #include <libpsl.h>
 #endif
 
-#ifdef HAVE_LIBZ
+#ifdef CURL_HAVE_ZLIB
 #include <zlib.h>
 #endif
 
@@ -146,7 +146,7 @@ char *curl_version(void)
 #ifdef USE_SSL
   char ssl_version[200];
 #endif
-#ifdef HAVE_LIBZ
+#ifdef CURL_HAVE_ZLIB
   char z_version[30];
 #endif
 #ifdef HAVE_BROTLI
@@ -186,8 +186,9 @@ char *curl_version(void)
   int j;
 
 #ifdef DEBUGBUILD
-  /* Override version string when environment variable CURL_VERSION is set */
-  const char *debugversion = getenv("CURL_VERSION");
+  /* Override version string when environment variable CURL_DEBUG_VERSION is
+     set */
+  const char *debugversion = getenv("CURL_DEBUG_VERSION");
   if(debugversion) {
     curl_msnprintf(out, sizeof(out), "%s", debugversion);
     return out;
@@ -199,7 +200,7 @@ char *curl_version(void)
   Curl_ssl_version(ssl_version, sizeof(ssl_version));
   src[i++] = ssl_version;
 #endif
-#ifdef HAVE_LIBZ
+#ifdef CURL_HAVE_ZLIB
   curl_msnprintf(z_version, sizeof(z_version), "zlib/%s", zlibVersion());
   src[i++] = z_version;
 #endif
@@ -345,12 +346,6 @@ static const char * const supported_protocols[] = {
   "scp",
   "sftp",
 #endif
-#if defined(CURL_ENABLE_SMB) && defined(USE_CURL_NTLM_CORE)
-  "smb",
-#  ifdef USE_SSL
-  "smbs",
-#  endif
-#endif
 #ifndef CURL_DISABLE_SMTP
   "smtp",
 #endif
@@ -487,15 +482,13 @@ static const struct feat features_table[] = {
 #if (SIZEOF_CURL_OFF_T > 4) && ((SIZEOF_OFF_T > 4) || defined(_WIN32))
   FEATURE("Largefile",   NULL,                CURL_VERSION_LARGEFILE),
 #endif
-#ifdef HAVE_LIBZ
+#ifdef CURL_HAVE_ZLIB
   FEATURE("libz",        NULL,                CURL_VERSION_LIBZ),
 #endif
 #ifdef CURL_WITH_MULTI_SSL
   FEATURE("MultiSSL",    NULL,                CURL_VERSION_MULTI_SSL),
 #endif
-#ifdef USE_NTLM
-  FEATURE("NTLM",        NULL,                CURL_VERSION_NTLM),
-#endif
+  /* NTLM is not supported anymore */
 #ifdef USE_PROXY_HTTP3
   FEATURE("proxy-HTTP3", NULL,                0),
 #endif
@@ -606,7 +599,7 @@ curl_version_info_data *curl_version_info(CURLversion stamp)
   version_info.ssl_version = ssl_buffer;
 #endif
 
-#ifdef HAVE_LIBZ
+#ifdef CURL_HAVE_ZLIB
   version_info.libz_version = zlibVersion();
   /* libz left NULL if non-existing */
 #endif

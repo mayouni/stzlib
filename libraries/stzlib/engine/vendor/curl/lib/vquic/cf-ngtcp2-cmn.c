@@ -49,7 +49,7 @@
 
 #include "urldata.h"
 #include "url.h"
-#include "uint-hash.h"
+#include "u32_ptrset.h"
 #include "curl_trc.h"
 #include "rand.h"
 #include "multiif.h"
@@ -57,7 +57,7 @@
 #include "cf-socket.h"
 #include "connect.h"
 #include "progress.h"
-#include "curlx/fopen.h"
+#include "curlx/win32-fopen.h"
 #include "curlx/dynbuf.h"
 #include "http1.h"
 #include "select.h"
@@ -90,7 +90,7 @@ void Curl_cf_ngtcp2_h3_stream_ctx_free(struct h3_stream_ctx *stream)
   curlx_free(stream);
 }
 
-static void h3_stream_hash_free(unsigned int id, void *stream)
+static void h3_stream_set_free(uint32_t id, void *stream)
 {
   (void)id;
   DEBUGASSERT(stream);
@@ -118,7 +118,7 @@ void Curl_cf_ngtcp2_h3_err_set(struct Curl_cfilter *cf,
 CURLcode Curl_cf_ngtcp2_ctx_init(struct cf_ngtcp2_ctx *ctx,
                                  struct Curl_peer *origin,
                                  struct Curl_peer *peer,
-                                 struct ssl_primary_config *sslc,
+                                 struct ssl_filter_config *sslc,
                                  cf_ngtcp2_init_h3_conn *init_h3_conn_cb)
 {
   DEBUGASSERT(!ctx->initialized);
@@ -129,7 +129,7 @@ CURLcode Curl_cf_ngtcp2_ctx_init(struct cf_ngtcp2_ctx *ctx,
   Curl_bufcp_init(&ctx->stream_bufcp, H3_STREAM_CHUNK_SIZE,
                   H3_STREAM_POOL_SPARES);
   curlx_dyn_init(&ctx->scratch, CURL_MAX_HTTP_HEADER);
-  Curl_uint32_hash_init(&ctx->streams, 63, h3_stream_hash_free);
+  Curl_u32_ptrset_init(&ctx->streams, h3_stream_set_free);
   ctx->init_h3_conn_cb = init_h3_conn_cb;
   ctx->initialized = TRUE;
   return Curl_vquic_tls_peer_init(origin, peer, sslc, &ctx->ssl_peer);
@@ -138,26 +138,61 @@ CURLcode Curl_cf_ngtcp2_ctx_init(struct cf_ngtcp2_ctx *ctx,
 void Curl_cf_ngtcp2_ctx_cleanup(struct cf_ngtcp2_ctx *ctx)
 {
   if(ctx && ctx->initialized) {
-    Curl_vquic_tls_cleanup(&ctx->tls);
-    Curl_vquic_ctx_free(&ctx->q);
-    Curl_bufcp_free(&ctx->stream_bufcp);
-    curlx_dyn_free(&ctx->scratch);
-    Curl_uint32_hash_destroy(&ctx->streams);
-    Curl_ssl_peer_cleanup(&ctx->ssl_peer);
-    curlx_safefree(ctx->tunnel_inbuf);
-    ctx->tunnel_inbuf_len = 0;
     if(ctx->qlogfd != -1) {
       curlx_close(ctx->qlogfd);
       ctx->qlogfd = -1;
     }
+    /* Cleanup TLS instances first as ngtcp2 objects
+     * might be registered there. */
+    Curl_vquic_tls_cleanup(&ctx->tls);
+    Curl_vquic_ctx_free(&ctx->q);
+    if(ctx->h3conn) {
+      nghttp3_conn_del(ctx->h3conn);
+      ctx->h3conn = NULL;
+    }
+    Curl_ngtcp2_conn_del(&ctx->qconn);
+#ifdef OPENSSL_QUIC_API2
+    if(ctx->ossl_ctx) {
+      ngtcp2_crypto_ossl_ctx_del(ctx->ossl_ctx);
+      ctx->ossl_ctx = NULL;
+    }
+#endif
+    Curl_bufcp_free(&ctx->stream_bufcp);
+    curlx_dyn_free(&ctx->scratch);
+    Curl_u32_ptrset_clear(&ctx->streams);
+    Curl_ssl_peer_cleanup(&ctx->ssl_peer);
+    curlx_safefree(ctx->tunnel_inbuf);
+    ctx->tunnel_inbuf_len = 0;
   }
+}
+
+struct Curl_easy *Curl_cf_ngtcp2_get_xfer(struct Curl_cfilter *cf,
+                                          void *stream_user_data,
+                                          struct h3_stream_ctx **pstream)
+{
+  struct h3_stream_ctx *stream = stream_user_data;
+
+  if(pstream)
+    *pstream = stream;
+  if(stream && (stream->mid != UINT32_MAX)) {
+    struct Curl_easy *data, *call_data = CF_DATA_CURRENT(cf);
+    if(!call_data || !call_data->multi) {
+      DEBUGASSERT(0);
+      return NULL;
+    }
+    data = Curl_multi_get_easy(call_data->multi, stream->mid);
+    if(data && (data->id == stream->xfer_id))
+      return data;
+    DEBUGASSERT(0);
+  }
+  return NULL;
 }
 
 static ngtcp2_conn *get_conn(ngtcp2_crypto_conn_ref *conn_ref)
 {
   struct Curl_cfilter *cf = conn_ref->user_data;
   struct cf_ngtcp2_ctx *ctx = cf->ctx;
-  return ctx->qconn;
+  return Curl_ngtcp2_conn(&ctx->qconn);
 }
 
 #ifdef DEBUG_NGTCP2
@@ -172,6 +207,23 @@ static void quic_printf(void *user_data, const char *fmt, ...)
 }
 #endif
 
+static int qlog_write_all(int fd, const void *data, size_t datalen)
+{
+  const unsigned char *p = data;
+  while(datalen) {
+    ssize_t rc = write(fd, p, datalen);
+    /* File writes use errno, not the socket error code. */
+    /* !checksrc! disable ERRNOVAR 1 */
+    if(rc < 0 && errno == EINTR)
+      continue;
+    if(rc <= 0)
+      return FALSE;
+    p += rc;
+    datalen -= (size_t)rc;
+  }
+  return TRUE;
+}
+
 static void qlog_callback(void *user_data, uint32_t flags,
                           const void *data, size_t datalen)
 {
@@ -179,9 +231,8 @@ static void qlog_callback(void *user_data, uint32_t flags,
   struct cf_ngtcp2_ctx *ctx = cf->ctx;
   (void)flags;
   if(ctx->qlogfd != -1) {
-    ssize_t rc = write(ctx->qlogfd, data, datalen);
-    if(rc == -1) {
-      /* on write error, stop further write attempts */
+    if(!qlog_write_all(ctx->qlogfd, data, datalen)) {
+      /* on write failure, stop further write attempts */
       curlx_close(ctx->qlogfd);
       ctx->qlogfd = -1;
     }
@@ -214,12 +265,15 @@ static void quic_settings(struct cf_ngtcp2_ctx *ctx,
   s->glitch_ratelim_burst = 1000 * 10;
   s->glitch_ratelim_rate = 33 * 10;
 #endif
+  /* We do not allow the server to open bidi streams to us */
+  t->initial_max_streams_bidi = 0;
+  t->initial_max_stream_data_bidi_remote = 0;
+  /* remote uni streams have a limit which is 3 for HTTP/3 */
+  t->initial_max_streams_uni = QUIC_UNI_STREAM_MAX;
+  t->initial_max_stream_data_uni = QUIC_UNI_STREAM_WIN_SIZE;
+  /* Initial windows sizes for stream we open */
   t->initial_max_data = s->max_window;
   t->initial_max_stream_data_bidi_local = H3_STREAM_WINDOW_SIZE_INITIAL;
-  t->initial_max_stream_data_bidi_remote = H3_STREAM_WINDOW_SIZE_INITIAL;
-  t->initial_max_stream_data_uni = t->initial_max_data;
-  t->initial_max_streams_bidi = QUIC_MAX_STREAMS;
-  t->initial_max_streams_uni = QUIC_MAX_STREAMS;
   t->max_idle_timeout = 0; /* no idle timeout from our side */
   if(ctx->qlogfd != -1) {
     s->qlog_write = qlog_callback;
@@ -256,7 +310,7 @@ static int cb_ngtcp2_handshake_completed(ngtcp2_conn *tconn, void *user_data)
 #ifdef CURLVERBOSE
   if(Curl_trc_is_verbose(data)) {
     const ngtcp2_transport_params *rp;
-    rp = ngtcp2_conn_get_remote_transport_params(ctx->qconn);
+    rp = Curl_ngtcp2_conn_get_remote_transport_params(&ctx->qconn);
     CURL_TRC_CF(data, cf, "handshake complete after %" FMT_TIMEDIFF_T
                 "ms, remote transport[max_udp_payload=%" PRIu64
                 ", initial_max_data=%" PRIu64 "]",
@@ -281,26 +335,28 @@ static int cb_ngtcp2_handshake_completed(ngtcp2_conn *tconn, void *user_data)
 
 #if NGTCP2_VERSION_NUM >= 0x011700
     ctx->earlydata_accepted =
-      !ngtcp2_conn_get_tls_early_data_rejected2(ctx->qconn);
+      !Curl_ngtcp2_conn_get_tls_early_data_rejected2(&ctx->qconn);
 #else /* older NGTCP2 */
+    {
 #if defined(USE_OPENSSL) && defined(HAVE_OPENSSL_EARLYDATA)
-    int ossl_early_status = SSL_get_early_data_status(ctx->tls.ossl.ssl);
-    if(ossl_early_status == SSL_EARLY_DATA_NOT_SENT)
-      CURL_TRC_CF(data, cf, "OpenSSL did not send early data");
-    ctx->earlydata_accepted = (ossl_early_status == SSL_EARLY_DATA_ACCEPTED);
+      int ossl_early_status = SSL_get_early_data_status(ctx->tls.ossl.ssl);
+      if(ossl_early_status == SSL_EARLY_DATA_NOT_SENT)
+        CURL_TRC_CF(data, cf, "OpenSSL did not send early data");
+      ctx->earlydata_accepted = (ossl_early_status == SSL_EARLY_DATA_ACCEPTED);
 #elif defined(USE_GNUTLS)
-    int flags = gnutls_session_get_flags(ctx->tls.gtls.session);
-    ctx->earlydata_accepted = !!(flags & GNUTLS_SFLAGS_EARLY_DATA);
+      int flags = gnutls_session_get_flags(ctx->tls.gtls.session);
+      ctx->earlydata_accepted = !!(flags & GNUTLS_SFLAGS_EARLY_DATA);
 #elif defined(USE_WOLFSSL)
 #ifdef WOLFSSL_EARLY_DATA
-    ctx->earlydata_accepted =
-      (wolfSSL_get_early_data_status(ctx->tls.wssl.ssl) !=
-       WOLFSSL_EARLY_DATA_REJECTED);
+      ctx->earlydata_accepted =
+        (wolfSSL_get_early_data_status(ctx->tls.wssl.ssl) !=
+         WOLFSSL_EARLY_DATA_REJECTED);
 #else
-    DEBUGASSERT(0); /* should not come here if ED is disabled. */
-    ctx->earlydata_accepted = FALSE;
+      DEBUGASSERT(0); /* should not come here if ED is disabled. */
+      ctx->earlydata_accepted = FALSE;
 #endif /* WOLFSSL_EARLY_DATA */
 #endif /* OPENSSL or GNUTLS or WOLFSSL */
+    }
 #endif /* older NGTCP2 */
     CURL_TRC_CF(data, cf, "server did%s accept %zu bytes of early data",
                 ctx->earlydata_accepted ? "" : " not", ctx->earlydata_skip);
@@ -321,10 +377,12 @@ static int cb_recv_stream_data(ngtcp2_conn *tconn, uint32_t flags,
   nghttp3_ssize rc;
   uint64_t nconsumed;
   int fin = (flags & NGTCP2_STREAM_DATA_FLAG_FIN) ? 1 : 0;
-  struct Curl_easy *data = stream_user_data;
-  struct h3_stream_ctx *stream = H3_STREAM_CTX(ctx, data);
-  (void)offset;
+  struct h3_stream_ctx *stream;
+  struct Curl_easy *data =
+    Curl_cf_ngtcp2_get_xfer(cf, stream_user_data, &stream);
 
+  (void)tconn;
+  (void)offset;
   rc = nghttp3_conn_read_stream(ctx->h3conn, stream_id, buf, buflen, fin);
   if(rc < 0) {
     if(data && stream) {
@@ -339,8 +397,9 @@ static int cb_recv_stream_data(ngtcp2_conn *tconn, uint32_t flags,
     /* number of bytes inside buflen which consists of framing overhead
      * including QPACK HEADERS. In other words, it does not consume payload of
      * DATA frame. */
-    ngtcp2_conn_extend_max_stream_offset(tconn, stream_id, nconsumed);
-    ngtcp2_conn_extend_max_offset(tconn, nconsumed);
+    Curl_ngtcp2_conn_extend_max_stream_offset(&ctx->qconn, stream_id,
+                                              nconsumed);
+    Curl_ngtcp2_conn_extend_max_offset(&ctx->qconn, nconsumed);
     if(stream) {
       stream->rx_offset += nconsumed;
       stream->rx_offset_max += nconsumed;
@@ -376,7 +435,7 @@ static int cb_stream_close(ngtcp2_conn *tconn, uint32_t flags,
 {
   struct Curl_cfilter *cf = user_data;
   struct cf_ngtcp2_ctx *ctx = cf->ctx;
-  struct Curl_easy *data = stream_user_data;
+  struct Curl_easy *data = Curl_cf_ngtcp2_get_xfer(cf, stream_user_data, NULL);
   int rv;
 
   (void)tconn;
@@ -398,19 +457,25 @@ static int cb_stream_close(ngtcp2_conn *tconn, uint32_t flags,
     return NGTCP2_ERR_CALLBACK_FAILURE;
   }
 
+  /* We start with 3 uni streams the server might open to us. If
+   * it closes one, we give it credit for a new one. */
+  if(!ngtcp2_is_bidi_stream(stream_id) &&
+     !ngtcp2_conn_is_local_stream(tconn, stream_id))
+    ngtcp2_conn_extend_max_streams_uni(tconn, 1);
+
   return 0;
 }
 
 #ifdef NGTCP2_CALLBACKS_V5  /* ngtcp2 v1.25.0+ */
 static int cb_stream_close2(ngtcp2_conn *tconn, uint32_t flags,
-                           int64_t stream_id,
-                           uint64_t rx_app_error_code,
-                           uint64_t tx_app_error_code,
-                           void *user_data, void *stream_user_data)
+                            int64_t stream_id,
+                            uint64_t rx_app_error_code,
+                            uint64_t tx_app_error_code,
+                            void *user_data, void *stream_user_data)
 {
   struct Curl_cfilter *cf = user_data;
   struct cf_ngtcp2_ctx *ctx = cf->ctx;
-  struct Curl_easy *data = stream_user_data;
+  struct Curl_easy *data = Curl_cf_ngtcp2_get_xfer(cf, stream_user_data, NULL);
   uint64_t h3_app_error_code = NGHTTP3_H3_NO_ERROR;
   int rv;
 
@@ -433,6 +498,12 @@ static int cb_stream_close2(ngtcp2_conn *tconn, uint32_t flags,
     return NGTCP2_ERR_CALLBACK_FAILURE;
   }
 
+  /* We start with 3 uni streams the server might open to us. If
+   * it closes one, we give it credit for a new one. */
+  if(!ngtcp2_is_bidi_stream(stream_id) &&
+     !ngtcp2_conn_is_local_stream(tconn, stream_id))
+    ngtcp2_conn_extend_max_streams_uni(tconn, 1);
+
   return 0;
 }
 #endif
@@ -443,14 +514,15 @@ static int cb_stream_reset(ngtcp2_conn *tconn, int64_t stream_id,
 {
   struct Curl_cfilter *cf = user_data;
   struct cf_ngtcp2_ctx *ctx = cf->ctx;
-  struct Curl_easy *data = stream_user_data;
+  struct Curl_easy *data = Curl_cf_ngtcp2_get_xfer(cf, stream_user_data, NULL);
   int rv;
   (void)tconn;
   (void)final_size;
   (void)app_error_code;
 
   rv = nghttp3_conn_shutdown_stream_read(ctx->h3conn, stream_id);
-  CURL_TRC_CF(data, cf, "[%" PRId64 "] reset -> %d", stream_id, rv);
+  if(data)
+    CURL_TRC_CF(data, cf, "[%" PRId64 "] reset -> %d", stream_id, rv);
   if(rv && rv != NGHTTP3_ERR_STREAM_NOT_FOUND) {
     return NGTCP2_ERR_CALLBACK_FAILURE;
   }
@@ -499,8 +571,9 @@ static int cb_extend_max_stream_data(ngtcp2_conn *tconn, int64_t stream_id,
 {
   struct Curl_cfilter *cf = user_data;
   struct cf_ngtcp2_ctx *ctx = cf->ctx;
-  struct Curl_easy *s_data = stream_user_data;
   struct h3_stream_ctx *stream;
+  struct Curl_easy *data =
+    Curl_cf_ngtcp2_get_xfer(cf, stream_user_data, &stream);
   int rv;
   (void)tconn;
   (void)max_data;
@@ -509,11 +582,11 @@ static int cb_extend_max_stream_data(ngtcp2_conn *tconn, int64_t stream_id,
   if(rv && rv != NGHTTP3_ERR_STREAM_NOT_FOUND) {
     return NGTCP2_ERR_CALLBACK_FAILURE;
   }
-  stream = H3_STREAM_CTX(ctx, s_data);
   if(stream && stream->quic_flow_blocked) {
-    CURL_TRC_CF(s_data, cf, "[%" PRId64 "] unblock quic flow", stream_id);
+    CURL_TRC_CF(data, cf, "[%" PRId64 "] unblock quic flow", stream_id);
     stream->quic_flow_blocked = FALSE;
-    Curl_multi_mark_dirty(s_data);
+    if(data)
+      Curl_multi_mark_dirty(data);
   }
   return 0;
 }
@@ -532,7 +605,7 @@ static void cb_rand(uint8_t *dest, size_t destlen,
   }
 }
 
-/* for ngtcp2 <v1.22.0 */
+/* for ngtcp2 <1.22.0 */
 static int cb_get_new_connection_id(ngtcp2_conn *tconn, ngtcp2_cid *cid,
                                     uint8_t *token, size_t cidlen,
                                     void *user_data)
@@ -553,7 +626,7 @@ static int cb_get_new_connection_id(ngtcp2_conn *tconn, ngtcp2_cid *cid,
   return 0;
 }
 
-#ifdef NGTCP2_CALLBACKS_V3  /* ngtcp2 v1.22.0+ */
+#ifdef NGTCP2_CALLBACKS_V3  /* ngtcp2 1.22.0+ */
 static int cb_get_new_connection_id2(
   ngtcp2_conn *tconn, ngtcp2_cid *cid,
   struct ngtcp2_stateless_reset_token *token, size_t cidlen, void *user_data)
@@ -617,7 +690,7 @@ static ngtcp2_callbacks ng_callbacks = {
   cb_extend_max_local_streams_bidi,
   NULL, /* extend_max_local_streams_uni */
   cb_rand,
-  cb_get_new_connection_id, /* for ngtcp2 <v1.22.0 */
+  cb_get_new_connection_id, /* for ngtcp2 <1.22.0 */
   NULL, /* remove_connection_id */
   ngtcp2_crypto_update_key_cb, /* update_key */
   NULL, /* path_validation */
@@ -640,10 +713,10 @@ static ngtcp2_callbacks ng_callbacks = {
   cb_recv_rx_key,
   NULL, /* recv_tx_key */
   NULL, /* early_data_rejected */
-#ifdef NGTCP2_CALLBACKS_V2  /* ngtcp2 v1.14.0+ */
+#ifdef NGTCP2_CALLBACKS_V2  /* ngtcp2 1.14.0+ */
   NULL, /* begin_path_validation */
 #endif
-#ifdef NGTCP2_CALLBACKS_V3  /* ngtcp2 v1.22.0+ */
+#ifdef NGTCP2_CALLBACKS_V3  /* ngtcp2 1.22.0+ */
   NULL, /* recv_stateless_reset2 */
   cb_get_new_connection_id2, /* get_new_connection_id2 */
   NULL, /* dcid_status2 */
@@ -663,18 +736,6 @@ static ngtcp2_callbacks ng_callbacks = {
 #if defined(_MSC_VER) && defined(_DLL)
 #pragma warning(pop)
 #endif
-
-static bool cf_ngtcp2_need_httpsrr(struct Curl_easy *data)
-{
-#ifdef USE_OPENSSL
-  return Curl_ossl_need_httpsrr(data);
-#elif defined(USE_WOLFSSL)
-  return Curl_wssl_need_httpsrr(data);
-#else
-  (void)data;
-  return FALSE;
-#endif
-}
 
 #ifdef USE_OPENSSL
 /* The "new session" callback must return zero if the session can be removed
@@ -698,8 +759,8 @@ static int quic_ossl_new_session_cb(SSL *ssl, SSL_SESSION *ssl_sessionid)
     ngtcp2_ssize tplen;
     uint8_t tpbuf[256];
 
-    tplen = ngtcp2_conn_encode_0rtt_transport_params(ctx->qconn, tpbuf,
-                                                     sizeof(tpbuf));
+    tplen = Curl_ngtcp2_conn_encode_0rtt_transport_params(
+      &ctx->qconn, tpbuf, sizeof(tpbuf));
     if(tplen < 0)
       CURL_TRC_CF(data, cf, "error encoding 0RTT transport data: %s",
                   ngtcp2_strerror((int)tplen));
@@ -770,8 +831,8 @@ static int quic_gtls_handshake_cb(gnutls_session_t session, unsigned int htype,
       unsigned char *quic_tp = NULL;
       size_t quic_tp_len = 0;
 
-      tplen = ngtcp2_conn_encode_0rtt_transport_params(ctx->qconn, tpbuf,
-                                                       sizeof(tpbuf));
+      tplen = Curl_ngtcp2_conn_encode_0rtt_transport_params(
+        &ctx->qconn, tpbuf, sizeof(tpbuf));
       if(tplen < 0)
         CURL_TRC_CF(data, cf, "error encoding 0RTT transport data: %s",
                     ngtcp2_strerror((int)tplen));
@@ -809,8 +870,8 @@ static int wssl_quic_new_session_cb(WOLFSSL *ssl, WOLFSSL_SESSION *session)
       unsigned char *quic_tp = NULL;
       size_t quic_tp_len = 0;
 
-      tplen = ngtcp2_conn_encode_0rtt_transport_params(ctx->qconn, tpbuf,
-                                                       sizeof(tpbuf));
+      tplen = Curl_ngtcp2_conn_encode_0rtt_transport_params(
+        &ctx->qconn, tpbuf, sizeof(tpbuf));
       if(tplen < 0)
         CURL_TRC_CF(data, cf, "error encoding 0RTT transport data: %s",
                     ngtcp2_strerror((int)tplen));
@@ -920,8 +981,8 @@ static CURLcode cf_ngtcp2_on_session_reuse(struct Curl_cfilter *cf,
   }
   else {
     int rv;
-    rv = ngtcp2_conn_decode_and_set_0rtt_transport_params(
-      ctx->qconn, (const uint8_t *)scs->quic_tp, scs->quic_tp_len);
+    rv = Curl_ngtcp2_conn_decode_and_set_0rtt_transport_params(
+      &ctx->qconn, (const uint8_t *)scs->quic_tp, scs->quic_tp_len);
     if(rv)
       CURL_TRC_CF(data, cf, "no early data, failed to set 0RTT transport "
                   "parameters: %s", ngtcp2_strerror(rv));
@@ -1038,11 +1099,11 @@ static CURLcode cf_connect_start(struct Curl_cfilter *cf,
                      (socklen_t)remote->addrlen);
   }
 
-  rc = ngtcp2_conn_client_new(&ctx->qconn, &ctx->dcid, &ctx->scid,
-                              &ctx->connected_path,
-                              NGTCP2_PROTO_VER_V1, &ng_callbacks,
-                              &ctx->settings, &ctx->transport_params,
-                              Curl_ngtcp2_mem(), cf);
+  rc = Curl_ngtcp2_conn_client_new(&ctx->qconn, &ctx->dcid, &ctx->scid,
+                                    &ctx->connected_path,
+                                    NGTCP2_PROTO_VER_V1, &ng_callbacks,
+                                    &ctx->settings, &ctx->transport_params,
+                                    Curl_ngtcp2_mem(), cf);
   if(rc)
     return CURLE_QUIC_CONNECT_ERROR;
 
@@ -1062,24 +1123,24 @@ static CURLcode cf_connect_start(struct Curl_cfilter *cf,
     failf(data, "ngtcp2_crypto_ossl_ctx_new failed");
     return CURLE_FAILED_INIT;
   }
-  ngtcp2_conn_set_tls_native_handle(ctx->qconn, ctx->ossl_ctx);
+  Curl_ngtcp2_conn_set_tls_native_handle(&ctx->qconn, ctx->ossl_ctx);
   if(ngtcp2_crypto_ossl_configure_client_session(ctx->tls.ossl.ssl) != 0) {
     failf(data, "ngtcp2_crypto_ossl_configure_client_session failed");
     return CURLE_FAILED_INIT;
   }
 #elif defined(USE_OPENSSL)
   SSL_set_quic_use_legacy_codepoint(ctx->tls.ossl.ssl, 0);
-  ngtcp2_conn_set_tls_native_handle(ctx->qconn, ctx->tls.ossl.ssl);
+  Curl_ngtcp2_conn_set_tls_native_handle(&ctx->qconn, ctx->tls.ossl.ssl);
 #elif defined(USE_GNUTLS)
-  ngtcp2_conn_set_tls_native_handle(ctx->qconn, ctx->tls.gtls.session);
+  Curl_ngtcp2_conn_set_tls_native_handle(&ctx->qconn, ctx->tls.gtls.session);
 #elif defined(USE_WOLFSSL)
-  ngtcp2_conn_set_tls_native_handle(ctx->qconn, ctx->tls.wssl.ssl);
+  Curl_ngtcp2_conn_set_tls_native_handle(&ctx->qconn, ctx->tls.wssl.ssl);
 #else
 #error "ngtcp2 TLS backend not defined"
 #endif
 
 #if defined(USE_OPENSSL) && defined(HAVE_OPENSSL_EARLYDATA) && \
-    defined(OPENSSL_QUIC_API2)
+  defined(OPENSSL_QUIC_API2)
   /* We need to tell OpenSSL to *really* use Early Data for QUIC and
    * this only works *after* ngtcp2 has tweaked all SSL parameters,
    * otherwise OpenSSL does not accept it. */
@@ -1118,8 +1179,8 @@ CURLcode Curl_cf_ngtcp2_cmn_connect(struct Curl_cfilter *cf,
 
   *done = FALSE;
 
-  if(cf_ngtcp2_need_httpsrr(data) &&
-     !Curl_conn_dns_resolved_https(data, cf->sockindex, ctx->ssl_peer.peer)) {
+  if(Curl_ssl_need_httpsrr(cf) &&
+     !Curl_dns_cf_resolved_https(data, cf, ctx->ssl_peer.peer)) {
     CURL_TRC_CF(data, cf, "need HTTPS-RR, delaying connect");
     return CURLE_OK;
   }
@@ -1127,7 +1188,7 @@ CURLcode Curl_cf_ngtcp2_cmn_connect(struct Curl_cfilter *cf,
   Curl_cf_ngtcp2_io_ctx_init(&pktx, cf, data);
   CF_DATA_SAVE(save, cf, data);
 
-  if(!ctx->qconn) {
+  if(!Curl_ngtcp2_conn(&ctx->qconn)) {
     ctx->started_at = *Curl_pgrs_now(data);
     result = cf_connect_start(cf, data, &pktx);
     if(result)
@@ -1149,7 +1210,7 @@ CURLcode Curl_cf_ngtcp2_cmn_connect(struct Curl_cfilter *cf,
   if(result)
     goto out;
 
-  if(ngtcp2_conn_get_handshake_completed(ctx->qconn)) {
+  if(Curl_ngtcp2_conn_get_handshake_completed(&ctx->qconn)) {
     result = ctx->tls_vrfy_result;
     if(!result) {
       CURL_TRC_CF(data, cf, "peer verified");
@@ -1161,10 +1222,10 @@ CURLcode Curl_cf_ngtcp2_cmn_connect(struct Curl_cfilter *cf,
 out:
   if(ctx->tls_vrfy_result)
     result = ctx->tls_vrfy_result;
-  if(ctx->qconn &&
+  if(Curl_ngtcp2_conn(&ctx->qconn) &&
      ((result == CURLE_RECV_ERROR) || (result == CURLE_SEND_ERROR)) &&
-     ngtcp2_conn_in_draining_period(ctx->qconn)) {
-    const ngtcp2_ccerr *cerr = ngtcp2_conn_get_ccerr(ctx->qconn);
+     Curl_ngtcp2_conn_in_draining_period(&ctx->qconn)) {
+    const ngtcp2_ccerr *cerr = Curl_ngtcp2_conn_get_ccerr(&ctx->qconn);
 
     result = CURLE_COULDNT_CONNECT;
     if(cerr) {
@@ -1202,7 +1263,7 @@ out:
     }
   }
 #endif
-  if(!result && ctx->qconn) {
+  if(!result && Curl_ngtcp2_conn(&ctx->qconn)) {
     result = Curl_cf_ngtcp2_cmn_set_expiry(cf, data, &pktx);
   }
   if(result || *done)
@@ -1219,7 +1280,7 @@ CURLcode Curl_cf_ngtcp2_cmn_shutdown(struct Curl_cfilter *cf,
   struct cf_ngtcp2_io_ctx pktx;
   CURLcode result = CURLE_OK;
 
-  if(cf->shutdown || !ctx->qconn) {
+  if(cf->shutdown || !Curl_ngtcp2_conn(&ctx->qconn)) {
     *done = TRUE;
     return CURLE_OK;
   }
@@ -1240,7 +1301,9 @@ CURLcode Curl_cf_ngtcp2_cmn_shutdown(struct Curl_cfilter *cf,
 
     if(!Curl_bufq_is_empty(&ctx->q.sendbuf)) {
       CURL_TRC_CF(data, cf, "shutdown, flushing sendbuf");
-      result = Curl_cf_ngtcp2_progress_egress(cf, data, &pktx);
+      result = Curl_ngtcp2_restricted(&ctx->qconn) ?
+        Curl_vquic_flush(cf, data, &ctx->q) :
+        Curl_cf_ngtcp2_progress_egress(cf, data, &pktx);
       if(!Curl_bufq_is_empty(&ctx->q.sendbuf)) {
         CURL_TRC_CF(data, cf, "sending shutdown packets blocked");
         result = CURLE_OK;
@@ -1256,8 +1319,8 @@ CURLcode Curl_cf_ngtcp2_cmn_shutdown(struct Curl_cfilter *cf,
 
     DEBUGASSERT(Curl_bufq_is_empty(&ctx->q.sendbuf));
     ctx->shutdown_started = TRUE;
-    nwritten = ngtcp2_conn_write_connection_close(
-      ctx->qconn, NULL, /* path */
+    nwritten = Curl_ngtcp2_conn_write_connection_close(
+      &ctx->qconn, NULL, /* path */
       NULL, /* pkt_info */
       (uint8_t *)buffer, sizeof(buffer),
       &ctx->last_error, pktx.ts);
@@ -1334,9 +1397,9 @@ void Curl_cf_ngtcp2_cmn_err_set(struct Curl_cfilter *cf,
   struct cf_ngtcp2_ctx *ctx = cf->ctx;
   if(!ctx->last_error.error_code) {
     if(NGTCP2_ERR_CRYPTO == code) {
-      ngtcp2_ccerr_set_tls_alert(&ctx->last_error,
-                                 ngtcp2_conn_get_tls_alert(ctx->qconn),
-                                 NULL, 0);
+      ngtcp2_ccerr_set_tls_alert(
+        &ctx->last_error, Curl_ngtcp2_conn_get_tls_alert(&ctx->qconn),
+        NULL, 0);
     }
     else {
       ngtcp2_ccerr_set_liberr(&ctx->last_error, code, NULL, 0);
@@ -1373,7 +1436,6 @@ void Curl_cf_ngtcp2_io_ctx_update_time(struct Curl_easy *data,
                ((ngtcp2_tstamp)io_ctx->now.tv_usec * NGTCP2_MICROSECONDS);
 }
 
-#if NGTCP2_VERSION_NUM < 0x011100
 struct cf_ngtcp2_sfind_ctx {
   int64_t stream_id;
   struct h3_stream_ctx *stream;
@@ -1399,23 +1461,9 @@ static struct h3_stream_ctx *cf_ngtcp2_get_stream(struct cf_ngtcp2_ctx *ctx,
   struct cf_ngtcp2_sfind_ctx fctx;
   fctx.stream_id = stream_id;
   fctx.stream = NULL;
-  Curl_uint32_hash_visit(&ctx->streams, cf_ngtcp2_sfind, &fctx);
+  Curl_u32_ptrset_visit(&ctx->streams, cf_ngtcp2_sfind, &fctx);
   return fctx.stream;
 }
-#else
-static struct h3_stream_ctx *cf_ngtcp2_get_stream(struct cf_ngtcp2_ctx *ctx,
-                                                  int64_t stream_id)
-{
-  struct Curl_easy *data =
-    ngtcp2_conn_get_stream_user_data(ctx->qconn, stream_id);
-
-  if(!data) {
-    return NULL;
-  }
-
-  return H3_STREAM_CTX(ctx, data);
-}
-#endif
 
 /**
  * Read a network packet to send from ngtcp2 into `buf`.
@@ -1434,11 +1482,10 @@ static CURLcode read_pkt_to_send(void *userp,
   int64_t stream_id;
   int fin;
   ssize_t n;
+  bool can_write_stream_data;
 
-  *pnread = 0;
-  veccnt = 0;
-  stream_id = -1;
-  fin = 0;
+  can_write_stream_data = ctx->h3conn &&
+    Curl_ngtcp2_conn_get_max_data_left(&ctx->qconn);
 
   /* ngtcp2 may want to put several frames from different streams into
    * this packet. `NGTCP2_WRITE_STREAM_FLAG_MORE` tells it to do so.
@@ -1447,9 +1494,16 @@ static CURLcode read_pkt_to_send(void *userp,
    * When ngtcp2 is happy (because it has no other frame that would fit
    * or it has nothing more to send), it returns the total length
    * of the assembled packet. This may be 0 if there was nothing to send. */
+  *pnread = 0;
   for(;;) {
+    veccnt = 0;
+    stream_id = -1;
+    fin = 0;
 
-    if(ctx->h3conn && ngtcp2_conn_get_max_data_left(ctx->qconn)) {
+    /* Once MORE starts coalescing a packet, no other ngtcp2 API may be
+     * called until a write completes it. Cache the flow-control state before
+     * entering the loop; ngtcp2 will reject individual streams as needed. */
+    if(can_write_stream_data) {
       veccnt = nghttp3_conn_writev_stream(ctx->h3conn, &stream_id, &fin, vec,
                                           CURL_ARRAYSIZE(vec));
       if(veccnt < 0) {
@@ -1462,10 +1516,9 @@ static CURLcode read_pkt_to_send(void *userp,
 
     flags = NGTCP2_WRITE_STREAM_FLAG_MORE |
             (fin ? NGTCP2_WRITE_STREAM_FLAG_FIN : 0);
-    n = ngtcp2_conn_writev_stream(ctx->qconn, &x->ps.path,
-                                  NULL, buf, buflen,
-                                  &ndatalen, flags, stream_id,
-                                  (const ngtcp2_vec *)vec, veccnt, x->ts);
+    n = Curl_ngtcp2_conn_writev_stream(
+      &ctx->qconn, &x->ps.path, NULL, buf, buflen, &ndatalen, flags,
+      stream_id, (const ngtcp2_vec *)vec, veccnt, x->ts);
     if(n == 0) {
       /* nothing to send */
       return CURLE_AGAIN;
@@ -1484,6 +1537,7 @@ static CURLcode read_pkt_to_send(void *userp,
         n = 0;
         break;
       }
+      case NGTCP2_ERR_STREAM_NOT_FOUND:
       case NGTCP2_ERR_STREAM_SHUT_WR:
         DEBUGASSERT(ndatalen == -1);
         nghttp3_conn_shutdown_stream_write(ctx->h3conn, stream_id);
@@ -1496,7 +1550,6 @@ static CURLcode read_pkt_to_send(void *userp,
         n = 0;
         break;
       default:
-        DEBUGASSERT(ndatalen == -1);
         failf(x->data, "ngtcp2_conn_writev_stream returned error: %s",
               ngtcp2_strerror((int)n));
         Curl_cf_ngtcp2_cmn_err_set(x->cf, x->data, (int)n);
@@ -1564,10 +1617,10 @@ CURLcode Curl_cf_ngtcp2_progress_egress(struct Curl_cfilter *cf,
    * be followed by other packets of lesser size. Because those would
    * also fail then. If we detect a PMTUD while buffering, we flush.
    */
-  max_payload_size = ngtcp2_conn_get_max_tx_udp_payload_size(ctx->qconn);
+  max_payload_size = Curl_ngtcp2_conn_get_max_tx_udp_payload_size(&ctx->qconn);
   path_max_payload_size =
-    ngtcp2_conn_get_path_max_tx_udp_payload_size(ctx->qconn);
-  send_quantum = ngtcp2_conn_get_send_quantum(ctx->qconn);
+    Curl_ngtcp2_conn_get_path_max_tx_udp_payload_size(&ctx->qconn);
+  send_quantum = Curl_ngtcp2_conn_get_send_quantum(&ctx->qconn);
   CURL_TRC_CF(data, cf, "egress, collect and send packets, quantum=%zu",
               send_quantum);
   for(;;) {
@@ -1627,7 +1680,7 @@ CURLcode Curl_cf_ngtcp2_progress_egress(struct Curl_cfilter *cf,
       return result;
     }
     Curl_cf_ngtcp2_io_ctx_update_time(data, pktx, cf);
-    ngtcp2_conn_update_pkt_tx_time(ctx->qconn, pktx->ts);
+    Curl_ngtcp2_conn_update_pkt_tx_time(&ctx->qconn, pktx->ts);
   }
   return CURLE_OK;
 }
@@ -1668,8 +1721,8 @@ static CURLcode cf_ngtcp2_recv_pkts(const unsigned char *buf, size_t buflen,
   for(offset = 0; offset < buflen; offset += gso_size) {
     rctx->pkt_count++;
     pktlen = ((offset + gso_size) <= buflen) ? gso_size : (buflen - offset);
-    rv = ngtcp2_conn_read_pkt(ctx->qconn, &path, &pi,
-                              buf + offset, pktlen, pktx->ts);
+    rv = Curl_ngtcp2_conn_read_pkt(&ctx->qconn, &path, &pi,
+                                   buf + offset, pktlen, pktx->ts);
     if(rv) {
       CURL_TRC_CF(pktx->data, pktx->cf, "ingress, read_pkt -> %s (%d)",
                   ngtcp2_strerror(rv), rv);
@@ -1722,10 +1775,10 @@ CURLcode Curl_cf_ngtcp2_progress_ingress(struct Curl_cfilter *cf,
     socklen_t remote_addrlen;
 
     CURL_TRC_CF(data, cf, "progress_ingress(sub-filters)");
-    if(ctx->qconn) {
+    if(Curl_ngtcp2_conn(&ctx->qconn)) {
       size_t max_path_payload;
       max_path_payload =
-        ngtcp2_conn_get_path_max_tx_udp_payload_size(ctx->qconn);
+        Curl_ngtcp2_conn_get_path_max_tx_udp_payload_size(&ctx->qconn);
       if(max_path_payload > max_udp_payload)
         max_udp_payload = max_path_payload;
     }
@@ -1798,11 +1851,11 @@ CURLcode Curl_cf_ngtcp2_cmn_set_expiry(struct Curl_cfilter *cf,
     Curl_cf_ngtcp2_io_ctx_update_time(data, pktx, cf);
   }
 
-  expiry = ngtcp2_conn_get_expiry(ctx->qconn);
+  expiry = Curl_ngtcp2_conn_get_expiry(&ctx->qconn);
   if(expiry != UINT64_MAX) {
     if(expiry <= pktx->ts) {
       CURLcode result;
-      int rv = ngtcp2_conn_handle_expiry(ctx->qconn, pktx->ts);
+      int rv = Curl_ngtcp2_conn_handle_expiry(&ctx->qconn, pktx->ts);
       if(rv) {
         failf(data, "ngtcp2_conn_handle_expiry returned error: %s",
               ngtcp2_strerror(rv));
@@ -1819,7 +1872,7 @@ CURLcode Curl_cf_ngtcp2_cmn_set_expiry(struct Curl_cfilter *cf,
         return result;
       }
       /* ask again, things might have changed */
-      expiry = ngtcp2_conn_get_expiry(ctx->qconn);
+      expiry = Curl_ngtcp2_conn_get_expiry(&ctx->qconn);
     }
 
     if(expiry > pktx->ts) {
@@ -1827,9 +1880,9 @@ CURLcode Curl_cf_ngtcp2_cmn_set_expiry(struct Curl_cfilter *cf,
       if(timeout % NGTCP2_MILLISECONDS) {
         timeout += NGTCP2_MILLISECONDS;
       }
-      Curl_expire_set(data, EXPIRE_QUIC,
-                      (timediff_t)(timeout / NGTCP2_MILLISECONDS),
-                      &pktx->now);
+      Curl_expire_latest(data, EXPIRE_QUIC,
+                         (timediff_t)(timeout / NGTCP2_MILLISECONDS),
+                         &pktx->now);
     }
   }
   return CURLE_OK;
@@ -1849,22 +1902,22 @@ static void cf_ngtcp2_setup_keep_alive(struct Curl_cfilter *cf,
    * to a request may take a considerable amount of time. We need
    * to prevent the peer's QUIC stack from closing in this case.
    */
-  if(!ctx->qconn)
+  if(!Curl_ngtcp2_conn(&ctx->qconn))
     return;
 
-  rp = ngtcp2_conn_get_remote_transport_params(ctx->qconn);
+  rp = Curl_ngtcp2_conn_get_remote_transport_params(&ctx->qconn);
   if(!rp || !rp->max_idle_timeout) {
-    ngtcp2_conn_set_keep_alive_timeout(ctx->qconn, UINT64_MAX);
+    Curl_ngtcp2_conn_set_keep_alive_timeout(&ctx->qconn, UINT64_MAX);
     CURL_TRC_CF(data, cf, "no peer idle timeout, unset keep-alive");
   }
-  else if(!Curl_uint32_hash_count(&ctx->streams)) {
-    ngtcp2_conn_set_keep_alive_timeout(ctx->qconn, UINT64_MAX);
+  else if(!Curl_u32_ptrset_count(&ctx->streams)) {
+    Curl_ngtcp2_conn_set_keep_alive_timeout(&ctx->qconn, UINT64_MAX);
     CURL_TRC_CF(data, cf, "no active streams, unset keep-alive");
   }
   else {
     ngtcp2_duration keep_ns;
     keep_ns = (rp->max_idle_timeout > 1) ? (rp->max_idle_timeout / 2) : 1;
-    ngtcp2_conn_set_keep_alive_timeout(ctx->qconn, keep_ns);
+    Curl_ngtcp2_conn_set_keep_alive_timeout(&ctx->qconn, keep_ns);
     CURL_TRC_CF(data, cf, "peer idle timeout is %" PRIu64 "ms, "
                 "set keep-alive to %" PRIu64 " ms.",
                 (rp->max_idle_timeout / NGTCP2_MILLISECONDS),
@@ -1873,22 +1926,28 @@ static void cf_ngtcp2_setup_keep_alive(struct Curl_cfilter *cf,
 }
 
 CURLcode Curl_cf_ngtcp2_h3_stream_setup(struct Curl_cfilter *cf,
-                                        struct Curl_easy *data)
+                                        struct Curl_easy *data,
+                                        struct h3_stream_ctx **pstream)
 {
   struct cf_ngtcp2_ctx *ctx = cf->ctx;
   struct h3_stream_ctx *stream = H3_STREAM_CTX(ctx, data);
 
+  *pstream = NULL;
   if(!data)
     return CURLE_FAILED_INIT;
 
-  if(stream)
+  if(stream) {
+    *pstream = stream;
     return CURLE_OK;
+  }
 
   stream = curlx_calloc(1, sizeof(*stream));
   if(!stream)
     return CURLE_OUT_OF_MEMORY;
 
   stream->id = -1;
+  stream->xfer_id = data->id;
+  stream->mid = data->mid;
   stream->rx_offset = 0;
   stream->rx_offset_max = H3_STREAM_WINDOW_SIZE_INITIAL;
   stream->tx_in_flight_ideal = H3_STREAM_SEND_BUF_INITIAL;
@@ -1897,17 +1956,17 @@ CURLcode Curl_cf_ngtcp2_h3_stream_setup(struct Curl_cfilter *cf,
   Curl_bufq_initp(&stream->sendbuf, &ctx->stream_bufcp,
                   H3_STREAM_SEND_CHUNKS, BUFQ_OPT_NONE);
   stream->tx_in_flight_size = 0;
-  stream->window_size_max = H3_STREAM_WINDOW_SIZE_INITIAL;
   Curl_h1_req_parse_init(&stream->h1, H1_PARSE_DEFAULT_MAX_LINE_LEN);
 
-  if(!Curl_uint32_hash_set(&ctx->streams, data->mid, stream)) {
+  if(Curl_u32_ptrset_set(&ctx->streams, data->mid, stream)) {
     Curl_cf_ngtcp2_h3_stream_ctx_free(stream);
     return CURLE_OUT_OF_MEMORY;
   }
 
-  if(Curl_uint32_hash_count(&ctx->streams) == 1)
+  if(Curl_u32_ptrset_count(&ctx->streams) == 1)
     cf_ngtcp2_setup_keep_alive(cf, data);
 
+  *pstream = stream;
   return CURLE_OK;
 }
 
@@ -1918,15 +1977,16 @@ void Curl_cf_ngtcp2_h3_stream_close(struct Curl_cfilter *cf,
   struct cf_ngtcp2_ctx *ctx = cf->ctx;
   DEBUGASSERT(data);
   DEBUGASSERT(stream);
-  if(!stream->closed && ctx->qconn && ctx->h3conn) {
+  if(!stream->closed && Curl_ngtcp2_conn(&ctx->qconn) && ctx->h3conn) {
     CURLcode result;
 
     nghttp3_conn_set_stream_user_data(ctx->h3conn, stream->id, NULL);
-    ngtcp2_conn_set_stream_user_data(ctx->qconn, stream->id, NULL);
+    Curl_ngtcp2_conn_set_stream_user_data(&ctx->qconn, stream->id, NULL);
     stream->closed = TRUE;
-    (void)ngtcp2_conn_shutdown_stream(ctx->qconn, 0, stream->id,
-                                      NGHTTP3_H3_REQUEST_CANCELLED);
-    result = Curl_cf_ngtcp2_progress_egress(cf, data, NULL);
+    (void)Curl_ngtcp2_conn_shutdown_stream(
+      &ctx->qconn, 0, stream->id, NGHTTP3_H3_REQUEST_CANCELLED);
+    result = Curl_ngtcp2_restricted(&ctx->qconn) ? CURLE_OK :
+      Curl_cf_ngtcp2_progress_egress(cf, data, NULL);
     if(result)
       CURL_TRC_CF(data, cf, "[%" PRId64 "] cancel stream -> %d",
                   stream->id, (int)result);
@@ -1938,12 +1998,11 @@ void Curl_cf_ngtcp2_h3_stream_done(struct Curl_cfilter *cf,
 {
   struct cf_ngtcp2_ctx *ctx = cf->ctx;
   struct h3_stream_ctx *stream = H3_STREAM_CTX(ctx, data);
-  (void)cf;
   if(stream) {
     CURL_TRC_CF(data, cf, "[%" PRId64 "] easy handle is done", stream->id);
     Curl_cf_ngtcp2_h3_stream_close(cf, data, stream);
-    Curl_uint32_hash_remove(&ctx->streams, data->mid);
-    if(!Curl_uint32_hash_count(&ctx->streams))
+    Curl_u32_ptrset_unset(&ctx->streams, data->mid);
+    if(!Curl_u32_ptrset_count(&ctx->streams))
       cf_ngtcp2_setup_keep_alive(cf, data);
   }
 }
@@ -1959,12 +2018,12 @@ bool Curl_cf_ngtcp2_cmn_conn_is_alive(struct Curl_cfilter *cf,
 
   CF_DATA_SAVE(save, cf, data);
   *input_pending = FALSE;
-  if(!ctx->qconn || ctx->shutdown_started)
+  if(!Curl_ngtcp2_valid(&ctx->qconn) || ctx->shutdown_started)
     goto out;
 
   /* We do not announce a max idle timeout, but when the peer does
    * it closes the connection when it expires. */
-  rp = ngtcp2_conn_get_remote_transport_params(ctx->qconn);
+  rp = Curl_ngtcp2_conn_get_remote_transport_params(&ctx->qconn);
   if(rp && rp->max_idle_timeout) {
     timediff_t idletime_ms =
       curlx_ptimediff_ms(Curl_pgrs_now(data), &ctx->q.last_io);
@@ -2002,7 +2061,7 @@ CURLcode Curl_cf_ngtcp2_h3_init_ctrls(struct cf_ngtcp2_ctx *ctx,
   int64_t ctrl_stream_id, qpack_enc_stream_id, qpack_dec_stream_id;
   int rc;
 
-  rc = ngtcp2_conn_open_uni_stream(ctx->qconn, &ctrl_stream_id, NULL);
+  rc = Curl_ngtcp2_conn_open_uni_stream(&ctx->qconn, &ctrl_stream_id, NULL);
   if(rc) {
     failf(data, "error creating HTTP/3 control stream: %s",
           ngtcp2_strerror(rc));
@@ -2014,13 +2073,15 @@ CURLcode Curl_cf_ngtcp2_h3_init_ctrls(struct cf_ngtcp2_ctx *ctx,
           ngtcp2_strerror(rc));
     return CURLE_QUIC_CONNECT_ERROR;
   }
-  rc = ngtcp2_conn_open_uni_stream(ctx->qconn, &qpack_enc_stream_id, NULL);
+  rc = Curl_ngtcp2_conn_open_uni_stream(&ctx->qconn, &qpack_enc_stream_id,
+                                        NULL);
   if(rc) {
     failf(data, "error creating HTTP/3 qpack encoding stream: %s",
           ngtcp2_strerror(rc));
     return CURLE_QUIC_CONNECT_ERROR;
   }
-  rc = ngtcp2_conn_open_uni_stream(ctx->qconn, &qpack_dec_stream_id, NULL);
+  rc = Curl_ngtcp2_conn_open_uni_stream(&ctx->qconn, &qpack_dec_stream_id,
+                                        NULL);
   if(rc) {
     failf(data, "error creating HTTP/3 qpack decoding stream: %s",
           ngtcp2_strerror(rc));
@@ -2064,6 +2125,29 @@ CURLcode Curl_cf_ngtcp2_cmn_query(struct Curl_cfilter *cf,
     CURLE_UNKNOWN_OPTION;
 }
 
+static CURLcode cf_ngtcp2_cmn_maintenance(struct Curl_cfilter *cf,
+                                          struct Curl_easy *data)
+{
+  CURLcode result = CURLE_OK;
+
+  if(cf->connected && !cf->shutdown) {
+    struct cf_call_data save;
+    struct cf_ngtcp2_io_ctx pktx;
+
+    CF_DATA_SAVE(save, cf, data);
+    Curl_cf_ngtcp2_io_ctx_init(&pktx, cf, data);
+
+    result = Curl_cf_ngtcp2_progress_ingress(cf, data, &pktx);
+    if(!result)
+      result = Curl_cf_ngtcp2_progress_egress(cf, data, &pktx);
+    if(!result)
+      result = Curl_cf_ngtcp2_cmn_set_expiry(cf, data, &pktx);
+    CURL_TRC_CF(data, cf, "maintenance() -> %d", (int)result);
+    CF_DATA_RESTORE(cf, save);
+  }
+  return result;
+}
+
 CURLcode Curl_cf_ngtcp2_cmn_cntrl(struct Curl_cfilter *cf,
                                   struct Curl_easy *data,
                                   int event, int arg1, void *arg2)
@@ -2088,6 +2172,9 @@ CURLcode Curl_cf_ngtcp2_cmn_cntrl(struct Curl_cfilter *cf,
         ctx->stats_reported = TRUE;
       }
     }
+    break;
+  case CF_CTRL_MAINTENANCE:
+    result = cf_ngtcp2_cmn_maintenance(cf, data);
     break;
   default:
     break;

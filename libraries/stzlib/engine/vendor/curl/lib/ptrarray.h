@@ -1,5 +1,5 @@
-#ifndef HEADER_CURL_MD4_H
-#define HEADER_CURL_MD4_H
+#ifndef HEADER_CURL_PTRARRAY_H
+#define HEADER_CURL_PTRARRAY_H
 /***************************************************************************
  *                                  _   _ ____  _
  *  Project                     ___| | | |  _ \| |
@@ -25,13 +25,20 @@
  ***************************************************************************/
 #include "curl_setup.h"
 
-#ifdef USE_CURL_NTLM_CORE
+/* An array of pointers with up to UINT32_MAX entries */
+struct ptrarray {
+  void **data; /* #capacity array of pointers */
+  uint32_t n;
+  uint32_t capacity;
+};
 
-#define MD4_DIGEST_LENGTH 16
+void Curl_ptrarray_init(struct ptrarray *pa);
 
-CURLcode Curl_md4it(unsigned char *output, const unsigned char *input,
-                    const size_t len);
+CURLcode Curl_ptrarray_add(struct ptrarray *pa, void *ptr);
 
-#endif /* USE_CURL_NTLM_CORE */
+void *Curl_ptrarray_remove(struct ptrarray *pa, uint32_t idx);
 
-#endif /* HEADER_CURL_MD4_H */
+#define CURL_PTRARRAY_COUNT(a)    ((a)->n)
+#define CURL_PTRARRAY_GET(a, i)   (((i) < ((a)->n)) ? (a)->data[(i)] : NULL)
+
+#endif /* HEADER_CURL_PTRARRAY_H */

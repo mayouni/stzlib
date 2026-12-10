@@ -27,6 +27,7 @@
 #include "curl_setup.h"
 
 struct Curl_easy;
+struct Curl_cfilter;
 struct connectdata;
 struct easy_pollset;
 
@@ -45,8 +46,6 @@ struct easy_pollset;
 #define PORT_IMAPS  993
 #define PORT_POP3   110
 #define PORT_POP3S  995
-#define PORT_SMB    445
-#define PORT_SMBS   445
 #define PORT_SMTP   25
 #define PORT_SMTPS  465 /* sometimes called SSMTP */
 #define PORT_RTSP   554
@@ -85,7 +84,6 @@ typedef curl_off_t curl_prot_t;
                            CURLPROTO_WSS)
 #define PROTO_FAMILY_FTP  (CURLPROTO_FTP | CURLPROTO_FTPS)
 #define PROTO_FAMILY_POP3 (CURLPROTO_POP3 | CURLPROTO_POP3S)
-#define PROTO_FAMILY_SMB  (CURLPROTO_SMB | CURLPROTO_SMBS)
 #define PROTO_FAMILY_SMTP (CURLPROTO_SMTP | CURLPROTO_SMTPS)
 #define PROTO_FAMILY_SSH  (CURLPROTO_SCP | CURLPROTO_SFTP)
 
@@ -119,6 +117,15 @@ struct Curl_protocol {
      transfer "owns" the connection. */
   CURLcode (*setup_connection)(struct Curl_easy *data,
                                struct connectdata *conn);
+
+  /* After IP/Proxy connectivity has been established, add protocol
+   * specific filters underneath `cf`, if so desired.
+   * This may be called several times during connection setup for
+   * different filters, but only once for a particular filter.
+   * The filter `cf` will have sub-filters, like TCP or PROXY or
+   * TLS already connected. The protocol handler may query these
+   * for properties like the established ALPN. */
+  CURLcode (*setup_filters)(struct Curl_easy *data, struct Curl_cfilter *cf);
 
   /* These two functions MUST be set to be protocol dependent */
   CURLcode (*do_it)(struct Curl_easy *data, bool *done);
@@ -278,8 +285,6 @@ extern const struct Curl_scheme Curl_scheme_pop3s;
 extern const struct Curl_scheme Curl_scheme_rtsp;
 extern const struct Curl_scheme Curl_scheme_scp;
 extern const struct Curl_scheme Curl_scheme_sftp;
-extern const struct Curl_scheme Curl_scheme_smb;
-extern const struct Curl_scheme Curl_scheme_smbs;
 extern const struct Curl_scheme Curl_scheme_smtp;
 extern const struct Curl_scheme Curl_scheme_smtps;
 extern const struct Curl_scheme Curl_scheme_socks;

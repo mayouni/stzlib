@@ -43,6 +43,8 @@
 #define MAX_HSTS_DATELEN 17
 #define UNLIMITED        "unlimited"
 
+#define CAP_HSTS_MAX_AGE (2*365*24*3600) /* two years cap */
+
 #if defined(DEBUGBUILD) || defined(UNITTESTS)
 /* to play well with debug builds, we can *set* a fixed time this will
    return */
@@ -63,6 +65,10 @@ static time_t hsts_debugtime(void *unused)
 #define time(x) hsts_debugtime(x)
 #endif
 
+/*
+ * @unittest 1660
+ * @unittest 1674
+ */
 struct hsts *Curl_hsts_init(void)
 {
   struct hsts *h = curlx_calloc(1, sizeof(struct hsts));
@@ -74,6 +80,10 @@ struct hsts *Curl_hsts_init(void)
 
 #define hsts_free(x) curlx_free(x)
 
+/*
+ * @unittest 1660
+ * @unittest 1674
+ */
 void Curl_hsts_cleanup(struct hsts **hp)
 {
   struct hsts *h = *hp;
@@ -130,25 +140,6 @@ static CURLcode hsts_create(struct hsts *h,
   return CURLE_OK;
 }
 
-/* Copy all live entries from src into dst. Used by curl_easy_duphandle so the
- * clone inherits entries learned at runtime. E.g. Strict-Transport-Security.
- */
-CURLcode Curl_hsts_copy(struct hsts *dst, struct hsts *src)
-{
-  struct Curl_llist_node *e;
-  time_t now = time(NULL);
-  for(e = Curl_llist_head(&src->list); e; e = Curl_node_next(e)) {
-    struct stsentry *sts = Curl_node_elem(e);
-    if(sts->expires > now) {
-      CURLcode result = hsts_create(dst, sts->host, strlen(sts->host),
-                                    sts->includeSubDomains != 0, sts->expires);
-      if(result)
-        return result;
-    }
-  }
-  return CURLE_OK;
-}
-
 /*
  * Return the matching HSTS entry, or NULL if the given hostname is not
  * currently an HSTS one.
@@ -160,6 +151,41 @@ CURLcode Curl_hsts_copy(struct hsts *dst, struct hsts *src)
  */
 UNITTEST struct stsentry *hsts_check(struct hsts *h, const char *hostname,
                                      size_t hlen, bool subdomain);
+
+/* Copy all live entries from src into dst. Used by curl_easy_duphandle so the
+ * clone inherits entries learned at runtime. E.g. Strict-Transport-Security.
+ *
+ * @unittest 1660
+ */
+CURLcode Curl_hsts_copy(struct hsts *dst, struct hsts *src)
+{
+  struct Curl_llist_node *e;
+  time_t now = time(NULL);
+
+  for(e = Curl_llist_head(&src->list); e; e = Curl_node_next(e)) {
+    struct stsentry *sts = Curl_node_elem(e);
+    if(sts->expires > now) {
+      size_t hlen = strlen(sts->host);
+      struct stsentry *existing = hsts_check(dst, sts->host, hlen, FALSE);
+
+      if(existing) {
+        if(sts->expires > existing->expires)
+          existing->expires = sts->expires;
+        if(sts->includeSubDomains)
+          existing->includeSubDomains = TRUE;
+      }
+      else {
+        CURLcode result = hsts_create(dst, sts->host, hlen,
+                                      sts->includeSubDomains != 0,
+                                      sts->expires);
+        if(result)
+          return result;
+      }
+    }
+  }
+  return CURLE_OK;
+}
+
 UNITTEST struct stsentry *hsts_check(struct hsts *h, const char *hostname,
                                      size_t hlen, bool subdomain)
 {
@@ -170,7 +196,7 @@ UNITTEST struct stsentry *hsts_check(struct hsts *h, const char *hostname,
     struct Curl_llist_node *n;
     size_t blen = 0;
 
-    if((hlen > MAX_HSTS_HOSTLEN) || !hlen)
+    if(!hlen)
       return NULL;
     if(hostname[hlen - 1] == '.')
       /* remove the trailing dot */
@@ -205,6 +231,7 @@ UNITTEST struct stsentry *hsts_check(struct hsts *h, const char *hostname,
   return bestsub;
 }
 
+/* @unittest 1660 */
 CURLcode Curl_hsts_parse(struct hsts *h, const char *hostname,
                          const char *header)
 {
@@ -217,7 +244,7 @@ CURLcode Curl_hsts_parse(struct hsts *h, const char *hostname,
   time_t now = time(NULL);
   size_t hlen = strlen(hostname);
 
-  if(Curl_host_is_ipnum(hostname))
+  if(Curl_is_ipaddr(hostname))
     /* "explicit IP address identification of all forms is excluded."
        / RFC 6797 */
     return CURLE_OK;
@@ -253,20 +280,20 @@ CURLcode Curl_hsts_parse(struct hsts *h, const char *hostname,
       }
     }
 
-    if(assign && curlx_str_casecompare(&word, "max-age")) {
+    if(assign && curlx_str_casecompare2(&word, STRCONST("max-age"))) {
       const char *vp = curlx_str(&val);
       if(gotma)
         return CURLE_BAD_FUNCTION_ARGUMENT;
-      rc = curlx_str_number(&vp, &expires, TIME_T_MAX);
+      rc = curlx_str_number(&vp, &expires, CAP_HSTS_MAX_AGE);
       if(rc == STRE_OVERFLOW)
-        expires = CURL_OFF_T_MAX;
+        expires = CAP_HSTS_MAX_AGE;
       else if(rc)
         /* invalid max-age */
         return CURLE_BAD_FUNCTION_ARGUMENT;
 
       gotma = TRUE;
     }
-    else if(curlx_str_casecompare(&word, "includesubdomains")) {
+    else if(curlx_str_casecompare2(&word, STRCONST("includesubdomains"))) {
       if(gotinc)
         return CURLE_BAD_FUNCTION_ARGUMENT;
       subdomains = TRUE;
@@ -344,26 +371,28 @@ static CURLcode hsts_push(struct Curl_easy *data,
 /*
  * Write this single hsts entry to a single output line
  */
-static CURLcode hsts_out(struct stsentry *sts, FILE *fp)
+static void hsts_out(struct stsentry *sts, FILE *fp)
 {
   struct tm stamp;
   if(sts->expires != TIME_T_MAX) {
     CURLcode result = curlx_gmtime((time_t)sts->expires, &stamp);
-    if(result)
-      return result;
-    curl_mfprintf(fp, "%s%s \"%d%02d%02d %02d:%02d:%02d\"\n",
-                  sts->includeSubDomains ? "." : "", sts->host,
-                  stamp.tm_year + 1900, stamp.tm_mon + 1, stamp.tm_mday,
-                  stamp.tm_hour, stamp.tm_min, stamp.tm_sec);
+    if(!result)
+      /* skip the entry if the date function fails */
+      curl_mfprintf(fp, "%s%s \"%d%02d%02d %02d:%02d:%02d\"\n",
+                    sts->includeSubDomains ? "." : "", sts->host,
+                    stamp.tm_year + 1900, stamp.tm_mon + 1, stamp.tm_mday,
+                    stamp.tm_hour, stamp.tm_min, stamp.tm_sec);
   }
   else
     curl_mfprintf(fp, "%s%s \"%s\"\n",
                   sts->includeSubDomains ? "." : "", sts->host, UNLIMITED);
-  return CURLE_OK;
 }
 
 /*
  * Curl_https_save() writes the HSTS cache to file and callback.
+ *
+ * @unittest 1660
+ * @unittest 1674
  */
 CURLcode Curl_hsts_save(struct Curl_easy *data, struct hsts *h,
                         const char *file)
@@ -394,11 +423,12 @@ CURLcode Curl_hsts_save(struct Curl_easy *data, struct hsts *h,
     for(e = Curl_llist_head(&h->list); e; e = n) {
       struct stsentry *sts = Curl_node_elem(e);
       n = Curl_node_next(e);
-      result = hsts_out(sts, out);
-      if(result)
-        break;
+      hsts_out(sts, out);
     }
-    curlx_fclose(out);
+    if(fflush(out) || ferror(out))
+      result = CURLE_WRITE_ERROR;
+    if(curlx_fclose(out))
+      result = CURLE_WRITE_ERROR;
     if(!result && tempstore && curlx_rename(tempstore, file))
       result = CURLE_WRITE_ERROR;
 
@@ -463,7 +493,7 @@ static CURLcode hsts_add_host_expire(struct hsts *h,
 
   if(hostlen) {
     /* only add it if not already present */
-    e = hsts_check(h, host, hostlen, subdomain);
+    e = hsts_check(h, host, hostlen, FALSE);
     if(!e)
       result = hsts_create(h, host, hostlen, subdomain, expires);
     /* 'host' is not necessarily null-terminated */
@@ -599,6 +629,9 @@ static CURLcode hsts_load(struct hsts *h, const char *file)
 
 /*
  * Curl_hsts_loadfile() loads HSTS from file
+ *
+ * @unittest 1660
+ * @unittest 1674
  */
 CURLcode Curl_hsts_loadfile(struct Curl_easy *data,
                             struct hsts *h, const char *file)
@@ -618,18 +651,20 @@ CURLcode Curl_hsts_loadcb(struct Curl_easy *data, struct hsts *h)
   return CURLE_OK;
 }
 
-CURLcode Curl_hsts_loadfiles(struct Curl_easy *data)
+CURLcode Curl_hsts_loadfiles(struct Curl_easy *data,
+                             struct Curl_frzn_strs *files)
 {
   CURLcode result = CURLE_OK;
-  struct curl_slist *l = data->state.hstslist;
-  if(l) {
+  size_t i;
+  if(Curl_frzn_strs_count(files)) {
     Curl_share_lock(data, CURL_LOCK_DATA_HSTS, CURL_LOCK_ACCESS_SINGLE);
-
-    while(l) {
-      result = Curl_hsts_loadfile(data, data->hsts, l->data);
-      if(result)
-        break;
-      l = l->next;
+    for(i = 0; i < Curl_frzn_strs_count(files); ++i) {
+      const char *filepath = Curl_frzn_strs_get_str(files, i);
+      if(filepath) {
+        result = Curl_hsts_loadfile(data, data->hsts, filepath);
+        if(result)
+          break;
+      }
     }
     Curl_share_unlock(data, CURL_LOCK_DATA_HSTS);
   }

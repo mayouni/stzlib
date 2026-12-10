@@ -29,6 +29,7 @@
 #include "vtls/vtls.h"
 #include "connect.h" /* Curl_getconnectinfo() */
 #include "bufref.h"
+#include "url.h" /* Curl_uc_to_curlcode() */
 #include "curlx/strparse.h"
 
 /*
@@ -63,6 +64,7 @@ void Curl_initinfo(struct Curl_easy *data)
 
   curlx_safefree(info->contenttype);
   curlx_safefree(info->wouldredirect);
+  curlx_safefree(info->effective_url);
 
   memset(&info->primary, 0, sizeof(info->primary));
   info->retry_after = 0;
@@ -76,15 +78,54 @@ void Curl_initinfo(struct Curl_easy *data)
 #endif
 }
 
+static CURLcode effective_url(struct Curl_easy *data,
+                              const char **param_charp)
+{
+  const char *s = Curl_bufref_ptr(&data->state.url);
+  /* never return the URL unfiltered */
+  *param_charp = s ? NULL : "";
+  if(s) {
+    char *url = NULL;
+    /* Make a copy of the URL without credentials */
+    CURLU *u = curl_url();
+    CURLUcode uc;
+    if(!u)
+      return CURLE_OUT_OF_MEMORY;
+
+    uc = curl_url_set(u, CURLUPART_URL, s,
+                      CURLU_NON_SUPPORT_SCHEME |
+                      (data->set.path_as_is ? CURLU_PATH_AS_IS : 0));
+    if(!uc)
+      uc = curl_url_set(u, CURLUPART_USER, NULL, 0);
+    if(!uc)
+      uc = curl_url_set(u, CURLUPART_PASSWORD, NULL, 0);
+    if(!uc)
+      uc = curl_url_get(u, CURLUPART_URL, &url, CURLU_GET_EMPTY);
+
+    curl_url_cleanup(u);
+
+    if(uc || !url)
+      return uc ? Curl_uc_to_curlcode(uc) : CURLE_OUT_OF_MEMORY;
+    if(strcmp(url, s)) {
+      /* they are different */
+      curlx_free(data->info.effective_url);
+      data->info.effective_url = url;
+      *param_charp = url;
+    }
+    else {
+      curl_free(url);
+      *param_charp = s;
+    }
+  }
+  return CURLE_OK;
+}
+
 static CURLcode getinfo_char(struct Curl_easy *data, CURLINFO info,
                              const char **param_charp)
 {
   switch(info) {
-  case CURLINFO_EFFECTIVE_URL: {
-    const char *s = Curl_bufref_ptr(&data->state.url);
-    *param_charp = s ? s : "";
-  }
-    break;
+  case CURLINFO_EFFECTIVE_URL:
+    return effective_url(data, param_charp);
   case CURLINFO_EFFECTIVE_METHOD: {
     const char *m = CURL_EASY_STR(data, STRING_CUSTOMREQUEST);
     if(!m) {
@@ -149,7 +190,9 @@ static CURLcode getinfo_char(struct Curl_easy *data, CURLINFO info,
     break;
   case CURLINFO_RTSP_SESSION_ID:
 #ifndef CURL_DISABLE_RTSP
-    *param_charp = CURL_EASY_STR(data, STRING_RTSP_SESSION_ID);
+    *param_charp = CURL_EASY_STR(data, STRING_RTSP_SESSION_ID) ?
+      CURL_EASY_STR(data, STRING_RTSP_SESSION_ID) :
+      data->state.session_id;
 #else
     *param_charp = NULL;
 #endif
@@ -463,7 +506,7 @@ static CURLcode getinfo_offt(struct Curl_easy *data, CURLINFO info,
     *param_offt = data->id;
     break;
   case CURLINFO_CONN_ID:
-    *param_offt = data->state.lastconnect_id;
+    *param_offt = data->state.last_conn_id;
     break;
   case CURLINFO_EARLYDATA_SENT_T:
     *param_offt = data->progress.earlydata_sent;
@@ -585,7 +628,7 @@ static CURLcode getinfo_slist(struct Curl_easy *data, CURLINFO info,
     /* we are exposing a pointer to internal memory with unknown
      * lifetime here. */
     *tsip = tsi;
-    if(!Curl_conn_get_ssl_info(data, data->conn, FIRSTSOCKET, query, tsi)) {
+    if(!Curl_conn_get_ssl_info(data, data->conn, query, tsi)) {
       tsi->backend = Curl_ssl_backend();
       tsi->internals = NULL;
     }

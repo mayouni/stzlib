@@ -68,6 +68,7 @@
 #  define vqualifier
 #endif
 
+/* @unittest 1305 */
 void Curl_freeaddrinfo(struct Curl_addrinfo *cahead)
 {
   struct Curl_addrinfo *vqualifier canext;
@@ -319,7 +320,7 @@ struct Curl_addrinfo *Curl_he2ai(const struct hostent *he, int port)
       addr = (void *)ai->ai_addr; /* storage area for this info */
 
       memcpy(&addr->sin_addr, curr, sizeof(struct in_addr));
-      addr->sin_family = (CURL_SA_FAMILY_T)(he->h_addrtype);
+      addr->sin_family = (CURL_SA_FAMILY_T)he->h_addrtype;
       addr->sin_port = htons((unsigned short)port);
       break;
 
@@ -328,7 +329,7 @@ struct Curl_addrinfo *Curl_he2ai(const struct hostent *he, int port)
       addr6 = (void *)ai->ai_addr; /* storage area for this info */
 
       memcpy(&addr6->sin6_addr, curr, sizeof(struct in6_addr));
-      addr6->sin6_family = (CURL_SA_FAMILY_T)(he->h_addrtype);
+      addr6->sin6_family = (CURL_SA_FAMILY_T)he->h_addrtype;
       addr6->sin6_port = htons((unsigned short)port);
       break;
 #endif
@@ -424,13 +425,13 @@ CURLcode Curl_str2addr(const char *dotted, uint16_t port,
                        struct Curl_addrinfo **addrp)
 {
   struct in_addr in;
-  if(curlx_inet_pton(AF_INET, dotted, &in) > 0)
+  if(curlx_inet_pton(PTON_V4, dotted, &in))
     /* This is a dotted IP address 123.123.123.123-style */
     return ip2addr(addrp, AF_INET, &in, dotted, port);
 #ifdef USE_IPV6
   {
     struct in6_addr in6;
-    if(curlx_inet_pton(AF_INET6, dotted, &in6) > 0)
+    if(curlx_inet_pton(PTON_V6, dotted, &in6))
       /* This is a dotted IPv6 address ::1-style */
       return ip2addr(addrp, AF_INET6, &in6, dotted, port);
   }
@@ -441,22 +442,7 @@ CURLcode Curl_str2addr(const char *dotted, uint16_t port,
 bool Curl_is_ipv4addr(const char *address)
 {
   struct in_addr in;
-  return (curlx_inet_pton(AF_INET, address, &in) > 0);
-}
-
-bool Curl_is_ipaddr(const char *address)
-{
-  if(Curl_is_ipv4addr(address))
-    return TRUE;
-#ifdef USE_IPV6
-  {
-    struct in6_addr in6;
-    if(curlx_inet_pton(AF_INET6, address, &in6) > 0)
-      /* This is a dotted IPv6 address ::1-style */
-      return TRUE;
-  }
-#endif
-  return FALSE;
+  return curlx_inet_pton(PTON_V4, address, &in);
 }
 
 bool Curl_looks_like_ipv6(const char *s, size_t len, bool maybe_url_encoded,
