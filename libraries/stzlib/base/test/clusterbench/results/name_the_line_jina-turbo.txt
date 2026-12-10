@@ -1,0 +1,35 @@
+AICHA-ATELIER-SLM-01: jina-turbo as rerank, jina-reranker-v1-turbo-en-Q8_0.gguf, loaded in 65 ms
+id	right	named	verdict	ms	line
+n01	C	D	wrong-fact	106	When does Sahel Clinic shut its doors?
+n02	B	H	wrong-fact	102	From what hour can I come to Sahel Clinic in the morning?
+n03	D	H	wrong-fact	95	Is Sahel Clinic working on Sundays?
+n04	A	A	right	91	Which town is Sahel Clinic in?
+n05	F	E	wrong-fact	100	Can I settle the bill at Sahel Clinic with my phone wallet?
+n06	E	H	wrong-fact	97	What number do I dial to reach Sahel Clinic?
+n07	H	H	right	94	Who is the boss of Sahel Clinic?
+n08	G	G	right	86	Which departments does Sahel Clinic have?
+n09	I	H	wrong-fact	92	Does Sahel Clinic have a car park?
+n10	I	H	wrong-fact	98	How many beds are there at Sahel Clinic?
+n11	C	A	wrong-fact	92	A quelle heure ferme Sahel Clinic ?
+n12	A	H	wrong-fact	96	Sahel Clinic se trouve dans quelle ville ?
+n13	B	B	right	28	Until what time can I buy medicine at the pharmacy?
+n14	A	C	wrong-none	26	Does the pharmacy belong to the clinic?
+n15	C	C	right	25	Does the pharmacy sell baby milk?
+n16	B	C	wrong-none	30	Can I come to the emergency room at 3 in the morning?
+n17	C	C	right	28	How long is the wait at the emergency room?
+n18	B	C	wrong-none	28	Which tests can I have at the laboratory?
+n19	C	A	wrong-fact	26	Who is the head of the laboratory?
+n20	A	C	wrong-none	26	What will I pay for a blood test?
+n21	B	C	wrong-none	28	Which room do I go to for a blood test?
+n22	C	C	right	25	Is a blood test painful?
+n23	A	A	right	28	A blood test, what is the charge?
+n24	A	A	right	30	What is the specialty of Dr Ibrahim Gaye?
+n25	B	B	right	33	On which days can I see Dr Ibrahim Gaye?
+n26	C	C	right	31	How old is Dr Ibrahim Gaye?
+n27	A	A	right	35	What kind of doctor is Dr Moussa Diallo?
+n28	B	A	wrong-fact	31	Is Dr Moussa Diallo in charge of something?
+n29	A	A	right	19	What is the way to get an appointment?
+n30	B	B	right	18	How much does an appointment cost?
+
+lines 30: right 14, wrong fact 11, wrongly none 5, unreadable 0
+time a line: first 106 ms, median 31 ms; model loaded in 65 ms

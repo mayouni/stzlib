@@ -1,0 +1,35 @@
+AICHA-ATELIER-SLM-01: qwen3-q4 as letter, Qwen3-0.6B-Q4_K_M.gguf, loaded in 435 ms
+id	right	named	verdict	ms	line
+m01	B	B	right	915	At what hour can I start shopping at the market?
+m02	C	C	right	669	Which day is the market shut?
+m03	D	E	wrong-none	682	What can I find inside the market?
+m04	A	A	right	679	Which village does the market belong to?
+m05	E	E	right	644	Is there a toilet at the market?
+m06	E	E	right	732	How many people visit the market?
+m07	C	E	wrong-none	676	Does the market trade on Fridays?
+m08	B	E	wrong-none	640	What time does the market let people in?
+m09	C	D	wrong-none	588	Whose shop is the bakery?
+m10	A	D	wrong-none	553	Is the bakery inside the market?
+m11	D	D	right	540	Does the bakery make cakes?
+m12	B	D	wrong-none	631	What stands beside the bakery?
+m13	B	B	right	735	What does the spice stall offer for sale?
+m14	D	D	right	826	Who is in charge of the spice stall?
+m15	A	E	wrong-none	778	Does the spice stall belong to the market?
+m16	E	E	right	783	When was the spice stall built?
+m17	C	C	right	846	Which stall is the neighbour of the spice stall?
+m18	B	B	right	652	What goods are at the cloth stall?
+m19	C	C	right	639	Who keeps the cloth stall?
+m20	D	D	right	649	Is the cloth stall open at night?
+m21	B	B	right	665	What is the price of indigo cloth?
+m22	C	A	wrong-fact	627	Where can I buy indigo cloth?
+m23	A	A	right	633	What kind of thing is indigo cloth?
+m24	D	D	right	605	Is indigo cloth washable?
+m25	B	B	right	488	Which stall has ginger?
+m26	C	A	wrong-fact	496	How much ginger should I put in tea?
+m27	A	B	wrong-none	422	What does amina look after?
+m28	B	B	right	405	How old is amina?
+m29	A	B	wrong-none	457	Which stall is fatouma's?
+m30	B	B	right	465	Is fatouma married?
+
+lines 30: right 19, wrong fact 2, wrongly none 9, unreadable 0
+time a line: first 915 ms, median 640 ms; model loaded in 435 ms

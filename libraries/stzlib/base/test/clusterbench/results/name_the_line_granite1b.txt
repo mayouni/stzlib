@@ -1,0 +1,35 @@
+AICHA-ATELIER-SLM-01: granite1b as letter, granite-4.0-1b-Q8_0.gguf, loaded in 2580 ms
+id	right	named	verdict	ms	line
+n01	C	C	right	4829	When does Sahel Clinic shut its doors?
+n02	B	B	right	3461	From what hour can I come to Sahel Clinic in the morning?
+n03	D	D	right	3310	Is Sahel Clinic working on Sundays?
+n04	A	A	right	3288	Which town is Sahel Clinic in?
+n05	F	F	right	3676	Can I settle the bill at Sahel Clinic with my phone wallet?
+n06	E	E	right	4259	What number do I dial to reach Sahel Clinic?
+n07	H	H	right	3513	Who is the boss of Sahel Clinic?
+n08	G	G	right	3139	Which departments does Sahel Clinic have?
+n09	I	I	right	3114	Does Sahel Clinic have a car park?
+n10	I	I	right	3609	How many beds are there at Sahel Clinic?
+n11	C	B	wrong-fact	3424	A quelle heure ferme Sahel Clinic ?
+n12	A	A	right	3338	Sahel Clinic se trouve dans quelle ville ?
+n13	B	B	right	1347	Until what time can I buy medicine at the pharmacy?
+n14	A	C	wrong-none	1340	Does the pharmacy belong to the clinic?
+n15	C	C	right	1330	Does the pharmacy sell baby milk?
+n16	B	B	right	1623	Can I come to the emergency room at 3 in the morning?
+n17	C	C	right	1414	How long is the wait at the emergency room?
+n18	B	B	right	1246	Which tests can I have at the laboratory?
+n19	C	B	wrong-fact	1410	Who is the head of the laboratory?
+n20	A	A	right	1231	What will I pay for a blood test?
+n21	B	B	right	1187	Which room do I go to for a blood test?
+n22	C	C	right	1224	Is a blood test painful?
+n23	A	A	right	1261	A blood test, what is the charge?
+n24	A	B	wrong-fact	1217	What is the specialty of Dr Ibrahim Gaye?
+n25	B	B	right	1219	On which days can I see Dr Ibrahim Gaye?
+n26	C	A	wrong-fact	1136	How old is Dr Ibrahim Gaye?
+n27	A	A	right	1216	What kind of doctor is Dr Moussa Diallo?
+n28	B	B	right	1264	Is Dr Moussa Diallo in charge of something?
+n29	A	A	right	964	What is the way to get an appointment?
+n30	B	B	right	835	How much does an appointment cost?
+
+lines 30: right 25, wrong fact 4, wrongly none 1, unreadable 0
+time a line: first 4829 ms, median 1347 ms; model loaded in 2580 ms

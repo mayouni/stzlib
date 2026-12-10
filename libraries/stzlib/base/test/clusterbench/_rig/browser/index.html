@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Encoder in the browser</title>
+<style>
+  :root { --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --ok: #1a7f37; --bad: #cf222e; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; margin: 0; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 16px; max-width: 60em; }
+  table { border-collapse: collapse; width: 100%; max-width: 60em; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  #status { margin: 12px 0; color: var(--muted); }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+</style>
+</head>
+<body>
+<h1>The engine's encoder, run in this page</h1>
+<p class="lead">Each line a person might type to Aicha is shown with the choices of what it may mean. A sentence encoder (all-MiniLM-L6-v2) and a reranker (jina-reranker-v1-turbo) name a choice. The module is the Softanza engine's own encoder, built for WebAssembly; the page holds the models and runs it on one thread, with no server doing the work.</p>
+<div id="status">Starting...</div>
+<table id="results">
+<thead><tr><th>set of lines</th><th>model</th><th class="num">lines</th><th class="num">right</th><th class="num">wrong fact</th><th class="num">wrongly none</th><th class="num">median ms a line</th><th class="num">load ms</th></tr></thead>
+<tbody></tbody>
+</table>
+<h2 style="font-size:16px;margin-top:20px">The two must agree, else "none of these"</h2>
+<table id="pair"><thead><tr><th>set of lines</th><th class="num">right</th><th class="num">wrong fact</th><th class="num">wrongly none</th></tr></thead><tbody></tbody></table>
+<script type="module">
+import { WASI, File, OpenFile, PreopenDirectory, ConsoleStdout, Directory } from "./shim/index.js";
+
+const statusEl = document.getElementById("status");
+const LETTERS = "ABCDEFGHIJKLMNOPQRST";
+const bytes = async (path) => new Uint8Array(await (await fetch(path)).arrayBuffer());
+const text = async (path) => (await fetch(path)).text();
+
+function setOf(tsv) {
+  const rows = {};
+  for (const line of tsv.split("\n").slice(1)) {
+    const c = line.replace(/\r$/, "").split("\t");
+    if (c.length >= 4) rows[c[0]] = { right: c[1], none: LETTERS[c[3].split(" | ").length - 1] };
+  }
+  return rows;
+}
+
+function count(rows, named) {
+  const out = { right: 0, fact: 0, none: 0 };
+  for (const id in named) {
+    const n = named[id], r = rows[id];
+    if (n === r.right) out.right++; else if (n === r.none) out.none++; else out.fact++;
+  }
+  return out;
+}
+
+async function runOnce(module, files, args) {
+  const lines = [];
+  const capture = ConsoleStdout.lineBuffered((l) => lines.push(l));
+  const fds = [new OpenFile(new File([])), capture, ConsoleStdout.lineBuffered((l) => lines.push(l)), new PreopenDirectory(".", files)];
+  const wasi = new WASI(["encoder", ...args], [], fds);
+  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi.wasiImport });
+  try { wasi.start(instance); } catch (e) { lines.push("stopped: " + e); }
+  return lines;
+}
+
+const t0 = performance.now();
+statusEl.textContent = "Fetching the module, the two models and the lines...";
+const module = await WebAssembly.compile(await bytes("encoder.wasm"));
+const models = new Map([
+  ["all-MiniLM-L6-v2.Q8_0.gguf", new File(await bytes("models/all-MiniLM-L6-v2.Q8_0.gguf"))],
+  ["jina-reranker-v1-turbo-en-Q8_0.gguf", new File(await bytes("models/jina-reranker-v1-turbo-en-Q8_0.gguf"))],
+  ["SHA256SUMS", new File(await bytes("models/SHA256SUMS"))],
+]);
+const sets = {};
+const files = new Map([["models", new Directory(models)]]);
+for (const s of ["name_the_line", "name_the_line_fresh"]) {
+  const tsv = await text(s + ".tsv");
+  sets[s] = setOf(tsv);
+  files.set(s + ".tsv", new File(new TextEncoder().encode(tsv)));
+}
+const fetched = Math.round(performance.now() - t0);
+
+const body = document.querySelector("#results tbody");
+const named = {};
+const report = [];
+for (const s of Object.keys(sets)) {
+  named[s] = {};
+  for (const [kind, model, label] of [["embed", "all-MiniLM-L6-v2.Q8_0.gguf", "encoder"], ["rerank", "jina-reranker-v1-turbo-en-Q8_0.gguf", "reranker"]]) {
+    statusEl.textContent = "Running the " + label + " on " + s + "...";
+    await new Promise((r) => setTimeout(r, 0));
+    const lines = await runOnce(module, files, [kind, "models/" + model, s + ".tsv"]);
+    const choices = {};
+    let median = "", load = "";
+    for (const l of lines) {
+      const c = l.split("\t");
+      if (c.length === 4) choices[c[0]] = c[2];
+      const m = l.match(/median (\d+) ms; model loaded in (\d+) ms/);
+      if (m) { median = m[1]; load = m[2]; }
+      if (l.startsWith("the model load was refused") || l.startsWith("stopped")) report.push(l);
+    }
+    named[s][label] = choices;
+    const k = count(sets[s], choices);
+    body.insertAdjacentHTML("beforeend", `<tr><td>${s}</td><td>${label}</td><td class="num">${Object.keys(choices).length}</td><td class="num">${k.right}</td><td class="num">${k.fact}</td><td class="num">${k.none}</td><td class="num">${median}</td><td class="num">${load}</td></tr>`);
+    report.push({ set: s, model: label, choices, median: Number(median), load: Number(load) });
+  }
+  const pair = {};
+  for (const id in named[s].encoder) pair[id] = named[s].encoder[id] === named[s].reranker[id] ? named[s].encoder[id] : sets[s][id].none;
+  const k = count(sets[s], pair);
+  document.querySelector("#pair tbody").insertAdjacentHTML("beforeend", `<tr><td>${s}</td><td class="num">${k.right}</td><td class="num">${k.fact}</td><td class="num">${k.none}</td></tr>`);
+}
+statusEl.textContent = "Done: files fetched in " + fetched + " ms, all runs in " + Math.round(performance.now() - t0) + " ms, in " + navigator.userAgent.match(/(Chrome|Firefox|Safari)\/[\d.]+/)?.[0] + ".";
+window.encoderReport = report;
+</script>
+</body>
+</html>

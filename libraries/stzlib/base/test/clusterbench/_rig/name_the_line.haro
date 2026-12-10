@@ -1,0 +1,283 @@
+# AICHA-ATELIER-SLM-01: which small model can name what a person's line means, how fast, and at what size.
+#
+#     RIG_LABEL=qwen3 RIG_KIND=letter RIG_MODEL=<model file> haro _rig/name_the_line.haro
+#                                          (from the clusterbench folder, STZ_ENGINE_DIR set; RIG_SET names another
+#                                           set of lines than name_the_line, without its .tsv)
+#
+# The task is the Aicha program's own (aicha.haro, ModelLetter): the model is shown what a person says and the
+# lettered choices of what it may mean, and names one. name_the_line.tsv holds 30 lines on a small clinic's
+# knowledge, each with the choices the program would show and the right letter; in 8 of them the right choice is
+# "none of these". Three kinds of model are run on the same lines:
+#
+#     letter   a generative model writes one letter (4 tokens at most), with the program's own prompt; the label
+#              chooses the chat template as the program does: granite, qwen3 (ChatML with an empty thinking), else ChatML
+#     embed    a sentence encoder: the line and every choice are turned into vectors, and the nearest choice is named
+#     rerank   a reranker scores the line against every choice, and the best is named
+#
+# For each line the verdict is one of: right; wrong-fact (a choice that is a fact was named, and it is not the right
+# one: the program would answer with a wrong fact); wrong-none (none of these was named where a fact was right: the
+# program says it does not know); unreadable (no letter of a choice). The time of a line is read from the clock.
+# No library is loaded: the engine's neural module is called directly. Writes results/name_the_line_<label>.txt.
+
+LoadLib(SysGet("STZ_ENGINE_DIR") + "/zig-out/bin/stz_neural.dll")
+tLabel = SysGet("RIG_LABEL")
+tKind = SysGet("RIG_KIND")
+tModel = SysGet("RIG_MODEL")
+tTask = "You read what a person says to an assistant and choose what it means. Answer with one letter and nothing else."
+tLetters = "ABCDEFGHIJKLMNOPQRST"
+
+nT0 = Clock()
+if StzEngineNeuralModelLoad(tModel) = 0
+	? "the model load was refused, status " + String(StzEngineNeuralModelLoadStatus())
+	Shutdown(2)
+end
+nLoad = Ms(nT0)
+
+tSet = SysGet("RIG_SET")
+if tSet = ""
+	tSet = "name_the_line"
+end
+vRows = Lines(Read(tSet + ".tsv"))
+nRight = 0
+nWrongFact = 0
+nWrongNone = 0
+nUnreadable = 0
+vMs = []
+tOut = "AICHA-ATELIER-SLM-01: " + tLabel + " as " + tKind + ", " + FileName(tModel) + ", loaded in " + String(nLoad) + " ms" + Char(10)
+tOut = tOut + "id" + Char(9) + "right" + Char(9) + "named" + Char(9) + "verdict" + Char(9) + "ms" + Char(9) + "line" + Char(10)
+nRows = Len(vRows)
+for nR = 2 to nRows
+	vC = Cells(vRows[nR])
+	if Len(vC) < 4
+		loop
+	end
+	tRight = vC[2]
+	tLine = vC[3]
+	vChoices = Split3(vC[4])
+	nChoices = Len(vChoices)
+	nT0 = Clock()
+	nNamed = 0
+	if tKind = "letter"
+		nNamed = ByLetter(tLabel, tTask, tLine, vChoices)
+	elseif tKind = "embed"
+		nNamed = ByEmbedding(tLine, vChoices)
+	else
+		nNamed = ByReranker(tLine, vChoices)
+	end
+	vMs + Ms(nT0)
+	nWant = PlaceIn(tLetters, tRight)
+	tNamed = "-"
+	if nNamed > 0
+		tNamed = tLetters[nNamed]
+	end
+	tVerdict = "right"
+	if nNamed = 0
+		tVerdict = "unreadable"
+		nUnreadable = nUnreadable + 1
+	elseif nNamed = nWant
+		nRight = nRight + 1
+	elseif nNamed = nChoices
+		tVerdict = "wrong-none"
+		nWrongNone = nWrongNone + 1
+	else
+		tVerdict = "wrong-fact"
+		nWrongFact = nWrongFact + 1
+	end
+	tOut = tOut + vC[1] + Char(9) + tRight + Char(9) + tNamed + Char(9) + tVerdict + Char(9) + String(vMs[Len(vMs)]) + Char(9) + tLine + Char(10)
+end
+nLines = Len(vMs)
+tOut = tOut + Char(10) + "lines " + String(nLines) + ": right " + String(nRight) + ", wrong fact " + String(nWrongFact) + ", wrongly none " + String(nWrongNone) + ", unreadable " + String(nUnreadable) + Char(10)
+tOut = tOut + "time a line: first " + String(vMs[1]) + " ms, median " + String(Median(vMs)) + " ms; model loaded in " + String(nLoad) + " ms" + Char(10)
+? tOut
+Write("results/" + tSet + "_" + tLabel + ".txt", tOut)
+
+# the choice a generative model names: the program's own prompt, four tokens, the first character that is no blank
+func ByLetter(tLab, tSystem, tSaid, vChoices)
+	tN = Char(10)
+	tLetters = "ABCDEFGHIJKLMNOPQRST"
+	tAsk = "What the person says: " + tSaid + tN + tN + "Choices:" + tN
+	nChoices = Len(vChoices)
+	for nAt = 1 to nChoices
+		tAsk = tAsk + tLetters[nAt] + ". " + vChoices[nAt] + tN
+	end
+	tAsk = tAsk + tN + "The letter:"
+	tP = ""
+	if Left(tLab, 7) = "granite"
+		tP = "<|start_of_role|>system<|end_of_role|>" + tSystem + "<|end_of_text|>" + tN + "<|start_of_role|>user<|end_of_role|>" + tAsk + "<|end_of_text|>" + tN + "<|start_of_role|>assistant<|end_of_role|>"
+	else
+		tP = "<|im_start|>system" + tN + tSystem + "<|im_end|>" + tN + "<|im_start|>user" + tN + tAsk + "<|im_end|>" + tN + "<|im_start|>assistant" + tN
+		if Left(tLab, 5) = "qwen3"
+			tP = tP + "<think>" + tN + tN + "</think>" + tN + tN
+		end
+	end
+	tA = StzEngineNeuralGenerate(tP, 4)
+	nLen = Len(tA)
+	for nAt = 1 to nLen
+		if tA[nAt] = " " or tA[nAt] = Char(10) or tA[nAt] = Char(13)
+			loop
+		end
+		nPlace = PlaceIn(tLetters, tA[nAt])
+		if nPlace > 0 and nPlace <= nChoices
+			return nPlace
+		end
+		return 0
+	end
+	return 0
+end
+
+# the choice whose vector is nearest the line's
+func ByEmbedding(tSaid, vChoices)
+	vLine = VectorOf(tSaid)
+	nBest = 0
+	fBest = -2.0f
+	nChoices = Len(vChoices)
+	for nAt = 1 to nChoices
+		fNear = Cosine(vLine, VectorOf(vChoices[nAt]))
+		if fNear > fBest
+			fBest = fNear
+			nBest = nAt
+		end
+	end
+	return nBest
+end
+
+# the choice a reranker scores highest against the line
+func ByReranker(tSaid, vChoices)
+	nBest = 0
+	fBest = -1000000.0f
+	nChoices = Len(vChoices)
+	for nAt = 1 to nChoices
+		fScore = Float(StzEngineNeuralRerank(tSaid, vChoices[nAt]))
+		if fScore > fBest
+			fBest = fScore
+			nBest = nAt
+		end
+	end
+	return nBest
+end
+
+func VectorOf(tText)
+	nDim = StzEngineNeuralEmbed(tText)
+	vOut = []
+	for nAt = 0 to nDim - 1
+		vOut + Float(StzEngineNeuralEmbedAt(nAt))
+	end
+	return vOut
+end
+
+func Cosine(vA, vB)
+	fDot = 0.0f
+	fA = 0.0f
+	fB = 0.0f
+	nDim = Len(vA)
+	for nAt = 1 to nDim
+		fDot = fDot + vA[nAt] * vB[nAt]
+		fA = fA + vA[nAt] * vA[nAt]
+		fB = fB + vB[nAt] * vB[nAt]
+	end
+	if fA <= 0.0f or fB <= 0.0f
+		return 0.0f
+	end
+	return fDot / Sqrt(fA * fB)
+end
+
+# where a character stands in a text, 0 when it does not
+func PlaceIn(tText, tChar)
+	nLen = Len(tText)
+	for nAt = 1 to nLen
+		if tText[nAt] = tChar
+			return nAt
+		end
+	end
+	return 0
+end
+
+# a cell of choices cut at " | "
+func Split3(tCell)
+	vOut = []
+	tCur = ""
+	nLen = Len(tCell)
+	nAt = 1
+	while nAt <= nLen
+		if nAt + 2 <= nLen and tCell[nAt] = " " and tCell[nAt + 1] = "|" and tCell[nAt + 2] = " "
+			vOut + tCur
+			tCur = ""
+			nAt = nAt + 3
+		else
+			tCur = tCur + tCell[nAt]
+			nAt = nAt + 1
+		end
+	end
+	vOut + tCur
+	return vOut
+end
+
+func FileName(tPath)
+	tName = ""
+	nLen = Len(tPath)
+	for nAt = 1 to nLen
+		if tPath[nAt] = "/" or tPath[nAt] = Char(92)
+			tName = ""
+		else
+			tName = tName + tPath[nAt]
+		end
+	end
+	return tName
+end
+
+func Ms(nSince)
+	return Floor((Clock() - nSince) * 1000 / ClocksPerSecond())
+end
+
+func Median(vIn)
+	vS = vIn
+	nLen = Len(vS)
+	for nPass = 2 to nLen
+		nKeep = vS[nPass]
+		nBack = nPass - 1
+		while nBack >= 1
+			if vS[nBack] > nKeep
+				vS[nBack + 1] = vS[nBack]
+				nBack = nBack - 1
+			else
+				exit
+			end
+		end
+		vS[nBack + 1] = nKeep
+	end
+	return vS[Floor((nLen + 1) / 2)]
+end
+
+func Lines(tText)
+	vOut = []
+	tCur = ""
+	nLen = Len(tText)
+	for nAt = 1 to nLen
+		if tText[nAt] = Char(10)
+			vOut + tCur
+			tCur = ""
+		elseif tText[nAt] != Char(13)
+			tCur = tCur + tText[nAt]
+		end
+	end
+	if tCur != ""
+		vOut + tCur
+	end
+	return vOut
+end
+
+func Cells(tLine)
+	vOut = []
+	tCur = ""
+	nLen = Len(tLine)
+	for nAt = 1 to nLen
+		if tLine[nAt] = Char(9)
+			vOut + tCur
+			tCur = ""
+		else
+			tCur = tCur + tLine[nAt]
+		end
+	end
+	vOut + tCur
+	return vOut
+end

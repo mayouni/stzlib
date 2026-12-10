@@ -243,6 +243,16 @@ The honest answer has two halves.
    language is a file of words (the natural layer already holds Hausa as data). For the people and the languages
    Softanza is built for, that is a difference of kind, not of degree.
 
+**Checked by the Radar desk, 2026-12-10** (SOFTANZUTER-PRIORART-01, a search of the work published since 2026-06):
+claim 1, several declared pattern languages as equals turned on the machine's own history, was found nowhere; claim 2,
+fed by models and judged by examples, is matched in part, nearest by RuleChef (arXiv 2607.01293, Apache-2.0: a model
+writes regex and code rules from examples, and they then run with no model), and none of the systems found feeds its
+rules into a reactive machine of several faculties; claim 3, as a combination, was found nowhere. Two of their
+practices are taken into rung S2c, the rule file: **each rule carries its own evidence** (how often it was right and
+wrong on the examples, so a dead or harmful rule is seen), and **a rule is removed only if the score of the set does
+not drop**, as RuleChef prunes. And one into the guard SG: **an irreversible act whose target the thoughts do not
+determine is refused**, as TraceCompiler (arXiv 2608.02680) refuses.
+
 **The consequence for how we speak of it.** The mechanism should never be presented as new: a reader who knows OPS5
 or SOAR will close the page. What is true and strong is the synthesis: a rule machine of proven kind, over five
 pattern languages, fed by models, judged by examples, local and explained. The classical ancestry is also good news

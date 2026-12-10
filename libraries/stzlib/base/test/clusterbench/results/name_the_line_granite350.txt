@@ -1,0 +1,35 @@
+AICHA-ATELIER-SLM-01: granite350 as letter, granite-4.0-350m-Q8_0.gguf, loaded in 527 ms
+id	right	named	verdict	ms	line
+n01	C	A	wrong-fact	915	When does Sahel Clinic shut its doors?
+n02	B	A	wrong-fact	853	From what hour can I come to Sahel Clinic in the morning?
+n03	D	I	wrong-none	901	Is Sahel Clinic working on Sundays?
+n04	A	A	right	751	Which town is Sahel Clinic in?
+n05	F	A	wrong-fact	724	Can I settle the bill at Sahel Clinic with my phone wallet?
+n06	E	I	wrong-none	717	What number do I dial to reach Sahel Clinic?
+n07	H	I	wrong-none	662	Who is the boss of Sahel Clinic?
+n08	G	I	wrong-none	656	Which departments does Sahel Clinic have?
+n09	I	I	right	651	Does Sahel Clinic have a car park?
+n10	I	I	right	696	How many beds are there at Sahel Clinic?
+n11	C	A	wrong-fact	747	A quelle heure ferme Sahel Clinic ?
+n12	A	A	right	735	Sahel Clinic se trouve dans quelle ville ?
+n13	B	C	wrong-none	404	Until what time can I buy medicine at the pharmacy?
+n14	A	C	wrong-none	422	Does the pharmacy belong to the clinic?
+n15	C	C	right	344	Does the pharmacy sell baby milk?
+n16	B	C	wrong-none	409	Can I come to the emergency room at 3 in the morning?
+n17	C	C	right	369	How long is the wait at the emergency room?
+n18	B	C	wrong-none	395	Which tests can I have at the laboratory?
+n19	C	C	right	373	Who is the head of the laboratory?
+n20	A	A	right	349	What will I pay for a blood test?
+n21	B	C	wrong-none	451	Which room do I go to for a blood test?
+n22	C	C	right	376	Is a blood test painful?
+n23	A	B	wrong-fact	379	A blood test, what is the charge?
+n24	A	C	wrong-none	417	What is the specialty of Dr Ibrahim Gaye?
+n25	B	C	wrong-none	406	On which days can I see Dr Ibrahim Gaye?
+n26	C	C	right	394	How old is Dr Ibrahim Gaye?
+n27	A	C	wrong-none	412	What kind of doctor is Dr Moussa Diallo?
+n28	B	C	wrong-none	377	Is Dr Moussa Diallo in charge of something?
+n29	A	A	right	320	What is the way to get an appointment?
+n30	B	A	wrong-fact	293	How much does an appointment cost?
+
+lines 30: right 11, wrong fact 6, wrongly none 13, unreadable 0
+time a line: first 915 ms, median 412 ms; model loaded in 527 ms

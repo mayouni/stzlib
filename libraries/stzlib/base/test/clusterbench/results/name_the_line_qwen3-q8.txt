@@ -1,0 +1,35 @@
+AICHA-ATELIER-SLM-01: qwen3-q8 as letter, Qwen3-0.6B-Q8_0.gguf, loaded in 855 ms
+id	right	named	verdict	ms	line
+n01	C	D	wrong-fact	2081	When does Sahel Clinic shut its doors?
+n02	B	I	wrong-none	1573	From what hour can I come to Sahel Clinic in the morning?
+n03	D	D	right	1332	Is Sahel Clinic working on Sundays?
+n04	A	A	right	1310	Which town is Sahel Clinic in?
+n05	F	I	wrong-none	1337	Can I settle the bill at Sahel Clinic with my phone wallet?
+n06	E	I	wrong-none	1263	What number do I dial to reach Sahel Clinic?
+n07	H	H	right	1250	Who is the boss of Sahel Clinic?
+n08	G	I	wrong-none	1239	Which departments does Sahel Clinic have?
+n09	I	I	right	1432	Does Sahel Clinic have a car park?
+n10	I	I	right	1419	How many beds are there at Sahel Clinic?
+n11	C	A	wrong-fact	1325	A quelle heure ferme Sahel Clinic ?
+n12	A	I	wrong-none	1257	Sahel Clinic se trouve dans quelle ville ?
+n13	B	C	wrong-none	601	Until what time can I buy medicine at the pharmacy?
+n14	A	A	right	582	Does the pharmacy belong to the clinic?
+n15	C	C	right	582	Does the pharmacy sell baby milk?
+n16	B	C	wrong-none	649	Can I come to the emergency room at 3 in the morning?
+n17	C	C	right	629	How long is the wait at the emergency room?
+n18	B	A	wrong-fact	625	Which tests can I have at the laboratory?
+n19	C	B	wrong-fact	609	Who is the head of the laboratory?
+n20	A	A	right	597	What will I pay for a blood test?
+n21	B	C	wrong-none	649	Which room do I go to for a blood test?
+n22	C	C	right	619	Is a blood test painful?
+n23	A	A	right	584	A blood test, what is the charge?
+n24	A	A	right	838	What is the specialty of Dr Ibrahim Gaye?
+n25	B	C	wrong-none	896	On which days can I see Dr Ibrahim Gaye?
+n26	C	A	wrong-fact	921	How old is Dr Ibrahim Gaye?
+n27	A	A	right	817	What kind of doctor is Dr Moussa Diallo?
+n28	B	C	wrong-none	729	Is Dr Moussa Diallo in charge of something?
+n29	A	B	wrong-none	576	What is the way to get an appointment?
+n30	B	B	right	555	How much does an appointment cost?
+
+lines 30: right 14, wrong fact 5, wrongly none 11, unreadable 0
+time a line: first 2081 ms, median 817 ms; model loaded in 855 ms
