@@ -34,6 +34,7 @@ pub const exhaust = @import("testoor_exhaust.zig");
 pub const cases = @import("testoor_cases.zig");
 pub const varies = @import("testoor_varies.zig");
 pub const golden = @import("testoor_golden.zig");
+pub const gate = @import("testoor_gate.zig");
 
 test {
     _ = mutant;
@@ -46,6 +47,7 @@ test {
     _ = cases;
     _ = varies;
     _ = golden;
+    _ = gate;
     _ = ladder;
     _ = domain;
     _ = property;

@@ -157,13 +157,15 @@ pub fn draft(a: Allocator, g: G.Graph, id: []const u8, source: ?[]const u8, arit
     } else {
         call = try std.fmt.allocPrint(a, "xGot = {s}()   # it takes {s} parameter(s): name its inputs", .{ name, if (arity) |x| try std.fmt.allocPrint(a, "{d}", .{x}) else "some" });
     }
+    // a program that loads a `.haro` file is drafted in plain Haro: `print`, and `String()` for the answer
+    const plain = std.mem.endsWith(u8, entry, ".haro");
     var b = T.Buf.init(a);
     try b.s(try std.fmt.allocPrint(a, "load \"{s}\"\n", .{entry}));
-    try b.s(try std.fmt.allocPrint(a, "? \"[testoor stop {s}]\"\n", .{n.id}));
+    try b.s(try std.fmt.allocPrint(a, "{s} \"[testoor stop {s}]\"\n", .{ if (plain) "print" else "?", n.id }));
     try b.s(try std.fmt.allocPrint(a, "# what it promises: {s}\n", .{if (promise.len > 0) promise else "its documentation says nothing; write what it should answer"}));
     try b.s(call);
     try b.c('\n');
-    try b.s("? \"  answered: \" + @@(xGot)\n");
+    try b.s(if (plain) "print \"  answered: \" + String(xGot)\n" else "? \"  answered: \" + @@(xGot)\n");
     try b.s(try std.fmt.allocPrint(a, "# the claim is the person's: compare xGot with the promise, then print \"[testoor ok ...]\" or \"[testoor fail ...]\" -- drafted by testoor draft from {s}:{d}\n", .{ n.file, n.line }));
     return b.done();
 }
@@ -200,4 +202,8 @@ test "the words of a sentence and of a name, and the nodes that share them" {
     try testing.expect(std.mem.indexOf(u8, d, "load \"../../stzBase.ring\"\n? \"[testoor stop Label]\"\n") == 0);
     try testing.expect(std.mem.indexOf(u8, d, "xGot = Label()\n") != null);
     try testing.expectError(error.NoSuchNode, draft(a, g, "Nope", null, 0, "x", &.{}));
+    // a program that loads a `.haro` file is drafted in plain Haro
+    const h = try draft(a, g, "Label", null, 0, "p.haro", &.{});
+    try testing.expect(std.mem.indexOf(u8, h, "load \"p.haro\"\nprint \"[testoor stop Label]\"\n") == 0);
+    try testing.expect(std.mem.indexOf(u8, h, "print \"  answered: \" + String(xGot)\n") != null);
 }

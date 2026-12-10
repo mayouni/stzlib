@@ -1068,7 +1068,7 @@ tested by sentences, each with the verdict its court must give. Haro keeps them 
 | `counts` | an accepted sentence's `count KIND N` line gives N; a refused sentence counts nothing |
 | `contains`, `lacks` | the whole output holds, or does not hold, each fragment |
 | `diagnose` | **the refusal by its name**: the first diagnostic of the court's machine form has the code, the cites in their order, and the severity when stated |
-| `record` | a refused refinement's record, the second line: its code, every cite stated, and the C2 shape (`code`, `severity`, `message`, `span` with a whole line, `cites`, `language`; no bare boolean or null) |
+| `record` | a refused refinement's record, the second line: its code, every cite stated, and its six parts, the shape that Haro's contract names C2 (`code`, `severity`, `message`, `span` with a whole line, `cites`, `language`; no bare boolean or null). The claim's line says "in a record with its six parts" |
 | `revert` | the inverse of an admitted refinement restores the sentence byte for byte |
 
 **Rung 2, a refusal by its name.** A claim on a refusal reads `refused as NO_HOLDER, citing rule:NO_HOLDER, article:5`,

@@ -157,7 +157,8 @@ fn isCite(s: []const u8) bool {
     return true;
 }
 
-/// the C2 record's shape, as Haro's guard checks it (c2_valid): null when it holds, else what is wrong
+/// the shape of a refusal's record, which Haro's contract names C2, as Haro's guard checks it (c2_valid): its six parts
+/// (`code`, `severity`, `message`, `span`, `cites`, `language`), each in its format. Null when it holds, else what is wrong
 fn c2Defect(rec: J.Value) ?[]const u8 {
     for ([_][]const u8{ "code", "severity", "message", "span", "cites", "language" }) |k| {
         if (rec.get(k) == null) return "a key is missing";
@@ -256,7 +257,7 @@ pub fn judge(a: Allocator, c: Case, out_raw: []const u8) ![]Claim {
             } else |_| {}
         }
         const cites = if (want.cites.len > 0) try std.fmt.allocPrint(a, ", citing {s}", .{try joinList(a, want.cites)}) else "";
-        try claims.append(a, .{ .text = try std.fmt.allocPrint(a, "the refinement is refused as {s}{s}, in a record of the C2 shape", .{ want.code, cites }), .ok = ok });
+        try claims.append(a, .{ .text = try std.fmt.allocPrint(a, "the refinement is refused as {s}{s}, in a record with its six parts", .{ want.code, cites }), .ok = ok });
     }
     if (c.revert) try claims.append(a, .{ .text = "the inverse restores the sentence byte for byte", .ok = std.mem.indexOf(u8, out, "[revert] restored byte for byte") != null });
     return claims.items;
@@ -520,7 +521,7 @@ test "a refusal expected by its words and by its name (rung 2)" {
     try testing.expect(!(try judge(a, cs[2], "not a machine form"))[0].ok);
 }
 
-test "a refused refinement's record: its name, its cites, and the C2 shape" {
+test "a refused refinement's record: its name, its cites, and its six parts" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
