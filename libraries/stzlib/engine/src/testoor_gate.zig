@@ -270,7 +270,7 @@ pub fn decide(a: Allocator, policy: Policy, posture: []const u8, tier: i64, c: C
     const below = postureRank(posture) < postureRank("trusted");
     const held = below and tier >= policy.agent_from_tier;
     if (held) {
-        const rule = try std.fmt.allocPrint(a, "a proposal of posture {s} on a value of tier {d} needs every claim true (the policy holds it from tier {d})", .{ posture, tier, policy.agent_from_tier });
+        const rule = try std.fmt.allocPrint(a, "a proposal of posture {s} on a value of tier {d} needs every claim true (the policy asks it from tier {d})", .{ posture, tier, policy.agent_from_tier });
         if (c.tours == 0) return .{ .kept = false, .why = try std.fmt.allocPrint(a, "no tour concerns the value: {s}", .{rule}) };
         if (c.unreached > 0) return .{ .kept = false, .why = try std.fmt.allocPrint(a, "a claim was not reached: {s}", .{rule}) };
         if (c.unjudged > 0) return .{ .kept = false, .why = try std.fmt.allocPrint(a, "a claim could not be judged: {s}", .{rule}) };
@@ -358,6 +358,14 @@ fn strList(b: *T.Buf, xs: []const []const u8) !void {
     try b.c(']');
 }
 
+/// a part of the record that begins a line of its own
+fn top(b: *T.Buf, key: []const u8, value: []const u8) !void {
+    try b.s(",\n ");
+    try b.js(key);
+    try b.c(':');
+    try b.js(value);
+}
+
 fn kv(b: *T.Buf, key: []const u8, value: []const u8) !void {
     try b.c(',');
     try b.js(key);
@@ -366,57 +374,58 @@ fn kv(b: *T.Buf, key: []const u8, value: []const u8) !void {
 }
 
 /// the record of one refinement at the gate: what was proposed, what the rules said, the cascade, the tours walked with
-/// their seed and each claim's state, and the verdict. It names everything the same walk needs to be made again.
+/// their seed and each claim's state, and the verdict. It names everything the same walk needs to be made again. One part
+/// to a line and one claim to a line: a person reads it too.
 pub fn recordJson(a: Allocator, r: Record) ![]u8 {
     var b = T.Buf.init(a);
     try b.s("{\"testoor\":\"gate\",\"protocol\":3,\"verdict\":");
     try b.js(r.verdict);
-    try kv(&b, "stage", r.stage);
-    try kv(&b, "why", r.why);
-    try kv(&b, "court", r.court);
-    try kv(&b, "sentence", r.sentence);
-    try kv(&b, "refinement", r.refinement);
-    try kv(&b, "target", r.stated.target);
-    try kv(&b, "from", r.stated.from);
-    try kv(&b, "to", r.stated.to);
-    try kv(&b, "author", r.stated.author);
-    try kv(&b, "posture", r.stated.posture);
-    try b.s(",\"rules\":{\"admitted\":");
+    try top(&b, "stage", r.stage);
+    try top(&b, "why", r.why);
+    try top(&b, "court", r.court);
+    try top(&b, "sentence", r.sentence);
+    try top(&b, "refinement", r.refinement);
+    try top(&b, "target", r.stated.target);
+    try top(&b, "from", r.stated.from);
+    try top(&b, "to", r.stated.to);
+    try top(&b, "author", r.stated.author);
+    try top(&b, "posture", r.stated.posture);
+    try b.s(",\n \"rules\":{\"admitted\":");
     try b.s(if (r.admitted) "true" else "false");
     try kv(&b, "stages", r.stages);
     try kv(&b, "code", r.code);
     try kv(&b, "words", r.words);
     try b.c('}');
     if (r.point) |p| {
-        try b.s(",\"point\":{\"seat\":");
+        try b.s(",\n \"point\":{\"seat\":");
         try b.js(p.seat);
         try b.s(",\"read_by\":");
         try strList(&b, p.read_by);
         try b.s(",\"tier\":");
         try b.int(p.tier);
         try b.c('}');
-        try b.s(",\"cascade\":");
+        try b.s(",\n \"cascade\":");
         try strList(&b, r.cascade);
-        try b.s(",\"complete\":");
+        try b.s(",\n \"complete\":");
         try b.s(if (r.complete) "true" else "false");
-        try b.s(",\"tours\":{\"folder\":");
+        try b.s(",\n \"tours\":{\"folder\":");
         try b.js(r.folder);
         try b.s(",\"walked\":");
         try strList(&b, r.walked);
         try b.s(",\"left_out\":");
         try strList(&b, r.left_out);
         try b.c('}');
-        try kv(&b, "graph", r.graph);
-        try kv(&b, "points", r.points);
-        try b.s(",\"policy\":{\"agent_from_tier\":");
+        try top(&b, "graph", r.graph);
+        try top(&b, "points", r.points);
+        try b.s(",\n \"policy\":{\"agent_from_tier\":");
         try b.int(r.policy.agent_from_tier);
         try kv(&b, "trusted_unjudged", if (r.policy.trusted_unjudged) "allowed" else "refused");
         try kv(&b, "from", r.policy_from);
         try kv(&b, "court", r.policy_court);
         try b.c('}');
-        try b.s(",\"seed\":");
+        try b.s(",\n \"seed\":");
         try b.num(r.seed);
-        try b.s(",\"counts\":{\"kept\":");
+        try b.s(",\n \"counts\":{\"kept\":");
         try b.int(r.counts.kept);
         try b.s(",\"diverged\":");
         try b.int(r.counts.diverged);
@@ -427,10 +436,10 @@ pub fn recordJson(a: Allocator, r: Record) ![]u8 {
         try b.s(",\"unperceived\":");
         try b.int(r.counts.unperceived);
         try b.c('}');
-        try b.s(",\"claims\":[");
+        try b.s(",\n \"claims\":[");
         for (r.claims, 0..) |c, k| {
             if (k > 0) try b.c(',');
-            try b.s("{\"tour\":");
+            try b.s("\n  {\"tour\":");
             try b.js(c.tour);
             try kv(&b, "stop", c.stop);
             try kv(&b, "claim", c.claim);
@@ -439,8 +448,8 @@ pub fn recordJson(a: Allocator, r: Record) ![]u8 {
         }
         try b.c(']');
     }
-    try kv(&b, "refined", r.refined);
-    try kv(&b, "inverse", r.inverse);
+    try top(&b, "refined", r.refined);
+    try top(&b, "inverse", r.inverse);
     try b.s("}\n");
     return b.done();
 }

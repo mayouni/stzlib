@@ -212,7 +212,10 @@ pub fn judge(a: Allocator, c: Case, out_raw: []const u8) ![]Claim {
     var claims: std.ArrayList(Claim) = .empty;
 
     if (c.first) |f| try claims.append(a, .{ .text = try std.fmt.allocPrint(a, "the first line holds {s}", .{try quoted(a, f)}), .ok = std.mem.indexOf(u8, first, f) != null, .want = f, .got = first });
-    if (c.refused) try claims.append(a, .{ .text = "the sentence is refused", .ok = !T.startsWith(first, "ok") });
+    // refused: the court's first line is no acceptance, neither `ok` nor, for a refinement, `admitted:`. Haro's guard asks
+    // only that it not begin with `ok` (haro_forge.py), which an accepted refinement satisfies too: a claim that could not
+    // fail on the one thing it is about. Testoor asks both (2026-12-10).
+    if (c.refused) try claims.append(a, .{ .text = "the sentence is refused", .ok = !T.startsWith(first, "ok") and !T.startsWith(first, "admitted:") });
     for (c.counts) |k| {
         var got: ?i64 = null;
         if (accepted) for (lines.items[1..]) |l| {
@@ -533,6 +536,16 @@ test "a refused refinement's record: its name, its cites, and its six parts" {
     try testing.expect(!(try judge(a, c, "refused\n{\"code\": \"refine point\"}"))[0].ok);
     try testing.expect(isCode("NO_HOLDER") and isCode("REFINE-POINT") and !isCode("no") and !isCode("A__B") and !isCode("A_"));
     try testing.expect(isCite("article:5") and isCite("rule:a.b-c") and !isCite("law:5") and !isCite("rule:"));
+}
+
+test "refused is no acceptance: neither ok nor, for a refinement, admitted" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = Case{ .id = "R", .name = "", .verb = "refine", .steps = &.{}, .refused = true };
+    try testing.expect((try judge(a, c, "ledger (line 3): trust: posture :llm below the required floor :external\n"))[0].ok);
+    try testing.expect(!(try judge(a, c, "admitted: main.CEILING 5000000 -> 9000000 [external] (trust passed); inverse in x.rfn\n"))[0].ok);
+    try testing.expect(!(try judge(a, c, "ok\ncount ACCOUNT 2\n"))[0].ok);
 }
 
 test "the language is read from the declaration, never guessed" {
