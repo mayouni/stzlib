@@ -276,8 +276,19 @@ class stzPIAgent from stzObject
 				_oSk_ = @aSkills[_i_][1]
 				_cAction_ = @aSkills[_i_][2]
 				if _oSk_.PreconditionHolds(@oMem) = 0
-					@aTrace + [ :skill = _oSk_.Name_(), :decision = "skipped",
-						:verified = 0, :why = "precondition not met" ]
+					# a precondition that calls a Ring function the application no longer allows is a
+					# refusal, not a skip (SECURITY-ALLOWANCE-WITHDRAWAL-01)
+					_cRefusedWhy_ = ""
+					if isMethod(_oSk_, "refusal")
+						_cRefusedWhy_ = _oSk_.Refusal()
+					ok
+					if _cRefusedWhy_ != ""
+						@aTrace + [ :skill = _oSk_.Name_(), :decision = "refused",
+							:verified = 0, :why = _cRefusedWhy_ ]
+					else
+						@aTrace + [ :skill = _oSk_.Name_(), :decision = "skipped",
+							:verified = 0, :why = "precondition not met" ]
+					ok
 					loop
 				ok
 				# GOVERNANCE GATE: a governed skill needs MayProceed -- and, when it
@@ -330,8 +341,12 @@ class stzPIAgent from stzObject
 						:verified = 0, :why = _cTgt_ ]
 					loop
 				ok
+				_cDecision_ = "ran"
+				if HasKey(_aR_, :refused)
+					_cDecision_ = "refused"
+				ok
 				@aTrace + [ :skill = _oSk_.Name_(),
-					:decision = "ran", :verified = _aR_[:verified],
+					:decision = _cDecision_, :verified = _aR_[:verified],
 					:why = _aR_[:why] ]
 				if _aR_[:verified] = 1
 					_nActed_++
