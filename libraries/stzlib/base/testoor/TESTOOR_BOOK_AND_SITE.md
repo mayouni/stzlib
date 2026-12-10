@@ -928,4 +928,44 @@ pages' sources.
 release at v0.82 or later, for chapter 9 (TESTOOR-BOOK-HARORELEASE-01); the declaration as data, for rung 3
 (HARO-DECLARATION-DATA-01, routed 2026-12-02); and, on this desk, Haro's files of cases of other shapes read by
 `testoor cases` (protocol 3 section 6.18) and rung 2's check of expected codes against the declaration, the next
-lines of chapters 38 and 39.
+lines of chapters 38 and 39. *(Main brought level with Part IX's commits, e6aa9b171, under TESTOOR-D20.)*
+
+**Part X, drafted 2026-12-04 to 2026-12-10** (testoor-book, on the Principal's "go"). Chapters 41 to 47 run 37 commands
+of their own (173 in the book, all as printed; the book run by Testoor, 48 tours, exit 0), on Haro's files at the
+pin 854f02b and on Haro v0.84 (testoor-book PIN-03). **The part needed the gate itself.** Chapters 2 and 5 promise that
+Part X shows the gate asking Testoor on the bank's ledger; what was built, `StzRefineVerified` (protocol 6.15), runs on
+programs that load the library, and the book's programs load nothing. So `testoor gate` was built: the stage of
+evidence on a court made by Haro (protocol 3 section 6.22; stzlib 62c03fa08, a69cdfbb3, 0d2f46e9d; core 205 of 205). It
+asks the court first; finds the cascade, the functions that a points file lists as reading the value and their callers
+in the graph; walks the tours that name one of them, on the sentence as the refinement leaves it; decides by posture
+and tier; writes a record that `--again` walks again; removes what the court wrote when it refuses, an earlier kept
+refinement set aside and put back; and compares several options for one value.
+
+Chapter 41 runs Haro's own refinement cases as a tour (L7 refused at the trust stage, L9 admitted and undone byte for
+byte). Chapter 42 shows the cascade and the choice of the tours on the book's program, `examples/branch/bank.haro`,
+twelve functions. Chapter 43 keeps a raised ceiling, walks its record again with its seed, refuses a lowered ceiling
+for one claim, and undoes the kept one through the gate. Chapter 44 declares the gate's policy as a language in Haro,
+56 lines, forged in the chapter: an agent's words for a message are refused for one claim unjudged, the same words from
+a trusted author are kept, and the agent's refinement of the policy is refused by the policy's own court as
+`TRUST_FLOOR`. Chapter 45 compares three ways of writing the limit's rule, and names `amount < daily`. Chapter 46
+rewrites the claim that refused the lower ceiling, gets the change kept, and finds the claim with `testoor inherited`.
+Chapter 47 lists the functions to suspect and drafts six lines for a function that no tour runs.
+
+**What the readers found**, in two fact-checks (41 to 44: wrong 8, unsupported 3, overclaim 8; 45 to 47: wrong 3,
+unsupported 4, overclaim 8), seven newcomers, then a voice reading and seven newcomers again. Five findings reach
+beyond the pages. **A seed that reached no test**: a Haro tour is started as `haro FILE`, so the run's seed, kept in
+every record, controlled nothing; every walk now gives a tour `TESTOOR_SEED` (0d2f46e9d). **A claim of refusal that an
+acceptance satisfied**: `refused` asked only for a first line other than `ok`, and an accepted refinement prints
+`admitted:`; Testoor now asks both, and Haro's guard keeps the weaker rule (TESTOOR-HARO-REFUSEDREFINE-01, routed).
+**A policy guarded on one side only**: the policy's floor refuses an agent's refinement of the policy, and the gate
+still reads any policy that its court accepts; chapter 44 says the two conditions on which an agent cannot weaken the
+rule (it does not write its own posture; it reaches the policy only through refinements), and its sentence says only
+what the court does. **A proof that proved the wrong thing**: chapter 41 showed the ledger unchanged after the tour,
+which it would be without any copy, since the court never changes the ledger; what Testoor's copy protects is the
+folder. **A word in Haro's runtime**: a court asked for a file that is not there prints a line that names the former
+host language, "Ring runs nothing then either" (TESTOOR-HARO-RUNTIMEWORD-01, routed).
+
+**Owed for Part X, and the Principal's word decides each:** stzlib's main brought level with this entry; from the Haro
+desk, the guard's `refused` on a refinement and the runtime's line above; a Haro release at v0.82 or later, for chapter
+9, still open (TESTOOR-BOOK-HARORELEASE-01); and, on this desk, the five next steps that protocol 3 section 6.22
+names, each the next line of a chapter of this part.
