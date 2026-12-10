@@ -2332,6 +2332,10 @@ fn gateCmd(a: std.mem.Allocator, args: []const []const u8) !void {
             }
         }
         const n_claims: usize = if (first) |f| f.len else 0;
+        if (first == null) {
+            sayf(a, "REFUSED     the rules refuse each of the {d} options, and no tour was run; nothing is kept, {s} is as it was", .{ options.items.len, ga.sentence });
+            gateLeave(1);
+        }
         if (differ == 0 and refused == 0) {
             sayf(a, "AGREE       the {d} options give the same results on {d} claim(s); nothing is kept, {s} is as it was", .{ options.items.len, n_claims, ga.sentence });
             gateLeave(0);
