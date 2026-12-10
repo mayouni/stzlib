@@ -16,8 +16,11 @@
 //! libcurl. A connect refused on 127.0.0.1 or ::1 fails at once, as libcurl's does (loopback.rs, RUST-LOOPBACKRTO-01).
 //!
 //! Differences from the Zig column, each recorded in the batch report:
-//! * https is refused as "Unsupported protocol" (HTTP-HTTPS-01: TLS is owed over the vendored Mbed TLS before the
-//!   group switches); libcurl speaks it over Schannel;
+//! * https runs over the vendored Mbed TLS (stz_tls, HTTP-HTTPS-01) where libcurl runs it over Schannel: the peer is
+//!   verified by default against the Windows ROOT store with its host name checked, and `verifyssl=0` turns both checks
+//!   off, as libcurl's VERIFYPEER and VERIFYHOST; `sslcert` and `sslkey` name a PEM certificate and key, where Schannel
+//!   takes a PFX file or a store path; Schannel's revocation check and its fetching of missing intermediate
+//!   certificates are not carried; through a proxy, https goes in a CONNECT tunnel, as libcurl's does;
 //! * a body and the header block are kept whole: curlcore.zig answers -2 past the bridge's 4 MiB, and stops keeping
 //!   headers past 64 KiB;
 //! * authtype=digest, ntlm and negotiate are not carried, and authtype=any sends Basic at once where libcurl first
@@ -108,6 +111,11 @@ pub struct Options {
     cookiejar: Option<String>,
     accept_encoding: Option<Vec<u8>>,
     pub follow: bool,
+    /// CURLOPT_SSL_VERIFYPEER and VERIFYHOST: on unless `verifyssl=0`
+    verify: bool,
+    /// CURLOPT_SSLCERT and CURLOPT_SSLKEY: this side's certificate, presented when both are named
+    sslcert: Option<Vec<u8>>,
+    sslkey: Option<Vec<u8>>,
 }
 
 fn auth_mask(v: &[u8]) -> Auth {
@@ -133,6 +141,9 @@ pub fn parse_opts(opts: &[u8]) -> Options {
         cookiejar: None,
         accept_encoding: None,
         follow: true,
+        verify: true,
+        sslcert: None,
+        sslkey: None,
     };
     for raw in opts.split(|&c| c == b'\n') {
         let line = raw.strip_suffix(b"\r").unwrap_or(raw);
@@ -162,8 +173,13 @@ pub fn parse_opts(opts: &[u8]) -> Options {
                     o.follow = false;
                 }
             }
-            // TLS only: plain http has no use for them
-            b"verifyssl" | b"sslcert" | b"sslkey" => {}
+            b"verifyssl" => {
+                if val == b"0" {
+                    o.verify = false;
+                }
+            }
+            b"sslcert" => o.sslcert = Some(val.to_vec()),
+            b"sslkey" => o.sslkey = Some(val.to_vec()),
             _ => {}
         }
     }
@@ -236,10 +252,12 @@ fn curl(s: &str) -> Fail {
 }
 
 struct Target {
+    /// https
+    secure: bool,
     /// for connecting: a name, or an IPv6 literal without its brackets
     host: String,
     port: u16,
-    /// the Host header: the host, with its port when not 80
+    /// the Host header: the host, with its port when not the scheme's (80, or 443 for https)
     host_header: String,
     /// the path and the query, at least "/"
     path: String,
@@ -261,12 +279,11 @@ fn parse_target(url: &[u8]) -> Result<Target, Fail> {
     if !sc.next().is_some_and(|c| c.is_ascii_alphabetic()) || !sc.all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c)) {
         return Err(curl("URL using bad/illegal format or missing URL"));
     }
-    if scheme == "https" {
-        return Err(curl("Unsupported protocol: https is owed over the vendored Mbed TLS (HTTP-HTTPS-01)"));
-    }
-    if scheme != "http" {
+    let secure = scheme == "https";
+    if !secure && scheme != "http" {
         return Err(curl("Unsupported protocol"));
     }
+    let default_port: u16 = if secure { 443 } else { 80 };
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let mut authority = &rest[..end];
     let tail = &rest[end..];
@@ -303,7 +320,7 @@ fn parse_target(url: &[u8]) -> Result<Target, Fail> {
         return Err(curl("URL using bad/illegal format or missing URL"));
     }
     let port = match port_text {
-        None | Some("") => 80,
+        None | Some("") => default_port,
         Some(p) => {
             if !p.bytes().all(|b| b.is_ascii_digit()) {
                 return Err(curl("URL using bad/illegal format or missing URL"));
@@ -312,9 +329,9 @@ fn parse_target(url: &[u8]) -> Result<Target, Fail> {
         }
     };
     let bracketed = if host.contains(':') { format!("[{host}]") } else { host.clone() };
-    let host_header = if port == 80 { bracketed.clone() } else { format!("{bracketed}:{port}") };
-    let absolute = format!("http://{host_header}{path}");
-    Ok(Target { host, port, host_header, path, absolute, creds })
+    let host_header = if port == default_port { bracketed.clone() } else { format!("{bracketed}:{port}") };
+    let absolute = format!("{}://{host_header}{path}", if secure { "https" } else { "http" });
+    Ok(Target { secure, host, port, host_header, path, absolute, creds })
 }
 
 /// The URL a Location names, read against the URL that answered it.
@@ -325,21 +342,28 @@ fn resolve_location(base: &Target, loc: &str) -> String {
             return loc.to_string();
         }
     }
+    let scheme = if base.secure { "https" } else { "http" };
     if let Some(rest) = loc.strip_prefix("//") {
-        return format!("http://{rest}");
+        return format!("{scheme}://{rest}");
     }
     if loc.starts_with('/') {
-        return format!("http://{}{}", base.host_header, loc);
+        return format!("{scheme}://{}{}", base.host_header, loc);
     }
     let dir_end = base.path.split('?').next().unwrap_or("/").rfind('/').map_or(0, |i| i + 1);
     let dir = &base.path[..dir_end.max(1)];
-    format!("http://{}{}{}", base.host_header, dir, loc)
+    format!("{scheme}://{}{}{}", base.host_header, dir, loc)
 }
 
 // ---- a connection, read through its own buffer ----------------------------------------------------------------------------
 
+/// The connection's byte stream: the socket itself, or a TLS session over it.
+enum Wire {
+    Plain(TcpStream),
+    Tls(Box<stz_tls::Session>),
+}
+
 struct Conn {
-    s: TcpStream,
+    s: Wire,
     buf: Vec<u8>,
     pos: usize,
 }
@@ -347,6 +371,7 @@ struct Conn {
 struct Idle {
     host: String,
     port: u16,
+    secure: bool,
     conn: Conn,
 }
 
@@ -388,10 +413,25 @@ impl Conn {
             self.pos = 0;
         }
         let wait = clock.wait()?;
-        self.s.set_read_timeout(wait.map(|w| w.max(Duration::from_millis(1)))).map_err(|e| io_fail(&e, true))?;
         let mut chunk = [0u8; 16 * 1024];
+        let s = match &mut self.s {
+            Wire::Plain(s) => s,
+            Wire::Tls(t) => {
+                let deadline = wait.and_then(|w| Instant::now().checked_add(w.max(Duration::from_millis(1))));
+                return match t.read(&mut chunk, deadline) {
+                    Ok(n) => {
+                        self.buf.extend_from_slice(&chunk[..n]);
+                        Ok(n)
+                    }
+                    Err(stz_tls::ReadError::Closed) => Ok(0),
+                    Err(stz_tls::ReadError::Timeout) => Err(curl("Timeout was reached")),
+                    Err(stz_tls::ReadError::Failed) => Err(curl("Failure when receiving data from the peer")),
+                };
+            }
+        };
+        s.set_read_timeout(wait.map(|w| w.max(Duration::from_millis(1)))).map_err(|e| io_fail(&e, true))?;
         loop {
-            match self.s.read(&mut chunk) {
+            match s.read(&mut chunk) {
                 Ok(n) => {
                     self.buf.extend_from_slice(&chunk[..n]);
                     return Ok(n);
@@ -434,8 +474,18 @@ impl Conn {
 
     fn send(&mut self, bytes: &[u8], clock: Clock) -> Result<(), Fail> {
         let wait = clock.wait()?;
-        self.s.set_write_timeout(wait.map(|w| w.max(Duration::from_millis(1)))).map_err(|e| io_fail(&e, false))?;
-        self.s.write_all(bytes).map_err(|e| io_fail(&e, false))
+        match &mut self.s {
+            Wire::Plain(s) => {
+                s.set_write_timeout(wait.map(|w| w.max(Duration::from_millis(1)))).map_err(|e| io_fail(&e, false))?;
+                s.write_all(bytes).map_err(|e| io_fail(&e, false))
+            }
+            Wire::Tls(t) => {
+                let deadline = wait.and_then(|w| Instant::now().checked_add(w.max(Duration::from_millis(1))));
+                t.write_all(bytes, deadline).map_err(|timed_out| {
+                    if timed_out { curl("Timeout was reached") } else { curl("Failed sending data to the peer") }
+                })
+            }
+        }
     }
 }
 
@@ -458,7 +508,7 @@ fn connect(host: &str, port: u16, connect_ms: u32, clock: Clock, proxy: bool) ->
         match r {
             Ok(s) => {
                 let _ = s.set_nodelay(true);
-                return Ok(Conn { s, buf: Vec::new(), pos: 0 });
+                return Ok(Conn { s: Wire::Plain(s), buf: Vec::new(), pos: 0 });
             }
             Err(e) => {
                 if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) {
@@ -470,18 +520,90 @@ fn connect(host: &str, port: u16, connect_ms: u32, clock: Clock, proxy: bool) ->
     Err(curl(if timed_out { "Timeout was reached" } else { "Could not connect to server" }))
 }
 
-fn take_idle(host: &str, port: u16) -> Option<Conn> {
+fn take_idle(host: &str, port: u16, secure: bool) -> Option<Conn> {
     let mut p = lock(&POOL);
-    let i = p.iter().rposition(|c| c.port == port && c.host.eq_ignore_ascii_case(host))?;
+    let i = p.iter().rposition(|c| c.port == port && c.secure == secure && c.host.eq_ignore_ascii_case(host))?;
     Some(p.remove(i).conn)
 }
 
-fn put_idle(host: &str, port: u16, conn: Conn) {
+fn put_idle(host: &str, port: u16, secure: bool, conn: Conn) {
     let mut p = lock(&POOL);
     if p.len() >= MAX_IDLE {
         p.remove(0);
     }
-    p.push(Idle { host: host.to_string(), port, conn });
+    p.push(Idle { host: host.to_string(), port, secure, conn });
+}
+
+// ---- https: a tunnel through a proxy, then TLS --------------------------------------------------------------------------
+
+/// The TLS configuration of a request's options, kept for the next request that asks the same (its trust store is
+/// read once, not per request).
+static TLS_CONF: Mutex<Option<(bool, Option<Vec<u8>>, Option<Vec<u8>>, stz_tls::Config)>> = Mutex::new(None);
+
+fn tls_config(opts: &Options) -> Result<stz_tls::Config, Fail> {
+    let own = match (&opts.sslcert, &opts.sslkey) {
+        (Some(c), Some(k)) => (Some(c.clone()), Some(k.clone())),
+        _ => (None, None),
+    };
+    let mut cache = lock(&TLS_CONF);
+    if let Some((v, c, k, conf)) = cache.as_ref() {
+        if *v == opts.verify && *c == own.0 && *k == own.1 {
+            return Ok(conf.clone());
+        }
+    }
+    let ssl = |e: stz_tls::TlsError| match e {
+        stz_tls::TlsError::NoAnchor | stz_tls::TlsError::CaFile => curl("Problem with the SSL CA cert (path? access rights?)"),
+        stz_tls::TlsError::CertFile | stz_tls::TlsError::KeyFile => curl("Problem with the local SSL certificate"),
+        _ => curl("SSL connect error"),
+    };
+    let mut b = stz_tls::Builder::client(b"softanza-http").map_err(ssl)?;
+    if let (Some(c), Some(k)) = (&own.0, &own.1) {
+        b.own_files(c, k).map_err(ssl)?;
+    }
+    b.verify(if opts.verify { stz_tls::Verify::System } else { stz_tls::Verify::None }).map_err(ssl)?;
+    let conf = b.done();
+    *cache = Some((opts.verify, own.0, own.1, conf.clone()));
+    Ok(conf)
+}
+
+/// Through a proxy: CONNECT to the target, then the TLS runs inside the tunnel, as libcurl does for https. A refusal
+/// of the proxy is libcurl's CURLE_COULDNT_CONNECT.
+fn tunnel(conn: &mut Conn, t: &Target, opts: &Options, clock: Clock, capture: bool) -> Result<(), Fail> {
+    let bracketed = if t.host.contains(':') { format!("[{}]", t.host) } else { t.host.clone() };
+    let authority = format!("{bracketed}:{}", t.port);
+    let mut req = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n").into_bytes();
+    if let Some(pu) = &opts.proxy_userpwd {
+        req.extend_from_slice(format!("Proxy-Authorization: Basic {}\r\n", base64(pu)).as_bytes());
+    }
+    req.extend_from_slice(format!("User-Agent: {USER_AGENT}\r\nProxy-Connection: Keep-Alive\r\n\r\n").as_bytes());
+    conn.send(&req, clock)?;
+    let mut got_any = false;
+    let head = read_head(conn, clock, capture, &mut got_any)?;
+    if !(200..300).contains(&head.status) {
+        return Err(curl("Could not connect to server"));
+    }
+    Ok(())
+}
+
+/// The TLS handshake on a connected socket, within the connect timeout (libcurl's connect phase includes the
+/// handshake) and the request's own.
+fn tls_open(conn: Conn, t: &Target, opts: &Options, connect_ms: u32, clock: Clock) -> Result<Conn, Fail> {
+    let Wire::Plain(sock) = conn.s else { return Ok(conn) };
+    let conf = tls_config(opts)?;
+    let mut deadline = clock.deadline;
+    if connect_ms > 0 {
+        let c = Instant::now().checked_add(Duration::from_millis(u64::from(connect_ms)));
+        deadline = match (deadline, c) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+    }
+    match conf.connect(sock, &t.host, deadline, &|| false) {
+        Ok(sess) => Ok(Conn { s: Wire::Tls(Box::new(sess)), buf: Vec::new(), pos: 0 }),
+        Err(stz_tls::TlsError::VerifyFailed) => Err(curl("SSL peer certificate or SSH remote key was not OK")),
+        Err(stz_tls::TlsError::Timeout) => Err(curl("Timeout was reached")),
+        Err(_) => Err(curl("SSL connect error")),
+    }
 }
 
 // ---- one exchange: a request written, an answer's head read ----------------------------------------------------------------
@@ -738,7 +860,9 @@ fn build_request(t: &Target, hop: &Hop, opts: &Options, custom: &[Vec<u8>], firs
         }
     }
     let has = |n: &str| given.iter().any(|g| g.as_slice() == n.as_bytes());
-    let target = if opts.proxy.is_some() { t.absolute.as_str() } else { t.path.as_str() };
+    // plain http through a proxy names the whole URL; https goes through a tunnel, where the request is the origin's
+    let proxied = opts.proxy.is_some() && !t.secure;
+    let target = if proxied { t.absolute.as_str() } else { t.path.as_str() };
     let mut r = format!("{} {} HTTP/1.1\r\n", hop.method, target).into_bytes();
     let mut push = |name: &str, value: &[u8]| {
         r.extend_from_slice(name.as_bytes());
@@ -770,7 +894,7 @@ fn build_request(t: &Target, hop: &Hop, opts: &Options, custom: &[Vec<u8>], firs
             Auth::Digest | Auth::Ntlm | Auth::Negotiate => {}
         }
     }
-    if opts.proxy.is_some() && !has("proxy-authorization") {
+    if proxied && !has("proxy-authorization") {
         if let Some(pu) = &opts.proxy_userpwd {
             push("Proxy-Authorization", format!("Basic {}", base64(pu)).as_bytes());
         }
@@ -786,7 +910,7 @@ fn build_request(t: &Target, hop: &Hop, opts: &Options, custom: &[Vec<u8>], firs
             push("Accept-Encoding", enc);
         }
     }
-    if opts.proxy.is_some() && !has("proxy-connection") {
+    if proxied && !has("proxy-connection") {
         push("Proxy-Connection", b"Keep-Alive");
     }
     if let Some(c) = cookie {
@@ -880,7 +1004,7 @@ fn run(
         if first_host.is_none() {
             first_host = Some(t.host.clone());
         }
-        let cookie = jar.as_ref().and_then(|j| j.header(&t.host, &t.path, false));
+        let cookie = jar.as_ref().and_then(|j| j.header(&t.host, &t.path, t.secure));
         let hop = Hop { method, body, post_like: body.is_some() };
         let req = build_request(&t, &hop, opts, custom, same_host, cookie);
         let (conn_host, conn_port, via_proxy) = match &opts.proxy {
@@ -894,12 +1018,20 @@ fn run(
         let mut attempt = 0;
         let (mut conn, head) = loop {
             attempt += 1;
-            let idle = if attempt == 1 { take_idle(&conn_host, conn_port) } else { None };
+            // a connection tunnelled through a proxy is never kept: it is bound to its target
+            let tunnelled = via_proxy && t.secure;
+            let idle = if attempt == 1 && !tunnelled { take_idle(&conn_host, conn_port, t.secure) } else { None };
             let (mut conn, reused) = match idle {
                 Some(c) => (c, true),
                 None => {
-                    let c = connect(&conn_host, conn_port, call.connect_ms, clock, via_proxy)?;
+                    let mut c = connect(&conn_host, conn_port, call.connect_ms, clock, via_proxy)?;
                     *connects += 1;
+                    if t.secure {
+                        if tunnelled {
+                            tunnel(&mut c, &t, opts, clock, capture)?;
+                        }
+                        c = tls_open(c, &t, opts, call.connect_ms, clock)?;
+                    }
                     (c, false)
                 }
             };
@@ -955,8 +1087,8 @@ fn run(
                 Framing::UntilClose => false,
                 _ => read_body(&mut conn, fr, clock, capture, &mut drop_body)?,
             };
-            if at_boundary && keep {
-                put_idle(&conn_host, conn_port, conn);
+            if at_boundary && keep && !(via_proxy && t.secure) {
+                put_idle(&conn_host, conn_port, t.secure, conn);
             }
             if !custom_method && method == "POST" && matches!(head.status, 301 | 302 | 303) {
                 method = "GET";
@@ -969,8 +1101,8 @@ fn run(
             continue;
         }
         let at_boundary = read_body(&mut conn, fr, clock, capture, sink)?;
-        if at_boundary && keep {
-            put_idle(&conn_host, conn_port, conn);
+        if at_boundary && keep && !(via_proxy && t.secure) {
+            put_idle(&conn_host, conn_port, t.secure, conn);
         }
         return Ok(head.status);
     }
@@ -1032,7 +1164,15 @@ mod tests {
         assert_eq!(t.creds, Some((b"user".to_vec(), b"pass".to_vec())));
         let t = parse_target(b"http://[::1]:81/").unwrap();
         assert_eq!((t.host.as_str(), t.host_header.as_str()), ("::1", "[::1]:81"));
-        assert!(parse_target(b"https://h/").is_err());
+        let t = parse_target(b"https://h/p").map_err(|_| ()).map(|t| (t.secure, t.port, t.host_header, t.absolute));
+        assert_eq!(t, Ok((true, 443, String::from("h"), String::from("https://h/p"))));
+        let t = parse_target(b"https://h:8443/").map_err(|_| ()).map(|t| (t.port, t.host_header));
+        assert_eq!(t, Ok((8443, String::from("h:8443"))));
+        assert!(parse_target(b"ftp://h/").is_err());
+        if let Ok(b) = parse_target(b"https://s/a/b") {
+            assert_eq!(resolve_location(&b, "/x"), "https://s/x");
+            assert_eq!(resolve_location(&b, "//o/y"), "https://o/y");
+        }
         assert!(parse_target(b"http://h/a b").is_err());
         let t = parse_target(b"http://h:9/a/b?q").unwrap();
         assert_eq!(resolve_location(&t, "/redirect/2"), "http://h:9/redirect/2");

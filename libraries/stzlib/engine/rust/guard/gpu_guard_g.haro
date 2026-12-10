@@ -1,0 +1,209 @@
+# gpu_guard_g.haro -- part G of the gpu guard (GPU-SPLIT-01): the checker, gpu_verify.zig; loaded by gpu_guard.haro,
+# which holds the scaffolding (Scene, DeviceScene, Chk, SeamFail, ListText, ChkRefused, ChkAnswer)
+#
+# WHAT THIS IS. Part G's 12 names -- the checker (verify, verifyspec, verifyroofline), its result slots and error text,
+# the judges (verifyjudge, verifyjudgeflops), the compute peak and its pin (verifypeakgflops, verifypeakmeasuredgflops,
+# verifypeakset), declared FLOPs (verifydeclareflops) and Wake -- compared with values read from engine/src/gpu_verify.zig
+# and ring_bridge_gpu.zig at stzlib 9f08c4dec and worked out by hand. Scenes G0 to G2 run in this process with NO device;
+# G3 is the input rule, in child cases (gpu_refusal_g.haro); G4 is the device scene, one child process under the GPU
+# lease (gpu_device_g.haro).
+#
+# UNITS, as gpu_verify.zig and the bridge count them:
+#   nA, nB, nElems                       ELEMENTS (f32s) of a shape; also the u32 n the params uniform carries
+#   aScalars                             f32 scalars after n and a pad in the params uniform (at most 14)
+#   aIds                                 buffer ids, 1 to 8: for verify the inputs then the REFERENCE output; for
+#                                        verifyspec the inputs then the CANDIDATE output, which holds n + 256 floats
+#                                        (the NaN margin, part B's MARGIN)
+#   wx                                   WORKGROUPS along x
+#   bytes (judges, roofline)             BYTES; flops: operations; ms: MILLISECONDS
+#   verifyresult(i)                      slot i, 0 to 31 (0 outside): 0 the verdict (0 verified, 1 mismatch, 2 mismatch
+#                                        at the hidden shape, 3 impossible, 4 the reference impossible, 5 error, 6
+#                                        written outside), 1 and 2 the largest difference at each shape, 3 the FIRST bad
+#                                        element counted from 0 (-1 none), 6 and 7 the GPU-clock times (-1 without), 10
+#                                        the copy floor GB/s, 11 the submit floor ms, 12 the bytes, 13 the floor ms, 14
+#                                        the clocks (1 or 2), 15 the repetitions, 18 the declared FLOPs, 19 the compute
+#                                        floor ms, 21 the NaN margin in floats, 24 to 30 the roofline (24 its ms, 30 the
+#                                        roof: 1 bandwidth, 2 compute)
+#   verifypeakgflops, verifypeakset      GFLOP/s
+#   wake(ms)                             a budget in MILLISECONDS; answers the copies dispatched (0 = no device)
+#
+# stzenginegpuverifyspec runs its spec on part D2's interpreter. Until D2 lands, the Rust library registers it as a
+# skeleton name, and its assertions here (G0 1, G1 4, G2 3, G3 1, G4 6) fail on the Rust library by design.
+#
+# THE LAW. Frozen with gpu_guard.haro once part G's scenes are written (stzlib-rust batch 6, 2026-12-03), before any
+# library runs under them; never edited to pass.
+#
+# ASSERTION COUNT: 89 -- G0 12, G1 21, G2 10, G3 11 (children in gpu_refusal_g.haro), G4 35 (the device scene,
+# gpu_device_g.haro, one child process).
+
+func PartGCount
+	return 89
+end
+
+func PartG
+	Scene("G0. the seam: each of part G's 12 names answers a call, with no device", "g", 0)
+	Scene("G1. the result slots with no device: reset, the margin, the fallback counted", "g", 1)
+	Scene("G2. the bridge's BAD_ARG before the device: scalars, id lists", "g", 2)
+	Scene("G3. the input rule", "g", 3)
+	DeviceScene("G4. the checker on a device: floors, judges, a pinned peak, verify, roofline, verifyspec", "g", 35)
+end
+
+func SceneG(nWhich)
+	if nWhich = 0
+		SceneG0()
+	elseif nWhich = 1
+		SceneG1()
+	elseif nWhich = 2
+		SceneG2()
+	else
+		SceneG3()
+	end
+end
+
+# the description the spec scenes use: one input, one output, each element doubled
+func GSpec
+	return "in a" + Char(10) + "out c" + Char(10) + "body { @c = @a * 2 }"
+end
+
+func SceneG0
+	tSpec = GSpec()
+	try
+		Chk("verify(...) = 1 (FALLBACK)", stzenginegpuverify(1, 2, 4, [], [1], 1, 1, 8, [2], 1, 1, 3, 0), 1)
+	catch e
+		SeamFail("stzenginegpuverify", e)
+	end
+	try
+		Chk("verifyresult(0) = 5: the verdict of a refused verify is error", stzenginegpuverifyresult(0), 5)
+	catch e
+		SeamFail("stzenginegpuverifyresult", e)
+	end
+	try
+		Chk("verifyspec(...) = 1 (FALLBACK)", stzenginegpuverifyspec(tSpec, 2, 4, [], [1, 2], 1, 8, [3, 4], 1, 3, 0), 1)
+	catch e
+		SeamFail("stzenginegpuverifyspec", e)
+	end
+	try
+		Chk("verifyerror() = the empty text", stzenginegpuverifyerror(), "")
+	catch e
+		SeamFail("stzenginegpuverifyerror", e)
+	end
+	try
+		Chk("verifyroofline(...) = -1: no device", stzenginegpuverifyroofline(1, 4, [], [1], 1, 16, 0, 3), -1)
+	catch e
+		SeamFail("stzenginegpuverifyroofline", e)
+	end
+	try
+		Chk("verifyjudge(16, 1) = 5: no device", stzenginegpuverifyjudge(16, 1), 5)
+	catch e
+		SeamFail("stzenginegpuverifyjudge", e)
+	end
+	try
+		Chk("verifyjudgeflops(16, 0, 1) = 5: no device", stzenginegpuverifyjudgeflops(16, 0, 1), 5)
+	catch e
+		SeamFail("stzenginegpuverifyjudgeflops", e)
+	end
+	try
+		Chk("verifydeclareflops(100, 200) = 1", stzenginegpuverifydeclareflops(100, 200), 1)
+	catch e
+		SeamFail("stzenginegpuverifydeclareflops", e)
+	end
+	try
+		Chk("verifypeakgflops() = 0: no device", stzenginegpuverifypeakgflops(), 0)
+	catch e
+		SeamFail("stzenginegpuverifypeakgflops", e)
+	end
+	try
+		Chk("verifypeakmeasuredgflops() = 0: no device", stzenginegpuverifypeakmeasuredgflops(), 0)
+	catch e
+		SeamFail("stzenginegpuverifypeakmeasuredgflops", e)
+	end
+	try
+		Chk("verifypeakset(0) = 1", stzenginegpuverifypeakset(0), 1)
+	catch e
+		SeamFail("stzenginegpuverifypeakset", e)
+	end
+	try
+		Chk("wake(10) = 0: no device", stzenginegpuwake(10), 0)
+	catch e
+		SeamFail("stzenginegpuwake", e)
+	end
+end
+
+# with no device, verify and verifyspec reset the slots, set the verdict to error (5), the first bad element and the
+# GPU clocks to -1 (verifyspec also the margin, 256 floats), count one fallback and answer 1; the judges, the roofline
+# and Wake answer their no-device values and count nothing
+func SceneG1
+	stzenginegpucountersreset()
+	tSpec = GSpec()
+	Chk("verify with no device = 1",                                    stzenginegpuverify(1, 2, 4, [], [1], 1, 1, 8, [2], 1, 1, 3, 0), 1)
+	Chk("and counts one fallback",                                      stzenginegpucounter(3), 1)
+	Chk("verifyresult(0) = 5: error",                                   stzenginegpuverifyresult(0), 5)
+	Chk("verifyresult(1) = 0",                                          stzenginegpuverifyresult(1), 0)
+	Chk("verifyresult(3) = -1: no bad element",                         stzenginegpuverifyresult(3), -1)
+	Chk("verifyresult(6) = -1: no GPU clock",                           stzenginegpuverifyresult(6), -1)
+	Chk("verifyresult(7) = -1",                                         stzenginegpuverifyresult(7), -1)
+	Chk("verifyresult(21) = 0: verify keeps no margin",                 stzenginegpuverifyresult(21), 0)
+	Chk("verifyresult(31) = 0: the last slot",                          stzenginegpuverifyresult(31), 0)
+	Chk("verifyresult(32) = 0: past the slots",                         stzenginegpuverifyresult(32), 0)
+	Chk("verifyresult(-1) = 0",                                         stzenginegpuverifyresult(-1), 0)
+	try
+		Chk("verifyspec with no device = 1",                            stzenginegpuverifyspec(tSpec, 2, 4, [], [1, 2], 1, 8, [3, 4], 1, 3, 0), 1)
+	catch e
+		SeamFail("stzenginegpuverifyspec", e)
+	end
+	Chk("and counts one fallback",                                      stzenginegpucounter(3), 2)
+	Chk("verifyresult(21) = 256: verifyspec states its NaN margin",     stzenginegpuverifyresult(21), 256)
+	Chk("verifyerror() = the empty text",                               stzenginegpuverifyerror(), "")
+	Chk("verifyroofline with no device = -1",                           stzenginegpuverifyroofline(1, 4, [1, 2], [1, 2], 1, 16, 4, 3), -1)
+	Chk("verifyjudge with no device = 5",                               stzenginegpuverifyjudge(1000000, 0.001), 5)
+	Chk("verifyjudgeflops with no device = 5",                          stzenginegpuverifyjudgeflops(16, 1000000000, 1), 5)
+	Chk("wake with no device = 0",                                      stzenginegpuwake(100), 0)
+	Chk("none of those four counted a fallback",                        stzenginegpucounter(3), 2)
+	Chk("verifyresult(0) still 5: they write no slot",                  stzenginegpuverifyresult(0), 5)
+end
+
+# the bridge answers BAD_ARG (3) before the checker is called -- no slot reset, no fallback counted -- for more than
+# 14 scalars, and an id list that is no list, empty or longer than 8
+func SceneG2
+	stzenginegpucountersreset()
+	tSpec = GSpec()
+	vFifteen = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+	Chk("verify with 15 scalars = 3",                                   stzenginegpuverify(1, 2, 4, vFifteen, [1], 1, 1, 8, [2], 1, 1, 3, 0), 3)
+	Chk("verify whose visible ids are no list = 3",                     stzenginegpuverify(1, 2, 4, [], 5, 1, 1, 8, [2], 1, 1, 3, 0), 3)
+	Chk("verify whose hidden ids are empty = 3",                        stzenginegpuverify(1, 2, 4, [], [1], 1, 1, 8, [], 1, 1, 3, 0), 3)
+	Chk("verify with 9 visible ids = 3",                                stzenginegpuverify(1, 2, 4, [], [1, 2, 3, 4, 5, 6, 7, 8, 9], 1, 1, 8, [2], 1, 1, 3, 0), 3)
+	Chk("verifyroofline with 15 scalars = 3",                           stzenginegpuverifyroofline(1, 4, vFifteen, [1], 1, 16, 0, 3), 3)
+	Chk("verifyroofline whose ids are a text = 3",                      stzenginegpuverifyroofline(1, 4, [], "x", 1, 16, 0, 3), 3)
+	try
+		Chk("verifyspec with 15 scalars = 3",                           stzenginegpuverifyspec(tSpec, 2, 4, vFifteen, [1, 2], 1, 8, [3, 4], 1, 3, 0), 3)
+	catch e
+		SeamFail("stzenginegpuverifyspec", e)
+	end
+	try
+		Chk("verifyspec with 15 hidden scalars (a 12th argument) = 3",  stzenginegpuverifyspec(tSpec, 2, 4, [], [1, 2], 1, 8, [3, 4], 1, 3, 0, vFifteen), 3)
+	catch e
+		SeamFail("stzenginegpuverifyspec", e)
+	end
+	try
+		Chk("verifyspec whose visible ids are no list = 3",             stzenginegpuverifyspec(tSpec, 2, 4, [], 7, 1, 8, [3, 4], 1, 3, 0), 3)
+	catch e
+		SeamFail("stzenginegpuverifyspec", e)
+	end
+	Chk("no fallback was counted: the device was never asked",          stzenginegpucounter(3), 0)
+end
+
+# the input rule: a call the seam refuses names the native; a number @intFromFloat cannot cut is refused where the
+# Zig stops the host; an item that is no number is refused where the Zig bridge reads it as 0
+func SceneG3
+	ChkRefused("verify with 12 arguments is refused",                             "g", "verify12")
+	ChkRefused("verifyresult(2^31) is refused (the Zig stops the host)",           "g", "bigslot")
+	ChkRefused("verify with nA = -1 is refused (the Zig stops the host)",          "g", "negn")
+	ChkRefused("verify with nA = 4.5 is refused: n is a whole u32",                "g", "fracn")
+	ChkRefused("verify with a text among the ids is refused (the Zig reads 0)",    "g", "textid")
+	ChkRefused("verifyroofline with nElems = -1 is refused (the Zig stops the host)", "g", "negroof")
+	ChkRefused("verifyroofline with a text scalar is refused (the Zig reads 0)",   "g", "textscalar")
+	ChkAnswer("wake(infinity) = 0: the device is asked first",                    "g", "infwake", "0")
+	ChkAnswer("verifyjudge(infinity, 1) = 5: the device is asked first",          "g", "infjudge", "5")
+	ChkAnswer("verifyspec with hidden scalars, no device = 1",                    "g", "spec12", "1")
+	ChkAnswer("a refusal leaves the checker working: verifyresult(0) after it",  "g", "after", "5")
+end

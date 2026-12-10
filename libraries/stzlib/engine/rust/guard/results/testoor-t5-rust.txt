@@ -1,0 +1,149 @@
+testoor T5 guard -- library: <rust-target>/release/stz_testoor.dll
+
+-- Scene 0. the seam: the four names answer --
+  ok   stzenginetestoorrunjson answers: a run of nothing
+  ok   stzenginetestoorrunprose answers: a run of nothing
+  ok   stzenginetestoorrunexit answers: a run of nothing exits 0
+  ok   stzenginetestoortourprose answers: a tour that kept its claim
+  (scene wall time: 1 ms)
+
+-- Scene 1. the logbook goldens --
+  ok   logbook/L1_all_kept: runjson
+  ok   logbook/L1_all_kept: runprose
+  ok   logbook/L1_all_kept: runexit
+  ok   logbook/L2_mixed: runjson
+  ok   logbook/L2_mixed: runprose
+  ok   logbook/L2_mixed: runexit
+  ok   logbook/L3_trouble: runjson
+  ok   logbook/L3_trouble: runprose
+  ok   logbook/L3_trouble: runexit
+  ok   logbook/L4_flaky: runjson
+  ok   logbook/L4_flaky: runprose
+  ok   logbook/L4_flaky: runexit
+  ok   logbook/L5_refused: runjson
+  ok   logbook/L5_refused: runprose
+  ok   logbook/L5_refused: runexit
+  ok   protocol2/logbook/L6_graph_incomplete: runjson
+  ok   protocol2/logbook/L6_graph_incomplete: runprose
+  ok   protocol2/logbook/L6_graph_incomplete: runexit
+  ok   protocol2/logbook/L7_floor_met: runjson
+  ok   protocol2/logbook/L7_floor_met: runprose
+  ok   protocol2/logbook/L7_floor_met: runexit
+  ok   protocol2/logbook/L8_floor_refused: runjson
+  ok   protocol2/logbook/L8_floor_refused: runprose
+  ok   protocol2/logbook/L8_floor_refused: runexit
+  ok   protocol3/logbook/L9_ladder_graph: runjson
+  ok   protocol3/logbook/L9_ladder_graph: runprose
+  ok   protocol3/logbook/L9_ladder_graph: runexit
+  ok   protocol3/logbook/L10_ladder_no_graph: runjson
+  ok   protocol3/logbook/L10_ladder_no_graph: runprose
+  ok   protocol3/logbook/L10_ladder_no_graph: runexit
+  ok   protocol3/logbook/L11_ladder_properties: runjson
+  ok   protocol3/logbook/L11_ladder_properties: runprose
+  ok   protocol3/logbook/L11_ladder_properties: runexit
+  ok   protocol3/logbook/L12_properties_no_ladder: runjson
+  ok   protocol3/logbook/L12_properties_no_ladder: runprose
+  ok   protocol3/logbook/L12_properties_no_ladder: runexit
+  ok   protocol3/logbook/L13_floor_grade_refused: runjson
+  ok   protocol3/logbook/L13_floor_grade_refused: runprose
+  ok   protocol3/logbook/L13_floor_grade_refused: runexit
+  ok   protocol3/logbook/L14_floor_grade_met: runjson
+  ok   protocol3/logbook/L14_floor_grade_met: runprose
+  ok   protocol3/logbook/L14_floor_grade_met: runexit
+  (scene wall time: 1027 ms)
+
+-- Scene 2. the judge cases' tour prose --
+  ok   judge/01_kept_timed
+  ok   judge/02_diverged
+  ok   judge/03_unjudged_branch
+  ok   judge/04_not_started
+  ok   judge/05_broke_midway
+  ok   judge/06_hung
+  ok   judge/07_promise_spellings
+  ok   judge/08_promise_lie_and_prose
+  ok   judge/09_error_promise
+  ok   judge/10_multiline_block
+  ok   judge/11_picture
+  ok   judge/12_protocol_python
+  ok   judge/13_unreadable
+  ok   judge/14_exact_case
+  ok   protocol2/judge/15_nodes_named_observed
+  ok   protocol2/judge/16_node_line_count
+  ok   protocol2/judge/17_routes_and_claims
+  ok   protocol2/judge/18_nodes_on_a_diverged_tour
+  ok   protocol2/judge/19_nodes_on_an_unjudged_tour
+  ok   protocol3/judge/20_property_exhausted
+  ok   protocol3/judge/21_property_failed
+  ok   protocol3/judge/22_property_text_generalised
+  ok   protocol3/judge/23_invoice_rate_exhausted
+  ok   protocol3/judge/24_invoice_amount_exhausted
+  ok   protocol3/judge/25_invoice_report_generalised
+  ok   haro/judge/H1_a_report_line_is_not_a_verdict
+  ok   haro/judge/H2_a_repeated_claim_is_a_second_check
+  ok   haro/judge/H3_a_slow_start_is_named
+  ok   haro/judge/H4_a_picture_report_is_not_a_verdict
+  ok   haro/judge/H7_a_reported_error_is_not_a_break
+  ok   haro/judge/H5_a_person_settles_a_claim, read back: no unperceived count
+  ok   haro/judge/H6_unperceived_is_no_failure, read back: no unperceived count
+  (scene wall time: 832 ms)
+
+-- Scene 3. tours and runs, read and written --
+  ok   tourprose: a state nobody knows has no tag, eleven spaces; a claim of no state is listed with none
+  ok   tourprose: a tour that hung: its end is its tag, and its seed is printed
+  ok   tourprose: a failed tour's seed below zero is not printed
+  ok   tourprose: a timed finish, and a first output at 10 s or more named
+  ok   tourprose: a first output before 10 s is not named
+  ok   tourprose: a flaky tour says so, with its seed
+  ok   tourprose: properties that did not hold: none given, no seed, 0 shrinks; a number with decimals, a seed, 1 shrink; one that held is not shown
+  ok   runjson: a run of nothing: the defaults (by shell, seed -1, repeat 1, a deadline of 120 s)
+  ok   runprose: a run of nothing: the defaults (by shell, seed -1, repeat 1, a deadline of 120 s)
+  ok   runjson: a start deadline is written when it is set
+  ok   runprose: a start deadline is written when it is set
+  ok   runjson: a refused run with tours: their lines, then the refusal; exit 2
+  ok   runprose: a refused run with tours: their lines, then the refusal; exit 2
+  ok   runjson: a floor's min_kept the walk falls short of
+  ok   runprose: a floor's min_kept the walk falls short of
+  ok   runjson: one claim unjudged, and the floor does not allow it
+  ok   runprose: one claim unjudged, and the floor does not allow it
+  ok   runjson: routes walked are distinct across tours; min_routes the walk falls short of
+  ok   runprose: routes walked are distinct across tours; min_routes the walk falls short of
+  ok   runjson: a floor's min_grade that is not a grade: protocol 3, not met
+  ok   runprose: a floor's min_grade that is not a grade: protocol 3, not met
+  ok   runjson: a floor's set that is not the impact set
+  ok   runprose: a floor's set that is not the impact set
+  ok   runjson: a grade asked with no impact record
+  ok   runprose: a grade asked with no impact record
+  ok   runjson: a graph's figures across tours: a node observed by one tour and named by another is observed once
+  ok   runprose: a graph's figures across tours: a node observed by one tour and named by another is observed once
+  ok   runjson: a ladder without a graph: named nodes not counted
+  ok   runprose: a ladder without a graph: named nodes not counted
+  ok   runjson: the tours by end: an end nobody knows is counted nowhere, and an unreadable tour is not run
+  ok   runprose: the tours by end: an end nobody knows is counted nowhere, and an unreadable tour is not run
+  ok   runexit: every stop kept: 0
+  ok   runexit: a flaky tour: 1
+  ok   runexit: a tour that broke: 1
+  ok   runexit: a floor not met: 1
+  ok   runexit: a refused run: 2
+  ok   runexit: an unjudged claim and no floor: 0
+  (scene wall time: 1 ms)
+
+-- Scene 4. the request rule, and requests at the edges --
+  ok   runjson(5): a number is no request -- REFUSED stzenginetestoorrunjson: argument 1 is a number where a text is wanted
+  ok   runprose(): the request missing -- REFUSED stzenginetestoorrunprose: takes 1 argument, and 0 were given
+  ok   runexit({}, {}): two arguments -- REFUSED stzenginetestoorrunexit: takes 1 argument, and 2 were given
+  ok   tourprose(5): a number is no tour -- REFUSED stzenginetestoortourprose: argument 1 is a number where a text is wanted
+  ok   runjson of a request that is no JSON -- REFUSED stzenginetestoorrunjson: Testoor: the request is not a JSON document
+  ok   runprose of a request with no run -- REFUSED stzenginetestoorrunprose: Testoor: the request is missing a field the core reads
+  ok   runexit of a request that is an array -- REFUSED stzenginetestoorrunexit: Testoor: the request is missing a field the core reads
+  ok   runjson of a tour with no weather -- REFUSED stzenginetestoorrunjson: Testoor: the request is missing a field the core reads
+  ok   tourprose of an empty object -- REFUSED stzenginetestoortourprose: Testoor: the request is missing a field the core reads
+  ok   tourprose of a claim with no line -- REFUSED stzenginetestoortourprose: Testoor: the request is missing a field the core reads
+  ok   runexit of a tour with a node with no hits -- REFUSED stzenginetestoorrunexit: Testoor: the request is missing a field the core reads
+  ok   a run whose tours kept 8 * 10^18 claims each: the run's count, 1.6 * 10^19, written whole (child)
+  ok   a run request holding 200,000 nested arrays in a member it does not read (child)
+  ok   a tour holding 200,000 nested arrays in a member its prose does not read (child)
+  ok   after a refusal the library answers the next call
+  (scene wall time: 410 ms)
+
+testoor T5 guard: 130 passed, 0 failed, 0 not run, of 130 assertions
+ALL GREEN: 130 of 130

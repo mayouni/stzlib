@@ -1,0 +1,80 @@
+# replay-number.txt -- the switch rule's second gate for number: real library calls replayed through the Zig and the Rust library
+# (stzlib-rust, 2026-12-03)
+#
+# RECORDED: the library programs below, from stzlib main c27b2f8c6 (read with git archive into a scratch folder, the
+# shared working tree untouched), each run once on haro.exe with HARO_TRACE_NATIVE=1, STZ_ENGINE_DIR=<shared-engine>
+# (the Zig engine, stzlib aa2898dda ReleaseSafe) and a fresh TEMP; standard error kept, filtered to the NCALL lines of
+# the ten groups. This group's calls in the trace: 357.
+# REPLAYED: tools/replay.haro (a9b8a265a), STZ_NAMES = engine/rust/number/seam.decl, STZ_DLL_A = <shared-engine>/zig-out/bin/
+# stz_number.dll, STZ_DLL_B = <rust-target>/release/stz_number.dll. Its comparison is line by line; the per-call table below runs
+# the same replay program once per library with each refusal's text added, and compares call by call.
+#
+# Programs traced (one trace serves every group whose calls it holds):
+#   diagram/exporters_narrated.ring exit 0 | (first batch)
+#   common/hostile_globals_narrated.ring exit 1 | (first batch)
+#   render/escape_sinks_narrated.ring exit 0 | (first batch)
+#   json/00_json_narrated.ring exit 0 | (first batch)
+#   list/00_list_narrated.ring | exit 0 | calls of the ten groups 776
+#   list/01_deeplist_narrated.ring | exit 0 | calls of the ten groups 480
+#   list/stzList_properties_mixed_narrated.haro | exit 0 | calls of the ten groups 4561
+#   hashlist/00_hashlist_narrated.ring | exit 0 | calls of the ten groups 439
+#   table/00_table_narrated.ring | exit 0 | calls of the ten groups 417
+#   table/t04_find_cells_narrated.ring | exit 0 | calls of the ten groups 706
+#   csv/00_csv_narrated.ring | exit 0 | calls of the ten groups 434
+#   regex/00_regex_narrated.ring | exit 0 | calls of the ten groups 1050
+#   regex/stzRegex_defects_narrated.ring | exit 2 | calls of the ten groups 2878
+#   number/00_number_narrated.ring | exit 0 | calls of the ten groups 491
+#   number/number_digit_groups_narrated.ring | exit 0 | calls of the ten groups 414
+#   datetime/00_datetime_narrated.ring | exit 0 | calls of the ten groups 515
+#   date/00_date_narrated.ring | exit 0 | calls of the ten groups 446
+#   datetime/stzDate_defects_narrated.ring | exit 0 | calls of the ten groups 25035
+#   listofbytes/00_listofbytes_narrated.ring | exit 0 | calls of the ten groups 408
+#   network/stzUrl_defects_narrated.haro | exit 0 | calls of the ten groups 638
+#   number/stzListOfBytes_defects_narrated.ring | exit 0 | calls of the ten groups 497
+#   table/t05_sorting_narrated.ring | exit 0 | calls of the ten groups 890
+#   table/aggregation_from_base_narrated.ring | exit 0 | calls of the ten groups 434
+#   csv/csv_multilingual_stress_narrated.ring | exit 0 | calls of the ten groups 838
+
+== tools/replay.haro's report
+calls of the group kept 357, skipped 0 (not replayable), other groups' calls 0
+  differs: Zig [R 115 0]  Rust [E 115]
+  differs: Zig [R 119 1]  Rust [E 119]
+  differs: Zig [R 121 0]  Rust [E 121]
+  differs: Zig [R 122 1]  Rust [E 122]
+  differs: Zig [R 124 0]  Rust [E 124]
+  differs: Zig [R 125 0]  Rust [E 125]
+  differs: Zig [R 126 1]  Rust [E 126]
+  differs: Zig [R 127 0]  Rust [E 127]
+  differs: Zig [R 128 0]  Rust [E 128]
+  differs: Zig [R 271 0]  Rust [E 271]
+  differs: Zig [R 281 0]  Rust [E 281]
+  differs: Zig [R 285 0]  Rust [E 285]
+  differs: Zig [R 319 0]  Rust [E 319]
+  differs: Zig [R 327 0]  Rust [E 327]
+answers the same 343, different 14 (A = <shared-engine>/zig-out/bin/stz_number.dll, B = <rust-target>/release/stz_number.dll)
+
+== per call (the same calls; classes: HANDLE-ARG = a handle id recorded in another process, HANDLE-ANSWER = the libraries number
+==   their handles differently, BOTH-REFUSE = both refuse with different texts, OTHER = read by hand below)
+  #115 HANDLE-ARG StzEngineBigIntToString(8589935531)
+      Zig  ('R', '0')
+      Rust ('E', 'stzenginebiginttostring: argument 1 is no live handle: its object was destroyed, or the number was never a handle')
+  #119 HANDLE-ARG StzEngineBigIntIsZero(60129543085)
+      Zig  ('R', '1')
+      Rust ('E', 'stzenginebigintiszero: argument 1 is no live handle: its object was destroyed, or the number was never a handle')
+  #121 HANDLE-ARG StzEngineBigIntMod(38654706606, 60129543085)
+      Zig  ('R', '0')
+      Rust ('E', 'stzenginebigintmod: argument 1 is no live handle: its object was destroyed, or the number was never a handle')
+  #124 HANDLE-ARG StzEngineBigIntMul(38654706606, 944)
+      Zig  ('R', '0')
+      Rust ('E', 'stzenginebigintmul: argument 1 is no live handle: its object was destroyed, or the number was never a handle')
+  #127 HANDLE-ARG StzEngineBigIntDiv(945, 60129543085)
+      Zig  ('R', '0')
+      Rust ('E', 'stzenginebigintdiv: argument 1 is no live handle: its object was destroyed, or the number was never a handle')
+number: calls 357; per call: same 343, differ 14 (HANDLE-ARG 14, HANDLE-ANSWER 0, BOTH-REFUSE 0, OTHER 0); no answer line: Zig 0, Rust 0
+  HANDLE-ARG: stzenginebiginttostring 7, stzenginebigintiszero 3, stzenginebigintmod 2, stzenginebigintmul 1, stzenginebigintdiv 1
+  calls with no dead handle (a real comparison): 343; same 343, different 0
+    by name: stzenginenumberplainshortest 286, stzenginenumbertobase 18, stzenginenumberisprime 16, stzenginebigintfree 6, stzenginenumberfactorial 3, stzenginebigintfromstring 3, stzenginenumberfibonacci 3, stzenginenumberdigitcount 2, stzenginenumberdigitsum 2, stzenginenumbergcd 1, stzenginenumberlcm 1, stzenginenumberiseven 1
+
+== reading
+Every difference is an argument that was a HANDLE in the recorded run. haro.exe's trace prints a handle argument as its number (not as <tag>, as replay.haro's header expects), so replay.haro keeps these calls and replays them in a new process, where the recorded id names no object: the Zig reads the unknown id as null and gives its neutral answer (0, the empty text, -1, or 'Bad parameter type!'), and the Rust refuses it ('argument 1 is no live handle'). That is the known divergence (a refusal where the Zig reads a stale handle as null), produced here by the replay itself, not by the application. No difference is new.
+The real comparisons -- 286 PlainShortest, 18 ToBase, 16 IsPrime, Factorial, Fibonacci, digit counts and sums, Gcd, Lcm, IsEven, BigIntFromString -- all answer the same, refusals included. The 14 differences are bigint calls on recorded handles.

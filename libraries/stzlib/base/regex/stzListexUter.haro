@@ -18,15 +18,16 @@ end
 # @S]), attach code that edits the match held in @list, then Process a list: every trigger is tried
 # against the whole list and against every contiguous run of its items. Matches, Triggers and
 # Results describe the last run and State logs the matches whose computed list differs. Build one
-# with StzLxuter(), lxuter(), StzLxu() or lxu(). Edit the list in place in the code (@list[1] =
-# @list[1] * 10): assigning @value has no effect and a whole-list assignment that mentions @list
-# reads the new empty list. Found today: a whole list that matches is reported twice;
-# StateByPosition sorts by a field the entries do not have; and a single text given to AddTrigger
-# raises R3. GetDependencyChain returns the triggers a trigger depends on, without itself.
+# with StzLxuter(), lxuter(), StzLxu() or lxu(). A code is a function of the matched list that
+# returns the list to keep; every code attached to a trigger runs, in the order attached, and a code
+# that raises leaves the list as it was and is recorded in Failures. Each match records the position
+# of its first item, so StateByPosition sorts the log. GetDependencyChain returns the triggers a
+# trigger depends on, without itself.
 #
 #   receiver   o1 = StzLxuter()
-#   example    o1.AddTrigger([ "pair", "[@N, @S]" ])
-#              o1.AddCode("pair", "@list[1] = @list[1] * 10")
+#   example    func TenFirst(aList)  aList[1] = aList[1] * 10  return aList  end
+#              o1.AddTrigger([ "pair", "[@N, @S]" ])
+#              o1.AddCode("pair", "TenFirst")
 #              o1.Process([ 1, "a", 2, "b" ])
 #              ? @@( o1.Matches() )
 #              #--> [ [ 1, "a" ], [ 2, "b" ] ]
@@ -52,6 +53,9 @@ class stzListexuter from stzObject
     @vLastTriggers = []
     @vLastMatches = []
     @vLastResults = []
+    @vLastPositions = []
+    @vFailures = []      # the codes that raised in the last run: [ :trigger, :value, :error ]
+    @nCurrentPosition = 0  # the position of the match being computed, written into its log entry
 
 	# Performance tracking attributes to add
 	@nProcessStartTime = 0
@@ -72,19 +76,22 @@ class stzListexuter from stzObject
     
     # Registers a trigger: a name paired with a list pattern such as [@N, @S].
     #
-    #   pxTrigger  a pair [ name, list pattern ]
+    #   pxTrigger  a pair [ name, list pattern ], or a list pattern alone, which is then its own name
     #   returns    nothing; the trigger is added
-    #   note       [ "pair", "[@N, @S]" ] makes a trigger that matches a number followed by a text
-    #   warning    a single text, which is meant to name a library pattern, raises R3 because the
-    #              function lpat does not exist
+    #   note       [ "pair", "[@N, @S]" ] makes a trigger that matches a number followed by a text;
+    #              "[@N, @S]" alone makes the same trigger, named [@N, @S]
+    #   warning    a name with no pattern raises an error saying so: there is no library of named
+    #              list patterns
     #   see        AddCode, Process
     def AddTrigger(pxTrigger)
         if IsString(pxTrigger)
-            # Handle string case - convert to pattern
+            if Left(Trim(pxTrigger), 1) != "["
+                StzRaise("Can't proceed! A list trigger needs its pattern: give [ name, pattern ] or the pattern alone, such as [@N, @S]. Got: " + pxTrigger)
+            end
             if TriggerNameExists(pxTrigger)
                 StzRaise("Trigger name already exists: " + pxTrigger)
             end
-            @vTriggers + [ pxTrigger, lpat(pxTrigger) ]
+            @vTriggers + [ pxTrigger, pxTrigger ]
             return
         end
         
@@ -122,15 +129,13 @@ class stzListexuter from stzObject
     # Attaches a piece of Ring code to a trigger, to compute a new list from each match held in @list.
     #
     #   pxTriggerName    the name of a registered trigger
-    #   pxCode           a function of the matched list that returns the list to keep (Haro runs no text
-    #                    as code); only the first one attached to a trigger runs
+    #   pxCode           a function of the matched list, or its name, that returns the list to keep
+    #                    (Haro runs no text as code)
     #   returns          nothing; the code is stored
-    #   note             AddComputation and @C are the same call; @list[1] = @list[1] * 10 turns [1,
-    #                    "a"] into [10, "a"]
-    #   warning          only the FIRST code attached to a trigger runs; only a change made to @list
-    #                    takes effect, and assigning @value changes nothing; edit the list in place:
-    #                    @list[1] = @list[1] * 10 works, whereas @list = [ @list[1] * 10 ] reads the
-    #                    new empty list and leaves the match as it was; a code that raises is silent
+    #   note             AddComputation and @C are the same call; every code attached to a trigger
+    #                    runs, in the order attached, each on the list the one before returned
+    #   warning          an unknown trigger and a code that is not a function raise an error; a code
+    #                    that raises when it runs leaves the list as it was and is recorded in Failures
     #   see              AddTrigger, Process
     def AddCode(pxTriggerName, pxCode)
         if not TriggerNameExists(pxTriggerName)
@@ -151,11 +156,10 @@ class stzListexuter from stzObject
     #   returns    nothing; read the outcome with Matches, Results and State
     #   note       Compute is the same call; [1, "a", 2, "b"] with [@N, @S] gives the matches [1,
     #              "a"] and [2, "b"]
-    #   warning    the whole list is tested and then every contiguous run of items, so a whole list
-    #              that matches is reported twice ([3, "c"] gives two identical matches) and [@N+]
-    #              on [7, 8, 9] gives seven; matches come trigger by trigger; an empty list clears
-    #              the state log but not the last matches; the log keeps growing across calls until
-    #              ResetState
+    #   warning    every contiguous run of items is tested, the whole list among them, so [@N+] on
+    #              [7, 8, 9] gives its six runs; matches come trigger by trigger; an empty list
+    #              clears the state log but not the last matches; the log keeps growing across calls
+    #              until ResetState
     #   see        Matches, Results, State
     def Process(pxList)
         if not IsList(pxList)
@@ -171,7 +175,9 @@ class stzListexuter from stzObject
         @vLastMatches = []
         @vLastResults = []
         @vLastTriggers = []
+        @vLastPositions = []
         @vActiveComputations = []
+        @vFailures = []
         
         nTriggers1Len = Len(@vTriggers)
         for iLoopTriggers1 = 1 to nTriggers1Len
@@ -182,25 +188,27 @@ class stzListexuter from stzObject
             # Create listex pattern matcher
             oListex = new stzListex(tPattern)
             
-            # Find all sublists that match the pattern
-            xMatches = FindAllMatches(pxList, oListex)
+            # every sublist that matches, with the position of its first item
+            vFound = FindAllMatchesZ(pxList, oListex)
             
-            if Len(xMatches) > 0
+            if Len(vFound) > 0
                 @vActiveComputations + tTriggerName
                 
-                nMatchesLen = Len(xMatches)
+                nMatchesLen = Len(vFound)
                 for i = 1 to nMatchesLen
-                    xMatch = xMatches[i]
+                    xMatch = vFound[i][1]
+                    @nCurrentPosition = vFound[i][2]
                     
                     @vLastMatches + xMatch
                     @vLastTriggers + tTriggerName
+                    @vLastPositions + @nCurrentPosition
                     
                     # Execute computation and track result
                     xComputedValue = executeComputation(xMatch, tTriggerName)
                     @vLastResults + xComputedValue
                     
                     # Record state change
-                    if not StzIsTrue(ListEquals(xComputedValue, xMatch))
+                    if @@(xComputedValue) != @@(xMatch)
                         AddStateEntry(tTriggerName, tPattern, xMatch, xComputedValue)
                     end
                 end
@@ -213,56 +221,64 @@ class stzListexuter from stzObject
     # Helper Methods   #
     #------------------#
     
-    # Returns every sublist of a list that a list pattern matches: the whole list, items nested inside it, and every contiguous run.
+    # Returns every sublist of a list that a list pattern matches, nested runs and runs of its own items alike.
+    #
+    # The runs are those of the items nested inside the list, and every contiguous run of its own items, the whole list among them.
     #
     #   pxList      the list to search
     #   pxListex    a stzListex built from the pattern
     #   returns     a list of matches
-    #   note        [1, "a", 2, "b"] with [@N, @S] gives [1, "a"] and [2, "b"]; the empty list gives
-    #               [ ]
-    #   warning     a match found as the whole list is also found as a run, so it comes back twice,
-    #               and a nested list is searched again as a run of its parent
-    #   see         Process
+    #   note        [1, "a", 2, "b"] with [@N, @S] gives [1, "a"] and [2, "b"]; [3, "c"] gives it
+    #               once; the empty list gives [ ]
+    #   see         FindAllMatchesZ, Process
     def FindAllMatches(pxList, pxListex)
-        # Find all sublists that match the pattern
         vResult = []
-        
-        # Check if the whole list matches
-        if StzIsTrue(pxListex.Match(pxList))
-            vResult + pxList
+        vFound = FindAllMatchesZ(pxList, pxListex)
+        nFound = Len(vFound)
+        for i = 1 to nFound
+            vResult + vFound[i][1]
         end
-        
-        # Check parts of the list recursively
-        if Len(pxList) > 0
-            nNListLen_3 = Len(pxList)
-            for i = 1 to nNListLen_3
-                if IsList(pxList[i])
-                    # Recursively check nested list
-                    xSubMatches = FindAllMatches(pxList[i], pxListex)
-                    nSubMatches1Len = Len(xSubMatches)
-                    for iLoopSubMatches1 = 1 to nSubMatches1Len
-                    	xMatch = xSubMatches[iLoopSubMatches1]
-                        vResult + xMatch
-                    end
-                end
-            end
-            
-            # Check for matching sublists at this level
-            nListLen2 = Len(pxList)
-            for i = 1 to nListLen2
-                nListLen = Len(pxList)
-                for j = i to nListLen
-                    vSubList = []
-                    for k = i to j
-                        vSubList + pxList[k]
-                    end
-                    if StzIsTrue(pxListex.Match(vSubList)) and Len(vSubList) > 0
-                        vResult + vSubList
-                    end
+        return vResult
+    end
+    # Returns every sublist a list pattern matches, each with the position of its first item.
+    #
+    #   pxList      the list to search
+    #   pxListex    a stzListex built from the pattern
+    #   returns     a list of pairs [ match, position ]
+    #   note        a match inside a nested list takes the position of that nested list in the list
+    #               searched; [1, "a", 2, "b"] with [@N, @S] gives [ [1, "a"], 1 ] and [ [2, "b"], 3 ]
+    #   see         FindAllMatches, Process
+    def FindAllMatchesZ(pxList, pxListex)
+        vResult = []
+        nItems = Len(pxList)
+        if nItems = 0
+            return vResult
+        end
+
+        # the runs inside each nested list, placed where that list stands
+        for i = 1 to nItems
+            if IsList(pxList[i])
+                vSub = FindAllMatchesZ(pxList[i], pxListex)
+                nSub = Len(vSub)
+                for iSub = 1 to nSub
+                    vResult + [ vSub[iSub][1], i ]
                 end
             end
         end
-        
+
+        # every contiguous run of this list's items, the whole list among them
+        for i = 1 to nItems
+            for j = i to nItems
+                vSubList = []
+                for k = i to j
+                    vSubList + pxList[k]
+                end
+                if StzIsTrue(pxListex.Match(vSubList))
+                    vResult + [ vSubList, i ]
+                end
+            end
+        end
+
         return vResult
     end
     #-----------------#
@@ -277,6 +293,90 @@ class stzListexuter from stzObject
     def ResetState
         @vState = []
         @vActiveComputations = []
+        @vFailures = []
+    end
+
+	# Returns the medium this Xuter reads: the list.
+	#
+	#   returns    the text "list"
+	#   see        Process
+	def Medium
+		return "list"
+	end
+	# Returns the state log in the shape every Xuter shares, one thought for each entry.
+	#
+	# An entry carries :id, :xuter, :trigger, :pattern, :medium, :value, :computed, :position, :dependson and :round.
+	#
+	#   returns    a list of entries, each a list of [ key, value ] pairs
+	#   note       State keeps its own shape for its callers; :dependson is [ ] here, since a thought of one Xuter is
+	#              made from the input itself
+	#   see        State, Why
+	def Thoughts
+		vOut = []
+		nEntries = Len(@vState)
+		for nAt = 1 to nEntries
+			vE = @vState[nAt]
+			vOut + [ [ :id, nAt ], [ :xuter, "list" ], [ :trigger, vE[:triggername] ], [ :pattern, vE[:pattern] ],
+			         [ :medium, "list" ], [ :value, vE[:matchedvalue] ], [ :computed, vE[:computedvalue] ],
+			         [ :position, vE[:position] ], [ :dependson, [] ], [ :round, 0 ] ]
+		end
+		return vOut
+	end
+	# Returns the lines that say why a thought exists, as every Xuter says them.
+	#
+	#   pnId       a thought's id, its rank in Thoughts
+	#   returns    a list of texts; [ ] for an unknown id
+	#   see        Thoughts, StzThoughtsWhy
+	def Why(pnId)
+		return StzThoughtsWhy(this.Thoughts(), pnId)
+	end
+	# Returns the steps of Why as plain data: the thought and every thought it was made from.
+	#
+	#   pnId       a thought's id, its rank in Thoughts
+	#   returns    a list of thoughts, as Thoughts gives them; [ ] for an unknown id
+	#   see        Why, StzThoughtsWhyXT
+	def WhyXT(pnId)
+		return StzThoughtsWhyXT(this.Thoughts(), pnId)
+	end
+	# Registers a list of triggers, each a pair [ name, list pattern ] or a list pattern alone, in their order.
+	#
+	#   pvTriggers  a list of pairs, or of list patterns
+	#   returns     nothing; the triggers are added
+	#   see         AddTrigger
+	def AddTriggers(pvTriggers)
+		nNew = Len(pvTriggers)
+		for nAt = 1 to nNew
+			this.AddTrigger(pvTriggers[nAt])
+		end
+	end
+	# Returns the position of the last item of each match of the last run.
+	#
+	#   returns    a list of numbers, parallel to Matches and Positions
+	#   see        Positions, Matches
+	def Lasts
+		vOut = []
+		nFound = Len(@vLastMatches)
+		for nAt = 1 to nFound
+			vOut + (@vLastPositions[nAt] + Len(@vLastMatches[nAt]) - 1)
+		end
+		return vOut
+	end
+    # Returns the codes that raised during the last run, one record each.
+    #
+    #   returns    a list of records [ :trigger, :value, :error ]: the trigger whose code raised, the
+    #              list the code was given, and the error's text; [ ] when no code raised
+    #   note       a code that raises leaves the list as it was; the codes after it still run
+    #   see        AddCode, Process
+    def Failures
+        return @vFailures
+    end
+    # Returns the position of each match of the last run: where its first item stands in the list.
+    #
+    #   returns    a list of numbers, parallel to Matches
+    #   note       [@S] then [@N] over [1, "a", 2, "b"] gives 2, 4, 1, 3, trigger by trigger
+    #   see        Matches, StateByPosition
+    def Positions
+        return @vLastPositions
     end
     # Appends one entry to the state log, recording that a match was turned into another list.
     #
@@ -287,7 +387,8 @@ class stzListexuter from stzObject
     #   returns          nothing; the log grows by one
     #   note             Process calls it for every match whose computed list differs from the
     #                    match; the entry keeps timestamp, computationorder, triggername, pattern,
-    #                    matchedvalue, computedvalue, dependson and affects, and no position
+    #                    matchedvalue, computedvalue, dependson, affects and, last, position: that
+    #                    of the match being computed (0 outside Process)
     #   see              State, StateByComputationOrder
     def AddStateEntry(pxTriggerName, pxPattern, pxMatchedValue, pxComputedValue)
         # Create state entry
@@ -301,7 +402,8 @@ class stzListexuter from stzObject
             [:computedvalue, pxComputedValue],
             
             [:dependson, @vActiveComputations],
-            [:affects, getAffectedTriggers(pxTriggerName)]
+            [:affects, getAffectedTriggers(pxTriggerName)],
+            [:position, @nCurrentPosition]
         ]
         
         @vState + vEntry
@@ -476,12 +578,10 @@ class stzListexuter from stzObject
 	
 	    return vChain
 	end
-	# Returns the state log with an empty position field added to each entry, in computation order.
+	# Returns the state log sorted by the position of each match's first item, ascending.
 	#
 	#   returns    a list of entries, each a list of [ key, value ] pairs
-	#   note       use StateByComputationOrder
-	#   warning    the entries of a list computer store no position, so the sort reads an absent
-	#              field, adds position = "" to every entry and orders nothing
+	#   note       the log is not changed; entries at the same position keep their order
 	#   see        StateByComputationOrder, State
 	#@ aka  Additional state management methods
 	def StateByPosition
@@ -536,33 +636,28 @@ class stzListexuter from stzObject
     #
     #   pxMatchedValue   the matched list
     #   pxTriggerName    the trigger whose code is run
-    #   returns          the list after the code; the match itself when the trigger has no code or
-    #                    the code raises
+    #   returns          the list after every code attached to the trigger, in the order attached; the
+    #                    match itself when the trigger has no code; a code that raises is recorded in
+    #                    Failures and the list passes on as it was
     #   note             it is called by Process for every match
     #   warning          private: calling it from outside raises R26
     #   see              Process, AddCode
     def executeComputation(pxMatchedValue, pxTriggerName)
-        # Find computation code for this trigger
-        tCode = ""
+        # every code attached to this trigger, in the order attached, each on the list the one
+        # before returned (Haro runs no text as code: each is a function of the list)
+        xValue = pxMatchedValue
         nCodesPerTrigger1Len = Len(@vCodesPerTrigger)
         for iLoopCodesPerTrigger1 = 1 to nCodesPerTrigger1Len
         	xPair = @vCodesPerTrigger[iLoopCodesPerTrigger1]
-            if xPair[1] = pxTriggerName
-                tCode = xPair[2]
-                exit
+            if xPair[1] = pxTriggerName and StzIsTrue(StzIsFunctionValue(xPair[2]))
+                xCode = xPair[2]
+                try
+                    xValue = call xCode(xValue)
+                catch oErr
+                    @vFailures + [ [ :trigger, pxTriggerName ], [ :value, xValue ], [ :error, Trim(oErr.Message()) ] ]
+                end
             end
         end
-        
-        if not StzIsTrue(StzIsFunctionValue(tCode))
-            return pxMatchedValue
-        end
-
-        # the computation is a function of the matched list (Haro runs no
-        # text as code)
-        try
-            return call tCode(pxMatchedValue)
-        catch
-            return pxMatchedValue
-        end
+        return xValue
     end
 end

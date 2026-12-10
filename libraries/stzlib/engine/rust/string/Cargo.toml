@@ -1,0 +1,20 @@
+[package]
+name = "stz_string"
+version = "0.1.0"
+description = "The Rust twin of the engine's string group, behind Haro's seam: stz_string.dll"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stz_string"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+stz_seam = { path = "../seam" }
+
+[build-dependencies]
+stz_bridgegen = { path = "../bridgegen" }
+stz_cbuild = { path = "../cbuild" }

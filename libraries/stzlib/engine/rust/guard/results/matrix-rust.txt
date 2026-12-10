@@ -1,4 +1,4 @@
-matrix guard -- library: <rust-target>/release/stz_matrix.dll
+matrix guard -- library: <rust-target-gnullvm>/release/stz_matrix.dll
 
 -- Scene 0. the seam: every registered name but the three ggml ones answers a call --
   ok   stzenginesparsefrommatrix answers a handle
@@ -86,7 +86,7 @@ matrix guard -- library: <rust-target>/release/stz_matrix.dll
   ok   stzenginematrixispositivedefinite answers 1
   ok   stzenginematrixpower answers nothing
   ok   stzenginematrixnewfromlist answers a 2x2
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene 1. making, reading and freeing; the null handle; NewFromList --
   ok   new(3, 4) is 3 x 4
@@ -289,7 +289,7 @@ matrix guard -- library: <rust-target>/release/stz_matrix.dll
   ok   svdfull of wide [[3,4]]: U = [1], S = [5], V = [0.6, 0.8]
   ok   svdfull of the null handle: 0
   ok   svdfull of a 3x2: 2 + 3*2 + 2 + 2*2 = 14 numbers
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene 8. the Schur decomposition and the square root --
   ok   schurq of upper-triangular [[1,2],[0,3]] = I
@@ -386,7 +386,7 @@ matrix guard -- library: <rust-target>/release/stz_matrix.dll
   ok   atanh [[1]]: log(0), 0
   ok   asec [[0.5]]: acos 2, 0
   ok   acoth [[0.5]]: atanh 2, 0
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene 11. sparse CSR matrices --
   ok   frommatrix at tol 0 keeps 3 values
@@ -424,7 +424,7 @@ matrix guard -- library: <rust-target>/release/stz_matrix.dll
   ok     cell (10,20) = 0
   ok     its sum = 1 + 2 + ... + 70 = 2485
   ok   svdfull of a 40 x 2: 2 + 80 + 2 + 4 = 88 numbers, whole
-  (scene wall time: 203 ms)
+  (scene wall time: 119 ms)
 
 -- Scene 13. the input rule: a value the type cannot hold is refused, never converted --
   ok   new(2.5, 3): a fraction is no i32 -- REFUSED stzenginematrixnew: argument 1 is 2.5, which is no whole number
@@ -455,7 +455,7 @@ matrix guard -- library: <rust-target>/release/stz_matrix.dll
   ok   svdfull(): one argument missing -- REFUSED stzenginematrixsvdfull: takes 1 argument, and 0 were given
   ok   new(2000000000, 2000000000): no memory holds it, the null handle 0
   ok   after a refusal the library answers the next call: rows of a new 2x2 = 2
-  (scene wall time: 639 ms)
+  (scene wall time: 465 ms)
 
 -- Scene 14. handles: stale, of another kind, no handle, the empty value --
   ok   get on a freed matrix's handle -- REFUSED stzenginematrixget: argument 1 is no live handle: its object was destroyed, or the number was never a handle
@@ -470,7 +470,54 @@ matrix guard -- library: <rust-target>/release/stz_matrix.dll
   ok   matrixrows(0.5): no handle is a fraction -- REFUSED stzenginematrixrows: argument 1 is no handle: a handle is a whole number from 1
   ok   matrixrows("x"): a text is no handle -- REFUSED stzenginematrixrows: argument 1 is a text where a handle is wanted
   ok   matrixrows of Haro's empty value: 0 (no matrix)
-  (scene wall time: 309 ms)
+  (scene wall time: 198 ms)
 
-matrix guard: 427 passed, 0 failed, 0 not run, of 427 assertions
-ALL GREEN: 427 of 427
+-- Scene 15. the ggml product, its cache and its counters (revision 2) --
+  ok   mulggmlstatsreset answers 1
+  ok     and the four counters read 0
+  ok   mulggmlstats answers four numbers
+  ok   mulggml(A, B, R) answers 1
+  ok     R = [[58,64],[139,154]]
+  ok     two misses: B and A converted
+  ok   the same product again answers 1
+  ok     two hits
+  ok   a set on A drops A's entry: one invalidation
+  ok   the product after the set answers 1
+  ok     and reads the new A: [[100,112],[139,154]]
+  ok     B a hit, A converted again
+  ok   free of B drops B's entry
+  ok   free of A drops A's entry
+  ok   free of R, never an operand, drops nothing
+  ok   a reset sets counters that were not 0 to 0
+  ok   five 1 x 1 products: ten misses, two evictions
+  ok     R5 = 5 * 10 = 50
+  ok   the first pair again: two misses, two evictions
+  ok   the last pair again: two hits
+  ok   P5 * Q5 into P1 answers 1
+  ok     P1 = 50
+  ok     P1's entry dropped, Q5 and P5 hits
+  ok   addscalar, multiplyscalar, updateregion, power, addmatrix: five invalidations
+  ok   a set on a matrix with no entry drops nothing
+  ok   P5 * Q5 after the changes answers 1
+  ok     and reads both changes: 10 * 11 = 110
+  ok     two misses, no eviction
+  ok   A's columns are not B's rows (2x3 * 2x3): 0
+  ok   a result of the wrong shape (2x2 * 2x2 into 2x3): 0
+  ok     and that result is unchanged
+  ok   a null operand: 0
+  ok     and the result is unchanged
+  ok   a null result: 0
+  ok   0.1 * 1 in f32: 0.10000000149011612
+  ok   16777217 * 1 in f32: 16777216
+  ok   a 64 x 64 product answers 1
+  ok     equal to Multiply, cell for cell
+  ok   a 37 x 53 by 53 x 29 product answers 1
+  ok     equal to Multiply, cell for cell
+  ok   S * S into S answers 1
+  ok     S = [[7,10],[15,22]]
+  ok   then S * I answers 1
+  ok     and is S as it is now, [[7,10],[15,22]]
+  (scene wall time: 10 ms)
+
+matrix guard: 471 passed, 0 failed, 0 not run, of 471 assertions
+ALL GREEN: 471 of 471

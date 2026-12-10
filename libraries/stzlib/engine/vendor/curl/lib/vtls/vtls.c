@@ -60,7 +60,7 @@
 #include "strcase.h"
 #include "url.h"
 #include "progress.h"
-#include "curlx/fopen.h"
+#include "curlx/win32-fopen.h"
 #include "curl_sha256.h"
 #include "curlx/base64.h"
 #include "curlx/inet_pton.h"
@@ -160,22 +160,23 @@ int Curl_ssl_init(void)
   return 1;
 }
 
-static bool ssl_prefs_check(struct Curl_easy *data)
+static bool ssl_prefs_check(struct Curl_cfilter *cf,
+                            struct Curl_easy *data)
 {
+  struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
   /* check for CURLOPT_SSLVERSION invalid parameter value */
-  const unsigned char sslver = data->set.ssl.primary.version;
-  if(sslver >= CURL_SSLVERSION_LAST) {
+  if(conn_config->version >= CURL_SSLVERSION_LAST) {
     failf(data, "Unrecognized parameter value passed via CURLOPT_SSLVERSION");
     return FALSE;
   }
 
-  switch(data->set.ssl.primary.version_max) {
+  switch(conn_config->version_max) {
   case CURL_SSLVERSION_MAX_NONE:
   case CURL_SSLVERSION_MAX_DEFAULT:
     break;
 
   default:
-    if((data->set.ssl.primary.version_max >> 16) < sslver) {
+    if((conn_config->version_max >> 16) < conn_config->version) {
       failf(data, "CURL_SSLVERSION_MAX incompatible with CURL_SSLVERSION");
       return FALSE;
     }
@@ -215,11 +216,11 @@ static void cf_ctx_free(struct ssl_connect_data *ctx)
   }
 }
 
-CURLcode Curl_ssl_get_channel_binding(struct Curl_easy *data, int8_t sockindex,
+CURLcode Curl_ssl_get_channel_binding(struct Curl_easy *data,
                                       struct dynbuf *binding)
 {
   if(Curl_ssl->get_channel_binding)
-    return Curl_ssl->get_channel_binding(data, sockindex, binding);
+    return Curl_ssl->get_channel_binding(data, binding);
   return CURLE_OK;
 }
 
@@ -236,7 +237,7 @@ CURLcode Curl_ssl_adjust_pollset(struct Curl_cfilter *cf,
   struct ssl_connect_data *connssl = cf->ctx;
 
   if(connssl->io_need) {
-    curl_socket_t sock = Curl_conn_cf_get_socket(cf->next, data);
+    curl_socket_t sock = cf->chain->sock;
     CURLcode result = CURLE_OK;
     if(sock != CURL_SOCKET_BAD) {
       if(connssl->io_need & CURL_SSL_IO_NEED_SEND) {
@@ -253,24 +254,6 @@ CURLcode Curl_ssl_adjust_pollset(struct Curl_cfilter *cf,
     return result;
   }
   return CURLE_OK;
-}
-
-/* Selects an SSL crypto engine
- */
-CURLcode Curl_ssl_set_engine(struct Curl_easy *data, const char *engine)
-{
-  if(Curl_ssl->set_engine)
-    return Curl_ssl->set_engine(data, engine);
-  return CURLE_NOT_BUILT_IN;
-}
-
-/* Selects the default SSL crypto engine
- */
-CURLcode Curl_ssl_set_engine_default(struct Curl_easy *data)
-{
-  if(Curl_ssl->set_engine_default)
-    return Curl_ssl->set_engine_default(data);
-  return CURLE_NOT_BUILT_IN;
 }
 
 /* Return list of OpenSSL crypto engine names. */
@@ -309,6 +292,9 @@ void Curl_ssl_free_certinfo(struct Curl_easy *data)
   }
 }
 
+/*
+ * @unittest 1676
+ */
 CURLcode Curl_ssl_init_certinfo(struct Curl_easy *data, int num)
 {
   struct curl_certinfo *ci = &data->info.certs;
@@ -366,7 +352,6 @@ CURLcode Curl_ssl_push_certinfo_len(struct Curl_easy *data,
 CURLcode Curl_ssl_random(struct Curl_easy *data,
                          unsigned char *buffer, size_t length)
 {
-  DEBUGASSERT(length == sizeof(int));
   if(Curl_ssl->random)
     return Curl_ssl->random(data, buffer, length);
   else
@@ -456,25 +441,17 @@ CURLcode Curl_pin_peer_pubkey(struct Curl_easy *data,
     char *cert_hash = NULL;
     const char *pinned_hash, *end_pos;
     size_t cert_hash_len = 0, pinned_hash_len;
-    unsigned char *sha256sumdigest;
-
-    if(!Curl_ssl->sha256sum) {
-      /* without sha256 support, this cannot match */
-      return result;
-    }
+    uint8_t *sha256_digest;
 
     /* compute sha256sum of public key */
-    sha256sumdigest = curlx_malloc(CURL_SHA256_DIGEST_LENGTH);
-    if(!sha256sumdigest)
+    sha256_digest = curlx_malloc(CURL_SHA256_DIGEST_LEN);
+    if(!sha256_digest)
       return CURLE_OUT_OF_MEMORY;
-    encode = Curl_ssl->sha256sum(pubkey, pubkeylen,
-                                 sha256sumdigest, CURL_SHA256_DIGEST_LENGTH);
-
+    encode = Curl_sha256it(sha256_digest, pubkey, pubkeylen);
     if(!encode)
-      encode = curlx_base64_encode(sha256sumdigest,
-                                   CURL_SHA256_DIGEST_LENGTH,
+      encode = curlx_base64_encode(sha256_digest, CURL_SHA256_DIGEST_LEN,
                                    &cert_hash, &cert_hash_len);
-    curlx_safefree(sha256sumdigest);
+    curlx_safefree(sha256_digest);
 
     if(encode)
       return encode;
@@ -674,10 +651,7 @@ static const struct Curl_ssl Curl_ssl_multi = {
   multissl_get_internals,            /* get_internals */
   multissl_close,                    /* close_one */
   NULL,                              /* close_all */
-  NULL,                              /* set_engine */
-  NULL,                              /* set_engine_default */
   NULL,                              /* engines_list */
-  NULL,                              /* sha256sum */
   multissl_recv_plain,               /* recv decrypted data */
   multissl_send_plain,               /* send data to encrypt */
   NULL,                              /* get_channel_binding */
@@ -882,10 +856,10 @@ static ssl_peer_type get_peer_type(const char *hostname)
 #else
     struct in_addr addr;
 #endif
-    if(curlx_inet_pton(AF_INET, hostname, &addr))
+    if(curlx_inet_pton(PTON_V4, hostname, &addr))
       return CURL_SSL_PEER_IPV4;
 #ifdef USE_IPV6
-    else if(curlx_inet_pton(AF_INET6, hostname, &addr)) {
+    else if(curlx_inet_pton(PTON_V6, hostname, &addr)) {
       return CURL_SSL_PEER_IPV6;
     }
 #endif
@@ -896,7 +870,7 @@ static ssl_peer_type get_peer_type(const char *hostname)
 CURLcode Curl_ssl_peer_init(struct ssl_peer *ssl_peer,
                             struct Curl_peer *origin,
                             struct Curl_peer *peer,
-                            struct ssl_primary_config *sslc,
+                            struct ssl_filter_config *sslc,
                             const char *tls_id,
                             uint8_t transport)
 {
@@ -986,7 +960,7 @@ static CURLcode ssl_cf_connect(struct Curl_cfilter *cf,
   *done = FALSE;
 
   if(!connssl->prefs_checked) {
-    if(!ssl_prefs_check(data)) {
+    if(!ssl_prefs_check(cf, data)) {
       result = CURLE_SSL_CONNECT_ERROR;
       goto out;
     }
@@ -1063,7 +1037,11 @@ static CURLcode ssl_cf_connect_deferred(struct Curl_cfilter *cf,
 
   result = ssl_cf_connect(cf, data, done);
 
-  if(!result && *done) {
+  if(result) {
+    /* prevent any further connection use after handshake failed */
+    connclose(CF_CONN(cf));
+  }
+  else if(*done) {
     if(!connssl->stats_reported && (cf->cft == &Curl_cft_ssl)) {
       Curl_pgrsTimeWas(data, TIMER_APPCONNECT, connssl->handshake_done);
       connssl->stats_reported = TRUE;
@@ -1136,18 +1114,13 @@ static CURLcode ssl_cf_send(struct Curl_cfilter *cf,
   }
 
   if(connssl->earlydata_skip) {
-    if(connssl->earlydata_skip >= blen) {
-      connssl->earlydata_skip -= blen;
-      result = CURLE_OK;
-      *pnwritten = blen;
-      goto out;
-    }
-    else {
-      *pnwritten = connssl->earlydata_skip;
-      buf = buf + connssl->earlydata_skip;
-      blen -= connssl->earlydata_skip;
-      connssl->earlydata_skip = 0;
-    }
+    /* earlydata_skip bytes were sent as early data, so report only them, so
+     * that a blocked send of the rest does not make the caller send the early
+     * data bytes again. */
+    *pnwritten = CURLMIN(connssl->earlydata_skip, blen);
+    connssl->earlydata_skip -= *pnwritten;
+    result = CURLE_OK;
+    goto out;
   }
 
   /* OpenSSL and maybe other TLS libs do not like 0-length writes. Skip. */
@@ -1275,13 +1248,13 @@ static CURLcode ssl_cf_cntrl(struct Curl_cfilter *cf,
   (void)data;
   switch(event) {
   case CF_CTRL_CONN_INFO_UPDATE:
-    if(connssl->negotiated.alpn && !cf->sockindex) {
+    if(connssl->negotiated.alpn && CF_IS_PRIMARY(cf)) {
       if(!strcmp("http/1.1", connssl->negotiated.alpn))
-        cf->conn->httpversion_seen = 11;
+        CF_CONN(cf)->httpversion_seen = 11;
       else if(!strcmp("h2", connssl->negotiated.alpn))
-        cf->conn->httpversion_seen = 20;
+        CF_CONN(cf)->httpversion_seen = 20;
       else if(!strcmp("h3", connssl->negotiated.alpn))
-        cf->conn->httpversion_seen = 30;
+        CF_CONN(cf)->httpversion_seen = 30;
     }
     break;
   case CF_CTRL_REPORT_STATS:
@@ -1296,17 +1269,6 @@ static CURLcode ssl_cf_cntrl(struct Curl_cfilter *cf,
   return CURLE_OK;
 }
 
-static bool cf_ssl_is_alive(struct Curl_cfilter *cf, struct Curl_easy *data,
-                            bool *input_pending)
-{
-  /*
-   * This function tries to determine connection status.
-   */
-  return cf->next ?
-    cf->next->cft->is_alive(cf->next, data, input_pending) :
-    FALSE; /* pessimistic in absence of data */
-}
-
 struct Curl_cftype Curl_cft_ssl = {
   "SSL",
   CF_TYPE_SSL,
@@ -1319,7 +1281,7 @@ struct Curl_cftype Curl_cft_ssl = {
   ssl_cf_send,
   ssl_cf_recv,
   ssl_cf_cntrl,
-  cf_ssl_is_alive,
+  Curl_cf_def_conn_is_alive,
   Curl_cf_def_conn_keep_alive,
   ssl_cf_query,
 };
@@ -1338,7 +1300,7 @@ struct Curl_cftype Curl_cft_ssl_proxy = {
   ssl_cf_send,
   ssl_cf_recv,
   Curl_cf_def_cntrl,
-  cf_ssl_is_alive,
+  Curl_cf_def_conn_is_alive,
   Curl_cf_def_conn_keep_alive,
   ssl_cf_query,
 };
@@ -1383,7 +1345,7 @@ out:
 static CURLcode cf_ssl_peer_init(struct Curl_cfilter *cf,
                                  struct Curl_peer *origin,
                                  struct Curl_peer *peer,
-                                 struct ssl_primary_config *sslc)
+                                 struct ssl_filter_config *sslc)
 {
   struct ssl_connect_data *connssl = cf->ctx;
   char tls_id[80];
@@ -1394,25 +1356,24 @@ static CURLcode cf_ssl_peer_init(struct Curl_cfilter *cf,
 
 CURLcode Curl_ssl_cfilter_add(struct Curl_easy *data,
                               struct Curl_peer *origin,
-                              struct connectdata *conn,
-                              int8_t sockindex)
+                              struct Curl_cfchain *chain)
 {
+  struct connectdata *conn = chain->conn;
   struct Curl_cfilter *cf;
-  struct Curl_peer *peer = (sockindex == SECONDARYSOCKET) ?
-    conn->via_peer2 : conn->via_peer;
+  struct Curl_peer *peer = Curl_cfchain_get_via_peer(chain);
   CURLcode result;
 
   result = cf_ssl_create(&cf, data, conn);
   if(!result)
     result = cf_ssl_peer_init(cf, origin, peer, &conn->ssl_config);
   if(!result)
-    Curl_conn_cf_add(data, conn, sockindex, cf);
+    Curl_cfchain_add(chain, cf);
   else if(cf)
     Curl_conn_cf_discard_chain(&cf, data);
   return result;
 }
 
-CURLcode Curl_cf_ssl_insert_after(struct Curl_cfilter *cf_at,
+CURLcode Curl_ssl_cf_insert_after(struct Curl_cfilter *cf_at,
                                   struct Curl_easy *data,
                                   struct Curl_peer *origin,
                                   struct Curl_peer *peer)
@@ -1420,20 +1381,16 @@ CURLcode Curl_cf_ssl_insert_after(struct Curl_cfilter *cf_at,
   struct Curl_cfilter *cf;
   CURLcode result;
 
-  result = cf_ssl_create(&cf, data, cf_at->conn);
+  result = cf_ssl_create(&cf, data, CF_CONN(cf_at));
   if(!result)
-    result = cf_ssl_peer_init(cf, origin, peer, &cf_at->conn->ssl_config);
+    result = cf_ssl_peer_init(cf, origin, peer, &CF_CONN(cf_at)->ssl_config);
   if(!result) {
     Curl_conn_cf_insert_after(cf_at, cf);
 #if defined(USE_HTTPSRR) && defined(USE_ECH)
     /* When using ECH, kick off the HTTPS-RR resolve */
     if((origin->scheme->family == CURLPROTO_HTTP) &&
-       CURLECH_ENABLED(data) &&
-       Curl_ssl_supports(data, SSLSUPP_ECH) &&
-       (data->set.tls_ech != CURLECH_GREASE) &&
-       !CURL_EASY_STR(data, STRING_ECH_CONFIG)) {
-      result = Curl_conn_dns_add_https_resolve(data, cf->conn, cf->sockindex,
-                                               origin);
+       Curl_ssl_need_httpsrr(cf)) {
+      result = Curl_dns_cf_add_https_resolve(data, cf, origin);
     }
 #endif /* USE_HTTPSRR && USE_ECH */
   }
@@ -1484,9 +1441,10 @@ CURLcode Curl_cf_ssl_proxy_insert_after(struct Curl_cfilter *cf_at,
   struct Curl_cfilter *cf;
   CURLcode result;
 
-  result = cf_ssl_proxy_create(&cf, data, cf_at->conn);
+  result = cf_ssl_proxy_create(&cf, data, CF_CONN(cf_at));
   if(!result)
-    result = cf_ssl_peer_init(cf, peer, NULL, &cf_at->conn->proxy_ssl_config);
+    result = cf_ssl_peer_init(cf, peer, NULL,
+                              &CF_CONN(cf_at)->proxy_ssl_config);
   if(!result)
     Curl_conn_cf_insert_after(cf_at, cf);
   else if(cf)
@@ -1501,6 +1459,30 @@ bool Curl_ssl_supports(struct Curl_easy *data, unsigned int ssl_option)
   (void)data;
   return (Curl_ssl->supports & ssl_option);
 }
+
+#ifdef USE_ECH
+bool Curl_ssl_ech_enabled(struct Curl_cfilter *cf)
+{
+  if(Curl_ssl->supports & SSLSUPP_ECH) {
+    struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
+    return !!conn_config->ech;
+  }
+  return FALSE;
+}
+
+bool Curl_ssl_need_httpsrr(struct Curl_cfilter *cf)
+{
+  if(Curl_ssl->supports & SSLSUPP_ECH) {
+    struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
+    if(!conn_config->ech)
+      return FALSE;
+    if((conn_config->ech == CURLECH_GREASE) || conn_config->ech_config)
+      return FALSE;
+    return TRUE;
+  }
+  return FALSE;
+}
+#endif
 
 static CURLcode vtls_shutdown_blocking(struct Curl_cfilter *cf,
                                        struct Curl_easy *data,
@@ -1520,7 +1502,7 @@ static CURLcode vtls_shutdown_blocking(struct Curl_cfilter *cf,
 
   *done = FALSE;
   while(!result && !*done && loop--) {
-    timeout_ms = Curl_shutdown_timeleft(data, cf->conn, cf->sockindex);
+    timeout_ms = Curl_cshutdn_timeleft_ms(data, cf->chain);
 
     if(timeout_ms < 0) {
       /* no need to continue if time is already up */
@@ -1557,19 +1539,19 @@ out:
 }
 
 CURLcode Curl_ssl_cfilter_remove(struct Curl_easy *data,
-                                 int8_t sockindex, bool send_shutdown)
+                                 bool send_shutdown)
 {
   struct Curl_cfilter *cf, *head;
   CURLcode result = CURLE_OK;
 
-  head = data->conn ? data->conn->cfilter[sockindex] : NULL;
+  head = data->conn ? data->conn->chain.cf : NULL;
   for(cf = head; cf; cf = cf->next) {
     if(cf->cft == &Curl_cft_ssl) {
       bool done;
       CURL_TRC_CF(data, cf, "shutdown and remove SSL, start");
-      Curl_shutdown_start(data, sockindex, 0);
+      Curl_cshutdn_start_timer(data, cf->chain, 0);
       result = vtls_shutdown_blocking(cf, data, send_shutdown, &done);
-      Curl_shutdown_clear(data, sockindex);
+      Curl_cshutdn_clear_timer(cf->chain);
       if(!result && !done) /* blocking failed? */
         result = CURLE_SSL_SHUTDOWN_FAILED;
       Curl_conn_cf_discard(&cf, data);
@@ -1586,8 +1568,8 @@ bool Curl_ssl_cf_is_proxy(struct Curl_cfilter *cf)
   return (cf->cft->flags & CF_TYPE_SSL) && (cf->cft->flags & CF_TYPE_PROXY);
 }
 
-struct ssl_config_data *Curl_ssl_cf_get_config(struct Curl_cfilter *cf,
-                                               struct Curl_easy *data)
+struct ssl_easy_config *Curl_ssl_cf_get_easy_config(
+  struct Curl_cfilter *cf, struct Curl_easy *data)
 {
 #ifdef CURL_DISABLE_PROXY
   (void)cf;
@@ -1597,14 +1579,14 @@ struct ssl_config_data *Curl_ssl_cf_get_config(struct Curl_cfilter *cf,
 #endif
 }
 
-struct ssl_primary_config *Curl_ssl_cf_get_primary_config(
+struct ssl_filter_config *Curl_ssl_cf_get_filter_config(
   struct Curl_cfilter *cf)
 {
 #ifdef CURL_DISABLE_PROXY
-  return &cf->conn->ssl_config;
+  return &CF_CONN(cf)->ssl_config;
 #else
   return Curl_ssl_cf_is_proxy(cf) ?
-    &cf->conn->proxy_ssl_config : &cf->conn->ssl_config;
+    &CF_CONN(cf)->proxy_ssl_config : &CF_CONN(cf)->ssl_config;
 #endif
 }
 
@@ -1782,9 +1764,8 @@ CURLcode Curl_on_session_reuse(struct Curl_cfilter *cf,
   return result;
 }
 
-struct Curl_ssl_session *Curl_ssl_get_cf_session(struct Curl_easy *data,
-                                                 const struct Curl_cftype *cft,
-                                                 int8_t sockindex)
+struct Curl_ssl_session *Curl_ssl_get_primary_session(
+  struct Curl_easy *data, const struct Curl_cftype *cft)
 {
   if(data->conn &&
 #ifndef CURL_DISABLE_PROXY
@@ -1792,7 +1773,7 @@ struct Curl_ssl_session *Curl_ssl_get_cf_session(struct Curl_easy *data,
 #else
      (cft == &Curl_cft_ssl)) {
 #endif
-    struct Curl_cfilter *cf1 = data->conn->cfilter[sockindex];
+    struct Curl_cfilter *cf1 = data->conn->chain.cf;
     for(; cf1; cf1 = cf1->next) {
       /* A tunneling proxy does not offer end2end encryption, even if
        * it does SSL itself (e.g. QUIC H3 proxy) */

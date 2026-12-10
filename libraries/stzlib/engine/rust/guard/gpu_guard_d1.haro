@@ -1,0 +1,395 @@
+# gpu_guard_d1.haro -- part D1 of the gpu guard (GPU-SPLIT-01): the WGSL transpiler; loaded by gpu_guard.haro, which
+# holds the scaffolding (Scene, DeviceScene, Chk, SeamFail, ListText, ChkRefused, ChkAnswer)
+#
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Revision 1 (2509369b2) called D1KP3Spec and
+# D1KP3Kernel with 1 and 0 for their parameter bReduce; Haro refuses an integer in a b-lettered name (TYPE_LETTER), and
+# on both libraries scenes D1.1, D1.5 and D1.6 stopped at that call, 3 failed and 9 not run (gpu phase 2,
+# results/gpu-*-first.txt). Revision 2 passes true and false at the four calling lines; nothing else changes, and no
+# expected value moves. No other b-lettered parameter or variable of the gpu guard is given an integer.
+#
+# WHAT THIS IS. Part D1's 2 names -- stzenginegpuwgslelementwise(cSpec), the W-string -> WGSL transpiler, and
+# stzenginegpuwgslerror(), the sentence of its last refusal -- compared with values read from engine/src/gpu_wgsl.zig
+# (lines 1-2625 and its test blocks) and ring_bridge_gpu.zig at stzlib 9f08c4dec and worked out by hand: every kernel
+# below was traced through the Zig's parser, rewriter and emitter byte by byte, and the lines of scene D1.2 are the
+# Zig test blocks' own. Pure text work: NO device, in any scene.
+#
+# UNITS, as the transpiler counts them:
+#   a spec              lines separated by a line feed (byte 10); a line is trimmed of spaces, tabs and returns
+#   the answer          the WGSL text, in BYTES, answered whole; "" when the spec is refused
+#   the error           the sentence of the last refusal, in BYTES, whole; "" once a transpile is admitted (every
+#                       transpile empties it first)
+#   capacities          an expression 4,096 bytes, a stage's value 2,048, the schedule 12,288 (each refused by name)
+#
+# ANSWERED WHOLE, where the Zig is not (scene D1.6): a kernel past 8,192 bytes (the Zig bridge writes it into 8,192
+# and answers "" with "kernel too large for the output buffer"), and a refusal sentence past 256 bytes (the Zig file
+# prints it into 256 bytes and leaves the error EMPTY when it does not fit).
+#
+# THE LAW. Frozen with gpu_guard.haro once part D1's scenes are written (stzlib-rust batch 6, 2026-12-03), before any
+# library runs under them; never edited to pass.
+#
+# ASSERTION COUNT: 96 -- D1.0 2, D1.1 11, D1.2 25, D1.3 42, D1.4 3, D1.5 4, D1.6 3, D1.7 6 (children in
+# gpu_refusal_d1.haro). No device scene.
+
+func PartD1Count
+	return 96
+end
+
+func PartD1
+	Scene("D1.0 the seam: each of part D1's 2 names answers a call", "d1", 0)
+	Scene("D1.1 whole kernels, byte for byte", "d1", 1)
+	Scene("D1.2 the lines the Zig test blocks hold", "d1", 2)
+	Scene("D1.3 refusals, each by its whole sentence", "d1", 3)
+	Scene("D1.4 the error slot", "d1", 4)
+	Scene("D1.5 the capacities that refuse by name", "d1", 5)
+	Scene("D1.6 answered whole: a kernel past 8,192 bytes, a sentence past 256", "d1", 6)
+	Scene("D1.7 the input rule", "d1", 7)
+end
+
+func SceneD1(nWhich)
+	if nWhich = 0
+		SceneD1Seam()
+	elseif nWhich = 1
+		SceneD1Kernels()
+	elseif nWhich = 2
+		SceneD1Lines()
+	elseif nWhich = 3
+		SceneD1Refusals()
+	elseif nWhich = 4
+		SceneD1Slot()
+	elseif nWhich = 5
+		SceneD1Capacities()
+	elseif nWhich = 6
+		SceneD1Whole()
+	else
+		SceneD1Input()
+	end
+end
+
+# ---- the helpers of part D1 -----------------------------------------------------------------------------------------------
+
+# a line of a kernel, ended by a line feed
+func D1L(tLine)
+	return tLine + Char(10)
+end
+
+# the lines of a spec, joined by line feeds
+func D1Spec(vLines)
+	tOut = ""
+	nN = Len(vLines)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + Char(10)
+		end
+		tOut = tOut + vLines[k]
+	end
+	return tOut
+end
+
+# the answer and the error slot after it, as "<wgsl>|<error>"
+func D1Both(tSpec)
+	tW = stzenginegpuwgslelementwise(tSpec)
+	return tW + "|" + stzenginegpuwgslerror()
+end
+
+# 1 when the kernel of the spec holds the text, else 0
+func D1Has(tSpec, tNeedle)
+	tW = stzenginegpuwgslelementwise(tSpec)
+	if SubStr(tW, tNeedle) > 0
+		return 1
+	end
+	return 0
+end
+
+# the binding lines: the tile, the params (n, pad and the scalars' fields), the inputs from binding 2, the output last
+func D1Head(tScalars, vIns, tOut)
+	tK = D1L("struct StzTile { xoff : u32, p0 : u32, p1 : u32, p2 : u32 }") + D1L("@group(0) @binding(0) var<uniform> tile : StzTile;")
+	tK = tK + D1L("struct P { n : u32, pad : u32" + tScalars + " }") + D1L("@group(0) @binding(1) var<uniform> p : P;")
+	nN = Len(vIns)
+	for k = 1 to nN
+		tK = tK + D1L("@group(0) @binding(" + String(k + 1) + ") var<storage, read> v_" + vIns[k] + " : array<f32>;")
+	end
+	return tK + D1L("@group(0) @binding(" + String(nN + 2) + ") var<storage, read_write> v_" + tOut)
+end
+
+# the first lines of a one-dimensional kernel's main
+func D1FlatMain
+	return D1L("@compute @workgroup_size(256)") + D1L("fn main(@builtin(global_invocation_id) gid : vec3<u32>) {") + D1L("  let i = gid.x + tile.xoff * 256u;")
+end
+
+# the first lines of a group kernel's main
+func D1GroupMain
+	return D1L("@compute @workgroup_size(256)") + D1L("fn main(@builtin(workgroup_id) wid : vec3<u32>, @builtin(local_invocation_index) l : u32) {") + D1L("  let g = wid.x + tile.xoff;")
+end
+
+# the neighbour read of a one-float input
+func D1Rd(tName)
+	return D1L("fn rd_" + tName + "(k : i32) -> f32 {") + D1L("  if (k < 0 || u32(k) >= arrayLength(&v_" + tName + ")) { return 0.0; }") + D1L("  return v_" + tName + "[u32(k)];") + D1L("}")
+end
+
+# the int helpers, the remainder first
+func D1Rem
+	return D1L("fn stz_rem(a : i32, b : i32) -> i32 {") + D1L("  if (b == 0) { return 0; }") + D1L("  return a - (a / b) * b;") + D1L("}")
+end
+
+func D1Div
+	return D1L("fn stz_div(a : i32, b : i32) -> i32 {") + D1L("  if (b == 0i || (a == -2147483647i - 1i && b == -1i)) { return a; }") + D1L("  return a / b;") + D1L("}")
+end
+
+# the spec of a group kernel: input a, output c, shared t 256, one stage per value (each '@t[@l] = <value>'), then
+# 'reduce t sum' when asked, and the body '@c = @t[0]'
+func D1KP3Spec(vValues, bReduce)
+	vL = ["in a", "out c", "shared t 256"]
+	nN = Len(vValues)
+	for k = 1 to nN
+		tStage = "stage { @t[@l] = " + vValues[k] + " }"
+		vL + tStage
+	end
+	if bReduce
+		vL + "reduce t sum"
+	end
+	vL + "body { @c = @t[0] }"
+	return D1Spec(vL)
+end
+
+# its kernel, the stages' values given as WGSL
+func D1KP3Kernel(vWgsl, bReduce)
+	tK = D1Head("", ["a"], "c : array<f32>;") + D1L("var<workgroup> w_t : array<f32, 256>;") + D1Rd("a")
+	tK = tK + D1L("fn sh_t(k : i32) -> f32 {") + D1L("  if (k < 0 || k >= 256) { return 0.0; }") + D1L("  return w_t[u32(k)];") + D1L("}")
+	tK = tK + D1GroupMain() + D1L("  let i = g * 256u + l;") + D1L("  _ = p.n;")
+	tK = tK + D1L("  for (var z_ : u32 = l; z_ < 256u; z_ = z_ + 256u) { w_t[z_] = 0.0; }") + D1L("  workgroupBarrier();")
+	nN = Len(vWgsl)
+	for k = 1 to nN
+		tK = tK + D1L("  {") + D1L("    let ix = i32(f32(l));") + D1L("    if (ix >= 0 && ix < 256) { w_t[ix] = " + vWgsl[k] + "; }") + D1L("  }") + D1L("  workgroupBarrier();")
+	end
+	if bReduce
+		tK = tK + D1L("  for (var s_ : u32 = 128u; s_ > 0u; s_ = s_ / 2u) {") + D1L("    if (l < s_) { w_t[l] = w_t[l] + w_t[l + s_]; }") + D1L("    workgroupBarrier();") + D1L("  }")
+	end
+	return tK + D1L("  if (i < p.n) {") + D1L("    v_c[i] = sh_t(i32(0f));") + D1L("  }") + D1L("}")
+end
+
+# a text repeated: tFirst, then nMore times tSep + tFirst
+func D1Chain(tFirst, tSep, nMore)
+	tOut = tFirst
+	for k = 1 to nMore
+		tOut = tOut + tSep + tFirst
+	end
+	return tOut
+end
+
+# ---- scene D1.0: the seam (2) ----------------------------------------------------------------------------------------------
+
+func SceneD1Seam
+	xA = "raised"
+	try
+		xA = Left(stzenginegpuwgslelementwise(D1Spec(["in a", "out c", "body { @c = @a * 2 }"])), 15)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("wgslelementwise(spec) answers a kernel", xA, "struct StzTile ")
+	xA = "raised"
+	try
+		xA = stzenginegpuwgslerror()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("wgslerror() answers, empty after an admitted spec", xA, "")
+end
+
+# ---- scene D1.1: whole kernels (11) ----------------------------------------------------------------------------------------
+
+func SceneD1Kernels
+	# the edge proof's text, as the Zig test block writes it
+	tSpec = D1Spec(["in x", "scalar k", "scalar b", "out y", "body { @y = clamp(sqrt(abs(@x)) * k - b, 0.0, 10.5) % 3 + round(@x / 2) }"])
+	tWant = D1Head(", s_k : f32, s_b : f32", ["x"], "y : array<f32>;") + D1FlatMain()
+	tWant = tWant + D1L("  if (i < p.n) { v_y[i] = clamp(sqrt(abs(v_x[i])) * p.s_k - p.s_b, 0.0f, 10.5f) % 3f + round(v_x[i] / 2f); }") + D1L("}")
+	Chk("a float body: the edge proof's kernel (scalars in the params, a float % and /)", stzenginegpuwgslelementwise(tSpec), tWant)
+
+	tSpec = D1Spec(["in a", "out c", "body { @c = @a * 2 }"])
+	tWant = D1Head("", ["a"], "c : array<f32>;") + D1FlatMain() + D1L("  if (i < p.n) { v_c[i] = v_a[i] * 2f; }") + D1L("}")
+	Chk("the default form: one if on one line", stzenginegpuwgslelementwise(tSpec), tWant)
+
+	tSpec = D1Spec(["in a", "out c", "guard { @i < n - 2 }", "body { @c = sum(k, 0, 4, @a[@i * 4 + k]) }"])
+	tWant = D1Head("", ["a"], "c : array<f32>;") + D1Rd("a") + D1FlatMain() + D1L("  _ = p.n;") + D1L("  if (f32(i) < f32(p.n) - 2f) {")
+	tWant = tWant + D1L("    var acc0 : f32 = 0.0;") + D1L("    for (var k_k : i32 = i32(0f); k_k < i32(4f); k_k = k_k + 1) { acc0 = acc0 + (rd_a(i32(f32(i) * 4f + f32(k_k)))); }")
+	tWant = tWant + D1L("    v_c[i] = acc0;") + D1L("  }") + D1L("}")
+	Chk("a guard and a sum: the guard's if, the sum's loop before the store, a neighbour read", stzenginegpuwgslelementwise(tSpec), tWant)
+
+	tSpec = D1Spec(["in a", "out h atomic 4", "body { @h[@a] += 1 }"])
+	tWant = D1Head("", ["a"], "h : array<atomic<i32>>;") + D1FlatMain()
+	tWant = tWant + D1L("  if (i < p.n) { { let k_ = i32(v_a[i]); if (k_ >= 0 && k_ < 4) { atomicAdd(&v_h[u32(k_)], 1i); } } }") + D1L("}")
+	Chk("an atomic output: i32 counters, the index bounded, the value an int", stzenginegpuwgslelementwise(tSpec), tWant)
+
+	tSpec = D1KP3Spec(["@a"], true)
+	Chk("a stage and a reduce: shared memory zeroed, a bounded read per thread, the halving tree", stzenginegpuwgslelementwise(tSpec), D1KP3Kernel(["rd_a(i32(i))"], true))
+
+	tSpec = D1Spec(["in a int", "scalar k int", "out c int", "body { @c = (@a * 3 + k) / 2 - @a % 4 }"])
+	tWant = D1Head(", s_k : f32", ["a"], "c : array<f32>;") + D1Rem() + D1Div() + D1FlatMain()
+	tWant = tWant + D1L("  if (i < p.n) { v_c[i] = f32(stz_div((i32(v_a[i]) * 3i + i32(p.s_k)), 2i) - stz_rem(i32(v_a[i]), 4i)); }") + D1L("}")
+	Chk("ints: i32 reads, stz_div and stz_rem, the output written through f32", stzenginegpuwgslelementwise(tSpec), tWant)
+
+	tSpec = D1Spec(["in p vec2", "out q vec2", "body { @q = vec2(-@p.y, @p.x) }"])
+	tWant = D1Head("", ["p"], "q : array<f32>;") + D1FlatMain()
+	tWant = tWant + D1L("  if (i < p.n) { let o_ = vec2<f32>(-vec2<f32>(v_p[2u * i], v_p[2u * i + 1u]).y, vec2<f32>(v_p[2u * i], v_p[2u * i + 1u]).x); v_q[2u * i] = o_.x; v_q[2u * i + 1u] = o_.y; }") + D1L("}")
+	Chk("vec2 buffers: an input read as two floats, an output stored component by component", stzenginegpuwgslelementwise(tSpec), tWant)
+
+	tSpec = D1Spec(["in a", "out c", "body { @c = iterate(k, 0, 3, s, 1, s * 2, s > 4) + @a }"])
+	tWant = D1Head("", ["a"], "c : array<f32>;") + D1FlatMain() + D1L("  if (i < p.n) {") + D1L("    var it0 : f32 = 1f;") + D1L("    {")
+	tWant = tWant + D1L("      let f_ = i32(0i);") + D1L("      let c_ = clamp(i32(3i) - f_, 0i, 4096i);") + D1L("      for (var j_ : i32 = 0i; j_ < c_; j_ = j_ + 1i) {")
+	tWant = tWant + D1L("        let k_k = f_ + j_;") + D1L("        it0 = it0 * 2f;") + D1L("        if (it0 > 4f) { break; }") + D1L("      }") + D1L("    }")
+	tWant = tWant + D1L("    v_c[i] = it0 + v_a[i];") + D1L("  }") + D1L("}")
+	Chk("iterate with a stop: the state, the clamped trip count, the break", stzenginegpuwgslelementwise(tSpec), tWant)
+
+	tSpec = D1Spec(["in a", "scalar w", "out c", "width w", "body { @c = @row * 100 + @col + @a }"])
+	tWant = D1Head(", s_w : f32", ["a"], "c : array<f32>;") + D1GroupMain() + D1L("  let tpr = u32(p.s_w) / 16u;") + D1L("  let row = (g / tpr) * 16u + l / 16u;")
+	tWant = tWant + D1L("  let col = (g % tpr) * 16u + l % 16u;") + D1L("  let i = row * u32(p.s_w) + col;") + D1L("  _ = p.n;") + D1L("  if (i < p.n) {")
+	tWant = tWant + D1L("    v_c[i] = f32(row) * 100f + f32(col) + v_a[i];") + D1L("  }") + D1L("}")
+	Chk("a width: 16 x 16 tiles, @row and @col", stzenginegpuwgslelementwise(tSpec), tWant)
+
+	tSpec = D1Spec(["in a", "out c", "body { @c = when(@a > 0, @a[@i + 1], 0) }"])
+	tWant = D1Head("", ["a"], "c : array<f32>;") + D1Rd("a") + D1FlatMain()
+	tWant = tWant + D1L("  if (i < p.n) { v_c[i] = select((0f), (rd_a(i32(f32(i) + 1f))), (v_a[i] > 0f)); }") + D1L("}")
+	Chk("when: select with the false value first", stzenginegpuwgslelementwise(tSpec), tWant)
+
+	tSpec = D1Spec(["in a", "out c", "guard { @i > 0 and @i < n - 1 }", "body { @c = (@a[@i - 1] + @a + @a[@i + 1]) / 3 }"])
+	tWant = D1Head("", ["a"], "c : array<f32>;") + D1Rd("a") + D1FlatMain() + D1L("  _ = p.n;") + D1L("  if (f32(i) > 0f  &&  f32(i) < f32(p.n) - 1f) {")
+	tWant = tWant + D1L("    v_c[i] = (rd_a(i32(f32(i) - 1f)) + v_a[i] + rd_a(i32(f32(i) + 1f))) / 3f;") + D1L("  }") + D1L("}")
+	Chk("a guard with and: the source's spacing kept around &&", stzenginegpuwgslelementwise(tSpec), tWant)
+end
+
+# ---- scene D1.2: the Zig test blocks' lines (25) ---------------------------------------------------------------------------
+
+func SceneD1Lines
+	Chk("KP0: @i is f32(i)", D1Has(D1Spec(["in a", "out c", "body { @c = @a + @i }"]), "v_a[i] + f32(i)"), 1)
+	Chk("KP1: an input never read stays bound", D1Has(D1Spec(["in a", "out c", "body { @c = @i * 2 }"]), D1L("  _ = arrayLength(&v_a);")), 1)
+	Chk("basics: a scalar, two inputs", D1Has(D1Spec(["in a", "in b", "scalar alpha", "out c", "body { @c = alpha * @a + @b }"]), "v_c[i] = p.s_alpha * v_a[i] + v_b[i];"), 1)
+	Chk("GT0: inversesqrt in any case, written inverseSqrt", D1Has(D1Spec(["in a", "out c", "body { @c = inversesqrt(abs(@a) + 0.5) + InverseSqrt(2) }"]), "inverseSqrt(abs(v_a[i]) + 0.5f) + inverseSqrt(2f"), 1)
+	Chk("GL0: when as select", D1Has(D1Spec(["in a", "out c", "body { @c = when(@a > 0, @a, 0) }"]), "select((0f), (v_a[i]), (v_a[i] > 0f))"), 1)
+	Chk("GL0 types: int(...)", D1Has(D1Spec(["in a", "out c int", "body { @c = int(@a) }"]), "v_c[i] = f32(i32(v_a[i]));"), 1)
+	Chk("GL0 types: float(...) and a float division", D1Has(D1Spec(["in a int", "out c", "body { @c = float(@a) / 2 }"]), "v_c[i] = f32(i32(v_a[i])) / 2f;"), 1)
+	Chk("GL0 types: two untyped numbers are floats", D1Has(D1Spec(["in a", "out c", "body { @c = 3 / 4 + @a * 0 }"]), "3f / 4f"), 1)
+	Chk("GL0 types: @i and n as ints", D1Has(D1Spec(["in a int", "out c int", "body { @c = @i * @a + n }"]), "v_c[i] = f32(i32(i) * i32(v_a[i]) + i32(p.n));"), 1)
+	Chk("GL0 types: an int remainder in a guard", D1Has(D1Spec(["in a int", "out c", "guard { @i < n and @a % 2 == 1 }", "body { @c = 1 }"]), "stz_rem(i32(v_a[i]), 2i) == 1i"), 1)
+	Chk("GL0 types: an int index", D1Has(D1Spec(["in a", "in q int", "out c", "body { @c = @a[@q] }"]), "rd_a(i32(i32(v_q[i])))"), 1)
+	Chk("GL0 vectors: a constructor and length", D1Has(D1Spec(["in x", "in y", "in z", "out d", "body { @d = length(vec3(@x, @y, @z)) }"]), "v_d[i] = length(vec3<f32>(v_x[i], v_y[i], v_z[i]));"), 1)
+	Chk("GL0 vectors: swizzles and dot", D1Has(D1Spec(["in a", "out c", "body { @c = (vec3(@a, 1, 2) * 2 + 1).zyx.x + dot(vec2(@a, 1), vec2(3, 4)) }"]), "(vec3<f32>(v_a[i], 1f, 2f) * 2f + 1f).zyx.x + dot(vec2<f32>(v_a[i], 1f), vec2<f32>(3f, 4f))"), 1)
+	Chk("GL0 typed buffers: a vec3 input", D1Has(D1Spec(["in p vec3", "out c", "body { @c = length(@p) }"]), "v_c[i] = length(vec3<f32>(v_p[3u * i], v_p[3u * i + 1u], v_p[3u * i + 2u]));"), 1)
+	tRd = D1L("fn rd_p(k : i32) -> vec2<f32> {") + D1L("  if (k < 0 || u32(k) >= arrayLength(&v_p) / 2u) { return vec2<f32>(0.0); }") + D1L("  let b = 2u * u32(k);") + D1L("  return vec2<f32>(v_p[b], v_p[b + 1u]);") + D1L("}")
+	Chk("GL0 typed buffers: a vec2 neighbour read", D1Has(D1Spec(["in p vec2", "out c", "body { @c = @p[@i + 1].x + @p[@i - 1].y }"]), tRd), 1)
+	Chk("GL0 atomics: max=", D1Has(D1Spec(["in a int", "out m atomic 3", "body { @m[@i % 2] max= @a }"]), "atomicMax(&v_m[u32(k_)], i32(v_a[i]))"), 1)
+	tCol = D1Spec(["in a", "out c", "body { @c = iterate(k, 0, 200, s, vec2(@a, 0), vec2(when(s.x % 2 == 0, s.x / 2, 3 * s.x + 1), s.y + 1), s.x == 1).y }"])
+	Chk("GL0 loops: a vec2 state", D1Has(tCol, "var it0 : vec2<f32> = vec2<f32>(v_a[i], 0f);"), 1)
+	Chk("GL0 loops: the clamped trip count", D1Has(tCol, "let c_ = clamp(i32(200i) - f_, 0i, 4096i);"), 1)
+	Chk("GL0 loops: the stop", D1Has(tCol, "if (it0.x == 1f) { break; }"), 1)
+	Chk("GL0 loops: an int state", D1Has(D1Spec(["in a", "out c int", "body { @c = iterate(k, 1, 6, s, int(1), s * k) + int(@a) * 0 }"]), "var it0 : i32 = i32(1i);"), 1)
+	Chk("KP3: a read across the group", D1Has(D1Spec(["in a", "out c", "shared t 256", "stage { @t[@l] = @a }", "body { @c = @t[255 - @l] }"]), "v_c[i] = sh_t(i32(255f - f32(l)));"), 1)
+	Chk("GL0 3-D grids: the slice's index", D1Has(D1Spec(["in a", "out c", "width 16", "depth 3", "body { @c = @slice * 1000 + @row * 16 + @col + @a * 0 }"]), "let i = slc * per + row * 16u + col;"), 1)
+	Chk("GL0 3-D grids: a scalar depth", D1Has(D1Spec(["in a", "scalar w", "scalar d", "out c", "width w", "depth d", "body { @c = @slice * 10000 + @row * 100 + @col + @a * 0 }"]), "let per = p.n / u32(p.s_d);"), 1)
+	tMm = D1Spec(["in a", "in b", "scalar k", "scalar w", "out c", "width w", "shared ta 256", "shared tb 256", "tiles t { k / 16 }", "stage { @ta[@ly * 16 + @lx] = @a[@row * k + t * 16 + @lx] }", "stage { @tb[@ly * 16 + @lx] = @b[(t * 16 + @ly) * w + @col] }", "accumulate { @acc = @acc + sum(j, 0, 16, @ta[@ly * 16 + j] * @tb[j * 16 + @lx]) }", "body { @c = @acc }"])
+	Chk("KP3: the tiled matmul's loop", D1Has(tMm, "for (var t_t : i32 = 0; t_t < i32(p.s_k / 16f); t_t = t_t + 1) {"), 1)
+	Chk("KP3: the accumulate", D1Has(tMm, "acc = acc + acc0;"), 1)
+end
+
+# ---- scene D1.3: refusals, each by its whole sentence (42) -----------------------------------------------------------------
+# Each is "<the answer>|<the error>": the answer "" and the error the Zig's sentence, whole.
+
+func SceneD1Refusals
+	Chk("an undeclared vector", D1Both(D1Spec(["in a", "out c", "body { @c = @zz + 1 }"])), "|undeclared vector '@zz'")
+	Chk("an input named i", D1Both(D1Spec(["in i", "out c", "body { @c = @i }"])), "|'i' is the element index (@i); it cannot be declared")
+	Chk("a scalar named n", D1Both(D1Spec(["in a", "scalar n", "out c", "body { @c = @a }"])), "|'n' is the element count; it cannot be declared")
+	Chk("a semicolon", D1Both(D1Spec(["in a", "out c", "body { @c = @a * 2; }"])), "|character ';' is not part of the elementwise language")
+	Chk("an unknown function", D1Both(D1Spec(["in a", "out c", "body { @c = foo(@a) }"])), "|unknown name 'foo' (not a declared scalar, not a whitelisted function)")
+	Chk("the output read", D1Both(D1Spec(["in a", "out c", "body { @c = @c + 1 }"])), "|the output '@c' cannot be read")
+	Chk("a function not called", D1Both(D1Spec(["in a", "out c", "body { @c = sqrt @a }"])), "|function 'sqrt' needs '('")
+	Chk("an input that is the output", D1Both(D1Spec(["in a", "out a", "body { @a = 1 }"])), "|'a' is both input and output")
+	Chk("a quote", D1Both(D1Spec(["in a", "out c", 'body { @c = "x" }'])), "|character '" + Char(34) + "' is not part of the elementwise language")
+	Chk("a wrong arity", D1Both(D1Spec(["in a", "out c", "body { @c = clamp(@a, 1.0) }"])), "|function 'clamp' takes 3 argument(s), got 2")
+	Chk("a vector function on numbers", D1Both(D1Spec(["in a", "in b", "out c", "body { @c = dot(@a, @b) }"])), "|'dot' works on vectors: build one, as in vec3(@x, @y, @z)")
+	Chk("a comparison in a body", D1Both(D1Spec(["in a", "out c", "body { @c = @a < 2 }"])), "|'<' is a comparison; comparisons belong to a guard line or to the condition of a when")
+	Chk("a sum inside a sum", D1Both(D1Spec(["in a", "out c", "body { @c = sum(k, 0, 4, sum(j, 0, 2, @a[k + j])) }"])), "|a sum inside a sum is not admitted (one level; shared memory is KP3's)")
+	Chk("a sum of 3 arguments", D1Both(D1Spec(["in a", "out c", "body { @c = sum(k, 0, @a[k]) }"])), "|sum takes 4 arguments (var, from, to, expression), got 3")
+	Chk("a sum's variable that is a name", D1Both(D1Spec(["in a", "out c", "body { @c = sum(a, 0, 4, @a[k]) }"])), "|sum's variable 'a' is already a name here")
+	Chk("an index that ends", D1Both(D1Spec(["in a", "out c", "body { @c = @a[ }"])), "|expression ends where a value was expected")
+	Chk("= in a guard", D1Both(D1Spec(["in a", "out c", "guard { @i = 2 }", "body { @c = @a }"])), "|use '==' to compare in a guard")
+	Chk("two guards", D1Both(D1Spec(["in a", "out c", "guard { @i < 2 }", "guard none", "body { @c = @a }"])), "|only one guard line")
+	Chk("and in a body", D1Both(D1Spec(["in a", "out c", "body { @c = @a and 1 }"])), "|'and' belongs to the guard line, not to a body")
+	Chk("and beside or", D1Both(D1Spec(["in a", "out c", "guard { @i < n and @a > 0 or @a < -1 }", "body { @c = @a }"])), "|'and' and 'or' side by side need parentheses, as WGSL requires: write (A and B) or C")
+	Chk("a bare value as a condition", D1Both(D1Spec(["in a", "out c", "body { @c = when(@a, 1, 0) }"])), "|a condition compares values, as in '@a > 0': a bare value is not a condition, and a comparison is not a value")
+	Chk("an int and a float", D1Both(D1Spec(["in a int", "out c", "body { @c = float(@a) + @a }"])), "|an int and a float meet at '+': convert one, with float(...) or int(...)")
+	Chk("sqrt of an int", D1Both(D1Spec(["in a int", "out c int", "body { @c = sqrt(@a) }"])), "|'sqrt' works on floats: write sqrt(float(...))")
+	Chk("a float into an int output", D1Both(D1Spec(["in a", "out c int", "body { @c = @a }"])), "|the output '@c' holds ints; its value is a float: write int(...)")
+	Chk("a literal past i32", D1Both(D1Spec(["in a int", "out c int", "body { @c = @a + 2147483648 }"])), "|'2147483648' is too large for an int (the largest is 2147483647)")
+	Chk("a type that is not one", D1Both(D1Spec(["in a word", "out c", "body { @c = 1 }"])), "|'word' is not a type: a declaration ends with int, float, vec2, vec3 or vec4, or with its name")
+	Chk("a component a vec2 has not", D1Both(D1Spec(["in a", "out c", "body { @c = vec2(@a, 1).z }"])), "|'.z' is not a component of this vector: a vec2's letters are xy")
+	Chk("a vec3 of 2 numbers", D1Both(D1Spec(["in a", "out c", "body { @c = vec3(1, 2).x }"])), "|vec3 takes 3 numbers, vectors whose widths add to 3, or one number to spread")
+	Chk("an atomic output of size 0", D1Both(D1Spec(["in a", "out h atomic 0", "body { @h[0] += 1 }"])), "|an atomic output is 'out h atomic SIZE', SIZE a whole number from 1 to 65536")
+	Chk("an index written on a plain output", D1Both(D1Spec(["in a", "out c", "body { @c[@i] += 1 }"])), "|'@c[...]' writes an atomic output: declare it 'out c atomic SIZE'")
+	Chk("a loop past 4,096", D1Both(D1Spec(["in a", "out c", "body { @c = iterate(k, 0, 5000, s, 0, s + 1) }"])), "|a loop runs at most 4096 times; from 0 to 5000 asks for 5000")
+	Chk("a step of another type", D1Both(D1Spec(["in a", "out c", "body { @c = iterate(k, 0, 3, s, int(0), float(s)) }"])), "|the loop's state is a int, and its step gives a float: convert one")
+	Chk("a stage that reads its own array", D1Both(D1Spec(["in a", "out c", "shared t 256", "stage { @t[@l] = @t[@l + 1] }", "body { @c = @t[0] }"])), "|a stage cannot read the array it writes ('@t'): the threads would race; stage into a second array")
+	Chk("a reduce over 300", D1Both(D1Spec(["in a", "out c", "shared t 300", "stage { @t[@l] = @a }", "reduce t sum", "body { @c = @t[0] }"])), "|reduce over 't' needs a size that is a power of two up to 256, not 300")
+	Chk("a shared array of 2,000", D1Both(D1Spec(["in a", "out c", "shared t 2000", "body { @c = @a }"])), "|shared 't': 2000 floats; a group's array holds 1 to 1024")
+	Chk("a width of 24", D1Both(D1Spec(["in a", "out c", "width 24", "body { @c = @a }"])), "|width 24 is not a multiple of 16")
+	Chk("a depth with no width", D1Both(D1Spec(["in a", "out c", "depth 2", "body { @c = @a }"])), "|a depth line needs a width line: the slices are width grids")
+	Chk("@row with no width", D1Both(D1Spec(["in a", "out c", "body { @c = @a + @row }"])), "|'@row' needs a width line (a 2-D output in 16 x 16 tiles)")
+	Chk("@i in the tiles count", D1Both(D1Spec(["in a", "scalar k", "out c", "shared t 256", "tiles q { @i }", "stage { @t[@l] = @a }", "body { @c = @t[0] }"])), "|the tiles count must be the same for every thread: scalars, n and numbers only")
+	Chk("no input", D1Both(D1Spec(["out c", "body { @c = 1 }"])), "|no inputs declared (TakesVector missing)")
+	Chk("a sixth input", D1Both(D1Spec(["in a", "in b", "in c", "in d", "in e", "in f", "out o", "body { @o = @a }"])), "|too many inputs (max 5)")
+	Chk("a number with two points", D1Both(D1Spec(["in a", "out c", "body { @c = 1.2.3 }"])), "|bad number '1.2.3'")
+end
+
+# ---- scene D1.4: the error slot (3) ------------------------------------------------------------------------------------------
+
+func SceneD1Slot
+	stzenginegpuwgslelementwise(D1Spec(["in a", "out c", "loop x", "body { @c = @a }"]))
+	Chk("a refusal leaves its sentence", stzenginegpuwgslerror(), "unknown spec line: 'loop x'")
+	Chk("reading it does not empty it", stzenginegpuwgslerror(), "unknown spec line: 'loop x'")
+	stzenginegpuwgslelementwise(D1Spec(["in a", "out c", "body { @c = @a }"]))
+	Chk("an admitted spec empties it", stzenginegpuwgslerror(), "")
+end
+
+# ---- scene D1.5: the capacities that refuse by name (4) -----------------------------------------------------------------------
+# '@a' read in a body is 'v_a[i]' (6 bytes), each further ' + @a' 9 more: 455 reads are 4,092 bytes, 456 are 4,101.
+# In a stage '@a' is 'rd_a(i32(i))' (12 bytes), each further ' + @a' 15 more; one stage of v value bytes adds 101 + v
+# bytes to the schedule.
+
+func SceneD1Capacities
+	tSpec = D1Spec(["in a", "out c", "body { @c = " + D1Chain("@a", " + ", 454) + " }"])
+	tWant = D1Head("", ["a"], "c : array<f32>;") + D1FlatMain() + D1L("  if (i < p.n) { v_c[i] = " + D1Chain("v_a[i]", " + ", 454) + "; }") + D1L("}")
+	Chk("an expression of 4,092 bytes is admitted", stzenginegpuwgslelementwise(tSpec), tWant)
+	tSpec = D1Spec(["in a", "out c", "body { @c = " + D1Chain("@a", " + ", 455) + " }"])
+	Chk("one of 4,101 bytes is refused", D1Both(tSpec), "|expression too long")
+	Chk("a stage's value of 2,052 bytes is refused", D1Both(D1KP3Spec([D1Chain("@a", " + ", 136)], false)), "|a stage is too long")
+	vValues = []
+	for k = 1 to 12
+		vValues + D1Chain("@a", " + ", 61)
+	end
+	Chk("twelve stages of 927 bytes, a schedule of 12,336, are refused", D1Both(D1KP3Spec(vValues, false)), "|the schedule is too long")
+end
+
+# ---- scene D1.6: answered whole (3) --------------------------------------------------------------------------------------------
+# Twelve stages of 597 bytes are a schedule of 8,376 bytes, and the kernel is longer still: past the Zig bridge's 8,192.
+
+func SceneD1Whole
+	vValues = []
+	vWgsl = []
+	for k = 1 to 12
+		vValues + D1Chain("@a", " + ", 39)
+		vWgsl + D1Chain("rd_a(i32(i))", " + ", 39)
+	end
+	Chk("a kernel past 8,192 bytes, whole", stzenginegpuwgslelementwise(D1KP3Spec(vValues, false)), D1KP3Kernel(vWgsl, false))
+	Chk("and no refusal", stzenginegpuwgslerror(), "")
+	tLine = Copy("x", 300)
+	Chk("a refusal of 321 bytes, whole", D1Both(D1Spec(["in a", "out c", tLine, "body { @c = @a }"])), "|unknown spec line: '" + tLine + "'")
+end
+
+# ---- scene D1.7: the input rule (6) ----------------------------------------------------------------------------------------------
+# The cases are written in gpu_refusal_d1.haro; each is named here by its word.
+
+func SceneD1Input
+	ChkRefused("wgslelementwise(5): a number is no spec", "d1", "specnumber")
+	ChkRefused("wgslelementwise(): the spec missing", "d1", "specmissing")
+	ChkRefused("wgslelementwise(a, b): one argument too many", "d1", "specextra")
+	ChkRefused("wgslelementwise([1]): a list is no spec", "d1", "speclist")
+	ChkRefused("wgslerror(1): one argument too many", "d1", "errorextra")
+	ChkAnswer("after a refusal the library answers the next call: a kernel's first line", "d1", "after", "struct StzTile { xoff : u32, p0 : u32, p1 : u32, p2 : u32 }")
+end

@@ -1,260 +1,265 @@
-//! NEURAL-SPLIT-01 part I, NOT PORTED YET: the GPU routes: the per-node router, the resident backbone, the vision tower
-//! on the GPU, the variant table (neural_gpu.zig, neural_backbone.zig, neural_vit.zig). It waits for the GPU plane's
-//! shared crate stz_gpucore.
+//! NEURAL-SPLIT-01 part I: the GPU routes -- the per-node router (neural_gpu.zig), the resident backbone and the
+//! attention foundry (neural_backbone.zig), the vision tower (neural_vit.zig), and the matmul variant table their
+//! names reach (gpu_ops.zig), with the bridge functions of ring_bridge_neural.zig that call them, at stzlib 9f08c4dec.
 //!
-//! Every name of the part is registered (seam.decl) by the native below, which refuses "stzengine<name>: not
-//! ported yet" whatever its arguments. Each doc line gives the Zig bridge's signature, read from its comment in
-//! ring_bridge_neural.zig at stzlib 9f08c4dec where it has one, else the argument and answer kinds read from its
-//! body, then the bridge function, the Zig modules and vendored code it reaches, and how many library files call
-//! it (the full row: the neural inventory, NEURAL-SPLIT-01). The part's owner replaces these natives with the
-//! port, in this file only, and types the names in seam.decl; the part's guard is neural_guard_i.haro.
+//! The device layer is stz_gpucore (gpu.zig's port); this library links its own copy, as the Zig DLL compiles its own
+//! gpu.zig, so its device, buffers, kernels and counters are this library's, and the first GPU path that comes up
+//! opens the device under the GPU lease through the router's one start (`router::ensure_device_pub`), with the
+//! wgpu-native library stzengineneuralgpuruntimepath named.
+//!
+//! The modules:
+//! * `router` -- neural_gpu.zig: the knobs, the state, and the body of the hook ggml calls for every MUL_MAT node
+//!   (gpu_hook.rs's `stz_neural_gpu_try_mul_mat`);
+//! * `backbone` -- neural_backbone.zig: the knobs, the routed embedding (`embed_routed`, registered with part C's
+//!   embedding seam by `register`, which rpp_init calls), the forward pass and the attention foundry;
+//! * `vit` -- neural_vit.zig: the tower part H's vision-language model runs on the GPU (`vit::forward`, `vit::invalidate`);
+//! * `kernels` -- the WGSL texts of the two, generated from the Zig sources;
+//! * `ops` -- gpu_ops.zig: a copy of stz_gpu's port (see its head);
+//! * `gpu_verify` -- the part of gpu_verify.zig the attention foundry calls (wake, verify, the result slots): the
+//!   stats library's port of the same subset (engine/rust/stats/src/part_e/gpu_verify.rs), compiled here by path and
+//!   never edited from here, as stz_stats's own umap foundry calls it.
+//!
+//! Every name refuses as the seam's input rule does; past it, the differences from the Zig are each module's note, and
+//! here: the runtime path is kept whole (the Zig keeps 511 bytes), the tower's message whole (600 bytes), and a skip
+//! mask or a counter index the Zig casts past its type (where it stops the host) is refused.
 
-use crate::lists::stub_native;
+use crate::{ledger, part_c};
+use stz_gpucore::num::cut_u32;
 
-stub_native!(
-    /// arguments 1:num -> num
-    ///
-    /// Zig: ring_VisionGpu; modules: neural_vit; vendored: ggml+wgpu; library files calling: 1
-    neuralvisiongpu,
-    "stzengineneuralvisiongpu"
-);
+pub mod backbone;
+#[allow(dead_code)]
+#[path = "../../stats/src/part_e/gpu_verify.rs"]
+pub mod gpu_verify;
+pub mod kernels;
+pub mod ops;
+pub mod router;
+pub mod vit;
 
-stub_native!(
-    /// () -> [ views the GPU tower made, the milliseconds of the last one, the stage the last call reached (10 = done) ]
-    ///
-    /// Zig: ring_VisionGpuStats; modules: neural_vit; vendored: ggml+wgpu; library files calling: 0
-    neuralvisiongpustats,
-    "stzengineneuralvisiongpustats"
-);
+/// Registers part I's route with part C's embedding seam (called once, by rpp_init).
+pub fn register() {
+    part_c::set_embed_route(backbone::embed_routed);
+}
 
-stub_native!(
-    /// () -> the GPU layer's first error of the last GPU tower call ("" when none)
-    ///
-    /// Zig: ring_VisionGpuMessage; modules: neural_vit; vendored: ggml+wgpu; library files calling: 0
-    neuralvisiongpumessage,
-    "stzengineneuralvisiongpumessage"
-);
+// ---------------------------------------------------------------- the vision tower
 
-stub_native!(
-    /// arguments 1:num -> num
-    ///
-    /// Zig: ring_VisionGpuSkip; modules: neural_vit; vendored: ggml+wgpu; library files calling: 0
-    neuralvisiongpuskip,
-    "stzengineneuralvisiongpuskip"
-);
+/// stzengineneuralvisiongpu(nOn): the tower on the GPU (1 or more) or on the CPU graph (0 to 1); a value under 0, or
+/// NaN, changes nothing. The setting now.
+pub fn vision_gpu(a: f64) -> i32 {
+    if a >= 0.0 {
+        vit::set_enabled(a >= 1.0);
+    }
+    i32::from(vit::enabled())
+}
 
-stub_native!(
-    /// arguments 1:text -> list
-    ///
-    /// Zig: ring_BackboneEmbed; modules: neural_backbone,neural_embed; vendored: ggml+wgpu; runs a model (writes model.run); library files calling: 0
-    neuralbackboneembed,
-    "stzengineneuralbackboneembed"
-);
+/// stzengineneuralvisiongpustats: [views the GPU tower made, the ms of the last one, the stage the last call reached
+/// (10 = done), its first failed step, its three phases in ms]
+pub fn vision_gpu_stats() -> Vec<f64> {
+    vit::stats().to_vec()
+}
 
-stub_native!(
-    /// arguments - -> num
-    ///
-    /// Zig: ring_BackboneSupported; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 0
-    neuralbackbonesupported,
-    "stzengineneuralbackbonesupported"
-);
+/// stzengineneuralvisiongpumessage: the GPU layer's first error of the last tower call, "" when none
+pub fn vision_gpu_message() -> Vec<u8> {
+    vit::message()
+}
 
-stub_native!(
-    /// arguments 1:num -> num
-    ///
-    /// Zig: ring_BackboneSetMinTokens; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 0
-    neuralbackbonesetmintokens,
-    "stzengineneuralbackbonesetmintokens"
-);
+/// stzengineneuralvisiongpuskip(nMask): PROFILING ONLY -- kernel families the pass leaves out (1 attention, 2
+/// LayerNorm, 4 GELU, 8 add, 16 matmul); 0 puts everything back. Answers 0.
+pub fn vision_gpu_skip(m: f64) -> Result<i32, String> {
+    vit::set_skip(cut_u32(m.max(0.0), "the mask")?);
+    Ok(0)
+}
 
-stub_native!(
-    /// arguments 1:num -> none
-    ///
-    /// Zig: ring_BackboneSetWeightsF16; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 0
-    neuralbackbonesetweightsf16,
-    "stzengineneuralbackbonesetweightsf16"
-);
+// ---------------------------------------------------------------- the backbone
 
-stub_native!(
-    /// arguments - -> num
-    ///
-    /// Zig: ring_BackboneDispatches; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 0
-    neuralbackbonedispatches,
-    "stzengineneuralbackbonedispatches"
-);
+/// stzengineneuralbackboneembed(cText): the pooled vector of the GPU backbone, [] when it did not run (a shut model,
+/// fewer than 2 tokens, no device, a model shape it does not handle, any refusal). Tokenized by part C's tokenizer, as
+/// the CPU route is.
+pub fn backbone_embed(text: &[u8]) -> Result<Vec<f64>, String> {
+    if !ledger::ran_slot("embed-backbone", text.len()) {
+        return Ok(Vec::new());
+    }
+    let n_tok = part_c::neural_tokenize(text)?;
+    let n_embd = usize::try_from(part_c::model_n_embd()).unwrap_or(0);
+    if n_tok < 2 || n_embd == 0 {
+        return Ok(Vec::new());
+    }
+    let ids: Vec<i32> = (0..n_tok).map(part_c::neural_token_at).collect();
+    let Some(mut vec) = router::try_floats(n_embd) else { return Ok(Vec::new()) };
+    if backbone::forward(&ids, &mut vec) == 1 {
+        return Ok(vec.into_iter().map(f64::from).collect());
+    }
+    Ok(Vec::new())
+}
 
-stub_native!(
-    /// arguments 1:num -> num
-    ///
-    /// Zig: ring_BackbonePhaseMs; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 0
-    neuralbackbonephasems,
-    "stzengineneuralbackbonephasems"
-);
+pub fn backbone_supported() -> i32 {
+    backbone::supported()
+}
 
-stub_native!(
-    /// arguments 1:num -> none
-    ///
-    /// Zig: ring_BackboneSetMergeQkv; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 0
-    neuralbackbonesetmergeqkv,
-    "stzengineneuralbackbonesetmergeqkv"
-);
+/// stzengineneuralbackbonesetmintokens(n): the routing line in tokens, taken when it is 2 or more. Answers 1.
+pub fn backbone_set_min_tokens(n: f64) -> i32 {
+    backbone::set_min_tokens(n);
+    1
+}
 
-stub_native!(
-    /// arguments - -> num
-    ///
-    /// Zig: ring_BackboneMergeQkv; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 0
-    neuralbackbonemergeqkv,
-    "stzengineneuralbackbonemergeqkv"
-);
+pub fn backbone_min_tokens() -> f64 {
+    backbone::min_tokens()
+}
 
-stub_native!(
-    /// arguments - -> num
-    ///
-    /// Zig: ring_BackboneWeightsF16; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 0
-    neuralbackboneweightsf16,
-    "stzengineneuralbackboneweightsf16"
-);
+/// stzengineneuralbackbonesetweightsf16(bOn): the weight matrices at f16 in VRAM when the device grants shader-f16.
+/// Answers nothing, as the Zig bridge does.
+pub fn backbone_set_weights_f16(on: i32) {
+    backbone::set_weights_f16(on);
+}
 
-stub_native!(
-    /// arguments - -> num
-    ///
-    /// Zig: ring_BackboneF16Available; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 0
-    neuralbackbonef16available,
-    "stzengineneuralbackbonef16available"
-);
+pub fn backbone_weights_f16() -> i32 {
+    backbone::weights_f16()
+}
 
-stub_native!(
-    /// arguments - -> num
-    ///
-    /// Zig: ring_BackboneWeightBytes; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 0
-    neuralbackboneweightbytes,
-    "stzengineneuralbackboneweightbytes"
-);
+pub fn backbone_f16_available() -> i32 {
+    backbone::f16_available()
+}
 
-stub_native!(
-    /// arguments - -> num
-    ///
-    /// Zig: ring_BackboneMinTokens; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 0
-    neuralbackbonemintokens,
-    "stzengineneuralbackbonemintokens"
-);
+pub fn backbone_weight_bytes() -> f64 {
+    backbone::weight_bytes()
+}
 
-stub_native!(
-    /// arguments 1:num -> num
-    ///
-    /// Zig: ring_BackboneRouteCount; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 0
-    neuralbackboneroutecount,
-    "stzengineneuralbackboneroutecount"
-);
+pub fn backbone_dispatches() -> f64 {
+    backbone::dispatches()
+}
 
-stub_native!(
-    /// arguments - -> num
-    ///
-    /// Zig: ring_BackboneRouteReset; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 0
-    neuralbackboneroutereset,
-    "stzengineneuralbackboneroutereset"
-);
+pub fn backbone_phase_ms(which: i32) -> f64 {
+    backbone::phase_ms(which)
+}
 
-stub_native!(
-    /// arguments 1:num, 2:num, 3:num, 4:num, 5:num -> num
-    ///
-    /// Zig: ring_AttentionFoundry; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 1
-    neuralattentionfoundry,
-    "stzengineneuralattentionfoundry"
-);
+/// stzengineneuralbackbonesetmergeqkv(bOn): Q, K and V as one product (any number but 0) or three (0). Answers
+/// nothing, as the Zig bridge does.
+pub fn backbone_set_merge_qkv(on: i32) {
+    backbone::set_merge_qkv(on);
+}
 
-stub_native!(
-    /// arguments 1:num -> num
-    ///
-    /// Zig: ring_AttentionFoundryResult; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 1
-    neuralattentionfoundryresult,
-    "stzengineneuralattentionfoundryresult"
-);
+pub fn backbone_merge_qkv() -> i32 {
+    backbone::merge_qkv()
+}
 
-stub_native!(
-    /// arguments 1:num -> text
-    ///
-    /// Zig: ring_AttentionVariantName; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 1
-    neuralattentionvariantname,
-    "stzengineneuralattentionvariantname"
-);
+/// stzengineneuralbackboneroutecount(n): 0 the embeddings the backbone served, any other the CPU's.
+pub fn backbone_route_count(which: i32) -> f64 {
+    backbone::route_count(which)
+}
 
-stub_native!(
-    /// arguments - -> num
-    ///
-    /// Zig: ring_AttentionVariantUsed; modules: neural_backbone; vendored: ggml+wgpu; library files calling: 0
-    neuralattentionvariantused,
-    "stzengineneuralattentionvariantused"
-);
+/// Answers 1.
+pub fn backbone_route_reset() -> i32 {
+    backbone::route_reset();
+    1
+}
 
-stub_native!(
-    /// arguments 1:text, 2:num, 3:num, 4:num, 5:num -> num
-    ///
-    /// Zig: ring_NeuralVariantSet; modules: gpu_ops; vendored: wgpu; library files calling: 2
-    neuralvariantset,
-    "stzengineneuralvariantset"
-);
+// ---------------------------------------------------------------- the attention foundry and the variant table
 
-stub_native!(
-    /// arguments 1:text, 2:num, 3:num, 4:num -> num
-    ///
-    /// Zig: ring_NeuralVariantGet; modules: gpu_ops; vendored: wgpu; library files calling: 0
-    neuralvariantget,
-    "stzengineneuralvariantget"
-);
+pub fn attention_foundry(nt: f64, ne: f64, nh: f64, reps: f64, mask: f64) -> Result<i32, String> {
+    backbone::attention_foundry(nt, ne, nh, reps, mask)
+}
 
-stub_native!(
-    /// arguments - -> num
-    ///
-    /// Zig: ring_NeuralVariantClear; modules: gpu_ops; vendored: wgpu; library files calling: 0
-    neuralvariantclear,
-    "stzengineneuralvariantclear"
-);
+pub fn attention_foundry_result(idx: i32) -> f64 {
+    backbone::attention_foundry_result(idx)
+}
 
-stub_native!(
-    /// arguments 1:text -> num
-    ///
-    /// Zig: ring_GpuRuntimePath; modules: neural_gpu; vendored: wgpu; library files calling: 0
-    neuralgpuruntimepath,
-    "stzengineneuralgpuruntimepath"
-);
+pub fn attention_variant_name(v: f64) -> Result<Vec<u8>, String> {
+    backbone::attention_variant_name(v)
+}
 
-stub_native!(
-    /// arguments 1:num -> num
-    ///
-    /// Zig: ring_GpuSetThreshold; modules: neural_gpu; vendored: wgpu; library files calling: 0
-    neuralgpusetthreshold,
-    "stzengineneuralgpusetthreshold"
-);
+pub fn attention_variant_used() -> i32 {
+    backbone::attention_variant_used()
+}
 
-stub_native!(
-    /// arguments - -> num
-    ///
-    /// Zig: ring_GpuThreshold; modules: neural_gpu; vendored: wgpu; library files calling: 0
-    neuralgputhreshold,
-    "stzengineneuralgputhreshold"
-);
+/// stzengineneuralvariantset(cOp, nM, nN, nD, nVariant): records a variant for the op's shape class in THIS library's
+/// table (OK; BAD_ARG for a test variant or one past the op's list).
+pub fn variant_set(op: &[u8], m: f64, n: f64, d: f64, v: f64) -> Result<i32, String> {
+    ops::stz_gpu_variant_set(op, m, n, d, v)
+}
 
-stub_native!(
-    /// arguments - -> num
-    ///
-    /// Zig: ring_GpuState; modules: neural_gpu; vendored: wgpu; library files calling: 0
-    neuralgpustate,
-    "stzengineneuralgpustate"
-);
+pub fn variant_get(op: &[u8], m: f64, n: f64, d: f64) -> f64 {
+    ops::stz_gpu_variant_get(op, m, n, d)
+}
 
-stub_native!(
-    /// arguments 1:num -> num
-    ///
-    /// Zig: ring_GpuCounter; modules: neural_gpu; vendored: wgpu; library files calling: 0
-    neuralgpucounter,
-    "stzengineneuralgpucounter"
-);
+/// Answers 1.
+pub fn variant_clear() -> i32 {
+    ops::stz_gpu_variant_clear();
+    1
+}
 
-stub_native!(
-    /// arguments - -> num
-    ///
-    /// Zig: ring_GpuCountersReset; modules: neural_gpu; vendored: wgpu; library files calling: 0
-    neuralgpucountersreset,
-    "stzengineneuralgpucountersreset"
-);
+// ---------------------------------------------------------------- the router
+
+/// stzengineneuralgpuruntimepath(cPath): the wgpu-native library the device opens with ("" changes nothing). Answers 1.
+pub fn gpu_runtime_path(path: &[u8]) -> i32 {
+    router::set_runtime_path(path);
+    1
+}
+
+/// stzengineneuralgpusetthreshold(nWork): the router's work line (m * k * n), taken when it is 1 or more. Answers 1.
+pub fn gpu_set_threshold(work: f64) -> i32 {
+    router::set_threshold(work);
+    1
+}
+
+pub fn gpu_threshold() -> f64 {
+    router::threshold()
+}
+
+/// 0 untried, 1 live, 2 failed or absent.
+pub fn gpu_state() -> i32 {
+    router::state()
+}
+
+/// stzengineneuralgpucounter(n): 0 nodes claimed, 1 scalar fallbacks, 2.. the GPU layer's counter n - 2.
+pub fn gpu_counter(which: i32) -> Result<f64, String> {
+    router::counter(which)
+}
+
+/// Answers 1.
+pub fn gpu_counters_reset() -> i32 {
+    router::counters_reset();
+    1
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
+    static TURN: Mutex<()> = Mutex::new(());
+
+    /// One test of part I at a time where they share a module's state (the knobs, the variant table, the tower).
+    pub(crate) fn turn() -> MutexGuard<'static, ()> {
+        TURN.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    #[test]
+    fn the_variant_table_answers_through_the_names() {
+        let _t = turn();
+        assert_eq!(super::variant_clear(), 1);
+        assert_eq!(super::variant_get(b"matmul", 1024.0, 768.0, 768.0), 0.0);
+        assert_eq!(super::variant_set(b"matmul", 1024.0, 768.0, 768.0, 6.0), Ok(0));
+        assert_eq!(super::variant_get(b"matmul", 1024.0, 768.0, 768.0), 6.0);
+        // the test-only variant 4 is refused for matmul, and anything at 4 or past for another op
+        assert_eq!(super::variant_set(b"matmul", 1.0, 1.0, 1.0, 4.0), Ok(3));
+        assert_eq!(super::variant_set(b"attention", 14.0, 384.0, 32.0, 4.0), Ok(3));
+        assert_eq!(super::variant_set(b"attention", 14.0, 384.0, 32.0, 2.0), Ok(0));
+        assert_eq!(super::variant_get(b"attention", 14.0, 384.0, 32.0), 2.0);
+        assert!(super::variant_set(b"matmul", 1.0, 1.0, 1.0, f64::INFINITY).is_err());
+        assert_eq!(super::variant_clear(), 1);
+        assert_eq!(super::variant_get(b"attention", 14.0, 384.0, 32.0), 0.0);
+    }
+
+    #[test]
+    fn the_tower_knobs_through_the_names() {
+        let _t = turn();
+        assert_eq!(super::vision_gpu(-1.0), 1);
+        assert_eq!(super::vision_gpu(f64::NAN), 1);
+        assert_eq!(super::vision_gpu(0.5), 0);
+        assert_eq!(super::vision_gpu(-0.5), 0);
+        assert_eq!(super::vision_gpu(1.0), 1);
+        assert_eq!(super::vision_gpu_skip(-3.0), Ok(0));
+        assert_eq!(super::vision_gpu_skip(f64::NAN), Ok(0));
+        assert!(super::vision_gpu_skip(4_294_967_296.0).is_err());
+        assert_eq!(super::vision_gpu_skip(0.0), Ok(0));
+        assert_eq!(super::vision_gpu_stats().len(), 7);
+    }
+}

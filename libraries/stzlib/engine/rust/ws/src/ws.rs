@@ -9,8 +9,9 @@
 //! socket's timeout, never a spin.
 //!
 //! Differences from the Zig column, recorded in the batch report:
-//! * wss: the TCP connect is made, then the session is refused with "tls: ..." (WS-HTTPS-01: TLS is owed over the
-//!   vendored Mbed TLS before the group switches); the Zig library speaks it over Mbed TLS;
+//! * wss runs over the vendored Mbed TLS through stz_tls (WS-HTTPS-01), as ws_tls.zig runs it: the peer verified
+//!   against the CA file set or the system's trust store with its host name checked, `insecure` the named opt-out;
+//!   a failure is "tls: " and ws_tls.zig's words; every Mbed TLS call of the library is under one lock (stz_tls);
 //! * an error and a close reason are kept whole (ws.zig keeps 256 bytes of an error);
 //! * a timeout of 0 waits one millisecond, the shortest wait a socket's timeout can be (ws.zig polls once).
 
@@ -247,14 +248,34 @@ pub enum ReadError {
     Failed,
 }
 
+/// The socket itself, or a TLS session over it (wss).
+enum Wire {
+    Plain(TcpStream),
+    Tls(Box<stz_tls::Session>),
+}
+
 pub struct Transport {
-    s: TcpStream,
+    s: Wire,
 }
 
 impl Transport {
     pub fn new(s: TcpStream) -> Transport {
         let _ = s.set_nodelay(true);
-        Transport { s }
+        Transport { s: Wire::Plain(s) }
+    }
+
+    /// A TLS session as the transport (a wss client's, or a connection a wss server accepted).
+    pub fn tls(t: stz_tls::Session) -> Transport {
+        let _ = t.socket().set_nodelay(true);
+        Transport { s: Wire::Tls(Box::new(t)) }
+    }
+
+    /// The plain socket, for a TLS handshake to be run on it; None when it already carries one.
+    pub fn into_plain(self) -> Option<TcpStream> {
+        match self.s {
+            Wire::Plain(s) => Some(s),
+            Wire::Tls(_) => None,
+        }
     }
 
     /// Connects within `timeout_ms` (0: the system's own limit).
@@ -276,16 +297,31 @@ impl Transport {
 
     /// Reads what is there, waiting at most `timeout_ms` (-1: for ever). Never 0 bytes.
     pub fn read_some(&mut self, buf: &mut [u8], timeout_ms: i32) -> Result<usize, ReadError> {
+        let s = match &mut self.s {
+            Wire::Plain(s) => s,
+            Wire::Tls(t) => {
+                // ws_tls.zig's read: -1 waits for ever, 0 polls once (1 ms), else that long
+                let deadline = match u64::try_from(timeout_ms) {
+                    Err(_) => None,
+                    Ok(ms) => Instant::now().checked_add(Duration::from_millis(ms.max(1))),
+                };
+                return t.read(buf, deadline).map_err(|e| match e {
+                    stz_tls::ReadError::Timeout => ReadError::Timeout,
+                    stz_tls::ReadError::Closed => ReadError::Closed,
+                    stz_tls::ReadError::Failed => ReadError::Failed,
+                });
+            }
+        };
         let t = match u64::try_from(timeout_ms) {
             Err(_) => None,
             Ok(0) => Some(Duration::from_millis(1)),
             Ok(ms) => Some(Duration::from_millis(ms)),
         };
-        if self.s.set_read_timeout(t).is_err() {
+        if s.set_read_timeout(t).is_err() {
             return Err(ReadError::Failed);
         }
         loop {
-            match self.s.read(buf) {
+            match s.read(buf) {
                 Ok(0) => return Err(ReadError::Closed),
                 Ok(n) => return Ok(n),
                 Err(e) if e.kind() == ErrorKind::Interrupted => continue,
@@ -296,11 +332,24 @@ impl Transport {
     }
 
     pub fn write_all(&mut self, bytes: &[u8]) -> Result<(), ()> {
-        self.s.write_all(bytes).map_err(|_| ())
+        match &mut self.s {
+            Wire::Plain(s) => s.write_all(bytes).map_err(|_| ()),
+            // ws_tls.zig's writeAll: no deadline
+            Wire::Tls(t) => t.write_all(bytes, None).map_err(|_| ()),
+        }
     }
 
     pub fn close(self) {
-        let _ = self.s.shutdown(Shutdown::Both);
+        match self.s {
+            Wire::Plain(s) => {
+                let _ = s.shutdown(Shutdown::Both);
+            }
+            Wire::Tls(mut t) => {
+                // close_notify first, as ws_tls.zig's deinit sends it
+                t.close();
+                let _ = t.socket().shutdown(Shutdown::Both);
+            }
+        }
     }
 }
 
@@ -438,6 +487,38 @@ impl Drop for Core {
 }
 
 impl Core {
+    /// ws_tls.zig's connect: a client configuration (its generator seeded, the trust set: none when insecure, the CA
+    /// file when one is set, else the system's), then the handshake on the connected socket within the connect
+    /// timeout (a timeout of 0 allows 1 ms, as there), and the verification's result checked.
+    fn tls_connect(&self, tr: Transport, host: &[u8]) -> Result<Transport, stz_tls::TlsError> {
+        let sock = tr.into_plain().ok_or(stz_tls::TlsError::Setup)?;
+        // a name that is not UTF-8 cannot be set (ws_tls.zig's Hostname)
+        let host = std::str::from_utf8(host).map_err(|_| stz_tls::TlsError::Hostname)?;
+        let mut b = stz_tls::Builder::client(b"softanza-ws")?;
+        let v = if self.insecure {
+            stz_tls::Verify::None
+        } else if !self.ca_file.is_empty() {
+            stz_tls::Verify::CaFile(&self.ca_file)
+        } else {
+            stz_tls::Verify::System
+        };
+        if let Err(e) = b.verify(v) {
+            let _ = sock.shutdown(Shutdown::Both);
+            return Err(e);
+        }
+        let deadline = Instant::now().checked_add(Duration::from_millis(u64::from(self.connect_timeout_ms.max(1))));
+        let probe = sock.try_clone().ok();
+        match b.done().connect(sock, host, deadline, &|| false) {
+            Ok(t) => Ok(Transport::tls(t)),
+            Err(e) => {
+                if let Some(p) = probe {
+                    let _ = p.shutdown(Shutdown::Both);
+                }
+                Err(e)
+            }
+        }
+    }
+
     fn set_err(&mut self, msg: impl AsRef<str>) {
         self.err.clear();
         self.err.extend_from_slice(msg.as_ref().as_bytes());
@@ -453,8 +534,13 @@ impl Core {
 
     /// A connection a server accepted, on this socket, with the server's settings; the handshake is run next.
     pub fn accepted(s: TcpStream, max_message: u64, handshake_ms: u32, close_wait_ms: u32, compression: bool) -> Core {
+        Core::accepted_on(Transport::new(s), max_message, handshake_ms, close_wait_ms, compression)
+    }
+
+    /// As `accepted`, on a transport already made (a wss server's TLS session).
+    pub fn accepted_on(tr: Transport, max_message: u64, handshake_ms: u32, close_wait_ms: u32, compression: bool) -> Core {
         let mut c = Core::default();
-        c.tr = Some(Transport::new(s));
+        c.tr = Some(tr);
         c.max_message = max_message;
         c.connect_timeout_ms = handshake_ms;
         c.close_wait_ms = close_wait_ms;
@@ -525,11 +611,17 @@ impl Core {
                 return false;
             }
         };
-        if u.secure {
-            self.set_err("tls: wss is owed over the vendored Mbed TLS (WS-HTTPS-01)");
-            tr.close();
-            return false;
-        }
+        let tr = if u.secure {
+            match self.tls_connect(tr, &u.host) {
+                Ok(t) => t,
+                Err(e) => {
+                    self.set_err(format!("tls: {}", e.describe()));
+                    return false;
+                }
+            }
+        } else {
+            tr
+        };
         self.tr = Some(tr);
         self.rbuf.clear();
         self.rpos = 0;
@@ -1326,12 +1418,12 @@ pub fn set_headers(c: Option<&Client>, v: &[u8]) {
     with(c, (), |k| k.headers = v.to_vec());
 }
 
-/// Kept for wss, which is owed (WS-HTTPS-01).
+/// The CA file a wss connection checks its server against (empty: the system's trust store).
 pub fn set_ca_file(c: Option<&Client>, v: &[u8]) {
     with(c, (), |k| k.ca_file = v.to_vec());
 }
 
-/// Kept for wss, which is owed (WS-HTTPS-01).
+/// Turns a wss connection's verification off: the opt-out a caller must name.
 pub fn set_insecure(c: Option<&Client>, on: i32) {
     with(c, (), |k| k.insecure = on != 0);
 }

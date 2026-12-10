@@ -1,0 +1,474 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY (V1.2) - STZSELFDOC                     #
+#   An accelerative library for Ring applications, and more!    #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : stzSelfDoc -- SELF-DESCRIBING objects. It      #
+#                  harvests a Softanza class's methods + their    #
+#                  doc-comments straight from the SOURCE, then    #
+#                  lets you ASK about them in plain English and   #
+#                  EXPLAIN them -- powered by the neural tier's    #
+#                  embeddings (2c) + cross-encoder (2h), NOT a     #
+#                  heavy LLM. The knowledge already lives in the   #
+#                  library; this indexes and queries it. Enables   #
+#                  natural programming: describe intent, get   #
+#                  the operation. Deterministic, zero hallucination.#
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)        #
+#                                                              #
+#--------------------------------------------------------------#
+
+# StzSelfDocQ(cClassNameOrPath) -- the self-doc of a class (by name or source
+# path). ONE creation function, named for its class + Q (the house rule).
+func StzSelfDocQ(ptTarget)
+	return new stzSelfDoc(ptTarget)
+end
+# Lets a class describe itself: it reads the methods and doc blocks from the source, then answers plain-English questions and explains each method.
+#
+# The knowledge already lives in the library; this indexes it. A class is read by name, with every
+# method it inherits, or by the path of its source file. ExplainMethod and RecordOf say only what
+# the author wrote in the doc block and what the tests show. Ask ranks the methods by meaning, a
+# word match first with a loaded embedding or reranker model as a rescue, deterministic and with no
+# generation. HowTo goes from an intent to a call template. Retrieval is by shared words, so check
+# the answer when two methods share the question's words.
+#
+#   receiver   o1 = new stzSelfDoc("stzAgentSkill")
+#   example    ? o1.NumberOfMethods()
+#              #--> 9
+#              ? o1.HasMethod("apply")
+#              #--> 1
+#              ? o1.DefiningClassOf("Apply")
+#              #--> stzAgentSkill
+#              ? o1.BestMethodFor("run the action only when the precondition holds")
+#              #--> Apply
+#              ? o1.RecordOf("Kind")[:returns]
+#              #--> the text pi or llm
+#   see        stzLibDoc, StzSelfDocQ, stzDocRecord
+class stzSelfDoc from stzObject
+
+	@tName = ""       # class name (e.g. "stzText")
+	@tSource = ""     # resolved source file path
+	@xMethods = []    # [ [name, description, aka, ownerClass], ... ] own + inherited
+	@vVectors = []    # per-method embedding (lazy; only when a model is loaded)
+	@bIndexed = false
+	@vRetTexts = []   # per-method retrieval text (query-INDEPENDENT; built once)
+	@vRetHeads = []   # per-method head words (query-independent; built once)
+	@bRetBuilt = false
+
+	# Reads a class's methods and doc blocks from its source, including the ones it inherits, so it can answer questions about them.
+	#
+	#   ptTarget   a class name, or the path of a .ring file for the class it names
+	#   returns    nothing; the object is built
+	#   note       a path harvests only that file's class, with no inherited methods
+	#   warning    anything that is not a text raises an error; an unknown class name builds an
+	#              object with no methods
+	#   see        ClassName, Ask
+	def init(ptTarget)
+		if not IsString(ptTarget)
+			StzRaise("stzSelfDoc needs a class name or a source path.")
+		end
+		if _StzLooksLikePath(ptTarget)
+			# By-path form: harvest only this file's named class (no chain,
+			# since we resolve parents by name, not path).
+			@tSource = ptTarget
+			@tName = _StzNameFromPath(ptTarget)
+			if @tSource != "" and FExists(@tSource)
+				xM = _StzHarvestClass(@tSource, @tName)
+				nM = Len(xM)
+				for i = 1 to nM
+					@xMethods + [ xM[i][1], xM[i][2], xM[i][3], @tName ]
+				end
+			end
+		else
+			# By-name form: harvest the full inherited method surface (own +
+			# domain ancestors), so Ask/Explain see what the object can REALLY do.
+			@tName = ptTarget
+			@tSource = _StzResolveSource(ptTarget)
+			@xMethods = _StzHarvestChain(ptTarget)
+		end
+		# Voice-sibling aka symmetry: an active form inherits its passive sibling's
+		# operation synonyms (and vice versa), so imperatives find the active form.
+		@xMethods = _StzFillSiblingAka(@xMethods)
+	end
+	  #==========================================================#
+	 #   INTROSPECTION                                          #
+	#==========================================================#
+	# Returns the class the object describes.
+	#
+	#   returns    a text
+	#   see        Source
+	def ClassName
+		return @tName
+	end
+	# Returns the path of the source file the class was found in.
+	#
+	#   returns    a text; empty when the class is unknown
+	#   see        ClassName
+	def Source
+		return @tSource
+	end
+	# Returns how many methods were harvested, own and inherited.
+	#
+	#   returns    a number
+	#   see        MethodNames, NumberOfInheritedMethods
+	def NumberOfMethods
+		return Len(@xMethods)
+	end
+	# Returns the names of the harvested methods, in source order.
+	#
+	#   returns    a list of text
+	#   see        HasMethod, NumberOfMethods
+	def MethodNames
+		vMn = []
+		nN = Len(@xMethods)
+		for i = 1 to nN
+			vMn + @xMethods[i][1]
+		end
+		return vMn
+	end
+	# TRUE if the class has a method of that name, own or inherited; case is ignored.
+	#
+	#   ptName     the method name
+	#   returns    TRUE or FALSE
+	#   see        MethodNames, DescriptionOf
+	def HasMethod(ptName)
+		return this._IndexOf(ptName) > 0
+	end
+	# Returns the brief written above a method.
+	#
+	#   ptName     the method name, in any case
+	#   returns    a text; empty for an unknown method or an undocumented one
+	#   see        ExplainMethod, RecordOf
+	def DescriptionOf(ptName)
+		xIx = this._IndexOf(ptName)
+		if xIx = 0 return "" end
+		return @xMethods[xIx][2]
+	end
+	# Returns the class that defines a method: this class or an ancestor it inherits from.
+	#
+	#   ptName     the method name
+	#   returns    a text; empty for an unknown method
+	#   see        NumberOfInheritedMethods, DescriptionOf
+	#@ aka  The class that actually DEFINES pcName (this class or an ancestor it inherits from). "" if the method is unknown.
+	def DefiningClassOf(ptName)
+		xIx = this._IndexOf(ptName)
+		if xIx = 0 return "" end
+		return @xMethods[xIx][4]
+	end
+	# Returns how many harvested methods are defined by an ancestor and not by the class itself.
+	#
+	#   returns    a number
+	#   see        DefiningClassOf, NumberOfMethods
+	#@ aka  How many of the harvested methods are inherited (defined by an ancestor).
+	def NumberOfInheritedMethods
+		nN = 0
+		nN = Len(@xMethods)
+		for i = 1 to nN
+			if Lower(@xMethods[i][4]) != Lower(@tName) nN++ end
+		end
+		return nN
+	end
+	  #==========================================================#
+	 #   EXPLAIN (deterministic, templated -- no model)        #
+	#==========================================================#
+	# Explains a method in plain words: its brief, parameter roles, return, notes, see-also, example and the form its name implies.
+	#
+	#   ptName     the method name
+	#   returns    a multi-line text; a sentence saying the method is absent for an unknown name
+	#   note       everything is read from what the author wrote and from the tests; nothing is
+	#              invented or generated
+	#   see        RecordOf, DescriptionOf
+	#@ aka  ExplainMethod(name) -- a plain-language explanation of one method (DATA, a string): its name + doc-comment (or a name-derived phrase if undocumented).
+	def ExplainMethod(ptName)
+		xIx = this._IndexOf(ptName)
+		if xIx = 0
+			return "No method '" + ptName + "' in " + @tName + "."
+		end
+		tD = @xMethods[xIx][2]
+		if tD = ""
+			tD = "(" + _StzSplitCamel(@xMethods[xIx][1]) + ")"
+		end
+		tOut = @xMethods[xIx][1] + " -- " + tD
+		if Lower(@xMethods[xIx][4]) != Lower(@tName)
+			tOut += "  [inherited from " + @xMethods[xIx][4] + "]"
+		end
+		# Teach the function FORM (active mutates / passive returns a copy / ...).
+		tFn = _StzFormNote(@xMethods[xIx][1])
+		if tFn != ""
+			tOut += Char(10) + "  (" + tFn + ")"
+		end
+		# For a compositionally-rich name, spell its grammar out as a sentence --
+		# the name IS the meaning (functions-as-linguistic-expressions).
+		xPn = _StzParseName(@xMethods[xIx][1])
+		if _StzHasRichFormTag(xPn[2])
+			tOut += Char(10) + "  reads as: " + _StzNameGloss(@xMethods[xIx][1])
+		end
+		# What the author WROTE in the method's doc block, field by field (never
+		# invented here): parameters, returns, notes, see-also, example.
+		xRec = this._RecordFor(xIx)
+		if Len(xRec) > 0
+			xPr = xRec[:params]
+			nPr = Len(xPr)
+			for iP = 1 to nPr
+				tRole = _StzDocWrittenRole(xRec, xPr[iP])
+				if tRole != ""
+					tOut += Char(10) + "  " + xPr[iP] + " -- " + tRole
+				end
+			end
+			if xRec[:returns] != ""
+				tOut += Char(10) + "  returns: " + xRec[:returns]
+			end
+			nNt = Len(xRec[:notes])
+			for nIN = 1 to nNt
+				tOut += Char(10) + "  note: " + xRec[:notes][nIN]
+			end
+			if xRec[:see] != ""
+				tOut += Char(10) + "  see: " + xRec[:see]
+			end
+			if xRec[:example] != ""
+				tOut += Char(10) + "  example: " + StzReplace(xRec[:example], Char(10), Char(10) + "           ")
+			end
+		end
+		# A provably-running example from the tests: prefer a real "code #--> output"
+		# snippet; else name the scenario that exercises it.
+		xEg = _StzExampleFor(Lower(@xMethods[xIx][1]))
+		if Len(xEg) = 3
+			if xEg[2] != ""
+				tOut += Char(10) + "  e.g. " + xEg[2]
+			elseif xEg[1] != ""
+				tOut += Char(10) + "  e.g. tested in: " + xEg[1]
+			end
+		end
+		return tOut
+	end
+	# Returns what the author wrote in a method's doc block, field by field.
+	#
+	#   ptName     the method name
+	#   returns    a hash list [ :name, :brief, :params, :fields, :returns, :notes, :see, :example,
+	#              :since, :status ]; an empty list for an unknown method
+	#   note       the record is read from the class's own source, so an inherited method answers
+	#              from its owner's
+	#   see        ExplainMethod, DescriptionOf
+	#@ aka  RecordOf(name) -- what the author wrote in the method's doc block (a hashlist: :brief :params :returns :notes :see :example :since :status), [ ] if none.
+	def RecordOf(ptName)
+		xIx = this._IndexOf(ptName)
+		if xIx = 0 return [] end
+		return this._RecordFor(xIx)
+	end
+	# Prints one line with the class name and the number of methods.
+	#
+	#   returns    the object itself
+	#   see        NumberOfMethods
+	def Show
+		? "stzSelfDoc [ " + @tName + " : " + String(Len(@xMethods)) + " methods ]"
+		return this
+	end
+	  #==========================================================#
+	 #   ASK (semantic -- embeddings/reranker or lexical)      #
+	#==========================================================#
+	# Returns the three methods whose meaning best matches a plain-English question, best first.
+	#
+	#   ptQuestion   the question in plain English
+	#   returns      a list of [ name, score, description ] rows; empty when nothing shares a word
+	#                with the question
+	#   note         the word match runs first and a loaded embedding or reranker model rescues
+	#                questions that share no word, so a model can help and never hurt
+	#   see          AskFor, BestMethodFor
+	#@ aka  Ask(question) -- the methods whose MEANING best matches a plain-English question, as [ [name, score, description], ... ] best first (DATA). Uses the loaded embedding model (2c) when present, else lexical similarity -- so it works with zero setup and sharpens with a model. The natural- programming entry: describe what you want, get the operation.
+	def Ask(ptQuestion)
+		return this.AskFor(ptQuestion, 3)
+	end
+	# Returns the methods whose meaning best matches a question, up to a number asked for, best first.
+	#
+	#   ptQuestion   the question in plain English
+	#   pxN          how many methods to return, 3 when below 1
+	#   returns      a list of [ name, score, description ] rows
+	#   note         a question about an entity of the world, such as what is X, puts a (world) row
+	#                first
+	#   see          Ask, BestMethodFor
+	def AskFor(ptQuestion, pxN)
+		# THE WORLD DOOR: a "what is X / who is X" question consults the
+		# entity world first -- one interrogative family, two knowledge
+		# sources; world answers come as "(world)" entries, like recipes
+		xWd = _StzWorldDoorEntry(ptQuestion)
+		xMt = this._AskForMethods(ptQuestion, pxN)
+		if Len(xWd) = 0
+			return xMt
+		end
+		vOut = []
+		vOut + [ "(world)", 1, xWd[2] ]
+		nWm = Len(xMt)
+		for iWm = 1 to nWm
+			vOut + xMt[iWm]
+		end
+		return vOut
+	end
+	def _AskForMethods(ptQuestion, pxN)
+		if not IsString(ptQuestion) return [] end
+		nM = Len(@xMethods)
+		if nM = 0 return [] end
+		if not IsNumber(pxN) or pxN < 1 pxN = 3 end
+		# No-match guard: an empty or all-stopword query has no content to match.
+		xQC = _StzStrictContentTokens(ptQuestion)
+		if Len(xQC) = 0 return [] end
+
+		# Retrieval texts + heads are query-INDEPENDENT -- build them ONCE per object
+		# (was rebuilt every AskFor: ~0.77s/query on stzString's 2112 methods).
+		if not @bRetBuilt
+			@vRetTexts = []
+			@vRetHeads = []
+			for i = 1 to nM
+				@vRetTexts + _StzMethodRetrievalText(@xMethods[i])
+				@vRetHeads + _StzParseName(@xMethods[i][1])[1]
+			end
+			@bRetBuilt = true
+		end
+		# Bonus IS query-dependent (form cue) -- rebuild it (cheap): own-method prior
+		# + FORM preference + a tiny SHORTER-NAME nudge. All small: tip ties only.
+		vBonus = []
+		tCue = _StzQueryFormCue(ptQuestion)
+		for i = 1 to nM
+			nNb = 0.0f
+			if Lower(@xMethods[i][4]) = Lower(@tName) nNb = 0.05f end
+			nNb += _StzFormPreferenceBonus(@xMethods[i][1], tCue)
+			nNb -= 0.0002f * Float(Len(@xMethods[i][1]))
+			vBonus + nNb
+		end
+		# HYBRID (measured): the curated-aka LEXICAL path is the STRONGEST for method
+		# retrieval -- a 30-intent challenge scored lexical 19/30 vs reranker 15/30 vs
+		# embedding 10/30 (terse aka bags are ideal for IDF, off-domain for the neural
+		# models). So run LEXICAL first; the neural models only RESCUE queries lexical
+		# can't touch (zero token overlap), so loading a model can only help, never hurt.
+		xScL = _StzLexScoreAllIdf(ptQuestion, @vRetTexts)
+		nNsL = Len(xScL)
+		for i = 1 to nNsL
+			xScL[i][2] += vBonus[ xScL[i][1] ]
+		end
+		xTopL = _StzTopNScored(xScL, pxN)
+		vOut = []
+		nNtL = Len(xTopL)
+		for i = 1 to nNtL
+			xIx = xTopL[i][1]
+			# a real match must SHARE a token (bonuses must not fabricate a phantom).
+			if _StzTextSharesToken(@vRetTexts[xIx], xQC)
+				vOut + [ @xMethods[xIx][1], xTopL[i][2], @xMethods[xIx][2] ]
+			end
+		end
+		if Len(vOut) > 0 return vOut end
+		# Lexical found nothing (zero overlap) -> NEURAL rescue by meaning, if a model
+		# is loaded (embedding index / reranker cross-encode).
+		if StzHasNeuralModel()
+			if not StzHasRerankerModel() this._EnsureIndex() end
+			xTopN = _StzRankMethodTextsHeaded(ptQuestion, @vRetTexts, @vVectors, pxN, vBonus, @vRetHeads)
+			vOut2 = []
+			nNtN = Len(xTopN)
+			for i = 1 to nNtN
+				xIx = xTopN[i][1]
+				vOut2 + [ @xMethods[xIx][1], xTopN[i][2], @xMethods[xIx][2] ]
+			end
+			return vOut2
+		end
+		return []
+	end
+	# Returns the name of the single method that best matches a question.
+	#
+	#   ptQuestion   the question in plain English
+	#   returns      a text; empty when nothing matches
+	#   note         it can pick a method whose words overlap the question rather than the one
+	#                meant, such as init for a question about a precondition
+	#   see          Ask, HowTo
+	#@ aka  The single best-matching method name for a question (DATA, a string).
+	def BestMethodFor(ptQuestion)
+		xR = this._AskForMethods(ptQuestion, 1)
+		if Len(xR) = 0 return "" end
+		return xR[1][1]
+	end
+	  #==========================================================#
+	 #   GENERATE (natural programming: intent -> a call) #
+	#==========================================================#
+	# Turns a plain-English intent into a call template on this class, by grammar when the class has the method and by meaning otherwise.
+	#
+	#   ptIntent   what is wanted, in plain English
+	#   returns    a text such as Q(...).Forget("...", "...", "...") followed by how it was resolved
+	#   note       when nothing matches it says that no method in the class does
+	#   see        MethodForIntent, Ask
+	#@ aka  HowTo(intent) -- resolve a plain-English intent to a runnable method call on this class, DETERMINISTICALLY (no LLM). Two engines, unified: (1) the GRAMMAR composes a method name from the intent and grounds it against this class's real API; if the class implements it, that is the answer (highest confidence, it is derived not guessed). (2) Otherwise fall back to semantic RETRIEVAL (the ranker: reran
+	def HowTo(ptIntent)
+		if not IsString(ptIntent) return "" end
+		tComposed = _StzComposeName(ptIntent)
+		tMethod = ""
+		tHow = ""
+		if tComposed != "" and this.HasMethod(tComposed)
+			tMethod = tComposed
+			tHow = "composed by grammar"
+		else
+			xR = this._AskForMethods(ptIntent, 1)
+			if Len(xR) > 0
+				tMethod = xR[1][1]
+				tHow = "retrieved by meaning"
+				# surface the coverage gap when the grammar named a valid-but-absent form
+				if tComposed != "" and not this.HasMethod(tComposed)
+					tHow += " (grammar suggested " + tComposed + ", not implemented here)"
+				end
+			end
+		end
+		if tMethod = ""
+			return "No method in " + @tName + " matches: " + ptIntent
+		end
+		# owner = the class that DEFINES the method (may be an ancestor) -- its source
+		# is where the signature (and thus the arg types) live.
+		xIx = this._IndexOf(tMethod)
+		tOwner = @tName
+		if xIx > 0 tOwner = @xMethods[xIx][4] end
+		return _StzCallTemplate(@tName, tMethod, tOwner) + "   -- " + tHow + " (" + _StzNameGloss(tMethod) + ")"
+	end
+	# Returns the name of the method that an intent resolves to, by grammar first and then by retrieval.
+	#
+	#   ptIntent   what is wanted, in plain English
+	#   returns    a text; empty when nothing matches
+	#   see        HowTo, BestMethodFor
+	#@ aka  The resolved method NAME only (DATA), grammar-first then retrieval.
+	def MethodForIntent(ptIntent)
+		tComposed = _StzComposeName(ptIntent)
+		if tComposed != "" and this.HasMethod(tComposed) return tComposed end
+		return this.BestMethodFor(ptIntent)
+	end
+	#-- private -------------------------------------------------
+	# the written doc record of method number ix, read from this object's own
+	# source when the method is its own and the object was opened by path
+	def _RecordFor(pnIx)
+		tSrc = ""
+		if StzLower(@xMethods[pnIx][4]) = StzLower(@tName)
+			tSrc = @tSource
+		end
+		return StzDocRecordOfIn(@xMethods[pnIx][4], @xMethods[pnIx][1], tSrc)
+	end
+	def _IndexOf(ptName)
+		if not IsString(ptName) return 0 end
+		tL = Lower(ptName)
+		nN = Len(@xMethods)
+		for i = 1 to nN
+			if Lower(@xMethods[i][1]) = tL return i end
+		end
+		return 0
+	end
+	def _EnsureIndex
+		if @bIndexed return end
+		nN = Len(@xMethods)
+		vTexts = []
+		for i = 1 to nN vTexts + _StzMethodRetrievalText(@xMethods[i]) end
+		# Fast path: load the persisted embedding index instead of re-embedding
+		# every method (~80ms each). Keyed by model dims + texts signature.
+		xV = _StzLoadEmbCache(@tName, vTexts)
+		if Len(xV) = nN
+			@vVectors = xV
+			@bIndexed = true
+			return
+		end
+		@vVectors = []
+		for i = 1 to nN
+			@vVectors + _StzEmbedInto(vTexts[i])
+		end
+		_StzSaveEmbCache(@tName, vTexts, @vVectors)
+		@bIndexed = true
+	end
+end

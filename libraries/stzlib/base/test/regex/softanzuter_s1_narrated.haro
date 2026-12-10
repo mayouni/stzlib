@@ -1,0 +1,133 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# THE SOFTANZUTER, RUNG S1 -- one Xuter contract across media (SOFTANZUTER-REVIVAL-01 (a); SOFTANZA_SOFTANZUTER.md)
+#
+# Every Xuter answers the same calls: AddTrigger, AddCode, Process, Matches, Positions, Results, Failures, Thoughts,
+# Why and Medium. stzXuter writes that shape once; three Xuters stand on it, each a thin layer over a pattern
+# language: numbers (stzNumbrex), dates (stzTimex) and graphs (stzGraphex). The text and list Xuters answer the same
+# calls, and keep their State as it was for their callers.
+#
+#   1  numbers: a trigger finds the numbers of a list, the code changes them, the log holds one thought each
+#   2  dates: a trigger finds two dates in a list, wherever they stand
+#   3  graphs: a trigger finds a path in a graph, and a code may turn the graph into a verdict
+#   4  one contract: the five Xuters answer the same calls, and a thought reads the same in every medium
+#
+# Run from base/test/regex on haro.exe with STZ_ENGINE_DIR set.
+
+func Doubled(nValue)
+	return nValue * 2
+end
+func Fails(xValue)
+	StzRaise("this reaction cannot run")
+	return xValue
+end
+func Approved(oGraph)
+	return "approved"
+end
+func DoubleText(tValue)
+	return Number(tValue) * 2
+end
+func TenFirst(vList)
+	vOut = [ vList[1] * 10 ]
+	nItems = Len(vList)
+	for nAt = 2 to nItems
+		vOut + vList[nAt]
+	end
+	return vOut
+end
+
+# true when an object answers every call of the contract
+func AnswersTheContract(oXuter)
+	vCalls = [ "addtrigger", "addcode", "process", "matches", "positions", "results", "failures", "thoughts", "why", "medium" ]
+	nCalls = Len(vCalls)
+	for nAt = 1 to nCalls
+		if not IsMethod(oXuter, vCalls[nAt])
+			return false
+		end
+	end
+	return true
+end
+
+Scenario("1. the Xuter of numbers")
+	oNx = StzNbxuter()
+	oNx.AddTrigger([ "prime", "{@Property(Prime)}" ])
+	oNx.AddCode("prime", "Doubled")
+	oNx.Process([ 4, 7, 9, 11 ])
+	Then("the primes of [ 4, 7, 9, 11 ] are 7 and 11", @@(oNx.Matches()), "[ 7, 11 ]")
+	Then("...at 2 and 4", @@(oNx.Positions()), "[ 2, 4 ]")
+	Then("...doubled: 14 and 22", @@(oNx.Results()), "[ 14, 22 ]")
+	Then("the log holds two thoughts, in the medium number", Len(oNx.Thoughts()) = 2 and oNx.Thoughts()[1][:medium] = "number", true)
+	Then("the first says why", oNx.Why(1)[1], "trigger prime (pattern {@Property(Prime)}) matched 7 at 2 and made it 14")
+	oNx2 = StzNbxuter()
+	oNx2.AddTrigger([ "three digits", "{@Digit3}" ])
+	oNx2.Process([ 7, 120, 4500, 999 ])
+	Then("{@Digit3} finds 120 and 999, at 2 and 4", @@(oNx2.Matches()) + " " + @@(oNx2.Positions()), "[ 120, 999 ] [ 2, 4 ]")
+	Then("with no code, nothing changed, so no thought", Len(oNx2.Thoughts()), 0)
+	oNx3 = StzNbxuter()
+	oNx3.AddTrigger([ "prime", "{@Property(Prime)}" ])
+	oNx3.Process(17)
+	Then("a single number is a list of one: 17 at 1", @@(oNx3.Matches()) + " " + @@(oNx3.Positions()), "[ 17 ] [ 1 ]")
+	oNx4 = StzNbxuter()
+	oNx4.AddTrigger([ "prime", "{@Property(Prime)}" ])
+	oNx4.AddCode("prime", "Fails")
+	oNx4.Process([ 5 ])
+	Then("a code that raises is recorded, the value kept", Len(oNx4.Failures()) = 1 and oNx4.Results()[1] = 5, true)
+EndScenario()
+
+Scenario("2. the Xuter of dates")
+	oTx = StzTmxuter()
+	oTx.AddTrigger([ "two dates", "@Instant -> @Instant" ])
+	oTx.Process([ "2026-12-03", "2026-12-10" ])
+	Then("two dates in a row are one match", Len(oTx.Matches()), 1)
+	Then("...starting at 1", @@(oTx.Positions()), "[ 1 ]")
+	Then("...made of the parts the pattern consumed", Len(oTx.Matches()[1]) >= 2, true)
+	oTx2 = StzTmxuter()
+	oTx2.AddTrigger([ "two dates", "@Instant -> @Instant" ])
+	oTx2.Process([ "2026-12-03" ])
+	Then("one date alone is no match", Len(oTx2.Matches()), 0)
+EndScenario()
+
+Scenario("3. the Xuter of graphs")
+	oG = new stzGraph("flow")
+	oG.AddNodeXT("n1", "Start")
+	oG.AddNodeXT("n2", "Done")
+	oG.ConnectXT("n1", "n2", "flows")
+	oGx = StzGxuter()
+	oGx.AddTrigger([ "approved path", "{@Node(start) -> @Edge(flows) -> @Node(done)}" ])
+	oGx.AddTrigger([ "backwards", "{@Node(done) -> @Edge(flows) -> @Node(start)}" ])
+	oGx.AddCode("approved path", "Approved")
+	oGx.Process(oG)
+	Then("the path start -> done is found, and the one backwards is not", @@(oGx.Triggers()), '[ "approved path" ]')
+	Then("the code turned the graph into a verdict", @@(oGx.Results()), '[ "approved" ]')
+	Then("the thought says why, naming the graph", oGx.Why(1)[1], "trigger approved path (pattern {@Node(start) -> @Edge(flows) -> @Node(done)}) matched the graph at 1 and made it approved")
+	Then("an input that is not a graph matches nothing", Len(StzGxuter().FindMatchesZ("x", "{@Node(a)}")), 0)
+EndScenario()
+
+Scenario("4. one contract across the five media")
+	oRx = StzRxuter()
+	oRx.AddTrigger([ "digits", "[0-9]+" ])
+	oRx.AddCode("digits", "DoubleText")
+	oRx.Process("x 12")
+	oLx = StzLxuter()
+	oLx.AddTrigger([ "pair", "[@N, @S]" ])
+	oLx.AddCode("pair", "TenFirst")
+	oLx.Process([ 1, "a" ])
+	vAll = [ oRx, oLx, StzNbxuter(), StzTmxuter(), StzGxuter() ]
+	nOk = 0
+	vMedia = []
+	for nAt = 1 to 5
+		if AnswersTheContract(vAll[nAt])
+			nOk = nOk + 1
+		end
+		vMedia + vAll[nAt].Medium()
+	end
+	Then("the five Xuters answer every call of the contract", nOk, 5)
+	Then("...each naming its medium", @@(vMedia), '[ "text", "list", "number", "time", "graph" ]')
+	Then("the text Xuter's thought reads as the others do", oRx.Why(1)[1], "trigger digits (pattern [0-9]+) matched 12 at 3 and made it 24")
+	Then("...and so does the list Xuter's", oLx.Why(1)[1], 'trigger pair (pattern [@N, @S]) matched [ 1, "a" ] at 1 and made it [ 10, "a" ]')
+	Then("their State keeps its own shape for its callers", oRx.State()[1][:matchedvalue], "12")
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

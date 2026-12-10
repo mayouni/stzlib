@@ -1,0 +1,795 @@
+# neural_guard_f1.haro -- part F1 of the neural guard (NEURAL-SPLIT-01): the graphs; loaded by neural_guard.haro, which
+# holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, Q, Lf)
+#
+# The contract as ocr_graph.zig, weights.zig and ring_bridge_neural.zig write it at stzlib 9f08c4dec, over the vendored
+# ggml:
+#   * the runner. A graph model is a GGUF whose general.architecture is "stz-ocr-graph", carrying stz.ocr.kind,
+#     stz.ocr.output (the tensor the run answers), stz.ocr.output_rank (4 when absent) and stz.ocr.program, one line per
+#     op: out=op(in1,in2;key=v1,v2;...;r=<rank>). A name is a tensor a line made, the input "x" (or the inputs that
+#     stz.graph.inputs lists, "name:rank:onnx name:d,d,..."), or a constant of the file (a name that begins with 'c').
+#     ggml order: ONNX [N,C,H,W] is ne [W,H,C,N]. The model's SHA-256 is verified before the file is parsed (a
+#     SHA256SUMS line beside it, a file this process wrote, or stzenginemodelexpect).
+#   * ocrgraphinfo(cModel) -> [ kind, program lines, constants (the c<N> tensors), their values ]; [] when the file is
+#     not one. ocrgraphparity(cModel, cInputs, cExpected, cOutput, nThreads) runs the model on a parity file ("STZT",
+#     u32 rank, 4 x i64 dims in ONNX order, then f32 values; several inputs joined by ';' for a graph of fixed inputs),
+#     writes its output in the same shape when cOutput is not empty (the dims: ne reversed over the output rank, 1 past
+#     it), and answers [ n, max |d|, mean |d|, cosine = dot / (sqrt(|a|^2) * sqrt(|e|^2)), ms, the share of rows of ne0
+#     values whose argmax agrees (1 when ne0 is 1) ]; [] on a failure ocrgrapherror() names, else [ the failure's name ].
+#     Both clear the error text first. Sentences, read from ocr_graph.zig: "the file could not be read: <path>", "the
+#     file could not be read as GGUF: <path>", "the model <path> has no recorded sha256 (no SHA256SUMS line beside it,
+#     no StzExpectModelDigest): refused before parsing", "the model <path> is not the recorded file: its sha256 differs
+#     from the one recorded for it (SHA256SUMS beside it)", "the GGUF is a <arch>, not an stz-ocr-graph", "op <op> is
+#     not one the runner knows", "program reads <name> before it is produced", "graph: <check>", "line failed (<error
+#     name>): <line>" for a line that failed with no sentence, "the output <name> was not produced", "the graph takes
+#     <n> inputs, <m> were given", "input <name> wants <n> values, <m> were given", "the output has <n> values, the
+#     expected <m>", "a rank-5 reshape whose outer axis is <d>, not 1: ggml has four dimensions".
+#   * the weights instruments, through the cache of models loaded by path: tensornames(cModel) in file order,
+#     tensorinfo(cModel, cTensor) -> [ rank (trailing 1s dropped), ne0..ne3, ggml type, values ], tensorslice(cModel,
+#     cTensor, nStart0, nCount) (F32 only; fewer when the tensor ends first), tensordigest(cModel, cTensor) -> the
+#     SHA-256 of its bytes; patchremovedirection(cModel, cOut, cTensor, nCol0, nCols, cDirection) loads its own copy,
+#     and for each column w (ne0 values) of col0 .. col0+nCols-1 computes wd = w.d and dd = d.d in doubles, k = f32(wd /
+#     dd), w -= k * d in f32, writes the original file with that tensor's bytes replaced, trusts the copy in this
+#     process, and answers [ nCols * ne0, nCols, k of the first column, the sum of |wd / dd| ]. A failure answers [] (or
+#     "") with its sentence, or "weights: <error name>" when the instrument set none and the text was empty.
+#   * f32compare(cA, cB) -> [ dot / sqrt(|a|^2 |b|^2) (0 when either is all zeros), max |a - b|, max |a| ] over two
+#     float32 buffers of one length, a multiple of 4 and not 0; [] otherwise.
+#
+# HAND GRAPHS (scenes F1.3, F1.4, F1.6). The GGUF files of these scenes are written here, byte by byte, by F1Gguf below
+# (GGUF v3: the keys, the tensor records, zero bytes to 32, each tensor's data padded to 32), and trusted with
+# stzenginemodelexpect. Every value is a small integer or a value written out below, so every f32 step is exact, and
+# each output is worked out by hand at its scene. The parity numbers are doubles worked out in the Zig's order; the
+# remove-direction values and the digests were computed by an independent reference (Python, IEEE doubles rounded to f32
+# where the Zig rounds), never by a library under test.
+#
+# MODELS (scenes F1.1, F1.2, F1.5), only ones already on this machine (NEURAL-SPLIT-01, ruling 4), named by two
+# variables; a scene whose variable is not set says so and does not run (its assertions count as not run):
+#   STZ_NEURAL_OCR_MODELS = the folder of the PP-OCR graphs and their SHA256SUMS (on this machine, the models/ocr
+#     folder of the intelligence desk's tree); files
+#     ppocr_cls.gguf   536,480 bytes  e97b5b1cd558889cc9029c81a065131aa75f2d3783d0e4841d88ecb88aaf955a
+#     ppocr_det.gguf 9,833,504 bytes  d529164359a42058103ca877b94f4514a0f99a007717564666c0433b7882728e
+#     ppocr_rec.gguf 21,291,904 bytes 243acf5d162c9239d105b66050ff2116f9d84f4c4c81dc0e4db219cec2c25f02
+#     (the same three lines are in its SHA256SUMS, and in models/MODELS.md).
+#   STZ_NEURAL_OCR_PARITY = the folder of the parity fixtures, base/test/ocr/_data/parity (tracked at stzlib 9f08c4dec:
+#     onnxruntime's inputs and outputs, written once by tools/gen_ocr_parity.py); on this machine, that
+#     folder of the intelligence desk's tree; files and SHA-256:
+#     cls_in.bin  9318bf52be675ac6671f0f6635316bfbfa879f96bcd4e3af503c947e9e3d751b  cls_exp.bin 1f0f5fc6498f7d6601acbde782b44a04f07a8f2780fb45c261eedf9fcd346c28
+#     det_in.bin  94b43085a389c2ece4e2cfc784c9764673ba529efd502c9f54108b894cc8ed53  det_exp.bin 9c4a44bd98c0e8eb231a571aefa7ea82ce1a8c480f2e8f2d4af5bfa665b166f3
+#     rec_in.bin  c628e0cbb36f25f741eefb5496ef36815b26e58aa42302a617b13aa812bc573c  rec_exp.bin 05d5e60b20cd941491ab8e04ea5da91128c3c6ea664aa155773326e20e5c3ba5
+#   Owed: none. Every model a scene of this part needs is here.
+# The expected values of the PP-OCR scenes were read from the files themselves by an independent GGUF reader (Python,
+# from the format): the kinds, program lengths, constants and values (scene F1.1), the output sizes and shapes of
+# the fixtures (F1.2), and the cls tensors' values and digests (F1.5). The parity band is the Ring guard's
+# (ocr_model_parity_narrated.ring): cosine above 0.9999, the classifier's max |d| under 1e-3, the recogniser's under
+# 1e-2 with every CTC step's argmax agreeing -- and the detector held to the recogniser's 1e-2: the vendored ggml builds
+# a convolution's im2col in f16 since stzlib ee2663143 (ggml.c line 4825, the same file in the Zig library's build), so
+# the 1e-3 the Ring guard held on 2026-10-30 is no longer a property of the Zig column either.
+#
+# TEXTS ANSWERED WHOLE (scene F1.8): the error text of a 328-byte path is answered whole (the Zig keeps 256 bytes).
+#
+# THE LAW. Frozen with neural_guard.haro once part F1's scenes are written (stzlib-rust batch 6, 2026-12-03), before
+# any library runs under them; never edited to pass.
+#
+# RUN, from this folder (the part runs inside the neural guard):
+#   STZ_NEURAL_DLL=<library> STZ_NEURAL_OCR_MODELS=<folder> STZ_NEURAL_OCR_PARITY=<folder> haro neural_guard.haro
+#
+# ASSERTION COUNT: 122 -- 9 for the seam, 3 for the PP-OCR graphs' info, 22 for their parity with onnxruntime, 15 for
+# the hand graphs computed exactly, 20 for the refusals by sentence, 8 for the weights of a PP-OCR graph, 22 for the
+# weights instruments and the patch, 7 for f32compare, 2 for texts answered whole, 14 for the input rule.
+
+func PartF1Count
+	return 122
+end
+
+func PartF1
+	F1MakeWork()
+	Scene("F1.0 the seam: each of the 9 names answers", "f1", 0)
+	Scene("F1.1 the PP-OCR graphs on this machine: what each file is", "f1", 1)
+	Scene("F1.2 the PP-OCR graphs agree with onnxruntime on fixed inputs", "f1", 2)
+	Scene("F1.3 hand-made graphs, computed exactly", "f1", 3)
+	Scene("F1.4 refusals, each by its sentence", "f1", 4)
+	Scene("F1.5 the weights of a PP-OCR graph", "f1", 5)
+	Scene("F1.6 the weights instruments and the remove-direction patch", "f1", 6)
+	Scene("F1.7 f32compare", "f1", 7)
+	Scene("F1.8 texts answered whole", "f1", 8)
+	Scene("F1.9 the input rule", "f1", 9)
+	F1RemoveWork()
+end
+
+func SceneF1(nWhich)
+	if nWhich = 0
+		SceneF1Seam()
+	elseif nWhich = 1
+		SceneF1Info()
+	elseif nWhich = 2
+		SceneF1Parity()
+	elseif nWhich = 3
+		SceneF1Hand()
+	elseif nWhich = 4
+		SceneF1Refusals()
+	elseif nWhich = 5
+		SceneF1ClsWeights()
+	elseif nWhich = 6
+		SceneF1Weights()
+	elseif nWhich = 7
+		SceneF1Compare()
+	elseif nWhich = 8
+		SceneF1Whole()
+	else
+		SceneF1Input()
+	end
+end
+
+# ---- the helpers of part F1 -----------------------------------------------------------------------------------------------
+
+# the part's folder under the system's temp folder (a fresh one for every run, as the desk runs a guard)
+func F1Work
+	tTemp = SysGet("TEMP")
+	if tTemp = ""
+		tTemp = SysGet("TMPDIR")
+	end
+	if tTemp = ""
+		tTemp = "/tmp"
+	end
+	return tTemp + "/stzneural_f1"
+end
+
+func F1Path(tName)
+	return F1Work() + "/" + tName
+end
+
+# the two folders the header names (functions, since a name assigned inside a function is that function's own)
+func F1Models
+	return SysGet("STZ_NEURAL_OCR_MODELS")
+end
+
+func F1ParityDir
+	return SysGet("STZ_NEURAL_OCR_PARITY")
+end
+
+# every file the part can leave in its folder: the guard's and the library's
+func F1Files
+	return ["g1.gguf", "g2.gguf", "g3.gguf", "g4.gguf", "g5.gguf", "w1.gguf", "w1_out1.gguf", "w1_out2.gguf", "w1_out3.gguf",
+		"e1.gguf", "e2.gguf", "e3.gguf", "e4.gguf", "e5.gguf", "e6.gguf", "e7.gguf", "e8.gguf", "lost.gguf", "nokey.gguf",
+		"llama.gguf", "unrecorded.gguf", "mismatch.gguf", "junk.gguf", "x4.bin", "x5.bin", "x6.bin", "x9.bin", "x22.bin", "y4.bin",
+		"y47.bin", "y76.bin", "y2.bin", "y9.bin", "y8.bin", "g5a.bin", "g5b.bin", "g5c.bin", "y46.bin", "y3.bin", "abc.bin",
+		"g1_out.bin", "g2_out.bin", "g3_out.bin", "g4_out.bin", "g5_out.bin", "cls_out.bin", "det_out.bin", "rec_out.bin"]
+end
+
+func F1MakeWork
+	if not DirExists(F1Work())
+		MakeDir(F1Work())
+	end
+	F1RemoveWork()
+end
+
+func F1RemoveWork
+	vF = F1Files()
+	nN = Len(vF)
+	for k = 1 to nN
+		if FExists(F1Path(vF[k]))
+			Remove(F1Path(vF[k]))
+		end
+	end
+end
+
+# bytes as lowercase hex
+func F1Hex(tBytes)
+	tDigits = "0123456789abcdef"
+	tOut = ""
+	nN = Len(tBytes)
+	for i = 1 to nN
+		nB = Ascii(tBytes[i])
+		tOut = tOut + tDigits[Floor(nB / 16) + 1] + tDigits[(nB % 16) + 1]
+	end
+	return tOut
+end
+
+# hex as bytes
+func F1Unhex(tHex)
+	tOut = ""
+	nI = 1
+	nN = Len(tHex)
+	while nI < nN
+		tOut = tOut + Char(FromHex(tHex[nI] + tHex[nI + 1]))
+		nI = nI + 2
+	end
+	return tOut
+end
+
+# a whole number from 0 as nBytes little-endian bytes, in hex
+func F1LE(nValue, nBytes)
+	tDigits = "0123456789abcdef"
+	tOut = ""
+	nV = nValue
+	for k = 1 to nBytes
+		nB = nV % 256
+		nV = Floor(nV / 256)
+		tOut = tOut + tDigits[Floor(nB / 16) + 1] + tDigits[(nB % 16) + 1]
+	end
+	return tOut
+end
+
+# a GGUF string: its length as a u64, then its bytes, in hex
+func F1Str(tText)
+	return F1LE(Len(tText), 8) + F1Hex(tText)
+end
+
+# a size rounded up to the alignment, 32
+func F1Up(nBytes)
+	return Floor((nBytes + 31) / 32) * 32
+end
+
+# a GGUF v3 file: vKv holds [ key, "s", text ], [ key, "u", u32 ] or [ key, "a", [ texts ] ]; vTensors holds
+# [ name, [ ne0, ... ], ggml type, its data in hex ]. Keys, then tensor records, zero bytes to 32, each tensor's data
+# padded to 32 (the last one too).
+func F1Gguf(vKv, vTensors)
+	nT = Len(vTensors)
+	nK = Len(vKv)
+	tH = F1Hex("GGUF") + F1LE(3, 4) + F1LE(nT, 8) + F1LE(nK, 8)
+	for k = 1 to nK
+		vE = vKv[k]
+		tH = tH + F1Str(vE[1])
+		if vE[2] = "s"
+			tH = tH + F1LE(8, 4) + F1Str(vE[3])
+		elseif vE[2] = "u"
+			tH = tH + F1LE(4, 4) + F1LE(vE[3], 4)
+		else
+			vA = vE[3]
+			nA = Len(vA)
+			tH = tH + F1LE(9, 4) + F1LE(8, 4) + F1LE(nA, 8)
+			for j = 1 to nA
+				tH = tH + F1Str(vA[j])
+			end
+		end
+	end
+	nOff = 0
+	tData = ""
+	for k = 1 to nT
+		vT = vTensors[k]
+		vNe = vT[2]
+		nD = Len(vNe)
+		tH = tH + F1Str(vT[1]) + F1LE(nD, 4)
+		for j = 1 to nD
+			tH = tH + F1LE(vNe[j], 8)
+		end
+		tH = tH + F1LE(vT[3], 4) + F1LE(nOff, 8)
+		nBytes = Floor(Len(vT[4]) / 2)
+		nOff = nOff + F1Up(nBytes)
+		tData = tData + vT[4] + Copy("00", F1Up(nBytes) - nBytes)
+	end
+	nHead = Floor(Len(tH) / 2)
+	return F1Unhex(tH + Copy("00", F1Up(nHead) - nHead) + tData)
+end
+
+# the keys of a graph: its architecture, kind "probe", its output, its program, and vMore after them
+func F1Keys(tOutput, vProgram, vMore)
+	vKv = [["general.architecture", "s", "stz-ocr-graph"], ["stz.ocr.kind", "s", "probe"], ["stz.ocr.output", "s", tOutput],
+		["stz.ocr.program", "a", vProgram]]
+	nM = Len(vMore)
+	for k = 1 to nM
+		vKv + vMore[k]
+	end
+	return vKv
+end
+
+# a file written in the part's folder and its digest recorded for this process (part A0's stzenginemodelexpect)
+func F1Put(tName, tBytes)
+	tP = F1Path(tName)
+	Write(tP, tBytes)
+	stzenginemodelexpect(tP, stzenginemodeldigest(tP))
+	return tP
+end
+
+# a parity file's bytes in hex: "STZT", the rank, four dims, the values (in hex)
+func F1StztHex(nRank, vDims, tValues)
+	tH = F1Hex("STZT") + F1LE(nRank, 4)
+	for k = 1 to 4
+		tH = tH + F1LE(vDims[k], 8)
+	end
+	return tH + tValues
+end
+
+func F1Stzt(tName, nRank, vDims, tValues)
+	tP = F1Path(tName)
+	Write(tP, F1Unhex(F1StztHex(nRank, vDims, tValues)))
+	return tP
+end
+
+# a list's items as text, separated by spaces; a text that is no list is itself
+func F1Join(xL)
+	if not IsList(xL)
+		return "no list: " + String(xL)
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + " "
+		end
+		tOut = tOut + String(xL[k])
+	end
+	return tOut
+end
+
+# a parity answer without its milliseconds: n, max |d|, mean |d|, cosine, argmax agree; or why there is none
+func F1Par(xR)
+	if not IsList(xR)
+		return "no list: " + String(xR)
+	end
+	if Len(xR) != 6
+		return F1Why(xR)
+	end
+	return String(xR[1]) + " " + String(xR[2]) + " " + String(xR[3]) + " " + String(xR[4]) + " " + String(xR[6])
+end
+
+# why a call answered []: the error text; or what it answered
+func F1Why(xR)
+	if IsList(xR) and Len(xR) = 0
+		return stzengineneuralocrgrapherror()
+	end
+	return "answered: " + F1Join(xR)
+end
+
+# item n of a list, or "none"
+func F1At(xL, nN)
+	if IsList(xL) and Len(xL) >= nN
+		return xL[nN]
+	end
+	return "none"
+end
+
+func AboveF1(xN, fFloor)
+	if not IsNumber(xN)
+		return false
+	end
+	return Float(xN) > fFloor
+end
+
+func BelowF1(xN, fCeil)
+	if not IsNumber(xN)
+		return false
+	end
+	return Float(xN) < fCeil
+end
+
+# a file's bytes in hex, or "no file"
+func F1FileHex(tPath)
+	if not FExists(tPath)
+		return "no file"
+	end
+	return F1Hex(Read(tPath))
+end
+
+func F1FileLen(tPath)
+	if not FExists(tPath)
+		return -1
+	end
+	return Len(Read(tPath))
+end
+
+# "<folder>/<name>", or "" when the folder variable is not set
+func F1In(tFolder, tName)
+	if tFolder = ""
+		return ""
+	end
+	return tFolder + "/" + tName
+end
+
+# the hand graphs' f32 values, little-endian (IEEE 754 single precision)
+func F1F32(tWhich)
+	if tWhich = "1 2 3 4"
+		return "0000803f000000400000404000008040"
+	elseif tWhich = "-5 0 1 2"
+		return "0000a0c0000000000000803f00000040"
+	elseif tWhich = "0 2 4 6"
+		return "0000000000000040000080400000c040"
+	elseif tWhich = "0 2 4 7"
+		return "0000000000000040000080400000e040"
+	elseif tWhich = "0 2 7 6"
+		return "00000000000000400000e0400000c040"
+	elseif tWhich = "0"
+		return "00000000"
+	elseif tWhich = "1 -2 3 -4 5 -6"
+		return "0000803f000000c000004040000080c00000a0400000c0c0"
+	elseif tWhich = "11 13"
+		return "0000304100005041"
+	elseif tWhich = "1 0 0 1"
+		return "0000803f00000000000000000000803f"
+	elseif tWhich = "1 1 1 1 0 -1"
+		return "0000803f0000803f0000803f0000803f00000000000080bf"
+	elseif tWhich = "1 to 9"
+		return "0000803f0000004000004040000080400000a0400000c0400000e0400000004100001041"
+	elseif tWhich = "9"
+		return "00001041"
+	elseif tWhich = "1 2 3 6"
+		return "0000803f00000040000040400000c040"
+	elseif tWhich = "18 12 6 4 204 144 68 48"
+		return "00009041000040410000c0400000804000004c43000010430000884200004042"
+	elseif tWhich = "1 2"
+		return "0000803f00000040"
+	elseif tWhich = "3 4"
+		return "0000404000008040"
+	elseif tWhich = "4 6"
+		return "000080400000c040"
+	elseif tWhich = "1 2 3"
+		return "0000803f0000004000004040"
+	elseif tWhich = "3 4 0 1 0 0"
+		return "0000404000008040000000000000803f0000000000000000"
+	elseif tWhich = "1 3"
+		return "0000803f00004040"
+	elseif tWhich = "0 0"
+		return "0000000000000000"
+	elseif tWhich = "1 -2 3"
+		return "0000803f000000c000004040"
+	elseif tWhich = "0.5 -4"
+		return "0000003f000080c0"
+	elseif tWhich = "0.25 4"
+		return "0000803e00008040"
+	end
+	Raise("F1F32: no values named " + tWhich)
+end
+
+# ---- scene F1.0: the seam (9) -------------------------------------------------------------------------------------------
+# Each name in its own try. A model that does not exist answers [] (or ""): its digest cannot be read.
+
+func SceneF1Seam
+	tNo = F1Path("absent.gguf")
+	xA = "raised"
+	try
+		xA = IsString(stzengineneuralocrgrapherror())
+	catch tErr
+		xA = "raised: " + tErr
+	end
+	Chk("ocrgrapherror() answers a text", xA, true)
+	xA = "raised"
+	try
+		xA = Len(stzengineneuralocrgraphinfo(tNo))
+	catch tErr
+		xA = "raised: " + tErr
+	end
+	Chk("ocrgraphinfo(absent) = []", xA, 0)
+	xA = "raised"
+	try
+		xA = Len(stzengineneuralocrgraphparity(tNo, tNo, tNo, "", 1))
+	catch tErr
+		xA = "raised: " + tErr
+	end
+	Chk("ocrgraphparity(absent, ...) = []", xA, 0)
+	xA = "raised"
+	try
+		xA = Len(stzengineneuraltensornames(tNo))
+	catch tErr
+		xA = "raised: " + tErr
+	end
+	Chk("tensornames(absent) = []", xA, 0)
+	xA = "raised"
+	try
+		xA = Len(stzengineneuraltensorinfo(tNo, "c0"))
+	catch tErr
+		xA = "raised: " + tErr
+	end
+	Chk("tensorinfo(absent, c0) = []", xA, 0)
+	xA = "raised"
+	try
+		xA = Len(stzengineneuraltensorslice(tNo, "c0", 0, 1))
+	catch tErr
+		xA = "raised: " + tErr
+	end
+	Chk("tensorslice(absent, c0, 0, 1) = []", xA, 0)
+	xA = "raised"
+	try
+		xA = stzengineneuraltensordigest(tNo, "c0")
+	catch tErr
+		xA = "raised: " + tErr
+	end
+	Chk("tensordigest(absent, c0) = empty", xA, "")
+	xA = "raised"
+	try
+		xA = Len(stzengineneuralpatchremovedirection(tNo, F1Path("w1_out3.gguf"), "c0", 0, 1, "1"))
+	catch tErr
+		xA = "raised: " + tErr
+	end
+	Chk("patchremovedirection(absent, ...) = []", xA, 0)
+	xA = "raised"
+	try
+		xA = Len(stzengineneuralf32compare("", ""))
+	catch tErr
+		xA = "raised: " + tErr
+	end
+	Chk("f32compare(empty, empty) = []", xA, 0)
+end
+
+# ---- scene F1.1: the PP-OCR graphs' info (3) ---------------------------------------------------------------------------
+# [ kind, program lines, c<N> tensors, their values ], read from each file by an independent GGUF reader.
+
+func SceneF1Info
+	if F1Models() = ""
+		? "  NOT RUN: STZ_NEURAL_OCR_MODELS is not set (the folder of ppocr_cls.gguf, ppocr_det.gguf, ppocr_rec.gguf)"
+		return
+	end
+	Chk("ocrgraphinfo(ppocr_cls) = cls 277 143 129356", F1Join(stzengineneuralocrgraphinfo(F1In(F1Models(), "ppocr_cls.gguf"))), "cls 277 143 129356")
+	Chk("ocrgraphinfo(ppocr_det) = det 281 161 2453352", F1Join(stzengineneuralocrgraphinfo(F1In(F1Models(), "ppocr_det.gguf"))), "det 281 161 2453352")
+	Chk("ocrgraphinfo(ppocr_rec) = rec 285 145 5266910", F1Join(stzengineneuralocrgraphinfo(F1In(F1Models(), "ppocr_rec.gguf"))), "rec 285 145 5266910")
+end
+
+# ---- scene F1.2: parity with onnxruntime (22) ----------------------------------------------------------------------------
+# The output sizes, by the fixtures' own sizes: cls 48 bytes = 40 + 4 x 2, det 196,648 = 40 + 4 x 49,152, rec 1,197,480 =
+# 40 + 4 x 299,360. The output file's 40-byte header is the expected file's: the model's output rank and its shape in
+# ONNX order (cls rank 2 [1,2,1,1], det rank 4 [1,1,192,256], rec rank 3 [1,16,18710,1]).
+
+func SceneF1Parity
+	if F1Models() = "" or F1ParityDir() = ""
+		? "  NOT RUN: STZ_NEURAL_OCR_MODELS or STZ_NEURAL_OCR_PARITY is not set"
+		return
+	end
+	F1ParityOf("cls", 2, 0.001f)
+	F1ParityOf("det", 49152, 0.01f)
+	F1ParityOf("rec", 299360, 0.01f)
+end
+
+func F1ParityOf(tKind, nN, fBand)
+	tModel = F1In(F1Models(), "ppocr_" + tKind + ".gguf")
+	tIn = F1In(F1ParityDir(), tKind + "_in.bin")
+	tExp = F1In(F1ParityDir(), tKind + "_exp.bin")
+	tOut = F1Path(tKind + "_out.bin")
+	xR = stzengineneuralocrgraphparity(tModel, tIn, tExp, tOut, 4)
+	tSix = "six numbers"
+	if not (IsList(xR) and Len(xR) = 6)
+		tSix = F1Why(xR)
+	end
+	Chk(tKind + ": the engine ran it, six numbers", tSix, "six numbers")
+	Chk(tKind + ": n = " + String(nN), F1At(xR, 1), nN)
+	Chk(tKind + ": cosine with onnxruntime above 0.9999", AboveF1(F1At(xR, 4), 0.9999f), true)
+	Chk(tKind + ": max |d| under " + String(fBand), BelowF1(F1At(xR, 2), fBand), true)
+	if tKind = "rec"
+		Chk("rec: the argmax of every CTC step agrees", F1At(xR, 6), 1)
+	end
+	tGot = "no file"
+	if FExists(tOut)
+		tGot = F1Hex(Left(Read(tOut), 40))
+	end
+	Chk(tKind + ": the output file's header is the expected one's", tGot, F1Hex(Left(Read(tExp), 40)))
+	Chk(tKind + ": the output file holds 40 + 4 x " + String(nN) + " bytes", F1FileLen(tOut), 40 + 4 * nN)
+	xC = "no file"
+	if FExists(tOut)
+		xC = F1At(stzengineneuralf32compare(Right(Read(tOut), 4 * nN), Right(Read(tExp), 4 * nN)), 1)
+	end
+	Chk(tKind + ": f32compare of the two files' values: cosine above 0.9999", AboveF1(xC, 0.9999f), true)
+end
+
+# ---- scene F1.3: hand graphs, computed exactly (15) -----------------------------------------------------------------------
+# G1: c0 = [1,2,3,4]; a = x + c0, b = relu(a). x [-5,0,1,2] -> a [-4,2,4,6] -> b [0,2,4,6]. Against itself: n 4, max and
+#   mean |d| 0, cosine 56 / (sqrt 56 * sqrt 56) = 1 in doubles, the one row's argmax 3 = 3: "4 0 0 1 1". Against
+#   [0,2,4,7]: max 1, mean 0.25, cosine 70 / (sqrt 56 * sqrt 69) = 0.9974086507360697, argmax 3 = 3. Against [0,2,7,6]:
+#   max 3, mean 0.75, cosine 64 / (sqrt 56 * sqrt 89) = 0.9632075894391251, argmax 3 against 2: 0.
+# G2: x is ONNX [1,1,2,3] = rows [1,-2,3] [-4,5,-6]; abs; sb s=2 b=1 -> [3,5,7] [9,11,13]; permute 0,1,3,2 -> rows
+#   [3,9] [5,11] [7,13]; concat with itself on ggml dim 1 -> six rows; reshape to ONNX [1,1,4,3] -> rows [3,9,5]
+#   [11,7,13] [3,9,5] [11,7,13]; slice ggml dim 1 from 1, 2 rows -> [11,7,13] [3,9,5]; max pool 2x2 stride 1 ->
+#   [max(11,7,3,9), max(7,13,9,5)] = [11,13]. Cosine 290 / (sqrt 290 * sqrt 290) = 0.9999999999999998 in doubles.
+# G3: x = ONNX [1,1,3,3] of 1..9; conv with the 2x2 kernel [1,0 / 0,1] (a cross-correlation): x(i,j) + x(i+1,j+1) ->
+#   [6,8 / 12,14]; pad after dims 0 and 1 by 1 -> [6,8,0 / 12,14,0 / 0,0,0]; linear with rows [1,1,1] and [1,0,-1] ->
+#   [14,6 / 26,12 / 0,0]; clamp 1..20 -> [14,6 / 20,12 / 1,1]; gap (the mean of the 6) -> 54 / 6 = 9. Output rank 2:
+#   the file's dims [1,1,1,1], its rank 2. Cosine 81 / (9 x 9) = 1; one value per row: argmax 1.
+# G4: x = [1,2 / 3,4]; up x2 (nearest) -> [1,1,2,2 / 1,1,2,2 / 3,3,4,4 / 3,3,4,4]; every second column from 1 ->
+#   [1,2 / 1,2 / 3,4 / 3,4]; every second row from 0 -> c = [1,2 / 3,4]; sqr -> [1,4,9,16]; x c -> [1,8,27,64]; - c ->
+#   f = [0,6 / 24,60]; matmul f @ c = [0+18, 0+24 / 24+180, 48+240] = [18,24 / 204,288]; repeat to ggml [4,2] ->
+#   [18,24,18,24 / 204,288,204,288]; div by c0 = [1,2,3,6] -> [18,12,6,4 / 204,144,68,48]. |o|^2 = 107,268: cosine
+#   1.0000000000000002 in doubles.
+# G5: inputs x and x1 of ONNX [1,1,1,2] (stz.graph.inputs), y = x + x1: [1,2] + [3,4] = [4,6]; cosine 52 / (sqrt 52 *
+#   sqrt 52) = 1.0000000000000002 in doubles. One file for two inputs, or an input of 3 values: refused by sentence.
+
+func SceneF1Hand
+	tX4 = F1Stzt("x4.bin", 4, [1, 1, 1, 4], F1F32("-5 0 1 2"))
+	tY4 = F1Stzt("y4.bin", 4, [1, 1, 1, 4], F1F32("0 2 4 6"))
+	tG1 = F1Put("g1.gguf", F1Gguf(F1Keys("b", ["a=add(x,c0;r=4)", "b=relu(a;r=4)"], []), [["c0", [4], 0, F1F32("1 2 3 4")]]))
+	Chk("G1: ocrgraphinfo = probe 2 1 4", F1Join(stzengineneuralocrgraphinfo(tG1)), "probe 2 1 4")
+	Chk("G1: relu(x + c0) against [0,2,4,6] = 4 0 0 1 1", F1Par(stzengineneuralocrgraphparity(tG1, tX4, tY4, F1Path("g1_out.bin"), 2)), "4 0 0 1 1")
+	Chk("G1: the output file, rank 4, dims [1,1,1,4], [0,2,4,6]", F1FileHex(F1Path("g1_out.bin")), F1StztHex(4, [1, 1, 1, 4], F1F32("0 2 4 6")))
+	tY47 = F1Stzt("y47.bin", 4, [1, 1, 1, 4], F1F32("0 2 4 7"))
+	Chk("G1 against [0,2,4,7] = 4 1 0.25 0.9974086507360697 1", F1Par(stzengineneuralocrgraphparity(tG1, tX4, tY47, "", 2)), "4 1 0.25 0.9974086507360697 1")
+	tY76 = F1Stzt("y76.bin", 4, [1, 1, 1, 4], F1F32("0 2 7 6"))
+	Chk("G1 against [0,2,7,6] = 4 3 0.75 0.9632075894391251 0", F1Par(stzengineneuralocrgraphparity(tG1, tX4, tY76, "", 2)), "4 3 0.75 0.9632075894391251 0")
+
+	vP2 = ["a=abs(x;r=4)", "b=sb(a;s=2;b=1;r=4)", "c=permute(b;p=0,1,3,2;r=4)", "d=concat(c,c;d=1;r=4)", "e=reshape(d;d=1,1,4,3;r=4)",
+		"f=slice(e;d=1;o=1;n=2;r=4)", "g=pool(f;kind=max;k=2,2;s=1,1;r=4)"]
+	tG2 = F1Put("g2.gguf", F1Gguf(F1Keys("g", vP2, []), [["c9", [1], 0, F1F32("0")]]))
+	tX6 = F1Stzt("x6.bin", 4, [1, 1, 2, 3], F1F32("1 -2 3 -4 5 -6"))
+	tY2 = F1Stzt("y2.bin", 4, [1, 1, 1, 2], F1F32("11 13"))
+	Chk("G2: abs, sb, permute, concat, reshape, slice, max pool = [11,13]", F1Par(stzengineneuralocrgraphparity(tG2, tX6, tY2, F1Path("g2_out.bin"), 2)), "2 0 0 0.9999999999999998 1")
+	Chk("G2: the output file, dims [1,1,1,2]", F1FileHex(F1Path("g2_out.bin")), F1StztHex(4, [1, 1, 1, 2], F1F32("11 13")))
+
+	vP3 = ["a=conv(x,c0;s=1,1;p=0,0;dw=0;r=4)", "b=pad(a;q=0,1,0,1,0,0,0,0;r=4)", "c=linear(b,c1;r=4)", "d=clamp(c;lo=1;hi=20;r=4)", "e=gap(d;r=4)"]
+	vT3 = [["c0", [2, 2, 1, 1], 0, F1F32("1 0 0 1")], ["c1", [3, 2], 0, F1F32("1 1 1 1 0 -1")]]
+	tG3 = F1Put("g3.gguf", F1Gguf(F1Keys("e", vP3, [["stz.ocr.output_rank", "u", 2]]), vT3))
+	tX9 = F1Stzt("x9.bin", 4, [1, 1, 3, 3], F1F32("1 to 9"))
+	tY9 = F1Stzt("y9.bin", 2, [1, 1, 1, 1], F1F32("9"))
+	Chk("G3: conv, pad, linear, clamp, gap = [9]", F1Par(stzengineneuralocrgraphparity(tG3, tX9, tY9, F1Path("g3_out.bin"), 2)), "1 0 0 1 1")
+	Chk("G3: the output file, rank 2, dims [1,1,1,1]", F1FileHex(F1Path("g3_out.bin")), F1StztHex(2, [1, 1, 1, 1], F1F32("9")))
+
+	vP4 = ["a=up(x;f=2;r=4)", "b=step2(a;a=0;o=1;r=4)", "c=step2(b;a=1;o=0;r=4)", "d=sqr(c;r=4)", "e=mul(d,c;r=4)", "f=sub(e,c;r=4)",
+		"g=matmul(f,c;r=4)", "h=repeat(g;q=4,2,1,1;r=4)", "i=div(h,c0;r=4)"]
+	tG4 = F1Put("g4.gguf", F1Gguf(F1Keys("i", vP4, []), [["c0", [4], 0, F1F32("1 2 3 6")]]))
+	tX2 = F1Stzt("x22.bin", 4, [1, 1, 2, 2], F1F32("1 2 3 4"))
+	tY8 = F1Stzt("y8.bin", 4, [1, 1, 2, 4], F1F32("18 12 6 4 204 144 68 48"))
+	Chk("G4: up, step2 twice, sqr, mul, sub, matmul, repeat, div", F1Par(stzengineneuralocrgraphparity(tG4, tX2, tY8, F1Path("g4_out.bin"), 2)), "8 0 0 1.0000000000000002 1")
+	Chk("G4: the output file, dims [1,1,2,4]", F1FileHex(F1Path("g4_out.bin")), F1StztHex(4, [1, 1, 2, 4], F1F32("18 12 6 4 204 144 68 48")))
+
+	vIn5 = [["stz.graph.inputs", "a", ["x:4:a:1,1,1,2", "x1:4:b:1,1,1,2"]]]
+	tG5 = F1Put("g5.gguf", F1Gguf(F1Keys("y", ["y=add(x,x1;r=4)"], vIn5), [["c9", [1], 0, F1F32("0")]]))
+	tA = F1Stzt("g5a.bin", 4, [1, 1, 1, 2], F1F32("1 2"))
+	tB = F1Stzt("g5b.bin", 4, [1, 1, 1, 2], F1F32("3 4"))
+	tC = F1Stzt("g5c.bin", 4, [1, 1, 1, 3], F1F32("1 2 3"))
+	tY46 = F1Stzt("y46.bin", 4, [1, 1, 1, 2], F1F32("4 6"))
+	Chk("G5: two inputs of fixed dims, x + x1 = [4,6]", F1Par(stzengineneuralocrgraphparity(tG5, tA + ";" + tB, tY46, F1Path("g5_out.bin"), 2)), "2 0 0 1.0000000000000002 1")
+	Chk("G5: the output file, dims [1,1,1,2]", F1FileHex(F1Path("g5_out.bin")), F1StztHex(4, [1, 1, 1, 2], F1F32("4 6")))
+	Chk("G5 given one input: refused by sentence", F1Why(stzengineneuralocrgraphparity(tG5, tA, tY46, "", 2)), "the graph takes 2 inputs, 1 were given")
+	Chk("G5 given an input of 3 values: refused by sentence", F1Why(stzengineneuralocrgraphparity(tG5, tA + ";" + tC, tY46, "", 2)), "input x1 wants 2 values, 3 were given")
+end
+
+# ---- scene F1.4: refusals by sentence (20) -------------------------------------------------------------------------------
+# Each program below reads x = [-5,0,1,2] (ONNX [1,1,1,4]) with the constant c0 = [1,2,3] (ggml [3]).
+
+func F1Refused(tName, tLine)
+	tG = F1Put(tName, F1Gguf(F1Keys("y", [tLine], []), [["c0", [3], 0, F1F32("1 2 3")]]))
+	return F1Why(stzengineneuralocrgraphparity(tG, F1Path("x4.bin"), F1Path("y4.bin"), "", 2))
+end
+
+func SceneF1Refusals
+	F1Stzt("x4.bin", 4, [1, 1, 1, 4], F1F32("-5 0 1 2"))
+	F1Stzt("y4.bin", 4, [1, 1, 1, 4], F1F32("0 2 4 6"))
+	Chk("an op the runner does not know", F1Refused("e1.gguf", "y=frob(x;r=4)"), "op frob is not one the runner knows")
+	Chk("a name read before it is made", F1Refused("e2.gguf", "y=add(x,q;r=4)"), "program reads q before it is produced")
+	Chk("an add whose operand does not broadcast (4 is no multiple of 3)", F1Refused("e3.gguf", "y=add(x,c0;r=4)"), "graph: add: c0 does not broadcast to x")
+	Chk("a line with no '=': line failed (BadLine)", F1Refused("e4.gguf", "y relu(x)"), "line failed (BadLine): y relu(x)")
+	tBig = "y=pool(x;kind=max;k=99999999999999999999,1;s=1,1;r=4)"
+	Chk("a size past i64: line failed (Overflow)", F1Refused("e5.gguf", tBig), "line failed (Overflow): " + tBig)
+	Chk("a window of 0", F1Refused("e6.gguf", "y=pool(x;kind=max;k=0,1;s=1,1;r=4)"), "graph: attribute k[0] = 0 is outside 1..65536")
+	Chk("a rank-5 reshape whose outer axis is 2", F1Refused("e7.gguf", "y=reshape(x;d=2,1,1,1,2;r=4)"), "a rank-5 reshape whose outer axis is 2, not 1: ggml has four dimensions")
+	Chk("a rank of 9", F1Refused("e8.gguf", "y=relu(x;r=9)"), "graph: rank 9")
+	tLost = F1Put("lost.gguf", F1Gguf(F1Keys("zz", ["y=relu(x;r=4)"], []), [["c9", [1], 0, F1F32("0")]]))
+	Chk("an output no line makes", F1Why(stzengineneuralocrgraphparity(tLost, F1Path("x4.bin"), F1Path("y4.bin"), "", 2)), "the output zz was not produced")
+	tNoKey = F1Put("nokey.gguf", F1Gguf([["general.name", "s", "x"]], [["c9", [1], 0, F1F32("0")]]))
+	Chk("no architecture: parity answers the failure's name", F1Join(stzengineneuralocrgraphparity(tNoKey, F1Path("x4.bin"), F1Path("y4.bin"), "", 2)), "MissingKey")
+	Chk("  and the error text is empty (cleared, and no sentence)", stzengineneuralocrgrapherror(), "")
+	tLlama = F1Put("llama.gguf", F1Gguf([["general.architecture", "s", "llama"]], [["c9", [1], 0, F1F32("0")]]))
+	Chk("another architecture", F1Why(stzengineneuralocrgraphinfo(tLlama)), "the GGUF is a llama, not an stz-ocr-graph")
+	tAbsent = F1Path("absent.gguf")
+	Chk("a file that does not exist", F1Why(stzengineneuralocrgraphinfo(tAbsent)), "the file could not be read: " + tAbsent)
+	tUn = F1Path("unrecorded.gguf")
+	Write(tUn, F1Gguf(F1Keys("y", ["y=relu(x;r=4)"], []), [["c9", [1], 0, F1F32("0")]]))
+	Chk("a file whose digest nobody recorded", F1Why(stzengineneuralocrgraphinfo(tUn)),
+		"the model " + tUn + " has no recorded sha256 (no SHA256SUMS line beside it, no StzExpectModelDigest): refused before parsing")
+	tMis = F1Path("mismatch.gguf")
+	Write(tMis, F1Gguf(F1Keys("y", ["y=relu(x;r=4)"], []), [["c9", [1], 0, F1F32("0")]]))
+	stzenginemodelexpect(tMis, Copy("0", 64))
+	Chk("a file whose digest differs from the recorded one", F1Why(stzengineneuralocrgraphinfo(tMis)),
+		"the model " + tMis + " is not the recorded file: its sha256 differs from the one recorded for it (SHA256SUMS beside it)")
+	tJunk = F1Put("junk.gguf", "abc")
+	Chk("a file ggml cannot read as GGUF", F1Why(stzengineneuralocrgraphinfo(tJunk)), "the file could not be read as GGUF: " + tJunk)
+	tG1 = F1Put("g1.gguf", F1Gguf(F1Keys("b", ["a=add(x,c0;r=4)", "b=relu(a;r=4)"], []), [["c0", [4], 0, F1F32("1 2 3 4")]]))
+	tX5 = F1Stzt("x5.bin", 4, [1, 1, 1, 5], F1F32("-5 0 1 2"))
+	Chk("dims of 5 values over 4 values: the failure's name", F1Join(stzengineneuralocrgraphparity(tG1, tX5, F1Path("y4.bin"), "", 2)), "InputSizeMismatch")
+	Write(F1Path("abc.bin"), "abc")
+	Chk("an expected file that is no STZT: the failure's name", F1Join(stzengineneuralocrgraphparity(tG1, F1Path("x4.bin"), F1Path("abc.bin"), "", 2)), "NotTensorFile")
+	Chk("an expected file that does not exist: the failure's name", F1Join(stzengineneuralocrgraphparity(tG1, F1Path("x4.bin"), F1Path("none.bin"), "", 2)), "FileNotFound")
+	tY3 = F1Stzt("y3.bin", 4, [1, 1, 1, 3], F1F32("1 2 3"))
+	Chk("an expected file of 3 values", F1Why(stzengineneuralocrgraphparity(tG1, F1Path("x4.bin"), tY3, "", 2)), "the output has 4 values, the expected 3")
+end
+
+# ---- scene F1.5: the weights of ppocr_cls (8) ----------------------------------------------------------------------------
+# Read from the file by an independent GGUF reader: 143 tensors c0 .. c142; c0 is ne [3,3,3,8] (rank 4), f32, 216 values
+# beginning -0.037830691784620285 -0.16586682200431824 -0.0670742616057396 (each an f32, written as the double it is);
+# c1 holds 8 values ending 1.2386932373046875 0.787243664264679; the SHA-256 of their bytes below.
+
+func SceneF1ClsWeights
+	if F1Models() = ""
+		? "  NOT RUN: STZ_NEURAL_OCR_MODELS is not set"
+		return
+	end
+	tCls = F1In(F1Models(), "ppocr_cls.gguf")
+	vN = stzengineneuraltensornames(tCls)
+	Chk("tensornames(ppocr_cls): 143 names", Len(vN), 143)
+	Chk("  the first c0", F1At(vN, 1), "c0")
+	Chk("  the last c142", F1At(vN, 143), "c142")
+	Chk("tensorinfo(c0) = 4 3 3 3 8 0 216", F1Join(stzengineneuraltensorinfo(tCls, "c0")), "4 3 3 3 8 0 216")
+	Chk("tensorslice(c0, 0, 3)", F1Join(stzengineneuraltensorslice(tCls, "c0", 0, 3)), "-0.037830691784620285 -0.16586682200431824 -0.0670742616057396")
+	Chk("tensorslice(c1, 6, 5): the 2 values left", F1Join(stzengineneuraltensorslice(tCls, "c1", 6, 5)), "1.2386932373046875 0.787243664264679")
+	Chk("tensordigest(c0)", stzengineneuraltensordigest(tCls, "c0"), "975a0933f4b9d3e6c1aee9fd4e743ac2050094b4a0f4182d3da08ff9e33e3165")
+	Chk("tensordigest(c1)", stzengineneuraltensordigest(tCls, "c1"), "46ccdb52ab62315bbc61272c691149f7bc32544340ad2db7ad51ebbffb57f246")
+end
+
+# ---- scene F1.6: the weights instruments and the patch (22) ---------------------------------------------------------------
+# W1: c0 f32 ne [3,2] = columns [3,4,0] and [1,0,0]; c1 f32 [1,2,3,4]; c2 f16 [1,-2] (bytes 00 3c 00 c0). Digests of the
+# tensors' bytes: c0 a0e96c08...3449, c1 ad73b9ac...32b1, c2 0c82e200...9458.
+# Patch 1: columns 0..1 of c0 along d = [1,1,0]: dd = 2; column 0: wd = 7, k = 3.5, w = [3-3.5, 4-3.5, 0] = [-0.5,0.5,0];
+#   column 1: wd = 1, k = 0.5, w = [0.5,-0.5,0]: [6, 2, 3.5, 3.5 + 0.5 = 4]; c0's new bytes digest 720c4e5a...c764, c1
+#   unchanged.
+# Patch 2: column 1 of c0 along d = [0.5,0.25,0]: dd = 0.3125; wd = 0.5; wd/dd = 1.6 (a double), k = f32(1.6) =
+#   1.600000023841858; w = [1 - f32(0.8000000119), 0 - f32(0.4000000059604645), 0] = [0.19999998807907104,
+#   -0.4000000059604645, 0]: [3, 1, 1.600000023841858, 1.6]; c0's bytes digest 17c81b5a...b248.
+
+func F1WWhy(xR)
+	if IsList(xR) and Len(xR) = 0
+		return stzengineneuralocrgrapherror()
+	end
+	return "answered: " + F1Join(xR)
+end
+
+func SceneF1Weights
+	vT = [["c0", [3, 2], 0, F1F32("3 4 0 1 0 0")], ["c1", [4], 0, F1F32("1 2 3 4")], ["c2", [2], 1, "003c00c0"]]
+	tW = F1Put("w1.gguf", F1Gguf(F1Keys("y", ["y=relu(x;r=4)"], []), vT))
+	Chk("tensornames(W1) = c0 c1 c2", F1Join(stzengineneuraltensornames(tW)), "c0 c1 c2")
+	Chk("tensorinfo(c0) = 2 3 2 1 1 0 6", F1Join(stzengineneuraltensorinfo(tW, "c0")), "2 3 2 1 1 0 6")
+	Chk("tensorinfo(c2) = 1 2 1 1 1 1 2 (f16)", F1Join(stzengineneuraltensorinfo(tW, "c2")), "1 2 1 1 1 1 2")
+	Chk("tensorslice(c0, 4, 10) = the 2 values left", F1Join(stzengineneuraltensorslice(tW, "c0", 4, 10)), "0 0")
+	stzengineneuralocrgraphinfo(tW)
+	Chk("tensorslice(c0, 6, 1): past the end", F1WWhy(stzengineneuraltensorslice(tW, "c0", 6, 1)), "weights: OutOfRange")
+	Chk("tensorslice(c2, 0, 1): no F32", F1WWhy(stzengineneuraltensorslice(tW, "c2", 0, 1)), "weights: c2 is not F32 (type 1)")
+	Chk("tensordigest(c0)", stzengineneuraltensordigest(tW, "c0"), "a0e96c08341f356640877a644285906421bcbd8d59efa68203cc0698ba123449")
+	Chk("tensordigest(c2), an f16 tensor's 4 bytes", stzengineneuraltensordigest(tW, "c2"), "0c82e2008d4b1c37a2604f1dee0db584daf39b6ab140aaa834d3eac1df0b9458")
+	tD = stzengineneuraltensordigest(tW, "nope")
+	Chk("tensordigest(nope) = empty, and why", tD + "|" + stzengineneuralocrgrapherror(), "|weights: no tensor named nope")
+	tO1 = F1Path("w1_out1.gguf")
+	Chk("patch 1: c0 columns 0..1 along [1,1,0]", F1Join(stzengineneuralpatchremovedirection(tW, tO1, "c0", 0, 2, "1 1 0")), "6 2 3.5 4")
+	Chk("  the patched c0", F1Join(stzengineneuraltensorslice(tO1, "c0", 0, 6)), "-0.5 0.5 0 0.5 -0.5 0")
+	Chk("  its digest", stzengineneuraltensordigest(tO1, "c0"), "720c4e5a325e46b4c1595e0f57f30ba1e6cc4441b20fc523ff90c85e444ec764")
+	Chk("  c1 untouched, byte for byte", stzengineneuraltensordigest(tO1, "c1"), "ad73b9acd6e4a74b2f5bb5386658ce3bb146cd040a1867646ab3b973fb6632b1")
+	tO2 = F1Path("w1_out2.gguf")
+	Chk("patch 2: c0 column 1 along [0.5,0.25,0]", F1Join(stzengineneuralpatchremovedirection(tW, tO2, "c0", 1, 1, " 0.5" + Char(9) + "0.25 0 ")), "3 1 1.600000023841858 1.6")
+	Chk("  the patched c0", F1Join(stzengineneuraltensorslice(tO2, "c0", 0, 6)), "3 4 0 0.19999998807907104 -0.4000000059604645 0")
+	Chk("  its digest", stzengineneuraltensordigest(tO2, "c0"), "17c81b5a0d3f78c1e6078397ad9407ce5591e42b6232aaa0f29987cffc19b248")
+	tO3 = F1Path("w1_out3.gguf")
+	Chk("a direction that is no list of numbers", F1WWhy(stzengineneuralpatchremovedirection(tW, tO3, "c0", 0, 1, "1 x 0")), "weights: the direction is not a list of numbers")
+	Chk("a direction of 2 values", F1WWhy(stzengineneuralpatchremovedirection(tW, tO3, "c0", 0, 1, "1 1")), "weights: the direction has 2 values, the tensor's columns have 3")
+	Chk("columns past the tensor's 2", F1WWhy(stzengineneuralpatchremovedirection(tW, tO3, "c0", 1, 2, "1 0 0")), "weights: columns 1..3 are outside the tensor's 2")
+	stzengineneuralocrgraphinfo(tW)
+	Chk("a direction of zeros", F1WWhy(stzengineneuralpatchremovedirection(tW, tO3, "c0", 0, 1, "0 0 0")), "weights: ZeroDirection")
+	Chk("an f16 tensor", F1WWhy(stzengineneuralpatchremovedirection(tW, tO3, "c2", 0, 1, "1 0")), "weights: c2 is not F32")
+	Chk("a tensor the file does not hold", F1WWhy(stzengineneuralpatchremovedirection(tW, tO3, "c9", 0, 1, "1")), "weights: no tensor named c9")
+end
+
+# ---- scene F1.7: f32compare (7) ------------------------------------------------------------------------------------------
+# [1,2] / [1,3]: dot 7, |a|^2 5, |b|^2 10: 7 / sqrt 50 = 0.9899494936611665, max |d| 1, max |a| 2. [0,0] / [1,2]: cosine 0
+# (|a| is 0), max |d| 2, max |a| 0. [1,-2,3] with itself: 14 / sqrt 196 = 1, 0, 3. [0.5,-4] / [0.25,4]: dot -15.875,
+# |a|^2 16.25, |b|^2 16.0625: -15.875 / sqrt 261.015625 = -0.9826084192582143, max |d| 8, max |a| 4.
+
+func SceneF1Compare
+	Chk("[1,2] / [1,3]", F1Join(stzengineneuralf32compare(F1Unhex(F1F32("1 2")), F1Unhex(F1F32("1 3")))), "0.9899494936611665 1 2")
+	Chk("[0,0] / [1,2]", F1Join(stzengineneuralf32compare(F1Unhex(F1F32("0 0")), F1Unhex(F1F32("1 2")))), "0 2 0")
+	Chk("[1,-2,3] / itself", F1Join(stzengineneuralf32compare(F1Unhex(F1F32("1 -2 3")), F1Unhex(F1F32("1 -2 3")))), "1 0 3")
+	Chk("[0.5,-4] / [0.25,4]", F1Join(stzengineneuralf32compare(F1Unhex(F1F32("0.5 -4")), F1Unhex(F1F32("0.25 4")))), "-0.9826084192582143 8 4")
+	Chk("two lengths = []", Len(stzengineneuralf32compare(F1Unhex(F1F32("1 2")), F1Unhex(F1F32("1 -2 3")))), 0)
+	Chk("3 bytes each = []", Len(stzengineneuralf32compare("abc", "abd")), 0)
+	Chk("empty = []", Len(stzengineneuralf32compare("", "")), 0)
+end
+
+# ---- scene F1.8: texts answered whole (2) --------------------------------------------------------------------------------
+# A divergence from the Zig column, which keeps 256 bytes of the error text: "the file could not be read: " is 28
+# bytes, and the path is the folder, "/", 300 a's and ".gguf".
+
+func SceneF1Whole
+	tLong = F1Path(Copy("a", 300) + ".gguf")
+	stzengineneuralocrgraphinfo(tLong)
+	tE = stzengineneuralocrgrapherror()
+	Chk("the error text of a long path: 28 + its length", Len(tE), 28 + Len(tLong))
+	Chk("  ending with the path's end", Right(tE, 12), Right(tLong, 12))
+end
+
+# ---- scene F1.9: the input rule (14) -------------------------------------------------------------------------------------
+
+func SceneF1Input
+	ChkRefused("ocrgraphinfo(5): a number is no path", "f1", "infonumber")
+	ChkRefused("ocrgraphinfo with two arguments", "f1", "infoextra")
+	ChkRefused("ocrgraphparity with four arguments", "f1", "paritymissing")
+	ChkRefused("ocrgraphparity(..., 1.5f): threads are a whole number", "f1", "parityfraction")
+	ChkRefused("ocrgraphparity(..., 513): past ggml's 512 threads", "f1", "paritythreads")
+	ChkRefused("ocrgrapherror(1): one argument too many", "f1", "errorextra")
+	ChkRefused("tensornames(1): a number is no path", "f1", "namesnumber")
+	ChkRefused("tensorslice(m, c0, -1, 1): a start below 0", "f1", "slicenegative")
+	ChkRefused("tensorslice(m, c0, 0, 2.5f): a count is a whole number", "f1", "slicefraction")
+	ChkRefused("tensordigest([1], c0): a list is no path", "f1", "digestlist")
+	ChkRefused("patchremovedirection(m, o, c0, -1, 1, 1): a column below 0", "f1", "patchnegative")
+	ChkRefused("patchremovedirection with five arguments", "f1", "patchmissing")
+	ChkRefused("f32compare(1, empty): a number is no buffer", "f1", "comparenumber")
+	ChkAnswer("after a refusal the library answers the next call: f32compare of 4 bytes = 3 numbers", "f1", "after", "3")
+end

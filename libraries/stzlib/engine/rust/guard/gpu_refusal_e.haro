@@ -1,0 +1,92 @@
+# gpu_refusal_e.haro -- one child case of part E of the gpu guard (scene E5, the input rule), run as a child process
+#
+# FROZEN with gpu_guard.haro once part E's cases are written (stzlib-rust batch 6). It loads the library STZ_GPU_DLL
+# names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered (a list as its items joined by commas)
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code. No
+# case opens a device: every op answers FALLBACK where it is not refused.
+#
+#   haro gpu_refusal_e.haro <case>
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xInf = Pow(10, 400)
+	if tCase = "idfraction"
+		xA = stzenginegpuopmatmul(1.5, 2, 3, 2, 2, 2)
+	elseif tCase = "idtext"
+		xA = stzenginegpuopmatmul("a", 2, 3, 2, 2, 2)
+	elseif tCase = "summissing"
+		xA = stzenginegpuopsum(1)
+	elseif tCase = "sumextra"
+		xA = stzenginegpuopsum(1, 4, 5)
+	elseif tCase = "kfraction"
+		xA = stzenginegpuoptopk(1, 4, 2.5)
+	elseif tCase = "knegative"
+		xA = stzenginegpuoptopk(1, 4, -1)
+	elseif tCase = "slotfraction"
+		xA = stzenginegpufoundrysplitkresult(1.5)
+	elseif tCase = "slottext"
+		xA = stzenginegpufoundryresult("x")
+	elseif tCase = "f16three"
+		xA = stzenginegpufoundrymatmulf16(8, 8, 8)
+	elseif tCase = "f16six"
+		xA = stzenginegpufoundrymatmulf16(8, 8, 8, 3, 1, 1)
+	elseif tCase = "mminf"
+		xA = stzenginegpummvariantname(xInf)
+	elseif tCase = "pdinf"
+		xA = stzenginegpuvariantname(xInf)
+	elseif tCase = "setinf"
+		xA = stzenginegpuvariantset("pairdist", 1, 1, 1, xInf)
+	elseif tCase = "setnumber"
+		xA = stzenginegpuvariantset(42, 1, 1, 1, 1)
+	elseif tCase = "getmissing"
+		xA = stzenginegpuvariantget("pairdist", 1, 1)
+	elseif tCase = "clearextra"
+		xA = stzenginegpuvariantclear(1)
+	elseif tCase = "mnegative"
+		xA = stzenginegpuopmatmul(1, 2, 3, -1, 2, 2)
+	elseif tCase = "f16five"
+		xA = stzenginegpufoundrymatmulf16(8, 8, 8, 3, 1)
+	elseif tCase = "lcgnegative"
+		xA = stzenginegpubufferfilllcg(1, -1, 7)
+	elseif tCase = "kbig"
+		xA = stzenginegpuoptopk(1, 4, 65537)
+	elseif tCase = "repsinf"
+		xA = stzenginegpufoundrypairdist(1, 64, 8, xInf, 0)
+	elseif tCase = "after"
+		try
+			stzenginegpuvariantname(xInf)
+		catch eInner
+			xA = 0
+		end
+		xA = stzenginegpuvariantname(1)
+	else
+		Raise("gpu_refusal_e: no case named " + tCase)
+	end
+	tOut = "ANSWER " + AnswerText(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
+
+# a list as its items joined by commas; anything else as its text
+func AnswerText(xV)
+	if not IsList(xV)
+		return String(xV)
+	end
+	tT = ""
+	nN = Len(xV)
+	for k = 1 to nN
+		if k > 1
+			tT = tT + ","
+		end
+		tT = tT + String(xV[k])
+	end
+	return tT
+end

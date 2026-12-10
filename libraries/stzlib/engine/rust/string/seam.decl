@@ -1,0 +1,549 @@
+# stz_string -- the names the library registers with Haro, the Rust function that answers each, and their types, in
+# the order of ring_bridge_string.zig's Reg table at stzlib 9f08c4dec: all 536, typed by reading every bridge function
+# (STRING-SPLIT-01, part A). stk_string generates the same table from this file.
+#
+# A string, and the find, string-list and word-frequency results, cross as handles in Haro's one table. The Zig bridge
+# reads them with R.getHandle, which reads a stale handle as no object; here the null handle 0 (or Haro's empty value)
+# is no object and answers Zig's neutral value, and a stale or foreign handle is refused (nullable). A free releases.
+# Numbers are read as Zig reads them (@intFromFloat into the bridge's type); texts as bytes (gs/gss). The 19 names
+# that answer a LIST are natives written by hand in native.rs, since the seam answers no list yet.
+# stzenginestringhash answers its 64-bit FNV-1a hash as the double the Zig bridge answers (a u64 past 2^63 would be
+# refused). The Reg table names stzenginestringremove twice in a row: it is declared once here, and lib.rs registers
+# it twice at that place, so both twins register the Zig table's 536 entries in its order.
+#
+# name                                      function -> answer
+stzenginestringlasterror                    core::string_last_error() -> i32
+stzenginestringclearerror                   core::string_clear_error() -> none
+stzenginestringnew                          core::string_new() -> optional<core::StzString>
+stzenginestring                             core::string_from(bytes) -> optional<core::StzString>
+stzenginestringfree                         core::string_free(release<core::StzString>) -> none
+stzenginestringdata                         core::string_data(nullable<core::StzString>) -> bytes
+stzenginestringsize                         core::string_size(nullable<core::StzString>) -> usize
+stzenginestringcount                        core::string_count(nullable<core::StzString>) -> usize
+stzenginestringappend                       core::string_append(nullable<core::StzString>, bytes) -> none
+stzenginestringinsert                       core::string_insert(nullable<core::StzString>, usize, bytes) -> none
+stzenginestringmid                          extract::string_mid(nullable<core::StzString>, usize, usize) -> optional<core::StzString>
+stzenginestringtrimmed                      extract::string_trimmed(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringfindfirst                    find::string_find_first(nullable<core::StzString>, bytes) -> i64
+stzenginestringfindfirstfrom                find::string_find_first_from(nullable<core::StzString>, bytes, usize) -> i64
+stzenginestringbytetocp                     find::string_byte_to_cp(nullable<core::StzString>, usize) -> i64
+stzenginestringcountof                      find::string_count_of(nullable<core::StzString>, bytes) -> i32
+stzenginestringsubstrings                   extract::string_sub_strings(nullable<core::StzString>) -> optional<core::StzStrListResult>
+stzenginestringsubstringsuniquecs           extract::string_sub_strings_unique(nullable<core::StzString>, i32) -> optional<core::StzStrListResult>
+stzenginestringsubstringsbycountcs          extract::string_sub_strings_by_count(nullable<core::StzString>, i32, i32, i32) -> optional<core::StzStrListResult>
+stzenginestringconsecutivesubstringsofn     extract::string_consecutive_sub_strings_of_n(nullable<core::StzString>, i32) -> optional<core::StzStrListResult>
+stzenginestringconsecutivesubstrings        extract::string_consecutive_sub_strings(nullable<core::StzString>) -> optional<core::StzStrListResult>
+stzenginestringwindowsuptohalf              extract::string_windows_upto_half(nullable<core::StzString>) -> optional<core::StzStrListResult>
+stzenginestringsplitallcs                   split::string_split_all_cs(nullable<core::StzString>, bytes, i32) -> optional<core::StzStrListResult>
+stzenginestringreplacemanycs                replace::string_replace_many_cs(nullable<core::StzString>, bytes, bytes, i32) -> optional<core::StzString>
+stzenginestringcountwordcs                  textstats::string_count_word_cs(nullable<core::StzString>, bytes, i32) -> i32
+stzenginestringnumbersagg                   textstats::string_numbers_agg(nullable<core::StzString>, i32) -> f64
+stzenginestringsentencestat                 textstats::string_sentence_stat(nullable<core::StzString>, i32) -> i32
+stzenginestringcollocations                 textstats::string_collocations(nullable<core::StzString>, i32, i32, i32) -> optional<core::StzStrListResult>
+stzenginestringcosinesimilarity             textstats::string_cosine_similarity(nullable<core::StzString>, bytes, i32) -> f64
+stzenginestringeditcluster                  fuzzy::string_edit_cluster(nullable<core::StzString>, i32, i32) -> optional<core::StzFindResult>
+stzenginestringtfidfkeywords                textstats::string_tfidf_keywords(nullable<core::StzString>, i32, i32) -> optional<core::StzString>
+stzenginestringregexextractall              regex::string_regex_extract_all(nullable<core::StzString>, bytes, u32) -> optional<core::StzStrListResult>
+stzenginestringregexextractalllist          native::string_regex_extract_all_list!
+stzenginestringwordfreq                     textstats::string_word_freq(nullable<core::StzString>, i32, i32) -> optional<core::StzWordFreqResult>
+stzenginestringwordstreamnew                textstats::string_word_stream_new(i32) -> optional<textstats::StzWordStream>
+stzenginestringwordstreamfeed               textstats::string_word_stream_feed(nullable<textstats::StzWordStream>, bytes) -> none
+stzenginestringwordstreamtop                textstats::string_word_stream_top(nullable<textstats::StzWordStream>, i32) -> optional<core::StzWordFreqResult>
+stzenginestringwordstreamtotal              textstats::string_word_stream_total(nullable<textstats::StzWordStream>) -> i64
+stzenginestringwordstreamdistinct           textstats::string_word_stream_distinct(nullable<textstats::StzWordStream>) -> i64
+stzenginestringwordstreamfree               textstats::string_word_stream_free(release<textstats::StzWordStream>) -> none
+stzenginestringcharfreq                     textstats::string_char_freq(nullable<core::StzString>, i32, i32) -> optional<core::StzWordFreqResult>
+stzenginestringwordngramfreq                textstats::string_word_ngram_freq(nullable<core::StzString>, i32, i32, i32) -> optional<core::StzWordFreqResult>
+stzenginewordfreqcount                      core::word_freq_count(nullable<core::StzWordFreqResult>) -> i32
+stzenginewordfreqword                       core::word_freq_word(nullable<core::StzWordFreqResult>, i32) -> optional<core::StzString>
+stzenginewordfreqnum                        core::word_freq_num(nullable<core::StzWordFreqResult>, i32) -> i64
+stzenginewordfreqfree                       core::word_freq_free(release<core::StzWordFreqResult>) -> none
+stzenginestringfinddupsecutivecharscs       find::string_find_dup_secutive_chars(nullable<core::StzString>, i32) -> optional<core::StzFindResult>
+stzenginestringfinddupsecutivesubstringcs   find::string_find_dup_secutive_sub_string(nullable<core::StzString>, bytes, i32) -> optional<core::StzFindResult>
+stzenginestrlistcount                       core::str_list_count(nullable<core::StzStrListResult>) -> i32
+stzenginestrlistget                         core::str_list_get(nullable<core::StzStrListResult>, i32) -> optional<core::StzString>
+stzenginestrlistfree                        core::str_list_free(release<core::StzStrListResult>) -> none
+stzenginestringfindlast                     find::string_find_last(nullable<core::StzString>, bytes) -> i64
+stzenginestringcontains                     find::string_contains(nullable<core::StzString>, bytes) -> i32
+stzenginestringstartswith                   find::string_starts_with(nullable<core::StzString>, bytes) -> i32
+stzenginestringendswith                     find::string_ends_with(nullable<core::StzString>, bytes) -> i32
+stzenginestringfind                         find::string_find(nullable<core::StzString>, bytes) -> optional<core::StzFindResult>
+stzenginefindresultcount                    core::find_result_count(nullable<core::StzFindResult>) -> i32
+stzenginefindresultget                      core::find_result_get(nullable<core::StzFindResult>, i32) -> i64
+stzenginefindresultfree                     core::find_result_free(release<core::StzFindResult>) -> none
+stzenginestringreplace                      replace::string_replace(nullable<core::StzString>, bytes, bytes) -> none
+stzenginestringreplacerange                 replace::string_replace_range(nullable<core::StzString>, usize, usize, bytes) -> optional<core::StzString>
+stzenginestringsplitcount                   split::string_split_count(nullable<core::StzString>, bytes) -> i32
+stzenginestringsplitget                     split::string_split_get(nullable<core::StzString>, bytes, i32) -> optional<core::StzString>
+stzenginestringtoupper                      transform::string_to_upper(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringtolower                      transform::string_to_lower(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringdotless                      transform::string_dotless(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringgroupinsert                  transform::string_group_insert(nullable<core::StzString>, bytes, usize, i32) -> optional<core::StzString>
+stzenginestringtotitle                      transform::string_to_title(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcharat                       extract::string_char_at(nullable<core::StzString>, i32) -> i32
+stzenginestringmidcp                        extract::string_mid_cp(nullable<core::StzString>, i32, i32) -> optional<core::StzString>
+stzenginestringgraphemecount                extract::string_grapheme_count(nullable<core::StzString>) -> i32
+stzenginestringnormalize                    extract::string_normalize(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringstripmarks                   extract::string_strip_marks(nullable<core::StzString>) -> optional<core::StzString>
+stzenginecharunicode                        char::char_unicode(bytes) -> u32
+stzenginechartoutf8                         char::char_to_utf8(u32) -> bytes
+stzenginecharisletter                       char::char_is_letter(u32) -> i32
+stzenginecharisdigit                        char::char_is_digit(u32) -> i32
+stzenginecharisupper                        char::char_is_upper(u32) -> i32
+stzenginecharislower                        char::char_is_lower(u32) -> i32
+stzenginestringnthchar                      extract::string_nth_char(nullable<core::StzString>, usize) -> optional<core::StzString>
+stzenginestringslice                        extract::string_slice(nullable<core::StzString>, usize, usize) -> optional<core::StzString>
+stzenginestringreverse                      format::string_reverse(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringfoldcase                     transform::string_foldcase(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringrepeat                       format::string_repeat(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringpadleft                      trim::string_pad_left(nullable<core::StzString>, i32, bytes) -> optional<core::StzString>
+stzenginestringpadright                     trim::string_pad_right(nullable<core::StzString>, i32, bytes) -> optional<core::StzString>
+stzenginestringremoverange                  replace::string_remove_range(nullable<core::StzString>, usize, usize) -> optional<core::StzString>
+stzenginestringtrimleft                     trim::string_trim_left(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringtrimright                    trim::string_trim_right(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringequals                       find::string_equals(nullable<core::StzString>, nullable<core::StzString>) -> i32
+stzenginestringreplacefirst                 replace::string_replace_first(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringreplacelast                  replace::string_replace_last(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringreplacenth                   replace::string_replace_nth(nullable<core::StzString>, bytes, bytes, i32) -> optional<core::StzString>
+stzenginestringisempty                      inspect::string_is_empty(nullable<core::StzString>) -> i32
+stzenginestringbetween                      extract::string_between(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringbetweenall                   extract::string_between_all(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringbetweenallcs                 extract::string_between_all_cs(nullable<core::StzString>, bytes, bytes, i32) -> optional<core::StzString>
+stzenginestringcountcharsoftype             count::string_count_chars_of_type(nullable<core::StzString>, i32) -> i32
+stzenginestringisnumeric                    inspect::string_is_numeric(nullable<core::StzString>) -> i32
+stzenginestringisalpha                      inspect::string_is_alpha(nullable<core::StzString>) -> i32
+stzenginestringfindnth                      find::string_find_nth(nullable<core::StzString>, bytes, i32) -> i64
+stzenginestringinsertcp                     replace::string_insert_cp(nullable<core::StzString>, i32, bytes) -> none
+stzenginestringleftcp                       extract::string_left_cp(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringrightcp                      extract::string_right_cp(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringremove                       replace::string_remove(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringlinescount                   split::string_lines_count(nullable<core::StzString>) -> i32
+stzenginestringispalindrome                 inspect::string_is_palindrome(nullable<core::StzString>) -> i32
+stzenginestringconcat                       format::string_concat(nullable<core::StzString>, nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringisascii                      inspect::string_is_ascii(nullable<core::StzString>) -> i32
+stzenginestringremovecharat                 replace::string_remove_char_at(nullable<core::StzString>, usize) -> optional<core::StzString>
+stzenginestringchartypeat                   count::string_char_type_at(nullable<core::StzString>, i32) -> i32
+stzenginestringfindcharsoftype              count::string_find_chars_of_type(nullable<core::StzString>, i32) -> optional<core::StzFindResult>
+stzenginestringextractcharsoftype           count::string_extract_chars_of_type(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringisuppercase                  inspect::string_is_uppercase(nullable<core::StzString>) -> i32
+stzenginestringislowercase                  inspect::string_is_lowercase(nullable<core::StzString>) -> i32
+stzenginestringiswhitespace                 inspect::string_is_whitespace(nullable<core::StzString>) -> i32
+stzenginestringwordcount                    split::string_word_count(nullable<core::StzString>) -> i32
+stzenginestringisonlytype                   inspect::string_is_only_type(nullable<core::StzString>, i32) -> i32
+stzenginestringremovecharsoftype            replace::string_remove_chars_of_type(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringtrim                         trim::string_trim(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringswapcase                     transform::string_swap_case(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringuniquechars                  count::string_unique_chars(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringuniquecharscount             count::string_unique_char_count(nullable<core::StzString>) -> i32
+stzenginestringisalphaonly                  inspect::string_is_alpha_only(nullable<core::StzString>) -> i32
+stzenginestringisalnum                      inspect::string_is_alnum(nullable<core::StzString>) -> i32
+stzenginestringcontainschar                 inspect::string_contains_char(nullable<core::StzString>, i32) -> i32
+stzenginestringbetweennth                   extract::string_between_nth(nullable<core::StzString>, bytes, bytes, i32) -> optional<core::StzString>
+stzenginestringcountbetween                 extract::string_count_between(nullable<core::StzString>, bytes, bytes) -> i32
+stzenginestringreplacecharat                replace::string_replace_char_at(nullable<core::StzString>, i32, bytes) -> optional<core::StzString>
+stzenginestringsimplify                     trim::string_simplify(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringstartswithletter             find::string_starts_with_letter(nullable<core::StzString>) -> i32
+stzenginestringstartswithdigit              find::string_starts_with_digit(nullable<core::StzString>) -> i32
+stzenginestringendswithletter               find::string_ends_with_letter(nullable<core::StzString>) -> i32
+stzenginestringendswithdigit                find::string_ends_with_digit(nullable<core::StzString>) -> i32
+stzenginestringlevenshteindistance          fuzzy::string_levenshtein(nullable<core::StzString>, nullable<core::StzString>) -> i32
+stzenginestringistitlecase                  inspect::string_is_title_case(nullable<core::StzString>) -> i32
+stzenginestringlinessplitcount              split::string_lines_split_count(nullable<core::StzString>) -> i32
+stzenginestringlineat                       split::string_line_at(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringisword                       inspect::string_is_word(nullable<core::StzString>) -> i32
+stzenginestringcountleadingchar             count::string_count_leading_char(nullable<core::StzString>, u32) -> i32
+stzenginestringcounttrailingchar            count::string_count_trailing_char(nullable<core::StzString>, u32) -> i32
+stzenginestringisnumericstring              inspect::string_is_numeric_string(nullable<core::StzString>) -> i32
+stzenginestringurlencode                    encode::string_url_encode(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringurldecode                    encode::string_url_decode(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcharattostring               extract::string_char_at_to_string(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringspacify                      format::string_spacify(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringbytesperchar                 format::string_bytes_per_char(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringishexstring                  inspect::string_is_hex_string(nullable<core::StzString>) -> i32
+stzenginestringisbinarystring               inspect::string_is_binary_string(nullable<core::StzString>) -> i32
+stzenginestringisoctalstring                inspect::string_is_octal_string(nullable<core::StzString>) -> i32
+stzenginestringwordat                       split::string_word_at(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringcenter                       trim::string_center(nullable<core::StzString>, i32, u32) -> optional<core::StzString>
+stzenginestringremoveconsecutiveduplicates  replace::string_remove_consecutive_duplicates(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringsubstring                    extract::string_substring(nullable<core::StzString>, i32, i32) -> optional<core::StzString>
+stzenginestringreplacesubstring             replace::string_replace_substring(nullable<core::StzString>, i32, i32, bytes) -> optional<core::StzString>
+stzenginestringprefixcount                  compare::string_prefix_count(nullable<core::StzString>, bytes) -> i32
+stzenginestringsuffixcount                  compare::string_suffix_count(nullable<core::StzString>, bytes) -> i32
+stzenginestringcommonprefix                 compare::string_common_prefix(nullable<core::StzString>, nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcommonsuffix                 compare::string_common_suffix(nullable<core::StzString>, nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringsortcharsasc                 format::string_sort_chars_asc(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringsortcharsdesc                format::string_sort_chars_desc(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringfindchar                     find::string_find_char(nullable<core::StzString>, u32) -> optional<core::StzFindResult>
+stzenginestringduplicatesubstringscs        find::string_duplicate_substrings_cs(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringhash                         encode::string_hash(nullable<core::StzString>) -> f64
+stzenginestringsha256                       encode::string_sha256(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringmd5                          encode::string_md5(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringblake3                       encode::string_blake3(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringhmacsha256                   encode::string_hmac_sha256(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringdetectscript                 locale::string_detect_script(nullable<core::StzString>) -> i32
+stzenginestringscriptname                   locale::string_script_name(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringdetectdirection              locale::string_detect_direction(nullable<core::StzString>) -> i32
+stzenginestringdirectionname                locale::string_direction_name(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringhasrtl                       locale::string_has_rtl(nullable<core::StzString>) -> i32
+stzenginestringscriptcount                  locale::string_script_count(nullable<core::StzString>) -> i32
+stzenginestringscriptcountall               locale::string_script_count_all(nullable<core::StzString>) -> i32
+stzenginestringscriptnameslist              native::string_script_names_list!
+stzenginestringlocalecompare                locale::string_locale_compare(nullable<core::StzString>, nullable<core::StzString>) -> i32
+stzenginestringcountchar                    count::string_count_char(nullable<core::StzString>, u32) -> i32
+stzenginestringreplacechar                  replace::string_replace_char(nullable<core::StzString>, u32, u32) -> optional<core::StzString>
+stzenginestringcopy                         format::string_copy(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcompare                      compare::string_compare(nullable<core::StzString>, nullable<core::StzString>) -> i32
+stzenginestringremovefirst                  replace::string_remove_first(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringremovelast                   replace::string_remove_last(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringremoventh                    replace::string_remove_nth(nullable<core::StzString>, bytes, i32) -> optional<core::StzString>
+stzenginestringischarssortedasc             inspect::string_is_chars_sorted_asc(nullable<core::StzString>) -> i32
+stzenginestringischarssorteddesc            inspect::string_is_chars_sorted_desc(nullable<core::StzString>) -> i32
+stzenginestringrepeatchar                   format::string_repeat_char(u32, i32) -> optional<core::StzString>
+stzenginestringinsertbeforeeach             replace::string_insert_before_each(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringinsertaftereach              replace::string_insert_after_each(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringinsertbeforeeachcs           replace::string_insert_before_each_cs(nullable<core::StzString>, bytes, bytes, i32) -> optional<core::StzString>
+stzenginestringinsertaftereachcs            replace::string_insert_after_each_cs(nullable<core::StzString>, bytes, bytes, i32) -> optional<core::StzString>
+stzenginestringtruncate                     format::string_truncate(nullable<core::StzString>, i32, bytes) -> optional<core::StzString>
+stzenginestringwrapat                       format::string_wrap_at(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringremoveprefix                 replace::string_remove_prefix(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringremovesuffix                 replace::string_remove_suffix(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringensureprefix                 format::string_ensure_prefix(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringensuresuffix                 format::string_ensure_suffix(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringsqueezechar                  trim::string_squeeze_char(nullable<core::StzString>, u32) -> optional<core::StzString>
+stzenginestringcapitalizefirst              transform::string_capitalize_first(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringdecapitalizefirst            transform::string_decapitalize_first(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringzfill                        trim::string_z_fill(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringtabexpand                    trim::string_tab_expand(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringcountoverlapping             count::string_count_overlapping(nullable<core::StzString>, bytes) -> i32
+stzenginestringreplaceat                    replace::string_replace_at(nullable<core::StzString>, i32, i32, bytes) -> optional<core::StzString>
+stzenginestringcharfrequency                format::string_char_frequency(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcontainsanyof                inspect::string_contains_any_of(nullable<core::StzString>, bytes) -> i32
+stzenginestringcontainsallof                inspect::string_contains_all_of(nullable<core::StzString>, bytes) -> i32
+stzenginestringcenterpad                    trim::string_center_pad(nullable<core::StzString>, i32, bytes) -> optional<core::StzString>
+stzenginestringonlyletters                  format::string_only_letters(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringonlydigits                   format::string_only_digits(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringonlypunctuation              format::string_only_punctuation(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringonlysymbols                  format::string_only_symbols(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringonlyspaces                   format::string_only_spaces(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringonlymarks                    format::string_only_marks(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringonlycontrols                 format::string_only_controls(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringispunctuation                inspect::string_is_punctuation2(nullable<core::StzString>) -> i32
+stzenginestringissymbol                     inspect::string_is_symbol(nullable<core::StzString>) -> i32
+stzenginestringismark                       inspect::string_is_mark(nullable<core::StzString>) -> i32
+stzenginestringiscontrol                    inspect::string_is_control(nullable<core::StzString>) -> i32
+stzenginestringhaspunctuation               inspect::string_has_punctuation(nullable<core::StzString>) -> i32
+stzenginestringhassymbol                    inspect::string_has_symbol(nullable<core::StzString>) -> i32
+stzenginestringhasmark                      inspect::string_has_mark(nullable<core::StzString>) -> i32
+stzenginestringcharunicodeat                count::string_char_unicode_at(nullable<core::StzString>, i32) -> i32
+stzenginestringcharcategoryat               count::string_char_category_at(nullable<core::StzString>, i32) -> i32
+stzenginestringcharcategorystringat         count::string_char_category_string_at(nullable<core::StzString>, i32) -> bytes
+stzenginestringcharispunctuationat          count::string_char_is_punctuation_at(nullable<core::StzString>, i32) -> i32
+stzenginestringcharissymbolat               count::string_char_is_symbol_at(nullable<core::StzString>, i32) -> i32
+stzenginestringcharismarkat                 count::string_char_is_mark_at(nullable<core::StzString>, i32) -> i32
+stzenginestringchariscontrolat              count::string_char_is_control_at(nullable<core::StzString>, i32) -> i32
+stzenginestringcharisspaceat                count::string_char_is_space_at(nullable<core::StzString>, i32) -> i32
+stzenginestringremovewhitespace             replace::string_remove_whitespace(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcountwords                   split::string_count_words(nullable<core::StzString>) -> i32
+stzenginestringnthword                      split::string_nth_word(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringcharsbetween                 extract::string_chars_between(nullable<core::StzString>, i32, i32) -> optional<core::StzString>
+stzenginestringisalphanumeric               inspect::string_is_alphanumeric(nullable<core::StzString>) -> i32
+stzenginestringljust                        trim::string_ljust(nullable<core::StzString>, i32, bytes) -> optional<core::StzString>
+stzenginestringrjust                        trim::string_rjust(nullable<core::StzString>, i32, bytes) -> optional<core::StzString>
+stzenginestringindent                       trim::string_indent(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringdedent                       trim::string_dedent(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringtocamelcase                  transform::string_to_camel_case(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringtosnakecase                  transform::string_to_snake_case(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringtokebabcase                  transform::string_to_kebab_case(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringpartition                    split::string_partition(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringpartitionafter               split::string_partition_after(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringrpartition                   split::string_rpartition(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringrpartitionafter              split::string_rpartition_after(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringsqueeze                      trim::string_squeeze(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringisdigit                      inspect::string_is_digit(nullable<core::StzString>) -> i32
+stzenginestringinterleave                   format::string_interleave(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringstripchars                   replace::string_strip_chars(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringkeepchars                    replace::string_keep_chars(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringreplace2                     replace::string_replace2(nullable<core::StzString>, bytes, bytes, bytes, bytes) -> optional<core::StzString>
+stzenginestringsurround                     format::string_surround(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringreplaceanychar               replace::string_replace_any_char(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringcountanychar                 count::string_count_any_char(nullable<core::StzString>, bytes) -> i32
+stzenginestringrotate                       format::string_rotate(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringrepeattolength               format::string_repeat_to_length(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringremovebetween                replace::string_remove_between(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringremovebetweenall             replace::string_remove_between_all(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringisblank                      inspect::string_is_blank(nullable<core::StzString>) -> i32
+stzenginestringtopascalcase                 transform::string_to_pascal_case(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringisidentifier                 inspect::string_is_identifier(nullable<core::StzString>) -> i32
+stzenginestringreplacebetween               replace::string_replace_between(nullable<core::StzString>, bytes, bytes, bytes) -> optional<core::StzString>
+stzenginestringreplacebetweenall            replace::string_replace_between_all(nullable<core::StzString>, bytes, bytes, bytes) -> optional<core::StzString>
+stzenginestringcontainsonly                 inspect::string_contains_only(nullable<core::StzString>, bytes) -> i32
+stzenginestringcapitalizewords              transform::string_capitalize_words(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringswapchars                    format::string_swap_chars(nullable<core::StzString>, i32, i32) -> optional<core::StzString>
+stzenginestringencodehex                    encode::string_encode_hex(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringdecodehex                    encode::string_decode_hex(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringreversewords                 format::string_reverse_words(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcollapsespaces               trim::string_collapse_spaces(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringisanagram                    inspect::string_is_anagram(nullable<core::StzString>, nullable<core::StzString>) -> i32
+stzenginestringmask                         format::string_mask(nullable<core::StzString>, bytes, i32) -> optional<core::StzString>
+stzenginestringcountruns                    count::string_count_runs(nullable<core::StzString>) -> i32
+stzenginestringhammingdistance              fuzzy::string_hamming_distance(nullable<core::StzString>, nullable<core::StzString>) -> i32
+stzenginestringremovevowels                 replace::string_remove_vowels(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringonlyvowels                   format::string_only_vowels(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringispangram                    inspect::string_is_pangram(nullable<core::StzString>) -> i32
+stzenginestringngram                        textstats::string_ngram(nullable<core::StzString>, i32, i32) -> optional<core::StzString>
+stzenginestringngramcount                   textstats::string_ngram_count(nullable<core::StzString>, i32) -> i32
+stzenginestringcountconsonants              count::string_count_consonants(nullable<core::StzString>) -> i32
+stzenginestringtosentencecase               transform::string_to_sentence_case(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringisbalanced                   inspect::string_is_balanced(nullable<core::StzString>) -> i32
+stzenginestringslug                         format::string_slug(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringchunk                        split::string_chunk(nullable<core::StzString>, i32, i32) -> optional<core::StzString>
+stzenginestringcountvowels                  count::string_count_vowels(nullable<core::StzString>) -> i32
+stzenginestringlongestrun                   count::string_longest_run(nullable<core::StzString>) -> i32
+stzenginestringtrimchars                    trim::string_trim_chars(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringisemaillike                  inspect::string_is_email_like(nullable<core::StzString>) -> i32
+stzenginestringcameltowords                 format::string_camel_to_words(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringinitials                     format::string_initials(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringremoveduplicatewords         replace::string_remove_duplicate_words(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringisurllike                    inspect::string_is_url_like(nullable<core::StzString>) -> i32
+stzenginestringescapehtml                   encode::string_escape_html(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringunescapehtml                 encode::string_unescape_html(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcountsentences               count::string_count_sentences(nullable<core::StzString>) -> i32
+stzenginestringtitlesmart                   format::string_title_smart(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringremovepunctuation            replace::string_remove_punctuation(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringisfloat                      inspect::string_is_float(nullable<core::StzString>) -> i32
+stzenginestringdigitsum                     count::string_digit_sum(nullable<core::StzString>) -> i32
+stzenginestringtoalternatingcase            transform::string_to_alternating_case(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcountupper                   count::string_count_upper(nullable<core::StzString>) -> i32
+stzenginestringcountlower                   count::string_count_lower(nullable<core::StzString>) -> i32
+stzenginestringiscamelcase                  inspect::string_is_camel_case(nullable<core::StzString>) -> i32
+stzenginestringcommonchars                  compare::string_common_chars(nullable<core::StzString>, nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcountlines                   split::string_count_lines(nullable<core::StzString>) -> i32
+stzenginestringsortlines                    split::string_sort_lines(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringuniquelines                  split::string_unique_lines(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringuniquelinescs                split::string_unique_lines_cs(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringreverselines                 split::string_reverse_lines(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringissnakecase                  inspect::string_is_snake_case(nullable<core::StzString>) -> i32
+stzenginestringiskebabcase                  inspect::string_is_kebab_case(nullable<core::StzString>) -> i32
+stzenginestringcountuniquechars             count::string_count_unique_chars(nullable<core::StzString>) -> i32
+stzenginestringcaesar                       encode::string_caesar(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringmirror                       format::string_mirror(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringrepeateachchar               format::string_repeat_each_char(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringbeginswithanyx               find::string_starts_with_any(nullable<core::StzString>, bytes) -> i32
+stzenginestringfinisheswithanyx             find::string_ends_with_any(nullable<core::StzString>, bytes) -> i32
+stzenginestringtobinary                     encode::string_to_binary(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringsortwords                    format::string_sort_words(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringuniquewords                  format::string_unique_words(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringbinary                       encode::string_from_binary(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringswapwords                    split::string_swap_words(nullable<core::StzString>, i32, i32) -> optional<core::StzString>
+stzenginestringtopiglatin                   textstats::string_to_pig_latin(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringrunlengthencode              format::string_run_length_encode(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringrunlengthdecode              format::string_run_length_decode(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcountparagraphs              count::string_count_paragraphs(nullable<core::StzString>) -> i32
+stzenginestringzigzag                       encode::string_zigzag(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringtomorse                      encode::string_to_morse(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringtobase64                     encode::string_to_base64(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringbase64                       encode::string_from_base64(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringxorcipher                    encode::string_xor_cipher(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringxorcipherkey                 encode::string_xor_cipher_key(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringxorencryptb64                encode::string_xor_encrypt_b64(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringxordecryptb64                encode::string_xor_decrypt_b64(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringentropy                      encode::string_entropy(nullable<core::StzString>) -> i32
+stzenginestringcharfrequencytop             format::string_char_frequency_top(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringjaccardsimilarity            fuzzy::string_jaccard_similarity(nullable<core::StzString>, nullable<core::StzString>) -> i32
+stzenginestringlongestcommonprefix          compare::string_longest_common_prefix(nullable<core::StzString>, nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringlongestcommonsuffix          compare::string_longest_common_suffix(nullable<core::StzString>, nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringwrapwith                     format::string_wrap_with(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringtotitlecasestrict            transform::string_to_title_case_strict(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringhammingweight                compare::string_hamming_weight(nullable<core::StzString>) -> i32
+stzenginestringispalindromewords            inspect::string_is_palindrome_words(nullable<core::StzString>) -> i32
+stzenginestringremoventhword                replace::string_remove_nth_word(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringinsertwordat                 replace::string_insert_word_at(nullable<core::StzString>, i32, bytes) -> optional<core::StzString>
+stzenginestringtospongebobcase              transform::string_to_spongebob_case(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringbetweenfirst                 extract::string_between_first(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringbetweenfirstcs               find::string_between_first_cs(nullable<core::StzString>, bytes, bytes, i32) -> optional<core::StzString>
+stzenginestringbetweenlast                  extract::string_between_last(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringreplacefirstbetween          replace::string_replace_first_between(nullable<core::StzString>, bytes, bytes, bytes) -> optional<core::StzString>
+stzenginestringreplacenthbetween            replace::string_replace_nth_between(nullable<core::StzString>, bytes, bytes, bytes, i32) -> optional<core::StzString>
+stzenginestringreplacelastbetween           replace::string_replace_last_between(nullable<core::StzString>, bytes, bytes, bytes) -> optional<core::StzString>
+stzenginestringremovefirstbetween           replace::string_remove_first_between(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringremoventhbetween             replace::string_remove_nth_between(nullable<core::StzString>, bytes, bytes, i32) -> optional<core::StzString>
+stzenginestringremovelastbetween            replace::string_remove_last_between(nullable<core::StzString>, bytes, bytes) -> optional<core::StzString>
+stzenginestringtodotcase                    transform::string_to_dot_case(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringabbreviate                   format::string_abbreviate(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringcountsubstring               count::string_count_substring(nullable<core::StzString>, bytes) -> i32
+stzenginestringtopathcase                   transform::string_to_path_case(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringleftpad                      trim::string_left_pad(nullable<core::StzString>, i32, bytes) -> optional<core::StzString>
+stzenginestringrightpad                     trim::string_right_pad(nullable<core::StzString>, i32, bytes) -> optional<core::StzString>
+stzenginestringtohex                        encode::string_to_hex(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringhex                          encode::string_from_hex(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringsoundex                      phonetics::string_soundex(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringvigenereencrypt              encode::string_vigenere_encrypt(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringatbash                       encode::string_atbash(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcountwordsmatching           count::string_count_words_matching(nullable<core::StzString>, bytes) -> i32
+stzenginestringtruncatewords                format::string_truncate_words(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringtoconstantcase               transform::string_to_constant_case(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringfirstword                    split::string_first_word(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringlastword                     split::string_last_word(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringwordssplit                   split::string_words_split(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringsortnullitems                split::string_sort_null_items(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringuniquenullitems              split::string_unique_null_items(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringtonato                       textstats::string_to_nato(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcommonality                  compare::string_commonality(nullable<core::StzString>, nullable<core::StzString>) -> i32
+stzenginestringdiffchars                    compare::string_diff_chars(nullable<core::StzString>, nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringrot47                        encode::string_rot47(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringisisogram                    inspect::string_is_isogram(nullable<core::StzString>) -> i32
+stzenginestringreverseeachword              format::string_reverse_each_word(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcountdigits                  count::string_count_digits(nullable<core::StzString>) -> i32
+stzenginestringstriptags                    format::string_strip_tags(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringtoslug                       format::string_to_slug(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcountspaces                  count::string_count_spaces(nullable<core::StzString>) -> i32
+stzenginestringcountletters                 count::string_count_letters(nullable<core::StzString>) -> i32
+stzenginestringcountpunctuation             count::string_count_punctuation(nullable<core::StzString>) -> i32
+stzenginestringcountsymbols                 count::string_count_symbols(nullable<core::StzString>) -> i32
+stzenginestringcountmarks                   count::string_count_marks(nullable<core::StzString>) -> i32
+stzenginestringcountcontrols                count::string_count_controls(nullable<core::StzString>) -> i32
+stzenginestringcountarabic                  count::string_count_arabic(nullable<core::StzString>) -> i32
+stzenginestringcountlatin                   count::string_count_latin(nullable<core::StzString>) -> i32
+stzenginestringcountgreek                   count::string_count_greek(nullable<core::StzString>) -> i32
+stzenginestringcountcyrillic                count::string_count_cyrillic(nullable<core::StzString>) -> i32
+stzenginestringcounthebrew                  count::string_count_hebrew(nullable<core::StzString>) -> i32
+stzenginestringcountarabicletters           count::string_count_arabic_letters(nullable<core::StzString>) -> i32
+stzenginestringcountlatinletters            count::string_count_latin_letters(nullable<core::StzString>) -> i32
+stzenginestringisarabic                     count::string_is_arabic(nullable<core::StzString>) -> i32
+stzenginestringislatin                      count::string_is_latin(nullable<core::StzString>) -> i32
+stzenginestringisarabicletters              count::string_is_arabic_letters(nullable<core::StzString>) -> i32
+stzenginestringislatinletters               count::string_is_latin_letters(nullable<core::StzString>) -> i32
+stzenginestringonlyarabic                   count::string_only_arabic(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringonlylatin                    count::string_only_latin(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringonlyarabicletters            count::string_only_arabic_letters(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringonlylatinletters             count::string_only_latin_letters(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringisgreek                      count::string_is_greek(nullable<core::StzString>) -> i32
+stzenginestringiscyrillic                   count::string_is_cyrillic(nullable<core::StzString>) -> i32
+stzenginestringishebrew                     count::string_is_hebrew(nullable<core::StzString>) -> i32
+stzenginestringhasarabic                    count::string_has_arabic(nullable<core::StzString>) -> i32
+stzenginestringhaslatin                     count::string_has_latin(nullable<core::StzString>) -> i32
+stzenginestringhasgreek                     count::string_has_greek(nullable<core::StzString>) -> i32
+stzenginestringhascyrillic                  count::string_has_cyrillic(nullable<core::StzString>) -> i32
+stzenginestringhashebrew                    count::string_has_hebrew(nullable<core::StzString>) -> i32
+stzenginestringcountcjk                     count::string_count_cjk(nullable<core::StzString>) -> i32
+stzenginestringcountdevanagari              count::string_count_devanagari(nullable<core::StzString>) -> i32
+stzenginestringcountthai                    count::string_count_thai(nullable<core::StzString>) -> i32
+stzenginestringnormalizespaces              trim::string_normalize_spaces(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringmaskemail                    textstats::string_mask_email(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringpluralize                    textstats::string_pluralize(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringdeduplicatelines             format::string_deduplicate_lines(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringremoveblanklines             replace::string_remove_blank_lines(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringextractnumbers               textstats::string_extract_numbers(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringextractemails                textstats::string_extract_emails(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringquote                        encode::string_quote(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringunquote                      encode::string_unquote(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringtocsvfield                   encode::string_to_csv_field(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringnumberlines                  format::string_number_lines(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringhide                         format::string_hide(nullable<core::StzString>, bytes, i32, i32) -> optional<core::StzString>
+stzenginestringextractwords                 textstats::string_extract_words(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringexpandtabs                   trim::string_expand_tabs(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringsentencecount                split::string_sentence_count(nullable<core::StzString>) -> i32
+stzenginestringchop                         format::string_chop(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringsearchtokens                 split::string_search_tokens(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringsearchtokenslist             native::string_search_tokens_list!
+stzenginestringwordssplitlist               native::string_words_split_list!
+stzenginestringboundedbylist                native::string_bounded_by_list!
+stzenginestringstemwordslist                native::string_stem_words_list!
+stzenginestringpostagslist                  native::string_pos_tags_list!
+stzenginestringnamedentitieslist            native::string_named_entities_list!
+stzenginestringcontentwordslist             native::string_content_words_list!
+stzenginestringwithoutstopwords             textutil::string_without_stopwords(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringisstopword                   textutil::string_is_stopword(nullable<core::StzString>) -> i32
+stzenginestringreadability                  textutil::string_readability(nullable<core::StzString>, i32) -> f64
+stzenginestringsentenceslist                native::string_sentences_list!
+stzenginestringdetectlanguage               textutil::string_detect_language(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringkeyphraseslist               native::string_key_phrases_list!
+stzenginestringtextrankkeywordslist         native::string_text_rank_keywords_list!
+stzenginestringsummarizelist                native::string_summarize_list!
+stzenginestringsynonymslist                 native::string_synonyms_list!
+stzenginestringhypernymslist                native::string_hypernyms_list!
+stzenginestringaresynonyms                  wordnet::string_are_synonyms(nullable<core::StzString>, bytes) -> i32
+stzenginestringsentiment                    sentiment::string_sentiment(nullable<core::StzString>, i32) -> f64
+stzenginestringsentimentexplainedlist       native::string_sentiment_explained_list!
+stzenginestringlemmatized                   lemma::string_lemmatized(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringlemmatizewordslist           native::string_lemmatize_words_list!
+stzenginestringarabicalefrepaired           lemma::string_arabic_alef_repaired(bytes) -> bytes
+stzenginestringisknownword                  lemma::string_is_known_word(bytes, bytes) -> i32
+stzenginestringstemmed                      stem::string_stemmed(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringstemwords                    stem::string_stem_words(nullable<core::StzString>, bytes) -> optional<core::StzString>
+stzenginestringscanint                      format::string_scan_int(nullable<core::StzString>) -> i32
+stzenginestringtonumber                     format::string_to_number(nullable<core::StzString>) -> f64
+stzenginestringtoordinal                    format::string_to_ordinal(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcpcount                      extract::string_cp_count(nullable<core::StzString>) -> i32
+stzenginestringcharssplit                   split::string_chars_split(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcharslist                    native::string_chars_list!
+stzenginestringleft                         extract::string_left(nullable<core::StzString>, usize) -> optional<core::StzString>
+stzenginestringright                        extract::string_right(nullable<core::StzString>, usize) -> optional<core::StzString>
+stzenginestringcontainslatin                inspect::string_contains_latin(nullable<core::StzString>) -> i32
+stzenginestringcontainsarabic               inspect::string_contains_arabic(nullable<core::StzString>) -> i32
+stzenginestringhasmixedcase                 inspect::string_has_mixed_case(nullable<core::StzString>) -> i32
+stzenginestringjaro                         fuzzy::string_jaro(nullable<core::StzString>, nullable<core::StzString>) -> i32
+stzenginestringjarowinkler                  fuzzy::string_jaro_winkler(nullable<core::StzString>, nullable<core::StzString>) -> i32
+stzenginestringmetaphone                    phonetics::string_metaphone(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringcharngrams                   textstats::string_char_ngrams(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringwordngrams                   textstats::string_word_ngrams(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringfindfirstcs                  find::string_find_first_cs(nullable<core::StzString>, bytes, i32) -> i64
+stzenginestringfindfirstfromcs              find::string_find_first_from_cs(nullable<core::StzString>, bytes, usize, i32) -> i64
+stzenginestringfindcs                       find::string_find_cs(nullable<core::StzString>, bytes, i32) -> optional<core::StzFindResult>
+stzenginestringfindpositionscs              native::string_find_positions_cs!
+stzenginestringfindlastcs                   find::string_find_last_cs(nullable<core::StzString>, bytes, i32) -> i64
+stzenginestringcountofcs                    find::string_count_of_cs(nullable<core::StzString>, bytes, i32) -> i32
+stzenginestringcontainscs                   find::string_contains_cs(nullable<core::StzString>, bytes, i32) -> i32
+stzenginestringstartswithcs                 find::string_starts_with_cs(nullable<core::StzString>, bytes, i32) -> i32
+stzenginestringendswithcs                   find::string_ends_with_cs(nullable<core::StzString>, bytes, i32) -> i32
+stzenginestringequalscs                     find::string_equals_cs(nullable<core::StzString>, nullable<core::StzString>, i32) -> i32
+stzenginestringfindnthcs                    find::string_find_nth_cs(nullable<core::StzString>, bytes, i32, i32) -> i64
+stzenginestringreplacecs                    replace::string_replace_cs(nullable<core::StzString>, bytes, bytes, i32) -> none
+stzenginestringremovecs                     replace::string_remove_cs(nullable<core::StzString>, bytes, i32) -> optional<core::StzString>
+stzenginestringsplitcountcs                 split::string_split_count_cs(nullable<core::StzString>, bytes, i32) -> i32
+stzenginestringsplitgetcs                   split::string_split_get_cs(nullable<core::StzString>, bytes, i32, i32) -> optional<core::StzString>
+stzenginestringallsubstringscs              format::string_all_substrings_cs(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringuniquecharscs                format::string_unique_chars_cs(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringduplicatedchars              count::string_duplicated_chars(nullable<core::StzString>) -> optional<core::StzString>
+stzenginestringsubstringscount              format::string_substrings_count(nullable<core::StzString>) -> i32
+stzenginestringsubstringsofnchars           format::string_substrings_of_n_chars(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringsortlinescs                  split::string_sort_lines_cs(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringpartitioncs                  split::string_partition_cs(nullable<core::StzString>, bytes, i32) -> optional<core::StzString>
+stzenginestringpartitionaftercs             split::string_partition_after_cs(nullable<core::StzString>, bytes, i32) -> optional<core::StzString>
+stzenginestringrpartitioncs                 split::string_rpartition_cs(nullable<core::StzString>, bytes, i32) -> optional<core::StzString>
+stzenginestringrpartitionaftercs            split::string_rpartition_after_cs(nullable<core::StzString>, bytes, i32) -> optional<core::StzString>
+stzenginestringsortnullitemscs              split::string_sort_null_items_cs(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringuniquenullitemscs            split::string_unique_null_items_cs(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringensureprefixcs               format::string_ensure_prefix_cs(nullable<core::StzString>, bytes, i32) -> optional<core::StzString>
+stzenginestringensuresuffixcs               format::string_ensure_suffix_cs(nullable<core::StzString>, bytes, i32) -> optional<core::StzString>
+stzenginestringdeduplicatelinescs           format::string_deduplicate_lines_cs(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringsortwordscs                  format::string_sort_words_cs(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringuniquewordscs                format::string_unique_words_cs(nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringcomparecs                    compare::string_compare_cs(nullable<core::StzString>, nullable<core::StzString>, i32) -> i32
+stzenginestringprefixcountcs                compare::string_prefix_count_cs(nullable<core::StzString>, bytes, i32) -> i32
+stzenginestringsuffixcountcs                compare::string_suffix_count_cs(nullable<core::StzString>, bytes, i32) -> i32
+stzenginestringcommonprefixcs               compare::string_common_prefix_cs(nullable<core::StzString>, nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringcommonsuffixcs               compare::string_common_suffix_cs(nullable<core::StzString>, nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringcommoncharscs                compare::string_common_chars_cs(nullable<core::StzString>, nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringlongestcommonprefixcs        compare::string_longest_common_prefix_cs(nullable<core::StzString>, nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringlongestcommonsuffixcs        compare::string_longest_common_suffix_cs(nullable<core::StzString>, nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringcommonalitycs                compare::string_commonality_cs(nullable<core::StzString>, nullable<core::StzString>, i32) -> i32
+stzenginestringdiffcharscs                  compare::string_diff_chars_cs(nullable<core::StzString>, nullable<core::StzString>, i32) -> optional<core::StzString>
+stzenginestringreplacefirstcs               replace::string_replace_first_cs(nullable<core::StzString>, bytes, bytes, i32) -> optional<core::StzString>
+stzenginestringreplacelastcs                replace::string_replace_last_cs(nullable<core::StzString>, bytes, bytes, i32) -> optional<core::StzString>
+stzenginestringreplacenthcs                 replace::string_replace_nth_cs(nullable<core::StzString>, bytes, bytes, i32, i32) -> optional<core::StzString>
+stzenginestringcontainsanyofcs              inspect::string_contains_any_of_cs(nullable<core::StzString>, bytes, i32) -> i32
+stzenginestringcontainsallofcs              inspect::string_contains_all_of_cs(nullable<core::StzString>, bytes, i32) -> i32
+stzenginestringcontainsonlycs               inspect::string_contains_only_cs(nullable<core::StzString>, bytes, i32) -> i32
+stzenginestringisanagramcs                  inspect::string_is_anagram_cs(nullable<core::StzString>, nullable<core::StzString>, i32) -> i32
+stzenginestringbeginswithanyxcs             find::string_starts_with_any_cs(nullable<core::StzString>, bytes, i32) -> i32
+stzenginestringfinisheswithanyxcs           find::string_ends_with_any_cs(nullable<core::StzString>, bytes, i32) -> i32
+stzenginestringregexismatch                 regex::string_regex_is_match(nullable<core::StzString>, bytes, u32) -> i32
+stzenginestringregexcount                   regex::string_regex_count(nullable<core::StzString>, bytes, u32) -> i32
+stzenginestringregexfindfirst               regex::string_regex_find_first(nullable<core::StzString>, bytes, u32) -> i64
+stzenginestringregexfindall                 regex::string_regex_find_all(nullable<core::StzString>, bytes, u32) -> optional<core::StzFindResult>
+stzenginestringregexreplaceall              regex::string_regex_replace_all(nullable<core::StzString>, bytes, bytes, u32) -> optional<core::StzString>
+stzenginestringregexsplitcount              regex::string_regex_split_count(nullable<core::StzString>, bytes, u32) -> i32
+stzenginestringregexsplitget                regex::string_regex_split_get(nullable<core::StzString>, bytes, u32, i32) -> bytes
+stzenginestringbetweencs                    extract::string_between_cs(nullable<core::StzString>, bytes, bytes, i32) -> optional<core::StzString>
+stzenginestringssectioncp                   find::string_section_cp(nullable<core::StzString>, i64, i64) -> optional<core::StzString>

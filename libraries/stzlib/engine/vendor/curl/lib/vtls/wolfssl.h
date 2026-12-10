@@ -46,7 +46,6 @@ struct wssl_ctx {
   struct WOLFSSL *ssl;
   CURLcode io_result;      /* result of last BIO cfilter operation */
   CURLcode hs_result;      /* result of handshake */
-  int io_send_blocked_len; /* length of last BIO write that EAGAIN-ed */
   BIT(x509_store_setup);   /* x509 store has been set up */
   BIT(shutting_down);      /* TLS is being shut down */
 };
@@ -72,9 +71,6 @@ CURLcode Curl_wssl_ctx_init(struct wssl_ctx *wctx,
                             void *cb_user_data,
                             void *ssl_user_data,
                             Curl_wssl_init_session_reuse_cb *sess_reuse_cb);
-
-/* Is a resolved HTTPS-RR needed for initializing wolfSSL? */
-bool Curl_wssl_need_httpsrr(struct Curl_easy *data);
 
 CURLcode Curl_wssl_setup_x509_store(struct Curl_cfilter *cf,
                                     struct Curl_easy *data,

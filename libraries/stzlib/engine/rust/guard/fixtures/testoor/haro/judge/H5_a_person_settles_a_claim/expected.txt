@@ -1,0 +1,4 @@
+DIVERGED    voices_narrated.haro  1 stops: 2 kept, 1 diverged, 1 unperceived  seed 5  (1.38 s)
+    diverged  the voices  (1.25 s)
+        unperceived  the formant voice sings
+        diverged  the old voice sounds human

@@ -1,0 +1,172 @@
+# gpu_device_j.haro -- the device scene of part J of the gpu guard (scene J12), run as ONE child process
+#
+# FROZEN with gpu_guard.haro once part J's scenes are written (stzlib-rust batch 6, 2026-12-03), before either library
+# ran under it; never edited to pass. It loads the library STZ_GPU_DLL names, opens a device with the wgpu-native
+# STZ_WGPU_DLL names -- under the GPU lease, as every opening is -- and runs part J's names that need a device on 8 x 8
+# scenes: the GPU tier rendered and read back, supersampled, seen through views, encoded as PNG, drawn into a target
+# and over one, an image and a text drawn, and an image drawn again once the device has been closed and opened. It
+# prints one "  ok   " or "  FAIL " line per assertion, which the guard counts, and closes the device.
+#
+# EVERY PIXEL IT CHECKS IS EXACT. The clear colours are 0 or 1 per channel; every shape is an opaque rect whose edges
+# lie on pixel boundaries (x 0, 4 or 8), so each of a pixel's multisamples is inside or outside it, never on an edge,
+# and the pixel is the rect's colour or what lies under it, 0 or 255 per channel; supersampling such a picture and
+# box-averaging it down gives the same bytes; an image of ONE sample reads that sample wherever it is sampled, times
+# the tint (white leaves it as it is). The one text is checked for having drawn, not for its pixels, which are its
+# font's antialiased coverage.
+#
+# UNITS: as gpu_guard_j.haro states them -- scenes and targets of 8 x 8 PIXELS (one target of 16 x 16), a readback
+# w * h * 4 RGBA8 BYTES with rows top to bottom, so pixel (x, y) of a w-pixel-wide readback is bytes 4 * (w * y + x)
+# + 1 to + 4 counted from 1; colours 0xRRGGBBAA (4278190335 red, 16711935 green, 65535 blue, 255 black, 4294967295
+# white); stats as gpu_guard_j.haro lists them, item 6 the vertex uploads and item 10 the text draws refused.
+#
+# Two assertions are the PORT's, named in their text: a closing device forgets the image pipelines and the images'
+# textures, so an image scene draws again on the next device; the Zig keeps their old ids, and its image draw is
+# refused.
+#
+# ASSERTION COUNT: 28, every one a Chk line below, each run once (no loop).
+#
+#   haro gpu_device_j.haro device
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+
+nInit = stzenginegpuinit(SysGet("STZ_WGPU_DLL"))
+Chk("init(wgpu-native) = 1: a device is open", nInit, 1)
+if nInit != 1
+	? "  (the device did not open: lasterror = " + stzenginegpulasterror() + "; the rest of the scene does not run)"
+	FFlush(stdout)
+	Shutdown(0)
+end
+
+# ---- one scene, rendered and read back ---------------------------------------------------------------------------------------
+nS = stzenginegpuscenenew(8, 8)
+stzenginegpusceneclear(nS, 4278190335)
+tPx = stzenginegpuscenetopixels(nS)
+Chk("an 8 x 8 scene cleared red: topixels is 256 bytes, every pixel red", String(Len(tPx)) + ";" + AllPx(tPx, 8, 8), "256;255,0,0,255")
+Chk("stats: nothing drawn, one build, one upload (an empty build is uploaded too)", ListText(stzenginegpuscenestats(nS)), "0,0,0,0,1,1,0,0,0,0")
+stzenginegpuscenerect(nS, 0, 0, 8, 8, 16711935)
+Chk("a green rect over the whole scene: every pixel green", AllPx(stzenginegpuscenetopixels(nS), 8, 8), "0,255,0,255")
+Chk("stats: 6 vertices, one segment, build 2, upload 2, no draw refused", ListText(stzenginegpuscenestats(nS)), "1,6,0,1,2,2,0,0,0,0")
+Chk("rendered again: the same picture, and a still scene is not uploaded again", AllPx(stzenginegpuscenetopixels(nS), 8, 8) + ";" + ListText(stzenginegpuscenestats(nS)), "0,255,0,255;1,6,0,1,2,2,0,0,0,0")
+stzenginegpuscenerect(nS, 0, 0, 4, 8, 65535)
+tPx = stzenginegpuscenetopixels(nS)
+Chk("a blue rect over the left half, drawn after: (0, 0) and (3, 7) blue, (4, 0) and (7, 7) green", Px(tPx, 8, 0, 0) + ";" + Px(tPx, 8, 3, 7) + ";" + Px(tPx, 8, 4, 0) + ";" + Px(tPx, 8, 7, 7), "0,0,255,255;0,0,255,255;0,255,0,255;0,255,0,255")
+Chk("stats: 12 vertices, still one segment, build 3, upload 3", ListText(stzenginegpuscenestats(nS)), "2,12,0,1,3,3,0,0,0,0")
+Chk("topixelsss(s, 2): rendered 16 x 16 and box-averaged, byte for byte topixels", stzenginegpuscenetopixelsss(nS, 2) = stzenginegpuscenetopixels(nS), true)
+Chk("topixelsss(s, 9): held to 4, 32 x 32, byte for byte topixels", stzenginegpuscenetopixelsss(nS, 9) = stzenginegpuscenetopixels(nS), true)
+Chk("topng(s, 1) is pngencode(8, 8, topixels, 1), byte for byte", stzenginegpuscenetopng(nS, 1) = stzenginegpupngencode(8, 8, stzenginegpuscenetopixels(nS), 1), true)
+Chk("topngss(s, 1, 2) is topng(s, 1), byte for byte", stzenginegpuscenetopngss(nS, 1, 2) = stzenginegpuscenetopng(nS, 1), true)
+
+# ---- views --------------------------------------------------------------------------------------------------------------------
+nV = stzenginegpuscenesetview(nS, 4, 0, 4, 8)
+tPx = stzenginegpuscenetopixels(nS)
+Chk("setview(s, 4, 0, 4, 8) = 1: the right half, 4 x 8 = 128 bytes, every pixel green", String(nV) + ";" + String(Len(tPx)) + ";" + AllPx(tPx, 4, 8), "1;128;0,255,0,255")
+nV = stzenginegpuscenesetview(nS, 0, 0, 4, 8)
+tPx = stzenginegpuscenetopixels(nS)
+Chk("setview(s, 0, 0, 4, 8) = 1: the left half, every pixel blue", String(nV) + ";" + String(Len(tPx)) + ";" + AllPx(tPx, 4, 8), "1;128;0,0,255,255")
+Chk("topng through the view is pngencode(4, 8, topixels, 1)", stzenginegpuscenetopng(nS, 1) = stzenginegpupngencode(4, 8, stzenginegpuscenetopixels(nS), 1), true)
+nV = stzenginegpuscenesetview(nS, 0, 0, 0, 0)
+tPx = stzenginegpuscenetopixels(nS)
+Chk("setview(s, 0, 0, 0, 0) = 1: the whole scene again, (0, 0) blue and (7, 7) green", String(nV) + ";" + String(Len(tPx)) + ";" + Px(tPx, 8, 0, 0) + ";" + Px(tPx, 8, 7, 7), "1;256;0,0,255,255;0,255,0,255")
+
+# ---- into a target, and over one --------------------------------------------------------------------------------------------
+nT = stzenginegputexturenew(8, 8, 0)
+nS2 = stzenginegpuscenenew(8, 8)
+stzenginegpusceneclear(nS2, 65535)
+Chk("drawtotarget(s2, t, 0, 0, 0) = 1: the target holds the scene, every pixel blue", String(stzenginegpuscenedrawtotarget(nS2, nT, 0, 0, 0)) + ";" + AllPx(stzenginegputargetread(nT), 8, 8), "1;0,0,255,255")
+nT16 = stzenginegputexturenew(16, 16, 0)
+nD = stzenginegpuscenedrawtotarget(nS2, nT16, 0, 16, 16)
+tPx = stzenginegputargetread(nT16)
+Chk("drawtotarget(s2, a 16 x 16 target, 0, 16, 16) = 1: the scene resized to it, 1024 bytes, every pixel blue", String(nD) + ";" + String(Len(tPx)) + ";" + AllPx(tPx, 16, 16), "1;1024;0,0,255,255")
+stzenginegpurenderbegin(nT, 1, 0, 0, 1)
+stzenginegpurenderend()
+nS3 = stzenginegpuscenenew(8, 8)
+stzenginegpuscenerect(nS3, 0, 0, 4, 8, 16711935)
+nD = stzenginegpuscenedrawovertarget(nS3, nT, 0, 0, 0)
+tPx = stzenginegputargetread(nT)
+Chk("a target cleared red, then drawovertarget(s3, t, 0, 0, 0) = 1 with a green left half: the right half keeps its red", String(nD) + ";" + Px(tPx, 8, 0, 0) + ";" + Px(tPx, 8, 3, 7) + ";" + Px(tPx, 8, 4, 0) + ";" + Px(tPx, 8, 7, 7), "1;0,255,0,255;0,255,0,255;255,0,0,255;255,0,0,255")
+
+# ---- an image, a text ---------------------------------------------------------------------------------------------------------
+nS4 = stzenginegpuscenenew(8, 8)
+stzenginegpusceneclear(nS4, 255)
+tRed = Char(255) + Char(0) + Char(0) + Char(255)
+tWhite = Char(255) + Char(255) + Char(255) + Char(255)
+nI = stzenginegpusceneimage(nS4, 0, 0, 8, 8, 1, 1, tRed, 4294967295)
+Chk("an image of one red sample over the black scene, tinted white = 0: every pixel red", String(nI) + ";" + AllPx(stzenginegpuscenetopixels(nS4), 8, 8), "0;255,0,0,255")
+Chk("stats: 6 TEXT vertices, one image segment, no draw refused", ListText(stzenginegpuscenestats(nS4)), "1,0,6,1,1,1,0,0,0,0")
+stzenginegpuscenereset(nS4)
+stzenginegpusceneimage(nS4, 0, 0, 8, 8, 1, 1, tWhite, 16711935)
+Chk("a white sample tinted green: every pixel green", AllPx(stzenginegpuscenetopixels(nS4), 8, 8), "0,255,0,255")
+nS6 = stzenginegpuscenenew(8, 8)
+stzenginegpusceneclear(nS6, 255)
+nF = stzenginegpufontload(Read(SysGet("SystemRoot") + "/Fonts/arial.ttf"))
+stzenginegpuscenetext(nS6, nF, "H", 0, 7, 8, 4294967295)
+tPx = stzenginegpuscenetopixels(nS6)
+vSt = stzenginegpuscenestats(nS6)
+Chk("a white H at 8 px over black draws through the glyph atlas: not every pixel is black; no glyph dropped, no text draw refused", String(AllPx(tPx, 8, 8) != "0,0,0,255") + ";" + String(vSt[8]) + ";" + String(vSt[10]), "true;0;0")
+
+# ---- a device closed and opened again ---------------------------------------------------------------------------------------
+Chk("shutdown() = 1, init() again = 1", String(stzenginegpushutdown()) + "," + String(stzenginegpuinit(SysGet("STZ_WGPU_DLL"))), "1,1")
+Chk("the green image scene drawn on the new device: every pixel green (the PORT's; the Zig keeps the old image pipeline and texture ids, its draw is refused and the picture is the black clear)", AllPx(stzenginegpuscenetopixels(nS4), 8, 8), "0,255,0,255")
+vSt = stzenginegpuscenestats(nS4)
+Chk("and no text draw refused (the PORT's; the Zig refuses the image's draw: 1)", vSt[10], 0)
+Chk("free the five scenes, and the font = 0 each", String(stzenginegpuscenefree(nS)) + String(stzenginegpuscenefree(nS2)) + String(stzenginegpuscenefree(nS3)) + String(stzenginegpuscenefree(nS4)) + String(stzenginegpuscenefree(nS6)) + String(stzenginegpufontfree(nF)), "000000")
+Chk("shutdown() = 1", stzenginegpushutdown(), 1)
+FFlush(stdout)
+Shutdown(0)
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		? "  ok   " + tWhat
+	else
+		tGot = String(xGot)
+		if Len(tGot) > 200
+			tGot = Left(tGot, 200) + "... (" + String(Len(tGot)) + " bytes)"
+		end
+		tWant = String(xWant)
+		if Len(tWant) > 200
+			tWant = Left(tWant, 200) + "... (" + String(Len(tWant)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + tWant + "]"
+	end
+	FFlush(stdout)
+end
+
+func ListText(xL)
+	if not IsList(xL)
+		return "no list"
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(xL[k])
+	end
+	return tOut
+end
+
+# pixel (nX, nY) of an nW-pixel-wide RGBA8 readback, as "r,g,b,a"; "no pixel" when the text is too short
+func Px(tPixels, nW, nX, nY)
+	nAt = 4 * (nW * nY + nX) + 1
+	if not IsString(tPixels) or Len(tPixels) < nAt + 3
+		return "no pixel"
+	end
+	return String(Ascii(tPixels[nAt])) + "," + String(Ascii(tPixels[nAt + 1])) + "," + String(Ascii(tPixels[nAt + 2])) + "," + String(Ascii(tPixels[nAt + 3]))
+end
+
+# the one colour every pixel of an nW x nH readback has, as "r,g,b,a"; else where the first other one is
+func AllPx(tPixels, nW, nH)
+	if not IsString(tPixels) or Len(tPixels) != nW * nH * 4
+		return "not " + String(nW * nH * 4) + " bytes"
+	end
+	tFirst = Px(tPixels, nW, 0, 0)
+	for nY = 0 to nH - 1
+		for nX = 0 to nW - 1
+			if Px(tPixels, nW, nX, nY) != tFirst
+				return "pixel (" + String(nX) + ", " + String(nY) + ") is " + Px(tPixels, nW, nX, nY) + " where (0, 0) is " + tFirst
+			end
+		end
+	end
+	return tFirst
+end

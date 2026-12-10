@@ -1,0 +1,273 @@
+# results header (stzlib-rust desk): gui guard (frozen at f24c8f28f, revision 2), the Zig library <shared-engine>/zig-out/bin/stz_gui.dll (aa2898dda, ReleaseSafe).
+# PERCEIVED by the Principal at the machine, 2026-12-03 23:47 (CENTRAL-PERCEPTGATE-01): the picture results/gui-display-list.svg (byte-identical from both libraries), the ASK -- 'Yes, all five' (the blue bar, the translucent red rectangle, the green square, Softanza in black, the Arabic word in dark red).
+gui guard -- library: <shared-engine>/zig-out/bin/stz_gui.dll
+the picture to open is written to: <temp>\stz-gui-guard
+THIS GUARD WRITES A PICTURE TO LOOK AT: run it with a person at the machine, who answers the ASK lines.
+
+-- Scene 0. the seam: every registered name answers a call (a context of 64 x 32 pixels, in memory) --
+  ok   stzengineguiinit answers 0: RmlUi started
+  ok   stzengineguiisavailable answers 1
+  ok   stzengineguicontextnew(64, 32) answers 4294967297: slot 1, generation 1
+  ok   stzengineguicontextresize(80, 40) answers 0
+  ok   stzengineguiloadrml answers 0
+  ok   stzengineguiupdate answers 0
+  ok   stzengineguirender answers 0
+  ok   stzengineguiverts answers 24 numbers: one box, four vertices
+  ok   stzengineguiindices answers 6 numbers: two triangles
+  ok   stzengineguicounters answers 12 counts
+  ok   stzengineguielementbox(s) answers [4, 4, 8, 8]
+  ok   stzengineguielementat(6, 6) answers s
+  ok   stzengineguipointermove answers 0
+  ok   stzengineguipointerbutton answers 0
+  ok   stzengineguipointerleave answers 0
+  ok   stzengineguikey answers 0
+  ok   stzengineguitextinput answers 0
+  ok   stzengineguisetinputsource answers 0
+  ok   stzengineguifocus(s) answers 0
+  ok   stzengineguifocused answers s
+  ok   stzengineguifocusmove(9) answers 3: no such direction
+  ok   stzengineguievents answers a list
+  ok   stzengineguieventsclear answers 0
+  ok   stzengineguieventsdropped answers 0
+  ok   stzengineguisettext answers 0
+  ok   stzengineguisetstyle answers 0
+  ok   stzengineguilasterror answers a text
+  ok   stzengineguifontregister(seam, no bytes) answers 0
+  ok   stzengineguifontcount answers 0
+  ok   stzengineguitexts answers [] (the last render drew no text)
+  ok   stzengineguisettime answers 0
+  ok   stzengineguicontextfree answers 0
+  ok   stzengineguishutdown answers 0
+  (scene wall time: 1 ms)
+
+-- Scene 1. starting, contexts and their numbers, stale numbers --
+  ok   fontregister answers 0 while RmlUi is stopped (scene 0 ended with a shutdown)
+  ok   contextnew(320, 200) starts RmlUi and answers 4294967297: the table started over at the shutdown
+  ok   init = 0: already started
+  ok   isavailable = 1
+  ok   update = 0 with no document
+  ok   render = 0 with no document
+  ok   verts = []: nothing to draw
+  ok   indices = []
+  ok   texts = []
+  ok   draws = 0
+  ok   elementbox with no document = []
+  ok   settext with no document = 2
+  ok   setstyle with no document = 2
+  ok   focus with no document = 2
+  ok   focusmove with no document = 2
+  ok   focused with no document = the context root's id, stz1_0
+  ok   loadrml(an empty text) = 3: BAD_ARG
+  ok   a second context is 4294967298: slot 2
+  ok   contextfree(the second) = 0
+  ok   contextfree(it) again = 2: STALE
+  ok   update(stale) = 2
+  ok   render(stale) = 2
+  ok   contextresize(stale) = 2
+  ok   loadrml(stale) = 2
+  ok   pointermove(stale) = 2
+  ok   pointerbutton(stale) = 2
+  ok   pointerleave(stale) = 2
+  ok   key(stale) = 2
+  ok   textinput(stale) = 2
+  ok   elementbox(stale) = []
+  ok   focused(stale) = an empty text
+  ok   elementat(stale) = an empty text
+  ok   contextnew(0, 100) = 0: refused
+  ok   contextnew(16385, 100) = 0: past the ceiling
+  ok   contextnew(100, -1) = 0
+  ok   contextnew(16384, 16384) = 4294967299: the ceiling is allowed, slot 3 (refusals take no slot)
+  ok   contextfree(it) = 0
+  ok   contextresize(0, 10) = 3
+  ok   contextresize(16385, 10) = 3
+  ok   contextresize(640, 400) = 0
+  ok   contextfree(0) = 2
+  ok   contextfree(-5) = 2
+  ok   contextfree(4294967296) = 2: slot bits 0 name no context
+  ok   update(8589934593) = 2: slot 1 at a generation never given
+  ok   contextfree(the first) = 0
+  (scene wall time: 0 ms)
+
+-- Scene 2. a box becomes two triangles: its corners, its colour, a resize --
+  ok   contextnew(320, 200) answers a number above 0
+  ok   loadrml = 0
+  ok   lasterror = an empty text: the document loaded with nothing to say
+  ok   update and render = 0, 0
+  ok   elementbox(box) = [10, 20, 50, 30]
+  ok   verts: the four corners, clockwise from the top left, each red 255, alpha 128
+  ok   indices = [0, 2, 1, 0, 3, 2]
+  ok   draws = 1
+  ok   dropped textured draws = 0
+  ok   ignored scissors = 0
+  ok   texts = []
+  ok   render again = 0
+  ok   verts are still 24 numbers: the record is per frame, not added to
+  ok   draws = 1 again
+  ok   elementat(30, 35) = box
+  ok   elementat(5, 5) = an empty text: the body, which has no id
+  ok   setstyle(box, background-color, #00ff00) = 0
+  ok   verts now green and opaque
+  ok   setstyle(box, left, 100px) = 0
+  ok   elementbox(box) = [100, 20, 50, 30]
+  ok   setstyle(box, left, an empty value) = 0: the property is removed
+  ok   elementbox(box) = [10, 20, 50, 30] again: the stylesheet's value
+  ok   contextfree = 0
+  ok   loadrml(the bar) = 0
+  ok   update and render = 0, 0
+  ok   elementbox(bar) = [0, 0, 640, 48]
+  ok   verts: #2b6cb0 is red 43, green 108, blue 176, opaque
+  ok   contextresize(320, 400) = 0
+  ok   elementbox(bar) = [0, 0, 320, 48]: it follows the context
+  ok   contextfree = 0
+  (scene wall time: 0 ms)
+
+-- Scene 3. text before any font: the stub measures it; set text, set style, the last error --
+  ok   fontcount = 0: no font registered yet
+  ok   loadrml = 0
+  ok   update and render = 0, 0
+  ok   elementbox(t) = [10, 60, 50, 24]: Hello, 5 codepoints of 10 pixels, one line of 24
+  ok   texts = []: the stub records no text command
+  ok   verts = []: nothing else to draw
+  ok   width calls above 0: the text was measured
+  ok   shape calls = 0: nothing was shaped, there is no font
+  ok   text renders = 0
+  ok   settext(t, Bye) = 0
+  ok   elementbox(t) = [10, 60, 30, 24]
+  ok   settext(t, h e-acute l l o) = 0
+  ok   elementbox(t) = [10, 60, 50, 24]: 6 bytes, 5 codepoints, the stub counts codepoints
+  ok   settext(e, <b>x</b>) = 0
+  ok   elementbox(e) = [10, 100, 80, 24]: the markup was escaped and shows as 8 codepoints of text
+  ok   settext(nope) = 4: no such element
+  ok   setstyle(t, width, 70px) = 0
+  ok   elementbox(t) = [10, 60, 70, 24]
+  ok   setstyle(t, width, an empty value) = 0
+  ok   elementbox(t) = [10, 60, 50, 24]: back to the text's own width
+  ok   setstyle(t, no-such-property, 3) = 5: refused by RmlUi
+  ok   lasterror names a syntax error
+  ok   setstyle(nope, width, 1px) = 4
+  ok   contextfree = 0
+  ok   loadrml(text and no font-family) = 0
+  ok   lasterror says: No font face defined
+  ok   width calls did not move: with no font family the text is never measured
+  (scene wall time: 0 ms)
+
+-- Scene 4. fonts from bytes: text commands, two families -- gui-display-list.svg to open --
+  ok   fontregister(Nothing, no bytes) = 0
+  ok   fontregister(Junk, 16 bytes that are no font) = 0: HarfBuzz finds no glyph
+  ok   fontcount = 0
+  ok   fontregister(Arial, arial.ttf) = 4294967297: this library's first font, slot 1, generation 1
+  ok   fontcount = 1
+  ok   fontregister(ARIAL, arial.ttf) = 4294967297: a family registered again keeps its first font
+  ok   fontcount = 1 still
+  ok   loadrml(Hi, family stub, red) = 0
+  ok   update and render = 0, 0
+  ok   texts: one command
+  ok   its font = 4294967297: the only registered font draws a family nobody registered
+  ok   its size = 20
+  ok   its x = 10: the left of the box
+  ok   its y lies inside the line, between 60 and 84
+  ok   its colour = 4278190335: 0xFF0000FF, #ff0000 opaque
+  ok   its text = Hi
+  ok   elementbox(t) height = 24: one line
+  ok   elementbox(t) width is above 0
+  ok   ...and whole: the shaped width rounded to a pixel
+  ok   verts = []: text is a command, not triangles
+  ok   draws = 1: the text
+  ok   shape calls above 0: HarfBuzz measured
+  ok   marker compiles above 0: the text's quad was recognised
+  ok   text renders above 0
+  ok   emit drops = 0
+  ok   fontregister(Second, arial.ttf) = 4294967298: a second font, slot 2
+  ok   fontcount = 2
+  ok   loadrml(two families) = 0
+  ok   texts: two commands
+  ok   the first is drawn by Arial's font
+  ok   the second by Second's
+  ok   the second's colour = 65408: #0000ff80, premultiplied by RmlUi, divided back
+  ok   the texts are Arial and Second
+  ok   loadrml(the showcase) = 0
+  ok   the showcase: three boxes, 72 numbers of vertices, and two text commands
+  ok   gui-display-list.svg written
+  ASK  Open <temp>\stz-gui-guard\gui-display-list.svg in a web browser. On a light grey page 480 x 200, do you see: a blue bar along the top; a translucent red rectangle at the left; a green square at the right; the word Softanza in black in the middle; and an Arabic word in dark red under it?
+  (scene wall time: 5 ms)
+
+-- Scene 5. the pointer, the keyboard, focus, and the bounded record of events --
+  ok   loadrml = 0
+  ok   update and render = 0, 0
+  ok   eventsclear = 0
+  ok   events = []
+  ok   eventsdropped = 0
+  ok   focused = an empty text: the document holds focus, and has no id
+  ok   pointermove(30.7, 20.2) = 0
+  ok   the pointer entered one, at whole pixels (30.7 cut to 30): [4, 0, 30, 20, -1, -1, 0, one]
+  ok   pointerbutton(0, down) = 0
+  ok   a pointer down on one: [2, 0, 30, 20, 0, -1, 0, one]
+  ok   focused = one: a press focuses what it lands on
+  ok   pointerbutton(0, up, shift) = 0
+  ok   a pointer up with shift: [3, 0, 30, 20, 0, -1, 2, one]
+  ok   a click: [1, 0, 30, 20, 0, -1, 2, one]
+  ok   elementat(130, 20) = locked
+  ok   elementat(300, 150) = an empty text
+  ok   elementbox(locked) = [110, 10, 40, 20]
+  ok   pointerleave = 0
+  ok   the pointer left one: [5, 0, 30, 20, -1, -1, 0, one]
+  ok   eventsclear = 0
+  ok   key(A, down, ctrl + shift) = 0
+  ok   key(A, up) = 0
+  ok   one event: a key up is not recorded
+  ok   it is [8, 1, 0, 0, -1, 12, 3, one]: key down, keyboard, at the focused element
+  ok   textinput(h e-acute) = 0
+  ok   the text event: [9, 1, 0, 0, -1, -1, 0, one]
+  ok   setinputsource(3) = 0
+  ok   textinput(x) = 0
+  ok   its event is stamped keyboard: the verb sets the source
+  ok   textinput(an empty text) = 3: BAD_ARG
+  ok   focus(two) = 0, and focused = two
+  ok   focus(locked) = 5: it takes no focus, and two keeps it
+  ok   focus(nope) = 4
+  ok   focusmove(previous) = 0: Shift+Tab goes back to one
+  ok   focusmove(next) = 0: Tab goes on to two
+  ok   focusmove(up) = 6: no nav-up is declared, focus stays
+  ok   focusmove(9) = 3
+  ok   focus(an empty text) = 0: blurred, focused = an empty text
+  ok   events = 4096: the record is full
+  ok   eventsdropped above 0: what did not fit is counted
+  ok   after eventsclear: no events and no drops
+  (scene wall time: 10 ms)
+
+-- Scene 6. shutdown and a second start --
+  ok   shutdown = 0
+  ok   update(a context shutdown freed) = 2
+  ok   fontregister while stopped = 0
+  ok   fontcount = 2: the families outlive a shutdown
+  ok   isavailable = 1: RmlUi starts again
+  ok   the first context after the restart is 4294967297 again
+  ok   loadrml(two families) = 0
+  ok   the fonts registered before the shutdown still draw: 4294967297 and 4294967298
+  ok   contextfree = 0
+  ok   shutdown = 0
+  (scene wall time: 1 ms)
+
+-- Scene 7. the input rule, each case in a child process --
+  FAIL contextnew(1.5, 100): a fraction of a pixel -- got ANSWER 4294967297, wanted a refusal naming the function
+  FAIL contextnew(2147483648, 100): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL contextnew("320", 200): a text where a number is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL update(1.5): a fraction of a context number -- got ANSWER 2, wanted a refusal naming the function
+  FAIL render("abc"): a text where a context number is wanted -- got ANSWER 2, wanted a refusal naming the function
+  FAIL loadrml(1, 42): a number where a document is wanted -- got ANSWER 3, wanted a refusal naming the function
+  FAIL elementbox(1, a, zero byte, b): an id holding a zero byte -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL settext(1, a, x, zero byte, y): a text holding a zero byte -- got ANSWER 2, wanted a refusal naming the function
+  FAIL setstyle(1, a, width, 1px and a zero byte): a value holding a zero byte -- got ANSWER 2, wanted a refusal naming the function
+  FAIL fontregister(a, zero byte, b; 16 bytes): a family holding a zero byte -- got ANSWER 0, wanted a refusal naming the function
+  FAIL focus(1, a zero byte) -- got ANSWER 2, wanted a refusal naming the function
+  FAIL pointermove(1, "x", 1, 0): a text where a position is wanted -- got ANSWER 2, wanted a refusal naming the function
+  FAIL key(1, 2147483648, 1, 0): a key past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL setinputsource(1.5): a fraction of a source -- got ANSWER 0, wanted a refusal naming the function
+  FAIL settime("x"): a text where seconds are wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL contextfree(): one argument missing -- got ANSWER 2, wanted a refusal naming the function
+  FAIL shutdown(1): one argument too many -- got ANSWER 0, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: isavailable() = 1
+  (scene wall time: 360 ms)
+
+gui guard: 223 passed, 17 failed, 0 not run, of 240 assertions
+questions for the person: 1 (ASK lines above; not counted) -- the picture is in <temp>\stz-gui-guard

@@ -1,0 +1,301 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY (V1.2) - STZLIBDOC                      #
+#   An accelerative library for Ring applications, and more!    #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : stzLibDoc -- self-documentation across MANY    #
+#                  classes at once. Harvests each class's methods  #
+#                  + doc-comments from source into one index, so   #
+#                  Ask() spans the whole (curated) library: "which  #
+#                  Softanza method does X?" -- and the answer names  #
+#                  the CLASS it lives in. Same neural brain as       #
+#                  stzSelfDoc: reranker (retrieve-then-rerank) >      #
+#                  embeddings > lexical, whichever model is loaded.   #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)        #
+#                                                              #
+#--------------------------------------------------------------#
+
+# StzLibDocQ(aClasses) -- cross-class self-doc over the given classes (or the
+# default curated set when the list is empty/omitted). ONE creation function,
+# named for its class + Q (the house rule).
+func StzLibDocQ(pxClasses)
+	if IsList(pxClasses) and Len(pxClasses) > 0
+		return new stzLibDoc(pxClasses)
+	end
+	return new stzLibDoc(_StzDefaultDocClasses())
+end
+# The curated default set: kept LEAN so the embedding index (built lazily on the
+# first Ask when an embedding model is loaded) stays fast. For a big cross-class
+# corpus, prefer a reranker model -- its lexical-narrow-then-cross-encode path
+# builds no index and scales to thousands of methods. Pass your own class list to
+# StzLibDocQ([...]) to widen the scope.
+func _StzDefaultDocClasses
+	return [ "stzText", "stzListOfTexts" ]
+end
+# Indexes the methods and doc blocks of many classes at once, so a plain-English question finds the method and the class that holds it.
+#
+# It harvests each named class with its inherited methods from the source, files every method under
+# the class that defines it, and adds the intent recipes, small units that answer a how-do-I
+# question with a runnable snippet. Ask ranks the entries by the meaning of the words: a lexical
+# match first, with a loaded embedding or reranker model rescuing questions that share no word.
+# Nothing is generated; the answer is always something the library already holds. Keep the class
+# list short, since a large list costs index time when an embedding model is loaded.
+#
+#   receiver   o1 = new stzLibDoc([ "stzAgentSkill", "stzAgentMemory" ])
+#   example    ? o1.NumberOfClasses()
+#              #--> 2
+#              ? o1.NumberOfRecipes() > 0
+#              #--> 1
+#              ? o1.BestMethodFor("remember a fact")
+#              #--> stzAgentMemory.Fact
+#              ? o1.Ask("detect the language of a text")[1][1]
+#              #--> (recipe)
+#   see        stzSelfDoc, StzLibDocQ
+class stzLibDoc from stzObject
+
+	@vEntries = []    # [ ownerOrKind, name, description ] (kind "(recipe)" for recipes)
+	@vTexts = []      # per-entry "name-as-words + description" (built once)
+	@vVectors = []    # per-entry embedding (lazy; embedding model only)
+	@bIndexed = false
+	@nRecipes = 0     # how many entries are intent recipes
+	@nSamples = 0     # how many entries are harvested test samples
+
+	# Reads the methods and doc blocks of several classes, with those they inherit, into one searchable index, and adds the intent recipes.
+	#
+	#   pxClasses   a list of class names
+	#   returns     nothing; the object is built
+	#   note        each method is filed under the class that defines it, so a question can tell
+	#               which class has it
+	#   warning     the recipes are added even for an empty list, but not when the argument is not a
+	#               list
+	#   see         Ask, NumberOfEntries
+	def init(pxClasses)
+		if not IsList(pxClasses) return end
+		nC = Len(pxClasses)
+		for c = 1 to nC
+			tClass = pxClasses[c]
+			if IsString(tClass)
+				# Harvest own + inherited methods; report each under the class
+				# that actually DEFINES it (the owner), so "which class has X?"
+				# answers truthfully across the inheritance chain.
+				xM = _StzHarvestChain(tClass)
+				xM = _StzFillSiblingAka(xM)   # voice-sibling aka symmetry
+				nM = Len(xM)
+				for m = 1 to nM
+					@vEntries + [ xM[m][4], xM[m][1], xM[m][2] ]
+					@vTexts + _StzMethodRetrievalText([ xM[m][1], xM[m][2], xM[m][3] ])
+				end
+			end
+		end
+
+		# Union in the intent RECIPES (kind "(recipe)"): atomic "one intent -> one
+		# solution" units, so a conversational "how do I X" query surfaces a
+		# runnable snippet, not just a method name (info-tagging strategy L4). The
+		# recipe's retrieval text is its intent + tags (user-language synonyms).
+		xRec = _StzHarvestRecipes(_StzRecipesDir())
+		nR = Len(xRec)
+		for r = 1 to nR
+			@vEntries + [ "(recipe)", xRec[r][1], xRec[r][4] ]
+			@vTexts + ( xRec[r][1] + " " + _StzCommasToSpaces(xRec[r][2]) )
+			@nRecipes++
+		end
+	end
+	# Returns how many entries the index holds, methods, recipes and test samples together.
+	#
+	#   returns    a number
+	#   see        NumberOfClasses, NumberOfRecipes, NumberOfSamples
+	def NumberOfEntries
+		return Len(@vEntries)
+	end
+	# Returns how many distinct classes own the harvested methods, ancestors that define some included.
+	#
+	#   returns    a number
+	#   see        NumberOfEntries
+	def NumberOfClasses
+		vSeen = []
+		nE = Len(@vEntries)
+		for i = 1 to nE
+			if @vEntries[i][1] != "(recipe)" and ring_find(vSeen, @vEntries[i][1]) = 0
+				vSeen + @vEntries[i][1]
+			end
+		end
+		return Len(vSeen)
+	end
+	# Adds the verified calls of the given test topics to the index, so a question can surface a call that is known to run.
+	#
+	#   pxTopics   a list of test topic names, such as agentic
+	#   returns    nothing; use AddTestSamplesQ to chain
+	#   note       a topic that does not exist adds nothing; the index is rebuilt at the next
+	#              question
+	#   see        NumberOfSamples, Ask
+	#@ aka  Union in the TEST SAMPLES of the given test topics (L3): every narrated Then("desc", code, expected) becomes an "(example)" record -- a natural query can surface a REAL verified call. Chainable; re-index on next Ask.
+	def AddTestSamples(pxTopics)
+		if not IsList(pxTopics) return this end
+		nT = Len(pxTopics)
+		for t = 1 to nT
+			xS = _StzHarvestTestSamples(pxTopics[t])
+			nS = Len(xS)
+			for s = 1 to nS
+				@vEntries + [ "(example)", xS[s][1],
+					xS[s][2] + "  #--> " + xS[s][3] ]
+				@vTexts + (xS[s][1] + " " + xS[s][2])
+				@nSamples++
+			end
+		end
+		@bIndexed = false
+	end
+		def AddTestSamplesQ(pxTopics)
+			this.AddTestSamples(pxTopics)
+			return this
+		end
+	# Returns how many test samples were added.
+	#
+	#   returns    a number
+	#   see        AddTestSamples
+	def NumberOfSamples
+		return @nSamples
+	end
+	# Returns how many intent recipes are in the index.
+	#
+	#   returns    a number
+	#   see        NumberOfEntries
+	def NumberOfRecipes
+		return @nRecipes
+	end
+	# Returns the five entries that best match a plain-English question across all the classes, best first.
+	#
+	#   ptQuestion   the question in plain English
+	#   returns      a list of [ class, method, score, description ] rows; the class is (recipe),
+	#                (example) or (world) for those kinds of entry
+	#   note         a question with no content word, or no shared word, gives an empty list
+	#   see          AskFor, BestMethodFor
+	#@ aka  Ask(question) -- which methods, ACROSS the harvested classes, best match the question by MEANING: [ [class, method, score, description], ... ] best first.
+	def Ask(ptQuestion)
+		return this.AskFor(ptQuestion, 5)
+	end
+	# Returns the entries that best match a question across all the classes, up to a number asked for, best first.
+	#
+	#   ptQuestion   the question in plain English
+	#   pxN          how many entries to return, 5 when below 1
+	#   returns      a list of [ class, method, score, description ] rows
+	#   note         a question about an entity of the world, such as what is X, puts a (world) row
+	#                first; a loaded embedding or reranker model is used when present, and otherwise
+	#                the word match runs alone
+	#   see          Ask, BestMethodFor
+	def AskFor(ptQuestion, pxN)
+		# THE WORLD DOOR (see stzSelfDoc.AskFor): entity-world answers
+		# join the ranked results as "(world)" entries, best first
+		xWd = _StzWorldDoorEntry(ptQuestion)
+		xMt = this._AskForMethods(ptQuestion, pxN)
+		if Len(xWd) = 0
+			return xMt
+		end
+		vOut = []
+		vOut + [ "(world)", xWd[1], 1, xWd[2] ]
+		nWm = Len(xMt)
+		for iWm = 1 to nWm
+			vOut + xMt[iWm]
+		end
+		return vOut
+	end
+	def _AskForMethods(ptQuestion, pxN)
+		if not IsString(ptQuestion) return [] end
+		nE = Len(@vEntries)
+		if nE = 0 return [] end
+		if not IsNumber(pxN) or pxN < 1 pxN = 5 end
+		xQC = _StzStrictContentTokens(ptQuestion)
+		if Len(xQC) = 0 return [] end
+
+		if StzHasNeuralModel() and not StzHasRerankerModel()
+			this._EnsureIndex()
+		end
+		# Intent RECIPES get a small prior: on an intent-shaped query they should
+		# win a tie against an incidental method match (e.g. a "detect the
+		# language" recipe over the SetLanguage setter), because a recipe answers
+		# with a runnable snippet. Small enough to only tip genuine ties.
+		vBonus = []
+		vHeads = []
+		tCue = _StzQueryFormCue(ptQuestion)
+		nE2 = Len(@vEntries)
+		for iB = 1 to nE2
+			if @vEntries[iB][1] = "(example)"
+				# a verified real call: small tie-only prior
+				vBonus + 0.04f
+				vHeads + ""
+			elseif @vEntries[iB][1] = "(recipe)"
+				# a recipe IS the imperative answer -- under a verb-
+				# initial cue it keeps pace with the boosted active
+				# methods (same lift); otherwise its usual small edge
+				if tCue = "imperative"
+					vBonus + 0.30f
+				else
+					vBonus + 0.05f
+				end
+				vHeads + ""
+			else
+				# form preference + tiny shorter-name nudge (see stzSelfDoc.AskFor)
+				vBonus + ( _StzFormPreferenceBonus(@vEntries[iB][2], tCue) - 0.0002f * Float(Len(@vEntries[iB][2])) )
+				vHeads + _StzParseName(@vEntries[iB][2])[1]
+			end
+		end
+		xTop = _StzRankMethodTextsHeaded(ptQuestion, @vTexts, @vVectors, pxN, vBonus, vHeads)
+
+		bLex = not StzHasNeuralModel()
+		vOut = []
+		nT = Len(xTop)
+		for i = 1 to nT
+			xIx = xTop[i][1]
+			if bLex and not _StzTextSharesToken(@vTexts[xIx], xQC) loop end
+			vOut + [ @vEntries[xIx][1], @vEntries[xIx][2], xTop[i][2], @vEntries[xIx][3] ]
+		end
+		return vOut
+	end
+	# Returns the single best match for a question as class.method.
+	#
+	#   ptQuestion   the question in plain English
+	#   returns      a text such as stzAgentMemory.Fact; empty when nothing matches
+	#   note         a recipe or a sample can come first, and then the text is its class kind and
+	#                its title
+	#   see          Ask
+	#@ aka  The single best "class.method" for a question (DATA, a string).
+	def BestMethodFor(ptQuestion)
+		xR = this._AskForMethods(ptQuestion, 1)
+		if Len(xR) = 0 return "" end
+		return xR[1][1] + "." + xR[1][2]
+	end
+	# every entry whose method name is name-exact or a voice-sibling
+	# (Verb/Verbed) of pcName: [ [class, method, description], ... ].
+	# Deterministic sweep -- no ranking; WhatIs()'s library door.
+	def _NameSites(ptName)
+		vOut = []
+		if not IsString(ptName)
+			return vOut
+		end
+		tN = StzLower(ring_trim(ptName))
+		nE = Len(@vEntries)
+		for i = 1 to nE
+			if @vEntries[i][1] != "(recipe)" and
+			   _StzNamesAreFormSiblings(StzLower(@vEntries[i][2]), tN)
+				vOut + [ @vEntries[i][1], @vEntries[i][2], @vEntries[i][3] ]
+			end
+		end
+		return vOut
+	end
+	# Prints one line with the number of classes and entries.
+	#
+	#   returns    the index itself
+	#   see        NumberOfEntries
+	def Show
+		? "stzLibDoc [ " + String(this.NumberOfClasses()) + " classes, " + String(Len(@vEntries)) + " methods ]"
+		return this
+	end
+	def _EnsureIndex
+		if @bIndexed return end
+		@vVectors = []
+		nE = Len(@vTexts)
+		for i = 1 to nE
+			@vVectors + _StzEmbedInto(@vTexts[i])
+		end
+		@bIndexed = true
+	end
+end

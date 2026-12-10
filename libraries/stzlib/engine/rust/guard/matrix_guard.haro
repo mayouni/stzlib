@@ -12,6 +12,15 @@
 # stzenginematrixmulggmlstatsreset) are registered but not guarded until stz_ggml exists -- the desk's ruling,
 # stzlib-rust batch 5: ggml becomes one shared crate, stz_ggml, for the matrix and neural groups. 85 of 88 names here.
 #
+# REVISION 2 (stzlib-rust batch 6, 2026-12-03): scene 15 is added, and nothing else in this file changes but this
+# paragraph, the scene list, the count and the dispatch to scene 15. WHY: stz_ggml now exists (engine/rust/ggml, the
+# vendored ggml built once for the matrix and neural groups), so the three ggml names above are guarded -- all 88 names.
+# Scene 15 calls them: the product through ggml in f32, the cache that keeps each operand's converted tensor (8 slots,
+# least recently used out, dropped when its matrix changes or is freed) and the cache's four counters. Its values are
+# read from neural_matmul.zig and ring_bridge_matrix.zig at stzlib 9f08c4dec; the counters are traced by hand through
+# that cache, step by step, in the comment above each. Scene 0 still leaves the three names out; scenes 0 to 14 are
+# revision 1's, unchanged.
+#
 # THE CONTRACT, as the bridge writes it. A matrix is a handle; the null handle 0 is "no matrix", and a name answers
 # it neutrally: 0 rows, a sum and a determinant of 0, a condition number of NaN, a rank of -1, no matrix for a
 # function of one. A function whose answer does not exist (a singular inverse, a negative eigenvalue under a
@@ -44,6 +53,7 @@
 #  12  size: the thread gates, a 70 x 70 square root, a long list answer
 #  13  the input rule: a value a parameter's type cannot hold is refused, never converted (children)
 #  14  handles: stale, of another kind, no handle at all, Haro's empty value (children)
+#  15  the ggml product, its cache and its counters (revision 2)
 #   Each case of scenes 13 and 14 runs in a child process (matrix_refusal.haro, on the same haro), so a library
 #   that STOPS the host on it is seen as an exit code, and the guard goes on.
 #
@@ -56,14 +66,14 @@
 #   STZ_MATRIX_DLL=<absolute path of the library> haro matrix_guard.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 427 -- 85 in scene 0; 32, 30, 7, 45, 19, 28, 21, 15, 17, 56, 22 and 10 in scenes 1 to 12;
-# 28 in scene 13 and 12 in scene 14.
+# ASSERTION COUNT: 471 -- 85 in scene 0; 32, 30, 7, 45, 19, 28, 21, 15, 17, 56, 22 and 10 in scenes 1 to 12;
+# 28 in scene 13 and 12 in scene 14 (427, revision 1); 44 in scene 15 (revision 2).
 
 load "doors.haro"
 
 $nPass = 0
 $nFail = 0
-$nExpected = 427
+$nExpected = 471
 $tDll = SysGet("STZ_MATRIX_DLL")
 if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_MATRIX_DLL is not set (the absolute path of the library under test)"
@@ -96,6 +106,7 @@ Scene("11. sparse CSR matrices", 11)
 Scene("12. size: the thread gates, a 70 x 70 square root, a long list", 12)
 Scene("13. the input rule: a value the type cannot hold is refused, never converted", 13)
 Scene("14. handles: stale, of another kind, no handle, the empty value", 14)
+Scene("15. the ggml product, its cache and its counters (revision 2)", 15)
 
 nNotRun = $nExpected - $nPass - $nFail
 ? ""
@@ -140,8 +151,10 @@ func Scene(tTitle, nWhich)
 			SceneSize()
 		elseif nWhich = 13
 			SceneInputRule()
-		else
+		elseif nWhich = 14
 			SceneHandles()
+		else
+			SceneGgml()
 		end
 	catch e
 		$nFail = $nFail + 1
@@ -1355,4 +1368,166 @@ func SceneHandles
 	ChkRefused("matrixrows(0.5): no handle is a fraction",   "fractionhandle")
 	ChkRefused("matrixrows(" + $tQ + "x" + $tQ + "): a text is no handle", "texthandle")
 	ChkAnswer("matrixrows of Haro's empty value: 0 (no matrix)", "emptyhandle", "0")
+end
+
+# ---- scene 15: the ggml product, its cache and its counters (44) -- REVISION 2 -----------------------------------------
+# neural_matmul.zig and ring_bridge_matrix.zig at stzlib 9f08c4dec. MulGgml(A, B, R) writes A * B into R and answers
+# 1, or answers 0 and leaves R as it was: a null handle, A's columns not B's rows, R not A's rows by B's columns. Each
+# operand is narrowed to f32 (nearest), ggml computes the product in f32, and each cell is widened back to a double.
+# So a product is exact when every value and every partial sum is an integer below 2^24 in magnitude, as all of them
+# here are but the two values the f32 assertions trace.
+#
+# THE CACHE. The converted tensor of each operand stays resident, keyed by its matrix and its role (A as rows, B
+# transposed into columns): 8 slots; a miss takes the first empty slot, else evicts the slot least recently used. A
+# product asks for B first, then A, and each ask is one tick of the clock that orders the slots. Set, AddScalar,
+# MultiplyScalar, UpdateRegion, Power, AddMatrix (its first matrix) and Free drop the entries of their matrix, one
+# invalidation per entry, and MulGgml drops its result's entries before the product. A matrix with no entry drops
+# nothing, so Mk's own Set calls count nothing. MulGgmlStats answers [hits, misses, evictions, invalidations];
+# MulGgmlStatsReset sets the four to 0 and answers 1. No earlier scene calls the three names: the cache is empty here.
+#
+# THE RESULT AS AN OPERAND (the last four assertions). MulGgml(S, S, S) converts S for both roles, then writes the
+# product into S. The Zig drops S's entries before the product and not after, so its cache keeps the tensors of S as
+# it was, and the next product with S reads the old S. The value asked for here is the product of S as it is.
+
+func SceneGgml
+	Chk("mulggmlstatsreset answers 1",                  stzenginematrixmulggmlstatsreset(), 1)
+	Chk("  and the four counters read 0",               Joined(stzenginematrixmulggmlstats()), "0,0,0,0")
+	Chk("mulggmlstats answers four numbers",            LenOf(stzenginematrixmulggmlstats()), 4)
+	xA = Mk([[1, 2, 3], [4, 5, 6]])
+	xB = Mk([[7, 8], [9, 10], [11, 12]])
+	xR = stzenginematrixnew(2, 2)
+	# B, then A: two misses, into empty slots
+	Chk("mulggml(A, B, R) answers 1",                   stzenginematrixmulggml(xA, xB, xR), 1)
+	Chk("  R = [[58,64],[139,154]]",                     Cells(xR), "2x2:58,64,139,154")
+	Chk("  two misses: B and A converted",              Joined(stzenginematrixmulggmlstats()), "0,2,0,0")
+	Chk("the same product again answers 1",             stzenginematrixmulggml(xA, xB, xR), 1)
+	Chk("  two hits",                                   Joined(stzenginematrixmulggmlstats()), "2,2,0,0")
+	stzenginematrixset(xA, 0, 0, 7)
+	Chk("a set on A drops A's entry: one invalidation", Joined(stzenginematrixmulggmlstats()), "2,2,0,1")
+	# 7*7 + 2*9 + 3*11 = 100 and 7*8 + 2*10 + 3*12 = 112
+	Chk("the product after the set answers 1",          stzenginematrixmulggml(xA, xB, xR), 1)
+	Chk("  and reads the new A: [[100,112],[139,154]]", Cells(xR), "2x2:100,112,139,154")
+	Chk("  B a hit, A converted again",                 Joined(stzenginematrixmulggmlstats()), "3,3,0,1")
+	stzenginematrixfree(xB)
+	Chk("free of B drops B's entry",                    Joined(stzenginematrixmulggmlstats()), "3,3,0,2")
+	stzenginematrixfree(xA)
+	Chk("free of A drops A's entry",                    Joined(stzenginematrixmulggmlstats()), "3,3,0,3")
+	stzenginematrixfree(xR)
+	Chk("free of R, never an operand, drops nothing",   Joined(stzenginematrixmulggmlstats()), "3,3,0,3")
+	stzenginematrixmulggmlstatsreset()
+	Chk("a reset sets counters that were not 0 to 0",   Joined(stzenginematrixmulggmlstats()), "0,0,0,0")
+
+	# Five products P_k * Q_k into R_k, all 1 x 1, P_k = [[k]] and Q_k = [[10]]: ten misses. Ticks 1 to 8 fill the 8
+	# slots (Q1 P1 Q2 P2 Q3 P3 Q4 P4); Q5 evicts Q1 (tick 1) and P5 evicts P1 (tick 2).
+	vP = []
+	vQ = []
+	vR = []
+	for k = 1 to 5
+		Add(vP, Mk([[k]]))
+		Add(vQ, Mk([[10]]))
+		Add(vR, stzenginematrixnew(1, 1))
+		stzenginematrixmulggml(vP[k], vQ[k], vR[k])
+	end
+	Chk("five 1 x 1 products: ten misses, two evictions", Joined(stzenginematrixmulggmlstats()), "0,10,2,0")
+	Chk("  R5 = 5 * 10 = 50",                            At0(vR[5]), 50)
+	# Q1 and P1 again: two misses, evicting Q2 (tick 3) and P2 (tick 4)
+	stzenginematrixmulggml(vP[1], vQ[1], vR[1])
+	Chk("the first pair again: two misses, two evictions", Joined(stzenginematrixmulggmlstats()), "0,12,4,0")
+	stzenginematrixmulggml(vP[5], vQ[5], vR[5])
+	Chk("the last pair again: two hits",                Joined(stzenginematrixmulggmlstats()), "2,12,4,0")
+	# P1 as the result: its entry (role A, made by the first pair again) dropped first; Q5 and P5 hit
+	Chk("P5 * Q5 into P1 answers 1",                    stzenginematrixmulggml(vP[5], vQ[5], vP[1]), 1)
+	Chk("  P1 = 50",                                    At0(vP[1]), 50)
+	Chk("  P1's entry dropped, Q5 and P5 hits",         Joined(stzenginematrixmulggmlstats()), "4,12,4,1")
+	# The cache holds Q3 P3 Q4 P4 Q5 P5 Q1. Five changes, one entry each: Q5 = 11, P5 = 10, Q1 = 11, Q4 = 100, P4 = 8
+	stzenginematrixaddscalar(vQ[5], 1)
+	stzenginematrixmultiplyscalar(vP[5], 2)
+	stzenginematrixupdateregion(vQ[1], 0, 1, 1, 1, 1, 1)
+	stzenginematrixpower(vQ[4], 2)
+	stzenginematrixaddmatrix(vP[4], vP[4])
+	Chk("addscalar, multiplyscalar, updateregion, power, addmatrix: five invalidations", Joined(stzenginematrixmulggmlstats()), "4,12,4,6")
+	stzenginematrixset(vR[2], 0, 0, 1)
+	Chk("a set on a matrix with no entry drops nothing", Joined(stzenginematrixmulggmlstats()), "4,12,4,6")
+	# Q5 and P5 converted again, into slots the changes emptied: no eviction
+	Chk("P5 * Q5 after the changes answers 1",          stzenginematrixmulggml(vP[5], vQ[5], vR[5]), 1)
+	Chk("  and reads both changes: 10 * 11 = 110",      At0(vR[5]), 110)
+	Chk("  two misses, no eviction",                    Joined(stzenginematrixmulggmlstats()), "4,14,4,6")
+
+	# 0, and the result left as it was
+	xS = Mk([[1, 2], [3, 4]])
+	xW = stzenginematrixnew(2, 3)
+	Chk("A's columns are not B's rows (2x3 * 2x3): 0",  stzenginematrixmulggml(xW, xW, stzenginematrixnew(2, 3)), 0)
+	Chk("a result of the wrong shape (2x2 * 2x2 into 2x3): 0", stzenginematrixmulggml(xS, xS, xW), 0)
+	Chk("  and that result is unchanged",               Cells(xW), "2x3:0,0,0,0,0,0")
+	Chk("a null operand: 0",                            stzenginematrixmulggml(xS, 0, xS), 0)
+	Chk("  and the result is unchanged",                Cells(xS), "2x2:1,2,3,4")
+	Chk("a null result: 0",                             stzenginematrixmulggml(xS, xS, 0), 0)
+
+	# f32 in, double out. 0.1 narrows to the f32 13421773 / 2^27 = 0.100000001490116119384765625; times 1 it stays,
+	# and it widens exactly, to a double whose shortest text is 0.10000000149011612. 2^24 + 1 is no f32: halfway
+	# between 2^24 and 2^24 + 2, it rounds to the even one, 2^24 = 16777216.
+	xF = stzenginematrixnew(1, 1)
+	stzenginematrixmulggml(Mk([[0.1f]]), Mk([[1]]), xF)
+	Chk("0.1 * 1 in f32: 0.10000000149011612",          At0(xF), "0.10000000149011612")
+	stzenginematrixmulggml(Mk([[16777217]]), Mk([[1]]), xF)
+	Chk("16777217 * 1 in f32: 16777216",                At0(xF), 16777216)
+
+	# Two larger products against Multiply (in doubles), cell for cell. Every value is a small integer and every
+	# partial sum below 2^24 in magnitude, so the f32 product is exact in whatever order ggml sums.
+	#   64 x 64 by 64 x 64: values 0 to 4 and 0 to 6, every sum at most 64 * 4 * 6 = 1536
+	#   37 x 53 by 53 x 29: values -2 to 2 and -3 to 3, every sum at most 53 * 2 * 3 = 318 in magnitude
+	xG1 = stzenginematrixnewfromlist(64, 64, Grid(64, 64, 7, 3, 5, 0))
+	xG2 = stzenginematrixnewfromlist(64, 64, Grid(64, 64, 3, 2, 7, 0))
+	xG = stzenginematrixnew(64, 64)
+	Chk("a 64 x 64 product answers 1",                  stzenginematrixmulggml(xG1, xG2, xG), 1)
+	Chk("  equal to Multiply, cell for cell",           SameCells(xG, stzenginematrixmultiply(xG1, xG2)), "yes")
+	xH1 = stzenginematrixnewfromlist(37, 53, Grid(37, 53, 7, 3, 5, -2))
+	xH2 = stzenginematrixnewfromlist(53, 29, Grid(53, 29, 3, 5, 7, -3))
+	xH = stzenginematrixnew(37, 29)
+	Chk("a 37 x 53 by 53 x 29 product answers 1",       stzenginematrixmulggml(xH1, xH2, xH), 1)
+	Chk("  equal to Multiply, cell for cell",           SameCells(xH, stzenginematrixmultiply(xH1, xH2)), "yes")
+
+	# The result as an operand. S * S = [[1*1 + 2*3, 1*2 + 2*4], [3*1 + 4*3, 3*2 + 4*4]] = [[7,10],[15,22]]. Both of
+	# S's entries are the newest in the cache when S * I asks for S again, so no eviction can hide an entry kept stale.
+	xSq = Mk([[1, 2], [3, 4]])
+	Chk("S * S into S answers 1",                       stzenginematrixmulggml(xSq, xSq, xSq), 1)
+	Chk("  S = [[7,10],[15,22]]",                        Cells(xSq), "2x2:7,10,15,22")
+	xI = Mk([[1, 0], [0, 1]])
+	xT = stzenginematrixnew(2, 2)
+	Chk("then S * I answers 1",                         stzenginematrixmulggml(xSq, xI, xT), 1)
+	Chk("  and is S as it is now, [[7,10],[15,22]]",    Cells(xT), "2x2:7,10,15,22")
+end
+
+# "yes" when two matrices have one shape and every pair of cells reads as one text, else the first difference
+func SameCells(xA, xB)
+	tA = Dims(xA)
+	tB = Dims(xB)
+	if tA != tB or Left(tA, 9) = "no matrix"
+		return "shapes " + tA + " and " + tB
+	end
+	nR = stzenginematrixrows(xA)
+	nC = stzenginematrixcols(xA)
+	for i = 0 to nR - 1
+		for j = 0 to nC - 1
+			tV = Kind(stzenginematrixget(xA, i, j))
+			tW = Kind(stzenginematrixget(xB, i, j))
+			if tV != tW
+				return "cell " + String(i) + "," + String(j) + ": " + tV + " against " + tW
+			end
+		end
+	end
+	return "yes"
+end
+
+# nR rows of nC integers: (i * nA + j * nB) % nM + nOff in row i and column j, both counted from 0
+func Grid(nR, nC, nA, nB, nM, nOff)
+	vRows = []
+	for i = 0 to nR - 1
+		vRow = []
+		for j = 0 to nC - 1
+			Add(vRow, (i * nA + j * nB) % nM + nOff)
+		end
+		Add(vRows, vRow)
+	end
+	return vRows
 end

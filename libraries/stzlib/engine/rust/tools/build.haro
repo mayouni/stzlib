@@ -1,16 +1,25 @@
 # build.haro -- build one Rust group of the engine with the pinned toolchain, two jobs, offline
 #
-#   STZ_RUST_TARGET=<folder> haro build.haro <crate>          e.g. stz_numtheory
+#   STZ_RUST_TARGET=<folder> haro build.haro <crate>          e.g. stz_numtheory, or stz_asp
 #
 # 1. reads the pinned version from ../rust-toolchain.toml, and refuses to build unless `rustc -V` reports exactly it;
 #    the toolchain run is the one STZ_RUST_TOOLCHAIN names (default "stable", which is 1.99.1 on this machine), so
-#    rustup is never asked to fetch the pinned name;
-# 2. runs `cargo build --release -p <crate>` -- two jobs and offline, from ../.cargo/config.toml;
-# 3. prints the wall time and the library's size.
+#    rustup is never asked to fetch the pinned name (RUSTUP_AUTO_INSTALL is set to 0 for the build);
+# 2. finds the crate's folder among the workspace's members (../Cargo.toml, each member's Cargo.toml naming it), and
+#    reads whether the crate is C++-BACKED: its build.rs carries the driver line of engine/rust/CPP-TARGET.md,
+#       const RUST_TARGET: &str = "x86_64-pc-windows-gnullvm";
+#    which stz_asp, stz_highs and stz_z3 carry and every C++-backed crate copies with that driver (CPP-TARGET.md,
+#    section 6) -- so the marker is the crate's own refusal of every other target, and no list here goes stale;
+# 3. runs `cargo build --release -p <crate>` -- two jobs and offline, from ../.cargo/config.toml -- and, for a
+#    C++-backed crate, with `--target x86_64-pc-windows-gnullvm` and the linker CPP-TARGET.md names,
+#    CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER = this folder's zig-cc-gnullvm.cmd, set for this build only;
+# 4. prints the wall time and the library's size: <target>/release/<crate>.dll, or for a C++-backed crate
+#    <target>/x86_64-pc-windows-gnullvm/release/<crate>.dll.
 #
 # STZ_RUST_TARGET is cargo's target folder. It must NOT be a folder Haro's engine/build_engine.py builds into: that
 # script empties its folder of everything but its own files at each refresh (found in U1, 2026-12-02).
 # The toolchain is found in the user's cargo folder (USERPROFILE/.cargo/bin), or where STZ_CARGO_BIN names.
+# Run it from this folder (tools). On this machine, run it under the memory cap: python -I jobcap.py --mb 6000 -- ...
 # Exit code: 0 built; 1 the build failed; 2 a refusal before building.
 
 load "doors.haro"
@@ -33,6 +42,7 @@ if tChain = ""
 	tChain = "stable"
 end
 tRoot = CurrentDir() + "/.."
+tQ = Char(34)
 
 # the pinned version, from rust-toolchain.toml
 tPin = ""
@@ -40,9 +50,9 @@ vT = Str2List(Read(tRoot + "/rust-toolchain.toml"))
 for i = 1 to Len(vT)
 	tL = Trim(vT[i])
 	if Left(tL, 7) = "channel"
-		nA = SubStr(tL, Char(34))
+		nA = SubStr(tL, tQ)
 		tRest = SubStr(tL, nA + 1)
-		tPin = Left(tRest, SubStr(tRest, Char(34)) - 1)
+		tPin = Left(tRest, SubStr(tRest, tQ) - 1)
 	end
 end
 if tPin = ""
@@ -50,12 +60,61 @@ if tPin = ""
 	Shutdown(2)
 end
 
-tQ = Char(34)
+# the crate's folder: the workspace member whose Cargo.toml names it
+tFolder = ""
+vW = Str2List(Read(tRoot + "/Cargo.toml"))
+tMembers = ""
+for i = 1 to Len(vW)
+	tL = Trim(vW[i])
+	if Left(tL, 7) = "members"
+		tMembers = tL
+	end
+end
+nOpen = SubStr(tMembers, "[")
+nClose = SubStr(tMembers, "]")
+if nOpen > 0 and nClose > nOpen
+	tList = Left(SubStr(tMembers, nOpen + 1), nClose - nOpen - 1)
+	tList = tList + ","
+	while tFolder = "" and SubStr(tList, ",") > 0
+		nC = SubStr(tList, ",")
+		tItem = Trim(Left(tList, nC - 1))
+		tList = SubStr(tList, nC + 1)
+		if Len(tItem) >= 2
+			tItem = SubStr(Left(tItem, Len(tItem) - 1), 2)
+			tManifest = tRoot + "/" + tItem + "/Cargo.toml"
+			if FExists(tManifest)
+				vM = Str2List(Read(tManifest))
+				for k = 1 to Len(vM)
+					if Trim(vM[k]) = "name = " + tQ + tCrate + tQ
+						tFolder = tItem
+					end
+				end
+			end
+		end
+	end
+end
+
+# C++-backed: the crate's build.rs carries CPP-TARGET.md's driver line
+tGnullvm = "x86_64-pc-windows-gnullvm"
+bCpp = false
+if tFolder != "" and FExists(tRoot + "/" + tFolder + "/build.rs")
+	if SubStr(Read(tRoot + "/" + tFolder + "/build.rs"), "const RUST_TARGET: &str = " + tQ + tGnullvm + tQ + ";") > 0
+		bCpp = true
+	end
+end
+tLinker = CurrentDir() + "/zig-cc-gnullvm.cmd"
+if bCpp and not FExists(tLinker)
+	? "build: " + tCrate + " is C++-backed and its linker " + tLinker + " is missing; nothing was built"
+	Shutdown(2)
+end
+
 SysSet("RUSTUP_TOOLCHAIN", tChain)
+SysSet("RUSTUP_AUTO_INSTALL", "0")
 SysSet("CARGO_TARGET_DIR", tTarget)
 sDoors = doors.Judge("DEFINE ROOT workspace AS (AT " + tQ + tRoot + tQ + ", ALLOWS [read]) RATIONALE " + tQ + "the engine's Rust workspace" + tQ +
 	" DEFINE COMMAND rustcversion AS (RUNS " + tQ + tBin + "/rustc.exe" + tQ + ", TAKES [option], QUIET yes) RATIONALE " + tQ + "the toolchain's version" + tQ +
-	" DEFINE COMMAND cargobuild AS (RUNS " + tQ + tBin + "/cargo.exe" + tQ + ", TAKES [word, option, option, word], IN workspace, QUIET yes) RATIONALE " + tQ + "one group's release build" + tQ)
+	" DEFINE COMMAND cargobuild AS (RUNS " + tQ + tBin + "/cargo.exe" + tQ + ", TAKES [word, option, option, word], IN workspace, QUIET yes) RATIONALE " + tQ + "one group's release build" + tQ +
+	" DEFINE COMMAND cargobuildcpp AS (RUNS " + tQ + tBin + "/cargo.exe" + tQ + ", TAKES [word, option, option, word, option, word], IN workspace, QUIET yes) RATIONALE " + tQ + "one C++-backed group's release build, for gnullvm (CPP-TARGET.md)" + tQ)
 
 tV = Trim(sDoors.Invocation("rustcversion", ["-V"]).Run().tOutput)
 if Left(tV, Len("rustc " + tPin + " ")) != "rustc " + tPin + " "
@@ -63,15 +122,26 @@ if Left(tV, Len("rustc " + tPin + " ")) != "rustc " + tPin + " "
 	Shutdown(2)
 end
 ? "toolchain: " + tV + " (pinned " + tPin + ", run as " + tChain + ")"
+if tFolder = ""
+	? "crate: " + tCrate + " is no member of the workspace's list here (it may be a member by path): built for the default target"
+end
 
 nT0 = Clock()
-rB = sDoors.Invocation("cargobuild", ["build", "--release", "-p", tCrate]).Run()
+if bCpp
+	? "crate: " + tCrate + " (" + tFolder + ") is C++-backed: target " + tGnullvm + ", linker " + tLinker
+	# the linker for this build only, never in a global cargo configuration (CPP-TARGET.md, section 2)
+	SysSet("CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER", tLinker)
+	rB = sDoors.Invocation("cargobuildcpp", ["build", "--release", "-p", tCrate, "--target", tGnullvm]).Run()
+	tDll = tTarget + "/" + tGnullvm + "/release/" + tCrate + ".dll"
+else
+	rB = sDoors.Invocation("cargobuild", ["build", "--release", "-p", tCrate]).Run()
+	tDll = tTarget + "/release/" + tCrate + ".dll"
+end
 nMs = Floor((Clock() - nT0) * 1000 / ClocksPerSecond())
 ? Trim(rB.tErrors)
 if rB.iCode != 0
 	? "build: cargo ended with code " + String(rB.iCode) + " after " + String(nMs) + " ms"
 	Shutdown(1)
 end
-tDll = tTarget + "/release/" + tCrate + ".dll"
 ? "built: " + tDll + ", " + String(Len(Read(tDll))) + " bytes, cargo " + String(nMs) + " ms wall"
 Shutdown(0)

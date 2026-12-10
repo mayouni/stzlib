@@ -1,0 +1,78 @@
+# results header (stzlib-rust desk): a11y guard (frozen at 4aca9ce88), the Rust library <rust-target>/release/stz_a11y.dll, SHA-256 c714fe28bcab888647104e3ec2609fe8201f5bfdc5e884938b2387f6a1bece58, with the Rust stz_window.dll and the vendored accesskit.dll, a fresh TEMP, Narrator on. The first run, which needed no fix.
+# PERCEIVED by the Principal at the machine, 2026-12-04 00:30 (CENTRAL-PERCEPTGATE-01), with Narrator running: the ASK (did Narrator announce the window 'stz a11y guard' and a button 'Save'?) -- 'Yes, both runs'. The same guard and libraries as the a11y-silent-* runs, which Narrator did not hear.
+a11y guard -- library: <rust-target>/release/stz_a11y.dll
+window library: <rust-target>/release/stz_window.dll -- AccessKit: <repo>\libraries\stzlib\engine\rust\guard\..\..\vendor\accesskit\lib\accesskit.dll
+THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the ASK lines.
+
+-- Scene 0. the seam: every registered name answers a call (nothing is loaded yet; no window) --
+  ok   stzenginea11yisavailable answers 0: nothing loaded
+  ok   stzenginea11yload of a path with no file answers 0
+  ok   stzenginea11ylasterror says why
+  ok   stzenginea11yattach answers -2: UNAVAILABLE, no runtime
+  ok   stzenginea11yupdate answers -1: no such adapter
+  ok   stzenginea11ydetach answers -1
+  ok   stzenginea11yislive answers 0
+  ok   stzenginea11ystats answers an empty list
+  (scene wall time: 0 ms)
+
+-- Scene 1. the runtime loads once --
+  ok   load(the AccessKit runtime) = 1
+  ok   isavailable = 1
+  ok   load(a path with no file) = 1 once loaded: it stays
+  ok   lasterror unchanged since scene 0
+  ok   attach(0) = -1: BAD_ARG
+  ok   attach(-5) = -1: a negative handle
+  (scene wall time: 6 ms)
+
+-- Scene 2. a window 'stz a11y guard' with a 'Save' button, read by a screen reader for about three seconds --
+  ok   the window library opens a window
+  ok   its native handle is above 0
+  ok   attach(the window) answers an adapter number above 0
+  ok   islive = 1
+  ok   stats: 0 updates
+  ok   stats: 0 nodes
+  ok   update(the three-control tree) = 0
+  ok   stats: 1 update
+  ok   stats: 3 nodes
+  (activations, the times a screen reader asked for the tree: 1 -- not counted)
+  ASK  With Narrator running, did it announce the window 'stz a11y guard' and a button 'Save'?
+  ok   update(no nodes) = -1: refused, not published
+  ok   lasterror says so
+  ok   stats: still 3 nodes, the tree kept
+  ok   update(not JSON) = -1
+  ok   lasterror: the tree JSON did not parse
+  ok   update(no nodes member) = -1
+  ok   lasterror: the tree JSON did not parse
+  ok   update(a member named twice) = -1: std.json refuses it
+  ok   update(trailing text after the JSON) = -1
+  ok   stats: still 1 update
+  ok   update(one node) = 0
+  ok   stats: 2 updates
+  ok   stats: 1 node
+  ok   update(an unknown role, escapes, bounds, three actions) = 0
+  ok   stats: 3 updates
+  ok   detach = 0
+  ok   islive = 0 after detach
+  ok   detach again = -1
+  ok   stats of a detached adapter: an empty list
+  ok   attach to the same window again: a new number
+  ok   detach the new one = 0
+  ok   the window library frees the window
+  (scene wall time: 3079 ms)
+
+-- Scene 3. the input rule and the host stops, each case in a child process (some open a window for an instant) --
+  ok   islive(65536): slot bits 0 name no adapter
+  ok   update(a node whose id is a number) = -1: not shaped as a tree
+  ok   update(a list where the root object is wanted) = -1
+  ok   attach(1.5): a fraction of a window handle -- REFUSED stzenginea11yattach: argument 1 is 1.5, not a window handle
+  ok   attach("x"): a text where a window handle is wanted -- REFUSED stzenginea11yattach: argument 1 is a text where a number is wanted
+  ok   update(1, 42): a number where the tree text is wanted -- REFUSED stzenginea11yupdate: argument 2 is a number where a text is wanted
+  ok   update(1): one argument missing -- REFUSED stzenginea11yupdate: takes 2 arguments, and 1 was given
+  ok   islive(1, 2): one argument too many -- REFUSED stzenginea11yislive: takes 1 argument, and 2 were given
+  ok   load(42): a number where a path is wanted -- REFUSED stzenginea11yload: argument 1 is a number where a text is wanted
+  ok   after a refusal the library answers the next call: islive(1) = 0
+  (scene wall time: 560 ms)
+
+a11y guard: 55 passed, 0 failed, 0 not run, of 55 assertions
+questions for the person: 1 (ASK lines above; not counted)
+ALL GREEN: 55 of 55

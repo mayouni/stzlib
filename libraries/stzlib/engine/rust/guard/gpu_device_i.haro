@@ -1,0 +1,218 @@
+# gpu_device_i.haro -- the device scene of part I of the gpu guard (scene I6), run as ONE child process
+#
+# FROZEN with gpu_guard.haro once part I's scenes are written (stzlib-rust batch 6, 2026-12-03), before either library
+# ran under it; never edited to pass. It loads the library STZ_GPU_DLL names, opens a device with the wgpu-native
+# STZ_WGPU_DLL names -- under the GPU lease, as every opening is -- and runs part I's names that need a device on 8 x 8
+# render targets: the pipeline cache, the pass machine (cleared, drawn, drawn indexed, inside a frame), the refusals a
+# pass makes, the readback, and the 3D scene rendered, read back, encoded and drawn into a target. Every pixel it checks
+# is exact: a clear of 0 or 1, a full-screen triangle of a flat colour, the face of a cube lit head-on with no ambient
+# light, so each channel is 0 or 255 whatever the GPU's rounding. It prints one "  ok   " or "  FAIL " line per
+# assertion, which the guard counts, and closes the device. It opens no window: surfacenew is asked only what it answers
+# before a window is touched (a zero handle, a side under 1), and the frame loop on a window is owed to the device
+# plane's perceptual run (gpu_guard_i.haro's header).
+#
+# UNITS: as gpu_guard_i.haro states them -- targets of 8 x 8 PIXELS, a readback 8 * 8 * 4 = 256 RGBA8 BYTES with rows
+# top to bottom, so pixel (x, y) is bytes 4 * (8 * y + x) + 1 to + 4 counted from 1; a vertex of the 2D pipeline is 6
+# f32s (x, y in clip space, then r, g, b, a); an index buffer holds u32s; a buffer's size is in BYTES; statuses 0 OK,
+# 1 FALLBACK, 2 STALE, 3 BAD_ARG, 5 GPU_ERROR; counter(9) GPU errors, (10) render pipelines compiled, (11) render
+# pipeline cache hits, (12) draws.
+#
+# THE 3D VIEW. The camera is the scene's default: eye (0, 0, 5), looking at the origin, fovy 45 degrees. A cube of side
+# 1 at the origin shows its front face, z = 0.5, 4.5 from the eye: its half side 0.5 over 4.5 * tan(22.5 degrees) =
+# 1.864 is 0.268 of the half view, so on 8 pixels it covers x and y from 2.93 to 5.07 -- pixels 3 and 4 wholly, every
+# sample of them. The light shines along (0, 0, -1), straight onto that face, white, with a black ambient: the face is
+# lit by exactly 1, and shows the instance's colour exactly. Pixel (0, 0) is the clear colour.
+#
+# ASSERTION COUNT: 56, every one a Chk line below, each run once (no loop).
+#
+#   haro gpu_device_i.haro device
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+
+nInit = stzenginegpuinit(SysGet("STZ_WGPU_DLL"))
+Chk("init(wgpu-native) = 1: a device is open", nInit, 1)
+if nInit != 1
+	? "  (the device did not open: lasterror = " + stzenginegpulasterror() + "; the rest of the scene does not run)"
+	FFlush(stdout)
+	Shutdown(0)
+end
+
+# a 2D pipeline: clip-space position, then a colour drawn flat
+tW2 = "struct VOut { @builtin(position) pos: vec4<f32>, @location(0) col: vec4<f32>, }" +
+	" @vertex fn vmain(@location(0) p: vec2<f32>, @location(1) c: vec4<f32>) -> VOut { var o: VOut; o.pos = vec4<f32>(p, 0.0, 1.0); o.col = c; return o; }" +
+	" @fragment fn fmain(i: VOut) -> @location(0) vec4<f32> { return i.col; }"
+
+# ---- the pipeline cache ---------------------------------------------------------------------------------------------------
+stzenginegpucountersreset()
+nP = stzenginegpurenderpipeline(tW2, "2,4", 0)
+Chk("renderpipeline(wgsl, 2,4, 0) answers an id above 0; counter(10) = 1", String(nP > 0) + "," + String(stzenginegpucounter(10)), "true,1")
+Chk("the same text again: the same id, from the cache; counter(11) = 1", String(stzenginegpurenderpipeline(tW2, "2,4", 0) - nP) + "," + String(stzenginegpucounter(11)), "0,1")
+nPB = stzenginegpurenderpipeline(tW2, "2,4", 1)
+Chk("blend 1 is another pipeline, after the first", nPB > nP, true)
+Chk("blend 2 = 0", stzenginegpurenderpipeline(tW2, "2,4", 2), 0)
+Chk("formats 5, the empty text, 2,12 = 0, 0, 0", String(stzenginegpurenderpipeline(tW2, "5", 0)) + "," + String(stzenginegpurenderpipeline(tW2, "", 0)) + "," + String(stzenginegpurenderpipeline(tW2, "2,12", 0)), "0,0,0")
+nE0 = stzenginegpucounter(9)
+Chk("WGSL that does not parse = 0, and counter(9) rose", String(stzenginegpurenderpipeline("fn vmain(", "2,4", 0)) + "," + String(stzenginegpucounter(9) > nE0), "0,true")
+Chk("after it the cache still answers the first id", stzenginegpurenderpipeline(tW2, "2,4", 0), nP)
+
+# ---- the pass machine -----------------------------------------------------------------------------------------------------
+nT = stzenginegputexturenew(8, 8, 0)
+Chk("an 8 x 8 render target", nT > 0, true)
+nVB = Up([-1, -1, 0, 1, 0, 1, 3, -1, 0, 1, 0, 1, -1, 3, 0, 1, 0, 1])
+nIB = stzenginegpubuffernew(12)
+stzenginegpubufferuploadlistu32(nIB, [0, 1, 2])
+nGone = stzenginegpubuffernew(16)
+stzenginegpubufferfree(nGone)
+Chk("renderbegin(t, blue) = 0; renderactive = 1", String(stzenginegpurenderbegin(nT, 0, 0, 1, 1)) + "," + String(stzenginegpurenderactive()), "0,1")
+Chk("a second renderbegin = 3: one pass at a time", stzenginegpurenderbegin(nT, 0, 0, 1, 1), 3)
+Chk("targetread during the pass = the empty text", stzenginegputargetread(nT), "")
+Chk("renderend = 0; renderactive = 0", String(stzenginegpurenderend()) + "," + String(stzenginegpurenderactive()), "0,0")
+tPx = stzenginegputargetread(nT)
+Chk("targetread = 256 bytes; pixels (0, 0) and (7, 7) the clear blue", String(Len(tPx)) + ";" + Px(tPx, 0, 0) + ";" + Px(tPx, 7, 7), "256;0,0,255,255;0,0,255,255")
+stzenginegpucountersreset()
+Chk("cleared red, a full-screen green triangle: begin, draw, end = 0, 0, 0", String(stzenginegpurenderbegin(nT, 1, 0, 0, 1)) + "," + String(stzenginegpurenderdraw(nP, nVB, 0, 3, 0)) + "," + String(stzenginegpurenderend()), "0,0,0")
+Chk("one draw counted in counter(12)", stzenginegpucounter(12), 1)
+Chk("every pixel green", AllPx(stzenginegputargetread(nT)), "0,255,0,255")
+Chk("cleared red, the triangle by its indices 0, 1, 2: begin, drawindexed, end = 0, 0, 0", String(stzenginegpurenderbegin(nT, 1, 0, 0, 1)) + "," + String(stzenginegpurenderdrawindexed(nP, nVB, nIB, 3, 0)) + "," + String(stzenginegpurenderend()), "0,0,0")
+Chk("every pixel green", AllPx(stzenginegputargetread(nT)), "0,255,0,255")
+Chk("cleared red, nothing drawn: every pixel red", String(stzenginegpurenderbegin(nT, 1, 0, 0, 1)) + "," + String(stzenginegpurenderend()) + ";" + AllPx(stzenginegputargetread(nT)), "0,0;255,0,0,255")
+stzenginegpurenderbegin(nT, 0, 0, 0, 1)
+Chk("in a pass: draw of 0 vertices = 3", stzenginegpurenderdraw(nP, nVB, 0, 0, 0), 3)
+Chk("in a pass: pipelines 0 and 99 = 3, 3", String(stzenginegpurenderdraw(0, nVB, 0, 3, 0)) + "," + String(stzenginegpurenderdraw(99, nVB, 0, 3, 0)), "3,3")
+Chk("in a pass: a freed vertex buffer = 2", stzenginegpurenderdraw(nP, nGone, 0, 3, 0), 2)
+Chk("in a pass: sampling the target the pass writes = 3", stzenginegpurenderdraw(nP, nVB, 0, 3, nT), 3)
+Chk("in a pass: drawindexed of a freed index buffer = 2, of 0 indices = 3", String(stzenginegpurenderdrawindexed(nP, nVB, nGone, 3, 0)) + "," + String(stzenginegpurenderdrawindexed(nP, nVB, nIB, 0, 0)), "2,3")
+Chk("renderend = 0: the refused draws left the pass whole", stzenginegpurenderend(), 0)
+Chk("with no pass: draw = 3, end = 3", String(stzenginegpurenderdraw(nP, nVB, 0, 3, 0)) + "," + String(stzenginegpurenderend()), "3,3")
+nTex = stzenginegputexturenew(2, 2, 1)
+nTexGone = stzenginegputexturenew(2, 2, 0)
+stzenginegputexturefree(nTexGone)
+Chk("renderbegin on a sampled texture = 3, on a freed target = 2", String(stzenginegpurenderbegin(nTex, 0, 0, 0, 1)) + "," + String(stzenginegpurenderbegin(nTexGone, 0, 0, 0, 1)), "3,2")
+Chk("targetread of a sampled texture, of a freed one = the empty text twice", stzenginegputargetread(nTex) + "|" + stzenginegputargetread(nTexGone), "|")
+Chk("inside a frame: framebegin, begin red, draw, end, frameend = 0, 0, 0, 0, 0", String(stzenginegpuframebegin()) + "," + String(stzenginegpurenderbegin(nT, 1, 0, 0, 1)) + "," + String(stzenginegpurenderdraw(nP, nVB, 0, 3, 0)) + "," + String(stzenginegpurenderend()) + "," + String(stzenginegpuframeend()), "0,0,0,0,0")
+Chk("the frame's one submit drew it: every pixel green", AllPx(stzenginegputargetread(nT)), "0,255,0,255")
+Chk("surfacenew with a zero handle, and with a side of 0 = 0, 0 (no window is touched)", String(stzenginegpusurfacenew(0, 0, 8, 8)) + "," + String(stzenginegpusurfacenew(1, 0, 0, 8)), "0,0")
+
+# ---- the 3D scene -----------------------------------------------------------------------------------------------------------
+nS = stzenginegpuscene3dnew(8, 8)
+nM = stzenginegpumeshcube(1)
+stzenginegpuscene3dclear(nS, 255)
+stzenginegpuscene3dlight(nS, 0, 0, -1, 4294967295, 255)
+Chk("a red cube at the origin is instance 1", stzenginegpuscene3dadd(nS, nM, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 4278190335), 1)
+tPx = stzenginegpuscene3dtopixels(nS)
+Chk("topixels = 256 bytes; (0, 0) black, (3, 3) and (4, 4) red", String(Len(tPx)) + ";" + Px(tPx, 0, 0) + ";" + Px(tPx, 3, 3) + ";" + Px(tPx, 4, 4), "256;0,0,0,255;255,0,0,255;255,0,0,255")
+Chk("stats = [1, 1, 1, 1, 1]: one instance, one mesh resident, one draw, one geometry and one transform upload", ListText(stzenginegpuscene3dstats(nS)), "1,1,1,1,1")
+nInst = stzenginegpuscene3dinstancebuffer(nS)
+Chk("instancebuffer: a buffer of 144 bytes, one instance of 36 floats", stzenginegpubuffersize(nInst), 144)
+stzenginegpuscene3dtopixels(nS)
+Chk("a second render uploads the transforms, not the geometry: [1, 1, 1, 1, 2]", ListText(stzenginegpuscene3dstats(nS)), "1,1,1,1,2")
+stzenginegpuscene3dsettransform(nS, 1, 10, 0, 0, 0, 0, 0, 0, 1, 1, 1)
+Chk("the cube moved to x = 10, out of view: (3, 3) black; [1, 1, 1, 1, 3]", Px(stzenginegpuscene3dtopixels(nS), 3, 3) + ";" + ListText(stzenginegpuscene3dstats(nS)), "0,0,0,255;1,1,1,1,3")
+stzenginegpuscene3dsettransform(nS, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1)
+Chk("a second cube, at x = 10: instance 2", stzenginegpuscene3dadd(nS, nM, 10, 0, 0, 0, 0, 0, 0, 1, 1, 1, 4278190335), 2)
+Chk("two instances of one mesh, ONE draw: (3, 3) red; [2, 1, 1, 1, 4]", Px(stzenginegpuscene3dtopixels(nS), 3, 3) + ";" + ListText(stzenginegpuscene3dstats(nS)), "255,0,0,255;2,1,1,1,4")
+nM2 = stzenginegpumeshplane(1)
+Chk("a plane, another mesh, at x = 10: instance 3", stzenginegpuscene3dadd(nS, nM2, 10, 0, 0, 0, 0, 0, 0, 1, 1, 1, 4278190335), 3)
+Chk("two meshes, two draws, two geometry uploads: [3, 2, 2, 2, 5]", Px(stzenginegpuscene3dtopixels(nS), 3, 3) + ";" + ListText(stzenginegpuscene3dstats(nS)), "255,0,0,255;3,2,2,2,5")
+tPng = stzenginegpuscene3dtopng(nS, 1)
+Chk("topng begins with the PNG signature", String(Ascii(tPng[1])) + Right(Left(tPng, 4), 3), "137PNG")
+Chk("topng is pngencode(8, 8, topixels, 1), byte for byte", tPng = stzenginegpupngencode(8, 8, stzenginegpuscene3dtopixels(nS), 1), true)
+stzenginegpuscene3dsetgpudriven(nS, 1)
+stzenginegpubufferuploadlist(stzenginegpuscene3dinstancebuffer(nS), Zeros(108))
+Chk("GPU-driven: zeros written over the instances draw nothing, and the CPU writes none: (3, 3) black; [3, 2, 2, 2, 7]", Px(stzenginegpuscene3dtopixels(nS), 3, 3) + ";" + ListText(stzenginegpuscene3dstats(nS)), "0,0,0,255;3,2,2,2,7")
+stzenginegpuscene3dsetgpudriven(nS, 0)
+Chk("GPU-driven off: the CPU's transforms again, (3, 3) red; [3, 2, 2, 2, 8]", Px(stzenginegpuscene3dtopixels(nS), 3, 3) + ";" + ListText(stzenginegpuscene3dstats(nS)), "255,0,0,255;3,2,2,2,8")
+nT2 = stzenginegputexturenew(8, 8, 0)
+Chk("drawtotarget(s, t, 0, 8, 8) = 1", stzenginegpuscene3ddrawtotarget(nS, nT2, 0, 8, 8), 1)
+tPx = stzenginegputargetread(nT2)
+Chk("the target holds the scene: (0, 0) black, (4, 3) red", Px(tPx, 0, 0) + ";" + Px(tPx, 4, 3), "0,0,0,255;255,0,0,255")
+tMat = "struct Frame { viewProj: mat4x4<f32>, lightDir: vec4<f32>, lightColor: vec4<f32>, ambient: vec4<f32>, }" +
+	" struct Instance { model: mat4x4<f32>, normalMat: mat4x4<f32>, color: vec4<f32>, }" +
+	" struct Mat { tint: vec4<f32>, }" +
+	" @group(0) @binding(0) var<storage, read> frame: Frame;" +
+	" @group(0) @binding(1) var<storage, read> instances: array<Instance>;" +
+	" @group(0) @binding(2) var<storage, read> mat: Mat;" +
+	" @vertex fn vmain(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>, @location(2) uv: vec2<f32>, @builtin(instance_index) ii: u32) -> @builtin(position) vec4<f32> { return frame.viewProj * instances[ii].model * vec4<f32>(position, 1.0); }" +
+	" @fragment fn fmain() -> @location(0) vec4<f32> { return mat.tint; }"
+Chk("setmaterial(s, a tint shader, [0, 1, 0, 1]) = 0", stzenginegpuscene3dsetmaterial(nS, tMat, [0, 1, 0, 1]), 0)
+Chk("the material draws the tint at @binding(2): (3, 3) green; both meshes uploaded again, [3, 2, 2, 4, 10]", Px(stzenginegpuscene3dtopixels(nS), 3, 3) + ";" + ListText(stzenginegpuscene3dstats(nS)), "0,255,0,255;3,2,2,4,10")
+Chk("setmaterialtextures(s, [a sampled texture]) = 0, count 1", String(stzenginegpuscene3dsetmaterialtextures(nS, [nTex])) + "," + String(stzenginegpuscene3dmaterialtexturecount(nS)), "0,1")
+Chk("a new material drops the textures: count 0", String(stzenginegpuscene3dsetmaterial(nS, tMat, [0, 0, 1, 1])) + "," + String(stzenginegpuscene3dmaterialtexturecount(nS)), "0,0")
+Chk("the new tint: (3, 3) blue", Px(stzenginegpuscene3dtopixels(nS), 3, 3), "0,0,255,255")
+Chk("setmaterial(s, empty, []) = 0: the built-in shading again, (3, 3) red", String(stzenginegpuscene3dsetmaterial(nS, "", [])) + ";" + Px(stzenginegpuscene3dtopixels(nS), 3, 3), "0;255,0,0,255")
+Chk("free = 0", stzenginegpuscene3dfree(nS), 0)
+Chk("shutdown() = 1", stzenginegpushutdown(), 1)
+FFlush(stdout)
+Shutdown(0)
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		? "  ok   " + tWhat
+	else
+		tGot = String(xGot)
+		if Len(tGot) > 200
+			tGot = Left(tGot, 200) + "... (" + String(Len(tGot)) + " bytes)"
+		end
+		tWant = String(xWant)
+		if Len(tWant) > 200
+			tWant = Left(tWant, 200) + "... (" + String(Len(tWant)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + tWant + "]"
+	end
+	FFlush(stdout)
+end
+
+func ListText(xL)
+	if not IsList(xL)
+		return "no list"
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(xL[k])
+	end
+	return tOut
+end
+
+# a buffer holding the numbers of vNumbers, each one f32
+func Up(vNumbers)
+	nId = stzenginegpubuffernew(4 * Len(vNumbers))
+	stzenginegpubufferuploadlist(nId, vNumbers)
+	return nId
+end
+
+func Zeros(nCount)
+	vOut = []
+	for k = 1 to nCount
+		Add(vOut, 0)
+	end
+	return vOut
+end
+
+# pixel (nX, nY) of an 8-pixel-wide RGBA8 readback, as "r,g,b,a"; "no pixel" when the text is too short
+func Px(tPixels, nX, nY)
+	nAt = 4 * (8 * nY + nX) + 1
+	if not IsString(tPixels) or Len(tPixels) < nAt + 3
+		return "no pixel"
+	end
+	return String(Ascii(tPixels[nAt])) + "," + String(Ascii(tPixels[nAt + 1])) + "," + String(Ascii(tPixels[nAt + 2])) + "," + String(Ascii(tPixels[nAt + 3]))
+end
+
+# the one colour every pixel of a 256-byte readback has, as "r,g,b,a"; else where the first other one is
+func AllPx(tPixels)
+	if not IsString(tPixels) or Len(tPixels) != 256
+		return "not 256 bytes"
+	end
+	tFirst = Px(tPixels, 0, 0)
+	for nY = 0 to 7
+		for nX = 0 to 7
+			if Px(tPixels, nX, nY) != tFirst
+				return "pixel (" + String(nX) + ", " + String(nY) + ") is " + Px(tPixels, nX, nY) + " where (0, 0) is " + tFirst
+			end
+		end
+	end
+	return tFirst
+end

@@ -1,0 +1,190 @@
+# sound_guard.haro -- the frozen host guard of the sound group, on haro.exe: the master of its four parts
+#
+# WHAT THIS IS. The 117 names a stz_sound library registers -- the PORTABLE half of the sound plane, no audio hardware
+# anywhere in it -- are too many for one guard, as they are for one port, so SOUND-SPLIT-01 cuts both in four parts:
+#   (a) buffers, files, conversion, the recorder    sound_guard_a.haro, sound_refusal_a.haro   WRITTEN
+#   (b) synthesis and instruments                   sound_guard_b.haro, sound_refusal_b.haro   empty frame
+#   (c) the graph, the stream, the timeline         sound_guard_c.haro, sound_refusal_c.haro   empty frame
+#   (d) analysis                                    sound_guard_d.haro, sound_refusal_d.haro   empty frame
+# This master holds the scaffolding, loads the four part files, runs them in order and sums their counts. A part file
+# defines Count<X>() (its assertion count) and Part<X>() (its scenes); a part's risky cases run in a child process,
+# sound_refusal_<x>.haro, named by the part's letter in ChkRefused and ChkAnswer.
+#
+# NOTHING HERE MAKES A SOUND. Everything stz_sound does is offline (buffers, files, renders, a stream drained on this
+# thread); the guard that plays and records is audiodev_guard.haro, which runs only with a person at the machine.
+# Files are written only in the system's temp folder (TEMP), each named here and removed by the scene that made it.
+#
+# Expected values are read from the Zig source at stzlib 9f08c4dec and computed by hand, never by running a library.
+# Samples are f32: a value is exact where the f32 is (a half, a quarter, a multiple of 2^-15), and compared within a
+# stated bound (ChkNear) where it is not.
+#
+# THE LAW. This master is FROZEN at its first commit (stzlib-rust batch 7, 2026-12-03), with part (a) and its child.
+# Each of parts (b) to (d) is frozen at the first commit of its own owner's guard file and child, made before either
+# library runs under them. A frozen file is run unchanged against both libraries and never edited to pass.
+#
+# RUN, from this folder:   STZ_SOUND_DLL=<library under test> haro sound_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: the sum of the parts' counts -- each part file states its own, counted with
+#   grep -cE "^\s*(Chk|ChkNear|ChkRefused|ChkAnswer)\(" sound_guard_<x>.haro
+# Part (a): see sound_guard_a.haro. Parts (b) to (d): 0 until written.
+
+load "doors.haro"
+load "sound_guard_a.haro"
+load "sound_guard_b.haro"
+load "sound_guard_c.haro"
+load "sound_guard_d.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = CountA() + CountB() + CountC() + CountD()
+$tDll = SysGet("STZ_SOUND_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_SOUND_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "sound guard -- library: " + $tDll
+FFlush(stdout)
+
+# the temp folder the scenes write their files in
+$tTemp = SysGet("TEMP")
+if $tTemp = ""
+	$tTemp = SysGet("TMP")
+end
+if $tTemp = "" or not DirExists($tTemp)
+	? "GUARD CANNOT RUN: neither TEMP nor TMP names a folder"
+	Shutdown($nExpected)
+end
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of a part, in a child process" + $tQ)
+
+PartA()
+PartB()
+PartC()
+PartD()
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "sound guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding, shared by the four parts ------------------------------------------------------------------------
+
+# a scene's title; answers the clock, for SceneClose
+func SceneOpen(tTitle)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	return Clock()
+end
+
+# a scene that raised: one failure, and the scene stops
+func SceneRaised(tError)
+	$nFail = $nFail + 1
+	? "  FAIL scene raised and stopped: " + tError
+end
+
+func SceneClose(nT0)
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# a number within xTol of xWant
+func ChkNear(tWhat, xGot, xWant, xTol)
+	bOk = false
+	if IsNumber(xGot)
+		bOk = Near(xGot, xWant, xTol)
+	end
+	if bOk
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "] within " + String(xTol)
+	end
+end
+
+# one case of part tPart in a child process: its first output line, or how the child ended when it wrote none
+func Child(tPart, tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "sound_refusal_" + tPart + ".haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tPart, tWhat, tCase)
+	tGot = Child(tPart, tCase)
+	# a refusal is the library's own: it names the function, and it is not Haro's error for a name nobody registered (R3)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzenginesound") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tPart, tWhat, tCase, tWant)
+	tGot = Child(tPart, tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [ANSWER " + tWant + "]"
+	end
+end
+
+# the bytes of a text as lower-case hex, two digits each: how a WAV header is compared
+func HexOf(tBytes)
+	tOut = ""
+	nN = Len(tBytes)
+	for k = 1 to nN
+		tH = Hex(Ascii(tBytes[k]))
+		if Len(tH) = 1
+			tH = "0" + tH
+		end
+		tOut = tOut + tH
+	end
+	return tOut
+end
+
+# a text made of the given bytes (to write UTF-8 without putting it in this file)
+func BytesOf(vB)
+	tOut = ""
+	nN = Len(vB)
+	for k = 1 to nN
+		tOut = tOut + Char(vB[k])
+	end
+	return tOut
+end
+
+# a fresh file name in the temp folder: the scene's word and a random number
+func SoundTempPath(tWord, tExt)
+	return $tTemp + "/stzsound_" + tWord + "_" + String(Random(999999999)) + tExt
+end

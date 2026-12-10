@@ -1,0 +1,167 @@
+regex guard -- library: <rust-target>/release/stz_regex.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineregexnew answers a handle above 0
+  ok   stzengineregexmatch answers
+  ok   stzengineregexhasmatch answers
+  ok   stzengineregexcapturecount answers
+  ok   stzengineregexcapturestart answers
+  ok   stzengineregexcaptureend answers
+  ok   stzengineregexcapturetext answers
+  ok   stzengineregexcapturebyname answers
+  ok   stzengineregexnamedgroupcount answers
+  ok   stzengineregexnamedgroupname answers
+  ok   stzengineregexmatchall answers
+  ok   stzengineregexpartialmatch answers
+  ok   stzengineregexmatchtyped answers
+  ok   stzengineregexreplace answers
+  ok   stzengineregexsetlimits answers
+  ok   stzengineregexescape answers
+  ok   stzengineregexfree answers nothing
+  (scene wall time: 0 ms)
+
+-- Scene 1. compile and match, positions in bytes --
+  ok   hello in "say hello world": 1
+  ok     has_match: 1
+  ok     capture 1 starts at byte 5
+  ok     capture 1 ends before byte 10
+  ok     capture 1 text: hello
+  ok   from position 6 there is no hello: 0
+  ok     has_match after a failed match: 0
+  ok   ^hello$ on hello: 1
+  ok   ^hello$ on "say hello": 0
+  ok   [abc]+ in xxbcaxx: text bca
+  (scene wall time: 0 ms)
+
+-- Scene 2. the five flags --
+  ok   hello on HELLO, no flag: 0
+  ok   hello on HELLO, caseless (1): 1
+  ok   a.b over a newline, no flag: 0
+  ok   a.b over a newline, dot-all (2): 1
+  ok   ^b after a newline, no flag: 0
+  ok   ^b after a newline, multiline (4): 1
+  ok   a b c on abc, no flag: 0
+  ok   a b c on abc, extended (8): 1
+  ok   a.*b on aXbYb, greedy: ends before byte 6
+  ok   a.*b on aXbYb, ungreedy (16): ends before byte 4
+  (scene wall time: 0 ms)
+
+-- Scene 3. groups: count, places, texts, an unset group --
+  ok   (\d+)-(\d+) in "val 123-456 end": 1
+  ok     capture count 3: the match and two groups
+  ok     capture 1 text: 123-456
+  ok     capture 2 text: 123
+  ok     capture 2 starts at byte 5
+  ok     capture 3 text: 456
+  ok     capture 3 ends before byte 12
+  ok     capture 4 does not exist: start -1
+  ok     capture 0 does not exist: text empty
+  ok   (a)|(b) on b: group 1 is unset, start -1
+  ok     and its text is empty
+  (scene wall time: 0 ms)
+
+-- Scene 4. named groups --
+  ok   two named groups
+  ok   name 1 in alphabetical order: month
+  ok   name 2: year
+  ok   name 3 does not exist: empty
+  ok   capture by the name year: 2026
+  ok   capture by the name month: 12
+  (scene wall time: 0 ms)
+
+-- Scene 5. match_all, and a zero-length match stepping one character --
+  ok   \d+ in a1b22c333: 3 matches
+  ok     3 captures kept
+  ok     capture 1: 1
+  ok     capture 2: 22
+  ok     capture 3: 333, from byte 7
+  ok     has_match: 1
+  ok   x* on abc: an empty match at each of 4 places
+  ok   x* on "aé" (a, then e-acute in two bytes): 3 places, stepping one character
+  (scene wall time: 0 ms)
+
+-- Scene 6. replace: $1, ${1}, a backslash and a digit, $$, zero-length matches --
+  ok   $1: a1b22 -> a<1>b<22>
+  ok   ${1}: the same
+  ok   a backslash and 1: a1b22 -> a[1]b[22]
+  ok   $$ is one dollar: a1 -> a$
+  ok   $0 is the whole match: a1 -> a(1)
+  ok   no match leaves the text: abc
+  ok   zero-length matches: x* on ab with - -> -a-b-
+  ok   an empty text answers empty
+  (scene wall time: 0 ms)
+
+-- Scene 7. the four match types --
+  ok   type 0, entire: 123 -> 1
+  ok   type 0, entire: 1234 -> 0
+  ok   type 0, entire: 12 -> 0
+  ok   type 3, off: 123 -> 0
+  ok   type 1, entire or partial: 123-45 -> 1
+  ok   type 1: 123- is on its way -> 2
+  ok   type 1: 12a -> 0
+  ok   type 2, first or partial: xabcx -> 1
+  ok   type 2: xxab ends on a partial -> 2
+  ok     the partial starts at byte 3
+  ok   type 0 from position 7 of "hello world": world -> 1
+  ok   a start past the end -> 0
+  (scene wall time: 1 ms)
+
+-- Scene 8. partial_match --
+  ok   abc on zab: a partial at the end -> 2
+  ok     the partial starts at byte 2
+  ok     and ends before byte 4
+  (scene wall time: 0 ms)
+
+-- Scene 9. escape --
+  ok   1+1=2? -> 1\+1=2\?
+  ok   a slash is no metacharacter: x/y -> x/y
+  ok   an empty text -> empty
+  (scene wall time: 0 ms)
+
+-- Scene 10. set_limits, and UTF-8 subjects --
+  ok   set_limits answers nothing
+  ok   a subject of 6 bytes past a limit of 5: 0
+  ok   a subject of 3 bytes: 1
+  ok   e-acute in cafe-acute starts at byte 4
+  ok     and ends before byte 6 (two bytes)
+  ok     its text is the two bytes
+  ok   E-acute caseless finds e-acute (UTF and UCP)
+  (scene wall time: 0 ms)
+
+-- Scene 11. handles and the input rule --
+  ok   a pattern that does not compile answers the null handle 0
+  ok   an empty pattern answers 0, as regex.zig refuses it
+  ok   match on the null handle 0 answers 0 (stzRegex.haro calls it so)
+  ok   capture_text on the null handle 0 answers empty
+  ok   a second free of the same handle answers nothing
+  ok   match on a freed regex's handle is refused -- REFUSED stzengineregexmatch: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   match on 12345, a number that is no handle, is refused -- REFUSED stzengineregexmatch: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   match(h, "abc", "1"): a text where a position is wanted -- REFUSED stzengineregexmatch: argument 3 is a text where a number is wanted
+  ok   match(h, "abc", NaN) -- REFUSED stzengineregexmatch: argument 3 is NaN, outside the range of an unsigned 64-bit integer
+  ok   match(h, "abc", -1): a negative position -- REFUSED stzengineregexmatch: argument 3 is -1, outside the range of an unsigned 64-bit integer
+  ok   match(h, "abc", 1.5): a fraction -- REFUSED stzengineregexmatch: argument 3 is 1.5, which is no whole number
+  ok   match(h, "abc"): one argument missing -- REFUSED stzengineregexmatch: takes 3 arguments, and 2 were given
+  ok   set_limits(h, 0, 0, 70000): a depth past 65535 -- REFUSED stzengineregexsetlimits: argument 4 is 70000, outside the range of an unsigned 16-bit integer
+  ok   new("a", 1.5): flags that are no whole number -- REFUSED stzengineregexnew: argument 2 is 1.5, which is no whole number
+  (scene wall time: 258 ms)
+
+-- Scene 12. a capture longer than 4,096 bytes --
+  ok   a capture of 5,000 bytes is answered whole: length 5000
+  ok     and capture_by_name of a 5,000-byte group too
+  (scene wall time: 0 ms)
+
+-- Scene 13. the empty subject (revision 2) --
+  ok   ^$ on the empty subject: 1
+  ok     has_match: 1
+  ok   a* on the empty subject: 1
+  ok     capture 1 starts at byte 1
+  ok     capture 1 ends before byte 1: length 0
+  ok     capture 1 text: empty
+  ok   match_all of a* on the empty subject: 1, the one empty match
+  ok     1 capture kept
+  ok   match_typed 0 (the entire subject) of a* on the empty subject: 1
+  ok   match_all of a on the empty subject: 0
+  (scene wall time: 0 ms)
+
+regex guard: 121 passed, 0 failed, 0 not run, of 121 assertions
+ALL GREEN: 121 of 121

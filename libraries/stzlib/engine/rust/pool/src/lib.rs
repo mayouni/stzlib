@@ -1,7 +1,12 @@
 //! stz_pool -- the Rust twin of the engine's pool group, behind the seam Haro loads the Zig library through.
-//! Its names are generated from `seam.decl` by stz_bridgegen. Job kind 0, an HTTP GET, is in `http.rs`.
+//! Its names are generated from `seam.decl` by stz_bridgegen. Job kind 0, an HTTP GET, is in `http.rs`: https over
+//! stz_tls, gzip and deflate bodies over the vendored zlib (POOL-HTTPS-01).
 
 mod http;
+/// zlib's C interface, as stz_ws declares it (its file, compiled in here)
+#[allow(dead_code)]
+#[path = "../../ws/src/ffi.rs"]
+mod zffi;
 pub mod pool;
 
 /// The natives and the table `NATIVES`, generated from seam.decl.

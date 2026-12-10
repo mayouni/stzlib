@@ -1,5 +1,18 @@
-// stz_neural: the seam generated from seam.decl (stz_bridgegen). Part A1 adds the vendored ggml, stb_image and utf8proc
-// builds here, through the shared stz_ggml crate, once RUSTPORT-CPP-01 says how C++ links into a Rust library.
+// stz_neural: the seam generated from seam.decl (stz_bridgegen). The vendored ggml is built by the shared crate
+// stz_ggml (part A1, RUSTPORT-CPP-01); stb_image (the OCR pipeline's page images, part F2) and utf8proc (the CLIP
+// tokenizer, part G) are built when those parts are ported, since no name before them reaches either.
+mod build_f2;
+
 fn main() {
     stz_bridgegen::generate("seam.decl");
+    // part F2: stb_image (build_f2.rs)
+    build_f2::part_f2();
+    // part G: utf8proc, as build.zig's addUtf8proc builds it at stzlib 9f08c4dec (-DUTF8PROC_STATIC; utf8proc.c
+    // includes its tables, utf8proc_data.c), compiled by stz_cbuild for the CPU and the C target every group uses
+    stz_cbuild::build(&stz_cbuild::CLib {
+        name: "utf8proc",
+        dir: "../../vendor/utf8proc",
+        files: &["utf8proc.c"],
+        defines: &["UTF8PROC_STATIC"],
+    });
 }

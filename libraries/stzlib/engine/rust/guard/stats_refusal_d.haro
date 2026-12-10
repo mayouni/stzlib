@@ -1,0 +1,71 @@
+# stats_refusal_d.haro -- one case of scene d6 of the stats guard (part (d), stats_guard_d.haro), run as a child process
+#
+# FROZEN with stats_guard_d.haro at its owner's first commit (stzlib-rust batch 6, 2026-12-03). It loads the library
+# STZ_STATS_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code.
+#
+#   haro stats_refusal_d.haro <case>
+
+LoadLib(SysGet("STZ_STATS_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xI = Pow(10, 400)
+	xNan = xI - xI
+	tN = Char(10)
+	if tCase = "negn"
+		xA = stzengineeigengeneral([1, 2, 3, 4], -1)
+	elseif tCase = "fracn"
+		xA = stzengineeigengeneral([1, 2, 3, 4], 1.5)
+	elseif tCase = "textlist"
+		xA = stzengineeigengeneral("abc", 2)
+	elseif tCase = "textitem"
+		xA = stzengineeigengeneral([1, "a", 3, 4], 2)
+	elseif tCase = "textflag"
+		xA = stzenginepcafit([[1, 1], [-1, -1]], 2, 2, "yes", 1)
+	elseif tCase = "negbins"
+		xA = stzenginebinvalues([1, 2, 3], -2)
+	elseif tCase = "fracopt"
+		xA = stzengineplotbar([3, 7, 5], "A", [7.5])
+	elseif tCase = "negopt"
+		xA = stzengineplotbar([3, 7, 5], "A", [-1])
+	elseif tCase = "surrogate"
+		xA = stzengineplotbar([3, 7, 5], "A", [7, 2, 1, 1, 1, 12, 1, 1, 1, 1, 0, 0, 0, 55296])
+	elseif tCase = "numlabels"
+		xA = stzengineplotbar([3, 7, 5], 42, [])
+	elseif tCase = "fraccount"
+		xA = stzengineplothistogram([1.5, 2], [1, 2, 3], [])
+	elseif tCase = "hbarwidth0"
+		xA = stzengineplothbar([3, 7, 5], "A" + tN + "B" + tN + "C", [0])
+	elseif tCase = "histheight1"
+		xA = stzengineplothistogram([1, 2, 3, 2, 1], [1, 1.8, 2.6, 3.4000000000000004, 4.2, 5], [2, 1])
+	elseif tCase = "describenan"
+		xA = stzengineframedescribe([1, xNan, 3])
+	elseif tCase = "regnumber"
+		xA = stzengineframeregression([1, 2], 7)
+	elseif tCase = "missing"
+		xA = stzengineeigengeneral()
+	elseif tCase = "extra"
+		xA = stzenginefft([1, 2], [], 0, 1)
+	elseif tCase = "after"
+		try
+			xA = stzengineeigengeneral("abc", 2)
+		catch e
+			xA = 0
+		end
+		xA = stzenginefftdominantbin([0, 1, 0, -1], [])
+	elseif tCase = "fewvalues"
+		xA = stzengineframecorrmatrix([1, 2], 1, 3)
+	else
+		Raise("stats_refusal_d: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

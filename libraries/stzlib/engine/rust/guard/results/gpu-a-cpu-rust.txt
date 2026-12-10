@@ -1,0 +1,256 @@
+gpu guard -- library: <rust-target>/release/stz_gpu.dll -- 275 assertions in 11 parts -- scenes: cpu
+
+-- Scene A0. the seam: each of part A's 56 names answers a call, with no device --
+  ok   init(a path where no file is) = 0
+  ok   isavailable() = 0
+  ok   adaptercount() = 0: no runtime, no adapters
+  ok   adaptername(0) = the empty text
+  ok   selectadapter(0) = 0: no adapter 0
+  ok   selectedadapter() = -1
+  ok   lasterror() = wgpu runtime not loadable
+  ok   firsterror() = wgpu runtime not loadable
+  ok   errorclear() = 1
+  ok   framebegin() = 1 (FALLBACK)
+  ok   frameend() = 3 (BAD_ARG: no frame is open)
+  ok   frameactive() = 0
+  ok   shutdown() = 1
+  ok   vrambudget() = 1073741824 bytes (1 << 30, the default)
+  ok   setvrambudget(4096): vrambudget() = 4096
+  ok   vraminuse() = 0
+  ok   tilelimit() = 32768 workgroups (the default)
+  ok   settilelimit(64): tilelimit() = 64
+  ok   counter(15) = -1: no counter 15
+  ok   countersreset() = 1
+  ok   closehooks(0) = 0
+  ok   processmemory(3) = -1: 0 to 2 only
+  ok   lease(0) = 0: no lease was asked for
+  ok   simulatedeviceloss() = 0: no device to lose
+  ok   buffernew(16) = 0
+  ok   bufferfree(1) = 2 (STALE)
+  ok   buffersize(1) = -1
+  ok   bufferuploadlist(1, [1, 2]) = 1 (FALLBACK)
+  ok   bufferuploadlistu32(1, [1, 2]) = 1 (FALLBACK)
+  ok   bufferdownloadlist(1, 2) = the empty list
+  ok   bufferfilli32(1, 7, 2) = 1 (FALLBACK)
+  ok   bufferdownloadi32list(1, 2) = the empty list
+  ok   kernelcompile(a kernel) = 0
+  ok   dispatch(1, [1], 1, 1) = 1 (FALLBACK)
+  ok   sync() = 1 (FALLBACK)
+  ok   batchbegin() = 1 (FALLBACK)
+  ok   batchend() = 3 (BAD_ARG: no batch is open)
+  ok   batchactive() = 0
+  ok   calibset(a0, 100) = 1
+  ok   calibget(a0) = 100
+  ok   shoulddispatch(a0, 1000) = 0: no device
+  ok   calibfill(a0, 50) = 1
+  ok   calibsetshaped(a0, 1000, 16, 2) = 1
+  ok   calibfillshaped(a0, 1000, 256, 4) = 1
+  ok   calibgetshaped(a0, 1000, 16) = 2
+  ok   calibestimateshaped(a0, 1000, 16) = 2
+  ok   calibrouteshaped(a0, 1000, 16) = 1: log2 2 is past log2 1.3
+  ok   shoulddispatchshaped(a0, 1000, 16) = 0: no device
+  ok   shapeclass(1000) = 10
+  ok   dispatchparams(1, 4, [], [1], 1) = 1 (FALLBACK)
+  ok   feature(0) = 0
+  ok   texturenew(2, 2, 1) = 0
+  ok   texturefree(1) = 2 (STALE)
+  ok   texturewidth(1) = -1
+  ok   textureheight(1) = -1
+  ok   texturewrite(1, 4 bytes) = 1 (FALLBACK)
+  (scene wall time: 0 ms)
+
+-- Scene A1. the error slots, and a runtime that cannot load --
+  ok   after errorclear, lasterror() = the empty text
+  ok   after errorclear, firsterror() = the empty text
+  ok   init(a path where no file is) = 0
+  ok   lasterror() = wgpu runtime not loadable
+  ok   firsterror() = wgpu runtime not loadable
+  ok   init(kernel32.dll, which has none of wgpu's functions) = 0
+  ok   lasterror() = wgpu runtime not loadable
+  ok   init(a path where no file is) = 0 again: kernel32 was not kept
+  ok   isavailable() = 0
+  ok   errorclear empties the last slot
+  (scene wall time: 0 ms)
+
+-- Scene A2. the counters: a refusal for want of a device is counted where it is refused --
+  ok   after countersreset, counter(0) = 0
+  ok   after countersreset, counter(1) = 0
+  ok   after countersreset, counter(2) = 0
+  ok   after countersreset, counter(3) = 0
+  ok   after countersreset, counter(4) = 0
+  ok   after countersreset, counter(5) = 0
+  ok   after countersreset, counter(6) = 0
+  ok   after countersreset, counter(7) = 0
+  ok   after countersreset, counter(8) = 0
+  ok   after countersreset, counter(9) = 0
+  ok   after countersreset, counter(10) = 0
+  ok   after countersreset, counter(11) = 0
+  ok   after countersreset, counter(12) = 0
+  ok   after countersreset, counter(13) = 0
+  ok   after countersreset, counter(14) = 0
+  ok   counter(-1) = -1
+  ok   counter(15) = -1
+  ok   buffernew with no device counts one fallback
+  ok   bufferuploadlist with no device counts one
+  ok   frameend and batchend refuse before the device: none counted
+  ok   kernelcompile with no device counts one
+  ok   an empty list is BAD_ARG in the bridge: none counted
+  ok   texturenew with no device counts one
+  ok   no byte moved
+  ok   no submit
+  ok   countersreset: counter(3) = 0
+  ok   countersreset keeps the live-buffer gauge, here 0
+  (scene wall time: 0 ms)
+
+-- Scene A3. the VRAM budget and the tile limit --
+  ok   vrambudget() = 1073741824
+  ok   setvrambudget(0) is ignored
+  ok   setvrambudget(-5) is ignored
+  ok   setvrambudget(2048.9) = 2048 bytes: cut toward zero
+  ok   setvrambudget(1) = 1
+  ok   setvrambudget(1 << 30) restores the default
+  ok   tilelimit() = 32768
+  ok   settilelimit(0.5) is ignored: under 1
+  ok   settilelimit(1) = 1
+  ok   settilelimit(100.7) = 100: cut toward zero
+  ok   settilelimit(-3) is ignored
+  ok   settilelimit(32768) restores the default
+  ok   vraminuse() = 0: no buffer was ever made
+  (scene wall time: 0 ms)
+
+-- Scene A4. calibration: the flat line --
+  ok   calibget(never set) = 0
+  ok   calibset(a4op, 1000): calibget = 1000
+  ok   shoulddispatch(a4op, 5000) = 0: no device
+  ok   calibfill does not replace a value set
+  ok   calibset replaces
+  ok   calibfill(a4fresh, 50) fills an unset name
+  ok   a second fill does not replace the first
+  ok   calibset(a4fresh, 0) = 0
+  ok   a fill over 0 fills
+  ok   calibget(A4OP) = 0: names are bytes, case counts
+  ok   a UTF-8 name (h, e-acute, te: 5 bytes) is kept
+  ok   and is not its ASCII twin
+  ok   the empty name is a name
+  (scene wall time: 0 ms)
+
+-- Scene A5. calibration: the shaped store, interpolated and never extrapolated --
+  ok   shapeclass(0) = 0
+  ok   shapeclass(1) = 0
+  ok   shapeclass(2) = 1
+  ok   shapeclass(3) = 2
+  ok   shapeclass(16) = 4
+  ok   shapeclass(1024) = 10
+  ok   shapeclass(1025) = 11
+  ok   shapeclass(-5) = 0
+  ok   shapeclass(10^30) = 63: the cap
+  ok   calibgetshaped(a5, 1000, 16) = 0.5
+  ok   the same class (600 is class 10, 9 is class 4) = 0.5
+  ok   class 11 was never measured: 0
+  ok   route(a5, 1000, 16) = 0: log2 0.5 = -1
+  ok   estimate(a5, 1000, 16) = 0.5
+  ok   estimate at class 11 = 2: interpolated between 0.5 and 8
+  ok   route at class 11 = 1
+  ok   estimate at class 13 = 0: never extrapolated
+  ok   route at class 13 = 0: no flat line either
+  ok   estimate(a5, 1000, 64) = 2: between the widths
+  ok   route(a5, 1000, 64) = 1
+  ok   a filled class decides alone: route = 1 (log2 4 = 2)
+  ok   a flat line set explicitly outranks it: 16000 < 10^9, route 0
+  ok   and the estimate is 0: the flat line decides
+  ok   set explicitly, the class decides again: route 1
+  ok   estimate 4
+  ok   a fill does not replace a measured class
+  ok   route(a5flat, 100, 10) = 1: 1000 >= 500
+  ok   route(a5flat, 10, 10) = 0: 100 < 500
+  ok   shoulddispatchshaped(a5flat, 100, 10) = 0: no device
+  (scene wall time: 0 ms)
+
+-- Scene A6. the readers that need no device: lease, close hooks, memory witness, features --
+  ok   lease(0) = 0: none was asked for
+  ok   lease(1) = 0 ms waited
+  ok   lease(2) = 0: no other holder met
+  ok   lease(3) = 0: none held
+  ok   lease(4) = -1
+  ok   lease(-1) = -1
+  ok   closehooks(0) = 0: no layer registered one
+  ok   closehooks(1) = 0: none dropped
+  ok   closehooks(2) = -1
+  ok   closehooks(-1) = -1
+  ok   processmemory(-1) = -1
+  ok   processmemory(3) = -1
+  ok   feature(0) = 0: no adapter offered shader-f16
+  ok   feature(1) = 0
+  ok   feature(2) = 0
+  ok   feature(3) = 0
+  ok   feature(9) = 0
+  (scene wall time: 0 ms)
+
+-- Scene A7. the list arguments, with no device: what the bridge refuses before the device is asked --
+  ok   uploadlist(1, []) = 3
+  ok   uploadlist(1, 5): no list = 3
+  ok   uploadlist(1, [[1, 2], [3]]): a ragged row = 3
+  ok   uploadlist(1, [[], [1]]): an empty first row = 3
+  ok   uploadlist(1, [[1, 2], 3]): a row that is no list = 3
+  ok   uploadlist(1, [[1, 2], [3, 4]]) = 1
+  ok   uploadlist(1, [1, 2.5, -3]) = 1
+  ok   uploadlistu32(1, []) = 3
+  ok   uploadlistu32(1, a text) = 3
+  ok   uploadlistu32(1, [1, 2]) = 1
+  ok   filli32(1, 7, 0) = 3
+  ok   filli32(1, 7, 3) = 1
+  ok   downloadlist(1, 0) = the empty list
+  ok   downloadi32list(1, 0) = the empty list
+  ok   dispatch(1, [], 1, 1) = 3
+  ok   dispatch(1, 9 ids, 1, 1) = 3
+  ok   dispatch(1, 7, 1, 1): no list = 3
+  ok   dispatchparams(1, 4, 15 scalars, [1], 1) = 3
+  ok   dispatchparams(1, 4, 14 scalars, [1], 1) = 1
+  ok   dispatchparams(1, 4, [], [], 1) = 3
+  ok   dispatchparams(1, 4, 0, [1], 1): scalars that are no list are none = 1
+  (scene wall time: 0 ms)
+
+-- Scene A8. the input rule --
+  ok   buffersize() with no argument is refused -- REFUSED stzenginegpubuffersize: takes 1 argument, and 0 were given
+  ok   buffersize(1, 2) with an extra argument is refused -- REFUSED stzenginegpubuffersize: takes 1 argument, and 2 were given
+  ok   bufferfree(a text) is refused -- REFUSED stzenginegpubufferfree: argument 1 is a text where a number is wanted
+  ok   bufferfree(1.5): an id that is no whole number is refused -- REFUSED stzenginegpubufferfree: argument 1 is 1.5, which is no whole number
+  ok   setvrambudget(infinity) is refused (the Zig stops the host) -- REFUSED stzenginegpusetvrambudget: the VRAM budget is inf, which has no value of a 64-bit unsigned integer (the Zig's @intFromFloat stops the host there)
+  ok   settilelimit(infinity) is refused (the Zig stops the host) -- REFUSED stzenginegpusettilelimit: the tile limit is inf, which has no value of a 64-bit integer (the Zig's @intFromFloat stops the host there)
+  ok   uploadlistu32(1, [2^32]) is refused (the Zig stops the host) -- REFUSED stzenginegpubufferuploadlistu32: argument 2, item 1, is 4294967296, which has no value of a 32-bit unsigned integer (the Zig's @intFromFloat stops the host there)
+  ok   uploadlistu32(1, [-1]) is refused (the Zig stops the host) -- REFUSED stzenginegpubufferuploadlistu32: argument 2, item 1, is -1, which has no value of a 32-bit unsigned integer (the Zig's @intFromFloat stops the host there)
+  ok   uploadlistu32(1, [2.7]): 2.7 is cut to 2, then FALLBACK
+  ok   uploadlist(1, [1, a text]) is refused (the Zig reads 0) -- REFUSED stzenginegpubufferuploadlist: argument 2, item 2, is a text where a number is wanted
+  ok   dispatch(1, [a text], 1, 1) is refused (the Zig reads id 0) -- REFUSED stzenginegpudispatch: argument 2, item 1, is a text where a number is wanted
+  ok   downloadlist(1, -1) is refused (the Zig stops the host) -- REFUSED stzenginegpubufferdownloadlist: argument 2 is -1, outside the range of an unsigned 64-bit integer
+  ok   adaptername(2^31) is refused (the Zig stops the host) -- REFUSED stzenginegpuadaptername: argument 1 is 2147483648, outside the range of a 32-bit integer
+  ok   dispatch(1, [1], infinity, 1) = 1: the device is asked first
+  ok   texturenew(2, 2, infinity) = 0: the device is asked first
+  ok   dispatchparams(1, 2.5, ...) is refused: nElems is a whole u32 -- REFUSED stzenginegpudispatchparams: argument 2 is 2.5, which is no whole number
+  ok   dispatchparams(1, -1, ...) is refused (the Zig stops the host) -- REFUSED stzenginegpudispatchparams: argument 2 is -1, outside the range of an unsigned 32-bit integer
+  ok   a refusal leaves the library working: vrambudget() after it
+  (scene wall time: 582 ms)
+
+-- Scene A9. a device, tiny sizes: buffers, kernels, dispatch, tiles, batches, frames, textures, eviction, loss -- SKIPPED: a device scene, and STZ_GPU_GUARD_SCENES is cpu (71 assertions not run)
+
+-- Part B (colour, the host contract, 3D math, meshes, the PNG codec): no scenes yet --
+
+-- Part C (shaped text, the glyph atlas): no scenes yet --
+
+-- Part D1 (the WGSL transpiler): no scenes yet --
+
+-- Part D2 (the WGSL interpreter, fragments, specs): no scenes yet --
+
+-- Part E (the op library, the foundry): no scenes yet --
+
+-- Part F (scan, compact, sort, segmented scan, FFT, SpMV): no scenes yet --
+
+-- Part G (the checker): no scenes yet --
+
+-- Part H (the fuzzer): no scenes yet --
+
+-- Part I (render passes, surfaces, the 3D scene): no scenes yet --
+
+-- Part J (the 2D scene): no scenes yet --
+
+gpu guard: 204 passed, 0 failed, 71 not run, of 275 assertions

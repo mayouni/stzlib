@@ -1,0 +1,430 @@
+# neural_guard_a1.haro -- part A1 of the neural guard (NEURAL-SPLIT-01): the ggml foundation, the GGUF export; loaded by neural_guard.haro,
+# which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, Q, Lf)
+#
+# The contract as neural.zig, gguf_export.zig, gguf_read.zig, model_digest.zig and ring_bridge_neural.zig write it at
+# stzlib 9f08c4dec, over the vendored ggml (vendor/ggml/src/gguf.cpp, its writer and reader):
+#   * the smoke tests. neuralsmoke() answers 1 when a ggml context, a 3-element f32 tensor and its data buffer work
+#     (3.5 + -1.25 read back as 2.25); neuralcomputesmoke() answers 1 when ggml plans and computes [1,2,3] + [10,20,30]
+#     and the first element is 11; neuralversion() is the version build.zig gives the vendored ggml, "0.0.0-stz".
+#   * the export, one session at a time. ggufbegin(cArch, cName) ends any session and opens one, with
+#     general.architecture and general.name set (1). ggufaddtensor(cName, nRows, nCols, aData) adds an f32 tensor: 1-D
+#     of nCols when nRows is 1, else 2-D with ne = [nCols, nRows]; the data is ROWS (nRows lists of nCols numbers, when
+#     its first item is a list) or FLAT (nRows * nCols numbers; items past them are not read); each number narrowed to
+#     f32. It answers 1, or 0 with no session, a dimension below 1, rows not nRows lists, a row not nCols numbers, a flat
+#     list shorter than nRows * nCols, or a name already added. ggufwrite(cPath) writes the file and ENDS the session
+#     whatever happens (1, or 0 with no session or a file that could not be written); a file the library wrote is
+#     trusted in this process.
+#   * the file, byte for byte (gguf.cpp, gguf_write_out): "GGUF", version 3 (u32), the tensor count and the key count
+#     2 (i64 each); the two keys in order, each a string (a u64 length and the bytes) then its type, 8, as an i32, then
+#     the value, a string; one record per tensor in the order added -- its name as a string, its dimension count (u32),
+#     each ne (i64), its type, 0 for f32 (i32), its data's offset (u64) -- then zero bytes to a multiple of 32; then
+#     each tensor's f32 data, little-endian, each followed by zero bytes to a multiple of 32. Each tensor's offset is
+#     the previous one's plus its data's size rounded up to 32. A1Export below writes this out, and the 256-, 192- and
+#     128-byte files of scene A1.2 were also worked out by a separate reference writer of the format, outside ggml.
+#   * the inspection. ggufinspect(cPath) verifies the file's digest BEFORE ggml reads a byte (model_digest: -1
+#     unreadable, -2 a digest that differs from the one recorded, -3 none recorded; a file this process wrote is
+#     recorded, else a SHA256SUMS in its folder or stzenginemodelexpect), then answers the tensor count, or -1 when ggml
+#     cannot read the file. ggufinspectarch() answers general.architecture of the last file inspected, "" when the file
+#     has none that is a TEXT (gguf_read.zig answers no value for a key of another type, where ggml would stop the
+#     process), and keeps it while an inspection fails.
+#
+# TEXTS ANSWERED WHOLE (scene A1.5): an architecture of 200 bytes is answered whole (the Zig keeps 127 of them).
+# REFUSED, NOT CUT (scene A1.6): a tensor name of 64 bytes or more, which ggml cuts to 63, and a name, architecture
+# or model name holding a zero byte, which a C string cuts there; a path holding a zero byte writes nothing (scene
+# A1.3), where the Zig writes the file the path names up to that byte.
+# NO STOP OF THE HOST (scene A1.6, children): a name already added (ggml's gguf_add_tensor aborts), a negative
+# dimension and nRows * nCols past 32 bits (Zig's @intCast and overflow checks) answer 0.
+#
+# MODELS: none. Every GGUF file of this part is written by the library or by this guard, in the folder stzneural_a1
+# under the system's temp folder (a fresh temp folder for each run, as the desk runs every guard), emptied of the
+# part's files at its start and removed from it at its end.
+#
+# THE LAW. Frozen with neural_guard.haro once part A1's scenes are written (stzlib-rust batch 6, 2026-12-03), before
+# any library runs under them; never edited to pass. Every expected value is read from the Zig source and the
+# vendored ggml at stzlib 9f08c4dec and worked out by hand; the IEEE 754 single-precision bytes are written out where
+# they are used.
+#
+# ASSERTION COUNT: 84 -- 8 for the seam, 3 for the smoke tests, 20 for the export byte for byte, 14 for what answers
+# 0, 10 for the inspection and the digest, 4 for texts answered whole, 25 for the input rule.
+
+func PartA1Count
+	return 84
+end
+
+func PartA1
+	A1MakeWork()
+	Scene("A1.0 the seam: each of the 8 names answers", "a1", 0)
+	Scene("A1.1 the smoke tests and the version", "a1", 1)
+	Scene("A1.2 the export, byte for byte, and its inspection", "a1", 2)
+	Scene("A1.3 what answers 0, and the session a write ends", "a1", 3)
+	Scene("A1.4 the inspection and the digest", "a1", 4)
+	Scene("A1.5 texts answered whole", "a1", 5)
+	Scene("A1.6 the input rule, and no stop of the host", "a1", 6)
+	A1RemoveWork()
+end
+
+func SceneA1(nWhich)
+	if nWhich = 0
+		SceneA1Seam()
+	elseif nWhich = 1
+		SceneA1Smoke()
+	elseif nWhich = 2
+		SceneA1Export()
+	elseif nWhich = 3
+		SceneA1Zeros()
+	elseif nWhich = 4
+		SceneA1Inspect()
+	elseif nWhich = 5
+		SceneA1Whole()
+	else
+		SceneA1Input()
+	end
+end
+
+# ---- the helpers of part A1 -----------------------------------------------------------------------------------------------
+
+# the part's folder under the system's temp folder (a fresh one for every run, as the desk runs a guard); a function,
+# since a name assigned inside a function is that function's own
+func A1Work
+	tTemp = SysGet("TEMP")
+	if tTemp = ""
+		tTemp = SysGet("TMPDIR")
+	end
+	if tTemp = ""
+		tTemp = "/tmp"
+	end
+	return tTemp + "/stzneural_a1"
+end
+
+# a path in the part's folder
+func A1Path(tName)
+	return A1Work() + "/" + tName
+end
+
+# every file the part can leave in its folder: the library's and the guard's own
+func A1Files
+	return ["seam.gguf", "probe.gguf", "one.gguf", "empty.gguf", "none.gguf", "cut", "hand.gguf", "long.gguf", "sums/junk.gguf", "sums/SHA256SUMS"]
+end
+
+# the folder made, and emptied of what an earlier run could have left there
+func A1MakeWork
+	if not DirExists(A1Work())
+		MakeDir(A1Work())
+	end
+	if not DirExists(A1Path("sums"))
+		MakeDir(A1Path("sums"))
+	end
+	A1RemoveWork()
+end
+
+func A1RemoveWork
+	vF = A1Files()
+	nN = Len(vF)
+	for k = 1 to nN
+		if FExists(A1Path(vF[k]))
+			Remove(A1Path(vF[k]))
+		end
+	end
+end
+
+# bytes as lowercase hex
+func A1Hex(tBytes)
+	tDigits = "0123456789abcdef"
+	tOut = ""
+	nN = Len(tBytes)
+	for i = 1 to nN
+		nB = Ascii(tBytes[i])
+		tOut = tOut + tDigits[Floor(nB / 16) + 1] + tDigits[(nB % 16) + 1]
+	end
+	return tOut
+end
+
+# hex as bytes
+func A1Unhex(tHex)
+	tOut = ""
+	nI = 1
+	nN = Len(tHex)
+	while nI < nN
+		tOut = tOut + Char(FromHex(tHex[nI] + tHex[nI + 1]))
+		nI = nI + 2
+	end
+	return tOut
+end
+
+# a whole number from 0 as nBytes little-endian bytes, in hex
+func A1LE(nValue, nBytes)
+	tDigits = "0123456789abcdef"
+	tOut = ""
+	nV = nValue
+	for k = 1 to nBytes
+		nB = nV % 256
+		nV = Floor(nV / 256)
+		tOut = tOut + tDigits[Floor(nB / 16) + 1] + tDigits[(nB % 16) + 1]
+	end
+	return tOut
+end
+
+# a GGUF string: its length as a u64, then its bytes
+func A1Str(tText)
+	return A1LE(Len(tText), 8) + A1Hex(tText)
+end
+
+# a size rounded up to the alignment, 32
+func A1Up(nBytes)
+	return Floor((nBytes + 31) / 32) * 32
+end
+
+# the file gguf.cpp writes for an export: the two keys, then vTensors, each [ name, rows, cols, its f32 data in hex ]
+func A1Export(tArch, tName, vTensors)
+	nT = Len(vTensors)
+	tH = A1Hex("GGUF") + A1LE(3, 4) + A1LE(nT, 8) + A1LE(2, 8)
+	tH = tH + A1Str("general.architecture") + A1LE(8, 4) + A1Str(tArch)
+	tH = tH + A1Str("general.name") + A1LE(8, 4) + A1Str(tName)
+	nOff = 0
+	tData = ""
+	for k = 1 to nT
+		vT = vTensors[k]
+		tH = tH + A1Str(vT[1])
+		if vT[2] = 1
+			tH = tH + A1LE(1, 4) + A1LE(vT[3], 8)
+		else
+			tH = tH + A1LE(2, 4) + A1LE(vT[3], 8) + A1LE(vT[2], 8)
+		end
+		tH = tH + A1LE(0, 4) + A1LE(nOff, 8)
+		nBytes = Floor(Len(vT[4]) / 2)
+		nOff = nOff + A1Up(nBytes)
+		tData = tData + vT[4] + Copy("00", A1Up(nBytes) - nBytes)
+	end
+	nHead = Floor(Len(tH) / 2)
+	return tH + Copy("00", A1Up(nHead) - nHead) + tData
+end
+
+# a file's bytes in hex, or "no file"
+func A1FileHex(tPath)
+	if not FExists(tPath)
+		return "no file"
+	end
+	return A1Hex(Read(tPath))
+end
+
+# a file's size in bytes, or -1 when there is none
+func A1FileLen(tPath)
+	if not FExists(tPath)
+		return -1
+	end
+	return Len(Read(tPath))
+end
+
+# "yes" when there is a file at the path, else "no"
+func A1There(tPath)
+	if FExists(tPath)
+		return "yes"
+	end
+	return "no"
+end
+
+# ---- scene A1.0: the seam (8) -----------------------------------------------------------------------------------------------
+# Each name in its own try, so a name that raises fails its own assertion and not the scene.
+
+func SceneA1Seam
+	tSeam = A1Path("seam.gguf")
+	xA = "raised"
+	try
+		xA = stzengineneuralsmoke()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("neuralsmoke() = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzengineneuralcomputesmoke()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("neuralcomputesmoke() = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzengineneuralversion()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("neuralversion() = 0.0.0-stz", xA, "0.0.0-stz")
+	xA = "raised"
+	try
+		xA = stzengineneuralggufbegin("stz", "seam")
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("ggufbegin(stz, seam) = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzengineneuralggufaddtensor("t", 1, 1, [7])
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("ggufaddtensor(t, 1, 1, [7]) = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzengineneuralggufwrite(tSeam)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("ggufwrite(seam.gguf) = 1", xA, 1)
+	xA = "raised"
+	try
+		xA = stzengineneuralggufinspect(tSeam)
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("ggufinspect(seam.gguf) = 1 tensor: written here, so trusted here", xA, 1)
+	xA = "raised"
+	try
+		xA = stzengineneuralggufinspectarch()
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("ggufinspectarch() = stz", xA, "stz")
+end
+
+# ---- scene A1.1: the smoke tests and the version (3) ------------------------------------------------------------------------
+# Each smoke test makes its own context and frees it, so it answers the same every time.
+
+func SceneA1Smoke
+	Chk("neuralsmoke() again = 1", stzengineneuralsmoke(), 1)
+	nSum = 0
+	for k = 1 to 10
+		nSum = nSum + stzengineneuralcomputesmoke()
+	end
+	Chk("neuralcomputesmoke() ten times: 10", nSum, 10)
+	Chk("neuralversion() is 9 bytes", Len(stzengineneuralversion()), 9)
+end
+
+# ---- scene A1.2: the export, byte for byte (20) ------------------------------------------------------------------------------
+# probe: w = [[1,2,3],[4,5,6]] as rows (2-D, ne = [3, 2], offset 0, 24 bytes of data), b = [0.5, -0.25, 0.1, 99] flat
+#   for 1 x 3 (1-D, ne = [3], offset 32; 99 is past the 3 and not read). The records end at 24 + 43 + 37 + 41 + 33 =
+#   178 bytes, padded to 192; w's data to 224, b's to 256. f32, little-endian: 1 = 0000803f, 2 = 00000040,
+#   3 = 00004040, 4 = 00008040, 5 = 0000a040, 6 = 0000c040, 0.5 = 0000003f, -0.25 = 000080be, and 0.1, nearest
+#   single 0x3dcccccd, = cdcccc3d.
+# one: a session opened (first, with a tensor gone) and then begun again: only t = [[7]] (rows, one row of one, so 1-D,
+#   ne = [1]; 7 = 0000e040) is written. 24 + 41 + 35 + 33 = 133 bytes of records, padded to 160, then 4 of data: 192.
+# empty: no tensor; 24 + 43 + 37 = 104 bytes, padded to 128.
+
+func SceneA1Export
+	tProbe = A1Path("probe.gguf")
+	tOne = A1Path("one.gguf")
+	tEmpty = A1Path("empty.gguf")
+	Chk("ggufbegin(stz, probe) = 1", stzengineneuralggufbegin("stz", "probe"), 1)
+	Chk("add w, 2 x 3, given as rows = 1", stzengineneuralggufaddtensor("w", 2, 3, [[1, 2, 3], [4, 5, 6]]), 1)
+	Chk("add b, 1 x 3, given flat with a 4th item = 1", stzengineneuralggufaddtensor("b", 1, 3, [0.5, -0.25, 0.1, 99]), 1)
+	Chk("ggufwrite(probe.gguf) = 1", stzengineneuralggufwrite(tProbe), 1)
+	Chk("  the file is 256 bytes", A1FileLen(tProbe), 256)
+	Chk("  byte for byte", A1FileHex(tProbe), A1Export("stz", "probe", [["w", 2, 3, "0000803f" + "00000040" + "00004040" + "00008040" + "0000a040" + "0000c040"], ["b", 1, 3, "0000003f" + "000080be" + "cdcccc3d"]]))
+	Chk("ggufinspect(probe.gguf) = 2", stzengineneuralggufinspect(tProbe), 2)
+	Chk("ggufinspectarch() = stz", stzengineneuralggufinspectarch(), "stz")
+
+	Chk("ggufbegin(a, first) = 1", stzengineneuralggufbegin("a", "first"), 1)
+	Chk("add gone, 1 x 1 = 1", stzengineneuralggufaddtensor("gone", 1, 1, [1]), 1)
+	Chk("ggufbegin(x, one) = 1: the first session ends unwritten", stzengineneuralggufbegin("x", "one"), 1)
+	Chk("add t, 1 x 1, given as one row [[7]] = 1", stzengineneuralggufaddtensor("t", 1, 1, [[7]]), 1)
+	Chk("ggufwrite(one.gguf) = 1", stzengineneuralggufwrite(tOne), 1)
+	Chk("  byte for byte, 192 bytes, t alone", A1FileHex(tOne), A1Export("x", "one", [["t", 1, 1, "0000e040"]]))
+	Chk("ggufinspect(one.gguf) = 1", stzengineneuralggufinspect(tOne), 1)
+	Chk("ggufinspectarch() = x", stzengineneuralggufinspectarch(), "x")
+
+	Chk("ggufbegin(stz, empty) = 1", stzengineneuralggufbegin("stz", "empty"), 1)
+	Chk("ggufwrite(empty.gguf), no tensor = 1", stzengineneuralggufwrite(tEmpty), 1)
+	Chk("  byte for byte, 128 bytes", A1FileHex(tEmpty), A1Export("stz", "empty", []))
+	Chk("ggufinspect(empty.gguf) = 0 tensors", stzengineneuralggufinspect(tEmpty), 0)
+end
+
+# ---- scene A1.3: what answers 0, and the session a write ends (14) -----------------------------------------------------------
+# The cases here neither stop a library nor read past a list: those are scene A1.6's children.
+
+func SceneA1Zeros
+	tNone = A1Path("none.gguf")
+	tCut = A1Path("cut")
+	Chk("ggufaddtensor after the write ended the session = 0", stzengineneuralggufaddtensor("t", 1, 1, [1]), 0)
+	Chk("ggufwrite with no session = 0", stzengineneuralggufwrite(tNone), 0)
+	Chk("  and no file is written", A1There(tNone), "no")
+	Chk("ggufbegin(z, zeros) = 1", stzengineneuralggufbegin("z", "zeros"), 1)
+	Chk("rows 0 = 0", stzengineneuralggufaddtensor("z", 0, 3, [1, 2, 3]), 0)
+	Chk("cols 0 = 0", stzengineneuralggufaddtensor("z", 3, 0, []), 0)
+	Chk("2 rows given for 3 = 0", stzengineneuralggufaddtensor("z", 3, 2, [[1, 2], [3, 4]]), 0)
+	Chk("a row of 1 number for 2 = 0", stzengineneuralggufaddtensor("z", 2, 2, [[1, 2], [3]]), 0)
+	Chk("ggufwrite into a folder that does not exist = 0", stzengineneuralggufwrite(A1Path("absent/z.gguf")), 0)
+	Chk("  and the session ended with it: add = 0", stzengineneuralggufaddtensor("z", 1, 1, [1]), 0)
+	Chk("ggufbegin(c, cut) = 1", stzengineneuralggufbegin("c", "cut"), 1)
+	Chk("add c, 1 x 1 = 1", stzengineneuralggufaddtensor("c", 1, 1, [1]), 1)
+	Chk("ggufwrite to a path holding a zero byte = 0", stzengineneuralggufwrite(tCut + Char(0) + ".gguf"), 0)
+	Chk("  and no file is written at the path cut at that byte", A1There(tCut), "no")
+end
+
+# ---- scene A1.4: the inspection and the digest (10) --------------------------------------------------------------------------
+# junk.gguf holds "abc" (SHA-256 ba7816bf...15ad, FIPS 180-2), in a folder of its own with a SHA256SUMS. hand.gguf is
+# written by this guard, not the library: "GGUF", version 3, no tensor, one key, general.architecture as a u32 (type
+# 4) of 7, padded to 64 bytes; its digest is recorded with stzenginemodelexpect (part A0's).
+
+func SceneA1Inspect
+	tJunk = A1Path("sums/junk.gguf")
+	tSums = A1Path("sums/SHA256SUMS")
+	tHand = A1Path("hand.gguf")
+	Write(tJunk, "abc")
+	Chk("ggufinspect of a file that does not exist = -1", stzengineneuralggufinspect(A1Path("absent.gguf")), -1)
+	Chk("ggufinspect of a file with no digest recorded = -3", stzengineneuralggufinspect(tJunk), -3)
+	Write(tSums, Copy("0", 64) + "  junk.gguf" + Lf())
+	Chk("  with a SHA256SUMS naming another digest = -2", stzengineneuralggufinspect(tJunk), -2)
+	Write(tSums, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  junk.gguf" + Lf())
+	Chk("  with its own digest named: ggml cannot read abc as GGUF = -1", stzengineneuralggufinspect(tJunk), -1)
+	Chk("ggufinspect(one.gguf) = 1", stzengineneuralggufinspect(A1Path("one.gguf")), 1)
+	Chk("  a failed inspection keeps the architecture: x", stzengineneuralggufinspectarch(), "x")
+	Write(A1Path("probe.gguf"), "x")
+	Chk("probe.gguf changed after the write = -2", stzengineneuralggufinspect(A1Path("probe.gguf")), -2)
+	Chk("  the architecture still x", stzengineneuralggufinspectarch(), "x")
+	tH = A1Hex("GGUF") + A1LE(3, 4) + A1LE(0, 8) + A1LE(1, 8) + A1Str("general.architecture") + A1LE(4, 4) + A1LE(7, 4)
+	Write(tHand, A1Unhex(tH + Copy("00", 64 - Floor(Len(tH) / 2))))
+	stzenginemodelexpect(tHand, stzenginemodeldigest(tHand))
+	Chk("hand.gguf, its digest recorded: 0 tensors", stzengineneuralggufinspect(tHand), 0)
+	Chk("  an architecture that is no text answers empty", stzengineneuralggufinspectarch(), "")
+end
+
+# ---- scene A1.5: texts answered whole (4) -------------------------------------------------------------------------------------
+# A divergence from the Zig column, which keeps 127 bytes of the architecture.
+
+func SceneA1Whole
+	tLong = A1Path("long.gguf")
+	Chk("ggufbegin(200 a's, long) = 1", stzengineneuralggufbegin(Copy("a", 200), "long"), 1)
+	Chk("ggufwrite(long.gguf) = 1", stzengineneuralggufwrite(tLong), 1)
+	Chk("ggufinspect(long.gguf) = 0", stzengineneuralggufinspect(tLong), 0)
+	Chk("ggufinspectarch(): all 200 bytes", stzengineneuralggufinspectarch(), Copy("a", 200))
+end
+
+# ---- scene A1.6: the input rule, and no stop of the host (25) ----------------------------------------------------------------
+# The cases are written in neural_refusal_a1.haro; each is named here by its word.
+
+func SceneA1Input
+	ChkRefused("neuralsmoke(1): one argument too many", "a1", "smokeextra")
+	ChkRefused("neuralcomputesmoke(1): one argument too many", "a1", "computeextra")
+	ChkRefused("neuralversion(1): one argument too many", "a1", "versionextra")
+	ChkRefused("ggufbegin(5, x): a number is no architecture", "a1", "beginnumber")
+	ChkRefused("ggufbegin(x): the name missing", "a1", "beginmissing")
+	ChkRefused("ggufbegin(an architecture holding a zero byte, x): refused, not cut", "a1", "beginzero")
+	ChkRefused("ggufaddtensor(5, ...): a number is no name", "a1", "addnumbername")
+	ChkRefused("ggufaddtensor(w, 1.5f, ...): a fraction is no row count", "a1", "addfraction")
+	ChkRefused("ggufaddtensor(w, 3000000000, ...): past 32 bits", "a1", "addpast")
+	ChkRefused("ggufaddtensor(w, 1, 2, a text): the data is no list", "a1", "addnotlist")
+	ChkRefused("ggufaddtensor(w, 1, 2, [1, a text]): an item that is no number", "a1", "addtextitem")
+	ChkRefused("ggufaddtensor(w, 2, 1, [[1], [a text]]): a cell that is no number", "a1", "addrowtext")
+	ChkRefused("ggufaddtensor(w, 2, 1, [[1], 5]): a row that is no list", "a1", "addrownotlist")
+	ChkRefused("ggufaddtensor(w, 1, 1): the data missing", "a1", "addmissing")
+	ChkRefused("ggufaddtensor(a 64-byte name, ...): refused, not cut to 63", "a1", "addlongname")
+	ChkRefused("ggufaddtensor(a name holding a zero byte, ...): refused, not cut", "a1", "addzeroname")
+	ChkRefused("ggufwrite(5): a number is no path", "a1", "writenumber")
+	ChkRefused("ggufinspect(5): a number is no path", "a1", "inspectnumber")
+	ChkRefused("ggufinspectarch(1): one argument too many", "a1", "archextra")
+	ChkAnswer("a 63-byte name, the longest whole: 1", "a1", "name63", "1")
+	ChkAnswer("a name already added: 0, and the host goes on", "a1", "addduplicate", "0")
+	ChkAnswer("ggufaddtensor(w, -1, 2, ...): 0, and the host goes on", "a1", "addnegative", "0")
+	ChkAnswer("ggufaddtensor(w, 65536, 65536, [1]): past 32 bits multiplied, 0", "a1", "addoverflow", "0")
+	ChkAnswer("ggufaddtensor(w, 2, 2, [1, 2, 3]): a flat list one short, 0", "a1", "addshort", "0")
+	ChkAnswer("after a refusal the library answers the next call: neuralsmoke = 1", "a1", "after", "1")
+end

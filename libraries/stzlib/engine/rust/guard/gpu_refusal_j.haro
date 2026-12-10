@@ -1,0 +1,80 @@
+# gpu_refusal_j.haro -- one child case of part J of the gpu guard, run as a child process
+#
+# FROZEN with gpu_guard.haro once part J's cases are written (stzlib-rust batch 6, 2026-12-03). It loads the library
+# STZ_GPU_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code. No
+# case opens a device. NaN is infinity less itself: Pow(10, 400) - Pow(10, 400).
+#
+#   haro gpu_refusal_j.haro <case>
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+tCase = sysargv[3]
+tOut = ""
+fInf = Pow(10, 400)
+fNan = fInf - fInf
+vTri = [0, 0, 255, 0, 0, 255, 8, 0, 255, 0, 0, 255, 0, 8, 255, 0, 0, 255]
+try
+	xA = 0
+	if tCase = "fracid"
+		xA = stzenginegpuscenefree(1.5)
+	elseif tCase = "textid"
+		xA = stzenginegpuscenecommandcount("1")
+	elseif tCase = "negsize"
+		xA = stzenginegpusceneresize(1, -1, 8)
+	elseif tCase = "fracsize"
+		xA = stzenginegpusceneresize(1, 8.5, 8)
+	elseif tCase = "nanscene"
+		xA = stzenginegpuscenenew(fNan, 8)
+	elseif tCase = "nancolor"
+		xA = stzenginegpuscenerect(1, 0, 0, 8, 8, fNan)
+	elseif tCase = "negcolor"
+		xA = stzenginegpuscenecirclestroke(1, 4, 4, 2, 1, -1)
+	elseif tCase = "meshindex"
+		xA = stzenginegpuscenemesh(1, vTri, [0, 1, 4294967296])
+	elseif tCase = "meshitem"
+		xA = stzenginegpuscenemesh(1, [0, 0, 255, 0, 0, "a", 8, 0, 255, 0, 0, 255, 0, 8, 255, 0, 0, 255], [0, 1, 2])
+	elseif tCase = "polyitem"
+		xA = stzenginegpuscenepolyline(1, [0, 0, "a", 1], 1, 255)
+	elseif tCase = "bigview"
+		nS = stzenginegpuscenenew(8, 8)
+		xA = stzenginegpuscenesetview(nS, 0, 0, 5000000000, 8)
+	elseif tCase = "bigimage"
+		xA = stzenginegpusceneimage(1, 0, 0, 8, 8, 4294967295, 4294967295, "abcd", 255)
+	elseif tCase = "meshcolor"
+		nS = stzenginegpuscenenew(8, 8)
+		stzenginegpuscenemesh(nS, [0, 0, -1, 0, 0, 255, 8, 0, 255, 0, 0, 255, 0, 8, 255, 0, 0, 255], [0, 1, 2])
+		xA = stzenginegpuscenetosvg(nS)
+	elseif tCase = "nansize"
+		nS = stzenginegpuscenenew(8, 8)
+		nF = stzenginegpufontload(Read(SysGet("SystemRoot") + "/Fonts/arial.ttf"))
+		stzenginegpuscenetext(nS, nF, "a", 0, 10, fNan, 255)
+		xA = stzenginegpuscenestats(nS)
+	elseif tCase = "fracss"
+		xA = stzenginegpuscenetopngss(1, 1, 1.5)
+	elseif tCase = "bigformat"
+		xA = stzenginegpuscenedrawtotarget(1, 2, 3000000000, 0, 0)
+	elseif tCase = "missing"
+		xA = stzenginegpuscenerect(1, 0, 0, 8, 8)
+	elseif tCase = "extra"
+		xA = stzenginegpuscenefree(1, 2)
+	elseif tCase = "nolist"
+		xA = stzenginegpuscenepolygon(1, 5, 255)
+	elseif tCase = "after"
+		try
+			xA = stzenginegpuscenefree(1.5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginegpucirclesegments(5)
+	else
+		Raise("this child has no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

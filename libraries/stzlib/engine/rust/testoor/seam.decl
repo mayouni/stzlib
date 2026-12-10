@@ -1,6 +1,6 @@
 # stz_testoor -- the names the library registers with Haro, the Rust function that answers each, and their types,
-# in the order of ring_bridge_testoor.zig's Reg table (stzlib 9f08c4dec). All 14 from unit T1 (TESTOOR-SPLIT-01): a
-# name whose unit is not yet ported refuses with "<name>: not ported until unit T<n>".
+# in the order of ring_bridge_testoor.zig's Reg table (stzlib 9f08c4dec). All 14 registered from unit T1 and ported in
+# five units (TESTOOR-SPLIT-01), the last in T5.
 #
 # A request, an operation and an id are read as bytes (gs/gss); world's two numbers as the doubles the bridge reads
 # (getnumber). nodehit and nodehitid take one argument or two, and are written by hand (native.rs).

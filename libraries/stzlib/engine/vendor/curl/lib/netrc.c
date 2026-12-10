@@ -41,7 +41,7 @@
 #include "curl_trc.h"
 #include "strcase.h"
 #include "curl_get_line.h"
-#include "curlx/fopen.h"
+#include "curlx/win32-fopen.h"
 #include "curlx/strparse.h"
 
 
@@ -223,7 +223,9 @@ static NETRCcode netrc_lexer_quoted(struct netrc_lexer *lexer)
     }
     else if(c == '\"') {
       ++s; /* pass the ending quote */
-      rc = NETRC_OK;
+      /* Ensure even an empty literal has a null-terminator. */
+      result = curlx_dyn_addn(&lexer->literal, "", 0);
+      rc = curl2netrc(result);
       goto out;
     }
     result = curlx_dyn_addn(&lexer->literal, &c, 1);
@@ -562,12 +564,14 @@ static NETRCcode netrc_scan_file(struct Curl_easy *data,
     }
     store->loaded = TRUE;
   }
+  if(!curlx_dyn_len(filebuf))
+    return NETRC_NO_MATCH;
 
   return netrc_scan(data, curlx_dyn_ptr(filebuf), hostname, user, pcreds);
 }
 
 /*
- * @unittest: 1304
+ * @unittest 1304
  *
  * *loginp and *passwordp MUST be allocated if they are not NULL when passed
  * in.
@@ -661,12 +665,15 @@ out:
   return retcode;
 }
 
+/* @unittest 1304 */
 void Curl_netrc_init(struct store_netrc *store)
 {
   curlx_dyn_init(&store->filebuf, MAX_NETRC_FILE);
   store->loaded = FALSE;
   store->filename = NULL;
 }
+
+/* @unittest 1304 */
 void Curl_netrc_cleanup(struct store_netrc *store)
 {
   curlx_dyn_free(&store->filebuf);

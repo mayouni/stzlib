@@ -1,0 +1,370 @@
+# neural guard, parts A0, B and A1 together (stzlib-rust batch 6, phase 2) -- the Rust library, <rust-target-gnullvm>/release/stz_neural.dll: green on the first run, so this is that run
+# Run from a scratch copy of the guard folder holding, byte for byte: the frozen frame neural_guard.haro, parts A0 and
+# B and their refusal files at 8eb9143ae; part A1's pair (neural_guard_a1.haro, neural_refusal_a1.haro) at 31912d41a;
+# and parts C, D, E, F1, F2, G, H and I as the empty frames (PartXCount 0, no scenes, no cases), not yet committed.
+# Blob ids: neural_guard 63d1f3c3d57a, a0 fae982b6d613, b 3693bf89d099, a1 a22494354f30, refusal a0 fc27a08e4965,
+# refusal b aea81496f11d, refusal a1 36a52d512825; frames c 9076ad478e9b d 03872c494f0a e 8c065a70dad8
+# f1 6dbd91f8f5ea f2 c2f5b61e0d48 g 323199a447fc h 84083e33fb8d i 8e9bc11263d1, and their refusal frames c
+# ef2cad6edd12 d aff58e619ea5 e 939073257676 f1 3960b7ab81c6 f2 bc7564fcfb58 g 2e69ad99b479 h 6dbb286c15b8
+# i adfb9f9f5641. A fresh TEMP/TMP for the run (<temp>). Lines that begin gguf_ are ggml's own messages on its error stream, merged into this output; that stream
+# is not buffered and the guard's is flushed at each scene's end, so such a line stands ahead of its scene's title.
+#
+neural guard -- library: <rust-target-gnullvm>/release/stz_neural.dll -- 202 names registered -- 280 assertions in 11 parts
+
+-- Scene A0.0 the 202 names of the Reg table, registered in its order --
+  ok   the library registers 202 names
+  ok   each in the place the Reg table gives it
+  ok   part A0: its 4 names are registered
+  ok   part A1: its 8 names are registered
+  ok   part B: its 15 names are registered
+  ok   part C: its 29 names are registered
+  ok   part D: its 29 names are registered
+  ok   part E: its 31 names are registered
+  ok   part F1: its 9 names are registered
+  ok   part F2: its 11 names are registered
+  ok   part G: its 19 names are registered
+  ok   part H: its 16 names are registered
+  ok   part I: its 31 names are registered
+  (scene wall time: 0 ms)
+
+-- Scene A0.1 the run record and the shut list, in a process that ran no model --
+  ok   refusal() = empty: no model was refused
+  ok   runrecords() = five zeros: no run asked, written, missed or refused, no shut check
+  (scene wall time: 0 ms)
+
+-- Scene A0.2 model digests --
+  ok   digest of a file holding abc (FIPS 180-2)
+  ok   digest of an empty file
+  ok   digest of the 56-byte two-block text
+  ok   digest of one million a's
+  ok   digest of a file that does not exist = empty
+  ok   digest of a folder = empty
+  ok   the file rewritten empty: its new digest, not the one cached
+  ok   expect(path, 64 lowercase hex) = 1
+  ok   expect(path, 64 uppercase hex) = 1
+  ok   expect(path, abc) = 0: not 64 characters
+  ok   expect(path, 64 g's) = 0: not hex
+  ok   expect(path, 65 hex) = 0
+  (scene wall time: 27 ms)
+
+-- Scene A0.3 the input rule --
+  ok   modeldigest(5): a number is no path -- REFUSED stzenginemodeldigest: argument 1 is a number where a text is wanted
+  ok   modeldigest(): the path missing -- REFUSED stzenginemodeldigest: takes 1 argument, and 0 were given
+  ok   modeldigest(a, b): one argument too many -- REFUSED stzenginemodeldigest: takes 1 argument, and 2 were given
+  ok   modelexpect(a): the digest missing -- REFUSED stzenginemodelexpect: takes 2 arguments, and 1 was given
+  ok   modelexpect(a, 5): a number is no digest -- REFUSED stzenginemodelexpect: argument 2 is a number where a text is wanted
+  ok   refusal(1): one argument too many -- REFUSED stzengineneuralrefusal: takes 0 arguments, and 1 was given
+  ok   runrecords(1): one argument too many -- REFUSED stzengineneuralrunrecords: takes 0 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: modelexpect = 1
+  (scene wall time: 158 ms)
+
+-- Scene A1.0 the seam: each of the 8 names answers --
+  ok   neuralsmoke() = 1
+  ok   neuralcomputesmoke() = 1
+  ok   neuralversion() = 0.0.0-stz
+  ok   ggufbegin(stz, seam) = 1
+  ok   ggufaddtensor(t, 1, 1, [7]) = 1
+  ok   ggufwrite(seam.gguf) = 1
+  ok   ggufinspect(seam.gguf) = 1 tensor: written here, so trusted here
+  ok   ggufinspectarch() = stz
+  (scene wall time: 16 ms)
+
+-- Scene A1.1 the smoke tests and the version --
+  ok   neuralsmoke() again = 1
+  ok   neuralcomputesmoke() ten times: 10
+  ok   neuralversion() is 9 bytes
+  (scene wall time: 37 ms)
+
+-- Scene A1.2 the export, byte for byte, and its inspection --
+  ok   ggufbegin(stz, probe) = 1
+  ok   add w, 2 x 3, given as rows = 1
+  ok   add b, 1 x 3, given flat with a 4th item = 1
+  ok   ggufwrite(probe.gguf) = 1
+  ok     the file is 256 bytes
+  ok     byte for byte
+  ok   ggufinspect(probe.gguf) = 2
+  ok   ggufinspectarch() = stz
+  ok   ggufbegin(a, first) = 1
+  ok   add gone, 1 x 1 = 1
+  ok   ggufbegin(x, one) = 1: the first session ends unwritten
+  ok   add t, 1 x 1, given as one row [[7]] = 1
+  ok   ggufwrite(one.gguf) = 1
+  ok     byte for byte, 192 bytes, t alone
+  ok   ggufinspect(one.gguf) = 1
+  ok   ggufinspectarch() = x
+  ok   ggufbegin(stz, empty) = 1
+  ok   ggufwrite(empty.gguf), no tensor = 1
+  ok     byte for byte, 128 bytes
+  ok   ggufinspect(empty.gguf) = 0 tensors
+  (scene wall time: 73 ms)
+gguf_write_to_file: failed to open file '<temp>/stzneural_a1/absent/z.gguf' for writing GGUF data
+
+-- Scene A1.3 what answers 0, and the session a write ends --
+  ok   ggufaddtensor after the write ended the session = 0
+  ok   ggufwrite with no session = 0
+  ok     and no file is written
+  ok   ggufbegin(z, zeros) = 1
+  ok   rows 0 = 0
+  ok   cols 0 = 0
+  ok   2 rows given for 3 = 0
+  ok   a row of 1 number for 2 = 0
+  ok   ggufwrite into a folder that does not exist = 0
+  ok     and the session ended with it: add = 0
+  ok   ggufbegin(c, cut) = 1
+  ok   add c, 1 x 1 = 1
+  ok   ggufwrite to a path holding a zero byte = 0
+  ok     and no file is written at the path cut at that byte
+  (scene wall time: 0 ms)
+gguf_init_from_reader: failed to read magic
+
+-- Scene A1.4 the inspection and the digest --
+  ok   ggufinspect of a file that does not exist = -1
+  ok   ggufinspect of a file with no digest recorded = -3
+  ok     with a SHA256SUMS naming another digest = -2
+  ok     with its own digest named: ggml cannot read abc as GGUF = -1
+  ok   ggufinspect(one.gguf) = 1
+  ok     a failed inspection keeps the architecture: x
+  ok   probe.gguf changed after the write = -2
+  ok     the architecture still x
+  ok   hand.gguf, its digest recorded: 0 tensors
+  ok     an architecture that is no text answers empty
+  (scene wall time: 22 ms)
+
+-- Scene A1.5 texts answered whole --
+  ok   ggufbegin(200 a's, long) = 1
+  ok   ggufwrite(long.gguf) = 1
+  ok   ggufinspect(long.gguf) = 0
+  ok   ggufinspectarch(): all 200 bytes
+  (scene wall time: 2 ms)
+
+-- Scene A1.6 the input rule, and no stop of the host --
+  ok   neuralsmoke(1): one argument too many -- REFUSED stzengineneuralsmoke: takes 0 arguments, and 1 was given
+  ok   neuralcomputesmoke(1): one argument too many -- REFUSED stzengineneuralcomputesmoke: takes 0 arguments, and 1 was given
+  ok   neuralversion(1): one argument too many -- REFUSED stzengineneuralversion: takes 0 arguments, and 1 was given
+  ok   ggufbegin(5, x): a number is no architecture -- REFUSED stzengineneuralggufbegin: argument 1 is a number where a text is wanted
+  ok   ggufbegin(x): the name missing -- REFUSED stzengineneuralggufbegin: takes 2 arguments, and 1 was given
+  ok   ggufbegin(an architecture holding a zero byte, x): refused, not cut -- REFUSED stzengineneuralggufbegin: argument 1 holds a zero byte (byte 2), where ggml would cut the text, so it is not taken
+  ok   ggufaddtensor(5, ...): a number is no name -- REFUSED stzengineneuralggufaddtensor: argument 1 is a number where a text is wanted
+  ok   ggufaddtensor(w, 1.5f, ...): a fraction is no row count -- REFUSED stzengineneuralggufaddtensor: argument 2 is 1.5, which is no whole number
+  ok   ggufaddtensor(w, 3000000000, ...): past 32 bits -- REFUSED stzengineneuralggufaddtensor: argument 2 is 3000000000, outside the range of a 32-bit integer
+  ok   ggufaddtensor(w, 1, 2, a text): the data is no list -- REFUSED stzengineneuralggufaddtensor: argument 4 is a text where a list is wanted
+  ok   ggufaddtensor(w, 1, 2, [1, a text]): an item that is no number -- REFUSED stzengineneuralggufaddtensor: argument 4, item 2, is a text where a number is wanted
+  ok   ggufaddtensor(w, 2, 1, [[1], [a text]]): a cell that is no number -- REFUSED stzengineneuralggufaddtensor: argument 4, item 2, item 1, is a text where a number is wanted
+  ok   ggufaddtensor(w, 2, 1, [[1], 5]): a row that is no list -- REFUSED stzengineneuralggufaddtensor: argument 4, item 2, is a number where a row (a list of 1 numbers) is wanted
+  ok   ggufaddtensor(w, 1, 1): the data missing -- REFUSED stzengineneuralggufaddtensor: takes 4 arguments, and 3 were given
+  ok   ggufaddtensor(a 64-byte name, ...): refused, not cut to 63 -- REFUSED stzengineneuralggufaddtensor: argument 1 is 64 bytes, and a tensor's name holds at most 63 (ggml would cut it)
+  ok   ggufaddtensor(a name holding a zero byte, ...): refused, not cut -- REFUSED stzengineneuralggufaddtensor: argument 1 holds a zero byte (byte 2), where ggml would cut the text, so it is not taken
+  ok   ggufwrite(5): a number is no path -- REFUSED stzengineneuralggufwrite: argument 1 is a number where a text is wanted
+  ok   ggufinspect(5): a number is no path -- REFUSED stzengineneuralggufinspect: argument 1 is a number where a text is wanted
+  ok   ggufinspectarch(1): one argument too many -- REFUSED stzengineneuralggufinspectarch: takes 0 arguments, and 1 was given
+  ok   a 63-byte name, the longest whole: 1
+  ok   a name already added: 0, and the host goes on
+  ok   ggufaddtensor(w, -1, 2, ...): 0, and the host goes on
+  ok   ggufaddtensor(w, 65536, 65536, [1]): past 32 bits multiplied, 0
+  ok   ggufaddtensor(w, 2, 2, [1, 2, 3]): a flat list one short, 0
+  ok   after a refusal the library answers the next call: neuralsmoke = 1
+  (scene wall time: 548 ms)
+
+-- Scene B.0 the seam: each of the 15 names answers --
+  ok   gbnfbegin() answers
+  ok   gbnffield(city, text, required) = 0
+  ok   gbnfcompile() = 0
+  ok   gbnftext() begins root ::= city-line
+  ok   gbnflastrefusal() = empty after a compile
+  ok   gbnfunenforced() = empty: no :must was declared
+  ok   gbnfdecodingsupported() = 1
+  ok   gbnfdecodingstatus() is 827 bytes
+  ok   grammarset(root ::= yes) = 0
+  ok   grammarreset() = 1
+  ok   grammaraccept(y) = 1
+  ok   grammarcanaccept(es) = 1
+  ok   grammarcanend() = 0 after y
+  ok   grammarlive() = 1
+  ok   grammarrefusal() = empty after a grammar was set
+  (scene wall time: 0 ms)
+
+-- Scene B.1 schema -> GBNF: the grammar texts --
+  ok   city + founded: the codes
+  ok   city + founded: one rule per field, then the terminals
+  ok   mood (one of) + ok (boolean): the codes
+  ok   mood + ok: a closed alternation, and boolean
+  ok   city (required 7) + note (required 0): the codes
+  ok   city + note: any number but 0 is required; the optional field is ? in the root
+  ok   four lists: the codes
+  ok   lists: a head line, then + (required) or * (optional) element lines; a list of one-of holds text
+  ok   names with a space, an underscore and a point: the codes
+  ok   the rule names fold to '-', the terminals keep the names
+  ok   a quote in a name; a quote, a backslash, a tab, a newline, a return in choices: the codes
+  ok   each is escaped in its terminal
+  ok   choices with spaces around them, empty ones, and only blanks: the codes
+  ok   trimmed of spaces, the empty ones skipped; only blanks is an empty group
+  ok   :must operators on two fields: the codes
+  ok   each operator is reported, by field, in order; the empty ones skipped
+  ok   decoding is supported: 1
+  ok   the status, word for word
+  ok   a new declaration holds no text
+  (scene wall time: 0 ms)
+
+-- Scene B.2 schema -> GBNF: the refusals, each by its sentence --
+  ok   compile with no field: F2
+  ok   and there is no text
+  ok   type 6: F3
+  ok   type -1: F3
+  ok   a name of 0 bytes: F7
+  ok   a name of 65 bytes: F7
+  ok   a name of 64 bytes is declared
+  ok   and a declared field leaves the last refusal as it was
+  ok   a structure: F5, by name
+  ok   a list of structures: F5, by name
+  ok   one of, with no choices: F4, by name
+  ok   a refused field between two declared ones: the codes
+  ok   the refused field is not in the grammar
+  ok   the compile cleared the last refusal
+  ok   gbnfbegin() clears the last refusal
+  ok   64 fields are declared
+  ok   a 65th: F1, before the empty name is looked at
+  ok   a grammar of exactly 8,192 bytes compiles
+  ok   and its text is 8,192 bytes
+  ok   and the :must of its last field is reported
+  ok   8,193 bytes: F6
+  ok   and there is no text
+  ok   and no report
+  (scene wall time: 0 ms)
+
+-- Scene B.3 the machine: what a grammar accepts --
+  ok   root ::= "yes": set
+  ok   can accept y, yes, n, yex
+  ok   testing did not move it: one position, not at an end
+  ok   accept yes
+  ok   now it may end
+  ok   root ::= "yes" "\n": set
+  ok   can accept yes, ye, yesterday, yes!: a piece is judged whole
+  ok   testing did not move it
+  ok   accept yes and a line feed, then it may end
+  ok   after the end nothing more is accepted
+  ok   root ::= "cat" | "car": set
+  ok   two live positions at the start
+  ok   after ca: still two
+  ok   after t: one, at the end
+  ok   a refused piece does not move it
+  ok   root ::= [a-c] [^x] [0-9a-f]: set
+  ok   a range: accept b
+  ok   a negated class: can accept x, y, a line feed
+  ok   accept y
+  ok   two ranges in one class: can accept g, F, 5, e
+  ok   accept e, then it may end
+  ok   root ::= [\]\-a]: set
+  ok   an escaped ] and - are members: can accept ], -, a, b
+  ok   root ::= [a-]: set
+  ok   a - before ] is a member, not a range: can accept -, a, b
+  ok   root ::= "a"+ "b"? "c"*: set
+  ok   + means at least one: it may not end yet
+  ok   accept a, then it may end
+  ok   accept aaab
+  ok   ? means at most one: can accept b, a, c
+  ok   accept cc, then it may end
+  ok   can accept a, b, c
+  ok   the number rule: set
+  ok   can accept -12.5, 1., --1, 1.2.3, 1x
+  ok   accept 42, then it may end
+  ok   accept a point: it may not end
+  ok   accept 5: it may end
+  ok   reset: 1, and back at the start
+  ok   at the start again: can accept 7, a point
+  ok   a comment, a forward rule, a | that continues on the next line: set
+  ok   accept fine, then it may end
+  ok   root ::= "": set
+  ok   it may end at once
+  ok   an empty piece is not accepted, tested or taken
+  ok   and nothing follows the end
+  ok   an empty grammar text is refused
+  ok   with no grammar: reset, live, can end, can accept, accept are all 0
+  ok   a two-byte character in a literal: set
+  ok   its first byte is a valid prefix, its second alone is not
+  ok   accept both bytes, then it may end
+  ok   escapes é \x41 \t: set
+  ok   they are the bytes C3 A9, A, a tab
+  (scene wall time: 0 ms)
+
+-- Scene B.4 the machine: the refusals, each by its sentence --
+  ok   an empty text: M1
+  ok   a literal never closed: M1
+  ok   a malformed \x in a literal: M1 at its byte
+  ok   a class never closed: M1
+  ok   a malformed \x in a class: M1 at its byte
+  ok   a malformed range bound: M1
+  ok   a group never closed: M1
+  ok   a repeat with nothing before it: M1
+  ok   no rule name: M1 at its byte
+  ok   a name with no ::=: M1
+  ok   a rule defined twice: M8
+  ok   a rule never defined: M4
+  ok   no root: M9
+  ok   a two-byte character in a class: M5
+  ok   a two-byte character as a range bound: M5
+  ok   a rule that begins with itself: M7
+  ok   a rule that begins with itself after a rule that matches nothing: M7
+  ok   13 groups deep: M6
+  ok   12 groups deep: set, accept a, then it may end
+  ok   193 alternatives: M10
+  ok   192 alternatives: set, 192 live positions
+  ok   129 rules: M2
+  ok   128 rules: set, accept 127 a's, then it may end
+  ok   one rule of 1,025 elements: M3
+  ok   one rule of 1,024 elements: set, accept, then it may end
+  ok   8,201 elements in all: M3
+  ok   8,192 elements in all: set, accept the 8,175 bytes, then it may end
+  (scene wall time: 4 ms)
+
+-- Scene B.5 the two halves agree: a compiled schema drives the machine --
+  ok   a five-field schema: the codes
+  ok   its grammar is set on the machine
+  ok   a memo that follows the schema is accepted, and may end
+  ok   the optional note is accepted after it
+  ok   and nothing after that
+  ok   reset; can accept: a number with a letter, a field out of order, an empty text, a negative fraction
+  ok   a list head with no element: accepted, and may not end
+  ok   a required list needs an element: can accept one, the note, another field
+  (scene wall time: 0 ms)
+
+-- Scene B.6 texts answered whole --
+  ok   120 choices, 599 bytes: the codes
+  ok   all 120 are alternated
+  ok   twelve :must operators: the codes
+  ok   the 1,428-byte report, whole
+  ok   a 600-byte name with no ::=: the 642-byte sentence, whole
+  (scene wall time: 0 ms)
+
+-- Scene B.7 the input rule --
+  ok   gbnffield(5, ...): a number is no name -- REFUSED stzenginegbnffield: argument 1 is a number where a text is wanted
+  ok   gbnffield(a, 1.5f, ...): a type is a whole number -- REFUSED stzenginegbnffield: argument 2 is 1.5, which is no whole number
+  ok   gbnffield(a, 3000000000, ...): a type past 32 bits -- REFUSED stzenginegbnffield: argument 2 is 3000000000, outside the range of a 32-bit integer
+  ok   gbnffield with five arguments -- REFUSED stzenginegbnffield: takes 6 arguments, and 5 were given
+  ok   gbnffield with seven arguments -- REFUSED stzenginegbnffield: takes 6 arguments, and 7 were given
+  ok   grammarset(5): a number is no grammar -- REFUSED stzenginegrammarset: argument 1 is a number where a text is wanted
+  ok   grammarset(): the grammar missing -- REFUSED stzenginegrammarset: takes 1 argument, and 0 were given
+  ok   grammaraccept([1]): a list is no piece -- REFUSED stzenginegrammaraccept: argument 1 is a list where a text is wanted
+  ok   grammarcanend(1): one argument too many -- REFUSED stzenginegrammarcanend: takes 0 arguments, and 1 was given
+  ok   gbnfbegin(1): one argument too many -- REFUSED stzenginegbnfbegin: takes 0 arguments, and 1 was given
+  ok   gbnftext(1): one argument too many -- REFUSED stzenginegbnftext: takes 0 arguments, and 1 was given
+  ok   after a refusal the library answers the next call: grammarset = 0
+  (scene wall time: 324 ms)
+
+-- Part C (the text model): no scenes yet --
+
+-- Part D (generation I): no scenes yet --
+
+-- Part E (generation II and the model slots): no scenes yet --
+
+-- Part F1 (the graphs): no scenes yet --
+
+-- Part F2 (OCR): no scenes yet --
+
+-- Part G (vision): no scenes yet --
+
+-- Part H (the VLM and speech): no scenes yet --
+
+-- Part I (the GPU routes): no scenes yet --
+
+neural guard: 280 passed, 0 failed, 0 not run, of 280 assertions
+ALL GREEN: 280 of 280

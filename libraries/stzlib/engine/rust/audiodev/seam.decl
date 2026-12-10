@@ -1,0 +1,39 @@
+# stz_audiodev -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_audiodev.zig's Reg table (stzlib 9f08c4dec).
+#
+# Sinks and captures cross as NUMBERS, (gen << 32) | (slot + 1), from the device tier's own tables, as the Zig's do; a
+# ring crosses as its ADDRESS, the number stz_sound hands out. Every number the Zig reads with @intFromFloat is the
+# integer type it converts into: a kind, a period u32, a counter index usize, an id or an address i64; the device
+# index of `name` is read as the Zig reads it, a double compared with 1, here an i64 (a fraction is refused). Texts
+# answer as bytes (a device's name is UTF-8 from the operating system, never assumed ASCII).
+#
+# name                                   function                                            answer
+stzengineaudiodevisavailable             audiodev::is_available()                            -> i32
+stzengineaudiodevlasterror               audiodev::last_error()                              -> bytes
+stzengineaudiodevbackendname             audiodev::backend_name()                            -> bytes
+stzengineaudiodevrefresh                 audiodev::refresh()                                 -> i32
+stzengineaudiodevcount                   audiodev::count(u32)                                -> f64
+stzengineaudiodevname                    audiodev::name(u32, i64)                            -> bytes
+stzengineaudiodevdefaultindex            audiodev::default_index(u32)                        -> f64
+stzengineaudiodevcounter                 audiodev::counter(usize)                            -> f64
+stzengineaudiodevcountersreset           audiodev::counters_reset()                          -> i32
+stzengineaudiodevshutdown                audiodev::shutdown()                                -> i32
+
+# the device sink (SN3)
+stzengineaudiodevplaybackopen            audiodev::playback_open(i64, u32)                   -> i64
+stzengineaudiodevplaybackstart           audiodev::playback_start(i64)                       -> i32
+stzengineaudiodevplaybackstop            audiodev::playback_stop(i64)                        -> i32
+stzengineaudiodevplaybackclose           audiodev::playback_close(i64)                       -> i32
+stzengineaudiodevplaybackcallbacks       audiodev::playback_callbacks(i64)                   -> f64
+stzengineaudiodevplaybackframesout       audiodev::playback_frames_out(i64)                  -> f64
+stzengineaudiodevplaybackworstus         audiodev::playback_worst_us(i64)                    -> f64
+stzengineaudiodevplaybackunderruns       audiodev::playback_underruns(i64)                   -> f64
+stzengineaudiodevsinkcounter             audiodev::sink_counter(usize)                       -> f64
+
+# capture (SN4)
+stzengineaudiodevcaptureopen             audiodev::capture_open(i64, u32)                    -> i64
+stzengineaudiodevcapturestart            audiodev::capture_start(i64)                        -> i32
+stzengineaudiodevcapturestop             audiodev::capture_stop(i64)                         -> i32
+stzengineaudiodevcaptureclose            audiodev::capture_close(i64)                        -> i32
+stzengineaudiodevcaptureframesin         audiodev::capture_frames_in(i64)                    -> f64
+stzengineaudiodevcaptureoverruns         audiodev::capture_overruns(i64)                     -> f64

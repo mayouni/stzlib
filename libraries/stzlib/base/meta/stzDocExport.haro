@@ -1,0 +1,1562 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY (V1.2) - STZDOCEXPORT                   #
+#   An accelerative library for Ring applications, and more!    #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : derive, score and export the reference       #
+#                  record (see stzDocRecord.ring for the block   #
+#                  and base/doc/design/DOCREFORM_PROPOSAL.md).   #
+#                                                              #
+#     StzReferenceExport(cBase, cOut, cCommit, cDate)           #
+#     StzReferenceExportOnly(cBase, cOut, cCommit, cDate, aCls) #
+#     StzDocFindings(cBase)   dead forwards, typos, internals   #
+#     StzDocScoreOf(cBrief, cName)  the brief checks            #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)        #
+#                                                              #
+#--------------------------------------------------------------#
+
+# --- JSON writing (no dependency; deterministic) -------------------------
+# JSON string escaping. The five bytes replaced are ASCII (backslash, quote, LF,
+# TAB, CR) and so can never be part of a multi-byte UTF-8 sequence: Ring's
+# builtin substr() is safe here, and 20x faster than StzReplace (68 us a call
+# through the engine boundary, measured; 20,000 strings = 1.4 s against 70 ms).
+func _StzDocJs(ptS)
+	tC = String(ptS)
+	if tC = ""
+		return Char(34) + Char(34)
+	end
+	tBs = Char(92)
+	tQ = Char(34)
+	tC = SubStr(tC, tBs, tBs + tBs)
+	tC = SubStr(tC, tQ, tBs + tQ)
+	tC = SubStr(tC, Char(10), tBs + "n")
+	tC = SubStr(tC, Char(9), tBs + "t")
+	tC = SubStr(tC, Char(13), "")
+	return tQ + tC + tQ
+end
+func _StzDocJList(pvtItems)
+	tC = "["
+	nN = Len(pvtItems)
+	for i = 1 to nN
+		if i > 1
+			tC += ","
+		end
+		tC += _StzDocJs(pvtItems[i])
+	end
+	return tC + "]"
+end
+# --- words ---------------------------------------------------------------
+# the words of a CamelCase name, case kept (an all-uppercase run is an
+# acronym or an extension code: CS, XT, QC, URL)
+func _StzDocNameWordsRaw(ptName)
+	vOut = []
+	tCur = ""
+	nL = Len(ptName)
+	for i = 1 to nL
+		xC = ptName[i]
+		bUp = (xC != Lower(xC))
+		if xC = "_"
+			if tCur != ""
+				vOut + tCur
+				tCur = ""
+			end
+			loop
+		end
+		if bUp and tCur != ""
+			# a new word starts at an uppercase after a lowercase/digit, or at the
+			# last uppercase of an acronym followed by a lowercase
+			tPrev = ptName[i - 1]
+			bPrevUp = (tPrev != Lower(tPrev))
+			bNextLow = false
+			if i < nL
+				tNx = ptName[i + 1]
+				bNextLow = (tNx = Lower(tNx) and not IsDigit(tNx))
+			end
+			if (not bPrevUp) or bNextLow
+				vOut + tCur
+				tCur = ""
+			end
+		end
+		tCur += xC
+	end
+	if tCur != ""
+		vOut + tCur
+	end
+	return vOut
+end
+# the lowercase words of a CamelCase name
+func _StzDocNameWords(ptName)
+	xW = _StzDocNameWordsRaw(ptName)
+	nN = Len(xW)
+	for i = 1 to nN
+		xW[i] = Lower(xW[i])
+	end
+	return xW
+end
+func _StzDocStem(ptW)
+	xW = ptW
+	nN = Len(xW)
+	if nN > 4 and Right(xW, 3) = "ing"
+		return Left(xW, nN - 3)
+	end
+	if nN > 3 and Right(xW, 2) = "ed"
+		return Left(xW, nN - 2)
+	end
+	if nN > 3 and Right(xW, 2) = "es"
+		return Left(xW, nN - 2)
+	end
+	if nN > 3 and Right(xW, 1) = "s"
+		return Left(xW, nN - 1)
+	end
+	if nN > 3 and Right(xW, 1) = "d"
+		return Left(xW, nN - 1)
+	end
+	return xW
+end
+func _StzDocStopwords
+	return [ "the", "a", "an", "of", "to", "in", "is", "if", "for", "and", "or",
+	         "as", "by", "with", "it", "its", "this", "that", "on", "at", "from",
+	         "returns", "true", "false", "object", "given", "whether", "each",
+	         "all", "any", "are", "be", "into", "one", "than", "then", "when",
+	         "which", "while", "being", "has", "have", "does", "do" ]
+end
+# the lowercase alphanumeric tokens of a text
+func _StzDocTokens(ptText)
+	vOut = []
+	tCur = ""
+	nN = Len(ptText)
+	for i = 1 to nN
+		xC = ptText[i]
+		if IsAlnum(xC)
+			tCur += Lower(xC)
+		else
+			if tCur != ""
+				vOut + tCur
+				tCur = ""
+			end
+		end
+	end
+	if tCur != ""
+		vOut + tCur
+	end
+	return vOut
+end
+# --- the brief checks ------------------------------------------------------
+# CHECK 1 -- form: 20..140 characters, opens in uppercase, ends with a period,
+# opens with a third-person verb, `Returns`, or `TRUE if` / `FALSE if`.
+func _StzDocBriefForm(ptBrief)
+	xB = ring_trim(ptBrief)
+	xN = StzLen(xB)
+	if xN < 20 or xN > 140
+		return false
+	end
+	xC1 = StzLeft(xB, 1)
+	if StzLower(xC1) = xC1
+		return false
+	end
+	if Right(xB, 1) != "."
+		return false
+	end
+	xW = _StzWords(xB)
+	tW = Lower(xW[1])
+	# "Returns, for each ..." opens with Returns: the comma is punctuation
+	while Len(tW) > 1 and ring_find([ ",", ";", ":" ], Right(tW, 1)) > 0
+		tW = Left(tW, Len(tW) - 1)
+	end
+	if tW = "true" or tW = "false"
+		if Len(xW) >= 2 and Lower(xW[2]) = "if"
+			return true
+		end
+		return false
+	end
+	if tW = "returns"
+		return true
+	end
+	if Len(tW) >= 4 and Right(tW, 1) = "s"
+		vtDeny = [ "this", "its", "always", "perhaps", "sometimes", "thus",
+		             "plus", "various", "previous", "besides", "across", "unless",
+		             "towards", "versus", "numbers", "items", "elements", "lists",
+		             "strings", "values", "these", "those", "chars", "names" ]
+		if ring_find(vtDeny, tW) = 0
+			return true
+		end
+	end
+	return false
+end
+# CHECK 2 -- not the name restated, not the signature repeated.
+func _StzDocBriefRestates(ptBrief, ptName)
+	xB = ring_trim(ptBrief)
+	if SubStr(Lower(xB), Lower(ptName) + "(") > 0
+		return true
+	end
+	xNw = _StzDocNameWords(ptName)
+	vtNameStems = []
+	nN = Len(xNw)
+	for i = 1 to nN
+		vtNameStems + _StzDocStem(xNw[i])
+	end
+	xTk = _StzDocTokens(xB)
+	xStop = _StzDocStopwords()
+	nContent = 0
+	nT = Len(xTk)
+	for i = 1 to nT
+		if ring_find(xStop, xTk[i]) > 0
+			loop
+		end
+		nContent++
+		if ring_find(vtNameStems, _StzDocStem(xTk[i])) = 0
+			return false
+		end
+	end
+	return true
+end
+# the checks 1 and 2 on a brief, as [ form, notRestated ] (1 / 0)
+func StzDocScoreOf(ptBrief, ptName)
+	nF = 0
+	if _StzDocBriefForm(ptBrief)
+		nF = 1
+	end
+	nR = 0
+	if ring_trim(ptBrief) != ""
+		if not _StzDocBriefRestates(ptBrief, ptName)
+			nR = 1
+		end
+	end
+	return [ nF, nR ]
+end
+# --- derived briefs for the GENERATED families -------------------------------
+# Four classes of the library are largely machine-made forwarders that all call one executor with the noun they
+# stand for; a brief written by hand for each would say the same thing 4,000 times. The exporter derives it from
+# the executor and the name, labels it `derived`, and the gate treats it like any brief (it must still pass the
+# form and the not-restating checks). The families:
+#   _NNLValueIs("n")      XB   TRUE if the result of the noun equals the value the natural-language chain expects
+#   _NNLImmutable("n",[]) XQC  a chainable copy after the action; the original is unchanged
+#   _NNLNounCount("n")    XN   the count the noun answers
+#   _NNLCountIs("n")      XNB  TRUE if that count agrees with the chain's expectation
+#   _Noun("n")            XQ   fills the current side of a natural-language question with the noun
+#   Is<X>NamedParam       a predicate on a list: is it the named param whose keyword is :X
+# Returns [ brief, returns, kind ] or [].
+
+func _StzDocGenKind(ptFwd)
+	tC = Lower(ptFwd)
+	if tC = "_nnlvalueis"
+		return "value"
+	end
+	if tC = "_nnlimmutable"
+		return "immutable"
+	end
+	if tC = "_nnlnouncount"
+		return "count"
+	end
+	if tC = "_nnlcountis"
+		return "countis"
+	end
+	if tC = "_noun"
+		return "noun"
+	end
+	return ""
+end
+# the name without the suffix its family appends (B, QC, N, NB, Q), as lowercase words joined by blanks
+func _StzDocGenWords(ptName, ptKind)
+	xC = ptName
+	tSuf = ""
+	if ptKind = "value"
+		tSuf = "B"
+	elseif ptKind = "immutable"
+		tSuf = "QC"
+	elseif ptKind = "count"
+		tSuf = "N"
+	elseif ptKind = "countis"
+		tSuf = "NB"
+	elseif ptKind = "noun"
+		tSuf = "Q"
+	end
+	if tSuf != "" and Len(xC) > Len(tSuf) and StrCmp(Right(xC, Len(tSuf)), tSuf) = 0
+		xC = Left(xC, Len(xC) - Len(tSuf))
+	end
+	xW = _StzDocNameWords(xC)
+	tOut = ""
+	nW = Len(xW)
+	for i = 1 to nW
+		if i > 1
+			tOut += " "
+		end
+		tOut += xW[i]
+	end
+	return tOut
+end
+# the first string literal of the arguments of a forward, without its quotes ("" when it is not one)
+func _StzDocGenNoun(pvArgs)
+	if Len(pvArgs) < 1
+		return ""
+	end
+	xC = ring_trim(pvArgs[1])
+	if Len(xC) >= 2 and Left(xC, 1) = Char(34) and Right(xC, 1) = Char(34)
+		return SubStr(xC, 2, Len(xC) - 2)
+	end
+	return ""
+end
+# the keywords an Is...NamedParam predicate tests, from its name: Of, OfOrIn -> [ Of, In ]; [] when the name
+# is not that shape or the keyword is not in the name (Options, OneOf..., a lone A)
+func _StzDocNamedParamKeys(ptName)
+	tL = Lower(ptName)
+	nN = Len(ptName)
+	nTail = 0
+	if nN > 12 and Right(tL, 11) = "namedparams"
+		nTail = 11
+	elseif nN > 11 and Right(tL, 10) = "namedparam"
+		nTail = 10
+	end
+	if nTail = 0 or StrCmp(Left(ptName, 2), "Is") != 0
+		return []
+	end
+	tCore = SubStr(ptName, 3, nN - 2 - nTail)
+	if Len(tCore) < 2 or Right(Lower(tCore), 7) = "options" or Left(Lower(tCore), 5) = "oneof"
+		return []
+	end
+	vKeys = []
+	tCur = ""
+	nC = Len(tCore)
+	nI = 1
+	while nI <= nC
+		if nI > 1 and nI < nC - 1 and StrCmp(SubStr(tCore, nI, 2), "Or") = 0
+			tNx = tCore[nI + 2]
+			if tNx != Lower(tNx)
+				if tCur != ""
+					vKeys + tCur
+				end
+				tCur = ""
+				nI += 2
+				loop
+			end
+		end
+		tCur += tCore[nI]
+		nI++
+	end
+	if tCur != ""
+		vKeys + tCur
+	end
+	return vKeys
+end
+func _StzDocGenBrief(ptName, ptFwd, pxFwdArgs)
+	xKeys = _StzDocNamedParamKeys(ptName)
+	if Len(xKeys) > 0
+		tK1 = ":" + xKeys[1]
+		tKs = tK1
+		nK = Len(xKeys)
+		for i = 2 to nK
+			tKs += " or :" + xKeys[i]
+		end
+		tB = "TRUE if the list is a named param: a pair whose first item is the keyword " + tKs +
+		       " (or a variant), as in " + tK1 + " = value."
+		if Len(tB) > 140
+			tB = "TRUE if the list is a named param whose first item is one of the keywords this name spells out."
+		end
+		return [ tB, "TRUE or FALSE.", "namedparam" ]
+	end
+	tKind = _StzDocGenKind(ptFwd)
+	if tKind = ""
+		return []
+	end
+	tNoun = _StzDocGenNoun(pxFwdArgs)
+	if tNoun = ""
+		return []
+	end
+	tW = _StzDocGenWords(ptName, tKind)
+	if tKind = "immutable"
+		tB = "Returns a chainable copy of the object after the action " + tW + "; the original is unchanged."
+		if Len(tB) > 140
+			tB = "Returns a chainable copy after " + tW + "; the original is unchanged."
+		end
+		return [ tB, "a chainable copy of the object; the original is not changed.", tKind ]
+	end
+	if tKind = "value"
+		tB = "TRUE if the result of " + tW + " equals the value the natural-language chain expects; the reason is kept."
+		if Len(tB) > 140
+			tB = "TRUE if the result of " + tW + " equals the value the chain expects."
+		end
+		return [ tB, "TRUE or FALSE.", tKind ]
+	end
+	if tKind = "count"
+		return [ "Returns the count that " + tNoun + "() answers, for use in a natural-language chain.", "a number.", tKind ]
+	end
+	if tKind = "countis"
+		return [ "TRUE if the count that " + tNoun + "() answers agrees with the expectation of the natural-language chain.",
+		         "TRUE or FALSE.", tKind ]
+	end
+	tB = "Sets the noun " + tW + " on the current side of the question and returns the question."
+	if Len(tB) > 140
+		tB = "Sets the noun " + tW + " on the current side of the question."
+	end
+	return [ tB, "the question itself, for chaining.", tKind ]
+end
+# --- parameters ----------------------------------------------------------
+func _StzDocParamType(ptName)
+	nN = Len(ptName)
+	vPre = [ [ "pac", "list of text" ], [ "pan", "list of numbers" ],
+	            [ "pao", "list of objects" ], [ "pc", "text" ],
+	            [ "pn", "number" ], [ "pa", "list" ], [ "pb", "boolean" ],
+	            [ "po", "object" ], [ "p", "any" ] ]
+	nP = Len(vPre)
+	for i = 1 to nP
+		tP = vPre[i][1]
+		nK = Len(tP)
+		if nN >= nK and Left(ptName, nK) = tP
+			if nN = nK
+				return vPre[i][2]
+			end
+			xC = ptName[nK + 1]
+			if xC != Lower(xC) or IsDigit(xC)
+				return vPre[i][2]
+			end
+		end
+	end
+	return "any"
+end
+# The parameter glossary, written once: base/doc/params.txt, one
+# `name<TAB>role` per line; '#' lines are comments. Loaded once.
+func _StzDocLoadGlossary(ptBase)
+	$vStzDocGlossName = []
+	$vStzDocGlossRole = []
+	tF = ptBase + "/doc/params.txt"
+	if not FExists(tF)
+		return
+	end
+	xL = _StzDocLines(tF)
+	nN = Len(xL)
+	for i = 1 to nN
+		xC = ring_trim(xL[i])
+		if xC = "" or Left(xC, 1) = "#"
+			loop
+		end
+		nT = SubStr(xC, Char(9))
+		if nT > 1
+			$vStzDocGlossName + Lower(ring_trim(Left(xC, nT - 1)))
+			$vStzDocGlossRole + ring_trim(Right(xC, Len(xC) - nT))
+		end
+	end
+end
+# --- fields of a parsed run ---------------------------------------------
+func _StzDocFieldText(pvFields, ptKind)
+	tC = ""
+	nN = Len(pvFields)
+	for i = 1 to nN
+		if pvFields[i][1] = ptKind and pvFields[i][3] != ""
+			if tC != ""
+				tC += " "
+			end
+			tC += pvFields[i][3]
+		end
+	end
+	return tC
+end
+func _StzDocFieldList(pvFields, ptKind)
+	vA = []
+	nN = Len(pvFields)
+	for i = 1 to nN
+		if pvFields[i][1] = ptKind and pvFields[i][3] != ""
+			vA + pvFields[i][3]
+		end
+	end
+	return vA
+end
+# comma-separated -> trimmed items
+func _StzDocSplitComma(ptText)
+	vA = []
+	xC = ""
+	nN = Len(ptText)
+	for i = 1 to nN
+		if ptText[i] = ","
+			xC = ring_trim(xC)
+			if xC != ""
+				vA + xC
+			end
+			xC = ""
+		else
+			xC += ptText[i]
+		end
+	end
+	xC = ring_trim(xC)
+	if xC != ""
+		vA + xC
+	end
+	return vA
+end
+# the expected outputs (`#-->` lines) of an example
+func _StzDocPromises(ptExample)
+	vA = []
+	xL = Str2List(ptExample)
+	nN = Len(xL)
+	for i = 1 to nN
+		xC = ring_trim(xL[i])
+		if Left(xC, 4) = "#-->"
+			vA + ring_trim(Right(xC, Len(xC) - 4))
+		end
+	end
+	return vA
+end
+# --- derivations from the NAME ---------------------------------------------
+# [ lead, rest-words ] for a predicate name (Is/Are/Has/Can/Does/Contains...),
+# else [ ].
+func _StzDocPredicate(ptName)
+	vLead = [ [ "IsNot", "is not" ], [ "Is", "is" ], [ "AreNot", "are not" ],
+	             [ "Are", "are" ], [ "Has", "has" ], [ "Can", "can" ],
+	             [ "Does", "does" ], [ "Contains", "contains" ] ]
+	nL = Len(vLead)
+	nN = Len(ptName)
+	for i = 1 to nL
+		tP = vLead[i][1]
+		nK = Len(tP)
+		if nN >= nK and Left(ptName, nK) = tP
+			if nN = nK
+				return []
+			end
+			xC = ptName[nK + 1]
+			if xC != Lower(xC) or IsDigit(xC)
+				xW = _StzDocNameWords(Right(ptName, nN - nK))
+				tW = ""
+				nW = Len(xW)
+				for k = 1 to nW
+					if k > 1
+						tW += " "
+					end
+					tW += xW[k]
+				end
+				return [ vLead[i][2], tW ]
+			end
+		end
+	end
+	return []
+end
+func _StzDocIsHostCollision(ptLower)
+	vA = [ "isstring", "isnumber", "islist", "isobject", "isalpha", "isdigit",
+	        "islower", "isupper", "isspace", "isalnum", "ispunct", "isnull",
+	        "isfunction", "isunix", "iswindows", "ismacosx", "islinux",
+	        "isglobal", "islocal", "isattribute", "ismethod", "ispackage",
+	        "iscfunction", "isfreebsd", "isandroid", "iscntrl", "isgraph",
+	        "isprint", "isxdigit", "isclass" ]
+	return ring_find(vA, ptLower) > 0
+end
+# --- the extension split ---------------------------------------------------
+# does any class of the chain define the (lowercase) name?
+func _StzDocInChain(pviChain, ptLow)
+	nN = Len(pviChain)
+	for k = 1 to nN
+		if ring_find($xStzDocOwnLow[ pviChain[k] ], ptLow) > 0
+			return pviChain[k]
+		end
+	end
+	return 0
+end
+# pcName = root + extensions, the extensions SPELLED AS WRITTEN (FindCS, not
+# Findcs: a trailing d or s is a word, not the D or S extension).
+# Returns [ rootAsWritten, [ codes ] ] or [ ].
+func _StzDocSplitExt(ptName, pviChain)
+	nE = Len($xStzDocExt)
+	nN = Len(ptName)
+	for t = 1 to nE
+		tW = $xStzDocExt[t][2]
+		nW = Len(tW)
+		if nN - nW >= 2 and Right(ptName, nW) = tW
+			tRem = Left(ptName, nN - nW)
+			xR = _StzDocSplitExt(tRem, pviChain)
+			if Len(xR) > 0
+				xCodes = xR[2]
+				xCodes + $xStzDocExt[t][1]
+				return [ xR[1], xCodes ]
+			end
+			if _StzDocInChain(pviChain, Lower(tRem)) > 0
+				return [ tRem, [ $xStzDocExt[t][1] ] ]
+			end
+		end
+	end
+	return []
+end
+func _StzDocExtAdds(ptCode)
+	nN = Len($xStzDocExt)
+	for i = 1 to nN
+		if $xStzDocExt[i][1] = ptCode
+			return $xStzDocExt[i][3]
+		end
+	end
+	return ""
+end
+# --- ancestors --------------------------------------------------------------
+# indexes of the class itself and its ancestors (nearest first)
+func _StzDocChainIdx(pnIdx)
+	vA = [ pnIdx ]
+	nG = 0
+	xI = pnIdx
+	while nG < 15
+		nG++
+		tP = Lower($xStzDocCls[xI][3])
+		if tP = ""
+			exit
+		end
+		xJ = ring_find($vStzDocClsLow, tP)
+		if xJ = 0 or ring_find(vA, xJ) > 0
+			exit
+		end
+		vA + xJ
+		xI = xJ
+	end
+	return vA
+end
+# --- one root method, as JSON ----------------------------------------------
+# paRoot is the method record; paExts = [ [ name, codes, params ], ... ];
+# pacAliases = other names of the method. Returns
+# [ json, briefOrigin, pass, passWritten, hasExample, hasReturns ].
+func _StzDocRootJson(ptClass, pxRoot, pxExts, pvtAliases, ptPassive)
+	tName = pxRoot[:name]
+	xF = pxRoot[:fields]
+	xPar = pxRoot[:params]
+	# brief
+	tBrief = pxRoot[:brief]
+	tBo = "none"
+	xGen = []
+	# a generated method with no brief, or with only an OLD ONE-LINE COMMENT that fails the form check, gets the
+	# derived brief; the old comment is kept as the detail, never lost. A doc block written for the method wins.
+	if tBrief = "" or (StzIsTrue(pxRoot[:legacy]) and not _StzDocBriefForm(tBrief))
+		xGen = _StzDocGenBrief(tName, pxRoot[:fwd], pxRoot[:fwdargs])
+	end
+	if Len(xGen) = 3
+		if tBrief != "" and pxRoot[:para] = ""
+			pxRoot[:para] = tBrief
+		end
+		tBrief = xGen[1]
+		tBo = "derived"
+	elseif tBrief != ""
+		tBo = "written"
+	else
+		xPr = _StzDocPredicate(tName)
+		if Len(xPr) = 2
+			tBrief = "TRUE if the object " + xPr[1] + " " + xPr[2] + "."
+			tBo = "derived"
+		end
+	end
+	# usage: the root, the written forms, then each extension form
+	vtUse = []
+	tSig = tName + "("
+	nP = Len(xPar)
+	for i = 1 to nP
+		if i > 1
+			tSig += ", "
+		end
+		tSig += xPar[i]
+	end
+	vtUse + (tSig + ")")
+	vtForms = _StzDocFieldList(xF, "forms")
+	nFo = Len(vtForms)
+	for i = 1 to nFo
+		vtUse + vtForms[i]
+	end
+	nX = Len(pxExts)
+	for i = 1 to nX
+		tS2 = pxExts[i][1] + "("
+		xP2 = pxExts[i][3]
+		nP2 = Len(xP2)
+		for k = 1 to nP2
+			if k > 1
+				tS2 += ", "
+			end
+			tS2 += xP2[k]
+		end
+		vtUse + (tS2 + ")")
+	end
+	# parameters: written, else the glossary, else nothing
+	tParJ = "["
+	nCovered = 0
+	for i = 1 to nP
+		tPn = xPar[i]
+		tRole = ""
+		tOr = "none"
+		nFf = Len(xF)
+		for k = 1 to nFf
+			if xF[k][1] = "param" and Lower(xF[k][2]) = Lower(tPn) and xF[k][3] != ""
+				tRole = xF[k][3]
+				tOr = "written"
+				exit
+			end
+		end
+		if tRole = ""
+			nG = ring_find($vStzDocGlossName, Lower(tPn))
+			if nG > 0
+				tRole = $vStzDocGlossRole[nG]
+				tOr = "derived"
+			end
+		end
+		if tRole = "" and Len(xGen) = 3 and xGen[3] = "immutable"
+			tRole = "an argument of the action, passed on as the plain method receives it"
+			tOr = "derived"
+		end
+		if tRole != ""
+			nCovered++
+		end
+		if i > 1
+			tParJ += ","
+		end
+		tParJ += "{" + Char(34) + "name" + Char(34) + ":" + _StzDocJs(tPn) + "," +
+		           Char(34) + "type" + Char(34) + ":" + _StzDocJs(_StzDocParamType(tPn))
+		if tRole != ""
+			tParJ += "," + Char(34) + "role" + Char(34) + ":" + _StzDocJs(tRole) + "," +
+			           Char(34) + "origin" + Char(34) + ":" + _StzDocJs(tOr)
+		end
+		tParJ += "}"
+	end
+	tParJ += "]"
+	# returns: written, else derived from the name or the body
+	tRet = _StzDocFieldText(xF, "returns")
+	tRo = "none"
+	if tRet != ""
+		tRo = "written"
+	else
+		if Len(xGen) = 3
+			tRet = xGen[2]
+			tRo = "derived"
+		elseif Len(_StzDocPredicate(tName)) = 2
+			tRet = "TRUE or FALSE."
+			tRo = "derived"
+		elseif not StzIsTrue(pxRoot[:hasreturn])
+			tRet = "Nothing."
+			tRo = "derived"
+		elseif _StzDocIsCountName(tName)
+			# NumberOfX and HowManyX answer a count: true of every such method of the
+			# four pilot classes, checked by running them
+			tRet = "a number."
+			tRo = "derived"
+		end
+	end
+	# example, promises, notes, see
+	tEx = _StzDocFieldText2(xF, "example")
+	vtNotes = _StzDocFieldList(xF, "note")
+	vtWarn = _StzDocFieldList(xF, "warning")
+	vtSee = _StzDocSplitComma(_StzDocFieldText(xF, "see"))
+	tSince = _StzDocFieldText(xF, "since")
+	tStat = _StzDocFieldText(xF, "status")
+	tSo = "written"
+	if tStat = ""
+		tSo = "derived"
+		tStat = "stable"
+		tLn = Lower(tName)
+		if Left(tLn, 3) = "pvt" and Len(tLn) > 3
+			tStat = "internal"
+		end
+	end
+	tDet = _StzDocFieldText(xF, "detour")
+	tDo = "written"
+	if tDet = "" and Len(tName) > 3 and Left(tName, 3) = "IsA"
+		tNat = ""
+		if Len(tName) > 4 and Left(tName, 4) = "IsAn" and tName[5] != Lower(tName[5])
+			tNat = "Is" + Right(tName, Len(tName) - 4)
+		elseif tName[4] != Lower(tName[4])
+			tNat = "Is" + Right(tName, Len(tName) - 3)
+		end
+		if tNat != "" and _StzDocIsHostCollision(Lower(tNat))
+			tDet = tNat
+			tDo = "derived"
+		end
+	end
+	# the checks
+	# each check is 1 or 0: the JSON writes it as a number and the totals add it
+	nC1 = 0
+	if _StzDocBriefForm(tBrief)
+		nC1 = 1
+	end
+	nC2 = 0
+	if tBrief != ""
+		if not _StzDocBriefRestates(tBrief, tName)
+			nC2 = 1
+		end
+	end
+	nC3 = 0
+	if nCovered = nP
+		nC3 = 1
+	end
+	nC4 = 0
+	if tRet != ""
+		nC4 = 1
+	end
+	nC5 = 0
+	if tEx != ""
+		nC5 = 1
+	end
+	nPass = 0
+	if nC1 + nC2 + nC3 + nC4 = 4
+		nPass = 1
+	end
+	nPassW = 0
+	if nPass = 1 and tBo = "written"
+		nPassW = 1
+	end
+	if nPass = 0
+		$vStzDocFails + [ Lower(ptClass) + "." + Lower(tName), nC1, nC2, nC3, nC4 ]
+	end
+	# the JSON
+	tQ = Char(34)
+	tC = "{" + tQ + "key" + tQ + ":" + _StzDocJs(Lower(ptClass) + "." + Lower(tName)) +
+	      "," + tQ + "name" + tQ + ":" + _StzDocJs(tName) +
+	      "," + tQ + "line" + tQ + ":" + String(pxRoot[:line])
+	if pxRoot[:section] != ""
+		tC += "," + tQ + "section" + tQ + ":" + _StzDocJs(pxRoot[:section])
+	end
+	if tBrief != ""
+		tC += "," + tQ + "brief" + tQ + ":" + _StzDocJs(tBrief)
+	end
+	if pxRoot[:para] != ""
+		tC += "," + tQ + "detail" + tQ + ":" + _StzDocJs(pxRoot[:para])
+	end
+	tC += "," + tQ + "usage" + tQ + ":" + _StzDocJList(vtUse)
+	tC += "," + tQ + "parameters" + tQ + ":" + tParJ
+	if tRet != ""
+		tC += "," + tQ + "returns" + tQ + ":" + _StzDocJs(tRet)
+	end
+	if Len(vtNotes) > 0
+		tC += "," + tQ + "notes" + tQ + ":" + _StzDocJList(vtNotes)
+	end
+	if Len(vtWarn) > 0
+		tC += "," + tQ + "warnings" + tQ + ":" + _StzDocJList(vtWarn)
+	end
+	if Len(vtSee) > 0
+		tC += "," + tQ + "see" + tQ + ":" + _StzDocJList(vtSee)
+	end
+	if tEx != ""
+		tC += "," + tQ + "example" + tQ + ":" + _StzDocJs(tEx)
+		vtPm = _StzDocPromises(tEx)
+		if Len(vtPm) > 0
+			tC += "," + tQ + "promises" + tQ + ":" + _StzDocJList(vtPm)
+		end
+	end
+	if nX > 0
+		tC += "," + tQ + "extensions" + tQ + ":["
+		for i = 1 to nX
+			if i > 1
+				tC += ","
+			end
+			tCodes = ""
+			tAdds = ""
+			nCd = Len(pxExts[i][2])
+			for k = 1 to nCd
+				tCodes += pxExts[i][2][k]
+				if k > 1
+					tAdds += "; "
+				end
+				tAdds += _StzDocExtAdds(pxExts[i][2][k])
+			end
+			tC += "{" + tQ + "name" + tQ + ":" + _StzDocJs(pxExts[i][1]) + "," +
+			       tQ + "code" + tQ + ":" + _StzDocJs(tCodes) + "," +
+			       tQ + "adds" + tQ + ":" + _StzDocJs(tAdds) + "}"
+		end
+		tC += "]"
+	end
+	if Len(pvtAliases) > 0
+		tC += "," + tQ + "aliases" + tQ + ":" + _StzDocJList(pvtAliases)
+	end
+	if Len(vtForms) > 0
+		tC += "," + tQ + "forms" + tQ + ":" + _StzDocJList(vtForms)
+	end
+	if ptPassive != ""
+		tC += "," + tQ + "passive" + tQ + ":" + _StzDocJs(ptPassive)
+	end
+	if tSince != ""
+		tC += "," + tQ + "since" + tQ + ":" + _StzDocJs(tSince)
+	end
+	tC += "," + tQ + "status" + tQ + ":" + _StzDocJs(tStat)
+	if tDet != ""
+		tC += "," + tQ + "detour" + tQ + ":" + _StzDocJs(tDet)
+	end
+	tC += "," + tQ + "origin" + tQ + ":{" + tQ + "brief" + tQ + ":" + _StzDocJs(tBo) +
+	       "," + tQ + "returns" + tQ + ":" + _StzDocJs(tRo) +
+	       "," + tQ + "status" + tQ + ":" + _StzDocJs(tSo)
+	if tDet != ""
+		tC += "," + tQ + "detour" + tQ + ":" + _StzDocJs(tDo)
+	end
+	tC += "}"
+	tC += "," + tQ + "checks" + tQ + ":[" + String(nC1) + "," + String(nC2) + "," + String(nC3) + "," + String(nC4) + "," + String(nC5) + "]"
+	tC += "," + tQ + "pass" + tQ + ":" + String(nPass) + "}"
+	return [ tC, tBo, nPass, nPassW, nC5, (tRet != "") ]
+end
+# an example keeps its lines
+func _StzDocFieldText2(pvFields, ptKind)
+	tC = ""
+	nN = Len(pvFields)
+	for i = 1 to nN
+		if pvFields[i][1] = ptKind and pvFields[i][3] != ""
+			if tC != ""
+				tC += Char(10)
+			end
+			tC += pvFields[i][3]
+		end
+	end
+	return tC
+end
+# --- the export --------------------------------------------------------------
+# The roots that failed checks 1-4 in the last export, as [ key, c1, c2, c3, c4 ] (key = class.method, lowercase).
+func StzDocFailures
+	return $vStzDocFails
+end
+func StzReferenceExport(ptBase, ptOut, ptCommit, ptDate)
+	return StzReferenceExportOnly(ptBase, ptOut, ptCommit, ptDate, [])
+end
+# paOnly = [] exports every class; else only the named ones (their ancestors
+# are scanned too, for the chain, but not written).
+# PASS 1 -- scan the library (or the wanted classes and their ancestors) into
+# the working globals. Returns [ wanted indexes, need flags, records, class
+# blocks, empty flags, scan ms ].
+func _StzDocPass1(ptBase, pvtOnly)
+	nT0 = Clock()
+	$xStzDocExt = _StzDocExtensions()
+	_StzDocLoadGlossary(ptBase)
+	$xStzDocCls = _StzDocScanLibrary(ptBase)
+	nC = Len($xStzDocCls)
+	$vStzDocClsLow = []
+	for i = 1 to nC
+		$vStzDocClsLow + Lower($xStzDocCls[i][1])
+	end
+	# which classes to scan: the wanted ones and all their ancestors
+	xNeed = _StzDocList(nC)
+	for i = 1 to nC
+		xNeed[i] = false
+	end
+	vOut = []
+	if Len(pvtOnly) = 0
+		for i = 1 to nC
+			xNeed[i] = true
+			vOut + i
+		end
+	else
+		nO = Len(pvtOnly)
+		for k = 1 to nO
+			xJ = ring_find($vStzDocClsLow, Lower(pvtOnly[k]))
+			if xJ > 0
+				vOut + xJ
+				xCh = _StzDocChainIdx(xJ)
+				nCh = Len(xCh)
+				for m = 1 to nCh
+					xNeed[xCh[m]] = true
+				end
+			end
+		end
+	end
+	# pass 1: the records of every needed class
+	$xStzDocOwnLow = _StzDocList(nC)
+	xRecs = _StzDocList(nC)
+	xBlock = _StzDocList(nC)
+	xEmpty = _StzDocList(nC)
+	tLastFile = ""
+	xLines = []
+	for i = 1 to nC
+		$xStzDocOwnLow[i] = []
+		xRecs[i] = []
+		xBlock[i] = []
+		xEmpty[i] = false
+		if not xNeed[i]
+			loop
+		end
+		tF = $xStzDocCls[i][2]
+		if tF != tLastFile
+			xLines = _StzDocLines(ptBase + "/" + tF)
+			tLastFile = tF
+		end
+		xRecs[i] = _StzDocScanRange(xLines, $xStzDocCls[i][4] + 1, $xStzDocCls[i][5])
+		xBlock[i] = _StzDocClassBlock(xLines, $xStzDocCls[i][4])
+		nR = Len(xRecs[i])
+		vLow = []
+		for k = 1 to nR
+			vLow + Lower(xRecs[i][k][:name])
+		end
+		$xStzDocOwnLow[i] = vLow
+		xEmpty[i] = _StzDocClassEmpty(xLines, $xStzDocCls[i][4] + 1, $xStzDocCls[i][5])
+	end
+	nScan = Floor((Clock() - nT0) * 1000 / ClocksPerSecond())
+	return [ vOut, xNeed, xRecs, xBlock, xEmpty, nScan ]
+end
+func StzReferenceExportOnly(ptBase, ptOut, ptCommit, ptDate, pvtOnly)
+	nT0 = Clock()
+	$vStzDocFails = []
+	xP1 = _StzDocPass1(ptBase, pvtOnly)
+	xOut = xP1[1]
+	xNeed = xP1[2]
+	xRecs = xP1[3]
+	xBlock = xP1[4]
+	xEmpty = xP1[5]
+	nScan = xP1[6]
+	nC = Len($xStzDocCls)
+	# class aliases: an empty subclass is another name of its parent (to the end)
+	vAliasRoot = _StzDocList(nC)
+	for xI = 1 to nC
+		vAliasRoot[xI] = ""
+		if xNeed[xI] and xEmpty[xI] and $xStzDocCls[xI][3] != ""
+			xJ = xI
+			nG = 0
+			while nG < 8
+				nG++
+				xP = ring_find($vStzDocClsLow, Lower($xStzDocCls[xJ][3]))
+				if xP = 0
+					exit
+				end
+				xJ = xP
+				if not (xNeed[xJ] and xEmpty[xJ] and $xStzDocCls[xJ][3] != "")
+					exit
+				end
+			end
+			if xJ != xI
+				vAliasRoot[xI] = $xStzDocCls[xJ][1]
+			end
+		end
+	end
+	# sort the classes to write by lowercase name
+	xSort = []
+	nW = Len(xOut)
+	for k = 1 to nW
+		xSort + [ $vStzDocClsLow[xOut[k]], xOut[k] ]
+	end
+	xSort = Sort(xSort, 1)
+	# the file
+	tQ = Char(34)
+	xFp = FOpen(ptOut, "wb")
+	FWrite(xFp, "{" + tQ + "schema" + tQ + ":1," + tQ + "generator" + tQ + ":" + tQ + "stzDocRecord" + tQ +
+	             "," + tQ + "commit" + tQ + ":" + _StzDocJs(ptCommit) +
+	             "," + tQ + "date" + tQ + ":" + _StzDocJs(ptDate) + "," + Char(10))
+	FWrite(xFp, tQ + "extensions" + tQ + ":[")
+	nE = Len($xStzDocExt)
+	for xI = 1 to nE
+		if xI > 1
+			FWrite(xFp, ",")
+		end
+		FWrite(xFp, "{" + tQ + "code" + tQ + ":" + _StzDocJs($xStzDocExt[xI][2]) + "," +
+		             tQ + "adds" + tQ + ":" + _StzDocJs($xStzDocExt[xI][3]) + "}")
+	end
+	FWrite(xFp, "]," + Char(10) + tQ + "classes" + tQ + ":[" + Char(10))
+	nTotRoots = 0
+	nTotWritten = 0
+	nTotDerived = 0
+	nTotPass = 0
+	nTotPassW = 0
+	nTotEx = 0
+	nTotNames = 0
+	nTotAliases = 0
+	nTotExt = 0
+	for s = 1 to nW
+		xI = xSort[s][2]
+		xRes = _StzDocClassJson(xI, xRecs, xBlock, vAliasRoot, xNeed, xFp, s = 1)
+		nTotRoots += xRes[1]
+		nTotWritten += xRes[2]
+		nTotDerived += xRes[3]
+		nTotPass += xRes[4]
+		nTotPassW += xRes[5]
+		nTotEx += xRes[6]
+		nTotNames += xRes[7]
+		nTotAliases += xRes[8]
+		nTotExt += xRes[9]
+	end
+	FWrite(xFp, Char(10) + "]," + Char(10) + tQ + "summary" + tQ + ":{" +
+	             tQ + "classes" + tQ + ":" + String(nW) + "," +
+	             tQ + "roots" + tQ + ":" + String(nTotRoots) + "," +
+	             tQ + "names" + tQ + ":" + String(nTotNames) + "," +
+	             tQ + "aliases" + tQ + ":" + String(nTotAliases) + "," +
+	             tQ + "extension_forms" + tQ + ":" + String(nTotExt) + "," +
+	             tQ + "brief_written" + tQ + ":" + String(nTotWritten) + "," +
+	             tQ + "brief_derived" + tQ + ":" + String(nTotDerived) + "," +
+	             tQ + "pass" + tQ + ":" + String(nTotPass) + "," +
+	             tQ + "pass_written" + tQ + ":" + String(nTotPassW) + "," +
+	             tQ + "with_example" + tQ + ":" + String(nTotEx) + "}}" + Char(10))
+	FClose(xFp)
+	return [ [:classes, nW], [:roots, nTotRoots], [:names, nTotNames],
+	         [:aliases, nTotAliases], [:extension_forms, nTotExt],
+	         [:brief_written, nTotWritten], [:brief_derived, nTotDerived],
+	         [:pass, nTotPass], [:pass_written, nTotPassW],
+	         [:with_example, nTotEx], [:scan_ms, nScan],
+	         [:total_ms, Floor((Clock() - nT0) * 1000 / ClocksPerSecond())] ]
+end
+# TRUE when a class body has no code and no def: only comments and blanks
+func _StzDocClassEmpty(pvtLines, pnStart, pnEnd)
+	for i = pnStart to pnEnd
+		xC = ring_trim(pvtLines[i])
+		if xC != "" and Left(xC, 1) != "#"
+			return false
+		end
+	end
+	return true
+end
+# One class as JSON, streamed to the open file. Returns
+# [ roots, written, derived, pass, passWritten, withExample, names, aliases, extForms ].
+func _StzDocClassJson(pnIdx, pxRecs, pxBlock, pvtAliasRoot, pxNeed, pxPfp, pbFirst)
+	tQ = Char(34)
+	tName = $xStzDocCls[pnIdx][1]
+	xChain = _StzDocChainIdx(pnIdx)
+	nRec = Len(pxRecs[pnIdx])
+	# classify every own PUBLIC name: 0 root, 1 extension, 2 alias
+	xKind = _StzDocList(nRec)
+	xRootOf = _StzDocList(nRec)
+	xCodes = _StzDocList(nRec)
+	for k = 1 to nRec
+		xKind[k] = -1
+		xRootOf[k] = ""
+		xCodes[k] = []
+		tN = pxRecs[pnIdx][k][:name]
+		if Left(tN, 1) = "_"
+			loop
+		end
+		xKind[k] = 0
+		xSp = _StzDocSplitExt(tN, xChain)
+		if Len(xSp) > 0
+			xKind[k] = 1
+			xRootOf[k] = Lower(xSp[1])
+			xCodes[k] = xSp[2]
+		elseif StzIsTrue(pxRecs[pnIdx][k][:fwdpure])
+			xKind[k] = 2
+			xRootOf[k] = Lower(pxRecs[pnIdx][k][:fwd])
+		end
+	end
+	xLow = $xStzDocOwnLow[pnIdx]
+	# resolve aliases and extension roots to a final own root (index), following alias hops
+	xFinal = _StzDocList(nRec)
+	for k = 1 to nRec
+		xFinal[k] = 0
+		if xKind[k] = 0
+			xFinal[k] = k
+		elseif xKind[k] > 0
+			tT = xRootOf[k]
+			nHop = 0
+			nHit = 0
+			while nHop < 8
+				nHop++
+				nT = ring_find(xLow, tT)
+				if nT = 0
+					exit
+				end
+				if xKind[nT] = 0
+					nHit = nT
+					exit
+				elseif xKind[nT] = 2
+					tT = xRootOf[nT]
+				else
+					tT = xRootOf[nT]
+				end
+			end
+			xFinal[k] = nHit
+		end
+	end
+	# group
+	xExts = _StzDocList(nRec)
+	xAls = _StzDocList(nRec)
+	for k = 1 to nRec
+		xExts[k] = []
+		xAls[k] = []
+	end
+	vForeign = []
+	vInhExt = []
+	nExtForms = 0
+	nAliasNames = 0
+	for k = 1 to nRec
+		if xKind[k] = 1
+			if xFinal[k] > 0
+				xExts[xFinal[k]] + [ pxRecs[pnIdx][k][:name], xCodes[k], pxRecs[pnIdx][k][:params] ]
+				nExtForms++
+			else
+				vInhExt + [ pxRecs[pnIdx][k][:name], xRootOf[k] ]
+			end
+		elseif xKind[k] = 2
+			if xFinal[k] > 0
+				xAls[xFinal[k]] + pxRecs[pnIdx][k][:name]
+				nAliasNames++
+			else
+				vForeign + [ pxRecs[pnIdx][k][:name], pxRecs[pnIdx][k][:fwd] ]
+			end
+		end
+	end
+	# the roots, in source order
+	vtRootJson = []
+	vtSecT = []
+	vSecM = []
+	nRoots = 0
+	nWr = 0
+	nDr = 0
+	nPs = 0
+	nPw = 0
+	nEx = 0
+	for k = 1 to nRec
+		if xKind[k] != 0
+			loop
+		end
+		nRoots++
+		tNm = pxRecs[pnIdx][k][:name]
+		tPassive = ""
+		tLn = Lower(tNm)
+		if Len(_StzDocPredicate(tNm)) = 0 and Right(tLn, 2) != "ed"
+			nPa = ring_find(xLow, tLn + "ed")
+			if nPa = 0 and Right(tLn, 1) = "e"
+				nPa = ring_find(xLow, tLn + "d")
+			end
+			if nPa > 0 and xKind[nPa] = 0
+				tPassive = pxRecs[pnIdx][nPa][:name]
+			end
+		end
+		xRj = _StzDocRootJson(tName, pxRecs[pnIdx][k], xExts[k], xAls[k], tPassive)
+		vtRootJson + xRj[1]
+		if xRj[2] = "written"
+			nWr++
+		elseif xRj[2] = "derived"
+			nDr++
+		end
+		nPs += xRj[3]
+		nPw += xRj[4]
+		nEx += xRj[5]
+		tSec = pxRecs[pnIdx][k][:section]
+		nS = ring_find(vtSecT, tSec)
+		if nS = 0
+			vtSecT + tSec
+			vSecM + [ tNm ]
+		else
+			vSecM[nS] + tNm
+		end
+	end
+	# the class header
+	xB = pxBlock[pnIdx]
+	xFb = xB[3]
+	if not pbFirst
+		FWrite(pxPfp, "," + Char(10))
+	end
+	tC = "{" + tQ + "name" + tQ + ":" + _StzDocJs(tName) +
+	      "," + tQ + "file" + tQ + ":" + _StzDocJs($xStzDocCls[pnIdx][2]) +
+	      "," + tQ + "line" + tQ + ":" + String($xStzDocCls[pnIdx][4])
+	if $xStzDocCls[pnIdx][3] != ""
+		tC += "," + tQ + "parent" + tQ + ":" + _StzDocJs($xStzDocCls[pnIdx][3])
+	end
+	vtAnc = []
+	nCh = Len(xChain)
+	for m = 2 to nCh
+		vtAnc + $xStzDocCls[xChain[m]][1]
+	end
+	if Len(vtAnc) > 0
+		tC += "," + tQ + "ancestors" + tQ + ":" + _StzDocJList(vtAnc)
+	end
+	if pvtAliasRoot[pnIdx] != ""
+		tC += "," + tQ + "alias_of" + tQ + ":" + _StzDocJs(pvtAliasRoot[pnIdx])
+	end
+	if xB[1] != ""
+		tC += "," + tQ + "brief" + tQ + ":" + _StzDocJs(xB[1])
+	end
+	if xB[2] != ""
+		tC += "," + tQ + "description" + tQ + ":" + _StzDocJs(xB[2])
+	end
+	tRc = _StzDocFieldText2(xFb, "receiver")
+	if tRc != ""
+		tC += "," + tQ + "receiver" + tQ + ":" + _StzDocJs(tRc)
+	end
+	tEx = _StzDocFieldText2(xFb, "example")
+	if tEx != ""
+		tC += "," + tQ + "example" + tQ + ":" + _StzDocJs(tEx)
+	end
+	vtSee = _StzDocSplitComma(_StzDocFieldText(xFb, "see"))
+	if Len(vtSee) > 0
+		tC += "," + tQ + "see" + tQ + ":" + _StzDocJList(vtSee)
+	end
+	tSn = _StzDocFieldText(xFb, "since")
+	if tSn != ""
+		tC += "," + tQ + "since" + tQ + ":" + _StzDocJs(tSn)
+	end
+	tSt = _StzDocFieldText(xFb, "status")
+	if tSt != ""
+		tC += "," + tQ + "status" + tQ + ":" + _StzDocJs(tSt)
+	end
+	# sections
+	tC += "," + tQ + "sections" + tQ + ":["
+	nSc = Len(vtSecT)
+	for m = 1 to nSc
+		if m > 1
+			tC += ","
+		end
+		tC += "{" + tQ + "title" + tQ + ":" + _StzDocJs(vtSecT[m]) + "," +
+		       tQ + "members" + tQ + ":" + _StzDocJList(vSecM[m]) + "}"
+	end
+	tC += "]"
+	# the other names of the class (empty subclasses that point here) are written
+	# on the ROOT class by the caller's index; here, the class's own foreign data
+	if Len(vForeign) > 0
+		tC += "," + tQ + "forwards" + tQ + ":["
+		nFg = Len(vForeign)
+		for m = 1 to nFg
+			if m > 1
+				tC += ","
+			end
+			tC += "{" + tQ + "name" + tQ + ":" + _StzDocJs(vForeign[m][1]) + "," +
+			       tQ + "to" + tQ + ":" + _StzDocJs(vForeign[m][2]) + "}"
+		end
+		tC += "]"
+	end
+	if Len(vInhExt) > 0
+		tC += "," + tQ + "inherited_extensions" + tQ + ":["
+		nIe = Len(vInhExt)
+		for m = 1 to nIe
+			if m > 1
+				tC += ","
+			end
+			tC += "{" + tQ + "name" + tQ + ":" + _StzDocJs(vInhExt[m][1]) + "," +
+			       tQ + "root" + tQ + ":" + _StzDocJs(vInhExt[m][2]) + "}"
+		end
+		tC += "]"
+	end
+	tC += "," + tQ + "summary" + tQ + ":{" + tQ + "roots" + tQ + ":" + String(nRoots) + "," +
+	       tQ + "brief_written" + tQ + ":" + String(nWr) + "," +
+	       tQ + "brief_derived" + tQ + ":" + String(nDr) + "," +
+	       tQ + "pass" + tQ + ":" + String(nPs) + "," +
+	       tQ + "pass_written" + tQ + ":" + String(nPw) + "," +
+	       tQ + "with_example" + tQ + ":" + String(nEx) + "," +
+	       tQ + "alias_names" + tQ + ":" + String(nAliasNames) + "," +
+	       tQ + "extension_forms" + tQ + ":" + String(nExtForms) + "}"
+	tC += "," + tQ + "methods" + tQ + ":[" + Char(10)
+	FWrite(pxPfp, tC)
+	for k = 1 to nRoots
+		if k > 1
+			FWrite(pxPfp, "," + Char(10))
+		end
+		FWrite(pxPfp, vtRootJson[k])
+	end
+	FWrite(pxPfp, Char(10) + "]}")
+	nNames = nRoots + nExtForms + nAliasNames
+	return [ nRoots, nWr, nDr, nPs, nPw, nEx, nNames, nAliasNames, nExtForms ]
+end
+# --- the findings: what the extractor can see that a reader should not ----
+# Unified rule shape [ :rule, :subject, :where, :severity, :message ]:
+#   doc-dead-forward     a public name forwards to a method no class of its chain defines
+#   doc-internal-shown   a pvt* name, public by position, not marked `status internal`
+#   doc-typo-word        a CamelCase word used once or twice, one edit from a word used
+#                        eight times or more (reviewed words: base/doc/typo-reviewed.txt)
+func StzDocFindings(ptBase)
+	xP1 = _StzDocPass1(ptBase, [])
+	xRecs = xP1[3]
+	nC = Len($xStzDocCls)
+	vOut = []
+	vPairs = []     # "word<TAB>Class.Name" -- one per word per public name (flat strings: Ring's sort of pairs is quadratic)
+	for i = 1 to nC
+		xChain = _StzDocChainIdx(i)
+		nR = Len(xRecs[i])
+		for k = 1 to nR
+			tN = xRecs[i][k][:name]
+			if Left(tN, 1) = "_"
+				loop
+			end
+			tWhere = $xStzDocCls[i][2] + ":" + String(xRecs[i][k][:line])
+			tSubj = $xStzDocCls[i][1] + "." + tN
+			tF = xRecs[i][k][:fwd]
+			if tF != "" and _StzDocInChain(xChain, Lower(tF)) = 0
+				vOut + [ [:rule, "doc-dead-forward"], [:subject, tSubj], [:where, tWhere],
+				           [:severity, "error"],
+				           [:message, tN + "() forwards to " + tF + "(), which no class of its chain defines: calling it raises"] ]
+			end
+			tLn = Lower(tN)
+			if Len(tLn) > 3 and Left(tLn, 3) = "pvt"
+				if _StzDocFieldText(xRecs[i][k][:fields], "status") != "internal"
+					vOut + [ [:rule, "doc-internal-shown"], [:subject, tSubj], [:where, tWhere],
+					           [:severity, "warning"],
+					           [:message, tN + "() reads as an internal helper (pvt) but is public and not marked `status internal`"] ]
+				end
+			end
+			xWd = _StzDocNameWordsRaw(tN)
+			nW = Len(xWd)
+			vtSeenW = []
+			for m = 1 to nW
+				tWd = xWd[m]
+				# a real word: letters only, not an acronym or an extension code
+				if Len(tWd) < 3 or not _StzDocAllLetters(tWd) or (tWd = Upper(tWd) and Len(tWd) > 1)
+					loop
+				end
+				tWd = Lower(tWd)
+				if ring_find(vtSeenW, tWd) = 0
+					vtSeenW + tWd
+					vPairs + (tWd + Char(9) + tSubj)
+				end
+			end
+		end
+	end
+	xT = _StzDocTypoFindings(vPairs, ptBase)
+	nT = Len(xT)
+	for i = 1 to nT
+		vOut + xT[i]
+	end
+	return vOut
+end
+# one edit (substitution, insertion, deletion) or one transposition apart
+func _StzDocDam1(ptA, ptB)
+	if ptA = ptB
+		return false
+	end
+	nLa = Len(ptA)
+	nLb = Len(ptB)
+	if nLa - nLb > 1 or nLb - nLa > 1
+		return false
+	end
+	if nLa = nLb
+		nDiff = 0
+		nF = 0
+		nS = 0
+		for nI = 1 to nLa
+			if ptA[nI] != ptB[nI]
+				nDiff++
+				if nDiff = 1
+					nF = nI
+				elseif nDiff = 2
+					nS = nI
+				else
+					return false
+				end
+			end
+		end
+		if nDiff = 1
+			return true
+		end
+		if nDiff = 2 and nS = nF + 1 and ptA[nF] = ptB[nS] and ptA[nS] = ptB[nF]
+			return true
+		end
+		return false
+	end
+	tL = ptA
+	tS = ptB
+	if nLa < nLb
+		tL = ptB
+		tS = ptA
+	end
+	nSl = Len(tS)
+	nI = 1
+	while nI <= nSl and tL[nI] = tS[nI]
+		nI++
+	end
+	for k = nI to nSl
+		if tL[k + 1] != tS[k]
+			return false
+		end
+	end
+	return true
+end
+# an inflection of the same word is not a typo (item/items, move/moved...)
+func _StzDocInflection(ptA, ptB)
+	tL = ptA
+	tS = ptB
+	if Len(ptA) < Len(ptB)
+		tL = ptB
+		tS = ptA
+	end
+	if Left(tL, Len(tS)) != tS
+		return false
+	end
+	tTail = Right(tL, Len(tL) - Len(tS))
+	return ring_find([ "s", "es", "d", "ed", "ing", "er", "ers", "ly", "y", "al" ], tTail) > 0
+end
+func _StzDocTypoFindings(pxPairs, ptBase)
+	vOut = []
+	xPairs = Sort(pxPairs)
+	nP = Len(xPairs)
+	vtReviewed = []
+	tRev = ptBase + "/doc/typo-reviewed.txt"
+	if FExists(tRev)
+		xRl = _StzDocLines(tRev)
+		nRl = Len(xRl)
+		for xI = 1 to nRl
+			tC = Lower(ring_trim(xRl[xI]))
+			if tC != "" and Left(tC, 1) != "#"
+				vtReviewed + tC
+			end
+		end
+	end
+	# run-length: distinct words, counts, one owner each
+	vtW = []
+	viC = []
+	vtO = []
+	vWk = _StzDocList(nP)
+	for xI = 1 to nP
+		nTab = SubStr(xPairs[xI], Char(9))
+		vWk[xI] = Left(xPairs[xI], nTab - 1)
+	end
+	xI = 1
+	while xI <= nP
+		tW = vWk[xI]
+		xJ = xI
+		while xJ < nP and vWk[xJ + 1] = tW
+			xJ++
+		end
+		vtW + tW
+		viC + (xJ - xI + 1)
+		nTab = SubStr(xPairs[xI], Char(9))
+		vtO + Right(xPairs[xI], Len(xPairs[xI]) - nTab)
+		xI = xJ + 1
+	end
+	# the common words, bucketed by first letter
+	xBk = _StzDocList(27)
+	for xI = 1 to 27
+		xBk[xI] = []
+	end
+	nW = Len(vtW)
+	for xI = 1 to nW
+		if viC[xI] >= 8 and Len(vtW[xI]) >= 4
+			xBk[_StzDocBucket(vtW[xI])] + xI
+		end
+	end
+	for xI = 1 to nW
+		tW = vtW[xI]
+		if viC[xI] > 6 or Len(tW) < 4
+			loop
+		end
+		if ring_find(vtReviewed, tW) > 0
+			loop
+		end
+		xB = xBk[_StzDocBucket(tW)]
+		nB = Len(xB)
+		for k = 1 to nB
+			nI = xB[k]
+			xCO = vtW[nI]
+			nNd = Len(xCO) - Len(tW)
+			if nNd > 1 or nNd < -1
+				loop
+			end
+			if viC[nI] < 30 * viC[xI]
+				loop
+			end
+			if _StzDocDam1(tW, xCO) and not _StzDocInflection(tW, xCO)
+				vOut + [ [:rule, "doc-typo-word"], [:subject, tW], [:where, vtO[xI]],
+				           [:severity, "warning"],
+				           [:message, "the word '" + tW + "' (" + String(viC[xI]) + " use" + "s" +
+				           ") is one edit from '" + xCO + "' (" + String(viC[nI]) + " uses): " + vtO[xI] + " may be misspelled"] ]
+				exit
+			end
+		end
+	end
+	return vOut
+end
+func _StzDocAllLetters(ptWord)
+	nN = Len(ptWord)
+	for i = 1 to nN
+		if not IsAlpha(ptWord[i])
+			return false
+		end
+	end
+	return true
+end
+func _StzDocBucket(ptWord)
+	nN = Ascii(ptWord[1]) - 96
+	if nN < 1 or nN > 26
+		return 27
+	end
+	return nN
+end
+# list(n) refuses n = 0 (an empty class has no records)
+func _StzDocList(pxPn)
+	if pxPn < 1
+		return []
+	end
+	return List(pxPn)
+end
+# NumberOfX / HowManyX: a count (the next letter opens a word)
+func _StzDocIsCountName(ptName)
+	vLead = [ "NumberOf", "HowMany" ]
+	for i = 1 to 2
+		nN = Len(vLead[i])
+		if Len(ptName) > nN and Left(ptName, nN) = vLead[i]
+			xC = ptName[nN + 1]
+			if xC != Lower(xC) or IsDigit(xC)
+				return true
+			end
+		end
+	end
+	return false
+end

@@ -1,0 +1,490 @@
+# testoor_t5_guard.haro -- the frozen host guard of unit T5 of the testoor group, on haro.exe
+#
+# WHAT THIS IS. The testoor group is ported in five units (TESTOOR-SPLIT-01); a stz_testoor library registers all 14
+# names from unit T1. This guard judges T5's four names, the last: stzenginetestoorrunjson, runprose and runexit (one
+# run of tours, as the logbook writes it, as a terminal shows it, and the runner's exit code) and tourprose (one tour
+# as a terminal shows it). Expected values were fixed BEFORE either library ran: scenes 1 and 2 read the logbook and
+# judge goldens of base/testoor/golden/ (logbook, protocol2/logbook, protocol3/logbook, and the judge cases'
+# expected.txt), copied byte for byte from stzlib 9f08c4dec into fixtures/testoor/ (MANIFEST.txt holds each file's
+# SHA-256); scene 3 was read from engine/src/testoor_logbook.zig, testoor_evidence.zig, testoor_ladder.zig,
+# testoor_property.zig, testoor_api.zig and ring_bridge_testoor.zig at 9f08c4dec and computed by hand, then checked by
+# a second implementation of the same rules, which reproduces the 72 golden answers of scenes 1 and 2 it can be given.
+#
+# THE RUNS' TOURS. testoor_golden_test.zig logbookCase judges each run's cases in memory; the four names take tours as
+# the logbook writes them. Each run here is handed the cases' judge expected.json (frozen with T4) as its tours, the
+# flaky ones marked flaky, with run.json itself as the run's settings (its other keys are read past). The refused run
+# (L5_refused) is handed the settings logbookCase makes of it: the root it refused, and the refusal.
+#
+# THE TWO PROSES NOT COMPARED WITH THEIR FILE. testoor_api.zig tourFromValue, which reads a tour back, does not read a
+# tour's `unperceived` count, so the prose of a tour read back leaves out ", N unperceived" (a finding for
+# stzlib-testoor). H5 and H6 are the two judge cases with unperceived claims: scene 2 compares them with that prose,
+# written out here; their claims' lines are unchanged.
+#
+# STATE. None: these names keep nothing between calls. Run it with TESTOOR_SCHEDULE unset all the same.
+#
+# A request is written with ' for each double quote and ~ for each backslash; Js() turns them into " and \ first.
+# An answer is written the same way with ^ for an apostrophe (Jx), and a prose with ~n for a line feed (Px).
+#
+#   0    the seam: the four names answer
+#   1    the 14 logbook goldens: each run's record, prose and exit code against expected.json, .txt and .exit
+#   2    the 32 judge cases' tour prose against expected.txt (H5 and H6 as above)
+#   3    tour prose, run records and proses, exit codes: the tags, the seed, the timings, the counterexamples, the
+#        defaults, the evidence floor's reasons, the graph's figures, the ladder, the ends
+#   4    THE REQUEST RULE: a wrong argument, a request that is no JSON or lacks a field; and, each in a child process
+#        (testoor_t5_refusal.haro, on the same haro), a run whose kept claims pass i64 together, and a run and a tour
+#        nested 200,000 levels deep, each answered: the Zig sums the counts in i64, and reads JSON by recursion
+#
+# THE LAW. This file and testoor_t5_refusal.haro are FROZEN at their first commit (stzlib-rust batch 6, 2026-12-03),
+# made before either library ran under them, with the fixtures they read. They run unchanged against the Zig library
+# (built at 9f08c4dec) and against the Rust library, and the result files sit in results/. They are never edited to
+# pass.
+#
+# RUN, from this folder:
+#   STZ_TESTOOR_DLL=<absolute path of the library> haro testoor_t5_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 130 -- 4 for the seam; 42, 32, 37 and 15 in scenes 1 to 4.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 130
+$tDll = SysGet("STZ_TESTOOR_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_TESTOOR_DLL is not set (the absolute path of the library under test)"
+	Shutdown($nExpected)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "testoor T5 guard -- library: " + $tDll
+FFlush(stdout)
+
+$tQ = Char(34)
+$tBs = Char(92)
+$tLF = Char(10)
+$tFx = CurrentDir() + "/fixtures/testoor/"
+$kRequest = "the request is missing a field the core reads"
+$kJson = "the request is not a JSON document"
+# one tour as the logbook writes it: a stop S, one claim kept
+$tTour = "{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}"
+$tNoRun = "{'testoor':'logbook','kind':'run','by':'shell','root':'','topic':'','subject':'','refusal':'','exit':0,'owned':0,'run':0,'wall_ms':0,'timeout_ms':120000,'seed':-1,'repeat':1,'flaky':0,'claims':{'kept':0,'diverged':0,'unreached':0,'unjudged':0},'tours_by_end':{'finished':0,'finished-timed':0,'not-started':0,'broke':0,'hung':0,'unreadable':0},'skipped':[],'topics_skipped':[],'tours':[]}"
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 4, in a child process" + $tQ)
+
+Scene("0. the seam: the four names answer", 0)
+Scene("1. the logbook goldens", 1)
+Scene("2. the judge cases' tour prose", 2)
+Scene("3. tours and runs, read and written", 3)
+Scene("4. the request rule, and requests at the edges", 4)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "testoor T5 guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneRunGoldens()
+		elseif nWhich = 2
+			SceneProseGoldens()
+		elseif nWhich = 3
+			SceneHand()
+		else
+			SceneRequestRule()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+# a request written with ' for " and ~ for a backslash
+func Js(tText)
+	return SubStr(SubStr(tText, "'", $tQ), "~", $tBs)
+end
+
+# an answer written as a request is, with ^ for an apostrophe
+func Jx(tText)
+	return SubStr(Js(tText), "^", Char(39))
+end
+
+# a prose written with ~n for a line feed, ' for a double quote and ^ for an apostrophe
+func Px(tText)
+	return SubStr(SubStr(SubStr(tText, "~n", $tLF), "'", $tQ), "^", Char(39))
+end
+
+func Fail(tWhat, tErr)
+	$nFail = $nFail + 1
+	? "  FAIL " + tWhat + " -- raised: " + tErr
+end
+
+func ChkTour(tWhat, tReq, tWant)
+	try
+		Chk("tourprose: " + tWhat, stzenginetestoortourprose(Js(tReq)), Px(tWant))
+	catch e
+		Fail("tourprose: " + tWhat, e)
+	end
+end
+
+func ChkRunJson(tWhat, tReq, tWant)
+	try
+		Chk("runjson: " + tWhat, stzenginetestoorrunjson(Js(tReq)), Jx(tWant))
+	catch e
+		Fail("runjson: " + tWhat, e)
+	end
+end
+
+func ChkRunProse(tWhat, tReq, tWant)
+	try
+		Chk("runprose: " + tWhat, stzenginetestoorrunprose(Js(tReq)), Px(tWant))
+	catch e
+		Fail("runprose: " + tWhat, e)
+	end
+end
+
+func ChkRunExit(tWhat, tReq, nWant)
+	try
+		Chk("runexit: " + tWhat, stzenginetestoorrunexit(Js(tReq)), nWant)
+	catch e
+		Fail("runexit: " + tWhat, e)
+	end
+end
+
+# a run golden's request: run.json as the settings, and each case's judge expected.json as a tour, the flaky marked
+func RunRequest(tLsub, tCase, tJsub, vCases, vFlaky)
+	tR = Js("{'run':") + Read($tFx + tLsub + "/" + tCase + "/run.json") + Js(",'tours':[")
+	nCount = Len(vCases)
+	for i = 1 to nCount
+		if i > 1
+			tR = tR + ","
+		end
+		tT = Read($tFx + tJsub + "/" + vCases[i] + "/expected.json")
+		if Right(tT, 1) = $tLF
+			tT = Left(tT, Len(tT) - 1)
+		end
+		nFlaky = Len(vFlaky)
+		for k = 1 to nFlaky
+			if vFlaky[k] = vCases[i]
+				tT = SubStr(tT, Js("'flaky':0"), Js("'flaky':1"))
+			end
+		end
+		tR = tR + tT
+	end
+	return tR + "]}"
+end
+
+# the three answers of a run golden, each against its file
+func ChkRun(tLsub, tCase, tReq)
+	tDir = $tFx + tLsub + "/" + tCase + "/"
+	try
+		Chk(tLsub + "/" + tCase + ": runjson", stzenginetestoorrunjson(tReq) + $tLF, Read(tDir + "expected.json"))
+	catch e
+		Fail(tLsub + "/" + tCase + ": runjson", e)
+	end
+	try
+		Chk(tLsub + "/" + tCase + ": runprose", stzenginetestoorrunprose(tReq) + $tLF, Read(tDir + "expected.txt"))
+	catch e
+		Fail(tLsub + "/" + tCase + ": runprose", e)
+	end
+	try
+		Chk(tLsub + "/" + tCase + ": runexit", String(stzenginetestoorrunexit(tReq)) + $tLF, Read(tDir + "expected.exit"))
+	catch e
+		Fail(tLsub + "/" + tCase + ": runexit", e)
+	end
+end
+
+func ChkRunGolden(tLsub, tCase, tJsub, vCases, vFlaky)
+	ChkRun(tLsub, tCase, RunRequest(tLsub, tCase, tJsub, vCases, vFlaky))
+end
+
+# a judge case's tour prose: its expected.json read back, against its expected.txt
+func ChkProseGolden(tSub, tCase)
+	tDir = $tFx + tSub + "/" + tCase + "/"
+	try
+		Chk(tSub + "/" + tCase, stzenginetestoortourprose(Read(tDir + "expected.json")) + $tLF, Read(tDir + "expected.txt"))
+	catch e
+		Fail(tSub + "/" + tCase, e)
+	end
+end
+
+# a refusal: the library's own (it names the group, and it is not Haro's R3), saying tKind when tKind is not ""
+func Judge(tWhat, tGot, tKind)
+	nKind = 1
+	if tKind = ""
+		nKind = 1
+	else
+		nKind = SubStr(tGot, tKind)
+	end
+	if Left(tGot, 8) = "REFUSED " and nKind > 0 and SubStr(Lower(tGot), "testoor") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + Left(tGot, 300) + ", wanted a refusal naming the group and saying: " + tKind
+	end
+end
+
+# one case in a child process: its first output line, or how the child ended when it wrote none
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "testoor_t5_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkChildAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + Left(tGot, 300) + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (4) --------------------------------------------------------------------------------------------------
+
+func SceneSeam
+	try
+		Chk("stzenginetestoorrunjson answers: a run of nothing", stzenginetestoorrunjson(Js("{'run':{},'tours':[]}")), Js($tNoRun))
+	catch e
+		Fail("stzenginetestoorrunjson", e)
+	end
+	try
+		Chk("stzenginetestoorrunprose answers: a run of nothing", stzenginetestoorrunprose(Js("{'run':{},'tours':[]}")), Px("owned 0 tours, run 0 (two figures, never summed)~n  claims: 0 kept, 0 diverged, 0 unreached, 0 unjudged~n  tours: 0 finished, 0 finished-timed, 0 not-started, 0 broke, 0 hung, 0 unreadable~n  wall: 0 s, by shell~n  skipped by name: 0~nexit 0"))
+	catch e
+		Fail("stzenginetestoorrunprose", e)
+	end
+	try
+		Chk("stzenginetestoorrunexit answers: a run of nothing exits 0", stzenginetestoorrunexit(Js("{'run':{},'tours':[]}")), 0)
+	catch e
+		Fail("stzenginetestoorrunexit", e)
+	end
+	try
+		Chk("stzenginetestoortourprose answers: a tour that kept its claim", stzenginetestoortourprose(Js($tTour)), "KEPT        a.ring  1 stops: 1 kept  (1.50 s)")
+	catch e
+		Fail("stzenginetestoortourprose", e)
+	end
+end
+
+# ---- scene 1: the logbook goldens (42) ----------------------------------------------------------------------------------
+# Each run's cases and flaky cases are run.json's own; the judge folder is the one logbookCase reads them from.
+
+func SceneRunGoldens
+	ChkRunGolden("logbook", "L1_all_kept", "judge", ["01_kept_timed", "03_unjudged_branch", "09_error_promise"], [])
+	ChkRunGolden("logbook", "L2_mixed", "judge", ["01_kept_timed", "02_diverged", "03_unjudged_branch"], [])
+	ChkRunGolden("logbook", "L3_trouble", "judge", ["04_not_started", "05_broke_midway", "06_hung", "13_unreadable"], [])
+	ChkRunGolden("logbook", "L4_flaky", "judge", ["01_kept_timed"], ["01_kept_timed"])
+	# the refused run: the root it was pointed at, and the refusal, as logbookCase makes them; nothing walked
+	ChkRun("logbook", "L5_refused", Js("{'run':{'by':'golden','root':'no/such/root','topic':'x','subject':'','seed':5,'repeat':1,'timeout_ms':120000,'refusal':'no such root: no/such/root'},'tours':[]}"))
+	ChkRunGolden("protocol2/logbook", "L6_graph_incomplete", "protocol2/judge", ["15_nodes_named_observed", "16_node_line_count"], [])
+	ChkRunGolden("protocol2/logbook", "L7_floor_met", "protocol2/judge", ["17_routes_and_claims"], [])
+	ChkRunGolden("protocol2/logbook", "L8_floor_refused", "protocol2/judge", ["17_routes_and_claims"], [])
+	ChkRunGolden("protocol3/logbook", "L9_ladder_graph", "protocol2/judge", ["15_nodes_named_observed", "16_node_line_count", "18_nodes_on_a_diverged_tour", "19_nodes_on_an_unjudged_tour"], ["16_node_line_count"])
+	ChkRunGolden("protocol3/logbook", "L10_ladder_no_graph", "protocol2/judge", ["15_nodes_named_observed", "16_node_line_count"], [])
+	ChkRunGolden("protocol3/logbook", "L11_ladder_properties", "protocol3/judge", ["20_property_exhausted", "21_property_failed", "22_property_text_generalised"], [])
+	ChkRunGolden("protocol3/logbook", "L12_properties_no_ladder", "protocol3/judge", ["20_property_exhausted", "22_property_text_generalised"], [])
+	ChkRunGolden("protocol3/logbook", "L13_floor_grade_refused", "protocol3/judge", ["23_invoice_rate_exhausted", "24_invoice_amount_exhausted", "25_invoice_report_generalised"], [])
+	ChkRunGolden("protocol3/logbook", "L14_floor_grade_met", "protocol3/judge", ["23_invoice_rate_exhausted", "24_invoice_amount_exhausted", "25_invoice_report_generalised"], [])
+end
+
+# ---- scene 2: the judge cases' tour prose (32) --------------------------------------------------------------------------
+
+func SceneProseGoldens
+	vJudge = ["01_kept_timed", "02_diverged", "03_unjudged_branch", "04_not_started", "05_broke_midway", "06_hung", "07_promise_spellings", "08_promise_lie_and_prose", "09_error_promise", "10_multiline_block", "11_picture", "12_protocol_python", "13_unreadable", "14_exact_case"]
+	vTwo = ["15_nodes_named_observed", "16_node_line_count", "17_routes_and_claims", "18_nodes_on_a_diverged_tour", "19_nodes_on_an_unjudged_tour"]
+	vThree = ["20_property_exhausted", "21_property_failed", "22_property_text_generalised", "23_invoice_rate_exhausted", "24_invoice_amount_exhausted", "25_invoice_report_generalised"]
+	vHaro = ["H1_a_report_line_is_not_a_verdict", "H2_a_repeated_claim_is_a_second_check", "H3_a_slow_start_is_named", "H4_a_picture_report_is_not_a_verdict", "H7_a_reported_error_is_not_a_break"]
+	nCount = Len(vJudge)
+	for i = 1 to nCount
+		ChkProseGolden("judge", vJudge[i])
+	end
+	nCount = Len(vTwo)
+	for i = 1 to nCount
+		ChkProseGolden("protocol2/judge", vTwo[i])
+	end
+	nCount = Len(vThree)
+	for i = 1 to nCount
+		ChkProseGolden("protocol3/judge", vThree[i])
+	end
+	nCount = Len(vHaro)
+	for i = 1 to nCount
+		ChkProseGolden("haro/judge", vHaro[i])
+	end
+	# a tour read back has no unperceived count: the line says nothing of it, and the claims' lines are unchanged
+	try
+		Chk("haro/judge/H5_a_person_settles_a_claim, read back: no unperceived count", stzenginetestoortourprose(Read($tFx + "haro/judge/H5_a_person_settles_a_claim/expected.json")), Px("DIVERGED    voices_narrated.haro  1 stops: 2 kept, 1 diverged  seed 5  (1.38 s)~n    diverged  the voices  (1.25 s)~n        unperceived  the formant voice sings~n        diverged  the old voice sounds human"))
+	catch e
+		Fail("haro/judge/H5_a_person_settles_a_claim", e)
+	end
+	try
+		Chk("haro/judge/H6_unperceived_is_no_failure, read back: no unperceived count", stzenginetestoortourprose(Read($tFx + "haro/judge/H6_unperceived_is_no_failure/expected.json")), Px("UNPERCEIVED colours_narrated.haro  1 stops: 1 kept  (1.38 s)~n    unperceived  the palette  (0.75 s)~n        unperceived  the formant voice sings"))
+	catch e
+		Fail("haro/judge/H6_unperceived_is_no_failure", e)
+	end
+end
+
+# ---- scene 3: tours and runs, read and written (37) ---------------------------------------------------------------------
+
+func SceneHand
+	ChkTour("a state nobody knows has no tag, eleven spaces; a claim of no state is listed with none", "{'file':'a.ring','dialect':'narrated','state':'odd','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'odd','wall_ms':250,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':''}]}],'routes':[]}", "            a.ring  1 stops: 1 kept  (1.50 s)~n      S  (0.25 s)~n          it works")
+	ChkTour("a tour that hung: its end is its tag, and its seed is printed", "{'file':'a.ring','dialect':'narrated','state':'unreached','end':'hung','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':0,'diverged':0,'unreached':1,'unjudged':0,'stops':[{'title':'S','line':1,'state':'unreached','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'unreached'}]}],'routes':[]}", "HUNG        a.ring  1 stops: 0 kept, 1 unreached  seed 5  (1.50 s)~n    unreached  S  (1 s)~n        unreached  it works")
+	ChkTour("a failed tour's seed below zero is not printed", "{'file':'a.ring','dialect':'narrated','state':'diverged','end':'finished','exit':0,'wall_ms':1500,'seed':-1,'flaky':0,'weather':[],'kept':0,'diverged':1,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'diverged','wall_ms':1000,'seed':null,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'diverged'}]}],'routes':[]}", "DIVERGED    a.ring  1 stops: 0 kept, 1 diverged  (1.50 s)~n    diverged  S  (1 s)~n        diverged  it works")
+	ChkTour("a timed finish, and a first output at 10 s or more named", "{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished-timed','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'first_output_ms':12345.6}", "KEPT        a.ring  1 stops: 1 kept  (1.50 s, finished, timed, first output at 12.35 s)")
+	ChkTour("a first output before 10 s is not named", "{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'first_output_ms':9999}", "KEPT        a.ring  1 stops: 1 kept  (1.50 s)")
+	ChkTour("a flaky tour says so, with its seed", "{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':1,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}", "KEPT        a.ring  1 stops: 1 kept  FLAKY  seed 5  (1.50 s)")
+	ChkTour("properties that did not hold: none given, no seed, 0 shrinks; a number with decimals, a seed, 1 shrink; one that held is not shown", "{'file':'a.ring','dialect':'narrated','state':'diverged','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':0,'diverged':2,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'diverged','wall_ms':1000,'seed':5,'claims':[{'claim':'property P1','kind':'property','line':2,'state':'diverged'},{'claim':'property P2','kind':'property','line':3,'state':'diverged'}]}],'routes':[],'properties':[{'id':'P1','tried':1,'held':false},{'id':'P2','tried':4,'held':false,'seed':0.5,'counterexample':{'n':1.5},'shrinks':1},{'id':'P3','tried':2,'held':true},{'id':'bad id','tried':1,'held':false}]}", "DIVERGED    a.ring  1 stops: 0 kept, 2 diverged  seed 5  (1.50 s)~n    diverged  S  (1 s)~n        diverged  property P1~n        diverged  property P2~n    counterexample  P1  (none given)  (no seed, 0 shrinks)~n    counterexample  P2  {'n':1.50}  (seed 0.50, 1 shrink)")
+	ChkRunJson("a run of nothing: the defaults (by shell, seed -1, repeat 1, a deadline of 120 s)", "{'run':{},'tours':[]}", "{'testoor':'logbook','kind':'run','by':'shell','root':'','topic':'','subject':'','refusal':'','exit':0,'owned':0,'run':0,'wall_ms':0,'timeout_ms':120000,'seed':-1,'repeat':1,'flaky':0,'claims':{'kept':0,'diverged':0,'unreached':0,'unjudged':0},'tours_by_end':{'finished':0,'finished-timed':0,'not-started':0,'broke':0,'hung':0,'unreadable':0},'skipped':[],'topics_skipped':[],'tours':[]}")
+	ChkRunProse("a run of nothing: the defaults (by shell, seed -1, repeat 1, a deadline of 120 s)", "{'run':{},'tours':[]}", "owned 0 tours, run 0 (two figures, never summed)~n  claims: 0 kept, 0 diverged, 0 unreached, 0 unjudged~n  tours: 0 finished, 0 finished-timed, 0 not-started, 0 broke, 0 hung, 0 unreadable~n  wall: 0 s, by shell~n  skipped by name: 0~nexit 0")
+	ChkRunJson("a start deadline is written when it is set", "{'run':{'start_ms':5000,'timeout_ms':60000},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "{'testoor':'logbook','kind':'run','by':'shell','root':'','topic':'','subject':'','refusal':'','exit':0,'owned':1,'run':1,'wall_ms':1500,'timeout_ms':60000,'start_ms':5000,'seed':-1,'repeat':1,'flaky':0,'claims':{'kept':1,'diverged':0,'unreached':0,'unjudged':0},'tours_by_end':{'finished':1,'finished-timed':0,'not-started':0,'broke':0,'hung':0,'unreadable':0},'skipped':[],'topics_skipped':[],'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}")
+	ChkRunProse("a start deadline is written when it is set", "{'run':{'start_ms':5000,'timeout_ms':60000},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "KEPT        a.ring  1 stops: 1 kept  (1.50 s)~nowned 1 tours, run 1 (two figures, never summed)~n  claims: 1 kept, 0 diverged, 0 unreached, 0 unjudged~n  tours: 1 finished, 0 finished-timed, 0 not-started, 0 broke, 0 hung, 0 unreadable~n  wall: 1.50 s, by shell~n  skipped by name: 0~nexit 0")
+	ChkRunJson("a refused run with tours: their lines, then the refusal; exit 2", "{'run':{'refusal':'no such root: x'},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "{'testoor':'logbook','kind':'run','by':'shell','root':'','topic':'','subject':'','refusal':'no such root: x','exit':2,'owned':1,'run':1,'wall_ms':1500,'timeout_ms':120000,'seed':-1,'repeat':1,'flaky':0,'claims':{'kept':1,'diverged':0,'unreached':0,'unjudged':0},'tours_by_end':{'finished':1,'finished-timed':0,'not-started':0,'broke':0,'hung':0,'unreadable':0},'skipped':[],'topics_skipped':[],'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}")
+	ChkRunProse("a refused run with tours: their lines, then the refusal; exit 2", "{'run':{'refusal':'no such root: x'},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "KEPT        a.ring  1 stops: 1 kept  (1.50 s)~nREFUSED: no such root: x~nexit 2")
+	ChkRunJson("a floor's min_kept the walk falls short of", "{'run':{'evidence':{'posture':'llm','tier':'low','floor':{'min_kept':2.5}}},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "{'testoor':'logbook','kind':'run','protocol':2,'by':'shell','root':'','topic':'','subject':'','refusal':'','exit':1,'owned':1,'run':1,'wall_ms':1500,'timeout_ms':120000,'seed':-1,'repeat':1,'flaky':0,'claims':{'kept':1,'diverged':0,'unreached':0,'unjudged':0},'evidence':{'posture':'llm','tier':'low','floor':{'min_kept':2.50},'kept':1,'diverged':0,'unreached':0,'unjudged':0,'routes_walked':0,'met':false,'why':'kept 1 is below the floor^s min_kept 2.50'},'tours_by_end':{'finished':1,'finished-timed':0,'not-started':0,'broke':0,'hung':0,'unreadable':0},'skipped':[],'topics_skipped':[],'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}")
+	ChkRunProse("a floor's min_kept the walk falls short of", "{'run':{'evidence':{'posture':'llm','tier':'low','floor':{'min_kept':2.5}}},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "KEPT        a.ring  1 stops: 1 kept  (1.50 s)~nowned 1 tours, run 1 (two figures, never summed)~n  claims: 1 kept, 0 diverged, 0 unreached, 0 unjudged~n  evidence: NOT MET -- kept 1 is below the floor^s min_kept 2.50; 1 kept, 0 diverged, 0 unreached, 0 unjudged, 0 routes walked (posture llm, tier low)~n  tours: 1 finished, 0 finished-timed, 0 not-started, 0 broke, 0 hung, 0 unreadable~n  wall: 1.50 s, by shell~n  skipped by name: 0~nexit 1")
+	ChkRunJson("one claim unjudged, and the floor does not allow it", "{'run':{'evidence':{'floor':{'min_kept':1}}},'tours':[{'file':'a.ring','dialect':'narrated','state':'unjudged','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':1,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "{'testoor':'logbook','kind':'run','protocol':2,'by':'shell','root':'','topic':'','subject':'','refusal':'','exit':1,'owned':1,'run':1,'wall_ms':1500,'timeout_ms':120000,'seed':-1,'repeat':1,'flaky':0,'claims':{'kept':1,'diverged':0,'unreached':0,'unjudged':1},'evidence':{'posture':'','tier':'','floor':{'min_kept':1},'kept':1,'diverged':0,'unreached':0,'unjudged':1,'routes_walked':0,'met':false,'why':'1 claim unjudged, and the floor does not allow it'},'tours_by_end':{'finished':1,'finished-timed':0,'not-started':0,'broke':0,'hung':0,'unreadable':0},'skipped':[],'topics_skipped':[],'tours':[{'file':'a.ring','dialect':'narrated','state':'unjudged','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':1,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}")
+	ChkRunProse("one claim unjudged, and the floor does not allow it", "{'run':{'evidence':{'floor':{'min_kept':1}}},'tours':[{'file':'a.ring','dialect':'narrated','state':'unjudged','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':1,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "UNJUDGED    a.ring  1 stops: 1 kept, 1 unjudged  (1.50 s)~nowned 1 tours, run 1 (two figures, never summed)~n  claims: 1 kept, 0 diverged, 0 unreached, 1 unjudged~n  evidence: NOT MET -- 1 claim unjudged, and the floor does not allow it; 1 kept, 0 diverged, 0 unreached, 1 unjudged, 0 routes walked (posture unstated, tier unstated)~n  tours: 1 finished, 0 finished-timed, 0 not-started, 0 broke, 0 hung, 0 unreadable~n  wall: 1.50 s, by shell~n  skipped by name: 0~nexit 1")
+	ChkRunJson("routes walked are distinct across tours; min_routes the walk falls short of", "{'run':{'evidence':{'floor':{'min_routes':3,'allow_unjudged':true}}},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[{'item':'R1','stop':'S','line':3},{'item':'R1','stop':'S','line':4},{'item':'','stop':'S','line':5}]},{'file':'b.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[{'item':'R2','stop':'S','line':3}]}]}", "{'testoor':'logbook','kind':'run','protocol':2,'by':'shell','root':'','topic':'','subject':'','refusal':'','exit':1,'owned':2,'run':2,'wall_ms':3000,'timeout_ms':120000,'seed':-1,'repeat':1,'flaky':0,'claims':{'kept':2,'diverged':0,'unreached':0,'unjudged':0},'evidence':{'posture':'','tier':'','floor':{'allow_unjudged':true,'min_routes':3},'kept':2,'diverged':0,'unreached':0,'unjudged':0,'routes_walked':2,'met':false,'why':'routes walked 2 is below the floor^s min_routes 3'},'tours_by_end':{'finished':2,'finished-timed':0,'not-started':0,'broke':0,'hung':0,'unreadable':0},'skipped':[],'topics_skipped':[],'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[{'item':'R1','stop':'S','line':3},{'item':'R1','stop':'S','line':4},{'item':'','stop':'S','line':5}]},{'file':'b.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[{'item':'R2','stop':'S','line':3}]}]}")
+	ChkRunProse("routes walked are distinct across tours; min_routes the walk falls short of", "{'run':{'evidence':{'floor':{'min_routes':3,'allow_unjudged':true}}},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[{'item':'R1','stop':'S','line':3},{'item':'R1','stop':'S','line':4},{'item':'','stop':'S','line':5}]},{'file':'b.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[{'item':'R2','stop':'S','line':3}]}]}", "KEPT        a.ring  1 stops: 1 kept  (1.50 s)~nKEPT        b.ring  1 stops: 1 kept  (1.50 s)~nowned 2 tours, run 2 (two figures, never summed)~n  claims: 2 kept, 0 diverged, 0 unreached, 0 unjudged~n  evidence: NOT MET -- routes walked 2 is below the floor^s min_routes 3; 2 kept, 0 diverged, 0 unreached, 0 unjudged, 2 routes walked (posture unstated, tier unstated)~n  tours: 2 finished, 0 finished-timed, 0 not-started, 0 broke, 0 hung, 0 unreadable~n  wall: 3 s, by shell~n  skipped by name: 0~nexit 1")
+	ChkRunJson("a floor's min_grade that is not a grade: protocol 3, not met", "{'run':{'evidence':{'floor':{'min_grade':'excellent'}}},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "{'testoor':'logbook','kind':'run','protocol':3,'by':'shell','root':'','topic':'','subject':'','refusal':'','exit':1,'owned':1,'run':1,'wall_ms':1500,'timeout_ms':120000,'seed':-1,'repeat':1,'flaky':0,'claims':{'kept':1,'diverged':0,'unreached':0,'unjudged':0},'evidence':{'posture':'','tier':'','floor':{'min_grade':'excellent','over':'impact'},'kept':1,'diverged':0,'unreached':0,'unjudged':0,'routes_walked':0,'reach':0,'below':0,'met':false,'why':'the floor^s min_grade excellent is not a grade'},'tours_by_end':{'finished':1,'finished-timed':0,'not-started':0,'broke':0,'hung':0,'unreadable':0},'skipped':[],'topics_skipped':[],'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}")
+	ChkRunProse("a floor's min_grade that is not a grade: protocol 3, not met", "{'run':{'evidence':{'floor':{'min_grade':'excellent'}}},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "KEPT        a.ring  1 stops: 1 kept  (1.50 s)~nowned 1 tours, run 1 (two figures, never summed)~n  claims: 1 kept, 0 diverged, 0 unreached, 0 unjudged~n  evidence: NOT MET -- the floor^s min_grade excellent is not a grade; 1 kept, 0 diverged, 0 unreached, 0 unjudged, 0 routes walked, 0 of 0 nodes in the impact set below excellent (posture unstated, tier unstated)~n  tours: 1 finished, 0 finished-timed, 0 not-started, 0 broke, 0 hung, 0 unreadable~n  wall: 1.50 s, by shell~n  skipped by name: 0~nexit 1")
+	ChkRunJson("a floor's set that is not the impact set", "{'run':{'evidence':{'floor':{'min_grade':'observed','over':'everything'}}},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "{'testoor':'logbook','kind':'run','protocol':3,'by':'shell','root':'','topic':'','subject':'','refusal':'','exit':1,'owned':1,'run':1,'wall_ms':1500,'timeout_ms':120000,'seed':-1,'repeat':1,'flaky':0,'claims':{'kept':1,'diverged':0,'unreached':0,'unjudged':0},'evidence':{'posture':'','tier':'','floor':{'min_grade':'observed','over':'everything'},'kept':1,'diverged':0,'unreached':0,'unjudged':0,'routes_walked':0,'reach':0,'below':0,'met':false,'why':'the floor^s over everything is not a set this core knows'},'tours_by_end':{'finished':1,'finished-timed':0,'not-started':0,'broke':0,'hung':0,'unreadable':0},'skipped':[],'topics_skipped':[],'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}")
+	ChkRunProse("a floor's set that is not the impact set", "{'run':{'evidence':{'floor':{'min_grade':'observed','over':'everything'}}},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "KEPT        a.ring  1 stops: 1 kept  (1.50 s)~nowned 1 tours, run 1 (two figures, never summed)~n  claims: 1 kept, 0 diverged, 0 unreached, 0 unjudged~n  evidence: NOT MET -- the floor^s over everything is not a set this core knows; 1 kept, 0 diverged, 0 unreached, 0 unjudged, 0 routes walked, 0 of 0 nodes in the impact set below observed (posture unstated, tier unstated)~n  tours: 1 finished, 0 finished-timed, 0 not-started, 0 broke, 0 hung, 0 unreadable~n  wall: 1.50 s, by shell~n  skipped by name: 0~nexit 1")
+	ChkRunJson("a grade asked with no impact record", "{'run':{'evidence':{'floor':{'min_grade':'observed'}}},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "{'testoor':'logbook','kind':'run','protocol':3,'by':'shell','root':'','topic':'','subject':'','refusal':'','exit':1,'owned':1,'run':1,'wall_ms':1500,'timeout_ms':120000,'seed':-1,'repeat':1,'flaky':0,'claims':{'kept':1,'diverged':0,'unreached':0,'unjudged':0},'evidence':{'posture':'','tier':'','floor':{'min_grade':'observed','over':'impact'},'kept':1,'diverged':0,'unreached':0,'unjudged':0,'routes_walked':0,'reach':0,'below':0,'met':false,'why':'the floor asks for a grade over the impact set, and the run carries no impact record'},'tours_by_end':{'finished':1,'finished-timed':0,'not-started':0,'broke':0,'hung':0,'unreadable':0},'skipped':[],'topics_skipped':[],'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}")
+	ChkRunProse("a grade asked with no impact record", "{'run':{'evidence':{'floor':{'min_grade':'observed'}}},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "KEPT        a.ring  1 stops: 1 kept  (1.50 s)~nowned 1 tours, run 1 (two figures, never summed)~n  claims: 1 kept, 0 diverged, 0 unreached, 0 unjudged~n  evidence: NOT MET -- the floor asks for a grade over the impact set, and the run carries no impact record; 1 kept, 0 diverged, 0 unreached, 0 unjudged, 0 routes walked, 0 of 0 nodes in the impact set below observed (posture unstated, tier unstated)~n  tours: 1 finished, 0 finished-timed, 0 not-started, 0 broke, 0 hung, 0 unreadable~n  wall: 1.50 s, by shell~n  skipped by name: 0~nexit 1")
+	ChkRunJson("a graph's figures across tours: a node observed by one tour and named by another is observed once", "{'run':{'graph':{'owned':5}},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'A','evidence':'named','hits':0},{'id':'B','evidence':'observed','hits':2}]},{'file':'b.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'A','evidence':'observed','hits':1}]}]}", "{'testoor':'logbook','kind':'run','protocol':2,'by':'shell','root':'','topic':'','subject':'','refusal':'','exit':0,'owned':2,'run':2,'wall_ms':3000,'timeout_ms':120000,'seed':-1,'repeat':1,'flaky':0,'claims':{'kept':2,'diverged':0,'unreached':0,'unjudged':0},'graph':{'complete':true,'owned':5,'named':0,'observed':2},'tours_by_end':{'finished':2,'finished-timed':0,'not-started':0,'broke':0,'hung':0,'unreadable':0},'skipped':[],'topics_skipped':[],'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'A','evidence':'named','hits':0},{'id':'B','evidence':'observed','hits':2}]},{'file':'b.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'A','evidence':'observed','hits':1}]}]}")
+	ChkRunProse("a graph's figures across tours: a node observed by one tour and named by another is observed once", "{'run':{'graph':{'owned':5}},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'A','evidence':'named','hits':0},{'id':'B','evidence':'observed','hits':2}]},{'file':'b.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'A','evidence':'observed','hits':1}]}]}", "KEPT        a.ring  1 stops: 1 kept  (1.50 s)~nKEPT        b.ring  1 stops: 1 kept  (1.50 s)~nowned 2 tours, run 2 (two figures, never summed)~n  claims: 2 kept, 0 diverged, 0 unreached, 0 unjudged~n  graph: 5 owned, 0 named, 2 observed (three figures, never summed)~n  tours: 2 finished, 0 finished-timed, 0 not-started, 0 broke, 0 hung, 0 unreadable~n  wall: 3 s, by shell~n  skipped by name: 0~nexit 0")
+	ChkRunJson("a ladder without a graph: named nodes not counted", "{'run':{'ladder':1},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'A','evidence':'observed','hits':1}]},{'file':'b.ring','dialect':'narrated','state':'diverged','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':0,'diverged':1,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'B','evidence':'observed','hits':3}]}]}", "{'testoor':'logbook','kind':'run','protocol':3,'by':'shell','root':'','topic':'','subject':'','refusal':'','exit':1,'owned':2,'run':2,'wall_ms':3000,'timeout_ms':120000,'seed':-1,'repeat':1,'flaky':0,'claims':{'kept':1,'diverged':1,'unreached':0,'unjudged':0},'ladder':{'observed':1,'exemplified':1,'nodes':[{'id':'A','grade':'exemplified','tours':['a.ring']},{'id':'B','grade':'observed','tours':['b.ring']}]},'tours_by_end':{'finished':2,'finished-timed':0,'not-started':0,'broke':0,'hung':0,'unreadable':0},'skipped':[],'topics_skipped':[],'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'A','evidence':'observed','hits':1}]},{'file':'b.ring','dialect':'narrated','state':'diverged','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':0,'diverged':1,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'B','evidence':'observed','hits':3}]}]}")
+	ChkRunProse("a ladder without a graph: named nodes not counted", "{'run':{'ladder':1},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'A','evidence':'observed','hits':1}]},{'file':'b.ring','dialect':'narrated','state':'diverged','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':0,'diverged':1,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[],'nodes':[{'id':'B','evidence':'observed','hits':3}]}]}", "KEPT        a.ring  1 stops: 1 kept  (1.50 s)~nDIVERGED    b.ring  1 stops: 0 kept, 1 diverged  seed 5  (1.50 s)~nowned 2 tours, run 2 (two figures, never summed)~n  claims: 1 kept, 1 diverged, 0 unreached, 0 unjudged~n  ladder: 1 exemplified, 1 observed; no graph, so named nodes are not counted~n  tours: 2 finished, 0 finished-timed, 0 not-started, 0 broke, 0 hung, 0 unreadable~n  wall: 3 s, by shell~n  skipped by name: 0~nexit 1")
+	ChkRunJson("the tours by end: an end nobody knows is counted nowhere, and an unreadable tour is not run", "{'run':{},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'strange','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]},{'file':'b.ring','dialect':'narrated','state':'unjudged','end':'unreadable','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':0,'diverged':0,'unreached':0,'unjudged':1,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "{'testoor':'logbook','kind':'run','by':'shell','root':'','topic':'','subject':'','refusal':'','exit':1,'owned':2,'run':1,'wall_ms':3000,'timeout_ms':120000,'seed':-1,'repeat':1,'flaky':0,'claims':{'kept':1,'diverged':0,'unreached':0,'unjudged':1},'tours_by_end':{'finished':0,'finished-timed':0,'not-started':0,'broke':0,'hung':0,'unreadable':1},'skipped':[],'topics_skipped':[],'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'strange','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]},{'file':'b.ring','dialect':'narrated','state':'unjudged','end':'unreadable','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':0,'diverged':0,'unreached':0,'unjudged':1,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}")
+	ChkRunProse("the tours by end: an end nobody knows is counted nowhere, and an unreadable tour is not run", "{'run':{},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'strange','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]},{'file':'b.ring','dialect':'narrated','state':'unjudged','end':'unreadable','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':0,'diverged':0,'unreached':0,'unjudged':1,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", "KEPT        a.ring  1 stops: 1 kept  seed 5  (1.50 s)~nUNREADABLE  b.ring  1 stops: 0 kept, 1 unjudged  seed 5  (1.50 s)~nowned 2 tours, run 1 (two figures, never summed)~n  claims: 1 kept, 0 diverged, 0 unreached, 1 unjudged~n  tours: 0 finished, 0 finished-timed, 0 not-started, 0 broke, 0 hung, 1 unreadable~n  wall: 3 s, by shell~n  skipped by name: 0~nexit 1")
+	ChkRunExit("every stop kept: 0", "{'run':{},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", 0)
+	ChkRunExit("a flaky tour: 1", "{'run':{},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':1,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", 1)
+	ChkRunExit("a tour that broke: 1", "{'run':{},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'broke','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", 1)
+	ChkRunExit("a floor not met: 1", "{'run':{'evidence':{'floor':{'min_kept':5}}},'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", 1)
+	ChkRunExit("a refused run: 2", "{'run':{'refusal':'r'},'tours':[]}", 2)
+	ChkRunExit("an unjudged claim and no floor: 0", "{'run':{},'tours':[{'file':'a.ring','dialect':'narrated','state':'unjudged','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':1,'diverged':0,'unreached':0,'unjudged':1,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}", 0)
+end
+
+# ---- scene 4: the request rule, and requests at the edges (15) ----------------------------------------------------------
+
+func SceneRequestRule
+	tGot = ""
+	try
+		tGot = "ANSWER " + String(stzenginetestoorrunjson(5))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("runjson(5): a number is no request", tGot, "")
+	try
+		tGot = "ANSWER " + String(stzenginetestoorrunprose())
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("runprose(): the request missing", tGot, "")
+	try
+		tGot = "ANSWER " + String(stzenginetestoorrunexit("{}", "{}"))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("runexit({}, {}): two arguments", tGot, "")
+	try
+		tGot = "ANSWER " + String(stzenginetestoortourprose(5))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("tourprose(5): a number is no tour", tGot, "")
+	try
+		tGot = "ANSWER " + String(stzenginetestoorrunjson("{bad"))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("runjson of a request that is no JSON", tGot, $kJson)
+	try
+		tGot = "ANSWER " + String(stzenginetestoorrunprose("{}"))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("runprose of a request with no run", tGot, $kRequest)
+	try
+		tGot = "ANSWER " + String(stzenginetestoorrunexit("[1]"))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("runexit of a request that is an array", tGot, $kRequest)
+	try
+		tGot = "ANSWER " + String(stzenginetestoorrunjson(Js("{'run':{},'tours':[" + SubStr($tTour, ",'weather':[]", "") + "]}")))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("runjson of a tour with no weather", tGot, $kRequest)
+	try
+		tGot = "ANSWER " + String(stzenginetestoortourprose("{}"))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("tourprose of an empty object", tGot, $kRequest)
+	try
+		tGot = "ANSWER " + String(stzenginetestoortourprose(Js(SubStr($tTour, ",'line':2", ""))))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("tourprose of a claim with no line", tGot, $kRequest)
+	try
+		tGot = "ANSWER " + String(stzenginetestoorrunexit(Js("{'run':{},'tours':[" + Left($tTour, Len($tTour) - 1) + ",'nodes':[{'id':'A','evidence':'observed'}]}]}")))
+	catch e
+		tGot = "REFUSED " + e
+	end
+	Judge("runexit of a tour with a node with no hits", tGot, $kRequest)
+	ChkChildAnswer("a run whose tours kept 8 * 10^18 claims each: the run's count, 1.6 * 10^19, written whole (child)", "sumover", Js("{'testoor':'logbook','kind':'run','by':'shell','root':'','topic':'','subject':'','refusal':'','exit':0,'owned':2,'run':2,'wall_ms':3000,'timeout_ms':120000,'seed':-1,'repeat':1,'flaky':0,'claims':{'kept':16000000000000000000,'diverged':0,'unreached':0,'unjudged':0},'tours_by_end':{'finished':2,'finished-timed':0,'not-started':0,'broke':0,'hung':0,'unreadable':0},'skipped':[],'topics_skipped':[],'tours':[{'file':'a.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':8000000000000000000,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]},{'file':'b.ring','dialect':'narrated','state':'kept','end':'finished','exit':0,'wall_ms':1500,'seed':5,'flaky':0,'weather':[],'kept':8000000000000000000,'diverged':0,'unreached':0,'unjudged':0,'stops':[{'title':'S','line':1,'state':'kept','wall_ms':1000,'seed':5,'claims':[{'claim':'it works','kind':'sees','line':2,'state':'kept'}]}],'routes':[]}]}"))
+	ChkChildAnswer("a run request holding 200,000 nested arrays in a member it does not read (child)", "deeprun", Js($tNoRun))
+	ChkChildAnswer("a tour holding 200,000 nested arrays in a member its prose does not read (child)", "deeptour", "KEPT        a.ring  1 stops: 1 kept  (1.50 s)")
+	try
+		stzenginetestoorrunjson("{bad")
+	catch e
+		tGot = ""
+	end
+	try
+		Chk("after a refusal the library answers the next call", stzenginetestoorrunjson(Js("{'run':{},'tours':[]}")), Js($tNoRun))
+	catch e
+		Fail("after a refusal the library answers the next call", e)
+	end
+end

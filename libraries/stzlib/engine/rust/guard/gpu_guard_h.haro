@@ -1,0 +1,257 @@
+# gpu_guard_h.haro -- part H of the gpu guard (GPU-SPLIT-01): the random-kernel fuzz, gpu_fuzz.zig; loaded by
+# gpu_guard.haro, which holds the scaffolding (Scene, DeviceScene, Chk, SeamFail, ListText, ChkRefused, ChkAnswer)
+#
+# WHAT THIS IS. Part H's 5 names -- fuzzcase (the description of one generated case), fuzzrun (a run: generate, admit
+# by both readers, run on the device and through the interpreter, count) and its readers fuzzresult, fuzzfirst and
+# fuzzlog -- compared with values read from engine/src/gpu_fuzz.zig and ring_bridge_gpu.zig at stzlib 9f08c4dec.
+# Scenes H0 to H2 run in this process with NO device; H3 is the input rule, in child cases (gpu_refusal_h.haro); H4 is
+# the device scene, one child process under the GPU lease (gpu_device_h.haro).
+#
+# WHERE THE DESCRIPTIONS COME FROM. A description is a fixed text: case `index` of run `seed`, round robin over the kinds
+# of `mask`, drawn from Zig 0.15.2's std.Random.DefaultPrng (Xoshiro256++ seeded through SplitMix64). The fifteen texts
+# below were computed by an independent reimplementation in Python of gpu_fuzz.zig's generator and of the std.Random
+# draws it takes (uintLessThan for u8, u32 and usize, intRangeAtMost for usize and i32), whose draws were checked
+# against those a Zig 0.15.2 program printed -- never against the library under test.
+#
+# UNITS, as gpu_fuzz.zig and the bridge count them:
+#   fuzzcase(seed, index, mask)   seed a u64, index a u64 (counted from 0), mask a u32: bit k for kind k < 6, bit k + 3
+#                                 for kind k >= 6 (32319 names all twelve: map, guard, neighbours, sum, group, tiles,
+#                                 int, vector, typed buffers, atomics, loops, 3-D grids); bits 6, 7, 8 are the controls
+#                                 MUTATE, RACE, SWAP and name no kind. The description is a text of BYTES (ASCII).
+#   fuzzrun(seed, count, mask, rel)  count cases; rel the band of an inexact description. 0 OK, 1 no device (the
+#                                 admission by both readers still ran), 3 no kind or no case.
+#   fuzzresult(i)                 slot i, 0 to 51 (0 outside): 0 generated, 1 refused by both readers, 2 admitted by one,
+#                                 3 refused by the device's compiler, 4 run, 5 agreed, 6 disagreed, 7 written outside,
+#                                 9 exact, 10 inexact, 12 the first defective case (-1 none), 13 its element (-1 none),
+#                                 15 device errors, 16 elements compared, 17 exact cases that disagreed, 18 mutated, 19
+#                                 caught, 20 + k cases of kind k < 6, 26 cases holding a when(), 37 cases the sanitizer
+#                                 found a race in, 40, 42, ..., 50 cases of kinds 6 to 11
+#
+# stzenginegpufuzzrun runs each description through part D2's interpreter and sanitizer. Until D2 lands, the Rust
+# library registers it as a skeleton name, and 15 assertions here (H0 1, H2 8, H3 1, H4 5) fail on the Rust library
+# by design; the counts a run that never happened leaves at 0 pass there.
+#
+# THE LAW. Frozen with gpu_guard.haro once part H's scenes are written (stzlib-rust batch 6, 2026-12-03), before any
+# library runs under them; never edited to pass.
+#
+# ASSERTION COUNT: 50 -- H0 5, H1 18 (15 in one loop), H2 10, H3 9 (children in gpu_refusal_h.haro), H4 8 (the device
+# scene, gpu_device_h.haro, one child process).
+
+func PartHCount
+	return 50
+end
+
+func PartH
+	Scene("H0. the seam: each of part H's 5 names answers a call, with no device", "h", 0)
+	Scene("H1. fuzzcase: fifteen descriptions, byte for byte, and the masks that name no kind", "h", 1)
+	Scene("H2. fuzzrun with no device: the generator and both readers, no device, the counts", "h", 2)
+	Scene("H3. the input rule", "h", 3)
+	DeviceScene("H4. fuzzrun on a device: every case agrees, and the race control is named", "h", 8)
+end
+
+func SceneH(nWhich)
+	if nWhich = 0
+		SceneH0()
+	elseif nWhich = 1
+		SceneH1()
+	elseif nWhich = 2
+		SceneH2()
+	else
+		SceneH3()
+	end
+end
+
+func SceneH0
+	try
+		Chk("fuzzresult(0) = 0: no run yet", stzenginegpufuzzresult(0), 0)
+	catch e
+		SeamFail("stzenginegpufuzzresult", e)
+	end
+	try
+		Chk("fuzzfirst() = the empty text", stzenginegpufuzzfirst(), "")
+	catch e
+		SeamFail("stzenginegpufuzzfirst", e)
+	end
+	try
+		Chk("fuzzlog() = the empty text", stzenginegpufuzzlog(), "")
+	catch e
+		SeamFail("stzenginegpufuzzlog", e)
+	end
+	try
+		Chk("fuzzcase(20261028, 0, every kind) = case 0, a map", stzenginegpufuzzcase(20261028, 0, 32319), HText(0))
+	catch e
+		SeamFail("stzenginegpufuzzcase", e)
+	end
+	try
+		Chk("fuzzrun(20261028, 12, every kind, 0.001) = 1 with no device", stzenginegpufuzzrun(20261028, 12, 32319, 0.001), 1)
+	catch e
+		SeamFail("stzenginegpufuzzrun", e)
+	end
+end
+
+# [seed, index, mask] of each description HText(k) holds: cases 0 to 11 of run 20261028 over every kind (case k is of
+# kind k), case 42 of run 7 over the map kind alone, case 5 of run 20261028 over the map and sum kinds (5 % 2 = 1: a
+# sum), and case 3 of run 12345678901234 over every kind (a neighbours case)
+func SceneH1
+	vCases = [[20261028, 0, 32319], [20261028, 1, 32319], [20261028, 2, 32319], [20261028, 3, 32319], [20261028, 4, 32319],
+		[20261028, 5, 32319], [20261028, 6, 32319], [20261028, 7, 32319], [20261028, 8, 32319], [20261028, 9, 32319],
+		[20261028, 10, 32319], [20261028, 11, 32319], [7, 42, 1], [20261028, 5, 9], [12345678901234, 3, 32319]]
+	nCases = Len(vCases)
+	for k = 1 to nCases
+		vC = vCases[k]
+		Chk("fuzzcase(" + String(vC[1]) + ", " + String(vC[2]) + ", " + String(vC[3]) + ") = description " + String(k - 1), stzenginegpufuzzcase(vC[1], vC[2], vC[3]), HText(k - 1))
+	end
+	Chk("a mask with no kind answers the empty text",                   stzenginegpufuzzcase(20261028, 0, 0), "")
+	Chk("MUTATE alone names no kind: the empty text",                   stzenginegpufuzzcase(20261028, 0, 64), "")
+	Chk("the control bits do not change a description",                 stzenginegpufuzzcase(20261028, 3, 32319 + 64 + 128 + 256), HText(3))
+end
+
+# with no device a run still generates every case and asks both readers to admit it (part D2's interpreter, part D1's
+# transpiler): for run 20261028, cases 0 to 23 over every kind, gpu_fuzz.zig's own test holds that both admit each one
+func SceneH2
+	try
+		Chk("fuzzrun(20261028, 24, every kind, 0.001) = 1 with no device", stzenginegpufuzzrun(20261028, 24, 32319, 0.001), 1)
+	catch e
+		SeamFail("stzenginegpufuzzrun", e)
+	end
+	Chk("24 generated",                                                 stzenginegpufuzzresult(0), 24)
+	Chk("none refused by both readers, none admitted by one, none compiled, none run", String(stzenginegpufuzzresult(1)) + "," + String(stzenginegpufuzzresult(2)) + "," + String(stzenginegpufuzzresult(3)) + "," + String(stzenginegpufuzzresult(4)), "0,0,0,0")
+	Chk("no first defective case, no element",                          String(stzenginegpufuzzresult(12)) + "," + String(stzenginegpufuzzresult(13)), "-1,-1")
+	Chk("2 cases of each of kinds 0 to 5",                              String(stzenginegpufuzzresult(20)) + "," + String(stzenginegpufuzzresult(21)) + "," + String(stzenginegpufuzzresult(22)) + "," + String(stzenginegpufuzzresult(23)) + "," + String(stzenginegpufuzzresult(24)) + "," + String(stzenginegpufuzzresult(25)), "2,2,2,2,2,2")
+	Chk("2 cases of each of kinds 6 to 11",                             String(stzenginegpufuzzresult(40)) + "," + String(stzenginegpufuzzresult(42)) + "," + String(stzenginegpufuzzresult(44)) + "," + String(stzenginegpufuzzresult(46)) + "," + String(stzenginegpufuzzresult(48)) + "," + String(stzenginegpufuzzresult(50)), "2,2,2,2,2,2")
+	Chk("6 of the 24 descriptions hold a when()",                       stzenginegpufuzzresult(26), 6)
+	Chk("no defect: fuzzfirst and fuzzlog are empty",                   stzenginegpufuzzfirst() + "|" + stzenginegpufuzzlog(), "|")
+	try
+		nSt = stzenginegpufuzzrun(1, 0, 63, 0.001)
+		Chk("fuzzrun of 0 cases = 3, after clearing the slots", String(nSt) + "," + String(stzenginegpufuzzresult(0)) + "," + String(stzenginegpufuzzresult(12)), "3,0,-1")
+	catch e
+		SeamFail("stzenginegpufuzzrun", e)
+	end
+	try
+		Chk("fuzzrun of MUTATE alone (no kind) = 3", stzenginegpufuzzrun(1, 5, 64, 0.001), 3)
+	catch e
+		SeamFail("stzenginegpufuzzrun", e)
+	end
+end
+
+# the input rule: a call the seam refuses names the native; a number @intFromFloat cannot cut is refused where the
+# Zig stops the host; a text where a number is wanted is refused where the Zig bridge reads it as 0
+func SceneH3
+	ChkRefused("fuzzcase(-1, 0, 1) is refused (the Zig stops the host)",          "h", "negseed")
+	ChkRefused("fuzzcase(1, -1, 1) is refused (the Zig stops the host)",          "h", "negindex")
+	ChkRefused("fuzzcase(1, 0, 2^32) is refused (the Zig stops the host)",        "h", "bigmask")
+	ChkRefused("fuzzcase(1.5, 0, 1) is refused: a seed is a whole number",       "h", "fracseed")
+	ChkRefused("fuzzcase(a text, 0, 1) is refused (the Zig reads 0)",             "h", "textseed")
+	ChkRefused("fuzzcase(1, 0) with a missing argument is refused",               "h", "missing")
+	ChkRefused("fuzzresult(2^31) is refused (the Zig stops the host)",            "h", "bigslot")
+	ChkAnswer("fuzzrun(1, 1, 1, 0.001) = 1 with no device",                        "h", "runnodev", "1")
+	ChkAnswer("a refusal leaves the library working: fuzzresult(5) after it",     "h", "after", "0")
+end
+
+# the expected descriptions, one line of each a source line (see the header for their source)
+func HText(nWhich)
+	if nWhich = 0
+		return "in a" + Char(10) +
+			"in b" + Char(10) +
+			"in x" + Char(10) +
+			"scalar s" + Char(10) +
+			"out res" + Char(10) +
+			"body { @res = ((min((@i % 4), (@i % 16)) - s) - ceil(clamp(@b, -1, 2))) }" + Char(10)
+	elseif nWhich = 1
+		return "in a" + Char(10) +
+			"in b" + Char(10) +
+			"scalar s" + Char(10) +
+			"out res" + Char(10) +
+			"guard { @i >= 3 and @i < n and sign(step(3, (@i % 4))) == (n % 8) }" + Char(10) +
+			"body { @res = (floor((s * (n % 8))) / 2) }" + Char(10)
+	elseif nWhich = 2
+		return "in a" + Char(10) +
+			"in b" + Char(10) +
+			"in x" + Char(10) +
+			"out res" + Char(10) +
+			"body { @res = (@b[(@i + 2) % 7] + (inversesqrt(abs(when(@a <= @a, max(@x, (@i % 16)), when(@b[@i * 2] != @a, @x, 1))) + 0.5) - sqrt(abs((step(@x, @x[@i]) * ceil(0.125)))))) }" + Char(10)
+	elseif nWhich = 3
+		return "in a" + Char(10) +
+			"in b" + Char(10) +
+			"out res" + Char(10) +
+			"scalar m" + Char(10) +
+			"body { @res = sum(j, 0, m, @a[@i * m + j] * when(fract(@b) <= @a, fract(0.25), (j % 4))) }" + Char(10)
+	elseif nWhich = 4
+		return "in a" + Char(10) +
+			"out res" + Char(10) +
+			"shared sa 128" + Char(10) +
+			"stage { @sa[255 - @l] = inversesqrt(abs(round(fract(0.5))) + 0.5) }" + Char(10) +
+			"body { @res = (@sa[(@g % 4)] + when(fract(when(@a >= @a, @a, 1.5)) != (n % 8), (@i % 4), step((@a * @a), ((@i % 16) + @sa[@l])))) }" + Char(10)
+	elseif nWhich = 5
+		return "in a" + Char(10) +
+			"in b" + Char(10) +
+			"scalar k" + Char(10) +
+			"scalar w" + Char(10) +
+			"scalar alpha" + Char(10) +
+			"out res" + Char(10) +
+			"width w" + Char(10) +
+			"shared ta 256" + Char(10) +
+			"shared tb 256" + Char(10) +
+			"tiles t { k / 16 }" + Char(10) +
+			"stage { @ta[@ly * 16 + @lx] = abs(@a[@row * k + t * 16 + @lx]) }" + Char(10) +
+			"stage { @tb[@ly * 16 + @lx] = floor(@b[(t * 16 + @ly) * w + @col]) }" + Char(10) +
+			"accumulate { @acc = @acc + sum(j, 0, 16, max(@ta[@ly * 16 + j], @tb[j * 16 + @lx])) }" + Char(10) +
+			"body { @res = @acc * alpha }" + Char(10)
+	elseif nWhich = 6
+		return "in a int" + Char(10) +
+			"scalar s int" + Char(10) +
+			"scalar alpha int" + Char(10) +
+			"out res int" + Char(10) +
+			"guard { @i < n and s != 7 }" + Char(10) +
+			"body { @res = (13 % (((n - @i) + 2147483647) - (-@a))) }" + Char(10)
+	elseif nWhich = 7
+		return "in a" + Char(10) +
+			"in b" + Char(10) +
+			"in x" + Char(10) +
+			"out res" + Char(10) +
+			"body { @res = dot(mix(vec2(@b, @b), vec4(1.5, (@i % 4), (@i % 16), @x).zx, 0.25), (vec4(@x, 0, @b, 1).zx + vec2(@a, max((@i % 4), @b)))) + round(0) }" + Char(10)
+	elseif nWhich = 8
+		return "in a" + Char(10) +
+			"in b vec3" + Char(10) +
+			"out res" + Char(10) +
+			"body { @res = ((-(-@b.yx))).y }" + Char(10)
+	elseif nWhich = 9
+		return "in a int" + Char(10) +
+			"out res atomic 15" + Char(10) +
+			"guard { @i < n and (@i - 100) != @a }" + Char(10) +
+			"body { @res[@i % 15] min= sum(k, 0, 3, @a[@i + k]) }" + Char(10)
+	elseif nWhich = 10
+		return "in a" + Char(10) +
+			"in b int" + Char(10) +
+			"out res" + Char(10) +
+			"body { @res = iterate(k, 0, int(abs(@a) * 4), s, vec2(@a, @a * 0.5), s + vec2(1, 2)).x }" + Char(10)
+	elseif nWhich = 11
+		return "in a" + Char(10) +
+			"scalar w" + Char(10) +
+			"scalar d" + Char(10) +
+			"scalar p" + Char(10) +
+			"out res" + Char(10) +
+			"width 48" + Char(10) +
+			"depth d" + Char(10) +
+			"body { @res = sum(j, 0, d, @a[j * p + @row * w + @col] * (j + 1)) }" + Char(10)
+	elseif nWhich = 12
+		return "in a" + Char(10) +
+			"in b" + Char(10) +
+			"scalar s" + Char(10) +
+			"out res" + Char(10) +
+			"body { @res = (mix((n % 8), 1, 0.25) * tan(clamp(@b, -1.2, 1.2))) }" + Char(10)
+	elseif nWhich = 13
+		return "in a" + Char(10) +
+			"in b" + Char(10) +
+			"out res" + Char(10) +
+			"scalar m" + Char(10) +
+			"body { @res = sum(j, 0, m, @a[@i * m + j] * @a) }" + Char(10)
+	elseif nWhich = 14
+		return "in a" + Char(10) +
+			"in b" + Char(10) +
+			"scalar s" + Char(10) +
+			"out res" + Char(10) +
+			"body { @res = sum(j, 0, 5, @a[@i * 5 + j] * mix((@b * s), (j % 4), 0.5)) + @a }" + Char(10)
+	end
+	return "no description " + String(nWhich)
+end

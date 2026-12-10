@@ -1,0 +1,62 @@
+# neural_refusal_c.haro -- one child case of part C of the neural guard (scene C8, the input rule), run as a child
+# process
+#
+# FROZEN with neural_guard.haro once part C's cases are written (stzlib-rust batch 6). It loads the library
+# STZ_NEURAL_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# No case loads a model.
+#
+#   haro neural_refusal_c.haro <case>
+
+LoadLib(SysGet("STZ_NEURAL_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "tokenizenumber"
+		xA = stzengineneuraltokenize(42)
+	elseif tCase = "tokenatfraction"
+		xA = stzengineneuraltokenat(1.5)
+	elseif tCase = "tokenattext"
+		xA = stzengineneuraltokenat("1")
+	elseif tCase = "tokenvaluemissing"
+		xA = stzengineneuraltokenvalue(0)
+	elseif tCase = "embedatbig"
+		xA = stzengineneuralembedat(2147483648)
+	elseif tCase = "nertextnegative"
+		xA = stzengineneuralnertext(-1)
+	elseif tCase = "nertypenegative"
+		xA = stzengineneuralnertype(-1)
+	elseif tCase = "keyfraction"
+		xA = stzengineneuralmodelkey(1.5)
+	elseif tCase = "loadnumber"
+		xA = stzengineneuralmodelload(42)
+	elseif tCase = "rerankmissing"
+		xA = stzengineneuralrerank("a")
+	elseif tCase = "freeextra"
+		xA = stzengineneuralmodelfree(1)
+	elseif tCase = "nembdextra"
+		xA = stzengineneuralmodelnembd(1)
+	elseif tCase = "nertextpast"
+		xA = stzengineneuralnertext(5)
+	elseif tCase = "embedempty"
+		xA = stzengineneuralembed("")
+	elseif tCase = "after"
+		try
+			stzengineneuralnertext(-1)
+		catch eInner
+			xA = 0
+		end
+		xA = stzengineneuralmodelloaded()
+	else
+		Raise("neural_refusal_c: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

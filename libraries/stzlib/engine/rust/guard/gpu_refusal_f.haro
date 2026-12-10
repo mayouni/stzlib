@@ -1,0 +1,53 @@
+# gpu_refusal_f.haro -- one child case of part F of the gpu guard, run as a child process
+#
+# FROZEN with gpu_guard.haro once part F's cases are written (stzlib-rust batch 6, 2026-12-03). It loads the library
+# STZ_GPU_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code. No
+# case opens a device.
+#
+#   haro gpu_refusal_f.haro <case>
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "negscan"
+		xA = stzenginegpuscandispatches(-1)
+	elseif tCase = "negconvolve"
+		xA = stzenginegpuconvolvesize(-1, 2)
+	elseif tCase = "negcompact"
+		xA = stzenginegpuopcompact(1, 2, 3, -4)
+	elseif tCase = "negsort"
+		xA = stzenginegpuopsort(1, 2, -4, 0)
+	elseif tCase = "negsegscan"
+		xA = stzenginegpuopsegscan(1, 2, 3, -4, 0)
+	elseif tCase = "negspmv"
+		xA = stzenginegpuopspmv(1, 2, 3, 4, 5, -2, 2, 1)
+	elseif tCase = "negbinned"
+		xA = stzenginegpuopspmvbinned(1, 2, 3, 4, 5, 6, -2, 2, 0, 4)
+	elseif tCase = "textid"
+		xA = stzenginegpuopscan("1", 2, 4, 0)
+	elseif tCase = "missing"
+		xA = stzenginegpuopsort(1, 2, 4)
+	elseif tCase = "extra"
+		xA = stzenginegpuscandispatches(1, 2)
+	elseif tCase = "after"
+		try
+			xA = stzenginegpuscandispatches(-1)
+		catch e
+			xA = 0
+		end
+		xA = stzenginegpuconvolvesize(3, 2)
+	else
+		Raise("gpu_refusal_f: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

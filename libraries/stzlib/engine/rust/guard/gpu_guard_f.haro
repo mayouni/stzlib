@@ -1,0 +1,244 @@
+# gpu_guard_f.haro -- part F of the gpu guard (GPU-SPLIT-01): scan, compact, sort, segmented scan, FFT, SpMV; loaded by
+# gpu_guard.haro, which holds the scaffolding (Scene, DeviceScene, Chk, SeamFail, ListText, ChkRefused, ChkAnswer)
+#
+# WHAT THIS IS. Part F's 23 names -- six that need no device (the dispatch counts of the scan, the compaction, the sort
+# and the segmented scan, the FFT's transform size, the SpMV variant auto picks) and seventeen that do (the ops and
+# their three releases) -- compared with values read from engine/src/gpu_scan.zig, gpu_compact.zig, gpu_sort.zig,
+# gpu_segscan.zig, gpu_fft.zig, gpu_spmv.zig and ring_bridge_gpu.zig at stzlib 9f08c4dec and worked out by hand.
+# Scenes F0 to F2 run in this process with NO device: there every op answers what it answers before the device is
+# asked (a refusal of its arguments) or FALLBACK, counted in counter(3); scene F3 is the input rule, in child cases
+# (gpu_refusal_f.haro); scene F4 is the device scene, one child process under the GPU lease (gpu_device_f.haro),
+# which checks every kernel's answer against the answer worked out on the CPU.
+#
+# UNITS, as the six files and the bridge count them:
+#   n, na, nb, nrows, nnz, k, nlong              counts of f32s (4 bytes each), never bytes; a count is cut toward
+#                                                zero, and refused where the Zig's @intFromFloat stops the host
+#                                                (negative, NaN, past the type)
+#   ids (in, out, mask, keys, vals, rowptr, ...)  gpu.zig's buffer ids; 0 is "no buffer"
+#   opscan(in, out, n, mode)                     mode 0 inclusive (out[i] = in[0] + ... + in[i]), 1 exclusive
+#   opcompact(in, mask, out, n)                  keeps in[i] where mask[i] is not 0; answers [status, kept count]
+#   opcompactwhere(in, out, n, cmp, threshold)   keeps in[i] where in[i] cmp threshold: 0 gt, 1 ge, 2 lt, 3 le,
+#                                                4 eq, 5 ne; the threshold the nearest f32; [status, kept count]
+#   opsort, opsortpairs, opargsort (..., n, desc)  desc 0 ascending, anything else descending; stable; argsort's
+#                                                indices count from 0, as f32
+#   opsegscan, opsegreduce (in, flags, out, n, op) a nonzero flag starts a segment (element 0 always does); op 0
+#                                                sum, 1 max, 2 min; segreduce answers [status, segment count]
+#   opspmv(rowptr, cols, vals, x, y, nrows, nnz, variant)  CSR: rowptr nrows + 1 offsets, cols counted from 0;
+#                                                variant 0 auto, 1 scalar, 2 a workgroup a row, 3 lanes
+#   opspmvlanes(..., t), opspmvbinned(..., list, nrows, nnz, nlong, t)  t lanes a row: 2, 4, 8, 16 or 32
+#   spmvplan(rowptr, list, nrows, nnz)           [status, rows of 1,024 entries or more, lanes for the others]
+#   opspmm(..., k)                               X a dense matrix of k columns, row-major; y nrows x k
+#   opconvolvereal(a, na, b, nb, out)            out[0 .. na + nb - 1) = the linear convolution
+#   convolvesize(na, nb)                         the power of two at or above na + nb - 1, at least 2; 0 for a 0
+#   scan/compact/sort/segscandispatches(n)       dispatches of one op over n elements; 0 for n = 0
+#   spmvvariantfor(nrows, nnz)                   by the mean row length nnz / nrows: 1 below 4, 3 from 4, 2 from 1,024
+#   compactrelease, sortrelease, segscanrelease  give the kept scratch back; answer 0
+#   statuses                                     0 OK, 1 FALLBACK (no device), 2 STALE, 3 BAD_ARG, 4 TOO_LARGE,
+#                                                5 GPU_ERROR
+#   counter(i)                                   part A's: 0 dispatches, 3 refusals for want of a device
+#
+# THE LAW. Frozen with gpu_guard.haro once part F's scenes are written (stzlib-rust batch 6, 2026-12-03), before either
+# library ran under them; never edited to pass.
+#
+# ASSERTION COUNT: 182 -- F0 23, F1 35, F2 33, F3 11 (children in gpu_refusal_f.haro), F4 80 (the device scene,
+# gpu_device_f.haro, one child process).
+
+func PartFCount
+	return 182
+end
+
+func PartF
+	Scene("F0. the seam: each of part F's 23 names answers a call, with no device", "f", 0)
+	Scene("F1. the counts that need no device: dispatches, the transform size, the SpMV variant", "f", 1)
+	Scene("F2. with no device: what each op refuses before the device is asked, and the fallbacks it counts", "f", 2)
+	Scene("F3. the input rule", "f", 3)
+	DeviceScene("F4. a device, tiny sizes: scan, compaction, sort, segmented scan, SpMV, FFT, against the CPU", "f", 80)
+end
+
+func SceneF(nWhich)
+	if nWhich = 0
+		SceneF0()
+	elseif nWhich = 1
+		SceneF1()
+	elseif nWhich = 2
+		SceneF2()
+	else
+		SceneF3()
+	end
+end
+
+# ---- F0: the seam (23) ----------------------------------------------------------------------------------------------------
+
+func SceneF0
+	vSeam = [
+		["stzenginegpuopconvolvereal: no device, 1", 1], ["stzenginegpuconvolvesize(3, 2) = 4", 4],
+		["stzenginegpuopscan: no device, 1", 1], ["stzenginegpuscandispatches(100) = 1", 1],
+		["stzenginegpuopcompact: no device, [1, 0]", "1,0"], ["stzenginegpuopcompactwhere: no device, [1, 0]", "1,0"],
+		["stzenginegpucompactdispatches(100) = 3", 3], ["stzenginegpucompactrelease() = 0", 0],
+		["stzenginegpuopsort: no device, 1", 1], ["stzenginegpuopsortpairs: no device, 1", 1],
+		["stzenginegpuopargsort: no device, 1", 1], ["stzenginegpusortdispatches(100) = 26", 26],
+		["stzenginegpusortrelease() = 0", 0], ["stzenginegpuopsegscan: no device, 1", 1],
+		["stzenginegpuopsegreduce: no device, [1, 0]", "1,0"], ["stzenginegpusegscandispatches(256) = 1", 1],
+		["stzenginegpusegscanrelease() = 0", 0], ["stzenginegpuopspmv: no device, 1", 1],
+		["stzenginegpuopspmvlanes: no device, 1", 1], ["stzenginegpuspmvplan: no device, [1, 0, 0]", "1,0,0"],
+		["stzenginegpuopspmvbinned: no device, 1", 1], ["stzenginegpuopspmm: no device, 1", 1],
+		["stzenginegpuspmvvariantfor(1000, 4000) = 3 lanes", 3]
+	]
+	nSeam = Len(vSeam)
+	for i = 1 to nSeam
+		try
+			Chk(vSeam[i][1], F0Call(i), vSeam[i][2])
+		catch e
+			SeamFail(vSeam[i][1], e)
+		end
+	end
+end
+
+func F0Call(nI)
+	if nI = 1
+		return stzenginegpuopconvolvereal(1, 4, 2, 2, 3)
+	elseif nI = 2
+		return stzenginegpuconvolvesize(3, 2)
+	elseif nI = 3
+		return stzenginegpuopscan(1, 2, 4, 0)
+	elseif nI = 4
+		return stzenginegpuscandispatches(100)
+	elseif nI = 5
+		return ListText(stzenginegpuopcompact(1, 2, 3, 4))
+	elseif nI = 6
+		return ListText(stzenginegpuopcompactwhere(1, 2, 4, 0, 0.5))
+	elseif nI = 7
+		return stzenginegpucompactdispatches(100)
+	elseif nI = 8
+		return stzenginegpucompactrelease()
+	elseif nI = 9
+		return stzenginegpuopsort(1, 2, 4, 0)
+	elseif nI = 10
+		return stzenginegpuopsortpairs(1, 2, 3, 4, 4, 0)
+	elseif nI = 11
+		return stzenginegpuopargsort(1, 2, 4, 0)
+	elseif nI = 12
+		return stzenginegpusortdispatches(100)
+	elseif nI = 13
+		return stzenginegpusortrelease()
+	elseif nI = 14
+		return stzenginegpuopsegscan(1, 2, 3, 4, 0)
+	elseif nI = 15
+		return ListText(stzenginegpuopsegreduce(1, 2, 3, 4, 0))
+	elseif nI = 16
+		return stzenginegpusegscandispatches(256)
+	elseif nI = 17
+		return stzenginegpusegscanrelease()
+	elseif nI = 18
+		return stzenginegpuopspmv(1, 2, 3, 4, 5, 2, 2, 0)
+	elseif nI = 19
+		return stzenginegpuopspmvlanes(1, 2, 3, 4, 5, 2, 2, 4)
+	elseif nI = 20
+		return ListText(stzenginegpuspmvplan(1, 2, 2, 2))
+	elseif nI = 21
+		return stzenginegpuopspmvbinned(1, 2, 3, 4, 5, 6, 2, 2, 0, 4)
+	elseif nI = 22
+		return stzenginegpuopspmm(1, 2, 3, 4, 5, 2, 2, 2)
+	else
+		return stzenginegpuspmvvariantfor(1000, 4000)
+	end
+end
+
+# ---- F1: the counts that need no device (35) ------------------------------------------------------------------------------
+# scan: 2 * levels - 1, a level per 2,048; compaction: 2 more; sort: 2 + 8 * (2 + the scan of a table of 16 per 256);
+# segmented scan: 2 * levels - 1, a level per 256.
+
+func SceneF1
+	Chk("scandispatches(1) = 1",                                 stzenginegpuscandispatches(1), 1)
+	Chk("scandispatches(2048) = 1: one block",                   stzenginegpuscandispatches(2048), 1)
+	Chk("scandispatches(2049) = 3: two levels",                  stzenginegpuscandispatches(2049), 3)
+	Chk("scandispatches(4194304) = 3",                           stzenginegpuscandispatches(4194304), 3)
+	Chk("scandispatches(4194305) = 5: three levels",             stzenginegpuscandispatches(4194305), 5)
+	Chk("scandispatches(16000000) = 5",                          stzenginegpuscandispatches(16000000), 5)
+	Chk("scandispatches(0) = 0",                                 stzenginegpuscandispatches(0), 0)
+	Chk("scandispatches(2049.9) = 3: the count cut toward zero", stzenginegpuscandispatches(2049.9), 3)
+	Chk("compactdispatches(2048) = 3",                           stzenginegpucompactdispatches(2048), 3)
+	Chk("compactdispatches(2049) = 5",                           stzenginegpucompactdispatches(2049), 5)
+	Chk("compactdispatches(0) = 0",                              stzenginegpucompactdispatches(0), 0)
+	Chk("sortdispatches(0) = 0",                                 stzenginegpusortdispatches(0), 0)
+	Chk("sortdispatches(32768) = 26: a table of 2,048",          stzenginegpusortdispatches(32768), 26)
+	Chk("sortdispatches(33024) = 42: a table of 2,064",          stzenginegpusortdispatches(33024), 42)
+	Chk("sortdispatches(16777216) = 42",                         stzenginegpusortdispatches(16777216), 42)
+	Chk("sortdispatches(100.5) = 26",                            stzenginegpusortdispatches(100.5), 26)
+	Chk("segscandispatches(1) = 1",                              stzenginegpusegscandispatches(1), 1)
+	Chk("segscandispatches(257) = 3: two levels of 256",         stzenginegpusegscandispatches(257), 3)
+	Chk("segscandispatches(65536) = 3",                          stzenginegpusegscandispatches(65536), 3)
+	Chk("segscandispatches(65537) = 5",                          stzenginegpusegscandispatches(65537), 5)
+	Chk("segscandispatches(0) = 0",                              stzenginegpusegscandispatches(0), 0)
+	Chk("convolvesize(1, 1) = 2: never below 2",                 stzenginegpuconvolvesize(1, 1), 2)
+	Chk("convolvesize(5, 4) = 8",                                stzenginegpuconvolvesize(5, 4), 8)
+	Chk("convolvesize(0, 5) = 0",                                stzenginegpuconvolvesize(0, 5), 0)
+	Chk("convolvesize(5, 0) = 0",                                stzenginegpuconvolvesize(5, 0), 0)
+	Chk("convolvesize(2880000, 48000) = 4194304",                stzenginegpuconvolvesize(2880000, 48000), 4194304)
+	Chk("convolvesize(48000, 48000) = 131072",                   stzenginegpuconvolvesize(48000, 48000), 131072)
+	Chk("convolvesize(2.9, 2.9) = 4: 2 and 2, 3 samples",        stzenginegpuconvolvesize(2.9, 2.9), 4)
+	Chk("spmvvariantfor(1000, 3000) = 1: mean 3",                stzenginegpuspmvvariantfor(1000, 3000), 1)
+	Chk("spmvvariantfor(1000, 1023000) = 3: mean 1023",          stzenginegpuspmvvariantfor(1000, 1023000), 3)
+	Chk("spmvvariantfor(1000, 1024000) = 2: mean 1024",          stzenginegpuspmvvariantfor(1000, 1024000), 2)
+	Chk("spmvvariantfor(10, 20000) = 2",                         stzenginegpuspmvvariantfor(10, 20000), 2)
+	Chk("spmvvariantfor(0, 0) = 1: no row",                      stzenginegpuspmvvariantfor(0, 0), 1)
+	Chk("spmvvariantfor(2, 8.9) = 3: nnz cut to 8, mean 4",      stzenginegpuspmvvariantfor(2, 8.9), 3)
+	Chk("spmvvariantfor(3, 11) = 1: mean 3",                     stzenginegpuspmvvariantfor(3, 11), 1)
+end
+
+# ---- F2: with no device ---------------------------------------------------------------------------------------------------
+# The ids are numbers no live buffer has; only what an op answers BEFORE it asks for the device can differ from 1.
+
+func SceneF2
+	stzenginegpucountersreset()
+	Chk("opscan(1, 2, 4, 0) = 1 and counter(3) = 1",             String(stzenginegpuopscan(1, 2, 4, 0)) + "," + String(stzenginegpucounter(3)), "1,1")
+	Chk("opscan(1, 2, 0, 7) = 1: the device is asked before n and the mode", stzenginegpuopscan(1, 2, 0, 7), 1)
+	Chk("opconvolvereal(1, 0, 2, 0, 3) = 1: before the lengths", stzenginegpuopconvolvereal(1, 0, 2, 0, 3), 1)
+	Chk("opcompact with no mask (0): [3, 0], before the device", ListText(stzenginegpuopcompact(1, 0, 3, 4)), "3,0")
+	Chk("opcompact with mask = in: [3, 0]",                      ListText(stzenginegpuopcompact(1, 1, 3, 4)), "3,0")
+	Chk("opcompactwhere cmp 6: [3, 0]",                          ListText(stzenginegpuopcompactwhere(1, 2, 4, 6, 0)), "3,0")
+	Chk("opcompactwhere cmp -1: [3, 0]",                         ListText(stzenginegpuopcompactwhere(1, 2, 4, -1, 0)), "3,0")
+	Chk("opcompactwhere cmp 2.5: [3, 0]",                        ListText(stzenginegpuopcompactwhere(1, 2, 4, 2.5, 0)), "3,0")
+	Chk("opsort with no input (0) = 3",                          stzenginegpuopsort(0, 2, 4, 0), 3)
+	Chk("opsort with no output (0) = 3",                         stzenginegpuopsort(1, 0, 4, 0), 3)
+	Chk("opsortpairs with no value output (0) = 3",              stzenginegpuopsortpairs(1, 2, 3, 0, 4, 0), 3)
+	Chk("opargsort with no output (0) = 3",                      stzenginegpuopargsort(1, 0, 4, 0), 3)
+	Chk("opsegscan(1, 2, 3, 0, 0) = 1: the device before n",     stzenginegpuopsegscan(1, 2, 3, 0, 0), 1)
+	Chk("opsegreduce op 7: [1, 0], the device before the op",    ListText(stzenginegpuopsegreduce(1, 2, 3, 4, 7)), "1,0")
+	Chk("opspmv variant 4 = 3",                                  stzenginegpuopspmv(1, 2, 3, 4, 5, 2, 2, 4), 3)
+	Chk("opspmv variant 0.5 = 3",                                stzenginegpuopspmv(1, 2, 3, 4, 5, 2, 2, 0.5), 3)
+	Chk("opspmv variant -1 = 3",                                 stzenginegpuopspmv(1, 2, 3, 4, 5, 2, 2, -1), 3)
+	Chk("opspmvlanes t 3 = 3",                                   stzenginegpuopspmvlanes(1, 2, 3, 4, 5, 2, 2, 3), 3)
+	Chk("opspmvlanes t 64 = 3",                                  stzenginegpuopspmvlanes(1, 2, 3, 4, 5, 2, 2, 64), 3)
+	Chk("opspmvlanes t 1 = 3",                                   stzenginegpuopspmvlanes(1, 2, 3, 4, 5, 2, 2, 1), 3)
+	Chk("opspmvbinned t 3 = 3",                                  stzenginegpuopspmvbinned(1, 2, 3, 4, 5, 6, 2, 2, 0, 3), 3)
+	Chk("opspmvbinned nlong -1 = 3",                             stzenginegpuopspmvbinned(1, 2, 3, 4, 5, 6, 2, 2, -1, 2), 3)
+	Chk("opspmvbinned nlong 0.5 = 3",                            stzenginegpuopspmvbinned(1, 2, 3, 4, 5, 6, 2, 2, 0.5, 2), 3)
+	Chk("opspmvbinned nlong 3 past nrows 2 = 3",                 stzenginegpuopspmvbinned(1, 2, 3, 4, 5, 6, 2, 2, 3, 2), 3)
+	Chk("opspmvbinned nlong 1 with no list (0) = 3",             stzenginegpuopspmvbinned(1, 2, 3, 4, 5, 0, 2, 2, 1, 2), 3)
+	Chk("opspmvbinned nlong 1 with list = rowptr = 3",           stzenginegpuopspmvbinned(1, 2, 3, 4, 5, 1, 2, 2, 1, 2), 3)
+	Chk("opspmvbinned nlong 1 with list = y = 3",                stzenginegpuopspmvbinned(1, 2, 3, 4, 5, 5, 2, 2, 1, 2), 3)
+	Chk("opspmvbinned nlong 1: the list is looked at before the device, no live buffer = 2", stzenginegpuopspmvbinned(1, 2, 3, 4, 5, 6, 2, 2, 1, 2), 2)
+	Chk("opspmm k 0 = 3",                                        stzenginegpuopspmm(1, 2, 3, 4, 5, 2, 2, 0), 3)
+	Chk("opspmm k 1.5 = 3",                                      stzenginegpuopspmm(1, 2, 3, 4, 5, 2, 2, 1.5), 3)
+	Chk("opspmm k -2 = 3",                                       stzenginegpuopspmm(1, 2, 3, 4, 5, 2, 2, -2), 3)
+	Chk("spmvplan(0, 2, 2, 2) = [1, 0, 0]: the device before the ids", ListText(stzenginegpuspmvplan(0, 2, 2, 2)), "1,0,0")
+	Chk("counter(3) = 6: only the calls that reached the device's absence counted it", stzenginegpucounter(3), 6)
+end
+
+# ---- F3: the input rule (11) ----------------------------------------------------------------------------------------------
+# The cases are written in gpu_refusal_f.haro; each is named here by its word. No case opens a device.
+
+func SceneF3
+	ChkRefused("scandispatches(-1): a count with no value of a size", "f", "negscan")
+	ChkRefused("convolvesize(-1, 2): a negative length", "f", "negconvolve")
+	ChkRefused("opcompact(1, 2, 3, -4): n is cut before the device is asked", "f", "negcompact")
+	ChkRefused("opsort(1, 2, -4, 0): n is cut before the device is asked", "f", "negsort")
+	ChkRefused("opsegscan(1, 2, 3, -4, 0): n is cut first", "f", "negsegscan")
+	ChkRefused("opspmv(..., -2, 2, 1): the row count is cut before the device is asked", "f", "negspmv")
+	ChkRefused("opspmvbinned(..., -2, 2, 0, 4): the row count is cut first", "f", "negbinned")
+	ChkRefused("opscan(" + $tQ + "1" + $tQ + ", 2, 4, 0): a text where an id is wanted", "f", "textid")
+	ChkRefused("opsort(1, 2, 4): one argument missing", "f", "missing")
+	ChkRefused("scandispatches(1, 2): one argument too many", "f", "extra")
+	ChkAnswer("after a refusal the library answers the next call: convolvesize(3, 2) = 4", "f", "after", "4")
+end

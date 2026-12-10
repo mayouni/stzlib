@@ -1,0 +1,704 @@
+# neural_guard_h.haro -- part H of the neural guard (NEURAL-SPLIT-01): the VLM and speech; loaded by neural_guard.haro,
+# which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, Q, Lf)
+#
+# The contract as vlm.zig, whisper.zig, neural_gen.zig (lines 1564-1704) and ring_bridge_neural.zig write it at
+# stzlib 9f08c4dec:
+#   * the page grid (vlmgrid, no model): Idefics3's tiling of a w x h page whose long side becomes `longest` (the other
+#     side floor()ed and made even), each side then rounded UP to a multiple of the tile (the short one recomputed from
+#     the new long one), cut into rows x cols tiles; [ rows, cols, canvas w, canvas h, views ], rows = cols = 0 and one
+#     view when nothing passes the tile, else rows x cols + 1 views (the whole page last); [] for a size of 0.
+#   * the projector (an idefics3 mmproj; SmolVLM-256M's: 512 px, patch 16, scale 4, 576 wide) makes 64 rows of 576
+#     floats per view, 147,456 bytes. A view's input is the picture through two PIL Lanczos resizes, then
+#     (v / 255 - mean) / std with the file's mean and std (0.5 and 0.5): a white page's every float is 1.0, a black
+#     page's -1.0. vlmpageviews answers the views' inputs (views x 3 x 512 x 512 f32); vlmembedinput encodes an input
+#     given; a 512 x 512 picture is its own single view, so its views' input encodes to vlmembed's rows exactly.
+#   * the decoder (the model stzengineneuralmodelload loaded): vlmstart reads text, rows, text (1, or 0 when the model
+#     generates nothing, the rows are not whole rows of its width, or there are none); vlmtop(n) the n best next
+#     tokens [ id, logit ], best first, ids distinct; vlmfeed(id) reads one more token (1); vlmdescribe and vlmpage
+#     generate (greedy, at most nMaxNew tokens; vlmstats then gives [ picture ms, words ms, tokens made ]); vlmpage's
+#     nMaxNew -2 answers the views' rows, -1 reads the prompt only ("1"); its texts are joined by char(31), one more
+#     than the views. A loaded decoder of another width than the projector's is refused with its sentence.
+#   * hearing (whisper.cpp's file; Whisper tiny: 80 mels, 384 wide, 51,865 tokens): a 16 kHz mono WAV, 16-bit PCM or
+#     32-bit float, plain or extensible. whisperdump answers the last recording's "mel" (80 x 3000 f32, 960,000
+#     bytes), "encoder" (384 x 1500, 2,304,000 bytes) or "logits" of the first step (51,865 f32, 207,460 bytes), and
+#     "" for any other word. A SILENT recording's mel is -1.5 everywhere: every power is 0, log10 of the floor 1e-10
+#     is -10, which is also the top, so (max(-10, -18) + 4) / 4 = -1.5. whisperlanguage is the code given, or for
+#     "auto" one of Whisper's 99 codes; whisperstats [ mel ms, encoder ms, decoding ms, tokens made ], tokens made at
+#     most the maximum asked. A prompt of "" is no prompt. A recording is read BEFORE the model.run record is
+#     written: one that cannot be read writes none.
+#   * every failure answers "" (or 0, or []) and leaves its sentence in stzengineneuralocrgrapherror().
+#
+# DIFFERENCES FROM THE ZIG COLUMN asserted here: vlmtop answers as many tokens as asked (the Zig keeps 64: a fixed
+# buffer, scene H.3); the arguments are typed (scene H.5: a negative size, a fraction for a count, a text for a number
+# are refused; the Zig converts them, and a negative size or an id past 32 bits stops its host).
+#
+# MODELS (NEURAL-SPLIT-01 ruling 4: only files already on this machine; each loads only with the SHA-256 the
+# SHA256SUMS of its folder records). Three variables name their folders, with no default: a scene whose files are not
+# there prints NOT RUN and its assertions count as not run.
+#   STZ_VISION_MODELS (the image desk's vision folder, as part G):
+#     smolvlm_256m.gguf          175,054,528 bytes  2a31195d3769c0b0fd0a4906201666108834848db768af11de1d2cef7cd35e65
+#                                llama, 576 wide, 49,280 tokens: the decoder
+#     smolvlm_256m_mmproj.gguf   103,769,856 bytes  7e943f7c53f0382a6fc41b6ee0c2def63ba4fded9ab8ed039cc9e2ab905e0edd
+#                                idefics3, 512 px, patch 16, scale 4, 12 layers 768 wide, 576 out: the projector
+#     mobilenetv3_large.gguf      21,929,440 bytes  8212129167ce1196121602d9c9756d81c2182ec722453ea4463a2f4283c9b48f
+#                                a GGUF that is no projector (scene H.2's refusal)
+#   STZ_NEURAL_MODELS (the text models' folder, as parts C and E):
+#     all-MiniLM-L6-v2.Q8_0.gguf  25,008,064 bytes  e5ec722e8c82dc4ffaf965175ca472f5da3f97b695590b5b0780bdbfa29bcaf3
+#                                bert, 384 wide: a decoder of another width (scene H.3)
+#   STZ_SPEECH_MODELS (the folder of the whisper.cpp files, added by this part):
+#     ggml-tiny.bin               77,691,713 bytes  be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21
+#                                Whisper tiny: 80 mels, 4 + 4 layers, 384 wide, 6 heads, 51,865 tokens, 448 positions
+# Nothing is owed. The pictures and the recordings are made here; the recordings are written in a folder of the
+# system's temp folder and removed at the end.
+#
+# REFERENCES, fixed before either library ran: the grid by vlm.zig's gridFor worked in IEEE doubles; the sizes from
+# the model files' own metadata, read with a reader of the GGUF format and one of whisper.cpp's header written apart
+# from both libraries; the floats of a white, a black and a silent input from the arithmetic above.
+#
+# THE LAW. Frozen with neural_guard.haro once part H's scenes are written (stzlib-rust batch 6, 2026-12-03), before
+# any library runs under them; never edited to pass.
+#
+# ASSERTION COUNT: 127 -- 16 for the seam, 14 for the page grid, 21 for the projector, 25 for the decoder, 25 for
+# hearing, 26 for the input rule.
+
+func PartHCount
+	return 127
+end
+
+func PartH
+	HMakeWork()
+	Scene("H.0 the seam: each of the 16 names answers", "h", 0)
+	Scene("H.1 the page grid", "h", 1)
+	Scene("H.2 the projector: a page's views and a picture's rows", "h", 2)
+	Scene("H.3 the decoder reads the picture", "h", 3)
+	Scene("H.4 hearing", "h", 4)
+	Scene("H.5 the input rule, and no stop of the host", "h", 5)
+	HRemoveWork()
+end
+
+func SceneH(nWhich)
+	if nWhich = 0
+		SceneHSeam()
+	elseif nWhich = 1
+		SceneHGrid()
+	elseif nWhich = 2
+		SceneHProjector()
+	elseif nWhich = 3
+		SceneHDecoder()
+	elseif nWhich = 4
+		SceneHHearing()
+	else
+		SceneHInput()
+	end
+end
+
+# ---- the helpers of part H ------------------------------------------------------------------------------------------------
+
+# a file of the folder a variable names, or "" when the variable is not set
+func HFile(tVar, tName)
+	tDir = SysGet(tVar)
+	if tDir = ""
+		return ""
+	end
+	return tDir + "/" + tName
+end
+
+func HVis(tName)
+	return HFile("STZ_VISION_MODELS", tName)
+end
+
+# "yes" when every file of the list is there, else what is missing
+func HHave(vFiles)
+	nN = Len(vFiles)
+	for k = 1 to nN
+		if vFiles[k] = ""
+			return "a variable is not set"
+		end
+		if not FExists(vFiles[k])
+			return "no file " + vFiles[k]
+		end
+	end
+	return "yes"
+end
+
+func HNotRun(nCount, tWhy)
+	? "  NOT RUN: " + tWhy + " (" + String(nCount) + " assertions not run)"
+end
+
+# the part's folder under the system's temp folder (a fresh temp folder for each run, as the desk runs a guard)
+func HWork
+	tTemp = SysGet("TEMP")
+	if tTemp = ""
+		tTemp = SysGet("TMPDIR")
+	end
+	if tTemp = ""
+		tTemp = "/tmp"
+	end
+	return tTemp + "/stzneural_h"
+end
+
+func HPath(tName)
+	return HWork() + "/" + tName
+end
+
+func HFiles
+	return ["silence16.wav", "silence32.wav", "silencex.wav", "hz44.wav", "stereo.wav", "junk.wav", "nosum.bin", "nosum.gguf"]
+end
+
+func HMakeWork
+	if not DirExists(HWork())
+		MakeDir(HWork())
+	end
+	HRemoveWork()
+end
+
+func HRemoveWork
+	vF = HFiles()
+	nN = Len(vF)
+	for k = 1 to nN
+		if FExists(HPath(vF[k]))
+			Remove(HPath(vF[k]))
+		end
+	end
+end
+
+func HKind(xV)
+	if IsList(xV)
+		return "list"
+	end
+	if IsString(xV)
+		return "text"
+	end
+	if IsNumber(xV)
+		return "number"
+	end
+	return "other"
+end
+
+func HLen(xV)
+	if IsList(xV) or IsString(xV)
+		return Len(xV)
+	end
+	return -1
+end
+
+# a list's items joined by spaces, or what it is
+func HJoin(xV)
+	if not IsList(xV)
+		return HKind(xV) + ": " + String(xV)
+	end
+	tOut = ""
+	nN = Len(xV)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + " "
+		end
+		tOut = tOut + String(xV[k])
+	end
+	return tOut
+end
+
+func HHex(tBytes)
+	tDigits = "0123456789abcdef"
+	tOut = ""
+	nN = Len(tBytes)
+	for i = 1 to nN
+		nB = Ascii(tBytes[i])
+		tOut = tOut + tDigits[Floor(nB / 16) + 1] + tDigits[(nB % 16) + 1]
+	end
+	return tOut
+end
+
+# the floats at the places of vIdx (from 0) of a little-endian f32 buffer, each in hex, joined by spaces
+func HFloatsAt(tBytes, vIdx)
+	if not IsString(tBytes)
+		return HKind(tBytes)
+	end
+	tOut = ""
+	nN = Len(vIdx)
+	for k = 1 to nN
+		nAt = vIdx[k] * 4
+		if k > 1
+			tOut = tOut + " "
+		end
+		if Len(tBytes) < nAt + 4
+			tOut = tOut + "short"
+		else
+			tOut = tOut + HHex(tBytes[nAt + 1] + tBytes[nAt + 2] + tBytes[nAt + 3] + tBytes[nAt + 4])
+		end
+	end
+	return tOut
+end
+
+# the same text nCount times, joined by spaces
+func HRepeat(tText, nCount)
+	tOut = tText
+	for k = 2 to nCount
+		tOut = tOut + " " + tText
+	end
+	return tOut
+end
+
+# a whole number from 0 as nBytes little-endian bytes
+func HLE(nValue, nBytes)
+	tOut = ""
+	nV = nValue
+	for k = 1 to nBytes
+		tOut = tOut + Char(nV % 256)
+		nV = Floor(nV / 256)
+	end
+	return tOut
+end
+
+# a WAV of nSamples silent samples: format 1 (PCM) or 3 (IEEE float) of nBits, nChannels, nRate
+func HWav(nFormat, nBits, nChannels, nRate, nSamples)
+	nBlock = Floor(nChannels * nBits / 8)
+	nData = nSamples * nBlock
+	tFmt = HLE(nFormat, 2) + HLE(nChannels, 2) + HLE(nRate, 4) + HLE(nRate * nBlock, 4) + HLE(nBlock, 2) + HLE(nBits, 2)
+	return "RIFF" + HLE(36 + nData, 4) + "WAVE" + "fmt " + HLE(16, 4) + tFmt + "data" + HLE(nData, 4) + Copy(Char(0), nData)
+end
+
+# a WAV_FORMAT_EXTENSIBLE WAV of nSamples silent 16-bit samples, mono, 16 kHz: its sub-format GUID begins 01 00 (PCM)
+func HWavExtensible(nSamples)
+	nData = nSamples * 2
+	tGuid = Char(1) + Char(0) + Char(0) + Char(0) + Char(0) + Char(0) + Char(16) + Char(0) + Char(128) + Char(0) + Char(0) + Char(170) + Char(0) + Char(56) + Char(155) + Char(113)
+	tFmt = HLE(65534, 2) + HLE(1, 2) + HLE(16000, 4) + HLE(32000, 4) + HLE(2, 2) + HLE(16, 2) + HLE(22, 2) + HLE(16, 2) + HLE(4, 4) + tGuid
+	return "RIFF" + HLE(4 + 48 + 8 + nData, 4) + "WAVE" + "fmt " + HLE(40, 4) + tFmt + "data" + HLE(nData, 4) + Copy(Char(0), nData)
+end
+
+# a picture of nW x nH pixels of 3 bytes, every byte nV
+func HFlat(nW, nH, nV)
+	return Copy(Copy(Char(nV), nW * 3), nH)
+end
+
+# the gray (i*7 + j*13 + nSeed) % 256 at column i, row j, in pixels of nC bytes (1: once; 3: three times)
+func HGray(nW, nH, nC, nSeed)
+	tOut = ""
+	for j = 0 to nH - 1
+		for i = 0 to nW - 1
+			tG = Char((i * 7 + j * 13 + nSeed) % 256)
+			if nC = 1
+				tOut = tOut + tG
+			else
+				tOut = tOut + tG + tG + tG
+			end
+		end
+	end
+	return tOut
+end
+
+# runs asked (stzengineneuralrunrecords()[1], part A0's count)
+func HRuns
+	return stzengineneuralrunrecords()[1]
+end
+
+func HErr
+	return stzengineneuralocrgrapherror()
+end
+
+# "yes" when vlmtop's rows are [ id 0..nVocab-1, logit ], best first, ids distinct
+func HTopRows(vT, nVocab)
+	if not IsList(vT)
+		return HKind(vT)
+	end
+	nN = Len(vT)
+	for k = 1 to nN
+		vR = vT[k]
+		if not IsList(vR)
+			return "row " + String(k) + " is no list"
+		end
+		if Len(vR) != 2
+			return "row " + String(k) + " has " + String(Len(vR)) + " items"
+		end
+		if vR[1] < 0 or vR[1] >= nVocab
+			return "row " + String(k) + " has the id " + String(vR[1])
+		end
+		if k > 1
+			if Float(vR[2]) > Float(vT[k - 1][2])
+				return "row " + String(k) + " is above the one before"
+			end
+		end
+		for j = 1 to k - 1
+			if vT[j][1] = vR[1]
+				return "row " + String(k) + " repeats the id " + String(vR[1])
+			end
+		end
+	end
+	return "yes"
+end
+
+# the pieces of a text between the separator (one byte); Haro has no builtin that splits on a given separator
+func HSplit(tText, tSep)
+	vOut = []
+	tCur = ""
+	nN = Len(tText)
+	for k = 1 to nN
+		if tText[k] = tSep
+			vOut + tCur
+			tCur = ""
+		else
+			tCur = tCur + tText[k]
+		end
+	end
+	vOut + tCur
+	return vOut
+end
+
+# "yes" when the text is an item of the list, else the text
+func HIn(vList, xV)
+	if not IsString(xV)
+		return HKind(xV)
+	end
+	nN = Len(vList)
+	for k = 1 to nN
+		if vList[k] = xV
+			return "yes"
+		end
+	end
+	return xV
+end
+
+# Whisper's 99 language codes, in the order of their tokens
+func HLanguages
+	return HSplit("en|zh|de|es|ru|ko|fr|ja|pt|tr|pl|ca|nl|ar|sv|it|id|hi|fi|vi|he|uk|el|ms|cs|ro|da|hu|ta|no|th|ur|hr|bg|lt|la|mi|ml|cy|sk|te|fa|lv|bn|sr|az|sl|kn|et|mk|br|eu|is|hy|ne|mn|bs|kk|sq|sw|gl|mr|pa|si|km|sn|yo|so|af|oc|ka|be|tg|sd|gu|am|yi|lo|uz|fo|ht|ps|tk|nn|mt|sa|lb|my|bo|tl|mg|as|tt|haw|ln|ha|ba|jw|su", "|")
+end
+
+# ---- scene H.0: the seam (16) ---------------------------------------------------------------------------------------------
+# Each name in its own try, and none needs a model: a name that needs one is handed a file that is not there and
+# answers its failure value.
+
+func SceneHSeam
+	tNo = HPath("absent_model.gguf")
+	xA = "raised"
+	try
+		xA = HJoin(stzengineneuralvlmgrid(1240, 1754, 2048, 512))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("vlmgrid(1240, 1754, 2048, 512): an A4 page at 150 dpi is 4 x 3 tiles and 13 views", xA, "4 3 1536 2048 13")
+	xA = "raised"
+	try
+		xA = HKind(stzengineneuralvlmlastms())
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("vlmlastms answers a number", xA, "number")
+	xA = "raised"
+	try
+		xA = HLen(stzengineneuralvlmstats())
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("vlmstats answers three numbers", xA, 3)
+	xA = "raised"
+	try
+		xA = HKind(stzengineneuralwhisperlanguage())
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("whisperlanguage answers a text", xA, "text")
+	xA = "raised"
+	try
+		xA = HLen(stzengineneuralwhisperstats())
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("whisperstats answers four numbers", xA, 4)
+	xA = "raised"
+	try
+		xA = HLen(stzengineneuralwhisperdump("nothing"))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("whisperdump of a word it does not know: empty", xA, 0)
+	xA = "raised"
+	try
+		xA = HLen(stzengineneuralvlmtop(0))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("vlmtop(0): no row", xA, 0)
+	xA = "raised"
+	try
+		xA = HKind(stzengineneuralvlmfeed(0))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("vlmfeed answers a number", xA, "number")
+	xA = "raised"
+	try
+		xA = HLen(stzengineneuralvlmembed(tNo, "abc", 1, 1, 3, 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("vlmembed of a projector that is not there: empty", xA, 0)
+	xA = "raised"
+	try
+		xA = HLen(stzengineneuralvlmembedinput(tNo, "abcd", 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("vlmembedinput of a projector that is not there: empty", xA, 0)
+	xA = "raised"
+	try
+		xA = HKind(stzengineneuralvlmstart("a", "", "b", 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("vlmstart answers a number", xA, "number")
+	xA = "raised"
+	try
+		xA = HLen(stzengineneuralvlmdescribe(tNo, "abc", 1, 1, 3, "a", "b", 3, 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("vlmdescribe of a projector that is not there: empty", xA, 0)
+	xA = "raised"
+	try
+		xA = HLen(stzengineneuralwhispertranscribe(tNo, HPath("absent.wav"), "en", 8, 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("whispertranscribe of a recording that is not there: empty", xA, 0)
+	xA = "raised"
+	try
+		xA = HLen(stzengineneuralwhispertranscribeprompted(tNo, HPath("absent.wav"), "en", "a prompt", 8, 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("whispertranscribeprompted of a recording that is not there: empty", xA, 0)
+	xA = "raised"
+	try
+		xA = HLen(stzengineneuralvlmpageviews(tNo, "abc", 1, 1, 3, 512))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("vlmpageviews of a projector that is not there: empty", xA, 0)
+	xA = "raised"
+	try
+		xA = HLen(stzengineneuralvlmpage(tNo, "abc", 1, 1, 3, 512, "a" + Char(31) + "b", 3, 4))
+	catch e
+		xA = "raised: " + e
+	end
+	Chk("vlmpage of a projector that is not there: empty", xA, 0)
+end
+
+# ---- scene H.1: the page grid (14) ------------------------------------------------------------------------------------------
+# vlm.zig's gridFor in IEEE doubles: [ rows, cols, canvas w, canvas h, views ]. The first resize keeps the aspect with the
+# other side floor()ed and made even: 1240 x 1754 to 2048 long is 1448 x 2048, then 1536 x 2048 in tiles of 512.
+
+func SceneHGrid
+	Chk("1754 x 1240, 2048, 512: 3 x 4 tiles", HJoin(stzengineneuralvlmgrid(1754, 1240, 2048, 512)), "3 4 2048 1536 13")
+	Chk("512 x 512, 512, 512: one view", HJoin(stzengineneuralvlmgrid(512, 512, 512, 512)), "0 0 512 512 1")
+	Chk("300 x 200, 512, 512: one view (512 x 342 first)", HJoin(stzengineneuralvlmgrid(300, 200, 512, 512)), "0 0 512 512 1")
+	Chk("1000 x 1000, 2048, 512: 4 x 4 tiles", HJoin(stzengineneuralvlmgrid(1000, 1000, 2048, 512)), "4 4 2048 2048 17")
+	Chk("640 x 480, 1024, 512: 2 x 2 tiles", HJoin(stzengineneuralvlmgrid(640, 480, 1024, 512)), "2 2 1024 1024 5")
+	Chk("100 x 1000, 2048, 512: 4 x 1 (204 x 2048 first)", HJoin(stzengineneuralvlmgrid(100, 1000, 2048, 512)), "4 1 512 2048 5")
+	Chk("513 x 512, 512, 512: one view (511 made even is 512)", HJoin(stzengineneuralvlmgrid(513, 512, 512, 512)), "0 0 512 512 1")
+	Chk("1024 x 512, 1024, 512: 1 x 2 tiles", HJoin(stzengineneuralvlmgrid(1024, 512, 1024, 512)), "1 2 1024 512 3")
+	Chk("2 x 3, 4, 5: one view of 5 x 5", HJoin(stzengineneuralvlmgrid(2, 3, 4, 5)), "0 0 5 5 1")
+	Chk("1 x 1, 2048, 512: a pixel becomes 4 x 4 tiles", HJoin(stzengineneuralvlmgrid(1, 1, 2048, 512)), "4 4 2048 2048 17")
+	Chk("4000 x 10, 2048, 512: 1 x 4 (2048 x 6 first)", HJoin(stzengineneuralvlmgrid(4000, 10, 2048, 512)), "1 4 2048 512 5")
+	Chk("a width of 0: []", HLen(stzengineneuralvlmgrid(0, 5, 512, 512)), 0)
+	Chk("a longest of 0: []", HLen(stzengineneuralvlmgrid(5, 5, 0, 512)), 0)
+	Chk("a tile of 0: []", HLen(stzengineneuralvlmgrid(5, 5, 512, 0)), 0)
+end
+
+# ---- scene H.2: the projector (21) -----------------------------------------------------------------------------------------------
+# A white 1024 x 512 page with longest 1024 is 1 x 2 tiles and the whole page: 3 views of 3 x 512 x 512 floats,
+# 9,437,184 bytes, every float 1.0 (0000803f); a black 512 x 512 page one view of -1.0 (000080bf).
+
+func SceneHProjector
+	tProj = HVis("smolvlm_256m_mmproj.gguf")
+	tOther = HVis("mobilenetv3_large.gguf")
+	tHave = HHave([tProj, tOther])
+	if tHave != "yes"
+		HNotRun(21, "STZ_VISION_MODELS: " + tHave)
+		return
+	end
+	tWhite = HFlat(1024, 512, 255)
+	tV = stzengineneuralvlmpageviews(tProj, tWhite, 1024, 512, 3, 1024)
+	Chk("the views of a white 1024 x 512 page, longest 1024: 3 x 3 x 512 x 512 floats", HLen(tV), 9437184)
+	Chk("  every float 1.0, at each view's first and last, and between", HFloatsAt(tV, [0, 393216, 786431, 786432, 1572863, 1572864, 2359295]), HRepeat("0000803f", 7))
+	tB = stzengineneuralvlmpageviews(tProj, HFlat(512, 512, 0), 512, 512, 3, 512)
+	Chk("a black 512 x 512 page, longest 512: one view", HLen(tB), 3145728)
+	Chk("  every float -1.0", HFloatsAt(tB, [0, 262144, 786431]), HRepeat("000080bf", 3))
+	tW512 = HFlat(512, 512, 255)
+	nR = HRuns()
+	tRows = stzengineneuralvlmembed(tProj, tW512, 512, 512, 3, 4)
+	Chk("vlmembed writes one record", HRuns() - nR, 1)
+	Chk("the rows of a white 512 x 512 picture: 64 x 576 floats", HLen(tRows), 147456)
+	Chk("  vlmlastms: the picture took time", Float(stzengineneuralvlmlastms()) > 0.0f, true)
+	nR = HRuns()
+	tIn = stzengineneuralvlmpageviews(tProj, tW512, 512, 512, 3, 512)
+	Chk("vlmpageviews writes none", HRuns() - nR, 0)
+	nR = HRuns()
+	Chk("its single view encodes to vlmembed's rows exactly", stzengineneuralvlmembedinput(tProj, tIn, 4) = tRows, true)
+	Chk("vlmembedinput writes one record", HRuns() - nR, 1)
+	nR = HRuns()
+	stzengineneuralvlmgrid(512, 512, 512, 512)
+	Chk("vlmgrid writes none", HRuns() - nR, 0)
+	Chk("a gray picture of 1 byte a pixel makes the rows of its 3-byte copy", stzengineneuralvlmembed(tProj, HGray(48, 32, 1, 5), 48, 32, 1, 4) = stzengineneuralvlmembed(tProj, HGray(48, 32, 3, 5), 48, 32, 3, 4), true)
+	Chk("an input of 10 bytes: no rows", HLen(stzengineneuralvlmembedinput(tProj, "0123456789", 4)), 0)
+	Chk("  the sentence", HErr(), "vlm: the input is 10 bytes, not 3 x 512 x 512 floats")
+	Chk("3 bytes said to be 2 x 2 x 3: no rows", HLen(stzengineneuralvlmembed(tProj, "abc", 2, 2, 3, 4)), 0)
+	Chk("  the sentence", HErr(), "vlm: the pixels are not 2 x 2 x 3")
+	Chk("a page with longest 0: no views", HLen(stzengineneuralvlmpageviews(tProj, "abc", 1, 1, 3, 0)), 0)
+	Chk("a GGUF that is no projector: no rows", HLen(stzengineneuralvlmembed(tOther, tW512, 512, 512, 3, 4)), 0)
+	Chk("  the sentence", HErr(), "vlm: the projector type is '', and only idefics3 (SmolVLM, Granite-Docling) is built")
+	tNoSum = HPath("nosum.gguf")
+	Write(tNoSum, "GGUF and nothing else")
+	Chk("a projector with no recorded digest: no rows", HLen(stzengineneuralvlmembed(tNoSum, tW512, 512, 512, 3, 4)), 0)
+	Chk("  the sentence", HErr(), "vlm: the projector " + tNoSum + " was refused before parsing (no recorded sha256: no SHA256SUMS line beside it)")
+end
+
+# ---- scene H.3: the decoder reads the picture (25) ---------------------------------------------------------------------------------
+# SmolVLM-256M's decoder (49,280 tokens, 576 wide) loaded by part C's stzengineneuralmodelload; the rows are a white
+# 512 x 512 picture's, so a white 1024 x 512 page's three views are those rows three times.
+
+func SceneHDecoder
+	tProj = HVis("smolvlm_256m_mmproj.gguf")
+	tDec = HVis("smolvlm_256m.gguf")
+	tBert = HFile("STZ_NEURAL_MODELS", "all-MiniLM-L6-v2.Q8_0.gguf")
+	tHave = HHave([tProj, tDec, tBert])
+	if tHave != "yes"
+		HNotRun(25, tHave)
+		return
+	end
+	tBefore = "<|im_start|>User:"
+	tAfter = " What is in this picture?<end_of_utterance>" + Lf() + "Assistant:"
+	tW512 = HFlat(512, 512, 255)
+	tRows = stzengineneuralvlmembed(tProj, tW512, 512, 512, 3, 4)
+	Chk("part C loads the decoder", stzengineneuralmodelload(tDec), 1)
+	nR = HRuns()
+	Chk("vlmstart reads text, rows, text: 1", stzengineneuralvlmstart(tBefore, tRows, tAfter, 4), 1)
+	Chk("  and writes one record", HRuns() - nR, 1)
+	vTop = stzengineneuralvlmtop(5)
+	Chk("vlmtop(5): five rows", HLen(vTop), 5)
+	Chk("  [ id of the 49,280, logit ], best first, the ids distinct", HTopRows(vTop, 49280), "yes")
+	vMany = stzengineneuralvlmtop(100)
+	Chk("vlmtop(100): a hundred rows (the Zig's keeps 64)", HLen(vMany), 100)
+	Chk("  the same rule", HTopRows(vMany, 49280), "yes")
+	Chk("vlmfeed of the best token: 1", stzengineneuralvlmfeed(vTop[1][1]), 1)
+	Chk("  vlmtop(3) after it: three rows, the same rule", HTopRows(stzengineneuralvlmtop(3), 49280) + " " + String(HLen(stzengineneuralvlmtop(3))), "yes 3")
+	Chk("vlmstart with 10 bytes of rows: 0", stzengineneuralvlmstart(tBefore, "0123456789", tAfter, 4), 0)
+	Chk("vlmstart with no rows: 0", stzengineneuralvlmstart(tBefore, "", tAfter, 4), 0)
+	nR = HRuns()
+	xD = stzengineneuralvlmdescribe(tProj, tW512, 512, 512, 3, tBefore, tAfter, 3, 4)
+	Chk("vlmdescribe answers words", HKind(xD), "text")
+	Chk("  and writes one record", HRuns() - nR, 1)
+	vS = stzengineneuralvlmstats()
+	Chk("  vlmstats: three numbers, at most 3 tokens made", HLen(vS) = 3 and vS[3] >= 0 and vS[3] <= 3, true)
+	Chk("  vlmlastms: the picture took time", Float(stzengineneuralvlmlastms()) > 0.0f, true)
+	tPage = HFlat(1024, 512, 255)
+	tTexts = tBefore + Char(31) + Lf() + Char(31) + Lf() + Char(31) + tAfter
+	nR = HRuns()
+	tPR = stzengineneuralvlmpage(tProj, tPage, 1024, 512, 3, 1024, tTexts, -2, 4)
+	Chk("vlmpage, nMaxNew -2: the three views' rows", HLen(tPR), 442368)
+	Chk("  each the white picture's rows", tPR = tRows + tRows + tRows, true)
+	Chk("  and one record", HRuns() - nR, 1)
+	Chk("vlmpage, nMaxNew -1: the prompt read, 1", stzengineneuralvlmpage(tProj, tPage, 1024, 512, 3, 1024, tTexts, -1, 4), "1")
+	Chk("vlmpage with two texts for three views: nothing", HLen(stzengineneuralvlmpage(tProj, tPage, 1024, 512, 3, 1024, "a" + Char(31) + "b", 3, 4)), 0)
+	Chk("  the sentence", HErr(), "vlm: the page has 3 views, so the prompt needs 4 texts, not 2")
+	Chk("part C loads a 384-wide bert", stzengineneuralmodelload(tBert), 1)
+	Chk("vlmdescribe with it: nothing", HLen(stzengineneuralvlmdescribe(tProj, tW512, 512, 512, 3, tBefore, tAfter, 3, 4)), 0)
+	Chk("  the sentence", HErr(), "vlm: the loaded decoder reads rows of 384, the projector makes 576")
+	Chk("vlmstart with a model that generates nothing: 0", stzengineneuralvlmstart(tBefore, tRows, tAfter, 4), 0)
+end
+
+# ---- scene H.4: hearing (25) ----------------------------------------------------------------------------------------------------
+# Whisper tiny on recordings written here: one second of silence as 16-bit PCM, as 32-bit float, and as
+# WAVE_FORMAT_EXTENSIBLE; a 44.1 kHz one; a stereo one; a file that is no WAV.
+
+func SceneHHearing
+	tTiny = HFile("STZ_SPEECH_MODELS", "ggml-tiny.bin")
+	tHave = HHave([tTiny])
+	if tHave != "yes"
+		HNotRun(25, "STZ_SPEECH_MODELS: " + tHave)
+		return
+	end
+	tWav16 = HPath("silence16.wav")
+	tWav32 = HPath("silence32.wav")
+	tX = HPath("silencex.wav")
+	tWav44 = HPath("hz44.wav")
+	tSt = HPath("stereo.wav")
+	tJunk = HPath("junk.wav")
+	Write(tWav16, HWav(1, 16, 1, 16000, 16000))
+	Write(tWav32, HWav(3, 32, 1, 16000, 16000))
+	Write(tX, HWavExtensible(16000))
+	Write(tWav44, HWav(1, 16, 1, 44100, 4410))
+	Write(tSt, HWav(1, 16, 2, 16000, 1600))
+	Write(tJunk, "RIFF and nothing a WAV holds")
+	nR = HRuns()
+	xT = stzengineneuralwhispertranscribe(tTiny, tWav16, "en", 2, 4)
+	Chk("one silent second, en, at most 2 tokens: words", HKind(xT), "text")
+	Chk("  one record", HRuns() - nR, 1)
+	Chk("  whisperlanguage: en", stzengineneuralwhisperlanguage(), "en")
+	vW = stzengineneuralwhisperstats()
+	Chk("  whisperstats: four numbers, at most 2 tokens made", HLen(vW) = 4 and vW[4] >= 0 and vW[4] <= 2, true)
+	tMel = stzengineneuralwhisperdump("mel")
+	Chk("  the mel: 80 x 3000 floats", HLen(tMel), 960000)
+	Chk("  every float -1.5 (0000c0bf)", HFloatsAt(tMel, [0, 1, 2999, 3000, 120000, 239999]), HRepeat("0000c0bf", 6))
+	Chk("  the encoder: 384 x 1500 floats", HLen(stzengineneuralwhisperdump("encoder")), 2304000)
+	tLog = stzengineneuralwhisperdump("logits")
+	Chk("  the first step's logits: 51,865 floats", HLen(tLog), 207460)
+	Chk("  a word whisperdump does not know: empty", HLen(stzengineneuralwhisperdump("words")), 0)
+	stzengineneuralwhispertranscribe(tTiny, tWav32, "en", 2, 4)
+	Chk("the same silence as 32-bit float: the same mel", stzengineneuralwhisperdump("mel") = tMel, true)
+	stzengineneuralwhispertranscribe(tTiny, tX, "en", 2, 4)
+	Chk("the same silence as WAVE_FORMAT_EXTENSIBLE: the same mel", stzengineneuralwhisperdump("mel") = tMel, true)
+	Chk("a prompt of nothing is no prompt: the same words", stzengineneuralwhispertranscribeprompted(tTiny, tWav16, "en", "", 2, 4), xT)
+	Chk("  and the same first logits", stzengineneuralwhisperdump("logits") = tLog, true)
+	stzengineneuralwhispertranscribe(tTiny, tWav16, "fr", 1, 4)
+	Chk("fr: whisperlanguage fr", stzengineneuralwhisperlanguage(), "fr")
+	stzengineneuralwhispertranscribe(tTiny, tWav16, "auto", 1, 4)
+	Chk("auto: one of Whisper's 99 codes", HIn(HLanguages(), stzengineneuralwhisperlanguage()), "yes")
+	Chk("xx: no words", HLen(stzengineneuralwhispertranscribe(tTiny, tWav16, "xx", 2, 4)), 0)
+	Chk("  the sentence", HErr(), "whisper: 'xx' is not a language code Whisper knows")
+	nR = HRuns()
+	Chk("a recording that is not there: no words", HLen(stzengineneuralwhispertranscribe(tTiny, HPath("absent.wav"), "en", 2, 4)), 0)
+	Chk("  and no record", HRuns() - nR, 0)
+	Chk("  the sentence", HErr(), "whisper: cannot read the recording " + HPath("absent.wav"))
+	Chk("a file that is no WAV: no words", HLen(stzengineneuralwhispertranscribe(tTiny, tJunk, "en", 2, 4)), 0)
+	Chk("  the sentence", HErr(), "whisper: the recording " + tJunk + " is not one this reads (UnreadWav: 16 kHz, mono, 16-bit PCM or 32-bit float)")
+	stzengineneuralwhispertranscribe(tTiny, tWav44, "en", 2, 4)
+	Chk("a 44.1 kHz recording: the sentence", HErr(), "whisper: the recording " + tWav44 + " is not one this reads (NotSixteenKhzMono: 16 kHz, mono, 16-bit PCM or 32-bit float)")
+	stzengineneuralwhispertranscribe(tTiny, tSt, "en", 2, 4)
+	Chk("a stereo recording: the sentence", HErr(), "whisper: the recording " + tSt + " is not one this reads (NotSixteenKhzMono: 16 kHz, mono, 16-bit PCM or 32-bit float)")
+	tNoSum = HPath("nosum.bin")
+	Write(tNoSum, "not a model")
+	stzengineneuralwhispertranscribe(tNoSum, tWav16, "en", 2, 4)
+	Chk("a model with no recorded digest: the sentence", HErr(), "whisper: the model " + tNoSum + " was refused before parsing (no recorded sha256: no SHA256SUMS line beside it)")
+end
+
+# ---- scene H.5: the input rule, and no stop of the host (26) ---------------------------------------------------------------------
+# The cases are written in neural_refusal_h.haro; each is named here by its word.
+
+func SceneHInput
+	ChkRefused("vlmgrid(a text, ..)", "h", "gridtext")
+	ChkRefused("vlmgrid(-1, ..): a size is no negative number", "h", "gridnegative")
+	ChkRefused("vlmgrid(1.5f, ..): a size is a whole number", "h", "gridfraction")
+	ChkRefused("vlmgrid with three arguments", "h", "gridmissing")
+	ChkRefused("vlmembed with five arguments", "h", "embedmissing")
+	ChkRefused("vlmembed(.., w = -2, ..)", "h", "embednegative")
+	ChkRefused("vlmembedinput(.., threads = 1.5f)", "h", "embedinputthreads")
+	ChkRefused("vlmstart(.., nMaxNew = a text)", "h", "starttext")
+	ChkRefused("vlmtop(2.5f): a count is a whole number", "h", "topfraction")
+	ChkRefused("vlmtop(1, 2): one argument too many", "h", "topextra")
+	ChkRefused("vlmfeed(a text)", "h", "feedtext")
+	ChkRefused("vlmfeed(3000000000): an id past 32 bits", "h", "feedpast")
+	ChkRefused("vlmlastms(1): one argument too many", "h", "lastmsextra")
+	ChkRefused("vlmstats(1): one argument too many", "h", "statsextra")
+	ChkRefused("whisperlanguage(1): one argument too many", "h", "languageextra")
+	ChkRefused("whisperstats(1): one argument too many", "h", "whisperstatsextra")
+	ChkRefused("whisperdump(5): a number is no word", "h", "dumpnumber")
+	ChkRefused("whispertranscribe with four arguments", "h", "transcribemissing")
+	ChkRefused("whispertranscribe(.., nMaxTokens = a text, ..)", "h", "transcribetokens")
+	ChkRefused("whispertranscribeprompted with five arguments", "h", "promptedmissing")
+	ChkRefused("vlmpage(.., cTexts = 5, ..)", "h", "pagetexts")
+	ChkRefused("vlmpageviews(.., h = -1, ..)", "h", "pageviewsheight")
+	ChkRefused("vlmdescribe(.., threads = 2.5f)", "h", "describethreads")
+	ChkAnswer("vlmtop(-3): no row", "h", "topnegative", "0")
+	ChkAnswer("vlmgrid(0, 5, 512, 512): no grid", "h", "gridzero", "0")
+	ChkAnswer("after a refusal the library answers the next call: vlmstats has 3 numbers", "h", "after", "3")
+end

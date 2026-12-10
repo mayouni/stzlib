@@ -1,0 +1,103 @@
+# sound_refusal_b.haro -- one case of part (b) of the sound guard (sound_guard_b.haro), run as a child process
+#
+# FROZEN with sound_guard_b.haro at its first commit (stzlib-rust batch 7, 2026-12-03). It loads the library
+# STZ_SOUND_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code. Each case that
+# needs a buffer makes its own: mono, 64 frames at 48000 Hz, every sample 0.5; "lastframe" plays the falling syllable
+# of the guard's scene b7 (the Zig test's, 26460 frames at 22050 Hz) and retunes it to 220 Hz held 1.2 s.
+#
+#   haro sound_refusal_b.haro <case>
+
+LoadLib(SysGet("STZ_SOUND_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	xB = stzenginesoundnewsilent(64, 1, 48000)
+	for i = 1 to 64
+		stzenginesoundset(xB, i, 1, 0.5)
+	end
+	if tCase = "missing"
+		xA = stzenginesoundinstrumentname()
+	elseif tCase = "extra"
+		xA = stzenginesoundinstrumentcount(1)
+	elseif tCase = "textinst"
+		xA = stzenginesoundinstrumentname("x")
+	elseif tCase = "numname"
+		xA = stzenginesoundinstrumentindex(7)
+	elseif tCase = "fracrate"
+		xA = stzenginesoundearconof(2, 48000.5)
+	elseif tCase = "negvalue"
+		xA = stzenginesoundearconof(-1, 48000)
+	elseif tCase = "negrate"
+		xA = stzenginesoundpluckof(200, -1, 0.5, 0.996)
+	elseif tCase = "bigseconds"
+		xA = stzenginesoundpluckof(200, 48000, Pow(10.0f, 300.0f), 0.996)
+	elseif tCase = "tinyhz"
+		xA = stzenginesoundpluckof(1.0f / Pow(10.0f, 300.0f), 48000, 0.5, 0.996)
+	elseif tCase = "negvariant"
+		xA = stzenginesoundnoteof(1, 440, 0, 1, 0.8, -1, 48000)
+	elseif tCase = "neghold"
+		xA = stzenginesoundretune(xB, 220, -1, 0)
+	elseif tCase = "negwin"
+		xA = stzenginesoundpitchof(xB, 1, -1, 50, 2000)
+	elseif tCase = "tinyfmin"
+		xA = stzenginesoundpitchof(xB, 1, 2048, 1.0f / Pow(10.0f, 300.0f), 2000)
+	elseif tCase = "nanhz"
+		xA = stzenginesoundpluckof(Pow(10, 400) - Pow(10, 400), 48000, 0.5, 0.996)
+	elseif tCase = "biginst"
+		xA = Len(stzenginesoundinstrumentname(4294967297))
+	elseif tCase = "lastframe"
+		xA = stzenginesoundget(stzenginesoundretune(SyllableChildB(), 220, 1.2, 0), 27563, 1)
+	elseif tCase = "after"
+		try
+			xA = stzenginesoundinstrumentname()
+		catch e
+			xA = 0
+		end
+		xA = stzenginesoundinstrumentcount()
+	else
+		Raise("sound_refusal_b: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
+
+# the falling syllable of sound_guard_b.haro's SyllableB, line for line
+func SyllableChildB
+	xS = stzenginesoundnewsilent(26460, 1, 22050)
+	fRate = 22050.0f
+	fPi = 3.141592653589793f
+	fRa = Exp(0.0f - fPi * 100.0f / fRate)
+	fRb = Exp(0.0f - fPi * 120.0f / fRate)
+	fCa = 0.0f - 2.0f * fRa * Cos(2.0f * fPi * 700.0f / fRate)
+	fCb = 0.0f - 2.0f * fRb * Cos(2.0f * fPi * 1200.0f / fRate)
+	fPh = 0.0f
+	fY1a = 0.0f
+	fY2a = 0.0f
+	fY1b = 0.0f
+	fY2b = 0.0f
+	for i = 2205 to 26459
+		fT = Float(i - 2205) / fRate
+		fPh = fPh + 180.0f * Float(Pow(140.0f / 180.0f, fT / 1.1f)) / fRate
+		fE = 0.0f
+		if fPh >= 1.0f
+			fPh = fPh - 1.0f
+			fE = 1.0f
+		end
+		fYa = fE - fCa * fY1a - fRa * fRa * fY2a
+		fY2a = fY1a
+		fY1a = fYa
+		fYb = fE - fCb * fY1b - fRb * fRb * fY2b
+		fY2b = fY1b
+		fY1b = fYb
+		stzenginesoundset(xS, i + 1, 1, 0.02f * fYa + 0.01f * fYb)
+	end
+	return xS
+end

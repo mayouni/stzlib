@@ -1,0 +1,24 @@
+testoor-t5-zig-stops-evidence.txt -- the Zig library's answers to the three child cases of testoor_t5_guard.haro (scene 4)
+stzlib-rust batch 6, unit T5, phase 2, 2026-12-03. Guard and fixtures frozen at 84f61a08b (every fixture's SHA-256 checked
+against MANIFEST.txt before the runs: 264 of 264). Zig library: <desk-engine>/zig-out/bin/stz_testoor.dll (built at stzlib
+9f08c4dec, ReleaseSafe). Runtime: haro.exe built from haro main (vm/zig-out/bin). TESTOOR_SCHEDULE unset, and TEMP and TMP a
+fresh empty folder (<temp>) for every run.
+
+1. In the guard (testoor-t5-zig-9f08c4dec-releasesafe.txt, scene 4), each child wrote nothing and the host stopped:
+     sumover    a run whose two tours kept 8 * 10^18 claims each                STOPPED, code 3
+     deeprun    a run request holding 200,000 nested arrays in a member         STOPPED, code 3
+     deeptour   a tour holding 200,000 nested arrays in a member                STOPPED, code 3
+
+2. Each child alone, from the guard folder (haro testoor_t5_refusal.haro <case>); standard output was empty every time,
+   and the exit code was 3 on this run:
+     sumover    standard error: "thread <n> panic: integer overflow", then frames in stz_testoor.dll (no symbols)
+     deeprun    standard error: "Stack Overflow" / "aborting due to recursive panic"
+     deeptour   standard error: "Stack Overflow" / "aborting due to recursive panic"
+
+READING.
+  - sumover: testoor_logbook.zig counts (and testoor_evidence.zig countsOf) add each tour's claim counts into an i64
+    without a check; 8 * 10^18 + 8 * 10^18 passes i64, and ReleaseSafe panics.
+  - deeprun and deeptour: the request is read by testoor_json.zig's recursive reader (TESTOOR-DEEPJSON-01).
+  A panic is no error Haro can catch: the host stops. The Rust library sums the run's counts in i128 and writes the
+  total whole ("kept":16000000000000000000), and reads JSON with its own stack; it answers all three
+  (testoor-t5-rust-first.txt).

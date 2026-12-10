@@ -1,0 +1,431 @@
+# stzRingCodeGraph -- RING as a code graph (one language on the polyglot
+# code-graph family; a PEER of stzPyCodeGraph / stzJsCodeGraph under
+# stzCodeGraph). Keeps Ring's OWN identity:
+#   - a SOURCE-TRUTH parser over .ring files: class declarations (nodes +
+#     :inherits edges) + a method registry, and a NAME-BASED call graph
+#     from method-body parsing (string literals + comments stripped first).
+#   - Ring CONVENTIONS in the call-scoped queries: DeadCode() is scoped to
+#     PRIVATE helpers (name starts "_") that nothing references; CyclicCalls()
+#     to intra-class MUTUAL RECURSION -- the high-confidence signals a
+#     name-based graph asserts without guessing.
+# The language-agnostic query surface (Classes/MethodsOf/OwnersOf/Ancestry/
+# Impact/Cascade/...) is inherited from stzCodeGraph.
+#
+#   oCG = new stzRingCodeGraph("D:/GitHub/stzlib/libraries/stzlib/base")
+#   ? oCG.OwnersOf("Uppercase")   ? oCG.AncestryOf("stzString")
+#   ? oCG.CallersOf("AddFact")    ? oCG.DeadCode()   ? oCG.CyclicCalls()
+
+func StzRingCodeGraphQ(ptRootPath)
+	return new stzRingCodeGraph(ptRootPath)
+end
+func StzRingCodeGraphFromSource(ptSource)
+	oG = new stzRingCodeGraph("")
+	oG.ScanSource(ptSource, "<source>")
+	oG.BuildGraph()
+	oG._ResolveCalls()
+	return oG
+end
+
+# Holds Ring source as a code graph: classes with their parent, methods and a name-based graph of the calls between them.
+#
+# Its parser reads the Ring source itself: class headers with a single parent, def lines, and the
+# calls in method bodies, found as an identifier before an open parenthesis once string literals and
+# comments are stripped. A call is an edge only when some class defines a method of that name, so
+# the graph is name-based and honest about it. DeadCode is scoped to private helpers that nothing
+# references, and CyclicCalls to two methods of one class that call each other, the signals a name-
+# based graph can assert without guessing. The query surface of the family (classes, owners,
+# ancestry, impact, cascade) is inherited from stzCodeGraph. Build one from a folder with new
+# stzRingCodeGraph(path) or from text with StzRingCodeGraphFromSource.
+#
+#   receiver   o1 = StzRingCodeGraphFromSource("class Animal" + nl + "def Speak()" + nl + "return
+#              This._Sound()" + nl + "def _Sound()" + nl + "return 1" + nl + "def _Unused()" + nl +
+#              "return 2" + nl + "class Dog from Animal" + nl + "def Fetch()" + nl + "return
+#              This.Speak()" + nl)
+#   example    ? @@( o1.AncestryOf("Dog") )
+#              #--> [ "Dog", "Animal" ]
+#              ? @@( o1.CallEdges() )
+#              #--> [ [ "Animal", "Speak", "_Sound" ], [ "Dog", "Fetch", "Speak" ] ]
+#              ? @@( o1.CalleesOf("Dog", "Fetch") )
+#              #--> [ "Speak" ]
+#              ? o1.DeadCode()[1][:method]
+#              #--> _Unused
+#   see        stzCodeGraph, stzPyCodeGraph, stzCodeRuleSet
+class stzRingCodeGraph from stzCodeGraph
+
+	@vRawCalls = []      # [ callerClass, callerMethod, candidateName, line ] pre-resolve
+	@vtMethodNames = []  # unique lowercase method names (resolution set)
+	@vtCalleeNames = []  # unique lowercase names that ARE called (for DeadCode)
+
+	# Builds a Ring code graph, scanning every .ring file of a folder, or an empty graph when the path is empty.
+	#
+	#   ptRootPath   the folder to scan, below which every sub-folder is scanned too
+	#   returns      nothing; the object is built
+	#   warning      a path that is not a folder raises the file-system error of dir
+	#   see          ScanSource, StzRingCodeGraphFromSource
+	def init(ptRootPath)
+		super.init(ptRootPath)
+		@vRawCalls = []
+		@vtMethodNames = []
+		@vtCalleeNames = []
+		if ptRootPath != ""
+			this._Scan(ptRootPath)
+			this.BuildGraph()
+			this._ResolveCalls()
+		end
+	end
+	# Returns the name of the language this graph models.
+	#
+	#   returns    the text ring
+	#   see        FileExtension
+	def Language
+		return "ring"
+	end
+	# Returns the file extension of the source files it scans, with the dot.
+	#
+	#   returns    the text .ring
+	#   see        Language
+	def FileExtension
+		return ".ring"
+	end
+	#-- scanning (Ring source truth) --------------------------------------
+
+	def _Scan(ptPath)
+		xEntries = Dir(ptPath)
+		nLen = Len(xEntries)
+		for i = 1 to nLen
+			tName = xEntries[i][1]
+			if StzIsTrue(xEntries[i][2])    # a folder
+				if tName != "." and tName != ".."
+					this._Scan(ptPath + "/" + tName)
+				end
+			else
+				if StzLower(StzRight(tName, 5)) = ".ring"
+					this._ScanFile(ptPath + "/" + tName)
+				end
+			end
+		end
+	end
+	def _ScanFile(ptFile)
+		this.ScanSource(StzReplace(Read(ptFile), Char(13), ""), ptFile)
+	end
+	# Scans one Ring source text: class headers with their parent, methods, and the calls found in method bodies.
+	#
+	#   ptContent   the Ring source text
+	#   ptFile      the file name recorded for what it finds
+	#   returns     nothing
+	#   note        call edges appear only after BuildGraph and the private resolve step that
+	#               StzRingCodeGraphFromSource and the folder constructor run, so a graph filled by
+	#               hand through ScanSource shows none
+	#   see         init, CallEdges
+	#@ aka  Parse one Ring source string: class headers (with single-inheritance 'from X', stored in the shared MULTIPLE-inheritance shape as [X] or []), 'def' method registry, and body-line call candidates.
+	def ScanSource(ptContent, ptFile)
+		vtLines = StzSplit(String(ptContent), Char(10))
+		nLen = Len(vtLines)
+		tCurClass = ""
+		tCurMethod = ""
+		for i = 1 to nLen
+			tL = ring_trim(StzReplace(vtLines[i], Char(9), " "))
+			if StzLower(StzLeft(tL, 6)) = "class "
+				vtParts = this._Tokens(tL)
+				tCls = ""
+				tParent = ""
+				if Len(vtParts) >= 2
+					tCls = vtParts[2]
+				end
+				if Len(vtParts) >= 4 and StzLower(vtParts[3]) = "from"
+					tParent = vtParts[4]
+				end
+				if tCls != ""
+					vP = []
+					if tParent != ""
+						vP + tParent
+					end
+					@vClasses + [ tCls, vP, ptFile ]
+					tCurClass = tCls
+				end
+				tCurMethod = ""
+			elseif StzLower(StzLeft(tL, 4)) = "def " and tCurClass != ""
+				vtNm = StzSplit(tL, "(")
+				tM = ring_trim(StzReplace(vtNm[1], "def ", ""))
+				if tM != "" and Len(StzFind(" ", tM)) = 0
+					@xMethods + [ tCurClass, tM, ptFile, i ]
+					tCurMethod = tM
+				else
+					tCurMethod = ""
+				end
+			elseif StzLower(StzLeft(tL, 5)) = "func "
+				# a global function -- its body is not a class method's body
+				tCurMethod = ""
+			else
+				# a METHOD BODY line: harvest call candidates (identifiers
+				# immediately before "("), resolved against real methods later.
+				if tCurClass != "" and tCurMethod != ""
+					xTg = this._CallTargets(this._CodeOnly(tL))
+					nT = Len(xTg)
+					for t = 1 to nT
+						@vRawCalls + [ tCurClass, tCurMethod, xTg[t], i ]
+					end
+				end
+			end
+		end
+	end
+	def _Tokens(ptLine)
+		vtRaw = StzSplit(ptLine, " ")
+		vtOut = []
+		nLen = Len(vtRaw)
+		for k = 1 to nLen
+			tT = ring_trim(vtRaw[k])
+			if tT != ""
+				vtOut + tT
+			end
+		end
+		return vtOut
+	end
+	#-- call-edge extraction (name-based; see the HONESTY note) -----------
+
+	# Strip a line to CODE ONLY: remove string-literal content (so "Foo(" in
+	# a message is not a call) then drop the trailing # comment. No char-index
+	# scan (that trap corrupts the Ring VM in class scope) -- uses split/join.
+	def _CodeOnly(ptLine)
+		xC = this._DropQuoted(String(ptLine), '"')
+		xC = this._DropQuoted(xC, "'")
+		nH = StzFindFirst("#", xC)
+		if nH > 0  xC = StzLeft(xC, nH - 1)  end
+		return xC
+	end
+	# Drop the content INSIDE the given quote char: split on it and keep only
+	# the even segments (1,3,5 = outside the quotes).
+	def _DropQuoted(ptStr, ptQuote)
+		xA = StzSplit(String(ptStr), ptQuote)
+		tOut = ""
+		nN = Len(xA)
+		for i = 1 to nN
+			if i % 2 = 1
+				tOut += xA[i] + " "
+			end
+		end
+		return tOut
+	end
+	# The identifiers immediately preceding a "(" in a code line -- the call
+	# targets. Separators are flattened to spaces so "This.Foo(" -> "Foo".
+	def _CallTargets(ptCode)
+		xC = String(ptCode)
+		vSep = [ ".", "=", "+", "-", "*", "/", "<", ">", ",", "[", "]",
+		           "{", "}", ":", "&", "|", "!", "%", ";", ")" ]
+		nS = Len(vSep)
+		for s = 1 to nS
+			xC = StzReplace(xC, vSep[s], " ")
+		end
+		xParts = StzSplit(xC, "(")
+		vOut = []
+		nP = Len(xParts)
+		for i = 1 to nP - 1
+			tId = this._LastToken(xParts[i])
+			if tId != ""
+				vOut + tId
+			end
+		end
+		return vOut
+	end
+	def _LastToken(ptStr)
+		xA = StzSplit(String(ptStr), " ")
+		tLast = ""
+		nN = Len(xA)
+		for i = 1 to nN
+			xT = ring_trim(xA[i])
+			if xT != ""
+				tLast = xT
+			end
+		end
+		return tLast
+	end
+	# Resolve raw call candidates against REAL method names: a candidate is a
+	# call edge only if some class defines a method of that name. Name-based.
+	# Builds the de-duplicated @aCalls + the set of names that are called.
+	def _ResolveCalls
+		@vtMethodNames = []
+		nMx = Len(@xMethods)
+		for nIx = 1 to nMx
+			xNm = StzLower(String(@xMethods[nIx][2]))
+			if ring_find(@vtMethodNames, xNm) = 0
+				@vtMethodNames + xNm
+			end
+		end
+		@vCalls = []
+		@vtCalleeNames = []
+		vSeen = []
+		nR = Len(@vRawCalls)
+		for i = 1 to nR
+			xCand = StzLower(@vRawCalls[i][3])
+			if ring_find(@vtMethodNames, xCand) > 0
+				xKey = StzLower(@vRawCalls[i][1]) + "|" +
+					StzLower(@vRawCalls[i][2]) + "|" + xCand
+				if ring_find(vSeen, xKey) = 0
+					vSeen + xKey
+					@vCalls + [ @vRawCalls[i][1], @vRawCalls[i][2], @vRawCalls[i][3] ]
+				end
+				if ring_find(@vtCalleeNames, xCand) = 0
+					@vtCalleeNames + xCand
+				end
+			end
+		end
+		@bHasCalls = true
+	end
+	# Returns the resolved calls between defined methods, as the class, the calling method and the name called.
+	#
+	#   returns    a list of [ class, method, callee ] triples, without repeats
+	#   note       a call to something no class defines, such as a builtin, is not an edge
+	#   see        RawCallEntries, CallersOf, CalleesOf
+	#@ aka  -- Ring-specific call queries (a class-qualified 3-tuple model) -------
+	def CallEdges
+		return @vCalls
+	end
+	# Returns how many call edges were resolved.
+	#
+	#   returns    a number
+	#   see        CallEdges
+	def NumberOfCallEdges
+		return Len(@vCalls)
+	end
+	# Returns every call found in a method body, defined or not, builtins included, with the line of the call.
+	#
+	#   returns    a list of [ class, method, callee, line ] rows
+	#   note       strings and comments are stripped first, so a name in a message is not a call; a
+	#              definition is not a call
+	#   see        CallEdges
+	#@ aka  The UNRESOLVED call targets, [ class, method, callee, line ] -- every identifier called in a method body, builtins included. CallEdges() keeps only calls to DEFINED methods (so it drops builtins like substr); a rule like engine-first needs to SEE the builtin calls, so it reads these. The line is the CALL SITE, and a `def substr(` is a definition (not harvested here), so this distinguishes a call f
+	def RawCallEntries
+		return @vRawCalls
+	end
+	# Returns the methods whose body calls the named method, by name.
+	#
+	#   ptMethod   the name of the method that is called
+	#   returns    a list of hash lists [ :class, :method ], without repeats
+	#   note       the name is matched without regard to case
+	#   see        CalleesOf, CallEdges
+	#@ aka  Every (class, method) whose body CALLS pcMethod (by name).
+	def CallersOf(ptMethod)
+		tM = StzLower(String(ptMethod))
+		vOut = []
+		vSeen = []
+		nN = Len(@vCalls)
+		for i = 1 to nN
+			if StzLower(@vCalls[i][3]) = tM
+				xKey = StzLower(@vCalls[i][1]) + "|" + StzLower(@vCalls[i][2])
+				if ring_find(vSeen, xKey) = 0
+					vSeen + xKey
+					vOut + [ [:class, @vCalls[i][1]], [:method, @vCalls[i][2]] ]
+				end
+			end
+		end
+		return vOut
+	end
+	# Returns the names of the defined methods that one method calls.
+	#
+	#   ptClass    the class of the calling method
+	#   ptMethod   the calling method
+	#   returns    a list of text
+	#   note       the class and method are matched without regard to case; an unknown pair answers
+	#              an empty list
+	#   see        CallersOf, CallEdges
+	#@ aka  The method NAMES called from pcClass.pcMethod's body.
+	def CalleesOf(ptClass, ptMethod)
+		tC = StzLower(String(ptClass))
+		tM = StzLower(String(ptMethod))
+		vOut = []
+		nN = Len(@vCalls)
+		for i = 1 to nN
+			if StzLower(@vCalls[i][1]) = tC and StzLower(@vCalls[i][2]) = tM
+				if ring_find(vOut, @vCalls[i][3]) = 0
+					vOut + @vCalls[i][3]
+				end
+			end
+		end
+		return vOut
+	end
+	# Returns the private helpers, whose names start with an underscore, that no call in the scanned tree reaches.
+	#
+	#   returns    a list of hash lists [ :class, :method, :file, :line ]
+	#   note       public methods are never reported, since they may be entry points called from
+	#              outside the tree; calls through a variable are invisible to a name-based graph
+	#   see        CallersOf, CyclicCalls
+	#@ aka  DEAD CODE (honest scope): PRIVATE helpers (name starts "_") whose name is never referenced by any call in the scanned tree. Public methods are excluded -- they may be entry points called from outside this tree.
+	def DeadCode
+		vOut = []
+		nN = Len(@xMethods)
+		for i = 1 to nN
+			xM = @xMethods[i][2]
+			if StzLeft(xM, 1) = "_"
+				if ring_find(@vtCalleeNames, StzLower(xM)) = 0
+					vOut + [ [:class, @xMethods[i][1]], [:method, xM],
+						[:file, @xMethods[i][3]], [:line, @xMethods[i][4]] ]
+				end
+			end
+		end
+		return vOut
+	end
+	# Returns pairs of methods of one class that call each other, a mutual recursion.
+	#
+	#   returns    a list of hash lists [ :class, :cycle = [ a, b ] ]
+	#   note       a method calling itself is legitimate and not reported
+	#   see        CallersOf, DeadCode
+	#@ aka  CYCLIC CALLS (honest scope): intra-class MUTUAL RECURSION -- method A and B in the same class each call the other (a 2-cycle). Self-recursion (A calls A) is legitimate and not reported. Name-based within one class.
+	def CyclicCalls
+		vOut = []
+		vSeen = []
+		nN = Len(@vCalls)
+		for i = 1 to nN
+			xCls = @vCalls[i][1]
+			xA = @vCalls[i][2]
+			xB = @vCalls[i][3]
+			if StzLower(xA) = StzLower(xB)  loop  end
+			if this._DefinesMethod(xCls, xB) and this._DefinesMethod(xCls, xA) and
+			   this._HasCallInClass(xCls, xB, xA)
+				xKab = StzLower(xCls) + "|" + StzLower(xA) + "+" + StzLower(xB)
+				xKba = StzLower(xCls) + "|" + StzLower(xB) + "+" + StzLower(xA)
+				if ring_find(vSeen, xKab) = 0 and ring_find(vSeen, xKba) = 0
+					vSeen + xKab
+					vOut + [ [:class, xCls], [:cycle, [ xA, xB ]] ]
+				end
+			end
+		end
+		return vOut
+	end
+	def _DefinesMethod(ptClass, ptMethod)
+		tM = StzLower(String(ptMethod))
+		xM = this.MethodsOf(ptClass)
+		nN = Len(xM)
+		for i = 1 to nN
+			if StzLower(xM[i]) = tM  return true  end
+		end
+		return false
+	end
+	def _HasCallInClass(ptClass, ptCaller, ptCallee)
+		tC = StzLower(String(ptClass))
+		xCa = StzLower(String(ptCaller))
+		xCe = StzLower(String(ptCallee))
+		nN = Len(@vCalls)
+		for i = 1 to nN
+			if StzLower(@vCalls[i][1]) = tC and StzLower(@vCalls[i][2]) = xCa and
+			   StzLower(@vCalls[i][3]) = xCe
+				return true
+			end
+		end
+		return false
+	end
+	# Returns the size of the graph: root, language, classes, methods, inheritance edges and call edges.
+	#
+	#   returns    a hash list; its keys come back in lower case, such as inheritsedges and
+	#              calledges
+	#   see        NumberOfCallEdges
+	def Stats
+		return [
+			[:root, @tRoot],
+			[:language, "ring"],
+			[:classes, Len(@vClasses)],
+			[:methods, Len(@xMethods)],
+			[:inheritsEdges, @oGraph.EdgeCount()],
+			[:callEdges, Len(@vCalls)]
+		]
+	end
+end

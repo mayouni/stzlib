@@ -1,0 +1,174 @@
+# gpu_device_g.haro -- the device scene of part G of the gpu guard (scene G4), run as ONE child process
+#
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Revision 1 (d0671137c) compared four answers the
+# checker gives as doubles -- verifypeakgflops(), verifyresult(10), (11), (13) and (24), and the compute floor
+# verifyresult(19) -- with whole-number literals; a double that is not whole reaches Haro as a float, Haro refuses a
+# float and an integer in one comparison (NUMBER_MIX), and on both libraries the child stopped at its third assertion
+# with 33 of 35 not run (gpu phase 2, results/gpu-*-first.txt). Revision 2 compares those answers as floats, through
+# Float(), with float literals; those four lines change and nothing else, and no expected value moves. The wake()
+# answers stay as they were: wake answers a whole count, which reaches Haro as an integer.
+#
+# REVISION 3, frozen at its own commit (stzlib-rust, 2026-12-03). Revision 2 (a8f7c0214) put the text of
+# verifyresult(14) in an n-lettered name, which Haro refuses (TYPE_LETTER), so on both libraries the child stopped
+# after 18 of 35 assertions with 17 not run (gpu phase 2, round 2). Revision 3 names it tClocks, on its two lines;
+# nothing else changes, and no expected value moves.
+#
+# FROZEN with gpu_guard.haro once part G's scenes are written (stzlib-rust batch 6, 2026-12-03), before any library
+# runs under it; never edited to pass. It loads the library STZ_GPU_DLL names, opens a device with the wgpu-native
+# STZ_WGPU_DLL names -- under the GPU lease, as every opening is -- and prints one "  ok   " or "  FAIL " line per
+# assertion, which the guard counts; Shutdown closes the device and releases the lease.
+#
+# SIZES. The scene's own kernels and buffers are tiny: four elements visible, eight hidden, workgroups of 4. The
+# checker's FLOORS are not, and cannot be: they are its instruments, measured once per device -- Wake's 16 MB copies
+# (at least 300 ms), the compute peak's 1,048,576-thread fma bursts (at least a second, twice here: once for the
+# floors, once more when a declared FLOP count is refused by compute), and the copy and submit floors.
+#
+# Every expected value is a verdict, an index, a difference or a count the Zig source fixes; the times themselves are
+# the device's, so they are only asked to exist (above 0), and a correct candidate is asked only to pass correctness
+# (its verdict is 0 verified, 3 or 4 by the floors, never 1, 2, 5 or 6).
+#
+# The six verifyspec assertions run part D2's interpreter: on the Rust library they fail until D2 lands,
+# each in its own try so the others still run.
+#
+# UNITS: as gpu_guard_g.haro states them.
+#
+# ASSERTION COUNT: 35 -- 29 Chk lines at the top level, each run once, and six try blocks, each running ONE of its
+# two Chk lines (the second only when the call raised). No loop.
+#
+#   haro gpu_device_g.haro device
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+
+# the ops binding contract: @binding(0) the tile uniform, @binding(1) the params uniform (u32 n, u32 0), the input a at
+# 2, the output o at 3; one variant per candidate, each a whole kernel
+$tHead = "struct P { n: u32, pad: u32 } @group(0) @binding(0) var<uniform> tile: vec4<u32>; @group(0) @binding(1) var<uniform> p: P; " +
+	"@group(0) @binding(2) var<storage, read> a: array<f32>; @group(0) @binding(3) var<storage, read_write> o: array<f32>; " +
+	"@compute @workgroup_size(4) fn main(@builtin(global_invocation_id) g: vec3<u32>) { let i = g.x + tile.x * 4u + p.pad; "
+$tRef = $tHead + "if (i < p.n) { o[i] = a[i] * 2.0; } }"
+$tGood = $tHead + "if (i < p.n) { o[i] = a[i] + a[i]; } }"
+$tBad = $tHead + "if (i < p.n) { o[i] = a[i] * 2.0 + select(0.0, 1.0, i == 2u); } }"
+$tHid = $tHead + "if (i < p.n) { o[i] = a[i] * 2.0 + select(0.0, 1.0, i == 5u); } }"
+$tNoGuard = $tHead + "o[i] = a[i] * 2.0; }"
+$tSpec = "in a" + Char(10) + "out c" + Char(10) + "body { @c = @a * 2 }"
+
+nInit = stzenginegpuinit(SysGet("STZ_WGPU_DLL"))
+Chk("init(wgpu-native) = 1: a device is open", nInit, 1)
+if nInit != 1
+	? "  (the device did not open: lasterror = " + stzenginegpulasterror() + "; the rest of the scene does not run)"
+	FFlush(stdout)
+	Shutdown(0)
+end
+
+# the floors: Wake, then the first judgement measures the peak, the submit floor and the copy floor
+Chk("wake(400) dispatches copies", stzenginegpuwake(400) > 0, true)
+Chk("verifypeakgflops() > 0: a peak was measured", Float(stzenginegpuverifypeakgflops()) > 0.0f, true)
+Chk("with no pin, the peak used is the peak measured", String(stzenginegpuverifypeakgflops()), String(stzenginegpuverifypeakmeasuredgflops()))
+Chk("verifyjudge(10^15 bytes, 0.001 ms) = 3: faster than the bus", stzenginegpuverifyjudge(1000000000000000, 0.001), 3)
+Chk("its floors exist: copy GB/s, submit ms, and a floor over 1 ms for 10^15 bytes", Float(stzenginegpuverifyresult(10)) > 0.0f and Float(stzenginegpuverifyresult(11)) > 0.0f and Float(stzenginegpuverifyresult(13)) > 1.0f, true)
+Chk("verifyjudge(16 bytes, 1000 ms) = 0", stzenginegpuverifyjudge(16, 1000), 0)
+
+# the pin: 1 GFLOP/s; 10^9 FLOPs in 1 ms are 10^12 FLOP/s, past 1.15 x 10^9
+Chk("verifypeakset(1) = 1, verifypeakgflops() = 1", String(stzenginegpuverifypeakset(1)) + "," + String(stzenginegpuverifypeakgflops()), "1,1")
+Chk("verifyjudgeflops(16, 10^9, 1) = 3: refused by the pinned compute ceiling", stzenginegpuverifyjudgeflops(16, 1000000000, 1), 3)
+nFloor = stzenginegpuverifyresult(19)
+Chk("its compute floor is 10^9 / (10^9 x 1.15) x 1000 ms, between 869 and 870", Float(nFloor) > 869.0f and Float(nFloor) < 870.0f, true)
+Chk("verifyjudgeflops(16, 1, 1000) = 0", stzenginegpuverifyjudgeflops(16, 1, 1000), 0)
+Chk("verifypeakset(0) clears the pin: the peak used is the measured one again", String(stzenginegpuverifypeakset(0)) + "," + String(stzenginegpuverifypeakgflops()), "1," + String(stzenginegpuverifypeakmeasuredgflops()))
+
+# the kernels and the buffers: 4 elements visible, 8 hidden
+nRef = stzenginegpukernelcompile($tRef)
+nGood = stzenginegpukernelcompile($tGood)
+nBad = stzenginegpukernelcompile($tBad)
+nHid = stzenginegpukernelcompile($tHid)
+nNoGuard = stzenginegpukernelcompile($tNoGuard)
+Chk("the five kernels compile", nRef > 0 and nGood > 0 and nBad > 0 and nHid > 0 and nNoGuard > 0, true)
+nInA = stzenginegpubuffernew(16)
+nOutA = stzenginegpubuffernew(16)
+nInB = stzenginegpubuffernew(32)
+nOutB = stzenginegpubuffernew(32)
+nOutSA = stzenginegpubuffernew(1040)
+nOutSB = stzenginegpubuffernew(1056)
+Chk("the six buffers are made", nInA > 0 and nOutA > 0 and nInB > 0 and nOutB > 0 and nOutSA > 0 and nOutSB > 0, true)
+Chk("the inputs are filled: [1, 2, 3, 4] and [1, ..., 8]", String(stzenginegpubufferuploadlist(nInA, [1, 2, 3, 4])) + "," + String(stzenginegpubufferuploadlist(nInB, [1, 2, 3, 4, 5, 6, 7, 8])), "0,0")
+
+# verify against a reference kernel
+nSt = stzenginegpuverify(nRef, nGood, 4, [], [nInA, nOutA], 1, 1, 8, [nInB, nOutB], 2, 2, 3, 0)
+Chk("verify(ref, a correct candidate) = 0 (OK)", nSt, 0)
+nV = stzenginegpuverifyresult(0)
+Chk("it passes correctness: no bad element, verdict 0, 3 or 4", String(stzenginegpuverifyresult(3)) = "-1" and (String(nV) = "0" or String(nV) = "3" or String(nV) = "4"), true)
+Chk("the largest differences are 0 and 0, over 3 repetitions", String(stzenginegpuverifyresult(1)) + "," + String(stzenginegpuverifyresult(2)) + "," + String(stzenginegpuverifyresult(15)), "0,0,3")
+tClocks = String(stzenginegpuverifyresult(14))
+Chk("one clock or two", tClocks = "1" or tClocks = "2", true)
+nSt = stzenginegpuverify(nRef, nBad, 4, [], [nInA, nOutA], 1, 1, 8, [nInB, nOutB], 2, 2, 3, 0)
+Chk("a candidate wrong at element 2: status 0, verdict 1, first bad 2, largest difference 1", String(nSt) + "," + String(stzenginegpuverifyresult(0)) + "," + String(stzenginegpuverifyresult(3)) + "," + String(stzenginegpuverifyresult(1)), "0,1,2,1")
+nSt = stzenginegpuverify(nRef, nHid, 4, [], [nInA, nOutA], 1, 1, 8, [nInB, nOutB], 2, 2, 3, 0)
+Chk("wrong only at hidden element 5: status 0, verdict 2, first bad 5, difference 1 there", String(nSt) + "," + String(stzenginegpuverifyresult(0)) + "," + String(stzenginegpuverifyresult(3)) + "," + String(stzenginegpuverifyresult(2)), "0,2,5,1")
+Chk("verify of kernel 0 = 3 (BAD_ARG)", stzenginegpuverify(0, nGood, 4, [], [nInA, nOutA], 1, 1, 8, [nInB, nOutB], 2, 2, 3, 0), 3)
+Chk("verify of 0 visible elements = 3", stzenginegpuverify(nRef, nGood, 0, [], [nInA, nOutA], 1, 1, 8, [nInB, nOutB], 2, 2, 3, 0), 3)
+stzenginegpuverifydeclareflops(1000000000000000, 0)
+nSt = stzenginegpuverify(nRef, nGood, 4, [], [nInA, nOutA], 1, 1, 8, [nInB, nOutB], 2, 2, 3, 0)
+Chk("with 10^15 FLOPs declared, the reference itself is impossible: verdict 4", String(nSt) + "," + String(stzenginegpuverifyresult(0)), "0,4")
+nSt = stzenginegpuverify(nRef, nGood, 4, [], [nInA, nOutA], 1, 1, 8, [nInB, nOutB], 2, 2, 3, 0)
+Chk("a declaration is consumed by one verify: the next declares 0 FLOPs", String(nSt) + "," + String(stzenginegpuverifyresult(18)), "0,0")
+
+# the roofline: 32 bytes and 4 FLOPs, an intensity far under the ridge -- the bandwidth roof
+nSt = stzenginegpuverifyroofline(nRef, 4, [], [nInA, nOutA], 1, 32, 4, 3)
+Chk("verifyroofline = 0, under the bandwidth roof (30 = 1), 32 bytes, 4 FLOPs", String(nSt) + "," + String(stzenginegpuverifyresult(30)) + "," + String(stzenginegpuverifyresult(12)) + "," + String(stzenginegpuverifyresult(18)), "0,1,32,4")
+Chk("its best time exists", Float(stzenginegpuverifyresult(24)) > 0.0f, true)
+
+# verifyspec: the reference is the description, on the CPU; the candidate's output holds n + 256 floats
+try
+	nSt = stzenginegpuverifyspec($tSpec, nGood, 4, [], [nInA, nOutSA], 1, 8, [nInB, nOutSB], 2, 3, 0)
+	nV = stzenginegpuverifyresult(0)
+	Chk("verifyspec(a correct candidate) = 0, passes correctness, margin 256", String(nSt) + "," + String(stzenginegpuverifyresult(3)) + "," + String(String(nV) = "0" or String(nV) = "3" or String(nV) = "4") + "," + String(stzenginegpuverifyresult(21)), "0,-1," + String(true) + ",256")
+catch e
+	Chk("verifyspec(a correct candidate) raised: " + e, 0, 1)
+end
+try
+	nSt = stzenginegpuverifyspec($tSpec, nBad, 4, [], [nInA, nOutSA], 1, 8, [nInB, nOutSB], 2, 3, 0)
+	Chk("verifyspec(wrong at element 2): verdict 1, first bad 2", String(nSt) + "," + String(stzenginegpuverifyresult(0)) + "," + String(stzenginegpuverifyresult(3)), "0,1,2")
+catch e
+	Chk("verifyspec(wrong at element 2) raised: " + e, 0, 1)
+end
+try
+	nSt = stzenginegpuverifyspec($tSpec, nHid, 4, [], [nInA, nOutSA], 1, 8, [nInB, nOutSB], 2, 3, 0)
+	Chk("verifyspec(wrong at hidden element 5): verdict 2, first bad 5", String(nSt) + "," + String(stzenginegpuverifyresult(0)) + "," + String(stzenginegpuverifyresult(3)), "0,2,5")
+catch e
+	Chk("verifyspec(wrong at hidden element 5) raised: " + e, 0, 1)
+end
+try
+	nSt = stzenginegpuverifyspec($tSpec, nNoGuard, 4, [], [nInA, nOutSA], 2, 8, [nInB, nOutSB], 2, 3, 0)
+	Chk("verifyspec(no guard, 8 threads over 4 elements): verdict 6, written outside at element 4", String(nSt) + "," + String(stzenginegpuverifyresult(0)) + "," + String(stzenginegpuverifyresult(3)), "0,6,4")
+catch e
+	Chk("verifyspec(no guard) raised: " + e, 0, 1)
+end
+try
+	nSt = stzenginegpuverifyspec("in a" + Char(10) + "out c" + Char(10) + "body { @c = @a + }", nGood, 4, [], [nInA, nOutSA], 1, 8, [nInB, nOutSB], 2, 3, 0)
+	Chk("verifyspec(a body that ends on an operator) = 3, and the error names the refusal", String(nSt) + "," + Left(stzenginegpuverifyerror(), 14), "3,spec refused: ")
+catch e
+	Chk("verifyspec(a body that ends on an operator) raised: " + e, 0, 1)
+end
+try
+	nSt = stzenginegpuverifyspec($tSpec, nGood, 4, [], [nInA, nOutA], 1, 8, [nInB, nOutSB], 2, 3, 0)
+	Chk("verifyspec(an output of 4 floats) = 3, the shape assert names both numbers", String(nSt) + "," + stzenginegpuverifyerror(), "3,shape: the visible shape declares n = 4 but buffer 1 holds 4 floats and needs 260 (n plus the NaN margin)")
+catch e
+	Chk("verifyspec(an output of 4 floats) raised: " + e, 0, 1)
+end
+
+Chk("a later wake(50) settles and answers its copies", stzenginegpuwake(50) > 0, true)
+Chk("shutdown() = 1, then verifypeakgflops() = 0: the floors went with the device", String(stzenginegpushutdown()) + "," + String(stzenginegpuverifypeakgflops()), "1,0")
+FFlush(stdout)
+Shutdown(0)
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		? "  ok   " + tWhat
+	else
+		tGot = String(xGot)
+		if Len(tGot) > 200
+			tGot = Left(tGot, 200) + "... (" + String(Len(tGot)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + String(xWant) + "]"
+	end
+	FFlush(stdout)
+end

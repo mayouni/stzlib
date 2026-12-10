@@ -1,0 +1,273 @@
+# stz_gpu -- the names the library registers with Haro, the Rust function that answers each, and their types, in
+# the order of ring_bridge_gpu.zig's Reg table at stzlib 9f08c4dec: all 258 (GPU-SPLIT-01).
+#
+# Every name is ported, each part's lines in place (the order is the Reg table's): a typed declaration, or `!` for a
+# native written by hand (native_*.rs) where a name takes or answers a LIST, until SEAM-LIST-01 lands. Until the last
+# part landed, a name not yet ported was a skeleton native that refused every call with "not ported yet"; the
+# skeleton module went with its last name.
+#
+# Numbers are read as the Zig bridge reads them: an argument it reads with @intFromFloat is an integer type here
+# (i64 for an id, i32 where the Zig function takes an i32, usize for a count), which the seam refuses when it
+# is not a whole number in range, where @intFromFloat cuts a fraction and stops the host past the type; an
+# argument it passes on as a double is f64. Ids are gpu.zig's own integers ((generation << 32) | (slot + 1)),
+# never Haro handles: a freed or evicted id answers STALE (2), as the library expects.
+#
+# name                                      function -> answer
+stzenginegpusurfacenew                      gpu_surface::stz_gpu_surface_new(f64, f64, f64, f64) -> i64?
+stzenginegpusurfacefree                     gpu_surface::stz_gpu_surface_free(i64) -> i32
+stzenginegpusurfaceresize                   gpu_surface::stz_gpu_surface_resize(i64, f64, f64) -> i32?
+stzenginegpusurfacesetpresentmode           gpu_surface::stz_gpu_surface_set_present_mode(i64, f64) -> i32?
+stzenginegpusurfaceacquire                  gpu_surface::stz_gpu_surface_acquire(i64) -> i64
+stzenginegpusurfacepresent                  gpu_surface::stz_gpu_surface_present(i64) -> i32
+stzenginegpusurfaceformatname               bridge_i::surface_format_name(i64) -> bytes
+stzenginegpusurfacestat                     gpu_surface::stz_gpu_surface_stat(i64, f64) -> f64?
+stzenginegpusceneresize                     gpu_scene::scene_resize(i64, u32, u32) -> i32
+stzenginegpuscenecirclestroke               bridge_j::circle_stroke(i64, f64, f64, f64, f64, u32) -> i32
+stzenginecolorrampstep                      color::stz_color_ramp_step(u32, f64) -> u32
+stzenginecolormixoklab                      color::stz_color_mix_oklab(u32, u32, f64) -> u32
+stzenginecolormute                          color::stz_color_mute(u32, f64, f64) -> u32
+stzenginecolorlightness                     color::stz_color_lightness(u32) -> f64
+stzenginecolorcontrastwcag                  color::stz_color_contrast_wcag(u32, u32) -> f64
+stzenginecolorcontrastapca                  color::stz_color_contrast_apca(u32, u32) -> f64
+stzenginecolorhue                           color::stz_color_hue(u32) -> f64
+stzenginecolorchroma                        color::stz_color_chroma(u32) -> f64
+stzenginegpusceneroundrect                  bridge_j::round_rect(i64, f64, f64, f64, f64, f64, u32) -> i32
+stzenginegpusceneroundrectstroke            bridge_j::round_rect_stroke(i64, f64, f64, f64, f64, f64, f64, u32) -> i32
+stzenginegpusceneellipse                    bridge_j::ellipse(i64, f64, f64, f64, f64, u32) -> i32
+stzenginegpusceneellipsestroke              bridge_j::ellipse_stroke(i64, f64, f64, f64, f64, f64, u32) -> i32
+stzenginegpuscenedrawovertarget             bridge_j::draw_over_target(i64, i64, i32, u32, u32) -> i32?
+stzenginegpusceneimage                      gpu_scene::scene_image(i64, f64, f64, f64, f64, u32, u32, bytes, u32) -> i32?
+stzenginegpuscenereset                      gpu_scene::scene_reset(i64) -> i32
+stzenginegpuscenedrawtotarget               bridge_j::draw_to_target(i64, i64, i32, u32, u32) -> i32?
+stzenginegpuscene3dsetparent                gpu_scene3d::set_parent(i64, i32, i32) -> i32
+stzenginegpuscene3dhierarchydepth           gpu_scene3d::hierarchy_depth(i64) -> f64
+stzenginegpuscene3dcyclesrefused            gpu_scene3d::cycles_refused(i64) -> f64
+stzenginegpuscene3dworldposition            bridge_i::world_position(i64, i32) -> list
+stzenginegpuscene3ddrawtotarget             bridge_i::draw_to_target(i64, i64, i32, u32, u32) -> i32
+stzenginegpuinit                            bridge_a::init(bytes) -> i32
+stzenginegpuframebegin                      gpu::stz_gpu_frame_begin() -> i32
+stzenginegpuframeend                        gpu::stz_gpu_frame_end() -> i32
+stzenginegpuframeactive                     gpu::stz_gpu_frame_active() -> i32
+stzenginegpushutdown                        bridge_a::shutdown() -> i32
+stzenginegpuisavailable                     gpu::stz_gpu_is_available() -> i32
+stzenginegpuadaptercount                    gpu::stz_gpu_adapter_count() -> i32
+stzenginegpuadaptername                     gpu::stz_gpu_adapter_name(i32) -> bytes
+stzenginegpuselectadapter                   gpu::stz_gpu_select_adapter(i32) -> i32
+stzenginegpuselectedadapter                 gpu::stz_gpu_selected_adapter() -> i32
+stzenginegpusetvrambudget                   gpu::stz_gpu_set_vram_budget(f64) -> none?
+stzenginegpuvrambudget                      gpu::stz_gpu_vram_budget() -> f64
+stzenginegpuvraminuse                       gpu::stz_gpu_vram_in_use() -> f64
+stzenginegpusettilelimit                    gpu::stz_gpu_set_tile_limit(f64) -> none?
+stzenginegputilelimit                       gpu::stz_gpu_tile_limit() -> f64
+stzenginegpucounter                         gpu::stz_gpu_counter(i32) -> f64
+stzenginegpuclosehooks                      gpu::stz_gpu_close_hooks(i32) -> f64
+stzenginegpuprocessmemory                   gpu::stz_gpu_process_memory(i32) -> f64
+stzenginegpulease                           gpu::stz_gpu_lease(i32) -> f64
+stzenginegpusimulatedeviceloss              gpu::stz_gpu_simulate_device_loss() -> i32
+stzenginegpucountersreset                   bridge_a::counters_reset() -> i32
+stzenginegpulasterror                       gpu::last_error() -> bytes
+stzenginegpufirsterror                      gpu::first_error() -> bytes
+stzenginegpuerrorclear                      bridge_a::error_clear() -> i32
+stzenginegpubuffernew                       gpu::stz_gpu_buffer_new(f64) -> i64?
+stzenginegpubufferfree                      gpu::stz_gpu_buffer_free(i64) -> i32
+stzenginegpubuffersize                      gpu::stz_gpu_buffer_size(i64) -> f64
+stzenginegpubufferuploadlist                native_a::buffer_upload_list!
+stzenginegpubufferuploadlistu32             native_a::buffer_upload_list_u32!
+stzenginegpubufferdownloadlist              native_a::buffer_download_list!
+stzenginegpuhostversion                     gpu_host::stz_gpu_host_version() -> f64
+stzenginegpuhostgroup                       gpu_host::stz_gpu_host_group() -> f64
+stzenginegpuhostmargin                      gpu_host::stz_gpu_host_margin() -> f64
+stzenginegpuhostdefaultband                 gpu_host::stz_gpu_host_default_band() -> f64
+stzenginegpuhostdefaultreps                 gpu_host::stz_gpu_host_default_reps() -> f64
+stzenginegpuhostgroups                      gpu_host::stz_gpu_host_groups(f64) -> f64?
+stzenginegpuhosthiddencount                 gpu_host::stz_gpu_host_hidden_count(f64) -> f64?
+stzenginegpuhosthiddenlen                   gpu_host::stz_gpu_host_hidden_len(f64, f64, f64) -> f64?
+stzenginegpuhostparamsbytes                 gpu_host::stz_gpu_host_params_bytes(f64) -> f64?
+stzenginegpuhosthiddeninput                 native_b::host_hidden_input!
+stzenginegpuspecinlen                       wgsl_interp::spec_in_len(bytes, i64, f64) -> f64
+stzenginegpuspecoutlen                      wgsl_interp::spec_out_len(bytes, f64) -> f64
+stzenginegpubufferfilli32                   bridge_a::buffer_fill_i32(i64, i32, usize) -> i32
+stzenginegpubufferdownloadi32list           native_a::buffer_download_i32_list!
+stzenginegpuspecoutatomic                   wgsl_interp::spec_out_atomic(bytes) -> i32
+stzenginegpuspecoutsize                     wgsl_interp::spec_out_size(bytes) -> f64
+stzenginegpuspecoutidentity                 wgsl_interp::spec_out_identity(bytes) -> i32
+stzenginegpukernelcompile                   gpu::stz_gpu_kernel_compile(bytes) -> i64
+stzenginegpudispatch                        native_a::dispatch!
+stzenginegpusync                            gpu::stz_gpu_sync() -> i32
+stzenginegpubatchbegin                      gpu::stz_gpu_batch_begin() -> i32
+stzenginegpubatchend                        gpu::stz_gpu_batch_end() -> i32
+stzenginegpubatchactive                     gpu::stz_gpu_batch_active() -> i32
+stzenginegpucalibset                        bridge_a::calib_set(bytes, f64) -> i32
+stzenginegpucalibget                        gpu::stz_gpu_calib_get(bytes) -> f64
+stzenginegpushoulddispatch                  gpu::stz_gpu_should_dispatch(bytes, f64) -> i32
+stzenginegpucalibfill                       bridge_a::calib_fill(bytes, f64) -> i32
+stzenginegpucalibsetshaped                  bridge_a::calib_set_shaped(bytes, f64, f64, f64) -> i32
+stzenginegpucalibfillshaped                 bridge_a::calib_fill_shaped(bytes, f64, f64, f64) -> i32
+stzenginegpucalibgetshaped                  gpu::stz_gpu_calib_get_shaped(bytes, f64, f64) -> f64
+stzenginegpucalibestimateshaped             gpu::stz_gpu_calib_estimate_shaped(bytes, f64, f64) -> f64
+stzenginegpucalibrouteshaped                gpu::stz_gpu_calib_route_shaped(bytes, f64, f64) -> i32
+stzenginegpushoulddispatchshaped            gpu::stz_gpu_should_dispatch_shaped(bytes, f64, f64) -> i32
+stzenginegpushapeclass                      gpu::stz_gpu_shape_class(f64) -> f64
+stzenginegpuopmatmul                        bridge_e::op_matmul(i64, i64, i64, f64, f64, f64) -> i32?
+stzenginegpuoppairdist                      bridge_e::op_pairdist(i64, i64, i64, f64, f64, f64) -> i32?
+stzenginegpuopaxpby                         bridge_e::op_axpby(f64, i64, f64, i64, i64, f64) -> i32?
+stzenginegpuopmul                           bridge_e::op_mul(i64, i64, i64, f64) -> i32?
+stzenginegpuopscaleinplace                  bridge_e::op_scale_inplace(i64, f64, f64) -> i32?
+stzenginegpuopsoftmax                       bridge_e::op_softmax(i64, i64, f64) -> i32?
+stzenginegpuopsum                           bridge_e::op_sum(i64, f64) -> list?
+stzenginegpuopdot                           bridge_e::op_dot(i64, i64, f64) -> list?
+stzenginegpuoptopk                          bridge_e::op_top_k(i64, f64, usize) -> list?
+stzenginegpuwgslelementwise                 wgsl::wgsl_elementwise(bytes) -> bytes
+stzenginegpuwgslerror                       wgsl::wgsl_error() -> bytes
+stzenginegpudispatchparams                  native_a::dispatch_params!
+stzenginegpuverify                          native_g::verify!
+stzenginegpuverifyresult                    gpu_verify::stz_gpu_verify_result(i32) -> f64
+stzenginegpuverifyspec                      native_g::verify_spec!
+stzenginegpuverifyerror                     gpu_verify::stz_gpu_verify_error() -> bytes
+stzenginegpuverifyroofline                  native_g::verify_roofline!
+stzenginegpufeature                         gpu::stz_gpu_feature(i32) -> i32
+stzenginegpufoundrysplitk                   bridge_e::foundry_split_k(f64, f64, f64, f64, f64, f64) -> i32?
+stzenginegpufoundrysplitkresult             bridge_e::foundry_split_k_result(i32) -> f64
+stzenginegpufuzzrun                         gpu_fuzz::stz_gpu_fuzz_run(u64, u64, u32, f64) -> i32?
+stzenginegpuspecsanitizenext                wgsl_interp::spec_sanitize_next() -> i32
+stzenginegpusanitizereport                  wgsl_interp::sanitize_report() -> bytes
+stzenginegpusanitizecount                   wgsl_interp::sanitize_count(i64) -> f64
+stzenginegpusanitizeline                    wgsl_interp::sanitize_line(i64) -> f64
+stzenginegpufuzzresult                      gpu_fuzz::stz_gpu_fuzz_result(i32) -> f64
+stzenginegpufuzzfirst                       gpu_fuzz::stz_gpu_fuzz_first() -> bytes
+stzenginegpufuzzcase                        gpu_fuzz::stz_gpu_fuzz_case(u64, u64, u32) -> bytes
+stzenginegpufuzzlog                         gpu_fuzz::stz_gpu_fuzz_log() -> bytes
+stzenginegpufoundrymatmulf16                native_e::foundry_matmul_f16!
+stzenginegpufoundryf16result                bridge_e::foundry_f16_result(i32) -> f64
+stzenginegpuspeceval                        wgsl_interp::spec_eval(bytes, list<f64>, list<f64>, usize, list<f64>) -> list
+stzenginegpuspecflops                       wgsl_interp::spec_flops(bytes) -> f64
+stzenginegpuspecevalflops                   wgsl_interp::spec_eval_flops() -> f64
+stzenginegpuspecoutwidth                    wgsl_interp::spec_out_width(bytes) -> f64
+stzenginegpuspecinwidth                     wgsl_interp::spec_in_width(bytes, i64) -> f64
+stzenginegpuverifyjudge                     gpu_verify::stz_gpu_verify_judge(f64, f64) -> i32?
+stzenginegpuverifyjudgeflops                gpu_verify::stz_gpu_verify_judge_flops(f64, f64, f64) -> i32?
+stzenginegpuverifydeclareflops              native_g::declare_flops(f64, f64) -> i32
+stzenginegpuverifypeakgflops                gpu_verify::stz_gpu_verify_peak_gflops() -> f64?
+stzenginegpuverifypeakmeasuredgflops        gpu_verify::stz_gpu_verify_peak_measured_gflops() -> f64?
+stzenginegpuverifypeakset                   native_g::peak_set(f64) -> i32
+stzenginegpuwake                            gpu_verify::stz_gpu_wake(f64) -> i32?
+stzenginegpuopconvolvereal                  gpu_fft::stz_gpu_op_convolve_real(i64, f64, i64, f64, i64) -> i32?
+stzenginegpuconvolvesize                    gpu_fft::stz_gpu_convolve_size(f64, f64) -> f64?
+stzenginegpuopscan                          gpu_scan::stz_gpu_op_scan(i64, i64, f64, f64) -> i32?
+stzenginegpuscandispatches                  gpu_scan::stz_gpu_scan_dispatches(f64) -> f64?
+stzenginegpuopcompact                       bridge_f::op_compact(i64, i64, i64, f64) -> list?
+stzenginegpuopcompactwhere                  bridge_f::op_compact_where(i64, i64, f64, f64, f64) -> list?
+stzenginegpucompactdispatches               gpu_compact::stz_gpu_compact_dispatches(f64) -> f64?
+stzenginegpucompactrelease                  gpu_compact::stz_gpu_compact_release() -> zero
+stzenginegpuopsort                          gpu_sort::stz_gpu_op_sort(i64, i64, f64, f64) -> i32?
+stzenginegpuopsortpairs                     gpu_sort::stz_gpu_op_sort_pairs(i64, i64, i64, i64, f64, f64) -> i32?
+stzenginegpuopargsort                       gpu_sort::stz_gpu_op_argsort(i64, i64, f64, f64) -> i32?
+stzenginegpusortdispatches                  gpu_sort::stz_gpu_sort_dispatches(f64) -> f64?
+stzenginegpusortrelease                     gpu_sort::stz_gpu_sort_release() -> zero
+stzenginegpuopsegscan                       gpu_segscan::stz_gpu_op_segscan(i64, i64, i64, f64, f64) -> i32?
+stzenginegpuopsegreduce                     bridge_f::op_seg_reduce(i64, i64, i64, f64, f64) -> list?
+stzenginegpusegscandispatches               gpu_segscan::stz_gpu_segscan_dispatches(f64) -> f64?
+stzenginegpusegscanrelease                  gpu_segscan::stz_gpu_segscan_release() -> zero
+stzenginegpuopspmv                          gpu_spmv::stz_gpu_op_spmv(i64, i64, i64, i64, i64, f64, f64, f64) -> i32?
+stzenginegpuopspmvlanes                     gpu_spmv::stz_gpu_op_spmv_lanes(i64, i64, i64, i64, i64, f64, f64, f64) -> i32?
+stzenginegpuspmvplan                        bridge_f::spmv_plan(i64, i64, f64, f64) -> list?
+stzenginegpuopspmvbinned                    gpu_spmv::stz_gpu_op_spmv_binned(i64, i64, i64, i64, i64, i64, f64, f64, f64, f64) -> i32?
+stzenginegpuopspmm                          gpu_spmv::stz_gpu_op_spmm(i64, i64, i64, i64, i64, f64, f64, f64) -> i32?
+stzenginegpuspmvvariantfor                  gpu_spmv::stz_gpu_spmv_variant_for(f64, f64) -> f64?
+stzenginegpubufferfilllcg                   bridge_e::buffer_fill_lcg(i64, f64, f64) -> i32?
+stzenginegpufoundrypairdist                 bridge_e::foundry_pairdist(f64, f64, f64, f64, f64) -> i32?
+stzenginegpufoundrymatmul                   bridge_e::foundry_matmul(f64, f64, f64, f64, f64) -> i32?
+stzenginegpummvariantname                   bridge_e::mm_variant_name(f64) -> bytes?
+stzenginegpufoundryresult                   bridge_e::foundry_result(i32) -> f64
+stzenginegpuvariantset                      bridge_e::variant_set(bytes, f64, f64, f64, f64) -> i32?
+stzenginegpuvariantget                      bridge_e::variant_get(bytes, f64, f64, f64) -> f64
+stzenginegpuvariantclear                    bridge_e::variant_clear() -> i32
+stzenginegpuvariantname                     bridge_e::variant_name(f64) -> bytes?
+stzenginegputexturenew                      gpu::stz_gpu_texture_new(f64, f64, f64) -> i64?
+stzenginegputexturefree                     gpu::stz_gpu_texture_free(i64) -> i32
+stzenginegputexturewidth                    gpu::stz_gpu_texture_width(i64) -> f64
+stzenginegputextureheight                   gpu::stz_gpu_texture_height(i64) -> f64
+stzenginegputexturewrite                    gpu::stz_gpu_texture_write(i64, bytes) -> i32
+stzenginegpurenderpipeline                  gpu_render::stz_gpu_render_pipeline(bytes, bytes, f64) -> i64?
+stzenginegpurenderbegin                     gpu_render::stz_gpu_render_begin(i64, f64, f64, f64, f64) -> i32
+stzenginegpurenderdraw                      gpu_render::stz_gpu_render_draw(i64, i64, f64, f64, i64) -> i32?
+stzenginegpurenderdrawindexed               gpu_render::stz_gpu_render_draw_indexed(i64, i64, i64, f64, i64) -> i32?
+stzenginegpurenderend                       gpu_render::stz_gpu_render_end() -> i32
+stzenginegpurenderactive                    gpu_render::stz_gpu_render_active() -> i32
+stzenginegputargetread                      gpu_render::target_read(i64) -> bytes
+stzenginegpupngencode                       bridge_b::png_encode(u32, u32, bytes, i32) -> bytes
+stzenginegpuimagedecode                     bridge_b::image_decode(bytes) -> list?
+stzenginegpuimagegrid                       bridge_b::image_grid(bytes, u32, u32, u32, u32, u32, i64, i64, i64) -> list?
+stzenginegpufontload                        bridge_c::font_load(bytes) -> i64?
+stzenginegpufontaddfallback                 bridge_c::font_add_fallback(i64, i64) -> i32
+stzenginegpufontfallbackcount               bridge_c::font_fallback_count(i64) -> i32
+stzenginegpufontclearfallbacks              bridge_c::font_clear_fallbacks(i64) -> i32
+stzenginegpufontfree                        bridge_c::font_free(i64) -> i32
+stzenginegpufontglyphcount                  bridge_c::font_glyph_count(i64) -> f64
+stzenginegputextlayout                      bridge_c::text_layout(i64, bytes, finite) -> list?
+stzenginegputextlayoutxt                    bridge_c::text_layout_xt(i64, bytes, finite, finite) -> list?
+stzenginegputextlayoutjustified             bridge_c::text_layout_justified(i64, bytes, finite, f64) -> list?
+stzenginegputextrects                       bridge_c::text_rects(i64, bytes, finite, u32, u32) -> list?
+stzenginegputextcaretrect                   bridge_c::text_caret_rect(i64, bytes, finite, u32, f64) -> list?
+stzenginegputextindexat                     bridge_c::text_index_at(i64, bytes, finite, f64) -> list?
+stzenginegpuglyphbitmap                     bridge_c::glyph_bitmap(i64, u32, finite) -> list?
+stzenginegpuscenenew                        gpu_scene::scene_new(f64, f64) -> i64?
+stzenginegpuscenefree                       gpu_scene::scene_free(i64) -> i32
+stzenginegpusceneclear                      bridge_j::clear(i64, f64) -> i32?
+stzenginegpuscenerect                       bridge_j::rect(i64, f64, f64, f64, f64, f64) -> i32?
+stzenginegpuscenerectgradient               bridge_j::rect_gradient(i64, f64, f64, f64, f64, f64, f64, f64) -> i32?
+stzenginegpuscenecircle                     bridge_j::circle(i64, f64, f64, f64, f64) -> i32?
+stzenginegpusceneline                       bridge_j::line(i64, f64, f64, f64, f64, f64, f64) -> i32?
+stzenginegpuscenepolyline                   native_j::polyline!
+stzenginegpuscenepolygon                    native_j::polygon!
+stzenginegpuscenemesh                       native_j::mesh!
+stzenginegpuscenetext                       bridge_j::text(i64, i64, bytes, f64, f64, f64, f64) -> i32?
+stzenginegpuscenetextxt                     bridge_j::text_xt(i64, i64, bytes, f64, f64, f64, f64, f64) -> i32?
+stzenginegpuscenetextjustified              bridge_j::text_justified(i64, i64, bytes, f64, f64, f64, f64, f64) -> i32?
+stzenginegpuscenecommandcount               gpu_scene::command_count(i64) -> f64
+stzenginegpuscenestats                      bridge_j::stats(i64) -> list?
+stzenginegpuscenetosvg                      bridge_j::to_svg(i64) -> bytes?
+stzenginegpuscenetopng                      bridge_j::to_png(i64, i32) -> bytes?
+stzenginegpuscenetopngss                    bridge_j::to_png_ss(i64, i32, i64) -> bytes?
+stzenginepnglaststat                        bridge_b::png_last_stat() -> list
+stzenginegpuscenesetview                    bridge_j::set_view(i64, f64, f64, f64, f64) -> i32?
+stzenginegpuscenesetpicktag                 gpu_scene::set_pick_tag(i64, i64) -> i32
+stzenginegpuscenesetsvgident                gpu_scene::set_svg_ident(i64, bytes, bytes) -> i32
+stzenginegpuscenepick                       bridge_j::pick(i64, f64, f64, f64) -> f64
+stzenginegpuscenetopixels                   bridge_j::to_pixels(i64) -> bytes?
+stzenginegpuscenetopixelsss                 bridge_j::to_pixels_ss(i64, i64) -> bytes?
+stzenginegpuatlasstats                      bridge_c::atlas_stats() -> list
+stzenginegpuatlasreset                      bridge_c::atlas_reset() -> i32
+stzenginegpucirclesegments                  gpu_scene::circle_segments(f64) -> u32
+stzenginegpumeshcube                        bridge_b::mesh_cube(f64) -> i64
+stzenginegpumeshsphere                      bridge_b::mesh_sphere(f64, u32, u32) -> i64
+stzenginegpumeshtorus                       bridge_b::mesh_torus(f64, f64, u32, u32) -> i64
+stzenginegpumeshplane                       bridge_b::mesh_plane(f64) -> i64
+stzenginegpumeshfromobj                     gpu_mesh::load_obj(bytes) -> i64
+stzenginegpumeshcustom                      native_b::mesh_custom!
+stzenginegpumeshfree                        gpu_mesh::mesh_free(i64) -> i32
+stzenginegpumeshstats                       bridge_b::mesh_stats(i64) -> list
+stzenginegpuscene3dnew                      gpu_scene3d::scene_new(f64, f64) -> i64?
+stzenginegpuscene3dfree                     gpu_scene3d::scene_free(i64) -> i32
+stzenginegpuscene3dclear                    bridge_i::clear(i64, f64) -> i32?
+stzenginegpuscene3dcamera                   bridge_i::camera(i64, f64, f64, f64, f64, f64, f64, f64, f64, f64) -> i32
+stzenginegpuscene3dlight                    bridge_i::light(i64, f64, f64, f64, f64, f64) -> i32?
+stzenginegpuscene3dadd                      bridge_i::add(i64, i64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64) -> f64?
+stzenginegpuscene3dsettransform             bridge_i::set_transform(i64, usize, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64) -> i32
+stzenginegpuscene3dsetcolor                 bridge_i::set_color(i64, usize, f64) -> i32?
+stzenginegpuscene3dstats                    bridge_i::stats(i64) -> list
+stzenginegpuscene3dtopixels                 bridge_i::to_pixels(i64) -> bytes
+stzenginegpuscene3dtopng                    bridge_i::to_png(i64, i32) -> bytes
+stzenginegpumat4lookat                      bridge_b::mat4_look_at(f64, f64, f64, f64, f64, f64, f64, f64, f64) -> list
+stzenginegpumat4perspective                 bridge_b::mat4_perspective(f64, f64, f64, f64) -> list
+stzenginegpumat4mul                         native_b::mat4_mul!
+stzenginegpumat4project                     native_b::mat4_project!
+stzenginegpuwgslfragment                    wgsl_fragment::wgsl_fragment(bytes) -> bytes
+stzenginegpuscene3dsetmaterial              native_i::set_material!
+stzenginegpuscene3dsetmaterialtextures      native_i::set_material_textures!
+stzenginegpuscene3dmaterialtexturecount     gpu_scene3d::material_texture_count(i64) -> i32
+stzenginegpuscene3dhasmaterial              gpu_scene3d::has_material(i64) -> i32
+stzenginegpuscene3dinstancebuffer           gpu_scene3d::instance_buffer(i64) -> i64
+stzenginegpuscene3dinstancestride           gpu_scene3d::instance_stride_floats() -> f64
+stzenginegpuscene3dsetgpudriven             bridge_i::set_gpu_driven(i64, f64) -> i32
+stzenginegpuscene3disgpudriven              gpu_scene3d::is_gpu_driven(i64) -> i32

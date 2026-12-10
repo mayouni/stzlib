@@ -1,0 +1,38 @@
+# testoor_t3_refusal.haro -- one case of scene 4 of testoor_t3_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust batch 6, 2026-12-03). It loads the library STZ_TESTOOR_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+#
+#   haro testoor_t3_refusal.haro <case>
+
+LoadLib(SysGet("STZ_TESTOOR_DLL"))
+tCase = sysargv[3]
+tQ = Char(34)
+tOut = ""
+try
+	xA = 0
+	tGraph = "{'nodes':[{'id':'F','file':'f.ring','line':1}],'files':['f.ring']}"
+	if tCase = "hunkline"
+		# a hunk whose first new line is the largest i64, and which adds two lines: the second lands one past i64
+		tReq = "{'graph':" + tGraph + ",'diff':'--- a/f.ring~n+++ b/f.ring~n@@ -1 +9223372036854775807,2 @@~n+a~n+b~n'}"
+		xA = stzenginetestoorimpact(SubStr(SubStr(tReq, "'", tQ), "~", Char(92)))
+	elseif tCase = "hunkcount"
+		# a hunk whose old count is the least i64; its context line counts it down once more
+		tReq = "{'graph':" + tGraph + ",'diff':'--- a/f.ring~n+++ b/f.ring~n@@ -1,-9223372036854775808 +1 @@~n x~n'}"
+		xA = stzenginetestoorimpact(SubStr(SubStr(tReq, "'", tQ), "~", Char(92)))
+	elseif tCase = "deep"
+		# the member x holds 200,000 nested arrays; impact reads only graph, changed, tours, diff, root, repo, texts, protocol
+		xA = stzenginetestoorimpact("{" + tQ + "graph" + tQ + ":{}," + tQ + "x" + tQ + ":" + Copy("[", 200000) + Copy("]", 200000) + "}")
+	else
+		Raise("testoor_t3_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

@@ -1,0 +1,67 @@
+# gpu_device_h.haro -- the device scene of part H of the gpu guard (scene H4), run as ONE child process
+#
+# FROZEN with gpu_guard.haro once part H's scenes are written (stzlib-rust batch 6, 2026-12-03), before any library
+# runs under it; never edited to pass. It loads the library STZ_GPU_DLL names, opens a device with the wgpu-native
+# STZ_WGPU_DLL names -- under the GPU lease, as every opening is -- and prints one "  ok   " or "  FAIL " line per
+# assertion, which the guard counts; Shutdown closes the device and releases the lease.
+#
+# SIZES. 24 generated kernels (two of each kind), then 12 of the group kind under the RACE control; each case's n is
+# the generator's (at most 3,000 elements, 16 x 16 x 3 x 3 for a tiled one), one dispatch each.
+#
+# WHAT IS EXPECTED, from gpu_fuzz.zig and the library's own fuzz test (base/test/gpu/gpu_fuzz_narrated.haro at
+# 9f08c4dec, which runs 300 cases of run 20261028 at the band 0.00001 and holds that every one is admitted by both
+# readers, compiled, run and agreeing): the same of cases 0 to 23 of that run, at that band; no defective case, so an
+# empty log; no race found where the generator writes none; and, under the RACE control (every group kernel's first
+# stage writes through an index threads share), races found and none MISSED in the log.
+#
+# fuzzrun runs part D2's interpreter: on the Rust library five assertions here fail until D2 lands (the opening, the
+# shutdown and the counts a run that never happened leaves at 0 pass), each call in its own try so the others run.
+#
+# UNITS: as gpu_guard_h.haro states them.
+#
+# ASSERTION COUNT: 8 -- 6 Chk lines at the top level, each run once, and two try blocks, each running ONE of its two
+# Chk lines (the second only when the call raised). No loop.
+#
+#   haro gpu_device_h.haro device
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+
+nInit = stzenginegpuinit(SysGet("STZ_WGPU_DLL"))
+Chk("init(wgpu-native) = 1: a device is open", nInit, 1)
+if nInit != 1
+	? "  (the device did not open: lasterror = " + stzenginegpulasterror() + "; the rest of the scene does not run)"
+	FFlush(stdout)
+	Shutdown(0)
+end
+
+try
+	Chk("fuzzrun(20261028, 24, every kind, 0.00001) = 0 (OK)", stzenginegpufuzzrun(20261028, 24, 32319, 0.00001), 0)
+catch e
+	Chk("fuzzrun(20261028, 24, every kind, 0.00001) raised: " + e, 0, 1)
+end
+Chk("24 generated, 24 run, 24 agreed", String(stzenginegpufuzzresult(0)) + "," + String(stzenginegpufuzzresult(4)) + "," + String(stzenginegpufuzzresult(5)), "24,24,24")
+Chk("none refused by both readers or by one, none refused by the compiler, none disagreed, none stored outside, no device error", String(stzenginegpufuzzresult(1)) + "," + String(stzenginegpufuzzresult(2)) + "," + String(stzenginegpufuzzresult(3)) + "," + String(stzenginegpufuzzresult(6)) + "," + String(stzenginegpufuzzresult(7)) + "," + String(stzenginegpufuzzresult(15)), "0,0,0,0,0,0")
+Chk("no first defective case, and the first case and the log are empty", String(stzenginegpufuzzresult(12)) + "|" + stzenginegpufuzzfirst() + "|" + stzenginegpufuzzlog(), "-1||")
+Chk("exact and inexact cases make the 24, and the sanitizer found no race", String(stzenginegpufuzzresult(9) + stzenginegpufuzzresult(10)) + "," + String(stzenginegpufuzzresult(37)), "24,0")
+try
+	nSt = stzenginegpufuzzrun(20261028, 12, 16 + 128, 0.00001)
+	Chk("under RACE, 12 group kernels: OK, races found, none MISSED", String(nSt) + "," + String(stzenginegpufuzzresult(37) > 0) + "," + String(SubStr(stzenginegpufuzzlog(), "MISSED")), "0," + String(true) + ",0")
+catch e
+	Chk("fuzzrun under RACE raised: " + e, 0, 1)
+end
+Chk("shutdown() = 1", stzenginegpushutdown(), 1)
+FFlush(stdout)
+Shutdown(0)
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		? "  ok   " + tWhat
+	else
+		tGot = String(xGot)
+		if Len(tGot) > 200
+			tGot = Left(tGot, 200) + "... (" + String(Len(tGot)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + String(xWant) + "]"
+	end
+	FFlush(stdout)
+end

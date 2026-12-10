@@ -1,0 +1,842 @@
+# gui_guard.haro -- the frozen host guard of the gui group, on haro.exe
+#
+# WHAT THIS IS. The 33 names a stz_gui library registers -- RmlUi 6.2 laying out RML documents, measured by the house's
+# own text pipeline and answered as a DISPLAY LIST (triangles with straight-alpha colours, and text commands) -- called
+# as the library calls them, and compared with values fixed BEFORE either library ran: read from engine/src/gui.zig,
+# gui_font.zig, ring_bridge_gui.zig and stz_rmlui.cpp at stzlib 9f08c4dec, from the RmlUi sources in engine/vendor/rmlui
+# (the corner order of a background, how a colour is premultiplied, which events bubble, the default of each property),
+# and worked out by hand.
+#
+# A PERSON RUNS THIS GUARD (CENTRAL-PERCEPTGATE-01). The library opens NO window and paints nothing: it hands back
+# what to draw. The guard writes one display list as a picture, gui-display-list.svg, into the folder stz-gui-guard of
+# the system's temp folder (printed at the start; made when absent, the picture replaced at each run), and asks the
+# person to open it in a web browser. Questions for the person are printed as "ASK ..." lines; they are NOT counted:
+# the count is only what an instrument reads back (boxes, vertices, colours, text commands, events, statuses).
+#
+# FONTS cross as bytes, read only from Windows' fonts folder: arial.ttf (SystemRoot/Fonts). Scene 4 and scene 6 need it.
+#
+# UNITS, as stz_rmlui.cpp and the bridge count them:
+#   a context            a number: its slot (from 1) in the low 32 bits, its generation in the high ones; generation 1
+#                        at birth, so the first context is 4294967297; a slot is never given again until a shutdown,
+#                        which empties the table (the next context is 4294967297 again)
+#   sizes, positions     PIXELS of the context, x to the right and y down from its top left corner
+#   elementbox           [x, y, w, h]: the element's BORDER box; [] when there is no such element or document
+#   verts                one flat list, six numbers a vertex: x, y, then red, green, blue, alpha 0..255, STRAIGHT alpha
+#                        (RmlUi premultiplies; the recorder divides back)
+#   indices              three 0-based vertex numbers a triangle
+#   counters             12 counts: draws, dropped textured draws, ignored scissors (these three for the last render),
+#                        then for the life of the library: width calls, generate calls, keyboard activations,
+#                        width-cache hits, shape calls, marker compiles, text renders, emit drops, releases
+#   texts                one command a string: [font, size, x, y, colour, text]; font this library's font number
+#                        (fonts too are (generation << 32) | (slot + 1)), size PIXELS, (x, y) the BASELINE's origin,
+#                        colour 0xRRGGBBAA straight alpha, text UTF-8
+#   events               [kind, source, x, y, button, key, mods, target]: kind 1 click, 2 pointer down, 3 pointer up,
+#                        4 pointer enter, 5 pointer leave, 6 focus, 7 blur, 8 key down, 9 text; source 0 pointer,
+#                        1 keyboard, 2 gamepad, 3 synthetic, 4 assistive; button and key -1 when the event has none; mods
+#                        1 ctrl, 2 shift, 4 alt; target the element's id ("" when it has none). Recorded by one listener
+#                        on the document, so an event that does not bubble (focus, blur) reaches it only when the
+#                        document itself is its target. At most 4096 are kept; the rest are counted as dropped
+#   keys                 RmlUi key identifiers: 12 is A, 70 is Tab
+#   statuses             0 OK, 1 RmlUi would not start, 2 STALE (a dead context, or no document), 3 BAD_ARG, 4 no such
+#                        element, 5 refused by RmlUi (a property it does not know, an element that takes no focus), 6
+#                        focus did not move
+#
+# THE STUB. Until a font is registered, a document that names a font family is measured by the stub of stz_rmlui.cpp:
+# each codepoint (size / 2) pixels wide, whole pixels, ascent 0.8 x size, descent 0.2 x size, and no text command is
+# recorded. Scene 3 runs before any font is registered, and depends on it.
+#
+# Divergences from the Zig column, asserted here as the Rust library answers (each in the port's report): an element
+# id, property, value, text or font family holding a zero byte is refused (the Zig hands C++ the bytes before the
+# zero, and so names something else -- scene 7); a text or byte count past a C int is refused (the Zig stops the host;
+# a 2 GB argument is not asserted here).
+#
+# THE LAW. This file and gui_refusal.haro are FROZEN at their first commit (stzlib-rust, gui group, 2026-12-03), made
+# before either library ran under them; run unchanged against both, with a person at the machine; never edited to pass.
+#
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Revision 1 (de0d3a718) expected an empty text from
+# focused with no document. Both libraries answered stz1_0, and so does the source. stz_rmlui.cpp names the first
+# context "stz" + (contexts + 1) + "_" + Rml::GetNumContexts(), which is stz1_0 (line 795). With no document,
+# GetFocusElement() is the context's root element, whose id is the context's name (line 1317 answers its id).
+# Revision 2 expects stz1_0; nothing else changes. Revision 1's runs are kept as results/gui-r1-*.
+#
+# RUN, from this folder:   STZ_GUI_DLL=<library under test> haro gui_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 240 -- 33 for the seam, 45 in scene 1, 30 in scene 2, 27 in scene 3, 36 in scene 4, 41 in scene 5,
+# 10 in scene 6, 18 in scene 7.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nAsked = 0
+$nExpected = 240
+$tDll = SysGet("STZ_GUI_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_GUI_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+# TempName() is not used: it answers the same name at every run, a folder another program may own
+$tDir = SysGet("TEMP") + "\stz-gui-guard"
+if not DirExists($tDir)
+	MakeDir($tDir)
+end
+if not DirExists($tDir)
+	? "GUARD CANNOT RUN: cannot make a folder at " + $tDir
+	Shutdown($nExpected)
+end
+? "gui guard -- library: " + $tDll
+? "the picture to open is written to: " + $tDir
+? "THIS GUARD WRITES A PICTURE TO LOOK AT: run it with a person at the machine, who answers the ASK lines."
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 7, in a child process" + $tQ)
+
+# The documents. Every box declares `display: block` (RmlUi lays every element out INLINE unless told otherwise, and an
+# inline box takes no width or height) and the body `width: 100%` (a document does not fill its context by itself).
+$tBody = 'body { display: block; position: relative; width: 100%; height: 100%; }'
+$tDocSeam = '<rml><head><style>' + $tBody + ' #s { display: block; position: absolute; left: 4px; top: 4px; width: 8px; height: 8px; background-color: #00ff00; }</style></head><body><div id="s"/></body></rml>'
+$tDocBox = '<rml><head><style>' + $tBody + ' #box { display: block; position: absolute; left: 10px; top: 20px; width: 50px; height: 30px; background-color: #ff000080; }</style></head><body><div id="box"/></body></rml>'
+$tDocBar = '<rml><head><style>' + $tBody + ' #bar { display: block; position: absolute; left: 0px; top: 0px; width: 100%; height: 48px; background-color: #2b6cb0; }</style></head><body><div id="bar"/></body></rml>'
+$tDocStub = '<rml><head><style>body { display: block; position: relative; width: 100%; height: 100%; font-family: stub; font-size: 20px; }' +
+	' #t { display: block; position: absolute; left: 10px; top: 60px; } #e { display: block; position: absolute; left: 10px; top: 100px; }</style></head>' +
+	'<body><div id="t">Hello</div><div id="e"/></body></rml>'
+$tDocNoFamily = '<rml><head><style>body { display: block; width: 100%; height: 100%; }</style></head><body>Softanza</body></rml>'
+$tDocAny = '<rml><head><style>body { display: block; position: relative; width: 100%; height: 100%; font-family: stub; font-size: 20px; color: #ff0000; }' +
+	' #t { display: block; position: absolute; left: 10px; top: 60px; }</style></head><body><div id="t">Hi</div></body></rml>'
+$tDocTwo = '<rml><head><style>body { display: block; position: relative; width: 100%; height: 100%; font-size: 20px; }' +
+	' #a { display: block; position: absolute; left: 10px; top: 20px; font-family: Arial; color: #ff0000; }' +
+	' #b { display: block; position: absolute; left: 10px; top: 60px; font-family: Second; color: #0000ff80; }</style></head>' +
+	'<body><div id="a">Arial</div><div id="b">Second</div></body></rml>'
+$tArabic = Char(216) + Char(179) + Char(217) + Char(136) + Char(217) + Char(129) + Char(216) + Char(170) + Char(216) + Char(167) +
+	Char(217) + Char(134) + Char(216) + Char(178) + Char(216) + Char(167)
+$tDocShow = '<rml><head><style>body { display: block; position: relative; width: 100%; height: 100%; font-family: Arial; font-size: 32px; color: #000000; }' +
+	' #bar { display: block; position: absolute; left: 0px; top: 0px; width: 100%; height: 40px; background-color: #2b6cb0; }' +
+	' #glass { display: block; position: absolute; left: 20px; top: 60px; width: 120px; height: 80px; background-color: #ff000080; }' +
+	' #sq { display: block; position: absolute; left: 380px; top: 60px; width: 60px; height: 60px; background-color: #22aa44; }' +
+	' #word { display: block; position: absolute; left: 160px; top: 70px; }' +
+	' #ar { display: block; position: absolute; left: 160px; top: 130px; color: #8b0000; }</style></head>' +
+	'<body><div id="bar"/><div id="glass"/><div id="sq"/><div id="word">Softanza</div><div id="ar">' + $tArabic + '</div></body></rml>'
+$tDocIn = '<rml><head><style>' + $tBody +
+	' .f { display: block; position: absolute; top: 10px; width: 40px; height: 20px; tab-index: auto; background-color: #336699; }' +
+	' #one { left: 10px; } #two { left: 60px; }' +
+	' #locked { display: block; position: absolute; left: 110px; top: 10px; width: 40px; height: 20px; focus: none; background-color: #993333; }</style></head>' +
+	'<body><div id="one" class="f"/><div id="two" class="f"/><div id="locked"/></body></rml>'
+$tArial = ""
+
+Scene("0. the seam: every registered name answers a call (a context of 64 x 32 pixels, in memory)", 0)
+Scene("1. starting, contexts and their numbers, stale numbers", 1)
+Scene("2. a box becomes two triangles: its corners, its colour, a resize", 2)
+Scene("3. text before any font: the stub measures it; set text, set style, the last error", 3)
+Scene("4. fonts from bytes: text commands, two families -- gui-display-list.svg to open", 4)
+Scene("5. the pointer, the keyboard, focus, and the bounded record of events", 5)
+Scene("6. shutdown and a second start", 6)
+Scene("7. the input rule, each case in a child process", 7)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "gui guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+? "questions for the person: " + String($nAsked) + " (ASK lines above; not counted) -- the picture is in " + $tDir
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneContexts()
+		elseif nWhich = 2
+			SceneBox()
+		elseif nWhich = 3
+			SceneStub()
+		elseif nWhich = 4
+			SceneFonts()
+		elseif nWhich = 5
+			SceneInput()
+		elseif nWhich = 6
+			SceneShutdown()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+func SeamFail(tName, tErr)
+	$nFail = $nFail + 1
+	? "  FAIL " + tName + " raised: " + tErr
+end
+
+# a question for the person at the machine: printed, never counted
+func Ask(tQuestion)
+	$nAsked = $nAsked + 1
+	? "  ASK  " + tQuestion
+	FFlush(stdout)
+end
+
+# a number answered as an integer or as a float, compared as a float
+func Above(xN, fFloor)
+	if not IsNumber(xN)
+		return false
+	end
+	return Float(xN) > fFloor
+end
+
+func Between(xN, fLow, fHigh)
+	if not IsNumber(xN)
+		return false
+	end
+	return Float(xN) > fLow and Float(xN) < fHigh
+end
+
+# a whole number: printed without a point (String prints a whole float as an integer)
+func Whole(xN)
+	if not IsNumber(xN)
+		return false
+	end
+	return SubStr(String(xN), ".") = 0
+end
+
+func ListText(xL)
+	if not IsList(xL)
+		return "no list"
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(xL[k])
+	end
+	return tOut
+end
+
+func Box(xC, tId)
+	return ListText(stzengineguielementbox(xC, tId))
+end
+
+# item nK of an answer that is a list, or a text saying there is none
+func Item(xL, nK)
+	if not IsList(xL)
+		return "no list"
+	end
+	if nK > Len(xL)
+		return "no item " + String(nK)
+	end
+	return xL[nK]
+end
+
+func Counter(nK)
+	return Item(stzengineguicounters(), nK)
+end
+
+# field nF of text command nK of the last render
+func TextField(nK, nF)
+	return Item(Item(stzengineguitexts(), nK), nF)
+end
+
+func EventAt(nK)
+	return ListText(Item(stzengineguievents(), nK))
+end
+
+# whether the recorded events hold one that reads tWant
+func HasEvent(tWant)
+	xE = stzengineguievents()
+	nN = Len(xE)
+	for k = 1 to nN
+		if ListText(xE[k]) = tWant
+			return true
+		end
+	end
+	return false
+end
+
+func Refresh(xC)
+	return String(stzengineguiupdate(xC)) + "," + String(stzengineguirender(xC))
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "gui_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+# a refusal is the library's own: it names the function (every registered name begins "stzengine"), and it is not
+# Haro's error for an unregistered name (R3)
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# the display list of the last render as an SVG picture: each triangle a polygon in its vertices' first colour, each
+# text command a text at its baseline origin, in its colour (#RRGGBBAA)
+func SvgOf(nW, nH)
+	xV = stzengineguiverts()
+	xI = stzengineguiindices()
+	xT = stzengineguitexts()
+	tS = '<svg xmlns="http://www.w3.org/2000/svg" width="' + String(nW) + '" height="' + String(nH) + '" viewBox="0 0 ' + String(nW) + ' ' + String(nH) + '">' + Char(10)
+	tS = tS + '<rect width="100%" height="100%" fill="#f4f4f4"/>' + Char(10)
+	nI = Len(xI)
+	for k = 1 to nI step 3
+		tPts = ""
+		for j = 0 to 2
+			nA = xI[k + j] * 6 + 1
+			if j > 0
+				tPts = tPts + " "
+			end
+			tPts = tPts + String(xV[nA]) + "," + String(xV[nA + 1])
+		end
+		nA = xI[k] * 6 + 1
+		tS = tS + '<polygon points="' + tPts + '" fill="rgb(' + String(xV[nA + 2]) + ',' + String(xV[nA + 3]) + ',' + String(xV[nA + 4]) +
+			')" fill-opacity="' + String(Float(xV[nA + 5]) / 255.0f) + '"/>' + Char(10)
+	end
+	nT = Len(xT)
+	for k = 1 to nT
+		xC = xT[k]
+		tS = tS + '<text x="' + String(xC[3]) + '" y="' + String(xC[4]) + '" font-family="Arial, sans-serif" font-size="' + String(xC[2]) +
+			'" fill="#' + Right("00000000" + Hex(xC[5]), 8) + '">' + xC[6] + '</text>' + Char(10)
+	end
+	return tS + '</svg>' + Char(10)
+end
+
+# ---- scene 0: the seam (33) -----------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	xC = 0
+	try
+		Chk("stzengineguiinit answers 0: RmlUi started", stzengineguiinit(), 0)
+	catch e
+		SeamFail("stzengineguiinit", e)
+	end
+	try
+		Chk("stzengineguiisavailable answers 1", stzengineguiisavailable(), 1)
+	catch e
+		SeamFail("stzengineguiisavailable", e)
+	end
+	try
+		xC = stzengineguicontextnew(64, 32)
+		Chk("stzengineguicontextnew(64, 32) answers 4294967297: slot 1, generation 1", xC, 4294967297)
+	catch e
+		SeamFail("stzengineguicontextnew", e)
+	end
+	try
+		Chk("stzengineguicontextresize(80, 40) answers 0", stzengineguicontextresize(xC, 80, 40), 0)
+	catch e
+		SeamFail("stzengineguicontextresize", e)
+	end
+	try
+		Chk("stzengineguiloadrml answers 0", stzengineguiloadrml(xC, $tDocSeam), 0)
+	catch e
+		SeamFail("stzengineguiloadrml", e)
+	end
+	try
+		Chk("stzengineguiupdate answers 0", stzengineguiupdate(xC), 0)
+	catch e
+		SeamFail("stzengineguiupdate", e)
+	end
+	try
+		Chk("stzengineguirender answers 0", stzengineguirender(xC), 0)
+	catch e
+		SeamFail("stzengineguirender", e)
+	end
+	try
+		Chk("stzengineguiverts answers 24 numbers: one box, four vertices", Len(stzengineguiverts()), 24)
+	catch e
+		SeamFail("stzengineguiverts", e)
+	end
+	try
+		Chk("stzengineguiindices answers 6 numbers: two triangles", Len(stzengineguiindices()), 6)
+	catch e
+		SeamFail("stzengineguiindices", e)
+	end
+	try
+		Chk("stzengineguicounters answers 12 counts", Len(stzengineguicounters()), 12)
+	catch e
+		SeamFail("stzengineguicounters", e)
+	end
+	try
+		Chk("stzengineguielementbox(s) answers [4, 4, 8, 8]", Box(xC, "s"), "4,4,8,8")
+	catch e
+		SeamFail("stzengineguielementbox", e)
+	end
+	try
+		Chk("stzengineguielementat(6, 6) answers s", stzengineguielementat(xC, 6, 6), "s")
+	catch e
+		SeamFail("stzengineguielementat", e)
+	end
+	try
+		Chk("stzengineguipointermove answers 0", stzengineguipointermove(xC, 6, 6, 0), 0)
+	catch e
+		SeamFail("stzengineguipointermove", e)
+	end
+	try
+		Chk("stzengineguipointerbutton answers 0", stzengineguipointerbutton(xC, 0, 1, 0), 0)
+	catch e
+		SeamFail("stzengineguipointerbutton", e)
+	end
+	try
+		Chk("stzengineguipointerleave answers 0", stzengineguipointerleave(xC), 0)
+	catch e
+		SeamFail("stzengineguipointerleave", e)
+	end
+	try
+		Chk("stzengineguikey answers 0", stzengineguikey(xC, 12, 1, 0), 0)
+	catch e
+		SeamFail("stzengineguikey", e)
+	end
+	try
+		Chk("stzengineguitextinput answers 0", stzengineguitextinput(xC, "a"), 0)
+	catch e
+		SeamFail("stzengineguitextinput", e)
+	end
+	try
+		Chk("stzengineguisetinputsource answers 0", stzengineguisetinputsource(0), 0)
+	catch e
+		SeamFail("stzengineguisetinputsource", e)
+	end
+	try
+		Chk("stzengineguifocus(s) answers 0", stzengineguifocus(xC, "s"), 0)
+	catch e
+		SeamFail("stzengineguifocus", e)
+	end
+	try
+		Chk("stzengineguifocused answers s", stzengineguifocused(xC), "s")
+	catch e
+		SeamFail("stzengineguifocused", e)
+	end
+	try
+		Chk("stzengineguifocusmove(9) answers 3: no such direction", stzengineguifocusmove(xC, 9), 3)
+	catch e
+		SeamFail("stzengineguifocusmove", e)
+	end
+	try
+		Chk("stzengineguievents answers a list", IsList(stzengineguievents()), true)
+	catch e
+		SeamFail("stzengineguievents", e)
+	end
+	try
+		Chk("stzengineguieventsclear answers 0", stzengineguieventsclear(), 0)
+	catch e
+		SeamFail("stzengineguieventsclear", e)
+	end
+	try
+		Chk("stzengineguieventsdropped answers 0", stzengineguieventsdropped(), 0)
+	catch e
+		SeamFail("stzengineguieventsdropped", e)
+	end
+	try
+		Chk("stzengineguisettext answers 0", stzengineguisettext(xC, "s", "x"), 0)
+	catch e
+		SeamFail("stzengineguisettext", e)
+	end
+	try
+		Chk("stzengineguisetstyle answers 0", stzengineguisetstyle(xC, "s", "width", "10px"), 0)
+	catch e
+		SeamFail("stzengineguisetstyle", e)
+	end
+	try
+		Chk("stzengineguilasterror answers a text", IsString(stzengineguilasterror()), true)
+	catch e
+		SeamFail("stzengineguilasterror", e)
+	end
+	try
+		Chk("stzengineguifontregister(seam, no bytes) answers 0", stzengineguifontregister("seam", ""), 0)
+	catch e
+		SeamFail("stzengineguifontregister", e)
+	end
+	try
+		Chk("stzengineguifontcount answers 0", stzengineguifontcount(), 0)
+	catch e
+		SeamFail("stzengineguifontcount", e)
+	end
+	try
+		Chk("stzengineguitexts answers [] (the last render drew no text)", Len(stzengineguitexts()), 0)
+	catch e
+		SeamFail("stzengineguitexts", e)
+	end
+	try
+		Chk("stzengineguisettime answers 0", stzengineguisettime(1.5f), 0)
+	catch e
+		SeamFail("stzengineguisettime", e)
+	end
+	try
+		Chk("stzengineguicontextfree answers 0", stzengineguicontextfree(xC), 0)
+	catch e
+		SeamFail("stzengineguicontextfree", e)
+	end
+	try
+		Chk("stzengineguishutdown answers 0", stzengineguishutdown(), 0)
+	catch e
+		SeamFail("stzengineguishutdown", e)
+	end
+end
+
+# ---- scene 1: starting, contexts and their numbers (45) --------------------------------------------------------------------
+
+func SceneContexts
+	Chk("fontregister answers 0 while RmlUi is stopped (scene 0 ended with a shutdown)", stzengineguifontregister("early", "0123456789abcdef"), 0)
+	xC1 = stzengineguicontextnew(320, 200)
+	Chk("contextnew(320, 200) starts RmlUi and answers 4294967297: the table started over at the shutdown", xC1, 4294967297)
+	Chk("init = 0: already started", stzengineguiinit(), 0)
+	Chk("isavailable = 1", stzengineguiisavailable(), 1)
+	Chk("update = 0 with no document", stzengineguiupdate(xC1), 0)
+	Chk("render = 0 with no document", stzengineguirender(xC1), 0)
+	Chk("verts = []: nothing to draw", Len(stzengineguiverts()), 0)
+	Chk("indices = []", Len(stzengineguiindices()), 0)
+	Chk("texts = []", Len(stzengineguitexts()), 0)
+	Chk("draws = 0", Counter(1), 0)
+	Chk("elementbox with no document = []", Box(xC1, "a"), "")
+	Chk("settext with no document = 2", stzengineguisettext(xC1, "a", "b"), 2)
+	Chk("setstyle with no document = 2", stzengineguisetstyle(xC1, "a", "width", "1px"), 2)
+	Chk("focus with no document = 2", stzengineguifocus(xC1, "a"), 2)
+	Chk("focusmove with no document = 2", stzengineguifocusmove(xC1, 0), 2)
+	Chk("focused with no document = the context root's id, stz1_0", stzengineguifocused(xC1), "stz1_0")
+	Chk("loadrml(an empty text) = 3: BAD_ARG", stzengineguiloadrml(xC1, ""), 3)
+	xC2 = stzengineguicontextnew(100, 50)
+	Chk("a second context is 4294967298: slot 2", xC2, 4294967298)
+	Chk("contextfree(the second) = 0", stzengineguicontextfree(xC2), 0)
+	Chk("contextfree(it) again = 2: STALE", stzengineguicontextfree(xC2), 2)
+	Chk("update(stale) = 2", stzengineguiupdate(xC2), 2)
+	Chk("render(stale) = 2", stzengineguirender(xC2), 2)
+	Chk("contextresize(stale) = 2", stzengineguicontextresize(xC2, 10, 10), 2)
+	Chk("loadrml(stale) = 2", stzengineguiloadrml(xC2, "<rml><body/></rml>"), 2)
+	Chk("pointermove(stale) = 2", stzengineguipointermove(xC2, 1, 1, 0), 2)
+	Chk("pointerbutton(stale) = 2", stzengineguipointerbutton(xC2, 0, 1, 0), 2)
+	Chk("pointerleave(stale) = 2", stzengineguipointerleave(xC2), 2)
+	Chk("key(stale) = 2", stzengineguikey(xC2, 12, 1, 0), 2)
+	Chk("textinput(stale) = 2", stzengineguitextinput(xC2, "a"), 2)
+	Chk("elementbox(stale) = []", Box(xC2, "a"), "")
+	Chk("focused(stale) = an empty text", stzengineguifocused(xC2), "")
+	Chk("elementat(stale) = an empty text", stzengineguielementat(xC2, 1, 1), "")
+	Chk("contextnew(0, 100) = 0: refused", stzengineguicontextnew(0, 100), 0)
+	Chk("contextnew(16385, 100) = 0: past the ceiling", stzengineguicontextnew(16385, 100), 0)
+	Chk("contextnew(100, -1) = 0", stzengineguicontextnew(100, -1), 0)
+	xC3 = stzengineguicontextnew(16384, 16384)
+	Chk("contextnew(16384, 16384) = 4294967299: the ceiling is allowed, slot 3 (refusals take no slot)", xC3, 4294967299)
+	Chk("contextfree(it) = 0", stzengineguicontextfree(xC3), 0)
+	Chk("contextresize(0, 10) = 3", stzengineguicontextresize(xC1, 0, 10), 3)
+	Chk("contextresize(16385, 10) = 3", stzengineguicontextresize(xC1, 16385, 10), 3)
+	Chk("contextresize(640, 400) = 0", stzengineguicontextresize(xC1, 640, 400), 0)
+	Chk("contextfree(0) = 2", stzengineguicontextfree(0), 2)
+	Chk("contextfree(-5) = 2", stzengineguicontextfree(-5), 2)
+	Chk("contextfree(4294967296) = 2: slot bits 0 name no context", stzengineguicontextfree(4294967296), 2)
+	Chk("update(8589934593) = 2: slot 1 at a generation never given", stzengineguiupdate(8589934593), 2)
+	Chk("contextfree(the first) = 0", stzengineguicontextfree(xC1), 0)
+end
+
+# ---- scene 2: a box becomes two triangles (30) -------------------------------------------------------------------------------
+# DrawBackground in vendor/rmlui (GeometryBackgroundBorder.cpp) puts one vertex at each corner, top left, top right,
+# bottom right, bottom left, and fills them as a fan from the first: triangles (0, 2, 1) and (0, 3, 2). The colour
+# #ff000080 is premultiplied by RmlUi (red 255 x 128 / 255 = 128, cut) and divided back by the recorder
+# (128 x 255 / 128 = 255): straight alpha, red 255, alpha 128.
+
+func SceneBox
+	xC = stzengineguicontextnew(320, 200)
+	Chk("contextnew(320, 200) answers a number above 0", Above(xC, 0.0f), true)
+	Chk("loadrml = 0", stzengineguiloadrml(xC, $tDocBox), 0)
+	Chk("lasterror = an empty text: the document loaded with nothing to say", stzengineguilasterror(), "")
+	Chk("update and render = 0, 0", Refresh(xC), "0,0")
+	Chk("elementbox(box) = [10, 20, 50, 30]", Box(xC, "box"), "10,20,50,30")
+	Chk("verts: the four corners, clockwise from the top left, each red 255, alpha 128", ListText(stzengineguiverts()),
+		"10,20,255,0,0,128,60,20,255,0,0,128,60,50,255,0,0,128,10,50,255,0,0,128")
+	Chk("indices = [0, 2, 1, 0, 3, 2]", ListText(stzengineguiindices()), "0,2,1,0,3,2")
+	Chk("draws = 1", Counter(1), 1)
+	Chk("dropped textured draws = 0", Counter(2), 0)
+	Chk("ignored scissors = 0", Counter(3), 0)
+	Chk("texts = []", Len(stzengineguitexts()), 0)
+	Chk("render again = 0", stzengineguirender(xC), 0)
+	Chk("verts are still 24 numbers: the record is per frame, not added to", Len(stzengineguiverts()), 24)
+	Chk("draws = 1 again", Counter(1), 1)
+	Chk("elementat(30, 35) = box", stzengineguielementat(xC, 30, 35), "box")
+	Chk("elementat(5, 5) = an empty text: the body, which has no id", stzengineguielementat(xC, 5, 5), "")
+	Chk("setstyle(box, background-color, #00ff00) = 0", stzengineguisetstyle(xC, "box", "background-color", "#00ff00"), 0)
+	Refresh(xC)
+	Chk("verts now green and opaque", ListText(stzengineguiverts()),
+		"10,20,0,255,0,255,60,20,0,255,0,255,60,50,0,255,0,255,10,50,0,255,0,255")
+	Chk("setstyle(box, left, 100px) = 0", stzengineguisetstyle(xC, "box", "left", "100px"), 0)
+	Refresh(xC)
+	Chk("elementbox(box) = [100, 20, 50, 30]", Box(xC, "box"), "100,20,50,30")
+	Chk("setstyle(box, left, an empty value) = 0: the property is removed", stzengineguisetstyle(xC, "box", "left", ""), 0)
+	Refresh(xC)
+	Chk("elementbox(box) = [10, 20, 50, 30] again: the stylesheet's value", Box(xC, "box"), "10,20,50,30")
+	Chk("contextfree = 0", stzengineguicontextfree(xC), 0)
+
+	# a resize moves the layout: a bar 100% wide
+	xB = stzengineguicontextnew(640, 400)
+	Chk("loadrml(the bar) = 0", stzengineguiloadrml(xB, $tDocBar), 0)
+	Chk("update and render = 0, 0", Refresh(xB), "0,0")
+	Chk("elementbox(bar) = [0, 0, 640, 48]", Box(xB, "bar"), "0,0,640,48")
+	Chk("verts: #2b6cb0 is red 43, green 108, blue 176, opaque", ListText(stzengineguiverts()),
+		"0,0,43,108,176,255,640,0,43,108,176,255,640,48,43,108,176,255,0,48,43,108,176,255")
+	Chk("contextresize(320, 400) = 0", stzengineguicontextresize(xB, 320, 400), 0)
+	Refresh(xB)
+	Chk("elementbox(bar) = [0, 0, 320, 48]: it follows the context", Box(xB, "bar"), "0,0,320,48")
+	Chk("contextfree = 0", stzengineguicontextfree(xB), 0)
+end
+
+# ---- scene 3: text before any font (27) ----------------------------------------------------------------------------------
+# No font is registered yet, so the stub measures: at 20 pixels a codepoint is 10 pixels wide, and a line is 1.2 x 20
+# = 24 pixels high (RmlUi's line-height is 1.2 by default). The stub records no text command.
+
+func SceneStub
+	xC = stzengineguicontextnew(320, 200)
+	Chk("fontcount = 0: no font registered yet", stzengineguifontcount(), 0)
+	Chk("loadrml = 0", stzengineguiloadrml(xC, $tDocStub), 0)
+	Chk("update and render = 0, 0", Refresh(xC), "0,0")
+	Chk("elementbox(t) = [10, 60, 50, 24]: Hello, 5 codepoints of 10 pixels, one line of 24", Box(xC, "t"), "10,60,50,24")
+	Chk("texts = []: the stub records no text command", Len(stzengineguitexts()), 0)
+	Chk("verts = []: nothing else to draw", Len(stzengineguiverts()), 0)
+	Chk("width calls above 0: the text was measured", Above(Counter(4), 0.0f), true)
+	Chk("shape calls = 0: nothing was shaped, there is no font", Counter(8), 0)
+	Chk("text renders = 0", Counter(10), 0)
+	Chk("settext(t, Bye) = 0", stzengineguisettext(xC, "t", "Bye"), 0)
+	Refresh(xC)
+	Chk("elementbox(t) = [10, 60, 30, 24]", Box(xC, "t"), "10,60,30,24")
+	Chk("settext(t, h e-acute l l o) = 0", stzengineguisettext(xC, "t", "h" + Char(195) + Char(169) + "llo"), 0)
+	Refresh(xC)
+	Chk("elementbox(t) = [10, 60, 50, 24]: 6 bytes, 5 codepoints, the stub counts codepoints", Box(xC, "t"), "10,60,50,24")
+	Chk("settext(e, <b>x</b>) = 0", stzengineguisettext(xC, "e", "<b>x</b>"), 0)
+	Refresh(xC)
+	Chk("elementbox(e) = [10, 100, 80, 24]: the markup was escaped and shows as 8 codepoints of text", Box(xC, "e"), "10,100,80,24")
+	Chk("settext(nope) = 4: no such element", stzengineguisettext(xC, "nope", "x"), 4)
+	Chk("setstyle(t, width, 70px) = 0", stzengineguisetstyle(xC, "t", "width", "70px"), 0)
+	Refresh(xC)
+	Chk("elementbox(t) = [10, 60, 70, 24]", Box(xC, "t"), "10,60,70,24")
+	Chk("setstyle(t, width, an empty value) = 0", stzengineguisetstyle(xC, "t", "width", ""), 0)
+	Refresh(xC)
+	Chk("elementbox(t) = [10, 60, 50, 24]: back to the text's own width", Box(xC, "t"), "10,60,50,24")
+	Chk("setstyle(t, no-such-property, 3) = 5: refused by RmlUi", stzengineguisetstyle(xC, "t", "no-such-property", "3"), 5)
+	Chk("lasterror names a syntax error", SubStr(stzengineguilasterror(), "Syntax error") > 0, true)
+	Chk("setstyle(nope, width, 1px) = 4", stzengineguisetstyle(xC, "nope", "width", "1px"), 4)
+	Chk("contextfree = 0", stzengineguicontextfree(xC), 0)
+
+	# no font family at all: RmlUi does not measure the text, and says so
+	xN = stzengineguicontextnew(320, 200)
+	nWidthCalls = Counter(4)
+	Chk("loadrml(text and no font-family) = 0", stzengineguiloadrml(xN, $tDocNoFamily), 0)
+	Refresh(xN)
+	Chk("lasterror says: No font face defined", SubStr(stzengineguilasterror(), "No font face defined") > 0, true)
+	Chk("width calls did not move: with no font family the text is never measured", Counter(4), nWidthCalls)
+	stzengineguicontextfree(xN)
+end
+
+# ---- scene 4: fonts from bytes (36) ----------------------------------------------------------------------------------------
+
+func SceneFonts
+	$tArial = Read(SysGet("SystemRoot") + "/Fonts/arial.ttf")
+	if Len($tArial) < 12
+		Raise("arial.ttf could not be read from the Windows fonts folder")
+	end
+	Chk("fontregister(Nothing, no bytes) = 0", stzengineguifontregister("Nothing", ""), 0)
+	Chk("fontregister(Junk, 16 bytes that are no font) = 0: HarfBuzz finds no glyph", stzengineguifontregister("Junk", "0123456789abcdef"), 0)
+	Chk("fontcount = 0", stzengineguifontcount(), 0)
+	Chk("fontregister(Arial, arial.ttf) = 4294967297: this library's first font, slot 1, generation 1", stzengineguifontregister("Arial", $tArial), 4294967297)
+	Chk("fontcount = 1", stzengineguifontcount(), 1)
+	Chk("fontregister(ARIAL, arial.ttf) = 4294967297: a family registered again keeps its first font", stzengineguifontregister("ARIAL", $tArial), 4294967297)
+	Chk("fontcount = 1 still", stzengineguifontcount(), 1)
+
+	# a family nobody registered: any face beats no face, and Arial is the only one
+	xC = stzengineguicontextnew(320, 200)
+	Chk("loadrml(Hi, family stub, red) = 0", stzengineguiloadrml(xC, $tDocAny), 0)
+	Chk("update and render = 0, 0", Refresh(xC), "0,0")
+	Chk("texts: one command", Len(stzengineguitexts()), 1)
+	Chk("its font = 4294967297: the only registered font draws a family nobody registered", TextField(1, 1), 4294967297)
+	Chk("its size = 20", TextField(1, 2), 20)
+	Chk("its x = 10: the left of the box", TextField(1, 3), 10)
+	Chk("its y lies inside the line, between 60 and 84", Between(TextField(1, 4), 60.0f, 84.0f), true)
+	Chk("its colour = 4278190335: 0xFF0000FF, #ff0000 opaque", TextField(1, 5), 4278190335)
+	Chk("its text = Hi", TextField(1, 6), "Hi")
+	xBox = stzengineguielementbox(xC, "t")
+	Chk("elementbox(t) height = 24: one line", Item(xBox, 4), 24)
+	Chk("elementbox(t) width is above 0", Above(Item(xBox, 3), 0.0f), true)
+	Chk("...and whole: the shaped width rounded to a pixel", Whole(Item(xBox, 3)), true)
+	Chk("verts = []: text is a command, not triangles", Len(stzengineguiverts()), 0)
+	Chk("draws = 1: the text", Counter(1), 1)
+	Chk("shape calls above 0: HarfBuzz measured", Above(Counter(8), 0.0f), true)
+	Chk("marker compiles above 0: the text's quad was recognised", Above(Counter(9), 0.0f), true)
+	Chk("text renders above 0", Above(Counter(10), 0.0f), true)
+	Chk("emit drops = 0", Counter(11), 0)
+	stzengineguicontextfree(xC)
+
+	# two families, two fonts
+	Chk("fontregister(Second, arial.ttf) = 4294967298: a second font, slot 2", stzengineguifontregister("Second", $tArial), 4294967298)
+	Chk("fontcount = 2", stzengineguifontcount(), 2)
+	xD = stzengineguicontextnew(320, 200)
+	Chk("loadrml(two families) = 0", stzengineguiloadrml(xD, $tDocTwo), 0)
+	Refresh(xD)
+	Chk("texts: two commands", Len(stzengineguitexts()), 2)
+	Chk("the first is drawn by Arial's font", TextField(1, 1), 4294967297)
+	Chk("the second by Second's", TextField(2, 1), 4294967298)
+	Chk("the second's colour = 65408: #0000ff80, premultiplied by RmlUi, divided back", TextField(2, 5), 65408)
+	Chk("the texts are Arial and Second", TextField(1, 6) + "," + TextField(2, 6), "Arial,Second")
+	stzengineguicontextfree(xD)
+
+	# the picture for the person
+	xS = stzengineguicontextnew(480, 200)
+	Chk("loadrml(the showcase) = 0", stzengineguiloadrml(xS, $tDocShow), 0)
+	Refresh(xS)
+	Chk("the showcase: three boxes, 72 numbers of vertices, and two text commands", String(Len(stzengineguiverts())) + "," + String(Len(stzengineguitexts())), "72,2")
+	tPath = $tDir + "\gui-display-list.svg"
+	Write(tPath, SvgOf(480, 200))
+	Chk("gui-display-list.svg written", FExists(tPath), true)
+	Ask("Open " + tPath + " in a web browser. On a light grey page 480 x 200, do you see: a blue bar along the top; a translucent red rectangle at the left; a green square at the right; the word Softanza in black in the middle; and an Arabic word in dark red under it?")
+	stzengineguicontextfree(xS)
+end
+
+# ---- scene 5: the pointer, the keyboard, focus (41) -----------------------------------------------------------------------
+# one and two take focus by Tab (tab-index: auto); locked takes no focus at all (focus: none). Pointer events bubble
+# to the document and are recorded with the element they hit; focus and blur do not bubble, so moving focus between
+# one and two records nothing but the key that moved it.
+
+func SceneInput
+	xC = stzengineguicontextnew(320, 200)
+	Chk("loadrml = 0", stzengineguiloadrml(xC, $tDocIn), 0)
+	Chk("update and render = 0, 0", Refresh(xC), "0,0")
+	Chk("eventsclear = 0", stzengineguieventsclear(), 0)
+	Chk("events = []", Len(stzengineguievents()), 0)
+	Chk("eventsdropped = 0", stzengineguieventsdropped(), 0)
+	Chk("focused = an empty text: the document holds focus, and has no id", stzengineguifocused(xC), "")
+	Chk("pointermove(30.7, 20.2) = 0", stzengineguipointermove(xC, 30.7f, 20.2f, 0), 0)
+	Chk("the pointer entered one, at whole pixels (30.7 cut to 30): [4, 0, 30, 20, -1, -1, 0, one]", HasEvent("4,0,30,20,-1,-1,0,one"), true)
+	Chk("pointerbutton(0, down) = 0", stzengineguipointerbutton(xC, 0, 1, 0), 0)
+	Chk("a pointer down on one: [2, 0, 30, 20, 0, -1, 0, one]", HasEvent("2,0,30,20,0,-1,0,one"), true)
+	Chk("focused = one: a press focuses what it lands on", stzengineguifocused(xC), "one")
+	Chk("pointerbutton(0, up, shift) = 0", stzengineguipointerbutton(xC, 0, 0, 2), 0)
+	Chk("a pointer up with shift: [3, 0, 30, 20, 0, -1, 2, one]", HasEvent("3,0,30,20,0,-1,2,one"), true)
+	Chk("a click: [1, 0, 30, 20, 0, -1, 2, one]", HasEvent("1,0,30,20,0,-1,2,one"), true)
+	Chk("elementat(130, 20) = locked", stzengineguielementat(xC, 130, 20), "locked")
+	Chk("elementat(300, 150) = an empty text", stzengineguielementat(xC, 300, 150), "")
+	Chk("elementbox(locked) = [110, 10, 40, 20]", Box(xC, "locked"), "110,10,40,20")
+	Chk("pointerleave = 0", stzengineguipointerleave(xC), 0)
+	Chk("the pointer left one: [5, 0, 30, 20, -1, -1, 0, one]", HasEvent("5,0,30,20,-1,-1,0,one"), true)
+	Chk("eventsclear = 0", stzengineguieventsclear(), 0)
+	Chk("key(A, down, ctrl + shift) = 0", stzengineguikey(xC, 12, 1, 3), 0)
+	Chk("key(A, up) = 0", stzengineguikey(xC, 12, 0, 3), 0)
+	Chk("one event: a key up is not recorded", Len(stzengineguievents()), 1)
+	Chk("it is [8, 1, 0, 0, -1, 12, 3, one]: key down, keyboard, at the focused element", EventAt(1), "8,1,0,0,-1,12,3,one")
+	Chk("textinput(h e-acute) = 0", stzengineguitextinput(xC, "h" + Char(195) + Char(169)), 0)
+	Chk("the text event: [9, 1, 0, 0, -1, -1, 0, one]", EventAt(2), "9,1,0,0,-1,-1,0,one")
+	Chk("setinputsource(3) = 0", stzengineguisetinputsource(3), 0)
+	Chk("textinput(x) = 0", stzengineguitextinput(xC, "x"), 0)
+	Chk("its event is stamped keyboard: the verb sets the source", EventAt(3), "9,1,0,0,-1,-1,0,one")
+	Chk("textinput(an empty text) = 3: BAD_ARG", stzengineguitextinput(xC, ""), 3)
+	Chk("focus(two) = 0, and focused = two", String(stzengineguifocus(xC, "two")) + "," + stzengineguifocused(xC), "0,two")
+	Chk("focus(locked) = 5: it takes no focus, and two keeps it", String(stzengineguifocus(xC, "locked")) + "," + stzengineguifocused(xC), "5,two")
+	Chk("focus(nope) = 4", stzengineguifocus(xC, "nope"), 4)
+	Chk("focusmove(previous) = 0: Shift+Tab goes back to one", String(stzengineguifocusmove(xC, 1)) + "," + stzengineguifocused(xC), "0,one")
+	Chk("focusmove(next) = 0: Tab goes on to two", String(stzengineguifocusmove(xC, 0)) + "," + stzengineguifocused(xC), "0,two")
+	Chk("focusmove(up) = 6: no nav-up is declared, focus stays", String(stzengineguifocusmove(xC, 2)) + "," + stzengineguifocused(xC), "6,two")
+	Chk("focusmove(9) = 3", stzengineguifocusmove(xC, 9), 3)
+	Chk("focus(an empty text) = 0: blurred, focused = an empty text", String(stzengineguifocus(xC, "")) + "," + stzengineguifocused(xC), "0,")
+
+	# the record keeps 4096 events and counts the rest: 2100 presses and releases are at least 4200 events
+	stzengineguipointermove(xC, 30, 20, 0)
+	stzengineguieventsclear()
+	for k = 1 to 2100
+		stzengineguipointerbutton(xC, 0, 1, 0)
+		stzengineguipointerbutton(xC, 0, 0, 0)
+	end
+	Chk("events = 4096: the record is full", Len(stzengineguievents()), 4096)
+	Chk("eventsdropped above 0: what did not fit is counted", Above(stzengineguieventsdropped(), 0.0f), true)
+	stzengineguieventsclear()
+	Chk("after eventsclear: no events and no drops", String(Len(stzengineguievents())) + "," + String(stzengineguieventsdropped()), "0,0")
+	stzengineguicontextfree(xC)
+end
+
+# ---- scene 6: shutdown and a second start (10) ----------------------------------------------------------------------------
+
+func SceneShutdown
+	xL = stzengineguicontextnew(64, 64)
+	Chk("shutdown = 0", stzengineguishutdown(), 0)
+	Chk("update(a context shutdown freed) = 2", stzengineguiupdate(xL), 2)
+	Chk("fontregister while stopped = 0", stzengineguifontregister("Third", $tArial), 0)
+	Chk("fontcount = 2: the families outlive a shutdown", stzengineguifontcount(), 2)
+	Chk("isavailable = 1: RmlUi starts again", stzengineguiisavailable(), 1)
+	xC = stzengineguicontextnew(320, 200)
+	Chk("the first context after the restart is 4294967297 again", xC, 4294967297)
+	Chk("loadrml(two families) = 0", stzengineguiloadrml(xC, $tDocTwo), 0)
+	Refresh(xC)
+	Chk("the fonts registered before the shutdown still draw: 4294967297 and 4294967298",
+		String(TextField(1, 1)) + "," + String(TextField(2, 1)), "4294967297,4294967298")
+	Chk("contextfree = 0", stzengineguicontextfree(xC), 0)
+	Chk("shutdown = 0", stzengineguishutdown(), 0)
+end
+
+# ---- scene 7: the input rule (18) -----------------------------------------------------------------------------------------
+# The cases are written in gui_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkRefused("contextnew(1.5, 100): a fraction of a pixel", "ctxfrac")
+	ChkRefused("contextnew(2147483648, 100): past the largest i32", "ctxbig")
+	ChkRefused("contextnew(" + $tQ + "320" + $tQ + ", 200): a text where a number is wanted", "ctxtext")
+	ChkRefused("update(1.5): a fraction of a context number", "idfrac")
+	ChkRefused("render(" + $tQ + "abc" + $tQ + "): a text where a context number is wanted", "idtext")
+	ChkRefused("loadrml(1, 42): a number where a document is wanted", "rmlnum")
+	ChkRefused("elementbox(1, a, zero byte, b): an id holding a zero byte", "boxzero")
+	ChkRefused("settext(1, a, x, zero byte, y): a text holding a zero byte", "textzero")
+	ChkRefused("setstyle(1, a, width, 1px and a zero byte): a value holding a zero byte", "stylezero")
+	ChkRefused("fontregister(a, zero byte, b; 16 bytes): a family holding a zero byte", "familyzero")
+	ChkRefused("focus(1, a zero byte)", "focuszero")
+	ChkRefused("pointermove(1, " + $tQ + "x" + $tQ + ", 1, 0): a text where a position is wanted", "movetext")
+	ChkRefused("key(1, 2147483648, 1, 0): a key past the largest i32", "keybig")
+	ChkRefused("setinputsource(1.5): a fraction of a source", "sourcefrac")
+	ChkRefused("settime(" + $tQ + "x" + $tQ + "): a text where seconds are wanted", "timetext")
+	ChkRefused("contextfree(): one argument missing", "missing")
+	ChkRefused("shutdown(1): one argument too many", "extra")
+	ChkAnswer("after a refusal the library answers the next call: isavailable() = 1", "after", "1")
+end

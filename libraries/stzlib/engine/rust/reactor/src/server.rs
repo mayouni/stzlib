@@ -12,6 +12,12 @@
 //! slice of at most 50 ms, so a close, a stop or a destroy is seen within one. The listener does not set SO_REUSEADDR
 //! (TCP-REUSEADDR-01: the standard library sets none on Windows).
 //!
+//! TLS (REACTOR-HTTPS-01, over the vendored Mbed TLS through stz_tls): a server made by listentls runs a TLS handshake
+//! on each connection it accepts -- the accept event is queued first, as reactor.zig queues it -- and its data events
+//! are the plaintext; a channel made by connecttls runs a client handshake after its dial, and its link-up (accept)
+//! comes only when the handshake is done. A handshake that fails closes the connection (a closed event). The session
+//! is shared by the connection's reader and writer threads under its own lock.
+//!
 //! Differences from the Zig column, recorded in the batch report: a data event is answered whole -- the Zig bridge
 //! copies it through a 4 MiB buffer and answers -3, the event dropped, past it; a write or close queued to a channel
 //! still dialing waits for the link, where libuv fails it; a stop closes each connection after the writes queued
@@ -26,6 +32,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
+use std::time::Instant;
 
 /// Bytes a connection reads at a time (SRV_SCRATCH).
 const SRV_SCRATCH: usize = 64 * 1024;
@@ -62,10 +69,18 @@ enum Op {
     Close,
 }
 
-/// What a connection's threads share: the stream once it is connected, and whether it is closing.
+/// What a connection's threads share: the stream once it is connected, its TLS session when it has one, and whether
+/// it is closing.
 pub(crate) struct ConnShared {
     closing: AtomicBool,
     stream: OnceLock<TcpStream>,
+    tls: OnceLock<Mutex<stz_tls::Session>>,
+}
+
+impl ConnShared {
+    fn new() -> ConnShared {
+        ConnShared { closing: AtomicBool::new(false), stream: OnceLock::new(), tls: OnceLock::new() }
+    }
 }
 
 pub(crate) struct ConnRef {
@@ -85,6 +100,8 @@ pub(crate) struct Server {
     events: VecDeque<Event>,
     stopping: bool,
     listener_closed: bool,
+    /// listentls: the configuration each accepted connection's handshake runs from
+    tls: Option<stz_tls::Config>,
 }
 
 impl Server {
@@ -102,6 +119,7 @@ impl Server {
             stopping: false,
             // a channel has no listener: its half of the reap is done from birth
             listener_closed: is_client,
+            tls: None,
         }
     }
 
@@ -151,6 +169,11 @@ fn ipv4_of(host: &[u8]) -> Option<Ipv4Addr> {
 /// reactor_listen: the server id, or -1 (no reactor, a stopped one, a host that is no address), or libuv's number for
 /// a bind that failed. The id is taken before the bind, as reactor_listen takes it.
 pub fn listen(r: Option<&Reactor>, host: &[u8], port: u16, mode: i32) -> i64 {
+    listen_with(r, host, port, mode, None)
+}
+
+/// listen, or listentls when `tls` is the server configuration its connections' handshakes run from.
+pub fn listen_with(r: Option<&Reactor>, host: &[u8], port: u16, mode: i32, tls: Option<stz_tls::Config>) -> i64 {
     let Some(r) = r else { return -1 };
     let inner = &r.inner;
     if inner.stopping() {
@@ -163,7 +186,9 @@ pub fn listen(r: Option<&Reactor>, host: &[u8], port: u16, mode: i32) -> i64 {
         Err(e) => return i64::from(uv::code(&e)),
     };
     let bound = listener.local_addr().map(|a| a.port()).unwrap_or(port);
-    lock(&inner.st).servers.insert(sid, Server::new(mode_of(mode), bound, false));
+    let mut srv = Server::new(mode_of(mode), bound, false);
+    srv.tls = tls;
+    lock(&inner.st).servers.insert(sid, srv);
     let me = Arc::clone(inner);
     let spawned = thread::Builder::new().name(String::from("stz-reactor-listen")).spawn(move || accept_loop(&me, sid, listener));
     if spawned.is_err() {
@@ -205,10 +230,10 @@ fn accept_loop(inner: &Arc<Inner>, sid: u64, listener: TcpListener) {
 
 /// onNewConnection: the connection numbered, mapped and announced (accept), then read and written by its threads.
 fn attach(inner: &Arc<Inner>, sid: u64, stream: TcpStream) {
-    let shared = Arc::new(ConnShared { closing: AtomicBool::new(false), stream: OnceLock::new() });
+    let shared = Arc::new(ConnShared::new());
     let _ = shared.stream.set(stream);
     let (tx, rx) = mpsc::channel();
-    let (cid, mode) = {
+    let (cid, mode, tls) = {
         let mut st = lock(&inner.st);
         let Some(s) = st.servers.get_mut(&sid) else { return };
         if s.stopping {
@@ -217,15 +242,37 @@ fn attach(inner: &Arc<Inner>, sid: u64, stream: TcpStream) {
         let cid = s.take_conn_id();
         s.conns.insert(cid, ConnRef { shared: Arc::clone(&shared), tx });
         s.events.push_back(Event { kind: ACCEPT, conn: cid, data: None });
-        (cid, s.mode)
+        (cid, s.mode, s.tls.clone())
     };
     inner.notify();
-    start_writer(&shared, rx);
     let me = Arc::clone(inner);
     let sh = Arc::clone(&shared);
-    if thread::Builder::new().name(String::from("stz-reactor-conn")).spawn(move || read_loop(&me, sid, cid, mode, &sh)).is_err() {
+    let run = move || {
+        // a TLS connection's handshake first, on this thread; its writes wait for it, queued
+        if let Some(conf) = tls {
+            if !tls_server_up(&me, &sh, &conf) {
+                close_now(&sh);
+                finalize(&me, sid, cid);
+                return;
+            }
+        }
+        start_writer(&sh, rx);
+        read_loop(&me, sid, cid, mode, &sh);
+    };
+    if thread::Builder::new().name(String::from("stz-reactor-conn")).spawn(run).is_err() {
         close_now(&shared);
         finalize(inner, sid, cid);
+    }
+}
+
+/// The server's TLS handshake on an accepted connection, with no deadline (as reactor.zig, which waits for the
+/// ciphertext as it comes) but ended by a close or a stop.
+fn tls_server_up(inner: &Inner, c: &ConnShared, conf: &stz_tls::Config) -> bool {
+    let Some(sock) = c.stream.get().and_then(|s| s.try_clone().ok()) else { return false };
+    let stop = || c.closing.load(Ordering::Acquire) || inner.stopping();
+    match conf.accept(sock, None, &stop) {
+        Ok(sess) => c.tls.set(Mutex::new(sess)).is_ok(),
+        Err(_) => false,
     }
 }
 
@@ -245,8 +292,13 @@ fn write_loop(c: &ConnShared, rx: &Receiver<Op>) {
                     continue;
                 }
                 let Some(mut s) = c.stream.get() else { continue };
+                // the plaintext is encrypted when the connection carries TLS (startWrite's mbedtls_ssl_write)
+                let failed = match c.tls.get() {
+                    Some(t) => lock(t).write_all(&data, None).is_err(),
+                    None => s.write_all(&data).is_err(),
+                };
                 // onSrvWrite: a write that failed closes the connection, as close_after does once it is done
-                if s.write_all(&data).is_err() || close_after {
+                if failed || close_after {
                     close_now(c);
                 }
             }
@@ -259,7 +311,28 @@ fn write_loop(c: &ConnShared, rx: &Receiver<Op>) {
 fn read_loop(inner: &Arc<Inner>, sid: u64, cid: u64, mode: Mode, c: &Arc<ConnShared>) {
     let mut scratch = vec![0u8; SRV_SCRATCH];
     let mut inbox: Vec<u8> = Vec::new();
-    if let Some(stream) = c.stream.get() {
+    if let (Some(stream), Some(t)) = (c.stream.get(), c.tls.get()) {
+        // TLS: what the session holds or the socket brings now, else a wait for the socket outside the session's lock,
+        // so the writer is never kept waiting by a read
+        loop {
+            if c.closing.load(Ordering::Acquire) || inner.stopping() {
+                break;
+            }
+            let r = lock(t).read(&mut scratch, Some(Instant::now()));
+            match r {
+                Ok(n) => {
+                    if !feed(inner, sid, cid, mode, c, &mut inbox, &scratch[..n]) {
+                        break;
+                    }
+                }
+                Err(stz_tls::ReadError::Timeout) => {
+                    let _ = poll::readable(stream, 50);
+                }
+                // a clean close by the peer, or a fatal error: the connection goes either way
+                Err(_) => break,
+            }
+        }
+    } else if let Some(stream) = c.stream.get() {
         let mut s = stream;
         loop {
             if c.closing.load(Ordering::Acquire) || inner.stopping() {
@@ -379,13 +452,20 @@ fn push_data(inner: &Inner, sid: u64, cid: u64, c: &ConnShared, data: Vec<u8>) -
 
 /// reactor_connect: the channel id at once; the dial is done on its own thread.
 pub fn connect(r: Option<&Reactor>, host: &[u8], port: u16, mode: i32) -> i64 {
+    connect_with(r, host, port, mode, None)
+}
+
+/// connect, or connecttls when `tls` is the client configuration its handshake runs from.
+pub fn connect_with(r: Option<&Reactor>, host: &[u8], port: u16, mode: i32, tls: Option<stz_tls::Config>) -> i64 {
     let Some(r) = r else { return -1 };
     let inner = &r.inner;
     if inner.stopping() {
         return -1;
     }
     let ip = ipv4_of(host);
-    let shared = Arc::new(ConnShared { closing: AtomicBool::new(false), stream: OnceLock::new() });
+    // the name the TLS handshake sends and checks: the host as given (reactor.zig sets s.host)
+    let tls_host = String::from_utf8_lossy(host).into_owned();
+    let shared = Arc::new(ConnShared::new());
     let (tx, rx) = mpsc::channel();
     let (sid, cid, m) = {
         let mut st = lock(&inner.st);
@@ -414,7 +494,7 @@ pub fn connect(r: Option<&Reactor>, host: &[u8], port: u16, mode: i32) -> i64 {
         let addr = SocketAddr::from((ip, port));
         let spawned = thread::Builder::new()
             .name(String::from("stz-reactor-dial"))
-            .spawn(move || dial(&me, sid, cid, m, addr, &sh, rx));
+            .spawn(move || dial(&me, sid, cid, m, addr, &sh, rx, tls.map(|c| (c, tls_host))));
         if spawned.is_err() {
             close_now(&shared);
             finalize(inner, sid, cid);
@@ -425,7 +505,17 @@ pub fn connect(r: Option<&Reactor>, host: &[u8], port: u16, mode: i32) -> i64 {
 
 /// startConnect and onChanConnect: dialed, then announced (accept) and run as an accepted connection is; a dial that
 /// fails closes the connection (a closed event for it).
-fn dial(inner: &Arc<Inner>, sid: u64, cid: u64, mode: Mode, addr: SocketAddr, c: &Arc<ConnShared>, rx: Receiver<Op>) {
+#[allow(clippy::too_many_arguments)]
+fn dial(
+    inner: &Arc<Inner>,
+    sid: u64,
+    cid: u64,
+    mode: Mode,
+    addr: SocketAddr,
+    c: &Arc<ConnShared>,
+    rx: Receiver<Op>,
+    tls: Option<(stz_tls::Config, String)>,
+) {
     // libuv's rule, as the TCP request: a refused loopback dial fails at once
     let Ok(stream) = crate::loopback::connect(&addr, None, crate::loopback::Rule::Libuv) else {
         close_now(c);
@@ -437,6 +527,22 @@ fn dial(inner: &Arc<Inner>, sid: u64, cid: u64, mode: Mode, addr: SocketAddr, c:
         close_now(c);
         finalize(inner, sid, cid);
         return;
+    }
+    // a TLS channel is up when its handshake is done: the link-up (accept) waits for it, as tlsProcess defers it
+    if let Some((conf, host)) = tls {
+        let sock = c.stream.get().and_then(|s| s.try_clone().ok());
+        let stop = || c.closing.load(Ordering::Acquire) || inner.stopping();
+        let up = sock.map(|s| conf.connect(s, &host, None, &stop));
+        match up {
+            Some(Ok(sess)) => {
+                let _ = c.tls.set(Mutex::new(sess));
+            }
+            _ => {
+                close_now(c);
+                finalize(inner, sid, cid);
+                return;
+            }
+        }
     }
     {
         let mut st = lock(&inner.st);
@@ -563,6 +669,10 @@ pub fn stop(r: Option<&Reactor>, sid: u64) -> i32 {
     0
 }
 
+/// The tests that read the process-wide last conn and data run one at a time.
+#[cfg(test)]
+pub(crate) static TEST_LOCK: Mutex<()> = Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -570,6 +680,7 @@ mod tests {
 
     #[test]
     fn a_tcp_request_meets_the_reactors_own_server_and_its_inbox() {
+        let _serial = lock(&TEST_LOCK);
         let r = reactor::create();
         let r = r.as_ref();
         let sid = u64::try_from(listen(r, b"127.0.0.1", 0, 0)).unwrap_or(0);

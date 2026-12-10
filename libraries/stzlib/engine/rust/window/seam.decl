@@ -1,0 +1,28 @@
+# stz_window -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_window.zig's Reg table.
+#
+# A window is a number (window::window_new answers it): its slot in the low 32 bits, its generation in the high ones;
+# the bridge reads it with @intFromFloat, so it is an i64 here, and a stale number answers each name's neutral value.
+stzenginewindowisavailable      window::is_available() -> i32
+stzenginewindowlasterror        window::last_error() -> bytes
+stzenginewindownew              window::window_new(i32, i32, bytes) -> i64
+stzenginewindowfree             window::window_free(i64) -> i32
+stzenginewindownativehandle     window::native_handle(i64) -> i64
+stzenginewindownativedisplay    window::native_display(i64) -> i64
+stzenginewindowisopen           window::is_open(i64) -> i32
+stzenginewindowrequestclose     window::request_close(i64) -> i32
+stzenginewindowpoll             window::poll(i64) -> i32
+stzenginewindowwidth            window::width(i64) -> f64
+stzenginewindowheight           window::height(i64) -> f64
+stzenginewindowwasresized       window::was_resized(i64) -> i32
+stzenginewindowdeltatime        window::delta_time(i64) -> f64
+stzenginewindowframecount       window::frame_count(i64) -> i64
+stzenginewindowkeydown          window::key_down(i64, i32) -> i32
+stzenginewindowkeypressed       window::key_pressed(i64, i32) -> i32
+stzenginewindowmousex           window::mouse_x(i64) -> f64
+stzenginewindowmousey           window::mouse_y(i64) -> f64
+stzenginewindowmousedown        window::mouse_down(i64, i32) -> i32
+stzenginewindowmouseclicked     window::mouse_clicked(i64, i32) -> i32
+stzenginewindowsetsize          window::set_size(i64, i32, i32) -> i32
+stzenginewindowsettitle         window::set_title(i64, bytes) -> i32
+stzenginewindowshutdown         window::shutdown() -> i32

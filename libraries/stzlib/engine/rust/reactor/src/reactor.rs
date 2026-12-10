@@ -22,7 +22,7 @@
 //!   connect or in reading a child's output ends when that returns (the operating system's connect timeout, the end of
 //!   the child), where libuv closes the handle under it;
 //! * HTTP requests run side by side: curlcore.zig's last body length is a process global, so reactor.zig runs one at a
-//!   time; and https is refused until TLS is built (HTTP-HTTPS-01: the transport is stz_http's client.rs);
+//!   time; their transport is stz_http's client.rs, https over stz_tls (HTTP-HTTPS-01);
 //! * the version names this library, where the Zig one answers libuv's version.
 
 use crate::client;

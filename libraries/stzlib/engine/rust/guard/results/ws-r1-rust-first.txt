@@ -1,0 +1,283 @@
+ws guard -- library: <rust-target>/release/stz_ws.dll
+  echo server on 127.0.0.1:50994
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzenginewsnew answers a handle above 0
+  ok   stzenginewssetmaxmessage answers nothing
+  ok   stzenginewssetconnecttimeout answers nothing
+  ok   stzenginewssetclosewait answers nothing
+  ok   stzenginewssetsubprotocols answers nothing
+  ok   stzenginewssetheaders answers nothing
+  ok   stzenginewssetcafile answers nothing
+  ok   stzenginewssetinsecure answers nothing
+  ok   stzenginewssetcompression answers nothing
+  ok   stzenginewscompressionactive answers 0 before a session
+  ok   stzenginewslastwirein answers 0
+  ok   stzenginewslastwireout answers 0
+  ok   stzenginewsserverlisten answers a handle above 0
+  ok   stzenginewsserversetcompression answers nothing
+  ok   stzenginewsconnect answers 1 for the echo server
+  ok   stzenginewssend answers 1
+  ok   stzenginewsrecv answers 1, a text
+  ok   stzenginewslastpayload answers it
+  ok   stzenginewslastkind answers 1
+  ok   stzenginewssendfragmented answers 1
+  ok   stzenginewsping answers 1
+  ok   stzenginewsisopen answers 1
+  ok   stzenginewssubprotocol answers chat
+  ok   stzenginewslasterror answers an empty text after a success
+  ok   stzenginewspingsreceived answers 0
+  ok   stzenginewspongssent answers 0
+  ok   stzenginewsframessent answers 4: a text, two fragments, a ping
+  ok   stzenginewsrequesttarget answers an empty text on a client
+  ok   stzenginewsrequestheader answers an empty text on a client
+  ok   stzenginewsisserverside answers 0 on a client
+  ok   stzenginewsclose answers 1: the echo answered
+  ok   stzenginewsclosecode answers 1000
+  ok   stzenginewsclosereason answers seam
+  ok   stzenginewsclosebypeer answers 0
+  ok   stzenginewsclosehandshakedone answers 1
+  ok   stzenginewsfree answers nothing
+  ok   stzenginewsserveraccept answers 0 when nobody comes in 50 ms
+  ok   stzenginewsserverbeginaccept answers 1
+  ok   stzenginewsserverendaccept answers 0 when nobody came
+  ok   stzenginewsserverport answers the port, above 0
+  ok   stzenginewsserversetmaxmessage answers nothing
+  ok   stzenginewsserversethandshaketimeout answers nothing
+  ok   stzenginewsserversetclosewait answers nothing
+  ok   stzenginewsserversetsubprotocols answers nothing
+  ok   stzenginewsserversetorigins answers nothing
+  ok   stzenginewsservertimedout answers 1 after the empty wait
+  ok   stzenginewsserveraccepted answers 0
+  ok   stzenginewsserverrefused answers 0
+  ok   stzenginewsserverlasterror answers an empty text
+  ok   stzenginewsserverclose answers nothing
+  ok   stzenginewsbytesequal answers 1 for equal bytes
+  ok   stzenginewspattern answers n bytes: 16
+  ok   stzenginewsbytesfromlist answers AB
+  ok   stzenginewsechostart answers -1 while one runs
+  ok   stzenginewsecholasterror answers why
+  ok   stzenginewsechosethandshakemode answers nothing
+  ok   stzenginewsechoconnections answers a count above 0
+  ok   stzenginewsechomessages answers a count above 0
+  ok   stzenginewsechopings answers 1
+  ok   stzenginewsechopongs answers 0
+  ok   stzenginewsechoresetcounters answers 1
+  ok   stzenginewsechostop answers 1
+  (scene wall time: 162 ms)
+
+-- Scene 1. a session with the echo server --
+  ok   connect: open
+  ok   ...the first subprotocol offered: chat
+  ok   ...no error
+  ok   a text comes back: recv = 1
+  ok   ...Hello
+  ok   binary with NUL and 255 comes back: recv = 2
+  ok   ...byte for byte
+  ok   ...lastkind 2
+  ok   70,000 bytes, the 64-bit length both ways: recv = 2
+  ok   ...byte for byte
+  ok   three fragments out, one message back: recv = 1
+  ok   ...Hello, fragments
+  ok   three fragments in, one message: recv = 1
+  ok   ...abcdefghij
+  ok   a ping is answered: recv = 3, the pong
+  ok   ...carrying p1
+  ok   the server's ping is answered inside recv, which goes on to pinged: 1
+  ok   ...pinged
+  ok   ...pingsreceived 1
+  ok   ...pongssent 1
+  ok   framessent 10: 7 messages and fragments, a ping, a pong
+  ok   nothing more within 50 ms: recv = 0
+  ok   the echo counted 1 connection
+  ok   ...7 messages, its commands among them
+  ok   ...1 ping and 1 pong
+  (scene wall time: 68 ms)
+
+-- Scene 2. closing --
+  ok   close(1000, bye): the echo answers, 1
+  ok   ...closecode 1000
+  ok   ...closed by us, not the peer
+  ok   ...the handshake ran
+  ok   ...not open
+  ok   close again: nothing to do, 0
+  ok   the server closes: recv = 4
+  ok   ...code 4000
+  ok   ...by the peer
+  ok   ...its reason
+  ok   ...the reason is the last payload, kind 4
+  ok   a peer that drops the socket: recv = -1
+  ok   ...1006, connection closed without a close frame
+  ok   a peer that cuts a frame: recv = -1
+  ok   ...1006, connection closed mid-frame
+  (scene wall time: 4 ms)
+
+-- Scene 3. a server that breaks the protocol --
+  ok   !masked: recv = -1, close code 1002
+  ok   !masked: protocol: masked server frame
+  ok   !rsv: recv = -1, close code 1002
+  ok   !rsv: protocol: reserved bits set
+  ok   !badop: recv = -1, close code 1002
+  ok   !badop: protocol: bad opcode 3
+  ok   !bigctrl: recv = -1, close code 1002
+  ok   !bigctrl: protocol: control frame over 125 bytes
+  ok   !fragctrl: recv = -1, close code 1002
+  ok   !fragctrl: protocol: fragmented control frame
+  ok   !cont: recv = -1, close code 1002
+  ok   !cont: protocol: continuation without a start
+  ok   !badutf8: recv = -1, close code 1007
+  ok   !badutf8: protocol: invalid UTF-8 in text (1007)
+  ok   !badutf8frag: recv = -1, close code 1007
+  ok   !badutf8frag: protocol: invalid UTF-8 in text (1007)
+  ok   !close1: recv = -1, close code 1002
+  ok   !close1: protocol: close frame with a 1-byte body
+  ok   !closebad: recv = -1, close code 1002
+  ok   !closebad: protocol: bad close code 999
+  ok   !huge: recv = -1, close code 1009
+  ok   !huge: protocol: frame over max 16777216 bytes (1009)
+  ok   !garbage: recv = -1, close code 1002
+  ok   !garbage: protocol: reserved bits set
+  ok   !big:2000: recv = -1, close code 1009
+  ok   !big:2000: protocol: frame over max 1000 bytes (1009)
+  ok   !fragbig:3000:3: recv = -1, close code 1009
+  ok   !fragbig:3000:3: protocol: message over max 2000 bytes (1009)
+  (scene wall time: 18 ms)
+
+-- Scene 4. a handshake that breaks it --
+  ok   mode 1: handshake: status 403 not 101
+  ok   mode 2: handshake: Sec-WebSocket-Accept mismatch
+  ok   mode 3: handshake: no Upgrade header
+  ok   mode 4: handshake: no Connection header
+  ok   mode 5: handshake: Sec-WebSocket-Accept missing
+  ok   mode 6: handshake: subprotocol not offered: nope
+  ok   mode 7: handshake: extension not negotiated: permessage-deflate
+  ok   mode 8: handshake: Upgrade is not websocket
+  ok   mode 9: handshake: server answered client_max_window_bits, which was not offered
+  ok   mode 10: handshake: extension refused: permessage-deflate; bogus
+  ok   mode 11: handshake: extension refused: x-other
+  ok   mode 12: handshake: extension refused: permessage-deflate; server_max_window_bits=7
+  ok   all 12 connects answered 0
+  ok   mode 0 again: a correct handshake opens
+  (scene wall time: 11 ms)
+
+-- Scene 5. addresses, timeouts, a client that is not open --
+  ok   http: Bad WebSocket scheme: http
+  ok   no scheme: Bad WebSocket scheme: none
+  ok   ws:///p: no host after ws://
+  ok   wss:///p: no host after wss://
+  ok   a port that is no number
+  ok   a port nobody listens on: 0
+  ok   ...connect failed: ConnectionRefused
+  ok   wss connects TCP first: ConnectionRefused
+  ok   wss to a server that speaks no TLS: 0
+  ok   ...an error of the TLS layer, tls: ...
+  ok   a server that never answers the handshake: timed out after 300 ms
+  ok   ...given up within 2 s
+  ok   connect while open: 0
+  ok   ...already open
+  ok   send opcode 3: 0
+  ok   ...send: opcode must be 1 (text) or 2 (binary)
+  ok   a text that is not UTF-8 is not sent
+  ok   a ping of 126 bytes is not sent
+  ok   a client never connected: send 0, recv -1, ping 0
+  ok   ...not open
+  ok   the null handle 0: isopen 0, connect 0, recv -1, lasterror empty
+  (scene wall time: 4432 ms)
+
+-- Scene 6. the server --
+  ok   beginaccept(5000) = 1
+  ok   a second beginaccept while one waits = 0
+  ok   a client connects to it: 1
+  ok   endaccept hands over the server side, above 0
+  ok   ...its request target: /room?x=1
+  ok   ...a request header: Sec-WebSocket-Version 13
+  ok   ...the Host it named
+  ok   ...a header the request had not: empty
+  ok   ...it is the server side; the client is not
+  ok   ...both chose the server's subprotocol, chat
+  ok   endaccept with none in flight = 0
+  ok   the server side receives the masked text: 1
+  ok   ...one thread
+  ok   the client receives the server's binary: 2
+  ok   the server side closes and nobody answers within 200 ms: 0
+  ok   the client then reads the close: recv = 4
+  ok   ...1001 by the peer, going
+  ok   an Origin the server does not allow: refused with 403
+  ok   ...endaccept = 0
+  ok   ...the server says why
+  ok   an Origin it allows: 1
+  ok   no Origin at all, a client that is no browser: 1
+  ok   accepted 3, refused 1
+  ok   beginaccept with a timeout of 0 = 0: a wait must be bounded
+  ok   close with an accept in flight returns once its 300 ms are up, within 2 s
+  ok   listen on a host that is no address = 0
+  ok   listen with certificate files that cannot be read = 0
+  (scene wall time: 507 ms)
+
+-- Scene 7. permessage-deflate --
+  ok   offered and accepted: active on both ends
+  ok   1000 letters: fewer bytes on the wire
+  ok   ...the server side inflates them back
+  ok   ...and counts what crossed: lastwirein = lastwireout
+  ok   the server side's compressed answer comes back whole
+  ok   with context takeover the second message is no larger
+  ok   a message under 64 bytes goes as it is: 2 bytes
+  ok   mode 2, no context takeover: active
+  ok   ...the second message costs what the first did
+  ok   ...and arrives whole
+  ok   a server with compression off: not active
+  ok   the null handle 0: not active
+  (scene wall time: 3 ms)
+
+-- Scene 8. the byte helpers --
+  ok   bytesequal of two equal texts = 1
+  ok   bytesequal of two that differ = 0
+  ok   bytesequal of two lengths = 0
+  ok   bytesequal sees a NUL inside
+  ok   pattern(8, 1) = 66 70 116 30 43 218 145 221
+  ok   pattern(8) takes the seed 1
+  ok   pattern(8, 7) = 99 183 41 153 225 191 86 182
+  ok   4096 pattern bytes hold every value 0 to 255
+  ok   bytesfromlist([65, 66, 0, 255])
+  (scene wall time: 0 ms)
+
+-- Scene 9. the echo server itself --
+  ok   echostart while one runs = -1
+  ok   ...echo server already running
+  ok   after echostop nobody answers on its port
+  ok   TLS with certificate files that cannot be read = -1
+  ok   ...certificate file unreadable
+  ok   a new echo server answers
+  (scene wall time: 2045 ms)
+
+-- Scene 10. the input rule: a value the type cannot hold is refused, never converted --
+  ok   send(c, -1, x): below the smallest u32 -- REFUSED stzenginewssend: argument 2 is -1, outside the range of an unsigned 32-bit integer
+  ok   send(c, 1.5, x): a fraction is no opcode -- REFUSED stzenginewssend: argument 2 is 1.5, which is no whole number
+  ok   recv(c, 2.5): a fraction is no timeout -- REFUSED stzenginewsrecv: argument 2 is 2.5, which is no whole number
+  ok   recv(c, 3000000000): past the largest i32 -- REFUSED stzenginewsrecv: argument 2 is 3000000000, outside the range of a 32-bit integer
+  ok   close(c, 70000, ...): past the largest u16 -- REFUSED stzenginewsclose: argument 2 is 70000, outside the range of an unsigned 16-bit integer
+  ok   setmaxmessage(c, -1): below the smallest u64 -- REFUSED stzenginewssetmaxmessage: argument 2 is -1, outside the range of an unsigned 64-bit integer
+  ok   setconnecttimeout(c, -5): below the smallest u32 -- REFUSED stzenginewssetconnecttimeout: argument 2 is -5, outside the range of an unsigned 32-bit integer
+  ok   echostart(70000): past the largest u16 -- REFUSED stzenginewsechostart: argument 1 is 70000, outside the range of an unsigned 16-bit integer
+  ok   serverlisten(127.0.0.1, 70000): past the largest u16 -- REFUSED stzenginewsserverlisten: argument 2 is 70000, outside the range of an unsigned 16-bit integer
+  ok   pattern(-1): below the smallest u64 -- REFUSED stzenginewspattern: argument 1 is -1, outside the range of an unsigned 64-bit integer
+  ok   send(c, "1", x): a text where an opcode is wanted -- REFUSED stzenginewssend: argument 2 is a text where a number is wanted
+  ok   connect(c, 42): a number where a URL is wanted -- REFUSED stzenginewsconnect: argument 2 is a number where a text is wanted
+  ok   bytesequal(1, 2): numbers where texts are wanted -- REFUSED stzenginewsbytesequal: argument 1 is a number where a text is wanted
+  ok   isopen(12345): a number that is no handle -- REFUSED stzenginewsisopen: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   isopen of a freed client's handle -- REFUSED stzenginewsisopen: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   isopen of a server's handle: another kind of object -- REFUSED stzenginewsisopen: argument 1 is a handle to another kind of object
+  ok   connect(c): one argument missing -- REFUSED stzenginewsconnect: takes 2 arguments, and 1 was given
+  ok   isopen(c, 1): one argument too many -- REFUSED stzenginewsisopen: takes 1 argument, and 2 were given
+  ok   serverlisten(127.0.0.1): one argument missing -- REFUSED stzenginewsserverlisten: takes 2 to 4 arguments, and 1 were given
+  ok   pattern(): one argument missing -- REFUSED stzenginewspattern: takes 1 or 2 arguments, and 0 were given
+  ok   echostart(0, 0, a, b, c): one argument too many -- REFUSED stzenginewsechostart: takes 1 to 4 arguments, and 5 were given
+  ok   bytesfromlist("x"): a text where a list is wanted -- REFUSED stzenginewsbytesfromlist: argument 1 is a text where a list is wanted
+  ok   bytesfromlist([256]): an item past a byte -- REFUSED stzenginewsbytesfromlist: item 1 of the list is 256, which is no byte (a whole number from 0 to 255)
+  ok   bytesfromlist([1.5]): an item that is no whole number -- REFUSED stzenginewsbytesfromlist: item 1 of the list is 1.5, which is no byte (a whole number from 0 to 255)
+  ok   bytesfromlist([-1]): an item below a byte -- REFUSED stzenginewsbytesfromlist: item 1 of the list is -1, which is no byte (a whole number from 0 to 255)
+  ok   after a refusal the library answers the next call: wsnew above 0
+  (scene wall time: 649 ms)
+
+ws guard: 245 passed, 0 failed, 0 not run, of 245 assertions
+ALL GREEN: 245 of 245

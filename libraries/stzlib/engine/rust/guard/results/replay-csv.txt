@@ -1,0 +1,49 @@
+# replay-csv.txt -- the switch rule's second gate for csv: real library calls replayed through the Zig and the Rust library
+# (stzlib-rust, 2026-12-03)
+#
+# RECORDED: the library programs below, from stzlib main c27b2f8c6 (read with git archive into a scratch folder, the
+# shared working tree untouched), each run once on haro.exe with HARO_TRACE_NATIVE=1, STZ_ENGINE_DIR=<shared-engine>
+# (the Zig engine, stzlib aa2898dda ReleaseSafe) and a fresh TEMP; standard error kept, filtered to the NCALL lines of
+# the ten groups. This group's calls in the trace: 34.
+# REPLAYED: tools/replay.haro (a9b8a265a), STZ_NAMES = engine/rust/csv/seam.decl, STZ_DLL_A = <shared-engine>/zig-out/bin/
+# stz_csv.dll, STZ_DLL_B = <rust-target>/release/stz_csv.dll. Its comparison is line by line; the per-call table below runs
+# the same replay program once per library with each refusal's text added, and compares call by call.
+#
+# Programs traced (one trace serves every group whose calls it holds):
+#   diagram/exporters_narrated.ring exit 0 | (first batch)
+#   common/hostile_globals_narrated.ring exit 1 | (first batch)
+#   render/escape_sinks_narrated.ring exit 0 | (first batch)
+#   json/00_json_narrated.ring exit 0 | (first batch)
+#   list/00_list_narrated.ring | exit 0 | calls of the ten groups 776
+#   list/01_deeplist_narrated.ring | exit 0 | calls of the ten groups 480
+#   list/stzList_properties_mixed_narrated.haro | exit 0 | calls of the ten groups 4561
+#   hashlist/00_hashlist_narrated.ring | exit 0 | calls of the ten groups 439
+#   table/00_table_narrated.ring | exit 0 | calls of the ten groups 417
+#   table/t04_find_cells_narrated.ring | exit 0 | calls of the ten groups 706
+#   csv/00_csv_narrated.ring | exit 0 | calls of the ten groups 434
+#   regex/00_regex_narrated.ring | exit 0 | calls of the ten groups 1050
+#   regex/stzRegex_defects_narrated.ring | exit 2 | calls of the ten groups 2878
+#   number/00_number_narrated.ring | exit 0 | calls of the ten groups 491
+#   number/number_digit_groups_narrated.ring | exit 0 | calls of the ten groups 414
+#   datetime/00_datetime_narrated.ring | exit 0 | calls of the ten groups 515
+#   date/00_date_narrated.ring | exit 0 | calls of the ten groups 446
+#   datetime/stzDate_defects_narrated.ring | exit 0 | calls of the ten groups 25035
+#   listofbytes/00_listofbytes_narrated.ring | exit 0 | calls of the ten groups 408
+#   network/stzUrl_defects_narrated.haro | exit 0 | calls of the ten groups 638
+#   number/stzListOfBytes_defects_narrated.ring | exit 0 | calls of the ten groups 497
+#   table/t05_sorting_narrated.ring | exit 0 | calls of the ten groups 890
+#   table/aggregation_from_base_narrated.ring | exit 0 | calls of the ten groups 434
+#   csv/csv_multilingual_stress_narrated.ring | exit 0 | calls of the ten groups 838
+
+== tools/replay.haro's report
+calls of the group kept 2, skipped 32 (not replayable), other groups' calls 0
+answers the same 2, different 0 (A = <shared-engine>/zig-out/bin/stz_csv.dll, B = <rust-target>/release/stz_csv.dll)
+
+== per call (the same calls; classes: HANDLE-ARG = a handle id recorded in another process, HANDLE-ANSWER = the libraries number
+==   their handles differently, BOTH-REFUSE = both refuse with different texts, OTHER = read by hand below)
+csv: calls 2; per call: same 2, differ 0 (HANDLE-ARG 0, HANDLE-ANSWER 0, BOTH-REFUSE 0, OTHER 0); no answer line: Zig 0, Rust 0
+  calls with no dead handle (a real comparison): 2; same 2, different 0
+    by name: stzenginecsvisvalid 2
+
+== reading
+No difference. 32 of the 34 calls are skipped: their CSV texts hold line breaks, which the trace cannot delimit. The 2 kept (CSVIsValid of a one-line text) answer the same.

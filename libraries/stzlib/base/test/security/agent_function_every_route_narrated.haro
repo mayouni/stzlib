@@ -96,9 +96,20 @@ Scenario("8. the count, and a withdrawn allowance")
 Then("through every route above, the forbidden function ran this many times", $nForbiddenRan, 0)
 StzDisallowAgentFunction("TooldoorAllowedProbe")
 Then("after the allowance is withdrawn, the same file no longer loads", Valid(Agent("2", "probe", "always", "ring:TooldoorAllowedProbe", "fact probe state seen", "sandboxed")), 0)
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(500)
 nBefore = $nAllowedRan
 oHost.RunFor(150)
-? "  NOTE  an agent admitted before the withdrawal ran its function " + String($nAllowedRan - nBefore) + " more time(s) on its host"
+Then("an agent admitted before the withdrawal does not run the function again (SECURITY-ALLOWANCE-WITHDRAWAL-01)", $nAllowedRan - nBefore, 0)
+Then("...and the agent keeps running: the host still supervises it", oHost.IsSupervising("allowed"), 1)
+vRefused = StzSecurityLedgerQ().OfKind("agent.act")
+Then("each refused call is in the security ledger as agent.act", Len(vRefused) > 0, true)
+Then("...naming the function", Len(StzFind("ring:TooldoorAllowedProbe", @@(vRefused[1]))) > 0, true)
+Then("...and why it was refused", Len(StzFind("no longer allows", @@(vRefused[1]))) > 0, true)
+StzAllowAgentFunction("TooldoorAllowedProbe", "sandboxed")
+nBefore = $nAllowedRan
+oHost.RunFor(150)
+Then("allowed again, the same agent runs it again", $nAllowedRan - nBefore > 0, true)
 
 Clean(tFolder)
 ? ""

@@ -1,0 +1,77 @@
+# results header (stzlib-rust desk): a11y guard (frozen at 4aca9ce88), the Zig library <shared-engine>/zig-out/bin/stz_a11y.dll (aa2898dda, ReleaseSafe), with the Zig stz_window.dll and the vendored accesskit.dll, a fresh TEMP.
+# PERCEIVED by the Principal at the machine, 2026-12-03 23:51 (CENTRAL-PERCEPTGATE-01): the window 'stz a11y guard' appeared in both runs. The ASK (Narrator announces the window and the 'Save' button) is UNPERCEIVED: Narrator was not running -- answered 'Seen, no Narrator'.
+a11y guard -- library: <shared-engine>/zig-out/bin/stz_a11y.dll
+window library: <shared-engine>/zig-out/bin/stz_window.dll -- AccessKit: <repo>\libraries\stzlib\engine\rust\guard\..\..\vendor\accesskit\lib\accesskit.dll
+THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the ASK lines.
+
+-- Scene 0. the seam: every registered name answers a call (nothing is loaded yet; no window) --
+  ok   stzenginea11yisavailable answers 0: nothing loaded
+  ok   stzenginea11yload of a path with no file answers 0
+  ok   stzenginea11ylasterror says why
+  ok   stzenginea11yattach answers -2: UNAVAILABLE, no runtime
+  ok   stzenginea11yupdate answers -1: no such adapter
+  ok   stzenginea11ydetach answers -1
+  ok   stzenginea11yislive answers 0
+  ok   stzenginea11ystats answers an empty list
+  (scene wall time: 1 ms)
+
+-- Scene 1. the runtime loads once --
+  ok   load(the AccessKit runtime) = 1
+  ok   isavailable = 1
+  ok   load(a path with no file) = 1 once loaded: it stays
+  ok   lasterror unchanged since scene 0
+  ok   attach(0) = -1: BAD_ARG
+  ok   attach(-5) = -1: a negative handle
+  (scene wall time: 4 ms)
+
+-- Scene 2. a window 'stz a11y guard' with a 'Save' button, read by a screen reader for about three seconds --
+  ok   the window library opens a window
+  ok   its native handle is above 0
+  ok   attach(the window) answers an adapter number above 0
+  ok   islive = 1
+  ok   stats: 0 updates
+  ok   stats: 0 nodes
+  ok   update(the three-control tree) = 0
+  ok   stats: 1 update
+  ok   stats: 3 nodes
+  (activations, the times a screen reader asked for the tree: 0 -- not counted)
+  ASK  With Narrator running, did it announce the window 'stz a11y guard' and a button 'Save'?
+  ok   update(no nodes) = -1: refused, not published
+  ok   lasterror says so
+  ok   stats: still 3 nodes, the tree kept
+  ok   update(not JSON) = -1
+  ok   lasterror: the tree JSON did not parse
+  ok   update(no nodes member) = -1
+  ok   lasterror: the tree JSON did not parse
+  ok   update(a member named twice) = -1: std.json refuses it
+  ok   update(trailing text after the JSON) = -1
+  ok   stats: still 1 update
+  ok   update(one node) = 0
+  ok   stats: 2 updates
+  ok   stats: 1 node
+  ok   update(an unknown role, escapes, bounds, three actions) = 0
+  ok   stats: 3 updates
+  ok   detach = 0
+  ok   islive = 0 after detach
+  ok   detach again = -1
+  ok   stats of a detached adapter: an empty list
+  ok   attach to the same window again: a new number
+  ok   detach the new one = 0
+  ok   the window library frees the window
+  (scene wall time: 3083 ms)
+
+-- Scene 3. the input rule and the host stops, each case in a child process (some open a window for an instant) --
+  FAIL islive(65536): slot bits 0 name no adapter -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER 0
+  FAIL update(a node whose id is a number) = -1: not shaped as a tree -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER -1
+  FAIL update(a list where the root object is wanted) = -1 -- got STOPPED: the child wrote nothing and ended with code 3, wanted ANSWER -1
+  FAIL attach(1.5): a fraction of a window handle -- got ANSWER -2, wanted a refusal naming the function
+  FAIL attach("x"): a text where a window handle is wanted -- got ANSWER -2, wanted a refusal naming the function
+  FAIL update(1, 42): a number where the tree text is wanted -- got ANSWER -1, wanted a refusal naming the function
+  FAIL update(1): one argument missing -- got ANSWER -1, wanted a refusal naming the function
+  FAIL islive(1, 2): one argument too many -- got ANSWER 0, wanted a refusal naming the function
+  FAIL load(42): a number where a path is wanted -- got ANSWER 0, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: islive(1) = 0
+  (scene wall time: 429 ms)
+
+a11y guard: 46 passed, 9 failed, 0 not run, of 55 assertions
+questions for the person: 1 (ASK lines above; not counted)

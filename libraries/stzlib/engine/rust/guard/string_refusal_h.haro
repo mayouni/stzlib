@@ -1,0 +1,240 @@
+# string_refusal_h.haro -- one child case of part H of the string guard, run as a child process
+#
+# FROZEN with string_guard.haro at the first commit of part H's cases (stzlib-rust batch 6, 2026-12-03). It loads the
+# library STZ_STRING_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# The cases are those of the four sections of string_guard_h.haro, in its order: h1 (textstats), h2 (textutil,
+# textrank, fuzzy, phonetics), h3 (pos, ner, sentiment, wordnet), h4 (stem, lemma).
+#
+#   haro string_refusal_h.haro <case>
+
+LoadLib(SysGet("STZ_STRING_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = ""
+		xA = 0
+	elseif tCase = "h1fracsize"
+		xA = stzenginestringngram(stzenginestring("hello"), 1.5, 1)
+	elseif tCase = "h1bign"
+		xA = stzenginestringcharngrams(stzenginestring("abc"), 2147483648)
+	elseif tCase = "h1smalltop"
+		xA = stzenginestringwordfreq(stzenginestring("a b"), 0, -2147483649)
+	elseif tCase = "h1numword"
+		xA = stzenginestringcountwordcs(stzenginestring("a b"), 42, 1)
+	elseif tCase = "h1textmode"
+		xA = stzenginestringnumbersagg(stzenginestring("1 2"), "0")
+	elseif tCase = "h1textcs"
+		xA = stzenginestringwordstreamnew("1")
+	elseif tCase = "h1stalestream"
+		xS = stzenginestringwordstreamnew(1)
+		stzenginestringwordstreamfree(xS)
+		xA = stzenginestringwordstreamtotal(xS)
+	elseif tCase = "h1stalefeed"
+		xS = stzenginestringwordstreamnew(1)
+		stzenginestringwordstreamfree(xS)
+		xA = stzenginestringwordstreamfeed(xS, "a b")
+	elseif tCase = "h1foreign"
+		xA = stzenginestringwordstreamtotal(stzenginestring("a b"))
+	elseif tCase = "h1foreignstr"
+		xA = stzenginestringngramcount(stzenginestringwordstreamnew(1), 2)
+	elseif tCase = "h1nohandle"
+		xA = stzenginestringwordstreamtop(12345, 1)
+	elseif tCase = "h1missing"
+		xA = stzenginestringnumbersagg(stzenginestring("1 2"))
+	elseif tCase = "h1extra"
+		xA = stzenginestringextractwords(stzenginestring("a b"), 1)
+	elseif tCase = "h1freetwice"
+		xS = stzenginestringwordstreamnew(1)
+		xA = stzenginestringwordstreamfree(xS)
+		xA = stzenginestringwordstreamfree(xS)
+	elseif tCase = "h1after"
+		try
+			xA = stzenginestringnumbersagg(stzenginestring("1 2"), "0")
+		catch e
+			xA = 0
+		end
+		xA = stzenginestringdata(stzenginestringpluralize(stzenginestring("cat")))
+	elseif tCase = "h2fracthr"
+		xA = stzenginestringeditcluster(stzenginestring("a"), 1.5, 1)
+	elseif tCase = "h2bigmode"
+		xA = stzenginestringreadability(stzenginestring("cat dog."), 3000000000)
+	elseif tCase = "h2textmode"
+		xA = stzenginestringreadability(stzenginestring("cat dog."), "0")
+	elseif tCase = "h2nohandle"
+		xA = stzenginestringsoundex(12345)
+	elseif tCase = "h2stale"
+		xS = stzenginestring("abc")
+		stzenginestringfree(xS)
+		xA = stzenginestringlevenshteindistance(xS, xS)
+	elseif tCase = "h2missing"
+		xA = stzenginestringjaro(stzenginestring("a"))
+	elseif tCase = "h2extra"
+		xA = stzenginestringsoundex(stzenginestring("a"), 1)
+	elseif tCase = "h2listfrac"
+		xA = stzenginestringkeyphraseslist(stzenginestring("a b"), 2.5)
+	elseif tCase = "h2listtext"
+		xA = stzenginestringsummarizelist(stzenginestring("a."), "1")
+	elseif tCase = "h2after"
+		try
+			xA = stzenginestringsoundex(12345)
+		catch e
+			xA = 0
+		end
+		xA = stzenginestringlevenshteindistance(stzenginestring("ab"), stzenginestring("abc"))
+	elseif tCase = "h3postexthandle"
+		xA = stzenginestringpostagslist("abc")
+	elseif tCase = "h3posnohandle"
+		xA = stzenginestringpostagslist(12345)
+	elseif tCase = "h3posstale"
+		xH = stzenginestring("He said it")
+		stzenginestringfree(xH)
+		xA = stzenginestringpostagslist(xH)
+	elseif tCase = "h3posmissing"
+		xA = stzenginestringpostagslist()
+	elseif tCase = "h3posextra"
+		xH = stzenginestring("He said it")
+		xA = stzenginestringpostagslist(xH, 1)
+	elseif tCase = "h3nerforeign"
+		xH = 0
+		try
+			xH = stzenginestringfindcs(stzenginestring("banana"), "a", 1)
+		catch e
+			xH = 0
+		end
+		if xH = 0
+			xA = "no find result to pass: the case did not run"
+		else
+			xA = stzenginestringnamedentitieslist(xH)
+		end
+	elseif tCase = "h3nerstale"
+		xH = stzenginestring("He said IBM")
+		stzenginestringfree(xH)
+		xA = stzenginestringnamedentitieslist(xH)
+	elseif tCase = "h3synnohandle"
+		xA = stzenginestringsynonymslist(12345)
+	elseif tCase = "h3hypextra"
+		xH = stzenginestring("car")
+		xA = stzenginestringhypernymslist(xH, 1)
+	elseif tCase = "h3arenum"
+		xH = stzenginestring("car")
+		xA = stzenginestringaresynonyms(xH, 42)
+	elseif tCase = "h3aretexthandle"
+		xA = stzenginestringaresynonyms("car", "auto")
+	elseif tCase = "h3aremissing"
+		xH = stzenginestring("car")
+		xA = stzenginestringaresynonyms(xH)
+	elseif tCase = "h3sentfrac"
+		xH = stzenginestring("alright")
+		xA = stzenginestringsentiment(xH, 1.5)
+	elseif tCase = "h3sentbig"
+		xH = stzenginestring("alright")
+		xA = stzenginestringsentiment(xH, 2147483648)
+	elseif tCase = "h3sentbelow"
+		xH = stzenginestring("alright")
+		xA = stzenginestringsentiment(xH, -2147483649)
+	elseif tCase = "h3sentinf"
+		xH = stzenginestring("alright")
+		xA = stzenginestringsentiment(xH, Pow(10, 400))
+	elseif tCase = "h3sentnan"
+		xH = stzenginestring("alright")
+		fInf = Pow(10, 400)
+		xA = stzenginestringsentiment(xH, fInf - fInf)
+	elseif tCase = "h3senttext"
+		xH = stzenginestring("alright")
+		xA = stzenginestringsentiment(xH, "0")
+	elseif tCase = "h3sentmissing"
+		xH = stzenginestring("alright")
+		xA = stzenginestringsentiment(xH)
+	elseif tCase = "h3sentextra"
+		xH = stzenginestring("alright")
+		xA = stzenginestringsentiment(xH, 0, 1)
+	elseif tCase = "h3explnohandle"
+		xA = stzenginestringsentimentexplainedlist(12345)
+	elseif tCase = "h3sentmin"
+		xH = stzenginestring("alright")
+		xA = stzenginestringsentiment(xH, -2147483648)
+	elseif tCase = "h3after"
+		try
+			xA = stzenginestringsentiment(stzenginestring("alright"), 1.5)
+		catch e
+			xA = 0
+		end
+		xA = stzenginestringaresynonyms(stzenginestring("car"), "auto")
+	elseif tCase = "h4stemlangnum"
+		xH = stzenginestring("cats")
+		xA = stzenginestringstemmed(xH, 42)
+	elseif tCase = "h4stemtexthandle"
+		xA = stzenginestringstemmed("cats", "english")
+	elseif tCase = "h4stemnohandle"
+		xA = stzenginestringstemmed(12345, "english")
+	elseif tCase = "h4stemstale"
+		xH = stzenginestring("cats")
+		stzenginestringfree(xH)
+		xA = stzenginestringstemmed(xH, "english")
+	elseif tCase = "h4stemforeign"
+		xH = 0
+		try
+			xH = stzenginestringfindcs(stzenginestring("banana"), "a", 1)
+		catch e
+			xH = 0
+		end
+		if xH = 0
+			xA = "no find result to pass: the case did not run"
+		else
+			xA = stzenginestringstemmed(xH, "english")
+		end
+	elseif tCase = "h4stemmissing"
+		xH = stzenginestring("cats")
+		xA = stzenginestringstemmed(xH)
+	elseif tCase = "h4stemextra"
+		xH = stzenginestring("cats")
+		xA = stzenginestringstemmed(xH, "english", 1)
+	elseif tCase = "h4stemwordsfrac"
+		xH = stzenginestring("cats")
+		xA = stzenginestringstemwords(xH, 1.5)
+	elseif tCase = "h4stemlistnum"
+		xH = stzenginestring("cats")
+		xA = stzenginestringstemwordslist(xH, 42)
+	elseif tCase = "h4stemlistmissing"
+		xH = stzenginestring("cats")
+		xA = stzenginestringstemwordslist(xH)
+	elseif tCase = "h4lemmastale"
+		xH = stzenginestring("mice")
+		stzenginestringfree(xH)
+		xA = stzenginestringlemmatized(xH, "english")
+	elseif tCase = "h4lemmalistnohandle"
+		xA = stzenginestringlemmatizewordslist(12345, "english")
+	elseif tCase = "h4lemmalistextra"
+		xH = stzenginestring("mice")
+		xA = stzenginestringlemmatizewordslist(xH, "english", 1)
+	elseif tCase = "h4alefnum"
+		xA = stzenginestringarabicalefrepaired(42)
+	elseif tCase = "h4alefmissing"
+		xA = stzenginestringarabicalefrepaired()
+	elseif tCase = "h4knownnum"
+		xA = stzenginestringisknownword(42, "english")
+	elseif tCase = "h4knownlangnum"
+		xA = stzenginestringisknownword("mice", 7)
+	elseif tCase = "h4knownextra"
+		xA = stzenginestringisknownword("mice", "english", 1)
+	elseif tCase = "h4after"
+		try
+			xA = stzenginestringstemmed(stzenginestring("cats"), 42)
+		catch e
+			xA = 0
+		end
+		xA = stzenginestringdata(stzenginestringstemmed(stzenginestring("cats"), "english"))
+	else
+		Raise("string_refusal_h: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

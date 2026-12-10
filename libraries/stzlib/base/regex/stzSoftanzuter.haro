@@ -1,0 +1,1205 @@
+# stzSoftanzuter -- the thinking machine of the Uter Ladder, rung 2 (base/doc/design/SOFTANZA_SOFTANZUTER.md, Part II)
+#
+# A Softanzuter joins several faculties on one state of facts. READERS look at what comes in (a person's line) and
+# write what they recognise. RULES and code FACULTIES look at the facts and write new ones, round after round, until a
+# round writes nothing: the thought has settled. Every fact is a thought that says where it came from.
+#
+# THIS FILE IS HARO ALONE. It loads no library and makes no engine call, so it runs wherever Haro runs, a browser
+# included. On a computer the library's Xuters plug in as readers (AddReader); anywhere, a reader or a faculty may be
+# a plain function (AddReaderF, AddRuleF, AddFaculty).
+#
+# The rules of the cascade, fixed before it was built:
+#   - a rule only ADDS facts; nothing is changed or removed, so the cascade ends by itself and reaches the same facts
+#     whatever the order of the rules;
+#   - every rule of a round sees the facts as they stood when the round began; the faculties written as code run
+#     after the rules, in the order they were added;
+#   - rules that look for an ABSENCE ([ :no, s, p, o ]) wait until the others have settled; a fact that would contradict
+#     an absence already relied on is refused and recorded;
+#   - the rounds are bounded by the caller (SetRounds); reaching the bound is recorded and the thoughts so far are kept;
+#   - no clock and no random draw enters a thought: the same seeds and the same input give the same thoughts, in order.
+
+func StzSoftanzuterQ
+	return new stzSoftanzuter
+end
+
+# Joins readers, rules and code faculties on one state of facts, and thinks an input through to a settled state.
+#
+# A fact is a triple [ subject, predicate, object ] of texts and numbers. Seed what is known before the call (the
+# knowledge of a folder, the subject of the turn before), add readers and rules, then Think an input. Thoughts gives
+# the call's thoughts in their order, each as plain data: :id, :kind (seeded, read, derived, failed, refused),
+# :faculty, :rule, :read, :first, :last, :wrote, :from (the ids it rests on), :round, :source, :reason and :wanted (the
+# fact a refusal refused). WhyXT gives a thought with everything it rests on. In a pattern a text that starts with ?
+# is a variable.
+#
+#   receiver   o1 = StzSoftanzuterQ()
+#   example    o1.SeedXT("ultrasound", "costs", 15000, "prices.txt:3")
+#              o1.AddReaderF("words", "ReadWords")     # a function of the line that returns its readings
+#              o1.AddRule("price", [ [ "line", "names", "?x" ], [ "?x", "costs", "?p" ] ], [ [ "answer", "price", "?p" ] ])
+#              o1.Think("How much is an ultrasound?")
+#              ? o1.Values("answer", "price")[1]
+#              #--> 15000
+#   see        stzXuter, stzRegexuter, stzPIAgent
+class stzSoftanzuter
+
+	@tInputName = "line"	# the subject under which a reader's findings are written
+	@nMaxRounds = 8
+	@nRoundsRun = 0
+	@bSettled = true
+	@nSeeds = 0		# the thoughts 1 .. @nSeeds are the seeds; a call's thoughts come after them
+	@vThoughts = []
+	@mIdOfKey = [:]		# a fact's key -> the id of the thought that wrote it
+	@vPredKeys = []		# the predicates seen, as keys ...
+	@vPredIds = []		# ... and, beside each, the ids of the facts that carry it
+	@vRelied = []		# the absences relied on: [ subject, predicate, object, id of the thought that relied ]
+	@vReliedKeys = []
+	@vRefusedKeys = []	# a refusal is recorded once
+
+	@vReaderNames = []
+	@vReaderKinds = []	# "xuter" or "function"
+	@vReaderItems = []	# the Xuter, or the function (or its name)
+
+	@vRuleNames = []
+	@vRuleWhen = []		# each a list of patterns
+	@vRuleThen = []		# each a list of fact templates ([ ] when the conclusion is computed)
+	@vRuleCodes = []	# a function, its name, or "" when the conclusion is a template
+	@vRuleAbsent = []	# true when the rule looks for an absence
+
+	@vFacultyNames = []
+	@vFacultyCodes = []
+
+	#------------------#
+	#  what is known   #
+	#------------------#
+
+	# Writes a fact that is known before the call; seeds stay from one Think to the next.
+	#
+	#   pxSubject     the fact's subject, a text or a number
+	#   pxPredicate   the fact's predicate
+	#   pxObject      the fact's object, a text, a number or a list
+	#   returns       the seed's id; the id of the fact already held when it was known
+	#   see           SeedXT, ClearSeeds
+	def Seed(pxSubject, pxPredicate, pxObject)
+		return this.SeedXT(pxSubject, pxPredicate, pxObject, "")
+	end
+
+	# Writes a seed with where it comes from, such as a file and its line.
+	#
+	#   pxSubject     the fact's subject, a text or a number
+	#   pxPredicate   the fact's predicate
+	#   pxObject      the fact's object, a text, a number or a list
+	#   ptSource      where the fact comes from, as the caller writes it: prices.txt:3
+	#   returns       the seed's id; a seed written after a call starts the state afresh from the seeds
+	#   see           Seed
+	def SeedXT(pxSubject, pxPredicate, pxObject, ptSource)
+		if Len(@vThoughts) > @nSeeds
+			this.DropCall()
+		end
+		nId = this.WriteFact("seeded", "seed", "", "", 0, 0, [ pxSubject, pxPredicate, pxObject ], [], 0, ptSource)
+		@nSeeds = Len(@vThoughts)
+		return nId
+	end
+
+	# Forgets every seed and every thought, leaving the readers and the rules in place.
+	#
+	#   returns   nothing
+	#   see       Seed
+	def ClearSeeds
+		@nSeeds = 0
+		this.DropCall()
+	end
+
+	# Sets the subject under which readers write what they find in the input; it is line unless set.
+	#
+	#   ptName    the subject's name
+	#   returns   nothing
+	#   see       Think
+	def SetInputName(ptName)
+		@tInputName = ptName
+	end
+
+	# Sets the most rounds of thinking one call may take; it is 8 unless set.
+	#
+	#   pnRounds   the bound, a whole number
+	#   returns    nothing
+	#   see        Rounds, Settled
+	def SetRounds(pnRounds)
+		@nMaxRounds = pnRounds
+	end
+
+	#--------------#
+	#  faculties   #
+	#--------------#
+
+	# Adds a reader that is an Xuter: each of its matches is written as a fact about the input.
+	#
+	#   ptName    the faculty's name, as Thoughts will show it
+	#   poXuter   an object that answers Process, Triggers, Results and Positions, and when it has them Matches, Lasts and Failures
+	#   returns   nothing; the mind keeps its own copy of the Xuter, so add its triggers and codes before giving it
+	#   see       AddReaderF
+	def AddReader(ptName, poXuter)
+		@vReaderNames + ptName
+		@vReaderKinds + "xuter"
+		@vReaderItems + poXuter
+	end
+
+	# Adds a reader that is a function of the input and returns its readings.
+	#
+	#   ptName    the faculty's name
+	#   pxCode    a function or its name; it takes the input and returns a list of readings [ what, value, first, last, read ]
+	#   returns   nothing
+	#   see       AddReader
+	def AddReaderF(ptName, pxCode)
+		@vReaderNames + ptName
+		@vReaderKinds + "function"
+		@vReaderItems + pxCode
+	end
+
+	# Adds a rule: when its patterns are all found, joined by their variables, its facts are written.
+	#
+	#   ptName    the rule's name
+	#   pvWhen    a list of patterns [ subject, predicate, object ]; a text that starts with ? is a variable; [ :no, s, p, o ] asks that no such fact exist
+	#   pvThen    a list of facts to write, with the variables of the patterns in them
+	#   returns   nothing; a rule that writes a variable no presence pattern finds raises an error here
+	#   see       AddRuleF, AddFaculty
+	def AddRule(ptName, pvWhen, pvThen)
+		this.CheckWhen(ptName, pvWhen)
+		vBound = this.VariablesOf(pvWhen)
+		nThen = Len(pvThen)
+		for nAt = 1 to nThen
+			for nTerm = 1 to 3
+				xTerm = pvThen[nAt][nTerm]
+				if this.IsVariable(xTerm)
+					if Find(vBound, xTerm) = 0
+						Raise("Rule " + ptName + ": the variable " + xTerm + " is written and never found by a pattern.")
+					end
+				end
+			end
+		end
+		this.KeepRule(ptName, pvWhen, pvThen, "")
+	end
+
+	# Adds a rule whose conclusion is computed by a function of what its patterns found.
+	#
+	#   ptName    the rule's name
+	#   pvWhen    the patterns, as for AddRule
+	#   pxCode    a function or its name; it takes the findings as [ name, value ] pairs, the names without their ?, and returns a list of facts
+	#   returns   nothing; the function must depend on its findings alone, with no clock and no random draw
+	#   see       AddRule
+	def AddRuleF(ptName, pvWhen, pxCode)
+		this.CheckWhen(ptName, pvWhen)
+		this.KeepRule(ptName, pvWhen, [], pxCode)
+	end
+
+	# Adds a faculty written as code: each round it is handed this mind, reads it and concludes through it.
+	#
+	#   ptName    the faculty's name
+	#   pxCode    a function or its name; it takes the mind, reads it with Ask, Has, Values or Thoughts, and writes with Conclude
+	#   returns   nothing; the function is called every round and must write the same facts when it sees the same state
+	#   see       Conclude, AddRuleF
+	def AddFaculty(ptName, pxCode)
+		@vFacultyNames + ptName
+		@vFacultyCodes + pxCode
+	end
+
+	# Writes a fact from a faculty written as code, with the thoughts it rests on.
+	#
+	#   ptFaculty   the faculty's name
+	#   pvFact      the fact [ subject, predicate, object ]
+	#   pvFrom      the ids of the thoughts it rests on
+	#   ptSource    where it comes from; empty when it comes from the thoughts alone
+	#   returns     the new thought's id; the id of the fact when it was already held; 0 when it was refused
+	#   see         AddFaculty
+	def Conclude(ptFaculty, pvFact, pvFrom, ptSource)
+		return this.WriteFact("derived", ptFaculty, ptFaculty, "", 0, 0, pvFact, pvFrom, @nRoundsRun + 1, ptSource)
+	end
+
+	#----------#
+	#  think   #
+	#----------#
+
+	# Thinks one input through: the readers read it, then the rules run until a round writes nothing.
+	#
+	#   pxInput   what comes in: a person's line, or whatever the readers read
+	#   returns   the number of thoughts of this call; each call starts from the seeds
+	#   see       Thoughts, Settled, WhyXT
+	def Think(pxInput)
+		this.DropCall()
+		@nRoundsRun = 0
+		@bSettled = true
+
+		# round 1: the readers
+		nReaders = Len(@vReaderNames)
+		for nR = 1 to nReaders
+			if @vReaderKinds[nR] = "xuter"
+				this.ReadWithXuter(nR, pxInput)
+			else
+				this.ReadWithFunction(nR, pxInput)
+			end
+		end
+
+		# the rounds of thinking: first the rules that look for a presence, then all of them
+		bAbsence = false
+		nRound = 0
+		while true
+			if nRound >= @nMaxRounds
+				@bSettled = false
+				this.WriteNote("refused", "cascade", "", [], [], nRound + 1, "rounds",
+				               "the bound of " + String(@nMaxRounds) + " rounds was reached before the thoughts settled")
+				exit
+			end
+			nRound = nRound + 1
+			@nRoundsRun = nRound
+			nBefore = this.NumberOfFacts()
+			this.RunRound(nRound + 1, bAbsence)
+			if this.NumberOfFacts() = nBefore
+				if bAbsence
+					exit
+				end
+				bAbsence = true
+				if not this.HasAbsenceRules()
+					exit
+				end
+			end
+		end
+		return Len(@vThoughts) - @nSeeds
+	end
+
+	# TRUE if the last call ended because a round wrote nothing, FALSE if the bound of rounds stopped it.
+	#
+	#   returns   TRUE or FALSE
+	#   see       Rounds, Refusals
+	def Settled
+		return @bSettled
+	end
+
+	# Returns the number of rounds of thinking the last call took.
+	#
+	#   returns   a number
+	#   see       SetRounds, Settled
+	def Rounds
+		return @nRoundsRun
+	end
+
+	#-----------------------#
+	#  reading the state    #
+	#-----------------------#
+
+	# Returns the thoughts of the last call, in their order, each as plain data.
+	#
+	#   returns   a list of records with :id, :kind, :faculty, :rule, :read, :first, :last, :wrote, :from, :round, :source, :reason and :wanted; the seeds are not in it
+	#   see       AllThoughts, WhyXT
+	def Thoughts
+		vOut = []
+		nAll = Len(@vThoughts)
+		for nAt = @nSeeds + 1 to nAll
+			vOut + @vThoughts[nAt]
+		end
+		return vOut
+	end
+
+	# Returns every thought held: the seeds, then the thoughts of the last call.
+	#
+	#   returns   a list of records, as Thoughts gives them
+	#   see       Thoughts
+	def AllThoughts
+		return @vThoughts
+	end
+
+	# Returns one thought by its id, as plain data.
+	#
+	#   pnId      a thought's id
+	#   returns   a record, as Thoughts gives it; [ ] for an unknown id
+	#   see       Thoughts, IdOfFact
+	def Thought(pnId)
+		if pnId < 1 or pnId > Len(@vThoughts)
+			return []
+		end
+		return @vThoughts[pnId]
+	end
+
+	# Returns the facts held, seeds included, each as subject, predicate and object.
+	#
+	#   returns   a list of facts [ subject, predicate, object ]
+	#   see       Has, Values, Ask
+	def Facts
+		vOut = []
+		nAll = Len(@vThoughts)
+		for nAt = 1 to nAll
+			if Len(@vThoughts[nAt][:wrote]) = 3
+				vOut + @vThoughts[nAt][:wrote]
+			end
+		end
+		return vOut
+	end
+
+	# Returns how many facts are held, seeds included.
+	#
+	#   returns   a number
+	#   see       Facts
+	def NumberOfFacts
+		nFacts = 0
+		nAll = Len(@vThoughts)
+		for nAt = 1 to nAll
+			if Len(@vThoughts[nAt][:wrote]) = 3
+				nFacts = nFacts + 1
+			end
+		end
+		return nFacts
+	end
+
+	# TRUE if the fact is held, among the seeds or the thoughts of the last call.
+	#
+	#   pxSubject     the fact's subject, a text or a number
+	#   pxPredicate   the fact's predicate
+	#   pxObject      the fact's object, a text, a number or a list
+	#   returns       TRUE or FALSE
+	#   see           IdOfFact, Values
+	def Has(pxSubject, pxPredicate, pxObject)
+		return this.IdOfFact(pxSubject, pxPredicate, pxObject) > 0
+	end
+
+	# Returns the id of the thought that wrote a fact, to ask its Why.
+	#
+	#   pxSubject     the fact's subject, a text or a number
+	#   pxPredicate   the fact's predicate
+	#   pxObject      the fact's object, a text, a number or a list
+	#   returns       an id; 0 when the fact is not held
+	#   see           WhyXT, Has
+	def IdOfFact(pxSubject, pxPredicate, pxObject)
+		return @mIdOfKey[this.KeyOfFact(pxSubject, pxPredicate, pxObject)] else 0
+	end
+
+	# Returns every object held for a subject and a predicate, in the order written.
+	#
+	#   pxSubject     the fact's subject, a text or a number
+	#   pxPredicate   the fact's predicate
+	#   returns       a list of values; [ ] when none is held
+	#   see           Has, Ask
+	def Values(pxSubject, pxPredicate)
+		vOut = []
+		vFound = this.FindAll([ [ pxSubject, pxPredicate, "?softanzutervalue" ] ], Len(@vThoughts))
+		nFound = Len(vFound)
+		for nAt = 1 to nFound
+			vOut + vFound[nAt][2][1]
+		end
+		return vOut
+	end
+
+	# Answers patterns joined by their variables: one list of findings for each way they hold.
+	#
+	#   pvPatterns   one pattern [ subject, predicate, object ] or a list of them; a text that starts with ? is a variable
+	#   returns      a list of findings, each a list of [ name, value ] pairs, the names without their ?; [ ] when the patterns do not hold
+	#   see          AskXT, Has
+	def Ask(pvPatterns)
+		vOut = []
+		vFound = this.AskXT(pvPatterns)
+		nFound = Len(vFound)
+		for nAt = 1 to nFound
+			vOut + vFound[nAt][1]
+		end
+		return vOut
+	end
+
+	# Answers patterns as Ask does, each finding with the ids of the thoughts it rests on.
+	#
+	#   pvPatterns   one pattern or a list of them, as for Ask
+	#   returns      a list of [ pairs, ids ]
+	#   see          Ask, Conclude
+	def AskXT(pvPatterns)
+		vPatterns = pvPatterns
+		if Len(pvPatterns) > 0
+			if not IsList(pvPatterns[1])
+				vPatterns = [ pvPatterns ]
+			end
+		end
+		vOut = []
+		vFound = this.FindAll(vPatterns, Len(@vThoughts))
+		nFound = Len(vFound)
+		for nAt = 1 to nFound
+			vPairs = []
+			nNames = Len(vFound[nAt][1])
+			for nN = 1 to nNames
+				vPairs + [ this.BareName(vFound[nAt][1][nN]), vFound[nAt][2][nN] ]
+			end
+			vOut + [ vPairs, vFound[nAt][3] ]
+		end
+		return vOut
+	end
+
+	# Returns a thought with everything it rests on, each once: the steps a person can be shown.
+	#
+	#   pnId      a thought's id
+	#   returns   a list of thoughts, the thought first, as Thoughts gives them; [ ] for an unknown id
+	#   see       Why, Thoughts
+	def WhyXT(pnId)
+		vOut = []
+		vQueue = [ pnId ]
+		vSeen = []
+		nNext = 1
+		while nNext <= Len(vQueue)
+			nThis = vQueue[nNext]
+			nNext = nNext + 1
+			if nThis < 1 or nThis > Len(@vThoughts)
+				loop
+			end
+			if Find(vSeen, nThis) > 0
+				loop
+			end
+			vSeen + nThis
+			vOut + @vThoughts[nThis]
+			vFrom = @vThoughts[nThis][:from]
+			nFrom = Len(vFrom)
+			for nF = 1 to nFrom
+				vQueue + vFrom[nF]
+			end
+		end
+		return vOut
+	end
+
+	# Returns the steps of WhyXT as plain lines, for a quick look; a program shows WhyXT in its own words.
+	#
+	#   pnId      a thought's id
+	#   returns   a list of texts, one a step
+	#   see       WhyXT
+	def Why(pnId)
+		vLines = []
+		vSteps = this.WhyXT(pnId)
+		nSteps = Len(vSteps)
+		for nAt = 1 to nSteps
+			vT = vSteps[nAt]
+			tLine = "#" + String(vT[:id]) + " " + vT[:kind] + " by " + vT[:faculty]
+			if vT[:rule] != "" and vT[:rule] != vT[:faculty]
+				tLine = tLine + " (" + vT[:rule] + ")"
+			end
+			if vT[:read] != ""
+				tLine = tLine + ", read " + Char(34) + vT[:read] + Char(34)
+			end
+			if Len(vT[:wrote]) = 3
+				tLine = tLine + ": " + this.Shown(vT[:wrote][1]) + " " + this.Shown(vT[:wrote][2]) + " " + this.Shown(vT[:wrote][3])
+			end
+			if Len(vT[:from]) > 0
+				tLine = tLine + ", from"
+				nFrom = Len(vT[:from])
+				for nF = 1 to nFrom
+					tLine = tLine + " #" + String(vT[:from][nF])
+				end
+			end
+			if vT[:source] != ""
+				tLine = tLine + " [" + vT[:source] + "]"
+			end
+			if vT[:reason] != ""
+				tLine = tLine + " -- " + vT[:reason]
+			end
+			vLines + tLine
+		end
+		return vLines
+	end
+
+	# Returns the thoughts of the last call that are failures: a reader or a rule whose code raised.
+	#
+	#   returns   a list of thoughts of kind failed, each with its reason
+	#   see       Refusals, Thoughts
+	def Failures
+		return this.ThoughtsOfKind("failed")
+	end
+
+	# Returns the thoughts of the last call that are refusals: the bound reached, a fact against an absence.
+	#
+	#   returns   a list of thoughts of kind refused, each with its reason and the fact it refused in :wanted
+	#   see       Failures, Settled
+	def Refusals
+		return this.ThoughtsOfKind("refused")
+	end
+
+	# Returns the stretches of the input the readers read, merged and in order.
+	#
+	#   returns   a list of [ first, last ] pairs; what lies between two stretches was read by no faculty
+	#   see       Thoughts
+	def Covered
+		vSpans = []
+		nAll = Len(@vThoughts)
+		for nAt = @nSeeds + 1 to nAll
+			vT = @vThoughts[nAt]
+			if vT[:kind] = "read" and vT[:first] > 0
+				vSpans + [ vT[:first], vT[:last] ]
+			end
+		end
+		# sort by first character, then merge what touches or overlaps
+		nSpans = Len(vSpans)
+		for nPass = 2 to nSpans
+			vKeep = vSpans[nPass]
+			nBack = nPass - 1
+			while nBack >= 1
+				if vSpans[nBack][1] > vKeep[1]
+					vSpans[nBack + 1] = vSpans[nBack]
+					nBack = nBack - 1
+				else
+					exit
+				end
+			end
+			vSpans[nBack + 1] = vKeep
+		end
+		vOut = []
+		for nAt = 1 to nSpans
+			nOut = Len(vOut)
+			if nOut > 0
+				if vSpans[nAt][1] <= vOut[nOut][2] + 1
+					if vSpans[nAt][2] > vOut[nOut][2]
+						vOut[nOut][2] = vSpans[nAt][2]
+					end
+					loop
+				end
+			end
+			vOut + [ vSpans[nAt][1], vSpans[nAt][2] ]
+		end
+		return vOut
+	end
+
+	#------------------------------------------------#
+	#  the machinery (called by the methods above)   #
+	#------------------------------------------------#
+
+	# Forgets what the last call read and concluded, and rebuilds the indexes from the seeds.
+	#
+	#   returns   nothing
+	#   see       Think, ClearSeeds
+	def DropCall
+		vKept = []
+		for nAt = 1 to @nSeeds
+			vKept + @vThoughts[nAt]
+		end
+		@vThoughts = vKept
+		@mIdOfKey = [:]
+		@vPredKeys = []
+		@vPredIds = []
+		@vRelied = []
+		@vReliedKeys = []
+		@vRefusedKeys = []
+		for nAt = 1 to @nSeeds
+			vFact = @vThoughts[nAt][:wrote]
+			if Len(vFact) = 3
+				@mIdOfKey[this.KeyOfFact(vFact[1], vFact[2], vFact[3])] = nAt
+				this.IndexPredicate(vFact[2], nAt)
+			end
+		end
+	end
+
+	# Returns the thoughts of the last call that are of one kind.
+	#
+	#   ptKind    a kind: read, derived, failed or refused
+	#   returns   a list of thoughts
+	#   see       Failures, Refusals
+	def ThoughtsOfKind(ptKind)
+		vOut = []
+		nAll = Len(@vThoughts)
+		for nAt = @nSeeds + 1 to nAll
+			if @vThoughts[nAt][:kind] = ptKind
+				vOut + @vThoughts[nAt]
+			end
+		end
+		return vOut
+	end
+
+	# TRUE if one rule at least looks for an absence, so a second layer of rounds is owed.
+	#
+	#   returns   TRUE or FALSE
+	#   see       AddRule
+	def HasAbsenceRules
+		nRules = Len(@vRuleNames)
+		for nAt = 1 to nRules
+			if @vRuleAbsent[nAt]
+				return true
+			end
+		end
+		return false
+	end
+
+	# Stores a rule that passed its checks, noting whether it looks for an absence.
+	#
+	#   ptName    the rule's name
+	#   pvWhen    its patterns
+	#   pvThen    its facts to write, or [ ] when the conclusion is computed
+	#   pxCode    the function that computes the conclusion, or an empty text
+	#   returns   nothing
+	#   see       AddRule, AddRuleF
+	def KeepRule(ptName, pvWhen, pvThen, pxCode)
+		bAbsent = false
+		nWhen = Len(pvWhen)
+		for nAt = 1 to nWhen
+			if this.IsAbsence(pvWhen[nAt])
+				bAbsent = true
+			end
+		end
+		@vRuleNames + ptName
+		@vRuleWhen + pvWhen
+		@vRuleThen + pvThen
+		@vRuleCodes + pxCode
+		@vRuleAbsent + bAbsent
+	end
+
+	# Raises an error when a rule's patterns are ill-formed or none looks for a presence.
+	#
+	#   ptName    the rule's name, for the error
+	#   pvWhen    its patterns
+	#   returns   nothing
+	#   see       AddRule
+	def CheckWhen(ptName, pvWhen)
+		nPresent = 0
+		nWhen = Len(pvWhen)
+		for nAt = 1 to nWhen
+			vP = pvWhen[nAt]
+			if this.IsAbsence(vP)
+				if this.IsVariable(vP[3])
+					Raise("Rule " + ptName + ": an absence names its predicate; a variable cannot stand there.")
+				end
+			elseif Len(vP) = 3
+				nPresent = nPresent + 1
+			else
+				Raise("Rule " + ptName + ": a pattern is [ subject, predicate, object ] or [ :no, subject, predicate, object ].")
+			end
+		end
+		if nPresent = 0
+			Raise("Rule " + ptName + ": a rule needs one pattern that looks for a presence.")
+		end
+	end
+
+	# Returns the variables that the presence patterns of a rule bind.
+	#
+	#   pvWhen    a rule's patterns
+	#   returns   a list of variable names, each with its ?
+	#   see       AddRule
+	def VariablesOf(pvWhen)
+		vNames = []
+		nWhen = Len(pvWhen)
+		for nAt = 1 to nWhen
+			vP = pvWhen[nAt]
+			if not this.IsAbsence(vP)
+				for nTerm = 1 to 3
+					if this.IsVariable(vP[nTerm])
+						if Find(vNames, vP[nTerm]) = 0
+							vNames + vP[nTerm]
+						end
+					end
+				end
+			end
+		end
+		return vNames
+	end
+
+	# TRUE if a pattern asks that no such fact exist: four terms, the first of them no.
+	#
+	#   pvPattern   a pattern
+	#   returns     TRUE or FALSE
+	#   see         AddRule
+	def IsAbsence(pvPattern)
+		if Len(pvPattern) = 4
+			if IsString(pvPattern[1])
+				return pvPattern[1] = "no"
+			end
+		end
+		return false
+	end
+
+	# TRUE if a term of a pattern is a variable: a text of two characters or more that starts with ?.
+	#
+	#   pxTerm    a term of a pattern
+	#   returns   TRUE or FALSE
+	#   see       Ask
+	def IsVariable(pxTerm)
+		if IsString(pxTerm)
+			if Len(pxTerm) > 1
+				return Left(pxTerm, 1) = "?"
+			end
+		end
+		return false
+	end
+
+	# Returns a variable's name without its leading question mark.
+	#
+	#   ptVariable   a variable, such as ?price
+	#   returns      a text
+	#   see          Ask
+	def BareName(ptVariable)
+		return Right(ptVariable, Len(ptVariable) - 1)
+	end
+
+	# Returns a value as a key, so that a text and a number that read alike stay apart.
+	#
+	#   pxValue   a text, a number or a list of them
+	#   returns   a text
+	#   see       KeyOfFact
+	def KeyOf(pxValue)
+		if IsString(pxValue)
+			return "t" + pxValue
+		end
+		if IsNumber(pxValue)
+			return "n" + String(pxValue)
+		end
+		if IsList(pxValue)
+			tKey = "v"
+			nItems = Len(pxValue)
+			for nAt = 1 to nItems
+				tKey = tKey + Char(30) + this.KeyOf(pxValue[nAt])
+			end
+			return tKey + Char(29)
+		end
+		return "o"
+	end
+
+	# Returns the key under which a fact is indexed, made of the keys of its three terms.
+	#
+	#   pxSubject     the fact's subject, a text or a number
+	#   pxPredicate   the fact's predicate
+	#   pxObject      the fact's object, a text, a number or a list
+	#   returns       a text
+	#   see           KeyOf, Has
+	def KeyOfFact(pxSubject, pxPredicate, pxObject)
+		return this.KeyOf(pxSubject) + Char(31) + this.KeyOf(pxPredicate) + Char(31) + this.KeyOf(pxObject)
+	end
+
+	# Returns a value as a person reads it: a text as it is, a number in figures, a list in brackets.
+	#
+	#   pxValue   a text, a number or a list
+	#   returns   a text
+	#   see       Why
+	def Shown(pxValue)
+		if IsString(pxValue)
+			return pxValue
+		end
+		if IsNumber(pxValue)
+			return String(pxValue)
+		end
+		if IsList(pxValue)
+			tOut = "["
+			nItems = Len(pxValue)
+			for nAt = 1 to nItems
+				if nAt > 1
+					tOut = tOut + ","
+				end
+				tOut = tOut + " " + this.Shown(pxValue[nAt])
+			end
+			return tOut + " ]"
+		end
+		return "(an object)"
+	end
+
+	# Records, under a fact's predicate, the id of the thought that wrote it.
+	#
+	#   pxPredicate   the predicate
+	#   pnId          the thought's id
+	#   returns       nothing
+	#   see           IdsOfPredicate
+	def IndexPredicate(pxPredicate, pnId)
+		tKey = this.KeyOf(pxPredicate)
+		nAt = Find(@vPredKeys, tKey)
+		if nAt = 0
+			@vPredKeys + tKey
+			@vPredIds + [ pnId ]
+		else
+			@vPredIds[nAt] + pnId
+		end
+	end
+
+	# Returns the ids of the facts that carry a predicate, among the first thoughts only.
+	#
+	#   pxPredicate   the predicate
+	#   pnUpto        the id of the last thought to look at
+	#   returns       a list of ids, in order
+	#   see           FindAll
+	def IdsOfPredicate(pxPredicate, pnUpto)
+		vOut = []
+		nAt = Find(@vPredKeys, this.KeyOf(pxPredicate))
+		if nAt = 0
+			return vOut
+		end
+		vIds = @vPredIds[nAt]
+		nIds = Len(vIds)
+		for nI = 1 to nIds
+			if vIds[nI] <= pnUpto
+				vOut + vIds[nI]
+			end
+		end
+		return vOut
+	end
+
+	# Writes a thought that carries no fact, a failure or a refusal, once for the same cause.
+	#
+	#   ptKind      failed or refused
+	#   ptFaculty   the faculty it concerns
+	#   ptRule      the rule or trigger it concerns
+	#   pvWrote     the fact that was refused, or [ ]
+	#   pvFrom      the ids it rests on
+	#   pnRound     the round
+	#   ptCode      a short code: raised, rounds or absence
+	#   ptReason    what happened
+	#   returns     the new thought's id; 0 when the same note was already written
+	#   see         Failures, Refusals
+	def WriteNote(ptKind, ptFaculty, ptRule, pvWrote, pvFrom, pnRound, ptCode, ptReason)
+		tOnce = ptKind + Char(31) + ptFaculty + Char(31) + ptRule + Char(31) + ptCode + Char(31) + this.KeyOf(pvWrote)
+		if Find(@vRefusedKeys, tOnce) > 0
+			return 0
+		end
+		@vRefusedKeys + tOnce
+		nId = Len(@vThoughts) + 1
+		@vThoughts + [ [ :id, nId ], [ :kind, ptKind ], [ :faculty, ptFaculty ], [ :rule, ptRule ], [ :read, "" ],
+		               [ :first, 0 ], [ :last, 0 ], [ :wrote, [] ], [ :from, pvFrom ], [ :round, pnRound ],
+		               [ :source, "" ], [ :reason, ptCode + ": " + ptReason ], [ :wanted, pvWrote ] ]
+		return nId
+	end
+
+	# Writes a fact as a thought, unless it is held already or goes against an absence relied on.
+	#
+	#   ptKind      seeded, read or derived
+	#   ptFaculty   the faculty that writes
+	#   ptRule      the rule or trigger
+	#   ptRead      the words read, for a reader
+	#   pnFirst     the first character read, or 0
+	#   pnLast      the last character read, or 0
+	#   pvFact      the fact [ subject, predicate, object ]
+	#   pvFrom      the ids it rests on
+	#   pnRound     the round
+	#   ptSource    where it comes from
+	#   returns     the thought's id; the id of the fact already held; 0 when it was refused
+	#   see         Conclude, Seed
+	def WriteFact(ptKind, ptFaculty, ptRule, ptRead, pnFirst, pnLast, pvFact, pvFrom, pnRound, ptSource)
+		if not IsList(pvFact)
+			return 0
+		end
+		if Len(pvFact) != 3
+			return 0
+		end
+		tKey = this.KeyOfFact(pvFact[1], pvFact[2], pvFact[3])
+		nHeld = @mIdOfKey[tKey] else 0
+		if nHeld > 0
+			return nHeld
+		end
+		nRelied = Len(@vRelied)
+		for nAt = 1 to nRelied
+			vA = @vRelied[nAt]
+			if this.Fits(vA[1], pvFact[1]) and this.Fits(vA[2], pvFact[2]) and this.Fits(vA[3], pvFact[3])
+				this.WriteNote("refused", ptFaculty, ptRule, pvFact, [ vA[4] ], pnRound, "absence",
+				               "this fact goes against an absence that an earlier thought relied on")
+				return 0
+			end
+		end
+		nId = Len(@vThoughts) + 1
+		@vThoughts + [ [ :id, nId ], [ :kind, ptKind ], [ :faculty, ptFaculty ], [ :rule, ptRule ], [ :read, ptRead ],
+		               [ :first, pnFirst ], [ :last, pnLast ], [ :wrote, pvFact ], [ :from, pvFrom ], [ :round, pnRound ],
+		               [ :source, ptSource ], [ :reason, "" ], [ :wanted, [] ] ]
+		@mIdOfKey[tKey] = nId
+		this.IndexPredicate(pvFact[2], nId)
+		return nId
+	end
+
+	# TRUE if a term of an absence relied on covers a value; a variable covers anything.
+	#
+	#   pxTerm    a term, which may be a variable
+	#   pxValue   a value
+	#   returns   TRUE or FALSE
+	#   see       WriteFact
+	def Fits(pxTerm, pxValue)
+		if this.IsVariable(pxTerm)
+			return true
+		end
+		return this.KeyOf(pxTerm) = this.KeyOf(pxValue)
+	end
+
+	# Runs one reader that is an Xuter over the input and writes its matches and failures.
+	#
+	#   pnReader   the reader's rank
+	#   pxInput    the input
+	#   returns    nothing
+	#   see        AddReader
+	def ReadWithXuter(pnReader, pxInput)
+		tName = @vReaderNames[pnReader]
+		try
+			@vReaderItems[pnReader].Process(pxInput)
+		catch oErr
+			this.WriteNote("failed", tName, "", [], [], 1, "raised", oErr.Message())
+			return
+		end
+		vTriggers = @vReaderItems[pnReader].Triggers()
+		vResults = @vReaderItems[pnReader].Results()
+		vFirsts = @vReaderItems[pnReader].Positions()
+		vLasts = vFirsts
+		if IsMethod(@vReaderItems[pnReader], "lasts")
+			vLasts = @vReaderItems[pnReader].Lasts()
+		end
+		vMatches = []
+		if IsMethod(@vReaderItems[pnReader], "matches")
+			vMatches = @vReaderItems[pnReader].Matches()
+		end
+		nFound = Len(vTriggers)
+		for nAt = 1 to nFound
+			tRead = ""
+			if nAt <= Len(vMatches)
+				if IsString(vMatches[nAt])
+					tRead = vMatches[nAt]
+				end
+			end
+			xValue = vResults[nAt]
+			if not (IsString(xValue) or IsNumber(xValue) or IsList(xValue))
+				xValue = "matched"
+			end
+			this.WriteFact("read", tName, vTriggers[nAt], tRead, vFirsts[nAt], vLasts[nAt],
+			               [ @tInputName, vTriggers[nAt], xValue ], [], 1, "")
+		end
+		if IsMethod(@vReaderItems[pnReader], "failures")
+			vFailed = @vReaderItems[pnReader].Failures()
+			nFailed = Len(vFailed)
+			for nAt = 1 to nFailed
+				this.WriteNote("failed", tName, vFailed[nAt][:trigger], [], [], 1, "raised", vFailed[nAt][:error])
+			end
+		end
+	end
+
+	# Runs one reader that is a function over the input and writes its readings.
+	#
+	#   pnReader   the reader's rank
+	#   pxInput    the input
+	#   returns    nothing
+	#   see        AddReaderF
+	def ReadWithFunction(pnReader, pxInput)
+		tName = @vReaderNames[pnReader]
+		xCode = @vReaderItems[pnReader]
+		vReadings = []
+		try
+			vReadings = call xCode(pxInput)
+		catch oErr
+			this.WriteNote("failed", tName, "", [], [], 1, "raised", oErr.Message())
+			return
+		end
+		if not IsList(vReadings)
+			return
+		end
+		nFound = Len(vReadings)
+		for nAt = 1 to nFound
+			vOne = vReadings[nAt]
+			if Len(vOne) >= 5
+				this.WriteFact("read", tName, vOne[1], vOne[5], vOne[3], vOne[4], [ @tInputName, vOne[1], vOne[2] ], [], 1, "")
+			elseif Len(vOne) >= 2
+				this.WriteFact("read", tName, vOne[1], "", 0, 0, [ @tInputName, vOne[1], vOne[2] ], [], 1, "")
+			end
+		end
+	end
+
+	# Runs one round: every rule looks at the facts as they stood, then their facts are written.
+	#
+	#   pnRound     the round's number, written into its thoughts
+	#   pbAbsence   TRUE when the rules that look for an absence take part
+	#   returns     nothing; the faculties written as code run after the rules
+	#   see         Think
+	def RunRound(pnRound, pbAbsence)
+		nUpto = Len(@vThoughts)
+		vWrites = []	# [ rule's name, fact, ids it rests on ]
+		nRules = Len(@vRuleNames)
+		for nR = 1 to nRules
+			if @vRuleAbsent[nR] and not pbAbsence
+				loop
+			end
+			tRule = @vRuleNames[nR]
+			vWhen = @vRuleWhen[nR]
+			vFound = this.FindAll(vWhen, nUpto)
+			nFound = Len(vFound)
+			for nF = 1 to nFound
+				vNames = vFound[nF][1]
+				vValues = vFound[nF][2]
+				vFrom = vFound[nF][3]
+				if @vRuleAbsent[nR]
+					this.RelyOnAbsences(vWhen, vNames, vValues, vFrom)
+				end
+				vFacts = []
+				if Len(@vRuleThen[nR]) > 0
+					vThen = @vRuleThen[nR]
+					nThen = Len(vThen)
+					for nT = 1 to nThen
+						vFacts + [ this.Filled(vThen[nT][1], vNames, vValues), this.Filled(vThen[nT][2], vNames, vValues),
+						           this.Filled(vThen[nT][3], vNames, vValues) ]
+					end
+				else
+					xCode = @vRuleCodes[nR]
+					vPairs = []
+					nNames = Len(vNames)
+					for nN = 1 to nNames
+						vPairs + [ this.BareName(vNames[nN]), vValues[nN] ]
+					end
+					try
+						vFacts = call xCode(vPairs)
+					catch oErr
+						this.WriteNote("failed", "rules", tRule, [], vFrom, pnRound, "raised", oErr.Message())
+						vFacts = []
+					end
+					if not IsList(vFacts)
+						vFacts = []
+					end
+				end
+				nFacts = Len(vFacts)
+				for nW = 1 to nFacts
+					vWrites + [ tRule, vFacts[nW], vFrom ]
+				end
+			end
+		end
+		# the absences relied on in this round are known before any of its facts is written
+		nWrites = Len(vWrites)
+		for nW = 1 to nWrites
+			this.WriteFact("derived", "rules", vWrites[nW][1], "", 0, 0, vWrites[nW][2], vWrites[nW][3], pnRound, "")
+		end
+		# the faculties written as code
+		nFaculties = Len(@vFacultyNames)
+		for nC = 1 to nFaculties
+			xCode = @vFacultyCodes[nC]
+			try
+				call xCode(this)
+			catch oErr
+				this.WriteNote("failed", @vFacultyNames[nC], "", [], [], pnRound, "raised", oErr.Message())
+			end
+		end
+	end
+
+	# Records the absences a rule's firing relied on, with what its patterns found filled in.
+	#
+	#   pvWhen     the rule's patterns
+	#   pvNames    the variables found
+	#   pvValues   their values
+	#   pvFrom     the ids the firing rests on
+	#   returns    nothing
+	#   see        WriteFact
+	def RelyOnAbsences(pvWhen, pvNames, pvValues, pvFrom)
+		nWhen = Len(pvWhen)
+		for nAt = 1 to nWhen
+			vP = pvWhen[nAt]
+			if this.IsAbsence(vP)
+				nBy = 0
+				if Len(pvFrom) > 0
+					nBy = pvFrom[1]
+				end
+				xSub = this.Filled(vP[2], pvNames, pvValues)
+				xObj = this.Filled(vP[4], pvNames, pvValues)
+				tKey = this.KeyOfFact(xSub, vP[3], xObj)
+				if Find(@vReliedKeys, tKey) = 0
+					@vReliedKeys + tKey
+					@vRelied + [ xSub, vP[3], xObj, nBy ]
+				end
+			end
+		end
+	end
+
+	# Returns a term with its variable replaced by what was found; an unfound variable stays.
+	#
+	#   pxTerm     a term of a pattern or of a fact to write
+	#   pvNames    the variables found
+	#   pvValues   their values
+	#   returns    the value found, or the term itself
+	#   see        FindAll
+	def Filled(pxTerm, pvNames, pvValues)
+		if this.IsVariable(pxTerm)
+			nAt = Find(pvNames, pxTerm)
+			if nAt > 0
+				return pvValues[nAt]
+			end
+		end
+		return pxTerm
+	end
+
+	# Returns every way a list of patterns holds among the first thoughts, absences checked last.
+	#
+	#   pvPatterns   a list of patterns
+	#   pnUpto       the id of the last thought to look at
+	#   returns      a list of [ names, values, ids ]: the variables found, their values, and the ids of the facts used
+	#   see          Ask, RunRound
+	def FindAll(pvPatterns, pnUpto)
+		vWays = [ [ [], [], [] ] ]
+		nPatterns = Len(pvPatterns)
+		# the presences, joined
+		for nP = 1 to nPatterns
+			vP = pvPatterns[nP]
+			if this.IsAbsence(vP)
+				loop
+			end
+			vNext = []
+			nWays = Len(vWays)
+			for nW = 1 to nWays
+				vNames = vWays[nW][1]
+				vValues = vWays[nW][2]
+				vFrom = vWays[nW][3]
+				xPred = this.Filled(vP[2], vNames, vValues)
+				vIds = []
+				if this.IsVariable(xPred)
+					for nAll = 1 to pnUpto
+						if Len(@vThoughts[nAll][:wrote]) = 3
+							vIds + nAll
+						end
+					end
+				else
+					vIds = this.IdsOfPredicate(xPred, pnUpto)
+				end
+				nIds = Len(vIds)
+				for nI = 1 to nIds
+					vFact = @vThoughts[vIds[nI]][:wrote]
+					vNewNames = vNames
+					vNewValues = vValues
+					bFits = true
+					for nTerm = 1 to 3
+						xTerm = vP[nTerm]
+						if this.IsVariable(xTerm)
+							nBound = Find(vNewNames, xTerm)
+							if nBound > 0
+								if this.KeyOf(vNewValues[nBound]) != this.KeyOf(vFact[nTerm])
+									bFits = false
+									exit
+								end
+							else
+								vNewNames + xTerm
+								vNewValues + vFact[nTerm]
+							end
+						else
+							if this.KeyOf(xTerm) != this.KeyOf(vFact[nTerm])
+								bFits = false
+								exit
+							end
+						end
+					end
+					if bFits
+						vNewFrom = vFrom
+						vNewFrom + vIds[nI]
+						vNext + [ vNewNames, vNewValues, vNewFrom ]
+					end
+				end
+			end
+			vWays = vNext
+			if Len(vWays) = 0
+				return vWays
+			end
+		end
+		# the absences: a way holds when no fact fits the pattern with what was found filled in
+		vOut = []
+		nWays = Len(vWays)
+		for nW = 1 to nWays
+			bHolds = true
+			for nP = 1 to nPatterns
+				vP = pvPatterns[nP]
+				if not this.IsAbsence(vP)
+					loop
+				end
+				xSub = this.Filled(vP[2], vWays[nW][1], vWays[nW][2])
+				xObj = this.Filled(vP[4], vWays[nW][1], vWays[nW][2])
+				vIds = this.IdsOfPredicate(vP[3], pnUpto)
+				nIds = Len(vIds)
+				for nI = 1 to nIds
+					vFact = @vThoughts[vIds[nI]][:wrote]
+					if this.Fits(xSub, vFact[1]) and this.Fits(xObj, vFact[3])
+						bHolds = false
+						exit
+					end
+				end
+				if not bHolds
+					exit
+				end
+			end
+			if bHolds
+				vOut + vWays[nW]
+			end
+		end
+		return vOut
+	end
+end

@@ -1,0 +1,3 @@
+UNPERCEIVED colours_narrated.haro  1 stops: 1 kept, 1 unperceived  (1.38 s)
+    unperceived  the palette  (0.75 s)
+        unperceived  the formant voice sings

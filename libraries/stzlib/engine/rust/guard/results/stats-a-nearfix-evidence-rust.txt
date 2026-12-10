@@ -1,0 +1,244 @@
+# EVIDENCE, not a frozen run: the stats guard of 74bc903c5 (master and part (a); parts (b) to (e) empty frames), copied
+# to a scratch folder with ONE line changed -- stats_guard.haro line 103, `bOk = (Near(xGot, xWant, xTol) = 1)` made
+# `bOk = Near(xGot, xWant, xTol)`, since Haro's Near answers a boolean -- and run against the library named below. Every
+# other byte of the eleven files is the frozen one. It shows what the frozen guard would answer once ChkNear is repaired.
+stats guard -- library: <rust-target>/release/stz_stats.dll
+
+-- Scene a0. the seam: the 54 names of part (a) answer a call --
+  ok   stzenginestatscreate answers a handle above 0
+  ok   stzenginestatscount: 8
+  ok   stzenginestatsmean: 5
+  ok   stzenginestatssum: 40
+  ok   stzenginestatsmin: 2
+  ok   stzenginestatsmax: 9
+  ok   stzenginestatsrange: 7
+  ok   stzenginestatsmedian: (4 + 5) / 2 = 4.5
+  ok   stzenginestatsvariance, the sample one: 32/7
+  ok   stzenginestatsstddev: the square root of 32/7
+  ok   stzenginestatsvariancesample: 32/7
+  ok   stzenginestatsvariancepopulation: 32/8 = 4
+  ok   stzenginestatsstddevsample: the square root of 32/7
+  ok   stzenginestatsstddevpopulation: 2
+  ok   stzenginestatscoeffofvariation: sqrt(32/7) / 5 * 100
+  ok   stzenginestatspercentile 75: 5 * 0.75 + 7 * 0.25 = 5.5
+  ok   stzenginestatsq1: 4
+  ok   stzenginestatsq2: 4.5
+  ok   stzenginestatsq3: 5.5
+  ok   stzenginestatsiqr: 1.5
+  ok   stzenginestatsskewness: (8/42) * 42 / (32/7)^1.5
+  ok   stzenginestatskurtosis: (72/210) * 356 * 49 / 1024 - 147/30 = 0.940625
+  ok   stzenginestatsgeometricmean: 201600^(1/8)
+  ok   stzenginestatsharmonicmean: 10080/2399
+  ok   stzenginestatscontainsoutliers: 9 is past q3 + 1.5 * iqr = 7.75: 1
+  ok   stzenginestatstrimmedmean 25: [4, 4, 5, 5], 4.5
+  ok   stzenginestatscorrelation of the data set with itself: 1
+  ok   stzenginestatscovariance with itself: the sample variance, 32/7
+  ok   stzenginestatsrankcorrelation with itself: 1
+  ok   stzenginestatsregression on itself: 1,0
+  ok   stzenginestatsweightedmean of [1, 2, 3] by [1, 1, 2]: 9/4 = 2.25
+  ok   stzenginestatsfree answers nothing
+  ok   stzenginenumbufnew answers a handle above 0
+  ok   stzenginenumbuffromlist answers a handle above 0
+  ok   stzenginenumbuftolist answers 1, 2, 3
+  ok   stzenginenumbuflen: 5
+  ok   stzenginenumbufclone answers a handle above 0
+  ok   stzenginenumbufget element 2: 2
+  ok   stzenginenumbufset element 1 to 7: 1
+  ok   stzenginenumbuffill with 3: 1
+  ok   stzenginenumbufrange from 1 by 1: 1
+  ok   stzenginenumbufaddscalar 1: 1
+  ok   stzenginenumbufscale 2: 1 (the buffer is now 4, 6, 8, 10, 12)
+  ok   stzenginenumbufadd [1, 2, 3] + its clone: 1
+  ok   stzenginenumbufsub its clone back: 1
+  ok   stzenginenumbufmul by its clone: 1 (now 1, 4, 9)
+  ok   stzenginenumbufsum of 4, 6, 8, 10, 12: 40
+  ok   stzenginenumbufmean: 8
+  ok   stzenginenumbufmin: 4
+  ok   stzenginenumbufmax: 12
+  ok   stzenginenumbufdot of 1, 4, 9 and 1, 2, 3: 36
+  ok   stzenginenumbufvariance, kind 0 (population) of 4, 6, 8, 10, 12: 40/5 = 8
+  ok   stzenginenumbufstddev, kind 1 (sample): the square root of 10
+  ok   stzenginenumbuffree: 1
+  (scene wall time: 0 ms)
+
+-- Scene a1. one data set --
+  ok   [1..5]: count 5
+  ok     sum 15
+  ok     mean 3
+  ok     median 3
+  ok     min 1
+  ok     max 5
+  ok     range 4
+  ok     sample variance 10/4 = 2.5
+  ok     population variance 10/5 = 2
+  ok     sample standard deviation: sqrt(2.5)
+  ok     population standard deviation: sqrt(2)
+  ok     q1: rank 1, 2
+  ok     q3: rank 3, 4
+  ok     iqr 2
+  ok     percentile 0: the least, 1
+  ok     percentile 100: the greatest, 5
+  ok     percentile 62.5: rank 2.5, 3.5
+  ok     percentile 30: rank 1.2, 2.2
+  ok     skewness 0: the deviations cancel
+  ok     kurtosis: (30/24) * 34/6.25 - 8 = -1.2
+  ok     coefficient of variation: sqrt(2.5) / 3 * 100
+  ok     geometric mean: 120^(1/5)
+  ok     harmonic mean: 300/137
+  ok     no value outside the fences: 0
+  ok   [1, 2, 3, 4, 100], trimmed 20: floor(1) off each end, [2, 3, 4], 3
+  ok     trimmed 0: the mean, 22
+  ok     trimmed 60: floor(3) off each end leaves none, the mean, 22
+  ok     100 is past q3 + 1.5 * iqr = 7: an outlier, 1
+  ok   one value [7]: count 1
+  ok     mean 7
+  ok     sample variance 0 (it needs two values)
+  ok     population variance 0
+  ok     skewness 0 (it needs three)
+  ok   rows [[1, 2], [3, 4]], walked row by row: count 4
+  ok     sum 10
+  ok     median 2.5
+  ok   [5, 1, 4, 2, 3], given unsorted: median 3
+  ok     min 1
+  ok     max 5
+  ok   [-3, -1, 0, 1, 3]: mean 0
+  ok     median 0
+  ok     coefficient of variation 0 (the mean is 0)
+  ok     geometric mean 0 (a value is 0 or below)
+  ok     harmonic mean 0 (a value is 0)
+  ok   1e16 then a thousand ones: the compensated sum, 10000000000001000
+  (scene wall time: 0 ms)
+
+-- Scene a2. two data sets: correlation, covariance, regression, rank correlation --
+  ok   x = [1..5], y = 2x: correlation 1
+  ok     covariance 20/4 = 5
+  ok     regression 2,0
+  ok     rank correlation 1
+  ok   y = 12 - 2x: correlation -1
+  ok     covariance -5
+  ok     regression -2,12
+  ok     rank correlation 1 - 6 * 40 / 120 = -1
+  ok   y = [3, 2, 2, 3, 5]: regression 5/10 and 3 - 1.5: 0.5,1.5
+  ok     correlation 5 / sqrt(10 * 6)
+  ok     covariance 5/4 = 1.25
+  ok   rank correlation with a tie (ranks 1, 2.5, 2.5, 4): 1 - 6 * 0.5 / 60 = 0.95
+  ok   lengths 5 and 3, paired over 3: regression 2,0
+  ok     covariance 4/2 = 2
+  ok   one pair: correlation 0
+  ok     covariance 0
+  ok     regression: an empty text
+  ok   x with no spread: regression, an empty text
+  ok     correlation 0
+  ok   a slope near 1e200: the text, over 128 bytes, is answered whole
+  ok   the null handle 0 and a data set: correlation 0
+  ok     regression: an empty text
+  (scene wall time: 0 ms)
+
+-- Scene a3. the weighted mean --
+  ok   [1, 2, 3] by [1, 1]: over the shorter, 3/2 = 1.5
+  ok   weights that sum to 0: 0
+  ok   an empty list: 0
+  ok   rows [[1, 2], [3, 4]] by four ones: 10/4 = 2.5
+  ok   [2, 4] by [0.5, 0.5]: 3/1 = 3
+  (scene wall time: 0 ms)
+
+-- Scene a4. the number buffer --
+  ok   a new buffer of 5: length 5
+  ok     element 1 is 0
+  ok     element 5 is 0
+  ok   range from 1 by 1: element 1 is 1
+  ok     element 5 is 5
+  ok     element 0, before the first: 0
+  ok     element 6, past the last: 0
+  ok   set element 3 to 99: 1
+  ok     element 3 is 99
+  ok     set element 6: 0
+  ok     set element 0: 0
+  ok     the buffer: 1, 2, 99, 4, 5
+  ok     sum 111
+  ok     mean 111/5
+  ok     min 1
+  ok     max 99
+  ok   1..4 scaled by 2, plus 1: element 1 is 3
+  ok     element 4 is 9
+  ok     sum 24
+  ok   plus a buffer of four ones: 1
+  ok     sum 28
+  ok   plus a buffer of 2: refused, 0
+  ok     and nothing was added: sum 28
+  ok   minus the ones: 1
+  ok     the buffer: 3, 5, 7, 9
+  ok   times itself, the same buffer twice: 1
+  ok     the buffer: 9, 25, 49, 81
+  ok   plus itself: 18, 50, 98, 162
+  ok   1e16 then a thousand ones: the compensated sum, 10000000000001000
+  ok   [2, 4, 4, 4, 5, 5, 7, 9]: variance kind 0 (population) 4
+  ok     kind 1 (sample) 32/7
+  ok     standard deviation kind 0: 2
+  ok     kind 7 is the sample one too
+  ok   dot of 1, 2, 3 and 4, 5, 6: 32
+  ok     min 1
+  ok     max 3
+  ok     mean 2
+  ok   dot of two lengths: 0
+  ok   a clone changed: the original's element 1 is still 1
+  ok     the clone's is 100
+  ok   from rows [[1, 2], [3, 4]]: length 4
+  ok     sum 10
+  ok   from an empty list: the null handle 0
+  ok   a new buffer of 0: a handle above 0
+  ok     length 0
+  ok     sum 0
+  ok     mean 0
+  ok     min 0
+  ok   the null handle 0: length 0
+  ok     sum 0
+  ok     element 1: 0
+  ok     as a list: the number 0, as the bridge answers it
+  ok   1 to 4194304: the sum N(N+1)/2 = 8796095119360, exact
+  ok     population variance (N^2 - 1)/12, within 1000
+  ok     sample variance N(N+1)/12, within 1000
+  (scene wall time: 38 ms)
+
+-- Scene a5. handles and the input rule --
+  ok   statscreate of an empty list: the null handle 0
+  ok   statscreate of ragged rows: the null handle 0
+  ok   statscount of the null handle 0: 0
+  ok   statscount of Haro's empty value: 0
+  ok   a second statsfree of the same data set answers nothing
+  ok   a second numbuffree of the same buffer answers 1, and frees nothing
+  ok   statstrimmedmean of 1e300 percent: past half, the mean, 5
+  ok   after a refusal the library answers the next call: statscount of [1, 2, 3] is 3
+  ok   statscount of a freed data set's handle is refused -- REFUSED stzenginestatscount: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   numbuflen of a freed buffer's handle is refused -- REFUSED stzenginenumbuflen: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   numbuflen of a data set's handle, another kind, is refused -- REFUSED stzenginenumbuflen: argument 1 is a handle to another kind of object
+  ok   statscount of 12345, a number that is no handle, is refused -- REFUSED stzenginestatscount: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+  ok   statscreate("abc"): a text where a list is wanted -- REFUSED stzenginestatscreate: argument 1 is a text where a list of numbers is wanted
+  ok   statscreate of a list holding a text -- REFUSED stzenginestatscreate: argument 1 holds a text where a number is wanted
+  ok   statscreate of a list holding NaN -- REFUSED stzenginestatscreate: argument 1 holds NaN, which has no place in a data set
+  ok   statspercentile 101 -- REFUSED stzenginestatspercentile: the percent must be a number from 0 to 100
+  ok   statspercentile NaN -- REFUSED stzenginestatspercentile: the percent must be a number from 0 to 100
+  ok   statspercentile of a text -- REFUSED stzenginestatspercentile: argument 2 is a text where a number is wanted
+  ok   statstrimmedmean -10 -- REFUSED stzenginestatstrimmedmean: -10 is no percent to trim: a number from 0 is wanted
+  ok   statstrimmedmean NaN -- REFUSED stzenginestatstrimmedmean: NaN is no percent to trim: a number from 0 is wanted
+  ok   numbufnew(-1) -- REFUSED stzenginenumbufnew: argument 1 is -1, outside the range of an unsigned 64-bit integer
+  ok   numbufnew(2.5) -- REFUSED stzenginenumbufnew: argument 1 is 2.5, which is no whole number
+  ok   numbufget(b, -1) -- REFUSED stzenginenumbufget: argument 2 is -1, outside the range of an unsigned 64-bit integer
+  ok   numbufget(b, 1.5) -- REFUSED stzenginenumbufget: argument 2 is 1.5, which is no whole number
+  ok   numbufvariance(b, 0.5): a fraction is no kind -- REFUSED stzenginenumbufvariance: argument 2 is 0.5, which is no whole number
+  ok   numbufset(b, 1, "x"): a text where a number is wanted -- REFUSED stzenginenumbufset: argument 3 is a text where a number is wanted
+  ok   statscount(): one argument missing -- REFUSED stzenginestatscount: takes 1 argument, and 0 were given
+  ok   statscount(h, 1): one argument too many -- REFUSED stzenginestatscount: takes 1 argument, and 2 were given
+  ok   statsweightedmean([1], 5): the weights are no list -- REFUSED stzenginestatsweightedmean: argument 2 is a number where a list of numbers is wanted
+  (scene wall time: 667 ms)
+
+-- part (b): special functions, hypothesis tests, Tukey -- no scene written yet --
+
+-- part (c): optimisation and models -- no scene written yet --
+
+-- part (d): linear algebra and signal -- no scene written yet --
+
+-- part (e): neighbours and embeddings -- no scene written yet --
+
+stats guard: 210 passed, 0 failed, 0 not run, of 210 assertions
+ALL GREEN: 210 of 210

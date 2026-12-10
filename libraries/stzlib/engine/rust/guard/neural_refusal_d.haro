@@ -1,0 +1,57 @@
+# neural_refusal_d.haro -- one child case of part D of the neural guard, run as a child process
+#
+# FROZEN with neural_guard.haro once part D's cases are written (stzlib-rust batch 7, 2026-12-03), before any library
+# runs under them. It loads the library STZ_NEURAL_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code.
+# No case needs a model: each is refused on its arguments, before any model is asked.
+#
+#   haro neural_refusal_d.haro <case>
+
+LoadLib(SysGet("STZ_NEURAL_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "grammarnumber"
+		xA = stzengineneuralsetgrammar(5)
+	elseif tCase = "generatemissing"
+		xA = stzengineneuralgenerate("x")
+	elseif tCase = "generatefraction"
+		xA = stzengineneuralgenerate("x", 1.5f)
+	elseif tCase = "generatepast"
+		xA = stzengineneuralgenerate("x", 3000000000)
+	elseif tCase = "generatextfive"
+		xA = stzengineneuralgeneratext("x", 4, 0, 1, 0)
+	elseif tCase = "tokenatnegative"
+		xA = stzengineneuralgentokenat(-1)
+	elseif tCase = "tokenatfraction"
+		xA = stzengineneuralgentokenat(2.5f)
+	elseif tCase = "logitattext"
+		xA = stzengineneurallogitat("a")
+	elseif tCase = "terminationthree"
+		xA = stzengineneuralsettermination(1.2, 64, 2)
+	elseif tCase = "threadsone"
+		xA = stzengineneuralgensetthreads(1)
+	elseif tCase = "hasgeneratorextra"
+		xA = stzengineneuralhasgenerator(1)
+	elseif tCase = "limittext"
+		xA = stzengineneuralgensetcontextlimit("x")
+	elseif tCase = "after"
+		try
+			xA = stzengineneuralgensetthreads(1)
+		catch e
+			xA = 0
+		end
+		xA = stzengineneuralgensetthreads(4, 4)
+	else
+		Raise("this child has no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

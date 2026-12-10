@@ -27,6 +27,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "stk_string"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_a11y"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_adverb"
 version = "0.1.0"
 dependencies = [
@@ -47,6 +64,15 @@ name = "stz_asp"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_audiodev"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
  "stz_seam",
 ]
 
@@ -198,6 +224,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_ggml"
+version = "0.1.0"
+
+[[package]]
+name = "stz_gpu"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_gpucore",
+ "stz_seam",
+ "stz_wgsl",
+]
+
+[[package]]
+name = "stz_gpucore"
+version = "0.1.0"
+dependencies = [
+ "stz_gpunum",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_gpunum"
+version = "0.1.0"
+dependencies = [
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_graph"
 version = "0.1.0"
 dependencies = [
@@ -210,6 +266,15 @@ name = "stz_gridnav"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_gui"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_gpucore",
  "stz_seam",
 ]
 
@@ -259,6 +324,7 @@ dependencies = [
  "stz_bridgegen",
  "stz_histcore",
  "stz_seam",
+ "stz_tls",
 ]
 
 [[package]]
@@ -325,6 +391,7 @@ name = "stz_matrix"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_ggml",
  "stz_seam",
 ]
 
@@ -358,6 +425,9 @@ name = "stz_neural"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_cbuild",
+ "stz_ggml",
+ "stz_gpucore",
  "stz_seam",
 ]
 
@@ -407,7 +477,9 @@ name = "stz_pool"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_cbuild",
  "stz_seam",
+ "stz_tls",
 ]
 
 [[package]]
@@ -448,6 +520,7 @@ version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
  "stz_seam",
+ "stz_tls",
 ]
 
 [[package]]
@@ -545,6 +618,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_sound"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
+ "stz_seam",
+ "stz_sounddsp",
+]
+
+[[package]]
+name = "stz_sounddsp"
+version = "0.1.0"
+dependencies = [
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_splitter"
 version = "0.1.0"
 dependencies = [
@@ -561,10 +651,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_stats"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_gpucore",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_stream"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_string"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
  "stz_seam",
 ]
 
@@ -643,6 +751,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_tls"
+version = "0.1.0"
+dependencies = [
+ "stz_cbuild",
+]
+
+[[package]]
 name = "stz_tracectx"
 version = "0.1.0"
 dependencies = [
@@ -709,10 +824,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_voice"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_wasm"
+version = "0.1.0"
+dependencies = [
+ "stz_gpunum",
+ "stz_sounddsp",
+ "stz_wgsl",
+]
+
+[[package]]
 name = "stz_watch"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
+name = "stz_wgsl"
+version = "0.1.0"
+dependencies = [
+ "stz_gpunum",
+]
+
+[[package]]
+name = "stz_window"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_cbuild",
  "stz_seam",
 ]
 
@@ -723,6 +871,7 @@ dependencies = [
  "stz_bridgegen",
  "stz_cbuild",
  "stz_seam",
+ "stz_tls",
 ]
 
 [[package]]

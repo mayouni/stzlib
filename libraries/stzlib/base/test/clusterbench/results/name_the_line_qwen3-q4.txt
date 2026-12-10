@@ -1,0 +1,35 @@
+AICHA-ATELIER-SLM-01: qwen3-q4 as letter, Qwen3-0.6B-Q4_K_M.gguf, loaded in 518 ms
+id	right	named	verdict	ms	line
+n01	C	D	wrong-fact	2237	When does Sahel Clinic shut its doors?
+n02	B	B	right	1242	From what hour can I come to Sahel Clinic in the morning?
+n03	D	D	right	1388	Is Sahel Clinic working on Sundays?
+n04	A	I	wrong-none	1174	Which town is Sahel Clinic in?
+n05	F	I	wrong-none	1248	Can I settle the bill at Sahel Clinic with my phone wallet?
+n06	E	I	wrong-none	1263	What number do I dial to reach Sahel Clinic?
+n07	H	H	right	1418	Who is the boss of Sahel Clinic?
+n08	G	I	wrong-none	1212	Which departments does Sahel Clinic have?
+n09	I	I	right	1266	Does Sahel Clinic have a car park?
+n10	I	I	right	1334	How many beds are there at Sahel Clinic?
+n11	C	B	wrong-fact	1284	A quelle heure ferme Sahel Clinic ?
+n12	A	I	wrong-none	1340	Sahel Clinic se trouve dans quelle ville ?
+n13	B	C	wrong-none	638	Until what time can I buy medicine at the pharmacy?
+n14	A	A	right	640	Does the pharmacy belong to the clinic?
+n15	C	C	right	607	Does the pharmacy sell baby milk?
+n16	B	C	wrong-none	647	Can I come to the emergency room at 3 in the morning?
+n17	C	B	wrong-fact	672	How long is the wait at the emergency room?
+n18	B	B	right	662	Which tests can I have at the laboratory?
+n19	C	B	wrong-fact	703	Who is the head of the laboratory?
+n20	A	A	right	572	What will I pay for a blood test?
+n21	B	B	right	622	Which room do I go to for a blood test?
+n22	C	C	right	531	Is a blood test painful?
+n23	A	A	right	559	A blood test, what is the charge?
+n24	A	A	right	571	What is the specialty of Dr Ibrahim Gaye?
+n25	B	C	wrong-none	724	On which days can I see Dr Ibrahim Gaye?
+n26	C	C	right	663	How old is Dr Ibrahim Gaye?
+n27	A	A	right	577	What kind of doctor is Dr Moussa Diallo?
+n28	B	C	wrong-none	562	Is Dr Moussa Diallo in charge of something?
+n29	A	B	wrong-none	458	What is the way to get an appointment?
+n30	B	B	right	525	How much does an appointment cost?
+
+lines 30: right 16, wrong fact 4, wrongly none 10, unreadable 0
+time a line: first 2237 ms, median 663 ms; model loaded in 518 ms

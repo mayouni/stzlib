@@ -1,0 +1,31 @@
+id	right	line	choices
+m01	B	At what hour can I start shopping at the market?	the person asks: the market is part of what? | the person asks: the market opens at what? | the person asks: the market closes on what? | the person asks: who or what is part of the market? | none of these
+m02	C	Which day is the market shut?	the person asks: the market is part of what? | the person asks: the market opens at what? | the person asks: the market closes on what? | the person asks: who or what is part of the market? | none of these
+m03	D	What can I find inside the market?	the person asks: the market is part of what? | the person asks: the market opens at what? | the person asks: the market closes on what? | the person asks: who or what is part of the market? | none of these
+m04	A	Which village does the market belong to?	the person asks: the market is part of what? | the person asks: the market opens at what? | the person asks: the market closes on what? | the person asks: who or what is part of the market? | none of these
+m05	E	Is there a toilet at the market?	the person asks: the market is part of what? | the person asks: the market opens at what? | the person asks: the market closes on what? | the person asks: who or what is part of the market? | none of these
+m06	E	How many people visit the market?	the person asks: the market is part of what? | the person asks: the market opens at what? | the person asks: the market closes on what? | the person asks: who or what is part of the market? | none of these
+m07	C	Does the market trade on Fridays?	the person asks: the market is part of what? | the person asks: the market opens at what? | the person asks: the market closes on what? | the person asks: who or what is part of the market? | none of these
+m08	B	What time does the market let people in?	the person asks: the market is part of what? | the person asks: the market opens at what? | the person asks: the market closes on what? | the person asks: who or what is part of the market? | none of these
+m09	C	Whose shop is the bakery?	the person asks: the bakery is part of what? | the person asks: the bakery is next to what? | the person asks: who or what runs the bakery? | none of these
+m10	A	Is the bakery inside the market?	the person asks: the bakery is part of what? | the person asks: the bakery is next to what? | the person asks: who or what runs the bakery? | none of these
+m11	D	Does the bakery make cakes?	the person asks: the bakery is part of what? | the person asks: the bakery is next to what? | the person asks: who or what runs the bakery? | none of these
+m12	B	What stands beside the bakery?	the person asks: the bakery is part of what? | the person asks: the bakery is next to what? | the person asks: who or what runs the bakery? | none of these
+m13	B	What does the spice stall offer for sale?	the person asks: the spice stall is part of what? | the person asks: the spice stall sells what? | the person asks: the spice stall is next to what? | the person asks: who or what runs the spice stall? | none of these
+m14	D	Who is in charge of the spice stall?	the person asks: the spice stall is part of what? | the person asks: the spice stall sells what? | the person asks: the spice stall is next to what? | the person asks: who or what runs the spice stall? | none of these
+m15	A	Does the spice stall belong to the market?	the person asks: the spice stall is part of what? | the person asks: the spice stall sells what? | the person asks: the spice stall is next to what? | the person asks: who or what runs the spice stall? | none of these
+m16	E	When was the spice stall built?	the person asks: the spice stall is part of what? | the person asks: the spice stall sells what? | the person asks: the spice stall is next to what? | the person asks: who or what runs the spice stall? | none of these
+m17	C	Which stall is the neighbour of the spice stall?	the person asks: the spice stall is part of what? | the person asks: the spice stall sells what? | the person asks: the spice stall is next to what? | the person asks: who or what runs the spice stall? | none of these
+m18	B	What goods are at the cloth stall?	the person asks: the cloth stall is part of what? | the person asks: the cloth stall sells what? | the person asks: who or what runs the cloth stall? | none of these
+m19	C	Who keeps the cloth stall?	the person asks: the cloth stall is part of what? | the person asks: the cloth stall sells what? | the person asks: who or what runs the cloth stall? | none of these
+m20	D	Is the cloth stall open at night?	the person asks: the cloth stall is part of what? | the person asks: the cloth stall sells what? | the person asks: who or what runs the cloth stall? | none of these
+m21	B	What is the price of indigo cloth?	the person asks: indigo cloth is a what? | the person asks: indigo cloth costs what? | the person asks: who or what sells indigo cloth? | none of these
+m22	C	Where can I buy indigo cloth?	the person asks: indigo cloth is a what? | the person asks: indigo cloth costs what? | the person asks: who or what sells indigo cloth? | none of these
+m23	A	What kind of thing is indigo cloth?	the person asks: indigo cloth is a what? | the person asks: indigo cloth costs what? | the person asks: who or what sells indigo cloth? | none of these
+m24	D	Is indigo cloth washable?	the person asks: indigo cloth is a what? | the person asks: indigo cloth costs what? | the person asks: who or what sells indigo cloth? | none of these
+m25	B	Which stall has ginger?	the person asks: ginger is a what? | the person asks: who or what sells ginger? | none of these
+m26	C	How much ginger should I put in tea?	the person asks: ginger is a what? | the person asks: who or what sells ginger? | none of these
+m27	A	What does amina look after?	the person asks: amina runs what? | none of these
+m28	B	How old is amina?	the person asks: amina runs what? | none of these
+m29	A	Which stall is fatouma's?	the person asks: fatouma runs what? | none of these
+m30	B	Is fatouma married?	the person asks: fatouma runs what? | none of these

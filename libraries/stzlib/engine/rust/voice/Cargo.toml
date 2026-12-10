@@ -1,0 +1,19 @@
+[package]
+name = "stz_voice"
+version = "0.1.0"
+description = "The Rust twin of the engine's voice group, behind Haro's seam: stz_voice.dll"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stz_voice"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+stz_seam = { path = "../seam" }
+
+[build-dependencies]
+stz_bridgegen = { path = "../bridgegen" }

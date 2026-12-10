@@ -1,9 +1,11 @@
-# results header -- http guard frozen at 310c0edb4 (stzlib-rust batch 5). The HTTP server the guard requests from is an
-# INSTRUMENT, not the subject: STZ_TESTSRV_DLL=<shared-engine>/zig-out/bin/stz_testsrv.dll, the same library for the Zig run
-# and the Rust run, so only STZ_HTTP_DLL changes between them. Every request is to 127.0.0.1, on a fresh port.
+# results header -- http guard REVISION 2, frozen at c27b2f8c6 (stzlib-rust, TLS). TEMP/TMP fresh for this run; every
+# socket on 127.0.0.1.
+# INSTRUMENTS, the same library on both runs (only STZ_HTTP_DLL changes): STZ_TESTSRV_DLL=<shared-engine>/zig-out/bin/stz_testsrv.dll
+# (the HTTP server), STZ_TLSECHO_DLL=<shared-engine>/zig-out/bin/stz_ws.dll (the TLS server of scene 10: its echo over TLS),
+# STZ_OPENSSL=C:/Git/mingw64/bin/openssl.exe (scene 10's certificate, made at run time).
 http guard -- library: <rust-target>/release/stz_http.dll
   server: <shared-engine>/zig-out/bin/stz_testsrv.dll
-  server on 127.0.0.1:50669
+  server on 127.0.0.1:60615
 
 -- Scene 0. the seam: every registered name answers a call --
   ok   stzenginehttpdownloadverified answers -6 with no recorded digest
@@ -42,7 +44,7 @@ http guard -- library: <rust-target>/release/stz_http.dll
   ok   stzenginehttpbrokerdescribe answers an empty text
   ok   stzenginehttpbrokerlasterror answers the last grant's reason
   ok   stzenginehttprequestbrokered answers an empty text for an unknown grant
-  (scene wall time: 99 ms)
+  (scene wall time: 202 ms)
 
 -- Scene 1. what a request sends --
   ok   GET: the request line
@@ -76,7 +78,7 @@ http guard -- library: <rust-target>/release/stz_http.dll
   ok   a caller's header replaces libcurl's own of that name
   ok   ...which is then not sent
   ok   a header named with nothing after its colon is removed: no Accept
-  (scene wall time: 9 ms)
+  (scene wall time: 235 ms)
 
 -- Scene 2. what an answer gives back --
   ok   getstatus(/status/404) = 404
@@ -101,7 +103,7 @@ http guard -- library: <rust-target>/release/stz_http.dll
   ok   timeouts of 0 take the defaults: /slow/100 = slow
   ok   a URL with no path asks for /: ok
   ok   a URL with no scheme is read as http: headers
-  (scene wall time: 934 ms)
+  (scene wall time: 524 ms)
 
 -- Scene 3. redirects, authorization, cookies, a proxy, large bodies --
   ok   /redirect/3 is followed to its end: redirected
@@ -128,7 +130,7 @@ http guard -- library: <rust-target>/release/stz_http.dll
   ok   ...every one an x
   ok   /big/5000000: 5,000,000 bytes, answered whole
   ok   ...status 200
-  (scene wall time: 83 ms)
+  (scene wall time: 510 ms)
 
 -- Scene 4. the parallel GET --
   ok   three URLs, three records in order
@@ -144,7 +146,7 @@ http guard -- library: <rust-target>/release/stz_http.dll
   ok   the client's headers go with every URL
   ok   the client's options go with every URL: userpwd
   ok   two arguments: the headers
-  (scene wall time: 520 ms)
+  (scene wall time: 99 ms)
 
 -- Scene 5. default timeouts, pool counts, the latency histogram, the DNS cache --
   ok   setdefaulttimeouts(0, 300, 0) = 0: only the request timeout changes
@@ -167,7 +169,7 @@ http guard -- library: <rust-target>/release/stz_http.dll
   ok   after cacheclear it resolves again: resolves + 1
   ok   dnsresolve(::1, 80) = [::1]:80
   ok   an HTTP request does not go through this cache
-  (scene wall time: 428 ms)
+  (scene wall time: 545 ms)
 
 -- Scene 6. outlier ejection --
   ok   outlierconfig(3, 60000) = 0
@@ -184,7 +186,7 @@ http guard -- library: <rust-target>/release/stz_http.dll
   ok   after a reset the host answers: 200
   ok   two failed requests to 127.0.0.1 eject that host
   ok   reset, and the defaults 10 and 30000 back: 200
-  (scene wall time: 1425 ms)
+  (scene wall time: 487 ms)
 
 -- Scene 7. a download kept only with its recorded SHA-256 --
   ok   /big/3 with its digest and size: 1
@@ -212,7 +214,7 @@ http guard -- library: <rust-target>/release/stz_http.dll
   ok   ...nothing at the path
   ok   an empty body with the empty text's digest: 1
   ok   ...an empty file
-  (scene wall time: 2106 ms)
+  (scene wall time: 144 ms)
 
 -- Scene 8. the credential broker --
   ok   grant echo from env:STZ_HTTP_GUARD_CRED for 127.0.0.1, X-Key: 1
@@ -251,7 +253,7 @@ http guard -- library: <rust-target>/release/stz_http.dll
   ok   revoke echo again = 0
   ok   count = 1
   ok   a revoked grant is unknown
-  (scene wall time: 11 ms)
+  (scene wall time: 6 ms)
 
 -- Scene 9. the input rule, and the broker's seal --
   ok   seal: grant 1, seal 1, sealed 1, a grant after it -1, revoke after it 1
@@ -272,7 +274,16 @@ http guard -- library: <rust-target>/release/stz_http.dll
   ok   requestbrokered with seven arguments: one missing -- REFUSED stzenginehttprequestbrokered: takes 8 arguments, and 7 were given
   ok   post(url, type): one argument missing -- REFUSED stzenginehttppost: takes 3 arguments, and 2 were given
   ok   after a refusal the library answers the next call: dnsresolve
-  (scene wall time: 369 ms)
+  (scene wall time: 497 ms)
 
-http guard: 239 passed, 0 failed, 0 not run, of 239 assertions
-ALL GREEN: 239 of 239
+-- Scene 10. https: verification on by default, and the named way to turn it off --
+  ok   https, verification on: a certificate no system root vouches for: -1
+  ok   ...in libcurl's words
+  ok   verifyssl=0: the exchange completes: the server's empty body
+  ok   ...its status 400
+  ok   ...its head, read over TLS
+  ok   https to a port nobody listens on: -1, refused before any TLS
+  (scene wall time: 135 ms)
+
+http guard: 245 passed, 0 failed, 0 not run, of 245 assertions
+ALL GREEN: 245 of 245

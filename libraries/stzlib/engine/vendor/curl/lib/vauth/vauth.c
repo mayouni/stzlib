@@ -149,38 +149,8 @@ bool Curl_auth_allowed_to_origin(struct Curl_easy *data,
          Curl_peer_equal(data->state.initial_origin, origin);
 }
 
-#ifdef USE_NTLM
-static void ntlm_conn_dtor(void *key, size_t klen, void *entry)
-{
-  struct ntlmdata *ntlm = entry;
-  (void)key;
-  (void)klen;
-  DEBUGASSERT(ntlm);
-  Curl_auth_cleanup_ntlm(ntlm);
-  curlx_free(ntlm);
-}
-
-struct ntlmdata *Curl_auth_ntlm_get(struct connectdata *conn, bool proxy)
-{
-  const char *key = proxy ? CURL_META_NTLM_PROXY_CONN : CURL_META_NTLM_CONN;
-  struct ntlmdata *ntlm = Curl_conn_meta_get(conn, key);
-  if(!ntlm) {
-    ntlm = curlx_calloc(1, sizeof(*ntlm));
-    if(!ntlm || Curl_conn_meta_set(conn, key, ntlm, ntlm_conn_dtor))
-      return NULL;
-  }
-  return ntlm;
-}
-
-void Curl_auth_ntlm_remove(struct connectdata *conn, bool proxy)
-{
-  Curl_conn_meta_remove(conn, proxy ? CURL_META_NTLM_PROXY_CONN
-                                    : CURL_META_NTLM_CONN);
-}
-#endif /* USE_NTLM */
-
 #ifdef USE_KERBEROS5
-static void krb5_conn_dtor(void *key, size_t klen, void *entry)
+static void krb5_conn_dtor(const void *key, size_t klen, void *entry)
 {
   struct kerberos5data *krb5 = entry;
   (void)key;
@@ -204,7 +174,7 @@ struct kerberos5data *Curl_auth_krb5_get(struct connectdata *conn)
 #endif /* USE_KERBEROS5 */
 
 #ifdef USE_GSASL
-static void gsasl_conn_dtor(void *key, size_t klen, void *entry)
+static void gsasl_conn_dtor(const void *key, size_t klen, void *entry)
 {
   struct gsasldata *gsasl = entry;
   (void)key;
@@ -228,7 +198,7 @@ struct gsasldata *Curl_auth_gsasl_get(struct connectdata *conn)
 #endif /* USE_GSASL */
 
 #ifdef USE_SPNEGO
-static void nego_conn_dtor(void *key, size_t klen, void *entry)
+static void nego_conn_dtor(const void *key, size_t klen, void *entry)
 {
   struct negotiatedata *nego = entry;
   (void)key;

@@ -1,0 +1,659 @@
+# voice_guard.haro -- the frozen host guard of the voice group, on haro.exe
+#
+# WHAT THIS IS. The 37 names a stz_voice library registers -- speech synthesis into a buffer (21 names) and closed-
+# grammar recognition (16), both over the platform's SAPI -- called as the library calls them, and compared with values
+# fixed BEFORE either library ran: read from engine/src/voice.zig, listen.zig, ring_bridge_voice.zig and
+# ring_bridge_listen.zig at stzlib 9f08c4dec (their test blocks among them).
+#
+# A PERSON RUNS THIS GUARD (CENTRAL-PERCEPTGATE-01). A voice speaks INTO MEMORY, never to the speakers: the guard writes
+# what it synthesised as WAV files into one fresh folder of the system's temp folder (printed at the start), and asks
+# the person to play them -- "one two three" in each installed voice's sound, and "slow down" slowed by SSML. The
+# recogniser is given audio this library synthesised, so recognition is measured without a microphone; the microphone
+# is opened only when STZ_VOICE_MICROPHONE=yes, and what it hears is printed, not counted. Questions for the person
+# are printed as "ASK ..." lines and are NOT counted; the count is only what an instrument reads back (bytes, the WAV
+# header, the samples' peak, statuses, counters, the recognised text and its confidence).
+#
+# The machine needs at least one installed voice and one installed recogniser, and a voice in the recogniser's
+# language (scene 5 finds it): VC0 measured this machine with voices for en-US and fr-FR and a recogniser for fr-FR.
+#
+# UNITS. A voice and a listener are numbers: slot (from 1) in the low 32 bits, generation above; a stale number is
+# counted (counter 4). Installed voices and recognisers are counted from 1. A synthesis is a whole WAV: a 44-byte
+# header (fmt at 16 bytes), 16-bit mono PCM at 22,050 Hz. Voice status: 0 OK, 1 STALE, 2 BAD_ARG, 3 UNSUPPORTED,
+# 4 NO_SUCH_LANGUAGE, 5 SYNTH_FAILED; listen status: 0 OK, 1 STALE, 2 BAD_ARG, 3 UNSUPPORTED, 4 NO_MATCH. Rate is
+# -10..10 and volume 0..100, a value outside clamped and reported.
+#
+# Divergences from the Zig column, asserted here as the Rust library answers (each in the port's report): a number
+# whose slot bits are 0 names no voice or listener (Zig's cast stops the host), selectvoice(v, 0) refuses with BAD_ARG
+# (Zig's cast of -1 stops the host), and counter(-1) is refused by the input rule (Zig's cast stops the host) -- all in
+# scene 6; the last error, names, languages and recognised text are answered whole (Zig keeps 512/256/64/512 bytes).
+#
+# THE LAW. This file and voice_refusal.haro are FROZEN at their first commit (stzlib-rust batch 7, 2026-12-03), made
+# before either library ran under them; run unchanged against both, with a person at the machine; never edited to pass.
+#
+# RUN, from this folder, on Windows:   STZ_VOICE_DLL=<library under test> haro voice_guard.haro
+#   (STZ_VOICE_MICROPHONE=yes also opens the microphone for five seconds in scene 5, uncounted)
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 143 -- 37 for the seam, 20 in scene 1, 29 in scene 2, 10 in scene 3, 16 in scene 4, 21 in scene 5,
+# 10 in scene 6.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nAsked = 0
+$nExpected = 143
+$tDll = SysGet("STZ_VOICE_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_VOICE_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+$tDir = TempName()
+MakeDir($tDir)
+if not DirExists($tDir)
+	? "GUARD CANNOT RUN: cannot make a folder at " + $tDir
+	Shutdown($nExpected)
+end
+? "voice guard -- library: " + $tDll
+? "the WAV files to play are written to: " + $tDir
+? "THIS GUARD WRITES SPEECH TO PLAY: run it with a person at the machine, who answers the ASK lines."
+FFlush(stdout)
+
+$tQ = Char(34)
+$tLF = Char(10)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 6, in a child process" + $tQ)
+$tSsml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US"><prosody rate="-40%">slow down</prosody></speak>'
+$xV = 0
+
+Scene("0. the seam: every registered name answers a call (one synthesis in memory, nothing played, no microphone)", 0)
+Scene("1. 'one two three' synthesised into a WAV: its header, its length, its samples -- one-two-three.wav to play", 1)
+Scene("2. silence, SSML and what is refused -- ssml-slow.wav to play", 2)
+Scene("3. the installed voices -- voice-first.wav and voice-last.wav to play", 3)
+Scene("4. stale numbers and the counters", 4)
+Scene("5. recognition of a phrase this library spoke (the microphone only with STZ_VOICE_MICROPHONE=yes)", 5)
+Scene("6. the input rule and the host stops, each case in a child process", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "voice guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+? "questions for the person: " + String($nAsked) + " (ASK lines above; not counted) -- the files are in " + $tDir
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneWav()
+		elseif nWhich = 2
+			SceneSsml()
+		elseif nWhich = 3
+			SceneVoices()
+		elseif nWhich = 4
+			SceneStale()
+		elseif nWhich = 5
+			SceneListen()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		tGot = String(xGot)
+		if Len(tGot) > 200
+			tGot = Left(tGot, 200) + "... (" + String(Len(tGot)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+func Ask(tQuestion)
+	$nAsked = $nAsked + 1
+	? "  ASK  " + tQuestion
+	FFlush(stdout)
+end
+
+# a number answered as an integer or as a float, compared as a float
+func Above(xN, fFloor)
+	if not IsNumber(xN)
+		return false
+	end
+	return Float(xN) > fFloor
+end
+
+# a small count answered as an integer or a float, as an integer (-1 when it is not one from 0 to 4096)
+func ToInt(xN)
+	tN = String(xN)
+	for i = 0 to 4096
+		if String(i) = tN
+			return i
+		end
+	end
+	return -1
+end
+
+# little-endian integers at a 0-based byte offset of a text
+func U16(tB, nAt)
+	return Ascii(tB[nAt + 1]) + 256 * Ascii(tB[nAt + 2])
+end
+
+func U32(tB, nAt)
+	return U16(tB, nAt) + 65536 * U16(tB, nAt + 2)
+end
+
+# the largest magnitude of the 16-bit samples after a 44-byte header
+func Peak(tB)
+	nPeak = 0
+	nCount = Len(tB)
+	nAt = 44
+	while nAt + 1 < nCount
+		nV = U16(tB, nAt)
+		if nV >= 32768
+			nV = 65536 - nV
+		end
+		if nV > nPeak
+			nPeak = nV
+		end
+		nAt = nAt + 2
+	end
+	return nPeak
+end
+
+# the phrases of scene 5 in the recogniser's language, and the one spoken back to it
+func PhrasesFor(tLang)
+	if Left(tLang, 2) = "fr"
+		return ["ouvrir le fichier" + $tLF + "enregistrer" + $tLF + "annuler", "enregistrer"]
+	end
+	return ["open the file" + $tLF + "save" + $tLF + "cancel", "save"]
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "voice_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (37) -----------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneSeam
+	xV = 0
+	xL = 0
+	try
+		Chk("stzenginevoiceisavailable answers 1", stzenginevoiceisavailable(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoiceisavailable raised: " + e
+	end
+	try
+		Chk("stzenginevoicelasterror answers a text", IsString(stzenginevoicelasterror()), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicelasterror raised: " + e
+	end
+	try
+		xV = stzenginevoiceopen()
+		Chk("stzenginevoiceopen answers a number above 0", Above(xV, 0.0f), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoiceopen raised: " + e
+	end
+	try
+		Chk("stzenginevoicelivecount answers 1", stzenginevoicelivecount(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicelivecount raised: " + e
+	end
+	try
+		Chk("stzenginevoicespeak answers more than 44 bytes", Above(stzenginevoicespeak(xV, "one two three"), 44.0f), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicespeak raised: " + e
+	end
+	try
+		Chk("stzenginevoicespeakssml answers more than 44 bytes", Above(stzenginevoicespeakssml(xV, $tSsml), 44.0f), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicespeakssml raised: " + e
+	end
+	try
+		Chk("stzenginevoicelastbytes answers more than 44 bytes", Above(Len(stzenginevoicelastbytes(xV)), 44.0f), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicelastbytes raised: " + e
+	end
+	try
+		Chk("stzenginevoicelastbytesptr answers an address above 0", Above(stzenginevoicelastbytesptr(xV), 0.0f), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicelastbytesptr raised: " + e
+	end
+	try
+		Chk("stzenginevoicelastbyteslen answers the length of lastbytes", stzenginevoicelastbyteslen(xV), Len(stzenginevoicelastbytes(xV)))
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicelastbyteslen raised: " + e
+	end
+	try
+		Chk("stzenginevoiceinstalledcount answers at least 1", Above(stzenginevoiceinstalledcount(), 0.0f), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoiceinstalledcount raised: " + e
+	end
+	try
+		Chk("stzenginevoiceinstalledname(1) answers a name", Len(stzenginevoiceinstalledname(1)) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoiceinstalledname raised: " + e
+	end
+	try
+		Chk("stzenginevoiceinstalledlanguage(1) answers a tag like en-US", SubStr(stzenginevoiceinstalledlanguage(1), "-") > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoiceinstalledlanguage raised: " + e
+	end
+	try
+		Chk("stzenginevoiceselectvoice(v, 1) answers 0", stzenginevoiceselectvoice(xV, 1), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoiceselectvoice raised: " + e
+	end
+	try
+		Chk("stzenginevoicesetrate(v, 0) answers 0", stzenginevoicesetrate(xV, 0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicesetrate raised: " + e
+	end
+	try
+		Chk("stzenginevoicesetvolume(v, 100) answers 0", stzenginevoicesetvolume(xV, 100), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicesetvolume raised: " + e
+	end
+	try
+		Chk("stzenginevoicesamplerate answers 22050", stzenginevoicesamplerate(), 22050)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicesamplerate raised: " + e
+	end
+	try
+		Chk("stzenginevoicechannelcount answers 1", stzenginevoicechannelcount(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicechannelcount raised: " + e
+	end
+	try
+		Chk("stzenginevoicebitspersample answers 16", stzenginevoicebitspersample(), 16)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicebitspersample raised: " + e
+	end
+	try
+		Chk("stzenginevoicecounter(1) answers 2 syntheses", stzenginevoicecounter(1), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicecounter raised: " + e
+	end
+	try
+		Chk("stzenginevoicecountersreset answers 0", stzenginevoicecountersreset(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicecountersreset raised: " + e
+	end
+	try
+		Chk("stzenginevoicefree answers 0", stzenginevoicefree(xV), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginevoicefree raised: " + e
+	end
+	try
+		Chk("stzenginelistenisavailable answers 1: a recogniser is installed", stzenginelistenisavailable(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelistenisavailable raised: " + e
+	end
+	try
+		Chk("stzenginelistenlasterror answers a text", IsString(stzenginelistenlasterror()), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelistenlasterror raised: " + e
+	end
+	try
+		xL = stzenginelistenopen()
+		Chk("stzenginelistenopen answers a number above 0", Above(xL, 0.0f), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelistenopen raised: " + e
+	end
+	try
+		Chk("stzenginelistenlivecount answers 1", stzenginelistenlivecount(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelistenlivecount raised: " + e
+	end
+	try
+		vP = PhrasesFor(stzenginelisteninstalledlanguage(1))
+		Chk("stzenginelistensetphrases answers 0", stzenginelistensetphrases(xL, vP[1]), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelistensetphrases raised: " + e
+	end
+	try
+		Chk("stzenginelistenphrasecount answers 3", stzenginelistenphrasecount(xL), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelistenphrasecount raised: " + e
+	end
+	try
+		Chk("stzenginelistentowav answers 2 for a text that is no WAV", stzenginelistentowav(xL, "not a wav"), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelistentowav raised: " + e
+	end
+	try
+		Chk("stzenginelistenlastconfidence answers 0", stzenginelistenlastconfidence(xL), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelistenlastconfidence raised: " + e
+	end
+	try
+		Chk("stzenginelistenlasttext answers the empty text", stzenginelistenlasttext(xL), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelistenlasttext raised: " + e
+	end
+	try
+		Chk("stzenginelisteninstalledcount answers at least 1", Above(stzenginelisteninstalledcount(), 0.0f), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelisteninstalledcount raised: " + e
+	end
+	try
+		Chk("stzenginelisteninstalledname(1) answers a name", Len(stzenginelisteninstalledname(1)) > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelisteninstalledname raised: " + e
+	end
+	try
+		Chk("stzenginelisteninstalledlanguage(1) answers a tag", SubStr(stzenginelisteninstalledlanguage(1), "-") > 0, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelisteninstalledlanguage raised: " + e
+	end
+	try
+		Chk("stzenginelistencounter(3) answers 1 refusal (the text that was no WAV)", stzenginelistencounter(3), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelistencounter raised: " + e
+	end
+	try
+		Chk("stzenginelistencountersreset answers 0", stzenginelistencountersreset(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelistencountersreset raised: " + e
+	end
+	try
+		Chk("stzenginelistenfree answers 0", stzenginelistenfree(xL), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelistenfree raised: " + e
+	end
+	try
+		Chk("stzenginelistentomicrophone on the freed listener answers 1 (STALE): no microphone", stzenginelistentomicrophone(xL, 1000), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelistentomicrophone raised: " + e
+	end
+end
+
+# ---- scene 1: one synthesis, its WAV (20) ---------------------------------------------------------------------------------
+
+func SceneWav
+	stzenginevoicecountersreset()
+	$xV = stzenginevoiceopen()
+	xV = $xV
+	Chk("open answers a number above 0", Above(xV, 0.0f), true)
+	xN = stzenginevoicespeak(xV, "one two three")
+	Chk("speak(one two three) answers more than 44 bytes", Above(xN, 44.0f), true)
+	Chk("lastbyteslen = the length speak answered", stzenginevoicelastbyteslen(xV), xN)
+	tW = stzenginevoicelastbytes(xV)
+	Chk("lastbytes is that many bytes", Len(tW), xN)
+	Chk("bytes 0..3 = RIFF", Left(tW, 4), "RIFF")
+	Chk("bytes 8..11 = WAVE", Right(Left(tW, 12), 4), "WAVE")
+	Chk("bytes 12..15 = fmt and a space", Right(Left(tW, 16), 4), "fmt ")
+	Chk("the fmt chunk is 16 bytes: the canonical layout", U32(tW, 16), 16)
+	Chk("format 1: PCM", U16(tW, 20), 1)
+	Chk("1 channel", U16(tW, 22), 1)
+	Chk("22050 samples a second", U32(tW, 24), 22050)
+	Chk("44100 bytes a second", U32(tW, 28), 44100)
+	Chk("2 bytes a frame", U16(tW, 32), 2)
+	Chk("16 bits a sample", U16(tW, 34), 16)
+	Chk("bytes 36..39 = data", Right(Left(tW, 40), 4), "data")
+	Chk("the data length is the rest: length - 44", U32(tW, 40), Float(xN) - 44.0f)
+	Chk("the RIFF length is length - 8", U32(tW, 4), Float(xN) - 8.0f)
+	Chk("the samples are not silence: peak above 1000", Peak(tW) > 1000, true)
+	Chk("counter(1) = 1 synthesis", stzenginevoicecounter(1), 1)
+	Chk("counter(2) = the frames: (length - 44) / 2", stzenginevoicecounter(2), (Float(xN) - 44.0f) / 2.0f)
+	Write($tDir + "\one-two-three.wav", tW)
+	Ask("Play one-two-three.wav: did you hear 'one two three', clearly and at a normal speed?")
+end
+
+# ---- scene 2: silence, SSML and refusals (29) -----------------------------------------------------------------------------
+
+func SceneSsml
+	xV = $xV
+	tLead = "voice: the SSML is not well formed ("
+	tTail = ") -- SAPI would have discarded it silently"
+	stzenginevoicecountersreset()
+	Chk("speak(the empty text) = 44: a header and no samples", stzenginevoicespeak(xV, ""), 44)
+	Chk("its data length is 0", U32(stzenginevoicelastbytes(xV), 40), 0)
+	xN = stzenginevoicespeakssml(xV, $tSsml)
+	Chk("speakssml(slow down at -40%) answers more than 44 bytes", Above(xN, 44.0f), true)
+	Write($tDir + "\ssml-slow.wav", stzenginevoicelastbytes(xV))
+	Ask("Play ssml-slow.wav: did you hear 'slow down', slower than normal speech?")
+	Chk("an unclosed tag: 0", stzenginevoicespeakssml(xV, "<speak><prosody rate='fast'>unclosed"), 0)
+	Chk("lasterror names it", stzenginevoicelasterror(), tLead + "a tag was left unclosed" + tTail)
+	Chk("a mismatched closing tag: 0", stzenginevoicespeakssml(xV, "<speak><a></b></speak>"), 0)
+	Chk("lasterror names it", stzenginevoicelasterror(), tLead + "a closing tag that does not match the tag it closes" + tTail)
+	Chk("no root: 0", stzenginevoicespeakssml(xV, "just prose, no root"), 0)
+	Chk("lasterror names it", stzenginevoicelasterror(), tLead + "no <speak> root" + tTail)
+	Chk("a closing tag with nothing open: 0", stzenginevoicespeakssml(xV, "<speak>x</speak></speak>"), 0)
+	Chk("lasterror names it", stzenginevoicelasterror(), tLead + "a closing tag with nothing open" + tTail)
+	Chk("a '<' with no '>': 0", stzenginevoicespeakssml(xV, "<speak>x<"), 0)
+	Chk("lasterror names it", stzenginevoicelasterror(), tLead + "a '<' with no matching '>'" + tTail)
+	Chk("33 tags deep: 0", stzenginevoicespeakssml(xV, "<speak>" + Copy("<a>", 32)), 0)
+	Chk("lasterror names it", stzenginevoicelasterror(), tLead + "nested deeper than 32 tags" + tTail)
+	Chk("a refused synthesis keeps the last one: lastbyteslen unchanged", stzenginevoicelastbyteslen(xV), xN)
+	Chk("counter(3) = 6 refusals", stzenginevoicecounter(3), 6)
+	Chk("speak(bytes that are not UTF-8) = 0", stzenginevoicespeak(xV, "a" + Char(255)), 0)
+	Chk("lasterror names it", stzenginevoicelasterror(), "voice: the text is not valid UTF-8")
+	Chk("setrate(99) = 0: clamped", stzenginevoicesetrate(xV, 99), 0)
+	Chk("lasterror reports the clamp", stzenginevoicelasterror(), "voice: rate 99 clamped to 10 (SAPI takes -10..10)")
+	Chk("setrate(-99) = 0", stzenginevoicesetrate(xV, -99), 0)
+	Chk("lasterror reports the clamp", stzenginevoicelasterror(), "voice: rate -99 clamped to -10 (SAPI takes -10..10)")
+	Chk("setvolume(150) = 0: clamped", stzenginevoicesetvolume(xV, 150), 0)
+	Chk("lasterror reports the clamp", stzenginevoicelasterror(), "voice: volume 150 clamped to 100 (SAPI takes 0..100)")
+	Chk("setvolume(-1) = 0", stzenginevoicesetvolume(xV, -1), 0)
+	Chk("lasterror reports the clamp", stzenginevoicelasterror(), "voice: volume -1 clamped to 0 (SAPI takes 0..100)")
+	stzenginevoicecountersreset()
+	Chk("setrate(3) = 0", stzenginevoicesetrate(xV, 3), 0)
+	Chk("an in-range rate is not reported: counter(3) = 0", stzenginevoicecounter(3), 0)
+	stzenginevoicesetrate(xV, 0)
+	stzenginevoicesetvolume(xV, 100)
+end
+
+# ---- scene 3: the installed voices (10) -----------------------------------------------------------------------------------
+
+func SceneVoices
+	xV = $xV
+	xCount = stzenginevoiceinstalledcount()
+	nVoices = ToInt(xCount)
+	Chk("installedcount: at least 1", nVoices > 0, true)
+	Chk("installedname(1): a name", Len(stzenginevoiceinstalledname(1)) > 0, true)
+	Chk("installedlanguage(1): a tag like en-US", SubStr(stzenginevoiceinstalledlanguage(1), "-") > 0, true)
+	Chk("installedname(0) = the empty text: counted from 1", stzenginevoiceinstalledname(0), "")
+	Chk("installedlanguage(0) = the empty text", stzenginevoiceinstalledlanguage(0), "")
+	Chk("installedname(count + 5) = the empty text", stzenginevoiceinstalledname(nVoices + 5), "")
+	Chk("lasterror: no such voice (counted from 0 in the message)", stzenginevoicelasterror(), "voice: there is no installed voice " + String(nVoices + 4))
+	Chk("selectvoice(count + 1) = 2: BAD_ARG", stzenginevoiceselectvoice(xV, nVoices + 1), 2)
+	Chk("lasterror: cannot select it", stzenginevoicelasterror(), "voice: cannot select voice " + String(nVoices) + " -- there is no such voice")
+	stzenginevoiceselectvoice(xV, 1)
+	stzenginevoicespeak(xV, "one two three")
+	tFirst = stzenginevoicelastbytes(xV)
+	Write($tDir + "\voice-first.wav", tFirst)
+	stzenginevoiceselectvoice(xV, nVoices)
+	stzenginevoicespeak(xV, "one two three")
+	tLast = stzenginevoicelastbytes(xV)
+	Write($tDir + "\voice-last.wav", tLast)
+	Chk("voice 1 and voice count say it differently (or are one voice)", tFirst != tLast or nVoices = 1, true)
+	Ask("Play voice-first.wav and voice-last.wav: did each say 'one two three', in " + String(nVoices) + " voice(s) of the installed ones (" +
+		stzenginevoiceinstalledname(1) + " / " + stzenginevoiceinstalledname(nVoices) + ")?")
+	stzenginevoiceselectvoice(xV, 1)
+end
+
+# ---- scene 4: stale numbers and the counters (16) -------------------------------------------------------------------------
+
+func SceneStale
+	xV = $xV
+	stzenginevoicecountersreset()
+	Chk("free = 0", stzenginevoicefree(xV), 0)
+	Chk("free again = 1: STALE", stzenginevoicefree(xV), 1)
+	Chk("speak(stale) = 0", stzenginevoicespeak(xV, "after"), 0)
+	Chk("lastbytes(stale) = the empty text", stzenginevoicelastbytes(xV), "")
+	Chk("lastbytesptr(stale) = 0", stzenginevoicelastbytesptr(xV), 0)
+	Chk("lastbyteslen(stale) = 0", stzenginevoicelastbyteslen(xV), 0)
+	Chk("setrate(stale) = 1", stzenginevoicesetrate(xV, 0), 1)
+	Chk("setvolume(stale) = 1", stzenginevoicesetvolume(xV, 0), 1)
+	Chk("selectvoice(stale) = 1", stzenginevoiceselectvoice(xV, 1), 1)
+	Chk("counter(4) = 9 stale hits (lastbytes looks the number up twice)", stzenginevoicecounter(4), 9)
+	Chk("counter(9) = 0: past the counters", stzenginevoicecounter(9), 0)
+	Chk("livecount = 0", stzenginevoicelivecount(), 0)
+	xNew = stzenginevoiceopen()
+	Chk("open again answers a number above 0", Above(xNew, 0.0f), true)
+	Chk("its number differs from the freed one", String(xNew) = String(xV), false)
+	Chk("free = 0", stzenginevoicefree(xNew), 0)
+	Chk("free(0) = 1", stzenginevoicefree(0), 1)
+end
+
+# ---- scene 5: recognition (21) --------------------------------------------------------------------------------------------
+
+func SceneListen
+	stzenginelistencountersreset()
+	tLang = stzenginelisteninstalledlanguage(1)
+	Chk("the recogniser's language is a tag: " + tLang, SubStr(tLang, "-") > 0, true)
+	nVoices = ToInt(stzenginevoiceinstalledcount())
+	nMatch = 0
+	for i = 1 to nVoices
+		if nMatch = 0 and stzenginevoiceinstalledlanguage(i) = tLang
+			nMatch = i
+		end
+	end
+	Chk("an installed voice speaks the recogniser's language", nMatch > 0, true)
+	vP = PhrasesFor(tLang)
+	xL = stzenginelistenopen()
+	Chk("listen open answers a number above 0", Above(xL, 0.0f), true)
+	Chk("setphrases(blank lines) = 2", stzenginelistensetphrases(xL, "   " + $tLF + "  " + $tLF), 2)
+	Chk("lasterror: no usable phrases", stzenginelistenlasterror(), "listen: no usable phrases in the grammar")
+	Chk("phrasecount = 0", stzenginelistenphrasecount(xL), 0)
+	Chk("setphrases(three phrases) = 0", stzenginelistensetphrases(xL, vP[1]), 0)
+	Chk("phrasecount = 3", stzenginelistenphrasecount(xL), 3)
+	xL2 = stzenginelistenopen()
+	Chk("listentowav before any phrase = 2", stzenginelistentowav(xL2, "x"), 2)
+	Chk("lasterror: declare the phrases first", stzenginelistenlasterror(), "listen: declare the phrases before listening")
+	stzenginelistenfree(xL2)
+	Chk("listentowav(not a WAV) = 2", stzenginelistentowav(xL, "not a wav"), 2)
+	Chk("lasterror: not a WAV", stzenginelistenlasterror(), "listen: that is not a WAV this tier can read")
+	xV = stzenginevoiceopen()
+	stzenginevoiceselectvoice(xV, nMatch)
+	stzenginevoicespeak(xV, vP[2])
+	tWav = stzenginevoicelastbytes(xV)
+	stzenginevoicefree(xV)
+	Chk("listentowav(the voice saying " + vP[2] + ") = 0: recognised", stzenginelistentowav(xL, tWav), 0)
+	Chk("lasttext = " + vP[2], stzenginelistenlasttext(xL), vP[2])
+	Chk("lastconfidence above 0.5", Above(stzenginelistenlastconfidence(xL), 0.5f), true)
+	Chk("counter(1) = 1 recognition", stzenginelistencounter(1), 1)
+	if SysGet("STZ_VOICE_MICROPHONE") = "yes"
+		? "  SAY '" + vP[2] + "' NOW -- the microphone listens for five seconds"
+		FFlush(stdout)
+		xR = stzenginelistentomicrophone(xL, 5000)
+		? "  (microphone: status " + String(xR) + ", heard [" + stzenginelistenlasttext(xL) + "], confidence " + String(stzenginelistenlastconfidence(xL)) + ")"
+		Ask("Did the line above show the word you said?")
+	else
+		? "  (the microphone is not opened: set STZ_VOICE_MICROPHONE=yes to try it)"
+	end
+	Chk("listen free = 0", stzenginelistenfree(xL), 0)
+	Chk("listen free again = 1: STALE", stzenginelistenfree(xL), 1)
+	Chk("listentowav(stale) = 1", stzenginelistentowav(xL, tWav), 1)
+	Chk("phrasecount(stale) = 0", stzenginelistenphrasecount(xL), 0)
+	Chk("lasttext(stale) = the empty text", stzenginelistenlasttext(xL), "")
+end
+
+# ---- scene 6: the input rule and the host stops (10) ----------------------------------------------------------------------
+# The cases are written in voice_refusal.haro; each is named here by its word. The first three are cases where Zig stops
+# the host; each asserts the Rust library's answer.
+
+func SceneRefusals
+	ChkAnswer("voice free(4294967296): slot bits 0 name no voice, STALE", "slotzero", "1")
+	ChkAnswer("listen free(4294967296): STALE", "listenslotzero", "1")
+	ChkAnswer("selectvoice(v, 0): no voice 0, BAD_ARG", "selectzero", "2")
+	ChkRefused("counter(-1): a negative counter index", "counterneg")
+	ChkRefused("speak(1, 42): a number where the text is wanted", "speaknum")
+	ChkRefused("free(1.5): a fraction of a voice number", "idfrac")
+	ChkRefused("speak(1): one argument missing", "missing")
+	ChkRefused("open(1): one argument too many", "extra")
+	ChkRefused("listentowav(1): one argument missing", "listenmissing")
+	ChkAnswer("after a refusal the library answers the next call: samplerate() = 22050", "after", "22050")
+end

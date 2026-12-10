@@ -1,0 +1,564 @@
+# gpu_guard_b.haro -- part B of the gpu guard (GPU-SPLIT-01): colour, the host contract, 3D math, meshes, the PNG codec;
+# loaded by gpu_guard.haro, which holds the scaffolding (Scene, DeviceScene, Chk, SeamFail, ListText, ChkRefused,
+# ChkAnswer)
+#
+# WHAT THIS IS. Part B's 34 names -- the perceptual colour science and its two contrast measures (color.zig), the host
+# contract's numbers (gpu_host.zig), the f32 graphics math (gpu_math.zig), meshes and their OBJ reader (gpu_mesh.zig),
+# and the PNG encoder, the image decoder and the image grid (png_encode.zig and gpu_render.zig's CPU names) --
+# compared with values read from those files and ring_bridge_gpu.zig at stzlib 9f08c4dec and worked out by hand: the
+# colours and matrices by the Zig formulas in doubles and in f32 rounded at each operation, the PNG bytes by the
+# encoder's own steps over zlib 1.3.1 (the vendored version). Every name is CPU-only: NO scene opens a device, and
+# part B has no device scene. Scenes B0 to B5 run in this process; scene B6 is the input rule, in child cases
+# (gpu_refusal_b.haro).
+#
+# UNITS, as the Zig counts them:
+#   colours                                   0xRRGGBB integers (written in decimal here: 16711680 is red, 255 blue);
+#                                             a channel is its byte / 255
+#   colorlightness, colorchroma               Oklab L (0 to 1) and OKLCH chroma; colorhue DEGREES (0 to 360)
+#   colorrampstep(c, nL), colormute(c, k, nL) nL a perceptual lightness, 0 to 1; k the fraction of chroma kept
+#   colormixoklab(a, b, t)                    t the fraction of the way from a to b in Oklab, clamped to 0 to 1
+#   colorcontrastwcag                         the WCAG 2 ratio, 1 to 21; colorcontrastapca APCA Lc, about -108 to 106,
+#                                             positive for dark text on a light background
+#   hostgroups(n), hosthiddencount(n)         n ELEMENTS (threads); hostgroups answers WORKGROUPS of 256
+#   hosthiddenlen(len, n, nb)                 ELEMENTS; hostparamsbytes(k) BYTES for k f32 scalars
+#   hosthiddeninput(aFloats, w, n, nb)        FLOATS in and out, w floats an element; each float an f32
+#   mat4lookat, mat4perspective, mat4mul      16 numbers, COLUMN-MAJOR (element row r, column c at c*4 + r), each an
+#                                             f32; mat4perspective takes the field of view in DEGREES
+#   mat4project(aM, x, y, z, w, h)            [x, y, depth, visible]: x and y in PIXELS of a w x h screen, y down
+#   mesh sizes and radii                      world units; segments, rings and sides are COUNTS
+#   meshstats(id)                             [vertices, indices, attributes, floats per vertex, "the format"]
+#   mesh ids                                  gpu_mesh.zig's integers (generation << 32) | (slot + 1); a freed id is
+#                                             STALE (2); meshfree answers 0 OK, 2 STALE
+#   pngencode(w, h, cRGBA, nLevel)            w x h PIXELS, cRGBA exactly w * h * 4 BYTES (RGBA8, row-major); zlib
+#                                             level 1 to 9, anything else 1
+#   pnglaststat()                             [colours (257: more than 256), colour type (3 indexed, 2 RGB, 6 RGBA),
+#                                             BYTES of the file, ROWS that chose filter 0, 1, 2, 3, 4]
+#   imagedecode(cBytes), imagegrid(...)       [w, h, cRGBA]: PIXELS and RGBA8 BYTES; imagegrid(cTiles, tw, th, count,
+#                                             cols, gutter, r, g, b): tiles of tw x th PIXELS concatenated, gutter
+#                                             PIXELS, the background's channels BYTES
+#
+# THE LAW. Frozen with gpu_guard.haro once part B's scenes are written (stzlib-rust batch 6, 2026-12-03), before any
+# library runs under them; never edited to pass. The scenes run in order in one process after part A's, which makes
+# no mesh and encodes no PNG: B0 asserts the first mesh ids of the process and the encoder's statistic before its
+# first encode.
+#
+# ASSERTION COUNT: 178 -- B0 34, B1 23, B2 25, B3 14, B4 35, B5 22, B6 25 (children in gpu_refusal_b.haro).
+
+func PartBCount
+	return 178
+end
+
+func PartB
+	Scene("B0. the seam: each of part B's 34 names answers a call", "b", 0)
+	Scene("B1. colour: Oklab lightness, hue and chroma, WCAG and APCA contrast, ramp steps, mixes, mutes", "b", 1)
+	Scene("B2. the host contract's numbers, and the hidden input", "b", 2)
+	Scene("B3. 3D math: lookat, perspective, mul, project", "b", 3)
+	Scene("B4. meshes: the builders, the custom layout, the OBJ reader, free and stale", "b", 4)
+	Scene("B5. the PNG codec: indexed, RGB and RGBA files, the statistic, decoding, the image grid", "b", 5)
+	Scene("B6. the input rule", "b", 6)
+end
+
+func SceneB(nWhich)
+	if nWhich = 0
+		SceneB0()
+	elseif nWhich = 1
+		SceneB1()
+	elseif nWhich = 2
+		SceneB2()
+	elseif nWhich = 3
+		SceneB3()
+	elseif nWhich = 4
+		SceneB4()
+	elseif nWhich = 5
+		SceneB5()
+	else
+		SceneB6()
+	end
+end
+
+# ---- part B's helpers -------------------------------------------------------------------------------------------------
+
+# "within" when xGot is a number within fTol of fWant (both read as floats), else what was got
+func WithinB(xGot, fWant, fTol)
+	if not IsNumber(xGot)
+		return "no number: " + String(xGot)
+	end
+	if Abs(Float(xGot) - fWant) <= fTol
+		return "within"
+	end
+	return "off: got " + String(xGot) + ", wanted " + String(fWant) + " within " + String(fTol)
+end
+
+# "within" when xL is a list as long as vWant, each item within fTol of its counterpart
+func ListWithinB(xL, vWant, fTol)
+	if not IsList(xL)
+		return "no list: " + String(xL)
+	end
+	if Len(xL) != Len(vWant)
+		return "a list of " + String(Len(xL)) + " items where " + String(Len(vWant)) + " were wanted: " + ListText(xL)
+	end
+	nN = Len(xL)
+	for k = 1 to nN
+		tOne = WithinB(xL[k], Float(vWant[k]), fTol)
+		if tOne != "within"
+			return "item " + String(k) + ": " + tOne
+		end
+	end
+	return "within"
+end
+
+# a text's bytes as lowercase hexadecimal
+func HexB(tBytes)
+	if not IsString(tBytes)
+		return "no text: " + String(tBytes)
+	end
+	tDigits = "0123456789abcdef"
+	tOut = ""
+	nN = Len(tBytes)
+	for i = 1 to nN
+		nB = Ascii(tBytes[i])
+		tOut = tOut + tDigits[Floor(nB / 16) + 1] + tDigits[(nB % 16) + 1]
+	end
+	return tOut
+end
+
+# bytes from hexadecimal
+func UnhexB(tHex)
+	tOut = ""
+	nI = 1
+	nN = Len(tHex)
+	while nI < nN
+		tOut = tOut + Char(FromHex(tHex[nI] + tHex[nI + 1]))
+		nI = nI + 2
+	end
+	return tOut
+end
+
+# an image answer [w, h, cRGBA] as "wxh:hex", or what came instead
+func DecodedB(xL)
+	if not IsList(xL)
+		return "no list: " + String(xL)
+	end
+	if Len(xL) != 3
+		return "a list of " + String(Len(xL)) + " items"
+	end
+	return String(xL[1]) + "x" + String(xL[2]) + ":" + HexB(xL[3])
+end
+
+# lines joined by a line feed
+func LinesB(vLines)
+	tOut = ""
+	nN = Len(vLines)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + Char(10)
+		end
+		tOut = tOut + vLines[k]
+	end
+	return tOut
+end
+
+# 17 x 16 pixels, each its own colour (x * 15, y * 16, (x + y) * 7 mod 256), all opaque -- or, with nAlphaLast 1, the
+# last pixel's alpha 7
+func ManyB(nAlphaLast)
+	tOut = ""
+	for nY = 0 to 15
+		for nX = 0 to 16
+			tOut = tOut + Char(nX * 15) + Char(nY * 16) + Char(((nX + nY) * 7) % 256) + Char(255)
+		end
+	end
+	if nAlphaLast = 1
+		tOut = Left(tOut, Len(tOut) - 1) + Char(7)
+	end
+	return tOut
+end
+
+# an OBJ of 70 vertices on a line and ONE face through all of them
+func Obj70B
+	tV = ""
+	tF = "f"
+	for k = 1 to 70
+		tV = tV + "v " + String(k) + " 0 0" + Char(10)
+		tF = tF + " " + String(k)
+	end
+	return tV + tF
+end
+
+# ---- B0: the seam (34) ------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on. The first mesh
+# of the process takes slot 0 at generation 1 (id 2^32 + 1), the second slot 1 (2^32 + 2); the cube is freed at the
+# end, so slot 0 is at generation 2 when B4 begins.
+
+func SceneB0
+	try
+		Chk("colorrampstep(blue, 0.62) = 4488447 (0x447cff)", stzenginecolorrampstep(255, 0.62), 4488447)
+	catch e
+		SeamFail("stzenginecolorrampstep", e)
+	end
+	try
+		Chk("colormixoklab(red, blue, 0) = red", stzenginecolormixoklab(16711680, 255, 0), 16711680)
+	catch e
+		SeamFail("stzenginecolormixoklab", e)
+	end
+	try
+		Chk("colormute(0x00aa00, 0, 0.7) = 10395294 (0x9e9e9e): no chroma kept is a grey", stzenginecolormute(43520, 0, 0.7), 10395294)
+	catch e
+		SeamFail("stzenginecolormute", e)
+	end
+	try
+		Chk("colorlightness(black) = 0", stzenginecolorlightness(0), 0)
+	catch e
+		SeamFail("stzenginecolorlightness", e)
+	end
+	try
+		Chk("colorcontrastwcag(c, c) = 1", stzenginecolorcontrastwcag(3368601, 3368601), 1)
+	catch e
+		SeamFail("stzenginecolorcontrastwcag", e)
+	end
+	try
+		Chk("colorcontrastapca(c, c) = 0", stzenginecolorcontrastapca(3368601, 3368601), 0)
+	catch e
+		SeamFail("stzenginecolorcontrastapca", e)
+	end
+	try
+		Chk("colorhue(black) = 0", stzenginecolorhue(0), 0)
+	catch e
+		SeamFail("stzenginecolorhue", e)
+	end
+	try
+		Chk("colorchroma(black) = 0", stzenginecolorchroma(0), 0)
+	catch e
+		SeamFail("stzenginecolorchroma", e)
+	end
+	try
+		Chk("hostversion() = 1", stzenginegpuhostversion(), 1)
+	catch e
+		SeamFail("stzenginegpuhostversion", e)
+	end
+	try
+		Chk("hostgroup() = 256", stzenginegpuhostgroup(), 256)
+	catch e
+		SeamFail("stzenginegpuhostgroup", e)
+	end
+	try
+		Chk("hostmargin() = 256", stzenginegpuhostmargin(), 256)
+	catch e
+		SeamFail("stzenginegpuhostmargin", e)
+	end
+	try
+		Chk("hostdefaultband() = 0.000001", WithinB(stzenginegpuhostdefaultband(), 0.000001f, 0.0f), "within")
+	catch e
+		SeamFail("stzenginegpuhostdefaultband", e)
+	end
+	try
+		Chk("hostdefaultreps() = 7", stzenginegpuhostdefaultreps(), 7)
+	catch e
+		SeamFail("stzenginegpuhostdefaultreps", e)
+	end
+	try
+		Chk("hostgroups(257) = 2", stzenginegpuhostgroups(257), 2)
+	catch e
+		SeamFail("stzenginegpuhostgroups", e)
+	end
+	try
+		Chk("hosthiddencount(7) = 5", stzenginegpuhosthiddencount(7), 5)
+	catch e
+		SeamFail("stzenginegpuhosthiddencount", e)
+	end
+	try
+		Chk("hosthiddenlen(4000, 4000, 2857) = 2857", stzenginegpuhosthiddenlen(4000, 4000, 2857), 2857)
+	catch e
+		SeamFail("stzenginegpuhosthiddenlen", e)
+	end
+	try
+		Chk("hostparamsbytes(3) = 20", stzenginegpuhostparamsbytes(3), 20)
+	catch e
+		SeamFail("stzenginegpuhostparamsbytes", e)
+	end
+	try
+		Chk("hosthiddeninput([1..6], 1, 6, 4) = the last 4, reversed", ListText(stzenginegpuhosthiddeninput([1, 2, 3, 4, 5, 6], 1, 6, 4)), "6,5,4,3")
+	catch e
+		SeamFail("stzenginegpuhosthiddeninput", e)
+	end
+	try
+		Chk("pngencode(0, 1, empty, 1) = the empty text", stzenginegpupngencode(0, 1, "", 1), "")
+	catch e
+		SeamFail("stzenginegpupngencode", e)
+	end
+	try
+		Chk("imagedecode(no image) = the empty list", ListText(stzenginegpuimagedecode("no image")), "")
+	catch e
+		SeamFail("stzenginegpuimagedecode", e)
+	end
+	try
+		Chk("imagegrid(one 1x1 tile) answers [w, h, bytes]", Len(stzenginegpuimagegrid(UnhexB("010203ff"), 1, 1, 1, 1, 0, 1, 2, 3)), 3)
+	catch e
+		SeamFail("stzenginegpuimagegrid", e)
+	end
+	try
+		Chk("pnglaststat() before any encode = 0, 6, 0 and no rows", ListText(stzenginepnglaststat()), "0,6,0,0,0,0,0,0")
+	catch e
+		SeamFail("stzenginepnglaststat", e)
+	end
+	try
+		Chk("meshcube(2) = 4294967297: slot 0, generation 1", stzenginegpumeshcube(2), 4294967297)
+	catch e
+		SeamFail("stzenginegpumeshcube", e)
+	end
+	try
+		Chk("meshsphere(1, 2, 6) = 0: fewer than 3 segments", stzenginegpumeshsphere(1, 2, 6), 0)
+	catch e
+		SeamFail("stzenginegpumeshsphere", e)
+	end
+	try
+		Chk("meshtorus(0, 1, 8, 6) = 0: a ring radius of 0", stzenginegpumeshtorus(0, 1, 8, 6), 0)
+	catch e
+		SeamFail("stzenginegpumeshtorus", e)
+	end
+	try
+		Chk("meshplane(1) = 4294967298: slot 1, generation 1", stzenginegpumeshplane(1), 4294967298)
+	catch e
+		SeamFail("stzenginegpumeshplane", e)
+	end
+	try
+		Chk("meshfromobj(empty) = 0", stzenginegpumeshfromobj(""), 0)
+	catch e
+		SeamFail("stzenginegpumeshfromobj", e)
+	end
+	try
+		Chk("meshcustom([], [1], [0]) = 0", stzenginegpumeshcustom([], [1], [0]), 0)
+	catch e
+		SeamFail("stzenginegpumeshcustom", e)
+	end
+	try
+		Chk("meshfree(the cube) = 0", stzenginegpumeshfree(4294967297), 0)
+	catch e
+		SeamFail("stzenginegpumeshfree", e)
+	end
+	try
+		Chk("meshstats(0) = the empty list", ListText(stzenginegpumeshstats(0)), "")
+	catch e
+		SeamFail("stzenginegpumeshstats", e)
+	end
+	try
+		Chk("mat4lookat(eye 0,0,5 at the origin, up y) = a translation of -5 in z", ListWithinB(stzenginegpumat4lookat(0, 0, 5, 0, 0, 0, 0, 1, 0), [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -5, 1], 0.0f), "within")
+	catch e
+		SeamFail("stzenginegpumat4lookat", e)
+	end
+	try
+		Chk("mat4perspective(90, 2, 1, 3)", ListWithinB(stzenginegpumat4perspective(90, 2, 1, 3), [0.5, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1.5, -1, 0, 0, -1.5, 0], 0.000001f), "within")
+	catch e
+		SeamFail("stzenginegpumat4perspective", e)
+	end
+	try
+		Chk("mat4mul([1], [1]) answers nothing: no 16 numbers", stzenginegpumat4mul([1], [1]), "")
+	catch e
+		SeamFail("stzenginegpumat4mul", e)
+	end
+	try
+		Chk("mat4project([1], 0, 0, 0, 1, 1) = the empty list", ListText(stzenginegpumat4project([1], 0, 0, 0, 1, 1)), "")
+	catch e
+		SeamFail("stzenginegpumat4project", e)
+	end
+end
+
+# ---- B1: colour (23) --------------------------------------------------------------------------------------------------
+# Doubles within 1e-9 (the powers, roots and angles are a library's, and two may differ in a last bit); colours exact,
+# each channel's v * 255 at least 0.01 from a rounding edge.
+
+func SceneB1
+	Chk("lightness(white) = 0.9999999934735462",      WithinB(stzenginecolorlightness(16777215), 0.9999999934735462f, 0.000000001f), "within")
+	Chk("lightness(red) = 0.6279553606145516",        WithinB(stzenginecolorlightness(16711680), 0.6279553606145516f, 0.000000001f), "within")
+	Chk("hue(red) = 29.23388519234264 degrees",       WithinB(stzenginecolorhue(16711680), 29.23388519234264f, 0.000000001f), "within")
+	Chk("chroma(red) = 0.25768330773615666",          WithinB(stzenginecolorchroma(16711680), 0.25768330773615666f, 0.000000001f), "within")
+	Chk("hue(blue) = 264.05202063805507 degrees",     WithinB(stzenginecolorhue(255), 264.05202063805507f, 0.000000001f), "within")
+	Chk("chroma(0x336699) = 0.09866435965710138",     WithinB(stzenginecolorchroma(3368601), 0.09866435965710138f, 0.000000001f), "within")
+	Chk("wcag(white, black) = 21",                    WithinB(stzenginecolorcontrastwcag(16777215, 0), 21.0f, 0.000000001f), "within")
+	Chk("wcag(black, white) = 21: symmetric",         WithinB(stzenginecolorcontrastwcag(0, 16777215), 21.0f, 0.000000001f), "within")
+	Chk("wcag(0x777777, white) = 4.478089453577214",  WithinB(stzenginecolorcontrastwcag(7829367, 16777215), 4.478089453577214f, 0.000000001f), "within")
+	Chk("apca(black text on white) = 106.04067321268862", WithinB(stzenginecolorcontrastapca(0, 16777215), 106.04067321268862f, 0.000000001f), "within")
+	Chk("apca(white text on black) = -107.88473318309848", WithinB(stzenginecolorcontrastapca(16777215, 0), -107.88473318309848f, 0.000000001f), "within")
+	Chk("apca(0x777777 on white) = 71.11110332561125", WithinB(stzenginecolorcontrastapca(7829367, 16777215), 71.11110332561125f, 0.000000001f), "within")
+	Chk("rampstep(blue, 0.92) = 14214655 (0xd8e5ff)", stzenginecolorrampstep(255, 0.92), 14214655)
+	Chk("rampstep(blue, 0.30) = 6021 (0x001785)",     stzenginecolorrampstep(255, 0.30), 6021)
+	Chk("rampstep(red, 0.5) = 12320768 (0xbc0000)",   stzenginecolorrampstep(16711680, 0.5), 12320768)
+	Chk("rampstep(grey, 0.5) = 6513507 (0x636363): a grey stays grey", stzenginecolorrampstep(8421504, 0.5), 6513507)
+	Chk("mixoklab(red, blue, 0.5) = 9196450 (0x8c53a2)", stzenginecolormixoklab(16711680, 255, 0.5), 9196450)
+	Chk("mixoklab(red, blue, 1) = blue",              stzenginecolormixoklab(16711680, 255, 1), 255)
+	Chk("mixoklab(white, black, 0.5) = 6513507 (0x636363)", stzenginecolormixoklab(16777215, 0, 0.5), 6513507)
+	Chk("mixoklab(red, blue, -3) = red: t clamped to 0", stzenginecolormixoklab(16711680, 255, -3), 16711680)
+	Chk("mixoklab(red, blue, 7) = blue: t clamped to 1", stzenginecolormixoklab(16711680, 255, 7), 255)
+	Chk("mute(red, 0.3, 0.5) = 9065033 (0x8a5249)",   stzenginecolormute(16711680, 0.3, 0.5), 9065033)
+	Chk("mute(red, -1, 0.5) = 6513507: a negative fraction keeps no chroma", stzenginecolormute(16711680, -1, 0.5), 6513507)
+end
+
+# ---- B2: the host contract (25) ---------------------------------------------------------------------------------------
+# A number below 0 is read as 0 (NaN too), a fraction is cut toward zero.
+
+func SceneB2
+	fNan = Pow(10, 400) - Pow(10, 400)
+	Chk("groups(0) = 0",                             stzenginegpuhostgroups(0), 0)
+	Chk("groups(1) = 1",                             stzenginegpuhostgroups(1), 1)
+	Chk("groups(256) = 1",                           stzenginegpuhostgroups(256), 1)
+	Chk("groups(4000) = 16",                         stzenginegpuhostgroups(4000), 16)
+	Chk("groups(-5) = 0: a negative is read as 0",   stzenginegpuhostgroups(-5), 0)
+	Chk("groups(2.9) = 1: cut to 2",                 stzenginegpuhostgroups(2.9), 1)
+	Chk("groups(NaN) = 0",                           stzenginegpuhostgroups(fNan), 0)
+	Chk("hiddencount(0) = 1",                        stzenginegpuhosthiddencount(0), 1)
+	Chk("hiddencount(2) = 1",                        stzenginegpuhosthiddencount(2), 1)
+	Chk("hiddencount(256) = 181: 182, even, one less", stzenginegpuhosthiddencount(256), 181)
+	Chk("hiddencount(4000) = 2857",                  stzenginegpuhosthiddencount(4000), 2857)
+	Chk("hiddenlen(1, 10, 3) = 1: at least one",     stzenginegpuhosthiddenlen(1, 10, 3), 1)
+	Chk("hiddenlen(8000, 4000, 2857) = 5714: twice n keeps twice nb", stzenginegpuhosthiddenlen(8000, 4000, 2857), 5714)
+	Chk("hiddenlen(5, 0, 3) = 1: n of 0",            stzenginegpuhosthiddenlen(5, 0, 3), 1)
+	Chk("paramsbytes(0) = 8",                        stzenginegpuhostparamsbytes(0), 8)
+	Chk("paramsbytes(14) = 64",                      stzenginegpuhostparamsbytes(14), 64)
+	Chk("paramsbytes(40) = 64: the cap",             stzenginegpuhostparamsbytes(40), 64)
+	Chk("paramsbytes(-2) = 8",                       stzenginegpuhostparamsbytes(-2), 8)
+	Chk("hiddeninput([1..6], 2, 3, 2): vec2 elements, each pair kept in order", ListText(stzenginegpuhosthiddeninput([1, 2, 3, 4, 5, 6], 2, 3, 2)), "5,6,3,4")
+	Chk("hiddeninput([1..6], 1.5, 6, 4): w cut to 1", ListText(stzenginegpuhosthiddeninput([1, 2, 3, 4, 5, 6], 1.5, 6, 4)), "6,5,4,3")
+	Chk("hiddeninput(7, ...) = the empty list: no list", ListText(stzenginegpuhosthiddeninput(7, 1, 6, 4)), "")
+	Chk("hiddeninput([], ...) = the empty list",     ListText(stzenginegpuhosthiddeninput([], 1, 6, 4)), "")
+	Chk("hiddeninput([1, 2], 0.5, 2, 2) = the empty list: w below 1", ListText(stzenginegpuhosthiddeninput([1, 2], 0.5, 2, 2)), "")
+	Chk("hiddeninput([0.1, 0.2], 1, 2, 2): each float an f32", ListWithinB(stzenginegpuhosthiddeninput([0.1, 0.2], 1, 2, 2), [0.20000000298023224, 0.10000000149011612], 0.000000000001f), "within")
+	Chk("hiddeninput(7 floats, w 2, 3, 2): 3 whole elements, the 7th float not one", ListText(stzenginegpuhosthiddeninput([1, 2, 3, 4, 5, 6, 7], 2, 3, 2)), "5,6,3,4")
+end
+
+# ---- B3: 3D math (14) -------------------------------------------------------------------------------------------------
+# f32 values, compared within 1e-6 (lookat's and perspective's are worked out rounding each f32 operation).
+
+func SceneB3
+	vId = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+	vT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1]
+	vS = [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1]
+	vP = [0.5, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1.5, -1, 0, 0, -1.5, 0]
+	Chk("lookat(eye 4,3,10 at -1,2,0, up y)", ListWithinB(stzenginegpumat4lookat(4, 3, 10, -1, 2, 0, 0, 1, 0), [0.8944272398948669, -0.03984095901250839, 0.44543540477752686, 0, 0, 0.9960238933563232, 0.08908708393573761, 0, -0.44721361994743347, -0.07968191802501678, 0.8908708095550537, 0, 0.8944270610809326, -2.031888723373413, -10.957711219787598, 1], 0.000001f), "within")
+	Chk("perspective(60, 1.5, 0.5, 40)", ListWithinB(stzenginegpumat4perspective(60, 1.5, 0.5, 40), [1.1547006368637085, 0, 0, 0, 0, 1.732050895690918, 0, 0, 0, 0, -1.0126582384109497, -1, 0, 0, -0.5063291192054749, 0], 0.000001f), "within")
+	Chk("mul(translate 1,2,3; scale 2): the scale first", ListText(stzenginegpumat4mul(vT, vS)), "2,0,0,0,0,2,0,0,0,0,2,0,1,2,3,1")
+	Chk("mul(scale 2; translate 1,2,3): the translation scaled", ListText(stzenginegpumat4mul(vS, vT)), "2,0,0,0,0,2,0,0,0,0,2,0,2,4,6,1")
+	Chk("mul(identity, all 0.1) = all the f32 of 0.1", ListWithinB(stzenginegpumat4mul(vId, [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]), [0.10000000149011612, 0.10000000149011612, 0.10000000149011612, 0.10000000149011612, 0.10000000149011612, 0.10000000149011612, 0.10000000149011612, 0.10000000149011612, 0.10000000149011612, 0.10000000149011612, 0.10000000149011612, 0.10000000149011612, 0.10000000149011612, 0.10000000149011612, 0.10000000149011612, 0.10000000149011612], 0.000000000001f), "within")
+	Chk("mul(15 numbers, identity) answers nothing", stzenginegpumat4mul([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0], vId), "")
+	Chk("mul(identity, 15 numbers) answers nothing", stzenginegpumat4mul(vId, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0]), "")
+	Chk("mul(a text, identity) answers nothing",   stzenginegpumat4mul("x", vId), "")
+	Chk("project(identity, 0.5, -0.5, 0.25, 200 x 100) = 150, 75, 0.25, visible", ListWithinB(stzenginegpumat4project(vId, 0.5, -0.5, 0.25, 200, 100), [150, 75, 0.25, 1], 0.0f), "within")
+	Chk("project(w = -1) = 0, 0, 0, 0: behind the eye", ListText(stzenginegpumat4project([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1], 1, 1, 1, 10, 10)), "0,0,0,0")
+	Chk("project(a text, ...) = the empty list",   ListText(stzenginegpumat4project("x", 0, 0, 0, 1, 1)), "")
+	Chk("project(15 numbers, ...) = the empty list", ListText(stzenginegpumat4project([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0], 0, 0, 0, 1, 1)), "")
+	Chk("project(perspective 90, 2, 1, 3; the near plane's centre) = depth 0", ListWithinB(stzenginegpumat4project(vP, 0, 0, -1, 100, 100), [50, 50, 0, 1], 0.0f), "within")
+	Chk("project(...; the far plane's centre) = depth 1", ListWithinB(stzenginegpumat4project(vP, 0, 0, -3, 100, 100), [50, 50, 1, 1], 0.0f), "within")
+end
+
+# ---- B4: meshes (35) --------------------------------------------------------------------------------------------------
+# Slot 0 is free at generation 2 (B0 freed the cube), slot 1 holds B0's plane; a mesh takes the first free slot.
+
+func SceneB4
+	nCube = stzenginegpumeshcube(2)
+	Chk("cube(2) takes slot 0 at generation 2: id 8589934593", nCube, 8589934593)
+	Chk("cube stats: 24 vertices (faces apart), 36 indices, 3 attributes, 8 floats, 3,3,2", ListText(stzenginegpumeshstats(nCube)), "24,36,3,8,3,3,2")
+	Chk("sphere(1, 12, 6): 7 x 13 vertices, 6 x 12 x 6 indices", ListText(stzenginegpumeshstats(stzenginegpumeshsphere(1, 12, 6))), "91,432,3,8,3,3,2")
+	Chk("sphere(1, 3, 1) = 0: fewer than 2 rings",   stzenginegpumeshsphere(1, 3, 1), 0)
+	Chk("sphere(1, 2, 6) = 0: fewer than 3 segments", stzenginegpumeshsphere(1, 2, 6), 0)
+	Chk("torus(2, 0.5, 8, 6): 9 x 7 vertices, 8 x 6 x 6 indices", ListText(stzenginegpumeshstats(stzenginegpumeshtorus(2, 0.5, 8, 6))), "63,288,3,8,3,3,2")
+	Chk("torus(2, 0.5, 2, 6) = 0: fewer than 3 segments", stzenginegpumeshtorus(2, 0.5, 2, 6), 0)
+	Chk("torus(2, -0.5, 8, 6) = 0: a tube radius below 0", stzenginegpumeshtorus(2, -0.5, 8, 6), 0)
+	Chk("plane(3): 4 vertices, 6 indices",          ListText(stzenginegpumeshstats(stzenginegpumeshplane(3))), "4,6,3,8,3,3,2")
+	Chk("custom([3, 3, 2, 4], 36 floats, [0, 1, 2]): 3 vertices of 12 floats", ListText(stzenginegpumeshstats(stzenginegpumeshcustom([3, 3, 2, 4], [0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 1], [0, 1, 2]))), "3,3,4,12,3,3,2,4")
+	Chk("custom: an index past the last vertex = 0", stzenginegpumeshcustom([3], [0, 0, 0, 1, 1, 1], [0, 1, 7]), 0)
+	Chk("custom: an attribute of 5 floats = 0",    stzenginegpumeshcustom([5], [0, 0, 0, 0, 0], [0]), 0)
+	Chk("custom: floats that are no whole vertex = 0", stzenginegpumeshcustom([3], [0, 0, 0, 1], [0]), 0)
+	Chk("custom: 9 attributes = 0",                stzenginegpumeshcustom([1, 1, 1, 1, 1, 1, 1, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0, 0], [0]), 0)
+	Chk("custom: no vertex floats = 0",            stzenginegpumeshcustom([3], [], [0]), 0)
+	Chk("custom: indices that are no list = 0",    stzenginegpumeshcustom([3], [1, 2, 3], 5), 0)
+	Chk("custom([2.9], ...): the float count cut to 2", ListText(stzenginegpumeshstats(stzenginegpumeshcustom([2.9], [0, 0, 1, 1], [1]))), "2,1,1,2,2")
+	Chk("obj: a quad with a normal, fanned: 4 vertices, 6 indices", ListText(stzenginegpumeshstats(stzenginegpumeshfromobj(LinesB(["# a quad", "v 0 0 0", "v 1 0 0", "v 1 1 0", "v 0 1 0", "vn 0 0 1", "f 1//1 2//1 3//1 4//1"])))), "4,6,3,8,3,3,2")
+	Chk("obj: the same quad by negative indices",  ListText(stzenginegpumeshstats(stzenginegpumeshfromobj(LinesB(["v 0 0 0", "v 1 0 0", "v 1 1 0", "v 0 1 0", "vn 0 0 1", "f -4//-1 -3//-1 -2//-1 -1//-1"])))), "4,6,3,8,3,3,2")
+	Chk("obj: a triangle with no normal",          ListText(stzenginegpumeshstats(stzenginegpumeshfromobj(LinesB(["v 0 0 0", "v 1 0 0", "v 0 1 0", "f 1 2 3"])))), "3,3,3,8,3,3,2")
+	Chk("obj: a coordinate that is no number = 0", stzenginegpumeshfromobj(LinesB(["v 0 x 0", "v 1 0 0", "v 0 1 0", "f 1 2 3"])), 0)
+	Chk("obj: index 0 = 0",                        stzenginegpumeshfromobj(LinesB(["v 0 0 0", "v 1 0 0", "v 0 1 0", "f 0 1 2"])), 0)
+	Chk("obj: an index past the last vertex = 0",  stzenginegpumeshfromobj(LinesB(["v 0 0 0", "v 1 0 0", "v 0 1 0", "f 1 2 4"])), 0)
+	Chk("obj: no face = 0",                        stzenginegpumeshfromobj(LinesB(["v 0 0 0", "v 1 0 0", "v 0 1 0"])), 0)
+	Chk("obj: a face of 2 corners only = 0: no triangle", stzenginegpumeshfromobj(LinesB(["v 0 0 0", "v 1 0 0", "f 1 2"])), 0)
+	Chk("obj: 0x1p1, 1_0 and -2.5e1 are numbers as the Zig reads them", ListText(stzenginegpumeshstats(stzenginegpumeshfromobj(LinesB(["v 0x1p1 1_0 -2.5e1", "v 1 0 0", "v 0 1 0", "f 1 2 3"])))), "3,3,3,8,3,3,2")
+	Chk("obj: 1_ is no number = 0",                stzenginegpumeshfromobj(LinesB(["v 1_ 0 0", "v 1 0 0", "v 0 1 0", "f 1 2 3"])), 0)
+	tCrlf = Char(13) + Char(10)
+	Chk("obj: CRLF lines, comments, o g s usemtl, v/vt/vn corners", ListText(stzenginegpumeshstats(stzenginegpumeshfromobj("o thing" + tCrlf + "# a comment" + tCrlf + tCrlf + "v 0 0 0" + tCrlf + "v 1 0 0" + tCrlf + "v 0 1 0" + tCrlf + "vt 0 0" + tCrlf + "vt 1 0" + tCrlf + "vt 0 1" + tCrlf + "vn 0 0 1" + tCrlf + "g grp" + tCrlf + "s 1" + tCrlf + "usemtl m" + tCrlf + "f 1/1/1 2/2/1 3/3/1" + tCrlf))), "3,3,3,8,3,3,2")
+	Chk("obj: one corner three times is one vertex", ListText(stzenginegpumeshstats(stzenginegpumeshfromobj(LinesB(["v 0 0 0", "f 1 1 1"])))), "1,3,3,8,3,3,2")
+	Chk("obj: a face of 70 corners keeps all 70 (the Zig keeps 64)", ListText(stzenginegpumeshstats(stzenginegpumeshfromobj(Obj70B()))), "70,204,3,8,3,3,2")
+	Chk("free(cube) = 0 OK",                       stzenginegpumeshfree(nCube), 0)
+	Chk("free(cube) again = 2 STALE",              stzenginegpumeshfree(nCube), 2)
+	Chk("stats of the freed cube = the empty list", ListText(stzenginegpumeshstats(nCube)), "")
+	Chk("free(0) = 2 STALE",                       stzenginegpumeshfree(0), 2)
+	Chk("a new cube takes slot 0 at generation 3: id 12884901889", stzenginegpumeshcube(1), 12884901889)
+end
+
+# ---- B5: the PNG codec (22) -------------------------------------------------------------------------------------------
+# The files' bytes are the encoder's: colours counted first (stopping at 257), indexed rows choosing their filter by
+# the minimum sum of absolute differences, RGB and RGBA rows Paeth, one IDAT at zlib level 1.
+
+func SceneB5
+	tImg1 = UnhexB("ff0000ff00ff00ff0000ffffff0000ff")
+	tPng1 = "89504e470d0a1a0a0000000d49484452000000020000000208030000004568fd1600000009504c5445ff000000ff000000ff2d4acd8a0000000e4944415478016360606460620000000e000495c99f4b0000000049454e44ae426082"
+	tImg2 = UnhexB("0a141e800a141eff")
+	tPng2 = "89504e470d0a1a0a0000000d4948445200000001000000020803000000ae5f461500000006504c54450a141e0a141ef86ce4a70000000274524e5380ff6012bafe0000000c49444154780163606060040000050002e7cefd9d0000000049454e44ae426082"
+	tOut1 = stzenginegpupngencode(2, 2, tImg1, 1)
+	Chk("2x2 of 3 colours: an indexed file, every byte", HexB(tOut1), tPng1)
+	Chk("its statistic: 3 colours, type 3, 92 bytes, both rows filter 0", ListText(stzenginepnglaststat()), "3,3,92,2,0,0,0,0")
+	Chk("decoded back: the same pixels",           DecodedB(stzenginegpuimagedecode(tOut1)), "2x2:ff0000ff00ff00ff0000ffffff0000ff")
+	Chk("level 0 is read as level 1: the same bytes", HexB(stzenginegpupngencode(2, 2, tImg1, 0)), tPng1)
+	Chk("level 9 decodes to the same pixels",      DecodedB(stzenginegpuimagedecode(stzenginegpupngencode(2, 2, tImg1, 9))), "2x2:ff0000ff00ff00ff0000ffffff0000ff")
+	tOut2 = stzenginegpupngencode(1, 2, tImg2, 1)
+	Chk("1x2 with an alpha of 128: indexed with a tRNS chunk, every byte", HexB(tOut2), tPng2)
+	Chk("its statistic: 2 colours, type 3, 101 bytes", ListText(stzenginepnglaststat()), "2,3,101,2,0,0,0,0")
+	Chk("decoded back: the alpha kept",            DecodedB(stzenginegpuimagedecode(tOut2)), "1x2:0a141e800a141eff")
+	tMany = ManyB(0)
+	tOut3 = stzenginegpupngencode(17, 16, tMany, 1)
+	Chk("17x16 of 272 opaque colours: RGB, 91 bytes, every row Paeth", ListText(stzenginepnglaststat()), "257,2,91,0,0,0,0,16")
+	Chk("decoded back: the same 272 pixels",       DecodedB(stzenginegpuimagedecode(tOut3)), "17x16:" + HexB(tMany))
+	tManyA = ManyB(1)
+	tOut4 = stzenginegpupngencode(17, 16, tManyA, 1)
+	Chk("the same with one alpha of 7: RGBA, 101 bytes", ListText(stzenginepnglaststat()), "257,6,101,0,0,0,0,16")
+	Chk("decoded back: the alpha kept",            DecodedB(stzenginegpuimagedecode(tOut4)), "17x16:" + HexB(tManyA))
+	Chk("encode(2, 2, 3 bytes) = the empty text: not w x h x 4", stzenginegpupngencode(2, 2, "abc", 1), "")
+	Chk("a refused encode leaves the statistic as it was", ListText(stzenginepnglaststat()), "257,6,101,0,0,0,0,16")
+	Chk("encode(0, 2, ...) = the empty text",      stzenginegpupngencode(0, 2, "", 1), "")
+	Chk("decode(empty) = the empty list",          ListText(stzenginegpuimagedecode("")), "")
+	Chk("decode(the first 40 bytes of a PNG) = the empty list", ListText(stzenginegpuimagedecode(Left(tOut1, 40))), "")
+	Chk("grid of 2 tiles in 2 columns, gutter 1, on blue: 5x3", DecodedB(stzenginegpuimagegrid(UnhexB("ff0000ff00ff00ff"), 1, 1, 2, 2, 1, 0, 0, 255)), "5x3:0000ffff0000ffff0000ffff0000ffff0000ffff0000ffffff0000ff0000ffff00ff00ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff")
+	Chk("grid of 3 tiles in 2 columns, no gutter: the empty cell is the background", DecodedB(stzenginegpuimagegrid(UnhexB("0102030405060708090a0b0c"), 1, 1, 3, 2, 0, 9, 9, 9)), "2x2:0102030405060708090a0b0c090909ff")
+	Chk("grid: fewer bytes than the tiles = the empty list", ListText(stzenginegpuimagegrid(UnhexB("ff0000ff"), 1, 1, 2, 2, 1, 0, 0, 255)), "")
+	Chk("grid: a tile width of 0 = the empty list", ListText(stzenginegpuimagegrid(UnhexB("ff0000ff"), 0, 1, 1, 1, 0, 0, 0, 0)), "")
+	Chk("grid: 0 columns = the empty list",        ListText(stzenginegpuimagegrid(UnhexB("ff0000ff"), 1, 1, 1, 0, 0, 0, 0, 0)), "")
+end
+
+# ---- B6: the input rule (25) ------------------------------------------------------------------------------------------
+# A call the seam refuses names the native; a number @intFromFloat cannot cut (negative, past the type, an infinity) is
+# refused where the Zig stops the host, and a fraction where the bridge cuts it; an item that is no number is refused
+# where the Zig bridge reads it as 0. Where the Zig stops the host on a size it cannot hold, this answers whole.
+
+func SceneB6
+	ChkRefused("colorlightness() with no argument is refused",           "b", "missing")
+	ChkRefused("colorlightness(1, 2) with an extra argument is refused", "b", "extra")
+	ChkRefused("colorlightness(-1) is refused (the Zig stops the host)", "b", "negcolour")
+	ChkRefused("colorlightness(2^32) is refused (the Zig stops the host)", "b", "bigcolour")
+	ChkRefused("colorlightness(1.5) is refused: a colour is a whole u32", "b", "fraccolour")
+	ChkRefused("colorlightness(a text) is refused",                      "b", "textcolour")
+	ChkRefused("hostgroups(infinity) is refused (the Zig stops the host)", "b", "infgroups")
+	ChkRefused("hosthiddenlen(2^62, 1, 8) is refused: len * nb overflows (the Zig stops the host)", "b", "overlen")
+	ChkAnswer("hostparamsbytes(2^62) = 64, the cap (the Zig's 4 * k overflows and stops the host)", "b", "bigparams", "64")
+	ChkAnswer("hosthiddeninput([1..6], 1, 0, 0): n and nb read as 1, the whole input reversed (the Zig writes past its buffer)", "b", "hiddenzero", "6,5,4,3,2,1")
+	ChkRefused("hosthiddeninput([1, 2], 1, 1, 4) is refused: 8 elements of 2 (the Zig stops the host)", "b", "hiddenpast")
+	ChkRefused("hosthiddeninput([1, a text], ...) is refused (the Zig reads 0)", "b", "hiddentext")
+	ChkRefused("hosthiddeninput([1, 2], infinity, ...) is refused (the Zig stops the host)", "b", "hiddeninfw")
+	ChkAnswer("meshsphere(1, 2^32 - 1, 2) = 0: too many vertices to index (the Zig stops the host)", "b", "spherehuge", "0")
+	ChkRefused("meshsphere(1, -3, 6) is refused (the Zig stops the host)", "b", "spherenegative")
+	ChkRefused("meshcustom([256], ...) is refused: no byte (the Zig stops the host)", "b", "custombyte")
+	ChkRefused("meshcustom(..., [-1]) is refused: no u32 index (the Zig stops the host)", "b", "customnegindex")
+	ChkRefused("meshcustom([a text], ...) is refused (the Zig reads 0)", "b", "customtext")
+	ChkRefused("mat4mul(a matrix holding a text, ...) is refused (the Zig reads 0)", "b", "mattext")
+	ChkAnswer("pngencode(2^32 - 1, 2^32 - 1, empty) = the empty text: w * 4 * h is past a size (the Zig stops the host)", "b", "pnghuge", "0")
+	ChkRefused("pngencode(-1, ...) is refused (the Zig stops the host)", "b", "pngneg")
+	ChkRefused("imagegrid(..., red 256, ...) is refused: no byte (the Zig stops the host)", "b", "gridbyte")
+	ChkAnswer("imagegrid(empty, 2^32 - 1, 2^32 - 1, ...) = the empty list: tile bytes past a size (the Zig stops the host)", "b", "gridhuge", "0")
+	ChkRefused("meshfree(1.5) is refused: an id is a whole number",      "b", "fracid")
+	ChkAnswer("a refusal leaves the library working: hostgroup() after it", "b", "after", "256")
+end

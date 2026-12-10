@@ -25,6 +25,11 @@ impl Buf {
         self.s(n.to_string().as_bytes());
     }
 
+    /// a sum of i64 counts, which may pass i64
+    pub fn wide(&mut self, n: i128) {
+        self.s(n.to_string().as_bytes());
+    }
+
     /// a number as Ring prints it (fmt_num)
     pub fn num(&mut self, v: f64) {
         self.s(fmt_num(v).as_bytes());
@@ -74,6 +79,87 @@ pub fn trim_sp(s: &[u8]) -> &[u8] {
         b -= 1;
     }
     &s[a..b]
+}
+
+/// Ring's `substr(s, needle)`: the 1-based position of the first occurrence, 0 when none. An empty needle is found
+/// at 1, as Ring answers.
+pub fn find(hay: &[u8], needle: &[u8]) -> usize {
+    if needle.is_empty() {
+        return 1;
+    }
+    if needle.len() > hay.len() {
+        return 0;
+    }
+    hay.windows(needle.len()).position(|w| w == needle).map_or(0, |i| i + 1)
+}
+
+/// `substr(s, needle) = 1`: the needle is where the string begins.
+pub fn starts_with(hay: &[u8], needle: &[u8]) -> bool {
+    hay.starts_with(needle)
+}
+
+/// Ring's `substr(s, start, count)`, start 1-based. Out of range answers "".
+pub fn sub(s: &[u8], start: i64, count: i64) -> &[u8] {
+    let n = i64::try_from(s.len()).unwrap_or(i64::MAX);
+    if start < 1 || count <= 0 || start > n {
+        return b"";
+    }
+    let c = count.min(n - start + 1);
+    let (Ok(from), Ok(len)) = (usize::try_from(start - 1), usize::try_from(c)) else { return b"" };
+    &s[from..from + len]
+}
+
+/// Ring's `right(s, n)`: the last n bytes, all of them when n is larger, "" for n = 0.
+pub fn right(s: &[u8], n: usize) -> &[u8] {
+    if n >= s.len() { s } else { &s[s.len() - n..] }
+}
+
+/// every occurrence of `old` replaced, left to right, never overlapping; an empty `old` changes nothing
+pub fn replace_all(s: &[u8], old: &[u8], new: &[u8]) -> Vec<u8> {
+    if old.is_empty() {
+        return s.to_vec();
+    }
+    let mut out = Vec::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        if s[i..].starts_with(old) {
+            out.extend_from_slice(new);
+            i += old.len();
+        } else {
+            out.push(s[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+fn strip_cr(s: &[u8]) -> &[u8] {
+    match s.last() {
+        Some(b'\r') => &s[..s.len() - 1],
+        _ => s,
+    }
+}
+
+/// Ring's `str2list`: lines split at LF, one CR at the end of a line removed, and the text after the last LF counted
+/// only when it is not empty.
+pub fn split_lines(s: &[u8]) -> Vec<&[u8]> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (i, &c) in s.iter().enumerate() {
+        if c == b'\n' {
+            out.push(strip_cr(&s[start..i]));
+            start = i + 1;
+        }
+    }
+    if start < s.len() {
+        out.push(strip_cr(&s[start..]));
+    }
+    out
+}
+
+/// every CR taken out
+pub fn remove_cr(s: &[u8]) -> Vec<u8> {
+    s.iter().copied().filter(|&c| c != b'\r').collect()
 }
 
 /// Zig's `std.fmt.parseInt` for an unsigned result no larger than `max`: an optional + or -, then digits of `base`

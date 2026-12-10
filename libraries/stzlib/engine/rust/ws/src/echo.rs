@@ -8,9 +8,12 @@
 //! !badop, !bigctrl, !fragctrl, !cont, !badutf8, !badutf8frag, !close1, !closebad, !huge, !garbage, !nopong, !headers.
 //! The handshake misbehaves by a mode set before a client connects (0 correct; 1 to 12 as ws_echo.zig lists them).
 //!
-//! Differences from the Zig column, recorded in the batch report: TLS is refused (the certificate and key are read,
-//! then "tls not available in this build", WS-HTTPS-01); the listener does not set SO_REUSEADDR (TCP-REUSEADDR-01);
-//! the last error is kept whole (256 bytes in Zig).
+//! TLS: with use_tls the certificate and key files are read at start (PEM, up to 1 MiB) and each connection runs a TLS
+//! handshake from them (stz_tls, 5 s, as ws_echo.zig gives it) before the opening handshake; a connection whose TLS
+//! fails is closed (WS-HTTPS-01).
+//!
+//! Differences from the Zig column, recorded in the batch report: the listener does not set SO_REUSEADDR
+//! (TCP-REUSEADDR-01); the last error is kept whole (256 bytes in Zig).
 
 use crate::util;
 use crate::ws::{self, OP_BINARY, OP_CLOSE, OP_CONT, OP_PING, OP_PONG, OP_TEXT, ReadError, Transport};
@@ -58,18 +61,18 @@ pub fn start(port: u16, use_tls: i32, cert: &[u8], key: &[u8]) -> i32 {
         set_err("echo server already running");
         return -1;
     }
+    let mut pems: Option<Arc<(Vec<u8>, Vec<u8>)>> = None;
     if use_tls != 0 {
         let read = |p: &[u8]| std::str::from_utf8(p).ok().and_then(|p| std::fs::read(p).ok()).filter(|b| b.len() <= 1 << 20);
-        if read(cert).is_none() {
+        let Some(c) = read(cert) else {
             set_err("certificate file unreadable");
             return -1;
-        }
-        if read(key).is_none() {
+        };
+        let Some(k) = read(key) else {
             set_err("key file unreadable");
             return -1;
-        }
-        set_err("tls not available in this build (WS-HTTPS-01)");
-        return -1;
+        };
+        pems = Some(Arc::new((c, k)));
     }
     let Ok(listener) = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)) else {
         set_err("listen failed");
@@ -82,7 +85,7 @@ pub fn start(port: u16, use_tls: i32, cert: &[u8], key: &[u8]) -> i32 {
     let bound = addr.port();
     let stop = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&stop);
-    let Ok(thread) = thread::Builder::new().spawn(move || accept_loop(listener, flag)) else {
+    let Ok(thread) = thread::Builder::new().spawn(move || accept_loop(listener, flag, pems)) else {
         set_err("thread spawn failed");
         return -1;
     };
@@ -131,7 +134,7 @@ pub fn reset_counters() -> i32 {
     1
 }
 
-fn accept_loop(listener: TcpListener, stop: Arc<AtomicBool>) {
+fn accept_loop(listener: TcpListener, stop: Arc<AtomicBool>, pems: Option<Arc<(Vec<u8>, Vec<u8>)>>) {
     loop {
         let conn = match listener.accept() {
             Ok((c, _)) => c,
@@ -148,16 +151,17 @@ fn accept_loop(listener: TcpListener, stop: Arc<AtomicBool>) {
         }
         let slot = Arc::new(Mutex::new(Some(conn)));
         let theirs = Arc::clone(&slot);
+        let tls = pems.clone();
         let spawned = thread::Builder::new().spawn(move || {
             let taken = lock(&theirs).take();
             if let Some(c) = taken {
-                handle_conn(c);
+                handle_conn(c, tls.as_deref());
             }
         });
         if spawned.is_err() {
             let taken = lock(&slot).take();
             if let Some(c) = taken {
-                handle_conn(c);
+                handle_conn(c, pems.as_deref());
             }
         }
     }
@@ -238,9 +242,17 @@ impl Conn {
     }
 }
 
-fn handle_conn(s: TcpStream) {
+fn handle_conn(s: TcpStream, tls: Option<&(Vec<u8>, Vec<u8>)>) {
+    let tr = match tls {
+        None => Transport::new(s),
+        // ws_echo.zig: tls.accept(sock, cert, key, 5000), and a failure closes the connection
+        Some((cert, key)) => match crate::server::tls_accept(s, cert, key, 5000) {
+            Ok(t) => t,
+            Err(_) => return,
+        },
+    };
     let mut conn =
-        Conn { tr: Transport::new(s), rbuf: Vec::new(), rpos: 0, msg: Vec::new(), msg_op: 0, fragmented: false, pong_enabled: true, head: Vec::new() };
+        Conn { tr, rbuf: Vec::new(), rpos: 0, msg: Vec::new(), msg_op: 0, fragmented: false, pong_enabled: true, head: Vec::new() };
     if !handshake(&mut conn) {
         conn.tr.close();
         return;

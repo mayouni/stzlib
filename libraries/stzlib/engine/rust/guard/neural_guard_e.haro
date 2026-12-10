@@ -1,0 +1,619 @@
+# neural_guard_e.haro -- part E of the neural guard (NEURAL-SPLIT-01): generation II and the model slots; loaded by
+# neural_guard.haro, which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, Q, Lf)
+#
+# WHAT THIS IS. Part E's 31 names -- the model slots (neural_slot_*), the drafter and speculative decoding
+# (neural_gen_draft_*, neural_generate_spec), drafting from the text (neural_generate_lookup), the read prompt kept in
+# memory and on disk (neural_gen_set_prefix_reuse, _reused_tokens, _logits_hash, _prefix_save/_load/_status), the
+# statistics of a drafted run, and the six stream names whose bridges sit in part E (gen start, next, chunk, active,
+# cont, cached) -- with the Gemma 4 and LFM3 decoders and the SPM and LLAMA3 tokenizers they reach, compared with
+# values read from neural_gen.zig (lines 1838-3959) and ring_bridge_neural.zig at stzlib 9f08c4dec and worked out by
+# hand. Scenes E0 to E2 load NO model: every name answers what it answers with no model in place (the statuses, the
+# empty texts, the run records the bridges write). Scene E3 is the input rule, in child cases (neural_refusal_e.haro).
+# Scenes E4 to E7 load models; what a model produces cannot be worked out by hand, so they check what the Zig GUARANTEES
+# about it: a drafted or looked-up text IS the greedy text, a slot keeps its model's state across a select, a
+# prefix read back gives the logits a full read gives BIT FOR BIT (neural_gen_logits_hash), the budget evicts the
+# least recently used slot and refuses a file too large unread, and a prefix file is refused, with its status, for
+# each way it can be wrong.
+#
+# MODELS (NEURAL-SPLIT-01 ruling 4: only models already on this machine). STZ_NEURAL_MODELS names their folder
+# (the intelligence desk's model folder on this machine); every file is named here with its size and SHA-256, recomputed
+# 2026-12-03 and equal to that folder's MODELS.md:
+#   smollm2-135m-instruct-q8_0.gguf        144,811,360  5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83
+#                                          (arch llama)  scene E4, and the drafter of another vocabulary in E5
+#   qwen2.5-coder-0.5b-instruct-q8_0.gguf  675,710,848  e1a77721fa97d412f121878223eec81fb4ae6f271e18f922d746711f67b344d1
+#                                          (arch qwen2)  scene E5: the target, and its own drafter
+#   LFM3-1.7B-Q8_0.gguf                  1,846,238,496  8f6b24182258205e9e01e21f1f24a1f208c1e8115578825d202ce39976af20b6
+#                                          (arch lfm3)   scene E6
+#   Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf    6,180,446,208  c8af2b8aea10a690a1d9491db744a9446660173cb38fc489612b556615a69612
+#                                          (arch gemma4) scene E7, ONLY with STZ_NEURAL_HEAVY=yes, and then run ALONE: the
+#                                          loader reads a GGUF whole into memory, and this machine freezes under
+#                                          memory pressure (the coordinator's ruling, 2026-12-03)
+# A scene whose model is not there (or E7 without STZ_NEURAL_HEAVY=yes) is NOT RUN: it prints why and its assertions
+# count as not run. No model is owed: all four are on this machine. Every model scene frees what it loaded.
+#
+# UNITS, as neural_gen.zig and the bridge count them:
+#   slot names                 1 to 63 bytes; a path 1 to 1023 bytes; 32 slots; "" is the DEFAULT model, the one
+#                              stzengineneuralmodelload loads (part C)
+#   budgets and slot bytes     BYTES; a model held costs its weights (read whole) plus its prompt cache and last
+#                              logits; budget 0 is no budget; a negative budget is 0; a fraction is cut toward zero
+#   slotstat(k)                k from 1: 1 slot loads, 2 reads back after an eviction, 3 evictions, 4 selects that
+#                              changed the model in place, 5 files read; 0 for another k
+#   slotstatus                 0 OK, 1 no slot of that name, 2 all 32 taken, 3 the file did not load, 4 a bad name or
+#                              path, 5 over the budget, 6 an evicted slot's file no longer loads
+#   slotresident               1 resident, 0 evicted, -1 no slot of that name; slotnameat(n) counts used slots from 1
+#   max_new, k, ngram          TOKENS; spec drafts 1 to 16 a pass (k clamped), lookup matches 1 to 8 tokens (clamped);
+#                              max_new 0 or less is 64
+#   specstatus                 0 OK, 1 no drafter, 2 the drafter refused, 3 another vocabulary, 4 not greedy (grammar,
+#                              repeat penalty or stop-on-repeat set), 5 the target refused the prompt, 6 a forward failed
+#   specstats                  nine numbers: rounds, tokens drafted, drafts taken, target passes, drafter passes,
+#                              milliseconds, tokens produced, ms in the target's verification, ms in the drafter
+#   prefixstatus               0 OK, 1 unreadable (or no generator), 2 not a prefix file, 3 another model's, 4 another
+#                              cache shape (an LFM3 model: its convolution state is not in the format), 5 the size,
+#                              6 a value (a token id outside the vocabulary, a float that is not finite), 7 nothing to save
+#   prefix files               "STZKV001", the model's SHA-256 in 64 hex characters, u32 layers, kv heads, head width,
+#                              n (little-endian), n i32 token ids, then the K and V rows as f32: BYTES, counted from 1
+#                              in Haro (the hex is bytes 9 to 72, layers 73 to 76, the first id 89 to 92)
+#   gencached, reusedtokens    TOKENS the prompt cache holds / of the last fresh prompt not read again
+#   logitshash                 the low 32 bits of Wyhash (seed 0x10917) over the last logits' bytes; 1082656974 for no
+#                              logits (computed with Zig 0.15.2)
+#   runrecords()[1]            part A0's: runs asked; every stream, cont, spec and lookup call asks one run of the
+#                              slot's model (ranSlot), spec one more of the drafter's, whether or not a model is there
+#
+# THE LAW. Frozen with neural_guard.haro once part E's scenes are written (stzlib-rust batch 7, 2026-12-03), before either
+# library ran under them; never edited to pass.
+#
+# ASSERTION COUNT: 191 -- E0 31, E1 19, E2 21, E3 13 (children in neural_refusal_e.haro), E4 62, E5 15, E6 11, E7 19.
+
+func PartECount
+	return 191
+end
+
+func PartE
+	Scene("E0. the seam: each of part E's 31 names answers a call, with no model", "e", 0)
+	Scene("E1. the slots with no model file: names, paths, a file that does not load, the budget", "e", 1)
+	Scene("E2. generation II with no model: statuses, run records, the prefix files", "e", 2)
+	Scene("E3. the input rule", "e", 3)
+	Scene("E4. smollm2-135m: slots, the stream, prompt lookup, the prefix kept, the budget", "e", 4)
+	Scene("E5. qwen2.5-coder-0.5b: speculative decoding is the greedy text", "e", 5)
+	Scene("E6. LFM3-1.7B: its decoder, lookup over its convolution state, its prefix refused", "e", 6)
+	Scene("E7. Nemotron-3.5-Bolt-E4B (gemma4): its decoder and its prefix kept (STZ_NEURAL_HEAVY=yes only)", "e", 7)
+end
+
+func SceneE(nWhich)
+	if nWhich = 0
+		SceneE0()
+	elseif nWhich = 1
+		SceneE1()
+	elseif nWhich = 2
+		SceneE2()
+	elseif nWhich = 3
+		SceneE3()
+	elseif nWhich = 4
+		SceneE4()
+	elseif nWhich = 5
+		SceneE5()
+	elseif nWhich = 6
+		SceneE6()
+	else
+		SceneE7()
+	end
+end
+
+# ---- helpers (each named E..., so no other part's helper is shadowed) ------------------------------------------------
+
+# a library's number as Haro's own (a double the Zig answers and an integer the Rust answers read the same)
+func ENum(xV)
+	return Number(String(xV))
+end
+
+# runs asked so far (part A0's runrecords()[1])
+func ERuns
+	return ENum(stzengineneuralrunrecords()[1])
+end
+
+# no model, no drafter, no slot, no termination, no grammar: the state every scene starts from
+func EClean
+	stzengineneuralslotselect("")
+	nN = ENum(stzengineneuralslotcount())
+	for k = 1 to nN
+		stzengineneuralslotfree(stzengineneuralslotnameat(1))
+	end
+	stzengineneuraldraftfree()
+	stzengineneuralmodelfree()
+	stzengineneuralslotsetbudget(0)
+	stzengineneuralcleartermination()
+	stzengineneuralcleargrammar()
+	stzengineneuralgensetprefixreuse(1)
+end
+
+# a file in the system's temp folder (a fresh one for every run, as the desk runs a guard)
+func ETemp(tName)
+	tT = SysGet("TEMP")
+	if tT = ""
+		tT = SysGet("TMPDIR")
+	end
+	if tT = ""
+		tT = "/tmp"
+	end
+	return tT + "/stzneural_e_" + tName
+end
+
+# the model file tFile of STZ_NEURAL_MODELS, or "" when it is not there
+func EModel(tFile)
+	tDir = SysGet("STZ_NEURAL_MODELS")
+	if tDir = ""
+		return ""
+	end
+	tPath = tDir + "/" + tFile
+	if not FExists(tPath)
+		return ""
+	end
+	return tPath
+end
+
+func ENotRun(nCount, tWhy)
+	? "  NOT RUN (" + String(nCount) + " assertions): " + tWhy
+end
+
+# the text of a stream from genstart(tPrompt, nMax) at temperature 0, chunk after chunk
+func EStream(tPrompt, nMax)
+	if ENum(stzengineneuralgenstart(tPrompt, nMax, 0, 1, 0, 0)) != 1
+		return "(genstart refused)"
+	end
+	tOut = ""
+	while ENum(stzengineneuralgennext()) > 0
+		tOut = tOut + stzengineneuralgenchunk()
+	end
+	return tOut
+end
+
+# "lo <= hi" for two library numbers
+func ENotAbove(xLo, xHi)
+	return ENum(xLo) <= ENum(xHi)
+end
+
+# a prefix file's bytes with nAt..nAt+Len(tNew)-1 (counted from 1) replaced by tNew
+func EPatch(tBytes, nAt, tNew)
+	return Left(tBytes, nAt - 1) + tNew + Right(tBytes, Len(tBytes) - nAt + 1 - Len(tNew))
+end
+
+# write tBytes to the temp file tName and ask prefixload for it: its status
+func EPrefixStatus(tName, tBytes)
+	tPath = ETemp(tName)
+	Write(tPath, tBytes)
+	stzengineneuralgenprefixload(tPath)
+	xS = stzengineneuralgenprefixstatus()
+	Remove(tPath)
+	return xS
+end
+
+# ---- E0: the seam (31) ------------------------------------------------------------------------------------------------
+# In order, with no model: each value follows from the calls before it (the slot status of call 12 is call 4's).
+
+func SceneE0
+	EClean()
+	vSeam = [
+		["stzengineneuralslotload(e0, the empty path) = 0", 0], ["stzengineneuralslotselect(the default) = 1", 1],
+		["stzengineneuralslotfree(nosuchslot) = 0", 0], ["stzengineneuralslotsetbudget(0) = 1", 1],
+		["stzengineneuralslotbudget() = 0", 0], ["stzengineneuralslotheldbytes() = 0: nothing is held", 0],
+		["stzengineneuralslotbytes(the default) = 0", 0], ["stzengineneuralslotresident(nosuchslot) = -1", -1],
+		["stzengineneuralslotcount() = 0", 0], ["stzengineneuralslotnameat(1) = the empty text", ""],
+		["stzengineneuralslotinplace() = the empty text: the default", ""], ["stzengineneuralslotstatus() = 0", 0],
+		["stzengineneuralslotstat(1) = 0 slot loads", 0], ["stzengineneuraldraftload(the empty path) = 0", 0],
+		["stzengineneuraldraftfree() = 1", 1], ["stzengineneuralgeneratespec: no drafter, the empty text", ""],
+		["stzengineneuralgeneratelookup: no model, the empty text", ""], ["stzengineneuralspecstatus() = 5: the target refused", 5],
+		["stzengineneuralgensetprefixreuse(1) = 1", 1], ["stzengineneuralgenreusedtokens() answers a number", true],
+		["stzengineneuralgenlogitshash() = 1082656974: no logits", 1082656974], ["stzengineneuralgenprefixsave: nothing to save, 0", 0],
+		["stzengineneuralgenprefixload: no model, 0", 0], ["stzengineneuralgenprefixstatus() = 1: no generator", 1],
+		["stzengineneuralspecstats() = nine zeros", "0,0,0,0,0,0,0,0,0"], ["stzengineneuralgenstart: no model, 0", 0],
+		["stzengineneuralgennext() = 0: no stream", 0], ["stzengineneuralgenchunk() answers a text", true],
+		["stzengineneuralgenactive() = 0", 0], ["stzengineneuralgeneratecont: no model, the empty text", ""],
+		["stzengineneuralgencached() = 0: the cache is empty", 0]
+	]
+	nSeam = Len(vSeam)
+	for i = 1 to nSeam
+		try
+			Chk(vSeam[i][1], E0Call(i), vSeam[i][2])
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + vSeam[i][1] + " raised: " + e
+		end
+	end
+end
+
+func E0Call(nI)
+	if nI = 1
+		return stzengineneuralslotload("e0", "")
+	elseif nI = 2
+		return stzengineneuralslotselect("")
+	elseif nI = 3
+		return stzengineneuralslotfree("nosuchslot")
+	elseif nI = 4
+		return stzengineneuralslotsetbudget(0)
+	elseif nI = 5
+		return stzengineneuralslotbudget()
+	elseif nI = 6
+		return stzengineneuralslotheldbytes()
+	elseif nI = 7
+		return stzengineneuralslotbytes("")
+	elseif nI = 8
+		return stzengineneuralslotresident("nosuchslot")
+	elseif nI = 9
+		return stzengineneuralslotcount()
+	elseif nI = 10
+		return stzengineneuralslotnameat(1)
+	elseif nI = 11
+		return stzengineneuralslotinplace()
+	elseif nI = 12
+		return stzengineneuralslotstatus()
+	elseif nI = 13
+		return stzengineneuralslotstat(1)
+	elseif nI = 14
+		return stzengineneuraldraftload("")
+	elseif nI = 15
+		return stzengineneuraldraftfree()
+	elseif nI = 16
+		return stzengineneuralgeneratespec("hi", 4, 2)
+	elseif nI = 17
+		return stzengineneuralgeneratelookup("hi", 4, 2, 2)
+	elseif nI = 18
+		return stzengineneuralspecstatus()
+	elseif nI = 19
+		return stzengineneuralgensetprefixreuse(1)
+	elseif nI = 20
+		return IsNumber(stzengineneuralgenreusedtokens())
+	elseif nI = 21
+		return stzengineneuralgenlogitshash()
+	elseif nI = 22
+		return stzengineneuralgenprefixsave(ETemp("e0.kv"), 0)
+	elseif nI = 23
+		return stzengineneuralgenprefixload(ETemp("e0.kv"))
+	elseif nI = 24
+		return stzengineneuralgenprefixstatus()
+	elseif nI = 25
+		return EList(stzengineneuralspecstats())
+	elseif nI = 26
+		return stzengineneuralgenstart("hi", 4, 0, 1, 0, 0)
+	elseif nI = 27
+		return stzengineneuralgennext()
+	elseif nI = 28
+		return IsString(stzengineneuralgenchunk())
+	elseif nI = 29
+		return stzengineneuralgenactive()
+	elseif nI = 30
+		return stzengineneuralgeneratecont("hi", 4, 0, 1, 0, 0)
+	else
+		return stzengineneuralgencached()
+	end
+end
+
+# a list's items joined by commas; "no list" for anything else
+func EList(xL)
+	if not IsList(xL)
+		return "no list"
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(xL[k])
+	end
+	return tOut
+end
+
+# ---- E1: the slots with no model file (19) ----------------------------------------------------------------------------
+
+func SceneE1
+	EClean()
+	tGhost = ETemp("no_such_model.gguf")
+	Chk("slotload(the empty name, a path) = 0, status 4", String(stzengineneuralslotload("", tGhost)) + "," + String(stzengineneuralslotstatus()), "0,4")
+	Chk("a name of 64 bytes = 0, status 4: at most 63", String(stzengineneuralslotload(Copy("n", 64), tGhost)) + "," + String(stzengineneuralslotstatus()), "0,4")
+	Chk("a name of 63 bytes passes the name check: the file does not load, status 3", String(stzengineneuralslotload(Copy("n", 63), tGhost)) + "," + String(stzengineneuralslotstatus()), "0,3")
+	Chk("the empty path = 0, status 4", String(stzengineneuralslotload("x", "")) + "," + String(stzengineneuralslotstatus()), "0,4")
+	Chk("a path of 1024 bytes = 0, status 4: at most 1023", String(stzengineneuralslotload("x", Copy("p", 1024))) + "," + String(stzengineneuralslotstatus()), "0,4")
+	nRead = ENum(stzengineneuralslotstat(5))
+	Chk("slotload(ghost, a file that is not there) = 0, status 3", String(stzengineneuralslotload("ghost", tGhost)) + "," + String(stzengineneuralslotstatus()), "0,3")
+	Chk("the file was asked for: files read + 1 (counted before the load)", ENum(stzengineneuralslotstat(5)) - nRead, 1)
+	Chk("the refused slot is gone: count 0, resident(ghost) -1, the default in place", String(stzengineneuralslotcount()) + "," + String(stzengineneuralslotresident("ghost")) + "," + Q(stzengineneuralslotinplace()), "0,-1," + Q(""))
+	Chk("slotselect(ghost) = 0, status 1", String(stzengineneuralslotselect("ghost")) + "," + String(stzengineneuralslotstatus()), "0,1")
+	Chk("slotfree(ghost) = 0, status 1", String(stzengineneuralslotfree("ghost")) + "," + String(stzengineneuralslotstatus()), "0,1")
+	Chk("slotbytes(ghost) = 0", stzengineneuralslotbytes("ghost"), 0)
+	Chk("slotsetbudget(-5) = 1: a negative budget is no budget, budget 0", String(stzengineneuralslotsetbudget(-5)) + "," + String(stzengineneuralslotbudget()), "1,0")
+	Chk("slotsetbudget(1000000) = 1, budget 1000000, status 0", String(stzengineneuralslotsetbudget(1000000)) + "," + String(stzengineneuralslotbudget()) + "," + String(stzengineneuralslotstatus()), "1,1000000,0")
+	Chk("slotsetbudget(2.9) = 1: cut toward zero, budget 2", String(stzengineneuralslotsetbudget(2.9)) + "," + String(stzengineneuralslotbudget()), "1,2")
+	Chk("slotheldbytes() = 0 under any budget, nothing held", stzengineneuralslotheldbytes(), 0)
+	Chk("slotstat(0), slotstat(6) = 0, 0: k counts from 1 to 5", String(stzengineneuralslotstat(0)) + "," + String(stzengineneuralslotstat(6)), "0,0")
+	Chk("slotnameat(0), slotnameat(-1), slotnameat(5) = the empty text, three times", Q(stzengineneuralslotnameat(0)) + Q(stzengineneuralslotnameat(-1)) + Q(stzengineneuralslotnameat(5)), Q("") + Q("") + Q(""))
+	nSel = ENum(stzengineneuralslotstat(4))
+	Chk("slotselect(the default) with the default in place = 1, status 0", String(stzengineneuralslotselect("")) + "," + String(stzengineneuralslotstatus()), "1,0")
+	Chk("... and it changed nothing in place: selects that changed + 0", ENum(stzengineneuralslotstat(4)) - nSel, 0)
+	stzengineneuralslotsetbudget(0)
+end
+
+# ---- E2: generation II with no model (21) -------------------------------------------------------------------------------
+
+func SceneE2
+	EClean()
+	nRuns = ERuns()
+	tGhost = ETemp("no_such_drafter.gguf")
+	Chk("draftload(a file that is not there) = 0, specstatus 2", String(stzengineneuraldraftload(tGhost)) + "," + String(stzengineneuralspecstatus()), "0,2")
+	Chk("generatespec with no drafter = the empty text, specstatus 1", Q(stzengineneuralgeneratespec("hi", 4, 2)) + String(stzengineneuralspecstatus()), Q("") + "1")
+	stzengineneuralsettermination(1.5, 64, 0, 0)
+	Chk("with a repeat penalty: generatelookup = the empty text, specstatus 4 (not greedy)", Q(stzengineneuralgeneratelookup("hi", 4, 2, 2)) + String(stzengineneuralspecstatus()), Q("") + "4")
+	Chk("... generatespec asks for the drafter first: specstatus 1", Q(stzengineneuralgeneratespec("hi", 4, 2)) + String(stzengineneuralspecstatus()), Q("") + "1")
+	stzengineneuralcleartermination()
+	Chk("generatelookup with no model = the empty text, specstatus 5", Q(stzengineneuralgeneratelookup("hi", 4, 2, 2)) + String(stzengineneuralspecstatus()), Q("") + "5")
+	Chk("specstats() = nine zeros: a refused run counts nothing", EList(stzengineneuralspecstats()), "0,0,0,0,0,0,0,0,0")
+	Chk("runs asked + 6: spec asks the slot's and the drafter's (2 x 2), lookup the slot's (2 x 1)", ERuns() - nRuns, 6)
+	Chk("genstart with no model = 0, a run asked", String(stzengineneuralgenstart("hi", 4, 0, 1, 0, 0)) + "," + String(ERuns() - nRuns), "0,7")
+	Chk("genactive, gennext, gencached = 0, 0, 0", String(stzengineneuralgenactive()) + "," + String(stzengineneuralgennext()) + "," + String(stzengineneuralgencached()), "0,0,0")
+	Chk("generatecont with no model = the empty text, a run asked", Q(stzengineneuralgeneratecont("hi", 4, 0, 1, 0, 0)) + String(ERuns() - nRuns), Q("") + "8")
+	Chk("gensetprefixreuse(0), (1) = 1, 1", String(stzengineneuralgensetprefixreuse(0)) + "," + String(stzengineneuralgensetprefixreuse(1)), "1,1")
+	Chk("gensetprefixreuse(7) = 1: any nonzero number is on", stzengineneuralgensetprefixreuse(7), 1)
+	tKv = ETemp("e2.kv")
+	Chk("genprefixsave with no model = 0, prefixstatus 7 (nothing to save)", String(stzengineneuralgenprefixsave(tKv, 0)) + "," + String(stzengineneuralgenprefixstatus()), "0,7")
+	Chk("genprefixsave wrote no file", FExists(tKv), false)
+	Chk("genprefixload with no model = 0, prefixstatus 1: no generator, the file is not read", String(stzengineneuralgenprefixload(tKv)) + "," + String(stzengineneuralgenprefixstatus()), "0,1")
+	Write(tKv, "STZKV001")
+	Chk("genprefixload of a file that is there, with no model = 0, prefixstatus 1", String(stzengineneuralgenprefixload(tKv)) + "," + String(stzengineneuralgenprefixstatus()), "0,1")
+	Remove(tKv)
+	Chk("genlogitshash() = 1082656974: no logits", stzengineneuralgenlogitshash(), 1082656974)
+	Chk("draftfree() = 1, twice", String(stzengineneuraldraftfree()) + "," + String(stzengineneuraldraftfree()), "1,1")
+	Chk("draftload(the empty path) = 0, specstatus 2", String(stzengineneuraldraftload("")) + "," + String(stzengineneuralspecstatus()), "0,2")
+	Chk("generatespec after it = the empty text, specstatus 1: the refused drafter is not ready", Q(stzengineneuralgeneratespec("hi", 4, 2)) + String(stzengineneuralspecstatus()), Q("") + "1")
+	Chk("no run asked by a load, a save or a status: runs asked + 10 in all", ERuns() - nRuns, 10)
+end
+
+# ---- E3: the input rule (13) --------------------------------------------------------------------------------------------
+# The cases are written in neural_refusal_e.haro; each is named here by its word. No case loads a model.
+
+func SceneE3
+	ChkRefused("slotsetbudget(1e300): a budget past a size of this machine", "e", "bigbudget")
+	ChkRefused("slotnameat(3000000000): past a 32-bit integer", "e", "bigname")
+	ChkRefused("slotnameat(1.5f): an index is a whole number", "e", "fractionname")
+	ChkRefused("slotstat(3000000000): past a 32-bit integer", "e", "bigstat")
+	ChkRefused("generatespec(hi, 3000000000, 2): max_new past a 32-bit integer", "e", "bigspec")
+	ChkRefused("generatelookup(hi, 4, 2, 3000000000): ngram past a 32-bit integer", "e", "biglookup")
+	ChkRefused("genstart(hi, 4, 0, 1, 3000000000, 0): top_k past a 32-bit integer", "e", "bigtopk")
+	ChkRefused("gensetprefixreuse(3000000000): past a 32-bit integer", "e", "bigreuse")
+	ChkRefused("genprefixsave(x, 3000000000): n past a 32-bit integer", "e", "bigsave")
+	ChkRefused("slotload(5, x): a number where a name is wanted", "e", "numbername")
+	ChkRefused("slotcount(1): one argument too many", "e", "extra")
+	ChkRefused("generatecont(hi, 4, 0, 1, 0): one argument missing", "e", "missing")
+	ChkAnswer("after a refusal the library answers the next call: slotcount() = 0", "e", "after", "0")
+end
+
+# ---- E4: smollm2-135m (61) ----------------------------------------------------------------------------------------------
+
+func SceneE4
+	tM = EModel("smollm2-135m-instruct-q8_0.gguf")
+	if tM = ""
+		ENotRun(62, "STZ_NEURAL_MODELS does not name a folder holding smollm2-135m-instruct-q8_0.gguf")
+		return
+	end
+	EClean()
+	tP = "The capital of France is"
+	tP2 = "You are a careful assistant. Answer in one short sentence. Question: what is two plus two? Answer:"
+	nLoads = ENum(stzengineneuralslotstat(1))
+	nFiles = ENum(stzengineneuralslotstat(5))
+	nSel = ENum(stzengineneuralslotstat(4))
+
+	# a slot, in place
+	Chk("slotload(small, smollm) = 1, status 0", String(stzengineneuralslotload("small", tM)) + "," + String(stzengineneuralslotstatus()), "1,0")
+	Chk("count 1, in place small, resident 1", String(stzengineneuralslotcount()) + "," + stzengineneuralslotinplace() + "," + String(stzengineneuralslotresident("small")), "1,small,1")
+	Chk("slot loads + 1, files read + 1", String(ENum(stzengineneuralslotstat(1)) - nLoads) + "," + String(ENum(stzengineneuralslotstat(5)) - nFiles), "1,1")
+	Chk("slotnameat(1) = small, slotnameat(2) = the empty text", stzengineneuralslotnameat(1) + "|" + stzengineneuralslotnameat(2), "small|")
+	Chk("slotbytes(small) holds at least the weights: above 100,000,000 bytes", ENum(stzengineneuralslotbytes("small")) > 100000000, true)
+	Chk("slotheldbytes() = slotbytes(small): the default holds nothing", stzengineneuralslotheldbytes(), stzengineneuralslotbytes("small"))
+	Chk("slotbytes(the default) = 0", stzengineneuralslotbytes(""), 0)
+	tA = stzengineneuralgenerate(tP, 8)
+	Chk("the slot in place generates: a text", Len(tA) > 0, true)
+	Chk("slotselect(the default) = 1: in place the empty text, selects that changed + 1", String(stzengineneuralslotselect("")) + "," + Q(stzengineneuralslotinplace()) + "," + String(ENum(stzengineneuralslotstat(4)) - nSel), "1," + Q("") + ",1")
+	Chk("the default holds no model: generate answers the empty text", stzengineneuralgenerate(tP, 8), "")
+	Chk("small is still resident, its bytes kept", String(stzengineneuralslotresident("small")) + "," + String(ENum(stzengineneuralslotbytes("small")) > 100000000), "1,true")
+	Chk("slotselect(small) = 1: no file read again", String(stzengineneuralslotselect("small")) + "," + String(ENum(stzengineneuralslotstat(5)) - nFiles), "1,1")
+	Chk("its model came back whole: the same greedy text", stzengineneuralgenerate(tP, 8), tA)
+
+	# the stream
+	Chk("genstart(prompt, 8, temperature 0) = 1, genactive 1", String(stzengineneuralgenstart(tP, 8, 0, 1, 0, 0)) + "," + String(stzengineneuralgenactive()), "1,1")
+	Chk("gencached after genstart = the prompt's tokens, above 0", ENum(stzengineneuralgencached()) > 0, true)
+	tS = ""
+	while ENum(stzengineneuralgennext()) > 0
+		tS = tS + stzengineneuralgenchunk()
+	end
+	Chk("its chunks, one per gennext, are the greedy text", tS, tA)
+	Chk("after the last chunk: genactive 0, gennext 0", String(stzengineneuralgenactive()) + "," + String(stzengineneuralgennext()), "0,0")
+	Chk("EStream gives the same text again", EStream(tP, 8), tA)
+	nC0 = ENum(stzengineneuralgencached())
+	Chk("generatecont reads more onto the cache: it answers a text, and the cache grew", String(IsString(stzengineneuralgeneratecont(" Paris is", 4, 0, 1, 0, 0))) + "," + String(ENum(stzengineneuralgencached()) > nC0), "true,true")
+
+	# prompt lookup: the greedy text
+	Chk("generatelookup(prompt, 8, 4, 3) = the greedy text", stzengineneuralgeneratelookup(tP, 8, 4, 3), tA)
+	Chk("specstatus 0", stzengineneuralspecstatus(), 0)
+	vSt = stzengineneuralspecstats()
+	Chk("specstats: nine numbers; drafter passes 0, drafter ms 0", String(Len(vSt)) + "," + String(vSt[5]) + "," + String(vSt[9]), "9,0,0")
+	Chk("specstats: tokens produced 1 to 8, drafts taken <= drafted, target passes <= produced", String(ENum(vSt[7]) >= 1 and ENum(vSt[7]) <= 8) + "," + String(ENotAbove(vSt[3], vSt[2])) + "," + String(ENotAbove(vSt[4], vSt[7])), "true,true,true")
+	tCopy = "alpha beta gamma delta epsilon. Repeat it: alpha beta gamma"
+	Chk("lookup on a text that copies itself = the greedy text", stzengineneuralgeneratelookup(tCopy, 8, 4, 3), stzengineneuralgenerate(tCopy, 8))
+	Chk("lookup with k 99 and ngram 99 (clamped to 16 and 8) = the greedy text", stzengineneuralgeneratelookup(tP, 8, 99, 99), tA)
+	Chk("lookup with k 0 and ngram 0 (clamped to 1 and 1) = the greedy text", stzengineneuralgeneratelookup(tP, 8, 0, 0), tA)
+	Chk("generatespec with no drafter = the empty text, specstatus 1", Q(stzengineneuralgeneratespec(tP, 8, 4)) + String(stzengineneuralspecstatus()), Q("") + "1")
+
+	# the read prompt kept, in memory
+	Chk("genstart(the long prompt, 1) = 1", stzengineneuralgenstart(tP2, 1, 0, 1, 0, 0), 1)
+	nC = ENum(stzengineneuralgencached())
+	xH = stzengineneuralgenlogitshash()
+	Chk("the long prompt is in the cache: more than 10 tokens", nC > 10, true)
+	Chk("the same prompt again keeps all but its last token: reusedtokens = cached - 1, the logits bit for bit", String(stzengineneuralgenstart(tP2, 1, 0, 1, 0, 0)) + "," + String(ENum(stzengineneuralgenreusedtokens()) - nC) + "," + String(stzengineneuralgenlogitshash()), "1,-1," + String(xH))
+	stzengineneuralgensetprefixreuse(0)
+	Chk("prefix reuse off: reusedtokens 0, a full read, the same logits", String(stzengineneuralgenstart(tP2, 1, 0, 1, 0, 0)) + "," + String(stzengineneuralgenreusedtokens()) + "," + String(stzengineneuralgenlogitshash()), "1,0," + String(xH))
+	stzengineneuralgensetprefixreuse(1)
+
+	# the read prompt kept, on disk
+	tKv = ETemp("small.kv")
+	Chk("genprefixsave(path, 0) = 1: all the cache holds, prefixstatus 0", String(stzengineneuralgenprefixsave(tKv, 0)) + "," + String(stzengineneuralgenprefixstatus()), "1,0")
+	tF = Read(tKv)
+	Chk("the file begins STZKV001 and names nC tokens (u32 at bytes 85 to 88)", Left(tF, 8) + "," + String(Ascii(tF[85]) + 256 * Ascii(tF[86])), "STZKV001," + String(nC))
+	tKv3 = ETemp("small3.kv")
+	nSaved3 = stzengineneuralgenprefixsave(tKv3, 3)
+	tF3 = Read(tKv3)
+	Chk("genprefixsave(path, 3) = 1: a file of 3 tokens", String(nSaved3) + "," + String(Ascii(tF3[85])), "1,3")
+	Remove(tKv3)
+	Chk("slotfree(small) = 1: count 0, the default in place", String(stzengineneuralslotfree("small")) + "," + String(stzengineneuralslotcount()) + "," + Q(stzengineneuralslotinplace()), "1,0," + Q(""))
+	Chk("genprefixload with no model = 0, status 1", String(stzengineneuralgenprefixload(tKv)) + "," + String(stzengineneuralgenprefixstatus()), "0,1")
+	Chk("modelload(smollm) as the default = 1", stzengineneuralmodelload(tM), 1)
+	Chk("genprefixload(path) = the tokens it holds, status 0, gencached the same", String(ENum(stzengineneuralgenprefixload(tKv)) - nC) + "," + String(stzengineneuralgenprefixstatus()) + "," + String(ENum(stzengineneuralgencached()) - nC), "0,0,0")
+	Chk("the prompt after the load reads one token: reusedtokens = cached - 1, the logits of a full read bit for bit", String(stzengineneuralgenstart(tP2, 1, 0, 1, 0, 0)) + "," + String(ENum(stzengineneuralgenreusedtokens()) - nC) + "," + String(stzengineneuralgenlogitshash()), "1,-1," + String(xH))
+	tOtherHex = "0"
+	if tF[9] = "0"
+		tOtherHex = "1"
+	end
+	Chk("a file whose magic is broken: status 2", EPrefixStatus("bad1.kv", EPatch(tF, 1, "X")), 2)
+	Chk("another model's (one hex character changed): status 3", EPrefixStatus("bad2.kv", EPatch(tF, 9, tOtherHex)), 3)
+	Chk("another cache shape (layers 255): status 4", EPrefixStatus("bad3.kv", EPatch(tF, 73, Char(255) + Char(0) + Char(0) + Char(0))), 4)
+	Chk("one byte short: status 5", EPrefixStatus("bad4.kv", Left(tF, Len(tF) - 1)), 5)
+	Chk("one byte long: status 5", EPrefixStatus("bad5.kv", tF + "x"), 5)
+	Chk("n = 0: status 5", EPrefixStatus("bad6.kv", EPatch(tF, 85, Char(0) + Char(0) + Char(0) + Char(0))), 5)
+	Chk("a token id past the vocabulary: status 6", EPrefixStatus("bad7.kv", EPatch(tF, 89, Char(255) + Char(255) + Char(255) + Char(127))), 6)
+	Chk("a NaN among the floats: status 6", EPrefixStatus("bad8.kv", EPatch(tF, Len(tF) - 3, Char(0) + Char(0) + Char(192) + Char(127))), 6)
+	Chk("a file that is not there: status 1", String(stzengineneuralgenprefixload(ETemp("none.kv"))) + "," + String(stzengineneuralgenprefixstatus()), "0,1")
+	Remove(tKv)
+	stzengineneuralmodelfree()
+
+	# the budget
+	nFiles = ENum(stzengineneuralslotstat(5))
+	Chk("slotsetbudget(100000000) = 1: nothing held", stzengineneuralslotsetbudget(100000000), 1)
+	Chk("slotload(tiny, smollm) under it = 0, status 5: refused unread, files read + 0", String(stzengineneuralslotload("tiny", tM)) + "," + String(stzengineneuralslotstatus()) + "," + String(ENum(stzengineneuralslotstat(5)) - nFiles), "0,5,0")
+	Chk("the refused slot is gone: count 0", stzengineneuralslotcount(), 0)
+	stzengineneuralslotsetbudget(0)
+	Chk("slotload(a, smollm) with no budget = 1", stzengineneuralslotload("a", tM), 1)
+	nA = ENum(stzengineneuralslotbytes("a"))
+	nBudget = nA * 3 / 2
+	nEv = ENum(stzengineneuralslotstat(3))
+	nBack = ENum(stzengineneuralslotstat(2))
+	Chk("slotsetbudget(1.5 x a) = 1: a fits", stzengineneuralslotsetbudget(nBudget), 1)
+	Chk("slotload(b, smollm) = 1: room is made by evicting a, the least recently used", String(stzengineneuralslotload("b", tM)) + "," + String(stzengineneuralslotresident("a")) + "," + String(stzengineneuralslotresident("b")), "1,0,1")
+	Chk("evictions + 1; count 2: an evicted slot keeps its name", String(ENum(stzengineneuralslotstat(3)) - nEv) + "," + String(stzengineneuralslotcount()), "1,2")
+	Chk("slotbytes(a) = 0 while evicted; held within the budget", String(stzengineneuralslotbytes("a")) + "," + String(ENum(stzengineneuralslotheldbytes()) <= nBudget), "0,true")
+	Chk("slotselect(a) = 1: read back (+1), b evicted (+1), a in place", String(stzengineneuralslotselect("a")) + "," + String(ENum(stzengineneuralslotstat(2)) - nBack) + "," + String(ENum(stzengineneuralslotstat(3)) - nEv) + "," + stzengineneuralslotinplace() + "," + String(stzengineneuralslotresident("b")), "1,1,2,a,0")
+	Chk("the model read back generates the same greedy text", stzengineneuralgenerate(tP, 8), tA)
+	Chk("slotsetbudget(1000) = 0, status 5: what is in place does not fit, nothing to evict", String(stzengineneuralslotsetbudget(1000)) + "," + String(stzengineneuralslotstatus()), "0,5")
+	stzengineneuralslotsetbudget(0)
+	Chk("slotload(a, smollm) again replaces the slot of that name: count 2, a resident", String(stzengineneuralslotload("a", tM)) + "," + String(stzengineneuralslotcount()) + "," + String(stzengineneuralslotresident("a")), "1,2,1")
+	Chk("slotfree(b), slotfree(a) = 1, 1: count 0", String(stzengineneuralslotfree("b")) + "," + String(stzengineneuralslotfree("a")) + "," + String(stzengineneuralslotcount()), "1,1,0")
+	EClean()
+	Chk("all freed: slotheldbytes() = 0", stzengineneuralslotheldbytes(), 0)
+end
+
+# ---- E5: qwen2.5-coder-0.5b (15) ----------------------------------------------------------------------------------------
+
+func SceneE5
+	tQwen = EModel("qwen2.5-coder-0.5b-instruct-q8_0.gguf")
+	tSmall = EModel("smollm2-135m-instruct-q8_0.gguf")
+	if tQwen = "" or tSmall = ""
+		ENotRun(15, "STZ_NEURAL_MODELS does not name a folder holding qwen2.5-coder-0.5b-instruct-q8_0.gguf and smollm2-135m-instruct-q8_0.gguf")
+		return
+	end
+	EClean()
+	tP = "def add(a, b):" + Lf() + "    return"
+	Chk("modelload(qwen 0.5b) = 1", stzengineneuralmodelload(tQwen), 1)
+	tG = stzengineneuralgenerate(tP, 12)
+	Chk("its greedy text", Len(tG) > 0, true)
+	Chk("draftload(the same file) = 1: a drafter of the same vocabulary", stzengineneuraldraftload(tQwen), 1)
+	nRuns = ERuns()
+	Chk("generatespec(prompt, 12, 4) = the target's greedy text", stzengineneuralgeneratespec(tP, 12, 4), tG)
+	Chk("specstatus 0; runs asked + 2 (the slot's and the drafter's)", String(stzengineneuralspecstatus()) + "," + String(ERuns() - nRuns), "0,2")
+	vSt = stzengineneuralspecstats()
+	Chk("specstats: tokens produced 1 to 12, drafter passes at least 1", String(ENum(vSt[7]) >= 1 and ENum(vSt[7]) <= 12) + "," + String(ENum(vSt[5]) >= 1), "true,true")
+	Chk("specstats: drafts taken <= drafted, target passes <= produced, rounds >= 1", String(ENotAbove(vSt[3], vSt[2])) + "," + String(ENotAbove(vSt[4], vSt[7])) + "," + String(ENum(vSt[1]) >= 1), "true,true,true")
+	Chk("generatespec with k 99 (clamped to 16) = the greedy text", stzengineneuralgeneratespec(tP, 12, 99), tG)
+	Chk("generatespec with k 0 (clamped to 1) = the greedy text", stzengineneuralgeneratespec(tP, 12, 0), tG)
+	Chk("generatelookup(prompt, 12, 4, 3) = the greedy text", stzengineneuralgeneratelookup(tP, 12, 4, 3), tG)
+	stzengineneuralsettermination(1.5, 64, 0, 0)
+	Chk("with a repeat penalty: generatespec = the empty text, specstatus 4", Q(stzengineneuralgeneratespec(tP, 12, 4)) + String(stzengineneuralspecstatus()), Q("") + "4")
+	stzengineneuralcleartermination()
+	Chk("draftload(smollm) = 1: it loads, as a drafter of another vocabulary", stzengineneuraldraftload(tSmall), 1)
+	Chk("generatespec = the empty text, specstatus 3: the vocabularies differ", Q(stzengineneuralgeneratespec(tP, 12, 4)) + String(stzengineneuralspecstatus()), Q("") + "3")
+	Chk("draftfree() = 1; generatespec = the empty text, specstatus 1", String(stzengineneuraldraftfree()) + "," + Q(stzengineneuralgeneratespec(tP, 12, 4)) + String(stzengineneuralspecstatus()), "1," + Q("") + "1")
+	Chk("the target is untouched by its drafters: the same greedy text", stzengineneuralgenerate(tP, 12), tG)
+	EClean()
+end
+
+# ---- E6: LFM3-1.7B (11) -------------------------------------------------------------------------------------------------
+
+func SceneE6
+	tL = EModel("LFM3-1.7B-Q8_0.gguf")
+	tSmall = EModel("smollm2-135m-instruct-q8_0.gguf")
+	if tL = "" or tSmall = ""
+		ENotRun(11, "STZ_NEURAL_MODELS does not name a folder holding LFM3-1.7B-Q8_0.gguf and smollm2-135m-instruct-q8_0.gguf")
+		return
+	end
+	EClean()
+	tP = "The capital of France is"
+	tP2 = "Write the numbers one to five in words: one, two,"
+	Chk("modelload(LFM3) = 1", stzengineneuralmodelload(tL), 1)
+	tG = stzengineneuralgenerate(tP, 8)
+	Chk("its decoder generates a text", Len(tG) > 0, true)
+	Chk("the same greedy text twice", stzengineneuralgenerate(tP, 8), tG)
+	Chk("the stream gives the same text", EStream(tP, 8), tG)
+	Chk("generatelookup = the greedy text: the cache and the convolution state cut back after a refused draft", stzengineneuralgeneratelookup(tP, 8, 4, 3), tG)
+	tG2 = stzengineneuralgenerate(tP2, 12)
+	Chk("lookup on a text that copies itself = the greedy text", stzengineneuralgeneratelookup(tP2, 12, 6, 2), tG2)
+	Chk("genstart(prompt, 1) = 1", stzengineneuralgenstart(tP2, 1, 0, 1, 0, 0), 1)
+	tKv = ETemp("lfm3.kv")
+	Chk("genprefixsave = 0, status 7: a convolution's state is not in the format, no file written", String(stzengineneuralgenprefixsave(tKv, 0)) + "," + String(stzengineneuralgenprefixstatus()) + "," + String(FExists(tKv)), "0,7,false")
+	Write(tKv, "STZKV001")
+	Chk("genprefixload of any file = 0, status 4: refused for LFM3 before the file is read", String(stzengineneuralgenprefixload(tKv)) + "," + String(stzengineneuralgenprefixstatus()), "0,4")
+	Remove(tKv)
+	Chk("draftload(smollm) beside LFM3 = 1", stzengineneuraldraftload(tSmall), 1)
+	Chk("generatespec = the empty text, specstatus 3: another vocabulary", Q(stzengineneuralgeneratespec(tP, 8, 4)) + String(stzengineneuralspecstatus()), Q("") + "3")
+	EClean()
+end
+
+# ---- E7: Nemotron-3.5-Bolt-E4B, arch gemma4 (22) --------------------------------------------------------------------------
+
+func SceneE7
+	if Lower(SysGet("STZ_NEURAL_HEAVY")) != "yes"
+		ENotRun(19, "the 6.2 GB gemma4 model runs only with STZ_NEURAL_HEAVY=yes, and then alone (this machine freezes under memory pressure)")
+		return
+	end
+	tG4 = EModel("Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf")
+	if tG4 = ""
+		ENotRun(19, "STZ_NEURAL_MODELS does not name a folder holding Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf")
+		return
+	end
+	EClean()
+	tP = "The capital of France is"
+	tP2 = "Write the days of the week, starting on Monday: Monday, Tuesday,"
+	Chk("modelload(gemma4) = 1", stzengineneuralmodelload(tG4), 1)
+	tG = stzengineneuralgenerate(tP, 8)
+	Chk("its decoder generates a text", Len(tG) > 0, true)
+	Chk("the same greedy text twice", stzengineneuralgenerate(tP, 8), tG)
+	Chk("the stream gives the same text", EStream(tP, 8), tG)
+	Chk("generatelookup = the greedy text", stzengineneuralgeneratelookup(tP, 8, 4, 3), tG)
+	tG2 = stzengineneuralgenerate(tP2, 12)
+	Chk("lookup on a text that copies itself = the greedy text", stzengineneuralgeneratelookup(tP2, 12, 6, 2), tG2)
+	Chk("genstart(the prompt, 1) = 1", stzengineneuralgenstart(tP2, 1, 0, 1, 0, 0), 1)
+	nC = ENum(stzengineneuralgencached())
+	xH = stzengineneuralgenlogitshash()
+	Chk("the prompt is in the cache", nC > 5, true)
+	Chk("the same prompt again: reusedtokens = cached - 1, the logits bit for bit", String(stzengineneuralgenstart(tP2, 1, 0, 1, 0, 0)) + "," + String(ENum(stzengineneuralgenreusedtokens()) - nC) + "," + String(stzengineneuralgenlogitshash()), "1,-1," + String(xH))
+	tKv = ETemp("gemma4.kv")
+	Chk("genprefixsave = 1, status 0", String(stzengineneuralgenprefixsave(tKv, 0)) + "," + String(stzengineneuralgenprefixstatus()), "1,0")
+	tF = Read(tKv)
+	Chk("the file names nC tokens", Left(tF, 8) + "," + String(Ascii(tF[85]) + 256 * Ascii(tF[86])), "STZKV001," + String(nC))
+	Chk("modelfree, then modelload(gemma4) = 1, the cache empty", String(stzengineneuralmodelfree()) + "," + String(stzengineneuralmodelload(tG4)) + "," + String(stzengineneuralgencached()), "1,1,0")
+	Chk("genprefixload = nC tokens, status 0", String(ENum(stzengineneuralgenprefixload(tKv)) - nC) + "," + String(stzengineneuralgenprefixstatus()), "0,0")
+	Chk("the prompt after the load: reusedtokens = cached - 1, the logits of a full read bit for bit", String(stzengineneuralgenstart(tP2, 1, 0, 1, 0, 0)) + "," + String(ENum(stzengineneuralgenreusedtokens()) - nC) + "," + String(stzengineneuralgenlogitshash()), "1,-1," + String(xH))
+	Chk("its text after the reused prefix is the greedy text of a full read", EStream(tP2, 12), tG2)
+	stzengineneuralgensetprefixreuse(0)
+	Chk("prefix reuse off: reusedtokens 0, the same logits", String(stzengineneuralgenstart(tP2, 1, 0, 1, 0, 0)) + "," + String(stzengineneuralgenreusedtokens()) + "," + String(stzengineneuralgenlogitshash()), "1,0," + String(xH))
+	stzengineneuralgensetprefixreuse(1)
+	Chk("another cache shape (layers 255): status 4", EPrefixStatus("g4bad.kv", EPatch(tF, 73, Char(255) + Char(0) + Char(0) + Char(0))), 4)
+	Chk("one byte short: status 5", EPrefixStatus("g4bad2.kv", Left(tF, Len(tF) - 1)), 5)
+	Remove(tKv)
+	EClean()
+	Chk("all freed: slotheldbytes() = 0", stzengineneuralslotheldbytes(), 0)
+end

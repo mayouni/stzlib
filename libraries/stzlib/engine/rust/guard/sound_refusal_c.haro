@@ -1,0 +1,118 @@
+# sound_refusal_c.haro -- one case of part (c) of the sound guard (sound_guard_c.haro), run as a child process
+#
+# FROZEN with sound_guard_c.haro at its first commit (stzlib-rust batch 7, 2026-12-03). It loads the library
+# STZ_SOUND_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code. Nothing here
+# opens a device or writes a file: the one case that names a path is refused before it is opened.
+#
+#   haro sound_refusal_c.haro <case>
+
+LoadLib(SysGet("STZ_SOUND_DLL"))
+tCase = sysargv[3]
+tOut = ""
+
+# a prepared graph: node 1 an oscillator, node 2 a gain of it, node 3 a timeline; the output is 2
+func GraphC
+	xG = stzenginesoundgraphnew(1, 48000, 64)
+	stzenginesoundgraphaddosc(xG, 0, 440, 1)
+	stzenginesoundgraphaddgain(xG, 1, 1)
+	stzenginesoundgraphaddtimeline(xG)
+	stzenginesoundgraphsetoutput(xG, 2)
+	stzenginesoundgraphprepare(xG)
+	return xG
+end
+
+try
+	xA = 0
+	xG = 0
+	xInf = Pow(10, 400)
+	if tCase = "channelsfraction"
+		xA = stzenginesoundgraphnew(1.5, 48000, 64)
+	elseif tCase = "waveformnegative"
+		xG = stzenginesoundgraphnew(1, 48000, 64)
+		xA = stzenginesoundgraphaddosc(xG, -1, 440, 1)
+	elseif tCase = "sourcetext"
+		xG = stzenginesoundgraphnew(1, 48000, 64)
+		xA = stzenginesoundgraphaddsource(xG, "x", 0)
+	elseif tCase = "pathnumber"
+		xG = GraphC()
+		xA = stzenginesoundgraphtofile(xG, 4, 42, 16)
+	elseif tCase = "capacitynegative"
+		xG = GraphC()
+		xA = stzenginesoundstreamstart(xG, -1)
+	elseif tCase = "counternegative"
+		xA = stzenginesoundgraphcounter(-1)
+	elseif tCase = "missing"
+		xA = stzenginesoundgraphnodecount()
+	elseif tCase = "extra"
+		xG = GraphC()
+		xA = stzenginesoundgraphnodecount(xG, 1)
+	elseif tCase = "rampnan"
+		xG = GraphC()
+		xA = stzenginesoundgraphsetgain(xG, 2, 0, xInf - xInf)
+	elseif tCase = "rampbig"
+		xG = GraphC()
+		xA = stzenginesoundgraphsetgain(xG, 2, 0, Pow(10, 300))
+	elseif tCase = "attacknan"
+		xG = stzenginesoundgraphnew(1, 48000, 64)
+		stzenginesoundgraphaddosc(xG, 0, 440, 1)
+		xA = stzenginesoundgraphaddenvelope(xG, 1, xInf - xInf, 0, 1, 0, 0)
+	elseif tCase = "attackbig"
+		xG = stzenginesoundgraphnew(1, 48000, 64)
+		stzenginesoundgraphaddosc(xG, 0, 440, 1)
+		xA = stzenginesoundgraphaddenvelope(xG, 1, Pow(10, 300), 0, 1, 0, 0)
+	elseif tCase = "framebig"
+		xG = GraphC()
+		xN = stzenginesoundnewsilent(4, 1, 48000)
+		xA = stzenginesoundgraphtimelineplace(xG, 3, xN, Pow(10, 300), 1)
+	elseif tCase = "tagbig"
+		xG = GraphC()
+		xN = stzenginesoundnewsilent(4, 1, 48000)
+		xA = stzenginesoundgraphtimelineplacetagged(xG, 3, xN, 1, 1, 8589934592)
+	elseif tCase = "whichbig"
+		xG = GraphC()
+		xA = stzenginesoundgraphtimelinecounter(xG, 3, 8589934592)
+	elseif tCase = "after"
+		try
+			xA = stzenginesoundgraphnew(1.5, 48000, 64)
+		catch e
+			xA = 0
+		end
+		xG = stzenginesoundgraphnew(1, 48000, 64)
+		stzenginesoundgraphaddosc(xG, 0, 440, 1)
+		xA = stzenginesoundgraphnodecount(xG)
+	elseif tCase = "rampnegative"
+		xG = GraphC()
+		xA = stzenginesoundgraphsetgain(xG, 2, 0, -5)
+	elseif tCase = "freedduringstream"
+		xG = GraphC()
+		xS = stzenginesoundstreamstart(xG, 1024)
+		SysSleep(20)
+		stzenginesoundgraphfree(xG)
+		SysSleep(50)
+		xA = stzenginesoundstreamstop(xS)
+	elseif tCase = "notefreed"
+		xG = GraphC()
+		stzenginesoundgraphsetoutput(xG, 3)
+		xG2 = stzenginesoundgraphnew(1, 48000, 64)
+		nT = stzenginesoundgraphaddtimeline(xG2)
+		stzenginesoundgraphsetoutput(xG2, nT)
+		stzenginesoundgraphprepare(xG2)
+		xN = stzenginesoundnewsilent(1, 1, 48000)
+		stzenginesoundset(xN, 1, 1, 0.5)
+		stzenginesoundgraphtimelineplace(xG2, nT, xN, 1, 1)
+		stzenginesoundfree(xN)
+		xB = stzenginesoundgraphtobuffer(xG2, 4)
+		xA = stzenginesoundget(xB, 1, 1)
+	else
+		Raise("sound_refusal_c: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

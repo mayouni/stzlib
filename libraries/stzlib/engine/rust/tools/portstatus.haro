@@ -1,0 +1,1441 @@
+# portstatus.haro -- where each engine group of the Rust port stands, read from engine/rust and nothing else
+#
+# One block for each row of PORT-MAP.md's domain table (the domains of build.zig and the wasm slice), then a board of
+# one line a row, then the totals. Read only: it runs no command and writes no file; its output is printed.
+#
+#   haro portstatus.haro                           run from engine/rust/tools
+#   STZ_RUST_DIR=<folder> haro portstatus.haro     another copy of engine/rust (a `git archive` of one commit, say)
+#
+# WHAT IT READS
+#   Cargo.toml           the workspace members: a domain's crate is the member folder of its name (stz_x -> x,
+#                        stk_x -> stk_x, the wasm slice -> wasm)
+#   <crate>/seam.decl    the registered names, one line each beginning `stz`; a twin crate (stk_string and three
+#                        others) names the seam.decl it is built from in build.rs's stz_bridgegen::generate("...") call
+#   <crate>/src/**/*.rs  only for the two phrases a placeholder writes: `not ported yet` and `WAITING ON THE RUST`
+#   PORT-MAP.md          the domain rows, and their registered-names column
+#   guard/*.haro         a group's guard: <g>_guard.haro alone; or a master <g>_guard.haro with parts
+#                        <g>_guard_<p>.haro (the ones its `load` lines name, and the ones guard/ holds); or units
+#                        <g>_<u>_guard.haro with no master. Their companions are
+#                        <g>_refusal.haro, <g>_refusal_<p>.haro, <g>_device_<p>.haro and <g>_<u>_refusal.haro. A twin
+#                        stk_x runs x's guard against the second build of the library.
+#   guard/results/*.txt  the runs: <g>[-<key>]-rust[-first|-<label>].txt and <g>[-<key>]-zig-<sha>-releasesafe.txt;
+#                        seam-gate-<g>[-<label>].txt; export-gate-<g>.txt; replay-<g>.txt
+#
+# DEFINITIONS, each one an instrument that can be argued with
+#   assertion count  what the CODE of the file says: a part's count function (Count<P> or Part<P>Count) when it returns
+#                    whole numbers or a sum of the file's own count functions, else `$nExpected = <a sum of whole
+#                    numbers>`; the header's "ASSERTION COUNT: n" is read as well, and a difference is printed as a note
+#   revision         the largest "# REVISION n" line of the file; 1 when it states none
+#   frozen in        the "(stzlib-rust ...)" words on the first line of the file that says it is frozen
+#   frozen at        the commit a run's own header names ("frozen at <sha>"), where it names one
+#   a run's key      the words between the group and `rust` or `zig` in its name: "" for a whole guard, "ab" for parts
+#                    (a) and (b), "a-cpu" for part (a)'s CPU scenes, "t1" for unit T1. A key holding r<n> (r1, r2) is a
+#                    run under an EARLIER revision, kept and not read; a name holding `evidence` is evidence, not a run
+#   the Rust run of a key   <key>-rust, else <key>-rust-first, else every <key>-rust-<label> except the superseded ones
+#                    named in $mSuperseded below (each with its reason). Several labelled runs of one key are repeats:
+#                    the key is green only if each of them is
+#   the Zig run of a key    <key>-zig-<sha>-releasesafe; a longer name is a supplementary run, counted and not read
+#   a family         the keys sharing their first word ("a-cpu" and "a-device" are family "a"): they are complements,
+#                    and together give one verdict -- green when none failed and their passed add up to the guard's
+#                    count, so the CPU run's 71 not-run assertions are the device run's 71 passed
+#   the parts a family covers   for units, the unit of its key; for a master, every part its run does not print as
+#                    having no scene ("-- Part C (...): no scenes yet --", "-- part (c): ... no scene written yet --");
+#                    for a single guard, the guard. A part two families cover takes the one with the larger count:
+#                    a guard grows, so the larger count is the later run
+#   a part is        green (its family all passed, on as many assertions as the parts it covers count now), stale (all
+#                    passed, on another count: the run is of an earlier state of the guard), red (a failure), stopped
+#                    (a run with no summary line: the host process ended), incomplete (assertions not run that no
+#                    other key of the family ran), written not run (a count above 0 and no run covers it), an empty
+#                    frame (a count of 0), or absent (the master loads the part's file and guard/ has no such file:
+#                    the master cannot run as the folder stands)
+#
+# THE STATUS WORD of a row
+#   GREEN    every part of the guard green, and every seam gate of the group PASS
+#   PARTIAL  a Rust run covers a part, and the group is short of GREEN; the reason is printed beside the word
+#   WRITTEN  a part with a count above 0, and no Rust run covers any part -- with a crate or without one
+#   STUB     a crate, and no part with a count above 0 (no guard file, or empty frames only)
+#   MISSING  no crate in the workspace, and no part with a count above 0
+#   The wasm slice registers no names, so it has no host guard: its gate is the export gate (tools/wasm_exports.haro).
+#   It is GREEN on a PASS with no placeholder phrase in its sources, PARTIAL on a PASS with one, STUB with no gate.
+#
+# NOTES it prints, each a place where two readings of one fact disagree: PORT-MAP's names against the seam.decl; a
+# seam gate's name count (the Zig library's, on a FAIL) against the seam.decl; a run's assertion count against the
+# counts of the parts it covers, as the files say them now; a file's header count against its code's.
+
+$tQ = Char(34)
+$tRoot = SysGet("STZ_RUST_DIR")
+if $tRoot = ""
+	$tRoot = CurrentDir() + "/.."
+end
+if not FExists($tRoot + "/PORT-MAP.md") or not FExists($tRoot + "/Cargo.toml")
+	? "portstatus: no PORT-MAP.md and Cargo.toml in " + $tRoot + " -- run it from engine/rust/tools, or set STZ_RUST_DIR"
+	Shutdown(2)
+end
+$tGuard = $tRoot + "/guard"
+$tRes = $tGuard + "/results"
+
+# runs that a later run of the same key replaced, each with its reason; a superseded run is counted and not read
+$mSuperseded = [
+	"histogram-rust-u2b": "U2b's run, before perf moved with histogram (b22575175); histogram-rust-with-perf is the run after it (5b4c7485e)"
+]
+
+# the rungs before batch 1 named their files by the rung: U1 and U2 were the numtheory group (U1-NUMTHEORY.md,
+# U2-BRIDGEGEN.md); a result named for neither a group nor a rung is attributed by its first line, "<g> guard -- library:"
+$mRungGroup = ["u1": "numtheory", "u2": "numtheory"]
+
+# ---- text helpers ----
+
+func Strip(tLine)
+	nN = Len(tLine)
+	if nN > 0
+		if tLine[nN] = Char(13)
+			return Left(tLine, nN - 1)
+		end
+	end
+	return tLine
+end
+
+func LinesOf(tPath)
+	vL = Str2List(Read(tPath))
+	for i = 1 to Len(vL)
+		vL[i] = Strip(vL[i])
+	end
+	return vL
+end
+
+func IsBlank(tC)
+	return tC = " " or tC = Char(9) or tC = Char(13)
+end
+
+# Trim strips blanks alone; a guard's lines are indented with tabs
+func TrimAll(tText)
+	nA = 1
+	nB = Len(tText)
+	while nA <= nB
+		if not IsBlank(tText[nA])
+			exit
+		end
+		nA += 1
+	end
+	while nB >= nA
+		if not IsBlank(tText[nB])
+			exit
+		end
+		nB -= 1
+	end
+	if nB < nA
+		return ""
+	end
+	return SubStr(tText, nA, nB - nA + 1)
+end
+
+func Starts(tText, tHead)
+	if Len(tText) < Len(tHead)
+		return false
+	end
+	return Left(tText, Len(tHead)) = tHead
+end
+
+func Ends(tText, tTail)
+	if Len(tText) < Len(tTail)
+		return false
+	end
+	return Right(tText, Len(tTail)) = tTail
+end
+
+func Has(tText, tPart)
+	return SubStr(tText, tPart) > 0
+end
+
+func SplitOn(tText, tSep)
+	vOut = []
+	tCur = ""
+	for i = 1 to Len(tText)
+		if tText[i] = tSep
+			vOut + tCur
+			tCur = ""
+		else
+			tCur += tText[i]
+		end
+	end
+	vOut + tCur
+	return vOut
+end
+
+func JoinWords(vWords, nFrom, nTo, tSep)
+	tOut = ""
+	for i = nFrom to nTo
+		if i > nFrom
+			tOut += tSep
+		end
+		tOut += vWords[i]
+	end
+	return tOut
+end
+
+func IsDigits(tText)
+	if Len(tText) = 0
+		return false
+	end
+	for i = 1 to Len(tText)
+		if SubStr("0123456789", tText[i]) = 0
+			return false
+		end
+	end
+	return true
+end
+
+# the whole number that begins at the first digit at or after nFrom; -1 when there is none
+func NumberAt(tText, nFrom)
+	tD = ""
+	for i = nFrom to Len(tText)
+		if SubStr("0123456789", tText[i]) > 0
+			tD += tText[i]
+		elseif tD != ""
+			exit
+		end
+	end
+	if tD = ""
+		return -1
+	end
+	return Number(tD)
+end
+
+# the run of lowercase hexadecimal digits right after tWord in tLine, if it is a commit's (7 digits or more)
+func HexAfter(tLine, tWord)
+	nAt = SubStr(tLine, tWord)
+	if nAt = 0
+		return ""
+	end
+	tH = ""
+	for i = nAt + Len(tWord) to Len(tLine)
+		if SubStr("0123456789abcdef", tLine[i]) = 0
+			exit
+		end
+		tH += tLine[i]
+	end
+	if Len(tH) < 7
+		return ""
+	end
+	return tH
+end
+
+# the text before the first tStop, or all of it
+func Upto(tText, tStop)
+	nAt = SubStr(tText, tStop)
+	if nAt = 0
+		return tText
+	end
+	return Left(tText, nAt - 1)
+end
+
+func Pad(tText, nWidth)
+	tOut = tText
+	while Len(tOut) < nWidth
+		tOut += " "
+	end
+	return tOut
+end
+
+func CountText(nN, tOne, tMany)
+	if nN = 1
+		return "1 " + tOne
+	end
+	return String(nN) + " " + tMany
+end
+
+# ---- the workspace, the map, the folders ----
+
+$vMembers = []
+vCargo = LinesOf($tRoot + "/Cargo.toml")
+for i = 1 to Len(vCargo)
+	if Starts(TrimAll(vCargo[i]), "members")
+		vQ = SplitOn(vCargo[i], $tQ)
+		bName = false
+		for k = 1 to Len(vQ)
+			if bName
+				$vMembers + vQ[k]
+			end
+			bName = not bName
+		end
+		exit
+	end
+end
+
+func IsMember(tName)
+	for i = 1 to Len($vMembers)
+		if $vMembers[i] = tName
+			return true
+		end
+	end
+	return false
+end
+
+# each row: [domain, group, names in PORT-MAP's column]
+$vRows = []
+vMap = LinesOf($tRoot + "/PORT-MAP.md")
+for i = 1 to Len(vMap)
+	if Starts(vMap[i], "| stz_") or Starts(vMap[i], "| stk_")
+		vF = SplitOn(vMap[i], "|")
+		tDom = TrimAll(vF[2])
+		tGrp = Upto(tDom, " ")
+		if Starts(tGrp, "stz_")
+			tGrp = SubStr(tGrp, 5)
+		end
+		$vRows + [tDom, tGrp, TrimAll(vF[6])]
+	end
+end
+
+$vGuardFiles = []
+vD = Dir($tGuard)
+for i = 1 to Len(vD)
+	if vD[i][2] != 1 and Ends(vD[i][1], ".haro")
+		$vGuardFiles + vD[i][1]
+	end
+end
+
+func HasGuardFile(tName)
+	for i = 1 to Len($vGuardFiles)
+		if $vGuardFiles[i] = tName
+			return true
+		end
+	end
+	return false
+end
+
+# ---- the results: each file attributed to a group and read for what it is ----
+
+func LongestGroup(tText)
+	tBest = ""
+	for i = 1 to Len($vMembers)
+		tM = $vMembers[i]
+		if tText = tM or Starts(tText, tM + "-")
+			if Len(tM) > Len(tBest)
+				tBest = tM
+			end
+		end
+	end
+	return tBest
+end
+
+# a result named for no group: its first line "<g> guard -- library: ..." names it
+func GroupByFirstLine(tStem)
+	vL = LinesOf($tRes + "/" + tStem + ".txt")
+	if Len(vL) = 0
+		return ""
+	end
+	nAt = SubStr(vL[1], " guard -- library:")
+	if nAt = 0
+		return ""
+	end
+	tG = Lower(Upto(Left(vL[1], nAt - 1), " "))
+	if IsMember(tG)
+		return tG
+	end
+	return ""
+end
+
+func IsRevisionWord(tWord)
+	if Len(tWord) < 2
+		return false
+	end
+	return tWord[1] = "r" and IsDigits(SubStr(tWord, 2))
+end
+
+# [group, stem, what, key, family, label, sha]; what is one of rust, rustfirst, rustlab, zig, zigmore, seam, export,
+# replay, evidence, earlier, superseded, other
+func Classify(tStem)
+	if Starts(tStem, "seam-gate-")
+		tRest = SubStr(tStem, 11)
+		tG = LongestGroup(tRest)
+		tLab = ""
+		if tG = ""
+			tG = $mRungGroup[tRest] else ""
+			tLab = tRest
+		elseif Len(tRest) > Len(tG)
+			tLab = SubStr(tRest, Len(tG) + 2)
+		end
+		return [tG, tStem, "seam", "", "", tLab, ""]
+	end
+	if Starts(tStem, "export-gate-")
+		return [LongestGroup(SubStr(tStem, 13)), tStem, "export", "", "", "", ""]
+	end
+	if Starts(tStem, "replay-")
+		return [LongestGroup(SubStr(tStem, 8)), tStem, "replay", "", "", "", ""]
+	end
+	tG = LongestGroup(tStem)
+	tRest = ""
+	if tG != ""
+		if Len(tStem) > Len(tG)
+			tRest = SubStr(tStem, Len(tG) + 2)
+		end
+	else
+		tG = GroupByFirstLine(tStem)
+		tRest = tStem
+	end
+	if tG = ""
+		return ["", tStem, "other", "", "", "", ""]
+	end
+	vW = SplitOn(tRest, "-")
+	for i = 1 to Len(vW)
+		if vW[i] = "evidence"
+			return [tG, tStem, "evidence", "", "", "", ""]
+		end
+	end
+	if HasKey($mSuperseded, tStem)
+		return [tG, tStem, "superseded", "", "", "", ""]
+	end
+	nRole = 0
+	for i = 1 to Len(vW)
+		if vW[i] = "rust" or vW[i] = "zig"
+			nRole = i
+			exit
+		end
+	end
+	if nRole = 0
+		return [tG, tStem, "other", "", "", "", ""]
+	end
+	for i = 1 to nRole - 1
+		if IsRevisionWord(vW[i])
+			return [tG, tStem, "earlier", "", "", "", ""]
+		end
+	end
+	tKey = JoinWords(vW, 1, nRole - 1, "-")
+	tFam = ""
+	if nRole > 1
+		tFam = vW[1]
+	end
+	nTail = Len(vW) - nRole
+	if vW[nRole] = "rust"
+		if nTail = 0
+			return [tG, tStem, "rust", tKey, tFam, "", ""]
+		end
+		if nTail = 1 and vW[nRole + 1] = "first"
+			return [tG, tStem, "rustfirst", tKey, tFam, "first", ""]
+		end
+		return [tG, tStem, "rustlab", tKey, tFam, JoinWords(vW, nRole + 1, Len(vW), "-"), ""]
+	end
+	if nTail = 2
+		if vW[nRole + 2] = "releasesafe"
+			return [tG, tStem, "zig", tKey, tFam, "", vW[nRole + 1]]
+		end
+	end
+	return [tG, tStem, "zigmore", tKey, tFam, "", ""]
+end
+
+$vRes = []
+vD = Dir($tRes)
+for i = 1 to Len(vD)
+	# port-status.txt is this tool's own output, not a run
+	if vD[i][2] != 1 and Ends(vD[i][1], ".txt") and vD[i][1] != "port-status.txt"
+		tName = vD[i][1]
+		$vRes + Classify(Left(tName, Len(tName) - 4))
+	end
+end
+
+# a run's figures: [bSummary, nPassed, nFailed, nNotRun, nOf, tSummary, tEmptyParts, tFrozenAt]; tEmptyParts is
+# ",c,d,e," -- the parts the run printed as having no scene
+func RunInfo(tStem)
+	vL = LinesOf($tRes + "/" + tStem + ".txt")
+	tSum = ""
+	tEmpty = ","
+	tAt = ""
+	bHead = true
+	for i = 1 to Len(vL)
+		tL = vL[i]
+		if bHead
+			if Has(tL, " guard -- library:")
+				bHead = false
+			elseif tAt = ""
+				tAt = HexAfter(tL, "frozen at ")
+			end
+		end
+		if Has(tL, " guard: ") and Has(tL, " passed, ") and Has(tL, " not run, of ")
+			tSum = TrimAll(tL)
+		end
+		if Has(tL, "no scene")
+			if Starts(tL, "-- Part ")
+				tEmpty += Lower(Upto(SubStr(tL, 9), " ")) + ","
+			elseif Starts(tL, "-- part (")
+				tEmpty += Lower(Upto(SubStr(tL, 10), ")")) + ","
+			end
+		end
+	end
+	if tSum = ""
+		return [false, 0, 0, 0, 0, "", tEmpty, tAt]
+	end
+	tTail = SubStr(tSum, SubStr(tSum, " guard: ") + 8)
+	nP = NumberAt(tTail, 1)
+	nF = NumberAt(tTail, SubStr(tTail, " passed, ") + 9)
+	nR = NumberAt(tTail, SubStr(tTail, " failed, ") + 9)
+	nOf = NumberAt(tTail, SubStr(tTail, " not run, of ") + 13)
+	return [true, nP, nF, nR, nOf, tSum, tEmpty, tAt]
+end
+
+# the last line of a gate's file that begins with tHead ("seam gate:", "export gate:"), or ""
+func GateLine(tStem, tHead)
+	vL = LinesOf($tRes + "/" + tStem + ".txt")
+	tLast = ""
+	for i = 1 to Len(vL)
+		if Starts(vL[i], tHead)
+			tLast = vL[i]
+		end
+	end
+	return tLast
+end
+
+# a replay's verdict, from its line "calls with no dead handle (a real comparison): N; same S, different D"
+func ReplayLine(tStem)
+	vL = LinesOf($tRes + "/" + tStem + ".txt")
+	for i = 1 to Len(vL)
+		nAt = SubStr(vL[i], "calls with no dead handle (a real comparison): ")
+		if nAt > 0
+			tRest = SubStr(vL[i], nAt + 47)
+			nN = NumberAt(tRest, 1)
+			nDiff = NumberAt(tRest, SubStr(tRest, "different ") + 10)
+			tVerdict = "the same"
+			if nN = 0
+				tVerdict = "no call recorded"
+			elseif nDiff > 0
+				tVerdict = "DIFFERS"
+			end
+			return tVerdict + " -- " + String(nN) + " calls with no dead handle, " + String(nDiff) + " different"
+		end
+	end
+	return "no verdict line"
+end
+
+# ---- a crate: its names, its placeholders ----
+
+# [names, where they are declared]
+func NamesOf(tGroup)
+	tDecl = "seam.decl"
+	tBuild = $tRoot + "/" + tGroup + "/build.rs"
+	if FExists(tBuild)
+		tB = Read(tBuild)
+		nG = SubStr(tB, "generate(" + $tQ)
+		if nG > 0
+			tAfter = SubStr(tB, nG + 10)
+			tDecl = Left(tAfter, SubStr(tAfter, $tQ) - 1)
+		end
+	end
+	tPath = $tRoot + "/" + tGroup + "/" + tDecl
+	tShown = tGroup + "/" + tDecl
+	if Starts(tDecl, "../")
+		tShown = SubStr(tDecl, 4)
+	end
+	if not FExists(tPath)
+		return [0, "no seam.decl"]
+	end
+	vL = LinesOf(tPath)
+	nN = 0
+	for i = 1 to Len(vL)
+		if Starts(vL[i], "stz")
+			nN += 1
+		end
+	end
+	return [nN, tShown]
+end
+
+# how many .rs files under the folder hold a placeholder's phrase
+func StubFiles(tDir)
+	nN = 0
+	vD = Dir(tDir)
+	for i = 1 to Len(vD)
+		tName = vD[i][1]
+		if vD[i][2] = 1
+			nN += StubFiles(tDir + "/" + tName)
+		elseif Ends(tName, ".rs")
+			tBody = Read(tDir + "/" + tName)
+			if Has(tBody, "not ported yet") or Has(tBody, "WAITING ON THE RUST")
+				nN += 1
+			end
+		end
+	end
+	return nN
+end
+
+# ---- a guard: its files, its counts ----
+
+# a sum of whole numbers and of the file's own count functions: "47 + 11 + 16", "PartH1Count() + PartH2Count()";
+# -1 when a term is neither
+func SumOf(tExpr, vL, nDepth)
+	vT = SplitOn(tExpr, "+")
+	nSum = 0
+	for i = 1 to Len(vT)
+		tT = TrimAll(vT[i])
+		if IsDigits(tT)
+			nSum += Number(tT)
+		elseif Ends(tT, "()") and nDepth < 3
+			nV = FuncReturn(Left(tT, Len(tT) - 2), vL, nDepth + 1)
+			if nV < 0
+				return -1
+			end
+			nSum += nV
+		else
+			return -1
+		end
+	end
+	return nSum
+end
+
+# what a function of the file returns, read by SumOf from its first `return` line; -1 when not found
+func FuncReturn(tName, vL, nDepth)
+	tHead = "func " + Lower(tName)
+	for i = 1 to Len(vL)
+		tL = Lower(TrimAll(vL[i]))
+		if tL = tHead or Starts(tL, tHead + "(") or Starts(tL, tHead + " ")
+			for k = i + 1 to Len(vL)
+				tR = TrimAll(vL[k])
+				if Starts(Lower(tR), "return ")
+					return SumOf(SubStr(tR, 8), vL, nDepth)
+				end
+				if Lower(tR) = "end"
+					return -1
+				end
+			end
+			return -1
+		end
+	end
+	return -1
+end
+
+func CodeCount(vL, tCode)
+	if tCode != ""
+		nV = FuncReturn("Count" + tCode, vL, 0)
+		if nV < 0
+			nV = FuncReturn("Part" + tCode + "Count", vL, 0)
+		end
+		if nV >= 0
+			return nV
+		end
+	end
+	for i = 1 to Len(vL)
+		tL = TrimAll(vL[i])
+		if Starts(Lower(tL), "$nexpected")
+			nEq = SubStr(tL, "=")
+			if nEq > 0
+				return SumOf(SubStr(tL, nEq + 1), vL, 0)
+			end
+		end
+	end
+	return -1
+end
+
+func HeaderCount(vL)
+	for i = 1 to Len(vL)
+		nAt = SubStr(vL[i], "ASSERTION COUNT: ")
+		if nAt > 0
+			tAfter = SubStr(vL[i], nAt + 17)
+			if Len(tAfter) > 0
+				if SubStr("0123456789", tAfter[1]) > 0
+					return NumberAt(tAfter, 1)
+				end
+			end
+			return -1
+		end
+	end
+	return -1
+end
+
+func RevisionOf(vL)
+	nRev = 1
+	for i = 1 to Len(vL)
+		if Starts(vL[i], "# REVISION ")
+			nN = NumberAt(vL[i], 12)
+			if nN > nRev
+				nRev = nN
+			end
+		end
+	end
+	return nRev
+end
+
+# the line that says the file is frozen at its FIRST commit, else the first line that says it is frozen
+func FrozenIn(vL)
+	tAny = ""
+	for i = 1 to Len(vL)
+		if Has(Lower(vL[i]), "frozen") and Has(vL[i], "(stzlib-rust")
+			tAfter = SubStr(vL[i], SubStr(vL[i], "(stzlib-rust") + 1)
+			tLabel = Upto(Upto(tAfter, ","), ")")
+			if Has(vL[i], "first commit")
+				return tLabel
+			end
+			if tAny = ""
+				tAny = tLabel
+			end
+		end
+	end
+	return tAny
+end
+
+# [kind, master file, parts]; kind is single, parts, units or none; a part is
+# [code, file, companions, code count, header count, revision, frozen in]
+func GuardOf(tBase)
+	tMaster = tBase + "_guard.haro"
+	tLett = tBase + "_guard_"
+	vCodes = []
+	tKind = "none"
+	# the parts a master loads, whether guard/ holds their files or not, then the part files guard/ holds
+	if HasGuardFile(tMaster)
+		vML = LinesOf($tGuard + "/" + tMaster)
+		for i = 1 to Len(vML)
+			tL = TrimAll(vML[i])
+			if Starts(tL, "load " + $tQ + tLett)
+				tF = Upto(SubStr(tL, 7), $tQ)
+				if Ends(tF, ".haro")
+					tC = SubStr(tF, Len(tLett) + 1, Len(tF) - Len(tLett) - 5)
+					if not HasWord(vCodes, tC)
+						vCodes + tC
+					end
+				end
+			end
+		end
+	end
+	for i = 1 to Len($vGuardFiles)
+		tF = $vGuardFiles[i]
+		if Starts(tF, tLett) and Ends(tF, ".haro")
+			tC = SubStr(tF, Len(tLett) + 1, Len(tF) - Len(tLett) - 5)
+			if not HasWord(vCodes, tC)
+				vCodes + tC
+			end
+		end
+	end
+	if Len(vCodes) > 0
+		tKind = "parts"
+	else
+		for i = 1 to Len($vGuardFiles)
+			tF = $vGuardFiles[i]
+			if Starts(tF, tBase + "_") and Ends(tF, "_guard.haro") and tF != tMaster
+				tMid = SubStr(tF, Len(tBase) + 2, Len(tF) - Len(tBase) - 12)
+				if tMid != "" and not Has(tMid, "_")
+					vCodes + tMid
+				end
+			end
+		end
+		if Len(vCodes) > 0
+			tKind = "units"
+		elseif HasGuardFile(tMaster)
+			tKind = "single"
+			vCodes + ""
+		end
+	end
+	vCodes = Sort(vCodes)
+	vParts = []
+	for i = 1 to Len(vCodes)
+		tC = vCodes[i]
+		if tKind = "parts"
+			tFile = tLett + tC + ".haro"
+			vWith = [tBase + "_refusal_" + tC + ".haro", tBase + "_device_" + tC + ".haro"]
+		elseif tKind = "units"
+			tFile = tBase + "_" + tC + "_guard.haro"
+			vWith = [tBase + "_" + tC + "_refusal.haro"]
+		else
+			tFile = tMaster
+			vWith = [tBase + "_refusal.haro"]
+		end
+		tWith = ""
+		for k = 1 to Len(vWith)
+			if HasGuardFile(vWith[k])
+				tWith += " + " + vWith[k]
+			end
+		end
+		if HasGuardFile(tFile)
+			vL = LinesOf($tGuard + "/" + tFile)
+			vParts + [tC, tFile, tWith, CodeCount(vL, tC), HeaderCount(vL), RevisionOf(vL), FrozenIn(vL)]
+		else
+			# the master loads it and guard/ has no such file: count -2
+			vParts + [tC, tFile, tWith, -2, -1, 1, ""]
+		end
+	end
+	return [tKind, tMaster, vParts]
+end
+
+# ---- the families of a group's Rust runs ----
+
+func HasWord(vWords, tWord)
+	for i = 1 to Len(vWords)
+		if vWords[i] = tWord
+			return true
+		end
+	end
+	return false
+end
+
+# each family: [family, keys, stems, passed, failed, not run, of, stopped, empty parts, frozen at, verdict]
+func FamiliesOf(tGroup)
+	vKeys = []
+	for i = 1 to Len($vRes)
+		vR = $vRes[i]
+		if vR[1] = tGroup and (vR[3] = "rust" or vR[3] = "rustfirst" or vR[3] = "rustlab")
+			if not HasWord(vKeys, vR[4])
+				vKeys + vR[4]
+			end
+		end
+	end
+	vKeys = Sort(vKeys)
+	vFams = []
+	vFamNames = []
+	for i = 1 to Len(vKeys)
+		tKey = vKeys[i]
+		# the runs of this key: the plain one, else the first, else every labelled one
+		tWhat = "rustlab"
+		for k = 1 to Len($vRes)
+			vR = $vRes[k]
+			if vR[1] = tGroup and vR[4] = tKey
+				if vR[3] = "rust"
+					tWhat = "rust"
+				elseif vR[3] = "rustfirst" and tWhat = "rustlab"
+					tWhat = "rustfirst"
+				end
+			end
+		end
+		nP = -1
+		nF = 0
+		nR = 0
+		nOf = 0
+		bStop = false
+		tEmpty = ""
+		tAt = ""
+		tStems = ""
+		tFam = ""
+		for k = 1 to Len($vRes)
+			vR = $vRes[k]
+			if vR[1] = tGroup and vR[4] = tKey and vR[3] = tWhat
+				tFam = vR[5]
+				vI = RunInfo(vR[2])
+				if tStems != ""
+					tStems += ", "
+				end
+				tStems += vR[2]
+				if not vI[1]
+					bStop = true
+				else
+					if nP < 0 or vI[2] < nP
+						nP = vI[2]
+					end
+					if vI[3] > nF
+						nF = vI[3]
+					end
+					nR = vI[4]
+					if vI[5] > nOf
+						nOf = vI[5]
+					end
+				end
+				if tEmpty = ""
+					tEmpty = vI[7]
+				end
+				if tAt = ""
+					tAt = vI[8]
+				end
+			end
+		end
+		if nP < 0
+			nP = 0
+		end
+		# join the key to its family
+		nAt = 0
+		for k = 1 to Len(vFamNames)
+			if vFamNames[k] = tFam
+				nAt = k
+			end
+		end
+		if nAt = 0
+			vFams + [tFam, tKey, tStems, nP, nF, nR, nOf, bStop, tEmpty, tAt, ""]
+			vFamNames + tFam
+		else
+			vX = vFams[nAt]
+			vX[2] = vX[2] + "+" + tKey
+			vX[3] = vX[3] + ", " + tStems
+			vX[4] = vX[4] + nP
+			vX[5] = vX[5] + nF
+			vX[6] = vX[6] + nR
+			if nOf > vX[7]
+				vX[7] = nOf
+			end
+			vX[8] = vX[8] or bStop
+			if vX[10] = ""
+				vX[10] = tAt
+			end
+			vFams[nAt] = vX
+		end
+	end
+	for i = 1 to Len(vFams)
+		vX = vFams[i]
+		if vX[8]
+			vX[11] = "stopped"
+		elseif vX[5] > 0
+			vX[11] = "red"
+		elseif vX[4] = vX[7] and vX[7] > 0
+			vX[11] = "green"
+		else
+			vX[11] = "incomplete"
+		end
+		vFams[i] = vX
+	end
+	return vFams
+end
+
+# the family that covers a part (by the rules in the header), or 0
+func CoverOf(tKind, tCode, vFams)
+	nBest = 0
+	for i = 1 to Len(vFams)
+		bCovers = false
+		if tKind = "single"
+			bCovers = true
+		elseif tKind = "units"
+			bCovers = vFams[i][1] = tCode
+		elseif tKind = "parts"
+			bCovers = not Has(vFams[i][9], "," + tCode + ",")
+		end
+		if bCovers
+			if nBest = 0
+				nBest = i
+			elseif vFams[i][7] > vFams[nBest][7]
+				nBest = i
+			end
+		end
+	end
+	return nBest
+end
+
+func SummaryOf(tStem)
+	vI = RunInfo(tStem)
+	if not vI[1]
+		return "no summary line: the run stopped"
+	end
+	return vI[6]
+end
+
+# ---- the rows ----
+
+$vWords = ["GREEN", "PARTIAL", "WRITTEN", "STUB", "MISSING"]
+$vWordCount = [0, 0, 0, 0, 0]
+
+func CountWord(tWord)
+	for i = 1 to Len($vWords)
+		if $vWords[i] = tWord
+			$vWordCount[i] = $vWordCount[i] + 1
+		end
+	end
+end
+$vBoard = []
+nNamesAll = 0
+nNamesGreen = 0
+nPartsAll = 0
+nPartsGreen = 0
+nPartsRed = 0
+nPartsStopped = 0
+nPartsIncomplete = 0
+nPartsStale = 0
+nPartsAbsent = 0
+nPartsWritten = 0
+nPartsEmpty = 0
+nDeclared = 0
+nRustPassed = 0
+nGatePass = 0
+nGateFail = 0
+vNoGate = []
+nReplays = 0
+vReplayDiff = []
+nNotes = 0
+vNoteRows = []
+
+? "port status of the Rust engine -- read from " + "engine/rust" + ": Cargo.toml (" + String(Len($vMembers)) + " members), PORT-MAP.md (" + String(Len($vRows)) + " rows), guard/ (" + String(Len($vGuardFiles)) + " .haro files), guard/results/ (" + String(Len($vRes)) + " .txt files)"
+? "the words: GREEN every part green and every seam gate PASS; PARTIAL some of it; WRITTEN guard written, no Rust run; STUB a crate and no guard; MISSING no crate and no guard"
+
+for r = 1 to Len($vRows)
+	tDom = $vRows[r][1]
+	tGrp = $vRows[r][2]
+	tMapNames = $vRows[r][3]
+	tBase = tGrp
+	if Starts(tGrp, "stk_")
+		tBase = SubStr(tGrp, 5)
+	end
+	vNotes = []
+	? ""
+	bCrate = IsMember(tGrp) and FExists($tRoot + "/" + tGrp + "/Cargo.toml")
+	nMapNames = NumberAt(tMapNames, 1)
+	if nMapNames < 0
+		nMapNames = 0
+	end
+	vNm = [0, "no crate"]
+	nStubs = 0
+	if bCrate
+		vNm = NamesOf(tGrp)
+		if nMapNames != vNm[1]
+			vNotes + ("PORT-MAP says " + String(nMapNames) + " names, " + vNm[2] + " declares " + String(vNm[1]))
+		end
+		nStubs = StubFiles($tRoot + "/" + tGrp + "/src")
+	end
+	nNames = vNm[1]
+	nNamesAll += nNames
+
+	vG = GuardOf(tBase)
+	tKind = vG[1]
+	vParts = vG[3]
+	vFams = FamiliesOf(tGrp)
+
+	# the gates
+	tGate = ""
+	nPass = 0
+	nFail = 0
+	tGateWord = "-"
+	for i = 1 to Len($vRes)
+		vR = $vRes[i]
+		if vR[1] = tGrp and (vR[3] = "seam" or vR[3] = "export")
+			tHead = "seam gate:"
+			if vR[3] = "export"
+				tHead = "export gate:"
+			end
+			tLine = GateLine(vR[2], tHead)
+			if tLine = ""
+				tLine = "(no verdict line)"
+			end
+			if tGate != ""
+				tGate += " | "
+			end
+			tGate += vR[2] + ": " + tLine
+			if Has(tLine, "gate: PASS")
+				nPass += 1
+				if vR[3] = "seam"
+					nGateNames = NumberAt(tLine, SubStr(tLine, "PASS") + 4)
+					if nGateNames != nNames
+						vNotes + ("the seam gate " + vR[2] + " passed on " + String(nGateNames) + " names, the seam.decl declares " + String(nNames))
+					end
+				end
+			else
+				nFail += 1
+				# a failing gate still says how many names the Zig library registers
+				nZigAt = SubStr(tLine, "(Zig ")
+				if vR[3] = "seam" and nZigAt > 0
+					nGateNames = NumberAt(tLine, nZigAt + 5)
+					if nGateNames != nNames
+						vNotes + ("the seam gate " + vR[2] + " read " + String(nGateNames) + " names in the Zig library, the seam.decl declares " + String(nNames))
+					end
+				end
+			end
+		end
+	end
+	if nPass + nFail > 0
+		tGateWord = "PASS"
+		if nFail > 0
+			tGateWord = "FAIL"
+		end
+	end
+	nGatePass += nPass
+	nGateFail += nFail
+
+	# a family's count against the counts of the parts it covers, as the files say them now: a family whose run counts
+	# other than its parts do now ran an earlier state of the guard, and an all-passed run of it is STALE, not green
+	nPassedHere = 0
+	nOfHere = 0
+	for i = 1 to Len(vFams)
+		vX = vFams[i]
+		nSum = 0
+		bAny = false
+		for k = 1 to Len(vParts)
+			if CoverOf(tKind, vParts[k][1], vFams) = i
+				bAny = true
+				if vParts[k][4] > 0
+					nSum += vParts[k][4]
+				end
+			end
+		end
+		if bAny
+			nPassedHere += vX[4]
+			nOfHere += vX[7]
+			if nSum != vX[7] and vX[7] > 0
+				vNotes + ("run " + vX[3] + " counts " + String(vX[7]) + " assertions; the parts it covers count " + String(nSum) + " now")
+				if vX[11] = "green"
+					vX[11] = "stale"
+					vFams[i] = vX
+				end
+			end
+		end
+	end
+	nRustPassed += nPassedHere
+
+	# the parts
+	tMasterFrozen = ""
+	if tKind = "parts" and HasGuardFile(vG[2])
+		tMasterFrozen = FrozenIn(LinesOf($tGuard + "/" + vG[2]))
+	end
+	nG = 0
+	nStale = 0
+	vStaleCodes = []
+	nAbsent = 0
+	vAbsentCodes = []
+	nRed = 0
+	nStop = 0
+	nInc = 0
+	nWrit = 0
+	nEmpty = 0
+	nWithCount = 0
+	tPartLines = ""
+	vNotRun = []
+	vEmptyCodes = []
+	vRedCodes = []
+	nCovered = 0
+	for i = 1 to Len(vParts)
+		vP = vParts[i]
+		nC = vP[4]
+		if nC > 0
+			nWithCount += 1
+			nDeclared += nC
+		end
+		if vP[5] >= 0 and nC >= 0 and vP[5] != nC
+			vNotes + (vP[2] + ": the header says " + String(vP[5]) + " assertions, the code " + String(nC))
+		end
+		nF = CoverOf(tKind, vP[1], vFams)
+		tState = ""
+		if nC = -2
+			tState = "ABSENT: the master loads it, and guard/ has no such file"
+			nAbsent += 1
+			vAbsentCodes + vP[1]
+		elseif nF > 0
+			nCovered += 1
+			tState = vFams[nF][11] + " (" + vFams[nF][2] + ")"
+			if tKind != "single" and vFams[nF][2] = ""
+				tState = vFams[nF][11] + " (the whole guard's run)"
+			end
+			if tKind = "single"
+				tState = vFams[nF][11]
+			end
+			if vFams[nF][11] = "green"
+				nG += 1
+			elseif vFams[nF][11] = "red"
+				nRed += 1
+				vRedCodes + vP[1]
+			elseif vFams[nF][11] = "stopped"
+				nStop += 1
+				vRedCodes + vP[1]
+			elseif vFams[nF][11] = "stale"
+				nStale += 1
+				vStaleCodes + vP[1]
+			else
+				nInc += 1
+				vRedCodes + vP[1]
+			end
+		elseif nC > 0
+			tState = "written, not run"
+			nWrit += 1
+			vNotRun + vP[1]
+		elseif nC = 0
+			tState = "empty frame"
+			nEmpty += 1
+			vEmptyCodes + vP[1]
+		else
+			tState = "count unread, not run"
+			nWrit += 1
+			vNotRun + vP[1]
+		end
+		tRev = ""
+		if vP[6] > 1
+			tRev = ", revision " + String(vP[6])
+		end
+		tCount = "count unread"
+		if nC >= 0
+			tCount = CountText(nC, "assertion", "assertions")
+		elseif nC = -2
+			tCount = "no file"
+		end
+		if tKind != "single"
+			tFrz = ""
+			if vP[7] != "" and vP[7] != tMasterFrozen
+				tFrz = ", frozen in " + vP[7]
+			end
+			tPartLines += "    part " + Pad(vP[1], 3) + "  " + vP[2] + vP[3] + tRev + tFrz + ", " + tCount + " -- " + tState + Char(10)
+		else
+			tPartLines += "  guard       " + vP[2] + vP[3] + tRev + ", frozen in " + vP[7] + ", " + tCount + " -- " + tState + Char(10)
+		end
+	end
+	nPartsAll += Len(vParts)
+	nPartsGreen += nG
+	nPartsRed += nRed
+	nPartsStopped += nStop
+	nPartsIncomplete += nInc
+	nPartsStale += nStale
+	nPartsAbsent += nAbsent
+	nPartsWritten += nWrit
+	nPartsEmpty += nEmpty
+
+	# the word
+	tWord = ""
+	tWhy = ""
+	if not bCrate
+		if nCovered > 0
+			tWord = "PARTIAL"
+			tWhy = "a Rust run, and no crate " + tGrp + "/ among the workspace members"
+		elseif nWithCount > 0
+			tWord = "WRITTEN"
+			tWhy = "frozen; no crate " + tGrp + "/ among the workspace members"
+			if Len(vAbsentCodes) > 0
+				tWhy += "; absent from guard/ though the master loads them: " + JoinWords(vAbsentCodes, 1, Len(vAbsentCodes), ", ")
+			end
+		else
+			tWord = "MISSING"
+			tWhy = "no crate " + tGrp + "/ among the workspace members, and no guard"
+		end
+	elseif nNames = 0 and tKind = "none"
+		if tGateWord = "PASS" and nStubs = 0
+			tWord = "GREEN"
+		elseif tGateWord = "PASS"
+			tWord = "PARTIAL"
+			tWhy = "the export gate passes; " + CountText(nStubs, "source file holds", "source files hold") + " a placeholder's phrase"
+		elseif tGateWord = "FAIL"
+			tWord = "PARTIAL"
+			tWhy = "the export gate fails"
+		else
+			tWord = "STUB"
+			tWhy = "no guard and no export gate"
+		end
+	elseif nWithCount = 0
+		tWord = "STUB"
+		if tKind = "none"
+			tWhy = "no guard file"
+		else
+			tWhy = "the guard is empty frames only"
+		end
+	elseif nCovered = 0
+		tWord = "WRITTEN"
+		tWhy = "frozen, no Rust run"
+		if Len(vAbsentCodes) > 0
+			tWhy += "; absent from guard/ though the master loads them: " + JoinWords(vAbsentCodes, 1, Len(vAbsentCodes), ", ")
+		end
+	elseif nG = Len(vParts) and tGateWord = "PASS"
+		tWord = "GREEN"
+	else
+		tWord = "PARTIAL"
+		vWhy = []
+		if nG > 0 and tKind != "single"
+			vWhy + (String(nG) + " of " + String(Len(vParts)) + " parts green")
+		end
+		if Len(vRedCodes) > 0
+			if tKind = "single"
+				vWhy + ("the Rust run is not all passed")
+			else
+				vWhy + ("not all passed: " + JoinWords(vRedCodes, 1, Len(vRedCodes), ", "))
+			end
+		end
+		if Len(vAbsentCodes) > 0
+			vWhy + ("absent from guard/ though the master loads them: " + JoinWords(vAbsentCodes, 1, Len(vAbsentCodes), ", "))
+		end
+		if Len(vStaleCodes) > 0
+			if tKind = "single"
+				vWhy + "the Rust run is of an earlier count of the guard"
+			else
+				vWhy + ("run under an earlier count: " + JoinWords(vStaleCodes, 1, Len(vStaleCodes), ", "))
+			end
+		end
+		if Len(vNotRun) > 0
+			vWhy + ("written, not run: " + JoinWords(vNotRun, 1, Len(vNotRun), ", "))
+		end
+		if Len(vEmptyCodes) > 0
+			vWhy + ("empty frames: " + JoinWords(vEmptyCodes, 1, Len(vEmptyCodes), ", "))
+		end
+		if tGateWord = "-"
+			vWhy + "no seam gate"
+		elseif tGateWord = "FAIL"
+			vWhy + "the seam gate fails"
+		end
+		tWhy = JoinWords(vWhy, 1, Len(vWhy), "; ")
+	end
+	if tGateWord = "-" and nCovered > 0
+		vNoGate + tDom
+	end
+	CountWord(tWord)
+	if tWord = "GREEN"
+		nNamesGreen += nNames
+	end
+
+	tHeadLine = tDom + " -- " + tWord
+	if tWhy != ""
+		tHeadLine += ": " + tWhy
+	end
+	? tHeadLine
+	tNamesLine = "  names       " + String(nNames) + " registered (" + vNm[2] + "); PORT-MAP " + String(nMapNames)
+	if not bCrate
+		tNamesLine = "  names       no crate; PORT-MAP " + String(nMapNames)
+	end
+	if nStubs > 0
+		tNamesLine += "; " + CountText(nStubs, "source file holds", "source files hold") + " a placeholder's phrase"
+	end
+	? tNamesLine
+	if tKind = "none"
+		? "  guard       none"
+	elseif tKind = "single"
+		? Left(tPartLines, Len(tPartLines) - 1)
+	else
+		tMasterInfo = ""
+		if tKind = "parts" and HasGuardFile(vG[2])
+			vML = LinesOf($tGuard + "/" + vG[2])
+			tMasterInfo = vG[2] + " (the master)"
+			if RevisionOf(vML) > 1
+				tMasterInfo += ", revision " + String(RevisionOf(vML))
+			end
+			tMasterInfo += ", frozen in " + FrozenIn(vML) + "; "
+		end
+		if Starts(tGrp, "stk_")
+			tMasterInfo = "the " + tBase + " guard, run against the twin library; " + tMasterInfo
+		end
+		? "  guard       " + tMasterInfo + CountText(Len(vParts), "part", "parts") + ", " + CountText(nWithCount, "with assertions", "with assertions")
+		? Left(tPartLines, Len(tPartLines) - 1)
+	end
+	if Starts(tGrp, "stk_") and tKind = "single"
+		? "              (the " + tBase + " guard, run against the twin library)"
+	end
+	# the Rust runs, family by family
+	if Len(vFams) = 0
+		? "  rust        no run"
+	end
+	for i = 1 to Len(vFams)
+		vX = vFams[i]
+		vStems = SplitOn(vX[3], ",")
+		for k = 1 to Len(vStems)
+			tS = TrimAll(vStems[k])
+			tAtText = ""
+			if k = 1 and vX[10] != ""
+				tAtText = "  [guard frozen at " + vX[10] + "]"
+			end
+			? "  rust        " + tS + ": " + SummaryOf(tS) + tAtText
+		end
+	end
+	# the Zig runs
+	nMore = 0
+	nEarlier = 0
+	nEvidence = 0
+	nSuper = 0
+	bZig = false
+	for i = 1 to Len($vRes)
+		vR = $vRes[i]
+		if vR[1] = tGrp
+			if vR[3] = "zig"
+				? "  zig         " + vR[2] + ": " + SummaryOf(vR[2])
+				bZig = true
+			elseif vR[3] = "zigmore"
+				nMore += 1
+			elseif vR[3] = "earlier"
+				nEarlier += 1
+			elseif vR[3] = "evidence"
+				nEvidence += 1
+			elseif vR[3] = "superseded"
+				nSuper += 1
+			end
+		end
+	end
+	if not bZig
+		? "  zig         no run"
+	end
+	if tGate = ""
+		? "  seam gate   none"
+	else
+		if nNames = 0 and tKind = "none"
+			? "  export gate " + tGate
+		else
+			? "  seam gate   " + tGate
+		end
+	end
+	for i = 1 to Len($vRes)
+		vR = $vRes[i]
+		if vR[1] = tGrp and vR[3] = "replay"
+			nReplays += 1
+			tRep = ReplayLine(vR[2])
+			if Starts(tRep, "DIFFERS")
+				vReplayDiff + tDom
+			end
+			? "  replay      " + vR[2] + ": " + tRep
+		end
+	end
+	vKept = []
+	if nEarlier > 0
+		vKept + CountText(nEarlier, "run under an earlier revision", "runs under an earlier revision")
+	end
+	if nSuper > 0
+		vKept + CountText(nSuper, "superseded run", "superseded runs")
+	end
+	if nMore > 0
+		vKept + CountText(nMore, "supplementary Zig run", "supplementary Zig runs")
+	end
+	if nEvidence > 0
+		vKept + CountText(nEvidence, "evidence file", "evidence files")
+	end
+	if Len(vKept) > 0
+		? "  also kept   " + JoinWords(vKept, 1, Len(vKept), ", ")
+	end
+	for i = 1 to Len(vNotes)
+		? "  NOTE        " + vNotes[i]
+	end
+	if Len(vNotes) > 0
+		nNotes += Len(vNotes)
+		vNoteRows + tDom
+	end
+	tPartsCol = "-"
+	if Len(vParts) > 0
+		tPartsCol = String(nG) + "/" + String(Len(vParts))
+	end
+	tRustCol = "-"
+	if nOfHere > 0
+		tRustCol = String(nPassedHere) + "/" + String(nOfHere)
+	end
+	tNamesCol = String(nNames)
+	if not bCrate
+		tNamesCol = "-"
+	end
+	$vBoard + [tDom, tWord, tNamesCol, tPartsCol, tRustCol, tGateWord]
+end
+
+# ---- the board and the totals ----
+
+? ""
+? "the board -- parts: green of all; rust: passed of the assertions of the runs that cover a part"
+? "  " + Pad("domain", 20) + Pad("status", 9) + Pad("names", 7) + Pad("parts", 7) + Pad("rust", 13) + "seam gate"
+for i = 1 to Len($vBoard)
+	vB = $vBoard[i]
+	? "  " + Pad(vB[1], 20) + Pad(vB[2], 9) + Pad(vB[3], 7) + Pad(vB[4], 7) + Pad(vB[5], 13) + vB[6]
+end
+
+vOther = []
+nEvid = 0
+nEarl = 0
+for i = 1 to Len($vRes)
+	if $vRes[i][1] = "" or $vRes[i][3] = "other"
+		vOther + $vRes[i][2]
+	end
+	if $vRes[i][3] = "evidence"
+		nEvid += 1
+	end
+	if $vRes[i][3] = "earlier"
+		nEarl += 1
+	end
+end
+
+? ""
+? "totals"
+tRowsLine = "  rows        " + String(Len($vRows)) + ":"
+for i = 1 to Len($vWords)
+	if i > 1
+		tRowsLine += ","
+	end
+	tRowsLine += " " + $vWords[i] + " " + String($vWordCount[i])
+end
+? tRowsLine
+? "  names       " + String(nNamesAll) + " registered by the crates (a twin's counted with it), " + String(nNamesGreen) + " of them in GREEN rows"
+? "  parts       " + String(nPartsAll) + " (a twin counts its base's parts again): green " + String(nPartsGreen) + ", stale " + String(nPartsStale) + ", red " + String(nPartsRed) + ", stopped " + String(nPartsStopped) + ", incomplete " + String(nPartsIncomplete) + ", written not run " + String(nPartsWritten) + ", empty frames " + String(nPartsEmpty) + ", absent " + String(nPartsAbsent)
+? "  assertions  " + String(nDeclared) + " declared by the parts with a count; " + String(nRustPassed) + " passed in the Rust runs that cover a part"
+? "  seam gates  " + String(nGatePass) + " PASS, " + String(nGateFail) + " FAIL; rows with a Rust run and no gate: " + String(Len(vNoGate))
+if Len(vNoGate) > 0
+	? "              " + JoinWords(vNoGate, 1, Len(vNoGate), ", ")
+end
+? "  replays     " + String(nReplays) + "; differing: " + String(Len(vReplayDiff))
+if Len(vReplayDiff) > 0
+	? "              " + JoinWords(vReplayDiff, 1, Len(vReplayDiff), ", ")
+end
+? "  notes       " + String(nNotes) + " in " + CountText(Len(vNoteRows), "row", "rows")
+if Len(vNoteRows) > 0
+	? "              " + JoinWords(vNoteRows, 1, Len(vNoteRows), ", ")
+end
+? "  results     " + String(Len($vRes)) + " files: " + String(nEvid) + " evidence, " + String(nEarl) + " under an earlier revision, " + String(Len(vOther)) + " attributed to no group"
+if Len(vOther) > 0
+	? "              " + JoinWords(vOther, 1, Len(vOther), ", ")
+end

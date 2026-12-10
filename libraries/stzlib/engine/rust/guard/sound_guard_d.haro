@@ -1,0 +1,486 @@
+# sound_guard_d.haro -- part (d) of the sound guard (SOUND-SPLIT-01): analysis
+#
+# WHAT THIS IS. The 20 names of part (d) -- the magnitude spectrum, the spectrogram (on one thread or many), the
+# dominant frequency, onsets and tempo, the four loudness measures (integrated BS.1770 LUFS, momentary, short-term, and
+# the K-weighted level of the sound's own support with the name of its method) and the result GRIDS with their
+# readers, their free and the analysis counters and last error -- called as stzSound calls them, and compared with
+# values fixed BEFORE either library ran: read from engine/src/soundanalysis.zig, fft.zig and ring_bridge_sound.zig
+# at stzlib 9f08c4dec (their test blocks among them), and worked out by hand -- the transforms, flux, gates and levels
+# by the Zig's own arithmetic in doubles, on the very samples this file builds. Loaded by sound_guard.haro, which holds
+# the scaffolding; its children are sound_refusal_d.haro. Nothing here plays a sound: analysis reads buffers.
+#
+# The contract. A grid is rows x cols of f64 with its own gen-keyed table: id (generation << 32) | (slot + 1), a freed
+# grid STALE (2), a new grid in the first free slot. Rows, columns, channels and the start frame are 1-BASED here and
+# 0-based in the engine; below 1 is out of range. A spectrum is 1 x (n/2 + 1) for n the power of two at least the fft
+# size (8 to 2^20), its y step the bin width rate / n in Hz; a spectrogram is rows x (n/2 + 1), rows (frames - n) /
+# hop + 1, n 8 to 2^18, hop 0 meaning n/4, its x step hop / rate in seconds; magnitudes are scaled so a full-scale
+# sine on a bin reads 1.0 (Hann window, 2 / (n * 0.5)). Onsets are a 1 x count grid of times in seconds; tempo is 60 /
+# the median gap, -1 under three onsets. Loudness is LUFS at 48 kHz only, -1000 for silence or a refusal. The answers
+# that refuse count in analysis counter 2 and say why in analysislasterror; counter 0 is the live-grid gauge, counter
+# 1 the transforms. A buffer read past its channels counts each sample read in the sound counter 9 (refusals), and a
+# stale buffer each lookup in the sound counter 8 (stale hits): twice for a spectrum or a spectrogram, three times for
+# a loudness, once for the support measure.
+#
+# Exact where the double is exact (row and column counts, bin widths like 48000 / 4096 = 11.71875, a bin times its
+# width, the onset times r * hop / rate); within 1e-9 where a value rides cos and sin (the window, the twiddles) or
+# log10 (the levels), whose last bit is a library's.
+#
+#   d6 the input rule, and two answers the Zig does not give: each case in a child process
+#
+# THE LAW. This file and sound_refusal_d.haro are FROZEN at their first commit (stzlib-rust batch 7, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Under revision 1 (7de76ef22) Haro's Sin
+# answer a whole result as an INTEGER (Sin(0.0f) is 0), and a float times an integer raises
+# NUMBER_MIX, so the scene raised on both libraries alike (sound phase 2, 2026-12-03). Revision 2 reads it through Float() in
+# ToneD and ClicksD, two lines; nothing else changes.
+# Revision 1's runs are kept as results/sound-r1-*.
+#
+# ASSERTION COUNT: 125 -- 20 for the seam, 94 in scenes d1 to d5, 11 in d6 (in child processes); counted with
+#   grep -cE "^\s*(Chk|ChkNear|ChkRefused|ChkAnswer)\(" sound_guard_d.haro
+
+func CountD
+	return 125
+end
+
+func PartD
+	SceneD("d0. the seam: the 20 names of part (d) answer a call", 0)
+	SceneD("d1. the spectrum: a tone's bin, its amplitude on a bin and off one, sizes, channels, a stale buffer", 1)
+	SceneD("d2. the dominant frequency, and the spectrogram on one thread and on four", 2)
+	SceneD("d3. onsets and tempo: four clicks, a steady tone, too short", 3)
+	SceneD("d4. loudness: integrated, momentary, short-term, of the support", 4)
+	SceneD("d5. the grids: ranges, stale ids, the counters", 5)
+	SceneD("d6. the input rule, and two answers the Zig does not give", 6)
+end
+
+func SceneD(tTitle, nWhich)
+	nT0 = SceneOpen(tTitle)
+	try
+		if nWhich = 0
+			SceneD0()
+		elseif nWhich = 1
+			SceneD1()
+		elseif nWhich = 2
+			SceneD2()
+		elseif nWhich = 3
+			SceneD3()
+		elseif nWhich = 4
+			SceneD4()
+		elseif nWhich = 5
+			SceneD5()
+		else
+			SceneD6()
+		end
+	catch e
+		SceneRaised(e)
+	end
+	SceneClose(nT0)
+end
+
+# ---- part (d)'s helpers -------------------------------------------------------------------------------------------------
+
+# a mono buffer of nFrames frames at nRate, every sample 1
+func DcD(nFrames, nRate)
+	xB = stzenginesoundnewsilent(nFrames, 1, nRate)
+	for i = 1 to nFrames
+		stzenginesoundset(xB, i, 1, 1)
+	end
+	return xB
+end
+
+# a mono sine at 48000 Hz: sample i (from 0) is fAmp * Sin(2 pi fHz / 48000 * i), stored as an f32
+func ToneD(fHz, nFrames, fAmp)
+	xB = stzenginesoundnewsilent(nFrames, 1, 48000)
+	fW = 2.0f * 3.141592653589793f * fHz / 48000.0f
+	for i = 1 to nFrames
+		stzenginesoundset(xB, i, 1, fAmp * Float(Sin(fW * Float(i - 1))))
+	end
+	return xB
+end
+
+# two seconds at 48000 Hz holding four clicks, one every half second: 2000 samples of 0.9 * (1 - i / 2000) *
+# Sin(2 pi 1200 * i / 48000) each
+func ClicksD
+	xB = stzenginesoundnewsilent(96000, 1, 48000)
+	for k = 0 to 3
+		nAt = k * 24000
+		for i = 0 to 1999
+			fEnv = 1.0f - Float(i) / 2000.0f
+			fT = Float(i) / 48000.0f
+			stzenginesoundset(xB, nAt + i + 1, 1, 0.9f * fEnv * Float(Sin(2.0f * 3.141592653589793f * 1200.0f * fT)))
+		end
+	end
+	return xB
+end
+
+# frees every grid of the list
+func FreeGridsD(vG)
+	nN = Len(vG)
+	for k = 1 to nN
+		stzenginesoundgridfree(vG[k])
+	end
+end
+
+# the largest absolute difference between two grids of the same shape, cell by cell
+func WorstD(xA, xB)
+	fWorst = 0.0f
+	nR = stzenginesoundgridrows(xA)
+	nC = stzenginesoundgridcols(xA)
+	for i = 1 to nR
+		for j = 1 to nC
+			fD = Abs(Float(stzenginesoundgridat(xA, i, j)) - Float(stzenginesoundgridat(xB, i, j)))
+			if fD > fWorst
+				fWorst = fD
+			end
+		end
+	end
+	return fWorst
+end
+
+func ErrD
+	return stzenginesoundanalysislasterror()
+end
+
+# ---- d0: the seam (20) -------------------------------------------------------------------------------------------------
+# Each name inside its own try. The buffer is mono, 64 frames at 8000 Hz, every sample 1. The grid table is empty: the
+# spectrum takes slot 1 at generation 1 (id 2^32 + 1), the spectrogram slot 2; dominantfrequency's own spectrum takes
+# slot 3 and frees it; onsets' spectrogram takes slot 3 again (generation 2), its result slot 4 (id 2^32 + 4), and then
+# the spectrogram is freed. The Hann window of 8 sums to 3.5 (sum of cos(2 pi i / 7) for i = 0..7 is 1), so bin 0 is
+# 3.5 * 2 / (8 * 0.5) = 1.75. Transforms: 1 + 15 rows + 1 + 15 rows = 32. The windowed loudness refuses 8000 Hz last.
+
+func SceneD0
+	xDc = DcD(64, 8000)
+	try
+		Chk("stzenginesoundspectrum: the first grid, 2^32 + 1", stzenginesoundspectrum(xDc, 1, 1, 8), 4294967297)
+	catch e
+		SceneRaised("stzenginesoundspectrum: " + e)
+	end
+	try
+		Chk("stzenginesoundspectrogram: the second, 2^32 + 2", stzenginesoundspectrogram(xDc, 1, 8, 4, 1), 4294967298)
+	catch e
+		SceneRaised("stzenginesoundspectrogram: " + e)
+	end
+	try
+		Chk("stzenginesounddominantfrequency: DC wins bin 0, 0 Hz", stzenginesounddominantfrequency(xDc, 1, 8), 0)
+	catch e
+		SceneRaised("stzenginesounddominantfrequency: " + e)
+	end
+	try
+		Chk("stzenginesoundonsets: no onset in DC, a grid in slot 4, 2^32 + 4", stzenginesoundonsets(xDc, 1, 8, 4, 0.5), 4294967300)
+	catch e
+		SceneRaised("stzenginesoundonsets: " + e)
+	end
+	try
+		Chk("stzenginesoundtempo: 64 frames is shorter than 2048, -1", stzenginesoundtempo(xDc, 1), -1)
+	catch e
+		SceneRaised("stzenginesoundtempo: " + e)
+	end
+	try
+		Chk("stzenginesoundloudness: 8000 Hz is refused, -1000", stzenginesoundloudness(xDc), -1000)
+	catch e
+		SceneRaised("stzenginesoundloudness: " + e)
+	end
+	try
+		Chk("stzenginesoundloudnessmomentary: -1000", stzenginesoundloudnessmomentary(xDc), -1000)
+	catch e
+		SceneRaised("stzenginesoundloudnessmomentary: " + e)
+	end
+	try
+		Chk("stzenginesoundloudnessshortterm: -1000", stzenginesoundloudnessshortterm(xDc), -1000)
+	catch e
+		SceneRaised("stzenginesoundloudnessshortterm: " + e)
+	end
+	try
+		Chk("stzenginesoundloudnessofsupport: -1000", stzenginesoundloudnessofsupport(xDc), -1000)
+	catch e
+		SceneRaised("stzenginesoundloudnessofsupport: " + e)
+	end
+	try
+		Chk("stzenginesoundloudnessmetricname", stzenginesoundloudnessmetricname(), "K-weighted level over the sound's support (BS.1770 weighting, NOT integrated LUFS)")
+	catch e
+		SceneRaised("stzenginesoundloudnessmetricname: " + e)
+	end
+	try
+		Chk("stzenginesoundgridrows: a spectrum is one row", stzenginesoundgridrows(4294967297), 1)
+	catch e
+		SceneRaised("stzenginesoundgridrows: " + e)
+	end
+	try
+		Chk("stzenginesoundgridcols: 8 / 2 + 1 = 5", stzenginesoundgridcols(4294967297), 5)
+	catch e
+		SceneRaised("stzenginesoundgridcols: " + e)
+	end
+	try
+		Chk("stzenginesoundgridxstep: 0 for a spectrum", stzenginesoundgridxstep(4294967297), 0)
+	catch e
+		SceneRaised("stzenginesoundgridxstep: " + e)
+	end
+	try
+		Chk("stzenginesoundgridystep: 8000 / 8 = 1000 Hz", stzenginesoundgridystep(4294967297), 1000)
+	catch e
+		SceneRaised("stzenginesoundgridystep: " + e)
+	end
+	try
+		ChkNear("stzenginesoundgridat(1, 1): 1.75", stzenginesoundgridat(4294967297, 1, 1), 1.75, 0.000000000001)
+	catch e
+		SceneRaised("stzenginesoundgridat: " + e)
+	end
+	try
+		ChkNear("stzenginesoundgridmax: 1.75", stzenginesoundgridmax(4294967297), 1.75, 0.000000000001)
+	catch e
+		SceneRaised("stzenginesoundgridmax: " + e)
+	end
+	try
+		Chk("stzenginesoundgridargmaxinrow: column 1", stzenginesoundgridargmaxinrow(4294967297, 1), 1)
+	catch e
+		SceneRaised("stzenginesoundgridargmaxinrow: " + e)
+	end
+	try
+		Chk("stzenginesoundgridfree(the onsets grid): 0", stzenginesoundgridfree(4294967300), 0)
+	catch e
+		SceneRaised("stzenginesoundgridfree: " + e)
+	end
+	try
+		Chk("stzenginesoundanalysiscounter(1): 32 transforms", stzenginesoundanalysiscounter(1), 32)
+	catch e
+		SceneRaised("stzenginesoundanalysiscounter: " + e)
+	end
+	try
+		Chk("stzenginesoundanalysislasterror: the 48 kHz refusal", stzenginesoundanalysislasterror(), "windowed loudness: BS.1770 K-weighting is specified at 48 kHz -- resample first")
+	catch e
+		SceneRaised("stzenginesoundanalysislasterror: " + e)
+	end
+	FreeGridsD([4294967297, 4294967298])
+	stzenginesoundfree(xDc)
+end
+
+# ---- d1: the spectrum (20) ---------------------------------------------------------------------------------------------
+# 1000 Hz at 48000 Hz, 0.5 s, amplitude 0.8, fft 4096: bin width 48000 / 4096 = 11.71875 Hz, the tone at bin 85.33,
+# so bin 85 (column 86) wins at 0.7441386939643901 -- the Zig test's 0.744, scalloping between two bins. The same
+# amplitude ON bin 85 (996.09375 Hz) reads 0.7998046815466178. Slot 1 is free at generation 2: the first spectrum is
+# 2 * 2^32 + 1.
+
+func SceneD1
+	vG = []
+	xT = ToneD(1000.0f, 24000, 0.8f)
+	xG = stzenginesoundspectrum(xT, 1, 1, 4096)
+	Add(vG, xG)
+	Chk("the first spectrum takes slot 1 at generation 2", xG, 8589934593)
+	Chk("one row", stzenginesoundgridrows(xG), 1)
+	Chk("4096 / 2 + 1 = 2049 columns", stzenginesoundgridcols(xG), 2049)
+	ChkNear("the bin width: 48000 / 4096 = 11.71875 Hz", stzenginesoundgridystep(xG), 11.71875, 0.0000000000001)
+	Chk("bin 85 wins: column 86", stzenginesoundgridargmaxinrow(xG, 1), 86)
+	ChkNear("its magnitude: 0.7441386939643901, low off a bin", stzenginesoundgridmax(xG), 0.7441386939643901, 0.000000001)
+	ChkNear("200 bins away: 2.868769086431677e-08, essentially empty", stzenginesoundgridat(xG, 1, 286), 0.000000028687690864, 0.000000000001)
+	xOn = ToneD(996.09375f, 24000, 0.8f)
+	xG2 = stzenginesoundspectrum(xOn, 1, 1, 4096)
+	Add(vG, xG2)
+	ChkNear("on bin 85 the amplitude comes back: 0.7998046815466178", stzenginesoundgridmax(xG2), 0.7998046815466178, 0.000000001)
+	xG3 = stzenginesoundspectrum(xT, 1, 30000, 4096)
+	Add(vG, xG3)
+	Chk("a window past the end reads silence: 0, and is not refused", stzenginesoundgridmax(xG3), 0)
+	xG4 = stzenginesoundspectrum(xT, 1, 1, 1000)
+	Add(vG, xG4)
+	Chk("fft size 1000 is n = 1024: 513 columns", stzenginesoundgridcols(xG4), 513)
+	xG5 = stzenginesoundspectrum(xT, 1, 1, 1048576)
+	Add(vG, xG5)
+	Chk("fft size 2^20, the largest: 524289 columns", stzenginesoundgridcols(xG5), 524289)
+	nR0 = stzenginesoundanalysiscounter(2)
+	Chk("fft size 4 (n 4) is refused: 0", stzenginesoundspectrum(xT, 1, 1, 4), 0)
+	Chk("...why", ErrD(), "spectrum: fft size must be 8..1048576")
+	Chk("fft size 2^20 + 1 is refused: 0", stzenginesoundspectrum(xT, 1, 1, 1048577), 0)
+	Chk("...two refusals counted", stzenginesoundanalysiscounter(2) - nR0, 2)
+	xDc = DcD(64, 8000)
+	nS0 = stzenginesoundcounter(9)
+	xG6 = stzenginesoundspectrum(xDc, 2, 1, 8)
+	Add(vG, xG6)
+	Chk("channel 2 of a mono buffer reads 0: a silent spectrum", stzenginesoundgridmax(xG6), 0)
+	Chk("...and each of its 8 reads counts in the sound's refusals", stzenginesoundcounter(9) - nS0, 8)
+	stzenginesoundfree(xDc)
+	nH0 = stzenginesoundcounter(8)
+	Chk("a stale buffer has no spectrum: 0", stzenginesoundspectrum(xDc, 1, 1, 8), 0)
+	Chk("...why", ErrD(), "spectrum: that buffer is empty or stale")
+	Chk("...two stale lookups counted (its frames, its rate)", stzenginesoundcounter(8) - nH0, 2)
+	FreeGridsD(vG)
+	stzenginesoundfree(xT)
+	stzenginesoundfree(xOn)
+end
+
+# ---- d2: dominant frequency and the spectrogram (16) ---------------------------------------------------------------
+# 440 Hz, 0.3 s, fft 8192: bin width 5.859375 Hz, bin 75 wins (0.497 against 0.285 next), 75 * 5.859375 = 439.453125.
+# 700 Hz, 1 s, fft 1024, hop 256: (48000 - 1024) / 256 + 1 = 184 rows of 513, 256 / 48000 s a row, 46.875 Hz a
+# column; row 11 peaks at bin 15 (column 16), the largest value anywhere 0.5977033414895748.
+
+func SceneD2
+	vG = []
+	xT440 = ToneD(440.0f, 14400, 0.5f)
+	ChkNear("dominantfrequency(440 Hz, 8192): bin 75, 439.453125 Hz", stzenginesounddominantfrequency(xT440, 1, 8192), 439.453125, 0.000000001)
+	xT700 = ToneD(700.0f, 48000, 0.6f)
+	xA = stzenginesoundspectrogram(xT700, 1, 1024, 256, 1)
+	Add(vG, xA)
+	Chk("one thread: 184 rows", stzenginesoundgridrows(xA), 184)
+	Chk("...of 513 columns", stzenginesoundgridcols(xA), 513)
+	ChkNear("...256 / 48000 s a row", stzenginesoundgridxstep(xA), 0.005333333333333333, 0.000000000000001)
+	ChkNear("...46.875 Hz a column", stzenginesoundgridystep(xA), 46.875, 0.000000000001)
+	Chk("row 11 peaks at column 16 (bin 15, 703 Hz)", stzenginesoundgridargmaxinrow(xA, 11), 16)
+	ChkNear("the largest value anywhere: 0.5977033414895748", stzenginesoundgridmax(xA), 0.5977033414895748, 0.000000001)
+	ChkNear("row 100, column 16: 0.5976996802079309", stzenginesoundgridat(xA, 100, 16), 0.5976996802079309, 0.000000001)
+	xB = stzenginesoundspectrogram(xT700, 1, 1024, 256, 4)
+	Add(vG, xB)
+	Chk("four threads: the same 184 rows", stzenginesoundgridrows(xB), 184)
+	Chk("...and every cell EXACTLY the same", WorstD(xA, xB) <= 0.0f, true)
+	xC = stzenginesoundspectrogram(xT700, 1, 1024, 0, 100)
+	Add(vG, xC)
+	Chk("hop 0 is n / 4 = 256, threads 100 are 32: 184 rows", stzenginesoundgridrows(xC), 184)
+	Chk("...row 100, column 16 the same to the bit", String(stzenginesoundgridat(xC, 100, 16)), String(stzenginesoundgridat(xA, 100, 16)))
+	xShort = DcD(1000, 48000)
+	Chk("1000 frames against a window of 1024: refused, 0", stzenginesoundspectrogram(xShort, 1, 1024, 256, 1), 0)
+	Chk("...why", ErrD(), "spectrogram: the sound is shorter than one window")
+	Chk("fft size 2^18 + 1 is refused: 0", stzenginesoundspectrogram(xT700, 1, 262145, 256, 1), 0)
+	Chk("...why", ErrD(), "spectrogram: fft size 8..262144 and hop > 0")
+	FreeGridsD(vG)
+	stzenginesoundfree(xT440)
+	stzenginesoundfree(xT700)
+	stzenginesoundfree(xShort)
+end
+
+# ---- d3: onsets and tempo (19) -----------------------------------------------------------------------------------------
+# Four clicks, fft 1024, hop 256 (372 rows, 1 / 187.5 s a row), sensitivity 0.5: onsets at rows 6, 91, 185 and 279 --
+# 0.032, 0.48533..., 0.98666..., 1.488 s. Tempo rides fft 2048, hop 512, 0.35: onsets 0.021333..., 0.48, 0.970666...,
+# 1.472, gaps 0.45867, 0.49067, 0.50133, median 0.490666..., 60 / it = 122.28260869565217 BPM. Every grid freed
+# before this scene, the onsets' spectrogram takes slot 1 and the onset grid slot 2 before the spectrogram goes, so the
+# onset grid's slot is 2.
+
+func SceneD3
+	vG = []
+	xK = ClicksD()
+	xO = stzenginesoundonsets(xK, 1, 1024, 256, 0.5)
+	Add(vG, xO)
+	Chk("the onset grid is made before the spectrogram is freed: slot 2", xO % 4294967296, 2)
+	Chk("four onsets", stzenginesoundgridcols(xO), 4)
+	Chk("...in one row", stzenginesoundgridrows(xO), 1)
+	Chk("...with no step on either axis", stzenginesoundgridxstep(xO) + stzenginesoundgridystep(xO), 0)
+	ChkNear("onset 1: row 6, 0.032 s", stzenginesoundgridat(xO, 1, 1), 0.032, 0.000000000001)
+	ChkNear("onset 2: row 91, 0.48533 s", stzenginesoundgridat(xO, 1, 2), 0.48533333333333334, 0.000000000001)
+	ChkNear("onset 3: row 185, 0.98667 s", stzenginesoundgridat(xO, 1, 3), 0.9866666666666666, 0.000000000001)
+	ChkNear("onset 4: row 279, 1.488 s", stzenginesoundgridat(xO, 1, 4), 1.488, 0.000000000001)
+	ChkNear("tempo: 60 / the median gap, 122.28260869565217 BPM", stzenginesoundtempo(xK, 1), 122.28260869565217, 0.000000001)
+	nLive = stzenginesoundanalysiscounter(0)
+	Chk("tempo leaves no grid behind", nLive, 1)
+	xS = ToneD(440.0f, 96000, 0.5f)
+	xN = stzenginesoundonsets(xS, 1, 2048, 512, 0.35)
+	Add(vG, xN)
+	Chk("a steady tone has no onset: 0 columns", stzenginesoundgridcols(xN), 0)
+	Chk("...its grid's largest value is 0", stzenginesoundgridmax(xN), 0)
+	Chk("...its row's arg max is column 1 (nothing beat it)", stzenginesoundgridargmaxinrow(xN, 1), 1)
+	Chk("...and its tempo is -1", stzenginesoundtempo(xS, 1), -1)
+	Chk("...why", ErrD(), "tempo: fewer than three onsets -- not enough to time anything")
+	xT13 = DcD(13, 8000)
+	Chk("13 frames, fft 8, hop 4: two rows, too short for onsets: 0", stzenginesoundonsets(xT13, 1, 8, 4, 0.5), 0)
+	Chk("...why", ErrD(), "onsets: too short to find anything")
+	Chk("...and its spectrogram freed: still 2 grids live", stzenginesoundanalysiscounter(0), 2)
+	Chk("13 frames against fft 2048: no onsets, 0", stzenginesoundonsets(xT13, 1, 2048, 512, 0.35), 0)
+	FreeGridsD(vG)
+	stzenginesoundfree(xK)
+	stzenginesoundfree(xS)
+	stzenginesoundfree(xT13)
+end
+
+# ---- d4: loudness (21) -------------------------------------------------------------------------------------------------
+# 1 kHz, 1 s: amplitude 0.1 is -23.003638357770598 LUFS and 0.2 is 6.020599913279625 LU louder (20 log10 2); in both
+# channels 10 log10 2 more, -19.993338401130785. 880 Hz at 0.5: 60 ms, the support measure -9.258202617126496; 400 ms,
+# integrated, support and momentary all -9.265690704208438; 400 ms of silence then that tone, momentary the same and
+# integrated -11.307072187459225; that tone eight times over 3.2 s, short-term -9.265428324623526 and momentary
+# -9.26538795993992.
+
+func SceneD4
+	xQ = ToneD(1000.0f, 48000, 0.1f)
+	xL = ToneD(1000.0f, 48000, 0.2f)
+	fQ = stzenginesoundloudness(xQ)
+	ChkNear("1 kHz at 0.1, 1 s: -23.003638357770598 LUFS", fQ, -23.003638357770598, 0.000000001)
+	ChkNear("at 0.2: 6.020599913279625 LU louder", stzenginesoundloudness(xL) - fQ, 6.020599913279625, 0.000000001)
+	xSt = stzenginesoundtochannels(xQ, 2)
+	ChkNear("the same in two channels: -19.993338401130785", stzenginesoundloudness(xSt), -19.993338401130785, 0.000000001)
+	Chk("a 1 s sound has no 3 s window: short-term -1000", stzenginesoundloudnessshortterm(xQ), -1000)
+	Chk("...why", ErrD(), "windowed loudness: shorter than one window")
+	xR441 = stzenginesoundnewsilent(48000, 1, 44100)
+	Chk("44100 Hz: refused, -1000", stzenginesoundloudness(xR441), -1000)
+	Chk("...why", ErrD(), "loudness: BS.1770 K-weighting is specified at 48 kHz -- resample first")
+	xSil = stzenginesoundnewsilent(96000, 1, 48000)
+	Chk("2 s of silence: -1000", stzenginesoundloudness(xSil), -1000)
+	Chk("...and its support: -1000", stzenginesoundloudnessofsupport(xSil), -1000)
+	xShort = ToneD(880.0f, 2880, 0.5f)
+	Chk("60 ms: integrated -1000", stzenginesoundloudness(xShort), -1000)
+	Chk("...why", ErrD(), "loudness: shorter than one 400 ms block")
+	Chk("...momentary -1000 too", stzenginesoundloudnessmomentary(xShort), -1000)
+	ChkNear("...its support: -9.258202617126496", stzenginesoundloudnessofsupport(xShort), -9.258202617126496, 0.000000001)
+	xBlk = ToneD(880.0f, 19200, 0.5f)
+	ChkNear("400 ms: integrated -9.265690704208438", stzenginesoundloudness(xBlk), -9.265690704208438, 0.000000001)
+	ChkNear("...support the same", stzenginesoundloudnessofsupport(xBlk), -9.265690704208438, 0.000000001)
+	xHalf = stzenginesoundnewsilent(38400, 1, 48000)
+	stzenginesoundmixinto(xHalf, xBlk, 19201, 1)
+	ChkNear("silence then the tone: momentary takes the loudest window", stzenginesoundloudnessmomentary(xHalf), -9.265690704208438, 0.000000001)
+	ChkNear("...integrated is dragged down: -11.307072187459225", stzenginesoundloudness(xHalf), -11.307072187459225, 0.000000001)
+	xRep = stzenginesoundnewsilent(153600, 1, 48000)
+	for k = 0 to 7
+		stzenginesoundmixinto(xRep, xBlk, k * 19200 + 1, 1)
+	end
+	ChkNear("the tone eight times over 3.2 s: short-term -9.265428324623526", stzenginesoundloudnessshortterm(xRep), -9.265428324623526, 0.000000001)
+	ChkNear("...momentary -9.26538795993992", stzenginesoundloudnessmomentary(xRep), -9.26538795993992, 0.000000001)
+	vB = [xQ, xL, xSt, xR441, xSil, xShort, xBlk, xHalf, xRep]
+	nN = Len(vB)
+	for k = 1 to nN
+		stzenginesoundfree(vB[k])
+	end
+	nH0 = stzenginesoundcounter(8)
+	Chk("a stale buffer: -1000", stzenginesoundloudness(xQ), -1000)
+	Chk("...three stale lookups counted (frames, channels, rate)", stzenginesoundcounter(8) - nH0, 3)
+end
+
+# ---- d5: the grids (18) ------------------------------------------------------------------------------------------------
+# Every grid of the scenes before is freed: the live gauge reads 0. A spectrum of 8 on DC is one row of 5.
+
+func SceneD5
+	Chk("every grid freed: the live gauge is 0", stzenginesoundanalysiscounter(0), 0)
+	xDc = DcD(64, 8000)
+	nT0 = stzenginesoundanalysiscounter(1)
+	xG = stzenginesoundspectrum(xDc, 1, 1, 8)
+	Chk("one spectrum is one transform", stzenginesoundanalysiscounter(1) - nT0, 1)
+	Chk("...and one live grid", stzenginesoundanalysiscounter(0), 1)
+	Chk("row 2 of a one-row grid: 0", stzenginesoundgridat(xG, 2, 1), 0)
+	Chk("column 0 (below 1): 0", stzenginesoundgridat(xG, 1, 0), 0)
+	Chk("column 6 of 5: 0", stzenginesoundgridat(xG, 1, 6), 0)
+	Chk("argmax of row 0: -1", stzenginesoundgridargmaxinrow(xG, 0), -1)
+	Chk("argmax of row 2: -1", stzenginesoundgridargmaxinrow(xG, 2), -1)
+	Chk("free: 0", stzenginesoundgridfree(xG), 0)
+	Chk("free again: 2, stale", stzenginesoundgridfree(xG), 2)
+	Chk("a stale grid has -1 rows", stzenginesoundgridrows(xG), -1)
+	Chk("...-1 columns", stzenginesoundgridcols(xG), -1)
+	Chk("...-1 for both steps", stzenginesoundgridxstep(xG) + stzenginesoundgridystep(xG), -2)
+	Chk("...0 at any cell", stzenginesoundgridat(xG, 1, 1), 0)
+	Chk("...0 as its largest value", stzenginesoundgridmax(xG), 0)
+	Chk("...-1 as an arg max", stzenginesoundgridargmaxinrow(xG, 1), -1)
+	Chk("free(0): 2", stzenginesoundgridfree(0), 2)
+	Chk("counter 3 does not exist: 0", stzenginesoundanalysiscounter(3), 0)
+	stzenginesoundfree(xDc)
+end
+
+# ---- d6: the input rule (11) -------------------------------------------------------------------------------------------
+# A call the seam refuses names the native; a number @intFromFloat cannot cut (negative, NaN) is refused where the Zig
+# stops the host, and a fraction where the bridge cuts it. Two answers differ from the Zig's on purpose: a start frame
+# below 1 reads past the end (the Zig's start + i overflows and stops the host), and a channel past 2^32 is out of range
+# (the Zig keeps its low 32 bits and reads channel 1).
+
+func SceneD6
+	ChkRefused("d", "gridrows() with no argument is refused", "missing")
+	ChkRefused("d", "gridrows(1, 2) with an extra argument is refused", "extra")
+	ChkRefused("d", "gridfree(a text) is refused", "textid")
+	ChkRefused("d", "spectrum(..., fft 8.5) is refused: a size is a whole number", "fracfft")
+	ChkRefused("d", "spectrum(..., fft -8) is refused (the Zig stops the host)", "negfft")
+	ChkRefused("d", "spectrum(..., fft NaN) is refused (the Zig stops the host)", "nanfft")
+	ChkRefused("d", "spectrogram(..., threads -1) is refused (the Zig stops the host)", "negthreads")
+	ChkRefused("d", "analysiscounter(-1) is refused (the Zig stops the host)", "negcounter")
+	ChkAnswer("d", "spectrum(..., start 0, ...): the window reads past the end, a silent spectrum (the Zig stops the host)", "startzero", "0")
+	ChkAnswer("d", "spectrum(channel 2^32 + 1 of a mono DC buffer): out of range, a silent spectrum (the Zig reads channel 1)", "bigchannel", "0")
+	ChkAnswer("d", "a refusal leaves the library working: analysiscounter(3) after it", "after", "0")
+end

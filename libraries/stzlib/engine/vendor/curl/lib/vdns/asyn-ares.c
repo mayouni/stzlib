@@ -401,6 +401,22 @@ CURLcode Curl_async_await(struct Curl_easy *data, uint32_t resolv_id,
   return result;
 }
 
+#define CARES_MAX_ADDRS 256
+
+static bool async_ares_addr_seen(const struct Curl_addrinfo *cafirst,
+                                 int family, size_t ss_size,
+                                 const void *addr)
+{
+  const struct Curl_addrinfo *ca;
+  for(ca = cafirst; ca; ca = ca->ai_next) {
+    if((ca->ai_family == family) &&
+       ((size_t)ca->ai_addrlen == ss_size) &&
+       !memcmp(ca->ai_addr, addr, ss_size))
+      return TRUE;
+  }
+  return FALSE;
+}
+
 /*
  * async_ares_node2addr() converts an address list provided by c-ares
  * to an internal libcurl compatible list.
@@ -413,8 +429,9 @@ static struct Curl_addrinfo *async_ares_node2addr(
   struct Curl_addrinfo *cafirst = NULL;
   struct Curl_addrinfo *calast = NULL;
   int error = 0;
+  unsigned int naddrs = 0;
 
-  for(ai = node; ai; ai = ai->ai_next) {
+  for(ai = node; ai && (naddrs < CARES_MAX_ADDRS); ai = ai->ai_next) {
     size_t ss_size;
     struct Curl_addrinfo *ca;
     /* ignore elements with unsupported address family,
@@ -434,6 +451,10 @@ static struct Curl_addrinfo *async_ares_node2addr(
 
     /* ignore elements with bogus address size */
     if((size_t)ai->ai_addrlen < ss_size)
+      continue;
+
+    /* ignore duplicate addresses already collected */
+    if(async_ares_addr_seen(cafirst, ai->ai_family, ss_size, ai->ai_addr))
       continue;
 
     ca = curlx_malloc(sizeof(struct Curl_addrinfo) + ss_size);
@@ -465,6 +486,7 @@ static struct Curl_addrinfo *async_ares_node2addr(
     if(calast)
       calast->ai_next = ca;
     calast = ca;
+    ++naddrs;
   }
 
   /* if we failed, destroy the Curl_addrinfo list */
@@ -581,7 +603,7 @@ CURLcode Curl_async_getaddrinfo(struct Curl_easy *data,
   if(result)
     goto out;
 
-#if defined(CURLVERBOSE) && ARES_VERSION >= 0x011800 /* >= v1.24.0 */
+#if defined(CURLVERBOSE) && ARES_VERSION >= 0x011800 /* >= 1.24.0 */
   if(CURL_TRC_DNS_is_verbose(data)) {
     char *csv = ares_get_servers_csv(ares->channel);
     CURL_TRC_DNS(data, "ares: servers=%s", csv);
@@ -719,7 +741,7 @@ static CURLcode async_ares_set_dns_local_ip4(struct Curl_easy *data,
     a4.s_addr = 0; /* disabled: do not bind to a specific address */
   }
   else {
-    if(curlx_inet_pton(AF_INET, local_ip4, &a4) != 1) {
+    if(!curlx_inet_pton(PTON_V4, local_ip4, &a4)) {
       DEBUGF(infof(data, "bad DNS IPv4 address"));
       return CURLE_BAD_FUNCTION_ARGUMENT;
     }
@@ -745,7 +767,7 @@ static CURLcode async_ares_set_dns_local_ip6(struct Curl_easy *data,
     memset(a6, 0, sizeof(a6));
   }
   else {
-    if(curlx_inet_pton(AF_INET6, local_ip6, a6) != 1) {
+    if(!curlx_inet_pton(PTON_V6, local_ip6, a6)) {
       DEBUGF(infof(data, "bad DNS IPv6 address"));
       return CURLE_BAD_FUNCTION_ARGUMENT;
     }

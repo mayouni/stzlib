@@ -1,0 +1,249 @@
+# gpu_device_e.haro -- the device scene of part E of the gpu guard (scene E6), run as ONE child process
+#
+# FROZEN with gpu_guard.haro once part E's scenes are written (stzlib-rust batch 6), before either library ran under
+# it; never edited to pass. It loads the library STZ_GPU_DLL names, opens a device with the wgpu-native STZ_WGPU_DLL
+# names -- under the GPU lease, as every opening is -- and works on tiny sizes: buffers of 4 to 300 f32s, a 2 x 3 by
+# 3 x 2 product, distances of 1 to 3 rows, foundry shapes of 8 and 64. Every op's data is whole numbers an f32 holds
+# exactly, so every answer is exact; the foundry's own slots are read where the Zig source fixes them (counts, sizes,
+# the hidden shape, FLOPs, bytes, the verdict of a variant not asked or refused). It prints one "  ok   " or
+# "  FAIL " line per assertion, which the guard counts, and closes the device.
+#
+# UNITS: as gpu_guard_e.haro states them -- counts in ELEMENTS (f32s, 4 bytes each), buffer sizes in BYTES.
+#
+# ASSERTION COUNT: 69, every one a Chk line below, each run once.
+#
+#   haro gpu_device_e.haro device
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+
+nInit = stzenginegpuinit(SysGet("STZ_WGPU_DLL"))
+Chk("init(wgpu-native) = 1: a device is open", nInit, 1)
+if nInit != 1
+	? "  (the device did not open: lasterror = " + stzenginegpulasterror() + "; the rest of the scene does not run)"
+	FFlush(stdout)
+	Shutdown(0)
+end
+stzenginegpuvariantclear()
+
+# ---- elementwise and the reductions: 4 f32s are 16 bytes
+nA = stzenginegpubuffernew(16)
+nB = stzenginegpubuffernew(16)
+nO = stzenginegpubuffernew(16)
+stzenginegpubufferuploadlist(nA, [1, 2, 3, 4])
+stzenginegpubufferuploadlist(nB, [10, 20, 30, 40])
+Chk("opaxpby(2, a, 3, b, out, 4) = 0", stzenginegpuopaxpby(2, nA, 3, nB, nO, 4), 0)
+Chk("  out = 2 a + 3 b = 32, 64, 96, 128", ListText(stzenginegpubufferdownloadlist(nO, 4)), "32,64,96,128")
+Chk("opmul(a, b, out, 4) = 0", stzenginegpuopmul(nA, nB, nO, 4), 0)
+Chk("  out = a .* b = 10, 40, 90, 160", ListText(stzenginegpubufferdownloadlist(nO, 4)), "10,40,90,160")
+Chk("opsum(b, 4) = [0, 100]", ListText(stzenginegpuopsum(nB, 4)), "0,100")
+Chk("opdot(a, b, 4) = [0, 300]", ListText(stzenginegpuopdot(nA, nB, 4)), "0,300")
+Chk("opsum(b, 2): the first 2 = [0, 30]", ListText(stzenginegpuopsum(nB, 2)), "0,30")
+Chk("opsum(b, 5): 5 f32s past 16 bytes = [3, 0]", ListText(stzenginegpuopsum(nB, 5)), "3,0")
+Chk("opsum(b, 0) = [3, 0]", ListText(stzenginegpuopsum(nB, 0)), "3,0")
+Chk("opaxpby over an id that is no live buffer = 2 (STALE)", stzenginegpuopaxpby(1, nA, 1, nB + 1000000, nO, 4), 2)
+Chk("opmul(a, b, out, 0) = 3 (BAD_ARG)", stzenginegpuopmul(nA, nB, nO, 0), 3)
+Chk("opscaleinplace(a, 0.5, 4) = 0", stzenginegpuopscaleinplace(nA, 0.5, 4), 0)
+Chk("  a = 0.5, 1, 1.5, 2", ListText(stzenginegpubufferdownloadlist(nA, 4)), "0.5,1,1.5,2")
+stzenginegpubufferuploadlist(nA, [0, 0, 0, 0])
+Chk("opsoftmax(a, out, 4) = 0 on four zeros", stzenginegpuopsoftmax(nA, nO, 4), 0)
+Chk("  out = 0.25 each: exp(0) / 4", ListText(stzenginegpubufferdownloadlist(nO, 4)), "0.25,0.25,0.25,0.25")
+stzenginegpubufferuploadlist(nA, [2, 0, 0, 0])
+stzenginegpubufferuploadlist(nB, [0, 0, 0, 0])
+Chk("opsoftmax(a, b, 4) on 2, 0, 0, 0 = 0", stzenginegpuopsoftmax(nA, nB, 4), 0)
+vSm = stzenginegpubufferdownloadlist(nB, 4)
+Chk("  the first is the largest, the other three equal, the four sum to 1 within 1e-6", SoftmaxShape(vSm), true)
+
+# 300 ones: two workgroups of 256, two partials folded on the CPU
+nS = stzenginegpubuffernew(1200)
+vOnes = []
+for i = 1 to 300
+	Add(vOnes, 1)
+end
+stzenginegpubufferuploadlist(nS, vOnes)
+Chk("opsum(300 ones) = [0, 300]: two partials", ListText(stzenginegpuopsum(nS, 300)), "0,300")
+Chk("opdot(ones, ones, 300) = [0, 300]", ListText(stzenginegpuopdot(nS, nS, 300)), "0,300")
+
+# ---- matmul: A (2 x 3) = 1 .. 6, B (3 x 2) = 7 .. 12, C (2 x 2)
+nMa = stzenginegpubuffernew(24)
+nMb = stzenginegpubuffernew(24)
+nMc = stzenginegpubuffernew(16)
+stzenginegpubufferuploadlist(nMa, [1, 2, 3, 4, 5, 6])
+stzenginegpubufferuploadlist(nMb, [7, 8, 9, 10, 11, 12])
+Chk("opmatmul(A, B, C, 2, 3, 2) = 0", stzenginegpuopmatmul(nMa, nMb, nMc, 2, 3, 2), 0)
+Chk("  C = 58, 64, 139, 154", ListText(stzenginegpubufferdownloadlist(nMc, 4)), "58,64,139,154")
+Chk("  counter(14) = 0: the generic kernel is no variant dispatch", stzenginegpucounter(14), 0)
+Chk("opmatmul with m = 0 = 3", stzenginegpuopmatmul(nMa, nMb, nMc, 0, 3, 2), 3)
+Chk("opmatmul with C too small for 3 x 2 = 3", stzenginegpuopmatmul(nMa, nMb, nMc, 3, 2, 2), 3)
+# every real variant, chosen through the table for the class of (m 2, n 2, k 3), on the same product
+Chk("variant tile8: set = 0, opmatmul = 0, C right", MmVariant(1, nMa, nMb, nMc), "0,0;58,64,139,154")
+Chk("variant reg2", MmVariant(2, nMa, nMb, nMc), "0,0;58,64,139,154")
+Chk("variant reg4", MmVariant(3, nMa, nMb, nMc), "0,0;58,64,139,154")
+Chk("variant reg4s", MmVariant(5, nMa, nMb, nMc), "0,0;58,64,139,154")
+Chk("variant reg8", MmVariant(6, nMa, nMb, nMc), "0,0;58,64,139,154")
+Chk("variant reg8p", MmVariant(7, nMa, nMb, nMc), "0,0;58,64,139,154")
+Chk("counter(14) = 6: each variant's dispatch counted", stzenginegpucounter(14), 6)
+stzenginegpuvariantclear()
+
+# ---- pairdist: A (1 x 2) = 0, 0; B (3 x 2) = (1, 0), (0, 2), (3, 4); D (1 x 3)
+nPa = stzenginegpubuffernew(8)
+nPb = stzenginegpubuffernew(24)
+nPd = stzenginegpubuffernew(12)
+stzenginegpubufferuploadlist(nPa, [0, 0])
+stzenginegpubufferuploadlist(nPb, [1, 0, 0, 2, 3, 4])
+Chk("oppairdist(A, B, D, 1, 3, 2) = 0", stzenginegpuoppairdist(nPa, nPb, nPd, 1, 3, 2), 0)
+Chk("  D = 1, 4, 25", ListText(stzenginegpubufferdownloadlist(nPd, 3)), "1,4,25")
+Chk("variant row for (1, 3, 2): set = 0, oppairdist = 0, D right", PdVariant(1, nPa, nPb, nPd, 1, 3, 2), "0,0;1,4,25")
+# d = 4 for the vec4 variants: A (1 x 4) = 0; B (2 x 4) = (1, 0, 0, 0), (0, 2, 0, 0); D (1 x 2)
+nQa = stzenginegpubuffernew(16)
+nQb = stzenginegpubuffernew(32)
+nQd = stzenginegpubuffernew(8)
+stzenginegpubufferuploadlist(nQa, [0, 0, 0, 0])
+stzenginegpubufferuploadlist(nQb, [1, 0, 0, 0, 0, 2, 0, 0])
+stzenginegpuvariantclear()
+Chk("oppairdist(A, B, D, 1, 2, 4) = 0, D = 1, 4", String(stzenginegpuoppairdist(nQa, nQb, nQd, 1, 2, 4)) + ";" + ListText(stzenginegpubufferdownloadlist(nQd, 2)), "0;1,4")
+Chk("variant row for (1, 2, 4)", PdVariant(1, nQa, nQb, nQd, 1, 2, 4), "0,0;1,4")
+Chk("variant row4", PdVariant(2, nQa, nQb, nQd, 1, 2, 4), "0,0;1,4")
+Chk("variant row4s", PdVariant(3, nQa, nQb, nQd, 1, 2, 4), "0,0;1,4")
+Chk("counter(14) = 10: four more variant dispatches", stzenginegpucounter(14), 10)
+stzenginegpuvariantclear()
+
+# ---- top-k over 5, 1, 4, 1, 3
+nT = stzenginegpubuffernew(20)
+stzenginegpubufferuploadlist(nT, [5, 1, 4, 1, 3])
+Chk("optopk(t, 5, 3) = [0, 1,1, 3,1, 4,3]: the tie on the lower index first", ListText(stzenginegpuoptopk(nT, 5, 3)), "0,1,1,3,1,4,3")
+Chk("optopk(t, 5, 10): all five, sorted", ListText(stzenginegpuoptopk(nT, 5, 10)), "0,1,1,3,1,4,3,2,4,0,5")
+Chk("optopk(t, 6, 2): 6 f32s past 20 bytes = [3]", ListText(stzenginegpuoptopk(nT, 6, 2)), "3")
+Chk("optopk(t, 5, 0) = [3]", ListText(stzenginegpuoptopk(nT, 5, 0)), "3")
+
+# ---- the LCG fill: from seed 12345, x = 12345 * 1664525 + 1013904223 mod 2^32 = 87628868, x >> 8 = 342300
+nLcg = stzenginegpubuffernew(16)
+Chk("bufferfilllcg(l, 4, 12345) = 0", stzenginegpubufferfilllcg(nLcg, 4, 12345), 0)
+vLcg = stzenginegpubufferdownloadlist(nLcg, 4)
+Chk("  the first value is 342300 / 2^24", Float(vLcg[1]) * 16777216.0f <= 342300.0f and Float(vLcg[1]) * 16777216.0f >= 342300.0f, true)
+Chk("  every value is in [0, 1)", InUnit(vLcg), true)
+Chk("bufferfilllcg(l, 0, 1) = 3", stzenginegpubufferfilllcg(nLcg, 0, 1), 3)
+Chk("bufferfilllcg(l, 5, 1): 20 bytes into 16 = 5 (GPU_ERROR: the write fails)", stzenginegpubufferfilllcg(nLcg, 5, 1), 5)
+
+# ---- the foundry
+Chk("foundrypairdist(1, 64, 8, 3, mask 16: broken only) = 0", stzenginegpufoundrypairdist(1, 64, 8, 3, 16), 0)
+Chk("  slots 0, 6, 7, 8: 3 real variants, hidden n 45, 1536 FLOPs (3 m n d), 2336 bytes", Slots([0, 6, 7, 8]), "3,45,1536,2336")
+Chk("  variants 1 to 3 not asked: -2 each", Slots([15, 20, 25]), "-2,-2,-2")
+Chk("  the broken variant refused by the checker: slot 30 = 0", stzenginegpufoundryresult(30), 0)
+Chk("  no winner: slot 3 = 0", stzenginegpufoundryresult(3), 0)
+Chk("foundrymatmul(8, 8, 8, 3, mask 16) = 0", stzenginegpufoundrymatmul(8, 8, 8, 3, 16), 0)
+Chk("  slots 0, 6, 7, 8: 6 real variants, hidden n 5, 1024 FLOPs (2 m k n), 768 bytes", Slots([0, 6, 7, 8]), "6,5,1024,768")
+Chk("  variants 1 to 7: the broken one refused (0), the others not asked (-2)", Slots([15, 20, 25, 30, 35, 40, 45]), "-2,-2,-2,0,-2,-2,-2")
+Chk("  no winner: slot 3 = 0", stzenginegpufoundryresult(3), 0)
+Chk("foundrypairdist(17, ..) = 3: m past 16", stzenginegpufoundrypairdist(17, 64, 8, 3, 0), 3)
+Chk("foundrymatmul(0, 8, 8, 3, 0) = 3", stzenginegpufoundrymatmul(0, 8, 8, 3, 0), 3)
+Chk("foundrysplitk(8, 16, 8, 2 splits, 3, rival 0) = 0", stzenginegpufoundrysplitk(8, 16, 8, 2, 3, 0), 0)
+Chk("  slots 10, 11: 2 splits, 2 workgroups (one 64 x 64 tile, twice)", String(stzenginegpufoundrysplitkresult(10)) + "," + String(stzenginegpufoundrysplitkresult(11)), "2,2")
+nKv = stzenginegpufoundrysplitkresult(0)
+Chk("  slot 0 = 1 or -1: the pair agreed with the generic within the band", nKv = 1 or nKv = -1, true)
+Chk("foundrysplitk with 65 splits, and with the broken rival = 3, 3", String(stzenginegpufoundrysplitk(8, 16, 8, 65, 3, 0)) + "," + String(stzenginegpufoundrysplitk(8, 16, 8, 2, 3, 4)), "3,3")
+nF16 = stzenginegpufeature(1)
+Chk("foundrymatmulf16(4, 8, 4, 2) = 0", stzenginegpufoundrymatmulf16(4, 8, 4, 2), 0)
+Chk("  slot 0 = feature(1): measured exactly when shader-f16 was granted", stzenginegpufoundryf16result(0), nF16)
+tWant = "0,0,0"
+if nF16 = 1
+	tWant = "128,64,4"
+end
+Chk("  slots 9, 10, 15: the weights' 128 and 64 bytes, 4 turns (0 when not measured)", String(stzenginegpufoundryf16result(9)) + "," + String(stzenginegpufoundryf16result(10)) + "," + String(stzenginegpufoundryf16result(15)), tWant)
+Chk("  the largest errors: below 1e-4 with f32 weights, below 1e-2 with f16", Float(stzenginegpufoundryf16result(11)) < 0.0001f and Float(stzenginegpufoundryf16result(12)) < 0.01f, true)
+nOdd = 0
+if nF16 = 1
+	nOdd = 3
+end
+Chk("foundrymatmulf16(4, 7, 3, 2): k n odd = 3 when f16 was granted, 0 when not (asked first)", stzenginegpufoundrymatmulf16(4, 7, 3, 2), nOdd)
+
+FFlush(stdout)
+Shutdown(0)
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		? "  ok   " + tWhat
+	else
+		tGot = String(xGot)
+		if Len(tGot) > 200
+			tGot = Left(tGot, 200) + "... (" + String(Len(tGot)) + " bytes)"
+		end
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + String(xWant) + "]"
+	end
+	FFlush(stdout)
+end
+
+func ListText(xL)
+	if not IsList(xL)
+		return "no list"
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(xL[k])
+	end
+	return tOut
+end
+
+# the foundry's slots, joined by commas
+func Slots(vIdx)
+	tOut = ""
+	nN = Len(vIdx)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(stzenginegpufoundryresult(vIdx[k]))
+	end
+	return tOut
+end
+
+# matmul variant nV through the table for (m 2, n 2, k 3): the set's and the op's statuses, then C
+func MmVariant(nV, nMa, nMb, nMc)
+	stzenginegpubufferuploadlist(nMc, [0, 0, 0, 0])
+	tSt = String(stzenginegpuvariantset("matmul", 2, 2, 3, nV)) + "," + String(stzenginegpuopmatmul(nMa, nMb, nMc, 2, 3, 2))
+	return tSt + ";" + ListText(stzenginegpubufferdownloadlist(nMc, 4))
+end
+
+# pairdist variant nV through the table for (m, n, d): the set's and the op's statuses, then D
+func PdVariant(nV, nPa, nPb, nPd, nM, nN, nD)
+	vZero = []
+	for k = 1 to nM * nN
+		Add(vZero, 0)
+	end
+	stzenginegpubufferuploadlist(nPd, vZero)
+	tSt = String(stzenginegpuvariantset("pairdist", nM, nN, nD, nV)) + "," + String(stzenginegpuoppairdist(nPa, nPb, nPd, nM, nN, nD))
+	return tSt + ";" + ListText(stzenginegpubufferdownloadlist(nPd, nM * nN))
+end
+
+# softmax of 2, 0, 0, 0: the first above the others, the three others equal, the sum 1 within 1e-6
+func SoftmaxShape(vS)
+	if not IsList(vS) or Len(vS) != 4
+		return false
+	end
+	fA = Float(vS[1])
+	fB = Float(vS[2])
+	if not (fA > fB)
+		return false
+	end
+	if not (Float(vS[3]) <= fB and Float(vS[3]) >= fB and Float(vS[4]) <= fB and Float(vS[4]) >= fB)
+		return false
+	end
+	fSum = fA + fB + Float(vS[3]) + Float(vS[4])
+	return fSum <= 1.000001f and fSum >= 0.999999f
+end
+
+# every value in [0, 1)
+func InUnit(vLcg)
+	if not IsList(vLcg) or Len(vLcg) != 4
+		return false
+	end
+	for k = 1 to 4
+		if Float(vLcg[k]) < 0.0f or Float(vLcg[k]) >= 1.0f
+			return false
+		end
+	end
+	return true
+end

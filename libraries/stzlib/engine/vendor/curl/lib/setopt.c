@@ -27,10 +27,8 @@
 #include <netinet/in.h>
 #endif
 
-#ifdef HAVE_LINUX_TCP_H
-#include <linux/tcp.h>
-#elif defined(HAVE_NETINET_TCP_H)
-#include <netinet/tcp.h>
+#ifdef HAVE_NETINET_TCP_H
+#include <netinet/tcp.h> /* for TCP_FASTOPEN_CONNECT */
 #endif
 
 #include "urldata.h"
@@ -154,32 +152,18 @@ static CURLcode setstropt_userpwd(const char *option, char **userp,
 
 static CURLcode setstropt_interface(struct Curl_easy *data, char *option)
 {
-  char *dev = NULL;
-  char *iface = NULL;
-  char *host = NULL;
-  CURLcode result;
-
+  if(option && !option[0])
+    option = NULL;
   if(option) {
-    /* Parse the interface details if set, otherwise clear them all */
-    result = Curl_parse_interface(option, &dev, &iface, &host);
+    /* Parse for checking syntax */
+    CURLcode result = Curl_parse_interface(option, NULL, NULL, NULL);
     if(result)
       return result;
+    return CURL_EASY_STR_SET(data, STRING_INTERFACE_OPT,
+                             option, strlen(option));
   }
-
-  result = CURL_EASY_STR_SETN(data, STRING_DEVICE, dev);
-  dev = NULL;
-  if(!result) {
-    result = CURL_EASY_STR_SETN(data, STRING_INTERFACE, iface);
-    iface = NULL;
-  }
-  if(!result) {
-    result = CURL_EASY_STR_SETN(data, STRING_BINDHOST, host);
-    host = NULL;
-  }
-  curlx_free(dev);
-  curlx_free(iface);
-  curlx_free(host);
-  return result;
+  CURL_EASY_STR_CLEAR(data, STRING_INTERFACE_OPT);
+  return CURLE_OK;
 }
 
 #ifdef USE_SSL
@@ -238,9 +222,7 @@ static CURLcode httpauth(struct Curl_easy *data, bool proxy,
     }
 
     /* switch off bits we cannot support */
-#ifndef USE_NTLM
     auth &= ~CURLAUTH_NTLM; /* no NTLM support */
-#endif
 #ifndef USE_SPNEGO
     auth &= ~CURLAUTH_NEGOTIATE; /* no Negotiate (SPNEGO) auth without GSS-API
                                     or SSPI */
@@ -313,10 +295,10 @@ CURLcode Curl_setopt_SSLVERSION(struct Curl_easy *data, CURLoption option,
    */
   {
     long version, version_max;
-    struct ssl_primary_config *primary = &data->set.ssl.primary;
+    struct ssl_easy_config *sslc = &data->set.ssl;
 #ifndef CURL_DISABLE_PROXY
     if(option != CURLOPT_SSLVERSION)
-      primary = &data->set.proxy_ssl.primary;
+      sslc = &data->set.proxy_ssl;
 #else
     (void)option; /* unused */
 #endif
@@ -333,8 +315,8 @@ CURLcode Curl_setopt_SSLVERSION(struct Curl_easy *data, CURLoption option,
     if(version == CURL_SSLVERSION_DEFAULT)
       version = CURL_SSLVERSION_TLSv1_2;
 
-    primary->version = (unsigned char)version;
-    primary->version_max = (unsigned int)version_max;
+    sslc->version = (unsigned char)version;
+    sslc->version_max = (unsigned int)version_max;
   }
   return CURLE_OK;
 }
@@ -425,7 +407,7 @@ static CURLcode setopt_long_bool(struct Curl_easy *data, CURLoption option,
      * using the PUT request.
      */
     if(enabled) {
-      /* If this is HTTP, PUT is what's needed to "upload" */
+      /* If this is HTTP, PUT is what is needed to "upload" */
       s->method = HTTPREQ_PUT;
       s->opt_no_body = FALSE; /* this is implied */
     }
@@ -522,7 +504,7 @@ static CURLcode setopt_long_bool(struct Curl_easy *data, CURLoption option,
     /*
      * Enable peer SSL verifying for proxy.
      */
-    s->proxy_ssl.primary.verifypeer = enabled;
+    s->proxy_ssl.verifypeer = enabled;
 
     /* Update the current connection proxy_ssl_config. */
     Curl_ssl_conn_config_update(data, TRUE);
@@ -531,7 +513,7 @@ static CURLcode setopt_long_bool(struct Curl_easy *data, CURLoption option,
     /*
      * Enable verification of the hostname in the peer certificate for proxy
      */
-    s->proxy_ssl.primary.verifyhost = enabled;
+    s->proxy_ssl.verifyhost = enabled;
     ok = 2;
     /* Update the current connection proxy_ssl_config. */
     Curl_ssl_conn_config_update(data, TRUE);
@@ -616,7 +598,7 @@ static CURLcode setopt_long_bool(struct Curl_easy *data, CURLoption option,
     /*
      * Enable peer SSL verifying.
      */
-    s->ssl.primary.verifypeer = enabled;
+    s->ssl.verifypeer = enabled;
 
     /* Update the current connection ssl_config. */
     Curl_ssl_conn_config_update(data, FALSE);
@@ -654,7 +636,7 @@ static CURLcode setopt_long_bool(struct Curl_easy *data, CURLoption option,
     /* Obviously people are not reading documentation and too many thought
        this argument took a boolean when it was not and misused it.
        Treat 1 and 2 the same */
-    s->ssl.primary.verifyhost = enabled;
+    s->ssl.verifyhost = enabled;
     ok = 2;
 
     /* Update the current connection ssl_config. */
@@ -667,7 +649,7 @@ static CURLcode setopt_long_bool(struct Curl_easy *data, CURLoption option,
     if(!Curl_ssl_cert_status_request())
       return CURLE_NOT_BUILT_IN;
 
-    s->ssl.primary.verifystatus = enabled;
+    s->ssl.verifystatus = enabled;
 
     /* Update the current connection ssl_config. */
     Curl_ssl_conn_config_update(data, FALSE);
@@ -698,9 +680,9 @@ static CURLcode setopt_long_bool(struct Curl_easy *data, CURLoption option,
     s->ignorecl = enabled;
     break;
   case CURLOPT_SSL_SESSIONID_CACHE:
-    s->ssl.primary.cache_session = enabled;
+    s->ssl.cache_session = enabled;
 #ifndef CURL_DISABLE_PROXY
-    s->proxy_ssl.primary.cache_session = s->ssl.primary.cache_session;
+    s->proxy_ssl.cache_session = s->ssl.cache_session;
 #endif
     break;
 #ifdef USE_SSH
@@ -914,7 +896,7 @@ static CURLcode setopt_long_ssl(struct Curl_easy *data, CURLoption option,
     if(Curl_ssl_supports(data, SSLSUPP_CA_CACHE)) {
       result = value_range(&arg, -1, -1, INT_MAX);
       if(!result)
-        s->general_ssl.ca_cache_timeout = (int)arg;
+        s->ssl_ca_cache_timeout = (int)arg;
     }
     else
       result = CURLE_NOT_BUILT_IN;
@@ -934,18 +916,23 @@ static CURLcode setopt_long_ssl(struct Curl_easy *data, CURLoption option,
       s->use_ssl = (unsigned char)arg;
     break;
   case CURLOPT_SSL_OPTIONS:
-    s->ssl.primary.ssl_options = (unsigned char)(arg & 0xff);
+    s->ssl.ssl_options = (unsigned char)(arg & 0xff);
     break;
 #ifndef CURL_DISABLE_PROXY
   case CURLOPT_PROXY_SSL_OPTIONS:
-    s->proxy_ssl.primary.ssl_options = (unsigned char)(arg & 0xff);
+    s->proxy_ssl.ssl_options = (unsigned char)(arg & 0xff);
     break;
 #endif
   case CURLOPT_SSL_ENABLE_NPN:
     break;
   case CURLOPT_SSLENGINE_DEFAULT:
-    CURL_EASY_STR_CLEAR(data, STRING_SSL_ENGINE);
-    result = Curl_ssl_set_engine_default(data);
+#ifdef USE_OPENSSL
+    if(Curl_ssl_backend() != CURLSSLBACKEND_OPENSSL)
+      return CURLE_NOT_BUILT_IN;
+    data->set.engine_default = (arg == 1);
+#else
+    return CURLE_NOT_BUILT_IN;
+#endif
     break;
   default:
     return CURLE_UNKNOWN_OPTION;
@@ -990,11 +977,16 @@ static CURLcode setopt_long_proxy(struct Curl_easy *data, CURLoption option,
 #endif
     s->proxytype = (unsigned char)arg;
     break;
-  case CURLOPT_SOCKS5_AUTH:
-    if(arg & ~(CURLAUTH_BASIC | CURLAUTH_GSSAPI))
+  case CURLOPT_SOCKS5_AUTH: {
+    unsigned long auth = (unsigned long)arg;
+    if(auth & ~(CURLAUTH_BASIC | CURLAUTH_GSSAPI | CURLAUTH_ONLY))
       return CURLE_NOT_BUILT_IN;
-    s->socks5auth = (unsigned char)arg;
+    if((auth & CURLAUTH_ONLY) && !(auth & (CURLAUTH_BASIC | CURLAUTH_GSSAPI)))
+      return CURLE_BAD_FUNCTION_ARGUMENT;
+    s->socks5auth = (unsigned char)(auth & (CURLAUTH_BASIC | CURLAUTH_GSSAPI));
+    s->socks5_auth_only = !!(auth & CURLAUTH_ONLY);
     break;
+  }
   default:
     return CURLE_UNKNOWN_OPTION;
   }
@@ -1176,8 +1168,8 @@ static CURLcode setopt_long_proto(struct Curl_easy *data, CURLoption option,
     break;
 #ifndef CURL_DISABLE_WEBSOCKETS
   case CURLOPT_WS_OPTIONS:
-    s->ws_raw_mode = (bool)(arg & CURLWS_RAW_MODE);
-    s->ws_no_auto_pong = (bool)(arg & CURLWS_NOAUTOPONG);
+    s->ws_raw_mode = !!(arg & CURLWS_RAW_MODE);
+    s->ws_no_auto_pong = !!(arg & CURLWS_NOAUTOPONG);
     break;
 #endif
   default:
@@ -1203,8 +1195,8 @@ static CURLcode setopt_long_misc(struct Curl_easy *data, CURLoption option,
   case CURLOPT_POSTFIELDSIZE:
     if(arg < -1)
       return CURLE_BAD_FUNCTION_ARGUMENT;
-    if(s->postfieldsize < arg && s->str_copypostfields) {
-      curlx_safefree(s->str_copypostfields);
+    if(s->postfieldsize < arg && s->a.str_copypostfields) {
+      curlx_safefree(s->a.str_copypostfields);
       s->postfields = NULL;
     }
     s->postfieldsize = arg;
@@ -1235,13 +1227,13 @@ static CURLcode setopt_long_misc(struct Curl_easy *data, CURLoption option,
         if(!data->hsts)
           return CURLE_OUT_OF_MEMORY;
       }
+      data->hsts->flags = (unsigned int)arg;
     }
     else if(!data->share || !data->share->hsts) {
       /* throw away the HSTS cache unless shared */
       Curl_hsts_cleanup(&data->hsts);
       /* flush all the entries */
-      curl_slist_free_all(data->state.hstslist);
-      data->state.hstslist = NULL;
+      Curl_frzn_strs_safefree(&data->set.a.hsts_files);
     }
     else
       /* detach from shared HSTS cache without freeing it */
@@ -1306,7 +1298,10 @@ static CURLcode setopt_slist(struct Curl_easy *data, CURLoption option,
      *
      * Set this option to NULL to restore the previous behavior.
      */
-    s->proxyheaders = slist;
+    Curl_frzn_strs_safefree(&s->a.proxyheaders);
+    s->a.proxyheaders = Curl_frzn_strs_from_slist(slist);
+    if(slist && !s->a.proxyheaders)
+      result = CURLE_OUT_OF_MEMORY;
     break;
 #endif
 #ifndef CURL_DISABLE_HTTP
@@ -1314,27 +1309,33 @@ static CURLcode setopt_slist(struct Curl_easy *data, CURLoption option,
     /*
      * Set a list of aliases for HTTP 200 in response header
      */
-    s->http200aliases = slist;
+    Curl_frzn_strs_safefree(&s->a.http200aliases);
+    s->a.http200aliases = Curl_frzn_strs_from_slist(slist);
+    if(slist && !s->a.http200aliases)
+      result = CURLE_OUT_OF_MEMORY;
     break;
 #endif
 #if !defined(CURL_DISABLE_FTP) || defined(USE_SSH)
   case CURLOPT_POSTQUOTE:
-    /*
-     * List of RAW FTP commands to use after a transfer
-     */
-    s->postquote = slist;
+    /* List of RAW FTP commands to use after a transfer */
+    Curl_frzn_strs_safefree(&s->a.postquote);
+    s->a.postquote = Curl_frzn_strs_from_slist(slist);
+    if(slist && !s->a.postquote)
+      result = CURLE_OUT_OF_MEMORY;
     break;
   case CURLOPT_PREQUOTE:
-    /*
-     * List of RAW FTP commands to use prior to RETR (Wesley Laxton)
-     */
-    s->prequote = slist;
+    /* List of RAW FTP commands to use prior to RETR (Wesley Laxton) */
+    Curl_frzn_strs_safefree(&s->a.prequote);
+    s->a.prequote = Curl_frzn_strs_from_slist(slist);
+    if(slist && !s->a.prequote)
+      result = CURLE_OUT_OF_MEMORY;
     break;
   case CURLOPT_QUOTE:
-    /*
-     * List of RAW FTP commands to use before a transfer
-     */
-    s->quote = slist;
+    /* List of RAW FTP commands to use before a transfer */
+    Curl_frzn_strs_safefree(&s->a.quote);
+    s->a.quote = Curl_frzn_strs_from_slist(slist);
+    if(slist && !s->a.quote)
+      result = CURLE_OUT_OF_MEMORY;
     break;
 #endif
   case CURLOPT_RESOLVE:
@@ -1351,33 +1352,48 @@ static CURLcode setopt_slist(struct Curl_easy *data, CURLoption option,
      * This API can remove any entry from the DNS cache, but only entries
      * that are not actually in use right now will be pruned immediately.
      */
-    s->resolve = slist;
-    data->state.resolve = s->resolve;
+    Curl_frzn_strs_safefree(&s->a.resolve);
+    s->a.resolve = Curl_frzn_strs_from_slist(slist);
+    data->state.resolve_loaded = FALSE;
+    if(slist && !s->a.resolve)
+      result = CURLE_OUT_OF_MEMORY;
     break;
 #if !defined(CURL_DISABLE_HTTP) || !defined(CURL_DISABLE_MIME)
   case CURLOPT_HTTPHEADER:
-    /*
-     * Set a list with HTTP headers to use (or replace internals with)
-     */
-    s->headers = slist;
+    /* Set a list with HTTP headers to use (or replace internals with) */
+    Curl_frzn_strs_safefree(&s->a.headers);
+    s->a.headers = Curl_frzn_strs_from_slist(slist);
+    if(slist && !s->a.headers)
+      result = CURLE_OUT_OF_MEMORY;
+#ifndef CURL_DISABLE_MIME
+    if(data->set.a.mimepostp)
+      curl_mime_headers(data->set.a.mimepostp, NULL, 0);
+#endif
     break;
 #endif
 #ifndef CURL_DISABLE_TELNET
   case CURLOPT_TELNETOPTIONS:
-    /*
-     * Set a linked list of telnet options
-     */
-    s->telnet_options = slist;
+    /* Set a linked list of telnet options */
+    Curl_frzn_strs_safefree(&s->a.telnet_options);
+    s->a.telnet_options = Curl_frzn_strs_from_slist(slist);
+    if(slist && !s->a.telnet_options)
+      result = CURLE_OUT_OF_MEMORY;
     break;
 #endif
 #ifndef CURL_DISABLE_SMTP
   case CURLOPT_MAIL_RCPT:
     /* Set the list of mail recipients */
-    s->mail_rcpt = slist;
+    Curl_frzn_strs_safefree(&s->a.mail_rcpt);
+    s->a.mail_rcpt = Curl_frzn_strs_from_slist(slist);
+    if(slist && !s->a.mail_rcpt)
+      result = CURLE_OUT_OF_MEMORY;
     break;
 #endif
   case CURLOPT_CONNECT_TO:
-    s->connect_to = slist;
+    Curl_frzn_strs_safefree(&s->a.connect_to);
+    s->a.connect_to = Curl_frzn_strs_from_slist(slist);
+    if(slist && !s->a.connect_to)
+      result = CURLE_OUT_OF_MEMORY;
     break;
   default:
     return CURLE_UNKNOWN_OPTION;
@@ -1395,14 +1411,14 @@ static CURLcode setopt_mimepost(struct Curl_easy *data, curl_mime *mimep)
    */
   CURLcode result;
   struct UserDefined *s = &data->set;
-  if(!s->mimepostp) {
-    s->mimepostp = curlx_malloc(sizeof(*s->mimepostp));
-    if(!s->mimepostp)
+  if(!s->a.mimepostp) {
+    s->a.mimepostp = curlx_malloc(sizeof(*s->a.mimepostp));
+    if(!s->a.mimepostp)
       return CURLE_OUT_OF_MEMORY;
-    Curl_mime_initpart(s->mimepostp);
+    Curl_mime_initpart(s->a.mimepostp);
   }
 
-  result = Curl_mime_set_subparts(s->mimepostp, mimep, FALSE);
+  result = Curl_mime_set_subparts(s->a.mimepostp, mimep, FALSE);
   if(!result) {
     s->method = HTTPREQ_POST_MIME;
     s->opt_no_body = FALSE; /* this is implied */
@@ -1430,7 +1446,7 @@ static CURLcode setopt_share(struct Curl_easy *data, struct Curl_share *set)
   else {
     /* disconnect from old share, if any and possible */
     result = Curl_share_easy_unlink(data);
-    if(!result && GOOD_SHARE_HANDLE(set))
+    if(!result)
       /* use new share if it set */
       result = Curl_share_easy_link(data, set);
   }
@@ -1544,11 +1560,12 @@ static CURLcode cookielist(struct Curl_easy *data, const char *ptr)
       result = Curl_cookie_add(data, data->cookies, ptr + 11,
                                NULL, NULL,
                                COOKIE_HTTPHEADER | COOKIE_SECURE |
-                               COOKIE_NOPSL);
+                               COOKIE_NOPSL | COOKIE_LIVE);
     else
       /* Netscape format line */
       result = Curl_cookie_add(data, data->cookies, ptr, NULL,
-                               NULL, COOKIE_SECURE | COOKIE_NOPSL);
+                               NULL, COOKIE_SECURE | COOKIE_NOPSL |
+                               COOKIE_LIVE);
     Curl_share_unlock(data, CURL_LOCK_DATA_COOKIE);
   }
   return result;
@@ -1627,13 +1644,15 @@ static CURLcode setopt_cptr_proxy(struct Curl_easy *data, CURLoption option,
       if(u) {
         result = Curl_urldecode(u, 0, &str, NULL, REJECT_ZERO);
         if(!result)
-          result = Curl_u8_strset_setn(&s->strings, STRING_PROXYUSERNAME, str);
+          result = Curl_u8_strset_setn(&s->a.strings,
+                                       STRING_PROXYUSERNAME, str);
       }
       if(!result && p) {
         str = NULL;
         result = Curl_urldecode(p, 0, &str, NULL, REJECT_ZERO);
         if(!result)
-          result = Curl_u8_strset_setn(&s->strings, STRING_PROXYPASSWORD, str);
+          result = Curl_u8_strset_setn(&s->a.strings,
+                                       STRING_PROXYPASSWORD, str);
       }
     }
     curlx_free(u);
@@ -1748,8 +1767,8 @@ static CURLcode setopt_cptr_proxy(struct Curl_easy *data, CURLoption option,
      * CA certificate
      */
     result = Curl_setstropt(data, STRING_SSL_CAFILE_PROXY, ptr);
-    s->proxy_ssl.custom_cafile =
-      !!CURL_EASY_STR(data, STRING_SSL_CAFILE_PROXY);
+    if(!result)
+      s->proxy_ssl.custom_cafile = TRUE;
     return result;
   case CURLOPT_PROXY_CRLFILE:
     /*
@@ -1775,8 +1794,8 @@ static CURLcode setopt_cptr_proxy(struct Curl_easy *data, CURLoption option,
     if(Curl_ssl_supports(data, SSLSUPP_CA_PATH)) {
       /* This does not work on Windows. */
       result = Curl_setstropt(data, STRING_SSL_CAPATH_PROXY, ptr);
-      s->proxy_ssl.custom_capath =
-        !!CURL_EASY_STR(data, STRING_SSL_CAPATH_PROXY);
+      if(!result)
+        s->proxy_ssl.custom_capath = TRUE;
       return result;
     }
 #endif
@@ -1802,10 +1821,10 @@ static CURLcode setopt_copypostfields(const char *ptr, struct UserDefined *s)
   if(!ptr || s->postfieldsize == -1) {
     if(ptr && (strlen(ptr) > CURL_MAX_INPUT_LENGTH))
       return CURLE_BAD_FUNCTION_ARGUMENT;
-    curlx_safefree(s->str_copypostfields);
+    curlx_safefree(s->a.str_copypostfields);
     if(ptr) {
-      s->str_copypostfields = curlx_strdup(ptr);
-      if(!s->str_copypostfields)
+      s->a.str_copypostfields = curlx_strdup(ptr);
+      if(!s->a.str_copypostfields)
         return CURLE_OUT_OF_MEMORY;
     }
   }
@@ -1821,13 +1840,13 @@ static CURLcode setopt_copypostfields(const char *ptr, struct UserDefined *s)
       if(!p)
         return CURLE_OUT_OF_MEMORY;
       else {
-        curlx_free(s->str_copypostfields);
-        s->str_copypostfields = p;
+        curlx_free(s->a.str_copypostfields);
+        s->a.str_copypostfields = p;
       }
     }
   }
 
-  s->postfields = s->str_copypostfields;
+  s->postfields = s->a.str_copypostfields;
   s->method = HTTPREQ_POST;
   return result;
 }
@@ -1840,26 +1859,26 @@ static CURLcode setopt_ech(struct Curl_easy *data, const char *ptr)
   CURLcode result = CURLE_OK;
 
   if(!ptr || !strcmp(ptr, "false"))
-    s->tls_ech = CURLECH_DISABLE;
+    s->ssl.ech = CURLECH_DISABLE;
   else {
     size_t plen = strlen(ptr);
     if(plen > CURL_MAX_INPUT_LENGTH)
       result = CURLE_BAD_FUNCTION_ARGUMENT;
     else {
       if(!strcmp(ptr, "grease"))
-        s->tls_ech = CURLECH_GREASE;
+        s->ssl.ech = CURLECH_GREASE;
       else if(!strcmp(ptr, "true"))
-        s->tls_ech = CURLECH_ENABLE;
+        s->ssl.ech = CURLECH_ENABLE;
       else if(!strcmp(ptr, "hard"))
-        s->tls_ech = CURLECH_HARD;
+        s->ssl.ech = CURLECH_HARD;
       else if(plen > 4 && !strncmp(ptr, "ecl:", 4)) {
-        if(!s->tls_ech)
-          s->tls_ech = CURLECH_HARD;
+        if(!s->ssl.ech)
+          s->ssl.ech = CURLECH_HARD;
         result = Curl_setstropt(data, STRING_ECH_CONFIG, ptr + 4);
       }
       else if(plen > 3 && !strncmp(ptr, "pn:", 3)) {
-        if(!s->tls_ech)
-          s->tls_ech = CURLECH_HARD;
+        if(!s->ssl.ech)
+          s->ssl.ech = CURLECH_HARD;
         result = Curl_setstropt(data, STRING_ECH_PUBLIC, ptr + 3);
       }
       else
@@ -1892,7 +1911,8 @@ static CURLcode setopt_cptr_ssl(struct Curl_easy *data, CURLoption option,
      * Set CA info for SSL connection. Specify filename of the CA certificate
      */
     result = Curl_setstropt(data, STRING_SSL_CAFILE, ptr);
-    data->set.ssl.custom_cafile = !!CURL_EASY_STR(data, STRING_SSL_CAFILE);
+    if(!result)
+      data->set.ssl.custom_cafile = TRUE;
     return result;
   case CURLOPT_CAPATH:
     /*
@@ -1902,7 +1922,8 @@ static CURLcode setopt_cptr_ssl(struct Curl_easy *data, CURLoption option,
     if(Curl_ssl_supports(data, SSLSUPP_CA_PATH)) {
       /* This does not work on Windows. */
       result = Curl_setstropt(data, STRING_SSL_CAPATH, ptr);
-      data->set.ssl.custom_capath = !!CURL_EASY_STR(data, STRING_SSL_CAPATH);
+      if(!result)
+        data->set.ssl.custom_capath = TRUE;
       return result;
     }
     return CURLE_NOT_BUILT_IN;
@@ -1935,7 +1956,7 @@ static CURLcode setopt_cptr_ssl(struct Curl_easy *data, CURLoption option,
      * Set an SSL_CTX callback parameter pointer
      */
     if(Curl_ssl_supports(data, SSLSUPP_SSL_CTX)) {
-      data->set.ssl.fsslctxp = ptr;
+      data->set.ssl_fsslctxp = ptr;
       break;
     }
     else
@@ -1964,12 +1985,9 @@ static CURLcode setopt_cptr_ssl(struct Curl_easy *data, CURLoption option,
     /*
      * String that holds the SSL crypto engine.
      */
-    if(ptr && ptr[0]) {
-      result = Curl_setstropt(data, STRING_SSL_ENGINE, ptr);
-      if(!result) {
-        result = Curl_ssl_set_engine(data, ptr);
-      }
-    }
+    if(Curl_ssl_backend() != CURLSSLBACKEND_OPENSSL)
+      return CURLE_NOT_BUILT_IN;
+    result = Curl_setstropt(data, STRING_SSL_ENGINE, ptr);
     break;
   case CURLOPT_ISSUERCERT:
     /*
@@ -2030,7 +2048,7 @@ static CURLcode setopt_cptr_http_mqtt(struct Curl_easy *data,
      */
     s->postfields = ptr;
     /* Release old copied data. */
-    curlx_safefree(s->str_copypostfields);
+    curlx_safefree(s->a.str_copypostfields);
     s->method = HTTPREQ_POST;
     break;
 
@@ -2417,7 +2435,12 @@ static CURLcode setopt_cptr_misc(struct Curl_easy *data, CURLoption option,
     return Curl_setstropt(data, STRING_SASL_AUTHZID, ptr);
 #ifndef CURL_DISABLE_RTSP
   case CURLOPT_RTSP_SESSION_ID:
-    return Curl_setstropt(data, STRING_RTSP_SESSION_ID, ptr);
+    result = Curl_setstropt(data, STRING_RTSP_SESSION_ID, ptr);
+    if(!result) {
+      curlx_safefree(data->state.session_id);
+      Curl_peer_unlink(&data->state.rtsp_session_origin);
+    }
+    return result;
   case CURLOPT_RTSP_STREAM_URI:
     return Curl_setstropt(data, STRING_RTSP_STREAM_URI, ptr);
   case CURLOPT_RTSP_TRANSPORT:
@@ -2440,38 +2463,34 @@ static CURLcode setopt_cptr_misc(struct Curl_easy *data, CURLoption option,
   case CURLOPT_HSTSWRITEDATA:
     s->hsts_write_userp = ptr;
     break;
-  case CURLOPT_HSTS: {
-    struct curl_slist *h;
+  case CURLOPT_HSTS:
     if(!data->hsts) {
       data->hsts = Curl_hsts_init();
       if(!data->hsts)
         return CURLE_OUT_OF_MEMORY;
     }
     if(ptr) {
+      struct Curl_frzn_strs *nfiles;
       result = Curl_setstropt(data, STRING_HSTS, ptr);
       if(result)
         return result;
       /* this needs to build a list of filenames to read from, so that it can
          read them later, as we might get a shared HSTS handle to load them
          into */
-      h = curl_slist_append(data->state.hstslist, ptr);
-      if(!h) {
-        curl_slist_free_all(data->state.hstslist);
-        data->state.hstslist = NULL;
+      nfiles = Curl_frzn_strs_add(data->set.a.hsts_files, ptr);
+      Curl_frzn_strs_safefree(&data->set.a.hsts_files);
+      if(!nfiles)
         return CURLE_OUT_OF_MEMORY;
-      }
-      data->state.hstslist = h; /* store the list for later use */
+      data->set.a.hsts_files = nfiles;
     }
     else {
       /* clear the list of HSTS files */
-      curl_slist_free_all(data->state.hstslist);
-      data->state.hstslist = NULL;
+      Curl_frzn_strs_safefree(&data->set.a.hsts_files);
       if(!data->share || !data->share->hsts)
         /* throw away the HSTS cache unless shared */
         Curl_hsts_cleanup(&data->hsts);
     }
     break;
-  }
 #endif /* !CURL_DISABLE_HSTS */
 #ifndef CURL_DISABLE_ALTSVC
   case CURLOPT_ALTSVC:
@@ -2626,7 +2645,7 @@ static CURLcode setopt_func(struct Curl_easy *data, CURLoption option,
      */
 #ifdef USE_SSL
     if(Curl_ssl_supports(data, SSLSUPP_SSL_CTX)) {
-      s->ssl.fsslctx = va_arg(param, curl_ssl_ctx_callback);
+      s->ssl_fsslctx = va_arg(param, curl_ssl_ctx_callback);
       break;
     }
     else
@@ -2741,9 +2760,9 @@ static CURLcode setopt_offt(struct Curl_easy *data, CURLoption option,
     if(offt < -1)
       return CURLE_BAD_FUNCTION_ARGUMENT;
 
-    if(s->postfieldsize < offt && s->str_copypostfields) {
+    if(s->postfieldsize < offt && s->a.str_copypostfields) {
       /* Previous CURLOPT_COPYPOSTFIELDS is no longer valid. */
-      curlx_safefree(s->str_copypostfields);
+      curlx_safefree(s->a.str_copypostfields);
       s->postfields = NULL;
     }
     s->postfieldsize = offt;
@@ -2766,9 +2785,8 @@ static CURLcode setopt_offt(struct Curl_easy *data, CURLoption option,
       return CURLE_BAD_FUNCTION_ARGUMENT;
     s->max_send_speed = offt;
     /* use minimal burst rate of 32k. some protocol batch IO */
-    Curl_rlimit_init(&data->progress.ul.rlimit, offt,
-                     CURLMAX(offt, (32 * 1024)),
-                     Curl_pgrs_now(data));
+    Curl_rlimit_change(&data->progress.ul.rlimit, offt,
+                       CURLMAX(offt, (32 * 1024)));
     break;
   case CURLOPT_MAX_RECV_SPEED_LARGE:
     /*
@@ -2779,9 +2797,8 @@ static CURLcode setopt_offt(struct Curl_easy *data, CURLoption option,
       return CURLE_BAD_FUNCTION_ARGUMENT;
     s->max_recv_speed = offt;
     /* use minimal burst rate of 32k. some protocol batch IO */
-    Curl_rlimit_init(&data->progress.dl.rlimit, offt,
-                     CURLMAX(offt, (32 * 1024)),
-                     Curl_pgrs_now(data));
+    Curl_rlimit_change(&data->progress.dl.rlimit, offt,
+                       CURLMAX(offt, (32 * 1024)));
     break;
   case CURLOPT_RESUME_FROM_LARGE:
     /*
@@ -2815,18 +2832,18 @@ static CURLcode setopt_blob(struct Curl_easy *data, CURLoption option,
     /*
      * Blob that holds file content of the SSL certificate to use
      */
-    return Curl_setblobopt(&s->blobs[BLOB_CERT], blob);
+    return Curl_setblobopt(&s->a.blobs[BLOB_CERT], blob);
 #ifndef CURL_DISABLE_PROXY
   case CURLOPT_PROXY_SSLCERT_BLOB:
     /*
      * Blob that holds file content of the SSL certificate to use for proxy
      */
-    return Curl_setblobopt(&s->blobs[BLOB_CERT_PROXY], blob);
+    return Curl_setblobopt(&s->a.blobs[BLOB_CERT_PROXY], blob);
   case CURLOPT_PROXY_SSLKEY_BLOB:
     /*
      * Blob that holds file content of the SSL key to use for proxy
      */
-    return Curl_setblobopt(&s->blobs[BLOB_KEY_PROXY], blob);
+    return Curl_setblobopt(&s->a.blobs[BLOB_KEY_PROXY], blob);
   case CURLOPT_PROXY_CAINFO_BLOB:
     /*
      * Blob that holds CA info for SSL connection proxy.
@@ -2834,8 +2851,9 @@ static CURLcode setopt_blob(struct Curl_easy *data, CURLoption option,
      */
 #ifdef USE_SSL
     if(Curl_ssl_supports(data, SSLSUPP_CAINFO_BLOB)) {
-      CURLcode result = Curl_setblobopt(&s->blobs[BLOB_CAINFO_PROXY], blob);
-      s->proxy_ssl.custom_cablob = !!s->blobs[BLOB_CAINFO_PROXY];
+      CURLcode result = Curl_setblobopt(&s->a.blobs[BLOB_CAINFO_PROXY], blob);
+      if(!result)
+        s->proxy_ssl.custom_cablob = TRUE;
       return result;
     }
 #endif
@@ -2845,14 +2863,14 @@ static CURLcode setopt_blob(struct Curl_easy *data, CURLoption option,
      * Blob that holds Issuer certificate to check certificates issuer
      */
     if(Curl_ssl_supports(data, SSLSUPP_ISSUERCERT_BLOB))
-      return Curl_setblobopt(&s->blobs[BLOB_SSL_ISSUERCERT_PROXY], blob);
+      return Curl_setblobopt(&s->a.blobs[BLOB_SSL_ISSUERCERT_PROXY], blob);
     return CURLE_NOT_BUILT_IN;
 #endif
   case CURLOPT_SSLKEY_BLOB:
     /*
      * Blob that holds file content of the SSL key to use
      */
-    return Curl_setblobopt(&s->blobs[BLOB_KEY], blob);
+    return Curl_setblobopt(&s->a.blobs[BLOB_KEY], blob);
   case CURLOPT_CAINFO_BLOB:
     /*
      * Blob that holds CA info for SSL connection.
@@ -2860,8 +2878,9 @@ static CURLcode setopt_blob(struct Curl_easy *data, CURLoption option,
      */
 #ifdef USE_SSL
     if(Curl_ssl_supports(data, SSLSUPP_CAINFO_BLOB)) {
-      CURLcode result = Curl_setblobopt(&s->blobs[BLOB_CAINFO], blob);
-      s->ssl.custom_cablob = !!s->blobs[BLOB_CAINFO];
+      CURLcode result = Curl_setblobopt(&s->a.blobs[BLOB_CAINFO], blob);
+      if(!result)
+        s->ssl.custom_cablob = TRUE;
       return result;
     }
 #endif
@@ -2871,7 +2890,7 @@ static CURLcode setopt_blob(struct Curl_easy *data, CURLoption option,
      * Blob that holds Issuer certificate to check certificates issuer
      */
     if(Curl_ssl_supports(data, SSLSUPP_ISSUERCERT_BLOB))
-      return Curl_setblobopt(&s->blobs[BLOB_SSL_ISSUERCERT], blob);
+      return Curl_setblobopt(&s->a.blobs[BLOB_SSL_ISSUERCERT], blob);
     return CURLE_NOT_BUILT_IN;
 
   default:

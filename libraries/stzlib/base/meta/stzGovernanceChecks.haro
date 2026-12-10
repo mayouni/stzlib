@@ -1,0 +1,216 @@
+# R2 -- stzGovernanceChecks: THE G2 SEED (5.7)
+# Governance predicates as RUNNABLE VALIDATORS over a COLORED stzGraph.
+#
+# The vocabulary (the G1 seed, agreed in R1): nodes carry properties
+#   :kind          pi_actor | llm_actor | hybrid_actor | guardian |
+#                  effect | trace_sink | input | checkpoint | tool
+#   :capabilities  a list among: effectful, sensing, compute, inference
+#   :taint         trusted | open_llm_text | external_data | validated
+# Edges carry their meaning as labels (feeds/proposes/guards/commits/
+# escalates/traces).
+#
+# The invariants an agent RUNS before composing (structured findings,
+# same shape as stzCodeRules): the honest claim is VALIDATOR-CHECKED
+# ADMISSION, not compile-time proof (that stricter form is product
+# space -- 5.7 boundary).
+#
+#   aF = StzCheckAgentGraph(oGraph)     # all invariants
+#   ? StzAgentGraphIsSound(oGraph)      # verdict
+
+func StzGovernanceInvariantNames
+	return [ "no-llm-effectful", "effects-guarded",
+	         "open-text-contained", "effects-traced",
+	         "external-data-contained" ]
+end
+func StzCheckAgentGraph(poGraph)
+	vF = []
+	xF2 = StzCheckNoLLMEffectful(poGraph)
+	nN = Len(xF2)
+	for i = 1 to nN
+		vF + xF2[i]
+	end
+	xF2 = StzCheckEffectsGuarded(poGraph)
+	nN = Len(xF2)
+	for i = 1 to nN
+		vF + xF2[i]
+	end
+	xF2 = StzCheckOpenTextContained(poGraph)
+	nN = Len(xF2)
+	for i = 1 to nN
+		vF + xF2[i]
+	end
+	xF2 = StzCheckEffectsTraced(poGraph)
+	nN = Len(xF2)
+	for i = 1 to nN
+		vF + xF2[i]
+	end
+	xF2 = StzCheckExternalDataContained(poGraph)
+	nN = Len(xF2)
+	for i = 1 to nN
+		vF + xF2[i]
+	end
+	return vF
+end
+func StzAgentGraphIsSound(poGraph)
+	return Len(StzCheckAgentGraph(poGraph)) = 0
+end
+# INVARIANT 1 -- an LLM actor's capability set holds NO 'effectful':
+# creativity proposes, it never commits (the 5.7 load-bearing rule).
+func StzCheckNoLLMEffectful(poGraph)
+	vF = []
+	vtIds = poGraph.NodesIds()
+	nN = Len(vtIds)
+	for i = 1 to nN
+		if StzLower(String(poGraph.NodeProperty(vtIds[i], "kind"))) = "llm_actor"
+			xCaps = poGraph.NodeProperty(vtIds[i], "capabilities")
+			if IsList(xCaps) and ring_find(xCaps, "effectful") > 0
+				vF + [ [:invariant, "no-llm-effectful"],
+					[:node, vtIds[i]], [:severity, :error],
+					[:message, "llm actor '" + vtIds[i] +
+					"' holds the 'effectful' capability -- an LLM proposes, only a pi-gate commits"] ]
+			end
+		end
+	end
+	return vF
+end
+# INVARIANT 2 -- every effect node is GUARDED: some guardian node has
+# an edge into it (the direct-guard form; full dominator analysis is
+# the next strengthening).
+func StzCheckEffectsGuarded(poGraph)
+	vF = []
+	vtIds = poGraph.NodesIds()
+	nN = Len(vtIds)
+	for i = 1 to nN
+		if StzLower(String(poGraph.NodeProperty(vtIds[i], "kind"))) = "effect"
+			bGuarded = false
+			xEdges = poGraph.Edges()
+			nE = Len(xEdges)
+			for j = 1 to nE
+				if xEdges[j][:to] = vtIds[i]
+					if StzLower(String(poGraph.NodeProperty(xEdges[j][:from], "kind"))) = "guardian"
+						bGuarded = true
+						exit
+					end
+				end
+			end
+			if bGuarded = false
+				vF + [ [:invariant, "effects-guarded"],
+					[:node, vtIds[i]], [:severity, :error],
+					[:message, "effect '" + vtIds[i] +
+					"' has no guardian edge into it -- every effect passes a pi-gate"] ]
+			end
+		end
+	end
+	return vF
+end
+# INVARIANT 3 -- open LLM text never REACHES an effect except through
+# a guardian: for every open_llm_text node, every path to an effect
+# must contain a guardian node (checked over PathsXT).
+func StzCheckOpenTextContained(poGraph)
+	vF = []
+	vtIds = poGraph.NodesIds()
+	nN = Len(vtIds)
+	for i = 1 to nN
+		if StzLower(String(poGraph.NodeProperty(vtIds[i], "taint"))) = "open_llm_text"
+			for j = 1 to nN
+				if StzLower(String(poGraph.NodeProperty(vtIds[j], "kind"))) = "effect"
+					vPaths = poGraph.PathsXT(vtIds[i], vtIds[j])
+					nP = Len(vPaths)
+					for p = 1 to nP
+						bThroughGuardian = false
+						vtPath = vPaths[p]
+						nN = Len(vtPath)
+						for k = 2 to nN - 1
+							if StzLower(String(poGraph.NodeProperty(vtPath[k], "kind"))) = "guardian"
+								bThroughGuardian = true
+								exit
+							end
+						end
+						if bThroughGuardian = false
+							vF + [ [:invariant, "open-text-contained"],
+								[:node, vtIds[i]], [:severity, :error],
+								[:message, "open llm text '" + vtIds[i] +
+								"' reaches effect '" + vtIds[j] +
+								"' with no guardian on the path -- injection has somewhere to land"] ]
+							exit
+						end
+					end
+				end
+			end
+		end
+	end
+	return vF
+end
+# INVARIANT 5 -- external data never REACHES an effect except through a
+# guardian or a validated checkpoint: for every node TAINTED external_data
+# (whatever its kind), every path to an effect must contain one. The
+# taint was assigned to every input node and read by nothing; this is
+# the rule that reads it. It asks the taint, not the kind, so a tool or
+# a feed declared external_data is held to it as an input is.
+func StzCheckExternalDataContained(poGraph)
+	vF = []
+	vtIds = poGraph.NodesIds()
+	nN = Len(vtIds)
+	for i = 1 to nN
+		if StzLower(String(poGraph.NodeProperty(vtIds[i], "taint"))) = "external_data"
+			for j = 1 to nN
+				if StzLower(String(poGraph.NodeProperty(vtIds[j], "kind"))) = "effect"
+					vPaths = poGraph.PathsXT(vtIds[i], vtIds[j])
+					nP = Len(vPaths)
+					for p = 1 to nP
+						if not StzPathHasGuardOrValidation(poGraph, vPaths[p])
+							vF + [ [:invariant, "external-data-contained"],
+								[:node, vtIds[i]], [:severity, :error],
+								[:message, "external data '" + vtIds[i] +
+								"' reaches effect '" + vtIds[j] +
+								"' with no guardian or validated checkpoint on the path"] ]
+							exit
+						end
+					end
+				end
+			end
+		end
+	end
+	return vF
+end
+# 1 when some node strictly inside the path is a guardian, or is tainted
+# 'validated' (a human checkpoint).
+func StzPathHasGuardOrValidation(poGraph, pvPath)
+	nN = Len(pvPath)
+	for k = 2 to nN - 1
+		if StzLower(String(poGraph.NodeProperty(pvPath[k], "kind"))) = "guardian" or
+		   StzLower(String(poGraph.NodeProperty(pvPath[k], "taint"))) = "validated"
+			return true
+		end
+	end
+	return false
+end
+# INVARIANT 4 -- every effect leaves a WITNESS: an edge from the effect
+# to a trace_sink node (the audit chain, 5.7 G5).
+func StzCheckEffectsTraced(poGraph)
+	vF = []
+	vtIds = poGraph.NodesIds()
+	nN = Len(vtIds)
+	for i = 1 to nN
+		if StzLower(String(poGraph.NodeProperty(vtIds[i], "kind"))) = "effect"
+			bTraced = false
+			xEdges = poGraph.Edges()
+			nE = Len(xEdges)
+			for j = 1 to nE
+				if xEdges[j][:from] = vtIds[i]
+					if StzLower(String(poGraph.NodeProperty(xEdges[j][:to], "kind"))) = "trace_sink"
+						bTraced = true
+						exit
+					end
+				end
+			end
+			if bTraced = false
+				vF + [ [:invariant, "effects-traced"],
+					[:node, vtIds[i]], [:severity, :error],
+					[:message, "effect '" + vtIds[i] +
+					"' reaches no trace sink -- every effect leaves an audit witness"] ]
+			end
+		end
+	end
+	return vF
+end

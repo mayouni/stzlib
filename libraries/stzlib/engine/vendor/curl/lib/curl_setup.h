@@ -56,12 +56,12 @@
 #ifdef __APPLE__
 #include <sys/types.h>
 #include <TargetConditionals.h>
-/* Fixup faulty target macro initialization in macOS SDK since v14.4 (as of
+/* Fixup faulty target macro initialization in macOS SDK since 14.4 (as of
    15.0 beta). The SDK target detection in `TargetConditionals.h` correctly
    detects macOS, but fails to set the macro's old name `TARGET_OS_OSX`, then
    continues to set it to a default value of 0. Other parts of the SDK still
    rely on the old name, and with this inconsistency our builds fail due to
-   missing declarations. It happens when using mainline llvm older than v18.
+   missing declarations. It happens when using mainline llvm greater than 18.
    Later versions fixed it by predefining these target macros, avoiding the
    faulty dynamic detection. gcc is not affected (for now) because it lacks
    the necessary dynamic detection features, so the SDK falls back to
@@ -118,17 +118,16 @@
 #    endif
 #  endif
 
+#ifndef CURL_WINDOWS_UWP
+#define USE_WIN32_CRYPTO
+#endif
+
 /* Mandatory to define SECURITY_WIN32 or SECURITY_KERNEL to indicating who is
    compiling the code. */
 #undef SECURITY_KERNEL
 #undef SECURITY_WIN32
 #define SECURITY_WIN32  /* for <sspi.h> */
-#endif
-
-/* Compatibility */
-#ifdef ENABLE_IPV6
-#define USE_IPV6 1
-#endif
+#endif /* _WIN32 */
 
 /*
  * Include configuration script results or hand-crafted
@@ -176,9 +175,9 @@
 /* system header files in our config files, avoid this at any cost. */
 /* ================================================================ */
 
-#ifdef HAVE_LIBZ
+#ifdef CURL_HAVE_ZLIB
 #  ifndef ZLIB_CONST
-#  define ZLIB_CONST  /* Use z_const. Supported by v1.2.5.2 or greater. */
+#  define ZLIB_CONST  /* Use z_const. Supported by 1.2.5.2 and greater. */
 #  endif
 #endif
 
@@ -218,54 +217,6 @@
 /* Give calloc a chance to be included early, so we do not redefine */
 #ifdef HAVE_THREADS_POSIX
 #  include <pthread.h>
-#endif
-
-/*
- * Disable other protocols when http is the only one desired.
- */
-#ifdef HTTP_ONLY
-#  ifndef CURL_DISABLE_DICT
-#  define CURL_DISABLE_DICT
-#  endif
-#  ifndef CURL_DISABLE_FILE
-#  define CURL_DISABLE_FILE
-#  endif
-#  ifndef CURL_DISABLE_FTP
-#  define CURL_DISABLE_FTP
-#  endif
-#  ifndef CURL_DISABLE_GOPHER
-#  define CURL_DISABLE_GOPHER
-#  endif
-#  ifndef CURL_DISABLE_IMAP
-#  define CURL_DISABLE_IMAP
-#  endif
-#  ifndef CURL_DISABLE_LDAP
-#  define CURL_DISABLE_LDAP
-#  endif
-#  ifndef CURL_DISABLE_LDAPS
-#  define CURL_DISABLE_LDAPS
-#  endif
-#  ifndef CURL_DISABLE_MQTT
-#  define CURL_DISABLE_MQTT
-#  endif
-#  ifndef CURL_DISABLE_POP3
-#  define CURL_DISABLE_POP3
-#  endif
-#  ifndef CURL_DISABLE_RTSP
-#  define CURL_DISABLE_RTSP
-#  endif
-#  ifndef CURL_DISABLE_SMTP
-#  define CURL_DISABLE_SMTP
-#  endif
-#  ifndef CURL_DISABLE_TELNET
-#  define CURL_DISABLE_TELNET
-#  endif
-#  ifndef CURL_DISABLE_TFTP
-#  define CURL_DISABLE_TFTP
-#  endif
-#  ifndef CURL_DISABLE_WEBSOCKETS
-#  define CURL_DISABLE_WEBSOCKETS
-#  endif
 #endif
 
 /*
@@ -376,9 +327,9 @@
 /* Override default printf mask check rules in "curl/mprintf.h" */
 #define CURL_TEMP_PRINTF CURL_PRINTF
 
-/* Workaround for mainline llvm v16 and earlier missing a built-in macro
-   expected by macOS SDK v14 / Xcode v15 (2023) and newer.
-   gcc (as of v14) is also missing it. */
+/* Workaround for mainline llvm 16 and earlier missing a built-in macro
+   expected by macOS SDK 14 / Xcode 15 (2023) and newer.
+   gcc (as of 14) is also missing it. */
 #if defined(__APPLE__) &&                                   \
   ((!defined(__apple_build_version__) &&                    \
     defined(__clang__) && __clang_major__ < 17) ||          \
@@ -752,20 +703,6 @@
 #define USE_KERBEROS5
 #endif
 
-/* Single point where USE_NTLM definition might be defined */
-#ifdef CURL_ENABLE_NTLM
-#  if (defined(USE_OPENSSL) && defined(HAVE_DES_ECB_ENCRYPT)) ||   \
-  defined(USE_GNUTLS) ||                                           \
-  (defined(USE_MBEDTLS) && defined(HAVE_MBEDTLS_DES_CRYPT_ECB)) || \
-  defined(USE_OS400CRYPTO) || defined(USE_WIN32_CRYPTO) ||         \
-  (defined(USE_WOLFSSL) && defined(HAVE_WC_DES_ECBENCRYPT))
-#    define USE_CURL_NTLM_CORE
-#  endif
-#  if defined(USE_CURL_NTLM_CORE) || defined(USE_WINDOWS_SSPI)
-#    define USE_NTLM
-#  endif
-#endif
-
 #if defined(USE_LIBSSH2) || defined(USE_LIBSSH)
 #define USE_SSH
 #endif
@@ -1015,6 +952,10 @@ typedef int bool;
  * global namespace though, so use bool_false and bool_true.
  */
 #ifndef HAVE_BOOL_T
+/* This replacement type does not preserve C99 bool's normalization semantics:
+   converting a non-zero value to C99 bool results in 1. This is significant
+   when the value is assigned to a bit-field. Make sure to normalize manually
+   in such cases. */
 typedef enum {
   bool_false = 0,
   bool_true = 1
@@ -1078,6 +1019,70 @@ typedef unsigned int curl_bit;
 #define DEBUGASSERT(x) do {} while(0)
 #endif
 
+/* Macro to configure Visual Studio debug CRT to output errors to stderr and
+   the debugger, replacing the interactive GUI dialog. */
+#if defined(_MSC_VER) && defined(_DEBUG) && defined(CURL_DEBUG_MSVC_CRTDBG)
+#include <crtdbg.h> /* for _CrtSetReportFile(), _CRT* macros */
+#define CURL_MSVC_CRTDBG_INIT()                                             \
+  do {                                                                      \
+    _set_error_mode(_OUT_TO_STDERR);  /* needs stdlib.h */                  \
+    _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG); \
+    _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);                    \
+    _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);  \
+    _CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);                     \
+    _CrtSetReportMode(_CRT_WARN, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);   \
+    _CrtSetReportFile(_CRT_WARN, _CRTDBG_FILE_STDERR);                      \
+  } while(0)
+#else
+#define CURL_MSVC_CRTDBG_INIT() do {} while(0)
+#endif
+
+#if defined(_WIN32) && !defined(CURL_WINDOWS_UWP)
+#include <tlhelp32.h>
+/* Print the list of all loaded modules with full paths. */
+#define CURL_DUMP_MODULE_PATHS(printf_f)                               \
+  do {                                                                 \
+    HANDLE hnd = INVALID_HANDLE_VALUE;                                 \
+    MODULEENTRY32 mod = { 0 };                                         \
+                                                                       \
+    mod.dwSize = sizeof(MODULEENTRY32);                                \
+                                                                       \
+    do {                                                               \
+      hnd = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, 0);            \
+    } while(hnd == INVALID_HANDLE_VALUE &&                             \
+            GetLastError() == ERROR_BAD_LENGTH);                       \
+                                                                       \
+    if(hnd == INVALID_HANDLE_VALUE)                                    \
+      goto error;                                                      \
+                                                                       \
+    if(!Module32First(hnd, &mod))                                      \
+      goto error;                                                      \
+                                                                       \
+    do {                                                               \
+      char buffer[sizeof(mod.szExePath) * 2];                          \
+      char *path; /* points to stack allocated buffer */               \
+      if(sizeof(*mod.szExePath) > 1) {  /* _UNICODE */                 \
+        /* sizeof(mod.szExePath) is the max total bytes of   */        \
+        /* wchars. the max total bytes of multibyte chars is */        \
+        /* not more than twice that.                         */        \
+        if(!WideCharToMultiByte(CP_ACP, 0, (WCHAR *)mod.szExePath, -1, \
+                                buffer, sizeof(buffer), NULL, NULL))   \
+          goto error;                                                  \
+        path = (char *)buffer;                                         \
+      }                                                                \
+      else                                                             \
+        path = (char *)mod.szExePath;                                  \
+      (printf_f)("%s\n", path);                                        \
+    } while(Module32Next(hnd, &mod));                                  \
+                                                                       \
+error:                                                                 \
+    if(hnd != INVALID_HANDLE_VALUE)                                    \
+      CloseHandle(hnd);                                                \
+  } while(0)
+#else
+#define CURL_DUMP_MODULE_PATHS(printf_f) do {} while(0)
+#endif
+
 /*
  * Macro SOCKERRNO / SET_SOCKERRNO() returns / sets the *socket-related* errno
  * (or equivalent) on this platform to hide platform details to code using it.
@@ -1085,6 +1090,17 @@ typedef unsigned int curl_bit;
 #ifdef USE_WINSOCK
 #define SOCKERRNO         ((int)WSAGetLastError())
 #define SET_SOCKERRNO(x)  WSASetLastError((int)(x))
+#elif defined(__AMIGA__) && defined(HAVE_PROTO_BSDSOCKET_H) && \
+  !defined(__amigaos4__) && !defined(__MORPHOS__) && !defined(__AROS__)
+/* Native socket errors need not share libc's errno storage. */
+#define SOCKERRNO        ((int)Errno())
+#define SET_SOCKERRNO(x)                                       \
+  do {                                                         \
+    struct TagItem curl_errno_tags[] = {                       \
+      { SBTM_SETVAL(SBTC_ERRNO), (ULONG)(x) }, { TAG_DONE, 0 } \
+    };                                                         \
+    (void)SocketBaseTagList(curl_errno_tags);                  \
+  } while(0)
 #else
 #define SOCKERRNO         errno
 #define SET_SOCKERRNO(x)  (errno = (x))
@@ -1107,7 +1123,7 @@ typedef unsigned int curl_bit;
 #define SOCKEISCONN       WSAEISCONN
 #define SOCKEMSGSIZE      WSAEMSGSIZE
 /* Use literal value to work around clang-tidy <=20 misreporting
-  'readability-uppercase-literal-suffix' with mingw-w64 headers */
+   'readability-uppercase-literal-suffix' with mingw-w64 headers */
 #define SOCKENOMEM        8L  /* WSA_NOT_ENOUGH_MEMORY */
 #define SOCKETIMEDOUT     WSAETIMEDOUT
 #define SOCKEWOULDBLOCK   WSAEWOULDBLOCK
@@ -1266,6 +1282,17 @@ typedef unsigned int curl_bit;
 #define FOPEN_READTEXT   "r"
 #define FOPEN_WRITETEXT  "w"
 #define FOPEN_APPENDTEXT "a"
+#endif
+
+#ifdef _WIN32
+#define PATHSEP   "\\"
+#define IS_SEP(x) (((x) == '/') || ((x) == '\\'))
+#elif defined(MSDOS) || defined(OS2)
+#define PATHSEP   "\\"
+#define IS_SEP(x) ((x) == '\\')
+#else
+#define PATHSEP   "/"
+#define IS_SEP(x) ((x) == '/')
 #endif
 
 /* for systems that do not detect this in configure */
@@ -1549,7 +1576,7 @@ int getpwuid_r(uid_t uid, struct passwd *pwd, char *buf,
 #endif
 
 #if defined(USE_UNIX_SOCKETS) && defined(_WIN32)
-/* Offered by mingw-w64 v10+, MS SDK 10.0.16299.0/VS2017 15.4+ */
+/* Offered by mingw-w64 10+, MS SDK 10.0.16299.0/VS2017 15.4+ */
 #if defined(__MINGW32__) && (__MINGW64_VERSION_MAJOR >= 10)
 #  include <afunix.h>
 #elif !defined(UNIX_PATH_MAX) /* Replicate logic present in afunix.h */
@@ -1565,9 +1592,8 @@ typedef struct sockaddr_un {
 #ifdef USE_OPENSSL
 /* OpenSSL 3 marks these functions deprecated but we have no replacements (yet)
    so tell the compiler to not warn for them:
-   - DES_* (for NTLM)
-   - EVP_PKEY_get1_RSA, MD5_*, RSA_flags, RSA_free (auto-skipped for OpenSSL
-     built with no-deprecated) */
+   - EVP_PKEY_get1_RSA, RSA_flags, RSA_free (auto-skipped for OpenSSL built
+     with no-deprecated) */
 #  define OPENSSL_SUPPRESS_DEPRECATED
 #  ifdef _WIN32
 /* Silence LibreSSL warnings about wincrypt.h collision. Works in 3.8.2+ */
@@ -1616,9 +1642,8 @@ typedef struct sockaddr_un {
 #endif
 
 /* For FreeBSD it is included from curl/curl.h */
-#if defined(__DragonFly__) || defined(__OpenBSD__) || defined(__NetBSD__)
-#include <sys/param.h>  /* for __DragonFly_version, OpenBSD,
-                           __NetBSD_Version__ */
+#ifdef __NetBSD__
+#include <sys/param.h>  /* for __NetBSD_Version__ */
 #endif
 
 /* NetBSD before 6.1 did not set SS_NBIO for SOCK_NONBLOCK. */
@@ -1638,16 +1663,10 @@ typedef struct sockaddr_un {
 #endif
 #elif defined(HAVE_MEMSET_S)
 #define curlx_memzero_low(buf, size)  (void)memset_s(buf, size, 0, size)
+#elif defined(HAVE_EXPLICIT_BZERO)
+#define curlx_memzero_low(buf, size)  explicit_bzero(buf, size)
 #elif defined(HAVE_MEMSET_EXPLICIT)
 #define curlx_memzero_low(buf, size)  (void)memset_explicit(buf, 0, size)
-#elif defined(__CYGWIN__) || \
-  (defined(__NEWLIB__) && !defined(__CLIB2__)) || \
-  (defined(__GLIBC__) && \
-    (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 25))) || \
-  (defined(__DragonFly__) && __DragonFly_version >= 500600 /* 5.6+ */) || \
-  (defined(__FreeBSD__) && __FreeBSD_version >= 1100037 /* 11.0+ */) || \
-  (defined(__OpenBSD__) && OpenBSD >= 201405 /* 5.5+ */)
-#define curlx_memzero_low(buf, size)  explicit_bzero(buf, size)
 #elif defined(__NetBSD__) && __NetBSD_Version__ >= 702000000 /* 7.2+ */
 #define curlx_memzero_low(buf, size)  (void)explicit_memset(buf, 0, size)
 #endif

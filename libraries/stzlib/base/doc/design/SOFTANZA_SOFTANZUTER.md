@@ -1,0 +1,496 @@
+# The Softanzuter -- the thinking machine of the Uter Ladder, rung by rung
+
+*Row SOFTANZUTER-REVIVAL-01 (a), the intelligence desk. Written 2026-12-03 from stzlib origin/main `edbd85632`.*
+
+*Part II, the second reading asked by the Principal the same day, is at the end. It replaces the rungs S2 to S5 of
+section 3 and closes section 7.*
+
+The Principal asked, on 2026-12-03, to "focus instead on the Softanzuter and it's implementation in Softanza and best
+use as an enabler of the intelligence mission we make in Aicha and other layers". This note is the plan. It says what
+the Softanzuter is, what exists of it today, the rungs that build it, the name it keeps, what must be measured before
+any of it moves into the engine, and what Aicha can use at each rung.
+
+## 1. What a Softanzuter is
+
+The definition is the Principal's, adopted word for word in `SOFTANZA_INTELLIGENCE_ARCHITECTURE.md`, section 5.6:
+**"a SOFTANZUTER is a computational representation of a THINKING MACHINE, based on one or many Regexuters, enabling it
+to identify and react to PATTERNS OF THOUGHT."**
+
+It sits on a ladder of four rungs. Each rung adds one thing to the rung below it.
+
+| rung | name | what it adds | example |
+|---|---|---|---|
+| 0 | a pattern | recognition: it knows a shape in one medium and can say how a value matches | the regular expression `[0-9]+` finds the numbers in a text |
+| 1 | an Xuter (the Regexuter, the Listexuter, ...) | reaction: patterns over one medium, each tied to code; it runs the code on what matches and keeps a log of what changed and why | the number 12 found in a line is doubled, and the log says which pattern found it, where |
+| 2 | the Softanzuter | thought: several Xuters share one log; what one writes, the others read, until nothing new appears | a date found by one Xuter and a quantity found by another become, together, an order a third one recognises |
+| 3 | the agent | a goal, a memory, tools and accountability around a Softanzuter, which is its mind | Aicha |
+
+Three words used below:
+
+- a **thought** is one entry of the shared log: a value, the Xuter and pattern that produced it, and the thoughts it
+  was produced from;
+- the **cascade** is the round after round in which every Xuter looks at the thoughts written in the round before;
+- a **settled thought** is the state reached when a round writes nothing new (a fixpoint). Every thought can answer
+  **Why**: the chain of thoughts and patterns it came from.
+
+The thought history is a list, so the list pattern language (stzListex) can match over it; the chain of a thought is a
+graph, so the graph pattern language (stzGraphex) can match over it. A Softanzuter can therefore recognise patterns in
+its own thinking with the machinery it already has.
+
+## 2. What exists today (read on origin/main `edbd85632`, 2026-12-03)
+
+**Rung 0, the patterns, is built in Haro** in `base/regex/`: stzRegex (2,182 lines, 50 engine calls), stzListex
+(1,371), stzNumbrex (1,681), stzGraphex (1,293), stzTimex (1,419), stzMatrex and stzTablex. Each has `Match()`; stzListex,
+stzNumbrex and stzTimex also have `Explain()`.
+
+**Rung 1 is built for two media**, with no engine call: `stzRegexUter.haro` (551 lines) and `stzListexUter.haro` (568).
+Both register triggers (a name and a pattern), attach code to a trigger, run every trigger over the input and keep a
+state log whose entries record the trigger, the pattern, the value matched, the value computed, `dependson` and
+`affects`. `GetDependencyChain` was repaired on 2026-11 (guards `base/test/regex/stzRegexuter_defects_narrated.haro`,
+26 assertions, and `stzListexuter_defects_narrated.haro`, 27). The defects still recorded in their own headers:
+
+| Xuter | defect | what a user sees |
+|---|---|---|
+| both | only the first code attached to a trigger runs | a second `AddCode` on the same trigger is stored and never used |
+| both | a code that raises is silently ignored | the match keeps its value and nothing says the code failed |
+| Regexuter | `Positions` gives the first occurrence for every copy of a repeated match | `a 7 b 7 c 7` gives the positions 3, 3, 3 |
+| Listexuter | a whole list that matches is reported twice | `[3, "c"]` with `[@N, @S]` gives two identical matches |
+| Listexuter | `StateByPosition` sorts by a position the entries do not record | the order is unchanged and every entry gains `position = ""` |
+| Listexuter | a single pattern name given to `AddTrigger` raises R3 | the Regexuter accepts a library pattern's name; the Listexuter cannot |
+
+Writing the S0 guard found a seventh: on haro.exe, a Regexuter code that returns a number stopped `Process` with a
+type error, because its result was compared with the matched text.
+
+**S0 is done** (2026-12-03, guard `base/test/regex/softanzuter_s0_narrated.haro`, 22 assertions, each planted failing
+first; the two older Xuter guards stay green, 26 and 27). The seven defects are repaired as section 3 describes.
+
+The record of 2026-12-03 also names `StateByPosition` and `StateByComputationOrder` as stubs. They are filled in the
+Regexuter; in the Listexuter the first one is the defect in the table.
+
+**Rung 2 is not built.** The architecture says so: the scaffolding "does not yet RE-FIRE dependent triggers to
+fixpoint". No Xuter exists for numbers, dates or graphs. The engine design's "Softanzuter (Universal Reactive
+Computation Medium)" is marked PLANNED.
+
+**Rung 3 exists without a Softanzuter as its mind**: stzPIAgent does not call stzGraphPlanner (measured 2026-11-01).
+
+**Two machines are described and not built.** The narration of 2025-02-07
+(`base/doc/narrations/stzregexuter-regex-as-computational-reactive-medium.md`) describes the Quantic Regexuter (several
+readings of one input held at once, each with a weight) and the Genetic Regexuter (a pattern evolved from examples).
+The architecture gives each a purpose: the Quantic one serves the answer protocol's branch where several answers are
+acceptable; the Genetic one serves answering by example.
+
+**The name is taken in the engine.** `engine/src/softanzuter.zig` (310 lines) is an agent substrate: up to 64 named
+agent slots, each with a state (idle, active, done, error) and a bounded queue of messages, read by the tick loop of
+`agentloop.zig`. Its bridge calls are `StzEngineZuter*`. The stzlib-rust desk ports it as the crate
+`engine/rust/softanzuter`. It is not the pattern machine.
+
+## 3. The rungs
+
+Each rung closes with a narrated guard. A guard is born as a standalone probe and joins the suite when it is green.
+Every defect gets its assertion planted first, failing on the code as it is.
+
+**S0 -- rung 1 made sound.** In both Xuters: every code attached to a trigger runs, in the order attached, each on the
+value the one before it produced; a code that raises leaves the value unchanged and is recorded (the trigger, the
+value, the error's text), readable through a new `Failures()`; nothing is silent. A code may return a number. In the
+Regexuter, each match carries its own position, found from the end of the match before it. In the Listexuter, a list
+matched as a whole is reported once; each match records the position of its first item, so `StateByPosition` sorts;
+`AddTrigger` accepts a library pattern's name as the Regexuter does. The headers' examples are rewritten in the form
+Haro runs (a function, not code text). Done when both defect guards are green on haro.exe and the old assertions hold.
+
+**S1 -- one Xuter contract across media.** The shape every Xuter shares, written once (`stzXuter`): `AddTrigger`,
+`AddCode`, `Process`, `Matches`, `Results`, `State`, `Failures`, `Why`. A state entry is a thought: `:id`, `:xuter`,
+`:trigger`, `:pattern`, `:medium`, `:value`, `:computed`, `:position`, `:dependson` (thought ids), `:round`. Three thin
+Xuters over the existing pattern languages: numbers (stzNumbrex: "a prime", "a value between 10 and 20"), dates and
+durations (stzTimex) and graphs (stzGraphex). The Regexuter and the Listexuter take the same shape without changing
+what their callers see.
+
+**S1 is done** (2026-12-03): `base/regex/stzXuter.haro` writes the contract once and holds the Xuters of numbers
+(`StzNbxuter`), dates (`StzTmxuter`) and graphs (`StzGxuter`); the text and list Xuters answer `Medium`, `Thoughts`
+and `Why` as well, their `State` unchanged. Every Why line has one form whatever the medium (`StzThoughtsWhy`). Guard
+`base/test/regex/softanzuter_s1_narrated.haro`, 22 assertions. A code's error is read through Haro's bound form
+(`catch oErr`, `oErr.Message()`), ahead of the day `cCatchError` is refused (D52).
+
+**S2 -- the Softanzuter (rung 2).** Opens after the Principal has read this note. Several Xuters on one shared log.
+Each Xuter names the media it reads; every new thought is offered, in the next round, to each Xuter that reads its
+medium. Rules fixed before building:
+
+- **deterministic**: the order is the Xuters' order of registration, then the triggers' order, then the thoughts' ids;
+  the same input always gives the same thoughts in the same order;
+- **a fixpoint**: a round that writes no new thought ends the cascade. A thought is new when no thought of the same
+  trigger and value already exists;
+- **bounded**: a limit on rounds and on milliseconds, set by the caller. Reaching either ends the cascade and is
+  recorded: the thoughts are kept, marked unsettled;
+- **a cycle is refused and recorded**: a thought that would repeat a trigger and value already on its own chain is not
+  written, and the refusal is a log entry;
+- **every thought answers Why**: its chain of thoughts and patterns, as a list a person can be shown.
+
+**S3 -- measure, then move the hot path into the engine.** See section 5. The Haro surface does not change; only the
+part a measurement names moves.
+
+**S4 -- the two latent machines, each judged against a plain baseline on a fixed set, the rule stated before judging.**
+The Quantic Xuter keeps several weighted readings of one input (12/03 as the 12th of March or the 3rd of December) and
+lets a rule or a person choose; its weights are the certainty bands of the answer protocol. The Genetic Xuter learns a
+pattern from examples a person gives (three order numbers in, the pattern out) and is judged against the pattern a
+person would write.
+
+**S5 -- the agent's mind (rung 3).** stzPIAgent's mind is a Softanzuter, its skills are triggers, and it calls
+stzGraphPlanner for its goals.
+
+## 4. The name
+
+Two different things carry the name "softanzuter" today. The proposal:
+
+1. **The machine of the definition keeps "Softanzuter".** It is the Principal's word for it, and the architecture and
+   the Aicha design already use it so. In the library it is the class `stzSoftanzuter`.
+2. **Its engine part, from S3, is `engine/src/uter.zig`** (the Rust desk's crate: `uter`), with bridge calls
+   `StzEngineUter*`. It cannot collide with the agent substrate under any decision about the substrate's name.
+3. **The agent substrate is renamed by its owners, "agent slots"**: `agentslots.zig`, the crate `agentslots`, bridge
+   calls `StzEngineAgentSlot*`, with the old `StzEngineZuter*` names kept as aliases for one release. The name says what
+   it holds (named slots, each with a state and a queue of messages).
+
+This desk does not rename the substrate: that is the Rust desk's and Central's, once the Principal rules. Until then
+the Rust crate keeps its name (SOFTANZUTER-REVIVAL-01 (c)).
+
+## 5. What S3 must measure before anything moves
+
+Nothing moves into the engine on a guess. The workloads, fixed now:
+
+| workload | input | Xuters and triggers |
+|---|---|---|
+| a conversation line | one line of 60 to 200 characters, French and English, from Aicha Live's own examples | text, numbers, dates; 20 to 50 triggers |
+| a document | 10 KB of text | text and numbers; 50 triggers |
+| a list | 1,000 items | list; 10 triggers |
+| a cascade | the conversation line, with three Xuters feeding each other | 3 to 5 rounds |
+
+What is counted, per phase, as calls and as milliseconds (a count is immune to the machine's other load, the
+milliseconds are alternated between arms):
+
+- **pattern preparation**: patterns compiled per `Process` (today the Regexuter builds a `stzRegex` and a `stzString`
+  for every trigger on every call, used or not);
+- **matching**: matches tried, by medium. The Listexuter tries every contiguous run of a list: about n²/2 runs, each
+  matched, so 1,000 items is 500,500 tries;
+- **code**: the time inside the attached code, which is the caller's and stays in Haro;
+- **the log**: entries written, and list copies made (Haro copies a list on assignment: an entry list read by copy in
+  a loop is a cost nobody wrote on purpose);
+- **the cascade**: rounds, thoughts offered, thoughts written, and the work of the newness check.
+
+The rule for moving: a phase moves into the engine when it is the largest share of the time on at least two of the
+four workloads. Pattern matching itself is already the engine's for text (stzRegex's 50 engine calls); the candidates
+are dispatch (one engine call matching every trigger over a text at once) and the cascade's newness check.
+
+## 6. What Aicha gets at each rung
+
+Aicha is the first consumer. Its desk sends its needs to this desk's mailbox (SOFTANZUTER-REVIVAL-01 (b)); the
+surface of S1 and S2 is shaped to them.
+
+| rung | what Aicha can do with it |
+|---|---|
+| S0 | recognise dates, numbers and the house's own terms in a person's line with the right positions, run every reaction tied to a term, and show a failure when a reaction breaks -- the first behaviour on Aicha Live (the Aicha desk's A3) |
+| S1 | the same calls for numbers, dates and graphs; one state shape it displays whatever the medium |
+| S2 | a mind: what is recognised in a line leads to further recognitions (a date and a quantity become an order), within a bound on rounds and time a conversation can afford, with the Why of each conclusion shown to the person |
+| S3 | the speed of a live conversation, measured on its own lines |
+| S4 | several readings of an ambiguous line offered to the person to choose; a pattern learned from the examples a person types |
+| S5 | Aicha's skills as triggers, and goals planned rather than only reacted to |
+
+## 7. Waiting on
+
+- **SOFTANZUTER-NAME-01**: the names of section 4, the machine keeping "Softanzuter" and the substrate becoming "agent
+  slots" -> the Principal. Class: naming.
+- **SOFTANZUTER-NOTE-READ-01**: the Principal reads this note before S2 opens. Class: perceptual.
+
+---
+
+# Part II -- the second reading (2026-12-03)
+
+*Asked by the Principal before S2 opens: "let's step back and double think the whole idea ... how original it is, how
+practical it is, how much it serves the programmatic intelligence approach, how it can empower agentic programming and
+the creation of agents and agentic systems in Softanza, and how it can cope with the existing AIs and SLMs and LLMs".
+Read on stzlib origin/main `8ad1acdbb` and aicha `b9edd81`. The knowledge of other systems is this desk's own, up to
+mid-2026; the Radar desk is asked to check the months since.*
+
+**Part II replaces the rungs S2 to S5 of section 3 and closes section 7.** Sections 1, 2, 5 and 6 stand. The two rows
+of section 7 were decided on 2026-12-03 under the Principal's delegation: the names of section 4 are ruled as written,
+and the reading gate is lifted.
+
+## 8. How original it is
+
+The honest answer has two halves.
+
+**As a mechanism, it is classical.** Each part has an ancestor that is decades old and well studied:
+
+| part of the Softanzuter | its ancestor | what the ancestor already had |
+|---|---|---|
+| a pattern tied to code over a text (the Regexuter) | AWK, 1977 | "pattern { action }" over every line of a text |
+| rules firing over a shared state until nothing changes | production systems: OPS5 and its Rete algorithm (1979-82), CLIPS, Drools; Datalog | the cascade to a fixpoint, and the fast ways to run it |
+| several faculties over different media writing on one shared state | the blackboard systems: Hearsay-II (1970s), built to understand speech | sound, syllable, word and phrase experts posting on one board, each claim with a credibility |
+| a state that remembers what each entry came from, and answers Why | truth maintenance (Doyle, 1979) | every belief kept with its reasons |
+| several weighted readings held at once (the Quantic Regexuter) | the assumption-based truth maintenance system (de Kleer, 1986); the competing hypotheses of Hearsay-II | alternative readings kept side by side, each conclusion knowing which reading it rests on |
+| a pattern grown from examples (the Genetic Regexuter) | programming by example (FlashFill, 2011); regular expressions evolved by genetic programming (Bartoli and others, 2016) | a pattern found from a few examples a person gives |
+| a rule machine as a model of thinking | Newell and Simon (1972); the SOAR architecture (1987) | "to think is to recognise and react", built and tested as a theory of the mind |
+
+**As a design, three things are its own.**
+
+1. **Several pattern languages as equals, under one contract, turned on the machine itself.** A classical rule
+   engine has one condition language over one kind of fact. Hearsay-II had experts of several kinds, but each was
+   hand-written code. The Softanzuter's conditions are five declared pattern languages over five native media --
+   text, lists, numbers, dates, graphs -- and its own history is one of those media, so the languages that read the
+   world also read its thinking. This desk knows no system that offers that.
+2. **Its moment.** Rule machines fell out of use for one reason above all: writing and maintaining the rules by hand
+   cost too much (the largest of them, R1/XCON at Digital, needed a standing team to keep its rules alive). In 2026
+   a language model writes candidate rules in seconds and a set of examples judges them. A rule machine designed
+   from the start to be *fed by models and judged by examples* answers the old failure.
+3. **Its ground.** It runs on a small machine with no network and no fee, it explains every conclusion, and a
+   language is a file of words (the natural layer already holds Hausa as data). For the people and the languages
+   Softanza is built for, that is a difference of kind, not of degree.
+
+**Checked by the Radar desk, 2026-12-10** (SOFTANZUTER-PRIORART-01, a search of the work published since 2026-06):
+claim 1, several declared pattern languages as equals turned on the machine's own history, was found nowhere; claim 2,
+fed by models and judged by examples, is matched in part, nearest by RuleChef (arXiv 2607.01293, Apache-2.0: a model
+writes regex and code rules from examples, and they then run with no model), and none of the systems found feeds its
+rules into a reactive machine of several faculties; claim 3, as a combination, was found nowhere. Two of their
+practices are taken into rung S2c, the rule file: **each rule carries its own evidence** (how often it was right and
+wrong on the examples, so a dead or harmful rule is seen), and **a rule is removed only if the score of the set does
+not drop**, as RuleChef prunes. And one into the guard SG: **an irreversible act whose target the thoughts do not
+determine is refused**, as TraceCompiler (arXiv 2608.02680) refuses.
+
+**The consequence for how we speak of it.** The mechanism should never be presented as new: a reader who knows OPS5
+or SOAR will close the page. What is true and strong is the synthesis: a rule machine of proven kind, over five
+pattern languages, fed by models, judged by examples, local and explained. The classical ancestry is also good news
+for building it: the ways these machines fail are written down, and so are the cures.
+
+## 9. How practical it is
+
+Fifty years of rule machines left a list of the ways they fail. Each is set here against what the design does about it.
+
+| known failure | what the Softanzuter does |
+|---|---|
+| **The rules rot.** Hundreds of rules interact in ways nobody foresees. | Rules live in a file, in small sets, one set an agent. Each rule is born with examples, some it must match and some it must not, and those examples are its test. A checker reads the file before it runs: a rule that can never fire, a rule that feeds itself, two rules that say opposite things. |
+| **The cascade never ends, or its result depends on the order.** Arbitrary code in a rule can do both. | Inside the cascade a rule only *adds* facts and never changes or removes one. Then the cascade must end, and it reaches the same facts whatever the order. Code that changes a value stays at rung 1 (shaping one match); code with an effect on the world stays in a skill, after the cascade has settled, under governance. Bounds on rounds and time stay as a safety net. |
+| **A rule needs two things at once.** "A date and a quantity in the same line are an order" is a rule over two facts and a link between them. The first version of this note offered each thought to each Xuter one at a time, and could not say it. | A rule's condition is a pattern over the memory: one fact, or several joined by a shared name. The graph query already does this (`stzGraphQuery`: "several Match calls make a join"). |
+| **Silence at the edge.** Outside its rules a rule machine knows nothing, and the old ones guessed or said nothing. | "Nothing recognised" is an outcome with a name. It sends the input to a model faculty or to the person, and it is counted: the share of inputs the rules settle alone is the machine's main figure. |
+| **Certainties that are arithmetic on invented numbers** (MYCIN's certainty factors). | No invented number. A fact carries one of the architecture's certainty bands (certainly, probably, apparently), and a conclusion is as certain as the weakest fact it rests on. |
+| **Matching gets slow** as rules and facts grow. | Each round looks only at the facts the round before added. All the text triggers can be matched in one pass. Both are standard, and both wait for S3's measurement. |
+| **Something is missing, and no rule fires on nothing.** A dialogue needs "a quantity with no date: ask for the date". | Rules that look for an absence run in a second layer, after the rules that look for a presence have settled. That is the standard cure (stratified negation), and the agent file already has the verb: `no-fact`. |
+
+**A finding about Softanza itself.** The library already holds most of rung 2, in pieces that do not meet:
+
+- **the cascade exists** in `stzPIAgent.Pursue`: it repeats a pass over the agent's skills until nothing changes,
+  bounded at 20 rounds, under governance, with a trace and a Why. Its own comment calls it "the Softanzuter cascade
+  at the agent level";
+- **the memory with reasons exists**: `stzAgentMemory` over `stzKnowledgeGraph`, where every fact carries its source
+  and its confidence, a contradiction is recorded and not resolved in silence, and `Prove` returns a proof a person
+  can replay;
+- **joins exist** in `stzGraphQuery`, and are missing from the knowledge graph's own `QueryPath` (its comment: "the
+  binding of a variable across patterns is not implemented");
+- **a rule file exists**: an agent file's skills have `when:`, `does:` and `verify:`, with the verbs `fact`,
+  `no-fact`, `recall`, `learn`, `forget`, `propose`. A `when:` tests one fact; it has no variable and no pattern;
+- **nothing perceives.** No part turns a person's line into facts. The Xuters recognise, and write to a log of
+  their own that no skill reads.
+
+So the first version's S2, a new shared log with its own cascade, would have built a second memory and a second
+cascade beside the agent's. The architecture's fifth law forbids exactly that: "Higher modules are composition
+points, not new machinery."
+
+**Verdict.** Practical, on three conditions: it is the agent's mind and an agent's guard, not a "universal reactive
+computation medium"; inside the cascade a rule only adds facts; and it is built on the memory, the cascade and the
+rule file the library already has.
+
+## 10. How much it serves programmatic intelligence
+
+It is the centre of it. Programmatic intelligence says that intelligence can be a program: written, read, tested,
+versioned, run for nothing on the machine at hand. The Softanzuter is where that sentence becomes a mechanism, in
+three services:
+
+- **it recognises**: patterns over what comes in;
+- **it concludes**: rules over what it knows, each conclusion with its reasons;
+- **it watches itself**: the same patterns over its own history.
+
+What it does not do must be said as plainly. It does not understand a sentence it has no pattern for, write fluent
+language, hear, or see. Those are faculties: a floor in code, or a model. The word "thinking" in the definition holds
+in the sense section 1 gives it: a thought is a fact with its reasons, and to think is to cascade. It thinks the way
+a book of rules reasons, exactly and only as far as its rules go.
+
+**The figure that says how programmatic an agent is**: the share of turns it settles with no model call, at equal or
+better correctness on a fixed set of real lines. Aicha is where it is measured first.
+
+## 11. How it empowers agents and agentic systems in Softanza
+
+- **An agent becomes a file of patterns and examples.** Today an agent file's skills test one fact each. With
+  perception and patterns in `when:`, the file says what the agent recognises, what it concludes and what it does.
+  Creating an agent is then writing examples and accepting the rules proposed from them -- the experience the
+  Principal asked of Aicha Atelier on 2026-12-03 ("the experience of creating an agent must be included").
+- **One mind for every agent.** The cascade moves from `stzPIAgent` down into the Softanzuter, and the agent calls
+  it. A model-driven agent (`stzLLMAgent`) gets the same mind around its model.
+- **A guard for any agent, model-driven ones included.** An agent's trace is a list in time, and its acts depend on
+  one another as a graph. The same patterns read it: the same act five times in a row, a secret read and then a
+  message sent, a budget passed. The security ledger already records the acts (`agent.act`); the patterns give it
+  eyes. This serves today's agents before any mind is finished.
+- **Agents together.** Messages between agents (the engine's agent slots) are one more medium an agent perceives.
+
+## 12. How it lives with the models (SLMs and LLMs)
+
+It does not compete with them: it gives a model four places to stand, and each can be measured.
+
+| the model's place | what happens | what this desk already measured |
+|---|---|---|
+| **before the model** | the rules settle what they can, and hand the model a short brief of checked facts for the rest | reading the question is 92 to 95% of the wait for a local model's first word (2026-12-01): a shorter question is a faster answer |
+| **around the model** | the patterns list the possible readings and the model *ranks* them, which is a choice, not free writing; whatever a model states enters the memory as an unchecked fact, and the fact gate refuses to act on it until a rule or a person checks it | a 135-million-parameter model gave a valid answer at the first attempt 10 times of 10 with the shape enforced, against 2 of 10 without (C9); a chosen model kept an opener's wrong claim in 3 answers of 24 (2026-12-02): an unchecked claim must never go first |
+| **after the model** | when a person accepts a model's answer on something the rules did not cover, a rule is proposed from it and tested on the examples; next time no model is called | not measured yet: it is the figure of section 10, followed over time |
+| **above the model** | the guard of section 11 watches a model-driven agent's acts | Qwen3 0.6B refused 1 of 16 forbidden acts, and the governed actor, which is rules, refused every one (2026-11-23): a small model cannot be the gate; a rule can |
+
+Aicha's own design already draws this line (its section 6.3): step 1 reads by rules and patterns, step 2 proves from
+knowledge, a model stands only at steps 4 and 5, and "a model never writes a fact". The Softanzuter is the machine
+for steps 1 and 2 and for the handing over to step 4.
+
+**The two latent machines, read again.**
+
+- **The Quantic Regexuter**: no quantum computing is involved, and the note says so wherever the name appears. What
+  it names is real and useful: several readings of one input held together (12/03 as the 12th of March or the 3rd of
+  December), each conclusion knowing which reading it rests on, the choice made by a rule, a model's ranking or the
+  person. It is the model's best place in the machine.
+- **The Genetic Regexuter**: growing a pattern by mutation alone is slow and uneven. The practical form is *propose
+  and verify*: candidates come from three proposers -- generalising the examples themselves, a model, and evolution
+  -- and one verifier keeps those that match every example given and none of the counter-examples, simplest first.
+  The examples are the judge, so a model's proposal costs nothing when it is wrong.
+
+## 13. The design after the second reading
+
+**Three verbs on one memory.**
+
+- **Perceive.** The Xuters read what comes in -- a line, a list, numbers, dates, a graph -- and write what they
+  recognise into the agent's memory as facts: what kind of thing, its value, where it stood, which pattern found it,
+  how certain.
+- **Think.** Rules whose condition is a pattern over the memory, one fact or several joined, and whose conclusion is
+  new facts and nothing else. They run to a fixpoint, the rules that look for a presence first, then those that look
+  for an absence. Every fact answers Why through the proof the knowledge graph already gives.
+- **Act.** Skills with an effect on the world, after the thinking has settled, each under governance. Built.
+
+The Softanzuter is Perceive and Think, a class usable alone. The agent is a Softanzuter with Act and a goal.
+
+| first version | after the second reading | why |
+|---|---|---|
+| a new shared log of thoughts | the knowledge-graph memory the agent already has | one memory; sources, confidence, recorded contradictions and proofs are there |
+| each thought offered to each Xuter, one at a time | rules that join several facts | the plainest example needs it |
+| any code inside the cascade | only adding facts inside the cascade | it ends, and the order does not matter |
+| weights on readings | certainty bands, the weakest link, and readings that conclusions name | no invented numbers |
+| evolve a pattern | propose, then verify on the examples | the examples judge |
+| a universal reactive engine | in the engine, only what S3 measures | nothing moves on a guess |
+| nothing | a rule file whose examples are its tests, checked before it runs | rules rot without tests |
+| nothing | the guard: patterns over an agent's trace | value at once, for model-driven agents too |
+
+**The rungs, revised.** S0 and S1 are built and stand as they are.
+
+- **S2a -- perceive into memory.** An Xuter's match becomes facts in `stzAgentMemory`, with source, place and
+  certainty band. Guard: a line with a date, a quantity and a house term gives the facts expected, each answering Why.
+- **S2b -- think.** Rules with joined conditions that only add facts; two layers, presence then absence; the
+  agent's `Pursue` rebuilt on it so there is one cascade. Guard: the same facts under every order of the rules; the
+  "date and quantity make an order" case; the "quantity with no date: ask" case; a rule that would feed itself is
+  refused when the file is read.
+- **S2c -- the rule file.** `perceive:` and pattern conditions in the agent file, each rule with its examples; the
+  checker; the examples run as the rule's test.
+- **S2d -- readings.** Several readings of one input held together; a conclusion names the reading it rests on;
+  choosing one removes what rested on the others.
+- **SG -- the guard**, beside S2: list and time patterns over the security ledger's record of an agent's acts.
+- **S3 -- measure, then the engine**, as section 5 says.
+- **S4 -- induction and ranking.** Propose and verify, against a pattern a person would write; a small model
+  ranking readings, against the rule-only choice. Rule stated before judging, as before.
+- **S5 -- goals.** The agent's mind calls the planner.
+
+**The test that decides whether the approach holds**, stated before building: after S2b, 100 real lines of
+conversation, lines a person would say to Aicha, gathered by the Aicha desk, and a rule set written for them by
+this desk and the Aicha desk. The approach holds there if the rules settle at least 60 lines of 100 with no
+model, with at most 50 rules, and **not one settled answer wrong** -- a wrong answer given with certainty costs
+more than "I do not know". Below that, the domain is the models' and the Softanzuter keeps its three other places
+around them.
+
+## 14. S2a and S2b built (2026-12-03), and one point of section 13 changed by the first user's needs
+
+The Aicha desk's needs reached this desk as the building began (softanza `mailbox/stzlib-intelligence.md`, 2026-12-03
+22:14; aicha `doc/AICHA-DESIGN.md` section 9.13). Two facts in them changed where the shared state lives:
+
+- **Aicha's page runs in a visitor's browser with no library and no engine.** A Softanzuter "written in Haro alone,
+  with no engine call on its path, would run there as it is". The knowledge-graph class is not that.
+- **Aicha's knowledge is its own graph** (each fact keeps its file and its line), and it needs faculties it writes
+  itself, as code, reading and writing the same state.
+
+So the state of section 13 is held by the machine itself, as plain data, behind a small set of calls; the agent's
+knowledge-graph memory joins it on a computer in the next rung (S2b-2 below). What section 13 decided otherwise
+stands and is built.
+
+**`base/regex/stzSoftanzuter.haro`, one file, Haro alone** (`StzSoftanzuterQ()`):
+
+- **what is known**: `Seed`, `SeedXT` (a fact with its file and line). Seeds stay from one call to the next;
+- **readers**: `AddReader` (any Xuter: each match becomes the fact [ line, trigger's name, value ]) and `AddReaderF`
+  (a plain function of the line);
+- **thinking**: `AddRule` (patterns joined by their variables give facts; `[ :no, s, p, o ]` looks for an absence),
+  `AddRuleF` (the conclusion computed by a function of what was found) and `AddFaculty` (code that is handed the
+  mind each round, reads it with `Ask` and writes with `Conclude`);
+- **one call for one line**: `Think`, then `Thoughts`, `Facts`, `Has`, `Values`, `Ask`, `Settled`, `Rounds`,
+  `Failures`, `Refusals`, `Covered` (the stretches of the line that were read);
+- **Why as plain data**: `WhyXT` gives a thought with everything it rests on; each step has its kind, faculty, rule,
+  the words read with their first and last character, the fact written, the steps it rests on, its round, its source.
+
+The rules of the cascade are those of section 13, and each is held by an assertion: a rule only adds facts; the
+writes of a round wait until every rule of the round has looked, so two rules that disagree give the same result in
+either order; rules that look for an absence wait for the others; a fact against an absence relied on is refused and
+recorded; the bound on rounds (8 unless set) is recorded when reached and the thoughts so far are kept; no clock
+enters a thought. A time limit is not enforced: it would cut the same line differently on a slower machine, and
+Aicha replays its lines.
+
+**Guards.** `base/test/regex/softanzuter_s2_alone_narrated.haro` loads the one file and nothing else: 40 assertions
+on the Aicha desk's chains 1, 2 and 5 and on the rules above. Five faults planted in a copy of the file: four are
+caught, and the fifth changed nothing because the writes of a round already wait.
+`softanzuter_s2_narrated.haro` holds the library's Xuters as readers, on a French line with accents: 16 assertions.
+With S0, S1 and the two older guards: 153 assertions, all green on haro.exe.
+
+**Asked by the Aicha desk and added to the Xuters**: `AddTriggers` (a list in one call), `Lasts` (the last character
+of each match), `WhyXT` (Why as plain data), and a function value as code beside a function's name.
+
+**The time of one line** (`base/test/regex/_softanzuter_time.haro`, median of 20 calls, this machine, haro.exe):
+
+| what | time a line |
+|---|---|
+| the cascade alone: 100 facts, 20 rules, three readers that are functions, 5 rounds | about 1 ms |
+| the text Xuter alone: 500 triggers (8 ms to add them) | 26 ms |
+| both | 28 ms |
+
+Aicha's bound is 300 ms. The reading is nine tenths of the time and the thinking is not where the cost is: the text
+Xuter prepares each of its 500 patterns again on every line. That is S3's first finding, before S3 opens.
+
+**What remains of S2.**
+
+- **S2c, S2d, SG** as section 13 wrote them.
+
+## 15. S2b-2 built (2026-12-04): the agent thinks before it acts
+
+**What changed from the plan's words.** Section 14 wrote "`stzPIAgent.Pursue` on this cascade". Reading the agent
+again, its loop is a loop of *acts*: each skill passes governance, the workbench and the target admission before it
+runs. The cascade is thinking, and section 13 keeps effects out of it. So the two are not merged: the agent keeps its
+loop of acts, and **thinks before each pass over its skills**. There is one cascade for thinking, the Softanzuter's.
+
+- **`stzPIAgent`** gains `GiveMind(oSoftanzuter)`, `Perceive(input)`, `MindQ()`, `HasMind()` and `Thinking()` (the
+  report of the last thinking step). `Cycle` thinks first when the agent has a mind; its trace keeps the step as a row
+  named `(mind)`, which is not counted among the governed decisions. An agent with no mind behaves as before.
+- **`base/agentic/stzAgentMind.haro`** joins the mind to the memory (`StzMindSettleIntoMemory`): the memory's own
+  facts are the mind's seeds; the mind thinks what the agent perceived; what it read and concluded is written into
+  the memory.
+
+**A conclusion is never worth more than its ground.** The gates of governance read a fact's source and its time, so
+a mind that wrote its conclusions with a new source and a new time would let through what the gates refuse. Three
+rules, which no caller can turn off:
+
+| rule | what it prevents |
+|---|---|
+| **the weakest source**: a conclusion that rests on a claim taken over and not checked carries that claim's source; one that rests on a model's field carries the model's source; any other is `derived:<rule>`; what a reader took from an input is `perceived:<faculty>` | an unchecked claim, or a model's word, coming back as the agent's own fact. The fact gate refuses the conclusion as it refuses the claim. None of the four may be the target of an effect: a target is declared or read, never concluded |
+| **the oldest time**: a conclusion is as old as the oldest fact it rests on | a stale measure coming back fresh through a rule |
+| **no ground, no fact**: at each step the mind's earlier conclusions are set aside and thought again from the memory's own facts; one no longer reached is forgotten | a conclusion outliving the fact it was drawn from |
+
+`perceived` and `derived` are two new shapes of a fact's source (`base/agentic/stzFactSource.haro`, now seven).
+
+**Guards.** `base/test/agentic/agent_mind_narrated.haro`, 44 assertions. Four faults planted in the adapter: three
+caught (the source always derived, the time always now, nothing taken out); the fourth changed nothing, because a
+fact the memory holds as its own is a seed and the mind never writes it again. The 20 agent and security guards that
+ran before the change (609 assertions) read exactly the same after it.
+
+**A limit to know.** The memory holds texts: a number is written in figures, and a value with a blank cannot be held
+(a fact's object is a node of the graph). Such a conclusion stays in the mind and is named in the report's `:notkept`.

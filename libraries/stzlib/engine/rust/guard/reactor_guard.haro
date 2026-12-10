@@ -1,5 +1,12 @@
 # reactor_guard.haro -- the frozen host guard of the reactor group, on haro.exe, on the loopback only
 #
+# REVISION 3, frozen at its own commit (stzlib-rust, 2026-12-03), before either library ran under it. Revision 2
+# (c27b2f8c6) expected the mutual-TLS listener's events for a client with no certificate as "1 3". Both libraries
+# answered "3 1": the previous request (with a certificate) waits out its silence, sends close_notify and closes, and
+# reactor.zig's onConnClosed (lines 1732-1744) queues that closed event (3) before the next accept. Revision 3 reads
+# three events, "3 1 3": the previous close, this accept, this close. That one assertion changes, nothing else.
+# Revision 2's runs are kept as results/reactor-r2-*.
+#
 # WHAT THIS IS. The 47 names a stz_reactor library registers, called as the library's reactive, cluster and message-
 # plane code calls them, and compared with values fixed BEFORE either library ran: read from engine/src/reactor.zig,
 # stzm.zig, http_framing.zig, calib.zig and ring_bridge_reactor.zig at stzlib 9f08c4dec and worked out by hand (the
@@ -1001,7 +1008,7 @@ func SceneTls13
 	stzenginereactortlsrequest("127.0.0.1", nPm, tReq, tCert, tKey, tCert, 1)
 	Chk("tlsrequest presenting its certificate: status 0; the server accepts it and reads the request", String(stzenginereactortlsclientstatus()) + " " + String(stzenginereactorserverawait(xR, nM, 3000)) + " " + String(stzenginereactorserverawait(xR, nM, 3000)), "0 1 2")
 	stzenginereactortlsrequest("127.0.0.1", nPm, tReq, "", "", tCert, 1)
-	Chk("tlsrequest with no certificate: the server accepts, then closes it before any data", String(stzenginereactorserverawait(xR, nM, 3000)) + " " + String(stzenginereactorserverawait(xR, nM, 3000)), "1 3")
+	Chk("tlsrequest with no certificate: the previous connection closes, then the server accepts this one and closes it before any data", String(stzenginereactorserverawait(xR, nM, 3000)) + " " + String(stzenginereactorserverawait(xR, nM, 3000)) + " " + String(stzenginereactorserverawait(xR, nM, 3000)), "3 1 3")
 	nRaw = stzenginereactorlistentls(xR, "127.0.0.1", 0, 0, tCert, tKey, "", 0)
 	nPr = stzenginereactorserverport(xR, nRaw)
 	nCh = stzenginereactorconnecttls(xR, "127.0.0.1", nPr, 0, "", "", tCert, 1)

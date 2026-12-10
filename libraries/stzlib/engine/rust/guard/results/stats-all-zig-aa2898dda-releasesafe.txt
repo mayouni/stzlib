@@ -1,0 +1,1398 @@
+# results header (stzlib-rust desk): the whole stats guard, every part with the device scene (frozen: master 8f4b2127c, a 74bc903c5, b 8f4b2127c, c 9f835dbfe, d dc4988478, e 79992ffa3), on the final Rust build of the tree at 46ec55d3f; the Zig library <shared-engine>/zig-out/bin/stz_stats.dll (aa2898dda, ReleaseSafe); STZ_WGPU_DLL set, the real lease held, a fresh TEMP.
+stats guard -- library: <shared-engine>/zig-out/bin/stz_stats.dll
+
+-- Scene a0. the seam: the 54 names of part (a) answer a call --
+  ok   stzenginestatscreate answers a handle above 0
+  ok   stzenginestatscount: 8
+  ok   stzenginestatsmean: 5
+  ok   stzenginestatssum: 40
+  ok   stzenginestatsmin: 2
+  ok   stzenginestatsmax: 9
+  ok   stzenginestatsrange: 7
+  ok   stzenginestatsmedian: (4 + 5) / 2 = 4.5
+  ok   stzenginestatsvariance, the sample one: 32/7
+  ok   stzenginestatsstddev: the square root of 32/7
+  ok   stzenginestatsvariancesample: 32/7
+  ok   stzenginestatsvariancepopulation: 32/8 = 4
+  ok   stzenginestatsstddevsample: the square root of 32/7
+  ok   stzenginestatsstddevpopulation: 2
+  ok   stzenginestatscoeffofvariation: sqrt(32/7) / 5 * 100
+  ok   stzenginestatspercentile 75: 5 * 0.75 + 7 * 0.25 = 5.5
+  ok   stzenginestatsq1: 4
+  ok   stzenginestatsq2: 4.5
+  ok   stzenginestatsq3: 5.5
+  ok   stzenginestatsiqr: 1.5
+  ok   stzenginestatsskewness: (8/42) * 42 / (32/7)^1.5
+  ok   stzenginestatskurtosis: (72/210) * 356 * 49 / 1024 - 147/30 = 0.940625
+  ok   stzenginestatsgeometricmean: 201600^(1/8)
+  ok   stzenginestatsharmonicmean: 10080/2399
+  ok   stzenginestatscontainsoutliers: 9 is past q3 + 1.5 * iqr = 7.75: 1
+  ok   stzenginestatstrimmedmean 25: [4, 4, 5, 5], 4.5
+  ok   stzenginestatscorrelation of the data set with itself: 1
+  ok   stzenginestatscovariance with itself: the sample variance, 32/7
+  ok   stzenginestatsrankcorrelation with itself: 1
+  ok   stzenginestatsregression on itself: 1,0
+  ok   stzenginestatsweightedmean of [1, 2, 3] by [1, 1, 2]: 9/4 = 2.25
+  ok   stzenginestatsfree answers nothing
+  ok   stzenginenumbufnew answers a handle above 0
+  ok   stzenginenumbuffromlist answers a handle above 0
+  ok   stzenginenumbuftolist answers 1, 2, 3
+  ok   stzenginenumbuflen: 5
+  ok   stzenginenumbufclone answers a handle above 0
+  ok   stzenginenumbufget element 2: 2
+  ok   stzenginenumbufset element 1 to 7: 1
+  ok   stzenginenumbuffill with 3: 1
+  ok   stzenginenumbufrange from 1 by 1: 1
+  ok   stzenginenumbufaddscalar 1: 1
+  ok   stzenginenumbufscale 2: 1 (the buffer is now 4, 6, 8, 10, 12)
+  ok   stzenginenumbufadd [1, 2, 3] + its clone: 1
+  ok   stzenginenumbufsub its clone back: 1
+  ok   stzenginenumbufmul by its clone: 1 (now 1, 4, 9)
+  ok   stzenginenumbufsum of 4, 6, 8, 10, 12: 40
+  ok   stzenginenumbufmean: 8
+  ok   stzenginenumbufmin: 4
+  ok   stzenginenumbufmax: 12
+  ok   stzenginenumbufdot of 1, 4, 9 and 1, 2, 3: 36
+  ok   stzenginenumbufvariance, kind 0 (population) of 4, 6, 8, 10, 12: 40/5 = 8
+  ok   stzenginenumbufstddev, kind 1 (sample): the square root of 10
+  ok   stzenginenumbuffree: 1
+  (scene wall time: 4 ms)
+
+-- Scene a1. one data set --
+  ok   [1..5]: count 5
+  ok     sum 15
+  ok     mean 3
+  ok     median 3
+  ok     min 1
+  ok     max 5
+  ok     range 4
+  ok     sample variance 10/4 = 2.5
+  ok     population variance 10/5 = 2
+  ok     sample standard deviation: sqrt(2.5)
+  ok     population standard deviation: sqrt(2)
+  ok     q1: rank 1, 2
+  ok     q3: rank 3, 4
+  ok     iqr 2
+  ok     percentile 0: the least, 1
+  ok     percentile 100: the greatest, 5
+  ok     percentile 62.5: rank 2.5, 3.5
+  ok     percentile 30: rank 1.2, 2.2
+  ok     skewness 0: the deviations cancel
+  ok     kurtosis: (30/24) * 34/6.25 - 8 = -1.2
+  ok     coefficient of variation: sqrt(2.5) / 3 * 100
+  ok     geometric mean: 120^(1/5)
+  ok     harmonic mean: 300/137
+  ok     no value outside the fences: 0
+  ok   [1, 2, 3, 4, 100], trimmed 20: floor(1) off each end, [2, 3, 4], 3
+  ok     trimmed 0: the mean, 22
+  ok     trimmed 60: floor(3) off each end leaves none, the mean, 22
+  ok     100 is past q3 + 1.5 * iqr = 7: an outlier, 1
+  ok   one value [7]: count 1
+  ok     mean 7
+  ok     sample variance 0 (it needs two values)
+  ok     population variance 0
+  ok     skewness 0 (it needs three)
+  ok   rows [[1, 2], [3, 4]], walked row by row: count 4
+  ok     sum 10
+  ok     median 2.5
+  ok   [5, 1, 4, 2, 3], given unsorted: median 3
+  ok     min 1
+  ok     max 5
+  ok   [-3, -1, 0, 1, 3]: mean 0
+  ok     median 0
+  ok     coefficient of variation 0 (the mean is 0)
+  ok     geometric mean 0 (a value is 0 or below)
+  ok     harmonic mean 0 (a value is 0)
+  ok   1e16 then a thousand ones: the compensated sum, 10000000000001000
+  (scene wall time: 0 ms)
+
+-- Scene a2. two data sets: correlation, covariance, regression, rank correlation --
+  ok   x = [1..5], y = 2x: correlation 1
+  ok     covariance 20/4 = 5
+  ok     regression 2,0
+  ok     rank correlation 1
+  ok   y = 12 - 2x: correlation -1
+  ok     covariance -5
+  ok     regression -2,12
+  ok     rank correlation 1 - 6 * 40 / 120 = -1
+  ok   y = [3, 2, 2, 3, 5]: regression 5/10 and 3 - 1.5: 0.5,1.5
+  ok     correlation 5 / sqrt(10 * 6)
+  ok     covariance 5/4 = 1.25
+  ok   rank correlation with a tie (ranks 1, 2.5, 2.5, 4): 1 - 6 * 0.5 / 60 = 0.95
+  ok   lengths 5 and 3, paired over 3: regression 2,0
+  ok     covariance 4/2 = 2
+  ok   one pair: correlation 0
+  ok     covariance 0
+  ok     regression: an empty text
+  ok   x with no spread: regression, an empty text
+  ok     correlation 0
+  FAIL a slope near 1e200: the text, over 128 bytes, is answered whole -- got [false], wanted [true]
+  ok   the null handle 0 and a data set: correlation 0
+  ok     regression: an empty text
+  (scene wall time: 0 ms)
+
+-- Scene a3. the weighted mean --
+  ok   [1, 2, 3] by [1, 1]: over the shorter, 3/2 = 1.5
+  ok   weights that sum to 0: 0
+  ok   an empty list: 0
+  ok   rows [[1, 2], [3, 4]] by four ones: 10/4 = 2.5
+  ok   [2, 4] by [0.5, 0.5]: 3/1 = 3
+  (scene wall time: 0 ms)
+
+-- Scene a4. the number buffer --
+  ok   a new buffer of 5: length 5
+  ok     element 1 is 0
+  ok     element 5 is 0
+  ok   range from 1 by 1: element 1 is 1
+  ok     element 5 is 5
+  ok     element 0, before the first: 0
+  ok     element 6, past the last: 0
+  ok   set element 3 to 99: 1
+  ok     element 3 is 99
+  ok     set element 6: 0
+  ok     set element 0: 0
+  ok     the buffer: 1, 2, 99, 4, 5
+  ok     sum 111
+  ok     mean 111/5
+  ok     min 1
+  ok     max 99
+  ok   1..4 scaled by 2, plus 1: element 1 is 3
+  ok     element 4 is 9
+  ok     sum 24
+  ok   plus a buffer of four ones: 1
+  ok     sum 28
+  ok   plus a buffer of 2: refused, 0
+  ok     and nothing was added: sum 28
+  ok   minus the ones: 1
+  ok     the buffer: 3, 5, 7, 9
+  ok   times itself, the same buffer twice: 1
+  ok     the buffer: 9, 25, 49, 81
+  ok   plus itself: 18, 50, 98, 162
+  ok   1e16 then a thousand ones: the compensated sum, 10000000000001000
+  ok   [2, 4, 4, 4, 5, 5, 7, 9]: variance kind 0 (population) 4
+  ok     kind 1 (sample) 32/7
+  ok     standard deviation kind 0: 2
+  ok     kind 7 is the sample one too
+  ok   dot of 1, 2, 3 and 4, 5, 6: 32
+  ok     min 1
+  ok     max 3
+  ok     mean 2
+  ok   dot of two lengths: 0
+  ok   a clone changed: the original's element 1 is still 1
+  ok     the clone's is 100
+  ok   from rows [[1, 2], [3, 4]]: length 4
+  ok     sum 10
+  ok   from an empty list: the null handle 0
+  ok   a new buffer of 0: a handle above 0
+  ok     length 0
+  ok     sum 0
+  ok     mean 0
+  ok     min 0
+  ok   the null handle 0: length 0
+  ok     sum 0
+  ok     element 1: 0
+  ok     as a list: the number 0, as the bridge answers it
+  ok   1 to 4194304: the sum N(N+1)/2 = 8796095119360, exact
+  ok     population variance (N^2 - 1)/12, within 1000
+  ok     sample variance N(N+1)/12, within 1000
+  (scene wall time: 19 ms)
+
+-- Scene a5. handles and the input rule --
+  ok   statscreate of an empty list: the null handle 0
+  ok   statscreate of ragged rows: the null handle 0
+  ok   statscount of the null handle 0: 0
+  ok   statscount of Haro's empty value: 0
+  ok   a second statsfree of the same data set answers nothing
+  FAIL a second numbuffree of the same buffer answers 1, and frees nothing -- got [STOPPED: the child wrote nothing and ended with code 116], wanted [ANSWER 1]
+  FAIL statstrimmedmean of 1e300 percent: past half, the mean, 5 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 5]
+  ok   after a refusal the library answers the next call: statscount of [1, 2, 3] is 3
+  FAIL statscount of a freed data set's handle is refused -- got ANSWER 0, wanted a refusal naming the function
+  FAIL numbuflen of a freed buffer's handle is refused -- got ANSWER 3, wanted a refusal naming the function
+  FAIL numbuflen of a data set's handle, another kind, is refused -- got ANSWER 3, wanted a refusal naming the function
+  FAIL statscount of 12345, a number that is no handle, is refused -- got ANSWER 0, wanted a refusal naming the function
+  FAIL statscreate("abc"): a text where a list is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL statscreate of a list holding a text -- got ANSWER 1, wanted a refusal naming the function
+  FAIL statscreate of a list holding NaN -- got ANSWER 1, wanted a refusal naming the function
+  FAIL statspercentile 101 -- got REFUSED percentile: the percent must be a number from 0 to 100, wanted a refusal naming the function
+  FAIL statspercentile NaN -- got REFUSED percentile: the percent must be a number from 0 to 100, wanted a refusal naming the function
+  FAIL statspercentile of a text -- got REFUSED percentile: the percent must be a number from 0 to 100, wanted a refusal naming the function
+  FAIL statstrimmedmean -10 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL statstrimmedmean NaN -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL numbufnew(-1) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL numbufnew(2.5) -- got ANSWER 1, wanted a refusal naming the function
+  FAIL numbufget(b, -1) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL numbufget(b, 1.5) -- got ANSWER 0, wanted a refusal naming the function
+  FAIL numbufvariance(b, 0.5): a fraction is no kind -- got ANSWER 0.6666666666666666, wanted a refusal naming the function
+  FAIL numbufset(b, 1, "x"): a text where a number is wanted -- got ANSWER 1, wanted a refusal naming the function
+  FAIL statscount(): one argument missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL statscount(h, 1): one argument too many -- got ANSWER 3, wanted a refusal naming the function
+  FAIL statsweightedmean([1], 5): the weights are no list -- got ANSWER 0, wanted a refusal naming the function
+  (scene wall time: 1025 ms)
+
+-- Scene b0. the seam: the 42 names of part (b) answer a call --
+  ok   stzenginetukeyfourths of 1, 2, 3, 4: depths 1.5 and 3.5 -> 1.5, 3.5
+  ok   stzenginetukeyquartiles of 1, 2, 3, 4: ranks 0.75 and 2.25 -> 1.75, 3.25
+  ok   stzenginetukeyfences of 1, 2, 3, 4 at 1.5, by the fourths: 1.5 - 3, 3.5 + 3
+  ok   stzenginetukeylettervalues of 1..9 at 3 levels: M, F, E
+  ok   stzenginetukeymad of 1, 2, 3, 4, 100: |x - 3| = 2 1 0 1 97 -> 1
+  ok   stzenginetukeybiweight of 1, 2, 3, 4, 100 at c 9: 5 num / den^2 by hand
+  ok   stzenginetukeytrimean of 1..5: (2 + 2*3 + 4) / 4 = 3
+  ok   stzenginetukeypolish of [[1, 2], [3, 4]]: the common value 2.5
+  ok   stzenginetukeyline of y = 2x on 1..6, no extra pass: slope 2, intercept 0, pass 0
+  ok   stzenginetukeyspreadlevel of spreads equal to medians 2, 8: slope 1, power 0
+  ok   stzenginetukeyladder of [[1, 2], [3, 4]] at power 1: an additive table, slope 0, scale 0
+  ok   stzenginetukeynonadditivity of [[1, 2], [3, 4]]: residuals 0, slope 0, power 1
+  ok   stzenginetukeythreshold: eda.RECOMMEND_THRESHOLD, 0.5
+  ok   stzenginetukeysmooth of 1, 5, 2, 8, 3 by 3, ends copied: 1, 2, 5, 3, 3
+  ok   stzenginetukeyhanning of 0, 4, 0, 4: 0, 2, 2, 4
+  ok   stzenginetukeywindowmedians of 1, 3, 2, 5 by 2: 2, 2.5, 3.5
+  ok   stzenginetukeysmooth4253h of one spike of 10 in zeros: all zeros
+  ok   stzengineerf of 0: 0
+  ok   stzengineerfc of 0: Q(1/2, 0) = 1
+  ok   stzenginelgamma of 1: log 0! = 0
+  ok   stzenginegammafn of 5: 4! = 24
+  ok   stzenginegammap of 1 at 0: 0
+  ok   stzenginebinomialuppertail of k 0: P(X >= 0) = 1
+  ok   stzenginegammaq of 1 at 0: 1
+  ok   stzenginebetai of 2, 3 at 1: 1
+  ok   stzenginenormalcdf of 0: 0.5
+  ok   stzenginenormalquantile of 0: -inf
+  ok   stzenginetcdf of 0 at df 5: 0.5
+  ok   stzenginetquantile of 1 at df 4: inf
+  ok   stzenginechi2cdf of 0 at df 3: 0
+  ok   stzenginechi2quantile of 0 at df 3: -inf
+  ok   stzenginefcdf of 0 at 3, 10: 0
+  ok   stzenginefquantile of 1 at 3, 10: inf
+  ok   stzenginecriticalvalue of 95 at df 0: the normal 1.959963984540054 (special.zig)
+  ok   stzenginetonesample of 1..5 against 3: t 0, df 4, p 1, effect 0, n 5, ok
+  ok   stzenginetwelch of 1..5 against 2..6: t = -1 / sqrt(0.5 + 0.5) = -1
+  ok   stzenginetstudent of 1..5 against 2..6: t = -1 / sqrt(2.5 * 0.4) = -1
+  ok   stzenginetpaired of 1, 2, 3 against 0, 0, 0: df 2
+  ok   stzenginechi2gof of 10, 20, 30 against 20 each: 100/20 + 0 + 100/20 = 10
+  ok   stzenginechi2independence of [[10, 20], [30, 40]]: n 100
+  ok   stzengineanova of 1, 2, 3 | 4, 5, 6: F = 13.5 / (4/4) = 13.5
+  ok   stzenginecorrelationtest of y = 2x: r 1, statistic inf, p 0
+  (scene wall time: 1 ms)
+
+-- Scene b1. special functions and distributions --
+  ok   erf(1) = 0.8427007929497149 (special.zig)
+  ok   erf(-1) = -0.8427007929497149, odd
+  ok   erf(2) = 0.9953222650189527 (special.zig)
+  ok   erf(0.5) = 0.5204998778130465 (special.zig)
+  ok   erf(NaN) is NaN
+  ok   erfc(1) = 0.15729920705028513 (special.zig)
+  ok   erfc(2) = 0.004677734981047266 (special.zig)
+  ok   erfc(6) = 2.1519736712498913e-17, kept from cancellation (read times 1e17)
+  ok   erfc(-1) = 1 + erf(1)
+  ok   gamma(1) = 0! = 1
+  ok   gamma(0) = 1/0 = inf
+  ok   gamma(-2): a pole, NaN
+  ok   gamma(200): past 172, inf
+  ok   gamma(-201.5): below -184, (-201.5 mod 2) = 0.5 -> +0
+  ok   gamma(0.5) = sqrt(pi) = 1.7724538509055159
+  ok   gamma(-0.5) = -2 sqrt(pi) = -3.5449077018110318
+  ok   gamma(4.5) = 105/16 sqrt(pi) = 11.631728396567448
+  ok   lgamma(0.5) = log sqrt(pi) = 0.5723649429247
+  ok   lgamma(3) = log 2! = 0.6931471805599453
+  ok   lgamma(-0.5) = log |gamma(-0.5)| = log(2 sqrt(pi))
+  ok   lgamma(200) = log 199! = 857.9336698258575, Lanczos in logs
+  ok   lgamma(0) = inf
+  ok   lgamma(-3) = inf
+  ok   P(1, 2.5) = 1 - e^-2.5 = 0.9179150013761012
+  ok   Q(1, 2.5) = e^-2.5 = 0.0820849986238988
+  ok   P(0.5, 1) = erf(1)
+  ok   P(3, 0) = 0
+  ok   Q(3, 0) = 1
+  ok   P(-1, 1): a not above 0, NaN
+  ok   P(0, 1): a not above 0, NaN
+  ok   Q(1, -1): x below 0, NaN
+  ok   I_0.4(2, 3) = 0.5248
+  ok   I_0.6(3, 2) = 1 - I_0.4(2, 3) = 0.4752
+  ok   I_0.37(1, 1) = 0.37 (special.zig)
+  ok   I_0(2, 3) = 0
+  ok   I_-1(2, 3) = 0
+  ok   I_2(2, 3) = 1
+  ok   I_0.5(0, 1): a not above 0, NaN
+  ok   binomial upper tail k 1, n 2, q 1/2: 1 - 1/4 = 0.75
+  ok   binomial upper tail k 3, n 3, q 1/2: 1/8
+  ok   binomial upper tail k 2, n 4, q 1/2: 11/16
+  ok   binomial upper tail k -1: 1
+  ok   binomial upper tail k 6 above n 5: 0
+  ok   normalcdf(1.96) = 0.9750021048517795 (special.zig)
+  ok   normalcdf(1) = 0.8413447460685429 (special.zig)
+  ok   normalcdf(-1) = 0.15865525393145705 (special.zig)
+  ok   normalquantile(0.975) = 1.959963984540054 (special.zig)
+  ok   normalquantile(0.95) = 1.6448536269514722 (special.zig)
+  ok   normalquantile(0.995) = 2.5758293035489004 (special.zig)
+  ok   normalquantile(0.5) = 0
+  ok   normalquantile(1) = inf
+  ok   normalquantile(1.5): outside 0..1, NaN
+  ok   tcdf(1, 2) = 1/2 + 1/(2 sqrt 3)
+  ok   tcdf(-1, 2) = 1/2 - 1/(2 sqrt 3)
+  ok   tcdf(2.7764451051977987, 4) = 0.975 (special.zig)
+  ok   tcdf at df 0: NaN
+  ok   tquantile(0.975, 4) = 2.7764451051977987 (special.zig)
+  ok   tquantile(0.975, 1) = 12.706204736432095 (special.zig)
+  ok   tquantile(0.975, 9) = 2.2621571627409915 (special.zig)
+  ok   tquantile(0.975, 30) = 2.0422724563012373 (special.zig)
+  ok   tquantile(0.75, 2) = sqrt(2/3)
+  ok   tquantile at df -1: NaN (special.zig)
+  ok   tquantile(0, 4) = -inf
+  ok   chi2cdf(2, 2) = P(1, 1) = 1 - e^-1
+  ok   chi2cdf(3.841458820694124, 1) = 0.95 (special.zig)
+  ok   chi2cdf(-1, 3) = 0
+  ok   chi2cdf at df 0: NaN
+  ok   chi2quantile(0.95, 1) = 3.841458820694124 (special.zig)
+  ok   chi2quantile(0.95, 2) = 5.991464547107979 (special.zig)
+  ok   chi2quantile(0.95, 9) = 16.918977604620448 (special.zig)
+  ok   chi2quantile(0.5, 2) = 2 log 2
+  ok   chi2quantile(1, 3) = inf
+  ok   fcdf(1, 2, 2) = I_0.5(1, 1) = 1/2
+  ok   fcdf(3.708264819046839, 3, 10) = 0.95 (special.zig)
+  ok   fcdf(-1, 3, 10) = 0
+  ok   fcdf at d1 0: NaN
+  ok   fquantile(0.95, 3, 10) = 3.708264819046839 (special.zig)
+  ok   fquantile(0.5, 2, 2) = 1
+  ok   fquantile at d2 -1: NaN
+  ok   criticalvalue(95, 4) = t 2.7764451051977987 (special.zig)
+  ok   criticalvalue(90, 0) = 1.6448536269514722 (special.zig)
+  ok   criticalvalue(99, 0) = 2.5758293035489004 (special.zig)
+  ok   criticalvalue(97, 0) = 2.1700903775845606 (special.zig)
+  (scene wall time: 1 ms)
+
+-- Scene b2. hypothesis tests --
+  ok   one sample [1, 2, 6] against 0: t = sqrt(27/7)
+  ok     df 2, n 3, ok
+  ok     p = 2 (1 - F_2(t))
+  ok     effect 3 / sqrt 7
+  ok   one sample 1..5 against 1: t = 2 / sqrt(2.5 / 5) = 2 sqrt 2
+  ok     df 4, n 5, ok
+  ok     p by the 4-df closed form
+  ok     effect 2 / sqrt 2.5
+  ok   one sample of three equal values: no variation, not run
+  ok   one sample of one value: not run
+  ok   one sample of an empty list: not run
+  ok   Student 1..5 against 2..6: t -1, df 8, n 10, ok
+  ok     p = 2 (1 - F_8(1))
+  ok     effect -1 / sqrt 2.5
+  ok   Welch on equal variances and sizes: t -1, df 1 / 0.125 = 8, n 10
+  ok     p as Student's
+  ok     effect by the pooled deviation, -1 / sqrt 2.5
+  ok   Student 1..5 against 1, 3: pooled variance 12/5, t = 1 / sqrt 1.68
+  ok     df 5, n 7, ok
+  ok     p on 5 df (scipy)
+  ok     effect 1 / sqrt 2.4
+  ok   Welch 1..5 against 1, 3: t = 1 / sqrt(0.5 + 1)
+  ok     df = 1.5^2 / (0.25/4 + 1/1) = 36/17
+  ok     p on 36/17 df (scipy)
+  ok     effect by the pooled deviation, 1 / sqrt 2.4
+  ok     n 7, ok
+  ok   Student with a group of one: not run
+  ok   Student of two constant groups: pooled variance 0, not run
+  ok   Welch of two constant groups: not run
+  ok   paired 1, 2, 3 against zeros: t = 2 / (1 / sqrt 3) = 2 sqrt 3
+  ok     p = 1 - sqrt(6/7)
+  ok     df 2, effect 2 / 1 = 2, n 3, ok
+  ok   paired lists of two lengths: not run
+  ok   goodness of fit: chi2 10, df 2, n 60, ok
+  ok     p = 1 - P(1, 5) = e^-5
+  ok     effect sqrt(10/60)
+  ok   goodness of fit with an expected 0: not run
+  ok   goodness of fit of two lengths: not run
+  ok   goodness of fit of no observations: not run
+  ok   independence of [[10, 20], [30, 40]]: chi2 = 1/3 + 2/9 + 1/7 + 2/21 = 50/63
+  ok     df 1, n 100, ok
+  ok     p = erfc(sqrt(25/63))
+  ok     effect sqrt(50/63 / 100)
+  ok   independence of the same table given as rows: df 1, n 100
+  ok   independence where rows x cols is not the length: not run
+  ok   independence of one row: not run
+  ok   independence of a negative count: not run
+  ok   independence with an empty row: not run
+  ok   anova 1, 2, 3 | 4, 5, 6: F 13.5, df 1, n 6, ok
+  ok     p = P(|t_4| > sqrt 13.5)
+  ok     effect 13.5 / 17.5
+  ok   anova of one group: not run
+  ok   anova with a group of size 0: not run
+  ok   anova whose sizes pass the values: not run
+  ok   anova of constant groups: no variation within, not run
+  ok   anova of one value per group: not run
+  ok   correlation of y = 3 - x: r -1, statistic inf, p 0
+  ok   correlation of 1..4 with 1, 3, 2, 4: r = 4 / sqrt(5 * 5) = 0.8
+  ok     t = 0.8 sqrt(2 / 0.36) = 4 sqrt 2 / 3
+  ok     p = 1 - r = 0.2 on 2 df
+  ok     df 2, n 4, ok
+  ok   correlation of two points: not run
+  ok   correlation with a constant list: not run
+  ok   correlation of two lengths: not run
+  (scene wall time: 0 ms)
+
+-- Scene b3. Tukey: fourths, quartiles, fences, letter values, mad, biweight, trimean --
+  ok   fourths of 1..5: depths 2 and 4
+  ok   fourths of 1..6: depths 2 and 5
+  ok   fourths of 1..7: depths 2.5 and 5.5
+  ok   fourths of the box-plot sample: 4 and 10.5 (eda.zig)
+  ok   fourths of 9, 1, 5, 3, 7, sorted first: 3 and 7
+  ok   fourths of an empty list: the empty text
+  ok   fourths of ragged rows: the empty text
+  ok   quartiles of the box-plot sample: 4 and 9.75 (eda.zig)
+  ok   quartiles of one value: that value twice
+  ok   fences of the box-plot sample by the fourths: 4 - 1.5 * 6.5, 10.5 + 9.75
+  ok   fences by the percentile quartiles: 4 - 1.5 * 5.75, 9.75 + 8.625
+  ok   fences at convention 0.5: the percentile quartiles
+  ok   fences of an empty list: the empty text
+  ok   letter values of 1..9 shuffled, 3 levels: three rows
+  ok     M at depth 5: 5, 5, mid 5, spread 0
+  ok     F at depth 3: 3 and 7, mid 5, spread 4
+  ok     E at depth 2: 2 and 8, mid 5, spread 6
+  ok   letter values at 10 levels: they stop at depth 1, five rows
+  ok     depth 1.5: 1.5 and 8.5
+  ok     depth 1: the extremes 1 and 9
+  ok   letter values at 0 levels: clamped to 1, one row
+  ok   letter values of an empty list: the empty text
+  ok   mad of 1..9: |x - 5| sorted 0 1 1 2 2 3 3 4 4 -> 2 (eda.zig)
+  ok   mad with 1e9 in place of 9: still 2 (eda.zig)
+  ok   mad of an empty list: 0
+  ok   biweight of a constant list: mad 0, so 0
+  ok   biweight of an empty list: 0
+  ok   trimean of 1, 2, 3, 4: (1.5 + 2 * 2.5 + 3.5) / 4 = 2.5
+  ok   trimean of an empty list: 0
+  (scene wall time: 0 ms)
+
+-- Scene b4. Tukey: median polish, the resistant line, spread-level, the ladder, non-additivity --
+  ok   polish of R's deaths: overall 8
+  ok     rows 6, -1, 0, 2, -8
+  ok     columns 0, -1, 0
+  ok     residuals as R's
+  ok     2 sweeps, converged
+  ok   the deaths polished one sweep at most: overall 8, 1 sweep, not converged
+  ok   polish of [[1, 2], [3, 4]], eps 0 read as 0.01: 2.5, 1 sweep, converged
+  ok     rows -1, 1
+  ok     columns -0.5, 0.5
+  ok     residuals 0
+  ok   polish of a flat list: the empty text
+  ok   polish of an empty list: the empty text
+  ok   polish of ragged rows: the empty text
+  ok   line of y = 3x + 2 on 1..9: slope 3, intercept 2, done at pass 1 (eda.zig)
+  ok   the same with y(5) = 1e6: slope 3, intercept 2, resisted (eda.zig)
+  ok   line of y = 2x with 99 passes asked: clamped to 50, done at pass 1
+  ok   line of two lengths: the empty text
+  ok   line of two points: the empty text
+  ok   spread-level of medians 1, 2, 4 with equal spreads: slope 1 by the line
+  ok   spread-level with a median 0: no slope
+  ok   spread-level of two equal medians: no slope
+  ok   spread-level of three equal medians: the line and least squares both fail
+  ok   spread-level of two lengths: the empty text
+  ok   ladder of [[1, 2], [3, 4]] at powers 1 and 2: two rungs
+  ok     power 1: slope 0, scale 0, ok
+  ok     power 2: the squares, residual fourth-spread 2, ok
+  ok     power 2: non-additivity slope 7.5 / 12.5 = 0.6
+  ok   ladder of a table holding 0 at power 0: log refused, the rung not ok
+  ok     at power -1: the same
+  ok   ladder of a flat list: the empty text
+  ok   non-additivity of the squares: slope 0.6
+  ok     power 1 - 0.6 = 0.4
+  ok     intercept 0, ok
+  ok   non-additivity of a table whose overall is 0: no slope
+  ok   non-additivity of a flat list: the empty text
+  (scene wall time: 0 ms)
+
+-- Scene b5. Tukey: the smoothers --
+  ok   smooth 3 with Tukey's end rule: 1, 2, 5, 3, 3
+  ok   smooth 3R, ends copied: 1, 2, 3, 3, 3
+  ok   smooth S of 1..5: no flat pair to split, unchanged
+  ok   smooth 3RSS: 1, 2, 3, 3, 3
+  ok   smooth 3RS3R: 1, 2, 3, 3, 3
+  ok   smooth 3RSR: 1, 2, 3, 3, 3
+  ok   smooth 3 twiced: 1, 2, 5, 3, 3 plus 0, 0, 3, 0, 0
+  ok   smooth of kind 6: the empty text
+  ok   smooth with end rule 3: the empty text
+  ok   smooth of three values: the empty text
+  ok   hanning of two values: copied
+  ok   hanning of an empty list: the empty text
+  ok   window medians of 1, 3, 2, 5 by 3: 2, 3
+  ok   window medians by 5 of four values: the empty text
+  ok   window medians by 0: the empty text
+  ok   4253H of 5, 0, 0, 0, 0, 0, 5: 5, 1.25, 0, 0, 0, 1.25, 5
+  ok   4253H twiced: the rough smooths to 0, the same
+  ok   4253H of six values: the empty text
+  (scene wall time: 0 ms)
+
+-- Scene b6. the input rule, and NaN at @max and @min --
+  FAIL tukeyfourths of a list holding NaN: refused, NaN has no place in an order -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tukeyfourths of a list holding a text: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tukeymad of a text where a list is wanted: refused -- got ANSWER 0, wanted a refusal naming the function
+  FAIL tukeyline of xs holding NaN: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tukeyladder of a table holding infinity: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tukeysmooth of kind 1.5: refused, no whole number -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tukeysmooth of kind NaN: refused -- got ANSWER , wanted a refusal naming the function
+  FAIL tukeywindowmedians of a window of 1e300: refused -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL tukeypolish of 1e300 sweeps: refused -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL chi2independence of -1 rows: refused -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL chi2independence of 2.5 rows: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL anova of a group size 2.5: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL anova of a group size NaN: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tonesample of a list holding a text: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tonesample of a list holding NaN: refused, no test runs on it -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL tonesample against a mu of NaN: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL twelch of a list holding infinity: refused -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL erf of a text: refused -- got ANSWER 0, wanted a refusal naming the function
+  ok   tukeypolish of R's deaths at NaN sweeps: @max(1, NaN) is 1, one sweep of the two it needs
+  ok   tukeylettervalues of NaN levels: @min(NaN, 32) is 32, five rows of 1..9
+  ok   tukeyline of NaN passes: @min(NaN, 50) is 50, done at pass 1
+  ok   tukeysmooth of a list holding NaN: compared, not sorted, five values
+  ok   tukeypolish of a table holding NaN: selected, not sorted, six items
+  ok   tukeywindowmedians of a list holding NaN: selected, two medians
+  (scene wall time: 614 ms)
+
+-- Scene c0. the seam: the 24 names of part (c) answer a call --
+  ok   stzenginetreeid3 answers the tree
+  ok   stzengineaprioricount answers the counts
+  ok   stzenginegradcompile answers a handle above 0
+  ok   stzengineminimize answers at a start that is already the minimum
+  ok   stzenginenntrain answers the loss then the weights
+  ok   stzenginegradwhy answers nothing after a success
+  ok   stzenginegradnodes: x, y and their product, 3
+  ok   stzenginegradcompilext answers a handle above 0
+  ok   stzenginegraddump writes the tape
+  ok   stzenginegradat at (3, 4): x*y = 12, d/dx = 4, d/dy = 3
+  ok   stzenginegradtangentat along (1, 0): 12, 4
+  ok   stzenginegradforwardat: 12, 4, 3
+  ok   stzenginegradvalueat: 12
+  ok   stzenginegradfree answers 1
+  ok   stzenginebayesnew answers a handle above 0
+  ok   stzenginebayestrain answers 1
+  ok   stzenginebayesscores: log 0.5 for cat
+  ok   stzenginebayeslabels: pets
+  ok   stzenginebayesstats: 1 document, 2 words
+  ok   stzenginebayesfree answers 1
+  ok   stzenginelogistictrain: w 0, bias 0.5
+  ok   stzenginelogisticpredict: sigmoid(0) = 0.5
+  ok   stzenginesimplexrun: optimal in 2 passes, x = 4
+  ok   stzengineoptimsolve: x = 3
+  (scene wall time: 21 ms)
+
+-- Scene c1. compiling a tape: sharing, names, constants, numbers, the dump, the failures and their words --
+  ok   x + x, shared: 2 nodes
+  ok   x + x, not shared: 3 nodes
+  ok   x*x + x*x, shared: 3 nodes
+  ok   x*x + x*x, not shared: 7 nodes
+  ok   ...and the same gradient: at 3, 18 and 12
+  ok   x*y + y*x: 5 nodes, the order of operands kept
+  ok   names are matched without regard to case: X*Y with x, y at (3, 4)
+  ok   names are trimmed of spaces and tabs
+  ok   pi is the constant: pi + x*0 at 0
+  ok   e is the constant: E + x*0 at 0
+  ok   a number with an exponent: 1.5e2 + x at 0 = 150
+  ok   a number from its point: .5 + x at 0 = 0.5
+  ok   ^ is right associative: 2^3^2 + x at 0 = 2^9 = 512
+  ok   a minus binds looser than ^: -x^2 at 3 = -9
+  ok   an exponent may be negative: x^-2 at 2 = 0.25
+  ok   ln is log: ln(x) at 1 = 0
+  ok   graddump of 2*x + 1: root 4, the constant, the variable, *, the constant, +
+  ok   an unknown name: 0
+  ok   why
+  ok   an unknown function: 0
+  ok   why
+  ok   a parenthesis not closed: 0
+  ok   why
+  ok   sin of two arguments: 0
+  ok   why
+  ok   min of one argument: 0, the same reason
+  ok   a character the grammar has not: x # 1, 0
+  ok   why
+  ok   an expression that stops: x +, 0
+  ok   why
+  ok   257 variables: 0
+  ok   why
+  ok   256 variables compile: v256 is one node
+  ok   why is empty again after a success
+  (scene wall time: 0 ms)
+
+-- Scene c2. gradients: reverse, forward, along a direction; every operation; a tie goes left --
+  ok   x*y + x at (3, 4): 15, d/dx = y + 1 = 5, d/dy = 3
+  ok   ...by forward passes: the same
+  ok   ...along (1, 1): 5 + 3 = 8
+  ok   ...along (2, 0): 2 * 5 = 10
+  ok   x/y at (1, 2): 0.5, 1/y = 0.5, -x/y^2 = -0.25
+  ok   ...forward: the same
+  ok   x^3 at 2: 8, 3 * 2^2 = 12
+  ok   x^y at (-2, 2): 4, 2 * (-2)^1 = -4, and no d/dy for a base below 0
+  ok   2^x at 3: d/dx = 8 ln 2
+  ok   abs(x) at -3: 3, -1
+  ok   abs(x) at 0: 0, 1 (a sign of 0 counts as positive)
+  ok   min(x, y) at a tie (2, 2): the gradient goes left
+  ok   ...forward: left too
+  ok   max(x, y) at (1, 2): to y
+  ok   max(x, y) at a tie (2, 2): left
+  ok   sqrt(x) at 4: 2, 1/(2*2) = 0.25
+  ok   exp(x) at 0: 1, 1
+  ok   log(x) at 1: 0, 1
+  ok   sin(x) at 0: 0, cos 0 = 1
+  ok   cos(x) at 0: 1, -sin 0 = 0
+  ok   tan(x) at 0: 0, 1/cos^2 0 = 1
+  ok   tanh(x) at 0: 0, 1 - 0 = 1
+  ok   pow(x, 2) is x^2: at 3, 9 and 6
+  ok   a point of another length than the variables: 0
+  ok   an empty point: 0
+  ok   the null handle 0: gradat answers 0
+  ok   ...gradnodes 0
+  ok   ...graddump empty
+  ok   ...gradfree 0
+  (scene wall time: 1 ms)
+
+-- Scene c3. minimize: a quadratic by hand, Rosenbrock, the iteration limit, a start that is not finite --
+  ok   a quadratic from (0, 0)
+  ok   max iterations 0 is 500: the same answer
+  ok   a tolerance of 0 is 1e-8: the same answer
+  ok   one iteration at most: status 2, after the one step
+  ok   a start of another length: 0
+  ok   Rosenbrock from (-1.2, 1): a value below 1e-8
+  ok   ...x = 1
+  ok   ...y = 1
+  ok   log at -1 is not finite: status 4, 0 iterations, 1 evaluation, x -1
+  ok   the null handle 0: 0
+  (scene wall time: 0 ms)
+
+-- Scene c4. the simplex and the solver: optimal, unbounded, infeasible, a branch and bound, a node limit --
+  ok   simplexrun of a 2 x 2 program: x = 4, y = 0
+  ok   an unbounded program: status 1
+  ok   an artificial left at 5: status 2
+  ok   m = 0: 0
+  ok   a tableau of another size: 0
+  ok   more variables than columns: 0
+  ok   a branch and bound: x = 1 in 3 nodes
+  ok   ...with a node limit of 1: status 4, nothing found
+  ok   an infeasible program: status 2
+  ok   a lower bound of minus infinity: status 5
+  ok   n = 0: 0
+  ok   a matrix of another size: 0
+  (scene wall time: 0 ms)
+
+-- Scene c5. logistic regression --
+  ok   one example, rate 2: w 1, bias 1
+  ok   rate 0: every weight and the bias stay 0
+  ok   a score past 35 saturates to 1
+  ok   a score below -35 saturates to 0
+  ok   two rows: 0.5 and 1
+  ok   x of another size than n * d: 0
+  ok   weights of another size than d: 0
+  (scene wall time: 0 ms)
+
+-- Scene c6. the network: linear, sigmoid, softmax, a hidden relu layer --
+  ok   a linear unit, two epochs: losses 4 and 0
+  ok   a sigmoid unit: loss 0.25, w 0, b 0.5
+  ok   a softmax pair: loss ln 2
+  ok   ...weights 0.5, -0.5, biases 0.5, -0.5
+  ok   a hidden relu layer: loss 9, weights 4, 1.5, 4, 1.5
+  ok   a shape too short: 0
+  ok   an activation code of 5: 0
+  ok   weights of another count: 0
+  ok   0 epochs: 0
+  (scene wall time: 0 ms)
+
+-- Scene c7. ID3 --
+  ok   the feature of the most gain is chosen
+  ok   no feature left: the majority's leaf
+  ok   n = 0: 0
+  ok   features of another size than n * d: 0
+  ok   no label: 0
+  (scene wall time: 0 ms)
+
+-- Scene c8. apriori --
+  ok   two transactions, counted in first-counted order
+  ok   an empty transaction counts nothing
+  ok   0 transactions: 0
+  ok   offsets of another count than transactions + 1: 0
+  (scene wall time: 0 ms)
+
+-- Scene c9. naive Bayes: scores, labels, and the words the tokenizer makes --
+  ok   an untrained model scores nothing: 0
+  ok   pos scores ln 0.2
+  ok   neg scores ln 0.1
+  ok   labels in first-seen order
+  ok   2 documents, 3 words
+  ok   the null handle 0: scores 0
+  ok   ...labels 0
+  ok   ...stats 0
+  ok   ...train 0
+  ok   three words
+  ok   case does not count: Hello hello HELLO is one word
+  ok   an apostrophe between letters joins: don't don't is one word
+  ok   3.14 and 3,14 are each one word
+  ok   word2vec is one word
+  ok   an underscore joins: a_b is one word
+  ok   a hyphen separates: e-mail is two
+  ok   punctuation alone makes no word
+  ok   three ideographs are three words
+  ok   a run of katakana is one word
+  ok   a capital E-acute lowercases: one word
+  ok   a capital dotted I lowercases to i and a dot: two words
+  (scene wall time: 1 ms)
+
+-- Scene c10. the input rule --
+  FAIL gradcompile(42, x): a number where the expression is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL gradat(tape, 5): a number where a list is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL gradat(tape, [1, "a"]): a text in the point -- got ANSWER a list of 3, wanted a refusal naming the function
+  FAIL minimize with -1 iterations -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL minimize with 1.5 iterations -- got ANSWER a list of 6, wanted a refusal naming the function
+  FAIL treeid3 with a feature code of 0.5 -- got ANSWER a list of 13, wanted a refusal naming the function
+  FAIL treeid3 with a label past the labels (5 of 2) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL aprioricount with an offset past the items -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL aprioricount with an offset of -1 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL nntrain with an activation code of 300 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL optimsolve with a sense of 2.5 -- got ANSWER a list of 6, wanted a refusal naming the function
+  FAIL logistictrain with n = 1e20 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL bayestrain(model, 42, x): a number where the text is wanted -- got ANSWER 1, wanted a refusal naming the function
+  FAIL gradvalueat with an argument too many -- got ANSWER 1, wanted a refusal naming the function
+  ok   after a refused gradat the tape still answers: x*y at (2, 3) = 6
+  (scene wall time: 451 ms)
+
+-- Scene c11. handles after a free, and of another kind --
+  FAIL a second gradfree of the same handle releases nothing: 0 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
+  FAIL gradnodes on a freed tape's handle -- got ANSWER 12297829382473034000, wanted a refusal naming the function
+  FAIL gradat on a freed tape's handle -- got ANSWER 0, wanted a refusal naming the function
+  FAIL a second bayesfree of the same handle releases nothing: 0 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
+  FAIL bayesstats on a freed model's handle -- got ANSWER a list of 2, wanted a refusal naming the function
+  FAIL gradnodes on a model's handle: another kind -- got ANSWER 140717009197680, wanted a refusal naming the function
+  FAIL bayesstats on a tape's handle: another kind -- got ANSWER a list of 2, wanted a refusal naming the function
+  FAIL gradnodes(12345): a number that is no handle -- got ANSWER 0, wanted a refusal naming the function
+  (scene wall time: 193 ms)
+
+-- Scene d0. the seam: the 24 names of part (d) answer a call --
+  ok   stzengineeigengeneral: diag(2, 3) has 2 and 3
+  ok   stzenginefftmagnitudes: [1, 2] gives |3| and |-1|
+  ok   stzenginefftphases: bin 0 of [1, 2] is 3, phase 0
+  ok   stzenginefftpower: [1, 2] gives 9 and 1
+  ok   stzenginefftdominantbin: the sine [0, 1, 0, -1] peaks at bin 1
+  ok   stzenginepolyroots: x^2 - 3x + 2 has 2 and 1
+  ok   stzenginepolycompanion: 2x^2 - 6x + 4 gives n 2 and [3, -2; 1, 0]
+  ok   stzengineplotbar: 3, 7, 5 over A, B, C, the Zig file's own rendering
+  ok   stzengineplothbar: the same, horizontal
+  ok   stzengineplotsurface: one tile, only
+  ok   stzengineplotscatter: eight points
+  ok   stzengineplotmbar: Sales and Costs over Q1 and Q2
+  ok   stzengineplothistogram: counts 1 2 3 2 1
+  ok   stzenginebinvalues: 0 to 8 in 4 bins of 2
+  ok   stzengineframedescribe: [1, 2, 3]
+  ok   stzengineframedescribeall: [[1, 2], [3, 4], [5, 6]]
+  ok   stzengineframecorrmatrix: y = 2x, correlation 1
+  ok   stzengineframeregression: y = 2x: slope 2, intercept 0, r2 1
+  ok   stzenginefft: [1, 2] gives 3 and -1
+  ok   stzengineconvolvereal: [1] * [2, 3] (a transform of length 2, exact)
+  ok   stzengineeigensystem: [7] has 7, its vector 1
+  ok   stzenginepcafit: a perfectly correlated pair answers 18 numbers
+  ok   stzenginepcatransform: [2, 0] centred on [1, 1], scaled by [1, 2]
+  ok   stzenginepcainverse: the transform undone
+  (scene wall time: 18 ms)
+
+-- Scene d1. eigenvalues, eigensystems, polynomial roots --
+  ok   the rotation [[0, -1], [1, 0]] has 0 + i and 0 - i, in that order
+  ok   an upper triangle has its diagonal 1, 4, 6
+  ok   the defective [[1, 1], [0, 1]] has 1 twice
+  ok   eigensystem of diag(2, 3): count 2, values 2 and 3, the identity
+  ok   the defective matrix has ONE independent eigenvector
+  ok   2I has two
+  ok   the rotation has two, complex
+  ok     and its values 0 + i, 0 - i
+  ok   eigensystem of [7]: count 1, value 7, vector 1
+  ok   a list that is not n x n answers 0
+  ok   an empty list answers 0
+  ok   n of 0 answers 0
+  ok   leading zeros lower the degree: 0x^3 + 0x^2 + x - 3 has the one root 3
+  ok   x^2 + 1 has i and -i
+  ok   a polynomial that is not monic is divided down: 2x^2 - 6x + 4 has 2 and 1
+  ok   a constant has no root: an empty list
+  ok   an empty list of coefficients answers 0
+  ok   a constant has no companion: 0
+  (scene wall time: 0 ms)
+
+-- Scene d2. the FFT and convolution --
+  ok   the inverse of [3, -1] is [1, 2], divided by n
+  ok   a single sample is its own transform
+  ok   an imaginary list of another length is not used
+  ok   a constant of length 3 (Bluestein): |X0| = 3
+  ok     |X1| = 0
+  ok     |X2| = 0
+  ok   a delta has a flat power spectrum
+  ok   the dominant bin of [1, 2] is 1
+  ok   a single sample has bin 0
+  ok   an empty list answers 0
+  ok   the phase of bin 1 of [1, 2], -1 + 0i, is pi
+  ok   [1, 2, 3] * [4, 5, 6] has 5 terms
+  ok     1 x 4 = 4
+  ok     1 x 5 + 2 x 4 = 13
+  ok     1 x 6 + 2 x 5 + 3 x 4 = 28
+  ok     2 x 6 + 3 x 5 = 27
+  ok     3 x 6 = 18
+  ok   an empty list answers 0
+  (scene wall time: 0 ms)
+
+-- Scene d3. principal components --
+  ok   the model is 18 numbers: 2 + 2 + 2 + 4 + 2 + 2 + 4
+  ok   k = 2
+  ok   total variance 4
+  ok   means 0, 0
+  ok   scales 1, 1: not standardised
+  ok   loading (1, 1) = 1/sqrt 2
+  ok   loading (1, 2) = 1/sqrt 2
+  ok   loading (2, 1) = 1/sqrt 2
+  ok   loading (2, 2) = -1/sqrt 2
+  ok   singular value 1 = 2
+  ok   singular value 2 = 0: the pair collapses onto one component
+  ok   explained variance 1 = 4
+  ok   explained variance 2 = 0
+  ok   score (1, 1) = sqrt 2
+  ok   score (1, 2) = 0
+  ok   score (2, 1) = -sqrt 2
+  ok   score (2, 2) = 0
+  ok   the population divisor halves the total variance: 2
+  ok   standardised, each column has variance 1: total 2
+  ok   one sample has no spread to decompose: 0
+  ok   a list that is not n x cols answers 0
+  ok   transform through the identity: the rows back
+  ok   transform centres and scales by the model: (2 - 1)/1, (0 - 1)/2
+  ok   inverse puts the scale and the mean back
+  ok   means of another length answer 0
+  ok   k of 0 answers 0
+  (scene wall time: 0 ms)
+
+-- Scene d4. binning and the text plots --
+  ok   a flat sample: one unit-wide bin, edges 5, 6 and 5 + 1
+  ok   [10, 20, 30, 40] in 2 bins of 15: two in each
+  ok   Sturges on 9 values: 5 bins, the maximum in the last
+  ok   an empty list answers 0
+  ok   the bar plot of 3, 7, 5
+  ok   a bar is ceiled to its share: 100 of 300 at height 7 is 3 rows
+  ok   the horizontal bar plot of 3, 7, 5
+  ok   the histogram of counts 1 2 3 2 1, its rows right-trimmed
+  ok   the grouped bar plot: the legend sets the width
+  ok   the scatter plot of eight points
+  ok   the surface: one tile fills the frame
+  ok   show values: 100 is written
+  ok     and 300
+  ok   show percent: 25.0%
+  ok     and 75.0%
+  ok   no axes and no labels: the 3 rows of bars alone
+  ok   no values: the empty text
+  ok   fewer values than series x categories: the empty text
+  ok   no y values: the empty text
+  ok   no counts: the empty text
+  (scene wall time: 0 ms)
+
+-- Scene d5. the frame: describe, correlation matrix, regression --
+  ok   count 8
+  ok   mean 5
+  ok   median 4.5
+  ok   standard deviation, the sample one: sqrt(32/7)
+  ok   min 2
+  ok   max 9
+  ok   q1 4
+  ok   q3 5.5
+  ok   an empty column answers 0
+  ok   [1, 2, 3]: mean 2, standard deviation 1, quartiles 1.5 and 2.5
+  ok   describeall walks a flat list column by column
+  ok     and rows the same
+  ok     values past rows x cols are not read
+  ok   fewer values than rows x cols answer 0
+  ok   0 rows answer 0
+  ok   the correlation matrix: 1 on the diagonal, symmetric
+  ok   a column with no spread correlates 0
+  ok   y = 8 - 2x correlates -1
+  ok   regression: slope 0.5
+  ok     intercept 1.5
+  ok     r2 = 25/60
+  ok   an x with no spread has no slope: 0
+  ok   one point has no line: 0
+  ok   over the shorter list: [1, 2] and [2, 4]
+  (scene wall time: 0 ms)
+
+-- Scene d6. the input rule --
+  FAIL eigengeneral(m, -1): a negative size -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL eigengeneral(m, 1.5): a fraction of a size -- got ANSWER 0, wanted a refusal naming the function
+  FAIL eigengeneral("abc", 2): a text where a list is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL eigengeneral of a list holding a text -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL pcafit with a text where the standardise switch is wanted -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL binvalues(v, -2): a negative bin count -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL plotbar with the option 7.5: a fraction of a row -- got ANSWER ▲           , wanted a refusal naming the function
+  FAIL plotbar with the option -1 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL plotbar with the bar character 55296, a surrogate half -- got ANSWER ▲           , wanted a refusal naming the function
+  FAIL plotbar(v, 42, []): a number where the labels are wanted -- got ANSWER ▲           , wanted a refusal naming the function
+  FAIL plothistogram with the count 1.5 -- got ANSWER ▲, wanted a refusal naming the function
+  FAIL plothbar of width 0 (Zig subtracts below zero and stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL plothistogram of height 1 (Zig subtracts below zero and stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL framedescribe of a column holding NaN -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  FAIL frameregression([1, 2], 7): a number where a list is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL eigengeneral(): the arguments missing -- got ANSWER 0, wanted a refusal naming the function
+  FAIL fft(re, im, 0, 1): one argument too many -- got REFUSED Bad parameter type!, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: the dominant bin of the sine is 1
+  ok   framecorrmatrix of fewer values than rows x cols answers 0
+  (scene wall time: 518 ms)
+
+-- Scene e0. the seam: the 61 names of part (e) answer a call, with no device --
+  ok   stzenginetsnegpustate: 0, nothing has asked for the device
+  ok   stzenginestatsgpufirsterror: the empty text, no runtime was ever loaded
+  ok   stzenginestatsgpulasterror: the empty text
+  ok   stzenginetsnegpuminn: the gate, 500 points (tsne_gpu.zig)
+  ok   stzenginetsnegpusetminn(500), the default again: 1
+  ok   stzenginetsnegpucounter(0): no epoch on a device, 0
+  ok   stzenginetsnegpucountersreset: 1
+  ok   stzenginetsnegpuruntimepath of the empty text, which names no runtime: 1
+  ok   stzengineumapgpuminn: the epoch gate, 1000 points (umap_gpu.zig)
+  ok   stzengineumapgpusetminn(1000), the default again: 1
+  ok   stzengineumapgpuknnminn: the k-NN gate, 1024 points
+  ok   stzengineumapgpusetknnminn(1024), the default again: 1
+  ok   stzengineumapgputrustminn: the witness gate, 1024 points
+  ok   stzengineumapgpusettrustminn(1024), the default again: 1
+  ok   stzengineumapgpucounter(0): no epoch on a device, 0
+  ok   stzengineumapgpucountersreset: 1
+  ok   stzenginekmeansgpuminwork: the work gate, 64000000 terms (kmeans_gpu.zig)
+  ok   stzenginekmeansgpusetminwork(64000000), the default again: 1
+  ok   stzenginekmeansgpucounter(0): no iteration on a device, 0
+  ok   stzenginekmeansgpucountersreset: 1
+  ok   stzengineumapknnvariantset(4096, 8, 15, tile4): 0, OK
+  ok   stzengineumapknnvariantget(4096, 8, 15): 2, tile4
+  ok   stzengineumapknnvariantclear: 1
+  ok   stzengineumapknnvariantname(1): tile
+  ok   stzengineumapknnfoundryresult(0): 0, no foundry has run
+  ok   stzengineumapknnfoundry(64, 4, 4, 3, 0): 1, FALLBACK, no device
+  ok   stzengineknntopk of the four points from the origin, k 3: 1 at 0, 3 at 1, 4 at 2
+  ok   stzengineclusterdatanew answers a handle above 0
+  ok   stzengineknntopkon of the resident four, k 3: as the list form
+  ok   stzengineclusterdatafree: 1
+  ok   stzenginekmeansrun of two clusters, k 2: 3 iterations, inertia 1, centroids (0, 0.5) (10, 10.5)
+  ok   stzenginekmeansgpurun of the same, no device: 0
+  ok   stzengineknnmodelnew answers a handle above 0
+  ok   stzengineknnmodelclassify of the origin, k 4: a 2-2 tie, the smallest code 0 wins
+  ok   stzengineknnmodelagreement of an exact model with itself: 1
+  ok   stzengineknnmodelfree: 1
+  ok   stzengineannbuild answers a handle above 0
+  ok   stzengineanncount: 4
+  ok   stzengineanndim: 2
+  ok   stzengineannsearch of the origin, k 3: 0-based, squared: 0 at 0, 2 at 1, 3 at 4
+  ok   stzengineannsearchexact of the origin, k 3: the same
+  ok   stzengineannrecall of one query: 1, one leaf holds every point
+  ok   stzengineannfree: 1
+  ok   stzenginetsnejointp of the simplex: an entry off the diagonal is 1/12
+  ok   stzenginetsnegpujointp of the simplex, no device: 0
+  ok   stzenginetsne of the two clusters, 50 iterations: 2 + 50 + 20 numbers
+  ok   stzenginetsnetransform of the origin into the cross: (0, 0), radius 1
+  ok   stzenginelocalradiiofnew of (0,0) and (3,0) over the cross, k 1: 1 and 2^2 = 4
+  ok   stzengineembeddingtrustworthiness of 0 1 2 3 drawn 0 2 1 3, k 1: penalty 5, 1 - 5/8 = 0.375
+  ok   stzengineumapknn of the line 0..3, k 2: ties to the lower index
+  ok   stzengineumap of the line, 2 neighbours, 50 epochs: 3 + 8 numbers
+  ok   stzengineumaptransform of the origin, k 4, 0 epochs: the centroid (0, 0), radius 1
+  ok   stzengineumapgraphbuilds: at least the 1 graph the fit above built
+  ok   stzengineumapgraphbuild answers a handle above 0
+  ok   stzengineumapgraphinfo of the line's graph: n 4, d 1, k 2, edges 01 02 12 13 23
+  ok   stzengineumaprunongraph, 50 epochs: 3 + 8 numbers
+  ok   stzengineumapgraphfree: 1
+  ok   stzengineptsne of the two clusters, hidden [4], 20 epochs: dims 2, 20, shape 6, weights 12 + 10
+  ok   stzengineptsnetransform, one linear layer W [[1,2],[3,4]], b [10,20]: (13, 27), (12, 26)
+  ok   stzenginepumap of the two clusters, hidden [4]: dims 2, shape 6, weights 22
+  ok   stzengineembeddingdecoder, 2 -> [3] -> 2, 20 epochs: shape 6, weights 9 + 8, loss 20
+  (scene wall time: 22 ms)
+
+-- Scene e1. the k nearest neighbours, of a list and of a resident data set --
+  ok   knntopk, k 4: 1 at 0, 3 at 1, 4 at 2, 2 at 5
+  ok     the same points as rows: the same answer
+  ok     from (10, 10): the order 2, 4, 3, 1
+  ok     the nearest of them at sqrt 85
+  ok   three points at distance 1: kept in scan order, 1 2 3
+  ok   one point, k 5: one pair
+  ok     at sqrt 5
+  ok   nine dimensions: the zeros at 0, (2, 0, ...) at 2, the ones at 3
+  ok   an empty list of points: 0
+  ok   n * d not the list's length: 0
+  ok   a query of width 3 over width 2: 0
+  ok   k 0: 0
+  ok   ragged rows: 0
+  ok   a resident data set, k 4: as the list form
+  ok     from (10, 10): 2, 4, 3, 1
+  ok     k 9 past n: four pairs
+  ok     a query of width 1: 0
+  ok     k 0: 0
+  ok     freed: 1
+  ok   a resident data set made from rows: the same answer
+  ok   knntopkon of the null handle 0: 0
+  ok   clusterdatanew where n * d is not the length: the null handle 0
+  ok   clusterdatanew of d 0: the null handle 0
+  ok   clusterdatanew of an empty list: the null handle 0
+  ok   clusterdatafree of the null handle 0: 0
+  (scene wall time: 0 ms)
+
+-- Scene e2. k-means --
+  ok   two clusters, k 2: 3 iterations, 2 seeded, inertia 1, (0, 0.5) (10, 10.5), 1 1 2 2
+  ok     given as rows: the same
+  ok     at most 0 iterations: the seeds, no assignment, inertia 0
+  ok     at most 1 iteration: 1, 2 seeded
+  ok       inertia 1146/9
+  ok       the first centroid (0, 0), assignments 1 2 2 2
+  ok       the second centroid (20/3, 22/3): x
+  ok       y
+  ok   an equidistant point stays with the lower centroid: 0 2 1, k 2
+  ok   a duplicate point is no seed: (1,1) (1,1) (5,5), k 2
+  ok   seeds are the first k distinct points, not the best: 0 0.5 10 10.5 20 20.5, k 3
+  ok   three copies of one point, k 3: only the header, 1 seeded
+  ok   k 3 past n 2: only the header, nothing seeded
+  ok   100 points, k 4 (cluster.zig's test): two runs agree to the bit
+  ok     3 + 8 + 100 numbers
+  ok     every assignment is a cluster 1 to 4
+  ok   an empty list: 0
+  ok   n * d not the list's length: 0
+  ok   k 0: 0
+  (scene wall time: 0 ms)
+
+-- Scene e3. the kNN classifier --
+  ok   the cross labelled 1 1 0 0, origin, k 4: code 0, 2 votes, 4 used, (index, distance, code) x 4
+  ok     k 3: points 0 1 2, codes 1 1 0: code 1, 2 votes
+  ok     k 10 past n: 4 used
+  ok     from (2, 0), k 1: (1,0) at 1, code 1
+  ok     from (2, 0), k 3: code 0 by 2 of 3
+  ok       the neighbours 0 2 3, codes 1 0 0
+  ok       the second at sqrt 5, the true distance
+  ok     agreement over two queries, exact against exact: 1
+  ok     agreement with k 0: -1
+  ok     agreement where nq * d is not the length: -1
+  ok     agreement of an empty list: 0
+  ok     classify with k 0: 0
+  ok     classify with a query of width 3: 0
+  ok     freed: 1
+  ok   approximate, 2 trees: the origin, k 4, as the exact model
+  ok     agreement with the exact scan: 1
+  ok   one label in the alphabet, k 2: codes 1 1 are not voted, code 0 with 0 votes
+  ok   codes past 255, k 4: counted directly, the smallest of a 2-2 tie, 7, wins
+  ok   three codes for four points: the null handle 0
+  ok   an empty alphabet: the null handle 0
+  ok   n * d not the length: the null handle 0
+  ok   knnmodelclassify of the null handle 0: 0
+  ok   knnmodelfree of the null handle 0: 0
+  (scene wall time: 0 ms)
+
+-- Scene e4. the approximate index --
+  ok   four points, 2 trees: count 4
+  ok     dimension 2
+  ok     exact from the origin, k 10 past n: every point, squared
+  ok     search, budget 0 (the default): the same
+  ok     search, budget 1: one leaf is every point, the same
+  ok     exact from (3, 4), k 1: itself at 0
+  ok     a query of width 3: 0
+  ok     exact, k 0: 0
+  ok     recall over two queries: 1
+  ok     recall of the first query of a longer list: 1
+  ok     recall where nq * d passes the list: 0
+  ok     recall of nq 0: 0
+  ok     recall with k 0: 0
+  ok     recall of an empty list: -1
+  ok     freed: 1
+  ok   0 trees asked: one tree, and the same answer
+  ok   a cosine index of (1,0) (0,2) (3,3), from (2,0): the order 0, 2, 1
+  ok     at 0 and at 2
+  ok     the diagonal at 2 - sqrt 2
+  ok   forty points of a line, 3 trees: count 40
+  ok     exact from 10.25, k 3: 10, 11, 9 at 0.0625, 0.5625, 1.5625
+  ok     search with a budget of 40: the exact answer
+  ok     search at the end, from 39.75, budget 40: 39 at 0.75^2, 38 at 1.75^2
+  ok     recall of 10.25 and 30.75, budget 40: 1
+  ok   annbuild where n * d is not the length: the null handle 0
+  ok   annbuild of an empty list: the null handle 0
+  ok   anncount of the null handle 0: 0
+  ok   anndim of the null handle 0: 0
+  ok   annsearch of the null handle 0: 0
+  ok   annrecall of the null handle 0: -1
+  (scene wall time: 1 ms)
+
+-- Scene e5. t-SNE: the joint P, the fit, the transform, the local radii of new rows --
+  ok   the simplex's joint P, perplexity 3: 16 entries
+  ok     the diagonal is 0
+  ok     off the diagonal 1/12
+  ok     all twelve off the diagonal the same number
+  ok     the entries sum to 1
+  ok     perplexity 0 (the search ends on its uniform fallback): 1/12
+  ok     perplexity infinity (the bandwidth halved 50 times): 1/12
+  ok     given as rows: the same matrix
+  ok   the line 0 1 2 10, perplexity 2: the diagonal is 0
+  ok     symmetric: P(i,j) = P(j,i), to the bit
+  ok     no entry below 0
+  ok     the entries sum to 1
+  ok   tsnejointp of 3 points: 0 (it needs 4)
+  ok   tsnejointp of d 0: 0
+  ok   tsnejointp where n * d is not the length: 0
+  ok   a fit of the two clusters, perplexity 3, 500 iterations: 2 + 500 + 20 numbers
+  ok     dims 2, 500 iterations
+  ok     every KL and every coordinate is finite
+  ok     the last KL is at least 0
+  ok     recentred: the first coordinates sum to 0
+  ok     the second coordinates sum to 0
+  ok     the clusters are drawn apart: between more than 3 x within
+  ok     the same seed: the same fit, to the bit
+  ok     another seed: another fit
+  ok   three dimensions, 30 iterations: 2 + 30 + 30 numbers, dims 3
+  ok     dims 3, 30
+  ok   0 iterations read 1000: the fit of 1000
+  ok   den-SNE, lambda 0.5: 2 + 100 + 20 + correlation, 10 radii, slope, intercept
+  ok     the ten radii are above 0
+  ok     lambda 0 is plain t-SNE, whatever the fraction
+  ok     a negative lambda reads 0
+  ok   perplexity 10 over 10 points (above n - 1): 0
+  ok   perplexity 0.5 (below 1): 0
+  ok   two points: 0
+  ok   dims 0: 0
+  ok   tsnetransform of the origin, 0 iterations: the centroid (0, 0), radius 1
+  ok     with the density line exp(log 5): pushed to (2, 0): x
+  ok       y 0, radius 1
+  ok   tsnetransform with perplexity 5 over 4 training points: 0
+  ok   localradiiofnew of the origin, k 4: every distance 1, radius 1
+  ok   localradiiofnew of (3, 0), k 2: 4 and a weight of e^-18.6 on 10
+  ok   localradiiofnew with k 5 past n: 0
+  (scene wall time: 7 ms)
+
+-- Scene e6. trustworthiness --
+  ok   0 1 2 3 10 drawn 0 1 2 3 0.5, k 1: T = 1 - 9/15 = 0.4 (trustworthiness.zig)
+  ok   six points kept in order, k 2: exactly 1 (trustworthiness.zig)
+  ok   0 1 2 3 drawn 0 2 1 3, k 1: 0.375
+  ok     mode 0, the engine's choice under the gate: the same
+  ok     the input given as rows: the same
+  ok   0 1 2 3 drawn reversed, k 1: every neighbour kept, 1
+  ok   k 4 of 4 points: outside the definition, 0
+  ok   k 3 of 4 points: 2n < 3k + 1, outside the definition, 0
+  ok   k 0: 0
+  ok   one point: 0
+  ok   x where n * d is not the length: 0
+  ok   y where n * dims is not the length: 0
+  ok   an empty x: 0
+  (scene wall time: 0 ms)
+
+-- Scene e7. UMAP: the neighbour table, the fit, the resident graph, the transform --
+  ok   umapknn of the line 0..3, k 2
+  ok   umapknn of 0 1 5 10 on an axis, k 2 (umap.zig)
+  ok   umapknn of the four points, k 1: 2 3 0 0
+  ok   umapknn of 2 points: 0 (it needs 3)
+  ok   umapknn with k 4 of 4 points: 0
+  ok   umapknn with k 0: 0
+  ok   a fit of the two clusters, 3 neighbours, 200 epochs: 3 + 20 numbers
+  ok     dims 2
+  ok     a and b fit the curve of min_dist 0.1 and spread 1 within 0.06
+  ok     every coordinate is finite
+  ok     the clusters are drawn apart: between more than 2 x within
+  ok     the same seed: the same fit, to the bit
+  ok     another seed: another fit
+  ok     0 epochs read 200: the same fit
+  ok     a spread of 0 reads 1: the same fit
+  ok     the data as rows: the same fit
+  ok   three dimensions: 3 + 30 numbers, dims 3
+  ok   supervised by labels 0 x 5, 1 x 5: 3 + 20 numbers, all finite
+  ok   densMAP, lambda 2: 3 + 20 + correlation, 10 radii, slope, intercept
+  ok     the ten radii are above 0
+  ok   labels of the wrong length: 0
+  ok   dims 0: 0
+  ok   1 neighbour: 0
+  ok   a fit builds one graph: umapgraphbuilds counts 1 more
+  ok   a fit asking 5 neighbours of 4 points: 0
+  ok     and its graph was counted before the refusal: 2 more
+  ok   a fit of 2 points: 0
+  ok     refused before the count: still 2 more
+  ok   a resident graph of the line: 3 more
+  ok     its info: n 4, d 1, k 2, 5 edges
+  ok     a fit on it: the plain fit's, to the bit
+  ok     and the plain fit built another graph where the resident one built none: 4 more
+  ok     another seed and min_dist on the same graph: the plain fit's
+  ok     dims 0: 0
+  ok     freed: 1
+  ok   a graph supervised by 0 0 1 1: reweighted, still 5 edges
+  ok   a graph of labels of the wrong length: the null handle 0
+  ok   a graph of 5 neighbours of 4 points: the null handle 0
+  ok   umapgraphinfo of the null handle 0: 0
+  ok   umaprunongraph of the null handle 0: 0
+  ok   umapgraphfree of the null handle 0: 1
+  ok   umaptransform of the origin, k 1, 0 epochs: on the nearest picture, (2, 0), radius 1
+  ok     k 4 with the density line exp(log 13): pushed to (3, 0): x
+  ok       y 0, radius 1
+  ok     the density line of intercept 0: the centroid itself
+  ok     20 epochs: the same seed, the same placement
+  ok     k 5 past n: 0
+  (scene wall time: 10 ms)
+
+-- Scene e8. the parametric fits and the decoder --
+  ok   ptsnetransform, one linear layer: (13, 27), (12, 26)
+  ok     the rows given as rows: the same
+  ok   relu units 1 and -1, summed: |3| and |-2|
+  ok   a sigmoid of 0: 0.5
+  ok   a tanh of 0: 0
+  ok   a softmax of two equal units: 0.5, 0.5
+  ok   a shape of 3 numbers: 0
+  ok   m 0: 0
+  ok   ptsne of the two clusters, hidden [4], 60 epochs: dims 2, 60 epochs, shape 6, weights 22
+  ok     4 + 60 + 6 + 22 + 20 numbers
+  ok     the shape: 2 inputs, 2 layers, 4 tanh, 2 linear
+  ok     every KL, weight and coordinate is finite
+  ok     its transform of the training rows is its embedding, to the bit
+  ok     the same seed: the same fit
+  ok     a rate of 0 reads 0.01: the same fit
+  ok   hidden [4, 3], 10 epochs: shape 8, weights 12 + 15 + 8
+  ok     the shape: 2, 3 layers, 4 tanh, 3 tanh, 2 linear
+  ok   0 epochs read 400
+  ok   density, lambda 0.5: + correlation and 10 radii
+  ok   perplexity 10 over 10 points: 0
+  ok   a hidden width 0.5, under 1: 0
+  ok   no hidden layer: 0
+  ok   pumap of the two clusters, hidden [4], 30 epochs: dims 2, shape 6, weights 22
+  ok     5 + 6 + 22 + 20 numbers
+  ok     the shape: 2 inputs, 2 layers, 4 tanh, 2 linear
+  ok     a and b are umap's for min_dist 0.1 and spread 1, to the bit
+  ok     every weight and coordinate is finite
+  ok     its transform of the raw training rows is its embedding, to the bit
+  ok     the same seed: the same fit
+  ok     supervised by 0 x 5, 1 x 5: 53 numbers
+  ok   pumap of dims 9 (past 8): 0
+  ok   pumap of 10 neighbours of 10 points: 0
+  ok   the decoder from the plane to 3 dimensions, hidden [3], 30 epochs: shape 6, weights 9 + 12, loss 30
+  ok     the shape: 2 inputs, 2 layers, 3 tanh, 3 linear
+  ok     3 + 6 + 21 + 30 numbers, the losses at least 0
+  ok     the same seed: the same decoder
+  ok     a rate of 0 reads 0.02: the same decoder
+  ok     its inverse of the picture: 10 rows of 3, finite
+  ok   the decoder of 0 epochs: 0
+  ok   the decoder of one point: 0
+  (scene wall time: 3 ms)
+
+-- Scene e9. the GPU paths with no device: gates, counters, the variant table, the doors past the gates --
+  ok   tsnegpuminn: 500
+  ok     set to 7: 7
+  ok     set to 0: @max(0, 1) = 1
+  ok     put back: 500
+  ok   umapgpuminn set to 2048: 2048
+  ok     set to -4: 1
+  ok     put back: 1000
+  ok   umapgpuknnminn set to 4096: 4096
+  ok     set to 0.5: @max(0.5, 1) = 1
+  ok     put back: 1024
+  ok   umapgputrustminn set to 5000: 5000
+  ok     put back: 1024
+  ok   kmeansgpuminwork set to 1000: 1000
+  ok     set to 0: 1
+  ok     put back: 64000000
+  ok   after the resets, t-SNE's counters 0 to 3, and 4 and -1 outside: 0
+  ok     UMAP's counters 0 to 5, and 6 outside: 0
+  ok     k-means' counters 0 to 3, and 4 outside: 0
+  ok   fits under their gates ask for no device: t-SNE's fallbacks 0
+  ok     UMAP's fallbacks 0 (the fit, and the witness of mode 0)
+  ok     k-means' fallbacks 0
+  ok   tsnegpujointp of the simplex: 0, no device
+  ok     counted: t-SNE's fallbacks 1, P built on a device 0
+  ok     tsnegpustate: 2, failed -- there is no runtime to load
+  ok     statsgpufirsterror: still empty, no runtime was loaded
+  ok     statsgpulasterror: still empty
+  ok   tsnegpujointp of 3 points: 0, answered before the device is asked
+  ok     not counted: fallbacks still 1
+  ok   umapknn of the line asked of the device: 0, no device
+  ok     counted: UMAP's fallbacks 1, tables on a device 0
+  ok   umapknn asked of the device with k 4 of 4: 0, not counted
+  ok   trustworthiness forced onto the device (mode 2): the CPU's 0.375
+  ok     counted: UMAP's fallbacks 2, witnesses on a device 0
+  ok   kmeansgpurun of two clusters: 0, no device
+  ok     counted: k-means' fallbacks 1, runs on a device 0
+  ok   kmeansgpurun of 0 iterations: 0, answered before the device, not counted
+  ok   kmeansgpurun of three copies of a point, k 3: 0, too few seeds, not counted
+  ok   umapknnfoundry: 1, FALLBACK
+  ok     its slots 0, 3, 6 and -1, 33 outside: 0
+  ok     it counts nothing: UMAP's fallbacks still 2
+  ok   the variant table cleared: (4096, 8, 15) reads 0, the generic
+  ok     set (4096, 8, 15) to tile4: 0, OK
+  ok     (3000, 5, 9), the same classes: 2
+  ok     (4096, 128, 15), another d class: 0
+  ok     set again to chunk: 0, and it reads 3
+  ok     the broken sibling (4): BAD_ARG 3, and the class keeps chunk
+  ok     a variant 9: BAD_ARG 3
+  ok     a variant -3 reads @max(-3, 0) = 0, the generic: OK 0
+  ok     cleared: 0
+  ok   the variants' names 0 to 5: generic tile tile4 chunk broken, then nothing
+  ok     a name of -2 reads @max(-2, 0) = 0: generic
+  (scene wall time: 1 ms)
+
+-- Scene e10. the input rule --
+  FAIL knntopk of a text where a list is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL knntopk of points holding a text (Zig reads 0) -- got ANSWER 1,0, wanted a refusal naming the function
+  FAIL knntopk of points holding NaN: no place in an order by distance -- got ANSWER 1,0, wanted a refusal naming the function
+  FAIL knntopk with k 1.5 (Zig truncates) -- got ANSWER 1,0, wanted a refusal naming the function
+  FAIL knntopk with k -1 (Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL kmeansrun of points holding infinity -- got ANSWER 2,1,-nan,inf,0.5,1,1, wanted a refusal naming the function
+  FAIL kmeansrun of NaN iterations -- got ANSWER 2,1,1.0000000000000002,0.5,0.5,1,1, wanted a refusal naming the function
+  FAIL clusterdatanew of n 2.5 -- got ANSWER 1, wanted a refusal naming the function
+  FAIL knntopkon of a freed data set -- got ANSWER 1,0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005261810775953244, wanted a refusal naming the function
+  FAIL knntopkon of an index's handle, another kind -- got ANSWER 0, wanted a refusal naming the function
+  FAIL knnmodelnew of a label code 1.5 -- got ANSWER 1, wanted a refusal naming the function
+  FAIL knnmodelnew of a seed -1 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL knnmodelclassify of a query holding infinity -- got ANSWER 0,1,1,0,inf,0, wanted a refusal naming the function
+  FAIL annbuild of points holding NaN -- got ANSWER 1, wanted a refusal naming the function
+  FAIL annsearch of a budget -1 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL anncount of a freed index -- got ANSWER 2, wanted a refusal naming the function
+  FAIL anncount of a data set's handle, another kind -- got ANSWER 0, wanted a refusal naming the function
+  FAIL tsne of a NaN perplexity (it passes Zig's range check) -- got ANSWER 2,10,29.818879797456173,29.96505772620883,40.280574682302614,40.45586750164352,40.59017110958311,40.697043092084016,40.78090370944801,40.844319301430495,40.904634735473195,40.98679210380633,752.4392463680401,89.87547210161023,27.47756518545406,-28.94411844059622,-187.73814376016824,300.410362656882,-205.04024289542903,26.003173209218637,-179.77020362281274,-218.78499138785102,-100.09037131314935,-165.61274598511278,-46.47560310632757,12.33491173772255,-171.88812245718515,88.77755460546824,-83.80382253972306,-101.60339098955929,194.8896981413009,-2.456227507782332, wanted a refusal naming the function
+  FAIL tsne of data holding infinity -- got ANSWER 2,10,34.809530010596276,37.967280148768516,47.48240421157128,47.50342255816111,47.51801370589598,47.5294792093888,47.53879165697223,47.546413670028784,47.552646450502564,47.55772531763728,1502.5084500221658,-95.34025937978802,-663.6741575177197,3.975413463892016,-955.6038589867262,718.1181746725083,304.6817561931481,-394.77524492866036,-187.91218971086795,-231.97808382795188, wanted a refusal naming the function
+  FAIL tsne of a seed 2.5 -- got ANSWER 2,10,38.127714830167484,38.603714548107654,60.14714434006957,60.57932101339907,61.03842999894813,61.5694584994541,62.200427448894125,62.95681372485307,63.87122086576191,64.99695771983676,530.3162639107379,-130.52035293370633,-134.7188581846607,61.830191691462524,-81.60355979836814,241.16895363182158,288.53156742804185,-48.5472934999273,-575.3650774564202,-292.7154970064839,55.32096275665044,-148.64951836649703,15.353862182296448,-171.57361363508156,173.6451421098835,-200.85981633831838,-22.897638440330965,-173.3916288712642,-248.58266450783026,863.2585753279945, wanted a refusal naming the function
+  FAIL tsnejointp of a perplexity -1, whose logarithm is NaN -- got ANSWER 0,0.08333333333333333,0.08333333333333333,0.08333333333333333,0.08333333333333333,0,0.08333333333333333,0.08333333333333333,0.08333333333333333,0.08333333333333333,0,0.08333333333333333,0.08333333333333333,0.08333333333333333,0.08333333333333333,0, wanted a refusal naming the function
+  FAIL tsnetransform of a NaN perplexity -- got ANSWER 0,0,1, wanted a refusal naming the function
+  FAIL embeddingtrustworthiness of a picture holding NaN -- got ANSWER 0.75, wanted a refusal naming the function
+  FAIL embeddingtrustworthiness of mode 1.5, a fraction after the clamp -- got ANSWER 0.375, wanted a refusal naming the function
+  FAIL umap of a NaN min_dist (Zig answers its fallback curve as if fitted) -- got ANSWER 2,1,1,-9.25347201876318,-1.21318604874898,3.0384221983970554,0.22411113116762815,-1.9119277237533712,3.1213778683320395,-1.9306773278893932,3.1341743936273283, wanted a refusal naming the function
+  FAIL umap of a label 1.5 -- got ANSWER 2,1.5769436131502679,0.8950607192875469,-9.338155258804463,-1.2198951732993413,3.281577157215578,0.13538009925630523,-1.9979117939304398,3.175688666574068,-1.9981502510453273,3.175510363473953, wanted a refusal naming the function
+  FAIL umap of labels that are no list -- got ANSWER 2,1.5769436131502679,0.8950607192875469,-9.338155258804463,-1.2198951732993413,3.281577157215578,0.13538009925630523,-1.9979117939304398,3.175688666574068,-1.9981502510453273,3.175510363473953, wanted a refusal naming the function
+  FAIL umaptransform of an infinite a -- got ANSWER 0,0,1, wanted a refusal naming the function
+  FAIL umapgraphinfo of a freed graph -- got ANSWER 0, wanted a refusal naming the function
+  FAIL umapgraphbuild of data holding NaN -- got ANSWER 1, wanted a refusal naming the function
+  FAIL ptsnetransform asked for 3 dims of a network of width 2 -- got ANSWER 13,27,-0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000037206620809969885, wanted a refusal naming the function
+  FAIL ptsnetransform of an activation code 5 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL ptsnetransform of weights shorter than the shape -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL ptsne of an infinite learning rate -- got ANSWER 2,10,6,22,36.99110708713046,0,0,0,0,0,0,0,0,0,2,2,4,2,2,3,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan, wanted a refusal naming the function
+  FAIL pumap of data holding infinity -- got ANSWER 2,1.5769436131502679,0.8950607192875469,6,22,2,2,4,2,2,3,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,0,0,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan,-nan, wanted a refusal naming the function
+  FAIL embeddingdecoder of a hidden width 2.5 -- got ANSWER 6,12,10,2,2,2,2,2,3,-0.12152347628011195,-0.07565024702595174,0.04107649514996209,0.013034996001132993,2.070219382804395,-0.567588389500007,-7.741980352496556,5.2629623165765365,-10.681650746336464,-0.42329362929859254,10.513638331912034,10.50723721340648,0.013385511133923538,0.008922769159010063,0.006431692765251129,0.005026622853516458,0.004226992649890737,0.00376834710773633,0.0035034341769249787,0.003349437564874396,0.003259375855492891,0.003206393414452096, wanted a refusal naming the function
+  FAIL tsnegpusetminn(2.5), a fraction after the clamp -- got ANSWER 1, wanted a refusal naming the function
+  FAIL kmeansgpusetminwork(infinity) (Zig stops the host) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL umapgpucounter(1.5) -- got ANSWER 0, wanted a refusal naming the function
+  FAIL umapknnvariantset of a variant 2.5 -- got ANSWER 0, wanted a refusal naming the function
+  FAIL kmeansgpurun of points holding NaN (the device's f32 cannot order it) -- got ANSWER 0, wanted a refusal naming the function
+  FAIL tsnegpujointp of data holding infinity -- got ANSWER 0, wanted a refusal naming the function
+  FAIL a second clusterdatafree of the same handle: released, it names nothing, 0 -- got [STOPPED: the child wrote nothing and ended with code 116], wanted [ANSWER 0]
+  FAIL a second knnmodelfree: 0 -- got [STOPPED: the child wrote nothing and ended with code 116], wanted [ANSWER 0]
+  FAIL a second annfree: 0 -- got [STOPPED: the child wrote nothing and ended with code 116], wanted [ANSWER 0]
+  ok   a second umapgraphfree: 1, whatever it is given
+  ok   clusterdatafree of 12345, a number that names nothing: 0
+  ok   umapgraphfree of 12345: 1
+  ok   after a refusal the library answers the next call: knntopk of the four points
+  ok   trustworthiness of mode NaN: @max(NaN, 0) = 0, the engine's choice, 0.375
+  ok   trustworthiness of mode 7: clamped to 2, the device asked, none in this child, the CPU's 0.375
+  ok   tsnegpusetminn(NaN): @max(NaN, 1) = 1
+  ok   umapknnvariantname(NaN): @max(NaN, 0) = 0, generic
+  ok   umapknnfoundry(n 1.5, ...) with no device: FALLBACK before n is read, 1
+  (scene wall time: 1519 ms)
+
+-- Scene e11. a device, tiny sizes: the joint P, the k-NN, k-means, the witness, the foundry, two fits (one child process, under the GPU lease) --
+  ok   tsnegpustate() = 0: nothing has asked for the device yet
+  ok   tsnegpuruntimepath(STZ_WGPU_DLL) = 1
+  ok   tsnegpujointp asked for the device past its gate: tsnegpustate() = 1, the device opened
+  ok   tsnegpujointp of the simplex, on the device: 16 entries
+  ok     an entry off the diagonal is 1/12, within f32's error
+  ok     the diagonal is 0
+  ok     the 16 entries sum to 1, within f32's error
+  ok   tsnegpucounter: 1 P built on the device, 0 fallbacks
+  ok   umapknn of the line 0..3, k 2, on the device: the CPU's table
+  ok   umapgpucounter: 1 table on the device, 0 by a foundry variant, 0 fallbacks
+  ok   kmeansgpurun of two clusters: the CPU's answer, bit for bit
+  ok   kmeansgpucounter: 3 iterations on the device, 1 run, 0 resolved by the CPU, 0 fallbacks
+  ok   trustworthiness forced onto the device (mode 2): the CPU's 0.375
+  ok   umapgpucounter(5) = 1: the witness ran on the device
+  ok   umapknnfoundry(64, 4, 4, 3 repetitions, mask 16: the broken sibling only) = 0, OK
+  ok     the broken sibling is refused by the checker: slot 28 = 0
+  ok     tile, tile4 and chunk were not asked: slots 13, 18, 23 = -2
+  ok     slot 0 = 3 real variants, slot 6 = the hidden n 45, slot 3 = no winner
+  ok   a t-SNE fit of 10 points past the gate lowered to 4: 2 + 60 + 20 numbers
+  ok     60 epochs on the device, 1 fit served, 1 P built there, 0 fallbacks
+  ok     every coordinate is finite
+  ok   a UMAP fit of 10 points past the gate lowered to 4: 3 + 20 numbers
+  ok     50 epochs on the device, 1 fit served, 0 fallbacks
+  ok     every coordinate is finite
+  ok   the gates are back: tsnegpuminn() = 500, umapgpuminn() = 1000
+  (scene wall time: 4051 ms)
+
+stats guard: 1136 passed, 126 failed, 0 not run, of 1262 assertions

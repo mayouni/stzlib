@@ -1,0 +1,114 @@
+# results header (stzlib-rust desk): window guard (frozen at 4aca9ce88), the Zig library <shared-engine>/zig-out/bin/stz_window.dll (aa2898dda, ReleaseSafe), a fresh TEMP.
+# PERCEIVED by the Principal at the machine, 2026-12-03 23:45 (CENTRAL-PERCEPTGATE-01), who watched both runs: ASK 1 (the window 'one, renamed', about 640 x 400, about two seconds) -- 'Yes, both times'; ASK 2 (windows 'three' and 'four' open and close) -- 'Yes, both times'.
+window guard -- library: <shared-engine>/zig-out/bin/stz_window.dll
+THIS GUARD OPENS WINDOWS: run it with a person at the machine, who answers the ASK lines.
+
+-- Scene 0. the seam: every registered name answers a call -- a window 'stz window guard: seam' opens and closes --
+  ok   stzenginewindowisavailable answers 1: there is a display
+  ok   stzenginewindowlasterror answers a text
+  ok   stzenginewindownew answers a number above 0
+  ok   stzenginewindownativehandle answers a number above 0 (an HWND)
+  ok   stzenginewindownativedisplay answers 0 on Windows
+  ok   stzenginewindowisopen answers 1
+  ok   stzenginewindowpoll answers 0 (OK)
+  ok   stzenginewindowwidth answers 320
+  ok   stzenginewindowheight answers 200
+  ok   stzenginewindowwasresized answers 0
+  ok   stzenginewindowdeltatime answers a number
+  ok   stzenginewindowframecount answers 1 after one poll
+  ok   stzenginewindowkeydown answers 0 for key -1
+  ok   stzenginewindowkeypressed answers 0 for key 600
+  ok   stzenginewindowmousex answers a number
+  ok   stzenginewindowmousey answers a number
+  ok   stzenginewindowmousedown answers 0 for button 8
+  ok   stzenginewindowmouseclicked answers 0 for button -1
+  ok   stzenginewindowsetsize answers 0
+  ok   stzenginewindowsettitle answers 0
+  ok   stzenginewindowrequestclose answers 0
+  ok   stzenginewindowfree answers 0
+  ok   stzenginewindowshutdown answers 1
+  (scene wall time: 47 ms)
+
+-- Scene 1. one window: 'stz window guard: one' opens at 320 x 200, grows to 640 x 400, is retitled, stays about two seconds --
+  ok   new(320, 200) answers a number above 0
+  ok   isopen = 1
+  ok   width before any poll = 320, the size asked for
+  ok   height before any poll = 200
+  ok   framecount before any poll = 0
+  ok   deltatime before any poll = 0
+  ok   wasresized before any poll = 0
+  ok   poll = 0
+  ok   framecount = 1
+  ok   width after a poll = 320: the framebuffer, in pixels
+  ok   wasresized = 0: the size did not change
+  ok   setsize(640, 400) = 0
+  ok   width = 320 still: a new size is seen at the next poll
+  ok   poll = 0
+  ok   width = 640
+  ok   height = 400
+  ok   wasresized = 1
+  ok   poll = 0
+  ok   wasresized = 0 at the next poll
+  ok   framecount = 3
+  ok   deltatime above 0: time passes between two polls
+  ok   settitle = 0
+  (polled 102799 times in about two seconds)
+  ASK  Did a window titled 'stz window guard: one, renamed' show, about 640 by 400 pixels, for about two seconds?
+  ok   framecount above 3 after two seconds of polling
+  ok   setsize(0, 10) = 3: BAD_ARG
+  ok   new(0, 10) = 0: no window
+  ok   requestclose = 0
+  ok   isopen = 0 after requestclose
+  ok   free = 0
+  (scene wall time: 2026 ms)
+
+-- Scene 2. stale numbers, and a slot taken again -- 'stz window guard: two' opens and closes --
+  ok   free of a freed window = 2: STALE
+  ok   isopen(stale) = 0
+  ok   requestclose(stale) = 2
+  ok   poll(stale) = 2
+  ok   width(stale) = -1
+  ok   height(stale) = -1
+  ok   framecount(stale) = 0
+  ok   keydown(stale, 65) = 0
+  ok   setsize(stale) = 2
+  ok   settitle(stale) = 2
+  ok   nativehandle(stale) = 0
+  ok   a new window in the freed slot answers a number above 0
+  FAIL its number differs from the freed one: the generation moved on -- got [true], wanted [false]
+  FAIL isopen(the freed number) = 0, the new window open in its slot -- got [1], wanted [0]
+  FAIL width(the freed number) = -1 -- got [200], wanted [-1]
+  ok   isopen(the new number) = 1
+  ok   free(the new number) = 0
+  ok   free(0) = 2
+  ok   free(-5) = 2
+  ok   isopen(4294967296): slot bits 0 name no window
+  (scene wall time: 33 ms)
+
+-- Scene 3. shutdown and a second start -- 'stz window guard: three' and 'four' open and close --
+  ok   new answers a number above 0
+  ok   shutdown = 1: every window freed, GLFW ended
+  ok   isopen(a window shutdown freed) = 0
+  ok   free(it) = 2: STALE
+  ok   isavailable = 1: GLFW starts again
+  ok   new after the second start answers a number above 0
+  ok   free = 0
+  ok   shutdown = 1
+  ASK  Did two small windows, 'stz window guard: three' and 'four', open and close?
+  (scene wall time: 50 ms)
+
+-- Scene 4. the input rule, each case in a child process (some open a window for an instant) --
+  FAIL new(1.5, 100, x): a fraction of a pixel -- got ANSWER 4294967297, wanted a refusal naming the function
+  FAIL new(2147483648, 100, x): past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL new("320", 200, x): a text where a number is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL new(100, 100, 42): a number where a title is wanted -- got ANSWER 4294967297, wanted a refusal naming the function
+  FAIL width(1.5): a fraction of a window number -- got ANSWER -1, wanted a refusal naming the function
+  FAIL isopen("abc"): a text where a window number is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL setsize(1, 2): one argument missing -- got ANSWER 2, wanted a refusal naming the function
+  FAIL shutdown(1): one argument too many -- got ANSWER 1, wanted a refusal naming the function
+  FAIL keydown(1, 2147483648): a key past the largest i32 -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  ok   after a refusal the library answers the next call: isavailable() = 1
+  (scene wall time: 377 ms)
+
+window guard: 77 passed, 12 failed, 0 not run, of 89 assertions
+questions for the person: 2 (ASK lines above; not counted)

@@ -1,0 +1,695 @@
+sound guard -- library: <rust-target>/release/stz_sound.dll
+
+-- Scene a0. the seam: the 29 names of part (a) answer a call --
+  ok   stzenginesoundisavailable: the portable half needs no hardware, 1
+  ok   stzenginesoundnewsilent answers a buffer above 0
+  ok   stzenginesoundframes: 4
+  ok   stzenginesoundchannels: 1
+  ok   stzenginesoundrate: 8000
+  ok   stzenginesoundduration: 4 / 8000 = 0.0005 s
+  ok   stzenginesoundset of frame 2 to 0.5: 0
+  ok   stzenginesoundget of frame 2: 0.5
+  ok   stzenginesoundpeak: 0.5
+  ok   stzenginesoundrms: 0.25
+  ok   stzenginesoundmixinto of the buffer into itself at gain 0: 4 frames mixed
+  ok   stzenginesoundtowavbytes: 44 bytes of header and 4 samples of 2
+  ok   stzenginesoundloadmemory of those bytes: 4 frames
+  ok   stzenginesoundloadfile of a file that is not there: 0
+  ok   stzenginesoundsavewav at 24 bits: refused before a file is opened, 3
+  ok   stzenginesoundsaveflac: unsupported, 6
+  ok   stzenginesoundlasterror says why
+  ok   stzenginesoundresample to 16000: 8 frames
+  ok   stzenginesoundtochannels to 2: 2 channels
+  ok   stzenginesoundlivecount: at least the buffer alive
+  ok   stzenginesoundcounter 1 (created): at least 1
+  ok   stzenginesoundcountersreset answers 1
+  ok   stzenginesoundfree: 0
+  ok   stzenginesoundrecordernew answers a recorder above 0
+  ok   stzenginesoundrecorderringptr answers an address above 0
+  ok   stzenginesoundrecorderdrain: nothing was pushed, 0
+  ok   stzenginesoundrecorderframes: 0
+  ok   stzenginesoundrecorderfinish: nothing was recorded, 0
+  ok   stzenginesoundrecorderfree: 0
+  (scene wall time: 0 ms)
+
+-- Scene a1. the buffer table: ids, stale ids, the live gauge, refused shapes --
+  ok   a buffer of 100 stereo frames: 100
+  ok   ...2 channels
+  ok   free: 0
+  ok   free again: the id is STALE, 2
+  ok   frames of the freed id: -1
+  ok   both stale uses were counted (counter 8)
+  ok   a new buffer never answers to the old id
+  ok   ...the new one: 50 frames
+  ok   ...and the old id is still stale: -1
+  ok   id 0 names nothing: frames -1
+  ok   ...and is not counted as stale (no slot 0)
+  ok   two more buffers: the live count grows by 2
+  ok   the live gauge (counter 0) agrees with the table
+  ok   after a reset the created tally is 0
+  ok   ...and the live GAUGE is restored from the table, not zeroed
+  ok   both freed: the live count is back
+  ok   0 frames, 0 channels, 65 channels, rate 0: each 0
+  ok   ...four refusals counted (counter 9)
+  ok   ...and why
+  (scene wall time: 0 ms)
+
+-- Scene a2. samples: set, get, peak, rms, duration, f32 storage --
+  ok   silence is silent: peak 0
+  ok   set frame 4, channel 2 to 0.5: 0
+  ok   get it back: 0.5
+  ok   the other channel of that frame stayed 0
+  ok   peak: 0.5
+  ok   set frame 100 of 10: 3
+  ok   get frame 11 of 10: 0
+  ok   set frame 0 (below 1, out of range): 3
+  ok   set channel 3 of 2: 3
+  ok   ...four refusals counted
+  ok   a sample is an f32: 0.1 reads back as the f32 nearest 0.1
+  ok   a sample past 1 is kept as it is: 1.5
+  ok   peak is the largest magnitude: 2.25
+  ok   rms of 1, 0, 0, 0: sqrt(1 / 4) = 0.5
+  ok   24000 frames at 48000 Hz last 0.5 s
+  ok   duration of a stale buffer: -1
+  (scene wall time: 0 ms)
+
+-- Scene a3. the offline mix --
+  ok   mix at frame 2, gain 0.5: 2 frames
+  ok   ...destination 0, 0.5, 0.25, 0
+  ok   mix at frame 4, gain 1: 1 frame (the end cuts it)
+  ok   mix at frame 5 of 4: 0 frames
+  ok   mix at frame 0: read as frame 1, 2 frames
+  ok   mix at frame -3: frame 1 too
+  ok   ...destination 2, 1.5, 0.25, 1
+  ok   a source at another rate: -1
+  ok   ...why
+  ok   a stereo source into a mono destination: -1
+  ok   ...why
+  ok   ...two refusals counted
+  ok   a mono source into a stereo destination: 2 frames
+  ok   ...added to every channel
+  ok   a sound mixed into itself at frame 2: 3 frames
+  ok   ...each frame reads what the one before just became: 1, 1, 1, 1
+  ok   the gain is an f32: 0.1 adds the f32 nearest 0.1
+  ok   a stale source: -1
+  ok   a stale destination: -1
+  (scene wall time: 0 ms)
+
+-- Scene a4. WAV in memory, byte for byte, and back --
+  ok   2 samples of 2 bytes after 44: 48 bytes
+  ok   the header, byte for byte
+  ok   the samples: clamped, scaled by 32767, truncated
+  ok   a stereo frame at 44100
+  ok   decoded back: 2 frames
+  ok   ...1 channel
+  ok   ...8000 Hz
+  ok   ...16383 / 32768
+  ok   ...-32767 / 32768
+  ok   48 bytes decoded (counter 3)
+  ok   2 frames decoded (counter 2)
+  ok   bytes that are no sound: 0
+  ok   ...why
+  ok   ...a decode error counted (counter 4)
+  ok   a stale buffer has no WAV: empty
+  (scene wall time: 0 ms)
+
+-- Scene a5. files: WAV at 16 and 32 bits, a path in Arabic, a missing file, FLAC refused --
+  ok   save at 16 bits: 0
+  ok   ...the file is there
+  ok   loaded back: 2 frames
+  ok   ...8000 Hz
+  ok   ...0.5 rounded to 16384: exactly 0.5
+  ok   ...-1.5 clamped to -32767
+  ok   save at 32 bits: 0
+  ok   loaded back: the f32 itself, 0.5
+  ok   ...and -1.5, unclamped
+  ok   4 frames encoded by the two saves (counter 5)
+  ok   save under a name in Arabic: 0
+  ok   ...and it opens again by that name: 2 frames
+  ok   a file that is not there: 0
+  ok   ...why
+  ok   a file that holds no sound: 0
+  ok   a path that is not UTF-8: 0
+  ok   ...three decode errors counted (counter 4)
+  ok   a folder that does not exist: 5
+  ok   ...why
+  ok   ...an encode error counted (counter 6)
+  ok   a path holding a NUL byte is not opened: 5
+  ok   ...and nothing was written at the path cut at the NUL
+  ok   FLAC: 6
+  ok   ...and no file was written
+  ok   a stale buffer is not saved: 2
+  (scene wall time: 8 ms)
+
+-- Scene a6. resampling: linear by hand, the sinc's DC and sine, the bounds --
+  ok   linear up: 8 frames
+  ok   ...16000 Hz
+  ok   ...the samples
+  ok   linear down again: 0, 1, 0, -1
+  ok   12 frames resampled (counter 7)
+  ok   at its own rate: a NEW buffer
+  ok   ...the same samples
+  ok   ...a copy: the source is untouched
+  ok   ...and the copy is not counted as resampled
+  ok   rate 0: 0
+  ok   rate 768001: 0
+  ok   ...why
+  ok   rate 768000: 4 * 96 = 384 frames
+  ok   1 frame at 48000 to 8000: floor(1 / 6) = 0 frames, refused
+  ok   ...why
+  ok   ...three refusals counted
+  ok   the sinc at DC, 48000 to 96000: 2000 frames
+  ok   ...every sample within 1e-4 of 1, the edges included
+  ok   a quality other than 0 is the sinc: sample 1000 the same
+  ok   a 1 kHz sine, 48000 to 44100: 44100 Hz
+  ok   ...its duration within one output frame of 0.1 s
+  ok   ...its peak in 0.95 .. 1.05
+  ok   a stale buffer is not resampled: 0
+  (scene wall time: 3 ms)
+
+-- Scene a7. channels: average down, replicate up, map across --
+  ok   to mono: 1 channel
+  ok   ...the average of 1 and 0: 0.5 at every frame
+  ok   back to stereo: the same signal in both
+  ok   the source was not changed
+  ok   to its own count: a new buffer
+  ok   ...the same samples
+  ok   2 to 3: left, right, and silence
+  ok   3 to 2: the third dropped
+  ok   3 to 1: the average, 7/12
+  ok   0 channels: 0
+  ok   65 channels: 0
+  ok   ...why
+  ok   ...two refusals counted
+  ok   a stale buffer: 0
+  (scene wall time: 0 ms)
+
+-- Scene a8. the recorder --
+  ok   a recorder: above 0
+  ok   its ring's address: above 0
+  ok   ...a multiple of 64
+  ok   a second recorder has a ring of its own
+  ok   ...aligned too
+  ok   nothing captured: drain moves 0
+  ok   ...frames 0
+  ok   finish with nothing recorded: 0
+  ok   ...why
+  ok   ...a refusal counted
+  ok   the recorder is spent: its ring 0
+  ok   ...frames -1
+  ok   ...drain -1
+  ok   ...free 2 (stale)
+  ok   ...four stale uses counted (counter 8)
+  ok   the second recorder is freed: 0
+  ok   ...and then stale: 2
+  ok   0 channels, 9 channels, rate 0: each 0
+  ok   0 s, -1 s, 3601 s: each 0
+  ok   ...why
+  ok   ...six refusals counted
+  ok   8 channels, the most, are accepted
+  ok   ...and freed
+  (scene wall time: 1 ms)
+
+-- Scene a9. the input rule, and two answers the Zig does not give --
+  ok   newsilent(1.5, 1, 8000): a fraction of a frame count -- REFUSED stzenginesoundnewsilent: argument 1 is 1.5, which is no whole number
+  ok   newsilent(4, -1, 8000): a negative channel count -- REFUSED stzenginesoundnewsilent: argument 2 is -1, outside the range of an unsigned 32-bit integer
+  ok   newsilent(4, 1, 4294967296): a rate past u32 -- REFUSED stzenginesoundnewsilent: argument 3 is 4294967296, outside the range of an unsigned 32-bit integer
+  ok   newsilent("4", 1, 8000): a text where a number is wanted -- REFUSED stzenginesoundnewsilent: argument 1 is a text where a number is wanted
+  ok   loadfile(42): a number where a path is wanted -- REFUSED stzenginesoundloadfile: argument 1 is a number where a text is wanted
+  ok   free(1.5): a fraction of an id -- REFUSED stzenginesoundfree: argument 1 is 1.5, which is no whole number
+  ok   get(buffer, 1.5, 1): a fraction of a frame -- REFUSED stzenginesoundget: argument 2 is 1.5, which is no whole number
+  ok   set(buffer, 1, 1, "x"): a text where the value is wanted -- REFUSED stzenginesoundset: argument 4 is a text where a number is wanted
+  ok   savewav(buffer, path, 16.5): a fraction of a bit depth -- REFUSED stzenginesoundsavewav: argument 3 is 16.5, which is no whole number
+  ok   resample(buffer, -8000, 0): a negative rate -- REFUSED stzenginesoundresample: argument 2 is -8000, outside the range of an unsigned 32-bit integer
+  ok   counter(-1): a negative counter -- REFUSED stzenginesoundcounter: argument 1 is -1, outside the range of an unsigned 64-bit integer
+  ok   frames(): an argument missing -- REFUSED stzenginesoundframes: takes 1 argument, and 0 were given
+  ok   frames(buffer, 2): an argument too many -- REFUSED stzenginesoundframes: takes 1 argument, and 2 were given
+  ok   recordernew(1, 16000, "1"): a text where the seconds are wanted -- REFUSED stzenginesoundrecordernew: argument 3 is a text where a number is wanted
+  ok   after a refused call the library still answers: a buffer of 4 frames
+  ok   recordernew(1, 16000, NaN): refused and counted, 0 (the Zig's @intFromFloat of NaN stops it)
+  ok   get(buffer, 1, 4294967297): channel 2^32 is out of range, 0 (the Zig masks it to channel 1)
+  (scene wall time: 390 ms)
+
+-- Scene b0. the seam: the 22 names of part (b) answer a call --
+  ok   stzenginesoundearconof: the info earcon is a buffer
+  ok   stzenginesoundearconframes: info at 48000 Hz is 0.1 s, 4800
+  ok   stzenginesoundpluckof: a 200 Hz pluck is a buffer
+  ok   stzenginesoundinstrumentcount: 20
+  ok   stzenginesoundinstrumentname(1): piano
+  ok   stzenginesoundinstrumenthonestname(1): hammeredstring
+  ok   stzenginesoundinstrumentengine(1): 0, a pluck
+  ok   stzenginesoundinstrumentpitchclass(1): 0, harmonic
+  ok   stzenginesoundinstrumentlow(1): 55 Hz
+  ok   stzenginesoundinstrumenthigh(1): 2000 Hz
+  ok   stzenginesoundinstrumentindex(piano): 1
+  ok   stzenginesoundnoteof: a darbouka note of 24000 frames
+  ok   stzenginesoundnoterawcents: a membrane never listens, 0
+  ok   stzenginesoundnotetuningcents: 0
+  ok   stzenginesoundmeasurepitch with a guess of 0: 0
+  ok   stzenginesoundvowelof: an a of 0.65 s, 31200 frames
+  ok   stzenginesoundretune at 50 Hz: refused, 0
+  ok   stzenginesoundpitchof with fmin above fmax: 0
+  ok   stzenginesoundpitchclarity: 0
+  ok   stzenginesoundretunemarks: 0
+  ok   stzenginesoundretunefromhz: 0
+  ok   stzenginesoundvowelformant(a, 220 Hz, F1): 650, the tenor table
+  (scene wall time: 13 ms)
+
+-- Scene b1. the earcons: frames, the samples of info, the silent starts of danger, muted --
+  ok   danger at 48000 Hz: 8640 frames
+  ok   warning: 8640
+  ok   info: 4800
+  ok   success: 7680
+  ok   muted: 0
+  ok   danger at 44100 Hz: 3 x 2646 = 7938
+  ok   info at 44100 Hz: 4410
+  ok   earconof(muted): 0
+  ok   earconof(5), a value with no motif: 0
+  ok   ...and neither is a refusal
+  ok   info: 4800 frames
+  ok   ...mono
+  ok   ...at 48000 Hz
+  ok   ...frame 1 is 0: the ramp starts at silence
+  ok   ...frame 2: 0.00011180243219559282
+  ok   ...frame 301: -0.32 sin(3 pi / 8)
+  ok   ...frame 4800: -(frame 2)
+  ok   ...its peak is the f32 of 0.32, exactly
+  ok   danger: 8640 frames
+  ok   ...frame 1 is 0
+  ok   ...its second note starts at silence, frame 2881
+  ok   ...and its third, frame 5761
+  ok   info at 44100 Hz: 4410 frames
+  ok   ...at 44100 Hz
+  (scene wall time: 3 ms)
+
+-- Scene b2. the plucked string: its noise and damping to the bit, the period's limits --
+  ok   200 Hz for 0.5 s: 24000 frames
+  ok   ...mono, at 48000 Hz
+  ok   ...frame 1: 1615305 / 2^21
+  ok   ...frame 2: 107351 / 2^20
+  ok   ...frame 241, the first damped: 1822687 / 2^22
+  ok   at 44100 Hz: 22050 frames
+  ok   12 Hz, a line of 4000: accepted, 24000 frames
+  ok   ...the same noise whatever the pitch: frame 1
+  ok   11.7 Hz, a line of 4102: refused, 0
+  ok   ...why
+  ok   30000 Hz, a line of 1: refused, 0
+  ok   0 Hz: refused, 0
+  ok   -200 Hz: refused, 0
+  ok   ...four refusals counted
+  ok   0 seconds: refused, 0
+  ok   ...why
+  ok   -1 second: refused, 0
+  ok   ...six refusals in all
+  (scene wall time: 0 ms)
+
+-- Scene b3. the instruments: the table, lookup by name, the formants --
+  ok   20 instruments
+  ok   1: piano
+  ok   8: oud
+  ok   13: mezwed
+  ok   20: kalangu
+  ok   0: none, an empty text
+  ok   21: none
+  ok   honest name of 12: synthkit
+  ok   honest name of 13: twinreedpipe
+  ok   honest name of 21: none
+  ok   bell (4): FM, 3
+  ok   ...inharmonic, 1
+  ok   flute (7): wind, 2
+  ok   drumkit (12): membrane, 4
+  ok   ...no pitch, 2
+  ok   imzad (19): bow, 1
+  ok   flute: 250 Hz to 2000 Hz
+  ok   kakaki (17): 60 Hz to 400 Hz
+  ok   out of range: -1 for the engine, the class, low and high
+  ok   index of Oud: 8
+  ok   index of OUD: 8
+  ok   index of kalangu: 20
+  ok   index of violin: 0, none
+  ok   index of an empty text: 0
+  ok   index of oud with a space: 0
+  ok   a at 220 Hz: F1 650
+  ok   ...F2 1080
+  ok   a at 440 Hz, the soprano: F1 800
+  ok   ...F2 1150
+  ok   i at 329 Hz, the tenor: F1 290
+  ok   i at 330 Hz, the soprano: F2 2140
+  ok   u at 220 Hz: F2 600
+  ok   which 3: 0
+  ok   vowel 6: 0
+  ok   vowel 0: 0
+  (scene wall time: 0 ms)
+
+-- Scene b4. notes: on pitch, the tuning readings, a glide, strokes, refusals --
+  ok   piano at 324.96 Hz held 1.2 s: 76800 frames
+  ok   ...mono, at 48000 Hz
+  ok   ...the error the tuning leaves, raw + tuning, is within 2 cents
+  ok   ...and measured from frame 12001 it is within 2 cents
+  ok   guitar at 303.58 Hz held 1.2 s: 69600 frames
+  ok   ...within 2 cents
+  ok   darbouka at 175.27 Hz held 1.2 s: 57600 frames
+  ok   ...a membrane is tuned by construction: raw 0
+  ok   ...tuning 0
+  ok   ...its mode, read by the spectral instrument from frame 481, within 2 cents
+  ok   a flute glides 400 -> 500 Hz: 31200 frames
+  ok   the kit's ninth stroke (8): 48000 frames
+  ok   instrument 21: refused, 0
+  ok   ...why
+  ok   instrument 0: refused, 0
+  ok   hold 0: refused, 0
+  ok   ...why
+  ok   hold 61: refused, 0
+  ok   velocity 0: refused, 0
+  ok   rate 4000: refused, 0
+  ok   ...why
+  ok   a piano at 3000 Hz: refused, 0
+  ok   ...why
+  ok   a guitar gliding 196 -> 300 Hz: refused, 0
+  ok   ...why
+  ok   a piano's stroke 1: refused, 0
+  ok   ...why
+  ok   the kit's stroke 9: refused, 0
+  ok   ...ten refusals counted
+  (scene wall time: 259 ms)
+
+-- Scene b5. the formant voice: on pitch, frames, refusals --
+  ok   a at 220 Hz held 2 s: 103200 frames
+  ok   ...within 2 cents, from frame 24001
+  ok   u at 440 Hz: within 2 cents
+  ok   e held 1 s: 55199 frames, not 55200
+  ok   vowel 6: refused, 0
+  ok   ...why
+  ok   vowel 0: refused, 0
+  ok   50 Hz: refused, 0
+  ok   ...why
+  ok   a glide to 1200 Hz: refused, 0
+  ok   hold 0: refused, 0
+  ok   ...why
+  ok   hold 61: refused, 0
+  ok   breath 2: refused, 0
+  ok   vibrato 101 cents: refused, 0
+  ok   ...eight refusals counted
+  (scene wall time: 37 ms)
+
+-- Scene b6. the pitch instruments: a sine, an octave, silence, the edges, a string and noise --
+  FAIL scene raised and stopped: Error (NUMBER_MIX) : float * integer -- an integer and a float do not mix; convert one: Float(i)
+  (scene wall time: 0 ms)
+
+-- Scene b7. retuning: a falling syllable held on one note, and its refusals --
+  FAIL scene raised and stopped: Error (NUMBER_MIX) : float * integer -- an integer and a float do not mix; convert one: Float(i)
+  (scene wall time: 0 ms)
+
+-- Scene b8. the input rule, and three answers the Zig does not give --
+  ok   instrumentname() with no argument is refused -- REFUSED stzenginesoundinstrumentname: takes 1 argument, and 0 were given
+  ok   instrumentcount(1) with an extra argument is refused -- REFUSED stzenginesoundinstrumentcount: takes 0 arguments, and 1 was given
+  ok   instrumentname(a text) is refused -- REFUSED stzenginesoundinstrumentname: argument 1 is a text where a number is wanted
+  ok   instrumentindex(a number) is refused -- REFUSED stzenginesoundinstrumentindex: argument 1 is a number where a text is wanted
+  ok   earconof(info, rate 48000.5) is refused: a rate is a whole number -- REFUSED stzenginesoundearconof: argument 2 is 48000.5, which is no whole number
+  ok   earconof(-1, ...) is refused (the Zig stops the host) -- REFUSED stzenginesoundearconof: argument 1 is -1, outside the range of an unsigned 32-bit integer
+  ok   pluckof(..., rate -1, ...) is refused (the Zig stops the host) -- REFUSED stzenginesoundpluckof: argument 2 is -1, outside the range of an unsigned 32-bit integer
+  ok   pluckof(..., 1e300 seconds, ...) is refused (the Zig stops the host) -- REFUSED stzenginesoundpluckof: the Zig engine stops the host here (pluckFrames: @intFromFloat(seconds * rate) of NaN or past usize); refused
+  ok   pluckof(1e-300 Hz, ...) is refused: its period is past every size (the Zig stops the host) -- REFUSED stzenginesoundpluckof: the Zig engine stops the host here (renderPluck: @intFromFloat(@round(rate / hz - 0.5)) of NaN, a negative or past usize); refused
+  ok   noteof(..., stroke -1, ...) is refused (the Zig stops the host) -- REFUSED stzenginesoundnoteof: argument 6 is -1, outside the range of an unsigned 32-bit integer
+  ok   retune(..., hold -1, ...) is refused: its frames are negative (the Zig stops the host) -- REFUSED stzenginesoundretune: the Zig engine stops the host here (retuneOf: @intFromFloat((hold + 0.05) * rate + 1)); refused
+  ok   pitchof(..., window -1, ...) is refused (the Zig stops the host) -- REFUSED stzenginesoundpitchof: argument 3 is -1, outside the range of an unsigned 64-bit integer
+  ok   pitchof(..., fmin 1e-300, ...) is refused: its longest lag is past every size (the Zig stops the host) -- REFUSED stzenginesoundpitchof: the Zig engine stops the host here (detectPitch: @intFromFloat(@ceil(rate / fmin)) past usize); refused
+  ok   pluckof(NaN Hz, ...) is refused (the Zig's conversion lets NaN through) -- REFUSED stzenginesoundpluckof: the Zig engine stops the host here (renderPluck: @intFromFloat(@round(rate / hz - 0.5)) of NaN, a negative or past usize); refused
+  ok   instrumentname(2^32 + 1): no instrument, an empty text (the Zig stops the host)
+  FAIL the last frame of a retune is 0 (the Zig leaves it unwritten) -- got [REFUSED Error (NUMBER_MIX) : float * integer -- an integer and a float do not mix; convert one: Float(i)], wanted [ANSWER 0]
+  ok   a refusal leaves the library working: instrumentcount() after it
+  (scene wall time: 288 ms)
+
+-- Scene c0. the seam: the 46 names of part (c) answer a call --
+  ok   stzenginesoundgraphnew answers a graph above 0
+  ok   stzenginesoundgraphaddosc: node 1
+  ok   stzenginesoundgraphaddsource: node 2
+  ok   stzenginesoundgraphaddgain of node 1: node 3
+  ok   stzenginesoundgraphaddmix: node 4
+  ok   stzenginesoundgraphmixadd of node 3 into 4: 0
+  ok   stzenginesoundgraphaddpan of node 4: node 5
+  ok   stzenginesoundgraphaddfilter of node 5: node 6
+  ok   stzenginesoundgraphadddelay of node 6: node 7
+  ok   stzenginesoundgraphaddenvelope of node 7: node 8
+  ok   stzenginesoundgraphaddenvelopeat of node 8: node 9
+  ok   stzenginesoundgraphaddtimeline: node 10
+  ok   stzenginesoundgraphsetoutput to node 9: 0
+  ok   stzenginesoundgraphnodecount: 10
+  ok   stzenginesoundgraphisprepared before Prepare: 0
+  ok   stzenginesoundgraphprepare: 0
+  ok   stzenginesoundgraphrewind: 0
+  ok   stzenginesoundgraphtriggernode of node 1: 0
+  ok   stzenginesoundgraphrenderblock: 0
+  ok   stzenginesoundgraphsetgain of node 3 to 0.25 over 5 ms: 0
+  ok   stzenginesoundgraphcurrentgain: still 0.5 until the next block
+  ok   stzenginesoundgraphsetfrequency of node 1 to 880: 0
+  ok   stzenginesoundgraphcurrentfrequency: still 440 until the next block
+  ok   stzenginesoundgraphsetrate of the source to 2: 0
+  ok   stzenginesoundgraphtimelineplace at frame 1: 0
+  ok   stzenginesoundgraphtimelineplacetagged at frame 100, tag 7: 0
+  ok   stzenginesoundgraphtimelinenow: one block rendered, 64
+  ok   stzenginesoundgraphtimelinecancel of tag 7 from frame 1: 1 note
+  ok   stzenginesoundgraphtimelinecounter 0 (placed): 2
+  ok   stzenginesoundgraphtobuffer of 128 frames: 128
+  ok   stzenginesoundgraphtofile of 64 frames at 32 bits: 0
+  ok   stzenginesoundgraphcounter 0 (live): at least 1
+  ok   stzenginesoundgraphcountersreset answers 1
+  ok   stzenginesoundgraphalloccount: at least 1
+  ok   stzenginesoundgraphlasterror answers a text
+  ok   stzenginesoundstreamstart answers a stream above 0
+  ok   stzenginesoundstreamringptr: an address above 0
+  ok   stzenginesoundstreamreadable: 0 or more
+  ok   stzenginesoundstreamframeswritten: 0 or more
+  ok   stzenginesoundstreamframesread: nothing read yet, 0
+  ok   stzenginesoundstreamunderruns: 0
+  ok   stzenginesoundstreamunderrunevents: 0
+  ok   stzenginesoundstreamdrain of 64: 0 to 64 frames
+  ok   stzenginesoundstreamcounter 0 (live): at least 1
+  ok   stzenginesoundstreamstop: 0
+  ok   stzenginesoundgraphfree: 0
+  (scene wall time: 37 ms)
+
+-- Scene c1. building a graph, and the two-phase contract --
+  ok   0 or 9 channels, rate 0, block 0 or 2^20 + 1: each 0
+  ok   ...why
+  ok   render before Prepare: 7
+  ok   Prepare with no node: 3
+  ok   ...why
+  ok   waveform 4: no node, 0
+  ok   0 Hz: no node, 0
+  ok   an oscillator: node 1
+  ok   Prepare with no output: 3
+  ok   an output that does not exist (node 2 of 1): 3
+  ok   a gain of node 0 (below 1, no node): 0
+  ok   a mix of a later node -- a cycle cannot be expressed: 3
+  ok   ...why
+  ok   filter kind 3, 24000 Hz at 48000, q 0: each 0
+  ok   delay of 0 s, 61 s, feedback 1: each 0
+  ok   envelope with a negative attack, sustain 2: each 0
+  ok   Prepare: 0
+  ok   prepared: 1
+  ok   a node after Prepare: 0
+  ok   a mix input after Prepare: 8
+  ok   Prepare twice: 8
+  ok   ...every refusal counted (counter 3): 24
+  (scene wall time: 1 ms)
+
+-- Scene c2. the oscillators at a quarter of the rate, band-limited by hand --
+  FAIL scene raised and stopped: Error (TYPE_LETTER) : `fHz` is lettered f, a float, and is given an integer
+  (scene wall time: 0 ms)
+
+-- Scene c3. source, gain, mix, pan, delay and envelope, frame by frame --
+  ok   a source plays its buffer, then silence
+  ok   ...looped, it plays it again
+  ok   a gain of 0.5 on the saw: 0 -0.25 0 0.25
+  ok   a mix sums exactly: saws at 0.25 and 0.5, 0 -0.375 0 0.375
+  ok   pan 0: all left (frame 2 is 1): left 1, right 0
+  ok   pan 1: all right -- left is cos(pi/2), within 1e-12 of 0
+  ok   ...right 1
+  ok   pan 0.5: constant power, cos(pi/4) in each
+  ok   ...the same in both
+  ok   pan 2 is clamped to 1
+  ok   a delay at 8 Hz: 0.5 dry, echoes 0.5 0.25 0.125 two frames apart
+  ok   an envelope at 8 Hz: the attack, the sustain, the release
+  ok   ...started 0.25 s late: two frames of silence first
+  ok   ...a decay to a sustain of 0.5
+  ok   a source whose buffer was freed plays silence
+  (scene wall time: 0 ms)
+
+-- Scene c4. the filters: what they pass and stop, and the block size not heard --
+  ok   a lowpass at 200 Hz stops 12 kHz (below 0.05) -- 0.000171337480423972
+  ok   ...and passes 50 Hz (above 0.8) -- 0.9980340003967285
+  ok   a highpass at 200 Hz passes 12 kHz -- 0.9998285174369812
+  ok   a bandpass at 1000 Hz passes 1000 Hz -- 1
+  ok   the block size is not heard: blocks of 32 and 500 agree within 1e-6
+  ok   ...and they are not both silent
+  (scene wall time: 2 ms)
+
+-- Scene c5. control: ramps that arrive, a source's rate, a retrigger, rewind, the allocation witness --
+  ok   a gain node starts at its value: 1
+  ok   set to 0 over 10 ms: 0
+  ok   ...it ARRIVES: the gain is 0
+  ok   ...at about 480 frames, not a tenth of it nor ten times -- frame 481
+  ok   ...and it never steps: every frame within 0.01 of the one before
+  ok   over 0 ms the junction is a full step: the click the ramp removes
+  ok   ...and the gain is 0 at once
+  ok   a gain set on a node that is not a gain: 3
+  ok   ...why
+  FAIL scene raised and stopped: Error (TYPE_LETTER) : `fHz` is lettered f, a float, and is given an integer
+  (scene wall time: 1 ms)
+
+-- Scene c6. the timeline: a note at its frame, a late note counted, refusals, start order, withdrawal by tag --
+  ok   three notes placed: each 0
+  ok   frame 1: the note's first sample
+  ok   frame 5: its last
+  ok   frame 6: silence
+  ok   frame 101: the second, inside a block
+  ok   frame 128: the third's second sample at gain 2, before the edge
+  ok   frame 129: its third, after the edge
+  ok   frame 131: its last
+  ok   frame 132: silence
+  ok   placed 3
+  ok   retired 3
+  ok   armed 0
+  ok   late 0
+  ok   the timeline's clock: 256
+  ok   a note asked for at frame 11 after 128 frames: placed, 0
+  ok   ...it is late, counted: 1
+  ok   ...by 118 frames
+  ok   a note on a node that is not a timeline: 3
+  ok   ...why
+  ok   a note at 44100 on a 48000 graph: 3
+  ok   ...why
+  ok   three channels into two: 3
+  ok   a freed buffer: 3
+  ok   frame 0 (below 1): 3
+  ok   ...none of them placed
+  ok   512 notes fill the 512 slots: each 0
+  ok   the 513th: 3
+  ok   ...counted refused: 1
+  ok   ...armed 512
+  ok   rewind empties it: armed 0
+  ok   ...the clock at 0
+  ok   counter 8 does not exist: -1
+  ok   the clock of a node that is not a timeline: -1
+  ok   in start order the sum at frame 6 is 1e-8, not 0: the order is audible to the bit
+  ok   ...and the live render equals the offline mix to the bit
+  ok   loop 1 at 11, 201, 301 and loop 2 at 201: each 0
+  ok   withdraw loop 1 from frame 1: three flagged
+  ok   ...two withdrawn before they sounded
+  ok   ...one refused: it was sounding, and plays out
+  ok   ...the sounding note is still there 64 frames on
+  ok   ...at frame 201 only loop 2's note sounds: 1, not 2
+  ok   ...at frame 301 nothing: loop 1's third note was withdrawn
+  ok   a withdrawal from frame -5 is refused: -1
+  (scene wall time: 0 ms)
+
+-- Scene c7. a render to a file --
+  FAIL scene raised and stopped: Error (TYPE_LETTER) : `fHz` is lettered f, a float, and is given an integer
+  (scene wall time: 0 ms)
+
+-- Scene c8. the stream, drained on this thread --
+  FAIL scene raised and stopped: Error (TYPE_LETTER) : `fHz` is lettered f, a float, and is given an integer
+  (scene wall time: 0 ms)
+
+-- Scene c9. stale ids and the counters --
+  FAIL scene raised and stopped: Error (TYPE_LETTER) : `fHz` is lettered f, a float, and is given an integer
+  (scene wall time: 0 ms)
+
+-- Scene c10. the input rule, and the cases the Zig does not survive --
+  ok   graphnew(1.5, 48000, 64): a fraction of a channel count -- REFUSED stzenginesoundgraphnew: argument 1 is 1.5, which is no whole number
+  ok   graphaddosc(graph, -1, 440, 1): a negative waveform -- REFUSED stzenginesoundgraphaddosc: argument 2 is -1, outside the range of an unsigned 32-bit integer
+  ok   graphaddsource(graph, "x", 0): a text where the buffer is wanted -- REFUSED stzenginesoundgraphaddsource: argument 2 is a text where a number is wanted
+  ok   graphtofile(graph, 4, 42, 16): a number where the path is wanted -- REFUSED stzenginesoundgraphtofile: argument 3 is a number where a text is wanted
+  ok   streamstart(graph, -1): a negative capacity -- REFUSED stzenginesoundstreamstart: argument 2 is -1, outside the range of an unsigned 64-bit integer
+  ok   graphcounter(-1): a negative counter -- REFUSED stzenginesoundgraphcounter: argument 1 is -1, outside the range of an unsigned 64-bit integer
+  ok   graphnodecount(): an argument missing -- REFUSED stzenginesoundgraphnodecount: takes 1 argument, and 0 were given
+  ok   graphnodecount(graph, 1): an argument too many -- REFUSED stzenginesoundgraphnodecount: takes 1 argument, and 2 were given
+  ok   graphsetgain(graph, gain, 0, NaN): a ramp of NaN ms (the Zig's @intFromFloat of it stops) -- REFUSED stzenginesoundgraphsetgain: setGain: a ramp of NaN ms is no number of frames a u32 holds
+  ok   graphsetgain(graph, gain, 0, 1e300): a ramp past u32 frames (the Zig stops) -- REFUSED stzenginesoundgraphsetgain: setGain: a ramp of 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 ms is no number of frames a u32 holds
+  ok   graphaddenvelope(graph, 1, NaN, ...): an attack of NaN s (the Zig stops) -- REFUSED stzenginesoundgraphaddenvelope: addEnvelope: the attack of NaN s is no number of frames
+  ok   graphaddenvelope(graph, 1, 1e300, ...): an attack past usize frames (the Zig stops) -- REFUSED stzenginesoundgraphaddenvelope: addEnvelope: the attack of 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 s is no number of frames
+  ok   graphtimelineplace(graph, timeline, note, 1e300, 1): a frame past u64 (the Zig stops) -- REFUSED stzenginesoundgraphtimelineplace: timelinePlace: frame 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is past the frames a u64 counts
+  ok   graphtimelineplacetagged(..., 2^33): a tag past u32 (the Zig stops) -- REFUSED stzenginesoundgraphtimelineplacetagged: timelinePlace: tag 8589934592 is past u32
+  ok   graphtimelinecounter(graph, timeline, 2^33): a counter past u32 (the Zig stops) -- REFUSED stzenginesoundgraphtimelinecounter: timelineCounter: 8589934592 is past u32
+  ok   after a refused call the library still answers: 1 node
+  ok   graphsetgain(graph, gain, 0, -5): a ramp below 0 is no ramp, 0
+  ok   a graph freed while its stream renders: the stream stops cleanly, 0
+  ok   a note whose buffer is freed after it was placed still plays as placed: 0.5
+  (scene wall time: 401 ms)
+
+-- Scene d0. the seam: the 20 names of part (d) answer a call --
+  ok   stzenginesoundspectrum: the first grid, 2^32 + 1
+  ok   stzenginesoundspectrogram: the second, 2^32 + 2
+  ok   stzenginesounddominantfrequency: DC wins bin 0, 0 Hz
+  ok   stzenginesoundonsets: no onset in DC, a grid in slot 4, 2^32 + 4
+  ok   stzenginesoundtempo: 64 frames is shorter than 2048, -1
+  ok   stzenginesoundloudness: 8000 Hz is refused, -1000
+  ok   stzenginesoundloudnessmomentary: -1000
+  ok   stzenginesoundloudnessshortterm: -1000
+  ok   stzenginesoundloudnessofsupport: -1000
+  ok   stzenginesoundloudnessmetricname
+  ok   stzenginesoundgridrows: a spectrum is one row
+  ok   stzenginesoundgridcols: 8 / 2 + 1 = 5
+  ok   stzenginesoundgridxstep: 0 for a spectrum
+  ok   stzenginesoundgridystep: 8000 / 8 = 1000 Hz
+  ok   stzenginesoundgridat(1, 1): 1.75
+  ok   stzenginesoundgridmax: 1.75
+  ok   stzenginesoundgridargmaxinrow: column 1
+  ok   stzenginesoundgridfree(the onsets grid): 0
+  ok   stzenginesoundanalysiscounter(1): 32 transforms
+  ok   stzenginesoundanalysislasterror: the 48 kHz refusal
+  (scene wall time: 0 ms)
+
+-- Scene d1. the spectrum: a tone's bin, its amplitude on a bin and off one, sizes, channels, a stale buffer --
+  FAIL scene raised and stopped: Error (NUMBER_MIX) : float * integer -- an integer and a float do not mix; convert one: Float(i)
+  (scene wall time: 0 ms)
+
+-- Scene d2. the dominant frequency, and the spectrogram on one thread and on four --
+  FAIL scene raised and stopped: Error (NUMBER_MIX) : float * integer -- an integer and a float do not mix; convert one: Float(i)
+  (scene wall time: 0 ms)
+
+-- Scene d3. onsets and tempo: four clicks, a steady tone, too short --
+  FAIL scene raised and stopped: Error (NUMBER_MIX) : float * integer -- an integer and a float do not mix; convert one: Float(i)
+  (scene wall time: 0 ms)
+
+-- Scene d4. loudness: integrated, momentary, short-term, of the support --
+  FAIL scene raised and stopped: Error (NUMBER_MIX) : float * integer -- an integer and a float do not mix; convert one: Float(i)
+  (scene wall time: 0 ms)
+
+-- Scene d5. the grids: ranges, stale ids, the counters --
+  ok   every grid freed: the live gauge is 0
+  ok   one spectrum is one transform
+  ok   ...and one live grid
+  ok   row 2 of a one-row grid: 0
+  ok   column 0 (below 1): 0
+  ok   column 6 of 5: 0
+  ok   argmax of row 0: -1
+  ok   argmax of row 2: -1
+  ok   free: 0
+  ok   free again: 2, stale
+  ok   a stale grid has -1 rows
+  ok   ...-1 columns
+  ok   ...-1 for both steps
+  ok   ...0 at any cell
+  ok   ...0 as its largest value
+  ok   ...-1 as an arg max
+  ok   free(0): 2
+  ok   counter 3 does not exist: 0
+  (scene wall time: 0 ms)
+
+-- Scene d6. the input rule, and two answers the Zig does not give --
+  ok   gridrows() with no argument is refused -- REFUSED stzenginesoundgridrows: takes 1 argument, and 0 were given
+  ok   gridrows(1, 2) with an extra argument is refused -- REFUSED stzenginesoundgridrows: takes 1 argument, and 2 were given
+  ok   gridfree(a text) is refused -- REFUSED stzenginesoundgridfree: argument 1 is a text where a number is wanted
+  ok   spectrum(..., fft 8.5) is refused: a size is a whole number -- REFUSED stzenginesoundspectrum: argument 4 is 8.5, which is no whole number
+  ok   spectrum(..., fft -8) is refused (the Zig stops the host) -- REFUSED stzenginesoundspectrum: argument 4 is -8, outside the range of an unsigned 64-bit integer
+  ok   spectrum(..., fft NaN) is refused (the Zig stops the host) -- REFUSED stzenginesoundspectrum: argument 4 is NaN, outside the range of an unsigned 64-bit integer
+  ok   spectrogram(..., threads -1) is refused (the Zig stops the host) -- REFUSED stzenginesoundspectrogram: argument 5 is -1, outside the range of an unsigned 32-bit integer
+  ok   analysiscounter(-1) is refused (the Zig stops the host) -- REFUSED stzenginesoundanalysiscounter: argument 1 is -1, outside the range of an unsigned 64-bit integer
+  ok   spectrum(..., start 0, ...): the window reads past the end, a silent spectrum (the Zig stops the host)
+  ok   spectrum(channel 2^32 + 1 of a mono DC buffer): out of range, a silent spectrum (the Zig reads channel 1)
+  ok   a refusal leaves the library working: analysiscounter(3) after it
+  (scene wall time: 174 ms)
+
+sound guard: 569 passed, 12 failed, 173 not run, of 754 assertions

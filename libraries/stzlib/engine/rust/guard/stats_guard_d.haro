@@ -1,0 +1,450 @@
+# stats_guard_d.haro -- part (d) of the stats guard (STATS-SPLIT-01): linear algebra and signal
+#
+# WHAT THIS IS. The 24 names of part (d) -- the eigen systems, the polynomial roots, the FFT and convolution, the PCA
+# and its stateless transform and inverse, binning, the six text plots, and the frame's describe, correlation matrix
+# and regression -- called as stzMatrix, stzPolynomial, stzFourier, stzPCA, the plot classes and stzTable call them, and
+# compared with values fixed BEFORE either library ran: read from engine/src/eigen_general.zig, complex.zig, poly.zig,
+# fft.zig, pca.zig, linalg.zig (its one-sided Jacobi SVD), plot.zig, frame.zig, stats.zig and ring_bridge_stats.zig at
+# stzlib 9f08c4dec (their test blocks among them), and worked out by hand. Loaded by stats_guard.haro, which holds the
+# scaffolding; its children are stats_refusal_d.haro.
+#
+# EVERY PLOT TEXT IS THE ZIG FILE'S OWN. The seven whole renderings below (DGold*) are the expected texts of plot.zig's
+# test blocks ("a bar plot renders exactly what the Ring implementation rendered" and its siblings), turned into Haro
+# by a program that read them out of plot.zig -- never retyped, since plot.zig itself records three false failures from
+# miscounted runs of box characters in hand-written literals. A plot is its exact characters, so each is compared whole.
+#
+# THE CONTRACT as the Zig bridges write it. A list is flat, or rows walked row by row; an empty or ragged list answers 0
+# (the plots: the empty text). A matrix is n x n row by row; eigenvalues come as [re, im, ...], a complex pair (+im,
+# -im); eigensystem answers [independent count, the 2n parts of the values, the 2n^2 parts of the vectors row by row,
+# column j the unit vector of value j with its largest part real and positive]. Polynomial coefficients run from the
+# highest degree, leading zeros dropped; a constant has no roots (an empty list) and no companion (0). The FFT is
+# NumPy's convention: forward unscaled, inverse divided by n; an imaginary list is used only when it has the real
+# list's length; the dominant bin skips DC and the upper half. PCA answers [k, total variance, means, scales, loadings
+# (cols x k), singular values, explained variances, scores (n x k)], each component's largest loading positive. Binning
+# answers [bins, edges, counts]: Sturges (floored at 5) for 0 bins, the maximum in the last bin, a flat sample in one
+# unit-wide bin. Describe answers count, mean, median, sample standard deviation, min, max, q1, q3.
+#
+# EXACT OR NEAR. Exact (Chk, the whole list as text) where every operation is +, -, *, / or a square root on values
+# the result holds exactly: the 2 x 2 and triangular eigen problems, the companion roots, the FFT of length 2 and of a
+# delta (its twiddle products are all 0 or 1), the frame, the bins, PCA's means, scales, transform and inverse. Within
+# a bound (ChkNear) where a value is irrational or passes through a library's cos, sin or atan2 (Zig's and Rust's
+# libraries differ in the last bits): 1e-12, absolute, on values no larger than 30 -- a few thousand times the error
+# of the last bit there, and far below any wrong formula.
+#
+#   d6  the input rule, each case in a child process (stats_refusal_d.haro). Two of its cases stop the host in Zig
+#       (a horizontal bar plot of width 0, a histogram of height 1: an unsigned subtraction below zero) and are
+#       asserted as REFUSED here: what Zig does on them is the finding, not the expectation.
+#
+# THE LAW. This file and stats_refusal_d.haro are FROZEN at their owner's first commit (stzlib-rust batch 6,
+# 2026-12-03), made before either library ran under them; run unchanged against both; never edited to pass.
+#
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Revision 1 (e804c6616) expected 12 items from
+# the eigensystem of diag(2, 3). The Zig bridge (ring_EigenSystem) answers the rank, then each eigenvalue as
+# (re, im), then the n x n eigenvectors as (re, im): 1 + 2n + 2n^2 = 13 items for n = 2. The expected text lacked
+# one 0, so the assertion failed on both libraries alike (stats phase 2). Revision 2 writes the 13 items; nothing
+# else changes. Revision 1's runs are kept as results/stats-d-r1-*.
+#
+# ASSERTION COUNT: 149 -- d0 24 (the seam), d1 18, d2 18, d3 26, d4 20, d5 24, d6 19. The master's grep counts 126:
+# the seam's 24 rows run through the one Chk line of SceneD0's loop.
+
+func CountD
+	return 149
+end
+
+func PartD
+	SceneD("d0. the seam: the 24 names of part (d) answer a call", 0)
+	SceneD("d1. eigenvalues, eigensystems, polynomial roots", 1)
+	SceneD("d2. the FFT and convolution", 2)
+	SceneD("d3. principal components", 3)
+	SceneD("d4. binning and the text plots", 4)
+	SceneD("d5. the frame: describe, correlation matrix, regression", 5)
+	SceneD("d6. the input rule", 6)
+end
+
+func SceneD(tTitle, nWhich)
+	nT0 = SceneOpen(tTitle)
+	try
+		if nWhich = 0
+			SceneD0()
+		elseif nWhich = 1
+			SceneD1()
+		elseif nWhich = 2
+			SceneD2()
+		elseif nWhich = 3
+			SceneD3()
+		elseif nWhich = 4
+			SceneD4()
+		elseif nWhich = 5
+			SceneD5()
+		else
+			SceneD6()
+		end
+	catch e
+		SceneRaised(e)
+	end
+	SceneClose(nT0)
+end
+
+# the labels A, B, C joined by line feeds, as the plot classes join them
+func DAbc
+	return "A" + Char(10) + "B" + Char(10) + "C"
+end
+
+# how many lines a text holds: its line feeds and one
+func DLines(tText)
+	nN = 1
+	tRest = tText
+	nAt = SubStr(tRest, Char(10))
+	while nAt > 0
+		nN = nN + 1
+		tRest = Right(tRest, Len(tRest) - nAt)
+		nAt = SubStr(tRest, Char(10))
+	end
+	return nN
+end
+
+# ---- scene d0: the seam (24) ---------------------------------------------------------------------------------------------
+# Each name inside its own try, in the Reg table's order.
+
+func SceneD0
+	vSeam = [
+		["stzengineeigengeneral: diag(2, 3) has 2 and 3", "2,0,3,0"],
+		["stzenginefftmagnitudes: [1, 2] gives |3| and |-1|", "3,1"],
+		["stzenginefftphases: bin 0 of [1, 2] is 3, phase 0", "0"],
+		["stzenginefftpower: [1, 2] gives 9 and 1", "9,1"],
+		["stzenginefftdominantbin: the sine [0, 1, 0, -1] peaks at bin 1", "1"],
+		["stzenginepolyroots: x^2 - 3x + 2 has 2 and 1", "2,0,1,0"],
+		["stzenginepolycompanion: 2x^2 - 6x + 4 gives n 2 and [3, -2; 1, 0]", "2,3,-2,1,0"],
+		["stzengineplotbar: 3, 7, 5 over A, B, C, the Zig file's own rendering", "bar"],
+		["stzengineplothbar: the same, horizontal", "hbar"],
+		["stzengineplotsurface: one tile, only", "surface"],
+		["stzengineplotscatter: eight points", "scatter"],
+		["stzengineplotmbar: Sales and Costs over Q1 and Q2", "mbar"],
+		["stzengineplothistogram: counts 1 2 3 2 1", "histogram"],
+		["stzenginebinvalues: 0 to 8 in 4 bins of 2", "4,0,2,4,6,8,2,2,2,3"],
+		["stzengineframedescribe: [1, 2, 3]", "3,2,2,1,1,3,1.5,2.5"],
+		["stzengineframedescribeall: [[1, 2], [3, 4], [5, 6]]", "3,3,3,2,1,5,2,4,3,4,4,2,2,6,3,5"],
+		["stzengineframecorrmatrix: y = 2x, correlation 1", "1,1,1,1"],
+		["stzengineframeregression: y = 2x: slope 2, intercept 0, r2 1", "2,0,1"],
+		["stzenginefft: [1, 2] gives 3 and -1", "3,0,-1,0"],
+		["stzengineconvolvereal: [1] * [2, 3] (a transform of length 2, exact)", "2,3"],
+		["stzengineeigensystem: [7] has 7, its vector 1", "1,7,0,1,0"],
+		["stzenginepcafit: a perfectly correlated pair answers 18 numbers", "18"],
+		["stzenginepcatransform: [2, 0] centred on [1, 1], scaled by [1, 2]", "1,-0.5"],
+		["stzenginepcainverse: the transform undone", "2,0"]
+	]
+	nSeam = Len(vSeam)
+	for i = 1 to nSeam
+		try
+			Chk(vSeam[i][1], DCall0(i), DWant0(vSeam[i][2]))
+		catch e
+			$nFail = $nFail + 1
+			? "  FAIL " + vSeam[i][1] + " raised: " + e
+		end
+	end
+end
+
+# a seam row's expected answer: a plot's golden text by its word, else the text itself
+func DWant0(tWant)
+	if tWant = "bar"
+		return DGoldBar()
+	elseif tWant = "hbar"
+		return DGoldHBar()
+	elseif tWant = "surface"
+		return DGoldSurfaceOne()
+	elseif tWant = "scatter"
+		return DGoldScatter()
+	elseif tWant = "mbar"
+		return DGoldMBar()
+	elseif tWant = "histogram"
+		return DGoldHistogram()
+	end
+	return tWant
+end
+
+func DCall0(nI)
+	tN = Char(10)
+	if nI = 1
+		return Joined(stzengineeigengeneral([[2, 0], [0, 3]], 2))
+	elseif nI = 2
+		return Joined(stzenginefftmagnitudes([1, 2], []))
+	elseif nI = 3
+		return String(stzenginefftphases([1, 2], [])[1])
+	elseif nI = 4
+		return Joined(stzenginefftpower([1, 2], []))
+	elseif nI = 5
+		return String(stzenginefftdominantbin([0, 1, 0, -1], []))
+	elseif nI = 6
+		return Joined(stzenginepolyroots([1, -3, 2]))
+	elseif nI = 7
+		return Joined(stzenginepolycompanion([2, -6, 4]))
+	elseif nI = 8
+		return stzengineplotbar([3, 7, 5], DAbc(), [])
+	elseif nI = 9
+		return stzengineplothbar([3, 7, 5], DAbc(), [])
+	elseif nI = 10
+		return stzengineplotsurface([99], "only", [])
+	elseif nI = 11
+		return stzengineplotscatter([1, 2, 2, 3, 3, 4, 4, 5], [1, 5, 4, 2, 4, 5, 6, 3], [])
+	elseif nI = 12
+		return stzengineplotmbar([25, 35, 15, 20], 2, 2, "Sales" + tN + "Costs", "Q1" + tN + "Q2", [], "")
+	elseif nI = 13
+		return stzengineplothistogram([1, 2, 3, 2, 1], [1, 1.8, 2.6, 3.4000000000000004, 4.2, 5], [])
+	elseif nI = 14
+		return Joined(stzenginebinvalues([0, 1, 2, 3, 4, 5, 6, 7, 8], 4))
+	elseif nI = 15
+		return Joined(stzengineframedescribe([1, 2, 3]))
+	elseif nI = 16
+		return Joined(stzengineframedescribeall([[1, 2], [3, 4], [5, 6]], 3, 2))
+	elseif nI = 17
+		return Joined(stzengineframecorrmatrix([1, 2, 2, 4, 3, 6], 3, 2))
+	elseif nI = 18
+		return Joined(stzengineframeregression([1, 2, 3], [2, 4, 6]))
+	elseif nI = 19
+		return Joined(stzenginefft([1, 2], [], 0))
+	elseif nI = 20
+		return Joined(stzengineconvolvereal([1], [2, 3]))
+	elseif nI = 21
+		return Joined(stzengineeigensystem([7], 1))
+	elseif nI = 22
+		return String(Len(stzenginepcafit([[1, 1], [-1, -1]], 2, 2, 0, 1)))
+	elseif nI = 23
+		return Joined(stzenginepcatransform([2, 0], 1, 2, 2, [1, 1], [1, 2], [1, 0, 0, 1]))
+	end
+	return Joined(stzenginepcainverse([1, -0.5], 1, 2, 2, [1, 1], [1, 2], [1, 0, 0, 1]))
+end
+
+# ---- scene d1: eigenvalues, eigensystems, polynomial roots (18) ----------------------------------------------------------
+# A 2 x 2 or triangular matrix balances by powers of two and deflates at once, so its eigenvalues are the doubles of its
+# own entries: the rotation's pair is 0 +- i from p = 0, q = -1; the triangle's diagonal is read back exactly. The
+# eigensystem of diag(2, 3) back-substitutes to the identity. The defective [[1, 1], [0, 1]] has one independent
+# eigenvector (eigen_general.zig's own test). A companion matrix's eigenvalues are its polynomial's roots: x^2 - 3x + 2
+# from p = 1.5, q = 0.25, giving 2 and then 0 - (-2)/2 = 1.
+
+func SceneD1
+	Chk("the rotation [[0, -1], [1, 0]] has 0 + i and 0 - i, in that order", Joined(stzengineeigengeneral([[0, -1], [1, 0]], 2)), "0,1,0,-1")
+	Chk("an upper triangle has its diagonal 1, 4, 6", Joined(stzengineeigengeneral([[1, 2, 3], [0, 4, 5], [0, 0, 6]], 3)), "1,0,4,0,6,0")
+	Chk("the defective [[1, 1], [0, 1]] has 1 twice", Joined(stzengineeigengeneral([1, 1, 0, 1], 2)), "1,0,1,0")
+	Chk("eigensystem of diag(2, 3): count 2, values 2 and 3, the identity", Joined(stzengineeigensystem([[2, 0], [0, 3]], 2)), "2,2,0,3,0,1,0,0,0,0,0,1,0")
+	vD = stzengineeigensystem([1, 1, 0, 1], 2)
+	Chk("the defective matrix has ONE independent eigenvector", vD[1], 1)
+	vT = stzengineeigensystem([2, 0, 0, 2], 2)
+	Chk("2I has two", vT[1], 2)
+	vR = stzengineeigensystem([0, -1, 1, 0], 2)
+	Chk("the rotation has two, complex", vR[1], 2)
+	Chk("  and its values 0 + i, 0 - i", String(vR[2]) + "," + String(vR[3]) + "," + String(vR[4]) + "," + String(vR[5]), "0,1,0,-1")
+	Chk("eigensystem of [7]: count 1, value 7, vector 1", Joined(stzengineeigensystem([7], 1)), "1,7,0,1,0")
+	Chk("a list that is not n x n answers 0", stzengineeigengeneral([1, 2, 3, 4], 3), 0)
+	Chk("an empty list answers 0", stzengineeigengeneral([], 2), 0)
+	Chk("n of 0 answers 0", stzengineeigengeneral([1, 2, 3, 4], 0), 0)
+	Chk("leading zeros lower the degree: 0x^3 + 0x^2 + x - 3 has the one root 3", Joined(stzenginepolyroots([0, 0, 1, -3])), "3,0")
+	Chk("x^2 + 1 has i and -i", Joined(stzenginepolyroots([1, 0, 1])), "0,1,0,-1")
+	Chk("a polynomial that is not monic is divided down: 2x^2 - 6x + 4 has 2 and 1", Joined(stzenginepolyroots([2, -6, 4])), "2,0,1,0")
+	Chk("a constant has no root: an empty list", Len(stzenginepolyroots([5])), 0)
+	Chk("an empty list of coefficients answers 0", stzenginepolyroots([]), 0)
+	Chk("a constant has no companion: 0", stzenginepolycompanion([7]), 0)
+end
+
+# ---- scene d2: the FFT and convolution (18) ------------------------------------------------------------------------------
+
+func SceneD2
+	nPi = 3.141592653589793
+	Chk("the inverse of [3, -1] is [1, 2], divided by n", Joined(stzenginefft([3, -1], [0, 0], 1)), "1,0,2,0")
+	Chk("a single sample is its own transform", Joined(stzenginefft([5], [], 0)), "5,0")
+	Chk("an imaginary list of another length is not used", Joined(stzenginefft([1, 2], [7], 0)), "3,0,-1,0")
+	vM = stzenginefftmagnitudes([1, 1, 1], [])
+	ChkNear("a constant of length 3 (Bluestein): |X0| = 3", vM[1], 3, 0.000000000001)
+	ChkNear("  |X1| = 0", vM[2], 0, 0.000000000001)
+	ChkNear("  |X2| = 0", vM[3], 0, 0.000000000001)
+	Chk("a delta has a flat power spectrum", Joined(stzenginefftpower([1, 0, 0, 0], [])), "1,1,1,1")
+	Chk("the dominant bin of [1, 2] is 1", stzenginefftdominantbin([1, 2], []), 1)
+	Chk("a single sample has bin 0", stzenginefftdominantbin([5], []), 0)
+	Chk("an empty list answers 0", stzenginefftdominantbin([], []), 0)
+	ChkNear("the phase of bin 1 of [1, 2], -1 + 0i, is pi", stzenginefftphases([1, 2], [])[2], nPi, 0.000000000001)
+	vC = stzengineconvolvereal([1, 2, 3], [4, 5, 6])
+	Chk("[1, 2, 3] * [4, 5, 6] has 5 terms", Len(vC), 5)
+	ChkNear("  1 x 4 = 4", vC[1], 4, 0.000000000001)
+	ChkNear("  1 x 5 + 2 x 4 = 13", vC[2], 13, 0.000000000001)
+	ChkNear("  1 x 6 + 2 x 5 + 3 x 4 = 28", vC[3], 28, 0.000000000001)
+	ChkNear("  2 x 6 + 3 x 5 = 27", vC[4], 27, 0.000000000001)
+	ChkNear("  3 x 6 = 18", vC[5], 18, 0.000000000001)
+	Chk("an empty list answers 0", stzengineconvolvereal([], [1]), 0)
+end
+
+# ---- scene d3: principal components (26) ---------------------------------------------------------------------------------
+# [[1, 1], [-1, -1]]: means 0, scales 1, the sample divisor 1, total variance 2 + 2 = 4. One Jacobi rotation (zeta 0,
+# t 1, c = s = 1/sqrt 2) puts all the length in the second column, the sort brings it first: loadings [s, c; c, -s],
+# singular values 2 and 0, variances 4 and 0, scores sqrt 2 and -sqrt 2 on the first component, 0 on the second.
+
+func SceneD3
+	nH = 0.7071067811865476
+	nR = 1.4142135623730951
+	vP = stzenginepcafit([[1, 1], [-1, -1]], 2, 2, 0, 1)
+	Chk("the model is 18 numbers: 2 + 2 + 2 + 4 + 2 + 2 + 4", Len(vP), 18)
+	Chk("k = 2", vP[1], 2)
+	Chk("total variance 4", vP[2], 4)
+	Chk("means 0, 0", String(vP[3]) + "," + String(vP[4]), "0,0")
+	Chk("scales 1, 1: not standardised", String(vP[5]) + "," + String(vP[6]), "1,1")
+	ChkNear("loading (1, 1) = 1/sqrt 2", vP[7], nH, 0.000000000001)
+	ChkNear("loading (1, 2) = 1/sqrt 2", vP[8], nH, 0.000000000001)
+	ChkNear("loading (2, 1) = 1/sqrt 2", vP[9], nH, 0.000000000001)
+	ChkNear("loading (2, 2) = -1/sqrt 2", vP[10], 0 - nH, 0.000000000001)
+	ChkNear("singular value 1 = 2", vP[11], 2, 0.000000000001)
+	Chk("singular value 2 = 0: the pair collapses onto one component", vP[12], 0)
+	ChkNear("explained variance 1 = 4", vP[13], 4, 0.000000000001)
+	Chk("explained variance 2 = 0", vP[14], 0)
+	ChkNear("score (1, 1) = sqrt 2", vP[15], nR, 0.000000000001)
+	Chk("score (1, 2) = 0", vP[16], 0)
+	ChkNear("score (2, 1) = -sqrt 2", vP[17], 0 - nR, 0.000000000001)
+	Chk("score (2, 2) = 0", vP[18], 0)
+	Chk("the population divisor halves the total variance: 2", stzenginepcafit([[1, 1], [-1, -1]], 2, 2, 0, 0)[2], 2)
+	ChkNear("standardised, each column has variance 1: total 2", stzenginepcafit([[1, 2], [3, 6]], 2, 2, 1, 1)[2], 2, 0.000000000001)
+	Chk("one sample has no spread to decompose: 0", stzenginepcafit([[1, 2]], 1, 2, 0, 1), 0)
+	Chk("a list that is not n x cols answers 0", stzenginepcafit([1, 2, 3], 2, 2, 0, 1), 0)
+	Chk("transform through the identity: the rows back", Joined(stzenginepcatransform([[2, 0], [0, 2]], 2, 2, 2, [0, 0], [1, 1], [1, 0, 0, 1])), "2,0,0,2")
+	Chk("transform centres and scales by the model: (2 - 1)/1, (0 - 1)/2", Joined(stzenginepcatransform([2, 0], 1, 2, 2, [1, 1], [1, 2], [1, 0, 0, 1])), "1,-0.5")
+	Chk("inverse puts the scale and the mean back", Joined(stzenginepcainverse([1, -0.5], 1, 2, 2, [1, 1], [1, 2], [1, 0, 0, 1])), "2,0")
+	Chk("means of another length answer 0", stzenginepcatransform([2, 0], 1, 2, 2, [1], [1, 2], [1, 0, 0, 1]), 0)
+	Chk("k of 0 answers 0", stzenginepcainverse([1, 2], 1, 2, 0, [1, 1], [1, 2], [1, 0, 0, 1]), 0)
+end
+
+# ---- scene d4: binning and the text plots (20) ---------------------------------------------------------------------------
+# Binning: the width is span / bins and edge i is lo + i x width, the last edge the maximum; [1, 2, 2, 3, 3, 3, 4, 4, 5]
+# with Sturges' ceil(1 + log2 9) = 5 bins of 0.8 gives edges 1, 1.8, 2.6, 1 + 2.4000000000000004, 4.2, 5 and the counts
+# 1, 2, 3, 2, 1 -- the counts and edges plot.zig's histogram test draws. The option lists follow plot.BarOptions' order:
+# height, bar width, inter space, axis width, axis padding, label width, h axis, v axis, labels, axis labels, values,
+# percent.
+
+func SceneD4
+	tN = Char(10)
+	Chk("a flat sample: one unit-wide bin, edges 5, 6 and 5 + 1", Joined(stzenginebinvalues([5, 5, 5], 2)), "2,5,6,6,3,0")
+	Chk("[10, 20, 30, 40] in 2 bins of 15: two in each", Joined(stzenginebinvalues([10, 20, 30, 40], 2)), "2,10,25,40,2,2")
+	Chk("Sturges on 9 values: 5 bins, the maximum in the last", Joined(stzenginebinvalues([1, 2, 2, 3, 3, 3, 4, 4, 5], 0)), "5,1,1.8,2.6,3.4000000000000004,4.2,5,1,2,3,2,1")
+	Chk("an empty list answers 0", stzenginebinvalues([], 3), 0)
+	Chk("the bar plot of 3, 7, 5", stzengineplotbar([3, 7, 5], DAbc(), []), DGoldBar())
+	Chk("a bar is ceiled to its share: 100 of 300 at height 7 is 3 rows", stzengineplotbar([100, 300], "X" + tN + "Y", []), DGoldBarCeiled())
+	Chk("the horizontal bar plot of 3, 7, 5", stzengineplothbar([3, 7, 5], DAbc(), []), DGoldHBar())
+	Chk("the histogram of counts 1 2 3 2 1, its rows right-trimmed", stzengineplothistogram([1, 2, 3, 2, 1], [1, 1.8, 2.6, 3.4000000000000004, 4.2, 5], []), DGoldHistogram())
+	Chk("the grouped bar plot: the legend sets the width", stzengineplotmbar([25, 35, 15, 20], 2, 2, "Sales" + tN + "Costs", "Q1" + tN + "Q2", [], ""), DGoldMBar())
+	Chk("the scatter plot of eight points", stzengineplotscatter([1, 2, 2, 3, 3, 4, 4, 5], [1, 5, 4, 2, 4, 5, 6, 3], []), DGoldScatter())
+	Chk("the surface: one tile fills the frame", stzengineplotsurface([99], "only", []), DGoldSurfaceOne())
+	tV = stzengineplotbar([100, 300], "a" + tN + "b", [2, 2, 1, 1, 1, 12, 1, 1, 1, 1, 1])
+	bHas = SubStr(tV, "100") > 0
+	Chk("show values: 100 is written", bHas, true)
+	bHas = SubStr(tV, "300") > 0
+	Chk("  and 300", bHas, true)
+	tP = stzengineplotbar([100, 300], "a" + tN + "b", [2, 2, 1, 1, 1, 12, 1, 1, 1, 1, 0, 1])
+	bHas = SubStr(tP, "25.0%") > 0
+	Chk("show percent: 25.0%", bHas, true)
+	bHas = SubStr(tP, "75.0%") > 0
+	Chk("  and 75.0%", bHas, true)
+	Chk("no axes and no labels: the 3 rows of bars alone", DLines(stzengineplotbar([2, 4], "a" + tN + "b", [3, 2, 1, 1, 1, 12, 0, 0, 0])), 3)
+	Chk("no values: the empty text", stzengineplotbar([], "", []), "")
+	Chk("fewer values than series x categories: the empty text", stzengineplotmbar([1, 2, 3], 2, 2, "a" + tN + "b", "c" + tN + "d", [], ""), "")
+	Chk("no y values: the empty text", stzengineplotscatter([1], [], []), "")
+	Chk("no counts: the empty text", stzengineplothistogram([], [1, 2], []), "")
+end
+
+# ---- scene d5: the frame (24) --------------------------------------------------------------------------------------------
+# [2, 4, 4, 4, 5, 5, 7, 9]: n 8, mean 5, median 4.5, the squared deviations summing to 32 (sample variance 32/7), q1 at
+# rank 1.75 (4), q3 at rank 5.25 (5 x 0.75 + 7 x 0.25 = 5.5). Columns [1, 2, 3], [2, 4, 1], [3, 6, 2]: the first two
+# correlate 1 (cov 4 / sqrt(2 x 8)), each with the third -0.5 (-1 / sqrt(2 x 2), -2 / sqrt(8 x 2)). The regression of
+# [3, 2, 2, 3, 5] on [1, 2, 3, 4, 5]: ss_xy 5, ss_xx 10, slope 0.5, intercept 3 - 0.5 x 3 = 1.5, r2 = 25/60.
+
+func SceneD5
+	vD = stzengineframedescribe([2, 4, 4, 4, 5, 5, 7, 9])
+	Chk("count 8", vD[1], 8)
+	Chk("mean 5", vD[2], 5)
+	Chk("median 4.5", vD[3], 4.5)
+	ChkNear("standard deviation, the sample one: sqrt(32/7)", vD[4], 2.138089935299395, 0.000000000001)
+	Chk("min 2", vD[5], 2)
+	Chk("max 9", vD[6], 9)
+	Chk("q1 4", vD[7], 4)
+	Chk("q3 5.5", vD[8], 5.5)
+	Chk("an empty column answers 0", stzengineframedescribe([]), 0)
+	Chk("[1, 2, 3]: mean 2, standard deviation 1, quartiles 1.5 and 2.5", Joined(stzengineframedescribe([1, 2, 3])), "3,2,2,1,1,3,1.5,2.5")
+	Chk("describeall walks a flat list column by column", Joined(stzengineframedescribeall([1, 2, 3, 4, 5, 6], 3, 2)), "3,3,3,2,1,5,2,4,3,4,4,2,2,6,3,5")
+	Chk("  and rows the same", Joined(stzengineframedescribeall([[1, 2], [3, 4], [5, 6]], 3, 2)), "3,3,3,2,1,5,2,4,3,4,4,2,2,6,3,5")
+	Chk("  values past rows x cols are not read", Joined(stzengineframedescribeall([1, 2, 3, 4, 5, 6, 7], 3, 2)), "3,3,3,2,1,5,2,4,3,4,4,2,2,6,3,5")
+	Chk("fewer values than rows x cols answer 0", stzengineframedescribeall([1, 2, 3], 2, 2), 0)
+	Chk("0 rows answer 0", stzengineframedescribeall([1, 2], 0, 2), 0)
+	Chk("the correlation matrix: 1 on the diagonal, symmetric", Joined(stzengineframecorrmatrix([1, 2, 3, 2, 4, 1, 3, 6, 2], 3, 3)), "1,1,-0.5,1,1,-0.5,-0.5,-0.5,1")
+	Chk("a column with no spread correlates 0", Joined(stzengineframecorrmatrix([1, 5, 2, 5, 3, 5], 3, 2)), "1,0,0,1")
+	Chk("y = 8 - 2x correlates -1", Joined(stzengineframecorrmatrix([1, 6, 2, 4, 3, 2], 3, 2)), "1,-1,-1,1")
+	vR = stzengineframeregression([1, 2, 3, 4, 5], [3, 2, 2, 3, 5])
+	Chk("regression: slope 0.5", vR[1], 0.5)
+	Chk("  intercept 1.5", vR[2], 1.5)
+	ChkNear("  r2 = 25/60", vR[3], 0.4166666666666667, 0.000000000001)
+	Chk("an x with no spread has no slope: 0", stzengineframeregression([1, 1, 1], [1, 2, 3]), 0)
+	Chk("one point has no line: 0", stzengineframeregression([1], [2]), 0)
+	Chk("over the shorter list: [1, 2] and [2, 4]", Joined(stzengineframeregression([1, 2, 3], [2, 4])), "2,0,1")
+end
+
+# ---- scene d6: the input rule (19) ---------------------------------------------------------------------------------------
+
+func SceneD6
+	ChkRefused("d", "eigengeneral(m, -1): a negative size", "negn")
+	ChkRefused("d", "eigengeneral(m, 1.5): a fraction of a size", "fracn")
+	ChkRefused("d", "eigengeneral(" + $tQ + "abc" + $tQ + ", 2): a text where a list is wanted", "textlist")
+	ChkRefused("d", "eigengeneral of a list holding a text", "textitem")
+	ChkRefused("d", "pcafit with a text where the standardise switch is wanted", "textflag")
+	ChkRefused("d", "binvalues(v, -2): a negative bin count", "negbins")
+	ChkRefused("d", "plotbar with the option 7.5: a fraction of a row", "fracopt")
+	ChkRefused("d", "plotbar with the option -1", "negopt")
+	ChkRefused("d", "plotbar with the bar character 55296, a surrogate half", "surrogate")
+	ChkRefused("d", "plotbar(v, 42, []): a number where the labels are wanted", "numlabels")
+	ChkRefused("d", "plothistogram with the count 1.5", "fraccount")
+	ChkRefused("d", "plothbar of width 0 (Zig subtracts below zero and stops the host)", "hbarwidth0")
+	ChkRefused("d", "plothistogram of height 1 (Zig subtracts below zero and stops the host)", "histheight1")
+	ChkRefused("d", "framedescribe of a column holding NaN", "describenan")
+	ChkRefused("d", "frameregression([1, 2], 7): a number where a list is wanted", "regnumber")
+	ChkRefused("d", "eigengeneral(): the arguments missing", "missing")
+	ChkRefused("d", "fft(re, im, 0, 1): one argument too many", "extra")
+	ChkAnswer("d", "after a refusal the library answers the next call: the dominant bin of the sine is 1", "after", "1")
+	ChkAnswer("d", "framecorrmatrix of fewer values than rows x cols answers 0", "fewvalues", "0")
+end
+
+# ---- the Zig file's own renderings, read out of plot.zig's test blocks by a program (never retyped) ----------------------
+
+# plot.zig, test "a bar plot renders exactly...": its expected text, 10 lines, 229 bytes
+func DGoldBar
+	tL = Char(10)
+	return (Char(226) + Char(150) + Char(178)) + "           " + tL + (Char(226) + Char(148) + Char(130)) + "    " + Copy(Char(226) + Char(150) + Char(136), 2) + "     " + tL + (Char(226) + Char(148) + Char(130)) + "    " + Copy(Char(226) + Char(150) + Char(136), 2) + "     " + tL + (Char(226) + Char(148) + Char(130)) + "    " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + "  " + tL + (Char(226) + Char(148) + Char(130)) + "    " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + "  " + tL + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + "  " + tL + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + "  " + tL + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + "  " + tL + (Char(226) + Char(149) + Char(176)) + Copy(Char(226) + Char(148) + Char(128), 10) + (Char(226) + Char(150) + Char(186)) + tL + "  A  B  C   "
+end
+
+# plot.zig, test "a bar is CEILED...": its expected text, 10 lines, 173 bytes
+func DGoldBarCeiled
+	tL = Char(10)
+	return (Char(226) + Char(150) + Char(178)) + "        " + tL + (Char(226) + Char(148) + Char(130)) + "    " + Copy(Char(226) + Char(150) + Char(136), 2) + "  " + tL + (Char(226) + Char(148) + Char(130)) + "    " + Copy(Char(226) + Char(150) + Char(136), 2) + "  " + tL + (Char(226) + Char(148) + Char(130)) + "    " + Copy(Char(226) + Char(150) + Char(136), 2) + "  " + tL + (Char(226) + Char(148) + Char(130)) + "    " + Copy(Char(226) + Char(150) + Char(136), 2) + "  " + tL + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + "  " + tL + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + "  " + tL + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + "  " + tL + (Char(226) + Char(149) + Char(176)) + Copy(Char(226) + Char(148) + Char(128), 7) + (Char(226) + Char(150) + Char(186)) + tL + "  X  Y   "
+end
+
+# plot.zig, test "a horizontal bar plot renders...": its expected text, 5 lines, 240 bytes
+func DGoldHBar
+	tL = Char(10)
+	return "  " + (Char(226) + Char(150) + Char(178)) + "                   " + tL + "A " + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(135), 8) + "          " + tL + "B " + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(135), 18) + tL + "C " + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(135), 13) + "     " + tL + "  " + (Char(226) + Char(149) + Char(176)) + Copy(Char(226) + Char(148) + Char(128), 18) + (Char(226) + Char(150) + Char(186))
+end
+
+# plot.zig, test "a histogram renders exactly...": its expected text, 9 lines, 243 bytes
+func DGoldHistogram
+	tL = Char(10)
+	return (Char(226) + Char(150) + Char(178)) + tL + (Char(226) + Char(148) + Char(130)) + tL + (Char(226) + Char(148) + Char(130)) + tL + (Char(226) + Char(148) + Char(130)) + "           " + Copy(Char(226) + Char(150) + Char(136), 2) + tL + (Char(226) + Char(148) + Char(130)) + "      " + Copy(Char(226) + Char(150) + Char(136), 2) + "   " + Copy(Char(226) + Char(150) + Char(136), 2) + "   " + Copy(Char(226) + Char(150) + Char(136), 2) + tL + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + "   " + Copy(Char(226) + Char(150) + Char(136), 2) + "   " + Copy(Char(226) + Char(150) + Char(136), 2) + "   " + Copy(Char(226) + Char(150) + Char(136), 2) + "   " + Copy(Char(226) + Char(150) + Char(136), 2) + tL + (Char(226) + Char(149) + Char(176)) + Copy(Char(226) + Char(148) + Char(128), 24) + (Char(226) + Char(150) + Char(186)) + tL + "   1   1.8  2.6  3.4  4.2" + tL + "  1.8  2.6  3.4  4.2   5"
+end
+
+# plot.zig, test "a grouped bar plot renders...": its expected text, 12 lines, 405 bytes
+func DGoldMBar
+	tL = Char(10)
+	return (Char(226) + Char(150) + Char(178)) + "                    " + tL + (Char(226) + Char(148) + Char(130)) + "        " + Copy(Char(226) + Char(150) + Char(136), 2) + "          " + tL + (Char(226) + Char(148) + Char(130)) + "        " + Copy(Char(226) + Char(150) + Char(136), 2) + "          " + tL + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + "     " + Copy(Char(226) + Char(150) + Char(136), 2) + "          " + tL + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + "     " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(146), 2) + "       " + tL + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(146), 2) + "  " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(146), 2) + "       " + tL + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(146), 2) + "  " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(146), 2) + "       " + tL + (Char(226) + Char(148) + Char(130)) + " " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(146), 2) + "  " + Copy(Char(226) + Char(150) + Char(136), 2) + " " + Copy(Char(226) + Char(150) + Char(146), 2) + "       " + tL + (Char(226) + Char(149) + Char(176)) + Copy(Char(226) + Char(148) + Char(128), 19) + (Char(226) + Char(150) + Char(186)) + tL + "   Q1     Q2         " + tL + "                     " + tL + Copy(Char(226) + Char(150) + Char(136), 2) + " Sales   " + Copy(Char(226) + Char(150) + Char(146), 2) + " Costs  "
+end
+
+# plot.zig, test "a scatter plot renders exactly...": its expected text, 14 lines, 647 bytes
+func DGoldScatter
+	tL = Char(10)
+	return "   X" + tL + "   " + (Char(226) + Char(150) + Char(178)) + tL + "   " + (Char(226) + Char(148) + Char(130)) + "                                      " + tL + " 6 " + (Char(226) + Char(148) + Char(164)) + "                          " + (Char(226) + Char(151) + Char(143)) + "           " + tL + "   " + (Char(226) + Char(148) + Char(130)) + "                                      " + tL + " 5 " + (Char(226) + Char(148) + Char(164)) + "        " + (Char(226) + Char(151) + Char(143)) + "                 " + (Char(226) + Char(151) + Char(143)) + "           " + tL + "   " + (Char(226) + Char(148) + Char(130)) + "                                      " + tL + " 4 " + (Char(226) + Char(148) + Char(164)) + "        " + (Char(226) + Char(151) + Char(143)) + "        " + (Char(226) + Char(151) + Char(143)) + "                    " + tL + " 3 " + (Char(226) + Char(148) + Char(164)) + "                                   " + (Char(226) + Char(151) + Char(143)) + "  " + tL + "   " + (Char(226) + Char(148) + Char(130)) + "                                      " + tL + " 2 " + (Char(226) + Char(148) + Char(164)) + "                 " + (Char(226) + Char(151) + Char(143)) + "                    " + tL + " 1 " + (Char(226) + Char(148) + Char(164)) + (Char(226) + Char(151) + Char(143)) + "                                     " + tL + "   " + (Char(226) + Char(149) + Char(176)) + (Char(226) + Char(148) + Char(172)) + Copy(Char(226) + Char(148) + Char(128), 7) + (Char(226) + Char(148) + Char(172)) + Copy(Char(226) + Char(148) + Char(128), 8) + (Char(226) + Char(148) + Char(172)) + Copy(Char(226) + Char(148) + Char(128), 8) + (Char(226) + Char(148) + Char(172)) + Copy(Char(226) + Char(148) + Char(128), 8) + (Char(226) + Char(148) + Char(172)) + Copy(Char(226) + Char(148) + Char(128), 2) + (Char(226) + Char(150) + Char(186)) + " Y " + tL + "    1       2        3        4        5  "
+end
+
+# plot.zig, test "a surface plot renders exactly what the Ring implementation rendered: one tile...": its expected text, 12 lines, 691 bytes
+func DGoldSurfaceOne
+	tL = Char(10)
+	return (Char(226) + Char(149) + Char(173)) + Copy(Char(226) + Char(148) + Char(128), 38) + (Char(226) + Char(149) + Char(174)) + tL + (Char(226) + Char(148) + Char(130)) + "                                      " + (Char(226) + Char(148) + Char(130)) + tL + (Char(226) + Char(148) + Char(130)) + "                                      " + (Char(226) + Char(148) + Char(130)) + tL + (Char(226) + Char(148) + Char(130)) + "                                      " + (Char(226) + Char(148) + Char(130)) + tL + (Char(226) + Char(148) + Char(130)) + "                                      " + (Char(226) + Char(148) + Char(130)) + tL + (Char(226) + Char(148) + Char(130)) + "                 Only                 " + (Char(226) + Char(148) + Char(130)) + tL + (Char(226) + Char(148) + Char(130)) + "                                      " + (Char(226) + Char(148) + Char(130)) + tL + (Char(226) + Char(148) + Char(130)) + "                                      " + (Char(226) + Char(148) + Char(130)) + tL + (Char(226) + Char(148) + Char(130)) + "                                      " + (Char(226) + Char(148) + Char(130)) + tL + (Char(226) + Char(148) + Char(130)) + "                                      " + (Char(226) + Char(148) + Char(130)) + tL + (Char(226) + Char(148) + Char(130)) + "                                      " + (Char(226) + Char(148) + Char(130)) + tL + (Char(226) + Char(149) + Char(176)) + Copy(Char(226) + Char(148) + Char(128), 38) + (Char(226) + Char(149) + Char(175))
+end
+

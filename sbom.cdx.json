@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:58af5e84-3f21-5493-ad55-65bc1442a7e3",
+  "serialNumber": "urn:uuid:d62c2834-82e2-5538-9b1a-2a3b30647d83",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-12T12:49:30Z",
+    "timestamp": "2026-12-10T06:13:21Z",
     "tools": {
       "components": [
         {
@@ -20,7 +20,7 @@
       "properties": [
         {
           "name": "softanza:generated-from-commit",
-          "value": "6475f02e009216dedafea9387a2b5be0fa3399ed"
+          "value": "edd4e3f36b8db1e52ceaaa10d5c1759447f975c3"
         }
       ]
     }
@@ -62,9 +62,43 @@
     },
     {
       "type": "library",
+      "bom-ref": "vendor/clingo",
+      "name": "clingo",
+      "version": "5.8.3",
+      "licenses": [
+        {
+          "expression": "MIT (with Boost-1.0 and CC0-1.0 header-only parts)"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/potassco/clingo/archive/refs/tags/v5.8.3.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "softanza:vendor-path",
+          "value": "libraries/stzlib/engine/vendor/clingo"
+        },
+        {
+          "name": "softanza:tree-digest",
+          "value": "8b252da2bace3dcb059f44a68941674a30a5b694361c261a98d784d84525bb7d"
+        }
+      ],
+      "purl": "pkg:github/potassco/clingo@v5.8.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "25d22cc25f95a8e7a8bac94cbe24b812574de9320250bdcb9d7f7e9e58c2a0d0"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "vendor/curl",
       "name": "curl",
-      "version": "8.22.0",
+      "version": "8.24.0",
       "licenses": [
         {
           "expression": "curl"
@@ -73,7 +107,7 @@
       "externalReferences": [
         {
           "type": "vcs",
-          "url": "https://github.com/curl/curl/releases/tag/curl-8_22_0"
+          "url": "https://github.com/curl/curl/releases/tag/curl-8_24_0"
         }
       ],
       "properties": [
@@ -83,14 +117,14 @@
         },
         {
           "name": "softanza:tree-digest",
-          "value": "2b278707c156796c4fb2289146a332b920b4310af9ad4623c2d20ad49895c283"
+          "value": "cc7b5645f6fd890057c81a69632586526e9d26d21060b1f519b4781cb6a8a931"
         }
       ],
-      "purl": "pkg:github/curl/curl@curl-8_22_0",
+      "purl": "pkg:github/curl/curl@curl-8_24_0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "f7ef3ae8a22e521f289803fe93543eb64c329b58aa73a9e224dfd915a2a5f4f7"
+          "content": "fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174"
         }
       ]
     },
@@ -196,6 +230,74 @@
     },
     {
       "type": "library",
+      "bom-ref": "vendor/highs",
+      "name": "highs",
+      "version": "1.16.0",
+      "licenses": [
+        {
+          "expression": "MIT (with BSD-3 and zlib header-only parts)"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/ERGO-Code/HiGHS/archive/refs/tags/v1.16.0.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "softanza:vendor-path",
+          "value": "libraries/stzlib/engine/vendor/highs"
+        },
+        {
+          "name": "softanza:tree-digest",
+          "value": "2dc599926c953063704f28833be743f4dbc73684da8fd13ea00cefc3f663466c"
+        }
+      ],
+      "purl": "pkg:github/ERGO-Code/HiGHS@v1.16.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0fa9da512955fb08c6cca7bfb274ca12e8a0e8a12e44189bd6e0c355ce7701bc"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "vendor/kissat",
+      "name": "kissat",
+      "version": "4.0.4",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/arminbiere/kissat/archive/refs/tags/rel-4.0.4.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "softanza:vendor-path",
+          "value": "libraries/stzlib/engine/vendor/kissat"
+        },
+        {
+          "name": "softanza:tree-digest",
+          "value": "11662cc3f756040e773d7ab9230a70e57e922a14984462d58fd396a3ed2928cf"
+        }
+      ],
+      "purl": "pkg:github/arminbiere/kissat@rel-4.0.4",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "bfe93eaa6323b48011e4b1fcf74b3f2e20f9de544767e728009e5b2018296193"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "vendor/libuv",
       "name": "libuv",
       "version": "1.52.1",
@@ -264,7 +366,7 @@
       "type": "library",
       "bom-ref": "vendor/mbedtls",
       "name": "Mbed TLS",
-      "version": "3.6.7",
+      "version": "3.6.8",
       "licenses": [
         {
           "expression": "Apache-2.0 OR GPL-2.0-or-later"
@@ -273,7 +375,7 @@
       "externalReferences": [
         {
           "type": "vcs",
-          "url": "https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-3.6.7"
+          "url": "https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-3.6.8"
         }
       ],
       "properties": [
@@ -283,14 +385,14 @@
         },
         {
           "name": "softanza:tree-digest",
-          "value": "4567f77dbac4372905bff6515fc6ea10ab33276cd3c0a2bd6376f04d0007b49f"
+          "value": "8ab78122af73b7b539262a670eae3bb8f01663b800ae3c37951e9af89a2629cc"
         }
       ],
-      "purl": "pkg:github/Mbed-TLS/mbedtls@mbedtls-3.6.7",
+      "purl": "pkg:github/Mbed-TLS/mbedtls@mbedtls-3.6.8",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6"
+          "content": "bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b"
         }
       ]
     },
@@ -527,7 +629,7 @@
       "type": "library",
       "bom-ref": "vendor/sqlite",
       "name": "SQLite",
-      "version": "3.53.4",
+      "version": "3.55.0",
       "licenses": [
         {
           "expression": "blessing"
@@ -536,7 +638,7 @@
       "externalReferences": [
         {
           "type": "website",
-          "url": "https://sqlite.org/2026/sqlite-amalgamation-3530400.zip"
+          "url": "https://sqlite.org/2026/sqlite-amalgamation-3550000.zip"
         }
       ],
       "properties": [
@@ -546,14 +648,14 @@
         },
         {
           "name": "softanza:tree-digest",
-          "value": "67c69bab26d82626ccf538142735a9e4896b076924e216d3fd01259af54b459d"
+          "value": "6c1a85106f01dcb4fc8193f4f131a1ec0c59438657d36aabc40d312dad2ab95e"
         }
       ],
-      "purl": "pkg:generic/sqlite@3.53.4",
+      "purl": "pkg:generic/sqlite@3.55.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "1e71ddf93849c6a6ecf58b827c0692073d2dd7ee40196158068f7b29f422e87d"
+          "content": "c3408626159420e3096ff78825648787eb92e3e1250ecbae1ea096cfeb1fd782"
         }
       ]
     },
@@ -688,6 +790,40 @@
     },
     {
       "type": "library",
+      "bom-ref": "vendor/z3",
+      "name": "z3",
+      "version": "5.3.3",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/Z3Prover/z3/releases/download/z3-5.3.3/z3-5.3.3-source.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "softanza:vendor-path",
+          "value": "libraries/stzlib/engine/vendor/z3"
+        },
+        {
+          "name": "softanza:tree-digest",
+          "value": "34065b22b434f46c7678c8d5365dcb58010d31de9f8d3e2bd98c8c2c7a83dddf"
+        }
+      ],
+      "purl": "pkg:github/Z3Prover/z3@z3-5.3.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6cc8c5d6e3387f6eeaef249e0383299566b2501cf7b7fff6d5836e8dea9011aa"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "vendor/zlib",
       "name": "zlib",
       "version": "1.3.1",
@@ -724,10 +860,13 @@
       "ref": "stzlib",
       "dependsOn": [
         "vendor/accesskit",
+        "vendor/clingo",
         "vendor/curl",
         "vendor/ggml",
         "vendor/glfw",
         "vendor/harfbuzz",
+        "vendor/highs",
+        "vendor/kissat",
         "vendor/libuv",
         "vendor/libwebp",
         "vendor/mbedtls",
@@ -743,6 +882,7 @@
         "vendor/tree-sitter",
         "vendor/utf8proc",
         "vendor/wgpu",
+        "vendor/z3",
         "vendor/zlib"
       ]
     }

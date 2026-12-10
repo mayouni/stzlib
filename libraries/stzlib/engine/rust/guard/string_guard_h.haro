@@ -1,0 +1,1829 @@
+# string_guard_h.haro -- part H of the string guard (STRING-SPLIT-01): textstats, fuzzy, phonetics, stem, lemma,
+# sentiment, pos, ner, textutil, textrank, wordnet; loaded by string_guard.haro, which holds the scaffolding (Scene,
+# Chk, ChkRefused, ChkAnswer, DataOf)
+#
+# WHAT THIS IS. The 56 names of part H, called as a Haro program calls them and compared with values fixed BEFORE
+# either library ran: read from engine/src/string/<module>.zig and ring_bridge_string.zig at stzlib 9f08c4dec (their
+# test blocks first), from the embedded data of engine/src/string/data and the vendored Snowball, and worked out by
+# hand. The part was written by four helpers, one per group of modules, and each wrote one section: the four blocks
+# below say what their modules do, the UNIT of every position their functions take or answer (byte or codepoint,
+# counted from 0 or 1), the null handle's answers, the fixed buffers of the Zig passed on purpose, and their counts.
+#   H1  textstats                              scenes H10 to H18   262 assertions
+#   H2  textutil, textrank, fuzzy, phonetics   scenes H20 to H27   106 assertions
+#   H3  pos, ner, sentiment, wordnet           scenes H30 to H39   134 assertions
+#   H4  stem, lemma                            scenes H40 to H48   115 assertions
+# Each section's child cases are in string_refusal_h.haro, their names beginning h1, h2, h3 or h4; every helper
+# function of a section begins H1, H2, H3 or H4.
+#
+# THE LAW. Frozen with string_guard.haro at the first commit of part H's scenes (stzlib-rust batch 6, 2026-12-03),
+# before any library runs under them; never edited to pass: an assertion found wrong is reported, with its evidence.
+#
+# ASSERTION COUNT: 617 -- H1 262, H2 106, H3 134, H4 115 (PartHCount() is the sum of the four sections' counts).
+#
+# ---- part H, helper 1: textstats (scenes H10 to H18) --------------------------------------------------------------------
+#
+# WHAT THESE SCENES COVER. The 26 names of textstats.zig at stzlib 9f08c4dec, with their bridges in
+# ring_bridge_string.zig: n-grams (ngram, ngramcount, charngrams, wordngrams), extraction (extractnumbers,
+# extractemails, extractwords), numeric aggregates (numbersagg), sentence-length extremes (sentencestat), frequencies
+# (wordfreq, charfreq, wordngramfreq, countwordcs), the streaming word counter (wordstreamnew, feed, top, total,
+# distinct, free), similarity and keywords (cosinesimilarity, collocations, tfidfkeywords) and four transforms
+# (pluralize, topiglatin, tonato, maskemail). Values are read from textstats.zig, word_break.zig and the bridge, and
+# worked out by hand. A string answer is read through stzenginestringdata, a word-frequency answer through part A's
+# stzenginewordfreq* accessors, a string list through stzenginestrlist*.
+#
+# UNITS, as textstats.zig counts them:
+#   ngram(h, size, n)                 size in CODEPOINTS; n counts n-grams from 1; the null handle 0 for an n-gram
+#                                     that would start or end past the text, a size or an n below 1
+#   ngramcount(h, size)               CODEPOINTS: count - size + 1, 0 when shorter
+#   charngrams(h, n)                  every n-gram of n CODEPOINTS, joined by |
+#   wordngrams(h, n)                  words cut at space, tab, CR and LF; a gram is the text from its first word's start
+#                                     to its last word's end (the bytes between kept); grams joined by |
+#   extractnumbers                    BYTES: runs that start at an ASCII digit and go on through digits and dots,
+#                                     joined by a space
+#   extractemails                     BYTES: local part [A-Za-z0-9._+-] before an @, domain [A-Za-z0-9.-] after it
+#                                     holding a dot; joined by a space
+#   extractwords, wordfreq, wordngramfreq, countwordcs, cosinesimilarity, collocations, tfidfkeywords, the stream
+#                                     UAX#29 words (word_break.zig); wordngramfreq joins a gram's words by one space
+#   sentencestat(h, mode)             UAX#29 sentences; mode 0 the most words in one, 1 the fewest in one that has any
+#   numbersagg(h, mode)               numbers: an optional - before a digit, digits, one optional . and digits (a final
+#                                     . dropped); mode 0 sum, 1 count, 2 least, 3 greatest, 4 mean, else 0
+#   charfreq                          CODEPOINTS (each cut by its lead byte's announced length)
+#   wordfreq*, charfreq, wordngramfreq, the stream's top   a top of 0 or less keeps all in FIRST-SEEN order; a top
+#                                     above 0 ranks by count, ties in first-seen order; each word is the FIRST SPELLING
+#                                     seen; the accessors count items from 1
+#   collocations(h, min, top, case)   pairs of neighbouring words seen at least min times, by PMI =
+#                                     ln(count(pair) * words / (count(w1) * count(w2))), highest first
+#   tfidfkeywords(h, top, case)       documents separated by NUL; each document's terms by tf * ln(documents /
+#                                     documents holding the term); keywords joined by NUL, documents by the byte 1
+#                                     (shown here as | and #)
+#   maskemail                         BYTES: the first byte of the local part, then a * for each other byte
+#   pluralize, topiglatin, tonato     BYTES (ASCII letters; topiglatin cuts words at spaces only)
+# A case argument of 0 compares case-folded (ASCII lower case for an ASCII text, utf8proc's fold otherwise), any other
+# with case.
+# Handles: the null handle 0 (and Haro's empty text) is no object; each name answers what Zig answers for it -- the
+# null handle 0, Zig's neutral number, an empty string of its own (told apart by appending to it), or an empty result
+# of its own; a stale or foreign handle is refused.
+#
+# Divergences from the Zig column, each asserted here as the Rust library answers: charngrams answers every n-gram of
+# a text past 4096 codepoints (Zig reads 4096 codepoint offsets into a fixed array, answers nothing for an n past
+# 4096, and lets its last n-gram run to the end of the text); wordngrams answers every gram of a text past 1024 words
+# (Zig reads 1024 words into fixed arrays). Collocations and TF-IDF keywords with EQUAL scores are never asserted in
+# order: the Zig orders them as its hash map lays them out.
+#
+# ASSERTION COUNT: 262 -- H10 26, H11 33, H12 26, H13 36, H14 15, H15 24, H16 52, H17 35, H18 15 (children in
+# string_refusal_h.haro).
+
+# ---- part H, helper 2: textutil, textrank, fuzzy, phonetics (scenes H20 to H27) ----------------------------------------
+#
+# WHAT THESE SCENES COVER. The 16 names of fuzzy.zig, phonetics.zig, textutil.zig and textrank.zig at stzlib
+# 9f08c4dec, with their bridges in ring_bridge_string.zig: the edit distances and similarities (levenshteindistance,
+# hammingdistance, jaro, jarowinkler, jaccardsimilarity), the clustering of NUL-separated items (editcluster), the
+# phonetic keys (soundex, metaphone), the English stopwords (withoutstopwords, isstopword, contentwordslist),
+# readability, a language guess (detectlanguage), RAKE key phrases (keyphraseslist) and TextRank (textrankkeywordslist,
+# summarizelist). Values are read from those files and word_break.zig, and worked out by hand. A string answer is read
+# through stzenginestringdata, a find result through part A's stzenginefindresultcount and stzenginefindresultget.
+#
+# UNITS, as the Zig counts them:
+#   levenshteindistance, hammingdistance   CODEPOINTS (Hamming -1 when the counts differ, or for the null handle 0)
+#   jaro, jarowinkler                      CODEPOINTS; the similarity times 1000, truncated; Winkler's prefix is at
+#                                          most 4 codepoints
+#   jaccardsimilarity                      the sets of BYTES; a percentage, truncated
+#   editcluster(h, thr, case)              items separated by NUL; each item's cluster number, counted from 1, as a
+#                                          find result read from 1; codepoint edit distance within thr (a negative thr
+#                                          is 0); case 0 compares case-folded
+#   soundex, metaphone                     BYTES, ASCII letters only; soundex is 4 characters, metaphone at most 6
+#   withoutstopwords, isstopword, contentwordslist, keyphraseslist, textrank*, readability, detectlanguage
+#                                          UAX#29 words and sentences (word_break.zig); a word is a stopword when its
+#                                          ASCII lower case is one of the 124 lines of stopwords_en.txt
+#   keyphraseslist(h, n), textrankkeywordslist(h, n)   items "text" + Char(1) + score, scores with 3 and 4 decimals,
+#                                          the best first, ties in first-appearance order; n of 0 or less: all
+#   summarizelist(h, n)                    the n most central sentences, trimmed of blanks, in reading order
+# The null handle 0 answers 0 (levenshtein, jaro, jaccard, isstopword, readability), -1 (hamming), the null handle
+# (soundex, metaphone), an empty string of its own (withoutstopwords, detectlanguage), an empty find result
+# (editcluster) or an empty list (the list natives).
+#
+# ASSERTION COUNT: 106 -- H20 16 (the seam), H21 13, H22 19, H23 8, H24 24, H25 12, H26 4, H27 10 (children).
+
+# ---- part H, helper 3: pos, ner, sentiment, wordnet -- scenes H30 to H39 -----------------------------------------------
+#
+# WHAT THESE ARE. The 7 names of pos.zig, ner.zig, sentiment.zig and wordnet.zig, read with their bridges in
+# ring_bridge_string.zig at stzlib 9f08c4dec, and compared with values worked out by hand -- the Zig files' own test
+# blocks first, then the lines of the embedded data named in each scene (engine/src/string/data/pos_classes.txt,
+# pos_tagdict.txt, pos_weights.txt, ner_firstnames.txt, ner_places.txt, ner_orgs.txt, vader_lexicon.txt,
+# wordnet.txt; line numbers count from 1, CR bytes ignored):
+#   stzenginestringpostagslist(h)        the Penn tag of each word of h, in the order of the words: a word the tag
+#                                        dictionary holds AS WRITTEN takes its tag; any other is predicted by the
+#                                        averaged perceptron (NLTK's model) from 14 features of the word, its two
+#                                        neighbours on each side (normalized: lowercased, !YEAR, !DIGITS) and the two
+#                                        tags before it, the argmax over the 45 classes, a tie to the later class
+#   stzenginestringnamedentitieslist(h)  each run of proper nouns (NNP, NNPS; "of", "de", "van", ... joins two) as
+#                                        text + Char(1) + TYPE: PERSON when a title stands before it or at its head
+#                                        (the title leaves the text), ORGANIZATION for an organization keyword or a
+#                                        known organization in it, LOCATION for a known place, PERSON for a known
+#                                        first name at its head, else ENTITY
+#   stzenginestringsentiment(h, nMode)   VADER: mode 0 the compound score sum / sqrt(sum^2 + 15), 1 2 3 the
+#                                        positive, negative and neutral proportions, any other mode 0
+#   stzenginestringsentimentexplainedlist(h)  each token whose valence is not 0, as token + Char(1) + valence, the
+#                                        token stripped of its leading and trailing punctuation, the valence with
+#                                        three decimals: Zig's {d:.3}, the shortest digits of the double rounded half
+#                                        up at the fourth decimal
+#   stzenginestringsynonymslist(h)       the WordNet synonyms of the word, ASCII-lowercased, in the line's order
+#   stzenginestringhypernymslist(h)      its hypernyms ("is-a" parents), the same way
+#   stzenginestringaresynonyms(h, cText) 1 when cText, ASCII-lowercased, is one of those synonyms, else 0
+# The words of the tagger and of NER are the UAX #29 words of word_break.zig; the tokens of VADER are the runs between
+# spaces, tabs, LFs and CRs.
+#
+# UNITS: no position crosses these 7 names. Each takes a string handle (and a text, or a mode that is an i32 number),
+# and answers a list of texts or a number. Inside, a word or token is a span of BYTES; an entity's text is the
+# source's bytes from its first kept word to its last word, the spaces between them as written. The null handle 0
+# and the empty text are no object: each list name answers an empty list for them, the sentiment 0 and
+# aresynonyms 0 (the Zig bridge's getHandle reads them as null; the Zig functions answer str_new's empty string,
+# and 0).
+#
+# THE FIXED BUFFERS. pos.zig lowers a word into 64 bytes and builds a feature in 256 (a longer word is kept as
+# written, a longer feature skipped): H32 tags a 300-byte word, which passes both, and its neighbour -- the same tags
+# either way here, the longest feature of the weights being 41 bytes. ner.zig lowers a word into 128 bytes and an
+# entity's text into 256: H34 classifies a 299-byte entity (no gazetteer entry is longer than 39 bytes, so a text
+# past the buffers matches nothing either way). sentiment.zig lowers a token into 128 bytes and looks a longer one up
+# AS WRITTEN: H36 puts a 130-byte capital token ending in N'T before "good", which VADER (and the Rust) reads as a
+# negation and Zig does not (Zig answers good 1.900: a finding). Its 32-byte valence buffer no valence fills.
+# wordnet.zig lowers a word into 256 bytes: H37 and H38 pass it with 300 bytes, found nowhere either way (the
+# longest word of the data is 71 bytes).
+#
+# THE HAND SUMS of H32 and H33, the predicted tags: for each word the features the Zig templates build, their lines of
+# pos_weights.txt, and the two best class sums (each weight an f32, added in f64; every margin is above 3, so no
+# rounding of the order can change a tag). The words in the tag dictionary (pos_tagdict.txt) take its tag: The DT
+# (line 440), in IN (944), France NNP (228).
+#   quick, after The: lines 25561 47316 9810 66822 75361 51742 64322 26044 51782 14580 55079 30051 -- JJ 19.683,
+#     NN 10.783
+#   brown: 25561 30327 9797 5605 24249 37126 31206 40076 3122 3836 -- NN 15.705, JJ 11.786
+#   fox: 25561 58870 44584 7458 37260 43282 52314 61413 40662 -- NN 14.085, NNS 10.825
+#   jumps: 25561 50873 58857 44584 46426 822 50774 58613 56693 54533 19464 -- NNS 17.453, NN 11.649
+#   1999 (!YEAR), after in: 25561 66422 9866 52999 75361 74511 21238 8684 13678 29370 14580 56693 54533 19464 --
+#     CD 34.955, NNS 11.769
+#   Barack: 25561 33827 9827 17831 53280 56332 67548 17847 46313 8329 -- NNP 15.765, NN 7.699
+#   Obama: 25561 19546 9816 75263 75361 3116 16658 14580 30720 49945 -- NNP 30.403, PRP 8.953
+#   visited: 25561 12382 9807 75263 55808 70337 51770 38823 37167 11876 -- VBD 25.317, JJ 11.383
+#   Google: 25561 31408 9824 27810 55808 41173 65356 65802 33609 19200 -- NNP 27.324, NNPS 10.142
+#   297 A then ING (300 bytes): 25561 44838 9826 17831 53280 56332 67548 17847 46313 40662 -- NN 11.750, NNP 7.976
+#   fox after it: 25561 58870 44584 75361 46995 14580 56693 54533 19464, and "i-1 suffix ing" 11613 -- NN 18.697,
+#     NNS 13.972 (with Zig's "i-1 suffix ING", which no line holds: NN 17.116, NNS 12.077)
+# (The sums were added over those lines with a calculator, never with either library.)
+#
+# ASSERTION COUNT: 134 -- H30 7, H31 8, H32 6, H33 11, H34 9, H35 24, H36 16, H37 18, H38 12, H39 23 (children in
+# h3_refusal.txt).
+
+# ---- part H, helper 4: stem and lemma -- scenes H40 to H48 -----------------------------------------------------------
+#
+# WHAT THESE ARE. The 7 names of stem.zig and lemma.zig, read with their bridges in ring_bridge_string.zig at stzlib
+# 9f08c4dec, and compared with values worked out by hand -- the Zig files' own test blocks first, the Snowball rules and
+# the vendored stemmers' tables (engine/vendor/snowball/src_c), and the lines of the lemma lists named in each title
+# (engine/src/string/data/lemmatization-en.txt, -fr.txt, -ar.txt; line numbers count from 1):
+#   stzenginestringstemmed(h, cLang)           a new string: each word of h replaced by its Snowball stem, the bytes
+#                                              between words kept (Zig's str_stem_text)
+#   stzenginestringstemwords(h, cLang)         a new string: the stems joined by NUL bytes
+#   stzenginestringstemwordslist(h, cLang)     the stems as a list
+#   stzenginestringlemmatized(h, cLang)        a new string: each word replaced by its lemma (str_lemmatize_text)
+#   stzenginestringlemmatizewordslist(h, cLang)  the lemmas as a list
+#   stzenginestringarabicalefrepaired(cText)   cText with each Arabic word the list does not know spelt with the one
+#                                              alef (bare, hamza above, hamza below, madda) the list knows it by
+#   stzenginestringisknownword(cWord, cLang)   1 when the list of cLang has cWord as a form or a lemma, 0 when not, -1
+#                                              when cLang is not exactly english, french or arabic
+# The words are the UAX #29 words of word_break.zig. A stem is taken from the word Unicode-lowercased (utf8proc); the
+# stemmer is chosen by name among 25, ASCII case-insensitive, english for an unknown or empty name. A lemma is looked
+# up by the word lowercased with the Arabic diacritics and the tatweel dropped: the last row of a form wins (the lists
+# are sorted by lemma); for english only, a regular-suffix rule is then tried, accepted when it lands on a lemma;
+# else the word is kept AS WRITTEN. The lemma lists are english, french and arabic; any other name is english.
+#
+# UNITS: no position crosses these 7 names -- each takes texts and string handles, and answers a string handle, a
+# text, a list of texts, or the number 1, 0 or -1. The word spans inside are BYTE offsets, never seen by a caller.
+# The null handle 0 and the empty text are no object: each name taking a handle answers an empty string, or an empty
+# list, for them (the Zig bridge's getHandle reads them as null, and str_new answers the empty string).
+#
+# THE FIXED BUFFERS. stem.zig lowers a word into 256 bytes, and stems a longer word AS WRITTEN (uppercase kept): H43
+# asserts the right answer at 256 and at 257 bytes (the Rust lowers at any length; Zig fails the 257 case: a
+# finding). lemma.zig lowers the key into 128 bytes (160 for IsKnownWord and the alef repair) and counts only what it
+# writes, so the diacritics it drops never fill it: H45, H46 and H47 pass each buffer with a word of 144 to 172 bytes
+# whose key is short, and H45 a key of 129 bytes, which no list holds either way.
+#
+# ASSERTION COUNT: 115 -- H40 7, H41 13, H42 11, H43 10, H44 18, H45 10, H46 16, H47 11, H48 19 (children in
+# h4_refusal.txt).
+
+
+# ---- the part: its count, its scenes in order, and the dispatch of a scene number ------------------------------------
+
+func PartHCount
+	return PartH1Count() + PartH2Count() + PartH3Count() + PartH4Count()
+end
+
+func PartH
+	PartH1()
+	PartH2()
+	PartH3()
+	PartH4()
+end
+
+func SceneH(nWhich)
+	if nWhich = 10
+		SceneH10()
+	elseif nWhich = 11
+		SceneH11()
+	elseif nWhich = 12
+		SceneH12()
+	elseif nWhich = 13
+		SceneH13()
+	elseif nWhich = 14
+		SceneH14()
+	elseif nWhich = 15
+		SceneH15()
+	elseif nWhich = 16
+		SceneH16()
+	elseif nWhich = 17
+		SceneH17()
+	elseif nWhich = 18
+		SceneH18()
+	elseif nWhich = 20
+		SceneH20()
+	elseif nWhich = 21
+		SceneH21()
+	elseif nWhich = 22
+		SceneH22()
+	elseif nWhich = 23
+		SceneH23()
+	elseif nWhich = 24
+		SceneH24()
+	elseif nWhich = 25
+		SceneH25()
+	elseif nWhich = 26
+		SceneH26()
+	elseif nWhich = 27
+		SceneH27()
+	elseif nWhich = 30
+		SceneH30()
+	elseif nWhich = 31
+		SceneH31()
+	elseif nWhich = 32
+		SceneH32()
+	elseif nWhich = 33
+		SceneH33()
+	elseif nWhich = 34
+		SceneH34()
+	elseif nWhich = 35
+		SceneH35()
+	elseif nWhich = 36
+		SceneH36()
+	elseif nWhich = 37
+		SceneH37()
+	elseif nWhich = 38
+		SceneH38()
+	elseif nWhich = 39
+		SceneH39()
+	elseif nWhich = 40
+		SceneH40()
+	elseif nWhich = 41
+		SceneH41()
+	elseif nWhich = 42
+		SceneH42()
+	elseif nWhich = 43
+		SceneH43()
+	elseif nWhich = 44
+		SceneH44()
+	elseif nWhich = 45
+		SceneH45()
+	elseif nWhich = 46
+		SceneH46()
+	elseif nWhich = 47
+		SceneH47()
+	elseif nWhich = 48
+		SceneH48()
+	else
+		? "  part H has no scene " + String(nWhich)
+	end
+end
+
+func PartH1Count
+	return 262
+end
+
+func PartH1
+	Scene("H10. the seam: each of textstats's 26 names answers a call", "h", 10)
+	Scene("H11. n-grams: codepoints and words, past 4096 codepoints and 1024 words", "h", 11)
+	Scene("H12. extraction and numeric aggregates", "h", 12)
+	Scene("H13. word, codepoint and word n-gram frequencies, the count of a word", "h", 13)
+	Scene("H14. the word stream", "h", 14)
+	Scene("H15. cosine similarity, collocations, TF-IDF keywords", "h", 15)
+	Scene("H16. sentence-length extremes and the four transforms", "h", 16)
+	Scene("H17. the null handle 0 is no object", "h", 17)
+	Scene("H18. handles and the input rule", "h", 18)
+end
+
+# ---- helpers ---------------------------------------------------------------------------------------------------------------
+
+func H1S(tText)
+	return stzenginestring(tText)
+end
+
+# the text of a string answer after "!" is appended to it: "!" for an empty string of its own, "" for the null handle
+func H1Own(xH)
+	stzenginestringappend(xH, "!")
+	return DataOf(xH)
+end
+
+# a word-frequency answer as <count>:<word>=<count>|<word>=<count>...
+func H1Freq(xW)
+	nCount = stzenginewordfreqcount(xW)
+	tT = String(nCount) + ":"
+	for i = 1 to nCount
+		if i > 1
+			tT = tT + "|"
+		end
+		tT = tT + DataOf(stzenginewordfreqword(xW, i)) + "=" + String(stzenginewordfreqnum(xW, i))
+	end
+	return tT
+end
+
+# a string-list answer as <count>:<item>|<item>...
+func H1Items(xL)
+	nCount = stzenginestrlistcount(xL)
+	tT = String(nCount) + ":"
+	for i = 1 to nCount
+		if i > 1
+			tT = tT + "|"
+		end
+		tT = tT + DataOf(stzenginestrlistget(xL, i))
+	end
+	return tT
+end
+
+# the text of a TF-IDF answer, each NUL (between two keywords) shown as | and each byte 1 (between two documents) as #
+func H1Docs(xH)
+	tD = DataOf(xH)
+	tT = ""
+	nCount = Len(tD)
+	for i = 1 to nCount
+		if tD[i] = Char(0)
+			tT = tT + "|"
+		elseif tD[i] = Char(1)
+			tT = tT + "#"
+		else
+			tT = tT + tD[i]
+		end
+	end
+	return tT
+end
+
+# ---- H10: the seam (26) ------------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneH10
+	xSt = 0
+	try
+		Chk("stzenginestringcountwordcs answers 2 for the in the cat and the hat", stzenginestringcountwordcs(H1S("the cat and the hat"), "the", 1), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringcountwordcs raised: " + e
+	end
+	try
+		Chk("stzenginestringnumbersagg answers 6, the sum of 1 2 3", stzenginestringnumbersagg(H1S("1 2 3"), 0), 6)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringnumbersagg raised: " + e
+	end
+	try
+		Chk("stzenginestringsentencestat answers 2 words for One two. Three.", stzenginestringsentencestat(H1S("One two. Three."), 0), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringsentencestat raised: " + e
+	end
+	try
+		Chk("stzenginestringcollocations answers a b then b a for a b a b", H1Items(stzenginestringcollocations(H1S("a b a b"), 1, 0, 1)), "2:a b|b a")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringcollocations raised: " + e
+	end
+	try
+		Chk("stzenginestringcosinesimilarity answers 1 for a and a", stzenginestringcosinesimilarity(H1S("a"), "a", 1), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringcosinesimilarity raised: " + e
+	end
+	try
+		Chk("stzenginestringtfidfkeywords answers a for the one document a", DataOf(stzenginestringtfidfkeywords(H1S("a"), 0, 1)), "a")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringtfidfkeywords raised: " + e
+	end
+	try
+		Chk("stzenginestringwordfreq answers x=2, y=1 for x y x", H1Freq(stzenginestringwordfreq(H1S("x y x"), 1, 0)), "2:x=2|y=1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringwordfreq raised: " + e
+	end
+	try
+		xSt = stzenginestringwordstreamnew(1)
+		bLive = xSt > 0
+		Chk("stzenginestringwordstreamnew answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringwordstreamnew raised: " + e
+	end
+	try
+		Chk("stzenginestringwordstreamfeed answers nothing", stzenginestringwordstreamfeed(xSt, "p q p"), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringwordstreamfeed raised: " + e
+	end
+	try
+		Chk("stzenginestringwordstreamtop answers p=2 for a top of 1", H1Freq(stzenginestringwordstreamtop(xSt, 1)), "1:p=2")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringwordstreamtop raised: " + e
+	end
+	try
+		Chk("stzenginestringwordstreamtotal answers 3", stzenginestringwordstreamtotal(xSt), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringwordstreamtotal raised: " + e
+	end
+	try
+		Chk("stzenginestringwordstreamdistinct answers 2", stzenginestringwordstreamdistinct(xSt), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringwordstreamdistinct raised: " + e
+	end
+	try
+		Chk("stzenginestringwordstreamfree answers nothing", stzenginestringwordstreamfree(xSt), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringwordstreamfree raised: " + e
+	end
+	try
+		Chk("stzenginestringcharfreq answers a=2, b=1 for aab", H1Freq(stzenginestringcharfreq(H1S("aab"), 1, 0)), "2:a=2|b=1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringcharfreq raised: " + e
+	end
+	try
+		Chk("stzenginestringwordngramfreq answers a b=2, b a=1 for a b a b", H1Freq(stzenginestringwordngramfreq(H1S("a b a b"), 2, 1, 0)), "2:a b=2|b a=1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringwordngramfreq raised: " + e
+	end
+	try
+		Chk("stzenginestringngram answers he, the first 2-gram of hello", DataOf(stzenginestringngram(H1S("hello"), 2, 1)), "he")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringngram raised: " + e
+	end
+	try
+		Chk("stzenginestringngramcount answers 4 for hello and 2", stzenginestringngramcount(H1S("hello"), 2), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringngramcount raised: " + e
+	end
+	try
+		Chk("stzenginestringtopiglatin answers ellohay orldway", DataOf(stzenginestringtopiglatin(H1S("hello world"))), "ellohay orldway")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringtopiglatin raised: " + e
+	end
+	try
+		Chk("stzenginestringtonato answers Sierra Oscar Sierra", DataOf(stzenginestringtonato(H1S("SOS"))), "Sierra Oscar Sierra")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringtonato raised: " + e
+	end
+	try
+		Chk("stzenginestringmaskemail answers u***@example.com", DataOf(stzenginestringmaskemail(H1S("user@example.com"))), "u***@example.com")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringmaskemail raised: " + e
+	end
+	try
+		Chk("stzenginestringpluralize answers cats", DataOf(stzenginestringpluralize(H1S("cat"))), "cats")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringpluralize raised: " + e
+	end
+	try
+		Chk("stzenginestringextractnumbers answers 123 456", DataOf(stzenginestringextractnumbers(H1S("call 123 or 456"))), "123 456")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringextractnumbers raised: " + e
+	end
+	try
+		Chk("stzenginestringextractemails answers me@here.com", DataOf(stzenginestringextractemails(H1S("contact me@here.com now"))), "me@here.com")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringextractemails raised: " + e
+	end
+	try
+		Chk("stzenginestringextractwords answers Hello world", DataOf(stzenginestringextractwords(H1S("Hello, world!"))), "Hello world")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringextractwords raised: " + e
+	end
+	try
+		Chk("stzenginestringcharngrams answers ab|bc", DataOf(stzenginestringcharngrams(H1S("abc"), 2)), "ab|bc")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringcharngrams raised: " + e
+	end
+	try
+		Chk("stzenginestringwordngrams answers the quick|quick brown", DataOf(stzenginestringwordngrams(H1S("the quick brown"), 2)), "the quick|quick brown")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringwordngrams raised: " + e
+	end
+end
+
+# ---- H11: n-grams (33) -------------------------------------------------------------------------------------------------------
+# The text of 4096 a then bc has 4098 codepoints: its n-grams of 4097 are the 4096 a then b, and 4095 a then bc; its
+# n-grams of 2 are 4097, each of 2 bytes, joined by 4096 bars (12290 bytes), the last three aa, ab, bc. The text of
+# 1025 times "a " has 1025 words, the last one ending at byte 2049.
+
+func SceneH11
+	tE = Char(195) + Char(169)
+	tTab = Char(9)
+	xHello = H1S("hello")
+	Chk("ngram(hello, 2, 1) = he: n-grams are counted from 1",          DataOf(stzenginestringngram(xHello, 2, 1)), "he")
+	Chk("ngram(hello, 3, 2) = ell",                                       DataOf(stzenginestringngram(xHello, 3, 2)), "ell")
+	Chk("ngram(hello, 2, 4) = lo, the last",                              DataOf(stzenginestringngram(xHello, 2, 4)), "lo")
+	Chk("ngram(hello, 5, 1) = hello, the whole",                          DataOf(stzenginestringngram(xHello, 5, 1)), "hello")
+	Chk("ngram(hello, 2, 5) is the null handle 0: it would end past the text",   stzenginestringngram(xHello, 2, 5), 0)
+	Chk("ngram(hello, 6, 1) is the null handle 0: longer than the text",  stzenginestringngram(xHello, 6, 1), 0)
+	Chk("ngram(hello, 1, 6) is the null handle 0: it would start at the end",    stzenginestringngram(xHello, 1, 6), 0)
+	Chk("ngram(hello, 0, 1) is the null handle 0: a size below 1",        stzenginestringngram(xHello, 0, 1), 0)
+	Chk("ngram(hello, 2, 0) is the null handle 0: an n below 1",          stzenginestringngram(xHello, 2, 0), 0)
+	Chk("ngram(h e-acute llo, 2, 2) = e-acute l: codepoints, not bytes",  DataOf(stzenginestringngram(H1S("h" + tE + "llo"), 2, 2)), tE + "l")
+	Chk("ngram(the empty text, 1, 1) is the null handle 0",               stzenginestringngram(H1S(""), 1, 1), 0)
+	Chk("ngramcount(hello, 2) = 4",                                       stzenginestringngramcount(xHello, 2), 4)
+	Chk("ngramcount(hello, 5) = 1",                                       stzenginestringngramcount(xHello, 5), 1)
+	Chk("ngramcount(hello, 6) = 0: longer than the text",                 stzenginestringngramcount(xHello, 6), 0)
+	Chk("ngramcount(hello, 0) = 0: a size below 1",                       stzenginestringngramcount(xHello, 0), 0)
+	Chk("ngramcount(h e-acute llo, 4) = 2: 5 codepoints, not 6 bytes",    stzenginestringngramcount(H1S("h" + tE + "llo"), 4), 2)
+	Chk("charngrams(abc, 2) = ab|bc",                                     DataOf(stzenginestringcharngrams(H1S("abc"), 2)), "ab|bc")
+	Chk("charngrams(abc, 1) = a|b|c",                                     DataOf(stzenginestringcharngrams(H1S("abc"), 1)), "a|b|c")
+	Chk("charngrams(abc, 3) = abc",                                       DataOf(stzenginestringcharngrams(H1S("abc"), 3)), "abc")
+	Chk("charngrams(a e-acute b, 2): codepoints",                         DataOf(stzenginestringcharngrams(H1S("a" + tE + "b"), 2)), "a" + tE + "|" + tE + "b")
+	Chk("charngrams(abc, 4) is an empty string of its own",               H1Own(stzenginestringcharngrams(H1S("abc"), 4)), "!")
+	Chk("charngrams(abc, 0) is an empty string of its own",               H1Own(stzenginestringcharngrams(H1S("abc"), 0)), "!")
+	tLong = Copy("a", 4096) + "bc"
+	Chk("charngrams(4096 a then bc, 4097): both n-grams, past 4096 codepoints", DataOf(stzenginestringcharngrams(H1S(tLong), 4097)), Copy("a", 4096) + "b|" + Copy("a", 4095) + "bc")
+	tTwo = DataOf(stzenginestringcharngrams(H1S(tLong), 2))
+	Chk("charngrams(4096 a then bc, 2): 4097 n-grams, 12290 bytes",       Len(tTwo), 12290)
+	Chk("... the last three n-grams are aa, ab, bc",                      Right(tTwo, 8), "aa|ab|bc")
+	Chk("wordngrams(the quick brown, 2) = the quick|quick brown",         DataOf(stzenginestringwordngrams(H1S("the quick brown"), 2)), "the quick|quick brown")
+	Chk("wordngrams(a, 2 spaces, b, tab, c; 2): the bytes between the words kept", DataOf(stzenginestringwordngrams(H1S("a  b" + tTab + "c"), 2)), "a  b|b" + tTab + "c")
+	Chk("wordngrams(a b c, 3) = a b c",                                   DataOf(stzenginestringwordngrams(H1S("a b c"), 3)), "a b c")
+	Chk("wordngrams(a b c, 4) is an empty string of its own",             H1Own(stzenginestringwordngrams(H1S("a b c"), 4)), "!")
+	Chk("wordngrams(LF a CR LF, 1) = a: CR and LF cut words",             DataOf(stzenginestringwordngrams(H1S(Char(10) + "a" + Char(13) + Char(10)), 1)), "a")
+	Chk("wordngrams(a,b c, 1) = a,b|c: a comma cuts no word here",        DataOf(stzenginestringwordngrams(H1S("a,b c"), 1)), "a,b|c")
+	tMany = Copy("a ", 1025)
+	Chk("wordngrams(1025 words, 1025): one gram of all of them, past 1024 words", DataOf(stzenginestringwordngrams(H1S(tMany), 1025)), Left(tMany, 2049))
+	Chk("wordngrams(1025 words, 1): 1025 grams and 1024 bars, 2049 bytes", Len(DataOf(stzenginestringwordngrams(H1S(tMany), 1))), 2049)
+end
+
+# ---- H12: extraction and numeric aggregates (26) -----------------------------------------------------------------------------
+# The numbers of "a 1.5, b -2.25; c 10 d 3." are 1.5, -2.25, 10 and 3 (the final dot dropped). Every operand and every
+# partial sum (1.5, -0.75, 9.25, 12.25) is a small dyadic fraction and the mean divides by 4, so the double arithmetic
+# is exact: sum 12.25, mean 3.0625.
+
+func SceneH12
+	tE = Char(195) + Char(169)
+	tJ = Char(230) + Char(151) + Char(165)
+	tB = Char(230) + Char(156) + Char(172)
+	tG = Char(232) + Char(170) + Char(158)
+	Chk("extractnumbers(call 123 or 456) = 123 456",                     DataOf(stzenginestringextractnumbers(H1S("call 123 or 456"))), "123 456")
+	Chk("extractnumbers(v1.2.3 and 4.5. and 007): runs of digits and dots as written", DataOf(stzenginestringextractnumbers(H1S("v1.2.3 and 4.5. and 007"))), "1.2.3 4.5. 007")
+	Chk("extractnumbers(-5 x) = 5: a run starts at a digit",              DataOf(stzenginestringextractnumbers(H1S("-5 x"))), "5")
+	Chk("extractnumbers(e-acute 9 e-acute) = 9",                          DataOf(stzenginestringextractnumbers(H1S(tE + "9" + tE))), "9")
+	Chk("extractnumbers(none) is an empty string of its own",             H1Own(stzenginestringextractnumbers(H1S("none"))), "!")
+	Chk("extractemails(contact me@here.com now) = me@here.com",           DataOf(stzenginestringextractemails(H1S("contact me@here.com now"))), "me@here.com")
+	Chk("extractemails: two kept; no dot after one @, nothing before another", DataOf(stzenginestringextractemails(H1S("a@b.c, x.y+z@d-e.org; bad@nodot @lead.com"))), "a@b.c x.y+z@d-e.org")
+	Chk("extractemails(write to me@here.com.): the domain keeps its last dot", DataOf(stzenginestringextractemails(H1S("write to me@here.com."))), "me@here.com.")
+	Chk("extractemails(@x.com) is an empty string of its own",            H1Own(stzenginestringextractemails(H1S("@x.com"))), "!")
+	Chk("extractwords(Hello, world! It's 3.14 o'clock.): UAX#29 words",   DataOf(stzenginestringextractwords(H1S("Hello, world! It's 3.14 o'clock."))), "Hello world It's 3.14 o'clock")
+	Chk("extractwords(snake_case and caf e-acute)",                       DataOf(stzenginestringextractwords(H1S("snake_case and caf" + tE))), "snake_case and caf" + tE)
+	Chk("extractwords(three ideographs): one word each",                  DataOf(stzenginestringextractwords(H1S(tJ + tB + tG))), tJ + " " + tB + " " + tG)
+	Chk("extractwords(... !?) is an empty string of its own",             H1Own(stzenginestringextractwords(H1S("... !?"))), "!")
+	xN = H1S("a 1.5, b -2.25; c 10 d 3.")
+	Chk("numbersagg(..., 0): the sum, 12.25",                             stzenginestringnumbersagg(xN, 0), 12.25)
+	Chk("numbersagg(..., 1): the count, 4",                               stzenginestringnumbersagg(xN, 1), 4)
+	Chk("numbersagg(..., 2): the least, -2.25",                           stzenginestringnumbersagg(xN, 2), -2.25)
+	Chk("numbersagg(..., 3): the greatest, 10",                           stzenginestringnumbersagg(xN, 3), 10)
+	Chk("numbersagg(..., 4): the mean, 3.0625",                           stzenginestringnumbersagg(xN, 4), 3.0625)
+	Chk("numbersagg(..., 5) = 0: no such mode",                           stzenginestringnumbersagg(xN, 5), 0)
+	Chk("numbersagg(..., -1) = 0: no such mode",                          stzenginestringnumbersagg(xN, -1), 0)
+	Chk("numbersagg(5-3, 0) = 2: a minus before a digit starts a number", stzenginestringnumbersagg(H1S("5-3"), 0), 2)
+	Chk("numbersagg(1.2.3, 1) = 2: 1.2, then 3",                          stzenginestringnumbersagg(H1S("1.2.3"), 1), 2)
+	Chk("numbersagg(1.2.3, 3) = 3",                                       stzenginestringnumbersagg(H1S("1.2.3"), 3), 3)
+	Chk("numbersagg(no numbers, 1) = 0",                                  stzenginestringnumbersagg(H1S("no numbers"), 1), 0)
+	Chk("numbersagg(no numbers, 2) = 0: no least",                        stzenginestringnumbersagg(H1S("no numbers"), 2), 0)
+	Chk("numbersagg(no numbers, 4) = 0: no mean",                         stzenginestringnumbersagg(H1S("no numbers"), 4), 0)
+end
+
+# ---- H13: frequencies and the count of a word (36) ---------------------------------------------------------------------------
+# Straße is 7 bytes and STRASSE 7: both fold to strasse. The ligature fi (U+FB01) folds to the two letters f, i, so
+# "fi-ligature x" (4 bytes) and FIX (3) are compared folded. A word of 300 letters is past the 256-byte buffer Zig folds
+# an ASCII word in; it is folded by utf8proc instead, which answers the same.
+
+func SceneH13
+	tE = Char(195) + Char(169)
+	tEU = Char(195) + Char(137)
+	tSz = Char(195) + Char(159)
+	tFi = Char(239) + Char(172) + Char(129)
+	xT = H1S("The cat the CAT a")
+	Chk("wordfreq(The cat the CAT a, 0, 0): folded, first spelling, first-seen order", H1Freq(stzenginestringwordfreq(xT, 0, 0)), "3:The=2|cat=2|a=1")
+	Chk("wordfreq(The cat the CAT a, 1, 0): with case, 5 words",          H1Freq(stzenginestringwordfreq(xT, 1, 0)), "5:The=1|cat=1|the=1|CAT=1|a=1")
+	Chk("wordfreq(The cat the CAT a, 0, 2): the top 2, a tie in first-seen order", H1Freq(stzenginestringwordfreq(xT, 0, 2)), "2:The=2|cat=2")
+	xR = H1S("a b b c c c")
+	Chk("wordfreq(a b b c c c, 1, 0): first-seen order",                  H1Freq(stzenginestringwordfreq(xR, 1, 0)), "3:a=1|b=2|c=3")
+	Chk("wordfreq(a b b c c c, 1, 3): the most frequent first",           H1Freq(stzenginestringwordfreq(xR, 1, 3)), "3:c=3|b=2|a=1")
+	Chk("wordfreq(a b b c c c, 1, 9): a top past the count keeps all, ranked", H1Freq(stzenginestringwordfreq(xR, 1, 9)), "3:c=3|b=2|a=1")
+	Chk("wordfreq(a b b c c c, 1, -1): a negative top keeps all, first-seen", H1Freq(stzenginestringwordfreq(xR, 1, -1)), "3:a=1|b=2|c=3")
+	Chk("wordfreq(Stra-sz-e STRASSE strasse, 0, 0): one word, folded by utf8proc", H1Freq(stzenginestringwordfreq(H1S("Stra" + tSz + "e STRASSE strasse"), 0, 0)), "1:Stra" + tSz + "e=3")
+	tUp = Copy("A", 300)
+	xBig = stzenginestringwordfreq(H1S(tUp + " " + Copy("a", 300)), 0, 0)
+	Chk("wordfreq(300 A, 300 a; 0, 0): one word, past the 256-byte fold buffer", stzenginewordfreqcount(xBig), 1)
+	Chk("... counted twice",                                              stzenginewordfreqnum(xBig, 1), 2)
+	Chk("... spelt as first seen, 300 A",                                 DataOf(stzenginewordfreqword(xBig, 1)), tUp)
+	Chk("wordfreq(the empty text, 1, 0) has no word",                     H1Freq(stzenginestringwordfreq(H1S(""), 1, 0)), "0:")
+	Chk("charfreq(abcab, 1, 0): codepoints in first-seen order",          H1Freq(stzenginestringcharfreq(H1S("abcab"), 1, 0)), "3:a=2|b=2|c=1")
+	Chk("charfreq(aAbB, 0, 0): folded",                                   H1Freq(stzenginestringcharfreq(H1S("aAbB"), 0, 0)), "2:a=2|b=2")
+	Chk("charfreq(aAbB, 1, 0): with case",                                H1Freq(stzenginestringcharfreq(H1S("aAbB"), 1, 0)), "4:a=1|A=1|b=1|B=1")
+	Chk("charfreq(E-acute e-acute E, 0, 0): folded codepoints, first spelling", H1Freq(stzenginestringcharfreq(H1S(tEU + tE + "E"), 0, 0)), "2:" + tEU + "=2|E=1")
+	Chk("charfreq(e-acute e-acute a, 1, 1): a codepoint of 2 bytes is one", H1Freq(stzenginestringcharfreq(H1S(tE + tE + "a"), 1, 1)), "1:" + tE + "=2")
+	Chk("charfreq(baab, 1, 1): a tie goes to the first seen",             H1Freq(stzenginestringcharfreq(H1S("baab"), 1, 1)), "1:b=2")
+	Chk("charfreq(a b, 1, 0): the space is a codepoint too",              H1Freq(stzenginestringcharfreq(H1S("a b"), 1, 0)), "3:a=1| =1|b=1")
+	Chk("charfreq(the empty text, 1, 0) has no codepoint",                H1Freq(stzenginestringcharfreq(H1S(""), 1, 0)), "0:")
+	Chk("wordngramfreq(a b a b a, 2, 1, 0)",                              H1Freq(stzenginestringwordngramfreq(H1S("a b a b a"), 2, 1, 0)), "2:a b=2|b a=2")
+	Chk("wordngramfreq(New York new york, 2, 0, 0): folded, first spelling", H1Freq(stzenginestringwordngramfreq(H1S("New York new york"), 2, 0, 0)), "2:New York=2|York new=1")
+	Chk("wordngramfreq(New York new york, 2, 1, 0): with case",           H1Freq(stzenginestringwordngramfreq(H1S("New York new york"), 2, 1, 0)), "3:New York=1|York new=1|new york=1")
+	Chk("wordngramfreq(a,  b; 2, 1, 0): a gram's words joined by one space", H1Freq(stzenginestringwordngramfreq(H1S("a,  b"), 2, 1, 0)), "1:a b=1")
+	Chk("wordngramfreq(a b c a b, 2, 1, 1): the top 1",                   H1Freq(stzenginestringwordngramfreq(H1S("a b c a b"), 2, 1, 1)), "1:a b=2")
+	Chk("wordngramfreq(a b, 3, 1, 0): fewer words than the gram",         H1Freq(stzenginestringwordngramfreq(H1S("a b"), 3, 1, 0)), "0:")
+	Chk("wordngramfreq(a b, 0, 1, 0): a gram of 0 words",                 H1Freq(stzenginestringwordngramfreq(H1S("a b"), 0, 1, 0)), "0:")
+	Chk("wordngramfreq(a b c, 1, 1, 0): grams of one word are the words", H1Freq(stzenginestringwordngramfreq(H1S("a b c"), 1, 1, 0)), "3:a=1|b=1|c=1")
+	Chk("countwordcs(the cat and the hat, the, 1) = 2",                   stzenginestringcountwordcs(H1S("the cat and the hat"), "the", 1), 2)
+	Chk("countwordcs(The THE the then, the, 0) = 3: then is another word", stzenginestringcountwordcs(H1S("The THE the then"), "the", 0), 3)
+	Chk("countwordcs(The THE the then, the, 1) = 1",                      stzenginestringcountwordcs(H1S("The THE the then"), "the", 1), 1)
+	Chk("countwordcs(fi-ligature x, fix; FIX, 0) = 2: lengths differ, both folded", stzenginestringcountwordcs(H1S(tFi + "x fix"), "FIX", 0), 2)
+	Chk("countwordcs(fi-ligature x, fix; fix, 1) = 1",                    stzenginestringcountwordcs(H1S(tFi + "x fix"), "fix", 1), 1)
+	Chk("countwordcs(Stra-sz-e strasse, STRASSE, 0) = 2",                 stzenginestringcountwordcs(H1S("Stra" + tSz + "e strasse"), "STRASSE", 0), 2)
+	Chk("countwordcs(the cat, the empty word, 1) = 0",                    stzenginestringcountwordcs(H1S("the cat"), "", 1), 0)
+	Chk("countwordcs(the cat., cat, 1) = 1: the dot is no part of the word", stzenginestringcountwordcs(H1S("the cat."), "cat", 1), 1)
+end
+
+# ---- H14: the word stream (15) -----------------------------------------------------------------------------------------------
+
+func SceneH14
+	xSt = stzenginestringwordstreamnew(0)
+	bLive = xSt > 0
+	Chk("wordstreamnew(0) answers a handle above 0",                      bLive, true)
+	Chk("a new stream has counted no word",                               stzenginestringwordstreamtotal(xSt), 0)
+	Chk("... holds no word",                                              stzenginestringwordstreamdistinct(xSt), 0)
+	Chk("... and its top is empty",                                       H1Freq(stzenginestringwordstreamtop(xSt, 0)), "0:")
+	stzenginestringwordstreamfeed(xSt, "The cat")
+	stzenginestringwordstreamfeed(xSt, " the dog")
+	stzenginestringwordstreamfeed(xSt, "")
+	Chk("fed The cat, the dog and the empty text: 4 words",               stzenginestringwordstreamtotal(xSt), 4)
+	Chk("3 different words, folded: the, cat, dog",                       stzenginestringwordstreamdistinct(xSt), 3)
+	Chk("top 0: first-seen order and spelling",                           H1Freq(stzenginestringwordstreamtop(xSt, 0)), "3:The=2|cat=1|dog=1")
+	Chk("top 1 = The=2",                                                  H1Freq(stzenginestringwordstreamtop(xSt, 1)), "1:The=2")
+	stzenginestringwordstreamfeed(xSt, "CAT cat")
+	Chk("a top consumes nothing: fed CAT cat, cat counts 3",              H1Freq(stzenginestringwordstreamtop(xSt, 2)), "2:cat=3|The=2")
+	Chk("6 words fed",                                                    stzenginestringwordstreamtotal(xSt), 6)
+	stzenginestringwordstreamfeed(xSt, "ca")
+	stzenginestringwordstreamfeed(xSt, "t")
+	Chk("fed ca, then t: a word cut between two chunks is two words",     stzenginestringwordstreamdistinct(xSt), 5)
+	Chk("8 words fed",                                                    stzenginestringwordstreamtotal(xSt), 8)
+	xCs = stzenginestringwordstreamnew(1)
+	stzenginestringwordstreamfeed(xCs, "A a A")
+	Chk("wordstreamnew(1) counts with case: A=2, a=1",                    H1Freq(stzenginestringwordstreamtop(xCs, 0)), "2:A=2|a=1")
+	Chk("... 2 different words",                                          stzenginestringwordstreamdistinct(xCs), 2)
+	Chk("wordstreamfree answers nothing",                                 stzenginestringwordstreamfree(xCs), "")
+	stzenginestringwordstreamfree(xSt)
+end
+
+# ---- H15: similarity, collocations, keywords (24) ----------------------------------------------------------------------------
+# Cosine: dot / (sqrt(na) * sqrt(nb)) over word counts; each case below has whole squares under the roots, so the answer
+# is exact (a b c d against a b e f: 2 / (2 * 2) = 0.5).
+# Collocations of a b a b c d: 6 words, a 2, b 2, c 1, d 1; pairs a b 2, b a 1, b c 1, c d 1; PMI c d = ln 6, a b and
+# b c = ln 3 (equal: their order is never asserted), b a = ln 1.5.
+# TF-IDF of apple banana | apple cherry | apple banana banana: 3 documents; apple in 3 (ln 1 = 0), banana in 2 (ln 1.5),
+# cherry in 1 (ln 3); no two terms of one document score the same.
+
+func SceneH15
+	tE = Char(195) + Char(169)
+	tEU = Char(195) + Char(137)
+	tZ = Char(0)
+	Chk("cosinesimilarity(a b c d, a b e f, 1) = 0.5",                    stzenginestringcosinesimilarity(H1S("a b c d"), "a b e f", 1), 0.5)
+	Chk("cosinesimilarity(a b c d, a, 1) = 1 / (2 * 1) = 0.5",            stzenginestringcosinesimilarity(H1S("a b c d"), "a", 1), 0.5)
+	Chk("cosinesimilarity(a a, a, 1) = 2 / (2 * 1) = 1: the same proportions", stzenginestringcosinesimilarity(H1S("a a"), "a", 1), 1)
+	Chk("cosinesimilarity(A, a, 0) = 1: folded",                          stzenginestringcosinesimilarity(H1S("A"), "a", 0), 1)
+	Chk("cosinesimilarity(A, a, 1) = 0: no word in common",               stzenginestringcosinesimilarity(H1S("A"), "a", 1), 0)
+	Chk("cosinesimilarity(E-acute T E-acute, e-acute t e-acute, 0) = 1: folded by utf8proc", stzenginestringcosinesimilarity(H1S(tEU + "T" + tEU), tE + "t" + tE, 0), 1)
+	Chk("cosinesimilarity(x y, the empty text, 1) = 0",                   stzenginestringcosinesimilarity(H1S("x y"), "", 1), 0)
+	Chk("cosinesimilarity(the empty text, x, 1) = 0",                     stzenginestringcosinesimilarity(H1S(""), "x", 1), 0)
+	Chk("cosinesimilarity(!!, ??, 1) = 0: no words",                      stzenginestringcosinesimilarity(H1S("!!"), "??", 1), 0)
+	xC = stzenginestringcollocations(H1S("a b a b c d"), 1, 0, 1)
+	Chk("collocations(a b a b c d, 1, 0, 1): 4 pairs",                    stzenginestrlistcount(xC), 4)
+	Chk("pair 1 = c d: ln 6, the highest",                                DataOf(stzenginestrlistget(xC, 1)), "c d")
+	Chk("pair 4 = b a: ln 1.5, the lowest",                               DataOf(stzenginestrlistget(xC, 4)), "b a")
+	Chk("collocations(a b a b c d, 2, 0, 1): seen twice or more, a b only", H1Items(stzenginestringcollocations(H1S("a b a b c d"), 2, 0, 1)), "1:a b")
+	Chk("collocations(a b a b c d, 1, 1, 1): the top 1, c d",             H1Items(stzenginestringcollocations(H1S("a b a b c d"), 1, 1, 1)), "1:c d")
+	Chk("collocations(A b a B, 1, 0, 0): from the folded text, ln 2 then ln 1", H1Items(stzenginestringcollocations(H1S("A b a B"), 1, 0, 0)), "2:a b|b a")
+	Chk("collocations(A b a B, 1, 0, 1): with case, 3 pairs",             stzenginestrlistcount(stzenginestringcollocations(H1S("A b a B"), 1, 0, 1)), 3)
+	Chk("collocations(solo, 1, 0, 1): fewer than two words, an empty list", H1Items(stzenginestringcollocations(H1S("solo"), 1, 0, 1)), "0:")
+	tX = Copy("x", 300)
+	tY = Copy("y", 300)
+	Chk("collocations of two words of 300 letters: a pair of 601 bytes, past the 512-byte key buffer", H1Items(stzenginestringcollocations(H1S(tX + " " + tY + " " + tX + " " + tY), 2, 0, 1)), "1:" + tX + " " + tY)
+	tDocs = "apple banana" + tZ + "apple cherry" + tZ + "apple banana banana"
+	Chk("tfidfkeywords(3 documents, 0, 1): NUL shown as |, byte 1 as #",  H1Docs(stzenginestringtfidfkeywords(H1S(tDocs), 0, 1)), "banana|apple#cherry|apple#banana|apple")
+	Chk("tfidfkeywords(3 documents, 1, 1): the top 1 of each",            H1Docs(stzenginestringtfidfkeywords(H1S(tDocs), 1, 1)), "banana#cherry#banana")
+	Chk("tfidfkeywords(Apple X, apple y; 1, 0): folded, keywords in lower case", H1Docs(stzenginestringtfidfkeywords(H1S("Apple X" + tZ + "apple y"), 1, 0)), "x#y")
+	Chk("tfidfkeywords(a, an empty document, b; 0, 1)",                   H1Docs(stzenginestringtfidfkeywords(H1S("a" + tZ + tZ + "b"), 0, 1)), "a##b")
+	Chk("tfidfkeywords(a then NUL; 0, 1): the empty last document counts", H1Docs(stzenginestringtfidfkeywords(H1S("a" + tZ), 0, 1)), "a#")
+	Chk("tfidfkeywords(the empty text, 0, 1) is an empty string of its own", H1Own(stzenginestringtfidfkeywords(H1S(""), 0, 1)), "!")
+end
+
+# ---- H16: sentence-length extremes and the transforms (52) -------------------------------------------------------------------
+
+func SceneH16
+	tE = Char(195) + Char(169)
+	Chk("sentencestat(One two. Three., 0) = 2: the most words in one sentence", stzenginestringsentencestat(H1S("One two. Three."), 0), 2)
+	Chk("sentencestat(One two. Three., 1) = 1: the fewest",               stzenginestringsentencestat(H1S("One two. Three."), 1), 1)
+	Chk("sentencestat(Hi! How are you? Fine., 0) = 3",                    stzenginestringsentencestat(H1S("Hi! How are you? Fine."), 0), 3)
+	Chk("sentencestat(Hi! How are you? Fine., 1) = 1",                    stzenginestringsentencestat(H1S("Hi! How are you? Fine."), 1), 1)
+	Chk("sentencestat(Mr. Smith went. He left., 0) = 3: Mr. ends no sentence", stzenginestringsentencestat(H1S("Mr. Smith went. He left."), 0), 3)
+	Chk("sentencestat(Mr. Smith went. He left., 1) = 2",                  stzenginestringsentencestat(H1S("Mr. Smith went. He left."), 1), 2)
+	Chk("sentencestat(One two. Three., 2) = 0: no such mode",             stzenginestringsentencestat(H1S("One two. Three."), 2), 0)
+	Chk("sentencestat(..., 1) = 0: no sentence has a word",               stzenginestringsentencestat(H1S("..."), 1), 0)
+	Chk("sentencestat(the empty text, 0) = 0",                            stzenginestringsentencestat(H1S(""), 0), 0)
+	Chk("pluralize(baby) = babies",                                       DataOf(stzenginestringpluralize(H1S("baby"))), "babies")
+	Chk("pluralize(day) = days: a vowel before the y",                    DataOf(stzenginestringpluralize(H1S("day"))), "days")
+	Chk("pluralize(box) = boxes",                                         DataOf(stzenginestringpluralize(H1S("box"))), "boxes")
+	Chk("pluralize(bus) = buses",                                         DataOf(stzenginestringpluralize(H1S("bus"))), "buses")
+	Chk("pluralize(quiz) = quizes",                                       DataOf(stzenginestringpluralize(H1S("quiz"))), "quizes")
+	Chk("pluralize(church) = churches",                                   DataOf(stzenginestringpluralize(H1S("church"))), "churches")
+	Chk("pluralize(dish) = dishes",                                       DataOf(stzenginestringpluralize(H1S("dish"))), "dishes")
+	Chk("pluralize(month) = months",                                      DataOf(stzenginestringpluralize(H1S("month"))), "months")
+	Chk("pluralize(y) = ys: a lone y",                                    DataOf(stzenginestringpluralize(H1S("y"))), "ys")
+	Chk("pluralize(BABY) = BABYs: lower-case endings only",               DataOf(stzenginestringpluralize(H1S("BABY"))), "BABYs")
+	Chk("pluralize(the empty text) is an empty string of its own",        H1Own(stzenginestringpluralize(H1S(""))), "!")
+	Chk("topiglatin(hello world) = ellohay orldway",                      DataOf(stzenginestringtopiglatin(H1S("hello world"))), "ellohay orldway")
+	Chk("topiglatin(apple) = appleyay",                                   DataOf(stzenginestringtopiglatin(H1S("apple"))), "appleyay")
+	Chk("topiglatin(Eat) = Eatyay: an upper-case vowel",                  DataOf(stzenginestringtopiglatin(H1S("Eat"))), "Eatyay")
+	Chk("topiglatin(string) = ingstray",                                  DataOf(stzenginestringtopiglatin(H1S("string"))), "ingstray")
+	Chk("topiglatin(rhythm) = rhythmay: no vowel",                        DataOf(stzenginestringtopiglatin(H1S("rhythm"))), "rhythmay")
+	Chk("topiglatin(2 spaces, a, 2 spaces, b): the spaces kept",          DataOf(stzenginestringtopiglatin(H1S("  a  b"))), "  ayay  bay")
+	Chk("topiglatin(the empty text) is an empty string of its own",       H1Own(stzenginestringtopiglatin(H1S(""))), "!")
+	Chk("tonato(SOS) = Sierra Oscar Sierra",                              DataOf(stzenginestringtonato(H1S("SOS"))), "Sierra Oscar Sierra")
+	Chk("tonato(a b) = Alfa [space] Bravo",                               DataOf(stzenginestringtonato(H1S("a b"))), "Alfa [space] Bravo")
+	Chk("tonato(x1-y) = X-ray Yankee: other bytes left out",              DataOf(stzenginestringtonato(H1S("x1-y"))), "X-ray Yankee")
+	Chk("tonato(space a) = [space] Alfa",                                 DataOf(stzenginestringtonato(H1S(" a"))), "[space] Alfa")
+	Chk("tonato(zq) = Zulu Quebec",                                       DataOf(stzenginestringtonato(H1S("zq"))), "Zulu Quebec")
+	Chk("tonato(e-acute) is an empty string of its own",                  H1Own(stzenginestringtonato(H1S(tE))), "!")
+	Chk("maskemail(user@example.com) = u***@example.com",                 DataOf(stzenginestringmaskemail(H1S("user@example.com"))), "u***@example.com")
+	Chk("maskemail(@x.com) = @x.com: no local part",                      DataOf(stzenginestringmaskemail(H1S("@x.com"))), "@x.com")
+	Chk("maskemail(no-at) = no-at: no @",                                 DataOf(stzenginestringmaskemail(H1S("no-at"))), "no-at")
+	Chk("maskemail(a@b) = a@b: one byte, nothing to mask",                DataOf(stzenginestringmaskemail(H1S("a@b"))), "a@b")
+	Chk("maskemail(ab@x@y) = a*@x@y: the first @",                        DataOf(stzenginestringmaskemail(H1S("ab@x@y"))), "a*@x@y")
+	Chk("maskemail(a e-acute @x) = a**@x: bytes masked, not codepoints",  DataOf(stzenginestringmaskemail(H1S("a" + tE + "@x"))), "a**@x")
+	Chk("maskemail(the empty text) is an empty string of its own",        H1Own(stzenginestringmaskemail(H1S(""))), "!")
+	Chk("pluralize(cat) = cats",                                          DataOf(stzenginestringpluralize(H1S("cat"))), "cats")
+	Chk("pluralize(fish) = fishes",                                       DataOf(stzenginestringpluralize(H1S("fish"))), "fishes")
+	Chk("pluralize(boy) = boys",                                          DataOf(stzenginestringpluralize(H1S("boy"))), "boys")
+	Chk("pluralize(fly) = flies",                                         DataOf(stzenginestringpluralize(H1S("fly"))), "flies")
+	Chk("pluralize(match) = matches",                                     DataOf(stzenginestringpluralize(H1S("match"))), "matches")
+	Chk("pluralize(caf e-acute) = caf e-acute s",                         DataOf(stzenginestringpluralize(H1S("caf" + tE))), "caf" + tE + "s")
+	Chk("topiglatin(by) = byay: y is no vowel",                           DataOf(stzenginestringtopiglatin(H1S("by"))), "byay")
+	Chk("topiglatin(Quick) = uickQay",                                    DataOf(stzenginestringtopiglatin(H1S("Quick"))), "uickQay")
+	Chk("topiglatin(a, comma) = a,yay: punctuation stays in the word",    DataOf(stzenginestringtopiglatin(H1S("a,"))), "a,yay")
+	Chk("tonato(Hi) = Hotel India",                                       DataOf(stzenginestringtonato(H1S("Hi"))), "Hotel India")
+	Chk("tonato(2 spaces) = [space] [space]",                             DataOf(stzenginestringtonato(H1S("  "))), "[space] [space]")
+	Chk("maskemail(abc) = abc",                                           DataOf(stzenginestringmaskemail(H1S("abc"))), "abc")
+end
+
+# ---- H17: the null handle 0 (35) ---------------------------------------------------------------------------------------------
+# Zig's textstats answers the null handle 0 for a string answer of no string, except tfidfkeywords (an empty string of
+# its own); an EMPTY result of its own for every result answer (collocations, wordfreq, the stream's top, charfreq,
+# wordngramfreq); 0 for every number.
+
+func SceneH17
+	Chk("countwordcs(0, a, 1) = 0",                                       stzenginestringcountwordcs(0, "a", 1), 0)
+	Chk("numbersagg(0, 0) = 0",                                           stzenginestringnumbersagg(0, 0), 0)
+	Chk("sentencestat(0, 0) = 0",                                         stzenginestringsentencestat(0, 0), 0)
+	xC = stzenginestringcollocations(0, 1, 0, 1)
+	bLive = xC > 0
+	Chk("collocations(0, 1, 0, 1) answers a handle above 0",              bLive, true)
+	Chk("... an empty list",                                              stzenginestrlistcount(xC), 0)
+	Chk("cosinesimilarity(0, a, 1) = 0",                                  stzenginestringcosinesimilarity(0, "a", 1), 0)
+	Chk("tfidfkeywords(0, 0, 1) is an empty string of its own",           H1Own(stzenginestringtfidfkeywords(0, 0, 1)), "!")
+	xW = stzenginestringwordfreq(0, 1, 0)
+	bLive = xW > 0
+	Chk("wordfreq(0, 1, 0) answers a handle above 0",                     bLive, true)
+	Chk("... an empty result",                                            stzenginewordfreqcount(xW), 0)
+	Chk("wordstreamfeed(0, a) answers nothing",                           stzenginestringwordstreamfeed(0, "a"), "")
+	xT = stzenginestringwordstreamtop(0, 0)
+	bLive = xT > 0
+	Chk("wordstreamtop(0, 0) answers a handle above 0",                   bLive, true)
+	Chk("... an empty result",                                            stzenginewordfreqcount(xT), 0)
+	Chk("wordstreamtotal(0) = 0",                                         stzenginestringwordstreamtotal(0), 0)
+	Chk("wordstreamdistinct(0) = 0",                                      stzenginestringwordstreamdistinct(0), 0)
+	Chk("wordstreamfree(0) answers nothing",                              stzenginestringwordstreamfree(0), "")
+	xF = stzenginestringcharfreq(0, 1, 0)
+	bLive = xF > 0
+	Chk("charfreq(0, 1, 0) answers a handle above 0",                     bLive, true)
+	Chk("... an empty result",                                            stzenginewordfreqcount(xF), 0)
+	xG = stzenginestringwordngramfreq(0, 2, 1, 0)
+	bLive = xG > 0
+	Chk("wordngramfreq(0, 2, 1, 0) answers a handle above 0",             bLive, true)
+	Chk("... an empty result",                                            stzenginewordfreqcount(xG), 0)
+	Chk("ngram(0, 1, 1) is the null handle 0",                            stzenginestringngram(0, 1, 1), 0)
+	Chk("ngramcount(0, 1) = 0",                                           stzenginestringngramcount(0, 1), 0)
+	Chk("topiglatin(0) is the null handle 0",                             stzenginestringtopiglatin(0), 0)
+	Chk("tonato(0) is the null handle 0",                                 stzenginestringtonato(0), 0)
+	Chk("maskemail(0) is the null handle 0",                              stzenginestringmaskemail(0), 0)
+	Chk("pluralize(0) is the null handle 0",                              stzenginestringpluralize(0), 0)
+	Chk("extractnumbers(0) is the null handle 0",                         stzenginestringextractnumbers(0), 0)
+	Chk("extractemails(0) is the null handle 0",                          stzenginestringextractemails(0), 0)
+	Chk("extractwords(0) is the null handle 0",                           stzenginestringextractwords(0), 0)
+	Chk("charngrams(0, 2) is the null handle 0",                          stzenginestringcharngrams(0, 2), 0)
+	Chk("wordngrams(0, 2) is the null handle 0",                          stzenginestringwordngrams(0, 2), 0)
+	Chk("ngramcount(the empty text, 2) = 0: Haro's empty value is no object", stzenginestringngramcount("", 2), 0)
+	Chk("pluralize(the empty text) is the null handle 0: no object",      stzenginestringpluralize(""), 0)
+	Chk("wordstreamtotal(the empty text) = 0: no object",                 stzenginestringwordstreamtotal(""), 0)
+	Chk("charngrams(0, 0) is the null handle 0: no string comes first",   stzenginestringcharngrams(0, 0), 0)
+	Chk("wordngramfreq(0, 0, 1, 0): an empty result",                     stzenginewordfreqcount(stzenginestringwordngramfreq(0, 0, 1, 0)), 0)
+end
+
+# ---- H18: handles and the input rule (15) ------------------------------------------------------------------------------------
+# The cases are written in string_refusal_h.haro; each is named here by its word.
+
+func SceneH18
+	ChkRefused("ngram(h, 1.5, 1): a fraction of a codepoint",             "h", "h1fracsize")
+	ChkRefused("charngrams(h, 2147483648): past the largest i32",         "h", "h1bign")
+	ChkRefused("wordfreq(h, 0, -2147483649): below the least i32",        "h", "h1smalltop")
+	ChkRefused("countwordcs(h, 42, 1): a number where a text is wanted",  "h", "h1numword")
+	ChkRefused("numbersagg(h, the text 0): a text where a number is wanted", "h", "h1textmode")
+	ChkRefused("wordstreamnew(the text 1): a text where a number is wanted", "h", "h1textcs")
+	ChkRefused("wordstreamtotal on a freed stream's handle",              "h", "h1stalestream")
+	ChkRefused("wordstreamfeed on a freed stream's handle",               "h", "h1stalefeed")
+	ChkRefused("wordstreamtotal(a string's handle): a handle to another kind of object", "h", "h1foreign")
+	ChkRefused("ngramcount(a stream's handle, 2): a handle to another kind of object", "h", "h1foreignstr")
+	ChkRefused("wordstreamtop(12345, 1): a number that is no handle",     "h", "h1nohandle")
+	ChkRefused("numbersagg(h): the argument missing",                     "h", "h1missing")
+	ChkRefused("extractwords(h, 1): one argument too many",               "h", "h1extra")
+	ChkAnswer("a second free of the same stream releases nothing and answers nothing", "h", "h1freetwice", "")
+	ChkAnswer("after a refusal the library answers the next call: pluralize(cat) = cats", "h", "h1after", "cats")
+end
+
+func PartH2Count
+	return 106
+end
+
+func PartH2
+	Scene("H20. the seam: each of the 16 names of fuzzy, phonetics, textutil and textrank answers a call", "h", 20)
+	Scene("H21. phonetic keys: soundex and metaphone", "h", 21)
+	Scene("H22. distances and similarities", "h", 22)
+	Scene("H23. clusters of items within an edit distance", "h", 23)
+	Scene("H24. stopwords, readability, the language, RAKE key phrases", "h", 24)
+	Scene("H25. TextRank keywords and summaries", "h", 25)
+	Scene("H26. texts past the Zig's fixed buffers", "h", 26)
+	Scene("H27. handles and the input rule", "h", 27)
+end
+
+func H2S(tText)
+	return stzenginestring(tText)
+end
+
+# the text of a string answer after "!" is appended to it: "!" for an empty string of its own, "" for the null handle
+func H2Own(xH)
+	stzenginestringappend(xH, "!")
+	return DataOf(xH)
+end
+
+# a list's items joined by tSep, in order; a value that is no list answers itself as text
+func H2Joined(xL, tSep)
+	if not IsList(xL)
+		return "not a list: " + String(xL)
+	end
+	tOut = ""
+	nK = Len(xL)
+	for i = 1 to nK
+		if i > 1
+			tOut = tOut + tSep
+		end
+		tOut = tOut + String(xL[i])
+	end
+	return tOut
+end
+
+# the text before the byte 1 of each item ("word" + Char(1) + "score"), sorted, joined by ","
+func H2Words(xL, nFrom, nTo)
+	if not IsList(xL)
+		return "not a list: " + String(xL)
+	end
+	vW = []
+	for i = nFrom to nTo
+		tItem = xL[i]
+		nAt = SubStr(tItem, Char(1))
+		if nAt > 0
+			tItem = Left(tItem, nAt - 1)
+		end
+		Add(vW, tItem)
+	end
+	return H2Joined(Sort(vW), ",")
+end
+
+# a find result's positions, joined by ","
+func H2Pos(xF)
+	tOut = ""
+	nC = stzenginefindresultcount(xF)
+	for i = 1 to nC
+		if i > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(stzenginefindresultget(xF, i))
+	end
+	return tOut
+end
+
+# true when a number answer is within fTol of fWant
+func H2Near(xV, fWant, fTol)
+	return Abs(Float(xV) - fWant) <= fTol
+end
+
+# tPiece repeated nTimes
+func H2Rep(tPiece, nTimes)
+	tOut = ""
+	for i = 1 to nTimes
+		tOut = tOut + tPiece
+	end
+	return tOut
+end
+
+# ---- H20: the seam (16) -------------------------------------------------------------------------------------------------
+# Each name inside its own try. jaro(martha, marhta): 6 matches, 2 transpositions (t/2 = 1), (1 + 1 + 5/6) / 3 =
+# 0.9444, 944; Winkler adds the prefix mar: 0.944 + 3 * 0.1 * 0.056 = 0.9608, 960. readability(cat dog., 1): 2 words of
+# one syllable in one sentence, 0.39 * 2 + 11.8 * 1 - 15.59 = -3.01. RAKE on quick brown fox: one phrase of 3 words,
+# each scoring 3 / 1, 9. TextRank on alpha beta: two nodes joined both ways; 0.15 + 0.85 * 1 = 1 at every step.
+
+func SceneH20
+	try
+		Chk("stzenginestringsoundex: Robert is R163", DataOf(stzenginestringsoundex(H2S("Robert"))), "R163")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringsoundex raised: " + e
+	end
+	try
+		Chk("stzenginestringmetaphone: Smith is SM0", DataOf(stzenginestringmetaphone(H2S("Smith"))), "SM0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringmetaphone raised: " + e
+	end
+	try
+		Chk("stzenginestringeditcluster: apple appel banana within 2 is 1,1,2", H2Pos(stzenginestringeditcluster(H2S("apple" + Char(0) + "appel" + Char(0) + "banana"), 2, 1)), "1,1,2")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringeditcluster raised: " + e
+	end
+	try
+		Chk("stzenginestringlevenshteindistance: kitten sitting is 3", stzenginestringlevenshteindistance(H2S("kitten"), H2S("sitting")), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringlevenshteindistance raised: " + e
+	end
+	try
+		Chk("stzenginestringhammingdistance: karolin kathrin is 3", stzenginestringhammingdistance(H2S("karolin"), H2S("kathrin")), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringhammingdistance raised: " + e
+	end
+	try
+		Chk("stzenginestringjaccardsimilarity: abc abc is 100", stzenginestringjaccardsimilarity(H2S("abc"), H2S("abc")), 100)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringjaccardsimilarity raised: " + e
+	end
+	try
+		Chk("stzenginestringjaro: martha marhta is 944", stzenginestringjaro(H2S("martha"), H2S("marhta")), 944)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringjaro raised: " + e
+	end
+	try
+		Chk("stzenginestringjarowinkler: martha marhta is 960", stzenginestringjarowinkler(H2S("martha"), H2S("marhta")), 960)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringjarowinkler raised: " + e
+	end
+	try
+		Chk("stzenginestringwithoutstopwords: the quick brown fox", DataOf(stzenginestringwithoutstopwords(H2S("the quick brown fox"))), "quick brown fox")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringwithoutstopwords raised: " + e
+	end
+	try
+		Chk("stzenginestringisstopword: The is one", stzenginestringisstopword(H2S("The")), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringisstopword raised: " + e
+	end
+	try
+		Chk("stzenginestringreadability: cat dog. at grade level is -3.01", H2Near(stzenginestringreadability(H2S("cat dog."), 1), 0.0f - 3.01f, 0.000000001f), true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringreadability raised: " + e
+	end
+	try
+		Chk("stzenginestringdetectlanguage: the cat is on the mat is english", DataOf(stzenginestringdetectlanguage(H2S("the cat is on the mat"))), "english")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringdetectlanguage raised: " + e
+	end
+	try
+		Chk("stzenginestringcontentwordslist: the quick brown fox", H2Joined(stzenginestringcontentwordslist(H2S("the quick brown fox")), ","), "quick,brown,fox")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringcontentwordslist raised: " + e
+	end
+	try
+		Chk("stzenginestringkeyphraseslist: quick brown fox scores 9", H2Joined(stzenginestringkeyphraseslist(H2S("quick brown fox"), 0), "|"), "quick brown fox" + Char(1) + "9.000")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringkeyphraseslist raised: " + e
+	end
+	try
+		Chk("stzenginestringtextrankkeywordslist: alpha beta score 1 each", H2Joined(stzenginestringtextrankkeywordslist(H2S("alpha beta"), 0), "|"), "alpha" + Char(1) + "1.0000|beta" + Char(1) + "1.0000")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringtextrankkeywordslist raised: " + e
+	end
+	try
+		Chk("stzenginestringsummarizelist: one sentence is its own summary", H2Joined(stzenginestringsummarizelist(H2S("One sentence only."), 1), "|"), "One sentence only.")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringsummarizelist raised: " + e
+	end
+end
+
+# ---- H21: phonetic keys (13) ------------------------------------------------------------------------------------------
+# soundex: the first letter, then the digit of each letter that differs from the last digit kept (a vowel, h, w or y
+# keeps the last digit), to 4 characters. Rupert: R, p 1, r 6, t 3. Tymczak: T, m 5, c 2, z 2 again, k 2 again: T52,
+# padded T520. Ashcraft: A, s 2, h, c 2 again, r 6, f 1: A261. metaphone drops every vowel: Knight drops its K (KN),
+# N, the GH before T is silent, T: NT. Thomas: TH is 0, M, S. Philip: PH is F, L, P. Xavier: X is KS, V is F, R.
+
+func SceneH21
+	Chk("soundex Rupert: R163, as Robert", DataOf(stzenginestringsoundex(H2S("Rupert"))), "R163")
+	Chk("soundex Tymczak: T520", DataOf(stzenginestringsoundex(H2S("Tymczak"))), "T520")
+	Chk("soundex Ashcraft: A261", DataOf(stzenginestringsoundex(H2S("Ashcraft"))), "A261")
+	Chk("soundex of a lower-case word: robert is R163", DataOf(stzenginestringsoundex(H2S("robert"))), "R163")
+	Chk("soundex of the empty string: an empty string of its own", H2Own(stzenginestringsoundex(H2S(""))), "!")
+	Chk("soundex of the null handle: the null handle", stzenginestringsoundex(0), 0)
+	Chk("metaphone Knight: NT", DataOf(stzenginestringmetaphone(H2S("Knight"))), "NT")
+	Chk("metaphone Thomas: 0MS", DataOf(stzenginestringmetaphone(H2S("Thomas"))), "0MS")
+	Chk("metaphone Philip: FLP", DataOf(stzenginestringmetaphone(H2S("Philip"))), "FLP")
+	Chk("metaphone Xavier: KSFR", DataOf(stzenginestringmetaphone(H2S("Xavier"))), "KSFR")
+	Chk("metaphone of a lower-case word: smith is SM0", DataOf(stzenginestringmetaphone(H2S("smith"))), "SM0")
+	Chk("metaphone of the empty string: an empty string of its own", H2Own(stzenginestringmetaphone(H2S(""))), "!")
+	Chk("metaphone of the null handle: the null handle", stzenginestringmetaphone(0), 0)
+end
+
+# ---- H22: distances and similarities (19) -----------------------------------------------------------------------------
+# CRATE and TRACE: the window is 5 / 2 - 1 = 1; R, A and E match, in the same order (no transposition): (3/5 + 3/5 +
+# 3/3) / 3 = 0.7333, 733; no common prefix, so Winkler is 733 too. Jaccard of abc and abd: {a, b} of {a, b, c, d}, 50.
+
+func SceneH22
+	Chk("levenshtein of the empty string and abc: 3", stzenginestringlevenshteindistance(H2S(""), H2S("abc")), 3)
+	Chk("levenshtein counts codepoints: cafe with an e-acute and cafe is 1", stzenginestringlevenshteindistance(H2S("caf" + Char(195) + Char(169)), H2S("cafe")), 1)
+	Chk("levenshtein flaw lawn: 2", stzenginestringlevenshteindistance(H2S("flaw"), H2S("lawn")), 2)
+	Chk("levenshtein with the null handle: 0", stzenginestringlevenshteindistance(0, H2S("abc")), 0)
+	Chk("hamming abc abd: 1", stzenginestringhammingdistance(H2S("abc"), H2S("abd")), 1)
+	Chk("hamming of two empty strings: 0", stzenginestringhammingdistance(H2S(""), H2S("")), 0)
+	Chk("hamming counts codepoints: e-acute and e is 1", stzenginestringhammingdistance(H2S(Char(195) + Char(169)), H2S("e")), 1)
+	Chk("hamming of different lengths: -1", stzenginestringhammingdistance(H2S("abc"), H2S("ab")), -1)
+	Chk("hamming with the null handle: -1", stzenginestringhammingdistance(0, H2S("a")), -1)
+	Chk("jaro of two empty strings: 1000", stzenginestringjaro(H2S(""), H2S("")), 1000)
+	Chk("jaro of the empty string and a: 0", stzenginestringjaro(H2S(""), H2S("a")), 0)
+	Chk("jaro abc xyz, no match: 0", stzenginestringjaro(H2S("abc"), H2S("xyz")), 0)
+	Chk("jaro CRATE TRACE: 733", stzenginestringjaro(H2S("CRATE"), H2S("TRACE")), 733)
+	Chk("jarowinkler CRATE TRACE, no common prefix: 733", stzenginestringjarowinkler(H2S("CRATE"), H2S("TRACE")), 733)
+	Chk("jarowinkler of one word twice: 1000", stzenginestringjarowinkler(H2S("hello"), H2S("hello")), 1000)
+	Chk("jaccard abc abd: 50", stzenginestringjaccardsimilarity(H2S("abc"), H2S("abd")), 50)
+	Chk("jaccard of sets, not counts: aab ab is 100", stzenginestringjaccardsimilarity(H2S("aab"), H2S("ab")), 100)
+	Chk("jaccard counts bytes: e-acute and e share none, 0", stzenginestringjaccardsimilarity(H2S(Char(195) + Char(169)), H2S("e")), 0)
+	Chk("jaccard with the null handle: 0", stzenginestringjaccardsimilarity(0, H2S("a")), 0)
+end
+
+# ---- H23: clusters of items within an edit distance (8) ---------------------------------------------------------------
+# Each item goes to the first cluster whose first item is within the threshold, else starts its own. A length gap
+# past the threshold is a distance past it at once.
+
+func SceneH23
+	tN = Char(0)
+	Chk("apple appel banana Apple within 2, with case: 1,1,2,1", H2Pos(stzenginestringeditcluster(H2S("apple" + tN + "appel" + tN + "banana" + tN + "Apple"), 2, 1)), "1,1,2,1")
+	Chk("Apple apple within 0, case-folded: 1,1", H2Pos(stzenginestringeditcluster(H2S("Apple" + tN + "apple"), 0, 0)), "1,1")
+	Chk("Apple apple within 0, with case: 1,2", H2Pos(stzenginestringeditcluster(H2S("Apple" + tN + "apple"), 0, 1)), "1,2")
+	Chk("a negative threshold is 0: ab ab is 1,1", H2Pos(stzenginestringeditcluster(H2S("ab" + tN + "ab"), -5, 1)), "1,1")
+	Chk("codepoints: hello with an e-acute and hello within 1 is 1,1", H2Pos(stzenginestringeditcluster(H2S("h" + Char(195) + Char(169) + "llo" + tN + "hello"), 1, 1)), "1,1")
+	Chk("a and abcdef within 2: the gap of 5 makes two clusters, 1,2", H2Pos(stzenginestringeditcluster(H2S("a" + tN + "abcdef"), 2, 1)), "1,2")
+	Chk("the empty string is one empty item: 1", H2Pos(stzenginestringeditcluster(H2S(""), 0, 1)), "1")
+	Chk("the null handle: an empty find result", stzenginefindresultcount(stzenginestringeditcluster(0, 2, 1)), 0)
+end
+
+# ---- H24: stopwords, readability, the language, RAKE key phrases (24) -------------------------------------------------
+# Readability: The table is nice. is 4 words of 1 + 2 (table keeps its -le) + 1 + 1 (nice drops its silent e) = 5
+# syllables in one sentence: 0.39 * 4 + 11.8 * 1.25 - 15.59 = 0.72. Go now. Stop here. is 4 words of 4 syllables in
+# 2 sentences: 206.835 - 1.015 * 2 - 84.6 * 1 = 120.205. RAKE: the cat sat on the mat with a hat has the phrases cat
+# sat (cat and sat each 2 / 1), mat and hat (1 each): 4, 1, 1. red apple, red has red apple and red: red 3 / 2,
+# apple 2 / 1, so 3.5 and 1.5.
+
+func SceneH24
+	Chk("withoutstopwords: The cat and the hat is cat hat", DataOf(stzenginestringwithoutstopwords(H2S("The cat and the hat"))), "cat hat")
+	Chk("withoutstopwords of the null handle: an empty string of its own", H2Own(stzenginestringwithoutstopwords(0)), "!")
+	Chk("isstopword THE: 1", stzenginestringisstopword(H2S("THE")), 1)
+	Chk("isstopword cat: 0", stzenginestringisstopword(H2S("cat")), 0)
+	Chk("isstopword of the + a space: 0, the whole string is tested", stzenginestringisstopword(H2S("the ")), 0)
+	Chk("isstopword of the null handle: 0", stzenginestringisstopword(0), 0)
+	Chk("contentwordslist, textutil.zig's test block: quick brown fox lazy dog", H2Joined(stzenginestringcontentwordslist(H2S("the quick brown fox and the lazy dog")), ","), "quick,brown,fox,lazy,dog")
+	Chk("contentwordslist of the null handle: an empty list", H2Joined(stzenginestringcontentwordslist(0), ","), "")
+	Chk("readability, grade level of The table is nice.: 0.72", H2Near(stzenginestringreadability(H2S("The table is nice."), 1), 0.72f, 0.000000001f), true)
+	Chk("readability, reading ease of Go now. Stop here.: 120.205", H2Near(stzenginestringreadability(H2S("Go now. Stop here."), 0), 120.205f, 0.000000001f), true)
+	Chk("readability, mode 2: 0", stzenginestringreadability(H2S("cat dog."), 2), 0)
+	Chk("readability of the empty string: 0", stzenginestringreadability(H2S(""), 0), 0)
+	Chk("readability of the null handle: 0", stzenginestringreadability(0, 0), 0)
+	Chk("detectlanguage: le chat est dans la maison is french", DataOf(stzenginestringdetectlanguage(H2S("le chat est dans la maison"))), "french")
+	Chk("detectlanguage: el gato est" + Char(195) + Char(161) + " en la casa con is spanish", DataOf(stzenginestringdetectlanguage(H2S("el gato est" + Char(195) + Char(161) + " en la casa con"))), "spanish")
+	Chk("detectlanguage: der Hund und die Katze is german", DataOf(stzenginestringdetectlanguage(H2S("der Hund und die Katze"))), "german")
+	Chk("detectlanguage: an Arabic text is arabic", DataOf(stzenginestringdetectlanguage(H2S(Char(217) + Char(133) + Char(216) + Char(177) + Char(216) + Char(173) + Char(216) + Char(168) + Char(216) + Char(167)))), "arabic")
+	Chk("detectlanguage: 12345 has no letter, unknown", DataOf(stzenginestringdetectlanguage(H2S("12345"))), "unknown")
+	Chk("detectlanguage: the le is a tie, and the first language wins: english", DataOf(stzenginestringdetectlanguage(H2S("the le"))), "english")
+	Chk("keyphraseslist: cat sat 4, mat 1, hat 1", H2Joined(stzenginestringkeyphraseslist(H2S("the cat sat on the mat with a hat"), 0), "|"), "cat sat" + Char(1) + "4.000|mat" + Char(1) + "1.000|hat" + Char(1) + "1.000")
+	Chk("keyphraseslist: red apple 3.5, red 1.5", H2Joined(stzenginestringkeyphraseslist(H2S("red apple, red"), 0), "|"), "red apple" + Char(1) + "3.500|red" + Char(1) + "1.500")
+	Chk("keyphraseslist: a tie keeps the first phrase first", H2Joined(stzenginestringkeyphraseslist(H2S("Deep learning models, deep learning tools"), 0), "|"), "Deep learning models" + Char(1) + "9.000|deep learning tools" + Char(1) + "9.000")
+	Chk("keyphraseslist with n 1: the best only", H2Joined(stzenginestringkeyphraseslist(H2S("red apple, red"), 1), "|"), "red apple" + Char(1) + "3.500")
+	Chk("keyphraseslist of stopwords only: an empty list", H2Joined(stzenginestringkeyphraseslist(H2S("the and of"), 0), "|"), "")
+end
+
+# ---- H25: TextRank keywords and summaries (12) ------------------------------------------------------------------------
+# A word that is only ever next to itself has no edge: its score is 1 - 0.85 = 0.15 at every step. In lion tiger
+# bear wolf fox, words within 3 places are joined: tiger, bear and wolf have 4 neighbours, lion and fox 3, so they
+# rank below (the two scores of each kind are mirror images, so only the sets are asserted). In the three sentences on
+# red apples and green pears, the middle one shares 3 words with each other one and is the most central.
+
+func SceneH25
+	Chk("textrank: one word repeated scores 0.15, spelt as first seen", H2Joined(stzenginestringtextrankkeywordslist(H2S("Data data data"), 0), "|"), "Data" + Char(1) + "0.1500")
+	vK = stzenginestringtextrankkeywordslist(H2S("lion tiger bear wolf fox"), 0)
+	Chk("textrank: 5 keywords", Len(vK), 5)
+	Chk("textrank: the three words of 4 neighbours rank first", H2Words(vK, 1, 3), "bear,tiger,wolf")
+	Chk("textrank: the two words of 3 neighbours rank last", H2Words(vK, 4, 5), "fox,lion")
+	Chk("textrank with n 2: two keywords", Len(stzenginestringtextrankkeywordslist(H2S("lion tiger bear wolf fox"), 2)), 2)
+	Chk("textrank skips stopwords and words of one byte: an empty list", H2Joined(stzenginestringtextrankkeywordslist(H2S("a b c the"), 0), "|"), "")
+	Chk("textrank of the null handle: an empty list", H2Joined(stzenginestringtextrankkeywordslist(0, 0), "|"), "")
+	Chk("summary of two unrelated sentences, n 1: the first", H2Joined(stzenginestringsummarizelist(H2S("Cats purr. Dogs bark."), 1), "|"), "Cats purr.")
+	Chk("summary with n 0: every sentence, in order", H2Joined(stzenginestringsummarizelist(H2S("Cats purr. Dogs bark."), 0), "|"), "Cats purr.|Dogs bark.")
+	Chk("summary, n 1: the central sentence", H2Joined(stzenginestringsummarizelist(H2S("Red apples grow. Red apples and green pears grow. Green pears grow."), 1), "|"), "Red apples and green pears grow.")
+	Chk("summary trims the blanks of a sentence", H2Joined(stzenginestringsummarizelist(H2S("  Hello world.  "), 1), "|"), "Hello world.")
+	Chk("summary of the null handle: an empty list", H2Joined(stzenginestringsummarizelist(0, 1), "|"), "")
+end
+
+# ---- H26: texts past the Zig's fixed buffers (4) ----------------------------------------------------------------------
+# The Rust reads every byte; the Zig stops at a fixed buffer (metaphone 256 bytes, levenshtein 4096 codepoints, jaro
+# 1024 codepoints, a RAKE word lowercased in 256 bytes), each a divergence of the batch. 300 A then BCD: the A make
+# nothing, then B, C before D is K, D at the end is T. 5000 a against 5000 a and b: 1. 1024 a and 100 b against 1024 a
+# and 100 c: 1024 matches of 1124, (1024/1124 * 2 + 1) / 3 = 0.9407, 940. 300 Q then beta, then 300 q: one word
+# twice, in a phrase of 2 and one of 1: Q 3 / 2, beta 2 / 1, so 3.5 and 1.5.
+
+func SceneH26
+	Chk("metaphone of 300 A then BCD: BKT", DataOf(stzenginestringmetaphone(H2S(H2Rep("A", 300) + "BCD"))), "BKT")
+	tA = H2Rep("a", 5000)
+	Chk("levenshtein of 5000 a and 5000 a then b: 1", stzenginestringlevenshteindistance(H2S(tA), H2S(tA + "b")), 1)
+	tA = H2Rep("a", 1024)
+	Chk("jaro of 1024 a + 100 b and 1024 a + 100 c: 940", stzenginestringjaro(H2S(tA + H2Rep("b", 100)), H2S(tA + H2Rep("c", 100))), 940)
+	tQ1 = H2Rep("Q", 300)
+	tQ2 = H2Rep("q", 300)
+	Chk("RAKE: a word of 300 bytes in two cases is one word", H2Joined(stzenginestringkeyphraseslist(H2S(tQ1 + " beta, " + tQ2), 0), "|"), tQ1 + " beta" + Char(1) + "3.500|" + tQ2 + Char(1) + "1.500")
+end
+
+# ---- H27: handles and the input rule (10) -----------------------------------------------------------------------------
+# The cases are in string_refusal_h.haro, named h2...
+
+func SceneH27
+	ChkRefused("editcluster(h, 1.5, 1): a fraction of a distance", "h", "h2fracthr")
+	ChkRefused("readability(h, 3000000000): past the largest i32", "h", "h2bigmode")
+	ChkRefused("readability(h, the text 0): a text where a number is wanted", "h", "h2textmode")
+	ChkRefused("soundex(12345): a number that is no handle", "h", "h2nohandle")
+	ChkRefused("levenshtein of a freed string: a stale handle", "h", "h2stale")
+	ChkRefused("jaro(h): one argument missing", "h", "h2missing")
+	ChkRefused("soundex(h, 1): one argument too many", "h", "h2extra")
+	ChkRefused("keyphraseslist(h, 2.5): a fraction of a count", "h", "h2listfrac")
+	ChkRefused("summarizelist(h, the text 1): a text where a number is wanted", "h", "h2listtext")
+	ChkAnswer("after a refusal the library answers: levenshtein of ab and abc is 1", "h", "h2after", "1")
+end
+
+func PartH3Count
+	return 134
+end
+
+func PartH3
+	Scene("H30. the seam: each of the 7 pos, ner, sentiment and wordnet names answers a call", "h", 30)
+	Scene("H31. pos tags: the words of the tag dictionary, the null handle, no word", "h", 31)
+	Scene("H32. pos tags: the perceptron, by hand sums; a 300-byte word", "h", 32)
+	Scene("H33. named entities: person, organization, location, entity", "h", 33)
+	Scene("H34. named entities: titles, connectors, a 299-byte entity", "h", 34)
+	Scene("H35. sentiment: the compound score and the proportions", "h", 35)
+	Scene("H36. sentiment explained: boosters, negation, caps, but; a 130-byte token", "h", 36)
+	Scene("H37. wordnet: synonyms and hypernyms", "h", 37)
+	Scene("H38. wordnet: are synonyms", "h", 38)
+	Scene("H39. pos, ner, sentiment, wordnet: handles and the input rule", "h", 39)
+end
+
+# ---- helpers -----------------------------------------------------------------------------------------------------------
+
+func H3S(tText)
+	return stzenginestring(tText)
+end
+
+# the items of a list joined by |, so a whole list is one assertion
+func H3Joined(vL)
+	tOut = ""
+	nCount = Len(vL)
+	for i = 1 to nCount
+		if i > 1
+			tOut = tOut + "|"
+		end
+		tOut = tOut + vL[i]
+	end
+	return tOut
+end
+
+# an entity or an explanation item: the text, the byte 0x01, the type or the valence
+func H3E(tText, tTail)
+	return tText + Char(1) + tTail
+end
+
+# a value within tolerance of a float, compared as floats
+func H3Near(xGot, fWant, fTol)
+	return Abs(Float(xGot) - fWant) <= fTol
+end
+
+# ---- H30: the seam (7) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneH30
+	try
+		Chk("stzenginestringpostagslist answers 3 tags for He said it", Len(stzenginestringpostagslist(H3S("He said it"))), 3)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringpostagslist raised: " + e
+	end
+	try
+		Chk("stzenginestringnamedentitieslist answers 1 entity for He said IBM", Len(stzenginestringnamedentitieslist(H3S("He said IBM"))), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringnamedentitieslist raised: " + e
+	end
+	try
+		Chk("stzenginestringsynonymslist answers 10 synonyms of car", Len(stzenginestringsynonymslist(H3S("car"))), 10)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringsynonymslist raised: " + e
+	end
+	try
+		Chk("stzenginestringhypernymslist answers 4 hypernyms of car", Len(stzenginestringhypernymslist(H3S("car"))), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringhypernymslist raised: " + e
+	end
+	try
+		Chk("stzenginestringaresynonyms(car, auto) = 1", stzenginestringaresynonyms(H3S("car"), "auto"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringaresynonyms raised: " + e
+	end
+	try
+		Chk("stzenginestringsentiment(alright, 0) = 0.25", stzenginestringsentiment(H3S("alright"), 0), 0.25)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringsentiment raised: " + e
+	end
+	try
+		Chk("stzenginestringsentimentexplainedlist answers 1 item for alright", Len(stzenginestringsentimentexplainedlist(H3S("alright"))), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringsentimentexplainedlist raised: " + e
+	end
+end
+
+# ---- H31: pos tags, the tag dictionary (8) ------------------------------------------------------------------------------
+# pos_tagdict.txt: He PRP (248), said VBD (1292), it PRP (980), was VBD (1500), the DT (1416), President NNP (389),
+# of IN (1109), in IN (944), to TO (1435). A word the dictionary holds takes its tag whatever its neighbours.
+
+func SceneH31
+	vL = stzenginestringpostagslist(H3S("He said it was the President"))
+	Chk("He said it was the President: PRP VBD PRP VBD DT NNP",  H3Joined(vL), "PRP|VBD|PRP|VBD|DT|NNP")
+	Chk("6 tags: one per word",                                  Len(vL), 6)
+	Chk("He said: it was -- punctuation is no word",             H3Joined(stzenginestringpostagslist(H3S("He said: it was"))), "PRP|VBD|PRP|VBD")
+	Chk("of in to: IN IN TO",                                    H3Joined(stzenginestringpostagslist(H3S("of in to"))), "IN|IN|TO")
+	Chk("the null handle 0: an empty list",                      Len(stzenginestringpostagslist(0)), 0)
+	Chk("the empty string: an empty list",                       Len(stzenginestringpostagslist(H3S(""))), 0)
+	Chk("the empty text as the handle: an empty list",           Len(stzenginestringpostagslist("")), 0)
+	Chk("no word in two spaces, a comma, a semicolon",           Len(stzenginestringpostagslist(H3S("  ,;  "))), 0)
+end
+
+# ---- H32: pos tags, the perceptron (6) ----------------------------------------------------------------------------------
+# The hand sums are in the header (THE HAND SUMS): each tag below is the best class sum of its word's feature lines.
+
+func SceneH32
+	vQ = stzenginestringpostagslist(H3S("The quick brown fox jumps"))
+	Chk("The quick brown fox jumps: tag 1 = DT (pos.zig's test)", vQ[1], "DT")
+	Chk("The quick brown fox jumps: DT JJ NN NN NNS",            H3Joined(vQ), "DT|JJ|NN|NN|NNS")
+	Chk("in 1999: IN CD (1999 normalized to !YEAR)",             H3Joined(stzenginestringpostagslist(H3S("in 1999"))), "IN|CD")
+	Chk("Barack Obama visited Google in France: NNP NNP VBD NNP IN NNP", H3Joined(stzenginestringpostagslist(H3S("Barack Obama visited Google in France"))), "NNP|NNP|VBD|NNP|IN|NNP")
+	vW = stzenginestringpostagslist(H3S(Copy("A", 297) + "ING fox"))
+	Chk("a 300-byte word and fox: NN NN, past the 64- and 256-byte buffers", H3Joined(vW), "NN|NN")
+	Chk("2 tags",                                                Len(vW), 2)
+end
+
+# ---- H33: named entities (11) -------------------------------------------------------------------------------------------
+# The tags: H32 for the first text; the others are all dictionary words (pos_tagdict.txt: John 287, Smith 424, Paris
+# 374, Bush 156, IBM 263, New 353, York 485, It 277, he 912). The gazetteers: barack is a first name
+# (ner_firstnames.txt 652), as are john (3681) and smith (6590); google (ner_orgs.txt 99) and ibm (115) are
+# organizations; france (ner_places.txt 262), paris (592) and new york (534) are places; bush is in none.
+
+func SceneH33
+	vE = stzenginestringnamedentitieslist(H3S("Barack Obama visited Google in France"))
+	Chk("Barack Obama visited Google in France: 3 entities",     Len(vE), 3)
+	Chk("entity 1 = Barack Obama, PERSON (ner.zig's test): first name barack", vE[1], H3E("Barack Obama", "PERSON"))
+	Chk("entity 3 = France, LOCATION (ner.zig's test)",          vE[3], H3E("France", "LOCATION"))
+	Chk("entity 2 = Google, ORGANIZATION: a known organization", vE[2], H3E("Google", "ORGANIZATION"))
+	Chk("He said John Smith was in Paris: John Smith PERSON, Paris LOCATION", H3Joined(stzenginestringnamedentitieslist(H3S("He said John Smith was in Paris"))), H3E("John Smith", "PERSON") + "|" + H3E("Paris", "LOCATION"))
+	Chk("He said Bush: ENTITY, in no gazetteer",                 H3Joined(stzenginestringnamedentitieslist(H3S("He said Bush"))), H3E("Bush", "ENTITY"))
+	Chk("He said IBM: ORGANIZATION, the gazetteer lowercased",   H3Joined(stzenginestringnamedentitieslist(H3S("He said IBM"))), H3E("IBM", "ORGANIZATION"))
+	Chk("It was New York: LOCATION, the whole chunk a place",   H3Joined(stzenginestringnamedentitieslist(H3S("It was New York"))), H3E("New York", "LOCATION"))
+	Chk("the null handle 0: an empty list",                      Len(stzenginestringnamedentitieslist(0)), 0)
+	Chk("the empty string: an empty list",                       Len(stzenginestringnamedentitieslist(H3S(""))), 0)
+	Chk("he said it: no proper noun, an empty list",             Len(stzenginestringnamedentitieslist(H3S("he said it"))), 0)
+end
+
+# ---- H34: named entities, the rules (9) ---------------------------------------------------------------------------------
+# Tags from pos_tagdict.txt: was VBD (1500), President NNP (389), the DT (1416), president NN (1195), Sir NNP (423),
+# said VBD (1292), Bank NNP (139), Of IN (363), America NNP (124), Paris NNP (374), and CC (543), London NNP (309),
+# John NNP (287), Smith NNP (424). bank is an organization keyword; london is a place (ner_places.txt 418).
+
+func SceneH34
+	Chk("It was President Bush: the title absorbed and dropped, PERSON", H3Joined(stzenginestringnamedentitieslist(H3S("It was President Bush"))), H3E("Bush", "PERSON"))
+	Chk("the president Bush: a title (NN) before the chunk, PERSON", H3Joined(stzenginestringnamedentitieslist(H3S("the president Bush"))), H3E("Bush", "PERSON"))
+	Chk("Sir John: Sir dropped, PERSON",                         H3Joined(stzenginestringnamedentitieslist(H3S("Sir John"))), H3E("John", "PERSON"))
+	Chk("the President said: a chunk of titles only, no entity", Len(stzenginestringnamedentitieslist(H3S("the President said"))), 0)
+	Chk("Bank Of America: the connector Of joins, bank makes ORGANIZATION", H3Joined(stzenginestringnamedentitieslist(H3S("Bank Of America"))), H3E("Bank Of America", "ORGANIZATION"))
+	Chk("Paris and London: and joins nothing, two LOCATIONs",    H3Joined(stzenginestringnamedentitieslist(H3S("Paris and London"))), H3E("Paris", "LOCATION") + "|" + H3E("London", "LOCATION"))
+	Chk("John  Smith: the text keeps its two spaces",            H3Joined(stzenginestringnamedentitieslist(H3S("John  Smith"))), H3E("John  Smith", "PERSON"))
+	tMany = "John"
+	for i = 2 to 60
+		tMany = tMany + " John"
+	end
+	vM = stzenginestringnamedentitieslist(H3S(tMany))
+	Chk("60 Johns: one entity of 299 bytes, past the 128- and 256-byte buffers", Len(vM), 1)
+	Chk("it is the whole text, PERSON",                          vM[1], H3E(tMany, "PERSON"))
+end
+
+# ---- H35: sentiment scores (24) -----------------------------------------------------------------------------------------
+# vader_lexicon.txt: alright 1.0 (line 676), alone -1.0 (675), amor 3.0 (691); is, here and but are not in it. The
+# exact answers are exact in doubles: 1 / sqrt(16) = 0.25 and 7 / sqrt(64) = 0.875 (sqrt of a perfect square and a
+# division by a power of two), the proportions 2/2, 2/4, 2.5/5 are dyadic; 1.5/5 and 1/5 are the correctly rounded
+# quotients, whose shortest texts are 0.3 and 0.2. Punctuation adds 0.292 per ! (4 at most), 0.18 per ? for two or
+# three, 0.96 for more, to a non-zero sum: the compounds are then irrational, and checked within 0.0001 of their
+# hand values: 1.584 / sqrt(17.509056) = 0.378550, 2.168 / sqrt(19.700224) = 0.488454, 1.96 / sqrt(18.8416) = 0.451541.
+
+func SceneH35
+	xA = H3S("alright")
+	Chk("alright, mode 0: 1 / sqrt(1 + 15) = 0.25",              stzenginestringsentiment(xA, 0), 0.25)
+	Chk("alright, mode 1: positive 2 of 2 = 1",                  stzenginestringsentiment(xA, 1), 1)
+	Chk("alright, mode 2: negative 0",                           stzenginestringsentiment(xA, 2), 0)
+	Chk("alright, mode 3: neutral 0",                            stzenginestringsentiment(xA, 3), 0)
+	Chk("alright, mode 4: any other mode answers 0",             stzenginestringsentiment(xA, 4), 0)
+	Chk("alright, mode -1: 0",                                   stzenginestringsentiment(xA, -1), 0)
+	Chk("alone, mode 0: -0.25",                                  stzenginestringsentiment(H3S("alone"), 0), -0.25)
+	Chk("amor amor alright, mode 0: 7 / sqrt(64) = 0.875",       stzenginestringsentiment(H3S("amor amor alright"), 0), 0.875)
+	xI = H3S("alright is here")
+	Chk("alright is here, mode 1: 2 of 4 = 0.5",                 stzenginestringsentiment(xI, 1), 0.5)
+	Chk("alright is here, mode 3: 2 of 4 = 0.5",                 stzenginestringsentiment(xI, 3), 0.5)
+	xB = H3S("alright but alone")
+	Chk("alright but alone, mode 0: 0.5 - 1.5 = -1, so -0.25",   stzenginestringsentiment(xB, 0), -0.25)
+	Chk("alright but alone, mode 2: 2.5 of 5 = 0.5",             stzenginestringsentiment(xB, 2), 0.5)
+	Chk("alright but alone, mode 1: 1.5 of 5 = 0.3",             stzenginestringsentiment(xB, 1), 0.3)
+	Chk("alright but alone, mode 3: 1 of 5 = 0.2",               stzenginestringsentiment(xB, 3), 0.2)
+	xX = H3S("alright!!")
+	Chk("alright!!, mode 1: the emphasis goes to the positive side, still 1", stzenginestringsentiment(xX, 1), 1)
+	Chk("alright!!, mode 0: 0.378550 within 0.0001",             H3Near(stzenginestringsentiment(xX, 0), 0.37855f, 0.0001f), true)
+	Chk("alright!!!!!!!, mode 0: four ! at most, 0.488454 within 0.0001", H3Near(stzenginestringsentiment(H3S("alright!!!!!!!"), 0), 0.48845f, 0.0001f), true)
+	Chk("alright????, mode 0: 0.96 for four ?, 0.451541 within 0.0001", H3Near(stzenginestringsentiment(H3S("alright????"), 0), 0.45154f, 0.0001f), true)
+	bSmart = Float(stzenginestringsentiment(H3S("VADER is smart, handsome, and funny!"), 0)) > 0.5f
+	Chk("VADER is smart, handsome, and funny!: above 0.5 (sentiment.zig's test)", bSmart, true)
+	bHorrible = Float(stzenginestringsentiment(H3S("The movie was horrible and boring."), 0)) < -0.3f
+	Chk("The movie was horrible and boring.: below -0.3 (sentiment.zig's test)", bHorrible, true)
+	bNotGood = Float(stzenginestringsentiment(H3S("The movie was not good."), 0)) < 0.0f
+	Chk("The movie was not good.: below 0 (sentiment.zig's test)", bNotGood, true)
+	Chk("is here, mode 3: no sentiment word, neutral 2 of 2 = 1", stzenginestringsentiment(H3S("is here"), 3), 1)
+	Chk("the empty string, mode 3: no token, 0 (not 1)",         stzenginestringsentiment(H3S(""), 3), 0)
+	Chk("the null handle 0, mode 0: 0",                          stzenginestringsentiment(0, 0), 0)
+end
+
+# ---- H36: sentiment explained (16) --------------------------------------------------------------------------------------
+# good 1.9 (vader_lexicon.txt line 3331); very and so are boosters of 0.293, damped 0.95 one word further and 0.9
+# two words further; ALL CAPS adds 0.733 when only some tokens are all caps; not before multiplies by -0.74; never so
+# before multiplies by 1.25; but halves what is before it and adds half to what is after it. The texts:
+# 1.9 + 0.293 = 2.193; 1.9 + 0.293 * 0.95 = 2.17835 -> 2.178; 1.9 + 0.293 * 0.9 = 2.1637 -> 2.164;
+# 2.193 * -0.74 = -1.62282 -> -1.623; 2.193 * 1.25 = 2.74125 -> 2.741; 1.9 + 0.293 + 0.733 = 2.926;
+# (1 + 0.293) * 0.5: the double just below 0.6465, whose shortest text is 0.6465, which Zig's {d:.3} rounds half up
+# to 0.647.
+
+func SceneH36
+	Chk("alright is here: alright 1.000",                        H3Joined(stzenginestringsentimentexplainedlist(H3S("alright is here"))), H3E("alright", "1.000"))
+	Chk("not alright: -0.740",                                   H3Joined(stzenginestringsentimentexplainedlist(H3S("not alright"))), H3E("alright", "-0.740"))
+	Chk("very good: 2.193",                                      H3Joined(stzenginestringsentimentexplainedlist(H3S("very good"))), H3E("good", "2.193"))
+	Chk("very is good: the booster damped 0.95, 2.178",          H3Joined(stzenginestringsentimentexplainedlist(H3S("very is good"))), H3E("good", "2.178"))
+	Chk("very is is good: damped 0.9, 2.164",                    H3Joined(stzenginestringsentimentexplainedlist(H3S("very is is good"))), H3E("good", "2.164"))
+	Chk("not very good: negated two words away, -1.623",         H3Joined(stzenginestringsentimentexplainedlist(H3S("not very good"))), H3E("good", "-1.623"))
+	Chk("never so good: 1.25 times, 2.741",                      H3Joined(stzenginestringsentimentexplainedlist(H3S("never so good"))), H3E("good", "2.741"))
+	Chk("VERY good: a booster in capitals, 2.926",               H3Joined(stzenginestringsentimentexplainedlist(H3S("VERY good"))), H3E("good", "2.926"))
+	Chk("ALRIGHT alright: the capitals add 0.733 to one",        H3Joined(stzenginestringsentimentexplainedlist(H3S("ALRIGHT alright"))), H3E("ALRIGHT", "1.733") + "|" + H3E("alright", "1.000"))
+	Chk("alright but alone: 0.500 and -1.500",                   H3Joined(stzenginestringsentimentexplainedlist(H3S("alright but alone"))), H3E("alright", "0.500") + "|" + H3E("alone", "-1.500"))
+	Chk("very alright but is: 0.6465 written 0.647",             H3Joined(stzenginestringsentimentexplainedlist(H3S("very alright but is"))), H3E("alright", "0.647"))
+	Chk("(alright!!): the token without its punctuation",        H3Joined(stzenginestringsentimentexplainedlist(H3S("(alright!!)"))), H3E("alright", "1.000"))
+	Chk("is here: no token moved the score, an empty list",      Len(stzenginestringsentimentexplainedlist(H3S("is here"))), 0)
+	Chk("the null handle 0: an empty list",                      Len(stzenginestringsentimentexplainedlist(0)), 0)
+	Chk("the empty string: an empty list",                       Len(stzenginestringsentimentexplainedlist(H3S(""))), 0)
+	Chk("a 130-byte token ending in N'T negates good: -1.406, past the 128-byte buffer", H3Joined(stzenginestringsentimentexplainedlist(H3S(Copy("A", 127) + "N'T good"))), H3E("good", "-1.406"))
+end
+
+# ---- H37: synonyms and hypernyms (18) -----------------------------------------------------------------------------------
+# wordnet.txt line 19680: car, synonyms auto,automobile,cable car,elevator car,gondola,machine,motorcar,railcar,
+# railroad car,railway car, hypernyms automotive vehicle,compartment,motor vehicle,wheeled vehicle. Line 9363: auto,
+# synonyms automobile,car,machine,motorcar. Line 410: abaft, synonyms aft,astern, no hypernym. Line 385: aalii, no
+# synonym, hypernym tree. No line holds zzzq.
+
+func SceneH37
+	vS = stzenginestringsynonymslist(H3S("car"))
+	Chk("synonyms of car: 10",                                   Len(vS), 10)
+	Chk("synonym 1 = auto",                                      vS[1], "auto")
+	Chk("synonym 2 = automobile (wordnet.zig's test)",           vS[2], "automobile")
+	Chk("synonym 3 = cable car, its space kept",                 vS[3], "cable car")
+	Chk("synonym 10 = railway car",                              vS[10], "railway car")
+	Chk("hypernyms of car, vehicles (wordnet.zig's test)",       H3Joined(stzenginestringhypernymslist(H3S("car"))), "automotive vehicle|compartment|motor vehicle|wheeled vehicle")
+	Chk("synonyms of CAR: 10, the word lowercased",              Len(stzenginestringsynonymslist(H3S("CAR"))), 10)
+	Chk("synonyms of auto: automobile car machine motorcar",     H3Joined(stzenginestringsynonymslist(H3S("auto"))), "automobile|car|machine|motorcar")
+	Chk("synonyms of abaft: aft astern",                         H3Joined(stzenginestringsynonymslist(H3S("abaft"))), "aft|astern")
+	Chk("hypernyms of abaft: none on its line",                  Len(stzenginestringhypernymslist(H3S("abaft"))), 0)
+	Chk("synonyms of aalii: none on its line",                   Len(stzenginestringsynonymslist(H3S("aalii"))), 0)
+	Chk("hypernyms of aalii: tree",                              H3Joined(stzenginestringhypernymslist(H3S("aalii"))), "tree")
+	Chk("synonyms of car and a space: none, the word is not trimmed", Len(stzenginestringsynonymslist(H3S("car "))), 0)
+	Chk("synonyms of zzzq: none",                                Len(stzenginestringsynonymslist(H3S("zzzq"))), 0)
+	Chk("synonyms of the null handle 0: an empty list",          Len(stzenginestringsynonymslist(0)), 0)
+	Chk("hypernyms of the null handle 0: an empty list",         Len(stzenginestringhypernymslist(0)), 0)
+	Chk("synonyms of the empty string: an empty list",           Len(stzenginestringsynonymslist(H3S(""))), 0)
+	Chk("synonyms of car 100 times (300 bytes): none, past the 256-byte buffer", Len(stzenginestringsynonymslist(H3S(Copy("car", 100)))), 0)
+end
+
+# ---- H38: are synonyms (12) ---------------------------------------------------------------------------------------------
+# wordnet.txt line 19680 (car), as in H37.
+
+func SceneH38
+	xC = H3S("car")
+	Chk("car, auto: 1 (wordnet.zig's test)",                     stzenginestringaresynonyms(xC, "auto"), 1)
+	Chk("car, banana: 0 (wordnet.zig's test)",                   stzenginestringaresynonyms(xC, "banana"), 0)
+	Chk("car, AUTO: 1, the other text lowercased",               stzenginestringaresynonyms(xC, "AUTO"), 1)
+	Chk("CAR, auto: 1, the word lowercased",                     stzenginestringaresynonyms(H3S("CAR"), "auto"), 1)
+	Chk("car, Cable Car: 1, a multiword synonym",                stzenginestringaresynonyms(xC, "Cable Car"), 1)
+	Chk("car, vehicle: 0, a hypernym is not a synonym",          stzenginestringaresynonyms(xC, "vehicle"), 0)
+	Chk("car, aut: 0, a whole synonym only",                     stzenginestringaresynonyms(xC, "aut"), 0)
+	Chk("car, auto and a space: 0, not trimmed",                 stzenginestringaresynonyms(xC, "auto "), 0)
+	Chk("car, the empty text: 0",                                stzenginestringaresynonyms(xC, ""), 0)
+	Chk("the null handle 0, auto: 0",                            stzenginestringaresynonyms(0, "auto"), 0)
+	Chk("the empty string, auto: 0",                             stzenginestringaresynonyms(H3S(""), "auto"), 0)
+	Chk("car, 300 a: 0, past the 256-byte buffer",               stzenginestringaresynonyms(xC, Copy("a", 300)), 0)
+end
+
+# ---- H39: handles and the input rule (23) -------------------------------------------------------------------------------
+# The cases are written in h3_refusal.txt; each is named here by its word. A mode is an i32: a fraction, a number
+# past either end, infinity, NaN and a text are refused, never converted (Zig's @intFromFloat truncates 1.5 to 1 and
+# stops the host past the range: findings).
+
+func SceneH39
+	ChkRefused("postagslist(" + Char(34) + "abc" + Char(34) + "): a text where a handle is wanted", "h", "h3postexthandle")
+	ChkRefused("postagslist(12345): a number that is no handle",  "h", "h3posnohandle")
+	ChkRefused("postagslist on a freed string's handle",          "h", "h3posstale")
+	ChkRefused("postagslist(): the argument missing",             "h", "h3posmissing")
+	ChkRefused("postagslist(h, 1): one argument too many",        "h", "h3posextra")
+	ChkRefused("namedentitieslist(a find result's handle): another kind of object", "h", "h3nerforeign")
+	ChkRefused("namedentitieslist on a freed string's handle",    "h", "h3nerstale")
+	ChkRefused("synonymslist(12345): a number that is no handle", "h", "h3synnohandle")
+	ChkRefused("hypernymslist(h, 1): one argument too many",      "h", "h3hypextra")
+	ChkRefused("aresynonyms(h, 42): a number where a text is wanted", "h", "h3arenum")
+	ChkRefused("aresynonyms(" + Char(34) + "car" + Char(34) + ", auto): a text where a handle is wanted", "h", "h3aretexthandle")
+	ChkRefused("aresynonyms(h): the text missing",                "h", "h3aremissing")
+	ChkRefused("sentiment(h, 1.5): a fraction of a mode",         "h", "h3sentfrac")
+	ChkRefused("sentiment(h, 2147483648): past the largest i32",  "h", "h3sentbig")
+	ChkRefused("sentiment(h, -2147483649): below the smallest i32", "h", "h3sentbelow")
+	ChkRefused("sentiment(h, infinity)",                          "h", "h3sentinf")
+	ChkRefused("sentiment(h, NaN)",                               "h", "h3sentnan")
+	ChkRefused("sentiment(h, " + Char(34) + "0" + Char(34) + "): a text where a number is wanted", "h", "h3senttext")
+	ChkRefused("sentiment(h): the mode missing",                  "h", "h3sentmissing")
+	ChkRefused("sentiment(h, 0, 1): one argument too many",       "h", "h3sentextra")
+	ChkRefused("sentimentexplainedlist(12345): a number that is no handle", "h", "h3explnohandle")
+	ChkAnswer("sentiment(alright, -2147483648): the smallest i32 is a mode, which answers 0", "h", "h3sentmin", "0")
+	ChkAnswer("after a refusal the library answers the next call: aresynonyms(car, auto) = 1", "h", "h3after", "1")
+end
+
+func PartH4Count
+	return 115
+end
+
+func PartH4
+	Scene("H40. the seam: each of the 7 stem and lemma names answers a call", "h", 40)
+	Scene("H41. stemmed: the english stemmer, in place", "h", 41)
+	Scene("H42. stem words, the stem list, and the language", "h", 42)
+	Scene("H43. stem: the null handle, a text with no word, the 256-byte buffer", "h", 43)
+	Scene("H44. lemmatized: english, french and arabic", "h", 44)
+	Scene("H45. the lemma list, the null handle, the 128-byte buffer", "h", 45)
+	Scene("H46. is known word", "h", 46)
+	Scene("H47. the arabic alef repair", "h", 47)
+	Scene("H48. stem and lemma: handles and the input rule", "h", 48)
+end
+
+# ---- helpers -----------------------------------------------------------------------------------------------------------
+
+func H4S(tText)
+	return stzenginestring(tText)
+end
+
+# the text of stemmed(tText) in language tLang
+func H4Stem(tText, tLang)
+	return DataOf(stzenginestringstemmed(H4S(tText), tLang))
+end
+
+# the text of lemmatized(tText) in language tLang
+func H4Lem(tText, tLang)
+	return DataOf(stzenginestringlemmatized(H4S(tText), tLang))
+end
+
+# the UTF-8 text of Arabic codepoints, each in U+0600..U+067F (two bytes: D8 or D9, then 0x80 + the low six bits)
+func H4Ar(vCps)
+	tOut = ""
+	nCount = Len(vCps)
+	for i = 1 to nCount
+		nCp = vCps[i]
+		if nCp < 1600
+			tOut = tOut + Char(216) + Char(nCp - 1536 + 128)
+		else
+			tOut = tOut + Char(217) + Char(nCp - 1600 + 128)
+		end
+	end
+	return tOut
+end
+
+# nN fathas (U+064E, D9 8E): an Arabic diacritic, which word_break keeps inside the word before it (Extend) and the
+# lemma key drops
+func H4Marks(nN)
+	return Copy(Char(217) + Char(142), nN)
+end
+
+# ---- H40: the seam (7) -------------------------------------------------------------------------------------------------
+# Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
+
+func SceneH40
+	tZ = Char(0)
+	try
+		Chk("stzenginestringstemmed answers a string: cats -> cat", DataOf(stzenginestringstemmed(H4S("cats"), "english")), "cat")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringstemmed raised: " + e
+	end
+	try
+		Chk("stzenginestringstemwords answers a string: cat NUL dog", DataOf(stzenginestringstemwords(H4S("cats dogs"), "english")), "cat" + tZ + "dog")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringstemwords raised: " + e
+	end
+	try
+		Chk("stzenginestringstemwordslist answers a list of 2", Len(stzenginestringstemwordslist(H4S("cats dogs"), "english")), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringstemwordslist raised: " + e
+	end
+	try
+		Chk("stzenginestringlemmatized answers a string: mice -> mouse", DataOf(stzenginestringlemmatized(H4S("mice"), "english")), "mouse")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringlemmatized raised: " + e
+	end
+	try
+		Chk("stzenginestringlemmatizewordslist answers a list of 2", Len(stzenginestringlemmatizewordslist(H4S("the mice"), "english")), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringlemmatizewordslist raised: " + e
+	end
+	try
+		Chk("stzenginestringarabicalefrepaired answers a text: abc", stzenginestringarabicalefrepaired("abc"), "abc")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringarabicalefrepaired raised: " + e
+	end
+	try
+		Chk("stzenginestringisknownword answers 1 for mice in english", stzenginestringisknownword("mice", "english"), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestringisknownword raised: " + e
+	end
+end
+
+# ---- H41: stemmed, english (13) ----------------------------------------------------------------------------------------
+# The english stemmer is Snowball's (Porter2, src_c/stem_UTF_8_english.c). Vowels are a e i o u y; R1 is the region
+# after the first non-vowel that follows a vowel, R2 the same taken inside R1. Its first test is the exception table
+# a_10 (andes atlas bias cosmos dying early gently howe idly lying news only singly skies skis sky tying ugly), each
+# whole word answered as the table says; then a word under 3 letters is kept.
+
+func SceneH41
+	tE = Char(195) + Char(169)
+	tEUp = Char(195) + Char(137)
+	Chk("the runners are running -> the runner are run: the Zig file's own test", H4Stem("the runners are running", "english"), "the runner are run")
+	Chk("The Cats, the PONIES! -> the cat, the poni!: each word lowered and stemmed, the bytes between kept", H4Stem("The Cats, the PONIES!", "english"), "the cat, the poni!")
+	Chk("caresses -> caress: step 1a, sses to ss",                       H4Stem("caresses", "english"), "caress")
+	Chk("ponies -> poni: step 1a, ies to i after more than one letter",  H4Stem("ponies", "english"), "poni")
+	Chk("connection -> connect: step 4, ion after t, in R2 (tion)",       H4Stem("connection", "english"), "connect")
+	Chk("happiness -> happi: step 3, ness in R1 (piness)",                H4Stem("happiness", "english"), "happi")
+	Chk("skies -> sky: the exception table",                              H4Stem("skies", "english"), "sky")
+	Chk("dying -> die: the exception table",                              H4Stem("dying", "english"), "die")
+	Chk("news -> news: in the exception table, kept",                     H4Stem("news", "english"), "news")
+	Chk("only -> onli: the exception table",                              H4Stem("only", "english"), "onli")
+	Chk("is -> is: a word under 3 letters is kept",                       H4Stem("is", "english"), "is")
+	Chk("SKIES -> sky: the word is lowered before it is stemmed",         H4Stem("SKIES", "english"), "sky")
+	Chk("CAF E-acute S -> caf e-acute: E-acute lowered by utf8proc; the s goes, a vowel (a) before it but not next to it", H4Stem("CAF" + tEUp + "S", "english"), "caf" + tE)
+end
+
+# ---- H42: stem words, the list, the language (11) ----------------------------------------------------------------------
+# French (src_c/stem_UTF_8_french.c): chevaux -- RV after che, R1 after chev -- ends aux in R1, which becomes al;
+# finalement -- RV after fi -- ends ement in RV, which goes. In english, chevaux ends no suffix of any step.
+
+func SceneH42
+	tZ = Char(0)
+	Chk("stemwords(the runners are running) = the stems joined by NUL bytes", DataOf(stzenginestringstemwords(H4S("the runners are running"), "english")), "the" + tZ + "runner" + tZ + "are" + tZ + "run")
+	vL = stzenginestringstemwordslist(H4S("the runners are running"), "english")
+	Chk("stemwordslist: 4 items",                                         Len(vL), 4)
+	Chk("item 2 = runner",                                                vL[2], "runner")
+	Chk("item 4 = run",                                                   vL[4], "run")
+	Chk("chevaux in french -> cheval",                                    H4Stem("chevaux", "french"), "cheval")
+	Chk("finalement in french -> final",                                  H4Stem("finalement", "french"), "final")
+	Chk("FRENCH: the language name is ASCII case-insensitive",            H4Stem("chevaux", "FRENCH"), "cheval")
+	Chk("chevaux in english -> chevaux",                                  H4Stem("chevaux", "english"), "chevaux")
+	Chk("fr is no language name: english, chevaux kept",                  H4Stem("chevaux", "fr"), "chevaux")
+	Chk("klingon is english: running -> run, the Zig file's own test",    H4Stem("running", "klingon"), "run")
+	Chk("the empty name is english: running -> run",                      H4Stem("running", ""), "run")
+end
+
+# ---- H43: stem, the null handle, no word, the 256-byte buffer (10) -----------------------------------------------------
+
+func SceneH43
+	Chk("stemmed(0) answers an empty string: the null handle is no object", DataOf(stzenginestringstemmed(0, "english")), "")
+	Chk("stemwords(0) answers an empty string",                           DataOf(stzenginestringstemwords(0, "english")), "")
+	Chk("stemwordslist(0) is an empty list",                              Len(stzenginestringstemwordslist(0, "english")), 0)
+	Chk("stemmed(the empty text) answers an empty string: no object",     DataOf(stzenginestringstemmed("", "english")), "")
+	Chk("stemmed(a string of the empty text) is empty",                   H4Stem("", "english"), "")
+	Chk("a text with no word is kept byte for byte",                      H4Stem(" ,.;! ", "english"), " ,.;! ")
+	Chk("its stem list is empty",                                         Len(stzenginestringstemwordslist(H4S(" ,.;! "), "english")), 0)
+	xS = H4S("cats")
+	stzenginestringstemmed(xS, "english")
+	Chk("stemmed answers a new string: the source still reads cats",     DataOf(xS), "cats")
+	Chk("a word of 256 A -> 256 a: lowered in the 256-byte buffer; all vowels, so no region, and no suffix", H4Stem(Copy("A", 256), "english"), Copy("a", 256))
+	Chk("a word of 257 A -> 257 a: lowered at any length (Zig stems it as written, past its 256-byte buffer)", H4Stem(Copy("A", 257), "english"), Copy("a", 257))
+end
+
+# ---- H44: lemmatized (18) ----------------------------------------------------------------------------------------------
+# Arabic words, by codepoint: al-amaan with hamza above 0627 0644 0623 0645 0627 0646; amaan 0623 0645 0627 0646;
+# at-ta'aakul with madda 0627 0644 062A 0622 0643 0644; ta'aakul 062A 0622 0643 0644.
+
+func SceneH44
+	tE = Char(195) + Char(169)
+	tEUp = Char(195) + Char(137)
+	tEc = Char(195) + Char(170)
+	tAmanHamza = H4Ar([1575, 1604, 1571, 1605, 1575, 1606])
+	tTaakul = H4Ar([1575, 1604, 1578, 1570, 1603, 1604])
+	Chk("the mice were running -> the mouse be run: the Zig file's own test (en lines 23246, 2800, 32154)", H4Lem("the mice were running", "english"), "the mouse be run")
+	Chk("better -> well: the last of its rows (en lines 15921 good, 40949 well), the Zig file's own test", H4Lem("better", "english"), "well")
+	Chk("worse -> wrong: the last of its rows (en lines 2413 bad, 18043 ill, 41563 wrong), the Zig file's own test", H4Lem("worse", "english"), "wrong")
+	Chk("Mice -> mouse: the key is lowered (en line 23246)",              H4Lem("Mice", "english"), "mouse")
+	Chk("thats -> that: no row; the s rule lands on the lemma that (en line 37827)", H4Lem("thats", "english"), "that")
+	Chk("breeded -> breed: no row; the ed rule, breede no lemma, breed one (en lines 4188-4190)", H4Lem("breeded", "english"), "breed")
+	Chk("filtrating -> filtrate: no row; the ing rule with e (en line 13923)", H4Lem("filtrating", "english"), "filtrate")
+	Chk("xyzzy -> xyzzy: no row, no rule, kept",                          H4Lem("xyzzy", "english"), "xyzzy")
+	Chk("XYZZY -> XYZZY: an unknown word is kept as written, not lowered", H4Lem("XYZZY", "english"), "XYZZY")
+	Chk("klingon is english: mice -> mouse",                              H4Lem("mice", "klingon"), "mouse")
+	Chk("chevaux in french -> cheval (fr line 33381)",                    H4Lem("chevaux", "french"), "cheval")
+	Chk("FRENCH: the language name is ASCII case-insensitive",            H4Lem("chevaux", "FRENCH"), "cheval")
+	Chk("chevaux in english -> chevaux: no english row, no rule",         H4Lem("chevaux", "english"), "chevaux")
+	Chk("E-acute t e-acute in french -> e-circumflex tre: lowered by utf8proc (fr line 98616)", H4Lem(tEUp + "t" + tE, "french"), tEc + "tre")
+	Chk("e-acute taient -> e-circumflex tre: the last of its rows (fr lines 97903 etayer, 98612 etre)", H4Lem(tE + "taient", "french"), tEc + "tre")
+	Chk("al-amaan in arabic -> amaan (ar line 1657)",                     H4Lem(tAmanHamza, "arabic"), H4Ar([1571, 1605, 1575, 1606]))
+	Chk("at-ta'aakul in arabic -> ta'aakul (ar line 2929)",               H4Lem(tTaakul, "arabic"), H4Ar([1578, 1570, 1603, 1604]))
+	Chk("at-ta'aakul with a fatha after its kaf -> ta'aakul: the diacritic leaves the key", H4Lem(H4Ar([1575, 1604, 1578, 1570, 1603, 1614, 1604]), "arabic"), H4Ar([1578, 1570, 1603, 1604]))
+end
+
+# ---- H45: the lemma list, the null handle, the 128-byte buffer (10) ----------------------------------------------------
+
+func SceneH45
+	vL = stzenginestringlemmatizewordslist(H4S("the mice were running"), "english")
+	Chk("lemmatizewordslist: 4 items",                                    Len(vL), 4)
+	Chk("item 2 = mouse",                                                 vL[2], "mouse")
+	Chk("item 3 = be (en line 2800)",                                     vL[3], "be")
+	Chk("lemmatizewordslist(0) is an empty list",                         Len(stzenginestringlemmatizewordslist(0, "english")), 0)
+	Chk("lemmatized(0) answers an empty string: the null handle is no object", DataOf(stzenginestringlemmatized(0, "english")), "")
+	Chk("lemmatized(the empty text) answers an empty string: no object",  DataOf(stzenginestringlemmatized("", "english")), "")
+	Chk("a text with no word is kept byte for byte",                      H4Lem(" ,.;! ", "english"), " ,.;! ")
+	xS = H4S("mice")
+	stzenginestringlemmatized(xS, "english")
+	Chk("lemmatized answers a new string: the source still reads mice",   DataOf(xS), "mice")
+	Chk("mice and 70 fathas, 144 bytes -> mouse: the dropped marks never fill the 128-byte key", H4Lem("mice" + H4Marks(70), "english"), "mouse")
+	Chk("129 A -> 129 A: a key past 128 bytes, in no list either way, kept as written", H4Lem(Copy("A", 129), "english"), Copy("A", 129))
+end
+
+# ---- H46: is known word (16) -------------------------------------------------------------------------------------------
+
+func SceneH46
+	Chk("mice in english = 1: a form (en line 23246)",                    stzenginestringisknownword("mice", "english"), 1)
+	Chk("mouse in english = 1: a lemma (en line 23246)",                  stzenginestringisknownword("mouse", "english"), 1)
+	Chk("Mice in english = 1: lowered",                                   stzenginestringisknownword("Mice", "english"), 1)
+	Chk("xyzzy in english = 0",                                           stzenginestringisknownword("xyzzy", "english"), 0)
+	Chk("thats in english = 0: a rule's lemma is not the word known",     stzenginestringisknownword("thats", "english"), 0)
+	Chk("the empty word = 0",                                             stzenginestringisknownword("", "english"), 0)
+	Chk("English = -1: the language name is matched exactly",             stzenginestringisknownword("mice", "English"), -1)
+	Chk("german = -1: no list",                                           stzenginestringisknownword("mice", "german"), -1)
+	Chk("the empty name = -1",                                            stzenginestringisknownword("mice", ""), -1)
+	Chk("chevaux in french = 1: a form (fr line 33381)",                  stzenginestringisknownword("chevaux", "french"), 1)
+	Chk("cheval in french = 1: a lemma (fr line 33381)",                  stzenginestringisknownword("cheval", "french"), 1)
+	Chk("chevaux in english = 0",                                         stzenginestringisknownword("chevaux", "english"), 0)
+	Chk("at-taakul with a bare alef in arabic = 0: no row",               stzenginestringisknownword(H4Ar([1575, 1604, 1578, 1575, 1603, 1604]), "arabic"), 0)
+	Chk("at-ta'aakul with madda in arabic = 1: a form (ar line 2929)",    stzenginestringisknownword(H4Ar([1575, 1604, 1578, 1570, 1603, 1604]), "arabic"), 1)
+	Chk("ta'aakul in arabic = 1: a lemma (ar line 2929)",                 stzenginestringisknownword(H4Ar([1578, 1570, 1603, 1604]), "arabic"), 1)
+	Chk("mice and 80 fathas, 164 bytes = 1: the dropped marks never fill the 160-byte key", stzenginestringisknownword("mice" + H4Marks(80), "english"), 1)
+end
+
+# ---- H47: the arabic alef repair (11) ----------------------------------------------------------------------------------
+# The alefs, in the order Zig tries them: bare 0627, hamza above 0623, hamza below 0625, madda 0622. The rows read
+# (lemmatization-ar.txt): at-ta'aakul 0627 0644 062A 0622 0643 0644 is a form (line 2929); none of its other alef
+# spellings is a form or a lemma (bare, hamza above or below at its 4th letter; hamza above, below or madda at its
+# 1st). al-amaan 0627 0644 0623 0645 0627 0646 is a form (line 1657); with its 3rd letter bare it is no row, nor is any
+# other swap of its three alefs. aw 0627 0648 is a form and aw with hamza above 0623 0648 a lemma (line 8337), so aw
+# with madda 0622 0648, no row, has two known spellings. waswa' 0648 0633 0648 0621 has no alef; as-siyaana 0627 0644
+# 0635 064A 0627 0646 0629 is a form (line 5057); the digit three 0663 is no row.
+
+func SceneH47
+	tTaakulHamza = H4Ar([1575, 1604, 1578, 1571, 1603, 1604])
+	tTaakulBare = H4Ar([1575, 1604, 1578, 1575, 1603, 1604])
+	tTaakul = H4Ar([1575, 1604, 1578, 1570, 1603, 1604])
+	tAmanHamza = H4Ar([1575, 1604, 1571, 1605, 1575, 1606])
+	tAmanBare = H4Ar([1575, 1604, 1575, 1605, 1575, 1606])
+	tWaswa = H4Ar([1608, 1587, 1608, 1569])
+	tSiyana = H4Ar([1575, 1604, 1589, 1610, 1575, 1606, 1577])
+	tThree = H4Ar([1635])
+	Chk("three. at-ta'akul (hamza) waswa' as-siyaana -> at-ta'aakul (madda): the Zig file's own test", stzenginestringarabicalefrepaired(tThree + ". " + tTaakulHamza + " " + tWaswa + " " + tSiyana), tThree + ". " + tTaakul + " " + tWaswa + " " + tSiyana)
+	Chk("at-taakul (bare) -> at-ta'aakul (madda): the Zig file's own test", stzenginestringarabicalefrepaired(tTaakulBare), tTaakul)
+	Chk("al-amaan (hamza) is kept: a known word is never touched, the Zig file's own test", stzenginestringarabicalefrepaired(tAmanHamza), tAmanHamza)
+	Chk("at-ta'akul (hamza) alone -> at-ta'aakul (madda)",                stzenginestringarabicalefrepaired(tTaakulHamza), tTaakul)
+	Chk("al-amaan (bare) -> al-amaan (hamza): one of its 9 swaps is known", stzenginestringarabicalefrepaired(tAmanBare), tAmanHamza)
+	Chk("aw (madda) is kept: two of its swaps are known",                 stzenginestringarabicalefrepaired(H4Ar([1570, 1608])), H4Ar([1570, 1608]))
+	Chk("aw (bare) is kept: known as written",                            stzenginestringarabicalefrepaired(H4Ar([1575, 1608])), H4Ar([1575, 1608]))
+	Chk("abc is kept: no alef",                                           stzenginestringarabicalefrepaired("abc"), "abc")
+	Chk("the empty text is kept",                                         stzenginestringarabicalefrepaired(""), "")
+	Chk("the bytes around a word are kept: space at-taakul ! space",      stzenginestringarabicalefrepaired(" " + tTaakulBare + "! "), " " + tTaakul + "! ")
+	Chk("at-taakul with 80 fathas after its kaf, 172 bytes -> the madda, the fathas kept: the dropped marks never fill the 160-byte key", stzenginestringarabicalefrepaired(H4Ar([1575, 1604, 1578, 1575, 1603]) + H4Marks(80) + H4Ar([1604])), H4Ar([1575, 1604, 1578, 1570, 1603]) + H4Marks(80) + H4Ar([1604]))
+end
+
+# ---- H48: handles and the input rule (19) ------------------------------------------------------------------------------
+# The cases are written in h4_refusal.txt (string_refusal_h.haro); each is named here by its word.
+
+func SceneH48
+	ChkRefused("stemmed(h, 42): a number where the language text is wanted", "h", "h4stemlangnum")
+	ChkRefused("stemmed(cats, english): a text where a handle is wanted", "h", "h4stemtexthandle")
+	ChkRefused("stemmed(12345, english): a number that is no handle", "h", "h4stemnohandle")
+	ChkRefused("stemmed on a freed string's handle", "h", "h4stemstale")
+	ChkRefused("stemmed(a find result's handle): a handle to another kind of object", "h", "h4stemforeign")
+	ChkRefused("stemmed(h): the language missing", "h", "h4stemmissing")
+	ChkRefused("stemmed(h, english, 1): one argument too many", "h", "h4stemextra")
+	ChkRefused("stemwords(h, 1.5): a fraction where the language text is wanted", "h", "h4stemwordsfrac")
+	ChkRefused("stemwordslist(h, 42): a number where the language text is wanted", "h", "h4stemlistnum")
+	ChkRefused("stemwordslist(h): the language missing", "h", "h4stemlistmissing")
+	ChkRefused("lemmatized on a freed string's handle", "h", "h4lemmastale")
+	ChkRefused("lemmatizewordslist(12345, english): a number that is no handle", "h", "h4lemmalistnohandle")
+	ChkRefused("lemmatizewordslist(h, english, 1): one argument too many", "h", "h4lemmalistextra")
+	ChkRefused("arabicalefrepaired(42): a number where a text is wanted", "h", "h4alefnum")
+	ChkRefused("arabicalefrepaired(): the text missing", "h", "h4alefmissing")
+	ChkRefused("isknownword(42, english): a number where the word is wanted", "h", "h4knownnum")
+	ChkRefused("isknownword(mice, 7): a number where the language is wanted", "h", "h4knownlangnum")
+	ChkRefused("isknownword(mice, english, 1): one argument too many", "h", "h4knownextra")
+	ChkAnswer("after a refusal the library answers the next call: stemmed(cats) = cat", "h", "h4after", "cat")
+end
+

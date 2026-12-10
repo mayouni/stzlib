@@ -1,0 +1,1324 @@
+# stats_guard_e.haro -- part (e) of the stats guard (STATS-SPLIT-01): neighbours and embeddings, with their GPU paths
+#
+# WHAT THIS IS. The 61 names of part (e) -- k nearest neighbours and k-means over a list or a resident data set
+# (cluster.zig), the kNN classifier (knn.zig), the approximate index (ann.zig), t-SNE and its joint P and transform
+# (tsne.zig), trustworthiness (trustworthiness.zig), UMAP, its transform, its neighbour table and its resident graph
+# (umap.zig), parametric t-SNE and UMAP and the decoder (ptsne.zig, pumap.zig, decoder.zig), and the GPU paths' gates,
+# counters, error slots, variant table, foundry and forced runs (tsne_gpu.zig, umap_gpu.zig, kmeans_gpu.zig) -- called
+# as their Softanza classes call them, and compared with values fixed BEFORE either library ran: read from those files
+# and ring_bridge_stats.zig at stzlib 9f08c4dec (their test blocks among them), and computed by hand. Where a hand value
+# needed a calculator (a square root, 2 - sqrt 2, 1146/9), it was Python's math module, never either library. Loaded
+# by stats_guard.haro, which holds the scaffolding; its children are stats_refusal_e.haro.
+#
+# The contract as the Zig bridge writes it. A list is flat, or rows of one width walked row by row; an empty list,
+# ragged rows, or n * d not the list's length answer 0 (a builder: the null handle 0). knntopk and knntopkon answer
+# [index, distance, ...], nearest first, indices 1-BASED, a tie kept in scan order; annsearch and annsearchexact answer
+# [index, SQUARED distance, ...], 0-BASED; knnmodelclassify answers [code, votes, used, (index 0-based, TRUE distance,
+# code) per neighbour], the vote among the codes below n_labels with the smallest code winning a tie (a code past 255:
+# every code counted directly, the smallest winning); kmeansrun answers [iterations, seeded, inertia, centroids (k x d),
+# assignments 1-based] seeded by the first k DISTINCT points, a strict < keeping a tie with the lower centroid, only the
+# header when fewer than k points are distinct; tsnejointp answers the n x n joint P; tsne [dims, iterations, KL per
+# iteration, embedding] (+ [correlation, n radii, slope, intercept] with density); umap [dims, a, b, embedding] (+ the
+# same block); umapknn the n x k neighbour table 0-based; umaptransform and tsnetransform [placement (m x dims), m
+# radii]; ptsne [dims, epochs, shape length, weight length, KL, shape, weights, embedding]; pumap [dims, a, b, shape
+# length, weight length, shape, weights, embedding]; embeddingdecoder [shape length, weight length, loss length, shape,
+# weights, loss]; ptsnetransform a forward pass of [d, layers, units, activation (0 relu, 1 sigmoid, 2 tanh, 3 linear,
+# 4 softmax), ...] over weights flattened per layer W (units x prev, row by row) then b. The bridge's defaults: 0
+# iterations read 1000 (t-SNE), 0 epochs 200 (UMAP) and 400 (the parametric fits), a spread of 0 or below 1, a learning
+# rate of 0 or below 0.01 (0.02 for the decoder), a negative density weight 0, a negative target weight 0.5.
+#
+# EXACT OR NEAR. Exact where every operation is +, -, *, / or a square root on values the result holds: the neighbours
+# of points whose distances are whole numbers or quarters, the k-means of two clusters, the forest searched past its
+# leaves (with a budget of n every point is a candidate, so the search IS the exact scan), the trustworthiness of
+# embeddings whose penalties are whole numbers (0.375, 1), the placements whose neighbours are symmetric about their
+# centroid, the forward passes of networks given by hand. Within a bound (ChkNear) where a value is irrational or passes
+# through an exponential or a logarithm: 1e-12 to 1e-15 on values near 1. A STOCHASTIC fit (t-SNE, UMAP, the parametric
+# fits) is held to what the Zig source guarantees: its shape, finite numbers, the same seed answering the same list
+# twice, a different seed another, two clusters 28 units apart drawn apart (the Zig tests' own criteria: the mean
+# distance between them more than 3 times (t-SNE) or 2 times (UMAP) the mean within), t-SNE's recentring (each column
+# sums to 0), the a/b curve fit tracking its target within 0.06 (umap.zig's test), a defaulted argument answering what
+# its default answers, the resident graph answering what the plain fit answers, a network's transform answering the
+# embedding it was fitted to.
+#
+# THE GPU. Every scene but e11 runs in this process and opens NO device: no runtime path is ever set here (e0 hands the
+# library the EMPTY path, which names no runtime), every corpus is far under its gate (t-SNE 500 points, UMAP 1000,
+# its k-NN 1024, trustworthiness 1024, k-means 64,000,000 terms of work), and a gate a scene changes is put back at once.
+# The guard's doors past a gate (tsnegpujointp, umapknn on the device, kmeansgpurun, trustworthiness mode 2, the
+# foundry) ask for the device and, with no runtime, are refused and COUNTED as the Zig counts them (scene e9).
+#
+#   e10  the input rule, each case in a child process (stats_refusal_e.haro): 42 refusals and 12 answers, each named in
+#        that file's header. Three answers are the release rule of the input rule, where the Zig bridge differs: a
+#        second clusterdatafree, knnmodelfree or annfree answers 0 -- the first released the handle, which then names
+#        nothing -- where the Zig bridge left the handle live and frees the object a second time; a library that stops
+#        there fails those three cases, which is the finding they are written for.
+#   e11  the device scene: stats_refusal_e.haro run with the word "device", ONE child process that hands the library
+#        the wgpu-native runtime STZ_WGPU_DLL names (where the gpu guard's part A takes it) and works on 4 to 64
+#        points under the GPU lease; its 25 assertion lines are read and counted here. Without STZ_WGPU_DLL the scene
+#        is NOT RUN and its 25 count as not run; with it and no device on the machine, its third assertion FAILS (the
+#        device did not open) and the other 22 do not run -- never a silent pass.
+#
+# THE LAW. This file and stats_refusal_e.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
+# before either library ran under them; run unchanged against both; never edited to pass.
+#
+# RUN as the master says; for scene e11 also STZ_WGPU_DLL=<absolute path of wgpu_native.dll>.
+#
+# ASSERTION COUNT: 430 -- e0 61 (the seam), e1 25, e2 19, e3 23, e4 30, e5 42, e6 13, e7 47, e8 40, e9 51, e10 54
+# (children), e11 25 (the device scene). Counted with
+#   grep -cE "^\s*(Chk|ChkNear|ChkRefused|ChkAnswer)\(" stats_guard_e.haro                  405
+#   grep -cE "^\s*(ChkD|ChkNearD)\(" stats_refusal_e.haro                                    25
+# every one run once (no check line sits in a loop).
+
+func CountE
+	return 430
+end
+
+func PartE
+	SceneE("e0. the seam: the 61 names of part (e) answer a call, with no device", 0)
+	SceneE("e1. the k nearest neighbours, of a list and of a resident data set", 1)
+	SceneE("e2. k-means", 2)
+	SceneE("e3. the kNN classifier", 3)
+	SceneE("e4. the approximate index", 4)
+	SceneE("e5. t-SNE: the joint P, the fit, the transform, the local radii of new rows", 5)
+	SceneE("e6. trustworthiness", 6)
+	SceneE("e7. UMAP: the neighbour table, the fit, the resident graph, the transform", 7)
+	SceneE("e8. the parametric fits and the decoder", 8)
+	SceneE("e9. the GPU paths with no device: gates, counters, the variant table, the doors past the gates", 9)
+	SceneE("e10. the input rule", 10)
+	DeviceSceneE("e11. a device, tiny sizes: the joint P, the k-NN, k-means, the witness, the foundry, two fits", 25)
+end
+
+func SceneE(tTitle, nWhich)
+	nT0 = SceneOpen(tTitle)
+	try
+		if nWhich = 0
+			SceneE0()
+		elseif nWhich = 1
+			SceneE1()
+		elseif nWhich = 2
+			SceneE2()
+		elseif nWhich = 3
+			SceneE3()
+		elseif nWhich = 4
+			SceneE4()
+		elseif nWhich = 5
+			SceneE5()
+		elseif nWhich = 6
+			SceneE6()
+		elseif nWhich = 7
+			SceneE7()
+		elseif nWhich = 8
+			SceneE8()
+		elseif nWhich = 9
+			SceneE9()
+		else
+			SceneE10()
+		end
+	catch e
+		SceneRaised(e)
+	end
+	SceneClose(nT0)
+end
+
+# the device scene: stats_refusal_e.haro run with the word "device" in ONE child process, nCount assertions; its
+# "  ok   " and "  FAIL " lines are counted here, and printed
+func DeviceSceneE(tTitle, nCount)
+	? ""
+	if SysGet("STZ_WGPU_DLL") = ""
+		? "-- Scene " + tTitle + " -- NOT RUN: STZ_WGPU_DLL is not set (" + String(nCount) + " assertions not run)"
+		FFlush(stdout)
+		return
+	end
+	? "-- Scene " + tTitle + " (one child process, under the GPU lease) --"
+	nT0 = Clock()
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "stats_refusal_e.haro"), "device"]).Run()
+	vLines = Str2List(rRun.tOutput)
+	nLines = Len(vLines)
+	nOk = 0
+	nBad = 0
+	for k = 1 to nLines
+		tLine = vLines[k]
+		if Right(tLine, 1) = Char(13)
+			tLine = Left(tLine, Len(tLine) - 1)
+		end
+		if Left(tLine, 7) = "  ok   "
+			nOk = nOk + 1
+		elseif Left(tLine, 7) = "  FAIL "
+			nBad = nBad + 1
+		end
+		? tLine
+	end
+	if nOk + nBad > nCount
+		? "  FAIL the child printed " + String(nOk + nBad) + " assertion lines where the scene has " + String(nCount)
+		nBad = nBad + 1
+	end
+	if nOk + nBad < nCount
+		? "  the child ended with code " + String(rRun.iCode) + " after " + String(nOk + nBad) + " of " + String(nCount) + " assertions: the rest did not run"
+	end
+	$nPass = $nPass + nOk
+	$nFail = $nFail + nBad
+	SceneClose(nT0)
+end
+
+# ---- data -----------------------------------------------------------------------------------------------------------
+
+# four points of the plane: (0,0) (3,4) (1,0) (0,2); from the origin at 0, 5, 1, 2 (cluster.zig's test)
+func P4E
+	return [0, 0, 3, 4, 1, 0, 0, 2]
+end
+
+# four points of a line, 0 1 2 3
+func Line4E
+	return [0, 1, 2, 3]
+end
+
+# four points at distance 1 from the origin: (1,0) (-1,0) (0,1) (0,-1)
+func CrossE
+	return [1, 0, -1, 0, 0, 1, 0, -1]
+end
+
+# the same four, twice as far: a picture of CrossE
+func CrossYE
+	return [2, 0, -2, 0, 0, 2, 0, -2]
+end
+
+# the four unit vectors of R^4: every pair at squared distance 2, so every row of P is uniform whatever the bandwidth
+func SimplexE
+	return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+end
+
+# two clusters of five points in the plane, 28 units apart, each within 1.5
+func TwoE
+	return [0, 0, 0, 1, 1, 0, 1, 1, 0.5, 0.5, 20, 20, 20, 21, 21, 20, 21, 21, 20.5, 20.5]
+end
+
+# the same ten points in three dimensions, the third coordinate telling the clusters apart
+func X3E
+	return [0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0.5, 0.5, 0, 20, 20, 1, 20, 21, 1, 21, 20, 1, 21, 21, 1, 20.5, 20.5, 1]
+end
+
+# two clusters for k-means: (0,0) (0,1) and (10,10) (10,11)
+func Km4E
+	return [0, 0, 0, 1, 10, 10, 10, 11]
+end
+
+# forty points of a line, 0 to 39: past ann.zig's leaf of 32, so its trees split
+func Line40E
+	vL = []
+	for k = 0 to 39
+		Add(vL, k)
+	end
+	return vL
+end
+
+# ---- readers of answers that never stop a scene: a wrong kind of answer fails its assertion and the scene goes on -------
+
+# a list answer as its items joined by commas; anything else as "no list: " and itself
+func ListE(xL)
+	if IsList(xL)
+		return Joined(xL)
+	end
+	return "no list: " + String(xL)
+end
+
+func SizeE(xL)
+	if IsList(xL)
+		return Len(xL)
+	end
+	return -1
+end
+
+func ItemE(xL, nK)
+	if IsList(xL)
+		if nK >= 1 and nK <= Len(xL)
+			return xL[nK]
+		end
+	end
+	return "none"
+end
+
+# items nFrom to nTo, as a list ([] when they are not all there)
+func SubListE(xL, nFrom, nTo)
+	vOut = []
+	if IsList(xL)
+		if nFrom >= 1 and nTo <= Len(xL)
+			for k = nFrom to nTo
+				Add(vOut, xL[k])
+			end
+		end
+	end
+	return vOut
+end
+
+# items nFrom to nTo, joined; "none" when they are not all there
+func SliceE(xL, nFrom, nTo)
+	if IsList(xL)
+		if nFrom >= 1 and nTo <= Len(xL)
+			return Joined(SubListE(xL, nFrom, nTo))
+		end
+	end
+	return "none"
+end
+
+# the items at the positions vAt, joined
+func PickE(xL, vAt)
+	tOut = ""
+	nN = Len(vAt)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(ItemE(xL, vAt[k]))
+	end
+	return tOut
+end
+
+# nCount items from nFrom, every nStep-th, joined
+func EveryE(xL, nFrom, nStep, nCount)
+	vAt = []
+	for k = 0 to nCount - 1
+		Add(vAt, nFrom + k * nStep)
+	end
+	return PickE(xL, vAt)
+end
+
+# the float sum of nCount items from nFrom, every nStep-th; "none" when they are not all numbers there
+func SumE(xL, nFrom, nStep, nCount)
+	if not IsList(xL)
+		return "none"
+	end
+	nS = 0f
+	for k = 0 to nCount - 1
+		xV = ItemE(xL, nFrom + k * nStep)
+		if not IsNumber(xV)
+			return "none"
+		end
+		nS = nS + Float(xV)
+	end
+	return nS
+end
+
+# every item from nFrom to nTo is a finite number
+func FiniteE(xL, nFrom, nTo)
+	if not IsList(xL)
+		return false
+	end
+	if nFrom < 1 or nTo > Len(xL)
+		return false
+	end
+	for k = nFrom to nTo
+		if not IsNumber(xL[k])
+			return false
+		end
+		nV = Float(xL[k])
+		if String(nV - nV) != "0"
+			return false
+		end
+	end
+	return true
+end
+
+# every item from nFrom to nTo is a finite number above nFloor (a float)
+func AboveE(xL, nFrom, nTo, nFloor)
+	if not FiniteE(xL, nFrom, nTo)
+		return false
+	end
+	for k = nFrom to nTo
+		if not (Float(xL[k]) > nFloor)
+			return false
+		end
+	end
+	return true
+end
+
+# every item from nFrom to nTo is a finite number at least nFloor (a float)
+func AtLeastE(xL, nFrom, nTo, nFloor)
+	if not FiniteE(xL, nFrom, nTo)
+		return false
+	end
+	for k = nFrom to nTo
+		if Float(xL[k]) < nFloor
+			return false
+		end
+	end
+	return true
+end
+
+# how many items from nFrom to nTo are written tText
+func CountTextE(xL, nFrom, nTo, tText)
+	nC = 0
+	if IsList(xL)
+		if nFrom >= 1 and nTo <= Len(xL)
+			for k = nFrom to nTo
+				if String(xL[k]) = tText
+					nC = nC + 1
+				end
+			end
+		end
+	end
+	return nC
+end
+
+# a 2-D embedding of two clusters of nPer points each (the first nPer, then the rest), from item nStart: the mean
+# distance between the clusters is more than nFactor (a float) times the mean distance within them -- the criterion of
+# tsne.zig's and umap.zig's tests "well-separated clusters STAY separated"
+func ApartE(xL, nStart, nPer, nFactor)
+	nN = 2 * nPer
+	if not FiniteE(xL, nStart, nStart + 2 * nN - 1)
+		return false
+	end
+	nWithin = 0f
+	nWc = 0
+	nBetween = 0f
+	nBc = 0
+	for i = 1 to nN
+		for j = i + 1 to nN
+			nDx = Float(xL[nStart + 2 * (i - 1)]) - Float(xL[nStart + 2 * (j - 1)])
+			nDy = Float(xL[nStart + 2 * (i - 1) + 1]) - Float(xL[nStart + 2 * (j - 1) + 1])
+			nD = Float(Sqrt(nDx * nDx + nDy * nDy))
+			bSame = (i <= nPer and j <= nPer) or (i > nPer and j > nPer)
+			if bSame
+				nWithin = nWithin + nD
+				nWc = nWc + 1
+			else
+				nBetween = nBetween + nD
+				nBc = nBc + 1
+			end
+		end
+	end
+	return nBetween / Float(nBc) > nFactor * (nWithin / Float(nWc))
+end
+
+# a and b, answered by a fit at min_dist 0.1 and spread 1, are positive and the curve 1/(1 + a x^(2b)) tracks UMAP's
+# target -- 1 until 0.1, then exp(-(x - 0.1)) -- within 0.06 at 200 points of [0, 3]: umap.zig's own test of fitAB
+func CurveFitE(xA, xB)
+	if not IsNumber(xA) or not IsNumber(xB)
+		return false
+	end
+	nA = Float(xA)
+	nB = Float(xB)
+	if not (nA > 0f and nB > 0f)
+		return false
+	end
+	nWorst = 0f
+	for i = 0 to 199
+		nX = Float(3 * i) / 199f
+		nWant = 1f
+		if nX > 0.1f
+			nWant = Float(Exp(0.1f - nX))
+		end
+		nGot = 1f / (1f + nA * Float(Pow(nX, 2f * nB)))
+		nE = nGot - nWant
+		if nE < 0f
+			nE = 0f - nE
+		end
+		if nE > nWorst
+			nWorst = nE
+		end
+	end
+	return nWorst < 0.06f
+end
+
+# ---- scene e0: the seam (61) ----------------------------------------------------------------------------------------------
+# Each name inside its own try. The device state is read FIRST, before anything has asked for the device.
+
+func SceneE0
+	xH = 0
+	xM = 0
+	xX = 0
+	xG = 0
+	try
+		Chk("stzenginetsnegpustate: 0, nothing has asked for the device", stzenginetsnegpustate(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetsnegpustate raised: " + e
+	end
+	try
+		Chk("stzenginestatsgpufirsterror: the empty text, no runtime was ever loaded", stzenginestatsgpufirsterror(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsgpufirsterror raised: " + e
+	end
+	try
+		Chk("stzenginestatsgpulasterror: the empty text", stzenginestatsgpulasterror(), "")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginestatsgpulasterror raised: " + e
+	end
+	try
+		Chk("stzenginetsnegpuminn: the gate, 500 points (tsne_gpu.zig)", stzenginetsnegpuminn(), 500)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetsnegpuminn raised: " + e
+	end
+	try
+		Chk("stzenginetsnegpusetminn(500), the default again: 1", stzenginetsnegpusetminn(500), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetsnegpusetminn raised: " + e
+	end
+	try
+		Chk("stzenginetsnegpucounter(0): no epoch on a device, 0", stzenginetsnegpucounter(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetsnegpucounter raised: " + e
+	end
+	try
+		Chk("stzenginetsnegpucountersreset: 1", stzenginetsnegpucountersreset(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetsnegpucountersreset raised: " + e
+	end
+	try
+		Chk("stzenginetsnegpuruntimepath of the empty text, which names no runtime: 1", stzenginetsnegpuruntimepath(""), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetsnegpuruntimepath raised: " + e
+	end
+	try
+		Chk("stzengineumapgpuminn: the epoch gate, 1000 points (umap_gpu.zig)", stzengineumapgpuminn(), 1000)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapgpuminn raised: " + e
+	end
+	try
+		Chk("stzengineumapgpusetminn(1000), the default again: 1", stzengineumapgpusetminn(1000), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapgpusetminn raised: " + e
+	end
+	try
+		Chk("stzengineumapgpuknnminn: the k-NN gate, 1024 points", stzengineumapgpuknnminn(), 1024)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapgpuknnminn raised: " + e
+	end
+	try
+		Chk("stzengineumapgpusetknnminn(1024), the default again: 1", stzengineumapgpusetknnminn(1024), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapgpusetknnminn raised: " + e
+	end
+	try
+		Chk("stzengineumapgputrustminn: the witness gate, 1024 points", stzengineumapgputrustminn(), 1024)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapgputrustminn raised: " + e
+	end
+	try
+		Chk("stzengineumapgpusettrustminn(1024), the default again: 1", stzengineumapgpusettrustminn(1024), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapgpusettrustminn raised: " + e
+	end
+	try
+		Chk("stzengineumapgpucounter(0): no epoch on a device, 0", stzengineumapgpucounter(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapgpucounter raised: " + e
+	end
+	try
+		Chk("stzengineumapgpucountersreset: 1", stzengineumapgpucountersreset(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapgpucountersreset raised: " + e
+	end
+	try
+		Chk("stzenginekmeansgpuminwork: the work gate, 64000000 terms (kmeans_gpu.zig)", stzenginekmeansgpuminwork(), 64000000)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginekmeansgpuminwork raised: " + e
+	end
+	try
+		Chk("stzenginekmeansgpusetminwork(64000000), the default again: 1", stzenginekmeansgpusetminwork(64000000), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginekmeansgpusetminwork raised: " + e
+	end
+	try
+		Chk("stzenginekmeansgpucounter(0): no iteration on a device, 0", stzenginekmeansgpucounter(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginekmeansgpucounter raised: " + e
+	end
+	try
+		Chk("stzenginekmeansgpucountersreset: 1", stzenginekmeansgpucountersreset(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginekmeansgpucountersreset raised: " + e
+	end
+	try
+		Chk("stzengineumapknnvariantset(4096, 8, 15, tile4): 0, OK", stzengineumapknnvariantset(4096, 8, 15, 2), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapknnvariantset raised: " + e
+	end
+	try
+		Chk("stzengineumapknnvariantget(4096, 8, 15): 2, tile4", stzengineumapknnvariantget(4096, 8, 15), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapknnvariantget raised: " + e
+	end
+	try
+		Chk("stzengineumapknnvariantclear: 1", stzengineumapknnvariantclear(), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapknnvariantclear raised: " + e
+	end
+	try
+		Chk("stzengineumapknnvariantname(1): tile", stzengineumapknnvariantname(1), "tile")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapknnvariantname raised: " + e
+	end
+	try
+		Chk("stzengineumapknnfoundryresult(0): 0, no foundry has run", stzengineumapknnfoundryresult(0), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapknnfoundryresult raised: " + e
+	end
+	try
+		Chk("stzengineumapknnfoundry(64, 4, 4, 3, 0): 1, FALLBACK, no device", stzengineumapknnfoundry(64, 4, 4, 3, 0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapknnfoundry raised: " + e
+	end
+	try
+		Chk("stzengineknntopk of the four points from the origin, k 3: 1 at 0, 3 at 1, 4 at 2", ListE(stzengineknntopk(P4E(), 4, 2, [0, 0], 3)), "1,0,3,1,4,2")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineknntopk raised: " + e
+	end
+	try
+		xH = stzengineclusterdatanew(P4E(), 4, 2)
+		bLive = xH > 0
+		Chk("stzengineclusterdatanew answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineclusterdatanew raised: " + e
+	end
+	try
+		Chk("stzengineknntopkon of the resident four, k 3: as the list form", ListE(stzengineknntopkon(xH, [0, 0], 3)), "1,0,3,1,4,2")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineknntopkon raised: " + e
+	end
+	try
+		Chk("stzengineclusterdatafree: 1", stzengineclusterdatafree(xH), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineclusterdatafree raised: " + e
+	end
+	try
+		Chk("stzenginekmeansrun of two clusters, k 2: 3 iterations, inertia 1, centroids (0, 0.5) (10, 10.5)", ListE(stzenginekmeansrun(Km4E(), 4, 2, 2, 20)), "3,2,1,0,0.5,10,10.5,1,1,2,2")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginekmeansrun raised: " + e
+	end
+	try
+		Chk("stzenginekmeansgpurun of the same, no device: 0", ListE(stzenginekmeansgpurun(Km4E(), 4, 2, 2, 20)), "no list: 0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginekmeansgpurun raised: " + e
+	end
+	try
+		xM = stzengineknnmodelnew(CrossE(), 4, 2, [1, 1, 0, 0], 2, 0, 0, 0)
+		bLive = xM > 0
+		Chk("stzengineknnmodelnew answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineknnmodelnew raised: " + e
+	end
+	try
+		Chk("stzengineknnmodelclassify of the origin, k 4: a 2-2 tie, the smallest code 0 wins", ListE(stzengineknnmodelclassify(xM, [0, 0], 4, 0)), "0,2,4,0,1,1,1,1,1,2,1,0,3,1,0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineknnmodelclassify raised: " + e
+	end
+	try
+		Chk("stzengineknnmodelagreement of an exact model with itself: 1", stzengineknnmodelagreement(xM, [0, 0], 1, 4, 0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineknnmodelagreement raised: " + e
+	end
+	try
+		Chk("stzengineknnmodelfree: 1", stzengineknnmodelfree(xM), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineknnmodelfree raised: " + e
+	end
+	try
+		xX = stzengineannbuild(P4E(), 4, 2, 2, 0, 1)
+		bLive = xX > 0
+		Chk("stzengineannbuild answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineannbuild raised: " + e
+	end
+	try
+		Chk("stzengineanncount: 4", stzengineanncount(xX), 4)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineanncount raised: " + e
+	end
+	try
+		Chk("stzengineanndim: 2", stzengineanndim(xX), 2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineanndim raised: " + e
+	end
+	try
+		Chk("stzengineannsearch of the origin, k 3: 0-based, squared: 0 at 0, 2 at 1, 3 at 4", ListE(stzengineannsearch(xX, [0, 0], 3, 0)), "0,0,2,1,3,4")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineannsearch raised: " + e
+	end
+	try
+		Chk("stzengineannsearchexact of the origin, k 3: the same", ListE(stzengineannsearchexact(xX, [0, 0], 3)), "0,0,2,1,3,4")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineannsearchexact raised: " + e
+	end
+	try
+		Chk("stzengineannrecall of one query: 1, one leaf holds every point", stzengineannrecall(xX, [0, 0], 1, 3, 0), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineannrecall raised: " + e
+	end
+	try
+		Chk("stzengineannfree: 1", stzengineannfree(xX), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineannfree raised: " + e
+	end
+	try
+		ChkNear("stzenginetsnejointp of the simplex: an entry off the diagonal is 1/12", ItemE(stzenginetsnejointp(SimplexE(), 4, 4, 3), 2), 0.08333333333333333, 0.000000000000001)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetsnejointp raised: " + e
+	end
+	try
+		Chk("stzenginetsnegpujointp of the simplex, no device: 0", ListE(stzenginetsnegpujointp(SimplexE(), 4, 4, 3)), "no list: 0")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetsnegpujointp raised: " + e
+	end
+	try
+		Chk("stzenginetsne of the two clusters, 50 iterations: 2 + 50 + 20 numbers", SizeE(stzenginetsne(TwoE(), 10, 2, 3, 2, 50, 1, 0, 0)), 72)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetsne raised: " + e
+	end
+	try
+		Chk("stzenginetsnetransform of the origin into the cross: (0, 0), radius 1", ListE(stzenginetsnetransform(CrossE(), 4, 2, CrossE(), 2, [0, 0], 1, 2, 50, 1, 0, 0, 0)), "0,0,1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginetsnetransform raised: " + e
+	end
+	try
+		Chk("stzenginelocalradiiofnew of (0,0) and (3,0) over the cross, k 1: 1 and 2^2 = 4", ListE(stzenginelocalradiiofnew(CrossE(), 4, 2, [0, 0, 3, 0], 2, 1)), "1,4")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginelocalradiiofnew raised: " + e
+	end
+	try
+		Chk("stzengineembeddingtrustworthiness of 0 1 2 3 drawn 0 2 1 3, k 1: penalty 5, 1 - 5/8 = 0.375", stzengineembeddingtrustworthiness(Line4E(), 4, 1, [0, 2, 1, 3], 1, 1, 1), "0.375")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineembeddingtrustworthiness raised: " + e
+	end
+	try
+		Chk("stzengineumapknn of the line 0..3, k 2: ties to the lower index", ListE(stzengineumapknn(Line4E(), 4, 1, 2, 0)), "1,2,0,2,1,3,2,1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapknn raised: " + e
+	end
+	try
+		Chk("stzengineumap of the line, 2 neighbours, 50 epochs: 3 + 8 numbers", SizeE(stzengineumap(Line4E(), 4, 1, 2, 2, 0.1, 1, 50, 7, [], -1, 0, 0)), 11)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumap raised: " + e
+	end
+	try
+		Chk("stzengineumaptransform of the origin, k 4, 0 epochs: the centroid (0, 0), radius 1", ListE(stzengineumaptransform(CrossE(), 4, 2, CrossYE(), 2, [0, 0], 1, 4, 1.577, 0.895, 0, 1, 0, 0, 0)), "0,0,1")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumaptransform raised: " + e
+	end
+	try
+		bOk = stzengineumapgraphbuilds() >= 1
+		Chk("stzengineumapgraphbuilds: at least the 1 graph the fit above built", bOk, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapgraphbuilds raised: " + e
+	end
+	try
+		xG = stzengineumapgraphbuild(Line4E(), 4, 1, 2, [], -1)
+		bLive = xG > 0
+		Chk("stzengineumapgraphbuild answers a handle above 0", bLive, true)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapgraphbuild raised: " + e
+	end
+	try
+		Chk("stzengineumapgraphinfo of the line's graph: n 4, d 1, k 2, edges 01 02 12 13 23", ListE(stzengineumapgraphinfo(xG)), "4,1,2,5")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapgraphinfo raised: " + e
+	end
+	try
+		Chk("stzengineumaprunongraph, 50 epochs: 3 + 8 numbers", SizeE(stzengineumaprunongraph(xG, 2, 0.1, 1, 50, 7, 0, 0)), 11)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumaprunongraph raised: " + e
+	end
+	try
+		Chk("stzengineumapgraphfree: 1", stzengineumapgraphfree(xG), 1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineumapgraphfree raised: " + e
+	end
+	try
+		Chk("stzengineptsne of the two clusters, hidden [4], 20 epochs: dims 2, 20, shape 6, weights 12 + 10", SliceE(stzengineptsne(TwoE(), 10, 2, [4], 3, 2, 20, 0.01, 5, 0, 0), 1, 4), "2,20,6,22")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineptsne raised: " + e
+	end
+	try
+		Chk("stzengineptsnetransform, one linear layer W [[1,2],[3,4]], b [10,20]: (13, 27), (12, 26)", ListE(stzengineptsnetransform([2, 1, 2, 3], [1, 2, 3, 4, 10, 20], [1, 1, 2, 0], 2, 2)), "13,27,12,26")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineptsnetransform raised: " + e
+	end
+	try
+		Chk("stzenginepumap of the two clusters, hidden [4]: dims 2, shape 6, weights 22", PickE(stzenginepumap(TwoE(), 10, 2, [4], 3, 2, 0.1, 1, 20, 0.01, 5, [], -1, 0, 0), [1, 4, 5]), "2,6,22")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginepumap raised: " + e
+	end
+	try
+		Chk("stzengineembeddingdecoder, 2 -> [3] -> 2, 20 epochs: shape 6, weights 9 + 8, loss 20", SliceE(stzengineembeddingdecoder(TwoE(), TwoE(), 10, 2, 2, [3], 0.02, 20, 3), 1, 3), "6,17,20")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzengineembeddingdecoder raised: " + e
+	end
+end
+
+# ---- scene e1: the k nearest neighbours (25) -------------------------------------------------------------------------------
+# cluster.zig's tests: from the origin the four points sit at 0, 5, 1, 2 (a 3-4-5 triangle); three points at distance
+# 1 keep their scan order; k past n fills n. By hand: from (10, 10) at sqrt 200, sqrt 85, sqrt 181, sqrt 164 -- the
+# order 2, 4, 3, 1; nine dimensions (eight lanes and one more): the ones at 3, (2, 0, ...) at 2, the zeros at 0.
+
+func SceneE1
+	Chk("knntopk, k 4: 1 at 0, 3 at 1, 4 at 2, 2 at 5",              ListE(stzengineknntopk(P4E(), 4, 2, [0, 0], 4)), "1,0,3,1,4,2,2,5")
+	Chk("  the same points as rows: the same answer",                 ListE(stzengineknntopk([[0, 0], [3, 4], [1, 0], [0, 2]], 4, 2, [0, 0], 3)), "1,0,3,1,4,2")
+	Chk("  from (10, 10): the order 2, 4, 3, 1",                      EveryE(stzengineknntopk(P4E(), 4, 2, [10, 10], 4), 1, 2, 4), "2,4,3,1")
+	ChkNear("  the nearest of them at sqrt 85",                       ItemE(stzengineknntopk(P4E(), 4, 2, [10, 10], 1), 2), 9.219544457292887, 0.000000000001)
+	Chk("three points at distance 1: kept in scan order, 1 2 3",      ListE(stzengineknntopk([1, 0, 0, 1, -1, 0], 3, 2, [0, 0], 3)), "1,1,2,1,3,1")
+	Chk("one point, k 5: one pair",                                   SizeE(stzengineknntopk([1, 2], 1, 2, [0, 0], 5)), 2)
+	ChkNear("  at sqrt 5",                                            ItemE(stzengineknntopk([1, 2], 1, 2, [0, 0], 5), 2), 2.23606797749979, 0.000000000000001)
+	Chk("nine dimensions: the zeros at 0, (2, 0, ...) at 2, the ones at 3", ListE(stzengineknntopk([1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 3, 9, [0, 0, 0, 0, 0, 0, 0, 0, 0], 3)), "3,0,2,2,1,3")
+	Chk("an empty list of points: 0",                                 ListE(stzengineknntopk([], 4, 2, [0, 0], 3)), "no list: 0")
+	Chk("n * d not the list's length: 0",                             ListE(stzengineknntopk(P4E(), 3, 2, [0, 0], 3)), "no list: 0")
+	Chk("a query of width 3 over width 2: 0",                         ListE(stzengineknntopk(P4E(), 4, 2, [0, 0, 0], 3)), "no list: 0")
+	Chk("k 0: 0",                                                     ListE(stzengineknntopk(P4E(), 4, 2, [0, 0], 0)), "no list: 0")
+	Chk("ragged rows: 0",                                             ListE(stzengineknntopk([[0, 0], [3]], 2, 2, [0, 0], 1)), "no list: 0")
+	xH = stzengineclusterdatanew(P4E(), 4, 2)
+	Chk("a resident data set, k 4: as the list form",                 ListE(stzengineknntopkon(xH, [0, 0], 4)), "1,0,3,1,4,2,2,5")
+	Chk("  from (10, 10): 2, 4, 3, 1",                                EveryE(stzengineknntopkon(xH, [10, 10], 4), 1, 2, 4), "2,4,3,1")
+	Chk("  k 9 past n: four pairs",                                   SizeE(stzengineknntopkon(xH, [0, 0], 9)), 8)
+	Chk("  a query of width 1: 0",                                    ListE(stzengineknntopkon(xH, [0], 1)), "no list: 0")
+	Chk("  k 0: 0",                                                   ListE(stzengineknntopkon(xH, [0, 0], 0)), "no list: 0")
+	Chk("  freed: 1",                                                 stzengineclusterdatafree(xH), 1)
+	xH = stzengineclusterdatanew([[0, 0], [3, 4], [1, 0], [0, 2]], 4, 2)
+	Chk("a resident data set made from rows: the same answer",        ListE(stzengineknntopkon(xH, [0, 0], 3)), "1,0,3,1,4,2")
+	stzengineclusterdatafree(xH)
+	Chk("knntopkon of the null handle 0: 0",                          ListE(stzengineknntopkon(0, [0, 0], 1)), "no list: 0")
+	Chk("clusterdatanew where n * d is not the length: the null handle 0", stzengineclusterdatanew(P4E(), 3, 2), 0)
+	Chk("clusterdatanew of d 0: the null handle 0",                   stzengineclusterdatanew(P4E(), 4, 0), 0)
+	Chk("clusterdatanew of an empty list: the null handle 0",         stzengineclusterdatanew([], 1, 1), 0)
+	Chk("clusterdatafree of the null handle 0: 0",                    stzengineclusterdatafree(0), 0)
+end
+
+# ---- scene e2: k-means (19) --------------------------------------------------------------------------------------------------
+# By hand, Lloyd's from the first k distinct points. (0,0) (0,1) | (10,10) (10,11): pass 1 sends the three last to
+# (0,1), whose mean is (20/3, 22/3); pass 2 sends (0,1) back to (0,0), the means (0, 0.5) and (10, 10.5); pass 3
+# changes nothing: 3 iterations, inertia 4 * 0.25 = 1; after one pass the inertia is (761 + 164 + 221)/9 = 1146/9.
+# 0, 2, 1 with k 2: 1 is at distance 1 from both seeds and stays with the lower; 0 0.5 10 10.5 20 20.5 with k 3 seeds
+# 0, 0.5, 10 and settles with 10..20.5 in one cluster (mean 15.25, inertia 2 (5.25^2 + 4.75^2) = 100.25).
+
+func SceneE2
+	Chk("two clusters, k 2: 3 iterations, 2 seeded, inertia 1, (0, 0.5) (10, 10.5), 1 1 2 2", ListE(stzenginekmeansrun(Km4E(), 4, 2, 2, 20)), "3,2,1,0,0.5,10,10.5,1,1,2,2")
+	Chk("  given as rows: the same",                                  ListE(stzenginekmeansrun([[0, 0], [0, 1], [10, 10], [10, 11]], 4, 2, 2, 20)), "3,2,1,0,0.5,10,10.5,1,1,2,2")
+	Chk("  at most 0 iterations: the seeds, no assignment, inertia 0", ListE(stzenginekmeansrun(Km4E(), 4, 2, 2, 0)), "0,2,0,0,0,0,1,0,0,0,0")
+	xR = stzenginekmeansrun(Km4E(), 4, 2, 2, 1)
+	Chk("  at most 1 iteration: 1, 2 seeded",                         SliceE(xR, 1, 2), "1,2")
+	ChkNear("    inertia 1146/9",                                     ItemE(xR, 3), 127.33333333333333, 0.000000001)
+	Chk("    the first centroid (0, 0), assignments 1 2 2 2",         PickE(xR, [4, 5, 8, 9, 10, 11]), "0,0,1,2,2,2")
+	ChkNear("    the second centroid (20/3, 22/3): x",                ItemE(xR, 6), 6.666666666666667, 0.000000000001)
+	ChkNear("    y",                                                  ItemE(xR, 7), 7.333333333333333, 0.000000000001)
+	Chk("an equidistant point stays with the lower centroid: 0 2 1, k 2", ListE(stzenginekmeansrun([0, 2, 1], 3, 1, 2, 10)), "2,2,0.5,0.5,2,1,2,1")
+	Chk("a duplicate point is no seed: (1,1) (1,1) (5,5), k 2",       ListE(stzenginekmeansrun([1, 1, 1, 1, 5, 5], 3, 2, 2, 10)), "2,2,0,1,1,5,5,1,1,2")
+	Chk("seeds are the first k distinct points, not the best: 0 0.5 10 10.5 20 20.5, k 3", ListE(stzenginekmeansrun([0, 0.5, 10, 10.5, 20, 20.5], 6, 1, 3, 10)), "2,3,100.25,0,0.5,15.25,1,2,3,3,3,3")
+	Chk("three copies of one point, k 3: only the header, 1 seeded",  ListE(stzenginekmeansrun([1, 1, 1, 1, 1, 1], 3, 2, 3, 10)), "0,1,0")
+	Chk("k 3 past n 2: only the header, nothing seeded",              ListE(stzenginekmeansrun([0, 0, 1, 1], 2, 2, 3, 10)), "0,0,0")
+	vL = []
+	for i = 0 to 99
+		Add(vL, (i * 37) % 100)
+		Add(vL, (i * 11) % 100)
+	end
+	xR = stzenginekmeansrun(vL, 100, 2, 4, 50)
+	Chk("100 points, k 4 (cluster.zig's test): two runs agree to the bit", ListE(stzenginekmeansrun(vL, 100, 2, 4, 50)), ListE(xR))
+	Chk("  3 + 8 + 100 numbers",                                      SizeE(xR), 111)
+	Chk("  every assignment is a cluster 1 to 4",                     CountTextE(xR, 12, 111, "1") + CountTextE(xR, 12, 111, "2") + CountTextE(xR, 12, 111, "3") + CountTextE(xR, 12, 111, "4"), 100)
+	Chk("an empty list: 0",                                           ListE(stzenginekmeansrun([], 4, 2, 2, 20)), "no list: 0")
+	Chk("n * d not the list's length: 0",                             ListE(stzenginekmeansrun(Km4E(), 3, 2, 2, 20)), "no list: 0")
+	Chk("k 0: 0",                                                     ListE(stzenginekmeansrun(Km4E(), 4, 2, 0, 20)), "no list: 0")
+end
+
+# ---- scene e3: the kNN classifier (23) ---------------------------------------------------------------------------------------
+# knn.zig's test "the tie rule is fixed": the cross labelled 1 1 0 0 asked about the origin with k 4 is a 2-2 tie, and
+# the smallest code wins. By hand: k 3 takes points 0 1 2 (scan order), codes 1 1 0; from (2, 0) the nearest is (1,0)
+# at 1, then (0,1) and (0,-1) at sqrt 5. A model of 4 points is one leaf of its forest, so the approximate path answers
+# the exact one (squared distances made true by a square root that is exact here).
+
+func SceneE3
+	xM = stzengineknnmodelnew(CrossE(), 4, 2, [1, 1, 0, 0], 2, 0, 0, 0)
+	Chk("the cross labelled 1 1 0 0, origin, k 4: code 0, 2 votes, 4 used, (index, distance, code) x 4", ListE(stzengineknnmodelclassify(xM, [0, 0], 4, 0)), "0,2,4,0,1,1,1,1,1,2,1,0,3,1,0")
+	Chk("  k 3: points 0 1 2, codes 1 1 0: code 1, 2 votes",          ListE(stzengineknnmodelclassify(xM, [0, 0], 3, 0)), "1,2,3,0,1,1,1,1,1,2,1,0")
+	Chk("  k 10 past n: 4 used",                                      ListE(stzengineknnmodelclassify(xM, [0, 0], 10, 0)), "0,2,4,0,1,1,1,1,1,2,1,0,3,1,0")
+	Chk("  from (2, 0), k 1: (1,0) at 1, code 1",                     ListE(stzengineknnmodelclassify(xM, [2, 0], 1, 0)), "1,1,1,0,1,1")
+	xR = stzengineknnmodelclassify(xM, [2, 0], 3, 0)
+	Chk("  from (2, 0), k 3: code 0 by 2 of 3",                       SliceE(xR, 1, 3), "0,2,3")
+	Chk("    the neighbours 0 2 3, codes 1 0 0",                      PickE(xR, [4, 7, 10, 6, 9, 12]), "0,2,3,1,0,0")
+	ChkNear("    the second at sqrt 5, the true distance",            ItemE(xR, 8), 2.23606797749979, 0.000000000000001)
+	Chk("  agreement over two queries, exact against exact: 1",       stzengineknnmodelagreement(xM, [0, 0, 2, 0], 2, 3, 0), 1)
+	Chk("  agreement with k 0: -1",                                   stzengineknnmodelagreement(xM, [0, 0], 1, 0, 0), -1)
+	Chk("  agreement where nq * d is not the length: -1",             stzengineknnmodelagreement(xM, [0, 0, 1], 2, 3, 0), -1)
+	Chk("  agreement of an empty list: 0",                            stzengineknnmodelagreement(xM, [], 1, 3, 0), 0)
+	Chk("  classify with k 0: 0",                                     ListE(stzengineknnmodelclassify(xM, [0, 0], 0, 0)), "no list: 0")
+	Chk("  classify with a query of width 3: 0",                      ListE(stzengineknnmodelclassify(xM, [0, 0, 0], 1, 0)), "no list: 0")
+	Chk("  freed: 1",                                                 stzengineknnmodelfree(xM), 1)
+	xM = stzengineknnmodelnew(CrossE(), 4, 2, [1, 1, 0, 0], 2, 1, 2, 9)
+	Chk("approximate, 2 trees: the origin, k 4, as the exact model",  ListE(stzengineknnmodelclassify(xM, [0, 0], 4, 0)), "0,2,4,0,1,1,1,1,1,2,1,0,3,1,0")
+	Chk("  agreement with the exact scan: 1",                         stzengineknnmodelagreement(xM, [0, 0, 2, 0], 2, 3, 0), 1)
+	stzengineknnmodelfree(xM)
+	xM = stzengineknnmodelnew(CrossE(), 4, 2, [1, 1, 0, 0], 1, 0, 0, 0)
+	Chk("one label in the alphabet, k 2: codes 1 1 are not voted, code 0 with 0 votes", ListE(stzengineknnmodelclassify(xM, [0, 0], 2, 0)), "0,0,2,0,1,1,1,1,1")
+	stzengineknnmodelfree(xM)
+	xM = stzengineknnmodelnew(CrossE(), 4, 2, [300, 300, 7, 7], 2, 0, 0, 0)
+	Chk("codes past 255, k 4: counted directly, the smallest of a 2-2 tie, 7, wins", ListE(stzengineknnmodelclassify(xM, [0, 0], 4, 0)), "7,2,4,0,1,300,1,1,300,2,1,7,3,1,7")
+	stzengineknnmodelfree(xM)
+	Chk("three codes for four points: the null handle 0",             stzengineknnmodelnew(CrossE(), 4, 2, [1, 1, 0], 2, 0, 0, 0), 0)
+	Chk("an empty alphabet: the null handle 0",                       stzengineknnmodelnew(CrossE(), 4, 2, [1, 1, 0, 0], 0, 0, 0, 0), 0)
+	Chk("n * d not the length: the null handle 0",                    stzengineknnmodelnew(CrossE(), 3, 2, [1, 1, 0], 2, 0, 0, 0), 0)
+	Chk("knnmodelclassify of the null handle 0: 0",                   ListE(stzengineknnmodelclassify(0, [0, 0], 1, 0)), "no list: 0")
+	Chk("knnmodelfree of the null handle 0: 0",                       stzengineknnmodelfree(0), 0)
+end
+
+# ---- scene e4: the approximate index (30) -----------------------------------------------------------------------------------
+# ann.zig: a leaf holds up to 32 points, so an index of 4 is one leaf per tree and every search sees every point;
+# distances are SQUARED, indices 0-based. By hand: from the origin 0, 25, 1, 4. A cosine index normalises: (1,0)
+# (0,1) (1,1)/sqrt 2, and the query (2,0) becomes (1,0): squared distances 0, 2, 2 - sqrt 2. Forty points on a line
+# split into trees, and with a budget of 40 the search collects every point before it ranks them: the exact answer
+# from 10.25, values 10 11 9 at 0.25^2 0.75^2 1.25^2.
+
+func SceneE4
+	xX = stzengineannbuild(P4E(), 4, 2, 2, 0, 1)
+	Chk("four points, 2 trees: count 4",                              stzengineanncount(xX), 4)
+	Chk("  dimension 2",                                              stzengineanndim(xX), 2)
+	Chk("  exact from the origin, k 10 past n: every point, squared", ListE(stzengineannsearchexact(xX, [0, 0], 10)), "0,0,2,1,3,4,1,25")
+	Chk("  search, budget 0 (the default): the same",                 ListE(stzengineannsearch(xX, [0, 0], 10, 0)), "0,0,2,1,3,4,1,25")
+	Chk("  search, budget 1: one leaf is every point, the same",      ListE(stzengineannsearch(xX, [0, 0], 10, 1)), "0,0,2,1,3,4,1,25")
+	Chk("  exact from (3, 4), k 1: itself at 0",                      ListE(stzengineannsearchexact(xX, [3, 4], 1)), "1,0")
+	Chk("  a query of width 3: 0",                                    ListE(stzengineannsearch(xX, [0, 0, 0], 1, 0)), "no list: 0")
+	Chk("  exact, k 0: 0",                                            ListE(stzengineannsearchexact(xX, [0, 0], 0)), "no list: 0")
+	Chk("  recall over two queries: 1",                               stzengineannrecall(xX, [0, 0, 3, 4], 2, 2, 0), 1)
+	Chk("  recall of the first query of a longer list: 1",            stzengineannrecall(xX, [0, 0, 3, 4], 1, 2, 0), 1)
+	Chk("  recall where nq * d passes the list: 0",                   stzengineannrecall(xX, [0, 0, 3, 4], 3, 2, 0), 0)
+	Chk("  recall of nq 0: 0",                                        stzengineannrecall(xX, [0, 0], 0, 2, 0), 0)
+	Chk("  recall with k 0: 0",                                       stzengineannrecall(xX, [0, 0], 1, 0, 0), 0)
+	Chk("  recall of an empty list: -1",                              stzengineannrecall(xX, [], 1, 2, 0), -1)
+	Chk("  freed: 1",                                                 stzengineannfree(xX), 1)
+	xX = stzengineannbuild(P4E(), 4, 2, 0, 0, 1)
+	Chk("0 trees asked: one tree, and the same answer",               ListE(stzengineannsearch(xX, [0, 0], 3, 0)), "0,0,2,1,3,4")
+	stzengineannfree(xX)
+	xX = stzengineannbuild([1, 0, 0, 2, 3, 3], 3, 2, 1, 1, 0)
+	xR = stzengineannsearchexact(xX, [2, 0], 3)
+	Chk("a cosine index of (1,0) (0,2) (3,3), from (2,0): the order 0, 2, 1", EveryE(xR, 1, 2, 3), "0,2,1")
+	Chk("  at 0 and at 2",                                            PickE(xR, [2, 6]), "0,2")
+	ChkNear("  the diagonal at 2 - sqrt 2",                           ItemE(xR, 4), 0.5857864376269049, 0.000000000001)
+	stzengineannfree(xX)
+	xX = stzengineannbuild(Line40E(), 40, 1, 3, 0, 11)
+	Chk("forty points of a line, 3 trees: count 40",                  stzengineanncount(xX), 40)
+	Chk("  exact from 10.25, k 3: 10, 11, 9 at 0.0625, 0.5625, 1.5625", ListE(stzengineannsearchexact(xX, [10.25], 3)), "10,0.0625,11,0.5625,9,1.5625")
+	Chk("  search with a budget of 40: the exact answer",             ListE(stzengineannsearch(xX, [10.25], 3, 40)), "10,0.0625,11,0.5625,9,1.5625")
+	Chk("  search at the end, from 39.75, budget 40: 39 at 0.75^2, 38 at 1.75^2", ListE(stzengineannsearch(xX, [39.75], 2, 40)), "39,0.5625,38,3.0625")
+	Chk("  recall of 10.25 and 30.75, budget 40: 1",                  stzengineannrecall(xX, [10.25, 30.75], 2, 3, 40), 1)
+	stzengineannfree(xX)
+	Chk("annbuild where n * d is not the length: the null handle 0",  stzengineannbuild(P4E(), 3, 2, 2, 0, 1), 0)
+	Chk("annbuild of an empty list: the null handle 0",               stzengineannbuild([], 1, 1, 2, 0, 1), 0)
+	Chk("anncount of the null handle 0: 0",                           stzengineanncount(0), 0)
+	Chk("anndim of the null handle 0: 0",                             stzengineanndim(0), 0)
+	Chk("annsearch of the null handle 0: 0",                          ListE(stzengineannsearch(0, [0, 0], 1, 0)), "no list: 0")
+	Chk("annrecall of the null handle 0: -1",                         stzengineannrecall(0, [0, 0], 1, 1, 0), -1)
+end
+
+# ---- scene e5: t-SNE (42) ------------------------------------------------------------------------------------------------------
+# tsne.zig: every pair of the simplex is at squared distance 2, so each row of the conditional P is uniform (1/3)
+# whatever the bandwidth search finds, and the joint P is (1/3 + 1/3)/(2 * 4) = 1/12 off the diagonal, to the last bit
+# or two (v / (v + v + v) is not always the double nearest 1/3) -- for any perplexity, 0 and infinity included
+# (tsnejointp has no range check). A fit is stochastic; held to its shape, its
+# recentring, a final KL of at least 0 (KL(P || Q) of two distributions, after the exaggeration), the clusters drawn
+# apart, and its seed. tsnetransform, by hand: the origin is at distance 1 from all four points of the cross, so its
+# row is uniform, its radius sum(p d^2)/sum(p) = 1 exactly, its start the centroid (0, 0), and the gradient there
+# cancels term by term: it stays at (0, 0). With the density line (slope 0, intercept log 5) its radius in the picture
+# must be exp(log 5) = 5 = |y - c|^2 + S, S = 1: |y - c| = 2, pushed along the first axis.
+
+func SceneE5
+	xP = stzenginetsnejointp(SimplexE(), 4, 4, 3)
+	Chk("the simplex's joint P, perplexity 3: 16 entries",            SizeE(xP), 16)
+	Chk("  the diagonal is 0",                                        PickE(xP, [1, 6, 11, 16]), "0,0,0,0")
+	ChkNear("  off the diagonal 1/12",                                ItemE(xP, 2), 0.08333333333333333, 0.000000000000001)
+	Chk("  all twelve off the diagonal the same number",              CountTextE(xP, 1, 16, String(ItemE(xP, 2))), 12)
+	ChkNear("  the entries sum to 1",                                 SumE(xP, 1, 1, 16), 1, 0.000000000001)
+	ChkNear("  perplexity 0 (the search ends on its uniform fallback): 1/12", ItemE(stzenginetsnejointp(SimplexE(), 4, 4, 0), 2), 0.08333333333333333, 0.000000000000001)
+	ChkNear("  perplexity infinity (the bandwidth halved 50 times): 1/12", ItemE(stzenginetsnejointp(SimplexE(), 4, 4, Pow(10, 400)), 7), 0.08333333333333333, 0.000000000000001)
+	Chk("  given as rows: the same matrix",                           ListE(stzenginetsnejointp([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], 4, 4, 3)), ListE(xP))
+	xP = stzenginetsnejointp([0, 1, 2, 10], 4, 1, 2)
+	Chk("the line 0 1 2 10, perplexity 2: the diagonal is 0",         PickE(xP, [1, 6, 11, 16]), "0,0,0,0")
+	Chk("  symmetric: P(i,j) = P(j,i), to the bit",                   PickE(xP, [2, 3, 4, 7, 8, 12]), PickE(xP, [5, 9, 13, 10, 14, 15]))
+	Chk("  no entry below 0",                                         AtLeastE(xP, 1, 16, 0f), true)
+	ChkNear("  the entries sum to 1",                                 SumE(xP, 1, 1, 16), 1, 0.000000000001)
+	Chk("tsnejointp of 3 points: 0 (it needs 4)",                     ListE(stzenginetsnejointp([0, 1, 2], 3, 1, 2)), "no list: 0")
+	Chk("tsnejointp of d 0: 0",                                       ListE(stzenginetsnejointp(SimplexE(), 4, 0, 3)), "no list: 0")
+	Chk("tsnejointp where n * d is not the length: 0",                ListE(stzenginetsnejointp(SimplexE(), 5, 4, 3)), "no list: 0")
+	xR = stzenginetsne(TwoE(), 10, 2, 3, 2, 500, 1, 0, 0)
+	Chk("a fit of the two clusters, perplexity 3, 500 iterations: 2 + 500 + 20 numbers", SizeE(xR), 522)
+	Chk("  dims 2, 500 iterations",                                   SliceE(xR, 1, 2), "2,500")
+	Chk("  every KL and every coordinate is finite",                  FiniteE(xR, 3, 522), true)
+	Chk("  the last KL is at least 0",                                AtLeastE(xR, 502, 502, 0f), true)
+	ChkNear("  recentred: the first coordinates sum to 0",            SumE(xR, 503, 2, 10), 0, 0.000000001)
+	ChkNear("  the second coordinates sum to 0",                      SumE(xR, 504, 2, 10), 0, 0.000000001)
+	Chk("  the clusters are drawn apart: between more than 3 x within", ApartE(xR, 503, 5, 3f), true)
+	Chk("  the same seed: the same fit, to the bit",                  ListE(stzenginetsne(TwoE(), 10, 2, 3, 2, 500, 1, 0, 0)), ListE(xR))
+	bOther = ListE(stzenginetsne(TwoE(), 10, 2, 3, 2, 500, 2, 0, 0)) != ListE(xR)
+	Chk("  another seed: another fit",                                bOther, true)
+	xR = stzenginetsne(TwoE(), 10, 2, 3, 3, 30, 1, 0, 0)
+	Chk("three dimensions, 30 iterations: 2 + 30 + 30 numbers, dims 3", SizeE(xR), 62)
+	Chk("  dims 3, 30",                                               SliceE(xR, 1, 2), "3,30")
+	Chk("0 iterations read 1000: the fit of 1000",                    ListE(stzenginetsne(TwoE(), 10, 2, 3, 2, 0, 1, 0, 0)), ListE(stzenginetsne(TwoE(), 10, 2, 3, 2, 1000, 1, 0, 0)))
+	xR = stzenginetsne(TwoE(), 10, 2, 3, 2, 100, 1, 0.5, 0.3)
+	Chk("den-SNE, lambda 0.5: 2 + 100 + 20 + correlation, 10 radii, slope, intercept", SizeE(xR), 135)
+	Chk("  the ten radii are above 0",                                AboveE(xR, 124, 133, 0f), true)
+	Chk("  lambda 0 is plain t-SNE, whatever the fraction",           ListE(stzenginetsne(TwoE(), 10, 2, 3, 2, 100, 1, 0, 0.3)), ListE(stzenginetsne(TwoE(), 10, 2, 3, 2, 100, 1, 0, 0)))
+	Chk("  a negative lambda reads 0",                                ListE(stzenginetsne(TwoE(), 10, 2, 3, 2, 100, 1, -1, 0.3)), ListE(stzenginetsne(TwoE(), 10, 2, 3, 2, 100, 1, 0, 0)))
+	Chk("perplexity 10 over 10 points (above n - 1): 0",              ListE(stzenginetsne(TwoE(), 10, 2, 10, 2, 10, 1, 0, 0)), "no list: 0")
+	Chk("perplexity 0.5 (below 1): 0",                                ListE(stzenginetsne(TwoE(), 10, 2, 0.5, 2, 10, 1, 0, 0)), "no list: 0")
+	Chk("two points: 0",                                              ListE(stzenginetsne([0, 0, 1, 1], 2, 2, 1, 2, 10, 1, 0, 0)), "no list: 0")
+	Chk("dims 0: 0",                                                  ListE(stzenginetsne(TwoE(), 10, 2, 3, 0, 10, 1, 0, 0)), "no list: 0")
+	Chk("tsnetransform of the origin, 0 iterations: the centroid (0, 0), radius 1", ListE(stzenginetsnetransform(CrossE(), 4, 2, CrossE(), 2, [0, 0], 1, 2, 0, 1, 0, 0, 0)), "0,0,1")
+	xR = stzenginetsnetransform(CrossE(), 4, 2, CrossE(), 2, [0, 0], 1, 2, 50, 1, 0, 1.6094379124341003, 1)
+	ChkNear("  with the density line exp(log 5): pushed to (2, 0): x", ItemE(xR, 1), 2, 0.000000000001)
+	Chk("    y 0, radius 1",                                          PickE(xR, [2, 3]), "0,1")
+	Chk("tsnetransform with perplexity 5 over 4 training points: 0",  ListE(stzenginetsnetransform(CrossE(), 4, 2, CrossE(), 2, [0, 0], 1, 5, 10, 1, 0, 0, 0)), "no list: 0")
+	Chk("localradiiofnew of the origin, k 4: every distance 1, radius 1", ListE(stzenginelocalradiiofnew(CrossE(), 4, 2, [0, 0], 1, 4)), "1")
+	ChkNear("localradiiofnew of (3, 0), k 2: 4 and a weight of e^-18.6 on 10", ItemE(stzenginelocalradiiofnew(CrossE(), 4, 2, [3, 0], 1, 2), 1), 4.000000050329065, 0.000000001)
+	Chk("localradiiofnew with k 5 past n: 0",                         ListE(stzenginelocalradiiofnew(CrossE(), 4, 2, [0, 0], 1, 5)), "no list: 0")
+end
+
+# ---- scene e6: trustworthiness (13) --------------------------------------------------------------------------------------------
+# trustworthiness.zig's tests (0.4: one point folded back; exactly 1: an embedding that keeps every neighbour) and by
+# hand: 0 1 2 3 drawn 0 2 1 3 with k 1 -- the embedding invents 2 for 0 (rank 2), 2 for 1 (rank 2, a tie at 1 going to
+# the lower index), 0 for 2 (rank 3), 1 for 3 (rank 2): penalty 1 + 1 + 2 + 1 = 5, T = 1 - 2/(4 (8 - 3 - 1)) 5 = 0.375.
+
+func SceneE6
+	ChkNear("0 1 2 3 10 drawn 0 1 2 3 0.5, k 1: T = 1 - 9/15 = 0.4 (trustworthiness.zig)", stzengineembeddingtrustworthiness([0, 1, 2, 3, 10], 5, 1, [0, 1, 2, 3, 0.5], 1, 1, 1), 0.4, 0.000000000001)
+	Chk("six points kept in order, k 2: exactly 1 (trustworthiness.zig)", stzengineembeddingtrustworthiness([0, 0, 1, 0, 2, 0, 3, 0, 10, 0, 11, 0], 6, 2, [0, 1, 2, 3, 10, 11], 1, 2, 1), 1)
+	Chk("0 1 2 3 drawn 0 2 1 3, k 1: 0.375",                          stzengineembeddingtrustworthiness(Line4E(), 4, 1, [0, 2, 1, 3], 1, 1, 1), "0.375")
+	Chk("  mode 0, the engine's choice under the gate: the same",     stzengineembeddingtrustworthiness(Line4E(), 4, 1, [0, 2, 1, 3], 1, 1, 0), "0.375")
+	Chk("  the input given as rows: the same",                        stzengineembeddingtrustworthiness([[0], [1], [2], [3]], 4, 1, [0, 2, 1, 3], 1, 1, 1), "0.375")
+	Chk("0 1 2 3 drawn reversed, k 1: every neighbour kept, 1",       stzengineembeddingtrustworthiness(Line4E(), 4, 1, [3, 2, 1, 0], 1, 1, 1), 1)
+	Chk("k 4 of 4 points: outside the definition, 0",                 stzengineembeddingtrustworthiness(Line4E(), 4, 1, [0, 2, 1, 3], 1, 4, 1), 0)
+	Chk("k 3 of 4 points: 2n < 3k + 1, outside the definition, 0",    stzengineembeddingtrustworthiness(Line4E(), 4, 1, [0, 2, 1, 3], 1, 3, 1), 0)
+	Chk("k 0: 0",                                                     stzengineembeddingtrustworthiness(Line4E(), 4, 1, [0, 2, 1, 3], 1, 0, 1), 0)
+	Chk("one point: 0",                                               stzengineembeddingtrustworthiness([0], 1, 1, [0], 1, 1, 1), 0)
+	Chk("x where n * d is not the length: 0",                         stzengineembeddingtrustworthiness(Line4E(), 4, 2, [0, 2, 1, 3], 1, 1, 1), 0)
+	Chk("y where n * dims is not the length: 0",                      stzengineembeddingtrustworthiness(Line4E(), 4, 1, [0, 2, 1, 3], 2, 1, 1), 0)
+	Chk("an empty x: 0",                                              stzengineembeddingtrustworthiness([], 4, 1, [0, 2, 1, 3], 1, 1, 1), 0)
+end
+
+# ---- scene e7: UMAP (47) --------------------------------------------------------------------------------------------------------
+# umap.zig. The neighbour table by hand: on the line 0 1 2 3 with k 2, point 1 has 0 and 2 at 1 (the lower first), point
+# 2 has 1 and 3; on 0 1 5 10 (umap.zig's test "the kNN really are the nearest") 0 -> 1 2, 1 -> 0 2, 5 -> 1 0, 10 -> 5 1.
+# The line's graph: the directed pairs 0-1 0-2 1-0 1-2 2-1 2-3 3-2 3-1 make the five edges 01 02 12 13 23 (each weight
+# 1 or e^-16, above 1e-12). The graph count is taken AFTER the check of fewer than 3 points and BEFORE the check of the
+# neighbour count. The resident graph's fit is the plain fit's to the bit: the same edges, the curve refitted from the
+# run's own min_dist and spread, the same seed. umaptransform by hand: the origin is at 1 from the cross's four points,
+# all weights 1, so it starts (and with 0 epochs stays) at the mean of their pictures (2,0) (-2,0) (0,2) (0,-2): (0, 0),
+# radius 1; with k 1 it sits on the first, (2, 0); with the density line exp(log 13) = 13 = |y - c|^2 + S, S = 4: 3.
+
+func SceneE7
+	Chk("umapknn of the line 0..3, k 2",                              ListE(stzengineumapknn(Line4E(), 4, 1, 2, 0)), "1,2,0,2,1,3,2,1")
+	Chk("umapknn of 0 1 5 10 on an axis, k 2 (umap.zig)",             ListE(stzengineumapknn([0, 0, 1, 0, 5, 0, 10, 0], 4, 2, 2, 0)), "1,2,0,2,1,0,2,1")
+	Chk("umapknn of the four points, k 1: 2 3 0 0",                   ListE(stzengineumapknn(P4E(), 4, 2, 1, 0)), "2,3,0,0")
+	Chk("umapknn of 2 points: 0 (it needs 3)",                        ListE(stzengineumapknn([0, 1], 2, 1, 1, 0)), "no list: 0")
+	Chk("umapknn with k 4 of 4 points: 0",                            ListE(stzengineumapknn(Line4E(), 4, 1, 4, 0)), "no list: 0")
+	Chk("umapknn with k 0: 0",                                        ListE(stzengineumapknn(Line4E(), 4, 1, 0, 0)), "no list: 0")
+	xR = stzengineumap(TwoE(), 10, 2, 3, 2, 0.1, 1, 200, 7, [], -1, 0, 0)
+	Chk("a fit of the two clusters, 3 neighbours, 200 epochs: 3 + 20 numbers", SizeE(xR), 23)
+	Chk("  dims 2",                                                   ItemE(xR, 1), 2)
+	Chk("  a and b fit the curve of min_dist 0.1 and spread 1 within 0.06", CurveFitE(ItemE(xR, 2), ItemE(xR, 3)), true)
+	Chk("  every coordinate is finite",                               FiniteE(xR, 4, 23), true)
+	Chk("  the clusters are drawn apart: between more than 2 x within", ApartE(xR, 4, 5, 2f), true)
+	Chk("  the same seed: the same fit, to the bit",                  ListE(stzengineumap(TwoE(), 10, 2, 3, 2, 0.1, 1, 200, 7, [], -1, 0, 0)), ListE(xR))
+	bOther = ListE(stzengineumap(TwoE(), 10, 2, 3, 2, 0.1, 1, 200, 8, [], -1, 0, 0)) != ListE(xR)
+	Chk("  another seed: another fit",                                bOther, true)
+	Chk("  0 epochs read 200: the same fit",                          ListE(stzengineumap(TwoE(), 10, 2, 3, 2, 0.1, 1, 0, 7, [], -1, 0, 0)), ListE(xR))
+	Chk("  a spread of 0 reads 1: the same fit",                      ListE(stzengineumap(TwoE(), 10, 2, 3, 2, 0.1, 0, 200, 7, [], -1, 0, 0)), ListE(xR))
+	Chk("  the data as rows: the same fit",                           ListE(stzengineumap([[0, 0], [0, 1], [1, 0], [1, 1], [0.5, 0.5], [20, 20], [20, 21], [21, 20], [21, 21], [20.5, 20.5]], 10, 2, 3, 2, 0.1, 1, 200, 7, [], -1, 0, 0)), ListE(xR))
+	xR = stzengineumap(TwoE(), 10, 2, 3, 3, 0.1, 1, 50, 7, [], -1, 0, 0)
+	Chk("three dimensions: 3 + 30 numbers, dims 3",                   PickE(xR, [1]) + "," + String(SizeE(xR)), "3,33")
+	xR = stzengineumap(TwoE(), 10, 2, 3, 2, 0.1, 1, 50, 7, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], 0.5, 0, 0)
+	Chk("supervised by labels 0 x 5, 1 x 5: 3 + 20 numbers, all finite", String(SizeE(xR)) + "," + String(FiniteE(xR, 2, 23)), "23,true")
+	xR = stzengineumap(TwoE(), 10, 2, 3, 2, 0.1, 1, 50, 7, [], -1, 2, 0.3)
+	Chk("densMAP, lambda 2: 3 + 20 + correlation, 10 radii, slope, intercept", SizeE(xR), 36)
+	Chk("  the ten radii are above 0",                                AboveE(xR, 25, 34, 0f), true)
+	Chk("labels of the wrong length: 0",                              ListE(stzengineumap(TwoE(), 10, 2, 3, 2, 0.1, 1, 50, 7, [0, 1], 0.5, 0, 0)), "no list: 0")
+	Chk("dims 0: 0",                                                  ListE(stzengineumap(TwoE(), 10, 2, 3, 0, 0.1, 1, 50, 7, [], -1, 0, 0)), "no list: 0")
+	Chk("1 neighbour: 0",                                             ListE(stzengineumap(TwoE(), 10, 2, 1, 2, 0.1, 1, 50, 7, [], -1, 0, 0)), "no list: 0")
+	nB0 = stzengineumapgraphbuilds()
+	stzengineumap(Line4E(), 4, 1, 2, 2, 0.1, 1, 10, 7, [], -1, 0, 0)
+	Chk("a fit builds one graph: umapgraphbuilds counts 1 more",      stzengineumapgraphbuilds() - nB0, 1)
+	Chk("a fit asking 5 neighbours of 4 points: 0",                   ListE(stzengineumap(Line4E(), 4, 1, 5, 2, 0.1, 1, 10, 7, [], -1, 0, 0)), "no list: 0")
+	Chk("  and its graph was counted before the refusal: 2 more",     stzengineumapgraphbuilds() - nB0, 2)
+	Chk("a fit of 2 points: 0",                                       ListE(stzengineumap([0, 1], 2, 1, 1, 2, 0.1, 1, 10, 7, [], -1, 0, 0)), "no list: 0")
+	Chk("  refused before the count: still 2 more",                   stzengineumapgraphbuilds() - nB0, 2)
+	xG = stzengineumapgraphbuild(Line4E(), 4, 1, 2, [], -1)
+	Chk("a resident graph of the line: 3 more",                       stzengineumapgraphbuilds() - nB0, 3)
+	Chk("  its info: n 4, d 1, k 2, 5 edges",                         ListE(stzengineumapgraphinfo(xG)), "4,1,2,5")
+	xR = stzengineumaprunongraph(xG, 2, 0.1, 1, 50, 7, 0, 0)
+	Chk("  a fit on it: the plain fit's, to the bit",                 ListE(xR), ListE(stzengineumap(Line4E(), 4, 1, 2, 2, 0.1, 1, 50, 7, [], -1, 0, 0)))
+	Chk("  and the plain fit built another graph where the resident one built none: 4 more", stzengineumapgraphbuilds() - nB0, 4)
+	Chk("  another seed and min_dist on the same graph: the plain fit's", ListE(stzengineumaprunongraph(xG, 2, 0.5, 1, 30, 9, 0, 0)), ListE(stzengineumap(Line4E(), 4, 1, 2, 2, 0.5, 1, 30, 9, [], -1, 0, 0)))
+	Chk("  dims 0: 0",                                                ListE(stzengineumaprunongraph(xG, 0, 0.1, 1, 50, 7, 0, 0)), "no list: 0")
+	Chk("  freed: 1",                                                 stzengineumapgraphfree(xG), 1)
+	xG = stzengineumapgraphbuild(Line4E(), 4, 1, 2, [0, 0, 1, 1], 0.5)
+	Chk("a graph supervised by 0 0 1 1: reweighted, still 5 edges",   ListE(stzengineumapgraphinfo(xG)), "4,1,2,5")
+	stzengineumapgraphfree(xG)
+	Chk("a graph of labels of the wrong length: the null handle 0",   stzengineumapgraphbuild(Line4E(), 4, 1, 2, [0, 1], 0.5), 0)
+	Chk("a graph of 5 neighbours of 4 points: the null handle 0",     stzengineumapgraphbuild(Line4E(), 4, 1, 5, [], -1), 0)
+	Chk("umapgraphinfo of the null handle 0: 0",                      ListE(stzengineumapgraphinfo(0)), "no list: 0")
+	Chk("umaprunongraph of the null handle 0: 0",                     ListE(stzengineumaprunongraph(0, 2, 0.1, 1, 50, 7, 0, 0)), "no list: 0")
+	Chk("umapgraphfree of the null handle 0: 1",                      stzengineumapgraphfree(0), 1)
+	Chk("umaptransform of the origin, k 1, 0 epochs: on the nearest picture, (2, 0), radius 1", ListE(stzengineumaptransform(CrossE(), 4, 2, CrossYE(), 2, [0, 0], 1, 1, 1.577, 0.895, 0, 1, 0, 0, 0)), "2,0,1")
+	xR = stzengineumaptransform(CrossE(), 4, 2, CrossYE(), 2, [0, 0], 1, 4, 1.577, 0.895, 0, 1, 0, 2.5649493574615367, 1)
+	ChkNear("  k 4 with the density line exp(log 13): pushed to (3, 0): x", ItemE(xR, 1), 3, 0.000000000001)
+	Chk("    y 0, radius 1",                                          PickE(xR, [2, 3]), "0,1")
+	Chk("  the density line of intercept 0: the centroid itself",     ListE(stzengineumaptransform(CrossE(), 4, 2, CrossYE(), 2, [0, 0], 1, 4, 1.577, 0.895, 0, 1, 0, 0, 1)), "0,0,1")
+	xR = stzengineumaptransform(CrossE(), 4, 2, CrossYE(), 2, [0.5, 0], 1, 2, 1.577, 0.895, 20, 3, 0, 0, 0)
+	Chk("  20 epochs: the same seed, the same placement",             ListE(stzengineumaptransform(CrossE(), 4, 2, CrossYE(), 2, [0.5, 0], 1, 2, 1.577, 0.895, 20, 3, 0, 0, 0)), ListE(xR))
+	Chk("  k 5 past n: 0",                                            ListE(stzengineumaptransform(CrossE(), 4, 2, CrossYE(), 2, [0, 0], 1, 5, 1.577, 0.895, 0, 1, 0, 0, 0)), "no list: 0")
+end
+
+# ---- scene e8: the parametric fits and the decoder (40) --------------------------------------------------------------------
+# By hand, forward passes: one linear layer W [[1, 2], [3, 4]], b [10, 20] maps (1, 1) to (13, 27) and (2, 0) to (12,
+# 26); relu units of weights 1 and -1 summed by a linear unit give |x|; a sigmoid of 0 is 1/2, a tanh of 0 is 0, a
+# softmax of two equal units is (1/2, 1/2). The fits (ptsne.zig, pumap.zig, decoder.zig): tanh hidden layers and a
+# linear output, the shape [d, layers, units, 2, ..., dims, 3], (units x prev + units) weights a layer; a fit's
+# transform is its final forward pass, so ptsnetransform of the training rows answers the embedding to the bit; pumap's
+# a and b come from the same curve fit as umap's.
+
+func SceneE8
+	Chk("ptsnetransform, one linear layer: (13, 27), (12, 26)",        ListE(stzengineptsnetransform([2, 1, 2, 3], [1, 2, 3, 4, 10, 20], [1, 1, 2, 0], 2, 2)), "13,27,12,26")
+	Chk("  the rows given as rows: the same",                         ListE(stzengineptsnetransform([2, 1, 2, 3], [1, 2, 3, 4, 10, 20], [[1, 1], [2, 0]], 2, 2)), "13,27,12,26")
+	Chk("relu units 1 and -1, summed: |3| and |-2|",                  ListE(stzengineptsnetransform([1, 2, 2, 0, 1, 3], [1, -1, 0, 0, 1, 1, 0], [3, -2], 2, 1)), "3,2")
+	Chk("a sigmoid of 0: 0.5",                                        ListE(stzengineptsnetransform([1, 1, 1, 1], [0, 0], [5], 1, 1)), "0.5")
+	Chk("a tanh of 0: 0",                                             ListE(stzengineptsnetransform([1, 1, 1, 2], [0, 0], [7], 1, 1)), "0")
+	Chk("a softmax of two equal units: 0.5, 0.5",                     ListE(stzengineptsnetransform([1, 1, 2, 4], [0, 0, 0, 0], [1], 1, 2)), "0.5,0.5")
+	Chk("a shape of 3 numbers: 0",                                    ListE(stzengineptsnetransform([2, 1, 2], [1, 2, 3, 4, 10, 20], [1, 1], 1, 2)), "no list: 0")
+	Chk("m 0: 0",                                                     ListE(stzengineptsnetransform([2, 1, 2, 3], [1, 2, 3, 4, 10, 20], [1, 1], 0, 2)), "no list: 0")
+	xR = stzengineptsne(TwoE(), 10, 2, [4], 3, 2, 60, 0.01, 5, 0, 0)
+	Chk("ptsne of the two clusters, hidden [4], 60 epochs: dims 2, 60 epochs, shape 6, weights 22", SliceE(xR, 1, 4), "2,60,6,22")
+	Chk("  4 + 60 + 6 + 22 + 20 numbers",                             SizeE(xR), 112)
+	Chk("  the shape: 2 inputs, 2 layers, 4 tanh, 2 linear",          SliceE(xR, 65, 70), "2,2,4,2,2,3")
+	Chk("  every KL, weight and coordinate is finite",                FiniteE(xR, 5, 112), true)
+	Chk("  its transform of the training rows is its embedding, to the bit", ListE(stzengineptsnetransform(SubListE(xR, 65, 70), SubListE(xR, 71, 92), TwoE(), 10, 2)), SliceE(xR, 93, 112))
+	Chk("  the same seed: the same fit",                              ListE(stzengineptsne(TwoE(), 10, 2, [4], 3, 2, 60, 0.01, 5, 0, 0)), ListE(xR))
+	Chk("  a rate of 0 reads 0.01: the same fit",                     ListE(stzengineptsne(TwoE(), 10, 2, [4], 3, 2, 60, 0, 5, 0, 0)), ListE(xR))
+	xR = stzengineptsne(TwoE(), 10, 2, [4, 3], 3, 2, 10, 0.01, 5, 0, 0)
+	Chk("hidden [4, 3], 10 epochs: shape 8, weights 12 + 15 + 8",     SliceE(xR, 1, 4), "2,10,8,35")
+	Chk("  the shape: 2, 3 layers, 4 tanh, 3 tanh, 2 linear",         SliceE(xR, 15, 22), "2,3,4,2,3,2,2,3")
+	Chk("0 epochs read 400",                                          ItemE(stzengineptsne(TwoE(), 10, 2, [4], 3, 2, 0, 0.01, 5, 0, 0), 2), 400)
+	xR = stzengineptsne(TwoE(), 10, 2, [4], 3, 2, 20, 0.01, 5, 0.5, 0.3)
+	Chk("density, lambda 0.5: + correlation and 10 radii",            SizeE(xR), 4 + 20 + 6 + 22 + 20 + 11)
+	Chk("perplexity 10 over 10 points: 0",                            ListE(stzengineptsne(TwoE(), 10, 2, [4], 10, 2, 20, 0.01, 5, 0, 0)), "no list: 0")
+	Chk("a hidden width 0.5, under 1: 0",                             ListE(stzengineptsne(TwoE(), 10, 2, [0.5], 3, 2, 20, 0.01, 5, 0, 0)), "no list: 0")
+	Chk("no hidden layer: 0",                                         ListE(stzengineptsne(TwoE(), 10, 2, [], 3, 2, 20, 0.01, 5, 0, 0)), "no list: 0")
+	xR = stzenginepumap(TwoE(), 10, 2, [4], 3, 2, 0.1, 1, 30, 0.01, 5, [], -1, 0, 0)
+	Chk("pumap of the two clusters, hidden [4], 30 epochs: dims 2, shape 6, weights 22", PickE(xR, [1, 4, 5]), "2,6,22")
+	Chk("  5 + 6 + 22 + 20 numbers",                                  SizeE(xR), 53)
+	Chk("  the shape: 2 inputs, 2 layers, 4 tanh, 2 linear",          SliceE(xR, 6, 11), "2,2,4,2,2,3")
+	Chk("  a and b are umap's for min_dist 0.1 and spread 1, to the bit", SliceE(xR, 2, 3), SliceE(stzengineumap(TwoE(), 10, 2, 3, 2, 0.1, 1, 10, 7, [], -1, 0, 0), 2, 3))
+	Chk("  every weight and coordinate is finite",                    FiniteE(xR, 12, 53), true)
+	Chk("  its transform of the raw training rows is its embedding, to the bit", ListE(stzengineptsnetransform(SubListE(xR, 6, 11), SubListE(xR, 12, 33), TwoE(), 10, 2)), SliceE(xR, 34, 53))
+	Chk("  the same seed: the same fit",                              ListE(stzenginepumap(TwoE(), 10, 2, [4], 3, 2, 0.1, 1, 30, 0.01, 5, [], -1, 0, 0)), ListE(xR))
+	Chk("  supervised by 0 x 5, 1 x 5: 53 numbers",                   SizeE(stzenginepumap(TwoE(), 10, 2, [4], 3, 2, 0.1, 1, 30, 0.01, 5, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], 0.5, 0, 0)), 53)
+	Chk("pumap of dims 9 (past 8): 0",                                ListE(stzenginepumap(TwoE(), 10, 2, [4], 3, 9, 0.1, 1, 30, 0.01, 5, [], -1, 0, 0)), "no list: 0")
+	Chk("pumap of 10 neighbours of 10 points: 0",                     ListE(stzenginepumap(TwoE(), 10, 2, [4], 10, 2, 0.1, 1, 30, 0.01, 5, [], -1, 0, 0)), "no list: 0")
+	xR = stzengineembeddingdecoder(TwoE(), X3E(), 10, 2, 3, [3], 0.02, 30, 3)
+	Chk("the decoder from the plane to 3 dimensions, hidden [3], 30 epochs: shape 6, weights 9 + 12, loss 30", SliceE(xR, 1, 3), "6,21,30")
+	Chk("  the shape: 2 inputs, 2 layers, 3 tanh, 3 linear",          SliceE(xR, 4, 9), "2,2,3,2,3,3")
+	Chk("  3 + 6 + 21 + 30 numbers, the losses at least 0",           String(SizeE(xR)) + "," + String(AtLeastE(xR, 31, 60, 0f)), "60,true")
+	Chk("  the same seed: the same decoder",                          ListE(stzengineembeddingdecoder(TwoE(), X3E(), 10, 2, 3, [3], 0.02, 30, 3)), ListE(xR))
+	Chk("  a rate of 0 reads 0.02: the same decoder",                 ListE(stzengineembeddingdecoder(TwoE(), X3E(), 10, 2, 3, [3], 0, 30, 3)), ListE(xR))
+	Chk("  its inverse of the picture: 10 rows of 3, finite",         String(SizeE(stzengineptsnetransform(SubListE(xR, 4, 9), SubListE(xR, 10, 30), TwoE(), 10, 3))) + "," + String(FiniteE(stzengineptsnetransform(SubListE(xR, 4, 9), SubListE(xR, 10, 30), TwoE(), 10, 3), 1, 30)), "30,true")
+	Chk("the decoder of 0 epochs: 0",                                 ListE(stzengineembeddingdecoder(TwoE(), X3E(), 10, 2, 3, [3], 0.02, 0, 3)), "no list: 0")
+	Chk("the decoder of one point: 0",                                ListE(stzengineembeddingdecoder([0, 0], [0, 0, 0], 1, 2, 3, [3], 0.02, 10, 3)), "no list: 0")
+end
+
+# ---- scene e9: the GPU paths with no device (51) --------------------------------------------------------------------------
+# tsne_gpu.zig, umap_gpu.zig, kmeans_gpu.zig, gpu.zig. A gate is set as @intFromFloat(@max(v, 1)), and put back. A
+# counter outside its slots reads 0. A door past a gate asks for the device: with no runtime path the device is never
+# opened (the state goes to 2, failed, without a load), the call answers what a refusal answers (0, the CPU's witness,
+# FALLBACK) and the refusal is counted in counter 1 -- except the foundry, which counts nothing. A shape the door does not
+# take, or a k-means of 0 iterations, is answered before the device is asked: nothing counted. A fit under its gate
+# never asks: nothing counted, even with the state failed. The variant table holds a class (n, d, k) of shape classes
+# ceil(log2 x) -- 3000 and 4096 are class 12, 5 and 8 class 3, 9 and 15 class 4 -- set overwrites, the broken sibling (4)
+# and anything past 3 are refused with BAD_ARG (3), clear empties it; the names are generic tile tile4 chunk broken.
+
+func SceneE9
+	Chk("tsnegpuminn: 500",                                           stzenginetsnegpuminn(), 500)
+	stzenginetsnegpusetminn(7)
+	Chk("  set to 7: 7",                                              stzenginetsnegpuminn(), 7)
+	stzenginetsnegpusetminn(0)
+	Chk("  set to 0: @max(0, 1) = 1",                                 stzenginetsnegpuminn(), 1)
+	stzenginetsnegpusetminn(500)
+	Chk("  put back: 500",                                            stzenginetsnegpuminn(), 500)
+	stzengineumapgpusetminn(2048)
+	Chk("umapgpuminn set to 2048: 2048",                              stzengineumapgpuminn(), 2048)
+	stzengineumapgpusetminn(-4)
+	Chk("  set to -4: 1",                                             stzengineumapgpuminn(), 1)
+	stzengineumapgpusetminn(1000)
+	Chk("  put back: 1000",                                           stzengineumapgpuminn(), 1000)
+	stzengineumapgpusetknnminn(4096)
+	Chk("umapgpuknnminn set to 4096: 4096",                           stzengineumapgpuknnminn(), 4096)
+	stzengineumapgpusetknnminn(0.5)
+	Chk("  set to 0.5: @max(0.5, 1) = 1",                             stzengineumapgpuknnminn(), 1)
+	stzengineumapgpusetknnminn(1024)
+	Chk("  put back: 1024",                                           stzengineumapgpuknnminn(), 1024)
+	stzengineumapgpusettrustminn(5000)
+	Chk("umapgputrustminn set to 5000: 5000",                         stzengineumapgputrustminn(), 5000)
+	stzengineumapgpusettrustminn(1024)
+	Chk("  put back: 1024",                                           stzengineumapgputrustminn(), 1024)
+	stzenginekmeansgpusetminwork(1000)
+	Chk("kmeansgpuminwork set to 1000: 1000",                         stzenginekmeansgpuminwork(), 1000)
+	stzenginekmeansgpusetminwork(0)
+	Chk("  set to 0: 1",                                              stzenginekmeansgpuminwork(), 1)
+	stzenginekmeansgpusetminwork(64000000)
+	Chk("  put back: 64000000",                                       stzenginekmeansgpuminwork(), 64000000)
+	stzenginetsnegpucountersreset()
+	stzengineumapgpucountersreset()
+	stzenginekmeansgpucountersreset()
+	Chk("after the resets, t-SNE's counters 0 to 3, and 4 and -1 outside: 0", String(stzenginetsnegpucounter(0)) + String(stzenginetsnegpucounter(1)) + String(stzenginetsnegpucounter(2)) + String(stzenginetsnegpucounter(3)) + String(stzenginetsnegpucounter(4)) + String(stzenginetsnegpucounter(-1)), "000000")
+	Chk("  UMAP's counters 0 to 5, and 6 outside: 0",                 String(stzengineumapgpucounter(0)) + String(stzengineumapgpucounter(1)) + String(stzengineumapgpucounter(2)) + String(stzengineumapgpucounter(3)) + String(stzengineumapgpucounter(4)) + String(stzengineumapgpucounter(5)) + String(stzengineumapgpucounter(6)), "0000000")
+	Chk("  k-means' counters 0 to 3, and 4 outside: 0",               String(stzenginekmeansgpucounter(0)) + String(stzenginekmeansgpucounter(1)) + String(stzenginekmeansgpucounter(2)) + String(stzenginekmeansgpucounter(3)) + String(stzenginekmeansgpucounter(4)), "00000")
+	stzenginetsne(TwoE(), 10, 2, 3, 2, 20, 1, 0, 0)
+	stzengineumap(TwoE(), 10, 2, 3, 2, 0.1, 1, 20, 7, [], -1, 0, 0)
+	stzenginekmeansrun(Km4E(), 4, 2, 2, 20)
+	stzengineembeddingtrustworthiness(Line4E(), 4, 1, [0, 2, 1, 3], 1, 1, 0)
+	Chk("fits under their gates ask for no device: t-SNE's fallbacks 0", stzenginetsnegpucounter(1), 0)
+	Chk("  UMAP's fallbacks 0 (the fit, and the witness of mode 0)",  stzengineumapgpucounter(1), 0)
+	Chk("  k-means' fallbacks 0",                                     stzenginekmeansgpucounter(1), 0)
+	Chk("tsnegpujointp of the simplex: 0, no device",                 ListE(stzenginetsnegpujointp(SimplexE(), 4, 4, 3)), "no list: 0")
+	Chk("  counted: t-SNE's fallbacks 1, P built on a device 0",      String(stzenginetsnegpucounter(1)) + "," + String(stzenginetsnegpucounter(3)), "1,0")
+	Chk("  tsnegpustate: 2, failed -- there is no runtime to load",   stzenginetsnegpustate(), 2)
+	Chk("  statsgpufirsterror: still empty, no runtime was loaded",   stzenginestatsgpufirsterror(), "")
+	Chk("  statsgpulasterror: still empty",                           stzenginestatsgpulasterror(), "")
+	Chk("tsnegpujointp of 3 points: 0, answered before the device is asked", ListE(stzenginetsnegpujointp([0, 1, 2], 3, 1, 2)), "no list: 0")
+	Chk("  not counted: fallbacks still 1",                           stzenginetsnegpucounter(1), 1)
+	Chk("umapknn of the line asked of the device: 0, no device",      ListE(stzengineumapknn(Line4E(), 4, 1, 2, 1)), "no list: 0")
+	Chk("  counted: UMAP's fallbacks 1, tables on a device 0",        String(stzengineumapgpucounter(1)) + "," + String(stzengineumapgpucounter(3)), "1,0")
+	Chk("umapknn asked of the device with k 4 of 4: 0, not counted",  ListE(stzengineumapknn(Line4E(), 4, 1, 4, 1)) + "," + String(stzengineumapgpucounter(1)), "no list: 0,1")
+	Chk("trustworthiness forced onto the device (mode 2): the CPU's 0.375", stzengineembeddingtrustworthiness(Line4E(), 4, 1, [0, 2, 1, 3], 1, 1, 2), "0.375")
+	Chk("  counted: UMAP's fallbacks 2, witnesses on a device 0",     String(stzengineumapgpucounter(1)) + "," + String(stzengineumapgpucounter(5)), "2,0")
+	Chk("kmeansgpurun of two clusters: 0, no device",                 ListE(stzenginekmeansgpurun(Km4E(), 4, 2, 2, 20)), "no list: 0")
+	Chk("  counted: k-means' fallbacks 1, runs on a device 0",        String(stzenginekmeansgpucounter(1)) + "," + String(stzenginekmeansgpucounter(2)), "1,0")
+	Chk("kmeansgpurun of 0 iterations: 0, answered before the device, not counted", ListE(stzenginekmeansgpurun(Km4E(), 4, 2, 2, 0)) + "," + String(stzenginekmeansgpucounter(1)), "no list: 0,1")
+	Chk("kmeansgpurun of three copies of a point, k 3: 0, too few seeds, not counted", ListE(stzenginekmeansgpurun([1, 1, 1, 1, 1, 1], 3, 2, 3, 10)) + "," + String(stzenginekmeansgpucounter(1)), "no list: 0,1")
+	Chk("umapknnfoundry: 1, FALLBACK",                                stzengineumapknnfoundry(64, 4, 4, 3, 0), 1)
+	Chk("  its slots 0, 3, 6 and -1, 33 outside: 0",                  String(stzengineumapknnfoundryresult(0)) + String(stzengineumapknnfoundryresult(3)) + String(stzengineumapknnfoundryresult(6)) + String(stzengineumapknnfoundryresult(-1)) + String(stzengineumapknnfoundryresult(33)), "00000")
+	Chk("  it counts nothing: UMAP's fallbacks still 2",              stzengineumapgpucounter(1), 2)
+	stzengineumapknnvariantclear()
+	Chk("the variant table cleared: (4096, 8, 15) reads 0, the generic", stzengineumapknnvariantget(4096, 8, 15), 0)
+	Chk("  set (4096, 8, 15) to tile4: 0, OK",                        stzengineumapknnvariantset(4096, 8, 15, 2), 0)
+	Chk("  (3000, 5, 9), the same classes: 2",                        stzengineumapknnvariantget(3000, 5, 9), 2)
+	Chk("  (4096, 128, 15), another d class: 0",                      stzengineumapknnvariantget(4096, 128, 15), 0)
+	Chk("  set again to chunk: 0, and it reads 3",                    String(stzengineumapknnvariantset(4096, 8, 15, 3)) + "," + String(stzengineumapknnvariantget(4096, 8, 15)), "0,3")
+	Chk("  the broken sibling (4): BAD_ARG 3, and the class keeps chunk", String(stzengineumapknnvariantset(4096, 8, 15, 4)) + "," + String(stzengineumapknnvariantget(4096, 8, 15)), "3,3")
+	Chk("  a variant 9: BAD_ARG 3",                                   stzengineumapknnvariantset(4096, 8, 15, 9), 3)
+	Chk("  a variant -3 reads @max(-3, 0) = 0, the generic: OK 0",    stzengineumapknnvariantset(4096, 8, 15, -3), 0)
+	stzengineumapknnvariantclear()
+	Chk("  cleared: 0",                                               stzengineumapknnvariantget(4096, 8, 15), 0)
+	Chk("the variants' names 0 to 5: generic tile tile4 chunk broken, then nothing", stzengineumapknnvariantname(0) + "," + stzengineumapknnvariantname(1) + "," + stzengineumapknnvariantname(2) + "," + stzengineumapknnvariantname(3) + "," + stzengineumapknnvariantname(4) + "," + stzengineumapknnvariantname(5) + ",", "generic,tile,tile4,chunk,broken,,")
+	Chk("  a name of -2 reads @max(-2, 0) = 0: generic",              stzengineumapknnvariantname(-2), "generic")
+end
+
+# ---- scene e10: the input rule, in children (54) ------------------------------------------------------------------------
+# The cases are written in stats_refusal_e.haro; each is named here by its word.
+
+func SceneE10
+	ChkRefused("e", "knntopk of a text where a list is wanted", "knntext")
+	ChkRefused("e", "knntopk of points holding a text (Zig reads 0)", "knnitem")
+	ChkRefused("e", "knntopk of points holding NaN: no place in an order by distance", "knnnan")
+	ChkRefused("e", "knntopk with k 1.5 (Zig truncates)", "knnkfrac")
+	ChkRefused("e", "knntopk with k -1 (Zig stops the host)", "knnkneg")
+	ChkRefused("e", "kmeansrun of points holding infinity", "kmeansinf")
+	ChkRefused("e", "kmeansrun of NaN iterations", "kmeansiternan")
+	ChkRefused("e", "clusterdatanew of n 2.5", "datanfrac")
+	ChkRefused("e", "knntopkon of a freed data set", "dataonfreed")
+	ChkRefused("e", "knntopkon of an index's handle, another kind", "dataonwrongkind")
+	ChkRefused("e", "knnmodelnew of a label code 1.5", "codefrac")
+	ChkRefused("e", "knnmodelnew of a seed -1", "seedneg")
+	ChkRefused("e", "knnmodelclassify of a query holding infinity", "classifyinf")
+	ChkRefused("e", "annbuild of points holding NaN", "annnan")
+	ChkRefused("e", "annsearch of a budget -1", "annbudgetneg")
+	ChkRefused("e", "anncount of a freed index", "anncountfreed")
+	ChkRefused("e", "anncount of a data set's handle, another kind", "anncountwrongkind")
+	ChkRefused("e", "tsne of a NaN perplexity (it passes Zig's range check)", "tsneperpnan")
+	ChkRefused("e", "tsne of data holding infinity", "tsneinf")
+	ChkRefused("e", "tsne of a seed 2.5", "tsneseedfrac")
+	ChkRefused("e", "tsnejointp of a perplexity -1, whose logarithm is NaN", "jointpneg")
+	ChkRefused("e", "tsnetransform of a NaN perplexity", "transformperpnan")
+	ChkRefused("e", "embeddingtrustworthiness of a picture holding NaN", "trustnan")
+	ChkRefused("e", "embeddingtrustworthiness of mode 1.5, a fraction after the clamp", "trustmodefrac")
+	ChkRefused("e", "umap of a NaN min_dist (Zig answers its fallback curve as if fitted)", "umapmindistnan")
+	ChkRefused("e", "umap of a label 1.5", "umaplabelfrac")
+	ChkRefused("e", "umap of labels that are no list", "umaplabelstext")
+	ChkRefused("e", "umaptransform of an infinite a", "umaptransformainf")
+	ChkRefused("e", "umapgraphinfo of a freed graph", "graphinfofreed")
+	ChkRefused("e", "umapgraphbuild of data holding NaN", "graphbuildnan")
+	ChkRefused("e", "ptsnetransform asked for 3 dims of a network of width 2", "ptransformdims")
+	ChkRefused("e", "ptsnetransform of an activation code 5", "ptransformact")
+	ChkRefused("e", "ptsnetransform of weights shorter than the shape", "ptransformshort")
+	ChkRefused("e", "ptsne of an infinite learning rate", "ptsnerateinf")
+	ChkRefused("e", "pumap of data holding infinity", "pumapinf")
+	ChkRefused("e", "embeddingdecoder of a hidden width 2.5", "decoderhiddenfrac")
+	ChkRefused("e", "tsnegpusetminn(2.5), a fraction after the clamp", "gatefrac")
+	ChkRefused("e", "kmeansgpusetminwork(infinity) (Zig stops the host)", "gateinf")
+	ChkRefused("e", "umapgpucounter(1.5)", "counterfrac")
+	ChkRefused("e", "umapknnvariantset of a variant 2.5", "variantfrac")
+	ChkRefused("e", "kmeansgpurun of points holding NaN (the device's f32 cannot order it)", "kmeansgpunan")
+	ChkRefused("e", "tsnegpujointp of data holding infinity", "gpujointpinf")
+	ChkAnswer("e", "a second clusterdatafree of the same handle: released, it names nothing, 0", "datafreetwice", "0")
+	ChkAnswer("e", "a second knnmodelfree: 0", "modelfreetwice", "0")
+	ChkAnswer("e", "a second annfree: 0", "annfreetwice", "0")
+	ChkAnswer("e", "a second umapgraphfree: 1, whatever it is given", "graphfreetwice", "1")
+	ChkAnswer("e", "clusterdatafree of 12345, a number that names nothing: 0", "freenohandle", "0")
+	ChkAnswer("e", "umapgraphfree of 12345: 1", "graphfreenohandle", "1")
+	ChkAnswer("e", "after a refusal the library answers the next call: knntopk of the four points", "after", "1,0,3,1,4,2")
+	ChkAnswer("e", "trustworthiness of mode NaN: @max(NaN, 0) = 0, the engine's choice, 0.375", "trustmodenan", "0.375")
+	ChkAnswer("e", "trustworthiness of mode 7: clamped to 2, the device asked, none in this child, the CPU's 0.375", "trustmodeseven", "0.375")
+	ChkAnswer("e", "tsnegpusetminn(NaN): @max(NaN, 1) = 1", "gatenan", "1")
+	ChkAnswer("e", "umapknnvariantname(NaN): @max(NaN, 0) = 0, generic", "variantnamenan", "generic")
+	ChkAnswer("e", "umapknnfoundry(n 1.5, ...) with no device: FALLBACK before n is read, 1", "foundryfrac", "1")
+end

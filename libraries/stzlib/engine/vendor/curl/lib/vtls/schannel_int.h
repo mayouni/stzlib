@@ -31,7 +31,7 @@
 #include "vtls/vtls.h"
 #include "curl_sha256.h"
 
-#if defined(_MSC_VER) && (_MSC_VER < 1700)
+#if defined(_MSC_VER) && (_MSC_VER <= 1700)
 /* Workaround for warning:
    'type cast' : conversion from 'int' to 'LPCSTR' of greater size */
 #undef CERT_STORE_PROV_MEMORY
@@ -42,7 +42,7 @@
 #define CERT_STORE_PROV_SYSTEM_W  ((LPCSTR)(size_t)10)
 #endif
 
-/* Offered by mingw-w64 v8+, MS SDK 10.0.17763.0/VS2017 15.8+ */
+/* Offered by mingw-w64 8+, MS SDK 10.0.17763.0/VS2017 15.8+ */
 #ifndef SCH_CREDENTIALS_VERSION
 #define SCH_CREDENTIALS_VERSION  0x00000005
 
@@ -97,7 +97,7 @@ struct Curl_schannel_cred {
   CredHandle cred_handle;
   TCHAR *sni_hostname;
   HCERTSTORE client_cert_store;
-  int refcount;
+  LONG refcount; /* atomic, use Interlocked*() */
 };
 
 struct Curl_schannel_ctxt {
@@ -118,6 +118,8 @@ struct schannel_ssl_backend_data {
   struct sbuffer decdata;
   struct Curl_schannel_cred *cred;
   struct Curl_schannel_ctxt *ctxt;
+  SecBuffer shutdown_token;
+  size_t shutdown_offset;
   SecPkgContext_StreamSizes stream_sizes;
   unsigned long req_flags, ret_flags;
   CURLcode recv_unrecoverable_err; /* schannel_recv had an unrecoverable err */
@@ -132,6 +134,7 @@ struct schannel_ssl_backend_data {
   BIT(use_alpn); /* true if ALPN is used for this connection */
   BIT(use_manual_cred_validation); /* true if manual cred validation is used */
   BIT(sent_shutdown);
+  BIT(shutdown_generated);
   /* encdata_is_incomplete: if encdata contains only a partial record that
      cannot be decrypted without another recv() (that is, status is
      SEC_E_INCOMPLETE_MESSAGE) then set this true. after recv() adds more
@@ -140,7 +143,7 @@ struct schannel_ssl_backend_data {
 };
 
 struct schannel_cert_share {
-  unsigned char CAinfo_blob_digest[CURL_SHA256_DIGEST_LENGTH];
+  uint8_t CAinfo_blob_digest[CURL_SHA256_DIGEST_LEN];
   size_t CAinfo_blob_size;           /* CA info blob size */
   char *CAfile;                      /* CAfile path used to generate
                                         certificate store */
@@ -164,6 +167,15 @@ HCERTSTORE Curl_schannel_get_cached_cert_store(struct Curl_cfilter *cf,
 bool Curl_schannel_set_cached_cert_store(struct Curl_cfilter *cf,
                                          struct Curl_easy *data,
                                          HCERTSTORE cert_store);
+
+#define SUPPORTS_TLS13          1
+#define SUPPORTS_PRIVATE_KEY    2
+#define SUPPORTS_CA_BUNDLE      3
+#define SUPPORTS_ALPN           4
+#define SUPPORTS_IP_SAN         5
+#define SUPPORTS_PARTIAL_CHAINS 6
+
+bool Curl_platform_supports(const int what);
 
 #endif /* USE_SCHANNEL */
 #endif /* HEADER_CURL_SCHANNEL_INT_H */

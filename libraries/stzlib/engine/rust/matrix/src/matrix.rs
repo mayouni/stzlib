@@ -12,26 +12,39 @@
 //! matrix is touched.
 //!
 //! The Zig bridge drops a matrix's resident ggml tensors on every mutation and on free (neural_matmul.zig's
-//! noteMutation); the names that reach ggml are not ported yet (src/ggml.rs), so nothing here is resident and there
-//! is nothing to drop.
+//! noteMutation, called from Set, AddScalar, MultiplyScalar, UpdateRegion, AddMatrix, Power and Free); so does each of
+//! those names here, before it changes the matrix (src/ggml.rs). The Zig keys a matrix's tensors by its address; a
+//! matrix here carries a key of its own, given once when it is made and never reused, which is what the address is to
+//! the Zig while the matrix lives (the Zig drops the tensors at Free, before an address can be used again).
 //!
 //! The data sits behind a Mutex, since a handle lends the matrix by shared reference; a function of two matrices
 //! copies the second's data first, so a matrix given twice (AddMatrix(h, h)) reads as the Zig reads it.
 
 use crate::eigen::{self, FunErr};
 use crate::linalg;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub struct Matrix {
     rows: usize,
     cols: usize,
     data: Mutex<Vec<f64>>,
+    /// this matrix's key in the product's cache of resident tensors (src/ggml.rs)
+    key: u64,
 }
+
+/// The next matrix's key: from 1, never reused.
+static NEXT_KEY: AtomicU64 = AtomicU64::new(1);
 
 impl Matrix {
     /// A matrix of these dimensions over `data`, which holds rows * cols values.
     pub fn from_vec(rows: usize, cols: usize, data: Vec<f64>) -> Matrix {
-        Matrix { rows, cols, data: Mutex::new(data) }
+        Matrix { rows, cols, data: Mutex::new(data), key: NEXT_KEY.fetch_add(1, Ordering::Relaxed) }
+    }
+
+    /// The matrix's key in the product's cache: its own, for as long as it lives.
+    pub fn key(&self) -> u64 {
+        self.key
     }
 
     pub fn rows(&self) -> usize {
@@ -110,8 +123,10 @@ pub fn from_cells(
     Ok(Some(m))
 }
 
-/// StzEngineMatrixFree: the matrix, taken out of Haro's table, is dropped; a stale or null handle frees nothing.
+/// StzEngineMatrixFree: the matrix, taken out of Haro's table, is dropped, its resident tensors first; a stale or null
+/// handle frees nothing.
 pub fn free(m: Option<Matrix>) {
+    crate::ggml::note_mutation(m.as_ref());
     drop(m);
 }
 
@@ -189,6 +204,7 @@ pub fn mean(m: Option<&Matrix>) -> f64 {
 
 /// StzEngineMatrixSet(h, row, col, value), 0-based; a cell outside the matrix is ignored.
 pub fn set(m: Option<&Matrix>, row: i32, col: i32, val: f64) {
+    crate::ggml::note_mutation(m);
     let Some(mat) = m else {
         return;
     };
@@ -201,6 +217,7 @@ pub fn set(m: Option<&Matrix>, row: i32, col: i32, val: f64) {
 }
 
 pub fn add_scalar(m: Option<&Matrix>, val: f64) {
+    crate::ggml::note_mutation(m);
     let Some(mat) = m else {
         return;
     };
@@ -210,6 +227,7 @@ pub fn add_scalar(m: Option<&Matrix>, val: f64) {
 }
 
 pub fn multiply_scalar(m: Option<&Matrix>, val: f64) {
+    crate::ggml::note_mutation(m);
     let Some(mat) = m else {
         return;
     };
@@ -221,6 +239,7 @@ pub fn multiply_scalar(m: Option<&Matrix>, val: f64) {
 /// StzEngineMatrixPower(h, p): every element raised to p, by Zig's std.math.pow (an elementwise map; MatrixPower is
 /// the matrix function).
 pub fn power(m: Option<&Matrix>, p: f64) {
+    crate::ggml::note_mutation(m);
     let Some(mat) = m else {
         return;
     };
@@ -235,6 +254,7 @@ pub fn power(m: Option<&Matrix>, p: f64) {
 /// The Zig computes each cell's index in i32, which overflows on a matrix of more than 2^31 cells and stops the
 /// host partway through the region; here the largest index is checked first, so a refused call changes nothing.
 pub fn update_region(m: Option<&Matrix>, op: i32, r1: i32, r2: i32, c1: i32, c2: i32, val: f64) {
+    crate::ggml::note_mutation(m);
     let Some(mat) = m else {
         return;
     };
@@ -265,6 +285,7 @@ pub fn update_region(m: Option<&Matrix>, op: i32, r1: i32, r2: i32, c1: i32, c2:
 
 /// StzEngineMatrixAddMatrix(a, b): a += b; 0, or -1 for a missing matrix, -2 for shapes that differ.
 pub fn add_matrix(a: Option<&Matrix>, b: Option<&Matrix>) -> i32 {
+    crate::ggml::note_mutation(a);
     let (Some(ma), Some(mb)) = (a, b) else {
         return -1;
     };

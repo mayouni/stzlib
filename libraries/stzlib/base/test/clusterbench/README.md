@@ -399,3 +399,88 @@ The times were taken while another desk's guards ran beside them, so they are re
 are read Modern Standard Arabic; the dialects Voxtral is trained for wait on recordings of them. Transcripts:
 `results/arabic_voxtral.tsv`, `results/arabic_whisper_base.tsv`, `results/arabic_whisper_small.tsv`; Voxtral's time
 per recording: `results/arabic_voxtral_times.tsv`.
+
+## How an engine is compared with another (RADAR-ENGINEPROTOCOL-01, adopted 2026-12-10)
+
+Whenever the engine is measured against llama.cpp or another engine: **the same model file** on both sides; the
+two engines **alternated**, one session each in turn, and the **median of at least three sessions** reported for
+each; the **greedy output hashed** on both sides, so "the same answer" is a fact and not an impression; the **KL
+divergence** of the next-token probabilities over a fixed set of prompts, so "close" has a number; and **the gaps
+named beside the gains** (the protocol is Underkeel's, MIT, which names llama.cpp leading prefill 1.7 to 2.1 times).
+This desk's practice already alternated and took medians; the hash and the divergence are new.
+
+## Naming what a person's line means, for a page in a browser (AICHA-ATELIER-SLM-01, 2026-12-04)
+
+**The rule of the second set, written at 2026-12-04 01:04, before any of its lines was run.** On the first set this desk saw
+that two small models that must agree did as well as one model six times their size. That was seen by looking at the
+first set's own answers, so it proves nothing. The rule is therefore fixed here and judged on fresh lines
+(`name_the_line_fresh.tsv`, 30 lines on another folder's knowledge, 9 of them with "none of these" as the right
+choice): *the encoder all-MiniLM-L6-v2 and the reranker jina-reranker-v1-turbo each name a choice; when they name the
+same one, that is the answer; otherwise the answer is "none of these".* **It holds if, on the fresh set, the pair
+gives at least as many right answers as Qwen3 0.6B Q4_K_M alone, and no more wrong facts.**
+
+**The task.** It is the Aicha program's own (`aicha.haro`, `ModelLetter`): a model is shown what a person says and the
+lettered choices of what it may mean (the questions the program can answer from its facts, then "none of these"),
+and names one. The program then answers from its facts. A model writes no answer. Three verdicts count: **right**;
+**wrong fact**, where another fact is named and the program would answer with it; **wrongly none**, where "none of
+these" is named although a fact was right, and the program says it does not know. A wrong fact costs more than a
+wrongly none. `_rig/name_the_line.haro` runs a model on a set of lines (a generative model writes one letter with the
+program's own prompt, an encoder names the nearest choice, a reranker the best scored); `_rig/name_the_line_agree.py`
+counts the pair. The lines and their right choices were written by this desk, on the Aicha desk's two folders.
+
+**First set** (`name_the_line.tsv`: 30 lines on the clinic of Aicha's measure U1, two in French; "none of these" is
+right in 8), natively on this machine, four threads, Haro v0.83 and v0.84 (the rig is unchanged by v0.84):
+
+| model | file | right | wrong fact | wrongly none | time a line (median) |
+|---|---|---|---|---|---|
+| SmolLM2 135M, writes a letter | 138 MB | 7 | 21 | 2 | 250 ms |
+| Granite 4.0 350M, writes a letter | 361 MB | 11 | 6 | 13 | 412 ms |
+| Qwen3 0.6B Q4_K_M, writes a letter | 378 MB | 16 | 4 | 10 | 663 ms |
+| Qwen3 0.6B Q8_0, writes a letter | 610 MB | 14 | 5 | 11 | 817 ms |
+| Granite 4.0 1B, writes a letter | 1,657 MB | 25 | 4 | 1 | 1,347 ms |
+| all-MiniLM-L6-v2, encoder | 24 MB | 16 | 14 | 0 | 24 ms |
+| paraphrase-multilingual-MiniLM-L12, encoder | 126 MB | 13 | 17 | 0 | 53 ms |
+| jina-reranker-v1-turbo, reranker | 40 MB | 14 | 11 | 5 | 31 ms |
+| the encoder and the reranker must agree | 64 MB | 16 | 3 | 11 | 55 ms |
+
+**Second set, judged by the rule above** (`name_the_line_fresh.tsv`: 30 lines on the market folder, "none of these"
+right in 9):
+
+| model | right | wrong fact | wrongly none | time a line (median) |
+|---|---|---|---|---|
+| all-MiniLM-L6-v2, encoder | 19 | 11 | 0 | 32 ms |
+| jina-reranker-v1-turbo, reranker | 17 | 11 | 2 | 35 ms |
+| **the two must agree** | **21** | **2** | **7** | about 70 ms |
+| Qwen3 0.6B Q4_K_M | 19 | 2 | 9 | 640 ms |
+| Granite 4.0 1B | 24 | 4 | 2 | 1,573 ms |
+
+**The rule holds**: the pair gives 21 right answers against 19 for Qwen3 0.6B, and 2 wrong facts against 2. Alone,
+either small model names a wrong fact on 11 lines of 30, because it always names something; agreeing is how the pair
+says "I am not sure". Granite 4.0 1B is the best reader of both sets, at 26 times the pair's size.
+
+**In a browser.** The engine's own encoder (`engine/src/neural_embed.zig` over its vendored ggml) is built for
+WebAssembly by `_rig/browser/build_encoder_wasm.py`: Zig's own compiler, no install, 20 ggml sources, 55 seconds,
+`encoder.wasm` 7,528,020 bytes. Four things differ from the build for a computer: one thread, no plug-in registry
+(the target has no folders to search), plain kernels for quantized weights (the vendored tree has the x86 SIMD
+kernels only, so the times are an upper bound), and stand-ins for C++ exceptions and threads. The model door is kept:
+a model loads only with its SHA-256 written beside it.
+
+`_rig/browser/index.html` is the page: it fetches the module, the two models and the two sets, and runs everything in
+the page on one thread, with no server doing the work. The files in WASI form are given by browser_wasi_shim 0.4.1
+(MIT or Apache-2.0; its eight `dist/*.js` and its licence fetched from cdn.jsdelivr.net, 42,322 bytes, read before use,
+no network call, SHA-256 in `_rig/browser/SHIM.sha256`), placed in `shim/` beside the page. Run on 2026-12-10 in the
+desktop app's browser pane (Chrome 156), this machine:
+
+| | encoder | reranker |
+|---|---|---|
+| time a line, median, first set / second set | 96 / 102 ms | 195 / 187 ms |
+| loading the model in the page | 0.8 s | 1.3 s |
+| choices the same as the native run, line by line | 60 of 60 | 60 of 60 |
+
+The same module under Node 22 (V8, `run.mjs`) gave the same 120 choices in 112 to 136 ms (encoder) and 203 to 268 ms
+(reranker) a line. **What a page downloads once: 74 MB** (the module 7.5, the encoder 25.0, the reranker 41.7).
+
+**What this does not say yet.** The lines were written by this desk, not gathered from people. The encoder is an
+English model: of the two French lines of the first set, the pair named a wrong fact on one and "none of these" on
+the other, and the multilingual encoder read the first set worse than the English one. No phone was measured. A
+generative model in the page was not built: the generation path (`neural_gen.zig`) was not tried for this target.

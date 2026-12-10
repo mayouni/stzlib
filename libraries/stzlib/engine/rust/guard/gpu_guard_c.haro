@@ -1,0 +1,697 @@
+# gpu_guard_c.haro -- part C of the gpu guard (GPU-SPLIT-01): shaped text, the glyph atlas; loaded by gpu_guard.haro,
+# which holds the scaffolding (Scene, DeviceScene, Chk, SeamFail, ListText, ChkRefused, ChkAnswer)
+#
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Revision 1 (e804c6616) asserted that bayt bayt
+# (beh yeh teh, twice) at 32 px, justified 40 px wider, takes at least one kashida; both libraries answered none (gpu
+# phase 2, results/gpu-*-first.txt), and the Zig source says they are right. gpu_text.zig's kashidaPoints offers ONE
+# point per word, the join before its last letter, and only when the face itself joins those two letters: the letter
+# before must take another glyph before a tatweel than before a space (joinsForward), and the last letter another
+# glyph after a tatweel than after a space (joinsBackward). arial.ttf on this machine (version 7.07, 4652 glyphs, read
+# with fontTools, apart from either library) maps teh's final form to its isolated glyph: GSUB fina lookup 12 sends
+# uni062A to uni062A (and uni0628 to uni0628), so teh joins backward nowhere in this face, a word ending in teh offers
+# no point, and the whole 40 px go to the one space. Revision 2 asserts that (no kashida, the space grows by 40, the
+# glyphs are the natural ones) and adds a line whose words DO take kashidas in this face, worked out by hand: beh yeh,
+# twice. Beh's initial form is uniFE91 (advance 500) where its isolated one is uni0628, and yeh's final form uniFEF2
+# (advance 1205) where its isolated one is uni064A; no other GSUB lookup of the arab script and no GPOS kern covers
+# these glyphs, the tatweel or the space (dlig, off by default, is the only one that does). At 32 px the scale is 32 *
+# 64 = 2048 = the face's units per em, so an advance in units is its 26.6 position: the line is (500 + 1205) * 2 + 569
+# = 3979 units, 62.171875 px; each tatweel (uni0640, advance 424, no form of its own in this face) adds 6.625 px. The
+# two points take tatweels in turn while the line stays within 40 px more: 6 fit (39.75 px), a 7th would pass the
+# target; the spaces take the remaining 0.25 px. The ink test keeps every point: the elongated word keeps beh's and
+# yeh's glyphs, and the tatweel reaches neither higher nor lower than they do. Scene C8 grows from 13 assertions to 19;
+# nothing else in this file changes.
+#
+# WHAT THIS IS. Part C's 15 names -- fonts and their fallback chain, the shaped line (SheenBidi, then HarfBuzz), its
+# justification, its reversibility queries (the rects of a byte range, the caret, the index at a point), the glyph
+# raster (stb_truetype) and the atlas's two names -- compared with values read from engine/src/gpu_text.zig,
+# gpu_atlas.zig and ring_bridge_gpu.zig at stzlib 9f08c4dec and worked out by hand. Every scene runs in this process
+# and opens NO device: the text pipeline is CPU-side, and the atlas only makes a texture when a scene of part J asks.
+#
+# FONTS cross as bytes, read from Windows' fonts folder (SystemRoot/Fonts), read only: arial.ttf (Latin, Arabic; no
+# Hangul) and malgun.ttf (Hangul). What depends on the font file is asserted as a relation the Zig source guarantees
+# (a pen is the previous pen plus the previous advance, a width is the last pen plus its advance, a rect spans the pens
+# of the glyphs it covers), or read from the font's own tables by this file (maxp.numGlyphs), never guessed.
+#
+# UNITS, as gpu_text.zig and the bridge count them:
+#   nSizePx (every layout, glyphbitmap)       PIXELS per em; positions are HarfBuzz's at size * 64, divided by 64, so
+#                                             every position, advance and metric is a multiple of 1/64 PIXEL
+#   a layout's list                           [ width, runs, glyphs, ascender, descender, linegap, parartl, inktop,
+#                                             inkbottom, fallbackglyphs, notdefglyphs, height, vertical, justified,
+#                                             kashidas, spacestretch ] -- 16 items; distances PIXELS, the ascender,
+#                                             descender and ink both positive; counts GLYPHS; flags 1/0
+#   a glyph                                   [ gid, x, y, cluster, pen, adv, clusterend, level, font ]: gid a GLYPH id
+#                                             of the font that drew it (font); x, y, pen, adv PIXELS (y up from the
+#                                             baseline); cluster and clusterend BYTES of the UTF-8 text; level the
+#                                             UAX#9 embedding level, odd = right to left; glyphs in VISUAL order
+#   textrects(.., nStart, nEnd), caretrect(.., nIndex, nTrailing), indexat(.., nX)
+#                                             byte offsets of the UTF-8 text; a rect [x, top, w, h] in PIXELS from the
+#                                             text's origin, top = - ascender (y grows down); nX PIXELS
+#   indexat's answer                          [ index, trailing, caretbyte ]: BYTES, and the affinity bit 1/0
+#   textlayoutjustified(.., nTargetPx)        PIXELS; kashidas a count of TATWEELS inserted; spacestretch the PIXELS
+#                                             each inter-word space grew by
+#   glyphbitmap(hFont, nGlyphId, nSizePx)     [ w, h, xoff, yoff, gray ]: w, h PIXELS, gray w * h BYTES of coverage
+#                                             0..255, xoff and yoff PIXELS (yoff the top, negative above the baseline)
+#   atlasstats()                              [ width, height, entries, uploads, dropped ]: PIXELS, then counts
+#   font ids                                  (generation << 32) | (slot + 1), generation 1 at a slot's birth and one
+#                                             more at each free; 0 is a refusal
+#   statuses                                  0 OK, 2 STALE, 3 BAD_ARG
+#
+# THE LAW. Frozen with gpu_guard.haro once part C's scenes are written, before any library runs under them; never edited
+# to pass.
+#
+# ASSERTION COUNT: 179 -- C0 15, C1 11, C2 24, C3 9, C4 13, C5 13, C6 9, C7 20, C8 19, C9 12, C10 3, C11 10, C12 21
+# (children in gpu_refusal_c.haro). No device scene.
+
+func PartCCount
+	return 179
+end
+
+func PartC
+	Scene("C0. the seam: each of part C's 15 names answers a call, with no device", "c", 0)
+	Scene("C1. fonts: loading, ids, the glyph count, freeing", "c", 1)
+	Scene("C2. a Latin line, abc at 20 px", "c", 2)
+	Scene("C3. a right-to-left line, dal alef reh at 20 px", "c", 3)
+	Scene("C4. a mixed line: three runs in visual order, and the rects of a byte range", "c", 4)
+	Scene("C5. the caret, and the index at a point", "c", 5)
+	Scene("C6. a vertical column", "c", 6)
+	Scene("C7. the fallback chain", "c", 7)
+	Scene("C8. justification: spaces, and kashida", "c", 8)
+	Scene("C9. glyph bitmaps", "c", 9)
+	Scene("C10. the atlas: no layout and no raster is an atlas entry", "c", 10)
+	Scene("C11. answers at the edges", "c", 11)
+	Scene("C12. the input rule", "c", 12)
+end
+
+func SceneC(nWhich)
+	if nWhich = 0
+		SceneC0()
+	elseif nWhich = 1
+		SceneC1()
+	elseif nWhich = 2
+		SceneC2()
+	elseif nWhich = 3
+		SceneC3()
+	elseif nWhich = 4
+		SceneC4()
+	elseif nWhich = 5
+		SceneC5()
+	elseif nWhich = 6
+		SceneC6()
+	elseif nWhich = 7
+		SceneC7()
+	elseif nWhich = 8
+		SceneC8()
+	elseif nWhich = 9
+		SceneC9()
+	elseif nWhich = 10
+		SceneC10()
+	elseif nWhich = 11
+		SceneC11()
+	else
+		SceneC12()
+	end
+end
+
+# ---- part C's helpers (named Tx...: the part files share one program) -------------------------------------------------
+
+# a font file's bytes, from Windows' fonts folder
+func TxFontBytes(tName)
+	return Read(SysGet("SystemRoot") + "/Fonts/" + tName)
+end
+
+$tTxArial = ""
+
+func TxArial
+	if $tTxArial = ""
+		$tTxArial = TxFontBytes("arial.ttf")
+	end
+	return $tTxArial
+end
+
+# maxp.numGlyphs of a TrueType file, read from its table directory (big-endian; the record of table i at byte
+# 12 + 16 i: tag, checksum, offset, length; maxp: version, then numGlyphs); -1 when there is no maxp
+func TxMaxpGlyphs(tF)
+	nTables = Ascii(tF[5]) * 256 + Ascii(tF[6])
+	for i = 0 to nTables - 1
+		nR = 13 + 16 * i
+		if tF[nR] = "m" and tF[nR + 1] = "a" and tF[nR + 2] = "x" and tF[nR + 3] = "p"
+			nOff = Ascii(tF[nR + 8]) * 16777216 + Ascii(tF[nR + 9]) * 65536 + Ascii(tF[nR + 10]) * 256 + Ascii(tF[nR + 11])
+			return Ascii(tF[nOff + 5]) * 256 + Ascii(tF[nOff + 6])
+		end
+	end
+	return -1
+end
+
+# the bytes of a list of byte values
+func TxBytes(vB)
+	tOut = ""
+	nN = Len(vB)
+	for i = 1 to nN
+		tOut = tOut + Char(vB[i])
+	end
+	return tOut
+end
+
+# dal alef reh (U+062F U+0627 U+0631): three letters that join nothing forward, so no ligature can form; 6 bytes
+func TxDar
+	return TxBytes([216, 175, 216, 167, 216, 177])
+end
+
+# beh yeh teh (U+0628 U+064A U+062A); 6 bytes
+func TxBeit
+	return TxBytes([216, 168, 217, 138, 216, 170])
+end
+
+# U+C548, a Hangul syllable; 3 bytes
+func TxHangul
+	return TxBytes([236, 149, 136])
+end
+
+# two numbers equal as doubles
+func TxSame(xA, xB)
+	if not IsNumber(xA) or not IsNumber(xB)
+		return false
+	end
+	return Float(xA) <= Float(xB) and Float(xB) <= Float(xA)
+end
+
+# two numbers within fTol of each other
+func TxNear(xA, xB, fTol)
+	if not IsNumber(xA) or not IsNumber(xB)
+		return false
+	end
+	fD = Float(xA) - Float(xB)
+	if fD < 0.0f
+		fD = 0.0f - fD
+	end
+	return fD <= fTol
+end
+
+# field nF (1 gid, 2 x, 3 y, 4 cluster, 5 pen, 6 adv, 7 clusterend, 8 level, 9 font) of every glyph of a layout,
+# joined by commas
+func TxField(vL, nF)
+	vG = vL[3]
+	tOut = ""
+	nN = Len(vG)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(vG[k][nF])
+	end
+	return tOut
+end
+
+# every field of every glyph, one text
+func TxGlyphsText(vL)
+	tOut = ""
+	for nF = 1 to 9
+		tOut = tOut + TxField(vL, nF) + ";"
+	end
+	return tOut
+end
+
+# the first pen is 0 and each pen is the one before plus the advance before (gpu_text.zig: pen_x += adv)
+func TxPensChain(vL)
+	vG = vL[3]
+	nN = Len(vG)
+	if nN = 0 or not TxSame(vG[1][5], 0)
+		return false
+	end
+	for k = 1 to nN - 1
+		if not TxSame(vG[k + 1][5], Float(vG[k][5]) + Float(vG[k][6]))
+			return false
+		end
+	end
+	return true
+end
+
+# the pen plus the advance of glyph nK
+func TxEnd(vL, nK)
+	return Float(vL[3][nK][5]) + Float(vL[3][nK][6])
+end
+
+# a rect [x, top, w, h] equal, item by item, to the one given
+func TxRectIs(vR, xX, xTop, xW, xH)
+	if not IsList(vR) or Len(vR) != 4
+		return false
+	end
+	return TxSame(vR[1], xX) and TxSame(vR[2], xTop) and TxSame(vR[3], xW) and TxSame(vR[4], xH)
+end
+
+# a list of exactly one rect, equal to the one given
+func TxOneRect(vR, xX, xTop, xW, xH)
+	if not IsList(vR) or Len(vR) != 1
+		return false
+	end
+	return TxRectIs(vR[1], xX, xTop, xW, xH)
+end
+
+# - ascender, and ascender + descender: a rect's top and height (gpu_text.zig rectOver)
+func TxTop(vL)
+	return 0.0f - Float(vL[4])
+end
+
+func TxLineH(vL)
+	return Float(vL[4]) + Float(vL[5])
+end
+
+# ---- C0: the seam (15) ------------------------------------------------------------------------------------------------
+
+func SceneC0
+	try
+		Chk("fontload(the empty text) = 0: fewer than 12 bytes", stzenginegpufontload(""), 0)
+	catch e
+		SeamFail("stzenginegpufontload", e)
+	end
+	try
+		Chk("fontfree(0) = 2 (STALE)", stzenginegpufontfree(0), 2)
+	catch e
+		SeamFail("stzenginegpufontfree", e)
+	end
+	try
+		Chk("fontglyphcount(0) = -1", stzenginegpufontglyphcount(0), -1)
+	catch e
+		SeamFail("stzenginegpufontglyphcount", e)
+	end
+	try
+		Chk("fontaddfallback(0, 0) = 2 (STALE: the primary is asked first)", stzenginegpufontaddfallback(0, 0), 2)
+	catch e
+		SeamFail("stzenginegpufontaddfallback", e)
+	end
+	try
+		Chk("fontfallbackcount(0) = -1", stzenginegpufontfallbackcount(0), -1)
+	catch e
+		SeamFail("stzenginegpufontfallbackcount", e)
+	end
+	try
+		Chk("fontclearfallbacks(0) = 2 (STALE)", stzenginegpufontclearfallbacks(0), 2)
+	catch e
+		SeamFail("stzenginegpufontclearfallbacks", e)
+	end
+	try
+		Chk("textlayout(0, abc, 20) = the empty list", ListText(stzenginegputextlayout(0, "abc", 20)), "")
+	catch e
+		SeamFail("stzenginegputextlayout", e)
+	end
+	try
+		Chk("textlayoutxt(0, abc, 20, 0) = the empty list", ListText(stzenginegputextlayoutxt(0, "abc", 20, 0)), "")
+	catch e
+		SeamFail("stzenginegputextlayoutxt", e)
+	end
+	try
+		Chk("textlayoutjustified(0, abc, 20, 100) = the empty list", ListText(stzenginegputextlayoutjustified(0, "abc", 20, 100)), "")
+	catch e
+		SeamFail("stzenginegputextlayoutjustified", e)
+	end
+	try
+		Chk("textrects(0, abc, 20, 0, 1) = the empty list", ListText(stzenginegputextrects(0, "abc", 20, 0, 1)), "")
+	catch e
+		SeamFail("stzenginegputextrects", e)
+	end
+	try
+		Chk("textcaretrect(0, abc, 20, 0, 0) = the empty list", ListText(stzenginegputextcaretrect(0, "abc", 20, 0, 0)), "")
+	catch e
+		SeamFail("stzenginegputextcaretrect", e)
+	end
+	try
+		Chk("textindexat(0, abc, 20, 5) = the empty list", ListText(stzenginegputextindexat(0, "abc", 20, 5)), "")
+	catch e
+		SeamFail("stzenginegputextindexat", e)
+	end
+	try
+		Chk("glyphbitmap(0, 36, 20) = the empty list", ListText(stzenginegpuglyphbitmap(0, 36, 20)), "")
+	catch e
+		SeamFail("stzenginegpuglyphbitmap", e)
+	end
+	try
+		Chk("atlasstats() = 1024, 1024, 0 entries, 0 uploads, 0 dropped", ListText(stzenginegpuatlasstats()), "1024,1024,0,0,0")
+	catch e
+		SeamFail("stzenginegpuatlasstats", e)
+	end
+	try
+		Chk("atlasreset() = 1", stzenginegpuatlasreset(), 1)
+	catch e
+		SeamFail("stzenginegpuatlasreset", e)
+	end
+end
+
+# ---- C1: fonts (11) ---------------------------------------------------------------------------------------------------
+# No font is loaded before this scene in the guard's process, and the failed loads below make no slot (they are
+# refused before fontLoad takes one), so the first font takes slot 0 at generation 1.
+
+func SceneC1
+	tA = TxArial()
+	nGlyphs = TxMaxpGlyphs(tA)
+	Chk("fontload(11 bytes) = 0: fewer than 12", stzenginegpufontload("abcdefghijk"), 0)
+	Chk("fontload(100 bytes that are no font) = 0: HarfBuzz finds no glyph", stzenginegpufontload(Copy("x", 100)), 0)
+	nFirst = stzenginegpufontload(tA)
+	Chk("fontload(arial.ttf) = 4294967297: slot 0, generation 1", nFirst, 4294967297)
+	Chk("fontglyphcount = maxp.numGlyphs read from the file (" + String(nGlyphs) + ")", stzenginegpufontglyphcount(nFirst), nGlyphs)
+	nSecond = stzenginegpufontload(tA)
+	Chk("a second load = 4294967298: slot 1", nSecond, 4294967298)
+	Chk("fontfree(the first) = 0", stzenginegpufontfree(nFirst), 0)
+	Chk("fontfree(the first) again = 2 (STALE)", stzenginegpufontfree(nFirst), 2)
+	Chk("fontglyphcount(the freed id) = -1", stzenginegpufontglyphcount(nFirst), -1)
+	Chk("textlayout(the freed id, abc, 20) = the empty list", ListText(stzenginegputextlayout(nFirst, "abc", 20)), "")
+	nThird = stzenginegpufontload(tA)
+	Chk("a third load reuses slot 0 at generation 2: 8589934593", nThird, 8589934593)
+	Chk("  and has the same glyph count", stzenginegpufontglyphcount(nThird), nGlyphs)
+	stzenginegpufontfree(nSecond)
+	stzenginegpufontfree(nThird)
+end
+
+# ---- C2: a Latin line (24) --------------------------------------------------------------------------------------------
+
+func SceneC2
+	tA = TxArial()
+	nGlyphs = TxMaxpGlyphs(tA)
+	nF = stzenginegpufontload(tA)
+	vL = stzenginegputextlayout(nF, "abc", 20)
+	Chk("textlayout(abc, 20) answers 16 items", Len(vL), 16)
+	Chk("  one run", vL[2], 1)
+	Chk("  three glyphs", Len(vL[3]), 3)
+	Chk("  each glyph has 9 fields", String(Len(vL[3][1])) + "," + String(Len(vL[3][2])) + "," + String(Len(vL[3][3])), "9,9,9")
+	Chk("  clusters 0, 1, 2 (bytes)", TxField(vL, 4), "0,1,2")
+	Chk("  cluster ends 1, 2, 3", TxField(vL, 7), "1,2,3")
+	Chk("  levels 0, 0, 0 (left to right)", TxField(vL, 8), "0,0,0")
+	Chk("  every glyph drawn by the font asked", TxField(vL, 9), String(nF) + "," + String(nF) + "," + String(nF))
+	Chk("  the first pen is 0", vL[3][1][5], 0)
+	Chk("  each pen is the pen before plus the advance before", TxPensChain(vL), true)
+	Chk("  the width is the last pen plus its advance", TxSame(vL[1], TxEnd(vL, 3)), true)
+	nXok = 1
+	for k = 1 to 3
+		if not TxSame(vL[3][k][2], vL[3][k][5])
+			nXok = 0
+		end
+	end
+	Chk("  x = pen for every glyph: no offset in plain Latin", nXok, 1)
+	Chk("  y = 0 for every glyph", TxField(vL, 3), "0,0,0")
+	nGidOk = 1
+	for k = 1 to 3
+		if vL[3][k][1] <= 0 or vL[3][k][1] >= nGlyphs
+			nGidOk = 0
+		end
+	end
+	Chk("  every gid is a glyph of the font: 0 < gid < " + String(nGlyphs), nGidOk, 1)
+	Chk("  three letters, three gids", vL[3][1][1] != vL[3][2][1] and vL[3][2][1] != vL[3][3][1] and vL[3][1][1] != vL[3][3][1], true)
+	Chk("  the ascender is above 0", Float(vL[4]) > 0.0f, true)
+	Chk("  the descender is above 0", Float(vL[5]) > 0.0f, true)
+	Chk("  the line gap is 0 or more", Float(vL[6]) >= 0.0f, true)
+	Chk("  the ink reaches above the baseline, and not past the ascender", Float(vL[8]) > 0.0f and Float(vL[8]) <= Float(vL[4]), true)
+	Chk("  the ink below the baseline is 0 or more", Float(vL[9]) >= 0.0f, true)
+	Chk("  not rtl, no fallback, no notdef, height 0, not vertical, not justified, no kashida, no stretch", ListText([vL[7], vL[10], vL[11], vL[12], vL[13], vL[14], vL[15], vL[16]]), "0,0,0,0,0,0,0,0")
+	vM = stzenginegputextlayout(nF, "abc", 40)
+	nScaleOk = 1
+	for k = 1 to 3
+		if not TxNear(vM[3][k][6], 2.0f * Float(vL[3][k][6]), 0.0625f)
+			nScaleOk = 0
+		end
+	end
+	Chk("  at 40 px every advance is twice its 20 px one, within 4/64 px", nScaleOk, 1)
+	Chk("  at 40 px the ascender is twice its 20 px one, within 4/64 px", TxNear(vM[4], 2.0f * Float(vL[4]), 0.0625f), true)
+	Chk("  the same text laid out again gives the same glyphs", TxGlyphsText(stzenginegputextlayout(nF, "abc", 20)), TxGlyphsText(vL))
+	stzenginegpufontfree(nF)
+end
+
+# ---- C3: a right-to-left line (9) -------------------------------------------------------------------------------------
+
+func SceneC3
+	nF = stzenginegpufontload(TxArial())
+	vL = stzenginegputextlayout(nF, TxDar(), 20)
+	Chk("textlayout(dal alef reh, 20): one run", vL[2], 1)
+	Chk("  the paragraph is right to left", vL[7], 1)
+	Chk("  three glyphs", Len(vL[3]), 3)
+	Chk("  levels 1, 1, 1", TxField(vL, 8), "1,1,1")
+	Chk("  clusters 4, 2, 0: visual order, the last letter first", TxField(vL, 4), "4,2,0")
+	Chk("  cluster ends 6, 4, 2", TxField(vL, 7), "6,4,2")
+	Chk("  pens from 0, each the pen before plus the advance before", TxPensChain(vL), true)
+	Chk("  the width is the last pen plus its advance", TxSame(vL[1], TxEnd(vL, 3)), true)
+	Chk("  no notdef", vL[11], 0)
+	stzenginegpufontfree(nF)
+end
+
+# ---- C4: a mixed line (13) --------------------------------------------------------------------------------------------
+# "abc " (bytes 0-3), dal alef reh (4-9), " xyz" (10-13): an LTR paragraph of three runs, the spaces at level 0
+
+func SceneC4
+	nF = stzenginegpufontload(TxArial())
+	tS = "abc " + TxDar() + " xyz"
+	vL = stzenginegputextlayout(nF, tS, 20)
+	Chk("textlayout(abc dar xyz, 20): three runs", vL[2], 3)
+	Chk("  the paragraph is left to right", vL[7], 0)
+	Chk("  eleven glyphs", Len(vL[3]), 11)
+	Chk("  clusters in visual order", TxField(vL, 4), "0,1,2,3,8,6,4,10,11,12,13")
+	Chk("  levels", TxField(vL, 8), "0,0,0,0,1,1,1,0,0,0,0")
+	Chk("  cluster ends", TxField(vL, 7), "1,2,3,4,10,8,6,11,12,13,14")
+	Chk("  pens from 0, each the pen before plus the advance before", TxPensChain(vL), true)
+	vR = stzenginegputextrects(nF, tS, 20, 2, 6)
+	Chk("textrects(bytes 2 to 6): two rects, the range crosses the bidi seam", Len(vR), 2)
+	Chk("  the first spans c and the space", TxRectIs(vR[1], vL[3][3][5], TxTop(vL), TxEnd(vL, 4) - Float(vL[3][3][5]), TxLineH(vL)), true)
+	Chk("  the second spans dal, the visually last letter of the RTL run", TxRectIs(vR[2], vL[3][7][5], TxTop(vL), TxEnd(vL, 7) - Float(vL[3][7][5]), TxLineH(vL)), true)
+	vW = stzenginegputextrects(nF, tS, 20, 4, 10)
+	Chk("textrects(bytes 4 to 10): one rect over the Arabic word", TxOneRect(vW, vL[3][5][5], TxTop(vL), TxEnd(vL, 7) - Float(vL[3][5][5]), TxLineH(vL)), true)
+	Chk("textrects(3, 3): an empty range selects nothing", ListText(stzenginegputextrects(nF, tS, 20, 3, 3)), "")
+	Chk("textrects(5, 2): an end before the start selects nothing", ListText(stzenginegputextrects(nF, tS, 20, 5, 2)), "")
+	stzenginegpufontfree(nF)
+end
+
+# ---- C5: the caret and the index at a point (13) ----------------------------------------------------------------------
+
+func SceneC5
+	nF = stzenginegpufontload(TxArial())
+	vL = stzenginegputextlayout(nF, "abc", 20)
+	fA1 = Float(vL[3][1][6])
+	Chk("indexat(a quarter into a) = 0, leading, caret 0", ListText(stzenginegputextindexat(nF, "abc", 20, 0.25f * fA1)), "0,0,0")
+	Chk("indexat(three quarters into b) = 1, trailing, caret 2", ListText(stzenginegputextindexat(nF, "abc", 20, Float(vL[3][2][5]) + 0.75f * Float(vL[3][2][6]))), "1,1,2")
+	Chk("indexat(-5): a point left of the line is the first glyph's leading half", ListText(stzenginegputextindexat(nF, "abc", 20, -5)), "0,0,0")
+	Chk("indexat(width + 5): right of the line is the last glyph's trailing half", ListText(stzenginegputextindexat(nF, "abc", 20, Float(vL[1]) + 5.0f)), "2,1,3")
+	Chk("caretrect(0, leading) = [0, -ascender, 0, line height]", TxRectIs(stzenginegputextcaretrect(nF, "abc", 20, 0, 0), 0, TxTop(vL), 0, TxLineH(vL)), true)
+	Chk("caretrect(0, trailing) sits at b's pen", TxRectIs(stzenginegputextcaretrect(nF, "abc", 20, 0, 1), vL[3][2][5], TxTop(vL), 0, TxLineH(vL)), true)
+	Chk("caretrect(1, leading) sits at b's pen", TxRectIs(stzenginegputextcaretrect(nF, "abc", 20, 1, 0), vL[3][2][5], TxTop(vL), 0, TxLineH(vL)), true)
+	Chk("caretrect(3): past the last byte, at the width (an LTR paragraph)", TxRectIs(stzenginegputextcaretrect(nF, "abc", 20, 3, 0), vL[1], TxTop(vL), 0, TxLineH(vL)), true)
+	tD = TxDar()
+	vR = stzenginegputextlayout(nF, tD, 20)
+	Chk("RTL caretrect(0, leading): dal's leading edge is its right edge", TxRectIs(stzenginegputextcaretrect(nF, tD, 20, 0, 0), TxEnd(vR, 3), TxTop(vR), 0, TxLineH(vR)), true)
+	Chk("RTL caretrect(0, trailing): its left edge", TxRectIs(stzenginegputextcaretrect(nF, tD, 20, 0, 1), vR[3][3][5], TxTop(vR), 0, TxLineH(vR)), true)
+	Chk("RTL caretrect(6): past the last byte, at 0 (an RTL paragraph)", TxRectIs(stzenginegputextcaretrect(nF, tD, 20, 6, 0), 0, TxTop(vR), 0, TxLineH(vR)), true)
+	Chk("RTL indexat(a quarter into the first glyph) = reh, trailing, caret 6", ListText(stzenginegputextindexat(nF, tD, 20, 0.25f * Float(vR[3][1][6]))), "4,1,6")
+	Chk("RTL indexat(three quarters into the last glyph) = dal, leading, caret 0", ListText(stzenginegputextindexat(nF, tD, 20, Float(vR[3][3][5]) + 0.75f * Float(vR[3][3][6]))), "0,0,0")
+	stzenginegpufontfree(nF)
+end
+
+# ---- C6: a vertical column (9) ----------------------------------------------------------------------------------------
+
+func SceneC6
+	nF = stzenginegpufontload(TxArial())
+	vL = stzenginegputextlayoutxt(nF, "ab", 20, 1)
+	Chk("textlayoutxt(ab, 20, vertical): vertical = 1", vL[13], 1)
+	Chk("  width = 0: the pen went down, not right", vL[1], 0)
+	Chk("  two glyphs", Len(vL[3]), 2)
+	Chk("  pens from 0, each the pen before plus the advance before", TxPensChain(vL), true)
+	Chk("  the height is the last pen plus its advance", TxSame(vL[12], TxEnd(vL, 2)), true)
+	Chk("  every advance is above 0 (the pen travels down)", Float(vL[3][1][6]) > 0.0f and Float(vL[3][2][6]) > 0.0f, true)
+	Chk("  one run", vL[2], 1)
+	Chk("textlayoutxt(ab, 20, 0) is textlayout(ab, 20)", TxGlyphsText(stzenginegputextlayoutxt(nF, "ab", 20, 0)), TxGlyphsText(stzenginegputextlayout(nF, "ab", 20)))
+	vV = stzenginegputextlayoutxt(nF, "ab", 20, 5)
+	Chk("textlayoutxt(ab, 20, 5): any flag but 0 is vertical", vV[13], 1)
+	stzenginegpufontfree(nF)
+end
+
+# ---- C7: the fallback chain (20) --------------------------------------------------------------------------------------
+
+func SceneC7
+	nA = stzenginegpufontload(TxArial())
+	nK = stzenginegpufontload(TxFontBytes("malgun.ttf"))
+	tS = "a" + TxHangul()
+	vL = stzenginegputextlayout(nA, tS, 20)
+	Chk("arial alone, a + a Hangul syllable: 1 notdef glyph", vL[11], 1)
+	Chk("  no fallback glyph", vL[10], 0)
+	Chk("  the Hangul glyph is gid 0", vL[3][2][1], 0)
+	Chk("fontaddfallback(arial, malgun) = 0", stzenginegpufontaddfallback(nA, nK), 0)
+	Chk("fontfallbackcount(arial) = 1", stzenginegpufontfallbackcount(nA), 1)
+	Chk("adding it again = 0, and the chain is still 1 long", ListText([stzenginegpufontaddfallback(nA, nK), stzenginegpufontfallbackcount(nA)]), "0,1")
+	vM = stzenginegputextlayout(nA, tS, 20)
+	Chk("with the chain: no notdef", vM[11], 0)
+	Chk("  one fallback glyph", vM[10], 1)
+	Chk("  a drawn by arial, the syllable by malgun", TxField(vM, 9), String(nA) + "," + String(nK))
+	Chk("  clusters 0, 1 and ends 1, 4", TxField(vM, 4) + ";" + TxField(vM, 7), "0,1;1,4")
+	Chk("fontaddfallback(arial, arial) = 3: a font naming itself", stzenginegpufontaddfallback(nA, nA), 3)
+	Chk("fontaddfallback(arial, 0) = 3: an unknown fallback", stzenginegpufontaddfallback(nA, 0), 3)
+	nGone = stzenginegpufontload(TxArial())
+	stzenginegpufontfree(nGone)
+	Chk("fontaddfallback(a freed font, malgun) = 2 (STALE)", stzenginegpufontaddfallback(nGone, nK), 2)
+	Chk("fontclearfallbacks(arial) = 0, and the chain is empty", ListText([stzenginegpufontclearfallbacks(nA), stzenginegpufontfallbackcount(nA)]), "0,0")
+	vC = stzenginegputextlayout(nA, tS, 20)
+	Chk("  so the syllable is a notdef again", vC[11], 1)
+	nP = stzenginegpufontload(TxArial())
+	vIds = []
+	tAdds = ""
+	for k = 1 to 9
+		Add(vIds, stzenginegpufontload(TxArial()))
+	end
+	for k = 1 to 8
+		if k > 1
+			tAdds = tAdds + ","
+		end
+		tAdds = tAdds + String(stzenginegpufontaddfallback(nP, vIds[k]))
+	end
+	Chk("eight distinct fallbacks are taken", tAdds, "0,0,0,0,0,0,0,0")
+	Chk("  a ninth = 3: the chain is at its limit (8)", stzenginegpufontaddfallback(nP, vIds[9]), 3)
+	Chk("  fontfallbackcount = 8", stzenginegpufontfallbackcount(nP), 8)
+	Chk("fontclearfallbacks(a freed font) = 2 (STALE)", stzenginegpufontclearfallbacks(nGone), 2)
+	stzenginegpufontaddfallback(nA, nK)
+	stzenginegpufontfree(nK)
+	vN = stzenginegputextlayout(nA, tS, 20)
+	Chk("a freed fallback is skipped: 1 notdef, 0 fallback glyphs", String(vN[11]) + "," + String(vN[10]), "1,0")
+	for k = 1 to 9
+		stzenginegpufontfree(vIds[k])
+	end
+	stzenginegpufontfree(nP)
+	stzenginegpufontfree(nA)
+end
+
+# ---- C8: justification (19) -------------------------------------------------------------------------------------------
+
+func SceneC8
+	nF = stzenginegpufontload(TxArial())
+	vL = stzenginegputextlayout(nF, "a b", 20)
+	fW = Float(vL[1])
+	vSame = stzenginegputextlayoutjustified(nF, "a b", 20, vL[1])
+	Chk("justified(a b, its own width): not justified, the width unchanged", vSame[14] = 0 and TxSame(vSame[1], fW), true)
+	vLess = stzenginegputextlayoutjustified(nF, "a b", 20, fW - 5.0f)
+	Chk("justified(a b, 5 px less): never compressed", vLess[14] = 0 and TxSame(vLess[1], fW), true)
+	vJ = stzenginegputextlayoutjustified(nF, "a b", 20, fW + 10.0f)
+	Chk("justified(a b, 10 px more): justified = 1", vJ[14], 1)
+	Chk("  no kashida in Latin", vJ[15], 0)
+	Chk("  the one space grew by 10 px", vJ[16], 10)
+	Chk("  the width is the target", TxSame(vJ[1], fW + 10.0f), true)
+	Chk("  b's pen moved right by 10 px", TxSame(vJ[3][3][5], Float(vL[3][3][5]) + 10.0f), true)
+	Chk("  the space's advance grew by 10 px", TxSame(vJ[3][2][6], Float(vL[3][2][6]) + 10.0f), true)
+	tS = TxBeit() + " " + TxBeit()
+	vA = stzenginegputextlayout(nF, tS, 32)
+	fWA = Float(vA[1])
+	vK = stzenginegputextlayoutjustified(nF, tS, 32, fWA + 40.0f)
+	Chk("justified(beit beit, 32 px, 40 px more): justified = 1", vK[14], 1)
+	Chk("  no kashida: in arial.ttf teh's final form is its isolated glyph, so no word ending in teh joins", vK[15], 0)
+	Chk("  the one space takes the whole 40 px", vK[16], 40)
+	Chk("  the width is the target", TxSame(vK[1], fWA + 40.0f), true)
+	Chk("  the natural line's glyphs, no tatweel", Len(vK[3]), Len(vA[3]))
+	tB = TxBytes([216, 168, 217, 138]) + " " + TxBytes([216, 168, 217, 138])
+	vB = stzenginegputextlayout(nF, tB, 32)
+	fWB = Float(vB[1])
+	vK = stzenginegputextlayoutjustified(nF, tB, 32, fWB + 40.0f)
+	Chk("justified(beh yeh beh yeh, 32 px, 40 px more): justified = 1", vK[14], 1)
+	Chk("  6 kashidas: 6 tatweels of 6.625 px fit in 40 px, a 7th would pass the target", vK[15], 6)
+	Chk("  the one space takes the remaining 0.25 px", vK[16], 0.25)
+	Chk("  the width is the target", TxSame(vK[1], fWB + 40.0f), true)
+	nInside = 1
+	nG = Len(vK[3])
+	for k = 1 to nG
+		if vK[3][k][4] >= 9 or vK[3][k][7] > 9
+			nInside = 0
+		end
+	end
+	Chk("  every cluster and cluster end is a byte of the caller's 9-byte text", nInside, 1)
+	Chk("  11 glyphs: the natural 5 and the 6 tatweels", String(nG) + "," + String(Len(vB[3])), "11,5")
+	stzenginegpufontfree(nF)
+end
+
+# ---- C9: glyph bitmaps (12) -------------------------------------------------------------------------------------------
+
+func SceneC9
+	tA = TxArial()
+	nGlyphs = TxMaxpGlyphs(tA)
+	nF = stzenginegpufontload(tA)
+	vH = stzenginegputextlayout(nF, "H", 32)
+	nGid = vH[3][1][1]
+	vB = stzenginegpuglyphbitmap(nF, nGid, 32)
+	Chk("glyphbitmap(H, 32) answers 5 items", Len(vB), 5)
+	Chk("  w and h above 0", vB[1] > 0 and vB[2] > 0, true)
+	Chk("  w * h bytes of coverage", Len(vB[5]), vB[1] * vB[2])
+	Chk("  the top is above the baseline: yoff < 0", vB[4] < 0, true)
+	Chk("  xoff >= 0: H's left side bearing is positive", vB[3] >= 0, true)
+	Chk("  the top within 1 px of the layout's ink top", TxNear(0 - vB[4], vH[8], 1.0f), true)
+	nMax = 0
+	nN = Len(vB[5])
+	for k = 1 to nN
+		nV = Ascii(vB[5][k])
+		if nV > nMax
+			nMax = nV
+		end
+	end
+	Chk("  a stem is solid: some coverage byte is above 200", nMax > 200, true)
+	vD = stzenginegpuglyphbitmap(nF, nGid, 64)
+	Chk("  at 64 px, w and h are twice the 32 px ones, within 2 px", TxNear(vD[1], 2 * vB[1], 2.0f) and TxNear(vD[2], 2 * vB[2], 2.0f), true)
+	vS = stzenginegputextlayout(nF, " ", 32)
+	nSpace = vS[3][1][1]
+	Chk("glyphbitmap(the space's gid) = 0, 0, 0, 0, the empty text: ink-free, valid", ListText(stzenginegpuglyphbitmap(nF, nSpace, 32)), "0,0,0,0,")
+	Chk("glyphbitmap(a gid past the font) = 0, 0, 0, 0, the empty text", ListText(stzenginegpuglyphbitmap(nF, nGlyphs + 10, 32)), "0,0,0,0,")
+	Chk("glyphbitmap(H, size 0) = the empty list", ListText(stzenginegpuglyphbitmap(nF, nGid, 0)), "")
+	stzenginegpufontfree(nF)
+	Chk("glyphbitmap(a freed font) = the empty list", ListText(stzenginegpuglyphbitmap(nF, nGid, 32)), "")
+end
+
+# ---- C10: the atlas (3) -----------------------------------------------------------------------------------------------
+
+func SceneC10
+	Chk("atlasstats() after every layout and raster above = 1024, 1024, 0, 0, 0", ListText(stzenginegpuatlasstats()), "1024,1024,0,0,0")
+	Chk("atlasreset() = 1", stzenginegpuatlasreset(), 1)
+	Chk("atlasstats() after it = 1024, 1024, 0, 0, 0", ListText(stzenginegpuatlasstats()), "1024,1024,0,0,0")
+end
+
+# ---- C11: answers at the edges (10) -----------------------------------------------------------------------------------
+
+func SceneC11
+	nF = stzenginegpufontload(TxArial())
+	Chk("textlayout(the empty text) = the empty list", ListText(stzenginegputextlayout(nF, "", 20)), "")
+	Chk("textlayout(abc, size 0) = the empty list", ListText(stzenginegputextlayout(nF, "abc", 0)), "")
+	Chk("textlayout(abc, size -3) = the empty list", ListText(stzenginegputextlayout(nF, "abc", -3)), "")
+	vL = stzenginegputextlayout(nF, "abc", 20)
+	vJ = stzenginegputextlayoutjustified(nF, "abc", 20, -1)
+	Chk("textlayoutjustified(abc, target -1): the natural line, not justified", vJ[14] = 0 and TxSame(vJ[1], vL[1]), true)
+	tP = "ab" + Char(10) + "cd"
+	vP = stzenginegputextlayout(nF, tP, 20)
+	nFirst = 1
+	nG = Len(vP[3])
+	for k = 1 to nG
+		if vP[3][k][4] >= 3
+			nFirst = 0
+		end
+	end
+	Chk("textlayout(ab LF cd): the first paragraph only, every cluster below byte 3", nFirst = 1 and nG > 0, true)
+	vR = stzenginegputextrects(nF, "abc", 20, 0, 100)
+	Chk("textrects(abc, 0 to 100): one rect over the whole line", TxOneRect(vR, 0, TxTop(vL), vL[1], TxLineH(vL)), true)
+	Chk("textcaretrect(the empty text) = the empty list", ListText(stzenginegputextcaretrect(nF, "", 20, 0, 0)), "")
+	Chk("textindexat(the empty text) = the empty list", ListText(stzenginegputextindexat(nF, "", 20, 5)), "")
+	Chk("glyphbitmap(36, size -1) = the empty list", ListText(stzenginegpuglyphbitmap(nF, 36, -1)), "")
+	vX = stzenginegputextlayout(nF, Char(255) + "a", 20)
+	Chk("textlayout(byte FF then a): a line of 2 glyphs, the byte that is no UTF-8 shaped as one", Len(vX[3]), 2)
+	stzenginegpufontfree(nF)
+end
+
+# ---- C12: the input rule (21, in child processes: gpu_refusal_c.haro) -------------------------------------------------
+
+func SceneC12
+	ChkRefused("fontload(42): a number where the font's bytes are wanted",                 "c", "loadnumber")
+	ChkRefused("fontfree(1.5): an id that is no whole number",                             "c", "freefraction")
+	ChkRefused("fontfree(a text)",                                                         "c", "freetext")
+	ChkRefused("fontglyphcount() with no argument",                                        "c", "countmissing")
+	ChkRefused("textlayout(f, abc, NaN) (the Zig stops the host)",                         "c", "sizenan")
+	ChkRefused("textlayout(f, abc, 40000000): size * 64 past a C int (the Zig stops the host)", "c", "sizebig")
+	ChkRefused("textlayoutxt(f, abc, 20, NaN): a flag that is NaN",                        "c", "verticalnan")
+	ChkRefused("textlayoutjustified(f, abc, 20, NaN)",                                     "c", "targetnan")
+	ChkRefused("textrects(f, abc, 20, -1, 2) (the Zig stops the host)",                    "c", "rectsnegative")
+	ChkRefused("textrects(f, abc, 20, 0.5, 2): a byte offset that is no whole number",     "c", "rectsfraction")
+	ChkRefused("textcaretrect(f, abc, 20, 2^32, 0) (the Zig stops the host)",              "c", "caretbig")
+	ChkRefused("textcaretrect(f, abc, 20, 0, NaN): a flag that is NaN",                    "c", "caretnan")
+	ChkRefused("textindexat(f, abc, 20, NaN)",                                             "c", "indexnan")
+	ChkRefused("glyphbitmap(f, -1, 20) (the Zig stops the host)",                          "c", "gidnegative")
+	ChkRefused("glyphbitmap(f, 2^31, 20): past a C int (the Zig stops the host)",          "c", "gidbig")
+	ChkRefused("glyphbitmap(f, 36, infinity) (the Zig stops the host)",                    "c", "bitmapinf")
+	ChkRefused("atlasstats(1): an argument where none is taken",                           "c", "statsextra")
+	ChkRefused("fontaddfallback(f, 1.5)",                                                  "c", "fallbackfraction")
+	ChkRefused("textlayout(f, 42, 20): a number where the text is wanted",                 "c", "textnumber")
+	ChkAnswer("a refusal leaves the library working: fontglyphcount(f) after it",          "c", "after", String(TxMaxpGlyphs(TxArial())))
+	ChkAnswer("textlayout(f, abc, 20.5): a size that is a fraction is a size (16 items)",  "c", "sizefraction", "16")
+end

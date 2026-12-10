@@ -29,8 +29,10 @@ Every other crate of the workspace keeps building for `x86_64-pc-windows-gnu`. A
 build script and before any compiler runs, a build for any target but gnullvm ("stz_highs links C++ and builds for
 x86_64-pc-windows-gnullvm only, with zig as its linker, not for x86_64-pc-windows-gnu: see engine/rust/CPP-TARGET.md
 (RUSTPORT-CPP-01)"), which would otherwise end in a link error that does not say why. So a build of the whole
-workspace for windows-gnu leaves these crates out (`--exclude stz_asp --exclude stz_highs --exclude stz_z3`), and
-builds them apart, as section 5 says. A gnullvm build with no linker named (section 2) is refused by the build script
+workspace for windows-gnu leaves every C++-backed crate out (`--exclude stz_asp --exclude stz_highs --exclude stz_z3
+--exclude stz_ggml --exclude stz_matrix --exclude stz_neural --exclude stz_gpu`, and stz_gui once it lands), and builds
+them apart, as section 5 says. stz_matrix and stz_neural are built in separate cargo invocations, never one: cargo
+merges features across a build, and the two take stz_ggml with different features (the hook stub, llamafile). A gnullvm build with no linker named (section 2) is refused by the build script
 too when the script runs; when its output is already there, rustc says it instead: "linker
 `x86_64-w64-mingw32-clang` not found".
 

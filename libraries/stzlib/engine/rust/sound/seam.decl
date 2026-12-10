@@ -1,0 +1,139 @@
+# stz_sound -- the names the library registers with Haro, the Rust function that answers each, and their types,
+# in the order of ring_bridge_sound.zig's Reg table (stzlib 9f08c4dec).
+#
+# SOUND-SPLIT-01: part (a) is ported (part_a), parts (b), (c) and (d) answer "not ported yet" with their final
+# signatures, so every name is registered from the first day.
+#
+# Buffers, recorders, graphs, streams and grids cross as NUMBERS, (gen << 32) | (slot + 1), from the plane's own
+# tables, as the Zig's do: the library compares them with 0 and keeps them, so they are not Haro handles. A ring
+# crosses as its ADDRESS. Every number the Zig reads with @intFromFloat is the integer type it converts into (a size or
+# a frame count usize; a rate, a channel count, a waveform, a kind or bits u32; an id i64); a 1-based index the bridge
+# translates (idx0, instIdx, nodeIn, a frame from 1) is an i64, compared with 1 in the Rust as the bridge compares it;
+# a number the Zig keeps as a double, or compares with 0 as a flag, is an f64. Paths and other texts are bytes.
+#
+# name                                         function                                                        answer
+stzenginesoundisavailable                      part_a::is_available()                                          -> i32
+stzenginesoundlasterror                        part_a::last_error()                                            -> bytes
+stzenginesoundloadfile                         part_a::load_file(bytes)                                        -> i64
+stzenginesoundloadmemory                       part_a::load_memory(bytes)                                      -> i64
+stzenginesoundtowavbytes                       part_a::to_wav_bytes(i64)                                       -> bytes
+stzenginesoundnewsilent                        part_a::new_silent(usize, u32, u32)                             -> i64
+stzenginesoundearconof                         part_b::earcon_of(u32, u32)                                     -> i64?
+stzenginesoundearconframes                     part_b::earcon_frames(u32, u32)                                 -> f64?
+stzenginesoundpluckof                          part_b::pluck_of(f64, u32, f64, f64)                            -> i64?
+stzenginesoundinstrumentcount                  part_b::instrument_count()                                      -> u32?
+stzenginesoundinstrumentname                   part_b::instrument_name(i64)                                    -> bytes?
+stzenginesoundinstrumenthonestname             part_b::instrument_honest_name(i64)                             -> bytes?
+stzenginesoundinstrumentengine                 part_b::instrument_engine(i64)                                  -> f64?
+stzenginesoundinstrumentpitchclass             part_b::instrument_pitch_class(i64)                             -> f64?
+stzenginesoundinstrumentlow                    part_b::instrument_low(i64)                                     -> f64?
+stzenginesoundinstrumenthigh                   part_b::instrument_high(i64)                                    -> f64?
+stzenginesoundinstrumentindex                  part_b::instrument_index(bytes)                                 -> i64?
+stzenginesoundnoteof                           part_b::note_of(i64, f64, f64, f64, f64, u32, u32)              -> i64?
+stzenginesoundnoterawcents                     part_b::note_raw_cents()                                        -> f64?
+stzenginesoundnotetuningcents                  part_b::note_tuning_cents()                                     -> f64?
+stzenginesoundmeasurepitch                     part_b::measure_pitch(i64, i64, f64, f64)                       -> f64?
+stzenginesoundmixinto                          part_a::mix_into(i64, i64, i64, f64)                            -> f64
+stzenginesoundfree                             part_a::free(i64)                                               -> i32
+stzenginesoundframes                           part_a::frames(i64)                                             -> f64
+stzenginesoundchannels                         part_a::channels(i64)                                           -> f64
+stzenginesoundrate                             part_a::rate(i64)                                               -> f64
+stzenginesoundduration                         part_a::duration(i64)                                           -> f64
+stzenginesoundpeak                             part_a::peak(i64)                                               -> f64
+stzenginesoundrms                              part_a::rms(i64)                                                -> f64
+stzenginesoundget                              part_a::get(i64, i64, i64)                                      -> f64
+stzenginesoundset                              part_a::set(i64, i64, i64, f64)                                 -> i32
+stzenginesoundsavewav                          part_a::save_wav(i64, bytes, u32)                               -> i32
+stzenginesoundsaveflac                         part_a::save_flac(i64, bytes)                                   -> i32
+stzenginesoundresample                         part_a::resample(i64, u32, u32)                                 -> i64
+stzenginesoundtochannels                       part_a::to_channels(i64, u32)                                   -> i64
+stzenginesoundlivecount                        part_a::live_count()                                            -> f64
+stzenginesoundcounter                          part_a::counter(usize)                                          -> f64
+stzenginesoundcountersreset                    part_a::counters_reset()                                        -> i32
+
+# the graph (SN2)
+stzenginesoundgraphnew                         part_c::graph_new(u32, u32, usize)                              -> i64?
+stzenginesoundgraphfree                        part_c::graph_free(i64)                                         -> i32?
+stzenginesoundgraphlasterror                   part_c::graph_last_error()                                      -> bytes?
+stzenginesoundgraphaddosc                      part_c::graph_add_osc(i64, u32, f64, f64)                       -> i64?
+stzenginesoundgraphaddsource                   part_c::graph_add_source(i64, i64, f64)                         -> i64?
+stzenginesoundgraphaddgain                     part_c::graph_add_gain(i64, i64, f64)                           -> i64?
+stzenginesoundgraphaddmix                      part_c::graph_add_mix(i64)                                      -> i64?
+stzenginesoundgraphmixadd                      part_c::graph_mix_add(i64, i64, i64)                            -> i32?
+stzenginesoundgraphaddpan                      part_c::graph_add_pan(i64, i64, f64)                            -> i64?
+stzenginesoundgraphaddfilter                   part_c::graph_add_filter(i64, i64, u32, f64, f64)               -> i64?
+stzenginesoundgraphadddelay                    part_c::graph_add_delay(i64, i64, f64, f64, f64)                -> i64?
+stzenginesoundgraphaddenvelope                 part_c::graph_add_envelope(i64, i64, f64, f64, f64, f64, f64)   -> i64?
+stzenginesoundgraphaddenvelopeat               part_c::graph_add_envelope_at(i64, i64, f64, f64, f64, f64, f64, f64) -> i64?
+stzenginesoundgraphsetoutput                   part_c::graph_set_output(i64, i64)                              -> i32?
+stzenginesoundgraphprepare                     part_c::graph_prepare(i64)                                      -> i32?
+stzenginesoundgraphrewind                      part_c::graph_rewind(i64)                                       -> i32?
+stzenginesoundgraphtriggernode                 part_c::graph_trigger_node(i64, i64)                            -> i32?
+stzenginesoundgraphrenderblock                 part_c::graph_render_block(i64)                                 -> i32?
+stzenginesoundgraphtobuffer                    part_c::graph_to_buffer(i64, usize)                             -> i64?
+stzenginesoundgraphtofile                      part_c::graph_to_file(i64, usize, bytes, u32)                   -> i32?
+stzenginesoundgraphnodecount                   part_c::graph_node_count(i64)                                   -> f64?
+stzenginesoundgraphisprepared                  part_c::graph_is_prepared(i64)                                  -> f64?
+stzenginesoundgraphcounter                     part_c::graph_counter(usize)                                    -> f64?
+stzenginesoundgraphcountersreset               part_c::graph_counters_reset()                                  -> i32?
+stzenginesoundgraphalloccount                  part_c::graph_alloc_count()                                     -> f64?
+
+# the real-time tier (SN3)
+stzenginesoundstreamstart                      part_c::stream_start(i64, usize)                                -> i64?
+stzenginesoundstreamstop                       part_c::stream_stop(i64)                                        -> i32?
+stzenginesoundstreamringptr                    part_c::stream_ring_ptr(i64)                                    -> i64?
+stzenginesoundstreamunderruns                  part_c::stream_underruns(i64)                                   -> f64?
+stzenginesoundstreamunderrunevents             part_c::stream_underrun_events(i64)                             -> f64?
+stzenginesoundstreamframeswritten              part_c::stream_frames_written(i64)                              -> f64?
+stzenginesoundstreamframesread                 part_c::stream_frames_read(i64)                                 -> f64?
+stzenginesoundstreamreadable                   part_c::stream_readable(i64)                                    -> f64?
+stzenginesoundstreamdrain                      part_c::stream_drain(i64, usize, i64)                           -> f64?
+stzenginesoundstreamcounter                    part_c::stream_counter(usize)                                   -> f64?
+stzenginesoundgraphsetgain                     part_c::graph_set_gain(i64, i64, f64, f64)                      -> i32?
+stzenginesoundgraphcurrentgain                 part_c::graph_current_gain(i64, i64)                            -> f64?
+stzenginesoundgraphsetfrequency                part_c::graph_set_frequency(i64, i64, f64, f64)                 -> i32?
+stzenginesoundgraphcurrentfrequency            part_c::graph_current_frequency(i64, i64)                       -> f64?
+stzenginesoundgraphsetrate                     part_c::graph_set_rate(i64, i64, f64)                           -> i32?
+stzenginesoundvowelof                          part_b::vowel_of(i64, f64, f64, f64, f64, f64, f64, u32)        -> i64?
+stzenginesoundretune                           part_b::retune(i64, f64, f64, f64)                              -> i64?
+stzenginesoundpitchof                          part_b::pitch_of(i64, i64, usize, f64, f64)                     -> f64?
+stzenginesoundpitchclarity                     part_b::pitch_clarity()                                         -> f64?
+stzenginesoundretunemarks                      part_b::retune_marks()                                          -> usize?
+stzenginesoundretunefromhz                     part_b::retune_from_hz()                                        -> f64?
+stzenginesoundvowelformant                     part_b::vowel_formant(i64, f64, f64)                            -> f64?
+stzenginesoundgraphaddtimeline                 part_c::graph_add_timeline(i64)                                 -> i64?
+stzenginesoundgraphtimelineplace               part_c::graph_timeline_place(i64, i64, i64, f64, f64)           -> i32?
+stzenginesoundgraphtimelinenow                 part_c::graph_timeline_now(i64, i64)                            -> f64?
+stzenginesoundgraphtimelineplacetagged         part_c::graph_timeline_place_tagged(i64, i64, i64, f64, f64, i64) -> i32?
+stzenginesoundgraphtimelinecancel              part_c::graph_timeline_cancel(i64, i64, i64, f64)               -> f64?
+stzenginesoundgraphtimelinecounter             part_c::graph_timeline_counter(i64, i64, i64)                   -> f64?
+
+# the recorder (SN4)
+stzenginesoundrecordernew                      part_a::recorder_new(u32, u32, f64)                             -> i64
+stzenginesoundrecorderringptr                  part_a::recorder_ring_ptr(i64)                                  -> i64
+stzenginesoundrecorderdrain                    part_a::recorder_drain(i64)                                     -> f64
+stzenginesoundrecorderframes                   part_a::recorder_frames(i64)                                    -> f64
+stzenginesoundrecorderfinish                   part_a::recorder_finish(i64)                                    -> i64
+stzenginesoundrecorderfree                     part_a::recorder_free(i64)                                      -> i32
+
+# analysis (SN5)
+stzenginesoundspectrum                         part_d::spectrum(i64, i64, i64, usize)                          -> i64?
+stzenginesoundspectrogram                      part_d::spectrogram(i64, i64, usize, usize, u32)                -> i64?
+stzenginesounddominantfrequency                part_d::dominant_frequency(i64, i64, usize)                     -> f64?
+stzenginesoundonsets                           part_d::onsets(i64, i64, usize, usize, f64)                     -> i64?
+stzenginesoundtempo                            part_d::tempo(i64, i64)                                         -> f64?
+stzenginesoundloudness                         part_d::loudness(i64)                                           -> f64?
+stzenginesoundloudnessmomentary                part_d::loudness_momentary(i64)                                 -> f64?
+stzenginesoundloudnessshortterm                part_d::loudness_short_term(i64)                                -> f64?
+stzenginesoundloudnessofsupport                part_d::loudness_of_support(i64)                                -> f64?
+stzenginesoundloudnessmetricname               part_d::loudness_metric_name()                                  -> bytes?
+stzenginesoundgridrows                         part_d::grid_rows(i64)                                          -> f64?
+stzenginesoundgridcols                         part_d::grid_cols(i64)                                          -> f64?
+stzenginesoundgridxstep                        part_d::grid_x_step(i64)                                        -> f64?
+stzenginesoundgridystep                        part_d::grid_y_step(i64)                                        -> f64?
+stzenginesoundgridat                           part_d::grid_at(i64, i64, i64)                                  -> f64?
+stzenginesoundgridmax                          part_d::grid_max(i64)                                           -> f64?
+stzenginesoundgridargmaxinrow                  part_d::grid_arg_max_in_row(i64, i64)                           -> f64?
+stzenginesoundgridfree                         part_d::grid_free(i64)                                          -> i32?
+stzenginesoundanalysiscounter                  part_d::analysis_counter(usize)                                 -> f64?
+stzenginesoundanalysislasterror                part_d::analysis_last_error()                                   -> bytes?

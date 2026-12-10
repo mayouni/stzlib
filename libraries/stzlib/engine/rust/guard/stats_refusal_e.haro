@@ -1,0 +1,365 @@
+# stats_refusal_e.haro -- one case of scene e10 of the stats guard (part (e), stats_guard_e.haro), run as a child
+# process; and, given the word "device", scene e11: the device scene, one child process under the GPU lease
+#
+# FROZEN with stats_guard_e.haro (stzlib-rust batch 5, 2026-12-03), at their first commit, made before either library
+# ran under them; run unchanged against both; never edited to pass.
+#
+# A CASE. It loads the library STZ_STATS_DLL names, runs the one case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered (a list answer is written as its items joined by commas)
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code.
+#
+# The refusals are the input rule of part (e): a list argument that is no list, a list item that is no number, a value
+# that is not finite where the neighbours are an ORDER by distance (points, queries, the data UMAP, t-SNE and the
+# parametric fits find neighbours in) or where the device computes in f32, a NaN perplexity, a NaN min_dist, a
+# transform's a that is not finite, a learning rate that is not finite, an argument the Zig bridge converts with
+# @intFromFloat (k, n, max iterations, a seed, a budget, a label code, a label, a hidden width, a gate, a counter's
+# index, a variant) that is no whole number of its type, a handle that is stale or of another kind, a network whose
+# width is not the dims asked or whose activation code is past 4. The answers are where Zig answers and the Rust must
+# answer the same: a second free of a released handle (the seam's release reads a stale handle as no object: 0, and
+# umapgraphfree 1 whatever it is given), a number that is no handle given to a free, a NaN mode clamped to 0 and a mode
+# of 7 clamped to 2 (the device asked, none open in this child: the CPU answers), a NaN gate read as @max(NaN, 1) = 1,
+# a NaN variant read as @max(NaN, 0) = 0, the foundry answering FALLBACK before it reads its n, and a library that
+# answers the next call after a refusal.
+#
+#   haro stats_refusal_e.haro <case>
+#
+# THE DEVICE SCENE (e11), run as `haro stats_refusal_e.haro device` -- and only when STZ_WGPU_DLL names the wgpu-native
+# runtime (the guard does not start it otherwise). This process hands that path to the stats library
+# (tsnegpuruntimepath), the one process of the guard that ever does; the library opens its device under the GPU lease
+# (RADAR-GPU-OWNER-01) at the first call that asks for it, here tsnegpujointp, a guard's door past the gate. Sizes are
+# tiny: 4 to 64 points. It prints one "  ok   " or "  FAIL " line per assertion (ChkD, ChkNearD), 25 of them, which the
+# guard counts. When the device does not open (no adapter, a runtime that does not load), the third assertion FAILS and
+# the scene stops: the guard reports the rest as NOT RUN, so a machine with no device can never pass this scene.
+
+LoadLib(SysGet("STZ_STATS_DLL"))
+tCase = sysargv[3]
+if tCase = "device"
+	DeviceE()
+	FFlush(stdout)
+	Shutdown(0)
+end
+tOut = ""
+try
+	xA = 0
+	xH = 0
+	xM = 0
+	xI = Pow(10, 400)
+	xNan = xI - xI
+	if tCase = "knntext"
+		xA = stzengineknntopk("abc", 1, 1, [0], 1)
+	elseif tCase = "knnitem"
+		xA = ListR(stzengineknntopk([0, 0, "a", 1], 2, 2, [0, 0], 1))
+	elseif tCase = "knnnan"
+		xA = ListR(stzengineknntopk([0, 0, xNan, 1], 2, 2, [0, 0], 1))
+	elseif tCase = "knnkfrac"
+		xA = ListR(stzengineknntopk([0, 0, 1, 1], 2, 2, [0, 0], 1.5))
+	elseif tCase = "knnkneg"
+		xA = ListR(stzengineknntopk([0, 0, 1, 1], 2, 2, [0, 0], -1))
+	elseif tCase = "kmeansinf"
+		xA = ListR(stzenginekmeansrun([0, 0, xI, 1], 2, 2, 1, 5))
+	elseif tCase = "kmeansiternan"
+		xA = ListR(stzenginekmeansrun([0, 0, 1, 1], 2, 2, 1, xNan))
+	elseif tCase = "datanfrac"
+		xA = stzengineclusterdatanew([0, 0, 1, 1], 2.5, 2)
+	elseif tCase = "dataonfreed"
+		xH = stzengineclusterdatanew([0, 0, 1, 1], 2, 2)
+		stzengineclusterdatafree(xH)
+		xA = ListR(stzengineknntopkon(xH, [0, 0], 1))
+	elseif tCase = "dataonwrongkind"
+		xH = stzengineannbuild([0, 0, 1, 1], 2, 2, 1, 0, 0)
+		xA = ListR(stzengineknntopkon(xH, [0, 0], 1))
+	elseif tCase = "codefrac"
+		xA = stzengineknnmodelnew([0, 0, 1, 1], 2, 2, [0, 1.5], 2, 0, 0, 0)
+	elseif tCase = "seedneg"
+		xA = stzengineknnmodelnew([0, 0, 1, 1], 2, 2, [0, 1], 2, 1, 2, -1)
+	elseif tCase = "classifyinf"
+		xM = stzengineknnmodelnew([0, 0, 1, 1], 2, 2, [0, 1], 2, 0, 0, 0)
+		xA = ListR(stzengineknnmodelclassify(xM, [xI, 0], 1, 0))
+	elseif tCase = "annnan"
+		xA = stzengineannbuild([0, xNan, 1, 1], 2, 2, 1, 0, 0)
+	elseif tCase = "annbudgetneg"
+		xH = stzengineannbuild([0, 0, 1, 1], 2, 2, 1, 0, 0)
+		xA = ListR(stzengineannsearch(xH, [0, 0], 1, -1))
+	elseif tCase = "anncountfreed"
+		xH = stzengineannbuild([0, 0, 1, 1], 2, 2, 1, 0, 0)
+		stzengineannfree(xH)
+		xA = stzengineanncount(xH)
+	elseif tCase = "anncountwrongkind"
+		xH = stzengineclusterdatanew([0, 0, 1, 1], 2, 2)
+		xA = stzengineanncount(xH)
+	elseif tCase = "tsneperpnan"
+		xA = ListR(stzenginetsne(TwoR(), 10, 2, xNan, 2, 10, 1, 0, 0))
+	elseif tCase = "tsneinf"
+		xA = ListR(stzenginetsne([0, 0, 0, 1, 1, 0, 1, 1, 0.5, xI], 5, 2, 2, 2, 10, 1, 0, 0))
+	elseif tCase = "tsneseedfrac"
+		xA = ListR(stzenginetsne(TwoR(), 10, 2, 3, 2, 10, 2.5, 0, 0))
+	elseif tCase = "jointpneg"
+		xA = ListR(stzenginetsnejointp(SimplexR(), 4, 4, -1))
+	elseif tCase = "transformperpnan"
+		xA = ListR(stzenginetsnetransform(CrossR(), 4, 2, CrossR(), 2, [0, 0], 1, xNan, 10, 1, 0, 0, 0))
+	elseif tCase = "trustnan"
+		xA = stzengineembeddingtrustworthiness([0, 1, 2, 3], 4, 1, [0, xNan, 1, 3], 1, 1, 1)
+	elseif tCase = "trustmodefrac"
+		xA = stzengineembeddingtrustworthiness([0, 1, 2, 3], 4, 1, [0, 2, 1, 3], 1, 1, 1.5)
+	elseif tCase = "umapmindistnan"
+		xA = ListR(stzengineumap([0, 1, 2, 3], 4, 1, 2, 2, xNan, 1, 10, 7, [], -1, 0, 0))
+	elseif tCase = "umaplabelfrac"
+		xA = ListR(stzengineumap([0, 1, 2, 3], 4, 1, 2, 2, 0.1, 1, 10, 7, [0, 1.5, 0, 1], 0.5, 0, 0))
+	elseif tCase = "umaplabelstext"
+		xA = ListR(stzengineumap([0, 1, 2, 3], 4, 1, 2, 2, 0.1, 1, 10, 7, "abc", 0.5, 0, 0))
+	elseif tCase = "umaptransformainf"
+		xA = ListR(stzengineumaptransform(CrossR(), 4, 2, CrossR(), 2, [0, 0], 1, 4, xI, 0.895, 0, 1, 0, 0, 0))
+	elseif tCase = "graphinfofreed"
+		xH = stzengineumapgraphbuild([0, 1, 2, 3], 4, 1, 2, [], -1)
+		stzengineumapgraphfree(xH)
+		xA = ListR(stzengineumapgraphinfo(xH))
+	elseif tCase = "graphbuildnan"
+		xA = stzengineumapgraphbuild([0, xNan, 2, 3], 4, 1, 2, [], -1)
+	elseif tCase = "ptransformdims"
+		xA = ListR(stzengineptsnetransform([2, 1, 2, 3], [1, 2, 3, 4, 10, 20], [1, 1], 1, 3))
+	elseif tCase = "ptransformact"
+		xA = ListR(stzengineptsnetransform([2, 1, 2, 5], [1, 2, 3, 4, 10, 20], [1, 1], 1, 2))
+	elseif tCase = "ptransformshort"
+		xA = ListR(stzengineptsnetransform([2, 1, 2, 3], [1, 2, 3], [1, 1], 1, 2))
+	elseif tCase = "ptsnerateinf"
+		xA = ListR(stzengineptsne(TwoR(), 10, 2, [4], 3, 2, 10, xI, 5, 0, 0))
+	elseif tCase = "pumapinf"
+		xA = ListR(stzenginepumap([0, 0, 0, 1, 1, 0, 1, 1, 0.5, xI], 5, 2, [4], 2, 2, 0.1, 1, 10, 0.01, 5, [], -1, 0, 0))
+	elseif tCase = "decoderhiddenfrac"
+		xA = ListR(stzengineembeddingdecoder(TwoR(), TwoR(), 10, 2, 2, [2.5], 0.02, 10, 3))
+	elseif tCase = "gatefrac"
+		xA = stzenginetsnegpusetminn(2.5)
+	elseif tCase = "gateinf"
+		xA = stzenginekmeansgpusetminwork(xI)
+	elseif tCase = "counterfrac"
+		xA = stzengineumapgpucounter(1.5)
+	elseif tCase = "variantfrac"
+		xA = stzengineumapknnvariantset(1000, 16, 10, 2.5)
+	elseif tCase = "kmeansgpunan"
+		xA = ListR(stzenginekmeansgpurun([0, xNan, 1, 1], 2, 2, 1, 5))
+	elseif tCase = "gpujointpinf"
+		xA = ListR(stzenginetsnegpujointp([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, xI], 4, 4, 3))
+	elseif tCase = "datafreetwice"
+		xH = stzengineclusterdatanew([0, 0, 1, 1], 2, 2)
+		xA = stzengineclusterdatafree(xH)
+		xA = stzengineclusterdatafree(xH)
+	elseif tCase = "modelfreetwice"
+		xM = stzengineknnmodelnew([0, 0, 1, 1], 2, 2, [0, 1], 2, 0, 0, 0)
+		xA = stzengineknnmodelfree(xM)
+		xA = stzengineknnmodelfree(xM)
+	elseif tCase = "annfreetwice"
+		xH = stzengineannbuild([0, 0, 1, 1], 2, 2, 1, 0, 0)
+		xA = stzengineannfree(xH)
+		xA = stzengineannfree(xH)
+	elseif tCase = "graphfreetwice"
+		xH = stzengineumapgraphbuild([0, 1, 2, 3], 4, 1, 2, [], -1)
+		xA = stzengineumapgraphfree(xH)
+		xA = stzengineumapgraphfree(xH)
+	elseif tCase = "freenohandle"
+		xA = stzengineclusterdatafree(12345)
+	elseif tCase = "graphfreenohandle"
+		xA = stzengineumapgraphfree(12345)
+	elseif tCase = "after"
+		try
+			xA = stzengineknntopk([0, 0, xNan, 1], 2, 2, [0, 0], 1)
+		catch e
+			xA = 0
+		end
+		xA = ListR(stzengineknntopk([0, 0, 3, 4, 1, 0, 0, 2], 4, 2, [0, 0], 3))
+	elseif tCase = "trustmodenan"
+		xA = stzengineembeddingtrustworthiness([0, 1, 2, 3], 4, 1, [0, 2, 1, 3], 1, 1, xNan)
+	elseif tCase = "trustmodeseven"
+		xA = stzengineembeddingtrustworthiness([0, 1, 2, 3], 4, 1, [0, 2, 1, 3], 1, 1, 7)
+	elseif tCase = "gatenan"
+		stzenginetsnegpusetminn(xNan)
+		xA = stzenginetsnegpuminn()
+	elseif tCase = "variantnamenan"
+		xA = stzengineumapknnvariantname(xNan)
+	elseif tCase = "foundryfrac"
+		xA = stzengineumapknnfoundry(1.5, 4, 4, 3, 0)
+	else
+		Raise("stats_refusal_e: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)
+
+# ---- the device scene (e11): 25 assertions, ChkD and ChkNearD lines, each run once -------------------------------------
+# By hand and from the Zig source: the simplex's joint P is 1/12 off the diagonal (every row uniform), within f32's
+# error on the device; the line's neighbour table is the CPU's (the kernel's tie rule is the lower index); the k-means
+# device route is the CPU's answer bit for bit (no point of these two clusters lies inside f32's margin, so none is
+# resolved by the CPU); the trustworthiness witness's penalties are whole numbers, so the device answers the CPU's 0.375
+# exactly; the foundry with the mask 16 asks only the broken sibling, which the checker refuses (slot 8 + 4 * 5 = 28),
+# leaves the other three at -2 (not asked), counts 3 real variants (slot 0), the hidden n max(k + 1, (64 * 5 / 7) | 1) =
+# 45 (slot 6), and no winner (slot 3); a t-SNE fit past a gate of 4 runs every epoch on the device (P built there and
+# adopted), and a UMAP fit past a gate of 4 every epoch, with no fallback.
+
+func DeviceE
+	ChkD("tsnegpustate() = 0: nothing has asked for the device yet", stzenginetsnegpustate(), 0)
+	ChkD("tsnegpuruntimepath(STZ_WGPU_DLL) = 1", stzenginetsnegpuruntimepath(SysGet("STZ_WGPU_DLL")), 1)
+	stzenginetsnegpucountersreset()
+	xP = stzenginetsnegpujointp(SimplexR(), 4, 4, 3)
+	tState = String(stzenginetsnegpustate())
+	ChkD("tsnegpujointp asked for the device past its gate: tsnegpustate() = 1, the device opened", tState, "1")
+	if tState != "1"
+		? "  (the device did not open: statsgpulasterror = [" + stzenginestatsgpulasterror() + "]; the rest of the scene does not run)"
+		return
+	end
+	ChkD("tsnegpujointp of the simplex, on the device: 16 entries", SizeR(xP), 16)
+	ChkNearD("  an entry off the diagonal is 1/12, within f32's error", ItemR(xP, 2), 0.08333333333333333, 0.000001)
+	ChkD("  the diagonal is 0", PickR(xP, [1, 6, 11, 16]), "0,0,0,0")
+	ChkNearD("  the 16 entries sum to 1, within f32's error", SumR(xP), 1, 0.00001)
+	ChkD("tsnegpucounter: 1 P built on the device, 0 fallbacks", String(stzenginetsnegpucounter(3)) + "," + String(stzenginetsnegpucounter(1)), "1,0")
+	stzengineumapgpucountersreset()
+	ChkD("umapknn of the line 0..3, k 2, on the device: the CPU's table", ListR(stzengineumapknn([0, 1, 2, 3], 4, 1, 2, 1)), "1,2,0,2,1,3,2,1")
+	ChkD("umapgpucounter: 1 table on the device, 0 by a foundry variant, 0 fallbacks", String(stzengineumapgpucounter(3)) + "," + String(stzengineumapgpucounter(4)) + "," + String(stzengineumapgpucounter(1)), "1,0,0")
+	stzenginekmeansgpucountersreset()
+	ChkD("kmeansgpurun of two clusters: the CPU's answer, bit for bit", ListR(stzenginekmeansgpurun([0, 0, 0, 1, 10, 10, 10, 11], 4, 2, 2, 20)), "3,2,1,0,0.5,10,10.5,1,1,2,2")
+	ChkD("kmeansgpucounter: 3 iterations on the device, 1 run, 0 resolved by the CPU, 0 fallbacks", String(stzenginekmeansgpucounter(0)) + "," + String(stzenginekmeansgpucounter(2)) + "," + String(stzenginekmeansgpucounter(3)) + "," + String(stzenginekmeansgpucounter(1)), "3,1,0,0")
+	stzengineumapgpucountersreset()
+	ChkD("trustworthiness forced onto the device (mode 2): the CPU's 0.375", stzengineembeddingtrustworthiness([0, 1, 2, 3], 4, 1, [0, 2, 1, 3], 1, 1, 2), "0.375")
+	ChkD("umapgpucounter(5) = 1: the witness ran on the device", stzengineumapgpucounter(5), 1)
+	ChkD("umapknnfoundry(64, 4, 4, 3 repetitions, mask 16: the broken sibling only) = 0, OK", stzengineumapknnfoundry(64, 4, 4, 3, 16), 0)
+	ChkD("  the broken sibling is refused by the checker: slot 28 = 0", stzengineumapknnfoundryresult(28), 0)
+	ChkD("  tile, tile4 and chunk were not asked: slots 13, 18, 23 = -2", String(stzengineumapknnfoundryresult(13)) + "," + String(stzengineumapknnfoundryresult(18)) + "," + String(stzengineumapknnfoundryresult(23)), "-2,-2,-2")
+	ChkD("  slot 0 = 3 real variants, slot 6 = the hidden n 45, slot 3 = no winner", String(stzengineumapknnfoundryresult(0)) + "," + String(stzengineumapknnfoundryresult(6)) + "," + String(stzengineumapknnfoundryresult(3)), "3,45,0")
+	stzenginetsnegpusetminn(4)
+	stzenginetsnegpucountersreset()
+	xR = stzenginetsne(TwoR(), 10, 2, 3, 2, 60, 1, 0, 0)
+	stzenginetsnegpusetminn(500)
+	ChkD("a t-SNE fit of 10 points past the gate lowered to 4: 2 + 60 + 20 numbers", SizeR(xR), 82)
+	ChkD("  60 epochs on the device, 1 fit served, 1 P built there, 0 fallbacks", String(stzenginetsnegpucounter(0)) + "," + String(stzenginetsnegpucounter(2)) + "," + String(stzenginetsnegpucounter(3)) + "," + String(stzenginetsnegpucounter(1)), "60,1,1,0")
+	ChkD("  every coordinate is finite", FiniteR(xR, 63, 82), true)
+	stzengineumapgpusetminn(4)
+	stzengineumapgpucountersreset()
+	xR = stzengineumap(TwoR(), 10, 2, 3, 2, 0.1, 1, 50, 7, [], -1, 0, 0)
+	stzengineumapgpusetminn(1000)
+	ChkD("a UMAP fit of 10 points past the gate lowered to 4: 3 + 20 numbers", SizeR(xR), 23)
+	ChkD("  50 epochs on the device, 1 fit served, 0 fallbacks", String(stzengineumapgpucounter(0)) + "," + String(stzengineumapgpucounter(2)) + "," + String(stzengineumapgpucounter(1)), "50,1,0")
+	ChkD("  every coordinate is finite", FiniteR(xR, 4, 23), true)
+	ChkD("the gates are back: tsnegpuminn() = 500, umapgpuminn() = 1000", String(stzenginetsnegpuminn()) + "," + String(stzengineumapgpuminn()), "500,1000")
+end
+
+func ChkD(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		? "  ok   " + tWhat
+	else
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+	FFlush(stdout)
+end
+
+func ChkNearD(tWhat, xGot, xWant, xTol)
+	bOk = false
+	if IsNumber(xGot)
+		bOk = Near(xGot, xWant, xTol)
+	end
+	if bOk
+		? "  ok   " + tWhat
+	else
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "] within " + String(xTol)
+	end
+	FFlush(stdout)
+end
+
+# ---- data and readers of answers ------------------------------------------------------------------------------------------
+
+# two clusters of five points in the plane, 28 units apart
+func TwoR
+	return [0, 0, 0, 1, 1, 0, 1, 1, 0.5, 0.5, 20, 20, 20, 21, 21, 20, 21, 21, 20.5, 20.5]
+end
+
+# four points at distance 1 from the origin
+func CrossR
+	return [1, 0, -1, 0, 0, 1, 0, -1]
+end
+
+# the four unit vectors of R^4: every pair at squared distance 2
+func SimplexR
+	return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+end
+
+# a list answer as its items joined by commas; anything else as itself
+func ListR(xL)
+	if not IsList(xL)
+		return xL
+	end
+	tOut = ""
+	nN = Len(xL)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(xL[k])
+	end
+	return tOut
+end
+
+func SizeR(xL)
+	if IsList(xL)
+		return Len(xL)
+	end
+	return -1
+end
+
+func ItemR(xL, nK)
+	if IsList(xL)
+		if nK >= 1 and nK <= Len(xL)
+			return xL[nK]
+		end
+	end
+	return "none"
+end
+
+func PickR(xL, vAt)
+	tOut = ""
+	nN = Len(vAt)
+	for k = 1 to nN
+		if k > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + String(ItemR(xL, vAt[k]))
+	end
+	return tOut
+end
+
+# the sum of a list's items, as a float; "none" when it is no list of numbers
+func SumR(xL)
+	if not IsList(xL)
+		return "none"
+	end
+	nS = 0f
+	nN = Len(xL)
+	for k = 1 to nN
+		if not IsNumber(xL[k])
+			return "none"
+		end
+		nS = nS + Float(xL[k])
+	end
+	return nS
+end
+
+# every item from nFrom to nTo is a finite number
+func FiniteR(xL, nFrom, nTo)
+	if not IsList(xL)
+		return false
+	end
+	if nFrom < 1 or nTo > Len(xL)
+		return false
+	end
+	for k = nFrom to nTo
+		if not IsNumber(xL[k])
+			return false
+		end
+		nV = Float(xL[k])
+		if String(nV - nV) != "0"
+			return false
+		end
+	end
+	return true
+end

@@ -14,6 +14,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 stz_seam = { path = "../seam" }
+# TLS over the vendored Mbed TLS, shared by http, ws, reactor and pool (HTTP-, WS-, REACTOR-, POOL-HTTPS-01)
+stz_tls = { path = "../http/tls" }
 
 [build-dependencies]
 stz_bridgegen = { path = "../bridgegen" }
+stz_cbuild = { path = "../cbuild" }

@@ -1,0 +1,1442 @@
+//! Part C (GPU-SPLIT-01): the text pipeline, ported from engine/src/gpu_text.zig at stzlib 9f08c4dec function for
+//! function -- SheenBidi splits the first paragraph into visual-order runs with levels, HarfBuzz shapes each run (split
+//! by what each font of the fallback chain can draw), stb_truetype rasters glyph ids. CPU-side: no device.
+//!
+//! The Zig's file-level `fonts` table and its reused HarfBuzz buffer are one static Mutex here; ids are the Zig's own
+//! integers, (generation << 32) | (slot + 1). Every number is computed as the Zig computes it, in the same order.
+//!
+//! Where the Zig stops the host, the call is refused instead (`TextError::Refused`, which the bridge turns into a
+//! refusal naming the native): a size whose `size * 64` rounds past a C int or is NaN (`@intFromFloat` for HarfBuzz's
+//! scale), a glyph id past a C int (`@intCast` for stb_truetype), a size whose stb_truetype scale would overflow a C
+//! int inside stb (C undefined behaviour, which the Zig's ReleaseSafe build traps), a text that is not UTF-8 handed to
+//! justification (the Zig's Utf8Iterator reaches `catch unreachable`), and a length past a C int. Two fixed arrays of
+//! the Zig are not kept: a bidi run split into more than 64 font segments shapes every segment here, where the Zig
+//! drops the segments past the 64th; and an SVG outline number past 32 characters is written whole, where the Zig's
+//! 32-byte buffer fails the outline. Both are divergences, listed with the port.
+//!
+//! `stbttInfoOf` is not ported: its one caller is gui_font.zig, in another library (stz_gui).
+
+use crate::ffi_c as c;
+use std::ffi::{c_char, c_int, c_uint, c_void};
+use std::sync::{Mutex, MutexGuard};
+use stz_gpucore::num::{cut_i32, f32_of, f64_of_usize};
+
+pub const OK: i32 = 0;
+pub const STALE: i32 = 2;
+pub const BAD_ARG: i32 = 3;
+
+pub const MAX_FALLBACK: usize = 8;
+
+/// Why a layout, a raster or an outline was not made. `Refused` is where the Zig stops the host.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TextError {
+    StaleFont,
+    BadArg,
+    BidiFailed,
+    OutOfMemory,
+    Refused(String),
+}
+
+// ---------------------------------------------------------------- font table
+
+struct FontSlot {
+    /// owned copy of the font file bytes: HarfBuzz's blob and stb_truetype read it in place, through their pointers,
+    /// so it is held and never read here
+    #[allow(dead_code)]
+    data: Vec<u8>,
+    blob: *mut c::HbBlob,
+    face: *mut c::HbFace,
+    font: *mut c::HbFont,
+    stbtt: c::StbttFontinfo,
+    /// units per em, kept as the Zig keeps it (nothing in the module reads it)
+    #[allow(dead_code)]
+    upem: u32,
+    generation: u32,
+    live: bool,
+    fallbacks: [i64; MAX_FALLBACK],
+    n_fallbacks: u8,
+}
+
+impl FontSlot {
+    fn new() -> FontSlot {
+        FontSlot {
+            data: Vec::new(),
+            blob: std::ptr::null_mut(),
+            face: std::ptr::null_mut(),
+            font: std::ptr::null_mut(),
+            stbtt: c::StbttFontinfo::empty(),
+            upem: 0,
+            generation: 1,
+            live: false,
+            fallbacks: [0; MAX_FALLBACK],
+            n_fallbacks: 0,
+        }
+    }
+}
+
+struct Text {
+    fonts: Vec<FontSlot>,
+    /// reused; single-threaded contract
+    shape_buf: *mut c::HbBuffer,
+}
+
+// SAFETY: the HarfBuzz objects and the font bytes they point into are owned by this table alone and reached only
+// through the Mutex below, one caller at a time -- the Zig's single-threaded contract, kept by the lock.
+unsafe impl Send for Text {}
+
+static TEXT: Mutex<Text> = Mutex::new(Text { fonts: Vec::new(), shape_buf: std::ptr::null_mut() });
+
+fn text() -> MutexGuard<'static, Text> {
+    TEXT.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+fn make_id(slot: usize, generation: u32) -> i64 {
+    let idx = i64::try_from(slot + 1).unwrap_or(i64::MAX);
+    (i64::from(generation) << 32) | idx
+}
+
+fn slot_of(t: &Text, id: i64) -> Option<usize> {
+    let idx = id & 0xffff_ffff;
+    let len = i64::try_from(t.fonts.len()).unwrap_or(i64::MAX);
+    if idx <= 0 || idx > len {
+        return None;
+    }
+    let slot = usize::try_from(idx - 1).ok()?;
+    let generation = u32::try_from((id >> 32) & 0xffff_ffff).ok()?;
+    let s = &t.fonts[slot];
+    if !s.live || s.generation != generation {
+        return None;
+    }
+    Some(slot)
+}
+
+/// NAME A FONT TO ASK when this one cannot answer: OK, STALE for an unknown primary, BAD_ARG for an unknown fallback,
+/// a font naming itself, or a chain at its limit; adding one already there is OK and changes nothing.
+pub fn font_add_fallback(font_id: i64, fb_id: i64) -> i32 {
+    let mut t = text();
+    let Some(slot) = slot_of(&t, font_id) else { return STALE };
+    if slot_of(&t, fb_id).is_none() {
+        return BAD_ARG;
+    }
+    if fb_id == font_id {
+        return BAD_ARG;
+    }
+    let s = &mut t.fonts[slot];
+    if usize::from(s.n_fallbacks) >= MAX_FALLBACK {
+        return BAD_ARG;
+    }
+    for i in 0..usize::from(s.n_fallbacks) {
+        if s.fallbacks[i] == fb_id {
+            return OK;
+        }
+    }
+    s.fallbacks[usize::from(s.n_fallbacks)] = fb_id;
+    s.n_fallbacks += 1;
+    OK
+}
+
+pub fn font_fallback_count(font_id: i64) -> i32 {
+    let t = text();
+    let Some(slot) = slot_of(&t, font_id) else { return -1 };
+    i32::from(t.fonts[slot].n_fallbacks)
+}
+
+pub fn font_clear_fallbacks(font_id: i64) -> i32 {
+    let mut t = text();
+    let Some(slot) = slot_of(&t, font_id) else { return STALE };
+    t.fonts[slot].n_fallbacks = 0;
+    OK
+}
+
+/// Load a font from memory (TTF/OTF bytes): both HarfBuzz (a face with glyphs) and stb_truetype (an offset-0 font)
+/// must accept it. A generation-keyed id, 0 on refusal. A reused slot keeps the fallback chain it had, as the Zig's does.
+pub fn font_load(bytes: &[u8]) -> Result<i64, String> {
+    if bytes.len() < 12 {
+        return Ok(0);
+    }
+    let Ok(length) = c_uint::try_from(bytes.len()) else {
+        return Err(format!(
+            "the font is {} bytes, past the 4 GB a HarfBuzz blob holds (the Zig's @intCast stops the host there)",
+            bytes.len()
+        ));
+    };
+    let mut copy: Vec<u8> = Vec::new();
+    if copy.try_reserve_exact(bytes.len()).is_err() {
+        return Ok(0);
+    }
+    copy.extend_from_slice(bytes);
+    let mut t = text();
+    // SAFETY: the blob reads `copy`, whose heap buffer does not move while the slot owns it, and is destroyed before
+    // the bytes are freed (font_free, or the refusals below); the face and font are HarfBuzz's own objects.
+    let (blob, face, nglyphs) = unsafe {
+        let blob = c::hb_blob_create(copy.as_ptr().cast::<c_char>(), length, c::HB_MEMORY_MODE_READONLY, std::ptr::null_mut(), None);
+        let face = c::hb_face_create(blob, 0);
+        (blob, face, c::hb_face_get_glyph_count(face))
+    };
+    if nglyphs == 0 {
+        // SAFETY: the face and blob made just above, destroyed once.
+        unsafe {
+            c::hb_face_destroy(face);
+            c::hb_blob_destroy(blob);
+        }
+        return Ok(0);
+    }
+    // SAFETY: a face HarfBuzz made just above.
+    let font = unsafe { c::hb_font_create(face) };
+
+    let mut slot = t.fonts.len();
+    for (i, s) in t.fonts.iter().enumerate() {
+        if !s.live {
+            slot = i;
+            break;
+        }
+    }
+    if slot == t.fonts.len() {
+        if t.fonts.try_reserve(1).is_err() {
+            // SAFETY: the font, face and blob made above, destroyed once.
+            unsafe {
+                c::hb_font_destroy(font);
+                c::hb_face_destroy(face);
+                c::hb_blob_destroy(blob);
+            }
+            return Ok(0);
+        }
+        t.fonts.push(FontSlot::new());
+    }
+    let s = &mut t.fonts[slot];
+    // SAFETY: stbtt_InitFont fills the fontinfo from the bytes at `copy`, which the slot keeps alive while it holds the
+    // fontinfo; the pointers it stores point into those bytes, never into the fontinfo.
+    if unsafe { c::stbtt_InitFont(&raw mut s.stbtt, copy.as_ptr(), 0) } == 0 {
+        // SAFETY: the font, face and blob made above, destroyed once, before `copy` is dropped.
+        unsafe {
+            c::hb_font_destroy(font);
+            c::hb_face_destroy(face);
+            c::hb_blob_destroy(blob);
+        }
+        return Ok(0);
+    }
+    s.data = copy;
+    s.blob = blob;
+    s.face = face;
+    s.font = font;
+    // SAFETY: the face made above.
+    s.upem = unsafe { c::hb_face_get_upem(face) };
+    s.live = true;
+    Ok(make_id(slot, s.generation))
+}
+
+pub fn font_free(id: i64) -> i32 {
+    let mut t = text();
+    let Some(slot) = slot_of(&t, id) else { return STALE };
+    let s = &mut t.fonts[slot];
+    // SAFETY: the slot's own HarfBuzz objects, each destroyed once (the pointers are cleared below), before the bytes
+    // they read are freed.
+    unsafe {
+        if !s.font.is_null() {
+            c::hb_font_destroy(s.font);
+        }
+        if !s.face.is_null() {
+            c::hb_face_destroy(s.face);
+        }
+        if !s.blob.is_null() {
+            c::hb_blob_destroy(s.blob);
+        }
+    }
+    s.data = Vec::new();
+    s.font = std::ptr::null_mut();
+    s.face = std::ptr::null_mut();
+    s.blob = std::ptr::null_mut();
+    s.live = false;
+    s.generation = s.generation.wrapping_add(1);
+    OK
+}
+
+pub fn font_glyph_count(id: i64) -> f64 {
+    let t = text();
+    let Some(slot) = slot_of(&t, id) else { return -1.0 };
+    // SAFETY: a live slot's face.
+    f64::from(unsafe { c::hb_face_get_glyph_count(t.fonts[slot].face) })
+}
+
+// ---------------------------------------------------------------- layout
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Glyph {
+    /// post-shaping: a GLYPH id, never a codepoint
+    pub gid: u32,
+    /// which font answered: the gid means nothing without it
+    pub font: i64,
+    /// pen position + x-offset, px, visual left to right: the DRAW x
+    pub x: f64,
+    /// y-offset from the baseline, px (positive up, HarfBuzz's convention)
+    pub y: f64,
+    /// BYTE index into the UTF-8 input: the cluster's first byte
+    pub cluster: u32,
+    /// pen position, px, before this glyph's offset
+    pub pen: f64,
+    /// x-advance, px
+    pub adv: f64,
+    /// BYTE index one past the cluster's last byte
+    pub cl_end: u32,
+    /// UAX#9 embedding level of the glyph's run; odd = RTL
+    pub level: u8,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layout {
+    pub glyphs: Vec<Glyph>,
+    /// total advance, px
+    pub width: f64,
+    /// visual runs
+    pub run_count: usize,
+    pub ascender: f64,
+    pub descender: f64,
+    pub line_gap: f64,
+    pub para_rtl: bool,
+    /// the column's extent when the flow is vertical; 0 for horizontal text
+    pub height: f64,
+    pub vertical: bool,
+    pub fallback_glyphs: u32,
+    pub notdef_glyphs: u32,
+    pub ink_top: f64,
+    pub ink_bottom: f64,
+    pub justified: bool,
+    pub kashidas: u32,
+    pub space_stretch: f64,
+}
+
+impl Layout {
+    pub fn line_height(&self) -> f64 {
+        self.ascender + self.descender + self.line_gap
+    }
+}
+
+/// HarfBuzz's scale for a size: round(size * 64), a C int. The Zig's @intFromFloat stops the host for NaN or past
+/// a C int; here that is a refusal.
+fn hb_scale_of(size_px: f64) -> Result<c_int, TextError> {
+    cut_i32((size_px * 64.0).round(), "the size times 64").map_err(TextError::Refused)
+}
+
+fn c_int_of(n: usize, what: &str) -> Result<c_int, TextError> {
+    c_int::try_from(n).map_err(|_| TextError::Refused(format!("{what} is {n}, past a C int (the Zig's @intCast stops the host there)")))
+}
+
+fn c_uint_of(n: usize, what: &str) -> Result<c_uint, TextError> {
+    c_uint::try_from(n).map_err(|_| TextError::Refused(format!("{what} is {n}, past a C unsigned int (the Zig's @intCast stops the host there)")))
+}
+
+fn u32_of(n: usize, what: &str) -> Result<u32, TextError> {
+    u32::try_from(n).map_err(|_| TextError::Refused(format!("{what} is {n}, past a 32-bit count (the Zig's @intCast stops the host there)")))
+}
+
+fn push(out: &mut Vec<Glyph>, g: Glyph) -> Result<(), TextError> {
+    out.try_reserve(1).map_err(|_| TextError::OutOfMemory)?;
+    out.push(g);
+    Ok(())
+}
+
+/// Fill cl_end for one run's glyphs. Within a run HarfBuzz clusters are monotonic in LOGICAL order, so the byte a
+/// cluster ends at is the next DISTINCT cluster value logically after it -- the next entry forward in an LTR run's
+/// array, the next entry backward in an RTL one. The logically last cluster ends at the run's end.
+fn fill_cluster_ends(slice: &mut [Glyph], rtl: bool, run_end: u32) {
+    if slice.is_empty() {
+        return;
+    }
+    let mut next = run_end;
+    if !rtl {
+        let mut i = slice.len();
+        while i > 0 {
+            i -= 1;
+            if i + 1 < slice.len() && slice[i].cluster != slice[i + 1].cluster {
+                next = slice[i + 1].cluster;
+            }
+            slice[i].cl_end = next;
+        }
+    } else {
+        for i in 0..slice.len() {
+            if i > 0 && slice[i].cluster != slice[i - 1].cluster {
+                next = slice[i - 1].cluster;
+            }
+            slice[i].cl_end = next;
+        }
+    }
+}
+
+/// Does this face have a glyph for this codepoint? Asked of HarfBuzz's cmap, the table the shaper reads.
+fn covers_cp(t: &Text, slot: usize, cp: u32) -> bool {
+    let mut gid: c::HbCodepoint = 0;
+    // SAFETY: a live slot's font; gid is a place for the answer.
+    if unsafe { c::hb_font_get_nominal_glyph(t.fonts[slot].font, cp, &raw mut gid) } == 0 {
+        return false;
+    }
+    gid != 0
+}
+
+/// A combining mark or a format character inherits the segment it arrives in.
+fn is_attaching(cp: u32) -> bool {
+    // SAFETY: HarfBuzz's default Unicode functions, a static object.
+    let cat = unsafe { c::hb_unicode_general_category(c::hb_unicode_funcs_get_default(), cp) };
+    cat == c::HB_UNICODE_GENERAL_CATEGORY_NON_SPACING_MARK
+        || cat == c::HB_UNICODE_GENERAL_CATEGORY_SPACING_MARK
+        || cat == c::HB_UNICODE_GENERAL_CATEGORY_ENCLOSING_MARK
+        || cat == c::HB_UNICODE_GENERAL_CATEGORY_FORMAT
+}
+
+/// The first font in the chain that can answer, the primary first; the primary when nobody can.
+fn font_for_cp(t: &Text, prim_slot: usize, cp: u32) -> usize {
+    if covers_cp(t, prim_slot, cp) {
+        return prim_slot;
+    }
+    let s = &t.fonts[prim_slot];
+    for i in 0..usize::from(s.n_fallbacks) {
+        let Some(fb) = slot_of(t, s.fallbacks[i]) else { continue };
+        if covers_cp(t, fb, cp) {
+            return fb;
+        }
+    }
+    prim_slot
+}
+
+/// Zig's std.unicode.utf8ByteSequenceLength: the length a first byte announces, or None for a byte that starts no
+/// sequence (10xxxxxx, 11111xxx).
+fn utf8_seq_len(b: u8) -> Option<usize> {
+    match b {
+        0x00..=0x7f => Some(1),
+        0xc0..=0xdf => Some(2),
+        0xe0..=0xef => Some(3),
+        0xf0..=0xf7 => Some(4),
+        _ => None,
+    }
+}
+
+/// Zig's std.unicode.utf8Decode: one byte is its own value, whatever it is; 2 to 4 bytes are checked for
+/// continuation bytes, overlong forms, surrogates and the Unicode range. None for an error.
+fn utf8_decode(b: &[u8]) -> Option<u32> {
+    let cont = |x: u8| x & 0b1100_0000 == 0b1000_0000;
+    match b.len() {
+        1 => Some(u32::from(b[0])),
+        2 => {
+            if !cont(b[1]) {
+                return None;
+            }
+            let v = (u32::from(b[0] & 0b0001_1111) << 6) | u32::from(b[1] & 0b0011_1111);
+            if v < 0x80 { None } else { Some(v) }
+        }
+        3 => {
+            if !cont(b[1]) || !cont(b[2]) {
+                return None;
+            }
+            let v = (u32::from(b[0] & 0b0000_1111) << 12) | (u32::from(b[1] & 0b0011_1111) << 6) | u32::from(b[2] & 0b0011_1111);
+            if v < 0x800 || (0xd800..=0xdfff).contains(&v) { None } else { Some(v) }
+        }
+        4 => {
+            if !cont(b[1]) || !cont(b[2]) || !cont(b[3]) {
+                return None;
+            }
+            let v = (u32::from(b[0] & 0b0000_0111) << 18)
+                | (u32::from(b[1] & 0b0011_1111) << 12)
+                | (u32::from(b[2] & 0b0011_1111) << 6)
+                | u32::from(b[3] & 0b0011_1111);
+            if !(0x10000..=0x10ffff).contains(&v) { None } else { Some(v) }
+        }
+        _ => None,
+    }
+}
+
+struct Seg {
+    start: usize,
+    len: usize,
+    slot: usize,
+}
+
+/// ONE BIDI RUN, SPLIT BY WHAT EACH FONT CAN DRAW, then shaped piece by piece; the pieces of an RTL run are emitted
+/// backwards (a vertical run reads top to bottom whatever its level, so its pieces stay in logical order). Every
+/// segment is kept: the Zig keeps the first 64.
+#[allow(clippy::too_many_arguments)]
+fn shape_run_chained(
+    t: &mut Text,
+    prim_slot: usize,
+    utf8: &[u8],
+    offset: usize,
+    length: usize,
+    level: u8,
+    size_px: f64,
+    pen_x: &mut f64,
+    out: &mut Vec<Glyph>,
+    vertical: bool,
+) -> Result<(), TextError> {
+    let mut segs: Vec<Seg> = Vec::new();
+    let end = offset + length;
+
+    let mut seg_start = offset;
+    let mut seg_slot = prim_slot;
+    let mut open = false;
+    let mut i = offset;
+    while i < end {
+        let n = utf8_seq_len(utf8[i]).unwrap_or(1);
+        if i + n > end {
+            break;
+        }
+        let Some(cp) = utf8_decode(&utf8[i..i + n]) else {
+            i += n;
+            continue;
+        };
+        let want = if open && is_attaching(cp) { seg_slot } else { font_for_cp(t, prim_slot, cp) };
+        if !open {
+            seg_slot = want;
+            open = true;
+        } else if want != seg_slot {
+            segs.try_reserve(1).map_err(|_| TextError::OutOfMemory)?;
+            segs.push(Seg { start: seg_start, len: i - seg_start, slot: seg_slot });
+            seg_start = i;
+            seg_slot = want;
+        }
+        i += n;
+    }
+    if open && end > seg_start {
+        segs.try_reserve(1).map_err(|_| TextError::OutOfMemory)?;
+        segs.push(Seg { start: seg_start, len: end - seg_start, slot: seg_slot });
+    }
+    let n_seg = segs.len();
+    if n_seg == 0 {
+        return Ok(());
+    }
+
+    let rtl = (level & 1) == 1;
+    for k in 0..n_seg {
+        let sg = &segs[if rtl && !vertical { n_seg - 1 - k } else { k }];
+        shape_run(t, sg.slot, utf8, sg.start, sg.len, level, size_px, pen_x, out, vertical)?;
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn shape_run(
+    t: &mut Text,
+    slot: usize,
+    utf8: &[u8],
+    offset: usize,
+    length: usize,
+    level: u8,
+    size_px: f64,
+    pen_x: &mut f64,
+    out: &mut Vec<Glyph>,
+    vertical: bool,
+) -> Result<(), TextError> {
+    let rtl = (level & 1) == 1;
+    let first = out.len();
+    let font = t.fonts[slot].font;
+    let fid = make_id(slot, t.fonts[slot].generation);
+    // the scale contract holds for EVERY font in the chain
+    let seg_scale = hb_scale_of(size_px)?;
+    let text_len = c_int_of(utf8.len(), "the text's length")?;
+    let item_offset = c_uint_of(offset, "a run's offset")?;
+    let item_len = c_int_of(length, "a run's length")?;
+    let run_end = u32_of(offset + length, "a run's end")?;
+    // SAFETY: a live slot's font and the module's own buffer, made once and reused; the text is lent for the call and
+    // HarfBuzz copies what it reads from it.
+    let (infos, poss) = unsafe {
+        c::hb_font_set_scale(font, seg_scale, seg_scale);
+        if t.shape_buf.is_null() {
+            t.shape_buf = c::hb_buffer_create();
+        }
+        let buf = t.shape_buf;
+        c::hb_buffer_reset(buf);
+        // full text in, item window = this run: joining context crosses run edges
+        c::hb_buffer_add_utf8(buf, utf8.as_ptr().cast::<c_char>(), text_len, item_offset, item_len);
+        c::hb_buffer_guess_segment_properties(buf);
+        c::hb_buffer_set_direction(
+            buf,
+            if vertical {
+                c::HB_DIRECTION_TTB
+            } else if rtl {
+                c::HB_DIRECTION_RTL
+            } else {
+                c::HB_DIRECTION_LTR
+            },
+        );
+        c::hb_shape(font, buf, std::ptr::null(), 0);
+        let mut n: c_uint = 0;
+        let infos = c::hb_buffer_get_glyph_infos(buf, &raw mut n);
+        let poss = c::hb_buffer_get_glyph_positions(buf, &raw mut n);
+        let n = usize::try_from(n).unwrap_or(0);
+        let infos: Vec<c::HbGlyphInfo> = if n == 0 || infos.is_null() { Vec::new() } else { std::slice::from_raw_parts(infos, n).to_vec() };
+        let poss: Vec<c::HbGlyphPosition> = if n == 0 || poss.is_null() { Vec::new() } else { std::slice::from_raw_parts(poss, n).to_vec() };
+        (infos, poss)
+    };
+    for (info, pos) in infos.iter().zip(poss.iter()) {
+        if vertical {
+            // HarfBuzz reports a vertical advance as NEGATIVE (its y grows up); the pen travels DOWN, so the advance is
+            // negated once, here. The glyph's y is written negative, as the renderer draws at `k.y - g.y`.
+            let vadv = -f64::from(pos.y_advance) / 64.0;
+            push(
+                out,
+                Glyph {
+                    gid: info.codepoint,
+                    font: fid,
+                    x: f64::from(pos.x_offset) / 64.0,
+                    y: -*pen_x + f64::from(pos.y_offset) / 64.0,
+                    cluster: info.cluster,
+                    pen: *pen_x,
+                    adv: vadv,
+                    cl_end: 0,
+                    level,
+                },
+            )?;
+            *pen_x += vadv;
+            continue;
+        }
+        let adv = f64::from(pos.x_advance) / 64.0;
+        push(
+            out,
+            Glyph {
+                gid: info.codepoint,
+                font: fid,
+                x: *pen_x + f64::from(pos.x_offset) / 64.0,
+                y: f64::from(pos.y_offset) / 64.0,
+                cluster: info.cluster,
+                pen: *pen_x,
+                adv,
+                cl_end: 0,
+                level,
+            },
+        )?;
+        *pen_x += adv;
+    }
+    fill_cluster_ends(&mut out[first..], rtl, run_end);
+    Ok(())
+}
+
+/// The SheenBidi objects of one layout, released in the Zig's order (line, paragraph, algorithm) when it ends.
+struct Bidi {
+    algorithm: *mut c::SbAlgorithm,
+    paragraph: *mut c::SbParagraph,
+    line: *mut c::SbLine,
+}
+
+impl Drop for Bidi {
+    fn drop(&mut self) {
+        // SAFETY: each object was made by SheenBidi for this layout and is released once; a null one was never made.
+        unsafe {
+            if !self.line.is_null() {
+                c::SBLineRelease(self.line);
+            }
+            if !self.paragraph.is_null() {
+                c::SBParagraphRelease(self.paragraph);
+            }
+            if !self.algorithm.is_null() {
+                c::SBAlgorithmRelease(self.algorithm);
+            }
+        }
+    }
+}
+
+/// The pipeline entry: UTF-8 text + font + pixel size -> positioned glyph ids in VISUAL order.
+pub fn text_layout(font_id: i64, utf8: &[u8], size_px: f64) -> Result<Layout, TextError> {
+    text_layout_xt(font_id, utf8, size_px, false)
+}
+
+/// ...and which way it flows: vertical is the writing mode of a column (HarfBuzz's TTB direction).
+pub fn text_layout_xt(font_id: i64, utf8: &[u8], size_px: f64, vertical: bool) -> Result<Layout, TextError> {
+    let mut t = text();
+    layout_xt(&mut t, font_id, utf8, size_px, vertical)
+}
+
+fn layout_xt(t: &mut Text, font_id: i64, utf8: &[u8], size_px: f64, vertical: bool) -> Result<Layout, TextError> {
+    let slot = slot_of(t, font_id).ok_or(TextError::StaleFont)?;
+    if size_px <= 0.0 || utf8.is_empty() {
+        return Err(TextError::BadArg);
+    }
+
+    // scale contract: size_px * 64 across the em
+    let hb_scale = hb_scale_of(size_px)?;
+    // SAFETY: a live slot's font.
+    unsafe { c::hb_font_set_scale(t.fonts[slot].font, hb_scale, hb_scale) };
+
+    let mut glyphs: Vec<Glyph> = Vec::new();
+    let mut pen_x: f64 = 0.0;
+    let mut run_count: usize = 0;
+
+    // UAX#9: first paragraph, visual-order runs with levels
+    let seq = c::SbCodepointSequence {
+        string_encoding: c::SB_STRING_ENCODING_UTF8,
+        string_buffer: utf8.as_ptr().cast_mut().cast::<c_void>(),
+        string_length: utf8.len(),
+    };
+    let mut bidi = Bidi { algorithm: std::ptr::null_mut(), paragraph: std::ptr::null_mut(), line: std::ptr::null_mut() };
+    // SAFETY: SheenBidi reads the text through `seq` while the algorithm lives, which `bidi` ends within this
+    // function, while `utf8` is lent; the paragraph and line are made from the algorithm and released before it.
+    let runs: Vec<c::SbRun> = unsafe {
+        bidi.algorithm = c::SBAlgorithmCreate(&raw const seq);
+        if bidi.algorithm.is_null() {
+            return Err(TextError::BidiFailed);
+        }
+        bidi.paragraph = c::SBAlgorithmCreateParagraph(bidi.algorithm, 0, utf8.len(), c::SB_LEVEL_DEFAULT_LTR);
+        if bidi.paragraph.is_null() {
+            return Err(TextError::BidiFailed);
+        }
+        let par_len = c::SBParagraphGetLength(bidi.paragraph);
+        bidi.line = c::SBParagraphCreateLine(bidi.paragraph, 0, par_len);
+        if bidi.line.is_null() {
+            return Err(TextError::BidiFailed);
+        }
+        let n_runs = c::SBLineGetRunCount(bidi.line);
+        let p = c::SBLineGetRunsPtr(bidi.line);
+        if n_runs == 0 || p.is_null() { Vec::new() } else { std::slice::from_raw_parts(p, n_runs).to_vec() }
+    };
+    // SAFETY: the paragraph made above, alive until `bidi` drops.
+    let para_level = unsafe { c::SBParagraphGetBaseLevel(bidi.paragraph) };
+
+    if vertical {
+        // ONE COLUMN, ONE FLOW: the runs in LOGICAL order, the visual reordering not applied
+        run_count = runs.len();
+        for r in &runs {
+            if r.length == 0 {
+                continue;
+            }
+            shape_run_chained(t, slot, utf8, r.offset, r.length, r.level, size_px, &mut pen_x, &mut glyphs, true)?;
+        }
+    } else {
+        for r in &runs {
+            if r.length == 0 {
+                continue;
+            }
+            run_count += 1;
+            shape_run_chained(t, slot, utf8, r.offset, r.length, r.level, size_px, &mut pen_x, &mut glyphs, false)?;
+        }
+    }
+
+    // what the chain did, counted from the glyphs themselves
+    let mut n_fb: u32 = 0;
+    let mut n_nd: u32 = 0;
+    let prim_id = make_id(slot, t.fonts[slot].generation);
+    for g in &glyphs {
+        if g.font != prim_id {
+            n_fb += 1;
+        }
+        if g.gid == 0 {
+            n_nd += 1;
+        }
+    }
+
+    // vertical metrics from the SAME scaled font the positions came from
+    let mut ext = c::HbFontExtents::default();
+    let mut asc: f64 = 0.0;
+    let mut desc: f64 = 0.0;
+    let mut gap: f64 = 0.0;
+    // SAFETY: a live slot's font; ext is a place for the answer.
+    if unsafe { c::hb_font_get_h_extents(t.fonts[slot].font, &raw mut ext) } != 0 {
+        asc = f64::from(ext.ascender) / 64.0;
+        desc = -f64::from(ext.descender) / 64.0; // hb reports it negative
+        gap = f64::from(ext.line_gap) / 64.0;
+    }
+
+    // the ink, per glyph, from the glyph's OWN font
+    let mut ink_top: f64 = 0.0;
+    let mut ink_bottom: f64 = 0.0;
+    for g in &glyphs {
+        let mut ge = c::HbGlyphExtents::default();
+        let gslot = slot_of(t, g.font).unwrap_or(slot);
+        // SAFETY: a live slot's font; ge is a place for the answer.
+        if unsafe { c::hb_font_get_glyph_extents(t.fonts[gslot].font, g.gid, &raw mut ge) } == 0 {
+            continue;
+        }
+        if ge.width == 0 && ge.height == 0 {
+            continue;
+        }
+        let top = g.y + f64::from(ge.y_bearing) / 64.0;
+        let bottom = g.y + f64::from(ge.y_bearing + ge.height) / 64.0;
+        if top > ink_top {
+            ink_top = top;
+        }
+        if -bottom > ink_bottom {
+            ink_bottom = -bottom;
+        }
+    }
+
+    Ok(Layout {
+        glyphs,
+        width: if vertical { 0.0 } else { pen_x },
+        height: if vertical { pen_x } else { 0.0 },
+        vertical,
+        run_count,
+        fallback_glyphs: n_fb,
+        notdef_glyphs: n_nd,
+        ascender: asc,
+        descender: desc,
+        line_gap: gap,
+        para_rtl: (para_level & 1) == 1,
+        ink_top,
+        ink_bottom,
+        justified: false,
+        kashidas: 0,
+        space_stretch: 0.0,
+    })
+}
+
+// ------------------------------------------------ justification (GR2e)
+//
+// Kashida first, at ONE position per word (the join before its last letter, where this face joins those two
+// characters and the word keeps its ink), re-shaping after every tatweel; the remainder on the spaces. Never
+// compressed. The reasons are in gpu_text.zig's own header to this section.
+
+const TATWEEL: &[u8] = b"\xd9\x80"; // U+0640 ARABIC TATWEEL, 2 bytes in UTF-8
+const TATWEEL_CP: u32 = 0x0640;
+const MAX_JUST_ROUNDS: usize = 400;
+const MAX_TATWEEL_PER_POINT: u32 = 10;
+
+/// Shape a short string and answer the glyph id whose cluster is the byte asked for; 0 when nothing claims it.
+fn gid_of_cluster(t: &mut Text, slot: usize, utf8: &[u8], want: u32) -> u32 {
+    let font = t.fonts[slot].font;
+    if font.is_null() {
+        return 0;
+    }
+    let Ok(len) = c_int::try_from(utf8.len()) else { return 0 };
+    // SAFETY: a live slot's font and the module's own buffer; the text is lent for the call.
+    unsafe {
+        if t.shape_buf.is_null() {
+            t.shape_buf = c::hb_buffer_create();
+        }
+        let buf = t.shape_buf;
+        c::hb_buffer_reset(buf);
+        c::hb_buffer_add_utf8(buf, utf8.as_ptr().cast::<c_char>(), len, 0, len);
+        c::hb_buffer_guess_segment_properties(buf);
+        c::hb_shape(font, buf, std::ptr::null(), 0);
+        let mut n: c_uint = 0;
+        let infos = c::hb_buffer_get_glyph_infos(buf, &raw mut n);
+        let n = usize::try_from(n).unwrap_or(0);
+        if n == 0 || infos.is_null() {
+            return 0;
+        }
+        for info in std::slice::from_raw_parts(infos, n) {
+            if info.cluster == want {
+                return info.codepoint;
+            }
+        }
+    }
+    0
+}
+
+/// A codepoint's UTF-8 bytes, as Zig's utf8Encode makes them; None for a surrogate or past U+10FFFF.
+fn utf8_encode(cp: u32, buf: &mut [u8]) -> Option<usize> {
+    let ch = char::from_u32(cp)?;
+    Some(ch.encode_utf8(buf).len())
+}
+
+/// The glyph a face gives `cp` when the NEXT character is `next`.
+fn gid_before(t: &mut Text, slot: usize, cp: u32, next: u32) -> u32 {
+    let mut buf = [0u8; 8];
+    let Some(n1) = utf8_encode(cp, &mut buf[..]) else { return 0 };
+    let Some(n2) = utf8_encode(next, &mut buf[n1..]) else { return 0 };
+    gid_of_cluster(t, slot, &buf[..n1 + n2], 0)
+}
+
+/// ...and the glyph it gives `cp` when the PREVIOUS character is `prev`.
+fn gid_after(t: &mut Text, slot: usize, cp: u32, prev: u32) -> u32 {
+    let mut buf = [0u8; 8];
+    let Some(n1) = utf8_encode(prev, &mut buf[..]) else { return 0 };
+    let Some(n2) = utf8_encode(cp, &mut buf[n1..]) else { return 0 };
+    let want = u32::try_from(n1).unwrap_or(0);
+    gid_of_cluster(t, slot, &buf[..n1 + n2], want)
+}
+
+/// Does this letter join to the one after it, in THIS face: a tatweel after it changes its glyph where a space does
+/// not.
+fn joins_forward(t: &mut Text, slot: usize, cp: u32) -> bool {
+    let with_join = gid_before(t, slot, cp, TATWEEL_CP);
+    let alone = gid_before(t, slot, cp, u32::from(b' '));
+    with_join != 0 && with_join != alone
+}
+
+fn joins_backward(t: &mut Text, slot: usize, cp: u32) -> bool {
+    let with_join = gid_after(t, slot, cp, TATWEEL_CP);
+    let alone = gid_after(t, slot, cp, u32::from(b' '));
+    with_join != 0 && with_join != alone
+}
+
+/// Four shapings per distinct codepoint, asked once; 64 kept, as the Zig keeps them (a codepoint past them is asked
+/// again, with the same answer).
+struct JoinCache {
+    cps: [u32; 64],
+    fwd: [bool; 64],
+    bwd: [bool; 64],
+    n: usize,
+}
+
+impl JoinCache {
+    fn get(&mut self, t: &mut Text, slot: usize, cp: u32) -> (bool, bool) {
+        for i in 0..self.n {
+            if self.cps[i] == cp {
+                return (self.fwd[i], self.bwd[i]);
+            }
+        }
+        let f = joins_forward(t, slot, cp);
+        let b = joins_backward(t, slot, cp);
+        if self.n < self.cps.len() {
+            self.cps[self.n] = cp;
+            self.fwd[self.n] = f;
+            self.bwd[self.n] = b;
+            self.n += 1;
+        }
+        (f, b)
+    }
+}
+
+fn is_space_cp(cp: u32) -> bool {
+    cp == u32::from(b' ') || cp == u32::from(b'\t') || cp == u32::from(b'\n') || cp == u32::from(b'\r') || cp == 0x00A0
+}
+
+/// Zig's std.unicode.Utf8Iterator.nextCodepoint, whose `catch unreachable` stops the host on a byte that starts no
+/// sequence, a sequence cut by the text's end, or a sequence that does not decode: a refusal here.
+fn next_codepoint(bytes: &[u8], i: &mut usize) -> Result<Option<u32>, TextError> {
+    if *i >= bytes.len() {
+        return Ok(None);
+    }
+    let bad = || TextError::Refused(String::from("the text is not UTF-8, which justification reads codepoint by codepoint (the Zig stops the host there)"));
+    let n = utf8_seq_len(bytes[*i]).ok_or_else(bad)?;
+    if *i + n > bytes.len() {
+        return Err(bad());
+    }
+    let cp = utf8_decode(&bytes[*i..*i + n]).ok_or_else(bad)?;
+    *i += n;
+    Ok(Some(cp))
+}
+
+/// ONE POSITION PER WORD: the join before the word's LAST letter, where this face joins those two characters and an
+/// elongation there keeps the word's ink.
+fn kashida_points(t: &mut Text, slot: usize, font_id: i64, utf8: &[u8], size_px: f64) -> Result<Vec<usize>, TextError> {
+    let mut out: Vec<usize> = Vec::new();
+    let mut cache = JoinCache { cps: [0; 64], fwd: [false; 64], bwd: [false; 64], n: 0 };
+    let mut it: usize = 0;
+    let mut w_start: usize = 0;
+    let mut p_cp: u32 = 0;
+    let mut l_off: usize = 0;
+    let mut l_cp: u32 = 0;
+    let mut n_in_word: usize = 0;
+
+    loop {
+        let at = it;
+        let cp_opt = next_codepoint(utf8, &mut it)?;
+        let ended = match cp_opt {
+            None => true,
+            Some(cp) => is_space_cp(cp),
+        };
+        if ended {
+            if n_in_word >= 2 {
+                let a = cache.get(t, slot, p_cp);
+                let b = cache.get(t, slot, l_cp);
+                if a.0 && b.1 && word_keeps_its_ink(t, font_id, &utf8[w_start..at], l_off - w_start, size_px) {
+                    out.try_reserve(1).map_err(|_| TextError::OutOfMemory)?;
+                    out.push(l_off);
+                }
+            }
+            n_in_word = 0;
+            if cp_opt.is_none() {
+                break;
+            }
+            w_start = it;
+            continue;
+        }
+        if n_in_word == 0 {
+            w_start = at;
+        }
+        p_cp = l_cp;
+        l_off = at;
+        l_cp = cp_opt.unwrap_or(0);
+        n_in_word += 1;
+    }
+    Ok(out)
+}
+
+/// AN ELONGATION MAY ADD INK; IT MAY NEVER LOSE ANY: refused when the candidate reaches less far, above the baseline or
+/// below it, than the text it replaces (by more than 2% of the size).
+fn keeps_its_ink(nat_top: f64, nat_bottom: f64, cand: &Layout, size_px: f64) -> bool {
+    let eps = 0.02 * size_px;
+    cand.ink_top >= nat_top - eps && cand.ink_bottom >= nat_bottom - eps
+}
+
+/// The word with one tatweel inserted at `at`, shaped -- and whether that cost it any ink.
+fn word_keeps_its_ink(t: &mut Text, font_id: i64, word: &[u8], at: usize, size_px: f64) -> bool {
+    let Ok(nat) = layout_xt(t, font_id, word, size_px, false) else { return false };
+    let mut buf: Vec<u8> = Vec::new();
+    if buf.try_reserve_exact(word.len() + TATWEEL.len()).is_err() {
+        return false;
+    }
+    buf.extend_from_slice(&word[..at]);
+    buf.extend_from_slice(TATWEEL);
+    buf.extend_from_slice(&word[at..]);
+    let Ok(cand) = layout_xt(t, font_id, &buf, size_px, false) else { return false };
+    keeps_its_ink(nat.ink_top, nat.ink_bottom, &cand, size_px)
+}
+
+/// The text with `counts[i]` tatweels inserted before `points[i]`.
+fn elongated(utf8: &[u8], points: &[usize], counts: &[u32]) -> Result<Vec<u8>, TextError> {
+    let mut total: usize = utf8.len();
+    for &k in counts {
+        total += usize::try_from(k).unwrap_or(0) * TATWEEL.len();
+    }
+    let mut buf: Vec<u8> = Vec::new();
+    buf.try_reserve_exact(total).map_err(|_| TextError::OutOfMemory)?;
+    let mut r: usize = 0;
+    for (i, &pt) in points.iter().enumerate() {
+        buf.extend_from_slice(&utf8[r..pt]);
+        r = pt;
+        for _ in 0..counts[i] {
+            buf.extend_from_slice(TATWEEL);
+        }
+    }
+    buf.extend_from_slice(&utf8[r..]);
+    Ok(buf)
+}
+
+/// A byte offset in the ELONGATED text, back in the CALLER'S text; a byte inside an inserted run maps to the join it
+/// was inserted at.
+fn original_byte(b: u32, points: &[usize], counts: &[u32], orig_len: usize) -> u32 {
+    let bu = usize::try_from(b).unwrap_or(usize::MAX);
+    let mut inserted: usize = 0;
+    for (i, &pt) in points.iter().enumerate() {
+        let at = pt + inserted; // where this run of tatweels begins
+        let run = usize::try_from(counts[i]).unwrap_or(0) * TATWEEL.len();
+        if bu <= at {
+            break;
+        }
+        if bu < at + run {
+            return u32::try_from(pt).unwrap_or(u32::MAX);
+        }
+        inserted += run;
+    }
+    let o = bu.saturating_sub(inserted);
+    u32::try_from(if o > orig_len { orig_len } else { o }).unwrap_or(u32::MAX)
+}
+
+fn remap_clusters(l: &mut Layout, points: &[usize], counts: &[u32], orig_len: usize) {
+    for g in &mut l.glyphs {
+        g.cluster = original_byte(g.cluster, points, counts, orig_len);
+        g.cl_end = original_byte(g.cl_end, points, counts, orig_len);
+    }
+}
+
+fn is_space_at(utf8: &[u8], cluster: u32) -> bool {
+    usize::try_from(cluster).ok().and_then(|i| utf8.get(i)).is_some_and(|&b| b == b' ')
+}
+
+/// THE REMAINDER, ON THE SPACES: what the last whole tatweel could not buy, shared over the inter-word spaces. What
+/// each space grew by; 0 when there was no space to grow.
+fn stretch_spaces(l: &mut Layout, utf8: &[u8], deficit: f64) -> f64 {
+    if deficit <= 0.0 {
+        return 0.0;
+    }
+    let mut n_sp: usize = 0;
+    for g in &l.glyphs {
+        if is_space_at(utf8, g.cluster) {
+            n_sp += 1;
+        }
+    }
+    if n_sp == 0 {
+        return 0.0;
+    }
+    let each = deficit / f64_of_usize(n_sp);
+    let mut shift: f64 = 0.0;
+    for g in &mut l.glyphs {
+        g.pen += shift;
+        g.x += shift;
+        if is_space_at(utf8, g.cluster) {
+            g.adv += each;
+            shift += each;
+        }
+    }
+    l.width += shift;
+    each
+}
+
+/// A LINE, STRETCHED TO FILL A WIDTH: kashida first, spaces last. The natural line comes back untouched,
+/// justified = false, when the target is no wider than the text or when the line offers nothing to stretch.
+pub fn text_layout_justified(font_id: i64, utf8: &[u8], size_px: f64, target_px: f64) -> Result<Layout, TextError> {
+    let mut t = text();
+    layout_justified(&mut t, font_id, utf8, size_px, target_px)
+}
+
+fn layout_justified(t: &mut Text, font_id: i64, utf8: &[u8], size_px: f64, target_px: f64) -> Result<Layout, TextError> {
+    let slot = slot_of(t, font_id).ok_or(TextError::StaleFont)?;
+    let natural = layout_xt(t, font_id, utf8, size_px, false)?;
+    if !(target_px > natural.width) {
+        return Ok(natural); // never compress
+    }
+
+    let points = kashida_points(t, slot, font_id, utf8, size_px)?;
+
+    let nat_top = natural.ink_top;
+    let nat_bottom = natural.ink_bottom;
+    let mut best = natural;
+    let mut counts: Vec<u32> = vec![0; points.len()];
+    let mut n_kashida: u32 = 0;
+
+    if !points.is_empty() {
+        let mut retired = vec![false; points.len()];
+
+        let mut idx: usize = 0;
+        let mut round: usize = 0;
+        let mut stalled: usize = 0; // consecutive points that could take no more
+        while round < MAX_JUST_ROUNDS && stalled < points.len() {
+            if retired[idx] || counts[idx] >= MAX_TATWEEL_PER_POINT {
+                stalled += 1;
+                idx = (idx + 1) % points.len();
+                round += 1;
+                continue;
+            }
+            counts[idx] += 1;
+            let Ok(txt) = elongated(utf8, &points, &counts) else {
+                counts[idx] -= 1;
+                break;
+            };
+            let Ok(cand) = layout_xt(t, font_id, &txt, size_px, false) else {
+                counts[idx] -= 1;
+                break;
+            };
+            if cand.width > target_px {
+                // ONE TOO MANY, given back: the spaces close the difference a moment later
+                counts[idx] -= 1;
+                break;
+            }
+            if !keeps_its_ink(nat_top, nat_bottom, &cand, size_px) {
+                // a safety net behind the per-word test: the point is retired rather than retried
+                counts[idx] -= 1;
+                retired[idx] = true;
+                stalled += 1;
+                idx = (idx + 1) % points.len();
+                round += 1;
+                continue;
+            }
+            best = cand;
+            n_kashida += 1;
+            stalled = 0;
+            idx = (idx + 1) % points.len();
+            round += 1;
+        }
+        if n_kashida > 0 {
+            remap_clusters(&mut best, &points, &counts, utf8.len());
+        }
+    }
+
+    let deficit = target_px - best.width;
+    let each = stretch_spaces(&mut best, utf8, deficit);
+    best.kashidas = n_kashida;
+    best.space_stretch = each;
+    best.justified = n_kashida > 0 || each > 0.0;
+    Ok(best)
+}
+
+// ------------------------------------------------- reversibility (§0, GUI)
+//
+// The two queries every platform IME demands of a layout: the screen rect of a byte range, and the byte at a point
+// with its leading/trailing affinity. Coordinates: x from the text's origin, y DOWN from the baseline at 0.
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub x: f64,
+    pub top: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+fn rect_over(l: &Layout, x0: f64, x1: f64) -> Rect {
+    Rect { x: x0, top: -l.ascender, w: x1 - x0, h: l.ascender + l.descender }
+}
+
+/// Every visual rect covering the LOGICAL byte range [start, end): one per maximal visual span of selected glyphs.
+/// An empty range selects nothing.
+pub fn rects_for_range(l: &Layout, start: u32, end: u32) -> Vec<Rect> {
+    let mut out = Vec::new();
+    if end <= start {
+        return out;
+    }
+    let mut i: usize = 0;
+    while i < l.glyphs.len() {
+        let g = &l.glyphs[i];
+        if !(g.cluster < end && g.cl_end > start) {
+            i += 1;
+            continue;
+        }
+        let mut x0 = g.pen;
+        let mut x1 = g.pen + g.adv;
+        i += 1;
+        while i < l.glyphs.len() {
+            let h = &l.glyphs[i];
+            if !(h.cluster < end && h.cl_end > start) {
+                break;
+            }
+            x0 = x0.min(h.pen);
+            x1 = x1.max(h.pen + h.adv);
+            i += 1;
+        }
+        out.push(rect_over(l, x0, x1));
+    }
+    out
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    /// the cluster's FIRST byte
+    pub index: u32,
+    /// the caret belongs at the cluster's trailing edge
+    pub trailing: bool,
+    /// the resolved byte: trailing ? cl_end : cluster
+    pub caret: u32,
+}
+
+/// The character at a point, with affinity; off either end clamps to the nearest glyph.
+pub fn index_at_point(l: &Layout, x: f64) -> Hit {
+    if l.glyphs.is_empty() {
+        return Hit { index: 0, trailing: false, caret: 0 };
+    }
+    let mut pick: usize = 0;
+    for (i, g) in l.glyphs.iter().enumerate() {
+        pick = i;
+        if x < g.pen + g.adv {
+            break;
+        }
+    }
+    let g = &l.glyphs[pick];
+    let left_half = x < g.pen + g.adv / 2.0;
+    let rtl = (g.level & 1) == 1;
+    let trailing = if rtl { left_half } else { !left_half };
+    Hit { index: g.cluster, trailing, caret: if trailing { g.cl_end } else { g.cluster } }
+}
+
+/// The zero-width caret rect for (index, trailing): exactly the pair `index_at_point` answers.
+pub fn caret_rect(l: &Layout, index: u32, trailing: bool) -> Rect {
+    if l.glyphs.is_empty() {
+        return rect_over(l, 0.0, 0.0);
+    }
+    for i in 0..l.glyphs.len() {
+        let g = &l.glyphs[i];
+        if !(g.cluster <= index && index < g.cl_end) {
+            continue;
+        }
+        let mut x0 = g.pen;
+        let mut x1 = g.pen + g.adv;
+        let mut j = i + 1;
+        while j < l.glyphs.len() && l.glyphs[j].cluster == g.cluster {
+            x0 = x0.min(l.glyphs[j].pen);
+            x1 = x1.max(l.glyphs[j].pen + l.glyphs[j].adv);
+            j += 1;
+        }
+        let rtl = (g.level & 1) == 1;
+        let at = if rtl {
+            if trailing { x0 } else { x1 }
+        } else if trailing {
+            x1
+        } else {
+            x0
+        };
+        return rect_over(l, at, at);
+    }
+    // past the last character: the paragraph's own direction decides which END of the line the caret sits at
+    let at: f64 = if l.para_rtl { 0.0 } else { l.width };
+    rect_over(l, at, at)
+}
+
+// ---------------------------------------------------------------- glyph raster
+
+pub struct GlyphBitmap {
+    pub w: u32,
+    pub h: u32,
+    /// bitmap left relative to the pen position
+    pub xoff: i32,
+    /// bitmap TOP relative to the baseline (negative = above)
+    pub yoff: i32,
+    /// w * h, 0..255 coverage
+    pub gray: Vec<u8>,
+}
+
+/// stb_truetype turns `coordinate * scale` into a C int; past |scale| 32768 a TrueType coordinate (16 bits) times
+/// the scale, or the difference of two, can pass a C int -- C undefined behaviour, which the Zig's ReleaseSafe build
+/// traps. Refused here.
+fn stbtt_scale_ok(scale: f32) -> bool {
+    scale.abs() < 32768.0
+}
+
+/// Raster one glyph BY GLYPH ID at the given pixel size (em-mapped, the scale contract of the layout). Whitespace
+/// glyphs yield w = h = 0: a valid, ink-free answer.
+pub fn glyph_bitmap(font_id: i64, gid: u32, size_px: f64) -> Result<GlyphBitmap, TextError> {
+    let t = text();
+    let slot = slot_of(&t, font_id).ok_or(TextError::StaleFont)?;
+    if size_px <= 0.0 {
+        return Err(TextError::BadArg);
+    }
+    let Ok(glyph) = c_int::try_from(gid) else {
+        return Err(TextError::Refused(format!("the glyph id {gid} is past a C int (the Zig's @intCast stops the host there)")));
+    };
+    let s = &t.fonts[slot];
+    // SAFETY: a live slot's fontinfo, filled by stbtt_InitFont over bytes the slot keeps.
+    let scale = unsafe { c::stbtt_ScaleForMappingEmToPixels(&raw const s.stbtt, f32_of(size_px)) };
+    if !stbtt_scale_ok(scale) {
+        return Err(TextError::Refused(format!(
+            "the size {size_px} px scales the font by {scale}, past what stb_truetype turns into a C int (the Zig traps there)"
+        )));
+    }
+
+    let mut x0: c_int = 0;
+    let mut y0: c_int = 0;
+    let mut x1: c_int = 0;
+    let mut y1: c_int = 0;
+    // SAFETY: as above; the four ints are places for the answer.
+    unsafe { c::stbtt_GetGlyphBitmapBox(&raw const s.stbtt, glyph, scale, scale, &raw mut x0, &raw mut y0, &raw mut x1, &raw mut y1) };
+    let w = u32::try_from(0.max(x1 - x0)).unwrap_or(0);
+    let h = u32::try_from(0.max(y1 - y0)).unwrap_or(0);
+    if w == 0 || h == 0 {
+        return Ok(GlyphBitmap { w: 0, h: 0, xoff: 0, yoff: 0, gray: Vec::new() });
+    }
+
+    let n = usize::try_from(u64::from(w) * u64::from(h)).map_err(|_| TextError::OutOfMemory)?;
+    let mut gray: Vec<u8> = Vec::new();
+    gray.try_reserve_exact(n).map_err(|_| TextError::OutOfMemory)?;
+    gray.resize(n, 0);
+    let wi = c_int_of(usize::try_from(w).unwrap_or(usize::MAX), "a glyph bitmap's width")?;
+    let hi = c_int_of(usize::try_from(h).unwrap_or(usize::MAX), "a glyph bitmap's height")?;
+    // SAFETY: as above; `gray` holds w * h bytes, the bitmap's size at stride w.
+    unsafe { c::stbtt_MakeGlyphBitmap(&raw const s.stbtt, gray.as_mut_ptr(), wi, hi, wi, scale, scale, glyph) };
+    Ok(GlyphBitmap { w, h, xoff: x0, yoff: y0, gray })
+}
+
+// ---------------------------------------------------------------- outlines
+//
+// The SVG tier's text (GR2b): glyph OUTLINES as SVG path data, placed with the pen at (ox, oy) in scene pixels.
+// Font units are y-UP from the baseline; scene space is y-DOWN with the baseline at oy, so y_svg = oy - y_font * scale.
+
+/// Zig's `{d:.2}` with the trailing zeros, then a trailing point, removed.
+fn append_num(out: &mut Vec<u8>, v: f64) {
+    let s = format!("{v:.2}");
+    let mut t: &str = &s;
+    if t.contains('.') {
+        t = t.trim_end_matches('0');
+        t = t.strip_suffix('.').unwrap_or(t);
+    }
+    out.extend_from_slice(t.as_bytes());
+}
+
+/// Append this glyph's outline as SVG path data ("M.. L.. Q.. C.. Z"); an ink-free glyph appends nothing and answers
+/// false.
+pub fn glyph_outline_svg(font_id: i64, gid: u32, size_px: f64, ox: f64, oy: f64, out: &mut Vec<u8>) -> Result<bool, TextError> {
+    let t = text();
+    let slot = slot_of(&t, font_id).ok_or(TextError::StaleFont)?;
+    if size_px <= 0.0 {
+        return Err(TextError::BadArg);
+    }
+    let Ok(glyph) = c_int::try_from(gid) else {
+        return Err(TextError::Refused(format!("the glyph id {gid} is past a C int (the Zig's @intCast stops the host there)")));
+    };
+    let s = &t.fonts[slot];
+    // SAFETY: a live slot's fontinfo.
+    let scale = f64::from(unsafe { c::stbtt_ScaleForMappingEmToPixels(&raw const s.stbtt, f32_of(size_px)) });
+
+    let mut verts: *mut c::StbttVertex = std::ptr::null_mut();
+    // SAFETY: as above; stb allocates the vertices and answers their count, freed below with stbtt_FreeShape.
+    let n = unsafe { c::stbtt_GetGlyphShape(&raw const s.stbtt, glyph, &raw mut verts) };
+    if n <= 0 || verts.is_null() {
+        return Ok(false);
+    }
+    // SAFETY: stb answered n vertices at verts; they are copied, then freed once.
+    let vs: Vec<c::StbttVertex> = unsafe {
+        let v = std::slice::from_raw_parts(verts, usize::try_from(n).unwrap_or(0)).to_vec();
+        c::stbtt_FreeShape(&raw const s.stbtt, verts);
+        v
+    };
+
+    let mut open = false;
+    for v in &vs {
+        let px = ox + f64::from(v.x) * scale;
+        let py = oy - f64::from(v.y) * scale;
+        match v.kind {
+            1 => {
+                if open {
+                    out.extend_from_slice(b"Z");
+                }
+                out.extend_from_slice(b"M");
+                append_num(out, px);
+                out.extend_from_slice(b" ");
+                append_num(out, py);
+                open = true;
+            }
+            2 => {
+                out.extend_from_slice(b"L");
+                append_num(out, px);
+                out.extend_from_slice(b" ");
+                append_num(out, py);
+            }
+            3 => {
+                out.extend_from_slice(b"Q");
+                append_num(out, ox + f64::from(v.cx) * scale);
+                out.extend_from_slice(b" ");
+                append_num(out, oy - f64::from(v.cy) * scale);
+                out.extend_from_slice(b" ");
+                append_num(out, px);
+                out.extend_from_slice(b" ");
+                append_num(out, py);
+            }
+            4 => {
+                out.extend_from_slice(b"C");
+                append_num(out, ox + f64::from(v.cx) * scale);
+                out.extend_from_slice(b" ");
+                append_num(out, oy - f64::from(v.cy) * scale);
+                out.extend_from_slice(b" ");
+                append_num(out, ox + f64::from(v.cx1) * scale);
+                out.extend_from_slice(b" ");
+                append_num(out, oy - f64::from(v.cy1) * scale);
+                out.extend_from_slice(b" ");
+                append_num(out, px);
+                out.extend_from_slice(b" ");
+                append_num(out, py);
+            }
+            _ => {}
+        }
+    }
+    if open {
+        out.extend_from_slice(b"Z");
+    }
+    Ok(open)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_are_the_zigs() {
+        // table arithmetic only, as gpu_text.zig's own test
+        assert_eq!(make_id(2, 7), (7 << 32) | 3);
+    }
+
+    #[test]
+    fn utf8_reads_as_zigs_std_unicode() {
+        assert_eq!(utf8_seq_len(0x80), None);
+        assert_eq!(utf8_seq_len(0xc0), Some(2));
+        assert_eq!(utf8_decode(&[0xff]), Some(0xff));
+        assert_eq!(utf8_decode(&[0xc0, 0x80]), None); // overlong
+        assert_eq!(utf8_decode(&[0xed, 0xa0, 0x80]), None); // a surrogate
+        assert_eq!(utf8_decode(&[0xd8, 0xaf]), Some(0x062f));
+    }
+
+    #[test]
+    fn tatweels_map_back_to_their_join() {
+        // "ab" with two tatweels before byte 1: a, T, T, b
+        let points = [1usize];
+        let counts = [2u32];
+        assert_eq!(original_byte(0, &points, &counts, 2), 0);
+        assert_eq!(original_byte(1, &points, &counts, 2), 1);
+        assert_eq!(original_byte(3, &points, &counts, 2), 1);
+        assert_eq!(original_byte(5, &points, &counts, 2), 1);
+        assert_eq!(original_byte(6, &points, &counts, 2), 2);
+    }
+
+    #[test]
+    fn numbers_print_as_zigs_two_decimals() {
+        let mut out = Vec::new();
+        append_num(&mut out, 12.5);
+        out.push(b' ');
+        append_num(&mut out, 3.0);
+        out.push(b' ');
+        append_num(&mut out, -0.004);
+        assert_eq!(out, b"12.5 3 -0".to_vec());
+    }
+}

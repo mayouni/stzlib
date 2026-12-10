@@ -1,0 +1,21 @@
+[package]
+name = "stz_ggml"
+version = "0.1.0"
+description = "The vendored ggml (0.29.0, Softanza's patches, CPU only), built as the engine's build.zig builds it, for the matrix and neural groups"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stz_ggml"
+path = "src/lib.rs"
+
+[features]
+default = ["gpu-hook-stub"]
+# llamafile's tinyBLAS for F32 x F32 products: -DGGML_USE_LLAMAFILE on ggml-cpu.c and sgemm.cpp compiled -- in stz_neural
+# only, as build.zig's addGgml gives it (stz_matrix keeps ggml's own kernels)
+llamafile = []
+# stz_neural_gpu_try_mul_mat answering 0, the hook the patched traits.cpp calls: every MUL_MAT stays on ggml's CPU
+# kernels, as stz_matrix's stub in neural_matmul.zig does; a library with its own GPU path turns this off
+gpu-hook-stub = []

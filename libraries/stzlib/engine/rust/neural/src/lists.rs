@@ -1,6 +1,6 @@
 //! Lists across the seam, for the group's hand-written natives, until SEAM-LIST-01 gives stz_seam and stz_bridgegen
-//! list types: the list answer (taken from stz_stats's lists.rs, which the same rule shaped), the native that refuses
-//! "not ported yet", and the macro that writes one per name of a part not ported.
+//! list types: the list answer (taken from stz_stats's lists.rs, which the same rule shaped). The native that refused
+//! "not ported yet" and its macro are gone: every part is ported.
 //!
 //! A native's arguments are read through `stz_seam::call` like a generated native's -- the count is checked, a refusal
 //! names the native -- and a list answer is built after the call has succeeded, through the host's own list callbacks
@@ -97,36 +97,3 @@ pub unsafe fn native(
     }
     rc
 }
-
-/// A native whose body is not ported yet: every call is refused, naming it, whatever its arguments.
-///
-/// # Safety
-/// `args`, `argc` and `out` are as Haro passes them to every native.
-pub unsafe fn not_ported(name: &'static str, args: *const RppVal, argc: u32, out: *mut RppVal) -> c_int {
-    // SAFETY: as this function's contract says.
-    unsafe { call(name, args, argc, out, |a| Err(a.refuse(String::from("not ported yet")))) }
-}
-
-/// A registered name whose part is not ported yet: its Rust native, its name in Haro, and a doc line with the Zig
-/// bridge's arguments and answer. The part's owner replaces the line with the native, or with a typed declaration in
-/// seam.decl.
-macro_rules! stub_native {
-    ($(#[$doc:meta])* $f:ident, $name:literal) => {
-        $(#[$doc])*
-        ///
-        /// Not ported yet: every call is refused, naming the native.
-        ///
-        /// # Safety
-        /// `args`, `argc` and `out` are as Haro passes them to every native.
-        pub unsafe extern "C" fn $f(
-            args: *const ::stz_seam::RppVal,
-            argc: u32,
-            out: *mut ::stz_seam::RppVal,
-        ) -> ::std::ffi::c_int {
-            // SAFETY: as this function's contract says.
-            unsafe { $crate::lists::not_ported($name, args, argc, out) }
-        }
-    };
-}
-
-pub(crate) use stub_native;

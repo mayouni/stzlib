@@ -1,0 +1,319 @@
+# a11y_guard.haro -- the frozen host guard of the a11y group, on haro.exe
+#
+# WHAT THIS IS. The 8 names a stz_a11y library registers -- an accessibility tree handed to the platform through
+# AccessKit, loaded at run time -- called as the library calls them, and compared with values fixed BEFORE either
+# library ran: read from engine/src/a11y.zig and ring_bridge_a11y.zig at stzlib 9f08c4dec (and std.json's rules, which
+# a11y.zig reads the tree with).
+#
+# A PERSON RUNS THIS GUARD (CENTRAL-PERCEPTGATE-01). It OPENS A WINDOW, 'stz a11y guard', through a window library, and
+# hands it a tree of three controls (the window, a 'Save' button, a line of text); with a screen reader running
+# (Narrator: Ctrl + Windows + Enter) the reader can announce them while the window stays about three seconds.
+# Questions for the person are printed as "ASK ..." lines and are NOT counted; the count is only what an instrument
+# reads back (statuses, the [ updates, activations, nodes ] counts -- activations alone is printed, not counted: it
+# depends on whether a reader is running).
+#
+# NEEDS: STZ_A11Y_DLL, the library under test; STZ_WINDOW_DLL, a window library (stz_window.dll), which gives the
+# window an adapter attaches to; STZ_ACCESSKIT_DLL, the AccessKit runtime -- when unset, the vendored
+# ..\..\vendor\accesskit\lib\accesskit.dll beside this folder (the guard sets the variable, so its children inherit it).
+#
+# UNITS. An adapter is a number: its slot (from 1) in the low 16 bits, its generation above. Status: 0 OK, -1 BAD_ARG,
+# -2 UNAVAILABLE (no runtime loaded), -3 REFUSED. A tree is the JSON stzAccessibilityTree publishes:
+# {"nodes":[{"id","role","name","description","focusable","focused","bounds":[x,y,w,h],"actions","children"}]}.
+#
+# Divergences from the Zig column, asserted here as the Rust library answers (each in the port's report): an adapter
+# number whose slot bits are 0 names no adapter (Zig's cast stops the host -- scene 3), JSON that parses but is not
+# shaped as a tree is refused with BAD_ARG (Zig reads the wrong kind of value and stops the host -- scene 3), and a
+# fraction or a text where the window handle is wanted is refused (the input rule; Zig truncates the fraction).
+#
+# THE LAW. This file and a11y_refusal.haro are FROZEN at their first commit (stzlib-rust batch 7, 2026-12-03), made
+# before either library ran under them; run unchanged against both, with a person at the machine; never edited to pass.
+#
+# RUN, from this folder, at a Windows desktop:
+#   STZ_A11Y_DLL=<library under test> STZ_WINDOW_DLL=<a window library> haro a11y_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 55 -- 8 for the seam, 6 in scene 1, 31 in scene 2, 10 in scene 3.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nAsked = 0
+$nExpected = 55
+$tDll = SysGet("STZ_A11Y_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_A11Y_DLL does not name a library"
+	Shutdown($nExpected)
+end
+$tWinDll = SysGet("STZ_WINDOW_DLL")
+if $tWinDll = "" or not FExists($tWinDll)
+	? "GUARD CANNOT RUN: STZ_WINDOW_DLL does not name a window library (the window an adapter attaches to)"
+	Shutdown($nExpected)
+end
+$tKit = SysGet("STZ_ACCESSKIT_DLL")
+if $tKit = ""
+	$tKit = CurrentDir() + "\..\..\vendor\accesskit\lib\accesskit.dll"
+	SysSet("STZ_ACCESSKIT_DLL", $tKit)
+end
+if not FExists($tKit)
+	? "GUARD CANNOT RUN: no AccessKit runtime at " + $tKit
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+LoadLib($tWinDll)
+? "a11y guard -- library: " + $tDll
+? "window library: " + $tWinDll + " -- AccessKit: " + $tKit
+? "THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the ASK lines."
+FFlush(stdout)
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 3, in a child process" + $tQ)
+$tTree3 = '{"nodes":[{"id":"root","role":"window","name":"stz a11y guard","children":["save","note"]},' +
+	'{"id":"save","role":"button","name":"Save","focusable":true,"focused":true,"bounds":[10,10,80,24],"actions":["click"]},' +
+	'{"id":"note","role":"label","name":"Nothing to save yet","bounds":[10,44,200,20]}]}'
+$tTree1 = '{"nodes":[{"id":"root","role":"window","name":"stz a11y guard: one node","focused":true}]}'
+
+Scene("0. the seam: every registered name answers a call (nothing is loaded yet; no window)", 0)
+Scene("1. the runtime loads once", 1)
+Scene("2. a window 'stz a11y guard' with a 'Save' button, read by a screen reader for about three seconds", 2)
+Scene("3. the input rule and the host stops, each case in a child process (some open a window for an instant)", 3)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "a11y guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+? "questions for the person: " + String($nAsked) + " (ASK lines above; not counted)"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneLoad()
+		elseif nWhich = 2
+			SceneTree()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+func Ask(tQuestion)
+	$nAsked = $nAsked + 1
+	? "  ASK  " + tQuestion
+	FFlush(stdout)
+end
+
+func Above(xN, fFloor)
+	if not IsNumber(xN)
+		return false
+	end
+	return Float(xN) > fFloor
+end
+
+# item n (from 1) of an adapter's [ updates, activations, nodes ], or "none" when the list is shorter
+func Stat(xA, nWhich)
+	vS = stzenginea11ystats(xA)
+	if not IsList(vS)
+		return "not a list"
+	end
+	if Len(vS) < nWhich
+		return "none"
+	end
+	return vS[nWhich]
+end
+
+func Linger(xW, nMs)
+	nT0 = Clock()
+	while (Clock() - nT0) * 1000 < nMs * ClocksPerSecond()
+		stzenginewindowpoll(xW)
+	end
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "a11y_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "stzengine") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	tGot = Child(tCase)
+	if tGot = "ANSWER " + tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted ANSWER " + tWant
+	end
+end
+
+# ---- scene 0: the seam (8) ------------------------------------------------------------------------------------------------
+
+func SceneSeam
+	tNoSuch = CurrentDir() + "\no-such-accesskit.dll"
+	try
+		Chk("stzenginea11yisavailable answers 0: nothing loaded", stzenginea11yisavailable(), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginea11yisavailable raised: " + e
+	end
+	try
+		Chk("stzenginea11yload of a path with no file answers 0", stzenginea11yload(tNoSuch), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginea11yload raised: " + e
+	end
+	try
+		Chk("stzenginea11ylasterror says why", stzenginea11ylasterror(), "accesskit.dll could not be opened at the given path")
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginea11ylasterror raised: " + e
+	end
+	try
+		Chk("stzenginea11yattach answers -2: UNAVAILABLE, no runtime", stzenginea11yattach(5), -2)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginea11yattach raised: " + e
+	end
+	try
+		Chk("stzenginea11yupdate answers -1: no such adapter", stzenginea11yupdate(5, "{}"), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginea11yupdate raised: " + e
+	end
+	try
+		Chk("stzenginea11ydetach answers -1", stzenginea11ydetach(5), -1)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginea11ydetach raised: " + e
+	end
+	try
+		Chk("stzenginea11yislive answers 0", stzenginea11yislive(5), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginea11yislive raised: " + e
+	end
+	try
+		Chk("stzenginea11ystats answers an empty list", Len(stzenginea11ystats(5)), 0)
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL stzenginea11ystats raised: " + e
+	end
+end
+
+# ---- scene 1: the runtime (6) ---------------------------------------------------------------------------------------------
+
+func SceneLoad
+	Chk("load(the AccessKit runtime) = 1", stzenginea11yload($tKit), 1)
+	Chk("isavailable = 1", stzenginea11yisavailable(), 1)
+	Chk("load(a path with no file) = 1 once loaded: it stays", stzenginea11yload(CurrentDir() + "\no-such-accesskit.dll"), 1)
+	Chk("lasterror unchanged since scene 0", stzenginea11ylasterror(), "accesskit.dll could not be opened at the given path")
+	Chk("attach(0) = -1: BAD_ARG", stzenginea11yattach(0), -1)
+	Chk("attach(-5) = -1: a negative handle", stzenginea11yattach(-5), -1)
+end
+
+# ---- scene 2: a window and its trees (31) ---------------------------------------------------------------------------------
+
+func SceneTree
+	xW = stzenginewindownew(400, 300, "stz a11y guard")
+	Chk("the window library opens a window", Above(xW, 0.0f), true)
+	xH = stzenginewindownativehandle(xW)
+	Chk("its native handle is above 0", Above(xH, 0.0f), true)
+	xA = stzenginea11yattach(xH)
+	Chk("attach(the window) answers an adapter number above 0", Above(xA, 0.0f), true)
+	Chk("islive = 1", stzenginea11yislive(xA), 1)
+	Chk("stats: 0 updates", Stat(xA, 1), 0)
+	Chk("stats: 0 nodes", Stat(xA, 3), 0)
+	Chk("update(the three-control tree) = 0", stzenginea11yupdate(xA, $tTree3), 0)
+	Chk("stats: 1 update", Stat(xA, 1), 1)
+	Chk("stats: 3 nodes", Stat(xA, 3), 3)
+	Linger(xW, 3000)
+	? "  (activations, the times a screen reader asked for the tree: " + String(Stat(xA, 2)) + " -- not counted)"
+	Ask("With Narrator running, did it announce the window 'stz a11y guard' and a button 'Save'?")
+	Chk("update(no nodes) = -1: refused, not published", stzenginea11yupdate(xA, '{"nodes":[]}'), -1)
+	Chk("lasterror says so", stzenginea11ylasterror(), "the tree carried no nodes -- refused rather than published")
+	Chk("stats: still 3 nodes, the tree kept", Stat(xA, 3), 3)
+	Chk("update(not JSON) = -1", stzenginea11yupdate(xA, "not json"), -1)
+	Chk("lasterror: the tree JSON did not parse", stzenginea11ylasterror(), "the tree JSON did not parse")
+	Chk("update(no nodes member) = -1", stzenginea11yupdate(xA, '{"items":[]}'), -1)
+	Chk("lasterror: the tree JSON did not parse", stzenginea11ylasterror(), "the tree JSON did not parse")
+	Chk("update(a member named twice) = -1: std.json refuses it", stzenginea11yupdate(xA, '{"nodes":[{"id":"a"}],"nodes":[]}'), -1)
+	Chk("update(trailing text after the JSON) = -1", stzenginea11yupdate(xA, $tTree1 + " x"), -1)
+	Chk("stats: still 1 update", Stat(xA, 1), 1)
+	Chk("update(one node) = 0", stzenginea11yupdate(xA, $tTree1), 0)
+	Chk("stats: 2 updates", Stat(xA, 1), 2)
+	Chk("stats: 1 node", Stat(xA, 3), 1)
+	Chk("update(an unknown role, escapes, bounds, three actions) = 0", stzenginea11yupdate(xA,
+		'{"nodes":[{"id":"r","role":"spaceship","name":"café \"q\"","description":"","bounds":[1,2.5,3e1,4],"actions":["click","focus","zoom"],"children":[]}]}'), 0)
+	Chk("stats: 3 updates", Stat(xA, 1), 3)
+	Chk("detach = 0", stzenginea11ydetach(xA), 0)
+	Chk("islive = 0 after detach", stzenginea11yislive(xA), 0)
+	Chk("detach again = -1", stzenginea11ydetach(xA), -1)
+	Chk("stats of a detached adapter: an empty list", Len(stzenginea11ystats(xA)), 0)
+	xB = stzenginea11yattach(xH)
+	Chk("attach to the same window again: a new number", String(xB) = String(xA), false)
+	Chk("detach the new one = 0", stzenginea11ydetach(xB), 0)
+	Chk("the window library frees the window", stzenginewindowfree(xW), 0)
+end
+
+# ---- scene 3: the input rule and the host stops (10) ----------------------------------------------------------------------
+# The cases are written in a11y_refusal.haro; each is named here by its word. The first three are cases where Zig stops
+# the host; each asserts the Rust library's answer.
+
+func SceneRefusals
+	ChkAnswer("islive(65536): slot bits 0 name no adapter", "slotzero", "0")
+	ChkAnswer("update(a node whose id is a number) = -1: not shaped as a tree", "shapeid", "-1")
+	ChkAnswer("update(a list where the root object is wanted) = -1", "shaperoot", "-1")
+	ChkRefused("attach(1.5): a fraction of a window handle", "attachfrac")
+	ChkRefused("attach(" + $tQ + "x" + $tQ + "): a text where a window handle is wanted", "attachtext")
+	ChkRefused("update(1, 42): a number where the tree text is wanted", "updatenum")
+	ChkRefused("update(1): one argument missing", "missing")
+	ChkRefused("islive(1, 2): one argument too many", "extra")
+	ChkRefused("load(42): a number where a path is wanted", "loadnum")
+	ChkAnswer("after a refusal the library answers the next call: islive(1) = 0", "after", "0")
+end

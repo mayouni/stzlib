@@ -1,0 +1,6 @@
+250	SCENARIO: Bag: Sort, Sorted and SortQ
+500	  THEN  Bag.Sort in place holds what Sorted answers, on input 1  [PASS]
+750	  THEN  Bag.Sort, Sorted and SortQ raise nothing on input 2  [FAIL]
+1000	    expected: ""
+1250	    got:      "Error (R20) : Calling function with extra number of parameters"
+1500	TOTAL: 2 assertions, 1 pass, 1 fail

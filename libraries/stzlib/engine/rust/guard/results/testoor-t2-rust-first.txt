@@ -1,0 +1,199 @@
+testoor T2 guard -- library: <rust-target>/release/stz_testoor.dll
+
+-- Scene 0. the seam: property answers --
+  ok   stzenginetestoorproperty answers: a record's line
+  (scene wall time: 1 ms)
+
+-- Scene 1. the record's line --
+  ok   the Zig's own case: the keys in the core's order
+  ok   a property that did not hold: its seed, counterexample and shrinks
+  ok   a property that held: its counterexample and shrinks are dropped
+  ok   every key; a node that is no text is dropped
+  ok   nodes that are no list are an empty list; a domain that is no text and a seed that is no number are dropped
+  ok   an of of 1.5 and shrinks of -1 are dropped
+  ok   an of of 0 and shrinks of 0 are kept
+  ok   exhaustive is any number but 0: 2.5 is true
+  ok   exhaustive written as a text is false
+  ok   tried may be 8999999999999999, the last whole number below 9e15
+  ok   tried of -0 is 0
+  ok   a counterexample written back: 1.5 with two decimals, -0 as 0, an overflowing number as inf, members in order, a member twice twice
+  ok   a counterexample of null is written null
+  ok   a text counterexample: the five escapes, every other byte raw (a backspace, a slash, an e acute)
+  ok   an id of bytes above 32 is kept as it is: an e acute and the byte 127
+  ok   a member written twice: the first is read
+  ok   a record's members are named with their case: ID is not id
+  ok   a seed of 0.5 is written 0.50
+  ok   a seed of 2.675 is written 2.67
+  ok   a seed of 0.125 is written 0.12
+  ok   a seed of 0.375 is written 0.38
+  ok   a seed of -1.5 is written -1.50
+  ok   a seed of 1e20 is written 100000000000000000000.00
+  ok   a seed of 9e18 is written 9000000000000000000.00
+  ok   a seed of 8999999999999998976 is written 8999999999999998976
+  ok   a seed of -1e-300 is written -0.00
+  ok   a seed of 0.005 is written 0.01
+  ok   a seed of -0 is written 0
+  ok   a seed of 1e999 is written inf
+  ok   a seed of -1e999 is written -inf
+  ok   a seed of 5192296858534827628530496329220096 is written 5192296858534827628530496329220096.00
+  ok   a seed of 10384593717069655257060992658440192 is written 5192296858534827628530496329220096.00
+  ok   no record -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   a record that is no object -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   an id with a space -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   an empty id -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   an id with a TAB -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   an id that is a number -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   held that is a number -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   no held -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   tried of 1.5 -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   tried of -1 -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   tried of 9e15, not below 9e15 -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   tried written as a text -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   tried of true -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  (scene wall time: 1 ms)
+
+-- Scene 2. every value of a domain, in order --
+  ok   the Zig's own case: a choice of two, both
+  ok   two dimensions, the last changing fastest
+  ok   a dec is exact: 26 hundredths from 0.00 to 0.25, each a text
+  ok   a list by length, then element by element, the last fastest
+  ok   an either: the first alternative's values, then the second's
+  ok   a dec below zero: the grid from A, stopping at the last value not above B
+  ok   a dec with no decimals is written without a point, as a text
+  ok   options holding a quote and a backslash: escaped once in an input, twice in its text
+  ok   an alphabet written in quotes, of one letter outside ASCII
+  ok   as many tries as values: every value
+  ok   2^26 by 2^27 values: of is 2^53, and one try is the origin
+  ok   2^53 + 1 values: no of
+  ok   texts of up to 12 mixed letters: no of; the origin is the empty text
+  ok   a million tries on two values: the two
+  (scene wall time: 1 ms)
+
+-- Scene 3. origins, and seeded draws --
+  ok   the origin of each kind: the int nearest 0, the dec nearest 0, the shortest text and list of the first letter and element, an either's first alternative
+  ok   a dec's origin: -0.05 and 0.05 are as near 0, and the lower is taken
+  ok   a dec wholly below 0: its origin is its last value
+  ok   seed 7: the origin and three draws of one int
+  ok   seed 42: greek texts and lists of ints, a length drawn before its letters
+  ok   seed 0.5: an either, a choice and a dec
+  ok   no seed is seed 0
+  ok   seed -0 is not seed 0: its bits differ
+  ok   seed 1
+  ok   seed true is read as 1
+  ok   the whole i64 range: a draw is the generator's 64 bits, from the least i64
+  ok   seed 1: lists of mixed items, ints and hebrew texts
+  (scene wall time: 0 ms)
+
+-- Scene 4. shrinking --
+  ok   the Zig's own case: 4 toward 0 by halving the distance
+  ok   100 toward 0
+  ok   -4 toward 0
+  ok   9 toward 3, the bound nearest 0
+  ok   a choice shrinks to the options before it; a key is read without its case
+  ok   a text: shorter first, then earlier letters
+  ok   a list: shorter first, then each element by its own kind
+  ok   a list of lists
+  ok   an either: an earlier alternative's origin first, then within its own kind
+  ok   two lists: each alone, then an element out of both, the same position first
+  ok   two lists of 25: 3 candidates each alone, then 400 together and no more
+  ok   the mixed alphabet: every ASCII letter before the first accented one (a grave is its 96th)
+  ok   the ascii alphabet: letters, digits, the space, then the other printable bytes; a quote escaped
+  ok   an int sent back as a numeric text: spaces trimmed, 0x20 is 32
+  ok   an int sent back as the empty text is 0: nothing is simpler
+  ok   a dec sent back as a number: 0.07 is 7 hundredths
+  ok   a dec sent back as -0 is 0: nothing is simpler
+  ok   a letter outside the alphabet is read, and kept as it is
+  ok   two keys equal without case: the first is read
+  ok   a whole number written with a point
+  ok   an int outside its bounds -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a dec off the grid -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a dec past the end -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a dec written with more decimals than its domain's, 0.070 -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a list's element outside its kind -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a list too long -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a number for a list -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a dimension missing from the input -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   an input that is no object -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   an int sent back as 4.5 -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   an int sent back as an overflowing number -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   an int sent back as true -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a choice sent back as a number -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a text sent back as a number -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a text that is no UTF-8 (the byte 255) -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a text holding a lone surrogate -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a text too long in letters, not bytes: two e acutes where one is the most -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   no input -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  (scene wall time: 4 ms)
+
+-- Scene 5. reading a domain --
+  ok   spaces around every part, and an empty dimension, are read
+  ok   an int bound with a plus and an underscore, as Zig reads an integer
+  ok   one value: -0..0
+  ok   spaces around the two points
+  ok   0...5 is 0 to .5; a step of .5
+  ok   a step that does not reach B: the grid stops below it
+  ok   a name beginning with an underscore
+  ok   an either of three kinds
+  ok   a list of lists: 1 + 3 + 9 values
+  ok   a list of unbounded texts: no of
+  ok   the mixed alphabet has 460 letters, a first
+  ok   a dec from 0 to the largest i64
+  ok   1,000 nested lists are read
+  ok   an alphabet nobody knows -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   bounds the wrong way round -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   two names equal without case -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a name beginning with a digit -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a list with no element kind -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   an either inside an either -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   an either of one alternative -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   an empty domain -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a domain of empty dimensions -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a name alone -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a kind nobody knows -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a bound that is no integer -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a step of 0 -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   ten decimals -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a dec the wrong way round -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   an empty option -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   an option twice -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   texts longer than 10000 -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a list shorter than 0 -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   an alphabet of no letter -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   an alphabet with a letter twice -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a name with a minus -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   an int bound past i64 -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a dec bound past i64 once in tenths -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a kind in capitals -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a domain that is no text -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   1,001 nested lists are refused -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  (scene wall time: 1 ms)
+
+-- Scene 6. the request rule, and deep requests --
+  ok   property(5): a number is no request -- REFUSED stzenginetestoorproperty: argument 1 is a number where a text is wanted
+  ok   property(): the request missing -- REFUSED stzenginetestoorproperty: takes 1 argument, and 0 were given
+  ok   property({}, {}): two arguments -- REFUSED stzenginetestoorproperty: takes 1 argument, and 2 were given
+  ok   a request that is no JSON -- REFUSED stzenginetestoorproperty: Testoor: the request is not a JSON document
+  ok   a request that is an array -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   an empty request -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   no op -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   the Zig's own case: an operation nobody knows -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   an operation nobody knows, on an empty domain: the domain is read first -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   an operation nobody knows, and no domain -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   an op that is a number -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   inputs without tries -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   inputs without tries, on a domain the wrong way round: the domain is read first -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   tries of 0 -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   tries of 1000001 -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   tries of 1.5 -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   tries written as a text -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   inputs without a domain -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   shrink without a domain -- REFUSED stzenginetestoorproperty: Testoor: the request is missing a field the core reads
+  ok   a dec bound of 2^63, one past i64 (child) -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a dec whose span, 10^19, passes i64 (child) -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a domain nested 200,000 lists deep (child) -- REFUSED stzenginetestoorproperty: Testoor: the domain cannot be read, or the input is not one of its values
+  ok   a counterexample nested 200,000 arrays deep, written back whole (child)
+  ok   after a refusal the library answers the next call
+  (scene wall time: 168 ms)
+
+testoor T2 guard: 174 passed, 0 failed, 0 not run, of 174 assertions
+ALL GREEN: 174 of 174

@@ -1,0 +1,4 @@
+250	SCENARIO: the palette
+500	  THEN  every pair passes the contrast ratio  [PASS]
+750	  THEN  the formant voice sings  [testoor perceive voice.formant]
+1000	TOTAL: 2 assertions, 1 pass, 0 fail
