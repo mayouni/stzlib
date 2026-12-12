@@ -1,19 +1,4 @@
-# results header -- neural guard, the WHOLE group (parts A0, A1, B, C, D, E, F1, F2, G, H, I), the first run of this library under the guard as it now stands.
-# Library: the Zig library, <shared-engine>/zig-out/bin/stz_neural.dll (stzlib aa2898dda, ReleaseSafe; its neural sources equal 9f08c4dec's), SHA-256 a182c2384608df9a1402c4e4d0c07fe30242d25b92a5703ec6c05e1a56409aa2. Its ggml is built for a CPU above x86-64-v2 (RUST-NEURALCPU-01: inferred from part D's 308-of-308 comparison, identical only once the Rust ggml is built for the native CPU).
-# The guard as frozen, every file byte-equal to 72f5ca0c1 (checked before the runs): neural_guard.haro, parts A0 and B
-# at 8eb9143ae; A1 at 31912d41a; C at f90cfdbbf; E at 8abbd8bc8 with neural_refusal_e.haro at REVISION 2, 72f5ca0c1
-# (bigbudget calls slotsetbudget(Pow(10, 300)), where revision 1 wrote 1e300, a variable's name in Haro); G at
-# 22042d3d7 (revision 2; its refusal file at ff30d8c19); D, F1, F2, H and I at 79992ffa3. The runs under revision 1
-# are kept as neural-r1-*.
-# STZ_NEURAL_HEAVY was NOT set: part E's scene E7 (19 assertions, the 6.2 GB gemma4 model) counts as not run --
-# the 13 GB window: another session's test sweep held memory. E7 runs alone later, into neural-e7-*.
-# 10.66 GB were free at this run's start.
-# STZ_WGPU_DLL was NOT set, so scene I3 (40) counts as not run here: it ran alone under the GPU lease
-# (neural-i3-device-*: 40 of 40 for both libraries).
-# TEMP, TMP and TMPDIR were a fresh empty folder for this run, removed after it (<temp>). Models and data, read only,
-# each opened after its digest check: STZ_NEURAL_MODELS <models>, STZ_VISION_MODELS <vision-models>, STZ_SPEECH_MODELS
-# <speech-models>, STZ_NEURAL_OCR_MODELS <ocr-models>, STZ_NEURAL_OCR_PAGES <ocr-data>, STZ_NEURAL_OCR_PARITY
-# <ocr-data>/parity, STZ_NEURAL_TINY_BERT <tiny-bert>.
+# results header (stzlib-rust desk, 2026-12-12): the whole neural guard (master frozen in batch 6; part E's refusal file revision 2, 72f5ca0c1; part G revision 2, 22042d3d7), every scene: STZ_NEURAL_HEAVY=yes (E7, the 6.2 GB gemma4 model) and STZ_WGPU_DLL=<shared-engine>/zig-out/bin/wgpu_native.dll (I3), with every model folder set; under the real GPU lease (lease_run.py) and a fresh TEMP, inside jobcap.py with a 12000 MB cap on committed memory. The Zig library <shared-engine>/zig-out/bin/stz_neural.dll (aa2898dda, ReleaseSafe; its ggml built above x86-64-v2, RUST-NEURALCPU-01). Peak committed memory 6317 MB.
 neural guard -- library: <shared-engine>/zig-out/bin/stz_neural.dll -- 202 names registered -- 1338 assertions in 11 parts
 
 -- Scene A0.0 the 202 names of the Reg table, registered in its order --
@@ -30,12 +15,12 @@ neural guard -- library: <shared-engine>/zig-out/bin/stz_neural.dll -- 202 names
   ok   part G: its 19 names are registered
   ok   part H: its 16 names are registered
   ok   part I: its 31 names are registered
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene A0.1 the run record and the shut list, in a process that ran no model --
   ok   refusal() = empty: no model was refused
   ok   runrecords() = five zeros: no run asked, written, missed or refused, no shut check
-  (scene wall time: 0 ms)
+  (scene wall time: 2 ms)
 
 -- Scene A0.2 model digests --
   ok   digest of a file holding abc (FIPS 180-2)
@@ -50,7 +35,7 @@ neural guard -- library: <shared-engine>/zig-out/bin/stz_neural.dll -- 202 names
   ok   expect(path, abc) = 0: not 64 characters
   ok   expect(path, 64 g's) = 0: not hex
   ok   expect(path, 65 hex) = 0
-  (scene wall time: 35 ms)
+  (scene wall time: 27 ms)
 
 -- Scene A0.3 the input rule --
   FAIL modeldigest(5): a number is no path -- got ANSWER , wanted a refusal naming the native
@@ -61,7 +46,7 @@ neural guard -- library: <shared-engine>/zig-out/bin/stz_neural.dll -- 202 names
   FAIL refusal(1): one argument too many -- got ANSWER , wanted a refusal naming the native
   FAIL runrecords(1): one argument too many -- got REFUSED Bad parameter type!, wanted a refusal naming the native
   ok   after a refusal the library answers the next call: modelexpect = 1
-  (scene wall time: 181 ms)
+  (scene wall time: 170 ms)
 
 -- Scene A1.0 the seam: each of the 8 names answers --
   ok   neuralsmoke() = 1
@@ -72,13 +57,13 @@ neural guard -- library: <shared-engine>/zig-out/bin/stz_neural.dll -- 202 names
   ok   ggufwrite(seam.gguf) = 1
   ok   ggufinspect(seam.gguf) = 1 tensor: written here, so trusted here
   ok   ggufinspectarch() = stz
-  (scene wall time: 16 ms)
+  (scene wall time: 15 ms)
 
 -- Scene A1.1 the smoke tests and the version --
   ok   neuralsmoke() again = 1
   ok   neuralcomputesmoke() ten times: 10
   ok   neuralversion() is 9 bytes
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene A1.2 the export, byte for byte, and its inspection --
   ok   ggufbegin(stz, probe) = 1
@@ -101,7 +86,7 @@ neural guard -- library: <shared-engine>/zig-out/bin/stz_neural.dll -- 202 names
   ok   ggufwrite(empty.gguf), no tensor = 1
   ok     byte for byte, 128 bytes
   ok   ggufinspect(empty.gguf) = 0 tensors
-  (scene wall time: 29 ms)
+  (scene wall time: 22 ms)
 gguf_write_to_file: failed to open file '<temp>/stzneural_a1/absent/z.gguf' for writing GGUF data
 
 -- Scene A1.3 what answers 0, and the session a write ends --
@@ -119,7 +104,7 @@ gguf_write_to_file: failed to open file '<temp>/stzneural_a1/absent/z.gguf' for 
   ok   add c, 1 x 1 = 1
   FAIL ggufwrite to a path holding a zero byte = 0 -- got [1], wanted [0]
   FAIL   and no file is written at the path cut at that byte -- got [yes], wanted [no]
-  (scene wall time: 10 ms)
+  (scene wall time: 7 ms)
 gguf_init_from_reader: failed to read magic
 
 -- Scene A1.4 the inspection and the digest --
@@ -133,14 +118,14 @@ gguf_init_from_reader: failed to read magic
   ok     the architecture still x
   ok   hand.gguf, its digest recorded: 0 tensors
   ok     an architecture that is no text answers empty
-  (scene wall time: 22 ms)
+  (scene wall time: 16 ms)
 
 -- Scene A1.5 texts answered whole --
   ok   ggufbegin(200 a's, long) = 1
   ok   ggufwrite(long.gguf) = 1
   ok   ggufinspect(long.gguf) = 0
   FAIL ggufinspectarch(): all 200 bytes -- got [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa], wanted [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]
-  (scene wall time: 9 ms)
+  (scene wall time: 6 ms)
 
 -- Scene A1.6 the input rule, and no stop of the host --
   FAIL neuralsmoke(1): one argument too many -- got ANSWER 1, wanted a refusal naming the native
@@ -168,7 +153,7 @@ gguf_init_from_reader: failed to read magic
   FAIL ggufaddtensor(w, 65536, 65536, [1]): past 32 bits multiplied, 0 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
   ok   ggufaddtensor(w, 2, 2, [1, 2, 3]): a flat list one short, 0
   ok   after a refusal the library answers the next call: neuralsmoke = 1
-  (scene wall time: 881 ms)
+  (scene wall time: 1028 ms)
 
 -- Scene B.0 the seam: each of the 15 names answers --
   ok   gbnfbegin() answers
@@ -186,7 +171,7 @@ gguf_init_from_reader: failed to read magic
   ok   grammarcanend() = 0 after y
   ok   grammarlive() = 1
   ok   grammarrefusal() = empty after a grammar was set
-  (scene wall time: 4 ms)
+  (scene wall time: 1 ms)
 
 -- Scene B.1 schema -> GBNF: the grammar texts --
   ok   city + founded: the codes
@@ -234,7 +219,7 @@ gguf_init_from_reader: failed to read magic
   ok   8,193 bytes: F6
   ok   and there is no text
   ok   and no report
-  (scene wall time: 2 ms)
+  (scene wall time: 1 ms)
 
 -- Scene B.3 the machine: what a grammar accepts --
   ok   root ::= "yes": set
@@ -319,7 +304,7 @@ gguf_init_from_reader: failed to read magic
   ok   one rule of 1,024 elements: set, accept, then it may end
   ok   8,201 elements in all: M3
   ok   8,192 elements in all: set, accept the 8,175 bytes, then it may end
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene B.5 the two halves agree: a compiled schema drives the machine --
   ok   a five-field schema: the codes
@@ -372,7 +357,7 @@ age: 'm12' is NOT enforced by the grammar (a grammar constrains shape, never val
   FAIL gbnfbegin(1): one argument too many -- got ANSWER , wanted a refusal naming the native
   FAIL gbnftext(1): one argument too many -- got ANSWER , wanted a refusal naming the native
   ok   after a refusal the library answers the next call: grammarset = 0
-  (scene wall time: 294 ms)
+  (scene wall time: 232 ms)
 
 -- Scene C0. the seam: each of part C's 29 names answers a call, with no model --
   ok   vocabtoken(0) = the empty text
@@ -404,7 +389,7 @@ age: 'm12' is NOT enforced by the grammar (a grammar constrains shape, never val
   ok   modelkvcount() = 0
   ok   modelkey(0) = the empty text
   ok   modelkeytype(0) = -1
-  (scene wall time: 1 ms)
+  (scene wall time: 47 ms)
 gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
 
 -- Scene C1. loads refused: no file, no recorded digest, a wrong digest, a file that is no GGUF --
@@ -413,7 +398,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   modelexpect(the file, 64 zeros) = 1, then modelload = 0, status -2
   ok   modelexpect(the file, its own digest) = 1, then modelload = 0, status -1: no GGUF
   ok   modelloaded() = 0 after the refusals
-  (scene wall time: 15 ms)
+  (scene wall time: 6 ms)
 
 -- Scene C2. the tiny BERT: its information --
   ok   modelexpect(tiny, its recorded digest) = 1
@@ -426,7 +411,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   modeltensorname(0), (36), (37): the file's order, sorted by name
   ok   vocabtoken(1), (18), (23), (24), (-1)
   ok   no NER head, no reranker: 0, 0
-  (scene wall time: 2 ms)
+  (scene wall time: 9 ms)
 
 -- Scene C3. the tiny BERT: the tokenizer, id by id against the reference --
   ok   tokenize(the cat sat on the mat .) = the reference ids
@@ -437,7 +422,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   tokenize(the empty text) = 0, and tokenat(0) = -1
   ok   tokenize(The CAT): an uncased vocabulary lower-cases
   ok   tokenat(-1), tokenat(99) = -1, -1
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene C4. the tiny BERT: embeddings against the independent numpy forward --
   ok   embed(the cat sat on the mat .) = 32 values, each within 2e-5 of numpy's
@@ -450,7 +435,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   70 words: 72 tokens, embed = 0 (72 positions past the model's 64), the last vector kept
   ok   embedat(32), embedat(-1) = 0, 0
   ok   embed(the empty text) = 0
-  (scene wall time: 13 ms)
+  (scene wall time: 8 ms)
 
 -- Scene C5. the tiny BERT: per-token states, no NER head, no reranker --
   ok   embedtokens(the cat sat) = 5 tokens, tokendim() = 32
@@ -460,7 +445,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   rerank(the cat, the dog) = 0: no head
   ok   a refused load frees the model in place: modelload(absent) = 0, modelloaded() = 0
   ok   modelfree() = 1, modelarch() empty
-  (scene wall time: 9 ms)
+  (scene wall time: 3 ms)
 
 -- Scene C6. all-MiniLM-L6-v2: information, tokens, a unit vector, meaning --
   ok   modelexpect = 1, modelload = 1, status 0
@@ -474,7 +459,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   a cat on a mat is nearer a kitten on a rug than falling stock markets
   ok   no NER head, no reranker: hasner, hasreranker, ner, rerank = 0
   ok   modelfree() = 1
-  (scene wall time: 73 ms)
+  (scene wall time: 62 ms)
 
 -- Scene C7. jina-reranker-v1-turbo-en: a cross-encoder orders the relevant document first --
   ok   modelexpect = 1, modelload = 1, status 0
@@ -484,7 +469,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   the relevant document scores above the other (the library's own reranker scenario)
   ok     and its score is not 0: the head ran
   ok   modelfree() = 1
-  (scene wall time: 109 ms)
+  (scene wall time: 92 ms)
 
 -- Scene C8. the input rule --
   FAIL tokenize(42): a number where the text is wanted -- got ANSWER 0, wanted a refusal naming the native
@@ -502,7 +487,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   nertext(5) = the empty text: past the last entity
   ok   embed(the empty text) = 0
   FAIL a refusal leaves the library working: modelloaded() after it -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
-  (scene wall time: 441 ms)
+  (scene wall time: 363 ms)
 
 -- Scene D.0 the seam: each of the 29 names answers, with no model in place --
   ok   setgrammar(root ::= "a") = -100: no tokenizer to mask over
@@ -546,7 +531,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   gensetcontextlimit(9000) = 8192: a limit above the trained context leaves it
   ok   gensetcontextlimit(-1) = 8192: no limit
   ok   gensetcontextlimit(0) = 8192
-  (scene wall time: 216 ms)
+  (scene wall time: 160 ms)
 
 -- Scene D.2 the tokenizer's probe --
   ok   gentokenize(x) = 1
@@ -565,7 +550,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   gentokenat(0) = 2, <|im_end|> (the eos)
   ok   genprobetext() = empty
   ok   a sentence's ids decode to the sentence
-  (scene wall time: 7 ms)
+  (scene wall time: 10 ms)
 
 -- Scene D.3 generation: greedy, sampled, seeded, on one thread or four --
   ok   genlasterror() = 0 after a greedy generation
@@ -581,7 +566,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   generate(p, 12) on one thread = on four
   ok   gensetthreads(4, 4) = 1
   ok   gentruncated() = 0
-  (scene wall time: 2166 ms)
+  (scene wall time: 1086 ms)
 
 -- Scene D.4 the prompt window: refused, and filled --
   ok   gensetcontextlimit(4) = 4
@@ -597,7 +582,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   grammarcomplete() = 0: fewer than 30 a's
   ok   gensetcontextlimit(0) = 8192
   ok   cleargrammar() = 1
-  (scene wall time: 133 ms)
+  (scene wall time: 53 ms)
 
 -- Scene D.5 the grammar: the shape it forces, its counters, its refusals --
   ok   setgrammar(30 a's) = 0
@@ -618,7 +603,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   grammaractive() = 0 after a refusal
   ok   grammarrefusal() begins GBNF-M4
   ok   cleargrammar() = 1
-  (scene wall time: 1639 ms)
+  (scene wall time: 710 ms)
 
 -- Scene D.6 the termination aids: a repeated line, a repeated block, a penalty, an end bias --
   ok   setgrammar(six lines x) = 0
@@ -642,7 +627,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   grammarcomplete() = 1
   ok   cleartermination() = 1
   ok   cleargrammar() = 1
-  (scene wall time: 885 ms)
+  (scene wall time: 380 ms)
 
 -- Scene D.7 the probabilities of chosen tokens --
   ok   prefilllogits(The answer is) = 1
@@ -656,14 +641,14 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   the same prompt again: logitlse() the same, bit for bit
   ok   prefilllogits(empty) = 0
   ok   genlasterror() = 0: an empty prompt is no error
-  (scene wall time: 55 ms)
+  (scene wall time: 28 ms)
 
 -- Scene D.8 texts answered whole --
   ok   gentokenize(a, the byte 0, b) = 3
   FAIL genprobetext() is 3 bytes: the byte 0 does not end it -- got [1], wanted [3]
   ok   a probe of 4,200 bytes: its length
   ok   a probe of 4,200 bytes: the text
-  (scene wall time: 8 ms)
+  (scene wall time: 10 ms)
 
 -- Scene D.9 the input rule --
   FAIL setgrammar(5): a number is no grammar -- got ANSWER 0, wanted a refusal naming the native
@@ -679,7 +664,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   FAIL hasgenerator(1): one argument too many -- got ANSWER 0, wanted a refusal naming the native
   FAIL gensetcontextlimit(x): a text is no limit -- got ANSWER 0, wanted a refusal naming the native
   ok   after a refusal the library answers the next call: gensetthreads(4, 4) = 1
-  (scene wall time: 400 ms)
+  (scene wall time: 268 ms)
 
 -- Scene E0. the seam: each of part E's 31 names answers a call, with no model --
   ok   stzengineneuralslotload(e0, the empty path) = 0
@@ -713,7 +698,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   stzengineneuralgenactive() = 0
   ok   stzengineneuralgeneratecont: no model, the empty text
   ok   stzengineneuralgencached() = 0: the cache is empty
-  (scene wall time: 1 ms)
+  (scene wall time: 2 ms)
 
 -- Scene E1. the slots with no model file: names, paths, a file that does not load, the budget --
   ok   slotload(the empty name, a path) = 0, status 4
@@ -775,7 +760,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   FAIL slotcount(1): one argument too many -- got ANSWER 0, wanted a refusal naming the native
   FAIL generatecont(hi, 4, 0, 1, 0): one argument missing -- got ANSWER , wanted a refusal naming the native
   FAIL after a refusal the library answers the next call: slotcount() = 0 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
-  (scene wall time: 606 ms)
+  (scene wall time: 498 ms)
 
 -- Scene E4. smollm2-135m: slots, the stream, prompt lookup, the prefix kept, the budget --
   ok   slotload(small, smollm) = 1, status 0
@@ -840,7 +825,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   slotload(a, smollm) again replaces the slot of that name: count 2, a resident
   ok   slotfree(b), slotfree(a) = 1, 1: count 0
   ok   all freed: slotheldbytes() = 0
-  (scene wall time: 2945 ms)
+  (scene wall time: 1644 ms)
 
 -- Scene E5. qwen2.5-coder-0.5b: speculative decoding is the greedy text --
   ok   modelload(qwen 0.5b) = 1
@@ -858,7 +843,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   generatespec = the empty text, specstatus 3: the vocabularies differ
   ok   draftfree() = 1; generatespec = the empty text, specstatus 1
   ok   the target is untouched by its drafters: the same greedy text
-  (scene wall time: 4306 ms)
+  (scene wall time: 3296 ms)
 
 -- Scene E6. LFM3-1.7B: its decoder, lookup over its convolution state, its prefix refused --
   ok   modelload(LFM3) = 1
@@ -872,11 +857,29 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   genprefixload of any file = 0, status 4: refused for LFM3 before the file is read
   ok   draftload(smollm) beside LFM3 = 1
   ok   generatespec = the empty text, specstatus 3: another vocabulary
-  (scene wall time: 7230 ms)
+  (scene wall time: 6172 ms)
 
 -- Scene E7. Nemotron-3.5-Bolt-E4B (gemma4): its decoder and its prefix kept (STZ_NEURAL_HEAVY=yes only) --
-  NOT RUN (19 assertions): the 6.2 GB gemma4 model runs only with STZ_NEURAL_HEAVY=yes, and then alone (this machine freezes under memory pressure)
-  (scene wall time: 0 ms)
+  ok   modelload(gemma4) = 1
+  ok   its decoder generates a text
+  ok   the same greedy text twice
+  ok   the stream gives the same text
+  ok   generatelookup = the greedy text
+  ok   lookup on a text that copies itself = the greedy text
+  ok   genstart(the prompt, 1) = 1
+  ok   the prompt is in the cache
+  ok   the same prompt again: reusedtokens = cached - 1, the logits bit for bit
+  ok   genprefixsave = 1, status 0
+  ok   the file names nC tokens
+  ok   modelfree, then modelload(gemma4) = 1, the cache empty
+  ok   genprefixload = nC tokens, status 0
+  ok   the prompt after the load: reusedtokens = cached - 1, the logits of a full read bit for bit
+  ok   its text after the reused prefix is the greedy text of a full read
+  ok   prefix reuse off: reusedtokens 0, the same logits
+  ok   another cache shape (layers 255): status 4
+  ok   one byte short: status 5
+  ok   all freed: slotheldbytes() = 0
+  (scene wall time: 19321 ms)
 
 -- Scene F1.0 the seam: each of the 9 names answers --
   ok   ocrgrapherror() answers a text
@@ -888,13 +891,13 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   tensordigest(absent, c0) = empty
   ok   patchremovedirection(absent, ...) = []
   ok   f32compare(empty, empty) = []
-  (scene wall time: 6 ms)
+  (scene wall time: 2 ms)
 
 -- Scene F1.1 the PP-OCR graphs on this machine: what each file is --
   ok   ocrgraphinfo(ppocr_cls) = cls 277 143 129356
   ok   ocrgraphinfo(ppocr_det) = det 281 161 2453352
   ok   ocrgraphinfo(ppocr_rec) = rec 285 145 5266910
-  (scene wall time: 115 ms)
+  (scene wall time: 86 ms)
 
 -- Scene F1.2 the PP-OCR graphs agree with onnxruntime on fixed inputs --
   ok   cls: the engine ran it, six numbers
@@ -919,7 +922,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   rec: the output file's header is the expected one's
   ok   rec: the output file holds 40 + 4 x 299360 bytes
   ok   rec: f32compare of the two files' values: cosine above 0.9999
-  (scene wall time: 263 ms)
+  (scene wall time: 183 ms)
 
 -- Scene F1.3 hand-made graphs, computed exactly --
   ok   G1: ocrgraphinfo = probe 2 1 4
@@ -937,7 +940,7 @@ gguf_init_from_reader: invalid magic characters: 'this', expected 'GGUF'
   ok   G5: the output file, dims [1,1,1,2]
   ok   G5 given one input: refused by sentence
   ok   G5 given an input of 3 values: refused by sentence
-  (scene wall time: 251 ms)
+  (scene wall time: 145 ms)
 gguf_init_from_reader: failed to read magic
 
 -- Scene F1.4 refusals, each by its sentence --
@@ -954,14 +957,14 @@ gguf_init_from_reader: failed to read magic
   ok     and the error text is empty (cleared, and no sentence)
   ok   another architecture
   ok   a file that does not exist
-  FAIL a file whose digest nobody recorded -- got [the model <temp>/stzneural_f1/unrecorded.gguf has no recorded sha256 (no SHA25... (256 bytes)], wanted [the model <temp>/stzneural_f1/unrecorded.gguf has no recorded sha256 (no SHA256SUMS line beside it, no StzExpectModelDigest): refused before parsing]
-  FAIL a file whose digest differs from the recorded one -- got [the model <temp>/stzneural_f1/mismatch.gguf is not the recorded file: its sha2... (256 bytes)], wanted [the model <temp>/stzneural_f1/mismatch.gguf is not the recorded file: its sha256 differs from the one recorded for it (SHA256SUMS beside it)]
+  ok   a file whose digest nobody recorded
+  ok   a file whose digest differs from the recorded one
   ok   a file ggml cannot read as GGUF
   ok   dims of 5 values over 4 values: the failure's name
   ok   an expected file that is no STZT: the failure's name
   ok   an expected file that does not exist: the failure's name
   ok   an expected file of 3 values
-  (scene wall time: 364 ms)
+  (scene wall time: 285 ms)
 
 -- Scene F1.5 the weights of a PP-OCR graph --
   ok   tensornames(ppocr_cls): 143 names
@@ -972,7 +975,7 @@ gguf_init_from_reader: failed to read magic
   ok   tensorslice(c1, 6, 5): the 2 values left
   ok   tensordigest(c0)
   ok   tensordigest(c1)
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene F1.6 the weights instruments and the remove-direction patch --
   ok   tensornames(W1) = c0 c1 c2
@@ -997,7 +1000,7 @@ gguf_init_from_reader: failed to read magic
   ok   a direction of zeros
   ok   an f16 tensor
   ok   a tensor the file does not hold
-  (scene wall time: 81 ms)
+  (scene wall time: 30 ms)
 
 -- Scene F1.7 f32compare --
   ok   [1,2] / [1,3]
@@ -1007,10 +1010,10 @@ gguf_init_from_reader: failed to read magic
   ok   two lengths = []
   ok   3 bytes each = []
   ok   empty = []
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene F1.8 texts answered whole --
-  FAIL the error text of a long path: 28 + its length -- got [256], wanted [475]
+  FAIL the error text of a long path: 28 + its length -- got [256], wanted [399]
   FAIL   ending with the path's end -- got [aaaaaaaaaaaa], wanted [aaaaaaa.gguf]
   (scene wall time: 0 ms)
 
@@ -1029,7 +1032,7 @@ gguf_init_from_reader: failed to read magic
   FAIL patchremovedirection with five arguments -- got REFUSED Bad parameter type!, wanted a refusal naming the native
   FAIL f32compare(1, empty): a number is no buffer -- got REFUSED Bad parameter type!, wanted a refusal naming the native
   ok   after a refusal the library answers the next call: f32compare of 4 bytes = 3 numbers
-  (scene wall time: 441 ms)
+  (scene wall time: 276 ms)
 
 -- Scene F2.0. the seam: each of part F2's 11 names answers a call, with no model and no image --
   ok   ocrread(a folder with no graph) = [], the detector's file could not be read
@@ -1043,7 +1046,7 @@ gguf_init_from_reader: failed to read magic
   ok   ocrwipedrawn(no file, no box) = [0]: the image is not read
   ok   ocrregion(no file) = 0
   ok   ocrplatformread(no file, zz-ZZ) = [NO ENGINE for zz-ZZ, []]
-  (scene wall time: 16 ms)
+  (scene wall time: 22 ms)
 
 -- Scene F2.1. failures and their sentences, in the Zig's order --
   ok   ocrmarks(a file that is no image) = [], not decoded
@@ -1054,14 +1057,14 @@ gguf_init_from_reader: failed to read magic
   ok   ocrwipedrawn(no file, a box with a height) = [], not opened
   ok   ocrdarkbands(page B, into a folder that is not there) = [], the sentence before stays
   ok   ocrplatformread(no file, a language that is no UTF-8) = [], InvalidUtf8
-  (scene wall time: 48 ms)
+  (scene wall time: 15 ms)
 
 -- Scene F2.2. page marks: rules, a dot, a fill, stroke widths (page A) --
   ok   ocrmarks(A, 1, three boxes) = the four marks, strokes 3.75, 0, 0
   ok   ocrmarks(A, 0, the same) = the same: 0 is 150/72
   ok   ocrmarks(A, 1, a short item, two spaces) = strokes 3.75, 0
   ok   ocrmarks(A, 1, a box over the long rule) = no such rule, stroke 1
-  (scene wall time: 23 ms)
+  (scene wall time: 9 ms)
 
 -- Scene F2.3. dark bands with light text, written out for the model (page B) --
   ok   ocrdarkbands(B, 1) = one band, its file named
@@ -1069,13 +1072,13 @@ gguf_init_from_reader: failed to read magic
   ok   the band's file: dark text on light, (200, 56) and (0, 0)
   ok   ocrdarkbands(B, 0) = the same band at 150/72
   ok   ocrdarkbands(B2: no text on the band) = []
-  (scene wall time: 71 ms)
+  (scene wall time: 23 ms)
 
 -- Scene F2.4. stamps and logos (page C) --
   ok   ocrfigures(C, 1, three boxes) = a stamp, text, a logo
   ok   ocrfigures(C, 1, no box) = one text row
   ok   ocrfigures(A: no colour, 1, a box) = text
-  (scene wall time: 39 ms)
+  (scene wall time: 13 ms)
 
 -- Scene F2.5. a drawn stroke wiped, and regions cut out (pages D and A) --
   ok   ocrwipedrawn(D, 1, three boxes) = [1, 0, 0]
@@ -1085,7 +1088,7 @@ gguf_init_from_reader: failed to read magic
   ok   ocrregion(A, the fill, NaN) = 1: 8 times, 307,254 bytes
   ok   ocrregion(A, the fill, 0.5) = 1: at least 1 time
   ok   ocrregion(A, 50 50 10 10) = 1: one black pixel
-  (scene wall time: 98 ms)
+  (scene wall time: 85 ms)
 
 -- Scene F2.6. the skew, the level copy, the sharpness, the sharpening (pages E and F) --
   ok   ocrdeskew(E, 0.3) = about 1 degree, the level copy written
@@ -1095,7 +1098,7 @@ gguf_init_from_reader: failed to read magic
   ok   ocrprepare(F, 0.5, may sharpen) = [0, 0.50196, 1, 1], written
   ok   the sharpened copy: the bar's middle black, the paper white
   ok   ocrprepare(F, 0.5, may not sharpen) = [0, 0.50196, 0, 0], nothing written
-  (scene wall time: 141 ms)
+  (scene wall time: 169 ms)
 
 -- Scene F2.7. PP-OCR on three golden pages: Latin, Cyrillic, Arabic --
   ok   modelexpect(each of the five graphs, its recorded digest) = 1
@@ -1107,7 +1110,7 @@ gguf_init_from_reader: failed to read magic
   ok   ocrreadwith(y11's line, Arabic) = hawl, al-muqtanayat, in logical order
   ok   ocrreadwith(a recogniser that is not there) = [], its file could not be read
   ok   ocrread(an image that is not there) = [], not opened
-  (scene wall time: 14042 ms)
+  (scene wall time: 9280 ms)
 
 -- Scene F2.8. the platform's engine (Windows.Media.Ocr, fr-FR) --
   ok   ocrplatformread(z09's title, fr-FR): the summary
@@ -1116,7 +1119,7 @@ gguf_init_from_reader: failed to read magic
   ok   ocrplatformread(z09's paragraph): two lines, the second lundi au samedi, de 6h40 a 20h15.
   ok   ocrplatformread(the title, fr-FR, NaN): nTarget 40, the same scale
   ok   ocrplatformread(no file, fr-FR) = [NO IMAGE at the path, []], not opened
-  (scene wall time: 173 ms)
+  (scene wall time: 188 ms)
 
 -- Scene F2.9. the input rule --
   FAIL ocrread(.., 1.5): threads that are no whole number -- got REFUSED Bad parameter type!, wanted a refusal naming the native
@@ -1134,7 +1137,7 @@ gguf_init_from_reader: failed to read magic
   FAIL ocrplatformread(image, lang): an argument missing -- got REFUSED Bad parameter type!, wanted a refusal naming the native
   ok   ocrregion(no file, five NaNs) = 0: a NaN is taken, the file is not there
   FAIL a refusal leaves the library working: ocrstats() has six numbers after it -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 6]
-  (scene wall time: 730 ms)
+  (scene wall time: 428 ms)
 
 -- Scene G.0 the seam: each of the 19 names answers --
   ok   visionclassify(k = 3) answers 3 rows
@@ -1156,7 +1159,7 @@ gguf_init_from_reader: failed to read magic
   ok   visionsammask: a 64 x 48 mask, 3072 bytes
   ok   visionsamlast: three numbers
   ok   visionsamfree answers 1
-  (scene wall time: 9480 ms)
+  (scene wall time: 7250 ms)
 
 -- Scene G.1 the run records, and the names that run nothing --
   ok   visionsamfree of an id never given answers 1
@@ -1166,7 +1169,7 @@ gguf_init_from_reader: failed to read magic
   ok   owlpixels writes none
   ok   visiontokens writes none
   FAIL owlheads runs the OWL vision model, so it writes one record (the Zig's writes none) -- got [0], wanted [1]
-  (scene wall time: 1259 ms)
+  (scene wall time: 623 ms)
 
 -- Scene G.2 CLIP's query ids: Hugging Face's own --
   ok   a photo of a cat
@@ -1197,7 +1200,7 @@ gguf_init_from_reader: failed to read magic
   ok   a!b is a, the pad token, b
   ok   a vocabulary that does not exist: no ids
   ok     and the sentence names it
-  (scene wall time: 2 ms)
+  (scene wall time: 7 ms)
 
 -- Scene G.3 CLIP's query embedding: Hugging Face's own --
   ok   a photo of a cat: 512 numbers
@@ -1207,7 +1210,7 @@ gguf_init_from_reader: failed to read magic
   ok   !, the pad token alone: the first 16 are HF's within 3e-6
   ok   cat . laptop is HF's 0.250195 within 2e-5
   ok   cat . mug is HF's 0.204935 within 2e-5
-  (scene wall time: 97 ms)
+  (scene wall time: 43 ms)
 
 -- Scene G.4 OWL-ViT's picture tensor: PIL's own resize --
   ok   40 x 30 -> 7,077,888 bytes
@@ -1229,7 +1232,7 @@ gguf_init_from_reader: failed to read magic
   ok   ch 1, y 766, x 1: byte 156
   ok   a gray picture of 1 byte a pixel is the same tensor as its 3-byte copy
   ok     and as its 4-byte copy (the alpha is not read)
-  (scene wall time: 98 ms)
+  (scene wall time: 62 ms)
 
 -- Scene G.5 OWL-ViT: scores, finds and heads --
   ok   two queries: 576 x 2 logits
@@ -1241,7 +1244,7 @@ gguf_init_from_reader: failed to read magic
   ok   heads: 1152 numbers
   ok     finite, and every scale (elu + 1) at least 0
   ok     the same heads again
-  (scene wall time: 979 ms)
+  (scene wall time: 589 ms)
 
 -- Scene G.6 classify --
   ok   k = 1000: 1000 rows
@@ -1258,7 +1261,7 @@ gguf_init_from_reader: failed to read magic
   ok   a gray picture of 1 byte a pixel classifies as its 3-byte copy
   ok     and as its 4-byte copy
   ok   visionms: the run took time
-  (scene wall time: 460 ms)
+  (scene wall time: 291 ms)
 
 -- Scene G.7 faces and objects: every anchor, then none --
   ok   faces, threshold 0, no suppression: every anchor, 8400
@@ -1272,7 +1275,7 @@ gguf_init_from_reader: failed to read magic
   ok   tiles = 2 on 64 x 64: the whole and four tiles, 5 x 3549
   ok   tiles = 2 on 63 x 64: no tile (a side under 64)
   ok   tiles = 1: no tile
-  (scene wall time: 1818 ms)
+  (scene wall time: 1247 ms)
 
 -- Scene G.8 the SigLIP2 embeddings and ids --
   ok   embed a picture: 768 numbers
@@ -1287,7 +1290,7 @@ gguf_init_from_reader: failed to read magic
   ok     L2-normalised within 1e-5
   ok   ids from a model with no tokenizer: none
   ok     and the sentence says so
-  (scene wall time: 893 ms)
+  (scene wall time: 564 ms)
 
 -- Scene G.9 saliency and depth --
   ok   saliency of a 320 x 320 picture: 102400 bytes
@@ -1295,7 +1298,7 @@ gguf_init_from_reader: failed to read magic
   ok   saliency of a 64 x 48 picture: 3072 bytes
   ok   depth of a 64 x 48 picture: 12288 bytes
   ok   depth of a 518 x 518 picture: 1,073,296 bytes
-  (scene wall time: 4772 ms)
+  (scene wall time: 3807 ms)
 
 -- Scene G.10 MobileSAM: embeddings kept, masks --
   ok   an embedding: an id from 1
@@ -1312,14 +1315,14 @@ gguf_init_from_reader: failed to read magic
   ok   free answers 1
   ok     and the id has no mask
   ok   eight newer embeddings: the oldest has no mask
-  (scene wall time: 18186 ms)
+  (scene wall time: 14186 ms)
 
 -- Scene G.11 failures and their sentences --
   ok   a model file that does not exist: no rows
   ok     the sentence
   ok   a model with no recorded digest: no rows
-  FAIL   the sentence -- got [the model <temp>/stzneural_g_nosum.gguf has no recorded sha256 (no SHA256SUMS ... (256 bytes)], wanted [the model <temp>/stzneural_g_nosum.gguf has no recorded sha256 (no SHA256SUMS line beside it, no StzExpectModelDigest): refused before parsing]
-  (scene wall time: 19 ms)
+  ok     the sentence
+  (scene wall time: 14 ms)
 
 -- Scene G.12 the input rule, and no stop of the host --
   FAIL classify(.., w = -1, ..): a size is no negative number -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the native
@@ -1345,7 +1348,7 @@ gguf_init_from_reader: failed to read magic
   FAIL classify of a picture 0 pixels wide: no rows, and the host goes on -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
   FAIL owlpixels of 3 bytes said to be 10 x 10 x 3: no tensor, and the host goes on -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 0]
   FAIL after a refusal the library answers the next call: samfree = 1 -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 1]
-  (scene wall time: 1059 ms)
+  (scene wall time: 729 ms)
 
 -- Scene H.0 the seam: each of the 16 names answers --
   ok   vlmgrid(1240, 1754, 2048, 512): an A4 page at 150 dpi is 4 x 3 tiles and 13 views
@@ -1364,7 +1367,7 @@ gguf_init_from_reader: failed to read magic
   ok   whispertranscribeprompted of a recording that is not there: empty
   ok   vlmpageviews of a projector that is not there: empty
   ok   vlmpage of a projector that is not there: empty
-  (scene wall time: 0 ms)
+  (scene wall time: 2 ms)
 
 -- Scene H.1 the page grid --
   ok   1754 x 1240, 2048, 512: 3 x 4 tiles
@@ -1405,7 +1408,7 @@ gguf_init_from_reader: failed to read magic
   ok     the sentence
   ok   a projector with no recorded digest: no rows
   ok     the sentence
-  (scene wall time: 7031 ms)
+  (scene wall time: 5011 ms)
 
 -- Scene H.3 the decoder reads the picture --
   ok   part C loads the decoder
@@ -1433,7 +1436,7 @@ gguf_init_from_reader: failed to read magic
   ok   vlmdescribe with it: nothing
   ok     the sentence
   ok   vlmstart with a model that generates nothing: 0
-  (scene wall time: 19143 ms)
+  (scene wall time: 14356 ms)
 
 -- Scene H.4 hearing --
   ok   one silent second, en, at most 2 tokens: words
@@ -1459,9 +1462,9 @@ gguf_init_from_reader: failed to read magic
   ok   a file that is no WAV: no words
   ok     the sentence
   ok   a 44.1 kHz recording: the sentence
-  FAIL a stereo recording: the sentence -- got [whisper: the recording <temp>/stzneural_h/stereo.wav is not one this reads (No... (256 bytes)], wanted [whisper: the recording <temp>/stzneural_h/stereo.wav is not one this reads (NotSixteenKhzMono: 16 kHz, mono, 16-bit PCM or 32-bit float)]
+  ok   a stereo recording: the sentence
   ok   a model with no recorded digest: the sentence
-  (scene wall time: 4264 ms)
+  (scene wall time: 3202 ms)
 
 -- Scene H.5 the input rule, and no stop of the host --
   FAIL vlmgrid(a text, ..) -- got REFUSED Bad parameter type!, wanted a refusal naming the native
@@ -1490,7 +1493,7 @@ gguf_init_from_reader: failed to read magic
   ok   vlmtop(-3): no row
   ok   vlmgrid(0, 5, 512, 512): no grid
   FAIL after a refusal the library answers the next call: vlmstats has 3 numbers -- got [STOPPED: the child wrote nothing and ended with code 3], wanted [ANSWER 3]
-  (scene wall time: 638 ms)
+  (scene wall time: 617 ms)
 
 -- Scene I0. the seam: each of part I's 31 names answers a call, with no device and no model --
   ok   visiongpu(1) = 1: the tower on the GPU
@@ -1566,9 +1569,50 @@ gguf_init_from_reader: failed to read magic
   ok   phasems(4) = 0: a forward that did not run reads zeros
   ok   backboneembed(an empty text) = []: fewer than 2 tokens
   ok   setmintokens(32) = 1, gpustate = 2
-  (scene wall time: 5 ms)
+  (scene wall time: 2 ms)
 
--- Scene I3. the device: the tiny BERT's forward on the GPU, its variants, f16, the per-node router, the attention foundry -- NOT RUN: STZ_WGPU_DLL or STZ_NEURAL_TINY_BERT is not set (40 assertions not run)
+-- Scene I3. the device: the tiny BERT's forward on the GPU, its variants, f16, the per-node router, the attention foundry (one child process, under the GPU lease) --
+  ok   gpustate() = 0: untried in a fresh library
+  ok   gpuruntimepath(wgpu-native) = 1
+  ok   backbonef16available() = 0 or 1
+  ok   gpustate() = 1: f16available opened the device
+  ok   modelexpect(tiny, its digest) = 1, modelload(tiny) = 1
+  ok   backbonesupported() = 1
+  ok   routereset = 1, embed(the cat) = 32, routecount(1) = 1: under the line of 32 tokens, the CPU
+  ok   backboneembed(the cat) answers 32 numbers
+  ok   a unit vector: its squared length within 1e-4 of 1
+  ok   the GPU's vector and the CPU's: cosine 0.999 or more
+  ok   backbonedispatches() = 18: Q, K and V as one product
+  ok   attentionvariantused() = 0, weightsf16() = 0
+  ok   backboneweightbytes() above 0
+  ok   phasems(4) above 0, and phases 0 to 3 sum to it within 1e-6 ms
+  ok   three products: backbonedispatches() = 22
+  ok   the same weight bytes either way
+  ok   the same vector within 1e-5 a value
+  ok   setmintokens(2): embed(the cat) = 32, served by the backbone: routecount(0) = 1, (1) = 0
+  ok   embedat reads the backbone's vector, within 1e-6 a value
+  ok   variantset(attention, 4, 32, 16, red64) = 0; the forward used variant 1
+  ok   red64's vector within 1e-5 of the generic's
+  ok   gpucounter(16): variant dispatches counted, 1 or more
+  ok   variantset(matmul, 4, 96, 32, reg8) = 0; the vector within 1e-5 of the generic's
+  ok   variantclear() = 1
+  ok   setweightsf16(1): weightsf16() = f16available() (taken only when granted)
+  ok   the weight bytes halve at f16 (unchanged when f16 is not granted)
+  ok   the f16 forward's vector: cosine 0.999 or more with the f32 one
+  ok   setthreshold(1): embed(the cat) = 32 and the router claimed 1 product or more
+  ok   no scalar fallback, the state still 1
+  ok   the CPU graph with its products on the GPU: cosine 0.999 or more with the CPU's
+  ok   setthreshold(1.5e9): embed = 32, no product claimed
+  ok   attentionfoundry(4, 384, 2, 3, 0) = 0: a head of 192
+  ok   3 judged, hidden 3, red64/128/256 not eligible (-1), no winner, ratio 1
+  ok   mask 2 (red64 only): 0, then -1, -2, -2
+  ok   with a device: 1 token, 30 wide in 4 heads, 257 tokens = 3, 3, 3
+  ok   attentionfoundry(14, 32, 2, 3, 0) = 0, hidden 11, 3 judged
+  ok   each RED variant was judged: verified 0 or 1
+  ok   the winner is 0 to 3, its ratio 1 or more
+  ok   mask 16, the broken sibling alone: 0, and it is never verified (slot 28 = 0)
+  ok   gpustate() = 1 at the end, and the GPU layer dispatched (gpucounter(2) above 0)
+  (scene wall time: 4502 ms)
 
 -- Scene I4. the input rule --
   ok   a fresh library: threshold, min tokens, merge, f16, state, tower = 1500000000, 32, 1, 0, 0, 1
@@ -1586,6 +1630,6 @@ gguf_init_from_reader: failed to read magic
   FAIL backbonesetmergeqkv(1.5): a fraction where an i32 is wanted -- got ANSWER , wanted a refusal naming the native
   FAIL gpustate(1): one argument too many -- got ANSWER 0, wanted a refusal naming the native
   ok   after a refusal the library answers the next call: gpustate() = 0
-  (scene wall time: 412 ms)
+  (scene wall time: 443 ms)
 
-neural guard: 1100 passed, 179 failed, 59 not run, of 1338 assertions
+neural guard: 1163 passed, 175 failed, 0 not run, of 1338 assertions

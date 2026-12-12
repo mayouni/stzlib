@@ -1,6 +1,6 @@
 //! Lists across the seam, for the group's hand-written natives, until SEAM-LIST-01 gives stz_seam and stz_bridgegen
-//! list types: the list answer (taken from stz_stats's lists.rs, which the same rule shaped). The native that refused
-//! "not ported yet" and its macro are gone: every part is ported.
+//! list types: the list answer (taken from stz_stats's lists.rs, which the same rule shaped). Every part of the group
+//! is ported, and each part's natives are written in its own module.
 //!
 //! A native's arguments are read through `stz_seam::call` like a generated native's -- the count is checked, a refusal
 //! names the native -- and a list answer is built after the call has succeeded, through the host's own list callbacks
