@@ -126,7 +126,7 @@ struct smtp_conn {
 struct SMTP {
   curl_pp_transfer transfer;
   char *custom;            /* Custom Request */
-  struct curl_slist *rcpt; /* Recipient list */
+  size_t rcpt_idx;         /* index of data->set.a.mail_rcpt to process */
   int rcpt_last_error;     /* The last error received for RCPT TO command */
   size_t eob;              /* Number of bytes of the EOB (End Of Body) that
                               have been received so far */
@@ -274,10 +274,8 @@ static CURLcode smtp_parse_address(struct Curl_easy *data, const char *fqma,
 
   if(fqma[0] != '<') {
     length = strlen(dup);
-    if(length) {
-      if(dup[length - 1] == '>')
-        dup[length - 1] = '\0';
-    }
+    if(length && dup[length - 1] == '>')
+      dup[length - 1] = '\0';
   }
   else {
     addressend = strrchr(dup, '>');
@@ -372,6 +370,9 @@ static CURLcode cr_eob_read(struct Curl_easy *data,
       for(i = start = 0; i < nread; ++i) {
         if(ctx->n_eob >= SMTP_EOB_FIND_LEN) {
           /* matched the EOB prefix and seeing additional char, add '.' */
+          /* The additional byte cannot be represented in the upload size. */
+          if(data->state.infilesize == CURL_OFF_T_MAX)
+            return CURLE_TOO_LARGE;
           result = Curl_bufq_cwrite(&ctx->buf, buf + start, i - start, &n);
           if(result)
             return result;
@@ -697,9 +698,9 @@ static CURLcode smtp_perform_upgrade_tls(struct Curl_easy *data,
   bool ssldone = FALSE;
 
   DEBUGASSERT(smtpc->state == SMTP_UPGRADETLS);
-  if(!Curl_conn_is_ssl(conn, FIRSTSOCKET)) {
+  if(!Curl_conn_is_ssl(conn)) {
     result = Curl_ssl_cfilter_add(
-      data, Curl_conn_get_origin(conn, FIRSTSOCKET), conn, FIRSTSOCKET);
+      data, Curl_conn_get_origin(conn), &conn->chain);
     if(result)
       goto out;
     /* Change the connection handler and SMTP state */
@@ -707,7 +708,7 @@ static CURLcode smtp_perform_upgrade_tls(struct Curl_easy *data,
   }
 
   DEBUGASSERT(!smtpc->ssldone);
-  result = Curl_conn_connect(data, FIRSTSOCKET, FALSE, &ssldone);
+  result = Curl_conn_connect(data, FALSE, &ssldone);
   DEBUGF(infof(data, "smtp_perform_upgrade_tls, connect -> %d, %d",
                (int)result, ssldone));
   if(!result && ssldone) {
@@ -836,9 +837,11 @@ static CURLcode smtp_perform_command(struct Curl_easy *data,
                                      struct smtp_conn *smtpc,
                                      struct SMTP *smtp)
 {
+  const char *rcpt =
+    Curl_frzn_strs_get_str(data->set.a.mail_rcpt, smtp->rcpt_idx);
   CURLcode result = CURLE_OK;
 
-  if(smtp->rcpt) {
+  if(rcpt) {
     /* We notify the server we are sending UTF-8 data if a) it supports the
        SMTPUTF8 extension and b) The mailbox contains UTF-8 characters, in
        either the local address or hostname parts. This is regardless of
@@ -852,8 +855,7 @@ static CURLcode smtp_perform_command(struct Curl_easy *data,
 
       /* Parse the mailbox to verify into the local address and hostname
          parts, converting the hostname to an IDN A-label if necessary */
-      result = smtp_parse_address(data, smtp->rcpt->data,
-                                  &address, &host, &suffix);
+      result = smtp_parse_address(data, rcpt, &address, &host, &suffix);
       if(result)
         return result;
 
@@ -882,8 +884,7 @@ static CURLcode smtp_perform_command(struct Curl_easy *data,
 
       /* Send the custom recipient based command such as the EXPN command */
       result = Curl_pp_sendf(data, &smtpc->pp,
-                             "%s %s%s", smtp->custom,
-                             smtp->rcpt->data,
+                             "%s %s%s", smtp->custom, rcpt,
                              utf8 ? " SMTPUTF8" : "");
     }
   }
@@ -906,8 +907,7 @@ static CURLcode smtp_perform_command(struct Curl_easy *data,
  * Sends an MAIL command to initiate the upload of a message.
  */
 static CURLcode smtp_perform_mail(struct Curl_easy *data,
-                                  struct smtp_conn *smtpc,
-                                  struct SMTP *smtp)
+                                  struct smtp_conn *smtpc)
 {
   char *from = NULL;
   char *auth = NULL;
@@ -1008,21 +1008,18 @@ static CURLcode smtp_perform_mail(struct Curl_easy *data,
 #ifndef CURL_DISABLE_MIME
   /* Prepare the mime data if some. */
   if(IS_MIME_POST(data)) {
-    curl_mimepart *postp = data->set.mimepostp;
+    curl_mimepart *postp = data->set.a.mimepostp;
 
     /* Use the whole structure as data. */
     postp->flags &= ~(unsigned int)MIME_BODY_ONLY;
 
     /* Add external headers and mime version. */
-    curl_mime_headers(postp, data->set.headers, 0);
-    result = Curl_mime_prepare_headers(data, postp, NULL,
-                                       NULL, MIMESTRATEGY_MAIL);
-
+    result = Curl_mime_frzn_headers(postp, data->set.a.headers);
     if(!result)
-      if(!Curl_checkheaders(data, STRCONST("Mime-Version")))
-        result = Curl_mime_add_header(&postp->curlheaders,
-                                      "Mime-Version: 1.0");
-
+      result = Curl_mime_prepare_headers(data, postp, NULL,
+                                         NULL, MIMESTRATEGY_MAIL);
+    if(!result && !Curl_checkheaders(data, STRCONST("Mime-Version")))
+      result = Curl_mime_add_header(&postp->curlheaders, "Mime-Version: 1.0");
     if(!result)
       result = Curl_creader_set_mime(data, postp);
     if(result)
@@ -1052,14 +1049,14 @@ static CURLcode smtp_perform_mail(struct Curl_easy *data,
      any there do, as we need to correctly identify our support for SMTPUTF8
      in the envelope, as per RFC-6531 sect. 3.4 */
   if(smtpc->utf8_supported && !utf8) {
-    struct curl_slist *rcpt = smtp->rcpt;
-
-    while(rcpt && !utf8) {
+    size_t i;
+    for(i = 0; i < Curl_frzn_strs_count(data->set.a.mail_rcpt); ++i) {
+      const char *rcpt = Curl_frzn_strs_get_str(data->set.a.mail_rcpt, i);
       /* Does the hostname contain non-ASCII characters? */
-      if(!Curl_is_ASCII_name(rcpt->data))
+      if(rcpt && !Curl_is_ASCII_name(rcpt)) {
         utf8 = TRUE;
-
-      rcpt = rcpt->next;
+        break;
+      }
     }
   }
 
@@ -1101,15 +1098,18 @@ static CURLcode smtp_perform_rcpt_to(struct Curl_easy *data,
                                      struct smtp_conn *smtpc,
                                      struct SMTP *smtp)
 {
+  const char *rcpt =
+    Curl_frzn_strs_get_str(data->set.a.mail_rcpt, smtp->rcpt_idx);
   CURLcode result = CURLE_OK;
   char *address = NULL;
   struct hostname host = { NULL, NULL, NULL, NULL };
   const char *suffix = "";
 
+  if(!rcpt)
+    return CURLE_FAILED_INIT;
   /* Parse the recipient mailbox into the local address and hostname parts,
      converting the hostname to an IDN A-label if necessary */
-  result = smtp_parse_address(data, smtp->rcpt->data,
-                              &address, &host, &suffix);
+  result = smtp_parse_address(data, rcpt, &address, &host, &suffix);
   if(result)
     return result;
 
@@ -1210,7 +1210,7 @@ static CURLcode smtp_state_ehlo_resp(struct Curl_easy *data,
 
   if(smtpcode / 100 != 2 && smtpcode != 1) {
     if(data->set.use_ssl <= CURLUSESSL_TRY ||
-       Curl_conn_is_ssl(data->conn, FIRSTSOCKET))
+       Curl_conn_is_ssl(data->conn))
       result = smtp_perform_helo(data, smtpc);
     else {
       failf(data, "Remote access denied: %d", smtpcode);
@@ -1271,7 +1271,7 @@ static CURLcode smtp_state_ehlo_resp(struct Curl_easy *data,
     }
 
     if(smtpcode != 1) {
-      if(data->set.use_ssl && !Curl_conn_is_ssl(data->conn, FIRSTSOCKET)) {
+      if(data->set.use_ssl && !Curl_conn_is_ssl(data->conn)) {
         /* We do not have an SSL/TLS connection yet, but SSL is requested */
         if(smtpc->tls_supported)
           /* Switch to TLS connection now */
@@ -1351,14 +1351,16 @@ static CURLcode smtp_state_command_resp(struct Curl_easy *data,
                                         int smtpcode,
                                         smtpstate instate)
 {
+  const char *rcpt =
+    Curl_frzn_strs_get_str(data->set.a.mail_rcpt, smtp->rcpt_idx);
   CURLcode result = CURLE_OK;
   const char *line = curlx_dyn_ptr(&smtpc->pp.recvbuf);
   size_t len = smtpc->pp.nfinal;
 
   (void)instate;
 
-  if((smtp->rcpt && smtpcode / 100 != 2 && smtpcode != 553 && smtpcode != 1) ||
-     (!smtp->rcpt && smtpcode / 100 != 2 && smtpcode != 1)) {
+  if((rcpt && smtpcode / 100 != 2 && smtpcode != 553 && smtpcode != 1) ||
+     (!rcpt && smtpcode / 100 != 2 && smtpcode != 1)) {
     failf(data, "Command failed: %d", smtpcode);
     result = CURLE_WEIRD_SERVER_REPLY;
   }
@@ -1367,10 +1369,10 @@ static CURLcode smtp_state_command_resp(struct Curl_easy *data,
       result = Curl_client_write(data, CLIENTWRITE_BODY, line, len);
 
     if(!result && (smtpcode != 1)) {
-      if(smtp->rcpt) {
-        smtp->rcpt = smtp->rcpt->next;
+      if(rcpt) {
+        smtp->rcpt_idx++;
 
-        if(smtp->rcpt) {
+        if(smtp->rcpt_idx < Curl_frzn_strs_count(data->set.a.mail_rcpt)) {
           /* Send the next command */
           result = smtp_perform_command(data, smtpc, smtp);
         }
@@ -1443,11 +1445,12 @@ static CURLcode smtp_state_rcpt_resp(struct Curl_easy *data,
   }
 
   if(!is_smtp_blocking_err) {
-    smtp->rcpt = smtp->rcpt->next;
+    smtp->rcpt_idx++;
 
-    if(smtp->rcpt)
+    if(smtp->rcpt_idx < Curl_frzn_strs_count(data->set.a.mail_rcpt)) {
       /* Send the next RCPT TO command */
       result = smtp_perform_rcpt_to(data, smtpc, smtp);
+    }
     else {
       /* We were not able to issue a successful RCPT TO command while going
          over recipients (potentially multiple). Sending back last error. */
@@ -1486,7 +1489,7 @@ static CURLcode smtp_state_data_resp(struct Curl_easy *data,
     Curl_pgrsSetUploadSize(data, data->state.infilesize);
 
     /* SMTP upload */
-    Curl_xfer_setup_send(data, FIRSTSOCKET);
+    Curl_xfer_setup_send(data);
 
     /* End of DO phase */
     smtp_state(data, smtpc, SMTP_STOP);
@@ -1541,8 +1544,7 @@ upgrade_tls:
 
   do {
     /* Read the response from the server */
-    result = Curl_pp_readresp(data, FIRSTSOCKET, &smtpc->pp,
-                              &smtpcode, &nread);
+    result = Curl_pp_readresp(data, &smtpc->pp, &smtpcode, &nread);
     if(result)
       return result;
 
@@ -1624,19 +1626,18 @@ static CURLcode smtp_multi_statemach(struct Curl_easy *data, bool *done)
   if(!smtpc)
     return CURLE_FAILED_INIT;
 
-  result = Curl_pp_statemach(data, &smtpc->pp, FALSE, FALSE);
+  result = Curl_pp_statemach(data, &smtpc->pp, FALSE);
   *done = (smtpc->state == SMTP_STOP);
   return result;
 }
 
 static CURLcode smtp_block_statemach(struct Curl_easy *data,
-                                     struct smtp_conn *smtpc,
-                                     bool disconnecting)
+                                     struct smtp_conn *smtpc)
 {
   CURLcode result = CURLE_OK;
 
   while(smtpc->state != SMTP_STOP && !result)
-    result = Curl_pp_statemach(data, &smtpc->pp, TRUE, disconnecting);
+    result = Curl_pp_statemach(data, &smtpc->pp, TRUE);
 
   return result;
 }
@@ -1743,13 +1744,13 @@ static CURLcode smtp_done(struct Curl_easy *data, CURLcode status,
     connclose(conn); /* marked for closure */
     result = status;         /* use the already set error code */
   }
-  else if(!data->set.connect_only && data->set.mail_rcpt &&
+  else if(!data->set.connect_only && data->set.a.mail_rcpt &&
           (data->state.upload || IS_MIME_POST(data))) {
 
     smtp_state(data, smtpc, SMTP_POSTDATA);
 
     /* Run the state-machine */
-    result = smtp_block_statemach(data, smtpc, FALSE);
+    result = smtp_block_statemach(data, smtpc);
   }
 
   /* Clear the transfer mode for the next request */
@@ -1785,7 +1786,7 @@ static CURLcode smtp_perform(struct Curl_easy *data,
   *dophase_done = FALSE; /* not done yet */
 
   /* Store the first recipient (or NULL if not specified) */
-  smtp->rcpt = data->set.mail_rcpt;
+  smtp->rcpt_idx = 0;
 
   /* Track of whether we have successfully sent at least one RCPT TO command */
   smtp->rcpt_had_ok = FALSE;
@@ -1799,9 +1800,9 @@ static CURLcode smtp_perform(struct Curl_easy *data,
   smtp->eob = 2;
 
   /* Start the first command in the DO phase */
-  if((data->state.upload || IS_MIME_POST(data)) && data->set.mail_rcpt)
+  if((data->state.upload || IS_MIME_POST(data)) && data->set.a.mail_rcpt)
     /* MAIL transfer */
-    result = smtp_perform_mail(data, smtpc, smtp);
+    result = smtp_perform_mail(data, smtpc);
   else
     /* SMTP based command (VRFY, EXPN, NOOP, RSET or HELP) */
     result = smtp_perform_command(data, smtpc, smtp);
@@ -1812,7 +1813,7 @@ static CURLcode smtp_perform(struct Curl_easy *data,
   /* Run the state-machine */
   result = smtp_multi_statemach(data, dophase_done);
 
-  *connected = Curl_conn_is_connected(data->conn, FIRSTSOCKET);
+  *connected = Curl_conn_is_connected(data->conn);
 
 out:
   CURL_TRC_SMTP(data, "smtp_perform() -> %d, connected=%d, done=%d",
@@ -1922,10 +1923,9 @@ static CURLcode smtp_disconnect(struct Curl_easy *data,
      disconnect wait in vain and cause more problems than we need to. */
 
   if(!dead_connection && conn->bits.protoconnstart &&
-     !Curl_pp_needs_flush(data, &smtpc->pp)) {
-    if(!smtp_perform_quit(data, smtpc))
-      (void)smtp_block_statemach(data, smtpc, TRUE); /* ignore on QUIT */
-  }
+     !Curl_pp_needs_flush(data, &smtpc->pp) &&
+     !smtp_perform_quit(data, smtpc))
+    (void)smtp_block_statemach(data, smtpc); /* ignore on QUIT */
 
   CURL_TRC_SMTP(data, "smtp_disconnect(), finished");
   return CURLE_OK;
@@ -1953,7 +1953,7 @@ static CURLcode smtp_doing(struct Curl_easy *data, bool *dophase_done)
   return result;
 }
 
-static void smtp_easy_dtor(void *key, size_t klen, void *entry)
+static void smtp_easy_dtor(const void *key, size_t klen, void *entry)
 {
   struct SMTP *smtp = entry;
   (void)key;
@@ -1961,7 +1961,7 @@ static void smtp_easy_dtor(void *key, size_t klen, void *entry)
   curlx_free(smtp);
 }
 
-static void smtp_conn_dtor(void *key, size_t klen, void *entry)
+static void smtp_conn_dtor(const void *key, size_t klen, void *entry)
 {
   struct smtp_conn *smtpc = entry;
   (void)key;
@@ -2000,6 +2000,7 @@ out:
  */
 const struct Curl_protocol Curl_protocol_smtp = {
   smtp_setup_connection,            /* setup_connection */
+  ZERO_NULL,                        /* setup_filters */
   smtp_do,                          /* do_it */
   smtp_done,                        /* done */
   ZERO_NULL,                        /* do_more */

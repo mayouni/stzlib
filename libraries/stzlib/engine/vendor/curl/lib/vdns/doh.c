@@ -123,7 +123,7 @@ UNITTEST DOHcode doh_req_encode(const char *host,
    * Each [ label, dot ] pair is encoded as [ length, label ],
    * preserving overall length. A final [ label ] without a dot is
    * also encoded as [ length, label ], increasing overall length
-   * by one. The encoding is completed by appending a zero byte,
+   * by one. The encoding is completed by appending a NUL byte,
    * representing the zero-length root label, again increasing
    * the overall length by one.
    */
@@ -210,7 +210,7 @@ static size_t doh_probe_write_cb(char *contents, size_t size, size_t nmemb,
 
 static void doh_probe_done(struct Curl_easy *doh,
                            struct Curl_easy *master, CURLcode result);
-static void doh_probe_dtor(void *key, size_t klen, void *e)
+static void doh_probe_dtor(const void *key, size_t klen, void *e)
 {
   (void)key;
   (void)klen;
@@ -317,6 +317,24 @@ static CURLcode doh_probe_run(struct Curl_easy *data,
   if(data->set.debugdata)
     ERROR_CHECK_SETOPT(CURLOPT_DEBUGDATA, data->set.debugdata);
 
+#ifdef USE_RESOLV_ARES
+  if(CURL_EASY_STR(data, STRING_DNS_SERVERS)) {
+    ERROR_CHECK_SETOPT(CURLOPT_DNS_SERVERS,
+                       CURL_EASY_STR(data, STRING_DNS_SERVERS));
+  }
+  if(CURL_EASY_STR(data, STRING_DNS_INTERFACE)) {
+    ERROR_CHECK_SETOPT(CURLOPT_DNS_INTERFACE,
+                       CURL_EASY_STR(data, STRING_DNS_INTERFACE));
+  }
+  if(CURL_EASY_STR(data, STRING_DNS_LOCAL_IP4)) {
+    ERROR_CHECK_SETOPT(CURLOPT_DNS_LOCAL_IP4,
+                       CURL_EASY_STR(data, STRING_DNS_LOCAL_IP4));
+  }
+  if(CURL_EASY_STR(data, STRING_DNS_LOCAL_IP6)) {
+    ERROR_CHECK_SETOPT(CURLOPT_DNS_LOCAL_IP6,
+                       CURL_EASY_STR(data, STRING_DNS_LOCAL_IP6));
+  }
+#endif
   if(maybe_https) {
     ERROR_CHECK_SETOPT(CURLOPT_SSL_VERIFYHOST,
                        data->set.doh_verifyhost ? 2L : 0L);
@@ -340,8 +358,8 @@ static CURLcode doh_probe_run(struct Curl_easy *data,
       ERROR_CHECK_SETOPT(CURLOPT_CAINFO,
                          CURL_EASY_STR(data, STRING_SSL_CAFILE));
     }
-    if(data->set.blobs[BLOB_CAINFO]) {
-      ERROR_CHECK_SETOPT(CURLOPT_CAINFO_BLOB, data->set.blobs[BLOB_CAINFO]);
+    if(data->set.a.blobs[BLOB_CAINFO]) {
+      ERROR_CHECK_SETOPT(CURLOPT_CAINFO_BLOB, data->set.a.blobs[BLOB_CAINFO]);
     }
     if(CURL_EASY_STR(data, STRING_SSL_CAPATH)) {
       ERROR_CHECK_SETOPT(CURLOPT_CAPATH,
@@ -353,17 +371,16 @@ static CURLcode doh_probe_run(struct Curl_easy *data,
     }
     if(data->set.ssl.certinfo)
       ERROR_CHECK_SETOPT(CURLOPT_CERTINFO, 1L);
-    if(data->set.ssl.fsslctx)
-      ERROR_CHECK_SETOPT(CURLOPT_SSL_CTX_FUNCTION, data->set.ssl.fsslctx);
-    if(data->set.ssl.fsslctxp)
-      ERROR_CHECK_SETOPT(CURLOPT_SSL_CTX_DATA, data->set.ssl.fsslctxp);
+    if(data->set.ssl_fsslctx)
+      ERROR_CHECK_SETOPT(CURLOPT_SSL_CTX_FUNCTION, data->set.ssl_fsslctx);
+    if(data->set.ssl_fsslctxp)
+      ERROR_CHECK_SETOPT(CURLOPT_SSL_CTX_DATA, data->set.ssl_fsslctxp);
     if(CURL_EASY_STR(data, STRING_SSL_EC_CURVES)) {
       ERROR_CHECK_SETOPT(CURLOPT_SSL_EC_CURVES,
                          CURL_EASY_STR(data, STRING_SSL_EC_CURVES));
     }
-
     (void)curl_easy_setopt(doh, CURLOPT_SSL_OPTIONS,
-                           ((long)data->set.ssl.primary.ssl_options &
+                           ((long)data->set.ssl.ssl_options &
                             ~CURLSSLOPT_AUTO_CLIENT_CERT));
   }
 
@@ -419,7 +436,7 @@ CURLcode Curl_doh(struct Curl_easy *data,
 #ifdef USE_HTTPSRR
   if(CURL_DNSQ_IS_ADDR(async->dns_queries) &&
      (async->dns_queries & CURL_DNSQ_HTTPS)) {
-    /* Can't mix those in the same async resolve */
+    /* Cannot mix those in the same async resolve */
     DEBUGASSERT(0);
     return CURLE_BAD_FUNCTION_ARGUMENT;
   }
@@ -600,12 +617,10 @@ static DOHcode doh_rdata(const unsigned char *doh,
     doh_store_aaaa(doh, index, d);
     break;
 #ifdef USE_HTTPSRR
-  case CURL_DNS_TYPE_HTTPS: {
-    DOHcode rc = doh_store_https(doh, index, d, rdlength);
-    if(rc)
-      return rc;
-    break;
-  }
+  case CURL_DNS_TYPE_HTTPS:
+    if(rdlength < 3)
+      return DOH_DNS_RDATA_LEN;
+    return doh_store_https(doh, index, d, rdlength);
 #endif
   default:
     /* unsupported type, or type we do not store, skip it */
@@ -948,6 +963,18 @@ static CURLcode doh_decode_rdata_name(const unsigned char **buf,
   return CURLE_OK;
 }
 
+/* scan for byte values <= 32 or 127 */
+static CURLcode junkscan(const char *url)
+{
+  const unsigned char *p = (const unsigned char *)url;
+  while(*p) {
+    if(*p <= 0x20 || *p == 127)
+      return CURLE_WEIRD_SERVER_REPLY;
+    p++;
+  }
+  return CURLE_OK;
+}
+
 /* @unittest 1658 */
 UNITTEST CURLcode doh_resp_decode_httpsrr(struct Curl_easy *data,
                                           const unsigned char *cp, size_t len,
@@ -961,7 +988,6 @@ UNITTEST CURLcode doh_resp_decode_httpsrr(struct Curl_easy *data,
   struct Curl_https_rrinfo *lhrr = NULL;
   char *dnsname = NULL;
   CURLcode result = CURLE_OUT_OF_MEMORY;
-  size_t olen;
 
   (void)data;
   *hrr = NULL;
@@ -976,9 +1002,9 @@ UNITTEST CURLcode doh_resp_decode_httpsrr(struct Curl_easy *data,
   if(doh_decode_rdata_name(&cp, &len, &dnsname) != CURLE_OK)
     goto err;
   lhrr->target = dnsname;
-  if(Curl_junkscan(dnsname, &olen, FALSE)) {
+  result = junkscan(dnsname);
+  if(result) {
     /* unacceptable hostname content */
-    result = CURLE_WEIRD_SERVER_REPLY;
     goto err;
   }
   while(len >= 4) {

@@ -114,6 +114,9 @@ pub fn walkOnce(a: Allocator, ts: TourSpec, seed: f64, timeout_ms: f64, start_ms
 /// caller that must tell whose error ended a tour reads them (testoor_mutant.zig: an error in the mutant's own call)
 pub const Said = struct { tour: V.Tour, stderr: []const u8 = "", lines: []const V.Line = &.{} };
 
+/// the variable that gives every tour the run's seed
+pub const seed_var = "TESTOOR_SEED";
+
 pub fn walkOnceSaid(a: Allocator, ts: TourSpec, seed: f64, timeout_ms: f64, start_ms: f64, graph: ?G.Graph) !Said {
     if (!ts.readable or ts.argv.len == 0) {
         return .{ .tour = try V.verdict(a, ts.record, &.{}, .{ .exit = -1, .hung = false, .stderr = "", .wall_ms = 0, .seed = null, .unreadable = true, .face = ts.face, .graph = graph, .names = ts.names, .perceptions = ts.perceptions }) };
@@ -122,6 +125,9 @@ pub fn walkOnceSaid(a: Allocator, ts: TourSpec, seed: f64, timeout_ms: f64, star
     var env: std.ArrayList(W.Env) = .empty;
     try env.appendSlice(a, ts.env);
     try env.append(a, .{ .key = side_var, .value = side });
+    // the run's seed, for a tour that has no `{seed}` among its arguments (a Haro tour is started as `haro FILE`): a tour
+    // that makes random choices seeds itself with it, and a record that keeps the seed can then make the same run again
+    try env.append(a, .{ .key = seed_var, .value = try T.fmtNum(a, seed) });
     const w = try W.walk(a, .{ .argv = try seedArgv(a, ts.argv, seed), .cwd = ts.cwd, .env = env.items, .timeout_ms = timeout_ms, .start_ms = start_ms });
     const side_text = std.fs.cwd().readFileAlloc(a, side, 256 * 1024 * 1024) catch "";
     std.fs.cwd().deleteFile(side) catch {};

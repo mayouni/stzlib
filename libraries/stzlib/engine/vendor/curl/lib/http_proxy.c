@@ -34,140 +34,87 @@
 #include "cf-h1-proxy.h"
 #include "cf-h2-proxy.h"
 #include "connect.h"
+#include "frzn_strs.h"
 #include "vauth/vauth.h"
 #include "vquic/vquic.h"
 #include "curlx/strparse.h"
 
+struct proxy_custom_ctx {
+  struct Curl_easy *data;
+  int httpversion;
+};
+
+static CURLcode prox_custom_ignore(void *user_data,
+                                   struct Curl_str *name,
+                                   struct Curl_str *value,
+                                   const char *orig_data)
+{
+  struct proxy_custom_ctx *x = user_data;
+
+  (void)value;
+  (void)orig_data;
+  if(x->data->state.http_host &&
+     /* a Host: header was sent already, do not pass on any custom Host:
+        header as that will produce *two* in the same request! */
+     curlx_str_casecompare2(name, STRCONST("Host")))
+    return CURLE_AGAIN;
+  else if(x->data->state.httpreq == HTTPREQ_POST_FORM &&
+          /* this header (extended by formdata.c) is sent later */
+          curlx_str_casecompare2(name, STRCONST("Content-Type")))
+    return CURLE_AGAIN;
+  else if(x->data->state.httpreq == HTTPREQ_POST_MIME &&
+          /* this header is sent later */
+          curlx_str_casecompare2(name, STRCONST("Content-Type")))
+    return CURLE_AGAIN;
+  else if(x->data->req.authneg &&
+          /* while doing auth neg, do not allow the custom length since
+             we will force length zero then */
+          curlx_str_casecompare2(name, STRCONST("Content-Length")))
+    return CURLE_AGAIN;
+  else if((x->httpversion >= 20) &&
+          curlx_str_casecompare2(name, STRCONST("Transfer-Encoding")))
+    return CURLE_AGAIN;
+  /* HTTP/2 and HTTP/3 do not support chunked requests */
+  else if((curlx_str_casecompare2(name, STRCONST("Authorization")) ||
+           curlx_str_casecompare2(name, STRCONST("Cookie"))) &&
+          /* be careful of sending this potentially sensitive header to
+             other hosts */
+          !Curl_auth_allowed_to_host(x->data))
+    return CURLE_AGAIN;
+  return CURLE_OK;
+}
+
 static CURLcode dynhds_add_custom(struct Curl_easy *data,
                                   bool is_connect, int httpversion,
-                                  bool is_udp, struct dynhds *hds)
+                                  struct dynhds *hds)
 {
   struct connectdata *conn = data->conn;
-  struct curl_slist *h[2];
-  struct curl_slist *headers;
-  int numlists = 1; /* by default */
+  struct Curl_frzn_strs *h[2];
+  int numlists = 0; /* by default */
+  struct proxy_custom_ctx ign_ctx;
   int i;
 
-  enum Curl_proxy_use proxy;
-
-  if(is_connect && !is_udp)
-    proxy = HEADER_CONNECT;
-  else if(is_connect && is_udp)
-    proxy = HEADER_CONNECT_UDP;
-  else
-    proxy = conn->bits.origin_is_proxy ? HEADER_PROXY : HEADER_SERVER;
-
-  switch(proxy) {
-  case HEADER_SERVER:
-    h[0] = data->set.headers;
-    break;
-  case HEADER_PROXY:
-    h[0] = data->set.headers;
-    if(data->set.sep_headers) {
-      h[1] = data->set.proxyheaders;
-      numlists++;
-    }
-    break;
-  case HEADER_CONNECT:
+  if(is_connect) {
+    h[numlists++] = data->set.sep_headers ?
+                    data->set.a.proxyheaders : data->set.a.headers;
+  }
+  else if(conn->bits.origin_is_proxy) {
+    h[numlists++] = data->set.a.headers;
     if(data->set.sep_headers)
-      h[0] = data->set.proxyheaders;
-    else
-      h[0] = data->set.headers;
-    break;
-  case HEADER_CONNECT_UDP:
-    if(data->set.sep_headers)
-      h[0] = data->set.proxyheaders;
-    else
-      h[0] = data->set.headers;
-    break;
+      h[numlists++] = data->set.a.proxyheaders;
+  }
+  else {
+    h[numlists++] = data->set.a.headers;
   }
 
-  /* loop through one or two lists */
+  /* loop through one or two lists, adding custom headers */
+  ign_ctx.data = data;
+  ign_ctx.httpversion = httpversion;
   for(i = 0; i < numlists; i++) {
-    for(headers = h[i]; headers; headers = headers->next) {
-      struct Curl_str name;
-      const char *value = NULL;
-      size_t valuelen = 0;
-      const char *ptr = headers->data;
-
-      /* There are 2 quirks in place for custom headers:
-       * 1. setting only 'name:' to suppress a header from being sent
-       * 2. setting only 'name;' to send an empty (illegal) header
-       */
-      if(!curlx_str_cspn(&ptr, &name, ";:")) {
-        if(!curlx_str_single(&ptr, ':')) {
-          curlx_str_passblanks(&ptr);
-          if(*ptr) {
-            value = ptr;
-            valuelen = strlen(value);
-          }
-          else {
-            /* quirk #1, suppress this header */
-            continue;
-          }
-        }
-        else if(!curlx_str_single(&ptr, ';')) {
-          curlx_str_passblanks(&ptr);
-          if(!*ptr) {
-            /* quirk #2, send an empty header */
-            value = "";
-            valuelen = 0;
-          }
-          else {
-            /* this may be used for something else in the future,
-             * ignore this for now */
-            continue;
-          }
-        }
-        else
-          /* neither : nor ; in provided header value. We ignore this
-           * silently */
-          continue;
-      }
-      else
-        /* no name, move on */
-        continue;
-
-      DEBUGASSERT(curlx_strlen(&name) && value);
-      /* trim surrounding whitespace so a padded field name (e.g.
-         `Authorization :`) cannot slip past the Authorization/Cookie check */
-      curlx_str_trimblanks(&name);
-      if(data->state.http_host &&
-         /* a Host: header was sent already, do not pass on any custom Host:
-            header as that will produce *two* in the same request! */
-         curlx_str_casecompare(&name, "Host"))
-        ;
-      else if(data->state.httpreq == HTTPREQ_POST_FORM &&
-              /* this header (extended by formdata.c) is sent later */
-              curlx_str_casecompare(&name, "Content-Type"))
-        ;
-      else if(data->state.httpreq == HTTPREQ_POST_MIME &&
-              /* this header is sent later */
-              curlx_str_casecompare(&name, "Content-Type"))
-        ;
-      else if(data->req.authneg &&
-              /* while doing auth neg, do not allow the custom length since
-                 we will force length zero then */
-              curlx_str_casecompare(&name, "Content-Length"))
-        ;
-      else if((httpversion >= 20) &&
-              curlx_str_casecompare(&name, "Transfer-Encoding"))
-        ;
-      /* HTTP/2 and HTTP/3 do not support chunked requests */
-      else if((curlx_str_casecompare(&name, "Authorization") ||
-               curlx_str_casecompare(&name, "Cookie")) &&
-              /* be careful of sending this potentially sensitive header to
-                 other hosts */
-              !Curl_auth_allowed_to_host(data))
-        ;
-      else {
-        CURLcode result =
-          Curl_dynhds_add(hds, curlx_str(&name), curlx_strlen(&name),
-                          value, valuelen);
-        if(result)
-          return result;
-      }
-    }
+    CURLcode result =
+      Curl_dynhds_add_frzn_strs(hds, h[i], prox_custom_ignore, &ign_ctx);
+      if(result)
+        return result;
   }
 
   return CURLE_OK;
@@ -197,15 +144,18 @@ static int proxy_http_ver_major(proxy_http_ver ver)
 static CURLcode http_proxy_create_CONNECT(struct httpreq **preq,
                                           struct Curl_cfilter *cf,
                                           struct Curl_easy *data,
+                                          struct Curl_peer *peer,
                                           struct Curl_peer *dest,
                                           proxy_http_ver ver)
 {
+  struct connectdata *conn = CF_CONN(cf);
   char *authority = NULL;
   const char *ua;
   int httpversion = proxy_http_ver_major(ver);
   CURLcode result;
   struct httpreq *req = NULL;
 
+  (void)peer;
   authority = curl_maprintf("%s%s%s:%u",
                             dest->ipv6 ? "[" : "",
                             dest->hostname,
@@ -216,21 +166,21 @@ static CURLcode http_proxy_create_CONNECT(struct httpreq **preq,
     goto out;
   }
 
-  result = Curl_http_req_make(&req, "CONNECT", CURL_CSTRLEN("CONNECT"),
+  result = Curl_http_req_make(&req, STRCONST("CONNECT"),
                               NULL, 0, authority, strlen(authority),
                               NULL, 0);
   if(result)
     goto out;
 
   /* Setup the proxy-authorization header, if any */
-  result = Curl_http_output_auth(data, cf->conn, req->method, HTTPREQ_GET,
+  result = Curl_http_output_auth(data, conn, HTTPREQ_GET, req->method,
                                  req->authority, NULL, TRUE);
   if(result)
     goto out;
 
   /* If user is not overriding Host: header, we add for HTTP/1.x */
   if(ver == PROXY_HTTP_V1 &&
-     !Curl_checkProxyheaders(data, cf->conn, STRCONST("Host"))) {
+     !Curl_checkProxyheaders(data, conn, STRCONST("Host"))) {
     result = Curl_dynhds_cadd(&req->headers, "Host", authority);
     if(result)
       goto out;
@@ -244,7 +194,7 @@ static CURLcode http_proxy_create_CONNECT(struct httpreq **preq,
   }
 
   ua = CURL_EASY_STR(data, STRING_USERAGENT);
-  if(!Curl_checkProxyheaders(data, cf->conn, STRCONST("User-Agent")) &&
+  if(!Curl_checkProxyheaders(data, conn, STRCONST("User-Agent")) &&
      ua && *ua) {
     result = Curl_dynhds_cadd(&req->headers, "User-Agent", ua);
     if(result)
@@ -252,20 +202,20 @@ static CURLcode http_proxy_create_CONNECT(struct httpreq **preq,
   }
 
   if(ver == PROXY_HTTP_V1 &&
-     !Curl_checkProxyheaders(data, cf->conn, STRCONST("Proxy-Connection"))) {
+     !Curl_checkProxyheaders(data, conn, STRCONST("Proxy-Connection"))) {
     result = Curl_dynhds_cadd(&req->headers, "Proxy-Connection", "Keep-Alive");
     if(result)
       goto out;
   }
 
-  result = dynhds_add_custom(data, TRUE, httpversion,
-                             FALSE, &req->headers);
+  result = dynhds_add_custom(data, TRUE, httpversion, &req->headers);
 
 out:
   if(result && req) {
     Curl_http_req_free(req);
     req = NULL;
   }
+  curlx_safefree(data->req.hd_proxy_auth); /* not needed anymore */
   curlx_free(authority);
   *preq = req;
   return result;
@@ -274,35 +224,31 @@ out:
 static CURLcode http_proxy_create_CONNECTUDP(struct httpreq **preq,
                                              struct Curl_cfilter *cf,
                                              struct Curl_easy *data,
+                                             struct Curl_peer *peer,
                                              struct Curl_peer *dest,
                                              proxy_http_ver ver)
 {
+  struct connectdata *conn = CF_CONN(cf);
   const char *proxy_scheme = "http", *ua;
-  const char *proxy_host = cf->conn->http_proxy.peer->hostname;
   int httpversion = proxy_http_ver_major(ver);
   char *authority = NULL;
   char *path = NULL;
   char *encoded_host = NULL;
   struct httpreq *req = NULL;
-  bool proxy_ipv6_ip;
-  CURLcode result;
+  CURLcode result = CURLE_OUT_OF_MEMORY;
 
-  if(cf->conn->http_proxy.proxytype == CURLPROXY_HTTPS ||
-     cf->conn->http_proxy.proxytype == CURLPROXY_HTTPS2 ||
-     cf->conn->http_proxy.proxytype == CURLPROXY_HTTPS3)
+  if(conn->http_proxy.proxytype == CURLPROXY_HTTPS ||
+     conn->http_proxy.proxytype == CURLPROXY_HTTPS2 ||
+     conn->http_proxy.proxytype == CURLPROXY_HTTPS3)
     proxy_scheme = "https";
 
-  proxy_ipv6_ip = cf->conn->http_proxy.peer->ipv6 != 0;
-
   authority = curl_maprintf("%s%s%s:%d",
-                            proxy_ipv6_ip ? "[" : "",
-                            proxy_host,
-                            proxy_ipv6_ip ? "]" : "",
-                            cf->conn->http_proxy.peer->port);
-  if(!authority) {
-    result = CURLE_OUT_OF_MEMORY;
+                            peer->ipv6 ? "[" : "",
+                            peer->hostname,
+                            peer->ipv6 ? "]" : "",
+                            peer->port);
+  if(!authority)
     goto out;
-  }
 
   if(dest->ipv6) {
     /* RFC 9298: colons in IPv6 addresses MUST be percent-encoded
@@ -334,103 +280,74 @@ static CURLcode http_proxy_create_CONNECTUDP(struct httpreq **preq,
     path = curl_maprintf("/.well-known/masque/udp/%s/%u/",
                          dest->hostname, (unsigned int)dest->port);
   }
-
-  if(!path) {
-    result = CURLE_OUT_OF_MEMORY;
+  if(!path)
     goto out;
-  }
 
   if(ver == PROXY_HTTP_V1) {
     result = Curl_http_req_make(&req, "GET", CURL_CSTRLEN("GET"),
                                 proxy_scheme, strlen(proxy_scheme),
                                 authority, strlen(authority),
                                 path, strlen(path));
-    if(result)
-      goto out;
   }
   else if(ver == PROXY_HTTP_V2 || ver == PROXY_HTTP_V3) {
-    result = Curl_http_req_make(&req, "CONNECT", CURL_CSTRLEN("CONNECT"),
+    result = Curl_http_req_make(&req, STRCONST("CONNECT"),
                                 proxy_scheme, strlen(proxy_scheme),
                                 authority, strlen(authority),
                                 path, strlen(path));
-    if(result)
-      goto out;
   }
-  else {
+  else
     result = CURLE_FAILED_INIT;
-    goto out;
-  }
-
-  /* Setup the proxy-authorization header, if any */
-  result = Curl_http_output_auth(data, cf->conn, req->method, HTTPREQ_GET,
-                                 req->authority, NULL, TRUE);
   if(result)
     goto out;
 
-  /* If user is not overriding Host: header, we add for HTTP/1.x */
-  if(ver == PROXY_HTTP_V1 &&
-     !Curl_checkProxyheaders(data, cf->conn, STRCONST("Host"))) {
-    result = Curl_dynhds_cadd(&req->headers, "Host", authority);
-    if(result)
-      goto out;
-  }
-
-  if(data->req.hd_proxy_auth) {
-    result = Curl_dynhds_h1_cadd_line(&req->headers,
-                                      data->req.hd_proxy_auth);
-    if(result)
-      goto out;
-  }
-
-  ua = CURL_EASY_STR(data, STRING_USERAGENT);
-  if(ver == PROXY_HTTP_V1 &&
-     !Curl_checkProxyheaders(data, cf->conn, STRCONST("User-Agent")) &&
-     ua && *ua) {
-    result = Curl_dynhds_cadd(&req->headers, "User-Agent", ua);
-    if(result)
-      goto out;
-  }
-
-  if(ver == PROXY_HTTP_V1 &&
-     !Curl_checkProxyheaders(data, cf->conn, STRCONST("Proxy-Connection"))) {
-    result = Curl_dynhds_cadd(&req->headers, "Proxy-Connection", "Keep-Alive");
-    if(result)
-      goto out;
-  }
-
-  if(ver == PROXY_HTTP_V1) {
-    result = Curl_dynhds_cadd(&req->headers, "Connection", "Upgrade");
-    if(result)
-      goto out;
-
-    result = Curl_dynhds_cadd(&req->headers, "Upgrade", "connect-udp");
-    if(result)
-      goto out;
-
-    result = Curl_dynhds_cadd(&req->headers, "Capsule-Protocol", "?1");
-    if(result)
-      goto out;
+  if(ver > PROXY_HTTP_V1) {
+    /* Pseudo header must go first */
+    result = Curl_dynhds_cadd(&req->headers, ":Protocol", "connect-udp");
   }
   else {
-    result = Curl_dynhds_cadd(&req->headers, ":Protocol", "connect-udp");
-    if(result)
-      goto out;
+    /* If user is not overriding Host: header, we add for HTTP/1.x */
+    if(!Curl_checkProxyheaders(data, conn, STRCONST("Host"))) {
+      result = Curl_dynhds_cadd(&req->headers, "Host", authority);
+    }
+    if(!result &&
+       !Curl_checkProxyheaders(data, conn, STRCONST("Proxy-Connection"))) {
+      result = Curl_dynhds_cadd(&req->headers, "Proxy-Connection",
+                                "Keep-Alive");
+    }
+    if(!result)
+      result = Curl_dynhds_cadd(&req->headers, "Connection", "Upgrade");
+    if(!result)
+      result = Curl_dynhds_cadd(&req->headers, "Upgrade", "connect-udp");
+  }
 
-    if(ver >= PROXY_HTTP_V2) {
-      result = Curl_dynhds_cadd(&req->headers, "Capsule-Protocol", "?1");
+  if(!result)
+    /* Setup the proxy-authorization header, if any */
+    result = Curl_http_output_auth(data, conn, HTTPREQ_GET, req->method,
+                                   req->authority, NULL, TRUE);
+  if(!result && data->req.hd_proxy_auth)
+    result = Curl_dynhds_h1_cadd_line(&req->headers,
+                                      data->req.hd_proxy_auth);
+  if(!result)
+    result = Curl_dynhds_cadd(&req->headers, "Capsule-Protocol", "?1");
+  if(!result) {
+    ua = CURL_EASY_STR(data, STRING_USERAGENT);
+    if(ver == PROXY_HTTP_V1 &&
+       !Curl_checkProxyheaders(data, conn, STRCONST("User-Agent")) &&
+       ua && *ua) {
+      result = Curl_dynhds_cadd(&req->headers, "User-Agent", ua);
       if(result)
         goto out;
     }
   }
-
-  result = dynhds_add_custom(data, TRUE, httpversion,
-                             TRUE, &req->headers);
+  if(!result)
+    result = dynhds_add_custom(data, TRUE, httpversion, &req->headers);
 
 out:
   if(result && req) {
     Curl_http_req_free(req);
     req = NULL;
   }
+  curlx_safefree(data->req.hd_proxy_auth); /* not needed any more */
   curlx_free(authority);
   curlx_free(path);
   curlx_free(encoded_host);
@@ -440,28 +357,20 @@ out:
 
 CURLcode Curl_http_proxy_create_tunnel_request(
     struct httpreq **preq, struct Curl_cfilter *cf,
-    struct Curl_easy *data, struct Curl_peer *dest,
+    struct Curl_easy *data, struct Curl_peer *peer, struct Curl_peer *dest,
     proxy_http_ver ver, bool udp_tunnel)
 {
-  CURLcode result;
-
-  if(udp_tunnel)
-    result = http_proxy_create_CONNECTUDP(preq, cf, data, dest, ver);
-  else
-    result = http_proxy_create_CONNECT(preq, cf, data, dest, ver);
+  CURLcode result = udp_tunnel ?
+    http_proxy_create_CONNECTUDP(preq, cf, data, peer, dest, ver) :
+    http_proxy_create_CONNECT(preq, cf, data, peer, dest, ver);
   if(result)
     return result;
 
-  if(udp_tunnel)
-    infof(data, "Establishing %s proxy UDP tunnel to %s:%u",
-          (ver == PROXY_HTTP_V2) ? "HTTP/2" :
-          (ver == PROXY_HTTP_V3) ? "HTTP/3" : "HTTP",
-          dest->user_hostname, dest->port);
-  else
-    infof(data, "Establishing %s proxy tunnel to %s",
-          (ver == PROXY_HTTP_V2) ? "HTTP/2" :
-          (ver == PROXY_HTTP_V3) ? "HTTP/3" : "HTTP",
-          (*preq)->authority);
+  infof(data, "Establishing %s proxy %stunnel to %s:%u",
+        (ver == PROXY_HTTP_V2) ? "HTTP/2" :
+        (ver == PROXY_HTTP_V3) ? "HTTP/3" : "HTTP",
+        udp_tunnel ? "UDP " : "",
+        dest->user_hostname, dest->port);
   return CURLE_OK;
 }
 
@@ -472,27 +381,22 @@ CURLcode Curl_http_proxy_inspect_tunnel_response(
 {
   struct dynhds_entry *capsule_protocol = NULL;
   struct dynhds_entry *auth_reply = NULL;
-  size_t i, header_count;
+  uint32_t i, header_count;
   CURLcode result = CURLE_OK;
 
   DEBUGASSERT(resp);
 
   header_count = Curl_dynhds_count(&resp->headers);
-  if(udp_tunnel)
-    infof(data, "CONNECT-UDP Response Status %d", resp->status);
-  else
-    infof(data, "CONNECT Response Status %d", resp->status);
-  infof(data, "Response Headers (%zu total):", header_count);
+  infof(data, "CONNECT%s Response Status %d",
+        udp_tunnel ? "-UDP" : "", resp->status);
+  infof(data, "Response Headers (%u total):", header_count);
   for(i = 0; i < header_count; i++) {
     struct dynhds_entry *entry = Curl_dynhds_getn(&resp->headers, i);
     if(entry)
       infof(data, "  %s: %s", entry->name, entry->value);
   }
 
-  if(resp->status == 401) {
-    auth_reply = Curl_dynhds_cget(&resp->headers, "WWW-Authenticate");
-  }
-  else if(resp->status == 407) {
+  if(resp->status == 407) {
     auth_reply = Curl_dynhds_cget(&resp->headers, "Proxy-Authenticate");
   }
 
@@ -561,14 +465,13 @@ static CURLcode http_proxy_cf_connect(struct Curl_cfilter *cf,
   struct cf_proxy_ctx *ctx = cf->ctx;
   CURLcode result;
   bool udp_tunnel = TRNSPRT_IS_DGRAM(ctx->tunnel_transport);
-  const char *tunnel_type = udp_tunnel ? "CONNECT-UDP" : "CONNECT";
 
   if(cf->connected) {
     *done = TRUE;
     return CURLE_OK;
   }
 
-  CURL_TRC_CF(data, cf, "%s", tunnel_type);
+  CURL_TRC_CF(data, cf, "CONNECT%s", udp_tunnel ? "-UDP" : "");
 connect_sub:
   /* in case of h3_proxy, cf->next will be NULL initially */
   if(cf->next) {
@@ -587,10 +490,11 @@ connect_sub:
     }
 
     if(alpn)
-      infof(data, "%s: '%s' negotiated", tunnel_type, alpn);
+      infof(data, "CONNECT%s: '%s' negotiated",
+            udp_tunnel ? "-UDP" : "", alpn);
     else if(!alpn) {
       /* No ALPN, proxytype rules. Fake ALPN */
-      infof(data, "%s: no ALPN negotiated", tunnel_type);
+      infof(data, "CONNECT%s: no ALPN negotiated", udp_tunnel ? "-UDP" : "");
       switch(ctx->proxytype) {
       case CURLPROXY_HTTP_1_0:
         alpn = "http/1.0";
@@ -609,8 +513,8 @@ connect_sub:
 
     if(!strcmp(alpn, "http/1.0")) {
       CURL_TRC_CF(data, cf, "installing subfilter for HTTP/1.0");
-      result = Curl_cf_h1_proxy_insert_after(cf, data, ctx->tunnel_peer, 10,
-                                             udp_tunnel);
+      result = Curl_cf_h1_proxy_insert_after(cf, data, ctx->peer,
+                                             ctx->tunnel_peer, 10, udp_tunnel);
       if(result)
         goto out;
     }
@@ -618,7 +522,8 @@ connect_sub:
       int httpversion = (ctx->proxytype == CURLPROXY_HTTP_1_0) ? 10 : 11;
       CURL_TRC_CF(data, cf, "installing subfilter for HTTP/1.%d",
                   httpversion % 10);
-      result = Curl_cf_h1_proxy_insert_after(cf, data, ctx->tunnel_peer,
+      result = Curl_cf_h1_proxy_insert_after(cf, data, ctx->peer,
+                                             ctx->tunnel_peer,
                                              httpversion, udp_tunnel);
       if(result)
         goto out;
@@ -626,8 +531,8 @@ connect_sub:
 #ifdef USE_NGHTTP2
     else if(!strcmp(alpn, "h2")) {
       CURL_TRC_CF(data, cf, "installing subfilter for HTTP/2");
-      result = Curl_cf_h2_proxy_insert_after(cf, data, ctx->tunnel_peer,
-                                             udp_tunnel);
+      result = Curl_cf_h2_proxy_insert_after(cf, data, ctx->peer,
+                                             ctx->tunnel_peer, udp_tunnel);
       if(result)
         goto out;
     }
@@ -644,7 +549,8 @@ connect_sub:
     }
 #endif /* USE_PROXY_HTTP3 && USE_NGHTTP3 && USE_NGTCP2 && USE_OPENSSL */
     else {
-      failf(data, "%s: negotiated ALPN '%s' not supported", tunnel_type, alpn);
+      failf(data, "CONNECT%s: negotiated ALPN '%s' not supported",
+            udp_tunnel ? "-UDP" : "", alpn);
       result = CURLE_COULDNT_CONNECT;
       goto out;
     }

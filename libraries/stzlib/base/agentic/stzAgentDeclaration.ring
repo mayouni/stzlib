@@ -1358,6 +1358,7 @@ class stzAgentDeclaration from stzObject
 			_oSk_ = new stzDeclaredSkill(@aSkills[_i_][:name])
 			_oSk_.SetClauses(@aSkills[_i_][:when], @aSkills[_i_][:does],
 				@aSkills[_i_][:verify])
+			_oSk_.SetPostureAndActor(@aSkills[_i_][:posture], @tName)
 			if len(@aSkills[_i_][:target]) > 0
 				_oSk_.SetTarget(@aSkills[_i_][:target])
 			ok
@@ -1447,6 +1448,60 @@ class stzDeclaredSkill from stzAgentSkill
 	@aVerify = []
 	@aTarget = []		# [ kind, subject, predicate ] (pia 3), [ ] for none
 	@cTargetValue = ""	# the target the gate admitted for this firing
+	@cPosture = ""		# the posture the file declared for this skill, "" for none (pia 1)
+	@cActor = ""		# the agent that holds the skill, named in the ledger when a call is refused
+	@cRefused = ""		# why the last call of a ring: function was refused, "" when none was
+
+	# Stores the posture the agent file declared for the skill, and the agent that holds it.
+	#
+	#   pcPosture  trusted, external or sandboxed; "" when the file declared none
+	#   pcActor    the agent's name, written in the security ledger when a call is refused
+	#   returns    the skill itself, so calls chain
+	#   see        RingRefusal, Apply
+	def SetPostureAndActor(pcPosture, pcActor)
+		@cPosture = StzLower(ring_trim("" + pcPosture))
+		@cActor = "" + pcActor
+		return This
+
+	# Returns why code no longer lets this skill call a Ring function, or "" when it may.
+	#
+	#   pcFn       the function's name, as the clause gives it
+	#   returns    a text: "" when the function is allowed at the skill's posture, else the reason
+	#   note       asked before EVERY call, not only when the file is loaded: an allowance withdrawn
+	#              (StzDisallowAgentFunction) or lowered while the agent runs refuses the next call
+	#              (SECURITY-ALLOWANCE-WITHDRAWAL-01); a refusal is written to the security ledger
+	#   see        SetPostureAndActor, Apply
+	def RingRefusal(pcFn)
+		_cMax_ = StzAgentFunctionAllowance(pcFn)
+		if _cMax_ = ""
+			return "the application no longer allows agent files to call the Ring function '" + pcFn + "'"
+		ok
+		if @cPosture != "" and StzAgentPostureRank(@cPosture) > StzAgentPostureRank(_cMax_)
+			return "the Ring function '" + pcFn + "' is now allowed at most '" + _cMax_ +
+				"', and this skill runs it as '" + @cPosture + "'"
+		ok
+		return ""
+
+	# TRUE if a ring: call may run now; when it may not, the refusal is kept and written to the ledger.
+	#
+	#   pcFn       the function's name
+	#   returns    1 when the call may run, 0 when it is refused
+	#   see        RingRefusal, Refusal
+	def _MayCallRing(pcFn)
+		_cWhy_ = This.RingRefusal(pcFn)
+		if _cWhy_ = ""
+			return 1
+		ok
+		@cRefused = _cWhy_
+		StzNoteRefusal("agent.act", @cActor, "ring:" + pcFn, _cWhy_)
+		return 0
+
+	# Returns why the last call of a ring: function was refused, or "" when none was.
+	#
+	#   returns    a text
+	#   see        RingRefusal
+	def Refusal()
+		return @cRefused
 
 	# Stores the clause naming what the skill aims at, resolved at the gate by stzPIAgent.Cycle.
 	#
@@ -1518,6 +1573,7 @@ class stzDeclaredSkill from stzAgentSkill
 	#              named function
 	#   see        WhenClause, Apply
 	def PreconditionHolds(poMemory)
+		@cRefused = ""
 		if len(@aWhen) = 0
 			return 1
 		ok
@@ -1535,11 +1591,17 @@ class stzDeclaredSkill from stzAgentSkill
 	#   see        PreconditionHolds, VerifyClause
 	#@ aka  Same [ :ran, :verified, :why ] contract as the closure-built skill, so stzPIAgent.Cycle() cannot tell the two apart -- which is the point of a front-end.
 	def Apply(poMemory)
+		@cRefused = ""
 		if This.PreconditionHolds(poMemory) = 0
 			return [ :ran = 0, :verified = 0,
 				:why = "skill '" + This.Name_() + "' skipped: precondition not met" ]
 		ok
 		This._Act(@aDoes, poMemory)
+		if @cRefused != ""
+			# the action's Ring function was refused at the call: nothing ran, so nothing is verified
+			return [ :ran = 0, :verified = 0, :refused = 1,
+				:why = "skill '" + This.Name_() + "' refused: " + @cRefused ]
+		ok
 		_bV_ = 1
 		if len(@aVerify) > 0
 			if @aVerify[:verb] != ""
@@ -1573,6 +1635,9 @@ class stzDeclaredSkill from stzAgentSkill
 		ok
 		if _v_ = "ring"
 			_cF_ = _a_[1]
+			if This._MayCallRing(_cF_) = 0
+				return 0
+			ok
 			if call _cF_(poMemory)
 				return 1
 			ok
@@ -1589,6 +1654,9 @@ class stzDeclaredSkill from stzAgentSkill
 			poMemory.Forget(_a_[1], _a_[2], _a_[3])
 		but _v_ = "ring"
 			_cF_ = _a_[1]
+			if This._MayCallRing(_cF_) = 0
+				return This
+			ok
 			if len(@aTarget) > 0
 				call _cF_(poMemory, @cTargetValue)	# the target the gate admitted (pia 3)
 			else

@@ -1007,6 +1007,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     # convention. A front-end onto the classes above -- no new runtime.
     load "agentic/stzAgentDeclaration.ring"
     load "agentic/stzFactSource.haro"           # where an agent's fact came from (SPILLWAY part A)
+    load "agentic/stzAgentMind.haro"            # a Softanzuter thinking over an agent's memory (SOFTANZUTER S2b-2)
     load "security/stzTargetAdmission.haro"     # may an acting agent's effect go to this target (SPILLWAY part C)
     load "agentic/stzTargetClause.haro"         # the target named before the gate, pia 3 (SPILLWAY part B)
     load "agentic/stzAgentFolder.ring"

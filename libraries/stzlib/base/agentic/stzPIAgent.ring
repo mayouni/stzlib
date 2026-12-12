@@ -51,6 +51,10 @@ class stzPIAgent from stzObject
 	@aSkills = []       # [ skill, governedAction("" = ungoverned) ]
 	@aTrace = []        # per-cycle [ skill, decision, verified, why ]
 	@cWhy = ""
+	@oMind = ""         # a stzSoftanzuter, when the agent was given one (GiveMind)
+	@nHasMind = 0
+	@xPerceived = ""    # what the mind's readers read at each cycle (Perceive)
+	@aThinking = []     # the report of the last thinking step
 	@nWorkbench = 0     # the safe-world twin's ID -- an id, never the
 	# Builds an agent with a name, an empty memory, a governance record and no skills.
 	#
@@ -85,10 +89,60 @@ class stzPIAgent from stzObject
 	def GovernanceQ()
 		return @oGov
 
+	# Gives the agent a mind: a Softanzuter that thinks over the memory before each pass over the skills.
+	#
+	#   poMind     a stzSoftanzuter with its readers and rules added
+	#   returns    nothing; use GiveMindQ to chain
+	#   note       the agent keeps its own copy, so add the mind's readers and rules before giving it; what the
+	#              mind concludes is written into the memory with the weakest source and the oldest time of the
+	#              facts it rests on, and is taken out again when its ground goes (stzAgentMind.haro)
+	#   see        Perceive, Thinking, Cycle
+	def GiveMind(poMind)
+		@oMind = poMind
+		@nHasMind = 1
+
+		def GiveMindQ(poMind)
+			This.GiveMind(poMind)
+			return This
+
+	# TRUE if the agent was given a mind.
+	#
+	#   returns    1 or 0
+	#   see        GiveMind
+	def HasMind()
+		return @nHasMind
+
+	# Returns the agent's mind, to read its thoughts after a cycle.
+	#
+	#   returns    a stzSoftanzuter; an empty text when the agent has no mind
+	#   see        GiveMind, Thinking
+	def MindQ()
+		return @oMind
+
+	# Hands the agent what its mind's readers read at each cycle from now on, such as a person's line.
+	#
+	#   pxInput    the input; an empty text when there is nothing to read
+	#   returns    nothing; use PerceiveQ to chain
+	#   see        GiveMind, Cycle
+	def Perceive(pxInput)
+		@xPerceived = pxInput
+
+		def PerceiveQ(pxInput)
+			This.Perceive(pxInput)
+			return This
+
+	# Returns the report of the last thinking step: what the mind settled and what the memory kept of it.
+	#
+	#   returns    a hash list [ :settled, :rounds, :kept, :dropped, :notkept, :failures, :refusals ]; an empty
+	#              list before the first cycle or when the agent has no mind
+	#   see        GiveMind, StzMindSettleIntoMemory
+	def Thinking()
+		return @aThinking
+
 	# Returns what happened to each skill on every cycle so far, in order.
 	#
 	#   returns    a list of hash lists [ :skill, :decision, :verified, :why ]; decision is skipped,
-	#              refused or ran
+	#              refused or ran, and thought for the mind's step, whose skill is named (mind)
 	#   note       the trace grows with every cycle and is never cleared
 	#   see        DecisionLog, Cycle
 	def Trace()
@@ -209,14 +263,32 @@ class stzPIAgent from stzObject
 		# the loop runs under try, both globals are restored on every exit, and the error is raised again unchanged
 		_cErr_ = ""
 		try
+			# THINK BEFORE ACTING: the mind settles over the memory as it stands, and what it concludes is
+			# in the memory, with its source, before any skill looks at it
+			if @nHasMind = 1
+				@aThinking = StzMindSettleIntoMemory(@oMind, @oMem, @xPerceived)
+				@aTrace + [ :skill = "(mind)", :decision = "thought",
+					:verified = @aThinking[:kept], :why = StzMindThinkingWhy(@aThinking) ]
+			ok
 			_nActed_ = 0
 			_nS_ = len(@aSkills)
 			for _i_ = 1 to _nS_
 				_oSk_ = @aSkills[_i_][1]
 				_cAction_ = @aSkills[_i_][2]
 				if _oSk_.PreconditionHolds(@oMem) = 0
-					@aTrace + [ :skill = _oSk_.Name_(), :decision = "skipped",
-						:verified = 0, :why = "precondition not met" ]
+					# a precondition that calls a Ring function the application no longer allows is a
+					# refusal, not a skip (SECURITY-ALLOWANCE-WITHDRAWAL-01)
+					_cRefusedWhy_ = ""
+					if isMethod(_oSk_, "refusal")
+						_cRefusedWhy_ = _oSk_.Refusal()
+					ok
+					if _cRefusedWhy_ != ""
+						@aTrace + [ :skill = _oSk_.Name_(), :decision = "refused",
+							:verified = 0, :why = _cRefusedWhy_ ]
+					else
+						@aTrace + [ :skill = _oSk_.Name_(), :decision = "skipped",
+							:verified = 0, :why = "precondition not met" ]
+					ok
 					loop
 				ok
 				# GOVERNANCE GATE: a governed skill needs MayProceed -- and, when it
@@ -269,8 +341,12 @@ class stzPIAgent from stzObject
 						:verified = 0, :why = _cTgt_ ]
 					loop
 				ok
+				_cDecision_ = "ran"
+				if HasKey(_aR_, :refused)
+					_cDecision_ = "refused"
+				ok
 				@aTrace + [ :skill = _oSk_.Name_(),
-					:decision = "ran", :verified = _aR_[:verified],
+					:decision = _cDecision_, :verified = _aR_[:verified],
 					:why = _aR_[:why] ]
 				if _aR_[:verified] = 1
 					_nActed_++

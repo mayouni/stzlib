@@ -100,8 +100,10 @@ struct ldapconninfo {
   Curl_send *send;
   struct berval *servercred; /* SASL data from server. */
   ldapstate state;           /* Current machine state. */
+  curl_socket_t dupfd;       /* duplicated socket */
   int proto;                 /* LDAP_PROTO_TCP/LDAP_PROTO_UDP/LDAP_PROTO_IPC */
   int msgid;                 /* Current message id. */
+  bool send_blocked;         /* last TLS send returned CURLE_AGAIN */
 };
 
 struct ldapreqinfo {
@@ -143,6 +145,22 @@ static void oldap_state(struct Curl_easy *data, struct ldapconninfo *li,
   (void)data;
 #endif
   li->state = newstate;
+}
+
+/*
+ * Non-blocking ldap_result() for a single response to 'msgid'.
+ *
+ * OpenLDAP keeps every unsolicited notification (message id 0, RFC 4511
+ * section 4.4) it reads off the socket queued until the application asks
+ * for it. We never do, so a server could otherwise make that queue grow
+ * without bound. Discard them as they arrive.
+ */
+static int oldap_result(struct ldapconninfo *li, int msgid, LDAPMessage **msg)
+{
+  struct timeval tv = { 0, 0 };
+  int rc = ldap_result(li->ld, msgid, LDAP_MSG_ONE, &tv, msg);
+  ldap_msgdelete(li->ld, LDAP_RES_UNSOLICITED);
+  return rc;
 }
 
 /* Map some particular LDAP error codes to CURLcode values. */
@@ -425,10 +443,21 @@ static int ldapsb_tls_remove(Sockbuf_IO_Desc *sbiod)
   return 0;
 }
 
-/* We do not need to do anything because libcurl does it already */
+/* if there is a duplicated socket to close, close it */
 static int ldapsb_tls_close(Sockbuf_IO_Desc *sbiod)
 {
-  (void)sbiod;
+  struct Curl_easy *data = sbiod->sbiod_pvt;
+  if(data) {
+    struct connectdata *conn = data->conn;
+    if(conn) {
+      struct ldapconninfo *li = Curl_conn_meta_get(conn, CURL_META_LDAP_CONN);
+      if(li && (li->dupfd != CURL_SOCKET_BAD)) {
+        sclose(li->dupfd);
+        li->dupfd = CURL_SOCKET_BAD;
+      }
+    }
+  }
+
   return 0;
 }
 
@@ -437,7 +466,7 @@ static int ldapsb_tls_ctrl(Sockbuf_IO_Desc *sbiod, int opt, void *arg)
   (void)arg;
   if(opt == LBER_SB_OPT_DATA_READY) {
     struct Curl_easy *data = sbiod->sbiod_pvt;
-    return Curl_conn_data_pending(data, FIRSTSOCKET);
+    return Curl_conn_data_pending(data);
   }
   return 0;
 }
@@ -458,7 +487,7 @@ static ber_slen_t ldapsb_tls_read(Sockbuf_IO_Desc *sbiod, void *buf,
         SET_SOCKERRNO(SOCKEINVAL);
         return -1;
       }
-      result = (li->recv)(data, FIRSTSOCKET, buf, len, &nread);
+      result = li->recv(data, buf, len, &nread);
       if(result == CURLE_AGAIN) {
         SET_SOCKERRNO(SOCKEWOULDBLOCK);
       }
@@ -480,11 +509,12 @@ static ber_slen_t ldapsb_tls_write(Sockbuf_IO_Desc *sbiod, void *buf,
       CURLcode result = CURLE_SEND_ERROR;
       size_t nwritten;
 
-      if(!li) {
+      if(!li || !li->send) {
         SET_SOCKERRNO(SOCKEINVAL);
         return -1;
       }
-      result = (li->send)(data, FIRSTSOCKET, buf, len, FALSE, &nwritten);
+      result = li->send(data, buf, len, FALSE, &nwritten);
+      li->send_blocked = (result == CURLE_AGAIN);
       if(result == CURLE_AGAIN) {
         SET_SOCKERRNO(SOCKEWOULDBLOCK);
       }
@@ -518,7 +548,7 @@ static CURLcode oldap_ssl_connect(struct Curl_easy *data, ldapstate newstate)
 
   if(!li)
     return CURLE_FAILED_INIT;
-  result = Curl_conn_connect(data, FIRSTSOCKET, FALSE, &ssldone);
+  result = Curl_conn_connect(data, FALSE, &ssldone);
   if(result)
     return result;
   oldap_state(data, li, newstate);
@@ -526,12 +556,15 @@ static CURLcode oldap_ssl_connect(struct Curl_easy *data, ldapstate newstate)
   if(ssldone) {
     Sockbuf *sb;
 
+    if(data->set.connect_only)
+      return CURLE_BAD_FUNCTION_ARGUMENT;
+
     /* Install the libcurl SSL handlers into the sockbuf. */
     if((ldap_get_option(li->ld, LDAP_OPT_SOCKBUF, &sb) != LDAP_OPT_SUCCESS) ||
        ber_sockbuf_add_io(sb, &ldapsb_tls, LBER_SBIOD_LEVEL_TRANSPORT, data))
       return CURLE_FAILED_INIT;
-    li->recv = conn->recv[FIRSTSOCKET];
-    li->send = conn->send[FIRSTSOCKET];
+    li->recv = conn->do_recv;
+    li->send = conn->do_send;
   }
 
   return result;
@@ -554,7 +587,7 @@ static CURLcode oldap_perform_starttls(struct Curl_easy *data)
 }
 #endif
 
-static void oldap_easy_dtor(void *key, size_t klen, void *entry)
+static void oldap_easy_dtor(const void *key, size_t klen, void *entry)
 {
   struct ldapreqinfo *lr = entry;
   (void)key;
@@ -562,7 +595,7 @@ static void oldap_easy_dtor(void *key, size_t klen, void *entry)
   curlx_free(lr);
 }
 
-static void oldap_conn_dtor(void *key, size_t klen, void *entry)
+static void oldap_conn_dtor(const void *key, size_t klen, void *entry)
 {
   struct ldapconninfo *li = entry;
   (void)key;
@@ -607,6 +640,7 @@ static CURLcode oldap_connect(struct Curl_easy *data, bool *done)
     result = CURLE_OUT_OF_MEMORY;
     goto out;
   }
+  li->dupfd = CURL_SOCKET_BAD;
 
   result = Curl_conn_meta_set(conn, CURL_META_LDAP_CONN, li, oldap_conn_dtor);
   if(result)
@@ -632,7 +666,43 @@ static CURLcode oldap_connect(struct Curl_easy *data, bool *done)
     goto out;
   }
 
-  rc = ldap_init_fd(conn->sock[FIRSTSOCKET], li->proto, hosturl, &li->ld);
+  {
+#ifdef _WIN32
+    SOCKET dupfd = INVALID_SOCKET;
+    WSAPROTOCOL_INFO pi;
+    if(WSADuplicateSocket(conn->chain.sock,
+                          GetCurrentProcessId(), &pi))
+      ; /* error */
+    else
+      dupfd = CURL_SOCKET(pi.iAddressFamily, pi.iSocketType, pi.iProtocol);
+#else
+#ifdef F_DUPFD_CLOEXEC
+    int dupfd = fcntl(conn->chain.sock, F_DUPFD_CLOEXEC, 0);
+#else
+    int dupfd = dup(conn->chain.sock);
+#ifdef HAVE_FCNTL
+    if((dupfd != CURL_SOCKET_BAD) &&
+       (fcntl(dupfd, F_SETFD, FD_CLOEXEC) < 0)) {
+      sclose(dupfd);
+      dupfd = CURL_SOCKET_BAD;
+    }
+#endif /* HAVE_FCNTL */
+#endif /* F_DUPFD_CLOEXEC */
+#endif /* _WIN32 */
+
+    if(dupfd == CURL_SOCKET_BAD) {
+      result = CURLE_COULDNT_CONNECT;
+      goto out;
+    }
+    rc = ldap_init_fd((ber_socket_t)dupfd, li->proto, hosturl, &li->ld);
+    if(rc)
+      sclose(dupfd);
+    else
+      /* store the socket, as when this is used by TLS we close this ourselves
+         and at this point the code does not yet know if this will use TLS or
+         not */
+      li->dupfd = dupfd;
+  }
   if(rc) {
     failf(data, "LDAP local: Cannot connect to %s, %s",
           hosturl, ldap_err2string(rc));
@@ -671,7 +741,7 @@ static CURLcode oldap_connect(struct Curl_easy *data, bool *done)
   }
 
 #ifdef USE_SSL
-  if(Curl_conn_is_ssl(conn, FIRSTSOCKET)) {
+  if(Curl_conn_is_ssl(conn)) {
     result = oldap_ssl_connect(data, OLDAP_SSL);
     goto out;
   }
@@ -847,7 +917,6 @@ static CURLcode oldap_connecting(struct Curl_easy *data, bool *done)
   struct connectdata *conn = data->conn;
   struct ldapconninfo *li = Curl_conn_meta_get(conn, CURL_META_LDAP_CONN);
   LDAPMessage *msg = NULL;
-  struct timeval tv = { 0, 0 };
   int code = LDAP_SUCCESS;
   int rc;
 
@@ -856,7 +925,7 @@ static CURLcode oldap_connecting(struct Curl_easy *data, bool *done)
 
   if(li->state != OLDAP_SSL && li->state != OLDAP_TLS) {
     /* Get response to last command. */
-    rc = ldap_result(li->ld, li->msgid, LDAP_MSG_ONE, &tv, &msg);
+    rc = oldap_result(li, li->msgid, &msg);
     switch(rc) {
     case 0:                               /* Timed out. */
       return CURLE_OK;
@@ -920,7 +989,7 @@ static CURLcode oldap_connecting(struct Curl_easy *data, bool *done)
       break;
     }
     result = Curl_ssl_cfilter_add(
-      data, Curl_conn_get_origin(conn, FIRSTSOCKET), conn, FIRSTSOCKET);
+      data, Curl_conn_get_origin(conn), &conn->chain);
     if(result)
       break;
     FALLTHROUGH();
@@ -962,7 +1031,7 @@ static CURLcode oldap_connecting(struct Curl_easy *data, bool *done)
 
   *done = li->state == OLDAP_STOP;
   if(*done)
-    conn->recv[FIRSTSOCKET] = oldap_recv;
+    conn->do_recv = oldap_recv;
 
   if(result && li->msgid) {
     ldap_abandon_ext(li->ld, li->msgid, NULL, NULL);
@@ -985,6 +1054,9 @@ static CURLcode oldap_disconnect(struct Curl_easy *data,
 #ifdef USE_SSL
     if(ssl_installed(conn)) {
       Sockbuf *sb;
+      /* a blocked TLS send must be retried as-is, do not send the unbind */
+      if(li->send_blocked)
+        li->send = NULL;
       if(ldap_get_option(li->ld, LDAP_OPT_SOCKBUF, &sb) != LDAP_OPT_SUCCESS ||
          ber_sockbuf_add_io(sb, &ldapsb_tls, LBER_SBIOD_LEVEL_TRANSPORT, data))
         return CURLE_FAILED_INIT;
@@ -1046,7 +1118,7 @@ static CURLcode oldap_do(struct Curl_easy *data, bool *done)
   }
 
   lr->msgid = msgid;
-  Curl_xfer_setup_recv(data, FIRSTSOCKET, -1);
+  Curl_xfer_setup_recv(data, -1);
   *done = TRUE;
 
 out:
@@ -1100,8 +1172,25 @@ static CURLcode client_write(struct Curl_easy *data,
   return result;
 }
 
-static CURLcode oldap_recv(struct Curl_easy *data, int8_t sockindex, char *buf,
-                           size_t len, size_t *pnread)
+/* RFC 2849: a string that is not a SAFE-STRING (leading ':' or '<', leading or
+   trailing space, or any non-printable byte such as CR/LF) cannot go into LDIF
+   as-is. DNs and values get base64-encoded instead; an attribute type has no
+   base64 form in LDIF and is rejected by the caller. */
+static bool oldap_str_needs_base64(const char *s, size_t len)
+{
+  size_t i;
+  if(!len)
+    return FALSE;
+  if((s[0] == ':') || (s[0] == '<') || ISBLANK(s[0]) || ISBLANK(s[len - 1]))
+    return TRUE;
+  for(i = 0; i < len; i++)
+    if(!ISPRINT(s[i]))
+      return TRUE;
+  return FALSE;
+}
+
+static CURLcode oldap_recv(struct Curl_easy *data,
+                           char *buf, size_t len, size_t *pnread)
 {
   struct connectdata *conn = data->conn;
   struct ldapconninfo *li = Curl_conn_meta_get(conn, CURL_META_LDAP_CONN);
@@ -1109,7 +1198,6 @@ static CURLcode oldap_recv(struct Curl_easy *data, int8_t sockindex, char *buf,
   int rc;
   LDAPMessage *msg = NULL;
   BerElement *ber = NULL;
-  struct timeval tv = { 0, 0 };
   struct berval bv, *bvals;
   CURLcode result = CURLE_AGAIN;
   int code;
@@ -1117,12 +1205,11 @@ static CURLcode oldap_recv(struct Curl_easy *data, int8_t sockindex, char *buf,
 
   (void)len;
   (void)buf;
-  (void)sockindex;
   *pnread = 0;
   if(!li || !lr)
     return CURLE_FAILED_INIT;
 
-  rc = ldap_result(li->ld, lr->msgid, LDAP_MSG_ONE, &tv, &msg);
+  rc = oldap_result(li, lr->msgid, &msg);
   if(rc < 0) {
     failf(data, "LDAP local: search ldap_result %s", ldap_err2string(rc));
     result = CURLE_RECV_ERROR;
@@ -1172,8 +1259,21 @@ static CURLcode oldap_recv(struct Curl_easy *data, int8_t sockindex, char *buf,
       break;
     }
 
-    result = client_write(data, STRCONST("DN: "), bv.bv_val, bv.bv_len,
-                          STRCONST("\n"));
+    if(oldap_str_needs_base64(bv.bv_val, bv.bv_len)) {
+      char *dn_b64 = NULL;
+      size_t dn_b64_sz = 0;
+
+      /* A DN with e.g. CR/LF would inject LDIF lines, so base64-encode it. */
+      result = curlx_base64_encode((uint8_t *)bv.bv_val, bv.bv_len,
+                                   &dn_b64, &dn_b64_sz);
+      if(!result)
+        result = client_write(data, STRCONST("DN:: "), dn_b64, dn_b64_sz,
+                              STRCONST("\n"));
+      curlx_free(dn_b64);
+    }
+    else
+      result = client_write(data, STRCONST("DN: "), bv.bv_val, bv.bv_len,
+                            STRCONST("\n"));
     if(result)
       break;
 
@@ -1185,6 +1285,17 @@ static CURLcode oldap_recv(struct Curl_easy *data, int8_t sockindex, char *buf,
 
       if(!bv.bv_val)
         break;
+
+      /* An attribute type has no base64 form in LDIF, so a type carrying
+         control bytes (CR/LF etc.) would let a hostile server inject lines.
+         A conformant type name never contains them, so reject it. */
+      if(oldap_str_needs_base64(bv.bv_val, bv.bv_len)) {
+        failf(data, "LDAP local: attribute type contains illegal bytes");
+        if(bvals)
+          ber_memfree(bvals);
+        result = CURLE_WEIRD_SERVER_REPLY;
+        break;
+      }
 
       if(!bvals) {
         result = client_write(data, STRCONST("\t"), bv.bv_val, bv.bv_len,
@@ -1205,24 +1316,8 @@ static CURLcode oldap_recv(struct Curl_easy *data, int8_t sockindex, char *buf,
         if(result)
           break;
 
-        if(!binary) {
-          /* check for a leading ':' or '<' (not a SAFE-INIT-CHAR per RFC
-             2849) or leading or trailing whitespace */
-          if(bvals[i].bv_len &&
-             ((bvals[i].bv_val[0] == ':') || (bvals[i].bv_val[0] == '<') ||
-              ISBLANK(bvals[i].bv_val[0]) ||
-              ISBLANK(bvals[i].bv_val[bvals[i].bv_len - 1])))
-            binval = TRUE;
-          else {
-            /* check for unprintable characters */
-            unsigned int j;
-            for(j = 0; j < bvals[i].bv_len; j++)
-              if(!ISPRINT(bvals[i].bv_val[j])) {
-                binval = TRUE;
-                break;
-              }
-          }
-        }
+        if(!binary)
+          binval = oldap_str_needs_base64(bvals[i].bv_val, bvals[i].bv_len);
         if(binary || binval) {
           char *val_b64 = NULL;
           size_t val_b64_sz = 0;
@@ -1290,6 +1385,7 @@ void Curl_ldap_version(char *buf, size_t bufsz)
  */
 const struct Curl_protocol Curl_protocol_ldap = {
   oldap_setup_connection,               /* setup_connection */
+  ZERO_NULL,                            /* setup_filters */
   oldap_do,                             /* do_it */
   oldap_done,                           /* done */
   ZERO_NULL,                            /* do_more */

@@ -62,7 +62,8 @@ struct Curl_easy;
 CURLcode Curl_client_write(struct Curl_easy *data, int type, const char *buf,
                            size_t len) WARN_UNUSED_RESULT;
 
-CURLcode Curl_client_flush(struct Curl_easy *data);
+/* Flush buffered data. Set eos when no more input will be written. */
+CURLcode Curl_client_flush(struct Curl_easy *data, bool eos);
 
 /**
  * Free all resources related to client writing.
@@ -124,7 +125,7 @@ struct Curl_cwtype {
                        struct Curl_cwriter *writer, int type,
                        const char *buf, size_t nbytes);
   CURLcode (*do_flush)(struct Curl_easy *data,
-                       struct Curl_cwriter *writer);
+                       struct Curl_cwriter *writer, bool eos);
   void (*do_close)(struct Curl_easy *data,
                    struct Curl_cwriter *writer);
   size_t cwriter_size;  /* sizeof() allocated struct Curl_cwriter */
@@ -187,8 +188,8 @@ struct Curl_cwriter *Curl_cwriter_get_by_name(struct Curl_easy *data,
 #define Curl_cwriter_write(d, w, t, b, n) \
   ((w) ? (w)->cwt->do_write((d), (w), (t), (b), (n)) : CURLE_WRITE_ERROR)
 
-#define Curl_cwriter_flush(d, w) \
-  ((w) ? (w)->cwt->do_flush((d), (w)) : CURLE_WRITE_ERROR)
+#define Curl_cwriter_flush(d, w, eos) \
+  ((w) ? (w)->cwt->do_flush((d), (w), (eos)) : CURLE_WRITE_ERROR)
 
 /* TRUE if client writer is paused. */
 #define Curl_cwriter_is_paused(d)     ((bool)(d)->req.writer.paused)
@@ -196,7 +197,7 @@ struct Curl_cwriter *Curl_cwriter_get_by_name(struct Curl_easy *data,
 /**
  * Unpause client writer and flush any buffered date to the client.
  */
-CURLcode Curl_cwriter_unpause(struct Curl_easy *data);
+CURLcode Curl_cwriter_unpause(struct Curl_easy *data, bool flush);
 
 /**
  * Default implementations for do_init, do_write, do_close that
@@ -208,7 +209,7 @@ CURLcode Curl_cwriter_def_write(struct Curl_easy *data,
                                 struct Curl_cwriter *writer, int type,
                                 const char *buf, size_t nbytes);
 CURLcode Curl_cwriter_def_flush(struct Curl_easy *data,
-                                struct Curl_cwriter *writer);
+                                struct Curl_cwriter *writer, bool eos);
 void Curl_cwriter_def_close(struct Curl_easy *data,
                             struct Curl_cwriter *writer);
 
@@ -375,20 +376,6 @@ curl_off_t Curl_creader_total_length(struct Curl_easy *data);
  * @return -1 if length is indeterminate
  */
 curl_off_t Curl_creader_client_length(struct Curl_easy *data);
-
-/**
- * Ask the installed reader at phase CURL_CR_CLIENT to start
- * reading from the given offset. On success, this will reduce
- * the `total_length()` by the amount.
- * @param data    the transfer to read client bytes for
- * @param offset  the offset where to start reads from, negative
- *                values will be ignored.
- * @return CURLE_OK if offset could be set
- *         CURLE_READ_ERROR if not supported by reader or seek/read failed
- *                          of offset larger than total length
- *         CURLE_PARTIAL_FILE if offset led to 0 total length
- */
-CURLcode Curl_creader_resume_from(struct Curl_easy *data, curl_off_t offset);
 
 /**
  * Unpause all installed readers.

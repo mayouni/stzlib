@@ -1016,7 +1016,8 @@ proposes, and only a walk judges (`engine/src/testoor_explain.zig`, `testoor_pro
 - **bind** -- the nodes whose names share the words of a promise written in words, the most shared first: a lexical
   proposal. `--confirm ID --by NAME --store FILE` records a person's binding; no binding is recorded without a name.
 - **draft** -- six lines for a node: the load, a stop, the promise of its doc comment, a call, the answer printed, and the
-  line where a person writes the claim. Read by the reader and walked once, it is `unjudged`: it holds no claim until a
+  line where a person writes the claim. With `--load FILE.haro`, the six lines are plain Haro (`print`, and `String()` for the answer),
+  for a program that loads nothing else (2026-12-10). Read by the reader and walked once, it is `unjudged`: it holds no claim until a
   person writes one, and it goes where `--out` says, never into a suite.
 
 **Measured 2026-11-29** on stzlib, haro.exe v0.78, the graph of 6.10: today's string tours walked in the probed copy of the
@@ -1068,7 +1069,7 @@ tested by sentences, each with the verdict its court must give. Haro keeps them 
 | `counts` | an accepted sentence's `count KIND N` line gives N; a refused sentence counts nothing |
 | `contains`, `lacks` | the whole output holds, or does not hold, each fragment |
 | `diagnose` | **the refusal by its name**: the first diagnostic of the court's machine form has the code, the cites in their order, and the severity when stated |
-| `record` | a refused refinement's record, the second line: its code, every cite stated, and the C2 shape (`code`, `severity`, `message`, `span` with a whole line, `cites`, `language`; no bare boolean or null) |
+| `record` | a refused refinement's record, the second line: its code, every cite stated, and its six parts, the shape that Haro's contract names C2 (`code`, `severity`, `message`, `span` with a whole line, `cites`, `language`; no bare boolean or null). The claim's line says "in a record with its six parts" |
 | `revert` | the inverse of an admitted refinement restores the sentence byte for byte |
 
 **Rung 2, a refusal by its name.** A claim on a refusal reads `refused as NO_HOLDER, citing rule:NO_HOLDER, article:5`,
@@ -1086,7 +1087,7 @@ refusal by its name, the code and cites of the court's first diagnostic, `got:  
 diagnostic`; for a first line, the line; for a count, the count given. A claim that holds prints nothing more.
 
 **A case runs as Haro's guard runs it**: from the folder that holds the courts, with `HARO_NOCACHE=1`, standard output
-only; `meta` is `haro haro.haro ARGS`; `refine` and `audit` work on a copy of the sentence in a fresh folder, shared by the
+only; `meta` is `haro haro.haro ARGS`; `refine` and `audit` work on a copy of the sentence in a fresh folder, removed when the case is judged, shared by the
 steps of a `sequence`, its path written `<copy>` in the output; every other verb is `haro COURT VERB ARGS`. **Testoor
 writes nothing in the language's folder.** With `--twin` (Haro's checked build) every case states one more claim: the
 two runtimes print the same bytes.
@@ -1106,6 +1107,13 @@ cases, 483 claims, all kept, 10 tours kept, in 53 s**, each case claiming beside
 bytes. A refusal's name changed in a copy (`NO_HOLDER` to `NO_OWNER`) fails its claim; nothing else moves. Haro's case
 files of other shapes (`a_cases.json`, `forms_cases.json`, `narration_cases.json`, `multi_cases.json`, and v0.81's
 `cases/` folders judged by `court.py`) are not read yet.
+
+**What `refused` asks (2026-12-10).** The claim "the sentence is refused" holds when the court's first line is no
+acceptance: it begins neither with `ok` nor, for a refinement, with `admitted:`. Haro's guard asks only that the line
+not begin with `ok` (`haro_forge.py`), which an accepted refinement satisfies too, so on a refinement its `refused` could
+not fail on the one thing it is about. Testoor asks both; on Haro's ten files the 349 claims are unchanged. Found by a
+reader of the Testoor book's chapter 41, who asked what the claim looks for; reported to the Haro desk
+(TESTOOR-HARO-REFUSEDREFINE-01).
 
 ### 6.19 What can make two runs differ: `testoor varies` (TESTOOR_ON_HARO.md, rung 4)
 
@@ -1203,6 +1211,126 @@ deadline read as finished (4), a line marked `[fail]` read as kept (18), a claim
 a tour that judged no claim read as kept (2), a verdict marker read in one case only (74), a line `[ok]` not read as kept
 (50). The eighth, a program that exits 1 read as finished, failed one test of the core and no golden case: no stored
 verdict turns on an exit code of 1 alone, and a case that pins it is owed.
+
+### 6.22 A refinement kept on evidence, on a court made by Haro: `testoor gate` (TESTOOR_ON_HARO.md, rung 6, Testoor's side)
+
+    testoor gate COURT.haro SENTENCE REFINEMENT.rfn --tours FOLDER --graph GRAPH.json --points POINTS.json
+                 [--policy SENTENCE --policy-court COURT.haro] [--option VALUE ...] [--seed N] [--suffix S]
+                 [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json] [--logbook FILE.json]
+    testoor gate --again EVIDENCE.json [--haro PATH]
+
+A court made by Haro admits a refinement through five stages, each a rule of the language's declaration (structural,
+constraint, derivation, governance, trust). None of them runs the program that reads the sentence. `testoor gate` is the
+sixth stage, **evidence**, played by Testoor on that court: 6.15 builds it on the library's refinable code; this section
+builds it on a language declared in Haro, for a program that loads nothing (`engine/src/testoor_gate.zig`, and `gateCmd`
+in `testoor_main.zig`).
+
+**In this order.** Everything the gate reads is read before the court is asked, so a file that is missing stops the gate
+before anything is written (exit 2).
+
+1. **The rules.** `haro COURT refine SENTENCE REFINEMENT`, from the current folder, as Haro's guard runs a court. A
+   first line `admitted: TARGET FROM -> TO [POSTURE] (STAGES passed); inverse in PATH` is an admission: the court has
+   written `SENTENCE.refined` and its inverse. Any other first line is a refusal by the rules, named by the `code` of the
+   record on the second line: no tour is walked, and the gate exits 1.
+2. **The cascade.** The points file lists, for each value by its **seat** (what follows the target's last point, `CEILING`
+   in `main.CEILING`, without regard to case), the functions that read it and its **tier**, what a mistake in it costs:
+   `{"points":[{"seat":"CEILING","read_by":["Ceiling"],"tier":3}]}`. The cascade is those functions and their callers'
+   closure in the program's graph: the `reach` of the impact record (5.1, 6.7) for `changed` = `read_by`. A target whose
+   seat the file does not list stops the gate before the court is asked: it cannot tell which functions read the value.
+3. **The tours.** Those whose source names a function of the cascade, the impact record's `selected`; a graph that is not
+   complete selects every tour, as for any change (ruling 16).
+4. **The walk.** Each selected tour is walked once, and is given the refined sentence's absolute path in the variable
+   `TESTOOR_SUBJECT`, so that it reads the sentence as the refinement leaves it, and the run's seed in the variable
+   `TESTOOR_SEED`. Every walk of the core gives a tour that variable since 2026-12-10, beside `{seed}` in a manifest
+   tour's arguments: a Haro tour is started as `haro FILE`, and had no way to read the seed, so a seed kept in a record
+   controlled nothing (6.19). A tour that makes random choices seeds itself with it,
+   `Seed(Number(SysGet("TESTOOR_SEED")))`; a tour that makes none is the same run whatever the seed. The walk is made against
+   the graph, so tours walked in a probed copy (6.8) say which functions they ran; `--logbook` writes the walk's own
+   logbook, which `testoor explain` reads (6.16).
+5. **The policy**, 6.15's floor on a court's postures (`trusted`, `external`, `sandboxed`, `llm`), the first that applies:
+
+   | the evidence | refuses |
+   |---|---|
+   | a tour did not run to its end, or a claim diverged | every posture |
+   | no tour concerns the value, or a claim is unreached or unjudged | a posture below `trusted`, on a value whose tier reaches the policy's `agent_from_tier` (2) |
+   | a claim is unjudged | `trusted` too, when the policy's `trusted_unjudged` is `refused` (it is `allowed`) |
+
+   A claim left to a person's sense (`unperceived`) refuses nothing: a person's verdict is no part of this gate.
+6. **Kept or refused.** Kept: the gate writes the record of the refinement to `SENTENCE.evidence.json` (or `--out`) and
+   exits 0. Refused at the stage of evidence: it removes what the court wrote and exits 1. **A refused refinement leaves
+   the folder as it found it**: a `SENTENCE.refined` and its inverse that an earlier refinement left are set aside while
+   the court writes there again, put back on a refusal, and let go when the new refinement is kept.
+
+**The policy is a sentence.** `--policy SENTENCE --policy-court COURT` reads the two settings from what the policy's own
+court prints for `check`: a first line `ok`, then `agent_from_tier N` and `trusted_unjudged allowed|refused` among the
+lines of its first declaration's seats. A sentence the court does not accept, or one that lacks a seat, is no policy:
+the gate refuses to run (exit 2), it never falls back on the default. So a change to the policy is itself a refinement,
+judged by that court: a language that puts both points behind a floor of `trusted` refuses an agent that proposes to be
+held from a higher tier, at its trust stage. The Testoor book declares such a language in 56 lines
+(`examples/evidence_v1.haro`), and Haro's forge makes its court.
+
+**The record** (`"testoor":"gate"`, protocol 3), written one part to a line and one claim to a line, so that a person
+reads it too: `verdict` (`kept`, `refused`), `stage` (`rules`, `evidence` or empty),
+`why`; `court`, `sentence`, `refinement`; what the refinement states, `target`, `from`, `to`, `author`, `posture`;
+`rules` (`admitted`, `stages`, `code`, `words`); and, when the rules admitted, `point` (`seat`, `read_by`, `tier`),
+`cascade`, `complete`, `tours` (`folder`, `walked`, `left_out`), `graph`, `points`, `policy` (the two settings, and the
+sentence and the court they were read from), `seed`, `counts`, every claim walked with its tour, its stop and its state,
+`refined` and `inverse`. It names everything the same walk needs to be made again: `testoor gate --again RECORD` runs
+the rules, selects the tours again from the record's graph, points and folder, walks them with the record's seed,
+compares each claim with the record's, and says `THE SAME` (exit 0)
+or `DIFFERS`, with each claim that is in another state or that only one of the two holds (exit 1).
+
+**Several options for one value** (`--option VALUE`, twice or more): each option takes the place of the refinement's
+`TO`, passes the rules, and is walked on the same tours with one seed; what the court wrote is removed after each. The
+first option that the rules admit is what the others are held to: an option whose claims are not in the same states is
+named, with each claim that differs (`DIFFER`, exit 1); when all agree, `AGREE`, exit 0; when the rules refuse every
+option, `REFUSED`, exit 1, and no tour is walked. Nothing is kept in any of the three. This
+is 6.15's excursion across a knob's options, on a court.
+
+**What it prints**, for a person, on the standard output: what was proposed and by whom; `rules`, `cascade`, `tours`,
+`evidence` (the counts, the seed, the time, and each claim that is not kept), `policy`; then `KEPT`, `REFUSED`,
+`AGREE`, `DIFFER`, `THE SAME` or `DIFFERS`, and `exit N`.
+
+**Measured 2026-12-04 and 2026-12-10**, haro.exe v0.83 and v0.84, on the bank's ledger of Haro's `spike` at 854f02b
+(`ledger_court.haro`) and the Testoor book's program `examples/gate/bank.haro`, 12 functions and two tours of two claims
+each: a ceiling raised by an external actor is kept on 1 tour of 2, 2 claims kept, and walked again `THE SAME`; a ceiling
+lowered to 500,000, admitted by all five stages, is refused for one claim, "the balance stays within the account's
+ceiling", and the refined ledger kept before it is back in place; an agent's raise is refused by the rules as
+`TRUST_FLOOR`, no tour walked; an agent's words for the limit's message, admitted by the rules, leave one claim unjudged
+and are refused on a value of tier 2, and the same words from a trusted author are kept; of three ways of writing the
+limit's rule, `amount < daily` is named as the one whose results differ. The policy's court refuses the agent's proposal
+to be held from tier 3 as `TRUST_FLOOR`. Nine tests of the core, in `testoor_gate.zig`, hold the parts that run nothing (the court's first line,
+the refinement's text and its options, the points, the policy read from its court's lines, the decision, two walks
+compared, the record).
+
+**Next, decided 2026-12-10** (each is named by a chapter of the Testoor book's Part X):
+
+- **The stage that refused**, read from the court's own record of the refinement, so that the gate's record names the
+  stage (trust, governance and so on) beside the refusal's code.
+- **The claims of the evidence kept before**: at each refinement of a value, the gate compares the claims it walked with
+  those of the last record kept for that value, and lists each claim that is no longer there (today a person runs
+  `testoor inherited` on two records, 6.14).
+- **A grade for a tier**: the policy asking, for a tier, a grade of the ladder over the cascade (5.2's `min_grade`),
+  where it asks today that every claim be true.
+- **The cascade first among the suspects**: for a refinement refused at the stage of evidence, `testoor explain` listing
+  the functions of the cascade before the others.
+- **The record of a comparison**: the options walked and each claim's state on each, written with `--out` as a kept
+  refinement's record is; today the comparison is printed.
+
+**Designed**, described here and built later:
+
+- **Haro's court asking Testoor itself**, as a stage of its own `refine`, so that one command of the court gives the
+  rules' verdict and the tours' (TESTOOR_ON_HARO.md, rung 6, Haro's side).
+- **A refinement that states its cascade**: Haro's charter lets a refinement's text name its cascade, which then becomes
+  a claim; the gate would hold the stated cascade to the graph's.
+- **The record in the court's chain**: the gate's record named by the court's own history of refinements, beside each
+  refinement's inverse.
+- **A person's verdict at the gate**: a claim left to a person's sense holding a proposal below `trusted` until the
+  registry of perceptions (6.13) holds a verdict for it, as a claim that could not be judged holds it today.
+- **The options read from the declaration**: a value's options taken from its menu in the language's declaration given
+  as data (HARO-DECLARATION-DATA-01), where the command lists them today.
+- **A claim rewritten under the same words**: the record keeping, for each claim, a mark of the line that makes it, so
+  that a claim whose words stay and whose check changes is listed with the claims that are no longer there.
 
 ## 7. Conformance
 

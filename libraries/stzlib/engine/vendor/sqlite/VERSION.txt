@@ -1,13 +1,13 @@
-SQLite 3.53.4 -- the amalgamation (sqlite3.c + sqlite3.h)
+SQLite 3.55.0 -- the amalgamation (sqlite3.c + sqlite3.h)
 
-Source:    https://sqlite.org/2026/sqlite-amalgamation-3530400.zip
-Asset:     sqlite-amalgamation-3530400.zip (2,946,650 bytes)
-Released:  2026-07-24 (SQLITE_SOURCE_ID 2026-07-24 19:02:57
-           bf7c7f30031888f4e796e429ab3978879485813aaca6f641c7b33e4e09459bcc)
-SHA3-256:  628a44cfe82c66aed1ccbbe85a562d2e33ebe64b3288981ed76285612227934e
+Source:    https://sqlite.org/2026/sqlite-amalgamation-3550000.zip
+Asset:     sqlite-amalgamation-3550000.zip (3,076,745 bytes)
+Released:  2026-12-07 (SQLITE_SOURCE_ID 2026-12-07 14:18:39
+           c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985)
+SHA3-256:  d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214
            (the digest sqlite.org publishes -- checked against the raw
-           download page and the file, 2026-09-29)
-SHA-256:   1e71ddf93849c6a6ecf58b827c0692073d2dd7ee40196158068f7b29f422e87d
+           download page and the file, 2026-12-10)
+SHA-256:   c3408626159420e3096ff78825648787eb92e3e1250ecbae1ea096cfeb1fd782
            (computed here from the same verified file, for tools that
            only speak SHA-256)
 
@@ -18,7 +18,8 @@ SQLITE_OMIT_LOAD_EXTENSION and SQLITE_DQS=0 (engine/build.zig addSqlite).
 HISTORY. Vendored at 3.49.1 (2025-02-18) with the Unicode data store
 (0e3d0ffec) and never updated until 2026-09-29, when the stzlib-security
 plane moved it to 3.53.4 (threat-model R15). The 3.50 line and later
-carry security fixes. Compiled into stz_db, stz_seclog (the durable
+carry security fixes. Moved to 3.55.0 on 2026-12-10 (RADAR-VENDORW49-01).
+Compiled into stz_db, stz_seclog (the durable
 security log), stz_unidata (it reads the pre-built unicode.db -- the same
 answers on both versions, checked) and the SQLite fuzz harness.
 
@@ -29,9 +30,9 @@ base/test/security/sql_bound_narrated.ring, durable_ledger_narrated.ring,
 
 --- SBOM record (read by engine/tools/sbom.py; keep the keys) ---
 Component:        SQLite
-Version:          3.53.4
-Source:           https://sqlite.org/2026/sqlite-amalgamation-3530400.zip
+Version:          3.55.0
+Source:           https://sqlite.org/2026/sqlite-amalgamation-3550000.zip
 Licence:          blessing
-Purl:             pkg:generic/sqlite@3.53.4
-Archive-SHA-256:  1e71ddf93849c6a6ecf58b827c0692073d2dd7ee40196158068f7b29f422e87d
-Tree-Digest:      67c69bab26d82626ccf538142735a9e4896b076924e216d3fd01259af54b459d
+Purl:             pkg:generic/sqlite@3.55.0
+Archive-SHA-256:  c3408626159420e3096ff78825648787eb92e3e1250ecbae1ea096cfeb1fd782
+Tree-Digest:      6c1a85106f01dcb4fc8193f4f131a1ec0c59438657d36aabc40d312dad2ab95e

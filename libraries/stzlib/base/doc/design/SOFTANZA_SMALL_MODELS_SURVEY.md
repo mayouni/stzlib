@@ -53,6 +53,7 @@
 | tabular | kNN, logistic, ID3, k-means | TabICL (licence unverified) | none; the floor is weak |
 | text → record / SQL | `stzOutputSchema` + `stzLLMFunction`; no NL→SQL | NuExtract-2.0-2B (MIT) | accept `qwen2vl` arch string for text |
 | security (content) | structural rules only | Qwen3Guard-Gen-0.6B (Apache, runs) · *Prompt Guard / ProtectAI: DeBERTa or Llama licence — blocked* | measure |
+| health (added 2026-12-10, RADAR-MEDGEMMA2-01) | none | **MedGemma 2** E4B-it (about 8B, 4.5B effective, reads audio) and 26B-A4B-it (25.2B, 3.8B active): Google's HAI-DEF terms and Prohibited Use Policy, weights gated behind accepting them; tool calls (FHIR, SQL, Python) only in a sandbox; not for direct clinical use | above this table's ~3 GB; its terms are a click-through, which is the Principal's at any size; the engine's `gemma4` decoder is the one to try first |
 | geo | country-name resolution | **no model earns a place** | assemble the fuzzy gazetteer floor first |
 | speech → text | SAPI closed grammar (100 %), dictation 66.7 % (**fails its own gate**) | **whisper.cpp** (MIT; core ~520 KB; also runs Parakeet) · **Qwen3-ASR-0.6B** (Apache; French + Arabic; Qwen3 decoder) | vendor with the C++ static-init patches; or encoder + embedding injection + 2nd slot |
 | text → speech | SAPI voices (en, fr; no Arabic) | **none permissive**: Piper successor GPL-3, kokoro.cpp links espeak-ng (GPL), Supertonic OpenRAIL-M | none now |

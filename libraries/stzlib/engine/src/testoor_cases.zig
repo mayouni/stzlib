@@ -157,7 +157,8 @@ fn isCite(s: []const u8) bool {
     return true;
 }
 
-/// the C2 record's shape, as Haro's guard checks it (c2_valid): null when it holds, else what is wrong
+/// the shape of a refusal's record, which Haro's contract names C2, as Haro's guard checks it (c2_valid): its six parts
+/// (`code`, `severity`, `message`, `span`, `cites`, `language`), each in its format. Null when it holds, else what is wrong
 fn c2Defect(rec: J.Value) ?[]const u8 {
     for ([_][]const u8{ "code", "severity", "message", "span", "cites", "language" }) |k| {
         if (rec.get(k) == null) return "a key is missing";
@@ -211,7 +212,10 @@ pub fn judge(a: Allocator, c: Case, out_raw: []const u8) ![]Claim {
     var claims: std.ArrayList(Claim) = .empty;
 
     if (c.first) |f| try claims.append(a, .{ .text = try std.fmt.allocPrint(a, "the first line holds {s}", .{try quoted(a, f)}), .ok = std.mem.indexOf(u8, first, f) != null, .want = f, .got = first });
-    if (c.refused) try claims.append(a, .{ .text = "the sentence is refused", .ok = !T.startsWith(first, "ok") });
+    // refused: the court's first line is no acceptance, neither `ok` nor, for a refinement, `admitted:`. Haro's guard asks
+    // only that it not begin with `ok` (haro_forge.py), which an accepted refinement satisfies too: a claim that could not
+    // fail on the one thing it is about. Testoor asks both (2026-12-10).
+    if (c.refused) try claims.append(a, .{ .text = "the sentence is refused", .ok = !T.startsWith(first, "ok") and !T.startsWith(first, "admitted:") });
     for (c.counts) |k| {
         var got: ?i64 = null;
         if (accepted) for (lines.items[1..]) |l| {
@@ -256,7 +260,7 @@ pub fn judge(a: Allocator, c: Case, out_raw: []const u8) ![]Claim {
             } else |_| {}
         }
         const cites = if (want.cites.len > 0) try std.fmt.allocPrint(a, ", citing {s}", .{try joinList(a, want.cites)}) else "";
-        try claims.append(a, .{ .text = try std.fmt.allocPrint(a, "the refinement is refused as {s}{s}, in a record of the C2 shape", .{ want.code, cites }), .ok = ok });
+        try claims.append(a, .{ .text = try std.fmt.allocPrint(a, "the refinement is refused as {s}{s}, in a record with its six parts", .{ want.code, cites }), .ok = ok });
     }
     if (c.revert) try claims.append(a, .{ .text = "the inverse restores the sentence byte for byte", .ok = std.mem.indexOf(u8, out, "[revert] restored byte for byte") != null });
     return claims.items;
@@ -520,7 +524,7 @@ test "a refusal expected by its words and by its name (rung 2)" {
     try testing.expect(!(try judge(a, cs[2], "not a machine form"))[0].ok);
 }
 
-test "a refused refinement's record: its name, its cites, and the C2 shape" {
+test "a refused refinement's record: its name, its cites, and its six parts" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -532,6 +536,16 @@ test "a refused refinement's record: its name, its cites, and the C2 shape" {
     try testing.expect(!(try judge(a, c, "refused\n{\"code\": \"refine point\"}"))[0].ok);
     try testing.expect(isCode("NO_HOLDER") and isCode("REFINE-POINT") and !isCode("no") and !isCode("A__B") and !isCode("A_"));
     try testing.expect(isCite("article:5") and isCite("rule:a.b-c") and !isCite("law:5") and !isCite("rule:"));
+}
+
+test "refused is no acceptance: neither ok nor, for a refinement, admitted" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = Case{ .id = "R", .name = "", .verb = "refine", .steps = &.{}, .refused = true };
+    try testing.expect((try judge(a, c, "ledger (line 3): trust: posture :llm below the required floor :external\n"))[0].ok);
+    try testing.expect(!(try judge(a, c, "admitted: main.CEILING 5000000 -> 9000000 [external] (trust passed); inverse in x.rfn\n"))[0].ok);
+    try testing.expect(!(try judge(a, c, "ok\ncount ACCOUNT 2\n"))[0].ok);
 }
 
 test "the language is read from the declaration, never guessed" {

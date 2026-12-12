@@ -168,12 +168,6 @@ static ULONG ldap_win_bind_auth(LDAP *server, const char *user,
   }
   else
 #endif
-#ifdef USE_NTLM
-  if(authflags & CURLAUTH_NTLM) {
-    method = LDAP_AUTH_NTLM;
-  }
-  else
-#endif
 #ifndef CURL_DISABLE_DIGEST_AUTH
   if(authflags & CURLAUTH_DIGEST) {
     method = LDAP_AUTH_DIGEST;
@@ -230,27 +224,30 @@ static ULONG ldap_win_bind(struct Curl_easy *data, LDAP *server,
 }
 #endif /* USE_WIN32_LDAP */
 
+/* RFC 2849: a string that is not a SAFE-STRING (leading ':' or '<', leading or
+   trailing space, or any non-printable byte such as CR/LF) cannot go into LDIF
+   as-is. DNs and values get base64-encoded instead; an attribute type has no
+   base64 form in LDIF and is rejected by the caller. */
+static bool ldap_str_needs_base64(const char *s, size_t len)
+{
+  size_t i;
+  if(!len)
+    return FALSE;
+  if((s[0] == ':') || (s[0] == '<') || ISBLANK(s[0]) || ISBLANK(s[len - 1]))
+    return TRUE;
+  for(i = 0; i < len; i++)
+    if(!ISPRINT(s[i]))
+      return TRUE;
+  return FALSE;
+}
+
 static bool ldap_value_needs_base64(const char *attr, size_t attr_len,
                                     const BerValue *val)
 {
-  ber_len_t j;
-
   if((attr_len > 7) && curl_strequal(";binary", attr + attr_len - 7))
     return TRUE;
 
-  /* check for a leading ':' or '<' (not a SAFE-INIT-CHAR per RFC 2849) or
-     leading or trailing whitespace */
-  if(val->bv_len && ((val->bv_val[0] == ':') || (val->bv_val[0] == '<') ||
-                     ISBLANK(val->bv_val[0]) ||
-                     ISBLANK(val->bv_val[val->bv_len - 1])))
-    return TRUE;
-
-  /* check for unprintable characters */
-  for(j = 0; j < val->bv_len; j++)
-    if(!ISPRINT(val->bv_val[j]))
-      return TRUE;
-
-  return FALSE;
+  return ldap_str_needs_base64(val->bv_val, val->bv_len);
 }
 
 #ifdef USE_WIN32_LDAP
@@ -270,6 +267,14 @@ static CURLcode show_vals(struct Curl_easy *data, BerValue **vals,
   CURLcode result = CURLE_OK;
   int i;
   size_t attr_len = strlen(attr);
+
+  /* An attribute type has no base64 form in LDIF, so a type carrying control
+     bytes (CR/LF etc.) would let a hostile server inject lines. A conformant
+     type name never contains them, so reject it. */
+  if(ldap_str_needs_base64(attr, attr_len)) {
+    failf(data, "LDAP local: attribute type contains illegal bytes");
+    return CURLE_WEIRD_SERVER_REPLY;
+  }
 
   for(i = 0; vals[i] && !result; i++) {
     result = Curl_client_write(data, CLIENTWRITE_BODY, "\t", 1);
@@ -352,12 +357,12 @@ static CURLcode ldap_do(struct Curl_easy *data, bool *done)
     goto quit;
   }
 
-  result = Curl_conn_get_ip_info(data, conn, FIRSTSOCKET, &is_ipv6, &ipquad);
+  result = Curl_conn_get_ip_info(data, conn, &is_ipv6, &ipquad);
   if(result)
     goto quit;
 
   /* Get the URL scheme (either ldap or ldaps) */
-  ldap_ssl = Curl_conn_is_ssl(conn, FIRSTSOCKET);
+  ldap_ssl = Curl_conn_is_ssl(conn);
   infof(data, "LDAP local: trying to establish %s connection",
         ldap_ssl ? "encrypted" : "cleartext");
 
@@ -408,14 +413,13 @@ static CURLcode ldap_do(struct Curl_easy *data, bool *done)
       ldap_set_option(server, LDAP_OPT_SERVER_CERTIFICATE,
                       (void *)(uintptr_t)bypass_cert_verify);
     }
-#else /* !USE_WIN32_LDAP */
+#elif defined(LDAP_OPT_X_TLS) /* !USE_WIN32_LDAP */
     int ldap_option;
     const char *ldap_ca = conn->ssl_config.CAfile;
-#ifdef LDAP_OPT_X_TLS
     if(conn->ssl_config.verifypeer) {
       /* OpenLDAP SDK supports BASE64 files. */
-      if(data->set.ssl.primary.cert_type &&
-         !curl_strequal(data->set.ssl.primary.cert_type, "PEM")) {
+      if(conn->ssl_config.cert_type &&
+         !curl_strequal(conn->ssl_config.cert_type, "PEM")) {
         failf(data, "LDAP local: ERROR OpenLDAP only supports PEM cert-type");
         result = CURLE_SSL_CERTPROBLEM;
         goto quit;
@@ -453,17 +457,14 @@ static CURLcode ldap_do(struct Curl_easy *data, bool *done)
       result = CURLE_SSL_CERTPROBLEM;
       goto quit;
     }
-#else /* !LDAP_OPT_X_TLS */
-    (void)ldap_option;
-    (void)ldap_ca;
+#else /* !USE_WIN32_LDAP && !LDAP_OPT_X_TLS */
     /* we should probably never come up to here since configure
        should check in first place if we can support LDAP SSL/TLS */
     failf(data, "LDAP local: SSL/TLS not supported with this version "
           "of the OpenLDAP toolkit");
     result = CURLE_SSL_CERTPROBLEM;
     goto quit;
-#endif /* LDAP_OPT_X_TLS */
-#endif /* USE_WIN32_LDAP */
+#endif
 #endif /* HAVE_LDAP_SSL */
   }
   else if(data->set.use_ssl > CURLUSESSL_TRY) {
@@ -534,12 +535,28 @@ static CURLcode ldap_do(struct Curl_easy *data, bool *done)
         result = dn ? CURLE_OUT_OF_MEMORY : CURLE_FAILED_INIT;
       else {
         name_len = strlen(name);
-        result = Curl_client_write(data, CLIENTWRITE_BODY, "DN: ", 4);
+        if(ldap_str_needs_base64(name, name_len)) {
+          char *dn_b64 = NULL;
+          size_t dn_b64_sz = 0;
+
+          /* A DN with e.g. CR/LF would inject LDIF lines, so encode it */
+          result = curlx_base64_encode((uint8_t *)name, name_len,
+                                       &dn_b64, &dn_b64_sz);
+          if(!result)
+            result = Curl_client_write(data, CLIENTWRITE_BODY, "DN:: ", 5);
+          if(!result)
+            result = Curl_client_write(data, CLIENTWRITE_BODY, dn_b64,
+                                       dn_b64_sz);
+          curlx_free(dn_b64);
+        }
+        else {
+          result = Curl_client_write(data, CLIENTWRITE_BODY, "DN: ", 4);
+          if(!result)
+            result = Curl_client_write(data, CLIENTWRITE_BODY, name, name_len);
+        }
+        if(!result)
+          result = Curl_client_write(data, CLIENTWRITE_BODY, "\n", 1);
       }
-      if(!result)
-        result = Curl_client_write(data, CLIENTWRITE_BODY, name, name_len);
-      if(!result)
-        result = Curl_client_write(data, CLIENTWRITE_BODY, "\n", 1);
       FREE_ON_WINLDAP(name);
       ldap_memfree(dn);
       if(result)
@@ -924,12 +941,13 @@ void Curl_ldap_version(char *buf, size_t bufsz)
 {
 #ifdef USE_WIN32_LDAP
   curl_msnprintf(buf, bufsz, "WinLDAP");
-#else
-#ifdef LDAP_OPT_X_TLS_PASSPHRASE
-  static const char flavor[] = "/Apple";
+#elif defined(LDAP_OPT_X_TLS_PASSPHRASE)
+  /* Skip querying version for Apple's OpenLDAP fork. It was reported to make
+     DNS/network requests during the process, which in cases can take a long
+     time. The returned version is 2.4.28 in all known OS releases. */
+  curl_msnprintf(buf, bufsz, "AppleLDAP");
 #else
   static const char flavor[] = "";
-#endif
   LDAPAPIInfo api;
   api.ldapai_info_version = LDAP_API_INFO_VERSION;
 
@@ -962,6 +980,7 @@ void Curl_ldap_version(char *buf, size_t bufsz)
  */
 const struct Curl_protocol Curl_protocol_ldap = {
   ZERO_NULL,                            /* setup_connection */
+  ZERO_NULL,                            /* setup_filters */
   ldap_do,                              /* do_it */
   ZERO_NULL,                            /* done */
   ZERO_NULL,                            /* do_more */

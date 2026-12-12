@@ -1,0 +1,208 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# AN AGENT THAT THINKS BEFORE IT ACTS -- the Softanzuter as the agent's mind (SOFTANZUTER-REVIVAL-01 (a), rung S2b-2)
+#
+# stzPIAgent acts through skills, each under governance. Given a mind (GiveMind), it thinks before every pass over
+# its skills: the mind settles over the facts of the memory and over what the agent perceived, and what it read and
+# concluded is in the memory before a skill looks. The loop of acts is the agent's, as before; the thinking inside
+# it is the Softanzuter's (base/regex/stzSoftanzuter.haro), joined to the memory by base/agentic/stzAgentMind.haro.
+#
+# A conclusion must never be worth more than what it rests on. The gates of governance read a fact's source and its
+# time, so a mind that wrote its conclusions with a new source and a new time would let through what the gates refuse.
+#
+#   1  an agent that concludes, then acts on its conclusion; without the mind the skill never fires
+#   2  an agent that perceives a line: what a reader read is in the memory, and goes with the line
+#   3  nothing comes out of the mind worth more than it went in:
+#        a conclusion from a claim taken over and not checked is refused by the fact gate, as the claim is;
+#        a conclusion is never the target of an effect, whether it rests on a model's field or on a declared fact;
+#        a conclusion is as old as the oldest fact it rests on
+#   4  a conclusion goes when its ground goes; the memory's own fact stands
+#   5  what the memory cannot hold is said, not raised
+#
+# Run from base/test/agentic on haro.exe with STZ_ENGINE_DIR set.
+
+func NeedsOrder(oMem)
+	if oMem.Fact("stock", "needs", "order") = 1 and oMem.Fact("order", "placed", "yes") = 0
+		return 1
+	end
+	return 0
+end
+func PlaceOrder(oMem)
+	oMem.Learn("order", "placed", "yes")
+	return 1
+end
+func ReadBags(tLine)
+	nAt = StzFindFirst("ten", tLine)
+	if nAt = 0
+		return []
+	end
+	return [ [ "count", 10, nAt, nAt + 2, "ten" ] ]
+end
+func AlwaysHolds(tSub, tPred, tObj)
+	return 1
+end
+func Has(tIn, tPart)
+	return Len(StzFind(tPart, tIn)) > 0
+end
+
+# the source recorded with a fact of a memory
+func SourceOf(oMem, tSub, tPred, tObj)
+	vMeta = oMem.ProvenanceOf(tSub, tPred, tObj)
+	if not StzIsTrue(HasKey(vMeta, :source))
+		return ""
+	end
+	return "" + vMeta[:source]
+end
+
+# the row of a trace that the mind wrote, as [ decision, why ]; [ ] when there is none
+func MindRow(vTrace)
+	nRows = Len(vTrace)
+	for nAt = 1 to nRows
+		if vTrace[nAt][:skill] = "(mind)"
+			return [ vTrace[nAt][:decision], vTrace[nAt][:why] ]
+		end
+	end
+	return []
+end
+
+# a store agent: its stock is low (declared), and it restocks when an order is needed and none is placed
+func StoreAgent(bWithMind)
+	oAg = new stzPIAgent("store")
+	oAg.MemoryQ().LearnXT("stock", "level", "low", [ [ "source", StzFactSourceDeclared("store.pia") ] ])
+	oSk = new stzAgentSkill("restock")
+	oSk.SetWhen("NeedsOrder")
+	oSk.SetDoes("PlaceOrder")
+	oAg.AddSkill(oSk)
+	if bWithMind
+		oMind = StzSoftanzuterQ()
+		oMind.AddRule("reorder", [ [ "stock", "level", "low" ] ], [ [ "stock", "needs", "order" ] ])
+		oAg.GiveMind(oMind)
+	end
+	return oAg
+end
+
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(500)
+StzForgetFactMaxAges()
+
+Scenario("1. an agent that concludes, then acts")
+	oPlain = StoreAgent(false)
+	Then("with no mind, the skill never fires: nothing says an order is needed", oPlain.Pursue(), 0)
+	Then("...and the agent says it has no mind", oPlain.HasMind() + Len(oPlain.Thinking()), 0)
+	oStore = StoreAgent(true)
+	Then("with a mind, the skill fires once", oStore.Pursue(), 1)
+	Then("the conclusion is in the memory", oStore.MemoryQ().Fact("stock", "needs", "order"), 1)
+	Then("...with a source that says a rule concluded it", SourceOf(oStore.MemoryQ(), "stock", "needs", "order"), "derived:reorder")
+	Then("...whose class is derived", StzFactSourceClass(SourceOf(oStore.MemoryQ(), "stock", "needs", "order")), "derived")
+	Then("...and what it rests on", "" + oStore.MemoryQ().ProvenanceOf("stock", "needs", "order")[:restson], "(stock level low)")
+	Then("the act followed: the order is placed", oStore.MemoryQ().Fact("order", "placed", "yes"), 1)
+	Then("the trace holds the thinking step", MindRow(oStore.Trace())[1], "thought")
+	Then("...in a sentence", Has(MindRow(oStore.Trace())[2], "the memory holds 1 of its fact(s)"), true)
+	Then("the governed decisions do not count thinking as an act", Has(@@(oStore.DecisionLog()), "(mind)"), false)
+	Then("the report of the last thinking: settled, nothing dropped", oStore.Thinking()[:settled] + oStore.Thinking()[:dropped], 1)
+EndScenario()
+
+Scenario("2. an agent that perceives a line")
+	oClerk = new stzPIAgent("clerk")
+	oMind2 = StzSoftanzuterQ()
+	oMind2.AddReaderF("numbers", "ReadBags")
+	oMind2.AddRule("quantity", [ [ "line", "count", "?n" ] ], [ [ "order", "qty", "?n" ] ])
+	oClerk.GiveMind(oMind2)
+	oClerk.Perceive("ten bags of rice")
+	oClerk.Cycle()
+	Then("what the reader read is in the memory", oClerk.MemoryQ().Fact("line", "count", "10"), 1)
+	Then("...as a perception", SourceOf(oClerk.MemoryQ(), "line", "count", "10"), "perceived:numbers")
+	Then("...and the quantity concluded from it", SourceOf(oClerk.MemoryQ(), "order", "qty", "10"), "derived:quantity")
+	Then("a person's words are no target of an effect", StzFactSourceIsAdmissible(SourceOf(oClerk.MemoryQ(), "line", "count", "10")), false)
+	Then("the mind's own thoughts can be read after the cycle", Len(oClerk.MindQ().Thoughts()), 2)
+	oClerk.Perceive("")
+	oClerk.Cycle()
+	Then("when the line is gone, what was read of it and concluded from it goes too", oClerk.MemoryQ().NumberOfFacts(), 0)
+	Then("...two facts taken out", oClerk.Thinking()[:dropped], 2)
+EndScenario()
+
+Scenario("3. nothing comes out of the mind worth more than it went in")
+	oGov = new stzGovernance("handover")
+	oGov.DeclareRisk("release", 2)
+	oGov.GrantPermission("heir", "release")
+	oGov.SetAuthority("heir", :EmergencyOverride)
+	StzDeclareFactMaxAge("may", 600000)
+	oHeir = new stzPIAgent("heir")
+	oHeir.MemoryQ().LearnXT("suite", "passes", "12-of-12", [ [ "source", StzFactSourceInherited("builder") ] ])
+	oMind3 = StzSoftanzuterQ()
+	oMind3.AddRule("go", [ [ "suite", "passes", "?x" ] ], [ [ "release", "may", "go" ] ])
+	oHeir.GiveMind(oMind3)
+	oHeir.Cycle()
+	Then("a conclusion from a claim taken over carries that claim's source", SourceOf(oHeir.MemoryQ(), "release", "may", "go"), "inherited:builder")
+	Then("the control: the heir may release when the act rests on no fact", StzMayProceedOnFacts(oGov, "heir", "release", oHeir.MemoryQ(), []), 1)
+	Then("a release resting on the conclusion is refused", StzMayProceedOnFacts(oGov, "heir", "release", oHeir.MemoryQ(), [ [ "release", "may", "go" ] ]), 0)
+	Then("...for the reason the claim itself would be: taken over and not checked", Has(StzFactGateWhy()[1], "taken over from builder and has not been checked"), true)
+	Then("the heir checks the claim, and it holds", StzCheckInheritedFact(oHeir.MemoryQ(), "suite", "passes", "12-of-12", "AlwaysHolds"), 1)
+	oHeir.Cycle()
+	Then("thought again, the conclusion rests on a checked fact: its source is the rule", SourceOf(oHeir.MemoryQ(), "release", "may", "go"), "derived:go")
+	Then("...and the release is admitted", StzMayProceedOnFacts(oGov, "heir", "release", oHeir.MemoryQ(), [ [ "release", "may", "go" ] ]), 1)
+
+	oMail = new stzPIAgent("mailer")
+	oMail.MemoryQ().LearnXT("customer", "email", "a@b.example", [ [ "source", StzFactSourceModel("helper") ] ])
+	oMail.MemoryQ().LearnXT("shop", "email", "shop@c.example", [ [ "source", StzFactSourceDeclared("mailer.pia") ] ])
+	oMind4 = StzSoftanzuterQ()
+	oMind4.AddRule("address", [ [ "customer", "email", "?v" ] ], [ [ "message", "goes-to", "?v" ] ])
+	oMind4.AddRule("copy", [ [ "shop", "email", "?v" ] ], [ [ "copy", "goes-to", "?v" ] ])
+	oMail.GiveMind(oMind4)
+	oMail.Cycle()
+	Then("a conclusion from a model's field carries the model's source", SourceOf(oMail.MemoryQ(), "message", "goes-to", "a@b.example"), "model:helper")
+	Then("...and may not be the target of an effect", StzFactSourceIsAdmissible(SourceOf(oMail.MemoryQ(), "message", "goes-to", "a@b.example")), false)
+	Then("the declared address itself may", StzFactSourceIsAdmissible(SourceOf(oMail.MemoryQ(), "shop", "email", "shop@c.example")), true)
+	Then("a conclusion from it may not: a target is declared or read, never concluded", StzFactSourceIsAdmissible(SourceOf(oMail.MemoryQ(), "copy", "goes-to", "shop@c.example")), false)
+
+	oGov2 = new stzGovernance("flight")
+	oGov2.DeclareRisk("launch", 2)
+	oGov2.GrantPermission("pilot", "launch")
+	oGov2.SetAuthority("pilot", :EmergencyOverride)
+	StzDeclareFactMaxAge("is", 500)
+	oPilot = new stzPIAgent("pilot")
+	oPilot.MemoryQ().LearnXT("vehicle", "tilt", "12", [ [ "source", "agent:pilot" ], [ "learnedat", 1000 ] ])
+	oMind5 = StzSoftanzuterQ()
+	oMind5.AddRule("level", [ [ "vehicle", "tilt", "12" ] ], [ [ "vehicle", "is", "level" ] ])
+	oPilot.GiveMind(oMind5)
+	oPilot.Cycle()
+	Then("a conclusion is as old as the fact it rests on: learned at 1000", oPilot.MemoryQ().ProvenanceOf("vehicle", "is", "level")[:learnedat], 1000)
+	Then("400 ms later a launch resting on it is admitted", StzMayProceedOnFactsAt(oGov2, "pilot", "launch", oPilot.MemoryQ(), [ [ "vehicle", "is", "level" ] ], 1400), 1)
+	Then("600 ms later it is refused", StzMayProceedOnFactsAt(oGov2, "pilot", "launch", oPilot.MemoryQ(), [ [ "vehicle", "is", "level" ] ], 1600), 0)
+	Then("...as older than its limit, though the mind concluded it a moment ago", Has(StzFactGateWhy()[1], "older than its limit"), true)
+EndScenario()
+
+Scenario("4. a conclusion goes when its ground goes; the memory's own fact stands")
+	oStore2 = StoreAgent(true)
+	oStore2.Cycle()
+	Then("the conclusion is held", oStore2.MemoryQ().Fact("stock", "needs", "order"), 1)
+	oStore2.MemoryQ().Forget("stock", "level", "low")
+	oStore2.Cycle()
+	Then("its ground forgotten, the conclusion is forgotten at the next thinking", oStore2.MemoryQ().Fact("stock", "needs", "order"), 0)
+	Then("...and the report says one was taken out", oStore2.Thinking()[:dropped], 1)
+	oStore3 = StoreAgent(true)
+	oStore3.MemoryQ().Learn("stock", "needs", "order")
+	oStore3.Cycle()
+	Then("a fact the memory held as its own keeps its source when the mind concludes it too", StzFactSourceClass(SourceOf(oStore3.MemoryQ(), "stock", "needs", "order")), "agent")
+	oStore3.MemoryQ().Forget("stock", "level", "low")
+	oStore3.Cycle()
+	Then("...and stays when the rule's ground goes", oStore3.MemoryQ().Fact("stock", "needs", "order"), 1)
+EndScenario()
+
+Scenario("5. what the memory cannot hold is said")
+	oNote = new stzPIAgent("noter")
+	oNote.MemoryQ().Learn("stock", "level", "low")
+	oMind6 = StzSoftanzuterQ()
+	oMind6.AddRule("note", [ [ "stock", "level", "low" ] ], [ [ "note", "says", "call the supplier" ] ])
+	oNote.GiveMind(oMind6)
+	Then("a cycle with such a conclusion does not raise", oNote.Cycle(), 0)
+	Then("the report names the fact the memory did not keep", @@(oNote.Thinking()[:notkept][1][1]), '[ "note", "says", "call the supplier" ]')
+	Then("...with the memory's reason: a value is one text with no blank", Has(oNote.Thinking()[:notkept][1][2], "without spaces"), true)
+	Then("the mind still holds it", oNote.MindQ().Has("note", "says", "call the supplier"), true)
+	Then("the trace says one was not kept", Has(MindRow(oNote.Trace())[2], "1 not kept"), true)
+EndScenario()
+
+StzForgetFactMaxAges()
+Summary()
+Shutdown($nZstFail)

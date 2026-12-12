@@ -3,12 +3,15 @@
 # An agent's memory records a :source on every fact (stzAgentMemory.LearnXT). Until this module
 # every library write used the default, agent:<name>, so a fact the governance seeded, a field a
 # model proposed and a value read from the world could not be told apart. The library's writes
-# now say which they are, in five shapes:
+# now say which they are, in seven shapes:
 #
 #   declared:<file>          a seed fact written by the agent's .pia declaration -- the governance's
 #   model:<agent>            a field a language model proposed -- untrusted free text
 #   read:<reader>:<kind>     a value a read-only function took from a typed identity field
 #   inherited:<agent>        a claim taken over from another agent's saved memory, not yet checked
+#   perceived:<faculty>      what a reader of the agent's mind took from an input, such as a person's line --
+#                            untrusted free text
+#   derived:<rule>           what a rule of the agent's mind concluded from other facts (stzAgentMind.haro)
 #   agent:<name>             the memory's default: anything learned with no stated source
 #
 # StzFactSourceClass names the shape; StzFactSourceIsAdmissible answers whether a value from that
@@ -32,6 +35,16 @@ end
 
 func StzFactSourceModel(tAgent)
     return "model:" + tAgent
+end
+
+# The source of a fact a reader of the agent's mind took from an input.
+func StzFactSourcePerceived(tFaculty)
+    return "perceived:" + tFaculty
+end
+
+# The source of a fact a rule of the agent's mind concluded from other facts.
+func StzFactSourceDerived(tRule)
+    return "derived:" + tRule
 end
 
 # A read source names its reader and the kind of identity field the value came from; a kind
@@ -61,11 +74,11 @@ func StzFactKindsText
     return tOut
 end
 
-# "declared", "read", "model", "inherited", "agent", or "other" for a source in none of the five shapes
-# (a caller's own, such as "sensor-3").
+# "declared", "read", "model", "inherited", "perceived", "derived", "agent", or "other" for a source in none of
+# the seven shapes (a caller's own, such as "sensor-3").
 func StzFactSourceClass(tSource)
     tS = "" + tSource
-    vC = ["declared", "read", "model", "inherited", "agent"]
+    vC = ["declared", "read", "model", "inherited", "perceived", "derived", "agent"]
     nN = Len(vC)
     for i = 1 to nN
         if Left(tS, Len(vC[i]) + 1) = vC[i] + ":"

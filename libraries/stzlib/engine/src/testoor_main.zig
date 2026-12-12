@@ -122,6 +122,7 @@ const Va = @import("testoor_varies.zig");
 const Ck = @import("testoor_clock.zig");
 const Pr = @import("testoor_property.zig");
 const Gd = @import("testoor_golden.zig");
+const Gt = @import("testoor_gate.zig");
 
 const version_line = "testoor 3.5 (protocol 2; the Zig core)";
 
@@ -139,7 +140,7 @@ fn say(s: []const u8) void {
 }
 
 fn usage() noreturn {
-    say("usage: testoor run MANIFEST.json [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--values] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor walk FOLDER [--suffix S] [--haro PATH] [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--values] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor graph FILE.haro [--haro PATH] [--out FILE.json] | --lines LINES.txt [--out FILE.json]\n       testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]\n       testoor probe FOLDER [--into COPY] [--suffix S ...] [--haro PATH] [--out FILE.json]\n       testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]\n       testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]\n       testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--target ID ...] [--into COPY] [--out PLAN.json]\n       testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--input NAME] [--show FUNC] [--out FILE.json]\n       testoor perceptions REGISTRY.json [--today YYYY-MM-DD] [--out FILE.json]\n       testoor perceive REGISTRY.json ID --verdict yes|no|unperceived [--by NAME --said WORDS] [--date D] [--sense S] [--artefact PATH] [--act A] [--due D]\n       testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]\n       testoor inherited LIBRARY_LOGBOOK.json SUBJECT_LOGBOOK.json [--out FILE.json]\n       testoor explain LOGBOOK.json --graph GRAPH.json [--root DIR] [--repo DIR] [--top N] [--out FILE.json]\n       testoor incidents STORE.jsonl [--add LOGBOOK.json [--at STAMP]] [--out FILE.json]\n       testoor map LOGBOOK.json --graph GRAPH.json [--title T] [--out FILE.svg]\n       testoor invariants GRAPH.json --rules RULES.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor bind GRAPH.json \"SENTENCE\" [--top N] [--out FILE.json] | --confirm ID --by NAME --store FILE.jsonl\n       testoor draft GRAPH.json --node ID [--root DIR] [--load ENTRY] [--domain CLASS=NAME] [--out FILE.haro]\n       testoor exhaust TOUR.haro --picks N [--depth K] [--seed S] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor property TOUR.haro --domain \"NAME KIND ...\" [--tries N] [--seed S] [--id ID] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor golden DIR\n       testoor cases FILE.json [--haro PATH] [--twin PATH] [--courts DIR] [--language L] [--timeout MS]\n       testoor varies (FILE.haro [--haro PATH] | --graph GRAPH.json --facts FACTS.json) [--logbook RUN.json] [--out FILE.json]\n       testoor version\n");
+    say("usage: testoor run MANIFEST.json [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--values] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor walk FOLDER [--suffix S] [--haro PATH] [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--values] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor graph FILE.haro [--haro PATH] [--out FILE.json] | --lines LINES.txt [--out FILE.json]\n       testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]\n       testoor probe FOLDER [--into COPY] [--suffix S ...] [--haro PATH] [--out FILE.json]\n       testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]\n       testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]\n       testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--target ID ...] [--into COPY] [--out PLAN.json]\n       testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--input NAME] [--show FUNC] [--out FILE.json]\n       testoor perceptions REGISTRY.json [--today YYYY-MM-DD] [--out FILE.json]\n       testoor perceive REGISTRY.json ID --verdict yes|no|unperceived [--by NAME --said WORDS] [--date D] [--sense S] [--artefact PATH] [--act A] [--due D]\n       testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]\n       testoor inherited LIBRARY_LOGBOOK.json SUBJECT_LOGBOOK.json [--out FILE.json]\n       testoor explain LOGBOOK.json --graph GRAPH.json [--root DIR] [--repo DIR] [--top N] [--out FILE.json]\n       testoor incidents STORE.jsonl [--add LOGBOOK.json [--at STAMP]] [--out FILE.json]\n       testoor map LOGBOOK.json --graph GRAPH.json [--title T] [--out FILE.svg]\n       testoor invariants GRAPH.json --rules RULES.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor bind GRAPH.json \"SENTENCE\" [--top N] [--out FILE.json] | --confirm ID --by NAME --store FILE.jsonl\n       testoor draft GRAPH.json --node ID [--root DIR] [--load ENTRY] [--domain CLASS=NAME] [--out FILE.haro]\n       testoor exhaust TOUR.haro --picks N [--depth K] [--seed S] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor property TOUR.haro --domain \"NAME KIND ...\" [--tries N] [--seed S] [--id ID] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor golden DIR\n       testoor cases FILE.json [--haro PATH] [--twin PATH] [--courts DIR] [--language L] [--timeout MS]\n       testoor gate COURT.haro SENTENCE REFINEMENT.rfn --tours FOLDER --graph GRAPH.json --points POINTS.json [--policy SENTENCE --policy-court COURT.haro] [--option VALUE ...] [--seed N] [--haro PATH] [--out FILE.json] [--logbook FILE.json] | --again EVIDENCE.json\n       testoor varies (FILE.haro [--haro PATH] | --graph GRAPH.json --facts FACTS.json) [--logbook RUN.json] [--out FILE.json]\n       testoor version\n");
     std.process.exit(2);
 }
 
@@ -1895,6 +1896,491 @@ fn mutateCmd(a: std.mem.Allocator, args: []const []const u8) !void {
     sayErr(try std.fmt.allocPrint(a, "testoor mutate: {d} mutant(s): {d} killed, {d} survived, {d} inert, {d} unreached, {d} unjudged; {d} of {d} tour(s) steady" ++ "\n", .{ judged.items.len, n[0], n[1], n[2], n[3], n[4], steady_n, bases.items.len }));
 }
 
+// ── `testoor gate`: a refinement kept on the evidence of its tours (TESTOOR_PROTOCOL_3.md 6.22) ──
+
+const GateArgs = struct {
+    court: []const u8 = "",
+    sentence: []const u8 = "",
+    refinement: []const u8 = "",
+    tours_dir: []const u8 = "",
+    suffix: []const u8 = "_narrated.haro",
+    graph_file: []const u8 = "",
+    points_file: []const u8 = "",
+    policy_file: []const u8 = "",
+    policy_court: []const u8 = "",
+    /// where the walk's own logbook is written, for `testoor explain`; "" writes none
+    logbook_file: []const u8 = "",
+    haro: []const u8 = "haro",
+    seed: ?f64 = null,
+    timeout_ms: f64 = 600_000,
+    start_ms: f64 = 1_200_000,
+    /// false when the same refinement is walked again: the court then writes the files it wrote before
+    protect: bool = true,
+};
+
+/// What an earlier refinement of the same sentence left beside it, set aside while the court writes there again: a
+/// refinement that is refused must leave the folder as it found it.
+const Aside = struct {
+    refined: []const u8 = "",
+    inverse: []const u8 = "",
+    had_refined: bool = false,
+    had_inverse: bool = false,
+};
+
+const GateRun = struct {
+    record: Gt.Record,
+    rows: []const Gt.Row = &.{},
+    tours: []const V.Tour = &.{},
+    why_incomplete: []const u8 = "",
+    /// the walk's logbook, as `testoor walk --json` writes one; "" when the rules refused
+    logbook: []const u8 = "",
+    aside: Aside = .{},
+};
+
+const gate_nocache = [_]W.Env{.{ .key = "HARO_NOCACHE", .value = "1" }};
+const gate_aside_suffix = ".kept-before";
+
+fn gateSetAside(a: std.mem.Allocator, sentence: []const u8) !Aside {
+    var as = Aside{
+        .refined = try std.fmt.allocPrint(a, "{s}.refined", .{sentence}),
+        .inverse = try std.fmt.allocPrint(a, "{s}.revert.rfn", .{sentence}),
+    };
+    const cwd = std.fs.cwd();
+    as.had_refined = if (cwd.rename(as.refined, try std.fmt.allocPrint(a, "{s}{s}", .{ as.refined, gate_aside_suffix }))) |_| true else |_| false;
+    as.had_inverse = if (cwd.rename(as.inverse, try std.fmt.allocPrint(a, "{s}{s}", .{ as.inverse, gate_aside_suffix }))) |_| true else |_| false;
+    return as;
+}
+
+/// what the court wrote is removed, and what stood there before is back
+fn gatePutBack(a: std.mem.Allocator, as: Aside) void {
+    if (as.refined.len == 0) return;
+    const cwd = std.fs.cwd();
+    cwd.deleteFile(as.refined) catch {};
+    cwd.deleteFile(as.inverse) catch {};
+    if (as.had_refined) cwd.rename(std.fmt.allocPrint(a, "{s}{s}", .{ as.refined, gate_aside_suffix }) catch return, as.refined) catch {};
+    if (as.had_inverse) cwd.rename(std.fmt.allocPrint(a, "{s}{s}", .{ as.inverse, gate_aside_suffix }) catch return, as.inverse) catch {};
+}
+
+/// the refinement is kept: what stood there before is let go
+fn gateLetGo(a: std.mem.Allocator, as: Aside) void {
+    if (as.refined.len == 0) return;
+    const cwd = std.fs.cwd();
+    if (as.had_refined) cwd.deleteFile(std.fmt.allocPrint(a, "{s}{s}", .{ as.refined, gate_aside_suffix }) catch return) catch {};
+    if (as.had_inverse) cwd.deleteFile(std.fmt.allocPrint(a, "{s}{s}", .{ as.inverse, gate_aside_suffix }) catch return) catch {};
+}
+
+/// a court's answer on its standard output, run from the current folder as Haro's guard runs a court
+fn courtSays(a: std.mem.Allocator, ga: GateArgs, court: []const u8, tail: []const []const u8) ![]const []const u8 {
+    var argv: std.ArrayList([]const u8) = .empty;
+    try argv.appendSlice(a, &.{ ga.haro, court });
+    try argv.appendSlice(a, tail);
+    const w = W.walk(a, .{ .argv = argv.items, .cwd = null, .env = &gate_nocache, .timeout_ms = 120_000 }) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor gate: cannot run {s} {s} ({s})" ++ "\n", .{ ga.haro, court, @errorName(e) }));
+    if (w.hung) fail(try std.fmt.allocPrint(a, "testoor gate: {s} did not answer before its deadline" ++ "\n", .{court}));
+    var out: std.ArrayList([]const u8) = .empty;
+    for (w.lines) |l| try out.append(a, l.text);
+    if (out.items.len == 0) fail(try std.fmt.allocPrint(a, "testoor gate: {s} printed nothing: {s}" ++ "\n", .{ court, T.trimSp(w.stderr) }));
+    return out.items;
+}
+
+fn gateReadPolicy(a: std.mem.Allocator, ga: GateArgs) !Gt.Policy {
+    if (ga.policy_file.len == 0) return .{};
+    if (ga.policy_court.len == 0) fail("testoor gate: --policy names a sentence, and --policy-court the court that judges it" ++ "\n");
+    const lines = try courtSays(a, ga, ga.policy_court, &.{ "check", ga.policy_file });
+    var all = T.Buf.init(a);
+    for (lines) |l| {
+        try all.s(l);
+        try all.c('\n');
+    }
+    return Gt.readPolicy(a, try all.done()) catch |e| switch (e) {
+        error.NotAccepted => fail(try std.fmt.allocPrint(a, "testoor gate: {s} does not accept the policy {s}: {s}" ++ "\n", .{ ga.policy_court, ga.policy_file, lines[0] })),
+        else => fail(try std.fmt.allocPrint(a, "testoor gate: {s} is not a policy: its court prints no agent_from_tier and trusted_unjudged" ++ "\n", .{ga.policy_file})),
+    };
+}
+
+/// One refinement through the rules and, when they admit it, through its tours. Everything the gate reads is read
+/// before the court is asked, so a file that is missing stops the gate before anything is written. Nothing is decided
+/// to stay here: what the court wrote is left for the caller to keep (`gateLetGo`) or to remove (`gatePutBack`).
+fn gateOnce(a: std.mem.Allocator, ga: GateArgs, refinement: []const u8, policy: Gt.Policy, judge: bool) !GateRun {
+    const rfn_text = std.fs.cwd().readFileAlloc(a, refinement, 16 * 1024 * 1024) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor gate: cannot read the refinement {s} ({s})" ++ "\n", .{ refinement, @errorName(e) }));
+    const stated = try Gt.readRefinement(a, rfn_text);
+    var rec = Gt.Record{
+        .verdict = "refused",
+        .court = ga.court,
+        .sentence = ga.sentence,
+        .refinement = refinement,
+        .stated = stated,
+        .admitted = false,
+        .graph = ga.graph_file,
+        .points = ga.points_file,
+        .folder = ga.tours_dir,
+        .policy = policy,
+        .policy_from = ga.policy_file,
+        .policy_court = ga.policy_court,
+    };
+    const points = Gt.readPoints(a, try readJsonFile(a, "gate", ga.points_file)) catch
+        fail(try std.fmt.allocPrint(a, "testoor gate: {s} is not a points file: a points list, each with a seat" ++ "\n", .{ga.points_file}));
+    const graph_text = std.fs.cwd().readFileAlloc(a, ga.graph_file, 1 << 30) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor gate: cannot read the graph {s} ({s})" ++ "\n", .{ ga.graph_file, @errorName(e) }));
+    const g_rec = try readGraphFile(a, "gate", ga.graph_file);
+    const found = R.discover(a, ga.tours_dir, ga.suffix) catch |e|
+        fail(try std.fmt.allocPrint(a, "testoor gate: no such folder of tours: {s} ({s})" ++ "\n", .{ ga.tours_dir, @errorName(e) }));
+    if (stated.target.len > 0 and Gt.pointOf(points, stated.target) == null)
+        fail(try std.fmt.allocPrint(a, "testoor gate: {s} names no point for {s}: the gate cannot tell which functions read it, and asks the court nothing" ++ "\n", .{ ga.points_file, stated.target }));
+
+    const aside: Aside = if (ga.protect) try gateSetAside(a, ga.sentence) else .{};
+    const lines = try courtSays(a, ga, ga.court, &.{ "refine", ga.sentence, refinement });
+    const ad = Gt.parseAdmitted(lines[0]) orelse {
+        rec.stage = "rules";
+        rec.words = lines[0];
+        rec.code = if (lines.len > 1) Gt.refusalCode(a, lines[1]) else "";
+        rec.why = "the rules of the language refuse it";
+        return .{ .record = rec, .aside = aside };
+    };
+    rec.admitted = true;
+    rec.stages = ad.stages;
+    rec.stated.posture = ad.posture;
+    rec.refined = try std.fmt.allocPrint(a, "{s}.refined", .{ga.sentence});
+    rec.inverse = ad.inverse;
+
+    // the cascade: the functions that read the value, and their callers in the program's graph
+    const point = Gt.pointOf(points, ad.target) orelse {
+        std.fs.cwd().deleteFile(rec.refined) catch {};
+        std.fs.cwd().deleteFile(rec.inverse) catch {};
+        gatePutBack(a, aside);
+        fail(try std.fmt.allocPrint(a, "testoor gate: {s} names no point for {s}: what the court wrote is removed" ++ "\n", .{ ga.points_file, ad.target }));
+    };
+    rec.point = point;
+    var b = T.Buf.init(a);
+    try b.s("{\"protocol\":3,\"graph\":");
+    try b.s(graph_text);
+    try b.s(",\"changed\":[");
+    for (point.read_by, 0..) |c, k| {
+        if (k > 0) try b.c(',');
+        try b.js(c);
+    }
+    try b.s("],\"tours\":[");
+    var n_tours: usize = 0;
+    for (found) |rel| {
+        const src = std.fs.cwd().readFileAlloc(a, try std.fs.path.join(a, &.{ ga.tours_dir, rel }), 64 * 1024 * 1024) catch continue;
+        if (n_tours > 0) try b.c(',');
+        n_tours += 1;
+        try b.s("{\"file\":");
+        try b.js(rel);
+        try b.s(",\"names\":[");
+        for (try Rd.namesOf(a, src), 0..) |nm, k| {
+            if (k > 0) try b.c(',');
+            try b.js(nm);
+        }
+        try b.s("]}");
+    }
+    try b.s("]}");
+    const impact_text = A.impactJson(a, try b.done()) catch |e| {
+        gatePutBack(a, aside);
+        fail(try std.fmt.allocPrint(a, "testoor gate: {s} is not a graph record ({s}); what the court wrote is removed" ++ "\n", .{ ga.graph_file, @errorName(e) }));
+    };
+    const idoc = try J.parse(a, impact_text);
+    var cascade: std.ArrayList([]const u8) = .empty;
+    if (idoc.get("reach")) |rv| for (rv.items()) |x| try cascade.append(a, x.str_());
+    var walked: std.ArrayList([]const u8) = .empty;
+    if (idoc.get("selected")) |sv| for (sv.items()) |x| try walked.append(a, x.str_());
+    var left: std.ArrayList([]const u8) = .empty;
+    if (idoc.get("skipped")) |sv| for (sv.items()) |x| try left.append(a, x.str_());
+    rec.cascade = cascade.items;
+    rec.walked = walked.items;
+    rec.left_out = left.items;
+    rec.complete = if (idoc.get("complete")) |x| x.truthy() else true;
+    const why_incomplete: []const u8 = if (idoc.get("why")) |x| x.str_() else "";
+
+    // the walk: each tour reads the sentence as the refinement leaves it, by the path in TESTOOR_SUBJECT
+    const subject = try slashes(a, std.fs.cwd().realpathAlloc(a, rec.refined) catch |e| {
+        gatePutBack(a, aside);
+        fail(try std.fmt.allocPrint(a, "testoor gate: the court admitted the refinement and {s} is not there ({s})" ++ "\n", .{ rec.refined, @errorName(e) }));
+    });
+    const env = try a.alloc(W.Env, 1);
+    env[0] = .{ .key = "TESTOOR_SUBJECT", .value = subject };
+    var specs = try a.alloc(R.TourSpec, walked.items.len);
+    for (walked.items, 0..) |rel, k| {
+        specs[k] = try R.haroTour(a, ga.tours_dir, rel, ga.haro);
+        specs[k].env = env;
+    }
+    var st = L.Settings{ .by = "testoor gate", .root = ga.tours_dir, .timeout_ms = ga.timeout_ms, .start_ms = ga.start_ms };
+    if (ga.seed) |s| st.seed = s;
+    // against the program's graph: a tour walked in a probed copy says which functions it ran (`testoor explain` reads them)
+    st.graph = .{ .complete = g_rec.complete, .why = g_rec.why, .owned = @intCast(G.functionCount(g_rec)) };
+    const res = try R.run(a, .{ .settings = st, .tours = specs, .graph = g_rec }, null);
+    var lb = T.Buf.init(a);
+    try L.runJson(&lb, res.settings, res.tours);
+    try lb.c('\n');
+    rec.seed = res.settings.seed;
+    rec.counts = Gt.countsOf(res.tours);
+    rec.claims = try Gt.rowsOf(a, res.tours);
+    if (judge) {
+        const d = try Gt.decide(a, policy, ad.posture, point.tier, rec.counts);
+        rec.verdict = if (d.kept) "kept" else "refused";
+        rec.stage = if (d.kept) "" else "evidence";
+        rec.why = d.why;
+    } else {
+        rec.verdict = "walked";
+    }
+    return .{ .record = rec, .rows = rec.claims, .tours = res.tours, .why_incomplete = why_incomplete, .logbook = try lb.done(), .aside = aside };
+}
+
+fn joinNames(a: std.mem.Allocator, xs: []const []const u8) ![]const u8 {
+    if (xs.len == 0) return "none";
+    return std.mem.join(a, ", ", xs);
+}
+
+fn gateCounts(a: std.mem.Allocator, c: Gt.Counts) ![]const u8 {
+    const base = try std.fmt.allocPrint(a, "{d} kept, {d} diverged, {d} unreached, {d} unjudged", .{ c.kept, c.diverged, c.unreached, c.unjudged });
+    if (c.unperceived == 0) return base;
+    return std.fmt.allocPrint(a, "{s}, {d} unperceived", .{ base, c.unperceived });
+}
+
+fn sayf(a: std.mem.Allocator, comptime fmt: []const u8, args: anytype) void {
+    say(std.fmt.allocPrint(a, fmt ++ "\n", args) catch return);
+}
+
+/// what was proposed, and what the rules said of it
+fn gateHead(a: std.mem.Allocator, r: Gt.Record) void {
+    sayf(a, "testoor gate: {s} {s} -> {s}, proposed by {s} [{s}]", .{ r.stated.target, r.stated.from, r.stated.to, r.stated.author, r.stated.posture });
+    if (r.admitted) {
+        sayf(a, "  rules     admitted by {s}: {s}", .{ r.court, r.stages });
+    } else {
+        sayf(a, "  rules     refused by {s}{s}{s}: {s}", .{ r.court, if (r.code.len > 0) " as " else "", r.code, r.words });
+    }
+}
+
+/// the cascade and the tours it selects
+fn gateCascade(a: std.mem.Allocator, g: GateRun) !void {
+    const r = g.record;
+    const p = r.point orelse return;
+    sayf(a, "  cascade   {s} is read by {s}; the change reaches {s}", .{ p.seat, try joinNames(a, p.read_by), try joinNames(a, r.cascade) });
+    const total = r.walked.len + r.left_out.len;
+    if (r.complete) {
+        sayf(a, "  tours     {d} of {d} concern it: {s}; left out: {s}", .{ r.walked.len, total, try joinNames(a, r.walked), try joinNames(a, r.left_out) });
+    } else {
+        sayf(a, "  tours     {d} of {d}, every tour: the graph is not complete ({s})", .{ r.walked.len, total, g.why_incomplete });
+    }
+}
+
+/// the claims that are not kept, each with its tour and its step
+fn gateNotKept(a: std.mem.Allocator, rows: []const Gt.Row) void {
+    for (rows) |c| {
+        if (eq(c.state, "kept")) continue;
+        sayf(a, "      {s}  {s}: {s}: {s}", .{ c.state, c.tour, c.stop, c.claim });
+    }
+}
+
+fn gateLeave(code: u8) noreturn {
+    sayf(g_a, "exit {d}", .{code});
+    if (builtin.os.tag == .windows and W.leaked_readers.load(.acquire) > 0) {
+        _ = std.os.windows.kernel32.TerminateProcess(std.os.windows.GetCurrentProcess(), code);
+    }
+    std.process.exit(code);
+}
+
+fn gateCmd(a: std.mem.Allocator, args: []const []const u8) !void {
+    var ga = GateArgs{ .haro = std.process.getEnvVarOwned(a, "HARO_EXE") catch "haro" };
+    var options: std.ArrayList([]const u8) = .empty;
+    var out_file: []const u8 = "";
+    var again: []const u8 = "";
+    var positional: std.ArrayList([]const u8) = .empty;
+    var i: usize = 2;
+    while (i < args.len) : (i += 1) {
+        if (!T.startsWith(args[i], "--")) {
+            try positional.append(a, args[i]);
+            continue;
+        }
+        if (i + 1 >= args.len) usage();
+        const v = args[i + 1];
+        if (eq(args[i], "--tours")) {
+            ga.tours_dir = v;
+        } else if (eq(args[i], "--suffix")) {
+            ga.suffix = v;
+        } else if (eq(args[i], "--graph")) {
+            ga.graph_file = v;
+        } else if (eq(args[i], "--points")) {
+            ga.points_file = v;
+        } else if (eq(args[i], "--policy")) {
+            ga.policy_file = v;
+        } else if (eq(args[i], "--policy-court")) {
+            ga.policy_court = v;
+        } else if (eq(args[i], "--logbook")) {
+            ga.logbook_file = v;
+        } else if (eq(args[i], "--option")) {
+            try options.append(a, v);
+        } else if (eq(args[i], "--haro")) {
+            ga.haro = v;
+        } else if (eq(args[i], "--out")) {
+            out_file = v;
+        } else if (eq(args[i], "--again")) {
+            again = v;
+        } else if (eq(args[i], "--seed")) {
+            ga.seed = T.parseNumber(v) orelse fail("testoor gate: a number is wanted after --seed" ++ "\n");
+        } else if (eq(args[i], "--timeout")) {
+            ga.timeout_ms = @floatFromInt(parseCount(a, "--timeout", v));
+        } else if (eq(args[i], "--start")) {
+            ga.start_ms = @floatFromInt(parseCount(a, "--start", v));
+        } else usage();
+        i += 1;
+    }
+
+    // the same walk made again, from a kept refinement's record
+    var before: []const Gt.Row = &.{};
+    if (again.len > 0) {
+        if (positional.items.len != 0) usage();
+        const doc = try readJsonFile(a, "gate", again);
+        const s = struct {
+            fn of(d: J.Value, key: []const u8) []const u8 {
+                return if (d.get(key)) |x| x.str_() else "";
+            }
+        };
+        if (!eq(s.of(doc, "testoor"), "gate") or doc.get("claims") == null)
+            fail(try std.fmt.allocPrint(a, "testoor gate: {s} is not the record of a refinement that reached its tours" ++ "\n", .{again}));
+        ga.court = s.of(doc, "court");
+        ga.sentence = s.of(doc, "sentence");
+        ga.refinement = s.of(doc, "refinement");
+        ga.graph_file = s.of(doc, "graph");
+        ga.points_file = s.of(doc, "points");
+        if (doc.get("tours")) |t| ga.tours_dir = s.of(t, "folder");
+        if (doc.get("policy")) |p| {
+            ga.policy_file = s.of(p, "from");
+            ga.policy_court = s.of(p, "court");
+        }
+        ga.seed = if (doc.get("seed")) |x| x.num_() else null;
+        ga.protect = false;
+        before = try Gt.rowsOfRecord(a, doc);
+    } else {
+        if (positional.items.len != 3) usage();
+        ga.court = positional.items[0];
+        ga.sentence = positional.items[1];
+        ga.refinement = positional.items[2];
+    }
+    if (ga.tours_dir.len == 0 or ga.graph_file.len == 0 or ga.points_file.len == 0)
+        fail("testoor gate: the gate needs --tours FOLDER, --graph GRAPH.json and --points POINTS.json" ++ "\n");
+    const policy = try gateReadPolicy(a, ga);
+
+    if (again.len > 0) {
+        const g = try gateOnce(a, ga, ga.refinement, policy, true);
+        gateHead(a, g.record);
+        if (!g.record.admitted) {
+            say("DIFFERS     the rules refuse today the refinement that the record holds as kept\n");
+            gateLeave(1);
+        }
+        try gateCascade(a, g);
+        sayf(a, "  evidence  {s}  seed {s}", .{ try gateCounts(a, g.record.counts), try T.fmtNum(a, g.record.seed) });
+        const d = try Gt.differing(a, before, g.rows);
+        for (d) |x| sayf(a, "      {s}: {s}: {s}  {s} in the record, {s} now", .{ x.tour, x.stop, x.claim, x.first, x.other });
+        if (d.len == 0) {
+            sayf(a, "THE SAME    {d} claim(s), each in the state that {s} holds, with its seed", .{ g.rows.len, again });
+            gateLeave(0);
+        }
+        sayf(a, "DIFFERS     {d} claim(s) are not in the state that {s} holds", .{ d.len, again });
+        gateLeave(1);
+    }
+
+    if (options.items.len > 0) {
+        // several options for one value: the same tours on each, and the first admitted one is what the others are held to
+        if (options.items.len < 2) fail("testoor gate: an option is compared with another: give --option twice or more" ++ "\n");
+        const rfn_text = std.fs.cwd().readFileAlloc(a, ga.refinement, 16 * 1024 * 1024) catch |e|
+            fail(try std.fmt.allocPrint(a, "testoor gate: cannot read the refinement {s} ({s})" ++ "\n", .{ ga.refinement, @errorName(e) }));
+        const base = std.process.getEnvVarOwned(a, "TEMP") catch std.process.getEnvVarOwned(a, "TMPDIR") catch try a.dupe(u8, "/tmp");
+        const dir = try std.fmt.allocPrint(a, "{s}{c}testoor-gate-{x}", .{ base, std.fs.path.sep, std.crypto.random.int(u64) });
+        try std.fs.cwd().makePath(dir);
+        defer std.fs.cwd().deleteTree(dir) catch {};
+        var first: ?[]const Gt.Row = null;
+        var first_at: usize = 0;
+        var differ: usize = 0;
+        var refused: usize = 0;
+        var said_head = false;
+        var seed = ga.seed;
+        for (options.items, 0..) |opt, k| {
+            const text = (try Gt.withOption(a, rfn_text, opt)) orelse
+                fail(try std.fmt.allocPrint(a, "testoor gate: {s} states no TO with a quoted value, or the option holds a quote" ++ "\n", .{ga.refinement}));
+            const path = try slashes(a, try std.fmt.allocPrint(a, "{s}{c}option-{d}.rfn", .{ dir, std.fs.path.sep, k + 1 }));
+            try std.fs.cwd().writeFile(.{ .sub_path = path, .data = text });
+            var ga_k = ga;
+            ga_k.seed = seed;
+            const g = try gateOnce(a, ga_k, path, policy, false);
+            gatePutBack(a, g.aside);
+            if (!said_head) {
+                sayf(a, "testoor gate: {s}, {d} options, proposed by {s} [{s}]", .{ g.record.stated.target, options.items.len, g.record.stated.author, g.record.stated.posture });
+                said_head = true;
+            }
+            if (!g.record.admitted) {
+                refused += 1;
+                sayf(a, "  option {d}  \"{s}\"  refused by the rules{s}{s}: {s}", .{ k + 1, opt, if (g.record.code.len > 0) " as " else "", g.record.code, g.record.words });
+                continue;
+            }
+            seed = g.record.seed;
+            if (first == null) {
+                try gateCascade(a, g);
+                first = g.rows;
+                first_at = k + 1;
+                sayf(a, "  option {d}  \"{s}\"  {s}", .{ k + 1, opt, try gateCounts(a, g.record.counts) });
+                continue;
+            }
+            const d = try Gt.differing(a, first.?, g.rows);
+            if (d.len == 0) {
+                sayf(a, "  option {d}  \"{s}\"  {s}: the same as option {d}", .{ k + 1, opt, try gateCounts(a, g.record.counts), first_at });
+            } else {
+                differ += 1;
+                sayf(a, "  option {d}  \"{s}\"  {s}: DIFFERS from option {d}", .{ k + 1, opt, try gateCounts(a, g.record.counts), first_at });
+                for (d) |x| sayf(a, "      {s}: {s}: {s}  {s} with option {d}, {s} with option {d}", .{ x.tour, x.stop, x.claim, x.first, first_at, x.other, k + 1 });
+            }
+        }
+        const n_claims: usize = if (first) |f| f.len else 0;
+        if (first == null) {
+            sayf(a, "REFUSED     the rules refuse each of the {d} options, and no tour was run; nothing is kept, {s} is as it was", .{ options.items.len, ga.sentence });
+            gateLeave(1);
+        }
+        if (differ == 0 and refused == 0) {
+            sayf(a, "AGREE       the {d} options give the same results on {d} claim(s); nothing is kept, {s} is as it was", .{ options.items.len, n_claims, ga.sentence });
+            gateLeave(0);
+        }
+        const also = if (refused > 0) try std.fmt.allocPrint(a, ", and the rules refuse {d}", .{refused}) else "";
+        sayf(a, "DIFFER      {d} of {d} options give other results than option {d}{s}; nothing is kept, {s} is as it was", .{ differ, options.items.len, first_at, also, ga.sentence });
+        gateLeave(1);
+    }
+
+    const g = try gateOnce(a, ga, ga.refinement, policy, true);
+    const r = g.record;
+    gateHead(a, r);
+    if (!r.admitted) {
+        gatePutBack(a, g.aside);
+        if (out_file.len > 0) try std.fs.cwd().writeFile(.{ .sub_path = out_file, .data = try Gt.recordJson(a, r) });
+        say("REFUSED     by the rules of the language; no tour was run\n");
+        gateLeave(1);
+    }
+    try gateCascade(a, g);
+    if (ga.logbook_file.len > 0) try std.fs.cwd().writeFile(.{ .sub_path = ga.logbook_file, .data = g.logbook });
+    sayf(a, "  evidence  {s}  seed {s}  ({s} s)", .{ try gateCounts(a, r.counts), try T.fmtNum(a, r.seed), try T.fmtNum(a, @round(r.counts.wall_ms / 10.0) / 100.0) });
+    gateNotKept(a, g.rows);
+    const p = r.point.?;
+    sayf(a, "  policy    {s}: every claim true is asked of a proposal below trusted from tier {d}, a trusted author's claim not judged is {s}; this value's tier is {d}", .{
+        if (ga.policy_file.len > 0) ga.policy_file else "the default",
+        policy.agent_from_tier,
+        if (policy.trusted_unjudged) "allowed" else "refused",
+        p.tier,
+    });
+    if (eq(r.verdict, "kept")) {
+        gateLetGo(a, g.aside);
+        const ev = if (out_file.len > 0) out_file else try std.fmt.allocPrint(a, "{s}.evidence.json", .{ga.sentence});
+        try std.fs.cwd().writeFile(.{ .sub_path = ev, .data = try Gt.recordJson(a, r) });
+        sayf(a, "KEPT        {s}; its inverse in {s}; its evidence in {s}", .{ r.refined, r.inverse, ev });
+        gateLeave(0);
+    }
+    gatePutBack(a, g.aside);
+    if (out_file.len > 0) try std.fs.cwd().writeFile(.{ .sub_path = out_file, .data = try Gt.recordJson(a, r) });
+    sayf(a, "REFUSED     at the stage of evidence: {s}; what the court wrote for it is removed{s}", .{
+        r.why,
+        if (g.aside.had_refined) try std.fmt.allocPrint(a, ", and {s} is the one kept before", .{r.refined}) else "",
+    });
+    gateLeave(1);
+}
+
 pub fn main() !void {
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
@@ -1926,6 +2412,7 @@ pub fn main() !void {
     if (args.len >= 3 and eq(args[1], "property")) return propertyCmd(a, args);
     if (args.len >= 3 and eq(args[1], "golden")) return goldenCmd(a, args);
     if (args.len >= 3 and eq(args[1], "cases")) return casesCmd(a, args);
+    if (args.len >= 3 and eq(args[1], "gate")) return gateCmd(a, args);
     if (args.len >= 3 and eq(args[1], "varies")) return variesCmd(a, args);
     if (args.len >= 3 and eq(args[1], "recall")) return recallCmd(a, args);
     if (args.len >= 3 and eq(args[1], "report")) return report(a, args);

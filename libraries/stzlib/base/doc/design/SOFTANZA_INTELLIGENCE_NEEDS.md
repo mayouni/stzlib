@@ -256,6 +256,39 @@ French and Hausa.
     words come later than alone, and 1 to 3 answers of 24 keep a claim the chosen model itself would not make
     (3 of 24 at 8 words, one of them "Charging a laptop overnight is generally not safe."). The chosen models are not
     put behind an opener.
+- **Ruled by the Principal in chat, 2026-12-10**: RADAR-NUQTA-01's download -- "I approve Nuqta's sownload". The
+  Arabic OCR model Nuqta 0.8B (Apache-2.0, read on its card and its LICENSE file at revision 65f1372a), 4-bit, with its
+  image part: 765 MB, over the 500 MB band.
+- **Taken 2026-12-10 under INTEL-DELEGATE-01, on five proposals of the Radar desk of the same morning**:
+  - RADAR-NUQTA-01: ADOPTED. Its weights' licence is Apache-2.0. It runs on the llama.cpp built from source here, with
+    the settings its card gives (2.4 megapixel pages, greedy, thinking off), on the OCR faculty's golden pages, its
+    vowel marks scored apart. The download was the Principal's (above).
+  - RADAR-QWEN4-01: DECLINED. The engine's decoder runs dense attention stacks and refuses, by design, a mixture of
+    experts and layers of another kind (`neural_gen.zig`, the generator's detection). Qwen4-35B-A3B needs four pieces
+    the engine has not: the routing of 256 experts, Gated DeltaNet layers (the vendored ggml has the operation, the
+    decoder does not), sparse attention and an n-gram embedding. A 4-bit copy is about 20 GB, against a machine of
+    31.6 GB. The engine's small-model line is paused by the Principal; a model of this size is not its next piece.
+  - RADAR-MEDGEMMA2-01: ADOPTED as a row of the small-models survey (health), with its terms and its sandbox. Its
+    weights are gated behind accepting Google's terms, a click-through, so its download is the Principal's at any size.
+  - RADAR-ENGINEPROTOCOL-01: ADOPTED for every engine-to-engine measurement (`base/test/clusterbench/README.md`):
+    the same file, alternated sessions and medians of three or more, the greedy output hashed, the KL divergence of
+    the probabilities, the gaps beside the gains.
+  - RADAR-PROCEDURE-01 (b): ADAPTED. A journal of the MODEL calls in the agent's loop: each call's prompt hashed and
+    its answer kept, so a run that restarts reads the answer instead of asking again, and a run replays the same. Tool
+    calls are not journaled: a skill is the agent's own code, its effects pass governance and are written in the
+    security ledger already. It is the design the Aicha desk already runs (a model's letter is a line of the
+    conversation). Owner: this desk.
+- **Taken 2026-12-10 under INTEL-DELEGATE-01**:
+  - AICHA-ATELIER-SLM-01 and RADAR-TABMODEL-01 (a): MEASURED. The event of 2026-11-28 ("a client's answer path having
+    to run in a browser") came with the Aicha desk's need of 2026-12-03. On the task of Aicha's program (name what a
+    person's line means among lettered choices), two models that must agree -- the encoder all-MiniLM-L6-v2 and the
+    reranker jina-reranker-v1-turbo, 64 MB -- give 21 right answers and 2 wrong facts on a fresh set of 30 lines,
+    against 19 and 2 for Qwen3 0.6B (378 MB), under a rule written before the set was run. The engine's own encoder,
+    built for WebAssembly (7.5 MB, one thread), runs both in a browser page: 96 to 195 ms a line in Chrome on this
+    machine, every choice the same as the native run. English lines only; no phone measured
+    (`base/test/clusterbench/README.md`, the section on naming a line). Granite 4.0 1B reads best (24 right) and is
+    no page's model at 1.66 GB.
+
 - **Ruled by the Principal in chat, 2026-12-02**, on the two questions this desk had left open:
   - RADAR-OCRREFERENCE-01: "OCRia-1: yes". The 5.8 GB download and one run on the OCR faculty's golden pages, as an
     evaluation reference only. Its licence (read before the download, from the published package) names evaluating and

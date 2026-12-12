@@ -243,6 +243,16 @@ The honest answer has two halves.
    language is a file of words (the natural layer already holds Hausa as data). For the people and the languages
    Softanza is built for, that is a difference of kind, not of degree.
 
+**Checked by the Radar desk, 2026-12-10** (SOFTANZUTER-PRIORART-01, a search of the work published since 2026-06):
+claim 1, several declared pattern languages as equals turned on the machine's own history, was found nowhere; claim 2,
+fed by models and judged by examples, is matched in part, nearest by RuleChef (arXiv 2607.01293, Apache-2.0: a model
+writes regex and code rules from examples, and they then run with no model), and none of the systems found feeds its
+rules into a reactive machine of several faculties; claim 3, as a combination, was found nowhere. Two of their
+practices are taken into rung S2c, the rule file: **each rule carries its own evidence** (how often it was right and
+wrong on the examples, so a dead or harmful rule is seen), and **a rule is removed only if the score of the set does
+not drop**, as RuleChef prunes. And one into the guard SG: **an irreversible act whose target the thoughts do not
+determine is refused**, as TraceCompiler (arXiv 2608.02680) refuses.
+
 **The consequence for how we speak of it.** The mechanism should never be presented as new: a reader who knows OPS5
 or SOAR will close the page. What is true and strong is the synthesis: a rule machine of proven kind, over five
 pattern languages, fed by models, judged by examples, local and explained. The classical ancestry is also good news
@@ -449,6 +459,38 @@ Xuter prepares each of its 500 patterns again on every line. That is S3's first 
 
 **What remains of S2.**
 
-- **S2b-2 -- the agent.** `stzPIAgent.Pursue` on this cascade, and the settled facts written into `stzAgentMemory`
-  with their source. The security desk's guards on the agent run before and after.
 - **S2c, S2d, SG** as section 13 wrote them.
+
+## 15. S2b-2 built (2026-12-04): the agent thinks before it acts
+
+**What changed from the plan's words.** Section 14 wrote "`stzPIAgent.Pursue` on this cascade". Reading the agent
+again, its loop is a loop of *acts*: each skill passes governance, the workbench and the target admission before it
+runs. The cascade is thinking, and section 13 keeps effects out of it. So the two are not merged: the agent keeps its
+loop of acts, and **thinks before each pass over its skills**. There is one cascade for thinking, the Softanzuter's.
+
+- **`stzPIAgent`** gains `GiveMind(oSoftanzuter)`, `Perceive(input)`, `MindQ()`, `HasMind()` and `Thinking()` (the
+  report of the last thinking step). `Cycle` thinks first when the agent has a mind; its trace keeps the step as a row
+  named `(mind)`, which is not counted among the governed decisions. An agent with no mind behaves as before.
+- **`base/agentic/stzAgentMind.haro`** joins the mind to the memory (`StzMindSettleIntoMemory`): the memory's own
+  facts are the mind's seeds; the mind thinks what the agent perceived; what it read and concluded is written into
+  the memory.
+
+**A conclusion is never worth more than its ground.** The gates of governance read a fact's source and its time, so
+a mind that wrote its conclusions with a new source and a new time would let through what the gates refuse. Three
+rules, which no caller can turn off:
+
+| rule | what it prevents |
+|---|---|
+| **the weakest source**: a conclusion that rests on a claim taken over and not checked carries that claim's source; one that rests on a model's field carries the model's source; any other is `derived:<rule>`; what a reader took from an input is `perceived:<faculty>` | an unchecked claim, or a model's word, coming back as the agent's own fact. The fact gate refuses the conclusion as it refuses the claim. None of the four may be the target of an effect: a target is declared or read, never concluded |
+| **the oldest time**: a conclusion is as old as the oldest fact it rests on | a stale measure coming back fresh through a rule |
+| **no ground, no fact**: at each step the mind's earlier conclusions are set aside and thought again from the memory's own facts; one no longer reached is forgotten | a conclusion outliving the fact it was drawn from |
+
+`perceived` and `derived` are two new shapes of a fact's source (`base/agentic/stzFactSource.haro`, now seven).
+
+**Guards.** `base/test/agentic/agent_mind_narrated.haro`, 44 assertions. Four faults planted in the adapter: three
+caught (the source always derived, the time always now, nothing taken out); the fourth changed nothing, because a
+fact the memory holds as its own is a seed and the mind never writes it again. The 20 agent and security guards that
+ran before the change (609 assertions) read exactly the same after it.
+
+**A limit to know.** The memory holds texts: a number is written in figures, and a value with a blank cannot be held
+(a fact's object is a node of the graph). Such a conclusion stays in the mind and is named in the report's `:notkept`.

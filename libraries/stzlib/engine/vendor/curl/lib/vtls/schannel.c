@@ -45,7 +45,7 @@
 #include "curlx/strdup.h"
 #include "strerror.h"
 #include "select.h" /* for the socket readiness */
-#include "curlx/fopen.h"
+#include "curlx/win32-fopen.h"
 #include "curlx/multibyte.h"
 #include "vtls/x509asn1.h"
 #include "curlx/version_win32.h"
@@ -61,14 +61,16 @@
  */
 #ifdef CURL_SCHANNEL_DEV_DEBUG
 #define SCH_DEV(x) x
-#define SCH_DEV_SHOWBOOL(x)                                   \
-  infof(data, "schannel: " #x " %s", (x) ? "TRUE" : "FALSE");
+#define SCH_DEV_SHOWBOOL(x)                                     \
+  do {                                                          \
+    infof(data, "schannel: " #x " %s", (x) ? "TRUE" : "FALSE"); \
+  } while(0)
 #else
 #define SCH_DEV(x) do {} while(0)
 #define SCH_DEV_SHOWBOOL(x) do {} while(0)
 #endif
 
-/* Offered by mingw-w64 v8+, MS SDK 7.0A/VS2010+ */
+/* Offered by mingw-w64 8+, MS SDK 7.0A/VS2010+ */
 #ifndef SP_PROT_TLS1_0_CLIENT
 #define SP_PROT_TLS1_0_CLIENT           SP_PROT_TLS1_CLIENT
 #endif
@@ -79,16 +81,16 @@
 #define SP_PROT_TLS1_2_CLIENT           0x00000800
 #endif
 
-/* Offered by mingw-w64 v8+, MS SDK 10.0.15063.0/VS2017 15.1+ */
+/* Offered by mingw-w64 8+, MS SDK 10.0.15063.0/VS2017 15.1+ */
 #ifndef SP_PROT_TLS1_3_CLIENT
 #define SP_PROT_TLS1_3_CLIENT           0x00002000
 #endif
-/* Offered by mingw-w64 v8+, MS SDK 8.1/VS2013+ */
+/* Offered by mingw-w64 8+, MS SDK 8.1/VS2013+ */
 #ifndef SCH_USE_STRONG_CRYPTO
 #define SCH_USE_STRONG_CRYPTO           0x00400000
 #endif
 
-/* Offered by mingw-w64 v10+, MS SDK 7.0A/VS2010+ */
+/* Offered by mingw-w64 10+, MS SDK 7.0A/VS2010+ */
 #ifndef SECBUFFER_ALERT
 #define SECBUFFER_ALERT                 17
 #endif
@@ -105,12 +107,12 @@
  * #define failf(x, y, ...) curl_mprintf(y, __VA_ARGS__)
  */
 
-/* Offered by mingw-w64 v4+, MS SDK 6.0A/VS2008+ */
+/* Offered by mingw-w64 4+, MS SDK 6.0A/VS2008+ */
 #ifndef PKCS12_NO_PERSIST_KEY
 #define PKCS12_NO_PERSIST_KEY 0x00008000
 #endif
 
-/* Offered by mingw-w64 v4+, MS SDK 8.0/~VS2012+ */
+/* Offered by mingw-w64 4+, MS SDK 8.0/~VS2012+ */
 #ifndef CERT_FIND_HAS_PRIVATE_KEY
 #define CERT_FIND_HAS_PRIVATE_KEY (21 << CERT_COMPARE_SHIFT)
 #endif
@@ -120,7 +122,7 @@
 
 static bool s_win_has_alpn;
 
-/* Offered by mingw-w64 v9+, MS SDK 8.1/VS2013+ */
+/* Offered by mingw-w64 9+, MS SDK 8.1/VS2013+ */
 #ifndef SECBUFFER_APPLICATION_PROTOCOLS
 #define SECBUFFER_APPLICATION_PROTOCOLS 18
 #define SECPKG_ATTR_APPLICATION_PROTOCOL 35
@@ -162,11 +164,41 @@ static void InitSecBufferDesc(SecBufferDesc *desc, SecBuffer *BufArr,
   desc->cBuffers = NumArrElem;
 }
 
+bool Curl_platform_supports(const int what)
+{
+  switch(what) {
+  case SUPPORTS_CA_BUNDLE:
+    return curlx_verify_windows_version(6, 1, 0, PLATFORM_WINNT,
+                                        VERSION_GREATER_THAN_EQUAL);
+  case SUPPORTS_PARTIAL_CHAINS:
+  case SUPPORTS_IP_SAN:
+    /* CERT_NAME_SEARCH_ALL_NAMES_FLAG is available from Windows 8 onwards. */
+  case SUPPORTS_PRIVATE_KEY:
+    /* CERT_FIND_HAS_PRIVATE_KEY is only available in Windows 8 / Server 2012,
+       (NT 6.2). For older versions we use CURL_FIND_ANY. */
+    return curlx_verify_windows_version(6, 2, 0, PLATFORM_WINNT,
+                                        VERSION_GREATER_THAN_EQUAL);
+  case SUPPORTS_ALPN:
+    /* ALPN is supported on Windows 8.1 / Server 2012 R2 or newer. */
+    return curlx_verify_windows_version(6, 3, 0, PLATFORM_WINNT,
+                                        VERSION_GREATER_THAN_EQUAL);
+  case SUPPORTS_TLS13:
+    /* Windows Server 2022 and newer (including Windows 11) support TLS 1.3
+       built-in. Previous builds of Windows 10 had broken TLS 1.3
+       implementations that could be enabled via registry. */
+    return curlx_verify_windows_version(10, 0, 20348, PLATFORM_WINNT,
+                                        VERSION_GREATER_THAN_EQUAL);
+  default:
+    DEBUGASSERT(0);
+  }
+  return FALSE;
+}
+
 static CURLcode schannel_set_ssl_version_min_max(DWORD *enabled_protocols,
                                                  struct Curl_cfilter *cf,
                                                  struct Curl_easy *data)
 {
-  struct ssl_primary_config *conn_config = Curl_ssl_cf_get_primary_config(cf);
+  struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
   long ssl_version = conn_config->version;
   long ssl_version_max = (long)conn_config->version_max;
   long i = ssl_version;
@@ -174,17 +206,9 @@ static CURLcode schannel_set_ssl_version_min_max(DWORD *enabled_protocols,
   switch(ssl_version_max) {
   case CURL_SSLVERSION_MAX_NONE:
   case CURL_SSLVERSION_MAX_DEFAULT:
-
-    /* Windows Server 2022 and newer (including Windows 11) support TLS 1.3
-       built-in. Previous builds of Windows 10 had broken TLS 1.3
-       implementations that could be enabled via registry. */
-    if(curlx_verify_windows_version(10, 0, 20348, PLATFORM_WINNT,
-                                    VERSION_GREATER_THAN_EQUAL)) {
-      ssl_version_max = CURL_SSLVERSION_MAX_TLSv1_3;
-    }
-    else /* Windows 10 or older */
-      ssl_version_max = CURL_SSLVERSION_MAX_TLSv1_2;
-
+    ssl_version_max = Curl_platform_supports(SUPPORTS_TLS13) ?
+      CURL_SSLVERSION_MAX_TLSv1_3 :
+      CURL_SSLVERSION_MAX_TLSv1_2;
     break;
   }
 
@@ -202,8 +226,7 @@ static CURLcode schannel_set_ssl_version_min_max(DWORD *enabled_protocols,
     case CURL_SSLVERSION_TLSv1_3:
 
       /* Windows Server 2022 or newer */
-      if(curlx_verify_windows_version(10, 0, 20348, PLATFORM_WINNT,
-                                      VERSION_GREATER_THAN_EQUAL)) {
+      if(Curl_platform_supports(SUPPORTS_TLS13)) {
         *enabled_protocols |= SP_PROT_TLS1_3_CLIENT;
         break;
       }
@@ -213,6 +236,12 @@ static CURLcode schannel_set_ssl_version_min_max(DWORD *enabled_protocols,
       }
     }
   }
+
+  if(!*enabled_protocols) {
+    failf(data, "schannel: no supported TLS version in the requested range");
+    return CURLE_SSL_CONNECT_ERROR;
+  }
+
   return CURLE_OK;
 }
 
@@ -268,12 +297,12 @@ static const struct algo algs[] = {
   CIPHEROPTION(CALG_SHA_384),
   CIPHEROPTION(CALG_SHA_512),
   CIPHEROPTION(CALG_ECDH),
-/* Offered by mingw-w64 v4+, MS SDK 6.0A/VS2008+ */
+/* Offered by mingw-w64 4+, MS SDK 6.0A/VS2008+ */
 #ifdef CALG_ECMQV
   CIPHEROPTION(CALG_ECMQV),
 #endif
   CIPHEROPTION(CALG_ECDSA),
-/* Offered by mingw-w64 v7+, MS SDK 7.0A/VS2010+ */
+/* Offered by mingw-w64 7+, MS SDK 7.0A/VS2010+ */
 #ifdef CALG_ECDH_EPHEM
   CIPHEROPTION(CALG_ECDH_EPHEM),
 #endif
@@ -381,7 +410,7 @@ static CURLcode get_client_cert(struct Curl_cfilter *cf,
                                 HCERTSTORE *out_cert_store,
                                 PCCERT_CONTEXT *out_cert_context)
 {
-  struct ssl_primary_config *sslc = Curl_ssl_cf_get_primary_config(cf);
+  struct ssl_filter_config *sslc = Curl_ssl_cf_get_filter_config(cf);
   PCCERT_CONTEXT client_cert = NULL;
   HCERTSTORE client_cert_store = NULL;
   CURLcode result = CURLE_OK;
@@ -519,13 +548,9 @@ static CURLcode get_client_cert(struct Curl_cfilter *cf,
         return CURLE_SSL_CERTPROBLEM;
       }
 
-      /* CERT_FIND_HAS_PRIVATE_KEY is only available in Windows 8 / Server
-         2012, (NT 6.2). For older versions we use CURL_FIND_ANY. */
-      if(curlx_verify_windows_version(6, 2, 0, PLATFORM_WINNT,
-                                      VERSION_GREATER_THAN_EQUAL))
-        cert_find_flags = CERT_FIND_HAS_PRIVATE_KEY;
-      else
-        cert_find_flags = CERT_FIND_ANY;
+      cert_find_flags = Curl_platform_supports(SUPPORTS_PRIVATE_KEY) ?
+        CERT_FIND_HAS_PRIVATE_KEY :
+        CERT_FIND_ANY;
 
       client_cert =
         CertFindCertificateInStore(cert_store,
@@ -605,15 +630,13 @@ static CURLcode acquire_sspi_handle(struct Curl_cfilter *cf,
                                     DWORD flags,
                                     DWORD enabled_protocols)
 {
-  struct ssl_primary_config *conn_config = Curl_ssl_cf_get_primary_config(cf);
+  struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
   SECURITY_STATUS sspi_status = SEC_E_OK;
   CURLcode result;
 
   /* We support TLS 1.3 starting in Windows Server 2022 or later
    * (OS build 20348) */
-  if(!conn_config->cipher_list &&
-     curlx_verify_windows_version(10, 0, 20348, PLATFORM_WINNT,
-                                  VERSION_GREATER_THAN_EQUAL)) {
+  if(!conn_config->cipher_list && Curl_platform_supports(SUPPORTS_TLS13)) {
 
     SCH_CREDENTIALS credentials = { 0 };
     TLS_PARAMETERS tls_parameters = { 0 };
@@ -724,8 +747,7 @@ static CURLcode schannel_acquire_credential_handle(struct Curl_cfilter *cf,
                                                    struct Curl_easy *data)
 {
   struct ssl_connect_data *connssl = cf->ctx;
-  struct ssl_primary_config *conn_config = Curl_ssl_cf_get_primary_config(cf);
-  struct ssl_config_data *ssl_config = Curl_ssl_cf_get_config(cf, data);
+  struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
 
   PCCERT_CONTEXT client_cert = NULL;
   HCERTSTORE client_cert_store = NULL;
@@ -746,14 +768,14 @@ static CURLcode schannel_acquire_credential_handle(struct Curl_cfilter *cf,
     else
       flags = SCH_CRED_AUTO_CRED_VALIDATION;
 
-    if(ssl_config->no_revoke) {
+    if(conn_config->no_revoke) {
       flags |= SCH_CRED_IGNORE_NO_REVOCATION_CHECK |
                SCH_CRED_IGNORE_REVOCATION_OFFLINE;
 
       DEBUGF(infof(data, "schannel: disabled server certificate revocation "
                          "checks"));
     }
-    else if(ssl_config->revoke_best_effort) {
+    else if(conn_config->revoke_best_effort) {
       flags |= SCH_CRED_IGNORE_NO_REVOCATION_CHECK |
                SCH_CRED_IGNORE_REVOCATION_OFFLINE |
                SCH_CRED_REVOCATION_CHECK_CHAIN;
@@ -780,7 +802,7 @@ static CURLcode schannel_acquire_credential_handle(struct Curl_cfilter *cf,
                        "names in server certificates."));
   }
 
-  if(!ssl_config->auto_client_cert) {
+  if(!conn_config->auto_client_cert) {
     flags &= ~(DWORD)SCH_CRED_USE_DEFAULT_CREDS;
     flags |= SCH_CRED_NO_DEFAULT_CREDS;
     infof(data, "schannel: disabled automatic use of client certificate");
@@ -849,8 +871,7 @@ static CURLcode schannel_connect_step1(struct Curl_cfilter *cf,
   struct ssl_connect_data *connssl = cf->ctx;
   struct schannel_ssl_backend_data *backend =
     (struct schannel_ssl_backend_data *)connssl->backend;
-  struct ssl_primary_config *conn_config = Curl_ssl_cf_get_primary_config(cf);
-  struct ssl_config_data *ssl_config = Curl_ssl_cf_get_config(cf, data);
+  struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
   SecBuffer outbuf;
   SecBufferDesc outbuf_desc;
   SecBuffer inbuf;
@@ -866,13 +887,11 @@ static CURLcode schannel_connect_step1(struct Curl_cfilter *cf,
   backend->use_alpn = connssl->alpn && s_win_has_alpn;
 
   if(conn_config->CAfile || conn_config->ca_info_blob) {
-    if(curlx_verify_windows_version(6, 1, 0, PLATFORM_WINNT,
-                                    VERSION_GREATER_THAN_EQUAL)) {
+    if(Curl_platform_supports(SUPPORTS_CA_BUNDLE))
       backend->use_manual_cred_validation = TRUE;
-    }
     else {
       failf(data, "schannel: this version of Windows is too old to support "
-                  "certificate verification via CA bundle file.");
+            "certificate verification via CA bundle file.");
       return CURLE_SSL_CACERT_BADFILE;
     }
   }
@@ -887,14 +906,16 @@ static CURLcode schannel_connect_step1(struct Curl_cfilter *cf,
     Curl_ssl_scache_lock(data);
     old_cred = Curl_ssl_scache_get_obj(cf, data, connssl->peer.scache_key);
     if(old_cred) {
+      LONG updated_refcount;
       backend->cred = old_cred;
       DEBUGF(infof(data, "schannel: reusing existing credential handle"));
 
       /* increment the reference counter of the credential/session handle */
-      backend->cred->refcount++;
+      updated_refcount = InterlockedIncrement(&backend->cred->refcount);
+      (void)updated_refcount;
       DEBUGF(infof(data,
-                   "schannel: incremented credential handle refcount = %d",
-                   backend->cred->refcount));
+                   "schannel: incremented credential handle refcount = %ld",
+                   updated_refcount));
     }
     Curl_ssl_scache_unlock(data);
   }
@@ -926,6 +947,7 @@ static CURLcode schannel_connect_step1(struct Curl_cfilter *cf,
     int list_start_index = 0;
     unsigned int *extension_len = NULL;
     unsigned short *list_len = NULL;
+    const unsigned int uiALPN = SecApplicationProtocolNegotiationExt_ALPN;
     struct alpn_proto_buf proto;
 
     /* The first four bytes is an unsigned int indicating number
@@ -935,8 +957,7 @@ static CURLcode schannel_connect_step1(struct Curl_cfilter *cf,
 
     /* The next four bytes are an indicator that this buffer contains
        ALPN data, as opposed to NPN, for example. */
-    *(unsigned int *)(void *)&alpn_buffer[cur] =
-      SecApplicationProtocolNegotiationExt_ALPN;
+    memcpy(&alpn_buffer[cur], &uiALPN, sizeof(uiALPN));
     cur += (int)sizeof(unsigned int);
 
     /* The next two bytes is an unsigned short indicating the number
@@ -978,7 +999,7 @@ static CURLcode schannel_connect_step1(struct Curl_cfilter *cf,
     ISC_REQ_SEQUENCE_DETECT | ISC_REQ_REPLAY_DETECT |
     ISC_REQ_CONFIDENTIALITY | ISC_REQ_ALLOCATE_MEMORY |
     ISC_REQ_STREAM |
-    (!ssl_config->auto_client_cert ? ISC_REQ_USE_SUPPLIED_CREDS : 0);
+    (!conn_config->auto_client_cert ? ISC_REQ_USE_SUPPLIED_CREDS : 0);
 
   /* allocate memory for the security context handle */
   backend->ctxt = (struct Curl_schannel_ctxt *)
@@ -1056,6 +1077,9 @@ static CURLcode schannel_connect_step1(struct Curl_cfilter *cf,
   backend->recv_renegotiating = FALSE;
   backend->renegotiate_state.started = FALSE;
   backend->encdata_is_incomplete = FALSE;
+  backend->shutdown_generated = FALSE;
+  backend->shutdown_offset = 0;
+  memset(&backend->shutdown_token, 0, sizeof(backend->shutdown_token));
 
   /* continue to second handshake step */
   connssl->connecting_state = ssl_connect_2;
@@ -1118,7 +1142,7 @@ static CURLcode schannel_pkp_pin_peer_pubkey(struct Curl_cfilter *cf,
 
   do {
     SECURITY_STATUS sspi_status;
-    const char *x509_der;
+    uint8_t *x509_der;
     DWORD x509_der_len;
     struct Curl_X509certificate x509_parsed;
     struct Curl_asn1Element *pubkey;
@@ -1139,7 +1163,7 @@ static CURLcode schannel_pkp_pin_peer_pubkey(struct Curl_cfilter *cf,
          (pCertContextServer->cbCertEncoded > 0)))
       break;
 
-    x509_der = (const char *)pCertContextServer->pbCertEncoded;
+    x509_der = (uint8_t *)pCertContextServer->pbCertEncoded;
     x509_der_len = pCertContextServer->cbCertEncoded;
     memset(&x509_parsed, 0, sizeof(x509_parsed));
     if(Curl_parseX509(&x509_parsed, x509_der, x509_der + x509_der_len))
@@ -1230,7 +1254,7 @@ static CURLcode schannel_connect_step2(struct Curl_cfilter *cf,
   struct ssl_connect_data *connssl = cf->ctx;
   struct schannel_ssl_backend_data *backend =
     (struct schannel_ssl_backend_data *)connssl->backend;
-  struct ssl_primary_config *conn_config = Curl_ssl_cf_get_primary_config(cf);
+  struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
   int i;
   size_t nread = 0;
   SecBuffer outbuf[3];
@@ -1240,7 +1264,6 @@ static CURLcode schannel_connect_step2(struct Curl_cfilter *cf,
   SECURITY_STATUS sspi_status = SEC_E_OK;
   CURLcode result;
   bool doread;
-  const char *pubkey_ptr;
 
   DEBUGASSERT(backend);
 
@@ -1320,7 +1343,8 @@ static CURLcode schannel_connect_step2(struct Curl_cfilter *cf,
 
     /* setup input buffers */
     InitSecBuffer(&inbuf[0], SECBUFFER_TOKEN,
-                  curlx_malloc(backend->encdata.offset),
+                  curlx_memdup0((const char *)backend->encdata.buffer,
+                                backend->encdata.offset),
                   curlx_uztoul(backend->encdata.offset));
     InitSecBuffer(&inbuf[1], SECBUFFER_EMPTY, NULL, 0);
     InitSecBufferDesc(&inbuf_desc, inbuf, 2);
@@ -1336,15 +1360,11 @@ static CURLcode schannel_connect_step2(struct Curl_cfilter *cf,
       return CURLE_OUT_OF_MEMORY;
     }
 
-    /* copy received handshake data into input buffer */
-    memcpy(inbuf[0].pvBuffer, backend->encdata.buffer,
-           backend->encdata.offset);
-
     /* The socket must be writable (or a poll error occurred) before we call
        InitializeSecurityContext to continue processing the received TLS
        records. This is because that function is not idempotent and we do not
        support partial save/resume sending replies of handshake tokens. */
-    if(!SOCKET_WRITABLE(Curl_conn_cf_get_socket(cf, data), 0)) {
+    if(!SOCKET_WRITABLE(cf->chain->sock, 0)) {
       SCH_DEV(infof(data, "schannel: handshake waiting for writable socket"));
       connssl->io_need = CURL_SSL_IO_NEED_SEND;
       curlx_free(inbuf[0].pvBuffer);
@@ -1463,15 +1483,8 @@ static CURLcode schannel_connect_step2(struct Curl_cfilter *cf,
     DEBUGF(infof(data, "schannel: SSL/TLS handshake complete"));
   }
 
-#ifndef CURL_DISABLE_PROXY
-  pubkey_ptr = Curl_ssl_cf_is_proxy(cf) ?
-    CURL_EASY_STR(data, STRING_SSL_PINNEDPUBLICKEY_PROXY) :
-    CURL_EASY_STR(data, STRING_SSL_PINNEDPUBLICKEY);
-#else
-  pubkey_ptr = CURL_EASY_STR(data, STRING_SSL_PINNEDPUBLICKEY);
-#endif
-  if(pubkey_ptr) {
-    result = schannel_pkp_pin_peer_pubkey(cf, data, pubkey_ptr);
+  if(conn_config->pinned_key) {
+    result = schannel_pkp_pin_peer_pubkey(cf, data, conn_config->pinned_key);
     if(result) {
       failf(data, "SSL: public key does not match pinned public key");
       return result;
@@ -1552,12 +1565,12 @@ static bool add_cert_to_certinfo(const CERT_CONTEXT *ccert_context,
   struct Adder_args *args = (struct Adder_args *)raw_arg;
   args->result = CURLE_OK;
   if(valid_cert_encoding(ccert_context)) {
-    const char *beg = (const char *)ccert_context->pbCertEncoded;
-    const char *end = beg + ccert_context->cbCertEncoded;
     int insert_index = reverse_order ? (args->certs_count - 1) - args->idx :
                        args->idx;
     args->result = Curl_extract_certinfo(args->data, insert_index,
-                                         beg, end);
+                                         ccert_context->pbCertEncoded,
+                                         ccert_context->pbCertEncoded +
+                                         ccert_context->cbCertEncoded);
     args->idx++;
   }
   return args->result == CURLE_OK;
@@ -1565,12 +1578,15 @@ static bool add_cert_to_certinfo(const CERT_CONTEXT *ccert_context,
 
 static void schannel_session_free(void *sessionid)
 {
-  /* this is expected to be called under sessionid lock */
+  /* The credential is shared between the session cache and all connections
+     using it, possibly from different threads. This is called both under the
+     session cache lock (from the cache) and without it (from a closing
+     connection by special admin handle which does not have the cache lock),
+     so the reference count is atomic and thread-safe via Interlocked. */
   struct Curl_schannel_cred *cred = sessionid;
 
   if(cred) {
-    cred->refcount--;
-    if(cred->refcount == 0) {
+    if(!InterlockedDecrement(&cred->refcount)) {
       Curl_pSecFn->FreeCredentialsHandle(&cred->cred_handle);
       curlx_free(cred->sni_hostname);
       if(cred->client_cert_store) {
@@ -1588,7 +1604,7 @@ static CURLcode schannel_connect_step3(struct Curl_cfilter *cf,
   struct ssl_connect_data *connssl = cf->ctx;
   struct schannel_ssl_backend_data *backend =
     (struct schannel_ssl_backend_data *)connssl->backend;
-  struct ssl_config_data *ssl_config = Curl_ssl_cf_get_config(cf, data);
+  struct ssl_easy_config *ssl_config = Curl_ssl_cf_get_easy_config(cf, data);
   CURLcode result = CURLE_OK;
   SECURITY_STATUS sspi_status = SEC_E_OK;
   CERT_CONTEXT *ccert_context = NULL;
@@ -1654,7 +1670,7 @@ static CURLcode schannel_connect_step3(struct Curl_cfilter *cf,
   if(Curl_ssl_scache_use(cf, data)) {
     Curl_ssl_scache_lock(data);
     /* Up ref count since call takes ownership */
-    backend->cred->refcount++;
+    InterlockedIncrement(&backend->cred->refcount);
     result = Curl_ssl_scache_add_obj(cf, data, connssl->peer.scache_key,
                                      backend->cred, schannel_session_free);
     Curl_ssl_scache_unlock(data);
@@ -1755,7 +1771,7 @@ static CURLcode schannel_connect(struct Curl_cfilter *cf,
      * binding to pass the IIS extended protection checks.
      * Available on Windows 7 or later.
      */
-    cf->conn->sslContext = &backend->ctxt->ctxt_handle;
+    CF_CONN(cf)->sslContext = &backend->ctxt->ctxt_handle;
 
     *done = TRUE;
   }
@@ -1802,7 +1818,7 @@ static CURLcode schannel_recv_renegotiate(
   else
     SCH_DEV(infof(data, "schannel: renegotiation caller is schannel_send"));
 
-  sockfd = Curl_conn_cf_get_socket(cf, data);
+  sockfd = cf->chain->sock;
 
   if(sockfd == CURL_SOCKET_BAD) {
     failf(data, "schannel: renegotiation missing socket");
@@ -1925,7 +1941,7 @@ static CURLcode schannel_recv_renegotiate(
                     ((writefd != CURL_SOCKET_BAD) ? " writable" : ""),
                     timeout_ms));
 
-      what = Curl_socket_check(readfd, CURL_SOCKET_BAD, writefd, timeout_ms);
+      what = Curl_socket_check(readfd, writefd, timeout_ms);
 
       if(what > 0 && (what & (CURL_CSELECT_IN | CURL_CSELECT_OUT))) {
         SCH_DEV(infof(data, "schannel: renegotiation socket %s%s",
@@ -2056,7 +2072,7 @@ static CURLcode schannel_send(struct Curl_cfilter *cf, struct Curl_easy *data,
       }
       else if(!timeout_ms)
         timeout_ms = TIMEDIFF_T_MAX;
-      what = SOCKET_WRITABLE(Curl_conn_cf_get_socket(cf, data), timeout_ms);
+      what = SOCKET_WRITABLE(cf->chain->sock, timeout_ms);
       if(what < 0) {
         /* fatal error */
         failf(data, "select/poll on SSL socket, errno: %d", SOCKERRNO);
@@ -2099,104 +2115,131 @@ static CURLcode schannel_send(struct Curl_cfilter *cf, struct Curl_easy *data,
   return result;
 }
 
-static CURLcode schannel_recv(struct Curl_cfilter *cf, struct Curl_easy *data,
-                              char *buf, size_t len, size_t *pnread)
+static CURLcode schannel_recv_encrypted(
+  struct Curl_cfilter *cf,
+  struct Curl_easy *data,
+  struct schannel_ssl_backend_data *backend,
+  size_t len,
+  bool *pdecrypt)
 {
-  size_t size = 0;
+  /* the encrypted buffer must be large enough to hold all the bytes requested
+     and some TLS record overhead. 'len' is a buffer size, so this integer math
+     cannot overflow. */
+  const size_t min_encdata_length = len + CURL_SCHANNEL_BUFFER_FREE_SIZE;
   size_t nread = 0;
-  struct ssl_connect_data *connssl = cf->ctx;
+  CURLcode result;
+
+  /* make sure encrypt buffer fits the requested amount of data */
+  result = ensure_encoding_size(data, &backend->encdata, min_encdata_length);
+  if(result) {
+    *pdecrypt = FALSE;
+    return result;
+  }
+
+  SCH_DEV(infof(data,
+                "schannel: encrypted data buffer: offset %zu length %zu",
+                backend->encdata.offset, backend->encdata.length));
+
+  /* read encrypted data from socket */
+  result = Curl_conn_cf_recv(cf->next, data,
+                             (char *)(backend->encdata.buffer +
+                                      backend->encdata.offset),
+                             backend->encdata.length -
+                             backend->encdata.offset,
+                             &nread);
+  if(result) {
+    if(result == CURLE_AGAIN)
+      SCH_DEV(infof(data, "schannel: recv returned CURLE_AGAIN"));
+    else {
+      infof(data, "schannel: recv returned error %d", (int)result);
+      backend->recv_unrecoverable_err = result;
+    }
+  }
+  else if(nread == 0) {
+    backend->recv_connection_closed = TRUE;
+    DEBUGF(infof(data, "schannel: server closed the connection"));
+  }
+  else {
+    backend->encdata.offset += nread;
+    backend->encdata_is_incomplete = FALSE;
+    SCH_DEV(infof(data, "schannel: encrypted data got %zu", nread));
+  }
+
+  return result;
+}
+
+static CURLcode schannel_recv_save_decrypted(
+  struct Curl_easy *data,
+  struct schannel_ssl_backend_data *backend,
+  const SecBuffer *inbuf,
+  size_t len)
+{
+  /* check for successfully decrypted data, even before actual renegotiation or
+     shutdown of the connection context */
+  if(inbuf[1].BufferType == SECBUFFER_DATA) {
+    size_t size;
+    CURLcode result;
+
+    SCH_DEV(infof(data, "schannel: decrypted data length: %lu",
+                  inbuf[1].cbBuffer));
+
+    /* ensure the decode buffer fits the received amount of data */
+    result = ensure_decoding_size(data, &backend->decdata,
+                                  inbuf[1].cbBuffer, len);
+    if(result)
+      return result;
+
+    /* copy decrypted data to internal buffer */
+    size = inbuf[1].cbBuffer;
+    if(size) {
+      memcpy(backend->decdata.buffer + backend->decdata.offset,
+             inbuf[1].pvBuffer, size);
+      backend->decdata.offset += size;
+    }
+
+    SCH_DEV(infof(data, "schannel: decrypted data added: %zu", size));
+    SCH_DEV(infof(data,
+                  "schannel: decrypted cached: offset %zu length %zu",
+                  backend->decdata.offset, backend->decdata.length));
+  }
+
+  /* check for remaining encrypted data */
+  if(inbuf[3].BufferType == SECBUFFER_EXTRA && inbuf[3].cbBuffer > 0) {
+    SCH_DEV(infof(data, "schannel: encrypted data length: %lu",
+                  inbuf[3].cbBuffer));
+
+    /* check if the remaining data is less than the total amount and therefore
+       begins after the already processed data */
+    if(backend->encdata.offset > inbuf[3].cbBuffer) {
+      /* move remaining encrypted data forward to the beginning of buffer */
+      memmove(backend->encdata.buffer,
+              (backend->encdata.buffer + backend->encdata.offset) -
+              inbuf[3].cbBuffer, inbuf[3].cbBuffer);
+      backend->encdata.offset = inbuf[3].cbBuffer;
+    }
+
+    SCH_DEV(infof(data,
+                  "schannel: encrypted cached: offset %zu length %zu",
+                  backend->encdata.offset, backend->encdata.length));
+  }
+  else {
+    /* reset encrypted buffer offset, because there is no data remaining */
+    backend->encdata.offset = 0;
+  }
+
+  return CURLE_OK;
+}
+
+static CURLcode schannel_recv_decrypt(
+  struct Curl_cfilter *cf,
+  struct Curl_easy *data,
+  struct schannel_ssl_backend_data *backend,
+  size_t len,
+  CURLcode result)
+{
   SecBuffer inbuf[4];
   SecBufferDesc inbuf_desc;
   SECURITY_STATUS sspi_status = SEC_E_OK;
-  struct schannel_ssl_backend_data *backend =
-    (struct schannel_ssl_backend_data *)connssl->backend;
-  CURLcode result = CURLE_OK;
-
-  DEBUGASSERT(backend);
-  *pnread = 0;
-
-  if(backend->recv_renegotiating) {
-    result = schannel_recv_renegotiate(cf, data, SCH_RENEG_CALLER_IS_RECV);
-    if(result)
-      return result;
-  }
-
-  /****************************************************************************
-   * Do not return or set backend->recv_unrecoverable_err unless in the
-   * cleanup. The pattern for return error is set *err, optional infof, goto
-   * cleanup.
-   *
-   * Some verbose debug messages are wrapped by SCH_DEV() instead of DEBUGF()
-   * and only shown if CURL_SCHANNEL_DEV_DEBUG was defined at build time. These
-   * messages are extra verbose and intended for curl developers debugging
-   * Schannel recv decryption.
-   *
-   * Our priority is to always return as much decrypted data to the caller as
-   * possible, even if an error occurs. The state of the decrypted buffer must
-   * always be valid. Transfer of decrypted data to the caller's buffer is
-   * handled in the cleanup.
-   */
-
-  SCH_DEV(infof(data, "schannel: client wants to read %zu bytes", len));
-
-  if(len && len <= backend->decdata.offset) {
-    SCH_DEV(infof(data,
-                  "schannel: enough decrypted data is already available"));
-    goto cleanup;
-  }
-  else if(backend->recv_unrecoverable_err) {
-    result = backend->recv_unrecoverable_err;
-    infof(data, "schannel: an unrecoverable error occurred in a prior call");
-    goto cleanup;
-  }
-  else if(backend->recv_sspi_close_notify) {
-    /* once a server has indicated shutdown there is no more encrypted data */
-    infof(data, "schannel: server indicated shutdown in a prior call");
-    goto cleanup;
-  }
-  /* it is debatable what to return when !len. Regardless we cannot return
-     immediately because there may be data to decrypt (in the case we want to
-     decrypt all encrypted cached data) so handle !len later in cleanup. */
-  else if(len && !backend->recv_connection_closed) {
-    /* the encrypted buffer must be large enough to hold all the bytes
-       requested and some TLS record overhead. 'len' is a buffer size, so this
-       integer math cannot overflow. */
-    const size_t min_encdata_length = len + CURL_SCHANNEL_BUFFER_FREE_SIZE;
-
-    /* make sure encrypt buffer fits the requested amount of data */
-    result = ensure_encoding_size(data, &backend->encdata, min_encdata_length);
-    if(result)
-      goto cleanup;
-
-    SCH_DEV(infof(data,
-                  "schannel: encrypted data buffer: offset %zu length %zu",
-                  backend->encdata.offset, backend->encdata.length));
-
-    /* read encrypted data from socket */
-    result = Curl_conn_cf_recv(cf->next, data,
-                               (char *)(backend->encdata.buffer +
-                                        backend->encdata.offset),
-                               backend->encdata.length -
-                               backend->encdata.offset,
-                               &nread);
-    if(result) {
-      if(result == CURLE_AGAIN)
-        SCH_DEV(infof(data, "schannel: recv returned CURLE_AGAIN"));
-      else {
-        infof(data, "schannel: recv returned error %d", (int)result);
-        backend->recv_unrecoverable_err = result;
-      }
-    }
-    else if(nread == 0) {
-      backend->recv_connection_closed = TRUE;
-      DEBUGF(infof(data, "schannel: server closed the connection"));
-    }
-    else {
-      backend->encdata.offset += nread;
-      backend->encdata_is_incomplete = FALSE;
-      SCH_DEV(infof(data, "schannel: encrypted data got %zu", nread));
-    }
-  }
 
   SCH_DEV(infof(data, "schannel: encrypted data buffer: offset %zu length %zu",
                 backend->encdata.offset, backend->encdata.length));
@@ -2224,70 +2267,23 @@ static CURLcode schannel_recv(struct Curl_cfilter *cf, struct Curl_easy *data,
        or shutdown the connection context) */
     if(sspi_status == SEC_E_OK || sspi_status == SEC_I_RENEGOTIATE ||
        sspi_status == SEC_I_CONTEXT_EXPIRED) {
-      /* check for successfully decrypted data, even before actual
-         renegotiation or shutdown of the connection context */
-      if(inbuf[1].BufferType == SECBUFFER_DATA) {
-        SCH_DEV(infof(data, "schannel: decrypted data length: %lu",
-                      inbuf[1].cbBuffer));
-
-        /* ensure the decode buffer fits the received amount of data */
-        result = ensure_decoding_size(data, &backend->decdata,
-                                      inbuf[1].cbBuffer, len);
-        if(result)
-          goto cleanup;
-
-        /* copy decrypted data to internal buffer */
-        size = inbuf[1].cbBuffer;
-        if(size) {
-          memcpy(backend->decdata.buffer + backend->decdata.offset,
-                 inbuf[1].pvBuffer, size);
-          backend->decdata.offset += size;
-        }
-
-        SCH_DEV(infof(data, "schannel: decrypted data added: %zu", size));
-        SCH_DEV(infof(data,
-                      "schannel: decrypted cached: offset %zu length %zu",
-                      backend->decdata.offset, backend->decdata.length));
-      }
-
-      /* check for remaining encrypted data */
-      if(inbuf[3].BufferType == SECBUFFER_EXTRA && inbuf[3].cbBuffer > 0) {
-        SCH_DEV(infof(data, "schannel: encrypted data length: %lu",
-                      inbuf[3].cbBuffer));
-
-        /* check if the remaining data is less than the total amount
-         * and therefore begins after the already processed data
-         */
-        if(backend->encdata.offset > inbuf[3].cbBuffer) {
-          /* move remaining encrypted data forward to the beginning of
-             buffer */
-          memmove(backend->encdata.buffer,
-                  (backend->encdata.buffer + backend->encdata.offset) -
-                  inbuf[3].cbBuffer, inbuf[3].cbBuffer);
-          backend->encdata.offset = inbuf[3].cbBuffer;
-        }
-
-        SCH_DEV(infof(data,
-                      "schannel: encrypted cached: offset %zu length %zu",
-                      backend->encdata.offset, backend->encdata.length));
-      }
-      else {
-        /* reset encrypted buffer offset, because there is no data remaining */
-        backend->encdata.offset = 0;
-      }
+      CURLcode dresult = schannel_recv_save_decrypted(data, backend, inbuf,
+                                                      len);
+      if(dresult)
+        return dresult;
 
       /* check if server wants to renegotiate the connection context */
       if(sspi_status == SEC_I_RENEGOTIATE) {
         infof(data, "schannel: remote party requests renegotiation");
         if(result && result != CURLE_AGAIN) {
           infof(data, "schannel: cannot renegotiate, an error is pending");
-          goto cleanup;
+          return result;
         }
 
         backend->recv_renegotiating = TRUE;
         result = schannel_recv_renegotiate(cf, data, SCH_RENEG_CALLER_IS_RECV);
         if(result)
-          goto cleanup;
+          return result;
 
         /* now retry receiving data */
         sspi_status = SEC_E_OK;
@@ -2303,11 +2299,11 @@ static CURLcode schannel_recv(struct Curl_cfilter *cf, struct Curl_easy *data,
         /* We received the close notify fine, any error we got
          * from the lower filters afterwards (e.g. the socket), is not
          * an error on the TLS data stream. That one ended here. */
-        if(result == CURLE_RECV_ERROR)
+        if(result == CURLE_RECV_ERROR || result == CURLE_AGAIN)
           result = CURLE_OK;
         infof(data,
               "schannel: server close notification received (close_notify)");
-        goto cleanup;
+        return result;
       }
     }
     else if(sspi_status == SEC_E_INCOMPLETE_MESSAGE) {
@@ -2315,14 +2311,13 @@ static CURLcode schannel_recv(struct Curl_cfilter *cf, struct Curl_easy *data,
       if(!result)
         result = CURLE_AGAIN;
       SCH_DEV(infof(data, "schannel: failed to decrypt data, need more data"));
-      goto cleanup;
+      return result;
     }
     else {
       char buffer[STRERROR_LEN];
       failf(data, "schannel: failed to read data from server: %s",
             Curl_sspi_strerror(sspi_status, buffer, sizeof(buffer)));
-      result = CURLE_RECV_ERROR;
-      goto cleanup;
+      return CURLE_RECV_ERROR;
     }
   }
 
@@ -2332,7 +2327,19 @@ static CURLcode schannel_recv(struct Curl_cfilter *cf, struct Curl_easy *data,
   SCH_DEV(infof(data, "schannel: decrypted data buffer: offset %zu length %zu",
                 backend->decdata.offset, backend->decdata.length));
 
-cleanup:
+  return result;
+}
+
+static CURLcode schannel_recv_finish(
+  struct Curl_easy *data,
+  struct schannel_ssl_backend_data *backend,
+  char *buf,
+  size_t len,
+  size_t *pnread,
+  CURLcode result)
+{
+  size_t size;
+
   /* Warning- there is no guarantee the encdata state is valid at this point */
   SCH_DEV(infof(data, "schannel: schannel_recv cleanup"));
 
@@ -2351,7 +2358,7 @@ cleanup:
   if(result && result != CURLE_AGAIN)
     backend->recv_unrecoverable_err = result;
 
-  size = len < backend->decdata.offset ? len : backend->decdata.offset;
+  size = CURLMIN(len, backend->decdata.offset);
   if(size) {
     memcpy(buf, backend->decdata.buffer, size);
     memmove(backend->decdata.buffer, backend->decdata.buffer + size,
@@ -2377,6 +2384,67 @@ cleanup:
   return result;
 }
 
+static CURLcode schannel_recv(struct Curl_cfilter *cf, struct Curl_easy *data,
+                              char *buf, size_t len, size_t *pnread)
+{
+  struct ssl_connect_data *connssl = cf->ctx;
+  struct schannel_ssl_backend_data *backend =
+    (struct schannel_ssl_backend_data *)connssl->backend;
+  CURLcode result = CURLE_OK;
+  bool decrypt = TRUE;
+
+  DEBUGASSERT(backend);
+  *pnread = 0;
+
+  if(backend->recv_renegotiating) {
+    result = schannel_recv_renegotiate(cf, data, SCH_RENEG_CALLER_IS_RECV);
+    if(result)
+      return result;
+  }
+
+  /****************************************************************************
+   * Some verbose debug messages are wrapped by SCH_DEV() instead of DEBUGF()
+   * and only shown if CURL_SCHANNEL_DEV_DEBUG was defined at build time. These
+   * messages are extra verbose and intended for curl developers debugging
+   * Schannel recv decryption.
+   *
+   * Our priority is to always return as much decrypted data to the caller as
+   * possible, even if an error occurs. The state of the decrypted buffer must
+   * always be valid. Transfer of decrypted data to the caller's buffer is
+   * handled in schannel_recv_finish().
+   */
+
+  SCH_DEV(infof(data, "schannel: client wants to read %zu bytes", len));
+
+  if(len && len <= backend->decdata.offset) {
+    SCH_DEV(infof(data,
+                  "schannel: enough decrypted data is already available"));
+    decrypt = FALSE;
+  }
+  else if(backend->recv_unrecoverable_err) {
+    result = backend->recv_unrecoverable_err;
+    infof(data, "schannel: an unrecoverable error occurred in a prior call");
+    decrypt = FALSE;
+  }
+  else if(backend->recv_sspi_close_notify) {
+    /* once a server has indicated shutdown there is no more encrypted data */
+    infof(data, "schannel: server indicated shutdown in a prior call");
+    decrypt = FALSE;
+  }
+  /* it is debatable what to return when !len. Regardless we cannot return
+     immediately because there may be data to decrypt (in the case we want to
+     decrypt all encrypted cached data) so handle !len later in
+     schannel_recv_finish(). */
+  else if(len && !backend->recv_connection_closed) {
+    result = schannel_recv_encrypted(cf, data, backend, len, &decrypt);
+  }
+
+  if(decrypt)
+    result = schannel_recv_decrypt(cf, data, backend, len, result);
+
+  return schannel_recv_finish(data, backend, buf, len, pnread, result);
+}
+
 static bool schannel_data_pending(struct Curl_cfilter *cf,
                                   const struct Curl_easy *data)
 {
@@ -2399,7 +2467,8 @@ static bool schannel_data_pending(struct Curl_cfilter *cf,
 
 /* shut down the SSL connection and clean up related memory.
    this function can be called multiple times on the same connection including
-   if the SSL connection failed (eg connection made but failed handshake). */
+   if the SSL connection failed (eg connection made but failed handshake).
+*/
 static CURLcode schannel_shutdown(struct Curl_cfilter *cf,
                                   struct Curl_easy *data,
                                   bool send_shutdown, bool *done)
@@ -2434,7 +2503,8 @@ static CURLcode schannel_shutdown(struct Curl_cfilter *cf,
     goto out;
   }
 
-  if(backend->cred && backend->ctxt && !backend->sent_shutdown) {
+  if(backend->cred && backend->ctxt && !backend->sent_shutdown &&
+     !backend->shutdown_generated) {
     SecBufferDesc BuffDesc;
     SecBuffer Buffer;
     SECURITY_STATUS sspi_status;
@@ -2474,41 +2544,60 @@ static CURLcode schannel_shutdown(struct Curl_cfilter *cf,
       &backend->ret_flags, NULL);
 
     if((sspi_status == SEC_E_OK) || (sspi_status == SEC_I_CONTEXT_EXPIRED)) {
-      /* send close message which is in output buffer */
-      size_t written;
+      backend->shutdown_token = outbuf;
+      backend->shutdown_generated = TRUE;
+    }
+    else {
+      char buffer[STRERROR_LEN];
+      if(outbuf.pvBuffer)
+        Curl_pSecFn->FreeContextBuffer(outbuf.pvBuffer);
+      failf(data, "schannel: generating close msg failed: %s",
+            Curl_sspi_strerror(sspi_status, buffer, sizeof(buffer)));
+      result = CURLE_SEND_ERROR;
+      goto out;
+    }
+  }
 
+  if(backend->shutdown_generated && !backend->sent_shutdown) {
+    size_t written = 0;
+    size_t remaining;
+
+    DEBUGASSERT(backend->shutdown_offset <= backend->shutdown_token.cbBuffer);
+    remaining = backend->shutdown_token.cbBuffer - backend->shutdown_offset;
+
+    if(remaining) {
       result = Curl_conn_cf_send(cf->next, data,
-                                 (const uint8_t *)outbuf.pvBuffer,
-                                 outbuf.cbBuffer,
-                                 FALSE, &written);
-      Curl_pSecFn->FreeContextBuffer(outbuf.pvBuffer);
-      if(!result) {
-        if(written < outbuf.cbBuffer) {
-          result = CURLE_SEND_ERROR;
-          failf(data, "schannel: failed to send close msg: %s"
-                " (bytes written: %zu)", curl_easy_strerror(result), written);
-          goto out;
-        }
-        backend->sent_shutdown = TRUE;
-        *done = TRUE;
-      }
-      else if(result == CURLE_AGAIN) {
+                                 ((uint8_t *)backend->shutdown_token.pvBuffer +
+                                  backend->shutdown_offset),
+                                 remaining, FALSE, &written);
+      if(!result)
+        backend->shutdown_offset += written;
+      if(result == CURLE_AGAIN || (!result && written < remaining)) {
         connssl->io_need = CURL_SSL_IO_NEED_SEND;
         result = CURLE_OK;
         goto out;
       }
-      else {
-        if(!backend->recv_connection_closed) {
-          result = CURLE_SEND_ERROR;
-          failf(data, "schannel: error sending close msg: %d", (int)result);
-          goto out;
-        }
-        /* Looks like server already closed the connection.
-         * An error to send our close notify is not a failure. */
+    }
+    else /* no shutdown message to send? */
+      result = CURLE_OK;
+    if(result) {
+      if(backend->recv_connection_closed) {
+        /* The server already closed, so sending close_notify is optional. */
         *done = TRUE;
         result = CURLE_OK;
       }
+      else {
+        failf(data, "schannel: error sending close msg: %d", (int)result);
+        result = CURLE_SEND_ERROR;
+      }
+      goto out;
     }
+    if(backend->shutdown_token.pvBuffer)
+      Curl_pSecFn->FreeContextBuffer(backend->shutdown_token.pvBuffer);
+    memset(&backend->shutdown_token, 0, sizeof(backend->shutdown_token));
+    backend->shutdown_offset = 0;
+    backend->sent_shutdown = TRUE;
+    *done = TRUE;
   }
 
   /* If the connection seems open and we have not seen the close notify
@@ -2547,11 +2636,21 @@ static void schannel_close(struct Curl_cfilter *cf, struct Curl_easy *data)
   struct schannel_ssl_backend_data *backend =
     (struct schannel_ssl_backend_data *)connssl->backend;
 
+  (void)data;
+
   DEBUGASSERT(data);
   DEBUGASSERT(backend);
 
+  if(backend->shutdown_token.pvBuffer)
+    Curl_pSecFn->FreeContextBuffer(backend->shutdown_token.pvBuffer);
+  memset(&backend->shutdown_token, 0, sizeof(backend->shutdown_token));
+  backend->shutdown_offset = 0;
+
   /* free SSPI Schannel API security context handle */
   if(backend->ctxt) {
+    if(CF_CONN(cf)->sslContext == &backend->ctxt->ctxt_handle)
+      CF_CONN(cf)->sslContext = NULL;
+
     DEBUGF(infof(data, "schannel: clear security context handle"));
     Curl_pSecFn->DeleteSecurityContext(&backend->ctxt->ctxt_handle);
     curlx_safefree(backend->ctxt);
@@ -2559,9 +2658,7 @@ static void schannel_close(struct Curl_cfilter *cf, struct Curl_easy *data)
 
   /* free SSPI Schannel API credential handle */
   if(backend->cred) {
-    Curl_ssl_scache_lock(data);
     schannel_session_free(backend->cred);
-    Curl_ssl_scache_unlock(data);
     backend->cred = NULL;
   }
 
@@ -2608,8 +2705,7 @@ static int schannel_init(void)
   }
   else {
     /* ALPN is supported on Windows 8.1 / Server 2012 R2 or newer. */
-    s_win_has_alpn = curlx_verify_windows_version(6, 3, 0, PLATFORM_WINNT,
-                                                  VERSION_GREATER_THAN_EQUAL);
+    s_win_has_alpn = Curl_platform_supports(SUPPORTS_ALPN);
   }
 
   return Curl_sspi_global_init() == CURLE_OK ? 1 : 0;
@@ -2622,7 +2718,7 @@ static void schannel_cleanup(void)
 
 static size_t schannel_version(char *buffer, size_t size)
 {
-  return curl_msnprintf(buffer, size, "Schannel");
+  return curl_msnprintf(buffer, size, SCHANNEL_NAME_A);
 }
 
 static CURLcode schannel_random(struct Curl_easy *data,
@@ -2631,81 +2727,6 @@ static CURLcode schannel_random(struct Curl_easy *data,
   (void)data;
 
   return curlx_win32_random(entropy, length);
-}
-
-static CURLcode schannel_checksum(const unsigned char *input,
-                                  size_t inputlen,
-                                  unsigned char *checksum,
-                                  size_t checksumlen,
-                                  DWORD provType,
-                                  const unsigned int algId)
-{
-  CURLcode result = CURLE_FAILED_INIT;
-
-  HCRYPTPROV hProv = 0;
-  HCRYPTHASH hHash = 0;
-
-  size_t off;
-
-  DWORD cbHashSize;
-  DWORD dwHashSizeLen;
-  DWORD dwChecksumLen;
-
-  /* since this can fail in multiple ways, zero memory first so we never
-   * return old data
-   */
-  memset(checksum, 0, checksumlen);
-
-  if(!CryptAcquireContext(&hProv, NULL, NULL, provType,
-                          CRYPT_VERIFYCONTEXT | CRYPT_SILENT))
-    goto out;
-
-  if(!CryptCreateHash(hProv, algId, 0, 0, &hHash))
-    goto out;
-
-  result = CURLE_BAD_FUNCTION_ARGUMENT;
-
-  off = 0;
-  while(off < inputlen) {
-    DWORD chunk = (DWORD)CURLMIN(inputlen - off, 0xffffffffUL);
-    if(!CryptHashData(hHash, input + off, chunk, 0))
-      goto out;
-    off += chunk;
-  }
-
-  /* get hash size */
-  cbHashSize = 0;
-  dwHashSizeLen = (DWORD)sizeof(cbHashSize);
-  if(!CryptGetHashParam(hHash, HP_HASHSIZE, (BYTE *)&cbHashSize,
-                        &dwHashSizeLen, 0))
-    goto out;
-
-  /* check if hash fits into the return buffer */
-  if(checksumlen < cbHashSize)
-    goto out;
-
-  dwChecksumLen = (DWORD)checksumlen;
-  if(CryptGetHashParam(hHash, HP_HASHVAL, checksum, &dwChecksumLen, 0) &&
-     dwChecksumLen == cbHashSize)
-    result = CURLE_OK;
-
-out:
-  if(hHash)
-    CryptDestroyHash(hHash);
-
-  if(hProv)
-    CryptReleaseContext(hProv, 0);
-
-  return result;
-}
-
-static CURLcode schannel_sha256sum(const unsigned char *input,
-                                   size_t inputlen,
-                                   unsigned char *sha256sum,
-                                   size_t sha256len)
-{
-  return schannel_checksum(input, inputlen, sha256sum, sha256len,
-                           PROV_RSA_AES, CALG_SHA_256);
 }
 
 static void *schannel_get_internals(struct ssl_connect_data *connssl,
@@ -2721,13 +2742,12 @@ static void *schannel_get_internals(struct ssl_connect_data *connssl,
 HCERTSTORE Curl_schannel_get_cached_cert_store(struct Curl_cfilter *cf,
                                                struct Curl_easy *data)
 {
-  struct ssl_primary_config *conn_config = Curl_ssl_cf_get_primary_config(cf);
+  struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
   struct Curl_multi *multi = data->multi;
   const struct curl_blob *ca_info_blob = conn_config->ca_info_blob;
   struct schannel_cert_share *share;
-  const struct ssl_general_config *cfg = &data->set.general_ssl;
   timediff_t timeout_ms;
-  unsigned char info_blob_digest[CURL_SHA256_DIGEST_LENGTH];
+  uint8_t info_blob_digest[CURL_SHA256_DIGEST_LEN];
 
   DEBUGASSERT(multi);
 
@@ -2736,21 +2756,21 @@ HCERTSTORE Curl_schannel_get_cached_cert_store(struct Curl_cfilter *cf,
   }
 
   share = Curl_hash_pick(&multi->proto_hash,
-                         CURL_UNCONST(MPROTO_SCHANNEL_CERT_SHARE_KEY),
+                         MPROTO_SCHANNEL_CERT_SHARE_KEY,
                          CURL_CSTRLEN(MPROTO_SCHANNEL_CERT_SHARE_KEY));
   if(!share || !share->cert_store) {
     return NULL;
   }
 
   /* zero ca_cache_timeout completely disables caching */
-  if(!cfg->ca_cache_timeout) {
+  if(!data->set.ssl_ca_cache_timeout) {
     return NULL;
   }
 
   /* check for cache timeout by using the cached_x509_store_expired timediff
      calculation pattern from openssl.c.
      negative timeout means retain forever. */
-  timeout_ms = cfg->ca_cache_timeout * (timediff_t)1000;
+  timeout_ms = data->set.ssl_ca_cache_timeout * (timediff_t)1000;
   if(timeout_ms >= 0) {
     timediff_t elapsed_ms =
       curlx_ptimediff_ms(Curl_pgrs_now(data), &share->time);
@@ -2763,13 +2783,10 @@ HCERTSTORE Curl_schannel_get_cached_cert_store(struct Curl_cfilter *cf,
     if(share->CAinfo_blob_size != ca_info_blob->len) {
       return NULL;
     }
-    if(schannel_sha256sum((const unsigned char *)ca_info_blob->data,
-                          ca_info_blob->len,
-                          info_blob_digest,
-                          CURL_SHA256_DIGEST_LENGTH))
+    if(Curl_sha256it(info_blob_digest, ca_info_blob->data, ca_info_blob->len))
       return NULL;
     if(memcmp(share->CAinfo_blob_digest, info_blob_digest,
-              CURL_SHA256_DIGEST_LENGTH)) {
+              CURL_SHA256_DIGEST_LEN)) {
       return NULL;
     }
   }
@@ -2783,7 +2800,7 @@ HCERTSTORE Curl_schannel_get_cached_cert_store(struct Curl_cfilter *cf,
   return share->cert_store;
 }
 
-static void schannel_cert_share_free(void *key, size_t key_len, void *p)
+static void schannel_cert_share_free(const void *key, size_t key_len, void *p)
 {
   struct schannel_cert_share *share = p;
   DEBUGASSERT(key_len == CURL_CSTRLEN(MPROTO_SCHANNEL_CERT_SHARE_KEY));
@@ -2801,11 +2818,11 @@ bool Curl_schannel_set_cached_cert_store(struct Curl_cfilter *cf,
                                          struct Curl_easy *data,
                                          HCERTSTORE cert_store)
 {
-  struct ssl_primary_config *conn_config = Curl_ssl_cf_get_primary_config(cf);
+  struct ssl_filter_config *conn_config = Curl_ssl_cf_get_filter_config(cf);
   struct Curl_multi *multi = data->multi;
   const struct curl_blob *ca_info_blob = conn_config->ca_info_blob;
   struct schannel_cert_share *share;
-  unsigned char digest[CURL_SHA256_DIGEST_LENGTH];
+  uint8_t digest[CURL_SHA256_DIGEST_LEN];
   char *CAfile = NULL;
 
   DEBUGASSERT(multi);
@@ -2815,8 +2832,7 @@ bool Curl_schannel_set_cached_cert_store(struct Curl_cfilter *cf,
   }
 
   if(ca_info_blob) {
-    if(schannel_sha256sum((const unsigned char *)ca_info_blob->data,
-                          ca_info_blob->len, digest, sizeof(digest))) {
+    if(Curl_sha256it(digest, ca_info_blob->data, ca_info_blob->len)) {
       return FALSE;
     }
   }
@@ -2828,7 +2844,7 @@ bool Curl_schannel_set_cached_cert_store(struct Curl_cfilter *cf,
   }
 
   share = Curl_hash_pick(&multi->proto_hash,
-                         CURL_UNCONST(MPROTO_SCHANNEL_CERT_SHARE_KEY),
+                         MPROTO_SCHANNEL_CERT_SHARE_KEY,
                          CURL_CSTRLEN(MPROTO_SCHANNEL_CERT_SHARE_KEY));
   if(!share) {
     share = curlx_calloc(1, sizeof(*share));
@@ -2837,7 +2853,7 @@ bool Curl_schannel_set_cached_cert_store(struct Curl_cfilter *cf,
       return FALSE;
     }
     if(!Curl_hash_add2(&multi->proto_hash,
-                       CURL_UNCONST(MPROTO_SCHANNEL_CERT_SHARE_KEY),
+                       MPROTO_SCHANNEL_CERT_SHARE_KEY,
                        CURL_CSTRLEN(MPROTO_SCHANNEL_CERT_SHARE_KEY),
                        share, schannel_cert_share_free)) {
       curlx_free(share);
@@ -2889,10 +2905,7 @@ const struct Curl_ssl Curl_ssl_schannel = {
   schannel_get_internals,            /* get_internals */
   schannel_close,                    /* close_one */
   NULL,                              /* close_all */
-  NULL,                              /* set_engine */
-  NULL,                              /* set_engine_default */
   NULL,                              /* engines_list */
-  schannel_sha256sum,                /* sha256sum */
   schannel_recv,                     /* recv decrypted data */
   schannel_send,                     /* send data to encrypt */
   NULL,                              /* get_channel_binding */

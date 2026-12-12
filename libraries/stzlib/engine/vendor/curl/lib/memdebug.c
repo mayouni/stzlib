@@ -29,7 +29,7 @@
 
 #include "urldata.h"
 #include "curl_threads.h"
-#include "curlx/fopen.h"  /* for CURLX_FOPEN_LOW(), CURLX_FREOPEN_LOW() */
+#include "curlx/win32-fopen.h"  /* for CURLX_FOPEN_*() */
 
 #ifdef USE_BACKTRACE
 #include <backtrace.h>
@@ -37,6 +37,7 @@
 
 struct memdebug {
   size_t size;
+  size_t padding; /* keep mem aligned like malloc(), up to 16 */
   union {
     curl_off_t o;
     double d;
