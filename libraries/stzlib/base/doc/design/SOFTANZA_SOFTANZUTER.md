@@ -494,3 +494,40 @@ ran before the change (609 assertions) read exactly the same after it.
 
 **A limit to know.** The memory holds texts: a number is written in figures, and a value with a blank cannot be held
 (a fact's object is a node of the graph). Such a conclusion stays in the mind and is named in the report's `:notkept`.
+
+## 16. S2d built (2026-12-13): several readings of one line
+
+The Aicha desk's first use of the machine ran in its page's own worker, in a browser, on haro.wasm, 26 ms for a total
+(aicha 539c230); it asked next for this rung, for "it" and for a count that may be of two things.
+
+**What a reading is.** A faculty that finds the line can mean two things calls `Suppose(faculty, group, option, rank,
+band, facts, from)` once for each reading: the group names what is left open ("it"), the option one reading
+("market"), the rank which is answered first, the band how sure the faculty is in the answer protocol's words
+(certainly, probably, apparently), the facts what the reading adds, and `from` the thoughts it rests on. No number is
+invented: the rank orders, the band says.
+
+**How the readings are thought through.** When the common thinking has settled, each combination of readings is
+thought through on its own, from that settled state: a world. Each world is a plain cascade, with every rule of
+section 14 holding inside it, so nothing new had to be proved about the cascade itself. Every thought carries in
+`:reading` the readings it rests on, taken from the thoughts it was made from, so a conclusion that does not depend
+on a reading carries none. Worlds come in a fixed order (the readings of a group by rank, then by name; the groups in
+the order first supposed), and past 16 combinations the rest are not thought through and a refusal says so.
+
+**What a caller reads.** After the call the first world is in place, so `Values`, `Has`, `Thoughts` and `WhyXT`
+answer for the first readings: the first is answered. `Alternatives(subject, predicate)` gives what every world
+concludes, each with its readings; `Readings()` gives the readings as plain data (rank, band, the faculty, what they
+rest on); `PutReading` and `PutWorld` put another in place. `Choose(group, option)` keeps a person's choice for the
+calls that follow: the chosen reading is then written as plain facts and no other reading of the group is supposed,
+until `ClearChoices`. That is the protocol of the Aicha desk's design: the first answered, the others offered, the
+person's choice given back with the next line and replayed from it.
+
+**Why worlds, and not one state with labels.** A single state where each fact carries its readings (the
+assumption-based truth maintenance of de Kleer) is lighter when readings are many. It is also where the absence rules
+become hard: "no fact says the market is closed" can hold in one world and not in another. One cascade per world keeps
+every rule exact at the price of one cascade a combination, and a line rarely leaves more than one or two things open:
+the cascade is about a millisecond (section 14).
+
+**Guard.** `base/test/regex/softanzuter_s2d_alone_narrated.haro`, on Haro alone: 27 assertions on the Aicha desk's
+chain 4 ("Is it open on Friday?" after a turn that named the market and the bakery), two things left open at once,
+the bound, and a line that leaves nothing open. Six faults planted in copies of the machine: all six caught (no
+worlds; no reading carried; worlds leaking into each other; a choice ignored; the rank ignored; no bound).
