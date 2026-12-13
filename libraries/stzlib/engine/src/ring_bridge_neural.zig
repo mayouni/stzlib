@@ -2033,6 +2033,8 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzengineneuralgeneratelookup", .func = &ring_NeuralGenerateLookup },
     .{ .name = "stzengineneuralspecstatus", .func = &ring_NeuralSpecStatus },
     .{ .name = "stzengineneuralgensetprefixreuse", .func = &ring_NeuralGenSetPrefixReuse },
+    .{ .name = "stzengineneuralgensetcaller", .func = &ring_NeuralGenSetCaller },
+    .{ .name = "stzengineneuralgencachegpurows", .func = &ring_NeuralGenCacheGpuRows },
     .{ .name = "stzengineneuralgenreusedtokens", .func = &ring_NeuralGenReusedTokens },
     .{ .name = "stzengineneuralgenlogitshash", .func = &ring_NeuralGenLogitsHash },
     .{ .name = "stzengineneuralgenprefixsave", .func = &ring_NeuralGenPrefixSave },
@@ -2146,6 +2148,15 @@ fn ring_NeuralGenSetThreads(p: *anyopaque) callconv(.c) void {
 fn ring_NeuralGenSetPrefixReuse(p: *anyopaque) callconv(.c) void {
     gen.neural_gen_set_prefix_reuse(@intFromFloat(R.ring_vm_api_getnumber(p, 1)));
     rn(p, 1);
+}
+/// StzEngineNeuralGenSetCaller(cName) -> 1: the caller of the reads that follow; the cache keeps nothing of another's
+fn ring_NeuralGenSetCaller(p: *anyopaque) callconv(.c) void {
+    gen.neural_gen_set_caller(gs(p, 1), @intCast(R.ring_vm_api_getstringsize(p, 1)));
+    rn(p, 1);
+}
+/// StzEngineNeuralGenCacheGpuRows() -> 1 when the GPU hook computed rows the cache holds (none of them is kept)
+fn ring_NeuralGenCacheGpuRows(p: *anyopaque) callconv(.c) void {
+    rn(p, @floatFromInt(gen.neural_gen_cache_gpu_rows()));
 }
 /// StzEngineNeuralGenReusedTokens() -> the tokens of the last fresh prompt the cache already held
 fn ring_NeuralGenReusedTokens(p: *anyopaque) callconv(.c) void {

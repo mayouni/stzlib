@@ -72,6 +72,9 @@ var g_threshold: f64 = 1_500_000_000;
 
 // counters beyond gpu.zig's own: how often the hook claimed / fell back scalar
 var g_claimed: f64 = 0;
+// RADAR-INFERENCECHANNEL-01 (c): products this hook computed, on the device or by its scalar fallback -- never reset,
+// so the decoder can tell whether a forward's rows were computed here (another arithmetic than ggml's CPU kernels)
+var g_touched: u64 = 0;
 var g_scalar_fallbacks: f64 = 0;
 
 // ---------------------------------------------------------------- weight cache
@@ -320,8 +323,23 @@ pub export fn stz_neural_gpu_try_mul_mat(ith: c_int, op_raw: ?*anyopaque) callco
         g_state.store(ST_FAILED, .release);
         scalarMatmul(op);
         g_scalar_fallbacks += 1;
+        g_touched += 1;
         return 1;
     }
     g_claimed += 1;
+    g_touched += 1;
     return 1;
+}
+
+/// The products this hook has computed since the process began (RADAR-INFERENCECHANNEL-01 (c)).
+pub fn touchedTotal() u64 {
+    return g_touched;
+}
+
+/// Whether the hook could claim a product of `work` multiply-adds now: a runtime is named, the device has not failed,
+/// and the threshold is within reach (RADAR-INFERENCECHANNEL-01 (c)).
+pub fn couldClaim(work: f64) bool {
+    if (g_runtime_path_len == 0) return false;
+    if (g_state.load(.acquire) == ST_FAILED) return false;
+    return work >= g_threshold;
 }
