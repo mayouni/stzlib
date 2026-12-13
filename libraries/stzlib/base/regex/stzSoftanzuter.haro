@@ -17,6 +17,13 @@
 #     an absence already relied on is refused and recorded;
 #   - the rounds are bounded by the caller (SetRounds); reaching the bound is recorded and the thoughts so far are kept;
 #   - no clock and no random draw enters a thought: the same seeds and the same input give the same thoughts, in order.
+#
+# SEVERAL READINGS OF ONE LINE (rung S2d). A faculty that finds a line can mean two things ("is it open?" after a turn
+# that named the market and the bakery) calls Suppose once for each reading, with its rank and how sure it is. When the
+# common thinking has settled, each reading is thought through on its own, as a cascade of its own: a world. Every
+# thought carries, in :reading, the readings it rests on ("it=market"). After the call the first reading's world is
+# in place, so Values and Has answer for it; Alternatives gives what the other readings conclude, PutReading puts
+# another in place, and Choose keeps the reading a person chose for the calls that follow.
 
 func StzSoftanzuterQ
 	return new stzSoftanzuter
@@ -66,6 +73,17 @@ class stzSoftanzuter
 
 	@vFacultyNames = []
 	@vFacultyCodes = []
+
+	@vSupGroups = []	# the groups of readings supposed in the last call, in the order first supposed
+	@vSupOptions = []	# beside each group, its readings: [ option, rank, band, facts, from, faculty ]
+	@bInWorld = false	# true while one combination of readings is thought through
+	@vExtraReading = []	# the reading a thought written now rests on beyond what its :from carries
+	@tExtraReason = ""	# the reason written with a reading's own facts
+	@vChosenGroups = []	# the readings a person chose (Choose), kept from one call to the next
+	@vChosenOptions = []
+	@vWorlds = []		# each combination thought through: [ labels, state ]
+	@nWorld = 0		# the world in place; 0 when the last call had no readings
+	@nMaxWorlds = 16
 
 	#------------------#
 	#  what is known   #
@@ -237,20 +255,35 @@ class stzSoftanzuter
 			end
 		end
 
-		# the rounds of thinking: first the rules that look for a presence, then all of them
+		this.RunToFixpoint(0)
+
+		# several readings supposed: each combination is thought through on its own
+		if Len(@vSupGroups) > 0
+			this.ThinkTheReadings()
+		end
+		return Len(@vThoughts) - @nSeeds
+	end
+
+	# Runs the rounds of thinking until one writes nothing: the rules that look for a presence, then all of them.
+	#
+	#   pnRoundBase   the rounds already taken before these, so the round numbers go on from there
+	#   returns       nothing; Rounds and Settled say how it ended
+	#   note          the bound of rounds (SetRounds) counts the rounds of this run only
+	#   see           Think, ThinkTheReadings
+	def RunToFixpoint(pnRoundBase)
 		bAbsence = false
 		nRound = 0
 		while true
 			if nRound >= @nMaxRounds
 				@bSettled = false
-				this.WriteNote("refused", "cascade", "", [], [], nRound + 1, "rounds",
+				this.WriteNote("refused", "cascade", "", [], [], pnRoundBase + nRound + 1, "rounds",
 				               "the bound of " + String(@nMaxRounds) + " rounds was reached before the thoughts settled")
 				exit
 			end
 			nRound = nRound + 1
-			@nRoundsRun = nRound
+			@nRoundsRun = pnRoundBase + nRound
 			nBefore = this.NumberOfFacts()
-			this.RunRound(nRound + 1, bAbsence)
+			this.RunRound(pnRoundBase + nRound + 1, bAbsence)
 			if this.NumberOfFacts() = nBefore
 				if bAbsence
 					exit
@@ -261,7 +294,409 @@ class stzSoftanzuter
 				end
 			end
 		end
-		return Len(@vThoughts) - @nSeeds
+	end
+
+	#------------------------------#
+	#  several readings of a line  #
+	#------------------------------#
+
+	# Supposes one reading of something the line leaves open; called by a faculty, once for each reading.
+	#
+	#   ptFaculty   the faculty that supposes it
+	#   ptGroup     what the readings are readings of, such as it
+	#   ptOption    this reading, such as market
+	#   pnRank      its rank among the readings of the group: 1 is the one answered first
+	#   ptBand      how sure the faculty is, in the words of the answer protocol: certainly, probably, apparently
+	#   pvFacts     the facts this reading would add, each [ subject, predicate, object ]
+	#   pvFrom      the ids of the thoughts the reading rests on (what made the faculty suppose it)
+	#   returns     1 when the reading is recorded, 0 when it is already known or is not needed
+	#   note        the readings are thought through when the common thinking has settled; a group a person
+	#               chose (Choose) adds its chosen reading as plain facts and nothing else
+	#   see         Readings, Alternatives, Choose
+	def Suppose(ptFaculty, ptGroup, ptOption, pnRank, ptBand, pvFacts, pvFrom)
+		nChosen = Find(@vChosenGroups, ptGroup)
+		if nChosen > 0
+			if @vChosenOptions[nChosen] = ptOption
+				this.WriteReading(ptFaculty, ptGroup, ptOption, pnRank, ptBand, pvFacts, pvFrom, "chosen")
+			end
+			return 0
+		end
+		if @bInWorld
+			return 0
+		end
+		nG = Find(@vSupGroups, ptGroup)
+		if nG = 0
+			@vSupGroups + ptGroup
+			@vSupOptions + []
+			nG = Len(@vSupGroups)
+		end
+		nKnown = Len(@vSupOptions[nG])
+		for nAt = 1 to nKnown
+			if @vSupOptions[nG][nAt][1] = ptOption
+				return 0
+			end
+		end
+		@vSupOptions[nG] + [ ptOption, pnRank, ptBand, pvFacts, pvFrom, ptFaculty ]
+		return 1
+	end
+
+	# Keeps the reading a person chose for a group, for this call's world and every call that follows.
+	#
+	#   ptGroup    what the readings are readings of
+	#   ptOption   the reading chosen
+	#   returns    nothing
+	#   note       the next Think writes the chosen reading's facts as plain facts and supposes no other reading of
+	#              the group; the choice stays until ClearChoices, as seeds do
+	#   see        Suppose, ClearChoices
+	def Choose(ptGroup, ptOption)
+		nAt = Find(@vChosenGroups, ptGroup)
+		if nAt > 0
+			@vChosenOptions[nAt] = ptOption
+		else
+			@vChosenGroups + ptGroup
+			@vChosenOptions + ptOption
+		end
+	end
+
+	# Forgets every reading a person chose.
+	#
+	#   returns    nothing
+	#   see        Choose
+	def ClearChoices
+		@vChosenGroups = []
+		@vChosenOptions = []
+	end
+
+	# Returns the readings a person chose, each [ group, option ].
+	#
+	#   returns    a list of pairs, in the order chosen
+	#   see        Choose
+	def Chosen
+		vOut = []
+		nChosen = Len(@vChosenGroups)
+		for nAt = 1 to nChosen
+			vOut + [ @vChosenGroups[nAt], @vChosenOptions[nAt] ]
+		end
+		return vOut
+	end
+
+	# Returns the readings supposed in the last call, each as plain data, the groups in the order first supposed.
+	#
+	#   returns    a list of records [ :group, :option, :rank, :band, :faculty, :facts, :from, :inplace ]: within a
+	#              group the readings come by rank; :from gives the thoughts the reading rests on, which every world
+	#              holds; :inplace is 1 for the readings of the world in place
+	#   see        Suppose, Alternatives, PutReading
+	def Readings
+		vOut = []
+		vNow = []
+		if @nWorld > 0
+			vNow = @vWorlds[@nWorld][1]
+		end
+		nGroups = Len(@vSupGroups)
+		for nG = 1 to nGroups
+			nOpts = Len(@vSupOptions[nG])
+			for nAt = 1 to nOpts
+				vO = @vSupOptions[nG][nAt]
+				nIn = 0
+				if Find(vNow, @vSupGroups[nG] + "=" + vO[1]) > 0
+					nIn = 1
+				end
+				vOut + [ [ :group, @vSupGroups[nG] ], [ :option, vO[1] ], [ :rank, vO[2] ], [ :band, vO[3] ],
+				         [ :faculty, vO[6] ], [ :facts, vO[4] ], [ :from, vO[5] ], [ :inplace, nIn ] ]
+			end
+		end
+		return vOut
+	end
+
+	# Returns the worlds of the last call: for each, the readings it holds, such as [ "it=market" ].
+	#
+	#   returns    a list of lists of texts; [ ] when the last call supposed no reading
+	#   see        PutWorld, World
+	def Worlds
+		vOut = []
+		nWorlds = Len(@vWorlds)
+		for nAt = 1 to nWorlds
+			vOut + @vWorlds[nAt][1]
+		end
+		return vOut
+	end
+
+	# Returns the rank of the world in place among Worlds: 1 for the first readings, 0 when there are none.
+	#
+	#   returns    a number
+	#   see        Worlds, PutWorld
+	def World
+		return @nWorld
+	end
+
+	# Puts one world in place, so Thoughts, Values, Has and WhyXT answer for its readings.
+	#
+	#   pnWorld    the world's rank among Worlds
+	#   returns    1 when it is in place, 0 for a rank no world has
+	#   see        Worlds, PutReading
+	def PutWorld(pnWorld)
+		if pnWorld < 1 or pnWorld > Len(@vWorlds)
+			return 0
+		end
+		this.PutState(@vWorlds[pnWorld][2])
+		@nWorld = pnWorld
+		return 1
+	end
+
+	# Puts in place the first world that holds one reading.
+	#
+	#   ptGroup    what the readings are readings of
+	#   ptOption   the reading
+	#   returns    1 when a world holds it, 0 when none does
+	#   see        PutWorld, Readings
+	def PutReading(ptGroup, ptOption)
+		tLabel = ptGroup + "=" + ptOption
+		nWorlds = Len(@vWorlds)
+		for nAt = 1 to nWorlds
+			if Find(@vWorlds[nAt][1], tLabel) > 0
+				return this.PutWorld(nAt)
+			end
+		end
+		return 0
+	end
+
+	# Returns what each world concludes for a subject and a predicate, with the readings it rests on.
+	#
+	#   pxSubject     the subject
+	#   pxPredicate   the predicate
+	#   returns       a list of records [ :value, :world, :reading, :id ]: one for each value in each world, the worlds
+	#                 in order; :reading is what that value rests on ([ ] when it rests on no reading), :id its thought
+	#                 in that world
+	#   note          the world in place is not changed; with no readings, the values of the call itself, world 0
+	#   see           Values, Readings, PutWorld
+	def Alternatives(pxSubject, pxPredicate)
+		vOut = []
+		tS = this.KeyOf(pxSubject)
+		tP = this.KeyOf(pxPredicate)
+		if Len(@vWorlds) = 0
+			nAll = Len(@vThoughts)
+			for nAt = 1 to nAll
+				vT = @vThoughts[nAt]
+				if Len(vT[:wrote]) = 3
+					if this.KeyOf(vT[:wrote][1]) = tS and this.KeyOf(vT[:wrote][2]) = tP
+						vOut + [ [ :value, vT[:wrote][3] ], [ :world, 0 ], [ :reading, vT[:reading] ], [ :id, vT[:id] ] ]
+					end
+				end
+			end
+			return vOut
+		end
+		nWorlds = Len(@vWorlds)
+		for nW = 1 to nWorlds
+			vList = @vWorlds[nW][2][1]
+			nAll = Len(vList)
+			for nAt = 1 to nAll
+				vT = vList[nAt]
+				if Len(vT[:wrote]) = 3
+					if this.KeyOf(vT[:wrote][1]) = tS and this.KeyOf(vT[:wrote][2]) = tP
+						vOut + [ [ :value, vT[:wrote][3] ], [ :world, nW ], [ :reading, vT[:reading] ], [ :id, vT[:id] ] ]
+					end
+				end
+			end
+		end
+		return vOut
+	end
+
+	# Thinks each combination of the supposed readings through, from the settled common thinking, and puts the first
+	# combination in place.
+	#
+	#   returns    nothing; Worlds and Readings describe the result
+	#   note       the readings of a group are taken by rank, then by name; the combinations come in that order, the
+	#              first readings first, and past 16 the rest are not thought through and a refusal says so
+	#   see        Suppose, Worlds, RunToFixpoint
+	def ThinkTheReadings
+		nGroups = Len(@vSupGroups)
+		for nG = 1 to nGroups
+			@vSupOptions[nG] = this.ByRank(@vSupOptions[nG])
+		end
+		nAll = 1
+		for nG = 1 to nGroups
+			nAll = nAll * Len(@vSupOptions[nG])
+		end
+		if nAll > @nMaxWorlds
+			this.WriteNote("refused", "readings", "", [], [], @nRoundsRun + 1, "worlds",
+			               String(nAll) + " combinations of readings; the first " + String(@nMaxWorlds) + " are thought through")
+		end
+		vBase = this.StateNow()
+		nBaseRounds = @nRoundsRun
+		@vWorlds = []
+		vPick = []
+		for nG = 1 to nGroups
+			vPick + 1
+		end
+		nMade = 0
+		while nMade < nAll and nMade < @nMaxWorlds
+			this.PutState(vBase)
+			@bInWorld = true
+			vLabels = []
+			for nG = 1 to nGroups
+				vO = @vSupOptions[nG][vPick[nG]]
+				this.WriteReading(vO[6], @vSupGroups[nG], vO[1], vO[2], vO[3], vO[4], vO[5], "supposed")
+				vLabels + (@vSupGroups[nG] + "=" + vO[1])
+			end
+			this.RunToFixpoint(nBaseRounds)
+			@bInWorld = false
+			@vWorlds + [ vLabels, this.StateNow() ]
+			nMade = nMade + 1
+			# the next combination: the last group's reading moves first, as an odometer turns
+			nG = nGroups
+			while nG >= 1
+				if vPick[nG] < Len(@vSupOptions[nG])
+					vPick[nG] = vPick[nG] + 1
+					exit
+				end
+				vPick[nG] = 1
+				nG = nG - 1
+			end
+		end
+		this.PutWorld(1)
+	end
+
+	# Writes the facts of one reading as thoughts that carry it in :reading (supposed), or as plain facts (chosen).
+	#
+	#   ptFaculty   the faculty that supposed it
+	#   ptGroup     what the readings are readings of
+	#   ptOption    the reading
+	#   pnRank      its rank
+	#   ptBand      how sure the faculty is
+	#   pvFacts     its facts
+	#   pvFrom      the ids it rests on
+	#   ptKind      supposed, or chosen when a person chose it
+	#   returns     nothing
+	#   see         Suppose, ThinkTheReadings
+	def WriteReading(ptFaculty, ptGroup, ptOption, pnRank, ptBand, pvFacts, pvFrom, ptKind)
+		tLabel = ptGroup + "=" + ptOption
+		if ptKind = "supposed"
+			@vExtraReading = [ tLabel ]
+			@tExtraReason = "reading " + String(pnRank) + " of " + ptGroup + ", " + ptBand
+		else
+			@vExtraReading = []
+			@tExtraReason = "the reading a person chose for " + ptGroup
+		end
+		nFacts = Len(pvFacts)
+		for nAt = 1 to nFacts
+			this.WriteFact(ptKind, ptFaculty, tLabel, "", 0, 0, pvFacts[nAt], pvFrom, @nRoundsRun + 1, "")
+		end
+		@vExtraReading = []
+		@tExtraReason = ""
+	end
+
+	# Returns the readings of a group ordered by rank, then by name.
+	#
+	#   pvOptions  the readings, each [ option, rank, band, facts, from, faculty ]
+	#   returns    the same readings, ordered
+	#   see        ThinkTheReadings
+	def ByRank(pvOptions)
+		vOut = pvOptions
+		nOpts = Len(vOut)
+		for nPass = 2 to nOpts
+			vKeep = vOut[nPass]
+			nBack = nPass - 1
+			while nBack >= 1
+				bAfter = vOut[nBack][2] > vKeep[2]
+				if vOut[nBack][2] = vKeep[2]
+					bAfter = vOut[nBack][1] > vKeep[1]
+				end
+				if bAfter
+					vOut[nBack + 1] = vOut[nBack]
+					nBack = nBack - 1
+				else
+					exit
+				end
+			end
+			vOut[nBack + 1] = vKeep
+		end
+		return vOut
+	end
+
+	# Returns the readings the thoughts of a list of ids rest on, each once.
+	#
+	#   pvFrom     a list of thought ids
+	#   returns    a list of texts such as it=market
+	#   see        WriteFact
+	def ReadingsOf(pvFrom)
+		vOut = []
+		nFrom = Len(pvFrom)
+		for nAt = 1 to nFrom
+			nId = pvFrom[nAt]
+			if IsNumber(nId)
+				if nId >= 1 and nId <= Len(@vThoughts)
+					vR = @vThoughts[nId][:reading]
+					nR = Len(vR)
+					for nK = 1 to nR
+						if Find(vOut, vR[nK]) = 0
+							vOut + vR[nK]
+						end
+					end
+				end
+			end
+		end
+		return vOut
+	end
+
+	# Returns a list of texts in order.
+	#
+	#   pvTexts    a list of texts
+	#   returns    the same texts, ordered
+	#   see        WriteFact
+	def Sorted(pvTexts)
+		vOut = pvTexts
+		nAll = Len(vOut)
+		for nPass = 2 to nAll
+			tKeep = vOut[nPass]
+			nBack = nPass - 1
+			while nBack >= 1
+				if vOut[nBack] > tKeep
+					vOut[nBack + 1] = vOut[nBack]
+					nBack = nBack - 1
+				else
+					exit
+				end
+			end
+			vOut[nBack + 1] = tKeep
+		end
+		return vOut
+	end
+
+	# Returns the state of the thinking as plain data, to put it back later.
+	#
+	#   returns    a list [ thoughts, absences relied on, their keys, refusals written, rounds, settled ]
+	#   see        PutState
+	def StateNow
+		return [ @vThoughts, @vRelied, @vReliedKeys, @vRefusedKeys, @nRoundsRun, @bSettled ]
+	end
+
+	# Puts back a state StateNow took, and rebuilds the indexes from its thoughts.
+	#
+	#   pvState    a state as StateNow gives it
+	#   returns    nothing
+	#   see        StateNow, PutWorld
+	def PutState(pvState)
+		@vThoughts = pvState[1]
+		@vRelied = pvState[2]
+		@vReliedKeys = pvState[3]
+		@vRefusedKeys = pvState[4]
+		@nRoundsRun = pvState[5]
+		@bSettled = pvState[6]
+		@mIdOfKey = [:]
+		@vPredKeys = []
+		@vPredIds = []
+		nAll = Len(@vThoughts)
+		for nAt = 1 to nAll
+			vFact = @vThoughts[nAt][:wrote]
+			if Len(vFact) = 3
+				tKey = this.KeyOfFact(vFact[1], vFact[2], vFact[3])
+				nHeld = @mIdOfKey[tKey] else 0
+				if nHeld = 0
+					@mIdOfKey[tKey] = nAt
+					this.IndexPredicate(vFact[2], nAt)
+				end
+			end
+		end
 	end
 
 	# TRUE if the last call ended because a round wrote nothing, FALSE if the bound of rounds stopped it.
@@ -487,6 +922,13 @@ class stzSoftanzuter
 			if vT[:source] != ""
 				tLine = tLine + " [" + vT[:source] + "]"
 			end
+			nR = Len(vT[:reading])
+			if nR > 0
+				tLine = tLine + " -- under"
+				for nK = 1 to nR
+					tLine = tLine + " " + vT[:reading][nK]
+				end
+			end
 			if vT[:reason] != ""
 				tLine = tLine + " -- " + vT[:reason]
 			end
@@ -575,6 +1017,11 @@ class stzSoftanzuter
 		@vRelied = []
 		@vReliedKeys = []
 		@vRefusedKeys = []
+		@vSupGroups = []
+		@vSupOptions = []
+		@bInWorld = false
+		@vWorlds = []
+		@nWorld = 0
 		for nAt = 1 to @nSeeds
 			vFact = @vThoughts[nAt][:wrote]
 			if Len(vFact) = 3
@@ -843,7 +1290,7 @@ class stzSoftanzuter
 		nId = Len(@vThoughts) + 1
 		@vThoughts + [ [ :id, nId ], [ :kind, ptKind ], [ :faculty, ptFaculty ], [ :rule, ptRule ], [ :read, "" ],
 		               [ :first, 0 ], [ :last, 0 ], [ :wrote, [] ], [ :from, pvFrom ], [ :round, pnRound ],
-		               [ :source, "" ], [ :reason, ptCode + ": " + ptReason ], [ :wanted, pvWrote ] ]
+		               [ :source, "" ], [ :reason, ptCode + ": " + ptReason ], [ :wanted, pvWrote ], [ :reading, [] ] ]
 		return nId
 	end
 
@@ -882,10 +1329,17 @@ class stzSoftanzuter
 				return 0
 			end
 		end
+		vReading = this.ReadingsOf(pvFrom)
+		nExtra = Len(@vExtraReading)
+		for nAt = 1 to nExtra
+			if Find(vReading, @vExtraReading[nAt]) = 0
+				vReading + @vExtraReading[nAt]
+			end
+		end
 		nId = Len(@vThoughts) + 1
 		@vThoughts + [ [ :id, nId ], [ :kind, ptKind ], [ :faculty, ptFaculty ], [ :rule, ptRule ], [ :read, ptRead ],
 		               [ :first, pnFirst ], [ :last, pnLast ], [ :wrote, pvFact ], [ :from, pvFrom ], [ :round, pnRound ],
-		               [ :source, ptSource ], [ :reason, "" ], [ :wanted, [] ] ]
+		               [ :source, ptSource ], [ :reason, @tExtraReason ], [ :wanted, [] ], [ :reading, this.Sorted(vReading) ] ]
 		@mIdOfKey[tKey] = nId
 		this.IndexPredicate(pvFact[2], nId)
 		return nId

@@ -1,0 +1,236 @@
+load "../../regex/stzSoftanzuter.haro"
+
+# THE SOFTANZUTER, RUNG S2d -- several readings of one line, ON HARO ALONE (SOFTANZUTER-REVIVAL-01 (a); the Aicha
+# desk's chain 4)
+#
+# "Is it open on Friday?", after a turn that named the market last and the bakery before it. "It" has two readings.
+# A faculty of the turn supposes both, the market first: it was named last. Each reading is thought through on its own,
+# as a world; the first is answered, the other is offered; the person's choice, given back, settles it.
+#
+#   1  two readings, two worlds: the first answered, the second there to offer, each conclusion naming its reading
+#   2  another reading put in place; a person's choice kept for the next call; the choice forgotten
+#   3  two things left open at once: the worlds combine, in a fixed order
+#   4  the bound: past 16 combinations the rest are not thought through, and a refusal says so
+#   5  no readings: nothing changes for a line that leaves nothing open; the same line, the same worlds
+#
+# Run from base/test/regex:  haro softanzuter_s2d_alone_narrated.haro
+
+$nPass = 0
+$nFail = 0
+
+func Scene(tTitle)
+	? ""
+	? "SCENARIO: " + tTitle
+end
+
+func Check(tWhat, xGot, xExpected)
+	bSame = false
+	if IsString(xGot) and IsString(xExpected)
+		bSame = (xGot = xExpected)
+	elseif IsNumber(xGot) and IsNumber(xExpected)
+		bSame = (xGot = xExpected)
+	end
+	if bSame
+		$nPass = $nPass + 1
+		? "  THEN  " + tWhat + "  [PASS]"
+	else
+		$nFail = $nFail + 1
+		? "  THEN  " + tWhat + "  [FAIL]"
+		? "    expected: " + String(xExpected)
+		? "    got:      " + String(xGot)
+	end
+end
+
+func Yes(bValue)
+	if bValue
+		return 1
+	end
+	return 0
+end
+
+# where a word stands in a line, 0 when it does not
+func PlaceOf(tLine, tWord)
+	nLine = Len(tLine)
+	nWord = Len(tWord)
+	for nStart = 1 to nLine - nWord + 1
+		bHere = true
+		for nK = 1 to nWord
+			if tLine[nStart + nK - 1] != tWord[nK]
+				bHere = false
+				exit
+			end
+		end
+		if bHere
+			return nStart
+		end
+	end
+	return 0
+end
+
+# the reader of the line: "it", and the day it names
+func ReadLine(tLine)
+	vOut = []
+	nAt = PlaceOf(tLine, " it ")
+	if nAt > 0
+		vOut + [ "says", "it", nAt + 1, nAt + 2, "it" ]
+	end
+	nAt = PlaceOf(tLine, "Friday")
+	if nAt > 0
+		vOut + [ "day", "friday", nAt, nAt + 5, "Friday" ]
+	end
+	nAt = PlaceOf(tLine, "two")
+	if nAt > 0
+		vOut + [ "says", "two", nAt, nAt + 2, "two" ]
+	end
+	return vOut
+end
+
+# the turn of the conversation: "it" is the thing named last, probably, or the one named before it, apparently
+func TurnFaculty(oMind)
+	vIt = oMind.AskXT([ "line", "says", "it" ])
+	if Len(vIt) = 0
+		return
+	end
+	vLast = oMind.AskXT([ "turn", "named-last", "?x" ])
+	vBefore = oMind.AskXT([ "turn", "named-before", "?x" ])
+	if Len(vLast) > 0
+		tThing = vLast[1][1][1][2]
+		vFrom = [ vIt[1][2][1], vLast[1][2][1] ]
+		oMind.Suppose("turn", "it", tThing, 1, "probably", [ [ "line", "names", tThing ] ], vFrom)
+	end
+	if Len(vBefore) > 0
+		tThing = vBefore[1][1][1][2]
+		vFrom = [ vIt[1][2][1], vBefore[1][2][1] ]
+		oMind.Suppose("turn", "it", tThing, 2, "apparently", [ [ "line", "names", tThing ] ], vFrom)
+	end
+end
+
+# "two" may count bags or kilos: two readings of a count
+func CountFaculty(oMind)
+	vTwo = oMind.AskXT([ "line", "says", "two" ])
+	if Len(vTwo) = 0
+		return
+	end
+	# the second reading is supposed first: the rank, not the order of the calls, decides which is answered
+	oMind.Suppose("numbers", "two", "kilos", 2, "apparently", [ [ "order", "unit", "kilo" ] ], [ vTwo[1][2][1] ])
+	oMind.Suppose("numbers", "two", "bags", 1, "probably", [ [ "order", "unit", "bag" ] ], [ vTwo[1][2][1] ])
+end
+
+# five readings of one thing and four of another: twenty combinations
+func ManyFaculty(oMind)
+	vNames = [ "a", "b", "c", "d", "e" ]
+	for nAt = 1 to 5
+		oMind.Suppose("many", "first", vNames[nAt], nAt, "apparently", [ [ "first", "is", vNames[nAt] ] ], [])
+	end
+	for nAt = 1 to 4
+		oMind.Suppose("many", "second", vNames[nAt], nAt, "apparently", [ [ "second", "is", vNames[nAt] ] ], [])
+	end
+end
+
+# the market and the bakery, and what the last turn named
+func Market
+	oMind = StzSoftanzuterQ()
+	oMind.SeedXT("market", "closes-on", "friday", "market.txt:4")
+	oMind.SeedXT("bakery", "closes-on", "sunday", "market.txt:9")
+	oMind.Seed("turn", "named-last", "market")
+	oMind.Seed("turn", "named-before", "bakery")
+	oMind.AddReaderF("words", "ReadLine")
+	oMind.AddFaculty("turn", "TurnFaculty")
+	oMind.AddRule("closed", [ [ "line", "names", "?x" ], [ "line", "day", "?d" ], [ "?x", "closes-on", "?d" ] ], [ [ "answer", "is", "closed" ] ])
+	oMind.AddRule("open", [ [ "line", "names", "?x" ], [ "line", "day", "?d" ], [ :no, "?x", "closes-on", "?d" ] ], [ [ "answer", "is", "open" ] ])
+	return oMind
+end
+
+# the alternatives of a subject and predicate as one text: value under its readings, world after world
+func AlternativesText(oMind, tSub, tPred)
+	vAlt = oMind.Alternatives(tSub, tPred)
+	tOut = ""
+	nAlt = Len(vAlt)
+	for nAt = 1 to nAlt
+		tOut = tOut + oMind.Shown(vAlt[nAt][:value]) + " in " + String(vAlt[nAt][:world]) + " under " + oMind.Shown(vAlt[nAt][:reading]) + "; "
+	end
+	return tOut
+end
+
+func WorldsText(oMind)
+	vW = oMind.Worlds()
+	tOut = ""
+	nW = Len(vW)
+	for nAt = 1 to nW
+		tOut = tOut + oMind.Shown(vW[nAt]) + " "
+	end
+	return tOut
+end
+
+Scene("1. Is it open on Friday? -- two readings, two worlds")
+	oM = Market()
+	oM.Think("Is it open on Friday?")
+	Check("two readings of it make two worlds, the market's first", WorldsText(oM), "[ it=market ] [ it=bakery ] ")
+	Check("the first world is in place", oM.World(), 1)
+	Check("so the answer given is the market's: closed", oM.Values("answer", "is")[1], "closed")
+	Check("the other world holds the bakery's answer, to offer", AlternativesText(oM, "answer", "is"), "closed in 1 under [ it=market ]; open in 2 under [ it=bakery ]; ")
+	vR = oM.Readings()
+	Check("the readings come as plain data, by rank", oM.Shown([ vR[1][:option], vR[1][:rank], vR[1][:band], vR[2][:option], vR[2][:rank], vR[2][:band] ]), "[ market, 1, probably, bakery, 2, apparently ]")
+	Check("...the one in place marked", vR[1][:inplace] * 10 + vR[2][:inplace], 10)
+	Check("...each resting on what the faculty read: the word it, and what the turn named", Len(vR[1][:from]), 2)
+	nAnswer = oM.IdOfFact("answer", "is", "closed")
+	Check("the answer names the reading it rests on", oM.Shown(oM.Thought(nAnswer)[:reading]), "[ it=market ]")
+	nSupposed = 0
+	vSteps = oM.WhyXT(nAnswer)
+	nSteps = Len(vSteps)
+	for nAt = 1 to nSteps
+		if vSteps[nAt][:kind] = "supposed" and vSteps[nAt][:reason] = "reading 1 of it, probably"
+			nSupposed = nSupposed + 1
+		end
+	end
+	Check("its steps hold the supposed reading, with its rank and how sure", nSupposed, 1)
+	Check("what the line itself says rests on no reading", oM.Shown(oM.Thought(oM.IdOfFact("line", "day", "friday"))[:reading]), "[ ]")
+	Check("the bakery's answer is not in the market's world", Yes(oM.Has("answer", "is", "open")), 0)
+
+Scene("2. another reading in place; a person's choice; the choice forgotten")
+	Check("the bakery's reading is put in place", oM.PutReading("it", "bakery"), 1)
+	Check("...its world is the second", oM.World(), 2)
+	Check("...and the answer for it is open", oM.Values("answer", "is")[1], "open")
+	Check("a reading no world holds is refused", oM.PutReading("it", "school"), 0)
+	oM.Choose("it", "bakery")
+	oM.Think("Is it open on Friday?")
+	Check("chosen, the bakery is the only reading: no worlds", Len(oM.Worlds()), 0)
+	Check("...the answer is open", oM.Values("answer", "is")[1], "open")
+	nChosen = oM.IdOfFact("line", "names", "bakery")
+	Check("...the chosen reading is a plain fact, of the kind chosen", oM.Thought(nChosen)[:kind] + " " + oM.Shown(oM.Thought(nChosen)[:reading]), "chosen [ ]")
+	Check("the choice is kept", oM.Shown(oM.Chosen()), "[ [ it, bakery ] ]")
+	oM.ClearChoices()
+	oM.Think("Is it open on Friday?")
+	Check("forgotten, the two readings are back", Len(oM.Worlds()), 2)
+
+Scene("3. two things left open at once")
+	oM2 = Market()
+	oM2.AddFaculty("numbers", "CountFaculty")
+	oM2.Think("Is it open on Friday for two?")
+	Check("two readings of it and two of two make four worlds, in a fixed order", WorldsText(oM2),
+	      "[ it=market, two=bags ] [ it=market, two=kilos ] [ it=bakery, two=bags ] [ it=bakery, two=kilos ] ")
+	Check("the unit in the world in place is the first count's", oM2.Values("order", "unit")[1], "bag")
+	Check("the answer rests on it only: the count is not part of it", oM2.Shown(oM2.Thought(oM2.IdOfFact("answer", "is", "closed"))[:reading]), "[ it=market ]")
+
+Scene("4. the bound")
+	oM3 = StzSoftanzuterQ()
+	oM3.AddFaculty("many", "ManyFaculty")
+	oM3.Think("anything")
+	Check("twenty combinations: sixteen are thought through", Len(oM3.Worlds()), 16)
+	Check("...and a refusal says so", Left(oM3.Refusals()[1][:reason], 7), "worlds:")
+
+Scene("5. a line that leaves nothing open; the same line twice")
+	oM4 = Market()
+	oM4.Think("Is the market open on Friday?")
+	Check("no reading, no world", Len(oM4.Worlds()) * 10 + oM4.World(), 0)
+	oM5 = Market()
+	oM5.Think("Is it open on Friday?")
+	oM6 = Market()
+	oM6.Think("Is it open on Friday?")
+	Check("the same line gives the same worlds and the same alternatives", WorldsText(oM5) + AlternativesText(oM5, "answer", "is"), WorldsText(oM6) + AlternativesText(oM6, "answer", "is"))
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
