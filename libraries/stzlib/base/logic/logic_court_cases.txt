@@ -17,7 +17,8 @@
 #   Ids are unique. Blank lines inside a program are kept and mean nothing.
 #
 # THE CODES. The engine's spellings are committed (stzlib R1 de38985d1, R4 a6c326632) and its guards hold them.
-# Haro's desk proposed spellings of its own on 2026-12-02 (softanza mailbox haro-charter.md); each maps to one code:
+# Haro's desk proposed spellings of its own on 2026-12-02, and the last two on 2026-12-15 (haro D99 (c), haro 3f33886;
+# softanza mailbox haro-charter.md); each maps to one code:
 #
 #   engine code                   Haro's proposal              refused before anything runs
 #   LOGIC-UNSAFE-HEAD             UNBOUND_HEAD_VARIABLE        a head variable no positive premise binds (tier 1)
@@ -27,8 +28,8 @@
 #   LOGIC-BUDGET-UNREADABLE       BUDGET_UNREADABLE            '#budget' not a whole number from 1 to 1,000,000,000
 #   LOGIC-STEPS-UNREADABLE        (BUDGET_UNREADABLE)          '#steps' not a whole number from 1 to 1,000,000,000 (tier 2)
 #   LOGIC-DEPTH-UNREADABLE        (BUDGET_UNREADABLE)          '#depth' not a whole number from 1 to 10,000 (tier 2)
-#   LOGIC-UNSAFE-COMPARISON       (none proposed)              a comparison variable no positive premise binds (tier 1)
-#   LOGIC-ARITY-LIMIT             (none proposed)              a predicate with more than 32 arguments
+#   LOGIC-UNSAFE-COMPARISON       UNBOUND_COMPARED_VARIABLE    a comparison variable no positive premise binds (tier 1)
+#   LOGIC-ARITY-LIMIT             ARITY_OVER_LIMIT             a predicate with more than 32 arguments
 #
 # Two codes are the engine's alone and Haro's court is not asked to match them:
 #   LOGIC-SYNTAX      the engine's text form is not Haro's; a case expecting it holds the engine to its own form.

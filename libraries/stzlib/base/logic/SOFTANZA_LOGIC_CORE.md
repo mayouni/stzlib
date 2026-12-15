@@ -81,7 +81,8 @@ Each case is a program in the text form above, in one or more parts, with the ve
 `ADMITTED`, a refusal code, or `-` when the case says nothing of that tier. Its header maps Haro's proposed names to
 the engine's codes (`UNBOUND_HEAD_VARIABLE` is `LOGIC-UNSAFE-HEAD`, `UNBOUND_NEGATED_VARIABLE` is
 `LOGIC-UNSAFE-NEGATION`, `NEGATION_CYCLE` is `LOGIC-NEGATION-CYCLE`, `ARITY_TWICE` is `LOGIC-ARITY`,
-`BUDGET_UNREADABLE` is `LOGIC-BUDGET-UNREADABLE` and tier 2's two bounds), and names the two codes that are one
+`BUDGET_UNREADABLE` is `LOGIC-BUDGET-UNREADABLE` and tier 2's two bounds, `UNBOUND_COMPARED_VARIABLE` is
+`LOGIC-UNSAFE-COMPARISON`, `ARITY_OVER_LIMIT` is `LOGIC-ARITY-LIMIT`), and names the two codes that are one
 court's alone: `LOGIC-SYNTAX` (the engine's text form is not Haro's) and Haro's `RELATION_UNDECLARED` (only Haro holds
 a world's declaration). The guard `logic_court_cases_narrated.haro` runs the file through both tiers; Haro's guard runs
 it through Haro's court. Writing the file found one defect: tier 2 returned `LOGIC-SYNTAX` for a term past 32
