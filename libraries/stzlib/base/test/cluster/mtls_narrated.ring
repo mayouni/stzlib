@@ -24,7 +24,9 @@ $nPort    = 45700 + (StzEngineTimeNowMs() % 250)
 $oClient  = new stzReactor()
 $oSpawner = new stzReactor()
 $nSrvJob  = SpawnMtlsWorker($nPort)
-WaitTlsReady($oClient, $nPort, 20000)
+# the worker compiles the library on its first start: measured 1,265 s cold on this machine, 3 s warm
+# (2026-12-15), so the wait is long and ends as soon as the worker answers (SECURITY-MTLS-GUARD-01)
+WaitTlsReady($oClient, $nPort, 1800000)
 
 # =====================================================================
 #  SLICE 2+3: the reactor TLS client vs the reactor TLS server (mutual)
@@ -122,19 +124,24 @@ shutdown($_zst_fail)
 
 # -- helpers (after Summary; Ring hoists func defs) -------------------
 
+# The worker's text never changes: its port and its three certificate paths come as arguments. Haro keeps one compiled image per
+# file content, so a text carrying the port compiled the whole library again on every run -- longer than the
+# wait -- and the worker never answered (SECURITY-MTLS-GUARD-01, 2026-12-15). It is written in TEMP, never
+# inside the engine folder, which may be the shared engine.
 func SpawnMtlsWorker nPort
-	cScript = $cCertDir + "/.mtls_worker_gen.ring"
+	cScript = SysGet("TEMP") + "/stz_mtls_worker.ring"
 	nl = char(10)
 	cCode = 'load "' + MtlsBaseRing() + '"' + nl +
+		'nA = len(sysargv)' + nl +
+		'nPort = number(sysargv[nA - 3])' + nl +
 		'oS = new stzAppServer()' + nl +
 		'oS.Get_("/health", func oReq, oResp { oResp.Text("ok:mtls") })' + nl +
 		'oS.Get_("/work",   func oReq, oResp { oResp.Text("worker:ok") })' + nl +
-		'oS.StartTls(' + nPort + ', "127.0.0.1", "' + $cNodeCrt + '", "' +
-			$cNodeKey + '", "' + $cCACrt + '", TRUE)' + nl +
-		'oS.RunFor(25000)' + nl +
+		'oS.StartTls(nPort, "127.0.0.1", sysargv[nA - 2], sysargv[nA - 1], sysargv[nA], TRUE)' + nl +
+		'oS.RunFor(120000)' + nl +
 		'oS.Stop()' + nl
 	write(cScript, cCode)
-	return $oSpawner.SubmitSpawn([ MtlsRingExe(), cScript ])
+	return $oSpawner.SubmitSpawn([ MtlsRingExe(), cScript, "" + nPort, $cNodeCrt, $cNodeKey, $cCACrt ])
 
 func WaitTlsReady oClient, nPort, nTimeoutMs
 	nDeadline = StzEngineTimeNowMs() + nTimeoutMs
@@ -149,10 +156,7 @@ func WaitTlsReady oClient, nPort, nTimeoutMs
 func MtlsRingExe
 	return StzInterpreterPath()
 
+# the library's own folder, found by the loader apart from the engine: STZ_ENGINE_DIR may name an
+# engine outside the tree (C:/haro-engine), whose parent holds no base/ (SECURITY-MTLS-GUARD-01)
 func MtlsBaseRing
-	nSlash = 0
-	nChars = len($tEngineDir)
-	for i = 1 to nChars
-		if $tEngineDir[i] = "/"  nSlash = i  ok
-	next
-	return StzLeft($tEngineDir, nSlash - 1) + "/base/stzBase.ring"
+	return $tStzLibDir + "/base/stzBase.ring"
