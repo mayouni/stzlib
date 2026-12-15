@@ -1,5 +1,6 @@
-//! The transcendental functions of the stats group, as the Zig library runs them, so that an answer that goes through
-//! one is the Zig's to the last bit. Ported from Zig 0.15.2, line for line, with their tables:
+//! stz_zmath: the engine's transcendental functions as the Zig library runs them, so that an answer that goes through
+//! one is the Zig's to the last bit (ZMATH-SHARED-01: moved here from stats part (e), and used by stats, by gpu core's
+//! calibration and by neural's OCR). Ported from Zig 0.15.2, line for line, with their tables:
 //!
 //! * `exp`, `log`, `log2`, `sin`, `cos`, `tan`: compiler_rt (lib/compiler_rt/exp.zig, log.zig, log2.zig, sin.zig,
 //!   cos.zig, tan.zig, with trig.zig's kernels and rem_pio2.zig / rem_pio2_large.zig's argument reduction; all ports of
@@ -34,6 +35,8 @@
 //! conversions below cannot fail; they answer 0 if they ever did, where the Zig would stop the host.
 
 #![allow(clippy::excessive_precision, clippy::unreadable_literal)]
+
+pub mod float32;
 
 /// The high 32 bits of a double.
 fn hi32(bits: u64) -> u32 {
@@ -1365,9 +1368,6 @@ mod tests {
         check1("atan", atan, Some(f64::atan), vectors::ATAN);
         check2("atan2", atan2, f64::atan2, vectors::ATAN2);
         check2("pow", pow, f64::powf, vectors::POW);
-        // std.math.gamma and lgamma live in part (b) and go through exp, log, sin, cos and pow here
-        check1("gamma", crate::part_b::zig_gamma, None, vectors::GAMMA);
-        check1("lgamma", crate::part_b::zig_lgamma, None, vectors::LGAMMA);
     }
 
     #[test]

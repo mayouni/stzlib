@@ -1,0 +1,15 @@
+[package]
+name = "stz_zmath"
+version = "0.1.0"
+description = "The engine's transcendental functions as Zig 0.15.2 runs them (compiler_rt and std.math), to the last bit; shared by stats, gpu and neural"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stz_zmath"
+path = "src/lib.rs"
+
+[dependencies]
+stz_seam = { path = "../seam" }

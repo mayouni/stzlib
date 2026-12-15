@@ -11,5 +11,6 @@ rust-version.workspace = true
 path = "src/lib.rs"
 
 [dependencies]
+stz_zmath = { path = "../../zmath" }
 stz_seam = { path = "../../seam" }
 stz_gpunum = { path = "../num" }

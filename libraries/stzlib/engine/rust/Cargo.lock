@@ -244,6 +244,7 @@ version = "0.1.0"
 dependencies = [
  "stz_gpunum",
  "stz_seam",
+ "stz_zmath",
 ]
 
 [[package]]
@@ -429,6 +430,7 @@ dependencies = [
  "stz_ggml",
  "stz_gpucore",
  "stz_seam",
+ "stz_zmath",
 ]
 
 [[package]]
@@ -657,6 +659,7 @@ dependencies = [
  "stz_bridgegen",
  "stz_gpucore",
  "stz_seam",
+ "stz_zmath",
 ]
 
 [[package]]
@@ -888,5 +891,11 @@ name = "stz_z3"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_seam",
+]
+[[package]]
+name = "stz_zmath"
+version = "0.1.0"
+dependencies = [
  "stz_seam",
 ]

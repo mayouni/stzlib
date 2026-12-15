@@ -14,6 +14,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 stz_seam = { path = "../seam" }
+stz_zmath = { path = "../zmath" }
 # part (e)'s GPU paths: the device layer gpu.zig, ported once for the GPU plane (gpu part A, frozen at 8256a125a)
 stz_gpucore = { path = "../gpu/core" }
 

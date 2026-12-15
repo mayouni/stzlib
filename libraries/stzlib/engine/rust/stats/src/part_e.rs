@@ -30,7 +30,7 @@ pub mod tsne_gpu;
 pub mod umap;
 pub mod umap_gpu;
 /// The transcendental functions as the Zig library runs them (compiler_rt's and Zig std's), for every part of the group.
-pub mod zmath;
+pub use stz_zmath as zmath;
 
 // cluster.zig (5)
 pub use cluster::{ClusterData, cluster_data_free, cluster_data_new, kmeans_run, knn_top_k, knn_top_k_on};

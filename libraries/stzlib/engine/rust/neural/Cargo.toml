@@ -13,6 +13,7 @@ path = "src/lib.rs"
 crate-type = ["cdylib"]
 
 [dependencies]
+stz_zmath = { path = "../zmath" }
 stz_seam = { path = "../seam" }
 # part A1: the shared ggml build and FFI (RUSTPORT-CPP-01), as build.zig builds it for stz_neural -- with llamafile's
 # sgemm -- and without stz_ggml's hook stub: this library exports stz_neural_gpu_try_mul_mat itself (gpu_hook.rs). So
