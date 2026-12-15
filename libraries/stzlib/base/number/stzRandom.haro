@@ -1134,6 +1134,109 @@ end
 	func RandomExponentialList(pxN, pxLambda)
 		return StzRandomExponentialList(pxN, pxLambda)
 	end
+# ─── Poisson and binomial draws (MATH-DISCRETE-RANDOM-01) ───
+#
+# Counts: how many events happen in an interval when they happen at a known
+# average rate (Poisson), and how many of n independent trials succeed when
+# each succeeds with chance p (binomial). Both are drawn on the same engine
+# stream as every other draw, so SeedRandom() governs them. The engine draws
+# them exactly -- by inversion when the mean is small, by Hoermann's
+# transformed rejection (PTRS, BTRS) when it is large -- so one draw costs
+# about the same whatever the mean. The List forms are ONE engine call and
+# draw in the same order as n scalar calls; the guard asserts it.
+#
+#   example    SeedRandom(7)
+#              ? RandomPoisson(3.5)         #--> a whole number, 0 or more
+#              ? RandomBinomial(20, 0.3)    #--> a whole number from 0 to 20
+
+func StzRandomPoisson(pxLambda)
+	if StzIsTrue(CheckingParams())
+		if not IsNumber(pxLambda)
+			StzRaise("Incorrect param type! pLambda must be a number.")
+		end
+	end
+	if pxLambda < 0 or pxLambda > 1000000000000000
+		StzRaise("Can't proceed! pLambda must be from 0 to 10^15.")
+	end
+	nK = StzEngineRandomPoisson(pxLambda)
+	if nK < 0
+		StzRaise("Can't proceed! pLambda has no Poisson draw.")
+	end
+	return nK
+end
+	func RandomPoisson(pxLambda)
+		return StzRandomPoisson(pxLambda)
+	end
+	func ARandomPoisson(pxLambda)
+		return StzRandomPoisson(pxLambda)
+	end
+func StzRandomPoissonList(pxN, pxLambda)
+	if StzIsTrue(CheckingParams())
+		if not (IsNumber(pxN) and IsNumber(pxLambda))
+			StzRaise("Incorrect param types! n and pLambda must be numbers.")
+		end
+	end
+	if pxN < 1
+		return []
+	end
+	if pxN > 10000000
+		StzRaise("Can't proceed! n must be at most 10,000,000.")
+	end
+	if pxLambda < 0 or pxLambda > 1000000000000000
+		StzRaise("Can't proceed! pLambda must be from 0 to 10^15.")
+	end
+	return StzEngineRandomNPoisson(pxN, pxLambda)
+end
+	func RandomPoissonList(pxN, pxLambda)
+		return StzRandomPoissonList(pxN, pxLambda)
+	end
+func StzRandomBinomial(pxTrials, pxP)
+	if StzIsTrue(CheckingParams())
+		if not (IsNumber(pxTrials) and IsNumber(pxP))
+			StzRaise("Incorrect param types! nTrials and pP must be numbers.")
+		end
+	end
+	if pxTrials < 0 or pxTrials > 9007199254740992 or not IsInteger(pxTrials)
+		StzRaise("Can't proceed! nTrials must be a whole number from 0 to 2^53.")
+	end
+	if pxP < 0 or pxP > 1
+		StzRaise("Can't proceed! pP must be from 0 to 1.")
+	end
+	nK = StzEngineRandomBinomial(pxTrials, pxP)
+	if nK < 0
+		StzRaise("Can't proceed! these arguments have no binomial draw.")
+	end
+	return nK
+end
+	func RandomBinomial(pxTrials, pxP)
+		return StzRandomBinomial(pxTrials, pxP)
+	end
+	func ARandomBinomial(pxTrials, pxP)
+		return StzRandomBinomial(pxTrials, pxP)
+	end
+func StzRandomBinomialList(pxN, pxTrials, pxP)
+	if StzIsTrue(CheckingParams())
+		if not (IsNumber(pxN) and IsNumber(pxTrials) and IsNumber(pxP))
+			StzRaise("Incorrect param types! n, nTrials and pP must be numbers.")
+		end
+	end
+	if pxN < 1
+		return []
+	end
+	if pxN > 10000000
+		StzRaise("Can't proceed! n must be at most 10,000,000.")
+	end
+	if pxTrials < 0 or pxTrials > 9007199254740992 or not IsInteger(pxTrials)
+		StzRaise("Can't proceed! nTrials must be a whole number from 0 to 2^53.")
+	end
+	if pxP < 0 or pxP > 1
+		StzRaise("Can't proceed! pP must be from 0 to 1.")
+	end
+	return StzEngineRandomNBinomial(pxN, pxTrials, pxP)
+end
+	func RandomBinomialList(pxN, pxTrials, pxP)
+		return StzRandomBinomialList(pxN, pxTrials, pxP)
+	end
 func StzSRandom(pxN)
 	if StzIsTrue(CheckingParams())
 		if not IsNumber(pxN)
