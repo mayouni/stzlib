@@ -1,8 +1,8 @@
 # neural_guard_a0.haro -- part A0 of the neural guard (NEURAL-SPLIT-01): the names, the run record and the shut list,
 # model digests; loaded by neural_guard.haro, which holds the scaffolding (Scene, Chk, ChkRefused, ChkAnswer, Q, Lf)
 #
-# The contract as ring_bridge_neural.zig and model_digest.zig write it at stzlib 9f08c4dec:
-#   * the library registers the 202 names of the Reg table, in its order; scene 0 reads them from the VM's own list of
+# The contract as ring_bridge_neural.zig and model_digest.zig write it at stzlib 9f08c4dec, and the Reg table at 542e81acc:
+#   * the library registers the 204 names of the Reg table, in its order; scene 0 reads them from the VM's own list of
 #     natives (RingVMCFunctionsList, captured by the frame at LoadLib), so no name is CALLED to find it -- a part not
 #     ported yet registers its names all the same;
 #   * stzengineneuralrefusal() answers the sentence of the last refusal of a shut model, "" when none was refused, and
@@ -18,6 +18,13 @@
 # THE LAW. Frozen with neural_guard.haro (stzlib-rust batch 6, 2026-12-03), before either library ran under it; never
 # edited to pass.
 #
+# REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-15), before either library ran under it. Revision 1
+# (batch 6) read the Reg table at stzlib 9f08c4dec: 202 names. The Zig table gained two at stzlib 5811a4434
+# (RADAR-INFERENCECHANNEL-01; RUST-NEURAL-CALLERKEY-01): stzengineneuralgensetcaller and
+# stzengineneuralgencachegpurows, after stzengineneuralgensetprefixreuse, in part E (31 -> 33). Revision 2 reads the
+# table at stzlib 542e81acc: 204 names. Nothing else changed. A library built before 5811a4434 registers 202 and
+# fails scene A0.0 by these two names; the runs under revision 1 are kept as neural-r2-*.
+#
 # ASSERTION COUNT: 35 -- 13 for the names, 2 for the record, 12 for the digests, 8 for the input rule.
 
 func PartA0Count
@@ -25,7 +32,7 @@ func PartA0Count
 end
 
 func PartA0
-	Scene("A0.0 the 202 names of the Reg table, registered in its order", "a0", 0)
+	Scene("A0.0 the 204 names of the Reg table, registered in its order", "a0", 0)
 	Scene("A0.1 the run record and the shut list, in a process that ran no model", "a0", 1)
 	Scene("A0.2 model digests", "a0", 2)
 	Scene("A0.3 the input rule", "a0", 3)
@@ -213,6 +220,8 @@ func NeuralRegTable
 	vReg + ["stzengineneuralgeneratelookup", "e"]
 	vReg + ["stzengineneuralspecstatus", "e"]
 	vReg + ["stzengineneuralgensetprefixreuse", "e"]
+	vReg + ["stzengineneuralgensetcaller", "e"]
+	vReg + ["stzengineneuralgencachegpurows", "e"]
 	vReg + ["stzengineneuralgenreusedtokens", "e"]
 	vReg + ["stzengineneuralgenlogitshash", "e"]
 	vReg + ["stzengineneuralgenprefixsave", "e"]
@@ -256,7 +265,7 @@ end
 func SceneA0Names
 	vReg = NeuralRegTable()
 	nReg = Len(vReg)
-	Chk("the library registers 202 names", Len($vNames), 202)
+	Chk("the library registers 204 names", Len($vNames), 204)
 	nOut = 0
 	nGot = Len($vNames)
 	for i = 1 to nReg
@@ -268,7 +277,7 @@ func SceneA0Names
 	end
 	Chk("each in the place the Reg table gives it", nOut, 0)
 	vParts = ["a0", "a1", "b", "c", "d", "e", "f1", "f2", "g", "h", "i"]
-	vSizes = [4, 8, 15, 29, 29, 31, 9, 11, 19, 16, 31]
+	vSizes = [4, 8, 15, 29, 29, 33, 9, 11, 19, 16, 31]
 	nParts = Len(vParts)
 	for k = 1 to nParts
 		nIn = 0
