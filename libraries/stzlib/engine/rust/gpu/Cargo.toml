@@ -16,6 +16,8 @@ crate-type = ["cdylib"]
 stz_seam = { path = "../seam" }
 stz_gpucore = { path = "core" }
 stz_wgsl = { path = "wgsl" }
+# the op library and the checker, shared with stz_stats and stz_neural (GPUOPS-SHARED-01)
+stz_gpuops = { path = "ops" }
 
 [build-dependencies]
 stz_bridgegen = { path = "../bridgegen" }

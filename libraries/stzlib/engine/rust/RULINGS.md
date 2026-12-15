@@ -63,7 +63,12 @@ Principal's, and nothing is deleted, switched in the shared engine, or changed i
   the desk's engine folder.
 - **GPUOPS-SHARED-01: DECIDED.** gpu_ops and gpu_verify become one shared crate for gpu, stats and neural (today: three
   copies of the result checker, two of the op library). The event that starts it: the commit of the last of the
-  three groups. Their guards rerun on the shared crate.
+  three groups. Their guards rerun on the shared crate. **DONE 2026-12-15**: the crate is `gpu/ops` (stz_gpuops), and
+  the WGSL host moved to `gpu/wgsl/src/host.rs`. On the shared crate: stats 1262 of 1262, gpu 1800 of 1800, neural
+  1338 of 1338, each with the device; the three seam gates PASS (205, 258 and 202 names).
+- **ZMATH-SHARED-01: DECIDED and DONE 2026-12-15.** The bit-exact math (exp, log, pow, the float32 forms) is one crate,
+  `zmath` (stz_zmath), used by stats, neural and gpu/core, where each held its own copy. The same three guard runs
+  cover it.
 - **A guard defect shown before any library ran** is fixed by a revision committed on its own, like any other
   revision. Example: Haro has no Split, found by a probe that loads no library (neural G, revision 2).
 - **SOFTANZUTER-NAME-01, ruled by the intelligence desk under the Principal's delegation (LEDGER.md line 487; design

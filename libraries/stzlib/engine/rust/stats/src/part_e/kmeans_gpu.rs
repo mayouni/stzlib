@@ -27,8 +27,8 @@
 //!   (the Zig answers it); the shape checks come first and answer 0 as the Zig does.
 
 use super::cluster;
-use super::gpu_verify::{
-    self as verify, Owned, dispatch, f32_bytes, new_buffer, try_vec, u32_bytes, u32s_of, whole_u64,
+use super::device::{
+    verify, Owned, dispatch, f32_bytes, new_buffer, try_vec, u32_bytes, u32s_of, whole_u64,
 };
 use super::tsne_gpu;
 use crate::lists::{self, Reply};
@@ -426,7 +426,7 @@ pub unsafe extern "C" fn kmeans_gpu_run(args: *const RppVal, argc: u32, out: *mu
 
 #[cfg(test)]
 mod tests {
-    use super::super::gpu_verify::tests::fnv;
+    use super::super::device::tests::fnv;
     use super::*;
 
     /// The tests of this module touch the gate and the counters: one at a time.

@@ -22,6 +22,9 @@ stz_seam = { path = "../seam" }
 stz_ggml = { path = "../ggml", default-features = false, features = ["llamafile"] }
 # part I: the GPU plane's device layer (gpu.zig's port), this library's own copy of its state, as the Zig DLL compiles its own gpu.zig
 stz_gpucore = { path = "../gpu/core" }
+# part I: the op library's matmul family and variant table, and the checker the attention foundry calls -- one port for
+# stz_gpu, stz_stats and this library (GPUOPS-SHARED-01)
+stz_gpuops = { path = "../gpu/ops" }
 
 [build-dependencies]
 stz_bridgegen = { path = "../bridgegen" }

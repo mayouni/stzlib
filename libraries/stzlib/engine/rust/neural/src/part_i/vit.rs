@@ -17,7 +17,7 @@
 use crate::part_i::backbone::{self, Bb, ceil_div, dispatch_p, ln_step, mm_bias, n_params};
 use crate::part_i::kernels::{WGSL_ADD, WGSL_ADD_LN, WGSL_FLASH, WGSL_GELU};
 use crate::part_i::router::{self, T, dequant_rows, dim, f32_bytes, try_floats};
-use crate::part_i::ops;
+use stz_gpuops::ops;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 use stz_ggml::ffi as g;

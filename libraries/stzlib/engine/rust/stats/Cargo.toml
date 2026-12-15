@@ -17,6 +17,9 @@ stz_seam = { path = "../seam" }
 stz_zmath = { path = "../zmath" }
 # part (e)'s GPU paths: the device layer gpu.zig, ported once for the GPU plane (gpu part A, frozen at 8256a125a)
 stz_gpucore = { path = "../gpu/core" }
+# the checker (wake, verify, the result slots) and the device helpers: one port for stz_gpu, stz_neural and this
+# library (GPUOPS-SHARED-01)
+stz_gpuops = { path = "../gpu/ops" }
 
 [build-dependencies]
 stz_bridgegen = { path = "../bridgegen" }

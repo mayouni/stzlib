@@ -1,17 +1,15 @@
-//! gpu_ops.zig at stzlib 9f08c4dec, as stz_neural compiles it (NEURAL-SPLIT-01 part I): the op library -- its matmul
-//! family (the variants, their kernel texts, their geometry), the variant table the persisted verdicts reach through
-//! stzengineneuralvariantset, and the rest of the file, which the Zig DLL compiles in whole.
-//!
-//! THIS FILE IS A COPY of engine/rust/gpu/src/gpu_ops.rs (GPU-SPLIT-01 part E, the port of the same Zig file), with two
-//! changes: its two `use` lines of stz_gpu's modules become the six helpers below (the same bodies as stz_gpu's
-//! bridge_f.rs), and its unit tests stay in stz_gpu. It cannot be compiled from its place by path, as gpu_text.rs is
-//! into stz_gui, because it names stz_gpu's own modules through `crate::`. Each Zig DLL compiles its own gpu_ops.zig and
-//! keeps its own variant table; so does each Rust library. A change to one copy is owed to the other.
+//! Part E (GPU-SPLIT-01): the op library, ported from engine/src/gpu_ops.zig at stzlib 9f08c4dec function for
+//! function. Ops take buffer ids of the lifecycle layer, never host arrays; each is submit-only but the reductions,
+//! which read back their per-workgroup partials and fold them in f64 in ascending order on the CPU.
 //!
 //! Every kernel text is the Zig's byte for byte: the fixed ones as constants, the matmul family built at run time once
 //! per (variant, bias, f16) and kept for the process (SUBSTRATE-COMPTIME-01), from the same pieces in the same order.
 //! Binding contract (the ops family): @binding(0) the tile uniform, @binding(1) the op's params (16 bytes here),
-//! @binding(2..) the data buffers in call order.
+//! @binding(2..) the data buffers in call order. The ops family's dispatch, buffers and size checks are this crate's
+//! `helpers`, which stz_gpu's part F reads too, as gpu_ops.zig's are the same helpers in the Zig.
+//!
+//! One source for stz_gpu (which re-exports this module as `gpu_ops`) and stz_neural (GPUOPS-SHARED-01): each library
+//! keeps its own variant table, as each Zig DLL compiles its own gpu_ops.zig.
 //!
 //! The variant table (op, m-class, n-class, d-class) -> variant is a static Mutex (the Zig's file-level list). The Zig
 //! keys an op by the Wyhash of its name; the name's bytes are kept here, which answers the same for every pair of
@@ -21,54 +19,8 @@
 //! num, and REFUSED where the Zig stops the host (NaN, an infinity, past the type), at the same point; a product of
 //! counts that would overflow (the Zig's ReleaseSafe stops there) is refused too.
 
+use crate::helpers::{check_bytes, compile, dispatch_p, free_buffer, new_buffer, no_device};
 use stz_gpucore::gpu;
-
-// ---- the ops family's helpers: stz_gpu's bridge_f.rs, the same bodies ------------------------------------------------
-
-/// The kernel of this WGSL; 0 when it does not compile (or there is no device).
-pub(crate) fn compile(text: &str) -> i64 {
-    gpu::stz_gpu_kernel_compile(text.as_bytes())
-}
-
-/// A buffer of `nbytes`; 0 when none could be made (no device, too large, or a size past what the layer takes).
-pub(crate) fn new_buffer(nbytes: usize) -> i64 {
-    gpu::stz_gpu_buffer_new(f64_of_usize(nbytes)).unwrap_or(0)
-}
-
-pub(crate) fn free_buffer(id: i64) {
-    if id != 0 {
-        let _ = gpu::stz_gpu_buffer_free(id);
-    }
-}
-
-/// The ops family's dispatch: the params at @binding(1), the buffers from @binding(2), `wx` workgroups along x.
-/// The layer refuses only a workgroup count it cannot hold, which no count of this part is: answered BAD_ARG.
-pub(crate) fn dispatch_p(kernel: i64, p: &[u8; 16], bufs: &[i64], wx: usize) -> i32 {
-    gpu::stz_gpu_dispatch_params(kernel, p, bufs, f64_of_usize(wx), 1.0).unwrap_or(gpu::BAD_ARG)
-}
-
-/// STALE for an id that is not live, BAD_ARG for a buffer smaller than `nbytes` (or a size past usize, which no
-/// buffer reaches), else OK.
-pub(crate) fn check_bytes(id: i64, nbytes: Option<usize>) -> i32 {
-    let sz = gpu::stz_gpu_buffer_size(id);
-    if sz < 0.0 {
-        return gpu::STALE;
-    }
-    match nbytes {
-        Some(nb) if f64_of_usize(nb) <= sz => gpu::OK,
-        _ => gpu::BAD_ARG,
-    }
-}
-
-/// The ops' refusal for want of a device, counted where it is refused: FALLBACK when there is no device.
-pub(crate) fn no_device() -> bool {
-    if gpu::stz_gpu_is_available() == 0 {
-        gpu::count_fallback();
-        return true;
-    }
-    false
-}
-
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use stz_gpucore::num::{cut_usize, f32_of, f64_of_usize};
 
@@ -91,7 +43,7 @@ fn past(what: &str) -> String {
 }
 
 /// a * b, refused where the Zig's ReleaseSafe multiplication stops the host
-pub(crate) fn mul(a: usize, b: usize, what: &str) -> Res<usize> {
+pub fn mul(a: usize, b: usize, what: &str) -> Res<usize> {
     a.checked_mul(b).ok_or_else(|| past(what))
 }
 
@@ -105,12 +57,12 @@ fn ceil_div(a: usize, b: usize) -> usize {
 }
 
 /// A count as the u32 field of a params blob (the Zig's @intCast, which stops the host past u32).
-pub(crate) fn u32_field(n: usize, what: &str) -> Res<u32> {
+pub fn u32_field(n: usize, what: &str) -> Res<u32> {
     u32::try_from(n).map_err(|_| format!("{what} is {n}, past a u32 (the Zig's @intCast stops the host there)"))
 }
 
 /// The 16 bytes of one of the Zig's `extern struct`s of four 32-bit fields, little-endian.
-pub(crate) fn params4(w: [u32; 4]) -> [u8; 16] {
+pub fn params4(w: [u32; 4]) -> [u8; 16] {
     let mut b = [0u8; 16];
     for (o, x) in b.chunks_exact_mut(4).zip(w) {
         o.copy_from_slice(&x.to_le_bytes());
@@ -1184,7 +1136,7 @@ enum ReduceKind {
 }
 
 /// `n` f32 read back from a device buffer: the status, and the values when it is OK.
-pub(crate) fn read_f32s(id: i64, n: usize) -> Res<(i32, Vec<f32>)> {
+pub fn read_f32s(id: i64, n: usize) -> Res<(i32, Vec<f32>)> {
     let (st, bytes) = gpu::stz_gpu_buffer_read(id, mul(n, 4, "the bytes read")?);
     if st != gpu::OK {
         return Ok((st, Vec::new()));
@@ -1415,4 +1367,64 @@ pub fn stz_gpu_op_topk(dbuf: i64, nf: f64, kf: f64) -> Res<(i32, Vec<(f64, f64)>
         }
     }
     Ok((gpu::OK, (0..filled).map(|i| (f64_of_usize(best_i[i]), f64::from(best_d[i]))).collect()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_variant_table_classes_shapes_and_degrades() {
+        stz_gpu_variant_clear();
+        assert_eq!(stz_gpu_variant_set(b"pairdist", 1.0, 4096.0, 384.0, 3.0), Ok(gpu::OK));
+        assert_eq!(pd_variant_for(1, 4096, 384), Ok(PD_ROW4S));
+        assert_eq!(pd_variant_for(1, 3000, 300), Ok(PD_ROW4S)); // same classes
+        assert_eq!(pd_variant_for(1, 3000, 301), Ok(PD_ROW)); // d % 4 != 0: degrades
+        assert_eq!(pd_variant_for(1, 64, 384), Ok(PD_GENERIC)); // another class
+        assert_eq!(stz_gpu_variant_set(b"pairdist", 1.0, 4096.0, 384.0, 4.0), Ok(gpu::BAD_ARG));
+        assert_eq!(stz_gpu_variant_set(b"matmul", 256.0, 1536.0, 384.0, 3.0), Ok(gpu::OK));
+        assert_eq!(mm_variant_for(256, 384, 1536), Ok(MM_REG4));
+        assert_eq!(mm_variant_for(200, 300, 1100), Ok(MM_REG4));
+        assert_eq!(mm_variant_for(256, 384, 384), Ok(MM_GENERIC));
+        assert_eq!(stz_gpu_variant_set(b"matmul", 256.0, 1536.0, 384.0, 4.0), Ok(gpu::BAD_ARG));
+        assert_eq!(mm_geometry(MM_REG4, 256, 1536), Ok(Geometry { wx: 24 * 4, wy: 1 }));
+        stz_gpu_variant_clear();
+        assert_eq!(pd_variant_for(1, 4096, 384), Ok(PD_GENERIC));
+    }
+
+    #[test]
+    fn the_f16_templates_store_b_as_f16_and_widen() {
+        for v in [MM_GENERIC, MM_TILE8, MM_REG2, MM_REG4, MM_REG4S, MM_REG8, MM_REG8P] {
+            assert_eq!(mm_source(v, true), mm_source_w(v, true, false));
+            let h = mm_source_w(v, true, true);
+            assert!(h.starts_with("enable f16;\n"));
+            assert!(h.contains("var<storage, read> b : array<f16>;"));
+            assert!(h.contains("f32(b["));
+            assert!(!mm_source_w(v, true, false).contains("f16"));
+        }
+    }
+
+    #[test]
+    fn the_three_output_product() {
+        for v in [MM_GENERIC, MM_TILE8, MM_REG2, MM_REG4, MM_REG4S, MM_REG8, MM_REG8P] {
+            for h in [false, true] {
+                let t = mm_source_tri(v, h);
+                assert!(t.contains("cc2 : array<f32>"));
+                assert!(!t.contains("cc["));
+                assert!(t.contains("(p.has_bias & 1u) == 1u"));
+                assert!(t.contains("stz_blk"));
+                assert!(std::ptr::eq(mm_source_tri(v, h), t)); // built once
+            }
+        }
+    }
+
+    #[test]
+    fn the_generic_text_begins_and_ends_as_the_zigs() {
+        let g = mm_source(MM_GENERIC, false);
+        assert!(g.starts_with(ops_prelude!()));
+        assert!(g.contains("  let E =16u;\n"));
+        assert!(g.ends_with("      cc[r * p.n + c] = v;\n  }\n}"));
+        assert!(mm_split_source_text().ends_with("  }\n}\n"));
+        assert!(WGSL_AXPBY.ends_with("}") && !WGSL_AXPBY.ends_with("}\n"));
+    }
 }

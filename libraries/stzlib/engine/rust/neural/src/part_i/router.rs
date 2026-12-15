@@ -22,7 +22,7 @@
 //! * a weight's size that does not fit the machine's sizes (the Zig's ReleaseSafe multiplication stops the host there)
 //!   fails the node's GPU route, which the scalar product then keeps (counted as a fallback).
 
-use crate::part_i::ops;
+use stz_gpuops::ops;
 use std::ffi::{c_int, c_void};
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};

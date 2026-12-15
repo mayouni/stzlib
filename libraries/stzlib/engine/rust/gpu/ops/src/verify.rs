@@ -7,13 +7,18 @@
 //! the smallest dispatch, and the FLOP/s of a register-only fma kernel. A time that could not have happened is
 //! refused by name; the verdict and every measurement are data in 32 result slots.
 //!
-//! The copy kernel and the peak kernel are part D1's (`crate::wgsl`: COPY_WGSL, fma_source, PEAK_*), as they are
-//! gpu_wgsl.zig's in the Zig; the NaN margin is part B's (`crate::gpu_host::MARGIN`).
+//! The copy kernel and the peak kernel are part D1's (`stz_wgsl::wgsl`: COPY_WGSL, fma_source, PEAK_*), as they are
+//! gpu_wgsl.zig's in the Zig; the NaN margin is the host contract's (`stz_wgsl::host::MARGIN`).
 //!
-//! GK6: `stz_gpu_verify_spec` checks a candidate against a SPEC run by part D2's CPU interpreter (`crate::wgsl_interp`:
-//! spec_compile, spec_eval_masked, eval_flops and the readers of the description compiled last), with a NaN margin
-//! after the candidate's output region that catches a store past it; a refused spec's reason is part D1's error slot
-//! (`crate::wgsl::last_error`).
+//! GK6: `stz_gpu_verify_spec` checks a candidate against a SPEC run by part D2's CPU interpreter
+//! (`stz_wgsl::wgsl_interp`: spec_compile, spec_eval_masked, eval_flops and the readers of the description compiled
+//! last), with a NaN margin after the candidate's output region that catches a store past it; a refused spec's reason
+//! is part D1's error slot (`stz_wgsl::wgsl::last_error`).
+//!
+//! One source for stz_gpu (which re-exports this module as `gpu_verify`), stz_stats (its k-NN foundry) and stz_neural
+//! (its attention foundry), GPUOPS-SHARED-01: each library keeps its own floors and result slots, as each Zig DLL
+//! compiles its own gpu_verify.zig. The two foundries read their repetitions by the seam's input rule
+//! (`helpers::whole_usize`) BEFORE they call `stz_gpu_verify`, which itself cuts a fraction as @intFromFloat does.
 //!
 //! Differences from the Zig, each in part G's report:
 //! * the checker's error text is kept whole (the Zig prints it into 256 bytes and leaves it EMPTY when longer);
@@ -22,15 +27,16 @@
 //! * the state lives in one Mutex (the Zig's file-level vars), taken briefly and never across a call into the
 //!   lifecycle layer, so the device-close hook may run at any of those calls.
 
-use crate::gpu;
-use crate::gpu_host::MARGIN;
-use crate::wgsl::{self, COPY_N, COPY_WGSL, PEAK_CHAINS, PEAK_ROUNDS, PEAK_THREADS, PEAK_UNROLL, fma_source, peak_flops};
-use crate::wgsl_interp;
+use crate::helpers::Owned;
 use std::ptr::null;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
+use stz_gpucore::gpu;
 use stz_gpucore::num::{cut_u64, cut_usize, f32_of, f64_of_i64, f64_of_u64, f64_of_usize};
 use stz_gpucore::wgpu::*;
+use stz_wgsl::host::MARGIN;
+use stz_wgsl::wgsl::{self, COPY_N, COPY_WGSL, PEAK_CHAINS, PEAK_ROUNDS, PEAK_THREADS, PEAK_UNROLL, fma_source, peak_flops};
+use stz_wgsl::wgsl_interp;
 
 type Res<T> = Result<T, String>;
 
@@ -192,10 +198,12 @@ pub fn stz_gpu_verify_error() -> Vec<u8> {
 
 /// Result slot idx; 0 outside 0 to 31.
 pub fn stz_gpu_verify_result(idx: i32) -> f64 {
-    match usize::try_from(idx) {
-        Ok(i) if i < RESULT_SLOTS => st().result[i],
-        _ => 0.0,
-    }
+    usize::try_from(idx).map_or(0.0, result)
+}
+
+/// Result slot `slot`, named by one of the R_ constants; 0 outside the table.
+pub fn result(slot: usize) -> f64 {
+    st().result.get(slot).copied().unwrap_or(0.0)
 }
 
 /// GK3: pin the compute peak (GFLOP/s) for this process; 0 (or less) clears the pin. Survives a device close.
@@ -253,17 +261,7 @@ fn ms_since(t: Instant) -> f64 {
     f64_of_u64(ns_since(t)) / 1e6
 }
 
-/// A buffer of the lifecycle layer, freed when it goes out of scope (the Zig's `defer ... buffer_free`).
-struct Owned(i64);
-
-impl Drop for Owned {
-    fn drop(&mut self) {
-        if self.0 != 0 {
-            let _ = gpu::stz_gpu_buffer_free(self.0);
-        }
-    }
-}
-
+/// A buffer of `nbytes` that frees itself (helpers::Owned); Err where the layer refuses the size as a number.
 fn new_buffer(nbytes: f64) -> Res<Owned> {
     Ok(Owned(gpu::stz_gpu_buffer_new(nbytes)?))
 }
@@ -1518,6 +1516,56 @@ mod tests {
         assert_eq!(judge_with(4e6, flops, edge * 0.999, bps, sub, peak), V_IMPOSSIBLE);
         assert_eq!(judge_with(4e6, 0.0, 0.04, bps, sub, peak), V_VERIFIED);
         assert_eq!(min_compute_ms(flops, 0.0), 0.0);
+    }
+
+    /// FNV-1a, 64 bits: the kernels' texts are checked against the Zig's by length and this hash.
+    fn fnv(s: &str) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for &b in s.as_bytes() {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    }
+
+    /// The figures are the Zig's: its own lines, compiled and hashed by Zig 0.15.2 (std.hash.Fnv1a_64).
+    #[test]
+    fn the_kernels_are_the_zigs_byte_for_byte() {
+        assert_eq!((SUBMIT_WGSL.len(), fnv(SUBMIT_WGSL)), (242, 0x0d2d_a49d_f827_ebaf), "SUBMIT_WGSL");
+        assert_eq!((COPY_WGSL.len(), fnv(COPY_WGSL)), (390, 0x38c9_295a_de26_bb5f), "COPY_WGSL");
+        assert_eq!((peak_wgsl().len(), fnv(peak_wgsl())), (8459, 0x387f_4770_785e_05a5), "PEAK_WGSL");
+    }
+
+    #[test]
+    fn the_floors_are_pure_arithmetic() {
+        // no bandwidth, no peak: the submit floor alone, halved
+        assert_eq!(min_possible_ms(1e9, 0.0, 0.0, 0.4, 0.0), 0.2);
+        // 8 GB/s x 8: one GB moves no faster than 1/64 s
+        assert_eq!(min_possible_ms(1e9, 0.0, 8e9, 0.0, 0.0), 15.625);
+        // the compute floor needs both a peak and declared FLOPs
+        assert_eq!(min_compute_ms(1e12, 0.0), 0.0);
+        assert_eq!(min_compute_ms(0.0, 1e12), 0.0);
+        assert!((min_compute_ms(1.15e12, 1e12) - 1000.0).abs() < 1e-9);
+        assert_eq!(peak_flops(), 34_359_738_368.0);
+        assert_eq!(peak_params()[..8], [64, 0, 0, 0, 0, 0, 16, 0]);
+    }
+
+    #[test]
+    fn the_compare_names_the_first_element_out_of_band() {
+        let c = compare(&[1.0, 2.0, 3.0], &[1.0, 2.5, f32::NAN], 0.1);
+        assert_eq!(c.first_bad, 1);
+        assert_eq!(c.maxabs, f64::INFINITY);
+        let c = compare(&[1.0, 2.0], &[1.0, 2.0], 0.0);
+        assert_eq!((c.first_bad, c.maxabs), (-1, 0.0));
+    }
+
+    #[test]
+    fn without_a_device_nothing_is_measured() {
+        // no Init has run in this process: Wake dispatches nothing and the result slots answer 0 outside the table
+        assert_eq!(stz_gpu_wake(400.0), Ok(0));
+        assert_eq!(stz_gpu_verify_result(-1), 0.0);
+        assert_eq!(stz_gpu_verify_result(32), 0.0);
+        assert_eq!(result(RESULT_SLOTS), 0.0);
     }
 
     #[test]

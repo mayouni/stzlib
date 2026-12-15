@@ -1,4 +1,6 @@
 //! The host contract's numbers: engine/src/gpu_host.zig at stzlib 9f08c4dec (GL0), part B of GPU-SPLIT-01.
+//! In stz_wgsl (the pure crate) since GPUOPS-SHARED-01, so the three places that read the contract read ONE source:
+//! stz_gpu (which re-exports this module as `gpu_host`), the shared checker stz_gpuops, and the browser build.
 //!
 //! A kernel written in the spec language is run by a HOST (the checker, the library's face, the browser page, a later
 //! language's runtime); the handful of numbers every host used to derive for itself -- the NaN margin, the workgroup
@@ -10,7 +12,7 @@
 //! a product that overflows a size, a hidden shape longer than its input -- this answers Err with the reason, which
 //! the native refuses with.
 
-use stz_gpucore::num::{cut_usize, f64_of_usize};
+use stz_gpunum::{cut_usize, f64_of_usize};
 
 /// Bumped when a number or a rule below changes.
 pub const VERSION: u32 = 1;
@@ -29,21 +31,49 @@ fn overflow(what: &str) -> String {
     format!("{what} passes the largest size of this machine (the Zig stops the host there)")
 }
 
-/// Workgroups to run n elements: one thread each, GROUP to a group.
-pub fn groups(n: usize) -> Result<usize, String> {
-    n.checked_add(GROUP - 1).map(|x| x / GROUP).ok_or_else(|| overflow("n + 255"))
+// Each rule below is written once, over the sum or product it starts from. A host that can refuse (the native
+// library, through the seam) asks the plain name, which answers Err where that sum or product passes a size; a host
+// that cannot (the browser build's C exports, which answer a number and nothing else) asks the `_sat` name, which
+// holds the sum or product at the largest size.
+
+fn groups_of(n_plus: usize) -> usize {
+    n_plus / GROUP
 }
 
-/// The hidden shape's element count for a visible n: five sevenths, at least one, and ODD when above one.
-pub fn hidden_count(n: usize) -> Result<usize, String> {
-    let mut b = n.checked_mul(5).ok_or_else(|| overflow("n * 5"))? / 7;
+fn hidden_count_of(n5: usize) -> usize {
+    let mut b = n5 / 7;
     if b < 1 {
         b = 1;
     }
     if b > 1 && b % 2 == 0 {
         b -= 1;
     }
-    Ok(b)
+    b
+}
+
+fn hidden_len_of(product: usize, n: usize) -> usize {
+    let h = product / n;
+    if h < 1 { 1 } else { h }
+}
+
+/// Workgroups to run n elements: one thread each, GROUP to a group.
+pub fn groups(n: usize) -> Result<usize, String> {
+    n.checked_add(GROUP - 1).map(groups_of).ok_or_else(|| overflow("n + 255"))
+}
+
+/// `groups` for a host that cannot refuse.
+pub fn groups_sat(n: usize) -> usize {
+    groups_of(n.saturating_add(GROUP - 1))
+}
+
+/// The hidden shape's element count for a visible n: five sevenths, at least one, and ODD when above one.
+pub fn hidden_count(n: usize) -> Result<usize, String> {
+    n.checked_mul(5).map(hidden_count_of).ok_or_else(|| overflow("n * 5"))
+}
+
+/// `hidden_count` for a host that cannot refuse.
+pub fn hidden_count_sat(n: usize) -> usize {
+    hidden_count_of(n.saturating_mul(5))
 }
 
 /// How many elements of an input of `len` the hidden shape (nb of n) keeps.
@@ -51,8 +81,15 @@ pub fn hidden_len(len: usize, n: usize, nb: usize) -> Result<usize, String> {
     if n == 0 {
         return Ok(1);
     }
-    let h = len.checked_mul(nb).ok_or_else(|| overflow("len * nb"))? / n;
-    Ok(if h < 1 { 1 } else { h })
+    len.checked_mul(nb).map(|p| hidden_len_of(p, n)).ok_or_else(|| overflow("len * nb"))
+}
+
+/// `hidden_len` for a host that cannot refuse.
+pub fn hidden_len_sat(len: usize, n: usize, nb: usize) -> usize {
+    if n == 0 {
+        return 1;
+    }
+    hidden_len_of(len.saturating_mul(nb), n)
 }
 
 /// The hidden shape's input: the TAIL of the visible one, REVERSED, element by element (an element of a vecN input is
@@ -146,6 +183,18 @@ mod tests {
         assert_eq!(hidden_len(4000, 4000, 2857), Ok(2857));
         assert_eq!(hidden_len(8000, 4000, 2857), Ok(5714));
         assert!(groups(usize::MAX).is_err());
+    }
+
+    #[test]
+    fn a_host_that_cannot_refuse_gets_the_same_numbers_held_at_the_largest_size() {
+        for n in [0usize, 1, 2, 7, 14, 100, 256, 257, 4000] {
+            assert_eq!(Ok(groups_sat(n)), groups(n));
+            assert_eq!(Ok(hidden_count_sat(n)), hidden_count(n));
+            assert_eq!(Ok(hidden_len_sat(2 * n, n, 5)), hidden_len(2 * n, n, 5));
+        }
+        assert_eq!(groups_sat(usize::MAX), usize::MAX / GROUP);
+        assert_eq!(hidden_count_sat(usize::MAX) % 2, 1);
+        assert_eq!(hidden_len_sat(usize::MAX, 4, 2), usize::MAX / 4);
     }
 
     #[test]

@@ -12,9 +12,6 @@
 //! where @intFromFloat stops the host (NaN, an infinity, past the type), at the same point of the function as the
 //! Zig's (before the device is asked when the Zig cuts first, after when it asks first).
 
-use crate::gpu;
-use stz_gpucore::num::f64_of_usize;
-
 /// The ops family's workgroup size.
 pub(crate) const WG: usize = 256;
 
@@ -23,21 +20,9 @@ pub(crate) fn ceil_div(a: usize, b: usize) -> usize {
     a.div_ceil(b)
 }
 
-/// The kernel of this WGSL; 0 when it does not compile (or there is no device).
-pub(crate) fn compile(text: &str) -> i64 {
-    gpu::stz_gpu_kernel_compile(text.as_bytes())
-}
-
-/// A buffer of `nbytes`; 0 when none could be made (no device, too large, or a size past what the layer takes).
-pub(crate) fn new_buffer(nbytes: usize) -> i64 {
-    gpu::stz_gpu_buffer_new(f64_of_usize(nbytes)).unwrap_or(0)
-}
-
-pub(crate) fn free_buffer(id: i64) {
-    if id != 0 {
-        let _ = gpu::stz_gpu_buffer_free(id);
-    }
-}
+// compile, new_buffer, free_buffer, dispatch_p, check_bytes and no_device are stz_gpuops's helpers: one copy for this
+// part, the op library and the checker (GPUOPS-SHARED-01)
+pub(crate) use stz_gpuops::helpers::{check_bytes, compile, dispatch_p, free_buffer, new_buffer, no_device};
 
 /// The 16 bytes of one of the Zig's `extern struct`s of four 32-bit fields, little-endian.
 pub(crate) fn params(w: [u32; 4]) -> [u8; 16] {
@@ -53,37 +38,9 @@ pub(crate) fn u32_of(n: usize) -> u32 {
     u32::try_from(n).expect("a count checked below 2^32")
 }
 
-/// The ops family's dispatch: the params at @binding(1), the buffers from @binding(2), `wx` workgroups along x.
-/// The layer refuses only a workgroup count it cannot hold, which no count of this part is: answered BAD_ARG.
-pub(crate) fn dispatch_p(kernel: i64, p: &[u8; 16], bufs: &[i64], wx: usize) -> i32 {
-    gpu::stz_gpu_dispatch_params(kernel, p, bufs, f64_of_usize(wx), 1.0).unwrap_or(gpu::BAD_ARG)
-}
-
-/// STALE for an id that is not live, BAD_ARG for a buffer smaller than `nbytes` (or a size past usize, which no
-/// buffer reaches), else OK.
-pub(crate) fn check_bytes(id: i64, nbytes: Option<usize>) -> i32 {
-    let sz = gpu::stz_gpu_buffer_size(id);
-    if sz < 0.0 {
-        return gpu::STALE;
-    }
-    match nbytes {
-        Some(nb) if f64_of_usize(nb) <= sz => gpu::OK,
-        _ => gpu::BAD_ARG,
-    }
-}
-
 /// check_bytes for n f32s.
 pub(crate) fn check_buf(id: i64, n: usize) -> i32 {
     check_bytes(id, n.checked_mul(4))
-}
-
-/// The ops' refusal for want of a device, counted where it is refused: FALLBACK when there is no device.
-pub(crate) fn no_device() -> bool {
-    if gpu::stz_gpu_is_available() == 0 {
-        gpu::count_fallback();
-        return true;
-    }
-    false
 }
 
 /// Buffers made for one call, freed when it ends (the Zig's `defer`): after the batch has been submitted, which holds

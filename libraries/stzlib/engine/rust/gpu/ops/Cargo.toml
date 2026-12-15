@@ -1,0 +1,16 @@
+[package]
+name = "stz_gpuops"
+version = "0.1.0"
+description = "The GPU result checker (gpu_verify.zig), the GPU op library (gpu_ops.zig) and the device helpers both use -- one Rust source for stz_gpu, stz_stats and stz_neural, each of which compiles these files into its own DLL in the Zig engine (GPUOPS-SHARED-01)"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+stz_seam = { path = "../../seam" }
+stz_gpucore = { path = "../core" }
+stz_wgsl = { path = "../wgsl" }
