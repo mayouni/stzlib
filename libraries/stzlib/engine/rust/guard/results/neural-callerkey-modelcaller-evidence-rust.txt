@@ -1,0 +1,23 @@
+# results header (stzlib-rust desk, 2026-12-15): evidence for RUST-NEURAL-CALLERKEY-01. stzlib's own guard base/test/neural/model_caller_narrated.haro (at stzlib 1247ea0c8, unchanged), through the whole library, on the Rust stz_neural.dll, SHA-256 4e7bdd073bf100b7e04822f48099f295ffcd747db99fe4d2ec0481d0bf397c0d, in an engine folder holding the shared engine's other libraries; the real GPU lease held, a fresh TEMP, jobcap cap 6000 MB, peak committed 2144 MB, 67 s.
+
+SCENARIO: 1. the engine keys its cache by caller
+  THEN  StzModelCacheKeyedByCaller  [PASS]
+
+SCENARIO: 2. two callers
+  THEN  a caller keeps the system turn it read  [PASS]
+  THEN  another caller keeps nothing of it, though it reads the same system turn  [PASS]
+  THEN  ...nor does the first keep the second's  [PASS]
+  THEN  unnamed, the program keeps its own system turn, as before  [PASS]
+
+SCENARIO: 3. two conversations interleaved
+  A, asked its name after B spoke: My name is Ada.
+  THEN  A's next turn found the cache taken, and read its own transcript again  [PASS]
+  THEN  ...and answered  [PASS]
+  THEN  ...without B's words in its context  [PASS]
+  B, asked its name after A spoke: My name is Bob.
+  THEN  B, the same  [PASS]
+  THEN  a conversation whose turns follow one another goes on in the cache, as before  [PASS]
+
+================================================
+TOTAL: 10 assertions, 10 pass, 0 fail
+================================================

@@ -16,6 +16,8 @@ pub const PX_OTHER_SHAPE: i32 = 4;
 pub const PX_SIZE: i32 = 5;
 pub const PX_VALUES: i32 = 6;
 pub const PX_NOTHING: i32 = 7;
+/// the GPU hook computed rows of it: a file would carry another arithmetic's numbers
+pub const PX_GPU_ROWS: i32 = 8;
 
 pub const MAGIC: &[u8; 8] = b"STZKV001";
 /// The header's length: the magic, the 64 hex characters, the four u32.

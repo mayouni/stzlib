@@ -1,5 +1,5 @@
 # stz_neural -- the names the library registers with Haro, the Rust function that answers each, and their types, in
-# the order of ring_bridge_neural.zig's Reg table at stzlib 9f08c4dec: all 202 (NEURAL-SPLIT-01).
+# the order of ring_bridge_neural.zig's Reg table at stzlib 9f08c4dec: all 202 (NEURAL-SPLIT-01), and the two that table gained at stzlib 5811a4434: 204.
 #
 # Parts A0 (the ledger, the shut list, model digests), A1 (the ggml smoke tests and version, the GGUF export and
 # inspection: part_a1.rs, over stz_ggml) and B (schema -> GBNF, the GBNF machine) are ported and typed here; every name of a part not ported yet is a native written by hand in that part's module (part_<x>.rs) that
@@ -176,6 +176,8 @@ stzengineneuralgeneratespec              part_e::generate_spec(bytes, i32, i32) 
 stzengineneuralgeneratelookup            part_e::generate_lookup(bytes, i32, i32, i32) -> bytes
 stzengineneuralspecstatus                part_e::spec_status() -> i32
 stzengineneuralgensetprefixreuse         part_e::gen_set_prefix_reuse(i32) -> i32
+stzengineneuralgensetcaller              part_e::gen_set_caller(bytes) -> i32
+stzengineneuralgencachegpurows           part_e::gen_cache_gpu_rows() -> i32
 stzengineneuralgenreusedtokens           part_e::gen_reused_tokens() -> i32
 stzengineneuralgenlogitshash             part_e::gen_logits_hash() -> f64
 stzengineneuralgenprefixsave             part_e::gen_prefix_save(bytes, i32) -> i32

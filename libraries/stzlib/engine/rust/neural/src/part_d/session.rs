@@ -31,6 +31,8 @@ pub const GEN_OK: i32 = 0;
 pub const GEN_NO_GENERATOR: i32 = 1;
 pub const GEN_PROMPT_TOO_LONG: i32 = 2;
 pub const GEN_FORWARD_FAILED: i32 = 3;
+/// a follow-up turn on rows another caller wrote (RADAR-INFERENCECHANNEL-01 (b))
+pub const GEN_OTHER_CALLER: i32 = 4;
 
 /// A count answered as a c_int: at most 2,000,000,000 (the Zig's @min before its @intCast).
 fn capped(n: usize) -> i32 {
@@ -199,6 +201,11 @@ pub fn gen_start_x(g: &mut Gen, text: &[u8], max_new: i32, temp: f64, top_p: f64
     let mut ids: Vec<i32> = Vec::new();
     bpe::encode(&g.st, text, &mut ids);
     if ids.is_empty() {
+        return 0;
+    }
+    // a follow-up turn continues the rows the cache holds: only the caller who wrote them may
+    if reset == 0 && g.st.n_past > 0 && g.st.kv_caller != decoder::caller() {
+        g.last_error = GEN_OTHER_CALLER;
         return 0;
     }
     let mut from = 0usize;

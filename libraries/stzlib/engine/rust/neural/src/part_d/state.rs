@@ -41,6 +41,10 @@ pub struct GenState {
     pub(crate) n_past: usize,
     /// the token ids the cache holds, in order (-1: a picture's row); see decoder::prefix_keep
     pub(crate) kv_ids: Vec<i32>,
+    /// the caller whose reads wrote the rows the cache holds; it travels with the cache (RADAR-INFERENCECHANNEL-01)
+    pub(crate) kv_caller: u64,
+    /// a row the cache holds was computed by the GPU hook (or its scalar fallback)
+    pub(crate) kv_gpu: bool,
     // the LFM3 conv cache (part E's)
     pub(crate) cvctx: Option<Pool>,
     pub(crate) cv: Vec<usize>,
@@ -86,6 +90,8 @@ impl GenState {
             kv_shape: [0, 0],
             n_past: 0,
             kv_ids: Vec::new(),
+            kv_caller: 0,
+            kv_gpu: false,
             cvctx: None,
             cv: Vec::new(),
             cv_cap: 0,

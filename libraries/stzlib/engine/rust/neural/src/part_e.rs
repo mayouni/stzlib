@@ -332,6 +332,18 @@ pub fn gen_set_prefix_reuse(on: i32) -> i32 {
     1
 }
 
+/// stzengineneuralgensetcaller(text) -> 1: the caller of the reads that follow; the cache keeps nothing of another's
+/// rows and refuses a follow-up turn on them. An empty name is the process's own caller.
+pub fn gen_set_caller(name: &[u8]) -> i32 {
+    crate::part_d::decoder::set_caller(name);
+    1
+}
+
+/// stzengineneuralgencachegpurows() -> 1 when the GPU hook computed rows the cache holds (none of them is kept or saved)
+pub fn gen_cache_gpu_rows() -> i32 {
+    i32::from(d_lock().st.kv_gpu)
+}
+
 /// stzengineneuralgenreusedtokens() -> the tokens of the last fresh prompt the cache already held
 pub fn gen_reused_tokens() -> i32 {
     i32::try_from(d_lock().reused).expect("the tokens reused fit a c_int (the Zig's @intCast)")

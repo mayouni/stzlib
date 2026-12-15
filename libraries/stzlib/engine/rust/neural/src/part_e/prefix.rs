@@ -11,7 +11,7 @@
 //! file (as the Zig's on Windows); a file is read with its memory allocated fallibly.
 
 use super::arch;
-use super::prefix_file::{self, PX_NOTHING, PX_OK, PX_OTHER_SHAPE, PX_UNREADABLE};
+use super::prefix_file::{self, PX_GPU_ROWS, PX_NOTHING, PX_OK, PX_OTHER_SHAPE, PX_UNREADABLE};
 use super::slots::path_of;
 use super::state::EState;
 use crate::part_c;
@@ -49,6 +49,10 @@ pub fn save(e: &mut EState, g: &mut Gen, path: &[u8], n_c: i32) -> i32 {
     }
     if !st.cv.is_empty() {
         return 0; // a convolution's state is not in the file format (LFM3): in-memory reuse only
+    }
+    if st.kv_gpu {
+        e.prefix_status = PX_GPU_ROWS;
+        return 0;
     }
     let n = match usize::try_from(n_c) {
         Ok(k) if k > 0 => k.min(st.n_past),
