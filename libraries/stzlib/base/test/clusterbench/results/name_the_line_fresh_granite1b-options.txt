@@ -1,0 +1,44 @@
+AICHA-ATELIER-SLM-01: granite1b-options as options, granite-4.0-1b-Q8_0.gguf, loaded in 1770 ms
+id	right	named	verdict	ms	line
+m01	B	B	right	152	one-pass B 996/1000 2349 ms	At what hour can I start shopping at the market?
+m02	C	C	right	147	one-pass C 996/1000 1613 ms	Which day is the market shut?
+m03	D	D	right	146	one-pass D 548/1000 1491 ms	What can I find inside the market?
+m04	A	D	wrong-fact	154	one-pass D 906/1000 1610 ms	Which village does the market belong to?
+m05	E	E	right	141	one-pass E 552/1000 1552 ms	Is there a toilet at the market?
+m06	E	E	right	152	one-pass E 529/1000 1526 ms	How many people visit the market?
+m07	C	C	right	155	one-pass C 583/1000 1724 ms	Does the market trade on Fridays?
+m08	B	B	right	148	one-pass B 994/1000 1827 ms	What time does the market let people in?
+m09	C	C	right	157	one-pass C 975/1000 1300 ms	Whose shop is the bakery?
+m10	A	B	wrong-fact	167	one-pass B 692/1000 1393 ms	Is the bakery inside the market?
+m11	D	D	right	153	one-pass D 583/1000 1433 ms	Does the bakery make cakes?
+m12	B	B	right	154	one-pass B 997/1000 1295 ms	What stands beside the bakery?
+m13	B	B	right	172	one-pass B 995/1000 1548 ms	What does the spice stall offer for sale?
+m14	D	D	right	169	one-pass D 973/1000 1646 ms	Who is in charge of the spice stall?
+m15	A	B	wrong-fact	169	one-pass B 440/1000 1711 ms	Does the spice stall belong to the market?
+m16	E	C	wrong-fact	151	one-pass C 572/1000 1594 ms	When was the spice stall built?
+m17	C	C	right	144	one-pass C 992/1000 1656 ms	Which stall is the neighbour of the spice stall?
+m18	B	B	right	156	one-pass B 998/1000 1293 ms	What goods are at the cloth stall?
+m19	C	C	right	148	one-pass C 989/1000 1292 ms	Who keeps the cloth stall?
+m20	D	D	right	158	one-pass D 657/1000 1592 ms	Is the cloth stall open at night?
+m21	B	B	right	177	one-pass B 996/1000 1530 ms	What is the price of indigo cloth?
+m22	C	C	right	170	one-pass C 989/1000 1567 ms	Where can I buy indigo cloth?
+m23	A	A	right	180	one-pass A 805/1000 1494 ms	What kind of thing is indigo cloth?
+m24	D	D	right	169	one-pass D 899/1000 1693 ms	Is indigo cloth washable?
+m25	B	B	right	177	one-pass B 974/1000 1049 ms	Which stall has ginger?
+m26	C	C	right	155	one-pass C 870/1000 1090 ms	How much ginger should I put in tea?
+m27	A	B	wrong-none	147	one-pass B 984/1000 747 ms	What does amina look after?
+m28	B	B	right	142	one-pass B 937/1000 675 ms	How old is amina?
+m29	A	B	wrong-none	149	one-pass B 856/1000 740 ms	Which stall is fatouma's?
+m30	B	B	right	137	one-pass B 996/1000 666 ms	Is fatouma married?
+
+lines 30: right 24, wrong fact 4, wrongly none 2, unreadable 0
+time a line: first 152 ms, median 154 ms; model loaded in 1770 ms
+(the lines above count the WRITTEN letter; its time has the prompt in the cache)
+one-pass reading: time a line, median 1526 ms
+one-pass best = written letter on 30 of 30 lines
+one-pass, below 0/10 names none: right 24, wrong fact 4, wrongly none 2, unreadable 0
+one-pass, below 5/10 names none: right 24, wrong fact 3, wrongly none 3, unreadable 0
+one-pass, below 6/10 names none: right 23, wrong fact 2, wrongly none 5, unreadable 0
+one-pass, below 7/10 names none: right 23, wrong fact 1, wrongly none 6, unreadable 0
+one-pass, below 8/10 names none: right 23, wrong fact 1, wrongly none 6, unreadable 0
+one-pass, below 9/10 names none: right 22, wrong fact 1, wrongly none 7, unreadable 0
