@@ -489,7 +489,7 @@ var g_reused: usize = 0;
 var g_caller: u64 = 0; // the caller now (neural_gen_set_caller); 0 until one is named
 var g_kv_caller: u64 = 0; // the caller whose reads wrote the rows the cache holds
 var g_kv_gpu: bool = false; // a row the cache holds was computed by the GPU hook (or its scalar fallback)
-var g_kv_touched: u64 = 0; // the hook's count when the record was last brought up to date
+var g_fwd_touched: u64 = 0; // the hook's count when the forward now running began (forwardDecodeX): what it adds is this forward's
 var g_rows_out: usize = 1; // rows of logits a forward computes: 1, or k+1 for speculative decoding's verification
 var g_row_best: std.ArrayList(i32) = .{}; // the best token of each of those rows (filled only when there are several)
 
@@ -518,7 +518,6 @@ fn resetKv() void {
     g_n_past = 0;
     g_kv_ids.clearRetainingCapacity();
     g_kv_gpu = false;
-    g_kv_touched = ngpu.touchedTotal();
     g_kv_caller = g_caller;
     resetConv();
 }
@@ -873,6 +872,7 @@ fn forwardDecode(ids: []const i32) bool {
 
 // forwardDecode with the input rows given (n_embd floats per id) instead of looked up: the embedding entry
 fn forwardDecodeX(ids: []const i32, embd: ?[]const f32) bool {
+    g_fwd_touched = ngpu.touchedTotal(); // RADAR-INFERENCECHANNEL-01 (c): see kvIdsSet
     if (isGemma4()) return if (embd == null) forwardGemma4(ids) else false; // GEMMA4-01: its own graph, text rows only
     if (isLfm3()) return if (embd == null) forwardLfm3(ids) else false; // LFM3: its own graph, text rows only
     const m = mctx() orelse return false;
@@ -1884,6 +1884,10 @@ const GenSlot = struct {
     kv_shape: [2]usize = .{ 0, 0 },
     n_past: usize = 0,
     kv_ids: std.ArrayList(i32) = .{},
+    // the record of whose rows the cache holds and how they were computed travels with the cache (RADAR-INFERENCECHANNEL-01);
+    // the caller now (g_caller) is the process's, not a model's, and stays
+    kv_caller: u64 = 0,
+    kv_gpu: bool = false,
     cvctx: ?*c.ggml_context = null,
     cv: std.ArrayList(*c.ggml_tensor) = .{},
     cv_cap: usize = 0,
@@ -1914,6 +1918,8 @@ fn swapGen(s: *GenSlot) void {
     std.mem.swap([2]usize, &g_kv_shape, &s.kv_shape);
     std.mem.swap(usize, &g_n_past, &s.n_past);
     std.mem.swap(std.ArrayList(i32), &g_kv_ids, &s.kv_ids);
+    std.mem.swap(u64, &g_kv_caller, &s.kv_caller);
+    std.mem.swap(bool, &g_kv_gpu, &s.kv_gpu);
     std.mem.swap(?*c.ggml_context, &g_cvctx, &s.cvctx);
     std.mem.swap(std.ArrayList(*c.ggml_tensor), &g_cv, &s.cv);
     std.mem.swap(usize, &g_cv_cap, &s.cv_cap);
@@ -2369,12 +2375,9 @@ test "prompt lookup drafts what followed the latest earlier occurrence of the te
 // vocabulary.
 
 fn kvIdsSet(n_past: usize, ids: []const i32, rows: bool) void {
-    // the rows this forward wrote: whose, and whether the GPU hook computed any of them
-    const touched = ngpu.touchedTotal();
-    if (touched != g_kv_touched) {
-        g_kv_gpu = true;
-        g_kv_touched = touched;
-    }
+    // the rows this forward wrote: whose, and whether the GPU hook computed any of them (its count moved since the
+    // forward began: products it computed for other work between forwards are not counted)
+    if (ngpu.touchedTotal() != g_fwd_touched) g_kv_gpu = true;
     g_kv_caller = g_caller;
     if (g_kv_ids.items.len > n_past) g_kv_ids.shrinkRetainingCapacity(n_past);
     if (g_kv_ids.items.len != n_past) { // a gap: the record cannot say what the cache holds any more
@@ -2387,23 +2390,43 @@ fn kvIdsSet(n_past: usize, ids: []const i32, rows: bool) void {
     };
 }
 
-// whether the GPU hook could claim a product of one forward of this model: a chunk of rows times its widest weight
-fn hookReaches() bool {
+// Whether the GPU hook could claim a product of a full read of a prompt of n_prompt tokens. Counted exactly, since the
+// library names the runtime at every load (engine/stz_neural.haro) and the hook is then armed in every program: a weight
+// of a type the hook never takes does not count; the embedding tables are read by row, not multiplied; the output
+// weight ("output.weight", or the token table when the two are tied) multiplies only the rows of logits a forward
+// computes; every other weight multiplies at most one chunk of the prompt's rows. A shorter read (what follows a kept
+// prefix) multiplies fewer rows, so when a full read cannot be claimed, neither can it.
+fn hookReaches(n_prompt: usize) bool {
     const m = mctx() orelse return false;
+    const rows: f64 = @floatFromInt(@min(n_prompt, prefill_chunk));
+    const rows_out: f64 = @floatFromInt(@max(g_rows_out, 1));
     var widest: f64 = 0;
+    var out_kn: f64 = 0;
+    var embd_kn: f64 = 0;
+    var has_output = false;
     var t = c.ggml_get_first_tensor(m);
     while (t != null) : (t = c.ggml_get_next_tensor(m, t)) {
+        if (!ngpu.typeClaimable(@intCast(t.*.type))) continue;
+        const name = std.mem.span(c.ggml_get_name(t));
         const kn = @as(f64, @floatFromInt(t.*.ne[0])) * @as(f64, @floatFromInt(t.*.ne[1]));
-        if (kn > widest) widest = kn;
+        if (std.mem.eql(u8, name, "output.weight")) {
+            has_output = true;
+            out_kn = kn;
+        } else if (std.mem.eql(u8, name, "token_embd.weight")) {
+            embd_kn = kn;
+        } else if (std.mem.indexOf(u8, name, "token_embd") == null and kn > widest) {
+            widest = kn;
+        }
     }
-    return ngpu.couldClaim(@as(f64, @floatFromInt(prefill_chunk)) * widest);
+    const out = if (has_output) out_kn else embd_kn;
+    return ngpu.couldClaim(rows * widest) or ngpu.couldClaim(rows_out * out);
 }
 
 // how much of `prompt` the cache already holds, leaving at least its last token to read: nothing of another caller's
 // rows, of rows the GPU hook computed, or while the hook could compute this read (RADAR-INFERENCECHANNEL-01)
 fn prefixKeep(prompt: []const i32) usize {
     if (!g_prefix_reuse or prompt.len < 2 or g_kv_ids.items.len < g_n_past) return 0;
-    if (g_kv_caller != g_caller or g_kv_gpu or hookReaches()) return 0;
+    if (g_kv_caller != g_caller or g_kv_gpu or hookReaches(prompt.len)) return 0;
     const held = g_kv_ids.items[0..g_n_past];
     var n: usize = 0;
     while (n < held.len and n < prompt.len - 1 and held[n] >= 0 and held[n] == prompt[n]) n += 1;

@@ -336,6 +336,11 @@ pub fn touchedTotal() u64 {
     return g_touched;
 }
 
+/// Whether the hook takes products of a weight of this ggml type at all (shapeEligible's types).
+pub fn typeClaimable(ty: c_int) bool {
+    return ty == c.GGML_TYPE_F32 or ty == c.GGML_TYPE_F16 or ty == c.GGML_TYPE_Q8_0;
+}
+
 /// Whether the hook could claim a product of `work` multiply-adds now: a runtime is named, the device has not failed,
 /// and the threshold is within reach (RADAR-INFERENCECHANNEL-01 (c)).
 pub fn couldClaim(work: f64) bool {
