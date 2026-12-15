@@ -240,17 +240,17 @@ ok
     # already has (TR0, base/testoor/SOFTANZA_TESTOOR_PLAN.md): a test file
     # read as a TOUR, never edited. Loads after meta/ because TR3 joins the
     # court (stzCodeRules, stzCodeGraph) and reads nothing above it.
-    load "testoor/stzTour.ring"
-    load "testoor/stzTraveller.ring"
-    load "testoor/stzCore.ring"
-    load "testoor/stzNodes.ring"
-    load "testoor/stzProperty.ring"
-    load "testoor/stzManifest.ring"
-    load "testoor/stzRoute.ring"
-    load "testoor/stzClock.ring"
-    load "testoor/stzSubject.ring"
-    load "testoor/stzImpact.ring"
-    load "testoor/stzGolden.ring"
+    load "testoor/stzTour.haro"
+    load "testoor/stzTraveller.haro"
+    load "testoor/stzCore.haro"
+    load "testoor/stzNodes.haro"
+    load "testoor/stzProperty.haro"
+    load "testoor/stzManifest.haro"
+    load "testoor/stzRoute.haro"
+    load "testoor/stzClock.haro"
+    load "testoor/stzSubject.haro"
+    load "testoor/stzImpact.haro"
+    load "testoor/stzGolden.haro"
 
     load "string/stzWordStream.haro"
 

@@ -20,7 +20,7 @@
 #                      same tours walked on each must answer alike, and an option that answers otherwise is named
 #
 # The tours take their subject from the runner: the post-change code is written to the rehearsal path and installed as
-# `SubjectAs` beside the tour, as protocol 1.1 does (base/testoor/stzSubject.ring). A tour in .haro that prints protocol
+# `SubjectAs` beside the tour, as protocol 1.1 does (base/testoor/stzSubject.haro). A tour in .haro that prints protocol
 # lines is walked by a face this file registers. Read TESTOOR_PROTOCOL_3.md section 6.15.
 
 func StzRefineVerified(xRefinable, xTours, tSubjectPath)

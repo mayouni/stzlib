@@ -1,0 +1,911 @@
+# Testoor -- the reader. A test file is a TOUR read as DATA, and the reader
+# rewrites nothing: the framework fits the files, never the files the
+# framework. TR0 of SOFTANZA_TESTOOR_PLAN.md (COMPASS-TESTOOR-01).
+#
+# THE TEN WORDS, as far as TR0 reaches. Tour, Stop, Traveller, Route, Map,
+# Clock, Weather, Logbook, Souvenir, Court -- each one class or method, each
+# naming one thing a tester does. This file is three of them:
+#
+#   Tour     one test file, read as data. Tour(path) is the record,
+#            TourQ(path) chains over it.
+#   Stop     a place the traveller stops and looks -- a Scenario(), a scene
+#            banner, a sec() section, a Zin STEP. What is seen there are its
+#            CLAIMS (a Then(), a chk(), a `#--> value`). A stop has five
+#            states and no sixth -- kept, diverged, unreached, unjudged,
+#            unperceived -- and the READER assigns none of them: a read is
+#            not a run.
+#   Logbook  the read of many tours. JSON on a pipe, prose on a terminal,
+#            from one read; what was skipped is named.
+#
+# THE RECORD OF ONE TOUR (what Tour(path) answers):
+#   :file      the path as given
+#   :readable  1, or 0 with :why saying what stopped the read
+#   :dialect   narrated | chk | gate | promises | markers | zst:KIND | unknown
+#   :helpers   the assertion helpers the file DEFINES, found by what their
+#              body does (prints a verdict marker, or raises on a failure)
+#   :lines     line count
+#   :ending    finished-timed (pf()) | summary (Summary()) | own-total
+#              (prints TOTAL:) | plain
+#   :asserts   1 when the file carries at least one claim, else 0 -- a file
+#              with 0 "runs, asserts nothing", which is a state, not a fault
+#   :promises  how many `#-->` promises it carries, trailing or next-line
+#   :markers   how many printed [ok] / [PASS] / [FAIL] lines, any case --
+#              a planted lower-case [ok] counts, where _sweepall.sh did not
+#   :stops     [ [ :title, :line, :claims = [ [ :line, :kind, :claim, :want ] ] ] ]
+#              :kind is sees (a helper call), promise, or marker (a hand-
+#              printed verdict at top level)
+#   :routes    [ [ :item, :stop, :line ] ] -- a gate's discharges("GG6")
+#              naming the plan item a section walks (ruling 8: routes before
+#              roads)
+#
+# THE DIALECTS (ruling 4: faces of one grammar; read, never edited):
+#   narrated   Given/When/Then from base/test/_narrated.ring -- Scenario() is
+#              a stop, Then() a claim
+#   chk        a self-contained helper under any name (chk, Chk, Assert ...),
+#              recognised by its BODY; `? "-- Scene 1: ..."` banners are stops
+#   gate       sec() / chk() / chkeq(), with discharges("GG6") as routes
+#   promises   `? expr  #--> value`, on the same line or the next
+#   markers    no helper at all, but a printed [ok]/[PASS]/[FAIL] -- a hand
+#              verdict, counted
+#   zst:KIND   Zin's DEFINE NARRATED_TEST / UNIT_TEST / INTEGRATION_TEST /
+#              INTEGRATION_SUITE / SCENARIO_SUITE / LOAD_TEST / SIMULATION_TEST
+#   unknown    named in the logbook, and left exactly as it was
+#
+# Claims are gathered from EVERY form the file uses, whatever its dominant
+# dialect: a chk file that also makes promises has both counted.
+#
+# MEASURED, TR0 probe 2026-10-05: 13 files including the 18,800-line
+# graphics gate read in 0.20 s, standalone Ring. The reader walks each line
+# once with substr() on the LINE, never on the file -- the O(buffer) trap of
+# CLAUDE.md does not reach it.
+#
+# Locals are _underscored_: Ring assigns to an existing GLOBAL when a function
+# has no local of that name, and a test file loading this beside its own `n`
+# or `i` would have its loop counter reset by the reader.
+
+# Faces registered by someone else (a language that is not built in): see
+# TESTOOR_PROTOCOL.md section 5. Declared HERE, before the first func, because a
+# file's top-level code stops running at its first func.
+$vTestoorFacesExtra = []
+
+#--- Tour -------------------------------------------------------------------
+
+func Tour(ptPath)
+	return _TourRead(String(ptPath))
+end
+func TourQ(ptPath)
+	return new stzTour(ptPath)
+end
+func StzLogbookQ
+	return new stzLogbook()
+end
+#--- faces: everything that is language-specific, as data ------------------------
+#
+# A face is a profile (TESTOOR_PROTOCOL.md section 5): the extension it owns, how
+# to read it (:reader), how to launch a tour (:launch, with {program} {file}
+# {seed}), how its errors read (:endings, tried in order) and a line prefix the
+# endings must not read (:ignore). Built in: Ring, the language this library is
+# written in, and Zin's .zst, which is read and never run. Anything else is
+# registered by whoever owns the language, so the core never learns one.
+
+func TestoorFaceRing
+	return [ [:name, "ring"], [:ext, ".ring"], [:reader, "ring"], [:program, ""],
+	         [:launch, [ "{program}", "{file}", "--testoor-seed", "{seed}" ]],
+	         [:ignore, "eval "],
+	         [:endings, [ [ "STOPPED!", "finished-timed" ],
+	                      [ "Error (E", "not-started" ], [ "Error (C", "not-started" ],
+	                      [ "Error (S", "not-started" ], [ "Can't open file", "not-started" ],
+	                      [ "Error (R", "broke" ],
+	                      [ "DOES NOT MATCH", "finished" ] ]] ]
+end
+func TestoorFaceZst
+	return [ [:name, "zst"], [:ext, ".zst"], [:reader, "zst"], [:program, ""], [:launch, []],
+	         [:ignore, ""], [:endings, []] ]
+end
+func TestoorRegisterFace(pxProfile)
+	$vTestoorFacesExtra + pxProfile
+	return true
+end
+# forget every registered face (the built-in ones stay); for guards
+func TestoorUnregisterFaces
+	$vTestoorFacesExtra = []
+	return true
+end
+func TestoorFaces
+	vOut = [ TestoorFaceRing(), TestoorFaceZst() ]
+	nN = Len($vTestoorFacesExtra)
+	for i = 1 to nN
+		vOut + $vTestoorFacesExtra[i]
+	end
+	return vOut
+end
+# the profile that owns a path's extension, or [] -- an extension with no face is
+# NAMED by the reader, never guessed
+func TestoorFaceFor(ptPath)
+	tLp = Lower(String(ptPath))
+	xF = TestoorFaces()
+	nN = Len(xF)
+	for i = 1 to nN
+		tE = Lower(xF[i][:ext])
+		if Len(tLp) > Len(tE) and Right(tLp, Len(tE)) = tE  return xF[i]  end
+	end
+	return []
+end
+#--- the read ---------------------------------------------------------------
+
+func _TourRead(ptPath)
+	vRec = [ [:file, ptPath], [:readable, 1], [:why, ""], [:dialect, "unknown"],
+	           [:helpers, []], [:lines, 0], [:ending, "plain"], [:asserts, 0],
+	           [:promises, 0], [:markers, 0], [:stops, []], [:routes, []] ]
+	tSrc = ""
+	try
+		tSrc = Read(ptPath)
+	catch
+		vRec[:readable] = 0
+		vRec[:why] = "cannot read: " + cCatchError
+		return vRec
+	end
+	tSrc = SubStr(tSrc, Char(13), "")
+	vtL = Str2List(tSrc)
+	nL = Len(vtL)
+	vRec[:lines] = nL
+	xFace = TestoorFaceFor(ptPath)
+	if Len(xFace) = 0
+		vRec[:why] = "no face is registered for this extension; a face reads one language into tours (TESTOOR_PROTOCOL.md section 5)"
+		return vRec
+	end
+	if xFace[:reader] = "zst"
+		return _TourReadZst(vRec, vtL)
+	end
+	# a SELF-DESCRIBING tour (section 3): it prints its stops and claims as it runs,
+	# so there is nothing to read ahead of the run
+	if xFace[:reader] = "protocol"
+		vRec[:dialect] = "protocol"
+		vRec[:asserts] = 1
+		vRec[:stops] = [ [ [:title, "(the tour)"], [:line, 1], [:claims, []] ] ]
+		return vRec
+	end
+
+	# ---- pass 1: what the file DEFINES and CALLS decides its face ----
+	bSec = false  bChkEq = false  bChk = false  bScenario = false  bNarr = false
+	nProm = 0  bPf = false  bSummary = false  bTotal = false  nMark = 0
+	vHelpers = []
+	for i = 1 to nL
+		tT = Trim(vtL[i])
+		tLt = Lower(tT)
+		if SubStr(tLt, "func ") = 1 and _TourIsFuncBoundary(tLt)
+			tName = _TourFuncName(tLt)
+			if tName = "sec"    bSec = true    end
+			if tName = "chkeq"  bChkEq = true  end
+			if tName = "chk"    bChk = true   end
+			if _TourBodyIsHelper(vtL, i + 1)  vHelpers + tName  end
+		elseif SubStr(tLt, "load ") = 1 and SubStr(tLt, "_narrated.ring") > 0
+			bNarr = true
+		elseif SubStr(tLt, "scenario(") = 1
+			bScenario = true
+		elseif tLt = "pf()"
+			bPf = true
+		elseif tLt = "summary()"
+			bSummary = true
+		end
+		if SubStr(tLt, "?") = 1 and SubStr(tLt, "#-->") > 0  nProm++  end
+		if SubStr(tLt, "#-->") = 1  nProm++  end
+		if SubStr(tLt, "?") = 1 and SubStr(tLt, "total:") > 0  bTotal = true  end
+		if _TourIsVerdictLine(tLt)  nMark++  end
+	end
+	vRec[:promises] = nProm
+	vRec[:markers] = nMark
+	vRec[:helpers] = vHelpers
+	if bSec or bChkEq
+		vRec[:dialect] = "gate"
+	elseif bChk or Len(vHelpers) > 0
+		vRec[:dialect] = "chk"
+	elseif bScenario or bNarr
+		vRec[:dialect] = "narrated"
+	elseif nProm > 0
+		vRec[:dialect] = "promises"
+	elseif nMark > 0
+		vRec[:dialect] = "markers"
+	else
+		vRec[:dialect] = "unknown"
+	end
+	if bPf
+		vRec[:ending] = "finished-timed"
+	elseif bSummary
+		vRec[:ending] = "summary"
+	elseif bTotal
+		vRec[:ending] = "own-total"
+	end
+
+	# ---- pass 2: stops, and the claims made at each ----
+	#
+	# Claims are read at the top level AND inside the file's own functions --
+	# world_contract_narrated.ring makes every claim inside Part1_..Part5_,
+	# called from Main(). What is NOT read is the body of a HELPER (chk, sec,
+	# Assert ...): the "[OK]" it prints is the verdict's shape, not a claim of
+	# the file. A class body is not read either.
+	tDia = vRec[:dialect]
+	bBanners = (tDia = "chk" or tDia = "markers" or tDia = "promises")
+	vtMute = [ "sec", "chk", "chkeq", "discharges", "route", "class" ]
+	nH = Len(vHelpers)
+	for k = 1 to nH
+		vtMute + vHelpers[k]
+	end
+	vStops = []
+	vBy = []            # claims of stop k, kept beside until the end
+	vRoutes = []
+	nCur = 0
+	tIn = ""            # the function whose body this line is in
+	for i = 1 to nL
+		tT = Trim(vtL[i])
+		tLt = Lower(tT)
+		if _TourIsFuncBoundary(tLt)
+			if SubStr(tLt, "class ") = 1
+				tIn = "class"
+			else
+				tIn = _TourFuncName(tLt)
+			end
+			loop
+		end
+		if tIn != "" and ring_find(vtMute, tIn) > 0  loop  end
+		# a stop
+		bStop = false
+		if SubStr(tLt, "scenario(") = 1 or SubStr(tLt, "sec(") = 1
+			bStop = true
+		elseif bBanners and SubStr(tLt, "?") = 1 and _TourIsBanner(tLt)
+			bStop = true
+		end
+		if bStop
+			vStops + [ [:title, _TourFirstString(tT)], [:line, i], [:claims, []] ]
+			vBy + []
+			nCur = Len(vStops)
+			loop
+		end
+		# a route
+		if SubStr(tLt, "discharges(") = 1 or SubStr(tLt, "route(") = 1
+			tAt = ""
+			if nCur > 0  tAt = vStops[nCur][:title]  end
+			vRoutes + [ [:item, _TourFirstString(tT)], [:stop, tAt], [:line, i] ]
+			loop
+		end
+		# a claim, in any of the forms the file uses
+		vC = []
+		if SubStr(tLt, "then(") = 1 or SubStr(tLt, "chk(") = 1 or
+		   SubStr(tLt, "chkeq(") = 1 or _TourCallsHelper(tLt, vHelpers)
+			tClaim = _TourFirstString(tT)
+			if tClaim = "" and i < nL  tClaim = _TourFirstString(Trim(vtL[i + 1]))  end
+			vC = [ [:line, i], [:kind, "sees"], [:claim, tClaim], [:want, ""] ]
+		elseif SubStr(tLt, "shows(") = 1 or SubStr(tLt, "same(") = 1
+			# _expect.ring: a picture or a value compared exactly, raising on
+			# the first mismatch (TR2)
+			vC = [ [:line, i], [:kind, "picture"], [:claim, tT], [:want, ""] ]
+		elseif SubStr(tLt, "?") = 1 and SubStr(tLt, "#-->") > 0
+			nAt = SubStr(tT, "#-->")
+			tWant = Trim(SubStr(tT, nAt + 4, Len(tT) - nAt - 3))
+			# A TRAILING #--> FOLLOWED BY A STANDALONE ONE IS A LABEL, not a
+			# value (promises.py): "? @@(x)  #--> Leads to a list" then
+			# "#--> [ 1, 2, 3 ]" -- the second line is the promise
+			bLabel = false
+			if i < nL and SubStr(Trim(vtL[i + 1]), "#-->") = 1  bLabel = true  end
+			if tWant != "" and not bLabel
+				tWant += _TourContinuation(vtL, i)
+				vC = [ [:line, i], [:kind, _TourPromiseKind(tWant)],
+				         [:claim, Trim(SubStr(tT, 2, nAt - 2))], [:want, tWant] ]
+			end
+		elseif SubStr(tLt, "?") = 1
+			xJ = i + 1
+			while xJ <= nL and Trim(vtL[xJ]) = ""  xJ++  end
+			if xJ <= nL and SubStr(Trim(vtL[xJ]), "#-->") = 1
+				tW = Trim(vtL[xJ])
+				tWant = Trim(SubStr(tW, 5, Len(tW) - 4))
+				if tWant != ""
+					# the ? line's own trailing comment is part of the promise's
+					# words: "? o.Name()  # Should return China but returns C"
+					# followed by "#--> This induces ... in error:" is prose
+					# (locale/19, found comparing with promises.py)
+					tNote = ""
+					nHash = SubStr(tT, "#")
+					if nHash > 0  tNote = SubStr(tT, nHash, Len(tT) - nHash + 1)  end
+					tWant += _TourContinuation(vtL, xJ)
+					vC = [ [:line, i], [:kind, _TourPromiseKind(tWant + " " + tNote)],
+					         [:claim, Trim(SubStr(tT, 2, Len(tT) - 1))], [:want, tWant] ]
+				end
+			elseif _TourIsVerdictLine(tLt)
+				vC = [ [:line, i], [:kind, "marker"], [:claim, _TourMarkerText(_TourFirstString(tT))], [:want, ""] ]
+			end
+		end
+		# a standalone #--> whose ? sits two or more lines up, or that follows a
+		# label: the value line itself, when no claim took it yet
+		if Len(vC) = 0 and SubStr(tLt, "#-->") = 1 and i > 1
+			tWant = Trim(SubStr(tT, 5, Len(tT) - 4))
+			tPrev = Trim(vtL[i - 1])
+			if tWant != "" and SubStr(tPrev, "#-->") > 0 and SubStr(tPrev, "?") = 1
+				tWant += _TourContinuation(vtL, i)
+				vC = [ [:line, i], [:kind, _TourPromiseKind(tWant)],
+				         [:claim, Trim(SubStr(tPrev, 2, SubStr(tPrev, "#-->") - 2))], [:want, tWant] ]
+			end
+		end
+		if Len(vC) = 0  loop  end
+		if nCur = 0
+			vStops + [ [:title, "(the file)"], [:line, 1], [:claims, []] ]
+			vBy + []
+			nCur = 1
+		end
+		vBy[nCur] + vC
+	end
+	nS = Len(vStops)
+	nClaims = 0
+	for k = 1 to nS
+		vStops[k][:claims] = vBy[k]
+		nClaims += Len(vBy[k])
+	end
+	if nS = 0  vStops + [ [:title, "(the file)"], [:line, 1], [:claims, []] ]  end
+	vRec[:stops] = vStops
+	vRec[:routes] = vRoutes
+	if nClaims > 0  vRec[:asserts] = 1  end
+	return vRec
+end
+# Zin's .zst: a DEFINE opens a tour kind; STEP / TEST / SCENARIO are stops;
+# EXPECT* and ASSERT are claims. Only the kinds the Zst spec declares are a
+# dialect; anything else is unknown, named.
+func _TourReadZst(pxRec, pvtL)
+	xRec = pxRec
+	nL = Len(pvtL)
+	vtKinds = [ "NARRATED_TEST", "UNIT_TEST", "INTEGRATION_TEST",
+	              "INTEGRATION_SUITE", "SCENARIO_SUITE", "LOAD_TEST",
+	              "SIMULATION_TEST" ]
+	vStops = []
+	vBy = []
+	nCur = 0
+	tKind = ""
+	for i = 1 to nL
+		tT = Trim(pvtL[i])
+		xW = _TourWords(tT)
+		if Len(xW) = 0  loop  end
+		if xW[1] = "DEFINE" and Len(xW) >= 3
+			if tKind = ""  tKind = xW[2]  end
+			# a single test IS a stop (its ASSERTs are the claims); a suite or a
+			# narrated test is the container of its STEPs / TESTs / SCENARIOs
+			if xW[2] = "UNIT_TEST" or xW[2] = "INTEGRATION_TEST" or
+			   xW[2] = "LOAD_TEST" or xW[2] = "SIMULATION_TEST"
+				vStops + [ [:title, xW[2] + " " + xW[3]], [:line, i], [:claims, []] ]
+				vBy + []
+				nCur = Len(vStops)
+			end
+		elseif (xW[1] = "STEP" or xW[1] = "TEST" or xW[1] = "SCENARIO") and Len(xW) >= 2
+			vStops + [ [:title, xW[1] + " " + xW[2]], [:line, i], [:claims, []] ]
+			vBy + []
+			nCur = Len(vStops)
+		elseif SubStr(xW[1], "EXPECT") = 1 or xW[1] = "ASSERT"
+			if nCur = 0
+				vStops + [ [:title, "(the file)"], [:line, 1], [:claims, []] ]
+				vBy + []
+				nCur = 1
+			end
+			vBy[nCur] + [ [:line, i], [:kind, "sees"], [:claim, tT], [:want, ""] ]
+		end
+	end
+	nS = Len(vStops)
+	nClaims = 0
+	for k = 1 to nS
+		vStops[k][:claims] = vBy[k]
+		nClaims += Len(vBy[k])
+	end
+	if nS = 0  vStops + [ [:title, "(the file)"], [:line, 1], [:claims, []] ]  end
+	if tKind = "" or ring_find(vtKinds, tKind) = 0
+		xRec[:dialect] = "unknown"
+		if tKind = ""
+			xRec[:why] = "a .zst file with no DEFINE"
+		else
+			xRec[:why] = "a .zst DEFINE kind the Zst spec does not declare: " + tKind
+		end
+	else
+		xRec[:dialect] = "zst:" + tKind
+	end
+	xRec[:stops] = vStops
+	if nClaims > 0  xRec[:asserts] = 1  end
+	return xRec
+end
+#--- the small readers of a line -------------------------------------------
+
+# A line that opens a function or a class body. `func x { ... }` on one line
+# is an ANONYMOUS function passed as a value (refine/gate_deepening_narrated
+# .ring hands one to a rule) and opens nothing: the file's own code goes on
+# below it.
+func _TourIsFuncBoundary(ptLowerLine)
+	if SubStr(ptLowerLine, "class ") = 1  return true  end
+	if SubStr(ptLowerLine, "func ") != 1  return false  end
+	if SubStr(ptLowerLine, "{") > 0  return false  end
+	return true
+end
+# "func chk cWhat, bCond" / "func chk(cWhat, bCond)" / "func Chk(cLabel, bCond)"
+func _TourFuncName(ptLowerLine)
+	tC = Trim(SubStr(ptLowerLine, 6, Len(ptLowerLine) - 5))
+	nN = Len(tC)
+	tOut = ""
+	for k = 1 to nN
+		xCh = tC[k]
+		if xCh = "(" or xCh = " " or xCh = Char(9)  exit  end
+		tOut += xCh
+	end
+	return tOut
+end
+# A helper is known by its body: before the next func, it prints a verdict
+# marker, or it raises with "fail" in the message (world_contract's Assert).
+func _TourBodyIsHelper(pvtL, pnFrom)
+	nN = Len(pvtL)
+	for k = pnFrom to nN
+		tLt = Lower(Trim(pvtL[k]))
+		if _TourIsFuncBoundary(tLt)  return false  end
+		if _TourIsVerdictLine(tLt)  return true  end
+		if SubStr(tLt, "raise(") > 0 and SubStr(tLt, "fail") > 0  return true  end
+	end
+	return false
+end
+# a line that PRINTS a verdict marker -- [ok] [pass] [fail], any case. The
+# print may sit after an `if` on the same line (`if bCond ? "[OK] " + c`),
+# so the test is "contains a print and a marker", never "opens with ?". A
+# comment is not a print.
+func _TourIsVerdictLine(ptLowerLine)
+	if SubStr(ptLowerLine, "#") = 1  return false  end
+	if SubStr(ptLowerLine, "?") = 0 and SubStr(ptLowerLine, "see ") = 0  return false  end
+	if SubStr(ptLowerLine, "[ok]") > 0 or SubStr(ptLowerLine, "[pass]") > 0 or
+	   SubStr(ptLowerLine, "[fail]") > 0
+		return true
+	end
+	return false
+end
+func _TourCallsHelper(ptLowerLine, pvtHelpers)
+	nN = Len(pvtHelpers)
+	for k = 1 to nN
+		if SubStr(ptLowerLine, pvtHelpers[k] + "(") = 1  return true  end
+	end
+	return false
+end
+# the first quoted string on a line, either quote style; "" when none
+func _TourFirstString(ptLine)
+	nN = Len(ptLine)
+	nOpen = 0
+	tQ = ""
+	for k = 1 to nN
+		if ptLine[k] = '"' or ptLine[k] = "'"
+			tQ = ptLine[k]
+			nOpen = k
+			exit
+		end
+	end
+	if nOpen = 0  return ""  end
+	for k = nOpen + 1 to nN
+		if ptLine[k] = tQ
+			return SubStr(ptLine, nOpen + 1, k - nOpen - 1)
+		end
+	end
+	return SubStr(ptLine, nOpen + 1, nN - nOpen)
+end
+# A promise may run over several lines: "#--> [" then "#   [ 1, 2 ]," ... --
+# 933 such blocks in 641 files. The lines after the #--> that open with a
+# plain # (never a second #-->) continue it, until a blank or a non-comment
+# line; joined with newlines, the traveller matches them line by line.
+func _TourContinuation(pvtL, pnAfter)
+	# ... and only while it READS as a continuation: the line before ends
+	# with [ { or a comma, or this line opens like a list item ([ ] " ' } a
+	# digit or a minus). "#--> 5" followed by "# This shows that ..." is a
+	# promise and an explanation, not a two-line promise.
+	tC = ""
+	nN = Len(pvtL)
+	xJ = pnAfter + 1
+	tPrev = Trim(pvtL[pnAfter])
+	while xJ <= nN
+		tT = Trim(SubStr(pvtL[xJ], Char(9), " "))
+		if tT = "" or SubStr(tT, "#") != 1 or SubStr(tT, "#-->") = 1  exit  end
+		tPart = Trim(SubStr(tT, 2, Len(tT) - 1))
+		if tPart = ""  exit  end
+		tEnd = Right(tPrev, 1)
+		tOpen = Left(tPart, 1)
+		bOpens = (tOpen = "[" or tOpen = "]" or tOpen = '"' or tOpen = "'" or
+		            tOpen = "}" or tOpen = "-" or (Ascii(tOpen) >= 48 and Ascii(tOpen) <= 57))
+		if not (tEnd = "[" or tEnd = "," or tEnd = "{" or bOpens)  exit  end
+		tC += Char(10) + tPart
+		tPrev = tPart
+		xJ++
+	end
+	return tC
+end
+# A promise that argues with itself is PROSE, not an expectation (promises.py):
+#   #--> "C" but should be "sm_AS"      #--> NULL! (see why)
+# Someone reconciled it by hand and wrote the verdict in words; several
+# record defects since fixed, so reading them as promises would accuse the
+# library of the bug it no longer has. Reported as prose, never judged.
+func _TourPromiseKind(ptWant)
+	tLw = Lower(String(ptWant))
+	vtP = [ "but should", "should be", "should return", "see why", "currently",
+	          "instead of", "expected ", "archive", "deferred", "todo", "typo" ]
+	nN = Len(vtP)
+	for k = 1 to nN
+		if SubStr(tLw, vtP[k]) > 0  return "prose"  end
+	end
+	return "promise"
+end
+# a hand-printed verdict, reduced to the claim it names, so the traveller's
+# reading of the same line matches it: "  [OK] one is one" -> "one is one",
+# "THEN  it validates  [PASS]" -> "it validates"
+func _TourMarkerText(ptPrinted)
+	tC = Trim(String(ptPrinted))
+	if SubStr(tC, "THEN ") = 1  tC = Trim(SubStr(tC, 6, Len(tC) - 5))  end
+	vtM = [ "[PASS]", "[FAIL]", "[OK]", "[ok]", "[pass]", "[fail]", "[Ok]" ]
+	nM = Len(vtM)
+	for k = 1 to nM
+		nAt = SubStr(tC, vtM[k])
+		if nAt > 0
+			tC = SubStr(tC, 1, nAt - 1) + SubStr(tC, nAt + Len(vtM[k]), Len(tC))
+			exit
+		end
+	end
+	return Trim(tC)
+end
+# a printed line that names a scene, a section or a part is a stop
+func _TourIsBanner(ptLowerLine)
+	tC = Trim(_TourFirstString(ptLowerLine))
+	if tC = ""  return false  end
+	if SubStr(tC, "scene") > 0 or SubStr(tC, "section") > 0 or SubStr(tC, "part ") = 1
+		return true
+	end
+	if SubStr(tC, "--") = 1 or SubStr(tC, "==") = 1 or SubStr(tC, "##") = 1
+		return true
+	end
+	return false
+end
+func _TourWords(ptLine)
+	vW = []
+	tC = ""
+	nN = Len(ptLine)
+	for k = 1 to nN
+		if ptLine[k] = " " or ptLine[k] = Char(9)
+			if tC != ""  vW + tC  tC = ""  end
+		else
+			tC += ptLine[k]
+		end
+	end
+	if tC != ""  vW + tC  end
+	return vW
+end
+#--- the logbook faces of one record ---------------------------------------
+
+func _TourClaimsOf(pxRec)
+	vOut = []
+	nS = Len(pxRec[:stops])
+	for s = 1 to nS
+		nC = Len(pxRec[:stops][s][:claims])
+		for c = 1 to nC
+			vOut + pxRec[:stops][s][:claims][c]
+		end
+	end
+	return vOut
+end
+func _TourProse(pxRec)
+	if pxRec[:readable] = 0
+		return pxRec[:file] + " : UNREADABLE -- " + pxRec[:why]
+	end
+	xC = pxRec[:file] + " : " + pxRec[:dialect] + ", " + String(Len(pxRec[:stops])) +
+	      " stops, " + String(Len(_TourClaimsOf(pxRec))) + " claims"
+	if pxRec[:promises] > 0  xC += " (" + String(pxRec[:promises]) + " promises)"  end
+	xC += ", ends " + pxRec[:ending]
+	nH = Len(pxRec[:helpers])
+	if nH > 0
+		xC += ", helper "
+		for k = 1 to nH
+			if k > 1  xC += "/"  end
+			xC += pxRec[:helpers][k]
+		end
+	end
+	if Len(pxRec[:routes]) > 0  xC += ", " + String(Len(pxRec[:routes])) + " routes"  end
+	if pxRec[:asserts] = 0  xC += " -- RUNS, ASSERTS NOTHING"  end
+	if pxRec[:dialect] = "unknown"
+		xC += " -- UNKNOWN DIALECT, named, not edited"
+		if pxRec[:why] != ""  xC += " (" + pxRec[:why] + ")"  end
+	end
+	return xC
+end
+# JSON by hand. Ring has NO escapes in its string literals (measured
+# 2026-10-05: len("\\") is 2), so "\" below is one backslash and "\\" two.
+func _TourJsonStr(pxPx)
+	tC = String(pxPx)
+	tC = SubStr(tC, "\", "\\")
+	tC = SubStr(tC, '"', '\"')
+	tC = SubStr(tC, Char(9), "\t")
+	tC = SubStr(tC, Char(10), "\n")
+	tC = SubStr(tC, Char(13), "\r")
+	return '"' + tC + '"'
+end
+func _TourJson(pxRec)
+	tC = '{"file":' + _TourJsonStr(pxRec[:file]) +
+	      ',"readable":' + String(pxRec[:readable]) +
+	      ',"why":' + _TourJsonStr(pxRec[:why]) +
+	      ',"dialect":' + _TourJsonStr(pxRec[:dialect]) +
+	      ',"helpers":['
+	nH = Len(pxRec[:helpers])
+	for k = 1 to nH
+		if k > 1  tC += ","  end
+		tC += _TourJsonStr(pxRec[:helpers][k])
+	end
+	tC += '],"lines":' + String(pxRec[:lines]) +
+	       ',"ending":' + _TourJsonStr(pxRec[:ending]) +
+	       ',"asserts":' + String(pxRec[:asserts]) +
+	       ',"promises":' + String(pxRec[:promises]) +
+	       ',"markers":' + String(pxRec[:markers]) +
+	       ',"stops":['
+	nS = Len(pxRec[:stops])
+	for s = 1 to nS
+		if s > 1  tC += ","  end
+		xS = pxRec[:stops][s]
+		tC += '{"title":' + _TourJsonStr(xS[:title]) + ',"line":' + String(xS[:line]) + ',"claims":['
+		nC = Len(xS[:claims])
+		for k = 1 to nC
+			if k > 1  tC += ","  end
+			xC = xS[:claims][k]
+			tC += '{"line":' + String(xC[:line]) + ',"kind":' + _TourJsonStr(xC[:kind]) +
+			       ',"claim":' + _TourJsonStr(xC[:claim])
+			if xC[:want] != ""  tC += ',"want":' + _TourJsonStr(xC[:want])  end
+			tC += "}"
+		end
+		tC += "]}"
+	end
+	tC += '],"routes":['
+	nR = Len(pxRec[:routes])
+	for k = 1 to nR
+		if k > 1  tC += ","  end
+		tC += '{"item":' + _TourJsonStr(pxRec[:routes][k][:item]) +
+		       ',"stop":' + _TourJsonStr(pxRec[:routes][k][:stop]) +
+		       ',"line":' + String(pxRec[:routes][k][:line]) + "}"
+	end
+	tC += "]}"
+	return tC
+end
+#--- walking a folder -------------------------------------------------------
+
+# every .ring and .zst file under pcDir, recursively, sorted, whose name ends
+# with pcSuffix ("" for all); names opening with "_" are helpers and scratch,
+# skipped and NAMED in the second list. Answers [ files, skipped ].
+func _TourFilesUnder(ptDir, ptSuffix)
+	vFiles = []
+	vSkipped = []
+	vDirs = [ String(ptDir) ]
+	tSuf = Lower(String(ptSuffix))
+	while Len(vDirs) > 0
+		tD = vDirs[1]
+		Del(vDirs, 1)
+		xE = []
+		try
+			xE = Dir(tD)
+		catch
+			vSkipped + (tD + " (cannot list)")
+			loop
+		end
+		xNames = []
+		nE = Len(xE)
+		for k = 1 to nE
+			xNames + xE[k][1]
+		end
+		xNames = Sort(xNames)
+		nN = Len(xNames)
+		for k = 1 to nN
+			tN = xNames[k]
+			bDir = false
+			for m = 1 to nE
+				if xE[m][1] = tN  bDir = StzIsTrue(xE[m][2])  exit  end
+			end
+			tP = tD + "/" + tN
+			if bDir
+				if tN = "." or tN = ".."  loop  end
+				if Left(tN, 1) = "_" or Left(tN, 1) = "."  vSkipped + tP  loop  end
+				vDirs + tP
+				loop
+			end
+			tLow = Lower(tN)
+			if Len(TestoorFaceFor(tN)) = 0  loop  end
+			if Left(tN, 1) = "_"  vSkipped + tP  loop  end
+			if tSuf != "" and Right(tLow, Len(tSuf)) != tSuf  loop  end
+			vFiles + tP
+		end
+	end
+	return [ vFiles, vSkipped ]
+end
+#--- stzTour ----------------------------------------------------------------
+
+class stzTour from stzObject
+
+	@xRec = []
+
+	def init(ptPath)
+		@xRec = _TourRead(String(ptPath))
+	end
+	def Record
+		return @xRec
+	end
+	def File
+		return @xRec[:file]
+	end
+	def Readable
+		return @xRec[:readable] = 1
+	end
+	def Why
+		return @xRec[:why]
+	end
+	def Dialect
+		return @xRec[:dialect]
+	end
+	def Helpers
+		return @xRec[:helpers]
+	end
+	def Lines
+		return @xRec[:lines]
+	end
+	def Ending
+		return @xRec[:ending]
+	end
+	def Asserts
+		return @xRec[:asserts] = 1
+	end
+	def Promises
+		return @xRec[:promises]
+	end
+	def Markers
+		return @xRec[:markers]
+	end
+	def Stops
+		return @xRec[:stops]
+	end
+	def Claims
+		return _TourClaimsOf(@xRec)
+	end
+	def Routes
+		return @xRec[:routes]
+	end
+	def Json
+		return _TourJson(@xRec)
+	end
+	def Prose
+		return _TourProse(@xRec)
+end
+	end
+#--- stzLogbook -------------------------------------------------------------
+
+class stzLogbook from stzObject
+
+	@vRecords = []
+	@vtSkipped = []
+	@tRoot = ""
+
+	def init
+		@vRecords = []
+		@vtSkipped = []
+	end
+	def Read(ptPath)
+		@vRecords + _TourRead(String(ptPath))
+		return this
+	end
+	# every test file under a folder, recursively; "" reads them all
+	def ReadTree(ptDir, ptSuffix)
+		@tRoot = String(ptDir)
+		xTwo = _TourFilesUnder(ptDir, ptSuffix)
+		xF = xTwo[1]
+		nF = ring_len(xF)
+		for k = 1 to nF
+			@vRecords + _TourRead(xF[k])
+		end
+		nS = ring_len(xTwo[2])
+		for k = 1 to nS
+			@vtSkipped + xTwo[2][k]
+		end
+		return this
+	end
+	def Records
+		return @vRecords
+	end
+	def Count
+		return ring_len(@vRecords)
+	end
+	def Skipped
+		return @vtSkipped
+	end
+	def Unreadable
+		return this._Where(:readable, 0)
+	end
+	def Unknown
+		return this._Where(:dialect, "unknown")
+	end
+	def AssertingNothing
+		vOut = []
+		xN = ring_len(@vRecords)
+		for k = 1 to xN
+			if @vRecords[k][:readable] = 1 and @vRecords[k][:asserts] = 0
+				vOut + @vRecords[k]
+			end
+		end
+		return vOut
+	end
+	def _Where(ptKey, pxValue)
+		vOut = []
+		xN = ring_len(@vRecords)
+		for k = 1 to xN
+			if @vRecords[k][ptKey] = pxValue  vOut + @vRecords[k]  end
+		end
+		return vOut
+	end
+	# dialect -> how many tours wear it
+	def ByDialect
+		vOut = []
+		xN = ring_len(@vRecords)
+		for k = 1 to xN
+			tD = @vRecords[k][:dialect]
+			nAt = 0
+			nO = ring_len(vOut)
+			for m = 1 to nO
+				if vOut[m][1] = tD  nAt = m  exit  end
+			end
+			if nAt = 0
+				vOut + [ tD, 1 ]
+			else
+				vOut[nAt][2]++
+			end
+		end
+		return vOut
+	end
+	def ClaimsCount
+		nN = 0
+		nR = ring_len(@vRecords)
+		for k = 1 to nR
+			nN += ring_len(_TourClaimsOf(@vRecords[k]))
+		end
+		return nN
+	end
+	def ProseOf(pnI)
+		return _TourProse(@vRecords[pnI])
+	end
+	# one line per tour, then the counts -- what a terminal shows
+	def Prose
+		tC = ""
+		xN = ring_len(@vRecords)
+		for k = 1 to xN
+			tC += _TourProse(@vRecords[k]) + Char(10)
+		end
+		tC += this.Summary()
+		return tC
+	end
+	def Summary
+		tC = "read " + String(ring_len(@vRecords)) + " tours, " + String(this.ClaimsCount()) + " claims" + Char(10)
+		xD = this.ByDialect()
+		nD = ring_len(xD)
+		for k = 1 to nD
+			tC += "  " + String(xD[k][1]) + ": " + String(xD[k][2]) + Char(10)
+		end
+		tC += "  unreadable: " + String(ring_len(this.Unreadable())) +
+		       "  unknown: " + String(ring_len(this.Unknown())) +
+		       "  asserting nothing: " + String(ring_len(this.AssertingNothing())) + Char(10)
+		nS = ring_len(@vtSkipped)
+		tC += "  skipped by name: " + String(nS)
+		for k = 1 to nS
+			tC += Char(10) + "    " + @vtSkipped[k]
+		end
+		return tC
+	end
+	# the same read, as one JSON object -- what a pipe carries
+	def Json
+		tC = '{"testoor":"logbook","kind":"read","root":' + _TourJsonStr(@tRoot) +
+		      ',"read":' + String(ring_len(@vRecords)) + ',"claims":' + String(this.ClaimsCount()) +
+		      ',"skipped":['
+		nS = ring_len(@vtSkipped)
+		for k = 1 to nS
+			if k > 1  tC += ","  end
+			tC += _TourJsonStr(@vtSkipped[k])
+		end
+		tC += '],"tours":['
+		xN = ring_len(@vRecords)
+		for k = 1 to xN
+			if k > 1  tC += ","  end
+			tC += _TourJson(@vRecords[k])
+		end
+		tC += "]}"
+		return tC
+	end
+end

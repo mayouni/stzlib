@@ -1,0 +1,271 @@
+# Testoor -- IMPACT: which tours must be re-walked after a change. Phase P1a of
+# SOFTANZA_TESTOOR_ROADMAP.md, the first step of graph-first testing.
+#
+# THE IDEA. Today Testoor reads the TESTS and guesses the program. Inverted, the
+# program's own code graph (stzCodeGraph, here its Ring peer) says what a change
+# to one method REACHES, and Testoor re-walks only the tours that walk that
+# reach. A tour costs a child process, so choosing the three that matter out of
+# thirty is where the time goes, for an agent in a loop as for a person.
+#
+# HOW. The reach of a change is the transitive CLOSURE OF CALLERS of the changed
+# name, read from the graph's raw call entries [class, method, callee, line]
+# (those, and not CallersOf, because only the raw entries hold the edges to a
+# class, `new stzTax()`; CallersOf answers for defined methods alone, measured
+# 2026-11-03). A tour is impacted when it NAMES any name in the reach, by the same
+# static name join the untouched-method report uses (_RouteCalledNames).
+#
+# WHAT IT IS NOT, and the rule that keeps it honest. A name join over-approximates
+# (two classes with a method called Total are one name) and so may select a tour
+# it did not need; that costs time and never costs a verdict. What would cost a
+# verdict is an edge the graph cannot see: a call by a name built at run time
+# (`eval(...)`, `call cName()`). The graph reads such a subject as INCOMPLETE and
+# says so, and selection then falls back to EVERY tour, exactly as the code graph
+# itself raises instead of guessing when it has no call edges. A selection is only
+# ever as small as the graph is complete. The guard measures the claim: for every
+# mutant of a planted subject, every tour that fails is in the selected set.
+#
+# WHO DOES WHAT (P3.3). The FACE reads Ring: the subject's source, its code graph, the
+# seed of a change (a constructor reaches whoever builds its class), the line that
+# dispatches by a built name, and the names a tour's source calls. The Zig CORE
+# (engine/src/testoor_graph.zig, StzEngineTestoorImpact) takes those as a graph record
+# of protocol 2 -- names are the ids, an edge per raw call entry, a second edge from the
+# class when the caller is its constructor -- and does the closure and the selection.
+# The loop in _ImpactClosureRing and the selection in StzImpactedTours are the
+# REFERENCE the core was written from; they run when the core is absent or
+# TestoorCore("ring") says so. Same names in the same order, same tours selected.
+#
+# Locals are _underscored_; nothing here touches a top-level name (Rule A clean).
+
+# the first line of a source that dispatches by a name built at run time, or 0
+func StzImpactDynamicLine(ptSource)
+	vtL = Str2List(SubStr(String(ptSource), Char(13), ""))
+	nN = Len(vtL)
+	for i = 1 to nN
+		tLt = Lower(Trim(vtL[i]))
+		if Left(tLt, 1) = "#"  loop  end
+		if SubStr(tLt, "eval(") > 0 or SubStr(tLt, "eval (") > 0 or
+		   SubStr(tLt, "call ") = 1 or SubStr(tLt, " call ") > 0
+			return i
+		end
+	end
+	return 0
+end
+# THE FACE'S HALF: read the subject and say what a change seeds and whether every edge is seen:
+# [ :readable, :seeds = lower-cased names, :raw = the graph's call entries, :complete, :why, :dynamic_line ]
+func _ImpactFace(ptSubjectFile, ptMethod)
+	tSrc = ""
+	try
+		tSrc = Read(String(ptSubjectFile))
+	catch
+		return [ [:readable, 0], [:seeds, [ Lower(String(ptMethod)) ]], [:raw, []], [:complete, 0],
+		         [:why, "cannot read " + ptSubjectFile], [:dynamic_line, 0] ]
+	end
+	oG = StzRingCodeGraphFromSource(tSrc)
+	xRaw = oG.RawCallEntries()
+	# "Class.init" names one class's constructor; any other method is joined by
+	# its name alone
+	tM = Lower(String(ptMethod))
+	tOnly = ""
+	nDot = SubStr(tM, ".")
+	if nDot > 0
+		tOnly = SubStr(tM, 1, nDot - 1)
+		tM = SubStr(tM, nDot + 1, Len(tM) - nDot)
+	end
+	vtNames = [ tM ]
+	# a change to a constructor reaches whoever builds the class
+	if tM = "init" and tOnly != ""
+		vtNames = [ tOnly ]
+	end
+	if tM = "init" and tOnly = ""
+		xML = oG.MethodsWithLines()
+		nM = Len(xML)
+		for i = 1 to nM
+			if Lower(String(xML[i][2])) = "init"
+				tC = Lower(String(xML[i][1]))
+				if ring_find(vtNames, tC) = 0  vtNames + tC  end
+			end
+		end
+	end
+	nDyn = StzImpactDynamicLine(tSrc)
+	tWhy = ""
+	if nDyn > 0
+		tWhy = "line " + String(nDyn) + " dispatches by a name built at run time, so the graph cannot see every edge"
+	end
+	return [ [:readable, 1], [:seeds, vtNames], [:raw, xRaw], [:complete, (nDyn = 0)], [:why, tWhy], [:dynamic_line, nDyn] ]
+end
+# THE REFERENCE closure of callers: [ :names, :complete, :why, :dynamic_line ]
+func _ImpactClosureRing(pxFace)
+	xRaw = pxFace[:raw]
+	nRaw = Len(xRaw)
+	vtNames = pxFace[:seeds]
+	nAt = 1
+	while nAt <= Len(vtNames)
+		tName = vtNames[nAt]
+		for i = 1 to nRaw
+			if Lower(String(xRaw[i][3])) = tName
+				tCaller = Lower(String(xRaw[i][2]))
+				if ring_find(vtNames, tCaller) = 0  vtNames + tCaller  end
+				# a changed constructor reaches whoever builds the class that owns it
+				if tCaller = "init"
+					tClass = Lower(String(xRaw[i][1]))
+					if ring_find(vtNames, tClass) = 0  vtNames + tClass  end
+				end
+			end
+		end
+		nAt++
+	end
+	return [ [:names, vtNames], [:complete, pxFace[:complete]], [:why, pxFace[:why]], [:dynamic_line, pxFace[:dynamic_line]] ]
+end
+# THE CORE'S closure, and with tours its selection too: [ :names, :selected, :skipped ], or [] when
+# the core is not there or cannot answer (the caller then runs the reference).
+func _ImpactCore(pxFace, pvtTourFiles)
+	if TestoorCoreIs() != "engine"  return []  end
+	xRaw = pxFace[:raw]
+	nRaw = Len(xRaw)
+	tC = '{"graph":{"fold":"ascii","complete":' + String(pxFace[:complete]) + ',"why":' + _TourJsonStr(pxFace[:why]) + ',"nodes":[],"edges":['
+	bFirst = true
+	for i = 1 to nRaw
+		tFrom = Lower(String(xRaw[i][2]))
+		tTo = Lower(String(xRaw[i][3]))
+		if not bFirst  tC += ","  end
+		bFirst = false
+		tC += '{"from":' + _TourJsonStr(tFrom) + ',"to":' + _TourJsonStr(tTo) + "}"
+		# a constructor that calls a name is the class calling it: the class is reached with it
+		if tFrom = "init"
+			tC += ',{"from":' + _TourJsonStr(Lower(String(xRaw[i][1]))) + ',"to":' + _TourJsonStr(tTo) + "}"
+		end
+	end
+	tC += ']},"changed":['
+	nS = Len(pxFace[:seeds])
+	for i = 1 to nS
+		if i > 1  tC += ","  end
+		tC += _TourJsonStr(pxFace[:seeds][i])
+	end
+	tC += '],"tours":['
+	nT = Len(pvtTourFiles)
+	for i = 1 to nT
+		if i > 1  tC += ","  end
+		tC += '{"file":' + _TourJsonStr(String(pvtTourFiles[i])) + ',"names":['
+		# a graph that is not complete selects every tour, so what a tour names is not read
+		if StzIsTrue(pxFace[:complete])
+			tT = ""
+			try
+				tT = Read(String(pvtTourFiles[i]))
+			catch
+				tT = ""
+			end
+			vtC = _RouteCalledNames(tT)
+			nC = Len(vtC)
+			for k = 1 to nC
+				if k > 1  tC += ","  end
+				tC += _TourJsonStr(vtC[k])
+			end
+		end
+		tC += "]}"
+	end
+	tC += "]}"
+	tOut = ""
+	try
+		tOut = StzEngineTestoorImpact(tC)
+	catch
+		return []
+	end
+	xR = StzJsonToList(tOut)
+	if Len(xR) = 0  return []  end
+	return [ [:names, xR[:names]], [:selected, xR[:selected]], [:skipped, xR[:skipped]] ]
+end
+# The reach of a change to pcMethod in one subject file:
+# [ :names = lower-cased names that reach it, :complete = 1/0, :why, :dynamic_line ]
+func StzImpactOf(ptSubjectFile, ptMethod)
+	xF = _ImpactFace(ptSubjectFile, ptMethod)
+	if not StzIsTrue(xF[:readable])
+		return [ [:names, xF[:seeds]], [:complete, 0], [:why, xF[:why]], [:dynamic_line, 0] ]
+	end
+	xC = _ImpactCore(xF, [])
+	if Len(xC) > 0
+		return [ [:names, xC[:names]], [:complete, xF[:complete]], [:why, xF[:why]], [:dynamic_line, xF[:dynamic_line]] ]
+	end
+	return _ImpactClosureRing(xF)
+end
+# Which tours to re-walk after a change to pcMethod: [ :selected, :skipped,
+# :names, :complete, :why ]. An incomplete graph selects every tour.
+func StzImpactedTours(ptSubjectFile, ptMethod, pvtTourFiles)
+	if TestoorCoreIs() = "engine"
+		xF = _ImpactFace(ptSubjectFile, ptMethod)
+		if StzIsTrue(xF[:readable])
+			xC = _ImpactCore(xF, pvtTourFiles)
+			if Len(xC) > 0
+				return [ [:selected, xC[:selected]], [:skipped, xC[:skipped]], [:names, xC[:names]],
+				         [:complete, xF[:complete]], [:why, xF[:why]] ]
+			end
+		end
+	end
+	xI = StzImpactOf(ptSubjectFile, ptMethod)
+	vtSel = []
+	vtSkip = []
+	vtNames = Sort(xI[:names])
+	nT = Len(pvtTourFiles)
+	for i = 1 to nT
+		if not StzIsTrue(xI[:complete])
+			vtSel + pvtTourFiles[i]
+			loop
+		end
+		tT = ""
+		try
+			tT = Read(String(pvtTourFiles[i]))
+		catch
+			tT = ""
+		end
+		vtC = _RouteCalledNames(tT)
+		bHit = false
+		nN = Len(vtNames)
+		for k = 1 to nN
+			if _RouteIndexOf(vtC, vtNames[k]) > 0  bHit = true  exit  end
+		end
+		if bHit
+			vtSel + pvtTourFiles[i]
+		else
+			vtSkip + pvtTourFiles[i]
+		end
+	end
+	return [ [:selected, vtSel], [:skipped, vtSkip], [:names, xI[:names]],
+	         [:complete, xI[:complete]], [:why, xI[:why]] ]
+end
+func StzImpactProse(pvRes, ptMethod)
+	tC = "a change to " + ptMethod + " reaches " + String(Len(pvRes[:names])) + " names; " +
+	      String(Len(pvRes[:selected])) + " tours to re-walk, " + String(Len(pvRes[:skipped])) + " skipped by name" + Char(10)
+	if not StzIsTrue(pvRes[:complete])
+		tC += "  GRAPH INCOMPLETE: " + pvRes[:why] + "; every tour is selected" + Char(10)
+	end
+	nN = Len(pvRes[:selected])
+	for i = 1 to nN
+		tC += "  RE-WALK  " + pvRes[:selected][i] + Char(10)
+	end
+	nN = Len(pvRes[:skipped])
+	for i = 1 to nN
+		tC += "  skipped  " + pvRes[:skipped][i] + Char(10)
+	end
+	return tC
+end
+func StzImpactJson(pvRes, ptMethod)
+	tC = '{"testoor":"logbook","kind":"impact","method":' + _TourJsonStr(ptMethod) +
+	      ',"complete":' + String(pvRes[:complete]) + ',"why":' + _TourJsonStr(pvRes[:why]) + ',"names":['
+	nN = Len(pvRes[:names])
+	for i = 1 to nN
+		if i > 1  tC += ","  end
+		tC += _TourJsonStr(pvRes[:names][i])
+	end
+	tC += '],"selected":['
+	nN = Len(pvRes[:selected])
+	for i = 1 to nN
+		if i > 1  tC += ","  end
+		tC += _TourJsonStr(pvRes[:selected][i])
+	end
+	tC += '],"skipped":['
+	nN = Len(pvRes[:skipped])
+	for i = 1 to nN
+		if i > 1  tC += ","  end
+		tC += _TourJsonStr(pvRes[:skipped][i])
+	end
+	return tC + "]}"
+end
