@@ -1,0 +1,92 @@
+load "../../stzBase.ring"
+
+# MODEL CALLS KEYED BY CALLER -- RADAR-INFERENCECHANNEL-01 (b), the library's side, narrated
+#
+# The engine's decoder keeps a prompt's opening for the caller who read it, and for nobody else (stzlib c7ac4afb2;
+# prefix_cache_narrated.haro, scenes 5 and 6). The library names the caller at the model door: the ambient
+# $tStzCaller, which an agent sets to its own name while its cycle runs, and "" for the program itself; a conversation
+# (stzNeuralChat) names itself. The library's loader names the GPU runtime at every load (engine/stz_neural.haro), so
+# the hook is armed here as in every library program: scene 2's keeping shows its reach is counted exactly.
+#
+#   Scene 1  the engine in use keys its cache by caller
+#   Scene 2  two callers: what one read is kept for itself and not for the other; unnamed, the program's own as before
+#   Scene 3  two conversations interleaved: each goes on with its own turns. Before, a conversation's next turn went
+#            on from whatever the cache held -- the other conversation's, with its words
+#
+# RUNS ON haro.exe with STZ_ENGINE_DIR naming an engine built from stzlib c7ac4afb2 or later, and STZ_MODELS_DIR
+# holding smollm2-135m-instruct-q8_0.gguf. Run from base/test/neural:  haro model_caller_narrated.haro
+
+$nPass = 0
+$nFail = 0
+$vNotRun = []
+tModel = StzModelsDir() + "/smollm2-135m-instruct-q8_0.gguf"
+tSys = "You are the triage assistant of a software company's support desk. Every message is one ticket from a customer. " +
+       "Classify it as bug, billing or other, and answer with that one word only."
+
+if FExists(tModel)
+	oM = StzNeuralModelQ(tModel)
+
+	Scenario("1. the engine keys its cache by caller")
+	Then("StzModelCacheKeyedByCaller", StzModelCacheKeyedByCaller(), 1)
+
+	Scenario("2. two callers")
+	$tStzCaller = "agent-x"
+	StzGenerate(StzChatPrompt(tSys, "The app closes as soon as I open the camera screen."), 1)
+	StzGenerate(StzChatPrompt(tSys, "I was charged twice for the March invoice."), 1)
+	Then("a caller keeps the system turn it read", StzEngineNeuralGenReusedTokens() >= 30, true)
+	$tStzCaller = "agent-y"
+	StzGenerate(StzChatPrompt(tSys, "Could you add a dark theme to the dashboard?"), 1)
+	Then("another caller keeps nothing of it, though it reads the same system turn", StzEngineNeuralGenReusedTokens(), 0)
+	$tStzCaller = "agent-x"
+	StzGenerate(StzChatPrompt(tSys, "Exports to CSV stop at 1000 rows."), 1)
+	Then("...nor does the first keep the second's", StzEngineNeuralGenReusedTokens(), 0)
+	$tStzCaller = ""
+	StzGenerate(StzChatPrompt(tSys, "The app closes as soon as I open the camera screen."), 1)
+	StzGenerate(StzChatPrompt(tSys, "I was charged twice for the March invoice."), 1)
+	Then("unnamed, the program keeps its own system turn, as before", StzEngineNeuralGenReusedTokens() >= 30, true)
+
+	Scenario("3. two conversations interleaved")
+	oA = new stzNeuralChat("You are a friendly assistant. Answer in one short sentence.")
+	oB = new stzNeuralChat("You are a friendly assistant. Answer in one short sentence.")
+	oA.SetMaxTokens(24)
+	oB.SetMaxTokens(24)
+	oA.Say("My name is Ada. Please remember it.")
+	oB.Say("My name is Bob. Please remember it.")
+	tA = oA.Say("What is my name?")
+	? "  A, asked its name after B spoke: " + tA
+	Then("A's next turn found the cache taken, and read its own transcript again", oA.Rereads(), 1)
+	Then("...and answered", Len(tA) > 0, true)
+	Then("...without B's words in its context", Len(StzFindCS("Bob", tA, 1)), 0)
+	tB = oB.Say("What is my name?")
+	? "  B, asked its name after A spoke: " + tB
+	Then("B, the same", oB.Rereads(), 1)
+	tB2 = oB.Say("Thank you.")
+	Then("a conversation whose turns follow one another goes on in the cache, as before", oB.Rereads(), 1)
+else
+	$vNotRun + ("every scene (no " + tModel + ")")
+end
+
+? ""
+for t in $vNotRun
+	? "NOT RUN: " + t
+end
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+func Scenario(tName)
+	? ""
+	? "SCENARIO: " + tName
+end
+func Then(tWhat, xGot, xExpected)
+	if xGot = xExpected
+		$nPass = $nPass + 1
+		? "  THEN  " + tWhat + "  [PASS]"
+	else
+		$nFail = $nFail + 1
+		? "  THEN  " + tWhat + "  [FAIL]"
+		? "    expected: " + String(xExpected)
+		? "    got:      " + String(xGot)
+	end
+end

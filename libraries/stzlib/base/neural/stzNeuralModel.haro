@@ -24,6 +24,9 @@ $bStzNeuralVariantsSynced_ = false
 # The file name (lowercase, no folder) of the model in the engine's slot, or "": the name an advisory on a model FILE
 # shuts (stzExposureResponder.Respond), where the architecture is the name a reach table shuts. Set by every load.
 $tStzNeuralModelFile = ""
+# Whether the engine keys its decoder cache by caller (RADAR-INFERENCECHANNEL-01): -1 not asked yet, 1 yes, 0 an engine
+# built before stzlib c7ac4afb2, which has no StzEngineNeuralGenSetCaller -- see _StzNeuralNameCaller
+$nStzEngineKeysCaller = -1
 
 # THE DOOR (COMPASS-KERN-05): every language-model call -- generate, chat, streaming, option
 # probabilities, embed, rerank -- writes a chained model.call record to the security ledger before
@@ -41,11 +44,42 @@ end
 # a shut door refuses the run itself -- a crafted model or a loader bug is reached by the run, and withholding only the
 # answer would leave it reached. It checks the door of the architecture and of the file; a load checks the file's
 # door before it reads a byte (stzNeuralModel.LoadFrom).
+#
+# It also names the caller to the engine (RADAR-INFERENCECHANNEL-01 (b)): the decoder's cache keeps a prompt's opening
+# for the caller who read it, and for nobody else, so a second caller cannot time what another one read. The caller is
+# the ambient one, $tStzCaller: an agent's name while its cycle runs (stzPIAgent.Cycle), "" for the program itself. A
+# program serving several people names each in $tStzCaller around their calls; a conversation names itself
+# (stzNeuralChat).
 func _StzNeuralGate
 	StzDoorCheck("model", String(StzEngineNeuralModelArch()), "stzNeuralModel", 0)
 	if $tStzNeuralModelFile != ""
 		StzDoorCheck("model", $tStzNeuralModelFile, "stzNeuralModel", 0)
 	end
+	_StzNeuralNameCaller($tStzCaller)
+end
+# Names the caller of the reads that follow to the engine. An engine built before the call existed answers nothing, and
+# is not asked again: its cache is the process's, shared by every caller, as it was (StzModelCacheKeyedByCaller says so).
+func _StzNeuralNameCaller(ptCaller)
+	if $nStzEngineKeysCaller = 0
+		return
+	end
+	try
+		StzEngineNeuralGenSetCaller(ptCaller)
+		$nStzEngineKeysCaller = 1
+	catch oErr
+		$nStzEngineKeysCaller = 0
+	end
+end
+# Returns whether the engine keeps the decoder's cache apart for each caller (RADAR-INFERENCECHANNEL-01 (b)).
+#
+#   returns    1 when it does; 0 for an engine built before stzlib c7ac4afb2, whose cache every caller shares
+#   note       asked of the engine once, at the first model call or here
+#   see        stzNeuralChat
+func StzModelCacheKeyedByCaller
+	if $nStzEngineKeysCaller = -1
+		_StzNeuralNameCaller($tStzCaller)
+	end
+	return $nStzEngineKeysCaller
 end
 # The file name of a model path, lowercase, without its folder: "D:/m/SmolLM2.gguf" -> "smollm2.gguf". The cut is at
 # the last / or \, an ASCII byte, so a byte slice keeps every UTF-8 character of the name whole.
@@ -1084,6 +1118,8 @@ class stzNeuralChat from stzObject
 	@nTopK = 40
 	@nSeed = 42
 	@vTurns = []   # [ [role, text], ... ] the transcript (for Show/History)
+	@tCaller = ""  # this conversation's name to the engine: the cache rows it writes are its own (RADAR-INFERENCECHANNEL-01)
+	@nRereads = 0  # the turns on which another conversation had taken the cache, so this one read its transcript again
 
 	# Builds a chat session with a system prompt, or a default brief-answer prompt when none is given.
 	#
@@ -1096,6 +1132,7 @@ class stzNeuralChat from stzObject
 		else
 			@tSystem = "You are a helpful assistant. Answer briefly."
 		end
+		@tCaller = "chat-" + StzEngineUUIDV4()
 	end
 	# Sets the sampling temperature that later turns use; 0 is greedy and deterministic.
 	#
@@ -1162,6 +1199,7 @@ class stzNeuralChat from stzObject
 				"<|im_start|>assistant" + Char(10)
 			@bStarted = true
 			_StzNeuralGate()
+			_StzNeuralNameCaller(@tCaller)
 			tReply = StzEngineNeuralGenerateXT(tPrompt, @nMaxTokens,
 				@nTemperature, @nTopP, @nTopK, @nSeed)
 		else
@@ -1170,8 +1208,17 @@ class stzNeuralChat from stzObject
 			tCont = "<|im_end|>" + Char(10) +
 				"<|im_start|>user" + Char(10) + tSafe + "<|im_end|>" + Char(10) +
 				"<|im_start|>assistant" + Char(10)
+			_StzNeuralGate()
+			_StzNeuralNameCaller(@tCaller)
 			tReply = StzEngineNeuralGenerateCont(tCont, @nMaxTokens,
 				@nTemperature, @nTopP, @nTopK, @nSeed)
+			# another conversation's turns took the cache since this one's last: the engine refuses to continue them
+			# (error 4), and this conversation reads its own transcript again
+			if tReply = "" and StzEngineNeuralGenLastError() = 4
+				@nRereads = @nRereads + 1
+				tReply = StzEngineNeuralGenerateXT(this.TranscriptPrompt(), @nMaxTokens,
+					@nTemperature, @nTopP, @nTopK, @nSeed)
+			end
 		end
 		_StzNeuralDoor("chat", "turn " + String((Len(@vTurns) + 1) / 2) + ": " + String(Len(tReply)) + " bytes")
 		@vTurns + [ "assistant", tReply ]
@@ -1180,6 +1227,30 @@ class stzNeuralChat from stzObject
 		def SayQ(ptUser)
 			return new stzString(this.Say(ptUser))
 		end
+	# Returns the conversation as one prompt, built from its own transcript: the system prompt, every turn, and the
+	# opening of the next answer.
+	#
+	#   returns    a text in the model's chat format; every turn's text is made safe as Say makes it
+	#   note       Say reads it when another conversation took the engine's cache since this one's last turn
+	#   see        Say, History, Rereads
+	def TranscriptPrompt
+		tOut = "<|im_start|>system" + Char(10) + @tSystem + "<|im_end|>" + Char(10)
+		nTurns = Len(@vTurns)
+		for nAt = 1 to nTurns
+			tOut = tOut + "<|im_start|>" + @vTurns[nAt][1] + Char(10) + StzChatSafeText(@vTurns[nAt][2]) + "<|im_end|>" + Char(10)
+		end
+		return tOut + "<|im_start|>assistant" + Char(10)
+	end
+
+	# Returns how many turns found the engine's cache taken by another conversation, so that this one read its own
+	# transcript again.
+	#
+	#   returns    a number; 0 while this conversation's turns follow one another
+	#   see        Say, TranscriptPrompt
+	def Rereads
+		return @nRereads
+	end
+
 	# Returns how many turns the transcript holds, counting user and assistant turns each.
 	#
 	#   returns    a number; 0 before the first answered turn
