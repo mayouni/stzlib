@@ -1167,7 +1167,7 @@ class stzSoftanzuter
 				nAt = Find(@vRuleNames, vNames[nN])
 				vWrong[nAt] = vWrong[nAt] + 1
 			end
-			vNames = this.RulesThatWrote()
+			vNames = this.RulesThatFired()
 			nNames = Len(vNames)
 			for nN = 1 to nNames
 				nAt = Find(@vRuleNames, vNames[nN])
@@ -1617,8 +1617,7 @@ class stzSoftanzuter
 		return false
 	end
 
-	# Raises an error when a rule is ill-formed: its patterns, or a fact to write that is not three terms or writes a
-	# variable no presence pattern finds.
+	# Raises an error when a rule is ill-formed: a bad pattern, a bad fact to write, or a variable never found.
 	#
 	#   ptName    the rule's name, for the error
 	#   pvWhen    its patterns
@@ -1696,7 +1695,7 @@ class stzSoftanzuter
 	#
 	#   returns   a list of rule names, in the order met
 	#   see       CheckExamples
-	def RulesThatWrote
+	def RulesThatFired
 		vNames = []
 		nAll = Len(@vThoughts)
 		for nAt = @nSeeds + 1 to nAll
