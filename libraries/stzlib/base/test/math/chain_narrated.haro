@@ -1,0 +1,213 @@
+# THE GUARD OF stzFormulaChain (SOFTANZA_MATH_PLAN.md M8, RADAR-TYPEDCOMPOSE-01) -- a chain of formulas whose
+# quantities carry a unit and an allowed interval, checked before the formulas are combined.
+#
+# Every question is answered PROVED, REFUTED or UNPROVED, and this guard holds each answer to a case whose truth was
+# worked by hand: a speed of d / t with t from 1 to 60 never divides by zero and never passes 1000 when d stays under
+# 1000; the same speed with t from 0 divides by zero at t = 0 and passes 1000 near t = 1/2. Each wrong chain below is
+# wrong in ONE named way, and the guard asks that the checker finds that way and no other.
+#
+#   cd libraries/stzlib/base/test/math
+#   haro chain_narrated.haro          (STZ_ENGINE_DIR names an engine root that holds stz_z3)
+load "../../stzBase.ring"
+load "../../math/stzFormulaChain.haro"
+
+$nPass = 0
+$nFail = 0
+
+? "-- 1. A UNIT IS POWERS OF THE SEVEN SI BASE UNITS AND A SCALE, READ EXACTLY"
+chk("km/h is metres per second at the scale 1000/3600 = 5/18", StzChainUnitsSame(StzChainUnit("km/h"), [1, 0, -1, 0, 0, 0, 0, 5, 18]))
+chk("a newton is kg*m/s^2, written " + StzChainUnitText(StzChainUnit("N")), StzChainUnitsSame(StzChainUnit("N"), StzChainUnit("kg*m/s^2")))
+chk("a joule per second is a watt", StzChainUnitsSame(StzChainUnit("J/s"), StzChainUnit("W")))
+chk("m/s/s is m/s^2: each / divides by the next symbol alone", StzChainUnitsSame(StzChainUnit("m/s/s"), StzChainUnit("m/s^2")))
+chk("km and m are one dimension at two scales: same dimension, not the same unit", StzChainDimensionsSame(StzChainUnit("km"), StzChainUnit("m")) and not StzChainUnitsSame(StzChainUnit("km"), StzChainUnit("m")))
+
+? "-- 2. A SOUND CHAIN: EVERY ANSWER IS PROVED"
+# d in [0, 1000] m, t in [1, 60] s: v = d / t lies in [0, 1000] m/s; E = m v^2 / 2 with m in [0, 10] kg is at most
+# 10 * 1000^2 / 2 = 5,000,000 J; and m v^2 / 2 = m d^2 / (2 t^2) wherever t is not zero
+oC = _SpeedChain(1)
+bAll = oC.Check()
+chk("Check() answers true, every one of the 8 answers PROVED  [" + String(Len(oC.Results())) + " answers]", bAll and Len(oC.Results()) = 8)
+chk("units: v = d / t is m/s on both sides", oC.Verdict("units", "v") = "PROVED")
+chk("denominators: t never reaches zero on [1, 60]", oC.Verdict("denominators", "v") = "PROVED")
+chk("range: d / t stays inside v's [0, 1000]", oC.Verdict("range", "v") = "PROVED")
+chk("range: m v^2 / 2 stays inside E's [0, 5000000]", oC.Verdict("range", "E") = "PROVED")
+chk("route: m v^2 / 2 equals m d^2 / (2 t^2) for every allowed input", oC.Verdict("route", "E = m * d^2 / (2 * t^2)") = "PROVED")
+chk("the combined law of E in the chain's inputs alone is m * (d / t)^2 / 2", oC.CombinedLaw("E") = "m * (d / t)^2 / 2")
+
+? "-- 3. EACH WRONG CHAIN IS FOUND WRONG IN ITS ONE WAY, WITH THE REASON OR THE COUNTEREXAMPLE"
+oZ = _SpeedChain(0)
+oZ.Check()
+chk("NEGATIVE: with t from 0, the denominator reaches zero, and Z3 names t = 0: " + oZ.Detail("denominators", "v"), oZ.Verdict("denominators", "v") = "REFUTED" and StkFindFirst("(t 0.0)", oZ.Detail("denominators", "v")) > 0)
+chk("NEGATIVE: with t from 0, v leaves [0, 1000], and the counterexample names v's value: " + oZ.Detail("range", "v"), oZ.Verdict("range", "v") = "REFUTED" and StkFindFirst("(v ", oZ.Detail("range", "v")) > 0)
+chk("...while its units, which do not depend on t's interval, are still PROVED", oZ.Verdict("units", "v") = "PROVED")
+oKmh = new stzFormulaChain
+oKmh.Quantity("d", "m", 0, 1000)
+oKmh.Quantity("t", "s", 1, 60)
+oKmh.Quantity("w", "km/h", 0, 4000)
+oKmh.Step("w", "d / t")
+oKmh.Check()
+chk("NEGATIVE: a speed declared in km/h and computed in m/s is one dimension at two scales: " + oKmh.Detail("units", "w"), oKmh.Verdict("units", "w") = "REFUTED" and StkFindFirst("conversion factor", oKmh.Detail("units", "w")) > 0)
+oA = new stzFormulaChain
+oA.Quantity("d", "m", 0, 1000)
+oA.Quantity("t", "s", 1, 60)
+oA.Quantity("z", "m", 0, 2000)
+oA.Step("z", "d + t")
+oA.Check()
+chk("NEGATIVE: d + t adds metres and seconds: " + oA.Detail("units", "z"), oA.Verdict("units", "z") = "REFUTED" and oA.Detail("units", "z") = "'d + t' adds m and s")
+chk("...and its range, a question of numbers alone, is still answered PROVED", oA.Verdict("range", "z") = "PROVED")
+oL = _SpeedChain(1)
+oL.Quantity("u", "m/s", 0, 500)
+oL.Link("v", "u")
+oL.Check()
+chk("NEGATIVE: v may reach 1000 and the next formula's u allows only 500: " + oL.Detail("range", "v -> u"), oL.Verdict("range", "v -> u") = "REFUTED")
+chk("...though both ends of that joint are m/s", oL.Verdict("units", "v -> u") = "PROVED")
+oRoute = _SpeedChain(1)
+oRoute.Route("E", "m * d^2 / t^2")
+oRoute.Check()
+chk("NEGATIVE: a route that forgot the 1/2 differs, and Z3 says where: " + oRoute.Detail("route", "E = m * d^2 / t^2"), oRoute.Verdict("route", "E = m * d^2 / t^2") = "REFUTED")
+chk("...and the true route beside it is still PROVED", oRoute.Verdict("route", "E = m * d^2 / (2 * t^2)") = "PROVED")
+
+? "-- 4. WHAT Z3 CANNOT SETTLE IS UNPROVED, NEVER PASSED"
+oS = new stzFormulaChain
+oS.Quantity("x", "1", 0, 3)
+oS.Quantity("y", "1", -1, 1)
+oS.Step("y", "sin(x)")
+bS = oS.Check()
+chk("a formula with sin: its units are PROVED (a pure number in, a pure number out)", oS.Verdict("units", "y") = "PROVED")
+chk("...its range is UNPROVED, because Z3 decides polynomial and rational arithmetic", oS.Verdict("range", "y") = "UNPROVED")
+chk("...and Check() answers false: an UNPROVED answer is not a passed one", not bS)
+oT = new stzFormulaChain
+oT.Quantity("x", "1", -10, 10)
+oT.Quantity("y", "1", -10, 10)
+oT.Quantity("z", "1", -100000000, 100000000)
+oT.Step("z", "x^7 * y^5 - 3 * x^3 * y^6 + x * y^9 - 7")
+StzFormulaChainSetBudget(1)
+bT = oT.Check()
+StzFormulaChainSetBudget(5000)
+chk("a question past Z3's budget (1 ms here) is UNPROVED and names the budget: " + oT.Detail("range", "z"), oT.Verdict("range", "z") = "UNPROVED" and StkFindFirst("budget", oT.Detail("range", "z")) > 0 and not bT)
+chk("the budget is back at 5000 ms after the test", StzFormulaChainBudget() = 5000)
+
+? "-- 5. A CHAIN THAT CANNOT BE READ IS REFUSED BY NAME, NEVER ANSWERED"
+vtCodes = []
+oC2 = _SpeedChain(1)
+try
+	oC2.Quantity("v", "m/s", 0, 1)
+catch oErr
+	vtCodes + _Code(oErr.Message())
+end
+try
+	oC2.Quantity("w", "furlong", 0, 1)
+catch oErr
+	vtCodes + _Code(oErr.Message())
+end
+try
+	oC2.Quantity("w2", "m", 5, 1)
+catch oErr
+	vtCodes + _Code(oErr.Message())
+end
+try
+	oC2.Step("zz", "d")
+catch oErr
+	vtCodes + _Code(oErr.Message())
+end
+oX = new stzFormulaChain
+oX.Quantity("a", "m", 0, 1)
+oX.Step("a", "a + * 2")
+try
+	oX.Check()
+catch oErr
+	vtCodes + _Code(oErr.Message())
+end
+oU = new stzFormulaChain
+oU.Quantity("a", "m", 0, 1)
+oU.Step("a", "b + 1")
+try
+	oU.Check()
+catch oErr
+	vtCodes + _Code(oErr.Message())
+end
+oY = new stzFormulaChain
+oY.Quantity("a", "1", 0, 1)
+oY.Quantity("b", "1", 0, 1)
+oY.Step("a", "b")
+oY.Step("b", "a")
+oY.Route("a", "b")
+try
+	oY.Check()
+catch oErr
+	vtCodes + _Code(oErr.Message())
+end
+tWant = "MATH-CHAIN-DUPLICATE MATH-CHAIN-UNIT MATH-CHAIN-INTERVAL MATH-CHAIN-UNDECLARED MATH-CHAIN-SYNTAX MATH-CHAIN-UNDECLARED MATH-CHAIN-CYCLE"
+tGot = ""
+nCodes = Len(vtCodes)
+for i = 1 to nCodes
+	if tGot != ""
+		tGot = tGot + " "
+	end
+	tGot = tGot + vtCodes[i]
+end
+chk("a duplicate, an unknown unit, an upside-down interval, an undeclared output, a formula that does not parse, an undeclared input and a cycle are each refused by name  [" + tGot + "]", tGot = tWant)
+
+? "-- 6. A ROUTE GOES TO THE LEAN DOOR ONLY WHEN IT HOLDS FOR EVERY VALUE"
+# a = x + y, b = a^2, and the route b = x^2 + 2xy + y^2: a polynomial identity, true on the box and so everywhere
+oP = new stzFormulaChain
+oP.Quantity("x", "m", 0, 1)
+oP.Quantity("y", "m", 0, 1)
+oP.Quantity("a", "m", 0, 2)
+oP.Quantity("b", "m^2", 0, 4)
+oP.Step("a", "x + y")
+oP.Step("b", "a^2")
+oP.Route("b", "x^2 + 2*x*y + y^2")
+chk("the polynomial chain is PROVED, its route included", oP.Check())
+oClaim = oP.RouteClaim(1)
+vK = oClaim.Check()
+nVerdict = vK[1][2]
+chk("its route becomes the claim '" + oClaim.Statement() + "', which holds at every point the claim samples", nVerdict = 1)
+chk("...and the claim carries a Lean theorem name: " + oClaim.TheoremName(), oClaim.TheoremName() != "")
+tRefused = ""
+try
+	oC.RouteClaim(1)
+catch oErr
+	tRefused = _Code(oErr.Message())
+end
+chk("NEGATIVE: the speed chain's route divides by t, so it is NOT handed over as a law for every value  [" + tRefused + "]", tRefused = "MATH-CHAIN-HYPOTHESIS")
+
+? "=============================================================="
+? " " + String($nPass) + " ok, " + String($nFail) + " failed"
+? "=============================================================="
+if $nFail > 0
+	Shutdown(1)
+end
+
+func chk(tLabel, bCond)
+	if bCond
+		$nPass++
+		? "   ok   " + tLabel
+	else
+		$nFail++
+		? "  FAIL  " + tLabel
+	end
+end
+
+# the speed chain of scene 2, with t starting at nT0
+func _SpeedChain(nT0)
+	oS = new stzFormulaChain
+	oS.Quantity("d", "m", 0, 1000)
+	oS.Quantity("t", "s", nT0, 60)
+	oS.Quantity("v", "m/s", 0, 1000)
+	oS.Quantity("m", "kg", 0, 10)
+	oS.Quantity("E", "J", 0, 5000000)
+	oS.Step("v", "d / t")
+	oS.Step("E", "m * v^2 / 2")
+	oS.Route("E", "m * d^2 / (2 * t^2)")
+	return oS
+end
+
+# the refusal's name: the text before its first colon
+func _Code(tMessage)
+	nAt = StkFindFirst(":", tMessage)
+	if nAt = 0
+		return Trim(tMessage)
+	end
+	return Trim(SubStr(tMessage, 1, nAt - 1))
+end

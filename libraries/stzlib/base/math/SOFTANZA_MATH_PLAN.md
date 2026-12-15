@@ -1399,6 +1399,39 @@ denominator that reaches zero inside its range, two routes that differ -- and
 whose positives are cases solved by hand. **Cost**: about three desk-hours by
 estimate, no engine line: no Zig and no Rust twin owed.
 
+**Built 2026-12-16**: `base/math/stzFormulaChain.haro` (loaded on purpose,
+not by `stzBase`, because it brings the Z3 library with it). A chain declares
+`Quantity(name, unit, low, high)`, `Step(output, formula)`, `Link(from, to)`
+and `Route(name, formula)`; `Check()` answers every question PROVED, REFUTED
+or UNPROVED, `Verdict` and `Detail` read one answer, `Report()` reads them all,
+`CombinedLaw` writes a quantity in the chain's inputs alone, and `RouteClaim`
+hands a route to `stzMathClaim`. The formula reader translates the written
+form to SMT-LIB and computes the formula's unit on the way, so a sum of metres
+and seconds is caught inside one formula, not only at a joint. **Proved**: the
+guard `base/test/math/chain_narrated.haro` reads **32 of 32 on haro.exe** (built
+2026-12-03) with the engine at `D:\GitHub\_logic_engine` (stzlib 72e83d71b, the
+build that holds `stz_z3`), about 65 seconds: the unit algebra, a sound chain
+whose eight answers are all PROVED, six chains each wrong in one named way and
+found wrong in that way with the reason or Z3's counterexample (a denominator
+reaching zero at t = 0, a speed passing 1000 near t = 1/2, a missing km/h
+factor, metres added to seconds, a joint wider than its consumer, a route that
+forgot a half), `sin` and a spent time budget answered UNPROVED with `Check()`
+false, seven refusals by name, and a polynomial route handed to `stzMathClaim`
+and holding there. **The guard can fail**: five faults in the checker, in two
+rounds -- a quotient's units multiplied, a sum's units never compared, a spent
+budget read as a proof, a joint's interval tested with `or`, a quotient handed
+to Lean -- turned 5 and 3 lines red, each where it was aimed; the checker was
+restored byte for byte. **Found on the way, and decided**: `stzMathClaim`
+states a law with no conditions, so the speed chain's route -- true wherever t
+is not zero -- was judged false by the claim's own sampling at t = 0.
+`RouteClaim` therefore hands over only a route that divides by nothing (two
+polynomials that agree on a box agree everywhere) and refuses the others by
+name, `MATH-CHAIN-HYPOTHESIS`, until a claim can carry its hypotheses; the
+chain's own `Check()` proves such a route on its allowed inputs. **Not
+proved, said plainly**: the shared engine Haro loads (`C:\haro-engine`, built
+2026-12-02) holds no `stz_z3`, so neither this chain nor `stzSmtSolver` runs
+on it until that engine is rebuilt; the Lean door itself was not run here.
+
 ### M6 -- A bridge to formal proof
 
 **Deliverable**: `stzMathClaim.ToLean()` emits a Lean 4 statement against

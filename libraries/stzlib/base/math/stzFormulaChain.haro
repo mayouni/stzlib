@@ -1,0 +1,1030 @@
+#=====================================================================#
+#  STZFORMULACHAIN -- a chain of formulas, each quantity typed by its  #
+#  unit and by the interval of values it may take, and checked before  #
+#  the formulas are combined (SOFTANZA_MATH_PLAN.md M8)                #
+#=====================================================================#
+#
+# Two formulas are often joined because a quantity has the same NAME in both. Marom and Buehler (MIT, FormalGen,
+# arXiv 2611.41809) measured how often such a join is sound: 3 times in 100, once units and allowed values are checked.
+# A chain here declares every quantity with its unit and its interval, and every step as a formula that computes one
+# quantity from others. Check() then asks four questions, and answers each one PROVED, REFUTED or UNPROVED:
+#
+#   units         the units of a formula agree with each other and with the quantity it computes -- decided exactly,
+#                 with each unit written as powers of the seven SI base units and a scale
+#   denominators  no denominator of a formula reaches zero while its inputs stay in their intervals
+#   range         while its inputs stay in their intervals, a formula gives a value inside the interval of the
+#                 quantity it computes -- so the next formula receives an allowed input
+#   route         two ways of computing one quantity, declared equal, agree for every allowed input
+#
+# The last three are decided by the Z3 solver, by asking for the OPPOSITE: Z3 answering that the opposite cannot
+# happen is the proof, and when it can, Z3 names the inputs where it does (the counterexample). Z3 decides
+# polynomial and rational arithmetic; a formula with sin, cos, tan, exp, log or sqrt is answered UNPROVED, and so is
+# any question Z3 cannot settle within its time budget. UNPROVED is never read as passed.
+#
+#   example    load "stzlib.ring"
+#              load "base/math/stzFormulaChain.haro"
+#              oC = new stzFormulaChain
+#              oC.Quantity("d", "m", 0, 1000)        # a distance of 0 to 1000 metres
+#              oC.Quantity("t", "s", 1, 60)          # a time of 1 to 60 seconds
+#              oC.Quantity("v", "m/s", 0, 1000)      # a speed
+#              oC.Step("v", "d / t")                 # the speed is computed from the distance and the time
+#              ? oC.Check()                          #--> true
+#              ? oC.Verdict("range", "v")            #--> PROVED
+#
+# Units written: products and quotients of symbols, each with an optional whole power, read left to right --
+# kg*m/s^2 is kilogram times metre over second squared. Known symbols: m kg s A K mol cd (the SI base units),
+# g km cm mm min h (scaled), N J W Pa Hz C V (derived), and 1 for a pure number.
+#
+# Formulas written: + - * / and ^ with a whole power, parentheses, numbers such as 2 or 0.5, the declared
+# quantities, abs(x), and sin cos tan exp log sqrt (which make the formula UNPROVED for Z3).
+#
+# Refusals, named: MATH-CHAIN-NAME, MATH-CHAIN-DUPLICATE, MATH-CHAIN-UNIT, MATH-CHAIN-INTERVAL, MATH-CHAIN-SYNTAX,
+# MATH-CHAIN-UNDECLARED, MATH-CHAIN-CYCLE, MATH-CHAIN-HYPOTHESIS.
+#
+# The solver is the vendored Z3 (base/logic/stzSmtSolver.haro), so STZ_ENGINE_DIR must name an engine that holds
+# stz_z3.
+
+load "../logic/stzSmtSolver.haro"
+
+$nChainZ3Ms = 5000
+$nChainZ3Mb = 1024
+
+func StzFormulaChainQ
+	return new stzFormulaChain
+end
+
+# The time Z3 may spend on one question, in milliseconds (5000 unless set). A question it cannot settle in that time
+# is answered UNPROVED.
+func StzFormulaChainSetBudget(nMs)
+	$nChainZ3Ms = nMs
+end
+
+func StzFormulaChainBudget
+	return $nChainZ3Ms
+end
+
+# A unit as a vector of nine whole numbers: the powers of m, kg, s, A, K, mol and cd, then the scale as a numerator
+# and a denominator. "km/h" is [1, 0, -1, 0, 0, 0, 0, 5, 18]: metres per second, times 1000/3600.
+func StzChainUnit(tUnit)
+	vU = [0, 0, 0, 0, 0, 0, 0, 1, 1]
+	tT = Trim(tUnit)
+	if tT = "" or tT = "1"
+		return vU
+	end
+	nN = Len(tT)
+	nI = 1
+	nSign = 1
+	bMore = true
+	while bMore
+		while nI <= nN and tT[nI] = " "
+			nI = nI + 1
+		end
+		tSym = ""
+		while nI <= nN and _ChainIsLetter(tT[nI])
+			tSym = tSym + tT[nI]
+			nI = nI + 1
+		end
+		if tSym = ""
+			StzRaise("MATH-CHAIN-UNIT: a unit symbol was expected at position " + String(nI) + " of '" + tUnit + "'.")
+		end
+		nPow = 1
+		if nI <= nN and tT[nI] = "^"
+			nI = nI + 1
+			nPowSign = 1
+			if nI <= nN and tT[nI] = "-"
+				nPowSign = -1
+				nI = nI + 1
+			end
+			tDigits = ""
+			while nI <= nN and _ChainIsDigit(tT[nI])
+				tDigits = tDigits + tT[nI]
+				nI = nI + 1
+			end
+			if tDigits = ""
+				StzRaise("MATH-CHAIN-UNIT: a whole power was expected after ^ in '" + tUnit + "'.")
+			end
+			nPow = nPowSign * Number(tDigits)
+		end
+		vS = _ChainUnitSymbol(tSym)
+		if Len(vS) = 0
+			StzRaise("MATH-CHAIN-UNIT: '" + tSym + "' in '" + tUnit + "' is not a unit this chain knows (m kg s A K mol cd, g km cm mm min h, N J W Pa Hz C V, 1).")
+		end
+		vU = _ChainUnitTimes(vU, vS, nSign * nPow)
+		while nI <= nN and tT[nI] = " "
+			nI = nI + 1
+		end
+		if nI > nN
+			bMore = false
+		else
+			tOp = tT[nI]
+			if tOp = "*"
+				nSign = 1
+			elseif tOp = "/"
+				nSign = -1
+			else
+				StzRaise("MATH-CHAIN-UNIT: '" + tOp + "' at position " + String(nI) + " of '" + tUnit + "' is neither * nor /.")
+			end
+			nI = nI + 1
+		end
+	end
+	return vU
+end
+
+# The unit as it is read: "kg*m^2/s^2", "1" for a pure number, and the scale after it when it is not 1.
+func StzChainUnitText(vU)
+	vtNames = ["m", "kg", "s", "A", "K", "mol", "cd"]
+	tUp = ""
+	tDown = ""
+	for i = 1 to 7
+		nE = vU[i]
+		if nE > 0
+			if tUp != ""
+				tUp = tUp + "*"
+			end
+			tUp = tUp + vtNames[i]
+			if nE > 1
+				tUp = tUp + "^" + String(nE)
+			end
+		elseif nE < 0
+			if tDown != ""
+				tDown = tDown + "*"
+			end
+			tDown = tDown + vtNames[i]
+			if nE < -1
+				tDown = tDown + "^" + String(-nE)
+			end
+		end
+	end
+	if tUp = ""
+		tUp = "1"
+	end
+	tOut = tUp
+	if tDown != ""
+		tOut = tOut + "/" + tDown
+	end
+	if vU[8] != 1 or vU[9] != 1
+		tOut = tOut + " (x" + String(vU[8])
+		if vU[9] != 1
+			tOut = tOut + "/" + String(vU[9])
+		end
+		tOut = tOut + ")"
+	end
+	return tOut
+end
+
+func StzChainUnitsSame(vA, vB)
+	for i = 1 to 9
+		if vA[i] != vB[i]
+			return false
+		end
+	end
+	return true
+end
+
+# same powers of the base units, whatever the scale: km and m are one dimension at two scales
+func StzChainDimensionsSame(vA, vB)
+	for i = 1 to 7
+		if vA[i] != vB[i]
+			return false
+		end
+	end
+	return true
+end
+
+func _ChainUnitSymbol(tS)
+	if tS = "m"
+		return [1, 0, 0, 0, 0, 0, 0, 1, 1]
+	elseif tS = "kg"
+		return [0, 1, 0, 0, 0, 0, 0, 1, 1]
+	elseif tS = "s"
+		return [0, 0, 1, 0, 0, 0, 0, 1, 1]
+	elseif tS = "A"
+		return [0, 0, 0, 1, 0, 0, 0, 1, 1]
+	elseif tS = "K"
+		return [0, 0, 0, 0, 1, 0, 0, 1, 1]
+	elseif tS = "mol"
+		return [0, 0, 0, 0, 0, 1, 0, 1, 1]
+	elseif tS = "cd"
+		return [0, 0, 0, 0, 0, 0, 1, 1, 1]
+	elseif tS = "g"
+		return [0, 1, 0, 0, 0, 0, 0, 1, 1000]
+	elseif tS = "km"
+		return [1, 0, 0, 0, 0, 0, 0, 1000, 1]
+	elseif tS = "cm"
+		return [1, 0, 0, 0, 0, 0, 0, 1, 100]
+	elseif tS = "mm"
+		return [1, 0, 0, 0, 0, 0, 0, 1, 1000]
+	elseif tS = "min"
+		return [0, 0, 1, 0, 0, 0, 0, 60, 1]
+	elseif tS = "h"
+		return [0, 0, 1, 0, 0, 0, 0, 3600, 1]
+	elseif tS = "N"
+		return [1, 1, -2, 0, 0, 0, 0, 1, 1]
+	elseif tS = "J"
+		return [2, 1, -2, 0, 0, 0, 0, 1, 1]
+	elseif tS = "W"
+		return [2, 1, -3, 0, 0, 0, 0, 1, 1]
+	elseif tS = "Pa"
+		return [-1, 1, -2, 0, 0, 0, 0, 1, 1]
+	elseif tS = "Hz"
+		return [0, 0, -1, 0, 0, 0, 0, 1, 1]
+	elseif tS = "C"
+		return [0, 0, 1, 1, 0, 0, 0, 1, 1]
+	elseif tS = "V"
+		return [2, 1, -3, -1, 0, 0, 0, 1, 1]
+	end
+	return []
+end
+
+# vA times vB to the power nP (nP may be negative): the powers add, the scales multiply
+func _ChainUnitTimes(vA, vB, nP)
+	vOut = []
+	for i = 1 to 7
+		vOut + (vA[i] + nP * vB[i])
+	end
+	nNum = vA[8]
+	nDen = vA[9]
+	nK = nP
+	if nK < 0
+		nK = -nK
+	end
+	for i = 1 to nK
+		if nP > 0
+			nNum = nNum * vB[8]
+			nDen = nDen * vB[9]
+		else
+			nNum = nNum * vB[9]
+			nDen = nDen * vB[8]
+		end
+	end
+	nG = _ChainGcd(nNum, nDen)
+	vOut + ((nNum - nNum % nG) / nG)
+	vOut + ((nDen - nDen % nG) / nG)
+	return vOut
+end
+
+func _ChainGcd(nA, nB)
+	nX = nA
+	nY = nB
+	while nY != 0
+		nR = nX % nY
+		nX = nY
+		nY = nR
+	end
+	return nX
+end
+
+func _ChainIsLetter(tC)
+	if tC = ""
+		return false
+	end
+	return StkFindFirst(tC, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_") > 0
+end
+
+func _ChainIsDigit(tC)
+	if tC = ""
+		return false
+	end
+	return StkFindFirst(tC, "0123456789") > 0
+end
+
+# a number of the chain written as Z3 reads a real: 3 -> 3.0, -2.5 -> (- 2.5)
+func _ChainSmtNumber(xN)
+	tT = String(xN)
+	bNeg = false
+	if tT[1] = "-"
+		bNeg = true
+		tT = SubStr(tT, 2, Len(tT) - 1)
+	end
+	if StkFindFirst(".", tT) = 0
+		tT = tT + ".0"
+	end
+	if tT[1] = "."
+		tT = "0" + tT
+	end
+	if bNeg
+		return "(- " + tT + ")"
+	end
+	return tT
+end
+
+class stzFormulaChain from stzObject
+
+	@vtNames = []
+	@vvUnits = []
+	@vxLo = []
+	@vxHi = []
+
+	@vtStepOut = []
+	@vtStepExpr = []
+	@vtLinkFrom = []
+	@vtLinkTo = []
+	@vtRouteName = []
+	@vtRouteExpr = []
+
+	@vrResults = []
+
+	# the reader of one formula: its text, where it stands, and what it has learned so far
+	@tSrc = ""
+	@nPos = 1
+	@nLen = 0
+	@vUnit = []
+	@vtDens = []
+	@vtSeen = []
+	@tTrans = ""
+	@tUnitErr = ""
+	@bInline = false
+	@nDepth = 0
+
+	def init
+	end
+
+	# Declares a quantity: its name, its unit, and the interval [xLo, xHi] of the values it may take.
+	def Quantity(tName, tUnit, xLo, xHi)
+		if not IsString(tName) or tName = "" or not _ChainIsLetter(tName[1])
+			StzRaise("MATH-CHAIN-NAME: a quantity's name begins with a letter, such as v or speed.")
+		end
+		nN = Len(tName)
+		for i = 1 to nN
+			tC = tName[i]
+			if not (_ChainIsLetter(tC) or _ChainIsDigit(tC))
+				StzRaise("MATH-CHAIN-NAME: '" + tName + "' holds '" + tC + "'; a name is letters, digits and _.")
+			end
+		end
+		if this._QIndex(tName) > 0
+			StzRaise("MATH-CHAIN-DUPLICATE: the quantity " + tName + " is declared twice.")
+		end
+		if not (IsNumber(xLo) and IsNumber(xHi)) or xLo > xHi
+			StzRaise("MATH-CHAIN-INTERVAL: the interval of " + tName + " is two numbers, the lower one first.")
+		end
+		vU = StzChainUnit(tUnit)
+		@vtNames + tName
+		@vvUnits + vU
+		@vxLo + xLo
+		@vxHi + xHi
+	end
+
+	# Declares that the quantity tOut is computed by the formula tExpr from other declared quantities.
+	def Step(tOut, tExpr)
+		if this._QIndex(tOut) = 0
+			StzRaise("MATH-CHAIN-UNDECLARED: declare the quantity " + tOut + " before the step that computes it.")
+		end
+		if this._StepIndex(tOut) > 0
+			StzRaise("MATH-CHAIN-DUPLICATE: two steps compute " + tOut + "; a chain computes each quantity once.")
+		end
+		@vtStepOut + tOut
+		@vtStepExpr + tExpr
+	end
+
+	# Declares that the quantity tFrom feeds the quantity tTo, two names for one joint between two formulas.
+	def Link(tFrom, tTo)
+		@vtLinkFrom + tFrom
+		@vtLinkTo + tTo
+	end
+
+	# Declares that the quantity tName, computed through the chain, equals the formula tExpr for every allowed input.
+	def Route(tName, tExpr)
+		@vtRouteName + tName
+		@vtRouteExpr + tExpr
+	end
+
+	# Asks the four questions of every step, joint and route; true when every answer is PROVED.
+	def Check
+		@vrResults = []
+		nSteps = Len(@vtStepOut)
+		for k = 1 to nSteps
+			this._CheckStep(k)
+		end
+		nLinks = Len(@vtLinkFrom)
+		for k = 1 to nLinks
+			this._CheckLink(k)
+		end
+		nRoutes = Len(@vtRouteName)
+		for k = 1 to nRoutes
+			this._CheckRoute(k)
+		end
+		nR = Len(@vrResults)
+		for k = 1 to nR
+			mR = @vrResults[k]
+			tV = mR["verdict"] else ""
+			if tV != "PROVED"
+				return false
+			end
+		end
+		return true
+	end
+
+	# Every answer of the last Check(), each a record of check, subject, verdict and detail.
+	def Results
+		return @vrResults
+	end
+
+	# The verdict of one question of the last Check(), such as Verdict("range", "v"); "" when it was not asked.
+	def Verdict(tCheck, tSubject)
+		return this._Field(tCheck, tSubject, "verdict")
+	end
+
+	# The detail of one answer: the reason, or the counterexample Z3 found.
+	def Detail(tCheck, tSubject)
+		return this._Field(tCheck, tSubject, "detail")
+	end
+
+	# One line per answer, for a person to read.
+	def Report
+		vtOut = []
+		nR = Len(@vrResults)
+		for k = 1 to nR
+			mR = @vrResults[k]
+			tV = mR["verdict"] else ""
+			tC = mR["check"] else ""
+			tS = mR["subject"] else ""
+			tD = mR["detail"] else ""
+			vtOut + (tV + "  " + tC + " of " + tS + ": " + tD)
+		end
+		return vtOut
+	end
+
+	# The formula of a quantity written in the chain's inputs alone: each quantity a step computes is replaced by
+	# its formula, in parentheses. E computed from m and v, v from d and t: "m * (d / t)^2 / 2".
+	def CombinedLaw(tName)
+		nS = this._StepIndex(tName)
+		if nS = 0
+			return tName
+		end
+		return this._InlineText(@vtStepExpr[nS], 0)
+	end
+
+	# A route as a claim of the mathematics plane: its two sides in the chain's inputs, ready for stzMathClaim's
+	# check and its Lean door (M6). Only a route that divides by nothing is handed over: a claim states its law for
+	# every value, and two polynomials that agree on a box of allowed inputs agree everywhere, while a quotient holds
+	# only where its denominator is not zero (MATH-CHAIN-HYPOTHESIS). stzMathClaim reads single-letter variables.
+	def RouteClaim(nRoute)
+		tL = this.CombinedLaw(@vtRouteName[nRoute])
+		tR = this._InlineText(@vtRouteExpr[nRoute], 0)
+		tSkip = this._Compile(@vtRouteName[nRoute], true)
+		vtVars = @vtSeen
+		nDens = Len(@vtDens)
+		tSkip = this._Compile(@vtRouteExpr[nRoute], true)
+		nDens = nDens + Len(@vtDens)
+		if nDens > 0
+			StzRaise("MATH-CHAIN-HYPOTHESIS: the route of " + @vtRouteName[nRoute] + " divides, so it holds only where its denominators are not zero, and a claim states its law with no such condition. The chain's own Check() proves it on the allowed inputs.")
+		end
+		nS = Len(@vtSeen)
+		for j = 1 to nS
+			if not this._Has(vtVars, @vtSeen[j])
+				vtVars + @vtSeen[j]
+			end
+		end
+		return StzMathClaimQ([ [:kind, "identity"], [:lhs, tL], [:rhs, tR], [:vars, vtVars], [:label, "route of " + @vtRouteName[nRoute]] ])
+	end
+
+	#-- the four checks
+
+	def _CheckStep(nK)
+		tOut = @vtStepOut[nK]
+		tExpr = @vtStepExpr[nK]
+		tS = this._Compile(tExpr, false)
+		vU = @vUnit
+		vtDens = @vtDens
+		vtSeen = @vtSeen
+		tTrans = @tTrans
+		vUOut = @vvUnits[this._QIndex(tOut)]
+		if @tUnitErr != ""
+			this._Say("units", tOut, "REFUTED", @tUnitErr)
+		elseif not StzChainUnitsSame(vU, vUOut)
+			tWhy = "the formula " + tExpr + " gives " + StzChainUnitText(vU) + " and " + tOut + " is declared " + StzChainUnitText(vUOut)
+			if StzChainDimensionsSame(vU, vUOut)
+				tWhy = tWhy + ": one dimension at two scales, so a conversion factor is missing"
+			end
+			this._Say("units", tOut, "REFUTED", tWhy)
+		else
+			this._Say("units", tOut, "PROVED", tOut + " = " + tExpr + " is " + StzChainUnitText(vU) + " on both sides")
+		end
+		if tTrans != ""
+			tWhy = "Z3 decides polynomial and rational arithmetic, and " + tExpr + " uses " + tTrans
+			this._Say("denominators", tOut, "UNPROVED", tWhy)
+			this._Say("range", tOut, "UNPROVED", tWhy)
+			return
+		end
+		tHead = this._Declarations(vtSeen)
+		# no denominator reaches zero
+		nD = Len(vtDens)
+		bDone = false
+		for j = 1 to nD
+			if not bDone
+				vZ = this._Ask(tHead + "(assert (= " + vtDens[j] + " 0.0))" + Char(10), vtSeen, "", "")
+				if vZ[1] = "sat"
+					this._Say("denominators", tOut, "REFUTED", "a denominator of " + tExpr + " reaches zero at " + vZ[2])
+					bDone = true
+				elseif vZ[1] != "unsat"
+					this._Say("denominators", tOut, "UNPROVED", vZ[2])
+					bDone = true
+				end
+			end
+		end
+		if not bDone
+			if nD = 0
+				this._Say("denominators", tOut, "PROVED", tExpr + " divides by nothing")
+			else
+				if nD = 1
+					this._Say("denominators", tOut, "PROVED", "the denominator of " + tExpr + " never reaches zero on the allowed inputs")
+				else
+					this._Say("denominators", tOut, "PROVED", "none of the " + String(nD) + " denominators of " + tExpr + " reaches zero on the allowed inputs")
+				end
+			end
+		end
+		# the value stays in its interval
+		nQ = this._QIndex(tOut)
+		tLo = _ChainSmtNumber(@vxLo[nQ])
+		tHi = _ChainSmtNumber(@vxHi[nQ])
+		tNonZero = ""
+		for j = 1 to nD
+			tNonZero = tNonZero + "(assert (not (= " + vtDens[j] + " 0.0)))" + Char(10)
+		end
+		tAsk = tHead + tNonZero + "(assert (not (and (<= " + tLo + " " + tS + ") (<= " + tS + " " + tHi + "))))" + Char(10)
+		vZ = this._Ask(tAsk, vtSeen, tS, tOut)
+		tInterval = "[" + String(@vxLo[nQ]) + ", " + String(@vxHi[nQ]) + "]"
+		if vZ[1] = "unsat"
+			this._Say("range", tOut, "PROVED", "every allowed input gives " + tOut + " inside " + tInterval)
+		elseif vZ[1] = "sat"
+			this._Say("range", tOut, "REFUTED", tOut + " leaves " + tInterval + " at " + vZ[2])
+		else
+			this._Say("range", tOut, "UNPROVED", vZ[2])
+		end
+	end
+
+	def _CheckLink(nK)
+		tF = @vtLinkFrom[nK]
+		tT = @vtLinkTo[nK]
+		nF = this._QIndex(tF)
+		nT = this._QIndex(tT)
+		if nF = 0 or nT = 0
+			StzRaise("MATH-CHAIN-UNDECLARED: the joint " + tF + " -> " + tT + " names a quantity that is not declared.")
+		end
+		tSubject = tF + " -> " + tT
+		vUF = @vvUnits[nF]
+		vUT = @vvUnits[nT]
+		if not StzChainUnitsSame(vUF, vUT)
+			tWhy = tF + " is " + StzChainUnitText(vUF) + " and " + tT + " is " + StzChainUnitText(vUT)
+			if StzChainDimensionsSame(vUF, vUT)
+				tWhy = tWhy + ": one dimension at two scales, so a conversion factor is missing"
+			end
+			this._Say("units", tSubject, "REFUTED", tWhy)
+		else
+			this._Say("units", tSubject, "PROVED", "both ends are " + StzChainUnitText(vUF))
+		end
+		tIF = "[" + String(@vxLo[nF]) + ", " + String(@vxHi[nF]) + "]"
+		tIT = "[" + String(@vxLo[nT]) + ", " + String(@vxHi[nT]) + "]"
+		if @vxLo[nT] <= @vxLo[nF] and @vxHi[nF] <= @vxHi[nT]
+			this._Say("range", tSubject, "PROVED", tF + "'s interval " + tIF + " lies inside " + tT + "'s " + tIT)
+		else
+			this._Say("range", tSubject, "REFUTED", tF + " may take values in " + tIF + " and " + tT + " allows only " + tIT)
+		end
+	end
+
+	def _CheckRoute(nK)
+		tName = @vtRouteName[nK]
+		tExpr = @vtRouteExpr[nK]
+		nQ = this._QIndex(tName)
+		if nQ = 0
+			StzRaise("MATH-CHAIN-UNDECLARED: the route names " + tName + ", which is not declared.")
+		end
+		tSubject = tName + " = " + tExpr
+		tL = this._Compile(tName, true)
+		vtSeenL = @vtSeen
+		vtDensL = @vtDens
+		tTransL = @tTrans
+		tR = this._Compile(tExpr, true)
+		vUR = @vUnit
+		if @tUnitErr != ""
+			this._Say("units", tSubject, "REFUTED", @tUnitErr)
+		elseif not StzChainUnitsSame(vUR, @vvUnits[nQ])
+			this._Say("units", tSubject, "REFUTED", tExpr + " gives " + StzChainUnitText(vUR) + " and " + tName + " is declared " + StzChainUnitText(@vvUnits[nQ]))
+		else
+			this._Say("units", tSubject, "PROVED", "both routes give " + StzChainUnitText(vUR))
+		end
+		if tTransL != "" or @tTrans != ""
+			tUsed = tTransL
+			if tUsed = ""
+				tUsed = @tTrans
+			end
+			this._Say("route", tSubject, "UNPROVED", "Z3 decides polynomial and rational arithmetic, and a route uses " + tUsed)
+			return
+		end
+		vtSeen = vtSeenL
+		nS = Len(@vtSeen)
+		for j = 1 to nS
+			if not this._Has(vtSeen, @vtSeen[j])
+				vtSeen + @vtSeen[j]
+			end
+		end
+		tAsk = this._Declarations(vtSeen)
+		nD = Len(vtDensL)
+		for j = 1 to nD
+			tAsk = tAsk + "(assert (not (= " + vtDensL[j] + " 0.0)))" + Char(10)
+		end
+		nD = Len(@vtDens)
+		for j = 1 to nD
+			tAsk = tAsk + "(assert (not (= " + @vtDens[j] + " 0.0)))" + Char(10)
+		end
+		tAsk = tAsk + "(assert (not (= " + tL + " " + tR + ")))" + Char(10)
+		vZ = this._Ask(tAsk, vtSeen, "", "")
+		if vZ[1] = "unsat"
+			this._Say("route", tSubject, "PROVED", "the two routes agree for every allowed input")
+		elseif vZ[1] = "sat"
+			this._Say("route", tSubject, "REFUTED", "the two routes differ at " + vZ[2])
+		else
+			this._Say("route", tSubject, "UNPROVED", vZ[2])
+		end
+	end
+
+	#-- talking to Z3
+
+	# the declarations of the inputs a question reads, each with its interval
+	def _Declarations(vtSeen)
+		tOut = "(set-option :produce-models true)" + Char(10)
+		nS = Len(vtSeen)
+		for j = 1 to nS
+			nQ = this._QIndex(vtSeen[j])
+			tOut = tOut + "(declare-const q_" + vtSeen[j] + " Real)" + Char(10)
+			tOut = tOut + "(assert (and (<= " + _ChainSmtNumber(@vxLo[nQ]) + " q_" + vtSeen[j] + ") (<= q_" + vtSeen[j] + " " + _ChainSmtNumber(@vxHi[nQ]) + ")))" + Char(10)
+		end
+		return tOut
+	end
+
+	# Asks Z3 whether the assertions can all hold. Answers [ "unsat" | "sat" | "unknown", detail ]: for sat, the
+	# detail is the counterexample -- the inputs' values and, when tShow is given, the value of that term, named tShowAs.
+	def _Ask(tScript, vtSeen, tShow, tShowAs)
+		vR = StzSmtRun(tScript + "(check-sat)" + Char(10), $nChainZ3Ms, $nChainZ3Mb)
+		if vR[1] = 1
+			return ["unknown", "Z3's time budget of " + String($nChainZ3Ms) + " ms ran out"]
+		elseif vR[1] != 0
+			return ["unknown", "Z3 refused the question: " + vR[2]]
+		end
+		tFirst = StzSmtFirstLine(vR[2])
+		if tFirst = "unsat"
+			return ["unsat", ""]
+		elseif tFirst != "sat"
+			return ["unknown", "Z3 answered " + tFirst]
+		end
+		tTerms = ""
+		nS = Len(vtSeen)
+		for j = 1 to nS
+			tTerms = tTerms + " q_" + vtSeen[j]
+		end
+		if tShow != ""
+			tTerms = tTerms + " " + tShow
+		end
+		vR = StzSmtRun(tScript + "(check-sat)" + Char(10) + "(get-value (" + tTerms + "))" + Char(10), $nChainZ3Ms, $nChainZ3Mb)
+		if vR[1] != 0
+			return ["sat", "(Z3 found inputs but did not name them)"]
+		end
+		tV = vR[2]
+		tV = SubStr(tV, Len(StzSmtFirstLine(tV)) + 1, Len(tV) - Len(StzSmtFirstLine(tV)))
+		tV = StzReplace(tV, Char(13), " ")
+		tV = StzReplace(tV, Char(10), " ")
+		tV = StzReplace(tV, "q_", "")
+		if tShow != ""
+			tV = StzReplace(tV, StzReplace(tShow, "q_", ""), tShowAs)
+		end
+		while StkFindFirst("  ", tV) > 0
+			tV = StzReplace(tV, "  ", " ")
+		end
+		return ["sat", Trim(tV)]
+	end
+
+	# one field of the answer to one question; "" when that question was not asked
+	def _Field(tCheck, tSubject, tField)
+		nR = Len(@vrResults)
+		for k = 1 to nR
+			mR = @vrResults[k]
+			tC = mR["check"] else ""
+			tS = mR["subject"] else ""
+			if tC = tCheck and tS = tSubject
+				tF = mR[tField] else ""
+				return tF
+			end
+		end
+		return ""
+	end
+
+	def _Say(tCheck, tSubject, tVerdict, tDetail)
+		@vrResults + ["check": tCheck, "subject": tSubject, "verdict": tVerdict, "detail": tDetail]
+	end
+
+	#-- the reader of a formula: written form in, Z3's form out, the unit learned on the way
+
+	def _Compile(tExpr, bInline)
+		@tSrc = tExpr
+		@nPos = 1
+		@nLen = Len(tExpr)
+		@vtDens = []
+		@vtSeen = []
+		@tTrans = ""
+		@tUnitErr = ""
+		@bInline = bInline
+		@nDepth = 0
+		tS = this._Sum()
+		if this._Peek() != ""
+			StzRaise("MATH-CHAIN-SYNTAX: '" + this._Peek() + "' at position " + String(@nPos) + " of '" + @tSrc + "' ends no formula.")
+		end
+		return tS
+	end
+
+	def _Peek
+		while @nPos <= @nLen and @tSrc[@nPos] = " "
+			@nPos = @nPos + 1
+		end
+		if @nPos > @nLen
+			return ""
+		end
+		return @tSrc[@nPos]
+	end
+
+	def _Expect(tC)
+		if this._Peek() != tC
+			StzRaise("MATH-CHAIN-SYNTAX: '" + tC + "' was expected at position " + String(@nPos) + " of '" + @tSrc + "'.")
+		end
+		@nPos = @nPos + 1
+	end
+
+	def _Sum
+		tL = this._Product()
+		vL = @vUnit
+		bMore = true
+		while bMore
+			tC = this._Peek()
+			if tC = "+" or tC = "-"
+				@nPos = @nPos + 1
+				tR = this._Product()
+				if not StzChainUnitsSame(vL, @vUnit) and @tUnitErr = ""
+					tVerb = "adds"
+					if tC = "-"
+						tVerb = "subtracts"
+					end
+					@tUnitErr = "'" + @tSrc + "' " + tVerb + " " + StzChainUnitText(vL) + " and " + StzChainUnitText(@vUnit)
+				end
+				tL = "(" + tC + " " + tL + " " + tR + ")"
+			else
+				bMore = false
+			end
+		end
+		@vUnit = vL
+		return tL
+	end
+
+	def _Product
+		tL = this._Unary()
+		vL = @vUnit
+		bMore = true
+		while bMore
+			tC = this._Peek()
+			if tC = "*"
+				@nPos = @nPos + 1
+				tR = this._Unary()
+				vL = _ChainUnitTimes(vL, @vUnit, 1)
+				tL = "(* " + tL + " " + tR + ")"
+			elseif tC = "/"
+				@nPos = @nPos + 1
+				tR = this._Unary()
+				vL = _ChainUnitTimes(vL, @vUnit, -1)
+				@vtDens + tR
+				tL = "(/ " + tL + " " + tR + ")"
+			else
+				bMore = false
+			end
+		end
+		@vUnit = vL
+		return tL
+	end
+
+	def _Unary
+		if this._Peek() = "-"
+			@nPos = @nPos + 1
+			tA = this._Unary()
+			return "(- " + tA + ")"
+		end
+		return this._Power()
+	end
+
+	def _Power
+		tA = this._Atom()
+		vA = @vUnit
+		if this._Peek() != "^"
+			return tA
+		end
+		@nPos = @nPos + 1
+		nSign = 1
+		if this._Peek() = "-"
+			nSign = -1
+			@nPos = @nPos + 1
+		end
+		tSkip = this._Peek()
+		tDigits = ""
+		while @nPos <= @nLen and _ChainIsDigit(@tSrc[@nPos])
+			tDigits = tDigits + @tSrc[@nPos]
+			@nPos = @nPos + 1
+		end
+		if tDigits = ""
+			StzRaise("MATH-CHAIN-SYNTAX: a whole power was expected after ^ in '" + @tSrc + "'.")
+		end
+		nP = Number(tDigits)
+		@vUnit = _ChainUnitTimes([0, 0, 0, 0, 0, 0, 0, 1, 1], vA, nSign * nP)
+		if nP = 0
+			return "1.0"
+		end
+		tP = tA
+		for j = 2 to nP
+			tP = "(* " + tP + " " + tA + ")"
+		end
+		if nSign < 0
+			@vtDens + tA
+			return "(/ 1.0 " + tP + ")"
+		end
+		return tP
+	end
+
+	def _Atom
+		tC = this._Peek()
+		if tC = ""
+			StzRaise("MATH-CHAIN-SYNTAX: '" + @tSrc + "' ends where a number, a quantity or ( was expected.")
+		end
+		if tC = "("
+			@nPos = @nPos + 1
+			tS = this._Sum()
+			this._Expect(")")
+			return tS
+		end
+		if _ChainIsDigit(tC) or tC = "."
+			tNum = ""
+			while @nPos <= @nLen and (_ChainIsDigit(@tSrc[@nPos]) or @tSrc[@nPos] = ".")
+				tNum = tNum + @tSrc[@nPos]
+				@nPos = @nPos + 1
+			end
+			@vUnit = [0, 0, 0, 0, 0, 0, 0, 1, 1]
+			if StkFindFirst(".", tNum) = 0
+				tNum = tNum + ".0"
+			end
+			if tNum[1] = "."
+				tNum = "0" + tNum
+			end
+			return tNum
+		end
+		if not _ChainIsLetter(tC)
+			StzRaise("MATH-CHAIN-SYNTAX: '" + tC + "' at position " + String(@nPos) + " of '" + @tSrc + "' begins no number, quantity or function.")
+		end
+		tName = ""
+		while @nPos <= @nLen and (_ChainIsLetter(@tSrc[@nPos]) or _ChainIsDigit(@tSrc[@nPos]))
+			tName = tName + @tSrc[@nPos]
+			@nPos = @nPos + 1
+		end
+		if this._Peek() = "("
+			return this._Call(tName)
+		end
+		nQ = this._QIndex(tName)
+		if nQ = 0
+			StzRaise("MATH-CHAIN-UNDECLARED: '" + @tSrc + "' names " + tName + ", which is not a declared quantity.")
+		end
+		@vUnit = @vvUnits[nQ]
+		nS = this._StepIndex(tName)
+		if @bInline and nS > 0
+			return this._Inline(nS, nQ)
+		end
+		if not this._Has(@vtSeen, tName)
+			@vtSeen + tName
+		end
+		return "q_" + tName
+	end
+
+	# a quantity computed by a step, replaced by its formula (routes are judged in the chain's inputs alone)
+	def _Inline(nS, nQ)
+		if @nDepth > Len(@vtStepOut)
+			StzRaise("MATH-CHAIN-CYCLE: the steps of this chain compute a quantity from itself.")
+		end
+		tSrc = @tSrc
+		nPos = @nPos
+		nLen = @nLen
+		@nDepth = @nDepth + 1
+		@tSrc = @vtStepExpr[nS]
+		@nPos = 1
+		@nLen = Len(@tSrc)
+		tErr = @tUnitErr
+		tS = this._Sum()
+		if this._Peek() != ""
+			StzRaise("MATH-CHAIN-SYNTAX: '" + this._Peek() + "' at position " + String(@nPos) + " of '" + @tSrc + "' ends no formula.")
+		end
+		@tUnitErr = tErr
+		@nDepth = @nDepth - 1
+		@tSrc = tSrc
+		@nPos = nPos
+		@nLen = nLen
+		@vUnit = @vvUnits[nQ]
+		return tS
+	end
+
+	def _Call(tF)
+		@nPos = @nPos + 1
+		tA = this._Sum()
+		this._Expect(")")
+		vA = @vUnit
+		vOne = [0, 0, 0, 0, 0, 0, 0, 1, 1]
+		if tF = "abs"
+			return "(ite (>= " + tA + " 0.0) " + tA + " (- " + tA + "))"
+		end
+		if tF = "sqrt"
+			bEven = true
+			for j = 1 to 7
+				if vA[j] % 2 != 0
+					bEven = false
+				end
+			end
+			if not bEven or vA[8] != 1 or vA[9] != 1
+				if @tUnitErr = ""
+					@tUnitErr = "'" + @tSrc + "' takes sqrt of " + StzChainUnitText(vA) + ", which has no square root among units"
+				end
+				@vUnit = vOne
+			else
+				vH = []
+				for j = 1 to 7
+					vH + ((vA[j] - vA[j] % 2) / 2)
+				end
+				vH + 1
+				vH + 1
+				@vUnit = vH
+			end
+		elseif tF = "sin" or tF = "cos" or tF = "tan" or tF = "exp" or tF = "log"
+			if not StzChainUnitsSame(vA, vOne) and @tUnitErr = ""
+				@tUnitErr = "'" + @tSrc + "' takes " + tF + " of " + StzChainUnitText(vA) + "; its argument must be a pure number"
+			end
+			@vUnit = vOne
+		else
+			StzRaise("MATH-CHAIN-SYNTAX: '" + tF + "' in '" + @tSrc + "' is not a function this chain reads (abs, sqrt, sin, cos, tan, exp, log).")
+		end
+		if @tTrans = ""
+			@tTrans = tF
+		end
+		return "0.0"
+	end
+
+	# the written form of a formula with each computed quantity replaced by its own formula, in parentheses
+	def _InlineText(tExpr, nDepth)
+		if nDepth > Len(@vtStepOut)
+			StzRaise("MATH-CHAIN-CYCLE: the steps of this chain compute a quantity from itself.")
+		end
+		tOut = ""
+		nN = Len(tExpr)
+		nI = 1
+		while nI <= nN
+			tC = tExpr[nI]
+			if _ChainIsLetter(tC)
+				tName = ""
+				while nI <= nN and (_ChainIsLetter(tExpr[nI]) or _ChainIsDigit(tExpr[nI]))
+					tName = tName + tExpr[nI]
+					nI = nI + 1
+				end
+				nS = this._StepIndex(tName)
+				if nS > 0
+					tOut = tOut + "(" + this._InlineText(@vtStepExpr[nS], nDepth + 1) + ")"
+				else
+					tOut = tOut + tName
+				end
+			else
+				tOut = tOut + tC
+				nI = nI + 1
+			end
+		end
+		return tOut
+	end
+
+	#-- lookups
+
+	def _QIndex(tName)
+		nN = Len(@vtNames)
+		for j = 1 to nN
+			if @vtNames[j] = tName
+				return j
+			end
+		end
+		return 0
+	end
+
+	def _StepIndex(tName)
+		nN = Len(@vtStepOut)
+		for j = 1 to nN
+			if @vtStepOut[j] = tName
+				return j
+			end
+		end
+		return 0
+	end
+
+	def _Has(vtList, tName)
+		nN = Len(vtList)
+		for j = 1 to nN
+			if vtList[j] = tName
+				return true
+			end
+		end
+		return false
+	end
+end
