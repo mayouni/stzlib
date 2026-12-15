@@ -17,6 +17,13 @@ The record is data for stzExposure (base/security/stzExposure.ring), which reads
 DIGESTS and reports each library with its digest and the time of the last check.
 Writing a new record is the act that moves a pin: do it on purpose, and say so in
 the commit.
+
+LINE ENDINGS (SECURITY-DIGESTS-GGML-01, 2026-12-15). A text file is hashed with each
+CRLF read as LF, so one tree gives one digest in every checkout: git stores these
+files with LF and writes them out with CRLF where core.autocrlf asks, and until this
+date the record depended on the checkout that wrote it (15 of 25 rows read CHANGED in
+another desk's checkout). A file is text when its first 8 KB hold no NUL byte, the
+test git itself uses; a binary file is hashed byte for byte.
 """
 import hashlib, os, sys, time, tempfile, shutil
 
@@ -26,8 +33,17 @@ RECORD = 'DIGESTS'
 SKIP_DIRS = {'.zig-cache', 'zig-out', '__pycache__', '.git'}
 
 
+def file_bytes(p):
+    """The bytes hashed for one file: a text file with CRLF read as LF (see LINE ENDINGS)."""
+    with open(p, 'rb') as fh:
+        data = fh.read()
+    if b'\0' not in data[:8192]:
+        data = data.replace(b'\r\n', b'\n')
+    return data
+
+
 def tree_digest(folder):
-    """One SHA-256 over every file's relative path and bytes, sorted."""
+    """One SHA-256 over every file's relative path and bytes, sorted; text read with LF line ends."""
     h = hashlib.sha256()
     n = 0
     for dp, dn, fn in os.walk(folder):
@@ -36,9 +52,7 @@ def tree_digest(folder):
             p = os.path.join(dp, f)
             rel = os.path.relpath(p, folder).replace(os.sep, '/')
             h.update(rel.encode('utf-8') + b'\0')
-            with open(p, 'rb') as fh:
-                for chunk in iter(lambda: fh.read(1 << 20), b''):
-                    h.update(chunk)
+            h.update(file_bytes(p))
             h.update(b'\0')
             n += 1
     return h.hexdigest(), n
@@ -123,8 +137,15 @@ def selftest():
         tampered = check(tmp, quiet=True)
         shutil.copy(os.path.join(lib, 'VERSION'), os.path.join(lib, 'src', 'b.c'))
         added = check(tmp, quiet=True)
-        print('selftest: clean=%d tampered=%d added=%d' % (clean, tampered, added))
-        return 0 if (clean, tampered, added) == (0, 1, 1) else 1
+        os.remove(os.path.join(lib, 'src', 'b.c'))
+        open(os.path.join(lib, 'src', 'a.c'), 'w', newline='').write('int a(void){return 1;}\n')
+        write(tmp, scan(tmp))
+        open(os.path.join(lib, 'src', 'a.c'), 'w', newline='').write('int a(void){return 1;}\r\n')
+        crlf = check(tmp, quiet=True)
+        open(os.path.join(lib, 'src', 'a.c'), 'w', newline='').write('int a(void){return 2;}\r\n')
+        crlf_changed = check(tmp, quiet=True)
+        print('selftest: clean=%d tampered=%d added=%d crlf=%d crlf_changed=%d' % (clean, tampered, added, crlf, crlf_changed))
+        return 0 if (clean, tampered, added, crlf, crlf_changed) == (0, 1, 1, 0, 1) else 1
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

@@ -84,7 +84,7 @@ class stzCounter from stzObject
 	end
 	# Returns the first N numbers the counter produces, as a list, restarting at RestartAt each time a cycle ends.
 	#
-	#   _nNumber_   how many numbers to produce, or [ :To = n ]
+	#   _pxNumber_   how many numbers to produce, or [ :To = n ]
 	#   returns     a list of numbers
 	#   note        with :WhenYouReach = 4 and :RestartAt = 0 the count runs 1, 2, 3, 0, 1, 2, 3, 0;
 	#               with :AfterYouSkip = 2 it runs 1, 2, 0, 1, 2, 0
@@ -92,32 +92,32 @@ class stzCounter from stzObject
 	#               :StartAt and :Step say (checked with three different option sets)
 	#   see         init
 	#@ aka  -- Counting (engine-backed, Ring-list-shaped).
-	def Counting(nNumber)
-		hHandle = this._CountingHandle(nNumber)
-		viResult = StzEngineIntSeqToRingList(hHandle)
-		StzEngineIntSeqFree(hHandle)
+	def Counting(pxNumber)
+		nHandle = this._CountingHandle(pxNumber)
+		viResult = StzEngineIntSeqToRingList(nHandle)
+		StzEngineIntSeqFree(nHandle)
 		return viResult
 	end
-		def CountingTo(nNumber)
-			return this.Counting(nNumber)
+		def CountingTo(pxNumber)
+			return this.Counting(pxNumber)
 		end
-		def Count(nNumber)
-			return this.Counting(nNumber)
+		def Count(pxNumber)
+			return this.Counting(pxNumber)
 		end
-		def CountTo(nNumber)
-			return this.Counting(nNumber)
+		def CountTo(pxNumber)
+			return this.Counting(pxNumber)
 		end
 	# Internal: build the engine-side IntSeq and return its handle.
 	# Caller is responsible for either materialising via
 	# StzEngineIntSeqToRingList + StzEngineIntSeqFree, OR wrapping
 	# in stzIntSeq which owns the handle and frees it on Release().
 
-	def _CountingHandle(nNumber)
-		if IsList(nNumber) and Q(nNumber).IsToNamedParam()
-			nNumber = nNumber[2]
+	def _CountingHandle(pxNumber)
+		if IsList(pxNumber) and Q(pxNumber).IsToNamedParam()
+			pxNumber = pxNumber[2]
 		end
-		if not IsNumber(nNumber)
-			StzRaise("Counting: nNumber must be a number.")
+		if not IsNumber(pxNumber)
+			StzRaise("Counting: pxNumber must be a number.")
 		end
 
 		nMode = 0
@@ -131,7 +131,7 @@ class stzCounter from stzObject
 		end
 
 		return StzEngineIntSeqCreateCycle(
-			@nStartAt, @nStep, nCycleParam, @nRestartAt, nNumber, nMode
+			@nStartAt, @nStep, nCycleParam, @nRestartAt, pxNumber, nMode
 		)
 	end
 	# CountingQ: returns a live stzIntSeq wrapping the engine handle.
@@ -140,19 +140,19 @@ class stzCounter from stzObject
 	# convention for "give me the wrapping object", same as
 	# StzStringQ etc. -- it is NOT engine-flavoured naming.
 
-	def CountingQ(nNumber)
-		return new stzIntSeq( this._CountingHandle(nNumber) )
+	def CountingQ(pxNumber)
+		return new stzIntSeq( this._CountingHandle(pxNumber) )
 	end
-		def CountQ(nNumber)
-			return this.CountingQ(nNumber)
+		def CountQ(pxNumber)
+			return this.CountingQ(pxNumber)
 		end
-		def CountToQ(nNumber)
-			return this.CountingQ(nNumber)
+		def CountToQ(pxNumber)
+			return this.CountingQ(pxNumber)
 		end
-		def CountingToQ(nNumber)
-			return this.CountingQ(nNumber)
+		def CountingToQ(pxNumber)
+			return this.CountingQ(pxNumber)
 		end
-	def CountingXT(nNumber, pxReturnNth)
+	def CountingXT(pxNumber, pxReturnNth)
 		/* Example
 		oO1 = new stzCounter([
 			:startat = 1,
@@ -164,12 +164,12 @@ class stzCounter from stzObject
 		#--> 2
 		*/
 
-		if IsList(nNumber) and Q(nNumber).IsToNamedParam()
-			nNumber = nNumber[2]
+		if IsList(pxNumber) and Q(pxNumber).IsToNamedParam()
+			pxNumber = pxNumber[2]
 		end
 
-		if not IsNumber(nNumber)
-			StzRaise("Incorrect param type! nNumber must be a number.")
+		if not IsNumber(pxNumber)
+			StzRaise("Incorrect param type! pxNumber must be a number.")
 		end
 
 		if IsList(pxReturnNth) and
@@ -192,7 +192,7 @@ class stzCounter from stzObject
 				pxReturnNth = 1
 
 			elseif pxReturnNth = :last
-				pxReturnNth = nNumber
+				pxReturnNth = pxNumber
 			end
 		end
 
@@ -200,19 +200,19 @@ class stzCounter from stzObject
 			StzRaise("Incorrect param type! paReturnNth must be a non null number.")
 		end
 
-		nResult = this.Counting(nNumber)[ pxReturnNth ]
+		nResult = this.Counting(pxNumber)[ pxReturnNth ]
 		return nResult
 	end
 		#< @FunctionAlternativeForms
 
-		def CountingToXT(nNumber, pxReturnNth)
-			return this.CountingXT(nNumber, pxReturnNth)
+		def CountingToXT(pxNumber, pxReturnNth)
+			return this.CountingXT(pxNumber, pxReturnNth)
 		end
-		def CountXT(nNumber, pxReturnNth)
-			return this.CountingXT(nNumber, pxReturnNth)
+		def CountXT(pxNumber, pxReturnNth)
+			return this.CountingXT(pxNumber, pxReturnNth)
 		end
-		def CountToXT(nNumber, pxReturnNth)
-			return this.CountingXT(nNumber, pxReturnNth)
+		def CountToXT(pxNumber, pxReturnNth)
+			return this.CountingXT(pxNumber, pxReturnNth)
 end
 		end
 		#>

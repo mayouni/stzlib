@@ -1,0 +1,304 @@
+# RADAR-INFERENCECHANNEL-01 (a), (c) -- the measuring tool behind results/inference_channel_2026-12-13.txt
+#
+# What a second caller of one process can learn from the decoder's prefix cache, and whether a prompt's logits depend on
+# what was read before it. Not a guard: (a) is wall clock. The guard is prefix_cache_narrated.haro, scenes 5 and 6.
+#
+#   PROBE_PART    a        the time a reused prefix saves, as a second caller sees it: cold, warm, a half guess, full
+#                 c        a short prompt alone against the same after a long one, on the CPU and on the GPU
+#                 switch   a prefix read on the GPU, then the CPU reading on (SmolLM2)
+#   PROBE_MODEL   smol | qwen | bolt          PROBE_REPS   repetitions, alternated (default 5)
+#   PROBE_CALLERS 1        A's reads as agent-a, B's as agent-b (StzEngineNeuralGenSetCaller, stzlib c7ac4afb2 on)
+#
+# Run from base/test/neural/tools with STZ_ENGINE_DIR (a built engine: stz_neural, stz_watch, wgpu_native) and
+# STZ_MODELS_DIR:   haro inference_channel.haro
+
+$tEngine = Slashes(SysGet("STZ_ENGINE_DIR"))
+$tModels = Slashes(SysGet("STZ_MODELS_DIR"))
+LoadLib($tEngine + "/zig-out/bin/stz_neural.dll")
+LoadLib($tEngine + "/zig-out/bin/stz_watch.dll")
+
+$tPart = SysGet("PROBE_PART")
+$bCallers = (SysGet("PROBE_CALLERS") = "1")   # A reads as agent-a, B as agent-b (the engine since RADAR-INFERENCECHANNEL-01)
+$tWhich = SysGet("PROBE_MODEL")
+$nReps = Number(SysGet("PROBE_REPS"))
+if $nReps < 1
+	$nReps = 5
+end
+$tModel = $tModels + "/smollm2-135m-instruct-q8_0.gguf"
+$bGemma = false
+if $tWhich = "qwen"
+	$tModel = $tModels + "/qwen2.5-coder-0.5b-instruct-q8_0.gguf"
+elseif $tWhich = "bolt"
+	$tModel = $tModels + "/Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf"
+	$bGemma = true
+end
+
+$tSys = "You are the triage assistant of a software company's support desk. Every message is one ticket from a customer. " +
+        "Classify it as bug, billing or other, and answer with that one word only. A bug is anything the product does that " +
+        "it should not do, or fails to do that it should: a crash, a wrong figure, a page that does not load, an export " +
+        "that stops early. Billing is anything about money: a charge, a refund, an invoice, a plan, a card that was " +
+        "refused, a price. Other is everything else: a wish for a feature, a question on how to do something, thanks, a " +
+        "complaint about a person, a message that is not a ticket. When a ticket is about two things, answer for the one " +
+        "the customer asks to be done. Never answer with a sentence, never explain, never greet. If the ticket is empty, " +
+        "answer other. If the ticket is in another language, classify it the same way and answer in English."
+$tOtherSys = "You are a translator. Every message is a sentence in French; answer with the same sentence in English, and nothing else."
+$tLong = "Dear team, I am writing again about the report I sent last week, because nothing has changed since then and my " +
+         "colleagues are starting to ask me what is going on. When we open the dashboard in the morning, the figures for " +
+         "the previous day are missing for about an hour, then they appear, then at noon they are gone again. We tried two " +
+         "browsers and three different computers, and the same thing happens on each. We also tried to export the figures " +
+         "to a spreadsheet, and the export stops after the first thousand rows, which is not enough for our monthly review. " +
+         "Could you please look into it, tell us what you find, and let us know whether we should change anything on our " +
+         "side? We would also like to know whether the invoice for this month will reflect the days the dashboard did not work."
+
+if $tPart = "c"
+	PartC()
+elseif $tPart = "switch"
+	PartSwitch()
+else
+	PartA()
+end
+Shutdown(0)
+
+func Tpl(tSystem, tUser)
+	if $bGemma
+		return "<|turn>system" + Char(10) + tSystem + "<turn|>" + Char(10) + "<|turn>user" + Char(10) + tUser + "<turn|>" + Char(10) + "<|turn>model" + Char(10)
+	end
+	return "<|im_start|>system" + Char(10) + tSystem + "<|im_end|>" + Char(10) + "<|im_start|>user" + Char(10) + tUser + "<|im_end|>" + Char(10) + "<|im_start|>assistant" + Char(10)
+end
+
+func NowNs
+	return StzEngineWatchTimestampNs()
+end
+
+func AsCaller(tName)
+	if $bCallers
+		StzEngineNeuralGenSetCaller(tName)
+	end
+end
+
+# (c): a short prompt's logits read alone, against the same prompt read straight after a long one
+func PartC
+	for nBackend = 1 to 2
+		bGpu = (nBackend = 2)
+		if bGpu
+			StzEngineNeuralGpuRuntimePath($tEngine + "/zig-out/bin/wgpu_native.dll")
+			StzEngineNeuralGpuSetThreshold(1)
+			tB = "GPU"
+		else
+			StzEngineNeuralGpuSetThreshold(1000000000000000)
+			tB = "CPU"
+		end
+		StzEngineNeuralModelLoad($tModel)
+		StzEngineNeuralGpuCountersReset()
+		StzEngineNeuralGenSetPrefixReuse(1)
+		vShort = [ Tpl("You are a helpful assistant.", "What is the capital of France?"), "The capital of France is" ]
+		vLong = [ Tpl($tOtherSys, $tLong), $tLong ]
+		vName = [ "chat", "raw" ]
+		for nK = 1 to 2
+			tS = vShort[nK]
+			tL = vLong[nK]
+			StzEngineNeuralGenSetPrefixReuse(1)
+			StzEngineNeuralPrefillLogits(tS)
+			nAlone = StzEngineNeuralGenLogitsHash()
+			St("alone")
+			nTok = StzEngineNeuralGenPromptTokens()
+			StzEngineNeuralPrefillLogits(tL)
+			nLongTok = StzEngineNeuralGenPromptTokens()
+			St("long")
+			StzEngineNeuralPrefillLogits(tS)
+			nOn = StzEngineNeuralGenLogitsHash()
+			nKeptOn = StzEngineNeuralGenReusedTokens()
+			St("short after long")
+			StzEngineNeuralGenSetPrefixReuse(0)
+			StzEngineNeuralPrefillLogits(tL)
+			StzEngineNeuralPrefillLogits(tS)
+			nOff = StzEngineNeuralGenLogitsHash()
+			StzEngineNeuralGenSetPrefixReuse(1)
+			StzEngineNeuralPrefillLogits(tS)
+			nAgain = StzEngineNeuralGenLogitsHash()
+			nKeptAgain = StzEngineNeuralGenReusedTokens()
+			? tB + " " + vName[nK] + ": short " + String(nTok) + " tokens, long " + String(nLongTok) + "; alone " + String(nAlone) +
+			  " | after long, reuse on " + String(nOn) + " (kept " + String(nKeptOn) + ") | reuse off " + String(nOff) +
+			  " | after itself " + String(nAgain) + " (kept " + String(nKeptAgain) + ")" +
+			  " | same: " + String(Same(nOn, nAlone)) + String(Same(nOff, nAlone)) + String(Same(nAgain, nAlone))
+		end
+		? tB + ": products claimed by the GPU " + String(StzEngineNeuralGpuCounter(0)) + ", state " + String(StzEngineNeuralGpuState())
+		StzEngineNeuralModelFree()
+	end
+end
+
+func St(tWhere)
+	if StzEngineNeuralGpuThreshold() < 1000
+		? "    [" + tWhere + "] state " + String(StzEngineNeuralGpuState()) + ", claimed " + String(StzEngineNeuralGpuCounter(0)) + ", scalar " + String(StzEngineNeuralGpuCounter(1))
+	end
+end
+
+# a prefix read on the GPU, kept when the CPU reads on: does the short prompt give the CPU's own logits?
+func PartSwitch
+	StzEngineNeuralGpuRuntimePath($tEngine + "/zig-out/bin/wgpu_native.dll")
+	tS = Tpl("You are a helpful assistant.", "What is the capital of France?")
+	tL = Tpl($tOtherSys, "Je voudrais un rendez-vous demain matin avec le docteur, si possible avant dix heures.")
+	StzEngineNeuralModelLoad($tModel)
+	StzEngineNeuralGpuSetThreshold(1000000000000000)
+	StzEngineNeuralGenSetPrefixReuse(0)
+	StzEngineNeuralPrefillLogits(tS)
+	nCpu = StzEngineNeuralGenLogitsHash()
+	StzEngineNeuralGpuSetThreshold(1)
+	StzEngineNeuralPrefillLogits(tS)
+	nGpu = StzEngineNeuralGenLogitsHash()
+	? "CPU alone " + String(nCpu) + ", GPU alone " + String(nGpu) + ", GPU state " + String(StzEngineNeuralGpuState())
+	StzEngineNeuralGenSetPrefixReuse(1)
+	StzEngineNeuralPrefillLogits(tL)
+	StzEngineNeuralGpuSetThreshold(1000000000000000)
+	StzEngineNeuralPrefillLogits(tS)
+	nMix = StzEngineNeuralGenLogitsHash()
+	? "long on GPU, then short on CPU with reuse: " + String(nMix) + " (kept " + String(StzEngineNeuralGenReusedTokens()) + "); equal to CPU alone: " + String(Same(nMix, nCpu))
+	StzEngineNeuralModelFree()
+end
+
+func Same(nA, nB)
+	if nA = nB
+		return 1
+	end
+	return 0
+end
+
+# (a): the time a reused prefix saves, as a second caller of the same process sees it
+func PartA
+	StzEngineNeuralGpuSetThreshold(1000000000000000)
+	StzEngineNeuralModelLoad($tModel)
+	StzEngineNeuralGenSetPrefixReuse(1)
+	tA = Tpl($tSys, "The app closes as soon as I open the camera screen.")
+	tB = Tpl($tSys, "I was charged twice for the March invoice.")
+	tU = Tpl($tOtherSys, "Je voudrais un rendez-vous demain matin.")
+	# a guess that holds the first half of the system turn, then parts from it
+	tHalf = Tpl("You are the triage assistant of a software company's support desk. Every message is one ticket from a customer. " +
+	            "Classify it as bug, billing or other, and answer with that one word only. A bug is anything the product does that " +
+	            "it should not do, or fails to do that it should: a crash, a wrong figure, a page that does not load, an export " +
+	            "that stops early. Answer in French.", "I was charged twice for the March invoice.")
+	# warm the process: the first reads pay for allocations
+	StzEngineNeuralPrefillLogits(tU)
+	StzEngineNeuralPrefillLogits(tB)
+	StzEngineNeuralPrefillLogits(tU)
+	vCold = []
+	vWarm = []
+	vHalf = []
+	vFull = []
+	nKCold = 0
+	nKWarm = 0
+	nKHalf = 0
+	for nR = 1 to $nReps
+		AsCaller("agent-b")
+		StzEngineNeuralPrefillLogits(tU)
+		nT0 = NowNs()
+		StzEngineNeuralPrefillLogits(tB)
+		vCold + (NowNs() - nT0)
+		nKCold = StzEngineNeuralGenReusedTokens()
+		nTokB = StzEngineNeuralGenPromptTokens()
+
+		AsCaller("agent-a")
+		StzEngineNeuralPrefillLogits(tA)
+		AsCaller("agent-b")
+		nT0 = NowNs()
+		StzEngineNeuralPrefillLogits(tB)
+		vWarm + (NowNs() - nT0)
+		nKWarm = StzEngineNeuralGenReusedTokens()
+
+		# the same full read with reuse off, the cache already as long as the prompt: reading, without growing
+		AsCaller("agent-a")
+		StzEngineNeuralPrefillLogits(tA)
+		AsCaller("agent-b")
+		StzEngineNeuralGenSetPrefixReuse(0)
+		nT0 = NowNs()
+		StzEngineNeuralPrefillLogits(tB)
+		vFull + (NowNs() - nT0)
+		StzEngineNeuralGenSetPrefixReuse(1)
+
+		AsCaller("agent-a")
+		StzEngineNeuralPrefillLogits(tA)
+		AsCaller("agent-b")
+		nT0 = NowNs()
+		StzEngineNeuralPrefillLogits(tHalf)
+		vHalf + (NowNs() - nT0)
+		nKHalf = StzEngineNeuralGenReusedTokens()
+		nTokHalf = StzEngineNeuralGenPromptTokens()
+	end
+	if $bCallers
+		? "(callers named: A's reads as agent-a, B's as agent-b)"
+	end
+	? $tWhich + ": B's prompt " + String(nTokB) + " tokens; the half guess " + String(nTokHalf) + " tokens; " + String($nReps) + " alternated reps"
+	? "  cold  (cache holds an unrelated prompt) kept " + String(nKCold) + ": " + Ms3(vCold)
+	? "  warm  (cache holds A's prompt)          kept " + String(nKWarm) + ": " + Ms3(vWarm)
+	? "  half  (a guess with half the turn)      kept " + String(nKHalf) + ": " + Ms3(vHalf)
+	? "  full  (reuse off, cache already long)   kept 0: " + Ms3(vFull)
+	if nKWarm > nKCold
+		nSlope = Divide(Median(vCold) - Median(vWarm), nKWarm - nKCold, 0)
+		? "  saving per kept token: " + Us(nSlope) + " us; cold spread (max - min): " + Us(Max(vCold) - Min(vCold)) + " us" +
+		  "; warm spread: " + Us(Max(vWarm) - Min(vWarm)) + " us"
+	else
+		? "  nothing kept across callers; warm over cold: " + String(Divide(Median(vWarm) * 100, Median(vCold), 0)) + " per cent"
+	end
+	StzEngineNeuralModelFree()
+end
+
+func Ms3(vNs)
+	return "median " + Ms(Median(vNs)) + " ms, min " + Ms(Min(vNs)) + ", max " + Ms(Max(vNs))
+end
+
+func Ms(nNs)
+	return String(Floor(nNs / 10000) / 100)
+end
+
+func Us(nNs)
+	return String(Floor(nNs / 100) / 10)
+end
+
+func Median(vIn)
+	vS = SortedNumbers(vIn)
+	nN = Len(vS)
+	if nN % 2 = 1
+		return vS[Integer((nN + 1) / 2)]
+	end
+	return (vS[Integer(nN / 2)] + vS[Integer(nN / 2) + 1]) / 2
+end
+
+func Min(vIn)
+	return SortedNumbers(vIn)[1]
+end
+
+func Max(vIn)
+	vS = SortedNumbers(vIn)
+	return vS[Len(vS)]
+end
+
+func SortedNumbers(vIn)
+	vOut = vIn
+	nN = Len(vOut)
+	for nPass = 2 to nN
+		nKeep = vOut[nPass]
+		nBack = nPass - 1
+		while nBack >= 1
+			if vOut[nBack] > nKeep
+				vOut[nBack + 1] = vOut[nBack]
+				nBack = nBack - 1
+			else
+				exit
+			end
+		end
+		vOut[nBack + 1] = nKeep
+	end
+	return vOut
+end
+
+func Slashes(tPath)
+	tOut = ""
+	nLen = Len(tPath)
+	for i = 1 to nLen
+		if tPath[i] = Char(92)
+			tOut = tOut + "/"
+		else
+			tOut = tOut + tPath[i]
+		end
+	end
+	return tOut
+end

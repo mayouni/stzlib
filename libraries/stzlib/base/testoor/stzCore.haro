@@ -1,0 +1,164 @@
+# Testoor -- the CORE GLUE. Phase P3.1 of SOFTANZA_TESTOOR_ROADMAP.md, TESTOOR_ZIG_CORE.md section 5.
+#
+# The judge is written in Zig (engine/src/testoor_*.zig, the stz_testoor library). This file is
+# the Ring side of that seam: it turns a tour record, the lines a child printed and the walk's
+# facts into the request the engine reads, and turns the engine's answer back into the record
+# the rest of Testoor already consumes. NOTHING ELSE CHANGES: stzTraveller.ring keeps its
+# signatures, and TestoorVerdict is the one function that asks the core first.
+#
+# THE RING REFERENCE STAYS. It is what the goldens were made from and what the core is held
+# to. TestoorCore("ring") makes TestoorVerdict use it (and so does TESTOOR_CORE=ring in the
+# environment), TestoorCore("engine") the core, TestoorCore("auto") the core when its library
+# is loaded. When the library is absent -- Ring 1.27 without the engine built, or any machine
+# that did not build stz_testoor -- the reference judges, and the verdict is the same bytes.
+#
+# A verdict the core cannot give (a request it cannot read, an answer the library's JSON reader
+# refuses -- a tour that printed a raw control byte) falls back to the reference for that tour.
+#
+# Locals are _underscored_; the one mutable global is $tTestoorCore.
+
+$tTestoorCore = "auto"
+
+# choose who judges: "engine", "ring" or "auto"; answers who WILL judge
+func TestoorCore(ptWhich)
+	$tTestoorCore = Lower(String(ptWhich))
+	# the world of a tour (stzClock.ring) lives in ONE place, the core's or the reference's:
+	# choosing who runs it forgets what was declared, so nothing is left behind in the other
+	_TestoorWorldForget()
+	return TestoorCoreIs()
+end
+# "engine" when the verdict is taken in the Zig core, "ring" when the Ring reference takes it
+func TestoorCoreIs
+	if $tTestoorCore = "ring"  return "ring"  end
+	if not $bStzTestoorCore  return "ring"  end
+	if $tTestoorCore = "auto" and SysGet("TESTOOR_CORE") = "ring"  return "ring"  end
+	return "engine"
+end
+# the tour record as the engine reads it (the golden record.json shape)
+func _CoreRecordJson(pxRec)
+	tC = '{"file":' + _TourJsonStr(pxRec[:file]) + ',"dialect":' + _TourJsonStr(pxRec[:dialect]) +
+	      ',"asserts":' + String(pxRec[:asserts]) + ',"stops":['
+	nS = Len(pxRec[:stops])
+	for s = 1 to nS
+		if s > 1  tC += ","  end
+		tC += '{"title":' + _TourJsonStr(pxRec[:stops][s][:title]) + ',"line":' + String(pxRec[:stops][s][:line]) + ',"claims":['
+		nC = Len(pxRec[:stops][s][:claims])
+		for k = 1 to nC
+			if k > 1  tC += ","  end
+			xK = pxRec[:stops][s][:claims][k]
+			tC += '{"line":' + String(xK[:line]) + ',"kind":' + _TourJsonStr(xK[:kind]) +
+			       ',"claim":' + _TourJsonStr(xK[:claim]) + ',"want":' + _TourJsonStr(xK[:want]) + "}"
+		end
+		tC += "]}"
+	end
+	tC += '],"routes":['
+	nR = Len(pxRec[:routes])
+	for r = 1 to nR
+		if r > 1  tC += ","  end
+		tC += '{"item":' + _TourJsonStr(pxRec[:routes][r][:item]) + ',"stop":' + _TourJsonStr(pxRec[:routes][r][:stop]) +
+		       ',"line":' + String(pxRec[:routes][r][:line]) + "}"
+	end
+	return tC + "]}"
+end
+# what the child printed: [ [ text, milliseconds ] ... ]; an arrival is rounded to a millisecond
+func _CoreLinesJson(pvLines)
+	tC = "["
+	nN = Len(pvLines)
+	for i = 1 to nN
+		if i > 1  tC += ","  end
+		tC += "[" + _TourJsonStr(pvLines[i][1]) + "," + String(Floor(pvLines[i][2] * 1000 + 0.5)) + "]"
+	end
+	return tC + "]"
+end
+# the face's ending rules and the walk's facts
+func _CoreMetaJson(ptErr, pnExit, pxHung, pxFace, pnWallMs, pnSeed)
+	tIgnore = ""
+	tEnd = ""
+	if Len(pxFace) > 0
+		tIgnore = pxFace[:ignore]
+		nE = Len(pxFace[:endings])
+		for k = 1 to nE
+			if k > 1  tEnd += ","  end
+			tEnd += "[" + _TourJsonStr(pxFace[:endings][k][1]) + "," + _TourJsonStr(pxFace[:endings][k][2]) + "]"
+		end
+	end
+	nHung = 0
+	if StzIsTrue(pxHung)  nHung = 1  end
+	return '{"exit":' + String(pnExit) + ',"hung":' + String(nHung) + ',"stderr":' + _TourJsonStr(ptErr) + ',"wall_ms":' + String(pnWallMs) +
+	       ',"seed":' + String(pnSeed) + ',"unreadable":0,"face":{"ignore":' + _TourJsonStr(tIgnore) + ',"endings":[' + tEnd + "]}}"
+end
+# the engine's tour, as a record the rest of Testoor reads; 0 when the answer cannot be read
+func _CoreRecordFrom(pxRec, ptJson, pvLines, ptErr, pnSeed)
+	xT = StzJsonToList(ptJson)
+	if Len(xT) = 0  return 0  end
+	vStops = []
+	vPlain = []
+	# what a promise WANTED is not in the engine's answer; it is the record's own, by place, unless
+	# the tour described itself (its claims then have none)
+	bOwn = (xT[:dialect] != "protocol")
+	nS = Len(xT[:stops])
+	for s = 1 to nS
+		xSj = xT[:stops][s]
+		vC = []
+		vP = []
+		nC = Len(xSj[:claims])
+		for k = 1 to nC
+			xCj = xSj[:claims][k]
+			tWant = ""
+			if bOwn and s <= Len(pxRec[:stops])
+				if k <= Len(pxRec[:stops][s][:claims])  tWant = pxRec[:stops][s][:claims][k][:want]  end
+			end
+			vC + [ [:claim, xCj[:claim]], [:kind, xCj[:kind]], [:line, xCj[:line]], [:want, tWant], [:state, xCj[:state]], [:at, -1] ]
+			vP + [ [:line, xCj[:line]], [:kind, xCj[:kind]], [:claim, xCj[:claim]], [:want, ""] ]
+		end
+		nOpened = -1
+		nClosed = -1
+		if xSj[:opened_ms] >= 0  nOpened = xSj[:opened_ms] / 1000  end
+		if xSj[:closed_ms] >= 0  nClosed = xSj[:closed_ms] / 1000  end
+		vStops + [ [:title, xSj[:title]], [:line, xSj[:line]], [:state, xSj[:state]], [:opened, nOpened], [:closed, nClosed],
+		             [:wall_ms, xSj[:wall_ms]], [:claims, vC] ]
+		vPlain + [ [:title, xSj[:title]], [:line, xSj[:line]], [:claims, vP] ]
+	end
+	vRoutes = []
+	nR = Len(xT[:routes])
+	for r = 1 to nR
+		vRoutes + [ [:item, xT[:routes][r][:item]], [:stop, xT[:routes][r][:stop]], [:line, xT[:routes][r][:line]] ]
+	end
+	vtW = []
+	nW = Len(xT[:weather])
+	for w = 1 to nW
+		vtW + xT[:weather][w]
+	end
+	nSeed = pnSeed
+	if IsNumber(xT[:seed])  nSeed = xT[:seed]  end
+	xRec = pxRec
+	xRec[:flaky] = 0
+	xRec[:flaky_why] = ""
+	xRec[:weather] = vtW
+	xRec[:routes] = vRoutes
+	if xT[:dialect] = "protocol" and pxRec[:dialect] != "protocol"
+		# a self-describing tour: the core built its record from what it said
+		xRec[:dialect] = "protocol"
+		xRec[:asserts] = 1
+		xRec[:stops] = vPlain
+	end
+	xRec[:run] = [ [:end, xT[:end]], [:exit, xT[:exit]], [:wall_ms, xT[:wall_ms]], [:seed, nSeed],
+	                 [:state, xT[:state]], [:kept, xT[:kept]], [:diverged, xT[:diverged]],
+	                 [:unreached, xT[:unreached]], [:unjudged, xT[:unjudged]], [:stops, vStops],
+	                 [:printed, Len(pvLines)] ]
+	xRec[:output] = pvLines
+	xRec[:stderr] = ptErr
+	return xRec
+end
+# THE VERDICT, taken in the core. Answers the judged record, or 0 when the reference must judge.
+func _CoreVerdict(pxRec, pvLines, ptErr, pnExit, pxHung, pxFace, pnWallMs, pnSeed)
+	tReq = '{"detail":1,"record":' + _CoreRecordJson(pxRec) + ',"output":' + _CoreLinesJson(pvLines) +
+	         ',"meta":' + _CoreMetaJson(ptErr, pnExit, pxHung, pxFace, pnWallMs, pnSeed) + "}"
+	tOut = ""
+	try
+		tOut = StzEngineTestoorVerdict(tReq)
+	catch
+		return 0
+	end
+	return _CoreRecordFrom(pxRec, tOut, pvLines, ptErr, pnSeed)
+end

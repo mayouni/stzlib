@@ -1,0 +1,120 @@
+# Testoor -- THE MANIFEST. Phase P3.5 of SOFTANZA_TESTOOR_ROADMAP.md.
+#
+# The native Testoor runner (engine/src/testoor_main.zig, the `testoor` program) has no Ring virtual
+# machine, so it cannot read a tour's source. READING a tour is the FACE's work (TESTOOR_ZIG_CORE.md
+# section 1), and this is the Ring face handing over what it read: a manifest, one JSON document
+# naming each tour, the record the reader made of it, the argv that launches it, the folder to launch
+# it from and the face's ending rules as data. The native runner walks, judges and logs; it is what a
+# program that is not Ring (the `stz` command line, a Haro program, a CI step) calls as a child.
+#
+#   TestoorManifestJson(acFiles, aOptions)
+#       acFiles    the tour files, as Walk() would take them
+#       aOptions   any of  :by :root :topic :subject :seed :repeat :timeout_ms :skipped :topics_skipped
+#                  :evidence_json  a gate's FLOOR OF EVIDENCE as JSON text, e.g.
+#                  '{"posture":"llm","tier":"critical","floor":{"min_kept":3,"min_routes":1}}' (protocol 2 section 6):
+#                  the run then exits 1 when the walk does not meet it, whatever its tours said
+#                  :ladder  TRUE to write the EVIDENCE LADDER (protocol 3 section 2): each graph node's
+#                  highest grade -- named, observed, exemplified -- and the tours that gave it
+#                  :impact_json  the IMPACT RECORD of the change as JSON text, as StzEngineTestoorImpact gives
+#                  it with "protocol":3 -- the set a floor's min_grade is judged over (protocol 3 section 5)
+#                  (a hash-list; every key is optional)
+#   TestoorNativeExe()
+#       the native runner's path: the TESTOOR_EXE variable, else engine/zig-out/bin/testoor beside the
+#       library; "" when there is none (build it: cd engine && zig build testoor-exe -j2)
+#
+# It uses the reader, the face table and the launch template the Ring runner uses, so a tour that the
+# Ring runner would not run (no face, a face that cannot launch) is marked unreadable here too, and the
+# native runner names it and does not run it.
+#
+# Locals are _underscored_; nothing here touches a top-level name (Rule A clean).
+
+func _ManifestOpt(pxOpt, ptKey, pxDefault)
+	nN = Len(pxOpt)
+	for i = 1 to nN
+		if Lower(String(pxOpt[i][1])) = Lower(String(ptKey))
+			return pxOpt[i][2]
+		end
+	end
+	return pxDefault
+end
+func _ManifestStrings(pvtList)
+	tC = "["
+	nN = Len(pvtList)
+	for i = 1 to nN
+		if i > 1  tC += ","  end
+		tC += _TourJsonStr(String(pvtList[i]))
+	end
+	return tC + "]"
+end
+# the floor a gate demands, written into the run when there is one
+func _ManifestEvidence(ptJson)
+	if ptJson = ""  return ""  end
+	return ',"evidence":' + ptJson
+end
+# the impact record a floor's grade is judged over, written into the run when there is one
+func _ManifestImpact(ptJson)
+	if ptJson = ""  return ""  end
+	return ',"impact":' + ptJson
+end
+# the evidence ladder, written into the run only when asked, so a run that does not ask keeps protocol 2's bytes
+func _ManifestLadder(pxOn)
+	if IsNumber(pxOn) and pxOn = 1  return ',"ladder":true'  end
+	return ""
+end
+func TestoorNativeExe
+	xC = SysGet("TESTOOR_EXE")
+	if xC != "" and FExists(xC)  return xC  end
+	tDefault = CurrentDir() + "/../../../engine/zig-out/bin/testoor.exe"
+	if FExists(tDefault)  return tDefault  end
+	return ""
+end
+func TestoorManifestJson(pvtFiles, pxOpt)
+	tC = '{"run":{"by":' + _TourJsonStr(String(_ManifestOpt(pxOpt, :by, "testoor"))) +
+	      ',"root":' + _TourJsonStr(String(_ManifestOpt(pxOpt, :root, ""))) +
+	      ',"topic":' + _TourJsonStr(String(_ManifestOpt(pxOpt, :topic, ""))) +
+	      ',"subject":' + _TourJsonStr(String(_ManifestOpt(pxOpt, :subject, ""))) +
+	      ',"seed":' + String(_ManifestOpt(pxOpt, :seed, -1)) +
+	      ',"repeat":' + String(_ManifestOpt(pxOpt, :repeat, 1)) +
+	      ',"timeout_ms":' + String(_ManifestOpt(pxOpt, :timeout_ms, 120000)) + _ManifestEvidence(_ManifestOpt(pxOpt, :evidence_json, "")) +
+	      _ManifestLadder(_ManifestOpt(pxOpt, :ladder, 0)) + _ManifestImpact(_ManifestOpt(pxOpt, :impact_json, "")) + "}" +
+	      ',"skipped":' + _ManifestStrings(_ManifestOpt(pxOpt, :skipped, [])) +
+	      ',"topics_skipped":' + _ManifestStrings(_ManifestOpt(pxOpt, :topics_skipped, [])) + ',"tours":['
+	nF = Len(pvtFiles)
+	for i = 1 to nF
+		if i > 1  tC += ","  end
+		tC += _ManifestTour(String(pvtFiles[i]))
+	end
+	return tC + "]}"
+end
+# ONE tour: read as the Ring runner reads it, launched as the Ring runner launches it
+func _ManifestTour(ptPath)
+	xRec = _TourRead(ptPath)
+	xFace = TestoorFaceFor(ptPath)
+	bReadable = (xRec[:readable] = 1)
+	# readable text but no face: named, not guessed, and not run; and a face that cannot launch
+	if bReadable and Len(xFace) = 0  bReadable = false  end
+	if bReadable
+		if Len(xFace[:launch]) = 0  bReadable = false  end
+	end
+	xFD = _TravSplitPath(ptPath)
+	tArgv = "[]"
+	tIgnore = ""
+	tEnd = ""
+	if Len(xFace) > 0
+		tIgnore = xFace[:ignore]
+		nE = Len(xFace[:endings])
+		for k = 1 to nE
+			if k > 1  tEnd += ","  end
+			tEnd += "[" + _TourJsonStr(xFace[:endings][k][1]) + "," + _TourJsonStr(xFace[:endings][k][2]) + "]"
+		end
+		if bReadable
+			# {seed} stays in the argv: the native runner puts the run's seed there
+			tArgv = _ManifestStrings(_TravLaunchArgv(xFace, xFD[2], "{seed}"))
+		end
+	end
+	nRead = 0
+	if bReadable  nRead = 1  end
+	return '{"file":' + _TourJsonStr(ptPath) + ',"cwd":' + _TourJsonStr(_TravHostPath(xFD[1])) +
+	       ',"argv":' + tArgv + ',"readable":' + String(nRead) + ',"record":' + _CoreRecordJson(xRec) +
+	       ',"face":{"ignore":' + _TourJsonStr(tIgnore) + ',"endings":[' + tEnd + "]}}"
+end

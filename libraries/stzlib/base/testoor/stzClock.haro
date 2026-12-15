@@ -60,10 +60,10 @@
 # everywhere (Rule A): a returned object would be copied by Ring and a mutation through the copy
 # would be lost.
 
-$aTestoorWorld = [ :seed = -1, :mode = "live", :ms = 0, :step = 0, :tick = 0, :weather = [] ]
+$vTestoorWorld = [ [:seed, -1], [:mode, "live"], [:ms, 0], [:step, 0], [:tick, 0], [:weather, []] ]
 
 # the core's world: what each weather IS, by ordinal -- [ [ name, spec ] ... ]. Its timing is in the engine.
-$aTestoorSpecs = []
+$vTestoorSpecs = []
 
 # -1 not yet decided, 1 the engine owns the world, 0 the reference does
 $nTestoorWorldEngine = -1
@@ -72,7 +72,7 @@ $nTestoorWorldEngine = -1
 
 # Does the core own the world of this tour? Decided once, on first use, and again after a reset.
 # The probe is a read-only call, so a library built before this call existed falls back, not breaks.
-func _TestoorWorldIsEngine()
+func _TestoorWorldIsEngine
 	if $nTestoorWorldEngine < 0
 		$nTestoorWorldEngine = 0
 		if TestoorCoreIs() = "engine"
@@ -81,387 +81,388 @@ func _TestoorWorldIsEngine()
 				$nTestoorWorldEngine = 1
 			catch
 				$nTestoorWorldEngine = 0
-			done
-		ok
-	ok
+			end
+		end
+	end
 	return ($nTestoorWorldEngine = 1)
-
-func _TestoorWorldCall(pcOp, pcText, pnA, pnB)
-	return StzEngineTestoorWorld(pcOp, pcText, pnA, pnB)
-
+end
+func _TestoorWorldCall(ptOp, ptText, pnA, pnB)
+	return StzEngineTestoorWorld(ptOp, ptText, pnA, pnB)
+end
 # forget what a tour declared, in BOTH places; the wall clock is not touched
-func _TestoorWorldForget()
-	$aTestoorWorld = [ :seed = -1, :mode = "live", :ms = 0, :step = 0, :tick = 0, :weather = [] ]
-	$aTestoorSpecs = []
+func _TestoorWorldForget
+	$vTestoorWorld = [ [:seed, -1], [:mode, "live"], [:ms, 0], [:step, 0], [:tick, 0], [:weather, []] ]
+	$vTestoorSpecs = []
 	$nTestoorWorldEngine = -1
 	if $bStzTestoorCore
 		try
 			StzEngineTestoorWorld("reset", "", 0, 0)
 		catch
 			$nTestoorWorldEngine = -1
-		done
-	ok
+		end
+	end
 	# the node counters (stzNodes.ring) are part of the tour's world: zeroed with it
 	_TestoorNodesForget()
-	return 1
-
+	return true
+end
 # forget everything a tour declared; the wall clock is thawed too
-func TestoorReset()
+func TestoorReset
 	_TestoorWorldForget()
 	StzUnfreezeClock()
-	return 1
-
+	return true
+end
 #--- Seed --------------------------------------------------------------------
 
 func Seed(pxSeed)
-	if NOT _TestoorWorldIsEngine()
+	if not _TestoorWorldIsEngine()
 		return _SeedRing(pxSeed)
-	ok
-	_n_ = -1
-	if isNumber(pxSeed)
-		_n_ = 0 + _TestoorWorldCall("seedset", "", pxSeed, 0)
+	end
+	xN = -1
+	if IsNumber(pxSeed)
+		xN = StzNumberOf(_TestoorWorldCall("seedset", "", pxSeed, 0))
 	else
-		_n_ = 0 + _TestoorWorldCall("seedrun", _TestoorArgSeedText(), _TestoorEntropyMs(), 0)
-	ok
-	SeedRandom(_n_)
-	? "[testoor seed " + _n_ + "]"
-	return _n_
-
+		xN = StzNumberOf(_TestoorWorldCall("seedrun", _TestoorArgSeedText(), _TestoorEntropyMs(), 0))
+	end
+	SeedRandom(xN)
+	? "[testoor seed " + String(xN) + "]"
+	return xN
+end
 # a seed from the clock, 1 to 90000: ONE formula, in the core when it is there (the runner draws
 # its own seed the same way)
-func TestoorDrawSeed()
+func TestoorDrawSeed
 	if _TestoorWorldIsEngine()
-		return 0 + _TestoorWorldCall("draw", "", _TestoorEntropyMs(), 0)
-	ok
-	return 1 + (floor(clock() * 1000 / clockspersecond()) % 90000)
-
-func _TestoorEntropyMs()
-	return clock() * 1000 / clockspersecond()
-
+		return StzNumberOf(_TestoorWorldCall("draw", "", _TestoorEntropyMs(), 0))
+	end
+	return 1 + (Floor(Clock() * 1000 / ClocksPerSecond()) % 90000)
+end
+func _TestoorEntropyMs
+	return Clock() * 1000 / ClocksPerSecond()
+end
 # the seed the runner passed on the command line, as text; "" when it passed none
-func _TestoorArgSeedText()
-	_nA_ = len(sysargv)
-	for _i_ = 1 to _nA_ - 1
-		if sysargv[_i_] = "--testoor-seed"
-			return "" + sysargv[_i_ + 1]
-		ok
-	next
+func _TestoorArgSeedText
+	nA = Len(sysargv)
+	for i = 1 to nA - 1
+		if sysargv[i] = "--testoor-seed"
+			return String(sysargv[i + 1])
+		end
+	end
 	return ""
-
+end
 #--- Clock -------------------------------------------------------------------
 
-func ClockTo(pcMode, pxArg)
-	if NOT _TestoorWorldIsEngine()
-		return _ClockToRing(pcMode, pxArg)
-	ok
-	_m_ = lower("" + pcMode)
-	_nStart_ = 0
-	_nStep_ = 0
-	if _m_ = "frozen"
-		StzFreezeClock("" + pxArg)
-	but _m_ = "stepped"
-		if NOT (isList(pxArg) and len(pxArg) >= 2)
+func ClockTo(ptMode, pxArg)
+	if not _TestoorWorldIsEngine()
+		return _ClockToRing(ptMode, pxArg)
+	end
+	tM = Lower(String(ptMode))
+	nStart = 0
+	nStep = 0
+	if tM = "frozen"
+		StzFreezeClock(String(pxArg))
+	elseif tM = "stepped"
+		if not (IsList(pxArg) and Len(pxArg) >= 2)
 			StzRaise("ClockTo(:stepped, [ startMs, stepMs ]) wants a start and a step.")
-		ok
-		if NOT (isNumber(pxArg[1]) and isNumber(pxArg[2]))
+		end
+		if not (IsNumber(pxArg[1]) and IsNumber(pxArg[2]))
 			StzRaise("ClockTo(:stepped, [ startMs, stepMs ]) wants a start and a step that are numbers.")
-		ok
-		_nStart_ = pxArg[1]
-		_nStep_ = pxArg[2]
-	but _m_ = "live"
+		end
+		nStart = pxArg[1]
+		nStep = pxArg[2]
+	elseif tM = "live"
 		StzUnfreezeClock()
-	ok
-	_cMode_ = _TestoorWorldCall("clockto", _m_, _nStart_, _nStep_)
-	if left(_cMode_, 1) = "!"
-		StzRaise("ClockTo: unknown mode " + pcMode + " (frozen, stepped, live).")
-	ok
-	? "[testoor clock " + _cMode_ + "]"
-	return _cMode_
-
-func ClockMode()
+	end
+	tMode = _TestoorWorldCall("clockto", tM, nStart, nStep)
+	if Left(tMode, 1) = "!"
+		StzRaise("ClockTo: unknown mode " + ptMode + " (frozen, stepped, live).")
+	end
+	? "[testoor clock " + tMode + "]"
+	return tMode
+end
+func ClockMode
 	if _TestoorWorldIsEngine()
 		return _TestoorWorldCall("mode", "", 0, 0)
-	ok
-	return $aTestoorWorld[:mode]
-
+	end
+	return $vTestoorWorld[:mode]
+end
 # the logical milliseconds of the stepped clock; on any other clock the
 # engine's own wall milliseconds
-func ClockNow()
+func ClockNow
 	if _TestoorWorldIsEngine()
-		_c_ = _TestoorWorldCall("now", "", 0, 0)
-		if _c_ != ""  return 0 + _c_  ok
+		xC = _TestoorWorldCall("now", "", 0, 0)
+		if xC != ""  return StzNumberOf(xC)  end
 		return StzEngineTimeNowMs()
-	ok
+	end
 	return _ClockNowRing()
-
+end
 func ClockAdvance(pnMs)
-	if NOT _TestoorWorldIsEngine()
+	if not _TestoorWorldIsEngine()
 		return _ClockAdvanceRing(pnMs)
-	ok
-	_c_ = _TestoorWorldCall("advance", "", 0 + pnMs, 0)
-	if left(_c_, 1) = "!"
+	end
+	xC = _TestoorWorldCall("advance", "", StzNumberOf(pnMs), 0)
+	if Left(xC, 1) = "!"
 		StzRaise("ClockAdvance wants ClockTo(:stepped, [ startMs, stepMs ]) first.")
-	ok
-	return 0 + _c_
-
-func ClockTicks()
+	end
+	return StzNumberOf(xC)
+end
+func ClockTicks
 	if _TestoorWorldIsEngine()
-		return 0 + _TestoorWorldCall("ticks", "", 0, 0)
-	ok
-	return $aTestoorWorld[:tick]
-
+		return StzNumberOf(_TestoorWorldCall("ticks", "", 0, 0))
+	end
+	return $vTestoorWorld[:tick]
+end
 # ONE step of the stepped clock, and the weather that falls due at it:
 # [ [ name, spec ] ... ], each printed once as "[testoor weather fired n@t]"
-func ClockTick()
-	if NOT _TestoorWorldIsEngine()
+func ClockTick
+	if not _TestoorWorldIsEngine()
 		return _ClockTickRing()
-	ok
-	_c_ = _TestoorWorldCall("tick", "", 0, 0)
-	if left(_c_, 1) = "!"
+	end
+	xC = _TestoorWorldCall("tick", "", 0, 0)
+	if Left(xC, 1) = "!"
 		StzRaise("ClockTick wants ClockTo(:stepped, [ startMs, stepMs ]) first.")
-	ok
-	_aFired_ = []
-	if _c_ != ""
-		_nTick_ = 0 + _TestoorWorldCall("ticks", "", 0, 0)
-		_acO_ = str2list(_c_)
-		_nO_ = len(_acO_)
-		for _i_ = 1 to _nO_
-			_aW_ = $aTestoorSpecs[0 + _acO_[_i_]]
-			_aFired_ + [ _aW_[1], _aW_[2] ]
-			? "[testoor weather fired " + _aW_[1] + "@" + _nTick_ + "]"
-		next
-	ok
-	return _aFired_
-
+	end
+	vFired = []
+	if xC != ""
+		nTick = StzNumberOf(_TestoorWorldCall("ticks", "", 0, 0))
+		vtO = Str2List(xC)
+		nO = Len(vtO)
+		for i = 1 to nO
+			xW = $vTestoorSpecs[StzNumberOf(vtO[i])]
+			vFired + [ xW[1], xW[2] ]
+			? "[testoor weather fired " + String(xW[1]) + "@" + String(nTick) + "]"
+		end
+	end
+	return vFired
+end
 #--- Weather -----------------------------------------------------------------
 
 # declares a fault and answers the tick it will fall due at (0 = at once)
-func Weather(pcName, paSpec)
-	if NOT _TestoorWorldIsEngine()
-		return _WeatherRing(pcName, paSpec)
-	ok
-	if 0 + _TestoorWorldCall("seed", "", 0, 0) < 0
+func Weather(ptName, pxSpec)
+	if not _TestoorWorldIsEngine()
+		return _WeatherRing(ptName, pxSpec)
+	end
+	if StzNumberOf(_TestoorWorldCall("seed", "", 0, 0)) < 0
 		Seed(:run)
-	ok
-	_cN_ = lower("" + pcName)
-	_c_ = ""
-	if _cN_ = "child_killed"
-		if NOT (isList(paSpec) and len(paSpec) >= 1)
+	end
+	tN = Lower(String(ptName))
+	xC = ""
+	if tN = "child_killed"
+		if not (IsList(pxSpec) and Len(pxSpec) >= 1)
 			StzRaise("Weather(:child_killed, [ child ] or [ child, tick ]).")
-		ok
-		if len(paSpec) >= 2
-			if NOT isNumber(paSpec[2])
+		end
+		if Len(pxSpec) >= 2
+			if not IsNumber(pxSpec[2])
 				StzRaise("Weather(:child_killed, [ child, tick ]) wants a tick that is a number.")
-			ok
-			_c_ = _TestoorWorldCall("declarekill", "", paSpec[2], 0)
+			end
+			xC = _TestoorWorldCall("declarekill", "", pxSpec[2], 0)
 		else
 			# the seed picks the tick: the same seed kills at the same tick, on any machine
-			_c_ = _TestoorWorldCall("declarepick", "", 0, 0)
-		ok
-	but _cN_ = "skew"
-		if NOT (isList(paSpec) and len(paSpec) >= 1)
+			xC = _TestoorWorldCall("declarepick", "", 0, 0)
+		end
+	elseif tN = "skew"
+		if not (IsList(pxSpec) and Len(pxSpec) >= 1)
 			StzRaise("Weather(:skew, [ ms ]).")
-		ok
-		if NOT isNumber(paSpec[1])
+		end
+		if not IsNumber(pxSpec[1])
 			StzRaise("Weather(:skew, [ ms ]) wants milliseconds that are a number.")
-		ok
-		_c_ = _TestoorWorldCall("declareskew", "", paSpec[1], 0)
-		if left(_c_, 1) = "!"
+		end
+		xC = _TestoorWorldCall("declareskew", "", pxSpec[1], 0)
+		if Left(xC, 1) = "!"
 			StzRaise("Weather(:skew, ...) wants ClockTo(:stepped, [ startMs, stepMs ]) first.")
-		ok
+		end
 	else
-		StzRaise("Weather: unknown weather " + pcName + " (child_killed, skew).")
-	ok
+		StzRaise("Weather: unknown weather " + ptName + " (child_killed, skew).")
+	end
 	# the core answers the ordinal it gave the weather and its tick, a line each
-	_acA_ = str2list(_c_)
-	$aTestoorSpecs + [ _cN_, paSpec ]
-	_nTick_ = 0 + _acA_[2]
-	? "[testoor weather " + _cN_ + "@" + _nTick_ + "]"
-	return _nTick_
-
+	vtA = Str2List(xC)
+	$vTestoorSpecs + [ tN, pxSpec ]
+	nTick = StzNumberOf(vtA[2])
+	? "[testoor weather " + tN + "@" + String(nTick) + "]"
+	return nTick
+end
 # the names of the weather declared so far, in order
-func WeatherDeclared()
-	if NOT _TestoorWorldIsEngine()
+func WeatherDeclared
+	if not _TestoorWorldIsEngine()
 		return _WeatherDeclaredRing()
-	ok
-	_acOut_ = []
-	_c_ = _TestoorWorldCall("declared", "", 0, 0)
-	if _c_ != ""
-		_acO_ = str2list(_c_)
-		_nO_ = len(_acO_)
-		for _i_ = 1 to _nO_
-			_acOut_ + $aTestoorSpecs[0 + _acO_[_i_]][1]
-		next
-	ok
-	return _acOut_
-
+	end
+	vtOut = []
+	xC = _TestoorWorldCall("declared", "", 0, 0)
+	if xC != ""
+		vtO = Str2List(xC)
+		nO = Len(vtO)
+		for i = 1 to nO
+			vtOut + $vTestoorSpecs[StzNumberOf(vtO[i])][1]
+		end
+	end
+	return vtOut
+end
 # [ [ name, tick ] ... ] of what is declared and has not fallen due
-func WeatherPlan()
-	if NOT _TestoorWorldIsEngine()
+func WeatherPlan
+	if not _TestoorWorldIsEngine()
 		return _WeatherPlanRing()
-	ok
-	_aOut_ = []
-	_c_ = _TestoorWorldCall("planned", "", 0, 0)
-	if _c_ != ""
-		_acO_ = str2list(_c_)
-		_nO_ = len(_acO_)
-		for _i_ = 1 to _nO_ step 2
-			_aOut_ + [ $aTestoorSpecs[0 + _acO_[_i_]][1], 0 + _acO_[_i_ + 1] ]
-		next
-	ok
-	return _aOut_
-
+	end
+	vOut = []
+	xC = _TestoorWorldCall("planned", "", 0, 0)
+	if xC != ""
+		vtO = Str2List(xC)
+		nO = Len(vtO)
+		for i = 1 to nO step 2
+			vOut + [ $vTestoorSpecs[StzNumberOf(vtO[i])][1], StzNumberOf(vtO[i + 1]) ]
+		end
+	end
+	return vOut
+end
 # applies the fired child_killed weather to a REAL stzNodeSupervisor and
 # answers how many children it killed
-func WeatherKill(poSupervisor, paFired)
-	_nKilled_ = 0
-	_n_ = len(paFired)
-	for _i_ = 1 to _n_
-		if paFired[_i_][1] = "child_killed"
-			poSupervisor.KillChild("" + paFired[_i_][2][1])
-			_nKilled_++
-		ok
-	next
-	return _nKilled_
-
+func WeatherKill(poSupervisor, pvFired)
+	nKilled = 0
+	nN = Len(pvFired)
+	for i = 1 to nN
+		if pvFired[i][1] = "child_killed"
+			poSupervisor.KillChild(String(pvFired[i][2][1]))
+			nKilled++
+		end
+	end
+	return nKilled
+end
 #=== THE REFERENCE ================================================================
 # What the core was written from, unchanged in behaviour: it runs when the core does not own the
 # world. Kept so the two can be walked side by side in one process (testoor_core_narrated.haro).
 
 func _SeedRing(pxSeed)
-	_n_ = -1
-	if isNumber(pxSeed)
-		_n_ = pxSeed
+	xN = -1
+	if IsNumber(pxSeed)
+		xN = pxSeed
 	else
-		_n_ = _TestoorArgSeed()
-		if _n_ < 0
+		xN = _TestoorArgSeed()
+		if xN < 0
 			# run by hand, no runner: a seed from the clock, REPORTED so the
 			# run can be walked again with --seed
-			_n_ = 1 + (floor(clock() * 1000 / clockspersecond()) % 90000)
-		ok
-	ok
-	SeedRandom(_n_)
-	$aTestoorWorld[:seed] = _n_
-	? "[testoor seed " + _n_ + "]"
-	return _n_
-
+			xN = 1 + (Floor(Clock() * 1000 / ClocksPerSecond()) % 90000)
+		end
+	end
+	SeedRandom(xN)
+	$vTestoorWorld[:seed] = xN
+	? "[testoor seed " + String(xN) + "]"
+	return xN
+end
 # the seed the runner passed on the command line, or -1
-func _TestoorArgSeed()
-	_nA_ = len(sysargv)
-	for _i_ = 1 to _nA_ - 1
-		if sysargv[_i_] = "--testoor-seed"
-			return 0 + sysargv[_i_ + 1]
-		ok
-	next
+func _TestoorArgSeed
+	nA = Len(sysargv)
+	for i = 1 to nA - 1
+		if sysargv[i] = "--testoor-seed"
+			return StzNumberOf(sysargv[i + 1])
+		end
+	end
 	return -1
-
-func _ClockToRing(pcMode, pxArg)
-	_m_ = lower("" + pcMode)
-	if _m_ = "frozen"
-		StzFreezeClock("" + pxArg)
-		$aTestoorWorld[:mode] = "frozen"
-	but _m_ = "stepped"
-		if NOT (isList(pxArg) and len(pxArg) >= 2)
+end
+func _ClockToRing(ptMode, pxArg)
+	tM = Lower(String(ptMode))
+	if tM = "frozen"
+		StzFreezeClock(String(pxArg))
+		$vTestoorWorld[:mode] = "frozen"
+	elseif tM = "stepped"
+		if not (IsList(pxArg) and Len(pxArg) >= 2)
 			StzRaise("ClockTo(:stepped, [ startMs, stepMs ]) wants a start and a step.")
-		ok
-		$aTestoorWorld[:mode] = "stepped"
-		$aTestoorWorld[:ms] = pxArg[1]
-		$aTestoorWorld[:step] = pxArg[2]
-		$aTestoorWorld[:tick] = 0
-		$aTestoorWorld[:weather] = _TestoorUnfired($aTestoorWorld[:weather], -1)
-	but _m_ = "live"
+		end
+		$vTestoorWorld[:mode] = "stepped"
+		$vTestoorWorld[:ms] = pxArg[1]
+		$vTestoorWorld[:step] = pxArg[2]
+		$vTestoorWorld[:tick] = 0
+		$vTestoorWorld[:weather] = _TestoorUnfired($vTestoorWorld[:weather], -1)
+	elseif tM = "live"
 		StzUnfreezeClock()
-		$aTestoorWorld[:mode] = "live"
+		$vTestoorWorld[:mode] = "live"
 	else
-		StzRaise("ClockTo: unknown mode " + pcMode + " (frozen, stepped, live).")
-	ok
-	? "[testoor clock " + $aTestoorWorld[:mode] + "]"
-	return $aTestoorWorld[:mode]
-
-func _ClockNowRing()
-	if $aTestoorWorld[:mode] = "stepped"
-		return $aTestoorWorld[:ms]
-	ok
+		StzRaise("ClockTo: unknown mode " + ptMode + " (frozen, stepped, live).")
+	end
+	? "[testoor clock " + String($vTestoorWorld[:mode]) + "]"
+	return $vTestoorWorld[:mode]
+end
+func _ClockNowRing
+	if $vTestoorWorld[:mode] = "stepped"
+		return $vTestoorWorld[:ms]
+	end
 	return StzEngineTimeNowMs()
-
+end
 func _ClockAdvanceRing(pnMs)
-	if $aTestoorWorld[:mode] != "stepped"
+	if $vTestoorWorld[:mode] != "stepped"
 		StzRaise("ClockAdvance wants ClockTo(:stepped, [ startMs, stepMs ]) first.")
-	ok
-	$aTestoorWorld[:ms] += pnMs
-	return $aTestoorWorld[:ms]
-
-func _ClockTickRing()
-	if $aTestoorWorld[:mode] != "stepped"
+	end
+	$vTestoorWorld[:ms] += pnMs
+	return $vTestoorWorld[:ms]
+end
+func _ClockTickRing
+	if $vTestoorWorld[:mode] != "stepped"
 		StzRaise("ClockTick wants ClockTo(:stepped, [ startMs, stepMs ]) first.")
-	ok
-	$aTestoorWorld[:tick]++
-	$aTestoorWorld[:ms] += $aTestoorWorld[:step]
-	_aFired_ = []
-	_nW_ = len($aTestoorWorld[:weather])
-	for _i_ = 1 to _nW_
-		_w_ = $aTestoorWorld[:weather][_i_]
-		if _w_[3] = $aTestoorWorld[:tick] and _w_[4] = 0
-			$aTestoorWorld[:weather][_i_][4] = 1
-			_aFired_ + [ _w_[1], _w_[2] ]
-			? "[testoor weather fired " + _w_[1] + "@" + _w_[3] + "]"
-		ok
-	next
-	return _aFired_
-
-func _WeatherRing(pcName, paSpec)
-	if $aTestoorWorld[:seed] < 0
+	end
+	$vTestoorWorld[:tick]++
+	$vTestoorWorld[:ms] += $vTestoorWorld[:step]
+	vFired = []
+	nW = Len($vTestoorWorld[:weather])
+	for i = 1 to nW
+		xW = $vTestoorWorld[:weather][i]
+		if xW[3] = $vTestoorWorld[:tick] and xW[4] = 0
+			$vTestoorWorld[:weather][i][4] = 1
+			vFired + [ xW[1], xW[2] ]
+			? "[testoor weather fired " + String(xW[1]) + "@" + String(xW[3]) + "]"
+		end
+	end
+	return vFired
+end
+func _WeatherRing(ptName, pxSpec)
+	if $vTestoorWorld[:seed] < 0
 		Seed(:run)
-	ok
-	_cN_ = lower("" + pcName)
-	_nTick_ = 0
-	if _cN_ = "child_killed"
-		if NOT (isList(paSpec) and len(paSpec) >= 1)
+	end
+	tN = Lower(String(ptName))
+	nTick = 0
+	if tN = "child_killed"
+		if not (IsList(pxSpec) and Len(pxSpec) >= 1)
 			StzRaise("Weather(:child_killed, [ child ] or [ child, tick ]).")
-		ok
-		if len(paSpec) >= 2
-			_nTick_ = paSpec[2]
+		end
+		if Len(pxSpec) >= 2
+			nTick = pxSpec[2]
 		else
 			# Ring's own generator picks the tick: the same seed kills at the same tick, on this VM
-			_nTick_ = 1 + random(5)
-		ok
-	but _cN_ = "skew"
-		if NOT (isList(paSpec) and len(paSpec) >= 1)
+			nTick = 1 + Random(5)
+		end
+	elseif tN = "skew"
+		if not (IsList(pxSpec) and Len(pxSpec) >= 1)
 			StzRaise("Weather(:skew, [ ms ]).")
-		ok
-		if $aTestoorWorld[:mode] != "stepped"
+		end
+		if $vTestoorWorld[:mode] != "stepped"
 			StzRaise("Weather(:skew, ...) wants ClockTo(:stepped, [ startMs, stepMs ]) first.")
-		ok
-		$aTestoorWorld[:ms] += paSpec[1]
+		end
+		$vTestoorWorld[:ms] += pxSpec[1]
 	else
-		StzRaise("Weather: unknown weather " + pcName + " (child_killed, skew).")
-	ok
-	$aTestoorWorld[:weather] + [ _cN_, paSpec, _nTick_, 0 ]
-	? "[testoor weather " + _cN_ + "@" + _nTick_ + "]"
-	return _nTick_
-
-func _WeatherDeclaredRing()
-	_acOut_ = []
-	_n_ = len($aTestoorWorld[:weather])
-	for _i_ = 1 to _n_
-		_acOut_ + $aTestoorWorld[:weather][_i_][1]
-	next
-	return _acOut_
-
-func _WeatherPlanRing()
-	_aOut_ = []
-	_n_ = len($aTestoorWorld[:weather])
-	for _i_ = 1 to _n_
-		_w_ = $aTestoorWorld[:weather][_i_]
-		if _w_[4] = 0  _aOut_ + [ _w_[1], _w_[3] ]  ok
-	next
-	return _aOut_
-
+		StzRaise("Weather: unknown weather " + ptName + " (child_killed, skew).")
+	end
+	$vTestoorWorld[:weather] + [ tN, pxSpec, nTick, 0 ]
+	? "[testoor weather " + tN + "@" + String(nTick) + "]"
+	return nTick
+end
+func _WeatherDeclaredRing
+	vtOut = []
+	nN = Len($vTestoorWorld[:weather])
+	for i = 1 to nN
+		vtOut + $vTestoorWorld[:weather][i][1]
+	end
+	return vtOut
+end
+func _WeatherPlanRing
+	vOut = []
+	nN = Len($vTestoorWorld[:weather])
+	for i = 1 to nN
+		xW = $vTestoorWorld[:weather][i]
+		if xW[4] = 0  vOut + [ xW[1], xW[3] ]  end
+	end
+	return vOut
+end
 # a restarted stepped clock keeps no weather that already fell due
-func _TestoorUnfired(paWeather, pnKeep)
-	_aOut_ = []
-	_n_ = len(paWeather)
-	for _i_ = 1 to _n_
-		if paWeather[_i_][4] = 0  _aOut_ + paWeather[_i_]  ok
-	next
-	return _aOut_
+func _TestoorUnfired(pxWeather, pnKeep)
+	vOut = []
+	nN = Len(pxWeather)
+	for i = 1 to nN
+		if pxWeather[i][4] = 0  vOut + pxWeather[i]  end
+	end
+	return vOut
+end

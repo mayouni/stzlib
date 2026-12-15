@@ -18,39 +18,40 @@
 # keeps the tags, with the current value in each).
 
 # the subject the runner handed this tour, or ""
-func TestoorSubject()
-	_n_ = len(sysargv)
-	for _i_ = 1 to _n_ - 1
-		if sysargv[_i_] = "--testoor-subject"
-			return sysargv[_i_ + 1]
-		ok
-	next
-	return ""
-
-# every <R:KIND ... value="V" ...> in a source replaced by V
-func TestoorResolveRefinements(pcSource)
-	_c_ = "" + pcSource
-	_cOut_ = ""
-	while 1
-		_nAt_ = substr(_c_, "<R:")
-		if _nAt_ = 0  exit  ok
-		_cOut_ += substr(_c_, 1, _nAt_ - 1)
-		_cRest_ = substr(_c_, _nAt_, len(_c_) - _nAt_ + 1)
-		_nEnd_ = substr(_cRest_, ">")
-		if _nEnd_ = 0
-			_cOut_ += _cRest_
-			_c_ = ""
-			exit
-		ok
-		_cOut_ += _TestoorTagValue(substr(_cRest_, 1, _nEnd_))
-		_c_ = substr(_cRest_, _nEnd_ + 1, len(_cRest_) - _nEnd_)
+func TestoorSubject
+	nN = Len(sysargv)
+	for i = 1 to nN - 1
+		if sysargv[i] = "--testoor-subject"
+			return sysargv[i + 1]
+		end
 	end
-	return _cOut_ + _c_
-
-func _TestoorTagValue(pcTag)
-	_n_ = substr(pcTag, 'value="')
-	if _n_ = 0  return ""  ok
-	_cRest_ = substr(pcTag, _n_ + 7, len(pcTag) - _n_ - 6)
-	_m_ = substr(_cRest_, '"')
-	if _m_ = 0  return ""  ok
-	return substr(_cRest_, 1, _m_ - 1)
+	return ""
+end
+# every <R:KIND ... value="V" ...> in a source replaced by V
+func TestoorResolveRefinements(ptSource)
+	tC = String(ptSource)
+	tOut = ""
+	while true
+		nAt = SubStr(tC, "<R:")
+		if nAt = 0  exit  end
+		tOut += SubStr(tC, 1, nAt - 1)
+		tRest = SubStr(tC, nAt, Len(tC) - nAt + 1)
+		nEnd = SubStr(tRest, ">")
+		if nEnd = 0
+			tOut += tRest
+			tC = ""
+			exit
+		end
+		tOut += _TestoorTagValue(SubStr(tRest, 1, nEnd))
+		tC = SubStr(tRest, nEnd + 1, Len(tRest) - nEnd)
+	end
+	return tOut + tC
+end
+func _TestoorTagValue(ptTag)
+	nAt = SubStr(ptTag, 'value="')
+	if nAt = 0  return ""  end
+	tRest = SubStr(ptTag, nAt + 7, Len(ptTag) - nAt - 6)
+	nEnd = SubStr(tRest, '"')
+	if nEnd = 0  return ""  end
+	return SubStr(tRest, 1, nEnd - 1)
+end

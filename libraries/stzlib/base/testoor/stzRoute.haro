@@ -1,0 +1,567 @@
+# Testoor -- routes before roads, and the map. TR3 of SOFTANZA_TESTOOR_PLAN.md.
+#
+# A ROUTE is a meaningful path declared BEFORE it is walked: a plan item
+# (GG6, DN12, TR3 ...), the thing the library promised to build. A TOUR
+# walks a route by saying so -- `discharges("GG6")` in a gate (the dialect
+# that already did), or `Route("GG6")` in any other tour. Coverage is first
+# the count of routes that have a tour (ruling 8): OWNED and WALKED are two
+# figures and are never summed, and no line or branch percentage is printed
+# until this exists. None is printed here either: a ratio of two counts of
+# different things is the percentage the ruling refuses.
+#
+# THE JOIN, and what is reused. The plan's items and their status come from
+# the court's own reader (StzPlanItemsOf, base/meta/stzCodeRules.ring); the
+# declarations come from the tour reader (stzTour.ring), which sees
+# discharges() and Route() in every dialect; the court's plan rules
+# (StzCheckPlanCoverage) run over the same two lists, so a guard section that
+# names an item the plan does not define, or an item reading open that a
+# section discharges, is the court's finding and not a second opinion. What
+# this file adds is the one rule the court did not have:
+#
+#   route_without_tour   a plan item no tour walks.
+#                        severity WARNING when the plan reads it closed --
+#                        something is claimed done that nothing walks -- and
+#                        INFO when it reads open or unstated, which is
+#                        expected: nobody has promised it yet.
+#
+# THE MAP is the code graph (base/meta/stzRingCodeGraph.ring). Untouched
+# methods are named by a STATIC NAME JOIN: a method of a class is touched
+# when a tour in scope names it as a call (`.Name(` or `Name(`, any case --
+# Ring is case-insensitive). It is a proxy for a route, not execution
+# coverage: a method reached only through another method reads untouched,
+# and a method named in a tour that never ran it reads touched. That is
+# stated in every report that uses it, because the report must not be read
+# as more than it measures. Names beginning with an underscore and `init`
+# are not public surface and are not listed.
+#
+# Locals are _underscored_ for the reason stzTour.ring gives; nothing here
+# reads or writes a top-level name, so it is clean under Rule A.
+
+#--- Route ------------------------------------------------------------------
+
+# Declares, inside a tour, the plan item it walks. A no-op at run time: the
+# declaration is READ from the source by the tour reader, and running it
+# only has to be harmless.
+func Route(ptId)
+	return true
+end
+func StzRouteMapQ
+	return new stzRouteMap()
+end
+#--- the name join ----------------------------------------------------------
+
+# The index of pcItem in a list of lower-case names, or 0. Not a binary search:
+# Ring has binarysearch() and Ring++ does not (R3 on rnxc), and comparing two
+# strings with < raises on Ring 1.27 (R41, invalid numeric string) while rnxc
+# accepts it, so the one operation both VMs agree on is a plain find. Callers
+# hand it de-duplicated lists, which keeps it fast.
+func _RouteIndexOf(pvNames, ptItem)
+	return ring_find(pvNames, ptItem)
+end
+# every identifier a source CALLS, lowercased, sorted, unique:
+# `.Foo(`, `Foo(`, `Foo (` -- not definitions (`def Foo(`, `func Foo(`)
+func _RouteCalledNames(ptSource)
+	vtL = Str2List(SubStr(String(ptSource), Char(13), ""))
+	nL = Len(vtL)
+	vtOut = []
+	for i = 1 to nL
+		xC = vtL[i]
+		nN = Len(xC)
+		if nN = 0  loop  end
+		tLt = Lower(Trim(xC))
+		if SubStr(tLt, "#") = 1  loop  end
+		bSkip = (SubStr(tLt, "def ") = 1 or SubStr(tLt, "func ") = 1 or SubStr(tLt, "class ") = 1)
+		xK = 1
+		while xK <= nN
+			xCh = xC[xK]
+			if _TravIsAlpha(xCh) or xCh = "_"
+				xJ = xK
+				while xJ <= nN and _TravIsWordChar(xC[xJ])  xJ++  end
+				nSkip = xJ
+				while nSkip <= nN and xC[nSkip] = " "  nSkip++  end
+				if nSkip <= nN and xC[nSkip] = "("
+					# the first call-shaped name on a def/func line is the
+					# definition's own name, not a call
+					if bSkip
+						bSkip = false
+					else
+						vtOut + Lower(SubStr(xC, xK, xJ - xK))
+					end
+				end
+				xK = xJ
+			else
+				xK++
+			end
+		end
+	end
+	vtOut = Sort(vtOut)
+	vtU = []
+	nO = Len(vtOut)
+	for i = 1 to nO
+		if i = 1 or vtOut[i] != vtOut[i - 1]  vtU + vtOut[i]  end
+	end
+	return vtU
+end
+# the public methods of every class in a Ring source that no tour names:
+# [ [ class, line, method ] ... ] in source order
+func StzUntouchedMethods(ptClassFile, pvtTourFiles)
+	tSrc = ""
+	try
+		tSrc = Read(String(ptClassFile))
+	catch
+		return []
+	end
+	vtTours = []
+	nT = Len(pvtTourFiles)
+	for i = 1 to nT
+		tT = ""
+		try
+			tT = Read(String(pvtTourFiles[i]))
+		catch
+			tT = ""
+		end
+		vtC = _RouteCalledNames(tT)
+		nC = Len(vtC)
+		for k = 1 to nC
+			vtTours + vtC[k]
+		end
+	end
+	vtTours = Sort(vtTours)
+	# one entry per name: the lookups below are linear
+	vtUniq = []
+	nTn = Len(vtTours)
+	for i = 1 to nTn
+		if i = 1
+			vtUniq + vtTours[i]
+		elseif vtTours[i] != vtTours[i - 1]
+			vtUniq + vtTours[i]
+		end
+	end
+	vtTours = vtUniq
+	oG = StzRingCodeGraphFromSource(tSrc)
+	xML = oG.MethodsWithLines()
+	nM = Len(xML)
+	vOut = []
+	for i = 1 to nM
+		tM = String(xML[i][2])
+		tLm = Lower(tM)
+		if Left(tLm, 1) = "_" or tLm = "init"  loop  end
+		if _RouteIndexOf(vtTours, tLm) = 0
+			vOut + [ String(xML[i][1]), xML[i][3], tM ]
+		end
+	end
+	return vOut
+end
+#--- stzRouteMap ------------------------------------------------------------
+
+class stzRouteMap from stzObject
+
+	@xItems = []        # [ id, status, line, label ]
+	@vWalks = []        # [ id, file, stop, line ]
+	@vPlanDischarges = []   # [ [ label, [ [ id, stop ] ... ] ] ... ], for the court
+	@vPlanTexts = []        # [ [ label, text ] ... ]
+	@vTouched = []      # [ [ class, line, method ] ... ] untouched, from the map
+	@vMapFor = []       # [ class file, tour count ]
+
+	# Builds a route map holding no plan items, no walks and no untouched methods.
+	#
+	#   returns    nothing; the object is built
+	#   see        AddPlan, AddTour
+	def init
+		@xItems = []
+		@vWalks = []
+		@vPlanTexts = []
+		@vTouched = []
+	end
+	#-- the plan: the routes owned ---------------------------------------#
+
+	# Adds the items of a plan text to the routes owned, read by the court's own plan reader.
+	#
+	#   pcLabel      the name the plan goes by in findings and reports, such as its file path
+	#   pcPlanText   the text of the plan, not a path
+	#   returns      the map itself, so calls chain
+	#   see          AddPlanFile, Items
+	def AddPlan(ptLabel, ptPlanText)
+		xIt = StzPlanItemsOf(String(ptPlanText))
+		xN = ring_len(xIt)
+		for k = 1 to xN
+			@xItems + [ xIt[k][1], xIt[k][2], xIt[k][3], String(ptLabel) ]
+		end
+		@vPlanTexts + [ String(ptLabel), String(ptPlanText) ]
+		return this
+	end
+	# Reads a plan file and adds its items to the routes owned, labelled by the file's path.
+	#
+	#   pcPath     the path of the plan file
+	#   returns    the map itself, so calls chain
+	#   warning    a file that cannot be read adds nothing and raises nothing
+	#   see        AddPlan
+	def AddPlanFile(ptPath)
+		tC = ""
+		try
+			tC = Read(String(ptPath))
+		catch
+			return this
+		end
+		return this.AddPlan(String(ptPath), tC)
+	end
+	#-- the tours: the routes walked -------------------------------------#
+
+	# Adds the walks one tour record declares, through its discharges() and Route() calls.
+	#
+	#   paRec      a record of the tour reader (Tour(path)), read for its :file and its :routes, each with :item,
+	#              :stop and :line
+	#   returns    the map itself, so calls chain
+	#   see        AddTours, AddToursUnder
+	def AddTour(pxRec)
+		xN = ring_len(pxRec[:routes])
+		for k = 1 to xN
+			@vWalks + [ pxRec[:routes][k][:item], pxRec[:file],
+			            pxRec[:routes][k][:stop], pxRec[:routes][k][:line] ]
+		end
+		return this
+	end
+	# Adds the walks of every record a logbook holds.
+	#
+	#   poLogbook  a logbook whose Records() are tour records
+	#   returns    the map itself, so calls chain
+	#   see        AddTour
+	def AddTours(poLogbook)
+		xR = poLogbook.Records()
+		xN = ring_len(xR)
+		for k = 1 to xN
+			this.AddTour(xR[k])
+		end
+		return this
+	end
+	# Reads every tour under a folder and adds their walks, without running any of them.
+	#
+	#   pcDir      the folder to read the tours under
+	#   returns    the map itself, so calls chain
+	#   see        AddTours
+	def AddToursUnder(ptDir)
+		return this.AddTours(StzLogbookQ().ReadTree(String(ptDir), ""))
+	end
+	#-- the figures ------------------------------------------------------#
+
+	# Returns every plan item added, as [ id, status, line, label ] rows in plan order.
+	#
+	#   returns    a list of rows; an id met in two plans has a row for each
+	#   see        Owned, AddPlan
+	def Items
+		return @xItems
+	end
+	# Returns the distinct ids of the routes the plans own, in the order they were first met.
+	#
+	#   returns    a list of ids
+	#   see        OwnedCount, Walked, Unwalked
+	def Owned
+		return this._UniqueIds(@xItems)
+	end
+	def _UniqueIds(pvList)
+		vtOut = []
+		xN = ring_len(pvList)
+		for k = 1 to xN
+			if ring_find(vtOut, pvList[k][1]) = 0  vtOut + pvList[k][1]  end
+		end
+		return vtOut
+	end
+	# Returns how many distinct routes the plans own.
+	#
+	#   returns    a number
+	#   note       owned and walked are two figures and are never summed
+	#   see        Owned, WalkedCount
+	def OwnedCount
+		return ring_len(this.Owned())
+	end
+	# TRUE if at least one tour declares the route of that id.
+	#
+	#   pcId       the plan item's id, such as GG6
+	#   returns    1 or 0
+	#   see        Walked, Unwalked
+	def IsWalked(ptId)
+		xN = ring_len(@vWalks)
+		for k = 1 to xN
+			if @vWalks[k][1] = ptId  return true  end
+		end
+		return false
+	end
+	# Returns the owned route ids that have at least one tour, in plan order.
+	#
+	#   returns    a list of ids
+	#   see        WalkedCount, IsWalked, Unwalked
+	def Walked
+		vtOut = []
+		xAc = this.Owned()
+		xN = ring_len(xAc)
+		for k = 1 to xN
+			if this.IsWalked(xAc[k])  vtOut + xAc[k]  end
+		end
+		return vtOut
+	end
+	# Returns how many owned routes have at least one tour.
+	#
+	#   returns    a number
+	#   see        Walked, OwnedCount
+	def WalkedCount
+		return ring_len(this.Walked())
+	end
+	# Returns every owned route that no tour walks, as [ id, status, line, label ] rows in plan order.
+	#
+	#   returns    a list of rows, one for each id, taken from the first plan that defines it
+	#   see        UnwalkedCount, Walked
+	def Unwalked
+		vOut = []
+		vtSeen = []
+		xN = ring_len(@xItems)
+		for k = 1 to xN
+			tId = @xItems[k][1]
+			if ring_find(vtSeen, tId) > 0  loop  end
+			vtSeen + tId
+			if not this.IsWalked(tId)  vOut + @xItems[k]  end
+		end
+		return vOut
+	end
+	# Returns how many owned routes no tour walks.
+	#
+	#   returns    a number
+	#   see        Unwalked, OwnedCount
+	def UnwalkedCount
+		return ring_len(this.Unwalked())
+	end
+	# Returns every walk that names a route no plan defines, as [ id, file, stop, line ] rows.
+	#
+	#   returns    a list of rows
+	#   see        Findings, Owned
+	def UnknownWalks
+		xAc = this.Owned()
+		vOut = []
+		xN = ring_len(@vWalks)
+		for k = 1 to xN
+			if ring_find(xAc, @vWalks[k][1]) = 0  vOut + @vWalks[k]  end
+		end
+		return vOut
+	end
+	#-- the map: untouched methods ---------------------------------------#
+
+	# Adds the public methods of a class file that none of the given tour files names, for Findings and Json.
+	#
+	#   pcClassFile    the path of the class file
+	#   pacTourFiles   a list of tour file paths
+	#   returns        the map itself, so calls chain
+	#   note           a static name join, not execution coverage: a method reached only through another reads
+	#                  untouched, and a method named in a tour that never ran it reads touched
+	#   see            UntouchedMethods
+	def MapMethods(ptClassFile, pvtTourFiles)
+		xU = StzUntouchedMethods(ptClassFile, pvtTourFiles)
+		xN = ring_len(xU)
+		for k = 1 to xN
+			@vTouched + [ xU[k][1], xU[k][2], xU[k][3], String(ptClassFile) ]
+		end
+		@vMapFor + [ String(ptClassFile), ring_len(pvtTourFiles) ]
+		return this
+	end
+	# Returns the methods MapMethods found untouched, as [ class, line, method, class file ] rows.
+	#
+	#   returns    a list of rows, [] before any MapMethods
+	#   see        MapMethods
+	def UntouchedMethods
+		return @vTouched
+	end
+	#-- the court --------------------------------------------------------#
+
+	# Returns the court's findings in the unified rule shape, from its plan rules and this file's own rules.
+	#
+	# The court's plan rules (StzCheckPlanCoverage) run over the plans and the walks. Then each unwalked route
+	# gives route_without_tour, a WARNING when the plan reads it closed and INFO otherwise, and each untouched
+	# method gives method_without_tour, INFO.
+	#
+	#   returns    a list of [ :rule, :subject, :where, :severity, :message ] rows, for stzRuleReport.Ingest()
+	#   see        NeedsAttention, Unwalked, MapMethods
+	def Findings
+		xOut = this._CourtFindings()
+		xU = this.Unwalked()
+		nU = ring_len(xU)
+		for k = 1 to nU
+			tSev = :info
+			tWhy = "the plan reads it " + String(xU[k][2]) + ", which is expected: nobody has promised it yet"
+			if xU[k][2] = "closed"
+				tSev = :warning
+				tWhy = "the plan reads it closed, and no tour walks it: something is claimed done that nothing walks"
+			end
+			xOut + [ [:rule, :route_without_tour], [:subject, :route],
+			           [:where, String(xU[k][4]) + ":" + String(xU[k][3])], [:severity, tSev],
+			           [:message, "route " + String(xU[k][1]) + " has no tour -- " + tWhy] ]
+		end
+		# A walk naming a route no plan defines is the court's own finding,
+		# guard_discharges_unknown_item (StzCheckPlanCoverage above); a second
+		# rule for the same fact would count it twice.
+		nM = ring_len(@vTouched)
+		for k = 1 to nM
+			xOut + [ [:rule, :method_without_tour], [:subject, @vTouched[k][1]],
+			           [:where, String(@vTouched[k][4]) + ":" + String(@vTouched[k][2])], [:severity, :info],
+			           [:message, "method " + String(@vTouched[k][3]) + " is named by no tour in scope (a static name join, not execution coverage)"] ]
+		end
+		return xOut
+	end
+	# The court's own plan findings (StzCheckPlanCoverage over each plan and the walks), in plan order. The
+	# court is Ring and stays with the face; the join's own findings are written after these.
+	def _CourtFindings
+		vOut = []
+		nP = ring_len(@vPlanTexts)
+		for p = 1 to nP
+			tLabel = @vPlanTexts[p][1]
+			vDis = []
+			nW = ring_len(@vWalks)
+			for k = 1 to nW
+				vDis + [ @vWalks[k][1], @vWalks[k][3] ]
+			end
+			xF = StzCheckPlanCoverage(@vPlanTexts[p][2], tLabel, vDis)
+			nF = ring_len(xF)
+			for k = 1 to nF
+				vOut + xF[k]
+			end
+		end
+		return vOut
+	end
+	# TRUE if the court has a finding of warning severity or worse.
+	#
+	#   returns    1 or 0
+	#   see        Findings
+	def NeedsAttention
+		xF = this.Findings()
+		xN = ring_len(xF)
+		for k = 1 to xN
+			tC = String(xF[k][:severity])
+			if tC = "warning" or tC = "error"  return true  end
+		end
+		return false
+	end
+	#-- the logbook faces -------------------------------------------------#
+
+	# Returns the routes report as text: the counts, then each unwalked route, unknown walk and untouched method.
+	#
+	#   returns    a text; the counts are never summed and never turned into a percentage
+	#   see        Json
+	def Prose
+		xC = this._CoreRoutes("prose")
+		if xC != ""  return xC  end
+		return this._ProseRing()
+	end
+	def _ProseRing
+		tC = "routes owned " + String(this.OwnedCount()) + ", walked " + String(this.WalkedCount()) +
+		      ", unwalked " + String(this.UnwalkedCount()) + "  (counts, never summed, never a percentage)" + Char(10)
+		xU = this.Unwalked()
+		nU = ring_len(xU)
+		for k = 1 to nU
+			tC += "  UNWALKED  " + String(xU[k][1]) + "  (" + String(xU[k][2]) + ")  " + String(xU[k][4]) + ":" + String(xU[k][3]) + Char(10)
+		end
+		xUk = this.UnknownWalks()
+		nK = ring_len(xUk)
+		for k = 1 to nK
+			tC += "  UNKNOWN   " + String(xUk[k][1]) + "  declared in " + String(xUk[k][2]) + Char(10)
+		end
+		nM = ring_len(@vTouched)
+		if nM > 0
+			tC += "untouched methods (a static name join, not execution coverage): " + String(nM) + Char(10)
+			for k = 1 to nM
+				tC += "  " + @vTouched[k][1] + "." + @vTouched[k][3] + "  line " + String(@vTouched[k][2]) + Char(10)
+			end
+		end
+		return tC
+	end
+	# Returns the routes report as JSON: the counts, the unwalked and unknown routes, untouched methods and findings.
+	#
+	#   returns    a JSON text
+	#   see        Prose
+	def Json
+		xC = this._CoreRoutes("json")
+		if xC != ""  return xC  end
+		return this._JsonRing()
+	end
+	# The routes report from the Zig core (engine/src/testoor_routes.zig): the join, the findings it
+	# raises itself, the prose and the JSON. "" when the core is not there or cannot answer, and the
+	# caller then runs the reference below. A library built before this call existed falls back too.
+	def _CoreRoutes(ptWhich)
+		if TestoorCoreIs() != "engine"  return ""  end
+		tOut = ""
+		try
+			if ptWhich = "json"
+				tOut = StzEngineTestoorRoutes(this._RoutesRequest())
+			else
+				tOut = StzEngineTestoorRoutesProse(this._RoutesRequest())
+			end
+		catch
+			tOut = ""
+		end
+		return tOut
+	end
+	# what the face read, as the core's request: the plan items, the walks, the untouched methods, and the court's findings
+	def _RoutesRequest
+		tC = '{"items":['
+		xN = ring_len(@xItems)
+		for k = 1 to xN
+			if k > 1  tC += ","  end
+			tC += '{"id":' + _TourJsonStr(@xItems[k][1]) + ',"status":' + _TourJsonStr(@xItems[k][2]) +
+			       ',"line":' + @xItems[k][3] + ',"label":' + _TourJsonStr(@xItems[k][4]) + "}"
+		end
+		tC += '],"walks":['
+		xN = ring_len(@vWalks)
+		for k = 1 to xN
+			if k > 1  tC += ","  end
+			tC += '{"id":' + _TourJsonStr(@vWalks[k][1]) + ',"file":' + _TourJsonStr(@vWalks[k][2]) +
+			       ',"stop":' + _TourJsonStr(@vWalks[k][3]) + ',"line":' + String(@vWalks[k][4]) + "}"
+		end
+		tC += '],"untouched":['
+		xN = ring_len(@vTouched)
+		for k = 1 to xN
+			if k > 1  tC += ","  end
+			tC += '{"class":' + _TourJsonStr(@vTouched[k][1]) + ',"line":' + String(@vTouched[k][2]) +
+			       ',"method":' + _TourJsonStr(@vTouched[k][3]) + ',"file":' + _TourJsonStr(@vTouched[k][4]) + "}"
+		end
+		tC += '],"court":['
+		xF = this._CourtFindings()
+		xN = ring_len(xF)
+		for k = 1 to xN
+			if k > 1  tC += ","  end
+			tC += '{"rule":' + _TourJsonStr(String(xF[k][:rule])) + ',"severity":' + _TourJsonStr(String(xF[k][:severity])) +
+			       ',"where":' + _TourJsonStr(String(xF[k][:where])) + ',"message":' + _TourJsonStr(String(xF[k][:message])) + "}"
+		end
+		return tC + "]}"
+	end
+	def _JsonRing
+		tC = '{"testoor":"logbook","kind":"routes","owned":' + String(this.OwnedCount()) +
+		      ',"walked":' + String(this.WalkedCount()) + ',"unwalked":['
+		xU = this.Unwalked()
+		nU = ring_len(xU)
+		for k = 1 to nU
+			if k > 1  tC += ","  end
+			tC += '{"route":' + _TourJsonStr(xU[k][1]) + ',"status":' + _TourJsonStr(xU[k][2]) +
+			       ',"where":' + _TourJsonStr(String(xU[k][4]) + ":" + String(xU[k][3])) + "}"
+		end
+		tC += '],"unknown":['
+		xUk = this.UnknownWalks()
+		nK = ring_len(xUk)
+		for k = 1 to nK
+			if k > 1  tC += ","  end
+			tC += '{"route":' + _TourJsonStr(xUk[k][1]) + ',"tour":' + _TourJsonStr(xUk[k][2]) + "}"
+		end
+		tC += '],"untouched_methods":['
+		nM = ring_len(@vTouched)
+		for k = 1 to nM
+			if k > 1  tC += ","  end
+			tC += '{"class":' + _TourJsonStr(@vTouched[k][1]) + ',"method":' + _TourJsonStr(@vTouched[k][3]) +
+			       ',"line":' + String(@vTouched[k][2]) + "}"
+		end
+		tC += '],"findings":['
+		xF = this.Findings()
+		nF = ring_len(xF)
+		for k = 1 to nF
+			if k > 1  tC += ","  end
+			tC += '{"rule":' + _TourJsonStr(xF[k][:rule]) + ',"severity":' + _TourJsonStr(xF[k][:severity]) +
+			       ',"where":' + _TourJsonStr(xF[k][:where]) + ',"message":' + _TourJsonStr(xF[k][:message]) + "}"
+		end
+		tC += "]}"
+		return tC
+	end
+end

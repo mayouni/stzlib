@@ -41,7 +41,7 @@ end
 #   see        stzCounter
 class stzIntSeq from stzObject
 
-	@hHandle = ""
+	@nHandle = 0
 	@bOwned  = true
 
 	# Wraps an engine integer sequence that already exists, taking ownership of it so Release can free it.
@@ -53,14 +53,14 @@ class stzIntSeq from stzObject
 	def init(pxHandle)
 		# Accept a raw engine handle (returned by
 		# StzEngineIntSeqCreateCycle and friends).
-		@hHandle = pxHandle
+		@nHandle = pxHandle
 	end
 	# Returns the engine handle of the sequence, a number that identifies it in the engine.
 	#
 	#   returns    a number; an empty text once released
 	#   see        Release, init
 	def Handle
-		return @hHandle
+		return @nHandle
 	end
 	# Frees the engine sequence, unless the object was told to disown it, and empties the handle.
 	#
@@ -74,9 +74,9 @@ class stzIntSeq from stzObject
 		# Free the underlying engine handle. Idempotent: a second
 		# Release() is a no-op so wrappers that get borrowed don't
 		# double-free.
-		if @bOwned and @hHandle != ""
-			StzEngineIntSeqFree(@hHandle)
-			@hHandle = ""
+		if @bOwned and @nHandle != 0
+			StzEngineIntSeqFree(@nHandle)
+			@nHandle = 0
 		end
 	end
 	# Tells the object that it no longer owns the engine sequence, so Release will not free it.
@@ -94,7 +94,7 @@ class stzIntSeq from stzObject
 	#   see        At, ToList
 	  #--- Read accessors (all O(1) or O(N) in engine, no Ring loops) ---
 	def NumberOfItems
-		return StzEngineIntSeqLen(@hHandle)
+		return StzEngineIntSeqLen(@nHandle)
 	end
 		def Count
 			return this.NumberOfItems()
@@ -114,7 +114,7 @@ class stzIntSeq from stzObject
 		if not IsNumber(xN) or xN < 1
 			return 0
 		end
-		return StzEngineIntSeqAt(@hHandle, xN - 1)
+		return StzEngineIntSeqAt(@nHandle, xN - 1)
 	end
 		def Item(xN)
 			return this.At(xN)
@@ -127,7 +127,7 @@ class stzIntSeq from stzObject
 	#   returns    a number
 	#   see        Last, At
 	def First
-		return StzEngineIntSeqFirst(@hHandle)
+		return StzEngineIntSeqFirst(@nHandle)
 	end
 		def FirstItem
 			return this.First()
@@ -137,7 +137,7 @@ class stzIntSeq from stzObject
 	#   returns    a number
 	#   see        First, At
 	def Last
-		return StzEngineIntSeqLast(@hHandle)
+		return StzEngineIntSeqLast(@nHandle)
 	end
 		def LastItem
 			return this.Last()
@@ -148,21 +148,21 @@ class stzIntSeq from stzObject
 	#   see        Min, Max
 	  #--- Bulk-query operations (stay in Zig) ---
 	def Sum
-		return StzEngineIntSeqSum(@hHandle)
+		return StzEngineIntSeqSum(@nHandle)
 	end
 	# Returns the smallest number of the sequence.
 	#
 	#   returns    a number
 	#   see        Max, Sum
 	def Min
-		return StzEngineIntSeqMin(@hHandle)
+		return StzEngineIntSeqMin(@nHandle)
 	end
 	# Returns the largest number of the sequence.
 	#
 	#   returns    a number
 	#   see        Min, Sum
 	def Max
-		return StzEngineIntSeqMax(@hHandle)
+		return StzEngineIntSeqMax(@nHandle)
 	end
 	# Returns how many times a number occurs in the sequence; 0 when it is not a number.
 	#
@@ -173,7 +173,7 @@ class stzIntSeq from stzObject
 		if not IsNumber(xN)
 			return 0
 		end
-		return StzEngineIntSeqCountValue(@hHandle, xN)
+		return StzEngineIntSeqCountValue(@nHandle, xN)
 	end
 		def CountOccurrencesOf(xN)
 			return this.CountValue(xN)
@@ -189,7 +189,7 @@ class stzIntSeq from stzObject
 		# total cost is O(N^2)) and exists only for callers that
 		# need a host-native list. Most use cases should call the
 		# engine-fast accessors above instead.
-		return StzEngineIntSeqToRingList(@hHandle)
+		return StzEngineIntSeqToRingList(@nHandle)
 	end
 		def Content
 			return this.ToList()

@@ -1,0 +1,159 @@
+RADAR-INFERENCECHANNEL-01 (a), (c) -- two measurements on the neural engine's prefix cache, 2026-12-13
+=====================================================================================================
+
+Asked by stzlib-security (mailbox, 2026-12-10 07:04): "(a) measure the time a reused prefix saves, seen by a second
+caller of the same process (StzEngineNeuralGenReusedTokens > 0 against a cold read); (c) add to the bit-identity guard a
+short prompt's logits read alone against the same prompt read straight after a long one, on CPU and on the GPU backend;
+then key the prefix reuse by caller".
+
+Runtime: haro.exe v0.84. Engine BEFORE the change: the shared engine C:/haro-engine (stzlib aa2898dda). Engine AFTER:
+stzlib c7ac4afb2, built for this desk (D:/GitHub/_wti_whisper_engine). Models: SmolLM2 135M Instruct Q8_0, Qwen2.5-Coder
+0.5B Instruct Q8_0, Nemotron 3.5 Bolt E4B Q4_K_M. Four threads (the decoder's default). Probe:
+base/test/neural/tools/inference_channel.haro (PROBE_PART = a | c, PROBE_MODEL = smol | qwen | bolt, PROBE_REPS,
+PROBE_CALLERS = 1 to name the two callers).
+
+
+(a) THE TIME A REUSED PREFIX SAVES, AS A SECOND CALLER SEES IT -- before the change
+---------------------------------------------------------------------------------
+
+Caller A reads its ticket behind a system turn of about 205 tokens; caller B then reads its own ticket behind the same turn. Cold:
+the cache holds an unrelated prompt. Warm: the cache holds A's prompt. Half: B's guess holds the first half of the turn
+and then parts from it. Full: the same read as cold with reuse off, the cache already long (it shows the cold cost is
+reading, not the cache growing). Repetitions alternated cold, warm, full, half; times are one PrefillLogits call.
+
+smol: B's prompt 227 tokens; the half guess 110 tokens; 7 alternated reps
+  cold  (cache holds an unrelated prompt) kept 5: median 3799.93 ms, min 3711.5, max 4441.21
+  warm  (cache holds A's prompt)          kept 212: median 380.59 ms, min 377.49, max 399.51
+  half  (a guess with half the turn)      kept 86: median 509.48 ms, min 496.41, max 536.44
+  saving per kept token: 16518.5 us; cold spread (max - min): 729708.1 us; warm spread: 22013 us
+smol, again with the full read: 5 alternated reps
+  cold  kept 5: median 3767.62 ms, min 3698.32, max 3815.67
+  warm  kept 212: median 388.24 ms, min 372.14, max 398.17
+  half  kept 86: median 513.65 ms, min 512.14, max 528.14
+  full  (reuse off, cache already long) kept 0: median 3816.35 ms, min 3774.2, max 3887.92
+qwen: B's prompt 225 tokens; the half guess 109 tokens; 7 alternated reps
+  cold  kept 5: median 9999 ms, min 9821.12, max 10318.8
+  warm  kept 211: median 782.8 ms, min 778.28, max 797.47
+  half  kept 86: median 1144.96 ms, min 1129.5, max 1174.03
+  saving per kept token: 44738.8 us; cold spread (max - min): 497674.7 us; warm spread: 19188.8 us
+bolt: 3 alternated reps
+  cold  kept 6: median 85016.1 ms, min 84882.42, max 87783.88
+  warm  kept 211: median 5893.13 ms, min 5789.28, max 6118.45
+  half  kept 86: median 9958.07 ms, min 9355.72, max 9979.93
+  full  kept 0: median 87350.2 ms, min 86938.55, max 90565.25
+  saving per kept token: 385965.7 us; cold spread (max - min): 2901464.9 us; warm spread: 329169.6 us
+
+What it means. B's read is 9.8 (SmolLM2), 12.8 (Qwen) and 14.4 (Bolt) times faster when the cache holds A's opening.
+The cache keeps the longest run of tokens it shares with the prompt, one token at a time (prefixKeep), so each token
+held saves about one token's reading: 16, 45 and 386 ms, against a spread of warm reads of 22, 19 and 329 ms. From one
+timing, B can tell to within about one token (two on SmolLM2) how much of its prompt the cache held -- so B can learn
+another caller's prompt token by token, by guessing. Today's absolute times are about ten times the guard's earlier
+figures on this machine (Bolt: 113 tokens in 4.3 s then; 85 s for 221 tokens today) on all three models alike: the
+machine was slower today, and the ratios are what B sees.
+
+
+(c) A SHORT PROMPT'S LOGITS READ ALONE, AGAINST THE SAME PROMPT READ STRAIGHT AFTER A LONG ONE -- before the change
+------------------------------------------------------------------------------------------------------------------
+
+Logits hash = StzEngineNeuralGenLogitsHash, a hash of the whole vector, bit for bit. "same" = after long with reuse on,
+after long with reuse off, after itself (reuse keeps all but the last token): 1 when equal to alone. GPU = the hook
+with a runtime named and the threshold at 1 (every eligible product).
+
+SmolLM2 135M
+CPU chat: short 27 tokens, long 202; alone 3065822821 | after long, reuse on 3065822821 (kept 6) | reuse off 3065822821 | after itself 3065822821 (kept 26) | same: 111
+CPU raw: short 5 tokens, long 163; alone 1084935297 | after long, reuse on 1084935297 (kept 0) | reuse off 1084935297 | after itself 1084935297 (kept 4) | same: 111
+GPU chat: short 27 tokens, long 202; alone 1467441539 | after long, reuse on 1467441539 (kept 6) | reuse off 1467441539 | after itself 1467441539 (kept 26) | same: 111
+GPU raw: short 5 tokens, long 163; alone 3494531916 | after long, reuse on 3494531916 (kept 0) | reuse off 3494531916 | after itself 3494531916 (kept 4) | same: 111
+GPU: products claimed by the GPU 2532, state 1
+
+Qwen2.5-Coder 0.5B
+CPU chat: short 26 tokens, long 201; alone 1567540134 | after long, reuse on 1567540134 (kept 6) | reuse off 1567540134 | after itself 1567540134 (kept 25) | same: 111
+CPU raw: short 5 tokens, long 163; alone 2717419127 | after long, reuse on 2717419127 (kept 0) | reuse off 2717419127 | after itself 2717419127 (kept 4) | same: 111
+    [alone] state 2, claimed 130, scalar 1
+GPU chat: short 26 tokens, long 201; alone 1920902617 | after long, reuse on 4254370856 (kept 6) | reuse off 1567540134 | after itself 1567540134 (kept 25) | same: 000
+GPU raw: short 5 tokens, long 163; alone 2717419127 | after long, reuse on 2717419127 (kept 0) | reuse off 2717419127 | after itself 2717419127 (kept 4) | same: 111
+GPU: products claimed by the GPU 130, state 2
+
+What it means. On one backend throughout, a prompt's logits do not depend on what was read before it: equal to the bit
+on the CPU and on the GPU (SmolLM2). On Qwen 0.5B the device failed during the first read (130 products on the GPU,
+one by the hook's scalar fallback, then the CPU), so that read is half GPU. The long prompt then kept 6 of its rows, and
+the short prompt after it kept the same 6: a third value, 4254370856, equal to neither backend's. The same, on purpose,
+on SmolLM2 where the device lives (probe_switch): the short prompt read on the GPU, then another caller's long prompt,
+then the short prompt on the CPU with reuse:
+
+CPU alone 3065822821, GPU alone 1467441539, GPU state 1
+long on GPU, then short on CPU with reuse: 243509303 (kept 6); equal to CPU alone: false
+
+The cause is general, not the failure: the hook claims a product by its size (rows x k x n against a threshold), and the
+rows grow with how many tokens one forward reads. Under one fixed threshold a long read can go to the GPU while its short
+continuation stays on the CPU, so a kept prefix can join two arithmetics. In the library's default configuration no
+runtime is named and the hook never claims a product, so this needs a program that turns the decoder's GPU path on.
+
+
+THE CHANGE (stzlib c7ac4afb2)
+-----------------------------
+
+- the rows carry the caller who wrote them (StzEngineNeuralGenSetCaller); another caller keeps none of them, and a
+  follow-up turn on another caller's rows is refused (StzEngineNeuralGenLastError 4). Unnamed, every read is the
+  process's own caller, as before
+- a prefix is kept only when no row of it was computed by the GPU hook (the hook's new count of products it computed,
+  never reset) and the hook cannot reach this read (a runtime named, the device alive, the threshold at or under one
+  chunk of 256 rows times the model's widest weight); StzEngineNeuralGenCacheGpuRows tells a guard
+- rows the hook computed are never saved to a prefix file (StzEngineNeuralGenPrefixStatus 8)
+
+Guard: base/test/neural/prefix_cache_narrated.haro, scenes 5 (one caller's cache) and 6 (a short prompt alone and
+after a long one, on each backend).
+
+
+AFTER THE CHANGE (engine stzlib c7ac4afb2)
+------------------------------------------
+
+(a) with the two callers named (PROBE_CALLERS=1: A's reads as agent-a, B's as agent-b), SmolLM2, 5 alternated reps:
+(callers named: A's reads as agent-a, B's as agent-b)
+smol: B's prompt 227 tokens; the half guess 110 tokens; 5 alternated reps
+  cold  (cache holds an unrelated prompt) kept 5: median 4307.7 ms, min 3878.43, max 5031.87
+  warm  (cache holds A's prompt)          kept 0: median 4753.19 ms, min 4148.31, max 10810.11
+  half  (a guess with half the turn)      kept 0: median 2032.04 ms, min 1897.62, max 2419.43
+  full  (reuse off, cache already long)   kept 0: median 4668.95 ms, min 3905.37, max 5321.5
+  nothing kept across callers; warm over cold: 110 per cent
+B keeps nothing of A's rows: its read costs what a cold read costs, so there is no time to take. (Cold keeps 5 tokens:
+the cache then holds B's own earlier prompt, whose opening B may keep. The half guess is a shorter prompt, 110 tokens,
+read whole: that is why it is faster.)
+
+(c) Qwen 0.5B again, the device failing during the first read as before:
+CPU chat: short 26 tokens, long 201; alone 1567540134 | after long, reuse on 1567540134 (kept 6) | reuse off 1567540134 | after itself 1567540134 (kept 25) | same: 111
+GPU chat: short 26 tokens, long 201; alone 1920902617 | after long, reuse on 1567540134 (kept 6) | reuse off 1567540134 | after itself 1567540134 (kept 25) | same: 000
+GPU: products claimed by the GPU 130, state 2
+The rows the half-GPU read wrote are no longer kept: the long prompt is read whole, and the short one after it keeps 6
+of ITS rows, all the CPU's -- the CPU's own logits, 1567540134. Only the read during which the device failed is a mix
+(1920902617); no rule about the cache can undo a read that one device began and another finished.
+
+Guard prefix_cache_narrated.haro on the new engine: 23 assertions, 23 pass (scenes 1-4 as before; scene 5, one caller's
+cache; scene 6 on the CPU and on the GPU, the device live on SmolLM2). Before the change, the cases scenes 5 and 6
+assert against are exactly the measurements above: B kept 212 of A's tokens, and the CPU after the GPU gave 243509303.
+
+
+TWO CORRECTIONS BEFORE THE PUSH (stzlib 4717250e6, 2026-12-15)
+--------------------------------------------------------------
+
+1. The library's neural loader names the GPU runtime at every load (engine/stz_neural.haro line 26), so the hook is
+   armed in every library program. The reach of c7ac4afb2 was counted as one chunk of rows times the model's widest
+   weight -- the token table -- which every model clears at the default threshold: a library program kept no prefix at
+   all. Measured in a process that loads stzBase, SmolLM2, two prompts sharing a system turn: the engine before the
+   change kept 50 tokens, c7ac4afb2 kept 0. The reach is now counted exactly: only weights of a type the hook takes
+   (F32, F16, Q8_0); the embedding tables left out (read by row lookup, not multiplied); the output weight times the
+   rows of logits a forward computes (one, outside speculative decoding); every other weight times at most one chunk
+   of the prompt's rows. SmolLM2 135M and Qwen 0.5B are then out of reach at the default threshold (their widest
+   products at 256 rows: 2.3e8 and 1.1e9 multiply-adds, under 1.5e9), Bolt's Q4_K weights are never claimable, and a
+   larger Q8_0 model is within reach only for prompts long enough to clear the threshold -- exactly when a full read
+   would put its products on the GPU and a short continuation would not.
+2. The speculative drafter and the model slots exchange the decoder's state (swapGen); the record of whose rows the
+   cache holds and whether the GPU computed them now travels with it. Whether a forward's rows were computed by the
+   hook is read from the hook's count at that forward's start and end, so products the hook computed for other work in
+   between (another model's forward, an embedding) are not counted against this cache.
+
+Library side (base/neural/stzNeuralModel.haro): the model door names the caller ($tStzCaller: an agent's name during
+its cycle, "" for the program); every stzNeuralChat names itself, and when another conversation took the cache it
+reads its own transcript again (TranscriptPrompt, Rereads) -- before, it went on from the other conversation's turns.
+StzModelCacheKeyedByCaller says whether the engine in use keys by caller (0 for an engine built before c7ac4afb2,
+detected once, left as it was). Guard: base/test/neural/model_caller_narrated.haro, 10 assertions.

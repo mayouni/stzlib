@@ -1,0 +1,1491 @@
+# Testoor -- the traveller walks tours and keeps the logbook. TR1 of
+# SOFTANZA_TESTOOR_PLAN.md: ONE runner, one process per batch, many tours.
+#
+# WHAT A WALK IS. The traveller starts ONE child rnxc per tour (Ring++'s
+# compiler and VM; Ring is retired, RING-RETIRED-01, 2026-10-23), from the
+# tour's own folder (the runtime resolves `load` against the current directory, not
+# the file -- measured 2026-10-05, and the reason `softanza test` failed every
+# file it ran), reads the child's output AS IT ARRIVES (the engine's
+# non-blocking read, stz_process_read_stdout_available), holds a deadline on
+# it (the engine's timed wait, stz_process_wait_for; a tour past the deadline
+# is killed and reported HUNG, never waited for), and then JUDGES the tour by
+# pairing what the child printed with what the reader read:
+#
+#   kept        the claim printed its verdict and the verdict was good
+#   diverged    the claim printed its verdict and the verdict was bad -- or
+#               a promise's value appeared nowhere in the output after it
+#   unreached   the claim printed nothing and the tour did not run to its
+#               end (it broke, hung, or never started)
+#   unjudged    the claim printed nothing and the tour DID run to its end
+#               (a branch not taken, a loop not entered, a `?` nobody paired)
+#   unperceived a perceptual claim nobody has named a perceiver for (TR6)
+#
+# Five states and no sixth (ruling 2). A stop's state is the worst of its
+# claims: diverged > unreached > unjudged > kept; a stop with no claim is
+# unjudged. The reader assigned none of these; the traveller assigns all.
+#
+# THE TOUR'S OWN STATE, read from how its child ended:
+#   finished        exit 0, ran to its end
+#   finished-timed  pf()'s STOPPED! banner -- "finished, timed", NEVER a
+#                   failure (ruling 7); Ring exits 1 on it and that exit is
+#                   Ring's, not the runner's
+#   not-started     a compile or load error (Error (C..) / Error (E..)) --
+#                   the 1,265 #ERR files of the launch prompt land here
+#   broke           a runtime error (Error (R..)) or an uncaught raise()
+#                   after it started; the claims after it are unreached
+#   hung            killed at the deadline
+#   unreadable      the reader could not read the file
+#
+# THE EXIT CODE IS THE RUNNER'S, NOT RING'S (ruling 5):
+#   0  every stop kept or unperceived (unjudged stops are reported, not
+#      counted against -- ruling 2 says they are not a failure)
+#   1  a stop diverged, or a tour did not start -- and a tour that BROKE or
+#      HUNG counts here too, because its stops are unreached through its own
+#      fault and a shell told 0 about a crashed tour is the defect the sweep
+#      had for months (recorded in CONCLUSIONS 2026-10-05; the author may
+#      rule otherwise)
+#   2  the runner itself refused: no such root, no such topic, a bad
+#      argument -- nothing was walked
+#
+# OWNED AND RUN ARE TWO FIGURES AND ARE NEVER SUMMED: owned is every tour
+# found in scope, run is every child actually started. What was skipped is
+# named -- the files skipped by name (a leading "_"), and under --topic the
+# other topics not walked.
+#
+# WALL TIME PER STOP is read from the ARRIVAL of the child's lines: Ring
+# flushes each `?` (measured: a second line printed 1.5 s after the first
+# arrived at +1.54 s), so a stop's time is the time between its opening line
+# (SCENARIO: ..., a banner, a sec() title) and the next stop's. Seed: TR4.
+#
+# NO QUOTES IN A CHILD COMMAND. The engine hands one string to cmd.exe /c or
+# /bin/sh -c, and a double quote inside it dies silently (exit 1, no output --
+# measured). Paths are passed bare; `cd /d D:\a b` is accepted by cmd as is.
+#
+# Locals are _underscored_ for the reason stzTour.ring gives.
+
+# the program a tour runs on: the RNXC environment variable, else the haro or
+# the rnxc running this process (sysargv[1] under either), else `rnxc` on the
+# path. Haro first (PRINCIPAL-HAROFIRST-01, 2026-11-08): a runner walked on
+# haro.exe launches its tours on the same haro.exe.
+# Never `ring`: the author retired it (2026-10-23), and a verdict taken on
+# it describes nothing that ships. Measured 2026-11-03: a child rnxc on a
+# tour loading stzBase starts in 0.44 to 0.60 s, its compiled image cached
+# (rnxc keeps .rnxi images under the user's local application data; the
+# first run after the library changes pays the compile, about 20 s) --
+# against the 4 to 5 s a child Ring cost in TR1
+func TestoorProgram
+	xC = SysGet("RNXC")
+	if xC != ""
+		return xC
+	end
+	if Len(sysargv) >= 1
+		xC = String(sysargv[1])
+		tLc = Lower(xC)
+		if Right(tLc, 4) = "rnxc" or Right(tLc, 8) = "rnxc.exe" or Right(tLc, 4) = "haro" or Right(tLc, 8) = "haro.exe"
+			return xC
+		end
+	end
+	return "rnxc"
+end
+func TravellerQ
+	return new stzTraveller()
+end
+#--- judging, as plain functions so no class method shadows a builtin -------
+
+# the verdict a printed line carries -- [ "kept"|"diverged"|"", claim text ]
+func _TravVerdictOf(ptLine)
+	tT = Trim(ptLine)
+	tLt = Lower(tT)
+	if SubStr(tLt, "[pass]") > 0 or SubStr(tLt, "[ok]") > 0
+		return [ "kept", _TravClaimText(tT) ]
+	elseif SubStr(tLt, "[fail]") > 0
+		return [ "diverged", _TravClaimText(tT) ]
+	elseif SubStr(tT, "ok   ") = 1
+		return [ "kept", Trim(SubStr(tT, 6, Len(tT) - 5)) ]
+	elseif SubStr(tT, "FAIL  ") = 1
+		return [ "diverged", Trim(SubStr(tT, 7, Len(tT) - 6)) ]
+	end
+	return [ "", "" ]
+end
+# "THEN  the bare form is 32 chars  [PASS]" -> "the bare form is 32 chars"
+# "[OK] the version is a gate"            -> "the version is a gate"
+func _TravClaimText(ptTrimmed)
+	xC = ptTrimmed
+	if SubStr(xC, "THEN ") = 1  xC = Trim(SubStr(xC, 6, Len(xC) - 5))  end
+	vtM = [ "[PASS]", "[FAIL]", "[OK]", "[ok]", "[pass]", "[fail]", "[Ok]" ]
+	nM = Len(vtM)
+	for k = 1 to nM
+		nAt = SubStr(xC, vtM[k])
+		if nAt > 0
+			xC = SubStr(xC, 1, nAt - 1) + SubStr(xC, nAt + Len(vtM[k]), Len(xC))
+			exit
+		end
+	end
+	return Trim(xC)
+end
+# a printed line that opens a stop: its title, or ""
+func _TravStopOpened(ptLine, pxStops)
+	tT = Trim(ptLine)
+	if tT = ""  return 0  end
+	if SubStr(tT, "SCENARIO: ") = 1  tT = SubStr(tT, 11, Len(tT) - 10)  end
+	nN = Len(pxStops)
+	for k = 1 to nN
+		if pxStops[k][:title] = tT  return k  end
+	end
+	return 0
+end
+# the claim (stop index, claim index) a verdict text names, by exact text,
+# else by the longest claim text the verdict text begins with (chkeq adds
+# "  [got x, want y]" after the claim); [0, 0] when none
+func _TravClaimNamed(ptText, pxStops, pnFromStop)
+	nS = Len(pxStops)
+	vBest = [ 0, 0 ]
+	nBest = 0
+	for s = 1 to nS
+		nC = Len(pxStops[s][:claims])
+		for c = 1 to nC
+			tT = pxStops[s][:claims][c][:claim]
+			if tT = ""  loop  end
+			if tT = ptText
+				if pxStops[s][:claims][c][:state] = ""  return [ s, c ]  end
+				if vBest[1] = 0  vBest = [ s, c ]  end
+			elseif SubStr(ptText, tT) = 1 and Len(tT) > nBest and pxStops[s][:claims][c][:state] = ""
+				vBest = [ s, c ]
+				nBest = Len(tT)
+			end
+		end
+	end
+	return vBest
+end
+func _TravWorst(ptA, ptB)
+	vtOrder = [ "kept", "unperceived", "unjudged", "unreached", "diverged" ]
+	nA = ring_find(vtOrder, ptA)
+	nB = ring_find(vtOrder, ptB)
+	if nB > nA  return ptB  end
+	return ptA
+end
+# a promise's wanted text, as the child prints it: outer quotes dropped
+func _TravWantText(ptWant)
+	tC = Trim(ptWant)
+	nN = Len(tC)
+	if nN >= 2
+		if (tC[1] = '"' and tC[nN] = '"') or (tC[1] = "'" and tC[nN] = "'")
+			tC = SubStr(tC, 2, nN - 2)
+		end
+	end
+	return tC
+end
+# THE JUDGEMENT of one tour. paRec is the reader's record; paLines is what
+# the child printed, each [ text, seconds since the tour started ]; pcEnd is
+# how the child ended (finished, finished-timed, not-started, broke, hung).
+# Answers the run record: state, stops with claim states and wall times.
+func _TravJudge(pxRec, pvLines, ptEnd, pnExit, pnWall)
+	vStops = []
+	nS = Len(pxRec[:stops])
+	for s = 1 to nS
+		vC = []
+		nC = Len(pxRec[:stops][s][:claims])
+		for c = 1 to nC
+			xIn = pxRec[:stops][s][:claims][c]
+			vC + [ [:claim, xIn[:claim]], [:kind, xIn[:kind]], [:line, xIn[:line]],
+			         [:want, xIn[:want]], [:state, ""], [:at, -1] ]
+		end
+		vStops + [ [:title, pxRec[:stops][s][:title]], [:line, pxRec[:stops][s][:line]],
+		             [:state, ""], [:opened, -1], [:closed, -1], [:wall_ms, 0], [:claims, vC] ]
+	end
+
+	# pass 1: stops open, verdicts land, promises are searched in order
+	nL = Len(pvLines)
+	nCur = 0
+	nCursor = 1          # for promises: the next output line a value may appear at
+	for i = 1 to nL
+		tLine = pvLines[i][1]
+		nAt = pvLines[i][2]
+		nOpen = _TravStopOpened(tLine, vStops)
+		if nOpen > 0 and nOpen != nCur
+			if nCur > 0 and vStops[nCur][:closed] < 0  vStops[nCur][:closed] = nAt  end
+			nCur = nOpen
+			if vStops[nCur][:opened] < 0  vStops[nCur][:opened] = nAt  end
+			loop
+		end
+		xV = _TravVerdictOf(tLine)
+		if xV[1] != ""
+			xWho = _TravClaimNamed(xV[2], vStops, nCur)
+			if xWho[1] > 0
+				vStops[xWho[1]][:claims][xWho[2]][:state] = xV[1]
+				vStops[xWho[1]][:claims][xWho[2]][:at] = nAt
+				if vStops[xWho[1]][:opened] < 0  vStops[xWho[1]][:opened] = nAt  end
+			else
+				# a verdict the reader had no claim for (a dynamic text, a
+				# Then() in a loop): it joins the stop in progress as its own
+				nTo = nCur
+				if nTo = 0  nTo = 1  end
+				vStops[nTo][:claims] + [ [:claim, xV[2]], [:kind, "sees"], [:line, 0],
+				                              [:want, ""], [:state, xV[1]], [:at, nAt] ]
+			end
+		end
+	end
+	if nCur > 0 and vStops[nCur][:closed] < 0 and nL > 0
+		vStops[nCur][:closed] = pvLines[nL][2]
+	end
+
+	# PROMISES, walked in order against the output (TR2: the rules of
+	# base/meta/promises.py, ported). An ordered subsequence: extra output is
+	# skipped over, but the promises must appear in the order the file makes
+	# them. A promise that is not found consumes one line, so one divergence
+	# cannot hand its line to the next promise. A file that RAISED part-way
+	# has not broken the promises below the raise: they are unreached.
+	# ... and so has a tour that never started or was killed: its promises
+	# are unknown, not broken
+	bRaised = (ptEnd = "broke" or ptEnd = "not-started" or ptEnd = "hung" or ptEnd = "unreadable")
+	vtNorm = []
+	for i = 1 to nL
+		vtNorm + _TravNorm(pvLines[i][1])
+	end
+	for s = 1 to nS
+		nC = Len(vStops[s][:claims])
+		for c = 1 to nC
+			tKind = vStops[s][:claims][c][:kind]
+			if tKind = "prose"
+				# a note, not a checkable promise: reported, never judged
+				vStops[s][:claims][c][:state] = "unjudged"
+				loop
+			end
+			if tKind != "promise"  loop  end
+			tRaw = vStops[s][:claims][c][:want]
+			nFound = _TravPromiseAt(tRaw, vtNorm, nCursor)
+			if nFound > 0
+				vStops[s][:claims][c][:state] = "kept"
+				vStops[s][:claims][c][:at] = pvLines[nFound][2]
+				if not _TravIsErrorPromise(tRaw)  nCursor = nFound + 1  end
+			elseif bRaised
+				vStops[s][:claims][c][:state] = "unreached"
+			else
+				vStops[s][:claims][c][:state] = "diverged"
+				if nCursor <= nL  nCursor++  end
+			end
+		end
+	end
+
+	# PICTURES (_expect.ring): Shows() and Same() compare exactly and raise on
+	# the first mismatch, printing PICTURE DOES NOT MATCH or VALUE DOES NOT
+	# MATCH and the first row that differs. A success prints nothing, so WHICH
+	# picture failed cannot be read from the output -- only that one did, and
+	# which row. So: no mismatch and a tour that ran to its end, every picture
+	# kept; a mismatch, the printed verdict joins the stop in progress as a
+	# diverged claim of its own, naming the row, and the file's picture claims
+	# are unjudged (which one it was is in the rows, not in the numbering).
+	tMis = ""
+	for i = 1 to nL
+		if SubStr(pvLines[i][1], "DOES NOT MATCH") > 0
+			tMis = Trim(pvLines[i][1])
+			if i + 2 <= nL and SubStr(pvLines[i + 2][1], "first difference at row") > 0
+				tMis += " -- " + Trim(pvLines[i + 2][1])
+			end
+			nTo = nCur
+			if nTo = 0  nTo = 1  end
+			vStops[nTo][:claims] + [ [:claim, tMis], [:kind, "picture"], [:line, 0],
+			                              [:want, ""], [:state, "diverged"], [:at, pvLines[i][2]] ]
+			exit
+		end
+	end
+	for s = 1 to nS
+		nC = Len(vStops[s][:claims])
+		for c = 1 to nC
+			if vStops[s][:claims][c][:kind] != "picture"  loop  end
+			if vStops[s][:claims][c][:state] != ""  loop  end
+			if tMis != ""
+				vStops[s][:claims][c][:state] = "unjudged"
+			elseif ptEnd = "finished" or ptEnd = "finished-timed"
+				vStops[s][:claims][c][:state] = "kept"
+			end
+		end
+	end
+
+	# pass 2: what printed nothing is unreached or unjudged by how the tour ended
+	tSilent = "unjudged"
+	if ptEnd = "broke" or ptEnd = "hung" or ptEnd = "not-started"  tSilent = "unreached"  end
+	tTour = "kept"
+	nKept = 0  nDiv = 0  nUnr = 0  nUnj = 0  nAllC = 0
+	for s = 1 to nS
+		tSt = "kept"
+		nC = Len(vStops[s][:claims])
+		if nC = 0  tSt = "unjudged"  end
+		nAllC += nC
+		for c = 1 to nC
+			if vStops[s][:claims][c][:state] = ""
+				vStops[s][:claims][c][:state] = tSilent
+			end
+			tSt = _TravWorst(tSt, vStops[s][:claims][c][:state])
+			switch vStops[s][:claims][c][:state]
+			case "kept"      nKept++
+			case "diverged"  nDiv++
+			case "unreached" nUnr++
+			case "unjudged"  nUnj++
+			end
+		end
+		vStops[s][:state] = tSt
+		tTour = _TravWorst(tTour, tSt)
+		# wall time: from the stop's opening line to the next stop's, else
+		# from its first verdict to its last
+		nO = vStops[s][:opened]
+		nCl = vStops[s][:closed]
+		if nO >= 0 and nCl < 0
+			if s < nS and vStops[s + 1][:opened] >= 0
+				nCl = vStops[s + 1][:opened]
+			else
+				nCl = pnWall / 1000
+			end
+		end
+		if nO >= 0 and nCl >= nO  vStops[s][:wall_ms] = Floor((nCl - nO) * 1000)  end
+	end
+	# a tour with no claim judged nothing: unjudged, whatever its ending
+	if nAllC = 0  tTour = "unjudged"  end
+
+	# A RAISE THAT WAS PROMISED IS NOT A BREAK: a tour whose last promise is
+	# "#--> ERROR: ..." and was kept, with nothing diverged or unreached
+	# after it, ended the way it said it would
+	tEnd = ptEnd
+	if tEnd = "broke" and nDiv = 0 and nUnr = 0 and _TravKeptAnErrorPromise(vStops)
+		tEnd = "finished"
+	end
+	return [ [:end, tEnd], [:exit, pnExit], [:wall_ms, pnWall], [:seed, ""],
+	         [:state, tTour], [:kept, nKept], [:diverged, nDiv],
+	         [:unreached, nUnr], [:unjudged, nUnj], [:stops, vStops],
+	         [:printed, nL] ]
+end
+func _TravKeptAnErrorPromise(pxStops)
+	nS = Len(pxStops)
+	for s = 1 to nS
+		nC = Len(pxStops[s][:claims])
+		for c = 1 to nC
+			if pxStops[s][:claims][c][:kind] = "promise" and
+			   pxStops[s][:claims][c][:state] = "kept" and
+			   _TravIsErrorPromise(pxStops[s][:claims][c][:want])
+				return true
+			end
+		end
+	end
+	return false
+end
+# milliseconds as seconds, as the goldens were written: a whole second bare (2000 -> "2"),
+# anything else with two places (500 -> "0.50")
+func _TravSecs(pxMs)
+	if Floor(pxMs / 1000) * 1000 = pxMs  return String(Floor(pxMs / 1000))  end
+	iCs = Floor((pxMs + 5) / 10)
+	if pxMs < 0  iCs = 0 - Floor((5 - pxMs) / 10)  end
+	tSign = ""
+	if iCs < 0
+		tSign = "-"
+		iCs = 0 - iCs
+	end
+	iS = Floor(iCs / 100)
+	iR = iCs - iS * 100
+	tPad = ""
+	if iR < 10  tPad = "0"  end
+	return tSign + String(iS) + "." + tPad + String(iR)
+end
+# how the child ended, from its output, its stderr and its exit code
+# How a tour ENDED, from its output, its error stream and its exit code. What a
+# language's errors LOOK like is the FACE's business (paFace[:endings], tried in
+# order, TESTOOR_PROTOCOL.md section 5); the core knows only the neutral line
+# "[testoor end timed]", a non-zero exit as broke, and a zero exit as finished.
+func _TravEndingOf(pvLines, ptErr, pnExit, pbHung, pxFace)
+	if pbHung  return "hung"  end
+	tIgnore = ""
+	if Len(pxFace) > 0  tIgnore = pxFace[:ignore]  end
+	tAll = ptErr
+	nL = Len(pvLines)
+	for i = 1 to nL
+		if tIgnore != "" and SubStr(Trim(pvLines[i][1]), tIgnore) = 1  loop  end
+		tAll += Char(10) + pvLines[i][1]
+	end
+	if SubStr(tAll, "[testoor end timed]") > 0  return "finished-timed"  end
+	if Len(pxFace) > 0
+		nR = Len(pxFace[:endings])
+		for k = 1 to nR
+			if SubStr(tAll, pxFace[:endings][k][1]) > 0  return pxFace[:endings][k][2]  end
+		end
+	end
+	if pnExit != 0  return "broke"  end
+	return "finished"
+end
+# THE VERDICT -- the whole judgement of ONE walked tour, as a pure function of its
+# transcript. This is the contract the Zig core implements first (roadmap P3, step 1)
+# and the one the golden logbooks freeze (base/testoor/golden/): the same record, the
+# same lines, the same exit and the same face rules must give the same verdict byte for
+# byte, in any language.
+#
+#   paRec      the tour record a face read (stzTour.ring, TESTOOR_PROTOCOL.md section 1)
+#   paLines    what the child printed, [ [ text, seconds since it started ] ... ]
+#   pcErr      its error stream
+#   pnExit     its exit code (belongs to its VM; never the runner's verdict)
+#   pxHung     true or 1 when it was killed at the deadline
+#   paFace     the face profile whose ending rules read the error text (section 5)
+#   pnWallMs   how long the walk took
+#   pnSeed     the seed the child was handed (a seed the tour printed wins)
+#
+# Answers the record with :run (state, ending, counts, stops with their claims and
+# times), :output, :stderr and :weather filled in. paRec itself is left alone.
+#
+# WHO JUDGES (stzCore.ring): the Zig core when its library is loaded (the stz_testoor engine
+# domain), the Ring reference below otherwise or when TestoorCore("ring") / TESTOOR_CORE=ring
+# say so. The answer is the same bytes either way: golden/ holds the proof for both.
+func TestoorVerdict(pxRec, pvLines, ptErr, pnExit, pxHung, pxFace, pnWallMs, pnSeed)
+	if TestoorCoreIs() = "engine"
+		xCore = _CoreVerdict(pxRec, pvLines, ptErr, pnExit, StzIsTrue(pxHung), pxFace, pnWallMs, pnSeed)
+		if IsList(xCore)  return xCore  end
+	end
+	return _TestoorVerdictRing(pxRec, pvLines, ptErr, pnExit, StzIsTrue(pxHung), pxFace, pnWallMs, pnSeed)
+end
+# THE REFERENCE: the verdict as the Ring code has always taken it
+func _TestoorVerdictRing(pxRec, pvLines, ptErr, pnExit, pxHung, pxFace, pnWallMs, pnSeed)
+	bHung = StzIsTrue(pxHung)
+	xRec = pxRec
+	xRec[:flaky] = 0
+	xRec[:flaky_why] = ""
+	xRec[:weather] = []
+	tEnd = _TravEndingOf(pvLines, ptErr, pnExit, bHung, pxFace)
+	xLines = pvLines
+	# a self-describing tour has no static record: build it from what it said
+	if xRec[:dialect] = "protocol" or (xRec[:asserts] = 0 and _TravHasProtocolVerdicts(xLines))
+		xLines = _TravAdoptProtocol(xRec, xLines)
+	end
+	xRec[:run] = _TravJudge(xRec, xLines, tEnd, pnExit, pnWallMs)
+	xRec[:output] = xLines
+	xRec[:stderr] = ptErr
+	# the seed the child walked with: the runner's, unless the tour said Seed(n)
+	# itself and printed it; and the weather it declared
+	xRec[:run][:seed] = pnSeed
+	nLn = Len(xLines)
+	for i = 1 to nLn
+		tT = Trim(xLines[i][1])
+		if SubStr(tT, "[testoor seed ") = 1
+			xRec[:run][:seed] = StzNumberOf(SubStr(tT, 15, Len(tT) - 15))
+		elseif SubStr(tT, "[testoor weather ") = 1 and SubStr(tT, "[testoor weather fired ") != 1
+			xRec[:weather] + SubStr(tT, 18, Len(tT) - 18)
+		end
+	end
+	return xRec
+end
+# the argv a face launches a tour with: {program} {file} {seed} filled in. A
+# program of "" is the VM running Testoor itself (TestoorProgram()).
+func _TravLaunchArgv(pxFace, ptFile, pnSeed)
+	tProg = pxFace[:program]
+	if tProg = ""  tProg = TestoorProgram()  end
+	vOut = []
+	nN = Len(pxFace[:launch])
+	for i = 1 to nN
+		xC = pxFace[:launch][i]
+		xC = SubStr(xC, "{program}", tProg)
+		xC = SubStr(xC, "{file}", ptFile)
+		xC = SubStr(xC, "{seed}", String(pnSeed))
+		vOut + xC
+	end
+	return vOut
+end
+# does a child's output carry protocol verdicts (stop / ok / fail lines)?
+func _TravHasProtocolVerdicts(pvLines)
+	nN = Len(pvLines)
+	for i = 1 to nN
+		tT = Trim(pvLines[i][1])
+		if SubStr(tT, "[testoor ok ") = 1 or SubStr(tT, "[testoor fail ") = 1 or SubStr(tT, "[testoor stop ") = 1
+			return true
+		end
+	end
+	return false
+end
+# A SELF-DESCRIBING tour (TESTOOR_PROTOCOL.md section 3) is turned into the
+# record a reader would have made and the lines the judge already understands:
+# [testoor stop T] opens a stop titled T, [testoor ok X] and [testoor fail X]
+# are claims with their verdict, [testoor plan N] announces claims the tour owes
+# (those it never prints are unreached or unjudged by how it ended),
+# [testoor route ID] is a route. One judge, any language.
+func _TravAdoptProtocol(pxRec, pvLines)
+	vStops = []
+	vRoutes = []
+	vOut = []
+	nCur = 0
+	nPrinted = 0
+	nPlan = 0
+	nL = Len(pvLines)
+	for i = 1 to nL
+		tT = Trim(pvLines[i][1])
+		nAt = pvLines[i][2]
+		if SubStr(tT, "[testoor stop ") = 1 and Right(tT, 1) = "]"
+			tTitle = SubStr(tT, 15, Len(tT) - 15)
+			vStops + [ [:title, tTitle], [:line, i], [:claims, []] ]
+			nCur = Len(vStops)
+			vOut + [ tTitle, nAt ]
+		elseif (SubStr(tT, "[testoor ok ") = 1 or SubStr(tT, "[testoor fail ") = 1) and Right(tT, 1) = "]"
+			bOk = (SubStr(tT, "[testoor ok ") = 1)
+			if bOk
+				tText = SubStr(tT, 13, Len(tT) - 13)
+			else
+				tText = SubStr(tT, 15, Len(tT) - 15)
+			end
+			if nCur = 0
+				vStops + [ [:title, "(the tour)"], [:line, 1], [:claims, []] ]
+				nCur = 1
+				vOut + [ "(the tour)", nAt ]
+			end
+			vStops[nCur][:claims] + [ [:line, i], [:kind, "sees"], [:claim, tText], [:want, ""] ]
+			nPrinted++
+			if bOk
+				vOut + [ "  [OK] " + tText, nAt ]
+			else
+				vOut + [ "  [FAIL] " + tText, nAt ]
+			end
+		elseif SubStr(tT, "[testoor route ") = 1 and Right(tT, 1) = "]"
+			tWhere = ""
+			if nCur > 0  tWhere = vStops[nCur][:title]  end
+			vRoutes + [ [:item, SubStr(tT, 16, Len(tT) - 16)], [:stop, tWhere], [:line, i] ]
+		elseif SubStr(tT, "[testoor plan ") = 1 and Right(tT, 1) = "]"
+			nPlan = StzNumberOf(SubStr(tT, 15, Len(tT) - 15))
+			vOut + pvLines[i]
+		else
+			vOut + pvLines[i]
+		end
+	end
+	# the claims a tour announced and never printed
+	if nPlan > nPrinted
+		if nCur = 0
+			vStops + [ [:title, "(the tour)"], [:line, 1], [:claims, []] ]
+			nCur = 1
+		end
+		for k = nPrinted + 1 to nPlan
+			vStops[nCur][:claims] + [ [:line, 0], [:kind, "sees"], [:claim, "(planned claim " + String(k) + ")"], [:want, ""] ]
+		end
+	end
+	if Len(vStops) = 0
+		vStops + [ [:title, "(the tour)"], [:line, 1], [:claims, []] ]
+	end
+	pxRec[:stops] = vStops
+	pxRec[:routes] = vRoutes
+	pxRec[:dialect] = "protocol"
+	pxRec[:asserts] = 1
+	return vOut
+end
+# the keys a logbook MUST carry, per level (TESTOOR_PROTOCOL.md section 7), for
+# any program to check a logbook against
+func TestoorLogbookKeys
+	return [ [:run, [ "testoor", "kind", "by", "root", "topic", "subject", "refusal", "exit", "owned", "run",
+	                  "wall_ms", "timeout_ms", "seed", "repeat", "flaky", "claims", "tours_by_end",
+	                  "skipped", "topics_skipped", "tours" ]],
+	         [:tour, [ "file", "dialect", "state", "end", "exit", "wall_ms", "seed", "flaky", "weather",
+	                   "kept", "diverged", "unreached", "unjudged", "stops", "routes" ]],
+	         [:stop, [ "title", "line", "state", "wall_ms", "seed", "claims" ]],
+	         [:claim, [ "claim", "kind", "line", "state" ]] ]
+end
+func TestoorLogbookKeysJson
+	xK = TestoorLogbookKeys()
+	tC = "{"
+	vtN = [ "run", "tour", "stop", "claim" ]
+	for i = 1 to 4
+		if i > 1  tC += ","  end
+		tC += '"' + vtN[i] + '":['
+		xL = xK[i][2]
+		nL = Len(xL)
+		for k = 1 to nL
+			if k > 1  tC += ","  end
+			tC += '"' + String(xL[k]) + '"'
+		end
+		tC += "]"
+	end
+	return tC + "}"
+end
+# the folder and the name of a path, split at its last separator
+func _TravSplitPath(ptPath)
+	tC = String(ptPath)
+	nN = Len(tC)
+	nAt = 0
+	for k = nN to 1 step -1
+		if tC[k] = "/" or tC[k] = Char(92)
+			nAt = k
+			exit
+		end
+	end
+	if nAt = 0  return [ ".", tC ]  end
+	return [ SubStr(tC, 1, nAt - 1), SubStr(tC, nAt + 1, nN - nAt) ]
+end
+# a path in the host's own separators, with no quote in it
+func _TravHostPath(ptPath)
+	tC = String(ptPath)
+	if IsWindows()
+		tC = SubStr(tC, "/", Char(92))
+	else
+		tC = SubStr(tC, Char(92), "/")
+	end
+	return tC
+end
+#--- promises: the rules of base/meta/promises.py, in Ring (TR2) -----------
+#
+# Each rule below was learned there by watching the harness accuse the
+# library of things it had not done, and is kept with its reason.
+
+# whitespace runs collapsed to one space, trimmed
+func _TravNorm(ptS)
+	tC = String(ptS)
+	tC = SubStr(tC, Char(9), " ")
+	tC = SubStr(tC, Char(13), " ")
+	while SubStr(tC, "  ") > 0  tC = SubStr(tC, "  ", " ")  end
+	return Trim(tC)
+end
+# whitespace around [ ] , removed and ONLY there: @@() prints "[ 6, 28 ]"
+# and the hand writes "[6, 28]"; removing spaces wholesale would invent
+# matches inside prose
+func _TravCanon(ptS)
+	tC = String(ptS)
+	vtP = [ "[", "]", "," ]
+	for k = 1 to 3
+		xP = vtP[k]
+		while SubStr(tC, " " + xP) > 0  tC = SubStr(tC, " " + xP, xP)  end
+		while SubStr(tC, xP + " ") > 0  tC = SubStr(tC, xP + " ", xP)  end
+	end
+	return tC
+end
+func _TravStripQuotes(ptS)
+	tC = String(ptS)
+	nN = Len(tC)
+	if nN >= 2
+		if (tC[1] = '"' and tC[nN] = '"') or (tC[1] = "'" and tC[nN] = "'")
+			return SubStr(tC, 2, nN - 2)
+		end
+	end
+	return tC
+end
+func _TravIsAlpha(ptCh)
+	nN = Ascii(ptCh)
+	return (nN >= 65 and nN <= 90) or (nN >= 97 and nN <= 122)
+end
+func _TravIsWordChar(ptCh)
+	nN = Ascii(ptCh)
+	return _TravIsAlpha(ptCh) or (nN >= 48 and nN <= 57) or ptCh = "_"
+end
+# "#--> ERROR: message" / "#--> ERRORS! message" means THIS LINE RAISES, not
+# "this line prints the word ERROR"; 26 files use the convention
+func _TravIsErrorPromise(ptRaw)
+	tLt = Lower(Trim(String(ptRaw)))
+	# ERROR: / ERRORS! / ERR: -- four files write the short form (char/20
+	# among them), found comparing with promises.py, which reads only ERROR
+	if SubStr(tLt, "error") = 1
+		tC = SubStr(tLt, 6, Len(tLt) - 5)
+	elseif SubStr(tLt, "err") = 1
+		tC = SubStr(tLt, 4, Len(tLt) - 3)
+	else
+		return false
+	end
+	if SubStr(tC, "s") = 1  tC = SubStr(tC, 2, Len(tC) - 1)  end
+	tC = Trim(tC)
+	if SubStr(tC, ":") = 1 or SubStr(tC, "!") = 1  return true  end
+	return false
+end
+# the message after the first : or !, quotes off -- the raise arrives as
+# "Line NNNN <message>", so the message is what to look for
+func _TravErrorMessage(ptRaw)
+	tC = Trim(String(ptRaw))
+	nAt = SubStr(tC, ":")
+	nBang = SubStr(tC, "!")
+	if nAt = 0 or (nBang > 0 and nBang < nAt)  nAt = nBang  end
+	if nAt = 0  return ""  end
+	return _TravStripQuotes(_TravNorm(SubStr(tC, nAt + 1, Len(tC) - nAt)))
+end
+func _TravLastIndexOf(ptS, ptSub)
+	nLast = 0
+	nAt = SubStr(ptS, ptSub)
+	while nAt > 0
+		nLast = nAt
+		tRest = SubStr(ptS, nAt + 1, Len(ptS) - nAt)
+		nNext = SubStr(tRest, ptSub)
+		if nNext = 0  exit  end
+		nAt = nAt + nNext
+	end
+	return nLast
+end
+func _TravIsSymbol(ptS)
+	nN = Len(ptS)
+	if nN < 2 or SubStr(ptS, ":") != 1  return false  end
+	if not _TravIsAlpha(ptS[2])  return false  end
+	for k = 3 to nN
+		if not _TravIsWordChar(ptS[k])  return false  end
+	end
+	return true
+end
+# ":Name" inside a list, where the colon follows no word character, prints
+# as "name": the colon is source syntax and the value comes out lowercased
+func _TravLowerSymbols(ptS)
+	tC = String(ptS)
+	nN = Len(tC)
+	tOut = ""
+	xK = 1
+	while xK <= nN
+		xCh = tC[xK]
+		if xCh = ":" and xK < nN and _TravIsAlpha(tC[xK + 1]) and
+		   (xK = 1 or not _TravIsWordChar(tC[xK - 1]))
+			xJ = xK + 1
+			while xJ <= nN and _TravIsWordChar(tC[xJ])  xJ++  end
+			tOut += Lower(SubStr(tC, xK + 1, xJ - xK - 1))
+			xK = xJ
+		else
+			tOut += xCh
+			xK++
+		end
+	end
+	return tOut
+end
+func _TravAddVariant(pxSeen, ptV)
+	xC = _TravNorm(ptV)
+	if xC = ""  return  end
+	if ring_find(pxSeen, xC) > 0  return  end
+	pxSeen + xC
+end
+# every spelling the promised value could legitimately print as: a human
+# note in parentheses dropped; a second # starts a note; quotes off; TRUE
+# and FALSE print as 1 and 0; :Symbol prints bare and lowercased
+func _TravVariants(ptRaw)
+	vSeen = []
+	_TravAddVariant(vSeen, ptRaw)
+	xC = _TravNorm(ptRaw)
+	if Right(xC, 1) = ")"
+		nOpen = _TravLastIndexOf(xC, " (")
+		if nOpen > 0  _TravAddVariant(vSeen, SubStr(xC, 1, nOpen - 1))  end
+	end
+	nH = SubStr(xC, " #")
+	if nH > 0  _TravAddVariant(vSeen, SubStr(xC, 1, nH - 1))  end
+	nB = Len(vSeen)
+	for k = 1 to nB
+		tB = vSeen[k]
+		tQ = _TravStripQuotes(tB)
+		if tQ != tB  _TravAddVariant(vSeen, tQ)  end
+		tU = Upper(tB)
+		if tU = "TRUE"   _TravAddVariant(vSeen, "1")  end
+		if tU = "FALSE"  _TravAddVariant(vSeen, "0")  end
+		if _TravIsSymbol(tB)
+			_TravAddVariant(vSeen, SubStr(tB, 2, Len(tB) - 1))
+			_TravAddVariant(vSeen, Lower(SubStr(tB, 2, Len(tB) - 1)))
+		end
+		if SubStr(tB, "[") = 1 and SubStr(tB, ":") > 0
+			_TravAddVariant(vSeen, _TravLowerSymbols(tB))
+		end
+	end
+	return vSeen
+end
+# the items of "[a, b, c]", quotes off; [] when it is not a list text
+func _TravListItems(ptInner)
+	tC = String(ptInner)
+	if SubStr(tC, "[") != 1 or Right(tC, 1) != "]"  return []  end
+	tC = SubStr(tC, 2, Len(tC) - 2)
+	vtOut = []
+	tCur = ""
+	nN = Len(tC)
+	for k = 1 to nN
+		if tC[k] = ","
+			if Trim(tCur) != ""  vtOut + _TravStripQuotes(Trim(tCur))  end
+			tCur = ""
+		else
+			tCur += tC[k]
+		end
+	end
+	if Trim(tCur) != ""  vtOut + _TravStripQuotes(Trim(tCur))  end
+	return vtOut
+end
+# the output line (normalised, from pnFrom on) where the promise is met, or 0.
+# A SHORT PROMISE MUST EQUAL THE LINE: "#--> 6" against a real 3 was once
+# recorded kept because "6" sits inside a later "[ 6, 28 ]". Longer promises
+# may be substrings, since a ? often prints a label with the value.
+func _TravPromiseAt(ptRaw, pvtNorm, pnFrom)
+	nL = Len(pvtNorm)
+	tRaw = String(ptRaw)
+	# a promise of several lines: its first line is found as any promise is,
+	# then each following line must be the next non-blank output line
+	# (canonical-equal, or contained when long enough)
+	if SubStr(tRaw, Char(10)) > 0
+		vtW = Str2List(tRaw)
+		vtWant = []
+		nW = Len(vtW)
+		for k = 1 to nW
+			if Trim(vtW[k]) != ""  vtWant + vtW[k]  end
+		end
+		nW = Len(vtWant)
+		if nW = 0  return 0  end
+		# a value WRAPPED over several comment lines but PRINTED on one:
+		# join the block with spaces and look for it as a single line first
+		# (char/15: "#--> [" "# 1609, 1575," ... "# ]" against "[ 1609, 1575, ... ]")
+		tJoined = vtWant[1]
+		for k = 2 to nW
+			tJoined += " " + vtWant[k]
+		end
+		nOne = _TravPromiseAt(tJoined, pvtNorm, pnFrom)
+		if nOne > 0  return nOne  end
+		nFirst = _TravPromiseAt(vtWant[1], pvtNorm, pnFrom)
+		if nFirst = 0 or nW = 1  return nFirst  end
+		nAt = nFirst
+		for k = 2 to nW
+			nAt++
+			while nAt <= nL and pvtNorm[nAt] = ""  nAt++  end
+			if nAt > nL  return 0  end
+			tCand = _TravNorm(vtWant[k])
+			tCC = _TravCanon(tCand)
+			tCL = _TravCanon(pvtNorm[nAt])
+			if tCC = tCL  loop  end
+			if Len(tCC) >= 5 and SubStr(tCL, tCC) > 0  loop  end
+			return 0
+		end
+		return nAt
+	end
+	if _TravIsErrorPromise(tRaw)
+		tMsg = _TravErrorMessage(tRaw)
+		if tMsg = ""  return 0  end
+		for k = pnFrom to nL
+			if SubStr(pvtNorm[k], tMsg) > 0  return k  end
+		end
+		return 0
+	end
+	tN = _TravNorm(tRaw)
+	if tN = "''" or tN = '""'
+		for k = pnFrom to nL
+			if pvtNorm[k] = ""  return k  end
+		end
+		return 0
+	end
+	vtV = _TravVariants(tRaw)
+	nV = Len(vtV)
+	for v = 1 to nV
+		tCand = vtV[v]
+		tCC = _TravCanon(tCand)
+		bLoose = (Len(tCC) >= 5)
+		for k = pnFrom to nL
+			tLine = pvtNorm[k]
+			tCL = _TravCanon(tLine)
+			if tCC = tCL or tCand = tLine  return k  end
+			if bLoose and (SubStr(tLine, tCand) > 0 or SubStr(tCL, tCC) > 0)
+				return k
+			end
+		end
+	end
+	# a list printed without @@() arrives one bare item per line: compare
+	# item by item against exactly as many non-blank lines as it has items
+	if SubStr(Trim(tRaw), "[") = 1 and nV > 0
+		vtItems = _TravListItems(_TravCanon(vtV[1]))
+		nI = Len(vtItems)
+		if nI > 0
+			for k = pnFrom to nL
+				vtSeg = []
+				xJ = k
+				while xJ <= nL and Len(vtSeg) < nI
+					if pvtNorm[xJ] != ""  vtSeg + _TravStripQuotes(pvtNorm[xJ])  end
+					xJ++
+				end
+				if Len(vtSeg) < nI  exit  end
+				bSame = true
+				for m = 1 to nI
+					if vtSeg[m] != vtItems[m]  bSame = false  exit  end
+				end
+				if bSame  return xJ - 1  end
+			end
+		end
+	end
+	return 0
+end
+# what a walk SAID, in one line: the tour's state and every claim's state in
+# order. Two walks with one seed that say different things are weather.
+func _TravSignature(pxRec)
+	xC = pxRec[:run][:state] + "/" + pxRec[:run][:end]
+	nS = Len(pxRec[:run][:stops])
+	for s = 1 to nS
+		nC = Len(pxRec[:run][:stops][s][:claims])
+		for k = 1 to nC
+			xC += "," + SubStr(pxRec[:run][:stops][s][:claims][k][:state], 1, 3)
+		end
+	end
+	return xC
+end
+func _TravWeatherJson(pvtW)
+	tC = ""
+	nN = Len(pvtW)
+	for k = 1 to nN
+		if k > 1  tC += ","  end
+		tC += _TourJsonStr(pvtW[k])
+	end
+	return tC
+end
+func _TravSeedJson(pxRun)
+	if IsNumber(pxRun[:seed]) and pxRun[:seed] >= 0
+		return String(pxRun[:seed])
+	end
+	return "null"
+end
+#--- the run as JSON and prose --------------------------------------------
+
+func _TravRunJson(pxRec)
+	xR = pxRec[:run]
+	tC = '{"file":' + _TourJsonStr(pxRec[:file]) +
+	      ',"dialect":' + _TourJsonStr(pxRec[:dialect]) +
+	      ',"state":' + _TourJsonStr(xR[:state]) +
+	      ',"end":' + _TourJsonStr(xR[:end]) +
+	      ',"exit":' + String(xR[:exit]) + ',"wall_ms":' + String(xR[:wall_ms]) +
+	      ',"seed":' + _TravSeedJson(xR) + ',"flaky":' + String(pxRec[:flaky]) + ',"weather":[' + _TravWeatherJson(pxRec[:weather]) + '],"kept":' + String(xR[:kept]) + ',"diverged":' + String(xR[:diverged]) +
+	      ',"unreached":' + String(xR[:unreached]) + ',"unjudged":' + String(xR[:unjudged]) +
+	      ',"stops":['
+	nS = Len(xR[:stops])
+	for s = 1 to nS
+		if s > 1  tC += ","  end
+		xS = xR[:stops][s]
+		tC += '{"title":' + _TourJsonStr(xS[:title]) + ',"line":' + String(xS[:line]) +
+		       ',"state":' + _TourJsonStr(xS[:state]) + ',"wall_ms":' + String(xS[:wall_ms]) +
+		       ',"seed":' + _TravSeedJson(xR) + ',"claims":['
+		nC = Len(xS[:claims])
+		for k = 1 to nC
+			if k > 1  tC += ","  end
+			xC = xS[:claims][k]
+			tC += '{"claim":' + _TourJsonStr(xC[:claim]) + ',"kind":' + _TourJsonStr(xC[:kind]) +
+			       ',"line":' + String(xC[:line]) + ',"state":' + _TourJsonStr(xC[:state]) + "}"
+		end
+		tC += "]}"
+	end
+	tC += '],"routes":['
+	nR = Len(pxRec[:routes])
+	for k = 1 to nR
+		if k > 1  tC += ","  end
+		tC += '{"item":' + _TourJsonStr(pxRec[:routes][k][:item]) + ',"stop":' + _TourJsonStr(pxRec[:routes][k][:stop]) +
+		       ',"line":' + String(pxRec[:routes][k][:line]) + "}"
+	end
+	tC += "]}"
+	return tC
+end
+func _TravRunProse(pxRec)
+	xR = pxRec[:run]
+	tTag = Upper(xR[:state])
+	if xR[:end] = "not-started" or xR[:end] = "broke" or xR[:end] = "hung" or xR[:end] = "unreadable"
+		tTag = Upper(xR[:end])
+	end
+	while Len(tTag) < 11  tTag += " "  end
+	xC = tTag + " " + pxRec[:file] + "  " + String(Len(xR[:stops])) + " stops: " +
+	      String(xR[:kept]) + " kept"
+	if xR[:diverged] > 0   xC += ", " + String(xR[:diverged]) + " diverged"  end
+	if xR[:unreached] > 0  xC += ", " + String(xR[:unreached]) + " unreached"  end
+	if xR[:unjudged] > 0   xC += ", " + String(xR[:unjudged]) + " unjudged"  end
+	if StzIsTrue(pxRec[:flaky])  xC += "  FLAKY"  end
+	# the seed is printed when something FAILED -- a diverged or unreached
+	# claim, a tour that did not finish, or a flaky one -- because that is the
+	# run somebody will want to walk again. An unjudged claim is not a failure.
+	bFailed = (xR[:diverged] > 0 or xR[:unreached] > 0 or StzIsTrue(pxRec[:flaky]) or
+	             (xR[:end] != "finished" and xR[:end] != "finished-timed"))
+	if bFailed and IsNumber(xR[:seed]) and xR[:seed] >= 0
+		xC += "  seed " + String(xR[:seed])
+	end
+	xC += "  (" + _TravSecs(xR[:wall_ms]) + " s"
+	if xR[:end] = "finished-timed"  xC += ", finished, timed"  end
+	xC += ")"
+	nS = Len(xR[:stops])
+	for s = 1 to nS
+		xS = xR[:stops][s]
+		if xS[:state] = "kept"  loop  end
+		xC += Char(10) + "    " + String(xS[:state]) + "  " + String(xS[:title]) + "  (" + _TravSecs(xS[:wall_ms]) + " s)"
+		nC = Len(xS[:claims])
+		for k = 1 to nC
+			if xS[:claims][k][:state] = "kept"  loop  end
+			xC += Char(10) + "        " + String(xS[:claims][k][:state]) + "  " + String(xS[:claims][k][:claim])
+		end
+	end
+	return xC
+end
+#--- stzTraveller ---------------------------------------------------------
+
+class stzTraveller from stzObject
+
+	@tBy = "shell"
+	@nTimeoutMs = 120000
+	@bStream = true              # prose, one line per tour, as each ends
+	@vRecords = []
+	@vtSkipped = []
+	@vtTopicsSkipped = []
+	@tRoot = ""
+	@tTopic = ""
+	@nOwned = 0
+	@nRun = 0
+	@nWallMs = 0
+	@tRefusal = ""
+	@bWalked = false
+	@nSeed = -1               # the seed every child is walked with; chosen once per run, REPORTED
+	@nRepeat = 1              # walks per tour; >1 turns on the flaky check
+	@tSubject = ""            # the file under test, handed to every child as --testoor-subject
+	@tSubjectAs = ""          # ... and, when set, copied under this name beside each tour for the walk
+
+	def init
+		@vRecords = []
+		@vtSkipped = []
+		@vtTopicsSkipped = []
+	end
+	def By(ptWho)
+		@tBy = String(ptWho)
+		return this
+	end
+	def Timeout(pnMs)
+		@nTimeoutMs = StzNumberOf(pnMs)
+		return this
+	end
+	# Sets the seed every child is walked with, passed to each tour as --testoor-seed.
+	#
+	# A tour that says Seed(:run) adopts it; one that says Seed(42) overrides it and its own seed is what
+	# the logbook records. Not given, one is drawn from the clock at the first walk and reported, so a
+	# failure found today can be walked again tomorrow with the same seed.
+	#
+	#   pnSeed     the seed, a number
+	#   returns    the traveller itself, so calls chain
+	#   see        SeedUsed, Repeat
+	def Seed(pnSeed)
+		@nSeed = StzNumberOf(pnSeed)
+		return this
+	end
+	# Returns the seed the children are walked with, once one is set or drawn at the first walk.
+	#
+	#   returns    a number; -1 while none was given and no tour has been walked
+	#   see        Seed
+	def SeedUsed
+		return @nSeed
+	end
+	# Sets how many times each tour is walked, all with one seed, so that a flaky tour shows.
+	#
+	# When the verdicts differ the tour is FLAKY: a result the seed does not determine is weather nobody
+	# declared, and flaky is a latency defect.
+	#
+	#   pnTimes    the number of walks per tour; a value below 1 counts as 1
+	#   returns    the traveller itself, so calls chain
+	#   see        Seed, Findings
+	def Repeat(pnTimes)
+		@nRepeat = StzNumberOf(pnTimes)
+		if @nRepeat < 1  @nRepeat = 1  end
+		return this
+	end
+	# Sets the file under test, handed to each child as --testoor-subject PATH.
+	#
+	# A tour can then be walked against a REFINED COPY of the program (TESTOOR_PROTOCOL.md section 2). The
+	# tour reads it back with TestoorSubject().
+	#
+	#   pcPath     the path of the file under test
+	#   returns    the traveller itself, so calls chain
+	#   see        SubjectAs
+	def Subject(ptPath)
+		@tSubject = String(ptPath)
+		return this
+	end
+	# Sets a fixed name under which the subject is installed beside each tour for the length of its walk.
+	#
+	# The subject is removed afterwards, and the tour loads that name with a plain load. This is the portable
+	# way to hand a tour its subject, because a VM that cannot call a function defined at run time (Ring++'s
+	# rnxc, measured 2026-11-04) cannot load a subject from a path it was given, but can always load a file
+	# it names in its own source.
+	#
+	#   pcName     the file name the subject is installed under
+	#   returns    the traveller itself, so calls chain
+	#   see        Subject
+	def SubjectAs(ptName)
+		@tSubjectAs = String(ptName)
+		return this
+	end
+	def Silent
+		@bStream = false
+		return this
+	end
+	def Streaming
+		@bStream = true
+		return this
+	end
+	#-- what to walk ----------------------------------------------------
+
+	# every tour under root/topic; topic "" walks every topic folder under
+	# root. The topics NOT walked are named.
+	def WalkTopic(ptRoot, ptTopic)
+		@tRoot = String(ptRoot)
+		@tTopic = String(ptTopic)
+		if not this._IsDir(@tRoot)
+			@tRefusal = "no such root: " + @tRoot
+			return this
+		end
+		tDir = @tRoot
+		if @tTopic != ""
+			tDir = @tRoot + "/" + @tTopic
+			if not this._IsDir(tDir)
+				@tRefusal = "no such topic under " + @tRoot + ": " + @tTopic
+				return this
+			end
+			# name the siblings not walked
+			xE = Dir(@tRoot)
+			nE = ring_len(xE)
+			for k = 1 to nE
+				if StzIsTrue(xE[k][2]) and xE[k][1] != @tTopic and
+				   Left(xE[k][1], 1) != "." and Left(xE[k][1], 1) != "_"
+					@vtTopicsSkipped + xE[k][1]
+				end
+			end
+		end
+		return this.WalkTree(tDir)
+	end
+	def WalkTree(ptDir)
+		if @tRoot = ""  @tRoot = String(ptDir)  end
+		if not this._IsDir(String(ptDir))
+			@tRefusal = "no such folder: " + String(ptDir)
+			return this
+		end
+		xTwo = _TourFilesUnder(String(ptDir), "")
+		nS = ring_len(xTwo[2])
+		for k = 1 to nS
+			@vtSkipped + xTwo[2][k]
+		end
+		nF = ring_len(xTwo[1])
+		for k = 1 to nF
+			this.Walk(xTwo[1][k])
+		end
+		return this
+	end
+	# ONE tour: one child, from the tour's own folder, read as it prints,
+	# held to the deadline, then judged
+	def Walk(ptPath)
+		@bWalked = true
+		@nOwned++
+		if @nSeed < 0
+			@nSeed = TestoorDrawSeed()   # the draw a tour makes for itself: one formula, stzClock.ring
+		end
+		xRec = this._WalkOnce(String(ptPath), @nSeed)
+		nK = 2
+		while nK <= @nRepeat and xRec[:readable] = 1
+			xAgain = this._WalkOnce(String(ptPath), @nSeed)
+			if _TravSignature(xAgain) != _TravSignature(xRec)
+				xRec[:flaky] = 1
+				xRec[:flaky_why] = "walk 1 read " + _TravSignature(xRec) + " and walk " + String(nK) + " read " + _TravSignature(xAgain) + ", both with seed " + String(@nSeed)
+				exit
+			end
+			nK++
+		end
+		this._Keep(xRec)
+		return this
+	end
+	# ONE child, one walk, judged: the record, not yet kept
+	def _WalkOnce(ptPath, pnSeed)
+		xRec = _TourRead(String(ptPath))
+		xRec[:flaky] = 0
+		xRec[:flaky_why] = ""
+		xRec[:weather] = []
+		xFace = TestoorFaceFor(String(ptPath))
+		if xRec[:readable] = 1 and Len(xFace) = 0
+			# readable text but no face: named, not guessed, and not run
+			xRec[:readable] = 0
+		end
+		if xRec[:readable] = 1
+			if Len(xFace[:launch]) = 0
+				xRec[:readable] = 0
+				xRec[:why] = "the " + String(xFace[:name]) + " face is read-only: it has no way to launch a tour"
+			end
+		end
+		if xRec[:readable] = 0
+			xRec[:run] = _TravJudge(xRec, [], "unreadable", -1, 0)
+			xRec[:run][:end] = "unreadable"
+			return xRec
+		end
+		xFD = _TravSplitPath(String(ptPath))
+		tFolder = _TravHostPath(xFD[1])
+		# by argv, in the tour's own folder, no shell between: the runtime
+		# resolves `load` against the working directory, and Kill() must reach
+		# the child itself (through cmd.exe it reached only cmd.exe -- measured).
+		# The child is Ring++'s rnxc (Ring is retired, RING-RETIRED-01): the
+		# one the RNXC variable names, else the rnxc running this runner, else
+		# `rnxc` on the path -- TestoorProgram()
+		oP = new stzProcess()
+		tInstalled = ""
+		if @tSubject != "" and @tSubjectAs != ""
+			tInstalled = tFolder + "/" + @tSubjectAs
+			Write(tInstalled, Read(@tSubject))
+		end
+		xArgv = _TravLaunchArgv(xFace, xFD[2], pnSeed)
+		if @tSubject != ""
+			xArgv + "--testoor-subject"
+			xArgv + @tSubject
+		end
+		oP.SpawnIn(tFolder, xArgv)
+		@nRun++
+		nT0 = Clock()
+		tBuf = ""
+		vLines = []
+		bHung = false
+		nExit = -2
+		# THE LOOP: read what arrived (stamping each complete line), and when
+		# nothing arrived, give the child 10 ms to exit (the poll's sleep).
+		# Once the stream has ended nothing more can come: leave. Past the
+		# deadline with the child still running: kill it, it is hung. The
+		# engine's timed wait leaves the pipes open, so a child that exits
+		# between two polls is still drained to its last line.
+		while true
+			tChunk = oP.ReadAvailable()
+			if tChunk != ""
+				tBuf += tChunk
+				nNow = (Clock() - nT0) / ClocksPerSecond()
+				nNl = SubStr(tBuf, Char(10))
+				while nNl > 0
+					tL = SubStr(tBuf, 1, nNl - 1)
+					tL = SubStr(tL, Char(13), "")
+					vLines + [ tL, nNow ]
+					tBuf = SubStr(tBuf, nNl + 1, ring_len(tBuf) - nNl)
+					nNl = SubStr(tBuf, Char(10))
+				end
+				loop
+			end
+			if oP.StdoutEnded()  exit  end
+			if nExit = -2
+				nExit = oP.WaitFor(10)
+				if nExit = -2 and (Clock() - nT0) / ClocksPerSecond() * 1000 > @nTimeoutMs
+					oP.Kill()
+					bHung = true
+					nExit = -3
+					exit
+				end
+			end
+		end
+		if tBuf != ""
+			vLines + [ SubStr(tBuf, Char(13), ""), (Clock() - nT0) / ClocksPerSecond() ]
+		end
+		tErr = ""
+		if not bHung
+			# the stream ended; the child may still be a few ms from its exit
+			if nExit = -2  nExit = oP.WaitFor(@nTimeoutMs)  end
+			if nExit = -2
+				oP.Kill()
+				bHung = true
+				nExit = -3
+			else
+				tErr = oP.ReadErrorAll()
+			end
+		end
+		nWall = Floor((Clock() - nT0) / ClocksPerSecond() * 1000)
+		oP.Close()
+		if tInstalled != "" and FExists(tInstalled)  Remove(tInstalled)  end
+		@nWallMs += nWall
+		xRec = TestoorVerdict(xRec, vLines, tErr, nExit, bHung, xFace, nWall, pnSeed)
+		return xRec
+	end
+	def _Keep(pxRec)
+		@vRecords + pxRec
+		if @bStream  ? _TravRunProse(pxRec)  end
+	end
+	def _IsDir(ptPath)
+		bDir = false
+		try
+			xE = Dir(String(ptPath))
+			bDir = true
+		catch
+			bDir = false
+		end
+		return bDir
+	end
+	#-- adopting a record judged elsewhere (the golden logbooks) -------------#
+
+	# Adds a record already judged elsewhere to the logbook, as if this traveller had walked it.
+	#
+	# The record counts as owned, as run unless its child never started, and its wall time is added.
+	#
+	#   paRec      a tour record, read for its [:run][:end] and [:run][:wall_ms]
+	#   returns    the traveller itself, so calls chain
+	#   note       stzGolden uses it to rebuild a run from golden logbooks
+	#   see        Scope, SkippedBy
+	def AdoptRecord(pxRec)
+		@vRecords + pxRec
+		@nOwned++
+		if pxRec[:run][:end] != "unreadable"  @nRun++  end
+		@nWallMs += pxRec[:run][:wall_ms]
+		return this
+	end
+	# Sets the root folder and the topic the logbook reports for the run, without walking anything.
+	#
+	#   pcRoot     the folder the tours were found under
+	#   pcTopic    the topic folder, or "" for every topic
+	#   returns    the traveller itself, so calls chain
+	#   note       WalkTopic sets the same two values itself; stzGolden calls this one when it adopts records
+	#   see        AdoptRecord, TopicsSkippedBy
+	def Scope(ptRoot, ptTopic)
+		@tRoot = String(ptRoot)
+		@tTopic = String(ptTopic)
+		return this
+	end
+	# Sets the names of the tour files the run skipped, which the logbook then lists.
+	#
+	#   pacNames   a list of file names
+	#   returns    the traveller itself, so calls chain
+	#   see        Skipped, AdoptRecord
+	def SkippedBy(pvtNames)
+		@vtSkipped = pvtNames
+		return this
+	end
+	# Sets the names of the topic folders the run did not walk, which the logbook then lists.
+	#
+	#   pacNames   a list of topic names
+	#   returns    the traveller itself, so calls chain
+	#   see        TopicsSkipped, Scope
+	def TopicsSkippedBy(pvtNames)
+		@vtTopicsSkipped = pvtNames
+		return this
+	end
+	#-- the logbook of the run -------------------------------------------
+
+	def Records
+		return @vRecords
+	end
+	def Owned
+		return @nOwned
+	end
+	def Run
+		return @nRun
+	end
+	def Skipped
+		return @vtSkipped
+	end
+	def TopicsSkipped
+		return @vtTopicsSkipped
+	end
+	def Refusal
+		return @tRefusal
+	end
+	def Refused
+		return @tRefusal != ""
+	end
+	def WallMs
+		return @nWallMs
+	end
+	# tours in a given state, or whose child ended a given way
+	def ToursInState(ptState)
+		vOut = []
+		xN = ring_len(@vRecords)
+		for k = 1 to xN
+			if @vRecords[k][:run][:state] = ptState or @vRecords[k][:run][:end] = ptState
+				vOut + @vRecords[k]
+			end
+		end
+		return vOut
+	end
+	def Counts
+		vOut = [ [:kept, 0], [:diverged, 0], [:unreached, 0], [:unjudged, 0],
+		           [:finished, 0], [:finished_timed, 0], [:not_started, 0],
+		           [:broke, 0], [:hung, 0], [:unreadable, 0], [:flaky, 0] ]
+		xN = ring_len(@vRecords)
+		for k = 1 to xN
+			xR = @vRecords[k][:run]
+			if StzIsTrue(@vRecords[k][:flaky])  vOut[:flaky]++  end
+			vOut[:kept] += xR[:kept]
+			vOut[:diverged] += xR[:diverged]
+			vOut[:unreached] += xR[:unreached]
+			vOut[:unjudged] += xR[:unjudged]
+			switch xR[:end]
+			case "finished"        vOut[:finished]++
+			case "finished-timed"  vOut[:finished_timed]++
+			case "not-started"     vOut[:not_started]++
+			case "broke"           vOut[:broke]++
+			case "hung"            vOut[:hung]++
+			case "unreadable"      vOut[:unreadable]++
+			end
+		end
+		return vOut
+	end
+	# THE RUNNER'S exit code, as ruled
+	def ExitCode
+		if @tRefusal != ""  return 2  end
+		xN = ring_len(@vRecords)
+		for k = 1 to xN
+			xR = @vRecords[k][:run]
+			if StzIsTrue(@vRecords[k][:flaky])  return 1  end
+			if xR[:diverged] > 0  return 1  end
+			if xR[:end] = "not-started" or xR[:end] = "broke" or
+			   xR[:end] = "hung" or xR[:end] = "unreadable"
+				return 1
+			end
+		end
+		return 0
+	end
+	# Returns the court's findings in the shape stzRuleReport.Ingest() takes: one error for each flaky tour.
+	#
+	#   returns    a list of [ :rule = :tour_is_flaky, :subject = :tour, :where = file, :severity = :error, :message ]
+	#              rows, [] when no tour is flaky
+	#   see        Repeat
+	def Findings
+		vOut = []
+		xN = ring_len(@vRecords)
+		for k = 1 to xN
+			if StzIsTrue(@vRecords[k][:flaky])
+				tW = "undeclared weather"
+				if ring_len(@vRecords[k][:weather]) > 0  tW = "declared weather did not pin it"  end
+				vOut + [ [:rule, :tour_is_flaky], [:subject, :tour], [:where, @vRecords[k][:file]],
+				           [:severity, :error],
+				           [:message, "walked " + String(@nRepeat) + " times with one seed and the verdicts differ (" + tW +
+				                      "): " + @vRecords[k][:flaky_why] + ". Flaky is a latency defect."] ]
+			end
+		end
+		return vOut
+	end
+	def Summary
+		if @tRefusal != ""
+			return "REFUSED: " + @tRefusal + Char(10) + "exit 2"
+		end
+		xC = this.Counts()
+		tC = "owned " + String(@nOwned) + " tours, run " + String(@nRun) + " (two figures, never summed)" + Char(10) +
+		      "  claims: " + String(xC[:kept]) + " kept, " + String(xC[:diverged]) + " diverged, " +
+		      String(xC[:unreached]) + " unreached, " + String(xC[:unjudged]) + " unjudged" + Char(10) +
+		      "  tours: " + String(xC[:finished]) + " finished, " + String(xC[:finished_timed]) + " finished-timed, " +
+		      String(xC[:not_started]) + " not-started, " + String(xC[:broke]) + " broke, " +
+		      String(xC[:hung]) + " hung, " + String(xC[:unreadable]) + " unreadable" + Char(10) +
+		      "  wall: " + _TravSecs(@nWallMs) + " s, by " + @tBy + Char(10)
+		nS = ring_len(@vtSkipped)
+		tC += "  skipped by name: " + String(nS)
+		for k = 1 to nS
+			tC += Char(10) + "    " + @vtSkipped[k]
+		end
+		nT = ring_len(@vtTopicsSkipped)
+		if nT > 0
+			tC += Char(10) + "  topics not walked (--topic " + @tTopic + "): " + String(nT)
+			for k = 1 to nT
+				tC += Char(10) + "    " + @vtTopicsSkipped[k]
+			end
+		end
+		tC += Char(10) + "exit " + String(this.ExitCode())
+		return tC
+	end
+	def Prose
+		tC = ""
+		xN = ring_len(@vRecords)
+		for k = 1 to xN
+			tC += _TravRunProse(@vRecords[k]) + Char(10)
+		end
+		return tC + this.Summary()
+	end
+	def Json
+		xC = this.Counts()
+		tC = '{"testoor":"logbook","kind":"run","by":' + _TourJsonStr(@tBy) +
+		      ',"root":' + _TourJsonStr(@tRoot) + ',"topic":' + _TourJsonStr(@tTopic) + ',"subject":' + _TourJsonStr(@tSubject) +
+		      ',"refusal":' + _TourJsonStr(@tRefusal) +
+		      ',"exit":' + String(this.ExitCode()) + ',"owned":' + String(@nOwned) + ',"run":' + String(@nRun) +
+		      ',"wall_ms":' + String(@nWallMs) + ',"timeout_ms":' + String(@nTimeoutMs) +
+		      ',"seed":' + String(@nSeed) + ',"repeat":' + String(@nRepeat) + ',"flaky":' + String(xC[:flaky]) +
+		      ',"claims":{"kept":' + String(xC[:kept]) + ',"diverged":' + String(xC[:diverged]) +
+		      ',"unreached":' + String(xC[:unreached]) + ',"unjudged":' + String(xC[:unjudged]) + "}" +
+		      ',"tours_by_end":{"finished":' + String(xC[:finished]) + ',"finished-timed":' + String(xC[:finished_timed]) +
+		      ',"not-started":' + String(xC[:not_started]) + ',"broke":' + String(xC[:broke]) +
+		      ',"hung":' + String(xC[:hung]) + ',"unreadable":' + String(xC[:unreadable]) + "}" +
+		      ',"skipped":['
+		nS = ring_len(@vtSkipped)
+		for k = 1 to nS
+			if k > 1  tC += ","  end
+			tC += _TourJsonStr(@vtSkipped[k])
+		end
+		tC += '],"topics_skipped":['
+		nT = ring_len(@vtTopicsSkipped)
+		for k = 1 to nT
+			if k > 1  tC += ","  end
+			tC += _TourJsonStr(@vtTopicsSkipped[k])
+		end
+		tC += '],"tours":['
+		xN = ring_len(@vRecords)
+		for k = 1 to xN
+			if k > 1  tC += ","  end
+			tC += _TravRunJson(@vRecords[k])
+		end
+		tC += "]}"
+		return tC
+	end
+end
