@@ -45,7 +45,7 @@ end
 #   see        stzRateLimiter, stzCancelToken
 class stzRetryBudget from stzObject
 
-	hHandle = ""
+	nHandle = 0
 	bReady  = false
 	nBudget = 0
 	nWindow = 1
@@ -76,7 +76,7 @@ class stzRetryBudget from stzObject
 			if nRefill < 1
 				nRefill = 1
 			end
-			hHandle = StzEngineRateCreate(nBudget, nRefill)
+			nHandle = StzEngineRateCreate(nBudget, nRefill)
 			bReady = true
 		end
 	end
@@ -88,7 +88,7 @@ class stzRetryBudget from stzObject
 	#@ aka  Spend one retry. Returns TRUE if the budget allowed it. (Named Allow, not Try -- `try` is a Ring keyword.)
 	def Allow
 		this._Ensure()
-		return StzEngineRateTryTake(pHandle, 1) = 1
+		return StzEngineRateTryTake(nHandle, 1) = 1
 	end
 	# Takes one retry from the budget and answers whether it may go ahead, as the call with the other name does.
 	#
@@ -97,7 +97,7 @@ class stzRetryBudget from stzObject
 	#@ aka  Alias for Allow().
 	def Spend
 		this._Ensure()
-		return StzEngineRateTryTake(pHandle, 1) = 1
+		return StzEngineRateTryTake(nHandle, 1) = 1
 	end
 	# Takes n retries from the budget at once and answers whether they may all go ahead.
 	#
@@ -108,7 +108,7 @@ class stzRetryBudget from stzObject
 	#@ aka  Spend n retries at once (all-or-nothing). Returns TRUE if granted.
 	def AllowN(xN)
 		this._Ensure()
-		return StzEngineRateTryTake(pHandle, xN) = 1
+		return StzEngineRateTryTake(nHandle, xN) = 1
 	end
 	# Returns how many retries are left in the budget, as a decimal.
 	#
@@ -119,7 +119,7 @@ class stzRetryBudget from stzObject
 	#@ aka  Tokens (retries) currently available -- a float, refills continuously.
 	def Available
 		this._Ensure()
-		return StzEngineRateAvailable(pHandle)
+		return StzEngineRateAvailable(nHandle)
 	end
 	# Returns the size of the budget, as given at construction.
 	#
@@ -150,8 +150,8 @@ class stzRetryBudget from stzObject
 	#   see        init
 	def Destroy
 		if bReady = true
-			StzEngineRateDestroy(hHandle)
-			hHandle = ""
+			StzEngineRateDestroy(nHandle)
+			nHandle = 0
 			bReady = false
 		end
 		return this
