@@ -575,7 +575,18 @@ file added in part, pruning that needs a gain, pruning that ignores missing fact
 credit to every rule that wrote, credit to the last step only, a rule set aside that still runs, quotes ignored, no
 version line checked, code allowed without `AllowCode`). The guards of S2 (40) and S2d (27) are unchanged and pass.
 
-**What S2c leaves to the next rungs.** The agent file (`.zpia`) does not yet name a rule file; when it does, the
-agent's mind is read from it and its examples run before the agent starts (S2c-2). A model that proposes rules and
-the examples that judge them is S4; HarnessMinusMinus's "a decided action reused on its conditions" (Radar,
-2026-12-15) enters there, as a model's decision that becomes a rule only once its examples pass.
+**S2c-2: an agent file names its mind.** An agent file (`.zpia`) may say `mind: kitchen.mind.txt`, a rule file beside
+it or in a folder below it (no absolute path, no drive, no `..`). The rule file is read when the agent file is judged
+(`stzAgentDeclaration`), seeded with the agent's declared memory, and its examples run then: a problem in the file,
+an example that fails, a rule with no example of its own, or seeds of the file's own (an agent's facts are its
+memory, which seeds the mind at every cycle) is a finding, and the agent is refused before its first tick. The agent
+file allows the rule file no code, so its rules only add facts and every act stays a governed skill. `ToAgent` gives
+the agent the mind; `MindFile` names it. A declaration read from a text has no folder and cannot name one; an llm
+agent is given no mind. Guard `base/test/agentic/agent_mind_file_narrated.haro`: 16 assertions (the kitchen concludes
+an order is needed and acts on it in the same cycle, then the conclusion goes with its ground; a mind whose tests do
+not pass; a mind outside the folder; a mind that names code; a text; an llm agent). Ten guards that read agent files
+(agentfile 89, roster 31, safeworld 76, agent_mind 44, and six of the security desk's) are unchanged and pass.
+
+**What S2c leaves to the next rungs.** A model that proposes rules and the examples that judge them is S4;
+HarnessMinusMinus's "a decided action reused on its conditions" (Radar, 2026-12-15) enters there, as a model's
+decision that becomes a rule only once its examples pass.

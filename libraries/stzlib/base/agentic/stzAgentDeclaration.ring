@@ -212,7 +212,7 @@ func StzPiaKnownVersions()
 
 func StzPiaTopKeys()
 	return [ "pia", "name", "kind", "coverage", "reversibility",
-		 "schedule", "memory", "governance", "skills", "proposes", "note" ]
+		 "schedule", "memory", "governance", "skills", "proposes", "note", "mind" ]
 
 func StzPiaSkillKeys()
 	return [ "name", "when", "does", "verify", "effect" ]
@@ -308,6 +308,8 @@ class stzAgentDeclaration from stzObject
 	@aGov = []                 # [ :authority, :risks, :grants ]
 	@aSkills = []              # [ :name, :when, :does, :verify, :effect ]
 	@aProposes = []
+	@oMind = ""                # the stzSoftanzuter the mind: line names, read and checked; "" when none
+	@cMind = ""                # the rule file's name, as the agent file wrote it
 
 	# Reads and judges the text of a .zpia agent declaration at once, keeping the findings of every rule it breaks.
 	#
@@ -326,6 +328,15 @@ class stzAgentDeclaration from stzObject
 		@aSchedule = [ :mode = "", :timer = 0, :channel = "" ]
 		@aGov = [ :authority = "", :risks = [], :grants = [] ]
 		This._Judge()
+
+	# Returns the rule file the declaration names as its agent's mind.
+	#
+	#   returns    the name as the agent file wrote it, such as kitchen.mind.txt; an empty text when it names none
+	#   note       the file was read and its examples ran when the declaration was judged; ToAgent gives the agent
+	#              that mind
+	#   see        ToAgent, IsValid
+	def MindFile()
+		return @cMind
 
 	# TRUE if the declaration passed every rule and has no finding.
 	#
@@ -511,6 +522,7 @@ class stzAgentDeclaration from stzObject
 		This._JudgeGovernance(_aDoc_)
 		This._JudgeSkills(_aDoc_)
 		This._JudgeProposes(_aDoc_)
+		This._JudgeMind(_aDoc_)
 		This._JudgeLlmIsNotEffectful()
 
 		# what the file SAYS, beside how it is built: role overrides, hidden text,
@@ -684,6 +696,129 @@ class stzAgentDeclaration from stzObject
 			ok
 			@aMemory + [ StzLower(_ac_[1]), StzLower(_ac_[2]), StzLower(_ac_[3]) ]
 		next
+
+	# THE MIND IS JUDGED WITH THE FILE (Softanzuter rung S2c). A `mind:`
+	# line names a rule file beside the agent file (base/regex/
+	# stzSoftanzuter.haro, ReadRules). It is read here, with the agent's
+	# declared memory as its seeds, and its examples run now: a problem in
+	# the rule file, an example that fails, or a rule with no example of its
+	# own is a finding, so the agent is refused before its first tick and
+	# never surprised at it. The rule file names no code -- nothing is
+	# allowed to it (AllowCode) -- so its rules only add facts, and every
+	# act stays a governed skill. Its facts are the agent's memory: a rule
+	# file with seeds of its own is refused, since the agent's memory is
+	# what the mind is seeded from at every cycle (stzAgentMind.haro).
+	def _JudgeMind(paDoc)
+		@oMind = ""
+		@cMind = ""
+		if NOT HasKey(paDoc, "mind")
+			return
+		ok
+		_c_ = ring_trim("" + paDoc[:mind])
+		if _c_ = ""
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				"mind names a rule file beside the agent file.")
+			return
+		ok
+		if @cKind = "llm"
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				"a mind is given to a pi agent; an llm agent proposes, and " +
+				"does not think in rules.")
+			return
+		ok
+		_bOut_ = 0
+		_cFirst_ = left(_c_, 1)
+		if _cFirst_ = "/" or _cFirst_ = char(92)
+			_bOut_ = 1
+		ok
+		if len(_c_) > 1
+			if _c_[2] = ":"
+				_bOut_ = 1
+			ok
+		ok
+		if len(StzFind("..", _c_)) > 0
+			_bOut_ = 1
+		ok
+		if _bOut_ = 1
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				"mind names a file beside the agent file or in a folder below " +
+				"it: no absolute path, no drive and no '..', and the file says '" + _c_ + "'.")
+			return
+		ok
+		# the agent file's folder: the source up to its last separator
+		_nCut_ = 0
+		_nSrc_ = len(@cSource)
+		for _i_ = _nSrc_ to 1 step -1
+			if @cSource[_i_] = "/" or @cSource[_i_] = char(92)
+				_nCut_ = _i_
+				exit
+			ok
+		next
+		if @cSource = "(text)"
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				"a declaration read from a text has no folder, so it cannot " +
+				"name a rule file; read the agent from its file.")
+			return
+		ok
+		_cPath_ = left(@cSource, _nCut_) + _c_
+		if NOT fexists(_cPath_)
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				"mind names '" + _c_ + "' and there is no such file beside " +
+				"the agent file.")
+			return
+		ok
+
+		_oM_ = StzSoftanzuterQ()
+		_n_ = len(@aMemory)
+		for _i_ = 1 to _n_
+			_oM_.SeedXT(@aMemory[_i_][1], @aMemory[_i_][2], @aMemory[_i_][3], "memory")
+		next
+		_nSeeds_ = _oM_.NumberOfFacts()
+		_aP_ = _oM_.ReadRulesXT(StzFileRead(_cPath_), _c_)
+		_n_ = len(_aP_)
+		for _i_ = 1 to _n_
+			@aFindings + _StzPiaFinding("pia-mind", "mind", _c_ + ", " + _aP_[_i_])
+		next
+		if _n_ > 0
+			return
+		ok
+		if _oM_.NumberOfFacts() > _nSeeds_
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				_c_ + " has seeds of its own; an agent's facts are its memory, " +
+				"so list them under memory in the agent file.")
+		ok
+		_aR_ = _oM_.CheckExamples()
+		if _aR_[:examples] = 0
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				_c_ + " has no example; the examples are the mind's tests, " +
+				"and a mind with none is not run.")
+		ok
+		_aF_ = _aR_[:failed]
+		_n_ = len(_aF_)
+		for _i_ = 1 to _n_
+			_cWhy_ = ""
+			if len(_aF_[_i_][:missing]) > 0
+				_cWhy_ = "it does not think " + StzJoinWith(_aF_[_i_][:missing], ", ")
+			ok
+			if len(_aF_[_i_][:wrong]) > 0
+				if _cWhy_ != ""
+					_cWhy_ += "; "
+				ok
+				_cWhy_ += "it thinks " + StzJoinWith(_aF_[_i_][:wrong], ", ") + ", which it must not"
+			ok
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				_c_ + ", example " + _aF_[_i_][:example] + " (" +
+				_aF_[_i_][:rule] + ") fails: " + _cWhy_ + ".")
+		next
+		_aU_ = _aR_[:untested]
+		_n_ = len(_aU_)
+		for _i_ = 1 to _n_
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				_c_ + ", the rule " + _aU_[_i_] + " has no example of its own; " +
+				"a rule is run with its tests.")
+		next
+		@oMind = _oM_
+		@cMind = _c_
 
 	def _JudgeGovernance(paDoc)
 		if NOT HasKey(paDoc, "governance")
@@ -1373,6 +1508,11 @@ class stzAgentDeclaration from stzObject
 		# the agent's OWN governance table, not only in the loop gate's
 		# answer -- so R4b can be asked how undoable this agent's work is.
 		_oAg_.GovernanceQ().DeclareReversibility(@tName, @cRev)
+
+		# the mind the file names, read and checked when the file was judged
+		if isObject(@oMind)
+			_oAg_.GiveMind(@oMind)
+		ok
 
 		# ...and every ring: function's declared execution posture (5.8),
 		# so MayExecute / MayExecuteFor answer for the code the file names.

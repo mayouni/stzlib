@@ -1,0 +1,10 @@
+softanzuter: 1
+rules:
+  - name: run
+    when:
+      - stock level low
+    compute: StzSystemCall
+    examples:
+      - input:
+        expect:
+          - order needed yes
