@@ -1,0 +1,78 @@
+# A LEDGER LINE THAT IS NOT A SECURITY EVENT READS BACK -- HARNESS-REQS-01 REQ-07, narrated
+#
+# AppendCanonical accepts a line of any shape, and the chain covers it. Until 2026-12-17 reading such a line back
+# with At() raised R41 in _Parse (harness-vision's probe: eleven production records appended, chained, sealed and
+# verified, then At(3) stopped the program). Now At gives empty fields and the line under :line, a number field that
+# holds no number reads 0, and LineAt gives the line exactly as written.
+#
+#   Scene 1  a production record: appended, read back with At and LineAt, the chain still intact
+#   Scene 2  a twelve-field line with text where numbers go: read, the numbers 0
+#   Scene 3  the control: a security event still reads with its fields and numbers
+#
+# RUNS ON haro.exe with the library. No file is written.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+
+oL = new stzSecurityLedger(50)
+tProd = "harness=vision;step=3;wire=W12;verdict=deviates;hour=2026-12-15T09"
+oL.AppendCanonical(tProd, 1797000000000, 0)
+
+Scenario("1. a production record")
+Then("one record held", oL.Size(), 1)
+vR = oL.At(1)
+Then("At reads it without stopping", Len(vR) > 0, true)
+Then("...its line given back whole", vR[:line], tProd)
+Then("...its kind empty, as documented", vR[:kind], "")
+Then("...its numbers 0", vR[:risk] + vR[:atWall], 0)
+Then("...and its chain digest given", Len("" + vR[:digest]) > 0, true)
+Then("LineAt gives the line exactly", oL.LineAt(1), tProd)
+Then("LineAt past the end gives the empty text", oL.LineAt(9), "")
+
+Scenario("2. twelve fields with text where numbers go")
+tOdd = "prod|info|line-3|run|weigh|heavy|bolt|station|ok|none|not-a-time|t1"
+oL.AppendCanonical(tOdd, 1797000000001, 0)
+vR = oL.At(2)
+Then("read without stopping", vR[:kind], "prod")
+Then("...the risk field that holds no number reads 0", vR[:risk], 0)
+Then("...and so does the time", vR[:atWall], 0)
+
+Scenario("3. the control: a security event")
+oE = new stzSecurityEvent("fact.stale")
+oE.ByActorNamed("operator", "")
+oE.About("act:launch")
+oE.Refused("thrust 2000 ms old")
+oL.Record(oE)
+vR = oL.At(3)
+Then("its kind reads", vR[:kind], "fact.stale")
+Then("...its actor reads", vR[:actor], "operator")
+Then("...its time is a real time", vR[:atWall] > 0, true)
+Then("the chain over the three lines is intact", oL.Verify()[:intact], 1)
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+func Has(tIn, tPart)
+    return SubStr("" + tIn, tPart) > 0
+end
+
+func Scenario(tTitle)
+    ? ""
+    ? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+    if xGot = xExpected
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end

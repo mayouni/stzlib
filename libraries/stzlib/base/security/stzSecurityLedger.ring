@@ -651,10 +651,11 @@ class stzSecurityLedger from stzObject
 	#
 	#   pnIndex    the position among the retained events, 1 is the oldest
 	#   returns    a list of [ key, value ] pairs, or [ ] when the position is out of range
-	#   note       the keys are kind, severity, actor, posture, action, risk, subject, origin,
-	#              outcome, reason, atWall, traceId and digest; atMono, technique and actorKinds are
-	#              not stored
-	#   see        All, DigestAt
+	#   note       the keys are line (the record as written), kind, severity, actor, posture, action,
+	#              risk, subject, origin, outcome, reason, atWall, traceId and digest; atMono, technique
+	#              and actorKinds are not stored. A line that is not a security event (any other shape
+	#              AppendCanonical took) reads back with empty fields and its text under :line
+	#   see        All, DigestAt, LineAt
 	#@ aka  -- reading -----------------------------------------------------
 	def At(pnIndex)
 		This._Ensure()
@@ -665,6 +666,17 @@ class stzSecurityLedger from stzObject
 		_aR_ = This._Parse(_cCanon_)
 		_aR_ + [ :digest, StzEngineSecLogDigestAt(pHandle, pnIndex) ]
 		return _aR_
+
+	# Returns a retained record exactly as it was written, whatever its shape.
+	#
+	#   pnIndex    the position among the retained events, 1 is the oldest
+	#   returns    the line, or "" when the position is out of range
+	#   note       the reader for a record that is not a security event, such as a production record
+	#              appended with AppendCanonical (HARNESS-REQS-01 REQ-07)
+	#   see        At, DigestAt, AppendCanonical
+	def LineAt(pnIndex)
+		This._Ensure()
+		return StzEngineSecLogCanonicalAt(pHandle, pnIndex)
 
 	# Returns every retained record, oldest first, each in the shape At gives.
 	#
@@ -1099,25 +1111,52 @@ class stzSecurityLedger from stzObject
 
 	# The canonical line back into the I0 field shape (12 fields, fixed
 	# order -- stzSecurityEvent.CanonicalString()).
+	# A canonical line has twelve fields; a line of another shape (AppendCanonical accepts any) reads
+	# back with empty fields and its text under :line, and a number field that holds no number reads 0.
+	# Until 2026-12-17 such a line raised R41 here (HARNESS-REQS-01 REQ-07, harness-vision's probe).
 	def _Parse(pcCanon)
 		_a_ = StzSplit(pcCanon, "|")
-		while ring_len(_a_) < 12
-			_a_ + ""
-		end
+		if ring_len(_a_) != 12
+			_a_ = []
+			for _k_ = 1 to 12
+				_a_ + ""
+			next
+		ok
 		return [
+			:line = pcCanon,
 			:kind = _a_[1],
 			:severity = _a_[2],
 			:actor = _a_[3],
 			:posture = _a_[4],
 			:action = _a_[5],
-			:risk = number(_a_[6]),
+			:risk = This._NumberOr0(_a_[6]),
 			:subject = _a_[7],
 			:origin = _a_[8],
 			:outcome = _a_[9],
 			:reason = _a_[10],
-			:atWall = number(_a_[11]),
+			:atWall = This._NumberOr0(_a_[11]),
 			:traceId = _a_[12]
 		]
+
+	def _NumberOr0(pcText)
+		_c_ = ring_trim("" + pcText)
+		_n_ = ring_len(_c_)
+		if _n_ = 0 or _n_ > 18
+			return 0
+		ok
+		_nFrom_ = 1
+		if _c_[1] = "-"
+			if _n_ = 1
+				return 0
+			ok
+			_nFrom_ = 2
+		ok
+		for _k_ = _nFrom_ to _n_
+			if ascii(_c_[_k_]) < 48 or ascii(_c_[_k_]) > 57
+				return 0
+			ok
+		next
+		return number(_c_)
 
 	def _Where(pcField, pcValue)
 		_aOut_ = []
