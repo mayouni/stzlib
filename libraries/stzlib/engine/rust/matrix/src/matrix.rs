@@ -301,8 +301,40 @@ pub fn add_matrix(a: Option<&Matrix>, b: Option<&Matrix>) -> i32 {
 
 // ---- products and shapes -----------------------------------------------------------------------------------------
 
-/// C = A*B, i-k-j: each output element sums its products in ascending k. The Zig spreads rows over threads from
-/// 2*256^3 flops; each row is computed by one thread in the same order, so the answer is the serial one.
+/// The rows `r0..` of C = A*B that `c_rows` holds, i-k-j: each output element sums its products in ascending k.
+fn multiply_rows(av: &[f64], bv: &[f64], c_rows: &mut [f64], k_dim: usize, n: usize, r0: usize) {
+    if n == 0 {
+        return;
+    }
+    for (di, c_row) in c_rows.chunks_exact_mut(n).enumerate() {
+        let i = r0 + di;
+        for k in 0..k_dim {
+            let aik = av[i * k_dim + k];
+            let b_row = &bv[k * n..k * n + n];
+            for (c, bk) in c_row.iter_mut().zip(b_row) {
+                *c += aik * bk;
+            }
+        }
+    }
+}
+
+/// The Zig's thread count for a product (matrix.zig, matmulThreads): one below 2*256^3 flops, six below 2*512^3,
+/// twelve from there; never more than the processors or the rows.
+fn matmul_threads(flops: f64, rows: usize) -> usize {
+    let t = if flops < 2.0 * 256.0 * 256.0 * 256.0 {
+        return 1;
+    } else if flops < 2.0 * 512.0 * 512.0 * 512.0 {
+        6
+    } else {
+        12
+    };
+    let cpus = std::thread::available_parallelism().map_or(1, |c| c.get());
+    t.min(cpus).min(rows).max(1)
+}
+
+/// C = A*B. Rows are spread over threads as the Zig spreads them; each row is computed by one thread in the serial
+/// order and no sum crosses threads, so the answer is the serial one, bit for bit. A band whose thread cannot start
+/// is computed here: the answer does not depend on threads being available.
 pub fn multiply(a: Option<&Matrix>, b: Option<&Matrix>) -> Option<Matrix> {
     let ma = a?;
     let mb = b?;
@@ -315,16 +347,31 @@ pub fn multiply(a: Option<&Matrix>, b: Option<&Matrix>) -> Option<Matrix> {
     let av = ma.snapshot();
     let bv = mb.snapshot();
     let mut cv = zeros(m.checked_mul(n)?)?;
-    for i in 0..m {
-        let c_row = &mut cv[i * n..i * n + n];
-        for k in 0..k_dim {
-            let aik = av[i * k_dim + k];
-            let b_row = &bv[k * n..k * n + n];
-            for (c, bk) in c_row.iter_mut().zip(b_row) {
-                *c += aik * bk;
+    let nt = matmul_threads(2.0 * m as f64 * k_dim as f64 * n as f64, m);
+    if nt <= 1 || n == 0 {
+        multiply_rows(&av, &bv, &mut cv, k_dim, n, 0);
+        return Some(Matrix::from_vec(m, n, cv));
+    }
+    let band = m.div_ceil(nt);
+    let (av, bv) = (&av[..], &bv[..]);
+    std::thread::scope(|s| {
+        for (t, c_rows) in cv.chunks_mut(band * n).enumerate() {
+            let r0 = t * band;
+            // the band is held where both the thread and this loop can take it, once
+            let rows = std::sync::Arc::new(std::sync::Mutex::new(Some(c_rows)));
+            let theirs = std::sync::Arc::clone(&rows);
+            let started = std::thread::Builder::new().spawn_scoped(s, move || {
+                if let Some(c) = theirs.lock().ok().and_then(|mut g| g.take()) {
+                    multiply_rows(av, bv, c, k_dim, n, r0);
+                }
+            });
+            if started.is_err() {
+                if let Some(c) = rows.lock().ok().and_then(|mut g| g.take()) {
+                    multiply_rows(av, bv, c, k_dim, n, r0);
+                }
             }
         }
-    }
+    });
     Some(Matrix::from_vec(m, n, cv))
 }
 
