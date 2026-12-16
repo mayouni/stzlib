@@ -15,7 +15,7 @@ The switch itself, and the deletion of the Zig, are not this desk's. This file s
 A group is listed **ready** when all three hold and no program of the sweep stands against it. The sweep is evidence
 at the level of programs: it does not say which group each program loads, so "ready" means "nothing found against".
 
-## Groups with something to settle before their switch (11)
+## Groups with something to settle before their switch (12)
 
 | Group | What stands | Whose move |
 |---|---|---|
@@ -27,30 +27,38 @@ at the level of programs: it does not say which group each program loads, so "re
 | stz_reactor | The version text differs ("stz_reactor 1 (Rust standard library...)" against libuv's "1.52.1"), pinned by `55_reactor` and `57_reactor_async_tcp`. A kill before the child starts answers -4, as reactor.zig documents; the Zig answers -4083 because it hands libuv a process record that was never started (a Zig defect, not copied). | Library desk for the two tests |
 | stz_http | By design: HTTP/1.1 over the standard library, where the Zig is libcurl with HTTP/2 (`71_http2`); a body past 4 MiB is read where the Zig answers -2 (`73_http_loopback`). A gzip body is returned as it came with status 200, where the Zig's libcurl (built without zlib) fails with -1 (`72_http_features`): neither engine keeps the library's promise of a decoded body. | Open: HTTP-GZIP-01, with the Haro desk for the shared libcurl |
 | stz_softanzuter | Becomes agent slots at its switch (SOFTANZUTER-NAME-01). | This desk, at the switch |
+| stz_logic | Same answers on the 8 logic programs; `logic_tier1` measures a provenance run 1.7 times slower and 1.4 times larger on the Rust, in one run. | This desk benches it |
 | stz_list | `excursions/triples`: the Zig's classifier answers nothing for a list of numbers; the Rust classifies them. The Rust is the correct one. | Library desk decides whether a test pins the Zig's answer |
 
 stz_matrix was measured on 2026-12-16 (`guard/results/matrix-bench.txt`): its native product ran on one thread where the Zig spreads rows over up to twelve; the Rust now follows the same rule and is level with the shared Zig (23 to 28 ms against 20 to 21 ms at 768 x 768; a Zig at x86-64-v2 reads 29 to 40 ms). Its LU had the same gap and has the Zig's eight workers now (493 to 557 ms before, 165 to 252 ms now, against 150 to 235 ms, at n = 1536). stz_stats computed its large sums chunk after chunk where the Zig uses one thread per chunk; it uses threads now (not benched; the crate's test of a 4,194,304-value sum and the guard, 1262 of 1262, are green). Every other place where the Zig starts threads for a computation (top-k, UMAP's neighbour search, the spectrogram) already had them in the Rust.
 
 `graphics/geo_ellipsoid` differs in the last digits of floating-point results (stz_geo). Recorded, not held against the group.
 
-## Groups not in the sweep (4), and programs not run
+## The solver groups and the device programs (swept after the first sweep)
 
-- **stz_asp, stz_highs, stz_logic, stz_z3**: in neither engine folder of the sweep. Guards green; no library program ran.
-- **51 device programs** (gpu, sound, window, a11y, voice, audiodev, gui) were left out of the sweep. Those groups'
-  guards ran with the device and are green.
+`guard/results/switch-sweep-solvers-devices-evidence.txt`.
 
-## Ready on this evidence (81)
+- **stz_asp, stz_highs, stz_logic, stz_z3**: the library's 8 logic programs exit 0 on both engines; 6 outputs are the
+  same. `logic_highs` differs in the last digits of HiGHS's objective, inside the program's own tolerance.
+  `logic_tier1` gives the same answers and measures itself slower and larger on the Rust (a provenance run 16.9 ms
+  against 10.2 ms, peak 4.19 MB against 2.98 MB, one run on a loaded machine): stz_logic owes a bench before its switch.
+- **51 device programs** (38 sound, 11 gui, 1 graphics, 1 neural): 45 outputs the same; the 6 that differ are the
+  same text with numbers masked, each number a live measurement. No assertion fails. Five gui and window programs
+  stop on both engines at a statement Haro refuses in the test file, so they judge nothing yet. Printed output only:
+  nobody listened or watched this run.
+
+## Ready on this evidence (84)
 
 accesskit and wgpu_native are vendored libraries, not groups. Every other group library in the engine folder:
 
-stk_datetime stk_file stk_locale stz_a11y stz_adverb stz_arith stz_audiodev stz_bits stz_bytes stz_cache stz_ccode
+stk_datetime stk_file stk_locale stz_a11y stz_adverb stz_arith stz_asp stz_audiodev stz_bits stz_bytes stz_cache stz_ccode
 stz_codec stz_compress stz_constraint stz_crypto stz_csv stz_datetime stz_db stz_deepops stz_display stz_embed
-stz_file stz_fswatch stz_geo stz_gpu stz_graph stz_gridnav stz_gui stz_hashmap stz_histogram stz_html stz_image
+stz_file stz_fswatch stz_geo stz_gpu stz_graph stz_gridnav stz_gui stz_hashmap stz_highs stz_histogram stz_html stz_image
 stz_intseq stz_json stz_matrix stz_meta stz_namedvars stz_natlang stz_numtheory stz_pattern stz_perf stz_polyglot stz_pool
 stz_process stz_profiler stz_random stz_reactive stz_reaxis stz_regex stz_relations stz_seclog stz_sectmerge
 stz_sequence stz_similarity stz_smallfn stz_solver stz_sound stz_splitter stz_statemachine stz_stats stz_stream
 stz_stringart stz_system stz_table stz_tcp stz_testoor stz_testsrv stz_text stz_time stz_tracectx stz_unicode
-stz_unidata stz_url stz_uuid stz_validator stz_value stz_voice stz_watch stz_window stz_ws stz_yielder
+stz_unidata stz_url stz_uuid stz_validator stz_value stz_voice stz_watch stz_window stz_ws stz_yielder stz_z3
 
 ## Programs that differ and are not the engine
 

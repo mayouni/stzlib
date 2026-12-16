@@ -1,0 +1,178 @@
+Switch sweep, the programs the first sweep left out: 8 solver programs and 51 device programs -- 2026-12-16 and 17
+=================================================================================================================
+Engines: the two folders of the first sweep. The Zig folder gained stz_asp, stz_highs, stz_logic and stz_z3 from the
+desk's Zig engine folder (stzlib 9f08c4dec; the shared engine carries none of the four). The Rust folder gained the
+four Rust libraries, and holds the stz_matrix and stz_stats of stzlib befd9c37f.
+Runtime: haro.exe from haro main. Library: stzlib main b610deca5. One process at a time; the device programs ran
+under the GPU lease, 300 s limit, 3314 s in all, peak committed 2413 MB. The Zig ran first on every program, so its
+times include the first compile of the program's image; times are not compared here.
+
+SOLVERS (logic/, 8 programs): every program exits 0 on both. 6 outputs the same. The 2 that differ:
+  logic_highs   last digits of HiGHS's objective (95.07033024637427 against ...424; 108.36983606557376 against ...379);
+                every assertion passes on both, the program's tolerance being 1e-6 of the value.
+  logic_tier1   the same answers; the figures it measures about itself differ: a provenance run 10170 us on the Zig
+                and 16942 us on the Rust, peak 2978523 against 4189755 bytes (provenance off: 7998 against 16228 us,
+                1063035 against 2348603 bytes). One run on a loaded machine. NOT classified as a fault; owed a bench.
+
+DEVICES (51 programs: 38 sound, 11 gui, 1 graphics, 1 neural): 45 outputs the same, 6 differ, no assertion fails.
+With numbers masked the 6 are the same text. Each differing number is a live measurement:
+  sound_faces       peak of the captured signal (0.017819 against 0.005634)
+  sound_graph       allocation count, constant over 200 blocks on both (12 against 9)
+  sound_mu2         blocks late of 200 (196 against 192)
+  sound_realtime    blocks rendered and ring-full stalls (132 and 44 against 130 and 390)
+  sound_transport   ticks before it stopped itself (29 against 27)
+  sound_voiceface   synthesis share of the time (2.10% against 1.40%)
+5 programs end with exit 1 on both engines, before any engine call is judged: graphics/window_narrated,
+gui_a11y, gui_binding, gui_profile and gui_scene stop at a statement Haro refuses in the test file itself
+("bare name is not a local (Rule A) `nOK`"). They test nothing on either engine until the library's desk moves them.
+Nobody listened or watched: this run compares printed output only (CENTRAL-PERCEPTGATE-01: unperceived).
+
+test, engine, exit, seconds, bytes
+logic/logic_asp_narrated.haro	zigs	0	1.9	4089
+logic/logic_asp_narrated.haro	rusts	0	2.5	4095
+logic/logic_graphrule_twin_narrated.haro	zigs	0	82.6	5285
+logic/logic_graphrule_twin_narrated.haro	rusts	0	6.7	5285
+logic/logic_highs_narrated.haro	zigs	0	0.1	5601
+logic/logic_highs_narrated.haro	rusts	0	0.0	5590
+logic/logic_sat_narrated.haro	zigs	0	0.3	3329
+logic/logic_sat_narrated.haro	rusts	0	0.3	3325
+logic/logic_tier1_narrated.haro	zigs	0	0.5	11813
+logic/logic_tier1_narrated.haro	rusts	0	0.6	11814
+logic/logic_tier2_narrated.haro	zigs	0	0.7	7828
+logic/logic_tier2_narrated.haro	rusts	0	0.6	7829
+logic/logic_tier3_narrated.haro	zigs	0	0.7	4242
+logic/logic_tier3_narrated.haro	rusts	0	0.7	4246
+logic/logic_z3_narrated.haro	zigs	0	0.8	17392
+logic/logic_z3_narrated.haro	rusts	0	0.7	17391
+graphics/window_narrated.ring	zigd	1	50.8	880
+graphics/window_narrated.ring	rustd	1	0.7	880
+gui/gui_a11y_narrated.ring	zigd	1	62.2	721
+gui/gui_a11y_narrated.ring	rustd	1	0.2	721
+gui/gui_accessibility_narrated.ring	zigd	0	56.5	2440
+gui/gui_accessibility_narrated.ring	rustd	0	0.2	2440
+gui/gui_binding_narrated.ring	zigd	1	59.3	710
+gui/gui_binding_narrated.ring	rustd	1	0.1	710
+gui/gui_font_narrated.ring	zigd	0	44.4	2312
+gui/gui_font_narrated.ring	rustd	0	0.1	2312
+gui/gui_input_narrated.ring	zigd	0	42.3	2445
+gui/gui_input_narrated.ring	rustd	0	0.1	2445
+gui/gui_panel_narrated.ring	zigd	0	46.7	3677
+gui/gui_panel_narrated.ring	rustd	0	0.7	3677
+gui/gui_profile_narrated.ring	zigd	1	46.3	711
+gui/gui_profile_narrated.ring	rustd	1	0.1	711
+gui/gui_rtl_narrated.ring	zigd	0	48.8	2362
+gui/gui_rtl_narrated.ring	rustd	0	0.1	2362
+gui/gui_scene_narrated.ring	zigd	1	48.4	697
+gui/gui_scene_narrated.ring	rustd	1	0.2	697
+gui/gui_stzui_narrated.ring	zigd	0	56.9	3287
+gui/gui_stzui_narrated.ring	rustd	0	0.2	3287
+gui/gui_tier_agreement_narrated.ring	zigd	0	49.7	1627
+gui/gui_tier_agreement_narrated.ring	rustd	0	0.5	1627
+neural/engine_window_narrated.ring	zigd	0	52.2	327
+neural/engine_window_narrated.ring	rustd	0	0.1	327
+sound/sound_analysis_narrated.ring	zigd	0	81.4	2489
+sound/sound_analysis_narrated.ring	rustd	0	0.5	2489
+sound/sound_convergence_narrated.ring	zigd	0	80.2	5279
+sound/sound_convergence_narrated.ring	rustd	0	11.6	5279
+sound/sound_device_narrated.ring	zigd	0	44.8	2452
+sound/sound_device_narrated.ring	rustd	0	0.1	2452
+sound/sound_examples_narrated.ring	zigd	0	47.3	4321
+sound/sound_examples_narrated.ring	rustd	0	2.3	4322
+sound/sound_faces_narrated.ring	zigd	0	53.2	3006
+sound/sound_faces_narrated.ring	rustd	0	1.4	3006
+sound/sound_graph_narrated.ring	zigd	0	67.1	3507
+sound/sound_graph_narrated.ring	rustd	0	0.2	3505
+sound/sound_listener_narrated.ring	zigd	0	88.6	2655
+sound/sound_listener_narrated.ring	rustd	0	4.5	2655
+sound/sound_mu0_narrated.ring	zigd	0	76.3	4848
+sound/sound_mu0_narrated.ring	rustd	0	1.4	4848
+sound/sound_mu10_narrated.ring	zigd	0	69.1	4771
+sound/sound_mu10_narrated.ring	rustd	0	0.2	4771
+sound/sound_mu11_narrated.ring	zigd	0	43.1	3789
+sound/sound_mu11_narrated.ring	rustd	0	0.1	3789
+sound/sound_mu12_narrated.ring	zigd	0	53.2	2957
+sound/sound_mu12_narrated.ring	rustd	0	0.1	2957
+sound/sound_mu13_narrated.ring	zigd	0	68.0	2269
+sound/sound_mu13_narrated.ring	rustd	0	0.2	2269
+sound/sound_mu14_narrated.ring	zigd	0	66.4	1940
+sound/sound_mu14_narrated.ring	rustd	0	0.1	1940
+sound/sound_mu1_narrated.ring	zigd	0	67.9	8152
+sound/sound_mu1_narrated.ring	rustd	0	4.1	8152
+sound/sound_mu2_narrated.ring	zigd	0	50.9	5385
+sound/sound_mu2_narrated.ring	rustd	0	3.8	5390
+sound/sound_mu3_narrated.ring	zigd	0	54.2	7264
+sound/sound_mu3_narrated.ring	rustd	0	10.6	7264
+sound/sound_mu4_narrated.ring	zigd	0	43.0	6273
+sound/sound_mu4_narrated.ring	rustd	0	2.0	6273
+sound/sound_mu5_narrated.ring	zigd	0	72.9	5391
+sound/sound_mu5_narrated.ring	rustd	0	1.0	5391
+sound/sound_mu6_narrated.ring	zigd	0	73.8	1385
+sound/sound_mu6_narrated.ring	rustd	0	0.6	1385
+sound/sound_mu7_narrated.ring	zigd	0	74.6	5142
+sound/sound_mu7_narrated.ring	rustd	0	0.7	5142
+sound/sound_mu8_narrated.ring	zigd	0	74.5	6705
+sound/sound_mu8_narrated.ring	rustd	0	0.1	6705
+sound/sound_mu9_narrated.ring	zigd	0	75.1	4592
+sound/sound_mu9_narrated.ring	rustd	0	0.1	4592
+sound/sound_plot_narrated.ring	zigd	0	72.6	2922
+sound/sound_plot_narrated.ring	rustd	0	0.3	2922
+sound/sound_realtime_narrated.ring	zigd	0	72.2	3276
+sound/sound_realtime_narrated.ring	rustd	0	2.7	3276
+sound/sound_samples_narrated.ring	zigd	0	78.9	4408
+sound/sound_samples_narrated.ring	rustd	0	0.1	4408
+sound/sound_saybridge_narrated.ring	zigd	0	82.7	3904
+sound/sound_saybridge_narrated.ring	rustd	0	12.2	3904
+sound/sound_semantics_narrated.ring	zigd	0	59.4	5822
+sound/sound_semantics_narrated.ring	rustd	0	0.2	5822
+sound/sound_ss1_narrated.ring	zigd	0	42.6	1684
+sound/sound_ss1_narrated.ring	rustd	0	0.3	1684
+sound/sound_ss3_narrated.ring	zigd	0	68.1	3096
+sound/sound_ss3_narrated.ring	rustd	0	1.9	3096
+sound/sound_ss4_narrated.ring	zigd	0	65.4	4454
+sound/sound_ss4_narrated.ring	rustd	0	0.1	4454
+sound/sound_ss5_narrated.ring	zigd	0	66.4	2828
+sound/sound_ss5_narrated.ring	rustd	0	0.2	2828
+sound/sound_transport_narrated.ring	zigd	0	81.1	4930
+sound/sound_transport_narrated.ring	rustd	0	10.1	4930
+sound/sound_voice_narrated.ring	zigd	0	75.2	4431
+sound/sound_voice_narrated.ring	rustd	0	0.5	4430
+sound/sound_voicecom_narrated.ring	zigd	0	73.5	393
+sound/sound_voicecom_narrated.ring	rustd	0	0.2	393
+sound/sound_voiceface_narrated.ring	zigd	0	73.8	3897
+sound/sound_voiceface_narrated.ring	rustd	0	4.8	3897
+sound/sound_voices_perceived_narrated.haro	zigd	0	73.4	508
+sound/sound_voices_perceived_narrated.haro	rustd	0	0.1	508
+sound/stzSoundGraph_defects_narrated.haro	zigd	0	74.7	2649
+sound/stzSoundGraph_defects_narrated.haro	rustd	0	0.1	2649
+sound/stzSoundLive_defects_narrated.ring	zigd	0	78.0	14564
+sound/stzSoundLive_defects_narrated.ring	rustd	0	3.7	14564
+
+The compare tool's reports:
+tests compared 8: SAME 6, DIFFER 2, NOTHING-TO-COMPARE 0
+  logic                        same 6, differ 2, nothing 0
+DIFFER   logic/logic_highs_narrated.haro (exit 0 / 0; 0.1 s / 0.0 s) line 103
+    zigs:   THEN  the objectives are equal within 1e-6 of their size (engine 95.07033024637428, HiGHS 95.07033024637427)  [PASS]
+    rusts:   THEN  the objectives are equal within 1e-6 of their size (engine 95.07033024637428, HiGHS 95.07033024637424)  [PASS]
+DIFFER   logic/logic_tier1_narrated.haro (exit 0 / 0; 0.5 s / 0.6 s) line 270
+    zigs:     provenance on:  <t> a run (mean of 4), peak 2978523 bytes
+    rusts:     provenance on:  <t> a run (mean of 4), peak 4189755 bytes
+tests compared 51: SAME 45, DIFFER 6, NOTHING-TO-COMPARE 0
+  sound                        same 32, differ 6, nothing 0
+DIFFER   sound/sound_faces_narrated.ring (exit 0 / 0; 53.2 s / 1.4 s) line 70
+    zigd:    captured 28800 frames, peak 0.017819
+    rustd:    captured 28800 frames, peak 0.005634
+DIFFER   sound/sound_graph_narrated.ring (exit 0 / 0; 67.1 s / 0.2 s) line 25
+    zigd:    allocations before: 12   after 200 blocks: 12
+    rustd:    allocations before: 9   after 200 blocks: 9
+DIFFER   sound/sound_mu2_narrated.ring (exit 0 / 0; 50.9 s / 3.8 s) line 65
+    zigd:    late 196 of 200, the worst by <t>
+    rustd:    late 192 of 200, the worst by <t>
+DIFFER   sound/sound_realtime_narrated.ring (exit 0 / 0; 72.2 s / 2.7 s) line 22
+    zigd:    producer blocks rendered: 132   stalls (ring full): 44
+    rustd:    producer blocks rendered: 130   stalls (ring full): 390
+DIFFER   sound/sound_transport_narrated.ring (exit 0 / 0; 81.1 s / 10.1 s) line 60
+    zigd:    it ticked 29 times and stopped itself at <t>
+    rustd:    it ticked 27 times and stopped itself at <t>
+DIFFER   sound/sound_voiceface_narrated.ring (exit 0 / 0; 73.8 s / 4.8 s) line 66
+    zigd:    synthesis is 2.10% of it
+    rustd:    synthesis is 1.40% of it
