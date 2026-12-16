@@ -89,3 +89,11 @@ Principal's, and nothing is deleted, switched in the shared engine, or changed i
   arguments and handles cross it), then the wasm build's linear-memory helpers (137). **The event: anneal's first
   release that is not marked alpha.** This desk checks for it at each memo to Central. The download goes through
   PRINCIPAL-DOWNLOADBANDS-01 (the Lean 4 toolchain is in the 10 to 500 MB band). Nothing changes before the event.
+- **RUST-SWITCHREFUSAL-01: RULED by the Principal in chat, 2026-12-16: "Keep refusing as recommebded".** The Rust seam
+  keeps refusing a handle that was destroyed and a number with a fraction where an integer is asked; it does not take
+  the Zig's behaviour (the Zig answers "" for a dead string handle and truncates 2.5). The switch sweep found four
+  library programs that pass on the Zig only because of that (guard/results/switch-sweep-evidence.txt):
+  `reflect/string_defects` and `string/stzStringInserter_defects` (after `stzStringLines.RemoveEmptyLines()` the
+  owner's string handle is dead on both engines; the Zig hides it), `excursions/invariants` (IsEven given 2.5) and
+  `common/stzEngineTimeline_defects` (AddEvent given 2.5). The three call sites are the library's; its desk fixes
+  them, and this desk does not edit them. Until they are fixed, these four programs differ at the switch by design.
