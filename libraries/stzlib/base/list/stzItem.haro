@@ -4,109 +4,109 @@
  #  FUNCTIONS  #
 #-------------#
 
-func StzItemCSQ( pItem, paList, pCaseSensitive )
-	return new stzItemCS( pItem, paList, pCaseSensitive )
-
-func StzItemQ( pItem, paList )
-	return new stzItem( pItem, paList )
-
+func StzItemCSQ( pxItem, pxList, pxCaseSensitive )
+	return new stzItemCS( pxItem, pxList, pxCaseSensitive )
+end
+func StzItemQ( pxItem, pxList )
+	return new stzItem( pxItem, pxList )
+end
 #== Item
 
 # ItemQ, ItemCSQ and their aliases (Item, TheItemQ, TheItem, ItemCS, TheItemCSQ) raise error R11:
 # they build a class stzSItem, which does not exist anywhere in the library, and no other class
 # stands for an item without a list (stzItemCS needs the list it sits in). Use ItemInQ(item, list)
 # or TheItemInQ(item, list) instead. Left as is, because the right class is a design decision.
-func ItemCSQ(pItem, pCaseSensitive)
+func ItemCSQ(pxItem, pxCaseSensitive)
 
-	if isList(pItem) and Q(pItem).IsPair() and
-	   Q(pItem[2]).IsInOrInListNamedParam()
+	if IsList(pxItem) and StzIsTrue(Q(pxItem).IsPair()) and
+	   StzIsTrue(Q(pxItem[2]).IsInOrInListNamedParam())
 
-		return ItemInCSQ(pItem[1], pItem[2][2], pCaseSensitive)
-	ok
+		return ItemInCSQ(pxItem[1], pxItem[2][2], pxCaseSensitive)
+	end
 
-	return new stzSItem(pItem)
+	return new stzSItem(pxItem)
+end
+	func ItemCS(pxItem, pxCaseSensitive)
+		return ItemCSQ(pxItem, pxCaseSensitive)
+	end
+	func TheItemCSQ(pxItem, pxCaseSensitive)
+		return ItemCSQ(pxItem, pxCaseSensitive)
+	end
+func ItemQ(pxItem)
+	return ItemCSQ(pxItem, :casesensitive)
+end
+	func Item(pxItem)
+		return ItemQ(pxItem)
+	end
+	func TheItemQ(pxItem)
+		return ItemQ(pxItem)
+	end
+	func TheItem(pxItem)
+		return ItemQ(pxItem)
+	end
+func TheItemInCSQ( pxItem, pxList, pxCaseSensitive )
+	if IsList(pxList) and StzIsTrue(Q(pxList).IsInOrInListNamedParam())
+		pxList = pxList[2]
+	end
 
-	func ItemCS(pItem, pCaseSensitive)
-		return ItemCSQ(pItem, pCaseSensitive)
-
-	func TheItemCSQ(pItem, pCaseSensitive)
-		return ItemCSQ(pItem, pCaseSensitive)
-
-func ItemQ(pItem)
-	return ItemCSQ(pItem, :CaseSensitive)
-
-	func Item(pItem)
-		return ItemQ(pItem)
-
-	func TheItemQ(pItem)
-		return ItemQ(pItem)
-
-	func TheItem(pItem)
-		return ItemQ(pItem)
-
-func TheItemInCSQ( pItem, paList, pCaseSensitive )
-	if isList(paList) and Q(paList).IsInOrInListNamedParam()
-		paList = paList[2]
-	ok
-
-	return new stzItemCS( pItem, paList, pCaseSensitive )
-
-	func ItemInCSQ(pItem, paList, pCaseSensitive)
-		return TheItemInCSQ( pItem, paList, pCaseSensitive )
-
-	func ItemInCS(pItem, paList, pCaseSensitive)
-		return TheItemInCSQ( pItem, paList, pCaseSensitive )
-
-	func TheItemInCS(pItem, paList, pCaseSensitive)
-		return TheItemInCSQ( pItem, paList, pCaseSensitive )
-
-func TheItemInQ(pItem, paList)
-	return TheItemInCSQ(pItem, paList, :CaseSensitive)
-
-	func ItemInQ(pItem, paList)
-		return TheItemInQ(pItem, paList)
-
-	func ItemIn(pItem, paList)
-		return TheItemInQ(pItem, paList)
-
-	func TheItemIn(pItem, paList)
-		return TheItemInQ(pItem, paList)
-
+	return new stzItemCS( pxItem, pxList, pxCaseSensitive )
+end
+	func ItemInCSQ(pxItem, pxList, pxCaseSensitive)
+		return TheItemInCSQ( pxItem, pxList, pxCaseSensitive )
+	end
+	func ItemInCS(pxItem, pxList, pxCaseSensitive)
+		return TheItemInCSQ( pxItem, pxList, pxCaseSensitive )
+	end
+	func TheItemInCS(pxItem, pxList, pxCaseSensitive)
+		return TheItemInCSQ( pxItem, pxList, pxCaseSensitive )
+	end
+func TheItemInQ(pxItem, pxList)
+	return TheItemInCSQ(pxItem, pxList, :casesensitive)
+end
+	func ItemInQ(pxItem, pxList)
+		return TheItemInQ(pxItem, pxList)
+	end
+	func ItemIn(pxItem, pxList)
+		return TheItemInQ(pxItem, pxList)
+	end
+	func TheItemIn(pxItem, pxList)
+		return TheItemInQ(pxItem, pxList)
+	end
 #--
 
-func AnItemCS(paList, pCaseSensitive)
-	if isList(paList) and Q(paList).IsInOrInListNamedParam()
-		paList = paList[2]
-	ok
+func AnItemCS(pxList, pxCaseSensitive)
+	if IsList(pxList) and StzIsTrue(Q(pxList).IsInOrInListNamedParam())
+		pxList = pxList[2]
+	end
 
-	_nLen_ = len(paList)
-	_n_ = ANumberBetween(1, _nLen_)
-	_oResult_ = new stzItemCS(paList[_n_], paList, pCaseSensitive)
-	return _oResult_
-
-func AnItem(paList)
-	return AnItemCS(paList, 1)
-
+	nLen = Len(pxList)
+	xN = ANumberBetween(1, nLen)
+	oResult = new stzItemCS(pxList[xN], pxList, pxCaseSensitive)
+	return oResult
+end
+func AnItem(pxList)
+	return AnItemCS(pxList, 1)
+end
 #--
 
-func SomeItems(paList)
-	if isList(paList) and Q(paList).IsInOrInListNamedParam()
-		paList = paList[2]
-	ok
+func SomeItems(pxList)
+	if IsList(pxList) and StzIsTrue(Q(pxList).IsInOrInListNamedParam())
+		pxList = pxList[2]
+	end
 
-	_nLen_ = len(paList)
-	_anRandom_ = 3NumbersBetween(1, _nLen_)
+	nLen = Len(pxList)
+	viRandom = 3NumbersBetween(1, nLen)
 
-	_aItems_ = Q(aList).ItemsAtPositions(_anRandom_)
-	_oResult_ = new stzList(_aItems_)
-	return _oResult_
-
+	xItems = Q(xList).ItemsAtPositions(viRandom)
+	oResult = new stzList(xItems)
+	return oResult
+end
   #-----------#
  #  CLASSES  #
 #-----------#
 
 class stzItems from stzList
-
+end
 # Meant to follow an item inside a text; today only its accessors work, because its list methods need a list.
 #
 # It is the text twin of stzItemCS: both the item and the text it belongs to must be texts (new
@@ -124,9 +124,9 @@ class stzItems from stzList
 #              #--> 1
 #   see        stzItemCS, stzString
 class stzItem from stzItemCS
-	@Item
-	@aList
-	@pCaseSensitive
+	@xItem
+	@xList
+	@xCaseSensitive
 
 	# Builds an item-in-a-text object from two texts, the item and the text it belongs to; it works for Item, List and CaseSensitive only.
 	#
@@ -139,19 +139,20 @@ class stzItem from stzItemCS
 	#              "paList must be a list"; the named form [ :In = text ] is rejected as not being a
 	#              text; the case flag is fixed at 1
 	#   see        Item, Positions
-	def init( pItem, paList )
-		if isList(paList) and Q(paList).IsInOrInStringNamedParam()
-			paList = paList[2]
-		ok
+	def init( pxItem, pxList )
+		if IsList(pxList) and StzIsTrue(Q(pxList).IsInOrInStringNamedParam())
+			pxList = pxList[2]
+		end
 
-		if NOT @BothAreStrings(pItem, paList)
+		if not StzIsTrue(@BothAreStrings(pxItem, pxList))
 			StzRaise("Incorrect param type! pItem and paList must both be strings.")
-		ok
+		end
 
-		@Item = pItem
-		@aList = paList
-		@pCaseSensitive = 1
-
+		@xItem = pxItem
+		@xList = pxList
+		@xCaseSensitive = 1
+end
+	end
 # Follows one item inside a list: where it occurs, how often, its neighbours, and the list with it changed.
 #
 # Build one with TheItemInQ(item, list), ItemInCSQ(item, list, flag), StzItemCSQ(item, list, flag)
@@ -188,9 +189,9 @@ class stzItem from stzItemCS
 #              #--> 3
 #   see        stzList, stzItem, stzListSorter
 class stzItemCS from stzObject
-	@Item
-	@aList
-	@pCaseSensitive
+	@xItem
+	@xList
+	@xCaseSensitive
 
 	# Builds an item-in-a-list object from an item, the list it belongs to and a case flag.
 	#
@@ -207,92 +208,92 @@ class stzItemCS from stzObject
 	#                    list stays [ [ "in", list ] ] and nothing is found in it; a paList that is
 	#                    not a list raises an error; the call needs all three arguments
 	#   see              Item, Positions
-	def init( pItem, paList, pCaseSensitive )
-		if isList(paList) and Q(paList).IsInOrInListNamedParam()
-			paList = paList[2]
-		ok
+	def init( pxItem, pxList, pxCaseSensitive )
+		if IsList(pxList) and StzIsTrue(Q(pxList).IsInOrInListNamedParam())
+			pxList = pxList[2]
+		end
 
-		if NOT isList(paList)
+		if not IsList(pxList)
 			StzRaise("Incorrect param type! paList must be a list.")
-		ok
+		end
 
-		@Item = pItem
-		@aList = paList
-		@pCaseSensitive = pCaseSensitive
-
+		@xItem = pxItem
+		@xList = pxList
+		@xCaseSensitive = pxCaseSensitive
+	end
 	# Returns the item being followed.
 	#
 	#   returns    the item as given, of any type
 	#   note       Content and Value are the same call; ItemQ returns it as a Softanza object
 	#   see        List, Positions
 	#@ aka  --
-	def Item()
-		return @Item
-
-		def ItemQ()
-			return Q(This.Item())
-
-		def Content()
-			return This.Item()
-
+	def Item
+		return @xItem
+	end
+		def ItemQ
+			return Q(this.Item())
+		end
+		def Content
+			return this.Item()
+		end
 		# Returns the item being followed.
 		#
 		#   returns    the item as given, of any type
 		#   note       the same call as Item
 		#   see        Item, List
-		def Value()
+		def Value
 			return Content()
-
+		end
 	# Returns the list the item is looked for in.
 	#
 	#   returns    a list
 	#   note       ListQ returns it as a stzList
 	#   see        Item, CaseSensitive
-	def List()
-		return @aList
-
-		def ListQ()
-			return new stzList(This.List())
-
+	def List
+		return @xList
+	end
+		def ListQ
+			return new stzList(this.List())
+		end
 	# Returns the case flag given when the object was built.
 	#
 	#   returns    1 or 0 as given
 	#   note       the plain methods read it (1 compares with case, 0 ignores it); the CS forms take
 	#              their own flag instead
 	#   see        init, PositionsCS
-	def CaseSensitive()
-		return @pCaseSensitive
-
+	def CaseSensitive
+		return @xCaseSensitive
+	end
 	# Returns the stored case flag as 1 or 0, the way the plain methods read it.
 	#
 	#   returns    1 for with case, 0 for ignoring case
 	#   note       a number other than 0 and any text other than caseinsensitive, ci or false mean
 	#              with case, so TheItemInQ, which stores the text casesensitive, gives 1
 	#   see        CaseSensitive
-	def _CaseFlag()
-		_vFlag_ = @pCaseSensitive
-		if isList(_vFlag_)
-			if ring_len(_vFlag_) = 2
-				_vFlag_ = _vFlag_[2]
-			ok
-		ok
+	def _CaseFlag
+		xFlag = @xCaseSensitive
+		if IsList(xFlag)
+			if ring_len(xFlag) = 2
+				xFlag = xFlag[2]
+			end
+		end
 
-		if isNumber(_vFlag_)
-			if _vFlag_ = 0
+		if IsNumber(xFlag)
+			if xFlag = 0
 				return 0
-			ok
+			end
 			return 1
-		ok
+		end
 
-		if isString(_vFlag_)
-			_cFlag_ = StzLower(_vFlag_)
-			if _cFlag_ = "caseinsensitive" or _cFlag_ = "ci" or _cFlag_ = "false"
+		if IsString(xFlag)
+			tFlag = StzLower(xFlag)
+			if tFlag = "caseinsensitive" or tFlag = "ci" or tFlag = "false"
 				return 0
-			ok
-		ok
+			end
+		end
 
 		return 1
-
+	end
 	# Returns how many items the followed item contains when it is itself a list.
 	#
 	#   returns    a number
@@ -301,63 +302,63 @@ class stzItemCS from stzObject
 	#              objects have no method of that name; only a list item works: [ 1, 2 ] answers 2
 	#   see        NumberOfOccurrence, List
 	#@ aka  --
-	def NumberOfItems()
-		return This.ItemQ().NumberOfItems()
-
+	def NumberOfItems
+		return this.ItemQ().NumberOfItems()
+	end
 		#< @FunctionAlternativeForms
 
-		def Size()
-			return This.NumberOfItems()
-
-		def HowManyItems()
-			return This.NumberOfItems()
-
-		def HowManyItem()
-			return This.NumberOfItems()
-
-		def CountItems()
-			return This.NumberOfItems()
-
+		def Size
+			return this.NumberOfItems()
+		end
+		def HowManyItems
+			return this.NumberOfItems()
+		end
+		def HowManyItem
+			return this.NumberOfItems()
+		end
+		def CountItems
+			return this.NumberOfItems()
+		end
 		#>
 
 	#--
 
-	def NumberOfOccurrenceCS(pCaseSensitive)
+	def NumberOfOccurrenceCS(pxCaseSensitive)
 		# Missing `return nResult` -- every caller (including the
 		# nested NumberOfOccurrence / NumberOfOccurrences /
 		# HowManyOccurrence aliases) received NULL silently.
-		_nResult_ = This.ListQ().NumberOfOccurrenceCS(This.Item(), pCaseSensitive)
-		return _nResult_
-
-		def NumberOfOccurrencesCS(pCaseSensitive)
-			return This.NumberOfOccurrenceCS(pCaseSensitive)
-
-		def HowManyOccurrenceCS(pCaseSensitive)
-			return This.NumberOfOccurrenceCS(pCaseSensitive)
-
+		nResult = this.ListQ().NumberOfOccurrenceCS(this.Item(), pxCaseSensitive)
+		return nResult
+	end
+		def NumberOfOccurrencesCS(pxCaseSensitive)
+			return this.NumberOfOccurrenceCS(pxCaseSensitive)
+		end
+		def HowManyOccurrenceCS(pxCaseSensitive)
+			return this.NumberOfOccurrenceCS(pxCaseSensitive)
+		end
 	# Returns how many times the item occurs in the list, with the case rule given to init.
 	#
 	#   returns    a number; 0 when the item is absent
 	#   note       in a, b, A, c, a the item a gives 2; NumberOfOccurrenceCS(0) gives 3;
 	#              NumberOfOccurrences and HowManyOccurrence are the same call
 	#   see        Positions, NumberOfOccurrenceCS
-	def NumberOfOccurrence()
-		return This.NumberOfOccurrenceCS(This._CaseFlag())
-
-		def NumberOfOccurrences()
-			return This.NumberOfOccurrence()
-
-		def HowManyOccurrence()
-			return This.NumberOfOccurrence()
-
+	def NumberOfOccurrence
+		return this.NumberOfOccurrenceCS(this._CaseFlag())
+	end
+		def NumberOfOccurrences
+			return this.NumberOfOccurrence()
+		end
+		def HowManyOccurrence
+			return this.NumberOfOccurrence()
+		end
 	#--
 
-	def PositionsCS(pCaseSensitive)
+	def PositionsCS(pxCaseSensitive)
 		# FindAllCS requires 2 args (item + case-sensitive flag).
 		# The original call passed only the item -> R19.
-		_anResult_ = This.ListQ().FindAllCS(This.Item(), pCaseSensitive)
-		return _anResult_
-
+		viResult = this.ListQ().FindAllCS(this.Item(), pxCaseSensitive)
+		return viResult
+	end
 	# Returns the positions of the item in the list, with the case rule given to init.
 	#
 	#   returns    a list of numbers, positions counted from 1; empty when absent
@@ -365,21 +366,21 @@ class stzItemCS from stzObject
 	#              built with the flag 0, Positions gives [ 1, 3, 5 ] too; Occurrences is the same
 	#              call
 	#   see        NthPosition, FirstPosition, Sections
-	def Positions()
-		return This.PositionsCS(This._CaseFlag())
-
-		def Occurrences()
-			return This.Positions()
-
+	def Positions
+		return this.PositionsCS(this._CaseFlag())
+	end
+		def Occurrences
+			return this.Positions()
+		end
 	#--
 
-	def SectionsCS(pCaseSensitive)
-		_anPos_ = This.PositionsCS(pCaseSensitive)
-		return This._RunsOf(_anPos_)
-
-		def PositionsAsSectionsCS(pCaseSensitive)
-			return This.SectionsCS(pCaseSensitive)
-
+	def SectionsCS(pxCaseSensitive)
+		viPos = this.PositionsCS(pxCaseSensitive)
+		return this._RunsOf(viPos)
+	end
+		def PositionsAsSectionsCS(pxCaseSensitive)
+			return this.SectionsCS(pxCaseSensitive)
+		end
 	# Returns the runs of consecutive positions of the item as [ start, end ] pairs.
 	#
 	#   returns    a list of [ number, number ] pairs; an item alone gives [ n, n ]; [ ] when absent
@@ -387,61 +388,61 @@ class stzItemCS from stzObject
 	#              [ 2, 3, 4, 6 ]; it is the opposite of stzList.AntiFindAsSections; the case rule
 	#              is the one given to init, and PositionsAsSections is the same call
 	#   see        Positions
-	def Sections()
-		return This.SectionsCS(This._CaseFlag())
-
-		def PositionsAsSections()
-			return This.Sections()
-
+	def Sections
+		return this.SectionsCS(this._CaseFlag())
+	end
+		def PositionsAsSections
+			return this.Sections()
+		end
 	# Groups ascending positions into runs of consecutive ones, as [ start, end ] pairs.
 	#
 	#   anPos      the positions, ascending
 	#   returns    a list of pairs
 	#   see        Sections
-	def _RunsOf(anPos)
-		_aRuns_ = []
-		_nLenPos_ = ring_len(anPos)
-		if _nLenPos_ = 0
-			return _aRuns_
-		ok
+	def _RunsOf(viPos)
+		xRuns = []
+		nLenPos = ring_len(viPos)
+		if nLenPos = 0
+			return xRuns
+		end
 
-		_nStart_ = anPos[1]
-		_nPrev_ = anPos[1]
-		for _i_ = 2 to _nLenPos_
-			if anPos[_i_] != (_nPrev_ + 1)
-				_aRuns_ + [ _nStart_, _nPrev_ ]
-				_nStart_ = anPos[_i_]
-			ok
-			_nPrev_ = anPos[_i_]
-		next
+		nStart = viPos[1]
+		nPrev = viPos[1]
+		for i = 2 to nLenPos
+			if viPos[i] != (nPrev + 1)
+				xRuns + [ nStart, nPrev ]
+				nStart = viPos[i]
+			end
+			nPrev = viPos[i]
+		end
 
-		_aRuns_ + [ _nStart_, _nPrev_ ]
-		return _aRuns_
-
+		xRuns + [ nStart, nPrev ]
+		return xRuns
+	end
 	#--
 
-	def OccurrencesCSXT(anOccurrences, pCaseSensitive)
-		if NOT (isList(anOccurrences) and @IsListOfNumbers(anOccurrences))
+	def OccurrencesCSXT(viOccurrences, pxCaseSensitive)
+		if not (IsList(viOccurrences) and StzIsTrue(@IsListOfNumbers(viOccurrences)))
 			StzRaise("Incorrect param type! anOccurrences must be a list of numbers.")
-		ok
+		end
 
-		_anResult_ = []
-		_nLen_ = ring_len(anOccurrences)
+		viResult = []
+		nLen = ring_len(viOccurrences)
 
-		_oList_ = This.ListQ()
+		oList = this.ListQ()
 
-		for i = 1 to _nLen_
-			_nPos_ = _oList_.FindNthOccurrenceCS(anOccurrences[i], This.Item(), pCaseSensitive)
-			if _nPos_ > 0
-				_anResult_ + _nPos_
-			ok
-		next
+		for i = 1 to nLen
+			nPos = oList.FindNthOccurrenceCS(viOccurrences[i], this.Item(), pxCaseSensitive)
+			if nPos > 0
+				viResult + nPos
+			end
+		end
 
-		return _anResult_
-
-		def OccurrencesCSQ(anOccurrences, pCaseSensitive)
-			return new stzOccurrencesCS(anOccurrences, This.Item(), This.List(), pCaseSensitive)
-
+		return viResult
+	end
+		def OccurrencesCSQ(viOccurrences, pxCaseSensitive)
+			return new stzOccurrencesCS(viOccurrences, this.Item(), this.List(), pxCaseSensitive)
+		end
 	# Returns the positions of the nth occurrences asked for, one position per occurrence, in the order asked.
 	#
 	#   anOccurrences   which occurrences, counted from 1, as a list of numbers
@@ -453,18 +454,18 @@ class stzItemCS from stzObject
 	#                   build (stzOccurrencesCS) does not exist; a list that is not made of numbers
 	#                   raises an error
 	#   see             Positions, NthPosition
-	def OccurrencesXT(anOccurrences)
-		return This.OccurrencesCSXT(anOccurrences, This._CaseFlag())
-
-		def OccurrencesXTQ(anOccurrences)
-			return This.OccurrencesCSXTQ(anOccurrences, This._CaseFlag())
-
+	def OccurrencesXT(viOccurrences)
+		return this.OccurrencesCSXT(viOccurrences, this._CaseFlag())
+	end
+		def OccurrencesXTQ(viOccurrences)
+			return this.OccurrencesCSXTQ(viOccurrences, this._CaseFlag())
+		end
 	#--
 
-	def NthPositionCS(_n_, pCaseSensitive)
-		_nResult_ = This.ListQ().FindNthCS(_n_, This.Item(), pCaseSensitive)
-		return _nResult_
-
+	def NthPositionCS(xN, pxCaseSensitive)
+		nResult = this.ListQ().FindNthCS(xN, this.Item(), pxCaseSensitive)
+		return nResult
+	end
 	# Returns the position of the nth occurrence of the item, counting occurrences from 1.
 	#
 	#   _n_        which occurrence, from 1
@@ -472,54 +473,54 @@ class stzItemCS from stzObject
 	#   note       in a, b, A, c, a the item a gives 1 for n = 1, 5 for n = 2 and 0 for n = 3; the
 	#              CS form takes the case flag, and the plain form reads the one given to init
 	#   see        FirstPosition, LastPosition, Positions
-	def NthPosition(_n_)
-		return This.NthPositionCS(_n_, This._CaseFlag())
-
-	def FirstPositionCS(pCaseSensitive)
-		_nResult_ = This.ListQ().FindFirstCS(This.Item(), pCaseSensitive)
-		return _nResult_
-
+	def NthPosition(xN)
+		return this.NthPositionCS(xN, this._CaseFlag())
+	end
+	def FirstPositionCS(pxCaseSensitive)
+		nResult = this.ListQ().FindFirstCS(this.Item(), pxCaseSensitive)
+		return nResult
+	end
 	# Returns the position of the first occurrence of the item in the list.
 	#
 	#   returns    a number; 0 when the item is absent
 	#   note       the FirstPositionCS form takes the case flag, and the plain form reads the one
 	#              given to init
 	#   see        LastPosition, NthPosition
-	def FirstPosition()
-		return This.FirstPositionCS(This._CaseFlag())
-
-	def LastPositionCS(pCaseSensitive)
-		_nResult_ = This.ListQ().FindLastCS(This.Item(), pCaseSensitive)
-		return _nResult_
-
+	def FirstPosition
+		return this.FirstPositionCS(this._CaseFlag())
+	end
+	def LastPositionCS(pxCaseSensitive)
+		nResult = this.ListQ().FindLastCS(this.Item(), pxCaseSensitive)
+		return nResult
+	end
 	# Returns the position of the last occurrence of the item in the list.
 	#
 	#   returns    a number; 0 when the item is absent
 	#   note       the LastPositionCS form takes the case flag, and the plain form reads the one
 	#              given to init
 	#   see        FirstPosition, NthPosition
-	def LastPosition()
-		return This.LastPositionCS(This._CaseFlag())
-
+	def LastPosition
+		return this.LastPositionCS(this._CaseFlag())
+	end
 	#--
 
-	def IsBoundedByCS(paBounds, pCaseSensitive)
-		This._CheckPair(paBounds)
+	def IsBoundedByCS(pxBounds, pxCaseSensitive)
+		this._CheckPair(pxBounds)
 
-		_anPos_ = This.PositionsCS(pCaseSensitive)
-		_anLeft_ = This.ListQ().FindAllCS(paBounds[1], pCaseSensitive)
-		_anRight_ = This.ListQ().FindAllCS(paBounds[2], pCaseSensitive)
+		viPos = this.PositionsCS(pxCaseSensitive)
+		viLeft = this.ListQ().FindAllCS(pxBounds[1], pxCaseSensitive)
+		viRight = this.ListQ().FindAllCS(pxBounds[2], pxCaseSensitive)
 
-		_nLenPos_ = ring_len(_anPos_)
-		for _i_ = 1 to _nLenPos_
-			if ring_find(_anLeft_, (_anPos_[_i_] - 1)) > 0 and
-			   ring_find(_anRight_, (_anPos_[_i_] + 1)) > 0
+		nLenPos = ring_len(viPos)
+		for i = 1 to nLenPos
+			if ring_find(viLeft, (viPos[i] - 1)) > 0 and
+			   ring_find(viRight, (viPos[i] + 1)) > 0
 				return 1
-			ok
-		next
+			end
+		end
 
 		return 0
-
+	end
 	# Tells whether an occurrence of the item sits right between the two items of a pair.
 	#
 	#   paBounds   the pair, [ item before, item after ], each right next to the occurrence
@@ -530,32 +531,32 @@ class stzItemCS from stzObject
 	#              IsBoundedByCS takes its own flag
 	#   warning    a paBounds that is not a list of two items raises an error
 	#   see        IsBetween, BoundedBy, Positions
-	def IsBoundedBy(paBounds)
-		return This.IsBoundedByCS(paBounds, This._CaseFlag())
-
+	def IsBoundedBy(pxBounds)
+		return this.IsBoundedByCS(pxBounds, this._CaseFlag())
+	end
 	#--
 
-	def IsBetweenCS(pBound1, pBound2, pCaseSensitive)
-		_anPos_ = This.PositionsCS(pCaseSensitive)
-		_anFirst_ = This.ListQ().FindAllCS(pBound1, pCaseSensitive)
-		_anLast_ = This.ListQ().FindAllCS(pBound2, pCaseSensitive)
+	def IsBetweenCS(pxBound1, pxBound2, pxCaseSensitive)
+		viPos = this.PositionsCS(pxCaseSensitive)
+		viFirst = this.ListQ().FindAllCS(pxBound1, pxCaseSensitive)
+		viLast = this.ListQ().FindAllCS(pxBound2, pxCaseSensitive)
 
-		if ring_len(_anPos_) = 0 or ring_len(_anFirst_) = 0 or ring_len(_anLast_) = 0
+		if ring_len(viPos) = 0 or ring_len(viFirst) = 0 or ring_len(viLast) = 0
 			return 0
-		ok
+		end
 
-		_nAfter_ = _anFirst_[1]
-		_nBefore_ = _anLast_[ ring_len(_anLast_) ]
+		nAfter = viFirst[1]
+		nBefore = viLast[ ring_len(viLast) ]
 
-		_nLenPos_ = ring_len(_anPos_)
-		for _i_ = 1 to _nLenPos_
-			if _anPos_[_i_] > _nAfter_ and _anPos_[_i_] < _nBefore_
+		nLenPos = ring_len(viPos)
+		for i = 1 to nLenPos
+			if viPos[i] > nAfter and viPos[i] < nBefore
 				return 1
-			ok
-		next
+			end
+		end
 
 		return 0
-
+	end
 	# Tells whether an occurrence of the item lies after one given item and before another.
 	#
 	#   pBound1    the item that must come earlier in the list
@@ -565,31 +566,31 @@ class stzItemCS from stzObject
 	#              where IsBoundedBy needs them right next to it; the case rule is the one given to
 	#              init, and IsBetweenCS takes its own flag
 	#   see        IsBoundedBy
-	def IsBetween(pBound1, pBound2)
-		return This.IsBetweenCS(pBound1, pBound2, This._CaseFlag())
-
+	def IsBetween(pxBound1, pxBound2)
+		return this.IsBetweenCS(pxBound1, pxBound2, this._CaseFlag())
+	end
 	# Raises an error unless the argument is a list of two items.
 	#
 	#   paBounds   the pair to check
 	#   returns    nothing
 	#   see        IsBoundedBy
-	def _CheckPair(paBounds)
-		if NOT isList(paBounds)
+	def _CheckPair(pxBounds)
+		if not IsList(pxBounds)
 			StzRaise("Incorrect param type! paBounds must be a list of two items.")
-		ok
-		if ring_len(paBounds) != 2
+		end
+		if ring_len(pxBounds) != 2
 			StzRaise("Incorrect param type! paBounds must be a list of two items.")
-		ok
-
+		end
+	end
 	#--
 
-	def BoundedByCS(paBounds, pCaseSensitive)
-		This._CheckPair(paBounds)
+	def BoundedByCS(pxBounds, pxCaseSensitive)
+		this._CheckPair(pxBounds)
 
-		_anPos_ = This.PositionsCS(pCaseSensitive)
-		_aResult_ = This._Around(_anPos_, [ paBounds[1] ], [ paBounds[2] ])
-		return _aResult_
-
+		viPos = this.PositionsCS(pxCaseSensitive)
+		xResult = this._Around(viPos, [ pxBounds[1] ], [ pxBounds[2] ])
+		return xResult
+	end
 	# Returns a copy of the list with a pair of bounding items put around each occurrence of the item.
 	#
 	#   paBounds   the pair, [ item before, item after ]
@@ -599,9 +600,9 @@ class stzItemCS from stzObject
 	#              of stzString.BoundedBy, which finds what stands between bounds
 	#   warning    a paBounds that is not a list of two items raises an error
 	#   see        IsBoundedBy
-	def BoundedBy(paBounds)
-		return This.BoundedByCS(paBounds, This._CaseFlag())
-
+	def BoundedBy(pxBounds)
+		return this.BoundedByCS(pxBounds, this._CaseFlag())
+	end
 	# Builds a copy of the list with items put before and after each of the given positions.
 	#
 	#   anPos      the positions to surround, ascending and without repeats
@@ -609,53 +610,53 @@ class stzItemCS from stzObject
 	#   aAfter     the items to put right after each position, in order
 	#   returns    a list; the object's own list is not touched
 	#   see        BoundedBy, InsertedBeforeItems
-	def _Around(anPos, aBefore, aAfter)
-		_aResult_ = []
-		_nLenList_ = ring_len(@aList)
-		_nLenPos_ = ring_len(anPos)
-		_nLenBefore_ = ring_len(aBefore)
-		_nLenAfter_ = ring_len(aAfter)
-		_nNext_ = 1
+	def _Around(viPos, xBefore, xAfter)
+		xResult = []
+		nLenList = ring_len(@xList)
+		nLenPos = ring_len(viPos)
+		nLenBefore = ring_len(xBefore)
+		nLenAfter = ring_len(xAfter)
+		nNext = 1
 
-		for _i_ = 1 to _nLenList_
-			_bHit_ = 0
-			if _nNext_ <= _nLenPos_
-				if anPos[_nNext_] = _i_
-					_bHit_ = 1
-					_nNext_++
-				ok
-			ok
+		for i = 1 to nLenList
+			bHit = false
+			if nNext <= nLenPos
+				if viPos[nNext] = i
+					bHit = true
+					nNext++
+				end
+			end
 
-			if _bHit_ = 1
-				for _j_ = 1 to _nLenBefore_
-					_aResult_ + aBefore[_j_]
-				next
-			ok
+			if bHit = true
+				for j = 1 to nLenBefore
+					xResult + xBefore[j]
+				end
+			end
 
-			_aResult_ + @aList[_i_]
+			xResult + @xList[i]
 
-			if _bHit_ = 1
-				for _j_ = 1 to _nLenAfter_
-					_aResult_ + aAfter[_j_]
-				next
-			ok
-		next
+			if bHit = true
+				for j = 1 to nLenAfter
+					xResult + xAfter[j]
+				end
+			end
+		end
 
-		return _aResult_
-
+		return xResult
+	end
 	#--
 
-	def ReplacedWithCS(pOtherItem, pCaseSensitive)
-		_oList_ = This.ListQ()
-		_oList_.ReplaceCS(This.Item(), pOtherItem, pCaseSensitive)
-		return _oList_.Content()
-
-		def ReplacedCS(pcOtherItem, pCaseSensitive)
-			return This.ReplacedWithCS(pcOtherItem, pCaseSensitive)
-
-		def ReplacedByCS(pcOtherItem, pCaseSensitive)
-			return This.ReplacedWithCS(pcOtherItem, pCaseSensitive)
-
+	def ReplacedWithCS(pxOtherItem, pxCaseSensitive)
+		oList = this.ListQ()
+		oList.ReplaceCS(this.Item(), pxOtherItem, pxCaseSensitive)
+		return oList.Content()
+	end
+		def ReplacedCS(pxOtherItem, pxCaseSensitive)
+			return this.ReplacedWithCS(pxOtherItem, pxCaseSensitive)
+		end
+		def ReplacedByCS(pxOtherItem, pxCaseSensitive)
+			return this.ReplacedWithCS(pxOtherItem, pxCaseSensitive)
+		end
 	# Returns a copy of the list with every occurrence of the item replaced by another item.
 	#
 	#   pcOtherItem   the item that takes its place, of any type
@@ -664,31 +665,31 @@ class stzItemCS from stzObject
 	#                 the one given to init, and ReplacedWithCS takes its own flag; Replaced and
 	#                 ReplacedBy are the same call; an absent item gives a copy of the list
 	#   see           Positions, Removed
-	def ReplacedWith(pcOtherItem)
-		return This.ReplacedWithCS(pcOtherItem, This._CaseFlag())
-
-		def Replaced(pcOtherItem)
-			return This.ReplacedWith(pcOtherItem)
-
-		def ReplacedBy(pcOtherItem)
-			return This.ReplacedWith(pcOtherItem)
-
+	def ReplacedWith(pxOtherItem)
+		return this.ReplacedWithCS(pxOtherItem, this._CaseFlag())
+	end
+		def Replaced(pxOtherItem)
+			return this.ReplacedWith(pxOtherItem)
+		end
+		def ReplacedBy(pxOtherItem)
+			return this.ReplacedWith(pxOtherItem)
+		end
 	#--
 
-	def RemovedCS(pCaseSensitive)
-		_oList_ = This.ListQ()
-		_oList_.RemoveAllCS(This.Item(), pCaseSensitive)
-		return _oList_.Content()
-
+	def RemovedCS(pxCaseSensitive)
+		oList = this.ListQ()
+		oList.RemoveAllCS(this.Item(), pxCaseSensitive)
+		return oList.Content()
+	end
 	# Returns a copy of the list without any occurrence of the item.
 	#
 	#   returns    a list; the object and its list are unchanged
 	#   note       in a, b, A, c, a the item a gives b, A, c; the case rule is the one given to
 	#              init, and RemovedCS takes its own flag; an absent item gives a copy of the list
 	#   see        Positions, ReplacedWith
-	def Removed()
-		return This.RemovedCS(This._CaseFlag())
-
+	def Removed
+		return this.RemovedCS(this._CaseFlag())
+	end
 	# TRUE if the item is a lower-case text and the list contains it.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
@@ -697,40 +698,41 @@ class stzItemCS from stzObject
 	#   warning    a number or a list as the item raises error R14, because only a text can be asked
 	#   see        IsUppercased, Positions
 	#@ aka  --
-	def IsLowercased()
-		if This.ItemQ().IsLowercased() and
-		   This.ListQ().Contains(This.Item())
+	def IsLowercased
+		if StzIsTrue(this.ItemQ().IsLowercased()) and
+		   StzIsTrue(this.ListQ().Contains(this.Item()))
 
 			return 1
 		else
 			return 0
-		ok
-
-		def IsInLowercase()
-			return This.IsLowercased()
-
+		end
+	end
+		def IsInLowercase
+			return this.IsLowercased()
+		end
 	# TRUE if the item is an upper-case text and the list contains it.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       IsInUppercase is the same call; an item absent from the list gives FALSE
 	#   warning    a number or a list as the item raises error R14, because only a text can be asked
 	#   see        IsLowercased, Positions
-	def IsUppercased()
-		if This.ItemQ().IsUppercased() and
-		   This.ListQ().Contains(This.Item())
+	def IsUppercased
+		if StzIsTrue(this.ItemQ().IsUppercased()) and
+		   StzIsTrue(this.ListQ().Contains(this.Item()))
 
 			return 1
 		else
 			return 0
-		ok
-
-		def IsInUppercase()
-			return This.IsUppercased()
+		end
+	end
+		def IsInUppercase
+			return this.IsUppercased()
+		end
 	#--
 
-	def UppercasedCS(pCaseSensitive)
-		return This._CaseChanged(pCaseSensitive, 1)
-
+	def UppercasedCS(pxCaseSensitive)
+		return this._CaseChanged(pxCaseSensitive, true)
+	end
 	# Returns a copy of the list with each occurrence of the item written in upper case.
 	#
 	#   returns    a list; the object and its list are unchanged
@@ -739,14 +741,14 @@ class stzItemCS from stzObject
 	#              as Hebrew, give a copy of the list; the case rule is the one given to init, and
 	#              UppercasedCS takes its own flag
 	#   see        Lowercased, IsUppercased
-	def Uppercased()
-		return This.UppercasedCS(This._CaseFlag())
-
+	def Uppercased
+		return this.UppercasedCS(this._CaseFlag())
+	end
 	#--
 
-	def LowercasedCS(pCaseSensitive)
-		return This._CaseChanged(pCaseSensitive, 0)
-
+	def LowercasedCS(pxCaseSensitive)
+		return this._CaseChanged(pxCaseSensitive, false)
+	end
 	# Returns a copy of the list with each occurrence of the item written in lower case.
 	#
 	#   returns    a list; the object and its list are unchanged
@@ -754,36 +756,36 @@ class stzItemCS from stzObject
 	#              not the other items; an item that is not a text gives a copy of the list; the
 	#              case rule is the one given to init, and LowercasedCS takes its own flag
 	#   see        Uppercased, IsLowercased
-	def Lowercased()
-		return This.LowercasedCS(This._CaseFlag())
-
+	def Lowercased
+		return this.LowercasedCS(this._CaseFlag())
+	end
 	# Builds a copy of the list with each occurrence of a text item changed to upper or lower case.
 	#
 	#   pCaseSensitive   1 to find the occurrences with case, 0 to ignore it
 	#   bUpper           1 for upper case, 0 for lower case
 	#   returns          a list; the object's own list is not touched
 	#   see              Uppercased, Lowercased
-	def _CaseChanged(pCaseSensitive, bUpper)
-		_aResult_ = @aList
-		if NOT isString(@Item)
-			return _aResult_
-		ok
+	def _CaseChanged(pxCaseSensitive, bUpper)
+		xResult = @xList
+		if not IsString(@xItem)
+			return xResult
+		end
 
-		_anPos_ = This.PositionsCS(pCaseSensitive)
-		_nLenPos_ = ring_len(_anPos_)
-		for _i_ = 1 to _nLenPos_
-			_p_ = _anPos_[_i_]
-			if isString(_aResult_[_p_])
-				if bUpper = 1
-					_aResult_[_p_] = StzUpper(_aResult_[_p_])
+		viPos = this.PositionsCS(pxCaseSensitive)
+		nLenPos = ring_len(viPos)
+		for i = 1 to nLenPos
+			xP = viPos[i]
+			if IsString(xResult[xP])
+				if bUpper = true
+					xResult[xP] = StzUpper(xResult[xP])
 				else
-					_aResult_[_p_] = StzLower(_aResult_[_p_])
-				ok
-			ok
-		next
+					xResult[xP] = StzLower(xResult[xP])
+				end
+			end
+		end
 
-		return _aResult_
-
+		return xResult
+	end
 	#--
 
 	# Returns a copy of the list with a new item put right before each occurrence of the item.
@@ -796,17 +798,17 @@ class stzItemCS from stzObject
 	#                    same call; InsertedBefore reads the case flag given to init instead
 	#   see              InsertedBefore, InsertedAfterCS
 	#@ aka  --
-	def InsertedBeforeCS(p, pCaseSensitive)
-		_oList_ = This.ListQ()
-		_oList_.InsertBeforeManyPositions(This.PositionsCS(pCaseSensitive), p)
-		return _oList_.Content()
-
-		def InstertedBeforeCS(p, pCaseSensitive)
-			return This.InsertedBeforeCS(p, pCaseSensitive)
-
-		def InsertedAtCS(p, pCaseSensitive)
-			return This.InsertedBeforeCS(p, pCaseSensitive)
-
+	def InsertedBeforeCS(xP, pxCaseSensitive)
+		oList = this.ListQ()
+		oList.InsertBeforeManyPositions(this.PositionsCS(pxCaseSensitive), xP)
+		return oList.Content()
+	end
+		def InstertedBeforeCS(xP, pxCaseSensitive)
+			return this.InsertedBeforeCS(xP, pxCaseSensitive)
+		end
+		def InsertedAtCS(xP, pxCaseSensitive)
+			return this.InsertedBeforeCS(xP, pxCaseSensitive)
+		end
 	# Returns a copy of the list with a new item put right before each occurrence of the item.
 	#
 	#   p          the item to insert, of any type; a list goes in as one item
@@ -815,12 +817,12 @@ class stzItemCS from stzObject
 	#              given to init, and InsertedBeforeCS takes its own flag; InsertedBAt is the same
 	#              call
 	#   see        InsertedAfter, InsertedBeforeItem
-	def InsertedBefore(p)
-		return This.InsertedBeforeCS(p, This._CaseFlag())
-
-		def InsertedBAt(p)
-			return This.InsertedBefore(p)
-
+	def InsertedBefore(xP)
+		return this.InsertedBeforeCS(xP, this._CaseFlag())
+	end
+		def InsertedBAt(xP)
+			return this.InsertedBefore(xP)
+		end
 	# Returns a copy of the list with the followed item put before one given position.
 	#
 	#   _n_        the position to insert before
@@ -830,20 +832,20 @@ class stzItemCS from stzObject
 	#              past the end appends; InsertedAtPosition is the same call
 	#   see        InsertedAfterPosition, InsertedBeforePositions
 	#@ aka  --
-	def InsertedBeforePosition(_n_)
-		_oList_ = This.ListQ()
+	def InsertedBeforePosition(xN)
+		oList = this.ListQ()
 		# stzList.InsertBeforePosition raises R14 for a position two or more past the end,
 		# so only the positions it handles are forwarded.
-		if isNumber(_n_)
-			if _n_ >= 1 and _n_ <= (ring_len(@aList) + 1)
-				_oList_.InsertBeforePosition(_n_, This.Item())
-			ok
-		ok
-		return _oList_.Content()
-
-		def InsertedAtPosition(_n_)
-			return This.InsertedBeforePosition(_n_)
-
+		if IsNumber(xN)
+			if xN >= 1 and xN <= (ring_len(@xList) + 1)
+				oList.InsertBeforePosition(xN, this.Item())
+			end
+		end
+		return oList.Content()
+	end
+		def InsertedAtPosition(xN)
+			return this.InsertedBeforePosition(xN)
+		end
 	# Returns a copy of the list with the followed item put before each of several positions.
 	#
 	#   anPos      the positions to insert before, in any order
@@ -854,36 +856,36 @@ class stzItemCS from stzObject
 	#              InsertedAtManyPositions are the same call
 	#   warning    an anPos that is not a list raises an error
 	#   see        InsertedAfterPositions, InsertedBeforePosition
-	def InsertedBeforePositions(anPos)
-		This._CheckPositions(anPos)
-		_oList_ = This.ListQ()
-		_oList_.InsertBeforeManyPositions(anPos, This.Item())
-		return _oList_.Content()
-
-		def InsertedAtPositions(anPos)
-			return This.InsertedBeforePositions(anPos)
-
-		def InsertedBeforeManyPositions(anPos)
-			return This.InsertedBeforePositions(anPos)
-
-		def InsertedAtManyPositions(anPos)
-			return This.InsertedBeforePositions(anPos)
-
+	def InsertedBeforePositions(viPos)
+		this._CheckPositions(viPos)
+		oList = this.ListQ()
+		oList.InsertBeforeManyPositions(viPos, this.Item())
+		return oList.Content()
+	end
+		def InsertedAtPositions(viPos)
+			return this.InsertedBeforePositions(viPos)
+		end
+		def InsertedBeforeManyPositions(viPos)
+			return this.InsertedBeforePositions(viPos)
+		end
+		def InsertedAtManyPositions(viPos)
+			return this.InsertedBeforePositions(viPos)
+		end
 	# Raises an error unless the argument is a list.
 	#
 	#   anPos      the positions to check
 	#   returns    nothing
 	#   see        InsertedBeforePositions
-	def _CheckPositions(anPos)
-		if NOT isList(anPos)
+	def _CheckPositions(viPos)
+		if not IsList(viPos)
 			StzRaise("Incorrect param type! anPos must be a list of positions.")
-		ok
-
+		end
+	end
 	#--
 
-	def InsertedBeforeItemCS(pItem, pCaseSensitive)
-		return This.InsertedBeforeCS(pItem, pCaseSensitive)
-
+	def InsertedBeforeItemCS(pxItem, pxCaseSensitive)
+		return this.InsertedBeforeCS(pxItem, pxCaseSensitive)
+	end
 	# Returns a copy of the list with another item put right before each occurrence of the item.
 	#
 	#   pItem      the item to insert
@@ -891,20 +893,20 @@ class stzItemCS from stzObject
 	#   note       the same call as InsertedBefore; the case rule is the one given to init, and
 	#              InsertedBeforeItemCS takes its own flag
 	#   see        InsertedAfterItem, InsertedBeforeItems
-	def InsertedBeforeItem(pItem)
-		return This.InsertedBeforeItemCS(pItem, This._CaseFlag())
-
+	def InsertedBeforeItem(pxItem)
+		return this.InsertedBeforeItemCS(pxItem, this._CaseFlag())
+	end
 	#--
 
-	def InsertedBeforeItemsCS(pacItems, pCaseSensitive)
-		This._CheckItems(pacItems)
-		_anPos_ = This.PositionsCS(pCaseSensitive)
-		_aResult_ = This._Around(_anPos_, pacItems, [])
-		return _aResult_
-
-		def InsertedBeforeManyItemsCS(pacItems, pCaseSensitive)
-			return This.InsertedBeforeItemsCS(pacItems, pCaseSensitive)
-
+	def InsertedBeforeItemsCS(pvtItems, pxCaseSensitive)
+		this._CheckItems(pvtItems)
+		viPos = this.PositionsCS(pxCaseSensitive)
+		xResult = this._Around(viPos, pvtItems, [])
+		return xResult
+	end
+		def InsertedBeforeManyItemsCS(pvtItems, pxCaseSensitive)
+			return this.InsertedBeforeItemsCS(pvtItems, pxCaseSensitive)
+		end
 	# Returns a copy of the list with several items put, in order, right before each occurrence of the item.
 	#
 	#   pacItems   the items to insert, as a list
@@ -914,22 +916,22 @@ class stzItemCS from stzObject
 	#              its own flag; InsertedBeforeManyItems is the same call
 	#   warning    a pacItems that is not a list raises an error
 	#   see        InsertedAfterItems, InsertedBeforeItem
-	def InsertedBeforeItems(pacItems)
-		return This.InsertedBeforeItemsCS(pacItems, This._CaseFlag())
-
-		def InsertedBeforeManyItems(pacItems)
-			return This.InsertedBeforeItems(pacItems)
-
+	def InsertedBeforeItems(pvtItems)
+		return this.InsertedBeforeItemsCS(pvtItems, this._CaseFlag())
+	end
+		def InsertedBeforeManyItems(pvtItems)
+			return this.InsertedBeforeItems(pvtItems)
+		end
 	# Raises an error unless the argument is a list of items.
 	#
 	#   pacItems   the items to check
 	#   returns    nothing
 	#   see        InsertedBeforeItems
-	def _CheckItems(pacItems)
-		if NOT isList(pacItems)
+	def _CheckItems(pvtItems)
+		if not IsList(pvtItems)
 			StzRaise("Incorrect param type! pacItems must be a list of items.")
-		ok
-
+		end
+	end
 	# Returns a copy of the list with the followed item put right before each item that meets a condition.
 	#
 	#   pcCondition   the W condition as text in braces, for example { @item = "b" }
@@ -937,14 +939,14 @@ class stzItemCS from stzObject
 	#   note          the item put in is the followed one, not one of the matches; InsertedAtW is the
 	#                 same call
 	#   see           InsertedAfterW, InsertedBefore
-	def InsertedBeforeW(pcCondition)
-		_oList_ = This.ListQ()
-		_oList_.InsertBeforeW(pcCondition, This.Item())
-		return _oList_.Content()
-
-		def InsertedAtW(pcCondition)
-			return This.InsertedBeforeW(pcCondition)
-
+	def InsertedBeforeW(ptCondition)
+		oList = this.ListQ()
+		oList.InsertBeforeW(ptCondition, this.Item())
+		return oList.Content()
+	end
+		def InsertedAtW(ptCondition)
+			return this.InsertedBeforeW(ptCondition)
+		end
 	# Returns a copy of the list with a new item put right after each occurrence of the item.
 	#
 	#   p                the item to insert, of any type; a list goes in as one item
@@ -955,14 +957,14 @@ class stzItemCS from stzObject
 	#                    InsertedAfter reads the case flag given to init instead
 	#   see              InsertedAfter, InsertedBeforeCS
 	#@ aka  --
-	def InsertedAfterCS(p, pCaseSensitive)
-		_oList_ = This.ListQ()
-		_oList_.InsertAfterManyPositions(This.PositionsCS(pCaseSensitive), p)
-		return _oList_.Content()
-
-		def InstertedAfterCS(p, pCaseSensitive)
-			return This.InsertedAfterCS(p, pCaseSensitive)
-
+	def InsertedAfterCS(xP, pxCaseSensitive)
+		oList = this.ListQ()
+		oList.InsertAfterManyPositions(this.PositionsCS(pxCaseSensitive), xP)
+		return oList.Content()
+	end
+		def InstertedAfterCS(xP, pxCaseSensitive)
+			return this.InsertedAfterCS(xP, pxCaseSensitive)
+		end
 	# Returns a copy of the list with a new item put right after each occurrence of the item.
 	#
 	#   p          the item to insert, of any type; a list goes in as one item
@@ -971,9 +973,9 @@ class stzItemCS from stzObject
 	#   note       in a, b, a, c the item a with X gives a, X, b, a, X, c; the case rule is the one
 	#              given to init, and InsertedAfterCS takes its own flag
 	#   see        InsertedBefore, InsertedAfterItem
-	def InsertedAfter(p)
-		return This.InsertedAfterCS(p, This._CaseFlag())
-
+	def InsertedAfter(xP)
+		return this.InsertedAfterCS(xP, this._CaseFlag())
+	end
 	# Returns a copy of the list with the followed item put after one given position.
 	#
 	#   _n_        the position to insert after
@@ -983,16 +985,16 @@ class stzItemCS from stzObject
 	#              the list
 	#   see        InsertedBeforePosition, InsertedAfterPositions
 	#@ aka  --
-	def InsertedAfterPosition(_n_)
-		_oList_ = This.ListQ()
+	def InsertedAfterPosition(xN)
+		oList = this.ListQ()
 		# only the positions stzList.InsertAfterPosition handles are forwarded (see the Before form).
-		if isNumber(_n_)
-			if _n_ >= 1 and _n_ <= ring_len(@aList)
-				_oList_.InsertAfterPosition(_n_, This.Item())
-			ok
-		ok
-		return _oList_.Content()
-
+		if IsNumber(xN)
+			if xN >= 1 and xN <= ring_len(@xList)
+				oList.InsertAfterPosition(xN, this.Item())
+			end
+		end
+		return oList.Content()
+	end
 	# Returns a copy of the list with the followed item put after each of several positions.
 	#
 	#   anPos      the positions to insert after, in any order
@@ -1003,20 +1005,20 @@ class stzItemCS from stzObject
 	#              the same call
 	#   warning    an anPos that is not a list raises an error
 	#   see        InsertedBeforePositions, InsertedAfterPosition
-	def InsertedAfterPositions(anPos)
-		This._CheckPositions(anPos)
-		_oList_ = This.ListQ()
-		_oList_.InsertAfterManyPositions(anPos, This.Item())
-		return _oList_.Content()
-
-		def InsertedAfterManyPositions(anPos)
-			return This.InsertedAfterPositions(anPos)
-
+	def InsertedAfterPositions(viPos)
+		this._CheckPositions(viPos)
+		oList = this.ListQ()
+		oList.InsertAfterManyPositions(viPos, this.Item())
+		return oList.Content()
+	end
+		def InsertedAfterManyPositions(viPos)
+			return this.InsertedAfterPositions(viPos)
+		end
 	#--
 
-	def InsertedAfterItemCS(pItem, pCaseSensitive)
-		return This.InsertedAfterCS(pItem, pCaseSensitive)
-
+	def InsertedAfterItemCS(pxItem, pxCaseSensitive)
+		return this.InsertedAfterCS(pxItem, pxCaseSensitive)
+	end
 	# Returns a copy of the list with another item put right after each occurrence of the item.
 	#
 	#   pItem      the item to insert
@@ -1024,20 +1026,20 @@ class stzItemCS from stzObject
 	#   note       the same call as InsertedAfter; the case rule is the one given to init, and
 	#              InsertedAfterItemCS takes its own flag
 	#   see        InsertedBeforeItem, InsertedAfterItems
-	def InsertedAfterItem(pItem)
-		return This.InsertedAfterItemCS(pItem, This._CaseFlag())
-
+	def InsertedAfterItem(pxItem)
+		return this.InsertedAfterItemCS(pxItem, this._CaseFlag())
+	end
 	#--
 
-	def InsertedAfterItemsCS(pacItems, pCaseSensitive)
-		This._CheckItems(pacItems)
-		_anPos_ = This.PositionsCS(pCaseSensitive)
-		_aResult_ = This._Around(_anPos_, [], pacItems)
-		return _aResult_
-
-		def InsertedAfterManyItemsCS(pacItems, pCaseSensitive)
-			return This.InsertedAfterItemsCS(pacItems, pCaseSensitive)
-
+	def InsertedAfterItemsCS(pvtItems, pxCaseSensitive)
+		this._CheckItems(pvtItems)
+		viPos = this.PositionsCS(pxCaseSensitive)
+		xResult = this._Around(viPos, [], pvtItems)
+		return xResult
+	end
+		def InsertedAfterManyItemsCS(pvtItems, pxCaseSensitive)
+			return this.InsertedAfterItemsCS(pvtItems, pxCaseSensitive)
+		end
 	# Returns a copy of the list with several items put, in order, right after each occurrence of the item.
 	#
 	#   pacItems   the items to insert, as a list
@@ -1047,12 +1049,12 @@ class stzItemCS from stzObject
 	#              its own flag; InsertedAfterManyItems is the same call
 	#   warning    a pacItems that is not a list raises an error
 	#   see        InsertedBeforeItems, InsertedAfterItem
-	def InsertedAfterItems(pacItems)
-		return This.InsertedAfterItemsCS(pacItems, This._CaseFlag())
-
-		def InsertedAfterManyItems(pacItems)
-			return This.InsertedAfterItems(pacItems)
-
+	def InsertedAfterItems(pvtItems)
+		return this.InsertedAfterItemsCS(pvtItems, this._CaseFlag())
+	end
+		def InsertedAfterManyItems(pvtItems)
+			return this.InsertedAfterItems(pvtItems)
+		end
 	# Returns a copy of the list with the followed item put right after each item that meets a condition.
 	#
 	#   pcCondition   the W condition as text in braces, for example { @item = "b" }
@@ -1060,7 +1062,9 @@ class stzItemCS from stzObject
 	#   note          the item put in is the followed one, not one of the matches; it used to insert
 	#                 before the matches
 	#   see           InsertedBeforeW, InsertedAfter
-	def InsertedAfterW(pcCondition)
-		_oList_ = This.ListQ()
-		_oList_.InsertAfterW(pcCondition, This.Item())
-		return _oList_.Content()
+	def InsertedAfterW(ptCondition)
+		oList = this.ListQ()
+		oList.InsertAfterW(ptCondition, this.Item())
+		return oList.Content()
+	end
+end

@@ -148,7 +148,7 @@ func _StzFileSize(ptPath)
 	xN = StzEngineFileSize(ptPath)
 	if xN >= 0 return xN end
 	xH = FOpen(ptPath, "rb")
-	if IsEmpty(xH) or not IsPointer(xH) return -1 end
+	if StzIsTrue(IsEmpty(xH)) or not IsPointer(xH) return -1 end
 	FSeek(xH, 0, 2)
 	xN = FTell(xH)
 	FClose(xH)

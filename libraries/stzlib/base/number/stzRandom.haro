@@ -1265,7 +1265,7 @@ func StzRandomXT(pxN, pxSeed)
 			StzRaise("Incorrect param type! n must be a number.")
 		end
 
-		if IsList(pxSeed) and Q(pxSeed).IsSeedNamedParam()
+		if IsList(pxSeed) and StzIsTrue(Q(pxSeed).IsSeedNamedParam())
 			pxSeed = pxSeed[2]
 		end
 
@@ -1288,7 +1288,7 @@ end
 	end
 func SeedRandom(pxN)
 	if StzIsTrue(CheckingParams())
-		if IsList(pxN) and Q(pxN).IsWithOrByOrUsingNamedParam()
+		if IsList(pxN) and StzIsTrue(Q(pxN).IsWithOrByOrUsingNamedParam())
 			pxN = pxN[2]
 		end
 	end
@@ -2212,7 +2212,7 @@ end
 	
 		while true
 			nRandom = RandomNumberGreaterThan01(pxN)
-			if not StzIsTrue(StzFindFirst(nRandom, viResult))
+			if StzFindFirst(nRandom, viResult) = 0
 				viResult + nRandom
 	
 				if Len(viResult) = nSome
@@ -2351,7 +2351,7 @@ end
 	
 		while true
 			nRandom = RandomNumberGreaterThan01XT(pxN, pxSeed)
-			if not StzIsTrue(StzFindFirst(nRandom, viResult))
+			if StzFindFirst(nRandom, viResult) = 0
 				viResult + nRandom
 	
 				if Len(viResult) = nSome
@@ -2586,7 +2586,7 @@ func NRandomNumbersGreaterThanU(pxN, pxValue)
 
 		nRandom = ARandomNumberGreaterThan(pxValue)
 
-		if not StzIsTrue(StzFindFirst(nRandom, viResult))
+		if StzFindFirst(nRandom, viResult) = 0
 			viResult + nRandom
 			if Len(viResult) = pxN
 				exit
@@ -2980,7 +2980,7 @@ func NRandomNumbersLessThanU(pxN, pxValue)
 
 		nRandom = ARandomNumberLessThan(pxValue)
 
-		if not StzIsTrue(StzFindFirst(nRandom, viResult))
+		if StzFindFirst(nRandom, viResult) = 0
 			viResult + nRandom
 			if Len(viResult) = pxN
 				exit
@@ -3036,7 +3036,7 @@ end
 			nI++
 			nRandom = ARandomNumberLessThan01(pxValue)
 
-			if not StzIsTrue(StzFindFirst(nRandom, viResult))
+			if StzFindFirst(nRandom, viResult) = 0
 				viResult + nRandom
 				if Len(viResult) = pxN or nI = MaxRandomLoop()
 					exit
@@ -3129,7 +3129,7 @@ end
 			nI++
 			nRandom = ARandomNumberLessthanXT01(pxN, pxValue, pxSeed)
 
-			if not StzIsTrue(StzFindFirst(nRandom, viResult))
+			if StzFindFirst(nRandom, viResult) = 0
 				viResult + nRandom
 				if Len(viResult) = pxN or nI = MaxRandomLoop()
 					exit
@@ -4341,7 +4341,7 @@ func NRandomNumbersInU(pxN, pxNumbers)
 
 		nRandom = ARandomNumberIn(pxNumbers)
 		
-		if not StzIsTrue(StzFindFirst(nRandom, viResult))
+		if StzFindFirst(nRandom, viResult) = 0
 			viResult + nRandom
 
 			if Len(viResult) = pxN
@@ -4450,7 +4450,7 @@ func NRandomNumbersInUZ(pxN, pxNumbers)
 
 		viRandomZ = ARandomNumberInZ(pxNumbers)
 		
-		if not StzIsTrue(StzFindFirst(viNumbers, viRandomZ[1]))
+		if StzFindFirst(viNumbers, viRandomZ[1]) = 0
 			viNumbers + viRandomZ[1]
 			viPos + viRandomZ[2]
 
@@ -4820,7 +4820,7 @@ func NRandomItemsInU(pxN, pvList)
 
 	while true
 		xItem = ARandomItemIn(pvList)
-		if not StzIsTrue(StzFindFirst(xItem, vResult))
+		if StzFindFirst(xItem, vResult) = 0
 			vResult + xItem
 			if Len(vResult) = pxN
 				exit

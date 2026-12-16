@@ -1617,7 +1617,7 @@ class stzNumbers from stzListOfNumbers
 #              #--> [ 5, 6, 9 ]
 #   see        stzList, stzNumber, stzNumBuffer
 class stzListOfNumbers from stzList
-	@aContent
+	@vContent
 	
 	// TODO: Add the possibility to add a list of numbers in strings
 	// --> So we can manage numbers as stzNumbers (wich can be provided
@@ -1631,13 +1631,13 @@ class stzListOfNumbers from stzList
 		if isList(paList) and
 		   ( len(paList) = 0 or @IsListOfNumbers(paList) )
 	
-			@aContent = paList
+			@vContent = paList
 	
 		but isString(paList)
 			try
 				_aList_ = Q(paList).ToList()
 				if IsListOfNumbers(_aList_)
-					@aContent = _aList_
+					@vContent = _aList_
 				else
 					StzRaise("The list in the string you provided is not a list of numbers!")
 				ok
@@ -1659,7 +1659,7 @@ class stzListOfNumbers from stzList
 	#   see        Value, ListOfNumbers
 	#@ aka  The numbers as a raw Ring list.
 	def Content()
-		return @aContent
+		return @vContent
 
 		# Returns the held numbers as a plain Ring list, the same answer as the content.
 		#
@@ -1766,7 +1766,7 @@ class stzListOfNumbers from stzList
 	#   see        ToStzList
 	#@ aka  THE DOOR TO THE RESIDENT TIER (numeric foundation, phase 3).
 	def ToStzNumBuffer()
-		return new stzNumBuffer(@aContent)
+		return new stzNumBuffer(@vContent)
 
 		def ToNumBuffer()
 			return This.ToStzNumBuffer()
@@ -1962,7 +1962,7 @@ class stzListOfNumbers from stzList
 	# Pairs each wanted number with every position it occupies: [ [number, position], ... ],
 	# the numbers in the order given, the positions of one number ascending.
 	def _PairsOfNumbersWithPositions(panWanted)
-		_anContent_ = @aContent
+		_anContent_ = @vContent
 		_nLen_ = len(_anContent_)
 		_nWanted_ = len(panWanted)
 
@@ -2137,7 +2137,7 @@ class stzListOfNumbers from stzList
 	#   returns    a [ number, position ] pair; an empty list for an empty list
 	#   see        Min, FindMin
 	def MinZ()
-		if len(@aContent) = 0
+		if len(@vContent) = 0
 			return []
 		ok
 
@@ -2707,7 +2707,7 @@ class stzListOfNumbers from stzList
 	#   returns    a [ number, position ] pair; an empty list for an empty list
 	#   see        Max, FindMax
 	def MaxZ()
-		if len(@aContent) = 0
+		if len(@vContent) = 0
 			return []
 		ok
 
@@ -3490,13 +3490,13 @@ class stzListOfNumbers from stzList
 
 		# Doing the job
 	
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 
 		if _nLen_ = 0
 			return []
 
 		but _nLen_ = 1
-			return [ @aContent[1] ]
+			return [ @vContent[1] ]
 		ok
 
 		_anSorted_ = This.ToSetQ().Sorted()
@@ -3775,13 +3775,13 @@ class stzListOfNumbers from stzList
 	#   see        AbsDiff, DiffWith
 	def Diff()
 		_anResult_ = []
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		if _nLen_ = 1
 			StzRaise("Can't compute the Diffs! The ist must contain more then 1 number.")
 		ok
 
 		for i = 2 to _nLen_
-			_anResult_ + ( @aContent[i] - @aContent[i-1] )
+			_anResult_ + ( @vContent[i] - @vContent[i-1] )
 		next
 
 		return _anResult_
@@ -3799,13 +3799,13 @@ class stzListOfNumbers from stzList
 	#   see        Diff, AbsDiffWith
 	def AbsDiff()
 		_anResult_ = []
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		if _nLen_ = 1
 			StzRaise("Can't compute the Diffs! The ist must contain more then 1 number.")
 		ok
 
 		for i = 2 to _nLen_
-			_anResult_ + @Abs( @aContent[i] - @aContent[i-1] )
+			_anResult_ + @Abs( @vContent[i] - @vContent[i-1] )
 		next
 
 		return _anResult_
@@ -3832,13 +3832,13 @@ class stzListOfNumbers from stzList
 		ok
 
 		_anResult_ = []
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		if _nLen_ = 1
 			StzRaise("Can't compute the Diffs! The ist must contain more then 1 number.")
 		ok
 
 		for i = 1 to _nLen_
-			_anResult_ + ( @aContent[i] - _n_ )
+			_anResult_ + ( @vContent[i] - _n_ )
 		next
 
 		return _anResult_
@@ -3861,13 +3861,13 @@ class stzListOfNumbers from stzList
 		ok
 
 		_anResult_ = []
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		if _nLen_ = 1
 			StzRaise("Can't compute the Diffs! The ist must contain more then 1 number.")
 		ok
 
 		for i = 1 to _nLen_
-			_anResult_ + @Abs( @aContent[i] - _n_ )
+			_anResult_ + @Abs( @vContent[i] - _n_ )
 		next
 
 		return _anResult_
@@ -3904,11 +3904,11 @@ class stzListOfNumbers from stzList
 			_aResult_ + [ panNumbers[i], [] ]
 		next
 
-		_nLenContent_ = len(@aContent)
+		_nLenContent_ = len(@vContent)
 
 		for _j_ = 1 to _nLenContent_
 
-			_nNumber_ = @aContent[_j_]
+			_nNumber_ = @vContent[_j_]
 			_nMinDiff_ = ""
 			_nClosestPivot_ = ""
 
@@ -3957,7 +3957,7 @@ class stzListOfNumbers from stzList
 		# [1,2,5,6,9,10] returns [1,3] because the pattern of steps is 1,3,1,3,1...
 		# [4,8,2,3,7,1,2] returns [4,-6,1,4,-6,1] because the steps pattern is 4,-6,1
 
-		if len(@aContent) <= 1
+		if len(@vContent) <= 1
 			StzRaise("Can't compute steps! The list must contain at least 2 numbers.")
   		ok
     
@@ -3965,9 +3965,9 @@ class stzListOfNumbers from stzList
 
 		_anDiffs_ = []
 
-		_nContentLen_ = len(@aContent)
+		_nContentLen_ = len(@vContent)
 		for i = 2 to _nContentLen_
-			_anDiffs_ + (@aContent[i] - @aContent[i-1])
+			_anDiffs_ + (@vContent[i] - @vContent[i-1])
 		next
 
 		# Find shortest repeating pattern
@@ -4020,8 +4020,8 @@ class stzListOfNumbers from stzList
 	#   note       raises an error for fewer than two numbers
 	#   see        Steps
 	def Walker()
-		_oWalker_ = new stzWalker(@aContent[1], @aContent[len(@aContent)], This.Steps())
-		_oWalker_.WalkNumberOfTimes(len(@aContent))
+		_oWalker_ = new stzWalker(@vContent[1], @vContent[len(@vContent)], This.Steps())
+		_oWalker_.WalkNumberOfTimes(len(@vContent))
 
 		return _oWalker_
 
@@ -4422,14 +4422,14 @@ class stzListOfNumbers from stzList
 		// --> Should return: [ 3, 3, 3, 4, 5, 5, 5, 5, 5 ])
 		*/
 
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 
 		for i = 1 to _nLen_
-			if @aContent[i] < nMin
-				@aContent[i] = nMin
+			if @vContent[i] < nMin
+				@vContent[i] = nMin
 
-			but @aContent[i] > nMax
-				@aContent[i] = nMax
+			but @vContent[i] > nMax
+				@vContent[i] = nMax
 			ok
 		next
 
@@ -4465,10 +4465,10 @@ class stzListOfNumbers from stzList
 	#   note       positions past the end are ignored
 	#   see        ReplaceNumberAtPosition
 	def ReplaceSectionWith(_n1_, _n2_, _n_)
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		for i = 1 to _nLen_
 			if i >= _n1_ and i <= _n2_
-				@aContent[i] = _n_
+				@vContent[i] = _n_
 			ok
 		next
 
@@ -5516,7 +5516,7 @@ class stzListOfNumbers from stzList
 			ok
 		ok
 
-		@aContent = panNewListOfNumbers
+		@vContent = panNewListOfNumbers
 
 		if KeepingHisto() = 1
 			This.AddHistoricValue(This.Content())  # From the parent stzObject
@@ -5717,7 +5717,7 @@ class stzListOfNumbers from stzList
 	#   see        ToSections, IsContiguous
 	#@ aka  Group the contiguous runs of numbers into [start, end] sections.
 	def ContiguousToSections()
-		_anNumbers_ = @aContent
+		_anNumbers_ = @vContent
 		_nLen_ = len(_anNumbers_)
 
 		_aResult_ = []
@@ -5872,7 +5872,7 @@ class stzListOfNumbers from stzList
 	# Every position of the list, 1 to its size.
 	def _AllPositions()
 		_anPos_ = []
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		for i = 1 to _nLen_
 			_anPos_ + i
 		next
@@ -5882,9 +5882,9 @@ class stzListOfNumbers from stzList
 	# The positions of the numbers strictly below n.
 	def _PositionsBelow(_n_)
 		_anPos_ = []
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		for i = 1 to _nLen_
-			if @aContent[i] < _n_
+			if @vContent[i] < _n_
 				_anPos_ + i
 			ok
 		next
@@ -5894,9 +5894,9 @@ class stzListOfNumbers from stzList
 	# The positions of the numbers strictly above n.
 	def _PositionsAbove(_n_)
 		_anPos_ = []
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		for i = 1 to _nLen_
-			if @aContent[i] > _n_
+			if @vContent[i] > _n_
 				_anPos_ + i
 			ok
 		next
@@ -5906,9 +5906,9 @@ class stzListOfNumbers from stzList
 	# The positions of the numbers that are none of the given numbers.
 	def _PositionsOtherThan(panNumbers)
 		_anPos_ = []
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		for i = 1 to _nLen_
-			if ring_find(panNumbers, @aContent[i]) = 0
+			if ring_find(panNumbers, @vContent[i]) = 0
 				_anPos_ + i
 			ok
 		next
@@ -5919,14 +5919,14 @@ class stzListOfNumbers from stzList
 	# when bIncluded is 0 (strictly between) or are kept as inside when it is 1.
 	def _PositionsNotBetween(nMin, nMax, bIncluded)
 		_anPos_ = []
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		for i = 1 to _nLen_
 			if bIncluded
-				if @aContent[i] < nMin or @aContent[i] > nMax
+				if @vContent[i] < nMin or @vContent[i] > nMax
 					_anPos_ + i
 				ok
 			else
-				if @aContent[i] <= nMin or @aContent[i] >= nMax
+				if @vContent[i] <= nMin or @vContent[i] >= nMax
 					_anPos_ + i
 				ok
 			ok
@@ -5937,14 +5937,14 @@ class stzListOfNumbers from stzList
 	# The positions of the numbers between the two limits, bounds kept out or in.
 	def _PositionsBetween(nMin, nMax, bIncluded)
 		_anPos_ = []
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		for i = 1 to _nLen_
 			if bIncluded
-				if @aContent[i] >= nMin and @aContent[i] <= nMax
+				if @vContent[i] >= nMin and @vContent[i] <= nMax
 					_anPos_ + i
 				ok
 			else
-				if @aContent[i] > nMin and @aContent[i] < nMax
+				if @vContent[i] > nMin and @vContent[i] < nMax
 					_anPos_ + i
 				ok
 			ok
@@ -5955,7 +5955,7 @@ class stzListOfNumbers from stzList
 	# Every position of 1 to the size of the list that is not in the given positions.
 	def _PositionsOutside(panExcluded)
 		_anPos_ = []
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		for i = 1 to _nLen_
 			if ring_find(panExcluded, i) = 0
 				_anPos_ + i
@@ -5976,7 +5976,7 @@ class stzListOfNumbers from stzList
 
 		_anResult_ = []
 		for i = 1 to _n_
-			_anResult_ + @aContent[ This._RandomPositionAmong(panPos) ]
+			_anResult_ + @vContent[ This._RandomPositionAmong(panPos) ]
 		next
 
 		return _anResult_
@@ -5994,7 +5994,7 @@ class stzListOfNumbers from stzList
 		_aResult_ = []
 		for i = 1 to _n_
 			_nPos_ = This._RandomPositionAmong(panPos)
-			_aResult_ + [ @aContent[_nPos_], _nPos_ ]
+			_aResult_ + [ @vContent[_nPos_], _nPos_ ]
 		next
 
 		return _aResult_
@@ -6026,7 +6026,7 @@ class stzListOfNumbers from stzList
 	#   see        NRandomNumbers, SomeRandomNumbers
 	def ARandomNumber()
 		_nPos_ = This._RandomPositionAmong( This._AllPositions() )
-		return @aContent[_nPos_]
+		return @vContent[_nPos_]
 
 		# Returns a number taken at random from the list, every position equally likely.
 		#
@@ -6054,7 +6054,7 @@ class stzListOfNumbers from stzList
 	# One number picked at random, along with its position.
 	def ARandomNumberZ()
 		_nPos_ = This._RandomPositionAmong( This._AllPositions() )
-		return [ @aContent[_nPos_], _nPos_ ]
+		return [ @vContent[_nPos_], _nPos_ ]
 
 	  #------------------------------------------------------------------#
 	 #  GETTING A RANDOM NUMBER FROM THE LIST LESS THAN A GIVEN NUMBER  #
@@ -6068,7 +6068,7 @@ class stzListOfNumbers from stzList
 	#   see         NumbersSmallerThan, ARandomNumber
 	def ANumberLessThan(_nNumber_)
 		_nPos_ = This._RandomPositionAmong( This._PositionsBelow(_nNumber_) )
-		return @aContent[_nPos_]
+		return @vContent[_nPos_]
 
 		#< @FunctionAlternativeForms
 
@@ -6113,7 +6113,7 @@ class stzListOfNumbers from stzList
 	# One number less than n, picked at random, with its position.
 	def ANumberLessThanZ(_nNumber_)
 		_nPos_ = This._RandomPositionAmong( This._PositionsBelow(_nNumber_) )
-		return [ @aContent[_nPos_], _nPos_ ]
+		return [ @vContent[_nPos_], _nPos_ ]
 
 		#< @FunctionAlternativeForms
 
@@ -6166,7 +6166,7 @@ class stzListOfNumbers from stzList
 	#   see         NumbersGreaterThan
 	def ANumberGreaterThan(_nNumber_)
 		_nPos_ = This._RandomPositionAmong( This._PositionsAbove(_nNumber_) )
-		return @aContent[_nPos_]
+		return @vContent[_nPos_]
 
 		#< @FunctionAlternativeForms
 
@@ -6223,7 +6223,7 @@ class stzListOfNumbers from stzList
 	# position.
 	def ANumberGreaterThanZ(_nNumber_)
 		_nPos_ = This._RandomPositionAmong( This._PositionsAbove(_nNumber_) )
-		return [ @aContent[_nPos_], _nPos_ ]
+		return [ @vContent[_nPos_], _nPos_ ]
 
 		#< @FunctionAlternativeForms
 
@@ -6384,8 +6384,8 @@ class stzListOfNumbers from stzList
 			StzRaise("Incorrect param type! n must be a number.")
 		ok
 
-		_nLen_ = len(@aContent)
-		_nPos_ = StzFindFirst(_n_, @aContent)
+		_nLen_ = len(@vContent)
+		_nPos_ = StzFindFirst(_n_, @vContent)
 
 		if _nPos_ = 0
 			StzRaise("Can't proceed! The number you provided does not exist in the list.")
@@ -8126,7 +8126,7 @@ class stzListOfNumbers from stzList
 		_anOutside_ = This._PositionsOutside(_anAvoid_)
 		_nLen_ = len(_anOutside_)
 		for i = 1 to _nLen_
-			_aResult_ + [ @aContent[ _anOutside_[i] ], _anOutside_[i] ]
+			_aResult_ + [ @vContent[ _anOutside_[i] ], _anOutside_[i] ]
 		next
 
 		return _aResult_
@@ -9877,10 +9877,10 @@ class stzListOfNumbers from stzList
 	#   see        AreWeiferich
 	def ArePrimes()
 		_bResult_ = 1
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 
 		for i = 1 to _nLen_
-			if NOT ring_isprime(@aContent[i])
+			if NOT ring_isprime(@vContent[i])
 				_bResult_ = 0
 				exit
 			ok
@@ -9898,10 +9898,10 @@ class stzListOfNumbers from stzList
 	#   see        ArePrimes
 	def AreWeiferich()
 		_bResult_ = 1
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 
 		for i = 1 to _nLen_
-			if NOT @IsWeiferich(@aContent[i])
+			if NOT @IsWeiferich(@vContent[i])
 				_bResult_ = 0
 				exit
 			ok
@@ -9920,15 +9920,15 @@ class stzListOfNumbers from stzList
 	#   see        ContainsPositiveNumbers, ContainsNegativeNumbers
 	def ContainsPositiveAndNegativeNumbers()
 
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		if _nLen_ < 2
 			return 0
 		ok
 
 		for @i = 2 to _nLen_
 
-			if (@aContent[1] > 0 and @aContent[@i] < 0) or
-			   (@aContent[1] < 0 and @aContent[@i] > 0)
+			if (@vContent[1] > 0 and @vContent[@i] < 0) or
+			   (@vContent[1] < 0 and @vContent[@i] > 0)
 
 				return 1
 			ok
@@ -9959,10 +9959,10 @@ class stzListOfNumbers from stzList
 	#   see        ArePositive
 	def AreNonZeroNumbers()
 	
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 	
 		for i = 1 to _nLen_
-			if @aContent[i] = 0
+			if @vContent[i] = 0
 				return 0
 			ok
 		next

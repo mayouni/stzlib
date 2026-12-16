@@ -599,3 +599,65 @@ that restarts reads the answers it already paid for. The lines are chained, so a
 at the line that breaks, and a line cut by a crash is set aside. For S4 it is the measure: its report counts, for
 each caller, the calls whose decision repeats one the caller already had, with their tokens -- the most a decided
 action reused as a rule could save, read from real runs before a rule is proposed.
+
+## 18. SG, the guard of an agent's acts (designed and built 2026-12-16)
+
+**Section 11 read against the library.** It named four things a guard reads in an agent's acts. Three of them
+exist, each in its own place, and SG builds none of them again:
+
+- **the same act five times in a row**: `stzAgentHost.SetActionBudget` quarantines an agent that takes more than n
+  acts in a window -- after the act that passes the budget;
+- **a secret read and then a message sent**: the sequence shape of `stzDetection` finds it in the security ledger --
+  after the fact, as a finding or the sentinel's alert;
+- **where an effect goes**: the target clause (SPILLWAY part B) already asks the memory for exactly one value and
+  admits it only when no text a model proposed carries it.
+
+What none of them does is **refuse the act that would complete a pattern, before it runs**. And nothing asks an
+irreversible act to say where it goes. Those two are SG.
+
+**What SG adds** (`base/agentic/stzAgentGuard.haro`, called by `stzPIAgent.Cycle`):
+
+1. **A guard is a detection over the agent's own acts.** `oAgent.Guard(oDetection)` takes a `stzDetection` of the
+   burst, sequence or any shape whose kinds are the agent's actions: the house shapes, the same words a security
+   finding uses. Before a governed skill acts, and after governance and the target gate have answered, the agent
+   judges its own acts inside the detection's window together with the act it is about to take. If the detection
+   fires, that act is refused: named in the trace (`guard 'name': ` and the detection's message) and in the security
+   ledger as a refused `agent.act`, and the skill does not run. No decision is recorded for it. The acts before it
+   stand: the act that completes the pattern is the one refused. A detection of the unusual shape is refused as a
+   guard, because a guard refuses on a pattern a person wrote down, not on a rate it learned.
+2. **The TraceCompiler rule** (Radar, 2026-12-10). A governed skill whose action is declared irreversible in
+   governance -- or, when the action has no class of its own, whose agent is, as an agent file declares it -- and
+   which names no target, is refused: an irreversible act whose target the agent's thoughts do not determine. With
+   a target clause it goes to the target gate, which asks the memory and the admission rule as before.
+3. **The agent keeps its acts.** `Acts()` gives each act that ran: its action, the agent, its wall time, the skill
+   and the target. The last thousand are kept. `RememberAct(action, wall ms)` gives back a history, for an agent
+   restored from its saved state. The guard reads this record and not the ledger, so it holds with no ledger open,
+   and the ledger keeps its volume: only the refusals are written to it.
+
+**The tests, stated before building** (`base/test/agentic/agent_guard_narrated.haro`):
+
+- a burst of three sends in a minute: three run, the fourth is refused and the trace names the guard; an act of
+  another action is not touched;
+- a secret read, then a message sent within the window: the message is refused; a message with no read before it
+  runs; a read remembered from before the window does not refuse;
+- the any shape: one action refused whatever came before;
+- an unusual detection given as a guard is refused when it is added;
+- an irreversible action with no target is refused; with a target clause it runs, the target admitted; an agent
+  file that declares the agent irreversible makes every governed skill without a target refused; reversible,
+  compensable and undeclared actions are as before;
+- with a ledger open, each refusal is one refused `agent.act` whose reason names the guard; with none open, the
+  guard refuses all the same;
+- the agent guards that ran before the change pass unchanged after it.
+
+**Built 2026-12-16.** As designed above. The guard `agent_guard_narrated.haro` holds 54 assertions and runs in 0.3
+seconds on a warm library image. The 25 agent and security guards that read agents or detections give the same
+707 assertions before and after the change. Ten faults planted one at a time in the guard's file and in the agent's
+gate are each caught; two were caught only after the guard gained the case each one showed missing: **a burst
+completed before the window must not refuse a new act** (a detection reports one finding per actor, so without the
+window an old pattern answers for a new one), and **a skill refused from inside** -- its function no longer allowed --
+**is not an act**. Two words of Haro cost a run each: a variable named `oN` or `oK` reads as the keyword `on` or `ok`,
+and the program stops at that line.
+
+**What comes next for SG.** An agent file declares its guards in the same words, so that an agent written as a file
+carries the patterns it must never complete: a `guards:` key, each guard a name and a line such as
+`act read-secret then send-mail within 300000`, read by the court with the rest of the file.

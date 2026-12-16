@@ -42,7 +42,7 @@ func StzModelsReportFor(pxOS)
 	try
 		if IsList(pxOS)
 			tOS = ""
-			if HasKey(pxOS, :os) tOS = pxOS[:os] end
+			if StzIsTrue(HasKey(pxOS, :os)) tOS = pxOS[:os] end
 			StzPlacementProfileSet(pxOS)
 		end
 		$tStzPlacementOS = tOS

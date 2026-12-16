@@ -9,8 +9,8 @@ func IsCounterNamedParamList(pxParams)
 	# raised to 5.
 	nLen = Len(pxParams)
 	if nLen >= 1 and nLen <= 5 and
-	   IsHashList(pxParams) and
-	   StzHashListQ(pxParams).KeysQ().IsMadeOfSome([ :startat, :afteryouskip, :whenyoureach, :restartat, :step ])
+	   StzIsTrue(IsHashList(pxParams)) and
+	   StzIsTrue(StzHashListQ(pxParams).KeysQ().IsMadeOfSome([ :startat, :afteryouskip, :whenyoureach, :restartat, :step ]))
 
 			return true
 	else
@@ -52,24 +52,24 @@ class stzCounter from stzObject
 		if IsList(pxParams) and
 		   IsCounterNamedParamList(pxParams)
 
-			if HasKey(pxParams, :startat)
+			if StzIsTrue(HasKey(pxParams, :startat))
 				@nStartAt = pxParams[ :startat ]
 			end
 
-			if HasKey(pxParams, :afteryouskip)
+			if StzIsTrue(HasKey(pxParams, :afteryouskip))
 				@nAfterYouSkip = pxParams[ :afteryouskip ]
 			end
 	
-			if HasKey(pxParams, :whenyoureach)
+			if StzIsTrue(HasKey(pxParams, :whenyoureach))
 
 				@nWhenYouReach = pxParams[ :whenyoureach ]
 			end
 
-			if HasKey(pxParams, :restartat)
+			if StzIsTrue(HasKey(pxParams, :restartat))
 				@nRestartAt = pxParams[ :restartat ]
 			end
 	
-			if HasKey(pxParams, :step)
+			if StzIsTrue(HasKey(pxParams, :step))
 				@nStep = pxParams[ :step ]
 			else
 				@nStep = 1
@@ -113,7 +113,7 @@ class stzCounter from stzObject
 	# in stzIntSeq which owns the handle and frees it on Release().
 
 	def _CountingHandle(pxNumber)
-		if IsList(pxNumber) and Q(pxNumber).IsToNamedParam()
+		if IsList(pxNumber) and StzIsTrue(Q(pxNumber).IsToNamedParam())
 			pxNumber = pxNumber[2]
 		end
 		if not IsNumber(pxNumber)
@@ -164,7 +164,7 @@ class stzCounter from stzObject
 		#--> 2
 		*/
 
-		if IsList(pxNumber) and Q(pxNumber).IsToNamedParam()
+		if IsList(pxNumber) and StzIsTrue(Q(pxNumber).IsToNamedParam())
 			pxNumber = pxNumber[2]
 		end
 
@@ -173,14 +173,14 @@ class stzCounter from stzObject
 		end
 
 		if IsList(pxReturnNth) and
-			( Q(pxReturnNth).IsReturnNthNamedParam() or
-			  Q(pxReturnNth).IsReturnNamedParam() or
-			  Q(pxReturnNth).IsAndReturnNthNamedParam() or
-			  Q(pxReturnNth).IsAndReturnNamedParam() or
+			( StzIsTrue(Q(pxReturnNth).IsReturnNthNamedParam()) or
+			  StzIsTrue(Q(pxReturnNth).IsReturnNamedParam()) or
+			  StzIsTrue(Q(pxReturnNth).IsAndReturnNthNamedParam()) or
+			  StzIsTrue(Q(pxReturnNth).IsAndReturnNamedParam()) or
 
- 			Q(pxReturnNth).IsReturningNthNamedParam() or
-			  Q(pxReturnNth).IsReturningNamedParam() or
-			  Q(pxReturnNth).IsAndReturningNthNamedParam() or
+ 			StzIsTrue(Q(pxReturnNth).IsReturningNthNamedParam()) or
+			  StzIsTrue(Q(pxReturnNth).IsReturningNamedParam()) or
+			  StzIsTrue(Q(pxReturnNth).IsAndReturningNthNamedParam()) or
 			  Q(pxReturnNth).IsAndReturningNamedParam()
 			)
 

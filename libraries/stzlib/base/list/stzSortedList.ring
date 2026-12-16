@@ -24,7 +24,7 @@ class stzOrderedList from stzSortedList
 #              #--> [ "Apple", "pear", "שלום" ]
 #   see        stzList, stzSet
 class stzSortedList from stzList
-	@aContent
+	@vContent
 
 	# Builds a sorted list from a list, sorting its items once at creation.
 	#
@@ -35,14 +35,14 @@ class stzSortedList from stzList
 	#              Hebrew, Arabic and emoji come after Latin letters
 	#   see        Add
 	def init(paList)
-		@aContent = paList
+		@vContent = paList
 		_pSlInit = This._EngineListFromContent()
 		if _pSlInit != ""
 			StzEngineListSort(_pSlInit)
-			@aContent = StzEngineListContentToRingList(_pSlInit)
+			@vContent = StzEngineListContentToRingList(_pSlInit)
 			StzEngineListFree(_pSlInit)
 		else
-			@aContent = @SortList(paList)
+			@vContent = @SortList(paList)
 		ok
 
 	# Inserts one item at its place in the sorted order and keeps the list sorted.
@@ -69,11 +69,11 @@ class stzSortedList from stzList
 			else
 				StzEngineListSortedInsertString(_pSlAdd, "" + pItem)
 			ok
-			@aContent = StzEngineListContentToRingList(_pSlAdd)
+			@vContent = StzEngineListContentToRingList(_pSlAdd)
 			StzEngineListFree(_pSlAdd)
 		else
-			@aContent + pItem
-			@aContent = @SortList(@aContent)
+			@vContent + pItem
+			@vContent = @SortList(@vContent)
 		ok
 
 		def AddQ(pItem)

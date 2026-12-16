@@ -1,0 +1,219 @@
+# stzAgentGuard -- SG, the guard of an agent's acts (SOFTANZA_SOFTANZUTER.md section 18)
+#
+# stzPIAgent.Cycle asks two questions here before a governed skill acts, once governance and the target gate have
+# answered, and refuses the act when either answer is a refusal:
+#
+#   1. does an irreversible act say where it goes? A skill whose action is declared irreversible in governance -- or,
+#      when the action has no class of its own, whose agent is -- and which names no target is refused: what it would
+#      act on is not determined by what the agent holds (the TraceCompiler rule);
+#   2. would the act complete a pattern the agent is guarded against? Each guard is a stzDetection of the burst,
+#      sequence or any shape whose kinds are actions. It judges the agent's acts inside its window together with the
+#      act about to be taken; if it fires, the act is refused and the acts before it stand.
+#
+# The acts are the agent's own record (stzPIAgent.Acts), never the security ledger, so a guard holds with no ledger
+# open. A refusal is written to the trace, and to the ledger as a refused agent.act when one is open.
+#
+#   oAgent.Guard(StzDetection("mail-burst").WhenKind("send-mail").Repeats(3).Within(60000))
+#   oAgent.Guard(StzDetection("read-then-send").WhenKind("read-secret").ThenKind("send-mail").Within(300000))
+#   oAgent.GovernanceQ().DeclareReversibility("wire-money", "irreversible")
+
+# Returns how many acts an agent keeps for its guards; the oldest is dropped past it.
+#
+#   returns    a number
+#   see        stzPIAgent.Acts
+func StzAgentActsKept
+	return 1000
+end
+
+# Returns the wall time the guards read, in whole milliseconds since the epoch.
+#
+#   returns    a number, the same clock as a security event's wall time
+#   see        StzAgentActRow
+func StzAgentGuardNow
+	return Floor(Float(StzEngineTimeWallMs()))
+end
+
+# Returns one act as a guard reads it: its action, the agent, its wall time, the skill and the target.
+#
+#   ptAction   the governed action, put in lower case as a detection's kinds are
+#   ptAgent    the agent's name
+#   pxAtMs     the act's wall time in milliseconds
+#   ptSkill    the skill that acted; "" for an act remembered from before
+#   ptTarget   the target it acted on; "" when it names none
+#   returns    a list of pairs [ :kind, :actor, :atWall, :skill, :target ]
+#   see        StzAgentGuardRefusal
+func StzAgentActRow(ptAction, ptAgent, pxAtMs, ptSkill, ptTarget)
+	return [ [:kind, StzLower(Trim(String(ptAction)))], [:actor, String(ptAgent)], [:atWall, Floor(Float(pxAtMs))],
+	         [:skill, String(ptSkill)], [:target, String(ptTarget)] ]
+end
+
+# Returns a list of acts with one more act put in its place by time, so the oldest stays first.
+#
+#   pvActs     the acts, oldest first
+#   pvRow      the act to add, as StzAgentActRow gives it
+#   returns    a new list of acts; the oldest is dropped past StzAgentActsKept
+#   see        StzAgentActRow, stzPIAgent.RememberAct
+func StzAgentActsWith(pvActs, pvRow)
+	vOut = []
+	bPut = false
+	nN = Len(pvActs)
+	for nAt = 1 to nN
+		if (not bPut) and (pvActs[nAt][:atWall] > pvRow[:atWall])
+			Add(vOut, pvRow)
+			bPut = true
+		end
+		Add(vOut, pvActs[nAt])
+	end
+	if not bPut
+		Add(vOut, pvRow)
+	end
+	nDrop = Len(vOut) - StzAgentActsKept()
+	for nD = 1 to nDrop
+		Del(vOut, 1)
+	end
+	return vOut
+end
+
+# Raises an error when a detection cannot guard an agent's acts, and returns its name when it can.
+#
+#   pxDetection   the value offered as a guard
+#   returns       a text, the detection's name
+#   warning       a guard is a stzDetection that watches an action; the unusual shape is refused, since a guard
+#                 refuses on a pattern a person wrote and not on a rate it learned; a burst needs at least two acts and
+#                 a window, and a sequence needs a window
+#   see           stzPIAgent.Guard
+func StzAgentGuardCheck(pxDetection)
+	if not IsObject(pxDetection)
+		StzRaise("stzPIAgent.Guard: a guard is a stzDetection.")
+	end
+	if not IsMethod(pxDetection, "followingkind")
+		StzRaise("stzPIAgent.Guard: a guard is a stzDetection.")
+	end
+	tName = pxDetection.Name()
+	tShape = pxDetection.Shape()
+	if tShape = ""
+		StzRaise("stzPIAgent.Guard: the detection '" + tName + "' watches nothing; say WhenKind(action) first.")
+	end
+	if tShape = "unusual"
+		StzRaise("stzPIAgent.Guard: the detection '" + tName + "' has the unusual shape; a guard refuses on a pattern written down -- a burst, a sequence or any act -- and not on a rate it learned.")
+	end
+	if tShape = "burst"
+		if pxDetection.RepeatCount() < 2
+			StzRaise("stzPIAgent.Guard: the burst '" + tName + "' needs Repeats(n) of at least 2; to refuse every act of a kind, use the any shape.")
+		end
+	end
+	if tShape = "burst" or tShape = "sequence"
+		if pxDetection.WindowMs() < 1
+			StzRaise("stzPIAgent.Guard: the " + tShape + " '" + tName + "' needs Within(ms), its window in milliseconds.")
+		end
+	end
+	return tName
+end
+
+# Returns why a governed act is refused before it runs, or "" when it may run.
+#
+#   poGov      the agent's governance, which holds the reversibility classes
+#   ptAgent    the agent's name
+#   ptAction   the governed action the skill performs
+#   pnTarget   1 when the skill names its target, 0 when it does not
+#   pvGuards   the agent's guards, stzDetection objects
+#   pvActs     the agent's acts so far, oldest first
+#   returns    a text: "" when the act may run; otherwise the reason, which starts with guard
+#   note       the reversibility class is the action's, or the agent's when the action has none
+#   see        StzAgentGuardCheck, StzAgentActRow
+func StzAgentGuardRefusal(poGov, ptAgent, ptAction, pnTarget, pvGuards, pvActs)
+	tAction = StzLower(Trim(String(ptAction)))
+	tClass = poGov.ReversibilityOf(tAction)
+	if tClass = ""
+		tClass = poGov.ReversibilityOf(ptAgent)
+	end
+	if tClass = "irreversible" and pnTarget = 0
+		return "guard: '" + tAction + "' is irreversible and names no target, so what it acts on is not determined by what the agent holds (TraceCompiler); give the skill a target: recall <subject> <predicate> as <kind>"
+	end
+	nGuards = Len(pvGuards)
+	if nGuards = 0
+		return ""
+	end
+	nNow = StzAgentGuardNow()
+	vNext = StzAgentActRow(tAction, ptAgent, nNow, "", "")
+	nActs = Len(pvActs)
+	for nG = 1 to nGuards
+		oGuard = pvGuards[nG]
+		tWatched = oGuard.Kind()
+		if oGuard.Shape() = "sequence"
+			tWatched = oGuard.FollowingKind()
+		end
+		if tWatched != tAction
+			loop
+		end
+		# the acts inside the window, then the act about to be taken: a pattern this act completes fires here
+		nFrom = nNow - oGuard.WindowMs()
+		vProbe = []
+		for nA = 1 to nActs
+			if pvActs[nA][:atWall] >= nFrom
+				Add(vProbe, pvActs[nA])
+			end
+		end
+		Add(vProbe, vNext)
+		vFound = oGuard.CheckAgainst(StzAgentActRecordQ(vProbe))
+		if Len(vFound) > 0
+			return "guard '" + oGuard.Name() + "': " + vFound[1][:message]
+		end
+	end
+	return ""
+end
+
+# Returns a record of acts that a detection reads as it reads a security ledger.
+#
+#   pvActs     the acts, oldest first
+#   returns    a stzAgentActRecord
+#   see        StzAgentGuardRefusal
+func StzAgentActRecordQ(pvActs)
+	oRecord = new stzAgentActRecord
+	oRecord.SetActs(pvActs)
+	return oRecord
+end
+
+# Holds a list of acts and answers what a detection asks of a security ledger: All, Count and Size.
+#
+#   receiver   o1 = StzAgentActRecordQ([ StzAgentActRow("send-mail", "bot", 1000, "notify", "") ])
+#   example    ? o1.Count()
+#              #--> 1
+#   see        StzAgentGuardRefusal, stzDetection
+class stzAgentActRecord
+
+	@vActs = []
+
+	# Sets the acts the record holds.
+	#
+	#   pvActs     the acts, oldest first
+	#   returns    nothing
+	#   see        All
+	def SetActs(pvActs)
+		@vActs = pvActs
+	end
+
+	# Returns the acts the record holds, oldest first.
+	#
+	#   returns    a list of acts, each as StzAgentActRow gives it
+	#   see        Count
+	def All
+		return @vActs
+	end
+
+	# Returns how many acts the record holds.
+	#
+	#   returns    a number
+	#   see        Size
+	def Count
+		return Len(@vActs)
+	end
+
+	# Returns how many acts the record holds, the same as Count, since it drops none.
+	#
+	#   returns    a number
+	#   see        Count
+	def Size
+		return Len(@vActs)
+	end
+end

@@ -33,7 +33,7 @@ class stzListOfGrids from stzListOfLists
 	#   see        Content
 	def init(paGrids)
 		if isList(paGrids) and Q(paGrids).IsListOfGrids()
-			@aContent = paGrids
+			@vContent = paGrids
 
 		else
 			StzRaise("Incorrect param type! paGrids must be a list of grids.")
@@ -43,10 +43,10 @@ class stzListOfGrids from stzListOfLists
 	#
 	#   returns    nothing today, and it could not be reached: init never succeeds
 	#   warning    Not run, because no object can be built; read from the code, the body is the bare
-	#              name @aContent with no return, so it would answer an empty text
+	#              name @vContent with no return, so it would answer an empty text
 	#   see        Copy
 	def Content()
-		@aContent
+		@vContent
 
 	# Returns a new stzListOfGrids built from the content of this one.
 	#

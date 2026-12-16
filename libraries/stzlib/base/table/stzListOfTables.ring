@@ -36,7 +36,7 @@ func IsListOfTables(paList)
 #              #--> 2
 #   see        stzTable, stzListOfHashLists, IsListOfTables
 class stzListOfTables from stzListOfHashLists
-	@aContent = []
+	@vContent = []
 
 	# Builds a list of tables from a list of hash lists, each hash list becoming one stzTable.
 	#
@@ -55,7 +55,7 @@ class stzListOfTables from stzListOfHashLists
 
 		_nLen_ = len(paList)
 		for i = 1 to _nLen_
-			@aContent + new stzTable(paList[i])
+			@vContent + new stzTable(paList[i])
 		next
 
 	# Returns how many tables the list holds.
@@ -63,28 +63,28 @@ class stzListOfTables from stzListOfHashLists
 	#   returns    a number
 	#   see        HowManyTables, CountTables, Show
 	def NumberOfTables()
-		return len(@aContent)
+		return len(@vContent)
 
 		# Returns how many tables the list holds, as NumberOfTables does.
 		#
 		#   returns    a number
 		#   see        NumberOfTables, CountTables
 		def HowManyTables()
-			return len(@aContent)
+			return len(@vContent)
 
 		# Returns how many tables the list holds, as NumberOfTables does.
 		#
 		#   returns    a number
 		#   see        NumberOfTables, HowManyTables
 		def CountTables()
-			return len(@aContent)
+			return len(@vContent)
 
 	# Prints each table in turn as a boxed grid with capitalized column names.
 	#
 	#   returns    nothing; it prints
 	#   see        NumberOfTables, stzTable
 	def Show()
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		for i = 1 to _nLen_
-			@aContent[i].Show()
+			@vContent[i].Show()
 		next

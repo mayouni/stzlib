@@ -881,7 +881,7 @@ class stzStringChar from stzString
 	#@ aka  Replace the char with the given one (mutating; the single update point).
 	def Update(pxChar)
 		if StzIsTrue(CheckingParams())
-			if IsList(pxChar) and Q(pxChar).IsWithOrByOrUsingNamedParam()
+			if IsList(pxChar) and StzIsTrue(Q(pxChar).IsWithOrByOrUsingNamedParam())
 				pxChar = pxChar[2]
 			end
 		end

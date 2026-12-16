@@ -1,10 +1,10 @@
 
-// TODO: Generalise this class in stzListOfLists
-// --> See work done in stzListOfListsOfNumbers and complete it
+# TODO: Generalise this class in stzListOfLists
+# --> See work done in stzListOfListsOfNumbers and complete it
 
-func StzPairOfListsQ(paList1, paList2)
-	return new stzPairOfLists(paList1, paList2)
-
+func StzPairOfListsQ(pxList1, pxList2)
+	return new stzPairOfLists(pxList1, pxList2)
+end
 # Holds two lists side by side and pairs their items by position.
 #
 # Build one with new stzPairOfLists(aList1, aList2) or StzPairOfListsQ(aList1, aList2). Associate
@@ -23,8 +23,8 @@ func StzPairOfListsQ(paList1, paList2)
 #   see        stzListOfLists, stzPair, stzHashList
 class stzPairOfLists from stzListOfLists
 
-	@aList1
-	@aList2
+	@xList1
+	@xList2
 
 	# Builds a pair of lists from two lists, refusing anything that is not a list.
 	#
@@ -33,106 +33,108 @@ class stzPairOfLists from stzListOfLists
 	#   returns    nothing; the object is built
 	#   warning    a value that is not a list raises "Can not create object!"
 	#   see        FirstList, SecondList
-	def init(paList1, paList2)
-		if NOT @BothAreLists(paList1, paList2)
+	def init(pxList1, pxList2)
+		if not StzIsTrue(@BothAreLists(pxList1, pxList2))
 			StzRaise("Can not create object!")
-		ok
+		end
 
-		@aList1 = paList1
-		@aList2 = paList2
+		@xList1 = pxList1
+		@xList2 = pxList2
 
-		if KeepingHistory() = 1
-			This.AddHistoricValue(This.Content())
-		ok
-
+		if StzIsTrue(KeepingHistory())
+			this.AddHistoricValue(this.Content())
+		end
+	end
 	# Returns the two lists as one list of two lists.
 	#
 	#   returns    a list of two lists
 	#   see        FirstList, SecondList, Value
-	def Content()
-		return [ @aList1, @aList2 ]
-
-		def PairOfLists()
-			return This.Content()
-
+	def Content
+		return [ @xList1, @xList2 ]
+	end
+		def PairOfLists
+			return this.Content()
+		end
 		# Returns the two lists as one list of two lists, the same answer as Content.
 		#
 		#   returns    a list of two lists
 		#   see        Content
-		def Value()
+		def Value
 			return Content()
-
+		end
 	# Returns the first of the two lists.
 	#
 	#   returns    a list
 	#   see        SecondList
-	def FirstList()
-		return @aList1
-
+	def FirstList
+		return @xList1
+	end
 	# Returns the second of the two lists.
 	#
 	#   returns    a list
 	#   see        FirstList
-	def SecondList()
-		return @aList2
-
+	def SecondList
+		return @xList2
+	end
 	# Returns the items of the two lists taken in turn: one of the longer list, one of the other.
 	#
 	#   returns    a list; when one list is longer, its extra items come last
 	#   note       with lists of equal length the first list leads: [1,2] and ["a","b"] give
 	#              [ 1, "a", 2, "b" ]
 	#   see        Associate
-	def Alternate()
-		aFirst = @aList1
-		aSecond = @aList2
-		if len(aSecond) > len(aFirst)
-			aFirst = @aList2
-			aSecond = @aList1
-		ok
-		nFirst = len(aFirst)
-		nSecond = len(aSecond)
-		aResult = []
+	def Alternate
+		xFirst = @xList1
+		xSecond = @xList2
+		if Len(xSecond) > Len(xFirst)
+			xFirst = @xList2
+			xSecond = @xList1
+		end
+		nFirst = Len(xFirst)
+		nSecond = Len(xSecond)
+		xResult = []
 		for i = 1 to nFirst
-			aResult + aFirst[i]
+			xResult + xFirst[i]
 			if i <= nSecond
-				aResult + aSecond[i]
-			ok
-		next
-		return aResult
-
-		def AlternateQ()
-			return new stzList( This.Alternate() )
-
+				xResult + xSecond[i]
+			end
+		end
+		return xResult
+	end
+		def AlternateQ
+			return new stzList( this.Alternate() )
+		end
 	# Returns the items of the two lists paired by position, as a list of [ first, second ] pairs.
 	#
 	#   returns    a list of pairs, as many as the shorter list
 	#   note       the extra items of the longer list are dropped; AssociateQ answers a stzList and
 	#              AssociateQRT(:stzHashList) a stzHashList
 	#   see        Alternate, AssociateQ
-	def Associate()
-		_aResult_ = []
-		_nLen1_ = len( This.FirstList() )
-		_nlen2_ = len( This.SecondList() )
+	def Associate
+		xResult = []
+		nLen1 = Len( this.FirstList() )
+		nNlen2 = Len( this.SecondList() )
 
-		for i = 1 to _nLen1_
-			if i <= _nlen2_
-				_aResult_ + [ This.FirstList()[i], This.SecondList()[i] ]
-			ok
-		next
+		for i = 1 to nLen1
+			if i <= nNlen2
+				xResult + [ this.FirstList()[i], this.SecondList()[i] ]
+			end
+		end
 
-		return _aResult_
+		return xResult
+	end
+		def AssociateQ
+			return this.AssociateQRT(:stzlist)
+		end
+		def AssociateQRT(ptReturnType)
+			switch ptReturnType
+			case :stzlist
+				return new stzList( this.Associate() )
 
-		def AssociateQ()
-			return This.AssociateQRT(:stzList)
+			case :stzhashlist
+				return new stzHashList( this.Associate() )
 
-		def AssociateQRT(pcReturnType)
-			switch pcReturnType
-			on :stzList
-				return new stzList( This.Associate() )
-
-			on :stzHashList
-				return new stzHashList( This.Associate() )
-
-			other
+			else
 				StzRaise("Unsupported return type!")
-			off
+			end
+		end
+end

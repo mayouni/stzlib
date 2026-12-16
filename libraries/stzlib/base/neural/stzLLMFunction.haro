@@ -385,7 +385,7 @@ class stzLLMFunction from stzObject
 		tKey = StzEngineCryptoSha256(@tName + "|" + @tOutType + "|" + tPrompt)
 
 		# memo hit: deterministic, free
-		if HasKey(@vCache, tKey)
+		if StzIsTrue(HasKey(@vCache, tKey))
 			@tWhy = "memoized (content hash " + StzLeft(tKey, 12) +
 				"...) -- deterministic, zero cost"
 			$tStzLastWhyB = @tWhy

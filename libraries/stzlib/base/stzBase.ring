@@ -313,27 +313,27 @@ ok
 
 # Loading files related to the LIST module
 
-    load "list/stzHashList.ring"
-    load "list/stzItem.ring"
-    load "list/stzList.ring"
-    load "list/stzWCondition.ring"    # a text condition is judged by the engine, never run (R17)
-    load "list/stzDeepList.ring"
-    load "list/stzListInString.ring"
+    load "list/stzHashList.haro"
+    load "list/stzItem.haro"
+    load "list/stzList.haro"
+    load "list/stzWCondition.haro"    # a text condition is judged by the engine, never run (R17)
+    load "list/stzDeepList.haro"
+    load "list/stzListInString.haro"
 
-    load "list/stzListOfHashLists.ring"
-    load "list/stzListOfLists.ring"
-    load "list/stzListOfPairs.ring"
-    load "list/stzListOfSections.ring"
+    load "list/stzListOfHashLists.haro"
+    load "list/stzListOfLists.haro"
+    load "list/stzListOfPairs.haro"
+    load "list/stzListOfSections.haro"
 
-    load "list/stzListOfSets.ring"
-    load "list/stzListPaths.ring"
-    load "list/stzListShow.ring"
-    load "list/stzPair.ring"
+    load "list/stzListOfSets.haro"
+    load "list/stzListPaths.haro"
+    load "list/stzListShow.haro"
+    load "list/stzPair.haro"
 
-    load "list/stzPairOfLists.ring"
-    load "list/stzSection.ring"
-    load "list/stzSet.ring"
-    load "list/stzSetOfSections.ring"
+    load "list/stzPairOfLists.haro"
+    load "list/stzSection.haro"
+    load "list/stzSet.haro"
+    load "list/stzSetOfSections.haro"
 
 # Loading files related to the TABLE module
 
@@ -1010,6 +1010,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "agentic/stzAgentDeclaration.ring"
     load "agentic/stzFactSource.haro"           # where an agent's fact came from (SPILLWAY part A)
     load "agentic/stzAgentMind.haro"            # a Softanzuter thinking over an agent's memory (SOFTANZUTER S2b-2)
+    load "agentic/stzAgentGuard.haro"           # the guard of an agent's acts (SOFTANZUTER SG)
     load "security/stzTargetAdmission.haro"     # may an acting agent's effect go to this target (SPILLWAY part C)
     load "agentic/stzTargetClause.haro"         # the target named before the gate, pia 3 (SPILLWAY part B)
     load "agentic/stzAgentFolder.ring"

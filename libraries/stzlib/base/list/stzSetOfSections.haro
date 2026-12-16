@@ -6,32 +6,32 @@
 #                is a section; [ 1, 3 ] and [ 3, 1 ] are two different pairs. Two pairs are the same when
 #                their numbers are equal, so [ 1, 3 ] and [ 1.0, 3.0 ] repeat each other
 #   see          stzSetOfSections, IsListOfSections
-func IsSetOfSections(paSections)
-	if NOT isList(paSections)
+func IsSetOfSections(pxSections)
+	if not IsList(pxSections)
 		return 0
-	ok
+	end
 
-	if NOT IsListOfPairsOfNumbers(paSections)
+	if not StzIsTrue(IsListOfPairsOfNumbers(pxSections))
 		return 0
-	ok
+	end
 
-	if len(paSections) < 2
+	if Len(pxSections) < 2
 		return 1
-	ok
+	end
 
-	return IsSet(paSections)
-
-	func @IsSetOfSections(paSections)
-		return IsSetOfSections(paSections)
-
+	return IsSet(pxSections)
+end
+	func @IsSetOfSections(pxSections)
+		return IsSetOfSections(pxSections)
+	end
 # Builds a stzSetOfSections from a list of [ start, end ] pairs and returns it, for chaining.
 #
 #   paSections   a list of [ start, end ] pairs of numbers with no repeated pair
 #   returns      a stzSetOfSections; a list that is not a set of sections raises an error
 #   see          stzSetOfSections, IsSetOfSections
-func StzSetOfSectionsQ(paSections)
-	return new stzSetOfSections(paSections)
-
+func StzSetOfSectionsQ(pxSections)
+	return new stzSetOfSections(pxSections)
+end
 # Holds a set of sections, [ start, end ] pairs of numbers with no repeated pair, in the order they were given.
 #
 # Build one with new stzSetOfSections(aSections) or StzSetOfSectionsQ(aSections). The argument is a
@@ -60,7 +60,7 @@ func StzSetOfSectionsQ(paSections)
 #              #--> 0
 #   see        stzListOfSections, stzSection, stzListSections, IsSetOfSections
 class stzSetOfSections from stzListOfSections
-	@aContent = []	# the empty set until init keeps a list; a refused creation leaves it so
+	@vContent = []	# the empty set until init keeps a list; a refused creation leaves it so
 
 	# Builds the set from a list of sections; a value that is not a set of sections raises an error.
 	#
@@ -71,31 +71,31 @@ class stzSetOfSections from stzListOfSections
 	#                sections."; the list is never kept, but Ring has already put the new object in
 	#                the variable, so a variable that held a set holds the empty set afterwards
 	#   see          Content, Update, IsSetOfSections
-	def init(paSections)
-		if NOT IsSetOfSections(paSections)
+	def init(pxSections)
+		if not StzIsTrue(IsSetOfSections(pxSections))
 			StzRaise("Can't create the stzSetOfSections object. You must provide a list of sections.")
-		ok
+		end
 
-		@aContent = paSections
+		@vContent = pxSections
 
-		if KeepingHistory() = 1
-			This.AddHistoricValue(This.Content())
-		ok
-
+		if StzIsTrue(KeepingHistory())
+			this.AddHistoricValue(this.Content())
+		end
+	end
 	# Returns the sections the set holds, as a list of [ start, end ] pairs in the order given.
 	#
 	#   returns    a list of pairs; a list of its own, so changing it leaves the set as it was
 	#   see        Copy, Update
-	def Content()
-		return @aContent
-
+	def Content
+		return @vContent
+	end
 	# Returns a new set holding the same sections, which shares nothing with this one.
 	#
 	#   returns    a stzSetOfSections; updating either one leaves the other as it was
 	#   see        Content, Update
-	def Copy()
-		return new stzSetOfSections(@aContent)
-
+	def Copy
+		return new stzSetOfSections(@vContent)
+	end
 	# Replaces the sections of the set by a new list of sections; an invalid list raises and changes nothing.
 	#
 	#   paNewSections   the new sections, checked as the constructor checks them: a list of
@@ -106,33 +106,33 @@ class stzSetOfSections from stzListOfSections
 	#                   paNewSections must be a list of sections without a repeated pair." and the set
 	#                   keeps the sections it had
 	#   see             UpdateWith, Content, IsSetOfSections
-	def Update(paNewSections)
-		_aNewSections_ = []
+	def Update(pxNewSections)
+		xNewSections = []
 
-		if isList(paNewSections) and IsWithNamedParamList(paNewSections)
-			_aNewSections_ = paNewSections[2]
+		if IsList(pxNewSections) and IsWithNamedParamList(pxNewSections)
+			xNewSections = pxNewSections[2]
 		else
-			_aNewSections_ = paNewSections
-		ok
+			xNewSections = pxNewSections
+		end
 
-		if NOT IsSetOfSections(_aNewSections_)
+		if not StzIsTrue(IsSetOfSections(xNewSections))
 			StzRaise("Incorrect param type! paNewSections must be a list of sections without a repeated pair.")
-		ok
+		end
 
-		@aContent = _aNewSections_
+		@vContent = xNewSections
 
-		if KeepingHistory() = 1
-			This.AddHistoricValue(This.Content())  # From the parent stzObject
-		ok
-
+		if StzIsTrue(KeepingHistory())
+			this.AddHistoricValue(this.Content())  # From the parent stzObject
+		end
+	end
 		# Replaces the sections of the set by a new list of sections, the same call as Update.
 		#
 		#   paNewSections   the new sections, a list of [ start, end ] pairs of numbers with no repeated pair
 		#   returns         nothing; the content changes
 		#   see             Update, Content
-		def UpdateWith(paNewSections)
-			This.Update(paNewSections)
-
+		def UpdateWith(pxNewSections)
+			this.Update(pxNewSections)
+		end
 	# Returns a new set of the sections found in both this set and another, in the order of this set.
 	#
 	#   paOtherSetOfSections   a stzSetOfSections, or a list of [ start, end ] pairs of numbers with
@@ -145,35 +145,37 @@ class stzSetOfSections from stzListOfSections
 	#                          sections. You must provide a stzSetOfSections or a list of sections
 	#                          without a repeated pair."
 	#   see                    Content, Copy, stzSet
-	def IntersectionWith(paOtherSetOfSections)
-		_aOther_ = []
+	def IntersectionWith(pxOtherSetOfSections)
+		xOther = []
 
-		if isObject(paOtherSetOfSections)
-			if ring_classname(paOtherSetOfSections) = "stzsetofsections"
-				_aOther_ = paOtherSetOfSections.Content()
+		if IsObject(pxOtherSetOfSections)
+			if ring_classname(pxOtherSetOfSections) = "stzsetofsections"
+				xOther = pxOtherSetOfSections.Content()
 			else
 				StzRaise("Can't intersect with the other sections. You must provide a stzSetOfSections or a list of sections without a repeated pair.")
-			ok
-		but isList(paOtherSetOfSections) and IsSetOfSections(paOtherSetOfSections)
-			_aOther_ = paOtherSetOfSections
+			end
+		elseif IsList(pxOtherSetOfSections) and StzIsTrue(IsSetOfSections(pxOtherSetOfSections))
+			xOther = pxOtherSetOfSections
 		else
 			StzRaise("Can't intersect with the other sections. You must provide a stzSetOfSections or a list of sections without a repeated pair.")
-		ok
+		end
 
-		if len(@aContent) = 0 or len(_aOther_) = 0
+		if Len(@vContent) = 0 or Len(xOther) = 0
 			return new stzSetOfSections([])
-		ok
+		end
 
 		# Engine-backed, as stzSet.IntersectionWith: the pairs of this set that the other set holds, in this order
-		_pA_ = StzEngineMarshalList(@aContent)
-		_pB_ = StzEngineMarshalList(_aOther_)
-		_pR_ = StzEngineListIntersectionCS(_pA_, _pB_, 1)
-		_aShared_ = StzEngineListContentToRingList(_pR_)
-		StzEngineListFree(_pR_)
-		StzEngineListFree(_pB_)
-		StzEngineListFree(_pA_)
+		xA = StzEngineMarshalList(@vContent)
+		xB = StzEngineMarshalList(xOther)
+		xR = StzEngineListIntersectionCS(xA, xB, 1)
+		xShared = StzEngineListContentToRingList(xR)
+		StzEngineListFree(xR)
+		StzEngineListFree(xB)
+		StzEngineListFree(xA)
 
-		return new stzSetOfSections(_aShared_)
-
-		def Intersection(paOtherSetOfSections)
-			return This.IntersectionWith(paOtherSetOfSections)
+		return new stzSetOfSections(xShared)
+	end
+		def Intersection(pxOtherSetOfSections)
+			return this.IntersectionWith(pxOtherSetOfSections)
+		end
+end

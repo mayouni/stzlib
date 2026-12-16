@@ -821,7 +821,7 @@ class stzStringFinder from stzObject
 		nL = Len(pxPrefixes)
 		for i = 1 to nL
 			xS = pxPrefixes[i]
-			if IsString(xS) and not StzIsNullValue(xS) and this._Str().StartsWithCS(xS, pxCaseSensitive)
+			if IsString(xS) and not StzIsNullValue(xS) and StzIsTrue(this._Str().StartsWithCS(xS, pxCaseSensitive))
 				return true
 			end
 		end
@@ -846,7 +846,7 @@ class stzStringFinder from stzObject
 		nL = Len(pxSuffixes)
 		for i = 1 to nL
 			xS = pxSuffixes[i]
-			if IsString(xS) and not StzIsNullValue(xS) and this._Str().EndsWithCS(xS, pxCaseSensitive)
+			if IsString(xS) and not StzIsNullValue(xS) and StzIsTrue(this._Str().EndsWithCS(xS, pxCaseSensitive))
 				return true
 			end
 		end

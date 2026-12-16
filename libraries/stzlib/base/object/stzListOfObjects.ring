@@ -29,7 +29,7 @@ class stzObjects from stzListOfObjects
 #              #--> cd
 #   see        stzListOfNamedObjects, stzObjects, stzList
 class stzListOfObjects from stzList
-	@aContent = []
+	@vContent = []
 
 	# Builds the holder from a list whose every item is an object, and raises an error for anything else.
 	#
@@ -43,7 +43,7 @@ class stzListOfObjects from stzList
 	#   see          Content, Copy
 	def init(paoObjects)
 		if isList(paoObjects) and IsListOfObjects(paoObjects)
-			@aContent = paoObjects
+			@vContent = paoObjects
 
 		else
 			StzRaise("Incorrect param type! paoObjects must be a list of objects.")
@@ -58,7 +58,7 @@ class stzListOfObjects from stzList
 	#              o.Content()[1].Rename("x"), which acts on the holder's own object
 	#   see        init, Copy
 	def Content()
-		return @aContent
+		return @vContent
 
 	# Returns a new holder of the same objects, which changing leaves this one alone.
 	#

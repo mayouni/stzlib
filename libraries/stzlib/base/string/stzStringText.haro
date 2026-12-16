@@ -261,7 +261,7 @@ class stzStringText from stzObject
 				oScripts - [ :common, :inherited ]
 				tScript = oScripts[1]
 
-				if StzListQ(this.Scripts()).EachItemExistsIn([ tScript, :common, :inherited ])
+				if StzIsTrue(StzListQ(this.Scripts()).EachItemExistsIn([ tScript, :common, :inherited ]))
 					tResult = tScript
 				end
 			end
@@ -611,7 +611,7 @@ class stzStringText from stzObject
 
 	# TRUE if the text is a single word.
 	def IsWord
-		if @oString.IsEmpty()
+		if StzIsTrue(@oString.IsEmpty())
 			return 0
 		end
 		xH = @oString.Engine()

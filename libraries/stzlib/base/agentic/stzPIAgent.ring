@@ -55,6 +55,8 @@ class stzPIAgent from stzObject
 	@nHasMind = 0
 	@xPerceived = ""    # what the mind's readers read at each cycle (Perceive)
 	@aThinking = []     # the report of the last thinking step
+	@aGuards = []       # the detections that guard the agent's acts (Guard; stzAgentGuard.haro)
+	@aActs = []         # the acts that ran, oldest first, as StzAgentActRow gives them
 	@nWorkbench = 0     # the safe-world twin's ID -- an id, never the
 	# Builds an agent with a name, an empty memory, a governance record and no skills.
 	#
@@ -138,6 +140,55 @@ class stzPIAgent from stzObject
 	#   see        GiveMind, StzMindSettleIntoMemory
 	def Thinking()
 		return @aThinking
+
+	# Guards the agent's acts with a detection: an act that would make it fire is refused before it runs.
+	#
+	#   poDetection   a stzDetection of the burst, sequence or any shape, whose kinds are this agent's actions
+	#   returns       nothing; use GuardQ to chain
+	#   note          before a governed skill acts, once governance and the target gate have answered, the agent
+	#                 judges its acts inside the detection's window together with the act about to be taken; when
+	#                 the detection fires, that act is refused, in the trace and the security ledger, and the acts
+	#                 before it stand. The agent keeps a copy, so set the detection up before giving it
+	#   warning       raises an error for the unusual shape, for a detection that watches nothing, and for a burst
+	#                 or a sequence with no window (StzAgentGuardCheck)
+	#   see           Guards, Acts, RememberAct
+	def Guard(poDetection)
+		StzAgentGuardCheck(poDetection)
+		@aGuards + poDetection
+
+		def GuardQ(poDetection)
+			This.Guard(poDetection)
+			return This
+
+	# Returns the names of the detections that guard the agent's acts, in the order they were given.
+	#
+	#   returns    a list of texts; [ ] when the agent has no guard
+	#   see        Guard
+	def Guards()
+		_aOut_ = []
+		_n_ = len(@aGuards)
+		for _i_ = 1 to _n_
+			_aOut_ + @aGuards[_i_].Name()
+		next
+		return _aOut_
+
+	# Returns the acts the agent took, oldest first, as its guards read them.
+	#
+	#   returns    a list of hash lists [ :kind, :actor, :atWall, :skill, :target ]: the action, the agent, the wall
+	#              time in milliseconds, the skill and the target it acted on
+	#   note       only governed skills that ran are acts; the last thousand are kept (StzAgentActsKept)
+	#   see        Guard, RememberAct
+	def Acts()
+		return @aActs
+
+	# Gives the agent an act it took before, at its wall time, so an agent restored from its saved state keeps its history for its guards.
+	#
+	#   pcAction    the governed action
+	#   pnWallMs    when it was taken, in milliseconds since the epoch, the clock of StzAgentGuardNow
+	#   returns     nothing
+	#   see         Acts, Guard
+	def RememberAct(pcAction, pnWallMs)
+		@aActs = StzAgentActsWith(@aActs, StzAgentActRow(pcAction, @tName, pnWallMs, "", ""))
 
 	# Returns what happened to each skill on every cycle so far, in order.
 	#
@@ -291,6 +342,7 @@ class stzPIAgent from stzObject
 					ok
 					loop
 				ok
+				_cActTarget_ = ""
 				# GOVERNANCE GATE: a governed skill needs MayProceed -- and, when it
 				# names a target (pia 3, SPILLWAY part B), StzMayProceedTo, which
 				# resolves the target from memory and admits it BEFORE the act
@@ -305,7 +357,17 @@ class stzPIAgent from stzObject
 								:verified = 0, :why = StzTargetGateWhy() ]
 							loop
 						ok
-						_oSk_.SetTargetValue(StzTargetGateValue())
+						# SG, THE GUARD OF ACTS (stzAgentGuard.haro): an irreversible act names its target, and an act that would
+						# complete a pattern this agent is guarded against is refused -- after governance and the target gate, before any decision
+						_cGuardWhy_ = StzAgentGuardRefusal(@oGov, @tName, _cAction_, 1, @aGuards, @aActs)
+						if _cGuardWhy_ != ""
+							@aTrace + [ :skill = _oSk_.Name_(), :decision = "refused",
+								:verified = 0, :why = _cGuardWhy_ ]
+							StzNoteRefusal("agent.act", @tName, StzLower(_cAction_), _cGuardWhy_)
+							loop
+						ok
+						_cActTarget_ = StzTargetGateValue()
+						_oSk_.SetTargetValue(_cActTarget_)
 						@oGov.RecordDecision(@tName + "-" + _oSk_.Name_(),
 							"skill fired on met precondition; target " + _aTs_[1] + " '" +
 							StzTargetGateValue() + "'", @tName, _cAction_)
@@ -313,6 +375,15 @@ class stzPIAgent from stzObject
 						if @oGov.MayProceed(@tName, _cAction_) = 0
 							@aTrace + [ :skill = _oSk_.Name_(), :decision = "refused",
 								:verified = 0, :why = @oGov.Why() ]
+							loop
+						ok
+						# SG, THE GUARD OF ACTS (stzAgentGuard.haro): an irreversible act names its target, and an act that would
+						# complete a pattern this agent is guarded against is refused -- after governance, before any decision
+						_cGuardWhy_ = StzAgentGuardRefusal(@oGov, @tName, _cAction_, 0, @aGuards, @aActs)
+						if _cGuardWhy_ != ""
+							@aTrace + [ :skill = _oSk_.Name_(), :decision = "refused",
+								:verified = 0, :why = _cGuardWhy_ ]
+							StzNoteRefusal("agent.act", @tName, StzLower(_cAction_), _cGuardWhy_)
 							loop
 						ok
 						@oGov.RecordDecision(@tName + "-" + _oSk_.Name_(),
@@ -348,6 +419,13 @@ class stzPIAgent from stzObject
 				@aTrace + [ :skill = _oSk_.Name_(),
 					:decision = _cDecision_, :verified = _aR_[:verified],
 					:why = _aR_[:why] ]
+				# SG: a governed act that ran joins the record its guards read
+				if _cAction_ != "" and _cDecision_ = "ran"
+					@aActs + StzAgentActRow(_cAction_, @tName, StzAgentGuardNow(), _oSk_.Name_(), _cActTarget_)
+					if len(@aActs) > StzAgentActsKept()
+						del(@aActs, 1)
+					ok
+				ok
 				if _aR_[:verified] = 1
 					_nActed_++
 				ok

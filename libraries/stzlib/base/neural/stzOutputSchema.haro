@@ -1076,7 +1076,7 @@ func _StzOutputVerifyFields(pxValue, pvFields, ptPath, pbRefuseUnknown)
 		bHas = false
 		xRaw = ""
 		if Len(pxValue) > 0
-			if HasKey(pxValue, tName)
+			if StzIsTrue(HasKey(pxValue, tName))
 				bHas = true
 				xRaw = pxValue[tName]
 			end

@@ -1,14 +1,16 @@
-func StzListOfHashListsQ(paList)
-	return new stzListOfHashLists(paList)
-
-func StzHashListsQ(paList)
-	return new stzListOfHashLists(paList)
-
+func StzListOfHashListsQ(pxList)
+	return new stzListOfHashLists(pxList)
+end
+func StzHashListsQ(pxList)
+	return new stzListOfHashLists(pxList)
+end
 
 class stzHashLists from stzListOfHashLists
+end
 class stzListOfAssociativeLists from stzListOfHashLists
+end
 class stzAssociativeLists from stzListOfHashLists
-
+end
 # Holds a list of hash lists, such as the rows of a small record set, and wraps or prints them.
 #
 # Build one with new stzListOfHashLists(aList) or StzListOfHashListsQ(aList); it is a stzList, so
@@ -25,7 +27,7 @@ class stzAssociativeLists from stzListOfHashLists
 #   see        stzList, stzHashList
 class stzListOfHashLists from stzList
 	
-	@aContent
+	@vContent
 
 	# Builds the object from a list of hash lists, or from an empty list, and raises an error for anything else.
 	#
@@ -34,41 +36,41 @@ class stzListOfHashLists from stzList
 	#   returns    nothing; the object is built
 	#   warning    any other list or value raises "Can't create stzListOfHashLists object!"
 	#   see        Content
-	def init(paList)
-		if isList(paList) and
-		   ( Q(paList).IsEmpty() or Q(paList).IsListOfHashLists() )
+	def init(pxList)
+		if IsList(pxList) and
+		   ( StzIsTrue(Q(pxList).IsEmpty()) or StzIsTrue(Q(pxList).IsListOfHashLists()) )
 
-			@aContent = paList
+			@vContent = pxList
 
 		else
 			StzRaise("Can't create stzListOfHashLists object!")
-		ok
-
+		end
+	end
 	# Returns the hash lists the object holds, as they were given.
 	#
 	#   returns    a list of hash lists
 	#   note       Ring stores the keys in lowercase
 	#   see        Value, ListOfHashLists
-	def Content()
-		return @aContent
-
+	def Content
+		return @vContent
+	end
 		# Returns the hash lists the object holds, the same answer as Content.
 		#
 		#   returns    a list of hash lists
 		#   see        Content
-		def Value()
+		def Value
 			return Content()
-
+		end
 	# Returns a new stzListOfHashLists holding the same hash lists.
 	#
 	#   returns    a new stzListOfHashLists
 	#   see        Content
-	def Copy()
-		return new stzListOfHashLists(This.Content())
-
-	def ListOfHashLists()
-		return This.Content()
-
+	def Copy
+		return new stzListOfHashLists(this.Content())
+	end
+	def ListOfHashLists
+		return this.Content()
+	end
 	# Returns every hash list of the object, repeats included, where a set would drop the repeated ones.
 	#
 	#   returns    a list of hash lists, the same as Content today
@@ -78,45 +80,45 @@ class stzListOfHashLists from stzList
 	#              with Ring's = , which is FALSE for two lists
 	#   see        ToListOfStzHashLists
 	#@ aka  ToSetOfHashLists: set-style alias returning the deduplicated inner list. For a collection of hash-lists, deep equality is defined as Ring's '=' on the underlying list shapes.
-	def ToSetOfHashLists()
-		_aRes_ = []
-		_nLen_ = len(@aContent)
-		for _iSo_ = 1 to _nLen_
-			_aHl_ = @aContent[_iSo_]
-			_bSeen_ = 0
-			_nResLen_ = len(_aRes_)
-			for _jSo_ = 1 to _nResLen_
-				if _aRes_[_jSo_] = _aHl_
-					_bSeen_ = 1
+	def ToSetOfHashLists
+		xRes = []
+		nLen = Len(@vContent)
+		for iSo = 1 to nLen
+			xHl = @vContent[iSo]
+			bSeen = false
+			nResLen = Len(xRes)
+			for iJSo = 1 to nResLen
+				if xRes[iJSo] = xHl
+					bSeen = true
 					exit
-				ok
-			next
-			if NOT _bSeen_
-				_aRes_ + _aHl_
-			ok
-		next
-		return _aRes_
-
-		def ToSetOfHashListsQ()
-			return new stzListOfHashLists( This.ToSetOfHashLists() )
-
-		def ToSet()
-			return This.ToSetOfHashLists()
-
+				end
+			end
+			if not bSeen
+				xRes + xHl
+			end
+		end
+		return xRes
+	end
+		def ToSetOfHashListsQ
+			return new stzListOfHashLists( this.ToSetOfHashLists() )
+		end
+		def ToSet
+			return this.ToSetOfHashLists()
+		end
 	# Returns each hash list of the object wrapped in a stzHashList, in order.
 	#
 	#   returns    a list of stzHashList objects; [ ] for an empty object
 	#   see        Content
-	def ToListOfStzHashLists()
-		_aResult_ = []
-		_nLen_ = len(@aContent)
+	def ToListOfStzHashLists
+		xResult = []
+		nLen = Len(@vContent)
 
-		for i = 1 to _nLen_
-			_aResult_ + new stzHashList(@aContent[i])
-		next
+		for i = 1 to nLen
+			xResult + new stzHashList(@vContent[i])
+		end
 
-		return _aResult_
-
+		return xResult
+	end
 	# Prints every hash list, one key : value line per entry, with a blank line between the hash lists.
 	#
 	#   returns    nothing
@@ -124,33 +126,34 @@ class stzListOfHashLists from stzList
 	#   warning    A value that is itself a list raises error R21 (Using operator with values of
 	#              incorrect type) today; only texts and numbers print
 	#   see        ToListOfStzHashLists
-	def Show()
+	def Show
 
-		_cResult_ = ""
-		_nLen_ = len(@aContent)
+		tResult = ""
+		nLen = Len(@vContent)
 
-		for i = 1 to _nLen_
+		for i = 1 to nLen
 
-			_aHashList_ = @aContent[i]
-			_nLenHash_ = len(_aHashList_)
+			xHashList = @vContent[i]
+			nLenHash = Len(xHashList)
 
-			for j = 1 to _nLenHash_
-				_cLine_ = _aHashList_[j][1] + " : " + _aHashList_[j][2]
-				_cResult_ += _cLine_ + char(10)
-			next
+			for j = 1 to nLenHash
+				tLine = xHashList[j][1] + " : " + xHashList[j][2]
+				tResult += tLine + Char(10)
+			end
 
-			_cResult_ += char(10)
-		next
+			tResult += Char(10)
+		end
 
-		? ring_trim(_cResult_)
-
+		? ring_trim(tResult)
+	end
 		# Prints every hash list, one key : value line per entry, the same as Show under a misspelling.
 		#
 		#   returns    nothing
 		#   warning    A value that is itself a list raises error R21, as in Show
 		#   see        Show
 		#< @FuntionMisspelledForm
-		def Shwo()
-			This.Show()
-
+		def Shwo
+			this.Show()
+end
+		end
 		#>

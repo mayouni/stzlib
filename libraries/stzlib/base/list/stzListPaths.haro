@@ -1,0 +1,700 @@
+#---------------------------------#
+#  FUNCTIONS FOR PATH MANAGEMENT  #
+#---------------------------------#
+
+# An internal function used by stzList that generates paths
+# of a nested list from a particular string representation
+# of the list (formed from only "[", ",", and "]" and
+# removing all the other chars)
+
+func GeneratePaths(tStr)
+
+	xResult = []
+	xCurrentPath = []
+	xLevelCounts = [1]    # Start with 1 for first position
+    
+	nLen = Len(tStr)
+
+	for i = 1 to nLen
+		tChar = tStr[i]
+        
+		if tChar = "["
+			# Start new level
+			xLevelCounts + 1  # Start with position 1
+			xCurrentPath + 1  # Add current position to path
+			if Len(xCurrentPath) > 0
+				xResult + xCurrentPath
+		end
+            
+		elseif tChar = "]"
+			# Close current level
+			if Len(xCurrentPath) > 0
+				Del(xCurrentPath, Len(xCurrentPath))
+			end
+			if Len(xLevelCounts) > 0
+				Del(xLevelCounts, Len(xLevelCounts))
+			end
+            
+		elseif tChar = ","
+			# New item at current level
+			if Len(xLevelCounts) > 0
+				# Increment count at current level
+				xLevelCounts[Len(xLevelCounts)] += 1
+                
+				# Update path with new position
+				if Len(xCurrentPath) > 0
+					Del(xCurrentPath, Len(xCurrentPath))
+				end
+				xCurrentPath + xLevelCounts[Len(xLevelCounts)]
+                
+				# Add new path to result
+				if Len(xCurrentPath) > 0
+					xResult + xCurrentPath
+				end
+			end
+		end
+	end
+    
+	return xResult
+end
+	func GenPaths(xStr)
+		return GeneratePaths(xStr)
+	end
+func PathsIn(pxPath)
+	# EXAMPLE
+
+	# ? PathsTo([ 2, 3, 2 ]) )
+	#--> [
+	# 	[ 2 ],
+	# 	[ 2, 3 ],
+	# 	[ 2, 3, 2 ]
+	# ]
+
+	if StzIsTrue(CheckParams())
+		if not (IsList(pxPath) and StzIsTrue(IsListOfNumbers(pxPath)))
+			StzRaise("Incorrect param type! paPath must be a list of numbers.")
+		end
+	end
+
+	xResult = []
+	nLen = Len(pxPath)
+    
+	# Handle empty path case
+	if nLen = 0
+	        return []
+    	end
+    
+    	# Generate all possible subpaths
+
+	for i = 1 to nLen
+		xCurrentPath = 1 : i  # Initialize list with size _i_
+		nLenSubPath = i
+        
+		# Build the current subpath
+
+		for j = 1 to nLenSubPath
+			xCurrentPath[j] = pxPath[j]  # First fill with the original values
+		end
+        
+		# Add the current subpath to results
+
+		xTempList = 1 : i  # Create a new list for this combination
+
+		for j = 1 to i
+			xTempList[j] = xCurrentPath[j]
+		end
+
+		xResult + xTempList
+	end
+    
+	return xResult
+end
+	#< @FunctionAlternativeForms
+
+	func @PathsIn(pxPath)
+		return PathsIn(pxPath)
+	end
+	func PathsInPath(pxPath)
+		return PathsIn(pxPath)
+	end
+	func @PathsInPath(pxPath)
+		return PathsIn(pxPath)
+	end
+	#--
+
+	func PathsTo(pxPath)
+		return PathsIn(pxPath)
+	end
+	func @PathsTo(pxPath)
+		return PathsIn(pxPath)
+	end
+	func PathsToPath(pxPath)
+		return PathsIn(pxPath)
+	end
+	func @PathsToPath(pxPath)
+		return PathsIn(pxPath)
+	end
+	#>
+
+func LastPathIn(pxPath)
+	if StzIsTrue(CheckParams())
+		if not ( IsList(pxPath) and StzIsTrue(IsListOfNumbers(pxPath)) )
+			StzRaise("Incorrect param type! paPair muts be a list of numbers.")
+		end
+	end
+
+	nLen = Len(pxPath)
+	xResult = NthPathIn(nLen, pxPath)
+	return xResult
+end
+	#< @FunctionAlternativeForms
+
+	func LastPathInPath(pxPath)
+		return LastPathIn(pxPath)
+	end
+	func @LastPathIn(pxPath)
+		return LastPathIn(pxPath)
+	end
+	func @LastPathInPath(pxPath)
+		return LastPathIn(pxPath)
+	end
+	#>
+
+func NthPathIn(xN, pxPath)
+
+	if StzIsTrue(CheckParams())
+		if not IsNumber(xN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+	end
+
+	xPaths = PathsIn(pxPath)
+	nLen = Len(xPaths)
+
+	if xN < 1 or xN > nLen
+		StzRaise("Incorrect param value! n must be with in the path size.")
+	end
+
+	xResult = xPaths[xN]
+	return xResult
+end
+	#< @FunctionAlternativeForms
+
+	func NthPathInPath(xN, pxPath)
+		return NthPathIn(xN, pxPath)
+	end
+	func @NthPathIn(xN, pxPath)
+		return NthPathIn(xN, pxPath)
+	end
+	func @NthPathInPath(xN, pxPath)
+		return NthPathIn(xN, pxPath)
+	end
+	#>
+
+func PathsInXT(pxPaths)
+	# EXAMPLE
+
+	# ? @@NL( PathsInXT([ [ 2, 3 ], [ 2, 3, 2 ], [ 4 ] ]) )
+	#--> [
+	# 	[ 2 ],
+	# 	[ 2, 3 ],
+	# 	[ 2, 3, 2 ],
+	# 	[ 4 ]
+	# ]
+
+	if StzIsTrue(CheckParams())
+		if not (IsList(pxPaths) and StzIsTrue(IsListOfListsOfNumbers(pxPaths)))
+			StzRaise("Incorrect param type! paPaths must be a list of lists of numbers.")
+		end
+	end
+
+	xResult = []
+	nLen = Len(pxPaths)
+    
+	# Handle empty path case
+	if nLen = 0
+	        return []
+    	end
+    
+    	# Generate all possible subpaths
+
+	for i = 1 to nLen
+		xTempPaths = PathsIn(pxPaths[i])
+		nLenTemp = Len(xTempPaths)
+
+		for j = 1 to nLenTemp
+			xResult + xTempPaths[j]
+		end
+
+	end
+    
+	return U(xResult)
+end
+	#< @FunctionAlternativeForms
+
+	func @PathsInXT(pxPath)
+		return PathsInXT(pxPath)
+	end
+	func PathsInPathXT(pxPath)
+		return PathsInXT(pxPath)
+	end
+	func @PathsInPathXt(pxPath)
+		return PathsInXT(pxPath)
+	end
+	#>
+
+func LastPathInXT(pxPath)
+	if StzIsTrue(CheckParams())
+		if not ( IsList(pxPath) and StzIsTrue(IsListOfNumbers(pxPath)) )
+			StzRaise("Incorrect param type! paPair muts be a list of numbers.")
+		end
+	end
+
+	nN = Len(pxPath)
+	xResult = NthPathInXT(nN, pxPath)
+	return xResult
+end
+	#< @FunctionAlternativeForms
+
+	func LastPathInPathXT(pxPath)
+		return LastPathInXT(pxPath)
+	end
+	func @LastPathInXT(pxPath)
+		return LastPathInXT(pxPath)
+	end
+	func @LastPathInPathXT(pxPath)
+		return LastPathInXT(pxPath)
+	end
+	#>
+
+func NthPathInXT(xN, pxPath)
+
+	if StzIsTrue(CheckParams())
+		if not IsNumber(xN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+	end
+
+	xPaths = PathsToXT(pxPath)
+	nLen = Len(xPaths)
+
+	if xN < 1 or xN > nLen
+		StzRaise("Incorrect param value! n must be with in the path size.")
+	end
+
+	xResult = xPaths[xN]
+	return xResult
+end
+	#< @FunctionAlternativeForms
+
+	func NthPathInPathXT(xN, pxPath)
+		return NthPathInXT(xN, pxPath)
+	end
+	func @NthPathInXT(xN, pxPath)
+		return NthPathInXT(xN, pxPath)
+	end
+	func @NthPathInPathXT(xN, pxPath)
+		return NthPathInXT(xN, pxPath)
+	end
+	#>
+
+func ReducePaths(pxPaths)
+	# Returns the shortest unique ancestor paths
+    	# For example, between [2] and [2,2], we keep [2]
+    	# Between [3,1] and [3,1,2], we keep [3,1]
+
+	nLenPaths = Len(pxPaths)
+   	xResult = []
+
+	for i = 1 to nLenPaths
+
+		xPath = pxPaths[i]
+        	bShouldAdd = true
+        
+		for j = 1 to nLenPaths
+
+			xOtherPath = pxPaths[j]
+
+            		if xOtherPath != xPath and
+               		   StzIsTrue(IsSubPathOf(xOtherPath, xPath))
+
+                	   # If we find a shorter path that is a prefix of
+                	   # our current path, we skip the current path
+
+                		bShouldAdd = false
+                			exit
+            		end
+        	end
+        
+        	if bShouldAdd
+			xResult + xPath
+        	end
+    	end
+
+    	return xResult
+end
+	#< @FunctionAlternativeForms
+
+    	func ShortestCommonPaths(pxPaths)
+		return ReducePaths(pxPaths)
+    	end
+   	func CollapsePaths(pxPaths)
+		return ReducePaths(pxPaths)
+   	end
+	#--
+
+	func @ReducePaths(pxPaths)
+		return ReducePaths(pxPaths)
+	end
+    	func @ShortestCommonPaths(pxPaths)
+		return ReducePaths(pxPaths)
+    	end
+   	func @CollapsePaths(pxPaths)
+		return ReducePaths(pxPaths)
+   	end
+	#>
+
+func SortPaths(pxPaths)
+    	# Sorts paths in ascending order:
+    	# [4] should come after [3,1,2] because 4 > 3
+    	# [2,2] should come after [2,1] because at position 2: 2 > 1
+
+    	xResult = pxPaths
+    	nLen = Len(xResult)
+
+    	nLen1 = nLen - 1
+
+    	for i = 1 to nLen1
+
+		nLen2 = nLen - i
+
+        	for j = 1 to nLen2
+
+            		if StzIsTrue(PathIsGreaterThan(xResult[j], xResult[j+1]))
+
+                		xTemp = xResult[j]
+                		xResult[j] = xResult[j+1]
+                		xResult[j+1] = xTemp
+
+            		end
+        	end
+    	end
+
+    	return xResult
+end
+	func @SortPaths(pxPaths)
+		return SortPaths(pxPaths)
+	end
+func PathIsGreaterThan(pxPath1, pxPath2)
+    	# Compare paths lexicographically - first values matter most
+   	# [4] should come after [3,1,2] because 4 > 3
+    	# [2,2] should come after [2,1] because at position 2: 2 > 1
+
+	nLen1 = Len(pxPath1)
+	nLen2 = Len(pxPath2)
+
+   	nMin = @Min([ nLen1, nLen2 ])
+    
+    	# Compare common positions first
+
+	for i = 1 to nMin
+		if pxPath1[i] != pxPath2[i]
+			return pxPath1[i] > pxPath2[i]
+		end
+	end
+    
+    	# If one is ancestor of other, shorter comes first
+
+    	return nLen1 > nLen2
+end
+	func @PathIsGreaterThan(pxPath1, pxPath2)
+		return PathIsGreaterThan(pxPath1, pxPath2)
+	end
+func IsSubPathOf(pxShortPath, pxLongPath)
+    	# Returns TRUE if paShortPath is an initial segment of paLongPath
+   	 # Example: [2,1] is a subpath of [2,1,3] but not of [2,2]
+
+	nLenShort = Len(pxShortPath)
+
+    	if nLenShort >= Len(pxLongPath)
+
+        	return 0
+    	end
+    
+    	for i = 1 to nLenShort
+        	if pxShortPath[i] != pxLongPath[i]
+            		return 0
+        	end
+    	end
+    
+    	return 1
+end
+	func @IsSubPathOf(pxShortPath, pxLongPath)
+		return IsSubPathOf(pxShortPath, pxLongPath)
+	end
+func CommonPath(pxPaths)
+	if Len(pxPaths) = 0
+		return []
+	end
+
+	xShortestPath = pxPaths[1]
+	nLenPaths = Len(pxPaths)
+
+	# Find shortest path
+	for i = 1 to nLenPaths
+		if Len(pxPaths[i]) < Len(xShortestPath)
+			xShortestPath = pxPaths[i]
+		end
+	end
+
+	# Try each length from longest to shortest
+	nLen = Len(xShortestPath)
+	
+	for n = nLen to 1 step -1
+		xCandidate = []
+		
+		# Build candidate of length _n_
+		for j = 1 to n
+			xCandidate + xShortestPath[j]
+		end
+
+		bAllMatch = true
+		
+		# Check if all paths match this candidate at length _n_
+		for i = 1 to nLenPaths
+			if Len(pxPaths[i]) < n
+				bAllMatch = false
+				exit
+			end
+			
+			for j = 1 to n
+				if pxPaths[i][j] != xCandidate[j]
+					bAllMatch = false
+					exit
+				end
+			end
+		end
+
+		if bAllMatch = true
+			return xCandidate
+		end
+	end
+
+	return []
+end
+	#< @FunctionAlternativeForms
+
+	func PathsIntersection(pxPaths)
+		return CommonPath(pxPaths)
+	end
+	#--
+
+	func @CommonPath(pxPaths)
+		return CommonPath(pxPaths)
+	end
+	func @PathsIntersection(pxPaths)
+		return CommonPath(pxPaths)
+	end
+	#>
+
+func DeepestPath(pxPaths)
+	if StzIsTrue(CheckParams())
+		if not (IsList(pxPaths) and StzIsTrue(IsListOfListsOfNumbers(pxPaths)))
+			StzRaise("Incorrect param type! paPaths must be a list of lists of numbers.")
+		end
+	end
+
+	xSorted = SortPaths(pxPaths)
+	nLen = Len(xSorted)
+	xResult = xSorted[nLen]
+	return xResult
+end
+	func HighestPath(pxPaths)
+		return DeepestPath(pxPaths)
+	end
+	func @DeepestPath(pxPaths)
+		return DeepestPath(pxPaths)
+	end
+	func @HighestPath(pxPaths)
+		return DeepestPath(pxPaths)
+	end
+	func LargestPath(pxPaths)
+		return DeepestPath(pxPaths)
+	end
+	func @LargestPath(pxPaths)
+		return DeepestPath(pxPaths)
+	end
+func ShallowestPath(pxPaths)
+	if StzIsTrue(CheckParams())
+		if not (IsList(pxPaths) and StzIsTrue(IsListOfListsOfNumbers(pxPaths)))
+			StzRaise("Incorrect param type! paPaths must be a list of lists of numbers.")
+		end
+	end
+
+	xSorted = SortPaths(pxPaths)
+	xResult = xSorted[1]
+	return xResult
+end
+	func LowestPath(pxPaths)
+		return ShallowestPath(pxPaths)
+	end
+	func @ShallowestPath(pxPaths)
+		return ShallowestPath(pxPaths)
+	end
+	func @LowestPath(pxPaths)
+		return ShallowestPath(pxPaths)
+	end
+	func SmallestPath(pxPaths)
+		return ShallowestPath(pxPaths)
+	end
+	func @SmallestPath(pxPaths)
+		return ShallowestPath(pxPaths)
+	end
+func PathsSection(pxPath1, pxPath2)
+	# Returns all paths from paPath1 to paPath2, where
+	# paPath1 must be a subpath of paPath2
+	# Example: [2] and [2,3,1] -> [ [2], [2,3], [2,3,1] ]
+    
+    	if not StzIsTrue(IsSubPathOf(pxPath1, pxPath2))
+        	return []
+    	end
+    
+    	xResult = []
+   	nStart = Len(pxPath1)
+    	nEnd = Len(pxPath2)
+    
+    	for i = nStart to nEnd
+
+        	xTemp = []
+
+        	for j = 1 to i
+            		xTemp + pxPath2[j]
+        	end
+
+        	xResult + xTemp
+    	end
+    
+    	return xResult
+end
+	func @PathsSection(pxPath1, pxPath2)
+		return PathsSection(pxPath1, pxPath2)
+	end
+# Returns the longest path in terms of number of elements
+
+func LongestPath(xPaths)
+    if Len(xPaths) = 0
+        return []
+    end
+
+    xLongest = xPaths[1]
+    nMaxLen = Len(xLongest)
+    
+    nPathsLen2 = Len(xPaths)
+    for i = 2 to nPathsLen2
+        if Len(xPaths[i]) > nMaxLen
+            xLongest = xPaths[i]
+            nMaxLen = Len(xLongest)
+        end
+    end
+    
+    return xLongest
+end
+    func @LongestPath(xPaths)
+	return LongestPath(xPaths)
+    end
+# Returns the shortest path in terms of number of elements
+
+func ShortestPath(xPaths)
+    if Len(xPaths) = 0
+        return []
+    end
+
+    xShortest = xPaths[1]
+    nMinLen = Len(xShortest)
+    
+    nPathsLen = Len(xPaths)
+    for i = 2 to nPathsLen
+        if Len(xPaths[i]) < nMinLen
+            xShortest = xPaths[i]
+            nMinLen = Len(xShortest)
+        end
+    end
+    
+    return xShortest
+end
+    func @ShortestPath(xPaths)
+	return ShortestPath(xPaths)
+    end
+# Returns all paths whose depth is equal to a specified value
+
+func PathsWithDepth(xPaths, nDepth)
+    xResult = []
+    
+    nPaths2Len = Len(xPaths)
+    for iLoopPaths2 = 1 to nPaths2Len
+    	xPath = xPaths[iLoopPaths2]
+        if Len(xPath) = nDepth
+            xResult + xPath
+        end
+    end
+    
+    return xResult
+end
+    func @PathsWithPath(xPaths, xN)
+	return PathsWithDepth(xPaths, nDepth)
+    end
+# Returns all paths that are superpaths of a given path
+
+func SuperPathsOf(xPaths, xBasePath)
+    xResult = []
+    
+    nPaths1Len = Len(xPaths)
+    for iLoopPaths1 = 1 to nPaths1Len
+    	xPath = xPaths[iLoopPaths1]
+        if StzIsTrue(IsSubPathOf(xBasePath, xPath)) and xBasePath != xPath
+            xResult + xPath
+        end
+    end
+    
+    return xResult
+end
+    func @SuperPathsOf(xPaths, xBasePath)
+	return SuperPathsOf(xPaths, xBasePath)
+    end
+# Checks if a nested list forms a valid tree structure
+
+func IsTree(pxList)
+
+	# If it is not a list, it is not a tree
+	if not IsList(pxList)
+		return 0
+	end
+    
+	# A tree is a list of 2 items (the root name and the tree content)
+
+	if not Len(pxList) = 2
+		return 0
+	end
+    
+	# Which form a pair made of a lowercase string and a list
+
+	if not ( IsString(pxList[1]) and
+		 IsLower(pxList[1]) and
+
+		 IsList(pxList[2]) )
+
+		return 0
+	end
+    
+	# If all tests pass, it's a valid tree
+	return 1
+end
+	func IsATree(pxList)
+		return IsTree(pxList)
+	end
+	func @IsTree(pxList)
+		return IsTree(pxList)
+	end
+	func @IsATree(pxList)
+		return IsTree(pxList)
+	end

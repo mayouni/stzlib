@@ -1,0 +1,790 @@
+# Configuration
+$nMinValueForShortForm = 10
+$nDefaultShortFormItems = 3
+
+# Display width configuration
+$nMaxInlineWidth = 50          # Maximum width for keeping lists inline
+$nMaxCompactWidth = 35         # Maximum width for compact nested lists
+$nMaxComplexityThreshold = 30  # Complexity threshold for expansion
+
+$tIndentChar = Char(9)
+
+#--- Core Configuration Functions ---
+
+func MinShortForm
+    return $nMinValueForShortForm
+end
+func SetMinShortForm(xN)
+    if not IsNumber(xN)
+        Raise("MinShortForm value must be a number")
+    end
+    $nMinValueForShortForm = xN
+end
+func MaxInlineWidth
+    return $nMaxInlineWidth
+end
+func SetMaxInlineWidth(xN)
+    if not IsNumber(xN)
+        Raise("MaxInlineWidth value must be a number")
+    end
+    $nMaxInlineWidth = xN
+end
+func MaxCompactWidth
+    return $nMaxCompactWidth
+end
+func SetMaxCompactWidth(xN)
+    if not IsNumber(xN)
+        Raise("MaxCompactWidth value must be a number")
+    end
+    $nMaxCompactWidth = xN
+end
+func MaxComplexityThreshold
+    return $nMaxComplexityThreshold
+end
+func SetMaxComplexityThreshold(xN)
+    if not IsNumber(xN)
+        Raise("MaxComplexityThreshold value must be a number")
+    end
+    $nMaxComplexityThreshold = xN
+end
+#--- Main Display Functions ---
+
+func ComputableForm(pxValue)
+    return FormatValue(pxValue, " ", "")
+end
+func ComputableFormNL(pxValue)
+    if IsList(pxValue)
+        # Always use smart formatting for lists in NL mode
+        # The smart formatter will decide internally whether to expand or compact
+        return FormatValueSmartNL(pxValue, Char(10), "")
+    else
+        return ComputableForm(pxValue)
+    end
+end
+func ComputableFormXT(pxValue, tSep, tIndent)
+    return FormatValue(pxValue, tSep, tIndent)
+end
+#--- Short Form Functions ---
+
+func ComputableShortForm(pxValue)
+    return ComputableShortFormXT(pxValue, $nDefaultShortFormItems)
+end
+func ComputableShortFormXT(pxValue, pxItems)
+    if not (IsList(pxValue) or IsString(pxValue))
+        Raise("Short form only works with lists or strings")
+    end
+
+    nCsfxLen = GetLength(pxValue)
+
+    if nCsfxLen < $nMinValueForShortForm
+        return ComputableForm(pxValue)
+    end
+
+    # Accept either a single number (N first + N last) or a
+    # two-element list [nHead, nTail] for asymmetric short forms.
+
+    nHead = 0
+    nTail = 0
+    if IsNumber(pxItems)
+        nHead = pxItems
+        nTail = pxItems
+    elseif IsList(pxItems) and Len(pxItems) = 2 and
+        IsNumber(pxItems[1]) and IsNumber(pxItems[2])
+        nHead = pxItems[1]
+        nTail = pxItems[2]
+    else
+        Raise("Number of items must be a number or a 2-element list [nHead, nTail]")
+    end
+
+    if (nHead + nTail) >= nCsfxLen
+        return ComputableForm(pxValue)
+    end
+
+    if IsList(pxValue)
+        return FormatShortList(pxValue, [ nHead, nTail ])
+    else
+        return FormatShortString(pxValue, nHead)
+    end
+end
+#--- Short Form Functions ---
+
+func ComputableShortFormNL(pxValue)
+    return ComputableShortFormXTNL(pxValue, $nDefaultShortFormItems)
+end
+func ComputableShortFormXTNL(pxValue, nItems)
+    if not (IsList(pxValue) or IsString(pxValue))
+        Raise("Short form only works with lists or strings")
+    end
+
+    nCsfxnlLen = GetLength(pxValue)
+
+    if nCsfxnlLen < $nMinValueForShortForm
+        return ComputableFormNL(pxValue)
+    end
+
+    if not IsNumber(nItems)
+        Raise("Number of items must be a number")
+    end
+
+    if nItems * 2 >= nCsfxnlLen
+        return ComputableFormNL(pxValue)
+    end
+
+    if IsList(pxValue)
+        return FormatShortListNL(pxValue, nItems)
+    else
+        return FormatShortString(pxValue, nItems)
+    end
+end
+
+    func ComputableShortFormNLXT(pxValue, nItems)
+	return ComputableShortFormXTNL(pxValue, nItems)
+    end
+#--- Display Functions (with output) ---
+
+func Show(pxValue)
+    ? ComputableForm(pxValue)
+end
+func ShowNL(pxValue)
+    ? ComputableFormNL(pxValue)
+end
+func ShowShort(pxValue)
+    ? ComputableShortForm(pxValue)
+end
+func ShowShortNL(pxValue)
+    ? ComputableShortFormNL(pxValue)
+end
+func ShowShortXT(pxValue, nItems)
+    ? ComputableShortFormXT(pxValue, nItems)
+end
+func ShowShortXTNL(pxValue, nItems)
+    ? ComputableShortFormXTNL(pxValue, nItems)
+end
+    func ShowShortNLXT(pxValue, nItems)
+	return ShowShortXTNL(pxValue, nItems)
+    end
+#--- Helper Functions ---
+
+func GetLength(pxValue)
+    if IsList(pxValue)
+        return Len(pxValue)
+    else
+        # Count Unicode codepoints (not bytes) in a UTF-8 string
+        nGlCount = 0
+        nGlBytes = Len(pxValue)
+        iGl = 1
+        while iGl <= nGlBytes
+            tGl = Ascii(pxValue[iGl])
+            if (tGl & 0x80) = 0        # 1-byte (ASCII)
+                iGl++
+            elseif (tGl & 0xE0) = 0xC0    # 2-byte
+                iGl += 2
+            elseif (tGl & 0xF0) = 0xE0    # 3-byte
+                iGl += 3
+            elseif (tGl & 0xF8) = 0xF0    # 4-byte
+                iGl += 4
+            else
+                iGl++                   # invalid byte, skip
+            end
+            nGlCount++
+        end
+        return nGlCount
+    end
+end
+# Smart expansion logic - only expand when it truly improves readability
+func ShouldExpandListSmart(xList)
+    if not IsList(xList)
+        return 0
+    end
+
+    # Always expand if the inline version would be too long
+    nSelsEstWidth = EstimateInlineWidth(xList)
+    if nSelsEstWidth > $nMaxInlineWidth
+        return 1
+    end
+
+    # Don't expand very small lists
+    if Len(xList) <= 2
+        return 0
+    end
+
+    # Calculate the "complexity score" of the list
+    nSelsCpx = CalculateComplexity(xList)
+
+    # Expand if genuinely complex OR if it would be too wide
+    return nSelsCpx > $nMaxComplexityThreshold or nSelsEstWidth > ($nMaxInlineWidth * 0.8)
+end
+func CalculateComplexity(xList)
+    nCcScore = 0
+
+    # Base score for list length
+    nCcScore += Len(xList) * 5
+
+    # Penalty for deep nesting (more than 2 levels)
+    nCcMaxDepth = GetMaxDepth(xList)
+    if nCcMaxDepth > 2
+        nCcScore += (nCcMaxDepth - 2) * 20
+    end
+
+    # Score for long strings
+    nList8Len = Len(xList)
+    for iLoopList8 = 1 to nList8Len
+    	xItemCcStr = xList[iLoopList8]
+        if IsString(xItemCcStr) and Len(xItemCcStr) > 30
+            nCcScore += Len(xItemCcStr)
+        end
+    end
+
+    # Score for wide nested lists (lists with many items)
+    nList7Len = Len(xList)
+    for iLoopList7 = 1 to nList7Len
+    	xItemCcLst = xList[iLoopList7]
+        if IsList(xItemCcLst) and Len(xItemCcLst) > 5
+            nCcScore += Len(xItemCcLst) * 3
+        end
+    end
+
+    return nCcScore
+end
+func GetMaxDepth(xList)
+    nGmdMaxDepth = 1
+
+    nList6Len = Len(xList)
+    for iLoopList6 = 1 to nList6Len
+    	xItemGmd = xList[iLoopList6]
+        if IsList(xItemGmd)
+            nGmdDepth = 1 + GetMaxDepth(xItemGmd)
+            if nGmdDepth > nGmdMaxDepth
+                nGmdMaxDepth = nGmdDepth
+            end
+        end
+    end
+
+    return nGmdMaxDepth
+end
+
+# Smart formatting specifically for NL mode - always considers expansion
+# A value as text, the way `"" + x` wrote it before the move: a whole number bare (7, 3.0 -> "7", "3"),
+# any other number with two places (2.5 -> "2.50", 1/3 -> "0.33"), anything else as StzValueText() writes it.
+func StzValueText(pxValue)
+	if not IsNumber(pxValue)
+		return String(pxValue)
+	end
+	fV = Float(pxValue)
+	if fV > 9.0e18f or fV < -9.0e18f
+		return String(pxValue)
+	end
+	if not (fV - Float(Floor(pxValue)) > 0.0f)
+		return String(Floor(pxValue))
+	end
+	tV = String(Decimal(pxValue, 2))
+	# a small negative rounds to -0.00, as printf writes it
+	if fV < 0.0f and Left(tV, 1) != "-"
+		tV = "-" + tV
+	end
+	return tV
+end
+func FormatValueSmartNL(pxValue, tSep, tIndent)
+    if IsNumber(pxValue)
+        return StzValueText(pxValue)
+        
+    elseif IsString(pxValue)
+        return FormatString(pxValue)
+        
+    elseif IsList(pxValue)
+        return FormatListSmartNL(pxValue, tSep, tIndent)
+        
+    elseif IsObject(pxValue)
+        return ObjectVarName(pxValue)
+        
+    elseif Type(pxValue) = "BOOLEAN"
+        # a boolean prints as the 1 or 0 a list held before it was .haro
+        if pxValue  return "1"  end
+        return "0"
+
+    else
+        Raise("Unsupported value type")
+    end
+end
+
+func FormatListSmart(xList, tSep, tIndent)
+    if Len(xList) = 0
+        return "[ ]"
+    end
+
+    # Check if this list can be compacted
+    if StzIsTrue(CanCompactList(xList))
+        return FormatCompactList(xList)
+    end
+
+    # Otherwise, use regular expanded formatting
+    tFlsResult = "[" + tSep
+    nFlsLen = Len(xList)
+    for iFls = 1 to nFlsLen
+        tFlsResult += tIndent + $tIndentChar + FormatValueSmart(xList[iFls], tSep, tIndent + $tIndentChar)
+
+        if iFls < nFlsLen
+            tFlsResult += ","
+        end
+        tFlsResult += tSep
+    end
+
+    tFlsResult += tIndent + "]"
+    return tFlsResult
+end
+
+# Smart list formatting specifically for NL mode
+func FormatListSmartNL(xList, tSep, tIndent)
+    if Len(xList) = 0
+        return "[ ]"
+    end
+
+    # In NL mode, check if the top-level list should be expanded
+    nFlsnlInline = EstimateInlineWidth(xList)
+
+    # More aggressive expansion for readability
+    bFlsnlExpand = false
+
+    # Expand if too wide
+    if nFlsnlInline > $nMaxInlineWidth
+        bFlsnlExpand = true
+    end
+
+    # Expand if contains nested lists (visual complexity)
+    if not bFlsnlExpand
+        nList5Len = Len(xList)
+        for iLoopList5 = 1 to nList5Len
+        	xItemFlsnlNest = xList[iLoopList5]
+            if IsList(xItemFlsnlNest) and Len(xItemFlsnlNest) > 0
+                bFlsnlExpand = true
+                exit
+            end
+        end
+    end
+
+    # Expand if more than 3 items
+    if not bFlsnlExpand and Len(xList) > 3
+        bFlsnlExpand = true
+    end
+
+    if bFlsnlExpand
+        tFlsnlResult = "[" + tSep
+        tFlsnlNextIndent = tIndent + $tIndentChar
+        nFlsnlLen = Len(xList)
+
+        for iFlsnl = 1 to nFlsnlLen
+            # For each item, decide whether to keep it compact or not
+            tFlsnlItem = FormatItemForNL(xList[iFlsnl], tFlsnlNextIndent)
+            tFlsnlResult += tFlsnlNextIndent + tFlsnlItem
+
+            if iFlsnl < nFlsnlLen
+                tFlsnlResult += ","
+            end
+            tFlsnlResult += tSep
+        end
+
+        tFlsnlResult += tIndent + "]"
+        return tFlsnlResult
+    end
+
+    # If it's simple enough, keep it compact
+    return FormatCompactList(xList)
+end
+
+# Format individual items in NL mode
+func FormatItemForNL(pxValue, tBaseIndent)
+    if IsNumber(pxValue)
+        return StzValueText(pxValue)
+
+    elseif IsString(pxValue)
+        return FormatString(pxValue)
+
+    elseif IsList(pxValue)
+        # For nested lists, be more conservative about keeping them inline
+        nFifnlWidth = EstimateInlineWidth(pxValue)
+
+        # Only keep simple, short lists inline
+        if Len(pxValue) <= 3 and nFifnlWidth <= $nMaxCompactWidth and not StzIsTrue(ContainsNestedLists(pxValue))
+            return FormatCompactList(pxValue)
+        else
+            # If nested list is complex, expand it too
+            return FormatListSmartNL(pxValue, Char(10), tBaseIndent)
+        end
+
+    elseif IsObject(pxValue)
+        return ObjectVarName(pxValue)
+
+    elseif Type(pxValue) = "BOOLEAN"
+        # a boolean prints as the 1 or 0 a list held before it was .haro
+        if pxValue  return "1"  end
+        return "0"
+
+    else
+        Raise("Unsupported value type")
+    end
+end
+
+# Check if a list contains nested lists
+func ContainsNestedLists(xList)
+    nList4Len = Len(xList)
+    for iLoopList4 = 1 to nList4Len
+    	xItemCnl = xList[iLoopList4]
+        if IsList(xItemCnl)
+            return 1
+        end
+    end
+    return 0
+end
+# Determine if a list can be compacted (kept on fewer lines)
+func CanCompactList(xList)
+    # Don't compact very long lists
+    if Len(xList) > 6
+        return 0
+    end
+
+    # Check the total "width" if we were to format inline
+    nCclTotal = EstimateInlineWidth(xList)
+
+    # Compact only if it would fit comfortably and isn't too complex
+    if nCclTotal > $nMaxCompactWidth
+        return 0
+    end
+
+    # Don't compact if it contains nested lists (adds visual complexity)
+    nList3Len = Len(xList)
+    for iLoopList3 = 1 to nList3Len
+    	xItemCcl = xList[iLoopList3]
+        if IsList(xItemCcl) and Len(xItemCcl) > 0
+            return 0
+        end
+    end
+
+    return 1
+end
+func EstimateInlineWidth(xList)
+    nEiwWidth = 4  # [ and ]
+    nEiwLen = Len(xList)
+
+    for iEiw = 1 to nEiwLen
+        if iEiw > 1
+            nEiwWidth += 2  # ", "
+        end
+
+        nEiwWidth += EstimateItemWidth(xList[iEiw])
+    end
+
+    return nEiwWidth
+end
+func EstimateItemWidth(pxValue)
+    if IsNumber(pxValue)
+        return Len(StzValueText(pxValue))
+        
+    elseif IsString(pxValue)
+        return Len(pxValue) + 2  # quotes
+        
+    elseif IsList(pxValue)
+        if Len(pxValue) = 0
+            return 3  # [ ]
+        else
+            # For nested lists, calculate their actual inline width
+            return EstimateInlineWidth(pxValue)
+        end
+        
+    else
+        return 10  # Default estimate
+    end
+end
+func FormatCompactList(xList)
+    tFclResult = "[ "
+    nFclLen = Len(xList)
+
+    for iFcl = 1 to nFclLen
+        tFclResult += FormatValueCompact(xList[iFcl])
+
+        if iFcl < nFclLen
+            tFclResult += ", "
+        end
+    end
+
+    tFclResult += " ]"
+    return tFclResult
+end
+func FormatValueCompact(pxValue)
+    if IsNumber(pxValue)
+        return StzValueText(pxValue)
+        
+    elseif IsString(pxValue)
+        return FormatString(pxValue)
+        
+    elseif IsList(pxValue)
+        # For nested lists in compact mode, try to keep them inline if small
+        if Len(pxValue) <= 5 and EstimateInlineWidth(pxValue) <= 30
+            return FormatCompactList(pxValue)
+        else
+            # If too complex, fall back to minimal formatting
+            return FormatList(pxValue, " ", "")
+        end
+        
+    elseif IsObject(pxValue)
+        return ObjectVarName(pxValue)
+        
+    elseif Type(pxValue) = "BOOLEAN"
+        # a boolean prints as the 1 or 0 a list held before it was .haro
+        if pxValue  return "1"  end
+        return "0"
+
+    else
+        Raise("Unsupported value type")
+    end
+end
+# Original helper functions (unchanged)
+func ShouldExpandList(xList)
+    if not IsList(xList)
+        return 0
+    end
+
+    # Expand if list is long
+    if Len(xList) > 7
+        return 1
+    end
+
+    # Expand if contains nested lists
+    nList2Len = Len(xList)
+    for iLoopList2 = 1 to nList2Len
+    	xItemSelNest = xList[iLoopList2]
+        if IsList(xItemSelNest)
+            return 1
+        end
+    end
+
+    # Expand if contains long strings
+    nList1Len = Len(xList)
+    for iLoopList1 = 1 to nList1Len
+    	xItemSelStr = xList[iLoopList1]
+        if IsString(xItemSelStr) and Len(xItemSelStr) > 20
+            return 1
+        end
+    end
+
+    return 0
+end
+func FormatValue(pxValue, tSep, tIndent)
+    if IsNumber(pxValue)
+        return StzValueText(pxValue)
+
+    elseif IsString(pxValue)
+        return FormatString(pxValue)
+
+    elseif IsList(pxValue)
+        return FormatList(pxValue, tSep, tIndent)
+        
+    elseif IsObject(pxValue)
+        return ObjectVarName(pxValue)
+        
+    elseif Type(pxValue) = "BOOLEAN"
+        # a boolean prints as the 1 or 0 a list held before it was .haro
+        if pxValue  return "1"  end
+        return "0"
+
+    else
+        Raise("Unsupported value type")
+    end
+end
+func FormatString(tStr)
+    if tStr = ""
+        return '""'
+    end
+    
+    # Choose quote character based on content
+    if StzFindFirst('"', tStr) > 0 and StzFindFirst("'", tStr) = 0
+        return "'" + tStr + "'"
+    else
+        return '"' + tStr + '"'
+    end
+end
+func FormatList(xList, tSep, tIndent)
+    if Len(xList) = 0
+        return "[ ]"
+    end
+
+    tFlResult = "[" + tSep
+    nFlLen = Len(xList)
+
+    for iFl = 1 to nFlLen
+        tFlResult += FormatValue(xList[iFl], tSep + tIndent, tIndent)
+
+        if iFl < nFlLen
+            tFlResult += "," + tSep
+        end
+    end
+
+    tFlResult += tSep + "]"
+
+    return tFlResult
+end
+func FormatListNL(xList, tSep, tIndent)
+    if Len(xList) = 0
+        return "[ ]"
+    end
+
+    tFlnlResult = "[" + Char(10) + tIndent
+    nFlnlLen = Len(xList)
+
+    for iFlnl = 1 to nFlnlLen
+        tFlnlResult += Char(9) + FormatValue(xList[iFlnl], tSep, tIndent)
+
+        if iFlnl < nFlnlLen
+            tFlnlResult += "," + tSep + Char(10)
+        end
+    end
+
+    tFlnlResult += Char(10) + "]"
+    return tFlnlResult
+end
+func FormatShortList(xList, pxItems)
+    xFslShort = []
+    nFslLen = Len(xList)
+
+    # Accept symmetric (number) or asymmetric ([nHead, nTail]) request.
+    nFslHead = 0
+    nFslTail = 0
+    if IsNumber(pxItems)
+        nFslHead = pxItems
+        nFslTail = pxItems
+    elseif IsList(pxItems) and Len(pxItems) = 2
+        nFslHead = pxItems[1]
+        nFslTail = pxItems[2]
+    end
+
+    # Add first nHead items
+    for iFslHead = 1 to nFslHead
+        xFslShort + xList[iFslHead]
+    end
+
+    # Add ellipsis
+    xFslShort + "..."
+
+    # Add last nTail items
+    for iFslTail = (nFslLen - nFslTail + 1) to nFslLen
+        xFslShort + xList[iFslTail]
+    end
+
+    return FormatList(xFslShort, " ", "")
+end
+
+func FormatShortListNL(xList, nItems)
+    xFslnlShort = []
+    nFslnlLen = Len(xList)
+
+    # Add first nItems
+    for iFslnlHead = 1 to nItems
+        xFslnlShort + xList[iFslnlHead]
+    end
+
+    # Add ellipsis
+    xFslnlShort + "..."
+
+    # Add last nItems
+    for iFslnlTail = (nFslnlLen - nItems + 1) to nFslnlLen
+        xFslnlShort + xList[iFslnlTail]
+    end
+
+    return FormatListNL(xFslnlShort, " ", "")
+end
+func FormatShortString(tStr, nItems)
+    # Build a list of Unicode character byte-offsets and lengths
+    xFssChars = []
+    nFssBytes = Len(tStr)
+    iFssScan = 1
+    while iFssScan <= nFssBytes
+        tFssByte = Ascii(tStr[iFssScan])
+        if (tFssByte & 0x80) = 0
+            nFssCharLen = 1
+        elseif (tFssByte & 0xE0) = 0xC0
+            nFssCharLen = 2
+        elseif (tFssByte & 0xF0) = 0xE0
+            nFssCharLen = 3
+        elseif (tFssByte & 0xF8) = 0xF0
+            nFssCharLen = 4
+        else
+            nFssCharLen = 1
+        end
+        xFssChars + [iFssScan, nFssCharLen]
+        iFssScan += nFssCharLen
+    end
+
+    nFssLen = Len(xFssChars)
+    tFssResult = ""
+
+    # Add first nItems characters
+    for iFssHead = 1 to nItems
+        if iFssHead <= nFssLen
+            tFssResult += StzMid(tStr, xFssChars[iFssHead][1], xFssChars[iFssHead][2])
+        end
+    end
+
+    tFssResult += "..."
+
+    # Add last nItems characters
+    for iFssTail = (nFssLen - nItems + 1) to nFssLen
+        if iFssTail >= 1 and iFssTail <= nFssLen
+            tFssResult += StzMid(tStr, xFssChars[iFssTail][1], xFssChars[iFssTail][2])
+        end
+    end
+
+    return tFssResult
+end
+#--- Convenient Aliases ---
+
+func @@(pxValue)
+    return ComputableForm(pxValue)
+end
+func @@NL(pxValue)
+    return ComputableFormNL(pxValue)
+end
+# Spacified-newline form -- same as @@NL plus a leading blank line
+# so the printed block visually detaches from prior output.
+# Used by 386_classify, 387_classify and similar narrative blocks.
+func @@SP(pxValue)
+    return Char(10) + ComputableFormNL(pxValue)
+end
+func @@NL1(pxValue)
+	tAanl1Result = "[" + Char(10)
+	nAanl1Len = Len(pxValue)
+	for iAanl1 = 1 to nAanl1Len
+		tAanl1Result += Char(9) + @@(pxValue[iAanl1])
+		if iAanl1 < nAanl1Len
+			tAanl1Result += "," + Char(10)
+		else
+			tAanl1Result += Char(10)
+		end
+	end
+	tAanl1Result += "]"
+	return tAanl1Result
+end
+#-- @@XT: the EXTENDED computable form -- like @@NL but with a caller-chosen
+#-- line separator and per-element prefix. @@XT(list, NL, TAB) == @@NL(list);
+#-- pass a custom prefix (e.g. "#" + TAB) to indent/annotate each row.
+func @@XT(pxValue, ptSep, ptPrefix)
+	if not IsList(pxValue)
+		return @@(pxValue)
+	end
+	tAaxtRes = "[" + ptSep
+	nAaxtLen = Len(pxValue)
+	for iAaxt = 1 to nAaxtLen
+		tAaxtRes += ptPrefix + @@(pxValue[iAaxt])
+		if iAaxt < nAaxtLen
+			tAaxtRes += "," + ptSep
+		else
+			tAaxtRes += ptSep
+		end
+	end
+	tAaxtRes += ptPrefix + "]"
+	return tAaxtRes
+end
+func @@S(pxValue)
+    return ComputableShortForm(pxValue)
+end
+func @@SXT(pxValue, nItems)
+    return ComputableShortFormXT(pxValue, nItems)
+end

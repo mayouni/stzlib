@@ -276,7 +276,7 @@ class stzStringIO from stzObject
 	def ToCSV
 		tContent = @oString.Content()
 		oFinder = new stzStringFinder(tContent)
-		if StzIsTrue(oFinder.Contains(",")) or StzIsTrue(oFinder.Contains('"')) or oFinder.Contains(Char(10))
+		if StzIsTrue(oFinder.Contains(",")) or StzIsTrue(oFinder.Contains('"')) or StzIsTrue(oFinder.Contains(Char(10)))
 			tContent = @ReplaceCS(tContent, '"', '""', 1)
 			return '"' + tContent + '"'
 		else

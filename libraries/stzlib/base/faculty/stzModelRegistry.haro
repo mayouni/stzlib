@@ -301,7 +301,7 @@ func StzPlacementOS
 end
 func StzImplementationAvailable(pxImpl, ptLang)
 	vP = []
-	if HasKey(pxImpl, :platforms) vP = pxImpl[:platforms] end
+	if StzIsTrue(HasKey(pxImpl, :platforms)) vP = pxImpl[:platforms] end
 	if IsList(vP) and Len(vP) > 0
 		if Len(StzFind(StzPlacementOS(), vP)) = 0
 			return [ 0, "exists only on " + _StzJoinComma(vP) + "; this is " + StzPlacementOS() ]
@@ -311,12 +311,12 @@ func StzImplementationAvailable(pxImpl, ptLang)
 	xPk = StzModelPackAvailable(pxImpl)
 	if not StzIsTrue(xPk[1]) return xPk end
 	# MP3: the files the catalogue says it needs (for this language) must be here -- a floor that needs a model file included
-	if HasKey(pxImpl, :faculty) and IsString(pxImpl[:faculty]) and pxImpl[:faculty] != ""
+	if StzIsTrue(HasKey(pxImpl, :faculty)) and IsString(pxImpl[:faculty]) and pxImpl[:faculty] != ""
 		xFiles = StzImplementationFilesAvailable(pxImpl[:faculty], pxImpl[:id], ptLang)
 		if not StzIsTrue(xFiles[1]) return xFiles end
 	end
 	tFn = ""
-	if HasKey(pxImpl, :available) tFn = pxImpl[:available] end
+	if StzIsTrue(HasKey(pxImpl, :available)) tFn = pxImpl[:available] end
 	if not IsString(tFn) or tFn = "" return [ 1, "" ] end
 	for i = 1 to Len($vStzPlacementProbes)
 		if $vStzPlacementProbes[i][1] = tFn return call $vStzPlacementProbes[i][2](ptLang) end
@@ -410,7 +410,7 @@ func StzResolveFaculty(pxReq, pxPins)
 	if not IsList(pxPins) vPins = [] else vPins = pxPins end
 
 	# 1. an explicit pin to the floor, or the process-wide deterministic policy
-	if HasKey(vPins, :floor) and StzIsTrue(vPins[:floor])
+	if StzIsTrue(HasKey(vPins, :floor)) and StzIsTrue(vPins[:floor])
 		Add(vWhy, "pinned to the floor '" + vFloor[:id] + "'")
 		return _StzPlan(tFac, vFloor, vWhy, vRej, vFloor, 1)
 	end
@@ -420,7 +420,7 @@ func StzResolveFaculty(pxReq, pxPins)
 	end
 
 	# 2. an explicit pin to one implementation: it runs, or the plan is a refusal -- never a silent substitute
-	if HasKey(vPins, :impl) and vPins[:impl] != ""
+	if StzIsTrue(HasKey(vPins, :impl)) and vPins[:impl] != ""
 		for i = 1 to Len(xImpls)
 			if xImpls[i][:id] = vPins[:impl]
 				if not StzIsTrue(StzImplementationIsInstalled(xImpls[i]))
@@ -457,7 +457,7 @@ func StzResolveFaculty(pxReq, pxPins)
 	# 3. the hard filters, each recorded when it removes a candidate
 	vCand = []
 	vSet = []
-	if HasKey(vPins, :set) vSet = vPins[:set] end
+	if StzIsTrue(HasKey(vPins, :set)) vSet = vPins[:set] end
 	for i = 1 to Len(xImpls)
 		xA = xImpls[i]
 		if xA[:kind] = "floor" loop end
@@ -512,7 +512,7 @@ func StzResolveFaculty(pxReq, pxPins)
 	# 4. the quality gate: measured, and STRICTLY better than the measured floor -- on the requested language's
 	# own measurements when the faculty is measured per language and the requirement names one language
 	tGold = xFac[:goldenversion]
-	if HasKey(xFac, :langkey) and xFac[:langkey] != "" and Len(xReq[:languages]) = 1
+	if StzIsTrue(HasKey(xFac, :langkey)) and xFac[:langkey] != "" and Len(xReq[:languages]) = 1
 		tLg = Lower(xReq[:languages][1])
 		if StzIsTrue(_StzAnyMeasuredIn(tFac, xImpls, tGold + "/" + tLg))
 			tGold = tGold + "/" + tLg

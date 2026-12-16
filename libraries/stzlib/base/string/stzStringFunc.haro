@@ -175,7 +175,7 @@ func ReplaceCharsW(pxStr, pxCondition, pxNewChar)
 end
 func StzNamedString(pxNamed)
 	if StzIsTrue(CheckingParams())
-		if not (IsList(pxNamed) and Q(pxNamed).IsPairOfStrings())
+		if not (IsList(pxNamed) and StzIsTrue(Q(pxNamed).IsPairOfStrings()))
 			StzRaise("Incorrect param type! paNamed must be a pair of strings.")
 		end
 	end
@@ -502,7 +502,7 @@ end
 
 func StzStartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
 	if IsString(pxStrOrList) and IsString(pxSubStrOrItem)
-		bCase = CaseSensitive(bCaseSensitive)
+		bCase = StzIsTrue(CaseSensitive(bCaseSensitive))
 		xStr = StzEngineString(pxStrOrList)
 		nResult = StzEngineStringStartsWithCS(xStr, pxSubStrOrItem, bCase)
 		StzEngineStringFree(xStr)
@@ -544,7 +544,7 @@ end
 
 func StzEndsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
 	if IsString(pxStrOrList) and IsString(pxSubStrOrItem)
-		bCase = CaseSensitive(bCaseSensitive)
+		bCase = StzIsTrue(CaseSensitive(bCaseSensitive))
 		xStr = StzEngineString(pxStrOrList)
 		nResult = StzEngineStringEndsWithCS(xStr, pxSubStrOrItem, bCase)
 		StzEngineStringFree(xStr)
@@ -590,7 +590,7 @@ func StzStringContainsCS(pxStr, pxSubStr, pxCaseSensitive)
 		return 0
 	end
 
-	bCase = CaseSensitive(pxCaseSensitive)
+	bCase = StzIsTrue(CaseSensitive(pxCaseSensitive))
 
 	xStr = StzEngineString(pxStr)
 	nResult = StzEngineStringContainsCS(xStr, pxSubStr, bCase)
@@ -1881,7 +1881,7 @@ end
 		return StzInterpolate(ptStr)
 	end
 func StzNCopies(pxN, pxP)
-	if IsList(pxP) and Q(pxP).IsFromOrOfNamedParam()
+	if IsList(pxP) and StzIsTrue(Q(pxP).IsFromOrOfNamedParam())
 		pxP = pxP[2]
 	end
 
@@ -2253,7 +2253,7 @@ func StzSplitAtCS(pxData, pxSubStr, pxCaseSensitive)
 		StzRaise("Incorrect param type! cData and cSubStr must both be strings.")
 	end
 
-	bCase = CaseSensitive(pxCaseSensitive)
+	bCase = StzIsTrue(CaseSensitive(pxCaseSensitive))
 
 	xStr = StzEngineString(pxData)
 	nCount = StzEngineStringSplitCountCS(xStr, pxSubStr, bCase)

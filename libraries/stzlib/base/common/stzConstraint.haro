@@ -220,7 +220,7 @@ class stzConstraint from stzObject
 		@tLastError = ""
 
 		try
-			bHolds = StzMethodExprHolds(this.Object(), _StzConstraintBody(@tConstraint), [])
+			bHolds = StzIsTrue(StzMethodExprHolds(this.Object(), _StzConstraintBody(@tConstraint), []))
 		catch
 			@tLastError = StzTrim(cCatchError)
 			return "broken"

@@ -2851,7 +2851,7 @@ $tMarquerChar = "#"
 		return tResult
 	end
 	func TheseCards(vtCards)
-		if not (IsList(vtCards) and IsListOfStrings(vtCards))
+		if not (IsList(vtCards) and StzIsTrue(IsListOfStrings(vtCards)))
 			StzRaise("Incorrect param type! acCards must be a list of strings.")
 		end
 
@@ -2870,7 +2870,7 @@ $tMarquerChar = "#"
 		return vtResult
 	end
 	func TheseCardsXT(vtCards)
-		if not (IsList(vtCards) and IsListOfStrings(vtCards))
+		if not (IsList(vtCards) and StzIsTrue(IsListOfStrings(vtCards)))
 			StzRaise("Incorrect param type! acCards must be a list of strings.")
 		end
 

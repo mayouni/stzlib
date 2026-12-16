@@ -89,7 +89,7 @@ class stzListex from stzObject
 	def NormalizePattern(pxPattern)
 		pxPattern = @trim(pxPattern)
 		
-		if not (StartsWith(pxPattern, "[") and StzIsTrue(EndsWith(pxPattern, "]")))
+		if not (StzIsTrue(StartsWith(pxPattern, "[")) and StzIsTrue(EndsWith(pxPattern, "]")))
 			pxPattern = "[" + pxPattern + "]"
 		end
 		
@@ -519,11 +519,11 @@ class stzListex from stzObject
 
 			case "string"
 				# Don't call RemoveQuotes - just normalize quotes
-				if (StartsWith(tValue, "'") and EndsWith(tValue, "'"))
+				if (StzIsTrue(StartsWith(tValue, "'")) and StzIsTrue(EndsWith(tValue, "'")))
 					# Single quotes - convert to double
 					tUnquoted = @StzMid(tValue, 2, StzLen(tValue) - 1)
 					tNormalizedValue = '"' + tUnquoted + '"'
-				elseif (StartsWith(tValue, '"') and EndsWith(tValue, '"'))
+				elseif (StzIsTrue(StartsWith(tValue, '"')) and StzIsTrue(EndsWith(tValue, '"')))
 					# Already double quoted
 					tNormalizedValue = tValue
 				else
@@ -549,7 +549,7 @@ class stzListex from stzObject
 				# Normalize list format - ensure spaces after commas
 				tNormalized = this.NormalizeListString(tValue)
 				
-				if not (StartsWith(tValue, "[") and StzIsTrue(EndsWith(tValue, "]")))
+				if not (StzIsTrue(StartsWith(tValue, "[")) and StzIsTrue(EndsWith(tValue, "]")))
 					Raise("Error: Invalid list format in set: " + tValue)
 				end
 				
@@ -578,8 +578,8 @@ class stzListex from stzObject
 	#   warning    the closing quote stays: 'abc' gives abc' and "abc" gives abc"
 	#   see        CompareValues, ParseSetValues
 	def RemoveQuotes(pxStr)
-		if (StartsWith(pxStr, "'") and EndsWith(pxStr, "'")) or
-		   (StartsWith(pxStr, '"') and EndsWith(pxStr, '"'))
+		if (StzIsTrue(StartsWith(pxStr, "'")) and StzIsTrue(EndsWith(pxStr, "'"))) or
+		   (StzIsTrue(StartsWith(pxStr, '"')) and StzIsTrue(EndsWith(pxStr, '"')))
 			tResult = @StzMid(pxStr, 2, StzLen(pxStr)-1)
 			return tResult
 		end
@@ -1097,8 +1097,8 @@ class stzListex from stzObject
 			end
 			
 			# Check if both are lists
-			if ( StartsWith(tVal1, "[") and StzIsTrue(EndsWith(tVal1, "]")) ) and
-			   ( StartsWith(tVal2, "[") and StzIsTrue(EndsWith(tVal2, "]")) )
+			if ( StzIsTrue(StartsWith(tVal1, "[")) and StzIsTrue(EndsWith(tVal1, "]")) ) and
+			   ( StzIsTrue(StartsWith(tVal2, "[")) and StzIsTrue(EndsWith(tVal2, "]")) )
 				tVal1 = this.NormalizeListString(tVal1)
 				tVal2 = this.NormalizeListString(tVal2)
 				return tVal1 = tVal2

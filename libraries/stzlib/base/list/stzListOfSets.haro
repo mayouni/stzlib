@@ -1,9 +1,9 @@
 
-func StzListOfSetsQ(paList)
-	return new stzListOfSets(paList)
-
+func StzListOfSetsQ(pxList)
+	return new stzListOfSets(pxList)
+end
 class stzSets from stzListOfSets
-
+end
 # Holds a list of sets, each a list without repeated items; it builds only from an empty list today.
 #
 # Its init checks the argument with a method named IsListOfSets that stzList does not have (only the
@@ -18,7 +18,7 @@ class stzSets from stzListOfSets
 #              #--> [ ]
 #   see        stzSet, stzListOfLists
 class stzListOfSets from stzListOfLists
-	@aContent
+	@vContent
 
 	# Builds a list of sets from a list whose items are sets, with no repeated item inside any one.
 	#
@@ -30,46 +30,48 @@ class stzListOfSets from stzListOfLists
 	#              does); a value that is not a list raises R3 (stzListOfSetsError is not defined);
 	#              only [ ] builds
 	#   see        Content
-	def init(paList)
+	def init(pxList)
 
-		if isList(paList) and
-		   ( Q(paList).IsEmpty() or Q(paList).IsListOfSets() )
+		if IsList(pxList) and
+		   ( StzIsTrue(Q(pxList).IsEmpty()) or Q(pxList).IsListOfSets() )
 
-			@aContent = paList
+			@vContent = pxList
 
 		else
-			StzRaise(stzListOfSetsError(:CanNotCreateListOfSets))
-		ok
+			StzRaise(stzListOfSetsError(:cannotcreatelistofsets))
+		end
 
-		if KeepingHistory() = 1
-			This.AddHistoricValue(This.Content())
-		ok
-
+		if StzIsTrue(KeepingHistory())
+			this.AddHistoricValue(this.Content())
+		end
+	end
 	# Returns the sets the object holds, as they were given.
 	#
 	#   returns    a list of lists
 	#   note       reachable only for an empty list today, because init fails on the others
 	#   see        Value, Sets
-	def Content()
-		return @aContent
-
+	def Content
+		return @vContent
+	end
 		# Returns the sets the object holds, the same answer as Content.
 		#
 		#   returns    a list of lists
 		#   see        Content
-		def Value()
+		def Value
 			return Content()
-
+		end
 	# Returns a new stzListOfSets holding the same sets.
 	#
 	#   returns    a new stzListOfSets
 	#   see        Content
-	def Copy()
-		return new stzListOfSets( This.Content() )
-
+	def Copy
+		return new stzListOfSets( this.Content() )
+	end
 	# Returns the sets the object holds, the same answer as Content.
 	#
 	#   returns    a list of lists
 	#   see        Content
-	def Sets()
+	def Sets
 		return Content()
+	end
+end
