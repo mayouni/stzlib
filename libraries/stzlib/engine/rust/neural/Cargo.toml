@@ -13,6 +13,7 @@ path = "src/lib.rs"
 crate-type = ["cdylib"]
 
 [dependencies]
+stz_sha256 = { path = "../sha256" }
 stz_zmath = { path = "../zmath" }
 stz_seam = { path = "../seam" }
 # part A1: the shared ggml build and FFI (RUSTPORT-CPP-01), as build.zig builds it for stz_neural -- with llamafile's

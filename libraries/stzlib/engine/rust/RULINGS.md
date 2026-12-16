@@ -66,6 +66,13 @@ Principal's, and nothing is deleted, switched in the shared engine, or changed i
   three groups. Their guards rerun on the shared crate. **DONE 2026-12-15**: the crate is `gpu/ops` (stz_gpuops), and
   the WGSL host moved to `gpu/wgsl/src/host.rs`. On the shared crate: stats 1262 of 1262, gpu 1800 of 1800, neural
   1338 of 1338, each with the device; the three seam gates PASS (205, 258 and 202 names).
+- **SHA256-SHARED-01: DECIDED and DONE 2026-12-17.** SHA-256 and PBKDF2 are one crate, `sha256` (stz_sha256), used by
+  crypto, http, neural, seclog and string, where each held its own portable copy. It runs the processor's SHA
+  instructions when it reports them at run time (the libraries still load at x86-64-v2), and PBKDF2 hashes each HMAC
+  key once. Found by the switch sweep: the library's password checks (PBKDF2, 100,000 rounds) ran four times slower
+  than the Zig, and every model load hashes the whole model file. Guards on the shared crate: crypto 309 of 309,
+  seclog 151 of 151, string 2588 of 2588, http 245 of 245, neural 1338 of 1338. A 1.9 GB model file digests
+  in 1.34 s (Zig 1.33 to 1.54 s; the portable copy 6.8 to 6.9 s): guard/results/sha256-bench.txt.
 - **ZMATH-SHARED-01: DECIDED and DONE 2026-12-15.** The bit-exact math (exp, log, pow, the float32 forms) is one crate,
   `zmath` (stz_zmath), used by stats, neural and gpu/core, where each held its own copy. The same three guard runs
   cover it.

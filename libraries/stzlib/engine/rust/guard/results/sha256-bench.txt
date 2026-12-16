@@ -1,0 +1,16 @@
+SHA256-SHARED-01 bench -- 2026-12-17, haro.exe from haro main; libraries run in turn, twice (Zig, Rust before, Rust after)
+
+1. A model file's digest (stzenginemodeldigest, neural group), qwen2.5-coder-1.5b-instruct-q8_0.gguf, 1,894,532,160
+   bytes, the file in the system's cache after the first run. Milliseconds.
+   Zig (shared engine)           1540, 1325
+   Rust before (portable copy)   6792, 6944
+   Rust after (stz_sha256)       1338, 1345
+   Every run: 507de59046601282ba768a9789900e6ccf60ed93ddf346730b7c68eb0715bc47.
+   Every model load hashes the whole file before reading it, so every model program paid this.
+
+2. PBKDF2-HMAC-SHA256, 200,000 rounds (crypto group): guard/results/crypto-bench.txt. Zig 32 to 35 ms, Rust before
+   144 to 166 ms, Rust after 18 to 23 ms.
+
+Guards on the shared crate: crypto 309 of 309, seclog 151 of 151, string 2588 of 2588, http 245 of 245, neural 1338
+of 1338 (models, heavy scenes and the device; 286 s, peak 6450 MB). Crate tests: stz_sha256 4, crypto 18, seclog 4,
+string 74, http 11. The neural DLL: SHA-256 1af172fc267a3382ac4ba145b8810681e8afa39c424504ff3651ec1f0bde2757.

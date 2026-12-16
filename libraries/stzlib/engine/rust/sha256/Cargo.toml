@@ -1,0 +1,12 @@
+[package]
+name = "stz_sha256"
+version = "0.1.0"
+description = "SHA-256 and PBKDF2-HMAC-SHA256 with the processor's SHA instructions when it has them; shared by crypto, http, neural, seclog and string"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "stz_sha256"
+path = "src/lib.rs"

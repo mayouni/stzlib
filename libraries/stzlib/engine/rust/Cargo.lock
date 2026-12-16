@@ -148,6 +148,7 @@ dependencies = [
  "stz_bridgegen",
  "stz_cbuild",
  "stz_seam",
+ "stz_sha256",
 ]
 
 [[package]]
@@ -335,6 +336,7 @@ dependencies = [
  "stz_bridgegen",
  "stz_histcore",
  "stz_seam",
+ "stz_sha256",
  "stz_tls",
 ]
 
@@ -441,6 +443,7 @@ dependencies = [
  "stz_gpucore",
  "stz_gpuops",
  "stz_seam",
+ "stz_sha256",
  "stz_zmath",
 ]
 
@@ -580,6 +583,7 @@ dependencies = [
  "stz_bridgegen",
  "stz_cbuild",
  "stz_seam",
+ "stz_sha256",
 ]
 
 [[package]]
@@ -597,6 +601,10 @@ dependencies = [
  "stz_bridgegen",
  "stz_seam",
 ]
+
+[[package]]
+name = "stz_sha256"
+version = "0.1.0"
 
 [[package]]
 name = "stz_similarity"
@@ -689,6 +697,7 @@ dependencies = [
  "stz_bridgegen",
  "stz_cbuild",
  "stz_seam",
+ "stz_sha256",
 ]
 
 [[package]]
@@ -905,6 +914,7 @@ dependencies = [
  "stz_bridgegen",
  "stz_seam",
 ]
+
 [[package]]
 name = "stz_zmath"
 version = "0.1.0"
