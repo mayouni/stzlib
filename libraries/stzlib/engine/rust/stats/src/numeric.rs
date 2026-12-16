@@ -112,12 +112,22 @@ fn chunked_reduce(data: &[f64], mean: f64, sum: bool) -> Option<f64> {
         return None;
     }
     let chunk = data.len() / nt;
-    let mut acc = Compensated::default();
-    for t in 0..nt {
+    let one = |t: usize| {
         let lo = t * chunk;
         let hi = if t == nt - 1 { data.len() } else { lo + chunk };
         let part = &data[lo..hi];
-        acc.add(if sum { compensated_sum_serial(part) } else { centered_ss_serial(part, mean) });
+        if sum { compensated_sum_serial(part) } else { centered_ss_serial(part, mean) }
+    };
+    // One thread per chunk, as stats.zig's threadedReduce; a chunk whose thread cannot start, or ends without an
+    // answer, is computed here. The chunks' answers are added in chunk order, so the result is the same either way.
+    let one = &one;
+    let parts: Vec<f64> = std::thread::scope(|sc| {
+        let handles: Vec<_> = (0..nt).map(|t| std::thread::Builder::new().spawn_scoped(sc, move || one(t)).ok()).collect();
+        handles.into_iter().enumerate().map(|(t, h)| h.and_then(|h| h.join().ok()).unwrap_or_else(|| one(t))).collect()
+    });
+    let mut acc = Compensated::default();
+    for v in parts {
+        acc.add(v);
     }
     Some(acc.value())
 }
