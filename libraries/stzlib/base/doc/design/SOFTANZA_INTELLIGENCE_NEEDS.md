@@ -277,7 +277,13 @@ French and Hausa.
     its answer kept, so a run that restarts reads the answer instead of asking again, and a run replays the same. Tool
     calls are not journaled: a skill is the agent's own code, its effects pass governance and are written in the
     security ledger already. It is the design the Aicha desk already runs (a model's letter is a line of the
-    conversation). Owner: this desk.
+    conversation). Owner: this desk. BUILT 2026-12-16: `base/neural/stzModelJournal.haro` (StzOpenModelJournal,
+    StzOpenModelJournalKeyedBy, StzCloseModelJournal, StzModelJournalReport). It covers StzGenerate, StzGenerateXT,
+    StzOptionProbabilities and a stzNeuralChat turn, so StzAskModel and stzLLMFunction too; the key is a SHA-256 over
+    the kind of call, the ambient caller, the model (file name, size, architecture), the settings and the prompt; each
+    line is chained to the one before (HMAC-SHA-256 under a key named by an environment variable, when keyed). The
+    report counts the calls a caller decided again -- the ceiling of what RADAR-DECIDEDREUSE-01 can save. Guard
+    `base/test/neural/model_journal_narrated.haro`, 57 assertions on smollm2-135m.
 - **Taken 2026-12-10 under INTEL-DELEGATE-01**:
   - AICHA-ATELIER-SLM-01 and RADAR-TABMODEL-01 (a): MEASURED. The event of 2026-11-28 ("a client's answer path having
     to run in a browser") came with the Aicha desk's need of 2026-12-03. On the task of Aicha's program (name what a

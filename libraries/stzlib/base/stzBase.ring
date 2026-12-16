@@ -195,6 +195,7 @@ ok
     load "neural/stzNeural.haro"
     load "neural/stzNeuralEngine.haro"
     load "neural/stzNeuralModel.haro"
+    load "neural/stzModelJournal.haro"
     load "neural/stzSemanticIndex.haro"
     load "neural/stzOutputSchema.haro"
     load "neural/stzLLMFunction.haro"
