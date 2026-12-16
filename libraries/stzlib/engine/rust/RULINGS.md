@@ -97,3 +97,9 @@ Principal's, and nothing is deleted, switched in the shared engine, or changed i
   owner's string handle is dead on both engines; the Zig hides it), `excursions/invariants` (IsEven given 2.5) and
   `common/stzEngineTimeline_defects` (AddEvent given 2.5). The three call sites are the library's; its desk fixes
   them, and this desk does not edit them. Until they are fixed, these four programs differ at the switch by design.
+- **RUST-NEURALCPU-01, the like-for-like replay: DONE 2026-12-16.** A Zig stz_neural built at x86-64-v2 from the
+  shared engine's sources, against the Rust, on the 19 model programs of the switch sweep: 13 outputs the same, 4
+  differ only in printed times, 1 takes a branch on a measured time, 1 (atelier) loads no model and is not traced.
+  The three answer differences of the first sweep (decode_cache, decoder_lfm3, image_describe) are gone: they were
+  ggml's CPU level. Time over 18 programs: Zig 2838.6 s, Rust 2069.0 s.
+  Evidence: guard/results/switch-sweep-models-evidence.txt.

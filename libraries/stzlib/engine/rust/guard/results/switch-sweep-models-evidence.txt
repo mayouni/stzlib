@@ -1,0 +1,93 @@
+Switch sweep, the 19 model programs (image, neural, ocr, atelier), like for like -- 2026-12-16
+=============================================================================================
+Why a second file: the first sweep ran the Rust (built at x86-64-v2, SUBSTRATE-CPU-01) against the shared engine's
+Zig, whose ggml is built above x86-64-v2. RUST-NEURALCPU-01 says a comparison of model output uses a Zig built at
+x86-64-v2. This run does that.
+
+Zig column (zigv2): the shared engine's own sources (stzlib 53cc9c61a; its neural files are those of aa2898dda, the
+  build of the shared stz_neural.dll), built with `zig build -j2 -Dcpu=x86_64_v2`, ONLY=stz_neural, Zig 0.15.2.
+  Build: 1049 s, peak committed 1713 MB under a 5000 MB cap. stz_neural.dll SHA-256 begins f3c0550291a3e9d7.
+  Every other library in the folder is the shared engine's.
+Rust column (rust3): the desk's Rust engine folder, unchanged since stzlib 3bde23da8.
+Runtime: haro.exe from haro main. Library: stzlib main b610deca5. Limit 900 s per run, one process at a time.
+Other desks' haro jobs ran throughout (up to about 1.5 GB each). The machine was in standby from 10:18 to 14:04,
+during the first run: atelier's 13656.3 s on zigv2 is standby time, not a measurement.
+
+Result: 13 of 19 outputs the same; 6 differ. With numbers masked, 4 of the 6 are the same text: they differ only
+in the times they print (image_gpu_tower, ocr_model, ocr_model_parity, ocr). Classification of the other two:
+  neural_semantic_gpu_seam   the program measures CPU against GPU time and takes a branch on the measured line
+                             ("confounded" on one run, "beyond-ladder" on the other). A timing branch, not an answer.
+  atelier_narrated           exit 14 against 5; it differed the same way between two runs of ONE engine in the
+                             first sweep (5 then 14 on both). Loads no model. Not traced.
+What the first sweep's answer differences were:
+  decode_cache    7 of 12 on Rust against 12 of 12 on the shared Zig -> the baseline Zig also gives 7 of 12.
+  decoder_lfm3    15.5437 against 15.5709 -> both give 15.543664322238396 over 254 predictions.
+  image_describe  39 of 40 against 40 of 40 -> the two outputs are byte for byte the same.
+  So all three were the CPU level of ggml, as RUST-NEURALCPU-01 predicted, and none is a fault of the port.
+Speed: over the 18 programs other than atelier the baseline Zig took 2838.6 s and the Rust 2069.0 s. The Rust is not
+slower than a Zig built at the same CPU level; the first sweep's two-to-three-times gap was the CPU level.
+
+test, engine, exit, seconds, bytes
+atelier/atelier_narrated.ring	zigv2	14	13656.3	114976
+atelier/atelier_narrated.ring	rust3	5	201.6	9958
+image/image_dense_narrated.ring	zigv2	1	32.2	1359
+image/image_dense_narrated.ring	rust3	1	47.3	1359
+image/image_describe_narrated.ring	zigv2	1	77.6	3679
+image/image_describe_narrated.ring	rust3	1	59.1	3679
+image/image_find_narrated.ring	zigv2	1	60.9	5165
+image/image_find_narrated.ring	rust3	1	29.6	5160
+image/image_gpu_tower_narrated.ring	zigv2	0	280.3	2015
+image/image_gpu_tower_narrated.ring	rust3	0	272.9	2016
+image/image_promptable_narrated.ring	zigv2	1	18.9	1461
+image/image_promptable_narrated.ring	rust3	1	16.1	1461
+image/image_quality_narrated.ring	zigv2	1	439.3	7144
+image/image_quality_narrated.ring	rust3	1	383.2	7143
+image/image_search_narrated.ring	zigv2	0	134.1	2386
+image/image_search_narrated.ring	rust3	0	109.6	2387
+image/image_vision_narrated.ring	zigv2	4	9.4	1828
+image/image_vision_narrated.ring	rust3	4	7.6	1827
+neural/bert_parity_narrated.ring	zigv2	0	0.3	1279
+neural/bert_parity_narrated.ring	rust3	0	0.2	1280
+neural/decode_cache_narrated.ring	zigv2	1	228.7	1685
+neural/decode_cache_narrated.ring	rust3	1	178.4	1685
+neural/decoder_gemma4_narrated.haro	zigv2	0	614.1	1176
+neural/decoder_gemma4_narrated.haro	rust3	0	320.4	1176
+neural/decoder_lfm3_narrated.haro	zigv2	0	138.0	914
+neural/decoder_lfm3_narrated.haro	rust3	0	65.0	914
+neural/neural_semantic_gpu_seam_narrated.ring	zigv2	0	29.3	2352
+neural/neural_semantic_gpu_seam_narrated.ring	rust3	0	8.0	2615
+neural/semantic_search_narrated.ring	zigv2	1	0.4	782
+neural/semantic_search_narrated.ring	rust3	1	0.1	782
+neural/spec_decoding_narrated.haro	zigv2	0	393.8	1511
+neural/spec_decoding_narrated.haro	rust3	0	242.7	1511
+ocr/ocr_model_narrated.ring	zigv2	0	223.9	4104
+ocr/ocr_model_narrated.ring	rust3	0	195.9	4105
+ocr/ocr_model_parity_narrated.ring	zigv2	1	5.0	3332
+ocr/ocr_model_parity_narrated.ring	rust3	1	2.2	3332
+ocr/ocr_narrated.ring	zigv2	0	152.4	4716
+ocr/ocr_narrated.ring	rust3	0	130.7	4715
+
+The compare tool's report:
+tests compared 19: SAME 13, DIFFER 6, NOTHING-TO-COMPARE 0
+  atelier                      same 0, differ 1, nothing 0
+  image                        same 7, differ 1, nothing 0
+  neural                       same 6, differ 1, nothing 0
+  ocr                          same 0, differ 3, nothing 0
+DIFFER   atelier/atelier_narrated.ring (exit 14 / 5; 13656.3 s / 201.6 s) line 41
+    zigv2:     the child said: 
+    rust3:   THEN  the library is admitted  [PASS]
+DIFFER   image/image_gpu_tower_narrated.ring (exit 0 / 0; 280.3 s / 272.9 s) line 13
+    zigv2:   the page's 13 views, three rounds each: CPU graph [ 47561.936, 45425.339, 46909.630 ] ms, GPU tower [ 7304.961, 7382.701, 7103.739 ] ms
+    rust3:   the page's 13 views, three rounds each: CPU graph [ 44197.947, 43743.931, 46600.762 ] ms, GPU tower [ 16520.755, 7710.507, 8587.765 ] ms
+DIFFER   neural/neural_semantic_gpu_seam_narrated.ring (exit 0 / 0; 29.3 s / 8.0 s) line 37
+    zigv2:   n 200 x 32  cpu <t>  gpu <t>  ratio 0.065549000
+    rust3:   n 200 x 32  cpu <t>  gpu <t>  ratio 0.042001000
+DIFFER   ocr/ocr_model_narrated.ring (exit 0 / 0; 223.9 s / 195.9 s) line 8
+    zigv2:    77 lines in <t> (detect 4465, classify 638, recognise 22675)
+    rust3:    77 lines in <t> (detect 5024, classify 1104, recognise 32909)
+DIFFER   ocr/ocr_model_parity_narrated.ring (exit 1 / 1; 5.0 s / 2.2 s) line 9
+    zigv2:    cls: n 2  max|d| 0.00  mean|d| 0.00  cosine 1  argmax agree <t> 21.48
+    rust3:    cls: n 2  max|d| 0.00  mean|d| 0.00  cosine 1  argmax agree <t> 30.21
+DIFFER   ocr/ocr_narrated.ring (exit 0 / 0; 152.4 s / 130.7 s) line 38
+    zigv2:    French sentences found: 9 of 9 (lang fr-FR  image 1241x1754  lines 26  words 183  angle <t> 1022  scale 2.67  reread 0  in process)
+    rust3:    French sentences found: 9 of 9 (lang fr-FR  image 1241x1754  lines 26  words 183  angle <t> 550  scale 2.67  reread 0  in process)
