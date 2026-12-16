@@ -14,3 +14,11 @@ SHA256-SHARED-01 bench -- 2026-12-17, haro.exe from haro main; libraries run in 
 Guards on the shared crate: crypto 309 of 309, seclog 151 of 151, string 2588 of 2588, http 245 of 245, neural 1338
 of 1338 (models, heavy scenes and the device; 286 s, peak 6450 MB). Crate tests: stz_sha256 4, crypto 18, seclog 4,
 string 74, http 11. The neural DLL: SHA-256 1af172fc267a3382ac4ba145b8810681e8afa39c424504ff3651ec1f0bde2757.
+
+3. At program level, after the change (2026-12-17), four of the programs the ranking found slow, both engines twice,
+   alternating (Zig, Rust, Zig, Rust), seconds; every output the same on both engines:
+   system/auth_totp_narrated          Zig 3.0, 2.5   Rust 2.3, 2.0
+   faculty/catalog_narrated           Zig 3.7, 3.6   Rust 3.7, 3.7   (exit 1 on both: the program's own, as before)
+   security/password_reset_narrated   Zig 1.1, 1.0   Rust 1.1, 1.1
+   system/auth_oidc_narrated          Zig 0.6, 0.5   Rust 0.5, 0.5
+   The first sweep had these at 4.6, 3.7, 1.4 and 2.2 times slower on the Rust.

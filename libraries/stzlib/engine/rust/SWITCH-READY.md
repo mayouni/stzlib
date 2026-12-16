@@ -31,6 +31,11 @@ at the level of programs: it does not say which group each program loads, so "re
 
 stz_matrix was measured on 2026-12-16 (`guard/results/matrix-bench.txt`): its native product ran on one thread where the Zig spreads rows over up to twelve; the Rust now follows the same rule and is level with the shared Zig (23 to 28 ms against 20 to 21 ms at 768 x 768; a Zig at x86-64-v2 reads 29 to 40 ms). Its LU had the same gap and has the Zig's eight workers now (493 to 557 ms before, 165 to 252 ms now, against 150 to 235 ms, at n = 1536). stz_stats computed its large sums chunk after chunk where the Zig uses one thread per chunk; it uses threads now (not benched; the crate's test of a 4,194,304-value sum and the guard, 1262 of 1262, are green). Every other place where the Zig starts threads for a computation (top-k, UMAP's neighbour search, the spectrogram) already had them in the Rust.
 
+Speed, ranked on 2026-12-17: of the 304 swept programs that ran 2 s or more, 38 were 1.3 times slower or more on the
+Rust. Outside the model programs they came from SHA-256: PBKDF2 for passwords and the digest of every model file ran
+on portable code in five groups. One shared crate with the processor's SHA instructions (SHA256-SHARED-01,
+`guard/results/sha256-bench.txt`) brought them level; four of those programs rerun now take the same time on both.
+
 `graphics/geo_ellipsoid` differs in the last digits of floating-point results (stz_geo). Recorded, not held against the group.
 
 ## The solver groups and the device programs (swept after the first sweep)
