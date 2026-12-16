@@ -510,6 +510,32 @@ if B = 0). By this measure both models pass on the second set (Granite A = 3, B 
 seen, so this one judges. The rule of 2026-12-04 for the encoder and the reranker that must agree is judged again on
 this set as it is written above: at least as many right answers as Qwen3 0.6B's written letter, and no more wrong facts.
 
+**What it gave, 2026-12-16** (C:/haro-engine, haro.exe v0.85, one session a model, nothing heavy running). For both
+models the one-pass reading names the written letter on 29 lines of 29, so no line moves into the last column:
+
+| model | written letter: right / wrong / wrongly none | one-pass at its threshold | A | B | the rule |
+|---|---|---|---|---|---|
+| Qwen3 0.6B Q4_K_M | 23 / 1 / 5 | 22 / 1 / 6 (0.9) | 0 | 1 | does not hold |
+| Granite 4.0 1B | 25 / 4 / 0 | 23 / 3 / 3 (0.8) | 1 | 3 | **holds**, at its bound |
+| the encoder and the reranker must agree | 25 / 2 / 2 (MiniLM-L6 alone 18 / 11 / 0, jina-turbo 23 / 6 / 0) | | | | does not hold: one more wrong fact than Qwen3 |
+
+Granite 4.0 1B at 0.8 holds by the weight the Aicha desk gave: one wrong fact removed for three "I do not know". Qwen3
+0.6B at 0.9 removes no wrong fact on this set and turns one right answer into "none". The pair, which held on the
+second set, gives two more right answers than Qwen3 and one more wrong fact, so its rule does not hold here. A time a
+line, one-pass: 303 ms (Qwen3), 817 ms (Granite); the encoder 17 ms, the reranker 22 ms.
+
+**The side of each failure (RADAR-FAULTSIDE-01).** Where two readers or more named the same wrong choice, the right
+letter was read first. *d08* ("who is the cement supplier pls"; three readers named "who or what holds cement?"): the
+right letter stands, since the folder says where cement comes from and the bay that holds it is no supplier; the side
+is the model's, drawn by the choice's "who or what" against the line's "who is". *d21* ("Salif here, just finished
+counting the paint shelf"; three readers named "the paint shelf holds what?", Qwen3 "none") and *d22* (a count of the
+cement bay; Qwen3 "none", the two encoders a fact): the right letter stands; the side is the program's, which shows
+its act as "the person wants to: count the stock" where the line reports a count already made (sent to the Aicha
+desk: the words of a choice are its program's own). *d09* and *d29* (Granite names the act on "in stock" and "how many
+bags are left", at 802 and 994 in 1,000): the model's; its confidence does not separate these two.
+Rows: `results/name_the_line_third_*.txt`. The choices were taken by `_rig/aicha_options.py`, which rebuilds them
+from the Aicha commit alone (the same 29 choices, line for line).
+
 **In a browser.** The engine's own encoder (`engine/src/neural_embed.zig` over its vendored ggml) is built for
 WebAssembly by `_rig/browser/build_encoder_wasm.py`: Zig's own compiler, no install, 20 ggml sources, 55 seconds,
 `encoder.wasm` 7,528,020 bytes. Four things differ from the build for a computer: one thread, no plug-in registry
