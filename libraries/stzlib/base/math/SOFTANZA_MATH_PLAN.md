@@ -1509,6 +1509,43 @@ proved, said plainly**: the shared engine Haro loads (`C:\haro-engine`, built
 2026-12-02) holds no `stz_z3`, so neither this chain nor `stzSmtSolver` runs
 on it until that engine is rebuilt; the Lean door itself was not run here.
 
+### REQ-05 -- Plane geometry for the vision harness (HARNESS-REQS-01)
+
+Routed by Central on 2026-12-17 00:03 from harness-vision's
+`requirements/REQ-05-curves-geometry.md` (harness-vision e475fe6): a wire on a
+board is a thin curve, the plan states its path, and the judge matches the
+two. Items 1 to 3 (plane geometry) are this plane's and were TAKEN. Items 4
+to 6 (a picture of the difference between two pictures, a centre line, a
+seen curve matched to a path) are `base/image`'s, the image plane of
+stzlib-intelligence, as Central routed. The harness's probe did item 1 by
+hand (`LengthOfPieces`, `Walked`, `StationAt` in
+`probes/board/board_judge.haro`), and stzlib had nothing public for it: the
+nearest were a private `_PointAlong` in `stzDiagram.ring` and the geodesic
+`PathLengthKm` of `base/geo`.
+
+**Built 2026-12-17**: `base/math/stzPlanePath.haro`, loaded by `stzBase.ring`
+with the plane's other files. A path of straight pieces through points, in
+the caller's unit: `Length`, `DistancesOfPoints`, `PointAt`, `DirectionAt`,
+`NormalAt` (the direction turned a quarter turn counter-clockwise, so the
+right of travel in a picture whose y grows downward), `StationsEvery` (a walk
+at a regular step, each station with its place and direction), `NearestTo`
+and `DistanceTo`, `CrossingsWith` (in the order this path meets them, a
+crossing at a shared corner counted once), `MovedSideways` (also `Offset`:
+mitred corners, bevelled where the mitre would pass four times the distance)
+and `Reversed`. **Guard**: `base/test/math/plane_path_narrated.haro`, **38 of
+38** on haro.exe over the whole library (58 s). Every answer is a closed form
+worked out by hand: a 3-4-5 path, a zigzag against a line, and twelve sides
+around a circle of radius 10 (perimeter 2 N r sin(pi/N), apothem r
+cos(pi/N), and 2 d tan(pi/N) more length per corner when moved outward by
+d). **The guard can fail**: six faults in the class were each caught. The
+first run let one survive -- the nearest place not held inside its piece --
+because no point lay past an end of the path; a check of two such points was
+added, and it is caught now. **Found on the way (routed to the Haro desk)**:
+`Sin`, `Cos` and `Sqrt` answer an integer when the result is whole
+(`Sin(0.0f)` is 0), so `2.0f * Sin(0.0f)` is refused for mixing an integer
+and a float. The class reads `Sqrt` through `Float()`, and so does the guard
+with the three others.
+
 ### M6 -- A bridge to formal proof
 
 **Deliverable**: `stzMathClaim.ToLean()` emits a Lean 4 statement against

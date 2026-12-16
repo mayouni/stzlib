@@ -1042,6 +1042,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     # a figure is DECLARED, COMPUTED by the engine, then SOLVED by the math
     # diagram system -- one domain file per figure kind, loaded after
     # graph/stzMathDiagram.ring, and one entry object, stzMathFigure
+    load "math/stzPlanePath.haro"
     load "math/stzMathNotation.ring"
     load "math/stzFunctionFigure.ring"
     load "math/stzNumberLineFigure.ring"

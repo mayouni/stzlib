@@ -1,0 +1,181 @@
+# THE PLANE PATH GUARD OF THE MATHEMATICS PLANE -- stzPlanePath, the plane
+# geometry the vision harness asked for (HARNESS-REQS-01 REQ-05, items 1 to 3).
+#
+# Every expected answer is a closed form worked out by hand, never by the
+# class: a path along the sides of a 3-4-5 triangle, whose lengths, points,
+# directions and distances are whole numbers or simple fractions; and a
+# regular polygon of 12 sides around a circle of radius 10, whose perimeter
+# is 2 N r sin(pi/N), whose apothem is r cos(pi/N), and whose sides moved
+# outward by d grow by 2 d tan(pi/N) at every corner.
+#
+#   cd libraries/stzlib/base/test/math
+#   haro plane_path_narrated.haro          (STZ_ENGINE_DIR names the engine root)
+load "../../stzBase.ring"
+
+$nPass = 0
+$nFail = 0
+
+? "-- 1. A PATH OF POINTS: ITS LENGTH, AND THE POINT A DISTANCE ALONG IT"
+# (0,0) to (3,4) is 5 long, (3,4) to (3,10) is 6 long
+oP = new stzPlanePath([ [ 0, 0 ], [ 3, 4 ], [ 3, 10 ] ])
+chk("the path (0,0) (3,4) (3,10) is 5 + 6 = 11 long", _Near(oP.Length(), 11.0f))
+chk("2.5 along it is (1.5, 2), halfway up the first side", _PointIs(oP.PointAt(2.5), 1.5f, 2.0f))
+chk("5 along it is the corner (3, 4), and 8 along it is (3, 7)", _PointIs(oP.PointAt(5), 3.0f, 4.0f) and _PointIs(oP.PointAt(8), 3.0f, 7.0f))
+chk("0 and 11 along it are its two ends", _PointIs(oP.PointAt(0), 0.0f, 0.0f) and _PointIs(oP.PointAt(11), 3.0f, 10.0f))
+chk("the distances of its points are 0, 5 and 11", _Near(oP.DistancesOfPoints()[2], 5.0f) and _Near(oP.DistancesOfPoints()[3], 11.0f))
+chk("a repeated point counts once: (0,0) (0,0) (3,4) is one piece 5 long", _Near(new stzPlanePath([ [ 0, 0 ], [ 0, 0 ], [ 3, 4 ] ]).Length(), 5.0f))
+chk("a decimal, a float and an integer are all coordinates: (0.5, 0) to (3.5f, 4) is 5 long", _Near(new stzPlanePath([ [ 0.5, 0 ], [ 3.5f, 4 ] ]).Length(), 5.0f))
+
+? "-- 2. THE DIRECTION AND THE NORMAL WHERE THE PATH RUNS"
+chk("along the first side the direction is (3/5, 4/5)", _PointIs(oP.DirectionAt(2.5), 0.6f, 0.8f))
+chk("at the corner it is the direction of the side that starts there, (0, 1)", _PointIs(oP.DirectionAt(5), 0.0f, 1.0f))
+chk("the normal is the direction turned a quarter turn counter-clockwise: (-4/5, 3/5), then (-1, 0)", _PointIs(oP.NormalAt(2.5), -0.8f, 0.6f) and _PointIs(oP.NormalAt(8), -1.0f, 0.0f))
+vvS = new stzPlanePath([ [ 0, 0 ], [ 10, 0 ], [ 10, 10 ] ]).StationsEvery(3)
+chk("stations every 3 along a path 20 long: 0, 3, ... 18, and the end at 20  [" + String(Len(vvS)) + " stations]", Len(vvS) = 8 and _Near(vvS[4][1], 9.0f) and _Near(vvS[8][1], 20.0f) and _PointIs([ vvS[8][2], vvS[8][3] ], 10.0f, 10.0f))
+chk("...each with its direction: (1, 0) on the first side, (0, 1) on the second", _PointIs([ vvS[2][4], vvS[2][5] ], 1.0f, 0.0f) and _PointIs([ vvS[5][4], vvS[5][5] ], 0.0f, 1.0f))
+
+? "-- 3. HOW FAR A POINT IS FROM THE PATH, AND THE NEAREST PLACE ON IT"
+vN = oP.NearestTo([ 0, 10 ])
+chk("(0, 10) is 3 from the path, nearest its end (3, 10), 11 along it", _Near(vN[4], 3.0f) and _PointIs([ vN[2], vN[3] ], 3.0f, 10.0f) and _Near(vN[1], 11.0f))
+vN = oP.NearestTo([ 0, 5 ])
+chk("(0, 5) is 3 from both sides; the earlier place answers, (12/5, 16/5), 4 along", _Near(vN[4], 3.0f) and _Near(vN[1], 4.0f) and _PointIs([ vN[2], vN[3] ], 2.4f, 3.2f))
+chk("a point on the path is 0 from it: (3, 7)", _Near(oP.DistanceTo([ 3, 7 ]), 0.0f))
+chk("past the ends the nearest places are the ends: (3, 13) is 3 from (3, 10), and (-3, -4) is 5 from (0, 0)", _Near(oP.DistanceTo([ 3, 13 ]), 3.0f) and _Near(oP.NearestTo([ 3, 13 ])[1], 11.0f) and _Near(oP.DistanceTo([ -3, -4 ]), 5.0f))
+chk("(7, 1) is 5 from the first side's line, and its foot (3, 4) is the corner", _Near(oP.DistanceTo([ 7, 1 ]), 5.0f))
+
+? "-- 4. WHERE TWO PATHS CROSS"
+oD = new stzPlanePath([ [ 0, 0 ], [ 10, 10 ] ])
+vvX = oD.CrossingsWith([ [ 0, 10 ], [ 10, 0 ] ])
+chk("the two diagonals of a 10 square cross once, at (5, 5), 5 sqrt 2 along each", Len(vvX) = 1 and _PointIs([ vvX[1][1], vvX[1][2] ], 5.0f, 5.0f) and _Near(vvX[1][3], 7.0710678118654755f) and _Near(vvX[1][4], 7.0710678118654755f))
+# a zigzag (0,0) (2,4) (4,0) (6,4) (8,0) against the line y = 2 crosses at x = 1, 3, 5, 7
+oW = new stzPlanePath([ [ 0, 0 ], [ 2, 4 ], [ 4, 0 ], [ 6, 4 ], [ 8, 0 ] ])
+vvX = oW.CrossingsWith([ [ -1, 2 ], [ 9, 2 ] ])
+chk("a zigzag crosses the line y = 2 four times, at x = 1, 3, 5, 7, in the order it meets them", Len(vvX) = 4 and _Near(vvX[1][1], 1.0f) and _Near(vvX[2][1], 3.0f) and _Near(vvX[3][1], 5.0f) and _Near(vvX[4][1], 7.0f))
+chk("...each at sqrt 5 more along the zigzag, and at x + 1 along the line", _Near(vvX[2][3], 3.0f * _Sqrt5()) and _Near(vvX[3][4], 6.0f))
+vvX = oW.CrossingsWith([ [ 2, -1 ], [ 2, 9 ] ])
+chk("a line through the zigzag's corner (2, 4) meets it once there, not once per side", Len(vvX) = 1 and _PointIs([ vvX[1][1], vvX[1][2] ], 2.0f, 4.0f))
+chk("NEGATIVE: two parallel paths never cross", Len(oD.CrossingsWith([ [ 0, 1 ], [ 10, 11 ] ])) = 0)
+chk("NEGATIVE: paths that pass each other without meeting do not cross", Len(oD.CrossingsWith([ [ 6, 0 ], [ 10, 3 ] ])) = 0)
+
+? "-- 5. THE PATH MOVED SIDEWAYS"
+oL = new stzPlanePath([ [ 0, 0 ], [ 10, 0 ], [ 10, 10 ] ])
+chk("moved 1 toward the normal, (0,0) (10,0) (10,10) becomes (0,1) (9,1) (9,10): its corner mitred", _PathIs(oL.MovedSideways(1), [ [ 0.0f, 1.0f ], [ 9.0f, 1.0f ], [ 9.0f, 10.0f ] ]))
+chk("moved 1 the other way it becomes (0,-1) (11,-1) (11,10), 22 long", _PathIs(oL.Offset(-1), [ [ 0.0f, -1.0f ], [ 11.0f, -1.0f ], [ 11.0f, 10.0f ] ]) and _Near(oL.Offset(-1).Length(), 22.0f))
+# twelve sides around a circle of radius 10, walked counter-clockwise and back to the start: the normal
+# points inward, so moving by -d moves outward; each of the 11 corners between sides grows the path by
+# 2 d tan(pi/12)
+vvC = []
+for k = 0 to 12
+	fA = Float(k) * _Pi() / 6.0f
+	vvC + [ 10.0f * _Cos(fA), 10.0f * _Sin(fA) ]
+end
+oC = new stzPlanePath(vvC)
+fSide = 20.0f * _Sin(_Pi() / 12.0f)
+chk("twelve sides around a circle of radius 10 are 2 N r sin(pi/N) = 62.116570824... long", _Near(oC.Length(), 12.0f * fSide))
+chk("the centre is the apothem r cos(pi/12) = 9.659258262... from every side", _Near(oC.DistanceTo([ 0, 0 ]), 10.0f * _Cos(_Pi() / 12.0f)))
+chk("halfway along is the opposite corner, (-10, 0)", _PointIs(oC.PointAt(6.0f * fSide), -10.0f, 0.0f))
+chk("moved 1 outward, the path grows by 2 x 11 x tan(pi/12)", _Near(oC.MovedSideways(-1).Length(), 12.0f * fSide + 22.0f * _Tan(_Pi() / 12.0f)))
+chk("...and moved 1 inward it shrinks by as much", _Near(oC.MovedSideways(1).Length(), 12.0f * fSide - 22.0f * _Tan(_Pi() / 12.0f)))
+chk("the outward path's sides are 1 further out, so its corners are 10 + 1 / cos(pi/12) from the centre", _Near(_DistanceOf(oC.MovedSideways(-1).Points()[5]), 10.0f + 1.0f / _Cos(_Pi() / 12.0f)))
+oU = new stzPlanePath([ [ 0, 0 ], [ 10, 0 ], [ 0, 1 ] ])
+chk("a path that turns back has its corner bevelled with two points, not a spike  [" + String(oU.MovedSideways(1).NumberOfPoints()) + " points]", oU.MovedSideways(1).NumberOfPoints() = 4)
+chk("the path walked backwards is the same length, its first point the old last", _Near(oP.Reversed().Length(), 11.0f) and _PointIs(oP.Reversed().PointAt(0), 3.0f, 10.0f))
+
+? "-- 6. WHAT IS NOT A PATH, OR NOT ON ONE, IS REFUSED BY NAME"
+chk("one point is not a path", _Refuses("one", "two different points"))
+chk("two points at the same place are not a path", _Refuses("same", "two different points"))
+chk("a point with three values is refused", _Refuses("three", "has 3 values"))
+chk("a distance past the end is refused, naming the path's extent", _Refuses("past", "runs from 0 to"))
+chk("a step of 0 is refused", _Refuses("step", "above 0"))
+
+? "=============================================================="
+? " " + String($nPass) + " ok, " + String($nFail) + " failed"
+? "=============================================================="
+if $nFail > 0
+	Shutdown(1)
+end
+
+func chk(tLabel, bCond)
+	if bCond
+		$nPass++
+		? "   ok   " + tLabel
+	else
+		$nFail++
+		? "  FAIL  " + tLabel
+	end
+end
+
+# two floats agree to 1e-9
+func _Near(fA, fB)
+	fD = fA - fB
+	if fD < 0.0f
+		fD = -fD
+	end
+	return fD < 0.000000001f
+end
+
+func _PointIs(vP, fX, fY)
+	return _Near(vP[1], fX) and _Near(vP[2], fY)
+end
+
+func _PathIs(oPath, vvExpected)
+	vvP = oPath.Points()
+	if Len(vvP) != Len(vvExpected)
+		return false
+	end
+	nN = Len(vvP)
+	for i = 1 to nN
+		if not _PointIs(vvP[i], vvExpected[i][1], vvExpected[i][2])
+			return false
+		end
+	end
+	return true
+end
+
+# Sin, Cos and Tan answer an integer when the result is whole (Sin(0.0f) is 0), which a float
+# will not mix with; read through Float, every answer is a float (routed to the Haro desk)
+func _Cos(fA)
+	return Float(Cos(fA))
+end
+
+func _Sin(fA)
+	return Float(Sin(fA))
+end
+
+func _Tan(fA)
+	return Float(Tan(fA))
+end
+
+func _Pi
+	return 3.141592653589793f
+end
+
+func _Sqrt5
+	return Float(Sqrt(5.0f))
+end
+
+func _DistanceOf(vP)
+	return Float(Sqrt(vP[1] * vP[1] + vP[2] * vP[2]))
+end
+
+func _Refuses(tCase, tWords)
+	tMsg = ""
+	try
+		if tCase = "one"
+			oX = new stzPlanePath([ [ 1, 2 ] ])
+		elseif tCase = "same"
+			oX = new stzPlanePath([ [ 1, 2 ], [ 1, 2 ] ])
+		elseif tCase = "three"
+			oX = new stzPlanePath([ [ 1, 2 ], [ 3, 4, 5 ] ])
+		elseif tCase = "past"
+			oX = new stzPlanePath([ [ 0, 0 ], [ 3, 4 ] ])
+			oX.PointAt(6)
+		else
+			oX = new stzPlanePath([ [ 0, 0 ], [ 3, 4 ] ])
+			oX.StationsEvery(0)
+		end
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return StkFindFirst(tWords, tMsg) > 0
+end
