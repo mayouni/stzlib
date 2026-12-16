@@ -1,0 +1,59 @@
+# Switch readiness, group by group
+
+State on 2026-12-16. "Switch" means: the shared engine loads the Rust library of a group in place of the Zig one.
+The switch itself, and the deletion of the Zig, are not this desk's. This file says what this desk's evidence shows.
+
+## The evidence
+
+1. **Guard.** Each of the 97 groups has a guard, frozen before either library ran, green on both libraries
+   (`tools/portstatus.haro`, `guard/results/`).
+2. **Seam gate.** Each Rust library registers exactly the Zig's names (`tools/seam_gate.haro`).
+3. **Switch sweep.** 784 of the library's own test programs, each run on a Zig engine folder and on a Rust one:
+   674 the same on the first run (`guard/results/switch-sweep-evidence.txt`); the 19 model programs compared
+   against a Zig built at the same CPU level (`guard/results/switch-sweep-models-evidence.txt`).
+
+A group is listed **ready** when all three hold and no program of the sweep stands against it. The sweep is evidence
+at the level of programs: it does not say which group each program loads, so "ready" means "nothing found against".
+
+## Groups with something to settle before their switch (12)
+
+| Group | What stands | Whose move |
+|---|---|---|
+| stz_neural | Built at x86-64-v2, where the shared Zig is built above it. Same answers as a Zig at x86-64-v2; model programs took 2091 s against the shared Zig's 1195 s. The image and ocr model programs run through this library. | Substrate compass, through Central (SUBSTRATE-CPU-SPEED-01) |
+| stz_matrix | Links the same ggml at x86-64-v2. Its speed against the shared Zig is not measured. | This desk measures; then as stz_neural |
+| stz_string, stk_string | `reflect/string_defects` and `string/stzStringInserter_defects` read a string handle that `stzStringLines.RemoveEmptyLines()` destroyed. The Zig answers ""; the Rust refuses (RUST-SWITCHREFUSAL-01). | Library desk (STZLIB-REFUSEDARGS-01 a) |
+| stz_number | `excursions/invariants` gives IsEven 2.5. The Rust refuses. | Library desk (STZLIB-REFUSEDARGS-01 b) |
+| stz_timeline | `common/stzEngineTimeline_defects` gives AddEvent 2.5. The Rust refuses. | Library desk (STZLIB-REFUSEDARGS-01 c) |
+| stz_locale, stz_resilience | Both engines refuse; two tests look for the Zig's words ("must be a text", "circuit breaker was destroyed"). The Rust's refusal names the function and the argument. | Open: RUST-SWITCHWORDS-01 |
+| stz_reactor | The version text differs ("stz_reactor 1 (Rust standard library...)" against libuv's "1.52.1"), pinned by `55_reactor` and `57_reactor_async_tcp`. A kill before the child starts answers -4 where libuv answers -4083. | Library desk for the two tests; this desk for the code |
+| stz_http | By design: HTTP/1.1 over the standard library, where the Zig is libcurl with HTTP/2 (`71_http2`); a body past 4 MiB is read where the Zig answers -2 (`73_http_loopback`). A gzip body is returned as it came with status 200, where the Zig's libcurl (built without zlib) fails with -1 (`72_http_features`): neither engine keeps the library's promise of a decoded body. | Open: HTTP-GZIP-01, with the Haro desk for the shared libcurl |
+| stz_softanzuter | Becomes agent slots at its switch (SOFTANZUTER-NAME-01). | This desk, at the switch |
+| stz_list | `excursions/triples`: the Zig's classifier answers nothing for a list of numbers; the Rust classifies them. The Rust is the correct one. | Library desk decides whether a test pins the Zig's answer |
+
+`graphics/geo_ellipsoid` differs in the last digits of floating-point results (stz_geo). Recorded, not held against the group.
+
+## Groups not in the sweep (4), and programs not run
+
+- **stz_asp, stz_highs, stz_logic, stz_z3**: in neither engine folder of the sweep. Guards green; no library program ran.
+- **51 device programs** (gpu, sound, window, a11y, voice, audiodev, gui) were left out of the sweep. Those groups'
+  guards ran with the device and are green.
+
+## Ready on this evidence (80)
+
+accesskit and wgpu_native are vendored libraries, not groups. Every other group library in the engine folder:
+
+stk_datetime stk_file stk_locale stz_a11y stz_adverb stz_arith stz_audiodev stz_bits stz_bytes stz_cache stz_ccode
+stz_codec stz_compress stz_constraint stz_crypto stz_csv stz_datetime stz_db stz_deepops stz_display stz_embed
+stz_file stz_fswatch stz_geo stz_gpu stz_graph stz_gridnav stz_gui stz_hashmap stz_histogram stz_html stz_image
+stz_intseq stz_json stz_meta stz_namedvars stz_natlang stz_numtheory stz_pattern stz_perf stz_polyglot stz_pool
+stz_process stz_profiler stz_random stz_reactive stz_reaxis stz_regex stz_relations stz_seclog stz_sectmerge
+stz_sequence stz_similarity stz_smallfn stz_solver stz_sound stz_splitter stz_statemachine stz_stats stz_stream
+stz_stringart stz_system stz_table stz_tcp stz_testoor stz_testsrv stz_text stz_time stz_tracectx stz_unicode
+stz_unidata stz_url stz_uuid stz_validator stz_value stz_voice stz_watch stz_window stz_ws stz_yielder
+
+## Programs that differ and are not the engine
+
+- `atelier/atelier_narrated`: 5 failures on a quiet run and 14 under load, on either engine. It waits for the library
+  to be admitted in the background and reads "compiling" when the machine is busy.
+- `image_dense`, `image_describe`, `image_find`, `image_promptable` and others end with exit 1 on both engines
+  (for example "Bad parameter type" in `stzVisionDeclare`). The library's, not the engine's.
