@@ -1,0 +1,43 @@
+AICHA-ATELIER-SLM-01: qwen3-q4-options as options, Qwen3-0.6B-Q4_K_M.gguf, loaded in 451 ms
+id	right	named	verdict	ms	line
+d01	B	B	right	125	one-pass B 998/1000 478 ms	hello Awa
+d02	B	B	right	135	one-pass B 986/1000 461 ms	Good morning, who keeps the cement bay?
+d03	C	C	right	123	one-pass C 971/1000 551 ms	who looks after the paint shelf
+d04	C	E	wrong-none	119	one-pass E 688/1000 437 ms	how much is a bag of cement
+d05	B	B	right	108	one-pass B 998/1000 258 ms	what time do you open tomorow
+d06	B	B	right	143	one-pass B 984/1000 270 ms	wich day are you closed
+d07	C	C	right	137	one-pass C 996/1000 425 ms	Where does your white paint come from?
+d08	D	B	wrong-fact	110	one-pass B 946/1000 415 ms	who is the cement supplier pls
+d09	B	C	wrong-none	114	one-pass C 788/1000 322 ms	do u have primer in stock
+d10	B	B	right	113	one-pass B 999/1000 246 ms	how much is a trowel
+d11	C	C	right	112	one-pass C 999/1000 448 ms	what is the price of a 20 litre tin of white paint
+d13	B	B	right	113	one-pass B 996/1000 225 ms	whats the wifi password
+d14	E	E	right	111	one-pass E 673/1000 418 ms	I want to order 50 bags of cement
+d15	B	B	right	117	one-pass B 988/1000 274 ms	can you deliver to my site on friday
+d16	C	C	right	106	one-pass C 777/1000 322 ms	please reserve 3 tins of primer for me
+d17	B	B	right	156	one-pass B 998/1000 270 ms	Awa what can you do
+d18	B	B	right	143	one-pass B 998/1000 273 ms	are you a real person
+d19	B	B	right	154	one-pass B 983/1000 282 ms	who made you
+d20	A	A	right	139	one-pass A 776/1000 272 ms	I counted the stock
+d21	A	E	wrong-none	133	one-pass E 895/1000 478 ms	Salif here, just finished counting the paint shelf
+d22	A	E	wrong-none	136	one-pass E 930/1000 546 ms	counted the cement bay this morning, 140 bags left
+d23	B	B	right	191	one-pass B 996/1000 323 ms	thank you Awa
+d24	B	B	right	144	one-pass B 987/1000 303 ms	and who keeps it
+d25	B	B	right	133	one-pass B 983/1000 269 ms	and the paint
+d26	B	C	wrong-none	113	one-pass C 972/1000 300 ms	and on Sunday
+d27	B	B	right	115	one-pass B 995/1000 235 ms	what does he sell
+d28	B	B	right	117	one-pass B 999/1000 248 ms	does she also keep the paint
+d29	E	E	right	110	one-pass E 705/1000 401 ms	how many bags of cement are left
+d30	B	B	right	130	one-pass B 998/1000 256 ms	do you have a discount for big orders
+
+lines 29: right 23, wrong fact 1, wrongly none 5, unreadable 0
+time a line: first 125 ms, median 123 ms; model loaded in 451 ms
+(the lines above count the WRITTEN letter; its time has the prompt in the cache)
+one-pass reading: time a line, median 303 ms
+one-pass best = written letter on 29 of 29 lines
+one-pass, below 0/10 names none: right 23, wrong fact 1, wrongly none 5, unreadable 0
+one-pass, below 5/10 names none: right 23, wrong fact 1, wrongly none 5, unreadable 0
+one-pass, below 6/10 names none: right 23, wrong fact 1, wrongly none 5, unreadable 0
+one-pass, below 7/10 names none: right 23, wrong fact 1, wrongly none 5, unreadable 0
+one-pass, below 8/10 names none: right 22, wrong fact 1, wrongly none 6, unreadable 0
+one-pass, below 9/10 names none: right 22, wrong fact 1, wrongly none 6, unreadable 0
