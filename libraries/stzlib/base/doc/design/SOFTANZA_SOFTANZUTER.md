@@ -590,3 +590,12 @@ not pass; a mind outside the folder; a mind that names code; a text; an llm agen
 **What S2c leaves to the next rungs.** A model that proposes rules and the examples that judge them is S4;
 HarnessMinusMinus's "a decided action reused on its conditions" (Radar, 2026-12-15) enters there, as a model's
 decision that becomes a rule only once its examples pass.
+
+**The journal of model calls, built 2026-12-16 before S4** (RADAR-PROCEDURE-01 (b), `base/neural/stzModelJournal.haro`).
+A program opens a journal on a file, and every decoding call to the loaded model is looked up in it first: a call
+asked before by the same caller, of the same model, with the same prompt and settings, is answered from the file and
+the model does not run; any other call runs the model and is written to the file before its answer returns. A run
+that restarts reads the answers it already paid for. The lines are chained, so a journal changed by hand is refused
+at the line that breaks, and a line cut by a crash is set aside. For S4 it is the measure: its report counts, for
+each caller, the calls whose decision repeats one the caller already had, with their tokens -- the most a decided
+action reused as a rule could save, read from real runs before a rule is proposed.

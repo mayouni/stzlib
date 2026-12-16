@@ -1,0 +1,348 @@
+load "../../stzBase.ring"
+
+# THE JOURNAL OF MODEL CALLS -- RADAR-PROCEDURE-01 (b), as adapted 2026-12-10, narrated
+#
+# A program opens a journal on a file; every decoding call to the loaded model is looked up in it first. A call asked
+# before -- by the same caller, of the same model, with the same prompt and settings -- is answered from the journal and
+# the model does not run; a call not found runs the model and is added to the journal before its answer returns.
+# A journal whose lines do not follow one another is refused; a line cut by a crash is set aside.
+#
+#   Scene 1   with no journal open, nothing changes
+#   Scene 2   a first run: three calls asked, three lines kept
+#   Scene 3   the run restarts: the same calls are read from the journal, and the engine reads no prompt
+#   Scene 4   what is asked again: another caller, other settings
+#   Scene 5   a sampled call and an option call replay to the last digit
+#   Scene 6   a conversation: turns replayed, and the turn after them reads the transcript the cache does not hold
+#   Scene 7   a typed language-model function, asked again by a new object, reads its answer from the journal
+#   Scene 8   a changed journal is refused; a line cut by a crash is set aside
+#   Scene 9   a keyed journal: refused without its key and under another one
+#   Scene 10  decided again: the calls whose decision repeats one the caller already had
+#
+# RUNS ON haro.exe with STZ_ENGINE_DIR naming a built engine and STZ_MODELS_DIR holding
+# smollm2-135m-instruct-q8_0.gguf. Run from base/test/neural:  haro model_journal_narrated.haro
+
+$nPass = 0
+$nFail = 0
+$vNotRun = []
+tModel = StzModelsDir() + "/smollm2-135m-instruct-q8_0.gguf"
+tSys = "You are the triage assistant of a software company's support desk. Every message is one ticket from a customer. " +
+       "Classify it as bug, billing or other, and answer with that one word only."
+vTickets = [ "The app closes as soon as I open the camera screen.", "I was charged twice for the March invoice.",
+             "Could you add a dark theme to the dashboard?" ]
+tDir = Slashes(SysGet("TEMP")) + "/stz_model_journal_" + StzEngineCryptoRandomHex(6)
+StzEngineDirCreatePath(tDir)
+tFile = tDir + "/run.journal"
+
+if FExists(tModel)
+	oM = StzNeuralModelQ(tModel)
+
+	Scenario("1. with no journal open, nothing changes")
+	Then("no journal is open", StzModelJournalIsOpen(), 0)
+	tPlain = StzGenerate(StzChatPrompt(tSys, vTickets[1]), 8)
+	Then("a call runs the model and answers", Len(tPlain) > 0, true)
+	Then("...and no file is written", FExists(tFile), false)
+
+	Scenario("2. a first run")
+	Then("a new journal holds no call", StzOpenModelJournal(tFile), 0)
+	vFirst = []
+	nReadFirst = 0
+	for nAt = 1 to 3
+		Add(vFirst, StzGenerate(StzChatPrompt(tSys, vTickets[nAt]), 8))
+		nReadFirst = nReadFirst + StzLastPromptTokens()
+	end
+	vR = StzModelJournalReport()
+	Then("three calls asked the model", vR[:asked], 3)
+	Then("...none was read from the journal", vR[:replayed], 0)
+	Then("...the journal holds three", vR[:entries], 3)
+	Then("the file is a heading and three lines", Len(Str2List(StzEngineFileRead(tFile))), 4)
+	Then("...and the first answer is the answer of a run with no journal", vFirst[1], tPlain)
+	vClosed = StzCloseModelJournal()
+	Then("closing gives the report", vClosed[:entries], 3)
+	Then("...and closes it", StzModelJournalIsOpen(), 0)
+
+	Scenario("3. the run restarts")
+	# a call the journal does not hold, made while none is open, leaves its prompt's size in the engine
+	StzGenerate(StzChatPrompt("Answer yes or no.", "Is water wet?"), 2)
+	nMark = StzLastPromptTokens()
+	Then("the journal opens with three calls", StzOpenModelJournal(tFile), 3)
+	vAgain = []
+	for nAt = 1 to 3
+		Add(vAgain, StzGenerate(StzChatPrompt(tSys, vTickets[nAt]), 8))
+	end
+	Then("the three answers are the first run's", String(vAgain[1]) + "|" + vAgain[2] + "|" + vAgain[3],
+		vFirst[1] + "|" + vFirst[2] + "|" + vFirst[3])
+	vR = StzModelJournalReport()
+	Then("all three were read from the journal", vR[:replayed], 3)
+	Then("...none asked the model", vR[:asked], 0)
+	Then("the engine read no prompt: its last prompt is still the one before the restart", StzLastPromptTokens(), nMark)
+	Then("the tokens saved are the tokens the engine read in the first run", vR[:saved_tokens_in], nReadFirst)
+
+	Scenario("4. what is asked again")
+	$tStzCaller = "agent-b"
+	StzGenerate(StzChatPrompt(tSys, vTickets[1]), 8)
+	$tStzCaller = ""
+	Then("another caller's same call is asked: no caller reads another's answers", StzModelJournalReport()[:asked], 1)
+	StzGenerate(StzChatPrompt(tSys, vTickets[1]), 6)
+	Then("the same call with other settings is asked", StzModelJournalReport()[:asked], 2)
+	StzGenerate(StzChatPrompt(tSys, vTickets[1]), 8)
+	Then("...and the same call as before is read", StzModelJournalReport()[:replayed], 4)
+
+	Scenario("5. a sampled call and an option call")
+	vSample = [ [:MaxTokens, 8], [:Temperature, 0.8f], [:Seed, 7] ]
+	tSampled = StzGenerateXT(StzChatPrompt(tSys, vTickets[2]), vSample)
+	vOpt = StzOptionProbabilities(StzChatPrompt(tSys, vTickets[2]), [ "bug", "billing", "other" ])
+	Then("an option call answers", Len(vOpt), 4)
+	StzCloseModelJournal()
+	StzOpenModelJournal(tFile)
+	Then("the sampled call replays", StzGenerateXT(StzChatPrompt(tSys, vTickets[2]), vSample), tSampled)
+	vSample2 = [ [:MaxTokens, 8], [:Temperature, 0.8f], [:Seed, 8] ]
+	StzGenerateXT(StzChatPrompt(tSys, vTickets[2]), vSample2)
+	Then("...and with another seed it is asked", StzModelJournalReport()[:asked], 1)
+	vOpt2 = StzOptionProbabilities(StzChatPrompt(tSys, vTickets[2]), [ "bug", "billing", "other" ])
+	Then("the option call is read from the journal", StzModelJournalReport()[:replayed], 2)
+	Then("...its best option is the same", vOpt2[:best], vOpt[:best])
+	Then("...each probability is the same to the last digit", OptionDigits(vOpt2), OptionDigits(vOpt))
+	Then("...and so is the mass", String(vOpt2[:mass]), String(vOpt[:mass]))
+	StzCloseModelJournal()
+	if StzConstrainedDecodingSupported() = 1
+		# a call under a grammar: its replay must leave no grammar installed for the call after it
+		vGram = [ [:MaxTokens, 4], [:Grammar, "root ::= " + Char(34) + "zz" + Char(34)] ]
+		StzOpenModelJournal(tFile)
+		tG1 = StzGenerateXT(StzChatPrompt(tSys, vTickets[3]), vGram)
+		StzCloseModelJournal()
+		StzOpenModelJournal(tFile)
+		Then("a call under a grammar replays", StzGenerateXT(StzChatPrompt(tSys, vTickets[3]), vGram), tG1)
+		Then("...decoding nothing, so the last grammar run reads no step", StzLastGrammarRun()[:steps], 0)
+		StzCloseModelJournal()
+		Then("...and the next call, with no journal, decodes free of the grammar: it is the first run's answer",
+			StzGenerate(StzChatPrompt(tSys, vTickets[1]), 8), tPlain)
+	else
+		$vNotRun + "the grammar replay of scene 5 (the engine has no constrained decoding)"
+	end
+
+	Scenario("6. a conversation")
+	tChatSys = "You are a friendly assistant. Answer in one short sentence."
+	StzOpenModelJournal(tFile)
+	oA = new stzNeuralChat(tChatSys)
+	oA.SetMaxTokens(12)
+	tA1 = oA.Say("My name is Ada.")
+	tA2 = oA.Say("I live in Tunis.")
+	StzCloseModelJournal()
+	StzOpenModelJournal(tFile)
+	oB = new stzNeuralChat(tChatSys)
+	oB.SetMaxTokens(12)
+	Then("a restarted conversation reads its first turn from the journal", oB.Say("My name is Ada."), tA1)
+	Then("...and its second", oB.Say("I live in Tunis."), tA2)
+	Then("...two turns replayed", StzModelJournalReport()[:replayed], 2)
+	tB3 = oB.Say("What is my name?")
+	Then("the next turn is asked", StzModelJournalReport()[:asked], 1)
+	Then("...and reads the transcript again, since the cache holds neither replayed turn", oB.Rereads(), 1)
+	StzCloseModelJournal()
+	# the case that needs the reread: the first turn asked with no journal, the second read from one
+	oC = new stzNeuralChat(tChatSys)
+	oC.SetMaxTokens(12)
+	tC1 = oC.Say("My name is Ada.")
+	Then("a conversation asked with no journal gives the same first answer", tC1, tA1)
+	StzOpenModelJournal(tFile)
+	Then("...its second turn gives the first run's answer", oC.Say("I live in Tunis."), tA2)
+	Then("...read from the journal, not asked", StzModelJournalReport()[:replayed], 1)
+	# a third turn no scene asked before, so the journal does not hold it
+	oC.Say("Where do I live?")
+	Then("...its third is asked", StzModelJournalReport()[:asked], 1)
+	Then("...and reads the transcript again: the cache holds the first turn and not the second", oC.Rereads(), 1)
+	StzCloseModelJournal()
+
+	Scenario("7. a typed language-model function")
+	StzOpenModelJournal(tFile)
+	oF = new stzLLMFunction("triage")
+	oF.SetPrompt(tSys + " Ticket: {input}")
+	oF.ReturnsOneOf([ "bug", "billing", "other" ])
+	oF.Budget(3)
+	xF1 = ""
+	try
+		xF1 = oF.Call_(vTickets[2])
+	catch oErr
+		xF1 = "(refused)"
+	end
+	nAskedF = StzModelJournalReport()[:asked]
+	StzCloseModelJournal()
+	StzOpenModelJournal(tFile)
+	oG = new stzLLMFunction("triage")
+	oG.SetPrompt(tSys + " Ticket: {input}")
+	oG.ReturnsOneOf([ "bug", "billing", "other" ])
+	oG.Budget(3)
+	xF2 = ""
+	try
+		xF2 = oG.Call_(vTickets[2])
+	catch oErr
+		xF2 = "(refused)"
+	end
+	? "  the function answered: " + String(xF1)
+	Then("the function asked the model at least once", nAskedF >= 1, true)
+	Then("a new object of the same function reads every attempt from the journal", StzModelJournalReport()[:asked], 0)
+	Then("...and answers the same", String(xF2), String(xF1))
+	StzCloseModelJournal()
+
+	Scenario("8. a changed journal, and a line cut by a crash")
+	tKept = StzEngineFileRead(tFile)
+	vLines = Str2List(tKept)
+	# one hexadecimal digit of the third line's answer is changed
+	tL3 = vLines[3]
+	nCut = Len(tL3) - 66
+	tDigit = "0"
+	if tL3[nCut] = "0"
+		tDigit = "1"
+	end
+	vLines[3] = Left(tL3, nCut - 1) + tDigit + Right(tL3, Len(tL3) - nCut)
+	StzEngineFileWrite(tFile, JoinLines(vLines))
+	Then("a journal with one digit changed is refused, naming the line", Refusal(tFile), "line 3")
+	Then("...and is not opened", StzModelJournalIsOpen(), 0)
+	StzEngineFileWrite(tFile, tKept)
+	nEntries = StzOpenModelJournal(tFile)
+	StzCloseModelJournal()
+	StzEngineFileAppend(tFile, "abc" + Char(9) + "def")
+	Then("a line cut at the end is set aside, and every whole line read", Opened(tFile), nEntries)
+	Then("...the report says so", StzModelJournalReport()[:torn], 1)
+	StzCloseModelJournal()
+	Then("...and the file ends on a whole line again", StzEngineFileRead(tFile), tKept)
+
+	Scenario("9. a keyed journal")
+	tKeyed = tDir + "/keyed.journal"
+	SysSet("STZ_MODEL_JOURNAL_GUARD_KEY", StzEngineCryptoRandomHex(32))
+	StzOpenModelJournalKeyedBy(tKeyed, "STZ_MODEL_JOURNAL_GUARD_KEY")
+	tK1 = StzGenerate(StzChatPrompt(tSys, vTickets[3]), 8)
+	StzCloseModelJournal()
+	Then("a keyed journal opens under its key", StzOpenModelJournalKeyedBy(tKeyed, "STZ_MODEL_JOURNAL_GUARD_KEY"), 1)
+	Then("...and replays", StzGenerate(StzChatPrompt(tSys, vTickets[3]), 8), tK1)
+	StzCloseModelJournal()
+	Then("opened without a key, it is refused", Refusal(tKeyed), "written keyed")
+	Then("a plain journal opened with a key is refused", RefusalKeyed(tFile), "without a key")
+	SysSet("STZ_MODEL_JOURNAL_GUARD_KEY", StzEngineCryptoRandomHex(32))
+	Then("under another key, its first line does not follow", RefusalKeyed(tKeyed), "line 2")
+	SysSet("STZ_MODEL_JOURNAL_GUARD_KEY", "")
+	Then("a variable that holds no key is refused", RefusalKeyed(tKeyed), "holds no key")
+
+	Scenario("10. decided again")
+	tDecided = tDir + "/decided.journal"
+	StzOpenModelJournal(tDecided)
+	vMore = [ "The page shows an error 500 when I save.", "Please refund the second charge on my card.",
+	          "The export button does nothing.", "My invoice has the wrong company name." ]
+	vAll = []
+	for nAt = 1 to 3
+		Add(vAll, StzGenerate(StzChatPrompt(tSys, vTickets[nAt]), 1))
+	end
+	for nAt = 1 to 4
+		Add(vAll, StzGenerate(StzChatPrompt(tSys, vMore[nAt]), 1))
+	end
+	? "  the seven decisions: " + JoinLines(vAll)
+	vR = StzModelJournalReport()
+	Then("the calls whose decision repeats one already had are counted", vR[:decided_again], 7 - DistinctCount(vAll))
+	Then("...and the caller's row holds the seven calls", vR[:callers][1][2], 7)
+	Then("...with the same count", vR[:callers][1][5], 7 - DistinctCount(vAll))
+	StzCloseModelJournal()
+else
+	$vNotRun + ("every scene (no " + tModel + ")")
+end
+
+StzEngineFileDelete(tFile)
+StzEngineFileDelete(tDir + "/keyed.journal")
+StzEngineFileDelete(tDir + "/decided.journal")
+StzEngineDirDelete(tDir)
+
+? ""
+for t in $vNotRun
+	? "NOT RUN: " + t
+end
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+func Slashes(tPath)
+	return StzReplace(tPath, Char(92), "/")
+end
+func JoinLines(vLines)
+	tOut = ""
+	nN = Len(vLines)
+	for nAt = 1 to nN
+		tOut = tOut + vLines[nAt] + Char(10)
+	end
+	return tOut
+end
+func DistinctCount(vList)
+	vSeen = []
+	nN = Len(vList)
+	for nAt = 1 to nN
+		if Len(StzFind(vList[nAt], vSeen)) = 0
+			Add(vSeen, vList[nAt])
+		end
+	end
+	return Len(vSeen)
+end
+func OptionDigits(vOpt)
+	tOut = ""
+	vP = vOpt[:probabilities]
+	nN = Len(vP)
+	for nAt = 1 to nN
+		tOut = tOut + vP[nAt][1] + "=" + String(vP[nAt][2]) + " "
+	end
+	return tOut
+end
+# The number of entries a journal opens with, or its refusal: a reader that refuses
+# fails one assertion here, and the scenes after it still run.
+func Opened(tPath)
+	try
+		return StzOpenModelJournal(tPath)
+	catch oErr
+		return String(oErr)
+	end
+end
+# The part of a refusal a scene looks for, or the whole message when it is not there.
+func Refusal(tPath)
+	try
+		StzOpenModelJournal(tPath)
+		StzCloseModelJournal()
+		return "(opened)"
+	catch oErr
+		return Found(String(oErr))
+	end
+end
+func RefusalKeyed(tPath)
+	try
+		StzOpenModelJournalKeyedBy(tPath, "STZ_MODEL_JOURNAL_GUARD_KEY")
+		StzCloseModelJournal()
+		return "(opened)"
+	catch oErr
+		return Found(String(oErr))
+	end
+end
+func Found(tErr)
+	vWant = [ "line 3", "line 2", "written keyed", "without a key", "holds no key" ]
+	nN = Len(vWant)
+	for nAt = 1 to nN
+		if Len(StzFindCS(vWant[nAt], tErr, 1)) > 0
+			return vWant[nAt]
+		end
+	end
+	return tErr
+end
+func Scenario(tName)
+	? ""
+	? "SCENARIO: " + tName
+end
+# A value of another type than the one expected fails the assertion: Haro's = compares two values of one type.
+func Then(tWhat, xGot, xExpected)
+	bSame = false
+	if Type(xGot) = Type(xExpected)
+		bSame = (xGot = xExpected)
+	end
+	if bSame
+		$nPass = $nPass + 1
+		? "  THEN  " + tWhat + "  [PASS]"
+	else
+		$nFail = $nFail + 1
+		? "  THEN  " + tWhat + "  [FAIL]"
+		? "    expected: " + String(xExpected)
+		? "    got:      " + String(xGot)
+	end
+end
