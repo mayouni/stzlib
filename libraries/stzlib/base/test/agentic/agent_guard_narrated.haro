@@ -1,0 +1,382 @@
+# SG, THE GUARD OF AN AGENT'S ACTS -- Softanzuter rung SG (SOFTANZA_SOFTANZUTER.md section 18), narrated
+#
+# A guard is a stzDetection over the agent's own acts. Before a governed skill acts, the agent judges its acts inside
+# the detection's window together with the act it is about to take, and refuses that act when the detection fires.
+# An irreversible act that names no target is refused (the TraceCompiler rule). Agents are read from agent files, as
+# applications build them.
+#
+#   Scene 1  a burst: three sends in a minute run, the fourth is refused; other acts are not touched
+#   Scene 2  a sequence: a secret read, then a message sent
+#   Scene 3  the any shape: one action refused whatever came before
+#   Scene 4  what cannot be a guard
+#   Scene 5  an irreversible act names its target
+#   Scene 6  the security ledger: one refused agent.act each, and a guard with no ledger open
+#   Scene 7  the record of acts
+#
+# RUNS ON haro.exe with the library. No network, no model.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+$vSent = []
+$vWired = []
+
+StzAllowAgentFunction("SgSend", "trusted")
+StzAllowAgentFunction("SgPeek", "trusted")
+StzAllowAgentFunction("SgLog", "trusted")
+StzAllowAgentFunction("SgWire", "trusted")
+StzAllowAgentFunctionTargeted("SgPay", "trusted")
+
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(500)
+
+Scenario("1. a burst")
+$vSent = []
+oBurst = Agent("compensable", Skill("notify", "SgSend", "send-mail", "") + Skill("log", "SgLog", "write-log", ""), "")
+oBurst.Guard(StzDetection("mail-burst").WhenKind("send-mail").Repeats(4).Within(60000))
+Then("the agent names its guard", Joined(oBurst.Guards()), "mail-burst")
+oBurst.Cycle()
+oBurst.Cycle()
+oBurst.Cycle()
+Then("three sends in a minute run", Len($vSent), 3)
+oBurst.Cycle()
+Then("the fourth is refused", DecisionOf(oBurst, "notify"), "refused")
+Then("...and the trace names the guard and the burst", WhyOf(oBurst, "notify"), "guard 'mail-burst': 4 x send-mail within 60000ms")
+Then("...and nothing more was sent", Len($vSent), 3)
+Then("an act of another action in the same cycle runs", DecisionOf(oBurst, "log"), "ran")
+Then("so does a skill that is not governed", DecisionOf(oBurst, "note"), "ran")
+oBurst.Cycle()
+Then("while the window holds three sends, the next is refused too", DecisionOf(oBurst, "notify"), "refused")
+Then("no decision is recorded for a refused act", Count(Rationales(oBurst, "notify")), 3)
+
+Scenario("2. a sequence")
+$vSent = []
+oSeq = Agent("compensable", Skill("peek", "SgPeek", "read-secret", "") + Skill("notify", "SgSend", "send-mail", ""), "")
+oSeq.Guard(ReadThenSend())
+oSeq.Cycle()
+Then("the secret is read", DecisionOf(oSeq, "peek"), "ran")
+Then("the message after it is refused", DecisionOf(oSeq, "notify"), "refused")
+Then("...naming the guard and the two acts", Has(WhyOf(oSeq, "notify"), "guard 'read-then-send': read-secret then send-mail within"), true)
+Then("...and nothing was sent", Len($vSent), 0)
+oPlain = Agent("compensable", Skill("notify", "SgSend", "send-mail", ""), "")
+oPlain.Guard(ReadThenSend())
+oPlain.Cycle()
+Then("a message with no read before it runs", DecisionOf(oPlain, "notify"), "ran")
+oRemember = Agent("compensable", Skill("notify", "SgSend", "send-mail", ""), "")
+oRemember.Guard(ReadThenSend())
+oRemember.RememberAct("read-secret", StzAgentGuardNow() - 600000)
+oRemember.Cycle()
+Then("a read from before the window does not refuse", DecisionOf(oRemember, "notify"), "ran")
+oRemember.RememberAct("read-secret", StzAgentGuardNow() - 1000)
+oRemember.Cycle()
+Then("a read inside the window does", DecisionOf(oRemember, "notify"), "refused")
+oLogger = Agent("compensable", Skill("log", "SgLog", "write-log", ""), "")
+oLogger.Guard(StzDetection("mail-burst").WhenKind("send-mail").Repeats(4).Within(60000))
+for nAt = 1 to 4
+    oLogger.RememberAct("send-mail", StzAgentGuardNow() - 1000)
+end
+oLogger.Cycle()
+Then("a pattern already complete in the record does not refuse an act of another action", DecisionOf(oLogger, "log"), "ran")
+oOldBurst = Agent("compensable", Skill("notify", "SgSend", "send-mail", ""), "")
+oOldBurst.Guard(StzDetection("mail-burst").WhenKind("send-mail").Repeats(4).Within(60000))
+for nAt = 1 to 4
+    oOldBurst.RememberAct("send-mail", StzAgentGuardNow() - 600000 + nAt)
+end
+oOldBurst.Cycle()
+Then("a burst complete before the window does not refuse a new act", DecisionOf(oOldBurst, "notify"), "ran")
+
+Scenario("3. the any shape")
+$vWired = []
+oNoWire = Agent("compensable", Skill("wire", "SgWire", "wire-money", "") + Skill("notify", "SgSend", "send-mail", ""), "")
+oNoWire.Guard(StzDetection("no-wire").WhenKind("wire-money"))
+oNoWire.Cycle()
+Then("the action is refused at its first act", DecisionOf(oNoWire, "wire"), "refused")
+Then("...naming the guard", WhyOf(oNoWire, "wire"), "guard 'no-wire': wire-money occurred")
+Then("...and nothing was wired", Len($vWired), 0)
+Then("another action runs", DecisionOf(oNoWire, "notify"), "ran")
+$vWired = []
+oPayGuard = Agent("compensable", Skill("pay", "SgPay", "pay", "recall invoice payee as payee"), "  - invoice payee acme-bank" + Char(10))
+oPayGuard.Guard(StzDetection("no-pay").WhenKind("pay"))
+oPayGuard.Cycle()
+Then("a guard holds on a skill that names its target too", DecisionOf(oPayGuard, "pay"), "refused")
+Then("...and nothing was paid", Len($vWired), 0)
+
+Scenario("4. what cannot be a guard")
+oOffered = Agent("compensable", Skill("notify", "SgSend", "send-mail", ""), "")
+Then("a detection of the unusual shape is refused", GuardRefusal(oOffered, StzDetection("odd").WhenKind("send-mail").Unusual()), "unusual shape")
+Then("a detection that watches nothing is refused", GuardRefusal(oOffered, StzDetection("empty")), "watches nothing")
+Then("a burst with no window is refused", GuardRefusal(oOffered, StzDetection("b").WhenKind("send-mail").Repeats(3)), "Within(ms)")
+Then("a burst of one act is refused", GuardRefusal(oOffered, StzDetection("b1").WhenKind("send-mail").Repeats(1).Within(1000)), "at least 2")
+Then("a sequence with no window is refused", GuardRefusal(oOffered, StzDetection("s").WhenKind("read-secret").ThenKind("send-mail")), "Within(ms)")
+Then("a value that is not a detection is refused", GuardRefusal(oOffered, "send-mail"), "a stzDetection")
+Then("none of them was taken", Len(oOffered.Guards()), 0)
+
+Scenario("5. an irreversible act names its target")
+$vWired = []
+oWire = Agent("compensable", Skill("wire", "SgWire", "wire-money", ""), "")
+oWire.GovernanceQ().DeclareReversibility("wire-money", "irreversible")
+oWire.Cycle()
+Then("an irreversible action with no target is refused", DecisionOf(oWire, "wire"), "refused")
+Then("...by the TraceCompiler rule", Has(WhyOf(oWire, "wire"), "is irreversible and names no target"), true)
+Then("...and nothing was wired", Len($vWired), 0)
+oPayer = Agent("compensable", Skill("pay", "SgPay", "pay", "recall invoice payee as payee"), "  - invoice payee acme-bank" + Char(10))
+oPayer.GovernanceQ().DeclareReversibility("pay", "irreversible")
+oPayer.Cycle()
+Then("with a target clause it runs", DecisionOf(oPayer, "pay"), "ran")
+Then("...on the target the memory holds", Last($vWired), "acme-bank")
+oIrrev = Agent("irreversible", Skill("notify", "SgSend", "send-mail", "") + Skill("pay", "SgPay", "pay", "recall invoice payee as payee"), "  - invoice payee acme-bank" + Char(10))
+oIrrev.Cycle()
+Then("an agent file that declares the agent irreversible: a skill with no target is refused", DecisionOf(oIrrev, "notify"), "refused")
+Then("...and one with a target runs", DecisionOf(oIrrev, "pay"), "ran")
+oIrrev.GovernanceQ().DeclareReversibility("send-mail", "reversible")
+oIrrev.Cycle()
+Then("the action's own class comes before the agent's", DecisionOf(oIrrev, "notify"), "ran")
+oComp = Agent("compensable", Skill("wire", "SgWire", "wire-money", ""), "")
+oComp.GovernanceQ().DeclareReversibility("wire-money", "compensable")
+oComp.Cycle()
+Then("a compensable action with no target runs as before", DecisionOf(oComp, "wire"), "ran")
+
+Scenario("6. the security ledger")
+nBefore = Len(Refusals())
+oLedgered = Agent("compensable", Skill("peek", "SgPeek", "read-secret", "") + Skill("notify", "SgSend", "send-mail", ""), "")
+oLedgered.Guard(ReadThenSend())
+oLedgered.Cycle()
+vR = Refusals()
+Then("a guard's refusal is one refused agent.act", Len(vR) - nBefore, 1)
+Then("...whose reason names the guard", Has(LastField(vR, "reason"), "guard 'read-then-send'"), true)
+Then("...whose subject is the action", LastField(vR, "subject"), "send-mail")
+Then("...and whose actor is the agent", LastField(vR, "actor"), "sgagent")
+StzCloseSecurityLedger()
+oUnledgered = Agent("compensable", Skill("peek", "SgPeek", "read-secret", "") + Skill("notify", "SgSend", "send-mail", ""), "")
+oUnledgered.Guard(ReadThenSend())
+oUnledgered.Cycle()
+Then("with no ledger open, the guard refuses all the same", DecisionOf(oUnledgered, "notify"), "refused")
+
+Scenario("7. the record of acts")
+vActs = oBurst.Acts()
+Then("the agent keeps the acts that ran -- three sends and five logs -- and not the refused ones", Len(vActs), 8)
+Then("...each with its action", vActs[1][:kind], "send-mail")
+Then("...the agent", vActs[1][:actor], "sgagent")
+Then("...and the skill", vActs[1][:skill], "notify")
+Then("an act names the target it acted on", oPayer.Acts()[1][:target], "acme-bank")
+vOrdered = StzAgentActsWith([ StzAgentActRow("a", "x", 100, "", ""), StzAgentActRow("c", "x", 300, "", "") ], StzAgentActRow("b", "x", 200, "", ""))
+Then("an act remembered from before takes its place by time", Kinds(vOrdered), "a b c")
+Then("an agent keeps its last thousand acts", StzAgentActsKept(), 1000)
+StzAllowAgentFunction("SgSendOnce", "trusted")
+oWithdrawn = Agent("compensable", Skill("notify", "SgSendOnce", "send-mail", ""), "")
+oWithdrawn.Cycle()
+StzDisallowAgentFunction("SgSendOnce")
+oWithdrawn.Cycle()
+Then("a skill refused from inside, its function no longer allowed, ...", DecisionOf(oWithdrawn, "notify"), "refused")
+Then("...is not an act: the record holds the first send alone", Len(oWithdrawn.Acts()), 1)
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# --- the functions the files name --------------------------------------------------------------------------------
+
+func SgSend(oMem)
+    $vSent + "sent"
+    return true
+end
+
+func SgSendOnce(oMem)
+    return true
+end
+
+func SgPeek(oMem)
+    return true
+end
+
+func SgLog(oMem)
+    return true
+end
+
+func SgWire(oMem)
+    $vWired + "wired"
+    return true
+end
+
+func SgPay(oMem, tTo)
+    $vWired + tTo
+    return true
+end
+
+# --- the agents --------------------------------------------------------------------------------------------------
+
+func ReadThenSend
+    return StzDetection("read-then-send").WhenKind("read-secret").ThenKind("send-mail").Within(300000)
+end
+
+# a governed skill block: ring:<fn>, an effect, and an optional target
+func Skill(tName, tFn, tEffect, tTarget)
+    tS = "  - name: " + tName + Char(10) + "    when: always" + Char(10) + "    does: ring:" + tFn + Char(10) +
+         "    posture: trusted" + Char(10) + "    effect: " + tEffect + Char(10)
+    if tTarget != ""
+        tS = tS + "    target: " + tTarget + Char(10)
+    end
+    return tS
+end
+
+# an agent file with the given reversibility, skills and declared memory; each skill's effect is granted at risk 1,
+# and nothing else is: the court refuses a grant no skill uses
+func Agent(tRev, tSkills, tMemory)
+    tP = "pia: 3" + Char(10) + "name: sgagent" + Char(10) + "kind: pi" + Char(10) +
+         "coverage: sends, reads, logs, wires and pays, for the guard's scenes" + Char(10) + "reversibility: " + tRev + Char(10) +
+         "schedule:" + Char(10) + "  timer: 50" + Char(10)
+    if tMemory != ""
+        tP = tP + "memory:" + Char(10) + tMemory
+    end
+    tP = tP + "governance:" + Char(10) + "  authority: delegated" + Char(10) + "  risks:" + Char(10)
+    vEffects = []
+    for tLine in Str2List(tSkills)
+        if Left(tLine, 12) = "    effect: "
+            vEffects + Right(tLine, Len(tLine) - 12)
+        end
+    end
+    for tE in vEffects
+        tP = tP + "    " + tE + ": 1" + Char(10)
+    end
+    tP = tP + "  grants:" + Char(10)
+    for tE in vEffects
+        tP = tP + "    - " + tE + Char(10)
+    end
+    tP = tP + "skills:" + Char(10) + tSkills +
+         "  - name: note" + Char(10) + "    when: always" + Char(10) + "    does: learn note was made" + Char(10)
+    oRemember = StzAgentDeclarationQ(tP)
+    if Len(oRemember.Findings()) > 0
+        ? "  (the agent file has findings: " + oRemember.Findings()[1][:message] + ")"
+    end
+    return oRemember.ToAgent()
+end
+
+# the refusal a guard gives, or "(taken)"
+func GuardRefusal(oAgent, xDetection)
+    try
+        oAgent.Guard(xDetection)
+        return "(taken)"
+    catch oErr
+        tErr = String(oErr)
+        vWant = [ "unusual shape", "watches nothing", "Within(ms)", "at least 2", "a stzDetection" ]
+        for tW in vWant
+            if SubStr(tErr, tW) > 0
+                return tW
+            end
+        end
+        return tErr
+    end
+end
+
+# --- reading the trace, the lineage and the ledger -----------------------------------------------------------------
+
+func TraceRow(oAgent, tSkill)
+    vT = oAgent.Trace()
+    nN = Len(vT)
+    for i = nN to 1 step -1
+        if vT[i][:skill] = tSkill
+            return vT[i]
+        end
+    end
+    return [[:decision, "(none)"], [:why, "(none)"]]
+end
+
+func DecisionOf(oAgent, tSkill)
+    return TraceRow(oAgent, tSkill)[:decision]
+end
+
+func WhyOf(oAgent, tSkill)
+    return "" + TraceRow(oAgent, tSkill)[:why]
+end
+
+# the rationales of the decisions recorded for one skill
+func Rationales(oAgent, tSkill)
+    vOut = []
+    for vR in oAgent.GovernanceQ().DecisionsOf("sgagent")
+        if SubStr(vR[:id], "-" + tSkill) > 0
+            vOut + vR[:rationale]
+        end
+    end
+    return vOut
+end
+
+func Count(vL)
+    return Len(vL)
+end
+
+# the refused agent.act records the ledger holds
+func Refusals
+    vOut = []
+    for vE in StzSecurityLedgerQ().OfKind("agent.act")
+        if vE[:outcome] = "refused"
+            vOut + vE
+        end
+    end
+    return vOut
+end
+
+func Kinds(vActs)
+    tOut = ""
+    for vA in vActs
+        if tOut != ""
+            tOut = tOut + " "
+        end
+        tOut = tOut + vA[:kind]
+    end
+    return tOut
+end
+
+# a field of the last record of a list, or "" when the list is empty
+func LastField(vL, tKey)
+    if Len(vL) = 0
+        return ""
+    end
+    return vL[Len(vL)][tKey]
+end
+
+func Last(vL)
+    if Len(vL) = 0
+        return ""
+    end
+    return vL[Len(vL)]
+end
+
+func Has(tIn, tPart)
+    return SubStr(tIn, tPart) > 0
+end
+
+func Scenario(tName)
+    ? ""
+    ? "== " + tName
+end
+
+# A value of another type than the one expected fails the assertion: Haro's = compares two values of one type.
+func Then(tWhat, xGot, xExpected)
+    bSame = false
+    if Type(xGot) = Type(xExpected)
+        bSame = (xGot = xExpected)
+    end
+    if bSame
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end
+
+# the texts of a list, joined by blanks
+func Joined(vL)
+    tOut = ""
+    for tX in vL
+        if tOut != ""
+            tOut = tOut + " "
+        end
+        tOut = tOut + tX
+    end
+    return tOut
+end
