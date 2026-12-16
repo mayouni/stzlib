@@ -1394,6 +1394,50 @@ depend on machine load. The cause is not yet found; the solves behind both
 pictures (the drag in section 5, the settle of the sine figure in section 6)
 are the first suspects.
 
+**Row 4 built, 2026-12-16 (MATH-EXACT-LU-01)**: `base/number/stzExactMatrix.haro`,
+loaded by `stzBase.ring`. **A correction to the table first**: the exact tower
+is not `arith.zig`, which evaluates expressions in binary floating point. It
+is the engine's big integers (`StzEngineBigInt*`, `stz_number`) under the
+fraction texts of `stzNumber`'s exact regime. Haro's own exact numbers are
+decimals, and `1 / 3` is refused there, so a fraction needs its own form. The
+file holds both halves. The first is fractions as reduced text ("p/q", sign on
+p, "p" when q is 1, the text `StzExactQ` holds): `StzRationalOf`, `Add`,
+`Sub`, `Mul`, `Div`, `Compare`, `ToFloat`. Every big integer is made and
+freed in the function that needs it, so an object holds texts only. The
+second is the class `stzExactMatrix`: `LuLower`, `LuUpper`, `LuPermutation`
+and `Pivots` on row 1's shape, P A = L U, with the pivot rule of row 1's
+engine (the largest in size, the first on a tie); `Determinant`, `Solve`,
+`Residual`, `Inverse`; and `LdlLower`, `LdlDiagonal` and
+`IsPositiveDefinite`, A = L D L^T being Cholesky's exact form, because the
+square roots leave the fractions. A singular matrix still has its LU, with
+the zero pivot showing; `Solve` and `Inverse` refuse it, naming that pivot. A
+float with a fractional part is refused: its digits are not its value.
+**Guard**: `base/test/math/exact_lu_narrated.haro`, **46 of 46** on haro.exe
+over the whole library (134 s), judged against
+`base/test/math/_gen_exact_lu_reference.py`. That script runs
+`exact_solve_ones` (lines 24-47 of `_gen_numpy_reference.py`, lifted out
+unchanged), Leibniz determinants, ratios of leading minors for D, and
+Gauss-Jordan inverses, all in Python's `fractions`. The done-when holds: H4 x
+= ones is [-4, 60, -180, 140] with a residual of exactly zero, and every pivot
+shows as the fraction it is (1, 1/12, 1/120, -1/4200). The 8 x 8 Hilbert
+system is solved exactly, and its determinant's denominator needs 109 bits.
+**The guard can fail**: six faults (the pivot rule reversed, the exchange
+sign dropped, the gcd not divided out, D left out of the LDL sum, forward
+substitution one term short, the size comparison keeping signs) turned 3 to
+21 checks red each, or stopped the run with exit code 1. **Found on the way**:
+H4 has an exact TIE at its second pivot (rows 2 and 3 both offer 1/12). The
+exact elimination keeps row 2; row 1's floating-point LU takes row 3, because
+rounding made its 1/12 the larger. So the engine's P for H4 is decided by
+rounding noise, and the agreement check against the engine runs on a matrix
+with no tie (A3 and the mixed 4 x 4: L, U and P within 1e-12). Also found:
+`StzEngineBigIntDiv` and `StzEngineBigIntMod` by zero stop the whole process
+("reached unreachable code" in `stz_number.dll`) instead of refusing
+(MATH-FINDING-BIGINT-DIVZERO-01, named for the engine's owners); this file
+never divides by a zero it has not refused first. **The picture is the next
+unit**: `stzMatrixFigure` takes only numbers (`stzMatrixFigure.ring:327`),
+and no line goes into the old syntax, so it moves to `.haro` first and then
+learns fraction cells.
+
 **Costs named, not hidden**: rows 1, 2, 3 and 5 touch the engine, so each
 owes one `zig build -j2` in the foreground with nothing else running (a full
 rebuild took 39 minutes on 2026-11-28; one module is a fraction of that);
