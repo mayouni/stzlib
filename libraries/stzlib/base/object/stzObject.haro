@@ -942,7 +942,7 @@ end
 
 func IsStzObject(pxObject)
 
-	if IsObject(pxObject) and Q(ClassName(pxObject)).ExistsIn( StzTypes() )
+	if IsObject(pxObject) and StzIsTrue(Q(ClassName(pxObject)).ExistsIn( StzTypes() ))
 		return true
 	else
 		return false
@@ -4249,7 +4249,7 @@ class stzObject
 	#   see              Of, OfCSBQ, OfBQ
 	#@ aka  ==
 	def OfCSB(xN, pxCaseSensitive)
-		if Q(xN).IsEqualToCS(LastValue(), pxCaseSensitive)
+		if StzIsTrue(Q(xN).IsEqualToCS(LastValue(), pxCaseSensitive))
 			
 			return true
 		else
@@ -4794,8 +4794,8 @@ class stzObject
 
 		# ~> Case : RepeatXT(:In = :AList, :OfSize = 3)
 		if IsList(pxIn) and
-			( Q(pxIn).IsInNamedParam() or
-			  Q(pxIn).IsInANamedParam() )
+			( StzIsTrue(Q(pxIn).IsInNamedParam()) or
+			  StzIsTrue(Q(pxIn).IsInANamedParam()) )
 
 			pxIn = pxIn[2]
 		end
@@ -4822,8 +4822,8 @@ class stzObject
 		end
 
 		if IsList(pxSize) and
-			( Q(pxSize).IsOfSizeNamedParam() or
-			  Q(pxSize).IsSizeNamedParam() )
+			( StzIsTrue(Q(pxSize).IsOfSizeNamedParam()) or
+			  StzIsTrue(Q(pxSize).IsSizeNamedParam()) )
 
 			pxSize = pxSize[2]
 		end
@@ -5797,7 +5797,7 @@ class stzObject
 		if StzIsTrue(StzIsFunctionValue(pxCondition))
 			bOk = call pxCondition(this._ContentAsValue())
 		elseif IsString(pxCondition)
-			bOk = StzWHolds(this._ContentAsValue(), pxCondition)
+			bOk = StzIsTrue(StzWHolds(this._ContentAsValue(), pxCondition))
 		else
 			StzRaise("Incorrect param type!")
 		end
@@ -6036,7 +6036,7 @@ class stzObject
 			StzRaise("Incorrect param type! pcIn must be a string or list.")
 		end
 	
-		bCaseSensitive = CaseSensitive(pxCaseSensitive)
+		bCaseSensitive = StzIsTrue(CaseSensitive(pxCaseSensitive))
 
 		if IsString(pxIn)
 			oStr = new stzString(pxIn)
@@ -6213,7 +6213,7 @@ class stzObject
 			StzRaise("Incorrect param type! pcIn must be a string or list.")
 		end
 	
-		bCaseSensitive = CaseSensitive(pxCaseSensitive)
+		bCaseSensitive = StzIsTrue(CaseSensitive(pxCaseSensitive))
 
 		nOccurrence = 0
 
@@ -6296,7 +6296,7 @@ class stzObject
 			StzRaise("Incorrect param type! pAt must be a number.")
 		end
 
-		bCaseSensitive = CaseSensitive(pxCaseSensitive)
+		bCaseSensitive = StzIsTrue(CaseSensitive(pxCaseSensitive))
 
 		nNthOccurrence = 0
 
@@ -7044,7 +7044,7 @@ class stzObject
 
 	def _NNLCall(pxMethod, pxParams)
 		tM = StzLower(ring_trim(pxMethod))
-		if not StzIsTrue(StzFindFirst(tM, ring_methods(this)))
+		if StzFindFirst(tM, ring_methods(this)) = 0
 			tId = StzResolveSemantic(tM)
 			if tId = ""
 				# MULTILINGUAL stems: the pack languages speak here too
@@ -7066,7 +7066,7 @@ class stzObject
 				nOps = ring_len($aSemanticOperations)
 				for i = 1 to nOps
 					if $aSemanticOperations[i][:semantic_id] = tId and
-					   HasKey($aSemanticOperations[i], :stz_method)
+					   StzIsTrue(HasKey($aSemanticOperations[i], :stz_method))
 						tCand = Lower($aSemanticOperations[i][:stz_method])
 						if StzFindFirst(tCand, ring_methods(this)) > 0
 							tM = tCand
@@ -7297,7 +7297,7 @@ class stzObject
 	# --- value agreement: the RESULT of a noun equals the remembered value
 	def _NNLValueIs(pxMethod)
 		xNNL = this._NNLCall(pxMethod, [])
-		if Q(xNNL).IsEqualTo(this._NNLExpectValue())
+		if StzIsTrue(Q(xNNL).IsEqualTo(this._NNLExpectValue()))
 			@tNNLWhy = "yes: " + StzLower(pxMethod) + " equals the expected value"
 			$tStzLastWhyB = @tNNLWhy
 			return true
@@ -7798,7 +7798,7 @@ class stzObject
 			tCc = StzReplace(tCc, Char(1), "@item")
 			bCh = false
 			try
-				bCh = StzWHolds(xCv, tCc)
+				bCh = StzIsTrue(StzWHolds(xCv, tCc))
 			catch
 				StzRaise("Invalid constraint condition: " + pxRule)
 			end
@@ -8071,7 +8071,7 @@ class stzObject
 		if nTe = 0
 			return []
 		end
-		if not Q(xTense[nTe]).IsEqualTo(this.Content())
+		if not StzIsTrue(Q(xTense[nTe]).IsEqualTo(this.Content()))
 			return []
 		end
 		return xTense

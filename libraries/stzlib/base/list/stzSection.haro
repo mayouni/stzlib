@@ -1,0 +1,329 @@
+
+func IsSection(xN1, xN2, nSize)
+	try
+		new stzSection(xN1, xN2, nSize)
+		return 1
+	catch
+		return 0
+	end
+end
+	func @IsSection(xN1, xN2, nSize)
+	end
+func Section(xN1, xN2, nSize)
+	oSection = new stzSection(xN1, xN2, nSize)
+	
+	xResult = oSection.Content()
+	return xResult
+end
+	#TODO //
+	# Bug in Ring: see with Mahmoud why returning the object directly
+	# does nt work :return oSection.Content()
+
+func StzSectionQ(xN1, xN2, nSize)
+	return new stzSection(xN1, xN2, nSize)
+end
+# Holds a section, the start and end positions of a stretch of a list or a string, checked against the size of that host.
+#
+# Build one with new stzSection(n1, n2, nSize) or StzSectionQ(n1, n2, nSize); the global Section(n1,
+# n2, nSize) answers just the [ start, end ] list and IsSection(n1, n2, nSize) tells whether the
+# three numbers make a valid section. The positions may be keywords (:First, :Last) or named places
+# ([ :From, 3 ], [ :To, 6 ]). Positions count from 1 and negative ones are refused. The check is
+# incomplete: a start past the size is accepted when the end is inside, and nothing orders the two
+# positions.
+#
+#   receiver   o1 = new stzSection(2, 5, 10)
+#   example    ? @@( o1.Content() )
+#              #--> [ 2, 5 ]
+#              ? o1.StartPosition()
+#              #--> 2
+#              ? o1.EndPosition()
+#              #--> 5
+#              ? IsSection(1, 11, 10)
+#              #--> 0
+#   see        stzSetOfSections, stzListSections, stzList
+class stzSection from stzObject
+	@vContent
+
+	# Builds a section, a pair of start and end positions, checked against the size of the list or string it is meant for.
+	#
+	#   _n1_       the start position, from 1, or a keyword such as :First, :Start or a named place
+	#              such as [ :From, 3 ]
+	#   _n2_       the end position, from 1, or :Last, :End or [ :To, 6 ]
+	#   _nSize_    the number of items or chars of the host, or [ :Size, 10 ]
+	#   returns    nothing; the object is built
+	#   note       negative positions that count from the end are refused here, unlike
+	#              stzList.Section
+	#   warning    A start or end of 0, or not a number, raises "Incorrect params! n1 and n2 must be
+	#              numbers different from zero"; an end past the size, or a negative position,
+	#              raises "Out of range! nSize must between n1 and n2"; a start past the size is
+	#              accepted when the end is inside it: new stzSection(12, 3, 10) answers [ 12, 3 ],
+	#              and a start after the end is kept as given
+	#   see        Content, IsSection
+	def init(xN1, xN2, pxSize)
+		if StzIsTrue(CheckingParams())
+
+			if IsList(pxSize) and IsOneOfTheseNamedParamsList(pxSize, [
+				:size, :listsize, :stringsize,
+				:numberofitems, :numberofchars,
+
+				:inalistofnitems, :inalistofsize, :inalistofsizen, :inalistofn, :inalistof,
+				:inastringofnchars, :inastringofsizen,
+
+				:inlistofnitems, :inlistofsize, :inlistofsizen, :inlistofn, :inlistof,
+				:instringofnchars, :instringofsizen
+
+				])
+
+				pxSize = pxSize[2]
+
+				if not IsNumber(pxSize)
+					StzRaise("Incorrect param type! nSize must be a number.")
+				end
+			end
+
+			# Managing the use of :From and :To named params
+	
+			if IsList(xN1) and
+			   IsOneOfTheseNamedParamsList(xN1, [
+				:from, :fromposition, :fromcharat, :fromcharatposition,
+
+				:start, :fromstart,
+				:startingat, :startingatposition,
+				:startingatcharat, :startingatcharatposition,
+
+				:between, :betweenposition, :betweencharat,
+				:betweencharatposition,
+
+				:betweenpositions, :betweencharsatposition,
+
+				#-- Item instead of Char
+
+				:fromitemat, :fromitematposition,
+				:startingatitemat, :startingatitematposition,
+				:betweenitematposition, :betweeitemsatposition,
+
+				#==
+
+				:end, :fromend
+
+				])
+	
+				xN1 = xN1[2]
+			end
+	
+			if IsList(xN2) and
+			   IsOneOfTheseNamedParamsList(xN2, [
+				:to, :toposition, :tocharat, :tocharatposition,
+
+				:end, :toend,
+				:until, :untilposition, :untilcharat, :untilcharatposition,
+				:upto, :uptoposition, :uptocharat, :uptocharatposition,
+
+				:and,
+
+				#-- Item instead of Char
+
+				:toitemat, :toitematposition,
+				:untilitemat, :untilitematposition,
+				:uptoitemat, :uptoitematposition,
+
+				#==
+
+				:start, :tostart,
+				:downto, :downtoitemat, :downtoitematposition,
+
+				#-- Item instead of Char
+
+				:downtocharat, :downtocharatposition
+				])
+	
+				xN2 = xN2[2]
+			end
+	
+			# Managing the use of :NthToFirst named param
+	
+			if IsList(xN1) and IsOneOfTheseNamedParamsList(xN1, [
+						:nthtofirst, :nthtofirstchar, :nthtofirstitem ])
+	
+				xN1 = xN1[2] + 1
+			end
+	
+			if IsList(xN2) and IsOneOfTheseNamedParamsList(xN2, [
+						:nthtofirst, :nthtofirstchar, :nthtofirstitem ])
+	
+				xN2 = xN2[2] + 1
+			end
+	
+			# Managing the use of :NthToLast named param
+	
+			if IsList(xN1) and IsOneOfTheseNamedParamsList(xN1, [
+						:nthtolast, :nthtolastchar, :nthtolastitem ])
+	
+				xN1 = pxSize - xN1[2]
+			end
+	
+			if IsList(xN2) and IsOneOfTheseNamedParamsList(xN2, [
+						:nthtolast, :nthtolastchar, :nthtolastitem ])
+	
+				xN2 = pxSize - xN2[2]
+	
+			elseif IsList(xN2) and StzIsTrue(Q(xN2).IsStoppingAtNamedParam())
+	
+				xN2 = xN2[2]
+			end
+	
+			# Managing the case of :First and :Last keywords
+	
+			if IsString(xN1)
+
+				if StzFindFirst(xN1, [
+					:start, :first, :firstchar,
+					:fromfirst, :fromfirstchar,
+					:firstitem, :fromfirstitem]) > 0
+
+					xN1 = 1
+	
+				elseif StzFindFirst(xN1, [
+					:last, :lastchar, :tolast, :tolastchar,
+					:lastitem, :tolastitem ]) > 0
+
+					xN1 = pxSize
+	
+				elseif xN1 = :@
+					xN1 = xN2
+
+				end
+			end
+		
+			if IsString(xN2)
+
+				if StzFindFirst(xN2, [
+					:end, :last, :lastchar, :endofstring,
+					:toend, :tolast, :tolastchar, :toendofstring,
+
+					#--
+
+					:lastitem, :endoflist, :tolastitem, :toendoflist
+
+				]) > 0
+
+					xN2 = pxSize
+	
+				elseif StzFindFirst(xN2, [
+					:first, :firstchar,
+					:fromfirst, :fromfirstchar,
+
+					#--
+
+					:firstitem, :fromfirstitem
+
+				]) > 0
+
+					xN2 = 1
+	
+				elseif xN2 = :@
+					xN2 = xN1
+
+				end
+			end
+
+			if xN1 = :@ and xN2 = :@
+				xN1 = 1
+				xN2 = pxSize
+			end
+
+		end
+
+		# Now, params must be numbers
+
+
+		if not (IsNumber(xN1) and xN1 != 0 and IsNumber(xN2) and xN2 != 0)
+			StzRaise("Incorrect params! n1 and n2 must be numbers different from zero.")
+		end
+
+		if not ( xN1 >= 1 and xN2 <= pxSize )
+			StzRaise("Out of range! nSize must between n1 and n2")
+		end
+
+		# Creating the object content
+
+		@vContent = [xN1, xN2]
+	end
+	# Returns the section as a list of its start and end positions.
+	#
+	#   returns    a list of two numbers, [ start, end ]
+	#   see        StartPosition, EndPosition
+		#TODO // do same behavior in stzList.Section()
+		#TODO : Add SectionXT() that allows using out of index params and return accurate results
+	def Content
+		return @vContent
+	end
+	# Returns the first position of the section, as given.
+	#
+	#   returns    a number
+	#   note       a section built as (5, 2, 10) is not reordered: its start is 5
+	#   see        EndPosition, StartPos
+	def StartPosition
+		return @vContent[1]
+	end
+		# Returns the first position of the section, the same as StartPosition.
+		#
+		#   returns    a number
+		#   see        StartPosition
+		def StartPos
+			return @vContent[1]
+		end
+	# Returns the last position of the section, as given.
+	#
+	#   returns    a number
+	#   see        StartPosition, EndPos
+	def EndPosition
+		return @vContent[2]
+	end
+		# Returns the last position of the section, the same as EndPosition.
+		#
+		#   returns    a number
+		#   see        EndPosition
+		def EndPos
+			return @vContent[2]
+		end
+	#TODO // Add these methods
+
+#	def AddSection(n1, n2)
+
+#	def RemoveSection(n1, n2)
+		
+#	def AddSections(paSections)
+
+#	def RemoveSections(paSections)
+
+#	def Extend()
+
+#	def ExtendStart()
+
+#		def ExtendFromStart()
+#			This.ExtendStart()
+
+#	def ExtendEnd()
+
+#		def ExtendFromEnd()
+#			This.ExtendEnd()
+
+#	def Shrink()
+
+#	def ShringStart()
+
+#	def ShringEnd()
+
+#	def Section()
+#		return This.Content()
+
+#	def AntiSection()
+
+	# Returns the kind of object this is, in lowercase.
+	#
+	#   returns    the text "stzsection"
+	def StzType
+		return :stzsection
+	end
+end

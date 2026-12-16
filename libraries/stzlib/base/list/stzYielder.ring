@@ -31,7 +31,7 @@
 #   see        stzList, stzListOfNumbers
 class stzYielder from stzObject
 
-	@aContent = []
+	@vContent = []
 
 	# Builds a pipeline over a list; any value that is not a list is ignored and the content stays empty.
 	#
@@ -41,7 +41,7 @@ class stzYielder from stzObject
 	#   see        SetContent, Content
 	def init(paList)
 		if isList(paList)
-			@aContent = paList
+			@vContent = paList
 		ok
 
 	# Returns the list the pipeline holds now.
@@ -50,7 +50,7 @@ class stzYielder from stzObject
 	#   note       it shows the effect of the Q forms (MapQ, FilterQ), which replace the content
 	#   see        SetContent, NumberOfItems
 	def Content()
-		return @aContent
+		return @vContent
 
 	# Replaces the held list; a value that is not a list is ignored and the old content stays.
 	#
@@ -59,7 +59,7 @@ class stzYielder from stzObject
 	#   see        Content, NumberOfItems
 	def SetContent(paList)
 		if isList(paList)
-			@aContent = paList
+			@vContent = paList
 		ok
 
 	# Returns how many items the held list has.
@@ -67,7 +67,7 @@ class stzYielder from stzObject
 	#   returns    a number
 	#   see        Content, CountItems
 	def NumberOfItems()
-		return len(@aContent)
+		return len(@vContent)
 
 	  #-----------#
 	 #   MAP     #
@@ -85,14 +85,14 @@ class stzYielder from stzObject
 	#   see        MapQ, MapIndexed, Filter
 	def Map(pcOp)
 		_nMapOp_ = _TransformOpCode(pcOp)
-		if _nMapOp_ = -1 return @aContent ok
+		if _nMapOp_ = -1 return @vContent ok
 		# Engine direct-marshal path (yielder DLL takes the Ring list,
 		# marshals it locally, runs the op, returns a Ring list).
 		# Sidesteps the cross-DLL handle-table problem.
-		return StzEngineYielderMapDirect(@aContent, _nMapOp_)
+		return StzEngineYielderMapDirect(@vContent, _nMapOp_)
 
 	def MapQ(pcOp)
-		@aContent = This.Map(pcOp)
+		@vContent = This.Map(pcOp)
 		return This
 
 	# Returns each result of one named operation together with its position, as a pair in a new list.
@@ -105,9 +105,9 @@ class stzYielder from stzObject
 	#   see        Map, MapIndexedQ
 	def MapIndexed(pcOp)
 		_nMiOp_ = _TransformOpCode(pcOp)
-		if _nMiOp_ = -1 return @aContent ok
+		if _nMiOp_ = -1 return @vContent ok
 		# the values come from the engine's Map; its own indexed call hands nested pairs back as <list>
-		_aMiValues_ = StzEngineYielderMapDirect(@aContent, _nMiOp_)
+		_aMiValues_ = StzEngineYielderMapDirect(@vContent, _nMiOp_)
 		_nMiLen_ = len(_aMiValues_)
 		_aMiResult_ = []
 		for _iMi_ = 1 to _nMiLen_
@@ -116,7 +116,7 @@ class stzYielder from stzObject
 		return _aMiResult_
 
 	def MapIndexedQ(pcOp)
-		@aContent = This.MapIndexed(pcOp)
+		@vContent = This.MapIndexed(pcOp)
 		return This
 
 	  #--------------#
@@ -134,11 +134,11 @@ class stzYielder from stzObject
 	#   see        FilterQ, CountWhere, MapFiltered
 	def Filter(pcOp)
 		_nFltOp_ = _FilterOpCode(pcOp)
-		if _nFltOp_ = -1 return @aContent ok
-		return StzEngineYielderFilterDirect(@aContent, _nFltOp_)
+		if _nFltOp_ = -1 return @vContent ok
+		return StzEngineYielderFilterDirect(@vContent, _nFltOp_)
 
 	def FilterQ(pcOp)
-		@aContent = This.Filter(pcOp)
+		@vContent = This.Filter(pcOp)
 		return This
 
 	  #--------------#
@@ -155,7 +155,7 @@ class stzYielder from stzObject
 	def Reduce(pcOp)
 		_nRedOp_ = _ReduceOpCode(pcOp)
 		if _nRedOp_ = -1 return 0 ok
-		return StzEngineYielderReduceDirect(@aContent, _nRedOp_)
+		return StzEngineYielderReduceDirect(@vContent, _nRedOp_)
 
 	# Joins every item, written as text, into one text with the separator between them.
 	#
@@ -164,7 +164,7 @@ class stzYielder from stzObject
 	#   note       numbers are written as text; an empty list gives the empty text
 	#   see        Concat, Reduce
 	def ReduceConcat(pcSep)
-		return StzEngineYielderReduceConcatDirect(@aContent, pcSep)
+		return StzEngineYielderReduceConcatDirect(@vContent, pcSep)
 
 	  #-------------------#
 	 #   FILTER + MAP    #
@@ -181,11 +181,11 @@ class stzYielder from stzObject
 	def MapFiltered(pcFilterOp, pcTransformOp)
 		_nFmFiltOp_ = _FilterOpCode(pcFilterOp)
 		_nFmTransOp_ = _TransformOpCode(pcTransformOp)
-		if _nFmFiltOp_ = -1 or _nFmTransOp_ = -1 return @aContent ok
-		return StzEngineYielderFilterMapDirect(@aContent, _nFmFiltOp_, _nFmTransOp_)
+		if _nFmFiltOp_ = -1 or _nFmTransOp_ = -1 return @vContent ok
+		return StzEngineYielderFilterMapDirect(@vContent, _nFmFiltOp_, _nFmTransOp_)
 
 	def MapFilteredQ(pcFilterOp, pcTransformOp)
-		@aContent = This.MapFiltered(pcFilterOp, pcTransformOp)
+		@vContent = This.MapFiltered(pcFilterOp, pcTransformOp)
 		return This
 
 	  #------------------#
@@ -200,7 +200,7 @@ class stzYielder from stzObject
 	def CountWhere(pcOp)
 		_nCwOp_ = _FilterOpCode(pcOp)
 		if _nCwOp_ = -1 return 0 ok
-		return StzEngineYielderCountWhereDirect(@aContent, _nCwOp_)
+		return StzEngineYielderCountWhereDirect(@vContent, _nCwOp_)
 
 	  #---------------------#
 	 #  CONVENIENCE NAMES  #

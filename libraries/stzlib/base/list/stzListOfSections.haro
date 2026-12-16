@@ -3,14 +3,14 @@
 #TODO Add these methods:
 #	- RemoveIncluded()
 
-func StzListOfSectionsQ(paSections)
-	return new stzListOfSections(paSections)
-
-	func StzSectionsQ(paSections)
-		return StzListOfSectionsQ(paSections)
-
+func StzListOfSectionsQ(pxSections)
+	return new stzListOfSections(pxSections)
+end
+	func StzSectionsQ(pxSections)
+		return StzListOfSectionsQ(pxSections)
+	end
 class stzSections from stzListOfSections
-
+end
 # Holds a list of [ start, end ] sections of positions and merges them: the included ones, the overlapping ones, or the touching ones.
 #
 # A section is a pair of positions, [ 3, 7 ] meaning the third to the seventh. Build the list with
@@ -39,7 +39,7 @@ class stzSections from stzListOfSections
 #              #--> [ [ 1, 5 ], [ 6, 8 ] ]
 #   see        stzListOfPairs, stzList, stzString
 class stzListOfSections from stzLists
-	@aContent
+	@vContent
 
 	# Builds a list of sections, each section a [ start, end ] pair of positions.
 	#
@@ -47,24 +47,24 @@ class stzListOfSections from stzLists
 	#   returns      nothing; the object is built
 	#   note         a pair such as [ 3, 1 ] whose end is before its start is accepted as it stands
 	#   see          Content, Merge
-	def init(paSections)
-		if NOT ( isList(paSections) and @IsListOfSections(paSections) )
+	def init(pxSections)
+		if not ( IsList(pxSections) and StzIsTrue(@IsListOfSections(pxSections)) )
 			StzRaise("Incorrect param type! paSections must be a list of sections.")
-		ok
+		end
 
-		@aContent = paSections
+		@vContent = pxSections
 
-		if KeepingHistory() = 1
-			This.AddHistoricValue(This.Content())
-		ok
-
+		if StzIsTrue(KeepingHistory())
+			this.AddHistoricValue(this.Content())
+		end
+	end
 	# Returns the sections as they stand now, after the merges made so far.
 	#
 	#   returns    a list of [ start, end ] pairs
 	#   see        Update, Merged
-	def Content()
-		return @aContent
-
+	def Content
+		return @vContent
+	end
 	# Returns the object itself, not a separate copy.
 	#
 	#   returns    the same list of sections object
@@ -72,9 +72,9 @@ class stzListOfSections from stzLists
 	#   warning    the answer is not a copy: any edit made through it is made on the original, which
 	#              is why every Merged form below changes the object it is called on
 	#   see        Content, Merged
-	def Copy()
-		return This
-
+	def Copy
+		return this
+	end
 	# Replaces the sections with a new list of sections.
 	#
 	#   paNewSections   the new sections, a list of two-number pairs, or a pair such as [ :With,
@@ -83,32 +83,32 @@ class stzListOfSections from stzLists
 	#   warning         anything that is not a list of pairs of numbers raises Incorrect param type!
 	#                   paNewSections must be a list of pairs of numbers
 	#   see             UpdateWith, Content
-	def Update(paNewSections)
-		if CheckingParam()
-			if isList(paNewSections) and IsWithNamedParamList(paNewSections)
-				paNewSections = paNewSections[2]
-			ok
+	def Update(pxNewSections)
+		if StzIsTrue(CheckingParam())
+			if IsList(pxNewSections) and IsWithNamedParamList(pxNewSections)
+				pxNewSections = pxNewSections[2]
+			end
 
-			if NOT @IsListOfPairsOfNumbers(paNewSections)
+			if not StzIsTrue(@IsListOfPairsOfNumbers(pxNewSections))
 				StzRaise("Incorrect param type! paNewSections must be a list of pairs of numbers.")
-			ok
-		ok
+			end
+		end
 
-		@aContent = paNewSections
+		@vContent = pxNewSections
 
-		if KeepingHisto() = 1
-			This.AddHistoricValue(This.Content())  # From the parent stzObject
-		ok
-
+		if StzIsTrue(KeepingHisto())
+			this.AddHistoricValue(this.Content())  # From the parent stzObject
+		end
+	end
 		# Replaces the sections with a new list of sections.
 		#
 		#   paNewSections   the new sections, a list of two-number pairs
 		#   returns         nothing; the content changes
 		#   note            the same call as Update
 		#   see             Update, Content
-		def UpdateWith(paNewSections)
-			This.Update(paNewSections)
-
+		def UpdateWith(pxNewSections)
+			this.Update(pxNewSections)
+		end
 	  #----------------------------------------------------------#
 	 #  MERGING THE Adjacent SECTIONS IN THE LIST OF SECTIONS  #
 	#----------------------------------------------------------#
@@ -122,7 +122,7 @@ class stzListOfSections from stzLists
 	#              12 ], [ 6, 8 ], [ 1, 5 ], [ 4, 9 ] answers just [ 10, 12 ], and [ 5, 6 ], [ 1, 2
 	#              ] answers just [ 5, 6 ], the sections that start earlier being swallowed
 	#   see        ContiguousSectionsMerged, MergeOverlapping, MergeIncluded
-	def MergeContiguous() #ai #claude
+	def MergeContiguous #ai #claude
 
 		/* EXAMPLE
 
@@ -135,46 +135,46 @@ class stzListOfSections from stzLists
 
 		*/
 
-    		_aContent_ = This.Content()
-    		_nLen_ = len(_aContent_)
+    		xContent = this.Content()
+    		nLen = Len(xContent)
 
-    		if _nLen_ = 0
+    		if nLen = 0
         		return
-    		ok
+    		end
 
-    		_aResult_ = []
-    		_aCurrentMerged_ = _aContent_[1]
+    		xResult = []
+    		xCurrentMerged = xContent[1]
 
-		for i = 2 to _nLen_
-		        _aNextPair_ = This.Item(i)
+		for i = 2 to nLen
+		        xNextPair = this.Item(i)
 		
-		        if _aCurrentMerged_[2] >= _aNextPair_[1] - 1
+		        if xCurrentMerged[2] >= xNextPair[1] - 1
 
 		            # Merge sections
 
-		            _aCurrentMerged_[2] = @max([ _aCurrentMerged_[2], _aNextPair_[2] ])
+		            xCurrentMerged[2] = @Max([ xCurrentMerged[2], xNextPair[2] ])
 
 		        else
 
 		            # Add current merged section and start a new merge
 
-		            _aResult_ + _aCurrentMerged_
-		            _aCurrentMerged_ = _aNextPair_
-		        ok
-		next
+		            xResult + xCurrentMerged
+		            xCurrentMerged = xNextPair
+		        end
+		end
 		
 		# Add the last merged section
 
-		_aResult_ + _aCurrentMerged_
+		xResult + xCurrentMerged
 		
-		This.UpdateWith(_aResult_)
-
+		this.UpdateWith(xResult)
+	end
 		#< @FunctionFluentForm	
 
-		def MergeContiguousQ()
-			This.MergeContiguous()
-			return This
-
+		def MergeContiguousQ
+			this.MergeContiguous()
+			return this
+		end
 		# Joins each run of sections that touch or overlap into one section, in place.
 		#
 		#   returns    nothing; the content changes
@@ -183,12 +183,12 @@ class stzListOfSections from stzLists
 		#   see        MergeContiguous, ContiguousSectionsMerged
 		#>
 		#< @FunctionAlternativeForm
-		def MergeAdjuscent()
-			This.MergeContiguous()
-
-			def MergeAdjuscentQ()
-				return This.MergeContiguousQ()
-
+		def MergeAdjuscent
+			this.MergeContiguous()
+		end
+			def MergeAdjuscentQ
+				return this.MergeContiguousQ()
+			end
 	# Returns the sections with each touching or overlapping run joined into one section.
 	#
 	#   returns    a list of [ start, end ] pairs
@@ -199,19 +199,19 @@ class stzListOfSections from stzLists
 	#              12, 13 ], [ 13, 15 ])
 	#   see        MergeContiguous, IncludedSectionsMerged
 		#>
-	def ContiguousSectionsMerged()
-		_aResult_ = This.Copy().MergeContiguousQ().Content()
-		return _aResult_
-
-		def AdjuscentSectionsMerged()
-			return This.ContiguousSectionsMerged()
-
-		def ContiguousMerged()
-			return This.ContiguousSectionsMerged()
-
-		def AdjuscentMerged()
-			return This.ContiguousSectionsMerged()
-
+	def ContiguousSectionsMerged
+		xResult = this.Copy().MergeContiguousQ().Content()
+		return xResult
+	end
+		def AdjuscentSectionsMerged
+			return this.ContiguousSectionsMerged()
+		end
+		def ContiguousMerged
+			return this.ContiguousSectionsMerged()
+		end
+		def AdjuscentMerged
+			return this.ContiguousSectionsMerged()
+		end
 	  #---------------------------------------------------------#
 	 #  MERGING THE INCLUDED SECTIONS IN THE LIST OF SECTIONS  #
 	#---------------------------------------------------------#
@@ -223,50 +223,50 @@ class stzListOfSections from stzLists
 	#              1, 5 ], [ 4, 8 ] gives [ 1, 5 ], [ 4, 8 ], [ 10, 12 ]; sections that only overlap
 	#              are left apart; MergeInclusive is the same call
 	#   see        IncludedSectionsMerged, MergeOverlapping, Merge
-	def MergeIncluded() #ClaudeAI
+	def MergeIncluded #ClaudeAI
 
-		_aSections_ = This.Content()
-		_nLen_ = len(_aSections_)
+		xSections = this.Content()
+		nLen = Len(xSections)
 
 		# If the list is empty or has only one section, nothing to merge
-		if _nLen_ <= 1
+		if nLen <= 1
 			return
-		ok
+		end
 	
 		# Sort sections based on first number, then by second number
-		_aSectionsSorted_ = This.Copy().SortedInAscending()
+		xSectionsSorted = this.Copy().SortedInAscending()
 		
 		# Initialize result list with first section
-		_aResult_ = []
-		_aCurrentSection_ = _aSectionsSorted_[1]
+		xResult = []
+		xCurrentSection = xSectionsSorted[1]
 		
 		# Iterate through sections
-		for i = 2 to _nLen_
-			_aSection_ = _aSectionsSorted_[i]
+		for i = 2 to nLen
+			xSection = xSectionsSorted[i]
 			
 			# Check if current section is included in current section
-			if pvtIsInclusive(_aCurrentSection_, _aSection_)
-				_aCurrentSection_ = pvtMergeInclusiveSections(_aCurrentSection_, _aSection_)
+			if StzIsTrue(pvtIsInclusive(xCurrentSection, xSection))
+				xCurrentSection = pvtMergeInclusiveSections(xCurrentSection, xSection)
 			
 			# If not included, add current section to result and start new one
 			else
-				_aResult_ + _aCurrentSection_
-				_aCurrentSection_ = _aSection_
-			ok
-		next
+				xResult + xCurrentSection
+				xCurrentSection = xSection
+			end
+		end
 		
 		# Add the last section
-		_aResult_ + _aCurrentSection_
+		xResult + xCurrentSection
 		
 		# Update content with merged result
-		This.UpdateWith(_aResult_)
-
+		this.UpdateWith(xResult)
+	end
 		#< @FunctionFluentForm
 
-		def MergeIncludedQ()
-			This.MergeIncluded()
-			return This
-
+		def MergeIncludedQ
+			this.MergeIncluded()
+			return this
+		end
 		# Replaces each section that lies inside another by the larger one, in place, and sorts the sections.
 		#
 		#   returns    nothing; the content changes
@@ -274,12 +274,12 @@ class stzListOfSections from stzLists
 		#   see        MergeIncluded, IncludedSectionsMerged
 		#>
 		#< @FunctionAlternativeForm
-		def MergeInclusive()
-			This.MergeIncluded()
-
-			def MergeInclusiveQ()
-				return This.MergeIncludedQ()
-
+		def MergeInclusive
+			this.MergeIncluded()
+		end
+			def MergeInclusiveQ
+				return this.MergeIncludedQ()
+			end
 	# Returns the sections with each section that lies inside another absorbed, sorted by start.
 	#
 	#   returns    a list of [ start, end ] pairs
@@ -290,14 +290,14 @@ class stzListOfSections from stzLists
 	#              [ 13, 14 ], [ 30, 31 ])
 	#   see        MergeIncluded, OverLappedSectionsMerged
 		#>
-	def IncludedSectionsMerged()
+	def IncludedSectionsMerged
 
-		_aResult_ = This.Copy().MergeIncludedQ().Content()
-		return _aResult_
-
-		def InclusiveSectionsMerged()
-			return This.IncludedSectionsMerged()
-
+		xResult = this.Copy().MergeIncludedQ().Content()
+		return xResult
+	end
+		def InclusiveSectionsMerged
+			return this.IncludedSectionsMerged()
+		end
 		
 	  #--------------------------------#
 	 #  MERGING OVERLAPPING SECTIONS  #
@@ -310,50 +310,50 @@ class stzListOfSections from stzLists
 	#              it is, while [ 1, 5 ], [ 5, 8 ] becomes [ 1, 8 ]; use MergeContiguous to join
 	#              neighbours; MergeOverlappingSections is the same call
 	#   see        OverLappedSectionsMerged, MergeIncluded, MergeContiguous
-	def MergeOverlapping() #ClaudeAI
+	def MergeOverlapping #ClaudeAI
 
-		_aSections_ = This.Content()
-		_nLen_ = len(_aSections_)
+		xSections = this.Content()
+		nLen = Len(xSections)
 
 		# If the list is empty or has only one section, nothing to merge
-		if _nLen_ <= 1
+		if nLen <= 1
 			return
-		ok
+		end
 	
 		# Sort sections based on first number
-		_aSections_ = This.Copy().SortedInAscending()
+		xSections = this.Copy().SortedInAscending()
 		
 		# Initialize result list with first section
-		_aResult_ = []
-		_aCurrentSection_ = _aSections_[1]
+		xResult = []
+		xCurrentSection = xSections[1]
 		
 		# Iterate through sections
-		for i = 2 to _nLen_
-			_aSection_ = _aSections_[i]
+		for i = 2 to nLen
+			xSection = xSections[i]
 	
 			# Check if current section overlaps or is adjacent to current section
-			if pvtDoOverlap(_aCurrentSection_, _aSection_)
-				_aCurrentSection_ = pvtMergeOverlappingSections(_aCurrentSection_, _aSection_)
+			if StzIsTrue(pvtDoOverlap(xCurrentSection, xSection))
+				xCurrentSection = pvtMergeOverlappingSections(xCurrentSection, xSection)
 			
 			# If no overlap, add current section to result and start new one
 			else
-				_aResult_ + _aCurrentSection_
-				_aCurrentSection_ = _aSection_
-			ok
-		next
+				xResult + xCurrentSection
+				xCurrentSection = xSection
+			end
+		end
 		
 		# Add the last section
-		_aResult_ + _aCurrentSection_
+		xResult + xCurrentSection
 		
 		# Update content with merged result
-		This.UpdateWith(_aResult_)
-
+		this.UpdateWith(xResult)
+	end
 		#< @FunctionFluentForm
 
-		def MergeOverlappingQ()
-			This.MergeOverLapping()
-			return This
-
+		def MergeOverlappingQ
+			this.MergeOverlapping()
+			return this
+		end
 		# Joins sections that share at least one position into one section, in place, after sorting them.
 		#
 		#   returns    nothing; the content changes
@@ -361,12 +361,12 @@ class stzListOfSections from stzLists
 		#   see        MergeOverlapping, OverLappedSectionsMerged
 		#>
 		#< @FunctionAlternativeForms
-		def MergeOverlappingSections()
-			This.MergeOverlapping()
-
-			def MergeOverlappingSectionsQ()
-				return This.MergeOverlappingQ()
-
+		def MergeOverlappingSections
+			this.MergeOverlapping()
+		end
+			def MergeOverlappingSectionsQ
+				return this.MergeOverlappingQ()
+			end
 	# Returns the sections with those that share a position joined, sorted by start.
 	#
 	#   returns    a list of [ start, end ] pairs
@@ -377,10 +377,10 @@ class stzListOfSections from stzLists
 	#              11, 15 ], [ 20, 22 ])
 	#   see        MergeOverlapping, IncludedSectionsMerged
 		#>
-	def OverLappedSectionsMerged()
-		_cResult_ = This.Copy().MergeoverLappingQ().Content()
-		return _cResult_
-
+	def OverLappedSectionsMerged
+		tResult = this.Copy().MergeOverlappingQ().Content()
+		return tResult
+	end
 	  #--------------------------------------------------#
 	 #  MERGING SECTIONS BOTH ICLUSIVE AND OVERLAPPING  #
 	#--------------------------------------------------#
@@ -391,14 +391,14 @@ class stzListOfSections from stzLists
 	#   note       sections that only sit side by side are not joined, so [ 1, 5 ], [ 6, 8 ] stays
 	#              as it is; the input may come in any order
 	#   see        Merged, MergeIncluded, MergeOverlapping
-	def Merge()
-		This.MergeInclusive()
-		This.MergeOverlapping()
-
-		def MergeQ()
-			This.Merge()
-			return This
-
+	def Merge
+		this.MergeInclusive()
+		this.MergeOverlapping()
+	end
+		def MergeQ
+			this.Merge()
+			return this
+		end
 	# Returns the sections after absorbing included ones and joining overlapping ones, sorted by start.
 	#
 	#   returns    a list of [ start, end ] pairs
@@ -407,21 +407,21 @@ class stzListOfSections from stzLists
 	#              Content holds the merged sections too (tried on [ 10, 12 ], [ 1, 5 ], [ 4, 8 ], [
 	#              20, 22 ], [ 11, 15 ])
 	#   see        Merge, SectionsMerged
-	def Merged()
-		_aResult_ = This.Copy().MergeQ().Content()
-		return _aResult_
-
+	def Merged
+		xResult = this.Copy().MergeQ().Content()
+		return xResult
+	end
 		# Returns the sections after absorbing included ones and joining overlapping ones, sorted by start.
 		#
 		#   returns    a list of [ start, end ] pairs
 		#   note       the same call as Merged
 		#   warning    it also changes the object, as Merged does
 		#   see        Merged, Merge
-		def SectionsMerged()
-			return This.Merged()
-
+		def SectionsMerged
+			return this.Merged()
+		end
 	#------------------------------#
-	PRIVATE	# KTICHEN OF THE CLASS #
+	private	# KTICHEN OF THE CLASS #
 	#------------------------------#
 
 	# Returns 1 when one of two sections lies inside the other, whichever way round they are given.
@@ -433,21 +433,21 @@ class stzListOfSections from stzLists
 	#               subclass; [ 1, 10 ] and [ 2, 3 ] answer 1, and [ 1, 5 ] and [ 4, 8 ] answer 0
 	#   see         pvtDoOverlap, MergeIncluded
 	#   status      internal
-	func pvtIsInclusive(aSection1, aSection2)
+	def pvtIsInclusive(xSection1, xSection2)
 		# Returns 1 if one section includes the other	
 	
 		# Check if section1 includes section2
-		if aSection1[1] <= aSection2[1] and aSection1[2] >= aSection2[2]
+		if xSection1[1] <= xSection2[1] and xSection1[2] >= xSection2[2]
 			return 1
-		ok
+		end
 		
 		# Check if section2 includes section1
-		if aSection2[1] <= aSection1[1] and aSection2[2] >= aSection1[2]
+		if xSection2[1] <= xSection1[1] and xSection2[2] >= xSection1[2]
 			return 1
-		ok
+		end
 		
 		return 0
-	
+	end
 	# Returns the section that spans two given sections, from the smaller start to the larger end.
 	#
 	#   aSection1   the first section, [ start, end ]
@@ -456,14 +456,14 @@ class stzListOfSections from stzLists
 	#   note        private; run through a subclass: [ 1, 5 ] and [ 4, 8 ] give [ 1, 8 ]
 	#   see         pvtMergeOverlappingSections, MergeIncluded
 	#   status      internal
-	func pvtMergeInclusiveSections(aSection1, aSection2)
+	def pvtMergeInclusiveSections(xSection1, xSection2)
 		# Returns a new section that spans both input sections
 		
-		_nStart_ = pvtMin(aSection1[1], aSection2[1])
-		_nEnd_ = pvtMax(aSection1[2], aSection2[2])
+		nStart = pvtMin(xSection1[1], xSection2[1])
+		nEnd = pvtMax(xSection1[2], xSection2[2])
 		
-		return [_nStart_, _nEnd_]
-	
+		return [nStart, nEnd]
+	end
 	# Returns the smaller of two numbers.
 	#
 	#   n1         the first number
@@ -472,12 +472,12 @@ class stzListOfSections from stzLists
 	#   note       private; run through a subclass: 3 and 2 give 2
 	#   see        pvtMax
 	#   status     internal
-	func pvtMin(n1, n2)
-		if n1 < n2
-			return n1
-		ok
-		return n2
-	
+	def pvtMin(xN1, xN2)
+		if xN1 < xN2
+			return xN1
+		end
+		return xN2
+	end
 	# Returns the larger of two numbers.
 	#
 	#   n1         the first number
@@ -486,12 +486,12 @@ class stzListOfSections from stzLists
 	#   note       private; run through a subclass: 3 and 2 give 3
 	#   see        pvtMin
 	#   status     internal
-	func pvtMax(n1, n2)
-		if n1 > n2
-			return n1
-		ok
-		return n2
-
+	def pvtMax(xN1, xN2)
+		if xN1 > xN2
+			return xN1
+		end
+		return xN2
+	end
 	# Returns 1 when two sections share at least one position.
 	#
 	#   aSection1   the first section, [ start, end ]
@@ -501,26 +501,26 @@ class stzListOfSections from stzLists
 	#               and [ 6, 8 ] answer 0, so neighbours do not overlap
 	#   see         pvtIsInclusive, MergeOverlapping
 	#   status      internal
-	def pvtDoOverlap(aSection1, aSection2)
+	def pvtDoOverlap(xSection1, xSection2)
 		# Returns 1 if one section overlaps the other	
 	
 		# Check if section1 overlaps section2
-		if ( aSection2[1] >= aSection1[1] and aSection2[1] <= aSection1[2] ) or
-		   ( aSection2[2] >= aSection1[1] and aSection2[2] <= aSection1[2] )
+		if ( xSection2[1] >= xSection1[1] and xSection2[1] <= xSection1[2] ) or
+		   ( xSection2[2] >= xSection1[1] and xSection2[2] <= xSection1[2] )
 
 			return 1
-		ok	
+		end	
 	
 		# Check if section2 overlaps section1
 
-		if ( aSection1[1] >= aSection2[1] and aSection1[1] <= aSection2[2] ) or
-		   ( aSection1[2] >= aSection2[1] and aSection1[2] <= aSection2[2] )
+		if ( xSection1[1] >= xSection2[1] and xSection1[1] <= xSection2[2] ) or
+		   ( xSection1[2] >= xSection2[1] and xSection1[2] <= xSection2[2] )
 
 			return 1
-		ok
+		end
 
 		return 0
-	
+	end
 	# Returns the section that spans two given sections, from the smaller start to the larger end.
 	#
 	#   aSection1   the first section, [ start, end ]
@@ -529,10 +529,12 @@ class stzListOfSections from stzLists
 	#   note        private; run through a subclass: [ 1, 5 ] and [ 4, 8 ] give [ 1, 8 ]
 	#   see         pvtMergeInclusiveSections, MergeOverlapping
 	#   status      internal
-	def pvtMergeOverlappingSections(aSection1, aSection2)
+	def pvtMergeOverlappingSections(xSection1, xSection2)
 		# Returns a new section that spans both input sections
 		
-		_nStart_ = pvtMin(aSection1[1], aSection2[1])
-		_nEnd_ = pvtMax(aSection1[2], aSection2[2])
+		nStart = pvtMin(xSection1[1], xSection2[1])
+		nEnd = pvtMax(xSection1[2], xSection2[2])
 		
-		return [_nStart_, _nEnd_]
+		return [nStart, nEnd]
+	end
+end

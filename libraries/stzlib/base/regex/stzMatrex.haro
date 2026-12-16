@@ -85,7 +85,7 @@ class stzMatrex from stzObject
 	#   see          Pattern, ParsePattern
 	def NormalizePattern(pxPattern)
 		pxPattern = Trim(pxPattern)
-		if not (StartsWith(pxPattern, "{") and StzIsTrue(EndsWith(pxPattern, "}")))
+		if not (StzIsTrue(StartsWith(pxPattern, "{")) and StzIsTrue(EndsWith(pxPattern, "}")))
 			pxPattern = "{" + pxPattern + "}"
 		end
 		return pxPattern

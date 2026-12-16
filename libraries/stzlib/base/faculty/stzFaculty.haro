@@ -60,12 +60,12 @@ end
 func StzGoldenLanguageOf(ptFaculty, pxInput, pvParams)
 	xIF = _StzFacultyRow(ptFaculty)
 	if xIF = 0 return "" end
-	if not HasKey($vStzFaculties[xIF], :langkey) return "" end
+	if not StzIsTrue(HasKey($vStzFaculties[xIF], :langkey)) return "" end
 	tKey = $vStzFaculties[xIF][:langkey]
 	if tKey = "" return "" end
 	tC = ""
-	if IsList(pvParams) and Len(pvParams) > 0 and IsList(pvParams[1]) and HasKey(pvParams, tKey) tC = StzTextOf(pvParams[tKey]) end
-	if tC = "" and IsList(pxInput) and Len(pxInput) > 0 and IsList(pxInput[1]) and HasKey(pxInput, tKey) tC = StzTextOf(pxInput[tKey]) end
+	if IsList(pvParams) and Len(pvParams) > 0 and IsList(pvParams[1]) and StzIsTrue(HasKey(pvParams, tKey)) tC = StzTextOf(pvParams[tKey]) end
+	if tC = "" and IsList(pxInput) and Len(pxInput) > 0 and IsList(pxInput[1]) and StzIsTrue(HasKey(pxInput, tKey)) tC = StzTextOf(pxInput[tKey]) end
 	return Lower(Left(tC, 2))
 end
 func StzHasFaculty(ptName)
@@ -98,8 +98,8 @@ func StzJudgeParcelValue(ptType, pxValue, pvParams)
 			Add(vF, _StzFlowFinding("type", tT, "a " + tT + " must be a number"))
 		elseif tT = "score"
 			nMin = 0 nMax = 1
-			if HasKey(pvParams, :min) nMin = pvParams[:min] end
-			if HasKey(pvParams, :max) nMax = pvParams[:max] end
+			if StzIsTrue(HasKey(pvParams, :min)) nMin = pvParams[:min] end
+			if StzIsTrue(HasKey(pvParams, :max)) nMax = pvParams[:max] end
 			if Float(pxValue) < Float(nMin) or Float(pxValue) > Float(nMax)
 				Add(vF, _StzFlowFinding("band", "score", "the score " + String(pxValue) + " is outside its band " + String(nMin) + ".." + String(nMax)))
 			end
@@ -111,7 +111,7 @@ func StzJudgeParcelValue(ptType, pxValue, pvParams)
 	elseif tT = "label"
 		if not IsString(pxValue)
 			Add(vF, _StzFlowFinding("type", "label", "a label must be a string"))
-		elseif HasKey(pvParams, :labels)
+		elseif StzIsTrue(HasKey(pvParams, :labels))
 			tV = Lower(Trim(pxValue))
 			bIn = false
 			vtL = pvParams[:labels]
@@ -128,7 +128,7 @@ func StzJudgeParcelValue(ptType, pxValue, pvParams)
 		if not IsList(pxValue) or Len(pxValue) = 0
 			Add(vF, _StzFlowFinding("type", "vector", "a vector must be a non-empty list of numbers"))
 		else
-			if HasKey(pvParams, :dim) and Len(pxValue) != pvParams[:dim]
+			if StzIsTrue(HasKey(pvParams, :dim)) and Len(pxValue) != pvParams[:dim]
 				Add(vF, _StzFlowFinding("dim", "vector", "the vector has " + String(Len(pxValue)) + " dimensions, " + String(pvParams[:dim]) + " declared; vectors of different dimensions never compare"))
 			end
 			for i = 1 to Len(pxValue)
@@ -155,7 +155,7 @@ func StzJudgeParcelValue(ptType, pxValue, pvParams)
 			end
 		end
 	elseif tT = "record"
-		if HasKey(pvParams, :schema)
+		if StzIsTrue(HasKey(pvParams, :schema))
 			oS = pvParams[:schema]
 			xV = oS.Verify(pxValue)
 			if StzIsTrue(xV[:ok])
@@ -249,11 +249,11 @@ func StzRunImplementation(ptFaculty, ptImplId, pxInput, pvParams)
 	tDetail = ""
 	nTi = 0 nTo = 0
 	if IsList($vStzImplNote)
-		if HasKey($vStzImplNote, :certainty) tCert = $vStzImplNote[:certainty] end
-		if HasKey($vStzImplNote, :p) nP = $vStzImplNote[:p] end
-		if HasKey($vStzImplNote, :detail) tDetail = $vStzImplNote[:detail] end
-		if HasKey($vStzImplNote, :tokens_in) nTi = $vStzImplNote[:tokens_in] end
-		if HasKey($vStzImplNote, :tokens_out) nTo = $vStzImplNote[:tokens_out] end
+		if StzIsTrue(HasKey($vStzImplNote, :certainty)) tCert = $vStzImplNote[:certainty] end
+		if StzIsTrue(HasKey($vStzImplNote, :p)) nP = $vStzImplNote[:p] end
+		if StzIsTrue(HasKey($vStzImplNote, :detail)) tDetail = $vStzImplNote[:detail] end
+		if StzIsTrue(HasKey($vStzImplNote, :tokens_in)) nTi = $vStzImplNote[:tokens_in] end
+		if StzIsTrue(HasKey($vStzImplNote, :tokens_out)) nTo = $vStzImplNote[:tokens_out] end
 	end
 	# a deterministic floor can say what it is sure of; everything else says :unknown unless it stated more
 	oP._SetEvidence(tCert, nP)
@@ -324,13 +324,13 @@ func StzGoldenAgrees(ptChecker, pxGot, pxExpected)
 		if not IsList(pxGot) or not IsList(pxExpected) return 0 end
 		for i = 1 to Len(pxExpected)
 			tK = pxExpected[i][1]
-			if not HasKey(pxGot, tK) return 0 end
+			if not StzIsTrue(HasKey(pxGot, tK)) return 0 end
 			if Lower(Trim(StzTextOf(pxGot[tK]))) != Lower(Trim(StzTextOf(pxExpected[i][2]))) return 0 end
 		end
 		return 1
 	elseif ptChecker = "indocs"
 		# a record whose :docs list contains the expected document
-		if not IsList(pxGot) or not HasKey(pxGot, :docs) return 0 end
+		if not IsList(pxGot) or not StzIsTrue(HasKey(pxGot, :docs)) return 0 end
 		for i = 1 to Len(pxGot[:docs])
 			if Trim(StzTextOf(pxGot[:docs][i])) = Trim(StzTextOf(pxExpected)) return 1 end
 		end
@@ -414,16 +414,16 @@ func StzDepthAgree(pxGot, pxExpected)
 end
 # [ AbsRel, delta1, valid pixels ] of a depth answer against its measured depth; [] when it cannot be compared
 func StzDepthScore(pxGot, pxExpected)
-	if not IsList(pxGot) or not HasKey(pxGot, :width) return [] end
+	if not IsList(pxGot) or not StzIsTrue(HasKey(pxGot, :width)) return [] end
 	nT = StzNpyF32Grid(String(pxExpected) + "_depth.npy")
 	if nT = 0 return [] end
 	oM = StzImageQ(String(pxExpected) + "_mask.png")
 	nP = 0
-	if HasKey(pxGot, :depth)
+	if StzIsTrue(HasKey(pxGot, :depth))
 		nP = StzEngineImageGridFromF32(pxGot[:height], pxGot[:width], pxGot[:depth])
 	end
 	xA = []
-	if nP != 0 or HasKey(pxGot, :prior)
+	if nP != 0 or StzIsTrue(HasKey(pxGot, :prior))
 		xA = StzEngineImageDepthScore(nP, nT, oM.Handle())
 	end
 	if nP != 0 StzEngineImageGridFree(nP) end
@@ -458,7 +458,7 @@ func StzMaskAgree(pxGot, pxExpected)
 end
 # The IoU of a mask answer against an expected mask file; 0 when the answer is not a mask of its size.
 func StzMaskIou(pxGot, pxExpected)
-	if not IsList(pxGot) or not HasKey(pxGot, :mask) return 0 end
+	if not IsList(pxGot) or not StzIsTrue(HasKey(pxGot, :mask)) return 0 end
 	xO = StzImageQ(StzTextOf(pxExpected))
 	xC = xO.Pixels()
 	bSame = (xO.Width() = pxGot[:width] and xO.Height() = pxGot[:height] and xO.Channels() = 1)
@@ -1066,7 +1066,7 @@ class stzFaculty from stzObject
 	#   returns    a text such as "lang", or ""
 	def GoldenLanguageKey
 		xA = $vStzFaculties[_StzFacultyRow(@tName)]
-		if not HasKey(xA, :langkey) return "" end
+		if not StzIsTrue(HasKey(xA, :langkey)) return "" end
 		return xA[:langkey]
 	end
 	  #-- running ---------------------------------------------------------------------------------

@@ -441,7 +441,7 @@ class stzStringLocale from stzObject
 	#   returns    TRUE or FALSE
 	#   see        ContainsWhitespace, IsEmpty
 	def ContainsOnlyWhitespace
-		if @oString.IsEmpty()
+		if StzIsTrue(@oString.IsEmpty())
 			return false
 		end
 		xH = @oString.Engine()

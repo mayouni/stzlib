@@ -480,7 +480,7 @@ func StzReplaceCS(tStr, tSubStr, tNewSubStr, bCaseSensitive)
 		return tStr
 	end
 
-	bCase = CaseSensitive(bCaseSensitive)
+	bCase = StzIsTrue(CaseSensitive(bCaseSensitive))
 
 	# Use Engine for codepoint-safe replace
 	xStr = StzEngineString(tStr)

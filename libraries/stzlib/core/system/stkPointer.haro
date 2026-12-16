@@ -15,7 +15,7 @@ class stkPointer
 
     def init(oMemory, tBufferId, tAccessMode, nOffset, nLength, tPointerId)
         # Can only be created by stkMemory - no standalone creation
-        if IsEmpty(oMemory) or not IsObject(oMemory)
+        if StzIsTrue(IsEmpty(oMemory)) or not IsObject(oMemory)
             Raise("ERROR: stkPointer must be created by stkMemory container")
         end
         
@@ -23,7 +23,7 @@ class stkPointer
             Raise("ERROR: Invalid memory container type")
         end
         
-	    if IsEmpty(tBufferId) or Len(tBufferId) = 0
+	    if StzIsTrue(IsEmpty(tBufferId)) or Len(tBufferId) = 0
 	        Raise("ERROR: Buffer ID cannot be empty")
 	    end
         
@@ -61,11 +61,11 @@ class stkPointer
     def Read(nOffset, nLength)
         this.ValidatePointer()
         
-        if IsEmpty(nOffset)
+        if StzIsTrue(IsEmpty(nOffset))
             nOffset = 0
         end
         
-        if IsEmpty(nLength)
+        if StzIsTrue(IsEmpty(nLength))
             nLength = @nLength - nOffset
         end
         
@@ -123,11 +123,11 @@ class stkPointer
     def ReadDirect(nOffset, nLength)
         this.ValidatePointer()
         
-        if IsEmpty(nOffset)
+        if StzIsTrue(IsEmpty(nOffset))
             nOffset = 0
         end
         
-        if IsEmpty(nLength)
+        if StzIsTrue(IsEmpty(nLength))
             nLength = @nLength - nOffset
         end
         
@@ -157,7 +157,7 @@ class stkPointer
             Raise("ERROR: Write operation not allowed - pointer is read-only")
         end
         
-        if IsEmpty(nOffset)
+        if StzIsTrue(IsEmpty(nOffset))
             nOffset = 0
         end
         
@@ -165,7 +165,7 @@ class stkPointer
             Raise("ERROR: Negative offset not allowed")
         end
         
-        if IsEmpty(pxData)
+        if StzIsTrue(IsEmpty(pxData))
             Raise("ERROR: Cannot write null data")
         end
         
@@ -223,11 +223,11 @@ class stkPointer
             Raise("ERROR: Fill operation not allowed - pointer is read-only")
         end
         
-        if IsEmpty(nStart)
+        if StzIsTrue(IsEmpty(nStart))
             nStart = 0
         end
         
-        if IsEmpty(nLength)
+        if StzIsTrue(IsEmpty(nLength))
             nLength = @nLength - nStart
         end
         
@@ -260,7 +260,7 @@ class stkPointer
     def IndexOf(pxPattern, nStartPos)
         this.ValidatePointer()
         
-        if IsEmpty(nStartPos)
+        if StzIsTrue(IsEmpty(nStartPos))
             nStartPos = 0
         end
         
@@ -268,7 +268,7 @@ class stkPointer
             return -1
         end
         
-        if IsEmpty(pxPattern)
+        if StzIsTrue(IsEmpty(pxPattern))
             return -1
         end
         
@@ -341,11 +341,11 @@ class stkPointer
     def Slice(nOffset, nLength)
         this.ValidatePointer()
         
-        if IsEmpty(nOffset)
+        if StzIsTrue(IsEmpty(nOffset))
             nOffset = 0
         end
         
-        if IsEmpty(nLength)
+        if StzIsTrue(IsEmpty(nLength))
             nLength = @nLength - nOffset
         end
         
@@ -376,7 +376,7 @@ class stkPointer
             Raise("ERROR: Copy operation not allowed - pointer is read-only")
         end
         
-        if IsEmpty(oSourcePointer) or not IsObject(oSourcePointer)
+        if StzIsTrue(IsEmpty(oSourcePointer)) or not IsObject(oSourcePointer)
             Raise("ERROR: Invalid source pointer")
         end
         
@@ -388,15 +388,15 @@ class stkPointer
             Raise("ERROR: Source pointer is invalid")
         end
         
-        if IsEmpty(nSourceOffset)
+        if StzIsTrue(IsEmpty(nSourceOffset))
             nSourceOffset = 0
         end
         
-        if IsEmpty(nDestOffset)
+        if StzIsTrue(IsEmpty(nDestOffset))
             nDestOffset = 0
         end
         
-        if IsEmpty(nLength)
+        if StzIsTrue(IsEmpty(nLength))
             nLength = Min([oSourcePointer.Length() - nSourceOffset, @nLength - nDestOffset])
         end
         
@@ -425,7 +425,7 @@ class stkPointer
     def CopyTo(oDestPointer, nSourceOffset, nDestOffset, nLength)
         this.ValidatePointer()
         
-        if IsEmpty(oDestPointer) or not IsObject(oDestPointer)
+        if StzIsTrue(IsEmpty(oDestPointer)) or not IsObject(oDestPointer)
             Raise("ERROR: Invalid destination pointer")
         end
         
@@ -473,7 +473,7 @@ class stkPointer
     end
     def ComparePointer(oOther)
         # Compare raw pointer addresses
-        if IsEmpty(oOther) or not IsObject(oOther)
+        if StzIsTrue(IsEmpty(oOther)) or not IsObject(oOther)
             return 0
         end
         
@@ -518,7 +518,7 @@ class stkPointer
     end
     def FromPointerReference(pxReference)
         # Restore pointer from reference (static-like method)
-        if IsEmpty(pxReference) or not isptr(pxReference)
+        if StzIsTrue(IsEmpty(pxReference)) or not isptr(pxReference)
             Raise("ERROR: Invalid pointer reference")
         end
         
@@ -560,7 +560,7 @@ class stkPointer
             Raise("ERROR: Write operation not allowed - pointer is read-only")
         end
         
-        if IsEmpty(nOffset)
+        if StzIsTrue(IsEmpty(nOffset))
             nOffset = 0
         end
         
@@ -649,7 +649,7 @@ class stkPointer
         return this.Content()
     end
     def Equals(oOther)
-        if IsEmpty(oOther) or not IsObject(oOther)
+        if StzIsTrue(IsEmpty(oOther)) or not IsObject(oOther)
             return false
         end
         
@@ -677,7 +677,7 @@ class stkPointer
         return true
     end
     def SameBuffer(oOther)
-        if IsEmpty(oOther) or not IsObject(oOther)
+        if StzIsTrue(IsEmpty(oOther)) or not IsObject(oOther)
             return false
         end
         

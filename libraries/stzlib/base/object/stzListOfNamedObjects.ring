@@ -76,7 +76,7 @@ class stzNamedObjects from stzListOfNamedObjects
 #              #--> ab
 #   see        stzListOfObjects, stzNamedObjects, StzIsListOfNamedObjects
 class stzListOfNamedObjects from stzList
-	@aContent = []
+	@vContent = []
 
 	# Builds the holder from a list of named objects, and raises an error for anything else.
 	#
@@ -105,7 +105,7 @@ class stzListOfNamedObjects from stzList
 			StzRaise("Incorrect param value! The objects must have distinct names, case does not count.")
 		ok
 
-		@aContent = paNamedObjects
+		@vContent = paNamedObjects
 
 	# Returns the held objects as a plain Ring list, which a variable takes as copies of them.
 	#
@@ -114,7 +114,7 @@ class stzListOfNamedObjects from stzList
 	#              copies, so renaming one of them or growing the list leaves the holder as it was
 	#   see        Value, NamedObject
 	def Content()
-		return @aContent
+		return @vContent
 
 		# Returns the same list as Content.
 		#
@@ -158,22 +158,22 @@ class stzListOfNamedObjects from stzList
 	def NamedObject(p)
 		if isString(p)
 			_cName_ = StzLower(p)
-			_nLen_ = len(@aContent)
+			_nLen_ = len(@vContent)
 			for i = 1 to _nLen_
-				if StzLower(@aContent[i].Name()) = _cName_
-					return @aContent[i]
+				if StzLower(@vContent[i].Name()) = _cName_
+					return @vContent[i]
 				ok
 			next
 
 			StzRaise("Named Object Inexistant!")
 
 		but isNumber(p)
-			if p < 1 or p > len(@aContent) or p != floor(p)
+			if p < 1 or p > len(@vContent) or p != floor(p)
 				StzRaise("Named Object Inexistant!")
 			ok
 
 			_nPos_ = floor(p)
-			return @aContent[_nPos_]
+			return @vContent[_nPos_]
 
 		else
 			StzRaise("Incorrect param type! p must be a string or number.")

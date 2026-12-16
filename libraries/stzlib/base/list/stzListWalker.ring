@@ -51,7 +51,7 @@
 class stzListWalker from stzObject
 
 	@oList
-	@aWalkers = []
+	@xWalkers = []
 
 	  #===================#
 	 #   INITIALIZATION  #
@@ -146,7 +146,7 @@ class stzListWalker from stzObject
 		ok
 
 		_oAwWalker_ = new stzWalker(pnStart, pnEnd, _pAwSteps_)
-		@aWalkers + [ _cAwKey_, _oAwWalker_ ]
+		@xWalkers + [ _cAwKey_, _oAwWalker_ ]
 
 	# Returns the registry as a list of [ name, object ] pairs, in the order they were added.
 	#
@@ -155,7 +155,7 @@ class stzListWalker from stzObject
 	#              changes the registry; the objects cannot be printed with @@, ask len() or a name
 	#   see        AddWalker, Walker
 	def Walkers()
-		_aWksOut_ = @aWalkers
+		_aWksOut_ = @xWalkers
 		return _aWksOut_
 
 	# Returns the object registered under a name, whatever the case of the name.
@@ -182,7 +182,7 @@ class stzListWalker from stzObject
 			StzRaise("Incorrect param value! pcWalkerNamed must be the name of a registered walker.")
 		ok
 
-		_oWkOut_ = @aWalkers[_nWkPos_][2]
+		_oWkOut_ = @xWalkers[_nWkPos_][2]
 		return _oWkOut_
 
 		def WalkerQ(pcWalkerNamed)
@@ -190,9 +190,9 @@ class stzListWalker from stzObject
 
 	#-- the position of a registered name, given in lowercase; 0 when it is not registered.
 	def _WalkerPos_(pcKey)
-		_nWpLen_ = ring_len(@aWalkers)
+		_nWpLen_ = ring_len(@xWalkers)
 		for _iWp_ = 1 to _nWpLen_
-			if strcmp(@aWalkers[_iWp_][1], pcKey) = 0
+			if strcmp(@xWalkers[_iWp_][1], pcKey) = 0
 				return _iWp_
 			ok
 		next

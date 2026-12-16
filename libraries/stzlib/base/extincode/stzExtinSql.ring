@@ -31,7 +31,7 @@ func VARCHAR(_n_)
 func CREATE_TABLE(pcName)
 	_oTable_ = new stzTable([])
 	_oTable_.SetName(pcName)
-	_oTable_.@aContent = []
+	_oTable_.@vContent = []
 	Vr(pcName) '=' Vl(_oTable_)
 	return v(pcName)
 	

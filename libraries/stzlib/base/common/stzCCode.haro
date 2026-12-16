@@ -108,7 +108,7 @@ class stzCCode from stzObject
 	#   see          Updated, UpdateBy
 	def Update(tNewCode)
 		if CheckingParams()
-			if IsList(tNewCode) and Q(tNewCode).IsWithOrByOrUsingNamedParam()
+			if IsList(tNewCode) and StzIsTrue(Q(tNewCode).IsWithOrByOrUsingNamedParam())
 				tNewCode = tNewCode[2]
 			end
 
@@ -433,7 +433,7 @@ class stzCCode from stzObject
 		# to understand them and apply them, you must use the ..XT()
 		# alternative of this function instead (ExecutableSectionXT())
 
-		if not oCode.Copy().RemoveSpacesQ().ContainsOneOfTheseCS([ "@i", "This[@i]" ], 0)
+		if not StzIsTrue(oCode.Copy().RemoveSpacesQ().ContainsOneOfTheseCS([ "@i", "This[@i]" ], 0))
 			StzRaise("Can't proceed! The conditional code provided does not contain @i or This[@i] keywords.")
 		end
 
@@ -536,7 +536,7 @@ class stzCCode from stzObject
 	
 		# Doing the job to get the borners of the executable section
 
-		if not oCode.Copy().RemoveSpacesQ().ContainsOneOfTheseCS([ "@i", "This[@i]" ], 0)
+		if not StzIsTrue(oCode.Copy().RemoveSpacesQ().ContainsOneOfTheseCS([ "@i", "This[@i]" ], 0))
 			StzRaise("Can't proceed! The conditional code provided does not contain @i or This[@i] keywords.")
 		end
 

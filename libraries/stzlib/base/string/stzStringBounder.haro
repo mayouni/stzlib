@@ -801,7 +801,7 @@ class stzStringBounder from stzObject
 		oFinder = new stzStringFinder(@oString)
 
 		if StzIsTrue(oFinder.StartsWithCS(tBound1, pxCaseSensitive)) and
-		   oFinder.EndsWithCS(tBound2, pxCaseSensitive)
+		   StzIsTrue(oFinder.EndsWithCS(tBound2, pxCaseSensitive))
 			return 1
 		else
 			return 0

@@ -129,7 +129,7 @@ class stzList2D from stzListOfLists
 			ok
 		ok
 
-		This.@aContent = paList
+		This.@vContent = paList
 
 		# Returns the rows of the 2D list as a plain list of lists.
 		#

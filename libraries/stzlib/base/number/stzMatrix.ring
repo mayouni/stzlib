@@ -206,7 +206,7 @@ class stzMatrix from stzListOfLists
 
 	# Matrix core attributes
 
-	@aContent     # Stores the actual matrix data
+	@vContent     # Stores the actual matrix data
 	@nRows       # Number of rows
 	@nCols       # Number of columns
 	@pEngineMatrix = ""
@@ -254,18 +254,18 @@ class stzMatrix from stzListOfLists
 			# here: stzMatrix now inherits stzList, whose List()
 			# method shadows Ring's `list()` in class scope (Ring is
 			# case-insensitive), so `list(n)` would call List(n) -> R20.
-			@aContent = []
+			@vContent = []
 			for i = 1 to @nRows
 				_row_ = []
 				for j = 1 to @nCols
 					_row_ + 0
 				next
-				@aContent + _row_
+				@vContent + _row_
 			next
 
 		else
 			# 2D matrix list
-			@aContent = paInput
+			@vContent = paInput
 			@nRows = len(paInput)
 			@nCols = len(paInput[1])
 		ok
@@ -275,7 +275,7 @@ class stzMatrix from stzListOfLists
 	#
 	# FIXED 2026-07-25 (numeric foundation phase 3). It used to return the existing
 	# handle if there was one, which is correct only while every method that writes
-	# @aContent remembers to invalidate it. Seventeen of the twenty-three writers
+	# @vContent remembers to invalidate it. Seventeen of the twenty-three writers
 	# did not -- the whole Replace* family among them -- so:
 	#
 	#     o = new stzMatrix([[1,2],[3,4]])
@@ -291,7 +291,7 @@ class stzMatrix from stzListOfLists
 	# update-region), so nothing was gaining from the cache in the first place.
 	def _EnsureEngineMatrix()
 		This._InvalidateEngineMatrix()
-		@pEngineMatrix = StzEngineMatrixNewFromList(@nRows, @nCols, @aContent)
+		@pEngineMatrix = StzEngineMatrixNewFromList(@nRows, @nCols, @vContent)
 
 	def _InvalidateEngineMatrix()
 		if @pEngineMatrix != ""
@@ -307,19 +307,19 @@ class stzMatrix from stzListOfLists
 		_nEmCols = StzEngineMatrixCols(@pEngineMatrix)
 		@nRows = _nEmRows
 		@nCols = _nEmCols
-		@aContent = []
+		@vContent = []
 		for _iSf = 1 to _nEmRows
 			_aRow = []
 			for _jSf = 1 to _nEmCols
 				_aRow + StzEngineMatrixGet(@pEngineMatrix, _iSf - 1, _jSf - 1)
 			next
-			@aContent + _aRow
+			@vContent + _aRow
 		next
 
 	# Engine-backed in-place region update (replaces the removed RingFastPro
 	# updateList dependency). Applies +nVal (:add) or *nVal (:mul) to the cells
 	# in rows nR1..nR2 x cols nC1..nC2 (1-based, inclusive) inside the Zig
-	# matrix engine, then syncs @aContent back.
+	# matrix engine, then syncs @vContent back.
 	def _UpdateRegion(cOp, nR1, nR2, nC1, nC2, nVal)
 		_nOp_ = 0
 		if cOp = :mul
@@ -335,14 +335,14 @@ class stzMatrix from stzListOfLists
 	#   see        Copy, Size
 	#@ aka  Raw matrix access
 	def Content()
-		return @aContent
+		return @vContent
 
 	# Returns a new stzMatrix with the same rows, so the copy can change without touching this one.
 	#
 	#   returns    a new stzMatrix
 	#   see        Content
 	def Copy()
-		return new stzMatrix(@aContent)
+		return new stzMatrix(@vContent)
 
 	# Returns the number of rows.
 	#
@@ -630,7 +630,7 @@ class stzMatrix from stzListOfLists
 		for _iLoopColumns1_ = 1 to _nColumns1Len_
 			_nCol_ = paColumns[_iLoopColumns1_]
 			for i = 1 to @nRows
-				@aContent[i][_nCol_] += pnValue
+				@vContent[i][_nCol_] += pnValue
 			next
 		next
 
@@ -676,7 +676,7 @@ class stzMatrix from stzListOfLists
 		for _iLoopRows1_ = 1 to _nRows1Len_
 			_nRow_ = paRows[_iLoopRows1_]
 			for j = 1 to @nCols
-				@aContent[_nRow_][j] += pnValue
+				@vContent[_nRow_][j] += pnValue
 			next
 		next
 
@@ -692,7 +692,7 @@ class stzMatrix from stzListOfLists
 		_nMin_ = @min([@nRows, @nCols])
 
 		for i = 1 to _nMin_
-			@aContent[i][i] += pnValue
+			@vContent[i][i] += pnValue
 		next
 
 	# Adds a value to the secondary diagonal, the cells from the top right down, changing the matrix in place.
@@ -707,7 +707,7 @@ class stzMatrix from stzListOfLists
 		_nMin_ = @min([@nRows, @nCols])
 
 		for i = 1 to _nMin_
-			@aContent[i][@nCols - i + 1] += pnValue
+			@vContent[i][@nCols - i + 1] += pnValue
 		next
 
 	  #-----------------------------#
@@ -1049,7 +1049,7 @@ class stzMatrix from stzListOfLists
 		_nMin_ = @min([@nRows, @nCols])
 
 		for i = 1 to _nMin_
-			@aContent[i][i] *= pnValue
+			@vContent[i][i] *= pnValue
 		next
 
 		# Multiplies the main diagonal by a number, changing the matrix in place.
@@ -1099,7 +1099,7 @@ class stzMatrix from stzListOfLists
 		_nMin_ = @min([@nRows, @nCols])
 
 		for i = 1 to _nMin_
-			@aContent[i][@nCols - i + 1] *= pnValue
+			@vContent[i][@nCols - i + 1] *= pnValue
 		next
 
 		# Multiplies the secondary diagonal by a number, changing the matrix in place.
@@ -1141,7 +1141,7 @@ class stzMatrix from stzListOfLists
 
 		for i = 1 to @nRows
 			for j = 1 to @nCols
-				@aContent[i][j] += paMatrix[i][j]
+				@vContent[i][j] += paMatrix[i][j]
 			next
 		next
 		This._InvalidateEngineMatrix()
@@ -1163,7 +1163,7 @@ class stzMatrix from stzListOfLists
 		ok
 		for i = 1 to @nRows
 			for j = 1 to @nCols
-				@aContent[i][j] -= paMatrix[i][j]
+				@vContent[i][j] -= paMatrix[i][j]
 			next
 		next
 		This._InvalidateEngineMatrix()
@@ -1183,7 +1183,7 @@ class stzMatrix from stzListOfLists
 		ok
 		for i = 1 to @nRows
 			for j = 1 to @nCols
-				@aContent[i][j] *= paMatrix[i][j]
+				@vContent[i][j] *= paMatrix[i][j]
 			next
 		next
 		This._InvalidateEngineMatrix()
@@ -1218,7 +1218,7 @@ class stzMatrix from stzListOfLists
 				if paMatrix[i][j] = 0
 					raise("Division by zero at (" + i + ", " + j + ")")
 				ok
-				@aContent[i][j] /= paMatrix[i][j]
+				@vContent[i][j] /= paMatrix[i][j]
 			next
 		next
 		This._InvalidateEngineMatrix()
@@ -1234,7 +1234,7 @@ class stzMatrix from stzListOfLists
 		ok
 		_nT_ = 0
 		for i = 1 to @nRows
-			_nT_ += @aContent[i][i]
+			_nT_ += @vContent[i][i]
 		next
 		return _nT_
 
@@ -1247,7 +1247,7 @@ class stzMatrix from stzListOfLists
 		_nS_ = 0
 		for i = 1 to @nRows
 			for j = 1 to @nCols
-				_nS_ += @aContent[i][j] * @aContent[i][j]
+				_nS_ += @vContent[i][j] * @vContent[i][j]
 			next
 		next
 		return sqrt(_nS_)
@@ -1303,7 +1303,7 @@ class stzMatrix from stzListOfLists
 		for i = 1 to @nRows
 			_aRow_ = []
 			for j = 1 to @nCols
-				_aRow_ + @aContent[i][j]
+				_aRow_ + @vContent[i][j]
 			next
 			_aRow_ + paB[i]
 			_aM_ + _aRow_
@@ -1383,7 +1383,7 @@ class stzMatrix from stzListOfLists
 					next
 					StzEngineMatrixFree(_pB_)
 					StzEngineMatrixFree(_pC_)
-					@aContent = _aNew_
+					@vContent = _aNew_
 					@nCols = _nBCols_
 					This._InvalidateEngineMatrix()
 					$tStzLastWhyB = "matmul ran on the GGML tier (threaded f32 kernel)"
@@ -1452,7 +1452,7 @@ class stzMatrix from stzListOfLists
 				_nSum_ = 0
 
 				for k = 1 to @nCols
-					_nSum_ += @aContent[i][k] * paMatrix[k][j]
+					_nSum_ += @vContent[i][k] * paMatrix[k][j]
 				next
 
 				_aResultRow_ + _nSum_
@@ -1463,7 +1463,7 @@ class stzMatrix from stzListOfLists
 
 		# Update the current matrix with the result
 
-		@aContent = _aResultMatrix_
+		@vContent = _aResultMatrix_
 		@nCols = _nInputCols_
 		This._InvalidateEngineMatrix()
 
@@ -1491,7 +1491,7 @@ class stzMatrix from stzListOfLists
 		for i = 1 to @nRows
 
 			for j = 1 to @nCols
-				_nTotal_ += @aContent[i][j]
+				_nTotal_ += @vContent[i][j]
 			next
 
 		next
@@ -1519,12 +1519,12 @@ class stzMatrix from stzListOfLists
 			return StzEngineMatrixMax(@pEngineMatrix)
 		ok
 
-		_nMax_ = @aContent[1][1]
+		_nMax_ = @vContent[1][1]
 
 		for i = 1 to @nRows
 			for j = 1 to @nCols
-				if @aContent[i][j] > _nMax_
-					_nMax_ = @aContent[i][j]
+				if @vContent[i][j] > _nMax_
+					_nMax_ = @vContent[i][j]
 				ok
 			next
 		next
@@ -1543,12 +1543,12 @@ class stzMatrix from stzListOfLists
 			return StzEngineMatrixMin(@pEngineMatrix)
 		ok
 
-		_nMin_ = @aContent[1][1]
+		_nMin_ = @vContent[1][1]
 
 		for i = 1 to @nRows
 			for j = 1 to @nCols
-				if @aContent[i][j] < _nMin_
-					_nMin_ = @aContent[i][j]
+				if @vContent[i][j] < _nMin_
+					_nMin_ = @vContent[i][j]
 				ok
 			next
 		next
@@ -1576,7 +1576,7 @@ class stzMatrix from stzListOfLists
 		for i = 1 to @nRows
 
 			for j = 1 to @nCols
-				@aContent[i][j] = pow(@aContent[i][j], n)
+				@vContent[i][j] = pow(@vContent[i][j], n)
 			next
 
 		next
@@ -1624,7 +1624,7 @@ class stzMatrix from stzListOfLists
     
 		for i = 1 to @nRows
 			for j = 1 to @nCols
-				if @aContent[i][j] = nElm
+				if @vContent[i][j] = nElm
 					_aPositions_ + [i, j]
 				ok
 			next
@@ -1670,7 +1670,7 @@ class stzMatrix from stzListOfLists
 			_bMatch_ = 1
 
 			for nRowIndex = 1 to @nRows
-				if @aContent[nRowIndex][nColIndex] != paCol[nRowIndex]
+				if @vContent[nRowIndex][nColIndex] != paCol[nRowIndex]
 					_bMatch_ = 0
 					exit
 				ok
@@ -1719,7 +1719,7 @@ class stzMatrix from stzListOfLists
 			_bMatch_ = 1
 
 			for nColIndex = 1 to @nCols
-				if @aContent[nRowIndex][nColIndex] != panRow[nColIndex]
+				if @vContent[nRowIndex][nColIndex] != panRow[nColIndex]
 					_bMatch_ = 0
 					exit
 				ok
@@ -1876,7 +1876,7 @@ class stzMatrix from stzListOfLists
 
 			for j = panStart[2] to panEnd[2]
 
-				if @aContent[i][j] = pnElm
+				if @vContent[i][j] = pnElm
 					_aResult_ + [i, j]
 				ok
 
@@ -1943,7 +1943,7 @@ class stzMatrix from stzListOfLists
 
 			for j = panStart[2] to panEnd[2]
 
-				if StzFindFirst(_anElms_, @aContent[i][j]) > 0
+				if StzFindFirst(_anElms_, @vContent[i][j]) > 0
 					_aResult_ + [i, j]
 				ok
 
@@ -1995,7 +1995,7 @@ class stzMatrix from stzListOfLists
 		for i = panStart[1] to panEnd[1]
 			_aRow_ = []
 			for j = panStart[2] to panEnd[2]
-				_aRow_ + @aContent[j][i]
+				_aRow_ + @vContent[j][i]
 			next
 
 			_aResult_ + _aRow_
@@ -2076,7 +2076,7 @@ class stzMatrix from stzListOfLists
 		for i = panStart[1] to panEnd[1]
 			_aRow_ = []
 			for j = panStart[2] to panEnd[2]
-				_aRow_ + @aContent[i][j]
+				_aRow_ + @vContent[i][j]
 			next
 
 			_aResult_ + _aRow_
@@ -2123,7 +2123,7 @@ class stzMatrix from stzListOfLists
 		ok
 		
 		for i = 1 to @nRows
-			@aContent[i][pnCol] = panNewCol[i]
+			@vContent[i][pnCol] = panNewCol[i]
 		next
 
 	# Replaces several columns with lists of new numbers, changing the matrix in place.
@@ -2173,7 +2173,7 @@ class stzMatrix from stzListOfLists
 			_nCol_ = panCols[k]
 
 			for i = 1 to @nRows
-				@aContent[i][_nCol_] = panNewCols[k][i]
+				@vContent[i][_nCol_] = panNewCols[k][i]
 			next
 		next
 
@@ -2212,7 +2212,7 @@ class stzMatrix from stzListOfLists
 			raise("Can't proceed! New row must match matrix columns.")
 		ok
 
-		@aContent[pnRow] = panNewRow
+		@vContent[pnRow] = panNewRow
 
 	# Replaces several rows with lists of new numbers, changing the matrix in place.
 	#
@@ -2254,7 +2254,7 @@ class stzMatrix from stzListOfLists
 				raise("Replacement row must match matrix columns")
 			ok
 
-			@aContent[_nRow_] = paNewRows[k]
+			@vContent[_nRow_] = paNewRows[k]
 		next
 
 	  #------------------------------------#
@@ -2326,8 +2326,8 @@ class stzMatrix from stzListOfLists
 
 		for i = 1 to @nRows
 			for j = 1 to @nCols
-				if @aContent[i][j] = pnElm
-					@aContent[i][j] = pnNewElm
+				if @vContent[i][j] = pnElm
+					@vContent[i][j] = pnNewElm
 				ok
 			next
 		next
@@ -2382,7 +2382,7 @@ class stzMatrix from stzListOfLists
 		_nRow_ = panRowCol[1]
 		_nCol_ = panRowCol[2]
 
-		@aContent[_nRow_][_nCol_] = pnNewElm
+		@vContent[_nRow_][_nCol_] = pnNewElm
 
 		# Puts a new number in the cell at a position, changing the matrix in place.
 		#
@@ -2428,8 +2428,8 @@ class stzMatrix from stzListOfLists
 		_nRow_ = panRowCol[1]
 		_nCol_ = panRowCol[2]
 
-		if @aContent[_nRow_][_nCol_] = pnElm
-			@aContent[_nRow_][_nCol_] = pnNewElm
+		if @vContent[_nRow_][_nCol_] = pnElm
+			@vContent[_nRow_][_nCol_] = pnNewElm
 		else
 			stzraise("Can't proceed! pnElm must be equal to the element in position panRowCol.")
 		ok
@@ -2484,8 +2484,8 @@ class stzMatrix from stzListOfLists
 	
 			if _nRow_ <= @nRows and _nCol_ <= @nCols
 				if i <= len(panElms)
-					if @aContent[_nRow_][_nCol_] = panElms[i]
-						@aContent[_nRow_][_nCol_] = pnNewElm
+					if @vContent[_nRow_][_nCol_] = panElms[i]
+						@vContent[_nRow_][_nCol_] = pnNewElm
 					ok
 				ok
 			ok
@@ -2538,7 +2538,7 @@ class stzMatrix from stzListOfLists
 		for i = 1 to _nToReplace_
 			_nRow_ = _aPositions_[i][1]
 			_nCol_ = _aPositions_[i][2]
-			@aContent[_nRow_][_nCol_] = panNewElms[i]
+			@vContent[_nRow_][_nCol_] = panNewElms[i]
 		next
 
 		# Replaces the occurrences of a number, taken row by row, by a list of new numbers in order, changing the matrix in place.
@@ -2589,7 +2589,7 @@ class stzMatrix from stzListOfLists
 			_nRow_ = _aPositions_[i][1]
 			_nCol_ = _aPositions_[i][2]
 			_nIndex_ = ((i-1) % _nNewElmsLen_) + 1  # Cycle through new elements
-			@aContent[_nRow_][_nCol_] = panNewElms[_nIndex_]
+			@vContent[_nRow_][_nCol_] = panNewElms[_nIndex_]
 		next
 
 		def ReplaceAllOccurrencesXT(pnElm, panNewElms)
@@ -2640,8 +2640,8 @@ class stzMatrix from stzListOfLists
 
 			if _nRow_ <= @nRows and _nCol_ <= @nCols
 
-				if @aContent[_nRow_][_nCol_] = panElms[i]
-					@aContent[_nRow_][_nCol_] = panNewElms[i]
+				if @vContent[_nRow_][_nCol_] = panElms[i]
+					@vContent[_nRow_][_nCol_] = panNewElms[i]
 				ok
 
 			ok
@@ -2692,9 +2692,9 @@ class stzMatrix from stzListOfLists
 			_nCol_ = panPos[i][2]
 
 			if _nRow_ <= @nRows and _nCol_ <= @nCols
-				if @aContent[_nRow_][_nCol_] = panElms[i]
+				if @vContent[_nRow_][_nCol_] = panElms[i]
 					_nIndex_ = ((i-1) % _nNewElmsLen_) + 1  # Cycle through new elements
-					@aContent[_nRow_][_nCol_] = panNewElms[_nIndex_]
+					@vContent[_nRow_][_nCol_] = panNewElms[_nIndex_]
 				ok
 			ok
 
@@ -2752,7 +2752,7 @@ class stzMatrix from stzListOfLists
 		_nLen_ = len(panPos)
 
 		for i = 1 to _nLen_
-			@aContent[ panPos[i][1] ][ panPos[i][2] ] = pBy
+			@vContent[ panPos[i][1] ][ panPos[i][2] ] = pBy
 		next
 
 	# Puts the numbers of a list, in order, at several positions, changing the matrix in place.
@@ -2773,7 +2773,7 @@ class stzMatrix from stzListOfLists
 		_nMin_ = @Min([ len(panPos), len(panMany) ])
 
 		for i = 1 to _nMin_
-			@aContent[ panPos[i][1] ][ panPos[i][2] ] = panMany[i]
+			@vContent[ panPos[i][1] ][ panPos[i][2] ] = panMany[i]
 		next
 		
 	def ReplaceElementsAtByManyXT(panPos, panByMany)
@@ -2791,7 +2791,7 @@ class stzMatrix from stzListOfLists
 			_nRow_ = panPos[i][1]
 			_nCol_ = panPos[i][2]
 			_nIndex_ = ((i-1) % _nNewElmsLen_) + 1  # Cycle through new elements
-			@aContent[_nRow_][_nCol_] = panByMany[_nIndex_]
+			@vContent[_nRow_][_nCol_] = panByMany[_nIndex_]
 		next
 
 	# Sets every cell of the rectangle between two corners to one number, but changes the wrong cells on a non-square rectangle today.
@@ -2946,7 +2946,7 @@ class stzMatrix from stzListOfLists
 		_aDiagonal_ = []
 
 		for i = 1 to _nMin_
-			_aDiagonal_ + @aContent[i][i]
+			_aDiagonal_ + @vContent[i][i]
 		next
 
 		return _aDiagonal_
@@ -2973,7 +2973,7 @@ class stzMatrix from stzListOfLists
 		_aDiagonal_ = []
 
 		for i = 1 to _nMin_
-			_aDiagonal_ + @aContent[i][@nCols - i + 1]
+			_aDiagonal_ + @vContent[i][@nCols - i + 1]
 		next
 
 		return _aDiagonal_
@@ -3006,13 +3006,13 @@ class stzMatrix from stzListOfLists
 		# Base cases
 
 		if @nRows = 1
-			return @aContent[1][1]
+			return @vContent[1][1]
 		ok
 
 		if @nRows = 2
 
-			return  @aContent[1][1] * @aContent[2][2] - 
-				@aContent[1][2] * @aContent[2][1]
+			return  @vContent[1][1] * @vContent[2][2] - 
+				@vContent[1][2] * @vContent[2][1]
 		ok
 
 		# Recursive calculation for larger matrices
@@ -3032,7 +3032,7 @@ class stzMatrix from stzListOfLists
 
 				for l = 1 to @nCols
 					if l != j
-						_aRow_ + @aContent[k][l]
+						_aRow_ + @vContent[k][l]
 					ok
 				next
 
@@ -3041,7 +3041,7 @@ class stzMatrix from stzListOfLists
 
 			# Recursive determinant calculation
 
-			_nDeterminant_ += _nSign_ * @aContent[1][j] * 
+			_nDeterminant_ += _nSign_ * @vContent[1][j] * 
                         		StzMatrixQ(_aSubMatrix_).Determinant()
 
 			_nSign_ *= -1
@@ -4328,7 +4328,7 @@ class stzMatrix from stzListOfLists
 		_aFlatCe_ = []
 		for _iCe_ = 1 to @nRows
 			for _jCe_ = 1 to @nCols
-				_aFlatCe_ + @aContent[_iCe_][_jCe_]
+				_aFlatCe_ + @vContent[_iCe_][_jCe_]
 			next
 		next
 
@@ -4393,7 +4393,7 @@ class stzMatrix from stzListOfLists
 		_aFlatEs_ = []
 		for _iEs_ = 1 to @nRows
 			for _jEs_ = 1 to @nCols
-				_aFlatEs_ + @aContent[_iEs_][_jEs_]
+				_aFlatEs_ + @vContent[_iEs_][_jEs_]
 			next
 		next
 
@@ -4607,8 +4607,8 @@ class stzMatrix from stzListOfLists
 		_nScaleSy_ = 0
 		for _iSy_ = 1 to @nRows
 			for _jSy_ = 1 to @nCols
-				if fabs(@aContent[_iSy_][_jSy_]) > _nScaleSy_
-					_nScaleSy_ = fabs(@aContent[_iSy_][_jSy_])
+				if fabs(@vContent[_iSy_][_jSy_]) > _nScaleSy_
+					_nScaleSy_ = fabs(@vContent[_iSy_][_jSy_])
 				ok
 			next
 		next
@@ -4618,7 +4618,7 @@ class stzMatrix from stzListOfLists
 		_nTolSy_ = _nScaleSy_ / 1000000000000
 		for _iSy_ = 1 to @nRows
 			for _jSy_ = _iSy_ + 1 to @nCols
-				if fabs(@aContent[_iSy_][_jSy_] - @aContent[_jSy_][_iSy_]) > _nTolSy_
+				if fabs(@vContent[_iSy_][_jSy_] - @vContent[_jSy_][_iSy_]) > _nTolSy_
 					return 0
 				ok
 			next
@@ -4866,7 +4866,7 @@ class stzMatrix from stzListOfLists
 			_aRow_ = []
 	
 			for j = 1 to @nCols
-				_aRow_ + @aContent[i][j]
+				_aRow_ + @vContent[i][j]
 			next
 	
 			for j = 1 to @nCols
@@ -4942,7 +4942,7 @@ class stzMatrix from stzListOfLists
 	#   see        Inverse, Transpose
 	#@ aka  Replace this matrix BY its inverse -- the verb form, mutating in place, the way Transpose() does.
 	def Invert()
-		@aContent = This.Inverse()
+		@vContent = This.Inverse()
 		This._InvalidateEngineMatrix()
 
 		def InvertQ()
@@ -4982,7 +4982,7 @@ class stzMatrix from stzListOfLists
 
 				StzEngineMatrixFree(_pTrResult)
 
-				@aContent = _aTrMatrix
+				@vContent = _aTrMatrix
 				_nTrTmp = @nRows
 				@nRows = @nCols
 				@nCols = _nTrTmp
@@ -4999,12 +4999,12 @@ class stzMatrix from stzListOfLists
 		for j = 1 to @nCols
 			_aRow_ = []
 			for i = 1 to @nRows
-				_aRow_ + @aContent[i][j]
+				_aRow_ + @vContent[i][j]
 			next
 			_aTr_ + _aRow_
 		next
 
-		@aContent = _aTr_
+		@vContent = _aTr_
 		_nTrTmp = @nRows
 		@nRows = @nCols
 		@nCols = _nTrTmp
@@ -5045,7 +5045,7 @@ class stzMatrix from stzListOfLists
 			_rowDiffs_ = []
 
 			for j = 2 to @nCols
-				_rowDiffs_ + (@aContent[i][j] - @aContent[i][j-1])
+				_rowDiffs_ + (@vContent[i][j] - @vContent[i][j-1])
 			next
 
 			_aResult_ + _rowDiffs_
@@ -5066,18 +5066,18 @@ class stzMatrix from stzListOfLists
 		
 		for i = 1 to @nRows
 	
-			_rowMean_ = @Mean(@aContent[i])
+			_rowMean_ = @Mean(@vContent[i])
 	
 			_rowAdjusted_ = []
 	
 			for j = 1 to @nCols
-				_rowAdjusted_ + (@aContent[i][j] - _rowMean_)
+				_rowAdjusted_ + (@vContent[i][j] - _rowMean_)
 			next
 	
 			_aResult_ + _rowAdjusted_
 		next
 	
-		@aContent = _aResult_
+		@vContent = _aResult_
 
 		def SubMeanQ()
 			This.SubMean()
@@ -5131,7 +5131,7 @@ class stzMatrix from stzListOfLists
 
 				# Format number to remove unnecessary decimals
 
-				_cFormattedNum_ = _FormatNumber(@aContent[i][j])
+				_cFormattedNum_ = _FormatNumber(@vContent[i][j])
 				_nWidth_ = StzLen(_cFormattedNum_)
 
 				if _nWidth_ > _nMaxWidth_
@@ -5161,7 +5161,7 @@ class stzMatrix from stzListOfLists
 
 				# Format and left-pad numbers
 
-				_cFormattedNum_ = _FormatNumber(@aContent[i][j])
+				_cFormattedNum_ = _FormatNumber(@vContent[i][j])
 				see ring_copy(" ", _anColWidths_[j] - StzLen(_cFormattedNum_)) + _cFormattedNum_ + " "
 
 			next

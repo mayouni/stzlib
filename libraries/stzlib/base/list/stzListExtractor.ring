@@ -152,7 +152,7 @@ class stzListExtractor from stzObject
 	#   see        ExtractFirst, ExtractLast, ExtractSection
 	def ExtractNth(n)
 		# Was `ring_remove(This.List(), n)` -- This.List() returns a list
-		# value, not a mutable reference into @oList.@aContent, so the
+		# value, not a mutable reference into @oList.@vContent, so the
 		# removal didn't persist. Use the proper @oList.RemoveItemAtPosition
 		# which goes through UpdateWith and persists.
 		pItem = @oList.NthItem(n)

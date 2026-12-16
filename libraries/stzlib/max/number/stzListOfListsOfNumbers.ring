@@ -8,20 +8,20 @@ func StzListOfNumbersListsQ(paListOfListsOfNumbers)
 class stzListOfNumbersLists from stzListOfListsOfNumbers
 
 class stzListOfListsOfNumbers from stzListOfLists
-	@aContent
+	@vContent
 
 	def init(paListOfListsOfNumbers)
 		if isList(paListOfListsOfNumbers) and
 		   IsListOfListsOfNumbers(paListOfListsOfNumbers)
 			
-			@aContent = paListOfListsOfNumbers
+			@vContent = paListOfListsOfNumbers
 
 		else
 			StzRaise("Can not create the stzListOfListsOfNumbers object!")
 		ok
 
 	def Content()
-		return @aContent
+		return @vContent
 
 		def ListOfListsOfNumbers()
 			return This.Content()

@@ -131,7 +131,7 @@ func RelativeGain(_n1_, _n2_)
 #   see        stzPair, stzNumber
 class stzPairOfNumbers from stzPair
 
-	@aContent = []
+	@vContent = []
 
 	# Builds a pair from a list of exactly two numbers.
 	#
@@ -142,7 +142,7 @@ class stzPairOfNumbers from stzPair
 	#   see        FirstNumber, SecondNumber
 	def init(paPair)
 		if isList(paPair) and Q(paPair).IsPairOfNumbers()
-			@aContent = paPair
+			@vContent = paPair
 
 		else
 			StzRaise("Can't create the stzPairOfNumbers object. Incorrect param type!")
@@ -153,7 +153,7 @@ class stzPairOfNumbers from stzPair
 	#   returns    a list of two numbers
 	#   see        Value, FirstNumber
 	def Content()
-		return @aContent
+		return @vContent
 
 		def PairOfNumber()
 			return This.Content()
@@ -195,8 +195,8 @@ class stzPairOfNumbers from stzPair
 			StzRaise("Incorrect param type! n1 and n2 must both be numbers.")
 		ok
 
-		if ( @aContent[1] >= _n1_ and @aContent[2] <= _n2_ ) and
-		   ( @aContent[2] >= _n1_ and @aContent[2] <= _n2_ )
+		if ( @vContent[1] >= _n1_ and @vContent[2] <= _n2_ ) and
+		   ( @vContent[2] >= _n1_ and @vContent[2] <= _n2_ )
 
 			return 1
 		else

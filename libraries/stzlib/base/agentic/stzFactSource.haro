@@ -282,7 +282,7 @@ func StzFactInheritedFrom(oMemory, tS, tP, tO)
     if Len(vM) = 0
         return ""
     end
-    if not HasKey(vM, :source)
+    if not StzIsTrue(HasKey(vM, :source))
         return ""
     end
     tSource = "" + vM[:source]
@@ -314,10 +314,10 @@ func StzAgentInherit(oMemory, tFile, tFrom)
             vM = oTaken.ProvenanceOf(tS, tP, tO)
             vMeta = [[:source, StzFactSourceInherited("" + tFrom)]]
             if Len(vM) > 0
-                if HasKey(vM, :source)
+                if StzIsTrue(HasKey(vM, :source))
                     vMeta + [:claimedby, vM[:source]]
                 end
-                if HasKey(vM, :learnedat)
+                if StzIsTrue(HasKey(vM, :learnedat))
                     vMeta + [:claimedat, vM[:learnedat]]
                 end
             end

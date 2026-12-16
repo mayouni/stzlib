@@ -62,7 +62,7 @@ func IsTable(paTable)
 #              #--> [ "002", "Henri", 10890.10 ]
 #   see        stzList, stzHashList
 Class stzTable from stzList
-	@aContent = []
+	@vContent = []
 
 	# Table content is stored as a hashlist where keys are col names
 	# EXAMPLE:
@@ -195,7 +195,7 @@ Class stzTable from stzList
 			next
 
 			for _i_ = 1 to _nCols_
-				@aContent + [ "COL"+_i_, _aRow_ ]
+				@vContent + [ "COL"+_i_, _aRow_ ]
 			next
 
 			return
@@ -219,7 +219,7 @@ Class stzTable from stzList
 
 			for _i_ = 1 to _nLen_
 				_cCol_ = paTable[1][_i_]
-				@aContent + [ _cCol_, [] ]
+				@vContent + [ _cCol_, [] ]
 			next
 			#--> [
 			# 	:ID       = [],
@@ -233,7 +233,7 @@ Class stzTable from stzList
 				_nLen_ = len(paTable[r])
 
 				for _i_ = 1 to _nLen_
-					@aContent[_i_][2] + paTable[r][_i_]
+					@vContent[_i_][2] + paTable[r][_i_]
 				next
 			next
 
@@ -310,15 +310,15 @@ Class stzTable from stzList
 			# o1 = new stzTable([ [ "i", [1] ], [ "ring", [4] ], [ "language", [8] ] ])
 
 			_nLen_ = len(paTable)
-			@aContent = []
+			@vContent = []
 
 			for _i_ = 1 to _nLen_
 				if isList(paTable[_i_][2])
-					@aContent + [ paTable[_i_][1], paTable[_i_][2] ]
+					@vContent + [ paTable[_i_][1], paTable[_i_][2] ]
 				else
 					_aTemp_ = []
 					_aTemp_ + paTable[_i_][2]
-					@aContent + [ paTable[_i_][1], _aTemp_ ]
+					@vContent + [ paTable[_i_][1], _aTemp_ ]
 				ok
 			next
 
@@ -354,7 +354,7 @@ Class stzTable from stzList
 	#   see        Rows, Cols
 	#@ aka  The raw table rows.
 	def Content()
-		_aContent_ = @aContent # A deep copy to avoid reference propagation
+		_aContent_ = @vContent # A deep copy to avoid reference propagation
 		return _aContent_
 
 		# Same as Content.
@@ -381,9 +381,9 @@ Class stzTable from stzList
 	def Copy()
 
 		_aCopy_ = []
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		for _i_ = 1 to _nLen_
-			_aCopy_ + @aContent[_i_]
+			_aCopy_ + @vContent[_i_]
 		next
 
 		_oCopy_ = new stzTable(_aCopy_)
@@ -395,12 +395,12 @@ Class stzTable from stzList
 	#   note       A table of one column and one empty cell counts as empty.
 	#@ aka  TRUE if the table has no data.
 	def IsEmpty()
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		if _nLen_ = 0
 			return 1
 		ok
 		for _i_ = 1 to _nLen_
-			_aCol_ = @aContent[_i_][2]
+			_aCol_ = @vContent[_i_][2]
 			_nColLen_ = len(_aCol_)
 			for j = 1 to _nColLen_
 				if _aCol_[j] != ""
@@ -519,9 +519,9 @@ Class stzTable from stzList
 	#   see        NumberOfColumns
 	def ColumnsNames()
 		_aResult_ = []
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		for _i_ = 1 to _nLen_
-			_aResult_ + @aContent[_i_][1]
+			_aResult_ + @vContent[_i_][1]
 		next
 		return _aResult_
 
@@ -940,7 +940,7 @@ Class stzTable from stzList
 	#   see        FindColByName
 	def FindCol(pCol)
 		if isNumber(pCol)
-			if pCol >= 1 and pCol <= len(@aContent)
+			if pCol >= 1 and pCol <= len(@vContent)
 				return pCol
 			else
 				return 0
@@ -961,9 +961,9 @@ Class stzTable from stzList
 	#   see         FindCol
 	def FindColByName(pcColName)
 		pcColName = StzLower(pcColName)
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 		for _i_ = 1 to _nLen_
-			if StzLower(@aContent[_i_][1]) = pcColName
+			if StzLower(@vContent[_i_][1]) = pcColName
 				return _i_
 			ok
 		next
@@ -987,10 +987,10 @@ Class stzTable from stzList
 	#   returns    a number
 	#   see        NumberOfColumns
 	def NumberOfRows()
-		if len(@aContent) = 0
+		if len(@vContent) = 0
 			return 0
 		ok
-		return len(@aContent[1][2])
+		return len(@vContent[1][2])
 
 	# Returns the cells of one column, top to bottom.
 	#
@@ -1002,7 +1002,7 @@ Class stzTable from stzList
 		if _n_ = 0
 			StzRaise("Column not found!")
 		ok
-		return @aContent[_n_][2]
+		return @vContent[_n_][2]
 
 		def Column(pCol)
 			return This.Col(pCol)
@@ -1021,9 +1021,9 @@ Class stzTable from stzList
 	#   see        Col, Rows
 	def Row(pnRow)
 		_aResult_ = []
-		_nCols_ = len(@aContent)
+		_nCols_ = len(@vContent)
 		for _i_ = 1 to _nCols_
-			_aResult_ + @aContent[_i_][2][pnRow]
+			_aResult_ + @vContent[_i_][2][pnRow]
 		next
 		return _aResult_
 
@@ -1038,7 +1038,7 @@ Class stzTable from stzList
 		if _n_ = 0
 			StzRaise("Column not found!")
 		ok
-		return @aContent[_n_][2][pnRow]
+		return @vContent[_n_][2][pnRow]
 
 	# Returns the number of columns times the number of rows.
 	#
@@ -1054,7 +1054,7 @@ Class stzTable from stzList
 	#   warning    Raises R2 when n is 0 or past the last column
 	#   see        FirstColName, LastColName
 	def NthColName(_n_)
-		return @aContent[_n_][1]
+		return @vContent[_n_][1]
 
 	# Returns the name of the first column.
 	#
@@ -1098,9 +1098,9 @@ Class stzTable from stzList
 	#              raises R2
 	#   see        ReplaceCell
 	def ReplaceRow(pnRow, paNewRow)
-		_nCols_ = len(@aContent)
+		_nCols_ = len(@vContent)
 		for _i_ = 1 to _nCols_
-			@aContent[_i_][2][pnRow] = paNewRow[_i_]
+			@vContent[_i_][2][pnRow] = paNewRow[_i_]
 		next
 		This._InvalidateEngine()
 
@@ -1115,7 +1115,7 @@ Class stzTable from stzList
 		if _n_ = 0
 			StzRaise("Column not found!")
 		ok
-		@aContent[_n_][2][pnRow] = pValue
+		@vContent[_n_][2][pnRow] = pValue
 		This._InvalidateEngine()
 
 	# Puts a whole new list of cells in a column, in place.
@@ -1130,7 +1130,7 @@ Class stzTable from stzList
 		if _n_ = 0
 			StzRaise("Column not found!")
 		ok
-		@aContent[_n_][2] = paNewData
+		@vContent[_n_][2] = paNewData
 		This._InvalidateEngine()
 
 	  #============================================================#
@@ -1163,7 +1163,7 @@ Class stzTable from stzList
 			_aSResult = []
 			for _iS = _nSRow1 to _nSRow2
 				for _jS = _nSCol1 to _nSCol2
-					_aSResult + @aContent[_jS][2][_iS]
+					_aSResult + @vContent[_jS][2][_iS]
 				next
 			next
 			return _aSResult
@@ -1218,7 +1218,7 @@ Class stzTable from stzList
 			# SET EVERY CELL individually -- O(rows x cols) FFI calls (300k for
 			# a 50k x 6 table). The engine now reads the whole content list in
 			# a single call.
-			StzEngineTableFill(@pEngine, @aContent)
+			StzEngineTableFill(@pEngine, @vContent)
 
 			@bEngineStale = 0
 		ok
@@ -1230,7 +1230,7 @@ Class stzTable from stzList
 		# ONE bulk call. This used to read EVERY CELL with GetCellType +
 		# GetCell* -- 2 FFI calls per cell (600k for a 50k x 6 table). The
 		# engine now builds the whole Ring content list in a single call.
-		@aContent = StzEngineTableContent(@pEngine)
+		@vContent = StzEngineTableContent(@pEngine)
 		@bEngineStale = 0
 
 	def _FreeEngine()
@@ -1259,11 +1259,11 @@ Class stzTable from stzList
 	#   see        RemoveColumn
 	def RemoveNthCol(_n_)
 		if This.NumberOfCols() = 1
-			@aContent = [ [ :COL1, [ "" ] ] ]
+			@vContent = [ [ :COL1, [ "" ] ] ]
 			This._InvalidateEngine()
 			return
 		ok
-		ring_remove(@aContent, _n_)
+		ring_remove(@vContent, _n_)
 		This._InvalidateEngine()
 
 		# Removes the nth column, in place; removing the only column leaves one empty column.
@@ -1340,7 +1340,7 @@ Class stzTable from stzList
 				ring_remove(pacColNameAndData[2], _i_)
 			next
 		ok
-		@aContent + pacColNameAndData
+		@vContent + pacColNameAndData
 		This._InvalidateEngine()
 
 		# Appends a column at the right end, in place; the cells are padded with empty text or cut to the number of rows.
@@ -1359,10 +1359,10 @@ Class stzTable from stzList
 	#   see        NthColName
 	#@ aka  Word-order alias used by narrative tests.
 	def ColName(_n_)
-		if _n_ < 1 or _n_ > len(@aContent)
+		if _n_ < 1 or _n_ > len(@vContent)
 			StzRaise("Column index out of range.")
 		ok
-		return @aContent[_n_][1]
+		return @vContent[_n_][1]
 
 		def ColumnName(_n_)
 			return This.ColName(_n_)
@@ -1460,7 +1460,7 @@ Class stzTable from stzList
 
 		_nColIdx_ = This.FindCol(pCol)
 		if _nColIdx_ = 0 return [] ok
-		_aColData_ = @aContent[_nColIdx_][2]
+		_aColData_ = @vContent[_nColIdx_][2]
 		_nLenCol_ = len(_aColData_)
 		_aRes_ = []
 		for _iFcLocal_ = 1 to _nLenCol_
@@ -1545,7 +1545,7 @@ Class stzTable from stzList
 		_nCount_ = 0
 		_nCols_ = This.NumberOfCols()
 		for _i_ = 1 to _nCols_
-			_cell_ = @aContent[_i_][2][nRow]
+			_cell_ = @vContent[_i_][2][nRow]
 			if _bSub_
 				if isString(_cell_) and isString(_pVal_)
 					if StzFindFirst(_pVal_, _cell_) > 0 _nCount_++ ok
@@ -1574,7 +1574,7 @@ Class stzTable from stzList
 		   lower(pValue[1]) = "ofsubvalue"
 			_bSub_ = 1
 		ok
-		_cell_ = @aContent[nCol][2][nRow]
+		_cell_ = @vContent[nCol][2][nRow]
 		if _bSub_
 			if isString(_cell_) and isString(_pVal_) and StzFindFirst(_pVal_, _cell_) > 0
 				return 1
@@ -1637,9 +1637,9 @@ Class stzTable from stzList
 	def Fill(pValue)
 		_nCols_ = This.NumberOfCols()
 		for _i_ = 1 to _nCols_
-			_nRows_ = len(@aContent[_i_][2])
+			_nRows_ = len(@vContent[_i_][2])
 			for _j_ = 1 to _nRows_
-				@aContent[_i_][2][_j_] = pValue
+				@vContent[_i_][2][_j_] = pValue
 			next
 		next
 		This._InvalidateEngine()
@@ -1666,9 +1666,9 @@ Class stzTable from stzList
 			_sec_ = aSections[_i_]
 			if isList(_sec_) and len(_sec_) = 2
 				_c_ = _sec_[1]; _r_ = _sec_[2]
-				if _c_ >= 1 and _c_ <= len(@aContent) and
-				   _r_ >= 1 and _r_ <= len(@aContent[_c_][2])
-					@aContent[_c_][2][_r_] = pWith
+				if _c_ >= 1 and _c_ <= len(@vContent) and
+				   _r_ >= 1 and _r_ <= len(@vContent[_c_][2])
+					@vContent[_c_][2][_r_] = pWith
 				ok
 			ok
 		next
@@ -1703,7 +1703,7 @@ Class stzTable from stzList
 			_aSorted_[_j_ + 1] = _v_
 		next
 		for _i_ = 1 to _nSL_
-			ring_remove(@aContent, _aSorted_[_i_])
+			ring_remove(@vContent, _aSorted_[_i_])
 		next
 		This._InvalidateEngine()
 
@@ -3895,7 +3895,7 @@ func _NormalizeColLookupKey(pVal)
 			StzRaise("Incorrect format! paRow must contain " + This.NumberOfCols() + " items.")
 		ok
 
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 
 		for i = 1 to _nLen_
 			_aContent_[i][2] + paRow[i]
@@ -3941,7 +3941,7 @@ func _NormalizeColLookupKey(pVal)
 			_nRow_ = _nRowsEx_
 		ok
 
-		_aContentEx_ = @aContent
+		_aContentEx_ = @vContent
 
 		if _nRow_ > _nRowsEx_
 			for i = 1 to _nColsEx_
@@ -4053,7 +4053,7 @@ func _NormalizeColLookupKey(pVal)
 			ok
 		ok
 
-		@aContent = paNewTable
+		@vContent = paNewTable
 		This._InvalidateEngine()
 
 		if KeepingHisto() = 1
@@ -4214,7 +4214,7 @@ func _NormalizeColLookupKey(pVal)
 			StzRaise("Column index out of range.")
 		ok
 
-		@aContent[_n_][1] = pcNewName
+		@vContent[_n_][1] = pcNewName
 		This._InvalidateEngine()
 
 		# Gives the nth column a new name, in place.
@@ -4565,7 +4565,7 @@ func _NormalizeColLookupKey(pVal)
 			ok
 		ok
 
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 		_nLen_ = len(_aContent_)
 
 		for i = 1 to _nLen_
@@ -4616,7 +4616,7 @@ func _NormalizeColLookupKey(pVal)
 			ok
 		ok
 
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 		_nLen_ = len(_aContent_)
 		_nRows_ = This.NumberOfRows()
 		_anPos_ = ring_sort( U(panRows) )
@@ -4775,7 +4775,7 @@ func _NormalizeColLookupKey(pVal)
 		# Only data in cells is erased, columns and
 		# rows remain as they are!
 
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 
 		_nLen_ = len(_aContent_)
 
@@ -4886,7 +4886,7 @@ func _NormalizeColLookupKey(pVal)
 			StzRaise("Incorrect column name!")
 		ok
 
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 
 		_nCol_ = This.ColToColNumber(pCol)
 		_aContent_[_nCol_][2][pnRow] = ""
@@ -4914,7 +4914,7 @@ func _NormalizeColLookupKey(pVal)
 			StzRaise("Incorrect param type! paCellsPos must be a list of pairs of numbers.")
 		ok
 
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 		_nLen_ = len(paCellsPos)
 
 		for i = 1 to _nLen_
@@ -5016,7 +5016,7 @@ func _NormalizeColLookupKey(pVal)
 
 		# Inserting the column, so that it becomes column n
 
-		ring_insert(@aContent, _n_, [ _cColName_, _aColData_ ])
+		ring_insert(@vContent, _n_, [ _cColName_, _aColData_ ])
 		This._InvalidateEngine()
 
 
@@ -5198,7 +5198,7 @@ func _NormalizeColLookupKey(pVal)
 
 		# Doing the job
 
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 
 		for i = 1 to _nCols_
 			ring_insert(_aContent_[i][2], _n_, paRowData[i])
@@ -6045,11 +6045,11 @@ func _NormalizeColLookupKey(pVal)
 
 		# Doing the job
 
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 
 		if pnFrom != pnTo
-			_aCopy_ = @aContent[pnTo]
-			_aContent_[pnTo] = @aContent[pnFrom]
+			_aCopy_ = @vContent[pnTo]
+			_aContent_[pnTo] = @vContent[pnFrom]
 			_aContent_[pnFrom] = _aCopy_
 		ok
 
@@ -6097,7 +6097,7 @@ func _NormalizeColLookupKey(pVal)
 		_nCol1_ = This.ColNumber(pCol1)
 		_nCol2_ = This.ColNumber(pCol2)
 
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 		_aContent_[_nCol1_][1] = _cName2_
 		_aContent_[_nCol2_][1] = _cName1_
 
@@ -6551,7 +6551,7 @@ func _NormalizeColLookupKey(pVal)
 		ok
 
 		_anColNumbers_ = U(panColNumbers)
-		_nLen_ = len(@aContent)
+		_nLen_ = len(@vContent)
 
 		_anResult_ = []
 
@@ -7001,9 +7001,9 @@ func _NormalizeColLookupKey(pVal)
 
 		# Numbers and lists: read the columns one after the other, as [ column, row ] positions
 		_aResult_ = []
-		_nColsFc_ = len(@aContent)
+		_nColsFc_ = len(@vContent)
 		for _iFc_ = 1 to _nColsFc_
-			_aColFc_ = @aContent[_iFc_][2]
+			_aColFc_ = @vContent[_iFc_][2]
 			_nRowsFc_ = len(_aColFc_)
 			for _jFc_ = 1 to _nRowsFc_
 				if This._SameCellCS(_aColFc_[_jFc_], pCellValue, pCaseSensitive)
@@ -16685,7 +16685,7 @@ func _NormalizeColLookupKey(pVal)
 		ok
 
 		_aCol_ = []
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 
 		for i = 1 to _nRows_
 			if i <= _nLen_
@@ -16829,7 +16829,7 @@ func _NormalizeColLookupKey(pVal)
 			ok
 		next
 
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 		_aContent_[_n_][2] = _aCol_
 		This.UpdateWith(_aContent_)
 
@@ -17068,7 +17068,7 @@ func _NormalizeColLookupKey(pVal)
 			_aTemp_ + paColData[i]
 		next
 
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 		_aContent_[_n_][1] = pcColName
 		_aContent_[_n_][2] = _aTemp_
 
@@ -17161,7 +17161,7 @@ func _NormalizeColLookupKey(pVal)
 
 		_nCol_ = This.ColToColNumber(pCol)
 		_nRows_ = This.NumberOfRows()
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 
 		for i = 1 to _nRows_
 			_aContent_[_nCol_][2][i] = pCell
@@ -17509,9 +17509,9 @@ func _NormalizeColLookupKey(pVal)
 			ok
 		ok
 
-		_nLenCols_ = @Min([ len(paNewRow), len(@aContent) ])
+		_nLenCols_ = @Min([ len(paNewRow), len(@vContent) ])
 		_nLenRows_ = This.NumberOfRows()
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 
 		for i = 1 to _nLenCols_
 			for _j_ = 1 to _nLenRows_
@@ -18572,7 +18572,7 @@ func _NormalizeColLookupKey(pVal)
 			next
 		ok
 
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 		_aContent_ = ring_insert(_aContent_, _n_, [ pcColName, _aColData_ ])
 		This.UpdateWith(_aContent_)
 		@anCalculatedCols + _n_
@@ -19376,7 +19376,7 @@ func _NormalizeColLookupKey(pVal)
             _aResult_ + [_cColName_, _colData_]
         next
 
-        @aContent = _aResult_
+        @vContent = _aResult_
 
     #< @FunctionFluentForm
 
@@ -19535,7 +19535,7 @@ func _NormalizeColLookupKey(pVal)
 
 		next
 
-		@aContent = _aResult_
+		@vContent = _aResult_
 
 		#< @FunctionFluentForm
 
@@ -19604,7 +19604,7 @@ func _NormalizeColLookupKey(pVal)
 
 		next
 
-		@aContent = _aResult_
+		@vContent = _aResult_
 
 		#< @FunctionFluentForm
 
@@ -19759,7 +19759,7 @@ func _NormalizeColLookupKey(pVal)
 
 		next
 
-		@aContent = _aResult_
+		@vContent = _aResult_
 
 		#< @FunctionFluentForm
 
@@ -19877,7 +19877,7 @@ func _NormalizeColLookupKey(pVal)
 			next
 		next
 
-		@aContent = _aResult_
+		@vContent = _aResult_
 
 
 		#< @FunctionFluentForm
@@ -20142,7 +20142,7 @@ func _NormalizeColLookupKey(pVal)
 
 		next
 
-		@aContent = _aResult_
+		@vContent = _aResult_
 
 
 		#< @FunctionFluentForm
@@ -20295,7 +20295,7 @@ func _NormalizeColLookupKey(pVal)
 	        next
 	    next
 
-	    @aContent = _aResult_
+	    @vContent = _aResult_
 
 	def ToString()
 		return This._displayFullTable()
@@ -20341,7 +20341,7 @@ func _NormalizeColLookupKey(pVal)
     def _displayFullTable()
         # Get column names and content
         _acColNames_ = This.ColNames()
-        _aContent_ = @aContent
+        _aContent_ = @vContent
 
         # Calculate column widths
         _aColWidths_ = []
@@ -20851,10 +20851,10 @@ func _NormalizeColLookupKey(pVal)
 		for i = 1 to _nCols_
 			_aGrandTotals_ + 0
 			_nDataCol_ = @if(_bRowNumber_, i - 1, i)
-			if _nDataCol_ >= 1 and _nDataCol_ <= len(@aContent)
-				_nRowsGt_ = len(@aContent[_nDataCol_][2])
+			if _nDataCol_ >= 1 and _nDataCol_ <= len(@vContent)
+				_nRowsGt_ = len(@vContent[_nDataCol_][2])
 				for r = 1 to _nRowsGt_
-					_xCellGt_ = @aContent[_nDataCol_][2][r]
+					_xCellGt_ = @vContent[_nDataCol_][2][r]
 					if isNumber(_xCellGt_) or (isString(_xCellGt_) and _xCellGt_ != "" and @IsNumberInString(_xCellGt_))
 						_aGrandTotals_[i] += (0 + _xCellGt_)
 					ok
@@ -20905,18 +20905,18 @@ func _NormalizeColLookupKey(pVal)
 	#   see        TransposeXT, TransposeBack
 	def Transpose()
 
-	    # Get dimensions directly from @aContent
-	    _nCols_ = len(@aContent)
+	    # Get dimensions directly from @vContent
+	    _nCols_ = len(@vContent)
 	    if _nCols_ = 0
 	        return
 	    ok
-	    _nRows_ = len(@aContent[1][2])
+	    _nRows_ = len(@vContent[1][2])
 
 	    # Set internal flag to track header preservation
 	    @bTransposedWithHeaders = 0
 	    @aOriginalColNames = []
 	    for i = 1 to _nCols_
-	        @aOriginalColNames + @aContent[i][1]
+	        @aOriginalColNames + @vContent[i][1]
 	    next
 
 	    # Generate new column names
@@ -20930,7 +20930,7 @@ func _NormalizeColLookupKey(pVal)
 	    for i = 1 to _nRows_
 	        _aNewRow_ = []
 	        for j = 1 to _nCols_
-	            _aNewRow_ + @aContent[j][2][i]
+	            _aNewRow_ + @vContent[j][2][i]
 	        next
 	        _aNewContent_ + [_acNewColNames_[i], _aNewRow_]
 	    next
@@ -20990,18 +20990,18 @@ func _NormalizeColLookupKey(pVal)
 
 	def TransposeXT() # Keeps original colnames
 
-	    # Get dimensions and column names directly from @aContent
-	    _nCols_ = len(@aContent)
+	    # Get dimensions and column names directly from @vContent
+	    _nCols_ = len(@vContent)
 	    if _nCols_ = 0
 	        return
 	    ok
-	    _nRows_ = len(@aContent[1][2])
+	    _nRows_ = len(@vContent[1][2])
 
 	    # Set internal flag to track header preservation
 	    @bTransposedWithHeaders = 1
 	    @aOriginalColNames = []
 	    for i = 1 to _nCols_
-	        @aOriginalColNames + @aContent[i][1]
+	        @aOriginalColNames + @vContent[i][1]
 	    next
 
 	    # Generate new column names (all follow COL pattern)
@@ -21016,7 +21016,7 @@ func _NormalizeColLookupKey(pVal)
 	    # First column contains original headers
 	    _aFirstColumn_ = []
 	    for i = 1 to _nCols_
-	        _aFirstColumn_ + @aContent[i][1]
+	        _aFirstColumn_ + @vContent[i][1]
 	    next
 	    _aNewContent_ + [_acNewColNames_[1], _aFirstColumn_]
 
@@ -21024,7 +21024,7 @@ func _NormalizeColLookupKey(pVal)
 	    for i = 1 to _nRows_
 	        _aNewRow_ = []
 	        for j = 1 to _nCols_
-	            _aNewRow_ + @aContent[j][2][i]
+	            _aNewRow_ + @vContent[j][2][i]
 	        next
 	        _aNewContent_ + [("COL" + (i+1)), _aNewRow_]
 	    next
@@ -21056,9 +21056,9 @@ func _NormalizeColLookupKey(pVal)
 
 	    # Get data columns (skip first column which contains headers)
 	    _aDataColumns_ = []
-	    _nContentLen_ = len(@aContent)
+	    _nContentLen_ = len(@vContent)
 	    for i = 2 to _nContentLen_
-	        _aDataColumns_ + @aContent[i][2]
+	        _aDataColumns_ + @vContent[i][2]
 	    next
 
 	    # Transpose back
@@ -21276,7 +21276,7 @@ func _NormalizeColLookupKey(pVal)
 	#   returns    text
 	#   see        ToHtml, ToHtmlXT
 	def _HtmlText(pbPretty)
-		_aContent_ = @aContent
+		_aContent_ = @vContent
 		_nColsHt_ = len(_aContent_)
 		if _nColsHt_ = 0
 			return '<table class="data"><thead><tr></tr></thead><tbody></tbody></table>'

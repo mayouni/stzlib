@@ -155,7 +155,7 @@ $vStzSystemCommands = [
 
 # Get system command data
 func SysData(tCommandName)
-	if not HasKey($vStzSystemCommands, tCommandName)
+	if not StzIsTrue(HasKey($vStzSystemCommands, tCommandName))
 		StzRaise("Unknown system command: " + tCommandName)
 	end
 	
@@ -170,7 +170,7 @@ end
 
 # Create StzSystemCall with return type automatically set
 func Sys(tCommand)
-	if not HasKey($vStzSystemCommands, tCommand)
+	if not StzIsTrue(HasKey($vStzSystemCommands, tCommand))
 		StzRaise("Unknown system command: " + tCommand)
 	end
 	
@@ -178,11 +178,11 @@ func Sys(tCommand)
 	
 	# Get platform-specific command
 	xPlatformCmd = ""
-	if IsWindows() and HasKey(xCmd, :windows)
+	if IsWindows() and StzIsTrue(HasKey(xCmd, :windows))
 		xPlatformCmd = xCmd[:windows]
-	elseif isMacOS() and HasKey(xCmd, :mac)
+	elseif isMacOS() and StzIsTrue(HasKey(xCmd, :mac))
 		xPlatformCmd = xCmd[:mac]
-	elseif HasKey(xCmd, :unix)
+	elseif StzIsTrue(HasKey(xCmd, :unix))
 		xPlatformCmd = xCmd[:unix]
 	end
 	
@@ -202,7 +202,7 @@ func Sys(tCommand)
 	end
 	
 	# Add return type suffix
-	if HasKey(xCmd, :returntype)
+	if StzIsTrue(HasKey(xCmd, :returntype))
 		tResult += " @RETURN:" + xCmd[:returntype]
 	end
 	

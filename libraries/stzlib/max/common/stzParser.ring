@@ -10,7 +10,7 @@ class stzParser from stzList
 	@nEnd
 	@nSteps
 	
-	@aContent = []
+	@vContent = []
 	@nCurrentPosition = 1
 
 	@aList
@@ -27,7 +27,7 @@ class stzParser from stzList
 		return @aList
 
 	def Content()
-		return @aContent
+		return @vContent
 
 		def Value()
 			return Content()
@@ -79,7 +79,7 @@ class stzParser from stzList
 			aResult + i
 		next i
 
-		@aContent = aResult
+		@vContent = aResult
 		
 	  #--------------#
 	 #     INFO     #

@@ -161,7 +161,7 @@ class stzStringCounter from stzObject
 	#======================================================#
 
 	def NumberOfSubStringsCS(pxCaseSensitive)
-		if @oString.IsEmpty()
+		if StzIsTrue(@oString.IsEmpty())
 			return 0
 		end
 

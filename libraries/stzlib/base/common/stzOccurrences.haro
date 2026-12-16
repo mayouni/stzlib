@@ -32,11 +32,11 @@ class stzOccurrences from stzObject
 	#               String answer the two texts afterwards
 	#   see         Occurrences
 	def init(pxOccurr, pxSubStr, pxStr)
-		if IsList(pxSubStr) and Q(pxSubStr).IsOfOrOfSubStringNamedParam()
+		if IsList(pxSubStr) and StzIsTrue(Q(pxSubStr).IsOfOrOfSubStringNamedParam())
 			pxSubStr = pxSubStr[2]
 		end
 
-		if IsList(pxStr) and Q(pxStr).IsInOrInStringNamedParam()
+		if IsList(pxStr) and StzIsTrue(Q(pxStr).IsInOrInStringNamedParam())
 			pxStr = pxStr[2]
 		end
 

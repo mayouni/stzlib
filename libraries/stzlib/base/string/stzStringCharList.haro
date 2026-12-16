@@ -767,7 +767,7 @@ class stzStringCharList from stzObject
 		# .UnicodesQRT(:stzListOfNumbers).Sum() and there was nothing there.
 		def UnicodesQRT(pxReturnType)
 
-			if IsList(pxReturnType) and Q(pxReturnType).IsReturnedAsNamedParam()
+			if IsList(pxReturnType) and StzIsTrue(Q(pxReturnType).IsReturnedAsNamedParam())
 				pxReturnType = pxReturnType[2]
 			end
 
@@ -847,7 +847,7 @@ class stzStringCharList from stzObject
 	#   see          Content, init
 	def Update(pxNewChars)
 		if StzIsTrue(CheckingParams())
-			if IsList(pxNewChars) and Q(pxNewChars).IsWithOrByOrUsingNamedParam()
+			if IsList(pxNewChars) and StzIsTrue(Q(pxNewChars).IsWithOrByOrUsingNamedParam())
 				pxNewChars = pxNewChars[2]
 			end
 
