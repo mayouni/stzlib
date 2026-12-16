@@ -13,9 +13,10 @@
 # around the averages of random draws are six standard errors wide, set by
 # arithmetic on the distribution's own mean and variance.
 #
-# Rows 1 and 2 have no face here yet: stzMatrix and stzMathFunction are still
-# written in the old syntax, and no new code goes there. This guard calls
-# their engine functions directly, which is what their faces will call.
+# Row 2's face is stzMathFunction (moved to .haro on 2026-12-16), scene 7.
+# Row 1 has no face here yet: stzMatrix is still written in the old syntax and
+# inherits from stzListOfLists, which moves with base/list; this guard calls
+# its engine functions directly, which is what its face will call.
 #
 #   cd libraries/stzlib/base/test/math
 #   haro m7_engine_narrated.haro          (STZ_ENGINE_DIR names the engine root)
@@ -180,6 +181,28 @@ vR = StzEngineGradAt(xG, [1, 2])
 chk("the forward gradient is [value, 2 + cos 1, 1]", Len(vF) = 3 and _Near(vF[2], 2.5403023058681398) and _Near(vF[3], 1.0))
 chk("the forward gradient equals the reverse one, entry by entry", Len(vR) = 3 and _Near(vF[1], vR[1]) and _Near(vF[2], vR[2]) and _Near(vF[3], vR[3]))
 StzEngineGradFree(xG)
+
+? "-- 7. ROW 2'S FACE: stzMathFunction ASKS THE FORWARD PASS"
+# the same function through its face, which moved to .haro for this; the
+# expected values are the closed forms of scene 6
+oF = new stzMathFunction("x*y + sin(x)", [ "x", "y" ])
+chk("DirectionalDerivativeAt([1, 2], [1, 0]) is 2 + cos 1", _Near(oF.DirectionalDerivativeAt([1, 2], [1, 0]), 2.5403023058681398))
+chk("...and TangentAt, its other name, along (3, -1) is 6.620906917604419", _Near(oF.TangentAt([1, 2], [3, -1]), 6.620906917604419))
+vVD = oF.ValueAndDirectionalDerivativeAt([1, 2], [0, 1])
+chk("ValueAndDirectionalDerivativeAt gives the value 2 + sin 1 and, along y, the derivative x = 1", _Near(vVD[1][2], 2.8414709848078967) and _Near(vVD[2][2], 1.0))
+vFG = oF.ForwardGradientAt([1, 2])
+vRG = oF.GradientAt([1, 2])
+chk("ForwardGradientAt and GradientAt, two algorithms, give the same [2 + cos 1, 1]", Len(vFG) = 2 and Len(vRG) = 2 and _Near(vFG[1], vRG[1]) and _Near(vFG[2], vRG[2]) and _Near(vFG[1], 2.5403023058681398))
+tRefused = ""
+try
+	oF.DirectionalDerivativeAt([1, 2], [1, 0, 0])
+catch oErr
+	tRefused = oErr.Message()
+end
+chk("a direction with three components for two variables is refused by name", StkFindFirst("the direction has 3", tRefused) > 0)
+chk("the reverse face is unchanged: ValueAt and DerivativeAt", _Near(oF.ValueAt([1, 2]), 2.8414709848078967) and _Near(oF.DerivativeAt("y", [1, 2]), 1.0))
+oF.Free()
+
 StzEngineMatrixFree(xA)
 StzEngineMatrixFree(xL)
 StzEngineMatrixFree(xU)

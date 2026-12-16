@@ -1361,6 +1361,39 @@ to refuse it. **Still open, said plainly**: the faces of rows 1 and 2 belong
 in `stzMatrix` and `stzMathFunction`, which are still in the old syntax, and
 no new code goes there; their engine calls are proved from Haro above.
 
+**Row 2's face, 2026-12-16**: `stzMathFunction` moved to `.haro`
+(`base/number/stzMathFunction.haro`, the old file removed, `stzBase.ring`
+loading the new one), because it is this plane's, it is small (214 lines),
+and its parent `stzObject` is already `.haro`. It gains
+`DirectionalDerivativeAt` (also called `TangentAt`),
+`ValueAndDirectionalDerivativeAt` and `ForwardGradientAt`, each one forward
+pass of the same tape, and a direction of the wrong length is refused by name.
+Scene 7 of the M7 guard asks them and checks the reverse face unchanged.
+**Row 1's face waits on one event**: `stzMatrix` (5,212 lines) inherits from
+`stzListOfLists`, which moves with `base/list`, the port desk's module now in
+progress. When `stzListOfLists.haro` lands on main, this desk moves
+`stzMatrix` itself and adds the LU and QR accessors; the desk checks for that
+event at every session start. `stzNumber` and `stzComplex` stay with the port
+desk's numbers pass.
+
+**The move's gate, on haro.exe with `C:\haro-engine`**: the five guards that
+reach `stzMathFunction` read the same before and after the move -- autodiff
+48 of 48, optimizer 37 of 37, math 282 of 282, claim 46 of 48 (both failures
+are the Lean door: Lean ran past its 600 s and an external `git` exited 128),
+motion's two timing budgets red on both sides -- and the M7 guard reads **37
+of 37**. The eigenvector guard was not run: it names `stzMathFunction` only in
+a comment. The claim guard had stopped at its first section on Haro, reading
+its counters bare inside its functions; they are spelt `$nOk`, `$nBad`,
+`$nSecClock` now, as the motion guard already spells them, and it runs to its
+end. **Found on the way (MATH-MOTION-LOADFLAKE-01)**: motion's four
+byte-for-byte frame checks failed in the baseline and passed after the move,
+on the Pythagoras picture, which never reaches `stzMathFunction`. The baseline
+ran when the machine was 3.5 times slower (the export took 36 s against 10 s),
+and the exported frames differ by 18 bytes between the two runs. The frames
+depend on machine load. The cause is not yet found; the solves behind both
+pictures (the drag in section 5, the settle of the sine figure in section 6)
+are the first suspects.
+
 **Costs named, not hidden**: rows 1, 2, 3 and 5 touch the engine, so each
 owes one `zig build -j2` in the foreground with nothing else running (a full
 rebuild took 39 minutes on 2026-11-28; one module is a fraction of that);
