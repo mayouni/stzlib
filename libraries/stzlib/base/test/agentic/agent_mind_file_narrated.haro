@@ -1,0 +1,90 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# AN AGENT FILE THAT NAMES ITS MIND -- a rule file beside the agent file, judged with it (SOFTANZUTER-REVIVAL-01 (a),
+# rung S2c)
+#
+# An agent file (.zpia) may say `mind: kitchen.mind.txt`. The rule file is read when the agent file is judged, with the
+# agent's declared memory as its seeds, and its examples run then: the examples are the mind's tests. A problem in the
+# rule file, an example that fails, or a rule with no example of its own refuses the agent before its first tick. The
+# rule file names no code -- the agent file allows it none -- so its rules only add facts, and every act stays a
+# governed skill.
+#
+#   1  the kitchen: its mind concludes an order is needed, and the skill acts on the conclusion in the same cycle;
+#      once the order is placed, the conclusion goes with its ground
+#   2  a rule file whose example fails, whose rule has no example, and which seeds facts of its own: refused, each said
+#   3  a rule file outside the agent's folder, or one that names code: refused
+#   4  a mind for an agent read from a text, or for an llm agent: refused
+#
+# Run from base/test/agentic on haro.exe with STZ_ENGINE_DIR set. The agent files are in agents/mind/.
+
+# the messages of a declaration's findings about its mind, one text
+func MindFindings(oDecl)
+	tOut = ""
+	vF = oDecl.Findings()
+	nF = Len(vF)
+	for nAt = 1 to nF
+		if vF[nAt][:rule] = "pia-mind"
+			tOut = tOut + vF[nAt][:message] + " | "
+		end
+	end
+	return tOut
+end
+func Holds(tIn, tPart)
+	return Len(StzFind(tPart, tIn)) > 0
+end
+func KitchenText(tKind, tMind)
+	tN = Char(10)
+	return "pia: 2" + tN + "name: talker" + tN + "kind: " + tKind + tN + "coverage: talks" + tN +
+	       "reversibility: reversible" + tN + "schedule:" + tN + "  timer: 20" + tN + "mind: " + tMind + tN
+end
+
+Scenario("1. the kitchen agent thinks with the rule file its agent file names")
+	Given("agents/mind/kitchen.zpia: memory 'stock level low', mind kitchen.mind.txt, a skill restock when 'order needed yes'")
+	oDecl = StzAgentDeclarationFromFileQ("agents/mind/kitchen.zpia")
+	Then("the agent file and its mind are judged sound", oDecl.IsValid(), 1)
+	Then("...it names its mind's file", oDecl.MindFile(), "kitchen.mind.txt")
+	oAg = oDecl.ToAgent()
+	Then("the agent it becomes has the mind", oAg.HasMind(), 1)
+	When("the agent runs one cycle")
+	oAg.Cycle()
+	Then("the mind concluded the order is needed", oAg.MemoryQ().Fact("order", "needed", "yes"), 1)
+	Then("...and the skill acted on it in the same cycle", oAg.MemoryQ().Fact("stock", "level", "ordered"), 1)
+	When("the agent runs a second cycle")
+	oAg.Cycle()
+	Then("the order placed, the conclusion went with its ground", oAg.MemoryQ().Fact("order", "needed", "yes"), 0)
+	Then("...and the memory's own fact stands", oAg.MemoryQ().Fact("stock", "level", "low"), 1)
+EndScenario()
+
+Scenario("2. a mind whose tests do not pass")
+	oBad = StzAgentDeclarationFromFileQ("agents/mind/broken.zpia")
+	tWhy = MindFindings(oBad)
+	Then("the agent is refused", oBad.IsValid(), 0)
+	Then("...for the seeds the rule file holds of its own", Holds(tWhy, "broken.mind.txt has seeds of its own"), true)
+	Then("...for the example that fails, with what it did not think", Holds(tWhy, "example 1 (need) fails: it does not think order needed yes"), true)
+	Then("...for the rule with no example", Holds(tWhy, "the rule spare has no example of its own"), true)
+	tRaised = ""
+	try
+		oBad.ToAgent()
+	catch oErr
+		tRaised = oErr.Message()
+	end
+	Then("...and it does not become an agent", Holds(tRaised, "REFUSED"), true)
+EndScenario()
+
+Scenario("3. a mind outside the agent's folder, or one that names code")
+	oOut = StzAgentDeclarationFromFileQ("agents/mind/escape.zpia")
+	Then("a mind named with '..' is refused", Holds(MindFindings(oOut), "no absolute path, no drive and no '..'"), true)
+	oCode = StzAgentDeclarationFromFileQ("agents/mind/code.zpia")
+	Then("a rule file that names a function is refused: the agent file allows it none",
+	     Holds(MindFindings(oCode), "names the function StzSystemCall, which the program did not allow"), true)
+EndScenario()
+
+Scenario("4. a mind with no folder, or for an llm agent")
+	oText = StzAgentDeclarationQ(KitchenText("pi", "kitchen.mind.txt"))
+	Then("a declaration read from a text cannot name a rule file", Holds(MindFindings(oText), "has no folder"), true)
+	oLlm = StzAgentDeclarationQ(KitchenText("llm", "kitchen.mind.txt"))
+	Then("an llm agent is given no mind", Holds(MindFindings(oLlm), "a mind is given to a pi agent"), true)
+EndScenario()
+
+Summary()

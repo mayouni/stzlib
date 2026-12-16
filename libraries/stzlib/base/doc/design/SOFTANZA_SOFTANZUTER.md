@@ -531,3 +531,62 @@ the cascade is about a millisecond (section 14).
 chain 4 ("Is it open on Friday?" after a turn that named the market and the bakery), two things left open at once,
 the bound, and a line that leaves nothing open. Six faults planted in copies of the machine: all six caught (no
 worlds; no reading carried; worlds leaking into each other; a choice ignored; the rank ignored; no bound).
+
+## 17. S2c built (2026-12-15): rules with their examples
+
+Section 13 asked for a rule file whose examples are its tests, checked before it runs; section 8 took two practices
+from RuleChef (each rule carries its evidence; a rule is removed only if the score of the set does not drop); and the
+Aicha desk asked on 2026-12-13 for a rule that can say "this word stands after that word", which a faculty written as
+code did for it until now. All three are in `base/regex/stzSoftanzuter.haro`, still Haro alone, so they run in
+Aicha's page as the rest of the machine does.
+
+**One reading after another.** A condition `[ "?b", "stands", "after", "?a" ]` holds when the fact that found `?b`
+was read after the fact that found `?a`; `before` is the other way, and `within 6` after it bounds the characters
+between them. The places are those the readers already record (`:first`, `:last`), so nothing new is read. A seed or
+a derived fact has no place in the line, and an order on its variable never holds. An order on a variable no pattern
+finds is refused when the rule is added. In a rule file: `?x stands after ?r within 6`.
+
+**The rule file.** `ReadRules(text)` reads a file that begins with `softanzuter: 1` and has four sections: `seeds`
+(facts), `perceive` (readers, each a function the program allowed with `AllowCode`), `rules` (each with `when`, then
+`then` or `compute`, and `examples`), and `examples` (examples of the set as a whole). A fact or a condition is words
+parted by blanks: a word in double quotes keeps its blanks and stays a text, a word of figures is a number, a word that
+starts with `?` is a variable, `no subject predicate object` looks for an absence. An example is `- input:` with
+`expect:` (patterns that must hold after the line is thought) and `never:` (patterns that must not). The file is
+added whole or not at all: each problem is returned with its line, and one problem adds nothing. A file cannot run
+code the program did not offer: a function it names, as a reader or as a computed conclusion, must have been allowed.
+
+**The examples as tests, and each rule's evidence.** `CheckExamples()` thinks every example through, from the seeds,
+with a person's choices set aside, and reports how many pass, the expected patterns missing, the facts a forbidden
+pattern found, and the rules no example was written for. Each rule gets its evidence: in how many examples it wrote a
+fact, in how many an expected fact rests on what it wrote, and in how many a forbidden fact does. "Rests on" is the
+chain Why already gives, so a rule two steps behind an answer is credited with it.
+
+**Pruning that keeps the score.** `PruneRules()` tries each rule, the one the fewest examples rest on first, sets it
+aside, and runs every example again. The rule stays when, without it, fewer examples pass, more expected patterns go
+missing, or more forbidden facts are thought; otherwise it stays aside (still held: `EnableRule` brings it back). The
+three conditions are separate on purpose: in an example that fails anyway, losing an expected fact or letting a
+forbidden one through does not change how many pass.
+
+**Guard.** `base/test/regex/softanzuter_s2c_alone_narrated.haro`, on Haro alone: 51 assertions on a clinic's file of
+eleven rules (an order, an order within six characters, a before, two absences, a chain of two rules, a dead rule, a
+copy, a harmful one) and nine examples, two of which fail on a count no rule gives. Fourteen faults planted in copies
+of the machine: all fourteen caught (an order reversed, `within` ignored, orders skipped, before read as after, a
+file added in part, pruning that needs a gain, pruning that ignores missing facts, pruning that ignores wrong facts,
+credit to every rule that wrote, credit to the last step only, a rule set aside that still runs, quotes ignored, no
+version line checked, code allowed without `AllowCode`). The guards of S2 (40) and S2d (27) are unchanged and pass.
+
+**S2c-2: an agent file names its mind.** An agent file (`.zpia`) may say `mind: kitchen.mind.txt`, a rule file beside
+it or in a folder below it (no absolute path, no drive, no `..`). The rule file is read when the agent file is judged
+(`stzAgentDeclaration`), seeded with the agent's declared memory, and its examples run then: a problem in the file,
+an example that fails, a rule with no example of its own, or seeds of the file's own (an agent's facts are its
+memory, which seeds the mind at every cycle) is a finding, and the agent is refused before its first tick. The agent
+file allows the rule file no code, so its rules only add facts and every act stays a governed skill. `ToAgent` gives
+the agent the mind; `MindFile` names it. A declaration read from a text has no folder and cannot name one; an llm
+agent is given no mind. Guard `base/test/agentic/agent_mind_file_narrated.haro`: 16 assertions (the kitchen concludes
+an order is needed and acts on it in the same cycle, then the conclusion goes with its ground; a mind whose tests do
+not pass; a mind outside the folder; a mind that names code; a text; an llm agent). Ten guards that read agent files
+(agentfile 89, roster 31, safeworld 76, agent_mind 44, and six of the security desk's) are unchanged and pass.
+
+**What S2c leaves to the next rungs.** A model that proposes rules and the examples that judge them is S4;
+HarnessMinusMinus's "a decided action reused on its conditions" (Radar, 2026-12-15) enters there, as a model's
+decision that becomes a rule only once its examples pass.

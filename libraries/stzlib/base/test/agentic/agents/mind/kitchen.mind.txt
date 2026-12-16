@@ -1,0 +1,13 @@
+# the kitchen agent's mind: rules over its memory, with the examples that test them
+softanzuter: 1
+rules:
+  - name: need
+    when:
+      - stock level low
+      - no stock level ordered
+    then:
+      - order needed yes
+    examples:
+      - input:
+        expect:
+          - order needed yes

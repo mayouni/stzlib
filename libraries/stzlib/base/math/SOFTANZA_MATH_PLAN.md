@@ -1334,12 +1334,136 @@ constant-time claim is by construction, not timed; `geo_process.zig`'s
 O(1) draw is a separate decision; the `stzRandom` face (in `base/number`) and
 its Haro guard follow the port.
 
+**Rows 1 to 3 called from Haro, and row 3's face, 2026-12-15**: the port moved
+`stzRandom` to `.haro` on 2026-11-29 (stzlib e9c4f2de7), and the shared engine
+Haro loads (`C:\haro-engine`, built 2026-12-02) carries all eleven bridge calls
+of the three rows. So `stzRandom.haro` gains `RandomPoisson`, `RandomBinomial`,
+`RandomPoissonList` and `RandomBinomialList` (with their `Stz`/`A` spellings):
+a mean outside 0 to 10^15, a chance outside 0 to 1, or a trial count that is
+not a whole number from 0 to 2^53 is refused by name, and a list is one engine
+call. The new guard `base/test/math/m7_engine_narrated.haro` reads **31 of 31
+on haro.exe** (built 2026-12-03 from haro main), in one process of about 80
+seconds: the face's ranges, edges and five refusals; one seed governing the
+draws and a list equal to the same number of single calls; means and variances
+of 200,000 draws inside six standard errors, and the large-mean algorithms'
+means; LU of a 3-by-3 matrix with no pivot tie against Python's `fractions`,
+QR by Q R = A and by the orthonormality of Q, a singular matrix answering the
+empty handle; and the forward derivatives of `x*y + sin(x)` against Python's
+`math` and against the reverse pass. **The guard can fail**: two faults in the
+face (the whole-number check dropped; the list drawn at a mean one higher)
+turned four lines red in their own scenes, and two in the guard's calls (the
+wrong factor; the wrong direction) turned two red; the face was restored byte
+for byte. **Found on the way**: `StzEngineMatrixNewFromList` takes a list of
+ROWS, and a flat list gives a matrix of zeros with no refusal -- my first probe
+read all-zero factors for that reason and no other. `stzMatrix` always passes
+rows, so no caller of the library meets it; the bridge's Rust twin is the place
+to refuse it. **Still open, said plainly**: the faces of rows 1 and 2 belong
+in `stzMatrix` and `stzMathFunction`, which are still in the old syntax, and
+no new code goes there; their engine calls are proved from Haro above.
+
+**Row 2's face, 2026-12-16**: `stzMathFunction` moved to `.haro`
+(`base/number/stzMathFunction.haro`, the old file removed, `stzBase.ring`
+loading the new one), because it is this plane's, it is small (214 lines),
+and its parent `stzObject` is already `.haro`. It gains
+`DirectionalDerivativeAt` (also called `TangentAt`),
+`ValueAndDirectionalDerivativeAt` and `ForwardGradientAt`, each one forward
+pass of the same tape, and a direction of the wrong length is refused by name.
+Scene 7 of the M7 guard asks them and checks the reverse face unchanged.
+**Row 1's face waits on one event**: `stzMatrix` (5,212 lines) inherits from
+`stzListOfLists`, which moves with `base/list`, the port desk's module now in
+progress. When `stzListOfLists.haro` lands on main, this desk moves
+`stzMatrix` itself and adds the LU and QR accessors; the desk checks for that
+event at every session start. `stzNumber` and `stzComplex` stay with the port
+desk's numbers pass.
+
+**The move's gate, on haro.exe with `C:\haro-engine`**: the five guards that
+reach `stzMathFunction` read the same before and after the move -- autodiff
+48 of 48, optimizer 37 of 37, math 282 of 282, claim 46 of 48 (both failures
+are the Lean door: Lean ran past its 600 s and an external `git` exited 128),
+motion's two timing budgets red on both sides -- and the M7 guard reads **37
+of 37**. The eigenvector guard was not run: it names `stzMathFunction` only in
+a comment. The claim guard had stopped at its first section on Haro, reading
+its counters bare inside its functions; they are spelt `$nOk`, `$nBad`,
+`$nSecClock` now, as the motion guard already spells them, and it runs to its
+end. **Found on the way (MATH-MOTION-LOADFLAKE-01)**: motion's four
+byte-for-byte frame checks failed in the baseline and passed after the move,
+on the Pythagoras picture, which never reaches `stzMathFunction`. The baseline
+ran when the machine was 3.5 times slower (the export took 36 s against 10 s),
+and the exported frames differ by 18 bytes between the two runs. The frames
+depend on machine load. The cause is not yet found; the solves behind both
+pictures (the drag in section 5, the settle of the sine figure in section 6)
+are the first suspects.
+
 **Costs named, not hidden**: rows 1, 2, 3 and 5 touch the engine, so each
 owes one `zig build -j2` in the foreground with nothing else running (a full
 rebuild took 39 minutes on 2026-11-28; one module is a fraction of that);
 each row owes a narrated guard in Haro whose oracle is independent of the
 code it judges; and each is announced in the mailbox before it lands in a
 file another desk touches.
+
+### M8 -- A check of a composed formula (RADAR-TYPEDCOMPOSE-01, adapted 2026-12-15)
+
+**Where it comes from**: Marom and Buehler (MIT, FormalGen, arXiv 2611.41809)
+measured that a link drawn between two formulas because their quantities share
+a name passed a check of units and allowed values in 3.0% of cases. Radar
+routed the method to this plane; this desk decided to ADAPT it.
+
+**Deliverable**: `stzFormulaChain`, in `base/math`, written in `.haro`. A chain
+is a list of steps; each step is a formula with typed ends -- for every
+quantity its unit and its allowed interval. Four checks, each answered as
+PROVED, REFUTED with a counterexample, or UNPROVED:
+
+| check | how it is decided |
+|---|---|
+| units agree at every joint | exact: a unit is a vector of exponents over the seven SI base units and a scale; no solver |
+| a step's allowed outputs fall inside the next step's allowed inputs | Z3 through `StzSmtEval`: assert the inputs' ranges and the NEGATION of the next range; unsat is the proof, sat gives the counterexample by `get-value` |
+| no denominator reaches zero on the allowed inputs | the same query with the denominator set to zero |
+| two routes declared equal give the same value | assert that they differ; unsat is the proof |
+
+Z3's third answer, `unknown` (a nonlinear case past the solver, or the
+deadline), is reported as UNPROVED and never as passed. A chain that passes
+hands its combined law to `stzMathClaim`'s Lean door (M6). **Excluded**:
+FormalGen's front end, agents reading papers into laws -- that is a
+knowledge-base question, and Radar routed its measuring half to Aicha.
+
+**Proof**: a guard whose negatives are built to fail -- a joint where metres
+meet seconds, a range that escapes with the counterexample named, a
+denominator that reaches zero inside its range, two routes that differ -- and
+whose positives are cases solved by hand. **Cost**: about three desk-hours by
+estimate, no engine line: no Zig and no Rust twin owed.
+
+**Built 2026-12-16**: `base/math/stzFormulaChain.haro` (loaded on purpose,
+not by `stzBase`, because it brings the Z3 library with it). A chain declares
+`Quantity(name, unit, low, high)`, `Step(output, formula)`, `Link(from, to)`
+and `Route(name, formula)`; `Check()` answers every question PROVED, REFUTED
+or UNPROVED, `Verdict` and `Detail` read one answer, `Report()` reads them all,
+`CombinedLaw` writes a quantity in the chain's inputs alone, and `RouteClaim`
+hands a route to `stzMathClaim`. The formula reader translates the written
+form to SMT-LIB and computes the formula's unit on the way, so a sum of metres
+and seconds is caught inside one formula, not only at a joint. **Proved**: the
+guard `base/test/math/chain_narrated.haro` reads **32 of 32 on haro.exe** (built
+2026-12-03) with the engine at `D:\GitHub\_logic_engine` (stzlib 72e83d71b, the
+build that holds `stz_z3`), about 65 seconds: the unit algebra, a sound chain
+whose eight answers are all PROVED, six chains each wrong in one named way and
+found wrong in that way with the reason or Z3's counterexample (a denominator
+reaching zero at t = 0, a speed passing 1000 near t = 1/2, a missing km/h
+factor, metres added to seconds, a joint wider than its consumer, a route that
+forgot a half), `sin` and a spent time budget answered UNPROVED with `Check()`
+false, seven refusals by name, and a polynomial route handed to `stzMathClaim`
+and holding there. **The guard can fail**: five faults in the checker, in two
+rounds -- a quotient's units multiplied, a sum's units never compared, a spent
+budget read as a proof, a joint's interval tested with `or`, a quotient handed
+to Lean -- turned 5 and 3 lines red, each where it was aimed; the checker was
+restored byte for byte. **Found on the way, and decided**: `stzMathClaim`
+states a law with no conditions, so the speed chain's route -- true wherever t
+is not zero -- was judged false by the claim's own sampling at t = 0.
+`RouteClaim` therefore hands over only a route that divides by nothing (two
+polynomials that agree on a box agree everywhere) and refuses the others by
+name, `MATH-CHAIN-HYPOTHESIS`, until a claim can carry its hypotheses; the
+chain's own `Check()` proves such a route on its allowed inputs. **Not
+proved, said plainly**: the shared engine Haro loads (`C:\haro-engine`, built
+2026-12-02) holds no `stz_z3`, so neither this chain nor `stzSmtSolver` runs
+on it until that engine is rebuilt; the Lean door itself was not run here.
 
 ### M6 -- A bridge to formal proof
 

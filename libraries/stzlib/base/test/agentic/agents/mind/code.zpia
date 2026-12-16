@@ -1,0 +1,16 @@
+# an agent whose mind is a rule file beside it (Softanzuter rung S2c)
+pia: 2
+name: code-mind
+kind: pi
+coverage: watches the stock and orders when the mind concludes an order is needed
+reversibility: compensable
+schedule:
+  timer: 20
+memory:
+  - stock level low
+mind: code.mind.txt
+skills:
+  - name: restock
+    when: fact order needed yes
+    does: learn stock level ordered
+    verify: fact stock level ordered

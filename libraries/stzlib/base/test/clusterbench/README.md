@@ -458,6 +458,36 @@ right in 9):
 either small model names a wrong fact on 11 lines of 30, because it always names something; agreeing is how the pair
 says "I am not sure". Granite 4.0 1B is the best reader of both sets, at 26 times the pair's size.
 
+**The one-pass decision call against the written letter (RADAR-DECISIONCALL-01).** *The rule, written at
+2026-12-15 22:47, before either set was run with it.* The prompt is the written letter's. Instead of generating, one
+pass reads the probability that the answer's first token is each choice's letter (the letter alone and after a
+blank, summed), as the library's `StzOptionProbabilities` reads options. The best letter's share of the letters is its
+confidence, and a confidence below a threshold names "none of these". The threshold is chosen on the first set among
+0, 0.5, 0.6, 0.7, 0.8 and 0.9: the fewest wrong facts, then the most right answers, then the lowest threshold. It is
+judged on the second set. **The one-pass call holds for a model if, on the second set, with that threshold, it gives
+no more wrong facts than the same model's written letter, and at least as many right answers.** Models: Qwen3 0.6B
+Q4_K_M and Granite 4.0 1B, the generative readers of the tables above (`RIG_KIND=options` runs both readings in one
+session, the one-pass reading first).
+
+**What it gave, 2026-12-15** (C:/haro-engine, haro.exe v0.84, one session a model and a set, nothing heavy running).
+The written letters are the tables' own, line for line, and the one-pass reading names the same letter as the written
+one on 120 lines of 120: the one-pass reading adds a confidence and changes no choice. The threshold chosen on the
+first set by the rule is 0.9 for Qwen3 (0 wrong facts there) and 0.8 for Granite (1 wrong fact, the most right
+answers of the thresholds with one). On the second set:
+
+| model | written letter: right / wrong fact / wrongly none | one-pass at its threshold | time a line, one-pass (median) |
+|---|---|---|---|
+| Qwen3 0.6B Q4_K_M | 19 / 2 / 9 | 16 / 0 / 14 (0.9) | 580 ms |
+| Granite 4.0 1B | 24 / 4 / 2 | 23 / 1 / 6 (0.8) | 1,526 ms |
+
+**The rule does not hold for either model**: both give fewer wrong facts (2 to 0, 4 to 1) and fewer right answers (19
+to 16, 24 to 23). The confidence does separate the wrong facts, which sit mostly below the threshold: Granite keeps 23
+of its 24 right answers and drops 3 of its 4 wrong facts. Whether that trade is worth it depends on how many "I do not
+know" answers one wrong fact is worth to the program that answers, which this set cannot say; a rule that weighs the
+two needs that number from the Aicha desk, and a third set of fresh lines, since the second is now seen. The one-pass
+reading is not faster: the prompt's prefill is the time, and the four tokens of the written letter add little to it.
+Rows: `results/name_the_line_qwen3-q4-options.txt`, `..._granite1b-options.txt`, and their `_fresh_` pair.
+
 **In a browser.** The engine's own encoder (`engine/src/neural_embed.zig` over its vendored ggml) is built for
 WebAssembly by `_rig/browser/build_encoder_wasm.py`: Zig's own compiler, no install, 20 ggml sources, 55 seconds,
 `encoder.wasm` 7,528,020 bytes. Four things differ from the build for a computer: one thread, no plug-in registry

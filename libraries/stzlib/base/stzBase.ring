@@ -161,7 +161,7 @@ ok
     # language. Same runtime-only dependency on stzGraph and stzRuleReport.
     load "graphics/stzMaterialGraph.ring"
     load "number/stzPolynomial.ring"
-    load "number/stzMathFunction.ring"
+    load "number/stzMathFunction.haro"
     load "number/stzObjective.ring"
     load "number/stzPCA.ring"
     load "number/stzEmbedding.ring"

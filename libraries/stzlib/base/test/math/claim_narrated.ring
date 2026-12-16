@@ -8,9 +8,9 @@
 #   ring claim_narrated.ring
 load "../../stzBase.ring"
 
-nOk = 0
-nBad = 0
-nSecClock = 0
+$nOk = 0
+$nBad = 0
+$nSecClock = 0
 
 sec("-- 1. A CLAIM IS DECLARED, AND A WRONG DECLARATION IS REFUSED BY NAME ---")
 
@@ -107,11 +107,11 @@ chk("a set needs a lesson name; a claim that is not a claim is refused", _McSetR
 
 #---------------------------------------------------------------------------
 
-if nSecClock > 0
-	? "        [section took " + ((clock() - nSecClock) / clockspersecond()) + "s]"
+if $nSecClock > 0
+	? "        [section took " + ((clock() - $nSecClock) / clockspersecond()) + "s]"
 ok
 ? "=============================================================="
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 if StzLeanDoor()[:open]
 	? " skipped: none -- the Lean door is open and was walked through"
 else
@@ -120,19 +120,19 @@ ok
 ? "=============================================================="
 
 func sec cTitle
-	if nSecClock > 0
-		? "        [section took " + ((clock() - nSecClock) / clockspersecond()) + "s]"
+	if $nSecClock > 0
+		? "        [section took " + ((clock() - $nSecClock) / clockspersecond()) + "s]"
 	ok
-	nSecClock = clock()
+	$nSecClock = clock()
 	? cTitle
 
 func chk cWhat, bCond
 	if bCond
 		? "   ok   " + cWhat
-		nOk++
+		$nOk++
 	else
 		? "  FAIL  " + cWhat
-		nBad++
+		$nBad++
 	ok
 
 func _McRefuses aSpec, cWords

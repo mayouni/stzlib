@@ -1,0 +1,385 @@
+load "../../regex/stzSoftanzuter.haro"
+
+# THE SOFTANZUTER, RUNG S2c -- rules with their examples, ON HARO ALONE (SOFTANZUTER-REVIVAL-01 (a))
+#
+# A clinic's assistant reads what a person says. A rule may ask that one reading stand after another in the line -- what
+# a person refuses is what follows "do not want", the Aicha desk's need of 2026-12-13 -- and a rule file holds the rules
+# with the examples that test them. The examples run on the whole mind: each rule gets its evidence, and the rules whose
+# loss leaves the score as it was are set aside.
+#
+#   1  order: what stands after a refusal is refused, what stands before is not; "within" bounds the distance; "before"
+#      is the other way; an order on a seed never holds; an order on a variable no pattern finds is refused
+#   2  a rule file: seeds, a reader the program allowed, rules with an order and an absence, read whole
+#   3  a file with a problem adds nothing, and each problem names its line
+#   4  the examples: which pass, what is missing, what is wrong, and each rule's evidence
+#   5  pruning: a dead rule, a rule another already covers, and a harmful one are set aside; a rule stays when its loss
+#      fails an example, loses an expected fact, or lets a forbidden fact through
+#   6  the same file twice gives the same report
+#
+# Run from base/test/regex:  haro softanzuter_s2c_alone_narrated.haro
+
+$nPass = 0
+$nFail = 0
+
+func Scene(tTitle)
+	? ""
+	? "SCENARIO: " + tTitle
+end
+
+func Check(tWhat, xGot, xExpected)
+	bSame = false
+	if IsString(xGot) and IsString(xExpected)
+		bSame = (xGot = xExpected)
+	elseif IsNumber(xGot) and IsNumber(xExpected)
+		bSame = (xGot = xExpected)
+	end
+	if bSame
+		$nPass = $nPass + 1
+		? "  THEN  " + tWhat + "  [PASS]"
+	else
+		$nFail = $nFail + 1
+		? "  THEN  " + tWhat + "  [FAIL]"
+		? "    expected: " + String(xExpected)
+		? "    got:      " + String(xGot)
+	end
+end
+
+func Yes(bValue)
+	if bValue
+		return 1
+	end
+	return 0
+end
+
+# where a word stands in a line, 0 when it does not
+func PlaceOf(tLine, tWord)
+	nLine = Len(tLine)
+	nWord = Len(tWord)
+	for nStart = 1 to nLine - nWord + 1
+		bHere = true
+		for nK = 1 to nWord
+			if tLine[nStart + nK - 1] != tWord[nK]
+				bHere = false
+				exit
+			end
+		end
+		if bHere
+			return nStart
+		end
+	end
+	return 0
+end
+
+# the reader: the words a clinic's assistant knows, each where it first stands in the line
+func ReadClinicWords(tLine)
+	tLow = Lower(tLine)
+	vOut = []
+	vWords = [ [ "do not want", "refusal", "do not want" ], [ "book", "booking", "book" ], [ "how much", "asks", "price" ],
+	           [ "ultrasound", "names", "ultrasound" ], [ "scan", "names", "scan" ], [ "blood test", "names", "blood test" ] ]
+	nWords = Len(vWords)
+	for nW = 1 to nWords
+		nAt = PlaceOf(tLow, vWords[nW][1])
+		if nAt > 0
+			vOut + [ vWords[nW][2], vWords[nW][3], nAt, nAt + Len(vWords[nW][1]) - 1, vWords[nW][1] ]
+		end
+	end
+	return vOut
+end
+
+# a function no file may name unless the program allows it
+func Secret(vPairs)
+	return [ [ "secret", "ran", "yes" ] ]
+end
+
+func Joined(vLines)
+	tOut = ""
+	nLines = Len(vLines)
+	for nAt = 1 to nLines
+		if nAt > 1
+			tOut = tOut + Char(10)
+		end
+		tOut = tOut + vLines[nAt]
+	end
+	return tOut
+end
+
+func FirstProblem(tText)
+	oM = StzSoftanzuterQ()
+	vProblems = oM.ReadRules(tText)
+	if Len(vProblems) = 0
+		return "(none)"
+	end
+	return vProblems[1]
+end
+
+func ClinicFile
+	return Joined([
+		"# the clinic's rules, for the guard",
+		"softanzuter: 1",
+		"seeds:",
+		"  - ultrasound costs 15000",
+		"  - scan costs 9000",
+		"  - " + Char(34) + "blood test" + Char(34) + " costs 2500",
+		"  - scan code " + Char(34) + "9000" + Char(34),
+		"perceive:",
+		"  - words: ReadClinicWords",
+		"rules:",
+		"  - name: price",
+		"    when:",
+		"      - line names ?x",
+		"      - line asks price",
+		"      - ?x costs ?p",
+		"    then:",
+		"      - answer price ?p",
+		"    examples:",
+		"      - input: How much is the scan?",
+		"        expect:",
+		"          - answer price 9000",
+		"      - input: How much is a blood test?",
+		"        expect:",
+		"          - answer price 2500",
+		"  - name: refused",
+		"    when:",
+		"      - line refusal ?r",
+		"      - line names ?x",
+		"      - ?x stands after ?r",
+		"    then:",
+		"      - refused thing ?x",
+		"    examples:",
+		"      - input: The ultrasound is fine but I do not want the scan",
+		"        expect:",
+		"          - refused thing scan",
+		"        never:",
+		"          - refused thing ultrasound",
+		"          - answer price ?p",
+		"  - name: near",
+		"    when:",
+		"      - line refusal ?r",
+		"      - line names ?x",
+		"      - ?x stands after ?r within 6",
+		"    then:",
+		"      - refused near ?x",
+		"    examples:",
+		"      - input: I do not want the scan",
+		"        expect:",
+		"          - refused near scan",
+		"      - input: I do not want, as I said to the nurse, the scan",
+		"        never:",
+		"          - refused near ?x",
+		"  - name: booked",
+		"    when:",
+		"      - line booking ?b",
+		"      - line names ?x",
+		"      - ?b stands before ?x",
+		"    then:",
+		"      - booked thing ?x",
+		"  - name: offer",
+		"    when:",
+		"      - line names ?x",
+		"      - line booking ?b",
+		"      - no booked thing ?x",
+		"    then:",
+		"      - offer booking ?x",
+		"  - name: unknown",
+		"    when:",
+		"      - line asks price",
+		"      - no answer price ?p",
+		"    then:",
+		"      - answer says unknown",
+		"    examples:",
+		"      - input: How much is the x-ray?",
+		"        expect:",
+		"          - answer says unknown",
+		"  - name: blood",
+		"    when:",
+		"      - line names " + Char(34) + "blood test" + Char(34),
+		"    then:",
+		"      - answer topic blood",
+		"  - name: say",
+		"    when:",
+		"      - answer topic ?t",
+		"    then:",
+		"      - answer said ?t",
+		"  - name: dead",
+		"    when:",
+		"      - line names x-ray",
+		"    then:",
+		"      - answer kind xray",
+		"  - name: copy",
+		"    when:",
+		"      - line names ?x",
+		"      - line asks price",
+		"      - ?x costs ?p",
+		"    then:",
+		"      - answer price ?p",
+		"  - name: harm",
+		"    when:",
+		"      - line names ?x",
+		"      - ?x costs ?p",
+		"    then:",
+		"      - answer price ?p",
+		"examples:",
+		"  - input: Hello",
+		"    never:",
+		"      - answer ?what ?value",
+		"  - input: Book the scan",
+		"    expect:",
+		"      - answer count 2",
+		"    never:",
+		"      - offer booking scan",
+		"  - input: How much is the blood test for two?",
+		"    expect:",
+		"      - answer price 2500",
+		"      - answer said blood",
+		"      - answer count 2"
+	])
+end
+
+func ClinicMind
+	oM = StzSoftanzuterQ()
+	oM.AllowCode("ReadClinicWords")
+	vProblems = oM.ReadRulesXT(ClinicFile(), "clinic.rules")
+	if Len(vProblems) > 0
+		? "  (the clinic file was refused: " + vProblems[1] + ")"
+	end
+	return oM
+end
+
+func EvidenceOf(oM, tRule)
+	vE = oM.Evidence()
+	nE = Len(vE)
+	for nAt = 1 to nE
+		if vE[nAt][:rule] = tRule
+			return String(vE[nAt][:fired]) + " fired, " + String(vE[nAt][:right]) + " right, " + String(vE[nAt][:wrong]) +
+			       " wrong, " + String(vE[nAt][:passed]) + " of " + String(vE[nAt][:examples]) + " own"
+		end
+	end
+	return "(no such rule)"
+end
+
+Scene("1. one reading stands after another")
+	oM = StzSoftanzuterQ()
+	oM.AddReaderF("words", "ReadClinicWords")
+	oM.AddRule("refused", [ [ "line", "refusal", "?r" ], [ "line", "names", "?x" ], [ "?x", :stands, :after, "?r" ] ],
+	           [ [ "refused", "thing", "?x" ] ])
+	oM.AddRule("near", [ [ "line", "refusal", "?r" ], [ "line", "names", "?x" ], [ "?x", "stands", "after", "?r", "within", 6 ] ],
+	           [ [ "refused", "near", "?x" ] ])
+	oM.AddRule("booked", [ [ "line", "booking", "?b" ], [ "line", "names", "?x" ], [ "?b", "stands", "before", "?x" ] ],
+	           [ [ "booked", "thing", "?x" ] ])
+	oM.Think("I do not want the ultrasound")
+	Check("what follows the refusal is refused", oM.Shown(oM.Values("refused", "thing")), "[ ultrasound ]")
+	oM.Think("The ultrasound is fine but I do not want the scan")
+	Check("of two things named, only the one after the refusal is refused", oM.Shown(oM.Values("refused", "thing")), "[ scan ]")
+	Check("...it rests on the two readings it compared", Len(oM.Thought(oM.IdOfFact("refused", "thing", "scan"))[:from]), 2)
+	Check("five characters between them are within six", oM.Shown(oM.Values("refused", "near")), "[ scan ]")
+	oM.Think("I do not want, as I said to the nurse, the scan")
+	Check("far after the refusal: refused, but not within six", oM.Shown(oM.Values("refused", "thing")) + " " + oM.Shown(oM.Values("refused", "near")), "[ scan ] [ ]")
+	oM.Think("Book the scan")
+	Check("before: a booking ahead of the thing books it", oM.Shown(oM.Values("booked", "thing")), "[ scan ]")
+	oM.Think("The scan, book it")
+	Check("...and the thing ahead of the booking is not booked", Len(oM.Values("booked", "thing")), 0)
+
+	oM2 = StzSoftanzuterQ()
+	oM2.AddReaderF("words", "ReadClinicWords")
+	oM2.Seed("scan", "costs", 9000)
+	oM2.AddRule("seeded", [ [ "line", "names", "?x" ], [ "?x", "costs", "?p" ], [ "?p", "stands", "after", "?x" ] ], [ [ "seen", "it", "?x" ] ])
+	oM2.Think("the scan")
+	Check("an order on a seed never holds: a seed has no place in the line", Len(oM2.Values("seen", "it")), 0)
+	tRaised = ""
+	try
+		oM2.AddRule("bad", [ [ "line", "names", "?x" ], [ "?y", "stands", "after", "?x" ] ], [ [ "a", "b", "?x" ] ])
+	catch oErr
+		tRaised = oErr.Message()
+	end
+	Check("an order on a variable no pattern finds is refused when the rule is added", Yes(PlaceOf(tRaised, "?y or ?x is found by none") > 0), 1)
+
+Scene("2. a rule file, read whole")
+	oF = StzSoftanzuterQ()
+	oF.AllowCode("ReadClinicWords")
+	vProblems = oF.ReadRulesXT(ClinicFile(), "clinic.rules")
+	Check("the clinic's file reads with no problem", Len(vProblems), 0)
+	Check("its rules, in the file's order", oF.Shown(oF.RuleNames()), "[ price, refused, near, booked, offer, unknown, blood, say, dead, copy, harm ]")
+	Check("a seed names its file and line", oF.Thought(oF.IdOfFact("scan", "costs", 9000))[:source], "clinic.rules:5")
+	Check("a quoted word keeps its blank: blood test costs 2500", Yes(oF.Has("blood test", "costs", 2500)), 1)
+	Check("a word of figures is a number", oF.Values("blood test", "costs")[1] + 1, 2501)
+	Check("a quoted word of figures stays a text", Yes(IsString(oF.Values("scan", "code")[1])), 1)
+	oF.Think("How much is the blood test?")
+	Check("the reader the file named reads, and the rule answers", oF.Shown(oF.Values("answer", "price")), "[ 2500 ]")
+	oF.Think("How much is the x-ray?")
+	Check("the absence written as 'no answer price ?p' answers what is not known", oF.Shown(oF.Values("answer", "says")), "[ unknown ]")
+	Check("the examples are held, one by one", Len(oF.Examples()), 9)
+	Check("...each with the rule it was written for", oF.Examples()[3][:rule] + " / " + oF.Examples()[7][:rule], "refused / ")
+
+Scene("3. a file with a problem adds nothing")
+	Check("a file that does not begin with its version",
+	      FirstProblem(Joined([ "rules:", "  - name: a" ])), "line 1: the file begins with the line softanzuter: 1")
+	Check("a tab", FirstProblem(Joined([ "softanzuter: 1", "rules:", Char(9) + "- name: a" ])), "line 3: a tab; indent with spaces")
+	Check("an unknown key", FirstProblem(Joined([ "softanzuter: 1", "rulez:" ])),
+	      "line 2: the key rulez is not one of softanzuter, seeds, perceive, rules, examples")
+	Check("a variable written and never found",
+	      FirstProblem(Joined([ "softanzuter: 1", "rules:", "  - name: a", "    when:", "      - line names ?x", "    then:", "      - a b ?y" ])),
+	      "line 3: Rule a: the variable ?y is written and never found by a pattern.")
+	Check("a function the program did not allow",
+	      FirstProblem(Joined([ "softanzuter: 1", "rules:", "  - name: a", "    when:", "      - line names ?x", "    compute: Secret" ])),
+	      "line 3: the rule a names the function Secret, which the program did not allow (AllowCode)")
+	Check("a reader the program did not allow",
+	      FirstProblem(Joined([ "softanzuter: 1", "perceive:", "  - words: Secret" ])),
+	      "line 3: the reader words names the function Secret, which the program did not allow (AllowCode)")
+	Check("a quote not closed",
+	      FirstProblem(Joined([ "softanzuter: 1", "seeds:", "  - " + Char(34) + "blood test costs 2500" ])),
+	      "line 3: a double quote is opened and not closed")
+	Check("a condition of five words",
+	      FirstProblem(Joined([ "softanzuter: 1", "rules:", "  - name: a", "    when:", "      - line names ?x and more" ])),
+	      "line 5: a condition is 'subject predicate object', 'no subject predicate object' or '?b stands after ?a'")
+	Check("an example that says nothing",
+	      FirstProblem(Joined([ "softanzuter: 1", "examples:", "  - input: Hello" ])),
+	      "line 3: an example says what it expects, what it must not think, or both")
+	oP = StzSoftanzuterQ()
+	oP.AllowCode("ReadClinicWords")
+	vBad = oP.ReadRules(ClinicFile() + Char(10) + Joined([ "rules:", "  - name: price", "    when:", "      - line asks price", "    then:", "      - a b c" ]))
+	Check("a second rule named price: the whole file is refused", vBad[1], "line " + String(Len(Str2List(ClinicFile())) + 2) + ": a rule named price is already held")
+	Check("...and nothing of it is added: no rule, no seed, no example", Len(oP.RuleNames()) + oP.NumberOfFacts() + Len(oP.Examples()), 0)
+
+Scene("4. the examples, and each rule's evidence")
+	oC = ClinicMind()
+	vReport = oC.CheckExamples()
+	Check("nine examples, six pass", String(vReport[:examples]) + " ran, " + String(vReport[:passed]) + " pass", "9 ran, 6 pass")
+	Check("two expected facts are missing (a count no rule gives); two facts are wrong", String(vReport[:missing]) + " missing, " + String(vReport[:wrong]) + " wrong", "2 missing, 2 wrong")
+	Check("the example that fails is refused's, for two prices said when none was asked",
+	      String(vReport[:failed][1][:example]) + " " + vReport[:failed][1][:rule] + " " + oC.Shown(vReport[:failed][1][:wrong]),
+	      "3 refused [ [ answer, price, 15000 ], [ answer, price, 9000 ] ]")
+	Check("the rules with no example of their own", oC.Shown(vReport[:untested]), "[ booked, offer, blood, say, dead, copy, harm ]")
+	Check("price: its two examples and a set example rest on it", EvidenceOf(oC, "price"), "3 fired, 3 right, 0 wrong, 2 of 2 own")
+	Check("refused: its expected fact rests on it, though its example fails", EvidenceOf(oC, "refused"), "3 fired, 1 right, 0 wrong, 0 of 1 own")
+	Check("near: fires twice, once where an example expects it", EvidenceOf(oC, "near"), "2 fired, 1 right, 0 wrong, 2 of 2 own")
+	Check("booked: fires once, and no expected fact rests on it", EvidenceOf(oC, "booked"), "1 fired, 0 right, 0 wrong, 0 of 0 own")
+	Check("blood: an expected fact rests on it through say, in an example that fails on the count", EvidenceOf(oC, "blood"), "2 fired, 1 right, 0 wrong, 0 of 0 own")
+	Check("say: wrote that expected fact", EvidenceOf(oC, "say"), "2 fired, 1 right, 0 wrong, 0 of 0 own")
+	Check("dead: never fires", EvidenceOf(oC, "dead"), "0 fired, 0 right, 0 wrong, 0 of 0 own")
+	Check("copy: price writes the same fact first, so nothing rests on copy", EvidenceOf(oC, "copy"), "0 fired, 0 right, 0 wrong, 0 of 0 own")
+	Check("harm: the wrong facts rest on it", EvidenceOf(oC, "harm"), "4 fired, 0 right, 1 wrong, 0 of 0 own")
+
+Scene("5. pruning keeps the score")
+	oC2 = ClinicMind()
+	vPruned = oC2.PruneRules()
+	Check("offer (booked keeps it from firing), dead, copy and harm are set aside, in the order tried", oC2.Shown(vPruned), "[ offer, dead, copy, harm ]")
+	vAfter = oC2.CheckExamples()
+	Check("without them seven pass, the count is still missing twice, and nothing is wrong",
+	      String(vAfter[:passed]) + " pass, " + String(vAfter[:missing]) + " missing, " + String(vAfter[:wrong]) + " wrong", "7 pass, 2 missing, 0 wrong")
+	Check("booked stays: without it the offer a set example forbids is thought, in an example that fails anyway", Yes(oC2.IsRuleEnabled("booked")), 1)
+	Check("blood stays: without it an expected fact goes missing, in an example that fails anyway", Yes(oC2.IsRuleEnabled("blood")), 1)
+	Check("the needed rules stay", Yes(oC2.IsRuleEnabled("price") and oC2.IsRuleEnabled("refused") and oC2.IsRuleEnabled("near") and oC2.IsRuleEnabled("unknown")), 1)
+	Check("a rule set aside is still held, and comes back", String(Len(oC2.RuleNames())) + " " + String(oC2.EnableRule("harm")) + " " + String(Yes(oC2.IsRuleEnabled("harm"))), "11 1 1")
+	oC2.Think("I do not want the scan")
+	Check("...and thinks again once back", oC2.Shown(oC2.Values("answer", "price")), "[ 9000 ]")
+
+Scene("6. the same file twice")
+	oD1 = ClinicMind()
+	oD2 = ClinicMind()
+	Check("the same file gives the same report", oD1.Shown(oD1.CheckExamples()), oD2.Shown(oD2.CheckExamples()))
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)

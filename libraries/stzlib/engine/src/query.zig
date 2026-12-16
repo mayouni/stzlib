@@ -1300,7 +1300,9 @@ const Parser = struct {
 
     fn clause(ps: *Parser, is_question: bool) ?Code {
         return ps.clauseInner(is_question) catch |e| switch (e) {
-            error.Syntax => .syntax,
+            // a refusal raised while parsing names its own code (a term past the arity limit is
+            // LOGIC-ARITY-LIMIT, not LOGIC-SYNTAX); one raised with no code set is syntax
+            error.Syntax => if (ps.d.code == .none) .syntax else ps.d.code,
             else => ps.d.fail(.no_memory, 0, "out of memory while parsing", .{}),
         };
     }
@@ -1508,6 +1510,7 @@ test "the court" {
         .{ .src = "#depth 0.", .code = .depth_unreadable },
         .{ .src = "p(a) :- .", .code = .syntax },
         .{ .src = "p([a, b).", .code = .syntax },
+        .{ .src = "wide(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33).", .code = .arity_limit },
     };
     for (cases) |cs| {
         const d = try Db.create(T.allocator);
