@@ -103,3 +103,8 @@ Principal's, and nothing is deleted, switched in the shared engine, or changed i
   The three answer differences of the first sweep (decode_cache, decoder_lfm3, image_describe) are gone: they were
   ggml's CPU level. Time over 18 programs: Zig 2838.6 s, Rust 2069.0 s.
   Evidence: guard/results/switch-sweep-models-evidence.txt.
+- **RUST-SWITCHWORDS-01: RULED by the Principal in chat, 2026-12-16: "Yes, keep them".** The Rust seam keeps its own
+  refusal words, which name the function and the argument in one form (for example "stzenginelocaletoupper: argument
+  1 is a number where a text is wanted"). It does not copy the Zig's words. Two library tests look for the Zig's
+  words and change at the switch: `reflect/engine_panics` ("must be a text") and `security/stale_handle` ("circuit
+  breaker was destroyed"). They are the library's; its desk changes them.
