@@ -139,7 +139,7 @@ class stkPointer
             Raise("ERROR: Read beyond pointer view bounds")
         end
         
-        if @hLowLevelPtr = ""
+        if IsEmpty(@hLowLevelPtr)
             # Fallback to regular read
             return this.Read(nOffset, nLength)
         end
@@ -458,7 +458,7 @@ class stkPointer
     def GetMemoryAddress
         # Get the actual memory address
         this.ValidatePointer()
-        if @hLowLevelPtr = ""
+        if IsEmpty(@hLowLevelPtr)
             return 0
         end
         return GetPtr(@hLowLevelPtr)
@@ -466,7 +466,7 @@ class stkPointer
     def GetViewAddress
         # Get the memory address of the current view
         this.ValidatePointer()
-        if @hLowLevelPtr = ""
+        if IsEmpty(@hLowLevelPtr)
             return 0
         end
         return @nBaseAddress + @nOffset
@@ -481,7 +481,7 @@ class stkPointer
             return 0
         end
         
-        if @hLowLevelPtr = "" or oOther.GetRawPointer() = ""
+        if IsEmpty(@hLowLevelPtr) or IsEmpty(oOther.GetRawPointer())
             return 0
         end
         
@@ -489,7 +489,7 @@ class stkPointer
     end
     def IsNullPointer
         # Check if this is a null pointer
-        return @hLowLevelPtr = "" or GetPtr(@hLowLevelPtr) = 0
+        return IsEmpty(@hLowLevelPtr) or GetPtr(@hLowLevelPtr) = 0
     end
     def SetPointerOffset(nNewOffset)
         # Adjust pointer to new offset within current view
@@ -503,7 +503,7 @@ class stkPointer
             Raise("ERROR: New offset out of view bounds")
         end
         
-        if @hLowLevelPtr != ""
+        if not IsEmpty(@hLowLevelPtr)
             nNewAddress = @nBaseAddress + @nOffset + nNewOffset
             SetPtr(@hLowLevelPtr, nNewAddress)
         end
@@ -511,7 +511,7 @@ class stkPointer
     def CreatePointerReference
         # Create an object reference that can be passed around
         this.ValidatePointer()
-        if @hLowLevelPtr = ""
+        if IsEmpty(@hLowLevelPtr)
             return ""
         end
         return Obj2Ptr(this)
@@ -536,7 +536,7 @@ class stkPointer
         # Convert pointer view to binary string representation
         this.ValidatePointer()
         
-        if @hLowLevelPtr = ""
+        if IsEmpty(@hLowLevelPtr)
             return this.ReadAll()  # Fallback to regular read
         end
         
@@ -632,7 +632,7 @@ class stkPointer
             [:isvalid, this.IsValid()],
             [:isreadonly, this.IsReadOnly()],
             [:iswritable, this.IsWritable()],
-            [:haslowlevelptr, (@hLowLevelPtr != "")],
+            [:haslowlevelptr, (not IsEmpty(@hLowLevelPtr))],
             [:memoryaddress, this.GetMemoryAddress()],
             [:viewaddress, this.GetViewAddress()],
             [:isnullpointer, this.IsNullPointer()]
@@ -690,7 +690,7 @@ class stkPointer
     def Free
         if @bIsValid and IsObject(@oMemory)
             # Clean up low-level pointer if it exists
-            if @hLowLevelPtr != ""
+            if not IsEmpty(@hLowLevelPtr)
                 @hLowLevelPtr = ""
             end
             
@@ -710,7 +710,7 @@ class stkPointer
         ? "  Offset: " + String(@nOffset)
         ? "  Length: " + String(@nLength)
         ? "  Valid: " + String(this.IsValid())
-        ? "  Has Low-Level Ptr: " + String(@hLowLevelPtr != "")
+        ? "  Has Low-Level Ptr: " + String(not IsEmpty(@hLowLevelPtr))
         ? "  Memory Address: " + Upper(Hex(this.GetMemoryAddress()))
         ? "  View Address: " + Upper(Hex(this.GetViewAddress()))
         ? "  Content: '" + this.Content() + "'"

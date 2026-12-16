@@ -30,17 +30,17 @@ end
 #------------------------------------------------------------#
 
 func StzRegexMatchAll(tPattern, tInput)
-    hHandle = StzEngineRegexNew(tPattern, 0)
-    nCount = StzEngineRegexMatchAll(hHandle, tInput)
+    nHandle = StzEngineRegexNew(tPattern, 0)
+    nCount = StzEngineRegexMatchAll(nHandle, tInput)
     xResult = []
     for i = 1 to nCount
-        tText = StzEngineRegexCaptureText(hHandle, i)
-        nStart = StzEngineRegexCaptureStart(hHandle, i)
+        tText = StzEngineRegexCaptureText(nHandle, i)
+        nStart = StzEngineRegexCaptureStart(nHandle, i)
         xResult + [ [:text, tText], [:position, nStart] ]
     end
-    StzEngineRegexFree(hHandle)
+    StzEngineRegexFree(nHandle)
     return xResult
 end
-func StzRegexSetLimits(hHandle, nMaxSteps, nMaxMatches, nMaxCaptures)
-    StzEngineRegexSetLimits(hHandle, nMaxSteps, nMaxMatches, nMaxCaptures)
+func StzRegexSetLimits(nHandle, nMaxSteps, nMaxMatches, nMaxCaptures)
+    StzEngineRegexSetLimits(nHandle, nMaxSteps, nMaxMatches, nMaxCaptures)
 end

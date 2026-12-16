@@ -43,7 +43,7 @@ $nFail = 0
 
 # counter indices (documented in engine/stz_gpu.haro)
 xC_DISP  = 0
-bC_DMS   = true
+iC_DMS   = 1
 iC_BYTES = 2
 iC_FALL  = 3
 iC_COMP  = 4
@@ -149,7 +149,7 @@ else
     chk("transfer bytes counted the two uploads + one download",
         _C(StzEngineGpuCounter(iC_BYTES), "=", _A(_A(3, "*", nN), "*", 4)))
     chk("dispatch count is 1", _C(StzEngineGpuCounter(xC_DISP), "=", 1))
-    chk("dispatch wall time advanced", _C(StzEngineGpuCounter(bC_DMS), ">", 0))
+    chk("dispatch wall time advanced", _C(StzEngineGpuCounter(iC_DMS), ">", 0))
     chk("NO fallback was counted on the happy path (negative sibling)",
         _C(StzEngineGpuCounter(iC_FALL), "=", 0))
 

@@ -31,47 +31,47 @@ end
 #------------------------------------------------------------#
 
 func StzDaysInMonth(nYear, nMonth)
-    hHandle = StzEngineDateNew(nYear, nMonth, 1)
-    nResult = StzEngineDateDaysInMonth(hHandle)
-    StzEngineDateFree(hHandle)
+    nHandle = StzEngineDateNew(nYear, nMonth, 1)
+    nResult = StzEngineDateDaysInMonth(nHandle)
+    StzEngineDateFree(nHandle)
     return nResult
 end
 func StzDaysInYear(nYear)
-    hHandle = StzEngineDateNew(nYear, 1, 1)
-    nResult = StzEngineDateDaysInYear(hHandle)
-    StzEngineDateFree(hHandle)
+    nHandle = StzEngineDateNew(nYear, 1, 1)
+    nResult = StzEngineDateDaysInYear(nHandle)
+    StzEngineDateFree(nHandle)
     return nResult
 end
 func StzIsLeapYear(nYear)
-    hHandle = StzEngineDateNew(nYear, 1, 1)
-    nResult = StzEngineDateIsLeapYear(hHandle)
-    StzEngineDateFree(hHandle)
+    nHandle = StzEngineDateNew(nYear, 1, 1)
+    nResult = StzEngineDateIsLeapYear(nHandle)
+    StzEngineDateFree(nHandle)
     return nResult
 end
 func StzDateToString(nYear, nMonth, nDay)
-    hHandle = StzEngineDateNew(nYear, nMonth, nDay)
-    tResult = StzEngineDateToString(hHandle)
-    StzEngineDateFree(hHandle)
+    nHandle = StzEngineDateNew(nYear, nMonth, nDay)
+    tResult = StzEngineDateToString(nHandle)
+    StzEngineDateFree(nHandle)
     return tResult
 end
 func StzDateToISO(nYear, nMonth, nDay)
-    hHandle = StzEngineDateNew(nYear, nMonth, nDay)
-    tResult = StzEngineDateToISO(hHandle)
-    StzEngineDateFree(hHandle)
+    nHandle = StzEngineDateNew(nYear, nMonth, nDay)
+    tResult = StzEngineDateToISO(nHandle)
+    StzEngineDateFree(nHandle)
     return tResult
 end
 func StzDateFormat(nYear, nMonth, nDay, tFormat)
-    hHandle = StzEngineDateNew(nYear, nMonth, nDay)
-    tResult = StzEngineDateFormat(hHandle, tFormat)
-    StzEngineDateFree(hHandle)
+    nHandle = StzEngineDateNew(nYear, nMonth, nDay)
+    tResult = StzEngineDateFormat(nHandle, tFormat)
+    StzEngineDateFree(nHandle)
     return tResult
 end
 func StzCompareDates(nY1, nM1, nD1, nY2, nM2, nD2)
-    hH1 = StzEngineDateNew(nY1, nM1, nD1)
-    hH2 = StzEngineDateNew(nY2, nM2, nD2)
-    nResult = StzEngineDateCompare(hH1, hH2)
-    StzEngineDateFree(hH2)
-    StzEngineDateFree(hH1)
+    nHandle1 = StzEngineDateNew(nY1, nM1, nD1)
+    nHandle2 = StzEngineDateNew(nY2, nM2, nD2)
+    nResult = StzEngineDateCompare(nHandle1, nHandle2)
+    StzEngineDateFree(nHandle2)
+    StzEngineDateFree(nHandle1)
     return nResult
 end
 #------------------------------------------------------------#
@@ -84,36 +84,36 @@ end
 func StzTimeNewMs(nHour, nMinute, nSecond, nMs)
     return StzEngineTimeNewMs(nHour, nMinute, nSecond, nMs)
 end
-func StzTimeHour12(hHandle)
-    return StzEngineTimeHour12(hHandle)
+func StzTimeHour12(nHandle)
+    return StzEngineTimeHour12(nHandle)
 end
-func StzTimeIsPm(hHandle)
-    return StzEngineTimeIsPm(hHandle)
+func StzTimeIsPm(nHandle)
+    return StzEngineTimeIsPm(nHandle)
 end
-func StzTimeAddSeconds(hHandle, nSeconds)
-    return StzEngineTimeAddSeconds(hHandle, nSeconds)
+func StzTimeAddSeconds(nHandle, nSeconds)
+    return StzEngineTimeAddSeconds(nHandle, nSeconds)
 end
-func StzTimeAddMs(hHandle, nMs)
-    return StzEngineTimeAddMs(hHandle, nMs)
+func StzTimeAddMs(nHandle, nMs)
+    return StzEngineTimeAddMs(nHandle, nMs)
 end
 func StzTimeToString(nHour, nMinute, nSecond)
-    hHandle = StzEngineTimeNew(nHour, nMinute, nSecond)
-    tResult = StzEngineTimeToString(hHandle)
-    StzEngineTimeFree(hHandle)
+    nHandle = StzEngineTimeNew(nHour, nMinute, nSecond)
+    tResult = StzEngineTimeToString(nHandle)
+    StzEngineTimeFree(nHandle)
     return tResult
 end
 func StzTimeToString12h(nHour, nMinute, nSecond)
-    hHandle = StzEngineTimeNew(nHour, nMinute, nSecond)
-    tResult = StzEngineTimeToString12h(hHandle)
-    StzEngineTimeFree(hHandle)
+    nHandle = StzEngineTimeNew(nHour, nMinute, nSecond)
+    tResult = StzEngineTimeToString12h(nHandle)
+    StzEngineTimeFree(nHandle)
     return tResult
 end
 func StzCompareTimes(nH1, nM1, nS1, nH2, nM2, nS2)
-    hH1 = StzEngineTimeNew(nH1, nM1, nS1)
-    hH2 = StzEngineTimeNew(nH2, nM2, nS2)
-    nResult = StzEngineTimeCompare(hH1, hH2)
-    StzEngineTimeFree(hH2)
-    StzEngineTimeFree(hH1)
+    nHandle1 = StzEngineTimeNew(nH1, nM1, nS1)
+    nHandle2 = StzEngineTimeNew(nH2, nM2, nS2)
+    nResult = StzEngineTimeCompare(nHandle1, nHandle2)
+    StzEngineTimeFree(nHandle2)
+    StzEngineTimeFree(nHandle1)
     return nResult
 end
 #------------------------------------------------------------#
@@ -121,26 +121,26 @@ end
 #------------------------------------------------------------#
 
 func StzCompareDateTimes(nY1, nM1, nD1, nH1, nMi1, nS1, nY2, nM2, nD2, nH2, nMi2, nS2)
-    hH1 = StzEngineDateTimeNew(nY1, nM1, nD1, nH1, nMi1, nS1)
-    hH2 = StzEngineDateTimeNew(nY2, nM2, nD2, nH2, nMi2, nS2)
-    nResult = StzEngineDateTimeCompare(hH1, hH2)
-    StzEngineDateTimeFree(hH2)
-    StzEngineDateTimeFree(hH1)
+    nHandle1 = StzEngineDateTimeNew(nY1, nM1, nD1, nH1, nMi1, nS1)
+    nHandle2 = StzEngineDateTimeNew(nY2, nM2, nD2, nH2, nMi2, nS2)
+    nResult = StzEngineDateTimeCompare(nHandle1, nHandle2)
+    StzEngineDateTimeFree(nHandle2)
+    StzEngineDateTimeFree(nHandle1)
     return nResult
 end
 func StzDateTimeIsBetween(nY, nM, nD, nH, nMi, nS, nY1, nM1, nD1, nH1, nMi1, nS1, nY2, nM2, nD2, nH2, nMi2, nS2)
-    hMain = StzEngineDateTimeNew(nY, nM, nD, nH, nMi, nS)
-    hLow  = StzEngineDateTimeNew(nY1, nM1, nD1, nH1, nMi1, nS1)
-    hHigh = StzEngineDateTimeNew(nY2, nM2, nD2, nH2, nMi2, nS2)
-    nResult = StzEngineDateTimeIsBetween(hMain, hLow, hHigh)
-    StzEngineDateTimeFree(hHigh)
-    StzEngineDateTimeFree(hLow)
-    StzEngineDateTimeFree(hMain)
+    nMain = StzEngineDateTimeNew(nY, nM, nD, nH, nMi, nS)
+    nLow  = StzEngineDateTimeNew(nY1, nM1, nD1, nH1, nMi1, nS1)
+    nHigh = StzEngineDateTimeNew(nY2, nM2, nD2, nH2, nMi2, nS2)
+    nResult = StzEngineDateTimeIsBetween(nMain, nLow, nHigh)
+    StzEngineDateTimeFree(nHigh)
+    StzEngineDateTimeFree(nLow)
+    StzEngineDateTimeFree(nMain)
     return nResult
 end
 func StzDateTimeToISO(nYear, nMonth, nDay, nHour, nMinute, nSecond)
-    hHandle = StzEngineDateTimeNew(nYear, nMonth, nDay, nHour, nMinute, nSecond)
-    tResult = StzEngineDateTimeToISO(hHandle)
-    StzEngineDateTimeFree(hHandle)
+    nHandle = StzEngineDateTimeNew(nYear, nMonth, nDay, nHour, nMinute, nSecond)
+    tResult = StzEngineDateTimeToISO(nHandle)
+    StzEngineDateTimeFree(nHandle)
     return tResult
 end

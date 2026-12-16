@@ -2408,32 +2408,32 @@ end
 	end
 	#==
 
-	func SetParamChecking(bTrueOrFalse)
-		if IsList(bTrueOrFalse) and StzIsTrue(Q(bTrueOrFalse).IsToNamedParam())
-			bTrueOrFalse = bTrueOrFalse[2]
+	func SetParamChecking(xTrueOrFalse)
+		if IsList(xTrueOrFalse) and StzIsTrue(Q(xTrueOrFalse).IsToNamedParam())
+			xTrueOrFalse = xTrueOrFalse[2]
 		end
 
-		SetParamCheckingTo(bTrueOrFalse)
+		SetParamCheckingTo(xTrueOrFalse)
 	end
-	func SetCheckParam(bTrueOrFalse)
-		SetParamChecking(bTrueOrFalse)
+	func SetCheckParam(xTrueOrFalse)
+		SetParamChecking(xTrueOrFalse)
 	end
-	func SetCheckingParam(bTrueOrFalse)
-		SetParamChecking(bTrueOrFalse)
+	func SetCheckingParam(xTrueOrFalse)
+		SetParamChecking(xTrueOrFalse)
 	end
 	#--
 
-	func SetParamsCheck(bTrueOrFalse)
-		SetParamChecking(bTrueOrFalse)
+	func SetParamsCheck(xTrueOrFalse)
+		SetParamChecking(xTrueOrFalse)
 	end
 	func SetParamsChecking(bTrueOrFalse)
 		SetParamCheckingTo(bTrueOrFalse)
 	end
-	func SetCheckParams(bTrueOrFalse)
-		SetParamChecking(bTrueOrFalse)
+	func SetCheckParams(xTrueOrFalse)
+		SetParamChecking(xTrueOrFalse)
 	end
-	func SetCheckingParams(bTrueOrFalse)
-		SetParamChecking(bTrueOrFalse)
+	func SetCheckingParams(xTrueOrFalse)
+		SetParamChecking(xTrueOrFalse)
 	end
 	#>
 
@@ -3327,9 +3327,9 @@ func StzFind(p1, p2)
 
 	# Case 3: Both strings -> find p2 as substring in p1
 	if isString(p1) and isString(p2)
-		hSfH = StzEngineString(p1)
-		nSfPos = StzEngineStringFindFirstFromCS(hSfH, p2, 1, 1)
-		StzEngineStringFree(hSfH)
+		nSfH = StzEngineString(p1)
+		nSfPos = StzEngineStringFindFirstFromCS(nSfH, p2, 1, 1)
+		StzEngineStringFree(nSfH)
 		if nSfPos > 0
 			return nSfPos
 		ok
