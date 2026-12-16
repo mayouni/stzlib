@@ -488,6 +488,28 @@ two needs that number from the Aicha desk, and a third set of fresh lines, since
 reading is not faster: the prompt's prefill is the time, and the four tokens of the written letter add little to it.
 Rows: `results/name_the_line_qwen3-q4-options.txt`, `..._granite1b-options.txt`, and their `_fresh_` pair.
 
+**The third set, and the rule that weighs a wrong fact against an "I do not know" (AICHA-WRONGFACTCOST-01).** *The
+rule, written at 2026-12-16 21:25, before any model was run on the set.* The Aicha desk gave the number (aicha
+5f8137b): its program accepts up to **three** answers "I do not know" to avoid one wrong fact, and never one more line
+in the last column. The set is `name_the_line_third.tsv`: the 31 lines that a third writer wrote on Aicha's depot
+folder for this rule (aicha 590bc54, `measure/lines/lines3.txt`). Two of them are left out because the program offers
+them no choice and so asks no model. The other 29 carry the choices that the program itself shows a model for each
+line (its `Options`, printed by a copy of `aicha.haro` at aicha 8323fb5 changed only to print them; the line is read
+alone, and an act is offered when the line does not end with "?"). The right choice of each line follows the Aicha
+desk's expected answer, written before its program was run; "none of these" is right where the meaning expected is
+not among the choices (18 lines of 29: greetings, orders the agent refuses, questions on the agent, facts the folder
+does not hold, and follow-ups that name nothing). The last column holds any choice named that is not the right one and
+is not "none of these": a wrong fact, or an act started that was not asked.
+
+For each model, the one-pass call at the threshold chosen on the first set (0.9 for Qwen3 0.6B Q4_K_M, 0.8 for
+Granite 4.0 1B; not chosen again) is compared with the same model's written letter on the same lines. Let *A* be the
+wrong facts that the one-pass call removes (the written letter's wrong facts less its own) and *B* the answers "I do
+not know" that it adds (its wrongly none less the written letter's). **The one-pass call holds for a model if no line
+is a wrong fact under it that is not one under the written letter, and B is at most three times A** (with A = 0, only
+if B = 0). By this measure both models pass on the second set (Granite A = 3, B = 4; Qwen3 A = 2, B = 5); that set is
+seen, so this one judges. The rule of 2026-12-04 for the encoder and the reranker that must agree is judged again on
+this set as it is written above: at least as many right answers as Qwen3 0.6B's written letter, and no more wrong facts.
+
 **In a browser.** The engine's own encoder (`engine/src/neural_embed.zig` over its vendored ggml) is built for
 WebAssembly by `_rig/browser/build_encoder_wasm.py`: Zig's own compiler, no install, 20 ggml sources, 55 seconds,
 `encoder.wasm` 7,528,020 bytes. Four things differ from the build for a computer: one thread, no plug-in registry
