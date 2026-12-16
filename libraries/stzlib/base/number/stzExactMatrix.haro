@@ -1,0 +1,1059 @@
+# stzExactMatrix -- a matrix of exact fractions, factored with no rounding at all
+# (the mathematics plane, M7 row 4, MATH-EXACT-LU-01).
+#
+#   o1 = new stzExactMatrix([ [ 1, "1/2" ], [ "1/2", "1/3" ] ])
+#   ? o1.Determinant()           #--> 1/12
+#   ? @@( o1.Solve([ 1, 1 ]) )   #--> [ "-2", "6" ]
+#   ? @@( o1.Pivots() )          #--> [ "1", "1/12" ]
+#
+# WHY A SECOND MATRIX. stzMatrix computes in binary floating point, which is what
+# science and graphics want and what LAPACK does: fast, and wrong in the last
+# places. On a Hilbert matrix the last places are most of the answer. Here every
+# cell is a FRACTION p/q held exactly, so P A = L U holds entry by entry, a
+# solution has a residual of exactly zero, and a lesson can show every pivot as
+# the fraction it is.
+#
+# A FRACTION is a text: "p/q" in lowest terms with the sign on p, or "p" when q
+# is 1 -- the same text stzNumber's exact regime holds (StzExactQ("1/3")). Its
+# numerator and denominator are the engine's big integers, so no size overflows;
+# every big integer is made and freed inside the function that needs it, and an
+# object holds texts only, so copying one copies nothing that can fork.
+#
+# WHAT IS EXACT. An integer, an exact decimal (0.25 is 1/4), or a text such as
+# "-3/4", "12", "0.125". A float with a fractional part is refused: its digits
+# are not its value (0.1f is not one tenth), and an exact matrix will not guess.
+
+# ── FRACTIONS ─────────────────────────────────────────────────────────────
+
+# Returns the exact fraction a value holds, as reduced text: "1/4" for 0.25, "-3/4" for "6/-8", "7" for 7.
+#
+#   pxValue    an integer, an exact decimal, a whole float, or a text such as "-3/4", "12" or "0.125"
+#   returns    a text: "p/q" in lowest terms with the sign on p, or "p" when q is 1
+#   warning    a float with a fractional part, a text that is not a number and a zero denominator are
+#              refused by name
+#   see        StzRationalAdd, StzRationalToFloat
+func StzRationalOf(pxValue)
+	if IsString(pxValue)
+		return _StzRatFromText(Trim(pxValue))
+	end
+	tKind = _StzRatKind(pxValue)
+	if tKind = "decimal"
+		return _StzRatFromText(String(pxValue))
+	end
+	if tKind = "integer"
+		return _StzRatFromText(String(pxValue))
+	end
+	if tKind = "float"
+		tF = String(pxValue)
+		if StkFindFirst(".", tF) = 0
+			if StkFindFirst("e", Lower(tF)) = 0
+				return _StzRatFromText(tF)
+			end
+		end
+		StzRaise("The float " + tF + " is near, never exact: give it as a decimal (0.1) or a fraction (" + Char(34) + "1/10" + Char(34) + ").")
+	end
+	StzRaise("An exact fraction is made from an integer, a decimal or a text such as " + Char(34) + "3/4" + Char(34) + ".")
+end
+
+# Returns the sum of two exact values as reduced fraction text.
+#
+#   pxA        an exact value, as StzRationalOf reads it
+#   pxB        an exact value
+#   returns    a text, such as "5/6" for "1/2" and "1/3"
+#   see        StzRationalSub, StzRationalOf
+func StzRationalAdd(pxA, pxB)
+	return _StzRatOp("+", StzRationalOf(pxA), StzRationalOf(pxB))
+end
+
+# Returns the difference of two exact values as reduced fraction text.
+#
+#   pxA        the exact value subtracted from
+#   pxB        the exact value subtracted
+#   returns    a text, such as "1/6" for "1/2" and "1/3"
+#   see        StzRationalAdd
+func StzRationalSub(pxA, pxB)
+	return _StzRatOp("-", StzRationalOf(pxA), StzRationalOf(pxB))
+end
+
+# Returns the product of two exact values as reduced fraction text.
+#
+#   pxA        an exact value
+#   pxB        an exact value
+#   returns    a text, such as "1/6" for "1/2" and "1/3"
+#   see        StzRationalDiv
+func StzRationalMul(pxA, pxB)
+	return _StzRatOp("*", StzRationalOf(pxA), StzRationalOf(pxB))
+end
+
+# Returns the quotient of two exact values as reduced fraction text.
+#
+#   pxA        the exact value divided
+#   pxB        the exact value it is divided by
+#   returns    a text, such as "3/2" for "1/2" and "1/3"
+#   warning    a divisor of zero is refused by name
+#   see        StzRationalMul
+func StzRationalDiv(pxA, pxB)
+	return _StzRatOp("/", StzRationalOf(pxA), StzRationalOf(pxB))
+end
+
+# Returns -1, 0 or 1 as the first exact value is below, equal to or above the second.
+#
+#   pxA        an exact value
+#   pxB        an exact value
+#   returns    an integer: -1, 0 or 1
+#   see        StzRationalOf
+func StzRationalCompare(pxA, pxB)
+	return _StzRatCompare(StzRationalOf(pxA), StzRationalOf(pxB), false)
+end
+
+# Returns the float nearest an exact value, for a reader or a plot; the fraction itself stays exact.
+#
+#   pxA        an exact value
+#   returns    a float, within one part in 10^15 of the fraction
+#   see        StzRationalOf
+func StzRationalToFloat(pxA)
+	return _StzRatToFloat(StzRationalOf(pxA))
+end
+
+# ── what the fraction functions share ────────────────────────────────────
+
+# a value's kind, read through Lower() so that Haro's own type words and the
+# capitalised ones Type() answers today are both understood (HARO-NATIVETYPE-01)
+func _StzRatKind(pxValue)
+	tT = Lower(Type(pxValue))
+	if tT = "decimal"
+		return "decimal"
+	end
+	if tT = "integer"
+		return "integer"
+	end
+	if tT = "float"
+		return "float"
+	end
+	if tT = "number"
+		# today's answer for both: an integer prints no point and no exponent
+		tN = Lower(String(pxValue))
+		if StkFindFirst(".", tN) = 0
+			if StkFindFirst("e", tN) = 0
+				if StkFindFirst("n", tN) = 0
+					return "integer"
+				end
+			end
+		end
+		return "float"
+	end
+	return tT
+end
+
+func _StzRatIsDigits(tText)
+	nN = Len(tText)
+	if nN = 0
+		return false
+	end
+	for i = 1 to nN
+		if StkFindFirst(tText[i], "0123456789") = 0
+			return false
+		end
+	end
+	return true
+end
+
+# "-3/4", "12", "0.125", "-.5", "6/-8" -> reduced text; anything else is refused with the text quoted
+func _StzRatFromText(tText)
+	tWhy = Char(34) + tText + Char(34) + " is not an exact number: write an integer, a decimal or a fraction such as " + Char(34) + "3/4" + Char(34) + "."
+	tS = tText
+	tSign = ""
+	if Len(tS) > 0
+		if tS[1] = "-"
+			tSign = "-"
+			tS = SubStr(tS, 2, Len(tS) - 1)
+		elseif tS[1] = "+"
+			tS = SubStr(tS, 2, Len(tS) - 1)
+		end
+	end
+	tNum = ""
+	tDen = "1"
+	nSlash = StkFindFirst("/", tS)
+	if nSlash > 0
+		tNum = Trim(SubStr(tS, 1, nSlash - 1))
+		tDen = Trim(SubStr(tS, nSlash + 1, Len(tS) - nSlash))
+		if Len(tDen) > 0
+			if tDen[1] = "-"
+				tSign = _StzRatFlip(tSign)
+				tDen = SubStr(tDen, 2, Len(tDen) - 1)
+			end
+		end
+		if not _StzRatIsDigits(tNum)
+			StzRaise(tWhy)
+		end
+		if not _StzRatIsDigits(tDen)
+			StzRaise(tWhy)
+		end
+	else
+		nDot = StkFindFirst(".", tS)
+		if nDot > 0
+			tInt = SubStr(tS, 1, nDot - 1)
+			tFrac = SubStr(tS, nDot + 1, Len(tS) - nDot)
+			if tInt = ""
+				tInt = "0"
+			end
+			if not _StzRatIsDigits(tInt)
+				StzRaise(tWhy)
+			end
+			if not _StzRatIsDigits(tFrac)
+				StzRaise(tWhy)
+			end
+			tNum = tInt + tFrac
+			nF = Len(tFrac)
+			for i = 1 to nF
+				tDen = tDen + "0"
+			end
+		else
+			if not _StzRatIsDigits(tS)
+				StzRaise(tWhy)
+			end
+			tNum = tS
+		end
+	end
+	xN = StzEngineBigIntFromString(tSign + tNum)
+	xD = StzEngineBigIntFromString(tDen)
+	if StzEngineBigIntIsZero(xD) = 1
+		StzEngineBigIntFree(xN)
+		StzEngineBigIntFree(xD)
+		StzRaise(Char(34) + tText + Char(34) + " has a denominator of zero, and no number does.")
+	end
+	tR = _StzRatReduce(xN, xD)
+	StzEngineBigIntFree(xN)
+	StzEngineBigIntFree(xD)
+	return tR
+end
+
+func _StzRatFlip(tSign)
+	if tSign = "-"
+		return ""
+	end
+	return "-"
+end
+
+# two handles -> reduced text, the sign on the numerator; the caller frees its own two handles
+func _StzRatReduce(xN, xD)
+	if StzEngineBigIntIsZero(xN) = 1
+		return "0"
+	end
+	xG = StzEngineBigIntGcd(xN, xD)
+	xN2 = StzEngineBigIntDiv(xN, xG)
+	xD2 = StzEngineBigIntDiv(xD, xG)
+	tN = StzEngineBigIntToString(xN2)
+	tD = StzEngineBigIntToString(xD2)
+	StzEngineBigIntFree(xG)
+	StzEngineBigIntFree(xN2)
+	StzEngineBigIntFree(xD2)
+	if tD[1] = "-"
+		tD = SubStr(tD, 2, Len(tD) - 1)
+		tN = _StzRatNegText(tN)
+	end
+	if tD = "1"
+		return tN
+	end
+	return tN + "/" + tD
+end
+
+func _StzRatNegText(tR)
+	if tR = "0"
+		return "0"
+	end
+	if tR[1] = "-"
+		return SubStr(tR, 2, Len(tR) - 1)
+	end
+	return "-" + tR
+end
+
+# a reduced text -> [ numerator, denominator ] as digit texts
+func _StzRatParts(tR)
+	nAt = StkFindFirst("/", tR)
+	if nAt = 0
+		return [ tR, "1" ]
+	end
+	return [ SubStr(tR, 1, nAt - 1), SubStr(tR, nAt + 1, Len(tR) - nAt) ]
+end
+
+# + - * / on two reduced texts; every handle made here is freed here
+func _StzRatOp(tOp, tA, tB)
+	if tOp = "*"
+		if tA = "0"
+			return "0"
+		end
+		if tB = "0"
+			return "0"
+		end
+	end
+	if tOp = "/"
+		if tB = "0"
+			StzRaise("Division by zero: " + tA + " / 0 has no value.")
+		end
+		if tA = "0"
+			return "0"
+		end
+	end
+	if tOp = "+"
+		if tA = "0"
+			return tB
+		end
+		if tB = "0"
+			return tA
+		end
+	end
+	if tOp = "-"
+		if tB = "0"
+			return tA
+		end
+	end
+	vA = _StzRatParts(tA)
+	vB = _StzRatParts(tB)
+	xAn = StzEngineBigIntFromString(vA[1])
+	xAd = StzEngineBigIntFromString(vA[2])
+	xBn = StzEngineBigIntFromString(vB[1])
+	xBd = StzEngineBigIntFromString(vB[2])
+	if tOp = "*"
+		xN = StzEngineBigIntMul(xAn, xBn)
+		xD = StzEngineBigIntMul(xAd, xBd)
+	elseif tOp = "/"
+		xN = StzEngineBigIntMul(xAn, xBd)
+		xD = StzEngineBigIntMul(xAd, xBn)
+	else
+		xP = StzEngineBigIntMul(xAn, xBd)
+		xQ = StzEngineBigIntMul(xBn, xAd)
+		if tOp = "+"
+			xN = StzEngineBigIntAdd(xP, xQ)
+		else
+			xN = StzEngineBigIntSub(xP, xQ)
+		end
+		xD = StzEngineBigIntMul(xAd, xBd)
+		StzEngineBigIntFree(xP)
+		StzEngineBigIntFree(xQ)
+	end
+	tR = _StzRatReduce(xN, xD)
+	StzEngineBigIntFree(xAn)
+	StzEngineBigIntFree(xAd)
+	StzEngineBigIntFree(xBn)
+	StzEngineBigIntFree(xBd)
+	StzEngineBigIntFree(xN)
+	StzEngineBigIntFree(xD)
+	return tR
+end
+
+# -1, 0 or 1; with bInSize the two are compared without their signs
+func _StzRatCompare(tA, tB, bInSize)
+	if bInSize
+		if tA[1] = "-"
+			tA = SubStr(tA, 2, Len(tA) - 1)
+		end
+		if tB[1] = "-"
+			tB = SubStr(tB, 2, Len(tB) - 1)
+		end
+	end
+	if tA = tB
+		return 0
+	end
+	vA = _StzRatParts(tA)
+	vB = _StzRatParts(tB)
+	xAn = StzEngineBigIntFromString(vA[1])
+	xAd = StzEngineBigIntFromString(vA[2])
+	xBn = StzEngineBigIntFromString(vB[1])
+	xBd = StzEngineBigIntFromString(vB[2])
+	# the denominators are positive, so a/b < c/d exactly when a d < c b
+	xL = StzEngineBigIntMul(xAn, xBd)
+	xR = StzEngineBigIntMul(xBn, xAd)
+	nC = StzEngineBigIntCompare(xL, xR)
+	StzEngineBigIntFree(xAn)
+	StzEngineBigIntFree(xAd)
+	StzEngineBigIntFree(xBn)
+	StzEngineBigIntFree(xBd)
+	StzEngineBigIntFree(xL)
+	StzEngineBigIntFree(xR)
+	if nC > 0
+		return 1
+	end
+	if nC < 0
+		return -1
+	end
+	return 0
+end
+
+func _StzRatIsNegative(tR)
+	return tR[1] = "-"
+end
+
+# the float nearest p/q: seventeen significant digits of the quotient, by big-integer division, then scaled
+func _StzRatToFloat(tR)
+	vP = _StzRatParts(tR)
+	tN = vP[1]
+	fSign = 1.0f
+	if tN[1] = "-"
+		fSign = -1.0f
+		tN = SubStr(tN, 2, Len(tN) - 1)
+	end
+	if tN = "0"
+		return 0.0f
+	end
+	# shift so the quotient has seventeen or eighteen digits
+	nShift = 17 - (Len(tN) - Len(vP[2]))
+	tNs = tN
+	tDs = vP[2]
+	if nShift > 0
+		for i = 1 to nShift
+			tNs = tNs + "0"
+		end
+	elseif nShift < 0
+		nUp = -nShift
+		for i = 1 to nUp
+			tDs = tDs + "0"
+		end
+	end
+	xN = StzEngineBigIntFromString(tNs)
+	xD = StzEngineBigIntFromString(tDs)
+	xQ = StzEngineBigIntDiv(xN, xD)
+	tQ = StzEngineBigIntToString(xQ)
+	StzEngineBigIntFree(xN)
+	StzEngineBigIntFree(xD)
+	StzEngineBigIntFree(xQ)
+	fQ = Float(Number(tQ))
+	fScale = 1.0f
+	nAbs = nShift
+	if nAbs < 0
+		nAbs = -nAbs
+	end
+	for i = 1 to nAbs
+		fScale = fScale * 10.0f
+	end
+	if nShift > 0
+		return fSign * fQ / fScale
+	end
+	return fSign * fQ * fScale
+end
+
+# ── THE MATRIX ────────────────────────────────────────────────────────────
+
+# Holds a matrix whose cells are exact fractions, and factors it with no rounding: LU, LDL^T, its determinant, its solution.
+#
+# Build one from a list of rows whose cells are integers, exact decimals or texts such as "3/4". Every
+# answer is exact: P A = L U holds entry by entry, a solution's residual is zero, and the pivots are the
+# fractions they are. This is the matrix to reach for when the numbers are a lesson's numbers or a
+# Hilbert matrix's, where binary floating point loses most of the answer; stzMatrix is the one for speed.
+#
+#   receiver   o1 = new stzExactMatrix([ [ 1, "1/2" ], [ "1/2", "1/3" ] ])
+#   example    ? o1.Determinant()
+#              #--> 1/12
+#              ? @@( o1.Solve([ 1, 1 ]) )
+#              #--> [ "-2", "6" ]
+#   see        stzMatrix, StzRationalOf
+class stzExactMatrix from stzObject
+
+	@vvCells = []
+	@nRows = 0
+	@nCols = 0
+
+	# P A = L U, made once on first need and kept
+	@bLuMade = false
+	@vvLower = []
+	@vvUpper = []
+	@viPerm = []
+	@nSwaps = 0
+
+	# A = L D L^T, made once on first need and kept
+	@bLdlMade = false
+	@nLdlStop = 0
+	@vvLdlLower = []
+	@vtLdlDiag = []
+
+	# Builds the matrix from a list of rows; each cell is read as an exact fraction.
+	#
+	#   pxRows     a list of rows of equal length; a cell is an integer, an exact decimal, or a text such
+	#              as "3/4", "-2" or "0.125"
+	#   returns    nothing; the matrix is built
+	#   warning    rows of unequal length, an empty matrix, and a cell that is not exact are refused,
+	#              naming the row and the column
+	#   see        Cell, Content
+	def init(pxRows)
+		tHow = "Give the matrix as a list of rows, as in new stzExactMatrix([ [ 1, " + Char(34) + "1/2" + Char(34) + " ], [ 3, 4 ] ])."
+		if not IsList(pxRows)
+			StzRaise(tHow)
+		end
+		nR = Len(pxRows)
+		if nR = 0
+			StzRaise(tHow)
+		end
+		if not IsList(pxRows[1])
+			StzRaise(tHow)
+		end
+		nC = Len(pxRows[1])
+		if nC = 0
+			StzRaise(tHow)
+		end
+		@vvCells = []
+		for i = 1 to nR
+			if not IsList(pxRows[i])
+				StzRaise("Row " + String(i) + " is not a list. " + tHow)
+			end
+			if Len(pxRows[i]) != nC
+				StzRaise("Row " + String(i) + " is " + String(Len(pxRows[i])) + " long and row 1 is " + String(nC) + " long: the rows of a matrix are equally long.")
+			end
+			vtRow = []
+			for j = 1 to nC
+				tCell = ""
+				try
+					tCell = StzRationalOf(pxRows[i][j])
+				catch oErr
+					StzRaise("Row " + String(i) + ", column " + String(j) + ": " + oErr.Message())
+				end
+				vtRow + tCell
+			end
+			@vvCells + vtRow
+		end
+		@nRows = nR
+		@nCols = nC
+	end
+
+	# Returns the rows of the matrix, each cell a reduced fraction text.
+	#
+	#   returns    a list of rows of texts, such as [ [ "1", "1/2" ], [ "1/2", "1/3" ] ]
+	#   see        Cell
+	def Content
+		return @vvCells
+	end
+
+	# Returns how many rows the matrix has.
+	#
+	#   returns    an integer
+	#   see        NumberOfColumns
+	def NumberOfRows
+		return @nRows
+	end
+
+	# Returns how many columns the matrix has.
+	#
+	#   returns    an integer
+	#   see        NumberOfRows
+	def NumberOfColumns
+		return @nCols
+	end
+
+	# TRUE if the matrix has as many rows as columns.
+	#
+	#   returns    a boolean
+	#   see        NumberOfRows
+	def IsSquare
+		return @nRows = @nCols
+	end
+
+	# Returns one cell as reduced fraction text.
+	#
+	#   nRow       the row, from 1
+	#   nCol       the column, from 1
+	#   returns    a text, such as "1/3"
+	#   warning    a place outside the matrix is refused by name
+	#   see        Content
+	def Cell(nRow, nCol)
+		if nRow < 1 or nRow > @nRows or nCol < 1 or nCol > @nCols
+			StzRaise("There is no cell (" + String(nRow) + ", " + String(nCol) + ") in a " + String(@nRows) + " by " + String(@nCols) + " matrix.")
+		end
+		return @vvCells[nRow][nCol]
+	end
+
+	# TRUE if the other matrix has the same size and the same fraction in every cell.
+	#
+	#   pxOther    a stzExactMatrix, or a list of rows
+	#   returns    a boolean
+	#   see        Content
+	def IsEqualTo(pxOther)
+		vvB = this._RowsOf(pxOther)
+		if Len(vvB) != @nRows
+			return false
+		end
+		for i = 1 to @nRows
+			if Len(vvB[i]) != @nCols
+				return false
+			end
+			for j = 1 to @nCols
+				if vvB[i][j] != @vvCells[i][j]
+					return false
+				end
+			end
+		end
+		return true
+	end
+
+	# Returns the transpose: row i of the matrix becomes its column i.
+	#
+	#   returns    a stzExactMatrix
+	#   see        IsSymmetric
+	def Transposed
+		vvT = []
+		for j = 1 to @nCols
+			vtRow = []
+			for i = 1 to @nRows
+				vtRow + @vvCells[i][j]
+			end
+			vvT + vtRow
+		end
+		return new stzExactMatrix(vvT)
+	end
+
+	# Returns the exact product of the matrix by another, this one on the left.
+	#
+	#   pxOther    a stzExactMatrix, or a list of rows, with as many rows as this one has columns
+	#   returns    a stzExactMatrix
+	#   warning    sizes that cannot multiply are refused by name
+	#   see        Residual
+	def Times(pxOther)
+		vvB = this._RowsOf(pxOther)
+		nK = Len(vvB)
+		if nK != @nCols
+			StzRaise("A " + String(@nRows) + " by " + String(@nCols) + " matrix multiplies a matrix of " + String(@nCols) + " rows, and this one has " + String(nK) + ".")
+		end
+		nC = Len(vvB[1])
+		vvP = []
+		for i = 1 to @nRows
+			vtRow = []
+			for j = 1 to nC
+				tS = "0"
+				for k = 1 to nK
+					tS = _StzRatOp("+", tS, _StzRatOp("*", @vvCells[i][k], vvB[k][j]))
+				end
+				vtRow + tS
+			end
+			vvP + vtRow
+		end
+		return new stzExactMatrix(vvP)
+	end
+
+	# TRUE if the matrix is square and equal to its transpose, cell for cell.
+	#
+	#   returns    a boolean
+	#   see        LdlLower, IsPositiveDefinite
+	def IsSymmetric
+		if @nRows != @nCols
+			return false
+		end
+		for i = 1 to @nRows
+			for j = 1 to i
+				if @vvCells[i][j] != @vvCells[j][i]
+					return false
+				end
+			end
+		end
+		return true
+	end
+
+	# Returns L of P A = L U: lower triangular, ones on its diagonal, every multiplier of the elimination below it.
+	#
+	#   returns    a stzExactMatrix
+	#   note       the pivot of each column is the largest entry in size left in it, the first on a tie, so P
+	#              is the one stzMatrix's floating-point LU chooses; a singular matrix has an LU too, with a
+	#              zero pivot on U's diagonal
+	#   warning    a matrix that is not square is refused by name
+	#   see        LuUpper, LuPermutation, Pivots
+	def LuLower
+		this._MakeLu()
+		return new stzExactMatrix(@vvLower)
+	end
+
+	# Returns U of P A = L U: upper triangular, the pivots on its diagonal.
+	#
+	#   returns    a stzExactMatrix
+	#   see        LuLower, Pivots
+	def LuUpper
+		this._MakeLu()
+		return new stzExactMatrix(@vvUpper)
+	end
+
+	# Returns P of P A = L U: the permutation that puts the rows of A in the order the elimination used them.
+	#
+	#   returns    a stzExactMatrix of zeros and ones, one 1 in every row and column
+	#   see        LuLower
+	def LuPermutation
+		this._MakeLu()
+		vvP = []
+		for i = 1 to @nRows
+			vtRow = []
+			for j = 1 to @nRows
+				if @viPerm[i] = j
+					vtRow + "1"
+				else
+					vtRow + "0"
+				end
+			end
+			vvP + vtRow
+		end
+		return new stzExactMatrix(vvP)
+	end
+
+	# Returns the pivots of the elimination, U's diagonal, each the fraction it is.
+	#
+	#   returns    a list of texts, one per column, such as [ "1", "1/12", "1/120", "-1/4200" ]
+	#   note       a pivot of "0" is where the matrix is singular
+	#   see        LuUpper, Determinant
+	def Pivots
+		this._MakeLu()
+		vtP = []
+		for i = 1 to @nRows
+			vtP + @vvUpper[i][i]
+		end
+		return vtP
+	end
+
+	# Returns the determinant, exactly: the product of the pivots, its sign turned once for every row exchange.
+	#
+	#   returns    a text, such as "1/6048000"; "0" for a singular matrix
+	#   see        Pivots, IsSingular
+	def Determinant
+		this._MakeLu()
+		tD = "1"
+		for i = 1 to @nRows
+			tD = _StzRatOp("*", tD, @vvUpper[i][i])
+		end
+		if @nSwaps % 2 = 1
+			tD = _StzRatNegText(tD)
+		end
+		return tD
+	end
+
+	# TRUE if the matrix is square and one of its pivots is zero, so it has no inverse.
+	#
+	#   returns    a boolean
+	#   see        Determinant
+	def IsSingular
+		this._MakeLu()
+		return this._ZeroPivot() > 0
+	end
+
+	# Returns the exact solution x of A x = b, by L, U and P.
+	#
+	#   pxB        the right-hand side, one exact value per row
+	#   returns    a list of texts, one per unknown
+	#   warning    a singular matrix is refused, naming its zero pivot; so is a b of the wrong length
+	#   see        Residual, Inverse
+	def Solve(pxB)
+		this._MakeLu()
+		this._RefuseSingular("A x = b has no single solution")
+		if not IsList(pxB)
+			StzRaise("The right-hand side is a list with one value per row.")
+		end
+		if Len(pxB) != @nRows
+			StzRaise("This matrix has " + String(@nRows) + " rows; the right-hand side has " + String(Len(pxB)) + " values.")
+		end
+		vtB = []
+		for i = 1 to @nRows
+			vtB + StzRationalOf(pxB[i])
+		end
+		return this._SolveFor(vtB)
+	end
+
+	# Returns A x - b, exactly: every entry is "0" when x solves the system.
+	#
+	#   pxX        the candidate solution, one exact value per column
+	#   pxB        the right-hand side, one exact value per row
+	#   returns    a list of texts, one per row
+	#   see        Solve
+	def Residual(pxX, pxB)
+		if Len(pxX) != @nCols
+			StzRaise("This matrix has " + String(@nCols) + " columns; x has " + String(Len(pxX)) + " values.")
+		end
+		if Len(pxB) != @nRows
+			StzRaise("This matrix has " + String(@nRows) + " rows; b has " + String(Len(pxB)) + " values.")
+		end
+		vtR = []
+		for i = 1 to @nRows
+			tS = _StzRatNegText(StzRationalOf(pxB[i]))
+			for j = 1 to @nCols
+				tS = _StzRatOp("+", tS, _StzRatOp("*", @vvCells[i][j], StzRationalOf(pxX[j])))
+			end
+			vtR + tS
+		end
+		return vtR
+	end
+
+	# Returns the exact inverse, one solve per column of the identity.
+	#
+	#   returns    a stzExactMatrix
+	#   warning    a singular matrix is refused, naming its zero pivot
+	#   see        Solve, Determinant
+	def Inverse
+		this._MakeLu()
+		this._RefuseSingular("it has no inverse")
+		vvCols = []
+		for j = 1 to @nRows
+			vtE = []
+			for i = 1 to @nRows
+				if i = j
+					vtE + "1"
+				else
+					vtE + "0"
+				end
+			end
+			vvCols + this._SolveFor(vtE)
+		end
+		vvI = []
+		for i = 1 to @nRows
+			vtRow = []
+			for j = 1 to @nRows
+				vtRow + vvCols[j][i]
+			end
+			vvI + vtRow
+		end
+		return new stzExactMatrix(vvI)
+	end
+
+	# Returns L of A = L D L^T, the exact form of Cholesky's factor, for a symmetric matrix.
+	#
+	#   returns    a stzExactMatrix: lower triangular with ones on its diagonal
+	#   note       Cholesky's own factor is L times the square root of D; the square roots leave the
+	#              fractions, so the exact factorisation stops at D
+	#   warning    a matrix that is not symmetric is refused; so is one whose pivot reaches zero before
+	#              the end, which is singular or needs rows exchanged
+	#   see        LdlDiagonal, IsPositiveDefinite
+	def LdlLower
+		this._MakeLdl()
+		this._RefuseLdlStop()
+		return new stzExactMatrix(@vvLdlLower)
+	end
+
+	# Returns D of A = L D L^T: the pivots of a symmetric elimination, each the ratio of two leading minors.
+	#
+	#   returns    a list of texts, one per row, such as [ "1", "1/12", "1/180", "1/2800" ]
+	#   warning    refused as LdlLower is
+	#   see        LdlLower
+	def LdlDiagonal
+		this._MakeLdl()
+		this._RefuseLdlStop()
+		return @vtLdlDiag
+	end
+
+	# TRUE if the matrix is symmetric and every pivot of A = L D L^T is above zero.
+	#
+	#   returns    a boolean
+	#   note       this is Sylvester's test: each pivot is a ratio of leading principal minors, so all are
+	#              positive exactly when all the minors are
+	#   see        LdlDiagonal
+	def IsPositiveDefinite
+		if not this.IsSymmetric()
+			return false
+		end
+		this._MakeLdl()
+		if @nLdlStop > 0
+			return false
+		end
+		for i = 1 to @nRows
+			if _StzRatIsNegative(@vtLdlDiag[i])
+				return false
+			end
+		end
+		return true
+	end
+
+	# Returns the matrix as lines of text, its columns aligned on the right.
+	#
+	#   returns    a text, one line per row
+	#   see        Content
+	def Text
+		vnW = []
+		for j = 1 to @nCols
+			nW = 0
+			for i = 1 to @nRows
+				if Len(@vvCells[i][j]) > nW
+					nW = Len(@vvCells[i][j])
+				end
+			end
+			vnW + nW
+		end
+		tOut = ""
+		for i = 1 to @nRows
+			tLine = ""
+			for j = 1 to @nCols
+				tC = @vvCells[i][j]
+				nPad = vnW[j] - Len(tC)
+				if j > 1
+					tLine = tLine + "  "
+				end
+				for k = 1 to nPad
+					tLine = tLine + " "
+				end
+				tLine = tLine + tC
+			end
+			if i > 1
+				tOut = tOut + Char(10)
+			end
+			tOut = tOut + tLine
+		end
+		return tOut
+	end
+
+	# ── the factorisations ────────────────────────────────────────────────
+
+	def _RowsOf(pxOther)
+		if IsObject(pxOther)
+			return pxOther.Content()
+		end
+		oM = new stzExactMatrix(pxOther)
+		return oM.Content()
+	end
+
+	def _MakeLu
+		if @bLuMade
+			return
+		end
+		if @nRows != @nCols
+			StzRaise("P A = L U takes a square matrix; this one is " + String(@nRows) + " by " + String(@nCols) + ".")
+		end
+		nN = @nRows
+		vvA = @vvCells
+		vvL = []
+		viP = []
+		for i = 1 to nN
+			viP + i
+			vtRow = []
+			for j = 1 to nN
+				vtRow + "0"
+			end
+			vvL + vtRow
+		end
+		nSwaps = 0
+		for k = 1 to nN
+			# the pivot: the largest in size among rows k to n of column k, the first on a tie
+			nBest = k
+			for i = k + 1 to nN
+				if _StzRatCompare(vvA[i][k], vvA[nBest][k], true) > 0
+					nBest = i
+				end
+			end
+			if nBest != k
+				vtT = vvA[k]
+				vvA[k] = vvA[nBest]
+				vvA[nBest] = vtT
+				vtT = vvL[k]
+				vvL[k] = vvL[nBest]
+				vvL[nBest] = vtT
+				nT = viP[k]
+				viP[k] = viP[nBest]
+				viP[nBest] = nT
+				nSwaps = nSwaps + 1
+			end
+			if vvA[k][k] != "0"
+				for i = k + 1 to nN
+					if vvA[i][k] != "0"
+						tF = _StzRatOp("/", vvA[i][k], vvA[k][k])
+						vvL[i][k] = tF
+						vvA[i][k] = "0"
+						for j = k + 1 to nN
+							vvA[i][j] = _StzRatOp("-", vvA[i][j], _StzRatOp("*", tF, vvA[k][j]))
+						end
+					end
+				end
+			end
+		end
+		for i = 1 to nN
+			vvL[i][i] = "1"
+		end
+		@vvLower = vvL
+		@vvUpper = vvA
+		@viPerm = viP
+		@nSwaps = nSwaps
+		@bLuMade = true
+	end
+
+	def _ZeroPivot
+		for i = 1 to @nRows
+			if @vvUpper[i][i] = "0"
+				return i
+			end
+		end
+		return 0
+	end
+
+	def _RefuseSingular(tWhat)
+		nZ = this._ZeroPivot()
+		if nZ > 0
+			StzRaise("This matrix is singular -- pivot " + String(nZ) + " is 0 -- so " + tWhat + ".")
+		end
+	end
+
+	# forward through L on P b, then back through U
+	def _SolveFor(vtB)
+		nN = @nRows
+		vtY = []
+		for i = 1 to nN
+			tS = vtB[@viPerm[i]]
+			for j = 1 to i - 1
+				tS = _StzRatOp("-", tS, _StzRatOp("*", @vvLower[i][j], vtY[j]))
+			end
+			vtY + tS
+		end
+		vtX = []
+		for i = 1 to nN
+			vtX + "0"
+		end
+		for nI = 0 to nN - 1
+			nAt = nN - nI
+			tS = vtY[nAt]
+			for j = nAt + 1 to nN
+				tS = _StzRatOp("-", tS, _StzRatOp("*", @vvUpper[nAt][j], vtX[j]))
+			end
+			vtX[nAt] = _StzRatOp("/", tS, @vvUpper[nAt][nAt])
+		end
+		return vtX
+	end
+
+	def _MakeLdl
+		if @bLdlMade
+			return
+		end
+		if not this.IsSymmetric()
+			StzRaise("A = L D L^T takes a symmetric matrix, and this one is not: compare cells (i, j) and (j, i).")
+		end
+		nN = @nRows
+		vvL = []
+		for i = 1 to nN
+			vtRow = []
+			for j = 1 to nN
+				if i = j
+					vtRow + "1"
+				else
+					vtRow + "0"
+				end
+			end
+			vvL + vtRow
+		end
+		vtD = []
+		nStop = 0
+		for j = 1 to nN
+			if nStop = 0
+				tS = @vvCells[j][j]
+				for k = 1 to j - 1
+					tS = _StzRatOp("-", tS, _StzRatOp("*", _StzRatOp("*", vvL[j][k], vvL[j][k]), vtD[k]))
+				end
+				vtD + tS
+				if tS = "0"
+					nStop = j
+				else
+					for i = j + 1 to nN
+						tT = @vvCells[i][j]
+						for k = 1 to j - 1
+							tT = _StzRatOp("-", tT, _StzRatOp("*", _StzRatOp("*", vvL[i][k], vvL[j][k]), vtD[k]))
+						end
+						vvL[i][j] = _StzRatOp("/", tT, tS)
+					end
+				end
+			end
+		end
+		@vvLdlLower = vvL
+		@vtLdlDiag = vtD
+		@nLdlStop = nStop
+		@bLdlMade = true
+	end
+
+	def _RefuseLdlStop
+		if @nLdlStop > 0
+			StzRaise("A = L D L^T stops at pivot " + String(@nLdlStop) + ", which is 0: this symmetric matrix is singular or needs rows exchanged, and P A = L U factors it.")
+		end
+	end
+end

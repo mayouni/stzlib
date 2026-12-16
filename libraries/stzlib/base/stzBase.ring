@@ -162,6 +162,7 @@ ok
     load "graphics/stzMaterialGraph.ring"
     load "number/stzPolynomial.ring"
     load "number/stzMathFunction.haro"
+    load "number/stzExactMatrix.haro"
     load "number/stzObjective.ring"
     load "number/stzPCA.ring"
     load "number/stzEmbedding.ring"

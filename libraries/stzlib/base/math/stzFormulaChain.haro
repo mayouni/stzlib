@@ -336,10 +336,20 @@ class stzFormulaChain from stzObject
 	@bInline = false
 	@nDepth = 0
 
+	# Builds an empty chain; its quantities, steps, joints and routes are declared after.
+	#
+	#   returns    nothing; the chain is built
+	#   see        Quantity, Step, Check
 	def init
 	end
 
 	# Declares a quantity: its name, its unit, and the interval [xLo, xHi] of the values it may take.
+	#
+	#   tName      the quantity's name, as the formulas write it
+	#   tUnit      its unit, such as "m/s" or "kg*m^2/s^2"
+	#   xLo        the smallest value it may take
+	#   xHi        the largest value it may take
+	#   returns    nothing; the quantity is declared
 	def Quantity(tName, tUnit, xLo, xHi)
 		if not IsString(tName) or tName = "" or not _ChainIsLetter(tName[1])
 			StzRaise("MATH-CHAIN-NAME: a quantity's name begins with a letter, such as v or speed.")
@@ -365,6 +375,10 @@ class stzFormulaChain from stzObject
 	end
 
 	# Declares that the quantity tOut is computed by the formula tExpr from other declared quantities.
+	#
+	#   tOut       the quantity the step computes
+	#   tExpr      its formula, in the declared quantities
+	#   returns    nothing; the step is declared
 	def Step(tOut, tExpr)
 		if this._QIndex(tOut) = 0
 			StzRaise("MATH-CHAIN-UNDECLARED: declare the quantity " + tOut + " before the step that computes it.")
@@ -377,18 +391,28 @@ class stzFormulaChain from stzObject
 	end
 
 	# Declares that the quantity tFrom feeds the quantity tTo, two names for one joint between two formulas.
+	#
+	#   tFrom      the quantity one formula computes
+	#   tTo        the quantity the next formula reads
+	#   returns    nothing; the joint is declared
 	def Link(tFrom, tTo)
 		@vtLinkFrom + tFrom
 		@vtLinkTo + tTo
 	end
 
 	# Declares that the quantity tName, computed through the chain, equals the formula tExpr for every allowed input.
+	#
+	#   tName      the quantity the chain computes
+	#   tExpr      the other route to it, in the chain's inputs
+	#   returns    nothing; the route is declared
 	def Route(tName, tExpr)
 		@vtRouteName + tName
 		@vtRouteExpr + tExpr
 	end
 
 	# Asks the four questions of every step, joint and route; true when every answer is PROVED.
+	#
+	#   returns    true when every answer is PROVED; Results, Verdict and Report then read the answers
 	def Check
 		@vrResults = []
 		nSteps = Len(@vtStepOut)
@@ -414,22 +438,38 @@ class stzFormulaChain from stzObject
 		return true
 	end
 
-	# Every answer of the last Check(), each a record of check, subject, verdict and detail.
+	# Returns every answer of the last Check(), each a map of its check, subject, verdict and detail.
+	#
+	#   returns    a list of maps with the keys "check", "subject", "verdict" and "detail"
+	#   see        Verdict, Detail, Report
 	def Results
 		return @vrResults
 	end
 
-	# The verdict of one question of the last Check(), such as Verdict("range", "v"); "" when it was not asked.
+	# Returns the verdict of one question of the last Check(): PROVED, REFUTED or UNPROVED.
+	#
+	#   tCheck     the question: "units", "range", "denominators" or "route"
+	#   tSubject   the step, joint or route it was asked of, such as "v"
+	#   returns    a text; "" when that question was not asked
+	#   see        Detail, Results
 	def Verdict(tCheck, tSubject)
 		return this._Field(tCheck, tSubject, "verdict")
 	end
 
-	# The detail of one answer: the reason, or the counterexample Z3 found.
+	# Returns the detail of one answer of the last Check(): its reason, or the counterexample Z3 found.
+	#
+	#   tCheck     the question, as Verdict takes it
+	#   tSubject   the step, joint or route it was asked of
+	#   returns    a text; "" when that question was not asked
+	#   see        Verdict
 	def Detail(tCheck, tSubject)
 		return this._Field(tCheck, tSubject, "detail")
 	end
 
-	# One line per answer, for a person to read.
+	# Returns one line per answer of the last Check(), its verdict first, for a person to read.
+	#
+	#   returns    a list of texts, such as "PROVED  range of v: ..."
+	#   see        Results
 	def Report
 		vtOut = []
 		nR = Len(@vrResults)
@@ -444,8 +484,12 @@ class stzFormulaChain from stzObject
 		return vtOut
 	end
 
-	# The formula of a quantity written in the chain's inputs alone: each quantity a step computes is replaced by
-	# its formula, in parentheses. E computed from m and v, v from d and t: "m * (d / t)^2 / 2".
+	# Returns the formula of a quantity written in the chain's inputs alone, each computed quantity replaced by its formula.
+	#
+	#   tName      the quantity
+	#   returns    a text: E computed from m and v, and v from d and t, gives "m * (d / t)^2 / 2"; an input
+	#              gives its own name
+	#   see        RouteClaim
 	def CombinedLaw(tName)
 		nS = this._StepIndex(tName)
 		if nS = 0
@@ -454,10 +498,15 @@ class stzFormulaChain from stzObject
 		return this._InlineText(@vtStepExpr[nS], 0)
 	end
 
-	# A route as a claim of the mathematics plane: its two sides in the chain's inputs, ready for stzMathClaim's
-	# check and its Lean door (M6). Only a route that divides by nothing is handed over: a claim states its law for
-	# every value, and two polynomials that agree on a box of allowed inputs agree everywhere, while a quotient holds
-	# only where its denominator is not zero (MATH-CHAIN-HYPOTHESIS). stzMathClaim reads single-letter variables.
+	# Returns a route as a claim of the mathematics plane, its two sides in the chain's inputs, for stzMathClaim.
+	#
+	#   nRoute     the route's place, 1 for the first route declared
+	#   returns    a stzMathClaim, ready for its check and its Lean door (M6)
+	#   warning    only a route that divides by nothing is handed over: a claim states its law for every value,
+	#              and two polynomials that agree on a box of allowed inputs agree everywhere, while a quotient
+	#              holds only where its denominator is not zero (MATH-CHAIN-HYPOTHESIS); stzMathClaim reads
+	#              single-letter variables
+	#   see        CombinedLaw
 	def RouteClaim(nRoute)
 		tL = this.CombinedLaw(@vtRouteName[nRoute])
 		tR = this._InlineText(@vtRouteExpr[nRoute], 0)

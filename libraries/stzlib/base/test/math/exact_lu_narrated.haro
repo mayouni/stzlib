@@ -1,0 +1,352 @@
+# THE ROW 4 GUARD OF THE MATHEMATICS PLANE -- MATH-EXACT-LU-01: LU and LDL^T
+# over exact fractions, stzExactMatrix, judged against answers computed
+# OUTSIDE it.
+#
+# Where the expected answers come from: _gen_exact_lu_reference.py, beside
+# this file, with Python's fractions module and no rounding anywhere. The
+# solution of H x = [1, 1, ...] is exact_solve_ones, lines 24-47 of
+# ../number/_gen_numpy_reference.py (Gauss-Jordan, first nonzero pivot),
+# lifted out unchanged; a determinant is the Leibniz sum over every
+# permutation, with no elimination; a pivot of L D L^T is the ratio of two
+# leading minors; an inverse is Gauss-Jordan on [A | I]. Run the script and
+# compare its lines with the constants below if a value is ever doubted.
+#
+# Row 4's done-when, from the plan: a 4 x 4 rational system solved with ZERO
+# residual (scene 2), every pivot shown as the fraction it is (scene 3), on
+# row 1's shape, P A = L U, checked against the engine's floating-point LU
+# (scene 3 again).
+#
+#   cd libraries/stzlib/base/test/math
+#   haro exact_lu_narrated.haro          (STZ_ENGINE_DIR names the engine root)
+load "../../stzBase.ring"
+
+$nPass = 0
+$nFail = 0
+
+? "-- 1. A FRACTION IS EXACT, AND A VALUE THAT IS NOT IS REFUSED BY NAME"
+chk("StzRationalOf reads a text, a decimal, an integer and a whole float: 6/-8, 0.25, -12.50, 7, 2.0f", StzRationalOf("6/-8") = "-3/4" and StzRationalOf(0.25) = "1/4" and StzRationalOf(-12.50) = "-25/2" and StzRationalOf(7) = "7" and StzRationalOf(2.0f) = "2")
+chk("1/2 and 1/3: sum 5/6, difference 1/6, product 1/6, quotient 3/2", StzRationalAdd("1/2", "1/3") = "5/6" and StzRationalSub("1/2", "1/3") = "1/6" and StzRationalMul("1/2", "1/3") = "1/6" and StzRationalDiv("1/2", "1/3") = "3/2")
+chk("1/3 is above 0.33 and below 0.34, and equal to 2/6", StzRationalCompare("1/3", 0.33) = 1 and StzRationalCompare("1/3", 0.34) = -1 and StzRationalCompare("1/3", "2/6") = 0)
+chk("the float nearest 1/3 is the float 1/3", _Near(StzRationalToFloat("1/3"), 1.0f / 3.0f))
+chk("0.1f is refused: a float's digits are not its value", _Refuses1("0.1f", "near, never exact"))
+chk("a zero denominator is refused", _Refuses1("1/0", "denominator of zero"))
+chk("a text that is not a number is refused, quoted", _Refuses1("a/b", "is not an exact number"))
+chk("a division by zero is refused, not answered", _RefusesDivision())
+
+? "-- 2. THE 4 x 4 HILBERT SYSTEM, SOLVED WITH A RESIDUAL OF EXACTLY ZERO"
+# H[i][j] = 1/(i + j - 1). In floating point the matrix itself is already
+# rounded (1/3 is not a float), and the solution comes back near [-4, 60,
+# -180, 140]; here it IS that vector, and A x - b is zero in every entry.
+oH4 = new stzExactMatrix(_Hilbert(4))
+vtX = oH4.Solve([ 1, 1, 1, 1 ])
+chk("H4 x = [1, 1, 1, 1] gives x = [-4, 60, -180, 140], as exact_solve_ones gives", _ListIs(vtX, [ "-4", "60", "-180", "140" ]))
+chk("the residual H4 x - b is 0 in all four entries", _ListIs(oH4.Residual(vtX, [ 1, 1, 1, 1 ]), [ "0", "0", "0", "0" ]))
+chk("NEGATIVE: the residual of a wrong x is not zero (x[4] = 141)", not _ListIs(oH4.Residual([ -4, 60, -180, 141 ], [ 1, 1, 1, 1 ]), [ "0", "0", "0", "0" ]))
+
+? "-- 3. EVERY PIVOT AS A FRACTION, ON ROW 1'S SHAPE: P A = L U"
+chk("H4's pivots are 1, 1/12, 1/120, -1/4200  [" + _Join(oH4.Pivots()) + "]", _ListIs(oH4.Pivots(), [ "1", "1/12", "1/120", "-1/4200" ]))
+chk("one exchange, rows 3 and 4 at the third column: P is [1 0 0 0; 0 1 0 0; 0 0 0 1; 0 0 1 0]", oH4.LuPermutation().IsEqualTo([ [ 1, 0, 0, 0 ], [ 0, 1, 0, 0 ], [ 0, 0, 0, 1 ], [ 0, 0, 1, 0 ] ]))
+chk("the determinant is 1/6048000, the Leibniz sum's, and the pivots' product with one sign turned", oH4.Determinant() = "1/6048000")
+chk("P A = L U, entry by entry, with no tolerance", oH4.LuPermutation().Times(oH4).IsEqualTo(oH4.LuLower().Times(oH4.LuUpper())))
+chk("L is unit lower triangular and U upper triangular", _IsUnitLower(oH4.LuLower()) and _IsUpper(oH4.LuUpper()))
+# row 1's engine factors the floating-point matrix with the same pivot rule;
+# where nothing is near a tie the two must agree to rounding
+oA3 = new stzExactMatrix([ [ 1, 2, 3 ], [ 4, 5, 6 ], [ 7, 8, 10 ] ])
+chk("[1 2 3; 4 5 6; 7 8 10]: L = [1 0 0; 1/7 1 0; 4/7 1/2 1], the fractions row 1's guard pins", oA3.LuLower().IsEqualTo([ [ 1, 0, 0 ], [ "1/7", 1, 0 ], [ "4/7", "1/2", 1 ] ]))
+chk("...U = [7 8 10; 0 6/7 11/7; 0 0 -1/2], and the determinant -3", oA3.LuUpper().IsEqualTo([ [ 7, 8, 10 ], [ 0, "6/7", "11/7" ], [ 0, 0, "-1/2" ] ]) and oA3.Determinant() = "-3")
+xA3 = StzEngineMatrixNewFromList(3, 3, [ [ 1, 2, 3 ], [ 4, 5, 6 ], [ 7, 8, 10 ] ])
+chk("the engine's floating-point L, U and P (row 1) agree with the exact ones to 1e-12", _AgreesWithEngine(oA3, xA3))
+StzEngineMatrixFree(xA3)
+# but H4 has an exact TIE at its second pivot: after the first column, rows 2
+# and 3 both offer 1/12. The exact elimination keeps the first, as its rule
+# says; in floating point, rounding makes row 3's value the larger
+# (0.08333333333333334 against ...31), so row 1's engine takes row 3 there,
+# and every factor after differs. A pivot rule decides nothing on a tie that
+# only rounding breaks.
+tR2 = StzRationalSub("1/3", StzRationalMul("1/2", "1/2"))
+tR3 = StzRationalSub("1/4", StzRationalMul("1/3", "1/2"))
+chk("H4's second pivot is a tie: rows 2 and 3 both offer 1/12  [" + tR2 + " and " + tR3 + "], and the exact P keeps row 2", tR2 = "1/12" and tR3 = "1/12" and oH4.LuPermutation().Cell(2, 2) = "1")
+xH4 = StzEngineMatrixNewFromList(4, 4, _HilbertFloat(4))
+xP4 = StzEngineMatrixLuP(xH4)
+chk("...and the engine's floating-point LU takes row 3 there: rounding broke the tie", _Near(Float(StzEngineMatrixGet(xP4, 1, 2)), 1.0f))
+StzEngineMatrixFree(xP4)
+StzEngineMatrixFree(xH4)
+
+? "-- 4. PAST 64 BITS: THE 8 x 8 HILBERT SYSTEM"
+oH8 = new stzExactMatrix(_Hilbert(8))
+vnO = [ 1, 1, 1, 1, 1, 1, 1, 1 ]
+vtX8 = oH8.Solve(vnO)
+chk("H8 x = ones gives the integers exact_solve_ones gives  [" + _Join(vtX8) + "]", _ListIs(vtX8, [ "-8", "504", "-7560", "46200", "-138600", "216216", "-168168", "51480" ]))
+chk("...with a residual of exactly 0 in all eight entries", _ListIs(oH8.Residual(vtX8, vnO), [ "0", "0", "0", "0", "0", "0", "0", "0" ]))
+chk("det H8 is 1/365356847125734485878112256000000, the Leibniz sum over 40,320 permutations; its denominator needs 109 bits", oH8.Determinant() = "1/365356847125734485878112256000000")
+
+? "-- 5. EVERY KIND OF EXACT INPUT, AND A ROW EXCHANGE AT THE FIRST PIVOT"
+oM = new stzExactMatrix([ [ "1/2", 3, -1, "2/3" ], [ 4, "-1/5", 0.25, 1 ], [ -2, 1, "7/3", 0 ], [ 0, "5/4", 1, -3 ] ])
+vxBm = [ 1, "1/2", -2, "3/7" ]
+vtXm = oM.Solve(vxBm)
+chk("x = [2609/10234, 1335/10234, -49755/71638, -91701/286552], as Gauss-Jordan gives", _ListIs(vtXm, [ "2609/10234", "1335/10234", "-49755/71638", "-91701/286552" ]))
+chk("...with a residual of exactly 0", _ListIs(oM.Residual(vtXm, vxBm), [ "0", "0", "0", "0" ]))
+chk("the determinant is 5117/45 and the pivots 4, 121/40, 365/132, -40936/12045", oM.Determinant() = "5117/45" and _ListIs(oM.Pivots(), [ "4", "121/40", "365/132", "-40936/12045" ]))
+chk("P exchanges rows 1 and 2, the 4 being the largest of column 1", oM.LuPermutation().IsEqualTo([ [ 0, 1, 0, 0 ], [ 1, 0, 0, 0 ], [ 0, 0, 1, 0 ], [ 0, 0, 0, 1 ] ]))
+# no tie anywhere in this one, so row 1's engine, given the rounded floats,
+# must choose the same rows and agree with every factor to rounding
+xM = StzEngineMatrixNewFromList(4, 4, _FloatsOf(oM))
+chk("the engine's floating-point L, U and P (row 1), from the rounded floats, agree with the exact ones to 1e-12", _AgreesWithEngine(oM, xM))
+StzEngineMatrixFree(xM)
+
+? "-- 6. A = L D L^T, CHOLESKY'S EXACT FORM, FOR A SYMMETRIC MATRIX"
+chk("H4's D is 1, 1/12, 1/180, 1/2800: each the ratio of two leading minors  [" + _Join(oH4.LdlDiagonal()) + "]", _ListIs(oH4.LdlDiagonal(), [ "1", "1/12", "1/180", "1/2800" ]))
+chk("...and L is [1 0 0 0; 1/2 1 0 0; 1/3 1 1 0; 1/4 9/10 3/2 1]", oH4.LdlLower().IsEqualTo([ [ 1, 0, 0, 0 ], [ "1/2", 1, 0, 0 ], [ "1/3", 1, 1, 0 ], [ "1/4", "9/10", "3/2", 1 ] ]))
+chk("L D L^T gives H4 back, entry by entry", oH4.LdlLower().Times(_Diagonal(oH4.LdlDiagonal())).Times(oH4.LdlLower().Transposed()).IsEqualTo(oH4))
+chk("H4 is positive definite: every pivot of D is above 0", oH4.IsPositiveDefinite())
+oQ = new stzExactMatrix([ [ 1, 2 ], [ 2, 1 ] ])
+chk("NEGATIVE: [1 2; 2 1] is symmetric and not positive definite: D = [1, -3]", _ListIs(oQ.LdlDiagonal(), [ "1", "-3" ]) and not oQ.IsPositiveDefinite())
+oZ = new stzExactMatrix([ [ 0, 1 ], [ 1, 0 ] ])
+chk("[0 1; 1 0] stops at its first pivot, 0: L D L^T is refused by name, and P A = L U factors it (det -1)", _RefusesLdl(oZ) and not oZ.IsPositiveDefinite() and oZ.Determinant() = "-1")
+chk("a matrix that is not symmetric is refused by L D L^T", _RefusesLdl(oM))
+
+? "-- 7. A SINGULAR MATRIX SHOWS ITS ZERO PIVOT, AND HAS NO SOLUTION AND NO INVERSE"
+oS = new stzExactMatrix([ [ 1, 2, 3 ], [ 2, 4, 6 ], [ 1, 1, 1 ] ])
+chk("[1 2 3; 2 4 6; 1 1 1]: pivots 2, -1, 0 and determinant 0, the Leibniz sum's", _ListIs(oS.Pivots(), [ "2", "-1", "0" ]) and oS.Determinant() = "0" and oS.IsSingular())
+chk("...and P A = L U still holds: the elimination runs past the zero pivot", oS.LuPermutation().Times(oS).IsEqualTo(oS.LuLower().Times(oS.LuUpper())))
+chk("Solve is refused, naming pivot 3", _RefusesSingular(oS, "solve"))
+chk("Inverse is refused, naming pivot 3", _RefusesSingular(oS, "inverse"))
+
+? "-- 8. THE INVERSE OF H4 IS A MATRIX OF INTEGERS"
+oI = oH4.Inverse()
+chk("inverse H4 = [16 -120 240 -140; -120 1200 -2700 1680; 240 -2700 6480 -4200; -140 1680 -4200 2800], as Gauss-Jordan gives", oI.IsEqualTo([ [ 16, -120, 240, -140 ], [ -120, 1200, -2700, 1680 ], [ 240, -2700, 6480, -4200 ], [ -140, 1680, -4200, 2800 ] ]))
+chk("H4 times its inverse is the identity, exactly", oH4.Times(oI).IsEqualTo(_Diagonal([ 1, 1, 1, 1 ])))
+
+? "-- 9. A MATRIX THAT CANNOT BE BUILT OR FACTORED IS REFUSED BY NAME"
+chk("a float cell is refused, naming its row and column", _RefusesBuild([ [ 1, 0.1f ], [ 2, 3 ] ], "Row 1, column 2"))
+chk("rows of unequal length are refused", _RefusesBuild([ [ 1, 2 ], [ 3 ] ], "equally long"))
+oW = new stzExactMatrix([ [ 1, 2, 3 ], [ 4, 5, 6 ] ])
+chk("P A = L U of a 2 x 3 matrix is refused: it takes a square one", _RefusesLu(oW))
+chk("the product of 2 x 3 by 3 x 1 is exact: [3; 17/2]", oW.Times([ [ 1 ], [ "1/2" ], [ "1/3" ] ]).IsEqualTo([ [ 3 ], [ "17/2" ] ]))
+
+? "=============================================================="
+? " " + String($nPass) + " ok, " + String($nFail) + " failed"
+? "=============================================================="
+if $nFail > 0
+	Shutdown(1)
+end
+
+func chk(tLabel, bCond)
+	if bCond
+		$nPass++
+		? "   ok   " + tLabel
+	else
+		$nFail++
+		? "  FAIL  " + tLabel
+	end
+end
+
+# two floats agree to 1e-12
+func _Near(fA, fB)
+	fD = fA - fB
+	if fD < 0.0f
+		fD = -fD
+	end
+	return fD < 0.000000000001f
+end
+
+func _ListIs(vtA, vtB)
+	if Len(vtA) != Len(vtB)
+		return false
+	end
+	nN = Len(vtA)
+	for i = 1 to nN
+		if vtA[i] != vtB[i]
+			return false
+		end
+	end
+	return true
+end
+
+func _Join(vtA)
+	tOut = ""
+	nN = Len(vtA)
+	for i = 1 to nN
+		if i > 1
+			tOut = tOut + ", "
+		end
+		tOut = tOut + vtA[i]
+	end
+	return tOut
+end
+
+func _Hilbert(nN)
+	vvH = []
+	for i = 1 to nN
+		vtR = []
+		for j = 1 to nN
+			vtR + ("1/" + String(i + j - 1))
+		end
+		vvH + vtR
+	end
+	return vvH
+end
+
+func _HilbertFloat(nN)
+	vvH = []
+	for i = 1 to nN
+		vfR = []
+		for j = 1 to nN
+			vfR + (1.0f / Float(i + j - 1))
+		end
+		vvH + vfR
+	end
+	return vvH
+end
+
+func _FloatsOf(oM)
+	vvF = []
+	nR = oM.NumberOfRows()
+	nC = oM.NumberOfColumns()
+	for i = 1 to nR
+		vfR = []
+		for j = 1 to nC
+			vfR + StzRationalToFloat(oM.Cell(i, j))
+		end
+		vvF + vfR
+	end
+	return vvF
+end
+
+func _Diagonal(vxD)
+	nN = Len(vxD)
+	vvD = []
+	for i = 1 to nN
+		vxR = []
+		for j = 1 to nN
+			if i = j
+				vxR + vxD[i]
+			else
+				vxR + 0
+			end
+		end
+		vvD + vxR
+	end
+	return new stzExactMatrix(vvD)
+end
+
+func _IsUnitLower(oL)
+	nN = oL.NumberOfRows()
+	for i = 1 to nN
+		if oL.Cell(i, i) != "1"
+			return false
+		end
+		for j = i + 1 to nN
+			if oL.Cell(i, j) != "0"
+				return false
+			end
+		end
+	end
+	return true
+end
+
+func _IsUpper(oU)
+	nN = oU.NumberOfRows()
+	for i = 2 to nN
+		for j = 1 to i - 1
+			if oU.Cell(i, j) != "0"
+				return false
+			end
+		end
+	end
+	return true
+end
+
+# the exact L, U and P against the engine's floating-point ones, cell by cell, to 1e-12
+func _AgreesWithEngine(oE, xM)
+	xL = StzEngineMatrixLuL(xM)
+	xU = StzEngineMatrixLuU(xM)
+	xP = StzEngineMatrixLuP(xM)
+	voE = [ oE.LuLower(), oE.LuUpper(), oE.LuPermutation() ]
+	vxF = [ xL, xU, xP ]
+	nN = oE.NumberOfRows()
+	bOk = true
+	for k = 1 to 3
+		for i = 1 to nN
+			for j = 1 to nN
+				fE = StzRationalToFloat(voE[k].Cell(i, j))
+				fF = Float(StzEngineMatrixGet(vxF[k], i - 1, j - 1))
+				if not _Near(fE, fF)
+					bOk = false
+				end
+			end
+		end
+	end
+	StzEngineMatrixFree(xL)
+	StzEngineMatrixFree(xU)
+	StzEngineMatrixFree(xP)
+	return bOk
+end
+
+func _Refuses1(tValue, tWords)
+	tMsg = ""
+	try
+		if tValue = "0.1f"
+			StzRationalOf(0.1f)
+		else
+			StzRationalOf(tValue)
+		end
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return StkFindFirst(tWords, tMsg) > 0
+end
+
+func _RefusesDivision
+	tMsg = ""
+	try
+		StzRationalDiv(1, 0)
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return StkFindFirst("Division by zero", tMsg) > 0
+end
+
+func _RefusesLdl(oM)
+	tMsg = ""
+	try
+		oM.LdlLower()
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return StkFindFirst("L D L^T", tMsg) > 0
+end
+
+func _RefusesSingular(oM, tWhat)
+	tMsg = ""
+	try
+		if tWhat = "solve"
+			oM.Solve([ 1, 2, 3 ])
+		else
+			oM.Inverse()
+		end
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return StkFindFirst("pivot 3 is 0", tMsg) > 0
+end
+
+func _RefusesBuild(vxRows, tWords)
+	tMsg = ""
+	try
+		oB = new stzExactMatrix(vxRows)
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return StkFindFirst(tWords, tMsg) > 0
+end
+
+func _RefusesLu(oM)
+	tMsg = ""
+	try
+		oM.LuLower()
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return StkFindFirst("square", tMsg) > 0
+end
