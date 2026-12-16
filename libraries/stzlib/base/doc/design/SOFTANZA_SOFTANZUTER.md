@@ -658,6 +658,25 @@ window an old pattern answers for a new one), and **a skill refused from inside*
 **is not an act**. Two words of Haro cost a run each: a variable named `oN` or `oK` reads as the keyword `on` or `ok`,
 and the program stops at that line.
 
-**What comes next for SG.** An agent file declares its guards in the same words, so that an agent written as a file
-carries the patterns it must never complete: a `guards:` key, each guard a name and a line such as
-`act read-secret then send-mail within 300000`, read by the court with the rest of the file.
+**The agent file's guards, built 2026-12-16.** An agent written as a file carries the patterns it must never
+complete, in a `guards:` block of the `.zpia` file read by the court with the rest of the file. Each guard is a name and
+a pattern in one of three forms:
+
+    guards:
+      no-wire: wire-money
+      mail-burst: send-mail 4 times within 60 seconds
+      read-then-send: read-secret then send-mail within 5 minutes
+
+The court builds one `stzDetection` for each (any, burst, sequence) and `ToAgent` gives them to the agent, in the
+file's order. Six things are findings, and a file with any of them is not an agent: a pattern in none of the three
+forms; a window whose number is not a whole number above zero or whose unit is not ms, seconds, minutes or hours (a
+window is never a bare number, which one reader takes for seconds and another for milliseconds); a burst of fewer
+than two acts; an action that no skill's effect names (a guard on an act the agent never takes watches nothing, and is
+most often a misspelt name); two guards of one name; and guards in an llm agent's file, since an llm agent proposes and
+takes no act. The SG guard gained scene 8 (25 assertions; 79 in all). Thirteen faults planted one at a time in the
+court are each caught, nine by a failed assertion and four by the run stopping. The 24 other agent and security guards
+that read agent files or agents, and print a total, give the same results before and after.
+
+One trap was paid on the way: `StzFind` returns the list of every position, so `StzFind(c, "0123456789") = 0` is
+never true; the court's test of a whole number read every word as one until a line held "5x". The court writes
+`len(StzFind(...)) = 0`.
