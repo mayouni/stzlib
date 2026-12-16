@@ -16,6 +16,7 @@ mod ffi;
 mod mbed;
 pub mod native;
 pub mod secret;
+mod sha256;
 #[cfg(test)]
 mod vectors;
 pub mod webauthn;
