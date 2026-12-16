@@ -56,7 +56,7 @@ logic guard -- library: <rust-target>/release/stz_logic.dll
   ok   stzenginelogicfdstat(0, ...) answers -1
   ok   stzenginelogicfderror(0) answers an empty text
   ok   stzenginelogicfdcodename(4) answers LOGIC-FD-NOT-ENCODABLE
-  (scene wall time: 2 ms)
+  (scene wall time: 0 ms)
 
 -- Scene 1. tier 1: one program, run and read back --
   ok   load the closure program: 0
@@ -228,7 +228,7 @@ logic guard -- library: <rust-target>/release/stz_logic.dll
   ok   codename(-1): empty
   ok   codename(2.5): LOGIC-SAT-BUDGET
   ok   codename(4): LOGIC-SAT-MODEL-WRONG
-  (scene wall time: 222 ms)
+  (scene wall time: 213 ms)
 
 -- Scene 4. tier 2: questions with unknowns, tabled --
   ok   load the left-recursive program: 0
@@ -306,7 +306,7 @@ logic guard -- library: <rust-target>/release/stz_logic.dll
   ok   codename(7): LOGIC-STEP-BUDGET-EXCEEDED
   ok   codename(11): LOGIC-NO-MEMORY
   ok   codename(12): empty
-  (scene wall time: 5 ms)
+  (scene wall time: 3 ms)
 
 -- Scene 5. tier 3: finite domains by search and by SAT --
   ok   8 queens: variables 8
@@ -405,7 +405,7 @@ logic guard -- library: <rust-target>/release/stz_logic.dll
   ok   codename(3): LOGIC-FD-CONSTRAINT
   ok   codename(7): LOGIC-NO-MEMORY
   ok   codename(8): empty
-  (scene wall time: 9 ms)
+  (scene wall time: 7 ms)
 
 -- Scene 6. handles, the input rule, and values the Zig stops the host on --
   ok   load into a freed program's handle is refused -- REFUSED stzenginelogicload: argument 1 is no live handle: its object was destroyed, or the number was never a handle
@@ -425,7 +425,7 @@ logic guard -- library: <rust-target>/release/stz_logic.dll
   ok   tier 2: a clause, then an unclosed text: LOGIC-SYNTAX (1)
   ok   a rule of 65 premises runs: big(a) is derived, count 1
   ok   an all-different over no variable holds: solve 10
-  (scene wall time: 323 ms)
+  (scene wall time: 196 ms)
 
 logic guard: 406 passed, 0 failed, 0 not run, of 406 assertions
 ALL GREEN: 406 of 406
