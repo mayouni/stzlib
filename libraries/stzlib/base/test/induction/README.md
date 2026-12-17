@@ -65,3 +65,31 @@ new string, so it makes no wrong accept, and its cost is the 798 yes judging str
 The learner is built looking at the 54 build tasks only. The 52 judged tasks are run once, by the program as
 committed, and the commit that ran them is named with the result. A learner changed after that run is a new learner,
 and it is judged on a fresh set.
+
+## The result (run once, 2026-12-17 20:22, stzlib `8a8dbf0b4`, haro.exe v0.85)
+
+The learner is `base/regex/stzPatternLearner.haro` as committed in `8a8dbf0b4`; the program that ran the 52 judged
+tasks is `_run_s4a.haro` at the same commit, and its whole output is `results/s4a_judge.txt`.
+
+| | the learner's first patterns | the floor |
+|---|---|---|
+| cost, 3 x wrong accepts + wrong refusals | **526** | 798 |
+| wrong accepts | 54, on 9 tasks | 0 |
+| wrong refusals | 364 | 798 |
+| shape tasks (38): cost | 381 | 492 |
+| logic tasks (14): cost | 145 | 306 |
+| the 37 tasks where it answered a pattern: cost | 327 | 599 |
+
+- **Rule 1 holds**: no pattern it returned refuses a yes-string or accepts a no-string of its task.
+- **Rule 2 holds: the learner is kept as a proposer shown to a person.** Its first patterns cost 526, a third less
+  than the floor's 798.
+- **Rule 3 does not hold: a learned pattern never runs alone.** Its first patterns accept strings the authors'
+  pattern refuses on 9 of the 52 tasks (12, 40, 76, 88, 96, 108, 110, 114, 122): 54 wrong facts. Every learned
+  pattern is shown to a person, with the strings it would accept that no example covered, before it runs alone.
+- **Reported:** the first pattern is exact on 6 of the 38 shape tasks and on none of the 14 logic tasks; one of the
+  first three is exact on 12 shape tasks and no logic task. It answered no pattern on 15 tasks, counted at the
+  floor's cost. Learning took 305 ms for the 52 tasks, 6 ms a task, on haro.exe.
+
+On the 54 build tasks, for comparison, the same learner's first patterns cost 570 against the floor's 950; those
+tasks shaped it and are not evidence.
+
