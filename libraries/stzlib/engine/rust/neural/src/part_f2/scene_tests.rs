@@ -104,6 +104,7 @@ fn page_f() -> Vec<u8> {
 
 #[test]
 fn scene_marks_on_page_a() {
+    let _serial = crate::ocr_error::serial();
     let w = Work::new("a");
     let a = w.write("a.bmp", &page_a());
     let r = marks_of(&a, 1.0, &[[195.0, 155.0, 208.0, 175.0], [0.0, 0.0, 2.0, 2.0], [10.0, 10.0, 40.0, 30.0]]).unwrap();
@@ -151,6 +152,7 @@ fn scene_marks_on_page_a() {
 
 #[test]
 fn scene_dark_band_on_page_b() {
+    let _serial = crate::ocr_error::serial();
     let w = Work::new("b");
     let b = w.write("b.bmp", &bmp(400, 200, &[(0, 20, 400, 80, [30, 30, 30]), (50, 40, 150, 56, WHITE)]));
     let prefix = w.path("band");
@@ -172,6 +174,7 @@ fn scene_dark_band_on_page_b() {
 
 #[test]
 fn scene_figures_on_page_c() {
+    let _serial = crate::ocr_error::serial();
     let w = Work::new("c");
     let blue = [0, 0, 255];
     let c = w.write(
@@ -201,6 +204,7 @@ fn scene_figures_on_page_c() {
 
 #[test]
 fn scene_wipe_on_page_d() {
+    let _serial = crate::ocr_error::serial();
     let w = Work::new("d");
     let d = w.write("d.bmp", &bmp(300, 200, &[(50, 100, 250, 114, BLACK), (20, 120, 280, 122, [255, 0, 0])]));
     let out = w.path("wiped.bmp");
@@ -214,6 +218,7 @@ fn scene_wipe_on_page_d() {
 
 #[test]
 fn scene_skew_on_pages_e_and_f() {
+    let _serial = crate::ocr_error::serial();
     let w = Work::new("e");
     let e = w.write("e.bmp", &page_e());
     let out = w.path("level.bmp");
@@ -244,6 +249,7 @@ fn scene_skew_on_pages_e_and_f() {
 /// A read of real pages, when the models and the pages are given: printed for a reader (not judged here).
 #[test]
 fn scene_read_real_pages_when_given() {
+    let _serial = crate::ocr_error::serial();
     let (Some(models), Some(pages)) = (std::env::var_os("STZ_NEURAL_OCR_MODELS"), std::env::var_os("STZ_NEURAL_OCR_PAGES")) else {
         eprintln!("[f2 scene] NOT RUN: STZ_NEURAL_OCR_MODELS and STZ_NEURAL_OCR_PAGES are not both set");
         return;
@@ -299,6 +305,7 @@ fn scene_read_real_pages_when_given() {
 /// reads it right after each call).
 #[test]
 fn scene_failures_and_their_sentences() {
+    let _serial = crate::ocr_error::serial();
     use crate::ocr_error;
     use stz_seam::Item;
     let w = Work::new("fail");

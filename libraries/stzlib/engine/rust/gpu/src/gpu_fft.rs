@@ -14,6 +14,7 @@ use crate::bridge_f::{Owned, WG, ceil_div, check_bytes, compile, dispatch_p, fre
 use crate::gpu;
 use std::sync::{Mutex, MutexGuard};
 use stz_gpucore::num::{cut_usize, f32_of, f64_of_usize};
+use stz_zmath::ZigMath;
 
 macro_rules! prelude {
     () => {
@@ -152,8 +153,8 @@ fn ensure_twiddles(m: usize) -> i64 {
     let mut host = Vec::with_capacity(half * 8);
     for k in 0..half {
         let ang = -std::f64::consts::PI * f64_of_usize(k) / f64_of_usize(half);
-        host.extend_from_slice(&f32_of(ang.cos()).to_le_bytes());
-        host.extend_from_slice(&f32_of(ang.sin()).to_le_bytes());
+        host.extend_from_slice(&f32_of(ang.zcos()).to_le_bytes());
+        host.extend_from_slice(&f32_of(ang.zsin()).to_le_bytes());
     }
     let id = new_buffer(half * 8);
     if id == 0 {

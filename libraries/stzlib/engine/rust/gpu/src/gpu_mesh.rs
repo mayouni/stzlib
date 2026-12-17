@@ -15,6 +15,7 @@
 
 use crate::zparse::{parse_f32, parse_i64};
 use std::sync::{Mutex, MutexGuard};
+use stz_zmath::ZigMath32;
 
 pub const OK: i32 = 0;
 pub const STALE: i32 = 2;
@@ -263,17 +264,17 @@ pub fn build_sphere(radius: f32, segs: u32, rings: u32) -> i64 {
             let u = ratio(si, segs);
             let theta = u * std::f32::consts::TAU;
             // the poles are set exactly: @sin(pi) in f32 is -8.7e-8, not 0
-            let sp: f32 = if ri == 0 || ri == rings_n { 0.0 } else { phi.sin() };
+            let sp: f32 = if ri == 0 || ri == rings_n { 0.0 } else { phi.zsin() };
             let cp: f32 = if ri == 0 {
                 1.0
             } else if ri == rings_n {
                 -1.0
             } else {
-                phi.cos()
+                phi.zcos()
             };
-            let nx = sp * theta.cos();
+            let nx = sp * theta.zcos();
             let ny = cp;
-            let nz = sp * theta.sin();
+            let nz = sp * theta.zsin();
             s.verts.extend_from_slice(&[nx * radius, ny * radius, nz * radius, nx, ny, nz, u, v]);
         }
     }
@@ -312,13 +313,13 @@ pub fn build_torus(ring_r: f32, tube_r: f32, segs: u32, sides: u32) -> i64 {
     for si in 0..=segs_n {
         let u = ratio(si, segs);
         let theta = u * std::f32::consts::TAU; // around the ring
-        let ct = theta.cos();
-        let st = theta.sin();
+        let ct = theta.zcos();
+        let st = theta.zsin();
         for vi in 0..=sides_n {
             let v = ratio(vi, sides);
             let phi = v * std::f32::consts::TAU; // around the tube
-            let cp = phi.cos();
-            let sp = phi.sin();
+            let cp = phi.zcos();
+            let sp = phi.zsin();
             let cx = ring_r * ct;
             let cz = ring_r * st;
             let px = (ring_r + tube_r * cp) * ct;

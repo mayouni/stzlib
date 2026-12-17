@@ -22,6 +22,7 @@ use super::resize::{self, PilFilter, f32_of};
 use super::vision::{self, Det, Picture};
 use crate::sha256::Sha256;
 use std::sync::{Mutex, PoisonError};
+use stz_zmath::ZigMath32;
 
 const SIDE: usize = 768;
 pub const PATCHES: usize = 576;
@@ -101,7 +102,7 @@ fn query_vec(text_path: &[u8], vocab: &[u8], merges: &[u8], q: &[u8], n_threads:
 }
 
 fn sigmoid(x: f32) -> f32 {
-    1.0 / (1.0 + (-x).exp())
+    1.0 / (1.0 + (-x).zexp())
 }
 
 /// The query vectors of the newline-separated words, in order.
@@ -118,7 +119,7 @@ fn patch(row: &[f32]) -> ([f32; DIM], f32) {
         *o = x * inv;
     }
     let raw = row[DIM + 1];
-    let scale = if raw > 0.0 { raw + 1.0 } else { raw.exp() };
+    let scale = if raw > 0.0 { raw + 1.0 } else { raw.zexp() };
     (e, scale)
 }
 
@@ -179,7 +180,7 @@ pub fn heads(vision_path: &[u8], p: &Picture, n_threads: i32) -> Result<Vec<f32>
         let row = &f[pi * WIDTH..(pi + 1) * WIDTH];
         let raw = row[DIM + 1];
         out.push(row[DIM]);
-        out.push(if raw > 0.0 { raw + 1.0 } else { raw.exp() });
+        out.push(if raw > 0.0 { raw + 1.0 } else { raw.zexp() });
     }
     Ok(out)
 }

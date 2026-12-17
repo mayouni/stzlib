@@ -373,6 +373,7 @@ mod tests {
     /// invariants neural_guard_g.haro derives from the Zig source. Run when the variable is set.
     #[test]
     fn the_faculties_on_the_models() {
+        let _serial = crate::ocr_error::serial();
         let Ok(dir) = std::env::var("STZ_VISION_MODELS") else { return };
         let m = |n: &str| format!("{dir}/{n}").into_bytes();
         let p = gpic(64, 48, 3, 3);

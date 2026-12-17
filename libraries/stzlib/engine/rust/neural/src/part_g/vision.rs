@@ -28,6 +28,7 @@ use crate::gguf_read::GgufFile;
 use crate::part_f1::image_core::{self, View, ViewMut};
 use crate::sha256::Sha256;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use stz_zmath::{ZigMath, ZigMath32};
 
 /// The pixels of a picture as the caller gives them: w x h pixels of c bytes, rows top-down (a pixel of 1 or 2 bytes is
 /// gray, its first byte; one of 3 or more is RGB, its first three bytes).
@@ -127,7 +128,7 @@ pub fn classify(model_path: &[u8], p: &Picture, k: usize, n_threads: i32) -> Res
     let o = graph::run(&m, &t, [1, 3, dim(side), dim(side)], n_threads)?;
     // softmax over the logits, then the k best
     let mx = o.data.iter().fold(f32::NEG_INFINITY, |a, &v| a.max(v));
-    let sum: f64 = o.data.iter().map(|&v| f64::from(v - mx).exp()).sum();
+    let sum: f64 = o.data.iter().map(|&v| f64::from(v - mx).zexp()).sum();
     let kk = k.min(o.data.len());
     let mut taken = vec![false; o.data.len()];
     let mut best = Vec::with_capacity(kk);
@@ -141,7 +142,7 @@ pub fn classify(model_path: &[u8], p: &Picture, k: usize, n_threads: i32) -> Res
             }
         }
         taken[bi] = true;
-        best.push(Class { index: bi, score: narrow(f64::from(bv - mx).exp() / sum) });
+        best.push(Class { index: bi, score: narrow(f64::from(bv - mx).zexp() / sum) });
     }
     Ok(Classified { best, labels: m.labels.clone(), ms: o.ms })
 }
@@ -243,8 +244,8 @@ pub fn faces(model_path: &[u8], p: &Picture, thr: f32, nms_thr: f32, n_threads: 
             let row = f32_of(idx / cols);
             let cx = (col + v[2]) * sf;
             let cy = (row + v[3]) * sf;
-            let bw = v[4].exp() * sf;
-            let bh = v[5].exp() * sf;
+            let bw = v[4].zexp() * sf;
+            let bh = v[5].zexp() * sf;
             let mut d = Det { x: (cx - bw / 2.0) / rf, y: (cy - bh / 2.0) / rf, w: bw / rf, h: bh / rf, score, class: 0, lm: [0.0; 10] };
             for q in 0..5 {
                 d.lm[q * 2] = (v[6 + q * 2] + col) * sf / rf;
@@ -292,8 +293,8 @@ fn object_cands(m: &Model, rgb: &[u8], w: usize, h: usize, thr: f32, ox: f32, oy
                 }
                 let cx = (v[0] + f32_of(gx)) * sf;
                 let cy = (v[1] + f32_of(gy)) * sf;
-                let bw = v[2].exp() * sf;
-                let bh = v[3].exp() * sf;
+                let bw = v[2].zexp() * sf;
+                let bh = v[3].zexp() * sf;
                 cands.push(Det {
                     x: (cx - bw / 2.0) / rf + ox,
                     y: (cy - bh / 2.0) / rf + oy,

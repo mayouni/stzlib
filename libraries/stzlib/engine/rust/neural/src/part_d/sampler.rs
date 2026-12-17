@@ -21,6 +21,7 @@ use super::state::{Gen, GenState, Prng};
 use crate::grammar;
 use crate::part_e::wyhash::Wyhash;
 use std::cmp::Ordering;
+use stz_zmath::ZigMath32;
 
 /// One candidate token: its id and its logit (then its weight).
 #[derive(Clone, Copy)]
@@ -85,7 +86,7 @@ pub fn sample_from(prng: &mut Prng, cands: &mut [Cand], temp: f32, top_p: f32, t
     let maxv = cands[0].v;
     let mut sum: f32 = 0.0;
     for c in cands.iter_mut().take(k) {
-        let e = ((c.v - maxv) / temp).exp();
+        let e = ((c.v - maxv) / temp).zexp();
         c.v = e;
         sum += e;
     }

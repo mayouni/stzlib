@@ -22,6 +22,7 @@ use super::meta;
 use super::sampler;
 use super::state::{Gen, Prng};
 use crate::grammar;
+use stz_zmath::ZigMath;
 
 /// The prefill's chunk, in tokens: the pool is quadratic in it (kv_len * n_new), so chunking also bounds memory.
 pub const PREFILL_CHUNK: usize = 256;
@@ -402,9 +403,9 @@ pub fn logit_lse(g: &Gen) -> f64 {
     }
     let mut sum: f64 = 0.0;
     for &v in &g.st.logits {
-        sum += f64::from(v - mx).exp();
+        sum += f64::from(v - mx).zexp();
     }
-    f64::from(mx) + sum.ln()
+    f64::from(mx) + sum.zln()
 }
 
 // ---- the threads, the pool, the phases ---------------------------------------------------------------------------------

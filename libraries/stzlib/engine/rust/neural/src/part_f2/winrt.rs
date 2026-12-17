@@ -665,6 +665,7 @@ mod tests {
 
     #[test]
     fn utf16_is_read_as_zig_reads_it() {
+        let _serial = crate::ocr_error::serial();
         assert_eq!(utf8_of_wide(&[0x48, 0xE9]).ok(), Some("Hé".as_bytes().to_vec()));
         assert_eq!(utf8_of_wide(&[0xD83D, 0xDE00]).ok(), Some("😀".as_bytes().to_vec()));
         assert!(matches!(utf8_of_wide(&[0xD83D]), Err(Fail::Err("DanglingSurrogateHalf"))));

@@ -7,6 +7,7 @@
 //!
 //! The arithmetic is the Zig's, in f32 and in its order; square roots are exact in both, and the sines, cosines and
 //! tangents are the standard library's (the Zig's builtins), which may differ in the last bit of an f32.
+use stz_zmath::ZigMath32;
 
 /// A 3-vector of f32.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -175,7 +176,7 @@ impl Mat4 {
 
     /// Right-handed perspective with WebGPU's [0, 1] clip depth.
     pub fn perspective(fovy_rad: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
-        let f = 1.0 / (fovy_rad * 0.5).tan();
+        let f = 1.0 / (fovy_rad * 0.5).ztan();
         let mut r = Mat4::zero();
         r.m[0] = f / aspect;
         r.m[5] = f;
@@ -253,8 +254,8 @@ impl Quat {
     pub fn from_axis_angle(axis: Vec3, angle_rad: f32) -> Quat {
         let n = axis.normalize();
         let h = angle_rad * 0.5;
-        let s = h.sin();
-        Quat { x: n.x * s, y: n.y * s, z: n.z * s, w: h.cos() }
+        let s = h.zsin();
+        Quat { x: n.x * s, y: n.y * s, z: n.z * s, w: h.zcos() }
     }
 
     /// a * b = "apply b, then a", matching matrix composition order.

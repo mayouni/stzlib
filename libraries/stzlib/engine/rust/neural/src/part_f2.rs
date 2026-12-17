@@ -300,6 +300,7 @@ mod tests {
 
     #[test]
     fn boxes_are_read_as_the_two_bridges_read_them() {
+        let _serial = crate::ocr_error::serial();
         assert_eq!(marks_boxes(b"1 2 3 4;5 6 7;8  9 10 11 12"), vec![[1.0, 2.0, 3.0, 4.0], [8.0, 9.0, 10.0, 11.0]]);
         assert_eq!(all_boxes(b"1 2 3 4;5 6 7"), vec![[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 0.0]]);
         assert_eq!(all_boxes(b""), vec![[0.0; 4]]);
@@ -309,6 +310,7 @@ mod tests {
 
     #[test]
     fn the_default_pixels_per_point_is_150_dpi() {
+        let _serial = crate::ocr_error::serial();
         assert_eq!(ppt_of(0.0), 150.0f32 / 72.0);
         assert_eq!(ppt_of(f64::NAN), 150.0f32 / 72.0);
         assert_eq!(ppt_of(-2.0), 150.0f32 / 72.0);

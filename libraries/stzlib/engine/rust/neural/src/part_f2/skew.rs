@@ -312,12 +312,14 @@ mod tests {
 
     #[test]
     fn a_flat_page_has_no_contrast_and_reads_sharp() {
+        let _serial = crate::ocr_error::serial();
         let g = vec![200u8; 100 * 100];
         assert_eq!(sharpness_of(&g, 100, 100), 1.0);
     }
 
     #[test]
     fn a_hard_edge_is_sharp() {
+        let _serial = crate::ocr_error::serial();
         // half black, half white: the steepest steps are 255, the contrast 255
         let (w, h) = (100usize, 100usize);
         let mut g = vec![255u8; w * h];
@@ -331,6 +333,7 @@ mod tests {
 
     #[test]
     fn rounding_halves_away_from_zero() {
+        let _serial = crate::ocr_error::serial();
         assert_eq!(rounded(2.5), 3);
         assert_eq!(rounded(254.6), 255);
         assert_eq!(rounded(-3.0), 0);

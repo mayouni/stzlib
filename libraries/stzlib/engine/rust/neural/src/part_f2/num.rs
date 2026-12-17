@@ -101,6 +101,7 @@ mod tests {
 
     #[test]
     fn f32_of_rounds_as_the_cast_does() {
+        let _serial = crate::ocr_error::serial();
         let xs = [0.0, -0.0, 1.0, 0.1, 1.0 / 3.0, 612.0, 1e-40, 3.4028236e38, 1e39, 16777217.0, f64::INFINITY];
         for x in xs {
             // the reference conversion, in a test only
@@ -113,6 +114,7 @@ mod tests {
 
     #[test]
     fn cuts_go_toward_zero_and_stop_where_the_zig_stops() {
+        let _serial = crate::ocr_error::serial();
         assert_eq!(cut_i64(-2.9, "x").ok(), Some(-2));
         assert_eq!(cut_usize(7.99, "x").ok(), Some(7));
         assert!(cut_usize(-1.0, "x").is_err());
@@ -123,6 +125,7 @@ mod tests {
 
     #[test]
     fn clamp_takes_the_upper_bound_for_nan() {
+        let _serial = crate::ocr_error::serial();
         assert_eq!(zclamp(f64::NAN, 0.0, 5.0), 5.0);
         assert_eq!(zclamp32(f32::NAN, 1.0, 8.0), 8.0);
         assert_eq!(zclamp(-3.0, 0.0, 5.0), 0.0);
@@ -131,6 +134,7 @@ mod tests {
 
     #[test]
     fn the_small_angle_functions_match_the_ported_kernels_at_known_points() {
+        let _serial = crate::ocr_error::serial();
         // tan(0) = 0, sin(0) = 0, cos(0) = 1; tiny arguments answer themselves (or 1)
         assert_eq!(tanf(0.0), 0.0);
         assert_eq!(sinf(1e-5), 1e-5);

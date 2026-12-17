@@ -8,6 +8,7 @@
 //! Every function keeps the Zig's arithmetic and its order. Colours cross as 0xRRGGBB integers; a channel is its byte
 //! divided by 255. The powers, roots and angles are the standard library's, where the Zig calls its own std.math: the
 //! two may differ in the last bit of a double, which no colour byte shows.
+use stz_zmath::ZigMath;
 
 /// sRGB encoded, each channel 0..1.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,14 +38,14 @@ pub fn srgb_to_linear(v: f64) -> f64 {
     if v <= 0.04045 {
         return v / 12.92;
     }
-    ((v + 0.055) / 1.055).powf(2.4)
+    ((v + 0.055) / 1.055).zpow(2.4)
 }
 
 pub fn linear_to_srgb(v: f64) -> f64 {
     if v <= 0.0031308 {
         return v * 12.92;
     }
-    1.055 * v.powf(1.0 / 2.4) - 0.055
+    1.055 * v.zpow(1.0 / 2.4) - 0.055
 }
 
 pub fn rgb_to_oklab(c: Rgb) -> Lab {
@@ -84,13 +85,13 @@ pub fn oklab_to_rgb(c: Lab) -> Rgb {
 }
 
 pub fn lab_to_lch(c: Lab) -> Lch {
-    let h = c.b.atan2(c.a) * 180.0 / std::f64::consts::PI;
+    let h = c.b.zatan2(c.a) * 180.0 / std::f64::consts::PI;
     Lch { l: c.l, c: (c.a * c.a + c.b * c.b).sqrt(), h: if h < 0.0 { h + 360.0 } else { h } }
 }
 
 pub fn lch_to_lab(c: Lch) -> Lab {
     let rad = c.h * std::f64::consts::PI / 180.0;
-    Lab { l: c.l, a: c.c * rad.cos(), b: c.c * rad.sin() }
+    Lab { l: c.l, a: c.c * rad.zcos(), b: c.c * rad.zsin() }
 }
 
 fn in_gamut(c: Rgb) -> bool {
@@ -215,17 +216,17 @@ pub fn stz_color_contrast_apca(text: u32, bg: u32) -> f64 {
     let t = unpack(text);
     let b = unpack(bg);
 
-    let mut ytxt = 0.2126729 * t.r.powf(trc) + 0.7151522 * t.g.powf(trc) + 0.0721750 * t.b.powf(trc);
-    let mut ybg = 0.2126729 * b.r.powf(trc) + 0.7151522 * b.g.powf(trc) + 0.0721750 * b.b.powf(trc);
+    let mut ytxt = 0.2126729 * t.r.zpow(trc) + 0.7151522 * t.g.zpow(trc) + 0.0721750 * t.b.zpow(trc);
+    let mut ybg = 0.2126729 * b.r.zpow(trc) + 0.7151522 * b.g.zpow(trc) + 0.0721750 * b.b.zpow(trc);
 
     // soft clamp near black: below the threshold, dark values are lifted
     let blk_thrs = 0.022;
     let blk_clmp = 1.414;
     if ytxt < blk_thrs {
-        ytxt += (blk_thrs - ytxt).powf(blk_clmp);
+        ytxt += (blk_thrs - ytxt).zpow(blk_clmp);
     }
     if ybg < blk_thrs {
-        ybg += (blk_thrs - ybg).powf(blk_clmp);
+        ybg += (blk_thrs - ybg).zpow(blk_clmp);
     }
 
     if (ybg - ytxt).abs() < 0.0005 {
@@ -234,11 +235,11 @@ pub fn stz_color_contrast_apca(text: u32, bg: u32) -> f64 {
 
     let out = if ybg > ytxt {
         // dark text on a light background
-        let s = (ybg.powf(0.56) - ytxt.powf(0.57)) * 1.14;
+        let s = (ybg.zpow(0.56) - ytxt.zpow(0.57)) * 1.14;
         if s < 0.1 { 0.0 } else { s - 0.027 }
     } else {
         // light text on a dark background
-        let s = (ybg.powf(0.65) - ytxt.powf(0.62)) * 1.14;
+        let s = (ybg.zpow(0.65) - ytxt.zpow(0.62)) * 1.14;
         if s > -0.1 { 0.0 } else { s + 0.027 }
     };
     out * 100.0

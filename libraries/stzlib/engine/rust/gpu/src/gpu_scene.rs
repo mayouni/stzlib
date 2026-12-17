@@ -42,6 +42,7 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use stz_gpucore::num::{cut_u32, f32_of, f64_of_u64, f64_of_usize};
+use stz_zmath::{ZigMath, ZigMath32};
 
 /// Max chord sagitta for curve tessellation, in pixels: the parity band for circles between the SVG (<circle>, exact)
 /// and GPU (polygon) backends.
@@ -662,8 +663,8 @@ pub fn scene_circle_stroke(id: i64, cx: f64, cy: f64, r: f64, width: f64, col: u
     let fy = f32_of(cy);
     for i in 0..=n {
         let t = TAU_F32 * f32_of_usize(i % n) / f32_of_u32(segs);
-        pts[i * 2] = fx + fr * t.cos();
-        pts[i * 2 + 1] = fy + fr * t.sin();
+        pts[i * 2] = fx + fr * t.zcos();
+        pts[i * 2 + 1] = fy + fr * t.zsin();
     }
     push(id, Cmd::Stroke { pts, width: f32_of(width), col })
 }
@@ -681,8 +682,8 @@ pub fn scene_ellipse(id: i64, cx: f64, cy: f64, rx: f64, ry: f64, col: u32) -> i
     let mut pts = vec![0.0_f64; n * 2];
     for i in 0..n {
         let t = TAU * f64_of_usize(i) / f64::from(segs);
-        pts[i * 2] = cx + rx * t.cos();
-        pts[i * 2 + 1] = cy + ry * t.sin();
+        pts[i * 2] = cx + rx * t.zcos();
+        pts[i * 2 + 1] = cy + ry * t.zsin();
     }
     scene_polygon(id, &pts, col)
 }
@@ -700,8 +701,8 @@ fn round_rect_points(x: f64, y: f64, w: f64, h: f64, r: f64) -> [f64; 72] {
     for c in 0..4 {
         for i in 0..=per {
             let t = a0[c] + FRAC_PI_2 * f64_of_usize(i) / f64_of_usize(per);
-            out[n] = cx[c] + rr * t.cos();
-            out[n + 1] = cy[c] + rr * t.sin();
+            out[n] = cx[c] + rr * t.zcos();
+            out[n + 1] = cy[c] + rr * t.zsin();
             n += 2;
         }
     }
@@ -744,8 +745,8 @@ pub fn scene_ellipse_stroke(id: i64, cx: f64, cy: f64, rx: f64, ry: f64, width: 
     let mut pts = vec![0.0_f32; (n + 1) * 2];
     for i in 0..=n {
         let t = TAU * f64_of_usize(i % n) / f64::from(segs);
-        pts[i * 2] = f32_of(cx + rx * t.cos());
-        pts[i * 2 + 1] = f32_of(cy + ry * t.sin());
+        pts[i * 2] = f32_of(cx + rx * t.zcos());
+        pts[i * 2 + 1] = f32_of(cy + ry * t.zsin());
     }
     push(id, Cmd::Stroke { pts, width: f32_of(width), col })
 }
@@ -821,7 +822,7 @@ pub fn circle_segments(r: f64) -> u32 {
     }
     let cosv = 1.0 - MAX_SAGITTA / r;
     // f64::max and min answer the number for a NaN operand, as Zig's @max and @min do
-    let theta = 1.0_f64.min((-1.0_f64).max(cosv)).acos();
+    let theta = 1.0_f64.min((-1.0_f64).max(cosv)).zacos();
     if theta <= 0.0 {
         return 512;
     }
@@ -988,7 +989,7 @@ impl Builder<'_> {
         for i in 0..n {
             let a0 = f32_of_u32(i) / f32_of_u32(n) * TAU_F32;
             let a1 = f32_of_u32(i + 1) / f32_of_u32(n) * TAU_F32;
-            self.tri(cx, cy, c, cx + r * a0.cos(), cy + r * a0.sin(), c, cx + r * a1.cos(), cy + r * a1.sin(), c);
+            self.tri(cx, cy, c, cx + r * a0.zcos(), cy + r * a0.zsin(), c, cx + r * a1.zcos(), cy + r * a1.zsin(), c);
         }
     }
 

@@ -3,8 +3,9 @@
 //! platform's libm's: `std.math.pow` (Go's algorithm: repeated squaring of the significand for the integer part of
 //! the exponent) and `std.math.hypot` (the fused form, `@mulAdd`, which Zig takes for f64).
 //!
-//! Where the Zig calls `@exp` and `@log` (the fractional part of a power), this calls f64::exp and f64::ln: those two
-//! may differ from the Zig engine's in the last bit, and that is the one place the port is not the same arithmetic.
+//! Where the Zig calls `@exp` and `@log` (the fractional part of a power), this calls stz_zmath's, compiler_rt's in
+//! Rust, so the arithmetic is the same to the last bit (until 2026-12-17 it called the platform's f64::exp and ln).
+use stz_zmath::ZigMath;
 
 /// 2^54, exact: scales a subnormal into the normal range without rounding.
 const TWO54: f64 = 18_014_398_509_481_984.0;
@@ -131,7 +132,7 @@ pub fn pow(x: f64, y: f64) -> f64 {
         return f64::NAN;
     }
     if yi >= 9_223_372_036_854_775_808.0 {
-        return (y * x.ln()).exp();
+        return (y * x.zln()).zexp();
     }
 
     // a = a1 * 2^ae
@@ -144,7 +145,7 @@ pub fn pow(x: f64, y: f64) -> f64 {
             yf -= 1.0;
             yi += 1.0;
         }
-        a1 = (yf * x.ln()).exp();
+        a1 = (yf * x.zln()).zexp();
     }
 
     // a *= x^yi, by repeated squaring of the significand

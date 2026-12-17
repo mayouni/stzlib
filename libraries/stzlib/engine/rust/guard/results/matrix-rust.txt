@@ -327,7 +327,7 @@ matrix guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_mat
   ok   powergeneral of singular: 0
   ok   exp of a 2x3: 0
   ok   log of the null handle: 0
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene 10. the circular and hyperbolic functions and their inverses --
   ok   sin(N) = N
@@ -424,7 +424,7 @@ matrix guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_mat
   ok     cell (10,20) = 0
   ok     its sum = 1 + 2 + ... + 70 = 2485
   ok   svdfull of a 40 x 2: 2 + 80 + 2 + 4 = 88 numbers, whole
-  (scene wall time: 45 ms)
+  (scene wall time: 54 ms)
 
 -- Scene 13. the input rule: a value the type cannot hold is refused, never converted --
   ok   new(2.5, 3): a fraction is no i32 -- REFUSED stzenginematrixnew: argument 1 is 2.5, which is no whole number
@@ -455,7 +455,7 @@ matrix guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_mat
   ok   svdfull(): one argument missing -- REFUSED stzenginematrixsvdfull: takes 1 argument, and 0 were given
   ok   new(2000000000, 2000000000): no memory holds it, the null handle 0
   ok   after a refusal the library answers the next call: rows of a new 2x2 = 2
-  (scene wall time: 286 ms)
+  (scene wall time: 322 ms)
 
 -- Scene 14. handles: stale, of another kind, no handle, the empty value --
   ok   get on a freed matrix's handle -- REFUSED stzenginematrixget: argument 1 is no live handle: its object was destroyed, or the number was never a handle
@@ -470,7 +470,7 @@ matrix guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_mat
   ok   matrixrows(0.5): no handle is a fraction -- REFUSED stzenginematrixrows: argument 1 is no handle: a handle is a whole number from 1
   ok   matrixrows("x"): a text is no handle -- REFUSED stzenginematrixrows: argument 1 is a text where a handle is wanted
   ok   matrixrows of Haro's empty value: 0 (no matrix)
-  (scene wall time: 120 ms)
+  (scene wall time: 122 ms)
 
 -- Scene 15. the ggml product, its cache and its counters (revision 2) --
   ok   mulggmlstatsreset answers 1
@@ -517,7 +517,7 @@ matrix guard -- library: <rust-target>/x86_64-pc-windows-gnullvm/release/stz_mat
   ok     S = [[7,10],[15,22]]
   ok   then S * I answers 1
   ok     and is S as it is now, [[7,10],[15,22]]
-  (scene wall time: 13 ms)
+  (scene wall time: 10 ms)
 
 matrix guard: 471 passed, 0 failed, 0 not run, of 471 assertions
 ALL GREEN: 471 of 471

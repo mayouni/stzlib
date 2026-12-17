@@ -673,6 +673,7 @@ mod tests {
 
     #[test]
     fn a_right_to_left_line_is_put_back_in_logical_order() {
+        let _serial = crate::ocr_error::serial();
         // visual "CBA" of three Arabic letters reads back reversed; a number inside keeps its order
         let mut t = "\u{0628}\u{0627}".as_bytes().to_vec();
         logical_order(&mut t);
@@ -689,6 +690,7 @@ mod tests {
 
     #[test]
     fn two_regions_on_one_line_read_left_to_right() {
+        let _serial = crate::ocr_error::serial();
         // a 40 x 20 map with two blocks on the same rows, the right one first in raster order of nothing: the left one
         let (mw, mh) = (40usize, 20usize);
         let mut pred = vec![0.0f32; mw * mh];

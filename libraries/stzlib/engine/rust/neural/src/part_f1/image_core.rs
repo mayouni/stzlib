@@ -383,6 +383,7 @@ mod tests {
 
     #[test]
     fn gray_is_opencv_5s_formula_at_known_points() {
+        let _serial = crate::ocr_error::serial();
         // image_core.zig's own test
         assert_eq!(gray(0, 1, 201), 23); // 23.501 rounds DOWN in OpenCV 5
         assert_eq!(gray(255, 0, 0), 76);
@@ -393,6 +394,7 @@ mod tests {
 
     #[test]
     fn a_two_by_two_resized_to_four_by_four() {
+        let _serial = crate::ocr_error::serial();
         // by hand: sx = 0.5; x = 0 -> f = -0.25 -> 0, a 0; x = 1 -> f = 0.25, a 0.25; x = 2 -> 0.75; x = 3 -> 1.25 -> x0 1,
         // a 0 (clamped); rows the same. Row 0 of [0, 100 / 200, 40]: 0, 25, 75, 100.
         let src = [0u8, 100, 200, 40];
@@ -407,6 +409,7 @@ mod tests {
 
     #[test]
     fn crops_turns_components_and_the_bmp() {
+        let _serial = crate::ocr_error::serial();
         // a 3 x 2 gray image: 1 2 3 / 4 5 6
         let px = [1u8, 2, 3, 4, 5, 6];
         let v = View { w: 3, h: 2, c: 1, px: &px };
