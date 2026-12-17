@@ -115,3 +115,10 @@ Principal's, and nothing is deleted, switched in the shared engine, or changed i
   1 is a number where a text is wanted"). It does not copy the Zig's words. Two library tests look for the Zig's
   words and change at the switch: `reflect/engine_panics` ("must be a text") and `security/stale_handle` ("circuit
   breaker was destroyed"). They are the library's; its desk changes them.
+- **HARO-HEXFLOAT-01, this desk's part: DECIDED 2026-12-17, the workarounds stay.** Haro v0.84 (D102) reads a hex
+  literal as an exact integer and an exponent literal as a number, and asked this desk to keep or revert the guard
+  revisions that worked around the old reading (stzlib 22042d3d7, 72f5ca0c1, a8f7c0214, a4b9d660c: `Pow(10, 300)`
+  for `1e300`, a computed value for `0xD800`). They stay. Each one computes the value the literal now gives, so a
+  rewrite would change no test, and every guard is frozen before both libraries run: a rewrite means re-freezing
+  and re-running both for nothing. Neural's guard, which carries two of them, ran green on the current haro.exe on 2026-12-17
+  (1338 of 1338). No literal in this desk's files reads wrong, so no row goes back to the Haro desk.
