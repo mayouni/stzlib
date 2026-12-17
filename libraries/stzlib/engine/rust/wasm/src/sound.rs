@@ -29,6 +29,7 @@ use stz_sounddsp::part_b::instr;
 use stz_sounddsp::part_c::dsp::{
     Biquad, Envelope, FILTER_BANDPASS, WAVE_TRIANGLE, biquad_of, biquad_step, env_at, wave_at_bl,
 };
+use stz_zmath::ZigMath;
 
 // ── soundwasm.zig: the bounds, all fixed ────────────────────────────────────
 
@@ -426,8 +427,8 @@ impl Graph {
                 KIND_PAN => {
                     let Some(src) = first else { continue };
                     // constant-power: equal loudness across the sweep, which a linear pan does not give
-                    let l = f32_of((n.pan * std::f64::consts::PI / 2.0).cos());
-                    let r = f32_of((n.pan * std::f64::consts::PI / 2.0).sin());
+                    let l = f32_of((n.pan * std::f64::consts::PI / 2.0).zcos());
+                    let r = f32_of((n.pan * std::f64::consts::PI / 2.0).zsin());
                     for f in 0..blk {
                         let m = src.bus[0][f];
                         n.bus[0][f] = m * l;

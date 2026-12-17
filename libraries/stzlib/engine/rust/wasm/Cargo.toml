@@ -28,6 +28,8 @@ sound = ["dep:stz_sounddsp"]
 # the Zig compiles gpu_wgsl.zig, sounddsp.zig and soundinstr.zig into both its DLLs and stz.wasm. An off group's crate
 # is not compiled.
 [dependencies]
+# the Zig engine's own math functions (compiler_rt and std.math), so a result is the Zig's to the last bit
+stz_zmath = { path = "../zmath" }
 stz_wgsl = { path = "../gpu/wgsl", optional = true }
 stz_gpunum = { path = "../gpu/num", optional = true }
 stz_sounddsp = { path = "../sound/dsp", optional = true }

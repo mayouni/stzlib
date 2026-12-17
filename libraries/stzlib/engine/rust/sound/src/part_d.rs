@@ -37,6 +37,7 @@ pub mod fft;
 use crate::buffers::{self, View};
 use crate::num::{f64_of_usize, usize_trunc};
 use std::sync::{Mutex, MutexGuard};
+use stz_zmath::ZigMath;
 
 pub const OK: i32 = 0;
 pub const STALE: i32 = 2;
@@ -220,7 +221,7 @@ fn hann(n: usize, i: usize) -> f64 {
         return 1.0;
     }
     let x = f64_of_usize(i) / f64_of_usize(n - 1);
-    0.5 - 0.5 * (2.0 * std::f64::consts::PI * x).cos()
+    0.5 - 0.5 * (2.0 * std::f64::consts::PI * x).zcos()
 }
 
 /// The smallest power of two at least n, or None past 2^63 (where the Zig's search never ends).
@@ -618,7 +619,7 @@ fn windowed_loudness(a: &mut Analysis, id: i64, window: usize, hop: usize, requi
     if best <= 0.0 {
         return -1000.0;
     }
-    -0.691 + 10.0 * best.log10()
+    -0.691 + 10.0 * best.zlog10()
 }
 
 /// loudnessmomentary(buffer) -> the loudest 400 ms window, ungated, LUFS; -1000 when shorter than one window
@@ -691,7 +692,7 @@ pub fn loudness(id: i64) -> Result<f64, String> {
         if z <= 0.0 {
             continue;
         }
-        let l = -0.691 + 10.0 * z.log10();
+        let l = -0.691 + 10.0 * z.zlog10();
         if l > -70.0 && kept.try_reserve(1).is_ok() {
             kept.push(z);
         }
@@ -706,12 +707,12 @@ pub fn loudness(id: i64) -> Result<f64, String> {
         mean += z;
     }
     mean /= f64_of_usize(kept.len());
-    let rel = -0.691 + 10.0 * mean.log10() - 10.0;
+    let rel = -0.691 + 10.0 * mean.zlog10() - 10.0;
 
     let mut final_sum: f64 = 0.0;
     let mut final_n: usize = 0;
     for &z in &kept {
-        let l = -0.691 + 10.0 * z.log10();
+        let l = -0.691 + 10.0 * z.zlog10();
         if l > rel {
             final_sum += z;
             final_n += 1;
@@ -720,7 +721,7 @@ pub fn loudness(id: i64) -> Result<f64, String> {
     if final_n == 0 {
         return Ok(-1000.0);
     }
-    Ok(-0.691 + 10.0 * (final_sum / f64_of_usize(final_n)).log10())
+    Ok(-0.691 + 10.0 * (final_sum / f64_of_usize(final_n)).zlog10())
 }
 
 // ---------------------------------------------------------------- the grids, from the Ring face

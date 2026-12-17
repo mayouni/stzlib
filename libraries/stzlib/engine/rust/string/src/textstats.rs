@@ -33,6 +33,7 @@ use std::borrow::Borrow;
 use std::cell::RefCell;
 use std::cmp::{Ordering, Reverse};
 use std::collections::{HashMap, HashSet};
+use stz_zmath::ZigMath;
 
 /// A count the Zig answers as a c_int (its @intCast stops the host past 2^31 - 1; refused here).
 fn c_int_of(n: usize) -> i32 {
@@ -701,7 +702,7 @@ pub fn string_collocations(h: Option<&StzString>, min_count: i32, top: i32, cs: 
         let Some(&c2) = uni.get(&phrase[sp + 1..]) else { continue };
         // @floatFromInt of the bigram's count
         let cbg = cnt as f64;
-        let pmi = (cbg * nu / (c1 * c2)).ln();
+        let pmi = (cbg * nu / (c1 * c2)).zln();
         entries.push((phrase.as_slice(), pmi));
     }
     entries.sort_by(|a, b| by_score_desc(a.1, b.1));
@@ -754,7 +755,7 @@ pub fn string_tfidf_keywords(h: Option<&StzString>, n_top: i32, cs: i32) -> Opti
             .iter()
             .map(|&t| {
                 let dfv = df.get(t).copied().unwrap_or(1.0);
-                let idf = (ndf / dfv).ln();
+                let idf = (ndf / dfv).zln();
                 (t, tf[t] * idf)
             })
             .collect();

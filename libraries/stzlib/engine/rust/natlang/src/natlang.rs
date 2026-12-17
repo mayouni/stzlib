@@ -25,6 +25,7 @@
 use crate::unicode;
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
+use stz_zmath::ZigMath;
 
 // ---- the measures (natlang.zig) ------------------------------------------------------------------------------------
 
@@ -331,7 +332,7 @@ fn idf_of(g: &Model, w: &[u8]) -> f64 {
     // @floatFromInt of two counts: the nearest doubles, as `as` gives them
     let d = g.docs.len() as f64;
     let dfw = f64::from(g.df.get(&lower_tok(w)));
-    ((1.0 + d) / (1.0 + dfw)).ln() + 1.0
+    ((1.0 + d) / (1.0 + dfw)).zln() + 1.0
 }
 
 pub fn idf(m: Option<&NgramModel>, w: &str) -> f64 {
@@ -371,7 +372,7 @@ pub fn log_prob(m: Option<&NgramModel>, query: &str) -> f64 {
         if let Some(p) = prev.as_deref() {
             let bi = f64::from(bi_count(&g, p, &cur));
             let uni = f64::from(g.uni.get(p));
-            total += ((bi + 1.0) / (uni + v)).ln();
+            total += ((bi + 1.0) / (uni + v)).zln();
         }
         prev = Some(cur);
     }

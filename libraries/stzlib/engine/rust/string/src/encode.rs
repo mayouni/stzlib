@@ -15,6 +15,7 @@
 //! text as Zig's walk over every rail.
 
 use crate::core::{StzString, str_from};
+use stz_zmath::ZigMath;
 
 fn own(v: Vec<u8>) -> Option<StzString> {
     Some(StzString::from_vec(v))
@@ -702,7 +703,7 @@ pub fn string_entropy(h: Option<&StzString>) -> i32 {
     for &f in freq.iter().filter(|&&f| f > 0) {
         let p = f64::from(f) / len_f;
         // Zig's @intFromFloat truncates toward zero
-        entropy_x1000 -= stz_seam::exact_i64((p * p.log2() * 1000.0).trunc()).expect("a term of at most 8,000");
+        entropy_x1000 -= stz_seam::exact_i64((p * p.zlog2() * 1000.0).trunc()).expect("a term of at most 8,000");
     }
     i32::try_from(entropy_x1000 / 10).expect("an entropy of at most 800")
 }

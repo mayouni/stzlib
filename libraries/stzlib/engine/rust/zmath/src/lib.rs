@@ -11,7 +11,8 @@
 //!   same bits for every input of the tests below;
 //! * `expm1`, `tanh`, `atan`, `atan2`, `asin`, `acos`, `pow`, `frexp`, `ldexp`: Zig's std.math (lib/std/math/expm1.zig,
 //!   tanh.zig, atan.zig, atan2.zig, asin.zig, acos.zig, pow.zig, frexp.zig, ldexp.zig), Zig code compiled into the
-//!   library. asin and acos were added 2026-12-17 for geo, with 400 vectors of their own.
+//!   library. asin and acos were added 2026-12-17 for geo, with 400 vectors of their own;
+//! * `log10`: compiler_rt (log10.zig), added 2026-12-17 with 400 vectors, for the crates moved onto this one that day.
 //!
 //! Rust's `f64::exp`, `ln`, `sin`... call the C runtime, whose answers differ from these in the last bit for a share of
 //! inputs (the counts are in the tests: see `parity_with_the_zig`), and the stats group's fits amplify a last-bit
@@ -262,6 +263,36 @@ pub fn log(x_: f64) -> f64 {
     let r = t2 + t1;
     let dk = f64::from(k);
     s * (hfsq + r) + dk * LN2_LO - hfsq + f + dk * LN2_HI
+}
+
+/// compiler_rt's `log10` (log10.zig): Zig's `@log10` on an f64, which std.math.log10 is.
+pub fn log10(x_: f64) -> f64 {
+    const IVLN10HI: f64 = 4.34294481878168880939e-01;
+    const IVLN10LO: f64 = 2.50829467116452752298e-11;
+    const LOG10_2HI: f64 = 3.01029995663611771306e-01;
+    const LOG10_2LO: f64 = 3.69423907715893078616e-13;
+    let (x, k) = match log_reduce(x_) {
+        Ok(v) => v,
+        Err(special) => return special,
+    };
+    let f = x - 1.0;
+    let hfsq = 0.5 * f * f;
+    let s = f / (2.0 + f);
+    let z = s * s;
+    let w = z * z;
+    let t1 = w * (LG2 + w * (LG4 + w * LG6));
+    let t2 = z * (LG1 + w * (LG3 + w * (LG5 + w * LG7)));
+    let r = t2 + t1;
+    let hi = f64::from_bits((f - hfsq).to_bits() & (u64::MAX << 32));
+    let lo = f - hi - hfsq + s * (hfsq + r);
+    let mut val_hi = hi * IVLN10HI;
+    let dk = f64::from(k);
+    let y = dk * LOG10_2HI;
+    let mut val_lo = dk * LOG10_2LO + (lo + hi) * IVLN10LO + lo * IVLN10HI;
+    let ww = y + val_hi;
+    val_lo += (y - ww) + val_hi;
+    val_hi = ww;
+    val_lo + val_hi
 }
 
 /// compiler_rt's `log2` (log2.zig): Zig's `@log2` on an f64, and std.math.log2 of a float.
@@ -1394,6 +1425,11 @@ pub trait ZigMath {
     fn zatan2(self, x: f64) -> f64;
     fn zasin(self) -> f64;
     fn zacos(self) -> f64;
+    fn zlog10(self) -> f64;
+    fn zlog2(self) -> f64;
+    fn zpow(self, y: f64) -> f64;
+    fn ztanh(self) -> f64;
+    fn zexpm1(self) -> f64;
 }
 
 impl ZigMath for f64 {
@@ -1423,6 +1459,68 @@ impl ZigMath for f64 {
     }
     fn zacos(self) -> f64 {
         acos(self)
+    }
+    fn zlog10(self) -> f64 {
+        log10(self)
+    }
+    fn zlog2(self) -> f64 {
+        log2(self)
+    }
+    fn zpow(self, y: f64) -> f64 {
+        pow(self, y)
+    }
+    fn ztanh(self) -> f64 {
+        tanh(self)
+    }
+    fn zexpm1(self) -> f64 {
+        expm1(self)
+    }
+}
+
+/// The f32 functions as methods: `v.zexp()` where the Zig writes `@exp(v)` on an f32 (compiler_rt's expf...).
+pub trait ZigMath32 {
+    fn zexp(self) -> f32;
+    fn zsin(self) -> f32;
+    fn zcos(self) -> f32;
+    fn ztan(self) -> f32;
+    fn zln(self) -> f32;
+    fn zatan2(self, x: f32) -> f32;
+    fn zasin(self) -> f32;
+    fn zacos(self) -> f32;
+    fn ztanh(self) -> f32;
+    fn zpow(self, y: f32) -> f32;
+}
+
+impl ZigMath32 for f32 {
+    fn zexp(self) -> f32 {
+        float32::expf(self)
+    }
+    fn zsin(self) -> f32 {
+        float32::sinf(self)
+    }
+    fn zcos(self) -> f32 {
+        float32::cosf(self)
+    }
+    fn ztan(self) -> f32 {
+        float32::tanf(self)
+    }
+    fn zln(self) -> f32 {
+        float32::logf(self)
+    }
+    fn zatan2(self, x: f32) -> f32 {
+        float32::atan2f(self, x)
+    }
+    fn zasin(self) -> f32 {
+        float32::asinf(self)
+    }
+    fn zacos(self) -> f32 {
+        float32::acosf(self)
+    }
+    fn ztanh(self) -> f32 {
+        float32::tanhf(self)
+    }
+    fn zpow(self, y: f32) -> f32 {
+        float32::powf(self, y)
     }
 }
 
@@ -1498,6 +1596,7 @@ mod tests {
         check2("pow", pow, f64::powf, vectors::POW);
         check1("asin", asin, Some(f64::asin), vectors::ASIN);
         check1("acos", acos, Some(f64::acos), vectors::ACOS);
+        check1("log10", log10, Some(f64::log10), vectors::LOG10);
     }
 
     #[test]

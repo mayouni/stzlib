@@ -139,7 +139,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   FLAC: 6
   ok   ...and no file was written
   ok   a stale buffer is not saved: 2
-  (scene wall time: 56 ms)
+  (scene wall time: 31 ms)
 
 -- Scene a6. resampling: linear by hand, the sinc's DC and sine, the bounds --
   ok   linear up: 8 frames
@@ -165,7 +165,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   ...its duration within one output frame of 0.1 s
   ok   ...its peak in 0.95 .. 1.05
   ok   a stale buffer is not resampled: 0
-  (scene wall time: 3 ms)
+  (scene wall time: 4 ms)
 
 -- Scene a7. channels: average down, replicate up, map across --
   ok   to mono: 1 channel
@@ -208,7 +208,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   ...six refusals counted
   ok   8 channels, the most, are accepted
   ok   ...and freed
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene a9. the input rule, and two answers the Zig does not give --
   ok   newsilent(1.5, 1, 8000): a fraction of a frame count -- REFUSED stzenginesoundnewsilent: argument 1 is 1.5, which is no whole number
@@ -228,7 +228,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   after a refused call the library still answers: a buffer of 4 frames
   ok   recordernew(1, 16000, NaN): refused and counted, 0 (the Zig's @intFromFloat of NaN stops it)
   ok   get(buffer, 1, 4294967297): channel 2^32 is out of range, 0 (the Zig masks it to channel 1)
-  (scene wall time: 352 ms)
+  (scene wall time: 214 ms)
 
 -- Scene b0. the seam: the 22 names of part (b) answer a call --
   ok   stzenginesoundearconof: the info earcon is a buffer
@@ -253,7 +253,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   stzenginesoundretunemarks: 0
   ok   stzenginesoundretunefromhz: 0
   ok   stzenginesoundvowelformant(a, 220 Hz, F1): 650, the tenor table
-  (scene wall time: 13 ms)
+  (scene wall time: 4 ms)
 
 -- Scene b1. the earcons: frames, the samples of info, the silent starts of danger, muted --
   ok   danger at 48000 Hz: 8640 frames
@@ -280,7 +280,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   ...and its third, frame 5761
   ok   info at 44100 Hz: 4410 frames
   ok   ...at 44100 Hz
-  (scene wall time: 4 ms)
+  (scene wall time: 2 ms)
 
 -- Scene b2. the plucked string: its noise and damping to the bit, the period's limits --
   ok   200 Hz for 0.5 s: 24000 frames
@@ -371,7 +371,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   ...why
   ok   the kit's stroke 9: refused, 0
   ok   ...ten refusals counted
-  (scene wall time: 260 ms)
+  (scene wall time: 90 ms)
 
 -- Scene b5. the formant voice: on pitch, frames, refusals --
   ok   a at 220 Hz held 2 s: 103200 frames
@@ -390,7 +390,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   breath 2: refused, 0
   ok   vibrato 101 cents: refused, 0
   ok   ...eight refusals counted
-  (scene wall time: 37 ms)
+  (scene wall time: 11 ms)
 
 -- Scene b6. the pitch instruments: a sine, an octave, silence, the edges, a string and noise --
   ok   a pure sine of 293.6648 Hz, from frame 1001: within a hundredth of a cent
@@ -412,7 +412,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   a freed buffer: measurepitch 0
   ok   ...pitchof 0
   ok   ...two stale lookups counted
-  (scene wall time: 35 ms)
+  (scene wall time: 32 ms)
 
 -- Scene b7. retuning: a falling syllable held on one note, and its refusals --
   ok   the syllable retuned to 220 Hz held 1.2 s: 27563 frames
@@ -431,7 +431,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   a syllable of 4095 frames: refused, 0
   ok   ...why
   ok   ...four refusals counted
-  (scene wall time: 28 ms)
+  (scene wall time: 18 ms)
 
 -- Scene b8. the input rule, and three answers the Zig does not give --
   ok   instrumentname() with no argument is refused -- REFUSED stzenginesoundinstrumentname: takes 1 argument, and 0 were given
@@ -451,7 +451,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   instrumentname(2^32 + 1): no instrument, an empty text (the Zig stops the host)
   ok   the last frame of a retune is 0 (the Zig leaves it unwritten)
   ok   a refusal leaves the library working: instrumentcount() after it
-  (scene wall time: 457 ms)
+  (scene wall time: 213 ms)
 
 -- Scene c0. the seam: the 46 names of part (c) answer a call --
   ok   stzenginesoundgraphnew answers a graph above 0
@@ -500,7 +500,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   stzenginesoundstreamcounter 0 (live): at least 1
   ok   stzenginesoundstreamstop: 0
   ok   stzenginesoundgraphfree: 0
-  (scene wall time: 35 ms)
+  (scene wall time: 38 ms)
 
 -- Scene c1. building a graph, and the two-phase contract --
   ok   0 or 9 channels, rate 0, block 0 or 2^20 + 1: each 0
@@ -555,7 +555,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   ...started 0.25 s late: two frames of silence first
   ok   ...a decay to a sustain of 0.5
   ok   a source whose buffer was freed plays silence
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene c4. the filters: what they pass and stop, and the block size not heard --
   ok   a lowpass at 200 Hz stops 12 kHz (below 0.05) -- 0.000171337480423972
@@ -601,7 +601,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   Prepare allocates the arena, the scratch and the delay line: 3
   ok   200 renders, each 0
   ok   ...and they allocate NOTHING
-  (scene wall time: 4 ms)
+  (scene wall time: 3 ms)
 
 -- Scene c6. the timeline: a note at its frame, a late note counted, refusals, start order, withdrawal by tag --
   ok   three notes placed: each 0
@@ -655,7 +655,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   ...the square, 0 1 0 -1 (1 rounds to 32767 of 32768)
   ok   at 24 bits: savewav refuses, 3
   ok   a graph not prepared renders nothing: 3
-  (scene wall time: 7 ms)
+  (scene wall time: 10 ms)
 
 -- Scene c8. the stream, drained on this thread --
   ok   a stream on a ring of 4096: above 0
@@ -680,7 +680,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   ...no underrun
   ok   ...the producer stalled on a full ring (counter 2): it was ahead
   ok   the 17th stream at once is refused: 0
-  (scene wall time: 712 ms)
+  (scene wall time: 757 ms)
 
 -- Scene c9. stale ids and the counters --
   ok   after a reset the live gauge counts the graphs alive (at least this one)
@@ -717,7 +717,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   graphsetgain(graph, gain, 0, -5): a ramp below 0 is no ramp, 0
   ok   a graph freed while its stream renders: the stream stops cleanly, 0
   ok   a note whose buffer is freed after it was placed still plays as placed: 0.5
-  (scene wall time: 676 ms)
+  (scene wall time: 316 ms)
 
 -- Scene d0. the seam: the 20 names of part (d) answer a call --
   ok   stzenginesoundspectrum: the first grid, 2^32 + 1
@@ -740,7 +740,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   stzenginesoundgridfree(the onsets grid): 0
   ok   stzenginesoundanalysiscounter(1): 32 transforms
   ok   stzenginesoundanalysislasterror: the 48 kHz refusal
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene d1. the spectrum: a tone's bin, its amplitude on a bin and off one, sizes, channels, a stale buffer --
   ok   the first spectrum takes slot 1 at generation 2
@@ -763,7 +763,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   a stale buffer has no spectrum: 0
   ok   ...why
   ok   ...two stale lookups counted (its frames, its rate)
-  (scene wall time: 630 ms)
+  (scene wall time: 162 ms)
 
 -- Scene d2. the dominant frequency, and the spectrogram on one thread and on four --
   ok   dominantfrequency(440 Hz, 8192): bin 75, 439.453125 Hz
@@ -782,7 +782,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   ...why
   ok   fft size 2^18 + 1 is refused: 0
   ok   ...why
-  (scene wall time: 143 ms)
+  (scene wall time: 69 ms)
 
 -- Scene d3. onsets and tempo: four clicks, a steady tone, too short --
   ok   the onset grid is made before the spectrogram is freed: slot 2
@@ -804,7 +804,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   ...why
   ok   ...and its spectrogram freed: still 2 grids live
   ok   13 frames against fft 2048: no onsets, 0
-  (scene wall time: 176 ms)
+  (scene wall time: 67 ms)
 
 -- Scene d4. loudness: integrated, momentary, short-term, of the support --
   ok   1 kHz at 0.1, 1 s: -23.003638357770598 LUFS
@@ -828,7 +828,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   ...momentary -9.26538795993992
   ok   a stale buffer: -1000
   ok   ...three stale lookups counted (frames, channels, rate)
-  (scene wall time: 44 ms)
+  (scene wall time: 38 ms)
 
 -- Scene d5. the grids: ranges, stale ids, the counters --
   ok   every grid freed: the live gauge is 0
@@ -863,7 +863,7 @@ sound guard -- library: <rust-target>/release/stz_sound.dll
   ok   spectrum(..., start 0, ...): the window reads past the end, a silent spectrum (the Zig stops the host)
   ok   spectrum(channel 2^32 + 1 of a mono DC buffer): out of range, a silent spectrum (the Zig reads channel 1)
   ok   a refusal leaves the library working: analysiscounter(3) after it
-  (scene wall time: 298 ms)
+  (scene wall time: 139 ms)
 
 sound guard: 754 passed, 0 failed, 0 not run, of 754 assertions
 ALL GREEN: 754 of 754

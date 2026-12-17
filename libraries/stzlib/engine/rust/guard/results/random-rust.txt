@@ -80,7 +80,7 @@ random guard -- library: <rust-target>/release/stz_random.dll
   ok   n_unique_in_range(3, 5, 1) is empty
   ok   n_unique_in_range(0, 1, 5) is empty
   ok   n_in_range(10000, 1, 9) has 19999 characters
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene 3. moments of 20000 seeded draws inside their bands --
   ok   n_gauss(20000, 0, 1) has 20000 draws
@@ -89,11 +89,11 @@ random guard -- library: <rust-target>/release/stz_random.dll
   ok   n_exp(20000, 2): mean within 0.021 of 0.5
   ok   n_poisson(20000, 250): mean within 0.67 of 250
   ok   n_binomial(20000, 10000, 0.2): mean within 1.7 of 2000
-  (scene wall time: 5 ms)
+  (scene wall time: 6 ms)
 
 -- Scene 4. an unseeded process draws in range --
   ok   a process that never seeds: 200 int(1, 6) and 200 float(0, 1) in range
-  (scene wall time: 15 ms)
+  (scene wall time: 26 ms)
 
 -- Scene 5. the input rule: a value the type cannot hold is refused, never converted --
   ok   seed(-1): no u64 is negative -- REFUSED stzenginerandomseed: argument 1 is -1, outside the range of an unsigned 64-bit integer
@@ -109,14 +109,14 @@ random guard -- library: <rust-target>/release/stz_random.dll
   ok   int(1): one argument missing -- REFUSED stzenginerandomint: takes 2 arguments, and 1 was given
   ok   bool(0.5, 1): one argument too many -- REFUSED stzenginerandombool: takes 1 argument, and 2 were given
   ok   after a refusal the library answers the next call: seed 42, int(1, 10) = 9
-  (scene wall time: 210 ms)
+  (scene wall time: 135 ms)
 
 -- Scene 6. answers the Zig cannot give --
   ok   seed 0: int over the whole i64 range four times = Zig's Xoshiro256 test vector
   ok   seed 1: n_in_range(10000, -10^18, 10^18) whole, 193819 characters
   ok   n_in_range(1, -2^63, -2^63) = -9223372036854775808
   ok   n_unique_in_range(3, -2^63, 2^63 - 1): the range passes i64 -- REFUSED stzenginerandomnuniqueinrange: the engine could not compute this call: attempt to subtract with overflow
-  (scene wall time: 61 ms)
+  (scene wall time: 42 ms)
 
 random guard: 97 passed, 0 failed, 0 not run, of 97 assertions
 ALL GREEN: 97 of 97

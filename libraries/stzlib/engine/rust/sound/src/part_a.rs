@@ -24,6 +24,7 @@ use crate::num::{f32_of, f64_of_u64, f64_of_usize, i16_trunc, usize_trunc};
 use crate::ring::{OwnedRing, round_up_pow2};
 use std::ffi::c_void;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use stz_zmath::ZigMath;
 
 /// A Ring face's 1-based index as the engine's 0-based one; below 1, an index no buffer has.
 fn idx0(v: i64) -> usize {
@@ -494,7 +495,7 @@ fn sinc(x: f64) -> f64 {
         return 1.0;
     }
     let px = std::f64::consts::PI * x;
-    px.sin() / px
+    px.zsin() / px
 }
 
 /// The windowed sinc, h(t) = sinc(t) * blackman(t / HALF), tabulated once.
@@ -508,7 +509,7 @@ fn sinc_table() -> &'static [f32; SINC_TABLE_LEN] {
             let w = if u >= 1.0 {
                 0.0
             } else {
-                0.42 + 0.5 * (std::f64::consts::PI * u).cos() + 0.08 * (2.0 * std::f64::consts::PI * u).cos()
+                0.42 + 0.5 * (std::f64::consts::PI * u).zcos() + 0.08 * (2.0 * std::f64::consts::PI * u).zcos()
             };
             *h = f32_of(sinc(tt) * w);
         }

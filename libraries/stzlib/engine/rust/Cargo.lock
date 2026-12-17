@@ -239,6 +239,7 @@ dependencies = [
  "stz_gpuops",
  "stz_seam",
  "stz_wgsl",
+ "stz_zmath",
 ]
 
 [[package]]
@@ -407,6 +408,7 @@ dependencies = [
  "stz_bridgegen",
  "stz_ggml",
  "stz_seam",
+ "stz_zmath",
 ]
 
 [[package]]
@@ -432,6 +434,7 @@ dependencies = [
  "stz_bridgegen",
  "stz_cbuild",
  "stz_seam",
+ "stz_zmath",
 ]
 
 [[package]]
@@ -454,6 +457,7 @@ version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
  "stz_seam",
+ "stz_zmath",
 ]
 
 [[package]]
@@ -521,6 +525,7 @@ version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
  "stz_seam",
+ "stz_zmath",
 ]
 
 [[package]]
@@ -621,6 +626,7 @@ version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
  "stz_seam",
+ "stz_zmath",
 ]
 
 [[package]]
@@ -647,6 +653,7 @@ dependencies = [
  "stz_cbuild",
  "stz_seam",
  "stz_sounddsp",
+ "stz_zmath",
 ]
 
 [[package]]
@@ -654,6 +661,7 @@ name = "stz_sounddsp"
 version = "0.1.0"
 dependencies = [
  "stz_seam",
+ "stz_zmath",
 ]
 
 [[package]]
@@ -699,6 +707,7 @@ dependencies = [
  "stz_cbuild",
  "stz_seam",
  "stz_sha256",
+ "stz_zmath",
 ]
 
 [[package]]
@@ -863,6 +872,7 @@ dependencies = [
  "stz_gpunum",
  "stz_sounddsp",
  "stz_wgsl",
+ "stz_zmath",
 ]
 
 [[package]]
@@ -878,6 +888,7 @@ name = "stz_wgsl"
 version = "0.1.0"
 dependencies = [
  "stz_gpunum",
+ "stz_zmath",
 ]
 
 [[package]]

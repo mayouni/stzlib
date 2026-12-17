@@ -10,6 +10,7 @@
 //! Where the Zig's allocator answers OutOfMemory, this answers `FftError::OutOfMemory`.
 
 use crate::num::f64_of_usize;
+use stz_zmath::ZigMath;
 
 #[derive(Debug, PartialEq)]
 pub enum FftError {
@@ -68,8 +69,8 @@ fn radix2_forward(re: &mut [f64], im: &mut [f64]) {
         while start < n {
             for k in 0..half {
                 let ang = base * f64_of_usize(k);
-                let wr = ang.cos();
-                let wi = ang.sin();
+                let wr = ang.zcos();
+                let wi = ang.zsin();
                 let lo = start + k;
                 let hi = lo + half;
                 let xr = re[hi] * wr - im[hi] * wi;
@@ -107,8 +108,8 @@ fn bluestein_forward(re: &mut [f64], im: &mut [f64]) -> Result<(), FftError> {
     for j in 0..n {
         let q = j.wrapping_mul(j) % two_n;
         let ang = std::f64::consts::PI * f64_of_usize(q) / nf;
-        let cr = ang.cos();
-        let ci = ang.sin();
+        let cr = ang.zcos();
+        let ci = ang.zsin();
         // a = x * conj(chirp)
         ar[j] = re[j] * cr + im[j] * ci;
         ai[j] = im[j] * cr - re[j] * ci;
@@ -147,8 +148,8 @@ fn bluestein_forward(re: &mut [f64], im: &mut [f64]) -> Result<(), FftError> {
     for k in 0..n {
         let q = k.wrapping_mul(k) % two_n;
         let ang = std::f64::consts::PI * f64_of_usize(q) / nf;
-        let cr = ang.cos();
-        let ci = ang.sin();
+        let cr = ang.zcos();
+        let ci = ang.zsin();
         re[k] = ar[k] * cr + ai[k] * ci;
         im[k] = ai[k] * cr - ar[k] * ci;
     }
@@ -237,7 +238,7 @@ pub fn magnitudes(re: &mut [f64], im: &mut [f64], out: &mut [f64]) -> Result<(),
 pub fn phases(re: &mut [f64], im: &mut [f64], out: &mut [f64]) -> Result<(), FftError> {
     transform(re, im, false)?;
     for ((o, r), i) in out.iter_mut().zip(re.iter()).zip(im.iter()) {
-        *o = i.atan2(*r);
+        *o = i.zatan2(*r);
     }
     Ok(())
 }

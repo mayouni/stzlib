@@ -26,6 +26,7 @@ use super::dsp;
 use crate::buffers::{View, make_id, next_generation, split_id, sound};
 use crate::num::{f32_of, f64_of_u64, f64_of_usize, usize_trunc};
 use std::sync::{Arc, Mutex, MutexGuard};
+use stz_zmath::ZigMath;
 
 pub const OK: i32 = 0;
 pub const STALE: i32 = 2;
@@ -592,8 +593,8 @@ impl Graph {
                 KIND_PAN => {
                     // constant power: a centred signal keeps its energy
                     let ang = n.pan * std::f64::consts::PI / 2.0;
-                    let gl = f32_of(ang.cos());
-                    let gr = f32_of(ang.sin());
+                    let gl = f32_of(ang.zcos());
+                    let gr = f32_of(ang.zsin());
                     let a0 = &before[in0..in0 + blk];
                     if nch >= 2 {
                         for (d, x) in out[..blk].iter_mut().zip(a0) {
