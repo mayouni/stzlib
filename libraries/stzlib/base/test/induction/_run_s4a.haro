@@ -1,5 +1,4 @@
 load "../../stzBase.ring"
-load "../../regex/stzPatternLearner.haro"
 
 # Rung S4a's run: the pattern learner on the Regel tasks, counted as README.md's rule says.
 #

@@ -310,6 +310,7 @@ ok
     load "regex/stzRegexUter.haro"
     load "regex/stzXuter.haro"
     load "regex/stzSoftanzuter.haro"
+    load "regex/stzPatternLearner.haro"
 
 # Loading files related to the LIST module
 

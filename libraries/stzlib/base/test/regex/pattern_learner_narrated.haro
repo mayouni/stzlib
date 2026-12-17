@@ -1,5 +1,4 @@
 load "../../stzBase.ring"
-load "../../regex/stzPatternLearner.haro"
 load "../_narrated.haro"
 
 # stzPatternLearner -- the Softanzuter's rung S4a: a pattern learned from strings marked yes and no, narrated.
@@ -39,6 +38,23 @@ func Broken(oL, vYes, vNo)
 		end
 	end
 	return nOut
+end
+
+# how many different strings a list holds
+func Distinct(vIn)
+	vSeen = []
+	for tX in vIn
+		bHave = false
+		for tS in vSeen
+			if tS = tX
+				bHave = true
+			end
+		end
+		if not bHave
+			vSeen + tX
+		end
+	end
+	return Len(vSeen)
 end
 
 func HasPattern(oL, tPattern)
@@ -156,6 +172,34 @@ Scenario("7. edges")
 	oA = Learnt([ "1,2,3", "4,5", "60" ], [ "1,,2", ",1", "1," ], true)
 	oB = Learnt([ "1,2,3", "4,5", "60" ], [ "1,,2", ",1", "1," ], true)
 	Then("learning twice gives the same patterns, in the same order", @@(oA.How()), @@(oB.How()))
+EndScenario()
+
+Scenario("8. what a person is shown before a learned pattern runs alone")
+	oL = Learnt([ "A-12", "B-7", "C-345" ], [ "A12", "AB-1", "a-1" ], true)
+	vB = oL.AcceptedBeyond(oL.Pattern())
+	Then("the strings the first pattern accepts that no example covered, the most telling change first", @@(vB), '[ "A-2", "A-1", "C-45", "C-35", "C-34", "A-112", "A-122", "B-77", "C-3345", "C-3445" ]')
+	nBad = 0
+	for tB in vB
+		if not oL.Accepts(oL.Pattern(), tB)
+			nBad = nBad + 1
+		end
+		for tE in [ "A-12", "B-7", "C-345", "A12", "AB-1", "a-1" ]
+			if tE = tB
+				nBad = nBad + 1
+			end
+		end
+	end
+	Then("each is accepted by the pattern, and none is an example", nBad, 0)
+	Then("AcceptedBeyondXT answers at most the count asked", Len(oL.AcceptedBeyondXT(oL.Pattern(), 3)), 3)
+	Then("the examples written literally accept nothing beyond them", Len(oL.AcceptedBeyond("A-12|B-7|C-345")), 0)
+	Then("a pattern that does not compile shows nothing", Len(oL.AcceptedBeyond("([0-9")), 0)
+	oL = Learnt([ "1,2,3", "4,5", "60" ], [ "1,,2", ",1", "1," ], true)
+	Then("the list pattern shows that it also takes one number alone", Len(StzFind("45", oL.AcceptedBeyond(oL.Pattern()))) > 0, true)
+	oL = Learnt([ "ab1", "ab12" ], [], false)
+	vB = oL.AcceptedBeyondXT("[a-z]+[0-9]+", 40)
+	Then("a change that gives back an example is not shown: 'ab12' less its last digit is 'ab1'", Len(StzFind("ab1", vB)), 0)
+	Then("and no string is shown twice", Len(vB), Distinct(vB))
+	Then("a character of another kind comes first", oL.AcceptedBeyond("[A-Za-z0-9]+")[1], "5b1")
 EndScenario()
 
 Summary()
