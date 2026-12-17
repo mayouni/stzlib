@@ -19,7 +19,9 @@ Scenario("1. THE DRILL: an advisory on curl, matched, answered by a shut door, i
 	StzForgetShutDoors()
 	oX = new stzExposure()
 	oF = new stzAdvisoryFeed()
-	oF.SeedAdvisory("DRILL-2026-0601", "curl", "8.22", 9.1, 1)
+	# the drill names the curl version vendored NOW, read from the exposure: "8.22" stopped matching when curl
+	# moved to 8.24.0 on 2026-12-10, and every scene after this one read an empty action list (R2)
+	oF.SeedAdvisory("DRILL-2026-0601", "curl", CurlVersionNow(oX), 9.1, 1)
 	Then("the advisory reaches what we run", oF.Match(oX), 1)
 	oResp = new stzExposureResponder()
 	Then("the responder answers the match", oResp.Respond(oF), 1)
@@ -114,6 +116,8 @@ EndScenario()
 Scenario("4. a socket already open is named, not pretended closed")
 	StzForgetListeners()
 	StzForgetShutDoors()
+	# a wide listener with no credential is refused since 2026-12-17 (G68): this one is named open, as a program would
+	StzAllowOpenListener("stzWebSocketServer", "a listener opened before the advisory; no socket opens here")
 	StzNoteListener("stzWebSocketServer", "192.0.2.7", 18200)      # opened before the advisory
 	StzNoteListener("stzTcpServer", "127.0.0.1", 18201)
 	oResp = new stzExposureResponder()
@@ -123,6 +127,7 @@ Scenario("4. a socket already open is named, not pretended closed")
 	Then("...the one beyond loopback", aS[1][1] + " " + aS[1][2], "stzWebSocketServer 192.0.2.7")
 	oResp.Reopen("DRILL-2026-0605")
 	StzForgetListeners()
+	StzForgetOpenListeners()
 EndScenario()
 
 Scenario("5. the model door withholds the answer")
@@ -176,3 +181,11 @@ EndScenario()
 
 Summary()
 shutdown($_zst_fail)
+
+# the version token of the vendored curl, such as 8.24.0, from the exposure's record
+func CurlVersionNow oX
+	aT = StzSplit(oX.VendoredVersionOf("curl"), " ")
+	for i = 1 to len(aT)
+		if aT[i] != "" and isDigit(left(aT[i], 1))  return aT[i]  ok
+	next
+	return "none"
