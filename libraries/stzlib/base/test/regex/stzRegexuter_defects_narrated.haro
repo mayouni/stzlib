@@ -119,7 +119,86 @@ Scenario("6. the neighbours are unchanged")
 	oLast.ResetState()
 	Then("ResetState empties the log", Len(oLast.State()), 0)
 	Then("... and the chain", @@(oLast.GetDependencyChain("num")), "[ ]")
+	Then("... and what a trigger affects", @@(oLast.getAffectedTriggers("num")), "[ ]")
+EndScenario()
+
+Scenario("7. the engine finds, in one call a trigger, what stzRegex finds (Softanzuter rung S3)")
+	vPatterns = [ "[0-9]+", "(?i)(cement|paint)", "[a-z]*", "x", "שלום", "([0-9])([0-9])" ]
+	vTexts = [ "12 bags of Cement and 3 tins of paint", "", "x", "nothing here", "שלום 12 עולם 345", "a 😀 b 77 😀 x 9",
+	           "Paint, PAINT, paint" ]
+	nPairs = 0
+	nSame = 0
+	for tP in vPatterns
+		for tT in vTexts
+			nPairs = nPairs + 1
+			oOne = StzRxuter()
+			oOne.AddTrigger([ "t", tP ])
+			oOne.Process(tT)
+			if @@([ oOne.Matches(), oOne.Positions() ]) = @@(ReferenceOf(tP, tT))
+				nSame = nSame + 1
+			else
+				? "    differs: " + @@(tP) + " on " + @@(tT) + ": " + @@([ oOne.Matches(), oOne.Positions() ]) + " against " + @@(ReferenceOf(tP, tT))
+			end
+		end
+	end
+	Then("every pattern on every text gives the same matches at the same places (42 pairs)", nSame, nPairs)
+	oOnce = StzRxuter()
+	oOnce.AddTriggers([ [ "num", "[0-9]+" ], [ "word", "[a-z]+" ], [ "none", "zzz" ] ])
+	oOnce.ResetCounts()
+	for nAt = 1 to 5
+		oOnce.Process("line " + String(nAt) + " of 5")
+	end
+	Then("five lines read with three triggers prepare no pattern again", oOnce.Counts()[1][2], 0)
+	Then("... and try each trigger once a line", oOnce.Counts()[2][2], 15)
+	oNamed = StzRxuter()
+	oNamed.AddTrigger("digit")
+	oNamed.AddTrigger([ "word", "[a-z]+" ])
+	oNamed.Process("a1 bc22")
+	Then("a trigger named after a library pattern reads with its own pattern, beside one given as a pair", @@(oNamed.Matches()), '[ "1", "2", "2", "a", "bc" ]')
+	oIdx = StzRxuter()
+	oIdx.AddTrigger([ "num", "[0-9]+" ])
+	oIdx.AddCode("num", "DoubleIt")
+	for nAt = 1 to 5
+		oIdx.Process("line " + String(nAt))
+	end
+	oIdx.ResetCounts()
+	Then("five lines that log one trigger leave it once in what it affects", @@(oIdx.getAffectedTriggers("num")), '[ "num" ]')
+	Then("... and finding it reads one entry, not the five", oIdx.Counts()[7][2], 1)
+	oMindR = StzSoftanzuterQ()
+	oTextR = StzRxuter()
+	oTextR.AddTrigger([ "num", "[0-9]+" ])
+	oMindR.AddReader("text", oTextR)
+	oMindR.Think("a 1 b 2")
+	Then("a mind counts what its Xuter readers tried", CountIn(oMindR.Counts(), "tried"), 1)
+	oMindR.ResetCounts()
+	Then("... and ResetCounts sets the readers' counts back too", CountIn(oMindR.Counts(), "tried"), 0)
 EndScenario()
 
 Summary()
 Shutdown($nZstFail)
+
+# the count of a name in a list of [ name, count ] pairs
+func CountIn(vCounts, tName)
+	for vC in vCounts
+		if vC[1] = tName
+			return vC[2]
+		end
+	end
+	return -1
+end
+
+# what stzRegex finds for a pattern in a text: the matches and their places in characters, as the Xuter reports them
+func ReferenceOf(tP, tT)
+	vM = []
+	vPos = []
+	if Trim(tT) = ""
+		return [ vM, vPos ]
+	end
+	oRef = new stzRegex(tP)
+	oRef.Match(tT)
+	for vF in oRef.MatchesZ()
+		vM + vF[1]
+		vPos + (StzLen(Left(tT, vF[2] - 1)) + 1)
+	end
+	return [ vM, vPos ]
+end

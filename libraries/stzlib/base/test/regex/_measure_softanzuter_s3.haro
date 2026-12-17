@@ -1,0 +1,502 @@
+load "../../stzBase.ring"
+
+# Softanzuter rung S3: what a call costs, phase by phase, before anything moves into the engine
+# (SOFTANZA_SOFTANZUTER.md, section 5).
+#
+#     haro _measure_softanzuter_s3.haro        (from base/test/regex, STZ_ENGINE_DIR set)
+#
+# It asserts nothing. A count (Counts() on the Softanzuter and on every Xuter) is not moved by what else the machine
+# runs; a time is, so every time is the median of five rounds whose arms are run in alternating order, and the
+# engine's monotonic clock reads it.
+#
+# The lines are the 89 of the three name-the-line sets (base/test/clusterbench): lines written on the Aicha
+# program's folders (a clinic, a market, a depot), two of them in French.
+#
+#   W1  a conversation line: a text Xuter with 40 triggers (words, numbers, hours, days, kinds of question), the
+#       same with 500 (the Aicha desk's bound), and the cascade over 100 facts and 20 rules
+#   W2  a document: the same lines joined to 10 KB, 50 triggers
+#   W3  a list: the list Xuter with 10 triggers, on lists of 25, 50 and 100 items
+#   W4  a cascade: three text Xuters as readers, and rules that feed each other for five rounds
+
+$mRead = [:]
+
+# --- the clock and the figures ---------------------------------------------------------------------------------
+
+func S3NowNs
+	return Floor(Float(StzEngineWatchTimestampNs()))
+end
+
+func S3RssKb
+	return Floor(Float(StzEnginePerfMemRss()) / 1024.0f)
+end
+
+# milliseconds, two places, from nanoseconds
+func S3MsOf(nNs)
+	return Floor(nNs / 10000) / 100
+end
+
+# a whole-number quotient, rounded down
+func S3Div(nA, nB)
+	return Floor(Float(nA) / Float(nB))
+end
+
+func S3Median(vIn)
+	vS = vIn
+	nLen = Len(vS)
+	for nPass = 2 to nLen
+		nKeep = vS[nPass]
+		nBack = nPass - 1
+		while nBack >= 1
+			if vS[nBack] > nKeep
+				vS[nBack + 1] = vS[nBack]
+				nBack = nBack - 1
+			else
+				exit
+			end
+		end
+		vS[nBack + 1] = nKeep
+	end
+	return vS[Floor((nLen + 1) / 2)]
+end
+
+func S3Shown(vCounts)
+	tOut = ""
+	for vC in vCounts
+		if vC[2] != 0
+			if tOut != ""
+				tOut = tOut + ", "
+			end
+			tOut = tOut + vC[1] + " " + String(vC[2])
+		end
+	end
+	return tOut
+end
+
+func S3CountOf(vCounts, tName)
+	for vC in vCounts
+		if vC[1] = tName
+			return vC[2]
+		end
+	end
+	return 0
+end
+
+# --- the lines -------------------------------------------------------------------------------------------------
+
+func S3LinesOf(tPath)
+	vOut = []
+	vRows = Str2List(SubStr(Read(tPath), Char(13), ""))
+	nRows = Len(vRows)
+	for nAt = 2 to nRows
+		vCells = StzSplit(vRows[nAt], Char(9))
+		if Len(vCells) >= 3
+			vOut + vCells[3]
+		end
+	end
+	return vOut
+end
+
+# --- the triggers ----------------------------------------------------------------------------------------------
+
+func S3Words
+	return [ "cement", "paint", "primer", "trowel", "shelf", "bay", "wall", "stock", "market", "bakery", "stall",
+	         "bread", "clinic", "doctor", "nurse", "ultrasound", "appointment", "vaccine", "pharmacy", "village",
+	         "depot", "price", "bag", "tin" ]
+end
+
+func S3Triggers40
+	vT = [ [ "number", "[0-9]+" ], [ "amount", "(?i)[0-9]+ ?(francs|cfa|f)" ], [ "hour", "(?i)[0-9]{1,2} ?(am|pm|h)" ],
+	       [ "day", "(?i)(monday|tuesday|wednesday|thursday|friday|saturday|sunday|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)" ],
+	       [ "asks-who", "(?i)who" ], [ "asks-when", "(?i)(when|what time|quand)" ], [ "asks-price", "(?i)(how much|price|cost|combien)" ],
+	       [ "asks-where", "(?i)where" ], [ "greeting", "(?i)(hello|good morning|bonjour)" ], [ "thanks", "(?i)(thank|merci)" ],
+	       [ "order", "(?i)(order|reserve|deliver)" ], [ "count", "(?i)count" ],
+	       [ "names", "(?i)(cement|white paint|paint|primer|trowel|bread|ultrasound|vaccine)" ],
+	       [ "place", "(?i)(cement bay|paint shelf|tool wall|market|bakery|clinic|pharmacy)" ],
+	       [ "person", "(?i)(mariam|salif|oumar|awa|fatouma|amina)" ], [ "opens", "(?i)open" ] ]
+	for tW in S3Words()
+		vT + [ "word-" + tW, "(?i)" + tW ]
+	end
+	return vT
+end
+
+func S3Triggers50
+	vT = S3Triggers40()
+	for tW in [ "sunday", "friday", "morning", "left", "sell", "keep", "made", "come", "supplier", "discount" ]
+		vT + [ "extra-" + tW, "(?i)" + tW ]
+	end
+	return vT
+end
+
+func S3Triggers500
+	vT = S3Triggers40()
+	for nAt = 1 to 460
+		vT + [ "filler" + String(nAt), "term" + String(nAt) + "x" ]
+	end
+	return vT
+end
+
+func S3LowerIt(tMatch)
+	return Lower(tMatch)
+end
+
+func S3TextXuter(vTriggers)
+	oRx = StzRxuter()
+	oRx.AddTriggers(vTriggers)
+	oRx.AddCode("names", "S3LowerIt")
+	oRx.AddCode("place", "S3LowerIt")
+	oRx.AddCode("person", "S3LowerIt")
+	oRx.AddCode("day", "S3LowerIt")
+	return oRx
+end
+
+# the same triggers as stzRegex objects, each built once and matched line after line
+func S3Prepared(vTriggers)
+	vOut = []
+	for vT in vTriggers
+		vOut + new stzRegex(vT[2])
+	end
+	return vOut
+end
+
+func S3MatchPrepared(vPrepared, tLine)
+	nFound = 0
+	nAll = Len(vPrepared)
+	for nAt = 1 to nAll
+		vPrepared[nAt].Match(tLine)
+		nFound = nFound + Len(vPrepared[nAt].MatchesZ())
+	end
+	return nFound
+end
+
+# the same triggers as engine handles, each matched over the whole line in one engine call (the floor a reader
+# written on the engine's own calls would reach)
+func S3Handles(vTriggers)
+	vOut = []
+	for vT in vTriggers
+		vOut + StzEngineRegexNew(vT[2], 0)
+	end
+	return vOut
+end
+
+func S3MatchRaw(vHandles, tLine)
+	vFound = []
+	nAll = Len(vHandles)
+	for nAt = 1 to nAll
+		xH = vHandles[nAt]
+		nN = StzEngineRegexMatchAll(xH, tLine)
+		if nN > 0
+			nPer = S3Div(StzEngineRegexCaptureCount(xH), nN)
+			for nM = 1 to nN
+				nIdx = (nM - 1) * nPer + 1
+				vFound + [ StzEngineRegexCaptureText(xH, nIdx), StzEngineRegexCaptureStart(xH, nIdx) ]
+			end
+		end
+	end
+	return vFound
+end
+
+# --- the folder: 100 facts and 20 rules ------------------------------------------------------------------------
+
+func S3Folder(oMind)
+	vProducts = [ "cement", "white paint", "paint", "primer", "trowel", "bread", "ultrasound", "vaccine" ]
+	vPlaces = [ "cement bay", "paint shelf", "paint shelf", "paint shelf", "tool wall", "bakery", "clinic", "pharmacy" ]
+	vKeepers = [ "mariam", "salif", "salif", "salif", "oumar", "fatouma", "amina", "awa" ]
+	nAll = Len(vProducts)
+	for nAt = 1 to nAll
+		oMind.SeedXT(vProducts[nAt], "costs", 1000 * nAt, "prices.txt:" + String(nAt))
+		oMind.SeedXT(vProducts[nAt], "kept-in", vPlaces[nAt], "places.txt:" + String(nAt))
+		oMind.SeedXT(vPlaces[nAt], "kept-by", vKeepers[nAt], "people.txt:" + String(nAt))
+	end
+	oMind.SeedXT("depot", "opens-at", "8 am", "hours.txt:1")
+	oMind.SeedXT("depot", "closes-on", "sunday", "hours.txt:2")
+	nSeeds = 3 * nAll + 2
+	for nAt = nSeeds + 1 to 100
+		oMind.SeedXT("item" + String(nAt), "costs", nAt, "stock.txt:" + String(nAt))
+	end
+	oMind.AddRule("price", [ [ "line", "names", "?x" ], [ "line", "asks-price", "?q" ], [ "?x", "costs", "?p" ] ], [ [ "answer", "price", "?p" ] ])
+	oMind.AddRule("keeper", [ [ "line", "asks-who", "?q" ], [ "line", "place", "?s" ], [ "?s", "kept-by", "?k" ] ], [ [ "answer", "keeper", "?k" ] ])
+	oMind.AddRule("where", [ [ "line", "names", "?x" ], [ "line", "asks-where", "?q" ], [ "?x", "kept-in", "?s" ] ], [ [ "answer", "place", "?s" ] ])
+	oMind.AddRule("hours", [ [ "line", "asks-when", "?q" ], [ "depot", "opens-at", "?h" ] ], [ [ "answer", "opens-at", "?h" ] ])
+	oMind.AddRule("closed", [ [ "line", "day", "?d" ], [ "depot", "closes-on", "?d" ] ], [ [ "answer", "closed-on", "?d" ] ])
+	oMind.AddRule("open", [ [ "line", "day", "?d" ], [ :no, "depot", "closes-on", "?d" ] ], [ [ "answer", "open-on", "?d" ] ])
+	for nAt = 1 to 14
+		oMind.AddRule("other " + String(nAt), [ [ "line", "asks-thing" + String(nAt), "?q" ], [ "?x", "costs", "?p" ] ], [ [ "answer", "thing", "?p" ] ])
+	end
+end
+
+# the readings the text Xuter gives each line, kept so a reader that is a plain function can hand them back
+func S3ReadingsOf(oRx, tLine)
+	oRx.Process(tLine)
+	vOut = []
+	vT = oRx.Triggers()
+	vR = oRx.Results()
+	vP = oRx.Positions()
+	vM = oRx.Matches()
+	nAll = Len(vT)
+	for nAt = 1 to nAll
+		vOut + [ vT[nAt], vR[nAt], vP[nAt], vP[nAt] + StzLen(vM[nAt]) - 1, vM[nAt] ]
+	end
+	return vOut
+end
+
+func S3HandBack(tLine)
+	return $mRead[tLine] else []
+end
+
+# --- the arms of W1, each over every line, in nanoseconds --------------------------------------------------------
+
+func S3ArmRead(oRx, vLines)
+	nT0 = S3NowNs()
+	for tLine in vLines
+		oRx.Process(tLine)
+	end
+	return S3NowNs() - nT0
+end
+
+func S3ArmPrepared(vPrepared, vLines)
+	nT0 = S3NowNs()
+	for tLine in vLines
+		S3MatchPrepared(vPrepared, tLine)
+	end
+	return S3NowNs() - nT0
+end
+
+func S3ArmRaw(vHandles, vLines)
+	nT0 = S3NowNs()
+	for tLine in vLines
+		S3MatchRaw(vHandles, tLine)
+	end
+	return S3NowNs() - nT0
+end
+
+func S3ArmThink(oMind, vLines)
+	nT0 = S3NowNs()
+	for tLine in vLines
+		oMind.Think(tLine)
+	end
+	return S3NowNs() - nT0
+end
+
+# =================================================================================================================
+
+vLines = []
+for tSet in [ "../clusterbench/name_the_line.tsv", "../clusterbench/name_the_line_fresh.tsv", "../clusterbench/name_the_line_third.tsv" ]
+	for tLine in S3LinesOf(tSet)
+		vLines + tLine
+	end
+end
+nLines = Len(vLines)
+nBytes = 0
+for tLine in vLines
+	nBytes = nBytes + Len(tLine)
+end
+? "S3 measure: " + String(nLines) + " lines, " + String(S3Div(nBytes, nLines)) + " bytes a line on average; rss " + String(S3RssKb()) + " KB"
+
+# --- W1 ---------------------------------------------------------------------------------------------------------
+
+? ""
+? "W1  a conversation line"
+oRx40 = S3TextXuter(S3Triggers40())
+oRx500 = S3TextXuter(S3Triggers500())
+vPrep40 = S3Prepared(S3Triggers40())
+vPrep500 = S3Prepared(S3Triggers500())
+vRawH40 = S3Handles(S3Triggers40())
+vRawH500 = S3Handles(S3Triggers500())
+nRawMatches = 0
+for tLine in vLines
+	nRawMatches = nRawMatches + Len(S3MatchRaw(vRawH40, tLine))
+end
+for tLine in vLines
+	$mRead[tLine] = S3ReadingsOf(oRx40, tLine)
+end
+oThink = StzSoftanzuterQ()
+S3Folder(oThink)
+oThink.AddReaderF("text", "S3HandBack")
+oBoth = StzSoftanzuterQ()
+S3Folder(oBoth)
+oBoth.AddReader("text", S3TextXuter(S3Triggers40()))
+
+# counts of one pass over the lines
+oRx40.ResetCounts()
+S3ArmRead(oRx40, vLines)
+vC40 = oRx40.Counts()
+oRx500.ResetCounts()
+S3ArmRead(oRx500, vLines)
+vC500 = oRx500.Counts()
+oThink.ResetCounts()
+S3ArmThink(oThink, vLines)
+vCThink = oThink.Counts()
+oBoth.ResetCounts()
+S3ArmThink(oBoth, vLines)
+vCBoth = oBoth.Counts()
+? "  counts over the " + String(nLines) + " lines"
+? "    text Xuter, 40 triggers:   " + S3Shown(vC40)
+? "    text Xuter, 500 triggers:  " + S3Shown(vC500)
+? "    the cascade alone:         " + S3Shown(vCThink)
+? "    both:                      " + S3Shown(vCBoth)
+
+# the log a text Xuter keeps across lines: each round below adds the same entries again
+? "  the text Xuter's log, across the five rounds below (no ResetState between lines, as in a conversation):"
+
+vRead40 = []
+vRead500 = []
+vPrepared40 = []
+vPrepared500 = []
+vThinkNs = []
+vBothNs = []
+vRaw40 = []
+vRaw500 = []
+vLogScans = []
+nRss0 = S3RssKb()
+vRssRead = []
+vRssPrepared = []
+for nRound = 1 to 5
+	oRx40.ResetCounts()
+	if nRound % 2 = 1
+		nR0 = S3RssKb()
+		vRead40 + S3ArmRead(oRx40, vLines)
+		vRssRead + (S3RssKb() - nR0)
+		vRead500 + S3ArmRead(oRx500, vLines)
+		nR0 = S3RssKb()
+		vPrepared40 + S3ArmPrepared(vPrep40, vLines)
+		vRssPrepared + (S3RssKb() - nR0)
+		vPrepared500 + S3ArmPrepared(vPrep500, vLines)
+		vRaw40 + S3ArmRaw(vRawH40, vLines)
+		vRaw500 + S3ArmRaw(vRawH500, vLines)
+		vThinkNs + S3ArmThink(oThink, vLines)
+		vBothNs + S3ArmThink(oBoth, vLines)
+	else
+		vBothNs + S3ArmThink(oBoth, vLines)
+		vThinkNs + S3ArmThink(oThink, vLines)
+		vRaw500 + S3ArmRaw(vRawH500, vLines)
+		vRaw40 + S3ArmRaw(vRawH40, vLines)
+		vPrepared500 + S3ArmPrepared(vPrep500, vLines)
+		nR0 = S3RssKb()
+		vPrepared40 + S3ArmPrepared(vPrep40, vLines)
+		vRssPrepared + (S3RssKb() - nR0)
+		vRead500 + S3ArmRead(oRx500, vLines)
+		nR0 = S3RssKb()
+		vRead40 + S3ArmRead(oRx40, vLines)
+		vRssRead + (S3RssKb() - nR0)
+	end
+	vC = oRx40.Counts()
+	vLogScans + S3CountOf(vC, "logscans")
+	? "    round " + String(nRound) + ": logged " + String(S3CountOf(vC, "logged")) + ", log entries read " + String(S3CountOf(vC, "logscans")) +
+	  ", the log holds " + String(Len(oRx40.State()))
+end
+? "  time a line, median of 5 rounds (ms):"
+? "    the text Xuter, 40 triggers:                " + String(S3MsOf(S3Div(S3Median(vRead40), nLines)))
+? "    40 stzRegex objects, each built once:       " + String(S3MsOf(S3Div(S3Median(vPrepared40), nLines)))
+? "    the text Xuter, 500 triggers:               " + String(S3MsOf(S3Div(S3Median(vRead500), nLines)))
+? "    500 stzRegex objects, each built once:      " + String(S3MsOf(S3Div(S3Median(vPrepared500), nLines)))
+? "    40 engine handles in a plain loop:          " + String(S3MsOf(S3Div(S3Median(vRaw40), nLines))) + "  (" + String(nRawMatches) + " matches over the lines, the Xuter finds " + String(S3CountOf(vC40, "matched")) + ")"
+? "    500 engine handles in a plain loop:         " + String(S3MsOf(S3Div(S3Median(vRaw500), nLines)))
+? "    the cascade alone (readings handed back):   " + String(S3MsOf(S3Div(S3Median(vThinkNs), nLines)))
+? "    both (40 triggers):                         " + String(S3MsOf(S3Div(S3Median(vBothNs), nLines)))
+? "  memory: a round of the 40-trigger text Xuter adds " + String(vRssRead[1]) + ", " + String(vRssRead[2]) + ", " + String(vRssRead[3]) +
+  ", " + String(vRssRead[4]) + ", " + String(vRssRead[5]) + " KB; the stzRegex objects built once " + String(vRssPrepared[1]) + ", " + String(vRssPrepared[2]) +
+  ", " + String(vRssPrepared[3]) + ", " + String(vRssPrepared[4]) + ", " + String(vRssPrepared[5]) + " KB (rss " + String(S3RssKb()) + " KB, " +
+  String(S3RssKb() - nRss0) + " more than before the rounds)"
+
+# --- W2 ---------------------------------------------------------------------------------------------------------
+
+? ""
+? "W2  a document"
+tDoc = ""
+while Len(tDoc) < 10240
+	for tLine in vLines
+		tDoc = tDoc + tLine + " "
+	end
+end
+oDocRx = S3TextXuter(S3Triggers50())
+oDocMind = StzSoftanzuterQ()
+S3Folder(oDocMind)
+oDocMind.AddReader("text", S3TextXuter(S3Triggers50()))
+vDocRead = []
+vDocThink = []
+for nRound = 1 to 5
+	oDocRx.ResetCounts()
+	oDocMind.ResetCounts()
+	nT0 = S3NowNs()
+	oDocRx.Process(tDoc)
+	vDocRead + (S3NowNs() - nT0)
+	nT0 = S3NowNs()
+	oDocMind.Think(tDoc)
+	vDocThink + (S3NowNs() - nT0)
+end
+? "  " + String(Len(tDoc)) + " bytes, 50 triggers"
+? "    the text Xuter: " + S3Shown(oDocRx.Counts()) + "; " + String(S3MsOf(S3Median(vDocRead))) + " ms"
+? "    the cascade:    " + S3Shown(oDocMind.Counts()) + "; " + String(S3MsOf(S3Median(vDocThink))) + " ms"
+
+# --- W3 ---------------------------------------------------------------------------------------------------------
+
+? ""
+? "W3  a list"
+vListTriggers = [ [ "ns", "[@N, @S]" ], [ "nn", "[@N, @N]" ], [ "ss", "[@S, @S]" ], [ "n", "[@N]" ], [ "s", "[@S]" ],
+                  [ "nnn", "[@N, @N, @N]" ], [ "sn", "[@S, @N]" ], [ "nsn", "[@N, @S, @N]" ], [ "sss", "[@S, @S, @S]" ], [ "nns", "[@N, @N, @S]" ] ]
+for nSize in [ 25, 50, 100 ]
+	vItems = []
+	for nAt = 1 to nSize
+		if nAt % 2 = 1
+			vItems + nAt
+		else
+			vItems + ("w" + String(nAt))
+		end
+	end
+	oLx = StzLxuter()
+	oLx.AddTriggers(vListTriggers)
+	oLx.ResetCounts()
+	nT0 = S3NowNs()
+	oLx.Process(vItems)
+	nNs = S3NowNs() - nT0
+	? "  " + String(nSize) + " items, 10 triggers: " + S3Shown(oLx.Counts()) + "; " + String(S3MsOf(nNs)) + " ms"
+end
+
+# --- W4 ---------------------------------------------------------------------------------------------------------
+
+? ""
+? "W4  a cascade: three text Xuters, rules that feed each other"
+oChain = StzSoftanzuterQ()
+S3Folder(oChain)
+oWords = StzRxuter()
+oWords.AddTriggers([ [ "names", "(?i)(cement|white paint|paint|primer|trowel|bread|ultrasound|vaccine)" ] ])
+oWords.AddCode("names", "S3LowerIt")
+oNumbers = StzRxuter()
+oNumbers.AddTriggers([ [ "number", "[0-9]+" ] ])
+oDays = StzRxuter()
+oDays.AddTriggers([ [ "day", "(?i)(monday|tuesday|wednesday|thursday|friday|saturday|sunday)" ] ])
+oDays.AddCode("day", "S3LowerIt")
+oChain.AddReader("words", oWords)
+oChain.AddReader("numbers", oNumbers)
+oChain.AddReader("days", oDays)
+oChain.AddRule("mentioned", [ [ "line", "names", "?x" ] ], [ [ "?x", "mentioned", "yes" ] ])
+oChain.AddRule("visited", [ [ "?x", "mentioned", "yes" ], [ "?x", "kept-in", "?s" ] ], [ [ "?s", "visited", "yes" ] ])
+oChain.AddRule("concerned", [ [ "?s", "visited", "yes" ], [ "?s", "kept-by", "?k" ] ], [ [ "?k", "concerned", "yes" ] ])
+oChain.AddRule("notify", [ [ "?k", "concerned", "yes" ] ], [ [ "answer", "notify", "?k" ] ])
+oChain.AddRule("dated", [ [ "answer", "notify", "?k" ], [ "line", "day", "?d" ] ], [ [ "answer", "notify-on", "?d" ] ])
+vChainNs = []
+nMostRounds = 0
+nWithRounds5 = 0
+for nRound = 1 to 5
+	oChain.ResetCounts()
+	nT0 = S3NowNs()
+	for tLine in vLines
+		oChain.Think(tLine)
+		if nRound = 1
+			if oChain.Rounds() > nMostRounds
+				nMostRounds = oChain.Rounds()
+			end
+			if oChain.Rounds() >= 5
+				nWithRounds5 = nWithRounds5 + 1
+			end
+		end
+	end
+	vChainNs + (S3NowNs() - nT0)
+end
+vCC = oChain.Counts()
+? "  over the " + String(nLines) + " lines: " + S3Shown(vCC)
+? "  rounds: at most " + String(nMostRounds) + "; lines with 5 rounds or more: " + String(nWithRounds5)
+? "  facts checked for each fact written: " + String(S3Div(S3CountOf(vCC, "checked"), S3CountOf(vCC, "written")))
+? "  time a line, median of 5 rounds: " + String(S3MsOf(S3Div(S3Median(vChainNs), nLines))) + " ms"
+? ""
+? "rss at the end: " + String(S3RssKb()) + " KB"

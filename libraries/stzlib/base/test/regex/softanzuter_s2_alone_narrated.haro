@@ -45,6 +45,19 @@ func Check(tWhat, xGot, xExpected)
 end
 
 # 1 for true, 0 for false: a verdict as a number
+func ReadOneX(tLine)
+	return [ [ "x", 1 ] ]
+end
+
+func CountIn(vCounts, tName)
+	for vC in vCounts
+		if vC[1] = tName
+			return vC[2]
+		end
+	end
+	return -1
+end
+
 func Yes(bValue)
 	if bValue
 		return 1
@@ -346,6 +359,26 @@ Scene("5. What a person is shown")
 	Check("one step is the word two, read by the numbers faculty at 14 to 16", nReadTwo, 1)
 	Check("every step is plain data: a kind, a faculty, a fact of three terms", Yes(IsString(vSteps[2][:kind]) and IsString(vSteps[2][:faculty]) and Len(vSteps[2][:wrote]) = 3), 1)
 	Check("the same steps read as lines, for a quick look", Left(oM1.Why(nTotal)[1], 1), "#")
+
+Scene("6. What a call does, counted (rung S3)")
+	oCount = StzSoftanzuterQ()
+	oCount.Seed("a", "is", "b")
+	oCount.AddReaderF("x-reader", "ReadOneX")
+	oCount.AddRule("got", [ [ "line", "x", "?v" ] ], [ [ "answer", "got", "?v" ] ])
+	oCount.ResetCounts()
+	oCount.Think("anything")
+	vCount = oCount.Counts()
+	Check("one reader ran", CountIn(vCount, "readers"), 1)
+	Check("two rounds: one that wrote the answer, one that wrote nothing", CountIn(vCount, "rounds"), 2)
+	Check("the one rule looked at the facts once a round", CountIn(vCount, "looks"), 2)
+	Check("...and tried the one fact it can join, once a round", CountIn(vCount, "checked"), 2)
+	Check("three facts offered: the reading, the answer, the answer again", CountIn(vCount, "offered"), 3)
+	Check("two of them written", CountIn(vCount, "written"), 2)
+	Check("one found already held by the newness check", CountIn(vCount, "held"), 1)
+	Check("no absence relied on, no faculty run", CountIn(vCount, "relied") + CountIn(vCount, "faculties"), 0)
+	Check("a reader that is a function adds no Xuter count", CountIn(vCount, "tried"), 0)
+	oCount.ResetCounts()
+	Check("ResetCounts sets them back to zero", CountIn(oCount.Counts(), "offered"), 0)
 
 ? ""
 ? "================================================"
