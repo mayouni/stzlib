@@ -14,9 +14,9 @@
 # arithmetic on the distribution's own mean and variance.
 #
 # Row 2's face is stzMathFunction (moved to .haro on 2026-12-16), scene 7.
-# Row 1 has no face here yet: stzMatrix is still written in the old syntax and
-# inherits from stzListOfLists, which moves with base/list; this guard calls
-# its engine functions directly, which is what its face will call.
+# Row 1's face is stzMatrix (moved to .haro on 2026-12-17), scene 8: scene 5
+# calls the same engine functions directly, and scene 8 holds what the face
+# hands out to row 4's exact fractions, which share no code with the engine.
 #
 #   cd libraries/stzlib/base/test/math
 #   haro m7_engine_narrated.haro          (STZ_ENGINE_DIR names the engine root)
@@ -203,6 +203,32 @@ chk("a direction with three components for two variables is refused by name", St
 chk("the reverse face is unchanged: ValueAt and DerivativeAt", _Near(oF.ValueAt([1, 2]), 2.8414709848078967) and _Near(oF.DerivativeAt("y", [1, 2]), 1.0))
 oF.Free()
 
+? "-- 8. ROW 1'S FACE: stzMatrix HANDS OUT ITS LU AND QR FACTORS"
+# the matrix of scene 5 through its face, which moved to .haro for this; L and
+# U are held against row 4's exact fractions, a second implementation that
+# shares no code with the engine
+oM = new stzMatrix([ [ 1, 2, 3 ], [ 4, 5, 6 ], [ 7, 8, 10 ] ])
+oE = new stzExactMatrix([ [ 1, 2, 3 ], [ 4, 5, 6 ], [ 7, 8, 10 ] ])
+chk("LuLower is [1 0 0; 1/7 1 0; 4/7 1/2 1], cell for cell the exact L, to 1e-12", _RowsAreExact(oM.LuLower(), oE.LuLower()))
+chk("LuUpper is [7 8 10; 0 6/7 11/7; 0 0 -1/2], cell for cell the exact U", _RowsAreExact(oM.LuUpper(), oE.LuUpper()))
+chk("LuPermutation is [0 0 1; 1 0 0; 0 1 0], the exact P", _RowsAreExact(oM.LuPermutation(), oE.LuPermutation()))
+chk("QrOrthogonal times QrUpper gives back A, to 1e-12", _RowsProduct(oM.QrOrthogonal(), oM.QrUpper(), false, [ [ 1.0f, 2.0f, 3.0f ], [ 4.0f, 5.0f, 6.0f ], [ 7.0f, 8.0f, 10.0f ] ]))
+chk("QrOrthogonal's columns are orthonormal: Q transposed times Q is the identity", _RowsProduct(oM.QrOrthogonal(), oM.QrOrthogonal(), true, [ [ 1.0f, 0.0f, 0.0f ], [ 0.0f, 1.0f, 0.0f ], [ 0.0f, 0.0f, 1.0f ] ]))
+oT = new stzMatrix([ [ 1, 2 ], [ 3, 4 ], [ 5, 6 ] ])
+vQt = oT.QrOrthogonal()
+vRt = oT.QrUpper()
+chk("a tall 3 x 2 matrix has a 3 x 2 Q and a 2 x 2 R, and Q R gives it back", Len(vQt) = 3 and Len(vQt[1]) = 2 and Len(vRt) = 2 and _RowsProduct(vQt, vRt, false, [ [ 1.0f, 2.0f ], [ 3.0f, 4.0f ], [ 5.0f, 6.0f ] ]))
+oS = new stzMatrix([ [ 1, 2 ], [ 2, 4 ] ])
+chk("a singular matrix has no floating-point LU: LuLower answers an empty list", Len(oS.LuLower()) = 0)
+tLuMsg = ""
+try
+	oT.LuLower()
+catch oErr
+	tLuMsg = oErr.Message()
+end
+chk("LuLower of a 3 x 2 matrix is refused, naming its size", StkFindFirst("3 by 2", tLuMsg) > 0)
+chk("LuL, LuU, LuP, QrQ and QrR are the same five factors", _RowsAreExact(oM.LuL(), oE.LuLower()) and _RowsAreExact(oM.LuP(), oE.LuPermutation()) and _RowsProduct(oM.QrQ(), oM.QrR(), false, [ [ 1.0f, 2.0f, 3.0f ], [ 4.0f, 5.0f, 6.0f ], [ 7.0f, 8.0f, 10.0f ] ]))
+
 StzEngineMatrixFree(xA)
 StzEngineMatrixFree(xL)
 StzEngineMatrixFree(xU)
@@ -263,6 +289,49 @@ func _ProductIs(xX, xY, bTransposeX, vWant)
 					fS = fS + Float(StzEngineMatrixGet(xX, k - 1, i - 1)) * Float(StzEngineMatrixGet(xY, k - 1, j - 1))
 				else
 					fS = fS + Float(StzEngineMatrixGet(xX, i - 1, k - 1)) * Float(StzEngineMatrixGet(xY, k - 1, j - 1))
+				end
+			end
+			if not _Near(fS, vWant[i][j])
+				return false
+			end
+		end
+	end
+	return true
+end
+
+# rows of numbers against a stzExactMatrix, cell by cell, to 1e-12
+func _RowsAreExact(vRows, oExact)
+	nR = oExact.NumberOfRows()
+	nC = oExact.NumberOfColumns()
+	if Len(vRows) != nR
+		return false
+	end
+	for i = 1 to nR
+		if Len(vRows[i]) != nC
+			return false
+		end
+		for j = 1 to nC
+			if not _Near(vRows[i][j], StzRationalToFloat(oExact.Cell(i, j)))
+				return false
+			end
+		end
+	end
+	return true
+end
+
+# X Y (or X transposed Y) against expected rows of floats, to 1e-12
+func _RowsProduct(vX, vY, bTransposeX, vWant)
+	nR = Len(vWant)
+	nC = Len(vWant[1])
+	nK = Len(vY)
+	for i = 1 to nR
+		for j = 1 to nC
+			fS = 0.0f
+			for k = 1 to nK
+				if bTransposeX
+					fS = fS + Float(vX[k][i]) * Float(vY[k][j])
+				else
+					fS = fS + Float(vX[i][k]) * Float(vY[k][j])
 				end
 			end
 			if not _Near(fS, vWant[i][j])

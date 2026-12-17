@@ -1,0 +1,871 @@
+# stzPatternLearner -- a pattern learned from examples: proposers offer patterns, one verifier keeps those that
+# accept every string marked yes and refuse every string marked no (the Softanzuter's rung S4a,
+# base/doc/design/SOFTANZA_SOFTANZUTER.md, section 20).
+#
+#     oL = new stzPatternLearner
+#     oL.Learn([ "A-12", "B-7", "C-345" ], [ "A12", "AB-1", "a-1" ])
+#     ? oL.Pattern()          # the first pattern, the one that predicts best the example it did not see
+#     ? oL.Patterns()         # the patterns kept, first first (five at most; SetKeep changes it)
+#     ? oL.How()              # each with the proposer that offered it and its rank
+#
+# The proposers generalise the strings marked yes, and nothing else; no model is called. Each reads a string as runs of
+# one kind of character -- digits, small letters, capitals, and every other character as itself -- at three widths
+# (capitals and small letters apart, letters together, letters and digits together), and, when a yes-string holds a
+# letter or digit outside ASCII, at two more that read letters and digits of every script (\p{L} and \p{Nd} apart,
+# then together):
+#
+# - shape: every yes-string has the same runs in the same order;
+# - aligned: the strings differ only by runs some of them lack, which become optional, together or each alone;
+# - list: runs of one kind separated by one same text, any number of times;
+# - set: any string made of the characters the yes-strings use;
+# - a part refused: a pattern that keeps its lengths and accepts a no-string is offered again with that string's part
+#   no yes-string has forbidden ("(?!.*--)"), when the part holds a character that is neither letter nor digit.
+#
+# Each proposer keeps a run's length three ways: every length seen ({2,5}), a length only when all are equal, or any
+# length. The rank is the length policy first, then the width, then the proposer: the most specific pattern that
+# passes comes first. Then each kept pattern is learnt again without each example in turn (JudgeByHoldingOut): a
+# pattern that would accept the no-string it did not see is dropped, and the others are ordered by how often they
+# fail the example left out. Every pattern runs on the engine's regular expressions (PCRE2), anchored at both ends; a
+# pattern that does not compile is never kept.
+
+func StzLearnPattern(pvYes, pvNo)
+	oL = new stzPatternLearner
+	oL.Learn(pvYes, pvNo)
+	return oL.Pattern()
+end
+
+func _StzPlClassOf(ptChar)
+	if Len(ptChar) = 1
+		if IsDigit(ptChar)
+			return "d"
+		end
+		if IsLower(ptChar)
+			return "l"
+		end
+		if IsUpper(ptChar)
+			return "u"
+		end
+	end
+	return "=" + ptChar
+end
+
+func _StzPlCoarse(ptClass, pnWidth)
+	if Left(ptClass, 1) = "="
+		return ptClass
+	end
+	if pnWidth = 3
+		return "w"
+	end
+	if pnWidth = 2
+		if ptClass = "l" or ptClass = "u"
+			return "a"
+		end
+	end
+	return ptClass
+end
+
+# a character's kind across scripts: "p" a letter, "q" a digit, or the character itself after "="
+func _StzPlScriptKind(ptChar)
+	if Len(ptChar) = 1
+		if IsDigit(ptChar)
+			return "q"
+		end
+		if IsAlpha(ptChar)
+			return "p"
+		end
+		return "=" + ptChar
+	end
+	nCp = StzEngineCharUnicode(ptChar)
+	if StzEngineCharIsLetter(nCp) = 1
+		return "p"
+	end
+	if StzEngineCharIsDigit(nCp) = 1
+		return "q"
+	end
+	return "=" + ptChar
+end
+
+# a character's kind at a width: 1 to 3 read ASCII letters and digits (every other character is itself), 4 reads
+# letters and digits of every script apart, 5 together
+func _StzPlKindOf(ptChar, pnWidth)
+	if pnWidth <= 3
+		return _StzPlCoarse(_StzPlClassOf(ptChar), pnWidth)
+	end
+	tK = _StzPlScriptKind(ptChar)
+	if pnWidth = 5 and Left(tK, 1) != "="
+		return "r"
+	end
+	return tK
+end
+
+func _StzPlLiteral(ptClass)
+	return Right(ptClass, Len(ptClass) - 1)
+end
+
+# a run's pattern, one character of it
+func _StzPlAtom(ptClass)
+	if Left(ptClass, 1) = "="
+		return StzEngineRegexEscape(_StzPlLiteral(ptClass))
+	end
+	if ptClass = "d"
+		return "[0-9]"
+	end
+	if ptClass = "l"
+		return "[a-z]"
+	end
+	if ptClass = "u"
+		return "[A-Z]"
+	end
+	if ptClass = "a"
+		return "[A-Za-z]"
+	end
+	if ptClass = "p"
+		return Char(92) + "p{L}"
+	end
+	if ptClass = "q"
+		return Char(92) + "p{Nd}"
+	end
+	if ptClass = "r"
+		return "[" + Char(92) + "p{L}" + Char(92) + "p{Nd}]"
+	end
+	return "[A-Za-z0-9]"
+end
+
+# what a run's kind adds inside a character set
+func _StzPlSetPart(ptClass)
+	if Left(ptClass, 1) = "="
+		tC = _StzPlLiteral(ptClass)
+		if tC = Char(92) or tC = "]" or tC = "[" or tC = "^" or tC = "-"
+			return Char(92) + tC
+		end
+		return tC
+	end
+	if ptClass = "d"
+		return "0-9"
+	end
+	if ptClass = "l"
+		return "a-z"
+	end
+	if ptClass = "u"
+		return "A-Z"
+	end
+	if ptClass = "a"
+		return "A-Za-z"
+	end
+	if ptClass = "p"
+		return Char(92) + "p{L}"
+	end
+	if ptClass = "q"
+		return Char(92) + "p{Nd}"
+	end
+	if ptClass = "r"
+		return Char(92) + "p{L}" + Char(92) + "p{Nd}"
+	end
+	return "A-Za-z0-9"
+end
+
+# a count, as a quantifier; pnMax -1 is "no upper bound"
+func _StzPlQuant(pnMin, pnMax)
+	if pnMax = -1
+		if pnMin = 0
+			return "*"
+		end
+		if pnMin = 1
+			return "+"
+		end
+		return "{" + String(pnMin) + ",}"
+	end
+	if pnMin = pnMax
+		if pnMin = 1
+			return ""
+		end
+		return "{" + String(pnMin) + "}"
+	end
+	return "{" + String(pnMin) + "," + String(pnMax) + "}"
+end
+
+# a string's runs at one width: rows [ kind, text, count ]
+func _StzPlRuns(pvChars, pnWidth)
+	vOut = []
+	for tC in pvChars
+		tK = _StzPlKindOf(tC, pnWidth)
+		nLast = Len(vOut)
+		bJoined = false
+		if nLast > 0
+			if vOut[nLast][1] = tK
+				vOut[nLast][2] = vOut[nLast][2] + tC
+				vOut[nLast][3] = vOut[nLast][3] + 1
+				bJoined = true
+			end
+		end
+		if not bJoined
+			vOut + [ tK, tC, 1 ]
+		end
+	end
+	return vOut
+end
+
+# which run of the template each run of pvRuns stands for, by kind, in order; [] when one has no place
+func _StzPlAlign(pvTpl, pvRuns)
+	nT = Len(pvTpl)
+	nS = Len(pvRuns)
+	vDp = []
+	for nI = 1 to nT + 1
+		vRow = []
+		for nJ = 1 to nS + 1
+			vRow + 0
+		end
+		vDp + vRow
+	end
+	nI = nT
+	while nI >= 1
+		nJ = nS
+		while nJ >= 1
+			if pvTpl[nI][1] = pvRuns[nJ][1]
+				vDp[nI][nJ] = vDp[nI + 1][nJ + 1] + 1
+			else
+				nA = vDp[nI + 1][nJ]
+				nB = vDp[nI][nJ + 1]
+				if nA >= nB
+					vDp[nI][nJ] = nA
+				else
+					vDp[nI][nJ] = nB
+				end
+			end
+			nJ = nJ - 1
+		end
+		nI = nI - 1
+	end
+	if vDp[1][1] != nS
+		return []
+	end
+	vMap = []
+	nI = 1
+	nJ = 1
+	while nJ <= nS
+		bTake = false
+		if pvTpl[nI][1] = pvRuns[nJ][1]
+			if vDp[nI][nJ] = vDp[nI + 1][nJ + 1] + 1
+				bTake = true
+			end
+		end
+		if bTake
+			vMap + nI
+			nI = nI + 1
+			nJ = nJ + 1
+		else
+			nI = nI + 1
+		end
+	end
+	return vMap
+end
+
+func _StzPlContains(ptHost, ptPart)
+	return Len(StzFind(ptPart, ptHost)) > 0
+end
+
+class stzPatternLearner
+	@vYes = []
+	@vNo = []
+	@vYesChars = []
+	@vNoChars = []
+	@vKept = []
+	@vNearly = []
+	@vOffered = []
+	@nTried = 0
+	@nKeep = 5
+	@vModeTier = [ 1, 2, 3 ]          # the rank of each length policy: every length seen, equal lengths, any length
+	@bHoldOut = true
+
+	# Learns from the strings marked yes and no, and answers the patterns that pass every one, first first
+	def Learn(pvYes, pvNo)
+		@vYes = pvYes
+		@vNo = pvNo
+		@vYesChars = []
+		@vNoChars = []
+		@vKept = []
+		@vNearly = []
+		@vOffered = []
+		@nTried = 0
+		for tY in pvYes
+			@vYesChars + StzChars(tY)
+		end
+		for tN in pvNo
+			@vNoChars + StzChars(tN)
+		end
+		if Len(pvYes) = 0
+			return []
+		end
+		nWidths = 3
+		if this.HasWideLetters()
+			nWidths = 5
+		end
+		for nW = 1 to nWidths
+			this.ProposeShapes(nW)
+		end
+		for nW = 1 to nWidths
+			this.ProposeAligned(nW)
+		end
+		for nW = 1 to nWidths
+			this.ProposeLists(nW)
+		end
+		for nW = 1 to nWidths
+			this.ProposeSets(nW)
+		end
+		this.RepairAll()
+		if @bHoldOut and Len(pvYes) >= 2
+			this.JudgeByHoldingOut()
+		end
+		return this.Patterns()
+	end
+
+	# Orders the kept patterns by how well each proposer predicts an example it did not see: learnt again without each
+	# example in turn, a pattern scores 1 when it refuses the yes-string left out and 3 when it accepts the no-string
+	# left out (three "I do not know" answers are worth one wrong fact). A pattern that accepts a no-string left out, or
+	# that its proposer no longer gives without it, is dropped; the others are kept, lowest score first, then by rank
+	def JudgeByHoldingOut
+		nKept = Len(@vKept)
+		if nKept = 0
+			return
+		end
+		vScore = []
+		vNoMiss = []
+		for nI = 1 to nKept
+			vScore + 0
+			vNoMiss + 0
+		end
+		nYes = Len(@vYes)
+		for nOut = 1 to nYes
+			vRest = []
+			for nI = 1 to nYes
+				if nI != nOut
+					vRest + @vYes[nI]
+				end
+			end
+			oSub = new stzPatternLearner
+			oSub.SetHoldingOut(false)
+			oSub.Learn(vRest, @vNo)
+			vSub = oSub.How()
+			for nK = 1 to nKept
+				tP = this.PatternOfHow(vSub, @vKept[nK][2])
+				if tP = ""
+					vScore[nK] = vScore[nK] + 1
+				elseif not this.Accepts(tP, @vYes[nOut])
+					vScore[nK] = vScore[nK] + 1
+				end
+			end
+		end
+		nNo = Len(@vNo)
+		for nOut = 1 to nNo
+			vRest = []
+			for nI = 1 to nNo
+				if nI != nOut
+					vRest + @vNo[nI]
+				end
+			end
+			oSub = new stzPatternLearner
+			oSub.SetHoldingOut(false)
+			oSub.Learn(@vYes, vRest)
+			vSub = oSub.How()
+			for nK = 1 to nKept
+				tP = this.PatternOfHow(vSub, @vKept[nK][2])
+				if tP = ""
+					vScore[nK] = vScore[nK] + 3
+					vNoMiss[nK] = vNoMiss[nK] + 1
+				elseif this.Accepts(tP, @vNo[nOut])
+					vScore[nK] = vScore[nK] + 3
+					vNoMiss[nK] = vNoMiss[nK] + 1
+				end
+			end
+		end
+		vOld = @vKept
+		@vKept = []
+		for nK = 1 to nKept
+			if vNoMiss[nK] = 0
+				vRow = vOld[nK]
+				this.Keep(vRow[1], vRow[2], vScore[nK] * 10000 + vRow[3])
+			end
+		end
+	end
+
+	# The pattern a proposer gave in a list of kept rows, or "" when it gave none that passed
+	def PatternOfHow(pvRows, ptHow)
+		for vRow in pvRows
+			if vRow[2] = ptHow
+				return vRow[1]
+			end
+		end
+		return ""
+	end
+
+	# Sets whether Learn orders its patterns by examples held out (true by default)
+	def SetHoldingOut(pbYesOrNo)
+		@bHoldOut = pbYesOrNo
+	end
+
+	# The patterns kept, first first
+	def Patterns
+		vOut = []
+		nN = Len(@vKept)
+		if nN > @nKeep
+			nN = @nKeep
+		end
+		for nI = 1 to nN
+			vOut + @vKept[nI][1]
+		end
+		return vOut
+	end
+
+	# The first pattern kept, or "" when none passed every example
+	def Pattern
+		if Len(@vKept) = 0
+			return ""
+		end
+		return @vKept[1][1]
+	end
+
+	# Each kept pattern with the proposer that offered it and its rank: rows [ pattern, how, rank ]
+	def How
+		return @vKept
+	end
+
+	# How many distinct patterns were checked against the examples
+	def Tried
+		return @nTried
+	end
+
+	# Sets how many kept patterns Patterns() answers (5 by default)
+	def SetKeep(pnHowMany)
+		@nKeep = pnHowMany
+	end
+
+	# Tells whether a pattern accepts a whole text, on the engine's regular expressions
+	def Accepts(ptPattern, ptText)
+		xH = StzEngineRegexNew(Char(92) + "A(?:" + ptPattern + ")" + Char(92) + "z", 0)
+		if StzIsNullValue(xH)
+			return false
+		end
+		bOut = StzEngineRegexMatch(xH, ptText, 1) = 1
+		StzEngineRegexFree(xH)
+		return bOut
+	end
+
+	# Checks one pattern against every example: kept in its rank when it passes all; held for repair when it fails only
+	# on no-strings and pbMendable says a part may be forbidden in it
+	def OfferRanked(ptPattern, ptHow, pnRank, pbMendable)
+		for tSeen in @vOffered
+			if tSeen = ptPattern
+				return
+			end
+		end
+		@vOffered + ptPattern
+		@nTried = @nTried + 1
+		xH = StzEngineRegexNew(Char(92) + "A(?:" + ptPattern + ")" + Char(92) + "z", 0)
+		if StzIsNullValue(xH)
+			return
+		end
+		bAll = true
+		for tY in @vYes
+			if StzEngineRegexMatch(xH, tY, 1) != 1
+				bAll = false
+				exit
+			end
+		end
+		vWrong = []
+		if bAll
+			nN = Len(@vNo)
+			for nI = 1 to nN
+				if StzEngineRegexMatch(xH, @vNo[nI], 1) = 1
+					vWrong + nI
+				end
+			end
+		end
+		StzEngineRegexFree(xH)
+		if not bAll
+			return
+		end
+		if Len(vWrong) = 0
+			this.Keep(ptPattern, ptHow, pnRank)
+		else
+			if pbMendable
+				@vNearly + [ ptPattern, ptHow, vWrong, pnRank ]
+			end
+		end
+	end
+
+	# Offers a proposer's pattern in its rank: how its lengths are kept first (pnMode 1 every length seen, 2 a length only
+	# when all are equal, 3 any length, in the order @vModeTier gives), then the width (1 finest), then the proposer
+	def Propose(ptPattern, ptHow, pnMode, pnWidth, pnKind)
+		nRank = 100 * @vModeTier[pnMode] + 10 * pnWidth + pnKind
+		this.OfferRanked(ptPattern, ptHow, nRank, pnMode != 3 and pnWidth <= 2)
+	end
+
+	# Keeps a pattern that passed, after every kept pattern of a lower or equal rank
+	def Keep(ptPattern, ptHow, pnRank)
+		nN = Len(@vKept)
+		nAt = nN + 1
+		for nI = 1 to nN
+			if @vKept[nI][3] > pnRank
+				nAt = nI
+				exit
+			end
+		end
+		vRow = [ ptPattern, ptHow, pnRank ]
+		if nAt > nN
+			@vKept + vRow
+		else
+			Insert(@vKept, nAt - 1, vRow)
+		end
+	end
+
+	# Proposes the patterns of strings that all have the same runs in the same order
+	def ProposeShapes(pnWidth)
+		vSeqs = []
+		for vChars in @vYesChars
+			vSeqs + _StzPlRuns(vChars, pnWidth)
+		end
+		nTok = Len(vSeqs[1])
+		for vS in vSeqs
+			if Len(vS) != nTok
+				return
+			end
+			for nK = 1 to nTok
+				if vS[nK][1] != vSeqs[1][nK][1]
+					return
+				end
+			end
+		end
+		vText = [ "", "", "" ]
+		tConst = ""
+		nYes = Len(vSeqs)
+		for nK = 1 to nTok
+			tKind = vSeqs[1][nK][1]
+			nMin = vSeqs[1][nK][3]
+			nMax = nMin
+			bSame = true
+			for vS in vSeqs
+				if vS[nK][3] < nMin
+					nMin = vS[nK][3]
+				end
+				if vS[nK][3] > nMax
+					nMax = vS[nK][3]
+				end
+				if vS[nK][2] != vSeqs[1][nK][2]
+					bSame = false
+				end
+			end
+			for nMode = 1 to 3
+				vText[nMode] = vText[nMode] + this.RunText(tKind, nMin, nMax, nMode)
+			end
+			if bSame and nYes >= 2 and Left(tKind, 1) != "="
+				tConst = tConst + StzEngineRegexEscape(vSeqs[1][nK][2])
+			else
+				tConst = tConst + this.RunText(tKind, nMin, nMax, 1)
+			end
+		end
+		tW = String(pnWidth)
+		if tConst != vText[1]
+			this.Propose(tConst, "shape " + tW + ", same text kept", 1, pnWidth, 0)
+		end
+		this.Propose(vText[1], "shape " + tW + ", lengths kept", 1, pnWidth, 1)
+		this.Propose(vText[2], "shape " + tW + ", equal lengths kept", 2, pnWidth, 1)
+		this.Propose(vText[3], "shape " + tW + ", any length", 3, pnWidth, 1)
+	end
+
+	# Proposes a pattern where runs some yes-strings lack become optional, together or each alone
+	def ProposeAligned(pnWidth)
+		vSeqs = []
+		for vChars in @vYesChars
+			vSeqs + _StzPlRuns(vChars, pnWidth)
+		end
+		nYes = Len(vSeqs)
+		nT0 = 1
+		for nI = 2 to nYes
+			if Len(vSeqs[nI]) > Len(vSeqs[nT0])
+				nT0 = nI
+			end
+		end
+		vTpl = vSeqs[nT0]
+		nT = Len(vTpl)
+		if nT = 0
+			return
+		end
+		vMin = []
+		vMax = []
+		vHave = []
+		for nK = 1 to nT
+			vMin + 1000000
+			vMax + 0
+			vHave + 0
+		end
+		for vS in vSeqs
+			vMap = _StzPlAlign(vTpl, vS)
+			if Len(vMap) != Len(vS)
+				return
+			end
+			nJ = 0
+			for nAt in vMap
+				nJ = nJ + 1
+				nC = vS[nJ][3]
+				if nC < vMin[nAt]
+					vMin[nAt] = nC
+				end
+				if nC > vMax[nAt]
+					vMax[nAt] = nC
+				end
+				vHave[nAt] = vHave[nAt] + 1
+			end
+		end
+		bSome = false
+		for nK = 1 to nT
+			if vHave[nK] < nYes
+				bSome = true
+			end
+		end
+		if not bSome
+			return
+		end
+		tW = String(pnWidth)
+		vName = [ "lengths kept", "equal lengths kept", "any length" ]
+		for nMode = 1 to 3
+			tTogether = ""
+			tEach = ""
+			nK = 1
+			while nK <= nT
+				tRun = this.RunText(vTpl[nK][1], vMin[nK], vMax[nK], nMode)
+				if vHave[nK] < nYes
+					tEach = tEach + "(?:" + tRun + ")?"
+					tPart = ""
+					while nK <= nT
+						if vHave[nK] = nYes
+							exit
+						end
+						tPart = tPart + this.RunText(vTpl[nK][1], vMin[nK], vMax[nK], nMode)
+						if tPart != tRun
+							tEach = tEach + "(?:" + this.RunText(vTpl[nK][1], vMin[nK], vMax[nK], nMode) + ")?"
+						end
+						nK = nK + 1
+					end
+					tTogether = tTogether + "(?:" + tPart + ")?"
+				else
+					tTogether = tTogether + tRun
+					tEach = tEach + tRun
+					nK = nK + 1
+				end
+			end
+			this.Propose(tTogether, "aligned " + tW + ", " + vName[nMode], nMode, pnWidth, 2)
+			this.Propose(tEach, "aligned " + tW + ", " + vName[nMode] + ", each part optional", nMode, pnWidth, 3)
+		end
+	end
+
+	# A run's pattern with its count: mode 1 keeps every length seen, 2 keeps a length only when all are equal, 3 lets
+	# a run of letters or digits be any length
+	def RunText(ptKind, pnMin, pnMax, pnMode)
+		tAtom = _StzPlAtom(ptKind)
+		if pnMode = 1
+			return tAtom + _StzPlQuant(pnMin, pnMax)
+		end
+		if pnMin = pnMax
+			if pnMode = 2 or Left(ptKind, 1) = "="
+				return tAtom + _StzPlQuant(pnMin, pnMax)
+			end
+		end
+		return tAtom + "+"
+	end
+
+	# Proposes runs of one kind separated by one same text, any number of times
+	def ProposeLists(pnWidth)
+		tItem = ""
+		tSep = ""
+		nMinItems = 1000000
+		nMaxItems = 0
+		for vChars in @vYesChars
+			vT = _StzPlRuns(vChars, pnWidth)
+			nN = Len(vT)
+			if nN = 0
+				return
+			end
+			if Left(vT[1][1], 1) = "=" or Left(vT[nN][1], 1) = "="
+				return
+			end
+			nItems = 0
+			tGap = ""
+			for nK = 1 to nN
+				if Left(vT[nK][1], 1) = "="
+					tGap = tGap + vT[nK][2]
+				else
+					if tItem = ""
+						tItem = vT[nK][1]
+					elseif tItem != vT[nK][1]
+						return
+					end
+					if nItems > 0
+						if tGap = ""
+							return
+						end
+						if tSep = ""
+							tSep = tGap
+						elseif tSep != tGap
+							return
+						end
+					end
+					nItems = nItems + 1
+					tGap = ""
+				end
+			end
+			if nItems < nMinItems
+				nMinItems = nItems
+			end
+			if nItems > nMaxItems
+				nMaxItems = nItems
+			end
+		end
+		if nMaxItems < 2 or tSep = ""
+			return
+		end
+		tAtom = _StzPlAtom(tItem) + "+"
+		tS = StzEngineRegexEscape(tSep)
+		tW = String(pnWidth)
+		if nMinItems = nMaxItems
+			this.Propose(tAtom + "(?:" + tS + tAtom + ")" + _StzPlQuant(nMinItems - 1, nMinItems - 1), "list " + tW + ", count kept", 1, pnWidth, 5)
+		end
+		this.Propose(tAtom + "(?:" + tS + tAtom + ")*", "list " + tW + ", any count", 3, pnWidth, 5)
+	end
+
+	# Proposes any string made of the characters the yes-strings use
+	def ProposeSets(pnWidth)
+		vKinds = []
+		nMin = 1000000
+		nMax = 0
+		for vChars in @vYesChars
+			nL = Len(vChars)
+			if nL < nMin
+				nMin = nL
+			end
+			if nL > nMax
+				nMax = nL
+			end
+			for tC in vChars
+				tK = _StzPlKindOf(tC, pnWidth)
+				bHave = false
+				for tSeen in vKinds
+					if tSeen = tK
+						bHave = true
+						exit
+					end
+				end
+				if not bHave
+					vKinds + tK
+				end
+			end
+		end
+		if Len(vKinds) = 0
+			return
+		end
+		tBody = ""
+		for tK in vKinds
+			tBody = tBody + _StzPlSetPart(tK)
+		end
+		tSet = "[" + tBody + "]"
+		tW = String(pnWidth)
+		this.Propose(tSet + _StzPlQuant(nMin, nMax), "set " + tW + ", lengths kept", 1, pnWidth, 4)
+		if nMin = 0
+			this.Propose(tSet + "*", "set " + tW + ", any length", 3, pnWidth, 4)
+		else
+			this.Propose(tSet + "+", "set " + tW + ", any length", 3, pnWidth, 4)
+		end
+	end
+
+	# Offers again every pattern that failed only on no-strings, with the part of those strings no yes-string has refused
+	def RepairAll
+		nN = Len(@vNearly)
+		for nI = 1 to nN
+			this.Repair(@vNearly[nI])
+		end
+	end
+
+	# One pattern repaired: at most two parts forbidden, each the shortest found in the most no-strings it accepted
+	def Repair(pvRow)
+		vLeft = pvRow[3]
+		tAhead = ""
+		for nRound = 1 to 2
+			tBest = ""
+			nBest = 0
+			for nAt in vLeft
+				vC = @vNoChars[nAt]
+				nC = Len(vC)
+				for nSize = 1 to 3
+					for nFrom = 1 to nC - nSize + 1
+						tPart = ""
+						for nK = nFrom to nFrom + nSize - 1
+							tPart = tPart + vC[nK]
+						end
+						if this.InNoYes(tPart) and this.HasMark(tPart)
+							nHits = 0
+							for nOther in vLeft
+								if _StzPlContains(@vNo[nOther], tPart)
+									nHits = nHits + 1
+								end
+							end
+							if nHits > nBest or (nHits = nBest and Len(tPart) < Len(tBest))
+								tBest = tPart
+								nBest = nHits
+							end
+						end
+					end
+				end
+			end
+			if nBest = 0
+				return
+			end
+			tAhead = tAhead + "(?!.*" + StzEngineRegexEscape(tBest) + ")"
+			vNext = []
+			for nAt in vLeft
+				if not _StzPlContains(@vNo[nAt], tBest)
+					vNext + nAt
+				end
+			end
+			vLeft = vNext
+			if Len(vLeft) = 0
+				this.OfferRanked(tAhead + pvRow[1], pvRow[2] + ", a part refused", 1000 + pvRow[4], false)
+				return
+			end
+		end
+	end
+
+	# Tells whether a part holds a character that is neither a letter nor a digit: only such a part is forbidden, as
+	# a part of letters or digits found in a no-string is most often that string's own value, not its fault
+	def HasMark(ptPart)
+		for tC in StzChars(ptPart)
+			if Left(_StzPlScriptKind(tC), 1) = "="
+				return true
+			end
+		end
+		return false
+	end
+
+	# Tells whether a yes-string holds a letter or a digit outside ASCII, which the widths 4 and 5 read
+	def HasWideLetters
+		for vChars in @vYesChars
+			for tC in vChars
+				if Len(tC) > 1
+					if Left(_StzPlScriptKind(tC), 1) != "="
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+
+	# Tells whether no yes-string contains a part
+	def InNoYes(ptPart)
+		for tY in @vYes
+			if _StzPlContains(tY, ptPart)
+				return false
+			end
+		end
+		return true
+	end
+
+end

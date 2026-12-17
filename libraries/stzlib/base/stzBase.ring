@@ -73,7 +73,7 @@ ok
     # C++ extension whose only consumer was its own test suite. Engine
     # stzMatrix covers the hot paths; the file is preserved under
     # base/archive/number/ for reference.
-    load "number/stzMatrix.ring"
+    load "number/stzMatrix.haro"
     load "number/stzComplex.ring"
     load "number/stzFourier.haro"
     load "number/stzVectorIndex.haro"

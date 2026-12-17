@@ -1,0 +1,161 @@
+load "../../stzBase.ring"
+load "../../regex/stzPatternLearner.haro"
+load "../_narrated.haro"
+
+# stzPatternLearner -- the Softanzuter's rung S4a: a pattern learned from strings marked yes and no, narrated.
+#
+# Proposers generalise the yes-strings (shape, aligned, list, set, a part refused); one verifier keeps a pattern only
+# when it accepts every yes-string and refuses every no-string; the most specific pattern that passes ranks first; then
+# each pattern is learnt again without each example in turn, a pattern that would accept the no-string it did not see
+# is dropped, and the rest are ordered by how often they miss the example left out.
+#
+# Run from base/test/regex on haro.exe with STZ_ENGINE_DIR set. The learner's measure on 106 Regel tasks is
+# base/test/induction (README.md states its rule).
+
+func Learnt(vYes, vNo, bHold)
+	oL = new stzPatternLearner
+	oL.SetHoldingOut(bHold)
+	oL.Learn(vYes, vNo)
+	return oL
+end
+
+# how many kept patterns refuse a yes-string or accept a no-string: rule 1 of S4a says 0
+func Broken(oL, vYes, vNo)
+	nOut = 0
+	for vRow in oL.How()
+		bOk = true
+		for tY in vYes
+			if not oL.Accepts(vRow[1], tY)
+				bOk = false
+			end
+		end
+		for tN in vNo
+			if oL.Accepts(vRow[1], tN)
+				bOk = false
+			end
+		end
+		if not bOk
+			nOut = nOut + 1
+		end
+	end
+	return nOut
+end
+
+func HasPattern(oL, tPattern)
+	for vRow in oL.How()
+		if vRow[1] = tPattern
+			return true
+		end
+	end
+	return false
+end
+
+func CountWith(oL, tPart)
+	nOut = 0
+	for vRow in oL.How()
+		if Len(StzFind(tPart, vRow[1])) > 0
+			nOut = nOut + 1
+		end
+	end
+	return nOut
+end
+
+$vCases = [
+	[ "codes", [ "A-12", "B-7", "C-345" ], [ "A12", "AB-1", "a-1" ] ],
+	[ "phones", [ "555-123-4567", "555-987-6543", "212-555-0100" ], [ "5551234567", "555-1234-567" ] ],
+	[ "decimals", [ "12", "3.5", "100.25" ], [ "1.", "a", ".5" ] ],
+	[ "lists", [ "1,2,3", "4,5", "60" ], [ "1,,2", ",1", "1," ] ],
+	[ "words", [ "white snake", "white snake valley" ], [ "white  snake" ] ],
+	[ "names", [ "peter", "alex", "ramon", "thomas" ], [ "pe<.?ter", "ale8", "?ramon", "tho<>?mass" ] ],
+	[ "accents", [ "é-1", "à-22", "ç-3" ], [ "é1", "-1", "éé-" ] ],
+	[ "french", [ "café", "thé", "crème" ], [ "café1", "thé thé" ] ],
+	[ "arabic", [ "سوق ١٢", "دكان ٣" ], [ "سوق", "١٢" ] ]
+]
+
+Scenario("1. the class's own example: codes like A-12")
+	oL = Learnt([ "A-12", "B-7", "C-345" ], [ "A12", "AB-1", "a-1" ], true)
+	Then("the first pattern is a capital, a dash and digits of any count", oL.Pattern(), "[A-Z]-[0-9]+")
+	Then("two patterns are kept", Len(oL.Patterns()), 2)
+	Then("the first was offered by the shape proposer keeping only equal lengths", oL.How()[1][2], "shape 1, equal lengths kept")
+	Then("it accepts a code it never saw", oL.Accepts(oL.Pattern(), "Z-9001"), true)
+	Then("it refuses a small letter", oL.Accepts(oL.Pattern(), "z-9"), false)
+	Then("a pattern that keeps every length seen comes second", oL.Patterns()[2], "[A-Z]-[0-9]{1,3}")
+EndScenario()
+
+Scenario("2. the verifier: no kept pattern fails one of its examples")
+	nCases = Len($vCases)
+	for nC = 1 to nCases
+		vCase = $vCases[nC]
+		Then("held out: no broken pattern for the " + vCase[1], Broken(Learnt(vCase[2], vCase[3], true), vCase[2], vCase[3]), 0)
+		Then("not held out: no broken pattern for the " + vCase[1], Broken(Learnt(vCase[2], vCase[3], false), vCase[2], vCase[3]), 0)
+	end
+	oL = new stzPatternLearner
+	oL.OfferRanked("([0-9", "a pattern that does not compile", 1, false)
+	Then("a pattern that does not compile is counted as tried", oL.Tried(), 1)
+	Then("and it is not kept", Len(oL.How()), 0)
+EndScenario()
+
+Scenario("3. lengths: kept when every example agrees, freed when they differ")
+	oL = Learnt([ "555-123-4567", "555-987-6543", "212-555-0100" ], [ "5551234567", "555-1234-567" ], true)
+	Then("phone numbers keep three, three and four digits", oL.Pattern(), "[0-9]{3}-[0-9]{3}-[0-9]{4}")
+	oL = Learnt([ "peter", "alex", "ramon", "thomas" ], [ "pe<.?ter", "ale8", "?ramon", "tho<>?mass" ], false)
+	Then("by rank alone, names keep the lengths seen", oL.Pattern(), "[a-z]{4,6}")
+	oL = Learnt([ "peter", "alex", "ramon", "thomas" ], [ "pe<.?ter", "ale8", "?ramon", "tho<>?mass" ], true)
+	Then("held out, a name of four letters learnt without 'alex' refuses it, so any length comes first", oL.Pattern(), "[a-z]+")
+	Then("and the lengths seen come later", HasPattern(oL, "[a-z]{4,6}"), true)
+EndScenario()
+
+Scenario("4. lists and optional parts")
+	oL = Learnt([ "1,2,3", "4,5", "60" ], [ "1,,2", ",1", "1," ], true)
+	Then("numbers separated by commas, any count", oL.Pattern(), "[0-9]+(?:,[0-9]+)*")
+	Then("it accepts a longer list", oL.Accepts(oL.Pattern(), "7,8,9,10"), true)
+	Then("it refuses an empty item", oL.Accepts(oL.Pattern(), "7,,9"), false)
+	oL = Learnt([ "12", "3.5", "100.25" ], [ "1.", "a", ".5" ], false)
+	Then("by rank alone, the decimal part is optional", oL.Pattern(), "[0-9]{1,3}(?:\.[0-9]{1,2})?")
+	oL = Learnt([ "2", "2 + 3", "2 + 3 + 4" ], [ "2+3", "2 +3", "2 + 3 +" ], true)
+	Then("a separator of several characters", oL.Pattern(), "[0-9]+(?: \+ [0-9]+)*")
+	oL = Learnt([ "1,2", "3;4" ], [], false)
+	Then("separators that differ are no list: only the four sets are tried", oL.Tried(), 4)
+	Then("and the first is the set of the characters seen", oL.Pattern(), "[0-9,;]{3}")
+EndScenario()
+
+Scenario("5. a part refused, and why holding out drops it here")
+	oL = Learnt([ "white snake", "white snake valley" ], [ "white  snake" ], false)
+	Then("by rank alone, the set of letters and spaces is kept with two spaces forbidden", HasPattern(oL, "(?!.*  )[a-z ]{11,18}"), true)
+	oL = Learnt([ "white snake", "white snake valley" ], [ "white  snake" ], true)
+	Then("held out, a forbidden part that rests on one no-string is dropped", CountWith(oL, "(?!"), 0)
+	Then("and words separated by one space come first, which refuse two spaces anyway", oL.Pattern(), "[a-z]+(?: [a-z]+)*")
+	Then("that pattern refuses the no-string", oL.Accepts(oL.Pattern(), "white  snake"), false)
+	oL = Learnt([ "x1", "y2", "z3" ], [ "x9" ], false)
+	Then("a part made of letters or digits alone is never forbidden: 'x9' differs from the yes-strings only by its digit", CountWith(oL, "(?!"), 0)
+	Then("so no pattern passes, and none is answered", oL.Pattern(), "")
+EndScenario()
+
+Scenario("6. letters and digits of every script")
+	oL = Learnt([ "café", "thé", "crème" ], [ "café1", "thé thé" ], true)
+	Then("French words are letters of any script", oL.Pattern(), Char(92) + "p{L}+")
+	Then("it accepts a word it never saw", oL.Accepts(oL.Pattern(), "brûlée"), true)
+	oL = Learnt([ "سوق ١٢", "دكان ٣" ], [ "سوق", "١٢" ], true)
+	Then("Arabic: a word, a space and Arabic-Indic digits is among the patterns", HasPattern(oL, Char(92) + "p{L}+ " + Char(92) + "p{Nd}+"), true)
+	Then("the first pattern accepts a shop it never saw", oL.Accepts(oL.Pattern(), "متجر ٥"), true)
+	oL = Learnt([ "A-12", "B-7", "C-345" ], [ "A12", "AB-1", "a-1" ], true)
+	Then("ASCII examples are never read with the wide classes", CountWith(oL, "p{"), 0)
+EndScenario()
+
+Scenario("7. edges")
+	oL = Learnt([], [ "x" ], true)
+	Then("no yes-string: no pattern", Len(oL.Patterns()), 0)
+	Then("and the first pattern is empty", oL.Pattern(), "")
+	oL = Learnt([ "AB12" ], [], true)
+	Then("one yes-string: the most specific pattern first", oL.Pattern(), "[A-Z]{2}[0-9]{2}")
+	oL = new stzPatternLearner
+	oL.SetKeep(1)
+	oL.Learn([ "peter", "alex", "ramon", "thomas" ], [ "ale8" ])
+	Then("SetKeep(1): one pattern answered", Len(oL.Patterns()), 1)
+	Then("the function form answers the first pattern", StzLearnPattern([ "x1", "y22" ], [ "1x" ]), "[a-z]+[0-9]+")
+	oA = Learnt([ "1,2,3", "4,5", "60" ], [ "1,,2", ",1", "1," ], true)
+	oB = Learnt([ "1,2,3", "4,5", "60" ], [ "1,,2", ",1", "1," ], true)
+	Then("learning twice gives the same patterns, in the same order", @@(oA.How()), @@(oB.How()))
+EndScenario()
+
+Summary()

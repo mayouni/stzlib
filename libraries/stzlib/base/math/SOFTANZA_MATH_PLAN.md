@@ -1445,6 +1445,31 @@ each row owes a narrated guard in Haro whose oracle is independent of the
 code it judges; and each is announced in the mailbox before it lands in a
 file another desk touches.
 
+**Row 1's face, and stzMatrix in .haro, 2026-12-17 (MATH-FACTORS-01 DONE)**:
+the event row 1 waited on happened -- `stzListOfLists.haro` landed on main
+with the port desk's module 16a (16dc5b5ce) -- so this desk moved
+`base/number/stzMatrix.ring` (5,212 lines) to `stzMatrix.haro`, the old file
+removed and `stzBase.ring` line 76 loading the new one. The move: Haro's
+`port/haroport.py apply` (3,837 rewrites, none refused), then 160 names
+lettered by a script (an engine handle is an integer, `n`; a list `x`; a
+parameter that takes several shapes `px`), the port desk's fix-ups
+(`handle_null`, `boolwrap`, `coerce`, `unwrap_counts`), 45 tests of the
+engine handle against "" made `StzIsNullValue`, 46 names spelt as the
+library declares them (the census read 0 refusals over 745 files), the two
+eigen helpers and `Mean` reading their numbers as floats, and the
+formatter writing numbers with `StzValueText`, as the old runtime printed
+them. **The gate**: 75 tests (13 matrix guards in `number/`, all 57 of
+`matrix/`, the math, polynomial, FFT and data-wrangler tests that touch a
+matrix), run before and after on a library image (`haro prefix`), match by
+their totals AND byte for byte in their whole output, timings aside. The
+face: `LuLower`, `LuUpper`, `LuPermutation`, `QrOrthogonal`, `QrUpper` (also
+`LuL`, `LuU`, `LuP`, `QrQ`, `QrR`), each a list of rows read at the factor's
+own size; a singular matrix answers an empty list, and LU of a matrix that
+is not square is refused by name. Scene 8 of the M7 guard holds the factors
+to row 4's exact fractions, which share no code with the engine, and reads
+**46 of 46**; three faults in the face were each caught. All three faces of
+rows 1 to 3 now exist.
+
 ### M8 -- A check of a composed formula (RADAR-TYPEDCOMPOSE-01, adapted 2026-12-15)
 
 **Where it comes from**: Marom and Buehler (MIT, FormalGen, arXiv 2611.41809)

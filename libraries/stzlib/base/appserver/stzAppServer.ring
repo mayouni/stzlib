@@ -172,6 +172,7 @@ class stzAppServer from stzObject
 			cHostAddr = "127.0.0.1"
 		ok
 		@cHost = cHostAddr
+		This._DeclareCredential()
 		@oReactor = new stzReactor()
 		_nSid_ = @oReactor.ListenHttp(@cHost, nPortNum)
 		if _nSid_ < 1
@@ -205,6 +206,7 @@ class stzAppServer from stzObject
 			cHostAddr = "127.0.0.1"
 		ok
 		@cHost = cHostAddr
+		This._DeclareCredential()
 		@oReactor = new stzReactor()
 		_nSid_ = @oReactor.ListenHttpTls(@cHost, nPortNum, cCertPath, cKeyPath, cCaPath, bRequireClient)
 		if _nSid_ < 1
@@ -671,6 +673,14 @@ class stzAppServer from stzObject
 	#   see        RequireSignedRequests
 	def RequiresSignedRequests()
 		return @oSigner != ""
+
+	# tells the listener door what this server requires of callers, so it may bind beyond the loopback
+	def _DeclareCredential()
+		if This.RequiresSignedRequests()
+			StzListenerCredential("signed requests")
+		but This.AuthIsMounted()
+			StzListenerCredential("a mounted login (stzAuth)")
+		ok
 
 	  #--------------------------------------#
 	 #  USER AUTHENTICATION ROUTER (stzAuth)  #
