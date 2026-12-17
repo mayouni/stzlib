@@ -1224,6 +1224,20 @@ pub fn build(b: *std.Build) void {
         fh_step.dependOn(&fh_run.step);
         fuzz_all.dependOn(&fh_run.step);
 
+        // STZM message-plane frames -- read from a peer before it is known, unless mutual TLS
+        // (stzm.zig; RADAR-PRELOGINPARSE-01 (b), 2026-12-17).
+        const fz_mod = b.createModule(.{
+            .root_source_file = b.path("src/fuzz_stzm.zig"),
+            .target = target,
+            .optimize = .ReleaseSafe,
+            .link_libc = true,
+        });
+        const fz = b.addExecutable(.{ .name = "fuzz_stzm", .root_module = fz_mod });
+        const fz_run = b.addRunArtifact(fz);
+        const fz_step = b.step("fuzz-stzm", "Fuzz the STZM message-plane frame and payload parser (memory safety)");
+        fz_step.dependOn(&fz_run.step);
+        fuzz_all.dependOn(&fz_run.step);
+
         // WebSocket frame parser -- a frame length is attacker-controlled (ws.zig).
         const fw_mod = b.createModule(.{
             .root_source_file = b.path("src/fuzz_ws.zig"),

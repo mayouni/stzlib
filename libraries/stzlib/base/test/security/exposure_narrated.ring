@@ -20,13 +20,17 @@ EndScenario()
 
 Scenario("2. every vendored library has a version and a tree digest")
 	oX = new stzExposure()
-	Then("NUMBER -- vendored libraries recorded", oX.NumberOfVendored(), 21)
+	# the number of rows engine/vendor/DIGESTS holds, read from the file: a fixed figure (21) went stale when
+	# stzlib-logic vendored four solvers in 2026-12 (SECURITY, 2026-12-17)
+	nRows = VendorRowsOnDisk()
+	Then("NUMBER -- vendored libraries recorded: every row of DIGESTS", oX.NumberOfVendored(), nRows)
+	Then("...and DIGESTS holds at least 21, the count of 2026-11", nRows >= 21, 1)
 	nDigested = 0
 	aV = oX.Vendored()
 	for i = 1 to len(aV)
 		if len(aV[i][4]) = 64 and aV[i][3] > 0  nDigested++  ok
 	next
-	Then("...each with a 64-hex digest over a non-empty tree", nDigested, 21)
+	Then("...each with a 64-hex digest over a non-empty tree", nDigested, nRows)
 	Then("mbedtls is the 3.6 LTS line", StzFindFirst("3.6", oX.VendoredVersionOf("mbedtls")) > 0, 1)
 	Then("the record says when it was written", len(oX.VendoredRecordedAt()) = 20, 1)
 	Then("an unknown library has no digest", oX.VendoredDigestOf("nonesuch"), "")
@@ -106,3 +110,13 @@ EndScenario()
 
 Summary()
 shutdown($_zst_fail)
+
+# the library rows of engine/vendor/DIGESTS, read from the file itself (comment lines start with #)
+func VendorRowsOnDisk
+	aL = StzSplit(read(StzSourceEngineDir() + "/vendor/DIGESTS"), char(10))
+	n = 0
+	for i = 1 to len(aL)
+		c = ring_trim(aL[i])
+		if c != "" and left(c, 1) != "#"  n++  ok
+	next
+	return n
