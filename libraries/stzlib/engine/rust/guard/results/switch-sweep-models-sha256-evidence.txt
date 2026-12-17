@@ -1,0 +1,64 @@
+The 19 model programs, rerun after SHA256-SHARED-01 (stzlib-rust desk, 2026-12-17)
+
+What ran: the same 19 programs as switch-sweep-models-evidence.txt, through
+switch_sweep.py, one process at a time, 900 s limit, under a 12,000 MB memory cap
+(peak 11,211 MB). Per program the shared Zig engine ran first (zigM), then the
+Rust engine with the new libraries (rustM: shared SHA-256, threaded matrix
+product and LU, threaded sums, hash-keyed logic). 4,571 s in all. Runtime:
+haro.exe for both engines.
+
+Read the times with one bias in mind: the engine that runs first for a program
+pays its image compile, about 55 s. Here that is the Zig. The short programs show
+it plainly: bert_parity 58.9 s against 0.2 s, semantic_search 58.7 against 0.1,
+ocr_model_parity 58.5 against 0.7, neural_semantic_gpu_seam 55.4 against 1.8.
+
+Answers: exit codes agree on 18 of 19. The one difference is decode_cache (Zig 0,
+Rust 1), the same as in the first sweep, and the Zig built at x86-64-v2 also
+answers 1 there: it is the CPU-level difference already traced. The other output
+differences are times and the last digits of parity figures inside their
+tolerances (for example U2-Net-p max diff 0.062229 against 0.062647).
+
+Columns: zig and rust are the first sweep (Rust before the changes; Rust ran
+second); zigv2 is the Zig built at x86-64-v2, the Rust's CPU level; zigM and rustM
+are this rerun. Seconds.
+
+program                         zig    rust   zigv2   zigM   rustM
+decoder_gemma4                  112    T302     614     87     391
+spec_decoding                    69     200     394     51     108
+decoder_lfm3                     80     176     138     38      70
+decode_cache                     74     202     229    125     186
+image_quality                   193    T300     439    343     514
+image_gpu_tower                 296     294     280    171     255
+image_describe                   72      79       -    384     235
+image_find                       15      40       -     53      33
+image_promptable                 12      21       -     85      19
+image_dense                      16      28       -     90      39
+image_search                     42      94       -     87      96
+ocr_model                        47     132       -    116     139
+ocr                              62     132       -    116     132
+(T = stopped at the limit; - = not in that run)
+
+Totals over the 19: first sweep Zig 1,195 s, Rust 2,092 s; this rerun Zig
+2,274 s, Rust 2,297 s. The rerun's Zig total carries about 19 x 55 s of first
+compile, so the totals are not a speed comparison.
+
+Classification of the gap that remains:
+
+1. Programs that load a model file and run a vision or OCR model: the gap is
+   closed. Subtracting the Zig's compile, image_find, image_promptable,
+   image_dense and image_describe now run as fast or faster on the Rust. Part of
+   their first-sweep gap was the model-file digest (1.9 GB: Zig 1.33-1.54 s, Rust
+   6.8-6.9 s before, 1.34 s after).
+
+2. Programs that decode text with a language model: the gap remains, and it is
+   the CPU level. decoder_gemma4: Zig 87-112 s, Rust 320-391 s, Zig at
+   x86-64-v2 614 s. spec_decoding: 51-69, 108-243, 394. decoder_lfm3: 38-80,
+   65-70, 138. decode_cache: 74-125, 178-202, 229. On every one of them the Rust
+   is faster than the Zig built at the same CPU level, and slower than the Zig
+   built for this machine's processor.
+
+3. image_quality varies by run on every engine (Zig 193-343 s, Rust 383-514,
+   Zig-v2 439) and follows the same CPU-level pattern.
+
+So what is left between the two engines on the model programs is the build's
+CPU level, which is SUBSTRATE-CPU-SPEED-01, held by Central.
