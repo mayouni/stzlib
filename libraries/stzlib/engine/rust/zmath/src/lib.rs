@@ -9,8 +9,9 @@
 //!   start-up, stdio and two string functions of the UCRT), its PDB names compiler_rt's exp.zig, log.zig, log2.zig,
 //!   sin.zig, cos.zig, tan.zig, trig.zig and rem_pio2*.zig, and a Zig program built with -lc and without it answers the
 //!   same bits for every input of the tests below;
-//! * `expm1`, `tanh`, `atan`, `atan2`, `pow`, `frexp`, `ldexp`: Zig's std.math (lib/std/math/expm1.zig, tanh.zig,
-//!   atan.zig, atan2.zig, pow.zig, frexp.zig, ldexp.zig), Zig code compiled into the library.
+//! * `expm1`, `tanh`, `atan`, `atan2`, `asin`, `acos`, `pow`, `frexp`, `ldexp`: Zig's std.math (lib/std/math/expm1.zig,
+//!   tanh.zig, atan.zig, atan2.zig, asin.zig, acos.zig, pow.zig, frexp.zig, ldexp.zig), Zig code compiled into the
+//!   library. asin and acos were added 2026-12-17 for geo, with 400 vectors of their own.
 //!
 //! Rust's `f64::exp`, `ln`, `sin`... call the C runtime, whose answers differ from these in the last bit for a share of
 //! inputs (the counts are in the tests: see `parity_with_the_zig`), and the stats group's fits amplify a last-bit
@@ -1298,6 +1299,133 @@ pub fn pow(x: f64, y: f64) -> f64 {
     ldexp(a1, ae)
 }
 
+// ---- std.math: asin.zig, acos.zig (stzlib-rust, 2026-12-17, for geo) ------------------------------------------------
+
+fn asin_r64(z: f64) -> f64 {
+    const PS0: f64 = 1.66666666666666657415e-01;
+    const PS1: f64 = -3.25565818622400915405e-01;
+    const PS2: f64 = 2.01212532134862925881e-01;
+    const PS3: f64 = -4.00555345006794114027e-02;
+    const PS4: f64 = 7.91534994289814532176e-04;
+    const PS5: f64 = 3.47933107596021167570e-05;
+    const QS1: f64 = -2.40339491173441421878e+00;
+    const QS2: f64 = 2.02094576023350569471e+00;
+    const QS3: f64 = -6.88283971605453293030e-01;
+    const QS4: f64 = 7.70381505559019352791e-02;
+    let p = z * (PS0 + z * (PS1 + z * (PS2 + z * (PS3 + z * (PS4 + z * PS5)))));
+    let q = 1.0 + z * (QS1 + z * (QS2 + z * (QS3 + z * QS4)));
+    p / q
+}
+
+const PIO2_HI: f64 = 1.57079632679489655800e+00;
+const PIO2_LO: f64 = 6.12323399573676603587e-17;
+const TINY: f64 = f64::from_bits(0x3870_0000_0000_0000); // 0x1.0p-120
+
+/// asin(x), as Zig's std.math computes it.
+pub fn asin(x: f64) -> f64 {
+    let hx = hi32(x.to_bits());
+    let ix = hx & 0x7fff_ffff;
+    if ix >= 0x3ff0_0000 {
+        let lx = lo32(x.to_bits());
+        if ((ix - 0x3ff0_0000) | lx) == 0 {
+            return x * PIO2_HI + TINY;
+        }
+        return f64::NAN;
+    }
+    if ix < 0x3fe0_0000 {
+        if ix < 0x3e50_0000 && ix >= 0x0010_0000 {
+            return x;
+        }
+        return x + x * asin_r64(x * x);
+    }
+    let z = (1.0 - x.abs()) * 0.5;
+    let s = z.sqrt();
+    let r = asin_r64(z);
+    let fx = if ix >= 0x3fef_3333 {
+        PIO2_HI - 2.0 * (s + s * r)
+    } else {
+        let df = f64::from_bits(s.to_bits() & 0xffff_ffff_0000_0000);
+        let c = (z - df * df) / (s + df);
+        0.5 * PIO2_HI - (2.0 * s * r - (PIO2_LO - 2.0 * c) - (0.5 * PIO2_HI - 2.0 * df))
+    };
+    if hx >> 31 != 0 { -fx } else { fx }
+}
+
+/// acos(x), as Zig's std.math computes it.
+pub fn acos(x: f64) -> f64 {
+    let hx = hi32(x.to_bits());
+    let ix = hx & 0x7fff_ffff;
+    if ix >= 0x3ff0_0000 {
+        let lx = lo32(x.to_bits());
+        if ((ix - 0x3ff0_0000) | lx) == 0 {
+            return if hx >> 31 != 0 { 2.0 * PIO2_HI + TINY } else { 0.0 };
+        }
+        return f64::NAN;
+    }
+    if ix < 0x3fe0_0000 {
+        if ix <= 0x3c60_0000 {
+            return PIO2_HI + TINY;
+        }
+        return PIO2_HI - (x - (PIO2_LO - x * asin_r64(x * x)));
+    }
+    if hx >> 31 != 0 {
+        let z = (1.0 + x) * 0.5;
+        let s = z.sqrt();
+        let w = asin_r64(z) * s - PIO2_LO;
+        return 2.0 * (PIO2_HI - (s + w));
+    }
+    let z = (1.0 - x) * 0.5;
+    let s = z.sqrt();
+    let df = f64::from_bits(s.to_bits() & 0xffff_ffff_0000_0000);
+    let c = (z - df * df) / (s + df);
+    let w = asin_r64(z) * s + c;
+    2.0 * (df + w)
+}
+
+/// The functions as methods, named apart from the standard library's (an inherent method wins over a trait's of the
+/// same name): `x.zsin()` where the Zig writes `@sin(x)`, `y.zatan2(x)` for `math.atan2(y, x)`.
+pub trait ZigMath {
+    fn zsin(self) -> f64;
+    fn zcos(self) -> f64;
+    fn ztan(self) -> f64;
+    fn zln(self) -> f64;
+    fn zexp(self) -> f64;
+    fn zatan(self) -> f64;
+    fn zatan2(self, x: f64) -> f64;
+    fn zasin(self) -> f64;
+    fn zacos(self) -> f64;
+}
+
+impl ZigMath for f64 {
+    fn zsin(self) -> f64 {
+        sin(self)
+    }
+    fn zcos(self) -> f64 {
+        cos(self)
+    }
+    fn ztan(self) -> f64 {
+        tan(self)
+    }
+    fn zln(self) -> f64 {
+        log(self)
+    }
+    fn zexp(self) -> f64 {
+        exp(self)
+    }
+    fn zatan(self) -> f64 {
+        atan(self)
+    }
+    fn zatan2(self, x: f64) -> f64 {
+        atan2(self, x)
+    }
+    fn zasin(self) -> f64 {
+        asin(self)
+    }
+    fn zacos(self) -> f64 {
+        acos(self)
+    }
+}
+
 #[cfg(test)]
 mod vectors;
 
@@ -1368,6 +1496,8 @@ mod tests {
         check1("atan", atan, Some(f64::atan), vectors::ATAN);
         check2("atan2", atan2, f64::atan2, vectors::ATAN2);
         check2("pow", pow, f64::powf, vectors::POW);
+        check1("asin", asin, Some(f64::asin), vectors::ASIN);
+        check1("acos", acos, Some(f64::acos), vectors::ACOS);
     }
 
     #[test]

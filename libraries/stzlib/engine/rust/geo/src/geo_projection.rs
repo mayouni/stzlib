@@ -66,7 +66,7 @@ pub enum Kind {
 }
 
 use Kind::*;
-use stz_libm::ZigMath;
+use stz_zmath::ZigMath;
 
 const ALL: [Kind; 44] = [
     Equirectangular,
@@ -759,15 +759,15 @@ fn raw_invert(p: &Projection, x: f64, y: f64) -> Option<[f64; 2]> {
         Cassini | GallStereographic | Eckert1 | Eckert2 | Eckert3 | Eckert4 | Eckert5 | Eckert6 | Wagner6
         | Kavrayskiy7 | Winkel1 | Aitoff | Hammer | WinkelTripel | Craster | Collignon | Bonne | Werner | Polyconic
         | Loximuthal | Bottomley | Fahey | SinusoidalMollweide => None,
-        Miller => Some([x, 2.5 * ((0.8 * y).exp().zatan() - PI / 4.0)]),
+        Miller => Some([x, 2.5 * ((0.8 * y).zexp().zatan() - PI / 4.0)]),
         CentralCylindrical => Some([x, y.zatan()]),
         GallPeters | Behrmann | HoboDyer => {
             let c = p.par[0].zcos();
             Some([x / c, clamp(y * c, -1.0, 1.0).zasin()])
         }
         Equirectangular => Some([x, y]),
-        Mercator => Some([x, 2.0 * y.exp().zatan() - HALF_PI]),
-        TransverseMercator => Some([-y, 2.0 * x.exp().zatan() - HALF_PI]),
+        Mercator => Some([x, 2.0 * y.zexp().zatan() - HALF_PI]),
+        TransverseMercator => Some([-y, 2.0 * x.zexp().zatan() - HALF_PI]),
         CylindricalEqualArea => {
             let c = p.par[0].zcos();
             Some([x / c, clamp(y * c, -1.0, 1.0).zasin()])
@@ -848,7 +848,7 @@ fn raw_invert(p: &Projection, x: f64, y: f64) -> Option<[f64; 2]> {
                 (cy0 / y1.zcos()).zln() / ((HALF_PI / 2.0 + y1 / 2.0).ztan() / (HALF_PI / 2.0 + y0 / 2.0).ztan()).zln()
             };
             if n.abs() < EPS {
-                return Some([x, 2.0 * y.exp().zatan() - HALF_PI]);
+                return Some([x, 2.0 * y.zexp().zatan() - HALF_PI]);
             }
             let ff = cy0 * pow((HALF_PI / 2.0 + y0 / 2.0).ztan(), n) / n;
             let fy = ff - y;

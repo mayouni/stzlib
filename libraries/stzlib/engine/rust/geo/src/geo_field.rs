@@ -8,7 +8,7 @@ use crate::geo_stats::{self, Window};
 use crate::zig::{ff, ffi, i64_from, parse_float, parse_usize, usize_from};
 use std::cmp::Ordering;
 use std::f64::consts::PI;
-use stz_libm::ZigMath;
+use stz_zmath::ZigMath;
 
 const DEG: f64 = PI / 180.0;
 const EARTH_KM: f64 = 6371.0088;
@@ -92,7 +92,7 @@ fn kernel_at(k: Kernel, u: f64) -> f64 {
             if u >= 4.0 {
                 0.0
             } else {
-                (1.0 / (2.0 * PI)) * (-0.5 * u * u).exp()
+                (1.0 / (2.0 * PI)) * (-0.5 * u * u).zexp()
             }
         }
     }

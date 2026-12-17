@@ -4,7 +4,7 @@
 
 use crate::zig::fmod_zig;
 use std::f64::consts::PI;
-use stz_libm::ZigMath;
+use stz_zmath::ZigMath;
 
 const EARTH_RADIUS_KM: f64 = 6371.0;
 const DEG_TO_RAD: f64 = PI / 180.0;

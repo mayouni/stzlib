@@ -10,7 +10,7 @@ use crate::geo_field::Grid;
 use crate::geo_stats::{self, Window, nth_seed};
 use crate::zig::{Prng, ff, usize_from};
 use std::f64::consts::PI;
-use stz_libm::ZigMath;
+use stz_zmath::ZigMath;
 
 const DEG: f64 = PI / 180.0;
 const EARTH_KM: f64 = 6371.0088;
@@ -62,7 +62,7 @@ pub struct Process {
 }
 
 fn knuth(rnd: &mut Prng, lambda: f64) -> usize {
-    let limit = (-lambda).exp();
+    let limit = (-lambda).zexp();
     let mut k: usize = 0;
     let mut p: f64 = 1.0;
     loop {
@@ -472,7 +472,7 @@ pub fn matern_ii_intensity(proposal: f64, r_km: f64) -> f64 {
     if t <= 0.0 {
         return 0.0;
     }
-    (1.0 - (-t).exp()) / (PI * r_km * r_km)
+    (1.0 - (-t).zexp()) / (PI * r_km * r_km)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

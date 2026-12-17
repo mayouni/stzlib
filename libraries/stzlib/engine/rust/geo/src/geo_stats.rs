@@ -7,7 +7,7 @@
 use crate::geo_projection;
 use crate::zig::{Prng, ff};
 use std::f64::consts::PI;
-use stz_libm::ZigMath;
+use stz_zmath::ZigMath;
 
 const DEG: f64 = PI / 180.0;
 const EARTH_KM: f64 = 6371.0088;

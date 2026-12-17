@@ -12,7 +12,7 @@ use crate::geo_geodesy;
 use crate::geo_projection::{self, Projection};
 use crate::zig::{clamp, ff, fmod_zig, pow, usize_from};
 use std::f64::consts::PI;
-use stz_libm::ZigMath;
+use stz_zmath::ZigMath;
 
 const DEG: f64 = PI / 180.0;
 

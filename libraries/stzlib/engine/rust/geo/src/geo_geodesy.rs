@@ -8,7 +8,7 @@
 use crate::zig::{ff, fmod_zig, usize_from};
 use std::f64::consts::PI;
 use std::sync::OnceLock;
-use stz_libm::ZigMath;
+use stz_zmath::ZigMath;
 
 pub const DEG: f64 = PI / 180.0;
 
