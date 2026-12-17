@@ -397,6 +397,9 @@ class stzAppBackend from stzObject
 			This._Materialise(_aNames_[_i_])
 			@oServer.Expose(@oDb, _aNames_[_i_])
 		next
+		if @cSignKeyId != ""
+			StzListenerCredential("signed requests, key " + @cSignKeyId)
+		ok
 		@oServer.Start(pnPortNum, _cH_)
 		if @cSignKeyId != ""
 			@oServer.RequireSignedRequests(This._NewSigner(), @nMaxSkewMs)

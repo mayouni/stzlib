@@ -427,6 +427,7 @@ class stzReactor from stzObject
 		This._Ensure()
 		_nReq_ = 0
 		if bRequireClient  _nReq_ = 1  ok
+		if _nReq_ = 1  StzListenerCredential("mutual TLS: a client certificate checked against " + cCaPath)  ok
 		StzNoteListener("stzReactor.stzm-tls", cHost, nPort)
 		return StzEngineReactorListenTls(@pHandle, cHost, nPort, 2,
 			"" + cCertPath, "" + cKeyPath, "" + cCaPath, _nReq_)
@@ -505,6 +506,7 @@ class stzReactor from stzObject
 		This._Ensure()
 		_nReq_ = 0
 		if bRequireClient  _nReq_ = 1  ok
+		if _nReq_ = 1  StzListenerCredential("mutual TLS: a client certificate checked against " + cCaPath)  ok
 		StzNoteListener("stzReactor.https", cHost, nPort)
 		return StzEngineReactorListenTls(@pHandle, cHost, nPort, 1,
 			"" + cCertPath, "" + cKeyPath, "" + cCaPath, _nReq_)

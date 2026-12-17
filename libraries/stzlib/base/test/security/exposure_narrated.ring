@@ -59,7 +59,9 @@ Scenario("4. a listener tells the exposure before it opens, and loopback is the 
 	Then("the default host is loopback (it was 0.0.0.0 until 2026-11-05)", oX.Listeners()[1][2], "127.0.0.1")
 	Then("NUMBER -- listeners beyond loopback", oX.NumberOfExposedListeners(), 0)
 	oS.Close()
+	StzAllowOpenListener("probe", "a test of the exposure count; no socket opens")   # a wide bind is refused without it (RADAR-TOOLDOOR-01)
 	StzNoteListener("probe", "0.0.0.0", 9)             # what a wide bind would look like
+	StzForgetOpenListeners()
 	oX.Refresh()
 	Then("a wide bind IS counted as exposed (negative sibling)", oX.NumberOfExposedListeners(), 1)
 	StzForgetListeners()
