@@ -1,0 +1,16 @@
+13	the authors' pattern disagrees with 2 of its own examples: 12345 | 54321
+14	the authors' pattern disagrees with 2 of its own examples: .50000000 | 5
+19	the authors' pattern disagrees with 3 of its own examples: 09103,09101, | 09103,09101 | 12345,123456789
+22	the authors' pattern disagrees with 4 of its own examples: Foo | Hello World | Hello-world
+28	the authors' pattern disagrees with 1 of its own examples: A111B2_3_.exe
+39	the authors' pattern disagrees with 4 of its own examples: .5 | .6 | .1
+43	the authors' pattern disagrees with 2 of its own examples: 1 | 9999
+47	the authors' pattern disagrees with 1 of its own examples: +.12
+50	the authors' pattern disagrees with 3 of its own examples: Test--hello | -test- | test-hello--
+68	the authors' pattern disagrees with 1 of its own examples: My Name Is OK
+73	the authors' pattern disagrees with 2 of its own examples: 100 | 1,000
+82	the authors' pattern disagrees with 3 of its own examples: 1234.5 | 123.45 | 0.12
+87	the authors' pattern disagrees with 7 of its own examples: 0,872 | 0,87 | 0,8
+102	the authors' pattern disagrees with 1 of its own examples: B
+111	the authors' pattern disagrees with 1 of its own examples: aa.aa.
+117	the authors' pattern disagrees with 3 of its own examples: *abc* | *ab*c | aaa?

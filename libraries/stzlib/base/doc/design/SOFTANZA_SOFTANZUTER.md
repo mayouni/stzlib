@@ -680,3 +680,64 @@ that read agent files or agents, and print a total, give the same results before
 One trap was paid on the way: `StzFind` returns the list of every position, so `StzFind(c, "0123456789") = 0` is
 never true; the court's test of a whole number read every word as one until a line held "5x". The court writes
 `len(StzFind(...)) = 0`.
+
+## 19. S3 measured (2026-12-17): the reading was the cost, and nothing had to move into the engine
+
+Section 5 fixed four workloads and said that nothing moves into the engine on a guess. S3 measured them with a count
+of each phase's work and a time read by the engine's monotonic clock, as the median of five rounds whose arms run
+in alternating order. The counts are new: `Counts()` and `ResetCounts()` on the Softanzuter and on every Xuter (text,
+list, number, time, graph), one addition where each piece of work is done, so that a count is never moved by what
+else the machine runs. The program is `base/test/regex/_measure_softanzuter_s3.haro`; its lines are the 89 of the
+three name-the-line sets, written on the Aicha program's folders (a clinic, a market, a depot).
+
+**What the measure found, before any change.**
+
+- **The thinking is cheap.** The cascade over 100 facts and 20 rules costs 0.75 ms a line; with rules that feed
+  each other for up to six rounds, 0.93 ms. Each fact written takes about sixteen facts tried. Nothing in the
+  cascade asks for the engine at this size, and a round that looks only at the facts the round before added waits
+  for a workload that needs it.
+- **The reading is the cost, and its cost is not where section 5 placed it.** The text Xuter took about 0.1 ms per
+  trigger per line: 4.3 ms a line with 40 triggers, 47.2 ms with 500. Building each pattern object once instead of
+  on every line saved only a tenth to a fifth of that. The rest was the regex class's own layer: building it
+  compiled the pattern, its `Match` compiled it again with another flag, and `MatchesZ` a third time, each through
+  several methods. The same patterns as engine handles, each matched over the whole line in one engine call
+  (`StzEngineRegexMatchAll`), took 0.02 ms a line with 40 triggers and 0.18 ms with 500, and found the same 179
+  matches.
+- **The text Xuter leaked.** Every trigger on every line left an engine handle that nothing freed, about 7.5 KB: 27
+  MB for 89 lines with 40 triggers, about 330 MB with 500. The measuring program ended at 3.5 GB.
+- **The text Xuter's log read itself whole for every entry it wrote**: 893 entries read for a round of 89 lines,
+  2,337 by the fifth round, so a conversation cost the square of its length in the log alone.
+- **The list Xuter tried every contiguous run of a list and built each run again from its first item**: 1.7 million
+  items copied for a list of 100, in 8.9 seconds.
+
+**What changed, in Haro, on calls the engine already had.**
+
+- The text Xuter prepares each trigger's pattern once, as an engine handle, when the trigger is added, and finds a
+  trigger's matches in one engine call per line (`MatchesOf`). The walk still stops at a match of no length, as
+  `MatchesZ` does, and a position is still counted in characters. A new scene of its guard checks 42 pairs of a
+  pattern and a text (Hebrew and emoji among them, a pattern that matches nothing, one with groups): the matches and
+  their places are those `stzRegex` finds.
+- What a trigger affects is read from an index kept as the log is written, each trigger once, in the order the log
+  met it; `ResetState` empties it with the log.
+- The list Xuter grows each run by one item from the one before.
+
+**After** (the same machine, the same program): a line with 40 triggers, 0.06 ms (4.3 before); with 500, 0.42 ms
+(47.2); a line through reader and cascade, 0.83 ms (5.5); the document of 12 KB, 9.7 ms to read (61); the log reads
+19 entries a round, every round; a round of 89 lines adds 0 to 24 KB of memory (27 MB). The list of 100 items copies
+50,500 items instead of 1.7 million and takes 8.2 seconds: what remains is the list pattern's own matching, 0.16 ms
+a run.
+
+**What this decides.** `uter.zig` (the Rust desk's crate `uter`) is not built: the engine already holds the
+matching, and one engine call for all of a Xuter's triggers would save at most the 0.14 ms that 500 calls take now.
+The Aicha desk's bound is 300 ms a line; the text Xuter with 500 triggers and the cascade now take under 1.5 ms.
+
+**Checked.** The ten guards of the Softanzuter, the Xuters and the agent's mind give the same results before and
+after, with two that grew: the regex Xuter's 26 assertions are 35 (the 42 pairs, the pattern prepared once, a
+trigger named after a library pattern, the index), and the cascade's 40 are 50 (its counts, against figures worked
+out by hand from the algorithm). Thirteen faults planted one at a time are each caught, twelve by a failed assertion
+and one by the run stopping.
+
+**What S3 leaves, named.** The list Xuter still tries every run of a list: a pattern of a fixed length needs only
+the runs of that length, which asks `stzListex` to say the lengths a pattern can match. The number, time and graph
+Xuters build their pattern object on every call, as the text Xuter did; no workload of section 5 reads with them, so
+they were not measured.

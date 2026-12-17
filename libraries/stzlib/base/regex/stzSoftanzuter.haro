@@ -96,6 +96,17 @@ class stzSoftanzuter
 	@nWorld = 0		# the world in place; 0 when the last call had no readings
 	@nMaxWorlds = 16
 
+	# what the calls did, counted (rung S3; Counts, ResetCounts)
+	@nCountReaders = 0
+	@nCountRounds = 0
+	@nCountLooks = 0
+	@nCountChecked = 0
+	@nCountOffered = 0
+	@nCountWritten = 0
+	@nCountHeld = 0
+	@nCountRelied = 0
+	@nCountFaculties = 0
+
 	#------------------#
 	#  what is known   #
 	#------------------#
@@ -249,6 +260,7 @@ class stzSoftanzuter
 		# round 1: the readers
 		nReaders = Len(@vReaderNames)
 		for nR = 1 to nReaders
+			@nCountReaders = @nCountReaders + 1
 			if @vReaderKinds[nR] = "xuter"
 				this.ReadWithXuter(nR, pxInput)
 			else
@@ -292,6 +304,64 @@ class stzSoftanzuter
 				bAbsence = true
 				if not this.HasAbsenceRules()
 					exit
+				end
+			end
+		end
+	end
+
+	# Returns what the calls since the last ResetCounts did, counted phase by phase, readers included.
+	#
+	#   returns    a list of [ name, count ] pairs: readers (readers run), rounds (rounds run), looks (rules
+	#              that looked at the facts), checked (facts tried against a rule's patterns), offered (facts
+	#              offered to be written), written (new facts written), held (facts the newness check found
+	#              held already), relied (absences relied on, read to check a new fact), faculties (faculties
+	#              written as code, run); then the Xuters' own counts, summed over the readers that are
+	#              Xuters: prepared, tried, matched, codescans, codecalls, logged, logscans, copied
+	#   note       a count is not moved by what else the machine runs, where a time is (rung S3); a reader
+	#              that is a function is counted in readers only
+	#   see        ResetCounts, Think
+	def Counts
+		vOut = [ [ :readers, @nCountReaders ], [ :rounds, @nCountRounds ], [ :looks, @nCountLooks ],
+		         [ :checked, @nCountChecked ], [ :offered, @nCountOffered ], [ :written, @nCountWritten ],
+		         [ :held, @nCountHeld ], [ :relied, @nCountRelied ], [ :faculties, @nCountFaculties ] ]
+		vKeys = [ "prepared", "tried", "matched", "codescans", "codecalls", "logged", "logscans", "copied" ]
+		vSums = [ 0, 0, 0, 0, 0, 0, 0, 0 ]
+		nReaders = Len(@vReaderNames)
+		for nR = 1 to nReaders
+			if @vReaderKinds[nR] = "xuter"
+				if IsMethod(@vReaderItems[nR], "counts")
+					vC = @vReaderItems[nR].Counts()
+					for nK = 1 to 8
+						vSums[nK] = vSums[nK] + vC[nK][2]
+					end
+				end
+			end
+		end
+		for nK = 1 to 8
+			vOut + [ vKeys[nK], vSums[nK] ]
+		end
+		return vOut
+	end
+
+	# Sets every count back to zero, the readers' counts with them.
+	#
+	#   returns    nothing
+	#   see        Counts
+	def ResetCounts
+		@nCountReaders = 0
+		@nCountRounds = 0
+		@nCountLooks = 0
+		@nCountChecked = 0
+		@nCountOffered = 0
+		@nCountWritten = 0
+		@nCountHeld = 0
+		@nCountRelied = 0
+		@nCountFaculties = 0
+		nReaders = Len(@vReaderNames)
+		for nR = 1 to nReaders
+			if @vReaderKinds[nR] = "xuter"
+				if IsMethod(@vReaderItems[nR], "resetcounts")
+					@vReaderItems[nR].ResetCounts()
 				end
 			end
 		end
@@ -2234,12 +2304,15 @@ class stzSoftanzuter
 		if Len(pvFact) != 3
 			return 0
 		end
+		@nCountOffered = @nCountOffered + 1
 		tKey = this.KeyOfFact(pvFact[1], pvFact[2], pvFact[3])
 		nHeld = @mIdOfKey[tKey] else 0
 		if nHeld > 0
+			@nCountHeld = @nCountHeld + 1
 			return nHeld
 		end
 		nRelied = Len(@vRelied)
+		@nCountRelied = @nCountRelied + nRelied
 		for nAt = 1 to nRelied
 			vA = @vRelied[nAt]
 			if this.Fits(vA[1], pvFact[1]) and this.Fits(vA[2], pvFact[2]) and this.Fits(vA[3], pvFact[3])
@@ -2261,6 +2334,7 @@ class stzSoftanzuter
 		               [ :source, ptSource ], [ :reason, @tExtraReason ], [ :wanted, [] ], [ :reading, this.Sorted(vReading) ] ]
 		@mIdOfKey[tKey] = nId
 		this.IndexPredicate(pvFact[2], nId)
+		@nCountWritten = @nCountWritten + 1
 		return nId
 	end
 
@@ -2363,6 +2437,7 @@ class stzSoftanzuter
 	#   returns     nothing; the faculties written as code run after the rules
 	#   see         Think
 	def RunRound(pnRound, pbAbsence)
+		@nCountRounds = @nCountRounds + 1
 		nUpto = Len(@vThoughts)
 		vWrites = []	# [ rule's name, fact, ids it rests on ]
 		nRules = Len(@vRuleNames)
@@ -2375,6 +2450,7 @@ class stzSoftanzuter
 			end
 			tRule = @vRuleNames[nR]
 			vWhen = @vRuleWhen[nR]
+			@nCountLooks = @nCountLooks + 1
 			vFound = this.FindAll(vWhen, nUpto)
 			nFound = Len(vFound)
 			for nF = 1 to nFound
@@ -2424,6 +2500,7 @@ class stzSoftanzuter
 		nFaculties = Len(@vFacultyNames)
 		for nC = 1 to nFaculties
 			xCode = @vFacultyCodes[nC]
+			@nCountFaculties = @nCountFaculties + 1
 			try
 				call xCode(this)
 			catch oErr
@@ -2518,6 +2595,7 @@ class stzSoftanzuter
 				end
 				nIds = Len(vIds)
 				for nI = 1 to nIds
+					@nCountChecked = @nCountChecked + 1
 					vFact = @vThoughts[vIds[nI]][:wrote]
 					vNewNames = vNames
 					vNewValues = vValues
@@ -2585,6 +2663,7 @@ class stzSoftanzuter
 				vIds = this.IdsOfPredicate(vP[3], pnUpto)
 				nIds = Len(vIds)
 				for nI = 1 to nIds
+					@nCountChecked = @nCountChecked + 1
 					vFact = @vThoughts[vIds[nI]][:wrote]
 					if this.Fits(xSub, vFact[1]) and this.Fits(xObj, vFact[3])
 						bHolds = false

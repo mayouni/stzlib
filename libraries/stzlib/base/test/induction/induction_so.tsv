@@ -1,0 +1,815 @@
+id	split	kind	sign	string
+1	dev	shape	+	peter
+1	dev	shape	+	alex
+1	dev	shape	+	ramon
+1	dev	shape	+	thomas
+1	dev	shape	-	pe<.?ter
+1	dev	shape	-	ale8
+1	dev	shape	-	?ramon
+1	dev	shape	-	tho<>?mass
+1	dev	shape	gt	repeatatleast(<let>,1)
+2	dev	logic	+	white snake
+2	dev	logic	-	white  snake
+2	dev	logic	+	white snake valley
+2	dev	logic	gt	not(contain(concat(< >,< >)))
+3	dev	shape	+	(0.4545 && 0.567) || 456
+3	dev	shape	+	0.456 && 0.567
+3	dev	shape	-	9876-5-4321
+3	dev	shape	-	9876-5-4321 (attack)
+3	dev	shape	-	(0.4545 && 0.567) || 456 && (me)
+3	dev	shape	gt	repeatatleast(or(<num>,or(<&>,or(<|>,or(<.>,or(<(>,or(<)>,< >)))))),1)
+4	judge	shape	+	10.5
+4	judge	shape	+	12.5
+4	judge	shape	-	12
+4	judge	shape	-	-1.0
+4	judge	shape	-	12.0
+4	judge	shape	-	1.0
+4	judge	shape	-	12.4
+4	judge	shape	gt	concat(repeat(<num>,2),concat(<.>,<5>))
+5	dev	shape	+	01
+5	dev	shape	+	02
+5	dev	shape	+	03
+5	dev	shape	+	04
+5	dev	shape	+	05
+5	dev	shape	+	06
+5	dev	shape	+	07
+5	dev	shape	+	08
+5	dev	shape	+	09
+5	dev	shape	+	10
+5	dev	shape	+	11
+5	dev	shape	+	12
+5	dev	shape	-	1
+5	dev	shape	-	00
+5	dev	shape	-	13
+5	dev	shape	gt	or(concat(<0>,<num1-9>),concat(<1>,or(<0>,or(<1>,<2>))))
+6	judge	shape	+	1:x:456
+6	judge	shape	+	2:2:3
+6	judge	shape	+	3:abc:123
+6	judge	shape	+	333:abc:123456
+6	judge	shape	-	x:1:2
+6	judge	shape	-	1::2
+6	judge	shape	-	1:3::x
+6	judge	shape	-	1:2
+6	judge	shape	-	fyz::2:1
+6	judge	shape	-	1:3::3
+6	judge	shape	gt	concat(repeatatleast(<num>,1),repeat(concat(<:>,or(repeatatleast(<let>,1),repeatatleast(<num>,1))),2))
+7	dev	logic	+	MAC Address=192.167.235.19
+7	dev	logic	+	MAC Address=192.167.235.19;zproduct_id=XYZ
+7	dev	logic	-	MAC Address=192.167.235.19;
+7	dev	logic	-	MAC =Address=192.167.235.19;zproduct_id=XYZ
+7	dev	logic	gt	concat(concat(repeatatleast(not(contain(or(<=>,<;>))),1),concat(<=>,repeatatleast(not(contain(or(<=>,<;>))),1))),star(concat(<;>,concat(repeatatleast(not(contain(or(<=>,<;>))),1),concat(<=>,repeatatleast(not(contain(or(<=>,<;>))),1))))))
+8	judge	shape	+	0.5
+8	judge	shape	+	1
+8	judge	shape	+	1.0
+8	judge	shape	+	1.5
+8	judge	shape	+	2
+8	judge	shape	+	2.0
+8	judge	shape	+	2.5
+8	judge	shape	+	00001.0
+8	judge	shape	-	0.1
+8	judge	shape	-	1.2
+8	judge	shape	-	1.3
+8	judge	shape	-	2.4
+8	judge	shape	gt	concat(repeatatleast(<num>,1),optional(concat(<.>,or(<0>,<5>))))
+9	dev	shape	+	1.0
+9	dev	shape	+	100.1
+9	dev	shape	+	123456789123456789.2
+9	dev	shape	+	123456789123456789
+9	dev	shape	-	1.01
+9	dev	shape	-	1234567891234567891
+9	dev	shape	-	1234567891234567891.0
+9	dev	shape	gt	concat(repeatrange(<num>,1,18),optional(concat(<.>,<num>)))
+10	dev	logic	+	%123
+10	dev	logic	+	%1234
+10	dev	logic	+	12%3
+10	dev	logic	+	abc%
+10	dev	logic	+	abc
+10	dev	logic	+	A
+10	dev	logic	+	ABC
+10	dev	logic	-	%
+10	dev	logic	-	%12
+10	dev	logic	-	%%%
+10	dev	logic	gt	or(not(contain(repeatatleast(<%>,1))),repeatatleast(<any>,4))
+11	dev	shape	+	ABBCCAABBC
+11	dev	shape	+	ABCAAAAAA
+11	dev	shape	+	A
+11	dev	shape	+	ABBC
+11	dev	shape	-	ABBDF
+11	dev	shape	-	ASD
+11	dev	shape	-	
+11	dev	shape	gt	repeatatleast(or(<A>,or(<B>,<C>)),1)
+12	judge	shape	+	2X
+12	judge	shape	+	X
+12	judge	shape	+	3123X
+12	judge	shape	+	23X^6
+12	judge	shape	+	23X^66
+12	judge	shape	-	X^
+12	judge	shape	-	4
+12	judge	shape	-	foobar
+12	judge	shape	-	4X^
+12	judge	shape	-	4X44
+12	judge	shape	-	 X
+12	judge	shape	gt	concat(star(<num>),concat(<X>,optional(concat(<^>,repeatatleast(<num>,1)))))
+15	dev	shape	+	123456789.123
+15	dev	shape	+	123456789123456.12
+15	dev	shape	+	12345.1
+15	dev	shape	+	123456789123456
+15	dev	shape	+	4
+15	dev	shape	+	452
+15	dev	shape	-	1234567891234567
+15	dev	shape	-	123.1234
+15	dev	shape	-	1.12345
+15	dev	shape	-	.1234
+15	dev	shape	gt	concat(repeatrange(<num>,1,15),optional(concat(<.>,repeatrange(<num>,1,3))))
+16	judge	shape	+	1@100%
+16	judge	shape	+	9@50%
+16	judge	shape	+	5@10%
+16	judge	shape	-	0@100%
+16	judge	shape	-	a@50%
+16	judge	shape	-	1@abc%
+16	judge	shape	gt	concat(<num1-9>,concat(<@>,concat(repeatrange(<num>,1,3),<%>)))
+17	dev	shape	+	215-121-1247
+17	dev	shape	-	8059311142
+17	dev	shape	-	805 931 42ab
+17	dev	shape	-	105 931 4288
+17	dev	shape	gt	concat(concat(repeat(<num>,3),<->),concat(repeat(<num>,3),concat(<->,repeat(<num>,4))))
+18	judge	shape	+	0123456
+18	judge	shape	+	1234567
+18	judge	shape	+	0123456789
+18	judge	shape	+	1233467890
+18	judge	shape	-	123456
+18	judge	shape	-	12345678
+18	judge	shape	-	123456789
+18	judge	shape	gt	or(repeat(<num>,7),repeat(<num>,10))
+20	judge	shape	+	0
+20	judge	shape	+	0.00
+20	judge	shape	+	0.12
+20	judge	shape	+	0.14
+20	judge	shape	-	0.
+20	judge	shape	-	1
+20	judge	shape	-	1.00
+20	judge	shape	-	2.00
+20	judge	shape	-	0.000
+20	judge	shape	gt	concat(<0>,optional(concat(<.>,repeatrange(<num>,1,2))))
+21	dev	shape	+	123
+21	dev	shape	+	123.
+21	dev	shape	+	123.4
+21	dev	shape	+	0.2
+21	dev	shape	+	11.1
+21	dev	shape	+	11
+21	dev	shape	+	3.45
+21	dev	shape	-	123..
+21	dev	shape	-	.2
+21	dev	shape	-	2.6.9
+21	dev	shape	gt	concat(repeatatleast(<num>,1),optional(concat(<.>,star(<num>))))
+23	dev	logic	+	4
+23	dev	logic	+	10.25
+23	dev	logic	+	15.3
+23	dev	logic	+	29.99
+23	dev	logic	+	30
+23	dev	logic	-	30.01
+23	dev	logic	gt	and(not(<0>),or(concat(concat(<3>,<0>),optional(concat(<.>,repeatrange(<0>,1,2)))),concat(optional(or(<1>,<2>)),concat(<num>,optional(concat(<.>,repeatrange(<num>,1,2)))))))
+24	judge	shape	+	em1,erg,123,enc
+24	judge	shape	-	em1,erg,123,ency
+24	judge	shape	gt	concat(repeat(<any>,3),star(concat(<,>,repeat(<any>,3))))
+25	dev	shape	+	123,4A67,GGG,767
+25	dev	shape	+	test
+25	dev	shape	+	test,test
+25	dev	shape	+	test123,Test123,test
+25	dev	shape	-	12333,78787&*,GH778
+25	dev	shape	-	fghkjhfdg8797<
+25	dev	shape	gt	concat(repeatatleast(<alphanum>,1),star(concat(<,>,repeatatleast(or(<let>,<num>),1))))
+26	judge	shape	+	04140000000
+26	judge	shape	+	04240000000
+26	judge	shape	-	04340000000
+26	judge	shape	-	14240000000
+26	judge	shape	-	04170000000
+26	judge	shape	gt	concat(concat(<0>,<4>),concat(or(<1>,<2>),concat(or(<2>,or(<4>,<6>)),repeat(<num>,7))))
+29	dev	shape	+	1,2,3
+29	dev	shape	+	111,234234,-09
+29	dev	shape	+	1
+29	dev	shape	+	1,2
+29	dev	shape	+	2,-3
+29	dev	shape	+	3,4,5
+29	dev	shape	+	-1,3
+29	dev	shape	+	123,12
+29	dev	shape	-	121as23
+29	dev	shape	-	123-123
+29	dev	shape	-	123,123,aasd
+29	dev	shape	-	12,12asd
+29	dev	shape	gt	concat(concat(optional(<->),repeatatleast(<num>,1)),star(concat(<,>,concat(optional(<->),repeatatleast(<num>,1)))))
+30	judge	shape	+	m-a 12
+30	judge	shape	+	abc-ab 1234
+30	judge	shape	+	ab-ab 1234
+30	judge	shape	-	m a 12
+30	judge	shape	-	abc a 12
+30	judge	shape	-	abc-abc 12
+30	judge	shape	-	abc-ab-12
+30	judge	shape	-	abc-ab 12345
+30	judge	shape	gt	concat(repeatrange(<let>,1,3),concat(<->,concat(repeatrange(<let>,1,2),concat(< >,repeatrange(<num>,1,4)))))
+31	dev	shape	+	1A345678_add
+31	dev	shape	-	1A345678
+31	dev	shape	-	1234567890
+31	dev	shape	-	ABSDBASDB
+31	dev	shape	gt	concat(repeat(<hex>,8),concat(<_>,star(<let>)))
+32	judge	shape	+	4.1
+32	judge	shape	+	421.11
+32	judge	shape	+	467.111
+32	judge	shape	+	438904.1111
+32	judge	shape	+	0.1
+32	judge	shape	-	.
+32	judge	shape	-	123.
+32	judge	shape	-	.123
+32	judge	shape	-	44.aaaa
+32	judge	shape	-	44.1aaa
+32	judge	shape	-	1234.a
+32	judge	shape	-	489.a
+32	judge	shape	-	435.aaa
+32	judge	shape	-	412.1aaaa
+32	judge	shape	-	1567.11a
+32	judge	shape	gt	concat(repeatatleast(<num>,1),concat(<.>,repeatrange(<num>,1,4)))
+33	dev	shape	+	0990 09253U108 BX
+33	dev	shape	+	0990 02376R102 AAL
+33	dev	shape	-	00000003610014112202013 2 5
+33	dev	shape	-	00000003610014112192013 2 47
+33	dev	shape	gt	startwith(concat(repeat(<num>,4),< >))
+35	dev	shape	+	Mu*
+35	dev	shape	+	*pa
+35	dev	shape	+	*pa*
+35	dev	shape	-	*e*
+35	dev	shape	-	*e*t
+35	dev	shape	-	*e*t*
+35	dev	shape	-	pa**
+35	dev	shape	gt	concat(optional(<*>),concat(repeatatleast(<let>,2),optional(<*>)))
+36	judge	logic	+	0.2lb
+36	judge	logic	+	1.2lb
+36	judge	logic	+	2lb
+36	judge	logic	-	05lb
+36	judge	logic	gt	not(startwith(concat(<0>,<num>)))
+37	dev	logic	+	A
+37	dev	logic	+	A@
+37	dev	logic	+	@A
+37	dev	logic	+	A@a@
+37	dev	logic	+	@@@a
+37	dev	logic	-	@
+37	dev	logic	-	@#
+37	dev	logic	-	a:**
+37	dev	logic	-	A@%
+37	dev	logic	-	AAAAAAAAA
+37	dev	logic	gt	and(contain(<alphanum>),and(repeatatleast(or(<alphanum>,or(<@>,<#>)),1),repeatrange(<any>,1,8)))
+38	judge	shape	+	+91
+38	judge	shape	+	91
+38	judge	shape	-	++91
+38	judge	shape	-	+9+1
+38	judge	shape	-	91+
+38	judge	shape	-	+91&*&
+38	judge	shape	gt	concat(optional(<+>),repeatatleast(<num>,1))
+40	judge	shape	+	1
+40	judge	shape	+	1.5
+40	judge	shape	+	11.5
+40	judge	shape	-	0..
+40	judge	shape	-	0.
+40	judge	shape	-	11.
+40	judge	shape	-	12.
+40	judge	shape	gt	concat(repeatrange(<num>,1,2),optional(concat(<.>,repeatrange(<num>,1,2))))
+41	dev	shape	+	12345678901
+41	dev	shape	+	+1234567890
+41	dev	shape	-	+1234567890+
+41	dev	shape	-	+123456789trtr
+41	dev	shape	-	+trtr
+41	dev	shape	-	+3435435435u
+41	dev	shape	gt	or(concat(optional(<+>),repeatrange(<num>,10,15)),repeatrange(<num>,11,16))
+42	judge	shape	+	C01245
+42	judge	shape	+	C04751
+42	judge	shape	-	C15821
+42	judge	shape	-	C0412
+42	judge	shape	-	C0a457
+42	judge	shape	gt	concat(startwith(concat(<C>,<0>)),endwith(repeat(<num>,4)))
+44	judge	shape	+	0
+44	judge	shape	+	2
+44	judge	shape	+	0.4
+44	judge	shape	+	78784764.23
+44	judge	shape	+	45.232
+44	judge	shape	-	-2
+44	judge	shape	-	123456789522144
+44	judge	shape	-	84.2564
+44	judge	shape	gt	concat(repeatrange(<num>,1,11),optional(concat(<.>,repeatrange(<num>,1,3))))
+45	dev	logic	+	07111111111
+45	dev	logic	+	447111111111
+45	dev	logic	-	+4471111111111
+45	dev	logic	-	021929182711
+45	dev	logic	-	00701029182
+45	dev	logic	gt	and(repeatrange(<num>,10,14),or(startwith(concat(<0>,<7>)),startwith(concat(<4>,concat(<4>,<7>)))))
+46	judge	shape	+	1
+46	judge	shape	+	1111
+46	judge	shape	+	2222.56
+46	judge	shape	+	9999.55
+46	judge	shape	+	0.99
+46	judge	shape	+	9999.5
+46	judge	shape	-	88888
+46	judge	shape	-	8.888
+46	judge	shape	-	99999 
+46	judge	shape	-	9.369
+46	judge	shape	gt	concat(repeatrange(<num>,1,4),optional(concat(or(<.>,<,>),repeatrange(<num>,1,2))))
+48	judge	shape	+	123
+48	judge	shape	+	1_23
+48	judge	shape	+	123_4567_89_312_575
+48	judge	shape	+	12
+48	judge	shape	+	1_1_1
+48	judge	shape	-	123_
+48	judge	shape	-	_123
+48	judge	shape	-	123__12
+48	judge	shape	-	_
+48	judge	shape	-	abc
+48	judge	shape	-	3_____4
+48	judge	shape	-	1__1
+48	judge	shape	gt	concat(repeatatleast(<num>,1),star(concat(<_>,repeatatleast(<num>,1))))
+49	dev	shape	+	2
+49	dev	shape	+	2 + 3
+49	dev	shape	+	2 + 3 + 4
+49	dev	shape	-	2+3
+49	dev	shape	-	2 +3
+49	dev	shape	-	2 + 3 +
+49	dev	shape	-	2 + 3+ 4
+49	dev	shape	gt	concat(<num>,star(concat(concat(< >,concat(<+>,< >)),<num>)))
+51	dev	shape	+	1
+51	dev	shape	+	1/2
+51	dev	shape	-	Some_text
+51	dev	shape	-	some/test
+51	dev	shape	-	Some
+51	dev	shape	-	2///2
+51	dev	shape	-	/12
+51	dev	shape	-	1/2/
+51	dev	shape	-	1.2/3
+51	dev	shape	gt	concat(<num>,optional(concat(</>,<num>)))
+52	judge	shape	+	test
+52	judge	shape	+	test1
+52	judge	shape	+	test1_
+52	judge	shape	+	t(e_ s)t1 i/s \\good+-
+52	judge	shape	-	t,test
+52	judge	shape	-	t.test
+52	judge	shape	-	test!
+52	judge	shape	-	te!@#$%st
+52	judge	shape	gt	repeatatleast(or(<let>,or(<num>,or(<_>,or(< >,or(<->,or(<+>,or(</>,or(<\>,or(<(>,<)>))))))))),1)
+53	dev	shape	+	%ab
+53	dev	shape	+	%ab%
+53	dev	shape	+	%abcde
+53	dev	shape	+	%abcde%
+53	dev	shape	+	%abcdef%
+53	dev	shape	-	%
+53	dev	shape	-	%%
+53	dev	shape	-	%%%
+53	dev	shape	-	%a%
+53	dev	shape	gt	concat(<%>,startwith(repeat(<let>,2)))
+55	dev	logic	+	0.01
+55	dev	logic	+	0.12
+55	dev	logic	+	111.23
+55	dev	logic	+	1234.56
+55	dev	logic	+	012345.67
+55	dev	logic	+	123.00
+55	dev	logic	+	0.00
+55	dev	logic	-	.12
+55	dev	logic	-	1.1
+55	dev	logic	-	0.0
+55	dev	logic	-	00.00
+55	dev	logic	-	1234.
+55	dev	logic	-	1234.567
+55	dev	logic	-	1234
+55	dev	logic	-	00123.45
+55	dev	logic	-	abcd.12
+55	dev	logic	-	12a4.56
+55	dev	logic	-	1234.5A
+55	dev	logic	gt	and(not(startwith(repeatatleast(<0>,2))),concat(repeatatleast(<num>,1),concat(<.>,repeat(<num>,2))))
+56	judge	shape	+	My Name Is Jass
+56	judge	shape	-	My name is Jass
+56	judge	shape	gt	concat(concat(<cap>,star(<let>)),star(concat(< >,concat(<cap>,star(<let>)))))
+57	dev	shape	+	0,25
+57	dev	shape	+	10,2
+57	dev	shape	+	-7000
+57	dev	shape	+	-175,33
+57	dev	shape	+	15555555555555,99
+57	dev	shape	-	9,999
+57	dev	shape	-	15.03
+57	dev	shape	-	77,77,77
+57	dev	shape	gt	concat(concat(optional(<->),repeatatleast(<num>,1)),concat(optional(<,>),repeatrange(<num>,0,2)))
+58	judge	logic	+	HELLO
+58	judge	logic	+	H
+58	judge	logic	+	
+58	judge	logic	-	HE LLO
+58	judge	logic	-	 HELLO
+58	judge	logic	-	HELLO 
+58	judge	logic	-	 
+58	judge	logic	gt	not(contain(< >))
+59	dev	shape	+	%sample1%_%sample2%
+59	dev	shape	+	%sample2%%sample1%
+59	dev	shape	+	1_abc
+59	dev	shape	+	%sample2%%sample1%_%sample1%_%sample1%
+59	dev	shape	-	%sampleee1%
+59	dev	shape	gt	star(or(or(<let>,or(<num>,<_>)),or(concat(<%>,concat(<s>,concat(<a>,concat(<m>,concat(<p>,concat(<l>,concat(<e>,concat(<1>,<%>)))))))),concat(<%>,concat(<s>,concat(<a>,concat(<m>,concat(<p>,concat(<l>,concat(<e>,concat(<2>,<%>)))))))))))
+60	judge	logic	+	abc#123
+60	judge	logic	+	a%scsd
+60	judge	logic	-	abc453&
+60	judge	logic	-	ab
+60	judge	logic	-	123%
+60	judge	logic	+	abacvfrdfrgthgfrthgf22222
+60	judge	logic	-	abacvfrdfrgthgfrthgf222222
+60	judge	logic	gt	and(not(endwith(<spec>)),repeatrange(<any>,3,25))
+61	dev	logic	+	Hercules.Cycle
+61	dev	logic	+	Herbal&Product
+61	dev	logic	+	Welcome@123
+61	dev	logic	-	&Hercules
+61	dev	logic	-	Colgate!()
+61	dev	logic	-	.Youtube
+61	dev	logic	-	@Incule
+61	dev	logic	gt	and(startwith(<alphanum>),repeatatleast(or(<alphanum>,or(<.>,or(<->,or(<#>,or(<&>,<@>))))),1))
+62	judge	shape	+	123.1234567890
+62	judge	shape	+	123.1234567890;123.1234567890;123.1234567890
+62	judge	shape	-	123.1234567890;
+62	judge	shape	-	123.1234567890;123.1234567890;123.1234567890;
+62	judge	shape	gt	concat(concat(repeatatleast(<num>,1),concat(<.>,repeatatleast(<num>,1))),star(concat(<;>,concat(repeatatleast(<num>,1),concat(<.>,repeatatleast(<num>,1))))))
+63	dev	shape	+	1.1
+63	dev	shape	+	1.1.3.4
+63	dev	shape	+	1.0
+63	dev	shape	+	1.1.334
+63	dev	shape	-	1
+63	dev	shape	-	1.
+63	dev	shape	-	1..
+63	dev	shape	gt	concat(repeatatleast(<num>,1),repeatatleast(concat(<.>,repeatatleast(<num>,1)),1))
+64	judge	shape	+	u78945
+64	judge	shape	+	s56123
+64	judge	shape	-	456a12
+64	judge	shape	-	78561d
+64	judge	shape	-	1234567
+64	judge	shape	gt	concat(<let>,repeat(<num>,5))
+65	dev	shape	+	175
+65	dev	shape	+	1.250
+65	dev	shape	+	14.365
+65	dev	shape	+	145.985
+65	dev	shape	+	1.562.745
+65	dev	shape	+	17.487.984
+65	dev	shape	+	999.999.999
+65	dev	shape	-	176.57.117
+65	dev	shape	-	176.257.7
+65	dev	shape	-	176.257.17
+65	dev	shape	gt	concat(repeatrange(<num>,1,3),repeatrange(concat(<.>,repeat(<num>,3)),0,2))
+66	judge	shape	+	Sunil Kumar
+66	judge	shape	-	Sunil Kumar 123
+66	judge	shape	-	SUnil Kumar
+66	judge	shape	-	Sunil  Kumar
+66	judge	shape	gt	concat(concat(<cap>,repeatatleast(<low>,1)),concat(< >,concat(<cap>,repeatatleast(<low>,1))))
+69	dev	shape	+	12345
+69	dev	shape	+	10,23
+69	dev	shape	-	123456
+69	dev	shape	-	10,234
+69	dev	shape	-	123456,12
+69	dev	shape	-	3,345
+69	dev	shape	gt	concat(repeatrange(<num>,1,5),optional(concat(or(<.>,<,>),repeatrange(<num>,1,2))))
+70	judge	shape	+	1A
+70	judge	shape	+	2BZ
+70	judge	shape	-	7B
+70	judge	shape	gt	concat(or(<1>,or(<2>,or(<3>,or(<4>,<5>)))),concat(or(<A>,or(<B>,<C>)),optional(or(<X>,or(<Y>,<Z>)))))
+71	dev	shape	+	10.000,50
+71	dev	shape	+	10,000.50
+71	dev	shape	-	anything@!#--
+71	dev	shape	-	a.2
+71	dev	shape	-	2,a
+71	dev	shape	+	
+71	dev	shape	gt	star(or(<num>,or(<.>,<,>)))
+72	judge	logic	+	FooBar123!
+72	judge	logic	-	foobar123!
+72	judge	logic	-	FooBar123
+72	judge	logic	-	F0bar! F0bar!
+72	judge	logic	-	Fo0*
+72	judge	logic	gt	and(repeatatleast(<any>,6),and(not(contain(< >)),and(contain(<num>),and(contain(<cap>),and(contain(<low>),contain(or(<!>,or(<@>,or(<#>,or(<$>,or(<%>,or(<^>,or(<&>,or(<*>,or(<(>,or(<)>,or(<_>,<.>)))))))))))))))))
+74	judge	logic	+	9999999999
+74	judge	logic	+	9876543210
+74	judge	logic	-	999999999
+74	judge	logic	-	1234567890
+74	judge	logic	-	8912456789
+74	judge	logic	-	qwe3456&ert
+74	judge	logic	-	0123456789
+74	judge	logic	gt	and(repeat(<num>,10),startwith(<9>))
+75	dev	shape	+	1,5,10,55
+75	dev	shape	+	12,34
+75	dev	shape	+	1
+75	dev	shape	+	1,2,3
+75	dev	shape	-	,
+75	dev	shape	-	,34
+75	dev	shape	-	1,,,,10
+75	dev	shape	gt	concat(repeatatleast(<num>,1),star(concat(<,>,repeatatleast(<num>,1))))
+76	judge	shape	+	test.file.D%d4%
+76	judge	shape	+	%d4%.test.file
+76	judge	shape	+	D%d4%.T%t7%.test.%t7%file.%d4%.txt
+76	judge	shape	-	t%est.file.D%d4%
+76	judge	shape	-	%d4%.te%st.file
+76	judge	shape	-	D%d4%.T%t7%.te%st.%t7%file.%d4%.txt
+76	judge	shape	gt	repeatatleast(or(or(<let>,<num>),or(<.>,or(concat(<%>,concat(<t>,concat(<7>,<%>))),concat(<%>,concat(<d>,concat(<4>,<%>)))))),1)
+77	dev	shape	+	ab@4_w
+77	dev	shape	+	sd!tye123
+77	dev	shape	-	sd%tye123
+77	dev	shape	-	sd*tye123
+77	dev	shape	gt	repeatatleast(or(or(<let>,<num>),or(<~>,or(<!>,or(<@>,or(<#>,or(<$>,or(<->,<_>))))))),1)
+78	judge	shape	+	A4hgg5
+78	judge	shape	-	A4_6hy
+78	judge	shape	-	a@yb
+78	judge	shape	-	_
+78	judge	shape	gt	repeatatleast(<alphanum>,1)
+79	dev	logic	+	A new description.
+79	dev	logic	+	A < new description.
+79	dev	logic	+	it< doesn't match
+79	dev	logic	-	A <new description.
+79	dev	logic	-	it <matches
+79	dev	logic	-	<n
+79	dev	logic	gt	not(contain(concat(<<>,notcc(< >))))
+80	judge	logic	+	1234567890
+80	judge	logic	-	$123456789012
+80	judge	logic	-	a123456789
+80	judge	logic	-	123456789
+80	judge	logic	gt	and(repeatatleast(<num>,10),not(startwith(<$>)))
+81	dev	shape	+	Test
+81	dev	shape	+	Test abc
+81	dev	shape	-	Test abc def
+81	dev	shape	-	Test  abc
+81	dev	shape	gt	concat(repeatatleast(<let>,1),optional(concat(< >,repeatatleast(<let>,1))))
+83	dev	shape	+	1,234
+83	dev	shape	+	2,00
+83	dev	shape	+	5
+83	dev	shape	+	0,1
+83	dev	shape	+	123545,123
+83	dev	shape	-	1,2345
+83	dev	shape	-	2.00
+83	dev	shape	-	56a
+83	dev	shape	gt	concat(repeatatleast(<num>,1),optional(concat(<,>,repeatrange(<num>,1,3))))
+84	judge	shape	+	John Stevens 12
+84	judge	shape	+	james stevens
+84	judge	shape	+	willcall12
+84	judge	shape	+	12cell space
+84	judge	shape	-	12cell space!
+84	judge	shape	-	John@Stevens
+84	judge	shape	-	james 12 Fall#
+84	judge	shape	gt	repeatatleast(or(<let>,or(<num>,< >)),1)
+85	dev	shape	+	SH123456
+85	dev	shape	+	ab123456
+85	dev	shape	+	12345678
+85	dev	shape	+	sd456565
+85	dev	shape	-	S2D3E4F5
+85	dev	shape	-	a1234567
+85	dev	shape	-	1234567
+85	dev	shape	gt	or(repeat(<num>,8),concat(repeat(<let>,2),repeat(<num>,6)))
+86	judge	logic	+	safename
+86	judge	logic	+	123
+86	judge	logic	+	there-is-something-here
+86	judge	logic	+	your-name-goes-here
+86	judge	logic	+	a-b
+86	judge	logic	+	a-bc-d
+86	judge	logic	+	ab-cd-e
+86	judge	logic	+	a-bc-de
+86	judge	logic	+	this-is-a-test
+86	judge	logic	+	a-b-c
+86	judge	logic	+	1-2-3
+86	judge	logic	-	1-2-
+86	judge	logic	-	-something-is-up
+86	judge	logic	-	say-what-
+86	judge	logic	gt	and(and(repeatatleast(or(or(<let>,<num>),<->),1),not(startwith(<->))),not(endwith(<->)))
+88	judge	shape	+	1,234
+88	judge	shape	+	1,23
+88	judge	shape	+	1,2
+88	judge	shape	+	1
+88	judge	shape	-	1,2345
+88	judge	shape	-	A
+88	judge	shape	-	 
+88	judge	shape	-	
+88	judge	shape	-	1.234
+88	judge	shape	gt	concat(repeatatleast(<num>,1),optional(concat(<,>,repeatrange(<num>,1,3))))
+89	dev	logic	+	camp.new.
+89	dev	logic	+	ca.mp.n.e.w
+89	dev	logic	-	camp..new
+89	dev	logic	-	..
+89	dev	logic	gt	not(contain(concat(<.>,<.>)))
+90	judge	shape	+	77
+90	judge	shape	+	2377
+90	judge	shape	-	77.43
+90	judge	shape	-	xyz777
+90	judge	shape	gt	repeatatleast(<num>,1)
+91	dev	logic	+	(501) 555 1234
+91	dev	logic	+	(501)-555.1234
+91	dev	logic	+	501-555-1234
+91	dev	logic	+	501.555.1234
+91	dev	logic	+	501 555 1234
+91	dev	logic	+	501) 343-2233
+91	dev	logic	+	(501 343-2233
+91	dev	logic	+	(501. 343-2233
+91	dev	logic	+	5013432233
+91	dev	logic	+	800-..555-1234
+91	dev	logic	+	-(.8005551234
+91	dev	logic	-	*-(.8005551234
+91	dev	logic	-	501*555-1234
+91	dev	logic	-	-(.80055512 41
+91	dev	logic	-	501_555_1234
+91	dev	logic	-	555-1234
+91	dev	logic	-	800-...........555-1234
+91	dev	logic	-	013432233
+91	dev	logic	gt	and(repeatrange(<any>,10,15),concat(star(or(<(>,or(<)>,or(< >,or(<.>,<->))))),concat(repeat(<num>,3),concat(star(or(<(>,or(<)>,or(< >,or(<.>,<->))))),concat(repeat(<num>,3),concat(star(or(<(>,or(<)>,or(< >,or(<.>,<->))))),repeat(<num>,4)))))))
+92	judge	shape	+	1.23
+92	judge	shape	+	100
+92	judge	shape	+	1,234
+92	judge	shape	+	1234
+92	judge	shape	+	1,234.56
+92	judge	shape	+	0.56
+92	judge	shape	+	1,234,567.89
+92	judge	shape	-	1.ab
+92	judge	shape	-	1,2345.67
+92	judge	shape	-	0,123.45
+92	judge	shape	-	1.24,687
+92	judge	shape	gt	concat(or(concat(repeatrange(<num1-9>,0,2),repeatatleast(concat(<,>,repeat(<num>,3)),1)),or(concat(<num1-9>,star(<num>)),<0>)),optional(concat(<.>,repeatatleast(<num>,1))))
+93	dev	shape	+	4
+93	dev	shape	+	5+1
+93	dev	shape	-	0
+93	dev	shape	-	0-9
+93	dev	shape	-	1+11
+93	dev	shape	gt	concat(or(<num1-9>,concat(<1>,<0>)),optional(concat(<+>,or(<num1-9>,concat(<1>,<0>)))))
+94	judge	shape	+	0
+94	judge	shape	+	1000
+94	judge	shape	+	50000
+94	judge	shape	+	1,000
+94	judge	shape	+	50,000
+94	judge	shape	+	99,992,001
+94	judge	shape	-	00
+94	judge	shape	-	0001
+94	judge	shape	-	999
+94	judge	shape	-	1,1,00
+94	judge	shape	-	1.000.000
+94	judge	shape	gt	or(<0>,concat(<num1-9>,concat(repeatrange(<num>,0,2),or(repeatatleast(repeat(<num>,3),1),repeatatleast(concat(<,>,repeat(<num>,3)),1)))))
+95	dev	shape	+	123 45
+95	dev	shape	-	123456
+95	dev	shape	-	123 4
+95	dev	shape	gt	concat(repeat(<num>,3),concat(< >,repeat(<num>,2)))
+96	judge	shape	+	A
+96	judge	shape	+	a
+96	judge	shape	+	B
+96	judge	shape	+	b
+96	judge	shape	-	America
+96	judge	shape	-	Bi
+96	judge	shape	-	a door
+96	judge	shape	gt	or(or(<A>,<B>),or(<a>,<b>))
+97	dev	shape	+	%%
+97	dev	shape	+	% %
+97	dev	shape	+	%a%
+97	dev	shape	+	%1%
+97	dev	shape	+	% a1a %
+97	dev	shape	+	%%%
+97	dev	shape	-	 %%
+97	dev	shape	-	%% 
+97	dev	shape	-	 % 
+97	dev	shape	-	 a%%b 
+97	dev	shape	gt	concat(<%>,concat(star(<any>),<%>))
+98	judge	logic	+	1-252
+98	judge	logic	+	9823-10000
+98	judge	logic	+	123456-123457
+98	judge	logic	-	0-252
+98	judge	logic	-	12345
+98	judge	logic	-	498 8987
+98	judge	logic	-	0023-002343
+98	judge	logic	-	2-10-233
+98	judge	logic	gt	concat(and(not(startwith(<0>)),repeatrange(<num>,1,6)),concat(<->,and(not(startwith(<0>)),repeatrange(<num>,1,6))))
+99	dev	logic	+	ABC.123*
+99	dev	logic	+	*ABC.123
+99	dev	logic	+	ABC.*123
+99	dev	logic	-	ABC.123
+99	dev	logic	-	*ABC.123*
+99	dev	logic	gt	and(repeatrange(<any>,1,15),concat(star(or(<cap>,or(<num>,<.>))),concat(<*>,star(or(<cap>,or(<num>,<.>))))))
+100	judge	shape	+	SO-123456
+100	judge	shape	+	So-123456
+100	judge	shape	+	sO-123456
+100	judge	shape	+	so-123456
+100	judge	shape	-	SO-12d456
+100	judge	shape	-	SO-1234567
+100	judge	shape	-	QR-123456
+100	judge	shape	-	SO-45k789
+100	judge	shape	gt	concat(concat(or(<S>,<s>),concat(or(<O>,<o>),<->)),repeat(<num>,6))
+101	dev	shape	+	A123
+101	dev	shape	+	B345
+101	dev	shape	+	C234
+101	dev	shape	+	B986
+101	dev	shape	-	D123
+101	dev	shape	-	A12
+101	dev	shape	-	A123 hello
+101	dev	shape	gt	concat(or(<A>,or(<B>,<C>)),repeat(<num>,3))
+103	dev	logic	+	00000001
+103	dev	logic	+	101AE24
+103	dev	logic	+	01234
+103	dev	logic	+	00001
+103	dev	logic	-	00
+103	dev	logic	gt	and(not(repeatatleast(<0>,1)),repeatrange(<alphanum>,3,20))
+104	judge	logic	+	ADFad1334
+104	judge	logic	+	43545SFDDFdf454fgf
+104	judge	logic	+	asdadadASD
+104	judge	logic	+	A8
+104	judge	logic	+	8S
+104	judge	logic	+	B
+104	judge	logic	-	7
+104	judge	logic	-	12312342
+104	judge	logic	-	sdff23424#$
+104	judge	logic	gt	and(contain(<let>),repeatatleast(<alphanum>,1))
+105	dev	logic	+	ABCDEF05
+105	dev	logic	+	A21
+105	dev	logic	+	C99
+105	dev	logic	-	d12
+105	dev	logic	-	1
+105	dev	logic	-	A123
+105	dev	logic	-	A1234
+105	dev	logic	-	AB00
+105	dev	logic	-	ABCDEFG01
+105	dev	logic	gt	and(concat(repeatrange(<cap>,1,6),and(repeat(<num>,2),not(contain(concat(<0>,<0>))))),repeatrange(<any>,3,8))
+106	judge	shape	+	ACCCGTTNNGTCCGGA3
+106	judge	shape	+	ACCCGTTNNGTCCGGATTGAANNGT9
+106	judge	shape	+	TTGGACCNAC0
+106	judge	shape	-	BACGGTA0
+106	judge	shape	+	ACGGTA0
+106	judge	shape	-	TTGGACCNACACCCGTTNNGTCCGGATTGAANNGTTTGGACCNACACCCGTTNNGTCCGGATTGAANNGTTTGGACCNACACCCGTTNNGTCCGGATTGAANNGT2
+106	judge	shape	gt	concat(repeatrange(or(<A>,or(<C>,or(<G>,or(<T>,<N>)))),1,64),<num>)
+107	dev	shape	+	123.12
+107	dev	shape	+	2
+107	dev	shape	+	56754
+107	dev	shape	+	92929292929292.12
+107	dev	shape	+	0.21
+107	dev	shape	+	3.1
+107	dev	shape	-	12.1232
+107	dev	shape	-	2.23332
+107	dev	shape	-	e666.76
+107	dev	shape	gt	concat(repeatatleast(<num>,1),optional(concat(<.>,repeatrange(<num>,1,2))))
+108	judge	logic	+	091123456
+108	judge	logic	-	0991234567
+108	judge	logic	-	09912345
+108	judge	logic	gt	and(repeat(<num>,9),startwith(concat(<0>,<9>)))
+109	dev	shape	+	aab
+109	dev	shape	+	abb
+109	dev	shape	+	aaba
+109	dev	shape	-	Λ
+109	dev	shape	-	ab
+109	dev	shape	-	abaa
+109	dev	shape	gt	or(startwith(concat(<a>,<a>)),endwith(concat(<b>,<b>)))
+110	judge	shape	+	{foo}
+110	judge	shape	+	{bar}
+110	judge	shape	+	{nice}
+110	judge	shape	-	\\{notgood}
+110	judge	shape	-	\\{bad}
+110	judge	shape	gt	startwith(<{>)
+112	judge	shape	+	Abc 20 Jan to 15 Dec
+112	judge	shape	+	hello world
+112	judge	shape	-	123 abc
+112	judge	shape	gt	concat(<let>,repeatatleast(or(< >,<alphanum>),1))
+113	dev	shape	+	Page 2 of 20
+113	dev	shape	-	Page 2 of X
+113	dev	shape	gt	concat(concat(<P>,concat(<a>,concat(<g>,<e>))),concat(concat(< >,concat(repeatatleast(<num>,1),< >)),concat(concat(concat(<o>,<f>),< >),repeatatleast(<num>,1))))
+114	judge	shape	+	1566
+114	judge	shape	+	1566-02
+114	judge	shape	+	1566-45
+114	judge	shape	-	1566-AC
+114	judge	shape	-	1566 
+114	judge	shape	gt	concat(concat(<1>,concat(<5>,concat(<6>,<6>))),optional(concat(<->,repeat(<num>,2))))
+115	dev	shape	+	abc.def
+115	dev	shape	-	abc.fgh.ijk
+115	dev	shape	-	abc.m.nop.pqrs
+115	dev	shape	gt	concat(concat(<a>,concat(<b>,<c>)),concat(<.>,repeatatleast(<let>,1)))
+116	judge	logic	+	abcd
+116	judge	logic	+	ab_cd
+116	judge	logic	+	a_b_cd
+116	judge	logic	+	%*##_@+
+116	judge	logic	-	ab__cd
+116	judge	logic	-	a_b__Cd
+116	judge	logic	gt	not(contain(repeat(<_>,2)))
+118	judge	shape	+	028938
+118	judge	shape	-	DEF567987
+118	judge	shape	gt	repeat(<num>,6)
+119	dev	shape	+	390987.456
+119	dev	shape	-	GHI345928.039
+119	dev	shape	gt	concat(repeat(<num>,6),concat(<.>,repeat(<num>,3)))
+120	judge	logic	+	hoho
+120	judge	logic	+	hihi
+120	judge	logic	+	haha
+120	judge	logic	-	hede
+120	judge	logic	gt	not(contain(concat(concat(<h>,<e>),concat(<d>,<e>))))
+121	dev	shape	+	ankitrai326
+121	dev	shape	+	geeksforgeeks
+121	dev	shape	-	ankirai@
+121	dev	shape	-	ankit.
+121	dev	shape	gt	endwith(<alphanum>)
+122	judge	shape	+	ankit
+122	judge	shape	-	Feeks
+122	judge	shape	-	sandeep
+122	judge	shape	gt	startwith(<vow>)
+123	dev	logic	+	gfg
+123	dev	logic	+	_abc12
+123	dev	logic	-	123
+123	dev	logic	-	#abc
+123	dev	logic	gt	and(startwith(or(<let>,<_>)),repeatatleast(or(<alphanum>,<_>),1))
+124	judge	logic	+	Geek12#
+124	judge	logic	-	asd123
+124	judge	logic	gt	and(contain(<num>),and(and(contain(<cap>),contain(<low>)),and(contain(<spec>),repeatrange(<any>,6,20))))
+125	dev	logic	+	Geeks
+125	dev	logic	-	geeksforgeeks
+125	dev	logic	gt	contain(concat(<cap>,<low>))
+126	judge	logic	+	geeks for geeks
+126	judge	logic	-	Graphic era
+126	judge	logic	gt	contain(concat(<g>,<e>))

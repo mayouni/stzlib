@@ -129,6 +129,16 @@ class stzXuter from stzObject
 	@vLastPositions = []
 	@vLastResults = []
 
+	# what the calls did, counted (Softanzuter rung S3; Counts, ResetCounts)
+	@nPrepared = 0
+	@nTried = 0
+	@nMatched = 0
+	@nCodeScans = 0
+	@nCodeCalls = 0
+	@nLogged = 0
+	@nLogScans = 0
+	@nCopied = 0
+
 	# Creates an empty Xuter: no trigger, no code, no thought.
 	#
 	#   returns    nothing; the object is built
@@ -222,6 +232,9 @@ class stzXuter from stzObject
 			tPattern = @vTriggers[nT][2]
 			vFound = this.FindMatchesZ(pxInput, tPattern)
 			nFound = Len(vFound)
+			@nPrepared = @nPrepared + 1
+			@nTried = @nTried + 1
+			@nMatched = @nMatched + nFound
 			for nM = 1 to nFound
 				xMatch = vFound[nM][1]
 				nPos = vFound[nM][2]
@@ -260,8 +273,10 @@ class stzXuter from stzObject
 		nCodes = Len(@vCodesPerTrigger)
 		for nAt = 1 to nCodes
 			xPair = @vCodesPerTrigger[nAt]
+			@nCodeScans = @nCodeScans + 1
 			if xPair[1] = pxTriggerName and StzIsTrue(StzIsFunctionValue(xPair[2]))
 				xCode = xPair[2]
+				@nCodeCalls = @nCodeCalls + 1
 				try
 					xValue = call xCode(xValue)
 				catch oErr
@@ -307,6 +322,7 @@ class stzXuter from stzObject
 	#   see          Thoughts, Why
 	def AddThought(ptTrigger, ptPattern, pxValue, pxComputed, pnPosition, pvDependsOn, pnRound)
 		nId = Len(@vThoughts) + 1
+		@nLogged = @nLogged + 1
 		@vThoughts + [ [ :id, nId ], [ :xuter, @tMedium ], [ :trigger, ptTrigger ], [ :pattern, ptPattern ],
 		               [ :medium, @tMedium ], [ :value, pxValue ], [ :computed, pxComputed ], [ :position, pnPosition ],
 		               [ :dependson, pvDependsOn ], [ :round, pnRound ] ]
@@ -355,6 +371,34 @@ class stzXuter from stzObject
 	#   see        RunCodes, Process
 	def Failures
 		return @vFailures
+	end
+
+	# Returns what the calls since the last ResetCounts did, counted phase by phase.
+	#
+	#   returns    a list of [ name, count ] pairs: prepared (patterns made ready), tried (patterns tried over
+	#              an input, or runs of a list tried), matched (matches found), codescans (attached codes looked
+	#              at), codecalls (codes run), logged (log entries written), logscans (log entries read to find
+	#              what an entry affects), copied (items copied into the runs of a list)
+	#   note       a count is not moved by what else the machine runs, where a time is (Softanzuter rung S3)
+	#   see        ResetCounts, Process
+	def Counts
+		return [ [ :prepared, @nPrepared ], [ :tried, @nTried ], [ :matched, @nMatched ], [ :codescans, @nCodeScans ],
+		         [ :codecalls, @nCodeCalls ], [ :logged, @nLogged ], [ :logscans, @nLogScans ], [ :copied, @nCopied ] ]
+	end
+
+	# Sets every count back to zero.
+	#
+	#   returns    nothing
+	#   see        Counts
+	def ResetCounts
+		@nPrepared = 0
+		@nTried = 0
+		@nMatched = 0
+		@nCodeScans = 0
+		@nCodeCalls = 0
+		@nLogged = 0
+		@nLogScans = 0
+		@nCopied = 0
 	end
 
 	# Empties the log of thoughts and the failures.
