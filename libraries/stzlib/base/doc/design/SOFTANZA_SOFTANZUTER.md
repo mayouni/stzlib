@@ -741,3 +741,65 @@ and one by the run stopping.
 the runs of that length, which asks `stzListex` to say the lengths a pattern can match. The number, time and graph
 Xuters build their pattern object on every call, as the text Xuter did; no workload of section 5 reads with them, so
 they were not measured.
+
+## 20. S4a built and judged (2026-12-17): a pattern learned from examples is a proposal a person accepts
+
+S4 is *propose and verify* (sections 12 and 13). It has four parts, each judged against a plain baseline on a fixed
+set by a rule written before its run: **S4a**, a proposer that generalises the examples themselves, with no model;
+**S4b**, a model as a second proposer under the same verifier; **S4c**, a model's decision turned into a rule that
+runs alone only once its examples pass (RADAR-DECIDEDREUSE-01), its gain bounded by the journal's `decided_again`;
+**S4d**, a small model ranking the readings of section 16 against the rules' own choice. S4a is built and judged.
+
+**The set and the rule, pushed before the learner existed** (`base/test/induction/README.md`, stzlib `500250f01`).
+The StackOverflow tasks of the Regel project (utopia-group/regel, MIT): each is a few strings marked yes or no and
+the pattern its authors wrote for it, which stands for "the pattern a person would write". A checker reads Regel's
+pattern language exactly (`_rig/regel_oracle.py`); 16 of 122 tasks are set aside because the authors' pattern
+contradicts its own examples. Of the 106 kept, 54 are for building and 52 are judged once. Each task carries up to 60
+judging strings made by changing its examples one character at a time, labelled by the authors' pattern. A wrong
+accept is a wrong fact and costs 3, a wrong refusal costs 1 (AICHA-WRONGFACTCOST-01); the floor is the yes-strings
+written literally, which accepts nothing new.
+
+**The learner**, `base/regex/stzPatternLearner.haro`, in the library because its verifier is the engine's PCRE2:
+
+- **proposers**, reading a string as runs of one kind of character: *shape* (the same runs in the same order),
+  *aligned* (runs some strings lack become optional), *list* (items separated by one same text), *set* (any string of
+  the characters seen); at three ASCII widths, and two more reading letters and digits of every script (`\p{L}`,
+  `\p{Nd}`) when a yes-string holds one, so French and Arabic words are read as words;
+- **one verifier**: a pattern is kept only when it accepts every yes-string and refuses every no-string;
+- **a part refused**: a pattern that keeps its lengths and accepts a no-string is offered again with a part of that
+  string forbidden, only a part holding a mark (two spaces, two dots), never a part of letters or digits alone;
+- **the rank**: how lengths are kept (every length seen, equal lengths only, any length), then the width, then the
+  proposer -- the most specific pattern that passes first;
+- **holding out**: each kept pattern is learnt again without each example in turn; one that would accept the
+  no-string it did not see is dropped, and the others are ordered by their misses, weighted 3 and 1 as above;
+- **what a person is shown**: `AcceptedBeyond(pattern)`, the strings a pattern accepts that no example covered, made
+  by changing the yes-strings one character at a time, the most telling change first.
+
+**What the build tasks taught, in order** (cost of the first patterns on the 54, floor 950): proposers by order of
+offering, 747; a part of letters or digits never forbidden (it is most often a no-string's own value, not its
+fault), 607; ordering by holding out, 597; dropping a pattern that accepts a held-out no-string, 570. Choosing the
+cheapest kept pattern on every task, which no learner can do, would have cost 384.
+
+**The judged run, once** (stzlib `8a8dbf0b4`, 2026-12-17 20:22, `results/s4a_judge.txt`):
+
+| | first patterns | floor |
+|---|---|---|
+| cost, 3 x wrong accepts + wrong refusals | 526 | 798 |
+| wrong accepts | 54, on 9 of 52 tasks | 0 |
+| exact on every judging string, first pattern | 6 of 38 shape tasks, 0 of 14 logic tasks | -- |
+| exact within the first three | 12 of 38, 0 of 14 | -- |
+
+No pattern it returned fails its own examples (rule 1). Its first patterns cost a third less than the floor (rule 2):
+**the learner is kept, as a proposer shown to a person.** They wrongly accept strings on 9 tasks (rule 3): **a
+learned pattern never runs alone**; it is shown with `AcceptedBeyond` and runs once a person accepts it. Learning
+takes 6 ms a task on haro.exe.
+
+**What this decides for the machine.** The Softanzuter's core stays library-free (section 14); the learner is the
+library's, and the flow is the consumer's: the person types examples, the program asks `stzPatternLearner` for its
+patterns, shows each with what it accepts beyond the examples, and the accepted one becomes a trigger
+(`AddTrigger`) or a reader. Creating a reader is then writing examples and accepting a proposal, as section 11 said.
+
+**What S4a leaves.** The 14 logic tasks were never exact: their authors' patterns say what a string must *not*
+contain or must contain somewhere, and the only absence the learner proposes is a forbidden part of one no-string.
+A proposer of absences and requirements is the place a model proposer (S4b) is measured first, on the same set and
+the same verifier.

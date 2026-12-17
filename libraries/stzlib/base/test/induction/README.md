@@ -93,3 +93,8 @@ tasks is `_run_s4a.haro` at the same commit, and its whole output is `results/s4
 On the 54 build tasks, for comparison, the same learner's first patterns cost 570 against the floor's 950; those
 tasks shaped it and are not evidence.
 
+**After the judged run.** Rule 3 asked that a learned pattern be shown with the strings it would accept that no example
+covered: that is `stzPatternLearner.AcceptedBeyond(pattern)`, added after the run and outside the learning (it changes
+no pattern the learner returns). The learner is now loaded by `stzBase.ring`, so `_run_s4a.haro` no longer loads it
+itself; its 54 build-task rows are unchanged by both.
+
