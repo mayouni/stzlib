@@ -1,0 +1,446 @@
+# stzPlanePath -- a path of points in the plane, measured along its length
+# (the mathematics plane; HARNESS-REQS-01 REQ-05, items 1 to 3).
+#
+#   o1 = new stzPlanePath([ [ 0, 0 ], [ 3, 4 ], [ 3, 10 ] ])
+#   ? o1.Length()                   #--> 11
+#   ? @@( o1.PointAt(2.5) )         #--> [ 1.5, 2 ]
+#   ? o1.DistanceTo([ 0, 10 ])      #--> 3
+#
+# WHAT IT IS FOR. A wire on a board, a road on a map, a pen stroke: each is a
+# path of straight pieces, and the questions asked of it are the same -- how
+# long it is, where a point a given distance along it lies and which way it
+# runs there, how far a seen point is from it, where it crosses another path,
+# and where it lies when moved sideways by a fixed distance. A distance along
+# the path is counted from its first point.
+#
+# UNITS are the caller's: millimetres for a board, pixels for a picture. Every
+# answer is a float in the same unit.
+#
+# THE NORMAL is the direction turned a quarter turn counter-clockwise, (-dy, dx).
+# In a picture whose y grows downward, that is to the right of travel. A
+# positive sideways distance moves the path toward the normal.
+
+# Holds a path of straight pieces through points in the plane and answers lengths, points, directions, distances and crossings along it.
+#
+# Build one from a list of [ x, y ] points, at least two different ones. A distance along the path
+# is counted from its first point; every answer is a float in the caller's unit.
+#
+#   receiver   o1 = new stzPlanePath([ [ 0, 0 ], [ 3, 4 ], [ 3, 10 ] ])
+#   example    ? o1.Length()
+#              #--> 11
+#              ? @@( o1.DirectionAt(2.5) )
+#              #--> [ 0.6, 0.8 ]
+#   see        stzExactMatrix, stzMathFunction
+class stzPlanePath from stzObject
+
+	@vfX = []
+	@vfY = []
+	@vfAt = []
+	@nPoints = 0
+	@fLength = 0.0f
+
+	# Builds the path from its points; two points that follow each other at the same place count once.
+	#
+	#   pxPoints   a list of [ x, y ] points, each coordinate an integer, a decimal or a float
+	#   returns    nothing; the path is built
+	#   warning    fewer than two different points, or a point that is not two numbers, is refused by name
+	#   see        Points, Length
+	def init(pxPoints)
+		tHow = "Give the path as a list of [ x, y ] points, as in new stzPlanePath([ [ 0, 0 ], [ 3, 4 ] ])."
+		if not IsList(pxPoints)
+			StzRaise(tHow)
+		end
+		nN = Len(pxPoints)
+		@vfX = []
+		@vfY = []
+		for i = 1 to nN
+			if not IsList(pxPoints[i])
+				StzRaise("Point " + String(i) + " is not a list. " + tHow)
+			end
+			if Len(pxPoints[i]) != 2
+				StzRaise("Point " + String(i) + " has " + String(Len(pxPoints[i])) + " values, and a point in the plane has two. " + tHow)
+			end
+			fX = _StzPpFloat(pxPoints[i][1], i)
+			fY = _StzPpFloat(pxPoints[i][2], i)
+			bSame = false
+			nHave = Len(@vfX)
+			if nHave > 0
+				if _StzPpAbs(fX - @vfX[nHave]) < 0.000000000001f
+					if _StzPpAbs(fY - @vfY[nHave]) < 0.000000000001f
+						bSame = true
+					end
+				end
+			end
+			if not bSame
+				@vfX + fX
+				@vfY + fY
+			end
+		end
+		@nPoints = Len(@vfX)
+		if @nPoints < 2
+			StzRaise("A path needs two different points; this one has " + String(@nPoints) + ". " + tHow)
+		end
+		@vfAt = [ 0.0f ]
+		fRun = 0.0f
+		for k = 2 to @nPoints
+			fRun = fRun + _StzPpHypot(@vfX[k] - @vfX[k - 1], @vfY[k] - @vfY[k - 1])
+			@vfAt + fRun
+		end
+		@fLength = fRun
+	end
+
+	# Returns the points of the path, each [ x, y ] as floats, with repeated neighbours counted once.
+	#
+	#   returns    a list of [ x, y ] lists
+	#   see        NumberOfPoints
+	def Points
+		vvP = []
+		for k = 1 to @nPoints
+			vvP + [ @vfX[k], @vfY[k] ]
+		end
+		return vvP
+	end
+
+	# Returns how many points the path holds, repeated neighbours counted once.
+	#
+	#   returns    an integer, 2 or more
+	#   see        Points
+	def NumberOfPoints
+		return @nPoints
+	end
+
+	# Returns the length of the path: the sum of its straight pieces.
+	#
+	#   returns    a float, in the unit of the points
+	#   see        PointAt
+	def Length
+		return @fLength
+	end
+
+	# Returns the distance along the path at which each point stands, the first at 0 and the last at Length.
+	#
+	#   returns    a list of floats, one per point
+	#   see        Length
+	def DistancesOfPoints
+		return @vfAt
+	end
+
+	# Returns the point that lies a given distance along the path from its first point.
+	#
+	#   pnDistance   the distance along the path, from 0 to Length
+	#   returns      [ x, y ] as floats
+	#   warning      a distance outside 0 to Length is refused by name
+	#   see          DirectionAt, NormalAt
+	def PointAt(pnDistance)
+		vL = this._Locate(pnDistance)
+		nK = vL[1]
+		fT = vL[2]
+		return [ @vfX[nK] + fT * (@vfX[nK + 1] - @vfX[nK]), @vfY[nK] + fT * (@vfY[nK + 1] - @vfY[nK]) ]
+	end
+
+	# Returns the direction of travel at a distance along the path, as a vector of length 1.
+	#
+	#   pnDistance   the distance along the path, from 0 to Length
+	#   returns      [ dx, dy ] as floats
+	#   note         at a corner the direction is that of the piece that starts there; at the end, of the last piece
+	#   see          NormalAt
+	def DirectionAt(pnDistance)
+		vL = this._Locate(pnDistance)
+		return this._PieceDirection(vL[1])
+	end
+
+	# Returns the normal at a distance along the path: the direction turned a quarter turn counter-clockwise.
+	#
+	#   pnDistance   the distance along the path, from 0 to Length
+	#   returns      [ -dy, dx ] as floats, of length 1
+	#   note         in a picture whose y grows downward it points to the right of travel
+	#   see          DirectionAt, MovedSideways
+	def NormalAt(pnDistance)
+		vD = this.DirectionAt(pnDistance)
+		return [ 0.0f - vD[2], vD[1] ]
+	end
+
+	# Returns stations at a regular step along the path, each with its place and its direction, for a walk.
+	#
+	#   pnStep     the step between two stations, above 0
+	#   returns    a list of [ distance, x, y, dx, dy ], from distance 0, and the end of the path last
+	#   warning    a step of 0 or below is refused
+	#   see        PointAt, DirectionAt
+	def StationsEvery(pnStep)
+		fStep = _StzPpFloat(pnStep, 0)
+		if fStep < 0.000000000001f
+			StzRaise("A step along the path is above 0; this one is " + String(fStep) + ".")
+		end
+		vvS = []
+		fAt = 0.0f
+		while fAt < @fLength
+			vP = this.PointAt(fAt)
+			vD = this.DirectionAt(fAt)
+			vvS + [ fAt, vP[1], vP[2], vD[1], vD[2] ]
+			fAt = fAt + fStep
+		end
+		vD = this._PieceDirection(@nPoints - 1)
+		vvS + [ @fLength, @vfX[@nPoints], @vfY[@nPoints], vD[1], vD[2] ]
+		return vvS
+	end
+
+	# Returns the place on the path nearest a point: how far along it lies, where, and how far from the point.
+	#
+	#   pxPoint    a point [ x, y ]
+	#   returns    [ distance along the path, x, y, distance from the point ] as floats
+	#   note       when two places are equally near, the one earlier along the path is answered
+	#   see        DistanceTo
+	def NearestTo(pxPoint)
+		vQ = _StzPpPoint(pxPoint)
+		fBest = -1.0f
+		vBest = []
+		for k = 1 to @nPoints - 1
+			fAx = @vfX[k]
+			fAy = @vfY[k]
+			fDx = @vfX[k + 1] - fAx
+			fDy = @vfY[k + 1] - fAy
+			fLen2 = fDx * fDx + fDy * fDy
+			fT = ((vQ[1] - fAx) * fDx + (vQ[2] - fAy) * fDy) / fLen2
+			if fT < 0.0f
+				fT = 0.0f
+			end
+			if fT > 1.0f
+				fT = 1.0f
+			end
+			fPx = fAx + fT * fDx
+			fPy = fAy + fT * fDy
+			fD = _StzPpHypot(vQ[1] - fPx, vQ[2] - fPy)
+			if fBest < 0.0f or fD < fBest
+				fBest = fD
+				vBest = [ @vfAt[k] + fT * (@vfAt[k + 1] - @vfAt[k]), fPx, fPy, fD ]
+			end
+		end
+		return vBest
+	end
+
+	# Returns the shortest distance from a point to the path.
+	#
+	#   pxPoint    a point [ x, y ]
+	#   returns    a float, 0 for a point on the path
+	#   see        NearestTo
+	def DistanceTo(pxPoint)
+		return this.NearestTo(pxPoint)[4]
+	end
+
+	# Returns every place where the path crosses or touches another path, in the order this path meets them.
+	#
+	#   pxOther    a stzPlanePath, or a list of [ x, y ] points
+	#   returns    a list of [ x, y, distance along this path, distance along the other ]
+	#   note       two pieces lying on one line share no single point and are not counted; a crossing at a
+	#              corner shared by two pieces is counted once
+	#   see        NearestTo
+	def CrossingsWith(pxOther)
+		if IsObject(pxOther)
+			oB = pxOther
+		else
+			oB = new stzPlanePath(pxOther)
+		end
+		vvB = oB.Points()
+		vfBAt = oB.DistancesOfPoints()
+		nB = Len(vvB)
+		fScale = @fLength + oB.Length()
+		vvOut = []
+		for k = 1 to @nPoints - 1
+			fRx = @vfX[k + 1] - @vfX[k]
+			fRy = @vfY[k + 1] - @vfY[k]
+			for j = 1 to nB - 1
+				fSx = vvB[j + 1][1] - vvB[j][1]
+				fSy = vvB[j + 1][2] - vvB[j][2]
+				fDen = fRx * fSy - fRy * fSx
+				fNorm = _StzPpHypot(fRx, fRy) * _StzPpHypot(fSx, fSy)
+				if _StzPpAbs(fDen) > 0.000000001f * fNorm
+					fQx = vvB[j][1] - @vfX[k]
+					fQy = vvB[j][2] - @vfY[k]
+					fT = (fQx * fSy - fQy * fSx) / fDen
+					fU = (fQx * fRy - fQy * fRx) / fDen
+					fE = 0.000000001f
+					if fT > 0.0f - fE and fT < 1.0f + fE and fU > 0.0f - fE and fU < 1.0f + fE
+						fT = _StzPpClamp01(fT)
+						fU = _StzPpClamp01(fU)
+						fAlongA = @vfAt[k] + fT * (@vfAt[k + 1] - @vfAt[k])
+						fAlongB = vfBAt[j] + fU * (vfBAt[j + 1] - vfBAt[j])
+						vvOut = _StzPpAddCrossing(vvOut, [ @vfX[k] + fT * fRx, @vfY[k] + fT * fRy, fAlongA, fAlongB ], fScale)
+					end
+				end
+			end
+		end
+		return vvOut
+	end
+
+	# Returns the path moved sideways by a distance, toward the normal for a positive one, every piece kept parallel.
+	#
+	#   pnSide     the distance to move by; positive toward the normal, negative away from it
+	#   returns    a stzPlanePath
+	#   note       a corner is mitred -- the two moved pieces meet where their lines cross -- unless the mitre
+	#              would reach more than four times the distance from the corner, as on a path that turns back;
+	#              there the corner is bevelled with two points. A distance larger than the pieces beside an
+	#              inner corner can fold the moved path over itself, and it is not trimmed
+	#   see        NormalAt, Offset
+	def MovedSideways(pnSide)
+		fD = _StzPpFloat(pnSide, 0)
+		vvOut = []
+		vN = this._PieceNormal(1)
+		vvOut + [ @vfX[1] + fD * vN[1], @vfY[1] + fD * vN[2] ]
+		for k = 2 to @nPoints - 1
+			vA = this._PieceDirection(k - 1)
+			vB = this._PieceDirection(k)
+			vNa = [ 0.0f - vA[2], vA[1] ]
+			vNb = [ 0.0f - vB[2], vB[1] ]
+			fCos = vA[1] * vB[1] + vA[2] * vB[2]
+			bBevel = true
+			if fCos > -0.875f
+				# the mitre (na + nb) / (1 + cos) is 1 / cos(half the turn) long; past 4 the corner is bevelled
+				fMx = (vNa[1] + vNb[1]) / (1.0f + fCos)
+				fMy = (vNa[2] + vNb[2]) / (1.0f + fCos)
+				if _StzPpHypot(fMx, fMy) < 4.0f
+					vvOut + [ @vfX[k] + fD * fMx, @vfY[k] + fD * fMy ]
+					bBevel = false
+				end
+			end
+			if bBevel
+				vvOut + [ @vfX[k] + fD * vNa[1], @vfY[k] + fD * vNa[2] ]
+				vvOut + [ @vfX[k] + fD * vNb[1], @vfY[k] + fD * vNb[2] ]
+			end
+		end
+		vN = this._PieceNormal(@nPoints - 1)
+		vvOut + [ @vfX[@nPoints] + fD * vN[1], @vfY[@nPoints] + fD * vN[2] ]
+		return new stzPlanePath(vvOut)
+	end
+
+		def Offset(pnSide)
+			return this.MovedSideways(pnSide)
+		end
+
+	# Returns the same path walked from its last point to its first.
+	#
+	#   returns    a stzPlanePath
+	#   see        Points
+	def Reversed
+		vvR = []
+		for nI = 0 to @nPoints - 1
+			nK = @nPoints - nI
+			vvR + [ @vfX[nK], @vfY[nK] ]
+		end
+		return new stzPlanePath(vvR)
+	end
+
+	# ── where a distance falls ─────────────────────────────────────────────
+
+	# -> [ piece, fraction along it ]; a distance at a corner belongs to the piece that starts there
+	def _Locate(pnDistance)
+		fS = _StzPpFloat(pnDistance, 0)
+		fTol = 0.000000001f * (1.0f + @fLength)
+		if fS < 0.0f - fTol or fS > @fLength + fTol
+			StzRaise("The distance " + String(fS) + " is not on this path, which runs from 0 to " + String(@fLength) + ".")
+		end
+		if fS < 0.0f
+			fS = 0.0f
+		end
+		if fS > @fLength
+			fS = @fLength
+		end
+		# the last piece whose start is at or before the distance
+		nLo = 1
+		nHi = @nPoints - 1
+		while nLo < nHi
+			nSum = nLo + nHi + 1
+			nMid = Integer((nSum - nSum % 2) / 2)
+			if @vfAt[nMid] > fS
+				nHi = nMid - 1
+			else
+				nLo = nMid
+			end
+		end
+		fPiece = @vfAt[nLo + 1] - @vfAt[nLo]
+		fT = (fS - @vfAt[nLo]) / fPiece
+		return [ nLo, _StzPpClamp01(fT) ]
+	end
+
+	def _PieceDirection(nK)
+		fDx = @vfX[nK + 1] - @vfX[nK]
+		fDy = @vfY[nK + 1] - @vfY[nK]
+		fL = _StzPpHypot(fDx, fDy)
+		return [ fDx / fL, fDy / fL ]
+	end
+
+	def _PieceNormal(nK)
+		vD = this._PieceDirection(nK)
+		return [ 0.0f - vD[2], vD[1] ]
+	end
+end
+
+# ── what the path's methods share ────────────────────────────────────────
+
+# a coordinate as a float: an integer, a decimal or a float; nAt names the point in a refusal (0 for none)
+func _StzPpFloat(pxValue, nAt)
+	tKind = Lower(Type(pxValue))
+	if tKind = "number" or tKind = "integer" or tKind = "decimal" or tKind = "float"
+		return Float(pxValue)
+	end
+	if nAt > 0
+		StzRaise("Point " + String(nAt) + " holds a value that is not a number.")
+	end
+	StzRaise("A distance along a path is a number.")
+end
+
+func _StzPpPoint(pxPoint)
+	if not IsList(pxPoint)
+		StzRaise("A point is a list [ x, y ].")
+	end
+	if Len(pxPoint) != 2
+		StzRaise("A point is a list [ x, y ]; this one has " + String(Len(pxPoint)) + " values.")
+	end
+	return [ _StzPpFloat(pxPoint[1], 0), _StzPpFloat(pxPoint[2], 0) ]
+end
+
+func _StzPpAbs(fV)
+	if fV < 0.0f
+		return 0.0f - fV
+	end
+	return fV
+end
+
+func _StzPpHypot(fDx, fDy)
+	return Float(Sqrt(fDx * fDx + fDy * fDy))
+end
+
+func _StzPpClamp01(fT)
+	if fT < 0.0f
+		return 0.0f
+	end
+	if fT > 1.0f
+		return 1.0f
+	end
+	return fT
+end
+
+# keeps the crossings in the order this path meets them, and a crossing at a shared corner once
+func _StzPpAddCrossing(vvList, vC, fScale)
+	fE = 0.000000001f * (1.0f + fScale)
+	nN = Len(vvList)
+	for i = 1 to nN
+		if _StzPpAbs(vvList[i][3] - vC[3]) < fE and _StzPpAbs(vvList[i][4] - vC[4]) < fE
+			return vvList
+		end
+	end
+	vvOut = []
+	bPut = false
+	for i = 1 to nN
+		if not bPut
+			if vC[3] < vvList[i][3]
+				vvOut + vC
+				bPut = true
+			end
+		end
+		vvOut + vvList[i]
+	end
+	if not bPut
+		vvOut + vC
+	end
+	return vvOut
+end
