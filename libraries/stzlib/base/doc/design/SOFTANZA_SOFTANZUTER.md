@@ -803,3 +803,42 @@ patterns, shows each with what it accepts beyond the examples, and the accepted 
 contain or must contain somewhere, and the only absence the learner proposes is a forbidden part of one no-string.
 A proposer of absences and requirements is the place a model proposer (S4b) is measured first, on the same set and
 the same verifier.
+
+## 21. S4b judged (2026-12-18): a small model proposes first, the learner after, and a person accepts
+
+**The rule, pushed before the judged run** (`base/test/induction/README.md`, rung S4b, stzlib `6733a8ac9`). A small
+model reads a task's sentence, as its author wrote it, and its examples, after three finished examples from build
+tasks; it answers five times (greedy, then four seeded samples), and an answer is a candidate only when it passes
+every example: the learner's verifier, unchanged. The model's fitting answers come first and the learner's patterns
+after. The bar is the learner alone, 526, and on the logic tasks its 145.
+
+**Chosen on the 54 build tasks** (learner alone 570): Qwen2.5-Coder 1.5B with five answers, 409; one answer, 464; ten,
+410; the 0.5B coder with one, 537; Granite 4.2 3B with five, 402, but worse on logic tasks and three times as long.
+Told which example its pattern got wrong, the 1.5B model gave the same pattern again on all 28 tasks where none of its
+answers fit: a repair round buys nothing from a model this size.
+
+**The judged run, once** (stzlib `6733a8ac9`, 2026-12-18 00:06, `results/s4b_judge.txt`, every answer in
+`results/s4b_judge_journal.txt`):
+
+| | the model, then the learner | the learner alone |
+|---|---|---|
+| cost | **327** | 526 |
+| logic tasks (14): cost | **78** | 145 |
+| exact first pattern, shape and logic | 16 of 38, 6 of 14 | 6 of 38, 0 of 14 |
+| wrong accepts | 24, on 5 tasks | 54, on 9 tasks |
+
+**The model is kept as a second proposer**, and it helps most where the learner is weakest: the logic tasks' cost
+nearly halves and six are exact. **No pattern runs alone**: the first patterns still accept wrong strings on 5 tasks,
+3 of them the model's (one writes a dot that matches any character where a decimal point was meant). The model alone,
+without the learner after it, costs 492: the two proposers together beat each alone, because the model answers
+nothing that fits on 22 tasks and the learner fills them.
+
+**What this decides for the machine.** A person's pattern starts from what they say and what they show: the sentence
+goes to the model, the examples go to both proposers, one verifier keeps what fits, and the person accepts one
+pattern, shown with what it accepts beyond the examples. The model is consulted once per new pattern, never per line
+read, so its seconds are paid at writing time and the cascade's milliseconds are unchanged.
+
+**The limit.** The tasks are public StackOverflow questions; task 120 is one of the site's best-known, and the model's
+answer has the shape of its accepted answer. The model's figures are an upper bound for a person's new task; the
+learner's carry no such doubt. S4c (a model's decision becomes a rule, bounded by the journal's `decided_again`) and
+S4d (a small model ranks readings) remain.

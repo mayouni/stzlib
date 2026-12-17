@@ -176,3 +176,42 @@ task. The learner, which has read nothing, has no such bound.
 The 52 judged tasks are run once, by the program as committed (`_run_s4b.haro` with `S4B_SPLIT=judge`, `S4B_K=5`,
 `S4B_TEMP=70`, the model above and a new journal), and the commit that ran them is named with the result. A model,
 prompt or order changed after that run is a new proposer, and it is judged on a fresh set.
+
+## The result (run once, 2026-12-18 00:06, stzlib `6733a8ac9`, haro.exe v0.85)
+
+The program that ran the 52 judged tasks is `_run_s4b.haro` at `6733a8ac9`, with the settings the rule names. Its
+whole output is `results/s4b_judge.txt`, and every answer the model gave is in `results/s4b_judge_journal.txt`
+(261 lines: 260 calls and the journal's header), so the run replays with no model.
+
+| | the model, then the learner | the learner alone | the floor |
+|---|---|---|---|
+| cost, 3 x wrong accepts + wrong refusals | **327** | 526 | 798 |
+| wrong accepts | 24, on 5 tasks | 54, on 9 tasks | 0 |
+| wrong refusals | 255 | 364 | 798 |
+| shape tasks (38): cost | 249 | 381 | 492 |
+| logic tasks (14): cost | **78** | 145 | 306 |
+| exact, first pattern: shape, logic | 16, **6** | 6, 0 | |
+| exact within three: shape, logic | 21, 6 | 12, 0 | |
+| tasks with no pattern | 9 | 15 | |
+
+- **Rule 1 holds**: no pattern in any of the six orders refuses a yes-string or accepts a no-string of its task (and
+  none did on the 54 build tasks, in every build run of this program).
+- **Rule 2 holds**: the learner alone reads 526, as in S4a.
+- **Rule 3 holds: the model is kept as a second proposer.** Its fitting answers, then the learner's patterns, cost 327:
+  38 per cent less than the learner alone, 59 per cent less than the floor.
+- **Rule 4 holds: the model helps where the learner is weakest.** On the 14 logic tasks the cost falls from 145 to 78,
+  and the first pattern is exact on 6 of them (58, 74, 80, 108, 120, 124), where the learner was exact on none.
+- **Rule 5 does not hold: a pattern never runs alone.** The first patterns accept strings the authors' pattern refuses
+  on 5 of the 52 tasks: 3 where the model's pattern came first (32: 1, 40: 1, 62: 7) and 2 where the model gave no
+  fitting answer and the learner's came first (76: 4, 96: 11). Task 40's pattern, `^\d{1,2}(.\d{1,2})?`, writes a dot
+  that matches any character where a decimal point was meant. Every pattern is shown to a person first, with what it
+  would accept beyond its examples.
+- **Reported:** the model alone costs 492, with 9 wrong accepts, and answers no fitting pattern on 22 tasks; 87 of its
+  260 answers fit their examples, on 30 of the 52 tasks. Putting its most often given answer first changes no first
+  pattern; the learner first and the model after costs 461. The model took 340 s for the 260 answers, 6.5 s a task, on
+  the engine's CPU decoder, while another desk's 1.3 GB haro.exe process ran beside it.
+
+**The limit written before the run, seen in the result.** Task 120 is, word for word, one of StackOverflow's
+best-known questions (lines that do not contain the word `hede`), and the model's answer, `^((?!.*hede).)*$`, has the
+shape of its accepted answer; task 124's password rule is another often-copied form. The model's exact logic
+patterns are where memory and skill cannot be told apart; the learner's figures carry no such doubt.
