@@ -66,6 +66,7 @@ pub enum Kind {
 }
 
 use Kind::*;
+use stz_libm::ZigMath;
 
 const ALL: [Kind; 44] = [
     Equirectangular,
@@ -264,7 +265,7 @@ impl Projection {
             Behrmann => [30.0 * DEG, 0.0],
             HoboDyer => [37.5 * DEG, 0.0],
             Bonne => [45.0 * DEG, 0.0],
-            Winkel1 => [(2.0 / PI).acos(), 0.0],
+            Winkel1 => [(2.0 / PI).zacos(), 0.0],
             _ => [0.0, 0.0],
         };
         Projection {
@@ -293,34 +294,34 @@ fn rot_lambda(l: f64, delta: f64) -> f64 {
 }
 
 fn rot_phi_gamma(lambda: f64, phi: f64, d_phi: f64, d_gamma: f64) -> [f64; 2] {
-    let cos_d_phi = d_phi.cos();
-    let sin_d_phi = d_phi.sin();
-    let cos_d_gamma = d_gamma.cos();
-    let sin_d_gamma = d_gamma.sin();
-    let cos_phi = phi.cos();
-    let x = lambda.cos() * cos_phi;
-    let y = lambda.sin() * cos_phi;
-    let z = phi.sin();
+    let cos_d_phi = d_phi.zcos();
+    let sin_d_phi = d_phi.zsin();
+    let cos_d_gamma = d_gamma.zcos();
+    let sin_d_gamma = d_gamma.zsin();
+    let cos_phi = phi.zcos();
+    let x = lambda.zcos() * cos_phi;
+    let y = lambda.zsin() * cos_phi;
+    let z = phi.zsin();
     let k = z * cos_d_phi + x * sin_d_phi;
     [
-        (y * cos_d_gamma - k * sin_d_gamma).atan2(x * cos_d_phi - z * sin_d_phi),
-        clamp(k * cos_d_gamma + y * sin_d_gamma, -1.0, 1.0).asin(),
+        (y * cos_d_gamma - k * sin_d_gamma).zatan2(x * cos_d_phi - z * sin_d_phi),
+        clamp(k * cos_d_gamma + y * sin_d_gamma, -1.0, 1.0).zasin(),
     ]
 }
 
 fn rot_phi_gamma_inv(lambda: f64, phi: f64, d_phi: f64, d_gamma: f64) -> [f64; 2] {
-    let cos_d_phi = d_phi.cos();
-    let sin_d_phi = d_phi.sin();
-    let cos_d_gamma = d_gamma.cos();
-    let sin_d_gamma = d_gamma.sin();
-    let cos_phi = phi.cos();
-    let x = lambda.cos() * cos_phi;
-    let y = lambda.sin() * cos_phi;
-    let z = phi.sin();
+    let cos_d_phi = d_phi.zcos();
+    let sin_d_phi = d_phi.zsin();
+    let cos_d_gamma = d_gamma.zcos();
+    let sin_d_gamma = d_gamma.zsin();
+    let cos_phi = phi.zcos();
+    let x = lambda.zcos() * cos_phi;
+    let y = lambda.zsin() * cos_phi;
+    let z = phi.zsin();
     let k = z * cos_d_gamma - y * sin_d_gamma;
     [
-        (y * cos_d_gamma + z * sin_d_gamma).atan2(x * cos_d_phi + k * sin_d_phi),
-        clamp(k * cos_d_phi - x * sin_d_phi, -1.0, 1.0).asin(),
+        (y * cos_d_gamma + z * sin_d_gamma).zatan2(x * cos_d_phi + k * sin_d_phi),
+        clamp(k * cos_d_phi - x * sin_d_phi, -1.0, 1.0).zasin(),
     ]
 }
 
@@ -383,17 +384,17 @@ fn raw_forward(p: &Projection, l: f64, f: f64) -> Option<[f64; 2]> {
             if f.abs() > MERCATOR_LIMIT {
                 return None;
             }
-            Some([l, ((HALF_PI + f) / 2.0).tan().ln()])
+            Some([l, ((HALF_PI + f) / 2.0).ztan().zln()])
         }
         TransverseMercator => {
             if f.abs() > MERCATOR_LIMIT {
                 return None;
             }
-            Some([((HALF_PI + f) / 2.0).tan().ln(), -l])
+            Some([((HALF_PI + f) / 2.0).ztan().zln(), -l])
         }
         CylindricalEqualArea => {
-            let c = p.par[0].cos();
-            Some([l * c, f.sin() / c])
+            let c = p.par[0].zcos();
+            Some([l * c, f.zsin() / c])
         }
         NaturalEarth => {
             let f2 = f * f;
@@ -405,20 +406,20 @@ fn raw_forward(p: &Projection, l: f64, f: f64) -> Option<[f64; 2]> {
         }
         EqualEarth => {
             let m = sqrt3_over_2();
-            let t = clamp(m * f.sin(), -1.0, 1.0).asin();
+            let t = clamp(m * f.zsin(), -1.0, 1.0).zasin();
             let t2 = t * t;
             let t6 = t2 * t2 * t2;
             Some([
-                l * t.cos() / (m * (EE_A1 + EE_3A2 * t2 + t6 * (EE_7A3 + EE_9A4 * t2))),
+                l * t.zcos() / (m * (EE_A1 + EE_3A2 * t2 + t6 * (EE_7A3 + EE_9A4 * t2))),
                 t * (EE_A1 + EE_A2 * t2 + t6 * (EE_A3 + EE_A4 * t2)),
             ])
         }
         Mollweide => {
-            let k = PI * f.sin();
+            let k = PI * f.zsin();
             let mut t = f;
             let mut i = 0;
             while i < 30 {
-                let d = (t + t.sin() - k) / (1.0 + t.cos());
+                let d = (t + t.zsin() - k) / (1.0 + t.zcos());
                 t -= d;
                 if d.abs() < 1e-12 {
                     break;
@@ -426,34 +427,34 @@ fn raw_forward(p: &Projection, l: f64, f: f64) -> Option<[f64; 2]> {
                 i += 1;
             }
             t /= 2.0;
-            Some([2.0 * 2.0f64.sqrt() / PI * l * t.cos(), 2.0f64.sqrt() * t.sin()])
+            Some([2.0 * 2.0f64.sqrt() / PI * l * t.zcos(), 2.0f64.sqrt() * t.zsin()])
         }
-        Sinusoidal => Some([l * f.cos(), f]),
+        Sinusoidal => Some([l * f.zcos(), f]),
         ConicEqualArea => {
-            let sy0 = p.par[0].sin();
-            let n = (sy0 + p.par[1].sin()) / 2.0;
+            let sy0 = p.par[0].zsin();
+            let n = (sy0 + p.par[1].zsin()) / 2.0;
             if n.abs() < EPS {
-                let c = p.par[0].cos();
-                return Some([l * c, f.sin() / c]);
+                let c = p.par[0].zcos();
+                return Some([l * c, f.zsin() / c]);
             }
             let cc = 1.0 + sy0 * (2.0 * n - sy0);
             let r0 = cc.sqrt() / n;
-            let rr = (cc - 2.0 * n * f.sin()).sqrt() / n;
-            Some([rr * (l * n).sin(), r0 - rr * (l * n).cos()])
+            let rr = (cc - 2.0 * n * f.zsin()).sqrt() / n;
+            Some([rr * (l * n).zsin(), r0 - rr * (l * n).zcos()])
         }
         ConicConformal => {
             let y0 = p.par[0];
             let y1 = p.par[1];
-            let cy0 = y0.cos();
+            let cy0 = y0.zcos();
             let n = if (y0 - y1).abs() < EPS {
-                y0.sin()
+                y0.zsin()
             } else {
-                (cy0 / y1.cos()).ln() / ((HALF_PI / 2.0 + y1 / 2.0).tan() / (HALF_PI / 2.0 + y0 / 2.0).tan()).ln()
+                (cy0 / y1.zcos()).zln() / ((HALF_PI / 2.0 + y1 / 2.0).ztan() / (HALF_PI / 2.0 + y0 / 2.0).ztan()).zln()
             };
             if n.abs() < EPS {
-                return Some([l, ((HALF_PI + f) / 2.0).tan().ln()]);
+                return Some([l, ((HALF_PI + f) / 2.0).ztan().zln()]);
             }
-            let ff = cy0 * pow((HALF_PI / 2.0 + y0 / 2.0).tan(), n) / n;
+            let ff = cy0 * pow((HALF_PI / 2.0 + y0 / 2.0).ztan(), n) / n;
             if ff * n > 0.0 {
                 if f < -HALF_PI + EPS {
                     return None;
@@ -461,58 +462,58 @@ fn raw_forward(p: &Projection, l: f64, f: f64) -> Option<[f64; 2]> {
             } else if f > HALF_PI - EPS {
                 return None;
             }
-            let rr = ff / pow((HALF_PI / 2.0 + f / 2.0).tan(), n);
-            Some([rr * (n * l).sin(), ff - rr * (n * l).cos()])
+            let rr = ff / pow((HALF_PI / 2.0 + f / 2.0).ztan(), n);
+            Some([rr * (n * l).zsin(), ff - rr * (n * l).zcos()])
         }
         ConicEquidistant => {
             let y0 = p.par[0];
             let y1 = p.par[1];
-            let cy0 = y0.cos();
-            let n = if (y0 - y1).abs() < EPS { y0.sin() } else { (cy0 - y1.cos()) / (y1 - y0) };
+            let cy0 = y0.zcos();
+            let n = if (y0 - y1).abs() < EPS { y0.zsin() } else { (cy0 - y1.zcos()) / (y1 - y0) };
             if n.abs() < EPS {
                 return Some([l, f]);
             }
             let g = cy0 / n + y0;
             let rr = g - f;
-            Some([rr * (n * l).sin(), g - rr * (n * l).cos()])
+            Some([rr * (n * l).zsin(), g - rr * (n * l).zcos()])
         }
         Orthographic => {
-            if f.cos() * l.cos() < 0.0 {
+            if f.zcos() * l.zcos() < 0.0 {
                 return None;
             }
-            Some([f.cos() * l.sin(), f.sin()])
+            Some([f.zcos() * l.zsin(), f.zsin()])
         }
         Stereographic => {
-            let cy = f.cos();
-            let k = 1.0 + l.cos() * cy;
+            let cy = f.zcos();
+            let k = 1.0 + l.zcos() * cy;
             if k < EPS {
                 return None;
             }
-            Some([cy * l.sin() / k, f.sin() / k])
+            Some([cy * l.zsin() / k, f.zsin() / k])
         }
         Gnomonic => {
-            let cy = f.cos();
-            let k = l.cos() * cy;
+            let cy = f.zcos();
+            let k = l.zcos() * cy;
             if k < EPS {
                 return None;
             }
-            Some([cy * l.sin() / k, f.sin() / k])
+            Some([cy * l.zsin() / k, f.zsin() / k])
         }
         AzimuthalEqualArea => {
-            let cy = f.cos();
-            let c = 1.0 + l.cos() * cy;
+            let cy = f.zcos();
+            let c = 1.0 + l.zcos() * cy;
             if c < 1e-14 {
                 return None;
             }
             let k = (2.0 / c).sqrt();
-            Some([k * cy * l.sin(), k * f.sin()])
+            Some([k * cy * l.zsin(), k * f.zsin()])
         }
         AzimuthalEquidistant => {
-            let cy = f.cos();
-            let cc = clamp(l.cos() * cy, -1.0, 1.0);
-            let c = cc.acos();
-            let k = if c < EPS { 1.0 } else { c / c.sin() };
-            Some([k * cy * l.sin(), k * f.sin()])
+            let cy = f.zcos();
+            let cc = clamp(l.zcos() * cy, -1.0, 1.0);
+            let c = cc.zacos();
+            let k = if c < EPS { 1.0 } else { c / c.zsin() };
+            Some([k * cy * l.zsin(), k * f.zsin()])
         }
     }
 }
@@ -520,21 +521,21 @@ fn raw_forward(p: &Projection, l: f64, f: f64) -> Option<[f64; 2]> {
 fn azimuthal_invert(x: f64, y: f64, angle: fn(f64) -> f64) -> Option<[f64; 2]> {
     let z = (x * x + y * y).sqrt();
     let c = angle(z);
-    let sc = c.sin();
-    let cc = c.cos();
-    Some([(x * sc).atan2(z * cc), (if z == 0.0 { 0.0 } else { clamp(y * sc / z, -1.0, 1.0) }).asin()])
+    let sc = c.zsin();
+    let cc = c.zcos();
+    Some([(x * sc).zatan2(z * cc), (if z == 0.0 { 0.0 } else { clamp(y * sc / z, -1.0, 1.0) }).zasin()])
 }
 fn ang_ortho(z: f64) -> f64 {
-    clamp(z, -1.0, 1.0).asin()
+    clamp(z, -1.0, 1.0).zasin()
 }
 fn ang_stereo(z: f64) -> f64 {
-    2.0 * z.atan()
+    2.0 * z.zatan()
 }
 fn ang_gnomonic(z: f64) -> f64 {
-    z.atan()
+    z.zatan()
 }
 fn ang_aeqa(z: f64) -> f64 {
-    2.0 * clamp(z / 2.0, -1.0, 1.0).asin()
+    2.0 * clamp(z / 2.0, -1.0, 1.0).zasin()
 }
 fn ang_aeqd(z: f64) -> f64 {
     z
@@ -542,28 +543,28 @@ fn ang_aeqd(z: f64) -> f64 {
 
 fn raw_forward_gallery(p: &Projection, l: f64, f: f64) -> Option<[f64; 2]> {
     match p.kind {
-        Miller => Some([l, 1.25 * (PI / 4.0 + 0.4 * f).tan().ln()]),
+        Miller => Some([l, 1.25 * (PI / 4.0 + 0.4 * f).ztan().zln()]),
         CentralCylindrical => {
             if f.abs() > 1.4 {
                 return None;
             }
-            Some([l, f.tan()])
+            Some([l, f.ztan()])
         }
-        Cassini => Some([clamp(f.cos() * l.sin(), -1.0, 1.0).asin(), f.tan().atan2(l.cos())]),
+        Cassini => Some([clamp(f.zcos() * l.zsin(), -1.0, 1.0).zasin(), f.ztan().zatan2(l.zcos())]),
         GallStereographic => {
             let r = 2.0f64.sqrt();
-            Some([l / r, (1.0 + r / 2.0) * (f / 2.0).tan()])
+            Some([l / r, (1.0 + r / 2.0) * (f / 2.0).ztan()])
         }
         GallPeters | Behrmann | HoboDyer => {
-            let c = p.par[0].cos();
-            Some([l * c, f.sin() / c])
+            let c = p.par[0].zcos();
+            Some([l * c, f.zsin() / c])
         }
         Eckert1 => {
             let k = (4.0 / (3.0 * PI)).sqrt();
             Some([k * l * (1.0 - f.abs() / PI), k * f])
         }
         Eckert2 => {
-            let a = (4.0 - 3.0 * f.abs().sin()).sqrt();
+            let a = (4.0 - 3.0 * f.abs().zsin()).sqrt();
             let sg: f64 = if f < 0.0 { -1.0 } else { 1.0 };
             Some([2.0 / (6.0 * PI).sqrt() * l * a, sg * (2.0 * PI / 3.0).sqrt() * (2.0 - a)])
         }
@@ -573,12 +574,12 @@ fn raw_forward_gallery(p: &Projection, l: f64, f: f64) -> Option<[f64; 2]> {
             Some([2.0 / k * l * (1.0 + 0.0f64.max(1.0 - t * t).sqrt()), 4.0 / k * f])
         }
         Eckert4 => {
-            let k = (2.0 + HALF_PI) * f.sin();
+            let k = (2.0 + HALF_PI) * f.zsin();
             let mut t = f / 2.0;
             let mut i = 0;
             while i < 40 {
-                let c = t.cos();
-                let sn = t.sin();
+                let c = t.zcos();
+                let sn = t.zsin();
                 let den = 2.0 * c * (1.0 + c);
                 if den.abs() < 1e-14 {
                     break;
@@ -590,26 +591,26 @@ fn raw_forward_gallery(p: &Projection, l: f64, f: f64) -> Option<[f64; 2]> {
                 }
                 i += 1;
             }
-            Some([2.0 / (PI * (4.0 + PI)).sqrt() * l * (1.0 + t.cos()), 2.0 * (PI / (4.0 + PI)).sqrt() * t.sin()])
+            Some([2.0 / (PI * (4.0 + PI)).sqrt() * l * (1.0 + t.zcos()), 2.0 * (PI / (4.0 + PI)).sqrt() * t.zsin()])
         }
-        Eckert5 => Some([l * (1.0 + f.cos()) / (2.0 + PI).sqrt(), 2.0 * f / (2.0 + PI).sqrt()]),
+        Eckert5 => Some([l * (1.0 + f.zcos()) / (2.0 + PI).sqrt(), 2.0 * f / (2.0 + PI).sqrt()]),
         Eckert6 => {
-            let k = (1.0 + HALF_PI) * f.sin();
+            let k = (1.0 + HALF_PI) * f.zsin();
             let mut t = f;
             let mut i = 0;
             while i < 40 {
-                let den = 1.0 + t.cos();
+                let den = 1.0 + t.zcos();
                 if den.abs() < 1e-14 {
                     break;
                 }
-                let d = (t + t.sin() - k) / den;
+                let d = (t + t.zsin() - k) / den;
                 t -= d;
                 if d.abs() < 1e-14 {
                     break;
                 }
                 i += 1;
             }
-            Some([l * (1.0 + t.cos()) / (2.0 + PI).sqrt(), 2.0 * t / (2.0 + PI).sqrt()])
+            Some([l * (1.0 + t.zcos()) / (2.0 + PI).sqrt(), 2.0 * t / (2.0 + PI).sqrt()])
         }
         Wagner6 => {
             let t = f / PI;
@@ -619,95 +620,95 @@ fn raw_forward_gallery(p: &Projection, l: f64, f: f64) -> Option<[f64; 2]> {
             let t = f / PI;
             Some([1.5 * l * 0.0f64.max(1.0 / 3.0 - t * t).sqrt(), f])
         }
-        Winkel1 => Some([l * (f.cos() + p.par[0].cos()) / 2.0, f]),
+        Winkel1 => Some([l * (f.zcos() + p.par[0].zcos()) / 2.0, f]),
         Craster => {
             let t = f / 3.0;
-            Some([(3.0 / PI).sqrt() * l * (2.0 * (2.0 * t).cos() - 1.0), (3.0 * PI).sqrt() * t.sin()])
+            Some([(3.0 / PI).sqrt() * l * (2.0 * (2.0 * t).zcos() - 1.0), (3.0 * PI).sqrt() * t.zsin()])
         }
         Collignon => {
-            let a = 0.0f64.max(1.0 - f.sin()).sqrt();
+            let a = 0.0f64.max(1.0 - f.zsin()).sqrt();
             Some([2.0 / PI.sqrt() * l * a, PI.sqrt() * (1.0 - a)])
         }
         Aitoff => {
             let a = aitoff_alpha(l, f);
             let sc = sinc_inv(a);
-            Some([2.0 * f.cos() * (l / 2.0).sin() * sc, f.sin() * sc])
+            Some([2.0 * f.zcos() * (l / 2.0).zsin() * sc, f.zsin() * sc])
         }
         Hammer => {
-            let b = (1.0 + f.cos() * (l / 2.0).cos()).sqrt();
+            let b = (1.0 + f.zcos() * (l / 2.0).zcos()).sqrt();
             if b == 0.0 {
                 return None;
             }
-            Some([2.0 * 2.0f64.sqrt() * f.cos() * (l / 2.0).sin() / b, 2.0f64.sqrt() * f.sin() / b])
+            Some([2.0 * 2.0f64.sqrt() * f.zcos() * (l / 2.0).zsin() / b, 2.0f64.sqrt() * f.zsin() / b])
         }
         WinkelTripel => {
             let a = aitoff_alpha(l, f);
             let sc = sinc_inv(a);
             let c0 = 2.0 / PI;
-            Some([(2.0 * f.cos() * (l / 2.0).sin() * sc + l * c0) / 2.0, (f.sin() * sc + f) / 2.0])
+            Some([(2.0 * f.zcos() * (l / 2.0).zsin() * sc + l * c0) / 2.0, (f.zsin() * sc + f) / 2.0])
         }
         Bottomley => {
-            let sf = p.par[0].sin();
+            let sf = p.par[0].zsin();
             let den = if sf.abs() < 1e-12 { 1.0 } else { sf };
             let r = HALF_PI - f;
             if r.abs() < 1e-12 {
                 return Some([0.0, HALF_PI]);
             }
-            let e = l * f.cos() / r * den;
-            Some([r * e.sin() / den, HALF_PI - r * e.cos()])
+            let e = l * f.zcos() / r * den;
+            Some([r * e.zsin() / den, HALF_PI - r * e.zcos()])
         }
         Bonne | Werner => {
             let f1 = if p.kind == Werner { HALF_PI } else { p.par[0] };
-            if f1.sin().abs() < 1e-12 {
-                return Some([l * f.cos(), f]);
+            if f1.zsin().abs() < 1e-12 {
+                return Some([l * f.zcos(), f]);
             }
-            let cot = f1.cos() / f1.sin();
+            let cot = f1.zcos() / f1.zsin();
             let r = cot + f1 - f;
             if r.abs() < 1e-12 {
                 return Some([0.0, cot]);
             }
-            let e = l * f.cos() / r;
-            Some([r * e.sin(), cot - r * e.cos()])
+            let e = l * f.zcos() / r;
+            Some([r * e.zsin(), cot - r * e.zcos()])
         }
         Polyconic => {
             if f.abs() < 1e-10 {
                 return Some([l, 0.0]);
             }
-            let cot = f.cos() / f.sin();
-            let e = l * f.sin();
-            Some([cot * e.sin(), f + cot * (1.0 - e.cos())])
+            let cot = f.zcos() / f.zsin();
+            let e = l * f.zsin();
+            Some([cot * e.zsin(), f + cot * (1.0 - e.zcos())])
         }
         Loximuthal => {
             let f0 = p.par[0];
             let df = f - f0;
             if df.abs() < 1e-10 {
-                return Some([l * f0.cos(), df]);
+                return Some([l * f0.zcos(), df]);
             }
-            let a = (PI / 4.0 + f / 2.0).tan().ln() - (PI / 4.0 + f0 / 2.0).tan().ln();
+            let a = (PI / 4.0 + f / 2.0).ztan().zln() - (PI / 4.0 + f0 / 2.0).ztan().zln();
             if a.abs() < 1e-12 {
-                return Some([l * f0.cos(), df]);
+                return Some([l * f0.zcos(), df]);
             }
             Some([l * df / a, df])
         }
         Fahey => {
-            let t = (f / 2.0).tan();
+            let t = (f / 2.0).ztan();
             let k = 0.0f64.max(1.0 - t * t).sqrt();
             Some([l * k * 0.819152, 1.819152 * t])
         }
         SinusoidalMollweide => {
             let break_lat = 0.7109307642;
             if f.abs() <= break_lat {
-                return Some([l * f.cos(), f]);
+                return Some([l * f.zcos(), f]);
             }
-            let k = PI * f.sin();
+            let k = PI * f.zsin();
             let mut t = f;
             let mut i = 0;
             while i < 40 {
-                let den = 1.0 + t.cos();
+                let den = 1.0 + t.zcos();
                 if den.abs() < 1e-14 {
                     break;
                 }
-                let d = (t + t.sin() - k) / den;
+                let d = (t + t.zsin() - k) / den;
                 t -= d;
                 if d.abs() < 1e-14 {
                     break;
@@ -715,24 +716,24 @@ fn raw_forward_gallery(p: &Projection, l: f64, f: f64) -> Option<[f64; 2]> {
                 i += 1;
             }
             t /= 2.0;
-            let y0 = 2.0f64.sqrt() * mollweide_theta(break_lat).sin() - break_lat;
+            let y0 = 2.0f64.sqrt() * mollweide_theta(break_lat).zsin() - break_lat;
             let sg: f64 = if f < 0.0 { -1.0 } else { 1.0 };
-            Some([2.0 * 2.0f64.sqrt() / PI * l * t.cos(), 2.0f64.sqrt() * t.sin() - sg * y0])
+            Some([2.0 * 2.0f64.sqrt() / PI * l * t.zcos(), 2.0f64.sqrt() * t.zsin() - sg * y0])
         }
         _ => None,
     }
 }
 
 fn mollweide_theta(f: f64) -> f64 {
-    let k = PI * f.sin();
+    let k = PI * f.zsin();
     let mut t = f;
     let mut i = 0;
     while i < 40 {
-        let den = 1.0 + t.cos();
+        let den = 1.0 + t.zcos();
         if den.abs() < 1e-14 {
             break;
         }
-        let d = (t + t.sin() - k) / den;
+        let d = (t + t.zsin() - k) / den;
         t -= d;
         if d.abs() < 1e-14 {
             break;
@@ -743,14 +744,14 @@ fn mollweide_theta(f: f64) -> f64 {
 }
 
 fn aitoff_alpha(l: f64, f: f64) -> f64 {
-    clamp(f.cos() * (l / 2.0).cos(), -1.0, 1.0).acos()
+    clamp(f.zcos() * (l / 2.0).zcos(), -1.0, 1.0).zacos()
 }
 
 fn sinc_inv(a: f64) -> f64 {
     if a.abs() < 1e-9 {
         return 1.0;
     }
-    a / a.sin()
+    a / a.zsin()
 }
 
 fn raw_invert(p: &Projection, x: f64, y: f64) -> Option<[f64; 2]> {
@@ -758,18 +759,18 @@ fn raw_invert(p: &Projection, x: f64, y: f64) -> Option<[f64; 2]> {
         Cassini | GallStereographic | Eckert1 | Eckert2 | Eckert3 | Eckert4 | Eckert5 | Eckert6 | Wagner6
         | Kavrayskiy7 | Winkel1 | Aitoff | Hammer | WinkelTripel | Craster | Collignon | Bonne | Werner | Polyconic
         | Loximuthal | Bottomley | Fahey | SinusoidalMollweide => None,
-        Miller => Some([x, 2.5 * ((0.8 * y).exp().atan() - PI / 4.0)]),
-        CentralCylindrical => Some([x, y.atan()]),
+        Miller => Some([x, 2.5 * ((0.8 * y).exp().zatan() - PI / 4.0)]),
+        CentralCylindrical => Some([x, y.zatan()]),
         GallPeters | Behrmann | HoboDyer => {
-            let c = p.par[0].cos();
-            Some([x / c, clamp(y * c, -1.0, 1.0).asin()])
+            let c = p.par[0].zcos();
+            Some([x / c, clamp(y * c, -1.0, 1.0).zasin()])
         }
         Equirectangular => Some([x, y]),
-        Mercator => Some([x, 2.0 * y.exp().atan() - HALF_PI]),
-        TransverseMercator => Some([-y, 2.0 * x.exp().atan() - HALF_PI]),
+        Mercator => Some([x, 2.0 * y.exp().zatan() - HALF_PI]),
+        TransverseMercator => Some([-y, 2.0 * x.exp().zatan() - HALF_PI]),
         CylindricalEqualArea => {
-            let c = p.par[0].cos();
-            Some([x / c, clamp(y * c, -1.0, 1.0).asin()])
+            let c = p.par[0].zcos();
+            Some([x / c, clamp(y * c, -1.0, 1.0).zasin()])
         }
         NaturalEarth => {
             let mut f = y;
@@ -809,66 +810,66 @@ fn raw_invert(p: &Projection, x: f64, y: f64) -> Option<[f64; 2]> {
             let t2 = t * t;
             let t6 = t2 * t2 * t2;
             Some([
-                m * x * (EE_A1 + EE_3A2 * t2 + t6 * (EE_7A3 + EE_9A4 * t2)) / t.cos(),
-                clamp(t.sin() / m, -1.0, 1.0).asin(),
+                m * x * (EE_A1 + EE_3A2 * t2 + t6 * (EE_7A3 + EE_9A4 * t2)) / t.zcos(),
+                clamp(t.zsin() / m, -1.0, 1.0).zasin(),
             ])
         }
         Mollweide => {
-            let t = clamp(y / 2.0f64.sqrt(), -1.0, 1.0).asin();
+            let t = clamp(y / 2.0f64.sqrt(), -1.0, 1.0).zasin();
             Some([
-                PI * x / (2.0 * 2.0f64.sqrt() * t.cos()),
-                clamp((2.0 * t + (2.0 * t).sin()) / PI, -1.0, 1.0).asin(),
+                PI * x / (2.0 * 2.0f64.sqrt() * t.zcos()),
+                clamp((2.0 * t + (2.0 * t).zsin()) / PI, -1.0, 1.0).zasin(),
             ])
         }
-        Sinusoidal => Some([x / y.cos(), y]),
+        Sinusoidal => Some([x / y.zcos(), y]),
         ConicEqualArea => {
-            let sy0 = p.par[0].sin();
-            let n = (sy0 + p.par[1].sin()) / 2.0;
+            let sy0 = p.par[0].zsin();
+            let n = (sy0 + p.par[1].zsin()) / 2.0;
             if n.abs() < EPS {
-                let c = p.par[0].cos();
-                return Some([x / c, clamp(y * c, -1.0, 1.0).asin()]);
+                let c = p.par[0].zcos();
+                return Some([x / c, clamp(y * c, -1.0, 1.0).zasin()]);
             }
             let cc = 1.0 + sy0 * (2.0 * n - sy0);
             let r0 = cc.sqrt() / n;
             let r0y = r0 - y;
-            let mut lx = x.atan2(r0y.abs()) * sign(r0y);
+            let mut lx = x.zatan2(r0y.abs()) * sign(r0y);
             if r0y * n < 0.0 {
                 lx -= PI * sign(x) * sign(r0y);
             }
-            Some([lx / n, clamp((cc - (x * x + r0y * r0y) * n * n) / (2.0 * n), -1.0, 1.0).asin()])
+            Some([lx / n, clamp((cc - (x * x + r0y * r0y) * n * n) / (2.0 * n), -1.0, 1.0).zasin()])
         }
         ConicConformal => {
             let y0 = p.par[0];
             let y1 = p.par[1];
-            let cy0 = y0.cos();
+            let cy0 = y0.zcos();
             let n = if (y0 - y1).abs() < EPS {
-                y0.sin()
+                y0.zsin()
             } else {
-                (cy0 / y1.cos()).ln() / ((HALF_PI / 2.0 + y1 / 2.0).tan() / (HALF_PI / 2.0 + y0 / 2.0).tan()).ln()
+                (cy0 / y1.zcos()).zln() / ((HALF_PI / 2.0 + y1 / 2.0).ztan() / (HALF_PI / 2.0 + y0 / 2.0).ztan()).zln()
             };
             if n.abs() < EPS {
-                return Some([x, 2.0 * y.exp().atan() - HALF_PI]);
+                return Some([x, 2.0 * y.exp().zatan() - HALF_PI]);
             }
-            let ff = cy0 * pow((HALF_PI / 2.0 + y0 / 2.0).tan(), n) / n;
+            let ff = cy0 * pow((HALF_PI / 2.0 + y0 / 2.0).ztan(), n) / n;
             let fy = ff - y;
             let rr = sign(n) * (x * x + fy * fy).sqrt();
-            let mut lx = x.atan2(fy.abs()) * sign(fy);
+            let mut lx = x.zatan2(fy.abs()) * sign(fy);
             if fy * n < 0.0 {
                 lx -= PI * sign(x) * sign(fy);
             }
-            Some([lx / n, 2.0 * pow(ff / rr, 1.0 / n).atan() - HALF_PI])
+            Some([lx / n, 2.0 * pow(ff / rr, 1.0 / n).zatan() - HALF_PI])
         }
         ConicEquidistant => {
             let y0 = p.par[0];
             let y1 = p.par[1];
-            let cy0 = y0.cos();
-            let n = if (y0 - y1).abs() < EPS { y0.sin() } else { (cy0 - y1.cos()) / (y1 - y0) };
+            let cy0 = y0.zcos();
+            let n = if (y0 - y1).abs() < EPS { y0.zsin() } else { (cy0 - y1.zcos()) / (y1 - y0) };
             if n.abs() < EPS {
                 return Some([x, y]);
             }
             let g = cy0 / n + y0;
             let gy = g - y;
-            let mut lx = x.atan2(gy.abs()) * sign(gy);
+            let mut lx = x.zatan2(gy.abs()) * sign(gy);
             if gy * n < 0.0 {
                 lx -= PI * sign(x) * sign(gy);
             }
@@ -886,8 +887,8 @@ fn raw_invert(p: &Projection, x: f64, y: f64) -> Option<[f64; 2]> {
 
 fn visible(p: &Projection, l: f64, f: f64) -> bool {
     if p.clip_angle > 0.0 {
-        let cos_c = f.cos() * l.cos();
-        if cos_c < p.clip_angle.cos() - 1e-9 {
+        let cos_c = f.zcos() * l.zcos();
+        if cos_c < p.clip_angle.zcos() - 1e-9 {
             return false;
         }
     }
@@ -1059,12 +1060,12 @@ pub fn invert(p: &Projection, x: f64, y: f64) -> Option<[f64; 2]> {
 // ---- spherical geometry -------------------------------------------------------------------------------------------
 
 fn to_vec(l: f64, f: f64) -> [f64; 3] {
-    let c = f.cos();
-    [c * l.cos(), c * l.sin(), f.sin()]
+    let c = f.zcos();
+    [c * l.zcos(), c * l.zsin(), f.zsin()]
 }
 
 fn from_vec(v: [f64; 3]) -> [f64; 2] {
-    [v[1].atan2(v[0]), clamp(v[2], -1.0, 1.0).asin()]
+    [v[1].zatan2(v[0]), clamp(v[2], -1.0, 1.0).zasin()]
 }
 
 /// The point a fraction t of the way from a to b along the great circle, radians.
@@ -1072,13 +1073,13 @@ pub fn interpolate(a: [f64; 2], b: [f64; 2], t: f64) -> [f64; 2] {
     let va = to_vec(a[0], a[1]);
     let vb = to_vec(b[0], b[1]);
     let dot = clamp(va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2], -1.0, 1.0);
-    let d = dot.acos();
+    let d = dot.zacos();
     if d < 1e-12 {
         return a;
     }
-    let sd = d.sin();
-    let ka = ((1.0 - t) * d).sin() / sd;
-    let kb = (t * d).sin() / sd;
+    let sd = d.zsin();
+    let ka = ((1.0 - t) * d).zsin() / sd;
+    let kb = (t * d).zsin() / sd;
     from_vec([ka * va[0] + kb * vb[0], ka * va[1] + kb * vb[1], ka * va[2] + kb * vb[2]])
 }
 
@@ -1099,7 +1100,7 @@ pub fn ring_area(lonlat: &[f64]) -> f64 {
         let ab = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         let bc = b[0] * c[0] + b[1] * c[1] + b[2] * c[2];
         let ca = c[0] * a[0] + c[1] * a[1] + c[2] * a[2];
-        sum += 2.0 * triple.atan2(1.0 + ab + bc + ca);
+        sum += 2.0 * triple.zatan2(1.0 + ab + bc + ca);
         i += 1;
     }
     sum
@@ -1110,14 +1111,14 @@ pub fn circle(out: &mut Vec<f64>, lon_deg: f64, lat_deg: f64, radius_deg: f64, n
     let l0 = lon_deg * DEG;
     let f0 = lat_deg * DEG;
     let r = radius_deg * DEG;
-    let sf0 = f0.sin();
-    let cf0 = f0.cos();
-    let sr = r.sin();
-    let cr = r.cos();
+    let sf0 = f0.zsin();
+    let cf0 = f0.zcos();
+    let sr = r.zsin();
+    let cr = r.zcos();
     for i in 0..=n {
         let bearing = TAU * ff(i % n) / ff(n);
-        let f = clamp(sf0 * cr + cf0 * sr * bearing.cos(), -1.0, 1.0).asin();
-        let l = l0 + (bearing.sin() * sr * cf0).atan2(cr - sf0 * f.sin());
+        let f = clamp(sf0 * cr + cf0 * sr * bearing.zcos(), -1.0, 1.0).zasin();
+        let l = l0 + (bearing.zsin() * sr * cf0).zatan2(cr - sf0 * f.zsin());
         out.push(rot_lambda(l, 0.0) / DEG);
         out.push(f / DEG);
     }
@@ -1319,7 +1320,7 @@ fn boundary_point(p: &Projection, u: f64) -> [f64; 2] {
     if p.kind.is_azimuthal() {
         let r = p.clip_angle;
         let t = -uu * TAU;
-        return [(t.sin() * r.sin()).atan2(r.cos()), clamp(r.sin() * t.cos(), -1.0, 1.0).asin()];
+        return [(t.zsin() * r.zsin()).zatan2(r.zcos()), clamp(r.zsin() * t.zcos(), -1.0, 1.0).zasin()];
     }
     let l = lat_limit(p);
     let e = SEAM_EPS;
@@ -1336,7 +1337,7 @@ fn boundary_point(p: &Projection, u: f64) -> [f64; 2] {
 
 fn boundary_param_of(p: &Projection, pt: [f64; 2]) -> f64 {
     if p.kind.is_azimuthal() {
-        let t = (pt[0].sin() * pt[1].cos()).atan2(pt[1].sin());
+        let t = (pt[0].zsin() * pt[1].zcos()).zatan2(pt[1].zsin());
         let mut u = -t / TAU;
         u -= u.floor();
         return u;
@@ -1393,12 +1394,12 @@ pub fn ring_contains(lonlat: &[f64], lon_deg: f64, lat_deg: f64) -> bool {
         if !on_it {
             continue;
         }
-        let sab = (lb - la).sin();
+        let sab = (lb - la).zsin();
         if sab.abs() < 1e-12 {
             continue;
         }
-        let tf = (fa.tan() * (lb - l0).sin() + fb.tan() * (l0 - la).sin()) / sab;
-        if tf.atan() > f0 {
+        let tf = (fa.ztan() * (lb - l0).zsin() + fb.ztan() * (l0 - la).zsin()) / sab;
+        if tf.zatan() > f0 {
             inside = !inside;
         }
     }
@@ -1815,8 +1816,8 @@ pub fn outline(p: &Projection, out: &mut Pieces) {
         let r = p.clip_angle;
         for i in 0..=n {
             let t = TAU * ff(i % n) / ff(n);
-            let f = clamp(r.sin() * t.cos(), -1.0, 1.0).asin();
-            let l = (t.sin() * r.sin()).atan2(r.cos());
+            let f = clamp(r.zsin() * t.zcos(), -1.0, 1.0).zasin();
+            let l = (t.zsin() * r.zsin()).zatan2(r.zcos());
             let Some(raw) = raw_forward(p, l, f) else {
                 continue;
             };
@@ -1917,8 +1918,8 @@ pub fn hexbin(xy: &[f64], radius: f64, out: &mut Vec<Bin>) {
 pub fn hexagon(cx: f64, cy: f64, radius: f64, out: &mut Vec<f64>) {
     for i in 0..6usize {
         let a = (PI / 3.0) * ff(i) + PI / 6.0;
-        out.push(cx + radius * a.cos());
-        out.push(cy + radius * a.sin());
+        out.push(cx + radius * a.zcos());
+        out.push(cy + radius * a.zsin());
     }
 }
 

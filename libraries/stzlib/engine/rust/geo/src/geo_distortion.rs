@@ -5,6 +5,7 @@
 use crate::geo_projection::{self, Kind, Projection};
 use crate::zig::{clamp, ff, i32_from, usize_from};
 use std::f64::consts::PI;
+use stz_libm::ZigMath;
 
 const DEG: f64 = PI / 180.0;
 
@@ -25,7 +26,7 @@ pub fn distortion_at(p: &Projection, lon_deg: f64, lat_deg: f64) -> Distortion {
     if !j.ok {
         return none;
     }
-    let cf = (lat_deg * DEG).cos();
+    let cf = (lat_deg * DEG).zcos();
     if cf.abs() < 1e-9 {
         return none;
     }
@@ -42,9 +43,9 @@ pub fn distortion_at(p: &Projection, lon_deg: f64, lat_deg: f64) -> Distortion {
     let b = (sum - dif) / 2.0;
     let mut ang: f64 = 0.0;
     if a + b > 0.0 {
-        ang = 2.0 * clamp((a - b) / (a + b), -1.0, 1.0).asin() / DEG;
+        ang = 2.0 * clamp((a - b) / (a + b), -1.0, 1.0).zasin() / DEG;
     }
-    Distortion { h, k, a, b, areal, angular: ang, crossing: sin_t.asin() / DEG, ok: true }
+    Distortion { h, k, a, b, areal, angular: ang, crossing: sin_t.zasin() / DEG, ok: true }
 }
 
 pub struct Summary {
@@ -69,7 +70,7 @@ pub fn summarise(p: &Projection, nx: usize, ny: usize) -> Summary {
     for j in 0..ny {
         let t = (ff(j) + 0.5) / ff(ny);
         let lat = -90.0 + 180.0 * t;
-        let w = (lat * DEG).cos();
+        let w = (lat * DEG).zcos();
         if w <= 0.0 {
             continue;
         }
@@ -117,9 +118,9 @@ pub fn indicatrix(p: &Projection, lon_deg: f64, lat_deg: f64, radius_deg: f64, n
     let r = radius_deg * DEG;
     for i in 0..n {
         let b = 2.0 * PI * ff(i) / ff(n);
-        let sf = f0.sin() * r.cos() + f0.cos() * r.sin() * b.cos();
-        let f2 = clamp(sf, -1.0, 1.0).asin();
-        let l2 = l0 + (b.sin() * r.sin() * f0.cos()).atan2(r.cos() - f0.sin() * sf);
+        let sf = f0.zsin() * r.zcos() + f0.zcos() * r.zsin() * b.zcos();
+        let f2 = clamp(sf, -1.0, 1.0).zasin();
+        let l2 = l0 + (b.zsin() * r.zsin() * f0.zcos()).zatan2(r.zcos() - f0.zsin() * sf);
         let Some(q) = geo_projection::forward(p, l2 / DEG, f2 / DEG) else {
             continue;
         };

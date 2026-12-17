@@ -14,6 +14,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 stz_seam = { path = "../seam" }
+# the Zig engine's own math functions, so the geodesy computes the Zig's digits at its speed
+stz_libm = { path = "../libm" }
 
 [build-dependencies]
 stz_bridgegen = { path = "../bridgegen" }

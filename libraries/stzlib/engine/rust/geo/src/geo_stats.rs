@@ -7,6 +7,7 @@
 use crate::geo_projection;
 use crate::zig::{Prng, ff};
 use std::f64::consts::PI;
+use stz_libm::ZigMath;
 
 const DEG: f64 = PI / 180.0;
 const EARTH_KM: f64 = 6371.0088;
@@ -21,8 +22,8 @@ pub struct V3 {
 fn unit(lon_deg: f64, lat_deg: f64) -> V3 {
     let l = lon_deg * DEG;
     let f = lat_deg * DEG;
-    let c = f.cos();
-    V3 { x: c * l.cos(), y: c * l.sin(), z: f.sin() }
+    let c = f.zcos();
+    V3 { x: c * l.zcos(), y: c * l.zsin(), z: f.zsin() }
 }
 
 fn to_lon_lat(v: V3) -> [f64; 2] {
@@ -30,7 +31,7 @@ fn to_lon_lat(v: V3) -> [f64; 2] {
     if n < 1e-300 {
         return [0.0, 0.0];
     }
-    [v.y.atan2(v.x) / DEG, (v.z / n).asin() / DEG]
+    [v.y.zatan2(v.x) / DEG, (v.z / n).zasin() / DEG]
 }
 
 fn dist_km(a: V3, b: V3) -> f64 {
@@ -42,7 +43,7 @@ fn dist_km(a: V3, b: V3) -> f64 {
     if h > 1.0 {
         h = 1.0;
     }
-    2.0 * EARTH_KM * h.asin()
+    2.0 * EARTH_KM * h.zasin()
 }
 
 /// great-circle distance in km between two places, by the chord
@@ -96,14 +97,14 @@ pub fn sample_inside(w: &Window, n: usize, seed: u64, out: &mut Vec<f64>) -> usi
     let mut prng = Prng::init(seed);
     let lon0 = w.bbox[0];
     let lon1 = w.bbox[2];
-    let s0 = (w.bbox[1] * DEG).sin();
-    let s1 = (w.bbox[3] * DEG).sin();
+    let s0 = (w.bbox[1] * DEG).zsin();
+    let s1 = (w.bbox[3] * DEG).zsin();
     let mut placed: usize = 0;
     let mut tries: usize = 0;
     let cap: usize = n * 400 + 4000;
     while placed < n && tries < cap {
         let lon = lon0 + (lon1 - lon0) * prng.float();
-        let lat = (s0 + (s1 - s0) * prng.float()).asin() / DEG;
+        let lat = (s0 + (s1 - s0) * prng.float()).zasin() / DEG;
         tries += 1;
         if !w.contains(lon, lat) {
             continue;
@@ -343,7 +344,7 @@ pub fn ellipse(lonlat: &[f64]) -> Ellipse {
     if n < 2 {
         return Ellipse { lon: c[0], lat: c[1], sd_km: 0.0, major_km: 0.0, minor_km: 0.0, bearing_deg: 0.0 };
     }
-    let cosl = (c[1] * DEG).cos();
+    let cosl = (c[1] * DEG).zcos();
     let mut sxx: f64 = 0.0;
     let mut syy: f64 = 0.0;
     let mut sxy: f64 = 0.0;
@@ -365,7 +366,7 @@ pub fn ellipse(lonlat: &[f64]) -> Ellipse {
     let a = sxx / nf;
     let b = sxy / nf;
     let d = syy / nf;
-    let theta = 0.5 * (2.0 * b).atan2(a - d);
+    let theta = 0.5 * (2.0 * b).zatan2(a - d);
     let half = (a + d) / 2.0;
     let rad = (((a - d) / 2.0) * ((a - d) / 2.0) + b * b).sqrt();
     let mut l1 = half + rad;
@@ -396,13 +397,13 @@ pub fn ellipse(lonlat: &[f64]) -> Ellipse {
 /// the ellipse as a ring of `points` lon/lat points; out holds points * 2
 pub fn ellipse_ring(lon: f64, lat: f64, major_km: f64, minor_km: f64, bearing_deg: f64, points: usize, out: &mut [f64]) {
     let theta = (90.0 - bearing_deg) * DEG;
-    let ct = theta.cos();
-    let st = theta.sin();
-    let cosl = (lat * DEG).cos();
+    let ct = theta.zcos();
+    let st = theta.zsin();
+    let cosl = (lat * DEG).zcos();
     for i in 0..points {
         let t = 2.0 * PI * ff(i) / ff(points);
-        let u = major_km * t.cos();
-        let v = minor_km * t.sin();
+        let u = major_km * t.zcos();
+        let v = minor_km * t.zsin();
         let x = u * ct - v * st;
         let y = u * st + v * ct;
         out[i * 2] = lon + (x / (EARTH_KM * cosl)) / DEG;
@@ -415,8 +416,8 @@ fn destination(lon: f64, lat: f64, bearing_deg: f64, km: f64) -> [f64; 2] {
     let l1 = lon * DEG;
     let br = bearing_deg * DEG;
     let ad = km / EARTH_KM;
-    let f2 = (f1.sin() * ad.cos() + f1.cos() * ad.sin() * br.cos()).asin();
-    let l2 = l1 + (br.sin() * ad.sin() * f1.cos()).atan2(ad.cos() - f1.sin() * f2.sin());
+    let f2 = (f1.zsin() * ad.zcos() + f1.zcos() * ad.zsin() * br.zcos()).zasin();
+    let l2 = l1 + (br.zsin() * ad.zsin() * f1.zcos()).zatan2(ad.zcos() - f1.zsin() * f2.zsin());
     [l2 / DEG, f2 / DEG]
 }
 
@@ -466,15 +467,15 @@ pub fn hard_core(w: &Window, n: usize, min_km: f64, seed: u64, out: &mut Vec<f64
     kept.try_reserve_exact(n).ok()?;
     let lon0 = w.bbox[0];
     let lon1 = w.bbox[2];
-    let s0 = (w.bbox[1] * DEG).sin();
-    let s1 = (w.bbox[3] * DEG).sin();
+    let s0 = (w.bbox[1] * DEG).zsin();
+    let s1 = (w.bbox[3] * DEG).zsin();
     let mut placed: usize = 0;
     let mut tries: usize = 0;
     let mut refused: usize = 0;
     let cap: usize = n * 2000 + 4000;
     while placed < n && tries < cap {
         let lon = lon0 + (lon1 - lon0) * prng.float();
-        let lat = (s0 + (s1 - s0) * prng.float()).asin() / DEG;
+        let lat = (s0 + (s1 - s0) * prng.float()).zasin() / DEG;
         tries += 1;
         if !w.contains(lon, lat) {
             continue;

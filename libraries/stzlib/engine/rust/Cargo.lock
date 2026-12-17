@@ -221,6 +221,7 @@ name = "stz_geo"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_libm",
  "stz_seam",
 ]
 
@@ -364,6 +365,10 @@ dependencies = [
  "stz_bridgegen",
  "stz_seam",
 ]
+
+[[package]]
+name = "stz_libm"
+version = "0.1.0"
 
 [[package]]
 name = "stz_list"

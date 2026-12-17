@@ -5,6 +5,7 @@
 //!
 //! `@intFromFloat` stops the host in ReleaseSafe when the float's integer part does not fit the target type; here
 //! the same case panics, and stz_seam turns the panic into a refusal.
+use stz_libm::ZigMath;
 
 /// Zig's `@mod` on two floats, as its LLVM backend lowers it: `fmod(a, b)`, and for a negative `a`
 /// `fmod(fmod(a, b) + b, b)`. Not `rem_euclid`: a tiny negative `a` gives 0 here where rem_euclid gives `b`.
@@ -480,7 +481,7 @@ pub fn pow(x: f64, y: f64) -> f64 {
         return f64::NAN;
     }
     if yi >= 9_223_372_036_854_775_808.0 {
-        return (y * x.ln()).exp();
+        return (y * x.zln()).exp();
     }
     let mut a1: f64 = 1.0;
     let mut ae: i32 = 0;
@@ -489,7 +490,7 @@ pub fn pow(x: f64, y: f64) -> f64 {
             yf -= 1.0;
             yi += 1.0;
         }
-        a1 = (yf * x.ln()).exp();
+        a1 = (yf * x.zln()).exp();
     }
     let (mut x1, mut xe) = frexp(x);
     let mut i = i64_from(yi);

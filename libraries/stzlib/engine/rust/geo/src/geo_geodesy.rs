@@ -8,6 +8,7 @@
 use crate::zig::{ff, fmod_zig, usize_from};
 use std::f64::consts::PI;
 use std::sync::OnceLock;
+use stz_libm::ZigMath;
 
 pub const DEG: f64 = PI / 180.0;
 
@@ -79,7 +80,7 @@ pub const TABLE: [Named; 15] = [
 pub const WGS84: Ellipsoid = Ellipsoid::from_inv_f(6378137.0, 298.257223563);
 
 fn atanh(x: f64) -> f64 {
-    0.5 * ((1.0 + x) / (1.0 - x)).ln()
+    0.5 * ((1.0 + x) / (1.0 - x)).zln()
 }
 
 // ---- quadrature, built not typed ----------------------------------------------------------------------------------
@@ -95,7 +96,7 @@ fn quadrature() -> &'static ([f64; GL_N], [f64; GL_N]) {
         let nf = ff(n);
         for i in 0..n {
             let if_ = ff(i);
-            let mut x = (PI * (if_ + 0.75) / (nf + 0.5)).cos();
+            let mut x = (PI * (if_ + 0.75) / (nf + 0.5)).zcos();
             let mut dp: f64 = 0.0;
             for _ in 0..100 {
                 let mut p0: f64 = 1.0;
@@ -158,15 +159,15 @@ struct Arc {
 
 impl Arc {
     fn d_i1(&self, s: f64) -> f64 {
-        let ss = s.sin();
+        let ss = s.zsin();
         (1.0 + self.k2 * ss * ss).sqrt()
     }
     fn d_i2(&self, s: f64) -> f64 {
-        let ss = s.sin();
+        let ss = s.zsin();
         1.0 / (1.0 + self.k2 * ss * ss).sqrt()
     }
     fn d_i3(&self, s: f64) -> f64 {
-        self.d_i3_sin(s.sin())
+        self.d_i3_sin(s.zsin())
     }
     fn d_i3_sin(&self, ss: f64) -> f64 {
         let t = (1.0 + self.k2 * ss * ss).sqrt();
@@ -208,11 +209,11 @@ fn hypot2(x: f64, y: f64) -> f64 {
 }
 
 fn reduced(e: Ellipsoid, phi: f64) -> f64 {
-    ((1.0 - e.f) * phi.sin()).atan2(phi.cos())
+    ((1.0 - e.f) * phi.zsin()).zatan2(phi.zcos())
 }
 
 fn geodetic(e: Ellipsoid, beta: f64) -> f64 {
-    beta.sin().atan2((1.0 - e.f) * beta.cos())
+    beta.zsin().zatan2((1.0 - e.f) * beta.zcos())
 }
 
 fn wrap_pi(x: f64) -> f64 {
@@ -233,24 +234,24 @@ struct Leg {
 
 fn leg_for(e: Ellipsoid, beta1: f64, beta2: f64, alpha1: f64) -> Leg {
     let f = e.f;
-    let sb1 = beta1.sin();
-    let cb1 = beta1.cos();
-    let sb2 = beta2.sin();
-    let cb2 = beta2.cos();
-    let sa1 = alpha1.sin();
-    let ca1 = alpha1.cos();
+    let sb1 = beta1.zsin();
+    let cb1 = beta1.zcos();
+    let sb2 = beta2.zsin();
+    let cb2 = beta2.zcos();
+    let sa1 = alpha1.zsin();
+    let ca1 = alpha1.zcos();
     let sa0 = sa1 * cb1;
     let ca0 = hypot2(ca1, sa1 * sb1);
-    let sig1 = sb1.atan2(ca1 * cb1);
-    let om1 = (sa0 * sig1.sin()).atan2(sig1.cos());
+    let sig1 = sb1.zatan2(ca1 * cb1);
+    let om1 = (sa0 * sig1.zsin()).zatan2(sig1.zcos());
     let sa2 = if cb2 == 0.0 { 1.0 } else { sa0 / cb2 };
     let mut ca2sq = (ca1 * cb1) * (ca1 * cb1) + (cb2 * cb2 - cb1 * cb1);
     if ca2sq < 0.0 {
         ca2sq = 0.0;
     }
     let ca2 = ca2sq.sqrt() / (if cb2 == 0.0 { 1.0 } else { cb2 });
-    let sig2 = sb2.atan2(ca2 * cb2);
-    let om2 = (sa0 * sig2.sin()).atan2(sig2.cos());
+    let sig2 = sb2.zatan2(ca2 * cb2);
+    let om2 = (sa0 * sig2.zsin()).zatan2(sig2.zcos());
     let arc = Arc { k2: e.ep2() * ca0 * ca0, f };
     let lam1 = om1 - f * sa0 * int_i3(arc, sig1);
     let lam2 = om2 - f * sa0 * int_i3(arc, sig2);
@@ -258,13 +259,13 @@ fn leg_for(e: Ellipsoid, beta1: f64, beta2: f64, alpha1: f64) -> Leg {
     let j2 = int_i1(arc, sig2) - int_i2(arc, sig2);
     let b = e.b();
     let m12 = b
-        * (arc.d_i1(sig2) * sig2.sin() * sig1.cos()
-            - arc.d_i1(sig1) * sig1.sin() * sig2.cos()
-            - sig1.cos() * sig2.cos() * (j2 - j1));
+        * (arc.d_i1(sig2) * sig2.zsin() * sig1.zcos()
+            - arc.d_i1(sig1) * sig1.zsin() * sig2.zcos()
+            - sig1.zcos() * sig2.zcos() * (j2 - j1));
     Leg {
         lam12: lam2 - lam1,
         s12: b * (int_i1(arc, sig2) - int_i1(arc, sig1)),
-        azi2: sa2.atan2(ca2),
+        azi2: sa2.zatan2(ca2),
         m12,
         sig12: sig2 - sig1,
     }
@@ -307,9 +308,9 @@ pub fn inverse(e: Ellipsoid, lat1d: f64, lon1d: f64, lat2d: f64, lon2d: f64) -> 
             let j1 = int_i1(arc, beta1) - int_i2(arc, beta1);
             let j2 = int_i1(arc, beta2) - int_i2(arc, beta2);
             out.m12 = b
-                * (arc.d_i1(beta2) * beta2.sin() * beta1.cos()
-                    - arc.d_i1(beta1) * beta1.sin() * beta2.cos()
-                    - beta1.cos() * beta2.cos() * (j2 - j1));
+                * (arc.d_i1(beta2) * beta2.zsin() * beta1.zcos()
+                    - arc.d_i1(beta1) * beta1.zsin() * beta2.zcos()
+                    - beta1.zcos() * beta2.zcos() * (j2 - j1));
         } else {
             let quarter = b * int_i1(arc, PI / 2.0);
             let up = (quarter - b * int_i1(arc, beta1)) + (quarter - b * int_i1(arc, beta2));
@@ -332,7 +333,7 @@ pub fn inverse(e: Ellipsoid, lat1d: f64, lon1d: f64, lat2d: f64, lon2d: f64) -> 
         out.azi1 = PI / 2.0;
         out.azi2 = PI / 2.0;
         out.a12 = lon12 / (1.0 - f);
-        out.m12 = a * (lon12 / (1.0 - f)).sin() * (1.0 - f);
+        out.m12 = a * (lon12 / (1.0 - f)).zsin() * (1.0 - f);
     } else {
         let mut lo: f64 = 0.0;
         let mut hi: f64 = PI;
@@ -350,8 +351,8 @@ pub fn inverse(e: Ellipsoid, lat1d: f64, lon1d: f64, lat2d: f64, lon2d: f64) -> 
                 lo = al;
             }
             let mut next = (lo + hi) / 2.0;
-            let ca2 = leg.azi2.cos();
-            let den = a * ca2 * beta2.cos();
+            let ca2 = leg.azi2.zcos();
+            let den = a * ca2 * beta2.zcos();
             if den.abs() > 1e-12 && leg.m12 != 0.0 {
                 let step = err * den / leg.m12;
                 let cand = al - step;
@@ -402,14 +403,14 @@ pub fn direct(e: Ellipsoid, lat1d: f64, lon1d: f64, azi1d: f64, s12: f64) -> Dir
     let phi1 = lat1d * DEG;
     let alpha1 = azi1d * DEG;
     let beta1 = reduced(e, phi1);
-    let sb1 = beta1.sin();
-    let cb1 = beta1.cos();
-    let sa1 = alpha1.sin();
-    let ca1 = alpha1.cos();
+    let sb1 = beta1.zsin();
+    let cb1 = beta1.zcos();
+    let sa1 = alpha1.zsin();
+    let ca1 = alpha1.zcos();
     let sa0 = sa1 * cb1;
     let ca0 = hypot2(ca1, sa1 * sb1);
-    let sig1 = sb1.atan2(ca1 * cb1);
-    let om1 = (sa0 * sig1.sin()).atan2(sig1.cos());
+    let sig1 = sb1.zatan2(ca1 * cb1);
+    let om1 = (sa0 * sig1.zsin()).zatan2(sig1.zcos());
     let arc = Arc { k2: e.ep2() * ca0 * ca0, f };
     let i1_1 = int_i1(arc, sig1);
     let target = s12 / b + i1_1;
@@ -423,21 +424,21 @@ pub fn direct(e: Ellipsoid, lat1d: f64, lon1d: f64, azi1d: f64, s12: f64) -> Dir
             break;
         }
     }
-    let sb2 = ca0 * sig2.sin();
-    let cb2 = hypot2(sa0, ca0 * sig2.cos());
-    let beta2 = sb2.atan2(cb2);
-    let om2 = (sa0 * sig2.sin()).atan2(sig2.cos());
+    let sb2 = ca0 * sig2.zsin();
+    let cb2 = hypot2(sa0, ca0 * sig2.zcos());
+    let beta2 = sb2.zatan2(cb2);
+    let om2 = (sa0 * sig2.zsin()).zatan2(sig2.zcos());
     let lam12 = (om2 - f * sa0 * int_i3(arc, sig2)) - (om1 - f * sa0 * int_i3(arc, sig1));
     let j1 = i1_1 - int_i2(arc, sig1);
     let j2 = int_i1(arc, sig2) - int_i2(arc, sig2);
     let m12 = b
-        * (arc.d_i1(sig2) * sig2.sin() * sig1.cos()
-            - arc.d_i1(sig1) * sig1.sin() * sig2.cos()
-            - sig1.cos() * sig2.cos() * (j2 - j1));
+        * (arc.d_i1(sig2) * sig2.zsin() * sig1.zcos()
+            - arc.d_i1(sig1) * sig1.zsin() * sig2.zcos()
+            - sig1.zcos() * sig2.zcos() * (j2 - j1));
     Direct {
         lat2: geodetic(e, beta2) / DEG,
         lon2: wrap_pi(lon1d * DEG + lam12) / DEG,
-        azi2: wrap_pi(sa0.atan2(ca0 * sig2.cos())) / DEG,
+        azi2: wrap_pi(sa0.zatan2(ca0 * sig2.zcos())) / DEG,
         m12,
         a12: (sig2 - sig1) / DEG,
     }
@@ -475,9 +476,9 @@ pub fn quarter_meridian(e: Ellipsoid) -> f64 {
 /// the length of a whole parallel of latitude, metres
 pub fn parallel_length(e: Ellipsoid, latd: f64) -> f64 {
     let phi = latd * DEG;
-    let s = phi.sin();
+    let s = phi.zsin();
     let nrad = e.a / (1.0 - e.e2() * s * s).sqrt();
-    2.0 * PI * nrad * phi.cos()
+    2.0 * PI * nrad * phi.zcos()
 }
 
 pub struct Rhumb {
@@ -487,8 +488,8 @@ pub struct Rhumb {
 
 fn isometric(e: Ellipsoid, phi: f64) -> f64 {
     let ecc = e.ecc();
-    let s = phi.sin();
-    atanh(phi.sin()) - ecc * atanh(ecc * s)
+    let s = phi.zsin();
+    atanh(phi.zsin()) - ecc * atanh(ecc * s)
 }
 
 pub fn rhumb_inverse(e: Ellipsoid, lat1d: f64, lon1d: f64, lat2d: f64, lon2d: f64) -> Rhumb {
@@ -496,14 +497,14 @@ pub fn rhumb_inverse(e: Ellipsoid, lat1d: f64, lon1d: f64, lat2d: f64, lon2d: f6
     let phi2 = lat2d * DEG;
     let dlon = wrap_pi((lon2d - lon1d) * DEG);
     let dpsi = isometric(e, phi2) - isometric(e, phi1);
-    let azi = dlon.atan2(dpsi);
+    let azi = dlon.zatan2(dpsi);
     let dm = meridian_arc(e, lat2d) - meridian_arc(e, lat1d);
     let s = if dpsi.abs() > 1e-12 {
-        (dm / azi.cos()).abs()
+        (dm / azi.zcos()).abs()
     } else {
-        let s1 = phi1.sin();
+        let s1 = phi1.zsin();
         let nrad = e.a / (1.0 - e.e2() * s1 * s1).sqrt();
-        dlon.abs() * nrad * phi1.cos()
+        dlon.abs() * nrad * phi1.zcos()
     };
     Rhumb { s12: s, azi12: wrap_pi(azi) / DEG }
 }
@@ -513,16 +514,16 @@ pub fn rhumb_direct(e: Ellipsoid, lat1d: f64, lon1d: f64, azi12d: f64, s12: f64)
     let azi = azi12d * DEG;
     let phi1 = lat1d * DEG;
     let m1 = meridian_arc(e, lat1d);
-    let m2 = m1 + s12 * azi.cos();
+    let m2 = m1 + s12 * azi.zcos();
     let lat2 = inverse_meridian_arc(e, m2);
     let phi2 = lat2 * DEG;
     let dpsi = isometric(e, phi2) - isometric(e, phi1);
     let dlon = if dpsi.abs() > 1e-12 {
-        azi.tan() * dpsi
+        azi.ztan() * dpsi
     } else {
-        let s1 = phi1.sin();
+        let s1 = phi1.zsin();
         let nrad = e.a / (1.0 - e.e2() * s1 * s1).sqrt();
-        s12 * azi.sin() / (nrad * phi1.cos())
+        s12 * azi.zsin() / (nrad * phi1.zcos())
     };
     [wrap_pi(lon1d * DEG + dlon) / DEG, lat2]
 }
@@ -536,7 +537,7 @@ pub fn inverse_meridian_arc(e: Ellipsoid, m: f64) -> f64 {
     let mut phi = (m / quarter) * (PI / 2.0);
     for _ in 0..60 {
         let g = meridian_arc(e, phi / DEG) - m;
-        let s = phi.sin();
+        let s = phi.zsin();
         let w = 1.0 - e.e2() * s * s;
         let rho = e.a * (1.0 - e.e2()) / (w * w.sqrt());
         let dx = g / rho;
@@ -571,10 +572,10 @@ pub fn rhumb_line(e: Ellipsoid, lat1: f64, lon1: f64, lat2: f64, lon2: f64, n: u
 pub fn to_ecef(e: Ellipsoid, latd: f64, lond: f64, h: f64) -> [f64; 3] {
     let phi = latd * DEG;
     let lam = lond * DEG;
-    let sp = phi.sin();
-    let cp = phi.cos();
+    let sp = phi.zsin();
+    let cp = phi.zcos();
     let nrad = e.a / (1.0 - e.e2() * sp * sp).sqrt();
-    [(nrad + h) * cp * lam.cos(), (nrad + h) * cp * lam.sin(), (nrad * (1.0 - e.e2()) + h) * sp]
+    [(nrad + h) * cp * lam.zcos(), (nrad + h) * cp * lam.zsin(), (nrad * (1.0 - e.e2()) + h) * sp]
 }
 
 /// ECEF back to latitude, longitude and height: Bowring's step, then Newton.
@@ -584,29 +585,29 @@ pub fn from_ecef(e: Ellipsoid, x: f64, y: f64, z: f64) -> [f64; 3] {
     let e2v = e.e2();
     let ep2v = e.ep2();
     let p = hypot2(x, y);
-    let lon = y.atan2(x) / DEG;
+    let lon = y.zatan2(x) / DEG;
     if p < 1e-9 {
         let sign: f64 = if z >= 0.0 { 1.0 } else { -1.0 };
         return [sign * 90.0, 0.0, z.abs() - b];
     }
-    let th = (z * a).atan2(p * b);
-    let st = th.sin();
-    let ct = th.cos();
-    let mut phi = (z + ep2v * b * st * st * st).atan2(p - e2v * a * ct * ct * ct);
+    let th = (z * a).zatan2(p * b);
+    let st = th.zsin();
+    let ct = th.zcos();
+    let mut phi = (z + ep2v * b * st * st * st).zatan2(p - e2v * a * ct * ct * ct);
     for _ in 0..4 {
-        let sp = phi.sin();
+        let sp = phi.zsin();
         let nrad = a / (1.0 - e2v * sp * sp).sqrt();
-        let hh = p / phi.cos() - nrad;
-        let next = z.atan2(p * (1.0 - e2v * nrad / (nrad + hh)));
+        let hh = p / phi.zcos() - nrad;
+        let next = z.zatan2(p * (1.0 - e2v * nrad / (nrad + hh)));
         if (next - phi).abs() < 1e-16 {
             phi = next;
             break;
         }
         phi = next;
     }
-    let sp = phi.sin();
+    let sp = phi.zsin();
     let nrad = a / (1.0 - e2v * sp * sp).sqrt();
-    let h = p / phi.cos() - nrad;
+    let h = p / phi.zcos() - nrad;
     [phi / DEG, lon, h]
 }
 
@@ -617,19 +618,19 @@ pub fn to_enu(e: Ellipsoid, lat0: f64, lon0: f64, h0: f64, latd: f64, lond: f64,
     let dx = p[0] - o[0];
     let dy = p[1] - o[1];
     let dz = p[2] - o[2];
-    let sp = (lat0 * DEG).sin();
-    let cp = (lat0 * DEG).cos();
-    let sl = (lon0 * DEG).sin();
-    let cl = (lon0 * DEG).cos();
+    let sp = (lat0 * DEG).zsin();
+    let cp = (lat0 * DEG).zcos();
+    let sl = (lon0 * DEG).zsin();
+    let cl = (lon0 * DEG).zcos();
     [-sl * dx + cl * dy, -sp * cl * dx - sp * sl * dy + cp * dz, cp * cl * dx + cp * sl * dy + sp * dz]
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn from_enu(e: Ellipsoid, lat0: f64, lon0: f64, h0: f64, en: f64, nn: f64, un: f64) -> [f64; 3] {
-    let sp = (lat0 * DEG).sin();
-    let cp = (lat0 * DEG).cos();
-    let sl = (lon0 * DEG).sin();
-    let cl = (lon0 * DEG).cos();
+    let sp = (lat0 * DEG).zsin();
+    let cp = (lat0 * DEG).zcos();
+    let sl = (lon0 * DEG).zsin();
+    let cl = (lon0 * DEG).zcos();
     let o = to_ecef(e, lat0, lon0, h0);
     let x = o[0] - sl * en - sp * cl * nn + cp * cl * un;
     let y = o[1] + cl * en - sp * sl * nn + cp * sl * un;
@@ -642,10 +643,10 @@ pub fn from_enu(e: Ellipsoid, lat0: f64, lon0: f64, h0: f64, en: f64, nn: f64, u
 fn zone_area(e: Ellipsoid, phi: f64) -> f64 {
     let bb = e.b();
     if e.f == 0.0 {
-        return e.a * e.a * phi.sin();
+        return e.a * e.a * phi.zsin();
     }
     let ecc = e.ecc();
-    let s = phi.sin();
+    let s = phi.zsin();
     (bb * bb / 2.0) * (s / (1.0 - e.e2() * s * s) + atanh(ecc * s) / ecc)
 }
 
@@ -658,8 +659,8 @@ struct EdgeCtx {
 }
 
 fn edge_integrand(c: EdgeCtx, om: f64) -> f64 {
-    let so = om.sin();
-    let co = om.cos();
+    let so = om.zsin();
+    let co = om.zcos();
     let d = hypot2(so, c.sa0 * co);
     if d == 0.0 {
         return 0.0;
@@ -669,7 +670,7 @@ fn edge_integrand(c: EdgeCtx, om: f64) -> f64 {
     let cs = c.sa0.abs() * co / d;
     let sb = c.ca0 * ss;
     let cb = hypot2(c.sa0, c.ca0 * cs);
-    let phi = sb.atan2((1.0 - c.e.f) * cb);
+    let phi = sb.zatan2((1.0 - c.e.f) * cb);
     let dlam = 1.0 - c.e.f * c.arc.d_i3_sin(ss) * (1.0 - c.ca0 * c.ca0 * ss * ss);
     zone_area(c.e, phi) * dlam
 }
@@ -702,19 +703,19 @@ pub fn polygon_area(e: Ellipsoid, lonlat: &[f64]) -> AreaResult {
         let phi1 = lat1 * DEG;
         let beta1 = reduced(e, phi1);
         let alpha1 = inv.azi1 * DEG;
-        let sb1 = beta1.sin();
-        let cb1 = beta1.cos();
-        let sa1 = alpha1.sin();
-        let ca1 = alpha1.cos();
+        let sb1 = beta1.zsin();
+        let cb1 = beta1.zcos();
+        let sa1 = alpha1.zsin();
+        let ca1 = alpha1.zcos();
         let sa0 = sa1 * cb1;
         let ca0 = hypot2(ca1, sa1 * sb1);
-        let sig1 = sb1.atan2(ca1 * cb1);
+        let sig1 = sb1.zatan2(ca1 * cb1);
         let sig12 = inv.a12 * DEG;
         let sig2 = sig1 + sig12;
         let ctx = EdgeCtx { e, arc: Arc { k2: e.ep2() * ca0 * ca0, f: e.f }, sa0, ca0 };
         let dlam = wrap_pi((lon2 - lon1) * DEG);
         let dom = dlam + e.f * sa0 * (int_i3(ctx.arc, sig2) - int_i3(ctx.arc, sig1));
-        let om1 = (sa0 * sig1.sin()).atan2(sig1.cos());
+        let om1 = (sa0 * sig1.zsin()).zatan2(sig1.zcos());
         area += integrate_range(om1, om1 + dom, |om| edge_integrand(ctx, om));
         sweep += dlam;
     }

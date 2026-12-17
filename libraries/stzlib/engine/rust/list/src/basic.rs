@@ -6,7 +6,7 @@
 //! list.zig answers for a null pointer. A value handle (`Node`) is the one stz_value makes or `get` answers.
 
 use crate::list::{
-    List, Mode, Node, Plain, ValueIndex, ValueSet, boxed, compare_cs, dup, eql_cs, from_one, merge_sort, set_content,
+    List, Mode, Node, Plain, ValueIndex, ValueSet, boxed, compare_cs, dup, eql_cs, from_one, merge_order, merge_sort, set_content,
     to_i32, to_i64,
 };
 use stz_valuecore as core;
@@ -371,13 +371,23 @@ fn sort_items(l: &List, cs: bool, descending: bool) {
     if nodes.len() <= 1 {
         return;
     }
-    let keyed: Vec<(Plain, Node)> = nodes.into_iter().map(|n| (n.snap(), n)).collect();
-    let sorted = if descending {
-        merge_sort(keyed, &|a: &(Plain, Node), b: &(Plain, Node)| compare_cs(&a.0, &b.0, cs) > 0)
+    let keys: Vec<Plain> = nodes.iter().map(Node::snap).collect();
+    let order = if let Some(ints) = keys.iter().map(|k| if let Plain::Int(n) = k { Some(*n) } else { None }).collect::<Option<Vec<i64>>>() {
+        // integers only: their order is total, so the standard library's stable sort gives the one stable order the
+        // merge sort gives, equal items in their first order, at a fraction of its time
+        let mut order: Vec<usize> = (0..ints.len()).collect();
+        if descending {
+            order.sort_by(|a, b| ints[*b].cmp(&ints[*a]));
+        } else {
+            order.sort_by_key(|i| ints[*i]);
+        }
+        order
+    } else if descending {
+        merge_order(&keys, &|a: &Plain, b: &Plain| compare_cs(a, b, cs) > 0)
     } else {
-        merge_sort(keyed, &|a: &(Plain, Node), b: &(Plain, Node)| compare_cs(&a.0, &b.0, cs) < 0)
+        merge_order(&keys, &|a: &Plain, b: &Plain| compare_cs(a, b, cs) < 0)
     };
-    *l.lock() = sorted.into_iter().map(|(_, n)| n).collect();
+    *l.lock() = order.iter().filter_map(|i| nodes.get(*i).cloned()).collect();
 }
 
 pub fn sort_cs(l: Option<&List>, cs: i32) -> i32 {

@@ -1,0 +1,50 @@
+List and geo brought level with the Zig, and the Zig's own math functions in Rust (stzlib-rust desk, 2026-12-17)
+
+Runtime: haro.exe for both engines. Times in milliseconds unless marked.
+
+1. Where the gap was. The 14 programs of the speed ranking not rerun after SHA256-SHARED-01 ran on both
+   engines in both orders: identical output on 13; education/worlds stopped at the 400 s limit on both. The
+   login programs were already level. Five short programs were still 1.5 to 4 times slower on the Rust:
+   list/03_engine_millions, geo/stzGeoMap_defects, graphics/geo_gallery, faculty/flows, math/readable.
+
+2. stz_list. A probe of single calls (base/test/_probe/p6.ring in the switch copy), Zig / Rust before / Rust after:
+     union of 1M and 1M integers            77-122 / 650-733 / 188-205
+     intersection of the same               83-120 / 651-681 / 136-153
+     sort of 1M integers                    11-17  / 686-726 / 53-58
+     marshal 1M integers into the engine    14-36  / 55-70   / unchanged
+   Three causes, fixed:
+   - The value set hashed with the standard library's SipHash and kept a vector per key: now a word-at-a-time
+     hasher, entries chained in one table. Equality is still decided by the same comparison, so no answer can
+     change.
+   - The merge sort made new vectors at every level: it now sorts positions in one buffer, splitting where it
+     always split, so its order is the same for every comparison, NaN included (a test keeps the old sort as the
+     reference).
+   - Two lists of integers now take the Zig's dense path (a set of numbers); a list of integers sorts with the
+     standard library's stable sort (a total order gives the one stable answer).
+   Left: every item is one shared value node (an allocation each), where the Zig keeps a dense array. That is
+   the 2 to 4 times on marshalling.
+   list/03_engine_millions: Rust 4.2-5.9 s before, 2.4 s after; Zig 1.7-1.8 s. Guard 462 of 462. Crate tests 66.
+
+3. stz_geo, and the new crate stz_libm. A map of Niger's regions spent its time in the ellipsoid area of a
+   polygon: AreaKm2Of took 45 to 52 ms a call on the Rust, 8 to 9 on the Zig. Same algorithm; the difference
+   was the math library. On the Rust's Windows target, f64::sin and its kin come from the MinGW runtime: 33 ns
+   for one sin, cos or atan2 (4 million calls: sin 131 ms, cos 133, atan2 138, ln 81, sqrt 5). The Zig library
+   imports no math function: Zig 0.15.2 computes sin, cos, tan and log in its compiler_rt and atan, atan2,
+   asin, acos in std.math, ported from musl.
+   stz_libm ports those eight, line by line (the 2/pi table copied from the Zig file by a script). Checks:
+   - within 1 ulp of Microsoft's C runtime (read through Python's math module) on 4,500 sin/cos/tan values from
+     2^-30 to 2^1020; 4,385 bit-identical;
+   - within 1 to 2 ulps of the platform for log, atan, asin, acos and atan2 over 200,000 points;
+   - large arguments go through the long reduction: sin(1e22), cos(1e22), sin(1e300), cos(1e300) and
+     sin/cos of the largest double equal Microsoft's values bit for bit.
+   It found the MinGW runtime WRONG for large and near-multiple-of-pi arguments: cos(1e22) = 0.4859 where the
+   value is 0.5232; sin(1823086144) 43 million ulps off; sin(-8039.3359375) 191 ulps off. Every Rust group that
+   calls f64::sin on large arguments carries that error today; the Zig groups do not.
+   stz_geo now calls stz_libm for its 524 calls (x.zsin() where it wrote x.sin()). Guard 370 of 370; crate
+   tests 21. The 17 geo programs, both orders: 17 of 17 identical to the Zig, graphics/geo_ellipsoid included,
+   which differed in its last digits in the first sweep. geo/stzGeoMap_defects 2.5 s before, 0.7-0.8 s after,
+   Zig 0.7 s; graphics/geo_gallery 1.0 s before, 0.3-0.4 after, Zig 0.3-0.4.
+   exp and pow still come from the platform in the Rust (the Zig computes them itself too): next.
+
+4. Still slower after this: faculty/flows (Rust 5.1-5.4 s, Zig 2.2-2.6), math/readable (6.1-6.3, 4.1-4.2),
+   image/image_geom (20-22, 8.4). Not yet traced.
