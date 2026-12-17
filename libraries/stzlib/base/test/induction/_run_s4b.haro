@@ -1,0 +1,572 @@
+load "../../stzBase.ring"
+
+# Rung S4b's run: a small model as a second proposer beside the pattern learner, on the Regel tasks, counted as
+# README.md's rule says.
+#
+#     haro _run_s4b.haro             (from base/test/induction, STZ_ENGINE_DIR set)
+#
+# S4B_SPLIT    "dev" (the 54 to build on, the default) or "judge" (the 52 judged once)
+# S4B_MODEL    the GGUF file of the model (a chat model that reads the ChatML turns below)
+# S4B_K        how many answers the model gives per task: the first greedy, the others sampled (default 5)
+# S4B_TEMP     the temperature of the sampled answers, in hundredths (default 70)
+# S4B_FIX      when no answer fits, how many times the greedy answer is told what it got wrong and asked again (default 0)
+# S4B_JOURNAL  when set, the journal of model calls every answer is kept in (stzModelJournal); a second run replays it
+# S4B_OUT      when set, a file the rows and the totals are written to as well
+#
+# The model reads the task's sentence and its examples; the learner reads the examples only. Neither reads the authors'
+# pattern (the "gt" rows of induction_so.tsv are skipped). The judging strings carry the authors' answer as their label.
+# A model's answer becomes a candidate only when it compiles and passes every example of its task (the same verifier as
+# the learner's: the engine's PCRE2, anchored at both ends).
+
+func S4NowNs
+	return Floor(Float(StzEngineWatchTimestampNs()))
+end
+
+func S4Split(ptRow)
+	vOut = []
+	tRest = ptRow
+	nAt = SubStr(tRest, Char(9))
+	while nAt > 0
+		vOut + Left(tRest, nAt - 1)
+		tRest = Right(tRest, Len(tRest) - nAt)
+		nAt = SubStr(tRest, Char(9))
+	end
+	vOut + tRest
+	return vOut
+end
+
+func S4Unescape(ptText)
+	if SubStr(ptText, Char(92)) = 0
+		return ptText
+	end
+	tOut = ""
+	vC = StzChars(ptText)
+	nN = Len(vC)
+	nI = 1
+	while nI <= nN
+		tC = vC[nI]
+		if tC = Char(92) and nI < nN
+			tNext = vC[nI + 1]
+			if tNext = "t"
+				tOut = tOut + Char(9)
+			elseif tNext = "n"
+				tOut = tOut + Char(10)
+			elseif tNext = "r"
+				tOut = tOut + Char(13)
+			else
+				tOut = tOut + tNext
+			end
+			nI = nI + 2
+		else
+			tOut = tOut + tC
+			nI = nI + 1
+		end
+	end
+	return tOut
+end
+
+func S4Rows(ptPath)
+	vOut = []
+	vRows = Str2List(SubStr(Read(ptPath), Char(13), ""))
+	nRows = Len(vRows)
+	for nAt = 2 to nRows
+		if vRows[nAt] != ""
+			vOut + S4Split(vRows[nAt])
+		end
+	end
+	return vOut
+end
+
+func S4Accepts(pxH, ptText)
+	return StzEngineRegexMatch(pxH, ptText, 1) = 1
+end
+
+func S4Handle(ptPattern)
+	return StzEngineRegexNew(Char(92) + "A(?:" + ptPattern + ")" + Char(92) + "z", 0)
+end
+
+# 1 when the pattern compiles and passes every example: accepts each yes-string, refuses each no-string
+func S4Fits(ptPattern, pvYes, pvNo)
+	if ptPattern = ""
+		return 0
+	end
+	xH = S4Handle(ptPattern)
+	if StzIsNullValue(xH)
+		return 0
+	end
+	nOk = 1
+	for tY in pvYes
+		if not S4Accepts(xH, tY)
+			nOk = 0
+		end
+	end
+	for tN in pvNo
+		if S4Accepts(xH, tN)
+			nOk = 0
+		end
+	end
+	StzEngineRegexFree(xH)
+	return nOk
+end
+
+# what a pattern gets wrong on its task's examples, as a sentence for the model: "" when it fits them all
+func S4WhatIsWrong(ptPattern, pvYes, pvNo)
+	if ptPattern = ""
+		return "That answer holds no pattern."
+	end
+	xH = S4Handle(ptPattern)
+	if StzIsNullValue(xH)
+		return "That pattern does not compile."
+	end
+	tOut = ""
+	for tY in pvYes
+		if not S4Accepts(xH, tY)
+			tOut = "That pattern does not match " + Char(34) + tY + Char(34) + ", which it must match."
+			exit
+		end
+	end
+	for tN in pvNo
+		if S4Accepts(xH, tN)
+			tOut = tOut + " " + "That pattern matches " + Char(34) + tN + Char(34) + ", which it must not match."
+			tOut = Trim(tOut)
+			exit
+		end
+	end
+	StzEngineRegexFree(xH)
+	return tOut
+end
+
+# [ wrong accepts, wrong refusals ] of a pattern on a task's judging strings
+func S4Judge(ptPattern, pvJudge)
+	xH = S4Handle(ptPattern)
+	nA = 0
+	nR = 0
+	for vJ in pvJudge
+		bSays = S4Accepts(xH, vJ[2])
+		if bSays and vJ[1] = "-"
+			nA = nA + 1
+		end
+		if not bSays and vJ[1] = "+"
+			nR = nR + 1
+		end
+	end
+	StzEngineRegexFree(xH)
+	return [ nA, nR ]
+end
+
+# the pattern in a model's answer: its first line that is not blank and not a code fence, without surrounding
+# backticks, quotes or slashes
+func S4Clean(ptAnswer)
+	vL = Str2List(SubStr(ptAnswer, Char(13), ""))
+	tLine = ""
+	for tL in vL
+		tT = Trim(tL)
+		if tT != "" and Left(tT, 3) != "```"
+			tLine = tT
+			exit
+		end
+	end
+	nGuard = 0
+	while Len(tLine) >= 2 and nGuard < 3
+		nGuard = nGuard + 1
+		tA = Left(tLine, 1)
+		tZ = Right(tLine, 1)
+		if (tA = "`" and tZ = "`") or (tA = "/" and tZ = "/") or (tA = Char(34) and tZ = Char(34))
+			tLine = Trim(SubStr(tLine, 2, Len(tLine) - 2))
+		else
+			exit
+		end
+	end
+	return tLine
+end
+
+func S4Quoted(pvStrings)
+	tOut = ""
+	for tS in pvStrings
+		tOut = tOut + "  " + Char(34) + tS + Char(34) + Char(10)
+	end
+	return tOut
+end
+
+# one task as a user turn, then the opening of the model's answer. The task's text and strings are data, so they pass
+# through StzChatSafeText (no turn marker of their own); the answer opens as the library's StzChatPrompt opens it for
+# the loaded model (an empty thinking block for a model that thinks)
+func S4Turn(ptText, pvYes, pvNo)
+	tNl = Char(10)
+	tUser = "Task: " + ptText + tNl + "Strings it must match:" + tNl + S4Quoted(pvYes) + "Strings it must not match:" + tNl + S4Quoted(pvNo)
+	return "<|im_start|>user" + tNl + StzChatSafeText(tUser) + "<|im_end|>" + tNl + "<|im_start|>assistant" + tNl + $tS4Tail
+end
+
+# what the answer opens with, for the loaded model: the thinking-off forms StzChatPrompt uses
+func S4Tail
+	tArch = Lower(StzEngineNeuralModelArch())
+	if tArch = "qwen3"
+		return "<think>" + Char(10) + Char(10) + "</think>" + Char(10) + Char(10)
+	end
+	if StzIsTrue(StzChatHasToken("<think>"))
+		return "<think></think>"
+	end
+	return ""
+end
+
+# the opening every task's prompt shares: what is asked, then three finished examples from build tasks 1, 2 and 3
+func S4Opening
+	tNl = Char(10)
+	tE = "<|im_end|>" + tNl
+	tOut = $tS4Head + "<|im_start|>system" + tNl + "You write one regular expression, in PCRE syntax, that matches a WHOLE string exactly when the task says it should. Answer with the expression alone, on one line, without anchors, quotes or explanation." + tE
+	tOut = tOut + S4Turn("write a regular expression that only matches strings, no numbers, no special character, just letters from A - Z.", [ "peter", "alex", "ramon", "thomas" ], [ "pe<.?ter", "ale8", "?ramon", "tho<>?mass" ]) + "[A-Za-z]+" + tE
+	tOut = tOut + S4Turn("write regular expression in C# to validate that the input does not contain double spaces", [ "white snake", "white snake valley" ], [ "white  snake" ]) + "(?!.*  ).+" + tE
+	tOut = tOut + S4Turn("write regular expression that allows only digits, characters like " + Char(34) + "&" + Char(34) + " " + Char(34) + "|" + Char(34) + " " + Char(34) + "." + Char(34) + " " + Char(34) + "(" + Char(34) + " " + Char(34) + ")" + Char(34) + " and spaces", [ "(0.4545 && 0.567) || 456", "0.456 && 0.567" ], [ "9876-5-4321", "9876-5-4321 (attack)", "(0.4545 && 0.567) || 456 && (me)" ]) + "[0-9&|.() ]+" + tE
+	return tOut
+end
+
+func S4Has(pvList, ptText)
+	for tX in pvList
+		if tX = ptText
+			return 1
+		end
+	end
+	return 0
+end
+
+# a list followed by the items of another it does not hold
+func S4Then(pvA, pvB)
+	vOut = []
+	for tX in pvA
+		vOut + tX
+	end
+	for tX in pvB
+		if S4Has(vOut, tX) = 0
+			vOut + tX
+		end
+	end
+	return vOut
+end
+
+$tS4Tail = ""
+$tS4Head = ""
+tSplit = SysGet("S4B_SPLIT")
+if tSplit = ""
+	tSplit = "dev"
+end
+tOutPath = SysGet("S4B_OUT")
+tModel = SysGet("S4B_MODEL")
+nK = 5
+if SysGet("S4B_K") != ""
+	nK = Number(SysGet("S4B_K"))
+end
+nTempH = 70
+if SysGet("S4B_TEMP") != ""
+	nTempH = Number(SysGet("S4B_TEMP"))
+end
+fTemp = Float(nTempH) / 100.0f
+tJournal = SysGet("S4B_JOURNAL")
+nFix = 0
+if SysGet("S4B_FIX") != ""
+	nFix = Number(SysGet("S4B_FIX"))
+end
+
+# the tasks: id -> kind, yes, no, in the file's order
+vIds = []
+vKinds = []
+vYes = []
+vNo = []
+for vR in S4Rows("induction_so.tsv")
+	if vR[2] = tSplit and vR[4] != "gt"
+		tId = vR[1]
+		nTask = 0
+		nN = Len(vIds)
+		for nI = 1 to nN
+			if vIds[nI] = tId
+				nTask = nI
+				exit
+			end
+		end
+		if nTask = 0
+			vIds + tId
+			vKinds + vR[3]
+			vYes + []
+			vNo + []
+			nTask = Len(vIds)
+		end
+		tS = ""
+		if Len(vR) >= 5
+			tS = S4Unescape(vR[5])
+		end
+		if vR[4] = "+"
+			vYes[nTask] + tS
+		else
+			vNo[nTask] + tS
+		end
+	end
+end
+nTasks = Len(vIds)
+
+# the sentence of each task
+vTexts = []
+for tId in vIds
+	vTexts + ""
+end
+for vR in S4Rows("induction_so_text.tsv")
+	for nI = 1 to nTasks
+		if vIds[nI] = vR[1]
+			if Len(vR) >= 3
+				vTexts[nI] = S4Unescape(vR[3])
+			end
+			exit
+		end
+	end
+end
+
+# the judging strings of those tasks
+vJudge = []
+for tId in vIds
+	vJudge + []
+end
+for vR in S4Rows("induction_so_judging.tsv")
+	for nI = 1 to nTasks
+		if vIds[nI] = vR[1]
+			tS = ""
+			if Len(vR) >= 3
+				tS = S4Unescape(vR[3])
+			end
+			vJudge[nI] + [ vR[2], tS ]
+			exit
+		end
+	end
+end
+
+if tJournal != ""
+	StzOpenModelJournal(tJournal)
+end
+nT0 = S4NowNs()
+StzNeuralModelQ(tModel)
+nLoadMs = Floor((S4NowNs() - nT0) / 1000000)
+if not StzIsTrue(StzHasGenerativeModel())
+	StzRaise("_run_s4b: no generative model loaded from " + tModel)
+end
+$tS4Tail = S4Tail()
+$tS4Head = ""
+if Lower(StzEngineNeuralModelArch()) = "lfm3" and StzIsTrue(StzChatHasToken("<|startoftext|>"))
+	$tS4Head = "<|startoftext|>"
+end
+tOpening = S4Opening()
+
+# the orders compared, each a list of patterns per task:
+#   1 learner alone (S4a)          2 model alone, in the order offered      3 model alone, most offered first
+#   4 model, then learner          5 model most offered first, then learner 6 learner, then model
+vOrderNames = [ "learner alone", "model alone", "model alone, most offered first", "model then learner", "model most offered first then learner", "learner then model" ]
+nOrders = Len(vOrderNames)
+# per order: cost, wrong accepts, wrong refusals, no pattern, exact1 shape, exact1 logic, exact3 shape, exact3 logic, cost shape, cost logic, broken
+vTot = []
+for nO = 1 to nOrders
+	vTot + [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
+end
+
+vLines = []
+vLines + ("S4b run, split " + tSplit + ", " + String(nTasks) + " tasks, model " + StzModelFileName(tModel) + ", " + String(nK) + " answers a task (the first greedy, then temperature " + String(nTempH) + "/100), model loaded in " + String(nLoadMs) + " ms")
+vLines + ("id  kind  answers fit  model ms  | first pattern of each order: wrong accepts/wrong refusals")
+
+nFloor = 0
+nShape = 0
+nLogic = 0
+nModelMsAll = 0
+nAnswersAll = 0
+nFitAll = 0
+nFixed = 0
+nFixCalls = 0
+for nT = 1 to nTasks
+	nPlus = 0
+	for vJ in vJudge[nT]
+		if vJ[1] = "+"
+			nPlus = nPlus + 1
+		end
+	end
+	nFloor = nFloor + nPlus
+	if vKinds[nT] = "shape"
+		nShape = nShape + 1
+	else
+		nLogic = nLogic + 1
+	end
+
+	oL = new stzPatternLearner
+	vLearner = oL.Learn(vYes[nT], vNo[nT])
+
+	# the model's answers; a fitting one is a candidate, counted once however often it was offered
+	tPrompt = tOpening + S4Turn(vTexts[nT], vYes[nT], vNo[nT])
+	vM = []
+	vVotes = []
+	nFit = 0
+	nM0 = S4NowNs()
+	for nS = 1 to nK
+		if nS = 1
+			tAns = StzGenerateXT(tPrompt, [ [:MaxTokens, 64], [:Temperature, 0] ])
+		else
+			tAns = StzGenerateXT(tPrompt, [ [:MaxTokens, 64], [:Temperature, fTemp], [:Seed, nS - 1] ])
+		end
+		tP = S4Clean(tAns)
+		if S4Fits(tP, vYes[nT], vNo[nT]) = 1
+			nFit = nFit + 1
+			nAt = 0
+			nV = Len(vM)
+			for nI = 1 to nV
+				if vM[nI] = tP
+					nAt = nI
+					exit
+				end
+			end
+			if nAt = 0
+				vM + tP
+				vVotes + 1
+			else
+				vVotes[nAt] = vVotes[nAt] + 1
+			end
+		end
+	end
+	# when no answer fits, the greedy answer is shown what it got wrong, up to nFix times
+	nTaskFix = 0
+	if Len(vM) = 0 and nFix > 0
+		tConv = tPrompt
+		tAns = StzGenerateXT(tPrompt, [ [:MaxTokens, 64], [:Temperature, 0] ])
+		for nF = 1 to nFix
+			tP = S4Clean(tAns)
+			tWrong = S4WhatIsWrong(tP, vYes[nT], vNo[nT])
+			tConv = tConv + tAns + "<|im_end|>" + Char(10) + "<|im_start|>user" + Char(10) + StzChatSafeText(tWrong + " Write a corrected pattern.") + "<|im_end|>" + Char(10) + "<|im_start|>assistant" + Char(10) + $tS4Tail
+			tAns = StzGenerateXT(tConv, [ [:MaxTokens, 64], [:Temperature, 0] ])
+			nTaskFix = nTaskFix + 1
+			tP = S4Clean(tAns)
+			if S4Fits(tP, vYes[nT], vNo[nT]) = 1
+				vM + tP
+				vVotes + 1
+				nFixed = nFixed + 1
+				exit
+			end
+		end
+	end
+	nFixCalls = nFixCalls + nTaskFix
+	nModelMs = Floor((S4NowNs() - nM0) / 1000000)
+	nModelMsAll = nModelMsAll + nModelMs
+	nAnswersAll = nAnswersAll + nK
+	nFitAll = nFitAll + nFit
+
+	# most offered first; ties keep the order offered
+	vMv = []
+	vUsed = []
+	nV = Len(vM)
+	for nI = 1 to nV
+		vUsed + 0
+	end
+	for nPick = 1 to nV
+		nBest = 0
+		for nI = 1 to nV
+			if vUsed[nI] = 0
+				if nBest = 0
+					nBest = nI
+				elseif vVotes[nI] > vVotes[nBest]
+					nBest = nI
+				end
+			end
+		end
+		vUsed[nBest] = 1
+		vMv + vM[nBest]
+	end
+
+	vLists = [ vLearner, vM, vMv, S4Then(vM, vLearner), S4Then(vMv, vLearner), S4Then(vLearner, vM) ]
+	tRow = vIds[nT] + "  " + vKinds[nT] + "  " + String(nK) + " " + String(nFit) + "  " + String(nModelMs) + "  |"
+	for nO = 1 to nOrders
+		vP = vLists[nO]
+		nP = Len(vP)
+		# rule 1: every returned pattern passes every example of its task
+		for tP in vP
+			if S4Fits(tP, vYes[nT], vNo[nT]) = 0
+				vTot[nO][11] = vTot[nO][11] + 1
+				vLines + ("  BROKEN: task " + vIds[nT] + " order " + String(nO) + " pattern " + tP)
+			end
+		end
+		nA = 0
+		nR = nPlus
+		bE1 = false
+		bE3 = false
+		if nP = 0
+			vTot[nO][4] = vTot[nO][4] + 1
+		else
+			nUpTo = nP
+			if nUpTo > 3
+				nUpTo = 3
+			end
+			for nI = 1 to nUpTo
+				vC = S4Judge(vP[nI], vJudge[nT])
+				if nI = 1
+					nA = vC[1]
+					nR = vC[2]
+					if nA = 0 and nR = 0
+						bE1 = true
+					end
+				end
+				if vC[1] = 0 and vC[2] = 0
+					bE3 = true
+				end
+			end
+		end
+		vTot[nO][1] = vTot[nO][1] + 3 * nA + nR
+		vTot[nO][2] = vTot[nO][2] + nA
+		vTot[nO][3] = vTot[nO][3] + nR
+		if vKinds[nT] = "shape"
+			vTot[nO][9] = vTot[nO][9] + 3 * nA + nR
+			if bE1
+				vTot[nO][5] = vTot[nO][5] + 1
+			end
+			if bE3
+				vTot[nO][7] = vTot[nO][7] + 1
+			end
+		else
+			vTot[nO][10] = vTot[nO][10] + 3 * nA + nR
+			if bE1
+				vTot[nO][6] = vTot[nO][6] + 1
+			end
+			if bE3
+				vTot[nO][8] = vTot[nO][8] + 1
+			end
+		end
+		tRow = tRow + " " + String(nA) + "/" + String(nR)
+	end
+	vLines + tRow
+	tModelFirst = "(none)"
+	if Len(vM) > 0
+		tModelFirst = vM[1]
+	end
+	tLearnerFirst = "(none)"
+	if Len(vLearner) > 0
+		tLearnerFirst = vLearner[1]
+	end
+	vLines + ("     model: " + tModelFirst + "     learner: " + tLearnerFirst)
+end
+
+vLines + ("")
+vLines + ("cost of the floor (the yes-strings written literally): " + String(nFloor))
+vLines + ("shape tasks " + String(nShape) + ", logic tasks " + String(nLogic))
+for nO = 1 to nOrders
+	vX = vTot[nO]
+	vLines + ("")
+	vLines + ("order " + String(nO) + ", " + vOrderNames[nO] + ":")
+	vLines + ("  returned patterns failing their own examples (must be 0): " + String(vX[11]))
+	vLines + ("  cost of the first patterns: " + String(vX[1]) + "  (wrong accepts " + String(vX[2]) + ", wrong refusals " + String(vX[3]) + "; shape " + String(vX[9]) + ", logic " + String(vX[10]) + ")")
+	vLines + ("  tasks with no pattern: " + String(vX[4]))
+	vLines + ("  exact, first pattern: shape " + String(vX[5]) + " of " + String(nShape) + ", logic " + String(vX[6]) + " of " + String(nLogic) + "; within three: shape " + String(vX[7]) + ", logic " + String(vX[8]))
+end
+vLines + ("")
+vLines + ("model answers " + String(nAnswersAll) + ", fitting their examples " + String(nFitAll) + ", model time " + String(nModelMsAll) + " ms")
+vLines + ("repair rounds (at most " + String(nFix) + " a task, when no answer fit): " + String(nFixCalls) + " asked, " + String(nFixed) + " tasks given a fitting pattern")
+if tJournal != ""
+	vRep = StzCloseModelJournal()
+	vLines + ("journal of model calls: " + tJournal)
+end
+
+tAll = ""
+for tL in vLines
+	? tL
+	tAll = tAll + tL + Char(10)
+end
+if tOutPath != ""
+	Write(tOutPath, tAll)
+end
