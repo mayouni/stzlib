@@ -1,0 +1,352 @@
+load "../../stzBase.ring"
+load "../../regex/stzPatternLearner.haro"
+
+# Rung S4a's run: the pattern learner on the Regel tasks, counted as README.md's rule says.
+#
+#     haro _run_s4a.haro             (from base/test/induction, STZ_ENGINE_DIR set)
+#
+# S4A_SPLIT names the tasks: "dev" (the 54 to build on, the default) or "judge" (the 52 judged once).
+# S4A_OUT, when set, is a file the rows and the totals are written to as well.
+# The learner gets each task's yes-strings and no-strings only; this program never reads the authors' pattern (the
+# "gt" rows of induction_so.tsv are skipped). The judging strings carry the authors' answer as their label.
+
+func S4NowNs
+	return Floor(Float(StzEngineWatchTimestampNs()))
+end
+
+func S4Split(ptRow)
+	vOut = []
+	tRest = ptRow
+	nAt = SubStr(tRest, Char(9))
+	while nAt > 0
+		vOut + Left(tRest, nAt - 1)
+		tRest = Right(tRest, Len(tRest) - nAt)
+		nAt = SubStr(tRest, Char(9))
+	end
+	vOut + tRest
+	return vOut
+end
+
+func S4Unescape(ptText)
+	if SubStr(ptText, Char(92)) = 0
+		return ptText
+	end
+	tOut = ""
+	vC = StzChars(ptText)
+	nN = Len(vC)
+	nI = 1
+	while nI <= nN
+		tC = vC[nI]
+		if tC = Char(92) and nI < nN
+			tNext = vC[nI + 1]
+			if tNext = "t"
+				tOut = tOut + Char(9)
+			elseif tNext = "n"
+				tOut = tOut + Char(10)
+			elseif tNext = "r"
+				tOut = tOut + Char(13)
+			else
+				tOut = tOut + tNext
+			end
+			nI = nI + 2
+		else
+			tOut = tOut + tC
+			nI = nI + 1
+		end
+	end
+	return tOut
+end
+
+func S4Rows(ptPath)
+	vOut = []
+	vRows = Str2List(SubStr(Read(ptPath), Char(13), ""))
+	nRows = Len(vRows)
+	for nAt = 2 to nRows
+		if vRows[nAt] != ""
+			vOut + S4Split(vRows[nAt])
+		end
+	end
+	return vOut
+end
+
+func S4Accepts(pxH, ptText)
+	return StzEngineRegexMatch(pxH, ptText, 1) = 1
+end
+
+func S4Handle(ptPattern)
+	return StzEngineRegexNew(Char(92) + "A(?:" + ptPattern + ")" + Char(92) + "z", 0)
+end
+
+tSplit = SysGet("S4A_SPLIT")
+if tSplit = ""
+	tSplit = "dev"
+end
+tOutPath = SysGet("S4A_OUT")
+
+# the tasks: id -> kind, yes, no, in the file's order
+vIds = []
+vKinds = []
+vYes = []
+vNo = []
+for vR in S4Rows("induction_so.tsv")
+	if vR[2] = tSplit and vR[4] != "gt"
+		tId = vR[1]
+		nTask = 0
+		nN = Len(vIds)
+		for nI = 1 to nN
+			if vIds[nI] = tId
+				nTask = nI
+				exit
+			end
+		end
+		if nTask = 0
+			vIds + tId
+			vKinds + vR[3]
+			vYes + []
+			vNo + []
+			nTask = Len(vIds)
+		end
+		tS = ""
+		if Len(vR) >= 5
+			tS = S4Unescape(vR[5])
+		end
+		if vR[4] = "+"
+			vYes[nTask] + tS
+		else
+			vNo[nTask] + tS
+		end
+	end
+end
+
+# the judging strings of those tasks
+vJudge = []
+for tId in vIds
+	vJudge + []
+end
+for vR in S4Rows("induction_so_judging.tsv")
+	nN = Len(vIds)
+	for nI = 1 to nN
+		if vIds[nI] = vR[1]
+			tS = ""
+			if Len(vR) >= 3
+				tS = S4Unescape(vR[3])
+			end
+			vJudge[nI] + [ vR[2], tS ]
+			exit
+		end
+	end
+end
+
+vLines = []
+vLines + ("S4a run, split " + tSplit + ", " + String(Len(vIds)) + " tasks")
+vLines + ("id  kind   wrongacc wrongref floor exact1 exact3 tried ms   first pattern  (how)")
+
+nCost = 0
+nFloor = 0
+nWa = 0
+nWr = 0
+nNone = 0
+nBroken = 0
+nShape = 0
+nLogic = 0
+nE1Shape = 0
+nE1Logic = 0
+nE3Shape = 0
+nE3Logic = 0
+nNsAll = 0
+nTasks = Len(vIds)
+bDetail = SysGet("S4A_DETAIL") = "1"
+vHowNames = []
+vHowRows = []
+nBestCost = 0
+for nT = 1 to nTasks
+	oL = new stzPatternLearner
+	nT0 = S4NowNs()
+	vPats = oL.Learn(vYes[nT], vNo[nT])
+	nNs = S4NowNs() - nT0
+	nNsAll = nNsAll + nNs
+	vHow = oL.How()
+
+	# rule 1: every returned pattern passes every example of its task
+	for tP in vPats
+		xH = S4Handle(tP)
+		bOk = not StzIsNullValue(xH)
+		if bOk
+			for tY in vYes[nT]
+				if not S4Accepts(xH, tY)
+					bOk = false
+				end
+			end
+			for tN in vNo[nT]
+				if S4Accepts(xH, tN)
+					bOk = false
+				end
+			end
+			StzEngineRegexFree(xH)
+		end
+		if not bOk
+			nBroken = nBroken + 1
+			vLines + ("  BROKEN: task " + vIds[nT] + " pattern " + tP)
+		end
+	end
+
+	nPlus = 0
+	for vJ in vJudge[nT]
+		if vJ[1] = "+"
+			nPlus = nPlus + 1
+		end
+	end
+	nFloor = nFloor + nPlus
+
+	# build tasks only: what every kept pattern would cost if it came first, by the proposer that offered it
+	if bDetail
+		nTaskBest = nPlus
+		tTaskBest = "none"
+		for vK in vHow
+			xH = S4Handle(vK[1])
+			nA = 0
+			nR = 0
+			for vJ in vJudge[nT]
+				bSays = S4Accepts(xH, vJ[2])
+				if bSays and vJ[1] = "-"
+					nA = nA + 1
+				end
+				if not bSays and vJ[1] = "+"
+					nR = nR + 1
+				end
+			end
+			StzEngineRegexFree(xH)
+			if 3 * nA + nR < nTaskBest
+				nTaskBest = 3 * nA + nR
+				tTaskBest = vK[2] + " " + String(nA) + "/" + String(nR)
+			end
+			nRow = 0
+			nH = Len(vHowNames)
+			for nI = 1 to nH
+				if vHowNames[nI] = vK[2]
+					nRow = nI
+					exit
+				end
+			end
+			if nRow = 0
+				vHowNames + vK[2]
+				vHowRows + [ 0, 0, 0, 0, 0 ]
+				nRow = Len(vHowNames)
+			end
+			vHowRows[nRow][1] = vHowRows[nRow][1] + 1
+			vHowRows[nRow][2] = vHowRows[nRow][2] + nA
+			vHowRows[nRow][3] = vHowRows[nRow][3] + nR
+			vHowRows[nRow][4] = vHowRows[nRow][4] + 3 * nA + nR - nPlus
+			if nA = 0 and nR = 0
+				vHowRows[nRow][5] = vHowRows[nRow][5] + 1
+			end
+		end
+		nBestCost = nBestCost + nTaskBest
+	end
+
+	nTaskWa = 0
+	nTaskWr = 0
+	bExact1 = false
+	bExact3 = false
+	nP = Len(vPats)
+	if nP = 0
+		nNone = nNone + 1
+		nTaskWr = nPlus
+	else
+		nUpTo = nP
+		if nUpTo > 3
+			nUpTo = 3
+		end
+		for nI = 1 to nUpTo
+			xH = S4Handle(vPats[nI])
+			nA = 0
+			nR = 0
+			for vJ in vJudge[nT]
+				bSays = S4Accepts(xH, vJ[2])
+				if bSays and vJ[1] = "-"
+					nA = nA + 1
+				end
+				if not bSays and vJ[1] = "+"
+					nR = nR + 1
+				end
+			end
+			StzEngineRegexFree(xH)
+			if nI = 1
+				nTaskWa = nA
+				nTaskWr = nR
+				if nA = 0 and nR = 0
+					bExact1 = true
+				end
+			end
+			if nA = 0 and nR = 0
+				bExact3 = true
+			end
+		end
+	end
+	nWa = nWa + nTaskWa
+	nWr = nWr + nTaskWr
+	nCost = nCost + 3 * nTaskWa + nTaskWr
+
+	if vKinds[nT] = "shape"
+		nShape = nShape + 1
+		if bExact1
+			nE1Shape = nE1Shape + 1
+		end
+		if bExact3
+			nE3Shape = nE3Shape + 1
+		end
+	else
+		nLogic = nLogic + 1
+		if bExact1
+			nE1Logic = nE1Logic + 1
+		end
+		if bExact3
+			nE3Logic = nE3Logic + 1
+		end
+	end
+
+	tFirst = "(none)"
+	if nP > 0
+		tFirst = vPats[1] + "   (" + vHow[1][2] + ")"
+	end
+	tE1 = "no"
+	if bExact1
+		tE1 = "yes"
+	end
+	tE3 = "no"
+	if bExact3
+		tE3 = "yes"
+	end
+	if bDetail
+		vLines + ("   cheapest kept: " + tTaskBest)
+	end
+	vLines + (vIds[nT] + "  " + vKinds[nT] + "  " + String(nTaskWa) + "  " + String(nTaskWr) + "  " + String(nPlus) + "  " + tE1 + "  " + tE3 + "  " + String(oL.Tried()) + "  " + String(Floor(nNs / 10000) / 100) + "  " + tFirst)
+end
+
+if bDetail
+	vLines + ("")
+	vLines + ("by proposer: tasks where it kept a pattern, wrong accepts, wrong refusals, cost minus the floor's on those tasks, exact")
+	nH = Len(vHowNames)
+	for nI = 1 to nH
+		vR = vHowRows[nI]
+		vLines + ("  " + vHowNames[nI] + ": " + String(vR[1]) + " tasks, " + String(vR[2]) + " wa, " + String(vR[3]) + " wr, " + String(vR[4]) + " vs floor, " + String(vR[5]) + " exact")
+	end
+	vLines + ("cost if the cheapest kept pattern came first on every task (a bound, not a learner): " + String(nBestCost))
+end
+vLines + ("")
+vLines + ("returned patterns failing their own examples (rule 1, must be 0): " + String(nBroken))
+vLines + ("cost of the first patterns, 3 x wrong accepts + wrong refusals: " + String(nCost) + "  (wrong accepts " + String(nWa) + ", wrong refusals " + String(nWr) + ")")
+vLines + ("cost of the floor (the yes-strings written literally): " + String(nFloor))
+vLines + ("tasks with no pattern: " + String(nNone))
+vLines + ("exact, first pattern: shape " + String(nE1Shape) + " of " + String(nShape) + ", logic " + String(nE1Logic) + " of " + String(nLogic))
+vLines + ("exact within three: shape " + String(nE3Shape) + " of " + String(nShape) + ", logic " + String(nE3Logic) + " of " + String(nLogic))
+vLines + ("learning time, all tasks: " + String(Floor(nNsAll / 10000) / 100) + " ms")
+
+tAll = ""
+for tL in vLines
+	? tL
+	tAll = tAll + tL + Char(10)
+end
+if tOutPath != ""
+	Write(tOutPath, tAll)
+end
