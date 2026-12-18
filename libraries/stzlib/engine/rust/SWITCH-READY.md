@@ -1,6 +1,6 @@
 # Switch readiness, group by group
 
-State on 2026-12-16. "Switch" means: the shared engine loads the Rust library of a group in place of the Zig one.
+State on 2026-12-18. "Switch" means: the shared engine loads the Rust library of a group in place of the Zig one.
 The switch itself, and the deletion of the Zig, are not this desk's. This file says what this desk's evidence shows.
 
 ## The evidence
@@ -28,6 +28,7 @@ at the level of programs: it does not say which group each program loads, so "re
 | stz_http | By design: HTTP/1.1 over the standard library, where the Zig is libcurl with HTTP/2 (`71_http2`); a body past 4 MiB is read where the Zig answers -2 (`73_http_loopback`). A gzip body is returned as it came with status 200, where the Zig's libcurl (built without zlib) fails with -1 (`72_http_features`): neither engine keeps the library's promise of a decoded body. | Open: HTTP-GZIP-01, with the Haro desk for the shared libcurl |
 | stz_softanzuter | Becomes agent slots at its switch (SOFTANZUTER-NAME-01). | This desk, at the switch |
 | stz_list | `excursions/triples`: the Zig's classifier answers nothing for a list of numbers; the Rust classifies them. The Rust is the correct one. | Library desk decides whether a test pins the Zig's answer |
+| stz_list | `number/numeric_variance_authority` times ten sample variances over a million integers against 0.10 s. The Zig takes 0.01 s; the Rust took 0.69 s and takes 0.14 s since it reads the numbers in place. The rest is storage: the Zig holds such a list as one array of integers, the Rust as one shared value per item (RUST-LISTDENSE-01). | This desk |
 
 stz_matrix was measured on 2026-12-16 (`guard/results/matrix-bench.txt`): its native product ran on one thread where the Zig spreads rows over up to twelve; the Rust now follows the same rule and is level with the shared Zig (23 to 28 ms against 20 to 21 ms at 768 x 768; a Zig at x86-64-v2 reads 29 to 40 ms). Its LU had the same gap and has the Zig's eight workers now (493 to 557 ms before, 165 to 252 ms now, against 150 to 235 ms, at n = 1536). stz_stats computed its large sums chunk after chunk where the Zig uses one thread per chunk; it uses threads now (not benched; the crate's test of a 4,194,304-value sum and the guard, 1262 of 1262, are green). Every other place where the Zig starts threads for a computation (top-k, UMAP's neighbour search, the spectrogram) already had them in the Rust.
 
@@ -36,7 +37,15 @@ Rust. Outside the model programs they came from SHA-256: PBKDF2 for passwords an
 on portable code in five groups. One shared crate with the processor's SHA instructions (SHA256-SHARED-01,
 `guard/results/sha256-bench.txt`) brought them level; four of those programs rerun now take the same time on both.
 
-`graphics/geo_ellipsoid` differs in the last digits of floating-point results (stz_geo). Recorded, not held against the group.
+Floating-point functions, settled on 2026-12-18. Rust's `sin`, `cos`, `ln`, `exp`, `pow` and the rest of its
+floating-point functions call the platform's C library. The Zig compiles its own (compiler_rt and std.math). The two
+differed in the last bits, and the platform's are wrong for large arguments: cos(1e22) gives 0.4859 where the true
+value is 0.5232. `stz_zmath` is the Zig 0.15.2 functions in Rust, checked bit for bit against values printed by Zig
+(asin, acos, log10 and cbrt among them, and the f32 family). Every Rust library calls it now, and outside tests no call
+into the platform's floating-point functions remains. `graphics/geo_ellipsoid`, which differed in the last digits,
+now prints the same on both engines, and so do all 17 geo programs. A sweep of 222 number, gpu, graphics, string,
+natural, math, linguistic, neural, image and ocr programs found no new difference
+(`guard/results/zmath-sweep-evidence.txt`).
 
 ## The solver groups and the device programs (swept after the first sweep)
 
