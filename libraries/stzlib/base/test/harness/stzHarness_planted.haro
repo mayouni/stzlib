@@ -1,0 +1,136 @@
+# stzHarness -- the eleven loader checks of HARNESS-MODEL.md section 6, each refused with a planted fault.
+#
+# HARNESS-REQS-01, REQ-03 items 1 and 2. Run from inside test/harness on haro.exe, no engine needed:
+#     haro stzHarness_planted.haro
+#
+# The text read is h-small.harness, a byte-for-byte copy of harness-vision/model/examples/h-small.harness
+# (harness-vision d5e70ec, SHA-256 f4994d15...b335724, 3,470 bytes), kept beside the guard so the guard
+# does not depend on a sibling repository's folder.
+#
+# Each section plants ONE fault in a copy of that text and asks for the exact set of rules that answer. A
+# plant that did not change the text is itself a failure, so a replacement that matched nothing cannot
+# pass as a refusal.
+
+load "../../harness/stzHarness.haro"
+
+$nOk = 0
+$nFail = 0
+
+func Check(ptName, pbCond)
+	if pbCond
+		$nOk = $nOk + 1
+	else
+		$nFail = $nFail + 1
+		? "  FAIL  " + ptName
+	end
+end
+
+# The rules that fired, sorted and joined by commas, each once.
+func RulesOf(poH)
+	vF = poH.Findings()
+	vR = []
+	nN = Len(vF)
+	for i = 1 to nN
+		tRule = vF[i][1][2]
+		bSeen = false
+		nR = Len(vR)
+		for j = 1 to nR
+			if vR[j] = tRule
+				bSeen = true
+			end
+		end
+		if not bSeen
+			Add(vR, tRule)
+		end
+	end
+	vS = Sort(vR)
+	tOut = ""
+	nS = Len(vS)
+	for i = 1 to nS
+		if i > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + vS[i]
+	end
+	return tOut
+end
+
+# Plants one fault: the text with old replaced by new, refused when old is not there to replace.
+func Planted(ptText, ptOld, ptNew)
+	Check("the plant `" + ptOld + "` is in the text", SubStr(ptText, ptOld) > 0)
+	return SubStr(ptText, ptOld, ptNew)
+end
+
+func Expect(ptName, ptText, ptRules)
+	oH = new stzHarness(ptText, "plant.harness")
+	tGot = RulesOf(oH)
+	Check(ptName + ": answers " + ptRules + " (got " + tGot + ")", tGot = ptRules)
+	return oH
+end
+
+# git may give the file CRLF lines on Windows; the plants are written against LF
+tText = SubStr(Read("h-small.harness"), Char(13), "")
+Check("the example is read", Len(tText) = 3470)
+
+? "SCENARIO: the example is a sound harness"
+oH = new stzHarness(tText, "h-small.harness")
+Check("no finding on the example", oH.IsSound())
+Check("three connectors", Len(oH.OfKind("connector")) = 3)
+Check("five wires", Len(oH.OfKind("wire")) = 5)
+Check("three segments", Len(oH.OfKind("segment")) = 3)
+Check("four markers", Len(oH.OfKind("marker")) = 4)
+Check("a quoted value keeps its spaces", StzHarnessField(oH.OfKind("harness")[1], "title") = "Small example harness")
+Check("a route is a list", Len(StzHarnessSplit(StzHarnessField(oH.OfKind("wire")[3], "route"), ",")) = 2)
+
+? "SCENARIO: the eleven checks, one planted fault each"
+Expect("1 unique_ids", tText + Char(10) + "node      id=N1" + Char(10), "unique_ids")
+Expect("2 reference_exists", Planted(tText, "type=WT-RD-050 ", "type=WT-NOPE   "), "reference_exists")
+Expect("3 cavity_exists", Planted(tText, "to=XB.1  route", "to=XB.9  route"), "cavity_exists")
+Expect("4 cavity_single_use", Planted(tText, "from=XA.2", "from=XA.1"), "cavity_single_use")
+Expect("5 route_chain", Planted(tText, "to=XB.1  route=S1,S2", "to=XB.1  route=S1,S3"), "route_chain,wire_length")
+Expect("6 wire_length", Planted(tText, "WT-RD-050    length=900", "WT-RD-050    length=800"), "wire_length")
+Expect("7a fraction_range", Planted(tText, "at=0.5  abs=300", "at=1.5  abs=900"), "fraction_range")
+Expect("7b covering start after end", Planted(tText, "start=0.1  end=0.9  abs-start=60  abs-end=540", "start=0.9  end=0.1  abs-start=540  abs-end=60"), "fraction_range")
+Expect("8 fraction_agrees", Planted(tText, "at=0.5  abs=300", "at=0.5  abs=350"), "fraction_agrees")
+Expect("9a node_place_path: a node with no place", Planted(tText, "place     node=N4  x=1020  y=60" + Char(10), ""), "node_place_path")
+# a path 20 mm off its node is 0.3 mm longer than its segment, inside the 5 mm tolerance
+Expect("9b node_place_path: a path off its node", Planted(tText, "points=100,300;700,300", "points=100,320;700,300"), "node_place_path")
+Expect("10 path_length", Planted(tText, "points=100,300;700,300", "points=100,300;400,500;700,300"), "path_length")
+Expect("11 inside_board", Planted(tText, "id=M1  code=1  x=40", "id=M1  code=1  x=-40"), "inside_board")
+
+? "SCENARIO: a tolerance widens a check"
+# the segment tolerance is 5: a clip 4 off its distance is allowed, 6 off is not
+Expect("a clip 4 mm off is within the tolerance", Planted(tText, "at=0.5  abs=300", "at=0.5  abs=304"), "")
+Expect("a clip 6 mm off is outside it", Planted(tText, "at=0.5  abs=300", "at=0.5  abs=306"), "fraction_agrees")
+# a wire 5 mm shorter than its route is refused while the wire tolerance is 0, and allowed once it is -5
+Expect("a wire short by 5, tolerance 0", Planted(tText, "WT-RD-050    length=900", "WT-RD-050    length=895"), "wire_length")
+Expect("a wire short by 5, tolerance -5", Planted(Planted(tText, "WT-RD-050    length=900", "WT-RD-050    length=895"), "id=TOL-WIRE  applies=wire-length     lower=0", "id=TOL-WIRE  applies=wire-length     lower=-5"), "")
+
+? "SCENARIO: a splice takes two ends in one cavity"
+Expect("two ends in one cavity of an ordinary connector", Planted(tText, "from=XA.2", "from=XA.1"), "cavity_single_use")
+Expect("the same plant at a splice is allowed", Planted(Planted(tText, "from=XA.2", "from=XA.1"), "connector id=XA  housing=HSG-6  node=N1", "connector id=XA  housing=HSG-6  node=N1  usage=splice"), "")
+
+? "SCENARIO: the reader refuses the text's own form"
+Expect("a kind the model does not name", tText + "gadget    id=G1" + Char(10), "unknown_kind")
+Expect("a node with no id", tText + "node      label=X" + Char(10), "required_field")
+Expect("a length that is no number", Planted(tText, "length=600", "length=six"), "bad_number")
+Expect("comments and empty lines mean nothing", "# only a comment" + Char(10) + Char(10) + "   " + Char(10), "")
+
+? "SCENARIO: a finding is in the house shape"
+oB = new stzHarness(Planted(tText, "type=WT-RD-050 ", "type=WT-NOPE   "), "plant.harness")
+vF = oB.Findings()
+Check("one finding", Len(vF) = 1)
+Check("five pairs", Len(vF[1]) = 5)
+Check("rule", vF[1][1][1] = "rule" and vF[1][1][2] = "reference_exists")
+Check("subject", vF[1][2][1] = "subject" and vF[1][2][2] = "harness")
+Check("where names the file, the line and the element", vF[1][3][2] = "plant.harness:40 wire W1")
+Check("severity", vF[1][4][1] = "severity" and vF[1][4][2] = "error")
+Check("message names the reference", SubStr(vF[1][5][2], "WT-NOPE") > 0)
+
+? "SCENARIO: a word that is not ASCII passes through whole"
+oU = new stzHarness("harness   id=H-U  title=" + Char(34) + "Faisceau " + Char(195) + Char(169) + "t" + Char(195) + Char(169) + Char(34) + "  model=0.1  source=hand-written" + Char(10), "u.harness")
+Check("the title keeps its 14 bytes: nine, two for e-acute, one, two for e-acute", Len(StzHarnessField(oU.OfKind("harness")[1], "title")) = 14)
+Check("and nothing is refused", oU.IsSound())
+
+? ""
+? "stzHarness planted guard (haro.exe): " + String($nOk) + " ok, " + String($nFail) + " failed"

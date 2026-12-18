@@ -1,0 +1,51 @@
+# stzHarness findings go into stzRuleReport: one report judges a harness beside any other rule domain.
+#
+# HARNESS-REQS-01, REQ-03 item 2. Needs the library (and so the engine), unlike stzHarness_planted.haro:
+#     cd libraries/stzlib/base/test/harness
+#     STZ_ENGINE_DIR=<engine> haro stzHarness_report.haro
+load "../../stzBase.ring"
+
+$nOk = 0
+$nFail = 0
+
+func Check(ptName, pbCond)
+	if pbCond
+		$nOk = $nOk + 1
+	else
+		$nFail = $nFail + 1
+		? "  FAIL  " + ptName
+	end
+end
+
+# git may give the file CRLF lines on Windows; the plants are written against LF
+tText = SubStr(Read("h-small.harness"), Char(13), "")
+
+? "SCENARIO: a sound harness gives a sound report"
+oRep = new stzRuleReport("harness-ci")
+oRep.Ingest(StzHarnessQ(tText, "h-small.harness").Findings())
+Check("no finding", oRep.NumberOfFindings() = 0)
+# the library answers 1 or 0 where Haro wants a boolean
+Check("the report is sound", oRep.IsSound() = 1)
+
+? "SCENARIO: three faults are three errors under one subject"
+tBad = SubStr(tText, "to=XB.1  route", "to=XB.9  route")
+tBad = SubStr(tBad, "at=0.5  abs=300", "at=0.5  abs=350")
+tBad = SubStr(tBad, "id=M1  code=1  x=40", "id=M1  code=1  x=-40")
+oRep = new stzRuleReport("harness-ci")
+oRep.Ingest(StzHarnessQ(tBad, "bad.harness").Findings())
+Check("three findings", oRep.NumberOfFindings() = 3)
+Check("the report is not sound", oRep.IsSound() = 0)
+Check("one subject: harness", Len(oRep.Subjects()) = 1 and oRep.Subjects()[1] = "harness")
+Check("the report's first line says UNSOUND", SubStr(oRep.Explain()[1], "UNSOUND") > 0)
+
+? "SCENARIO: a harness and a graph in one report"
+oG = new stzGraph("g")
+oG.AddNode("a")
+oRep = new stzRuleReport("both")
+oRep.Ingest(StzHarnessQ(tBad, "bad.harness").Findings())
+oRep.Ingest([ [ [:rule, "x"], [:subject, "graph"], [:where, "a"], [:severity, "warning"], [:message, "m"] ] ])
+Check("two subjects", Len(oRep.Subjects()) = 2)
+Check("a warning of the graph does not hide the harness errors", Len(oRep.Warnings()) = 1 and oRep.IsSound() = 0)
+
+? ""
+? "stzHarness report guard (haro.exe): " + String($nOk) + " ok, " + String($nFail) + " failed"
