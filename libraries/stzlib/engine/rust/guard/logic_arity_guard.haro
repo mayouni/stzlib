@@ -13,6 +13,10 @@
 #   STZ_LOGIC_DLL=<absolute path of the library> haro logic_arity_guard.haro
 # The exit code is the number of assertions that failed or did not run.
 #
+# REVISION 2 (2026-12-18). Revision 1 named a local `t`, which Haro refuses (a name begins with its type's letter):
+# it raised before its first assertion on the Rust library, the only one it ran on (results/logic-arity-rust-first.txt).
+# Revision 2 names it `tT`; nothing else changes.
+#
 # ASSERTION COUNT: 9.
 
 $nPass = 0
@@ -42,14 +46,14 @@ end
 
 # a term name(a1, ..., aN)
 func Wide(tName, nN)
-	t = tName + "("
+	tT = tName + "("
 	for i = 1 to nN
 		if i > 1
-			t = t + ", "
+			tT = tT + ", "
 		end
-		t = t + "a" + String(i)
+		tT = tT + "a" + String(i)
 	end
-	return t + ")"
+	return tT + ")"
 end
 
 try
