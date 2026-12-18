@@ -10,7 +10,7 @@ The launch charter (Central's memo of 2026-12-02) gives the whole move to this d
 green. Its Rust library replaces the Zig one in the shared engine, and its Zig source is deleted only after haro.exe
 has run the replacement through every guard that loads it." The Principal confirmed it on 2026-12-18: "I thought
 it's your role to complete the port end to end". So the switch, the checks after it and the deletion of the Zig are
-this desk's. One step belongs to the Haro desk: the shared engine (`C:\haro-engine`, built by Haro's
+this desk's. One step belongs to the Haro desk: the shared engine (the folder built by Haro's
 `engine\build_engine.py`) is that desk's folder and that desk's script, and this desk asks for the change through
 Central and never edits it.
 
