@@ -1,0 +1,94 @@
+# logic_arity_guard.haro -- tier 2 names a term past the arity limit as LOGIC-ARITY-LIMIT, not LOGIC-SYNTAX
+#
+# WHAT THIS IS. The Zig changed after logic_guard.haro was frozen: stzlib 72e83d71b (2026-12-15, HARO-LOGIC-CASES-01)
+# made tier 2's parser keep the code of a refusal raised while it parses. Before it, a term with more than 32
+# arguments set LOGIC-ARITY-LIMIT and the parser then answered LOGIC-SYNTAX over it. This guard holds that change,
+# read from query.zig at 72e83d71b: the arity check (`a term has {d} arguments; the limit is {d}`, at the line of the
+# term) and Db.fail's text (`<code name> line <n>: <text>`). Codes: LOGIC-SYNTAX 1, LOGIC-ARITY-LIMIT 3.
+#
+# THE LAW. Frozen at its first commit, before either library ran under it; the same file runs against the Zig library
+# and the Rust library, and it is never edited to pass. A reason it cannot run is a finding, recorded.
+#
+# RUN, from this folder:
+#   STZ_LOGIC_DLL=<absolute path of the library> haro logic_arity_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 9.
+
+$nPass = 0
+$nFail = 0
+$nExpected = 9
+$tDll = SysGet("STZ_LOGIC_DLL")
+if $tDll = ""
+	? "GUARD CANNOT RUN: STZ_LOGIC_DLL is not set (the absolute path of the library under test)"
+	Shutdown(255)
+end
+if not FExists($tDll)
+	? "GUARD CANNOT RUN: no file at " + $tDll
+	Shutdown(255)
+end
+LoadLib($tDll)
+? "logic arity guard -- library: " + $tDll
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+# a term name(a1, ..., aN)
+func Wide(tName, nN)
+	t = tName + "("
+	for i = 1 to nN
+		if i > 1
+			t = t + ", "
+		end
+		t = t + "a" + String(i)
+	end
+	return t + ")"
+end
+
+try
+	xD = stzenginelogicqnew()
+	Chk("32 arguments, the limit itself: load answers 0", stzenginelogicqload(xD, Wide("wide", 32) + "."), 0)
+	stzenginelogicqfree(xD)
+
+	xD = stzenginelogicqnew()
+	Chk("a fact of 33 arguments: LOGIC-ARITY-LIMIT (3)", stzenginelogicqload(xD, Wide("wide", 33) + "."), 3)
+	Chk("its text", stzenginelogicqerror(xD), "LOGIC-ARITY-LIMIT line 1: a term has 33 arguments; the limit is 32")
+	stzenginelogicqfree(xD)
+
+	xD = stzenginelogicqnew()
+	Chk("a term of 33 arguments inside a fact, on line 2: 3", stzenginelogicqload(xD, "p(a)." + Char(10) + "q(" + Wide("f", 33) + ")."), 3)
+	Chk("its text names line 2", stzenginelogicqerror(xD), "LOGIC-ARITY-LIMIT line 2: a term has 33 arguments; the limit is 32")
+	stzenginelogicqfree(xD)
+
+	xD = stzenginelogicqnew()
+	Chk("a rule whose premise has 40 arguments: 3", stzenginelogicqload(xD, "r(X) :- " + Wide("g", 40) + ", s(X)."), 3)
+	Chk("its text", stzenginelogicqerror(xD), "LOGIC-ARITY-LIMIT line 1: a term has 40 arguments; the limit is 32")
+	stzenginelogicqfree(xD)
+
+	xD = stzenginelogicqnew()
+	Chk("a syntax error raised with no code set stays LOGIC-SYNTAX (1)", stzenginelogicqload(xD, "p(a) :- ."), 1)
+	Chk("check of 33 arguments: 3", stzenginelogicqcheck(xD, Wide("wide", 33) + "."), 3)
+	stzenginelogicqfree(xD)
+catch e
+	$nFail = $nFail + 1
+	? "  FAIL the guard raised and stopped: " + e
+end
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "logic arity guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+nExit = $nFail + nNotRun
+if nExit > 255
+	nExit = 255
+end
+Shutdown(nExit)
