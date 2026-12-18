@@ -1,0 +1,13 @@
+logic arity guard -- library: <switch-folder>/stz_logic-arity.dll
+  ok   32 arguments, the limit itself: load answers 0
+  ok   a fact of 33 arguments: LOGIC-ARITY-LIMIT (3)
+  ok   its text
+  ok   a term of 33 arguments inside a fact, on line 2: 3
+  ok   its text names line 2
+  ok   a rule whose premise has 40 arguments: 3
+  ok   its text
+  ok   a syntax error raised with no code set stays LOGIC-SYNTAX (1)
+  ok   check of 33 arguments: 3
+
+logic arity guard: 9 passed, 0 failed, 0 not run, of 9 assertions
+ALL GREEN: 9 of 9

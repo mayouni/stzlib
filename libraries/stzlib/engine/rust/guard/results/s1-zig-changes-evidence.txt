@@ -1,0 +1,26 @@
+S1 of SWITCH-PLAN.md, 2026-12-18: every stzlib commit changing engine/src or engine/build.zig after aa2898dda (the
+shared engine's ref) and after 9f08c4dec (the Zig the frozen guards ran against), and what the Rust needed.
+
+f9da2a22f  color.zig: labDistance, colorDistance, colorDistanceRgb24        stz_gpu: ported, 64 of 64 same bits
+7f762619e  fuzz_stzm.zig + build.zig fuzz step                              stz_reactor: ported as a test, no panic
+72e83d71b  query.zig: a parse refusal keeps its code (arity limit)          stz_logic: same defect in Rust, fixed
+542e81acc  neural_gen.zig, neural_gpu.zig                                   stz_neural: in Rust 2026-12-15
+5811a4434  neural_gen.zig, neural_gpu.zig, ring_bridge_neural.zig           stz_neural: in Rust 2026-12-15
+0d2f46e9d a69cdfbb3 62c03fa08 756f13669 61911b702 64d28496d bbcc13e75 3aaac8759 60681ec3c 04a4a575e d1eafdf08 7566bfd38
+           testoor_main, _gate, _golden, _cases, _excursion, _mutant, _runner, _probe, _propose, testoor.zig (two
+           imports), and testoor_property.zig (walkInputs, walkedJson: new, called by the `testoor property` command)
+                                                                            stz_testoor: nothing its 14 names reach
+b707d1d8e c099870b9 457c31115 336b660ce                                     before 9f08c4dec: in the frozen guards
+
+The functions stz_testoor's names reach: ring_bridge_testoor.zig imports testoor_api, _clock, _counters, _text;
+testoor_api imports _diff, _evidence, _graph, _json, _logbook, _property, _recall, _routes, _text, _verdict; and those
+import _perception, _promises, _domain, _ladder, _harograph. Of these only testoor_property.zig changed after
+9f08c4dec, by the two functions above, which op() does not call.
+
+logic guard (406), on the Rust with the fix and on a Zig built from stzlib fe1f51f40: the Rust 405 passed and 1
+failed; the Zig 395 passed and 11 failed. The 10 the Zig fails beyond it are the 10 it failed at 9f08c4dec (values that
+stop the host, and the proof row holding a |). The 1 both fail is "a term of 33 arguments: the load answers
+LOGIC-SYNTAX (1)", which pinned the answer 72e83d71b changed; both answer 3. Runs: logic-rust-arity-change.txt,
+logic-zig-fe1f51f40-releasesafe.txt. logic_arity_guard.haro revision 2: logic-arity-rust-first.txt (9 of 9),
+logic-arity-zig-fe1f51f40-releasesafe.txt (9 of 9), logic-arity-zig-9f08c4dec-evidence.txt (5 of 9); revision 1's
+only run is logic-arity-r1-rust.txt (the header of revision 2 names it by its first file name).

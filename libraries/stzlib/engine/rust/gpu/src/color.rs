@@ -187,6 +187,29 @@ pub fn stz_color_chroma(rgb: u32) -> f64 {
     lab_to_lch(rgb_to_oklab(unpack(rgb))).c
 }
 
+// How far apart two colours are, written once (color.zig at stzlib f9da2a22f, HARNESS-COLOURDIST-ONCE-01): the Euclidean
+// distance between the two colours' Oklab points, dE_OK. Unit: Oklab units, L running 0 (black) to 1 (white), so black
+// to white is 1.0; it is not CIE76, CIEDE2000 or a percentage. Colours are sRGB-encoded; nothing is clamped or
+// allocated. Plain functions, as in the Zig: no name is registered for them yet.
+
+/// Oklab distance between two colours already in Oklab. Unit: Oklab units.
+pub fn lab_distance(a: Lab, b: Lab) -> f64 {
+    let dl = a.l - b.l;
+    let da = a.a - b.a;
+    let db = a.b - b.b;
+    (dl * dl + da * da + db * db).sqrt()
+}
+
+/// Oklab distance between two sRGB colours (0..1 channels). Unit: Oklab units.
+pub fn color_distance(a: Rgb, b: Rgb) -> f64 {
+    lab_distance(rgb_to_oklab(a), rgb_to_oklab(b))
+}
+
+/// Oklab distance between two packed 0xRRGGBB colours: the form a per-pixel pass calls. Unit: Oklab units.
+pub fn color_distance_rgb24(a: u32, b: u32) -> f64 {
+    color_distance(unpack(a), unpack(b))
+}
+
 fn rel_lum(c: Rgb) -> f64 {
     0.2126 * srgb_to_linear(c.r) + 0.7152 * srgb_to_linear(c.g) + 0.0722 * srgb_to_linear(c.b)
 }
@@ -297,5 +320,54 @@ mod tests {
             assert!(got < prev);
             prev = got;
         }
+    }
+}
+
+#[cfg(test)]
+mod distance_tests {
+    use super::*;
+
+    #[test]
+    fn colour_distance_anchors() {
+        // equal colours are 0 apart; black to white is 1.0 Oklab units (L runs 0..1)
+        assert_eq!(color_distance_rgb24(0x336699, 0x336699), 0.0);
+        assert!((color_distance_rgb24(0x000000, 0xFFFFFF) - 1.0).abs() < 0.001);
+        // pure sRGB red to pure sRGB green, from Ottosson's published Oklab values: 0.5207
+        assert!((color_distance_rgb24(0xFF0000, 0x00FF00) - 0.5207).abs() < 0.002);
+    }
+
+    #[test]
+    fn colour_distance_symmetric_and_triangle() {
+        let cs = [0xFF0000u32, 0x00FF00, 0x0000FF, 0xFFFF00, 0x808080, 0x123456, 0xFFFFFF, 0x000000];
+        for &a in &cs {
+            for &b in &cs {
+                assert_eq!(color_distance_rgb24(a, b), color_distance_rgb24(b, a));
+                for &c in &cs {
+                    assert!(color_distance_rgb24(a, c) <= color_distance_rgb24(a, b) + color_distance_rgb24(b, c) + 1e-12);
+                }
+            }
+        }
+    }
+
+    /// The 64 distances as bits, for a comparison with the same lines printed by Zig (`cargo test -- --ignored`).
+    #[test]
+    #[ignore]
+    fn colour_distance_print_bits() {
+        let cs = [0xFF0000u32, 0x00FF00, 0x0000FF, 0xFFFF00, 0x808080, 0x123456, 0xFFFFFF, 0x000000];
+        for &a in &cs {
+            for &b in &cs {
+                println!("{a:06X} {b:06X} {:016x}", color_distance_rgb24(a, b).to_bits());
+            }
+        }
+    }
+
+    #[test]
+    fn colour_distance_three_layers_agree() {
+        let (a, b) = (0xC0392Bu32, 0x2980B9u32);
+        let d1 = color_distance_rgb24(a, b);
+        let d2 = color_distance(unpack(a), unpack(b));
+        let d3 = lab_distance(rgb_to_oklab(unpack(a)), rgb_to_oklab(unpack(b)));
+        assert_eq!(d1, d2);
+        assert_eq!(d2, d3);
     }
 }

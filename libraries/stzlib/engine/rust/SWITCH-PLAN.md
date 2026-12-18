@@ -26,9 +26,23 @@ Central and never edits it.
 
 ## The steps
 
-**S1. Bring the Rust level with today's Zig (this desk, about a day).** For each group, read the Zig changed since the
-commit its guard was frozen against; port each change and add guard scenes for it, frozen first. Known now: testoor
-(the gate), z3, query. The seam gate must still show identical names.
+**S1. Bring the Rust level with today's Zig: DONE 2026-12-18.** Each Zig commit since the shared engine's ref, read
+against what the Rust registers (`guard/results/s1-zig-changes-evidence.txt`):
+
+- stz_logic, stzlib 72e83d71b: tier 2's parser answered LOGIC-SYNTAX over a term past the arity limit; it keeps the
+  code LOGIC-ARITY-LIMIT now. The Rust had the same defect and has the fix. `guard/logic_arity_guard.haro` (revision 2;
+  revision 1 named a local Haro refuses) was frozen before either library ran it: 9 of 9 on the Rust and on a Zig built
+  from main; the Zig at 9f08c4dec fails its 4 code assertions. In the frozen logic guard, one assertion pinned the old
+  answer; the Rust and today's Zig both differ on it alone, and agree on all 406.
+- stz_gpu, stzlib f9da2a22f: the Oklab colour distance (three plain functions, no name registered). Ported with the
+  Zig's three tests; 64 distances printed by both are the same bits.
+- stz_reactor, stzlib 7f762619e: the fuzz harness of the STZM frame parser. Ported as a test over the Zig's 22 hostile
+  frames and a million mutated ones (20,000 in each test run, the million on request): no panic.
+  `security/prelogin_headers_narrated.haro`, added by the same commit, is 23 of 23 on both engines.
+- stz_testoor: 13 commits since 9f08c4dec touch none of the functions its 14 registered names reach; they are the
+  `testoor` command's (gate, golden, probe, excursions, mutate) and two new functions `testoor property` calls.
+- stz_neural (5811a4434, 542e81acc): in the Rust since 2026-12-15 (RUST-NEURAL-CALLERKEY-01). stz_z3 (457c31115):
+  before 9f08c4dec, ported with it.
 
 **S2. Teach the shared engine's build to take Rust groups (Haro desk, on this desk's specification).**
 `build_engine.py` gains one option, `--rust=<group,group,...>`. For each named group it builds the crate from
