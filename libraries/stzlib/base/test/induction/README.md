@@ -14,8 +14,8 @@ The StackOverflow tasks of the Regel project: `utopia-group/regel`, commit `d667
 folder `exp/so/benchmark`, MIT licence (`LICENSE-regel.md`). Fetched as the repository's tarball, 13,901,894 bytes,
 SHA-256 `d72ae4157b6605f9717c30f357a5a5c9eea949a7fde4b28ba2ee1bdecc557c35`. Each task is a few strings marked `+` or
 `-` and the pattern the Regel authors wrote for it, in Regel's own pattern language. That pattern is the "pattern a
-person would write" of the design note. The tasks' English descriptions are not copied here: the learner never reads
-them.
+person would write" of the design note. The tasks' English sentences are in `induction_so_text.tsv`, for S4b's
+model: the learner never reads them.
 
 - `_rig/regel_oracle.py` reads Regel's pattern language and decides exactly whether a string belongs to a pattern.
 - **16 of the 122 tasks are set aside** because the authors' pattern disagrees with the task's own examples under the
@@ -98,3 +98,120 @@ covered: that is `stzPatternLearner.AcceptedBeyond(pattern)`, added after the ru
 no pattern the learner returns). The learner is now loaded by `stzBase.ring`, so `_run_s4a.haro` no longer loads it
 itself; its 54 build-task rows are unchanged by both.
 
+
+# Rung S4b: a small model as a second proposer
+
+S4a's learner reads a task's examples only. S4b adds a second proposer: a small model that reads the task's sentence,
+as its author wrote it, and its examples, and answers patterns. Each answer goes through the same verifier as the
+learner's patterns: it is kept only when it compiles and passes every example of its task. S4b asks whether the
+model's patterns, put before the learner's, cost less than the learner's alone, and above all on the logic tasks,
+where the learner found no exact pattern.
+
+This section was written, and pushed, before the 52 judged tasks were run with a model (2026-12-18 00:05).
+
+## What the model gets
+
+- **The task's sentence** (`induction_so_text.tsv`: the "natural language" part of each Regel task, written by
+  `_rig/regel_oracle.py` beside the other files, which it leaves byte for byte as they were) and its yes-strings and
+  no-strings. Never the authors' pattern, never the judging strings.
+- **Three finished examples first**, from build tasks 1, 2 and 3, each answered with a pattern this desk wrote:
+  `[A-Za-z]+`, `(?!.*  ).+` and `[0-9&|.() ]+`. A small model needs to see a finished answer before it writes one
+  (PRINCIPAL-GRAMMARSHAPE-01, second half).
+- **Five answers a task**: the first greedy, the four others sampled at temperature 0.7 with seeds 1 to 4, so the run
+  gives the same answers every time.
+- An answer's pattern is its first line that is not blank and not a code fence, without surrounding backticks, quotes
+  or slashes. Nothing else is repaired.
+
+**The model** is Qwen2.5-Coder-1.5B-Instruct, the file `qwen2.5-coder-1.5b-instruct-q8_0.gguf` (1,894,532,160 bytes,
+SHA-256 `507de59046601282ba768a9789900e6ccf60ed93ddf346730b7c68eb0715bc47`; Qwen's own GGUF release, Apache 2.0), on
+the engine's own decoder.
+
+Every answer is kept in a journal of model calls (`base/neural/stzModelJournal.haro`), committed beside the result, so
+the run replays with no model and S4c can count which decisions came back.
+
+## Chosen on the 54 build tasks
+
+The cost of the first patterns when the model's fitting answers come first and the learner's after (the learner alone:
+570; the floor: 950):
+
+| model, answers a task | cost | logic tasks | model time |
+|---|---|---|---|
+| Qwen2.5-Coder 0.5B, 1 | 537 | 258 | 69 s |
+| Qwen2.5-Coder 1.5B, 1 | 464 | 196 | |
+| **Qwen2.5-Coder 1.5B, 5** | **409** | **179** | 374 s |
+| Qwen2.5-Coder 1.5B, 10 | 410 | 179 | |
+| Qwen2.5-Coder 1.5B, 5, then told what its answer got wrong, twice | 409 | 179 | |
+| Granite 4.2 3B, 5 | 402 | 215 | 1,084 s |
+
+Ten answers add nothing over five. Told which example its pattern got wrong, the 1.5B model answers the same pattern
+again on every one of the 28 tasks where none of its five answers fit, so the program's repair rounds (`S4B_FIX`) stay
+off. Granite 4.2 3B costs about the same, less on shape tasks and more on logic tasks, and takes three times as long.
+Among six orders of the same patterns, the model first and the learner after costs least; putting the model's most
+often given answer first changes no first pattern.
+
+## The rule
+
+1. **The verifier.** No pattern in any order may refuse a yes-string or accept a no-string of its task, on any of the
+   106 tasks. One such pattern is a defect, and nothing else is judged until it is fixed.
+2. **The learner alone must read 526** on the 52 judged tasks in this run, as in S4a. Another figure means this run
+   differs from S4a's, and nothing else is judged until the difference is found.
+3. **The model is kept as a second proposer** if, on the 52 judged tasks, the first patterns of *the model then the
+   learner* cost **less than the learner alone's 526**. Otherwise the model is not used as a proposer, and S4 goes on
+   without it.
+4. **The model helps where the learner is weakest** if, on the 14 judged logic tasks, the first patterns of the model
+   then the learner cost **less than the learner's 145**. This is judged apart from rule 3: either can hold without
+   the other.
+5. **A pattern runs alone**, with no person reading it first, **only if the first patterns of the model then the
+   learner make no wrong accept on any judged task**. Otherwise every pattern is shown to a person first, with the
+   strings it would accept that no example covered (`stzPatternLearner.AcceptedBeyond`).
+6. **Reported, and not judged:** for each of the six orders, exact and exact within three for shape and logic tasks
+   apart, wrong accepts and wrong refusals apart, and the tasks with no pattern; the answers that fit their examples;
+   the model's time.
+
+**A limit of the evidence, written before the run.** The Regel tasks are StackOverflow questions, public since before
+2019, and so are their answers. A model trained on the web may have read them. A model's pattern that matches the
+authors' may be one it remembers, so the model's figures here are an upper bound on what it does on a person's own new
+task. The learner, which has read nothing, has no such bound.
+
+The 52 judged tasks are run once, by the program as committed (`_run_s4b.haro` with `S4B_SPLIT=judge`, `S4B_K=5`,
+`S4B_TEMP=70`, the model above and a new journal), and the commit that ran them is named with the result. A model,
+prompt or order changed after that run is a new proposer, and it is judged on a fresh set.
+
+## The result (run once, 2026-12-18 00:06, stzlib `6733a8ac9`, haro.exe v0.85)
+
+The program that ran the 52 judged tasks is `_run_s4b.haro` at `6733a8ac9`, with the settings the rule names. Its
+whole output is `results/s4b_judge.txt`, and every answer the model gave is in `results/s4b_judge_journal.txt`
+(261 lines: 260 calls and the journal's header), so the run replays with no model.
+
+| | the model, then the learner | the learner alone | the floor |
+|---|---|---|---|
+| cost, 3 x wrong accepts + wrong refusals | **327** | 526 | 798 |
+| wrong accepts | 24, on 5 tasks | 54, on 9 tasks | 0 |
+| wrong refusals | 255 | 364 | 798 |
+| shape tasks (38): cost | 249 | 381 | 492 |
+| logic tasks (14): cost | **78** | 145 | 306 |
+| exact, first pattern: shape, logic | 16, **6** | 6, 0 | |
+| exact within three: shape, logic | 21, 6 | 12, 0 | |
+| tasks with no pattern | 9 | 15 | |
+
+- **Rule 1 holds**: no pattern in any of the six orders refuses a yes-string or accepts a no-string of its task (and
+  none did on the 54 build tasks, in every build run of this program).
+- **Rule 2 holds**: the learner alone reads 526, as in S4a.
+- **Rule 3 holds: the model is kept as a second proposer.** Its fitting answers, then the learner's patterns, cost 327:
+  38 per cent less than the learner alone, 59 per cent less than the floor.
+- **Rule 4 holds: the model helps where the learner is weakest.** On the 14 logic tasks the cost falls from 145 to 78,
+  and the first pattern is exact on 6 of them (58, 74, 80, 108, 120, 124), where the learner was exact on none.
+- **Rule 5 does not hold: a pattern never runs alone.** The first patterns accept strings the authors' pattern refuses
+  on 5 of the 52 tasks: 3 where the model's pattern came first (32: 1, 40: 1, 62: 7) and 2 where the model gave no
+  fitting answer and the learner's came first (76: 4, 96: 11). Task 40's pattern, `^\d{1,2}(.\d{1,2})?`, writes a dot
+  that matches any character where a decimal point was meant. Every pattern is shown to a person first, with what it
+  would accept beyond its examples.
+- **Reported:** the model alone costs 492, with 9 wrong accepts, and answers no fitting pattern on 22 tasks; 87 of its
+  260 answers fit their examples, on 30 of the 52 tasks. Putting its most often given answer first changes no first
+  pattern; the learner first and the model after costs 461. The model took 340 s for the 260 answers, 6.5 s a task, on
+  the engine's CPU decoder, while another desk's 1.3 GB haro.exe process ran beside it.
+
+**The limit written before the run, seen in the result.** Task 120 is, word for word, one of StackOverflow's
+best-known questions (lines that do not contain the word `hede`), and the model's answer, `^((?!.*hede).)*$`, has the
+shape of its accepted answer; task 124's password rule is another often-copied form. The model's exact logic
+patterns are where memory and skill cannot be told apart; the learner's figures carry no such doubt.

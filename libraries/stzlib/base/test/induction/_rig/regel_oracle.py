@@ -183,7 +183,7 @@ def accepts(node, s):
 
 def read_task(path):
     lines = open(path, encoding="utf-8", errors="replace").read().split("\n")
-    examples, gt, part = [], None, None
+    examples, gt, part, text = [], None, None, []
     for ln in lines:
         t = ln.rstrip("\r")
         if t.startswith("//"):
@@ -191,7 +191,10 @@ def read_task(path):
             continue
         if not t.strip():
             continue
-        if part.startswith("ex"):
+        if part.startswith("natural"):
+            # the sentence the task's author wrote; one task may spread it over several lines
+            text.append(t.strip())
+        elif part.startswith("ex"):
             # one task (37) opens a string with a curly quote and closes it with a straight one
             m = re.match('^["\'\u201c\u201d](.*)["\'\u201c\u201d],([+-])\\s*$', t)
             if not m:
@@ -199,7 +202,7 @@ def read_task(path):
             examples.append((m.group(1), m.group(2)))
         elif part == "gt" and gt is None:
             gt = t.strip()
-    return examples, gt
+    return examples, gt, " ".join(text)
 
 
 # ---- the judging strings ---------------------------------------------------
@@ -275,10 +278,10 @@ def main():
     os.makedirs(out, exist_ok=True)
     ids = sorted(int(f) for f in os.listdir(bench) if f.isdigit())
     read_before = {1, 2, 3, 10}   # tasks this desk read before the split; never judged
-    tasks_rows, judge_rows, excluded = [], [], []
+    tasks_rows, judge_rows, excluded, text_rows = [], [], [], []
     kept = {"dev": 0, "judge": 0}
     for tid in ids:
-        examples, gt = read_task(os.path.join(bench, str(tid)))
+        examples, gt, text = read_task(os.path.join(bench, str(tid)))
         try:
             node = parse(gt)
         except Exception as e:
@@ -298,12 +301,15 @@ def main():
         for s, sg in examples:
             tasks_rows.append("%d\t%s\t%s\t%s\t%s" % (tid, split, hard, sg, esc(s)))
         tasks_rows.append("%d\t%s\t%s\tgt\t%s" % (tid, split, hard, gt))
+        text_rows.append("%d\t%s\t%s" % (tid, split, esc(text)))
         for t in judging_strings(tid, examples):
             judge_rows.append("%d\t%s\t%s" % (tid, "+" if accepts(node, t) else "-", esc(t)))
     with open(os.path.join(out, "induction_so.tsv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("id\tsplit\tkind\tsign\tstring\n" + "\n".join(tasks_rows) + "\n")
     with open(os.path.join(out, "induction_so_judging.tsv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("id\tlabel\tstring\n" + "\n".join(judge_rows) + "\n")
+    with open(os.path.join(out, "induction_so_text.tsv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("id\tsplit\ttext\n" + "\n".join(text_rows) + "\n")
     with open(os.path.join(out, "induction_so_excluded.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(excluded) + ("\n" if excluded else ""))
     plus = sum(1 for r in judge_rows if r.split("\t")[1] == "+")

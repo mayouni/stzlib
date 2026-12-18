@@ -1,0 +1,107 @@
+id	split	text
+1	dev	write a regular expression that only matches strings, no numbers, no special character, just letters from A - Z.
+2	dev	write regular expression in C# to validate that the input does not contain double spaces
+3	dev	write regular expression that allows only digits, characters like "&" "|" "." "(" ")" and spaces
+4	judge	validate a textbox with decimal number. I need the exact digit like this two digit.single digit. The final single digit is 5 only.
+5	dev	What is the regular expression for validating a month with the leading zero?
+6	judge	The input will be in the form a colon (:) separated tuple of three values. The first value will be an integer (potentially a long in terms of size/length), with the other two values being either numeric or a string.
+7	dev	R1:Key and value can contain anything except ""="" and "";"" and cannot be blank or empty with spaces
+8	judge	It should accept numbers only with decimal part "0" or "5" only.
+9	dev	I want this value to accept up to 18 digits before the decimal, and 1 digit after. With the decimal point and the digit after it being optional
+10	dev	The value should not contain only "%" and if there is a "%" the length should be more than 3 characters including "%". "%" can be anywhere in the string (dot is included)
+11	dev	I want to develop one regular expression which validates only strings which have "A", "B" or "C"
+12	judge	optional number of digits followed by an "X" and an optional ("^" followed by one or more digits)
+15	dev	i need a Regular that validate Decimal (18,3) this mean max number of digits before comma is 15 and accept 3 numbers after comma . 18 precision 3 scale.
+16	judge	R1:can be only single numeric digit R2:should be only 3 or less numeric digits
+17	dev	R1: I want to validate a 10 digit USA style phone number using a Regular Expression in Javascript
+18	judge	accept numeric values that are seven or ten digits
+20	judge	How can i write valid regular expression for Oracle's Number(2,2), Also digits after decimal should be either, "1" or "2" but not more than "2", also it can be optional. The number should never start with [1-9] but can start with "0".
+21	dev	I need a regular expression that validates a number, but doesn't require a digit after the decimal
+23	dev	I need a regular expression that can validate an input string to make sure it is a number between 1 - 30 and up to 2 decimal places.
+24	judge	I need to validate each sub string length is 3 which is split by comma.
+25	dev	I need a regular expression that can validate that a string is an alphanumeric comma delimited string.
+26	judge	R1: can be either ""1"" or ""2"" R2: can be either ""2"", ""4"" or ""6"" R3: can be from 0 - 9
+29	dev	Can anyone please help me to find the suitable regular expression to validate a string that has comma separated numbers
+30	judge	R1: it is 1 - 3 letters R2: it is a ""-"" (i know the minus is now out of date, but the customer want it that way) R3: it is 1 - 2 letters R4: it is a space R5: it is 1 - 4 numbers
+31	dev	I want to validate if my input consists starting with 8 hexadecimal characters followed by a underscore, followed by any number of characters with any value.
+32	judge	I'm trying to devise a regular expression which will accept decimal number up to 4 digits.
+33	dev	Need a regular expression to check a string with 4 digit and the space in trail.
+35	dev	R1: ""*"" or nothing R2: at least two characters R3: ""*"" or nothing
+36	judge	I'm trying to validate a value and that value cannot have a zero and then a number in front of it
+37	dev	Must contain at least one alphanumeric character [A-Za-z0-9]. Can contain allowed special character like [""@"" ""#""]. This is optional.Text length should be less than 8
+38	judge	I need a regular expression that will test the input bulletpoint Should start with only one "+" symbol or optional ( + should not come in between ) bulletpoint should not contain alphabets and any other special character bulletpoint Should not contain consecutive "+" symbols
+40	judge	i need regular expression for : one or two digits then "." and one or two digits.
+41	dev	regular expression which validates only number and min length should be 11 and maximum 16
+42	judge	I need to validate the next pattern: starts with "C0" and finish with 4 digits exactly
+44	judge	I need a regular expression that satisfy these rules: The maximum number of decimal point is 3 but a number with no decimal point (e.g 12) should be accepted too. the value must be at least 0. the value must be less or equal to 99999999999.999. the radix point is DOT (e.g 2.5, not 2,5)
+45	dev	I need a regular expression that only validates UK mobile numbers. A UK mobile number can be between 10-14 digits and either starts with "07", or omits the "0" and starts with "447". Importantly, if the user adds "+44" it should be rejected.
+46	judge	I want a regular expression for decimal input, which can take 4 digits before decimal or comma and 2 digits after decimal/comma. 5 digit number without decimal is invalid.Validation show also include comma along with decimal.
+48	judge	I need to validate a string that contains underscore(_) in between the numbers. Underscore character is an optional. Only condition is, it should be between the numbers.
+49	dev	I need some help in finding how to write a validation expression to validate a string representing addition of digits.
+51	dev	I need to match only strings that include one character "/" between numbers or integer numbers.
+52	judge	Allows only the following characters: Letters, numbers, spaces and any of the following characters "_" "-" "+" "(" ")" "/" "\\"
+53	dev	User allowed to enter two characters after "%"
+55	dev	R1: there is at least one digit. (could be zero) R2: can not begin with more than one ""0"" R3: the number has precisely two decimal places
+56	judge	the first letter of each string is in upper case
+57	dev	allow only numbers, maxmium two decimals, max one comma (,) and one "-" symbol in front of the number (optional)
+58	judge	it doesn't start with a space, doesn't contain a space, and doesn't end with a space.
+59	dev	We like to validate following with Regex: bulletpoint string may contain 0 or more alphabets, digits, underscore OR bulletpoint string may contain literals "%sample1%" or "%sample2%" (0 or more times in any order)
+60	judge	I want to write a regular expression using jQuery to validate input fields which will not allow special char at end and the string length should be in between 3 - 25
+61	dev	write a regular expression for validating a organisation name which allows alphanumeric as the starting characters and only special characters like ""."", ""-"", ""#"" and ""&"".
+62	judge	validate a set of double number with semi-colon delimited
+63	dev	R1: It is a version number
+64	judge	What is the regex that matches 6 characters, first is a letter, others are numbers
+65	dev	I'm trying to make a regular expression that validates positive natural numbers from three digits to 9 digits and separates the thousand unit and the million unit with a point
+66	judge	First Name and Last Name Only with only 2 words with only 1 Space.
+69	dev	I would like to validate a string format that should only contain only numbers with also following conditions both satisfied:  If it is a integer number, the maximum number of digits is 5. If it is a number with decimal (or decimal fraction), the maximum digits after decimal mark is two. NOTE: value use comma or dot (""."") as decimal point. Please bear in mind that both of the two conditions have to be satisfied"
+70	judge	I need a regular expression to validate single digit within range of [1-5] followed by alphabet [A-C] and followed by optional alphabet [X-Z]
+71	dev	I need a regular expression validation expression that will allow positive number (0-9), "","" and ""."". It will not allow letter (a - z) or any other letter or symbol except ""."" and "",""
+72	judge	at least 6 characters. no space. at least one digit. at least one upper case letter. at least one lower case letter. at least one special character ""!"",""@"",""#"",""$"",""%"",""^"",""&"",""*"",""("","")"",""_"".
+74	judge	I'm looking for a regular expression that will match text given the following requirements: contains only 10 digits (only numbers); starts with "9".
+75	dev	Need a regular expression to validate number with comma separator.
+76	judge	valid characters are alphanumeric and "."(period). The patterns are "%d4%" and "%t7%". So "%" is not valid by itself, but has to be part of these specific patterns.
+77	dev	The input box should accept alphanumeric with no space and it should also allow the user to use the characters like "~" "!" "@" "#" "$" "-" "_" any where in the string, except these characters non of the other characters should be allowed like ("%",  "&", "^" etc). It should not allow leading/trailing whitespace also.
+78	judge	Should allow only alphanumeric with no space and no other characters including "_". It should not allow leading/trailing whitespace also.
+79	dev	I'm trying to use regular expressions to match a string that does not contain the sequence of characters of a less than symbol "<" followed by a non space.
+80	judge	the number with 10 or more digits and that number should not have "$" symbol in front of it.
+81	dev	It should allow only one space between words. That is, total number of spaces between words or characters should only be one.It should ignore leading and trailing spaces.
+83	dev	I'm trying to validate a form using regular expressions, the conditions are: It has to be a numeric value. It CAN have up to three decimal places(0,1,2 are allowed too).It has to be divided by a comma(,).
+84	judge	I am trying to make a regular expression that validates letters, numbers and spaces ONLY.
+85	dev	The input box should accept only if either (1) first 2 letters alpha + 6 numeric or (2) 8 numeric
+86	judge	a regular expression for validating a string with alphanumeric characters and dashes, while also not allowing leading or trailing dashes
+88	judge	The value can have at max 3 decimals (but also none) with comma as the separator.
+89	dev	I want to use a Regular expression validator in my line edit that doesn't allow to write dot(".") right after dot(".")
+90	judge	I want regex that only validates that the field contains digits, but that does not care about how many.
+91	dev	R1: 10 - 15 total characters in length R2: Can contain ""("", "")"" ,space , ""."", or ""-"" delimiters within the string.
+92	judge	I am now in need of a Reg Exp (for validation putsposes) that checks that the user enters a number according to the following rules. no alpha characters. can have decimal. can have commas for the thousands, but the commas must be correctly placed
+93	dev	R1: whole number from ""1"" - ""10""
+94	judge	I'm trying to write a regular expression to validate a number that is either just a 0 OR at least 1000 and that also allows a comma for a thousand separator.
+95	dev	I am writing a regular expression to validate a zip code, where it should have exactly a length of 6 characters, the first 3 characters are digits, the last 2 also, but the character 4 should be a space.
+96	judge	I want a regular expression that validates a string of length 1 which has either the characters "A" or "B" (case insensitive) at the Begin
+97	dev	start and finish with a percentage sign and can contain any number of characters in-between
+98	judge	R1: It cannot start with ""0"". It can be 1 digit to 6 digits in length.
+99	dev	I need a regular expression that has the following constraints. contains only [A-Z0-9.*]. 1 - 15 characters in length. Must contain a ""*""but only once
+100	judge	The string must be 9 characters long, starting with "SO-" (case insensitive eg "So-", "so-", "sO-" and "SO-") followed by 6 numbers.
+101	dev	The first character should be a designated character like "A", "B" or "C" only. and the next 3 characters should be numbers.
+103	dev	I am trying to implement regex validation for passport number. My requirement is bulletpoint Length should be minimum 3 characters to a maximum of 20 characters. bulletpoint Should not be only "0"
+104	judge	I have a field that should accept: bulletpoint letters [a-zA-Z] bulletpoint letters with numbers [a-zA-Z0-9] bulletpoint no special characters
+105	dev	First part of the string can be; Min 1 Max 6 characters long. Upper case only. Second part of the string can be; Exactly two characters long but ""00"" is not accepted. So all together: It can be min 3 max 8 characters long
+106	judge	R1: The string alphabet is limited to ""A"", ""T"", ""C"",""G"", ""N"" and its length must be at least 1 and at most 64 long R2: The integer must be within 0 to 9, i.e. length must be 1
+107	dev	What is the regular expression for a decimal with a precision of 2? The decimal point may be optional, and integers may also be included
+108	judge	Here are the conditions for my regular expression: must start with ""09"". total length is 9.
+109	dev	Here are the conditions for my regular expression: must start with ""09"". total length is 9.
+110	judge	I want to find all strings starting with ""{"" but NOT with """\\{"". I have only five words as input.
+112	judge	Starting with alphabet word and then followed by any alphabet or number
+113	dev	R1: one or more digits
+114	judge	It will always expect optional 2 numeric number with hyphen (""-"") after ""1566"".
+115	dev	I only want the first one, which contains only one ""."" and starts with ""abc""
+116	judge	match strings which do not contain two consecutive underscores, i.e., ""__""
+118	judge	I want to match a certain set of strings, such as: strings composed of exactly 6 digits
+119	dev	I want to match a certain set of string, such as: Strings composed of exactly 6 digits, a decimal, followed by exactly 3 more digits"
+120	judge	Is it possible to match lines that do not contain a specific word, e.g. ""hede"", using regular expression?
+121	dev	Given a string, write a Python program to check whether the given string is ending with only alphanumeric character or Not.
+122	judge	Given a string, write a Python program to check whether the given string is starting with Vowel or Not.
+123	dev	An identifier must begin with either an alphabet or underscore (""_""), it can not begin with a digit or any other special character, moreover, digits can come after.
+124	judge	Let’s take a password as a combination of alphanumeric characters along with special characters, and check whether the password is valid or not with the help of few conditions. Conditions for a valid password are: Should have at least one number. Should have at least one uppercase and one lowercase character. Should have at least one special symbol. Should be between 6 to 20 characters long.
+125	dev	Find sequences of one upper case letter followed by lower case letters.
+126	judge	check if that string contains any ""g"" followed by one or more ""e"" ’s in it, otherwise, print No match

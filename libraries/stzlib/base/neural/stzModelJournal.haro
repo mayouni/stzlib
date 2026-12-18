@@ -261,7 +261,7 @@ func _StzModelJournalTake(ptKey, ptKind, ptCaller, ptAnswer, pnIn, pnOut, pfMs)
 	tSeen = StzEngineCryptoSha256(StzEngineCryptoHexEncode(ptCaller) + "|" + ptKind + "|" +
 		_StzModelJournalDecisionOf(ptKind, ptAnswer))
 	nAgain = 0
-	if HasKey($vStzModelJournalSeen, tSeen)
+	if HasKey($vStzModelJournalSeen, tSeen) = 1
 		nAgain = 1
 		$nStzModelJournalAgain = $nStzModelJournalAgain + 1
 		$nStzModelJournalAgainIn = $nStzModelJournalAgainIn + pnIn
@@ -321,7 +321,7 @@ func _StzModelJournalReplay(ptKey, ptKind)
 	if ptKey = ""
 		return [ 0, "" ]
 	end
-	if not HasKey($vStzModelJournalCalls, ptKey)
+	if HasKey($vStzModelJournalCalls, ptKey) = 0
 		return [ 0, "" ]
 	end
 	vE = $vStzModelJournalCalls[ptKey]
