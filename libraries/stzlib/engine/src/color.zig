@@ -224,6 +224,45 @@ pub fn stz_color_chroma(rgb: u32) callconv(.c) f64 {
     return labToLch(rgbToOklab(c)).c;
 }
 
+// ------------------------------------------------------- distance
+//
+// HOW FAR APART TWO COLOURS ARE, written once. HARNESS-REQS-01 / REQ-04
+// (HARNESS-COLOURDIST-ONCE-01, decided 2026-12-17): the harness desk names a
+// wire's colour by the nearest name, the image plane asks the same question per
+// pixel, and one definition keeps both answers the same.
+//
+// DEFINITION. The Euclidean distance between the two colours' Oklab points,
+//
+//     d = sqrt( (L1-L2)^2 + (a1-a2)^2 + (b1-b2)^2 )
+//
+// which is dE_OK, the colour difference Ottosson's Oklab is built for.
+// UNIT. Oklab units, with L running 0 (black) to 1 (white): black to white is
+// 1.0, and a difference of about 0.02 is the figure usually quoted as just
+// noticeable. It is NOT CIE76, CIEDE2000 or a percentage; a threshold taken
+// from one of those does not carry over.
+// INPUT. Colours are sRGB-encoded, as everywhere in this file (Rgb 0..1, or
+// packed 0xRRGGBB). Nothing is clamped or allocated; the result is symmetric,
+// is 0 for equal colours, and obeys the triangle inequality.
+
+/// Oklab distance between two colours already in Oklab. Unit: Oklab units.
+pub fn labDistance(a: Lab, b: Lab) f64 {
+    const dl = a.l - b.l;
+    const da = a.a - b.a;
+    const db = a.b - b.b;
+    return @sqrt(dl * dl + da * da + db * db);
+}
+
+/// Oklab distance between two sRGB colours (0..1 channels). Unit: Oklab units.
+pub fn colorDistance(a: Rgb, b: Rgb) f64 {
+    return labDistance(rgbToOklab(a), rgbToOklab(b));
+}
+
+/// Oklab distance between two packed 0xRRGGBB colours: the form a per-pixel
+/// pass calls. Unit: Oklab units. No allocation.
+pub fn colorDistanceRgb24(a: u32, b: u32) f64 {
+    return colorDistance(unpack(a), unpack(b));
+}
+
 // ------------------------------------------------------- contrast (C3)
 //
 // TWO METRICS, because they answer different questions and the plan's risk
@@ -354,4 +393,35 @@ test "a ramp is monotonic in L" {
         try std.testing.expect(got < prev);
         prev = got;
     }
+}
+
+test "colour distance: anchors" {
+    // equal colours are 0 apart; black to white is 1.0 Oklab units (L runs 0..1)
+    try std.testing.expectEqual(@as(f64, 0.0), colorDistanceRgb24(0x336699, 0x336699));
+    try std.testing.expect(@abs(colorDistanceRgb24(0x000000, 0xFFFFFF) - 1.0) < 0.001);
+    // pure sRGB red to pure sRGB green, from Ottosson's published Oklab values
+    // (0.6280, 0.2249, 0.1258) and (0.8664, -0.2339, 0.1795): 0.5207
+    try std.testing.expect(@abs(colorDistanceRgb24(0xFF0000, 0x00FF00) - 0.5207) < 0.002);
+}
+
+test "colour distance: symmetric, and the triangle inequality holds" {
+    const cs = [_]u32{ 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0x808080, 0x123456, 0xFFFFFF, 0x000000 };
+    for (cs) |a| {
+        for (cs) |b| {
+            try std.testing.expectEqual(colorDistanceRgb24(a, b), colorDistanceRgb24(b, a));
+            for (cs) |c| {
+                try std.testing.expect(colorDistanceRgb24(a, c) <= colorDistanceRgb24(a, b) + colorDistanceRgb24(b, c) + 1e-12);
+            }
+        }
+    }
+}
+
+test "colour distance: the three layers agree" {
+    const a: u32 = 0xC0392B;
+    const b: u32 = 0x2980B9;
+    const d1 = colorDistanceRgb24(a, b);
+    const d2 = colorDistance(unpack(a), unpack(b));
+    const d3 = labDistance(rgbToOklab(unpack(a)), rgbToOklab(unpack(b)));
+    try std.testing.expectEqual(d1, d2);
+    try std.testing.expectEqual(d2, d3);
 }
