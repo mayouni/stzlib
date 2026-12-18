@@ -28,9 +28,14 @@ at the level of programs: it does not say which group each program loads, so "re
 | stz_http | By design: HTTP/1.1 over the standard library, where the Zig is libcurl with HTTP/2 (`71_http2`); a body past 4 MiB is read where the Zig answers -2 (`73_http_loopback`). A gzip body is returned as it came with status 200, where the Zig's libcurl (built without zlib) fails with -1 (`72_http_features`): neither engine keeps the library's promise of a decoded body. | Open: HTTP-GZIP-01, with the Haro desk for the shared libcurl |
 | stz_softanzuter | Becomes agent slots at its switch (SOFTANZUTER-NAME-01). | This desk, at the switch |
 | stz_list | `excursions/triples`: the Zig's classifier answers nothing for a list of numbers; the Rust classifies them. The Rust is the correct one. | Library desk decides whether a test pins the Zig's answer |
-| stz_list | `number/numeric_variance_authority` times ten sample variances over a million integers against 0.10 s. The Zig takes 0.01 s; the Rust took 0.69 s and takes 0.14 s since it reads the numbers in place. The rest is storage: the Zig holds such a list as one array of integers, the Rust as one shared value per item (RUST-LISTDENSE-01). | This desk |
 
 stz_matrix was measured on 2026-12-16 (`guard/results/matrix-bench.txt`): its native product ran on one thread where the Zig spreads rows over up to twelve; the Rust now follows the same rule and is level with the shared Zig (23 to 28 ms against 20 to 21 ms at 768 x 768; a Zig at x86-64-v2 reads 29 to 40 ms). Its LU had the same gap and has the Zig's eight workers now (493 to 557 ms before, 165 to 252 ms now, against 150 to 235 ms, at n = 1536). stz_stats computed its large sums chunk after chunk where the Zig uses one thread per chunk; it uses threads now (not benched; the crate's test of a 4,194,304-value sum and the guard, 1262 of 1262, are green). Every other place where the Zig starts threads for a computation (top-k, UMAP's neighbour search, the spectrogram) already had them in the Rust.
+
+Numeric passes over a list, settled on 2026-12-18 (RUST-LISTDENSE-01). `number/numeric_variance_authority` times ten
+sample variances over a million integers against 0.10 s; the Zig takes 0.01 s and the Rust took 0.69 s. A list of
+numbers now keeps its numbers as one array, computed on the first numeric pass and dropped at the first change, so the
+Rust takes 0.01 s and the program answers the same on both engines. The list and yielder guards (462 and 132) are green,
+and 105 list, number, stats and table programs differ only in live timings.
 
 Speed, ranked on 2026-12-17: of the 304 swept programs that ran 2 s or more, 38 were 1.3 times slower or more on the
 Rust. Outside the model programs they came from SHA-256: PBKDF2 for passwords and the digest of every model file ran

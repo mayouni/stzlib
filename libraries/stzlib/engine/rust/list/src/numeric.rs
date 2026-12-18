@@ -148,7 +148,7 @@ fn numeric(p: &Plain) -> Option<f64> {
 }
 
 /// The list's numbers as Zig's dense array holds them, when its storage is dense int or float.
-fn dense(l: &List) -> Option<Vec<f64>> {
+fn dense(l: &List) -> Option<std::sync::Arc<Vec<f64>>> {
     match l.mode() {
         Mode::Ints | Mode::Floats => Some(l.dense_numbers()),
         Mode::Boxed | Mode::Strs => None,
@@ -164,7 +164,7 @@ pub fn sum(l: Option<&List>) -> f64 {
     match l.mode() {
         Mode::Ints => {
             let mut acc = Compensated::default();
-            for x in dense(l).unwrap_or_default() {
+            for &x in dense(l).unwrap_or_default().iter() {
                 acc.add(x);
             }
             acc.value()
@@ -187,7 +187,7 @@ pub fn product(l: Option<&List>) -> f64 {
             return 0.0;
         }
         let mut r = 1.0;
-        for x in d {
+        for &x in d.iter() {
             r *= x;
         }
         return r;
@@ -209,7 +209,7 @@ pub fn min(l: Option<&List>) -> f64 {
     if let Some(d) = dense(l) {
         let Some(&first) = d.first() else { return 0.0 };
         let mut m = first;
-        for x in d {
+        for &x in d.iter() {
             if x < m {
                 m = x;
             }
@@ -234,7 +234,7 @@ pub fn max(l: Option<&List>) -> f64 {
     if let Some(d) = dense(l) {
         let Some(&first) = d.first() else { return 0.0 };
         let mut m = first;
-        for x in d {
+        for &x in d.iter() {
             if x > m {
                 m = x;
             }
