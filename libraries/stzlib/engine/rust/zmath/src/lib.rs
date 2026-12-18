@@ -1413,6 +1413,45 @@ pub fn acos(x: f64) -> f64 {
     2.0 * (df + w)
 }
 
+/// std.math.cbrt on an f64 (cbrt.zig's cbrt64, from musl), added 2026-12-17 for gpu's colour conversions.
+pub fn cbrt(x: f64) -> f64 {
+    const B1: u32 = 715_094_163;
+    const B2: u32 = 696_219_795;
+    const P0: f64 = 1.87595182427177009643;
+    const P1: f64 = -1.88497979543377169875;
+    const P2: f64 = 1.621429720105354466140;
+    const P3: f64 = -0.758397934778766047437;
+    const P4: f64 = 0.145996192886612446982;
+    let mut u = x.to_bits();
+    let mut hx = hi32(u) & 0x7FFF_FFFF;
+    if hx >= 0x7FF0_0000 {
+        return x + x;
+    }
+    if hx < 0x0010_0000 {
+        u = (x * 18_014_398_509_481_984.0).to_bits(); // 0x1.0p54
+        hx = hi32(u) & 0x7FFF_FFFF;
+        if hx == 0 {
+            return x;
+        }
+        hx = hx / 3 + B2;
+    } else {
+        hx = hx / 3 + B1;
+    }
+    u &= 1 << 63;
+    u |= u64::from(hx) << 32;
+    let mut t = f64::from_bits(u);
+    let r = (t * t) * (t / x);
+    t = t * ((P0 + r * (P1 + r * P2)) + ((r * r) * r) * (P3 + r * P4));
+    u = t.to_bits();
+    u = (u + 0x8000_0000) & 0xFFFF_FFFF_C000_0000;
+    t = f64::from_bits(u);
+    let s = t * t;
+    let mut q = x / s;
+    let w = t + t;
+    q = (q - t) / (w + q);
+    t + t * q
+}
+
 /// The functions as methods, named apart from the standard library's (an inherent method wins over a trait's of the
 /// same name): `x.zsin()` where the Zig writes `@sin(x)`, `y.zatan2(x)` for `math.atan2(y, x)`.
 pub trait ZigMath {
@@ -1430,6 +1469,7 @@ pub trait ZigMath {
     fn zpow(self, y: f64) -> f64;
     fn ztanh(self) -> f64;
     fn zexpm1(self) -> f64;
+    fn zcbrt(self) -> f64;
 }
 
 impl ZigMath for f64 {
@@ -1474,6 +1514,9 @@ impl ZigMath for f64 {
     }
     fn zexpm1(self) -> f64 {
         expm1(self)
+    }
+    fn zcbrt(self) -> f64 {
+        cbrt(self)
     }
 }
 
@@ -1597,6 +1640,7 @@ mod tests {
         check1("asin", asin, Some(f64::asin), vectors::ASIN);
         check1("acos", acos, Some(f64::acos), vectors::ACOS);
         check1("log10", log10, Some(f64::log10), vectors::LOG10);
+        check1("cbrt", cbrt, Some(f64::cbrt), vectors::CBRT);
     }
 
     #[test]

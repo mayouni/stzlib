@@ -57,9 +57,9 @@ pub fn rgb_to_oklab(c: Rgb) -> Lab {
     let m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;
     let s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;
 
-    let l_ = l.cbrt();
-    let m_ = m.cbrt();
-    let s_ = s.cbrt();
+    let l_ = l.zcbrt();
+    let m_ = m.zcbrt();
+    let s_ = s.zcbrt();
 
     Lab {
         l: 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,

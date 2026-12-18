@@ -81,6 +81,22 @@ impl List {
         self.nodes().iter().map(Node::snap).collect()
     }
 
+    /// Each item's number as list.zig's dense arrays hold it: an int as the nearest double, a float as it is, any
+    /// other item 0. Read node by node, with no item copied whole, so a numeric pass over a long list costs one lock
+    /// per item and no allocation beyond the answer. The list's lock is held while each item's is taken, in that
+    /// order only: no operation takes a list's lock while it holds an item's (`Node::snap` releases each node before
+    /// it reads the next).
+    pub fn dense_numbers(&self) -> Vec<f64> {
+        self.lock()
+            .iter()
+            .map(|n| match &*n.lock() {
+                Value::Int(i) => stz_valuecore::int_to_float(*i),
+                Value::Float(f) => *f,
+                _ => 0.0,
+            })
+            .collect()
+    }
+
     pub fn len(&self) -> usize {
         self.lock().len()
     }

@@ -178,7 +178,7 @@ fn nice_number(x: f64) -> f64 {
     if !(x > 0.0) || !x.is_finite() {
         return 0.0;
     }
-    let e = x.log10().floor();
+    let e = x.zlog10().floor();
     let p10 = pow(10.0, e);
     let m = x / p10;
     let nice: f64 = if m < 1.5 {

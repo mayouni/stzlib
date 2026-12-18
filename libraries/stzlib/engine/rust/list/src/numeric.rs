@@ -150,7 +150,7 @@ fn numeric(p: &Plain) -> Option<f64> {
 /// The list's numbers as Zig's dense array holds them, when its storage is dense int or float.
 fn dense(l: &List) -> Option<Vec<f64>> {
     match l.mode() {
-        Mode::Ints | Mode::Floats => Some(l.snaps().iter().map(|p| numeric(p).unwrap_or(0.0)).collect()),
+        Mode::Ints | Mode::Floats => Some(l.dense_numbers()),
         Mode::Boxed | Mode::Strs => None,
     }
 }
@@ -254,28 +254,28 @@ pub fn max(l: Option<&List>) -> f64 {
     r
 }
 
+/// The mean of a dense list's numbers, by its storage's arithmetic: a running compensated sum for ints, the
+/// vectorised compensated sum for floats.
+fn dense_mean(mode: Mode, d: &[f64]) -> f64 {
+    if d.is_empty() {
+        return 0.0;
+    }
+    let n = core::int_to_float(to_i64(d.len()));
+    if mode == Mode::Ints {
+        let mut acc = Compensated::default();
+        for &x in d {
+            acc.add(x);
+        }
+        acc.value() / n
+    } else {
+        compensated_sum(d) / n
+    }
+}
+
 pub fn mean(l: Option<&List>) -> f64 {
     let Some(l) = l else { return 0.0 };
     match l.mode() {
-        Mode::Ints => {
-            let d = dense(l).unwrap_or_default();
-            if d.is_empty() {
-                return 0.0;
-            }
-            let n = core::int_to_float(to_i64(d.len()));
-            let mut acc = Compensated::default();
-            for x in d {
-                acc.add(x);
-            }
-            acc.value() / n
-        }
-        Mode::Floats => {
-            let d = dense(l).unwrap_or_default();
-            if d.is_empty() {
-                return 0.0;
-            }
-            compensated_sum(&d) / core::int_to_float(to_i64(d.len()))
-        }
+        mode @ (Mode::Ints | Mode::Floats) => dense_mean(mode, &dense(l).unwrap_or_default()),
         Mode::Boxed | Mode::Strs => {
             let mut acc = Compensated::default();
             let mut count = 0.0;
@@ -290,14 +290,16 @@ pub fn mean(l: Option<&List>) -> f64 {
 
 fn variance_kind(l: Option<&List>, kind: Kind) -> f64 {
     let Some(l) = l else { return 0.0 };
-    let m = mean(Some(l));
+    let mode = l.mode();
     if let Some(d) = dense(l) {
+        let m = dense_mean(mode, &d);
         let divisor = variance_divisor(d.len(), kind);
         if divisor == 0.0 {
             return 0.0;
         }
         return centered_sum_of_squares(&d, m) / divisor;
     }
+    let m = mean(Some(l));
     let mut acc = Compensated::default();
     let mut count = 0;
     for v in numbers(l) {
