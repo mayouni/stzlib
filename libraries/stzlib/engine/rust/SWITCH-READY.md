@@ -1,7 +1,8 @@
 # Switch readiness, group by group
 
 State on 2026-12-18. "Switch" means: the shared engine loads the Rust library of a group in place of the Zig one.
-The switch itself, and the deletion of the Zig, are not this desk's. This file says what this desk's evidence shows.
+The switch and the deletion of the Zig are this desk's, by the charter; how they are done is in `SWITCH-PLAN.md`.
+This file says what this desk's evidence shows.
 
 ## The evidence
 

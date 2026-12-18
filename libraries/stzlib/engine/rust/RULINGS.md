@@ -22,6 +22,15 @@ questions this desk itself raised. What it does not cover: anything outside the 
 COMPASS-RUSTMOVE-01 (no new Zig, which binds the other desks) and part (c) (the other repositories) stay the
 Principal's, and nothing is deleted, switched in the shared engine, or changed in another desk's code.
 
+## RUST-ENDTOEND-01 -- the switch is this desk's, given in the desk's chat on 2026-12-18
+
+The Principal's words: "prepare the switch plan for Central, although I thought it's your role to complete the port
+end to end". The charter says the same ("Its Rust library replaces the Zig one in the shared engine, and its Zig source
+is deleted only after haro.exe has run the replacement through every guard that loads it"). The reading of RUST-D01
+below kept the switch and the deletion out of one night's delegation; it is not a limit on the desk. The switch, its
+checks and the deletion are this desk's; the change to the shared engine's build is asked of the Haro desk through
+Central. Plan: `SWITCH-PLAN.md`.
+
 ## Decisions taken under RUST-D01
 
 - **RUSTPORT-ENDDATE-01 (a), the end date: DECIDED.** The Principal set the pace: the port is finished as fast as the
