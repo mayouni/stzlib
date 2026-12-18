@@ -1,0 +1,87 @@
+# A small harness, invented for the specification in ../HARNESS-MODEL.md.
+# It comes from no real plan. Lengths are in millimetres.
+
+harness   id=H-SMALL  title="Small example harness"  model=0.1  source=hand-written
+
+# --- part types -----------------------------------------------------------
+
+housing   id=HSG-6  cavities=1,2,3,4,5,6  colour=BK
+housing   id=HSG-3  cavities=1,2,3        colour=GY
+
+wiretype  id=WT-RD-050    section=0.50  diameter=1.6  colour=RD
+wiretype  id=WT-BUWH-035  section=0.35  diameter=1.4  colour=BU  stripe=WH
+wiretype  id=WT-BK-100    section=1.00  diameter=2.1  colour=BK
+wiretype  id=WT-YE-050    section=0.50  diameter=1.6  colour=YE
+wiretype  id=WT-GN-050    section=0.50  diameter=1.6  colour=GN
+
+# --- topology: a trunk and two branches -----------------------------------
+#
+#     XA ---------- S1 (600) ---------- N2 --- S2 (300) --- XB
+#                                         \
+#                                          --- S3 (400) --- XC
+
+node      id=N1
+node      id=N2
+node      id=N3
+node      id=N4
+
+segment   id=S1  from=N1  to=N2  length=600
+segment   id=S2  from=N2  to=N3  length=300
+segment   id=S3  from=N2  to=N4  length=400
+
+# --- connectors -----------------------------------------------------------
+
+connector id=XA  housing=HSG-6  node=N1
+connector id=XB  housing=HSG-3  node=N3
+connector id=XC  housing=HSG-3  node=N4
+
+# --- wires ----------------------------------------------------------------
+
+wire      id=W1  type=WT-RD-050    length=900   from=XA.1  to=XB.1  route=S1,S2
+wire      id=W2  type=WT-BUWH-035  length=900   from=XA.2  to=XB.2  route=S1,S2
+wire      id=W3  type=WT-BK-100    length=1000  from=XA.3  to=XC.1  route=S1,S3
+wire      id=W4  type=WT-YE-050    length=1000  from=XA.4  to=XC.2  route=S1,S3
+wire      id=W5  type=WT-GN-050    length=700   from=XB.3  to=XC.3  route=S2,S3
+
+# --- a clip and a taped stretch, both on the trunk -------------------------
+
+fixing    id=F1  kind=clip  segment=S1  at=0.5  abs=300
+covering  id=T1  kind=tape  segment=S1  start=0.1  end=0.9  abs-start=60  abs-end=540  pitch=15
+
+# --- tolerances and one stated dimension ----------------------------------
+
+tolerance id=TOL-SEG   applies=segment-length  lower=-5  upper=5
+tolerance id=TOL-WIRE  applies=wire-length     lower=0   upper=10
+dimension id=D1  origin=XA  target=F1  along=S1  value=300  lower=-3  upper=3
+
+# --- the board: origin at its lower left corner, x to the right, y up ------
+
+board     id=B1  width=1200  height=600  tilt=20
+
+place     node=N1  x=100   y=300
+place     node=N2  x=700   y=300
+place     node=N3  x=940   y=480
+place     node=N4  x=1020  y=60
+
+path      segment=S1  points=100,300;700,300
+path      segment=S2  points=700,300;940,480
+path      segment=S3  points=700,300;1020,60
+
+holder    id=H-XA  connector=XA  x=100   y=300  angle=0
+holder    id=H-XB  connector=XB  x=940   y=480  angle=217
+holder    id=H-XC  connector=XC  x=1020  y=60   angle=143
+
+fork      id=K1  segment=S1  x=400  y=300  height=50
+fork      id=K2  x=700  y=300  height=50
+
+marker    id=M1  code=1  x=40    y=40   size=40
+marker    id=M2  code=2  x=1160  y=40   size=40
+marker    id=M3  code=3  x=1160  y=560  size=40
+marker    id=M4  code=4  x=40    y=560  size=40
+
+tolerance id=TOL-END   applies=end-place  lower=-10  upper=10
+tolerance id=TOL-PATH  applies=on-path    lower=-8   upper=8
+
+# --- the order of the wires -----------------------------------------------
+
+sequence  wires=W3,W4,W1,W2,W5
