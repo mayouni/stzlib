@@ -400,6 +400,37 @@ are read Modern Standard Arabic; the dialects Voxtral is trained for wait on rec
 `results/arabic_voxtral.tsv`, `results/arabic_whisper_base.tsv`, `results/arabic_whisper_small.tsv`; Voxtral's time
 per recording: `results/arabic_voxtral_times.tsv`.
 
+## Arabic heard by Sirocco, beside Voxtral (RADAR-SIROCCO-01, 2026-12-19)
+
+Sirocco-ASR-v1 is AI71's Arabic speech model (CC BY-NC 4.0, so research use only): Cohere's Arabic transcriber
+(cohere-transcribe-arabic, Apache 2.0) trained further on Arabic dialects, with a CTC head that rescores the decoder's
+candidates. Its weights (4.27 GB in bfloat16, revision c3abe7b) were downloaded on the Principal's approval and run
+in float32 on the CPU, four threads, by `_rig/sirocco/run_sirocco.py`. The model's own Python file was read line by
+line and imported from a folder of its own; nothing ran from the download folder. The set and the scorer are the
+section above's: the 15 FLEURS Arabic recordings, 179 seconds, `_rig/arabic_cer.py`.
+
+| model | size on disk | word errors | word errors, marks set aside | character errors | characters, marks set aside | seconds for 179 s of audio |
+|---|---|---|---|---|---|---|
+| Voxtral Arabic, 4-bit | 3.2 GB | 13.9% | 6.1% | 3.7% | 1.7% | 453 |
+| Sirocco, numbers as words (its default) | 4.27 GB | 13.2% | 4.8% | 5.3% | 3.4% | 272 |
+| Sirocco, numbers as digits | 4.27 GB | **13.2%** | **4.5%** | **3.4%** | **1.2%** | 236 |
+
+- **With numbers written as digits, as FLEURS writes them, Sirocco leads on all four counts.** With the marks set
+  aside it gets 95.5 words in 100 right, against 93.9 for Voxtral, and makes 1.2 character errors in 100 against 1.7.
+- **Its default writes numbers as words**, which FLEURS does not: "ألف وتسعمائة تمانية وثمانين" for "1988". Those
+  two recordings hold 49 of its 51 character errors (marks set aside); on the other 13 it makes 2 where Voxtral
+  makes 16.
+  Its switch for digits (`digits=True`) changes the decoder's prompt and changed the text of 8 recordings of 15.
+- **Both mishear the same time of day**: the reference reads "06:30 و 07:30" and both write "36 و 37".
+- **It costs memory**: 11.6 GB committed at its peak in float32, against Voxtral's 3.2 GB 4-bit file. In bfloat16
+  it needs 5.4 GB, but this CPU computes bfloat16 slowly: 196 s for one 8 s recording, against 13.6 s in float32.
+  It hears the whole recording before it writes, where Voxtral writes while it listens.
+
+The times were taken while another desk's Haro jobs ran beside them, so they are read as ratios. The court's
+recordings are read Modern Standard Arabic; the dialects both models are trained for wait on recordings of them.
+Transcripts: `results/arabic_sirocco.tsv` (default) and `results/arabic_sirocco_digits.tsv`, with a `_times.tsv`
+beside each.
+
 ## How an engine is compared with another (RADAR-ENGINEPROTOCOL-01, adopted 2026-12-10)
 
 Whenever the engine is measured against llama.cpp or another engine: **the same model file** on both sides; the
