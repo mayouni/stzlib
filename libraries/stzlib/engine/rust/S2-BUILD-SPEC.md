@@ -116,7 +116,7 @@ def rust_build(dst, groups, groups_file=None):
     for line in open(groups_file or os.path.join(rust, 'GROUPS.tsv'), encoding='utf-8'):
         if line.startswith('#') or not line.strip():
             continue
-        g, folder, target = line.rstrip('\n').split('\t')
+        g, folder, target = line.rstrip('\r\n').split('\t')
         table[g] = (folder, target)
     unknown = [g for g in groups if g not in table]
     if unknown:
