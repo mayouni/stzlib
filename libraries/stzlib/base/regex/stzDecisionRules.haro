@@ -1,0 +1,318 @@
+# stzDecisionRules -- rules learned from decisions: a line once decided by a model (and accepted by a person) teaches
+# words that decide the next line with no model call (the Softanzuter's rung S4c,
+# base/doc/design/SOFTANZA_SOFTANZUTER.md, section 22; RADAR-DECIDEDREUSE-01).
+#
+#     oRules = new stzDecisionRules
+#     oRules.Learn("What phone number do I dial to reach the clinic?", "the clinic has phone what?")
+#     oRules.Learn("Is there a phone number for the clinic?", "the clinic has phone what?")
+#     oRules.Learn("When does the clinic open?", "the clinic opens at what?")
+#     ? oRules.Settle("the phone number please")    # "the clinic has phone what?" -- no model asked
+#     ? oRules.Why()                                 # [ "phone", "number" ]: the words that decided it
+#     ? oRules.Settle("where is the clinic")         # "" -- no rule decides it: ask the model
+#
+# A rule is one word and one decision. It holds while every line learnt with that word was given that decision, and
+# it runs only once enough lines hold the word (two by default, SetSupport): its examples are the lines learnt, and a
+# rule that one of them contradicts is never used again. A line is settled only when the rules its words wake agree
+# on one decision; when they disagree, or none wakes, the line is left to the model. Among a call's options, a word
+# that two options hold decides nothing: it names what they share ("the clinic"), not what tells them apart. A word is
+# a run of letters and digits of any script, lowercased, holding a letter, of three characters or more (SetMinLength).
+#
+# The decision of a model's option call (StzOptionProbabilities) repeats across lines; the journal of model calls
+# counts how often (StzModelJournalReport, :decided_again), which is the most these rules could save. What they do
+# save, and what they settle wrongly, is measured in base/test/induction (rung S4c).
+
+class stzDecisionRules
+	@vLines = []          # rows [ line, decision ]
+	@vWords = []          # rows [ word, decision, support, conflicted ]: conflicted is 1 once two decisions met
+	@nSupport = 2
+	@nMinLength = 3
+	@vNoRuleFor = []
+	@vWhy = []
+	@nAgain = 0
+
+	# Learns a decided line: its words become rules for its decision, or stop being rules for another.
+	#
+	#   ptLine      the line as the person wrote it
+	#   ptDecision  the decision it was given (the option a model chose and a person accepted)
+	#   returns     nothing
+	#   note        a word met before with another decision is a rule no more, for either decision
+	#   see         Settle, Rules, Examples
+	def Learn(ptLine, ptDecision)
+		for vL in @vLines
+			if vL[2] = ptDecision
+				@nAgain = @nAgain + 1
+				exit
+			end
+		end
+		@vLines + [ ptLine, ptDecision ]
+		vW = this.WordsOf(ptLine)
+		for tW in vW
+			nAt = this.WordRow(tW)
+			if nAt = 0
+				@vWords + [ tW, ptDecision, 1, 0 ]
+			elseif @vWords[nAt][2] = ptDecision
+				@vWords[nAt][3] = @vWords[nAt][3] + 1
+			else
+				@vWords[nAt][4] = 1
+			end
+		end
+	end
+
+	# Returns the decision the rules give a line, or "" when they give none.
+	#
+	#   ptLine     the line
+	#   returns    the decision, or "" when no rule wakes or the rules that wake disagree
+	#   see        SettleAmong, Why
+	def Settle(ptLine)
+		return this.SettleAmong(ptLine, [])
+	end
+
+	# Returns the decision the rules give a line among the options it was asked with, or "" when they give none.
+	#
+	#   ptLine     the line
+	#   pvOptions  the options of the call the rules stand in for; [ ] for any decision
+	#   returns    the decision, or "" when no rule wakes, when the rules that wake disagree, or when their decision
+	#              is none of the options
+	#   note       a word that two of the options hold does not decide: it cannot tell them apart
+	#   see        Settle, Why
+	def SettleAmong(ptLine, pvOptions)
+		@vWhy = []
+		vDecisions = []
+		vBy = []
+		vShared = this.SharedWords(pvOptions)
+		vW = this.WordsOf(ptLine)
+		for tW in vW
+			nAt = this.WordRow(tW)
+			bShared = false
+			for tX in vShared
+				if tX = tW
+					bShared = true
+				end
+			end
+			if nAt > 0 and not bShared
+				if this.IsRuleRow(nAt)
+					tD = @vWords[nAt][2]
+					bAmong = Len(pvOptions) = 0
+					for tO in pvOptions
+						if tO = tD
+							bAmong = true
+						end
+					end
+					if bAmong
+						nD = 0
+						nN = Len(vDecisions)
+						for nI = 1 to nN
+							if vDecisions[nI] = tD
+								nD = nI
+							end
+						end
+						if nD = 0
+							vDecisions + tD
+							vBy + [ tW ]
+						else
+							vBy[nD] + tW
+						end
+					end
+				end
+			end
+		end
+		if Len(vDecisions) != 1
+			return ""
+		end
+		@vWhy = vBy[1]
+		return vDecisions[1]
+	end
+
+	# Returns the words whose rules decided the last line settled.
+	#
+	#   returns    a list of words; [ ] when the last line was not settled
+	#   see        Settle, SettleAmong
+	def Why
+		return @vWhy
+	end
+
+	# Returns the rules that run now.
+	#
+	#   returns    a list of rows [ word, decision, support ], in the order the words were first learnt
+	#   note       a rule runs when no learnt line contradicts it and at least Support() lines hold its word
+	#   see        SetSupport, NoRuleFor
+	def Rules
+		vOut = []
+		nN = Len(@vWords)
+		for nI = 1 to nN
+			if this.IsRuleRow(nI)
+				vOut + [ @vWords[nI][1], @vWords[nI][2], @vWords[nI][3] ]
+			end
+		end
+		return vOut
+	end
+
+	# Returns the decided lines learnt, which are the rules' examples.
+	#
+	#   returns    a list of rows [ line, decision ], first learnt first
+	#   see        Learn
+	def Examples
+		return @vLines
+	end
+
+	# Returns how many learnt lines repeated a decision learnt before.
+	#
+	#   returns    a number: the most calls these rules could have saved on the lines learnt
+	#   note       the same count as the journal of model calls gives (:decided_again) for one caller
+	#   see        Learn
+	def DecidedAgain
+		return @nAgain
+	end
+
+	# Sets how many learnt lines must hold a word before its rule runs, two by default.
+	#
+	#   pnLines    the number of lines, one or more
+	#   returns    nothing
+	#   see        Support, Rules
+	def SetSupport(pnLines)
+		if pnLines < 1
+			StzRaise("stzDecisionRules.SetSupport: a rule needs at least one line.")
+		end
+		@nSupport = pnLines
+	end
+
+	# Returns how many learnt lines must hold a word before its rule runs.
+	#
+	#   returns    a number
+	#   see        SetSupport
+	def Support
+		return @nSupport
+	end
+
+	# Sets the fewest characters a word has to be read, three by default.
+	#
+	#   pnChars    the number of characters, one or more
+	#   returns    nothing
+	#   see        WordsOf
+	def SetMinLength(pnChars)
+		if pnChars < 1
+			StzRaise("stzDecisionRules.SetMinLength: a word has at least one character.")
+		end
+		@nMinLength = pnChars
+	end
+
+	# Sets a decision that no rule may give, such as none of these.
+	#
+	#   ptDecision  the decision
+	#   returns    nothing
+	#   note       its lines are still learnt, so their words still stop rules for other decisions
+	#   see        Rules
+	def NoRuleFor(ptDecision)
+		@vNoRuleFor + ptDecision
+	end
+
+	# Returns the words of a line as the rules read them.
+	#
+	#   ptLine     the line
+	#   returns    a list of words, each once: runs of letters and digits of any script, lowercased, that hold a letter
+	#              and have at least the minimum length
+	#   see        SetMinLength
+	def WordsOf(ptLine)
+		vOut = []
+		vC = StzChars(StzLower(ptLine))
+		vC + " "
+		tW = ""
+		nW = 0
+		bLetter = false
+		nN = Len(vC)
+		for nI = 1 to nN
+			nCp = StzEngineCharUnicode(vC[nI])
+			bL = StzEngineCharIsLetter(nCp) = 1
+			bD = StzEngineCharIsDigit(nCp) = 1
+			if bL or bD
+				tW = tW + vC[nI]
+				nW = nW + 1
+				if bL
+					bLetter = true
+				end
+			else
+				if nW >= @nMinLength and bLetter
+					bSeen = false
+					for tX in vOut
+						if tX = tW
+							bSeen = true
+						end
+					end
+					if not bSeen
+						vOut + tW
+					end
+				end
+				tW = ""
+				nW = 0
+				bLetter = false
+			end
+		end
+		return vOut
+	end
+
+	# Returns the words that two or more of a call's options hold.
+	#
+	#   pvOptions  the options, as texts
+	#   returns    a list of words, each once, read as WordsOf reads them
+	#   see        SettleAmong, WordsOf
+	def SharedWords(pvOptions)
+		vOut = []
+		vSeen = []
+		for tO in pvOptions
+			for tW in this.WordsOf(tO)
+				bSeen = false
+				for tX in vSeen
+					if tX = tW
+						bSeen = true
+					end
+				end
+				if not bSeen
+					vSeen + tW
+				else
+					bIn = false
+					for tX in vOut
+						if tX = tW
+							bIn = true
+						end
+					end
+					if not bIn
+						vOut + tW
+					end
+				end
+			end
+		end
+		return vOut
+	end
+
+	# Returns the row of a word in the rules' table, or 0 when the word was never learnt.
+	#
+	#   ptWord     a word as WordsOf reads it
+	#   returns    a number
+	#   see        WordsOf
+	def WordRow(ptWord)
+		nN = Len(@vWords)
+		for nI = 1 to nN
+			if @vWords[nI][1] = ptWord
+				return nI
+			end
+		end
+		return 0
+	end
+
+	# TRUE if the word of a row is a rule that runs now.
+	#
+	#   pnRow      a row of the rules' table
+	#   returns    true or false
+	#   see        Rules
+	def IsRuleRow(pnRow)
+		if @vWords[pnRow][4] = 1 or @vWords[pnRow][3] < @nSupport
+			return false
+		end
+		for tD in @vNoRuleFor
+			if tD = @vWords[pnRow][2]
+				return false
+			end
+		end
+		return true
+	end
+end

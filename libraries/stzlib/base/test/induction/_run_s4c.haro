@@ -1,0 +1,157 @@
+load "../../stzBase.ring"
+
+# Rung S4c's run: rules learned from decisions (stzDecisionRules) on the name-the-line streams, counted as README.md's
+# rule says.
+#
+#     haro _run_s4c.haro             (from base/test/induction, STZ_ENGINE_DIR set)
+#
+# S4C_SETS     the streams, by name, comma-separated: clinic (the build stream, the default), market, depot
+# S4C_SUPPORT  how many lines must hold a word before its rule runs (default 2)
+# S4C_MINLEN   the fewest characters a word has (default 3)
+# S4C_NONE     1 when a rule may decide "none of these" (the default), 0 when it may not
+# S4C_OUT      when set, a file the rows and the totals are written to as well
+#
+# Each stream is read in its file's order, as one caller would meet it. For each line the rules speak first, among the
+# line's own options: a line they settle costs no model call. A line they leave is asked of the model, and the
+# decision a person accepts -- the line's right option, from the file -- is learnt. A settled line is not learnt.
+
+func S4Split(ptRow, ptSep)
+	vOut = []
+	tRest = ptRow
+	nSep = Len(ptSep)
+	nAt = SubStr(tRest, ptSep)
+	while nAt > 0
+		vOut + Left(tRest, nAt - 1)
+		tRest = Right(tRest, Len(tRest) - nAt - nSep + 1)
+		nAt = SubStr(tRest, ptSep)
+	end
+	vOut + tRest
+	return vOut
+end
+
+func S4FileOf(ptSet)
+	if ptSet = "clinic"
+		return "../clusterbench/name_the_line.tsv"
+	elseif ptSet = "market"
+		return "../clusterbench/name_the_line_fresh.tsv"
+	elseif ptSet = "depot"
+		return "../clusterbench/name_the_line_third.tsv"
+	end
+	StzRaise("_run_s4c: no stream named " + ptSet)
+end
+
+func S4Short(ptDecision)
+	tD = ptDecision
+	if Left(tD, 17) = "the person asks: "
+		tD = Right(tD, Len(tD) - 17)
+	end
+	if Len(tD) > 44
+		tD = Left(tD, 44) + "..."
+	end
+	return tD
+end
+
+tSets = SysGet("S4C_SETS")
+if tSets = ""
+	tSets = "clinic"
+end
+nSupport = 2
+if SysGet("S4C_SUPPORT") != ""
+	nSupport = Number(SysGet("S4C_SUPPORT"))
+end
+nMinLen = 3
+if SysGet("S4C_MINLEN") != ""
+	nMinLen = Number(SysGet("S4C_MINLEN"))
+end
+bNone = SysGet("S4C_NONE") != "0"
+tOutPath = SysGet("S4C_OUT")
+tNoneText = "none of these"
+
+vLines = []
+tNoneWord = "yes"
+if not bNone
+	tNoneWord = "no"
+end
+vLines + ("S4c run, streams " + tSets + ", support " + String(nSupport) + ", words of " + String(nMinLen) + " characters or more, rules may decide none of these: " + tNoneWord)
+
+# totals: lines, asked, settled, settled wrong as a fact, settled wrong as none, decided again (the bound), cost
+vAll = [ 0, 0, 0, 0, 0, 0, 0 ]
+for tSet in S4Split(tSets, ",")
+	vRows = Str2List(SubStr(Read(S4FileOf(tSet)), Char(13), ""))
+	oRules = new stzDecisionRules
+	oRules.SetSupport(nSupport)
+	oRules.SetMinLength(nMinLen)
+	if not bNone
+		oRules.NoRuleFor(tNoneText)
+	end
+	vSeen = []
+	vT = [ 0, 0, 0, 0, 0, 0, 0 ]
+	vLines + ("")
+	vLines + ("stream " + tSet + ":  id  right decision  |  what the rules said (words)")
+	nRows = Len(vRows)
+	for nR = 2 to nRows
+		if vRows[nR] != ""
+			vF = S4Split(vRows[nR], Char(9))
+			tId = vF[1]
+			tLine = vF[3]
+			vOpts = S4Split(vF[4], " | ")
+			nRight = Ascii(vF[2]) - 64
+			tRight = vOpts[nRight]
+			vT[1] = vT[1] + 1
+			bAgain = false
+			for tS in vSeen
+				if tS = tRight
+					bAgain = true
+				end
+			end
+			if bAgain
+				vT[6] = vT[6] + 1
+			else
+				vSeen + tRight
+			end
+			tSaid = oRules.SettleAmong(tLine, vOpts)
+			if tSaid = ""
+				vT[2] = vT[2] + 1
+				oRules.Learn(tLine, tRight)
+				vLines + ("  " + tId + "  " + S4Short(tRight) + "  |  asked")
+			else
+				vT[3] = vT[3] + 1
+				tWhy = ""
+				for tW in oRules.Why()
+					tWhy = tWhy + " " + tW
+				end
+				tMark = "settled"
+				if tSaid != tRight
+					if tSaid = tNoneText
+						vT[5] = vT[5] + 1
+						vT[7] = vT[7] + 1
+						tMark = "SETTLED WRONG (none)"
+					else
+						vT[4] = vT[4] + 1
+						vT[7] = vT[7] + 3
+						tMark = "SETTLED WRONG"
+					end
+				end
+				vLines + ("  " + tId + "  " + S4Short(tRight) + "  |  " + tMark + ": " + S4Short(tSaid) + "  (" + Trim(tWhy) + ")")
+			end
+		end
+	end
+	vLines + ("  lines " + String(vT[1]) + ", asked " + String(vT[2]) + ", settled " + String(vT[3]) + ", settled wrong: as a fact " + String(vT[4]) + ", as none " + String(vT[5]) + "; decided again (the bound) " + String(vT[6]) + "; cost " + String(vT[7]) + "; rules at the end " + String(Len(oRules.Rules())))
+	for nI = 1 to 7
+		vAll[nI] = vAll[nI] + vT[nI]
+	end
+end
+
+vLines + ("")
+vLines + ("all streams: lines " + String(vAll[1]) + ", asked " + String(vAll[2]) + ", settled " + String(vAll[3]) + " (calls saved), settled wrong as a fact " + String(vAll[4]) + ", settled wrong as none " + String(vAll[5]))
+vLines + ("decided again, the most any reuse could save: " + String(vAll[6]))
+vLines + ("cost of the settled lines, 3 x wrong facts + wrong none: " + String(vAll[7]))
+
+tAll = ""
+for tL in vLines
+	? tL
+	tAll = tAll + tL + Char(10)
+end
+if tOutPath != ""
+	Write(tOutPath, tAll)
+end

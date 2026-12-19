@@ -215,3 +215,85 @@ whole output is `results/s4b_judge.txt`, and every answer the model gave is in `
 best-known questions (lines that do not contain the word `hede`), and the model's answer, `^((?!.*hede).)*$`, has the
 shape of its accepted answer; task 124's password rule is another often-copied form. The model's exact logic
 patterns are where memory and skill cannot be told apart; the learner's figures carry no such doubt.
+
+# Rung S4c: rules learned from decisions
+
+S4a and S4b propose a pattern from examples a person gives. S4c asks the same of the decisions a model makes. When a
+model has chosen what a line means and a person has accepted it, the line's words can decide the next line that
+holds them, with no model call (RADAR-DECIDEDREUSE-01, as adapted 2026-12-15). S4c measures how many model calls
+such rules save on a stream of lines, and whether any line they settle is wrong.
+
+This section was written, and pushed, before the two judged streams were run (2026-12-19 23:38).
+
+## The rules
+
+`base/regex/stzDecisionRules.haro`. A rule is one word and one decision:
+
+- a word is a run of letters and digits of any script, lowercased, holding a letter, of three characters or more;
+- a word's rule holds while every learnt line that has the word was given the same decision, and it runs once two
+  learnt lines have it;
+- a line is settled only when the rules its words wake agree on one decision, and that decision is one of the line's
+  options; a word that two of the options hold decides nothing, since it names what they share;
+- a line the rules settle is not learnt: only an asked line, with the decision a person accepted, teaches.
+
+## The streams
+
+The name-the-line sets of `base/test/clusterbench`: each row is a person's line, the options the program offers for
+it, and the right option. Each set is read in its file's order, as one caller would meet it:
+
+- **clinic** (`name_the_line.tsv`, 30 lines, the same 9 options on every line): **the build stream**;
+- **market** (`name_the_line_fresh.tsv`, 30 lines, 5 options) and **depot** (`name_the_line_third.tsv`, 29 lines,
+  each line with its own options): **the judged streams**.
+
+The decision an asked line teaches is its right option. It stands for the model's answer once a person has accepted
+or corrected it, so no model runs in this measure: a model call is counted, not made.
+
+## What is counted
+
+- **settled**: a line the rules decide, with no model call;
+- **settled wrong as a fact**: a settled line given a meaning other than its right option (costs 3, a wrong fact);
+- **settled wrong as none**: a settled line given "none of these" when it had a meaning (costs 1, an "I do not
+  know");
+- **decided again**: the lines whose right option came earlier in the same stream. It is the most any reuse could
+  save, and the figure the journal of model calls gives for one caller (`:decided_again`).
+
+## Chosen on the build stream
+
+Clinic, 30 lines, decided again 10:
+
+| words of | lines per rule | a rule may decide "none of these" | a word two options share | settled | settled wrong |
+|---|---|---|---|---|---|
+| 3 or more | 1 | yes | still decides | 22 | 20 |
+| 3 or more | 1 | yes | decides nothing | 6 | 4 |
+| 3 or more | 1 | no | decides nothing | 5 | 5 |
+| **3 or more** | **2** | **yes** | **decides nothing** | **2** | **0** |
+| 3 or more | 2 | no | decides nothing | 0 | 0 |
+| 4 or more | 2 | yes | decides nothing | 0 | 0 |
+| 3 or more | 3 | yes | decides nothing | 1 | 0 |
+
+A rule read from one line settles lines wrongly, on the place's name before the shared-word rule, and on common words
+("can", "have", "for", "quelle") after it. Two lines per rule settle no line wrongly on this stream. Chosen: two lines
+per rule, words of three characters or more, a rule may decide "none of these", and a word two options share decides
+nothing.
+
+## The rule
+
+1. **The verifier.** A rule runs only while every learnt line that has its word was given its decision, and at least
+   two lines have it. The guard `base/test/regex/decision_rules_narrated.haro` checks it, after a stream as well.
+2. **Settled alone.** Rules learned from decisions settle a line with no person reading the rule first **only if, on
+   the two judged streams, no settled line is wrong**. Otherwise each rule is shown to a person (its word, its
+   decision and the lines that taught it) before it runs.
+3. **Wired into the decision call.** The library's decision call (`StzOptionProbabilities`) asks a caller's learnt
+   rules before the model **only if rule 2 holds and the rules settle at least a quarter of the judged streams'
+   decided-again bound** (the bound is 29, so at least 8 lines). Otherwise `stzDecisionRules` stays a class a program
+   calls itself.
+4. **Reported, and not judged:** for each stream, the lines settled and asked, the settled lines by kind (a meaning or
+   "none of these"), the wrong ones, the bound, and the rules running at the end.
+
+**A limit of the evidence, written before the run.** These streams were written to vary: a person's question is
+phrased many ways and the three places differ. Of the 39 decisions repeated across the three streams, 32 are "none
+of these", so few meanings come back. A person who uses one program for weeks repeats far more; this measure says
+what such rules save and cost on short, varied streams, and the figure over time is followed where the program runs.
+
+The judged streams are run once, by `_run_s4c.haro` as committed (`S4C_SETS=market,depot`, the settings above), and
+the commit that ran them is named with the result.

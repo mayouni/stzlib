@@ -311,6 +311,7 @@ ok
     load "regex/stzXuter.haro"
     load "regex/stzSoftanzuter.haro"
     load "regex/stzPatternLearner.haro"
+    load "regex/stzDecisionRules.haro"
 
 # Loading files related to the LIST module
 
