@@ -58,11 +58,14 @@ loads a switched group runs on haro.exe against the shared engine, and the libra
 last Zig run. A wave that shows a difference not already explained goes back to Zig by rebuilding without its groups.
 Nothing is deleted, so going back costs one build.
 
+A group that reads another group's objects switches in the same wave as that group: the Rust seam refuses a
+handle to an object another library made.
+
 | Wave | Groups | Why this order |
 |---|---|---|
 | 1 | The 22 groups nothing calls, and the pure ones (numtheory, bits, arith, uuid, url, unicode, and the like) | Smallest risk; proves the build path |
 | 2 | Groups that pass handles (hashmap, value, json, csv, regex, table, datetime, db, file, the solvers) | Most of the library's calls |
-| 3 | stz_list, stz_string and stk_string, stz_number, stz_stats, stz_matrix | Every program loads them; settle their open items first |
+| 3 | stz_list, stz_string and stk_string, stz_number, stz_stats, stz_matrix, stz_yielder | Every program loads them; settle their open items first. stz_yielder reads stz_list's objects, and the Rust seam refuses an object another library made, so it switches with stz_list (`WAVE-2.md`) |
 | 4 | Groups over large vendored trees: gpu, image, neural, testoor, wasm, http, reactor, ws, crypto | Longest runs, model programs; stz_neural waits on its CPU level |
 | 5 | The devices: sound, audiodev, voice, window, gui, a11y | A person listens and looks (CENTRAL-PERCEPTGATE-01) |
 
