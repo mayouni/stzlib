@@ -33,6 +33,8 @@ dependencies = [
  "stz_bridgegen",
  "stz_cbuild",
  "stz_seam",
+ "stz_sha256",
+ "stz_zmath",
 ]
 
 [[package]]
