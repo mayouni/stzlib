@@ -1,0 +1,70 @@
+S4c run, streams market,depot, support 2, words of 3 characters or more, rules may decide none of these: yes
+
+stream market:  id  right decision  |  what the rules said (words)
+  m01  the market opens at what?  |  asked
+  m02  the market closes on what?  |  asked
+  m03  who or what is part of the market?  |  asked
+  m04  the market is part of what?  |  asked
+  m05  none of these  |  asked
+  m06  none of these  |  asked
+  m07  the market closes on what?  |  asked
+  m08  the market opens at what?  |  asked
+  m09  who or what runs the bakery?  |  asked
+  m10  the bakery is part of what?  |  asked
+  m11  none of these  |  asked
+  m12  the bakery is next to what?  |  asked
+  m13  the spice stall sells what?  |  asked
+  m14  who or what runs the spice stall?  |  asked
+  m15  the spice stall is part of what?  |  asked
+  m16  none of these  |  asked
+  m17  the spice stall is next to what?  |  asked
+  m18  the cloth stall sells what?  |  asked
+  m19  who or what runs the cloth stall?  |  asked
+  m20  none of these  |  asked
+  m21  indigo cloth costs what?  |  asked
+  m22  who or what sells indigo cloth?  |  asked
+  m23  indigo cloth is a what?  |  asked
+  m24  none of these  |  asked
+  m25  who or what sells ginger?  |  asked
+  m26  none of these  |  asked
+  m27  amina runs what?  |  asked
+  m28  none of these  |  settled: none of these  (how)
+  m29  fatouma runs what?  |  asked
+  m30  none of these  |  asked
+  lines 30, asked 29, settled 1, settled wrong: as a fact 0, as none 0; decided again (the bound) 10; cost 0; rules at the end 1
+
+stream depot:  id  right decision  |  what the rules said (words)
+  d01  none of these  |  asked
+  d02  who or what keeps the cement bay?  |  asked
+  d03  who or what keeps the paint shelf?  |  asked
+  d04  cement costs what?  |  asked
+  d05  none of these  |  asked
+  d06  none of these  |  asked
+  d07  white paint comes from what?  |  asked
+  d08  cement comes from what?  |  asked
+  d09  who or what holds primer?  |  asked
+  d10  none of these  |  asked
+  d11  white paint costs what?  |  asked
+  d13  none of these  |  asked
+  d14  none of these  |  asked
+  d15  none of these  |  settled: none of these  (you)
+  d16  none of these  |  asked
+  d17  none of these  |  settled: none of these  (you)
+  d18  none of these  |  settled: none of these  (you)
+  d19  none of these  |  settled: none of these  (you)
+  d20  the person wants to: count the stock (count ...  |  asked
+  d21  the person wants to: count the stock (count ...  |  asked
+  d22  the person wants to: count the stock (count ...  |  asked
+  d23  none of these  |  settled: none of these  (you)
+  d24  none of these  |  asked
+  d25  none of these  |  asked
+  d26  who or what closes on sunday?  |  SETTLED WRONG (none): none of these  (and)
+  d27  none of these  |  asked
+  d28  none of these  |  asked
+  d29  none of these  |  asked
+  d30  none of these  |  settled: none of these  (you)
+  lines 29, asked 22, settled 7, settled wrong: as a fact 0, as none 1; decided again (the bound) 19; cost 1; rules at the end 4
+
+all streams: lines 59, asked 51, settled 8 (calls saved), settled wrong as a fact 0, settled wrong as none 1
+decided again, the most any reuse could save: 29
+cost of the settled lines, 3 x wrong facts + wrong none: 1

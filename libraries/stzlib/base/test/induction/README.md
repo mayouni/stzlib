@@ -297,3 +297,35 @@ what such rules save and cost on short, varied streams, and the figure over time
 
 The judged streams are run once, by `_run_s4c.haro` as committed (`S4C_SETS=market,depot`, the settings above), and
 the commit that ran them is named with the result.
+
+## The result (run once, 2026-12-19 23:41, stzlib `eecc0c24e`, haro.exe v0.85)
+
+The program that ran the two judged streams is `_run_s4c.haro` at `eecc0c24e`, with the settings the rule names. Its
+whole output is `results/s4c_judge.txt`.
+
+| | market | depot | both |
+|---|---|---|---|
+| lines | 30 | 29 | 59 |
+| settled, no model call | 1 | 7 | **8** |
+| settled wrong as a fact | 0 | 0 | **0** |
+| settled wrong as none | 0 | 1 | **1** |
+| decided again, the bound | 10 | 19 | 29 |
+| rules running at the end | 1 | 4 | |
+
+- **Rule 1 holds**: the guard checks every rule against the lines that taught it, after a stream as well (38 of 38).
+- **Rule 2 does not hold: a rule learned from decisions is shown to a person before it runs.** One settled line is
+  wrong: depot's d26, "and on Sunday", was settled "none of these" by the word `and`, which two earlier lines decided
+  that way, while it asks when the depot closes. No settled line was given a wrong meaning; the wrong one is an "I
+  do not know" where a fact existed.
+- **Rule 3 does not hold: the decision call does not consult these rules.** They settled 8 lines, a quarter of the
+  bound exactly, but rule 2 failed. `stzDecisionRules` stays a class a program calls itself.
+- **Reported:** every one of the 8 settled lines was decided "none of these", by the words `how` (market) and `you`
+  and `and` (depot): questions about the agent itself ("are you a real person", "who made you") and short follow-ups.
+  No meaning came back often enough, in words two lines shared, to be settled; the 29 repeats of the bound are 25
+  "none of these" and 4 meanings.
+
+**What the result says.** On short, varied streams, what a model decides again is mostly "none of these", and the
+words that carry it are words about the agent and words that join a line to the one before it. The wrong line was a
+follow-up whose meaning stood in the line before it, which a rule over one line's words cannot read. A rule learned
+from decisions is a proposal, as a learned pattern is (S4a, S4b): it is shown with its word, its decision and the
+lines that taught it, and a person lets it run.

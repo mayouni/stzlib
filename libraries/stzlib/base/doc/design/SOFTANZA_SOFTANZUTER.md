@@ -842,3 +842,35 @@ read, so its seconds are paid at writing time and the cascade's milliseconds are
 answer has the shape of its accepted answer. The model's figures are an upper bound for a person's new task; the
 learner's carry no such doubt. S4c (a model's decision becomes a rule, bounded by the journal's `decided_again`) and
 S4d (a small model ranks readings) remain.
+
+## 22. S4c judged (2026-12-19): a rule learned from a model's decision is a proposal too
+
+**The place it stands in.** Section 12 named four places for a model; the third, *after the model*, was the one not
+measured: when a person accepts a model's answer, a rule is proposed from it and tested on the examples, and next
+time no model is called. RADAR-DECIDEDREUSE-01 (adapted 2026-12-15) asked for the same path, and the journal of model
+calls counts its bound (`:decided_again`).
+
+**The rules** (`base/regex/stzDecisionRules.haro`, in stzBase). A decided line teaches its words. A word is a rule
+for a decision while every learnt line holding it was given that decision and two lines hold it; a line is settled
+only when the rules its words wake agree on one decision among the line's options; a word two options share decides
+nothing; a settled line is not learnt. One line per rule was measured first and refused: on the build stream it
+settled 22 lines and 20 were wrong, the place's own name deciding everything.
+
+**The judged run, once** (stzlib `eecc0c24e`, `base/test/induction/results/s4c_judge.txt`), on the market and depot
+streams of the name-the-line bench, 59 lines whose decisions repeat 29 times:
+
+| settled with no model call | wrong as a fact | wrong as "none of these" |
+|---|---|---|
+| 8 | 0 | 1 |
+
+All 8 were "none of these", decided by `how`, `you` and `and`: questions about the agent itself and short follow-ups.
+The wrong line, "and on Sunday", asks when the depot closes; its meaning stands in the line before it, which a rule
+over one line's words cannot read. So **a rule learned from a decision never runs alone**: it is shown to a person
+with its word, its decision and the lines that taught it, as a learned pattern is (S4a, S4b). The decision call
+(`StzOptionProbabilities`) does not consult these rules.
+
+**What S4 has measured, in one line.** Three proposers judged the same way -- the learner from examples (S4a), a
+small model from the sentence (S4b), and rules from decisions (S4c) -- and each is a proposal a person accepts; the
+model and the learner together are the strongest (327 against the learner's 526 on the Regel tasks). Over a person's
+weeks of use, decisions repeat far more than on these short streams, and the bound the journal reports is where that
+figure is followed. S4d (a small model ranks the readings of section 16) remains.
