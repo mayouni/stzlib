@@ -50,7 +50,8 @@ against what the Rust registers (`guard/results/s1-zig-changes-evidence.txt`):
 `x86_64-pc-windows-gnullvm` target with zig cc as linker) and puts the DLL in `zig-out\bin` under the group's own name,
 where Haro already looks. `BUILT.txt` says, for each group, which language built it. Nothing in Haro's VM changes:
 the seam is the same. This desk writes the specification with the exact commands, which are the ones this desk's
-switch folder has used since 2026-12-16, and checks the first build.
+switch folder has used since 2026-12-16, and checks the first build. Specification: `S2-BUILD-SPEC.md` (2026-12-19), with
+`GROUPS.tsv`, the list of the 96 groups and their targets.
 
 **S3. Switch in five waves (this desk, with the Haro desk running each build).** After each wave: every guard that
 loads a switched group runs on haro.exe against the shared engine, and the library's programs are swept against the
