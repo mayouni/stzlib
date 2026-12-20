@@ -54,6 +54,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_agentslots"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_arith"
 version = "0.1.0"
 dependencies = [
@@ -630,14 +638,6 @@ dependencies = [
  "stz_bridgegen",
  "stz_seam",
  "stz_zmath",
-]
-
-[[package]]
-name = "stz_softanzuter"
-version = "0.1.0"
-dependencies = [
- "stz_bridgegen",
- "stz_seam",
 ]
 
 [[package]]

@@ -68,7 +68,7 @@ stz_sectmerge	sectmerge	x86_64-pc-windows-gnu
 stz_sequence	sequence	x86_64-pc-windows-gnu
 stz_similarity	similarity	x86_64-pc-windows-gnu
 stz_smallfn	smallfn	x86_64-pc-windows-gnu
-stz_softanzuter	softanzuter	x86_64-pc-windows-gnu
+stz_agentslots	agentslots	x86_64-pc-windows-gnu
 stz_solver	solver	x86_64-pc-windows-gnu
 stz_sound	sound	x86_64-pc-windows-gnu
 stz_splitter	splitter	x86_64-pc-windows-gnu

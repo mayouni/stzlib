@@ -4,8 +4,8 @@
 //!
 //! Ported from `engine/src/agentloop.zig` at stzlib 9f08c4dec, function for function, with the same arithmetic in the
 //! same order, the same refusal codes and the same diagnostic texts. The Zig file-level `var`s are one `State` behind a
-//! static `Mutex`; the agents' slots are softanzuter.rs's, read through its helpers (lock order: this state, then
-//! softanzuter's). Carried differently, and recorded as divergences:
+//! static `Mutex`; the agents' slots are agentslots.rs's, read through its helpers (lock order: this state, then
+//! the slots'). Carried differently, and recorded as divergences:
 //!
 //! * a coverage statement is kept whole; agentloop.zig keeps its first 256 bytes (MAX_COVERAGE);
 //! * a diagnostic is kept whole; agentloop.zig writes it into 512 bytes (MAX_DIAG), which a name of 128 bytes cannot
@@ -14,10 +14,10 @@
 //!   stores the new baseline and the pending count, then stops the host on the conversion of its answer;
 //! * the texts answer the bytes themselves where the Zig functions copy them into the bridge's buffer.
 
-use crate::softanzuter as zuter;
+use crate::agentslots as slots;
 use std::sync::{Mutex, MutexGuard};
 
-const MAX_SLOTS: usize = zuter::MAX_SLOTS;
+const MAX_SLOTS: usize = slots::MAX_SLOTS;
 const MAX_QUEUE: usize = 256;
 
 pub const RC_OK: i32 = 0;
@@ -142,7 +142,7 @@ fn find_by_slot(st: &State, slot: usize) -> Option<usize> {
 
 /// A refusal is a diagnostic: a named code, the agent it is about, what was wrong, what to do instead.
 fn refuse(st: &mut State, code: &str, slot: usize, what: &str, fix: &str) {
-    let name = zuter::name_of(slot);
+    let name = slots::name_of(slot);
     let mut d = format!("{code}: agent '").into_bytes();
     d.extend_from_slice(&name);
     d.extend_from_slice(format!("' (slot {slot}) {what}. Registration refuses it. {fix}").as_bytes());
@@ -171,7 +171,7 @@ pub fn register(
         return RC_BAD_SLOT;
     };
 
-    if !zuter::is_active(slot) {
+    if !slots::is_active(slot) {
         st.diag = format!(
             "AGENTLOOP-R1: slot {slot} holds no live agent. Create the agent before registering it with the loop."
         )
@@ -421,7 +421,7 @@ pub fn tick(now_ms: i64) -> i32 {
                 now_ms >= r.next_due_ms
             }
             Trigger::Event => r.pending_events > 0,
-            Trigger::Mailbox => zuter::inbox_count_of(r.slot) > 0,
+            Trigger::Mailbox => slots::inbox_count_of(r.slot) > 0,
             Trigger::Manual => false,
         };
         if is_due {

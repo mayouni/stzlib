@@ -38,8 +38,10 @@ load "../../engine/stk_string.haro"
 #                  ledger as exposure.closed when the program opens one
 #   returns        1 to load, 0 to skip; a skipped domain's handle is NULL and a
 #                  call into it raises R3 at its line, naming the function
+#   old names      a domain renamed keeps its old name for one release: a manifest
+#                  or a DENIED line naming it names the new one (_stzDomainName)
 func StzDomainWanted(pxDomain)
-	tC = Lower(String(pxDomain))
+	tC = _stzDomainName(Lower(String(pxDomain)))
 	if not IsGlobal("$xStzDomainsDenied")
 		$xStzDomainsDenied = _stzReadDomainDeny()
 		$vStzDomainsSkipped = []
@@ -47,7 +49,7 @@ func StzDomainWanted(pxDomain)
 	end
 	nN = Len($xStzDomainsDenied)
 	for i = 1 to nN
-		if $xStzDomainsDenied[i][1] = tC
+		if _stzDomainName($xStzDomainsDenied[i][1]) = tC
 			$vStzDomainsRefused + $xStzDomainsDenied[i]
 			return false
 		end
@@ -65,10 +67,16 @@ func StzDomainWanted(pxDomain)
 	end
 	nM = Len(xM)
 	for i = 1 to nM
-		if Lower(Trim(String(xM[i]))) = tC  return true  end
+		if _stzDomainName(Lower(Trim(String(xM[i])))) = tC  return true  end
 	end
 	$vStzDomainsSkipped + tC
 	return false
+end
+# the name a domain answers to now: "softanzuter" is "agentslots" since 2026-12-20
+# (SOFTANZUTER-NAME-01), for one release
+func _stzDomainName(ptName)
+	if ptName = "softanzuter"  return "agentslots"  end
+	return ptName
 end
 # a text cut at one separator character (stdlib's split reads the NL global,
 # which a caller can overwrite)

@@ -16,7 +16,7 @@ This file says what this desk's evidence shows.
 A group is listed **ready** when all three hold and no program of the sweep stands against it. The sweep is evidence
 at the level of programs: it does not say which group each program loads, so "ready" means "nothing found against".
 
-## Groups with something to settle before their switch (11)
+## Groups with something to settle before their switch (11; stz_softanzuter settled 2026-12-20)
 
 | Group | What stands | Whose move |
 |---|---|---|
@@ -27,7 +27,7 @@ at the level of programs: it does not say which group each program loads, so "re
 | stz_locale, stz_resilience | Both engines refuse; two tests look for the Zig's words ("must be a text", "circuit breaker was destroyed"). The Rust's refusal names the function and the argument. | Library desk changes the two tests (RUST-SWITCHWORDS-01, ruled: the Rust keeps its words) |
 | stz_reactor | The version text differs ("stz_reactor 1 (Rust standard library...)" against libuv's "1.52.1"), pinned by `55_reactor` and `57_reactor_async_tcp`. A kill before the child starts answers -4, as reactor.zig documents; the Zig answers -4083 because it hands libuv a process record that was never started (a Zig defect, not copied). | Library desk for the two tests |
 | stz_http | By design: HTTP/1.1 over the standard library, where the Zig is libcurl with HTTP/2 (`71_http2`); a body past 4 MiB is read where the Zig answers -2 (`73_http_loopback`). A gzip body is returned as it came with status 200, where the Zig's libcurl (built without zlib) fails with -1 (`72_http_features`): neither engine keeps the library's promise of a decoded body. | Open: HTTP-GZIP-01, with the Haro desk for the shared libcurl |
-| stz_softanzuter | Becomes agent slots at its switch (SOFTANZUTER-NAME-01). | This desk, at the switch |
+| stz_softanzuter | Renamed stz_agentslots, 2026-12-20 (SOFTANZUTER-NAME-01): the StzEngineAgentSlot* names after the Zig's 31, which stay as aliases for one release; the loader takes either library. | SETTLED by this desk (`WAVE-4.md`, part 4c) |
 | stz_list | `excursions/triples`: the Zig's classifier answers nothing for a list of numbers; the Rust classifies them. The Rust is the correct one. | Library desk decides whether a test pins the Zig's answer |
 
 stz_matrix was measured on 2026-12-16 (`guard/results/matrix-bench.txt`): its native product ran on one thread where the Zig spreads rows over up to twelve; the Rust now follows the same rule and is level with the shared Zig (23 to 28 ms against 20 to 21 ms at 768 x 768; a Zig at x86-64-v2 reads 29 to 40 ms). Its LU had the same gap and has the Zig's eight workers now (493 to 557 ms before, 165 to 252 ms now, against 150 to 235 ms, at n = 1536). stz_stats computed its large sums chunk after chunk where the Zig uses one thread per chunk; it uses threads now (not benched; the crate's test of a 4,194,304-value sum and the guard, 1262 of 1262, are green). Every other place where the Zig starts threads for a computation (top-k, UMAP's neighbour search, the spectrogram) already had them in the Rust.

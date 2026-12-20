@@ -1,0 +1,117 @@
+agentslots guard -- library: <switch-folder>/eng-zig/zig-out/bin/stz_softanzuter.dll
+
+-- Scene 0. the seam: every registered name answers a call --
+  ok   stzengineagentloopclear answers nothing
+  FAIL stzengineagentslotclear raised: Error (R3) : Calling Function without definition: stzengineagentslotclear
+  FAIL stzengineagentslotcreate raised: Error (R3) : Calling Function without definition: stzengineagentslotcreate
+  FAIL stzengineagentslotsetstate raised: Error (R3) : Calling Function without definition: stzengineagentslotsetstate
+  FAIL stzengineagentslotgetstate raised: Error (R3) : Calling Function without definition: stzengineagentslotgetstate
+  FAIL stzengineagentslotsendmsg raised: Error (R3) : Calling Function without definition: stzengineagentslotsendmsg
+  FAIL stzengineagentslotinboxcount raised: Error (R3) : Calling Function without definition: stzengineagentslotinboxcount
+  FAIL stzengineagentslotrecvmsg raised: Error (R3) : Calling Function without definition: stzengineagentslotrecvmsg
+  FAIL stzengineagentslotcount raised: Error (R3) : Calling Function without definition: stzengineagentslotcount
+  FAIL stzengineagentslotname raised: Error (R3) : Calling Function without definition: stzengineagentslotname
+  FAIL stzengineagentslotfind raised: Error (R3) : Calling Function without definition: stzengineagentslotfind
+  FAIL stzengineagentslotrefusedsends raised: Error (R3) : Calling Function without definition: stzengineagentslotrefusedsends
+  FAIL stzengineagentloopregister answers 0 -- got -2, wanted 0
+  FAIL stzengineagentlooplastrefusal answers nothing after a registration -- got AGENTLOOP-R1: slot 0 holds no live agent. Create the agent before registering it with the loop., wanted 
+  FAIL stzengineagentloopcount answers 1 -- got 0, wanted 1
+  FAIL stzengineagentloopisregistered answers 1 -- got 0, wanted 1
+  FAIL stzengineagentloopcoverage answers the statement -- got , wanted covers the seam
+  FAIL stzengineagentloopreversibility answers 1 -- got -1, wanted 1
+  FAIL stzengineagentlooppriority answers 5 -- got 0, wanted 5
+  FAIL stzengineagentloopticks answers 0 -- got -1, wanted 0
+  FAIL stzengineagentlooppause answers 0 -- got -1, wanted 0
+  FAIL stzengineagentloopnoteevents answers 0 pending -- got -1, wanted 0
+  ok   stzengineagentlooptick answers 0: a manual agent is never due
+  FAIL stzengineagentloopnudge answers 1 -- got -1, wanted 1
+  FAIL stzengineagentlooppending answers 1 -- got 0, wanted 1
+  FAIL stzengineagentloopnext answers 1 -- got 0, wanted 1
+  FAIL stzengineagentloopcurrentslot answers 0 -- got -1, wanted 0
+  FAIL stzengineagentloopcurrentreason answers 4, manual -- got 0, wanted 4
+  ok   stzengineagentloopdropped answers 0
+  FAIL stzengineagentloopderegister answers 0 -- got -1, wanted 0
+  ok   stzengineagentloopcoveragestatement begins SCHEDULES:
+  (scene wall time: 1 ms)
+
+-- Scene 1. agents: create, count, name, find, state --
+  FAIL scene raised and stopped: Error (R3) : Calling Function without definition: stzengineagentslotclear
+  (scene wall time: 0 ms)
+
+-- Scene 2. the mailbox is a queue of 8 --
+  FAIL scene raised and stopped: Error (R3) : Calling Function without definition: stzengineagentslotclear
+  (scene wall time: 0 ms)
+
+-- Scene 3. a name longer than 128 bytes --
+  FAIL scene raised and stopped: Error (R3) : Calling Function without definition: stzengineagentslotclear
+  (scene wall time: 0 ms)
+
+-- Scene 4. a full table of 64 agents --
+  FAIL scene raised and stopped: Error (R3) : Calling Function without definition: stzengineagentslotclear
+  (scene wall time: 0 ms)
+
+-- Scene 5. registration: the gate and its diagnostics --
+  FAIL scene raised and stopped: Error (R3) : Calling Function without definition: stzengineagentslotclear
+  (scene wall time: 0 ms)
+
+-- Scene 6. a registration read back, and what answers for a slot not registered --
+  FAIL scene raised and stopped: Error (R3) : Calling Function without definition: stzengineagentslotclear
+  (scene wall time: 0 ms)
+
+-- Scene 7. timers --
+  FAIL scene raised and stopped: Error (R3) : Calling Function without definition: stzengineagentslotclear
+  (scene wall time: 0 ms)
+
+-- Scene 8. events: catch-up, and a new generation --
+  FAIL scene raised and stopped: Error (R3) : Calling Function without definition: stzengineagentslotclear
+  (scene wall time: 0 ms)
+
+-- Scene 9. mailbox agents --
+  FAIL scene raised and stopped: Error (R3) : Calling Function without definition: stzengineagentslotclear
+  (scene wall time: 0 ms)
+
+-- Scene 10. the order of a pass, and the same order twice --
+  FAIL scene raised and stopped: Error (R3) : Calling Function without definition: stzengineagentslotclear
+  (scene wall time: 0 ms)
+
+-- Scene 11. pause and nudge --
+  FAIL scene raised and stopped: Error (R3) : Calling Function without definition: stzengineagentslotclear
+  (scene wall time: 0 ms)
+
+-- Scene 12. an over-full queue drops and counts --
+  FAIL scene raised and stopped: Error (R3) : Calling Function without definition: stzengineagentslotclear
+  (scene wall time: 0 ms)
+
+-- Scene 13. the loop's coverage statement, and the two clears --
+  ok   the loop's own coverage statement, as agentloop.zig writes it
+  FAIL scene raised and stopped: Error (R3) : Calling Function without definition: stzengineagentslotclear
+  (scene wall time: 0 ms)
+
+-- Scene 14. the input rule: a value the type cannot hold is refused, never converted --
+  FAIL create(42): a number where a name is wanted -- got REFUSED Error (R3) : Calling Function without definition: stzengineagentslotcreate, wanted a refusal naming the function
+  FAIL set_state(1.5, 0): a fraction is no slot -- got REFUSED Error (R3) : Calling Function without definition: stzengineagentslotcreate, wanted a refusal naming the function
+  FAIL set_state(0, 3000000000): past the largest i32 -- got REFUSED Error (R3) : Calling Function without definition: stzengineagentslotcreate, wanted a refusal naming the function
+  FAIL send_msg(0, 0, 42): a number where the message is wanted -- got REFUSED Error (R3) : Calling Function without definition: stzengineagentslotcreate, wanted a refusal naming the function
+  FAIL send_msg(0, 0): the message missing -- got REFUSED Error (R3) : Calling Function without definition: stzengineagentslotcreate, wanted a refusal naming the function
+  FAIL register with 7 arguments: the coverage statement missing -- got REFUSED Error (R3) : Calling Function without definition: stzengineagentslotcreate, wanted a refusal naming the function
+  FAIL register(0, 0, 1, 0, 0, 0, 1.5, cov): an interval that is no whole number -- got REFUSED Error (R3) : Calling Function without definition: stzengineagentslotcreate, wanted a refusal naming the function
+  FAIL register(0, 0, 1, 0, 0, 0, 9300000000000000000.0f, cov): past the largest i64 -- got REFUSED Error (R3) : Calling Function without definition: stzengineagentslotcreate, wanted a refusal naming the function
+  FAIL tick(NaN) -- got ANSWER 0, wanted a refusal naming the function
+  FAIL tick(infinity) -- got STOPPED: the child wrote nothing and ended with code 3, wanted a refusal naming the function
+  FAIL tick("1000"): a text where a clock is wanted -- got ANSWER 0, wanted a refusal naming the function
+  FAIL note_events(0, 1, 2, 3): one argument too many -- got ANSWER -1, wanted a refusal naming the function
+  FAIL count(1): an argument where none is taken -- got REFUSED Error (R3) : Calling Function without definition: stzengineagentslotcount, wanted a refusal naming the function
+  FAIL a refused create makes no agent: count = 0 -- got REFUSED Error (R3) : Calling Function without definition: stzengineagentslotcount, wanted ANSWER 0
+  (scene wall time: 253 ms)
+
+-- Scene 15. an answer or a step past the type is refused, and keeps nothing --
+  FAIL note_events(0, 3000000000, 1): the events pending pass the largest i32 -- got REFUSED Error (R3) : Calling Function without definition: stzengineagentslotcreate, wanted a refusal naming the function
+  FAIL and the refused call kept nothing: tick finds nothing pending, 0 -- got REFUSED Error (R3) : Calling Function without definition: stzengineagentslotcreate, wanted ANSWER 0
+  FAIL tick, with a timer whose next due time passes the largest i64 -- got REFUSED Error (R3) : Calling Function without definition: stzengineagentslotcreate, wanted a refusal naming the function
+  (scene wall time: 44 ms)
+
+-- Scene 16. both spellings are one library --
+  FAIL scene raised and stopped: Error (R3) : Calling Function without definition: stzengineagentslotcreate
+  (scene wall time: 0 ms)
+
+agentslots guard: 5 passed, 58 failed, 201 not run, of 264 assertions

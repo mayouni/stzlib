@@ -1,0 +1,53 @@
+# stz_agentslots -- the names the library registers with Haro, the Rust function that answers each, and their types.
+# The first 31 are the Zig library stz_softanzuter's, in its order (the seam gate checks them): ring_bridge_softanzuter.zig's Reg table, then ring_bridge_agentloop.zig's
+# (stz_softanzuter_entry.zig registers the two in that order). A slot, a state, a kind, a class, a trigger, a flag and a
+# priority are i32 (the bridges' @intFromFloat into i32, and agentloop's num helper); an interval, a count, a
+# generation and a clock are i64 (its num64 helper); a name, a message and a coverage statement are texts read as bytes.
+#
+# name                                  function                                                        answer
+stzenginezutercreate                    agentslots::create(bytes)                                      -> i32
+stzenginezutersetstate                  agentslots::set_state(i32, i32)                                -> i32
+stzenginezutergetstate                  agentslots::get_state(i32)                                     -> i32
+stzenginezutersendmsg                   agentslots::send_msg(i32, i32, bytes)                          -> i32
+stzenginezuterrecvmsg                   agentslots::recv_msg(i32)                                      -> bytes
+stzenginezutercount                     agentslots::count()                                            -> i32
+stzenginezutername                      agentslots::name(i32)                                          -> bytes
+stzenginezuterclear                     agentslots::clear()                                            -> none
+stzenginezuterinboxcount                agentslots::inbox_count(i32)                                   -> i32
+stzenginezuterfind                      agentslots::find(bytes)                                        -> i32
+stzenginezuterrefusedsends              agentslots::refused_sends()                                    -> i64
+stzengineagentloopregister              agentloop::register(i32, i32, i32, i32, i32, i32, i64, bytes)   -> i32
+stzengineagentlooplastrefusal           agentloop::last_refusal()                                       -> bytes
+stzengineagentloopderegister            agentloop::deregister(i32)                                      -> i32
+stzengineagentloopcount                 agentloop::count()                                              -> i32
+stzengineagentloopisregistered          agentloop::is_registered(i32)                                   -> i32
+stzengineagentloopcoverage              agentloop::coverage(i32)                                        -> bytes
+stzengineagentloopreversibility         agentloop::reversibility(i32)                                   -> i32
+stzengineagentlooppriority              agentloop::priority(i32)                                        -> i32
+stzengineagentloopticks                 agentloop::ticks(i32)                                           -> i64
+stzengineagentlooppause                 agentloop::pause(i32, i32)                                      -> i32
+stzengineagentloopnoteevents            agentloop::note_events(i32, i64, i64)                           -> i32
+stzengineagentlooptick                  agentloop::tick(i64)                                            -> i32
+stzengineagentloopnudge                 agentloop::nudge(i32)                                           -> i32
+stzengineagentlooppending               agentloop::pending()                                            -> i32
+stzengineagentloopnext                  agentloop::next()                                               -> i32
+stzengineagentloopcurrentslot           agentloop::current_slot()                                       -> i32
+stzengineagentloopcurrentreason         agentloop::current_reason()                                     -> i32
+stzengineagentloopdropped               agentloop::dropped()                                            -> i64
+stzengineagentloopclear                 agentloop::clear()                                              -> none
+stzengineagentloopcoveragestatement     agentloop::coverage_statement()                                 -> bytes
+#
+# The agent slots under their own name (SOFTANZUTER-NAME-01, at the switch, 2026-12-20): the same eleven functions as the
+# stzenginezuter* names above, which stay as their aliases for one release. After the Zig's names, so the seam gate reads
+# the Zig's 31 in place and these as the names the ruling adds (tools/seam_gate.haro, STZ_SEAM_ADDED).
+stzengineagentslotcreate                agentslots::create(bytes)                                       -> i32
+stzengineagentslotsetstate              agentslots::set_state(i32, i32)                                 -> i32
+stzengineagentslotgetstate              agentslots::get_state(i32)                                      -> i32
+stzengineagentslotsendmsg               agentslots::send_msg(i32, i32, bytes)                           -> i32
+stzengineagentslotrecvmsg               agentslots::recv_msg(i32)                                       -> bytes
+stzengineagentslotcount                 agentslots::count()                                             -> i32
+stzengineagentslotname                  agentslots::name(i32)                                           -> bytes
+stzengineagentslotclear                 agentslots::clear()                                             -> none
+stzengineagentslotinboxcount            agentslots::inbox_count(i32)                                    -> i32
+stzengineagentslotfind                  agentslots::find(bytes)                                         -> i32
+stzengineagentslotrefusedsends          agentslots::refused_sends()                                     -> i64

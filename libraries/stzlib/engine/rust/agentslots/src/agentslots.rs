@@ -1,4 +1,5 @@
-//! The agent substrate: 64 named agent slots, each with a state (0 idle, 1 active, 2 done, 3 error) and a mailbox that
+//! The agent slots (SOFTANZUTER-NAME-01: this desk's crate softanzuter until 2026-12-20; "Softanzuter" names the pattern
+//! machine): 64 named agent slots, each with a state (0 idle, 1 active, 2 done, 3 error) and a mailbox that
 //! is a bounded queue of 8 messages; a send into a full mailbox is refused with -2 and counted.
 //!
 //! Ported from `engine/src/softanzuter.zig` at stzlib 9f08c4dec, function for function, with the same answers. The Zig

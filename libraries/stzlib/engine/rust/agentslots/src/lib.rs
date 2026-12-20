@@ -1,9 +1,11 @@
-//! stz_softanzuter -- the Rust twin of the engine's softanzuter group, behind the seam Haro loads the Zig library through.
-//! Its names are generated from `seam.decl` by stz_bridgegen. One library, two modules, as the Zig DLL carries two
-//! bridges: the agent slots (`softanzuter.rs`) and the tick loop that reads their mailboxes (`agentloop.rs`).
+//! stz_agentslots -- the agent slots and the tick loop that reads their mailboxes: the Rust twin of the engine's Zig
+//! group softanzuter (engine/src/softanzuter.zig, agentloop.zig), renamed at its switch (SOFTANZUTER-NAME-01: the crate
+//! agentslots, the library stz_agentslots.dll, the bridge names StzEngineAgentSlot*, with the Zig's StzEngineZuter*
+//! names kept as aliases for one release). Its names are generated from `seam.decl` by stz_bridgegen. One library, two
+//! modules, as the Zig DLL carries two bridges: the agent slots (`agentslots.rs`) and the loop (`agentloop.rs`).
 
 pub mod agentloop;
-pub mod softanzuter;
+pub mod agentslots;
 
 /// The natives and the table `NATIVES`, generated from seam.decl.
 pub mod bridge {

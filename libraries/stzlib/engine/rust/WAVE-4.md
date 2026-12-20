@@ -18,7 +18,7 @@ Three of the eight have a row open in `SWITCH-READY.md`, and S4 says a group who
 |---|---|---|
 | 4a | stz_gpu, stz_image, stz_testoor, stz_ws, stz_crypto | Ready now |
 | 4b | stz_neural, stz_http, stz_reactor | Each when its own row is settled; they do not wait on each other |
-| 4c | stz_softanzuter, renamed stz_agentslots | After 4a, with its rename (below) |
+| 4c | stz_agentslots (stz_softanzuter, renamed) | Ready: the rename is done (below) |
 
 The three rows:
 
@@ -40,12 +40,31 @@ The rehearsal below finds exactly those five programs and nothing else against a
 has no `stz_wasm.dll`, and so nothing switches in the shared folder. Its Zig source is deleted at S6 with the rest,
 on the checks of its own crate.
 
-**stz_softanzuter** was in no wave's row; it joins this wave as **part 4c**. It is a gnu group nothing else calls, its
-guard is green on the Rust (`softanzuter_guard`), and SOFTANZUTER-NAME-01 (`RULINGS.md`) makes its switch a rename to
-agent slots: the crate becomes agentslots and the library stz_agentslots, registering the StzEngineAgentSlot* names
-with the StzEngineZuter* names kept as aliases for one release; the guard gains scenes for both spellings; and the
-library's callers in `base/agentic/` move to the new names. This desk makes that change as its own commit, after part
-4a, and asks for the build with `stz_agentslots` in the list once the guard is green on both spellings.
+**stz_softanzuter** was in no wave's row; it joins this wave as **part 4c**, renamed. SOFTANZUTER-NAME-01
+(`RULINGS.md`) makes its switch a rename to agent slots, and the rename is done (2026-12-20):
+
+- **The Rust group** is `stz_agentslots` (crate folder `agentslots/`, module `agentslots.rs`). It registers the Zig's 31
+  names in the Zig's order, then the eleven `stzengineagentslot*` names for the same eleven functions; the
+  `stzenginezuter*` names stay as their aliases for one release.
+- **The seam gate** reads the Zig's 31 in place and the eleven as names the ruling adds (`tools/seam_gate.haro`,
+  `STZ_SEAM_ADDED`): PASS; and FAIL without the list, or with one added name wrong.
+- **The guards**: `softanzuter_guard`, frozen, runs the old spelling on the new library: 248 of 248.
+  `agentslots_guard` (with its child `agentslots_refusal`) is the same scenes under the new names, made from the frozen
+  pair by `make_agentslots_guard.py`, and scene 16 calls every old name once against the slots the new names reach:
+  264 of 264. On the Zig library it fails, 58 failed and 201 not run, as it must.
+- **The loader** is `engine/stz_agentslots.haro`: it takes `stz_agentslots` when the engine folder has it and the Zig
+  `stz_softanzuter` otherwise, so the library runs on an engine built either way, and going back is deleting the Rust
+  library. `engine/stz_softanzuter.haro` loads it, for one release. `base/common/stzRingLibs.haro` loads the new one.
+- **The domain door** is "agentslots", and the old name is read as it in a manifest and in `DENIED`
+  (`_stzDomainName`, `core/common/stkRingLibs.haro`). Measured: a manifest naming either spelling loads the library, a
+  manifest naming neither skips it, and a `DENIED` line naming either refuses it.
+- **The library** calls no `StzEngineZuter*` name (the agent host uses the loop's names, which do not change); one
+  comment in `stzAgentHost.ring` named the old library and now names the new one.
+- **The agentic programs**, all 14, on main's library with these files: the same output on the Zig engine folder and
+  on the folder with `stz_agentslots` (roster fails on both, as it does on main).
+
+The build asks for `stz_agentslots` in `--rust` (`S2-BUILD-SPEC.md` section 4 says why a renamed group needs no other
+change). `engine/src/softanzuter.zig` and its bridges are deleted at S6, after haro.exe has run the replacement.
 
 ## The build, for the Haro desk
 
@@ -94,8 +113,8 @@ built from stzlib b3ff961d9, put in place of the Zig ones. One cargo invocation 
 
 **Check 2, the guards: 12 of 12 green, 5,273 assertions, none failed and none not run.** crypto 309, image 509,
 testoor 176 + 174 + 61 + 70 + 130, ws 258, http 245, reactor 203, gpu 1,800, neural 1,338 (heavy scene included,
-393 s, peak committed 6,451 MB). And for part 4c, softanzuter_guard on the same day's build of stz_softanzuter, under
-its present name: 248 of 248.
+393 s, peak committed 6,451 MB). And for part 4c, on stz_agentslots: softanzuter_guard 248 of 248, agentslots_guard
+264 of 264.
 
 **Check 3, the sweep.** The 784 programs on the wave-4 folder, compared with the wave-3 run: **703 the same, 79
 different, 2 with nothing to compare.** 69 of the 79 differed between waves 2 and 3 as well, and are explained in the
@@ -141,6 +160,7 @@ it destroys its reactor (on wave 3 it crashed at start, HARO-STARTUP-CRASH-01). 
 the Rust stz_reactor it is green, 60 of 60, and so it goes with part 4b.
 
 **Part 4a (stz_gpu, stz_image, stz_testoor, stz_ws, stz_crypto) is ready to switch: no program stands against it. Part
-4b is ready on the guards and waits only on its three rows.**
+4b is ready on the guards and waits only on its three rows. Part 4c (stz_agentslots) is ready: its rename is done and
+checked, and it can go in the same build as part 4a.**
 
 Evidence: `guard/results/wave4-rehearsal-evidence.txt`.

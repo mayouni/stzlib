@@ -64,6 +64,12 @@ moves `zig-out/zig-replaced/<group>.dll` back to `zig-out/bin/` if it is there; 
 from `zig-out/bin/`, so Zig's install step writes its own. `BUILT.txt` then reads `built` again. A wave that goes
 back costs one build, because nothing has been deleted.
 
+**One group carries a new name** (SOFTANZUTER-NAME-01, 2026-12-20): the Rust group `stz_agentslots` replaces the Zig
+group `stz_softanzuter`, so the two libraries never share a file name. Steps 3 and 4 apply as written: there is no Zig
+`stz_agentslots.dll` to keep, and the Zig `stz_softanzuter.dll`, built by its own batch as before, stays beside it. The
+loader (`engine/stz_agentslots.haro`) takes `stz_agentslots` when the folder has it and `stz_softanzuter` otherwise, so
+the switch is the Rust library's arrival and going back is its deletion, which section 4 already does.
+
 ## 5. The limits
 
 Every build runs under `engine/tools/jobcap.py`, one cargo invocation at a time, and the free-space floor of the Zig

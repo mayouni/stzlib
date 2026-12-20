@@ -35,8 +35,8 @@
 
 # ─── THE ENGINE LOOP (2026-08-20) ────────────────────────────────────
 #
-# UseEngineLoop() hands the SCHEDULING DECISION to Zig (agentloop.zig in
-# stz_softanzuter.dll) while every act stays here: the engine decides who
+# UseEngineLoop() hands the SCHEDULING DECISION to the engine (the loop of
+# stz_agentslots, stz_softanzuter before 2026-12-20) while every act stays here: the engine decides who
 # ticks, in what order, and why; this class pops that schedule and calls
 # Cycle(). Zig owns time, Ring stays the scripting language of the loop.
 #

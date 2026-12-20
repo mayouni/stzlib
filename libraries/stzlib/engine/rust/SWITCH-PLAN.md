@@ -72,7 +72,8 @@ handle to an object another library made.
 **S4. Settle the 11 before their wave.** Each row of `SWITCH-READY.md` has its owner: the library desk changes the
 tests that read the Zig's answers or words (STZLIB-REFUSEDARGS-01, RUST-SWITCHWORDS-01, stz_reactor's version text,
 excursions/triples); the substrate compass rules stz_neural's CPU level (SUBSTRATE-CPU-SPEED-01); HTTP-GZIP-01 is
-open with the Haro desk; stz_softanzuter is renamed to agent slots by this desk at its switch (SOFTANZUTER-NAME-01).
+open with the Haro desk; stz_softanzuter is renamed to agent slots by this desk at its switch (SOFTANZUTER-NAME-01): done 2026-12-20, the Rust
+group is stz_agentslots (`WAVE-4.md`, part 4c).
 A group whose row is not settled does not switch; its wave goes without it.
 
 **S5. Run on Rust alone (one week after the last wave).** Every desk's work runs on the Rust engine. The Zig stays
