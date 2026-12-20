@@ -64,7 +64,11 @@ Scenario("a backend refuses to leave the loopback unauthenticated")
 EndScenario()
 
 Scenario("a host bound to EVERY interface, reached at a routable address")
-	Given("a signed backend spawned as its own process on 0.0.0.0")
+	# The address is NARRATED, so a reader can see which interface was chosen.
+	# Until 2026-12-20 StzLanIpv4 returned this machine's WSL virtual switch
+	# (172.20.240.1), so this scenario proved a trip across a virtual adapter
+	# while claiming the network, and every assertion still passed.
+	Given("a signed backend spawned as its own process on 0.0.0.0, reached at " + $cLanIp)
 	oHost = new stzAppBackend("resto", oT)
 	oHost.SetSigningKey("edge", "s3cr3t-shared")
 	oHost.SpawnRemoteOn("0.0.0.0", 8433, 30000)
@@ -76,7 +80,24 @@ Scenario("a host bound to EVERY interface, reached at a routable address")
 	oParts.ConnectTo($cLanIp, 8433)
 	Then("the endpoint is NOT the loopback",
 	     StzFindFirst("127.0.0.1", oParts.Endpoint()) = 0, TRUE)
-	Then("the far process answers over the network", oParts.WaitReady(25000), TRUE)
+	# 420 s, not 25. THE SPAWNED HOST COMPILES THE WHOLE LIBRARY BEFORE IT CAN
+	# BIND: its script opens with load "stzBase.ring", and on a cold image cache
+	# that is 20 s to 182 s of work (HARO-IMAGE-COLD-CHILD-01), measured here at
+	# about 7 minutes under load. 25 s was shorter than the compile, so the child
+	# was still compiling when this gave up, every network assertion after it
+	# failed with LastStatus -1, and the run read 24 of 33.
+	#
+	# Worse, the child was KILLED before it could write its image, so it never
+	# warmed and the next cold run failed the same way -- which is why this guard
+	# read 24 of 33 on two different commits and looked like a code defect.
+	# Proved by A/B on one commit: 33 of 33 against a warm cache, 24 of 33 against
+	# an empty HARO_CACHE, nothing else changed.
+	#
+	# A generous budget costs a warm run NOTHING, because WaitReady returns the
+	# moment the host answers -- seconds when the image is already there. It is
+	# the START budget that has to cover a compile; the ANSWER budget below stays
+	# tight at 5 s, so a host that is up but wedged still fails fast.
+	Then("the far process answers over the network", oParts.WaitReady(420000), TRUE)
 	Then("...and a health probe confirms it", oParts.IsReachable(5000), TRUE)
 
 	When("a part writes across that network")
