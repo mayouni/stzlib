@@ -1,0 +1,12 @@
+# Renders h-small.harness to h-small-board.png (and .svg), the picture a person looks at (REQ-10 item 1).
+#     cd libraries/stzlib/base/test/harness
+#     STZ_ENGINE_DIR=<engine> haro render_h_small.haro
+load "../../stzBase.ring"
+oH = new stzHarness(SubStr(Read("h-small.harness"), Char(13), ""), "h-small.harness")
+oD = new stzHarnessDrawing(oH)
+? "size: " + String(oD.Size()[1]) + " x " + String(oD.Size()[2])
+oD.ToSVG("h-small-board.svg")
+? "written h-small-board.svg"
+? "graphics device: " + String(StzGraphicsDevice())
+oD.ToPNG("h-small-board.png")
+? "written h-small-board.png"
