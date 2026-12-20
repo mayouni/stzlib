@@ -1,0 +1,37 @@
+COLOUR-NEAREST-RUST-01 -- the Rust twin of nearestColour and the colour distance bridge (stzlib-rust, 2026-12-20)
+
+Zig: color.zig nearestColour and ring_bridge_gpu.zig ring_ColorDistance / ring_ColorNearest, stzlib d4868a85a,
+asked for by the graphics desk through Central. Rust: gpu/src/color.rs nearest_colour and stz_color_distance,
+gpu/src/native_k.rs color_nearest, two rows of gpu/seam.decl after stzenginecolorchroma, where the Zig has them.
+Zig library: the shared engine at stzlib 6113ab594. haro.exe of 2026-12-17 21:28.
+
+== unit tests (cargo test -p stz_gpu color): the three Zig test blocks as Rust tests
+test result: ok. 11 passed; 0 failed; 1 ignored (the colour tests of the file, the three new among them)
+
+== seam gate (tools/seam_gate.haro), Zig stz_gpu against Rust stz_gpu
+seam gate: PASS -- 260 names, identical and in the same order
+
+== the graphics desk's guard base/test/color/stzColorName_nearest.haro, its engine folder all Zig and then the same
+   folder with the Rust stz_gpu: the two outputs byte-identical
+zig:  stzColorName nearest guard (haro.exe): 21 ok, 0 failed
+rust: stzColorName nearest guard (haro.exe): 21 ok, 0 failed
+
+== guard/color_nearest_probe.haro: 2,000 drawn tables x 3 tolerances x 2 margins, the bridge's edge cases and two
+   distances, on each library; outputs compared byte for byte
+zig 12006 lines, rust 12006 lines: IDENTICAL
+answers reached (12,000 calls): 5618 x answer 0, 3663 x answer 1, 2719 x answer 2, 
+edge empty: 0 0 0 -1 -1
+edge nolist: 0 0 0 -1 -1
+edge range: 2 1 2 0 0
+edge one: 1 1 0 0 -1
+edge twin: 2 1 2 0 0
+distance:0.9999999934735468 0.53708981869576
+
+== what the Rust refuses where the Zig reads a value (RUST-SWITCHREFUSAL-01, and parts A, B, I, J of the gpu seam)
+text item:      zig answers  [0 1 2 0.53708981869576 0.5499269444442552]   (the text read as 0, black)
+                rust: stzenginecolornearest: argument 2, item 2, is a text where a number is wanted 
+fraction colour: zig answers [1 2 1 0 0.53708981869576]   (255.5 cut to 255)
+                rust: stzenginecolornearest: argument 1 is 255.5, which is no whole number 
+
+== gpu_guard.haro on the Rust library with the two names
+ALL GREEN: 1800 of 1800

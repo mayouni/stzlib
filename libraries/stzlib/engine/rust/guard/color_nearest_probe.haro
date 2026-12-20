@@ -1,0 +1,70 @@
+# color_nearest_probe.haro -- stzenginecolornearest and stzenginecolordistance, the same calls on both libraries
+#
+# The two colour names stzlib d4868a85a added to stz_gpu (REQ-04 items 2 and 4). Every call's answer is printed in
+# full, so the Zig library's output and the Rust library's are compared as text: 2,000 tables drawn by a fixed
+# generator (1 to 12 entries; colours near each other on purpose, so ties, ambiguity and the margin are reached),
+# each asked with three tolerances and two margins, plus the edge cases of the bridge (an empty table, an argument 2
+# that is no list, an item out of 0..0xFFFFFF).
+#
+#   STZ_GPU_DLL=<library> haro color_nearest_probe.haro > <out>
+#
+# The refusals the Rust seam adds (an item that is no number; a colour with a fraction) are asked with a case name:
+#
+#   STZ_GPU_DLL=<library> haro color_nearest_probe.haro text-item | fraction-colour
+
+LoadLib(SysGet("STZ_GPU_DLL"))
+$vArgs = sysargv
+$tCase = ""
+if Len($vArgs) >= 3
+	$tCase = $vArgs[3]
+end
+if $tCase = "text-item"
+	? stzenginecolornearest(255, [16711680, "blue"], 0.1, 0.02)
+	Shutdown(0)
+end
+if $tCase = "fraction-colour"
+	? stzenginecolornearest(255.5, [16711680, 255], 0.1, 0.02)
+	Shutdown(0)
+end
+
+$nSeed = 12345
+func Draw(nBound)
+	$nSeed = ($nSeed * 1103515245 + 12345) % 2147483648
+	return $nSeed % nBound
+end
+
+func Show(vR)
+	tOut = ""
+	nN = Len(vR)
+	for i = 1 to nN
+		tOut = tOut + " " + String(vR[i])
+	end
+	return tOut
+end
+
+? "edge empty:" + Show(stzenginecolornearest(255, [], 0.1, 0.02))
+? "edge nolist:" + Show(stzenginecolornearest(255, "x", 0.1, 0.02))
+? "edge range:" + Show(stzenginecolornearest(0, [-5, 16777216, 255], 0.1, 0.02))
+? "edge one:" + Show(stzenginecolornearest(1193046, [1193046], 0.01, 0.5))
+? "edge twin:" + Show(stzenginecolornearest(255, [255, 255], 0.1, 0))
+? "distance:" + String(stzenginecolordistance(0, 16777215)) + " " + String(stzenginecolordistance(16711680, 255))
+
+vTols = [0.02, 0.08, 0.3]
+vMargins = [0, 0.03]
+for k = 1 to 2000
+	nBase = Draw(16777216)
+	nLen = Draw(12) + 1
+	vTable = []
+	for j = 1 to nLen
+		nR = (Floor(nBase / 65536) + Draw(41) - 20) % 256
+		nG = (Floor(nBase / 256) % 256 + Draw(41) - 20) % 256
+		nB = (nBase % 256 + Draw(41) - 20) % 256
+		vTable + (nR * 65536 + nG * 256 + nB)
+	end
+	nAsk = (nBase + Draw(4096)) % 16777216
+	for t = 1 to 3
+		for m = 1 to 2
+			? String(k) + ":" + Show(stzenginecolornearest(nAsk, vTable, vTols[t], vMargins[m]))
+		end
+	end
+end

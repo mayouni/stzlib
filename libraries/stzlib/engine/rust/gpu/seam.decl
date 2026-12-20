@@ -1,5 +1,6 @@
 # stz_gpu -- the names the library registers with Haro, the Rust function that answers each, and their types, in
-# the order of ring_bridge_gpu.zig's Reg table at stzlib 9f08c4dec: all 258 (GPU-SPLIT-01).
+# the order of ring_bridge_gpu.zig's Reg table at stzlib 9f08c4dec: all 258 (GPU-SPLIT-01), and the two colour names
+# stzlib d4868a85a added after stzenginecolorchroma: 260.
 #
 # Every name is ported, each part's lines in place (the order is the Reg table's): a typed declaration, or `!` for a
 # native written by hand (native_*.rs) where a name takes or answers a LIST, until SEAM-LIST-01 lands. Until the last
@@ -31,6 +32,8 @@ stzenginecolorcontrastwcag                  color::stz_color_contrast_wcag(u32, 
 stzenginecolorcontrastapca                  color::stz_color_contrast_apca(u32, u32) -> f64
 stzenginecolorhue                           color::stz_color_hue(u32) -> f64
 stzenginecolorchroma                        color::stz_color_chroma(u32) -> f64
+stzenginecolordistance                      color::stz_color_distance(u32, u32) -> f64
+stzenginecolornearest                       native_k::color_nearest!
 stzenginegpusceneroundrect                  bridge_j::round_rect(i64, f64, f64, f64, f64, f64, u32) -> i32
 stzenginegpusceneroundrectstroke            bridge_j::round_rect_stroke(i64, f64, f64, f64, f64, f64, f64, u32) -> i32
 stzenginegpusceneellipse                    bridge_j::ellipse(i64, f64, f64, f64, f64, u32) -> i32

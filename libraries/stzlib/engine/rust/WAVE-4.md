@@ -12,6 +12,11 @@ stz_gpu and stz_neural build for `x86_64-pc-windows-gnullvm` (C++-backed); the o
 No group of the eight takes a handle another one makes: stz_gpu, stz_stats and stz_neural each compile the shared crates
 stz_gpucore and stz_gpuops into themselves (GPUOPS-SHARED-01), and pass no object between them. So the wave can split.
 
+stz_gpu registers 260 names since 2026-12-20: the two colour names stzlib d4868a85a added (stzenginecolordistance,
+stzenginecolornearest, asked for by the graphics desk) are ported, the seam gate passes on 260, and the graphics desk's
+guard `base/test/color/stzColorName_nearest.haro` gives the same 21 of 21 on both libraries
+(`guard/results/color-nearest.txt`). A staging build of 4a takes stz_gpu from a commit at or after this one.
+
 Three of the eight have a row open in `SWITCH-READY.md`, and S4 says a group whose row is not settled does not switch:
 
 | Part | Groups | When |

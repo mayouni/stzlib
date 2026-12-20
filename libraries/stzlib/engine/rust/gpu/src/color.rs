@@ -190,7 +190,7 @@ pub fn stz_color_chroma(rgb: u32) -> f64 {
 // How far apart two colours are, written once (color.zig at stzlib f9da2a22f, HARNESS-COLOURDIST-ONCE-01): the Euclidean
 // distance between the two colours' Oklab points, dE_OK. Unit: Oklab units, L running 0 (black) to 1 (white), so black
 // to white is 1.0; it is not CIE76, CIEDE2000 or a percentage. Colours are sRGB-encoded; nothing is clamped or
-// allocated. Plain functions, as in the Zig: no name is registered for them yet.
+// allocated. Registered since stzlib d4868a85a as stzenginecolordistance, as in the Zig.
 
 /// Oklab distance between two colours already in Oklab. Unit: Oklab units.
 pub fn lab_distance(a: Lab, b: Lab) -> f64 {
@@ -208,6 +208,71 @@ pub fn color_distance(a: Rgb, b: Rgb) -> f64 {
 /// Oklab distance between two packed 0xRRGGBB colours: the form a per-pixel pass calls. Unit: Oklab units.
 pub fn color_distance_rgb24(a: u32, b: u32) -> f64 {
     color_distance(unpack(a), unpack(b))
+}
+
+/// stzenginecolordistance: the same distance, the name the Zig registers at stzlib d4868a85a. Unit: Oklab units.
+pub fn stz_color_distance(a: u32, b: u32) -> f64 {
+    color_distance_rgb24(a, b)
+}
+
+// Which named colour is this (color.zig's nearestColour at stzlib d4868a85a, HARNESS-REQS-01 / REQ-04 item 4). Three
+// answers, never a forced one: NAME when the nearest entry is within `tolerance` and no other entry within it is at
+// most `margin` farther; AMBIGUOUS when one is (an exact tie always is, even with margin 0); NONE when no entry is
+// within `tolerance`. The table and both thresholds are the caller's. Distances are Oklab units. No allocation.
+
+/// The answer of `nearest_colour`, with the Zig enum's numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NearestAnswer {
+    None = 0,
+    Name = 1,
+    Ambiguous = 2,
+}
+
+/// The nearest entry of a table and its runner-up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Nearest {
+    pub answer: NearestAnswer,
+    /// index of the nearest entry; meaningful unless the table is empty
+    pub first: usize,
+    /// index of the runner-up; meaningful when the table has two entries or more
+    pub second: usize,
+    /// distance to the nearest entry (+inf for an empty table)
+    pub d1: f64,
+    /// distance to the runner-up (+inf when there is none)
+    pub d2: f64,
+}
+
+/// The nearest entry of `table` to `c`, both packed 0xRRGGBB, judged against `tolerance` and `margin`.
+pub fn nearest_colour(c: u32, table: &[u32], tolerance: f64, margin: f64) -> Nearest {
+    let inf = f64::INFINITY;
+    let mut out = Nearest { answer: NearestAnswer::None, first: 0, second: 0, d1: inf, d2: inf };
+    if table.is_empty() {
+        return out;
+    }
+    let lc = rgb_to_oklab(unpack(c));
+    for (i, &entry) in table.iter().enumerate() {
+        let d = lab_distance(lc, rgb_to_oklab(unpack(entry)));
+        if d < out.d1 {
+            out.d2 = out.d1;
+            out.second = out.first;
+            out.d1 = d;
+            out.first = i;
+        } else if d < out.d2 {
+            out.d2 = d;
+            out.second = i;
+        }
+    }
+    if table.len() == 1 {
+        out.second = 0;
+    }
+    out.answer = if !(out.d1 <= tolerance) {
+        NearestAnswer::None
+    } else if table.len() > 1 && out.d2 <= tolerance && out.d2 - out.d1 <= margin {
+        NearestAnswer::Ambiguous
+    } else {
+        NearestAnswer::Name
+    };
+    out
 }
 
 fn rel_lum(c: Rgb) -> f64 {
@@ -369,5 +434,41 @@ mod distance_tests {
         let d3 = lab_distance(rgb_to_oklab(unpack(a)), rgb_to_oklab(unpack(b)));
         assert_eq!(d1, d2);
         assert_eq!(d2, d3);
+    }
+
+    #[test]
+    fn nearest_name_ambiguous_none() {
+        let t = [0xFF0000, 0x0000FF, 0xFFFFFF];
+        let r = nearest_colour(0xE00010, &t, 0.10, 0.02);
+        assert_eq!(r.answer, NearestAnswer::Name);
+        assert_eq!(r.first, 0);
+        assert_eq!(nearest_colour(0x00FF00, &t, 0.10, 0.02).answer, NearestAnswer::None);
+        assert_eq!(nearest_colour(0x00FF00, &t, 0.60, 0.02).answer, NearestAnswer::Name);
+        let twin = [0x0000FF, 0x0000FF];
+        let a = nearest_colour(0x0000FF, &twin, 0.10, 0.0);
+        assert_eq!(a.answer, NearestAnswer::Ambiguous);
+        assert_ne!(a.first, a.second);
+    }
+
+    #[test]
+    fn nearest_margin_decides() {
+        let t = [0x1F3FBF, 0x2A4FCF];
+        let gap = color_distance_rgb24(0x1F3FBF, 0x2A4FCF);
+        assert!(gap > 0.01 && gap < 0.10);
+        let r = nearest_colour(0x1F3FBF, &t, 0.20, gap * 0.5);
+        assert_eq!(r.answer, NearestAnswer::Name);
+        assert_eq!((r.first, r.second), (0, 1));
+        assert_eq!(nearest_colour(0x1F3FBF, &t, 0.20, gap * 1.5).answer, NearestAnswer::Ambiguous);
+        let far = [0x0000FF, 0xFFFF00];
+        assert_eq!(nearest_colour(0x0000F0, &far, 0.10, 5.0).answer, NearestAnswer::Name);
+    }
+
+    #[test]
+    fn nearest_empty_and_single() {
+        assert_eq!(nearest_colour(0x123456, &[], 1.0, 0.1).answer, NearestAnswer::None);
+        let r = nearest_colour(0x123456, &[0x123456], 0.01, 0.5);
+        assert_eq!(r.answer, NearestAnswer::Name);
+        assert_eq!(r.d1, 0.0);
+        assert!(r.d2.is_infinite());
     }
 }

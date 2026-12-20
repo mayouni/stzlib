@@ -86,6 +86,8 @@ pub mod native_i;
 pub mod bridge_j;
 pub mod gpu_scene;
 pub mod native_j;
+// The colour name that takes a list (stzlib d4868a85a).
+pub mod native_k;
 
 /// The natives and the table `NATIVES`, generated from seam.decl.
 pub mod bridge {
