@@ -1,0 +1,138 @@
+load "../../stzBase.ring"
+
+# IM10 item 1: the vision harness's tie of a skewed picture to its board (its probes/calibration/tie_picture.haro,
+# read at harness-vision 1a99689), run three ways. A canvas point (x, y) is the image point (x + 0.5, y + 0.5) counted
+# from 1 (base/image/stzImagePoint.haro; base/doc/design/SOFTANZA_IMAGE_INTELLIGENCE.md, section 6).
+#
+# RUNS ON haro.exe with STZ_ENGINE_DIR naming a built engine, from base/test/image, with no other process on the GPU.
+#   way 1  as the probe: canvas points used as image points, marker centres rounded to a whole pixel
+#   way 2  the convention applied, marker centres still rounded
+#   way 3  the convention applied, marker centres exact
+
+func main
+    nW = 1200
+    nH = 600
+    oCanvas = new stzCanvas(nW, nH)
+    oCanvas.SetBackground("#efe7d6")
+    vMarkers = [[40, 40], [1160, 40], [1160, 560], [40, 560]]
+    for g = 1 to 4
+        oCanvas.AddRect(vMarkers[g][1] - 20, vMarkers[g][2] - 20, 40, 40)
+        oCanvas.Fill("#14233b")
+    end
+    vDots = [[100, 300], [700, 300], [940, 120], [1020, 540], [400, 150], [600, 480]]
+    for g = 1 to 6
+        oCanvas.AddCircle(vDots[g][1], vDots[g][2], 4)
+        oCanvas.Fill("#ff00ff")
+    end
+    xPixels = oCanvas.ToPixels()
+    oTrue = StzImageFromPixels(nW, nH, 4, xPixels)
+    oCanvas.Free()
+
+    vCorners = [[1, 1], [1200, 1], [1200, 600], [1, 600]]
+    vSeen = [[80, 40], [1150, 10], [1190, 590], [30, 540]]
+    vSkew = StzPerspectiveMatrix(vCorners, vSeen)
+    oSkewed = oTrue.Warped(vSkew, nW, nH)
+
+    # the markers' and dots' image points, counted from 1
+    vMarkI = []
+    for g = 1 to 4
+        vMarkI + StzImagePointFromCanvas(vMarkers[g])
+    end
+    vDotI = []
+    for g = 1 to 6
+        vDotI + StzImagePointFromCanvas(vDots[g])
+    end
+
+    for nWay = 1 to 3
+        vTie = []
+        for g = 1 to 4
+            if nWay = 1
+                vAt = Moved(vSkew, vMarkers[g][1], vMarkers[g][2])
+            else
+                vAt = Moved(vSkew, vMarkI[g][1], vMarkI[g][2])
+            end
+            if nWay = 3
+                vTie + [Exact(vAt[1]), Exact(vAt[2])]
+            else
+                vTie + [Integer(Floor(vAt[1] + 0.5f)), Integer(Floor(vAt[2] + 0.5f))]
+            end
+        end
+        if nWay = 1
+            vBack = StzPerspectiveMatrix(vTie, vMarkers)
+        else
+            vBack = StzPerspectiveMatrix(vTie, vMarkI)
+        end
+        oBack = oSkewed.Warped(vBack, nW, nH)
+        fWorst = 0.0f
+        fSum = 0.0f
+        tRow = ""
+        for g = 1 to 6
+            vFound = DotNear(oBack, vDots[g][1], vDots[g][2], nW, nH)
+            if nWay = 1
+                fDx = vFound[1] - Float(vDots[g][1])
+                fDy = vFound[2] - Float(vDots[g][2])
+            else
+                fDx = vFound[1] - Float(vDotI[g][1])
+                fDy = vFound[2] - Float(vDotI[g][2])
+            end
+            fErr = Float(Sqrt(fDx * fDx + fDy * fDy))
+            fSum = fSum + fErr
+            if fErr > fWorst
+                fWorst = fErr
+            end
+            tRow = tRow + " " + Shown(fErr)
+        end
+        ? "way " + String(nWay) + ": errors" + tRow + " | worst " + Shown(fWorst) + " | mean " + Shown(fSum / 6.0f)
+    end
+end
+
+# A float as an exact decimal to a millionth, for the matrix helpers.
+func Exact(fValue)
+    nMillionths = Integer(Floor(fValue * 1000000.0f + 0.5f))
+    return nMillionths / 1000000
+end
+
+# A point moved by a 3x3 matrix given as nine numbers in 0-based pixel coordinates; the point is 1-based.
+func Moved(vM, xX, xY)
+    fX = Float(xX - 1)
+    fY = Float(xY - 1)
+    fD = Float(vM[7]) * fX + Float(vM[8]) * fY + Float(vM[9])
+    fU = (Float(vM[1]) * fX + Float(vM[2]) * fY + Float(vM[3])) / fD
+    fV = (Float(vM[4]) * fX + Float(vM[5]) * fY + Float(vM[6])) / fD
+    return [fU + 1.0f, fV + 1.0f]
+end
+
+# The centre of the magenta pixels within 15 pixels of a place; [0, 0] when there is none.
+func DotNear(oImage, nX, nY, nW, nH)
+    nId = oImage.Handle()
+    nCount = 0
+    nSumX = 0
+    nSumY = 0
+    for j = nY - 15 to nY + 15
+        for k = nX - 15 to nX + 15
+            if k >= 1 and k <= nW and j >= 1 and j <= nH
+                if StzEngineImageAt(nId, k, j, 1) > 180 and StzEngineImageAt(nId, k, j, 2) < 100 and StzEngineImageAt(nId, k, j, 3) > 180
+                    nCount = nCount + 1
+                    nSumX = nSumX + k
+                    nSumY = nSumY + j
+                end
+            end
+        end
+    end
+    if nCount = 0
+        return [0.0f, 0.0f]
+    end
+    return [Float(nSumX) / Float(nCount), Float(nSumY) / Float(nCount)]
+end
+
+# A float as text with two places.
+func Shown(fValue)
+    nHundredths = Integer(Floor(fValue * 100.0f + 0.5f))
+    nWhole = Integer(Floor(Float(nHundredths) / 100.0f))
+    nRest = nHundredths - nWhole * 100
+    tRest = String(nRest)
+    if nRest < 10
+        tRest = "0" + tRest
+    end
+    return String(nWhole) + "." + tRest
+end

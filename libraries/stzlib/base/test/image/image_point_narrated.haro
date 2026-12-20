@@ -1,0 +1,123 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzImagePoint -- where a pixel's centre is, and a canvas point as an image point (IM10 item 1), narrated.
+#
+# An image point counts pixels from 1 with the k-th pixel's centre at k; the canvas puts its pixel edges at whole
+# numbers. So a dot drawn at canvas (100, 300) has its pixels centred on the image point (100.5, 300.5), and the
+# two calls move a point between the two without a half pixel ever being guessed.
+#
+# RUNS ON haro.exe with STZ_ENGINE_DIR naming a built engine. Scenario 3 draws on a canvas, which renders on the GPU:
+# run it when no other process holds the GPU, or it is NOT RUN.
+# Run from base/test/image:  haro image_point_narrated.haro
+
+$vNotRun = []
+
+# The text of the refusal, or "" when the point is taken.
+func RefusalFromCanvas(xPoint)
+	try
+		StzImagePointFromCanvas(xPoint)
+	catch oErr
+		return oErr.Message()
+	end
+	return ""
+end
+
+func RefusalFromImage(xPoint)
+	try
+		StzCanvasPointFromImage(xPoint)
+	catch oErr
+		return oErr.Message()
+	end
+	return ""
+end
+
+# 1 when the text holds the part
+func Says(tText, tPart)
+	if Len(StzFind(tPart, tText)) > 0
+		return 1
+	end
+	return 0
+end
+
+func Yes(bValue)
+	if bValue
+		return 1
+	end
+	return 0
+end
+
+# The centre of the pixels whose green is below 100 within 15 pixels of an image point, counted from 1.
+func DotCentre(nId, nX, nY, nW, nH)
+	nCount = 0
+	nSumX = 0
+	nSumY = 0
+	for j = nY - 15 to nY + 15
+		for k = nX - 15 to nX + 15
+			if k >= 1 and k <= nW and j >= 1 and j <= nH
+				if StzEngineImageAt(nId, k, j, 2) < 100
+					nCount = nCount + 1
+					nSumX = nSumX + k
+					nSumY = nSumY + j
+				end
+			end
+		end
+	end
+	if nCount = 0
+		return [ 0.0f, 0.0f ]
+	end
+	return [ Float(nSumX) / Float(nCount), Float(nSumY) / Float(nCount) ]
+end
+
+Scenario("1. a canvas point is the image point half a pixel on, and back")
+	vP = StzImagePointFromCanvas([ 100, 300 ])
+	Then("canvas (100, 300) is the image point (100.5, 300.5)", Yes(vP[1] = 100.5 and vP[2] = 300.5), 1)
+	vP = StzImagePointFromCanvas([ 0, 0 ])
+	Then("canvas (0, 0), the corner of the first pixel, is the image point (0.5, 0.5)", Yes(vP[1] = 0.5 and vP[2] = 0.5), 1)
+	vP = StzImagePointFromCanvas([ 12.25f, 3.5f ])
+	Then("a canvas point given as floats comes back as floats", Yes(Near(vP[1], 12.75f, 0.000001f) and Near(vP[2], 4.0f, 0.000001f)), 1)
+	vP = StzCanvasPointFromImage([ 21, 21 ])
+	Then("the image point (21, 21) is the canvas point (20.5, 20.5)", Yes(vP[1] = 20.5 and vP[2] = 20.5), 1)
+	vP = StzCanvasPointFromImage(StzImagePointFromCanvas([ 940, 120 ]))
+	Then("and the two calls undo each other", Yes(vP[1] = 940 and vP[2] = 120), 1)
+EndScenario()
+
+Scenario("2. a point is a list of two numbers, and anything else is refused by name")
+	Then("a text is refused by Haro itself, the point being lettered a vector", Says(RefusalFromCanvas("100, 300"), "is lettered v, a vector"), 1)
+	Then("and so is a single number", Says(RefusalFromImage(100), "is lettered v, a vector"), 1)
+	Then("three numbers are refused, and the refusal says how many", Says(RefusalFromCanvas([ 1, 2, 3 ]), "this one holds 3"), 1)
+	Then("a number written as text is refused as a text", Says(RefusalFromImage([ "1", 2 ]), "not of texts"), 1)
+	Then("and two numbers are taken", RefusalFromImage([ 1, 2 ]), "")
+EndScenario()
+
+nW = 200
+nH = 120
+oCanvas = new stzCanvas(nW, nH)
+oCanvas.SetBackground("#efe7d6")
+oCanvas.AddCircle(100, 60, 4)
+oCanvas.Fill("#ff00ff")
+oCanvas.AddRect(20, 20, 40, 40)
+oCanvas.Fill("#14233b")
+xPixels = oCanvas.ToPixels()
+oCanvas.Free()
+if Len(xPixels) > 0
+	Scenario("3. measured on a drawn picture: the convention is where the pixels are")
+		oPicture = StzImageFromPixels(nW, nH, 4, xPixels)
+		nId = oPicture.Handle()
+		vAt = StzImagePointFromCanvas([ 100, 60 ])
+		vFound = DotCentre(nId, 100, 60, nW, nH)
+		Then("the dot drawn at canvas (100, 60) has its pixels centred on its image point across", Yes(Near(vFound[1], Float(vAt[1]), 0.01f)), 1)
+		Then("and down", Yes(Near(vFound[2], Float(vAt[2]), 0.01f)), 1)
+		Then("the square drawn over canvas 20 to 60 begins at pixel 21", Yes(StzEngineImageAt(nId, 20, 40, 1) > 200 and StzEngineImageAt(nId, 21, 40, 1) < 60), 1)
+		Then("and ends at pixel 60", Yes(StzEngineImageAt(nId, 60, 40, 1) < 60 and StzEngineImageAt(nId, 61, 40, 1) > 200), 1)
+		vEdge = StzImagePointFromCanvas([ 20, 20 ])
+		Then("so the square's first pixel, 21, has its centre half a pixel inside the canvas edge it was drawn from", Yes(vEdge[1] + 0.5 = 21), 1)
+	EndScenario()
+else
+	$vNotRun + "scenario 3: the canvas gave no pixels (the GPU is held by another process, or absent)"
+end
+
+for t in $vNotRun
+	? "NOT RUN: " + t
+end
+Summary()
