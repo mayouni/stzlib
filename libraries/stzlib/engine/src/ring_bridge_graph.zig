@@ -1,6 +1,7 @@
 const std = @import("std");
 const graph = @import("graph.zig");
 const glayout = @import("graph_layout.zig");
+const glgpu = @import("graph_layout_gpu.zig");
 const R = @import("ring_api.zig");
 
 const gpa = std.heap.c_allocator;
@@ -723,7 +724,58 @@ fn readF32List(p: *anyopaque, argn: c_int) ?[]f32 {
 }
 
 // GraphLayoutForce(aOff, aSrc, aSeedXY, nIters, nK) -> flat [x,y,...]
+// GS3: the force layout's GPU route (graph_layout_gpu.zig) -----------------
+
+// GraphGpuRuntimePath(cPath): where wgpu_native lives (the loader calls it);
+// the device opens lazily at the first layout over the line
+fn ring_GraphGpuRuntimePath(p: *anyopaque) callconv(.c) void {
+    const ptr = gs(p, 1);
+    const len = gss(p, 1);
+    glgpu.stz_graph_gpu_runtime_path(ptr, @floatFromInt(len));
+    rn(p, 1);
+}
+// GraphForceGpuSetMinNodes(nCold, nWarm): the lines, before and after the device is open
+fn ring_GraphForceGpuSetMinNodes(p: *anyopaque) callconv(.c) void {
+    glgpu.setMinNodes(g(p, 1), g(p, 2));
+    rn(p, 1);
+}
+// GraphForceGpuMinNodes(bWarm) -> the line
+fn ring_GraphForceGpuMinNodes(p: *anyopaque) callconv(.c) void {
+    rn(p, glgpu.minNodes(g(p, 1) != 0));
+}
+// GraphForceGpuCounter(n) -> 0 layouts on the device, 1 refusals, 2 rounds on the device
+fn ring_GraphForceGpuCounter(p: *anyopaque) callconv(.c) void {
+    rn(p, glgpu.counter(@intFromFloat(g(p, 1))));
+}
+fn ring_GraphForceGpuCountersReset(p: *anyopaque) callconv(.c) void {
+    glgpu.countersReset();
+    rn(p, 1);
+}
+// GraphForceGpuState() -> 0 never asked, 1 open, 2 refused
+fn ring_GraphForceGpuState(p: *anyopaque) callconv(.c) void {
+    rn(p, glgpu.state());
+}
+// GraphForceLastRoute() -> 1 when the last force layout ran on the device, 0 on the processor
+fn ring_GraphForceLastRoute(p: *anyopaque) callconv(.c) void {
+    rn(p, g_last_route);
+}
+
 fn ring_GraphLayoutForce(p: *anyopaque) callconv(.c) void {
+    layoutForce(p, 0);
+}
+
+// GraphLayoutForceOn(aOff, aSrc, aSeed, nIters, nK, nMode) -> the layout, as
+// GraphLayoutForce, with the route named: 0 as GraphLayoutForce (the device at
+// or above its line, GS3), 1 the processor always (the same bytes on every
+// machine), 2 the device whenever it can serve, whatever the size (a guard's
+// handle on the route).
+fn ring_GraphLayoutForceOn(p: *anyopaque) callconv(.c) void {
+    layoutForce(p, @intFromFloat(g(p, 6)));
+}
+
+var g_last_route: f64 = 0; // 1 when the last layout ran on the device
+
+fn layoutForce(p: *anyopaque, mode: u32) void {
     const off = readU32List(p, 1) orelse return;
     defer gpa.free(off);
     const src = readU32List(p, 2) orelse return;
@@ -733,7 +785,18 @@ fn ring_GraphLayoutForce(p: *anyopaque) callconv(.c) void {
     const iters: u32 = @intFromFloat(g(p, 4));
     const k: f32 = @floatCast(g(p, 5));
 
-    _ = glayout.force(off, src, seed, iters, k);
+    const n = seed.len / 2;
+    const try_gpu = switch (mode) {
+        0 => glgpu.wants(n),
+        2 => true,
+        else => false,
+    };
+    g_last_route = 0;
+    if (try_gpu and glgpu.force(off, src, seed, iters, k)) {
+        g_last_route = 1;
+    } else {
+        _ = glayout.force(off, src, seed, iters, k);
+    }
 
     const out = R.ring_vm_api_newlist(p) orelse return;
     for (seed) |v| R.ring_list_adddouble(out, @floatCast(v));
@@ -950,6 +1013,14 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzenginegraphindegreeall", .func = &ring_InDegreeAll },
     .{ .name = "stzenginegraphoutdegreeall", .func = &ring_OutDegreeAll },
     .{ .name = "stzenginegraphlayoutforce", .func = &ring_GraphLayoutForce },
+    .{ .name = "stzenginegraphlayoutforceon", .func = &ring_GraphLayoutForceOn },
+    .{ .name = "stzenginegraphgpuruntimepath", .func = &ring_GraphGpuRuntimePath },
+    .{ .name = "stzenginegraphforcegpusetminnodes", .func = &ring_GraphForceGpuSetMinNodes },
+    .{ .name = "stzenginegraphforcegpuminnodes", .func = &ring_GraphForceGpuMinNodes },
+    .{ .name = "stzenginegraphforcegpucounter", .func = &ring_GraphForceGpuCounter },
+    .{ .name = "stzenginegraphforcegpucountersreset", .func = &ring_GraphForceGpuCountersReset },
+    .{ .name = "stzenginegraphforcegpustate", .func = &ring_GraphForceGpuState },
+    .{ .name = "stzenginegraphforcelastroute", .func = &ring_GraphForceLastRoute },
     .{ .name = "stzenginegraphlayoutsweep", .func = &ring_LayoutSweep },
     .{ .name = "stzenginegraphlayoutcrossings", .func = &ring_LayoutCrossings },
 };

@@ -19,6 +19,16 @@ if not StzDomainWanted("graph")
     $hStzGraphHandle = ""
 elseif FExists($tStzGraphLib)
     $hStzGraphHandle = LoadLib($tStzGraphLib)
+    # GS3: the force layout can run on the GPU -- record WHERE the wgpu runtime
+    # lives; the device is opened lazily at the first layout over the line, and
+    # a machine without a GPU (or the runtime) stays silently on the processor
+    if IsWindows()
+        StzEngineGraphGpuRuntimePath($tEngineDir + "/zig-out/bin/wgpu_native.dll")
+    elseif IsLinux()
+        StzEngineGraphGpuRuntimePath($tEngineDir + "/zig-out/lib/libwgpu_native.so")
+    elseif isMacOS()
+        StzEngineGraphGpuRuntimePath($tEngineDir + "/zig-out/lib/libwgpu_native.dylib")
+    end
 else
     ? "WARNING: stz_graph not found at: " + $tStzGraphLib
     $hStzGraphHandle = ""

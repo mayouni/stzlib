@@ -70,7 +70,8 @@ const base_domains = [_]Domain{
     .{ .name = "stz_csv", .entry = "src/stz_csv_entry.zig", .needs_ring = true },
     // needs_wgpu: GS6a routes t-SNE epochs through its own wgpu device (tsne_gpu.zig), the neural precedent
     .{ .name = "stz_stats", .entry = "src/stz_stats_entry.zig", .needs_ring = true, .needs_utf8proc = true, .needs_wgpu = true },
-    .{ .name = "stz_graph", .entry = "src/stz_graph_entry.zig", .needs_ring = true },
+    // needs_wgpu: GS3 routes the force layout through its own wgpu device (graph_layout_gpu.zig), the stats precedent
+    .{ .name = "stz_graph", .entry = "src/stz_graph_entry.zig", .needs_ring = true, .needs_wgpu = true },
     .{ .name = "stz_text", .entry = "src/stz_text_entry.zig", .needs_ring = true },
     .{ .name = "stz_yielder", .entry = "src/stz_yielder_entry.zig", .needs_ring = true },
     .{ .name = "stz_uuid", .entry = "src/stz_uuid_entry.zig", .needs_ring = true },
