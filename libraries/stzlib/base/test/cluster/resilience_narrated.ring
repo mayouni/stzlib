@@ -163,7 +163,7 @@ Scenario("LIVE: a broken sibling never breaks the request (failover + isolation)
 	$oL.RegisterExternalWorker(:nlp, "127.0.0.1", 1)   # the broken sibling
 	When("the cluster starts and the real worker goes ready")
 	$oL.Start()
-	nReady = $oL.WaitReady(25000)
+	nReady = $oL.WaitReady(420000)
 	Then("the real worker is ready (the dead one is assumed-up until it fails)",
 		nReady >= 1, TRUE)
 

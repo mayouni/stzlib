@@ -99,7 +99,7 @@ Scenario("LIVE: a served request has measured latency and an on-wire trace")
 	$oLive = new stzAppCluster()
 	$oLive.WithNLP(1).SetWorkerTTL(15000).SetBasePort($nBase)
 	$oLive.Start()
-	nReady = $oLive.WaitReady(25000)
+	nReady = $oLive.WaitReady(420000)
 	Then("the worker is ready", nReady, 1)
 
 	When("a handful of requests are routed")

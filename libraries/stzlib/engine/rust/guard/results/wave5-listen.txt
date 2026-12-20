@@ -29,3 +29,5 @@ The Zig stz_sound makes the same file byte for byte (SHA-256 below, both). Mono,
 
 23d64fcc56063bb91e324f1405efe68dc8b6800fba7a6df4a75855e1ee301bbd *sound-zig.wav
 23d64fcc56063bb91e324f1405efe68dc8b6800fba7a6df4a75855e1ee301bbd *sound-w5.wav
+
+PERCEIVED: the Principal, 2026-12-20 13:37, at the machine, played this file: "all right, every sound is correct" (RUST-SOUNDLISTEN-01).

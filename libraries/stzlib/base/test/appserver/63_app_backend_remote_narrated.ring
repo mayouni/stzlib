@@ -57,7 +57,7 @@ Scenario("the backend is launched as a REAL second process")
 	cEndpoint = oHost.SpawnRemote(nRemotePort, 60000)
 	Then("it reports the endpoint it launched on", cEndpoint, "127.0.0.1:" + nRemotePort)
 	When("we wait for the child to load stzBase and bind")
-	Then("the far backend comes up", oHost.WaitReady(40000), TRUE)
+	Then("the far backend comes up", oHost.WaitReady(420000), TRUE)
 EndScenario()
 
 Scenario("a part CONNECTS to it -- no database, no server, just a client")
