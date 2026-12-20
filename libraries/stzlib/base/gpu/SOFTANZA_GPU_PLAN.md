@@ -5493,6 +5493,75 @@ took its confounded path (37 of 37). The four runs on the final guard were 44 of
 calibration file, nothing is left after the run; started with one, both files come back byte-identical. Nine
 guards that route or calibrate (425 assertions) give the same totals as the 2026-12-01 gate.
 
+## RADAR-CUGEO-01 (a) DECIDED — the map work's cost is in crossing into the engine, not in the math: the GPU move is EXCLUDED, one-call batch entry points are the gain (2026-12-20)
+
+**What Radar asked** (mailbox, 2026-12-03, from NVIDIA's cuGeo library): measure the processor time of the engine's
+projections and of placing points in the Niger admin-1 regions at 1 and 10 million points, and if it is large, move
+it to this plane in cuGeo's pattern (planned on the host, checked cases on the GPU, the processor as fallback, a
+status per point).
+
+**Measured** on the shared engine (C:/haro-engine, stzlib aa2898dda) and haro.exe v0.86, 20,000 points over Niger's
+box, 2,000 for the region test. A 1.5 GB `haro` job of another desk was running, so the per-point figures carry that
+load; the ratios between rows are what the decision reads. Probe: `base/test/graphics/geo_cost_probe.haro`; the same
+math with no runtime crossing: `engine/tools/geo_cost_spike.zig` (Zig, ReleaseFast, two runs).
+
+| work, per point | through haro.exe | the engine's math alone | crossing share |
+|---|---|---|---|
+| project (Mercator), `stzGeoProjection.Project` | 0.64 us | 0.042 us | 93% |
+| the engine call alone, parameters built once | 0.21 us | 0.042 us | 80% |
+| containment, one ring of 697 vertices | 6.19 us | 1.76 to 1.95 us | about 70% |
+| which of Niger's 8 regions holds a place (`IndexAt`, 9 rings, 4,198 vertices) | 13.5 us | not separable | |
+
+At the scales Radar named: projecting 10 million points costs 6.4 s through the library and **0.42 s of math**;
+placing 1 million points in Niger's regions costs 13.5 s. Both are large. **Neither is large because of the
+arithmetic**: every point is one call into the engine, and a containment call copies the whole ring (697 vertices,
+about 4 us) every time it is asked about one place.
+
+**Decision, under PRINCIPAL-ASSESSNOTDEFER-01:**
+
+- **The GPU move: EXCLUDED, on two facts.** (1) After the crossing is removed, 10 million projections are 0.42 s of
+  single-thread math; the GPU would save part of that and leave the 6 s untouched. (2) The engine's geo tier is f64,
+  and this plane is f32 by FACT 2 above (WGSL has no f64). An f32 projection is fine for drawing a map and wrong for
+  a coordinate transform, which is cuGeo's main case (CRS transforms planned by PROJ). Re-opening that scope for a
+  sub-second gain fails on cost.
+- **BUILD: one-call batch entry points, on the processor.** The gain is the crossing, so the fix is a call that takes
+  every point at once: a projection and its inverse over a flat list of places, with a status per point (cuGeo's one
+  good idea that applies here: a point with no image is flagged, never dropped); and a locate call that takes the
+  regions once, builds an index of their edges by band, and answers a region number per place. The measured
+  ceilings are 0.042 us a point for projection (about 15 times the current method) and, with the edge index, a few
+  edges per place in place of all 4,198.
+- **Who builds it.** This desk, in the engine's geo module (`geo_projection.zig`, `ring_bridge_geo.zig`) and
+  `stzGeoProjection` / `stzGeoFeatures`, with a guard that checks every point against today's one-point answer.
+- **Part (b), EPSG, datum and UTM transforms,** was routed to the compass, not to this desk, and is not decided here.
+
+## RADAR-AGENTKERNEL-01 DECIDED — NOT BUILT: this plane already has the post's discipline, and its one fixed network is already a single specialized chain whose remaining gap a generator does not reach (2026-12-20)
+
+**What Radar asked** (mailbox, 2026-12-15, from Ostroukhov's post of 2026-12-12): study an agent writing the code for
+one fixed small network, checked against frozen reference outputs on a wide test set, and compare its speed and
+size with the hand-written path. The post's agent replaced MLIR's generic lowering of one game network and ran
+6.8 times faster in 1/60 of the machine code; 2 of 13 broken versions of its own checker passed until it fixed them.
+
+**Read against this plane's own record** (every figure below is measured, and cited by section):
+
+- **The discipline is here already.** The kernel foundry (GK, GK2b-GK2f) judges every kernel variant against a
+  reference at the asked shape AND a hidden odd shape, and plants a broken sibling the checker must refuse (GK2c's
+  attention family); GT0 fuzzes random kernels against the interpreter and found four defects on its first run. The
+  backbone's ground truth is a frozen numpy forward of a synthetic BERT (cosine 0.999999986), independent of both
+  engine paths. The post's check of the checker is routed to Testoor separately by Radar.
+- **The fixed network is MiniLM's resident backbone, and it is already specialized.** One upload, one batched submit,
+  one readback; 50 dispatches a forward since GQ1. A dispatch costs about 9 us (GQ1's measurement), so all of them
+  together are about 0.45 ms of a 5 to 8 ms forward. Fusing GELU into its matmul was built, measured as noise, and
+  removed (GK4); add-LayerNorm and softmax cannot fuse by structure (GK4); narrower tiles were refused (GK2f).
+- **What remains is the matmul kernel's own rate**: reg4s near 1 TFLOP/s against cuBLAS's 2.2 on the down-projection
+  (GK2f). A whole-network generator emits the same matmuls; it does not change how fast one runs.
+- **The post's 6.8x was measured against a generic compiler lowering**, the thing this plane never had: its kernels
+  were written for their shapes from the start. That baseline does not exist here, so the gain does not transfer.
+
+**Verdict: NOT BUILT, because the gain is bounded by measurement.** At most about 0.45 ms of dispatch overhead is
+left to a generator, under 9% of the forward, and GK4 showed that removing six dispatches is not distinguishable
+from noise on this machine. The effort that would move this network is the matmul rate (the GK2 line), not a
+generator around it.
+
 ## NEXT — after the charge (written 2026-10-28): from a checked teaching tool to a production GPU layer
 
 **Where the plane stands.** The charge GK3 to KP3 is through. A kernel can

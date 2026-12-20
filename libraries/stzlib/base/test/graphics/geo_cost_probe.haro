@@ -1,0 +1,281 @@
+load "../../stzBase.ring"
+
+$nStzPlaces = 4
+# RADAR-CUGEO-01 (a), 2026-12-20: where the cost of the engine's map work sits, per point.
+# Run from this folder: haro geo_cost_probe.haro (STZ_ENGINE_DIR set). Its twin with no runtime
+# crossing is engine/tools/geo_cost_spike.zig. The decision it fed is in SOFTANZA_GPU_PLAN.md,
+# section RADAR-CUGEO-01 (a).
+
+nN = 20000
+vLon = []
+vLat = []
+for i = 1 to nN
+	vLon + _A(_Q((i % 160), 10), "+", 0)
+	vLat + _A(_Q(((i * 7) % 118), 10), "+", 11.7)
+end
+
+oP = new stzGeoProjection("mercator")
+vPP = oP.Params()
+
+# (a) the method a caller uses, one point per call
+nT = StzEngineWatchTimestampNs()
+for i = 1 to nN
+	xR = oP.Project(vLon[i], vLat[i])
+end
+nA = _Q((_A(StzEngineWatchTimestampNs(), "-", nT)), 1000)
+? "Project(), per point: " + _T(_Q(nA, nN)) + " us"
+
+# (b) the engine call alone, params hoisted
+nT = StzEngineWatchTimestampNs()
+for i = 1 to nN
+	xR = StzEngineGeoProject(vPP, vLon[i], vLat[i])
+end
+nB = _Q((_A(StzEngineWatchTimestampNs(), "-", nT)), 1000)
+? "StzEngineGeoProject, per point: " + _T(_Q(nB, nN)) + " us"
+
+# (c) the loop alone: the same reads, no engine call
+nT = StzEngineWatchTimestampNs()
+for i = 1 to nN
+	xR = vLon[i]
+	xR = vLat[i]
+end
+nC = _Q((_A(StzEngineWatchTimestampNs(), "-", nT)), 1000)
+? "empty loop, per point: " + _T(_Q(nC, nN)) + " us"
+
+# (d) one engine call for the whole set: a line of 20,000 close points, one crossing
+vLine = []
+for i = 1 to nN
+	vLine + _A(2, "+", _Q(i, 100000))
+	vLine + _A(13, "+", _Q(i, 100000))
+end
+nT = StzEngineWatchTimestampNs()
+vOut = StzEngineGeoProjectLine(vPP, vLine)
+nD = _Q((_A(StzEngineWatchTimestampNs(), "-", nT)), 1000)
+nOut = 0
+for k = 1 to Len(vOut)
+	nOut = nOut + Len(vOut[k])
+end
+? "ProjectLine, one call: " + _T(nD) + " us for " + _T(nN) + " points in, " + _T(_Q(nOut, 2)) + " out; per point " + _T(_Q(nD, nN)) + " us"
+
+# (e) which region holds a place: Niger admin-1, 2,000 places
+oW = StzGeoFeaturesFromJson(Read("niger_adm1.geojson"))
+nV = 0
+nRings = 0
+for r = 1 to oW.Count()
+	vParts = oW.PartsOf(r)
+	for k = 1 to Len(vParts)
+		for j = 1 to Len(vParts[k])
+			nRings = nRings + 1
+			nV = nV + _Q(Len(vParts[k][j]), 2)
+		end
+	end
+end
+? "Niger admin-1: " + _T(oW.Count()) + " regions, " + _T(nRings) + " rings, " + _T(nV) + " vertices"
+nM = 2000
+nHit = 0
+nT = StzEngineWatchTimestampNs()
+for i = 1 to nM
+	if oW.IndexAt(vLon[i], vLat[i]) > 0
+		nHit = nHit + 1
+	end
+end
+nE = _Q((_A(StzEngineWatchTimestampNs(), "-", nT)), 1000)
+? "IndexAt, per place: " + _T(_Q(nE, nM)) + " us (" + _T(nHit) + " of " + _T(nM) + " inside Niger)"
+
+# (f) the containment math alone for one ring, the ring copied once per call as IndexAt does
+vBig = oW.OuterRingOf(1, 1)
+nT = StzEngineWatchTimestampNs()
+for i = 1 to nM
+	nRc = StzEngineGeoRingContains(vBig, vLon[i], vLat[i])
+end
+nF = _Q((_A(StzEngineWatchTimestampNs(), "-", nT)), 1000)
+? "GeoRingContains on a ring of " + _T(_Q(Len(vBig), 2)) + " vertices, per call: " + _T(_Q(nF, nM)) + " us"
+
+func _T(xV)
+	if IsString(xV)
+		return xV
+	end
+	if not IsNumber(xV)
+		return String(xV)
+	end
+	tS = String(xV)
+	nLen = Len(tS)
+	bPlain = true
+	for k = 1 to nLen
+		tC = tS[k]
+		if tC = "n" or tC = "i"
+			return tS
+		end
+		if tC = "." or tC = "e" or tC = "E"
+			bPlain = false
+		end
+	end
+	if bPlain
+		return tS
+	end
+	nP = $nStzPlaces
+	nScale = 1
+	for k = 1 to nP
+		nScale = nScale * 10
+	end
+	fV = Float(xV)
+	bNeg = fV < Float(0)
+	if bNeg
+		fV = Float(0) - fV
+	end
+	nI = Floor(fV * Float(nScale) + 0.5f)
+	if nP = 0
+		tR = String(nI)
+	else
+		nW = _Q((nI - nI % nScale), nScale)
+		tF = String(nI % nScale)
+		while Len(tF) < nP
+			tF = "0" + tF
+		end
+		tR = String(nW) + "." + tF
+	end
+	if bNeg and nI != 0
+		tR = "-" + tR
+	end
+	return tR
+end
+
+# A condition as true or false: a 1 or 0 from older code, or a boolean.
+func _StzB(xV)
+	if IsNumber(xV)
+		return xV != 0
+	end
+	return xV
+end
+
+# The absolute value of any number: exact for an integer or a decimal, a float for a float.
+func _StzAbs(xV)
+	try
+		if xV < 0
+			return 0 - xV
+		end
+		return xV
+	catch e
+		fV = Float(xV)
+		if fV < Float(0)
+			return Float(0) - fV
+		end
+		return fV
+	end
+end
+
+# A quotient as the older code took it: exact when one exists; otherwise, taken through floats, a float.
+func _Q(xA, xB)
+	try
+		return xA / xB
+	catch e
+	end
+	return _StzF(xA) / _StzF(xB)
+end
+
+# A comparison as the older code made it, where every number was of one kind: the comparison itself when both
+# sides are of one kind; otherwise both sides as floats, equal when neither is below the other, and a NaN equal
+# to nothing.
+func _C(xA, tOp, xB)
+	try
+		if tOp = "="
+			return xA = xB
+		end
+		if tOp = "!="
+			return xA != xB
+		end
+		if tOp = "<"
+			return xA < xB
+		end
+		if tOp = ">"
+			return xA > xB
+		end
+		if tOp = "<="
+			return xA <= xB
+		end
+		return xA >= xB
+	catch e
+	end
+	fA = _StzF(xA)
+	fB = _StzF(xB)
+	bNaN = _StzNaN(fA) or _StzNaN(fB)
+	if tOp = "="
+		return not bNaN and not (fA < fB) and not (fA > fB)
+	end
+	if tOp = "!="
+		return bNaN or fA < fB or fA > fB
+	end
+	if bNaN
+		return false
+	end
+	if tOp = "<"
+		return fA < fB
+	end
+	if tOp = ">"
+		return fA > fB
+	end
+	if tOp = "<="
+		return not (fA > fB)
+	end
+	return not (fA < fB)
+end
+
+# A number, or a true or false, as a float (the older code read a true as 1).
+func _StzF(xV)
+	if IsNumber(xV)
+		if _StzIsFloat(xV)
+			return xV
+		end
+		return Float(String(xV))
+	end
+	if xV
+		return 1.0f
+	end
+	return 0.0f
+end
+
+# True for a NaN, read from its text.
+func _StzNaN(xV)
+	if not IsNumber(xV)
+		return false
+	end
+	tS = String(xV)
+	return tS = "nan" or tS = "-nan"
+end
+
+# True for a float: an integer or a decimal takes a zero added, a float refuses it.
+func _StzIsFloat(xV)
+	if not IsNumber(xV)
+		return false
+	end
+	try
+		xT = xV + 0
+		return false
+	catch e
+		return true
+	end
+end
+
+# Arithmetic as the older code did it, where every number was of one kind: the operation itself when both sides
+# are of one kind; otherwise both sides as floats.
+func _A(xA, tOp, xB)
+	try
+		if tOp = "+"
+			return xA + xB
+		end
+		if tOp = "-"
+			return xA - xB
+		end
+		return xA * xB
+	catch e
+	end
+	fA = _StzF(xA)
+	fB = _StzF(xB)
+	if tOp = "+"
+		return fA + fB
+	end
+	if tOp = "-"
+		return fA - fB
+	end
+	return fA * fB
+end
