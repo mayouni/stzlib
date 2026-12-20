@@ -8,6 +8,7 @@ const gg = @import("geo_geodesy.zig");
 const gpr = @import("geo_process.zig");
 const gdi = @import("geo_distortion.zig");
 const gfu = @import("geo_furniture.zig");
+const glo = @import("geo_locate.zig");
 const R = @import("ring_api.zig");
 
 const gn = R.ring_vm_api_getnumber;
@@ -186,6 +187,116 @@ fn freeRings(r: Rings) void {
     for (r.rings) |x| alloc.free(x);
     alloc.free(r.rings);
     alloc.free(r.view);
+}
+
+// ------------------------------------------------ RADAR-CUGEO-01 (a): many points in one call
+//
+// Measured 2026-12-20: one call per point was 93% of a projection's cost and
+// about 70% of a containment test's, the ring copied on every call. These take
+// every point at once; each answer is the one-point call's answer.
+
+/// [ [x1, y1, x2, y2, ...], [1, 0, ...] ]: the pairs, and per pair 1 when it
+/// has an image (0 and its pair 0, 0 when it has none -- flagged, never dropped)
+fn retManyPairs(p: *anyopaque, xy: []const f64, ok: []const u8) void {
+    const out = R.ring_vm_api_newlist(p) orelse return;
+    if (R.ring_list_newlist(out)) |a| {
+        for (xy) |v| R.ring_list_adddouble(a, v);
+    }
+    if (R.ring_list_newlist(out)) |b| {
+        for (ok) |v| R.ring_list_adddouble(b, @floatFromInt(v));
+    }
+    R.ring_vm_api_retlist(p, out);
+}
+
+fn manyPairs(p: *anyopaque, comptime inverse: bool) void {
+    const pr = readProjection(p, 1) orelse return retEmpty(p);
+    const pts = readPoints(p, 2) orelse return retEmpty(p);
+    defer alloc.free(pts);
+    const n = pts.len / 2;
+    const xy = alloc.alloc(f64, n * 2) catch return retEmpty(p);
+    defer alloc.free(xy);
+    const ok = alloc.alloc(u8, n) catch return retEmpty(p);
+    defer alloc.free(ok);
+    for (0..n) |i| {
+        const q = if (inverse) gp.invert(&pr, pts[i * 2], pts[i * 2 + 1]) else gp.forward(&pr, pts[i * 2], pts[i * 2 + 1]);
+        if (q) |v| {
+            xy[i * 2] = v[0];
+            xy[i * 2 + 1] = v[1];
+            ok[i] = 1;
+        } else {
+            xy[i * 2] = 0;
+            xy[i * 2 + 1] = 0;
+            ok[i] = 0;
+        }
+    }
+    retManyPairs(p, xy, ok);
+}
+
+// GeoProjectMany(aProj, aLonLat) -> [ aXY, aPlaced ]: GeoProject over a flat list
+fn ring_GeoProjectMany(p: *anyopaque) callconv(.c) void {
+    manyPairs(p, false);
+}
+
+// GeoInvertMany(aProj, aXY) -> [ aLonLat, aFound ]: GeoInvert over a flat list
+fn ring_GeoInvertMany(p: *anyopaque) callconv(.c) void {
+    manyPairs(p, true);
+}
+
+fn readF64sInto(aa: std.mem.Allocator, lst: *anyopaque) ![]f64 {
+    const n: usize = @intCast(R.ringListSize(lst));
+    const buf = try aa.alloc(f64, n);
+    for (0..n) |i| {
+        const item = R.ring_list_getitem_gc(null, lst, @intCast(i + 1)) orelse {
+            buf[i] = 0;
+            continue;
+        };
+        buf[i] = R.ring_item_getnumber(item);
+    }
+    return buf;
+}
+
+/// the sublists of lst, read by f; an item that is not a list reads as empty
+fn readListsInto(comptime T: type, aa: std.mem.Allocator, lst: *anyopaque, comptime f: fn (std.mem.Allocator, *anyopaque) anyerror!T, empty: T) ![]T {
+    const n: usize = @intCast(R.ringListSize(lst));
+    const out = try aa.alloc(T, n);
+    for (0..n) |i| {
+        if (R.ring_list_getlist_gc(null, lst, @intCast(i + 1))) |sub| {
+            out[i] = try f(aa, sub);
+        } else out[i] = empty;
+    }
+    return out;
+}
+
+fn readRingInto(aa: std.mem.Allocator, lst: *anyopaque) anyerror![]const f64 {
+    return try readF64sInto(aa, lst);
+}
+
+fn readRingsInto(aa: std.mem.Allocator, lst: *anyopaque) anyerror![]const []const f64 {
+    return try readListsInto([]const f64, aa, lst, readRingInto, &.{});
+}
+
+fn readPartsInto(aa: std.mem.Allocator, lst: *anyopaque) anyerror![]const []const []const f64 {
+    return try readListsInto([]const []const f64, aa, lst, readRingsInto, &.{});
+}
+
+// GeoLocateMany(aFeatures, aLonLat) -> one number a place: the position, from 1,
+// of the first feature holding it, or 0 -- stzGeoFeatures.IndexAt's answer.
+// aFeatures is a list of features, each the list stzGeoFeatures.PartsOf gives:
+// parts, each a list of flat rings, the outer edge first and its holes after.
+fn ring_GeoLocateMany(p: *anyopaque) callconv(.c) void {
+    if (R.il(p, 1) == 0) return retEmpty(p);
+    const fl = R.gl(p, 1) orelse return retEmpty(p);
+    const pts = readPoints(p, 2) orelse return retEmpty(p);
+    defer alloc.free(pts);
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const aa = arena.allocator();
+    const feats = readListsInto([]const []const []const f64, aa, fl, readPartsInto, &.{}) catch return retEmpty(p);
+    const loc = glo.Locator.init(aa, feats) catch return retEmpty(p);
+    const out = R.ring_vm_api_newlist(p) orelse return;
+    const n = pts.len / 2;
+    for (0..n) |i| R.ring_list_adddouble(out, @floatFromInt(loc.locate(pts[i * 2], pts[i * 2 + 1])));
+    R.ring_vm_api_retlist(p, out);
 }
 
 fn ring_GeoProjectPolygonFilled(p: *anyopaque) callconv(.c) void {
@@ -1419,6 +1530,9 @@ const regs = [_]R.Reg{
     .{ .name = "stzenginegeoprojectpolygonfilled", .func = ring_GeoProjectPolygonFilled },
     .{ .name = "stzenginegeoholesdropped", .func = ring_GeoHolesDropped },
     .{ .name = "stzenginegeoringcontains", .func = ring_GeoRingContains },
+    .{ .name = "stzenginegeoprojectmany", .func = ring_GeoProjectMany },
+    .{ .name = "stzenginegeoinvertmany", .func = ring_GeoInvertMany },
+    .{ .name = "stzenginegeolocatemany", .func = ring_GeoLocateMany },
     .{ .name = "stzenginegeograticule", .func = ring_GeoGraticule },
     .{ .name = "stzenginegeooutline", .func = ring_GeoOutline },
     .{ .name = "stzenginegeocircle", .func = ring_GeoCircle },

@@ -1454,41 +1454,50 @@ pub fn ringContains(lonlat: []const f64, lon_deg: f64, lat_deg: f64) bool {
     var inside = false;
     var i: usize = 0;
     while (i < n) : (i += 1) {
-        const j = (i + 1) % n;
-        const la = lonlat[i * 2] * DEG;
-        const fa = lonlat[i * 2 + 1] * DEG;
-        const lb = lonlat[j * 2] * DEG;
-        const fb = lonlat[j * 2 + 1] * DEG;
-        const d = wrapPi(lb - la); // the step this edge actually takes
-        if (@abs(d) < 1e-12) continue;
-        const u = wrapPi(l0 - la); // how far the place is along that step
-        // HALF-OPEN, AND OPEN ON THE SAME SIDE FOR EVERY EDGE: the WESTERN
-        // endpoint of an edge is on it, the eastern one is not.
-        //
-        // The first form here was "include the start, exclude the end" --
-        // half-open per edge, in the edge's own direction. That counts a
-        // vertex on the meridian exactly once whichever way its two edges
-        // run, which is right for a vertex the ring passes THROUGH and
-        // wrong for a vertex the ring merely TOUCHES: at a westernmost
-        // vertex both edges leave eastward, the ray grazes the ring without
-        // crossing it, and one crossing is odd parity -- so every place on
-        // that vertex's meridian, north or south of the whole ring, read as
-        // inside. GE7b's density grid starts exactly on a window's western
-        // bound, and its whole first column lit up. Including the western
-        // endpoint instead counts a touched western vertex twice, a touched
-        // eastern one never, and a crossed one once: parity is right in all
-        // three, and the pole cap that motivated the half-open form still
-        // reads as inside its own cap.
-        const on_it = if (d > 0) (u >= 0 and u < d) else (u >= d and u < 0);
-        if (!on_it) continue;
-        // the latitude at which the great circle through a and b crosses
-        // the place's meridian
-        const sab = @sin(lb - la);
-        if (@abs(sab) < 1e-12) continue;
-        const tf = (@tan(fa) * @sin(lb - l0) + @tan(fb) * @sin(l0 - la)) / sab;
-        if (math.atan(tf) > f0) inside = !inside;
+        if (ringEdgeFlips(lonlat, i, n, l0, f0)) inside = !inside;
     }
     return inside;
+}
+
+/// Does edge i of a ring (from vertex i to vertex i + 1, the last edge closing
+/// the ring) flip the inside-ness of the place at l0, f0 (RADIANS)? The whole
+/// containment test is the parity of these flips, so a caller that knows which
+/// edges can flip (geo_locate.zig's band index) asks only those and gets the
+/// same answer, bit for bit.
+pub inline fn ringEdgeFlips(lonlat: []const f64, i: usize, n: usize, l0: f64, f0: f64) bool {
+    const j = (i + 1) % n;
+    const la = lonlat[i * 2] * DEG;
+    const fa = lonlat[i * 2 + 1] * DEG;
+    const lb = lonlat[j * 2] * DEG;
+    const fb = lonlat[j * 2 + 1] * DEG;
+    const d = wrapPi(lb - la); // the step this edge actually takes
+    if (@abs(d) < 1e-12) return false;
+    const u = wrapPi(l0 - la); // how far the place is along that step
+    // HALF-OPEN, AND OPEN ON THE SAME SIDE FOR EVERY EDGE: the WESTERN
+    // endpoint of an edge is on it, the eastern one is not.
+    //
+    // The first form here was "include the start, exclude the end" --
+    // half-open per edge, in the edge's own direction. That counts a
+    // vertex on the meridian exactly once whichever way its two edges
+    // run, which is right for a vertex the ring passes THROUGH and
+    // wrong for a vertex the ring merely TOUCHES: at a westernmost
+    // vertex both edges leave eastward, the ray grazes the ring without
+    // crossing it, and one crossing is odd parity -- so every place on
+    // that vertex's meridian, north or south of the whole ring, read as
+    // inside. GE7b's density grid starts exactly on a window's western
+    // bound, and its whole first column lit up. Including the western
+    // endpoint instead counts a touched western vertex twice, a touched
+    // eastern one never, and a crossed one once: parity is right in all
+    // three, and the pole cap that motivated the half-open form still
+    // reads as inside its own cap.
+    const on_it = if (d > 0) (u >= 0 and u < d) else (u >= d and u < 0);
+    if (!on_it) return false;
+    // the latitude at which the great circle through a and b crosses
+    // the place's meridian
+    const sab = @sin(lb - la);
+    if (@abs(sab) < 1e-12) return false;
+    const tf = (@tan(fa) * @sin(lb - l0) + @tan(fb) * @sin(l0 - la)) / sab;
+    return math.atan(tf) > f0;
 }
 
 const Seg = struct {
