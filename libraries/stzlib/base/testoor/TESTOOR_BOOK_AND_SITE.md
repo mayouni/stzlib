@@ -1041,6 +1041,24 @@ phrases that the house's voice rule lists, nearly all the book's own subject: th
 judged it", and a test that "did not run". How the house reads them is the house's decision. Creating the repository and
 pinning it in the house wait for the Principal's "go", which the house's rule asks at the moment of publishing.
 
+**Published 2026-12-20** (TESTOOR-BOOK-ONLINE-01, closed), on the Principal's "I let you decide. The book must be
+published as a publi github repo of course, like the other books, wintn a printable PDF version that I can print (with the
+covers and everything)" (testoor-book RULINGS TESTOOR-D22). The book's repository is public, `github.com/mayouni/testoor-book`
+(main ddc2a8a). Its press edition, `tools/print_book.py` on the Softanza book's setting, makes one PDF of 468 pages with both
+covers full bleed, attached to the release `proof-copy-2026-12-20` (SHA-256 317a65a6..., from ca2114b). The AYOUNI house
+lists it as its fifth book (ayouni HOUSE-49, 737447f; this desk edited the house for this one act, as the Aicha desk did):
+the reader at `https://mayouni.github.io/ayouni/books/testoor/en/` and the PDF at `.../books/testoor/book.pdf`, pinned by
+its SHA-256 and checked live. The house's site gate reads the reader with three entries of its voice allow list, each with
+its reason (the fifth verdict's name, "a person has not yet judged it"; a test that "did not run"; "is not tested").
+
+**The voice, corrected the same day** (testoor-book TESTOOR-D23, 136aa4a). The Principal, with a picture of chapter 49's
+section "What I chose not to do": "I todl you before that you should not write the book in your name as an AI but in the
+name of me, the human authoer!!". He had ruled it for every book on 2026-11-30 (AICHA-D25). The section, whose 124
+paragraphs across the 52 chapters began "I refused", spoke as the one who built the thing, and for Parts X and XI that was
+this desk. It is "The choices of the design" now, each choice said of Testoor, Haro, the gate or the page in the third
+person, its reason kept; the book's `CLAUDE.md` says so. The repository was already public with the old text when the
+words came; the corrected text replaced it within the hour, and the PDF and the site carry only the corrected text.
+
 **The book's online repository, and the AYOUNI site (TESTOOR-BOOK-ONLINE-01).** The Principal, in chat, 2026-12-20:
 "later, do not forget to make the book online repo on github and add it to the AYOUNI site". Decided by him: this
 desk makes the book's public repository on GitHub and adds the book to the AYOUNI site once the remaining parts are
