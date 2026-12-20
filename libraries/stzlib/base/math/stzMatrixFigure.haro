@@ -1,0 +1,501 @@
+#=====================================================================#
+#  STZMATRIXFIGURE -- M1c: a matrix is a FIGURE, and a product is a    #
+#  picture of how every cell is made                                   #
+#=====================================================================#
+/*
+	THE FOURTH VISUAL DOOR (base/math/CHARTER.md, "matrices as pictures").
+	A matrix is a grid of cells; a product A . B = C is three grids with
+	the glyphs between them, and the one thing worth SEEING in a product
+	is how a cell of C is made: a row of A against a column of B. The
+	figure lights them. The heat form colours every cell by its value on
+	one ramp across the whole figure, which is how a matrix's shape --
+	a band, a block, a spike -- shows before any number is read.
+
+	WHAT A MATRIX FIGURE IS HERE:
+
+	    DOMAIN     Figure, the paper and its title; Grid, one matrix with
+	               its name, rows and columns; Cell, one value in a grid;
+	               Glyph, the "x" or "=" between grids; Head, a grid's
+	               name and dimensions above it. Lit(Cell) marks a cell
+	               the author asked to see; Result(Grid) marks the grid
+	               the figure computed; Heat(Cell) colours by value.
+
+	    SUBSTANCE  built from a declaration:
+	                 [ :of = [ [ 1, 2 ], [ 3, 4 ] ] ]                     one matrix
+	                 [ :product = [ A, B ], :show = [ 2, 1 ] ]           A . B = C
+	               with :as = :grid (default) or :heat, :names, :label.
+	               The product is computed here in Ring, exactly for
+	               integers; every cell is a datum and its place a datum.
+
+	    STYLE      a cell as a square with its value inside, lit ones in
+	               the info colour, heat ones on a ramp from the paper to
+	               the primary colour with the digits switching to what
+	               reads on them; heads above; glyphs between.
+
+	WHAT THE DOMAIN OWES THE GATE:
+
+	    product_cell_is_the_dot_product   every cell of the result is the
+	                                      row of A against the column of B
+	    dimensions_agree                  A's columns are B's rows
+	    grid_holds_its_cells              a grid has rows times columns cells
+
+	WHAT IS SAID PLAINLY: nothing is solved -- a matrix picture has no
+	choice to make, and it says "nothing to lay out"; values are f64 here,
+	so a product of decimals is as exact as f64 is, and the exact tower's
+	path through a matrix is M3's teaching slice; a matrix wider than
+	twelve or taller than twelve does not fit a paper a person reads and
+	is refused with the numbers.
+*/
+
+StzRegisterMathRuleSet("matrix", StzMatrixRuleSet())
+
+#---------------------------------------------------------------------#
+#  THE DOMAIN                                                          #
+#---------------------------------------------------------------------#
+
+func StzMatrixDomain
+	oO = new stzMathDomain("matrix")
+	oO.AddType("Figure")
+	oO.AddType("Grid")
+	oO.AddType("Cell")
+	oO.AddType("Glyph")
+	oO.AddType("Head")
+	oO.AddPredicate("Lit", [ "Cell" ])
+	oO.AddPredicate("Heat", [ "Cell" ])
+	oO.AddPredicate("Result", [ "Grid" ])
+	return oO
+end
+func StzMatrixFigureCell
+	return 54
+end
+func StzMatrixFigureGap
+	return 70
+end
+func StzMatrixFigureTypeSize
+	return 17
+end
+func StzMatrixFigureTitleSize
+	return 20
+end
+func StzMatrixFigureMaxSide
+	return 12
+end
+#---------------------------------------------------------------------#
+#  THE SUBSTANCE, FROM A DECLARATION                                   #
+#---------------------------------------------------------------------#
+
+func StzMatrixFigureKeys
+	return [ "of", "product", "as", "show", "names", "label" ]
+end
+func StzMatrixFigureFrom(pxSpec)
+	return StzMatrixFigureFromXT("", pxSpec)
+end
+func StzMatrixFigureBuildXT(poFont, pxSpec)
+	oS = StzMatrixFigureFromXT(poFont, pxSpec)
+	oO = new stzMathDiagram(oS.DomainQ(), oS,
+		StzMatrixStyleXT(oS.DataOf("fig", "w"), oS.DataOf("fig", "h")))
+	if IsObject(poFont)  oO.SetFont(poFont, StzMatrixFigureTypeSize())  end
+	oO.SetVariation("matrix")
+	return oO
+end
+func StzMatrixFigureFromXT(poFont, pxSpec)
+	xD = _MxDeclaration(pxSpec)
+	xG = xD[:grids]          # [ [ name, rows ] ] -- the result grid last when a product
+	# every length is a float: the font's metrics are floats, and Haro mixes no float with an integer
+	fC = Float(StzMatrixFigureCell())
+	fGap = Float(StzMatrixFigureGap())
+	fTop = 96.0f
+	if xD[:label] = ""  fTop = 66.0f  end
+	xTb = _FfTitleBox(poFont, xD[:label], StzMatrixFigureTitleSize())
+	fTbTop = Float(xTb[1])
+	fTbH = Float(xTb[2])
+	if xD[:label] != "" and fTbTop + fTbH + 50.0f > fTop  fTop = fTbTop + fTbH + 50.0f  end
+
+	# the paper: grids side by side, glyphs between, heads above
+	nMaxRows = 0
+	fW = 60.0f
+	nGrids = Len(xG)
+	for g = 1 to nGrids
+		nR = Len(xG[g][2])
+		if nR > nMaxRows  nMaxRows = nR  end
+		fW += Float(Len(xG[g][2][1])) * fC
+		if g < nGrids  fW += fGap  end
+	end
+	fW += 60.0f
+	fH = fTop + Float(nMaxRows) * fC + 50.0f
+
+	# the ramp's range: the least and the greatest value in the figure
+	fLo = 0.0f  fHi = 0.0f  bAny = false
+	for g = 1 to nGrids
+		xM = xG[g][2]
+		for i = 1 to Len(xM)
+			for j = 1 to Len(xM[i])
+				fV = Float(xM[i][j])
+				if not bAny  fLo = fV  fHi = fV  bAny = true  end
+				if fV < fLo  fLo = fV  end
+				if fV > fHi  fHi = fV  end
+			end
+		end
+	end
+	if fHi - fLo < 0.000000001f  fHi = fLo + 1.0f  end
+
+	oS = new stzMathSubstance(StzMatrixDomain())
+	oS.Declare("Figure", "fig")
+	oS.Label("fig", xD[:label])
+	oS.SetData("fig", "w", fW)  oS.SetData("fig", "h", fH)
+	oS.SetData("fig", "tx", 30.0f + Float(_FfTextWidth(poFont, xD[:label], StzMatrixFigureTitleSize())) / 2.0f)
+	oS.SetData("fig", "ty", fTbTop + 8.0f)
+	oS.SetData("fig", "grids", nGrids)
+	oS.SetData("fig", "lo", fLo)  oS.SetData("fig", "hi", fHi)
+	oS.SetData("fig", "isheat", (xD[:as] = "heat"))
+	oS.SetData("fig", "isproduct", xD[:product])
+	oS.SetData("fig", "cells", 0)
+
+	fX = 30.0f
+	nCells = 0
+	vtPfx = [ "a", "b", "c" ]
+	for g = 1 to nGrids
+		tName = xG[g][1]
+		xM = xG[g][2]
+		nR = Len(xM)
+		nK = Len(xM[1])
+		tG = "g" + StzTextOf(g)
+		tH = "h" + StzTextOf(g)
+		tP = vtPfx[g]
+		fY0 = fTop + Float(nMaxRows - nR) * fC / 2.0f
+		oS.Declare("Grid", tG)
+		oS.Label(tG, tName)
+		oS.SetData(tG, "rows", nR)  oS.SetData(tG, "cols", nK)
+		oS.SetData(tG, "x0", fX)  oS.SetData(tG, "y0", fY0)
+		oS.SetData(tG, "x", fX + Float(nK) * fC / 2.0f)  oS.SetData(tG, "y", fY0 + Float(nR) * fC / 2.0f)
+		oS.SetData(tG, "w", Float(nK) * fC)  oS.SetData(tG, "hh", Float(nR) * fC)
+		if StzIsTrue(xD[:product]) and g = 3  oS.Assert("Result", [ tG ])  end
+		oS.Declare("Head", tH)
+		oS.Label(tH, tName + "  (" + StzTextOf(nR) + " x " + StzTextOf(nK) + ")")
+		oS.SetData(tH, "x", fX + Float(nK) * fC / 2.0f)
+		oS.SetData(tH, "y", fY0 - 22.0f)
+		for i = 1 to nR
+			for j = 1 to nK
+				tC = tP + StzTextOf(i) + "_" + StzTextOf(j)
+				xV = xM[i][j]
+				oS.Declare("Cell", tC)
+				oS.Label(tC, _FfNum(xV, 4))
+				oS.SetData(tC, "grid", g)
+				oS.SetData(tC, "row", i)  oS.SetData(tC, "col", j)
+				oS.SetData(tC, "v", xV)
+				oS.SetData(tC, "t", (Float(xV) - fLo) / (fHi - fLo))
+				oS.SetData(tC, "x", fX + (Float(j) - 0.5f) * fC)
+				oS.SetData(tC, "y", fY0 + (Float(i) - 0.5f) * fC)
+				if xD[:as] = "heat"  oS.Assert("Heat", [ tC ])  end
+				nCells++
+			end
+		end
+		# the lit row, column and cell of a shown product entry
+		if StzIsTrue(xD[:product]) and Len(xD[:show]) = 2
+			nSi = xD[:show][1]
+			nSj = xD[:show][2]
+			if g = 1
+				for j = 1 to nK  oS.Assert("Lit", [ "a" + StzTextOf(nSi) + "_" + StzTextOf(j) ])  end
+			elseif g = 2
+				for i = 1 to nR  oS.Assert("Lit", [ "b" + StzTextOf(i) + "_" + StzTextOf(nSj) ])  end
+			else
+				oS.Assert("Lit", [ "c" + StzTextOf(nSi) + "_" + StzTextOf(nSj) ])
+			end
+		end
+		fX += Float(nK) * fC
+		if g < nGrids
+			tGl = "times"
+			tT = "x"
+			if g = 2  tGl = "equals"  tT = "="  end
+			oS.Declare("Glyph", tGl)
+			oS.Label(tGl, tT)
+			oS.SetData(tGl, "x", fX + fGap / 2.0f)
+			oS.SetData(tGl, "y", fTop + Float(nMaxRows) * fC / 2.0f)
+			fX += fGap
+		end
+	end
+	oS.SetData("fig", "cells", nCells)
+	return oS
+end
+func StzMatrixFigureWhy(poSubstance)
+	xN = poSubstance.DataOf("fig", "grids")
+	tC = "a matrix figure: "
+	for g = 1 to xN
+		if g = 2  tC += " . "  end
+		if g = 3  tC += " = "  end
+		tC += poSubstance.LabelOf("g" + StzTextOf(g)) + " (" + StzTextOf(poSubstance.DataOf("g" + StzTextOf(g), "rows")) + " x " +
+			StzTextOf(poSubstance.DataOf("g" + StzTextOf(g), "cols")) + ")"
+	end
+	tC += ", " + StzTextOf(poSubstance.DataOf("fig", "cells")) + " cells"
+	if StzIsTrue(poSubstance.DataOf("fig", "isheat"))  tC += " on one ramp"  end
+	return tC
+end
+#-- the declaration, read and refused by name -------------------------
+
+func _MxDeclaration(pxSpec)
+	if not IsList(pxSpec) or Len(pxSpec) = 0
+		StzRaise("StzMatrixFigure: a matrix is declared as keys, like [ :of = [ [ 1, 2 ], [ 3, 4 ] ] ].")
+	end
+	vtKeys = StzMatrixFigureKeys()
+	for i = 1 to Len(pxSpec)
+		xE = pxSpec[i]
+		if not IsList(xE) or Len(xE) != 2 or not IsString(xE[1])
+			StzRaise("StzMatrixFigure: entry " + StzTextOf(i) + " of the declaration is not a key and a value.")
+		end
+		if not StzIsTrue(_FfIn(vtKeys, StzLower(xE[1])))
+			StzRaise("StzMatrixFigure: ':" + xE[1] + "' is not a key of a matrix figure -- " +
+				"the keys are " + @@(vtKeys) + ".")
+		end
+	end
+	vD = [ [:grids, []], [:product, false], [:as, "grid"], [:show, []], [:label, ""] ]
+	xNames = _FfGet(pxSpec, "names", [])
+	if IsString(xNames)  xNames = [ xNames ]  end
+	if not IsList(xNames)
+		StzRaise("StzMatrixFigure: :names is a list of names, one per matrix.")
+	end
+	xOf = _FfGet(pxSpec, "of", [])
+	xPr = _FfGet(pxSpec, "product", [])
+	if IsList(xOf) and Len(xOf) > 0 and IsList(xPr) and Len(xPr) > 0
+		StzRaise("StzMatrixFigure: :of and :product cannot both be given.")
+	end
+	if IsList(xOf) and Len(xOf) > 0
+		xM = _MxMatrix(xOf, "the matrix")
+		tN = "A"
+		if Len(xNames) >= 1  tN = String(xNames[1])  end
+		vD[:grids] + [ tN, xM ]
+	elseif IsList(xPr) and Len(xPr) > 0
+		if Len(xPr) != 2
+			StzRaise("StzMatrixFigure: :product is [ A, B ], two matrices.")
+		end
+		xA = _MxMatrix(xPr[1], "A")
+		xB = _MxMatrix(xPr[2], "B")
+		if Len(xA[1]) != Len(xB)
+			StzRaise("StzMatrixFigure: A has " + StzTextOf(Len(xA[1])) + " column(s) and B has " + StzTextOf(Len(xB)) +
+				" row(s) -- a product needs them equal.")
+		end
+		tA = "A"  tB = "B"
+		if Len(xNames) >= 1  tA = String(xNames[1])  end
+		if Len(xNames) >= 2  tB = String(xNames[2])  end
+		xC = []
+		for i = 1 to Len(xA)
+			vRow = []
+			for j = 1 to Len(xB[1])
+				nS = 0
+				for k = 1 to Len(xB)
+					nS += xA[i][k] * xB[k][j]
+				end
+				vRow + nS
+			end
+			xC + vRow
+		end
+		vD[:grids] + [ tA, xA ]
+		vD[:grids] + [ tB, xB ]
+		vD[:grids] + [ tA + " . " + tB, xC ]
+		vD[:product] = true
+		xSh = _FfGet(pxSpec, "show", [])
+		if IsList(xSh) and Len(xSh) > 0
+			if Len(xSh) != 2 or not IsNumber(xSh[1]) or not IsNumber(xSh[2])
+				StzRaise("StzMatrixFigure: :show is [ row, column ] of the product to light.")
+			end
+			if xSh[1] < 1 or xSh[1] > Len(xA) or xSh[2] < 1 or xSh[2] > Len(xB[1]) or
+			   xSh[1] != Floor(xSh[1]) or xSh[2] != Floor(xSh[2])
+				StzRaise("StzMatrixFigure: there is no cell (" + StzTextOf(xSh[1]) + ", " + StzTextOf(xSh[2]) + ") in a " +
+					StzTextOf(Len(xA)) + " x " + StzTextOf(Len(xB[1])) + " product.")
+			end
+			vD[:show] = [ xSh[1], xSh[2] ]
+		end
+	else
+		StzRaise("StzMatrixFigure: say what to draw -- :of = a matrix, or :product = [ A, B ].")
+	end
+	tAs = StzLower(ring_trim(String(_FfGet(pxSpec, "as", "grid"))))
+	if tAs != "grid" and tAs != "heat"
+		StzRaise("StzMatrixFigure: :as is :grid or :heat.")
+	end
+	vD[:as] = tAs
+	tL = _FfGet(pxSpec, "label", "")
+	if not IsString(tL)
+		StzRaise("StzMatrixFigure: :label is text.")
+	end
+	vD[:label] = tL
+	return vD
+end
+func _MxMatrix(pxM, ptWhat)
+	if not IsList(pxM) or Len(pxM) = 0 or not IsList(pxM[1]) or Len(pxM[1]) = 0
+		StzRaise("StzMatrixFigure: " + ptWhat + " is a list of rows, each a list of numbers.")
+	end
+	nK = Len(pxM[1])
+	for i = 1 to Len(pxM)
+		if not IsList(pxM[i]) or Len(pxM[i]) != nK
+			StzRaise("StzMatrixFigure: row " + StzTextOf(i) + " of " + ptWhat + " has " + StzTextOf(Len(pxM[i])) +
+				" entries where row 1 has " + StzTextOf(nK) + " -- a matrix is rectangular.")
+		end
+		for j = 1 to nK
+			if not IsNumber(pxM[i][j])
+				StzRaise("StzMatrixFigure: entry (" + StzTextOf(i) + ", " + StzTextOf(j) + ") of " + ptWhat + " is not a number.")
+			end
+		end
+	end
+	if Len(pxM) > StzMatrixFigureMaxSide() or nK > StzMatrixFigureMaxSide()
+		StzRaise("StzMatrixFigure: " + ptWhat + " is " + StzTextOf(Len(pxM)) + " x " + StzTextOf(nK) + " -- more than " +
+			StzTextOf(StzMatrixFigureMaxSide()) + " a side does not fit a paper a person reads.")
+	end
+	return pxM
+end
+#---------------------------------------------------------------------#
+#  THE STYLE -- every position a datum                                 #
+#---------------------------------------------------------------------#
+
+func StzMatrixStyle
+	return StzMatrixStyleXT(600, 300)
+end
+func StzMatrixStyleXT(pnW, pnH)
+	oO = new stzMathStyle()
+	oO.SetCanvas(pnW, pnH)
+	oO.SetMargin(4)
+	nT = StzMatrixFigureTypeSize()
+	nC = StzMatrixFigureCell()
+	oO.ForAll("Figure g", [
+		[ :shape, "g.text", :text, [ [:cx, "g.tx"], [:cy, "g.ty"], [:size, StzMatrixFigureTitleSize()],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	oO.ForAll("Grid m", [
+		[ :shape, "m.box", :rect, [ [:cx, "m.x"], [:cy, "m.y"], [:w, "m.w"], [:h, "m.hh"],
+		                            [:fill, [ :alpha, "primary", 0.03 ]], [:stroke, "neutral"], [:strokeWidth, 1.5] ] ] ])
+	oO.ForAllWhere("Grid m", "Result(m)", [
+		[ :delete, "m.box" ],
+		[ :shape, "m.box", :rect, [ [:cx, "m.x"], [:cy, "m.y"], [:w, "m.w"], [:h, "m.hh"],
+		                            [:fill, [ :alpha, "primary", 0.03 ]], [:stroke, "primary"], [:strokeWidth, 2] ] ] ])
+	oO.ForAll("Cell c", [
+		[ :shape, "c.icon", :rect, [ [:cx, "c.x"], [:cy, "c.y"], [:w, nC - 2], [:h, nC - 2],
+		                             [:fill, [ :alpha, "primary", 0.06 ]], [:stroke, "background"], [:strokeWidth, 2] ] ],
+		[ :shape, "c.text", :text, [ [:cx, "c.x"], [:cy, "c.y"], [:size, nT], [:fill, [ :on, "c.icon" ]] ] ],
+		[ :layer, "c.text", :above, "c.icon" ] ])
+	oO.ForAllWhere("Cell c", "Heat(c)", [
+		[ :delete, "c.icon" ],
+		[ :shape, "c.icon", :rect, [ [:cx, "c.x"], [:cy, "c.y"], [:w, nC - 2], [:h, nC - 2],
+		                             [:fill, [ :ramp, "c.t", 0, 1, "background", "primary" ]],
+		                             [:stroke, "background"], [:strokeWidth, 2] ] ] ])
+	oO.ForAllWhere("Cell c", "Lit(c)", [
+		[ :delete, "c.icon" ],
+		[ :shape, "c.icon", :rect, [ [:cx, "c.x"], [:cy, "c.y"], [:w, nC - 2], [:h, nC - 2],
+		                             [:fill, [ :alpha, "info", 0.35 ]], [:stroke, "info"], [:strokeWidth, 2] ] ] ])
+	oO.ForAll("Glyph y", [
+		[ :shape, "y.text", :text, [ [:cx, "y.x"], [:cy, "y.y"], [:size, 30], [:fill, [ :on, "paper" ]] ] ] ])
+	oO.ForAll("Head h", [
+		[ :shape, "h.text", :text, [ [:cx, "h.x"], [:cy, "h.y"], [:size, nT - 1], [:fill, "neutral"] ] ] ])
+	return oO
+end
+#---------------------------------------------------------------------#
+#  THE RULES, INTO THE ONE GATE                                        #
+#---------------------------------------------------------------------#
+
+func _MxIsMatrix(poDg)
+	if not IsObject(poDg)  return false  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return false  end
+	return StzLower(String(poDg.Substance().DomainQ().Name_())) = "matrix"
+end
+func _MxScope(poDg, ptType, ptPrefix)
+	vR = []
+	if not StzIsTrue(_MxIsMatrix(poDg))  return vR  end
+	xAc = poDg.Substance().ObjectsOfType(ptType)
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
+func _MxResultCells(poDg, ptPrefix)
+	vR = []
+	if not StzIsTrue(_MxIsMatrix(poDg))  return vR  end
+	oS = poDg.Substance()
+	if not StzIsTrue(oS.DataOf("fig", "isproduct"))  return vR  end
+	xAc = oS.ObjectsOfType("Cell")
+	for i = 1 to Len(xAc)
+		if oS.DataOf(xAc[i], "grid") = 3  vR + (ptPrefix + xAc[i])  end
+	end
+	return vR
+end
+func _MxCounter(poDg, ptPrefix)
+	vR = []
+	if not IsObject(poDg) or StzIsTrue(_MxIsMatrix(poDg))  return vR  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return vR  end
+	xAc = poDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
+# the value at (grid, row, col), by the cell's name
+func _MxValue(poSubstance, ptPrefix, pnRow, pnCol)
+	return poSubstance.DataOf(ptPrefix + StzTextOf(pnRow) + "_" + StzTextOf(pnCol), "v")
+end
+func StzMatrixRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("product_cell_is_the_dot_product")
+	xO1.SetClaim("every cell of the result is the row of A against the column of B")
+	xO1.SetOrder(79)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _MxResultCells(oDg, "cell:") })
+	xO1.SetCounter(func(oDg) { return _MxCounter(oDg, "cell:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		tC = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		xI = oS.DataOf(tC, "row")
+		xJ = oS.DataOf(tC, "col")
+		nK = oS.DataOf("g1", "cols")
+		fS = 0.0f
+		for k = 1 to nK
+			fS += Float(_MxValue(oS, "a", xI, k)) * Float(_MxValue(oS, "b", k, xJ))
+		end
+		xV = oS.DataOf(tC, "v")
+		if Float(Abs(fS - Float(xV))) > 0.000000001f * (1.0f + Float(Abs(fS)))
+			return [ false, "cell (" + StzTextOf(xI) + ", " + StzTextOf(xJ) + ") of the product shows " + _FfNum(xV, 6) +
+				", and row " + StzTextOf(xI) + " of A against column " + StzTextOf(xJ) + " of B is " + _FfNum(fS, 6) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("dimensions_agree")
+	xO2.SetClaim("in a product, A's columns are B's rows")
+	xO2.SetOrder(80)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) {
+		vR = []
+		if not StzIsTrue(_MxIsMatrix(oDg))  return vR  end
+		if StzIsTrue(oDg.Substance().DataOf("fig", "isproduct"))  vR + "product:g3"  end
+		return vR })
+	xO2.SetCounter(func(oDg) { return _MxCounter(oDg, "product:") })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		oS = oDg.Substance()
+		nA = oS.DataOf("g1", "cols")
+		nB = oS.DataOf("g2", "rows")
+		if nA != nB
+			return [ false, "A has " + StzTextOf(nA) + " column(s) and B has " + StzTextOf(nB) + " row(s)" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO2
+
+	xO3 = StzPlasticRule("grid_holds_its_cells")
+	xO3.SetClaim("a grid has rows times columns cells")
+	xO3.SetOrder(81)
+	xO3.SetReads([ "substance" ])
+	xO3.SetScope(func(oDg) { return _MxScope(oDg, "Grid", "grid:") })
+	xO3.SetCounter(func(oDg) { return _MxCounter(oDg, "grid:") })
+	xO3.SetClaimCheck(func(oDg, tSub) {
+		tG = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		nG = 0
+		for xI = 2 to Len(tG)  nG = nG * 10 + (Ascii(tG[xI]) - 48)  end
+		nN = 0
+		xAc = oS.ObjectsOfType("Cell")
+		for xI = 1 to Len(xAc)
+			if oS.DataOf(xAc[xI], "grid") = nG  nN++  end
+		end
+		nWant = oS.DataOf(tG, "rows") * oS.DataOf(tG, "cols")
+		if nN != nWant
+			return [ false, "'" + oS.LabelOf(tG) + "' says " + StzTextOf(oS.DataOf(tG, "rows")) + " x " +
+				StzTextOf(oS.DataOf(tG, "cols")) + " and holds " + StzTextOf(nN) + " cell(s)" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO3
+
+	return vAo
+end
