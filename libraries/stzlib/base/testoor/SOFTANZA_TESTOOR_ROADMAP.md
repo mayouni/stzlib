@@ -352,3 +352,28 @@ cache warm** (0.07 s a tour, the slowest 0.12 s). The first walk after a change 
 4. **P6**, the first two items can start now. Say whether they come before P2.
 5. **P7**, which intelligence feature to build first. The recommendation is *explain a red stop*, because it only
    reads and can never change a verdict.
+
+## Decided 2026-12-20, from the Radar desk's proposals
+
+Each is a decision of this desk, under its delegation, on a proposal routed to it (softanza `mailbox/stzlib-testoor.md`).
+
+- **Two readings of the judging code** (RADAR-AUDITSKILL-02, adopted as a habit): each unit of Testoor's judging code
+  is read once following the code and once asking which check is absent; a finding is confirmed at the source by a
+  second reader. The Testoor book's Part X found by the second kind of reading that `refused` held of an accepted
+  refinement (protocol 3 section 6.18).
+- **The check of the checker, for the gate** (RADAR-CHECKTHECHECKER-01, adopted): broken versions of the gate's judging
+  functions (`engine/src/testoor_gate.zig`) planted one at a time, and those that pass its tests counted, as section
+  6.21 did for the judge. Next after the book's Part XI.
+- **A task done on cited records** (RADAR-NOCA-01 (d), adapted): a record at the gate for an agent's task. Each
+  requirement of the task cites a record written during the run, a claim of a logbook, a gate record or a file's
+  SHA-256. Testoor checks that each citation exists and that the record holds what is cited, reports a requirement
+  with no such citation as open, and leaves the relevance of a citation to a person. Designed; built with the first
+  agent desk that hands Testoor a task.
+- **The rule for a solver's `proved`** (RADAR-BOUND-01 (a), adapted): a solver's verdict counts as grade 5 when the
+  property was written from the document, the model was bound to recorded runs of the real code and replayed through
+  it, a mutation of the code and a mutation of the property each changed the verdict, and the counterexample was
+  replayed on the unchanged code. First subject: the gate's `decide`, through `stz_z3`.
+- **Evidence from the subject itself** (RADAR-HAWK-01, adapted): evidence that rests only on what the subject reports
+  about itself stands at `named`, and the record says so, beside evidence recorded outside the subject. The record of
+  model calls that an agent cannot write is the inference channel's (routed to stzlib-intelligence).
+

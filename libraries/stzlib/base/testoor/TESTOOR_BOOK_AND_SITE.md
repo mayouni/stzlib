@@ -968,4 +968,9 @@ host language, "Ring runs nothing then either" (TESTOOR-HARO-RUNTIMEWORD-01, rou
 **Owed for Part X, and the Principal's word decides each:** stzlib's main brought level with this entry; from the Haro
 desk, the guard's `refused` on a refinement and the runtime's line above; a Haro release at v0.82 or later, for chapter
 9, still open (TESTOOR-BOOK-HARORELEASE-01); and, on this desk, the five next steps that protocol 3 section 6.22
-names, each the next line of a chapter of this part.
+names, each the next line of a chapter of this part. *(Main brought level with Part X's commits, d5fa518a9, under TESTOOR-D20.)*
+
+**The book's online repository, and the AYOUNI site (TESTOOR-BOOK-ONLINE-01).** The Principal, in chat, 2026-12-20:
+"later, do not forget to make the book online repo on github and add it to the AYOUNI site". Decided by him: this
+desk makes the book's public repository on GitHub and adds the book to the AYOUNI site once the remaining parts are
+drafted, Part XI and the conclusion. Relayed to Central the same day (softanza `mailbox/stzlib-testoor.md`).
