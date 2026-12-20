@@ -72,7 +72,7 @@ mono, 44100 Hz), with `results/wave5-listen.txt` giving what plays when: the fou
 success), a plucked string at 200 Hz, and one note of each of the 20 instruments at the middle of its range. The
 program is `tools/perceive_sound.haro`. **The Zig and the Rust stz_sound make that file byte for byte the same**
 (SHA-256 23d64fcc...), so the switch changes nothing anyone can hear. That proves sameness, not rightness: whether
-each sound is right is a person's to say, and the row below asks it.
+each sound is right is a person's to say. **Perceived by the Principal, 2026-12-20 13:37, at the machine, playing that file: "all right, every sound is correct"** (RUST-SOUNDLISTEN-01, closed): the four earcons, the pluck and the 20 instruments each sound like their names, none cut short, none at the wrong speed.
 
 ## The rehearsal
 
@@ -100,7 +100,7 @@ allocate exactly nothing, holds on both. Five gui and window programs stop at th
 in `SWITCH-READY.md`.
 
 **Wave 5 is ready to switch: the guards are green, no program stands against it, and every output a person perceives is
-the same bytes as the one perceived on 12-04 or as the Zig's. One perceptual row is open, for stz_sound's rightness;
-it does not hold the switch, because the switch changes no byte of it.**
+the same bytes as the one perceived on 12-04 or as the Zig's. stz_sound's listening file was heard by the
+Principal and every sound is correct.**
 
 Evidence: `guard/results/wave5-rehearsal-evidence.txt`.
