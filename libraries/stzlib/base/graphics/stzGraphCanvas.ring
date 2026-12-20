@@ -2381,8 +2381,14 @@ class stzGraphCanvas from stzObject
 		# GS3: 0 lets the engine take the GPU above its line, 1 keeps the processor
 		_mode_ = 0
 		if StzLower("" + This._Opt(:Device, :Auto)) = "cpu"  _mode_ = 1  ok
-		_out_ = StzEngineGraphLayoutForceOn(_csr_[1], _csr_[2], _seed_,
-			This._Opt(:Iterations, 160), _k_, _mode_)
+		# an engine built before GS3 has no ForceOn: its layout is the processor's anyway
+		try
+			_out_ = StzEngineGraphLayoutForceOn(_csr_[1], _csr_[2], _seed_,
+				This._Opt(:Iterations, 160), _k_, _mode_)
+		catch
+			_out_ = StzEngineGraphLayoutForce(_csr_[1], _csr_[2], _seed_,
+				This._Opt(:Iterations, 160), _k_)
+		done
 
 		@aX = []  @aY = []
 		for _i_ = 1 to _n_

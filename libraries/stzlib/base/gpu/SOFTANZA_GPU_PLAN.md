@@ -5628,6 +5628,28 @@ reference) are already written. How it is built:
 **Owner.** The plan names GS3 the graphics desk's (`graph_layout.zig`, `stzGraphCanvas`); this desk proposes to build
 it and has told that desk before touching its files.
 
+**BUILT, 2026-12-20, the same day, on the Principal's "Build it now"** (GPU-GS3-FORCE-01 was sent to the graphics
+desk first and had no answer yet). `engine/src/graph_layout_gpu.zig` runs `graph_layout.force`'s round as one GPU
+thread a node, all rounds in one batch, the cooling schedule computed by the processor's own expression; the graph
+library opens its own wgpu device lazily (the stats precedent) and the loader names the runtime. The route sits in
+the bridge, so `graph_layout.zig` is unchanged. Lines: **1,500 nodes while the device is closed, 300 once it is
+open**, settable (`StzEngineGraphForceGpuSetMinNodes`). `StzEngineGraphLayoutForceOn(..., nMode)`: 0 the line decides,
+1 the processor always, 2 the device whenever it can. `stzGraphCanvas` takes `:Device = :CPU`.
+
+**Older engines keep working**: the loader asks for the runtime call inside a try, and the canvas falls back to
+`StzEngineGraphLayoutForce` when `ForceOn` is missing, so a program on an engine built before GS3 loads and lays out
+on the processor as before. Found by running the graphics guards on the shared engine before committing: the first
+loader stopped every program there at load.
+
+Guard `base/test/graphics/graph_force_gpu_narrated.haro`, **14 of 14** (haro.exe v0.86, this desk's engine built from
+d408c8266): 200 nodes stay on the processor with its bytes and the device unopened; 2,000 nodes run on the GPU, the
+same bytes twice, mean edge length 160.11 against the processor's 160.38 (within 2%), every coordinate finite; 700
+nodes take the warm line; an unreachable line gives the processor's bytes; a 1,600-node canvas lays out on the GPU
+and `:Device = :CPU` keeps it on the processor; 5,000 nodes 4.46 s against 0.17 s through the bridge (26x).
+`gg2_graphcanvas.ring` passes and writes byte-identical pictures on the shared engine and on this one (every picture
+in it is under the line). Not run: `gg_layout_binding.ring` and `graph_plane_narrated.ring` stop before their first
+check on Haro's Rule A refusal in their own `chk` helper, on either engine.
+
 ## NEXT — after the charge (written 2026-10-28): from a checked teaching tool to a production GPU layer
 
 **Where the plane stands.** The charge GK3 to KP3 is through. A kernel can
