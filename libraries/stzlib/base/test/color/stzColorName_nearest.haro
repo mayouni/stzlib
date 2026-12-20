@@ -1,0 +1,77 @@
+# StzNearestColorName and StzColorDistance -- the nearest named colour of a caller's table, and the one distance.
+#
+# HARNESS-REQS-01, REQ-04 items 2 and 4. Needs the library and an engine built from this commit or later
+# (the bridge entries stzenginecolordistance and stzenginecolornearest live in the stz_gpu domain):
+#     cd libraries/stzlib/base/test/color
+#     STZ_ENGINE_DIR=<engine> haro stzColorName_nearest.haro
+load "../../stzBase.ring"
+
+$nOk = 0
+$nFail = 0
+
+func Check(ptName, pbCond)
+	if pbCond
+		$nOk = $nOk + 1
+	else
+		$nFail = $nFail + 1
+		? "  FAIL  " + ptName
+	end
+end
+
+func Same(pfA, pfB, pfTol)
+	return Abs(pfA - pfB) <= pfTol
+end
+
+func Refused(pxColor, pxTable, pnTol, pnMargin)
+	bOut = false
+	try
+		StzNearestColorName(pxColor, pxTable, pnTol, pnMargin)
+	catch eX
+		bOut = true
+	end
+	return bOut
+end
+
+? "SCENARIO: the one distance, in Oklab units"
+Check("a colour is 0 from itself", Same(StzColorDistance("#336699", "#336699"), 0.0f, 0.0f))
+Check("black to white is 1", Same(StzColorDistance("#000000", "#FFFFFF"), 1.0f, 0.001f))
+Check("red to green is 0.5207, Ottosson's published Oklab values", Same(StzColorDistance("#FF0000", "#00FF00"), 0.5207f, 0.002f))
+Check("a number 0xRRGGBB and its hex text are the same colour", Same(StzColorDistance(16711680, "#FF0000"), 0.0f, 0.0f))
+Check("a library name is the colour the library resolves it to", Same(StzColorDistance("red", StzResolveColor("red")), 0.0f, 0.0f))
+? "  (the library's red is " + StzResolveColor("red") + ")"
+Check("it is symmetric", Same(StzColorDistance("#C0392B", "#2980B9"), StzColorDistance("#2980B9", "#C0392B"), 0.0f))
+
+vTable = [ [ "RD", "#FF0000" ], [ "BU", "#0000FF" ], [ "WH", "#FFFFFF" ] ]
+
+? "SCENARIO: one name, when the nearest entry is near enough and alone"
+vA = StzNearestColorName("#E00010", vTable, 0.10, 0.02)
+Check("a slightly dark red is RD", StzHarnessField(vA, "answer") = "name" and StzHarnessField(vA, "name") = "RD")
+Check("the distance is the one distance to RD", Same(StzHarnessField(vA, "distance"), StzColorDistance("#E00010", "#FF0000"), 0.000001f))
+Check("no pair of names when the answer is one name", Len(StzHarnessField(vA, "names")) = 0)
+
+? "SCENARIO: none, when no entry is within the tolerance -- never a forced name"
+vN = StzNearestColorName("#00FF00", vTable, 0.10, 0.02)
+Check("a green is none of RD, BU, WH", StzHarnessField(vN, "answer") = "none" and StzHarnessField(vN, "name") = "")
+Check("the same green with a wide tolerance takes the nearest name", StzHarnessField(StzNearestColorName("#00FF00", vTable, 0.60, 0.02), "answer") = "name")
+Check("an empty table answers none", StzHarnessField(StzNearestColorName("#123456", [ ], 1.0, 0.1), "answer") = "none")
+
+? "SCENARIO: ambiguous, when a second name is about as near"
+vTwin = [ [ "BU", "#0000FF" ], [ "BLUE", "#0000FF" ] ]
+vT = StzNearestColorName("#0000FF", vTwin, 0.10, 0.0)
+Check("an exact tie is ambiguous even with margin 0", StzHarnessField(vT, "answer") = "ambiguous")
+Check("it names both", Len(StzHarnessField(vT, "names")) = 2 and StzHarnessField(vT, "names")[1] != StzHarnessField(vT, "names")[2])
+vBlues = [ [ "B1", "#1F3FBF" ], [ "B2", "#2A4FCF" ] ]
+fGap = StzColorDistance("#1F3FBF", "#2A4FCF")
+Check("a margin below the gap names B1", StzHarnessField(StzNearestColorName("#1F3FBF", vBlues, 0.20, fGap * 0.5f), "name") = "B1" and StzHarnessField(StzNearestColorName("#1F3FBF", vBlues, 0.20, fGap * 0.5f), "answer") = "name")
+Check("a margin above the gap is ambiguous", StzHarnessField(StzNearestColorName("#1F3FBF", vBlues, 0.20, fGap * 1.5f), "answer") = "ambiguous")
+vFar = [ [ "BU", "#0000FF" ], [ "YE", "#FFFF00" ] ]
+Check("a runner-up outside the tolerance never makes it ambiguous", StzHarnessField(StzNearestColorName("#0000F0", vFar, 0.10, 5.0), "answer") = "name")
+
+? "SCENARIO: what is refused, by name"
+Check("a table that is not a list", Refused("#FF0000", "RD", 0.1, 0.01))
+Check("an entry that is not a pair", Refused("#FF0000", [ [ "RD" ] ], 0.1, 0.01))
+Check("a negative tolerance", Refused("#FF0000", vTable, -0.1, 0.01))
+Check("a negative margin", Refused("#FF0000", vTable, 0.1, -0.01))
+
+? ""
+? "stzColorName nearest guard (haro.exe): " + String($nOk) + " ok, " + String($nFail) + " failed"

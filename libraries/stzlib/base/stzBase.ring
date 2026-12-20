@@ -87,6 +87,7 @@ ok
     # graphics/ -- the declarative drawing surface (GR4,
     # SOFTANZA_GRAPHICS_PLAN.md). stzColor first: the others take colours.
     load "graphics/stzColor.ring"
+    load "graphics/stzColorName.haro"     # the one colour distance and the nearest named colour of a caller's table (REQ-04)
     load "graphics/stzFont.ring"
     load "graphics/stzMesh.ring"
     load "graphics/stzCanvas.ring"
