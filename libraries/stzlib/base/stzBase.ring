@@ -431,6 +431,7 @@ ok
     # a wiring harness as built on one board, judged by the eleven checks of its specification (HARNESS-REQS-01, REQ-03); Haro only
     load "harness/stzHarness.haro"
     load "harness/stzHarnessPlan.haro"      # what a sound harness implies: its steps and the expected observation of each (REQ-03 item 5)
+    load "harness/stzHarnessDrawing.haro"   # the harness drawn to scale on its board, with its wiring table (REQ-10 item 1)
     load "graph/stzDrakonNotation.ring"
     load "graph/stzMathDiagram.ring"
     # a narration is facts made visible, in an order (DN9f)

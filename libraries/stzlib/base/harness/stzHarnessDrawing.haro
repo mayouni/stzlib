@@ -1,0 +1,467 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY - STZHARNESSDRAWING                     #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : stzHarnessDrawing -- a harness drawn to     #
+#                  scale on its board, from the model alone:   #
+#                  the board, the paths with the band a wire   #
+#                  may lie in, the holders with their          #
+#                  connectors, the forks, the markers, the     #
+#                  clip and the taped stretch, every wire in   #
+#                  its colour, and the wiring table under it.  #
+#                                                              #
+#                  HARNESS-REQS-01, REQ-10 item 1. The probe   #
+#                  harness-vision/probes/board/board_judge.haro#
+#                  (PictureOf) was its seed. Written in Haro.  #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+# Returns the display colours of the two-letter codes of the example (RD, BU, WH, BK, YE, GN, GY, OG, VT, BN, PK).
+#
+# These are for the drawing only, so a person can tell the wires apart; they judge nothing. A factory's own
+# names and its own colours are given with SetColorTable.
+#
+#   returns    a list of [ code, hex ] pairs
+#   see        stzHarnessDrawing
+func StzHarnessDisplayColors
+	return [ [ "RD", "#C62828" ], [ "BU", "#1E5AA8" ], [ "WH", "#FFFFFF" ], [ "BK", "#1A1A1A" ], [ "YE", "#E8B400" ],
+		 [ "GN", "#2E7D32" ], [ "GY", "#8A8F96" ], [ "OG", "#E8710A" ], [ "VT", "#6A3FA0" ], [ "BN", "#6D4C2F" ],
+		 [ "PK", "#E88AB0" ] ]
+end
+
+# Returns a number at or above 0 written with a fixed count of decimals, rounded half up.
+#
+# The library defines its own one-argument Round, which hides the two-argument built-in once stzBase is loaded.
+#
+#   pnValue    a number, 0 or more
+#   pnPlaces   how many decimals, 0 to 6
+#   returns    a text, such as "1.17"
+func StzHarnessFixed(pnValue, pnPlaces)
+	nScale = 1
+	for i = 1 to pnPlaces
+		nScale = nScale * 10
+	end
+	nAll = Integer(Floor(Float(pnValue) * Float(nScale) + 0.5f))
+	nFrac = nAll % nScale
+	nWhole = Integer((nAll - nFrac) / nScale)
+	if pnPlaces = 0
+		return String(nWhole)
+	end
+	tFrac = String(nFrac)
+	while Len(tFrac) < pnPlaces
+		tFrac = "0" + tFrac
+	end
+	return String(nWhole) + "." + tFrac
+end
+
+# Draws a harness to scale on its board, from its model alone, with the wiring table under the board.
+#
+# Give it a sound stzHarness. The board keeps its proportions: one millimetre is Scale() pixels, and its
+# y axis runs up as the model's does. Each segment's path is drawn as a pale corridor as wide as the
+# on-path band, so the drawing shows where a wire may lie as well as where it should; the wires are
+# drawn side by side along it, in their colours, with their stripes. A holder carries its connector's
+# name, and the table under the board gives each wire in the order of the steps: its two ends as
+# connector.cavity, its colour and its length.
+#
+#   receiver   o1 = new stzHarnessDrawing(oHarness)
+#   example    o1.ToPNG("board.png")
+#   see        stzHarness, stzHarnessPlan, stzCanvas
+class stzHarnessDrawing
+
+	@vSteps = []
+	@vWires = []
+	@vColors = []
+	@tFont = "C:/Windows/Fonts/segoeui.ttf"
+	@fScale = 1.2f
+	@fBoardW = 0.0f
+	@fBoardH = 0.0f
+	@tTitle = ""
+	@fBand = 0.0f
+	@vHolders = []
+	@vForks = []
+	@vMarkers = []
+	@vPaths = []
+	@vConnectors = []
+
+	# Prepares the drawing of a sound harness.
+	#
+	#   poHarness   a stzHarness with no finding
+	#   returns     nothing; the drawing is ready
+	#   warning     a harness with findings is refused by name, as its plan is
+	#   see         ToPNG
+	def init(poHarness)
+		oPlan = new stzHarnessPlan(poHarness)
+		@vSteps = oPlan.Steps()
+		@vWires = poHarness.OfKind("wire")
+		@vColors = StzHarnessDisplayColors()
+		vBoard = poHarness.OfKind("board")
+		if Len(vBoard) = 0
+			StzRaise("A harness with no board cannot be drawn to scale; add a board line with its width and height.")
+		end
+		@fBoardW = StzHarnessNum(StzHarnessField(vBoard[1], "width"))
+		@fBoardH = StzHarnessNum(StzHarnessField(vBoard[1], "height"))
+		vH = poHarness.OfKind("harness")
+		@tTitle = ""
+		if Len(vH) > 0
+			@tTitle = StzHarnessField(vH[1], "id")
+			if StzHarnessField(vH[1], "title") != ""
+				@tTitle = @tTitle + " -- " + StzHarnessField(vH[1], "title")
+			end
+		end
+		@fBand = poHarness.ToleranceReach("on-path")
+		@vHolders = poHarness.OfKind("holder")
+		@vForks = poHarness.OfKind("fork")
+		@vMarkers = poHarness.OfKind("marker")
+		@vConnectors = poHarness.OfKind("connector")
+		@vPaths = []
+		vSegs = poHarness.OfKind("segment")
+		for i = 1 to Len(vSegs)
+			@vPaths + poHarness.PathPoints(StzHarnessField(vSegs[i], "id"))
+		end
+		# the scale that fits the board into 1,400 pixels across, never above 2 pixels a millimetre
+		@fScale = 1400.0f / @fBoardW
+		if @fScale > 2.0f
+			@fScale = 2.0f
+		end
+	end
+
+	# Returns how many pixels stand for one millimetre of the board.
+	#
+	#   returns    a float
+	def Scale
+		return @fScale
+	end
+
+	# Sets how many pixels stand for one millimetre of the board.
+	#
+	#   pnPixelsPerMm   a number above 0
+	#   returns         nothing
+	def SetScale(pnPixelsPerMm)
+		if Float(pnPixelsPerMm) <= 0.0f
+			StzRaise("A scale is a number of pixels per millimetre, above 0.")
+		end
+		@fScale = Float(pnPixelsPerMm)
+	end
+
+	# Sets the colours the wires are drawn in, replacing the display colours of the example's codes.
+	#
+	#   pvTable    a list of [ code, colour ] pairs, the colour a hex text
+	#   returns    nothing
+	def SetColorTable(pvTable)
+		@vColors = pvTable
+	end
+
+	# Sets the font file the labels and the table are written with.
+	#
+	#   ptPath     the path of a TrueType or OpenType font
+	#   returns    nothing
+	def SetFontFile(ptPath)
+		@tFont = ptPath
+	end
+
+	# Returns the width and the height of the picture, in pixels, as [ width, height ].
+	#
+	#   returns    a list of two integers
+	def Size
+		return [ this._PicW(), this._PicH() ]
+	end
+
+	# Returns where a board point lands in the picture, as [ x, y ] pixels.
+	#
+	#   pnX        the board x, in millimetres from the left edge
+	#   pnY        the board y, in millimetres from the bottom edge
+	#   returns    a list of two numbers
+	def PixelOf(pnX, pnY)
+		return [ this._X(Float(pnX)), this._Y(Float(pnY)) ]
+	end
+
+	# Draws the harness and writes it to a PNG file.
+	#
+	#   ptPath     the file to write
+	#   returns    nothing
+	#   warning    with no graphics device the canvas answers no bytes, and this is refused by name rather than
+	#              leaving no file behind; ToSVG needs no device
+	def ToPNG(ptPath)
+		oC = this._Draw()
+		xPng = oC.ToPNG(ptPath)
+		oC.Free()
+		if Len(xPng) = 0
+			StzRaise("No graphics device answered, so " + ptPath + " was not written; ToSVG draws the same harness with no device.")
+		end
+	end
+
+	# Draws the harness and writes it to an SVG file, which needs no graphics device.
+	#
+	#   ptPath     the file to write
+	#   returns    nothing
+	def ToSVG(ptPath)
+		oC = this._Draw()
+		Write(ptPath, oC.ToSVG())
+		oC.Free()
+	end
+
+	# Draws the harness and returns its pixels: width x height x 4 bytes, row by row from the top.
+	#
+	#   returns    a text of bytes
+	def ToPixels
+		oC = this._Draw()
+		xPix = oC.ToPixels()
+		oC.Free()
+		return xPix
+	end
+
+	# ------------------------------------------------------------ layout
+
+	def _Margin
+		return 48.0f
+	end
+
+	def _Top
+		return 96.0f
+	end
+
+	def _RowH
+		return 32.0f
+	end
+
+	def _PicW
+		return Integer(Floor(this._Margin() * 2.0f + @fBoardW * @fScale + 0.5f))
+	end
+
+	def _PicH
+		fTable = this._RowH() * Float(Len(@vWires) + 2) + 40.0f
+		return Integer(Floor(this._Top() + @fBoardH * @fScale + fTable + this._Margin() + 0.5f))
+	end
+
+	def _X(pfX)
+		return this._Margin() + pfX * @fScale
+	end
+
+	def _Y(pfY)
+		return this._Top() + (@fBoardH - pfY) * @fScale
+	end
+
+	def _Hex(ptCode)
+		for i = 1 to Len(@vColors)
+			if @vColors[i][1] = ptCode
+				return @vColors[i][2]
+			end
+		end
+		return "#B0B6BD"
+	end
+
+	def _Flat(pvPts)
+		vOut = []
+		for i = 1 to Len(pvPts)
+			vOut + this._X(pvPts[i][1])
+			vOut + this._Y(pvPts[i][2])
+		end
+		return vOut
+	end
+
+	# the font is set after the text is added: stzCanvas.SetFont gives its size to the text still pending, so set
+	# before, it would size the previous label and not this one
+	def _Text(poC, poF, ptText, pfX, pfY, pnSize, ptColor)
+		poC.AddText(ptText, pfX, pfY)
+		poC.SetFont(poF, pnSize)
+		poC.Fill(ptColor)
+	end
+
+	# ------------------------------------------------------------ drawing
+
+	def _Draw
+		oC = new stzCanvas(this._PicW(), this._PicH())
+		oC.SetBackground("#FFFFFF")
+		oF = new stzFont(@tFont)
+		tInk = "#1D2733"
+		tSoft = "#4A5563"
+
+		# the title and the scale
+		this._Text(oC, oF, @tTitle, this._Margin(), 44.0f, 24, tInk)
+		this._Text(oC, oF, "Board " + String(Integer(@fBoardW)) + " x " + String(Integer(@fBoardH)) + " mm, drawn to scale (1 mm = " + StzHarnessFixed(@fScale, 2) + " px). The pale corridor is the on-path band, " + StzHarnessFixed(@fBand, 1) + " mm each side.", this._Margin(), 74.0f, 18, tSoft)
+
+		# the board
+		oC.AddRect(this._X(0.0f), this._Y(@fBoardH), @fBoardW * @fScale, @fBoardH * @fScale)
+		oC.Fill("#F2F4F7")
+		oC.AddRect(this._X(0.0f), this._Y(@fBoardH), @fBoardW * @fScale, @fBoardH * @fScale)
+		oC.Stroke("#7D8894", 2)
+
+		# the corridors: where a wire may lie
+		fCorridor = (2.0f * @fBand) * @fScale
+		if fCorridor < 6.0f
+			fCorridor = 6.0f
+		end
+		for i = 1 to Len(@vPaths)
+			oC.AddPolyline(this._Flat(@vPaths[i]))
+			oC.Stroke("#CBD5E1", fCorridor)
+		end
+
+		# the taped stretches, under the wires
+		for i = 1 to Len(@vSteps)
+			if StzHarnessField(@vSteps[i], "kind") = "covering"
+				oC.AddPolyline(this._Flat(StzHarnessField(@vSteps[i], "stretch")))
+				oC.Stroke("#E9D9B0", fCorridor + 6.0f)
+			end
+		end
+
+		# the wires, side by side along their paths, in the order of the steps
+		vWireSteps = []
+		for i = 1 to Len(@vSteps)
+			if StzHarnessField(@vSteps[i], "kind") = "wire"
+				vWireSteps + @vSteps[i]
+			end
+		end
+		nW = Len(vWireSteps)
+		fGap = 3.0f
+		if @fBand > 0.0f
+			fGap = (2.0f * @fBand) / Float(nW + 1)
+		end
+		for i = 1 to nW
+			vS = vWireSteps[i]
+			fSide = (Float(i) - Float(nW + 1) / 2.0f) * fGap
+			oPath = new stzPlanePath(StzHarnessField(vS, "path"))
+			if Abs(fSide) > 0.000001f
+				oPath = oPath.MovedSideways(fSide)
+			end
+			fWidth = StzHarnessField(vS, "diameter") * @fScale
+			if fWidth < 3.0f
+				fWidth = 3.0f
+			end
+			tHex = this._Hex(StzHarnessField(vS, "colour"))
+			# a light wire gets a dark edge so it shows on the pale board
+			if Float(StzContrastOf(tHex, "#F2F4F7")) < 1.6f
+				oC.AddPolyline(this._Flat(oPath.Points()))
+				oC.Stroke("#5B6470", fWidth + 2.0f)
+			end
+			oC.AddPolyline(this._Flat(oPath.Points()))
+			oC.Stroke(tHex, fWidth)
+			if StzHarnessField(vS, "stripe") != ""
+				this._Stripe(oC, oPath, this._Hex(StzHarnessField(vS, "stripe")), fWidth)
+			end
+		end
+
+		# the forks, the clips, the markers, the holders
+		for i = 1 to Len(@vForks)
+			oC.AddCircle(this._X(StzHarnessNum(StzHarnessField(@vForks[i], "x"))), this._Y(StzHarnessNum(StzHarnessField(@vForks[i], "y"))), 5.0f)
+			oC.Fill("#8A6A2A")
+		end
+		for i = 1 to Len(@vSteps)
+			if StzHarnessField(@vSteps[i], "kind") = "fixing"
+				this._Clip(oC, oF, @vSteps[i], fCorridor, tInk)
+			end
+		end
+		for i = 1 to Len(@vMarkers)
+			this._Marker(oC, oF, @vMarkers[i])
+		end
+		for i = 1 to Len(@vHolders)
+			this._Holder(oC, oF, @vHolders[i], tInk)
+		end
+		this._Table(oC, oF, vWireSteps, tInk, tSoft)
+		return oC
+	end
+
+	# A stripe: short dashes of the second colour along the middle of the wire.
+	def _Stripe(poC, poPath, ptHex, pfWidth)
+		fL = poPath.Length()
+		fStep = 14.0f
+		fDash = 6.0f
+		fAt = 4.0f
+		while fAt + fDash < fL
+			vA = poPath.PointAt(fAt)
+			vB = poPath.PointAt(fAt + fDash)
+			poC.AddLine(this._X(vA[1]), this._Y(vA[2]), this._X(vB[1]), this._Y(vB[2]))
+			poC.Stroke(ptHex, pfWidth * 0.5f)
+			fAt = fAt + fStep
+		end
+	end
+
+	# A clip: a bar across the corridor at its point, and its name beside it, clear of the wires.
+	def _Clip(poC, poF, pvStep, pfCorridor, ptInk)
+		vP = StzHarnessField(pvStep, "point")
+		vD = StzHarnessField(pvStep, "direction")
+		fHalf = (pfCorridor / @fScale) / 2.0f + 4.0f
+		fNx = 0.0f - vD[2]
+		fNy = vD[1]
+		poC.AddLine(this._X(vP[1] + fNx * fHalf), this._Y(vP[2] + fNy * fHalf), this._X(vP[1] - fNx * fHalf), this._Y(vP[2] - fNy * fHalf))
+		poC.Stroke("#8A6A2A", 4)
+		this._Text(poC, poF, StzHarnessField(pvStep, "id") + " clip", this._X(vP[1] + fNx * fHalf) + 6.0f, this._Y(vP[2] + fNy * fHalf) - 6.0f, 18, ptInk)
+	end
+
+	# A marker: its printed square, its code in white on it.
+	def _Marker(poC, poF, pvM)
+		fX = StzHarnessNum(StzHarnessField(pvM, "x"))
+		fY = StzHarnessNum(StzHarnessField(pvM, "y"))
+		fS = StzHarnessNum(StzHarnessField(pvM, "size"))
+		poC.AddRect(this._X(fX - fS / 2.0f), this._Y(fY + fS / 2.0f), fS * @fScale, fS * @fScale)
+		poC.Fill("#14233B")
+		tCode = StzHarnessField(pvM, "code")
+		fTw = Float(poF.WidthOf(tCode, 20))
+		this._Text(poC, poF, tCode, this._X(fX) - fTw / 2.0f, this._Y(fY) + 7.0f, 20, "#FFFFFF")
+	end
+
+	# A holder: a dark block where the connector sits, and the connector's name and cavity count behind it,
+	# on the side the wires do not leave by.
+	def _Holder(poC, poF, pvH, ptInk)
+		fX = StzHarnessNum(StzHarnessField(pvH, "x"))
+		fY = StzHarnessNum(StzHarnessField(pvH, "y"))
+		poC.AddRect(this._X(fX - 9.0f), this._Y(fY + 11.0f), 18.0f * @fScale, 22.0f * @fScale)
+		poC.Fill("#22344F")
+		fAng = 0.0f
+		if StzHarnessIsNumber(StzHarnessField(pvH, "angle"))
+			fAng = StzHarnessNum(StzHarnessField(pvH, "angle"))
+		end
+		fRad = (fAng + 180.0f) * 3.141592653589793f / 180.0f
+		fBx = fX + Cos(fRad) * 34.0f
+		fBy = fY + Sin(fRad) * 34.0f
+		tName = StzHarnessField(pvH, "connector")
+		fTw = Float(poF.WidthOf(tName, 22))
+		# the label's left edge moves left as the label sits more to the left of the holder
+		fLeft = this._X(fBx) - fTw / 2.0f + Cos(fRad) * fTw / 2.0f
+		this._Text(poC, poF, tName, fLeft, this._Y(fBy) + 8.0f, 22, ptInk)
+	end
+
+	# The wiring table under the board: one row a wire, in the order of the steps.
+	def _Table(poC, poF, pvWireSteps, ptInk, ptSoft)
+		fY = this._Y(0.0f) + 48.0f
+		vCols = [ 0.0f, 70.0f, 140.0f, 270.0f, 400.0f, 560.0f, 720.0f ]
+		vHead = [ "Step", "Wire", "From", "To", "Colour", "Length", "Route" ]
+		fX0 = this._Margin()
+		for i = 1 to Len(vHead)
+			this._Text(poC, poF, vHead[i], fX0 + vCols[i], fY, 18, ptSoft)
+		end
+		fY = fY + 8.0f
+		poC.AddLine(fX0, fY, fX0 + 860.0f, fY)
+		poC.Stroke("#C9CFD6", 1)
+		for i = 1 to Len(pvWireSteps)
+			vS = pvWireSteps[i]
+			fY = fY + this._RowH()
+			tId = StzHarnessField(vS, "id")
+			vW = this._Wire(tId)
+			this._Text(poC, poF, String(StzHarnessField(vS, "step")), fX0 + vCols[1], fY, 18, ptInk)
+			this._Text(poC, poF, tId, fX0 + vCols[2], fY, 18, ptInk)
+			this._Text(poC, poF, StzHarnessField(vW, "from"), fX0 + vCols[3], fY, 18, ptInk)
+			this._Text(poC, poF, StzHarnessField(vW, "to"), fX0 + vCols[4], fY, 18, ptInk)
+			tCol = StzHarnessField(vS, "colour")
+			if StzHarnessField(vS, "stripe") != ""
+				tCol = tCol + "/" + StzHarnessField(vS, "stripe")
+			end
+			poC.AddRect(fX0 + vCols[5], fY - 15.0f, 28.0f, 18.0f)
+			poC.Fill(this._Hex(StzHarnessField(vS, "colour")))
+			poC.AddRect(fX0 + vCols[5], fY - 15.0f, 28.0f, 18.0f)
+			poC.Stroke("#5B6470", 1)
+			this._Text(poC, poF, tCol, fX0 + vCols[5] + 38.0f, fY, 18, ptInk)
+			this._Text(poC, poF, String(Integer(Floor(StzHarnessField(vS, "length") + 0.5f))) + " mm", fX0 + vCols[6], fY, 18, ptInk)
+			this._Text(poC, poF, StzHarnessField(vW, "route"), fX0 + vCols[7], fY, 18, ptInk)
+		end
+	end
+
+	def _Wire(ptId)
+		for i = 1 to Len(@vWires)
+			if StzHarnessField(@vWires[i], "id") = ptId
+				return @vWires[i]
+			end
+		end
+		return []
+	end
+end

@@ -1,0 +1,114 @@
+# stzHarnessDrawing -- the harness drawn to scale on its board (HARNESS-REQS-01, REQ-10 item 1).
+#
+# Needs the library and the engine:
+#     cd libraries/stzlib/base/test/harness
+#     STZ_ENGINE_DIR=<engine> haro stzHarnessDrawing_scale.haro
+#
+# The geometry assertions need no graphics device. The pixel assertions need one; when no device answers they
+# are NOT run, and the guard prints their names as skipped. The picture itself is judged by a person: the
+# render is render_h_small.haro, and what the person said is recorded in the commit that changes it.
+load "../../stzBase.ring"
+
+$nOk = 0
+$nFail = 0
+$vSkipped = []
+
+func Check(ptName, pbCond)
+	if pbCond
+		$nOk = $nOk + 1
+	else
+		$nFail = $nFail + 1
+		? "  FAIL  " + ptName
+	end
+end
+
+func Same(pfA, pfB)
+	return Abs(Float(pfA) - Float(pfB)) < 0.001f
+end
+
+# the colour of one pixel of a picture's bytes, as #RRGGBB
+func HexAt(pxPix, pnW, pnX, pnY)
+	nAt = (pnY * pnW + pnX) * 4 + 1
+	return "#" + Hex2(Ascii(pxPix[nAt])) + Hex2(Ascii(pxPix[nAt + 1])) + Hex2(Ascii(pxPix[nAt + 2]))
+end
+
+func Hex2(pnByte)
+	tD = "0123456789ABCDEF"
+	nHi = Integer((pnByte - pnByte % 16) / 16)
+	return tD[nHi + 1] + tD[pnByte % 16 + 1]
+end
+
+tText = SubStr(Read("h-small.harness"), Char(13), "")
+oH = new stzHarness(tText, "h-small.harness")
+oD = new stzHarnessDrawing(oH)
+
+? "SCENARIO: the board keeps its proportions"
+Check("the scale fits 1,200 mm into 1,400 px", Same(oD.Scale(), 1400.0f / 1200.0f))
+vSize = oD.Size()
+Check("the picture is 1,400 px of board and two margins of 48 across", vSize[1] = 1496)
+Check("and as high as the title, the board, the table and a margin", vSize[2] = 1108)
+vO = oD.PixelOf(0, 0)
+vC = oD.PixelOf(1200, 600)
+Check("the board's lower left corner is at the left margin, under the title and the board's height", Same(vO[1], 48.0f) and Same(vO[2], 96.0f + 600.0f * oD.Scale()))
+Check("its upper right corner is 1,400 px to the right and the board's height up", Same(vC[1] - vO[1], 1400.0f) and Same(vO[2] - vC[2], 600.0f * oD.Scale()))
+Check("y runs up on the board and down in the picture", oD.PixelOf(100, 480)[2] < oD.PixelOf(100, 300)[2])
+oD.SetScale(1)
+Check("a scale can be set", Same(oD.Scale(), 1.0f) and oD.Size()[1] = 1296)
+oD.SetScale(1400.0f / 1200.0f)
+
+? "SCENARIO: numbers are written as a person reads them"
+Check("1.1666 to two places", StzHarnessFixed(1.1666667f, 2) = "1.17")
+Check("8 to one place", StzHarnessFixed(8.0f, 1) = "8.0")
+Check("a small value keeps its leading zeros", StzHarnessFixed(0.05f, 2) = "0.05")
+
+? "SCENARIO: what is refused"
+bRefused = false
+try
+	new stzHarnessDrawing(new stzHarness(SubStr(tText, "board     id=B1  width=1200  height=600  tilt=20", ""), "x"))
+catch eX
+	bRefused = true
+end
+Check("a harness with no board cannot be drawn to scale", bRefused)
+bRefused = false
+try
+	new stzHarnessDrawing(new stzHarness(SubStr(tText, "to=XB.1  route", "to=XB.9  route"), "x"))
+catch eX
+	bRefused = true
+end
+Check("a harness with findings is not drawn", bRefused)
+bRefused = false
+try
+	oD.SetScale(0)
+catch eX
+	bRefused = true
+end
+Check("a scale of 0 is refused", bRefused)
+
+? "SCENARIO: the SVG needs no device"
+oD.ToSVG("guard-board.svg")
+tSvg = Read("guard-board.svg")
+Check("an SVG is written", Len(tSvg) > 10000)
+Check("it says its own size", SubStr(tSvg, "1496") > 0 and SubStr(tSvg, "1108") > 0)
+Remove("guard-board.svg")
+
+? "SCENARIO: the pixels, when a graphics device answers"
+if StzGraphicsDevice()
+	xPix = oD.ToPixels()
+	nW = vSize[1]
+	Check("the pixels are width x height x 4 bytes", Len(xPix) = vSize[1] * vSize[2] * 4)
+	Check("the page is white outside the board", HexAt(xPix, nW, 10, 10) = "#FFFFFF")
+	vP = oD.PixelOf(600, 150)
+	Check("the board is its pale grey where nothing lies", HexAt(xPix, nW, Integer(Floor(vP[1])), Integer(Floor(vP[2]))) = "#F2F4F7")
+	vP = oD.PixelOf(100, 300)
+	Check("the holder of XA is dark where XA sits", HexAt(xPix, nW, Integer(Floor(vP[1])), Integer(Floor(vP[2]))) = "#22344F")
+	vP = oD.PixelOf(40, 40)
+	Check("marker 1 is printed at its place", HexAt(xPix, nW, Integer(Floor(vP[1])) - 12, Integer(Floor(vP[2])) + 12) = "#14233B")
+else
+	Add($vSkipped, "the pixel scenario (5 assertions): no graphics device answered")
+end
+
+? ""
+for i = 1 to Len($vSkipped)
+	? "SKIPPED: " + $vSkipped[i]
+end
+? "stzHarnessDrawing guard (haro.exe): " + String($nOk) + " ok, " + String($nFail) + " failed, " + String(Len($vSkipped)) + " group(s) skipped"
