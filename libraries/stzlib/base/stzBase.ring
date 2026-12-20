@@ -803,7 +803,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
 
 # Loading the YIELDER module (functional map/filter/reduce)
 
-    load "list/stzYielder.ring"
+    load "list/stzYielder.haro"
 
 # Loading files related to the ERROR module
 
