@@ -122,6 +122,7 @@ const Va = @import("testoor_varies.zig");
 const Ck = @import("testoor_clock.zig");
 const Pr = @import("testoor_property.zig");
 const Gd = @import("testoor_golden.zig");
+const Ev = @import("testoor_evidence.zig");
 const Gt = @import("testoor_gate.zig");
 
 const version_line = "testoor 3.5 (protocol 2; the Zig core)";
@@ -140,7 +141,7 @@ fn say(s: []const u8) void {
 }
 
 fn usage() noreturn {
-    say("usage: testoor run MANIFEST.json [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--values] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor walk FOLDER [--suffix S] [--haro PATH] [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--values] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor graph FILE.haro [--haro PATH] [--out FILE.json] | --lines LINES.txt [--root DIR] [--out FILE.json]\n       testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]\n       testoor probe FOLDER [--into COPY] [--suffix S ...] [--haro PATH] [--out FILE.json]\n       testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]\n       testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]\n       testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--target ID ...] [--into COPY] [--out PLAN.json]\n       testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--input NAME] [--show FUNC] [--out FILE.json]\n       testoor perceptions REGISTRY.json [--today YYYY-MM-DD] [--out FILE.json]\n       testoor perceive REGISTRY.json ID --verdict yes|no|unperceived [--by NAME --said WORDS] [--date D] [--sense S] [--artefact PATH] [--act A] [--due D]\n       testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]\n       testoor inherited LIBRARY_LOGBOOK.json SUBJECT_LOGBOOK.json [--out FILE.json]\n       testoor explain LOGBOOK.json --graph GRAPH.json [--root DIR] [--repo DIR] [--top N] [--out FILE.json]\n       testoor incidents STORE.jsonl [--add LOGBOOK.json [--at STAMP]] [--out FILE.json]\n       testoor map LOGBOOK.json --graph GRAPH.json [--title T] [--out FILE.svg]\n       testoor invariants GRAPH.json --rules RULES.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor bind GRAPH.json \"SENTENCE\" [--top N] [--out FILE.json] | --confirm ID --by NAME --store FILE.jsonl\n       testoor draft GRAPH.json --node ID [--root DIR] [--load ENTRY] [--domain CLASS=NAME] [--out FILE.haro]\n       testoor exhaust TOUR.haro --picks N [--depth K] [--seed S] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor property TOUR.haro --domain \"NAME KIND ...\" [--tries N] [--seed S] [--id ID] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor golden DIR\n       testoor cases FILE.json [--haro PATH] [--twin PATH] [--courts DIR] [--language L] [--timeout MS]\n       testoor gate COURT.haro SENTENCE REFINEMENT.rfn --tours FOLDER --graph GRAPH.json --points POINTS.json [--policy SENTENCE --policy-court COURT.haro] [--option VALUE ...] [--seed N] [--haro PATH] [--out FILE.json] [--logbook FILE.json] | --again EVIDENCE.json\n       testoor varies (FILE.haro [--haro PATH] | --graph GRAPH.json --facts FACTS.json) [--logbook RUN.json] [--out FILE.json]\n       testoor version\n");
+    say("usage: testoor run MANIFEST.json [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--values] [--graph GRAPH.json] [--impact IMPACT.json] [--perceptions REGISTRY.json]\n       testoor walk FOLDER [--suffix S] [--haro PATH] [--json | --prose] [--seed N] [--repeat N] [--timeout MS] [--start MS] [--ladder] [--values] [--graph GRAPH.json] [--perceptions REGISTRY.json]\n       testoor graph FILE.haro [--haro PATH] [--out FILE.json] | --lines LINES.txt [--root DIR] [--out FILE.json]\n       testoor impact GRAPH.json (--changed ID ... | --diff FILE [--root DIR] [--repo DIR]) [--tours FOLDER [--suffix S]] [--protocol 2]\n       testoor probe FOLDER [--into COPY] [--suffix S ...] [--haro PATH] [--out FILE.json]\n       testoor recall LOGBOOK.json --graph GRAPH.json [--out FILE.json]\n       testoor report LOGBOOK.json --graph GRAPH.json [--impact IMPACT.json ...] [--title T] [--stamp LINE ...] [--out FILE.md]\n       testoor mutants LOGBOOK.json --graph GRAPH.json [--root DIR] [--top N] [--max-tours K] [--sites S] [--target ID ...] [--into COPY] [--out PLAN.json]\n       testoor mutate PLAN.json [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor excursions GRAPH.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--input NAME] [--show FUNC] [--out FILE.json]\n       testoor perceptions REGISTRY.json [--today YYYY-MM-DD] [--out FILE.json]\n       testoor perceive REGISTRY.json ID --verdict yes|no|unperceived [--by NAME --said WORDS] [--date D] [--sense S] [--artefact PATH] [--act A] [--due D]\n       testoor inherit FOLDER --subject ENTRY --into COPY [--suffix S] [--library NAME]\n       testoor inherited LIBRARY_LOGBOOK.json SUBJECT_LOGBOOK.json [--out FILE.json]\n       testoor explain LOGBOOK.json --graph GRAPH.json [--root DIR] [--repo DIR] [--top N] [--out FILE.json]\n       testoor incidents STORE.jsonl [--add LOGBOOK.json [--at STAMP]] [--out FILE.json]\n       testoor map LOGBOOK.json --graph GRAPH.json [--title T] [--out FILE.svg]\n       testoor invariants GRAPH.json --rules RULES.json [--root DIR] [--class C ...] [--domain CLASS=NAME ...] [--load PATH ...] [--tour FILE.haro] [--out FILE.json]\n       testoor bind GRAPH.json \"SENTENCE\" [--top N] [--out FILE.json] | --confirm ID --by NAME --store FILE.jsonl\n       testoor draft GRAPH.json --node ID [--root DIR] [--load ENTRY] [--domain CLASS=NAME] [--out FILE.haro]\n       testoor exhaust TOUR.haro --picks N [--depth K] [--seed S] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor property TOUR.haro --domain \"NAME KIND ...\" [--tries N] [--seed S] [--id ID] [--haro PATH] [--timeout MS] [--start MS] [--out FILE.json]\n       testoor golden DIR\n       testoor cases FILE.json [--haro PATH] [--twin PATH] [--courts DIR] [--language L] [--timeout MS]\n       testoor gate COURT.haro SENTENCE REFINEMENT.rfn --tours FOLDER --graph GRAPH.json --points POINTS.json [--policy SENTENCE --policy-court COURT.haro] [--option VALUE ...] [--seed N] [--haro PATH] [--out FILE.json] [--logbook FILE.json] | --again EVIDENCE.json\n       testoor varies (FILE.haro [--haro PATH] | --graph GRAPH.json --facts FACTS.json) [--logbook RUN.json] [--out FILE.json]\n       testoor version\n");
     std.process.exit(2);
 }
 
@@ -2436,11 +2437,15 @@ pub fn main() !void {
     var cases_mode = false;
     var twin: []const u8 = "";
     var graph_file: []const u8 = "";
+    var impact_file: []const u8 = "";
     var perceptions_file: []const u8 = "";
     var i: usize = 3;
     while (i < args.len) : (i += 1) {
         if (eq(args[i], "--ladder")) {
             ladder = true;
+        } else if (eq(args[i], "--impact") and i + 1 < args.len) {
+            impact_file = args[i + 1];
+            i += 1;
         } else if (eq(args[i], "--values")) {
             L.write_values = true;
         } else if (eq(args[i], "--perceptions") and i + 1 < args.len) {
@@ -2518,6 +2523,15 @@ pub fn main() !void {
         const g = G.fromValue(a, gd) catch refuse(a, mode, "the graph is not a graph record");
         m.graph = g;
         m.settings.graph = .{ .complete = g.complete, .why = g.why, .owned = @intCast(G.functionCount(g)) };
+    }
+    // the set a floor's grade is judged over (section 5.2): the impact record `testoor impact` wrote, given as a file where
+    // a manifest would carry it as `run.impact`. The file's record stands in place of the manifest's
+    if (impact_file.len > 0) {
+        const it = std.fs.cwd().readFileAlloc(a, impact_file, 1 << 30) catch |e|
+            refuse(a, mode, try std.fmt.allocPrint(a, "cannot read the impact record {s}: {s}", .{ impact_file, @errorName(e) }));
+        const id = J.parse(a, it) catch refuse(a, mode, "the impact record is not a JSON document");
+        if (id.get("reach") == null) refuse(a, mode, "the impact record holds no reach: it is not a record that testoor impact wrote under protocol 3");
+        m.settings.impact = Ev.impactFromValue(a, id) catch refuse(a, mode, "the impact record is not an impact record");
     }
     // TR6: the registry each tour's claims marked `[testoor perceive ID]` are judged by
     if (perceptions_file.len > 0) {

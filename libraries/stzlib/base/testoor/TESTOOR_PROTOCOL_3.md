@@ -280,7 +280,10 @@ A request without `"protocol":3` writes protocol 2's record, byte for byte.
 - **`min_grade`**: `named`, `observed`, `exemplified`, `generalised`, `exhausted` or `proved`. **`over`**: the set it is judged over;
   `impact` is the only one, and the default. A floor that asks for a grade makes the logbook protocol 3.
 - **The run carries the set** as `impact`: the protocol 3 impact record, as the core gave it (the Ring seam: `run.impact`; the
-  native runner: `:impact_json` in `TestoorManifestJson`). Only `reach` and `capped` are read.
+  native runner: `:impact_json` in `TestoorManifestJson`). Only `reach` and `capped` are read. **From the command line**
+  (2026-12-20): `testoor run MANIFEST.json --impact IMPACT.json`, and the same option on `testoor walk`, give the run the
+  record that `testoor impact` wrote, as a file; it stands in place of the manifest's `impact`. A file with no `reach` is
+  refused. A team's server then needs no program of its own between `testoor impact --diff` and the run.
 - **Each node of the reach** stands on its ladder grade (sections 2 and 4.6, computed whether or not the ladder is asked for);
   a node no tour reached is `named`. **A capped node can stand on no grade above `exemplified`**: under a floor above it, it fails
   whatever its tours did, because no proof and no exhaustion can be claimed through a name built at run time.
