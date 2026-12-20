@@ -75,7 +75,7 @@ class stzCounter from stzObject
 				@nStep = 1
 			end
 
-		elseif IsEmptyList(pxParams)
+		elseif StzIsTrue(IsEmptyList(pxParams))
 			# Do nothing, defaults are used
 
 		else

@@ -1562,7 +1562,7 @@ $tMarquerChar = "#"
 		return vtResult
 	end
 	func CommonLanguagesInScripts(pxScripts)
-		if not ( IsList(pxScripts) and @IsListOfStrings(pxScripts) )
+		if not ( IsList(pxScripts) and StzIsTrue(@IsListOfStrings(pxScripts)) )
 			StzRaise("Incorrect param type! pacScripts must be a list of strings.")
 		end
 
@@ -1580,7 +1580,7 @@ $tMarquerChar = "#"
 		return StzLanguageQ(pxLang).Scripts()
 	end
 	func CommonScriptsForLanguages(pxLangs)
-		if not ( IsList(pxLangs) and @IsListOfStrings(pxLangs) )
+		if not ( IsList(pxLangs) and StzIsTrue(@IsListOfStrings(pxLangs)) )
 			StzRaise("Incorrect param type! pacLangs must be a list of strings.")
 		end
 

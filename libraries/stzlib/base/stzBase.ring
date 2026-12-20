@@ -87,6 +87,7 @@ ok
     # graphics/ -- the declarative drawing surface (GR4,
     # SOFTANZA_GRAPHICS_PLAN.md). stzColor first: the others take colours.
     load "graphics/stzColor.ring"
+    load "graphics/stzColorName.haro"     # the one colour distance and the nearest named colour of a caller's table (REQ-04)
     load "graphics/stzFont.ring"
     load "graphics/stzMesh.ring"
     load "graphics/stzCanvas.ring"
@@ -312,6 +313,7 @@ ok
     load "regex/stzSoftanzuter.haro"
     load "regex/stzPatternLearner.haro"
     load "regex/stzDecisionRules.haro"
+    load "regex/stzReadingRanker.haro"
 
 # Loading files related to the LIST module
 
@@ -355,48 +357,48 @@ ok
 
     load "table/stzListOfTables.ring"
 
-    load "list/stzGrid.ring"
-    load "list/stzList2D.ring"
-    load "list/stzListOfGrids.ring"
-    load "list/stzListParser.ring"
-    load "list/stzListProvidedAsString.ring"
+    load "list/stzGrid.haro"
+    load "list/stzList2D.haro"
+    load "list/stzListOfGrids.haro"
+    load "list/stzListParser.haro"
+    load "list/stzListProvidedAsString.haro"
     load "table/stzPivotTable.ring"
     load "table/stzPivotTableShow.ring"
-    load "list/stzSortedList.ring"
-    load "list/stzTile.ring"
-    load "list/stzTree.ring"
+    load "list/stzSortedList.haro"
+    load "list/stzTile.haro"
+    load "list/stzTree.haro"
 
     # List global functions and Q-constructors
 
-    load "list/stzListFunc.ring"
+    load "list/stzListFunc.haro"
 
     # Modular subclasses (domain modules — base layer)
 
-    load "list/stzListFinder.ring"
-    load "list/stzListReplacer.ring"
-    load "list/stzListRemover.ring"
-    load "list/stzListInserter.ring"
-    load "list/stzListSorter.ring"
-    load "list/stzListWalker.ring"
-    load "list/stzListChecker.ring"
-    load "list/stzListDuplicates.ring"
-    load "list/stzListBounder.ring"
-    load "list/stzListFlattener.ring"
-    load "list/stzListCounter.ring"
-    load "list/stzListSections.ring"
-    load "list/stzListRandom.ring"
-    load "list/stzListSplits.ring"
-    load "list/stzListStringify.ring"
-    load "list/stzListNamedParams.ring"
-    load "list/stzListGetter.ring"
-    load "list/stzListExtractor.ring"
-    load "list/stzListTrimmer.ring"
-    load "list/stzListMover.ring"
-    load "list/stzListClassifier.ring"
-    load "list/stzListComparator.ring"
-    load "list/stzListLeadTrail.ring"
-    load "list/stzListPerformer.ring"
-    load "list/stzListMerger.ring"
+    load "list/stzListFinder.haro"
+    load "list/stzListReplacer.haro"
+    load "list/stzListRemover.haro"
+    load "list/stzListInserter.haro"
+    load "list/stzListSorter.haro"
+    load "list/stzListWalker.haro"
+    load "list/stzListChecker.haro"
+    load "list/stzListDuplicates.haro"
+    load "list/stzListBounder.haro"
+    load "list/stzListFlattener.haro"
+    load "list/stzListCounter.haro"
+    load "list/stzListSections.haro"
+    load "list/stzListRandom.haro"
+    load "list/stzListSplits.haro"
+    load "list/stzListStringify.haro"
+    load "list/stzListNamedParams.haro"
+    load "list/stzListGetter.haro"
+    load "list/stzListExtractor.haro"
+    load "list/stzListTrimmer.haro"
+    load "list/stzListMover.haro"
+    load "list/stzListClassifier.haro"
+    load "list/stzListComparator.haro"
+    load "list/stzListLeadTrail.haro"
+    load "list/stzListPerformer.haro"
+    load "list/stzListMerger.haro"
 
 # Loading files related to the GRAPH module
 
@@ -428,6 +430,7 @@ ok
     load "graph/stzElectricNotation.ring"
     # a wiring harness as built on one board, judged by the eleven checks of its specification (HARNESS-REQS-01, REQ-03); Haro only
     load "harness/stzHarness.haro"
+    load "harness/stzHarnessPlan.haro"      # what a sound harness implies: its steps and the expected observation of each (REQ-03 item 5)
     load "graph/stzDrakonNotation.ring"
     load "graph/stzMathDiagram.ring"
     # a narration is facts made visible, in an order (DN9f)
@@ -787,6 +790,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "image/stzVision.ring"     # IM3: classify, faces, objects -- one governed door, every call in the ledger
     load "image/stzDocTags.ring"    # IM7: Granite-Docling's DocTags read into blocks, and blocks judged against a golden document
     load "image/stzImageSearch.ring"  # IM5: SigLIP2 -- pictures and words in one space: ClassifyAs, Search
+    load "image/stzImagePoint.haro"   # IM10: where a pixel's centre is, and a canvas point as an image point
     StzHearingDeclare()    # WHISPER-CATALOG-01: :transcribe and :spoken-language, like the image faculties, exist in every process
     StzVisionDeclare("")   # IM9a: the image faculties exist in every process, so an agent or the registry can reach them (before this only a guard declared them)
     load "ocr/stzOcr.ring"             # OCR as a faculty: the platform floor, a model only when measured better

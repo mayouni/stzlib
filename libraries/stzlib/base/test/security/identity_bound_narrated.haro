@@ -1,0 +1,115 @@
+# ONE USER, ONE IDENTITY; ONE NAME, ONE CHECK -- RADAR-BOUND-01 (b), narrated
+#
+# Datadog's Bound found two flaws of one line each (2026-12-17). FastMCP built an identity from the client, the issuer
+# and an OPTIONAL subject: a provider that omitted sub gave two users one identity and one set of files (8.6). LiteLLM
+# checked a token only when a request named one server; naming it twice skipped the check (8.3).
+#
+#   Scene 1  the control: two users get two subjects, and a token verifies
+#   Scene 2  a token with no sub, or an empty one, is refused -- it cannot be told from another user's
+#   Scene 3  a sub longer than 255 characters is refused (OpenID Connect Core 1.0, section 2)
+#   Scene 4  two tokens that differ only in a field the identity does not read still give the SAME identity, and two
+#            that differ in sub give two -- the identity is the subject, nothing beside it
+#   Scene 5  the provider refuses to issue a token with an empty subject
+#   Scene 6  one name, one check: a variant spelling meets the same check as the name, granted or refused alike
+#
+# RUNS ON haro.exe with the library. No network: tokens are signed by an in-process provider and checked against its
+# published key.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+tIss = "https://id.acme.com"
+nNow = 1700000000
+oOp = new stzOidcProvider(tIss)
+
+Scenario("1. the control")
+vA = Check(oOp, oOp.IssueIdTokenAt("alice", "shop", "n", nNow))
+vB = Check(oOp, oOp.IssueIdTokenAt("bob", "shop", "n", nNow))
+Then("alice's token verifies", vA[:ok], 1)
+Then("...as alice", vA[:subject], "alice")
+Then("bob's verifies as bob", vB[:subject], "bob")
+
+Scenario("2. a token that names no subject")
+tNoSub = oOp._Sign('{"iss":"https://id.acme.com","aud":"shop","exp":1700003600,"iat":1700000000,"nonce":"n","preferred_username":"alice"}')
+vR = Check(oOp, tNoSub)
+Then("no sub claim: refused, though the signature is real", vR[:ok], 0)
+Then("...saying it names no subject", Has(vR[:why], "names no subject"), true)
+tEmpty = oOp._Sign('{"iss":"https://id.acme.com","sub":"","aud":"shop","exp":1700003600,"iat":1700000000,"nonce":"n"}')
+Then("an empty sub: refused", Check(oOp, tEmpty)[:ok], 0)
+
+Scenario("3. a subject past the standard's length")
+tLong = oOp.IssueIdTokenAt(Copy("a", 256), "shop", "n", nNow)
+Then("256 characters: refused", Check(oOp, tLong)[:ok], 0)
+Then("255 characters: accepted", Check(oOp, oOp.IssueIdTokenAt(Copy("a", 255), "shop", "n", nNow))[:ok], 1)
+
+Scenario("4. what the identity is made of")
+tTokA = oOp._Sign('{"iss":"https://id.acme.com","sub":"u-7","aud":"shop","exp":1700003600,"iat":1700000000,"nonce":"n","preferred_username":"alice"}')
+tTokB = oOp._Sign('{"iss":"https://id.acme.com","sub":"u-7","aud":"shop","exp":1700003600,"iat":1700000000,"nonce":"n","preferred_username":"mallory"}')
+Then("two usernames over one sub: one identity, the sub's", Check(oOp, tTokA)[:subject] + "|" + Check(oOp, tTokB)[:subject], "u-7|u-7")
+tTokC = oOp._Sign('{"iss":"https://id.acme.com","sub":"u-8","aud":"shop","exp":1700003600,"iat":1700000000,"nonce":"n","preferred_username":"alice"}')
+Then("one username over two subs: two identities", Check(oOp, tTokA)[:subject] = Check(oOp, tTokC)[:subject], false)
+
+Scenario("5. the provider")
+Then("issuing a token with an empty subject raises", IssueRaises(oOp, ""), 1)
+Then("...and with spaces only", IssueRaises(oOp, "   "), 1)
+
+Scenario("6. one name, one check")
+# the governance reads an act's name in one form -- lowercase, trimmed -- so a variant spelling meets the same check
+# as the name itself, never a different one and never none
+oGov = new stzGovernance("bound")
+oGov.DeclareRisk("deploy", 2)
+oGov.GrantPermission("ops", "deploy")
+oGov.SetAuthority("ops", :Delegated)
+oGov.DeclareRisk("drop", 4)
+Then("the granted act is admitted", oGov.MayProceed("ops", "deploy"), 1)
+Then("...in capitals, the same verdict", oGov.MayProceed("ops", "DEPLOY"), 1)
+Then("...with a space after it, the same verdict", oGov.MayProceed("ops", "deploy "), 1)
+Then("an act not granted is refused", oGov.MayProceed("ops", "drop"), 0)
+Then("...in capitals, refused too", oGov.MayProceed("ops", "DROP"), 0)
+Then("...padded with spaces, refused too", oGov.MayProceed("ops", "  drop  "), 0)
+Then("two acts in one text are not read as the granted one", oGov.MayProceed("ops", "deploy,drop"), 0)
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# --- helpers -----------------------------------------------------------------------------------------------------------
+
+# a relying party for "shop" checks a token against the provider's published key, at a fixed time
+func Check(oP, tToken)
+    oRp = new stzOidcClient("https://id.acme.com", "shop")
+    oRp.SetJwks(oP.JwksJson())
+    return oRp.VerifyIdTokenAt(tToken, "n", 1700000005)
+end
+
+func IssueRaises(oP, tSub)
+    try
+        oP.IssueIdTokenAt(tSub, "shop", "n", 1700000000)
+    catch
+        return 1
+    end
+    return 0
+end
+
+func Has(tIn, tPart)
+    return SubStr("" + tIn, tPart) > 0
+end
+
+func Scenario(tTitle)
+    ? ""
+    ? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+    if xGot = xExpected
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end

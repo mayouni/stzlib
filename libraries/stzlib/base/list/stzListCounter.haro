@@ -1,0 +1,358 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTCOUNTER             #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List counter subclass -- conditional        #
+#                  counting (W/WXT), conditional insert.       #
+#                  For aliases, use stzListCounterXT.           #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Counts the items of a list: by condition, by type, by value, and empty or not, and inserts around the items that meet a condition.
+#
+# Build one with new stzListCounter(aList) or over a stzList object; it keeps its own copy, so what
+# you passed in is never changed. A condition is written in the W notation, a text in braces where
+# @item stands for the item under test, such as '{ @item > 5 }'. Count compares texts case-
+# sensitively; CountCS takes a 0 or 1 flag. The insertion methods InsertAfterW and InsertBeforeW
+# change the list the counter holds. HowManyItemsW and HowManyUniqueItemsW are question forms of
+# CountItemsW and NumberOfUniqueItemsW; InsertAfterWhere is an alias of InsertAfterW.
+#
+#   receiver   o1 = new stzListCounter([ 5, "a", "A", 12, "", "שלום", 12 ])
+#   example    ? o1.CountNumbers()
+#              #--> 3
+#              ? o1.Count(12)
+#              #--> 2
+#              ? o1.CountItemsW('{ isNumber(@item) and @item > 6 }')
+#              #--> 2
+#              ? o1.CountEmptyItems()
+#              #--> 1
+#   see        stzList, stzListInserter, stzListOfStrings
+class stzListCounter from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a counter over a list or over a stzList object, working on its own copy, so the list passed in is never changed.
+	#
+	#   pListOrObj   a list, or a stzList object, whose items are counted
+	#   returns      nothing; the object is built
+	#   warning      any other kind of value raises "Can't create stzListCounter! Parameter must be
+	#                a list or stzList object."
+	#   see          Content
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListCounter! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the items the counter holds, after any insertion made through it.
+	#
+	#   returns    a list
+	#   see        NumberOfItems
+	def Content
+		return @oList.Content()
+	end
+	# Returns how many items the list holds.
+	#
+	#   returns    a number
+	#   see        CountItemsW, Content
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# TRUE if the list holds no item.
+	#
+	#   returns    TRUE or FALSE
+	#   see        NumberOfItems
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	  #--------------------------------------------------#
+	 #     COUNTING ITEMS VERIFYING A GIVEN CONDITION   #
+	#==================================================#
+
+	# Returns how many items satisfy a condition written in the W notation, where @item stands for the item under test.
+	#
+	#   pCondition   the condition as text in braces, such as '{ isNumber(@item) and @item > 6 }'
+	#   returns      a number
+	#   see          CountIf, NumberOfUniqueItemsW
+	def CountItemsW(pxCondition)
+		xItems = @oList.FindW(pxCondition)
+		nResult = Len(xItems)
+		return nResult
+	end
+		def CountW(pxCondition)
+			return this.CountItemsW(pxCondition)
+		end
+		def NumberOfOccurrencesW(pxCondition)
+			return this.CountItemsW(pxCondition)
+		end
+		def NumberOfItemsW(pxCondition)
+			return this.CountItemsW(pxCondition)
+		end
+		# Returns how many items satisfy a W condition, under the question form of CountItemsW.
+		#
+		#   pcCondition   the condition as text in braces, such as '{ isNumber(@item) }'
+		#   returns       the number of items that satisfy the condition
+		#   see           CountItemsW
+		def HowManyItemsW(pxCondition)
+			return this.CountItemsW(pxCondition)
+		end
+	# Returns how many different items, each counted once, satisfy a W condition.
+	#
+	#   pCondition   the condition as text in braces, where @item stands for the item under test
+	#   returns      a number
+	#   note         in [ 5, "a", 12, "a", 12 ] the numbers give 2, not 3
+	#   see          HowManyUniqueItemsW, CountItemsW
+	def NumberOfUniqueItemsW(pxCondition)
+		return Len( @oList.UniqueItemsW(pxCondition) )
+	end
+		def CountUniqueItemsW(pxCondition)
+			return this.NumberOfUniqueItemsW(pxCondition)
+		end
+		def CountItemsUW(pxCondition)
+			return this.NumberOfUniqueItemsW(pxCondition)
+		end
+		# Returns how many different items satisfy a W condition, under the question form of NumberOfUniqueItemsW.
+		#
+		#   pcCondition   the condition as text in braces, such as '{ isString(@item) }'
+		#   returns       the number of different items that satisfy the condition
+		#   see           NumberOfUniqueItemsW
+		def HowManyUniqueItemsW(ptCondition)
+			return this.NumberOfUniqueItemsW(ptCondition)
+		end
+	  #------------------------------------------------------------#
+	 #     COUNTING ITEMS VERIFYING A GIVEN CONDITION -- XTended  #
+	#------------------------------------------------------------#
+
+
+
+
+
+
+
+
+
+
+	  #--------------------------------------------------------------------#
+	 #  INSERTING ITEM AFTER OR BEFORE ITEMS VERIFYING A GIVEN CONDITION  #
+	#====================================================================#
+
+	# Inserts a new item right after every item that satisfies a W condition, changing the list held by the counter.
+	#
+	#   pcCondition   the W condition as text in braces, such as '{ @item > 5 }'
+	#   pNewItem      the item to insert after each match
+	#   returns       nothing; the counter now holds the longer list
+	#   note          no item matching leaves the list as it was; the list given to init is
+	#                 untouched
+	#   see           InsertBeforeW, Content
+	def InsertAfterW( pxCondition, pxNewItem )
+		viPos = @oList.FindItemsW(pxCondition)
+		@oList.InsertAfterManyPositions( viPos, pxNewItem )
+	end
+		def InsertAfterWQ( ptCondition, pxNewItem )
+			this.InsertAfterW( ptCondition, pxNewItem )
+			return this
+		end
+		# Inserts a new item right after every item that satisfies a W condition, under the name Where.
+		#
+		#   pcCondition   the W condition as text in braces
+		#   pNewItem      the item to insert after each match
+		#   returns       nothing; the list changes
+		#   see           InsertAfterW
+		def InsertAfterWhere(ptCondition, pxNewItem)
+			this.InsertAfterW(ptCondition, pxNewItem)
+		end
+	# Inserts a new item right before every item that satisfies a W condition, changing the list held by the counter.
+	#
+	#   pcCondition   the W condition as text in braces, such as '{ @item > 5 }'
+	#   pNewItem      the item to insert before each match
+	#   returns       nothing; the counter now holds the longer list
+	#   see           InsertAfterW, InsertAtW
+	def InsertBeforeW(pxCondition, pxNewItem)
+		viPos = @oList.FindItemsW(pxCondition)
+		@oList.InsertBeforeManyPositions(viPos, pxNewItem)
+	end
+		def InsertBeforeWQ(pxCondition, pxNewItem)
+			this.InsertBeforeW(pxCondition, pxNewItem)
+			return this
+		end
+		# Inserts a new item right before every item that satisfies a W condition, the same as InsertBeforeW.
+		#
+		#   pcCondition   the W condition as text in braces
+		#   pNewItem      the item to insert at each match
+		#   returns       nothing
+		#   see           InsertBeforeW
+		def InsertAtW(pxCondition, pxNewItem)
+			this.InsertBeforeW(pxCondition, pxNewItem)
+		end
+	  #------------------------------------------------------------------------------------#
+	 #  INSERTING ITEM AFTER OR BEFORE ITEMS VERIFYING A GIVEN CONDITION -- WXT/EXTENDED  #
+	#------------------------------------------------------------------------------------#
+
+
+
+
+
+
+
+	  #======================================================#
+	 #   COUNT ITEMS OF SPECIFIC TYPE                       #
+	#======================================================#
+
+	# Returns how many items of the list are texts.
+	#
+	#   returns    a number
+	#   note       an empty text counts as a text
+	#   see        CountNumbers, CountLists
+	def CountStrings
+		xContent = this.Content()
+		nLen = Len(xContent)
+		nCount = 0
+		for i = 1 to nLen
+			if IsString(xContent[i])
+				nCount++
+			end
+		end
+		return nCount
+	end
+		def NumberOfStrings
+			return this.CountStrings()
+		end
+	# Returns how many items of the list are numbers.
+	#
+	#   returns    a number
+	#   see        CountStrings, CountLists
+	def CountNumbers
+		xContent = this.Content()
+		nLen = Len(xContent)
+		nCount = 0
+		for i = 1 to nLen
+			if IsNumber(xContent[i])
+				nCount++
+			end
+		end
+		return nCount
+	end
+		def NumberOfNumbers
+			return this.CountNumbers()
+		end
+	# Returns how many items of the list are themselves lists.
+	#
+	#   returns    a number
+	#   note       only the top level is looked at, a sublist counts once whatever it holds
+	#   see        CountStrings, CountNumbers
+	def CountLists
+		xContent = this.Content()
+		nLen = Len(xContent)
+		nCount = 0
+		for i = 1 to nLen
+			if IsList(xContent[i])
+				nCount++
+			end
+		end
+		return nCount
+	end
+		def NumberOfLists
+			return this.CountLists()
+		end
+	  #======================================================#
+	 #   COUNT OCCURRENCES OF A SPECIFIC ITEM               #
+	#======================================================#
+
+	def CountCS(pxItem, pxCaseSensitive)
+		if IsString(pxItem)
+			nCntList = @oList._EngineListFromContent()
+			if not StzIsTrue(StzIsNullValue(nCntList))
+				nCntResult = StzEngineListCountStringCS(nCntList, pxItem, pxCaseSensitive)
+				StzEngineListFree(nCntList)
+				return nCntResult
+			end
+		end
+
+		xContent = this.Content()
+		nLen = Len(xContent)
+		nCount = 0
+		for i = 1 to nLen
+			if StzIsTrue(BothAreEqualCS(xContent[i], pxItem, pxCaseSensitive))
+				nCount++
+			end
+		end
+		return nCount
+	end
+		def NumberOfOccurrencesOfCS(pxItem, pxCaseSensitive)
+			return this.CountCS(pxItem, pxCaseSensitive)
+		end
+	# Returns how many times an item occurs in the list, case-sensitively for texts; sublists are compared by content.
+	#
+	#   pItem      the item to count: a text, a number or a list
+	#   returns    a number
+	#   note       CountCS(pItem, 0) ignores case: "A" counts "a" and "A" alike
+	#   see        CountCS, CountItemsW
+	def Count(pxItem)
+		return this.CountCS(pxItem, 1)
+	end
+		def NumberOfOccurrencesOf(pxItem)
+			return this.Count(pxItem)
+		end
+	  #======================================================#
+	 #   COUNT ITEMS SATISFYING A PREDICATE                 #
+	#======================================================#
+
+	def CountIf(pxCondition)
+		return this.CountItemsW(pxCondition)
+	end
+		def HowManyIf(pxCondition)
+			return this.CountIf(pxCondition)
+		end
+	  #======================================================#
+	 #   COUNT EMPTY / NON-EMPTY ITEMS                      #
+	#======================================================#
+
+	# Returns how many items are the empty text.
+	#
+	#   returns    a number
+	#   note       an empty sublist or the number 0 is not an empty item
+	#   see        CountNonEmptyItems
+	def CountEmptyItems
+		xContent = this.Content()
+		nLen = Len(xContent)
+		nCount = 0
+		for i = 1 to nLen
+			if IsString(xContent[i]) and xContent[i] = ""
+				nCount++
+			end
+		end
+		return nCount
+	end
+		def NumberOfEmptyItems
+			return this.CountEmptyItems()
+		end
+	# Returns how many items are anything but the empty text.
+	#
+	#   returns    a number
+	#   see        CountEmptyItems
+	def CountNonEmptyItems
+		return this.NumberOfItems() - this.CountEmptyItems()
+	end
+		def NumberOfNonEmptyItems
+			return this.CountNonEmptyItems()
+		end
+end

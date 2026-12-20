@@ -1,0 +1,409 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTEXTRACTOR           #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List extractor subclass -- extract (remove #
+#                  and return) items by value, position, or   #
+#                  condition. For aliases, use                 #
+#                  stzListExtractorXT.                          #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Takes items out of a list and hands them back: by position, by section, by occurrence, the repeats, or all the texts, numbers or sublists.
+#
+# It is the extracting helper of stzList, which builds one over itself for its Extract, ExtractAll,
+# ExtractNth, ExtractSection and ExtractRange methods; build one with new stzListExtractor when you
+# only need to take things out. It works on its own copy, so a stzList passed in is never changed,
+# and what is left is read with Content. Every Extract method does two things at once: it removes
+# the items from the held list and returns them, the items that were taken out being the answer.
+# Extract(pItem) removes every occurrence, while ExtractNthOccurrence, ExtractFirstOccurrence and
+# ExtractLastOccurrence remove just one. A position outside the list raises (ExtractNth,
+# ExtractFirst, ExtractLast, ExtractSection, ExtractRange, Take, TakeLast), except the occurrence
+# methods, which answer an empty text when there is no such occurrence. Positions count from 1; the
+# CS forms take 0 to ignore case. Hebrew, Arabic and emoji items are extracted like any other text.
+#
+#   receiver   o1 = new stzListExtractor([ "a", "b", "c", "b", "d", "e" ])
+#   example    ? o1.ExtractNth(3)
+#              #--> c
+#              ? @@( o1.Content() )
+#              #--> [ "a", "b", "b", "d", "e" ]
+#              ? @@( o1.ExtractSection(2, 3) )
+#              #--> [ "b", "b" ]
+#              ? @@( o1.Content() )
+#              #--> [ "a", "d", "e" ]
+#              o2 = new stzListExtractor([ "a", "b", "a", "c", "b", "a" ])
+#              ? @@( o2.ExtractDuplicates() )
+#              #--> [ "a", "b", "a" ]
+#              ? @@( o2.Content() )
+#              #--> [ "a", "b", "c" ]
+#              o3 = new stzListExtractor([ 1, "a", [ 1, 2 ], 2, "שלום" ])
+#              ? @@( o3.ExtractStrings() )
+#              #--> [ "a", "שלום" ]
+#   see        stzList, stzListRemover, stzListGetter
+class stzListExtractor from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds an extractor over a list, given as a list or as a stzList object.
+	#
+	#   pListOrObj   the list to take items out of, or a stzList whose content is copied, any other
+	#                value raises an error
+	#   returns      nothing; the object is built
+	#   note         the extractor works on its own copy: taking items out never changes the list or
+	#                the stzList you passed in, so read what is left with Content
+	#   see          Content, ExtractFirst
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListExtractor! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the items still in the list, after the extractions made so far.
+	#
+	#   returns    a list
+	#   see        List, ExtractAll
+	def Content
+		return @oList.Content()
+	end
+	# Returns the items still in the list, after the extractions made so far.
+	#
+	#   returns    a list
+	#   note       the same answer as Content
+	#   see        Content, NumberOfItems
+	def List
+		return @oList.List()
+	end
+	# Returns how many items are still in the list.
+	#
+	#   returns    a number
+	#   see        Content, IsEmpty
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# TRUE if no item is left in the list.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfItems, Content
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	def ExtractCS(pxItem, pxCaseSensitive)
+		if not StzIsTrue(@oList.ContainsCS(pxItem, pxCaseSensitive))
+			StzRaise("Can't extract the item! It does not exist in the list.")
+		end
+		@oList.RemoveCS(pxItem, pxCaseSensitive)
+		return pxItem
+	end
+	# Takes an item out of the list and returns it, removing every occurrence of it.
+	#
+	#   pItem      the item to take out
+	#   returns    the item that was taken out
+	#   note       case counts: ExtractCS(pItem, 0) ignores case; ExtractMany(paItems) does the same
+	#              for several items and returns the list it was given
+	#   warning    an item that is absent raises Can't extract the item! It does not exist in the
+	#              list; it removes all the occurrences and not just one: a b c b d e loses both b
+	#   see        ExtractNthOccurrence, ExtractFirstOccurrence, ExtractNth
+	def Extract(pxItem)
+		return this.ExtractCS(pxItem, 1)
+	end
+	def ExtractManyCS(pxItems, pxCaseSensitive)
+		viPos = @oList.FindManyCS(pxItems, pxCaseSensitive)
+		@oList.RemoveItemsAtPositions(viPos)
+		return pxItems
+	end
+	def ExtractMany(pxItems)
+		return this.ExtractManyCS(pxItems, 1)
+	end
+	# Takes every item out of the list and returns them, leaving it empty.
+	#
+	#   returns    a list, the items that were in the list
+	#   see        Take, Content
+	def ExtractAll
+		xResult = this.Content()
+		@oList.RemoveAllItems()
+		return xResult
+	end
+	# Takes out the item at a position, counting from 1, and returns it.
+	#
+	#   n          the position of the item to take out
+	#   returns    the item that was taken out
+	#   note       the list closes up over the gap
+	#   warning    a position outside the list raises Index outside the list! naming the position
+	#              and the size
+	#   see        ExtractFirst, ExtractLast, ExtractSection
+	def ExtractNth(xN)
+		# Was `ring_remove(This.List(), n)` -- This.List() returns a list
+		# value, not a mutable reference into @oList.@vContent, so the
+		# removal didn't persist. Use the proper @oList.RemoveItemAtPosition
+		# which goes through UpdateWith and persists.
+		xItem = @oList.NthItem(xN)
+		@oList.RemoveItemAtPosition(xN)
+		return xItem
+	end
+	# Takes out the first item of the list and returns it.
+	#
+	#   returns    the item that was taken out
+	#   note       PopFirst is the same call
+	#   warning    on an empty list it raises Index outside the list!
+	#   see        ExtractLast, ExtractNth
+	def ExtractFirst
+		return this.ExtractNth(1)
+	end
+	# Takes out the last item of the list and returns it.
+	#
+	#   returns    the item that was taken out
+	#   note       Pop is the same call
+	#   warning    on an empty list it raises Index outside the list!
+	#   see        ExtractFirst, ExtractNth
+	def ExtractLast
+		return this.ExtractNth(this.NumberOfItems())
+	end
+	# Takes out the items from one position to another, both included, and returns them.
+	#
+	#   n1         the first position
+	#   n2         the last position
+	#   returns    a list, the items that were taken out
+	#   note       the items that stay close up over the gap
+	#   warning    a position outside the list raises Indexes out of range!, where Section of
+	#              stzListGetter would clip
+	#   see        ExtractRange, Take, ExtractNth
+	def ExtractSection(xN1, xN2)
+		xResult = @oList.Section(xN1, xN2)
+		@oList.RemoveSection(xN1, xN2)
+		return xResult
+	end
+	# Takes out a run of items given its first position and how many items it holds, and returns them.
+	#
+	#   pnStart    the first position
+	#   pnRange    how many items to take out
+	#   returns    a list, the items that were taken out
+	#   warning    a run that goes past the end raises Indexes out of range! (ExtractRange(2, 9) on
+	#              three items) instead of being cut at the end
+	#   see        ExtractSection, Take
+	def ExtractRange(pxStart, pxRange)
+		xResult = @oList.Range(pxStart, pxRange)
+		@oList.RemoveRange(pxStart, pxRange)
+		return xResult
+	end
+	def ExtractW(pxCondition)
+		viPos = @oList.FindW(pxCondition)
+		xResult = @oList.ItemsAtPositions(viPos)
+		@oList.RemoveItemsAtPositions(viPos)
+		return xResult
+	end
+	  #======================================================#
+	 #   EXTRACT NTH OCCURRENCE                             #
+	#======================================================#
+
+	def ExtractNthOccurrenceCS(xN, pxItem, pxCaseSensitive)
+		nPos = @oList.FindNthCS(xN, pxItem, pxCaseSensitive)
+		if nPos = 0
+			return ""
+		end
+		return this.ExtractNth(nPos)
+	end
+	# Takes out the nth occurrence of an item, leaving its other occurrences, and returns it.
+	#
+	#   n          which occurrence to take out, counting from 1
+	#   pItem      the item to look for
+	#   returns    the item that was taken out, or an empty text when there is no nth occurrence
+	#   note       an empty text from a missing occurrence cannot be told from an item that is an
+	#              empty text; ExtractNthOccurrenceCS(n, pItem, 0) ignores case and returns the item
+	#              as it is spelt in the list
+	#   see        ExtractFirstOccurrence, ExtractLastOccurrence, Extract
+	def ExtractNthOccurrence(xN, pxItem)
+		return this.ExtractNthOccurrenceCS(xN, pxItem, 1)
+	end
+	  #======================================================#
+	 #   EXTRACT FIRST / LAST OCCURRENCE                    #
+	#======================================================#
+
+	def ExtractFirstOccurrenceCS(pxItem, pxCaseSensitive)
+		return this.ExtractNthOccurrenceCS(1, pxItem, pxCaseSensitive)
+	end
+	# Takes out the first occurrence of an item, leaving the others, and returns it.
+	#
+	#   pItem      the item to look for
+	#   returns    the item that was taken out, or an empty text when it is absent
+	#   note       ExtractFirstOccurrenceCS(pItem, 0) ignores case and returns the item as it is
+	#              spelt in the list
+	#   see        ExtractLastOccurrence, ExtractNthOccurrence
+	def ExtractFirstOccurrence(pxItem)
+		return this.ExtractFirstOccurrenceCS(pxItem, 1)
+	end
+	def ExtractLastOccurrenceCS(pxItem, pxCaseSensitive)
+		nPos = @oList.FindLastCS(pxItem, pxCaseSensitive)
+		if nPos = 0
+			return ""
+		end
+		return this.ExtractNth(nPos)
+	end
+	# Takes out the last occurrence of an item, leaving the others, and returns it.
+	#
+	#   pItem      the item to look for
+	#   returns    the item that was taken out, or an empty text when it is absent
+	#   note       ExtractLastOccurrenceCS(pItem, 0) ignores case and returns the item as it is
+	#              spelt in the list
+	#   see        ExtractFirstOccurrence, ExtractNthOccurrence
+	def ExtractLastOccurrence(pxItem)
+		return this.ExtractLastOccurrenceCS(pxItem, 1)
+	end
+	  #======================================================#
+	 #   EXTRACT DUPLICATES                                 #
+	#======================================================#
+
+	def ExtractDuplicatesCS(pxCaseSensitive)
+		xEdList = @oList._EngineListFromContent()
+		# Engine returns a ready list of 1-based positions (built Zig-side).
+		viEdDupPos = StzEngineListFindDuplicatesCS(xEdList, pxCaseSensitive)
+		StzEngineListFree(xEdList)
+
+		nEdLen = Len(viEdDupPos)
+		if nEdLen = 0
+			return []
+		end
+
+		xEdContent = this.Content()
+		xEdDups = []
+		for iJEd = 1 to nEdLen
+			@AddItem(xEdDups, xEdContent[viEdDupPos[iJEd]])
+		end
+
+		for kEd = nEdLen to 1 step -1
+			@oList.RemoveItemAtPosition(viEdDupPos[kEd])
+		end
+
+		return xEdDups
+	end
+	# Takes out every repeat, that is each occurrence after the first of its item, and returns them.
+	#
+	#   returns    a list, the repeats that were taken out; [ ] when nothing repeats
+	#   note       the first occurrence of each item stays: a b a c b a gives a b a and leaves a b
+	#              c; case counts, and ExtractDuplicatesCS(0) also treats a and A as one item
+	#   see        ExtractNthOccurrence, Extract
+	def ExtractDuplicates
+		return this.ExtractDuplicatesCS(1)
+	end
+	  #======================================================#
+	 #   EXTRACT ITEMS OF TYPE                              #
+	#======================================================#
+
+	# Takes out every item that is a text and returns them, in their order.
+	#
+	#   returns    a list, the texts that were taken out
+	#   note       the other items stay in their order
+	#   see        ExtractNumbers, ExtractLists
+	def ExtractStrings
+		# Collect forward to preserve order, then remove in reverse pass
+		# to keep indices valid. `ring_remove(This.List(), ...)` was a
+		# no-op (List() returns a copy), and ListReversed wasnt defined.
+		xEsContent = this.Content()
+		nEsLen = Len(xEsContent)
+		xEsResult = []
+		viEsPos = []
+		for iEs = 1 to nEsLen
+			if IsString(xEsContent[iEs])
+				@AddItem(xEsResult, xEsContent[iEs])
+				@AddItem(viEsPos, iEs)
+			end
+		end
+		for iJEs = Len(viEsPos) to 1 step -1
+			@oList.RemoveItemAtPosition(viEsPos[iJEs])
+		end
+		return xEsResult
+	end
+	# Takes out every item that is a number and returns them, in their order.
+	#
+	#   returns    a list, the numbers that were taken out
+	#   note       the other items stay in their order
+	#   see        ExtractStrings, ExtractLists
+	def ExtractNumbers
+		xEnContent = this.Content()
+		nEnLen = Len(xEnContent)
+		xEnResult = []
+		viEnPos = []
+		for iEn = 1 to nEnLen
+			if IsNumber(xEnContent[iEn])
+				@AddItem(xEnResult, xEnContent[iEn])
+				@AddItem(viEnPos, iEn)
+			end
+		end
+		for iJEn = Len(viEnPos) to 1 step -1
+			@oList.RemoveItemAtPosition(viEnPos[iJEn])
+		end
+		return xEnResult
+	end
+	# Takes out every item that is a list and returns them, in their order.
+	#
+	#   returns    a list, the sublists that were taken out
+	#   note       the other items stay in their order
+	#   see        ExtractStrings, ExtractNumbers
+	def ExtractLists
+		xElContent = this.Content()
+		nElLen = Len(xElContent)
+		xElResult = []
+		viElPos = []
+		for iEl = 1 to nElLen
+			if IsList(xElContent[iEl])
+				@AddItem(xElResult, xElContent[iEl])
+				@AddItem(viElPos, iEl)
+			end
+		end
+		for iJEl = Len(viElPos) to 1 step -1
+			@oList.RemoveItemAtPosition(viElPos[iJEl])
+		end
+		return xElResult
+	end
+	  #======================================================#
+	 #   POP -- EXTRACT LAST (STACK STYLE)                  #
+	#======================================================#
+
+	def Pop
+		return this.ExtractLast()
+	end
+	def PopFirst
+		return this.ExtractFirst()
+	end
+	  #======================================================#
+	 #   TAKE -- EXTRACT N FROM START                       #
+	#======================================================#
+
+	# Takes out the first n items and returns them.
+	#
+	#   n          how many items to take from the start
+	#   returns    a list, the items that were taken out
+	#   note       an n of 0 or larger than the list raises Indexes out of range!
+	#   see        TakeLast, ExtractSection
+	def Take(xN)
+		return this.ExtractSection(1, xN)
+	end
+	# Takes out the last n items and returns them.
+	#
+	#   n          how many items to take from the end
+	#   returns    a list, the items that were taken out
+	#   note       an n of 0 or larger than the list raises Indexes out of range!
+	#   see        Take, ExtractSection
+	def TakeLast(xN)
+		nLen = this.NumberOfItems()
+		return this.ExtractSection(nLen - xN + 1, nLen)
+	end
+end

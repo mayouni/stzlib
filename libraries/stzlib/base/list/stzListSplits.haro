@@ -1,0 +1,840 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTSPLITS              #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List splits subclass -- split operations.   #
+#                  Engine-backed via stz_list_split_* C ABI.   #
+#                  For aliases, use stzListSplitsXT.            #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Cuts a list into parts: at an item, at positions, before or after one, into n parts, into parts of n items, by a condition or at a pace.
+#
+# It is the cutting helper of stzList, which builds one over itself for its Split, SplitXT,
+# SplittedXT, SplittedAsSectionsXT and SplittedAtPositions methods; build one with new stzListSplits
+# when you only need to cut. It works on its own copy, so a stzList passed in is never changed. The
+# answer is a list of parts, each part a list. Unlike the split of a text, a cut item is not thrown
+# away: it is kept and starts the next part, and a cut at position 1 or past the end adds no empty
+# part. A verb (Split, SplitAt, SplitBefore ...) cuts the held list in place and returns nothing, so
+# read Content afterwards, its Q form returning the splitter for chaining; the Splitted forms return
+# the parts and leave the splitter alone. SplitXT and SplittedXT take the options in one argument (a
+# position, a list of positions, or a pair such as [ :After, 3 ] or [ :ToNParts, 3 ]), and
+# SplittedAsSectionsXT answers the [ first, last ] positions of the parts. A number is always read
+# as a position, never as an item, so a list of numbers cannot be cut at one of its items.
+# SplitAfter with an item cuts only after its last occurrence. A pace of 0 in SplitAtPacer never
+# ends.
+#
+#   receiver   o1 = new stzListSplits([ "a", "b", "-", "c", "d", "-", "e" ])
+#   example    ? @@( o1.SplittedAt("-") )
+#              #--> [ [ "a", "b" ], [ "-", "c", "d" ], [ "-", "e" ] ]
+#              ? @@( o1.SplittedAfterPosition(3) )
+#              #--> [ [ "a", "b", "-" ], [ "c", "d", "-", "e" ] ]
+#              o2 = new stzListSplits([ 1, 2, 3, 4, 5, 6, 7 ])
+#              ? @@( o2.SplittedToNParts(3) )
+#              #--> [ [ 1, 2, 3 ], [ 4, 5 ], [ 6, 7 ] ]
+#              ? @@( o2.SplittedToPartsOfNItems(3) )
+#              #--> [ [ 1, 2, 3 ], [ 4, 5, 6 ], [ 7 ] ]
+#              ? @@( o2.SplittedW("@item % 3 = 0") )
+#              #--> [ [ 1, 2 ], [ 3, 4, 5 ], [ 6, 7 ] ]
+#              o2.SplitAtPositions([ 3, 6 ])
+#              ? @@( o2.Content() )
+#              #--> [ [ 1, 2 ], [ 3, 4, 5 ], [ 6, 7 ] ]
+#              o3 = new stzListSplits([ "שלום", "x", "😀", "x", "y" ])
+#              ? @@( o3.SplittedAt("x") )
+#              #--> [ [ "שלום" ], [ "x", "😀" ], [ "x", "y" ] ]
+#   see        stzList, stzListMerger, stzListGetter
+class stzListSplits from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a splitter over a list, given as a list or as a stzList object.
+	#
+	#   pListOrObj   the list to cut, or a stzList whose content is copied, any other value raises
+	#                an error
+	#   returns      nothing; the object is built
+	#   note         the splitter works on its own copy and never changes the list or the stzList
+	#                you passed in
+	#   see          Content, SplittedAt
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListSplits! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the list as it stands now, which is a list of parts after an in-place split.
+	#
+	#   returns    a list
+	#   see        NumberOfItems, SplittedAt
+	def Content
+		return @oList.Content()
+	end
+	# Returns how many items the list holds.
+	#
+	#   returns    a number
+	#   see        Content, IsEmpty
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# TRUE if the list holds no item.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfItems, Content
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	  #========================================#
+	 #    SPLITTING : THE GENERIC FUNCTION    #
+	#========================================#
+
+	def SplitCS(pxItemOrPos, pxCaseSensitive)
+
+		if IsList(pxItemOrPos)
+
+			if Len(pxItemOrPos) = 2 and IsString(pxItemOrPos[1]) and
+			   ( pxItemOrPos[1] = :xt or
+			     pxItemOrPos[1] = :atposition )
+
+				return this.SplitAtCS(pxItemOrPos[2], pxCaseSensitive)
+			end
+
+			if Len(pxItemOrPos) = 2 and IsString(pxItemOrPos[1]) and
+			   ( pxItemOrPos[1] = :before or
+			     pxItemOrPos[1] = :beforeposition )
+
+				return this.SplitBeforeCS(pxItemOrPos[2], pxCaseSensitive)
+			end
+
+			if Len(pxItemOrPos) = 2 and IsString(pxItemOrPos[1]) and
+			   ( pxItemOrPos[1] = :after or
+			     pxItemOrPos[1] = :afterposition )
+
+				return this.SplitAfterCS(pxItemOrPos[2], pxCaseSensitive)
+			end
+
+		end
+
+		return this.SplitAtCS(pxItemOrPos, pxCaseSensitive)
+	end
+	# Cuts the list into parts at an item or a position, in place, so the content becomes a list of parts.
+	#
+	#   pItemOrPos   an item to cut at, a position, or a pair such as [ :After, 3 ] or [ :Before, 3
+	#                ]
+	#   returns      nothing; the content changes. SplitQ returns the splitter for chaining
+	#   note         the cut item starts the next part and is kept, and an item that is absent
+	#                leaves one part holding everything
+	#   warning      a number is always read as a position, never as an item: Split(30) on 10 20 30
+	#                40 50 cuts nothing and answers one part, even though 30 is an item; the call
+	#                changes the content and returns an empty text, so print Content afterwards; a
+	#                second call on the cut list works on its parts and wraps them again
+	#   see          SplitAt, SplitBefore, SplitAfter, SplittedAt
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def Split(pxItemOrPos)
+		return this.SplitCS(pxItemOrPos, 1)
+	end
+		def SplitQ(pxItemOrPos)
+			this.Split(pxItemOrPos)
+			return this
+		end
+	  #=====================================================#
+	 #  SPLITTING AT POSITIONS -- THE FOUNDATIONAL METHOD  #
+	#=====================================================#
+
+	# Cuts the list so that a new part starts at each given position, in place.
+	#
+	#   panPos     the positions where a new part starts, each from 1
+	#   returns    nothing; the content changes. SplitAtPositionsQ returns the splitter for chaining
+	#   note       position 1 and positions past the end are ignored, and positions given in any
+	#              order or twice are cut once, so [ 4, 2 ] on 1 to 5 gives the parts [ 1 ], [ 2, 3
+	#              ] and [ 4, 5 ]; an empty list of positions gives one part
+	#   see        SplittedAtPositions, SplitAtPosition
+	def SplitAtPositions(pviPos)
+		# Engine-backed: marshal list + positions, call split_at
+		# INDEX_BASE=1: convert 1-based positions to 0-based for engine
+		xSapAdj = []
+		nPanPosLen2 = Len(pviPos)
+		for iSap = 1 to nPanPosLen2
+			xSapAdj + (pviPos[iSap] - 1)
+		end
+
+		xSapList = StzEngineMarshalList(@oList.Content())
+		xSapPos = StzEngineMarshalList(xSapAdj)
+		xSapResult = StzEngineListSplitAt(xSapList, xSapPos)
+		xSapResult = StzEngineListContentToRingList(xSapResult)
+		StzEngineListFree(xSapResult)
+		StzEngineListFree(xSapPos)
+		StzEngineListFree(xSapList)
+
+		@oList.UpdateWith(xSapResult)
+	end
+		def SplitAtPositionsQ(pviPos)
+			this.SplitAtPositions(pviPos)
+			return this
+		end
+		# Cuts the list so that a new part starts at each given position, in place.
+		#
+		#   panPos     the positions where a new part starts, each from 1
+		#   returns    nothing; the content changes
+		#   note       the same call as SplitAtPositions
+		#   see        SplitAtPositions, SplittedAtPositions
+		def SplitAtThesePositions(pviPos)
+			this.SplitAtPositions(pviPos)
+		end
+			def SplitAtThesePositionsQ(pviPos)
+				this.SplitAtThesePositions(pviPos)
+				return this
+			end
+	# Returns the list cut into parts, a new part starting at each given position, leaving the splitter as it was.
+	#
+	#   panPos     the positions where a new part starts, each from 1
+	#   returns    a list of lists
+	#   note       position 1 and positions past the end are ignored; [ 3, 6 ] on a b - c d - e
+	#              gives the parts [ a, b ], [ -, c, d ] and [ -, e ]
+	#   see        SplitAtPositions, SplittedAt
+	def SplittedAtPositions(pviPos)
+		# INDEX_BASE=1: convert to 0-based for engine
+		xSadAdj = []
+		nPanPosLen = Len(pviPos)
+		for iSad = 1 to nPanPosLen
+			xSadAdj + (pviPos[iSad] - 1)
+		end
+
+		xSadList = StzEngineMarshalList(@oList.Content())
+		xSadPos = StzEngineMarshalList(xSadAdj)
+		xSadResult = StzEngineListSplitAt(xSadList, xSadPos)
+		xSadResult = StzEngineListContentToRingList(xSadResult)
+		StzEngineListFree(xSadResult)
+		StzEngineListFree(xSadPos)
+		StzEngineListFree(xSadList)
+
+		return xSadResult
+	end
+		def SplittedAtThesePositions(pviPos)
+			return this.SplittedAtPositions(pviPos)
+		end
+	  #======================================#
+	 #  SPLITTING BEFORE A GIVEN POSITION   #
+	#======================================#
+
+	# Cuts the list in two just before a position, in place.
+	#
+	#   _n_        the position that starts the second part, from 1
+	#   returns    nothing; the content changes. SplitBeforePositionQ returns the splitter for
+	#              chaining
+	#   note       a position below 2 or past the end leaves one part
+	#   see        SplittedBeforePosition, SplitAfterPosition
+	def SplitBeforePosition(xN)
+		# Engine-backed: stz_list_split_before
+		xSbpList = StzEngineMarshalList(@oList.Content())
+		xSbpResult = StzEngineListSplitBefore(xSbpList, xN)
+		xSbpResult = StzEngineListContentToRingList(xSbpResult)
+		StzEngineListFree(xSbpResult)
+		StzEngineListFree(xSbpList)
+
+		@oList.UpdateWith(xSbpResult)
+	end
+		def SplitBeforePositionQ(xN)
+			this.SplitBeforePosition(xN)
+			return this
+		end
+	# Returns the list cut in two just before a position, leaving the splitter as it was.
+	#
+	#   _n_        the position that starts the second part, from 1
+	#   returns    a list of two lists
+	#   note       a position below 2 or past the end gives one part
+	#   see        SplitBeforePosition, SplittedAfterPosition
+	def SplittedBeforePosition(xN)
+		xSbdList = StzEngineMarshalList(@oList.Content())
+		xSbdResult = StzEngineListSplitBefore(xSbdList, xN)
+		xSbdResult = StzEngineListContentToRingList(xSbdResult)
+		StzEngineListFree(xSbdResult)
+		StzEngineListFree(xSbdList)
+
+		return xSbdResult
+	end
+	  #===================================#
+	 #  SPLITTING BEFORE A GIVEN ITEM    #
+	#===================================#
+
+	def SplitBeforeCS(pxItem, pxCaseSensitive)
+		if IsNumber(pxItem)
+			this.SplitBeforePosition(pxItem)
+		else
+			viSbcPos = @oList.FindAllCS(pxItem, pxCaseSensitive)
+			if Len(viSbcPos) > 0
+				this.SplitAtPositions(viSbcPos)
+			end
+		end
+	end
+		def SplitBeforeCSQ(pxItem, pxCaseSensitive)
+			this.SplitBeforeCS(pxItem, pxCaseSensitive)
+			return this
+		end
+	# Cuts the list just before each occurrence of an item, in place, keeping the item at the start of its part.
+	#
+	#   pItem      the item to cut before
+	#   returns    nothing; the content changes. SplitBeforeQ returns the splitter for chaining
+	#   note       an absent item leaves the list flat, as it was, where SplitAt wraps it as one
+	#              part; SplitBeforeCS(pItem, 0) ignores case
+	#   see        SplitAfter, SplitAt, SplitBeforePosition
+	def SplitBefore(pxItem)
+		return this.SplitBeforeCS(pxItem, 1)
+	end
+		def SplitBeforeQ(pxItem)
+			this.SplitBefore(pxItem)
+			return this
+		end
+	  #=====================================#
+	 #  SPLITTING AFTER A GIVEN POSITION   #
+	#=====================================#
+
+	# Cuts the list in two just after a position, in place.
+	#
+	#   _n_        the position that ends the first part, from 1
+	#   returns    nothing; the content changes. SplitAfterPositionQ returns the splitter for
+	#              chaining
+	#   note       a position at or past the last item leaves one part
+	#   see        SplittedAfterPosition, SplitBeforePosition
+	def SplitAfterPosition(xN)
+		# Engine-backed: stz_list_split_after
+		xSfpList = StzEngineMarshalList(@oList.Content())
+		xSfpResult = StzEngineListSplitAfter(xSfpList, xN)
+		xSfpResult = StzEngineListContentToRingList(xSfpResult)
+		StzEngineListFree(xSfpResult)
+		StzEngineListFree(xSfpList)
+
+		@oList.UpdateWith(xSfpResult)
+	end
+		def SplitAfterPositionQ(xN)
+			this.SplitAfterPosition(xN)
+			return this
+		end
+	# Returns the list cut in two just after a position, leaving the splitter as it was.
+	#
+	#   _n_        the position that ends the first part, from 1
+	#   returns    a list of two lists
+	#   note       a position at or past the last item gives one part
+	#   see        SplitAfterPosition, SplittedBeforePosition
+	def SplittedAfterPosition(xN)
+		xSfdList = StzEngineMarshalList(@oList.Content())
+		xSfdResult = StzEngineListSplitAfter(xSfdList, xN)
+		xSfdResult = StzEngineListContentToRingList(xSfdResult)
+		StzEngineListFree(xSfdResult)
+		StzEngineListFree(xSfdList)
+
+		return xSfdResult
+	end
+	  #=================================#
+	 #  SPLITTING AFTER A GIVEN ITEM   #
+	#=================================#
+
+	def SplitAfterCS(pxItem, pxCaseSensitive)
+		if IsNumber(pxItem)
+			this.SplitAfterPosition(pxItem)
+		else
+			viSacPos = @oList.FindAllCS(pxItem, pxCaseSensitive)
+			if Len(viSacPos) > 0
+				# Split after the last occurrence found
+				this.SplitAfterPosition(viSacPos[Len(viSacPos)])
+			end
+		end
+	end
+		def SplitAfterCSQ(pxItem, pxCaseSensitive)
+			this.SplitAfterCS(pxItem, pxCaseSensitive)
+			return this
+		end
+	# Cuts the list just after the LAST occurrence of an item, in place, so it makes two parts at most.
+	#
+	#   pItem      the item to cut after
+	#   returns    nothing; the content changes. SplitAfterQ returns the splitter for chaining
+	#   note       unlike SplitBefore it does not cut at every occurrence: a b - c d - e cut after -
+	#              gives the parts [ a, b, -, c, d, - ] and [ e ]; SplitAfterCS(pItem, 0) ignores
+	#              case; an absent item leaves the list as it was
+	#   see        SplitBefore, SplitAfterPosition
+	def SplitAfter(pxItem)
+		return this.SplitAfterCS(pxItem, 1)
+	end
+		def SplitAfterQ(pxItem)
+			this.SplitAfter(pxItem)
+			return this
+		end
+	  #==================================#
+	 #  SPLITTING AT A GIVEN POSITION   #
+	#==================================#
+
+	# Cuts the list in two just before a position, in place.
+	#
+	#   _n_        the position that starts the second part, from 1
+	#   returns    nothing; the content changes. SplitAtPositionQ returns the splitter for chaining
+	#   note       the same cut as SplitBeforePosition
+	#   see        SplitBeforePosition, SplitAtPositions
+	def SplitAtPosition(xN)
+		# "Split at position N" = split before position N
+		this.SplitBeforePosition(xN)
+	end
+		def SplitAtPositionQ(xN)
+			this.SplitAtPosition(xN)
+			return this
+		end
+	def SplittedAtPosition(xN)
+		return this.SplittedBeforePosition(xN)
+	end
+	  #================================#
+	 #  SPLITTING AT A GIVEN ITEM     #
+	#================================#
+
+	def SplitAtCS(pxItem, pxCaseSensitive)
+		if IsNumber(pxItem)
+			this.SplitAtPosition(pxItem)
+		else
+			viSatPos = @oList.FindAllCS(pxItem, pxCaseSensitive)
+			this.SplitAtPositions(viSatPos)
+		end
+	end
+		def SplitAtCSQ(pxItem, pxCaseSensitive)
+			this.SplitAtCS(pxItem, pxCaseSensitive)
+			return this
+		end
+	# Cuts the list at each occurrence of an item, in place, so the item starts a new part and is kept.
+	#
+	#   pItem      the item to cut at
+	#   returns    nothing; the content changes. SplitAtQ returns the splitter for chaining
+	#   note       a b - c d - e cut at - gives the parts [ a, b ], [ -, c, d ] and [ -, e ]; an
+	#              absent item gives one part holding everything, where SplitBefore leaves the list
+	#              flat; SplitAtCS(pItem, 0) ignores case
+	#   see        SplittedAt, SplitBefore, SplitAfter
+	def SplitAt(pxItem)
+		return this.SplitAtCS(pxItem, 1)
+	end
+		def SplitAtQ(pxItem)
+			this.SplitAt(pxItem)
+			return this
+		end
+	def SplittedAtCS(pxItem, pxCaseSensitive)
+		if IsNumber(pxItem)
+			return this.SplittedAtPosition(pxItem)
+		end
+		viSadcPos = @oList.FindAllCS(pxItem, pxCaseSensitive)
+		return this.SplittedAtPositions(viSadcPos)
+	end
+	# Returns the list cut at each occurrence of an item, leaving the splitter as it was.
+	#
+	#   pItem      the item to cut at
+	#   returns    a list of lists
+	#   note       the item starts the next part and is kept; SplittedAtCS(pItem, 0) ignores case,
+	#              so X and x both cut
+	#   see        SplitAt, SplittedAtPositions
+	def SplittedAt(pxItem)
+		return this.SplittedAtCS(pxItem, 1)
+	end
+	  #==============================#
+	 #  SPLITTING TO N EQUAL PARTS  #
+	#==============================#
+
+	# Cuts the list into n consecutive parts of nearly equal size, in place.
+	#
+	#   _n_        how many parts to make
+	#   returns    nothing; the content changes. SplitToNPartsQ returns the splitter for chaining
+	#   note       7 items in 3 parts give 3, 2 and 2 items, the extra items going to the first
+	#              parts; an n larger than the count gives one part per item, and 0 gives [ ]
+	#   see        SplittedToNParts, SplitToPartsOfNItems
+	def SplitToNParts(xN)
+		# Mutator form: divide into n parts (see SplittedToNParts).
+		@oList.UpdateWith( this.SplittedToNParts(xN) )
+	end
+		def SplitToNPartsQ(xN)
+			this.SplitToNParts(xN)
+			return this
+		end
+	# Returns the list cut into n consecutive parts of nearly equal size, leaving the splitter as it was.
+	#
+	#   _n_        how many parts to make
+	#   returns    a list of lists
+	#   note       7 items in 3 parts give 3, 2 and 2 items; an n larger than the count gives one
+	#              part per item, and 0 or an empty list gives [ ]
+	#   see        SplitToNParts, SplittedToPartsOfNItems
+	def SplittedToNParts(xN)
+		# Divide the list into n parts of as-equal-as-possible size: the
+		# documented "/ n -> n parts" contract ([1..6] -> [[1,2],[3,4],[5,6]],
+		# 3 items / 3 -> [[a],[b],[c]]). The remainder is front-loaded -- the
+		# first (len mod n) parts get one extra item (numpy array_split
+		# convention). This is distinct from SplittedToPartsOfNItems, which
+		# chunks by a fixed SIZE. The old ceil-chunk approximation produced
+		# the wrong count when n was close to len (e.g. 7 items / 5).
+		nSndLen = this.NumberOfItems()
+		if xN <= 0 or nSndLen = 0
+			return []
+		end
+		xN = Floor(xN)
+		xSrc = @oList.Content()
+		xSndResult = []
+		nBase = Floor(nSndLen / xN)
+		nRem = nSndLen % xN
+		iCur = 1
+		for iSp = 1 to xN
+			nSz = nBase
+			if iSp <= nRem
+				nSz = nSz + 1
+			end
+			if nSz = 0
+				loop
+			end
+			xPart = []
+			iEnd = iCur + nSz - 1
+			for iJSp = iCur to iEnd
+				xPart + xSrc[iJSp]
+			end
+			xSndResult + xPart
+			iCur = iEnd + 1
+		end
+
+		return xSndResult
+	end
+	  #=================================#
+	 #  SPLITTING TO PARTS OF N ITEMS  #
+	#=================================#
+
+	# Cuts the list into consecutive parts of n items each, the last one possibly shorter, in place.
+	#
+	#   _n_        how many items each part holds
+	#   returns    nothing; the content changes. SplitToPartsOfNItemsQ returns the splitter for
+	#              chaining
+	#   note       7 items in parts of 3 give 3, 3 and 1 items; 0 gives [ ]
+	#   see        SplittedToPartsOfNItems, SplitToNParts
+	def SplitToPartsOfNItems(xN)
+		# Engine-backed: stz_list_split_to_parts_of_n
+		xSpnList = StzEngineMarshalList(@oList.Content())
+		xSpnResult = StzEngineListSplitToPartsOfN(xSpnList, xN)
+		xSpnResult = StzEngineListContentToRingList(xSpnResult)
+		StzEngineListFree(xSpnResult)
+		StzEngineListFree(xSpnList)
+
+		@oList.UpdateWith(xSpnResult)
+	end
+		def SplitToPartsOfNItemsQ(xN)
+			this.SplitToPartsOfNItems(xN)
+			return this
+		end
+		# Cuts the list into consecutive parts of n items each, the last one possibly shorter, in place.
+		#
+		#   _n_        how many items each part holds
+		#   returns    nothing; the content changes
+		#   note       the same call as SplitToPartsOfNItems
+		#   see        SplitToPartsOfNItems, SplittedToPartsOfNItems
+		def SplitToPartsOf(xN)
+			this.SplitToPartsOfNItems(xN)
+		end
+			def SplitToPartsOfQ(xN)
+				this.SplitToPartsOf(xN)
+				return this
+			end
+	# Returns the list cut into consecutive parts of n items each, leaving the splitter as it was.
+	#
+	#   _n_        how many items each part holds
+	#   returns    a list of lists
+	#   note       7 items in parts of 3 give 3, 3 and 1 items; 0 gives [ ]; SplittedToPartsOf is
+	#              the same call
+	#   see        SplitToPartsOfNItems, SplittedToNParts
+	def SplittedToPartsOfNItems(xN)
+		xSpdList = StzEngineMarshalList(@oList.Content())
+		xSpdResult = StzEngineListSplitToPartsOfN(xSpdList, xN)
+		xSpdResult = StzEngineListContentToRingList(xSpdResult)
+		StzEngineListFree(xSpdResult)
+		StzEngineListFree(xSpdList)
+
+		return xSpdResult
+	end
+		def SplittedToPartsOf(xN)
+			return this.SplittedToPartsOfNItems(xN)
+		end
+	  #===============================#
+	 #  SPLITTING USING A CONDITION  #
+	#===============================#
+
+	def SplitW(pxCondition)
+		viSwPos = @oList.FindW(pxCondition)
+		this.SplitAtPositions(viSwPos)
+	end
+		def SplitWQ(pxCondition)
+			this.SplitW(pxCondition)
+			return this
+		end
+	# Returns the list cut just before each item that satisfies a condition, leaving the splitter as it was.
+	#
+	#   pcCondition   the test, written with @item for the current item, such as "@item % 3 = 0"
+	#   returns       a list of lists
+	#   note          the item that satisfies the test starts the next part and is kept; 1 to 7 with
+	#                 "@item % 3 = 0" gives the parts [ 1, 2 ], [ 3, 4, 5 ] and [ 6, 7 ]; SplitW
+	#                 cuts in place
+	#   see           SplittedAt, SplittedAtPositions
+	def SplittedW(pxCondition)
+		viSwdPos = @oList.FindW(pxCondition)
+		return this.SplittedAtPositions(viSwdPos)
+	end
+	# SplitW / SplittedW -- narrative-test aliases over the W form.
+
+
+
+	# SplitAtW(pcCondition) -- split AT the positions where the
+	# predicate is true (i.e. the matching elements become break
+	# points). Same semantics as SplitW; aliased here for the
+	# "SplitAt+W" spelling.
+	def SplitAtW(pxCondition)
+		this.SplitW(pxCondition)
+	end
+		def SplitAtWQ(pxCondition)
+			this.SplitAtW(pxCondition)
+			return this
+		end
+	  #===================================#
+	 #  SPLITTING USING A GIVEN PACER    #
+	#===================================#
+
+	# Cuts the list at a start position and then every given number of positions after it, in place.
+	#
+	#   nPace      the distance between two cuts
+	#   nStart     the first position where a part starts
+	#   returns    nothing; the content changes. SplitAtPacerQ returns the splitter for chaining
+	#   note       1 to 7 with pace 3 from 3 gives the parts [ 1, 2 ], [ 3, 4, 5 ] and [ 6, 7 ]
+	#   warning    a pace of 0 never ends: the code adds positions in a loop that does not advance
+	#              (read from the code, not run, since it would fill the memory)
+	#   see        SplittedAtPacer, SplitAtPositions
+	def SplitAtPacer(nPace, nStart)
+		# Generate positions at the given pace
+		viPcrPos = []
+		nPcrLen = this.NumberOfItems()
+		iPcr = nStart
+		while iPcr <= nPcrLen
+			viPcrPos + iPcr
+			iPcr = iPcr + nPace
+		end
+
+		this.SplitAtPositions(viPcrPos)
+	end
+		def SplitAtPacerQ(nPace, nStart)
+			this.SplitAtPacer(nPace, nStart)
+			return this
+		end
+	# Returns the list cut at a start position and then every given number of positions after it, leaving the splitter as it was.
+	#
+	#   nPace      the distance between two cuts
+	#   nStart     the first position where a part starts
+	#   returns    a list of lists
+	#   note       1 to 7 with pace 2 from 2 gives the parts [ 1 ], [ 2, 3 ], [ 4, 5 ] and [ 6, 7 ]
+	#   warning    a pace of 0 never ends, as in SplitAtPacer (read from the code, not run)
+	#   see        SplitAtPacer, SplittedAtPositions
+	def SplittedAtPacer(nPace, nStart)
+		viSdpcrPos = []
+		nSdpcrLen = this.NumberOfItems()
+		iSdpcr = nStart
+		while iSdpcr <= nSdpcrLen
+			viSdpcrPos + iSdpcr
+			iSdpcr = iSdpcr + nPace
+		end
+
+		return this.SplittedAtPositions(viSdpcrPos)
+	end
+	# SplitAtCSZZ(pItem, pCaseSensitive): each split-section as [start, end].
+	def SplitAtCSZZ(pxItem, pxCaseSensitive)
+		xL = @oList.List()
+		nL = Len(xL)
+		xPos = []
+		for i = 1 to nL
+			if StzIsTrue(BothAreEqualCS(xL[i], pxItem, pxCaseSensitive)) xPos + i end
+		end
+		xR = []
+		nPL = Len(xPos)
+		xPrev = 0
+		for i = 1 to nPL
+			xR + [ xPrev + 1, xPos[i] - 1 ]
+			xPrev = xPos[i]
+		end
+		xR + [ xPrev + 1, nL ]
+		return xR
+	end
+	  #=====================================================#
+	 #  SPLITTING WITH OPTIONS -- THE XT FORMS             #
+	#=====================================================#
+
+	# Turns the options of an XT form into [ kind, argument ].
+	#   kind  "before" : the argument lists the positions where a new part starts
+	#         "after"  : the argument lists the positions after which a new part starts
+	#         "at"     : the argument lists the positions where a new part starts, as "before" does
+	#         "parts"  : the argument is the number of parts
+	#         "size"   : the argument is the number of items in each part
+	def _XTResolve(xP)
+		xXrKey = ""
+		xXrArg = ""
+		bXrNamed = false
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1])
+			xXrKey = Lower(xP[1])
+			xXrArg = xP[2]
+			bXrNamed = true
+		end
+
+		if bXrNamed
+			xXrNames = [
+				[ "at", "before" ], [ "atposition", "before" ], [ "atthisposition", "before" ],
+				[ "atpositions", "at" ], [ "atthesepositions", "at" ], [ "atmanypositions", "at" ],
+				[ "before", "before" ], [ "beforeposition", "before" ], [ "beforethisposition", "before" ],
+				[ "beforepositions", "before" ], [ "beforethesepositions", "before" ],
+				[ "beforemanypositions", "before" ],
+				[ "after", "after" ], [ "afterposition", "after" ], [ "afterthisposition", "after" ],
+				[ "afterpositions", "after" ], [ "afterthesepositions", "after" ],
+				[ "aftermanypositions", "after" ],
+				[ "tonparts", "parts" ], [ "topartsofnitems", "size" ], [ "topartsofexactlynitems", "size" ]
+			]
+			nXrNames = Len(xXrNames)
+			for iXr = 1 to nXrNames
+				if xXrNames[iXr][1] = xXrKey
+					tXrKind = xXrNames[iXr][2]
+					if tXrKind = "parts" or tXrKind = "size"
+						return [ tXrKind, xXrArg ]
+					end
+					xXrList = []
+					if IsNumber(xXrArg)
+						xXrList + xXrArg
+					elseif IsList(xXrArg)
+						xXrList = xXrArg
+					else
+						return [ "at", [] ]
+					end
+					return [ tXrKind, xXrList ]
+				end
+			end
+		end
+
+		if IsNumber(xP)
+			return [ "before", [ xP ] ]
+		end
+
+		bXrNums = IsList(xP) and Len(xP) > 0
+		if bXrNums
+			nXrP = Len(xP)
+			for iXr = 1 to nXrP
+				if not IsNumber(xP[iXr])
+					bXrNums = false
+					exit
+				end
+			end
+		end
+		if bXrNums
+			return [ "at", xP ]
+		end
+
+		return [ "at", @oList.FindAllCS(xP, 1) ]
+	end
+	# Orders positions ascending, without repeats and without those outside nMin to nMax.
+	def _XTSortedPositions(pviPos, nMin, nMax)
+		viXsOut = []
+		nXsLen = Len(pviPos)
+		for iXs = 1 to nXsLen
+			nXsPos = pviPos[iXs]
+			if nXsPos >= nMin and nXsPos <= nMax and Find(viXsOut, nXsPos) = 0
+				nXsAt = Len(viXsOut) + 1
+				while nXsAt > 1 and viXsOut[nXsAt - 1] > nXsPos
+					nXsAt = nXsAt - 1
+				end
+				ring_insert(viXsOut, nXsAt, nXsPos)
+			end
+		end
+		return viXsOut
+	end
+	# Returns the parts the options cut the list into; the list is unchanged.
+	#
+	#   p          the split options, in the forms SplitXT takes
+	#   returns    a list of lists, one per part
+	#   see        SplitXT, SplittedAsSectionsXT
+	def SplittedXT(xP)
+		xXtPlan = this._XTResolve(xP)
+		tXtKind = xXtPlan[1]
+		xXtArg = xXtPlan[2]
+		if tXtKind = "before"
+			return @oList.SplittedBeforePositions(xXtArg)
+		elseif tXtKind = "after"
+			return @oList.SplittedAfterPositions(xXtArg)
+		elseif tXtKind = "parts"
+			return this.SplittedToNParts(xXtArg)
+		elseif tXtKind = "size"
+			return this.SplittedToPartsOfNItems(xXtArg)
+		end
+		return this.SplittedAtPositions(xXtArg)
+	end
+	# Cuts the list into the parts the options give, in place.
+	def SplitXT(xP)
+		@oList.UpdateWith( this.SplittedXT(xP) )
+	end
+		def SplitXTQ(xP)
+			this.SplitXT(xP)
+			return this
+		end
+	# Returns the [ first, last ] position pair of each part the options give; the list is unchanged.
+	#
+	#   p          the split options, in the forms SplitXT takes
+	#   returns    a list of [ first, last ] pairs
+	#   see        SplittedXT, SplitAsSectionsXT
+	def SplittedAsSectionsXT(xP)
+		xSxPlan = this._XTResolve(xP)
+		tSxKind = xSxPlan[1]
+		xSxArg = xSxPlan[2]
+		nSxLen = this.NumberOfItems()
+		xSxOut = []
+
+		if tSxKind = "parts" or tSxKind = "size"
+			xSxParts = this.SplittedXT(xP)
+			nSxParts = Len(xSxParts)
+			nSxFrom = 1
+			for iSx = 1 to nSxParts
+				nSxTo = nSxFrom + Len(xSxParts[iSx]) - 1
+				xSxOut + [ nSxFrom, nSxTo ]
+				nSxFrom = nSxTo + 1
+			end
+			return xSxOut
+		end
+
+		# "before" and "at" (the engine cuts before the position, keeping its item) and "after":
+		# a part starts at each position, or just past it
+		viSxStarts = []
+		nSxArg = Len(xSxArg)
+		for iSx = 1 to nSxArg
+			if tSxKind = "after"
+				viSxStarts + (xSxArg[iSx] + 1)
+			else
+				viSxStarts + xSxArg[iSx]
+			end
+		end
+		viSxStarts = this._XTSortedPositions(viSxStarts, 2, nSxLen)
+		nSxStarts = Len(viSxStarts)
+		nSxFrom = 1
+		for iSx = 1 to nSxStarts
+			xSxOut + [ nSxFrom, viSxStarts[iSx] - 1 ]
+			nSxFrom = viSxStarts[iSx]
+		end
+		if nSxLen > 0
+			xSxOut + [ nSxFrom, nSxLen ]
+		end
+		return xSxOut
+	end
+	# Returns the [ first, last ] position pair of each part the options give; the list is unchanged.
+	def SplitAsSectionsXT(xP)
+		return this.SplittedAsSectionsXT(xP)
+	end
+end

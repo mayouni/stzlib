@@ -1,0 +1,8702 @@
+﻿#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTFUNC                #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : Q-constructors for stzList modular classes. #
+#                  Utility functions (Map, Filter, Reduce,     #
+#                  sorting, comparison, etc.) live in           #
+#                  stzlist.ring to avoid redefinition errors.   #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/FUNCTIONS  ///
+#///////////////
+
+	  #============================================#
+	 #  ENGINE MARSHALING (Ring list -> Engine)   #
+	#============================================#
+
+	func StzEngineMarshalList(xList)
+		return StzEngineListMarshalFromRingList(xList)
+	end
+	func StzEngineMarshalListValue(xList)
+		xVal = StzEngineValueNewList()
+		nLen = Len(xList)
+		for i = 1 to nLen
+			xItem = xList[i]
+			if IsNumber(xItem)
+				if Floor(xItem) = xItem
+					xPItem = StzEngineValueNewInt(xItem)
+				else
+					xPItem = StzEngineValueNewFloat(xItem)
+				end
+				StzEngineValueListAppend(xVal, xPItem)
+				StzEngineValueFree(xPItem)
+			elseif IsString(xItem)
+				xPItem = StzEngineValueNewString(xItem)
+				StzEngineValueListAppend(xVal, xPItem)
+				StzEngineValueFree(xPItem)
+			elseif IsList(xItem)
+				xCopy = []
+				nItemLen = Len(xItem)
+				for j = 1 to nItemLen
+					xCopy + xItem[j]
+				end
+				xSubVal = StzEngineMarshalListValue(xCopy)
+				StzEngineValueListAppend(xVal, xSubVal)
+				StzEngineValueFree(xSubVal)
+			end
+		end
+		return xVal
+	end
+	  #============================================#
+	 #  ENGINE UNMARSHALING (engine -> list)        #
+	#============================================#
+
+	func StzEngineContentFromList(pxList)
+		if StzIsTrue(StzIsNullValue(pxList))
+			return []
+		end
+
+		# Bulk engine->Ring unmarshal in ONE bridge call (engine builds the
+		# whole Ring structure, nested lists included). The old per-item Ring
+		# loop below made millions of FFI round-trips and was O(n)-with-huge-
+		# constant at scale; kept only as a defensive fallback.
+		xFastEcf = StzEngineListContentToRingList(pxList)
+		if IsList(xFastEcf)
+			return xFastEcf
+		end
+
+		nEcfLen = StzEngineListLen(pxList)
+		xEcfResult = []
+
+		for iEcf = 1 to nEcfLen
+			nEcfType = StzEngineListItemType(pxList, iEcf)
+			switch nEcfType
+			case 2
+				xEcfResult + StzEngineListGetInt(pxList, iEcf)
+			case 3
+				xEcfResult + StzEngineListGetFloat(pxList, iEcf)
+			case 4
+				xEcfResult + StzEngineListGetString(pxList, iEcf)
+			case 5
+				xEcfSub = StzEngineListGetSubList(pxList, iEcf)
+				if not StzIsTrue(StzIsNullValue(xEcfSub))
+					# Save loop state before recursion (Ring vars are global)
+					nEcfSaveLen = nEcfLen
+					iEcfSave = iEcf
+
+					xEcfSubContent = StzEngineContentFromList(xEcfSub)
+					xEcfResult + xEcfSubContent
+					StzEngineListFree(xEcfSub)
+
+					# Restore loop state after recursion
+					nEcfLen = nEcfSaveLen
+					iEcf = iEcfSave
+				else
+					xEcfResult + []
+				end
+			else
+				xEcfResult + ""
+			end
+		end
+
+		return xEcfResult
+	end
+	  #============================================#
+	 #  Q-CONSTRUCTORS FOR MODULAR CLASSES        #
+	#============================================#
+
+	#-- Core
+
+	func StzListCoreQ(pxList)
+		return new stzList(pxList)
+	end
+	#-- Extended (with aliases)
+
+	func StzListXTQ(pxList)
+		return new stzListXT(pxList)
+	end
+	#-- Finder
+
+	func StzListFinderQ(pxList)
+		return new stzListFinder(pxList)
+	end
+	func StzListFinderXTQ(pxList)
+		return new stzListFinderXT(pxList)
+	end
+	#-- Replacer
+
+	func StzListReplacerQ(pxList)
+		return new stzListReplacer(pxList)
+	end
+	func StzListReplacerXTQ(pxList)
+		return new stzListReplacerXT(pxList)
+	end
+	#-- Remover
+
+	func StzListRemoverQ(pxList)
+		return new stzListRemover(pxList)
+	end
+	func StzListRemoverXTQ(pxList)
+		return new stzListRemoverXT(pxList)
+	end
+	#-- Inserter
+
+	func StzListInserterQ(pxList)
+		return new stzListInserter(pxList)
+	end
+	func StzListInserterXTQ(pxList)
+		return new stzListInserterXT(pxList)
+	end
+	#-- Sorter
+
+	func StzListSorterQ(pxList)
+		return new stzListSorter(pxList)
+	end
+	func StzListSorterXTQ(pxList)
+		return new stzListSorterXT(pxList)
+	end
+	#-- Walker
+
+	func StzListWalkerQ(pxList)
+		return new stzListWalker(pxList)
+	end
+	func StzListWalkerXTQ(pxList)
+		return new stzListWalkerXT(pxList)
+	end
+	#-- Checker
+
+	func StzListCheckerQ(pxList)
+		return new stzListChecker(pxList)
+	end
+	func StzListCheckerXTQ(pxList)
+		return new stzListCheckerXT(pxList)
+	end
+	#-- Duplicates
+
+	func StzListDuplicatesQ(pxList)
+		return new stzListDuplicates(pxList)
+	end
+	func StzListDuplicatesXTQ(pxList)
+		return new stzListDuplicatesXT(pxList)
+	end
+	#-- Bounder
+
+	func StzListBounderQ(pxList)
+		return new stzListBounder(pxList)
+	end
+	func StzListBounderXTQ(pxList)
+		return new stzListBounderXT(pxList)
+	end
+	#-- Flattener
+
+	func StzListFlattenerQ(pxList)
+		return new stzListFlattener(pxList)
+	end
+	func StzListFlattenerXTQ(pxList)
+		return new stzListFlattenerXT(pxList)
+	end
+	#-- Counter
+
+	func StzListCounterQ(pxList)
+		return new stzListCounter(pxList)
+	end
+	func StzListCounterXTQ(pxList)
+		return new stzListCounterXT(pxList)
+	end
+	#-- Sections
+
+	func StzListSectionsQ(pxList)
+		return new stzListSections(pxList)
+	end
+	func StzListSectionsXTQ(pxList)
+		return new stzListSectionsXT(pxList)
+	end
+	#-- Random
+
+	func StzListRandomQ(pxList)
+		return new stzListRandom(pxList)
+	end
+	func StzListRandomXTQ(pxList)
+		return new stzListRandomXT(pxList)
+	end
+	#-- Splits
+
+	func StzListSplitsQ(pxList)
+		return new stzListSplits(pxList)
+	end
+	func StzListSplitsXTQ(pxList)
+		return new stzListSplitsXT(pxList)
+	end
+	#-- Stringify
+
+	func StzListStringifyQ(pxList)
+		return new stzListStringify(pxList)
+	end
+	func StzListStringifyXTQ(pxList)
+		return new stzListStringifyXT(pxList)
+	end
+	#-- NamedParams
+
+	func StzListNamedParamsQ(pxList)
+		return new stzListNamedParams(pxList)
+	end
+	# Phase 3 Q-constructors
+
+	func StzListGetterQ(pxList)
+		return new stzListGetter(pxList)
+	end
+	func StzListGetterXTQ(pxList)
+		return new stzListGetterXT(pxList)
+	end
+	func StzListExtractorQ(pxList)
+		return new stzListExtractor(pxList)
+	end
+	func StzListExtractorXTQ(pxList)
+		return new stzListExtractorXT(pxList)
+	end
+	func StzListTrimmerQ(pxList)
+		return new stzListTrimmer(pxList)
+	end
+	func StzListTrimmerXTQ(pxList)
+		return new stzListTrimmerXT(pxList)
+	end
+	func StzListMoverQ(pxList)
+		return new stzListMover(pxList)
+	end
+	func StzListMoverXTQ(pxList)
+		return new stzListMoverXT(pxList)
+	end
+	func StzListClassifierQ(pxList)
+		return new stzListClassifier(pxList)
+	end
+	func StzListClassifierXTQ(pxList)
+		return new stzListClassifierXT(pxList)
+	end
+	func StzListComparatorQ(pxList)
+		return new stzListComparator(pxList)
+	end
+	func StzListComparatorXTQ(pxList)
+		return new stzListComparatorXT(pxList)
+	end
+	func StzListLeadTrailQ(pxList)
+		return new stzListLeadTrail(pxList)
+	end
+	func StzListLeadTrailXTQ(pxList)
+		return new stzListLeadTrailXT(pxList)
+	end
+	func StzListPerformerQ(pxList)
+		return new stzListPerformer(pxList)
+	end
+	func StzListPerformerXTQ(pxList)
+		return new stzListPerformerXT(pxList)
+	end
+	func StzListMergerQ(pxList)
+		return new stzListMerger(pxList)
+	end
+	func StzListMergerXTQ(pxList)
+		return new stzListMergerXT(pxList)
+	end
+#============================================================#
+#                                                            #
+# GLOBAL FUNCTIONS (extracted from monolithic stzList.ring)  #
+#                                                            #
+#============================================================#
+
+	# @AddItem wraps Ring's add() builtin so it can be called
+	# from inside classes that define their own Add() method
+	# (e.g. stzList). Ring is case-insensitive so add() inside
+	# a class calls This.Add() instead of the builtin.
+
+func @AddItem(pxList, pxItem)
+	# Appends IN PLACE via `+`, and returns nothing. Both details matter.
+	#
+	# Ring's add() BUILTIN is O(n) per call -- appending 8000 items with it
+	# took 9.27s against 0.03s for `+`, which appends in amortised O(1). The
+	# two are otherwise identical: a list item goes in as ONE element either
+	# way, and `+` mutates through the by-reference parameter just as add()
+	# does (paList costs nothing to pass -- 1000 calls with a 100k-element
+	# list measured 0s).
+	#
+	# `return paList` was the second half of the problem: it made Ring build
+	# a copy of the whole list on every call, though not one of the ~229
+	# callsites in the library uses the returned value.
+	#
+	# Together those two made every @AddItem loop QUADRATIC -- 31.37s for
+	# 8000 appends, versus 0.04s now. Do NOT reintroduce either. If a caller
+	# ever needs the list back, it already has it: it passed it in.
+
+	pxList + pxItem
+end
+func ListLowercased(pxList)
+	xResult = []
+	nLen = Len(pxList)
+	for i = 1 to nLen
+		if IsString(pxList[i])
+			xResult + StzLower(pxList[i])
+		else
+			xResult + pxList[i]
+		end
+	end
+	return xResult
+end
+func StzListQ(pxList)
+	return new stzList(pxList)
+end
+	#-- @MISPELLED
+
+	func StzLitsQ(pxList)
+		return StzListQ(pxList)
+	end
+	# Narrative aliases used by listofstrings / listofnumbers etc.
+	# stzListOfStrings / stzListOfNumbers / stzListOfBytes live in
+	# their own modules but most string-list narrative examples just
+	# need a stzList. Provide the Q-form aliases that resolve back to
+	# stzListQ unless overridden by the type-specific class file.
+	func StzListOfStringsQ(pxList)
+		return new stzListOfStrings(pxList)
+	end
+	func ListOfStringsQ(pxList)
+		return new stzListOfStrings(pxList)
+	end
+#===
+
+func _ListSortingOrder(pxList)
+	nLen = Len(pxList)
+	if nLen < 2
+		return :unsorted
+	end
+
+	bAsc = true
+	bDesc = true
+	bAnyComparable = false
+
+	for i = 1 to nLen - 1
+		if IsNumber(pxList[i]) and IsNumber(pxList[i+1])
+			bAnyComparable = true
+			if pxList[i] > pxList[i+1]
+				bAsc = false
+			end
+			if pxList[i] < pxList[i+1]
+				bDesc = false
+			end
+		elseif IsString(pxList[i]) and IsString(pxList[i+1])
+			bAnyComparable = true
+			if StrCmp(pxList[i], pxList[i+1]) > 0
+				bAsc = false
+			end
+			if StrCmp(pxList[i], pxList[i+1]) < 0
+				bDesc = false
+			end
+		# incomparable pair (mixed/list items): no ordering info, skip it
+		end
+		if not bAsc and not bDesc
+			return :unsorted
+		end
+	end
+
+	# No comparable adjacent pair -> no ordering established -> Unsorted.
+	if bAnyComparable = false
+		return :unsorted
+	end
+	if bAsc = true
+		return :ascending
+	end
+	if bDesc = true
+		return :descending
+	end
+	return :unsorted
+end
+#===
+
+func DeepContainsCS(pxList, pxItem, pxCaseSensitive)
+	return StzListQ(pxList).DeepContainsCS(pxItem, pxCaseSensitive)
+end
+	func @DeepContainsCS(pxList, pxItem, pxCaseSensitive)
+		return DeepContainsCS(pxList, pxItem, pxCaseSensitive)
+	end
+
+func DeepContains(pxList, pxItem)
+	return DeepContainsCS(pxList, pxItem, 0)
+end
+	func @DeepContains(pxList, pxItem)
+		return DeepContains(pxList, pxItem)
+	end
+#--
+
+func DeepContainsOneOfTheseCS(pxList, pxItems, pxCaseSensitive)
+	if StzIsTrue(CheckParams())
+		if not ( IsList(pxList) and IsList(pxItems) )
+			StzRaise("Incorrect param type! paList and paItems must be both lists.")
+		end
+	end
+
+	nLenList = Len(pxList)
+	if nLenList = 0
+		return 0
+	end
+
+	nLenItems = Len(pxItems)
+	if nLenItems = 0
+		return 0
+	end
+
+	bResult = false
+	for i = 1 to nLenItems
+		if StzIsTrue(DeepContainsCS(pxList, pxItems[i], pxCaseSensitive))
+			bResult = true
+			exit
+		end
+	end
+
+	return bResult
+end
+	func @DeepContainsOneOfTheseCS(pxList, pxItems, pxCaseSensitive)
+		return DeepContainsOneOfTheseCS(pxList, pxItems, pxCaseSensitive)
+	end
+
+func DeepContainsOneOfThese(pxList, pxItems)
+	return DeepContainsOneOfTheseCS(pxList, pxItems, 0)
+end
+	func @DeepContainsOneOfThese(pxList, pxItems)
+		return DeepContainsOneOfThese(pxList, pxItems)
+	end
+
+#===
+
+#NOTE the next 3 fucntions are based on the implementation made for them
+# by MahÙƒoud in the Ring StdLib. Here I rewrote them for better efficiency
+#TODO // We may need more performant C-based implementation for large data!
+
+# Executing a function on each list item
+
+func @Map(xList, xFunc)
+
+	if StzIsTrue(CheckParams())
+		if not IsList( xList )
+			Raise( "Incorrect param type! aList must be a list.")
+		end
+		if not StzIsTrue(@IsFunction(xFunc))
+			Raise("Incorrect param type! cFunc must be a function.")
+		end
+	end
+
+	xListCopy = xList
+	nLen = Len(xList)
+
+	for i = 1 to nLen
+		xListCopy[i] = call xFunc(xListCopy[i])
+	end
+	return xListCopy
+end
+# Executing a function on each item of the listinorder to filter items
+
+func @Filter(xList, xFunc)
+	if StzIsTrue(CheckParams())
+		if not IsList( xList )
+			Raise( "Incorrect param type! aList must be a list.")
+		end
+		if not StzIsTrue(@IsFunction(xFunc))
+			Raise("Incorrect param type! cFunc must be a function.")
+		end
+	end
+
+	nLen = Len(xList)
+	xList2 = []
+
+	for i = 1 to nLen
+
+		if StzIsTrue(call xFunc(xList[i]))
+			xList2 + xList[i]
+		end
+	end
+
+	return xList2
+end
+
+# Applying function cFunc to each result xResult from a list aList,
+# and return an accumulated value xResult
+
+func @Reduce(xList, xFunc, xInitial)
+
+	if StzIsTrue(CheckParams())
+		if not IsList( xList )
+			Raise( "Incorrect param type! aList must be a list.")
+		end
+		if not StzIsTrue(@IsFunction(xFunc))
+			Raise("Incorrect param type! cFunc must be a function.")
+		end
+	end
+
+	nNthElement = 0
+	xNthElement = ""
+	nStart = 1
+	nLength = 0
+	sNthElementType = ""
+	sElementType = ""
+
+
+	nLength = Len(xList)
+
+
+
+	if StzIsTrue(IsEmpty(xInitial))
+		# If the list is non-empty, then default xInitial to its first element
+		if nLength > 0
+			xInitial = xList[1]
+			nStart = 2
+			sElementType = Type(xInitial)
+		else
+			Raise("if xInitial is NULL, then Reduce() requires a non-empty list aList!")
+		end
+	else
+		# If the List doesn't have at least one member, then return xInitial
+		if nLength < 1
+			xResult = xInitial
+			return xResult
+		end
+	end
+
+	sElementType = Type(xInitial)
+	xResult = xInitial
+
+	# Loop through all of aList, and return an accumulated value after successfully applying cFunc to each result.
+	for nElement = nStart to nLength
+
+		xNthElement = xList[nElement]
+		sNthElementType = Type(xNthElement)
+
+		if not sNthElementType = sElementType
+			Raise( "At least one of the elements in aList is " + sNthElementType + ".  It should be " + sElementType )
+		end
+
+		xResult = call xFunc(xResult, xNthElement)
+	end
+
+	return xResult
+end
+#===
+
+func ListEqualsCS(pxList1, pxList2, pxCaseSensitive)
+	return StzListQ(pxList1).IsEqualToCS(pxList2, pxCaseSensitive)
+end
+	func ListEquals(pxList1, pxList2)
+		return StzListQ(pxList1).IsEqualTo(pxList2)
+	end
+func Listify(xStrInList)
+	if IsList(xStrInList)
+		return StzListQ(xStrInList).Listified()
+	end
+
+	oTempStr = new stzString(xStrInList)
+	if StzIsTrue(oTempStr.IsListInString())
+		if not StzIsTrue(StzIsPlainListLiteral(oTempStr.Content()))
+			StzRaise("Can't listify! The list text names something; only literal data is read.")
+		end
+		tCode = 'xResult = ' + oTempStr.Content()
+		Eval(tCode)
+		return xResult
+	end
+
+	StzRaise("Can't proceed! cStrInList must be a string containing a well formatted list.")
+end
+	func @Listify(xStrInList)
+		return Listify(xStrInList)
+	end
+	func StringToList(xCstrInList)
+		if not IsString(xCstrInList)
+			StzRaise("Incorrect param type! cStrInList must be a string.")
+		end
+
+		return Listify(xCstrInList)
+	end
+#===
+
+func FirstN(xN, xList)
+	if StzIsTrue(CheckParams())
+		if not IsNumber(xN)
+			StzRaise("Incorrect param type! aList must be a list.")
+		end
+
+		if not IsList(xList)
+			StzRaise("Incorrect param type! aList must be a list.")
+		end
+	end
+
+	xResult = []
+	nLen = Len(xList)
+	if xN >= nLen
+		return xList
+	end
+
+	for i = 1 to xN
+		xResult + xList[i]
+	end
+
+	return xResult
+end
+	#< @FunctionAlternativeForms
+
+	func FirstNItems(xList)
+		return FirstN(n, xList)
+	end
+	func @FirstN(xN, xList)
+		return FirstN(xN, xList)
+	end
+	func @FirstNItems(xN, xList)
+		return FirstN(xN, xList)
+	end
+	func NFirst(xN, xList)
+		return FirstN(xN, xList)
+	end
+	#--
+
+	func NFirstItems(xList)
+		return FirstN(n, xList)
+	end
+	func @NFirst(xN, xList)
+		return FirstN(xN, xList)
+	end
+	func @NFirstItems(xN, xList)
+		return FirstN(xN, xList)
+	end
+	#>
+
+func First3(xList)
+	return FirstN(3, xList)
+end
+	#< @FunctionAlternativeForms
+
+	func First3Items(xList)
+		return First3(xList)
+	end
+	func @First3(xList)
+		return First3(xList)
+	end
+	func @First3Items(xList)
+		return First3(xList)
+	end
+	func 3First(xList)
+		return First3(xList)
+	end
+	#--
+
+	func 3FirstItems(xList)
+		return First3(xList)
+	end
+	func @3First(xList)
+		return FirstN(n, xList)
+	end
+	func @3FirstItems(xList)
+		return First3(xList)
+	end
+	#>
+
+#===
+
+func Slice(pxStrOrList, xN1, xN2)
+	if StzIsTrue(CheckParams())
+		if not (IsString(pxStrOrList) or IsList(pxStrOrList))
+			StzRaise("Incorrect param type! pStrOrList must be a string or list.")
+		end
+	end
+
+	if IsString(pxStrOrList)
+		return StkStringQ(pxStrOrList).Section(xN1, xN2)
+	else
+		xResult = []
+		nLen = Len(pxStrOrList)
+
+		for i = xN1 to xN2
+			xResult + pxStrOrList[i]
+		end
+
+		return xResult
+	end
+end
+
+func Repeat(xValue, nTimes)
+	if StzIsTrue(CheckParams())
+		if not IsNumber(nTimes)
+			StzRaise("Incorrect param type! nTimes must be a number.")
+		end
+	end
+
+	xResult = []
+
+	for i = 1 to nTimes
+		xResult + xValue
+	end
+
+	return xResult
+end
+	#< @FunctionAlternativeForms
+
+	func @Repeat(xValue, nTimes)
+		return Repeat(xValue, nTimes)
+	end
+	func RepeatInList(xValue, nTimes)
+		return Repeat(xValue, nTimes)
+	end
+	func RepeatInAList(xValue, nTimes)
+		return Repeat(xValue, nTimes)
+	end
+	func @RepeatInList(xValue, nTimes)
+		return StzRepeat(xValue, nTimes)
+	end
+	func @RpeatInAList(xValue, nTimes)
+		return Repeat(xValue, nTimes)
+	end
+	func RepeatN(xValue, nTimes)
+		return Repeat(xValue, nTimes)
+	end
+	func @RepeatN(xValue, nTimes)
+		return Repeat(xValue, nTimes)
+	end
+	#>
+
+
+func SortingOrder(xP)
+	return Q(xP).SortingOrder()
+end
+func SortingOrders(pxListOfThings)
+	if not IsList(pxListOfThings)
+		StzRaise("Incorrect param type! paListOfThings must be a list.")
+	end
+
+	vtResult = []
+
+	nLen = Len(pxListOfThings)
+	for i = 1 to nLen
+		vtResult + Q(pxListOfThings[i]).SortingOrder()
+	end
+
+	return vtResult
+end
+func HaveSameSortingOrder(xP1, xP2)
+	return Q(xP1).HasSameSortingOrderAs(xP2)
+end
+	func HaveSameSortingOrders(xP1, xP2)
+		return HaveSameSortingOrder(xP1, xP2)
+	end
+func SortListsBySize(pxLists)
+	if StzIsTrue(CheckingParam())
+		if not ( IsList(pxLists) and StzIsTrue(@IsListOfLists(pxLists)) )
+			StzRaise("Incorrect param type! paLists must be a list of lists.")
+		end
+	end
+
+	nLen = Len(pxLists)
+
+	for i = 1 to nLen
+		ring_insert(pxLists[i], Len(pxLists[i]), 1)
+	end
+
+	SortListsOn(pxLists, 1)
+
+	for i = 1 to nLen
+		ring_remove(pxLists[i], 1)
+	end
+
+	return pxLists
+end
+	func @SortListsBySize(pxLists)
+		return nSortListsBySize(pxLists)
+	end
+func SortLists(pxLists)
+	return SortListsOn(pxLists, 1)
+end
+	func @SortLists(pxList)
+		return SortLists(pxList)
+	end
+func ListsStringifyXT(pxListOfLists)
+	if CheckingParams()
+		if not ( IsList(pxListOfLists) and StzIsTrue(@IsListOfLists(pxListOfLists)) )
+			StzRaise("Incorrect param type! paListOfLists must be a list of Lists.")
+		end
+	end
+
+	if Len(pxListOfLists) = 0
+		return [ "" ]
+	end
+
+	xCols = StzListOfListsQ(pxListOfLists).Cols()
+	nLen = Len(xCols)
+
+	vtColsStringified = []
+	for i = 1 to nLen
+		vtColsStringified + ListStringifyXT(xCols[i])
+	end
+
+	oLoL = StzListOfListsQ([])
+
+	for i = 1 to nLen
+		oLoL.AddCol(vtColsStringified[i])
+	end
+
+	xResult = oLoL.Content()
+
+	return xResult
+end
+
+	func @ListsStringifyXT(pxListOfLists)
+		return ListsStringifyXT(pxListOfLists)
+	end
+func ListStringifyXT(pxList)
+	if CheckingParams()
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	# If list contains numbers then we adjust
+	# them before we stringify them
+
+	# We start by getting the max left and right
+	# number of digits (integer and decimal parts)
+
+	nLen = Len(pxList)
+
+	nMaxSize = 0
+	nMaxLeft = 0
+	nMaxRight = 0
+
+	viNumbersPos = []
+
+	for i = 1 to nLen
+		if IsNumber(pxList[i])
+
+			viNumbersPos + i
+
+			tNumber = String(pxList[i])
+
+			nSize = StzLen(tNumber)
+			if nSize > nMaxSize
+				nMaxSize = nSize
+			end
+
+			nDotPos = ring_substr1( tNumber, "." )
+
+			if nDotPos = 0
+				nLenLeft = nSize
+				nLenRight = 0
+
+			else
+				nLenLeft = nDotPos - 1
+				nLenRight = nSize - nDotPos
+
+			end
+
+			if nLenLeft > nMaxLeft
+				nMaxLeft = nLenLeft
+			end
+
+			if nLenRight > nMaxRight
+				nMaxRight = nLenRight
+			end
+		end
+	end
+
+	nHowManyNumbers = Len(viNumbersPos)
+
+	# The numbers without decimal part are adjusted
+	# first, by adding a dot and some 0s to them,
+	# and then the numbers with dots are adjusted
+
+	for i = 1 to nHowManyNumbers
+		nPos = viNumbersPos[i]
+
+		# Early check
+
+		if pxList[nPos] = 0
+			pxList[nPos] = "0."
+			loop
+		end
+
+		# In case where the number is not a zero
+
+		tNumber = String(pxList[nPos])
+		nLenNumber = StzLen(tNumber)
+		nPosDot = ring_substr1(tNumber, ".")
+			
+		if nPosDot = 0
+				
+			nAddLeft = nMaxLeft - nLenNumber
+			nAddRight = nMaxRight
+
+			tExtLeft = ""
+			tExtRight = ""
+
+			for j = 1 to nAddLeft
+				tExtLeft += "0"
+			end
+
+			for j = 1 to nAddRight
+				tExtRight += "0"
+			end
+
+			tNumber = tExtLeft + tNumber + "." + tExtRight
+
+		else
+			nAddLeft = nMaxLeft - (nPosDot - 1)
+			nAddRight = nMaxRight - (nLenNumber - nPosDot)
+
+			tExtLeft = ""
+			tExtRight = ""
+
+			for j = 1 to nAddLeft
+				tExtLeft += "0"
+			end
+
+			for j = 1 to nAddRight
+				tExtRight += "0"
+			end
+
+			tNumber = tExtLeft + tNumber + tExtRight
+
+		end
+
+		pxList[nPos] = tNumber
+
+	end
+
+	# Now we stringify the items of the column that
+	# are not numbers (usning @@() ~> ComputableForm())
+
+	for i = 1 to nLen
+		if not IsNumber(pxList[i])
+			pxList[i] = @@(pxList[i])
+			loop
+		end
+
+	end
+
+	return pxList
+end
+	func @ListStringifyXT(pxList)
+		return ListStringifyXT(pxList)
+	end
+func SortListsOn(pxLists, xN)
+
+	# Sorts a list of lists on a given column by justifying
+	# all the lists and stringifying any list item inf the
+	# nth column ~> Makes it possible to internally use the
+	# standard Ring sort(aListOfLits, ncol) function.
+
+	if StzIsTrue(CheckingParam())
+
+		# Swich params if necessary
+
+		if IsNumber(pxLists) and IsList(xN)
+			xTemp = pxLists
+			pxLists = xN
+			xN = xTemp
+		end
+
+		if not ( IsList(pxLists) and StzIsTrue(@IsListOfLists(pxLists)) )
+			StzRaise("Incorrect param type! paList must be a list of lists.")
+		end
+
+		if not IsNumber(xN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+	end
+
+	# Early check 1 : If there is no lists or only one list
+
+	nLen = Len(pxLists)
+	if nLen = 0
+		return []
+
+	elseif nLen = 1
+		return pxLists
+	end
+
+	# Early check 2 : If One of the lists is empty
+
+	for i = 1 to nLen
+		if Len(pxLists[i]) = 0
+			return @SortList(pxLists)
+		end
+	end
+
+	# Sort using the engine
+
+	oTemp = new stzList(pxLists)
+	xList = oTemp._EngineListFromContent()
+	StzEngineListSortOn(xList, xN)
+	xResult = StzEngineContentFromList(xList)
+	StzEngineListFree(xList)
+	return xResult
+end
+
+	#< @FunctionAlternativeForms
+
+	func @SortListsOn(pxLists, xN)
+		return SortListsOn(pxLists, xN)
+	end
+	func SortOn(pxLists, xN)
+		return SortListsOn(pxLists, xN)
+	end
+	func @SortOn(pxLists, xN)
+		return SortListsOn(pxLists, xN)
+	end
+	#>
+
+func SortOnUp(xN, pxList)
+	return SortOn(xN, pxList)
+end
+	func @SortOnUp(xN, pxList)
+		return SortOnUp(xN, pxList)
+	end
+func SortOnDown(xN, xPalist)
+	return Reverse(SortOn(xN, pxList))
+end
+	func @SortOnDown(xN, xPalist)
+		return SortOnDown(xN, xPalist)
+	end
+func SortOnXT(xN, pxList, pxDirection)
+	if StzIsTrue(CheckParams())
+		if IsList(pxDirection) and IsDirectionOrGoingNamedParamList(pxDirection)
+			pxDirection = pxDirection[2]
+		end
+	end
+
+	if not IsString(pxDirection)
+		StzRaise("Incorrect param type! pcDirection must be a string.")
+	end
+
+	if StzFindFirst(StzLower(pxDirection), [ "ascending", "descending", "up", "down" ]) = 0
+		StzRaise("Incorrect param value! pcDirection can be :Forward or :Backward.")
+	end
+
+	if pxDirection = "ascending" or pxDirection = "up"
+		return SortOn(xN, pxList)
+	else
+		return Reverse( SortOn(xN, pxList) )
+	end
+end
+	func @SortOnXT(xN, pxList, pxDirection)
+		return SortOnXT(xN, pxList, pxDirection)
+	end
+func @SortList(pxList)
+
+	if CheckingParams()
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	nLen = Len(pxList)
+	if nLen = 0
+		return []
+	end
+
+	oTemp = new stzList(pxList)
+	return oTemp.Sorted()
+end
+
+	func SortList(pxList)
+		return @SortList(pxList)
+	end
+func @Sort(xP)
+	if not (IsString(xP) or IsList(xP))
+		StzRaise("Incorrect param type! p must be a string or list.")
+	end
+
+	if IsString(xP)
+		oStr = new stzString(xP)
+		xChars = oStr.Chars()
+		oTemp = new stzList(xChars)
+		return oTemp.Sorted()
+
+	else
+		return @SortList(xP)
+	end
+end
+func SortListBy(pxList, pxExpr)
+	return StzListQ(pxList).SortedBy(pxExpr)
+end
+	func @SortListBy(pxList, pxExpr)
+		return SortListBy(pxList, pxExpr)
+	end
+func SortBy(pxList, pxExpr)
+	if CheckingParams()
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	return StzListQ(pxList).SortedBy(pxExpr)
+end
+
+	func @SortBy(pxList, pxExpr)
+		return SortBy(pxList, pxExpr)
+	end
+#==========
+
+func Types(pxValues)
+
+	if StzIsTrue(CheckParams())
+		if not IsList(pxValues)
+			StzRaise("Incorrect param type! paValues must be a list.")
+		end
+	end
+
+	nLen = Len(pxValues)
+	vtResult = []
+
+	for i = 1 to nLen
+		vtResult + Type(pxValues[i])
+	end
+
+	return vtResult
+end
+func TypesXT(pxValues)
+
+	if StzIsTrue(CheckParams())
+		if not IsList(pxValues)
+			StzRaise("Incorrect param type! paValues must be a list.")
+		end
+	end
+
+	nLen = Len(pxValues)
+	xResult = []
+
+	for i = 1 to nLen
+		xResult + [ pxValues[i], Type(pxValues[i]) ]
+	end
+
+	return xResult
+end
+
+#---
+
+func IsSortedList(pxList)
+	if StzIsTrue(IsSortedListInAscending(pxList)) or StzIsTrue(IsSortedListInDescending(pxList))
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func IsListSorted(pxList)
+		return IsSortedList(pxList)
+	end
+	#--
+
+	func @IsSortedList(pxList)
+		return IsSortedList(pxList)
+	end
+	func @IsListSorted(pxList)
+		return IsSortedList(pxList)
+	end
+	#>
+
+func IsSortedListInAscending(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	return StzListQ(pxList).IsSortedInAscending()
+end
+	#< @FunctionAlternativeForms
+
+	func IsListSortedInAscending(pxList)
+		return IsSortedListInAscending(pxList)
+	end
+	#--
+
+	func IsSortedListUp(pxList)
+		return IsSortedListInAscending(pxList)
+	end
+	func IsSortedUpList(pxList)
+		return IsSortedListInAscending(pxList)
+	end
+	func IsListSortedUp(pxList)
+		return IsSortedListInAscending(pxList)
+	end
+	#==
+
+	func @IsSortedListInAscending(pxList)
+		return IsSortedListInAscending(pxList)
+	end
+	func @IsListSortedInAscending(pxList)
+		return IsSortedListInAscending(pxList)
+	end
+	#--
+
+	func @IsSortedListUp(pxList)
+		return IsSortedListInAscending(pxList)
+	end
+	func @IsSortedUpList(pxList)
+		return IsSortedListInAscending(pxList)
+	end
+	func @IsListSortedUp(pxList)
+		return IsSortedListInAscending(pxList)
+	end
+	#>
+
+func IsSortedListInDescending(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	return StzListQ(pxList).IsSortedInDescending()
+end
+	#< @FunctionAlternativeForms
+
+	func IsListSortedInDescending(pxList)
+		return IsSortedListInDescending(pxList)
+	end
+	#--
+
+	func IsSortedListDown(pxList)
+		return IsSortedListInDescending(pxList)
+	end
+	func IsSortedDownList(pxList)
+		return IsSortedListInDescending(pxList)
+	end
+	func IsListSortedDown(pxList)
+		return IsSortedListInDescending(pxList)
+	end
+	#==
+
+	func @IsSortedListInDescending(pxList)
+		return IsSortedListInDescending(pxList)
+	end
+	func @IsListSortedInDescending(pxList)
+		return IsSortedListInDescending(pxList)
+	end
+	#--
+
+	func @IsSortedListDown(pxList)
+		return IsSortedListInDescending(pxList)
+	end
+	func @IsSortedDownList(pxList)
+		return IsSortedListInDescending(pxList)
+	end
+	func @IsListSortedDown(pxList)
+		return IsSortedListInDescending(pxList)
+	end
+	#>
+
+func IsSortedListOfPairsOfNumbers(pxList)
+	if not StzIsTrue(IsListOfPairsOfNumbers(pxList)) and StzIsTrue(IsSortedList(pxList))
+		return 0
+	end
+
+	nLen = Len(pxList)
+
+	viFirst = []
+	for i = 1 to nLen
+		viFirst + pxList[i][1]
+	end
+
+	viSecond = []
+	for i = 1 to nLen
+		viSecond + pxList[i][2]
+	end
+
+	oList1 = new stzList(viFirst)
+	oList2 = new stzList(viSecond)
+
+	if ( StzIsTrue(oList1.IsSortedInAscending()) and StzIsTrue(oList2.IsSortedInAscending()) ) or
+	   ( StzIsTrue(oList2.IsSortedInDescending()) and StzIsTrue(oList2.IsSortedInDescending()) )
+
+		return 1
+	else
+		return 0
+	end
+end
+	func @IsSortedListOfPairsOfNumbers(pxList)
+		return IsSortedListOfPairsOfNumbers(pxList)
+	end
+func IsSortedUpListOfPairsOfNumbers(pxList)
+	if not StzIsTrue(IsListOfPairsOfNumbers(pxList)) and StzIsTrue(IsSortedInAscending(pxList))
+		return 0
+	end
+
+	nLen = Len(pxList)
+
+	viFirst = []
+	for i = 1 to nLen
+		viFirst + pxList[i][1]
+	end
+
+	viSecond = []
+	for i = 1 to nLen
+		viSecond + pxList[i][2]
+	end
+
+	oList1 = new stzList(viFirst)
+	oList2 = new stzList(viSecond)
+
+	if StzIsTrue(oList1.IsSortedInAscending()) and StzIsTrue(oList2.IsSortedInAscending())
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func IsSortedInAscendingListOfPairsOfNumbers(pxList)
+		return IsSortedUpListOfPairsOfNumbers(pxList)
+	end
+	func IsListOfPairsOfNumbersSortedInAscending(pxList)
+		return IsSortedUpListOfPairsOfNumbers(pxList)
+	end
+	func IsListOfPairsOfNumbersSortedUp(pxList)
+		return IsSortedUpListOfPairsOfNumbers(pxList)
+	end
+	#==
+
+	func @IsSortedUpListOfPairsOfNumbers(pxList)
+		return IsSortedUpListOfPairsOfNumbers(pxList)
+	end
+	func @IsSortedInAscendingListOfPairsOfNumbers(pxList)
+		return IsSortedUpListOfPairsOfNumbers(pxList)
+	end
+	func @IsListOfPairsOfNumbersSortedInAscending(pxList)
+		return IsSortedUpListOfPairsOfNumbers(pxList)
+	end
+	func @IsListOfPairsOfNumbersSortedUp(pxList)
+		return IsSortedUpListOfPairsOfNumbers(pxList)
+	end
+	#>
+
+func IsSortedDownListOfPairsOfNumbers(pxList)
+
+	if not StzIsTrue(IsListOfPairsOfNumbers(pxList)) and StzIsTrue(IsSortedInDescending(pxList))
+		return 0
+	end
+
+	nLen = Len(pxList)
+
+	viFirst = []
+	for i = 1 to nLen
+		viFirst + pxList[i][1]
+	end
+
+	viSecond = []
+	for i = 1 to nLen
+		viSecond + pxList[i][2]
+	end
+
+	oList1 = new stzList(viFirst)
+	oList2 = new stzList(viSecond)
+
+	if StzIsTrue(oList1.IsSortedInDescending()) and StzIsTrue(oList2.IsSortedInDescending())
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func IsSortedInDescendingListOfPairsOfNumbers(pxList)
+		return IsSortedDownListOfPairsOfNumbers(pxList)
+	end
+	func IsListOfPairsOfNumbersSortedInDescending(pxList)
+		return IsSortedDownListOfPairsOfNumbers(pxList)
+	end
+	func IsListOfPairsOfNumbersSortedDown(pxList)
+		return IsSortedDownListOfPairsOfNumbers(pxList)
+	end
+	#==
+
+	func @IsSortedDownListOfPairsOfNumbers(pxList)
+		return IsSortedDownListOfPairsOfNumbers(pxList)
+	end
+	func @IsSortedInDescendingListOfPairsOfNumbers(pxList)
+		return IsSortedDownListOfPairsOfNumbers(pxList)
+	end
+	func @IsListOfPairsOfNumbersSortedInDescending(pxList)
+		return IsSortedDownListOfPairsOfNumbers(pxList)
+	end
+	func @IsListOfPairsOfNumbersSortedDown(pxList)
+		return IsSortedDownListOfPairsOfNumbers(pxList)
+	end
+	#>
+
+
+func IsListOfNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	if nLen = 0
+		return 0   # empty is NOT a list-of-numbers (monolith semantics)
+	end
+
+	for i = 1 to nLen
+		if not IsNumber(pxList[i])
+			return 0
+		end
+	end
+
+	return 1
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfNumbers(pxList)
+		return IsListOfNumbers(pxList)
+	end
+	func IsAListOfNumbers(pxList)
+		return IsListOfNumbers(pxList)
+	end
+	func @IsAListOfNumbers(pxList)
+		return IsListOfNumbers(pxList)
+	end
+	#>
+
+func IsSortedListOfNumbers(pxList)
+	if StzIsTrue(IsListOfNumbers(pxList)) and StzIsTrue(IsSorted(pxList))
+		return 1
+	else
+		return 0
+
+	end
+end
+func IsListOfNumbersSortedInAscending(pxList)
+	if StzIsTrue(IsListOfNumbers(pxList)) and StzIsTrue(IsSortedInAscending(pxList))
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func IsListOfNumbersSortedUp(pxList)
+		return IsListOfNumbersSortedInAscending(pxList)
+	end
+	func IsSortedUpListOfNumbers(pxList)
+		return IsListOfNumbersSortedInAscending(pxList)
+	end
+	func IsSortedInAscendingListOfNumbers(pxList)
+		return IsListOfNumbersSortedInAscending(pxList)
+	end
+	#>
+
+func IsListOfNumbersSortedInDesending(pxList)
+	if StzIsTrue(IsListOfNumbers(pxList)) and StzIsTrue(IsSortedInDescending(pxList))
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func IsListOfNumbersSortedDown(pxList)
+		return IsListOfNumbersSortedInDescending(pxList)
+	end
+	func IsSortedDownListOfNumbers(pxList)
+		return IsListOfNumbersSortedInDescending(pxList)
+	end
+	func IsSortedInDescendingListOfNumbers(pxList)
+		return IsListOfNumbersSortedInDescending(pxList)
+	end
+	#>
+
+func IsListOfListsOfNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfNumbers(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfNumbers(pxList)
+		return IsListOfListsOfNumbers(pxList)
+	end
+	func IsAListOfListsOfNumbers(pxList)
+		return IsListOfListsOfNumbers(pxList)
+	end
+	func @IsAListOfListsOfNumbers(pxList)
+		return IsListOfListsOfNumbers(pxList)
+	end
+	#>
+
+func IsListOfDecimalNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not IsDecimalNumber(pxList[i])
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfDecimalNumbers(pxList)
+		return IsListOfDecimalNumbers(pxList)
+	end
+	func IsAListOfDecimalNumbers(pxList)
+		return IsListOfDecimalNumbers(pxList)
+	end
+	func @IsAListOfDecimalNumbers(pxList)
+		return IsListOfDecimalNumbers(pxList)
+	end
+	#>
+
+func IsListOfListsOfDecimalNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfDecimalNumbers(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfDecimalNumbers(pxList)
+		return IsListOfListsOfDecimalNumbers(pxList)
+	end
+	func IsAListOfListsOfDecimalNumbers(pxList)
+		return IsListOfListsOfDecimalNumbers(pxList)
+	end
+	func @IsAListOfListsOfDecimalNumbers(pxList)
+		return IsListOfListsOfDecimalNumbers(pxList)
+	end
+	#>
+
+func IsListOfBinaryNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not IsBinaryNumber(pxList[i])
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfBinaryNumbers(pxList)
+		return IsListOfBinaryNumbers(pxList)
+	end
+	func IsAListOfBinaryNumbers(pxList)
+		return IsListOfBinaryNumbers(pxList)
+	end
+	func @IsAListOfBinaryNumbers(pxList)
+		return IsListOfBinaryNumbers(pxList)
+	end
+	#>
+
+func IsListOfListsOfBinaryNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfBinaryNumbers(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfBinaryNumbers(pxList)
+		return IsListOfListsOfBinaryNumbers(pxList)
+	end
+	func IsAListOfListsOfBinaryNumbers(pxList)
+		return IsListOfListsOfBinaryNumbers(pxList)
+	end
+	func @IsAListOfListsOfBinaryNumbers(pxList)
+		return IsListOfListsOfBinaryNumbers(pxList)
+	end
+	#>
+
+func IsListOfOctalNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not IsOctalNumber(pxList[i])
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfOctalNumbers(pxList)
+		return IsListOfOctalNumbers(pxList)
+	end
+	func IsAListOfOctalNumbers(pxList)
+		return IsListOfOctalNumbers(pxList)
+	end
+	func @IsAListOfOctalNumbers(pxList)
+		return IsListOfOctalNumbers(pxList)
+
+	#>
+
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfOctalNumbers(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+	end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfOctalNumbers(pxList)
+		return IsListOfListsOfOctalNumbers(pxList)
+	end
+	func IsAListOfListsOfOctalNumbers(pxList)
+		return IsListOfListsOfOctalNumbers(pxList)
+	end
+	func @IsAListOfListsOfOctalNumbers(pxList)
+		return IsListOfListsOfOctalNumbers(pxList)
+	end
+	#>
+
+func IsListOfHexNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsHexNumber(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfHexNumbers(pxList)
+		return IsListOfHexNumbers(pxList)
+	end
+	func IsAListOfHexNumbers(pxList)
+		return IsListOfHexNumbers(pxList)
+	end
+	func @IsAListOfHexNumbers(pxList)
+		return IsListOfHexNumbers(pxList)
+	end
+	#>
+
+func IsListOfListsOfHexNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfHexNumbers(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfHexNumbers(pxList)
+		return IsListOfListsOfHexNumbers(pxList)
+	end
+	func IsAListOfListsOfHexNumbers(pxList)
+		return IsListOfListsOfHexNumbers(pxList)
+	end
+	func @IsAListOfListsOfHexNumbers(pxList)
+		return IsListOfListsOfHexNumbers(pxList)
+	end
+	#>
+
+func IsListOfStrings(pxList)
+	#TODO
+	# Use this implementation of all IsListOf...() functions
+	# ~> More performant then usign stzObjects
+	
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	if nLen = 0
+		return 0   # empty is NOT a list-of-strings (monolith semantics)
+	end
+
+	for i = 1 to nLen
+		if not IsString(pxList[i])
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStrings(pxList)
+		return IsListOfStrings(pxList)
+	end
+	func IsAListOfStrings(pxList)
+		return IsListOfStrings(pxList)
+	end
+	func @IsAListOfStrings(pxList)
+		return IsListOfStrings(pxList)
+	end
+	#>
+
+	#< @FunctionMisspelledForm
+
+	func @IsListOfSttrings(pxList)
+		return IsListOfStrings(pxList)
+	end
+	#>
+
+func IsListOfListsOfStrings(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStrings(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStrings(pxList)
+		return IsListOfListsOfStrings(pxList)
+	end
+	func IsAListOfListsOfStrings(pxList)
+		return IsListOfListsOfStrings(pxList)
+	end
+	func @IsAListOfListsOfStrings(pxList)
+		return IsListOfListsOfStrings(pxList)
+	end
+	#>
+
+func IsListOfLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+
+	for i = 1 to nLen
+		if not IsList(pxList[i])
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfLists(pxList)
+		return IsListOfLists(pxList)
+	end
+	func IsAListOfLists(pxList)
+		return IsListOfLists(pxList)
+	end
+	func @IsAListOfLists(pxList)
+		return IsListOfLists(pxList)
+	end
+	#>
+
+func IsListOfHybridLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsHybridList(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfHybridLists(pxList)
+		return IsListOfHybridLists(pxList)
+	end
+	func IsAListOfHybridLists(pxList)
+		return IsListOfHybridLists(pxList)
+	end
+	func @IsAListOfHybridLists(pxList)
+		return IsListOfHybridLists(pxList)
+	end
+	#>
+
+func IsListOfListsOfHybridLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfHybridLists(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfHybridLists(pxList)
+		return IsListOfListsOfHybridLists(pxList)
+	end
+	func IsAListOfListsOfHybridLists(pxList)
+		return IsListOfListsOfHybridLists(pxList)
+	end
+	func @IsAListOfListsOfHybridLists(pxList)
+		return IsListOfListsOfHybridLists(pxList)
+	end
+	#>
+
+func IsListOfListsOfLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	return IsListOfListsOfLists(pxList)
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfLists(pxList)
+		return IsListOfListsOfLists(pxList)
+	end
+	func IsAListOfListsOfLists(pxList)
+		return IsListOfListsOfLists(pxList)
+	end
+	func @IsAListOfListsOfLists(pxList)
+		return IsListOfListsOfLists(pxList)
+	end
+	#>
+
+func IsListOfObjects(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+
+	for i = 1 to nLen
+		if not IsObject(pxList[i])
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+
+	return IsListOfObjects(pxList)
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfObjects(pxList)
+		return IsListOfObjects(pxList)
+	end
+	func IsAListOfObjects(pxList)
+		return IsListOfObjects(pxList)
+	end
+	func @IsAListOfObjects(pxList)
+		return IsListOfObjects(pxList)
+	end
+	#>
+
+func IsListOfListsOfObjects(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfObjects(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfObjects(pxList)
+		return IsListOfListsOfObjects(pxList)
+	end
+	func IsAListOfListsOfObjects(pxList)
+		return IsListOfListsOfObjects(pxList)
+	end
+	func @IsAListOfListsOfObjects(pxList)
+		return IsListOfListsOfObjects(pxList)
+	end
+	#>
+
+func IsListOfChars(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsChar(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfChars(pxList)
+		return IsListOfChars(pxList)
+	end
+	func IsAListOfChars(pxList)
+		return IsListOfChars(pxList)
+	end
+	func @IsAListOfChars(pxList)
+		return IsListOfChars(pxList)
+	end
+	#>
+
+func IsListOfListsOfChars(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfChars(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfChars(pxList)
+		return IsListOfListsOfChars(pxList)
+	end
+	func IsAListOfListsOfChars(pxList)
+		return IsListOfListsOfChars(pxList)
+	end
+	func @IsAListOfListsOfChars(pxList)
+		return IsListOfListsOfChars(pxList)
+	end
+	#>
+
+func IsListOfPairs(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsPair(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairs(pxList)
+		return IsListOfPairs(pxList)
+	end
+	func IsAListOfPairs(pxList)
+		return IsListOfPairs(pxList)
+	end
+	func @IsAListOfPairs(pxList)
+		return IsListOfPairs(pxList)
+	end
+	#>
+
+func IsListOfListsOfPairs(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfPairs(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfPairs(pxList)
+		return IsListOfListsOfPairs(pxList)
+	end
+	func IsAListOfListsOfPairs(pxList)
+		return IsListOfListsOfPairs(pxList)
+	end
+	func @IsAListOfListsOfPairs(pxList)
+		return IsListOfListsOfPairs(pxList)
+	end
+	#>
+
+
+func IsListOfListsOfPairsOfNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfPairsOfNumbers(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+
+func IsListOfListsOfPairsOfStrings(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfPairsOfStrings(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+
+func IsListOfListsOfPairsOfLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfPairsOfLists(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+func IsPairOfPairs(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	if StzIsTrue(IsPair(pxList[i][1])) and  StzIsTrue(IsPair(pxList[2]))
+		return 1
+	else
+		return 0
+	end
+end
+
+func IsListOfPairsOfPairs(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsPairOfPairs(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+func IsListOfListsOfPairsOfPairs(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfPairsOfPairs(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+
+func IsListOfListsOfPairsOfObjects(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfPairsOfObjects(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+
+func IsListOfSets(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsSet(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfSets(pxList)
+		return IsListOfSets(pxList)
+	end
+	func IsAListOfSets(pxList)
+		return IsListOfSets(pxList)
+	end
+	func @IsAListOfSets(pxList)
+		return IsListOfSets(pxList)
+	end
+	#>
+
+func IsListOfListsOfSets(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfSets(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfSets(pxList)
+		return IsListOfListsOfSets(pxList)
+	end
+	func IsAListOfListsOfSets(pxList)
+		return IsListOfListsOfSets(pxList)
+	end
+	func @IsAListOfListsOfSets(pxList)
+		return IsListOfListsOfSets(pxList)
+	end
+	#>
+
+func IsListOfHashLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsHashList(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfHashLists(pxList)
+		return IsListOfHashLists(pxList)
+	end
+	func IsAListOfHashLists(pxList)
+		return IsListOfHashLists(pxList)
+	end
+	func @IsAListOfHashLists(pxList)
+		return IsListOfHashLists(pxList)
+	end
+	#>
+
+func IsListOfListsOfHashLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfHashLists(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfHashLists(pxList)
+		return IsListOfListsOfHashLists(pxList)
+	end
+	func IsAListOfListsOfHashLists(pxList)
+		return IsListOfListsOfHashLists(pxList)
+	end
+	func @IsAListOfListsOfHashLists(pxList)
+		return IsListOfListsOfHashLists(pxList)
+	end
+	#>
+
+func IsListOfGrids(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsGrid(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfGrids(pxList)
+		return IsListOfGrids(pxList)
+	end
+	func IsAListOfGrids(pxList)
+		return IsListOfGrids(pxList)
+	end
+	func @IsAListOfGrids(pxList)
+		return IsListOfGrids(pxList)
+	end
+	#>
+
+func IsListOfListsOfGrids(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfGrids(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfGrids(pxList)
+		return IsListOfListsOfGrids(pxList)
+	end
+	func IsAListOfListsOfGrids(pxList)
+		return IsListOfListsOfGrids(pxList)
+	end
+	func @IsAListOfListsOfGrids(pxList)
+		return IsListOfListsOfGrids(pxList)
+	end
+	#>
+
+
+func IsListOfListsOfTables(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfTables(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfTables(pxList)
+		return IsListOfListsOfTables(pxList)
+	end
+	func IsAListOfListsOfTables(pxList)
+		return IsListOfListsOfTables(pxList)
+	end
+	func @IsAListOfListsOfTables(pxList)
+		return IsListOfListsOfTables(pxList)
+	end
+	#>
+
+func IsListOfTrees(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsTree(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfTrees(pxList)
+		return IsListOfTrees(pxList)
+	end
+	func IsAListOfTrees(pxList)
+		return IsListOfTrees(pxList)
+	end
+	func @IsAListOfTrees(pxList)
+		return IsListOfTrees(pxList)
+	end
+	#>
+
+func IsListOfListsOfTrees(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfTrees(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfTrees(pxList)
+		return IsListOfListsOfTrees(pxList)
+	end
+	func IsAListOfListsOfTrees(pxList)
+		return IsListOfListsOfTrees(pxList)
+	end
+	func @IsAListOfListsOfTrees(pxList)
+		return IsListOfListsOfTrees(pxList)
+	end
+	#>
+
+func IsListOfStzNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStzNumber(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzNumbers(pxList)
+		return IsListOfStzNumbers(pxList)
+	end
+	func IsAListOfStzNumbers(pxList)
+		return IsListOfStzNumbers(pxList)
+	end
+	func @IsAListOfStzNumbers(pxList)
+		return IsListOfStzNumbers(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzNumbers(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzNumbers(pxList)
+		return IsListOfListsOfStzNumbers(pxList)
+	end
+	func IsAListOfListsOfStzNumbers(pxList)
+		return IsListOfListsOfStzNumbers(pxList)
+	end
+	func @IsAListOfListsOfStzNumbers(pxList)
+		return IsListOfListsOfStzNumbers(pxList)
+	end
+	#>
+
+func IsListOfStzDecimalNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStzDecimalNumber(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzDecimalNumbers(pxList)
+		return IsListOfStzDecimalNumbers(pxList)
+	end
+	func IsAListOfStzDecimalNumbers(pxList)
+		return IsListOfStzDecimalNumbers(pxList)
+	end
+	func @IsAListOfStzDecimalNumbers(pxList)
+		return IsListOfStzDecimalNumbers(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzDecimalNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzDecimalNumbers(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzDecimalNumbers(pxList)
+		return IsListOfListsOfStzDecimalNumbers(pxList)
+	end
+	func IsAListOfListsOfStzDecimalNumbers(pxList)
+		return IsListOfListsOfStzDecimalNumbers(pxList)
+	end
+	func @IsAListOfListsOfStzDecimalNumbers(pxList)
+		return IsListOfListsOfStzDecimalNumbers(pxList)
+	end
+	#>
+
+func IsListOfStzBinaryNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStzBinaryNumber(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzBinaryNumbers(pxList)
+		return IsListOfStzBinaryNumbers(pxList)
+	end
+	func IsAListOfStzBinaryNumbers(pxList)
+		return IsListOfStzBinaryNumbers(pxList)
+	end
+	func @IsAListOfStzBinaryNumbers(pxList)
+		return IsListOfStzBinaryNumbers(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzBinaryNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzBinaryNumbers(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzBinaryNumbers(pxList)
+		return IsListOfListsOfStzBinaryNumbers(pxList)
+	end
+	func IsAListOfListsOfStzBinaryNumbers(pxList)
+		return IsListOfListsOfStzBinaryNumbers(pxList)
+	end
+	func @IsAListOfListsOfStzBinaryNumbers(pxList)
+		return IsListOfListsOfStzBinaryNumbers(pxList)
+	end
+	#>
+
+func IsListOfStzOctalNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStzOctalNumber(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzOctalNumbers(pxList)
+		return IsListOfStzOctalNumbers(pxList)
+	end
+	func IsAListOfStzOctalNumbers(pxList)
+		return IsListOfStzOctalNumbers(pxList)
+	end
+	func @IsAListOfStzOctalNumbers(pxList)
+		return IsListOfStzOctalNumbers(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzOctalNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzOctalNumbers(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzOctalNumbers(pxList)
+		return IsListOfListsOfStzOctalNumbers(pxList)
+	end
+	func IsAListOfListsOfStzOctalNumbers(pxList)
+		return IsListOfListsOfStzOctalNumbers(pxList)
+	end
+	func @IsAListOfListsOfStzOctalNumbers(pxList)
+		return IsListOfListsOfStzOctalNumbers(pxList)
+	end
+	#>
+
+func IsListOfStzHexNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStzHexNumber(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzHexNumbers(pxList)
+		return IsListOfStzHexNumbers(pxList)
+	end
+	func IsAListOfStzHexNumbers(pxList)
+		return IsListOfStzHexNumbers(pxList)
+	end
+	func @IsAListOfStzHexNumbers(pxList)
+		return IsListOfStzHexNumbers(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzHexNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzHexNumbers(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzHexNumbers(pxList)
+		return IsListOfListsOfStzHexNumbers(pxList)
+	end
+	func IsAListOfListsOfStzHexNumbers(pxList)
+		return IsListOfListsOfStzHexNumbers(pxList)
+	end
+	func @IsAListOfListsOfStzHexNumbers(pxList)
+		return IsListOfListsOfStzHexNumbers(pxList)
+	end
+	#>
+
+func IsListOfStzStrings(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStzString(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzStrings(pxList)
+		return IsListOfStzStrings(pxList)
+	end
+	func IsAListOfStzStrings(pxList)
+		return IsListOfStzStrings(pxList)
+	end
+	func @IsAListOfStzStrings(pxList)
+		return IsListOfStzStrings(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzStrings(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzStrings(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzStrings(pxList)
+		return IsListOfListsOfStzStrings(pxList)
+	end
+	func IsAListOfListsOfStzStrings(pxList)
+		return IsListOfListsOfStzStrings(pxList)
+	end
+	func @IsAListOfListsOfStzStrings(pxList)
+		return IsListOfListsOfStzStrings(pxList)
+	end
+	#>
+
+func IsListOfStzLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStzlist(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzLists(pxList)
+		return IsListOfStzLists(pxList)
+	end
+	func IsAListOfStzLists(pxList)
+		return IsListOfStzLists(pxList)
+	end
+	func @IsAListOfStzLists(pxList)
+		return IsListOfStzLists(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzLists(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzLists(pxList)
+		return IsListOfListsOfStzLists(pxList)
+	end
+	func IsAListOfListsOfStzLists(pxList)
+		return IsListOfListsOfStzLists(pxList)
+	end
+	func @IsAListOfListsOfStzLists(pxList)
+		return IsListOfListsOfStzLists(pxList)
+	end
+	#>
+
+func IsListOfStzObjects(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStzObject(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzObjects(pxList)
+		return IsListOfStzObjects(pxList)
+	end
+	func IsAListOfStzObjects(pxList)
+		return IsListOfStzObjects(pxList)
+	end
+	func @IsAListOfStzObjects(pxList)
+		return IsListOfStzObjects(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzObjects(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzObjects(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzObjects(pxList)
+		return IsListOfListsOfStzObjects(pxList)
+	end
+	func IsAListOfListsOfStzObjects(pxList)
+		return IsListOfListsOfStzObjects(pxList)
+	end
+	func @IsAListOfListsOfStzObjects(pxList)
+		return IsListOfListsOfStzObjects(pxList)
+	end
+	#>
+
+func IsListOfStzChars(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStzchar(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzChars(pxList)
+		return IsListOfStzChars(pxList)
+	end
+	func IsAListOfStzChars(pxList)
+		return IsListOfStzChars(pxList)
+	end
+	func @IsAListOfStzChars(pxList)
+		return IsListOfStzChars(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzChars(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzChars(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzChars(pxList)
+		return IsListOfListsOfStzChars(pxList)
+	end
+	func IsAListOfListsOfStzChars(pxList)
+		return IsListOfListsOfStzChars(pxList)
+	end
+	func @IsAListOfListsOfStzChars(pxList)
+		return IsListOfListsOfStzChars(pxList)
+	end
+	#>
+
+func IsListOfStzPairs(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStzPair(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzPairs(pxList)
+		return IsListOfStzPairs(pxList)
+	end
+	func IsAListOfStzPairs(pxList)
+		return IsListOfStzPairs(pxList)
+	end
+	func @IsAListOfStzPairs(pxList)
+		return IsListOfStzPairs(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzPairs(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzPairs(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzPairs(pxList)
+		return IsListOfListsOfStzPairs(pxList)
+	end
+	func IsAListOfListsOfStzPairs(pxList)
+		return IsListOfListsOfStzPairs(pxList)
+	end
+	func @IsAListOfListsOfStzPairs(pxList)
+		return IsListOfListsOfStzPairs(pxList)
+	end
+	#>
+
+func IsListOfStzSets(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStzset(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzSets(pxList)
+		return IsListOfStzSets(pxList)
+	end
+	func IsAListOfStzSets(pxList)
+		return IsListOfStzSets(pxList)
+	end
+	func @IsAListOfStzSets(pxList)
+		return IsListOfStzSets(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzSets(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzSets(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzSets(pxList)
+		return IsListOfListsOfStzSets(pxList)
+	end
+	func IsAListOfListsOfStzSets(pxList)
+		return IsListOfListsOfStzSets(pxList)
+	end
+	func @IsAListOfListsOfStzSets(pxList)
+		return IsListOfListsOfStzSets(pxList)
+	end
+	#>
+
+func IsListOfStzHashLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStzHashlist(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzHashLists(pxList)
+		return IsListOfStzHashLists(pxList)
+	end
+	func IsAListOfStzHashLists(pxList)
+		return IsListOfStzHashLists(pxList)
+	end
+	func @IsAListOfStzHashLists(pxList)
+		return IsListOfStzHashLists(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzHashLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzHashLists(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzHashLists(pxList)
+		return IsListOfListsOfStzHashLists(pxList)
+	end
+	func IsAListOfListsOfStzHashLists(pxList)
+		return IsListOfListsOfStzHashLists(pxList)
+	end
+	func @IsAListOfListsOfStzHashLists(pxList)
+		return IsListOfListsOfStzHashLists(pxList)
+	end
+	#>
+
+func IsListOfStzGrids(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStzgrid(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzGrids(pxList)
+		return IsListOfStzGrids(pxList)
+	end
+	func IsAListOfStzGrids(pxList)
+		return IsListOfStzGrids(pxList)
+	end
+	func @IsAListOfStzGrids(pxList)
+		return IsListOfStzGrids(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzGrids(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzGrids(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzGrids(pxList)
+		return IsListOfListsOfStzGrids(pxList)
+	end
+	func IsAListOfListsOfStzGrids(pxList)
+		return IsListOfListsOfStzGrids(pxList)
+	end
+	func @IsAListOfListsOfStzGrids(pxList)
+		return IsListOfListsOfStzGrids(pxList)
+	end
+	#>
+
+func IsListOfStzTables(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStztable(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzTables(pxList)
+		return IsListOfStzTables(pxList)
+	end
+	func IsAListOfStzTables(pxList)
+		return IsListOfStzTables(pxList)
+	end
+	func @IsAListOfStzTables(pxList)
+		return IsListOfStzTables(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzTables(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzTables(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzTables(pxList)
+		return IsListOfListsOfStzTables(pxList)
+	end
+	func IsAListOfListsOfStzTables(pxList)
+		return IsListOfListsOfStzTables(pxList)
+	end
+	func @IsAListOfListsOfStzTables(pxList)
+		return IsListOfListsOfStzTables(pxList)
+	end
+	#>
+
+func IsListOfStzTrees(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsStztree(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzTrees(pxList)
+		return IsListOfStzTrees(pxList)
+	end
+	func IsAListOfStzTrees(pxList)
+		return IsListOfStzTrees(pxList)
+	end
+	func @IsAListOfStzTrees(pxList)
+		return IsListOfStzTrees(pxList)
+	end
+	#>
+
+func IsListOfListsOfStzTrees(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+	for i = 1 to nLen
+			if not StzIsTrue(IsListOfStzTrees(pxList[i]))
+				bResult = false
+				exit
+			end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfStzTrees(pxList)
+		return IsListOfListsOfStzTrees(pxList)
+	end
+	func IsAListOfListsOfStzTrees(pxList)
+		return IsListOfListsOfStzTrees(pxList)
+	end
+	func @IsAListOfListsOfStzTrees(pxList)
+		return IsListOfListsOfStzTrees(pxList)
+	end
+	#>
+
+#===
+
+func IsUniformListCS(pxList, pxCaseSensitive) # Is made of the same item
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	if nLen = 0
+		return 0
+	elseif nLen = 1
+		return 1
+	end
+
+	xStzObjects = []
+	for i = 1 to nLen
+		xStzObects + Q(pxList[i])
+	end
+
+	bResult = true
+	for i = 2 to nLen
+		if not StzIsTrue(pxList[i].IsEqualToCS(pxList[1], pxCaseSensitive))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	func IsUniformList(pxList)
+		return IsUniformListCS(pxList, 1)
+	end
+
+func IsDeepList(pxList) # Contains at least an inner list
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = false
+	nLen = Len(pxList)
+
+	for i = 1 to nLen
+		if IsList(pxList[i])
+			bResult = true
+			exit
+		end
+	end
+
+	return bResult
+end
+
+	#< @FunctionAlternativeForms
+
+	func @IsDeepList(pxList)
+		return IsDeepList(pxList)
+	end
+	func IsADeepList(pxList)
+		return IsDeepList(pxList)
+	end
+	func @IsADeepList(pxList)
+		return IsDeepList(pxList)
+	end
+	#>
+
+func IsHybridList(pxList) # Contains at least two different types
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	if nLen < 1
+		return 0
+	end
+
+	bResult = true
+	vtTypes = []
+
+	for i = 1 to nLen
+		vtTypes + Type(pxList[i])
+	end
+
+	if Len( U(_acTypes) ) != nLen
+		return 1
+	else
+		return 0
+	end
+end
+
+	#< @FunctionAlternativeForms
+
+	func @IsHybridList(pxList)
+		return IsHybridList(pxList)
+	end
+	func IsAHybridList(pxList)
+		return IsHybridList(pxList)
+	end
+	func @IsAHybridList(pxList)
+		return IsHybridList(pxList)
+	end
+	#>
+
+func IsPureList(pxList) # Made of itmes of same type
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	if nLen < 1
+		return 0
+	end
+
+	bResult = true
+	vtTypes = []
+
+	for i = 1 to nLen
+		vtTypes + Type(pxList[i])
+	end
+
+	if Len( U(_acTypes) ) = 1
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPureList(pxList)
+		return IsPureList(pxList)
+	end
+	func IsAPureList(pxList)
+		return IsPureList(pxList)
+	end
+	func @IsAPureList(pxList)
+		return IsPureList(pxList)
+	end
+	#>
+
+func IsOddList(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	return IsOdd(Len(pxList))
+end
+	#< @FunctionAlternativeForms
+
+	func @IsOddList(pxList)
+		return IsOddList(pxList)
+	end
+	func IsAOddList(pxList)
+		return IsOddList(pxList)
+	end
+	func @IsAOddList(pxList)
+		return IsOddList(pxList)
+	end
+	#--
+
+	func IsFardiList(pxList)
+		return IsOddList(pxList)
+	end
+	func IsAFardiList(pxList)
+		return IsOddList(pxList)
+	end
+	func @IsFardiList(pxList)
+		return IsOddList(pxList)
+	end
+	func @IsAFardiList(pxList)
+		return IsOddList(pxList)
+	end
+	#>
+
+func IsEvenList(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	return IsEven(Len(pxList))
+end
+	#< @FunctionAlternativeForms
+
+	func @IsEvenList(pxList)
+		return IsEvenList(pxList)
+	end
+	func IsAEvenList(pxList)
+		return IsEvenList(pxList)
+	end
+	func @IsAEvenList(pxList)
+		return IsEvenList(pxList)
+	end
+	#--
+
+	func IsZawjiList(pxList)
+		return IsOddList(pxList)
+	end
+	func IsAZawjiList(pxList)
+		return IsOddList(pxList)
+	end
+	func @IsZawjiList(pxList)
+		return IsOddList(pxList)
+	end
+	func @IsAZawjiList(pxList)
+		return IsOddList(pxList)
+	end
+	#>
+
+func IsListOfBits(pxList)
+	if not ( IsList(pxList) and StzIsTrue(IsListOfNumbers(pxList)) )
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsBit(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfBits(pxList)
+		return IsListOfBits(pxList)
+	end
+	func IsAListOfBits(pxList)
+		return IsListOfBits(pxList)
+	end
+	func @IsAListOfBits(pxList)
+		return IsListOfBits(pxList)
+	end
+	#>
+
+func IsListOfBoleans(pxList)
+	if not ( IsList(pxList) and StzIsTrue(IsListOfNumbers(pxList)) )
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsBoolean(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func IsListOfZerosAndOnes(pxList)
+		return IsListOfBoleans(pxList)
+	end
+	func @IsListOfBoleans(pxList)
+		return IsListOfBoleans(pxList)
+	end
+	func @IsListOfZerosAndOnes(pxList)
+		return IsListOfBoleans(pxList)
+	end
+	func IsAListOfZerosAndOnes(pxList)
+		return IsListOfBoleans(pxList)
+	end
+	func @IsAListOfZerosAndOnes(pxList)
+		return IsListOfBoleans(pxList)
+	end
+	#>
+
+
+#===
+
+func IsListOfLetters(pxList)
+	if not (IsList(pxList) and StzIsTrue(IsListOfStrings(pxList)) )
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsLetter(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfLetters(pxList)
+		return IsListOfLetters(pxList)
+	end
+	func IsAListOfLetters(pxList)
+		return IsListOfLetters(pxList)
+	end
+	func @IsAListOfLetters(pxList)
+		return IsListOfLetters(pxList)
+	end
+	#>
+
+func IsListOfQBytesLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not IsQByteslist(pxList[i])
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfQBytesLists(pxList)
+		return IsListOfQBytesLists(pxList)
+	end
+	func IsAListOfQBytesLists(pxList)
+		return IsListOfQBytesLists(pxList)
+	end
+	func @IsAListOfQBytesLists(pxList)
+		return IsListOfQBytesLists(pxList)
+	end
+	#>
+
+func IsListOfStzBytes(pxList)
+	if not ( IsList(pxList) and StzIsTrue(IsListOfNumbers(pxList)) )
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not IsStzByte(pxList[i])
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+func IsListOfStzListOfBytes(pxList)
+	if not ( IsList(pxList) and StzIsTrue(IsListOfNumbers(pxList)) )
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsListOfStzBytes(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStzListOfBytes(pxList)
+		return IsListOfStzListOfBytes(pxList)
+	end
+	func IsAListOfStzListOfBytes(pxList)
+		return IsListOfStzListOfBytes(pxList)
+	end
+	func @IsAListOfStzListOfBytes(pxList)
+		return IsListOfStzListOfBytes(pxList)
+	end
+	#>
+
+func IsListOfNumbersInStrings(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+
+	for i = 1 to _nLen
+		if not IsString(pxList[i])
+			return 0
+		end
+
+		if not StzIsTrue(@IsNumberInstring(pxList[i]))
+			return 0
+		end
+	end
+
+	return 1
+end
+	#TODO // Make all functions independent form Softanza classes
+
+	#< @FunctionAlternativeForms
+
+	func @IsListOfNumbersInStrings(pxList)
+		return IsListOfNumbersInStrings(pxList)
+	end
+	func IsAListOfNumbersInStrings(pxList)
+		return IsListOfNumbersInStrings(pxList)
+	end
+	func @IsAListOfNumbersInStrings(pxList)
+		return IsListOfNumbersInStrings(pxList)
+	end
+	#>
+
+func IsListOfNumbersOrStrings(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not (IsNumber(pxList[i]) or IsString(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfNumbersOrStrings(pxList)
+		return IsListOfNumbersOrStrings(pxList)
+	end
+	func IsAListOfNumbersOrStrings(pxList)
+		return IsListOfNumbersOrStrings(pxList)
+	end
+	func @IsAListOfNumbersOrStrings(pxList)
+		return IsListOfNumbersOrStrings(pxList)
+	end
+	#>
+
+func IsListOfNumbersAndStrings(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	if nLen < 2
+		return 0
+	end
+
+	vtTypes = []
+	for i = 1 to nLen
+		vtTypes + Type(pxList[i])
+	end
+
+	vtTypes = U(vtTypes)
+
+	if Len(vtTypes) = 2 and
+		ring_find(vtTypes, "NUMBER") > 0 and
+		ring_find(vtTypes, "STRING") > 0
+
+			return 1
+	else
+			return 0
+
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfNumbersAndStrings(pxList)
+		return IsListOfNumbersAndStrings(pxList)
+	end
+	func IsAListOfNumbersAndStrings(pxList)
+		return IsListOfNumbersAndStrings(pxList)
+	end
+	func @IsAListOfNumbersAndStrings(pxList)
+		return IsListOfNumbersAndStrings(pxList)
+	end
+	#>
+
+func IsListOfNumbersOrListOfStrings(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	return StzIsTrue(IsListOfNumbers(pxList)) or StzIsTrue(IsListOfStrings(pxList))
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfNumbersOrListOfStrings(pxList)
+		return IsListOfNumbersOrListOfStrings(pxList)
+	end
+	func IsAListOfNumbersOrListOfStrings(pxList)
+		return IsListOfNumbersOrListOfStrings(pxList)
+	end
+	func @IsAListOfNumbersOrListOfStrings(pxList)
+		return IsListOfNumbersOrListOfStrings(pxList)
+	end
+	#--
+
+	func IsListOfStringsOrListOfNumbers(pxList)
+		return IsListOfNumbersOrListOfStrings(pxList)
+	end
+	func @IsListOfStringsOrListOfNumbers(pxList)
+		return IsListOfNumbersOrListOfStrings(pxList)
+	end
+	func IsAListOfStringsOrListOfNumbers(pxList)
+		return IsListOfNumbersOrListOfStrings(pxList)
+	end
+	func @IsAListOfStringsOrListOfNumbers(pxList)
+		return IsListOfNumbersOrListOfStrings(pxList)
+	end
+	#>
+
+func IsListOfStringsAndPairsOfStrings(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not (IsString(pxList[i]) or StzIsTrue(IsPairOfStrings(pxList[i])))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfStringsAndPairsOfStrings(pxList)
+		return IsListOfStringsAndPairsOfStrings(pxList)
+	end
+	func IsAListOfStringsAndPairsOfStrings(pxList)
+		return IsListOfStringsAndPairsOfStrings(pxList)
+	end
+	func @IsAListOfStringsAndPairsOfStrings(pxList)
+		return IsListOfStringsAndPairsOfStrings(pxList)
+	end
+	#>
+
+func IsListOfNumbersAndPairsOfNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not (IsNumber(pxList[i]) or StzIsTrue(IsPairOfNumbers(pxList[i])))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfNumbersAndPairsOfNumbers(pxList)
+		return IsListOfNumbersAndPairsOfNumbers(pxList)
+	end
+	func IsAListOfNumbersAndPairsOfNumbers(pxList)
+		return IsListOfNumbersAndPairsOfNumbers(pxList)
+	end
+	func @IsAListOfNumbersAndPairsOfNumbers(pxList)
+		return IsListOfNumbersAndPairsOfNumbers(pxList)
+	end
+	#>
+
+func IsListOfListsAndPairsOfLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not (IsList(pxList[i]) or StzIsTrue(IsPairOfLists(pxList[i])))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsAndPairsOfLists(pxList)
+		return IsListOfListsAndPairsOfLists(pxList)
+	end
+	func IsAListOfListsAndPairsOfLists(pxList)
+		return IsListOfListsAndPairsOfLists(pxList)
+	end
+	func @IsAListOfListsAndPairsOfLists(pxList)
+		return IsListOfListsAndPairsOfLists(pxList)
+	end
+	#>
+
+func IsListOfObjectsAndPairsOfObjects(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not (IsObject(pxList[i]) or StzIsTrue(IsPairOfObjects(pxList[i])))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfObjectsAndPairsOfObjects(pxList)
+		return IsListOfObjectsAndPairsOfObjects(pxList)
+	end
+	func IsAListOfObjectsAndPairsOfObjects(pxList)
+		return IsListOfObjectsAndPairsOfObjects(pxList)
+	end
+	func @IsAListOfObjectsAndPairsOfObjects(pxList)
+		return IsListOfObjectsAndPairsOfObjects(pxList)
+	end
+	#>
+
+func IsPairOfStrings(pxPair)
+	if IsList(pxPair) and Len(pxPair) = 2 and
+	   IsString(pxPair[1]) and IsString(pxPair[2])
+
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfStrings(pxPair)
+		return IsPairOfStrings(pxPair)
+	end
+	func IsAPairOfStrings(pxPair)
+		return IsPairOfStrings(pxPair)
+	end
+	func @IsAPairOfStrings(pxPair)
+		return IsPairOfStrings(pxPair)
+	end
+	#>
+
+func IsListOfPairsOfStrings(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfStrings(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfStrings(pxList)
+		return IsListOfPairsOfStrings(pxList)
+	end
+	func IsAListOfPairsOfStrings(pxList)
+		return IsListOfPairsOfStrings(pxList)
+	end
+	func @IsAListOfPairsOfStrings(pxList)
+		return IsListOfPairsOfStrings(pxList)
+	end
+	#>
+
+func IsPairOfNumbers(pxPair)
+	if IsList(pxPair) and Len(pxPair) = 2 and
+	   IsNumber(pxPair[1]) and IsNumber(pxPair[2])
+
+		return 1
+	else
+
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfNumbers(pxPair)
+		return IsPairOfNumbers(pxPair)
+	end
+	func IsAPairOfNumbers(pxPair)
+		return IsPairOfNumbers(pxPair)
+	end
+	func @IsAPairOfNumbers(pxPair)
+		return IsPairOfNumbers(pxPair)
+	end
+	#>
+
+func IsListOfPairsOfNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfNumbers(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfNumbers(pxList)
+		return IsListOfPairsOfNumbers(pxList)
+	end
+	func IsAListOfPairsOfNumbers(pxList)
+		return IsListOfPairsOfNumbers(pxList)
+	end
+	func @IsAListOfPairsOfNumbers(pxList)
+		return IsListOfPairsOfNumbers(pxList)
+	end
+	#--
+
+	func IsListOfSections(pxList)
+		return IsListOfPairsOfNumbers(pxList)
+	end
+	func @IsListOfSections(pxList)
+		return IsListOfPairsOfNumbers(pxList)
+	end
+	func IsAListOfSections(pxList)
+		return IsListOfPairsOfNumbers(pxList)
+	end
+	func @IsAListOfSections(pxList)
+		return IsListOfPairsOfNumbers(pxList)
+	end
+	#>
+
+func IsPairOfSections(pxPair)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if StzIsTrue(IsSection(pxPair[1])) and StzIsTrue(IsSection(pxPair[2]))
+		return 1
+	else
+		return 0
+	end
+end
+
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfSections(pxPair)
+		return IsPairOfSections(pxPair)
+	end
+	func IsAPairOfSections(pxPair)
+		return IsPairOfSections(pxPair)
+	end
+	func @IsAPairOfSections(pxPair)
+		return IsPairOfSections(pxPair)
+	end
+	#>
+
+func IsListOfPairsOfSections(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfSections(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfSections(pxList)
+		return IsListOfPairsOfSections(pxList)
+	end
+	func IsAListOfPairsOfSections(pxList)
+		return IsListOfPairsOfSections(pxList)
+	end
+	func @IsAListOfPairsOfSections(pxList)
+		return IsListOfPairsOfSections(pxList)
+	end
+	#>
+
+func IsPairOfLists(pxPair)
+	if IsList(pxList) and Len(pxList) = 2 and
+	   IsList(pxList[1]) and IsList(pxList[2])
+
+		return 1
+	else
+
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfLists(pxPair)
+		return IsPairOfLists(pxPair)
+	end
+	func IsAPairOfLists(pxPair)
+		return IsPairOfLists(pxPair)
+	end
+	func @IsAPairOfLists(pxPair)
+		return IsPairOfLists(pxPair)
+	end
+	#>
+
+func IsListOfPairsOfLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfLists(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfLists(pxList)
+		return IsListOfPairsOfLists(pxList)
+	end
+	func IsAListOfPairsOfLists(pxList)
+		return IsListOfPairsOfLists(pxList)
+	end
+	func @IsAListOfPairsOfLists(pxList)
+		return IsListOfPairsOfLists(pxList)
+	end
+	#>
+
+func IsPairOfObjects(pxPair)
+	if IsList(pxList) and Len(pxList) = 2 and
+	   IsObject(pxList[1]) and IsObject(pxList[2])
+
+		return 1
+	else
+
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfObjects(pxPair)
+		return IsPairOfObjects(pxPair)
+	end
+	func IsAPairOfObjects(pxPair)
+		return IsPairOfObjects(pxPair)
+	end
+	func @IsAPairOfObjects(pxPair)
+		return IsPairOfObjects(pxPair)
+	end
+	#>
+
+func IsListOfPairsOfObjects(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfObjects(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfObjects(pxList)
+		return IsListOfPairsOfObjects(pxList)
+	end
+	func IsAListOfPairsOfObjects(pxList)
+		return IsListOfPairsOfObjects(pxList)
+	end
+	func @IsAListOfPairsOfObjects(pxList)
+		return IsListOfPairsOfObjects(pxList)
+	end
+	#>
+
+func IsPairAndKeyIsString(pxList)
+	if IsList(pxList) and Len(pxList) = 2 and
+	   IsString(pxList[1])
+
+		return 1
+	else
+
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairAndKeyIsString(pxList)
+		return IsPairAndKeyIsString(pxList)
+	end
+	func IsAPairAndKeyIsString(pxList)
+		return IsPairAndKeyIsString(pxList)
+	end
+	func @IsAPairAndKeyIsString(pxList)
+		return IsPairAndKeyIsString(pxList)
+	end
+	#>
+
+func IsPairOfStzObjects(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if StzIsTrue(IsStzObject(pxList[1])) and StzIsTrue(IsStzObject(pxList[2]))
+		return 1
+	else
+		return 0
+	end
+end
+
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfStzObjects(pxList)
+		return IsPairOfStzObjects(pxList)
+	end
+	func IsAPairOfStzObjects(pxList)
+		return IsPairOfStzObjects(pxList)
+	end
+	func @IsAPairOfStzObjects(pxList)
+		return IsPairOfStzObjects(pxList)
+	end
+	#>
+
+func IsListOfPairsOfStzObjects(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfStzObjects(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfStzObjects(pxList)
+		return IsListOfPairsOfStzObjects(pxList)
+	end
+	func IsAListOfPairsOfStzObjects(pxList)
+		return IsListOfPairsOfStzObjects(pxList)
+	end
+	func @IsAListOfPairsOfStzObjects(pxList)
+		return IsListOfPairsOfStzObjects(pxList)
+	end
+	#>
+
+func IsPairOfStzNumbers(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if StzIsTrue(IsStzNumber(pxList[1])) and StzIsTrue(IsStzNumber(pxList[2]))
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfStzNumbers(pxList)
+		return IsPairOfStzNumbers(pxList)
+	end
+	func IsAPairOfStzNumbers(pxList)
+		return IsPairOfStzNumbers(pxList)
+	end
+	func @IsAPairOfStzNumbers(pxList)
+		return IsPairOfStzNumbers(pxList)
+	end
+	#>
+
+func IsListOfPairsOfStzNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfStzNumbers(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfStzNumbers(pxList)
+		return IsListOfPairsOfStzNumbers(pxList)
+	end
+	func IsAListOfPairsOfStzNumbers(pxList)
+		return IsListOfPairsOfStzNumbers(pxList)
+	end
+	func @IsAListOfPairsOfStzNumbers(pxList)
+		return IsListOfPairsOfStzNumbers(pxList)
+	end
+	#>
+
+func IsPairOfStzStrings(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if StzIsTrue(IsStzString(pxList[1])) and StzIsTrue(IsStzString(pxList[2]))
+		return 1
+	else
+		return 0
+	end
+end
+
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfStzStrings(pxList)
+		return IsPairOfStzStrings(pxList)
+	end
+	func IsAPairOfStzStrings(pxList)
+		return IsPairOfStzStrings(pxList)
+	end
+	func @IsAPairOfStzStrings(pxList)
+		return IsPairOfStzStrings(pxList)
+	end
+	#>
+
+
+func IsListOfPairsOfStzStrings(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not IsPairOfStzStings(pxList[i])
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfStzStrings(pxList)
+		return IsListOfPairsOfStzStrings(pxList)
+	end
+	func IsAListOfPairsOfStzStrings(pxList)
+		return IsListOfPairsOfStzStrings(pxList)
+	end
+	func @IsAListOfPairsOfStzStrings(pxList)
+		return IsListOfPairsOfStzStrings(pxList)
+	end
+	#>
+
+func IsPairOfStzLists(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if StzIsTrue(IsStzlist(pxList[1])) and StzIsTrue(IsStzlist(pxList[2]))
+		return 1
+	else
+		return 0
+	end
+end
+
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfStzLists(pxList)
+		return IsPairOfStzLists(pxList)
+	end
+	func IsAPairOfStzLists(pxList)
+		return IsPairOfStzLists(pxPair)
+	end
+	func @IsAPairOfStzLists(pxPair)
+		return IsPairOfStzLists(pxList)
+	end
+	#>
+
+func IsListOfPairsOfStzLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfStzLists(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfStzLists(pxList)
+		return IsListOfPairsOfStzLists(pxList)
+	end
+	func IsAListOfPairsOfStzLists(pxList)
+		return IsListOfPairsOfStzLists(pxList)
+	end
+	func @IsALitsOfPairsOfStzLists(pxList)
+		return IsListOfPairsOfStzLists(pxList)
+	end
+	#>
+
+func IsPairOfNumberAndString(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if IsNumber(pxList[1]) and IsString(pxList[2])
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfNumberAndString(pxList)
+		return IsPairOfNumberAndString(pxList)
+	end
+	func IsAPairOfNumberAndString(pxList)
+		return IsPairOfNumberAndString(pxList)
+	end
+	func @IsAPairOfNumberAndString(pxList)
+		return IsPairOfNumberAndString(pxList)
+	end
+	#>
+
+func IsListOfPairsOfNumberAndString(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfNumberAndString(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfNumberAndString(pxList)
+		return IsListOfPairsOfNumberAndString(pxList)
+	end
+	func IsAListOfPairsOfNumberAndString(pxList)
+		return IsListOfPairsOfNumberAndString(pxList)
+	end
+	func @IsAListOfPairsOfNumberAndString(pxList)
+		return IsListOfPairsOfNumberAndString(pxList)
+	end
+	#>
+
+func IsPairOfStringAndNumber(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if IsString(pxList[1]) and IsNumber(pxList[2])
+		return 1
+	else
+		return 0
+	end
+end
+
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfStringAndNumber(pxList)
+		return IsPairOfStringAndNumber(pxList)
+	end
+	func IsAPairOfStringAndNumber(pxList)
+		return IsPairOfStringAndNumber(pxList)
+	end
+	func @IsAPairOfStringAndNumber(pxList)
+		return IsPairOfStringAndNumber(pxList)
+	end
+	#>
+
+func IsListOfPairsOfStringAndNumber(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfStringAndNumber(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfStringAndNumber(pxList)
+		return IsListOfPairsOfStringAndNumber(pxList)
+	end
+	func IsAListOfPairsOfStringAndNumber(pxList)
+		return IsListOfPairsOfStringAndNumber(pxList)
+	end
+	func @IsAListOfPairsOfStringAndNumber(pxList)
+		return IsListOfPairsOfStringAndNumber(pxList)
+	end
+	#>
+
+func IsPairOfNumberAndList(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if IsNumber(pxList[1]) and IsList(pxList[2])
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfNumberAndList(pxList)
+		return IsPairOfNumberAndList(pxList)
+	end
+	func IsAPairOfNumberAndList(pxList)
+		return IsPairOfNumberAndList(pxList)
+	end
+	func @IsAPairOfNumberAndList(pxList)
+		return IsPairOfNumberAndList(pxList)
+	end
+	#>
+
+func IsListOfPairsOfNumberAndList(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfNumberAndList(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfNumberAndList(pxList)
+		return IsListOfPairsOfNumberAndList(pxList)
+	end
+	func IsAListOfPairsOfNumberAndList(pxList)
+		return IsListOfPairsOfNumberAndList(pxList)
+	end
+	func @IsAListOfPairsOfNumberAndList(pxList)
+		return IsListOfPairsOfNumberAndList(pxList)
+	end
+	#>
+
+func IsPairOfListAndNumber(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if IsList(pxList[1]) and IsNumber(pxList[2])
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfListAndNumber(pxList)
+		return IsPairOfListAndNumber(pxList)
+	end
+	func IsAPairOfListAndNumber(pxList)
+		return IsPairOfListAndNumber(pxList)
+	end
+	func @IsAPairOfListAndNumber(pxList)
+		return IsPairOfListAndNumber(pxList)
+	end
+	#>
+
+func IsListOfPairsOfListAndNumber(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfListAndNumber(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfListAndNumber(pxList)
+		return IsListOfPairsOfListAndNumber(pxList)
+	end
+	func IsAListOfPairsOfListAndNumber(pxList)
+		return IsListOfPairsOfListAndNumber(pxList)
+	end
+	func @IsAListOfPairsOfListAndNumber(pxList)
+		return IsListOfPairsOfListAndNumber(pxList)
+	end
+	#>
+
+func IsPairOfNumberAndObject(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if IsNumber(pxList[1]) and IsObject(pxList[2])
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfNumberAndObject(pxList)
+		return IsPairOfNumberAndObject(pxList)
+	end
+	func IsAPairOfNumberAndObject(pxList)
+		return IsPairOfNumberAndObject(pxList)
+	end
+	func @IsAPairOfNumberAndObject(pxList)
+		return IsPairOfNumberAndObject(pxList)
+	end
+	#>
+
+func IsListOfPairsOfNumberAndObject(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfNumberAndObject(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfNumberAndObject(pxList)
+		return IsListOfPairsOfNumberAndObject(pxList)
+	end
+	func IsAListOfPairsOfNumberAndObject(pxList)
+		return IsListOfPairsOfNumberAndObject(pxList)
+	end
+	func @IsAListOfPairsOfNumberAndObject(pxList)
+		return IsListOfPairsOfNumberAndObject(pxList)
+	end
+	#>
+
+func IsPairOfObjectAndNumber(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if IsObject(pxList[1]) and IsNumber(pxList[2])
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfObjectAndNumber(pxList)
+		return IsPairOfObjectAndNumber(pxList)
+	end
+	func IsAPairOfObjectAndNumber(pxList)
+		return IsPairOfObjectAndNumber(pxList)
+	end
+	func @IsAPairOfObjectAndNumber(pxList)
+		return IsPairOfObjectAndNumber(pxList)
+	end
+	#>
+
+func IsListOfPairsOfObjectAndNumber(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfObjectAndNumber(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfObjectAndNumber(pxList)
+		return IsListOfPairsOfObjectAndNumber(pxList)
+	end
+	func IsAListOfPairsOfObjectAndNumber(pxList)
+		return IsListOfPairsOfObjectAndNumber(pxList)
+	end
+	func @IsAListOfPairsOfObjectAndNumber(pxList)
+		return IsListOfPairsOfObjectAndNumber(pxList)
+	end
+	#>
+
+func IsPairOfStringAndList(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if IsString(pxList[1]) and IsList(pxList[2])
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfStringAndList(pxList)
+		return IsPairOfStringAndList(pxList)
+	end
+	func IsAPairOfStringAndList(pxList)
+		return IsPairOfStringAndList(pxList)
+	end
+	func @IsAPairOfStringAndList(pxPair)
+		return IsPairOfStringAndList(pxPair)
+	end
+	#>
+
+func IsListOfPairsOfStringAndList(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfStringAndList(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfStringAndList(pxList)
+		return IsListOfPairsOfStringAndList(pxList)
+	end
+	func IsAListOfPairsOfStringAndList(pxList)
+		return IsListOfPairsOfStringAndList(pxList)
+	end
+	func @IsAListOfPairsOfStringAndList(pxList)
+		return IsListOfPairsOfStringAndList(pxList)
+	end
+	#>
+
+func IsPairOfListAndString(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if IsList(pxList[1]) and IsString(pxList[2])
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfListAndString(pxList)
+		return IsPairOfListAndString(pxList)
+	end
+	func IsAPairOfListAndString(pxList)
+		return IsPairOfListAndString(pxList)
+	end
+	func @IsAPairOfListAndString(pxList)
+		return IsPairOfListAndString(pxList)
+	end
+	#>
+
+func IsListOfPairsOfListAndString(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfListAndString(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfListAndString(pxList)
+		return IsListOfPairsOfListAndString(pxList)
+	end
+	func IsAListOfPairsOfListAndString(pxList)
+		return IsListOfPairsOfListAndString(pxList)
+	end
+	func @IsAListOfPairsOfListAndString(pxList)
+		return IsListOfPairsOfListAndString(pxList)
+	end
+	#>
+
+func IsPairOfStringAndObject(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if IsString(pxList[1]) and IsObject(pxList[2])
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfStringAndObject(pxList)
+		return IsPairOfStringAndObject(pxList)
+	end
+	func IsAPairOfStringAndObject(pxList)
+		return IsPairOfStringAndObject(pxList)
+	end
+	func @IsAPairOfStringAndObject(pxList)
+		return IsPairOfStringAndObject(pxList)
+	end
+	#>
+
+func IsListOfPairsOfStringAndObject(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfStringAndObject(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfStringAndObject(pxList)
+		return IsListOfPairsOfStringAndObject(pxList)
+	end
+	func IsAListOfPairsOfStringAndObject(pxList)
+		return IsListOfPairsOfStringAndObject(pxList)
+	end
+	func @IsAListOfPairsOfStringAndObject(pxList)
+		return IsListOfPairsOfStringAndObject(pxList)
+	end
+	#>
+
+func IsPairOfObjectAndString(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if IsObject(pxList[1]) and IsString(pxList[2])
+		return 1
+	else
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfObjectAndString(pxList)
+		return IsPairOfObjectAndString(pxList)
+	end
+	func IsAPairOfObjectAndString(pxList)
+		return IsPairOfObjectAndString(pxList)
+	end
+	func @IsAPairOfObjectAndString(pxList)
+		return IsPairOfObjectAndString(pxList)
+	end
+	#>
+
+func IsListOfPairsOfObjectAndString(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfObjectAndString(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfObjectAndString(pxList)
+		return IsListOfPairsOfObjectAndString(pxList)
+	end
+	func IsAListOfPairsOfObjectAndString(pxList)
+		return IsListOfPairsOfObjectAndString(pxList)
+	end
+	func @IsAListOfPairsOfObjectAndString(pxList)
+		return IsListOfPairsOfObjectAndString(pxList)
+	end
+	#>
+
+func IsPairOfListAndObject(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	if IsList(pxList[1]) and IsObject(pxList[2])
+		return 1
+	else
+		return 0
+	end
+end
+
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfListAndObject(pxList)
+		return IsPairOfListAndObject(pxList)
+	end
+	func IsAPairOfListAndObject(pxList)
+		return IsPairOfListAndObject(pxList)
+	end
+	func @IsAPairOfListAndObject(pxList)
+		return IsPairOfListAndObject(pxList)
+	end
+	#>
+
+func IsListOfPairsOfListAndObject(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfListAndObject(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfListAndObject(pxList)
+		return IsListOfPairsOfListAndObject(pxList)
+	end
+	func IsAListOfPairsOfListAndObject(pxList)
+		return IsListOfPairsOfListAndObject(pxList)
+	end
+	func @IsAListOfPairsOfListAndObject(pxPair)
+		return IsListOfPairsOfListAndObject(pxList)
+	end
+	#>
+
+func IsPairOfChars(pxList)
+	if not ( IsList(pxList) and Len(pxList) = 2 )
+		return 0
+	end
+
+	return StzPairQ(pxList).IsPairOfChars()
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOfChars(pxList)
+		return IsPairOfChars(pxList)
+	end
+	func IsAPairOfChars(pxList)
+		return IsPairOfChars(pxList)
+	end
+	func @IsAPairOfChars(pxList)
+		return IsPairOfChars(pxList)
+	end
+	#>
+
+func IsListOfPairsOfChars(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	nLen = Len(pxList)
+	bResult = true
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsPairOfChars(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfPairsOfChars(pxList)
+		return IsListOfPairsOfChars(pxList)
+	end
+	func IsAListOfPairsOfChars(pxList)
+		return IsListOfPairsOfChars(pxList)
+	end
+	func @IsAListOfPaisrOfChars(pxList)
+		return IsListOfPairsOfChars(pxList)
+	end
+	#>
+
+func IsPairOfEmptyLists(pxList)
+	if IsList(pxList) and Len(pxList) = 2 and
+	   IsList(pxList[1]) and Len(pxList[1]) = 0 and
+	   IsList(pxList[2]) and Len(pxList[2]) = 0
+
+		return 1
+	else
+		return 0
+	end
+end
+	func IsAPairOfEmptyLists(pxList)
+		return IsPairOfEmptyLists(pxList)
+	end
+	func @IsPairOfEmptyLists(pxList)
+		return IsPairOfEmptyLists(pxList)
+	end
+	func @IsAPairOfEmptyLists(pxList)
+		return IsPairOfEmptyLists(pxList)
+	end
+func IsPairOf(pxType, pxPair)
+	if not ( IsList(pxPair) and Len(pxPair) = 2 )
+		return 0
+	end
+
+	return StzPairQ(pxPair).IsPairOf(pxType)
+end
+	#< @FunctionAlternativeForms
+
+	func @IsPairOf(pxType, pxPair)
+		return IsPairOf(pxType, pxPair)
+	end
+	func IsAPairOf(pxType, pxPair)
+		return IsPairOf(pxType, pxPair)
+	end
+	func @IsAPairOf(pxType, pxPair)
+		return IsPairOf(pxType, pxPair)
+	end
+	#>
+
+func IsListOf(pxType, pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	return StzListQ(pxList).IsListOf(pxType)
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOf(pxType, pxList)
+		return IsListOf(pxType, pxList)
+	end
+	func IsAListOf(pxType, pxList)
+		return IsListOf(pxType, pxList)
+	end
+	func @IsAListOf(pxType, pxList)
+		return IsListOf(pxType, pxList)
+	end
+	#>
+
+
+func IsHashListOrListOfStrings(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	return StzIsTrue(IsHashList(pxList)) or StzIsTrue(IsListOfStrings(pxList))
+end
+	#< @FunctionAlternativeForms
+
+	func @IsHashListOrListOfStrings(pxList)
+		return IsHashListOrListOfStrings(pxList)
+	end
+	func IsAHashListOrListOfStrings(pxList)
+		return IsHashListOrListOfStrings(pxList)
+	end
+	func @IsAHashListOrListOfStrings(pxList)
+		return IsHashListOrListOfStrings(pxList)
+	end
+	#>
+
+func IsListOfStringsOrPairsOfStrings(pxList)
+
+	if not IsList(pxList)
+		StzRaise("Incorrect param type! paList must be a list.")
+	end
+
+	nLen = Len(pxList)
+	if nLen = 0
+		return 0
+	end
+
+	bResult = true
+
+	for i = 1 to nLen
+		if not ( IsString(pxList[i]) or StzIsTrue(@IsPairOfStrings(pxList[i])) )
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	func @IsListOfStringsOrPairsOfStrings(pxList)
+		return IsListOfStringsOrPairsOfStrings(pxList)
+	end
+func IsListOfListsOfSameSize(pxList)
+	if not ( IsList(pxList) and StzIsTrue(IsListOfLists(pxList)) )
+		return 0
+	end
+
+	nLen = Len(pxList)
+	viSizes = []
+	for i = 1 to nLen
+		nLenList = Len(pxList[i])
+		if StzIsTrue(StzFindFirst(nLenList, viSizes))
+			return 0
+		end
+	end
+
+	return 1
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfListsOfSameSize(pxList)
+		return IsListOfListsOfSameSize(pxList)
+	end
+	func IsAListOfListsOfSameSize(pxList)
+		return IsListOfListsOfSameSize(pxList)
+	end
+	func @IsAListOfListsOfSameSize(pxList)
+		return IsListOfListsOfSameSize(pxList)
+	end
+	#>
+
+func IsListInString(ptStr)
+	bResult = StzIsTrue(StzStringQ(ptStr).IsListInString())
+	return bResult
+end
+	func IsAListInString(ptStr)
+		return IsListInString(ptStr)
+	end
+	func @IsListInString(ptStr)
+		return IsListInString(ptStr)
+	end
+	func @IsAListInString(ptStr)
+		return IsListInString(ptStr)
+	end
+
+#===
+
+func ListStringify(pxList)
+	nLen = Len(pxList)
+	xResult = []
+	for i = 1 to nLen
+		xResult + (String(pxList[i]))
+	end
+	return xResult
+end
+func Stringify(xP)
+	return Q(xP).Stringified()
+end
+	func @Stringify(xP)
+		return Stringify(xP)
+	end
+	func @string(xP) #TODO #WARNING // check this name!
+		return Stringify(xP)
+	end
+#--
+
+func ListObjectify(pxList)
+	return StzListQ(pxList).Objectified()
+end
+func Objectify(xP)
+	return Q(xP).Objectified()
+end
+	func @Objectify(xP)
+		return Objectify(xP)
+	end
+	func @object(xP) #TODO #WARNING // check this name!
+		return Objectify(xP)
+	end
+#===
+
+func StzNamedList(pxNamed)
+	if CheckingParams()
+		if not (IsList(pxNamed) and StzIsTrue(IsPairOfStringAndList(pxNamed)))
+			StzRaise("Incorrect param type! paNamed must be a pair of string and list.")
+		end
+	end
+
+	oList = new stzList(pxNamed[2])
+	oList.SetName(pxNamed[1])
+	return oList
+end
+	func StzNamedListQ(pxNamed)
+		return StzNamedList(pxNamed)
+	end
+	func StzNamedListXTQ(pxNamed)
+		return StzNamedList(pxNamed)
+	end
+func StzListMethods
+	return Stz(:list, :methods)
+end
+func StzListAttributes
+	return Stz(:list, :attributes)
+end
+func StzListClassName
+	return "stzlist"
+end
+	func StzListClass
+		return "stzlist"
+	end
+func OnlyNumbers(pxList)
+	if CheckingParams()
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	nLen = Len(pxList)
+	viResult = []
+
+	for i = 1 to nLen
+		if IsNumber(pxList[i])
+			viResult + pxList[i]
+		end
+	end
+
+	return viResult
+end
+
+	func @OnlyNumbers(pxList)
+		return OnlyNumbers(pxList)
+	end
+	func OnlyNumbersIn(pxList)
+		return OnlyNumbers(pxList)
+	end
+	func @OnlyNumbersIn(pxList)
+		return OnlyNumbers(pxList)
+	end
+#TODO // Add OnlyStrings() and cie...
+
+func Flatten(pxList)
+	if CheckingParams()
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	nLen = Len(pxList)
+	xResult = []
+	xTemp = []
+
+	for i = 1 to nLen
+		if IsList(pxList[i])
+			xTemp = Flatten(pxList[i]) # A recursive call
+			nLenTemp = Len(xTemp)
+
+			for j = 1 to nLenTemp
+				xResult + xTemp[j]
+			end
+		else
+			xResult + pxList[i]
+		end
+	end
+
+	return xResult
+end
+	func @Flatten(pxList)
+		return Flatten(pxList)
+	end
+	func ListInverse(pxList)
+		return Reverse(pxList)
+	end
+	#NOTE // we have a more general function called @Reverse()
+	# that reverses strings and lists. We made it because Ring
+	# standard reverse() is not UNICODE-aware.
+
+func @Reverse(xP)
+	if IsString(xP)
+		if not StzIsTrue(@IsPalindrome(xP))
+			xP = StzStringQ(xP).Reversed()
+		end
+
+		return xP
+
+	elseif IsList(xP)
+
+		if not StzIsTrue(IsPalindrom(xP))
+			oTemp = new stzList(xP)
+			xP = oTemp.Reversed()
+		end
+
+		return xP
+		
+	else
+		StzRaise("Incorrect param type! p must be a string or list.")
+	end
+end
+func ListFirstItem(pxList)
+	return pxList[1]
+end
+	#< @AlternativeFunctionNames
+
+	func FirstItem(pxList)
+		return ListFirstItem(pxList)
+	end
+	func FirstItemIn(pxList)
+		return ListFirstItem(pxList)
+	end
+	func FirstItemInList(pxList)
+		return ListFirstItem(pxList)
+	end
+	#---
+
+	func @FirstItem(pxList)
+		return ListFirstItem(pxList)
+	end
+	func @FirstItemIn(pxList)
+		return ListFirstItem(pxList)
+	end
+	func @FirstItemInList(pxList)
+		return ListFirstItem(pxList)
+	end
+	#>
+
+func ListLastItem(pxList)
+	return pxList[ Len(pxList) ]
+end
+	#< @AlternativeFunctionNames
+
+	func LastItem(pxList)
+		return ListLastItem(pxList)
+	end
+	func LastItemIn(pxList)
+		return ListLastItem(pxList)
+	end
+	func LastItemInList(pxList)
+		return ListLastItem(pxList)
+	end
+	#---
+
+	func @LastItem(pxList)
+		return ListLastItem(pxList)
+	end
+	func @LastItemIn(pxList)
+		return ListLastItem(pxList)
+	end
+	func @LastItemInList(pxList)
+		return ListLastItem(pxList)
+	end
+	#>
+
+func UpdateLastItem(pxList, pxValue)
+	oTempList = new stzList(pxList)
+	return oTempList.UpdateLastItem(pxValue)
+end
+func FirstListIn(pxList)
+	oTempList = new stzList(pxList)
+	return LastItemIn( oTempList.WalkUntilItemIsList() )
+end
+func GenerateListAccessCode_FromNameAndPath(ptListName, pxPath)
+	# Warining: aPath must contain only numbers!!!
+	tCode = ptListName
+	nPath1Len = Len(pxPath)
+	for iLoopPath1 = 1 to nPath1Len
+		xN = pxPath[iLoopPath1]
+		tCode += ("[" + String(xN) + "]")
+	end
+
+	return tCode
+end
+func ListItemsAreAllStrings(pxList)
+	oTempList = new stzList(pxList)
+	return oTempList.ItemsAreAllStrings()
+end
+	func ItemsAreAllStrings(pxList)
+		return ListItemsAreAllStrings(pxList)
+	end
+	func @ItemsAreAllStrings(pxList)
+		return ListItemsAreAllStrings(pxList)
+	end
+	func AllItemsAreStrings(pxList)
+		return ListItemsAreAllStrings(pxList)
+	end
+	func @AllItemsAreStrings(pxList)
+		return ListItemsAreAllStrings(pxList)
+	end
+func IsLocaleList(pxList)
+	# Was `return IsLocaleList(paList)` -- infinite recursion (R4
+	# Stack Overflow at depth 997). Real impl: a locale list is a
+	# hashlist with at least one of :Language, :Script, :Country.
+	if not (IsList(pxList) and StzIsTrue(IsHashList(pxList)))
+		return 0
+	end
+	if StzIsTrue(HasKey(pxList, :language)) or
+	   StzIsTrue(HasKey(pxList, :script))   or
+	   StzIsTrue(HasKey(pxList, :country))
+		return 1
+	end
+	return 0
+end
+	func @IsLocaleList(pxList)
+		# Was `return This.IsLocaleList(...)` -- `This.` doesn't work
+		# inside a global func. Just forward to the func.
+		return IsLocaleList(pxList)
+	end
+#===
+
+# Calling a given method on many objects and get their output in a list
+
+func CallMethod( ptMethod, pxOnObjects )
+
+	if not ( pxOnObjects[1] = "on" and StzIsTrue(IsListOfStrings(pxOnObjects[2])) )
+		StzRaise(stzObjectError(:cannotprocessmethodcall))
+	end
+
+	# the method is a NAME (Content or "Content()"), run on each named object;
+	# arguments are not taken, so nothing but a name is put into code
+	tMth = ring_trim(String(ptMethod))
+	if Right(tMth, 2) = "()"  tMth = Left(tMth, Len(tMth) - 2)  end
+	xResult = []
+	xOnObjects21 = pxOnObjects[2]
+	nOnObjects21Len = Len(xOnObjects21)
+	for iLoopOnObjects21 = 1 to nOnObjects21Len
+		tObjName = xOnObjects21[iLoopOnObjects21]
+		if not StzIsTrue(StzIsPlainIdentifier(tObjName))  StzRaise("Can't call the method! Each object must be named by a plain name.")  end
+		if not StzIsTrue(StzIsPlainIdentifier(tMth))  StzRaise("Can't call the method! Name it alone, as a plain name: CallMethod(:Uppercase, [ :on, [ ... ] ]).")  end
+		tCode = "xResult + " + tObjName + "." + tMth + "()"
+		Eval(tCode)
+	end
+	return xResult
+end
+#====
+
+# TRUE if two numbers have the same value, whatever their kinds (integer, decimal or float).
+#
+#   pxA        the first number
+#   pxB        the second number
+#   returns    true or false
+#   note       two decimals compare exactly; any other pair compares as floats
+func StzNumbersAreEqual(pxA, pxB)
+	if Type(pxA) = "DECIMAL" and Type(pxB) = "DECIMAL"
+		return pxA = pxB
+	end
+	fA = Float(pxA)
+	fB = Float(pxB)
+	return fA - fB >= 0.0f and fA - fB <= 0.0f
+end
+
+func AreBothEqualCS(xP1, xP2, pxCaseSensitive)
+
+	if not Type(xP1) = Type(xP2)
+		return 0
+	end
+
+	if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+		pxCaseSensitive = pxCaseSensitive[2]
+	end
+
+	if not ( IsNumber(pxCaseSensitive) and (pxCaseSensitive = 0 or pxCaseSensitive = 1) )
+		StzRaise("Incorrect param! pCaseSensitive must be 1 or FALSE.")
+	end
+
+	if IsNumber(xP1)
+		return StzNumbersAreEqual(xP1, xP2)
+
+	elseif IsString(xP1)
+
+		if pxCaseSensitive = 0
+			xP1 = StzLower(xP1)
+			xP2 = StzLower(xP2)
+		end
+
+		return xP1 = xP2
+
+	else
+		return Q(xP1).IsEqualToCS(xP2, pxCaseSensitive)
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func BothAreEqualCS(xP1, xP2, pxCaseSensitive)
+		return AreBothEqualCS(xP1, xP2, pxCaseSensitive)
+	end
+	func @AreBothEqualCS(xP1, xP2, pxCaseSensitive)
+		return AreBothEqualCS(xP1, xP2, pxCaseSensitive)
+	end
+	func @BothAreEqualCS(xP1, xP2, pxCaseSensitive)
+		return AreBothEqualCS(xP1, xP2, pxCaseSensitive)
+	end
+	#>
+
+	#< @FunctionNegativeForms
+
+	func BothAreNotEqualCS(xP1, xP2, pxCaseSensitive)
+		return not StzIsTrue(AreBothEqualCS(xP1, xP2, pxCaseSensitive))
+	end
+	func @AreNotBothEqualCS(xP1, xP2, pxCaseSensitive)
+		return BothAreNotEqualCS(xP1, xP2, pxCaseSensitive)
+	end
+	func @BothAreNotEqualCS(xP1, xP2, pxCaseSensitive)
+		return BothAreNotEqualCS(xP1, xP2, pxCaseSensitive)
+	end
+	#>
+
+#-- WITHOUT CASESENSITIVITY
+
+func AreBothEqual(xP1, xP2)
+	return AreBothEqualCS(xP1, xP2, 1)
+end
+	#< @FunctionAlternativeForms
+
+	func BothAreEqual(xP1, xP2)
+		return AreBothEqual(xP1, xP2)
+	end
+	func @AreBothEqual(xP1, xP2)
+		return AreBothEqual(xP1, xP2)
+	end
+	func @BothAreEqual(xP1, xP2)
+		return AreBothEqual(xP1, xP2)
+	end
+	#>
+
+	#< @FunctionNegativeForms
+
+	func BothAreNotEqual(xP1, xP2)
+		return not StzIsTrue(AreBothEqual(xP1, xP2))
+	end
+	func @AreNotBothEqual(xP1, xP2)
+		return BothAreNotEqual(xP1, xP2)
+	end
+	func @BothAreNotEqual(xP1, xP2)
+		return BothAreNotEqual(xP1, xP2)
+	end
+	#>
+
+
+#===
+
+func AreEqualCS(pxValues, pxCaseSensitive)
+	if not IsList(pxValues)
+		StzRaise("Incorrect param type! paValues must be a list.")
+	end
+
+	# Check if all items are equal (inline without allocation)
+	nLen = Len(pxValues)
+	if nLen < 2
+		return 1
+	end
+
+	# NAMED objects compare by NAME (the "named objects equality"
+	# narrative): when every value is a named Softanza object, the
+	# names decide.
+	bAllNamed = true
+	for k = 1 to nLen
+		if not IsObject(pxValues[k])
+			bAllNamed = false
+			exit
+		end
+		tNm = ""
+		try
+			tNm = pxValues[k].ObjectName()
+		catch
+			bAllNamed = false
+			exit
+		end
+		if not (IsString(tNm) and tNm != "" and tNm != "@noname")
+			bAllNamed = false
+			exit
+		end
+	end
+	if bAllNamed = true
+		tFirstNm = pxValues[1].ObjectName()
+		for k = 2 to nLen
+			if not (pxValues[k].ObjectName() = tFirstNm)
+				return 0
+			end
+		end
+		return 1
+	end
+
+	bCaseSensitive = StzIsTrue(CaseSensitive(pxCaseSensitive))
+	for k = 2 to nLen
+		if bCaseSensitive
+			if not StzIsTrue(BothAreEqual(pxValues[1], pxValues[k]))
+				return 0
+			end
+		else
+			if not StzIsTrue(BothAreEqualCS(pxValues[1], pxValues[k], 0))
+				return 0
+			end
+		end
+	end
+	return 1
+end
+	#NOTE //~> I left the old code commented so you can see
+	# how mutch Softanza can optimise the codebase
+	# at each refactoring
+
+	/*--- START OF OLD UNUSED CODE
+
+	if NOT isList(pxValues)
+		return 0
+	ok
+
+	if isList(pxCaseSensitive) and IsCaseSensitiveNamedParamList(pxCaseSensitive)
+		pxCaseSensitive = pxCaseSensitive[2]
+	ok
+
+	if NOT ( isNumber(pxCaseSensitive) and (pxCaseSensitive = 0 or pxCaseSensitive = 1) )
+		StzRaise("Incorrect param! pCaseSensitive must be 1 or FALSE.")
+	ok
+
+	# Early checks
+
+	_nLen_ = len(pxValues)
+	if _nLen_ = 0
+		return 0
+	but _nLen_ = 1
+		return 1
+	ok
+
+	# Doing the job
+
+	_bResult_ = 1
+
+	if IsNumber(pxValues[1])
+
+		for _i_ = 2 to _nLen_
+			if pxValues[_i_] != pxValues[1]
+				_bResult_ = 0
+				exit
+			ok
+		next
+
+		return _bResult_
+
+	but isString(pxValues[1])
+		if pxCaseSensitive = 0
+			for _i_ = 1 to _nLen_
+				pxValues[_i_] = StzLower(pxValues[_i_])
+			next
+		ok
+
+		for _i_ = 2 to _nLen_
+			if pxValues[_i_] != pxValues[1]
+				_bResult_ = 0
+				exit
+			ok
+		next
+
+		return _bResult_
+
+	but isObject(pxValues[1])
+		return @AreEqualObjects(pxValues)
+
+	else
+
+		for _i_ = 2 to _nLen_
+
+			if NOT Q(pxValues[_i_]).IsEqualToCS(pxValues[1], pxCaseSensitive)
+				_bResult_ = 0
+				exit
+			ok
+		next
+
+		return _bResult_
+
+	ok
+
+	--- END OF OLD UNUSED CODE
+	*/
+
+	#< @FunctionAlternativeForms
+
+	func @AreEqualCS(pxValues, pxCaseSensitive)
+		return AreEqualCS(pxValues, pxCaseSensitive)
+	end
+	func AreAllEqualCS(pxValues, pxCaseSensitive)
+		return AreEqualCS(pxValues, pxCaseSensitive)
+	end
+	func @AreAllEqualCS(pxValues, pxCaseSensitive)
+		return AreEqualCS(pxValues, pxCaseSensitive)
+	end
+	func AllAreEqualCS(pxValues, pxCaseSensitive)
+		return AreEqualCS(pxValues, pxCaseSensitive)
+	end
+	func @AllAreEqualCS(pxValues, pxCaseSensitive)
+		return AreEqualCS(pxValues, pxCaseSensitive)
+	end
+	#>
+
+	#< @FunctionNegativeForms
+
+	func AreNotEqualCS(pxValues, pxCaseSensitive)
+		return not StzIsTrue(AreEqualCS(pxValues, pxCaseSensitive))
+	end
+	func @AreNotEqualCS(pxValues, pxCaseSensitive)
+		return AreNotEqualCS(pxValues, pxCaseSensitive)
+	end
+	func AreNotAllEqualCS(pxValues, pxCaseSensitive)
+		return not StzIsTrue(AreEqualCS(pxValues, pxCaseSensitive))
+	end
+	func @AreNotAllEqualCS(pxValues, pxCaseSensitive)
+		return AreNotEqualCS(pxValues, pxCaseSensitive)
+	end
+	func AllAreNotEqualCS(pxValues, pxCaseSensitive)
+		return not StzIsTrue(AreEqualCS(pxValues, pxCaseSensitive))
+	end
+	func @AllAreNotEqualCS(pxValues, pxCaseSensitive)
+		return AreNotEqualCS(pxValues, pxCaseSensitive)
+	end
+	#>
+
+#-- WITHOUT CASESENSITIVITY
+
+func AreEqual(pxValues)
+	return AreEqualCS(pxValues, 1)
+end
+	#< @FunctionAlternativeForm
+
+	func @AreEqual(pxValues)
+		return AreEqual(pxValues)
+	end
+	func AreAllEqual(pxValues)
+		return AreEqual(pxValues)
+	end
+	func @AreAllEqual(pxValues)
+		return AreEqual(pxValues)
+	end
+	func AllAreEqual(pxValues)
+		return AreEqual(pxValues)
+	end
+	func @AllAreEqual(pxValues)
+		return AreEqual(pxValues)
+	end
+	#>
+
+	#< @FunctionNegativeForms
+
+	func AreNotEqual(pxValues)
+		return not StzIsTrue(AreEqual(pxValues))
+	end
+	func @AreNotEqual(pxValues)
+		return AreNotEqual(pxValues)
+	end
+	func AreNotAllEqual(pxValues)
+		return AreNotEqual(pxValues)
+	end
+	func @AreNotAllEqual(pxValues, pxCaseSensitive)
+		return AreNotEqual(pxValues)
+	end
+	func AllAreNotEqual(pxValues, pxCaseSensitive)
+		return AreNotEqual(pxValues)
+	end
+	func @AllAreNotEqual(pxValues, pxCaseSensitive)
+		return AreNotEqual(pxValues)
+	end
+	#>
+
+#===
+
+func HaveSameType(pxItems)
+	if not IsList(pxItems)
+		StzRaise("Incorrect param type! paItems must be a list.")
+	end
+
+	nLen = Len(pxItems)
+	if nLen = 0
+		return 0
+	elseif nLen = 1
+		return 1
+	end
+
+	# Case nLen >= 2
+
+	bResult = true
+	for i = 2 to nLen
+		if ring_type( pxItems[1] ) != ring_type( pxItems[i] )
+			bResult = false
+			exit
+		end
+	end
+	return bResult
+end
+	func @HaveSameType(pxItems)
+		return HaveSameType(pxItems)
+	end
+	func AllHaveSameType(pxItems)
+		return HaveSameType(pxItems)
+	end
+	func @AllHaveSameType(pxItems)
+		return HaveSameType(pxItems)
+	end
+func BothHaveSameType(xP1, xP2)
+	return ring_type(xP1) = ring_type(xP2)
+end
+func HaveSameContent(pxItems)
+	/* Two items have same content when:
+	 if they xRe stringified they xRe equal strings.
+
+	Stringifying number 12 generate string "12"
+	*/
+	if not IsList(pxItems)
+		StzRaise("Incorrect param type! paItems must be a list.")
+	end
+
+	if Len(pxItems) = 1
+		return 1
+	end
+
+	bResult = true
+	nItemsLen = Len(pxItems)
+	for i = 2 to nItemsLen
+		bOk = StzIsTrue(Q( @@( pxItems[i] ) ).IsEqualTo( @@( pxItems[1] ) ))
+		if not bOk
+			bResult = false
+			exit
+		end
+	end
+	return bResult
+end
+	func @HaveSameContent(pxItems)
+		return HaveSameContent(pxItems)
+	end
+func HaveBothSameType(xP1, xP2)
+	return ring_type(xP1) = ring_type(xP2)
+end
+	func @HaveBothSameType(xP1, xP2)
+		return HaveBothSameType(xP1, xP2)
+	end
+func IsEmptyList(pxList)
+	return IsList(pxList) and Len(pxList) = 0
+end
+	func IsAnEmptyList(pxList)
+		return IsEmptyList(pxList)
+	end
+	func @IsEmptyList(pxList)
+		return IsEmptyList(pxList)
+	end
+	func @IsAnEmptyList(pxList)
+		return IsEmptyList(pxList)
+	end
+#===
+
+func ListShow(pxList)
+	StzListQ(pxList).Show()
+end
+func AreNumbers(pxList)
+	nLen = Len(pxList)
+	for i = 1 to nLen
+		if not IsNumber(pxList[i])
+			return 0
+		end
+	end
+	return 1
+end
+	#< @FunctionAlternativeForms
+
+	func AllAreNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func AreAllNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func TheseAreNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func AllTheseAreNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func IsMadeOfNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func IsMadeOfOnlyNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func IsMadeOfJustNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func ContainsOnlyNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func ContainsJustNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	#--
+
+	func @AreNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func @AllAreNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func @AreAllNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func @IsMadeOfNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func @IsMadeOfOnlyNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func @IsMadeOfJustNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func @ContainsOnlyNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	func @ContainsJustNumbers(pxList)
+		return AreNumbers(pxList)
+	end
+	#TODO : Add these alternatives to other similar functions
+	#>
+
+func AreStrings(pxList)
+	nLen = Len(pxList)
+	for i = 1 to nLen
+		if not IsString(pxList[i])
+			return 0
+		end
+	end
+	return 1
+end
+	#< @FuncctionAlternativeForms
+
+	func AllAreStrings(pxList)
+		return AreStrings(pxList)
+	end
+	func AreAllStrings(pxList)
+		return AreStrings(pxList)
+	end
+	func TheseAreStrings(pxList)
+		return AreStrings(pxList)
+	end
+	func AllTheseAreStrings(pxList)
+		return AreStrings(pxList)
+	end
+	#--
+
+	func @AreStrings(pxList)
+		return AreStrings(pxList)
+	end
+	func @AllAreStrings(pxList)
+		return AreStrings(pxList)
+	end
+	func @AreAllStrings(pxList)
+		return AreStrings(pxList)
+	end
+	#>
+
+func AreLists(pxList)
+	nLen = Len(pxList)
+	for i = 1 to nLen
+		if not IsList(pxList[i])
+			return 0
+		end
+	end
+	return 1
+end
+	#< @FunctionAlternativeForms
+
+	func AllAreLists(pxList)
+		return AreLists(pxList)
+	end
+	func AreAllLists(pxList)
+		return AreLists(pxList)
+	end
+	func TheseAreLists(pxList)
+		return AreLists(pxList)
+	end
+	#--
+
+	func @AreLists(pxList)
+		return AreLists(pxList)
+	end
+	func @AllAreLists(pxList)
+		return AreLists(pxList)
+	end
+	func @AreAllLists(pxList)
+		return AreLists(pxList)
+	end
+	#>
+
+func AreObjects(pxList)
+	nLen = Len(pxList)
+	for i = 1 to nLen
+		if not IsObject(pxList[i])
+			return 0
+		end
+	end
+	return 1
+end
+	#< @FunctionAlternativeForms
+
+	func AllAreObjects(pxList)
+		return AreObjects(pxList)
+	end
+	func AreAllObjects(pxList)
+		return AreObjects(pxList)
+	end
+	func TheseAreObjects(pxList)
+		return AreObjects(pxList)
+	end
+	#--
+
+	func @AreObjects(pxList)
+		return AreObjects(pxList)
+	end
+	func @AllAreObjects(pxList)
+		return AreObjects(pxList)
+	end
+	func @AreAllObjects(pxList)
+		return AreObjects(pxList)
+	end
+	#>
+
+	# NOTE: IsRangeNamedParamList is defined in stznamedparams_engine.ring
+	# The duplicate was removed to avoid Ring's redefinition error.
+
+	func @IsRangeNamedParamList(pxList)
+		return IsRangeNamedParamList(pxList)
+	end
+func ListToCode(pxList)
+	return @@(pxList)
+end
+
+func AllTheseAreNull(pxList)
+	nLen = Len(pxList)
+	for i = 1 to nLen
+		if not StzIsTrue(IsEmpty(pxList[i]))
+			return 0
+		end
+	end
+	return 1
+end
+	func AllOfTheseAreNull(pxList)
+		return AllTheseAreNull(pxList)
+	end
+	func TheseAreNull(pxList)
+		return AllTheseAreNull(pxList)
+	end
+	#--
+
+	func @AllTheseAreNull(pxList)
+		return AllTheseAreNull(pxList)
+	end
+	func @AllOfTheseAreNull(pxList)
+		return AllTheseAreNull(pxList)
+	end
+	func @TheseAreNull(pxList)
+		return AllTheseAreNull(pxList)
+	end
+func AllOfTheseAreNotNull(pxList)
+	bResult = true
+	nList2Len = Len(pxList)
+	for iLoopList2 = 1 to nList2Len
+		xItem = pxList[iLoopList2]
+		if IsString(xItem) and StzIsTrue(IsEmpty(xItem))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	func NoOneOfTheseIsNull(pxList)
+		return AllOfTheseAreNotNull(pxList)
+	end
+	func TheseAreNotNull(pxList)
+		return AllOfTheseAreNotNull(pxList)
+	end
+	#--
+
+	func @AllOfTheseAreNotNull(pxList)
+		return AllOfTheseAreNotNull(pxList)
+	end
+	func @NoOneOfTheseIsNull(pxList)
+		return AllOfTheseAreNotNull(pxList)
+	end
+	func @TheseAreNotNull(pxList)
+		return AllOfTheseAreNotNull(pxList)
+	end
+func BothAreNull(xP1, xP2)
+	return TheseAreNull([ xP1, xP2 ])
+end
+	func @BothAreNull(xP1, xP2)
+		return BothAreNull(xP1, xP2)
+	end
+func BothAreNotNull(xP1, xP2)
+	return TheseAreNotNull([ xP1, xP2 ])
+end
+	func @BothAreNotNull(xP1, xP2)
+		return BothAreNotNull(xP1, xP2)
+	end
+func NoOneOfTheseIsAString(pxList)
+	bResult = true
+	nList1Len = Len(pxList)
+	for iLoopList1 = 1 to nList1Len
+		xItem = pxList[iLoopList1]
+		if IsString(xItem)
+			bResult = false
+			exit
+		end
+	end
+	
+	return bResult
+end
+	func @NoOneOfTheseIsAString(pxList)
+		return NoOneOfTheseIsAString(pxList)
+	end
+func List@(pxList)
+	if IsList(pxList)
+		return ComputableForm(pxList)
+	end
+end
+func ListFindAll(pxList, xP)
+	xResult = []
+	nLen = Len(pxList)
+	for i = 1 to nLen
+		if StzIsTrue(BothAreEqual(pxList[i], xP))
+			xResult + i
+		end
+	end
+	return xResult
+end
+func ListOfNTimes(xN, pxItem)
+	xResult = []
+	for i = 1 to xN
+		xResult + pxItem
+	end
+	return xResult
+end
+#--
+
+func WithoutDuplication(pxList)
+	return UCS(pxList, 1)
+end
+	func @WithoutDuplication(pxList)
+		return WithoutDuplication(pxList)
+	end
+	#-- @Misspelled (two p instead of one)
+
+	func WithoutDupplication(pxList)
+		return WithoutDuplication(pxList)
+	end
+	func @WithoutDupplication(pxList)
+		return WithoutDuplication(pxList)
+	end
+func StringsIn(pxList)
+	if CheckingParams()
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	nLen = Len(pxList)
+	xResult = []
+
+	for i = 1 to nLen
+		if IsString(pxList[i])
+			xResult + pxList[i]
+		end
+	end
+
+	return xResult
+end
+	#< @FunctionAlternativeForm
+
+	func @StringsIn(pxList)
+		return Strings(pxList)
+	end
+	#>
+
+func ListsIn(pxList)
+	if CheckingParams()
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	nLen = Len(pxList)
+	xResult = []
+
+	for i = 1 to nLen
+		if IsList(pxList[i])
+			xResult + pxList[i]
+		end
+	end
+
+	return xResult
+end
+	#< @FunctionAlternativeForm
+
+	func @ListsIn(pxList)
+		return Lists(pxList)
+	end
+	#>
+
+func ObjectsIn(pxList)
+	if CheckingParams()
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	nLen = Len(pxList)
+	xResult = []
+
+	for i = 1 to nLen
+		if IsObject(pxList[i])
+			xResult + pxList[i]
+		end
+	end
+
+	return xResult
+end
+	#< @FunctionAlternativeForms
+
+	func @ObjectsIn(pxList)
+		return Objects(pxList)
+	end
+	#>
+
+#===
+
+func ListContainsCS(pxList, pxItem, pxCaseSensitive)
+	nPos = @FindFirstCS(pxList, pxItem, pxCaseSensitive)
+	if nPos > 0
+		return 1
+	else
+		return 0
+	end
+end
+	func @ListContainsCS(pxList, pxItem, pxCaseSensitive)
+		return ListContainsCS(pxList, pxItem, pxCaseSensitive)
+	end
+#--
+
+func ListContainsOneOfTheseCS(pxList, pxItems, pxCaseSensitive)
+	nLen = Len(pxItems)
+	bResult = false
+
+	for i = 1 to nLen
+		if StzIsTrue(ListContainsCS(pxList, pxItems[i], pxCaseSensitive))
+			bResult = true
+			exit
+		end
+	end
+
+	return bResult
+end
+	func @ListContainsOneOfTheseCS(pxList, pxItems, pxCaseSensitive)
+		return ListContainsOneOfTheseCS(pxList, pxItems, pxCaseSensitive)
+	end
+func ListContainsOneOfThese(pxList, pxItems)
+	return ListContainsOneOfTheseCS(pxList, pxItems, 1)
+end
+	func @ListContainsOneOfThese(pxList, pxItems)
+		return SListContainsOneOfThese(pxList, pxItems)
+	end
+#===
+
+func ListCountCS(xList, pxItem, pxCaseSensitive)
+	# Three faults lived in these five lines, and none could fire until
+	# something counted an item in a list -- which nothing ever did:
+	#   1. it handed the LIST to FindAllCS as a first argument. The method
+	#      takes (item, caseSensitive) -> R20.
+	#   2. it assigned _nResult_ and never RETURNED it -> NULL even if the
+	#      call had worked.
+	#   3. ListCount below passed pCaseSensitive, which is not one of its
+	#      parameters -> R24 on an uninitialised name.
+	# stzList already answers this exactly, so ask it instead of rebuilding it.
+	return StzListQ(xList).CountCS(pxItem, pxCaseSensitive)
+end
+func ListCount(xList, pxItem)
+	return ListCountCS(xList, pxItem, 1)
+end
+
+#=== Enhance Ring+Softanza finding functions #todo #narration
+
+#NOTE
+# ~> These functions are based on Ring native find() function.
+# ~> They can deal only with finding numbers or strings.
+# ~> They are used used internally by stzList finding functions
+
+# When searching for elements in a list, always start by
+# checking if you can use these global @Find...() functions
+# before using an stzList object.
+
+# These functions can be used when the items you're looking for
+# are either numbers or lists. Otherwise, the use of stzList is necessary.
+
+# The option for the right approach can lead to significant performance gains.
+# ~> See example in stzListTest.ring file
+
+#WARNING Very important! Read the warning in @FindNthOccurrenceCS() function
+
+func @FindAllCS_NbrOrStr(pxList, pxItem, pxCaseSensitive)
+
+	if CheckingParams()
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+
+		if not (IsString(pxItem) or IsNumber(pxItem))
+			return -1
+		end
+
+		if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+			pxCaseSensitive = pxCaseSensitive[2]
+		end
+
+		if not ( IsNumber(pxCaseSensitive) and (pxCaseSensitive = 0 or pxCaseSensitive = 1) )
+			StzRaise("Incorrect param type! pCaseSensitive must be a boolean (1 or 0).")
+		end
+	end
+
+	xList = pxList
+	nLen = Len(xList)
+
+	if nLen = 0
+		return []
+	end
+
+	xItem = pxItem
+
+	if pxCaseSensitive = 0 
+		if IsString(xItem)
+			pxItem = StzLower(xItem)
+		end
+
+		xList = ListLowercased(xList)
+	end
+
+	#TODO #IMPORTANT // protect all local variables that are modified
+	# by any Softanza function or method, by enclosing them between
+	# two _s, like in _nPos_ in the fellowing code.
+
+	#~> // That's because when the calling Ring programm has also a
+	# gloabl variable of the same name, this will be accidently
+	# modified by the local Softanza code, and the user won't understand why!
+
+	viResult = []
+	nPos = -1
+
+	while true
+
+		# Trying to find the item using Ring find()
+
+		try
+			nPos = Find(xList, xItem)
+
+		catch
+			return -1
+		end
+
+		if nPos = 0
+			exit
+		end
+
+		viResult + nPos
+
+		# A touch of magic: to allow Ring's find() method
+		# in the try block above to continue searching
+		# through the remaining part of the list, we modify
+		# the item at the position it just found to ensure
+		# it is skipped.
+		
+		xList[ nPos ] += (String(xList[ nPos ]) + 1)
+	end
+
+	return viResult
+end
+
+func @FindAll_NbrOrStr(xList, pxItem)
+	return @FindAllCS_NbrOrStr(xList, pxItem, 1)
+end
+
+#---
+
+func @FindFirstCS(xList, pxStrOrNbr, pxCaseSensitive)
+	nResult = @FindNthSTCS(xList, 1, pxStrOrNbr, 1, pxCaseSensitive)
+	return nResult
+end
+	#< @FunctionAlternativeForms
+
+	func FindFirstCS(xList, pxStrOrNbr, pxCaseSensitive)
+		return @FindFirstCS(xList, pxStrOrNbr, pxCaseSensitive)
+	end
+	#>
+
+func @FindFirst(xList, pxStrOrNbr)
+	return @FindFirstCS(xList, pxStrOrNbr, 1)
+end
+	#< @FunctionAlternativeForms
+
+	func FindFirst(xList, pxStrOrNbr)
+		return @FindFirst(xList, pxStrOrNbr)
+	end
+
+	#>
+
+#--
+
+func @FindLastCS(xList, pxStrOrNbr, pxCaseSensitive)
+	nResult = Len(xList) - @FindFirstCS( Reverse(xList), pxStrOrNbr, pxCaseSensitive) + 1
+	return nResult
+end
+	#< @FunctionAlternativeForms
+
+	func FindLastCS(xList, pxStrOrNbr, pxCaseSensitive)
+		return @FindLastCS(xList, pxStrOrNbr, pxCaseSensitive)
+	end
+	#>
+
+func @FindLast(xList, pxStrOrNbr)
+	return @FindLastCS(xList, pxStrOrNbr, 1)
+end
+	#< @FunctionAlternativeForms
+
+	func FindLast(xList, pxStrOrNbr)
+		return @FindLast(xList, pxStrOrNbr)
+	end
+	#>
+
+#--
+
+func @FindNthOccurrenceCS(pxList, xNth, pxItem, pxCaseSensitive)
+
+	#WARNING // Be careful! When using this function inside a stzList object,
+	# dont' send directly the content of the object like this:
+
+	#    @FindNthOccurrence(This.Content(), ...; ...)
+
+	# because the content of the object can be modified by this function.
+
+	# Instead of that you should protect the content by taking a copy first
+	# and then sendÙ‡ng it to this function, like this:
+
+	#    aTempContent = This.Content()
+	#    @FindNthOccurrence(TaTempContent, ...; ...)
+
+	# Same thing applies to simular functions in this section!
+
+	#UPDATE // This should not be the case! This function itself should
+	# be safe and work on a copy of the paList sent, and paList itself.
+	#~> DONE
+	# So we should not care anymore.
+
+	#TODO // Check that all the global functions in the library are safe
+	# and never alter the values of their params!
+
+	if CheckingParams()
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+
+		if not IsNumber(xNth)
+			StzRaise("Incorrect param type! nth must be a number.")
+		end
+
+		if not (IsString(pxItem) or IsNumber(pxItem))
+			return -1
+		end
+
+		if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+			pxCaseSensitive = pxCaseSensitive[2]
+		end
+
+		if not ( IsNumber(pxCaseSensitive) and (pxCaseSensitive = 0 or pxCaseSensitive = 1) )
+			StzRaise("Incorrect param type! pCaseSensitive must be a boolean (1 or 0).")
+		end
+	end
+
+	if pxCaseSensitive = 0 
+
+		if IsString(pxItem)
+			pxItem = StzLower(pxItem)
+		end
+
+		pxList = ListLowercased(pxList)
+
+	end
+
+	xListCopy = pxList
+
+	nLen = Len(xListCopy)
+	nPos = -1
+	nN = 0
+
+	while true
+		try
+			nPos = Find(xListCopy, pxItem)
+		catch
+			return -1
+		end
+
+		if nPos = 0
+			return 0
+		end
+
+		nN++
+		if nN = xNth
+			exit
+		end
+
+		xListCopy[nPos] += (String(xListCopy[nPos])+1)
+		
+	end
+
+	return nPos
+end
+
+	func @FindNthCS(xList, xNth, pxItem, pxCaseSensitive)
+		return @FindNthOccurrenceCS(xList, xNth, pxItem, pxCaseSensitive)
+	end
+func @FindNthOccurrence(xList, xNth, pxItem)
+	return @FindNthOccurrenceCS(xList, xNth, pxItem, 1)
+end
+	func @FindNth(xList, xNth, pxItem)
+		return @FindNthOccurrence(xList, xNth, pxItem)
+	end
+#--
+
+func @FindNthSTCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+
+	if CheckingParams()
+		if not IsList(xList)
+			StzRaise("Incorrect param type! aList must be a list.")
+		end
+
+		if not IsNumber(xNth)
+			StzRaise("Incorrect param type! nth must be a number.")
+		end
+
+		if not (IsString(pxItem) or IsNumber(pxItem))
+			return -1
+		end
+
+		if IsList(xStart) and IsStartingAtNamedParamList(xStart)
+			xStart = xStart[2]
+		end
+
+		if not IsNumber(xStart)
+			StzRaise("Incorrect param type! nStart must be a number.")
+		end
+
+		if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+			pxCaseSensitive = pxCaseSensitive[2]
+		end
+
+		if not ( IsNumber(pxCaseSensitive) and (pxCaseSensitive = 0 or pxCaseSensitive = 1) )
+			StzRaise("Incorrect param type! pCaseSensitive must be a boolean (1 or 0).")
+		end
+	end
+
+	if pxCaseSensitive = 0 
+		if IsString(pxItem)
+			pxItem = StzLower(pxItem)
+		end
+
+		xList = ListLowercased(xList)
+	end
+
+	nLen = Len(xList)
+	xContent = []
+
+	for i = xStart to nLen
+		xContent + xList[i]
+	end
+
+	nPos = -1
+	nN = 0
+
+	while true
+		try
+			nPos = Find(xContent, pxItem)
+		catch
+			return -1
+		end
+
+		if nPos = 0
+			exit
+		end
+
+		nN++
+		if nN = xNth
+			exit
+		end
+
+		xContent[nPos] += (String(xContent[nPos])+1)
+		
+	end
+
+	nResult = 0
+
+	if nPos > 0
+
+		nResult = nPos + xStart - 1
+	end
+
+	return nResult
+end
+	#< @FunctionAlternativeForms
+
+	func FindNthSTCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return @FindNthSTCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	func FindNthStartingAtCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return @FindNthSTCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	func @FindNthStartingAtCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return @FindNthSTCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	#--
+
+	func FindNthCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return @FindNthSTCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	#>
+
+#-- CS
+
+func @FindNthST(xList, xNth, pxItem, xStart)
+	return @FindNthSTCS(xList, xNth, pxItem, xStart, 1)
+end
+	#< @FunctionAlternativeForms
+
+	func FindNthST(xList, xNth, pxItem, xStart)
+		return @FindNthST(xList, xNth, pxItem, xStart)
+	end
+	func FindNthStartingAt(xList, xNth, pxItem, xStart)
+		return @FindNthST(xList, xNth, pxItem, xStart)
+	end
+	func @FindNthStartingAt(xList, xNth, pxItem, xStart)
+		return @FindNthST(xList, xNth, pxItem, xStart)
+	end
+	#--
+
+	func FindNth(xList, xNth, pxItem, xStart)
+		return @FindNthST(xList, xNth, pxItem, xStart)
+	end
+	#>
+
+#===
+
+func FindNthNextCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+
+	if StzIsTrue(CheckingParams())
+		if IsList(xStart) and IsStartingAtNamedParamList(xStart)
+			xStart = xStart[2]
+		end
+	end
+
+	return @FindNthSTCS(xList, xNth, pxItem, xStart+1, pxCaseSensitive)
+end
+	#< @FunctionAlternativeForms
+
+	func FindNextNthCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return FindNthNextCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	func @FindNthNextCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return FindNthNextCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	func @FindNextNthCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return FindNthNextCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	func @FindNthNextSTCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return FindNthNextCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	func @FindNextNthSTCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return FindNthNextCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	func FindNextNthSTCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return FindNthNextCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	func FindNthNextSTCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return FindNthNextCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	func FindNthNextStartingAtCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return FindNthNextCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	func FindNextNthStartingAtCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return FindNthNextCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	func @FindNextNthStartingAtCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return FindNthNextCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	func @FindNthNextStartingAtCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return FindNthNextCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	#>
+
+#-- CS
+
+func FindNthNext(xList, xNth, pxItem, xStart)
+	return FindNthNextCS(xList, xNth, pxItem, xStart, 1)
+end
+	#< @FunctionAlternativeForms
+
+	func FindNextNth(xList, xNth, pxItem, xStart)
+		return FindNthNext(xList, xNth, pxItem, xStart)
+	end
+	func @FindNthNext(xList, xNth, pxItem, xStart)
+		return FindNthNext(xList, xNth, pxItem, xStart)
+	end
+	func @FindNextNth(xList, xNth, pxItem, xStart)
+		return FindNthNext(xList, xNth, pxItem, xStart)
+	end
+	func @FindNthNextST(xList, xNth, pxItem, xStart)
+		return FindNthNext(xList, xNth, pxItem, xStart)
+	end
+	func @FindNextNthST(xList, xNth, pxItem, xStart)
+		return FindNthNext(xList, xNth, pxItem, xStart)
+	end
+	func FindNextNthST(xList, xNth, pxItem, xStart)
+		return FindNthNext(xList, xNth, pxItem, xStart)
+	end
+	func FindNthNextST(xList, xNth, pxItem, xStart)
+		return FindNthNext(xList, xNth, pxItem, xStart)
+	end
+	func FindNthNextStartingAt(xList, xNth, pxItem, xStart)
+		return FindNthNext(xList, xNth, pxItem, xStart)
+	end
+	func FindNextNthStartingAt(xList, xNth, pxItem, xStart)
+		return FindNthNext(xList, xNth, pxItem, xStart)
+	end
+	func @FindNextNthStartingAt(xList, xNth, pxItem, xStart)
+		return FindNthNext(xList, xNth, pxItem, xStart)
+	end
+	func @FindNthNextStartingAt(xList, xNth, pxItem, xStart)
+		return FindNthNext(xList, xNth, pxItem, xStart)
+	end
+	#>
+
+#==
+
+func @FindNextCS(xList, pxItem, xStart, pxCaseSensitive)
+	return @FindNthNextSTCS(xList, 1, pxItem, xStart, pxCaseSensitive)
+end
+	func FindNextCS(xList, pxItem, xStart, pxCaseSensitive)
+		return @FindNextCS(xList, pxItem, xStart, pxCaseSensitive)
+	end
+	func FindNextSTCS(xList, pxItem, xStart, pxCaseSensitive)
+		return @FindNextCS(xList, pxItem, xStart, pxCaseSensitive)
+	end
+	func @FindNextSTCS(xList, pxItem, xStart, pxCaseSensitive)
+		return @FindNextCS(xList, pxItem, xStart, pxCaseSensitive)
+	end
+func @FindNext(xList, pxItem, xStart)
+	return @FindNextCS(xList, pxItem, xStart, 1)
+end
+	func FindNext(xList, pxItem, xStart)
+		return @FindNext(xList, pxItem, xStart)
+	end
+	func FindNextST(xList, pxItem, xStart)
+		return @FindNext(xList, pxItem, xStart)
+	end
+	func @FindNextST(xList, pxItem, xStart)
+		return @FindNext(xList, pxItem, xStart)
+	end
+# Renders a stringified list-class key ("[ 1, 2, 3, 4, 5 ]") into its
+# contiguous short form ("1:5") when the items are consecutive integers;
+# otherwise returns the key unchanged. Used by ClassesSF / ClassifySF.
+
+func _StzListKeyToShortForm(ptKey)
+	tSf = ring_trim(ptKey)
+	if ring_left(tSf, 1) = "[" and ring_right(tSf, 1) = "]"
+		tSf = ring_trim(StzMid(tSf, 2, StzLen(tSf) - 2))
+	end
+	if tSf = ""
+		return ptKey
+	end
+	xSfParts = StzSplit(tSf, ",")
+	nSfN = Len(xSfParts)
+	xSfNums = []
+	for iSf = 1 to nSfN
+		tSfP = ring_trim(xSfParts[iSf])
+		if not IsNumber(0 + tSfP)
+			return ptKey
+		end
+		xSfNums + (0 + tSfP)
+	end
+	if nSfN < 2
+		return ptKey
+	end
+	bSfContig = true
+	for iSf = 2 to nSfN
+		if xSfNums[iSf] != xSfNums[iSf - 1] + 1
+			bSfContig = false
+			exit
+		end
+	end
+	if bSfContig
+		return String(xSfNums[1]) + ":" + xSfNums[nSfN]
+	end
+	return ptKey
+end
+# Collects every list-valued item at any depth, in depth-first pre-order.
+# Ring objects are excluded naturally: isList() is false for an object.
+
+func _StzCollectDeepLists(pxList)
+	xCdlRes = []
+	nCdlLen = Len(pxList)
+	for iCdl = 1 to nCdlLen
+		if IsList(pxList[iCdl])
+			xCdlRes + pxList[iCdl]
+			xCdlSub = _StzCollectDeepLists(pxList[iCdl])
+			nCdlSub = Len(xCdlSub)
+			for iJCdl = 1 to nCdlSub
+				xCdlRes + xCdlSub[iJCdl]
+			end
+		end
+	end
+	return xCdlRes
+end
+# Functions used internally with DeepFind method
+
+func FindNumberOrStringInNestedList(pxNbrOrStr, pxList) #ai #claude #chat-gpt
+
+    if StzIsTrue(CheckParams())
+        if not ( IsNumber(pxNbrOrStr) or IsString(pxNbrOrStr) )
+            StzRaise("Incorrect param type! pNbrOrStr must be a number or string.")
+        end
+
+        if not IsList(pxList)
+            StzRaise("Incorrect param type! paList must be a list.")
+        end
+    end
+
+    nLen = Len(pxList)
+    xPositions = []
+    nRootPos = 1
+
+    for i = 1 to nLen
+
+        if IsNumber(pxList[i]) or IsString(pxList[i])
+            if pxList[i] = pxNbrOrStr
+                xPositions + [ nRootPos ]
+            end
+
+        elseif IsList(pxList[i])
+
+            xSubPositions = FindNumberOrStringInNestedList(pxNbrOrStr, pxList[i])
+            nLenPos = Len(xSubPositions)
+
+            # Process nested positions
+
+            for j = 1 to nLenPos
+                if IsList(xSubPositions[j])
+                    xNewPath = [ nRootPos ]
+                    nLenNewPath = Len(xSubPositions[j])
+
+                    for k = 1 to nLenNewPath
+                        xNewPath + xSubPositions[j][k]
+                    end
+
+                    xPositions + xNewPath
+                else
+                    xPositions + [ nRootPos, xSubPositions[j] ]
+                end
+            end
+        end
+
+        nRootPos++
+
+    end
+
+    return xPositions
+end
+func FindStrListInNestedStrList(pxItemProvidedAsStr, pxListProvidedAsStr) #ai #claude
+	if StzIsTrue(CheckParams())
+		if not ( IsString(pxItemProvidedAsStr) and IsString(pxItemProvidedAsStr) )
+			StzRaise("Incorrect param type! pcItemProvidedAsStr and pcItemProvidedAsStr must both be strings.")
+		end
+	end
+
+	xPositions = []
+	nLenItemProvidedAsStr = StzLen(pxItemProvidedAsStr)
+	nLenListProvidedAsStr = StzLen(pxListProvidedAsStr)
+
+	# Main parsing loop
+
+	nRootPos = 1  # Track position at current depth
+	nCurrentIndex = 1
+    
+	while nCurrentIndex <= nLenListProvidedAsStr
+
+		# Check for direct match at current position
+
+		if StzIsTrue(ExistsAt(pxItemProvidedAsStr, pxListProvidedAsStr, nCurrentIndex))
+
+			xPositions + [ nRootPos ]  # Simply add current position
+			nCurrentIndex += nLenItemProvidedAsStr
+
+		else
+			# Check for nested lists
+
+			if StzReplace(pxListProvidedAsStr, nCurrentIndex, 1) = "["
+
+				nSubEndPos = FindMatchingBracket(pxListProvidedAsStr, nCurrentIndex)
+
+				if nSubEndPos > nCurrentIndex + 1
+
+					tSubStr = StzReplace( pxListProvidedAsStr, (nCurrentIndex + 1), (nSubEndPos - nCurrentIndex - 1) )
+					xSubPositions = FindStrListInNestedStrList(pxItemProvidedAsStr, tSubStr)
+
+					nLenSubPos = Len(xSubPositions)
+
+					# Only handle nesting for non-root positions
+
+					if nRootPos != 1
+
+						for i = 1 to nLenSubPos
+
+							if IsList(xSubPositions[i])
+
+								xNewPath = [ nRootPos ]
+								nLenInnerSubPos = Len(xSubPositions[i])
+
+								for j = 1 to nLenInnerSubPos
+									xNewPath + xSubPositions[i][j]
+								end
+
+								xPositions + xNewPath
+
+							else
+								xPositions + [ nRootPos, xSubPositions[i] ]
+							end
+						end
+
+					else
+						# At root level, add positions as-is
+
+						for i = 1 to nLenSubPos
+							xPositions + xSubPositions[i]
+						end
+					end
+				end
+
+				nCurrentIndex = nSubEndPos
+
+			end
+
+			nCurrentIndex++
+		end
+        
+		# Move to next item at current level
+
+		if nCurrentIndex <= nLenListProvidedAsStr and 
+		   StzReplace(pxListProvidedAsStr, nCurrentIndex, 1) = ","
+
+			nRootPos++
+			nCurrentIndex++
+		end
+
+	end
+    
+	return xPositions
+end
+	func FindMatchingBracket(xStr, nStartPos)
+
+		nOpenCount = 1
+		xI = nStartPos + 1
+		nLenStr = StzLen(xStr)
+	
+		while xI <= nLenStr
+
+			if StzReplace(xStr, xI, 1) = "["
+				nOpenCount++
+
+			elseif StzReplace(xStr, xI, 1) = "]"
+
+				nOpenCount--
+
+				if nOpenCount = 0
+					return xI
+				end
+			end
+
+			xI++
+		end
+	    
+		return nLenStr
+	end
+	func ExistsAt(pxSearchStr, pxMainStr, pnStartPos)
+		if pnStartPos + StzLen(pxSearchStr) - 1 > StzLen(pxMainStr)
+			return 0
+		end
+	    
+		return StzReplace(pxMainStr, pnStartPos, StzLen(pxSearchStr)) = pxSearchStr
+	end
+		func @ExistsAt(pxSearchStr, pxMainStr, pnStartPos)
+			return ExistsAt(pxSearchStr, pxMainStr, pnStartPos)
+		end
+#func FindStrListInNestedStrList(pcItemProvidedAsStr, pcListProvidedAsStr) #ai #claude
+#	positions = []
+#	nLenItemProvidedAsStr = stzlen(pcItemProvidedAsStr)
+#	nLenListProvidedAsStr = stzlen(pcListProvidedAsStr)
+#	# Main parsing loop
+#	rootPos = 1  # Track position at current depth
+#	currentIndex = 1
+#    
+#	while currentIndex <= nLenListProvidedAsStr
+#		# Check for direct match at current position
+#		if ExistsAt(pcItemProvidedAsStr, pcListProvidedAsStr, currentIndex)
+#			positions + [rootPos]  # Simply add current position
+#			currentIndex += nLenItemProvidedAsStr
+#		else
+#			# Check for nested lists
+#			if StzReplace(pcListProvidedAsStr, currentIndex, 1) = "["
+#				subEnd = FindMatchingBracket(pcListProvidedAsStr, currentIndex)
+#				if subEnd > currentIndex + 1
+#					subStr = StzReplace(pcListProvidedAsStr, currentIndex + 1, subEnd - currentIndex - 1)
+#					subPositions = FindStrListInNestedStrList(pcItemProvidedAsStr, subStr)
+#					
+#					# Only handle nesting for non-root positions
+#					if rootPos != 1
+#						for pos in subPositions
+#							if isList(pos)
+#								newPath = [rootPos]
+#								for p in pos
+#									newPath + p
+#								next
+#								positions + newPath
+#							else
+#								positions + [rootPos, pos]
+#							ok
+#						next
+#					else
+#						# At root level, add positions as-is
+#						for pos in subPositions
+#							positions + pos
+#						next
+#					ok
+#				ok
+#				currentIndex = subEnd
+#			ok
+#			currentIndex++
+#		ok
+#        
+#		# Move to next item at current level
+#		if currentIndex <= nLenListProvidedAsStr and 
+#		   StzReplace(pcListProvidedAsStr, currentIndex, 1) = ","
+#			rootPos++
+#			currentIndex++
+#		ok
+#	end
+#    
+#	return positions
+#
+#	func FindMatchingBracket(pcStr, startPos)
+#		openCount = 1
+#		i = startPos + 1
+#		nLenStr = stzlen(pcStr)
+#	
+#		while i <= nLenStr
+#			if StzReplace(pcStr, i, 1) = "["
+#				openCount++
+#			but StzReplace(pcStr, i, 1) = "]"
+#				openCount--
+#				if openCount = 0
+#					return i
+#				ok
+#			ok
+#			i++
+#		end
+#	    
+#		return nLenStr
+#	
+#	func ExistsAt(pcSearchStr, pcMainStr, pnStartPos)
+#		if pnStartPos + stzlen(pcSearchStr) - 1 > stzlen(pcMainStr)
+#			return false
+#		ok
+#	    
+#		return StzReplace(pcMainStr, pnStartPos, stzlen(pcSearchStr)) = pcSearchStr
+#
+
+#=====
+
+func IsRingSortable(pxListOrString)
+
+	# Ring can sort string ans lists.
+
+	# In the case of lists, only lists made of numbers and strings
+	# can be sorted. There is a special case though...
+
+	# If the list is a list of lists, then Ring can sort it on
+	# a given column, using ring(aList, nCol), but under a condition:
+
+	# the column must be made of numbers and/or strings and must not
+	# contain dupplicated items (because in this case, the output
+	# is not accurate, at a hiher level, and should be managed by Softanza)
+
+	if CheckingParams()
+		if not ( IsString(pxListOrString) or IsList(pxListOrString) )
+			StzRaise("Incorrect param type! pListOrString must be a list or string.")
+		end
+	end
+
+	if IsString(pxListOrString)
+		return 1
+	end
+
+	# Case of a list
+
+	if StzIsTrue(IsListOfNumbers(pxListOrString)) or
+	   StzIsTrue(IsListOfStrings(pxListOrString)) or
+	   StzIsTrue(IsListOfNumbersAndStrings(pxListOrString))
+
+		return 1
+
+	elseif StzIsTrue(IsListOfLists(pxListOrString))
+
+		# Early check: case where one of the lists is empty
+
+		nLen = Len(pxListOrString)
+
+		for i = 1 to nLen
+			if Len(pxListOrString[i]) = 0
+				return 0
+			end
+		end
+
+		# Checking the columns one by one, and when we
+		# find a column that is made of numbers and/or
+		# strings and containing no dupplications, then
+		# that column make the list of lists sortable
+
+		oLoL = new stzListOfLists(pxListOrString)
+		nCols = oLoL.NumberOfCols()
+
+		# Parsing all the columns one by one
+
+		for i = 1 to nCols
+
+			# Assuming the current column is Ring sortable
+
+			bColSortable = true
+
+			# the column must contain only numbers and strings
+			# and should not contain dupplicated items
+
+			xCol = oLoL.Col(i)
+
+			nLenCol = Len(xCol)
+			xSeen = []
+
+			for j = 1 to nLenCol
+
+				if not ( IsString(xCol[j]) or IsNumber(xCol[j]) )
+					bColSortable = false
+					exit
+				else
+					if StzFindFirst(xSeen, xCol[j]) = 0
+						xSeen + xCol[j]
+					else
+						bColSortable = false
+						exit
+					end
+				end
+			end
+
+			if bColSortable # We've got a ring-sortable column!
+				return 1
+			end
+
+		end
+
+		# We parsed all the list of lists, column by column, and
+		# we did not find any ring-sortable column, so:
+
+		return 0
+
+	end
+
+	# In any other case
+
+	return 0
+end
+	func @IsRingSortable(pxListOrString)
+		return IsRingSortable(pxListOrString)
+	end
+func IsRingSortableOn(pxListOfLists, xN)
+
+	# In Ring, with the standard ring() function, to sort a list of
+	# lists on a given column, that column must:
+
+	# 1. the column of sort should have size as the first column
+	# 2. be made of numbers or strings only (no lists or objects),
+	# 3. must not contain dupllicated items (because in this case,
+	#    the sorting result is not accurate - from Softanza point of view)
+
+	if not ( IsList(pxListOfLists) and StzIsTrue(IsListOfLists(pxListOfLists)) )
+		return 0
+	end
+
+	if not IsNumber(xN)
+		StzRaise("Incorrect param type! n must be a number.")
+	end
+
+	# Early check : case where at least one list is empty
+
+	nLen = Len(pxListOfLists)
+
+	for i = 1 to nLen
+		if Len(pxListOfLists[i]) = 0
+			return 0
+		end
+	end
+
+	# getting the items in the column n
+
+	oLoL = StzListOfListsQ(pxListOfLists)
+	xCol = oLoL.Col(xN)
+	nLen = Len(xCol)
+
+	# Early check: the column of sort should have
+	# the same number of items as the first column
+
+	if xN > 1
+		xCol1 = oLoL.Col(1)
+		nLen1 = Len(xCol1)
+
+		if nLen != nLen1
+			return 0
+		end
+	end
+
+	xSeen = []
+
+	for i = 1 to nLen
+		if not ( IsNumber(xCol[i]) or IsString(xCol[i]) )
+			return 0
+		end
+
+		if StzFindFirst(xSeen, xCol[i]) = 0
+			xSeen + xCol[i]
+		else
+			return 0
+		end
+	end
+
+	return 1
+end
+	func @IsRingSortableOn(pxListOfLists, xN)
+		return IsRingSortableOn(pxListOfLists, xN)
+	end
+func Move(pxList, xN1, xN2)
+
+	if CheckingParams()
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+
+		if not IsNumber(xN1)
+			StzRaise("Incorrect param type! n1 must be a number.")
+		end
+
+		if not IsNumber(xN2)
+			StzRaise("Incorrect param type! n2 must be a number.")
+		end
+	end
+
+	xItem = pxList[xN1]
+	ring_remove(pxList, xN1)
+	xN = xN2
+	if xN1 > xN2
+		xN++
+	end
+	ring_insert(pxList, xN2, xItem)
+	return pxList
+end
+
+	#< @FunctionAlternativeForms
+
+	func @Move(pxList, xN1, xN2)
+		return Move(pxList, xN1, xN2)
+	end
+	func MoveItems(pxList, xN1, xN2)
+		return Move(pxList, xN1, xN2)
+	end
+	func @MoveItems(pxList, xN1, xN2)
+		return Move(pxList, xN1, xN2)
+	end
+	#>
+
+#NOTE: the mother function of the fellowing fluent forms
+# is hosted in the stzDisplaySystem.ring file. They are
+# put here because they are specific to Softanza classes,
+# while all softanza systems files are can be used independently.
+
+func ComputableShortFormQ(pxList)
+	return new stzString(ComputableShortForm(pxList))
+end
+	func @@SFQ(pxList)
+		return ComputableShortFormQ(pxList)
+	end
+	func @@SQ(pxList)
+		return ComputableShortFormQ(pxList)
+	end
+	func ShortFormQ(pxList)
+		return ComputableShortFormQ(pxList)
+	end
+func ComputableFormXTQ(pxValue, tSep1, tSep2)
+	return new stzString( ComputableFormXT(pxValue, c) )
+end
+	func @@XTQ(pxValue, xSep1, tSep2)
+		return new stzString( @@XT(pxValue, xSep1, tSep2) )
+	end
+	func CFXTQ(pxValue, tSep1, tSep2)
+		return new stzString( CFXT(pxValue, tSep1, tSep2) )
+	end
+	func @ComputableFormXTQ(pxValue, tSep1, tSep2)
+		return new stzString( @ComputableFormXT(pxValue, tSep1, tSep2) )
+	end
+func ComputableShortFormXTQ(pxList, xP)
+	return new stzString(ComputableShortFormXT(pxList, xP))
+end
+	func ShortFormXTQ(pxList, xP)
+		return new stzString(ShortFormXT(pxList, xP))
+	end
+	func @@SFXTQ(pxList, xP)
+		return new stzString(@@SFXT(pxList, xP))
+	end
+	func @@SXTQ(pxList, xP)
+		return new stzString(@@SFXT(pxList, xP))
+	end
+func ComputableFormQ(pxValue)
+	return new stzString( ComputableForm(pxValue) )
+end
+	func @@Q(pxValue)
+		return new stzString( @@(pxValue) )
+	end
+	func CFQ(pxValue)
+		return new stzString( tF(pxValue) )
+	end
+	func @ComputableFormQ(pxValue)
+		return new stzString( @ComputableForm(pxValue) )
+	end
+func ComputableFormNLQ(pxValue)
+	return new stzString( ComputableFormNL(pxValue) )
+end
+	func @@NLQ(pxValue)
+		return ComputableFormNLQ(pxValue)
+	end
+	func @ComputableFormNLQ(pxValue)
+		return ComputableFormNLQ(pxValue)
+	end
+	func CFNLQ(pxValue)
+		return ComputableFormNLQ(pxValue)
+	end
+	func @@SPQ(pxValue)
+		return ComputableFormNLQ(pxValue)
+	end
+	func ComputableFormSPQ(pxValue)
+		return ComputableFormNLQ(pxValue)
+	end
+	func @ComputableFormSPQ(pxValue)
+		return ComputableFormNLQ(pxValue)
+	end
+	func ComputableFormSpacifiedQ(pxValue)
+		return ComputableFormNLQ(pxValue)
+	end
+	func @ComputableFormSpacifiedQ(pxValue)
+		return ComputableFormNLQ(pxValue)
+	end
+	func CFSPQ(pxValue)
+		return ComputableFormNLQ(pxValue)
+	end
+	func @CFSPQ(pxValue)
+		return ComputableFormNLQ(pxValue)
+	end
+#---
+
+func IsContiguous(pxList)
+	if not IsList(pxList) return 0 end
+	nL = Len(pxList)
+	if nL < 2 return nL = 1 end
+	for i = 2 to nL
+		xA = pxList[i - 1]
+		xB = pxList[i]
+		if IsNumber(xA) and IsNumber(xB)
+			if xB != xA + 1 return 0 end
+		elseif IsString(xA) and IsString(xB) and Len(xA) = 1 and Len(xB) = 1
+			if Ascii(xB) != Ascii(xA) + 1 return 0 end
+		else
+			return 0
+		end
+	end
+	return 1
+end
+	func IsContinuous(pxList)
+		return IsContiguous(pxList)
+	end
+	func IsConsecutive(pxList)
+		return IsContiguous(pxList)
+	end
+	#--
+
+	func @IsContiguous(pxList)
+		return IsContiguous(pxList)
+	end
+	func @IsContinuous(pxList)
+		return IsContiguous(pxList)
+	end
+	func @IsConsecutive(pxList)
+		return IsContiguous(pxList)
+	end
+#== Combinations functions by ClaudeAI #ai
+
+# Helper function to generate combinations recursively
+func generateCombinationsXT(pxList, nLen, nDepth, xCurrent, xResult)
+	if Len(xCurrent) = nDepth
+		xResult + xCurrent
+		return
+	end
+	
+	for i = 1 to nLen
+		xCurrent + pxList[i]
+		generateCombinationsXT(pxList, nLen, nDepth, xCurrent, xResult)
+		Del(xCurrent, Len(xCurrent))
+	end
+end
+# Function to generate all possible combinations including duplicates and inversions
+
+func CombinationsXT(xList, xN)
+	if StzIsTrue(CheckParams())
+		if not IsList(xList)
+			StzRaise("Incorrect param type! aList must be a list.")
+		end
+
+		if not IsNumber(xN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+	end
+
+	# Early check
+
+	nLen = Len(xList)
+	if nLen = 0 or xN = 0
+		return []
+
+	elseif nLen = 1 or xN = 1
+		return xList
+	end
+
+	# doing the job
+
+	if xN > nLen
+		StzRaise("Can't proceed! n must be lesser than the size of the list.")
+	end
+
+	xResult = []
+	xCurrent = []
+	
+	if xN > 0 and xN <= nLen
+		generateCombinationsXT(xList, nLen, xN, xCurrent, xResult)
+	end
+	
+	return xResult
+end
+	func @CombinationsXT(pxList, xN)
+		return CombinationsXT(pxList, xN)
+	end
+# Function to generate combinations without duplicates or inversions
+
+func Combinations(xList, xN)
+	if StzIsTrue(CheckParams())
+		if not IsList(xList)
+			StzRaise("Incorrect param type! aList must be a list.")
+		end
+
+		if not IsNumber(xN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+	end
+
+	# Early check
+
+	nLen = Len(xList)
+	if nLen = 0 or xN = 0
+		return []
+
+	elseif nLen = 1 or xN = 1
+		return xList
+	end
+
+	# doing the job
+
+	if xN > nLen
+		StzRaise("Can't proceed! n must be lesser than the size of the list.")
+	end
+
+	xList = xList
+	xResult = []
+
+	# Main loop for first element
+
+	for i = 1 to nLen - xN + 1
+
+		# Inner loop for remaining elements
+
+		for j = i + 1 to nLen - xN + 2
+			xCombination = []
+			xCombination + xList[i]
+
+			# Additional loops for n > 2
+			if xN > 2
+				for k = j + 1 to nLen
+					xTempComb = xCombination
+					xTempComb + xList[j]
+					xTempComb + xList[k]
+					xResult + xTempComb
+				end
+			else
+				xCombination + xList[j]
+				xResult + xCombination
+			end
+		end
+	end
+
+	return xResult
+end
+
+	func @Combinations(xList, xN)
+		return Combinations(xList, xN)
+	end
+#===
+
+func ListsHaveSameNumberOfItems(pxList)
+
+	if StzIsTrue(CheckParams())
+
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be alist.")
+		end
+
+	end
+
+	nLen = Len(pxList)
+
+	if nLen = 0
+		StzRaise("Can't check inner lists! Because the list is empty.")
+	end
+
+	nLenTemp = 0
+
+	for i = 1 to nLen
+		if IsList(pxList[i])
+			nLenList = Len(pxList[i])
+			if nLenTemp = 0
+				nLenTemp = nLenList
+			else
+				if nLenList != nLenTemp
+					return 0
+				end
+			end
+		end
+	end
+
+	return 1
+end
+	func AllListsHaveSameNumberOfItems(pxList)
+		return ListsHaveSameNumberOfItems(pxList)
+	end
+	func ListsHaveSameSize(pxList)
+		return ListsHaveSameNumberOfItems(pxList)
+	end
+	func AllListsHaveSameSize(pxList)
+		return ListsHaveSameNumberOfItems(pxList)
+	end
+	#--
+
+	func @ListsHaveSameNumberOfItems(pxList)
+		return ListsHaveSameNumberOfItems(pxList)
+	end
+	func @AllListsHaveSameNumberOfItems(pxList)
+		return ListsHaveSameNumberOfItems(pxList)
+	end
+	func @ListsHaveSameSize(pxList)
+		return ListsHaveSameNumberOfItems(pxList)
+	end
+	func @AllListsHaveSameSize(pxList)
+		return ListsHaveSameNumberOfItems(pxList)
+	end
+#==
+
+func AnyOf(pxList)
+	if StzIsTrue(CheckParams())
+		if not IsList(pxList)
+			StzRaise("Incorrect param type!")
+		end
+	end
+
+	nLen = Len(pxList)
+	if nLen = 0
+		StzRaise("Can't return any item! The list you provided is empty.")
+	end
+
+	return pxList[RandomIn(1:_nLen_)]
+end
+	func AnyItemOf(pxList)
+		return AnyOf(pxList)
+	end
+#===
+
+func HasPath(pxList, pxKeys)
+	if StzIsTrue(CheckParams())
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+
+		if not (IsList(pxKeys) and StzIsTrue(IsListOfStrings(pxKeys)))
+			StzRaise("Incorrect param type! pacKeys must be a list of strings.")
+		end
+	end
+
+	# Start with the top-level list
+	xCurrent = pxList
+	nLen = Len(pxKeys)
+	
+	for i = 1 to nLen
+		tKey = pxKeys[i]
+		
+		# Check if current level is a list (can be traversed)
+		if not IsList(xCurrent)
+			return 0
+		end
+		
+		# Try to find the key in current level
+		nPos = 0
+		nCurrentLen = Len(xCurrent)
+		
+		for j = 1 to nCurrentLen
+			# Handle hashlist format [key, value]
+			if IsList(xCurrent[j]) and Len(xCurrent[j]) >= 2
+				if IsString(xCurrent[j][1]) and StzLower(xCurrent[j][1]) = StzLower(tKey)
+					nPos = j
+					exit
+				end
+			end
+		end
+		
+		# If key not found at this level
+		if nPos = 0
+			return 0
+		end
+		
+		# Move to the next level (the value of the found key)
+		# Only do this if we're not at the last key
+		if i < nLen
+			if IsList(xCurrent[nPos]) and Len(xCurrent[nPos]) >= 2
+				xCurrent = xCurrent[nPos][2]
+			else
+				return 0
+			end
+		end
+	end
+
+	return 1
+end
+	  #============================================#
+	 #  HELPERS: items-with-positions, dup-runs   #
+	#============================================#
+
+	#-- type-sensitive item equality (distinguishes "1" from 1)
+	func _StzItemEqTyped(pxA, pxB)
+		if IsString(pxA) and IsString(pxB) return pxA = pxB end
+		if IsNumber(pxA) and IsNumber(pxB) return pxA = pxB end
+		if IsList(pxA) and IsList(pxB) return _DplListEq(pxA, pxB) end
+		return 0
+	end
+	func _StzHasItemTyped(pxList, pxVal)
+		nLen = Len(pxList)
+		for i = 1 to nLen
+			if StzIsTrue(_StzItemEqTyped(pxList[i], pxVal)) return 1 end
+		end
+		return 0
+	end
+	#-- [[item, [positions...]], ...] in first-appearance order
+	func _StzItemsWithPositions(xContent)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			xV = xContent[i]
+			nFound = 0
+			nR = Len(xRes)
+			for j = 1 to nR
+				if StzIsTrue(_StzItemEqTyped(xRes[j][1], xV)) nFound = j exit end
+			end
+			if nFound > 0
+				Add(xRes[nFound][2], i)
+			else
+				xRes + [ xV, [i] ]
+			end
+		end
+		return xRes
+	end
+	#-- [[item, count], ...] in first-appearance order (type-sensitive)
+	func _StzItemsCount(xContent)
+		xWith = _StzItemsWithPositions(xContent)
+		xRes = []
+		nLen = Len(xWith)
+		for i = 1 to nLen
+			xRes + [ xWith[i][1], Len(xWith[i][2]) ]
+		end
+		return xRes
+	end
+	#-- first position whose item type-sensitively equals pItem (0 if none)
+	func _StzFindFirstTyped(xContent, pxItem)
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if StzIsTrue(_StzItemEqTyped(xContent[i], pxItem)) return i end
+		end
+		return 0
+	end
+	#-- positions whose item is NOT a member of paItems (type-sensitive)
+	func _StzFindAllExcept(xContent, pxItems)
+		viRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if not StzIsTrue(_StzHasItemTyped(pxItems, xContent[i])) Add(viRes, i) end
+		end
+		return viRes
+	end
+	#-- [[value, [repeat positions]], ...] for items occurring more than once
+	#-- (repeat = every position after the first); first-appearance order
+	func _StzFindDuplicatesOrigins(xContent)
+		xWith = _StzItemsWithPositions(xContent)
+		xRes = []
+		nLen = Len(xWith)
+		for i = 1 to nLen
+			nP = Len(xWith[i][2])
+			if nP > 1
+				xRep = []
+				for j = 2 to nP Add(xRep, xWith[i][2][j]) end
+				xRes + [ xWith[i][1], xRep ]
+			end
+		end
+		return xRes
+	end
+	#-- content with the items at panPos (1-based) removed
+	func _StzRemoveAtPositions(xContent, pviPos)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if not StzIsTrue(_StzHasItemTyped(pviPos, i)) Add(xRes, xContent[i]) end
+		end
+		return xRes
+	end
+	#-- keep only items that ARE members of paItems (type-sensitive)
+	func _StzKeepMembers(xContent, pxItems)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if StzIsTrue(_StzHasItemTyped(pxItems, xContent[i])) Add(xRes, xContent[i]) end
+		end
+		return xRes
+	end
+	#-- drop the leading / trailing run equal to pItem
+	func _StzRemoveLeadingRun(xContent, pxItem)
+		nLen = Len(xContent)
+		nStart = nLen + 1
+		bDone = false
+		for i = 1 to nLen
+			if not bDone and StzIsTrue(_StzItemEqTyped(xContent[i], pxItem))
+				# still in the leading run
+			else
+				nStart = i
+				bDone = true
+				exit
+			end
+		end
+		xRes = []
+		for i = nStart to nLen Add(xRes, xContent[i]) end
+		return xRes
+	end
+	func _StzRemoveTrailingRun(xContent, pxItem)
+		nLen = Len(xContent)
+		nEnd = 0
+		for i = nLen to 1 step -1
+			if not StzIsTrue(_StzItemEqTyped(xContent[i], pxItem))
+				nEnd = i
+				exit
+			end
+		end
+		xRes = []
+		for i = 1 to nEnd Add(xRes, xContent[i]) end
+		return xRes
+	end
+	#-- keep only items that occur more than once (remove the singletons)
+	func _StzRemoveNonDuplicates(xContent)
+		xWith = _StzItemsWithPositions(xContent)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			xV = xContent[i]
+			nCnt = 0
+			nW = Len(xWith)
+			for k = 1 to nW
+				if StzIsTrue(_StzItemEqTyped(xWith[k][1], xV)) nCnt = Len(xWith[k][2]) exit end
+			end
+			if nCnt > 1 Add(xRes, xV) end
+		end
+		return xRes
+	end
+	#-- pick aAllPos[ panOcc[i] ] for each i (1-based, out-of-range skipped)
+	func _StzPickPositions(pviOcc, xAllPos)
+		xRes = []
+		nLen = Len(pviOcc)
+		nP = Len(xAllPos)
+		for i = 1 to nLen
+			if pviOcc[i] >= 1 and pviOcc[i] <= nP Add(xRes, xAllPos[ pviOcc[i] ]) end
+		end
+		return xRes
+	end
+	#-- positions of items that are lists of exactly nWantLen elements
+	func _StzFindListsOfLen(xContent, nWantLen)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if IsList(xContent[i]) and Len(xContent[i]) = nWantLen Add(xRes, i) end
+		end
+		return xRes
+	end
+	func _StzItemsAtPos(xContent, pviPos)
+		xRes = []
+		nLen = Len(pviPos)
+		for i = 1 to nLen Add(xRes, xContent[ pviPos[i] ]) end
+		return xRes
+	end
+	#-- dedup a list structurally, first-appearance order
+	func _StzUniqueItems(xList)
+		xRes = []
+		nLen = Len(xList)
+		for i = 1 to nLen
+			if not StzIsTrue(_StzHasItemTyped(xRes, xList[i])) Add(xRes, xList[i]) end
+		end
+		return xRes
+	end
+	#-- [[value,[positions]],...] over the given positions, first-appearance
+	func _StzGroupItemsAtPos(xContent, pviPos)
+		xRes = []
+		nLen = Len(pviPos)
+		for i = 1 to nLen
+			xV = xContent[ pviPos[i] ]
+			nFound = 0
+			nR = Len(xRes)
+			for j = 1 to nR
+				if StzIsTrue(_StzItemEqTyped(xRes[j][1], xV)) nFound = j exit end
+			end
+			if nFound > 0
+				Add(xRes[nFound][2], pviPos[i])
+			else
+				xRes + [ xV, [ pviPos[i] ] ]
+			end
+		end
+		return xRes
+	end
+	#-- wrap each item as a 1-element list (scalar->[x], list->[firstElem])
+	func _StzSinglified(xContent)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if IsList(xContent[i])
+				if Len(xContent[i]) >= 1 Add(xRes, [ xContent[i][1] ]) else Add(xRes, []) end
+			else
+				xRes + [ xContent[i] ]
+			end
+		end
+		return xRes
+	end
+	#-- pad each non-pair item into a pair [item, NULL]; keep existing pairs
+	func _StzPairified(xContent)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if IsList(xContent[i]) and Len(xContent[i]) = 2
+				xRes + xContent[i]
+			else
+				xRes + [ xContent[i], "" ]
+			end
+		end
+		return xRes
+	end
+	#-- positions of items type-sensitively equal to pItem
+	func _StzPositionsOf(xContent, pxItem)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if StzIsTrue(_StzItemEqTyped(xContent[i], pxItem)) Add(xRes, i) end
+		end
+		return xRes
+	end
+	#-- [[item, [positions]], ...] for each item in paItems (incl. empties)
+	func _StzTheseItemsZ(xContent, pxItems)
+		xRes = []
+		nLen = Len(pxItems)
+		for i = 1 to nLen
+			xRes + [ pxItems[i], _StzPositionsOf(xContent, pxItems[i]) ]
+		end
+		return xRes
+	end
+	#-- distinct items whose occurrence count satisfies cOp vs nWant
+	#-- (cOp: "ge" >= , "gt" > , "le" <= , "lt" < , "eq" ==); first-appearance
+	func _StzItemsByCountOp(xContent, nWant, tOp)
+		xWith = _StzItemsWithPositions(xContent)
+		xRes = []
+		nLen = Len(xWith)
+		for i = 1 to nLen
+			nC = Len(xWith[i][2])
+			bKeep = false
+			switch tOp
+			case "ge" bKeep = (nC >= nWant)
+			case "gt" bKeep = (nC >  nWant)
+			case "le" bKeep = (nC <= nWant)
+			case "lt" bKeep = (nC <  nWant)
+			case "eq" bKeep = (nC =  nWant)
+			end
+			if bKeep Add(xRes, xWith[i][1]) end
+		end
+		return xRes
+	end
+	func _StzAllEqualCS(xContent, pxItem, pxCaseSensitive)
+		nLen = Len(xContent)
+		if nLen = 0 return 1 end
+		for i = 1 to nLen
+			if IsString(xContent[i]) and IsString(pxItem) and not StzIsTrue(pxCaseSensitive)
+				if StzLower(xContent[i]) != StzLower(pxItem) return 0 end
+			else
+				if not StzIsTrue(_StzItemEqTyped(xContent[i], pxItem)) return 0 end
+			end
+		end
+		return 1
+	end
+	func _StzAllSameType(xContent)
+		nLen = Len(xContent)
+		if nLen <= 1 return 1 end
+		tT = Type(xContent[1])
+		for i = 2 to nLen
+			if Type(xContent[i]) != tT return 0 end
+		end
+		return 1
+	end
+	func _StzAllEmptyLists(xContent)
+		nLen = Len(xContent)
+		if nLen = 0 return 0 end
+		for i = 1 to nLen
+			if not (IsList(xContent[i]) and Len(xContent[i]) = 0) return 0 end
+		end
+		return 1
+	end
+	func _StzAllEqualTyped(xContent, pxItem)
+		nLen = Len(xContent)
+		if nLen = 0 return 1 end
+		for i = 1 to nLen
+			if not StzIsTrue(_StzItemEqTyped(xContent[i], pxItem)) return 0 end
+		end
+		return 1
+	end
+	#-- insert pItem after / before each position in panPos (1-based)
+	func _StzInsertAfterPositions(xContent, pviPos, pxItem)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			xRes + xContent[i]
+			if StzIsTrue(_StzHasItemTyped(pviPos, i)) Add(xRes, pxItem) end
+		end
+		return xRes
+	end
+	func _StzInsertBeforePositions(xContent, pviPos, pxItem)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if StzIsTrue(_StzHasItemTyped(pviPos, i)) Add(xRes, pxItem) end
+			xRes + xContent[i]
+		end
+		return xRes
+	end
+	#-- TRUE if any item is of the given type tag (number/string/list/object)
+	func _StzContainsType(xContent, tType)
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if StzIsTrue(_StzIsTypeTag(xContent[i], tType)) return 1 end
+		end
+		return 0
+	end
+	#-- how many DISTINCT members of paItems appear in aContent (type-sensitive)
+	func _StzCountMembersPresent(xContent, pxItems)
+		nCount = 0
+		nLen = Len(pxItems)
+		for i = 1 to nLen
+			if StzIsTrue(_StzHasItemTyped(xContent, pxItems[i])) nCount++ end
+		end
+		return nCount
+	end
+	#-- WF (anonymous-function constraint) family. pFunc is a Ring function
+	#-- f(item)->bool, called natively per item (no parsing, no eval). This is
+	#-- the full-Ring-power escape hatch alongside the sandboxed W DSL.
+	func _StzFindWF(xContent, pxFunc)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if ( call pxFunc(xContent[i]) ) Add(xRes, i) end
+		end
+		return xRes
+	end
+	func _StzCheckWF(xContent, pxFunc)
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if not ( call pxFunc(xContent[i]) ) return 0 end
+		end
+		return 1
+	end
+	#-- keep only items for which pFunc is FALSE (remove the matching ones)
+	func _StzRemoveWF(xContent, pxFunc)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if not ( call pxFunc(xContent[i]) ) Add(xRes, xContent[i]) end
+		end
+		return xRes
+	end
+	#-- replace each matching item with pNew
+	func _StzReplaceWF(xContent, pxFunc, pxNew)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if ( call pxFunc(xContent[i]) ) Add(xRes, pxNew) else Add(xRes, xContent[i]) end
+		end
+		return xRes
+	end
+	#-- map: apply pFunc to every item, collecting the results
+	func _StzMapWF(xContent, pxFunc)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			xRes + call pxFunc(xContent[i])
+		end
+		return xRes
+	end
+	#-- insert pItem after / before each matching item
+	func _StzInsertAfterWF(xContent, pxFunc, pxItem)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			xRes + xContent[i]
+			if ( call pxFunc(xContent[i]) ) Add(xRes, pxItem) end
+		end
+		return xRes
+	end
+	func _StzInsertBeforeWF(xContent, pxFunc, pxItem)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if ( call pxFunc(xContent[i]) ) Add(xRes, pxItem) end
+			xRes + xContent[i]
+		end
+		return xRes
+	end
+	#-- Perform an action on the items matching a condition, both given as
+	#-- anonymous functions: pCond(item)->bool selects, pAction(item)->newItem
+	#-- transforms. Non-matching items are kept unchanged. (eval-free.)
+	func _StzPerformWF(xContent, pxCond, pxAction)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if ( call pxCond(xContent[i]) )
+				xRes + call pxAction(xContent[i])
+			else
+				xRes + xContent[i]
+			end
+		end
+		return xRes
+	end
+	#-- WF check restricted to the items at the given positions
+	func _StzCheckItemsAtWF(xContent, pviPos, pxFunc)
+		nLen = Len(pviPos)
+		nC = Len(xContent)
+		for i = 1 to nLen
+			xP = pviPos[i]
+			if xP >= 1 and xP <= nC
+				if not ( call pxFunc(xContent[xP]) ) return 0 end
+			end
+		end
+		return 1
+	end
+	#-- TRUE iff every element of panSub is a member of panSet
+	func _StzAllIn(pviSub, pviSet)
+		nLen = Len(pviSub)
+		for i = 1 to nLen
+			if not StzIsTrue(_StzHasItemTyped(pviSet, pviSub[i])) return 0 end
+		end
+		return 1
+	end
+	#-- contiguous runs of items of a given type, as [start,end] sections.
+	#-- A sentinel of a DIFFERENT type is appended so the final run closes
+	#-- (mirrors the monolith's FindNumbersAsSections trick).
+	func _StzIsTypeTag(pxItem, tType)
+		switch tType
+		case "number" return IsNumber(pxItem)
+		case "string" return IsString(pxItem)
+		case "list"   return IsList(pxItem)
+		case "object" return IsObject(pxItem)
+		end
+		return 0
+	end
+	func _StzFindTypeRuns(xContent, tType)
+		xC = []
+		nC = Len(xContent)
+		for i = 1 to nC Add(xC, xContent[i]) end
+		if tType = "number" Add(xC, "X") else Add(xC, 0) end
+
+		nLen = Len(xC)
+		if nLen <= 1 return [] end
+
+		xResult = []
+		xN1 = 1
+		for i = 2 to nLen - 1
+			if StzIsTrue(_StzIsTypeTag(xC[i], tType)) and not StzIsTrue(_StzIsTypeTag(xC[i-1], tType))
+				xN1 = i
+			end
+			if StzIsTrue(_StzIsTypeTag(xC[i], tType)) and not StzIsTrue(_StzIsTypeTag(xC[i+1], tType))
+				xResult + [ xN1, i ]
+			end
+		end
+		return xResult
+	end
+	#-- consistent stringification for consecutive-equality comparison
+	func _StzStringifyItem(pxItem)
+		if IsNumber(pxItem) return String(pxItem) end
+		return @@(pxItem)
+	end
+	#-- [[value, [consecutive-dup positions]], ...] first-appearance order
+	func _StzDupSecutiveItemsZ(xContent, pxCaseSensitive)
+		viPos = _StzFindDupSecutive(xContent, pxCaseSensitive)
+		vVals = _StzDupSecutiveValues(xContent, pxCaseSensitive)
+		xRes = []
+		nV = Len(vVals)
+		for i = 1 to nV
+			tTarget = _StzStringifyItem(vVals[i])
+			if not StzIsTrue(pxCaseSensitive) tTarget = StzLower(tTarget) end
+			xP = []
+			nP = Len(viPos)
+			for j = 1 to nP
+				xC = _StzStringifyItem(xContent[ viPos[j] ])
+				if not StzIsTrue(pxCaseSensitive) xC = StzLower(xC) end
+				if xC = tTarget Add(xP, viPos[j]) end
+			end
+			xRes + [ vVals[i], xP ]
+		end
+		return xRes
+	end
+	#-- content with the consecutive-duplicate items removed
+	func _StzRemoveDupSecutive(xContent, pxCaseSensitive)
+		viPos = _StzFindDupSecutive(xContent, pxCaseSensitive)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if not StzIsTrue(_StzHasItemTyped(viPos, i)) Add(xRes, xContent[i]) end
+		end
+		return xRes
+	end
+	#-- content with the consecutive-duplicates of pItem removed
+	func _StzRemoveThisDupSecutive(xContent, pxItem, pxCaseSensitive)
+		viPos = _StzFindThisDupSecutive(xContent, pxItem, pxCaseSensitive)
+		xRes = []
+		nLen = Len(xContent)
+		for i = 1 to nLen
+			if not StzIsTrue(_StzHasItemTyped(viPos, i)) Add(xRes, xContent[i]) end
+		end
+		return xRes
+	end
+	#-- positions i where item[i] equals item[i-1] (consecutive duplicate)
+	func _StzFindDupSecutive(xContent, pxCaseSensitive)
+		nLen = Len(xContent)
+		if nLen <= 1 return [] end
+		vtItems = []
+		for i = 1 to nLen
+			xC = _StzStringifyItem(xContent[i])
+			if not StzIsTrue(pxCaseSensitive) xC = StzLower(xC) end
+			vtItems + xC
+		end
+		viRes = []
+		for i = 2 to nLen
+			if vtItems[i-1] = vtItems[i] Add(viRes, i) end
+		end
+		return viRes
+	end
+	#-- the distinct values (first-appearance) that occur consecutively
+	#-- duplicated; dedup honors case-sensitivity (B and b merge when CS=0)
+	func _StzDupSecutiveValues(xContent, pxCaseSensitive)
+		viPos = _StzFindDupSecutive(xContent, pxCaseSensitive)
+		xRes = []
+		xKeys = []
+		nLen = Len(viPos)
+		for i = 1 to nLen
+			xV = xContent[ viPos[i] ]
+			xK = _StzStringifyItem(xV)
+			if not StzIsTrue(pxCaseSensitive) xK = StzLower(xK) end
+			if not StzIsTrue(_StzHasItemTyped(xKeys, xK))
+				xKeys + xK
+				xRes + xV
+			end
+		end
+		return xRes
+	end
+	#-- positions among the consecutive-dups whose item equals pItem
+	func _StzFindThisDupSecutive(xContent, pxItem, pxCaseSensitive)
+		viPos = _StzFindDupSecutive(xContent, pxCaseSensitive)
+		tTarget = _StzStringifyItem(pxItem)
+		if not StzIsTrue(pxCaseSensitive) tTarget = StzLower(tTarget) end
+		xRes = []
+		nLen = Len(viPos)
+		for i = 1 to nLen
+			xC = _StzStringifyItem(xContent[ viPos[i] ])
+			if not StzIsTrue(pxCaseSensitive) xC = StzLower(xC) end
+			if xC = tTarget Add(xRes, viPos[i]) end
+		end
+		return xRes
+	end
+
+func @FindNthPreviousCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	if IsList(xStart) and IsStartingAtNamedParamList(xStart)
+		xStart = xStart[2]
+	end
+	nLen = Len(xList)
+	nRevStart = nLen - xStart + 2
+	nRevPos = @FindNthSTCS(Reverse(xList), xNth, pxItem, nRevStart, pxCaseSensitive)
+	if nRevPos < 1
+		return 0
+	end
+	return nLen - nRevPos + 1
+end
+	func FindNthPreviousCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return @FindNthPreviousCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	func @FindNthPreviousSTCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return @FindNthPreviousCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+	func FindNthPreviousSTCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+		return @FindNthPreviousCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
+	end
+func @FindNthPrevious(xList, xNth, pxItem, xStart)
+	return @FindNthPreviousCS(xList, xNth, pxItem, xStart, 1)
+end
+	func FindNthPrevious(xList, xNth, pxItem, xStart)
+		return @FindNthPrevious(xList, xNth, pxItem, xStart)
+	end
+	func @FindNthPreviousST(xList, xNth, pxItem, xStart)
+		return @FindNthPrevious(xList, xNth, pxItem, xStart)
+	end
+	func FindNthPreviousST(xList, xNth, pxItem, xStart)
+		return @FindNthPrevious(xList, xNth, pxItem, xStart)
+	end
+func @FindPreviousCS(xList, pxItem, xStart, pxCaseSensitive)
+	return @FindNthPreviousCS(xList, 1, pxItem, xStart, pxCaseSensitive)
+end
+	func FindPreviousCS(xList, pxItem, xStart, pxCaseSensitive)
+		return @FindPreviousCS(xList, pxItem, xStart, pxCaseSensitive)
+	end
+	func @FindPreviousSTCS(xList, pxItem, xStart, pxCaseSensitive)
+		return @FindPreviousCS(xList, pxItem, xStart, pxCaseSensitive)
+	end
+	func FindPreviousSTCS(xList, pxItem, xStart, pxCaseSensitive)
+		return @FindPreviousCS(xList, pxItem, xStart, pxCaseSensitive)
+	end
+func @FindPrevious(xList, pxItem, xStart)
+	return @FindPreviousCS(xList, pxItem, xStart, 1)
+end
+	func FindPrevious(xList, pxItem, xStart)
+		return @FindPrevious(xList, pxItem, xStart)
+	end
+	func @FindPreviousST(xList, pxItem, xStart)
+		return @FindPrevious(xList, pxItem, xStart)
+	end
+	func FindPreviousST(xList, pxItem, xStart)
+		return @FindPrevious(xList, pxItem, xStart)
+	end
+  #=====================================================================#
+ #  W-DSL CONDITIONAL CODE: LOWERING Q(EXPR).Method(...) TO ENGINE DSL  #
+#=====================================================================#
+
+# The W ("where") engine DSL is a small functional language:
+# isNumber(@item), This[@i+1] = "*", and so on. But Softanza also lets
+# you write the more expressive object form Q(EXPR).IsNotANumber(),
+# Q(EXPR).IsDoubleOf(OTHER), etc. inside a conditional-code string.
+#
+# _StzLowerWPredicates() rewrites those Q(...).Method(...) chains into
+# the equivalent engine-DSL expression so the engine can evaluate them.
+# It scans with balanced-paren matching (so nested parens in EXPR/args
+# are preserved) and leaves string literals untouched. Method names it
+# does not know are left in place verbatim (the engine then reports the
+# condition as unmatchable, exactly as before this lowering existed).
+#
+# The conditional code is ASCII DSL, so byte-wise scanning is safe here.
+
+func _StzLowerWPredicates(tCode)
+	if StzIsTrue(IsEmpty(tCode)) or not IsString(tCode)
+		return tCode
+	end
+
+	tRes = ""
+	nN = Len(tCode)
+	xI = 1
+
+	while xI <= nN
+		xC = tCode[xI]
+
+		# Copy string literals through verbatim (don't lower a Q( that
+		# happens to live inside quotes).
+		if xC = '"' or xC = "'"
+			tQuote = xC
+			tRes += xC
+			xI++
+			while xI <= nN
+				tRes += tCode[xI]
+				if tCode[xI] = tQuote
+					xI++
+					exit
+				end
+				xI++
+			end
+			loop
+		end
+
+		# Detect a Q(...) wrapper at a word boundary.
+		if (xC = "Q" or xC = "q") and StzIsTrue(_StzWBoundaryBefore(tCode, xI))
+			xJ = xI + 1
+			while xJ <= nN and tCode[xJ] = " "
+				xJ++
+			end
+
+			if xJ <= nN and tCode[xJ] = "("
+				xExpr = _StzScanParen(tCode, xJ)
+				if xExpr[2] > 0
+					tExpr = xExpr[1]
+					nClose = xExpr[2]
+
+					xK = nClose + 1
+					while xK <= nN and tCode[xK] = " "
+						xK++
+					end
+
+					if xK <= nN and tCode[xK] = "."
+						xK++
+						tMeth = ""
+						while xK <= nN and StzIsTrue(_StzIsIdentChar(tCode[xK]))
+							tMeth += tCode[xK]
+							xK++
+						end
+
+						while xK <= nN and tCode[xK] = " "
+							xK++
+						end
+
+						if xK <= nN and tCode[xK] = "("
+							xArg = _StzScanParen(tCode, xK)
+							if xArg[2] > 0
+								tLow = _StzMapWPredicate(tMeth, tExpr, xArg[1])
+								if tLow != ""
+									tRes += tLow
+									xI = xArg[2] + 1
+									loop
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+
+		tRes += xC
+		xI++
+	end
+
+	return tRes
+end
+# Scans cCode starting at the '(' located at nOpen and returns
+# [ cInnerContent, nCloseIndex ] using balanced-paren matching, or
+# [ NULL, 0 ] if no matching ')' is found.
+func _StzScanParen(tCode, nOpen)
+	nN = Len(tCode)
+	nDepth = 0
+	tContent = ""
+	xI = nOpen
+
+	while xI <= nN
+		xC = tCode[xI]
+		if xC = "("
+			nDepth++
+			if nDepth > 1
+				tContent += xC
+			end
+		elseif xC = ")"
+			nDepth--
+			if nDepth = 0
+				return [ tContent, xI ]
+			else
+				tContent += xC
+			end
+		else
+			if nDepth >= 1
+				tContent += xC
+			end
+		end
+		xI++
+	end
+
+	return [ "", 0 ]
+end
+func _StzIsIdentChar(xC)
+	if StzIsTrue(IsEmpty(xC)) or Len(xC) = 0
+		return 0
+	end
+	# Ring's >/< operators coerce strings to numbers (R41), so test
+	# membership against an explicit ASCII alphabet instead.
+	return SubStr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", xC) > 0
+end
+func _StzWBoundaryBefore(tCode, xI)
+	if xI <= 1
+		return 1
+	end
+	return not StzIsTrue(_StzIsIdentChar(tCode[xI-1]))
+end
+# Maps a Softanza predicate method to its engine-DSL equivalent.
+# cExpr is the receiver expression, cArg the (possibly empty) argument.
+# Returns NULL for unknown methods so the caller leaves them untouched.
+func _StzMapWPredicate(xMeth, xExpr, xArg)
+	tM = Lower(Trim(xMeth))
+	tE = Trim(xExpr)
+	tA = Trim(xArg)
+
+	# --- no-argument type/case predicates ---
+	switch tM
+	case "isnumber"      return "isNumber(" + tE + ")"
+	case "isanumber"     return "isNumber(" + tE + ")"
+	case "isnotanumber"  return "(NOT isNumber(" + tE + "))"
+	case "isnotnumber"   return "(NOT isNumber(" + tE + "))"
+	case "isstring"      return "isString(" + tE + ")"
+	case "isastring"     return "isString(" + tE + ")"
+	case "isnotastring"  return "(NOT isString(" + tE + "))"
+	case "isnotstring"   return "(NOT isString(" + tE + "))"
+	case "islist"        return "isList(" + tE + ")"
+	case "isalist"       return "isList(" + tE + ")"
+	case "isletter"      return "isLetter(" + tE + ")"
+	case "isaletter"     return "isLetter(" + tE + ")"
+	case "isnotletter"   return "(NOT isLetter(" + tE + "))"
+	case "isnotaletter"  return "(NOT isLetter(" + tE + "))"
+	case "isuppercase"   return "isUppercase(" + tE + ")"
+	case "islowercase"   return "isLowercase(" + tE + ")"
+	case "isdigit"       return "isDigit(" + tE + ")"
+	case "isspace"       return "isSpace(" + tE + ")"
+	case "iswhitespace"  return "isSpace(" + tE + ")"
+	case "isalphanumeric" return "isAlphanumeric(" + tE + ")"
+	case "isvowel"       return "isVowel(" + tE + ")"
+	case "isconsonant"   return "isConsonant(" + tE + ")"
+	case "ispunctuation" return "isPunctuation(" + tE + ")"
+	case "isnumberinstring"  return "isDigit(" + tE + ")"
+	case "isanumberinstring" return "isDigit(" + tE + ")"
+	case "isarabic"      return "isArabic(" + tE + ")"
+	case "isarabicletter" return "isArabic(" + tE + ")"
+	case "islatin"       return "isLatin(" + tE + ")"
+	case "islatinletter" return "isLatin(" + tE + ")"
+	case "iseven"        return "iseven(" + tE + ")"
+	case "isodd"         return "isodd(" + tE + ")"
+	case "ispositive"    return "ispositive(" + tE + ")"
+	case "isnegative"    return "isnegative(" + tE + ")"
+	end
+
+	# --- one-argument numeric predicates ---
+	if tA = "" or tA = ""
+		return ""
+	end
+
+	switch tM
+	case "isdoubleof"     return "((" + tE + ") = 2 * (" + tA + "))"
+	case "ishalfof"       return "((2 * (" + tE + ")) = (" + tA + "))"
+	case "isdividableby"  return "(((" + tE + ") % (" + tA + ")) = 0)"
+	case "isdivisibleby"  return "(((" + tE + ") % (" + tA + ")) = 0)"
+	case "ismultipleof"   return "(((" + tE + ") % (" + tA + ")) = 0)"
+	case "isequalto"      return "((" + tE + ") = (" + tA + "))"
+	case "isbiggerthan"   return "((" + tE + ") > (" + tA + "))"
+	case "isgreaterthan"  return "((" + tE + ") > (" + tA + "))"
+	case "issmallerthan"  return "((" + tE + ") < (" + tA + "))"
+	case "islessthan"     return "((" + tE + ") < (" + tA + "))"
+	end
+
+	return ""
+end
+#-- Walker step helpers (produce [:Key, value] pairs for AddWalker).
+#-- Named()/WhileWalking()/With()/Wk() live in stzWalker.ring; StartingAt()/
+#-- EndingAt() live in stzFuncs.ring and return bare values (used positionally).
+
+func NStepsATime(xP)
+	return [ :nstep, xP ]
+end
+func TakingNEqualMoves(xP)
+	return [ :nequalmoves, xP ]
+end
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+class TempAndDumpyThing
+end
+

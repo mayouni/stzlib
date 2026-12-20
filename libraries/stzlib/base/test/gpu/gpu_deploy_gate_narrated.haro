@@ -36,7 +36,7 @@ chk("optional need does not block a gpu-less capacity", oCapNo.Meets(oOpt))
 oSum = oOpt.Plus(oReq)
 chk("merging needs keeps the STRONGEST (optional + required = required)",
     oSum.GpuNeed() = "required")
-chk("a gpu-only requirement is not 'empty'", not oReq.IsEmpty())
+chk("a gpu-only requirement is not 'empty'", not StzIsTrue(oReq.IsEmpty()))
 chk("the footprint text says it: " + _T(oReq.Text()), StzFindFirst("gpu required", oReq.Text()) > 0)
 
 ? ""

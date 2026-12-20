@@ -1,0 +1,370 @@
+#------------------------------------------------------
+#
+# Project : Softanza
+# File    : stzTile.haro
+# Author  : Mansour Ayouni (2025)
+#
+# Description : A Cellal construct for navigating
+# Tile-like objects (1-indexed)
+#
+#------------------------------------------------------
+
+func StzTileQ(pviColRow)
+	return new stzTile(pviColRow)
+end
+	func StzTile(pviColRow)
+		return new stzTile(pviColRow)
+	end
+# Draws a grid of square cells with box lines, marking the current cell, obstacles and a path, for navigation and puzzles.
+#
+# A stzTile is a stzGrid, so build one with new stzTile([ columns, rows ]) or StzTileQ(...) and use
+# every grid method: AddObstacle, MoveToNode, paths, connected regions (Rooms). The class adds the
+# drawing: Show prints it, ToString returns it, Legend names the characters used, and ShowCustomGrid
+# draws other contents in the same frame. Positions count from 1, with the column first.
+#
+#   receiver   o1 = new stzTile([ 3, 2 ])
+#   example    o1.AddObstacle(2, 1)
+#              o1.Show()
+#              #--> 1   2   3
+#              #--> ╭─v─┬───┬───╮
+#              #--> 1 > ♥ │███│   │
+#              #--> ├───┼───┼───┤
+#              #--> 2 │   │   │   │
+#              #--> ╰───┴───┴───╯
+#   see        stzGrid, stzList2D
+class stzTile from stzGrid
+
+	# The stzTile class is a square-based counterpart of stzGrid.
+
+
+	@tObstacleChar = "███"
+
+	@tCurrentChar = "♥"
+	@tEmptyChar = " "
+
+	# Builds a tile, a grid of square cells drawn with box lines, from its number of columns and rows.
+	#
+	#   panColRow   a pair of numbers, [ columns, rows ]
+	#   returns     nothing; the object is built, current cell at column 1, row 1
+	#   note        everything stzGrid offers (AddObstacle, MoveToNode, paths, regions) is available
+	#               on a tile
+	#   warning     anything but a pair of numbers raises "Incorrect param type! panColRow must be a
+	#               pair of numbers."
+	#   see         SetObstacleCell, Show
+	def init(pviColRow)
+
+		super.init(pviColRow)
+	end
+
+	# Sets the text that fills an obstacle cell when the tile is drawn, up to 3 characters.
+	#
+	#   cChar      the text drawn in an obstacle cell, 3 bytes at most
+	#   returns    nothing
+	#   note       a one-character text is padded with a space on each side the first time the tile
+	#              is drawn, so Legend afterwards shows " X " for "X"
+	#   warning    A text longer than 3 bytes raises "Incorrect param value! cChar must be a string
+	#              of maximum 3 chars.", and the size is counted in bytes: one emoji, 4 bytes, is
+	#              refused although it is one character
+	#   see        SetObstacleChar, ToString
+	def SetObstacleCell(tChar)
+		if IsString(tChar) and Len(tChar) < 4
+			@tObstacleChar = tChar
+		else
+			StzRaise("Incorrect param value! cChar must be a string of maximum 3 chars.")
+		end
+	end
+		# Sets the text that fills an obstacle cell when the tile is drawn, the same as SetObstacleCell.
+		#
+		#   cChar      the text drawn in an obstacle cell, 3 bytes at most
+		#   returns    nothing
+		#   warning    the same byte limit: one emoji is refused
+		#   see        SetObstacleCell
+		def SetObstacleChar(xChar)
+			this.SetObstacleCell(xChar)
+		end
+	#-- ROOMS
+
+	def Rooms
+		return this.ConnectedRegions()
+	end
+	
+	# Prints the tile on the console: column and row numbers, box lines, the current cell as a heart and the obstacles filled in.
+	#
+	#   returns    nothing
+	#   note       the box characters need a UTF-8 console
+	#   see        ToString, Legend
+	#@ aka  -- VISUALIZING THE Tile
+	def Show
+		? this.ToString()
+	end
+	# Returns the tile drawn as text with box lines and numbers, the current cell marked by a heart, and the obstacles filled in.
+	#
+	#   returns    a text of several lines
+	#   note       the drawing changes with the grid state: obstacles, the current cell and a path
+	#              if one is shown
+	#   see        Show, Legend
+	def ToString
+		# Create an empty tile grid
+		xCells = List(@nRows)
+	
+		for y = 1 to @nRows
+			xCells[y] = List(@nCols)
+			for x = 1 to @nCols
+				xCells[y][x] = @tEmptyChar
+			end
+		end
+	
+		# Add Obstacles (obstacles)
+		if @bShowObstacles
+			nLen = Len(@vObstacles)
+			for i = 1 to nLen
+				nObstacleCol = @vObstacles[i][1]
+				nObstacleRow = @vObstacles[i][2]
+	
+				if StzIsTrue(IsValidPosition(nObstacleCol, nObstacleRow))
+					if IsChar(@tObstacleChar) = 1
+						@tObstacleChar = " " + @tObstacleChar + " "
+					end
+					xCells[nObstacleRow][nObstacleCol] = @tObstacleChar  # Use obstacle character
+				end
+			end
+		end
+	
+		# Add path
+		if @bShowPath and Len(@xPath) > 0
+			# Mark ALL path cells with the path character
+			nPathLen = Len(@xPath)
+			for i = 1 to nPathLen
+				nPathCol = @xPath[i][1]
+				nPathRow = @xPath[i][2]
+	
+				if StzIsTrue(IsValidPosition(nPathCol, nPathRow))
+					# Skip if it's a Obstacle
+					if not StzIsTrue(this.IsObstacle(nPathCol, nPathRow))
+						xCells[nPathRow][nPathCol] = @tPathChar
+					end
+				end
+			end
+		end
+	
+		# Mark current cell position
+		if StzIsTrue(IsValidPosition(@nCurrentCol, @nCurrentRow))
+			xCells[@nCurrentRow][@nCurrentCol] = @tCurrentChar
+		end
+	
+		# Convert tile grid to string representation
+		tResult = ""
+	
+		# Add X-axis labels if requested
+		if @bShowCoordinates
+			tResult += "    "  # Space for alignment
+			for x = 1 to @nCols
+				if x % 10 = 0
+					tResult += "0   "
+				else
+					tResult += String(x % 10) + "   "
+				end
+			end
+			tResult += Char(10)
+		end
+	
+		# Top border with column indicator for current position
+		tResult += "  ╭"
+		for x = 1 to @nCols
+			if x = @nCurrentCol
+				tResult += "─v─"
+			else
+				tResult += "───"
+			end
+	
+			if x < @nCols
+				tResult += "┬"
+			end
+		end
+		tResult += "╮" + Char(10)
+	
+		# Rows with cells
+		for y = 1 to @nRows
+			if @bShowCoordinates
+				if y % 10 = 0
+					xYLabel = "0"
+				else
+					xYLabel = String(y % 10)
+				end
+			else
+				xYLabel = " "
+			end
+	
+			# Row indicator for current position
+			if y = @nCurrentRow
+				tResult += xYLabel + " >"
+			else
+				tResult += xYLabel + " │"
+			end
+			for x = 1 to @nCols
+				if xCells[y][x] = @tObstacleChar
+					# Fill the entire cell with the obstacle character
+					tResult += @tObstacleChar
+				else
+					# Normal spacing for other characters
+					tResult += " " + xCells[y][x] + " "
+				end
+	
+				if x < @nCols
+					tResult += "│"
+				end
+			end
+			tResult += "│" + Char(10)
+	
+			# Horizontal line between rows
+			if y < @nRows
+				tResult += "  ├"
+				for x = 1 to @nCols
+					tResult += "───"
+					if x < @nCols
+						tResult += "┼"
+					end
+				end
+				tResult += "┤" + Char(10)
+			end
+		end
+	
+		# Bottom border
+		tResult += "  ╰"
+		for x = 1 to @nCols
+			tResult += "───"
+			if x < @nCols
+				tResult += "┴"
+			end
+		end
+		tResult += "╯" + Char(10)
+	
+		return tResult
+	end
+	# Returns a one-line text that names the size of the tile and the characters used for the current cell, the obstacles and the path.
+	#
+	#   returns    a text that starts "Tile: 4x3" and lists the current, obstacle and path
+	#              characters
+	#   see        ToString
+	def Legend
+
+		# Create a legend string with all relevant information
+
+		tResult = "Tile: " + @nCols + "x" + @nRows + " | "
+		tResult += "Current: " + @tCurrentChar + " | "
+
+		if @bShowObstacles
+			tResult += "Obstacles: " + @tObstacleChar + " | "
+		end
+
+		if @bShowPath
+			tResult += "Path: " + @tPathChar + " | "
+		end
+
+		return tResult
+	end
+
+	# Prints the frame of the tile with the given items in its cells instead of its own state.
+	#
+	#   aCustomGrid   a list of rows, each a list of the texts to show, with at least as many rows
+	#                 and columns as the tile
+	#   returns       nothing
+	#   note          the current cell is still marked by the arrow and v, but not by the heart
+	#   warning       A list with fewer rows or columns than the tile raises R2 (Array Access, Index
+	#                 out of range)
+	#   see           ToString
+	def ShowCustomGrid(xCustomGrid)
+		# Display a custom Grid without changing the internal Grid state
+		tResult = ""
+	
+		# Add X-axis labels if requested
+		if @bShowCoordinates
+			tResult += "    "  # Space for alignment
+			for x = 1 to @nCols
+				if x % 10 = 0
+					tResult += "0   "
+				else
+					tResult += String(x % 10) + "   "
+				end
+			end
+			tResult += Char(10)
+		end
+	
+		# Top border with column indicator for current position
+		tResult += "  ╭"
+		for x = 1 to @nCols
+			if x = @nCurrentCol
+				tResult += "─v─"
+			else
+				tResult += "───"
+			end
+	
+			if x < @nCols
+				tResult += "┬"
+			end
+		end
+		tResult += "╮" + Char(10)
+	
+		# Rows with cells
+		for y = 1 to @nRows
+			if @bShowCoordinates
+				if y % 10 = 0
+					xYLabel = "0"
+				else
+					xYLabel = String(y % 10)
+				end
+			else
+				xYLabel = " "
+			end
+	
+			# Row indicator for current position
+			if y = @nCurrentRow
+				tResult += xYLabel + " >"
+			else
+				tResult += xYLabel + " │"
+			end
+	
+
+		
+			for x = 1 to @nCols
+
+				if xCustomGrid[y][x] = @tObstacleChar
+					# Fill the entire cell with the obstacle character
+					tResult += @tObstacleChar
+				else
+					# Normal spacing for other characters
+					tResult += " " + xCustomGrid[y][x] + " "
+				end
+
+				if x < @nCols
+					tResult += "│"
+				end
+			end
+			tResult += "│" + Char(10)
+	
+			# Horizontal line between rows
+			if y < @nRows
+				tResult += "  ├"
+				for x = 1 to @nCols
+					tResult += "───"
+					if x < @nCols
+						tResult += "┼"
+					end
+				end
+				tResult += "┤" + Char(10)
+			end
+		end
+	
+		# Bottom border
+		tResult += "  ╰"
+		for x = 1 to @nCols
+			tResult += "───"
+			if x < @nCols
+				tResult += "┴"
+			end
+		end
+		tResult += "╯" + Char(10)
+	
+		? tResult
+	end
+end

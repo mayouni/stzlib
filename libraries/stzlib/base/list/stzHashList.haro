@@ -5712,7 +5712,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 				return this.KalssInListQ(pxClass)
 			end
 			def ClassInListQRT(ptClass, ptReturnType)
-				return this.KalssInListQRT(ptClass)
+				return this.KlassInListQRT(ptClass, ptReturnType)
 			end
 		#--
 
@@ -5723,7 +5723,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 				return this.KalssInListQ(pxClass)
 			end
 			def KalssInListsQRT(ptClass, ptReturnType)
-				return this.KalssInListQRT(ptClass)
+				return this.KlassInListQRT(ptClass, ptReturnType)
 			end
 		def ClassInLists(pxClass)
 			return this.KlassInList(pxClass)
@@ -5732,7 +5732,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 				return this.KalssInListQ(pxClass)
 			end
 			def ClassInListsQRT(ptClass, ptReturnType)
-				return this.KalssInListQRT(ptClass)
+				return this.KlassInListQRT(ptClass, ptReturnType)
 			end
 		#>
 

@@ -1,0 +1,716 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTWALKER              #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List walker subclass -- walking/traversing  #
+#                  items with various strategies.               #
+#                  For aliases, use stzListWalkerXT.            #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Plans walks over a list: answers the positions to visit, forward, backward, in a zigzag, by a condition, by a step or between two positions.
+#
+# It is the walking helper of stzList, which builds one over itself for its WalkNForward,
+# WalkNBackward, WalkW, WalkUntil, WalkWhile and WalkZigZag methods; build one with new
+# stzListWalker when you only need the plan of a walk. It never changes the list, so a stzList
+# passed in stays intact. Every Walk method answers positions counted from 1, in the order the walk
+# visits them, never the items: read the items with the positions, or use the XT forms that take
+# :WalkedItems. The condition methods (WalkW, WalkUntil, WalkWhen, WalkWhile) take a test written
+# with @item for the current item. The positions of WalkBetween and WalkFromTo are not clipped to
+# the list. A walk whose step is 0 (WalkNForward, WalkNBackward, WalkForthAndBack, WalkZigZag) never
+# ends. AddWalker, Walkers and Walker keep a registry of named stzWalker objects (a start, an end and
+# the steps to repeat) beside the plans: it belongs to this one walker object, a copy of the object
+# carries its own, names are folded to lowercase, and Walker answers a copy of the registered object.
+# WalkAccumulating is a plain map, not a running total.
+#
+#   receiver   o1 = new stzListWalker([ 5, 12, 7, 20, 3, 18, 9 ])
+#   example    ? @@( o1.WalkNForward(3) )
+#              #--> [ 1, 4, 7 ]
+#              ? @@( o1.WalkNBackward(3) )
+#              #--> [ 7, 4, 1 ]
+#              ? @@( o1.WalkW("@item > 10") )
+#              #--> [ 2, 4, 6 ]
+#              ? @@( o1.WalkUntil("@item > 10") )
+#              #--> [ 1, 2 ]
+#              ? @@( o1.WalkWhile("@item < 10") )
+#              #--> [ 1 ]
+#              ? @@( o1.WalkZigZag(3) )
+#              #--> [ 1, 4, 7, 7, 4, 1 ]
+#              o2 = new stzListWalker([ "שלום", "😀", "x", "y" ])
+#              ? @@( o2.WalkEveryNth(2) )
+#              #--> [ 2, 4 ]
+#   see        stzList, stzListGetter, stzWalker
+class stzListWalker from stzObject
+
+	@oList
+	@xWalkers = []
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a walker over a list, given as a list or as a stzList object.
+	#
+	#   pListOrObj   the list to walk, or a stzList whose content is copied, any other value raises
+	#                an error
+	#   returns      nothing; the object is built
+	#   note         the walker never changes the list or the stzList you passed in
+	#   see          Content, WalkNForward
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListWalker! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the list the walker walks over.
+	#
+	#   returns    a list
+	#   see        List, NumberOfItems
+	def Content
+		return @oList.Content()
+	end
+	# Returns the list the walker walks over.
+	#
+	#   returns    a list
+	#   note       the same answer as Content
+	#   see        Content, NumberOfItems
+	def List
+		return @oList.List()
+	end
+	# Returns how many items the list holds.
+	#
+	#   returns    a number
+	#   see        Content, IsEmpty
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# TRUE if the list holds no item.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfItems, Content
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	  #==========================#
+	 #  WALKING THE LIST ITEMS  #
+	#==========================#
+
+	# Registers a named walker, a start, an end and the steps to repeat, to be read back by name.
+	#
+	#   pcName     the name to read it back by, or a pair such as [ :Named, "w" ]; folded to lowercase,
+	#              so "W" and "w" are the same name, accents and Hebrew included; any other value raises
+	#              an error
+	#   pnStart    the number the walk starts from
+	#   pnEnd      the number the walk stops at
+	#   pnStep     the step between two numbers, or a list of steps taken in turn such as [ 1, 3 ]
+	#   returns    nothing; the registry holds one more pair
+	#   note       the registry belongs to this object: two walkers over two lists never share it, and
+	#              nothing is added when a parameter is refused
+	#   warning    a name that is already registered, in any case, raises
+	#              CanNotAddWalkerAlreadyExistant and keeps the first walker
+	#   see        Walkers, Walker
+	def AddWalker(pxName, pxStart, pxEnd, pxStep)
+		xAwName = pxName
+		if IsList(pxName) and IsNameOrNamedNamedParamList(pxName)
+			xAwName = pxName[2]
+		end
+
+		if not IsString(xAwName)
+			StzRaise("Incorrect param type! pcName must be a string.")
+		end
+
+		tAwKey = StzLower(xAwName)
+
+		if this._WalkerPos_(tAwKey) > 0
+			StzRaise(stzListError(:cannotaddwalkeralreadyexistant))
+		end
+
+		xAwSteps = pxStep
+		if IsNumber(pxStep)
+			xAwSteps = [ pxStep ]
+		end
+
+		oAwWalker = new stzWalker(pxStart, pxEnd, xAwSteps)
+		@xWalkers + [ tAwKey, oAwWalker ]
+	end
+	# Returns the registry as a list of [ name, object ] pairs, in the order they were added.
+	#
+	#   returns    a list of pairs, each a lowercase name and a stzWalker; [ ] when nothing is registered
+	#   note       the answer is a copy, even when a call is chained on it, so changing it never
+	#              changes the registry; the objects cannot be printed with @@, ask len() or a name
+	#   see        AddWalker, Walker
+	def Walkers
+		xWksOut = @xWalkers
+		return xWksOut
+	end
+	# Returns the object registered under a name, whatever the case of the name.
+	#
+	#   pcWalkerNamed   the name the object was registered under, or a pair such as [ :Named, "w" ]
+	#   returns         a stzWalker, built over the start, the end and the steps given to AddWalker
+	#   note            WalkerQ is the same call; the answer is a COPY, even when a call is chained on
+	#                   it, so changing it with WalkNumberOfTimes for example never changes the one in
+	#                   the registry
+	#   warning         a name that was never registered raises an error that says so
+	#   see             AddWalker, Walkers
+	def Walker(pxWalkerNamed)
+		xWkName = pxWalkerNamed
+		if IsList(pxWalkerNamed) and IsNameOrNamedNamedParamList(pxWalkerNamed)
+			xWkName = pxWalkerNamed[2]
+		end
+
+		if not IsString(xWkName)
+			StzRaise("Incorrect param type! pcWalkerNamed must be a string.")
+		end
+
+		nWkPos = this._WalkerPos_(StzLower(xWkName))
+		if nWkPos = 0
+			StzRaise("Incorrect param value! pcWalkerNamed must be the name of a registered walker.")
+		end
+
+		oWkOut = @xWalkers[nWkPos][2]
+		return oWkOut
+	end
+		def WalkerQ(pxWalkerNamed)
+			return this.Walker(pxWalkerNamed)
+		end
+	#-- the position of a registered name, given in lowercase; 0 when it is not registered.
+	def _WalkerPos_(ptKey)
+		nWpLen = ring_len(@xWalkers)
+		for iWp = 1 to nWpLen
+			if StrCmp(@xWalkers[iWp][1], ptKey) = 0
+				return iWp
+			end
+		end
+		return 0
+	end
+	  #==========================================#
+	 #  WALKING THE LIST N ITEMS FORWARD        #
+	#==========================================#
+
+	# Returns the positions reached by stepping forward n items at a time from the first one.
+	#
+	#   n          the step between two positions
+	#   returns    a list of positions
+	#   note       the answer lists positions, not items: 7 items with n = 2 give 1, 3, 5, 7;
+	#              WalkForwardNSteps is the same call
+	#   warning    an n of 0 never ends, since the loop does not advance (read from the code, not
+	#              run, because it would fill the memory)
+	#   see        WalkNBackward, WalkEveryNth, WalkSkipping
+	def WalkNForward(xN)
+		nWnfLen = this.NumberOfItems()
+		viWnfResult = []
+
+		iWnf = 1
+		while iWnf <= nWnfLen
+			@AddItem(viWnfResult, iWnf)
+			iWnf += xN
+		end
+
+		return viWnfResult
+	end
+		def WalkForwardNSteps(xN)
+			return this.WalkNForward(xN)
+		end
+	  #==========================================#
+	 #  WALKING THE LIST N ITEMS BACKWARD       #
+	#==========================================#
+
+	# Returns the positions reached by stepping backward n items at a time from the last one.
+	#
+	#   n          the step between two positions
+	#   returns    a list of positions
+	#   note       7 items with n = 3 give 7, 4, 1; WalkBackwardNSteps is the same call
+	#   warning    an n of 0 never ends, as in WalkNForward (read from the code, not run)
+	#   see        WalkNForward, WalkZigZag
+	def WalkNBackward(xN)
+		nWnbLen = this.NumberOfItems()
+		viWnbResult = []
+
+		iWnb = nWnbLen
+		while iWnb >= 1
+			@AddItem(viWnbResult, iWnb)
+			iWnb -= xN
+		end
+
+		return viWnbResult
+	end
+		def WalkBackwardNSteps(xN)
+			return this.WalkNBackward(xN)
+		end
+	  #=========================#
+	 #  WALKING BETWEEN        #
+	#=========================#
+
+	# Returns the positions from one to another, stepping by a given amount, forward or backward.
+	#
+	#   n1         the first position
+	#   n2         the last position
+	#   nStep      the size of each step, always positive
+	#   returns    a list of positions
+	#   note       a start larger than the end walks backward; the positions are not clipped to the
+	#              list, so WalkBetween(1, 99, 3) on 7 items goes on to 97
+	#   see        WalkFromTo, WalkNForward
+	def WalkBetween(xN1, xN2, nStep)
+		viWbResult = []
+
+		if xN1 <= xN2
+			for iWb = xN1 to xN2 step nStep
+				@AddItem(viWbResult, iWb)
+			end
+		else
+			for iJWb = xN1 to xN2 step -nStep
+				@AddItem(viWbResult, iJWb)
+			end
+		end
+
+		return viWbResult
+	end
+	  #===================================#
+	 #  WALKING FORTH AND BACK          #
+	#===================================#
+
+	# Returns the positions reached going forward n at a time and then backward n at a time.
+	#
+	#   n          the step between two positions
+	#   returns    a list of positions
+	#   note       the forward walk ends where the backward walk begins, so that position appears
+	#              twice: 7 items with n = 3 give 1, 4, 7, 7, 4, 1
+	#   warning    an n of 0 never ends, as in WalkNForward (read from the code, not run)
+	#   see        WalkZigZag, WalkNForward, WalkNBackward
+	def WalkForthAndBack(xN)
+		viWfbFwd = this.WalkNForward(xN)
+		viWfbBwd = this.WalkNBackward(xN)
+
+		xWfbResult = viWfbFwd
+		nWfbLen = Len(viWfbBwd)
+		for iWfb = 1 to nWfbLen
+			@AddItem(xWfbResult, viWfbBwd[iWfb])
+		end
+
+		return xWfbResult
+	end
+	  #=========================#
+	 #  WALKING WHERE          #
+	#=========================#
+
+	# Returns the positions of the items that satisfy a condition.
+	#
+	#   pcCondition   the test, written with @item for the current item, such as "@item > 10"
+	#   returns       a list of positions
+	#   note          on 5, 12, 7, 20, 3, 18, 9 the test "@item > 10" gives 2, 4, 6; PositionsWhere
+	#                 is the same call
+	#   see           WalkWhere, WalkUntil, WalkWhen
+	#@ aka  Walk the list collecting where the W condition holds.
+	def WalkW(pxCondition)
+		return @oList.FindAllItemsW(pxCondition)
+	end
+	  #==========================#
+	 #  WALKING UNTIL           #
+	#==========================#
+
+	# Returns the positions from the first item up to and including the first one that satisfies a condition.
+	#
+	#   pcCondition   the test, written with @item, or a pair [ :Before, test ] to stop just before
+	#                 the match
+	#   returns       a list of positions
+	#   note          when nothing satisfies the test every position is returned; on 5, 12, 7, 20,
+	#                 3, 18, 9 the test "@item > 10" gives 1, 2, and the :Before form gives 1
+	#   see           WalkWhen, WalkWhile, WalkW
+	#@ aka  Walk the items UNTIL the given condition holds.
+	def WalkUntil(pxCondition)
+		# Walk forward up to AND INCLUDING the first position where the
+		# condition holds. WalkUntil(:Before = cond) stops just before it.
+		bWuBefore = false
+		if IsList(pxCondition) and Len(pxCondition) = 2 and IsString(pxCondition[1]) and
+		   (pxCondition[1] = :before or pxCondition[1] = :before)
+			bWuBefore = true
+			pxCondition = pxCondition[2]
+		end
+
+		viWuMatch = @oList.FindAllItemsW(pxCondition)
+		nWuLen = this.NumberOfItems()
+
+		viWuResult = []
+		if Len(viWuMatch) = 0
+			for iWu = 1 to nWuLen
+				@AddItem(viWuResult, iWu)
+			end
+			return viWuResult
+		end
+
+		nWuLast = viWuMatch[1]
+		if bWuBefore
+			nWuLast = nWuLast - 1
+		end
+		for iJWu = 1 to nWuLast
+			@AddItem(viWuResult, iJWu)
+		end
+		return viWuResult
+	end
+	#-- Directional / return-type walking helpers (engine-backed via
+	#-- FindAllItemsW). pcDirection: :Forward (default) / :Backward.
+	#-- pReturn: :WalkedPositions (default) / :WalkedItems.
+
+	def _WalkDir_(pxDirection)
+		if IsList(pxDirection) and Len(pxDirection) = 2 and IsString(pxDirection[1])
+			pxDirection = pxDirection[2]
+		end
+		if pxDirection = :backward or pxDirection = :backwards or pxDirection = :back or pxDirection = :reverse
+			return :backward
+		end
+		return :forward
+	end
+	def _WalkRet_(pxReturn)
+		if IsList(pxReturn) and Len(pxReturn) = 2 and IsString(pxReturn[1])
+			pxReturn = pxReturn[2]
+		end
+		if pxReturn = :walkeditems or pxReturn = :walkeditem or pxReturn = :items or
+		   pxReturn = :lastwalkeditem or pxReturn = :lastitem
+			return :walkeditems
+		end
+		return :walkedpositions
+	end
+	def _WalkOut_(pviPos, pxReturn)
+		if this._WalkRet_(pxReturn) = :walkeditems
+			xWoC = @oList.Content()
+			vWoR = []
+			nWoL = Len(pviPos)
+			for iWo = 1 to nWoL
+				@AddItem(vWoR, xWoC[ pviPos[iWo] ])
+			end
+			return vWoR
+		end
+		return pviPos
+	end
+	def _WalkInSet_(xN, pviSet)
+		nWiL = Len(pviSet)
+		for iWi = 1 to nWiL
+			if pviSet[iWi] = xN
+				return 1
+			end
+		end
+		return 0
+	end
+	  #==========================#
+	 #  WALKING WHERE           #
+	#==========================#
+
+	# Returns the positions of the items that satisfy a condition.
+	#
+	#   pcCondition   the test, written with @item for the current item
+	#   returns       a list of positions
+	#   note          the same call as WalkW
+	#   see           WalkW, WalkWhen
+	#@ aka  Walk the list collecting where the condition holds.
+	def WalkWhere(pxCondition)
+		return @oList.FindAllItemsW(pxCondition)
+	end
+
+	  #==========================#
+	 #  WALKING WHEN            #
+	#==========================#
+
+	# Returns the positions from the first item that satisfies a condition to the end of the list.
+	#
+	#   pcCondition   the test, written with @item for the current item
+	#   returns       a list of positions
+	#   note          nothing satisfying the test gives [ ]; on 5, 12, 7, 20, 3, 18, 9 the test
+	#                 "@item > 10" gives 2 to 7
+	#   see           WalkUntil, WalkWhile, WalkW
+	def WalkWhen(pxCondition)
+		viWnMatch = @oList.FindAllItemsW(pxCondition)
+		if Len(viWnMatch) = 0
+			return []
+		end
+		nWnFirst = viWnMatch[1]
+		nWnLen = this.NumberOfItems()
+		viWnRes = []
+		for iWn = nWnFirst to nWnLen
+			@AddItem(viWnRes, iWn)
+		end
+		return viWnRes
+	end
+	def WalkWhenXT(pxCondition, pxDirection, pxReturn)
+		viWnMatch = @oList.FindAllItemsW(pxCondition)
+		if Len(viWnMatch) = 0
+			return []
+		end
+		nWnFirst = viWnMatch[1]
+		nWnLen = this.NumberOfItems()
+		viWnPos = []
+		if this._WalkDir_(pxDirection) = :backward
+			for iWn = nWnFirst to 1 step -1
+				@AddItem(viWnPos, iWn)
+			end
+		else
+			for iWn = nWnFirst to nWnLen
+				@AddItem(viWnPos, iWn)
+			end
+		end
+		return this._WalkOut_(viWnPos, pxReturn)
+	end
+	def WalkUntilXT(pxCondition, pxDirection, pxReturn)
+		bWuxBefore = false
+		if IsList(pxCondition) and Len(pxCondition) = 2 and IsString(pxCondition[1]) and
+		   (pxCondition[1] = :before or pxCondition[1] = :before)
+			bWuxBefore = true
+			pxCondition = pxCondition[2]
+		end
+		viWuxMatch = @oList.FindAllItemsW(pxCondition)
+		nWuxLen = this.NumberOfItems()
+		viWuxPos = []
+		if this._WalkDir_(pxDirection) = :backward
+			nWuxFirst = 0
+			for iWux = nWuxLen to 1 step -1
+				if StzIsTrue(this._WalkInSet_(iWux, viWuxMatch))
+					nWuxFirst = iWux
+					exit
+				end
+			end
+			if nWuxFirst = 0
+				for iWux = nWuxLen to 1 step -1
+					@AddItem(viWuxPos, iWux)
+				end
+			else
+				nWuxStart = nWuxFirst
+				if bWuxBefore
+					nWuxStart = nWuxFirst + 1
+				end
+				for iWux = nWuxLen to nWuxStart step -1
+					@AddItem(viWuxPos, iWux)
+				end
+			end
+		else
+			nWuxFirst = 0
+			for iWux = 1 to nWuxLen
+				if StzIsTrue(this._WalkInSet_(iWux, viWuxMatch))
+					nWuxFirst = iWux
+					exit
+				end
+			end
+			if nWuxFirst = 0
+				for iWux = 1 to nWuxLen
+					@AddItem(viWuxPos, iWux)
+				end
+			else
+				nWuxLast = nWuxFirst
+				if bWuxBefore
+					nWuxLast = nWuxFirst - 1
+				end
+				for iWux = 1 to nWuxLast
+					@AddItem(viWuxPos, iWux)
+				end
+			end
+		end
+		return this._WalkOut_(viWuxPos, pxReturn)
+	end
+	def WalkWhileXT(pxCondition, pxDirection, pxReturn)
+		viWwxMatch = @oList.FindAllItemsW(pxCondition)
+		nWwxLen = this.NumberOfItems()
+		viWwxPos = []
+		if this._WalkDir_(pxDirection) = :backward
+			iWwx = nWwxLen
+			while iWwx >= 1 and StzIsTrue(this._WalkInSet_(iWwx, viWwxMatch))
+				@AddItem(viWwxPos, iWwx)
+				iWwx = iWwx - 1
+			end
+		else
+			iWwx = 1
+			while iWwx <= nWwxLen and StzIsTrue(this._WalkInSet_(iWwx, viWwxMatch))
+				@AddItem(viWwxPos, iWwx)
+				iWwx = iWwx + 1
+			end
+		end
+		return this._WalkOut_(viWwxPos, pxReturn)
+	end
+	  #==========================#
+	 #  WALKING WHILE           #
+	#==========================#
+
+	# Returns the positions from the first item as long as every item satisfies a condition.
+	#
+	#   pcCondition   the test, written with @item for the current item
+	#   returns       a list of positions
+	#   note          the walk stops before the first item that fails the test and gives [ ] when
+	#                 the first item fails; on 5, 12, 7 the test "@item < 10" gives 1
+	#   see           WalkUntil, WalkWhen
+	#@ aka  Walk the items WHILE the given condition holds.
+	def WalkWhile(pxCondition)
+		xWwList = @oList._EngineListFromContent()
+		if StzIsTrue(StzIsNullValue(xWwList)) return [] end
+
+		tWwNegated = "not (" + _StzStripBraces(pxCondition) + ")"
+		nWwFirst = StzEngineListFindW(xWwList, tWwNegated)
+		StzEngineListFree(xWwList)
+
+		if nWwFirst = 0
+			nWwLen = this.NumberOfItems()
+			viWwResult = []
+			for iWw = 1 to nWwLen
+				@AddItem(viWwResult, iWw)
+			end
+			return viWwResult
+		end
+
+		viWwResult2 = []
+		for iJWw = 1 to nWwFirst - 1
+			@AddItem(viWwResult2, iJWw)
+		end
+		return viWwResult2
+	end
+	  #=================================#
+	 #  WALKING IN ZIGZAG PATTERN      #
+	#=================================#
+
+	# Returns the positions going forward by a step to the end and then back by the same step.
+	#
+	#   nStep      the step between two positions
+	#   returns    a list of positions
+	#   note       when the step lands exactly on the last position that position appears twice: 7
+	#              items with step 2 give 1, 3, 5, 7, 7, 5, 3, 1, and 6 items give 1, 3, 5, 6, 4, 2
+	#   warning    a step of 0 never ends, since the loop does not advance (read from the code, not
+	#              run)
+	#   see        WalkForthAndBack, WalkNForward
+	def WalkZigZag(nStep)
+		nWzLen = this.NumberOfItems()
+		viWzResult = []
+		bWzForward = true
+		iWz = 1
+
+		while iWz >= 1 and iWz <= nWzLen
+			@AddItem(viWzResult, iWz)
+			if bWzForward
+				iWz += nStep
+				if iWz > nWzLen
+					iWz = nWzLen
+					bWzForward = false
+				end
+			else
+				iWz -= nStep
+				if iWz < 1
+					exit
+				end
+			end
+		end
+
+		return viWzResult
+	end
+	  #==================================#
+	 #  WALKING EVERY NTH POSITION      #
+	#==================================#
+
+	# Returns the positions n, 2n, 3n and so on.
+	#
+	#   n          the step between two positions
+	#   returns    a list of positions
+	#   note       the first position is not included unless n is 1; an n of 0 gives [ ]; WalkEach
+	#              is the same call
+	#   see        WalkNForward, WalkSkipping
+	def WalkEveryNth(xN)
+		nWenLen = this.NumberOfItems()
+		viWenResult = []
+
+		for iWen = xN to nWenLen step xN
+			@AddItem(viWenResult, iWen)
+		end
+
+		return viWenResult
+	end
+		def WalkEach(xN)
+			return this.WalkEveryNth(xN)
+		end
+	  #======================================#
+	 #  POSITIONS WHERE CONDITION IS TRUE   #
+	#======================================#
+
+	def PositionsWhere(pxCondition)
+		return this.WalkW(pxCondition)
+	end
+		def PositionsW(pxCondition)
+			return this.PositionsWhere(pxCondition)
+		end
+	  #==============================#
+	 #  WALK BETWEEN TWO VALUES     #
+	#==============================#
+
+	# Returns every position from one to another, forward or backward.
+	#
+	#   nFrom      the first position
+	#   nTo        the last position
+	#   returns    a list of positions
+	#   note       a start larger than the end walks backward; the positions are not clipped to the
+	#              list, so WalkFromTo(0, 9) on 7 items answers 0 to 9
+	#   see        WalkBetween, WalkNForward
+	def WalkFromTo(nFrom, nTo)
+		viWftResult = []
+		if nFrom <= nTo
+			for iWft = nFrom to nTo
+				@AddItem(viWftResult, iWft)
+			end
+		else
+			for iJWft = nFrom to nTo step -1
+				@AddItem(viWftResult, iJWft)
+			end
+		end
+		return viWftResult
+	end
+	  #==============================#
+	 #  WALK SKIPPING N ITEMS       #
+	#==============================#
+
+	# Returns the positions reached by skipping n items between two visited ones.
+	#
+	#   n          how many items to skip each time
+	#   returns    a list of positions
+	#   note       it starts at position 1, and skipping 1 visits 1, 3, 5, 7; WalkSkip is the same
+	#              call
+	#   see        WalkNForward, WalkEveryNth
+	def WalkSkipping(xN)
+		nWskLen = this.NumberOfItems()
+		viWskResult = []
+
+		iWsk = 1
+		while iWsk <= nWskLen
+			@AddItem(viWskResult, iWsk)
+			iWsk += (xN + 1)
+		end
+
+		return viWskResult
+	end
+		def WalkSkip(xN)
+			return this.WalkSkipping(xN)
+		end
+	  #=================================#
+	 #  WALK WITH CUSTOM ACCUMULATOR   #
+	#=================================#
+
+	# Returns the result of an expression applied to each item, in order, with no running total.
+	#
+	#   pcExpr     the expression of the current item, written with @item, such as "@item * 2"
+	#   returns    a list of the results
+	#   note       the name suggests an accumulation but the call is a plain map: "@item * 2" on 5,
+	#              12, 7 gives 10, 24, 14, and "@item" gives the list itself; WalkAccumulate is the
+	#              same call
+	#   see        WalkW, Content
+	def WalkAccumulating(pxExpr)
+		return @oList.Map(pxExpr)
+	end
+		def WalkAccumulate(pxExpr)
+			return this.WalkAccumulating(pxExpr)
+		end
+end

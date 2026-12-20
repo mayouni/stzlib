@@ -280,6 +280,43 @@ class stzHarness
 		return vOut
 	end
 
+	# Returns the element of a kind whose key is the given value, or an empty vector when there is none.
+	#
+	#   ptKind     the kind, such as segment
+	#   ptKey      its identifier (the node of a place, the segment of a path)
+	#   returns    an element, a vector of [ name, value ] pairs
+	def Element(ptKind, ptKey)
+		return this._Find(ptKind, ptKey)
+	end
+
+	# Returns the widest allowed difference of the tolerance that applies to a thing, in either direction.
+	#
+	#   ptApplies   what the tolerance governs, such as on-path or end-place
+	#   returns     a float; 0 when the harness states no such tolerance
+	def ToleranceReach(ptApplies)
+		return this._Reach(ptApplies)
+	end
+
+	# Returns the points of a segment's path on the board, from its first node to its second, as [ x, y ] floats.
+	#
+	#   ptSegment   the segment's identifier
+	#   returns     a vector of points; empty when the segment has no path
+	def PathPoints(ptSegment)
+		vPath = this._Find("path", ptSegment)
+		if Len(vPath) = 0
+			return []
+		end
+		return this._Points(StzHarnessField(vPath, "points"))
+	end
+
+	# Returns the connector of a wire end written connector.cavity: everything before the last point.
+	#
+	#   ptEnd      a wire end such as XA.1
+	#   returns    the connector's identifier, such as XA
+	def EndConnector(ptEnd)
+		return this._EndConnector(ptEnd)
+	end
+
 	# ------------------------------------------------------------ reading
 
 	def _Read(ptText)

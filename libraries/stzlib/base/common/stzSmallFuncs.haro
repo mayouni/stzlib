@@ -321,7 +321,7 @@ func StzQQ(xP)
 		elseif oParam.IsNumberInString()
 			return new stzNumber(xP)
 
-		elseif oParam.IsListInString()
+		elseif StzIsTrue(oParam.IsListInString())
 			return new stzList(StzL(xP))
 
 		elseif StzIsDate(xP)
@@ -421,7 +421,7 @@ func StzN(xP)
 		if oParam.IsNumberInString()
 			return Decimal(xP)
 
-		elseif oParam.IsListInString()
+		elseif StzIsTrue(oParam.IsListInString())
 			return Len( StzQ(xP).ToList() )
 
 		else
@@ -498,7 +498,7 @@ func StzUCS(xP, pxCaseSensitive)
 		bFound = false
 		nResLen = Len(xResult)
 		for j = 1 to nResLen
-			if BothAreEqualCS(xResult[j], xP[i], pxCaseSensitive)
+			if StzIsTrue(BothAreEqualCS(xResult[j], xP[i], pxCaseSensitive))
 				bFound = true
 				exit
 			end
@@ -640,7 +640,7 @@ func StzL(xP)
 
 		# 2. A Ring list literal written inside the string, e.g. "[ 1, 2, 3 ]"
 
-		if StzStringQ(xP).IsListInString()
+		if StzIsTrue(StzStringQ(xP).IsListInString())
 			return StzStringQ(xP).ToList()
 		end
 
@@ -887,7 +887,7 @@ func StzLN(xP)
 		end
 		return xResult
 
-	elseif IsString(xP) and StzQ(xP).IsListInString()
+	elseif IsString(xP) and StzIsTrue(StzQ(xP).IsListInString())
 		xResult = StzQ(xP).ToListQ().OnlyNumbers()
 		return xResult
 
@@ -933,7 +933,7 @@ func StzLC(xP)
 		end
 		return xResult
 
-	elseif IsString(xP) and StzQ(xP).IsListInString()
+	elseif IsString(xP) and StzIsTrue(StzQ(xP).IsListInString())
 		xResult = StzQ(xP).ToListQ().OnlyChars()
 		return xResult
 
@@ -980,7 +980,7 @@ func StzLL(xP)
 		end
 		return xResult
 
-	elseif IsString(xP) and StzQ(xP).IsListInString()
+	elseif IsString(xP) and StzIsTrue(StzQ(xP).IsListInString())
 		xResult = StzQ(xP).ToListQ().OnlyLists()
 		return xResult
 
@@ -1027,7 +1027,7 @@ func StzLS(xP)
 		end
 		return xResult
 
-	elseif IsString(xP) and StzQ(xP).IsListInString()
+	elseif IsString(xP) and StzIsTrue(StzQ(xP).IsListInString())
 		xResult = StzQ(xP).ToListQ().OnlyStrings()
 		return xResult
 

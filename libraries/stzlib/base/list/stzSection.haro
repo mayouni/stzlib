@@ -287,6 +287,13 @@ class stzSection from stzObject
 		def EndPos
 			return @vContent[2]
 		end
+	# Returns the kind of object this is, in lowercase.
+	#
+	#   returns    the text "stzsection"
+	def StzType
+		return :stzsection
+	end
+
 	#TODO // Add these methods
 
 #	def AddSection(n1, n2)
@@ -319,11 +326,4 @@ class stzSection from stzObject
 #		return This.Content()
 
 #	def AntiSection()
-
-	# Returns the kind of object this is, in lowercase.
-	#
-	#   returns    the text "stzsection"
-	def StzType
-		return :stzsection
-	end
 end

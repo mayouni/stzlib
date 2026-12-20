@@ -616,6 +616,16 @@ class stzOidcClient from stzObject
 				return This._Refuse("nonce mismatch -- this token does not answer this login")
 			ok
 		ok
+		# the identity is the subject: a token that names none would give every such user ONE identity (the flaw Datadog's
+		# Bound found in FastMCP, GHSA-g3qv-ccc3-7v63), so it is refused; OpenID Connect Core 1.0 2 makes sub required
+		# and at most 255 ASCII characters (RADAR-BOUND-01 (b), 2026-12-20)
+		_cSub_ = "" + _o_.Subject()
+		if _cSub_ = ""
+			return This._Refuse("the token names no subject (sub): it cannot be told apart from another user's")
+		ok
+		if len(_cSub_) > 255
+			return This._Refuse("the token's subject is longer than 255 characters")
+		ok
 		@cLastWhy = ""
 		return [ :ok = 1, :subject = _o_.Subject(),
 		         :email = _o_.Claim("email"), :claims = _o_.Payload(), :why = "" ]

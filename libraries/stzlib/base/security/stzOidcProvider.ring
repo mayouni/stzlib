@@ -523,6 +523,10 @@ class stzOidcProvider from stzObject
 	#   note         the claims are escaped as IssueIdToken does
 	#   see          IssueIdToken, SetTokenTTL
 	def IssueIdTokenAt(pcSubject, pcAudience, pcNonce, pnNow)
+		# a token names its user: an empty subject would make every such user one identity (RADAR-BOUND-01 (b))
+		if ring_trim("" + pcSubject) = ""
+			stzraise("stzOidcProvider.IssueIdToken: the subject is empty -- a token must name its user")
+		ok
 		_pay_ = '{"iss":' + StzJsonString(@cIssuer) + ',"sub":' + StzJsonString(pcSubject) +
 		        ',"aud":' + StzJsonString(pcAudience) +
 		        ',"exp":' + (pnNow + @nTokenTTL) + ',"iat":' + pnNow

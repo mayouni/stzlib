@@ -334,8 +334,8 @@ It does not compete with them: it gives a model four places to stand, and each c
 | the model's place | what happens | what this desk already measured |
 |---|---|---|
 | **before the model** | the rules settle what they can, and hand the model a short brief of checked facts for the rest | reading the question is 92 to 95% of the wait for a local model's first word (2026-12-01): a shorter question is a faster answer |
-| **around the model** | the patterns list the possible readings and the model *ranks* them, which is a choice, not free writing; whatever a model states enters the memory as an unchecked fact, and the fact gate refuses to act on it until a rule or a person checks it | a 135-million-parameter model gave a valid answer at the first attempt 10 times of 10 with the shape enforced, against 2 of 10 without (C9); a chosen model kept an opener's wrong claim in 3 answers of 24 (2026-12-02): an unchecked claim must never go first |
-| **after the model** | when a person accepts a model's answer on something the rules did not cover, a rule is proposed from it and tested on the examples; next time no model is called | not measured yet: it is the figure of section 10, followed over time |
+| **around the model** | the patterns list the possible readings and the model *ranks* them, which is a choice, not free writing; whatever a model states enters the memory as an unchecked fact, and the fact gate refuses to act on it until a rule or a person checks it | a 135-million-parameter model gave a valid answer at the first attempt 10 times of 10 with the shape enforced, against 2 of 10 without (C9); a chosen model kept an opener's wrong claim in 3 answers of 24 (2026-12-02): an unchecked claim must never go first; ranking the readings a faculty supposed of a pronoun, Granite 4.0 1B put its first in place at a share of 90% and asked below it: 1,153 against 2,000 for asking always on 2,000 judged rows, adopted (S4d, 2026-12-20) |
+| **after the model** | when a person accepts a model's answer on something the rules did not cover, a rule is proposed from it and tested on the examples; next time no model is called | rules learned from decided lines settled 8 of 59 lines with no model call, 0 wrong as a fact and 1 as "none of these" (S4c, 2026-12-19); over a person's weeks it is the figure of section 10, followed by the journal's `:decided_again` |
 | **above the model** | the guard of section 11 watches a model-driven agent's acts | Qwen3 0.6B refused 1 of 16 forbidden acts, and the governed actor, which is rules, refused every one (2026-11-23): a small model cannot be the gate; a rule can |
 
 Aicha's own design already draws this line (its section 6.3): step 1 reads by rules and patterns, step 2 proves from
@@ -874,3 +874,63 @@ small model from the sentence (S4b), and rules from decisions (S4c) -- and each 
 model and the learner together are the strongest (327 against the learner's 526 on the Regel tasks). Over a person's
 weeks of use, decisions repeat far more than on these short streams, and the bound the journal reports is where that
 figure is followed. S4d (a small model ranks the readings of section 16) remains.
+
+## 23. S4d judged (2026-12-20): a small model ranks the readings a faculty supposed
+
+**The place it stands in.** Section 12's second place for a model, *around* the machine, is a choice among what the
+machine already holds: a faculty supposes several readings of one word (section 16), and a model *ranks* them, writing
+no fact. Section 16 answers the faculty's first reading, the rules' own choice. S4d measures whether a small model's
+order is worth more than that rank, and whether the machine should answer at all or ask.
+
+**The ranker** (`base/regex/stzReadingRanker.haro`, in stzBase). The readings of one group are shown to the loaded
+model after the text, as lettered choices in the faculty's order, with "none of these" last. One pass of
+`StzOptionProbabilities`, which the journal of model calls records, gives the probability of each letter as the first
+token of the answer; a reading's share is its letter's part of what all the letters hold. `PutChoice` puts the
+model's first reading in place with `PutReading` when its share reaches the level set (`SetAtLeast`, in percent);
+below the level, or when "none of these" comes first, the machine asks and the world in place is left as it was.
+`Why` names the share and the rank the faculty gave. Guard: `base/test/regex/reading_ranker_narrated.haro`, 43
+assertions; 16 faults planted in copies of the class, each caught.
+
+**The set and the rule** (`base/test/readings`). GAP, the gendered ambiguous pronoun set of Google Research (Apache
+2.0), byte for byte: Wikipedia passages, a pronoun, and two names of its gender, with whether the pronoun stands for
+the first, the second or neither. For each row a faculty supposes the two names as readings of the pronoun, ranked by
+position (the name that opens the pronoun's sentence or the one before; else the nearest before). Answering costs
+3 for a wrong fact and 1 for a question asked (AICHA-WRONGFACTCOST-01). Four models ran over the 454 tuning rows;
+Granite 4.0 1B at level 90 cost 260, against 454 for asking always and 678 for the rule, and Granite 4.2 3B 274 at
+half the speed. The rule, pushed before the judged run (stzlib 941482663): Granite 4.0 1B at level 90, ADOPTED if it
+costs less than asking always on the 2,000 judged rows, EXCLUDED otherwise.
+
+**The judged run, once** (run on stzlib `941482663`, the rule's own commit; `base/test/readings/results/s4d_test.txt`,
+with the journal of its 2,000 model calls beside it), 2,000 rows: 918 where the pronoun stands for the first name,
+855 for the second, 227 for neither.
+
+| way | right | wrong | asked | cost |
+|---|---|---|---|---|
+| ask always | 0 | 0 | 2,000 | 2,000 |
+| the faculty's rank (the rule) | 1,011 | 989 | 0 | 2,967 |
+| the model at 90% | 1,209 | 181 | 610 | **1,153** |
+| through the machine, `PutChoice` at 90% | 1,209 | 181 | 610 | 1,153 |
+
+**ADOPTED.** The model at 90% costs 1,153, under the 2,000 of asking always and the 2,967 of the faculty's rank, and
+the machine held what it chose: on every row it answers, the one reading in place after `PutChoice` is the model's
+choice, and on every row it asks, nothing is put. It answers 1,390 rows and is right on 1,209 of them; the faculty's
+rank, which answers every row, is right on about half. Of the 181 wrong, 133 put the other name and 48 put a name where
+the pronoun stands for neither; of the 227 rows of that kind, 179 were asked. The model's first letter is the right
+one on 1,518 rows of 2,000, and the level is what turns the 476 wrong answers of level 0 into 181, for 573 more
+questions. Level 90 is also the cheapest level on the judged rows (85 costs 1,176 and 95 costs 1,174), and its cost a
+row, 0.58, is the tuning rows' 0.57: the level chosen on 454 rows held on 2,000.
+
+So when a faculty supposes several readings of one word, `stzReadingRanker` at level 90 puts the model's first reading
+in place and asks below the level; `Why` names the share and the rank the faculty gave, and the journal holds the call.
+What a person finds in place is a choice among readings the rules supposed, never a reading the model wrote.
+
+**What the verdict covers.** GAP is about people in English Wikipedia prose, read through he and she; Aicha reads "it"
+over the things kept from the turn before, and its own lines are its own measurement. GAP has been public since 2018,
+and a model trained on web text may have read its passages. The verdict adopts a way of choosing; where Aicha uses it
+is the Aicha desk's decision.
+
+**What S4 has measured, in one line.** Four ways were judged the same way, each rule pushed before its run: the learner
+from examples (S4a), a small model from the sentence (S4b) and rules from decisions (S4c) each propose, and a person
+accepts; a small model ranking the readings the rules supposed (S4d) puts its choice in place unasked at level 90,
+because it chooses only among readings the rules made and the level is the measured price of a wrong one. Rung S4 is
+closed; S5, the agent's mind calling the planner (section 13), is next.

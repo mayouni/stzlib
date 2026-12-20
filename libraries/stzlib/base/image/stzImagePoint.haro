@@ -1,0 +1,65 @@
+# stzImagePoint -- where a pixel's centre is, the one convention of the image plane, and the two calls that move a
+# point between a canvas and an image (IM10 item 1; base/doc/design/SOFTANZA_IMAGE_INTELLIGENCE.md, section 6).
+#
+#     vAt = StzImagePointFromCanvas([ 100, 300 ])    # [ 100.5, 300.5 ]: where a dot drawn at canvas (100, 300) is
+#     vBack = StzCanvasPointFromImage(vAt)           # [ 100.0, 300.0 ]
+#
+# An IMAGE POINT counts pixels from 1, and the centre of the k-th pixel is AT k: the first pixel covers 0.5 to 1.5.
+# Every point stzImage takes or gives is an image point: StzEngineImageAt, the boxes of the finders, the corners of a
+# code, and the points the matrix calls take (StzPerspectiveMatrix, StzAffineMatrix, StzRotationMatrix). The nine
+# numbers of a matrix are in the engine's own coordinates, where the first pixel's centre is 0; the matrix calls make
+# that shift themselves, so a caller never writes it.
+#
+# A CANVAS POINT is where stzCanvas draws. The canvas puts the edges of its pixels at whole numbers, so its first
+# pixel covers 0 to 1 and has its centre at 0.5. A canvas point (x, y) is therefore the image point (x + 0.5, y + 0.5).
+# Measured 2026-12-20: six dots drawn at canvas points have the centre of their pixels at x + 0.5, y + 0.5 to the
+# hundredth, and a square drawn over canvas 20 to 60 covers pixels 21 to 60.
+
+# Returns the image point of a canvas point: half a pixel more on each axis.
+#
+#   pvPoint    a canvas point [ x, y ], as stzCanvas draws it
+#   returns    the image point [ x + 0.5, y + 0.5 ], counted from 1: an exact decimal for an integer or a decimal,
+#              a float for a float
+#   example    ? StzImagePointFromCanvas([ 100, 300 ])
+#              #--> [ 100.5, 300.5 ]
+#   warning    anything but a list of two numbers is refused by name
+#   see        StzCanvasPointFromImage
+func StzImagePointFromCanvas(pvPoint)
+	_StzImagePointMust(pvPoint, "StzImagePointFromCanvas")
+	return [ _StzHalfPixelOn(pvPoint[1], 1), _StzHalfPixelOn(pvPoint[2], 1) ]
+end
+
+# Returns the canvas point of an image point: half a pixel less on each axis.
+#
+#   pvPoint    an image point [ x, y ], counted from 1, as stzImage gives it
+#   returns    the canvas point [ x - 0.5, y - 0.5 ]: an exact decimal for an integer or a decimal, a float for a
+#              float
+#   example    ? StzCanvasPointFromImage([ 21, 21 ])
+#              #--> [ 20.5, 20.5 ], the centre of the canvas's pixel from 20 to 21
+#   warning    anything but a list of two numbers is refused by name
+#   see        StzImagePointFromCanvas
+func StzCanvasPointFromImage(pvPoint)
+	_StzImagePointMust(pvPoint, "StzCanvasPointFromImage")
+	return [ _StzHalfPixelOn(pvPoint[1], -1), _StzHalfPixelOn(pvPoint[2], -1) ]
+end
+
+# A point is a list of two numbers; a value that is not a list never reaches here, since the caller's parameter is
+# lettered v and Haro refuses it by name.
+func _StzImagePointMust(vPoint, tCall)
+	if Len(vPoint) != 2
+		StzRaise(tCall + ": a point is a list [ x, y ] of two numbers; this one holds " + String(Len(vPoint)) + ".")
+	end
+	if not IsNumber(vPoint[1]) or not IsNumber(vPoint[2])
+		StzRaise(tCall + ": a point is a list [ x, y ] of two numbers, not of texts.")
+	end
+end
+
+# Half a pixel on (pnSign 1) or back (pnSign -1), the number's kind kept: a float mixes with no exact number, so a
+# float is moved by a float.
+func _StzHalfPixelOn(xN, pnSign)
+	try
+		return xN + pnSign * 0.5
+	catch oErr
+		return xN + Float(pnSign) * 0.5f
+	end
+end

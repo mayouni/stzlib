@@ -1,0 +1,940 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTCHECKER             #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List checker subclass -- type checking,     #
+#                  validation, equality, comparison.            #
+#                  For aliases, use stzListCheckerXT.           #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Answers yes or no questions about a list: what its items are made of, whether they are unique, ordered, equal or paired.
+#
+# Reach for it to validate a list before using it: AllItemsAreOfType and the IsListOf... family
+# check the type of the items, IsMonotonic and the strict variants check their order, IsHashList and
+# IsListOfPairs check the shape, and HasMoreNumberOfItems compares the length with another list.
+# Most checks answer 1 or 0, a few answer TRUE or FALSE; both work in an if. A check made on the
+# empty list is true for IsListOfNumbers, IsListOfStrings and AllItemsAreEqual, and false for
+# IsListOfLists. ContainsItem, ContainsAllOfThese and ContainsOneOfThese look for numbers, texts and
+# lists whole; ContainsW asks the engine's W language whether some item meets a condition.
+#
+#   receiver   o1 = new stzListChecker([3, 1, 2])
+#   example    ? o1.IsListOfNumbers()
+#              #--> 1
+#              ? o1.IsMonotonic()
+#              #--> 0
+#              ? o1.IsEqualTo([3, 1, 2])
+#              #--> 1
+#              ? o1.HasMoreNumberOfItems([1])
+#              #--> 1
+#   see        stzList, stzListFinder
+class stzListChecker from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a checker over a list or over a stzList object; anything else raises an error.
+	#
+	#   pListOrObj   a list, or a stzList object, to be checked
+	#   returns      nothing; the object is built
+	#   note         a list is wrapped in a new stzList; the error text is Can't create
+	#                stzListChecker! Parameter must be a list or stzList object.
+	#   see          Content, NumberOfItems
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListChecker! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the list being checked.
+	#
+	#   returns    a list
+	#   see        NumberOfItems
+	def Content
+		return @oList.Content()
+	end
+	# Returns how many items the checked list has.
+	#
+	#   returns    a number
+	#   see        Content, IsEmpty
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	  #======================================#
+	 #  CHECKING LIST TYPE COMPOSITION     #
+	#======================================#
+
+	# Returns 1 if every item is a number, else 0.
+	#
+	#   returns    1 or 0
+	#   note       the empty list answers 1; the answer is a number, not TRUE or FALSE
+	#   see        IsListOfStrings, IsListOfDecimalNumbers, AllItemsAreOfType
+	def IsListOfNumbers
+		xList = @oList._EngineListFromContent()
+		nResult = StzEngineListIsAllNumbers(xList)
+		StzEngineListFree(xList)
+		return nResult
+	end
+	# Returns 1 if every item is a text, else 0.
+	#
+	#   returns    1 or 0
+	#   note       the empty list answers 1
+	#   see        IsListOfNumbers, AllItemsAreOfType
+	def IsListOfStrings
+		xList = @oList._EngineListFromContent()
+		nResult = StzEngineListIsAllStrings(xList)
+		StzEngineListFree(xList)
+		return nResult
+	end
+	# Returns 1 if every item is a list, else 0.
+	#
+	#   returns    1 or 0
+	#   note       unlike IsListOfNumbers the empty list answers 0
+	#   see        IsListOfListsOfSameSize, IsListOfPairs
+	def IsListOfLists
+		xList = @oList._EngineListFromContent()
+		nResult = StzEngineListIsAllLists(xList)
+		StzEngineListFree(xList)
+		return nResult
+	end
+		def AllItemsAreLists
+			return this.IsListOfLists()
+		end
+		def ContainsOnlyLists
+			return this.IsListOfLists()
+		end
+	# Returns 1 if every item is a list and all of them have the same length, else 0.
+	#
+	#   returns    1 or 0
+	#   note       [[1,2],[3,4]] answers 1 and [[1,2],[3]] answers 0
+	#   see        IsListOfLists, IsListOfPairs
+	def IsListOfListsOfSameSize
+		xList = @oList._EngineListFromContent()
+		nResult = StzEngineListIsAllListsSameSize(xList)
+		StzEngineListFree(xList)
+		return nResult
+	end
+		def ItemsAreListsOfSameSize
+			return this.IsListOfListsOfSameSize()
+		end
+		def AllItemsAreListsOfSameSize
+			return this.IsListOfListsOfSameSize()
+		end
+	# Returns 1 if every item is an object, else 0.
+	#
+	#   returns    1 or 0
+	#   note       the empty list answers 1
+	#   see        IsListOfLists, AllItemsAreOfType
+	def IsListOfObjects
+		xContent = this.Content()
+		nLen = Len(xContent)
+
+		for i = 1 to nLen
+			if not IsObject(xContent[i])
+				return 0
+			end
+		end
+
+		return 1
+	end
+	  #==============================#
+	 #  MIXED TYPE CHECKING        #
+	#==============================#
+
+	# Returns 1 if the items are not all of one type, else 0.
+	#
+	#   returns    1 or 0
+	#   note       the empty list and a list of one type answer 0
+	#   see        AllItemsAreOfType, IsListOfNumbers
+	def IsHybrid
+		xList = @oList._EngineListFromContent()
+		nResult = StzEngineListIsHybrid(xList)
+		StzEngineListFree(xList)
+		return nResult
+	end
+		def IsHybridList
+			return this.IsHybrid()
+		end
+	# Returns 1 if every item has the given type, else 0; the type can also be a list of items of a type, such as :ListOfNumbers.
+	#
+	#   pcType     the type: :Number, :String, :List, :Object, their plurals, or :ListOfNumbers,
+	#              :ListOfStrings, :ListOfChars, :ListOfLists, :ListOfObjects
+	#   returns    1 or 0
+	#   note       the empty list answers 1 for every type; :ListOfChars wants every inner item to
+	#              be a one-character text
+	#   see        ContainsOnly, IsListOfNumbers, IsHybrid
+	def AllItemsAreOfType(ptType)
+		xContent = this.Content()
+		nLen = Len(xContent)
+
+		# Normalize the type name to Ring's type() vocabulary (NUMBER / STRING /
+		# LIST / OBJECT): accept the plural forms (:Numbers, :Strings, ...).
+		tT = StzUpper(String(ptType))
+		if tT = "NUMBERS" tT = "NUMBER" end
+		if tT = "STRINGS" tT = "STRING" end
+		if tT = "LISTS"   tT = "LIST"   end
+		if tT = "OBJECTS" tT = "OBJECT" end
+
+		# Compound "list of <type>" checks: every item must itself be a list
+		# whose elements are all of the inner type. A "char" is a single-
+		# codepoint string. Accept :ListOfNumbers / :ListsOfNumbers / singular.
+		tInner = ""
+		if tT = "LISTOFNUMBERS" or tT = "LISTSOFNUMBERS" or tT = "LISTOFNUMBER"
+			tInner = "NUMBER"
+		elseif tT = "LISTOFSTRINGS" or tT = "LISTSOFSTRINGS" or tT = "LISTOFSTRING"
+			tInner = "STRING"
+		elseif tT = "LISTOFCHARS" or tT = "LISTSOFCHARS" or tT = "LISTOFCHAR"
+			tInner = "CHAR"
+		elseif tT = "LISTOFLISTS" or tT = "LISTSOFLISTS" or tT = "LISTOFLIST"
+			tInner = "LIST"
+		elseif tT = "LISTOFOBJECTS" or tT = "LISTSOFOBJECTS" or tT = "LISTOFOBJECT"
+			tInner = "OBJECT"
+		end
+
+		if tInner != ""
+			for i = 1 to nLen
+				xItem = xContent[i]
+				if not IsList(xItem)
+					return 0
+				end
+				nInner = Len(xItem)
+				for j = 1 to nInner
+					xYElem = xItem[j]
+					if tInner = "CHAR"
+						if not ( IsString(xYElem) and StzLen(xYElem) = 1 )
+							return 0
+						end
+					else
+						if ring_type(xYElem) != tInner
+							return 0
+						end
+					end
+				end
+			end
+			return 1
+		end
+
+		for i = 1 to nLen
+			if ring_type(xContent[i]) != tT
+				return 0
+			end
+		end
+
+		return 1
+	end
+	  #==============================#
+	 #  NUMBER SUBTYPE CHECKING    #
+	#==============================#
+
+	# Returns 1 if every item is a number, whole or decimal, else 0.
+	#
+	#   returns    1 or 0
+	#   note       it is the same test as IsListOfNumbers in effect: whole numbers pass too
+	#   see        IsListOfNumbers
+	def IsListOfDecimalNumbers
+		xContent = this.Content()
+		nLen = Len(xContent)
+
+		for i = 1 to nLen
+			if not IsNumber(xContent[i])
+				return 0
+			end
+		end
+
+		return 1
+	end
+	  #==============================#
+	 #  STRING SUBTYPE CHECKING    #
+	#==============================#
+
+	# Returns 1 if every item is a list of exactly two items, whatever they are, else 0.
+	#
+	#   returns    1 or 0
+	#   note       [[1,"a"]] answers 1; the empty list answers 0
+	#   see        IsListOfSections, IsPair, IsHashList
+	def IsListOfPairs
+		xList = @oList._EngineListFromContent()
+		nResult = StzEngineListIsAllPairs(xList)
+		StzEngineListFree(xList)
+		return nResult
+	end
+	# Returns 1 if every item is a list of two numbers, else 0.
+	#
+	#   returns    1 or 0
+	#   note       the order of the two numbers is not checked, so [3,1] passes; [[1,"a"]] and the
+	#              empty list answer 0
+	#   see        IsListOfPairs
+	def IsListOfSections
+		xList = @oList._EngineListFromContent()
+		nResult = StzEngineListIsAllSections(xList)
+		StzEngineListFree(xList)
+		return nResult
+	end
+	  #=========================================#
+	 #  EQUALITY AND COMPARISON               #
+	#=========================================#
+
+	def IsEqualToCS(pxOtherList, pxCaseSensitive)
+		if not IsList(pxOtherList)
+			return 0
+		end
+
+		xIetList1 = @oList._EngineListFromContent()
+		xIetList2 = StzEngineMarshalList(pxOtherList)
+		nIetResult = StzEngineListEqualsCS(xIetList1, xIetList2, pxCaseSensitive)
+		StzEngineListFree(xIetList2)
+		StzEngineListFree(xIetList1)
+		return nIetResult
+	end
+	# Returns 1 if the given list holds the same items in the same order, comparing text with case; a value that is not a list answers 0.
+	#
+	#   paOtherList   the list to compare with
+	#   returns       1 or 0
+	#   note          IsEqualToCS(paOtherList, 0) ignores case: ["a"] equals ["A"]
+	#   see           IsEqualToCS, HasSameNumberOfItems
+	def IsEqualTo(pxOtherList)
+		return this.IsEqualToCS(pxOtherList, 1)
+	end
+	# Returns TRUE if the checked list has more items than the given list.
+	#
+	#   paOtherList   the list to compare with, or :Than = list
+	#   returns       TRUE or FALSE
+	#   note          a value that is not a list raises the error Incorrect param type!
+	#   see           HasLessNumberOfItems, HasSameNumberOfItems
+	def HasMoreNumberOfItems(pxOtherList)
+		if IsList(pxOtherList) and IsThanNamedParamList(pxOtherList)
+			pxOtherList = pxOtherList[2]
+		end
+
+		if not IsList(pxOtherList)
+			StzRaise("Incorrect param type!")
+		end
+
+		return this.NumberOfItems() > Len(pxOtherList)
+	end
+	# Returns TRUE if the checked list has fewer items than the given list.
+	#
+	#   paOtherList   the list to compare with, or :Than = list
+	#   returns       TRUE or FALSE
+	#   note          a value that is not a list raises the error Incorrect param type!
+	#   see           HasMoreNumberOfItems, HasSameNumberOfItems
+	def HasLessNumberOfItems(pxOtherList)
+		if IsList(pxOtherList) and IsThanNamedParamList(pxOtherList)
+			pxOtherList = pxOtherList[2]
+		end
+
+		if not IsList(pxOtherList)
+			StzRaise("Incorrect param type!")
+		end
+
+		return this.NumberOfItems() < Len(pxOtherList)
+	end
+	# Returns TRUE if the checked list has as many items as the given list; the contents are not compared.
+	#
+	#   paOtherList   the list to compare with, or :As = list
+	#   returns       TRUE or FALSE
+	#   note          a value that is not a list raises the error Incorrect param type!
+	#   see           HasMoreNumberOfItems, IsEqualTo
+	def HasSameNumberOfItems(pxOtherList)
+		if IsList(pxOtherList) and IsAsNamedParamList(pxOtherList)
+			pxOtherList = pxOtherList[2]
+		end
+
+		if not IsList(pxOtherList)
+			StzRaise("Incorrect param type!")
+		end
+
+		return this.NumberOfItems() = Len(pxOtherList)
+	end
+	  #==============================#
+	 #  STRUCTURE CHECKING         #
+	#==============================#
+
+	# Returns 1 if every item is a list of two items whose first is a text, else 0.
+	#
+	#   returns    1 or 0
+	#   note       the empty list answers 1; [["a",1],["b",2]] answers 1 and [[1,2]] answers 0
+	#   see        IsListOfHashLists, IsListOfPairs
+	def IsHashList
+		xContent = this.Content()
+		nLen = Len(xContent)
+
+		for i = 1 to nLen
+			if not (IsList(xContent[i]) and Len(xContent[i]) = 2 and IsString(xContent[i][1]))
+				return 0
+			end
+		end
+
+		return 1
+	end
+	# Returns 1 if every item is itself a hash list, else 0.
+	#
+	#   returns    1 or 0
+	#   note       [[["a",1],["b",2]],[["c",3]]] answers 1; a plain hash list such as [["a",1]]
+	#              answers 0
+	#   see        IsHashList
+	def IsListOfHashLists
+		xContent = this.Content()
+		nLen = Len(xContent)
+
+		for i = 1 to nLen
+			if not IsList(xContent[i])
+				return 0
+			end
+			oTemp = new stzList(xContent[i])
+			if not StzIsTrue(oTemp.IsHashList())
+				return 0
+			end
+		end
+
+		return 1
+	end
+	  #=============================#
+	 #  NAMED PARAM CHECKING      #
+	#=============================#
+
+	def IsOfNamedParam
+		if this.NumberOfItems() = 2 and
+		   ( IsString(@oList.Item(1)) and @oList.Item(1) = "of" )
+			return 1
+		else
+			return 0
+		end
+	end
+	def IsWithOrByOrUsingNamedParam
+		if this.NumberOfItems() = 2 and
+		   ( IsString(@oList.Item(1)) and
+		     StzFindFirst(@oList.Item(1), [ "with", "by", "using" ]) > 0 )
+			return 1
+		else
+			return 0
+		end
+	end
+	def IsCaseSensitiveNamedParam
+		if this.NumberOfItems() = 2 and
+		   ( IsString(@oList.Item(1)) and @oList.Item(1) = "casesensitive" )
+			return 1
+		else
+			return 0
+		end
+	end
+	  #==============================#
+	 #  EMPTINESS CHECKING         #
+	#==============================#
+
+	# Returns TRUE if the checked list has no item.
+	#
+	#   returns    TRUE or FALSE
+	#   see        IsNonEmpty, IsSingle
+	def IsEmpty
+		return this.NumberOfItems() = 0
+	end
+	# Returns TRUE if the checked list has at least one item.
+	#
+	#   returns    TRUE or FALSE
+	#   see        IsEmpty, IsSingle
+	def IsNonEmpty
+		return this.NumberOfItems() > 0
+	end
+		def IsNotEmpty
+			return this.IsNonEmpty()
+		end
+	# Returns TRUE if the checked list has exactly one item.
+	#
+	#   returns    TRUE or FALSE
+	#   see        IsPair, IsEmpty
+	def IsSingle
+		return this.NumberOfItems() = 1
+	end
+		def IsSingleton
+			return this.IsSingle()
+		end
+	  #==============================#
+	 #  CONTENT PATTERN CHECKING   #
+	#==============================#
+
+	# Returns 1 if every item equals the others, comparing text with case, else 0.
+	#
+	#   returns    1 or 0
+	#   note       the empty list answers 1
+	#   see        AllItemsAreUnique
+	def AllItemsAreEqual
+		xList = @oList._EngineListFromContent()
+		nResult = StzEngineListAllItemsEqualCS(xList, 1)
+		StzEngineListFree(xList)
+		return nResult
+	end
+		def ItemsAreAllEqual
+			return this.AllItemsAreEqual()
+		end
+	# Returns 1 if no item appears twice, comparing text with case, else 0.
+	#
+	#   returns    1 or 0
+	#   note       "a" and "A" count as different; [2,2] answers 0
+	#   see        AllItemsAreEqual
+	def AllItemsAreUnique
+		xList = @oList._EngineListFromContent()
+		nResult = StzEngineListAllUniqueCS(xList, 1)
+		StzEngineListFree(xList)
+		return nResult
+	end
+		def ItemsAreAllUnique
+			return this.AllItemsAreUnique()
+		end
+		def HasNoDuplicates
+			return this.AllItemsAreUnique()
+		end
+	def ContainsOnly(pxType)
+		return this.AllItemsAreOfType(pxType)
+	end
+	# Returns 1 if the items never go down or never go up, so a repeated value is allowed, else 0.
+	#
+	#   returns    1 or 0
+	#   note       [1,2,2,3] and [3,2,1] answer 1; [3,1,2] answers 0
+	#   see        IsStrictlyIncreasing, IsStrictlyDecreasing
+	def IsMonotonic
+		xList = @oList._EngineListFromContent()
+		nResult = StzEngineListIsMonotonic(xList)
+		StzEngineListFree(xList)
+		return nResult
+	end
+		def IsMonotonous
+			return this.IsMonotonic()
+		end
+	# Returns 1 if each item is larger than the one before it, else 0.
+	#
+	#   returns    1 or 0
+	#   note       a repeated value answers 0: [1,2,2] is not strictly increasing
+	#   see        IsStrictlyDecreasing, IsMonotonic
+	def IsStrictlyIncreasing
+		xList = @oList._EngineListFromContent()
+		nResult = StzEngineListIsStrictlyIncreasing(xList)
+		StzEngineListFree(xList)
+		return nResult
+	end
+	# Returns 1 if each item is smaller than the one before it, else 0.
+	#
+	#   returns    1 or 0
+	#   note       a repeated value answers 0: [3,3] is not strictly decreasing
+	#   see        IsStrictlyIncreasing, IsMonotonic
+	def IsStrictlyDecreasing
+		xList = @oList._EngineListFromContent()
+		nResult = StzEngineListIsStrictlyDecreasing(xList)
+		StzEngineListFree(xList)
+		return nResult
+	end
+	  #==============================#
+	 #  CONTAINMENT CHECKING       #
+	#==============================#
+
+	# Returns 1 if every item is a text; it does exactly what IsListOfStrings does and ignores its argument.
+	#
+	#   pCaseSensitive   accepted and ignored
+	#   returns          1 or 0
+	#   note             the flag has no effect
+	#   see              IsListOfStrings
+	def ContainsOnlyStringsCS(pxCaseSensitive)
+		return this.IsListOfStrings()
+	end
+	# Returns 1 if the list holds the item, with the case flag deciding whether A and a are the same text, else 0.
+	#
+	#   pItem            the item to look for: a number, a text or a list, matched whole
+	#   pCaseSensitive   1 to tell A from a, 0 to ignore the case; the pair [ :CaseSensitive, 0 ] is accepted too
+	#   returns          1 or 0
+	#   note             the type must agree: 2 is not found in a list holding the text "2"; a list item matches an
+	#                    equal list only, item by item, and the texts inside it follow the flag; with the flag at 0 a
+	#                    text beyond ASCII is folded for its script (a capital sigma matches a small one) while a
+	#                    text of ASCII letters is looked up by the engine, which folds those letters only; an object
+	#                    is never matched
+	#   see              ContainsItem, ContainsAllOfTheseCS, ContainsOneOfTheseCS
+	def ContainsItemCS(pxItem, pxCaseSensitive)
+		nCicCs = 1
+		if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+			pxCaseSensitive = pxCaseSensitive[2]
+		end
+		if IsNumber(pxCaseSensitive) and pxCaseSensitive = 0
+			nCicCs = 0
+		end
+
+		if IsObject(pxItem)
+			return 0
+		end
+
+		# A text goes to the engine, which scans the text items only. Asking the engine for a
+		# number or a list is not reliable: it stores the numbers of a list as integers or as
+		# decimals by a rule of its own, so a needle stored the other way is missed (3 is not
+		# found in [ 1, 2.5, 3 ]), and it compares the texts inside a list case-sensitively
+		# whatever the flag. And a bare value handle from StzEngineValueNew* is not readable by
+		# the list module (it comes from another DLL), which is why asking
+		# StzEngineListContainsCS with one answers 0 for every item. The engine folds only the
+		# ASCII letters, so a text beyond ASCII with the flag at 0 goes through Ring as well.
+		if IsString(pxItem) and (nCicCs = 1 or ring_len(pxItem) = StzLen(pxItem))
+			xCicEng = @oList._Engine()
+			if not StzIsTrue(StzIsNullValue(xCicEng))
+				return StzEngineListContainsStringCS(xCicEng, pxItem, nCicCs)
+			end
+		end
+
+		# Ring comparison: the item is folded once, then each list item is compared with it
+		xCicList = @oList.Content()
+		nCicLen = ring_len(xCicList)
+		if IsNumber(pxItem)
+			for iCic = 1 to nCicLen
+				if IsNumber(xCicList[iCic]) and StzIsTrue(StzNumbersAreEqual(xCicList[iCic], pxItem))
+					return 1
+				end
+			end
+			return 0
+		end
+		xCicNeedle = pxItem
+		if nCicCs = 0
+			xCicNeedle = this._LcFold(pxItem)
+		end
+
+		# A list item is checked in place, member by member, and ruled out on its first member
+		# when that is a number or a text taken as it is, so that a long list of lists is neither
+		# copied nor sent through a method once per item; only the survivors, and a list inside
+		# a list, go through the recursive compare.
+		if IsList(xCicNeedle)
+			nCicNeedleLen = ring_len(xCicNeedle)
+			nCicQuick = 0
+			xCicFirst = ""
+			if nCicNeedleLen > 0
+				xCicFirst = xCicNeedle[1]
+				if IsNumber(xCicFirst)
+					nCicQuick = 1
+				elseif IsString(xCicFirst) and nCicCs = 1
+					nCicQuick = 2
+				end
+			end
+			for iCic = 1 to nCicLen
+				if IsList(xCicList[iCic]) and ring_len(xCicList[iCic]) = nCicNeedleLen
+					bCicSame = true
+					if nCicQuick = 1
+						if not (IsNumber(xCicList[iCic][1]) and xCicList[iCic][1] = xCicFirst)
+							bCicSame = false
+						end
+					elseif nCicQuick = 2
+						if not (IsString(xCicList[iCic][1]) and StrCmp(xCicList[iCic][1], xCicFirst) = 0)
+							bCicSame = false
+						end
+					end
+					if bCicSame
+						for iCicIn = 1 to nCicNeedleLen
+							if not StzIsTrue(this._LcSame(xCicList[iCic][iCicIn], xCicNeedle[iCicIn], nCicCs))
+								bCicSame = false
+								exit
+							end
+						end
+					end
+					if bCicSame
+						return 1
+					end
+				end
+			end
+			return 0
+		end
+
+		for iCic = 1 to nCicLen
+			if StzIsTrue(this._LcSame(xCicList[iCic], xCicNeedle, nCicCs))
+				return 1
+			end
+		end
+		return 0
+	end
+	# Returns 1 if the list holds the item, telling A from a, else 0.
+	#
+	#   pItem      the item to look for: a number, a text or a list, matched whole
+	#   returns    1 or 0
+	#   note       ContainsItemCS takes the case flag and states the matching rules
+	#   see        ContainsItemCS, ContainsAllOfThese, ContainsOneOfThese
+	#   example    o1 = new stzListChecker([ 1, "b", [ 3 ] ])
+	#              ? o1.ContainsItem([ 3 ])
+	#              #--> 1
+	#              ? o1.ContainsItem("B")
+	#              #--> 0
+	def ContainsItem(pxItem)
+		nCiCs = 1
+		return this.ContainsItemCS(pxItem, nCiCs)
+	end
+	# Returns 1 if the list holds every one of the items, with the case flag applied to each, else 0.
+	#
+	#   paItems          the items to look for, a list; anything else answers 0
+	#   pCaseSensitive   1 to tell A from a, 0 to ignore the case
+	#   returns          1 or 0
+	#   note             the empty list of items answers 1, as nothing is missing
+	#   see              ContainsAllOfThese, ContainsItemCS
+	def ContainsAllOfTheseCS(pxItems, pxCaseSensitive)
+		if not IsList(pxItems)
+			return 0
+		end
+		nCatLen = ring_len(pxItems)
+		for iCat = 1 to nCatLen
+			if not StzIsTrue(this.ContainsItemCS(pxItems[iCat], pxCaseSensitive))
+				return 0
+			end
+		end
+		return 1
+	end
+	# Returns 1 if the list holds every one of the items, telling A from a, else 0.
+	#
+	#   paItems    the items to look for, a list; anything else answers 0
+	#   returns    1 or 0
+	#   note       the empty list of items answers 1, as nothing is missing
+	#   see        ContainsItem, ContainsOneOfThese
+	#   example    o1 = new stzListChecker([ 1, 2, 3 ])
+	#              ? o1.ContainsAllOfThese([ 1, 2 ])
+	#              #--> 1
+	#              ? o1.ContainsAllOfThese([ 1, 9 ])
+	#              #--> 0
+	def ContainsAllOfThese(pxItems)
+		nCaCs = 1
+		return this.ContainsAllOfTheseCS(pxItems, nCaCs)
+	end
+	# Returns 1 if the list holds at least one of the items, with the case flag applied to each, else 0.
+	#
+	#   paItems          the items to look for, a list; anything else answers 0
+	#   pCaseSensitive   1 to tell A from a, 0 to ignore the case
+	#   returns          1 or 0
+	#   note             the empty list of items answers 0, as nothing can be found
+	#   see              ContainsOneOfThese, ContainsItemCS
+	def ContainsOneOfTheseCS(pxItems, pxCaseSensitive)
+		if not IsList(pxItems)
+			return 0
+		end
+		nCotLen = ring_len(pxItems)
+		for iCot = 1 to nCotLen
+			if StzIsTrue(this.ContainsItemCS(pxItems[iCot], pxCaseSensitive))
+				return 1
+			end
+		end
+		return 0
+	end
+	# Returns 1 if the list holds at least one of the items, telling A from a, else 0.
+	#
+	#   paItems    the items to look for, a list; anything else answers 0
+	#   returns    1 or 0
+	#   note       the empty list of items answers 0, as nothing can be found
+	#   see        ContainsItem, ContainsAllOfThese
+	#   example    o1 = new stzListChecker([ "a", "b" ])
+	#              ? o1.ContainsOneOfThese([ "z", "b" ])
+	#              #--> 1
+	#              ? o1.ContainsOneOfThese([ "z", "y" ])
+	#              #--> 0
+	def ContainsOneOfThese(pxItems)
+		nCoCs = 1
+		return this.ContainsOneOfTheseCS(pxItems, nCoCs)
+	end
+	# Returns 1 if the two items are the same: numbers by value, texts by the flag, lists item by item.
+	#
+	#   pA         the item taken from the list
+	#   pB         the item looked for; already lowercased (see _LcFold) when the flag is 0
+	#   pnCs       1 to compare texts as they are, 0 to lowercase the first before comparing
+	#   returns    1 or 0
+	def _LcSame(pxA, pxB, pnCs)
+		nLsOk = 0
+		if IsNumber(pxA)
+			if IsNumber(pxB) and StzIsTrue(StzNumbersAreEqual(pxA, pxB))
+				nLsOk = 1
+			end
+		elseif IsString(pxA)
+			if IsString(pxB)
+				if pnCs = 1
+					nLsOk = @if(StrCmp(pxA, pxB) = 0, 1, 0)
+				else
+					nLsOk = @if(StrCmp(StzLower(pxA), pxB) = 0, 1, 0)
+				end
+			end
+		elseif IsList(pxA)
+			if IsList(pxB)
+				nLsLen = ring_len(pxA)
+				if nLsLen = ring_len(pxB)
+					nLsOk = 1
+					for iLs = 1 to nLsLen
+						if not StzIsTrue(this._LcSame(pxA[iLs], pxB[iLs], pnCs))
+							nLsOk = 0
+							exit
+						end
+					end
+				end
+			end
+		end
+		return nLsOk
+	end
+	# Returns the item with every text lowercased, going down into the lists.
+	#
+	#   pX         the item to fold
+	#   returns    the same shape, with its texts lowercased
+	def _LcFold(pxX)
+		if IsString(pxX)
+			return StzLower(pxX)
+		elseif IsList(pxX)
+			xLfOut = []
+			nLfLen = ring_len(pxX)
+			for iLf = 1 to nLfLen
+				xLfOut + this._LcFold(pxX[iLf])
+			end
+			return xLfOut
+		end
+		return pxX
+	end
+	  #============================#
+	 #  NUMERIC LIST CHECKING    #
+	#============================#
+
+	# Returns 1 if the numbers follow one another by steps of one, going up or going down, else 0.
+	#
+	#   returns    1 or 0
+	#   note       [1,2,3] and [3,2,1] answer 1; [1,3], [1,2.5] answer 0; the empty list answers 1
+	#   see        IsMonotonic, IsStrictlyIncreasing
+	def IsContinuous
+		xList = @oList._EngineListFromContent()
+		nResult = StzEngineListIsContinuous(xList)
+		StzEngineListFree(xList)
+		return nResult
+	end
+		def IsContiguous
+			return this.IsContinuous()
+		end
+		def IsConsecutive
+			return this.IsContinuous()
+		end
+	  #==============================#
+	 #  PAIR CHECKING               #
+	#==============================#
+
+	# Returns 1 if the list has exactly two items and both are numbers, else 0.
+	#
+	#   returns    1 or 0
+	#   see        IsPairOfStrings, IsPairOfLists, IsPair
+	def IsPairOfNumbers
+		xContent = this.Content()
+		nLen = Len(xContent)
+		if nLen = 2 and IsNumber(xContent[1]) and IsNumber(xContent[2])
+			return 1
+		else
+			return 0
+		end
+	end
+		def IsAPairOfNumbers
+			return this.IsPairOfNumbers()
+		end
+		def ContainsOnlyPairOfNumbers
+			return this.IsPairOfNumbers()
+		end
+		def ContainsOnlyAPairOfNumbers
+			return this.IsPairOfNumbers()
+		end
+	# Returns 1 if the list has exactly two items and both are texts, else 0.
+	#
+	#   returns    1 or 0
+	#   see        IsPairOfNumbers, IsPairOfLists, IsPair
+	def IsPairOfStrings
+		xContent = this.Content()
+		nLen = Len(xContent)
+		if nLen = 2 and IsString(xContent[1]) and IsString(xContent[2])
+			return 1
+		else
+			return 0
+		end
+	end
+	# Returns 1 if the list has exactly two items and both are lists, else 0.
+	#
+	#   returns    1 or 0
+	#   see        IsPairOfNumbers, IsPairOfStrings, IsPair
+	def IsPairOfLists
+		xContent = this.Content()
+		nLen = Len(xContent)
+		if nLen = 2 and IsList(xContent[1]) and IsList(xContent[2])
+			return 1
+		else
+			return 0
+		end
+	end
+	  #==============================#
+	 #  CONDITIONAL CONTAINMENT    #
+	#==============================#
+
+	# Returns 1 if at least one item satisfies the condition, else 0.
+	#
+	#   pcCondition   a W condition on the item, written with @item, such as @item > 2
+	#   returns       1 or 0; the empty list answers 0
+	#   note          the condition goes to the engine's W language, which reads it and is not given to
+	#                 Ring's eval; still, take it from a trusted source, as it decides what the engine runs
+	#   see           ContainsItem, ContainsOneOfThese
+	#   example       o1 = new stzListChecker([ 1, 2, 3 ])
+	#                 ? o1.ContainsW("@item > 2")
+	#                 #--> 1
+	#                 ? o1.ContainsW("@item > 5")
+	#                 #--> 0
+	def ContainsW(pxCondition)
+		viCwAt = @oList.FindAllItemsW(pxCondition)
+		return ring_len(viCwAt) > 0
+	end
+		def ContainsWhere(pxCondition)
+			return this.ContainsW(pxCondition)
+		end
+		def ContainsItemW(pxCondition)
+			return this.ContainsW(pxCondition)
+		end
+	  #==============================#
+	 #  PALINDROME CHECKING        #
+	#==============================#
+
+	# Returns 1 if the items read the same from both ends, comparing text with case, else 0.
+	#
+	#   returns    1 or 0
+	#   note       [1,2,1] answers 1; ["a","A"] answers 0; the empty list answers 1
+	#   see        IsMonotonic
+	def IsPalindrome
+		xList = @oList._EngineListFromContent()
+		nResult = StzEngineListIsPalindromeCS(xList, 1)
+		StzEngineListFree(xList)
+		return nResult
+	end
+		def IsListPalindrome
+			return this.IsPalindrome()
+		end
+	  #==============================#
+	 #  SET CHECKING               #
+	#==============================#
+
+	def IsSet
+		return this.AllItemsAreUnique()
+	end
+		def IsASet
+			return this.IsSet()
+		end
+	  #==============================#
+	 #  PAIR CHECKING              #
+	#==============================#
+
+	# Returns TRUE if the list has exactly two items, whatever they are.
+	#
+	#   returns    TRUE or FALSE
+	#   see        IsSingle, IsPairOfNumbers, IsListOfPairs
+	def IsPair
+		return this.NumberOfItems() = 2
+	end
+		def IsAPair
+			return this.IsPair()
+		end
+end
