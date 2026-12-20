@@ -7,6 +7,7 @@ pub const geo_geodesy = @import("geo_geodesy.zig");
 pub const geo_process = @import("geo_process.zig");
 pub const geo_distortion = @import("geo_distortion.zig");
 pub const geo_furniture = @import("geo_furniture.zig");
+pub const geo_locate = @import("geo_locate.zig");
 pub const ring_bridge = @import("ring_bridge_geo.zig");
 
 comptime {
@@ -27,4 +28,5 @@ test {
     _ = geo_process;
     _ = geo_distortion;
     _ = geo_furniture;
+    _ = geo_locate;
 }

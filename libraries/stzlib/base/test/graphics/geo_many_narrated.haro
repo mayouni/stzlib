@@ -1,0 +1,401 @@
+load "../../stzBase.ring"
+
+# MAP WORK ON MANY POINTS IN ONE CALL -- RADAR-CUGEO-01 (a), 2026-12-20.
+#
+# StzGeoProjectMany, StzGeoInvertMany and StzGeoIndexesAt hand the engine every
+# point at once. This guard holds each of them to the one-point answer, point by
+# point and bit for bit, on Niger's eight regions, on a fixture whose regions
+# share a border and one of which has a lake, and on a globe where half the
+# places have no image. Then it times both ways, alternated, and says how much
+# faster the one call is.
+
+$nPass = 0
+$nFail = 0
+$nSkip = 0
+$nStzPlaces = 4
+
+pr()
+
+? "1. Which region holds a place: Niger's eight regions"
+oNiger = StzGeoFeaturesFromJson(Read("niger_adm1.geojson"))
+vNB = oNiger.Bounds()
+vPl = []
+# a grid over Niger's box and a margin around it
+for i = 1 to 80
+	for j = 1 to 60
+		vPl + _A(_A(vNB[1], "-", 0.5), "+", _Q(_A(i, "*", _A(_A(vNB[3], "-", vNB[1]), "+", 1)), 80))
+		vPl + _A(_A(vNB[2], "-", 0.5), "+", _Q(_A(j, "*", _A(_A(vNB[4], "-", vNB[2]), "+", 1)), 60))
+	end
+end
+# places on the meridian of every 7th vertex, just north and just south of it: the
+# half-open edge rule is exercised exactly where it decides
+nR = oNiger.Count()
+for r = 1 to nR
+	vRing = oNiger.OuterRingOf(r, 1)
+	nV = Len(vRing)
+	for k = 1 to nV - 1 step 14
+		vPl + vRing[k]
+		vPl + _A(vRing[k + 1], "+", 0.001)
+		vPl + vRing[k]
+		vPl + _A(vRing[k + 1], "-", 0.001)
+	end
+end
+nPl = _Q(Len(vPl), 2)
+vMany = StzGeoIndexesAt(oNiger, vPl)
+nDiff = 0
+nIn = 0
+for k = 1 to nPl
+	nAt = oNiger.IndexAt(vPl[2 * k - 1], vPl[2 * k])
+	if nAt > 0
+		nIn++
+	end
+	if not _C(nAt, "=", vMany[k])
+		nDiff++
+	end
+end
+? "  " + _T(nPl) + " places, " + _T(nIn) + " inside a region"
+chk("StzGeoIndexesAt answers IndexAt's region for every one of the " + _T(nPl) + " places", nDiff = 0 and Len(vMany) = nPl)
+chk("the places reach both sides of the border: some inside a region and some outside every one", nIn > 1000 and nIn < nPl - 500)
+
+? ""
+? "2. Two countries that share a border, one with a lake, one in two parts"
+oTwo = StzGeoFeaturesFromJson(Read("fixtures/two_countries.geojson"))
+vTB = oTwo.Bounds()
+vPl2 = []
+for i = 0 to 160
+	for j = 0 to 120
+		vPl2 + _A(_A(vTB[1], "-", 0.25), "+", _Q(_A(i, "*", _A(_A(vTB[3], "-", vTB[1]), "+", 0.5)), 160))
+		vPl2 + _A(_A(vTB[2], "-", 0.25), "+", _Q(_A(j, "*", _A(_A(vTB[4], "-", vTB[2]), "+", 0.5)), 120))
+	end
+end
+nPl2 = _Q(Len(vPl2), 2)
+vMany2 = StzGeoIndexesAt(oTwo, vPl2)
+nDiff2 = 0
+vSeen = [0, 0, 0]
+for k = 1 to nPl2
+	nAt = oTwo.IndexAt(vPl2[2 * k - 1], vPl2[2 * k])
+	vSeen[nAt + 1] = vSeen[nAt + 1] + 1
+	if not _C(nAt, "=", vMany2[k])
+		nDiff2++
+	end
+end
+chk("StzGeoIndexesAt answers IndexAt for every one of " + _T(nPl2) + " places, the shared border and the lake included", nDiff2 = 0)
+chk("each answer occurs: outside (" + _T(vSeen[1]) + "), Arda (" + _T(vSeen[2]) + "), Berea (" + _T(vSeen[3]) + ")", vSeen[1] > 0 and vSeen[2] > 0 and vSeen[3] > 0)
+vLake = StzGeoIndexesAt(oTwo, [2.5, 4.5, 1, 1, 8, 5])
+chk("a place in Arda's lake is in no country, a place west of it is Arda's, one east of the border Berea's: " + @@(vLake), _C(@@(vLake), "=", "[ 0, 1, 2 ]"))
+chk("no place gives an empty answer, and no feature list either", Len(StzGeoIndexesAt(oTwo, [])) = 0)
+
+? ""
+? "3. Projecting and inverting many places"
+vG = []
+for i = 0 to 72
+	for j = 0 to 34
+		vG + _A(-180, "+", _A(i, "*", 5))
+		vG + _A(-85, "+", _A(j, "*", 5))
+	end
+end
+nG = _Q(Len(vG), 2)
+vKinds = ["mercator", "orthographic"]
+for q = 1 to 2
+	oP = new stzGeoProjection(vKinds[q])
+	if q = 2
+		oP.RotateQ([ -20, -30, 0 ])
+	end
+	vR = StzGeoProjectMany(oP, vG)
+	vXY = vR[1]
+	vOk = vR[2]
+	nBad = 0
+	nNoImage = 0
+	vBackIn = []
+	for k = 1 to nG
+		vOne = oP.Project(vG[2 * k - 1], vG[2 * k])
+		if Len(vOne) = 0
+			nNoImage++
+			if not (_C(vOk[k], "=", 0) and _C(vXY[2 * k - 1], "=", 0) and _C(vXY[2 * k], "=", 0))
+				nBad++
+			end
+		else
+			if not (_C(vOk[k], "=", 1) and _C(vXY[2 * k - 1], "=", vOne[1]) and _C(vXY[2 * k], "=", vOne[2]))
+				nBad++
+			end
+			vBackIn + vOne[1]
+			vBackIn + vOne[2]
+		end
+	end
+	chk(vKinds[q] + ": every one of " + _T(nG) + " places projects to the pair Project gives, bit for bit; " + _T(nNoImage) + " have no image and are flagged 0 in their own slot", nBad = 0 and Len(vXY) = 2 * nG and Len(vOk) = nG)
+	if q = 2
+		chk("orthographic: the far side of the globe has no image, so some places are flagged", nNoImage > 500)
+	end
+	vI = StzGeoInvertMany(oP, vBackIn)
+	nB = _Q(Len(vBackIn), 2)
+	nBadI = 0
+	for k = 1 to nB
+		vOne = oP.Invert(vBackIn[2 * k - 1], vBackIn[2 * k])
+		if Len(vOne) = 0
+			if not _C(vI[2][k], "=", 0)
+				nBadI++
+			end
+		else
+			if not (_C(vI[2][k], "=", 1) and _C(vI[1][2 * k - 1], "=", vOne[1]) and _C(vI[1][2 * k], "=", vOne[2]))
+				nBadI++
+			end
+		end
+	end
+	chk(vKinds[q] + ": every one of " + _T(nB) + " paper positions inverts to the place Invert gives, bit for bit", nBadI = 0)
+end
+
+? ""
+? "4. The time, one call against one call a point, alternated"
+nT1 = 1000000
+nT2 = 1000000
+nT3 = 1000000
+nT4 = 1000000
+vBig = []
+nPlLen = Len(vPl)
+for k = 1 to 5
+	for m = 1 to nPlLen
+		vBig + vPl[m]
+	end
+end
+nBig = _Q(Len(vBig), 2)
+oM = new stzGeoProjection("mercator")
+for nTurn = 1 to 2
+	nT = StzEngineWatchTimestampNs()
+	for k = 1 to nBig
+		nAt = oNiger.IndexAt(vBig[2 * k - 1], vBig[2 * k])
+	end
+	nU = _Q(_Q((_A(StzEngineWatchTimestampNs(), "-", nT)), 1000), nBig)
+	if _C(nU, "<", nT1)
+		nT1 = nU
+	end
+	nT = StzEngineWatchTimestampNs()
+	vM = StzGeoIndexesAt(oNiger, vBig)
+	nU = _Q(_Q((_A(StzEngineWatchTimestampNs(), "-", nT)), 1000), nBig)
+	if _C(nU, "<", nT2)
+		nT2 = nU
+	end
+	nT = StzEngineWatchTimestampNs()
+	for k = 1 to nBig
+		vOne = oM.Project(vBig[2 * k - 1], vBig[2 * k])
+	end
+	nU = _Q(_Q((_A(StzEngineWatchTimestampNs(), "-", nT)), 1000), nBig)
+	if _C(nU, "<", nT3)
+		nT3 = nU
+	end
+	nT = StzEngineWatchTimestampNs()
+	vM = StzGeoProjectMany(oM, vBig)
+	nU = _Q(_Q((_A(StzEngineWatchTimestampNs(), "-", nT)), 1000), nBig)
+	if _C(nU, "<", nT4)
+		nT4 = nU
+	end
+end
+? "  which region, " + _T(nBig) + " places: IndexAt " + _T(nT1) + " us a place, StzGeoIndexesAt " + _T(nT2) + " us a place (" + _T(_Q(nT1, nT2)) + " times)"
+? "  projection, " + _T(nBig) + " places: Project " + _T(nT3) + " us a place, StzGeoProjectMany " + _T(nT4) + " us a place (" + _T(_Q(nT3, nT4)) + " times)"
+chk("finding the region of many places in one call is at least twice as fast as one call a place", _C(_A(nT2, "*", 2), "<", nT1))
+chk("projecting many places in one call is at least twice as fast as one call a place", _C(_A(nT4, "*", 2), "<", nT3))
+
+? ""
+? "=========================================="
+? "TOTAL: " + _T((_A($nPass, "+", $nFail))) + " assertions, " + _T($nPass) + " pass, " + _T($nFail) + " fail" + ", " + _T($nSkip) + " skipped"
+? "=========================================="
+
+pfq()
+Shutdown($nFail)
+
+func chk(tLabel, xCond)
+	if _StzB(xCond)
+		$nPass++
+		? "  [OK] " + tLabel
+	else
+		$nFail++
+		? "  [FAIL] " + tLabel
+	end
+end
+func _T(xV)
+	if IsString(xV)
+		return xV
+	end
+	if not IsNumber(xV)
+		return String(xV)
+	end
+	tS = String(xV)
+	nLen = Len(tS)
+	bPlain = true
+	for k = 1 to nLen
+		tC = tS[k]
+		if tC = "n" or tC = "i"
+			return tS
+		end
+		if tC = "." or tC = "e" or tC = "E"
+			bPlain = false
+		end
+	end
+	if bPlain
+		return tS
+	end
+	nP = $nStzPlaces
+	nScale = 1
+	for k = 1 to nP
+		nScale = nScale * 10
+	end
+	fV = Float(xV)
+	bNeg = fV < Float(0)
+	if bNeg
+		fV = Float(0) - fV
+	end
+	nI = Floor(fV * Float(nScale) + 0.5f)
+	if nP = 0
+		tR = String(nI)
+	else
+		nW = _Q((nI - nI % nScale), nScale)
+		tF = String(nI % nScale)
+		while Len(tF) < nP
+			tF = "0" + tF
+		end
+		tR = String(nW) + "." + tF
+	end
+	if bNeg and nI != 0
+		tR = "-" + tR
+	end
+	return tR
+end
+
+# A condition as true or false: a 1 or 0 from older code, or a boolean.
+func _StzB(xV)
+	if IsNumber(xV)
+		return xV != 0
+	end
+	return xV
+end
+
+# The absolute value of any number: exact for an integer or a decimal, a float for a float.
+func _StzAbs(xV)
+	try
+		if xV < 0
+			return 0 - xV
+		end
+		return xV
+	catch e
+		fV = Float(xV)
+		if fV < Float(0)
+			return Float(0) - fV
+		end
+		return fV
+	end
+end
+
+# A quotient as the older code took it: exact when one exists; otherwise, taken through floats, a float.
+func _Q(xA, xB)
+	try
+		return xA / xB
+	catch e
+	end
+	return _StzF(xA) / _StzF(xB)
+end
+
+# A comparison as the older code made it, where every number was of one kind: the comparison itself when both
+# sides are of one kind; otherwise both sides as floats, equal when neither is below the other, and a NaN equal
+# to nothing.
+func _C(xA, tOp, xB)
+	try
+		if tOp = "="
+			return xA = xB
+		end
+		if tOp = "!="
+			return xA != xB
+		end
+		if tOp = "<"
+			return xA < xB
+		end
+		if tOp = ">"
+			return xA > xB
+		end
+		if tOp = "<="
+			return xA <= xB
+		end
+		return xA >= xB
+	catch e
+	end
+	fA = _StzF(xA)
+	fB = _StzF(xB)
+	bNaN = _StzNaN(fA) or _StzNaN(fB)
+	if tOp = "="
+		return not bNaN and not (fA < fB) and not (fA > fB)
+	end
+	if tOp = "!="
+		return bNaN or fA < fB or fA > fB
+	end
+	if bNaN
+		return false
+	end
+	if tOp = "<"
+		return fA < fB
+	end
+	if tOp = ">"
+		return fA > fB
+	end
+	if tOp = "<="
+		return not (fA > fB)
+	end
+	return not (fA < fB)
+end
+
+# A number, or a true or false, as a float (the older code read a true as 1).
+func _StzF(xV)
+	if IsNumber(xV)
+		if _StzIsFloat(xV)
+			return xV
+		end
+		return Float(String(xV))
+	end
+	if xV
+		return 1.0f
+	end
+	return 0.0f
+end
+
+# True for a NaN, read from its text.
+func _StzNaN(xV)
+	if not IsNumber(xV)
+		return false
+	end
+	tS = String(xV)
+	return tS = "nan" or tS = "-nan"
+end
+
+# True for a float: an integer or a decimal takes a zero added, a float refuses it.
+func _StzIsFloat(xV)
+	if not IsNumber(xV)
+		return false
+	end
+	try
+		xT = xV + 0
+		return false
+	catch e
+		return true
+	end
+end
+
+# Arithmetic as the older code did it, where every number was of one kind: the operation itself when both sides
+# are of one kind; otherwise both sides as floats.
+func _A(xA, tOp, xB)
+	try
+		if tOp = "+"
+			return xA + xB
+		end
+		if tOp = "-"
+			return xA - xB
+		end
+		return xA * xB
+	catch e
+	end
+	fA = _StzF(xA)
+	fB = _StzF(xB)
+	if tOp = "+"
+		return fA + fB
+	end
+	if tOp = "-"
+		return fA - fB
+	end
+	return fA * fB
+end

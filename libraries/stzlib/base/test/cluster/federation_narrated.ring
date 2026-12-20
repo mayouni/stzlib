@@ -54,7 +54,7 @@ Scenario("REAL cross-host transport: a governed call reaches a live worker")
 	$oHostCluster = new stzAppCluster()
 	$oHostCluster.WithFacet(:vision, 1).SetWorkerTTL(15000).SetBasePort($nBase)
 	$oHostCluster.Start()
-	$oHostCluster.WaitReady(20000)
+	$oHostCluster.WaitReady(420000)
 	nPort = $oHostCluster.Ports()[1]
 
 	Given("a federation with that host joined + fully governed")

@@ -85,6 +85,41 @@ fn isNameChar(ch: u8) bool {
 /// identifier followed by `(` in code -- a function, or a method after a dot -- in the order first met, each once under an
 /// ASCII fold, as the Haro graph folds. A string, a `#` or `//` comment and a `/* */` block are not code. A name the tour
 /// only defines is a name it calls too, when its body calls it; that over-selects, and a selection may, never under.
+/// The names a test in ANOTHER LANGUAGE may call: every word of its text, a word being a letter or `_` followed by
+/// letters, digits and `_`, in the order first met, each once, as it is spelled. A byte above 127 is a letter: a name
+/// such as `prix_été` is written in UTF-8 with such bytes, and is one word. No string and no comment is left out,
+/// because which characters open one is the language's own rule, and Haro's rule read on another language's text misses
+/// names: `//` begins a comment in Haro and divides in Python. A word in a comment selects a test that a change does not
+/// concern; a selection may over-select, never under (TESTOOR_PROTOCOL_3.md section 6.23).
+fn wordByte(ch: u8) bool {
+    return std.ascii.isAlphanumeric(ch) or ch == '_' or ch >= 0x80;
+}
+
+pub fn wordsOf(a: Allocator, source: []const u8) ![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    var seen = std.StringHashMap(void).init(a);
+    var i: usize = 0;
+    while (i < source.len) {
+        const ch = source[i];
+        if (!(std.ascii.isAlphabetic(ch) or ch == '_' or ch >= 0x80)) {
+            // a digit run is no word, and neither is what follows it without a break
+            if (std.ascii.isDigit(ch)) {
+                while (i < source.len and wordByte(source[i])) i += 1;
+            } else i += 1;
+            continue;
+        }
+        var j = i;
+        while (j < source.len and wordByte(source[j])) j += 1;
+        const w = source[i..j];
+        if (!seen.contains(w)) {
+            try seen.put(w, {});
+            try out.append(a, w);
+        }
+        i = j;
+    }
+    return out.items;
+}
+
 pub fn namesOf(a: Allocator, source: []const u8) ![]const []const u8 {
     var out: std.ArrayList([]const u8) = .empty;
     var seen = std.StringHashMap(void).init(a);
@@ -357,4 +392,21 @@ test "an expected result written in the code is a claim: `#-->` under its code, 
     try std.testing.expectEqualStrings("Total([])", cl[1].claim);
     try std.testing.expectEqualStrings("0", cl[1].want);
     try std.testing.expectEqualStrings("promise", cl[1].kind);
+}
+
+test "the words of a test in another language: every word, in a string and after // too, as it is spelled" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const py = "from shop import average\nhalf = 7 // total([3, 4])  # Largest\ncheck(\"their receipt\", sorted(carts, key=average))\n";
+    const words = try wordsOf(a, py);
+    const want = [_][]const u8{ "from", "shop", "import", "average", "half", "total", "Largest", "check", "their", "receipt", "sorted", "carts", "key" };
+    try testing.expectEqual(want.len, words.len);
+    for (want, 0..) |w, i| try testing.expectEqualStrings(w, words[i]);
+    // Haro's rule on the same text loses the name after `//`, which is why it is not used on another language
+    for (try namesOf(a, py)) |n| try testing.expect(!std.mem.eql(u8, n, "total"));
+    // a name with a letter outside ASCII is one word
+    const fr = try wordsOf(a, "check(prix_\xC3\xA9t\xC3\xA9(4) == 4)");
+    try testing.expectEqual(@as(usize, 2), fr.len);
+    try testing.expectEqualStrings("prix_\xC3\xA9t\xC3\xA9", fr[1]);
 }

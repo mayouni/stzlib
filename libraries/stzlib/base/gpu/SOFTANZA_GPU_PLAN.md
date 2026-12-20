@@ -5493,6 +5493,163 @@ took its confounded path (37 of 37). The four runs on the final guard were 44 of
 calibration file, nothing is left after the run; started with one, both files come back byte-identical. Nine
 guards that route or calibrate (425 assertions) give the same totals as the 2026-12-01 gate.
 
+## RADAR-CUGEO-01 (a) DECIDED — the map work's cost is in crossing into the engine, not in the math: the GPU move is EXCLUDED, one-call batch entry points are the gain (2026-12-20)
+
+**What Radar asked** (mailbox, 2026-12-03, from NVIDIA's cuGeo library): measure the processor time of the engine's
+projections and of placing points in the Niger admin-1 regions at 1 and 10 million points, and if it is large, move
+it to this plane in cuGeo's pattern (planned on the host, checked cases on the GPU, the processor as fallback, a
+status per point).
+
+**Measured** on the shared engine (C:/haro-engine, stzlib aa2898dda) and haro.exe v0.86, 20,000 points over Niger's
+box, 2,000 for the region test. A 1.5 GB `haro` job of another desk was running, so the per-point figures carry that
+load; the ratios between rows are what the decision reads. Probe: `base/test/graphics/geo_cost_probe.haro`; the same
+math with no runtime crossing: `engine/tools/geo_cost_spike.zig` (Zig, ReleaseFast, two runs).
+
+| work, per point | through haro.exe | the engine's math alone | crossing share |
+|---|---|---|---|
+| project (Mercator), `stzGeoProjection.Project` | 0.64 us | 0.042 us | 93% |
+| the engine call alone, parameters built once | 0.21 us | 0.042 us | 80% |
+| containment, one ring of 697 vertices | 6.19 us | 1.76 to 1.95 us | about 70% |
+| which of Niger's 8 regions holds a place (`IndexAt`, 9 rings, 4,198 vertices) | 13.5 us | not separable | |
+
+At the scales Radar named: projecting 10 million points costs 6.4 s through the library and **0.42 s of math**;
+placing 1 million points in Niger's regions costs 13.5 s. Both are large. **Neither is large because of the
+arithmetic**: every point is one call into the engine, and a containment call copies the whole ring (697 vertices,
+about 4 us) every time it is asked about one place.
+
+**Decision, under PRINCIPAL-ASSESSNOTDEFER-01:**
+
+- **The GPU move: EXCLUDED, on two facts.** (1) After the crossing is removed, 10 million projections are 0.42 s of
+  single-thread math; the GPU would save part of that and leave the 6 s untouched. (2) The engine's geo tier is f64,
+  and this plane is f32 by FACT 2 above (WGSL has no f64). An f32 projection is fine for drawing a map and wrong for
+  a coordinate transform, which is cuGeo's main case (CRS transforms planned by PROJ). Re-opening that scope for a
+  sub-second gain fails on cost.
+- **BUILD: one-call batch entry points, on the processor.** The gain is the crossing, so the fix is a call that takes
+  every point at once: a projection and its inverse over a flat list of places, with a status per point (cuGeo's one
+  good idea that applies here: a point with no image is flagged, never dropped); and a locate call that takes the
+  regions once, builds an index of their edges by band, and answers a region number per place. The measured
+  ceilings are 0.042 us a point for projection (about 15 times the current method) and, with the edge index, a few
+  edges per place in place of all 4,198.
+- **Who builds it.** This desk, in the engine's geo module (`geo_projection.zig`, `ring_bridge_geo.zig`) and
+  `stzGeoProjection` / `stzGeoFeatures`, with a guard that checks every point against today's one-point answer.
+- **Part (b), EPSG, datum and UTM transforms,** was routed to the compass, not to this desk, and is not decided here.
+
+**BUILT, 2026-12-20, the same day** (engine 78c115901, built and measured as 895104350 before it was rebased onto main; library and guard in the commit after it). The engine's
+`geo_locate.zig` sorts each ring's edges into longitude bands and answers a containment test from the edges of the
+place's band; the per-edge test moved out of `ringContains` into `ringEdgeFlips`, the same arithmetic, so the two
+paths flip on the same edges. A ring wider than 179 degrees, or with an edge of 180 or more, is not banded and keeps
+the plain test. Three calls reach it: `StzGeoProjectMany`, `StzGeoInvertMany` (pairs plus a flag a point, a point with
+no image kept in its slot as 0, 0 and flagged 0) and `StzGeoIndexesAt` (IndexAt's answer for every place, the regions
+read once), in `base/geo/stzGeoMany.haro`.
+
+Guard `base/test/graphics/geo_many_narrated.haro`, **13 of 13** on haro.exe v0.86 with this desk's engine
+(D:/stz_spmv2 at 895104350): every answer equal to the one-point answer, bit for bit, on 5,988 places over Niger
+(points just north and south of every 7th vertex among them), 19,481 over the two-country fixture (a shared border,
+Arda's lake, Berea's two parts), and 2,555 places projected and inverted in Mercator and in a rotated orthographic
+where 1,288 have no image. Zig tests: the banded test agrees with the plain one on 40,697 places around a 697-vertex
+ring. The engine's geo tests pass 12 of 12, and the map-defects guard 41 of 41.
+
+| 29,940 places over Niger, best of two alternated turns | one call a place | one call | gain |
+|---|---|---|---|
+| which region holds a place | 14.1 us | 0.21 us | **69x** |
+| project (Mercator) | 1.11 us | 0.18 us | **6.2x** |
+
+A million places located: 14 s became 0.2 s. Ten million projections: 11 s became 1.8 s, of which the math is
+0.42 s and the rest reading and writing the lists. Not run: `geo_features_narrated.ring`, `geo_sphere_narrated.ring`
+and `geo_map_narrated.ring` stop before their first check, on a statement Haro refuses in their own `chk` helper
+(Rule A, a bare global), with no engine call made.
+
+## RADAR-AGENTKERNEL-01 DECIDED — NOT BUILT: this plane already has the post's discipline, and its one fixed network is already a single specialized chain whose remaining gap a generator does not reach (2026-12-20)
+
+**What Radar asked** (mailbox, 2026-12-15, from Ostroukhov's post of 2026-12-12): study an agent writing the code for
+one fixed small network, checked against frozen reference outputs on a wide test set, and compare its speed and
+size with the hand-written path. The post's agent replaced MLIR's generic lowering of one game network and ran
+6.8 times faster in 1/60 of the machine code; 2 of 13 broken versions of its own checker passed until it fixed them.
+
+**Read against this plane's own record** (every figure below is measured, and cited by section):
+
+- **The discipline is here already.** The kernel foundry (GK, GK2b-GK2f) judges every kernel variant against a
+  reference at the asked shape AND a hidden odd shape, and plants a broken sibling the checker must refuse (GK2c's
+  attention family); GT0 fuzzes random kernels against the interpreter and found four defects on its first run. The
+  backbone's ground truth is a frozen numpy forward of a synthetic BERT (cosine 0.999999986), independent of both
+  engine paths. The post's check of the checker is routed to Testoor separately by Radar.
+- **The fixed network is MiniLM's resident backbone, and it is already specialized.** One upload, one batched submit,
+  one readback; 50 dispatches a forward since GQ1. A dispatch costs about 9 us (GQ1's measurement), so all of them
+  together are about 0.45 ms of a 5 to 8 ms forward. Fusing GELU into its matmul was built, measured as noise, and
+  removed (GK4); add-LayerNorm and softmax cannot fuse by structure (GK4); narrower tiles were refused (GK2f).
+- **What remains is the matmul kernel's own rate**: reg4s near 1 TFLOP/s against cuBLAS's 2.2 on the down-projection
+  (GK2f). A whole-network generator emits the same matmuls; it does not change how fast one runs.
+- **The post's 6.8x was measured against a generic compiler lowering**, the thing this plane never had: its kernels
+  were written for their shapes from the start. That baseline does not exist here, so the gain does not transfer.
+
+**Verdict: NOT BUILT, because the gain is bounded by measurement.** At most about 0.45 ms of dispatch overhead is
+left to a generator, under 9% of the forward, and GK4 showed that removing six dispatches is not distinguishable
+from noise on this machine. The effort that would move this network is the matmul rate (the GK2 line), not a
+generator around it.
+
+## GS3 DECIDED BUILD — the force layout on the GPU: 100 times faster at 10,000 nodes, routed above a measured size (2026-12-20)
+
+**What was measured** (`base/test/graphics/force_gpu_probe.haro`, haro.exe v0.86, RTX 3050, this desk's engine;
+nothing heavy running). The same graph (three formula-built links a node), the same golden-angle seed and the 160
+rounds `stzGraphCanvas._LayoutForce` asks for, through the engine's `graph_layout.force` (the processor, what the face
+calls today) and through `graph_layout_determinism.ring`'s kernel taking its parameters as the plane's kernels do,
+all 160 rounds in one batch, one upload and one read-back (the second of two runs, device already awake):
+
+| nodes | processor | GPU | gain | mean edge length, processor / GPU (ideal k) |
+|---|---|---|---|---|
+| 200 | 11.7 ms | 9.0 ms | 1.3x | 244.1 / 245.1 (70.7) |
+| 1,000 | 224 ms | 29 ms | 7.6x | 182.9 / 181.7 (31.6) |
+| 2,000 | 897 ms | 56 ms | 16x | 160.4 / 160.2 (22.4) |
+| 5,000 | 6.40 s | 0.111 s | 58x | 142.1 / 141.7 (14.1) |
+| 10,000 | 24.2 s | 0.238 s | **102x** | 122.9 / 122.8 (10.0) |
+
+**What the numbers say.** The processor's cost grows with the square of the node count, as the algorithm does; the
+GPU's grows far slower. Below a few hundred nodes the two are even; from 2,000 the GPU wins even when it must first
+start the device (224 to 299 ms cold, measured in this plan's device-init section). The two layouts are equally good
+by the measure the algorithm optimises (mean edge length within 0.8% at every size) but are NOT the same picture:
+the GPU's division and square root round differently from the processor's, and 160 rounds of a force simulation
+carry that difference to a different arrangement (a node's two places up to 95 to 190 units apart). On one card
+the GPU layout is the same bytes in every run (`graph_layout_determinism.ring`, four processes).
+
+**Decision, under PRINCIPAL-ASSESSNOTDEFER-01: BUILD.** The opportunity is large and measured (a 10,000-node graph
+from 24 s to a quarter of a second; 5,000 from 6.4 s to 0.11 s), and the cost is small: the kernel exists and is
+guarded, and the plane's seam rules (threshold before the device, counted refusal, the processor kept as the
+reference) are already written. How it is built:
+
+- in the engine, beside `graph_layout.force`, as a silent seam: the GPU only at or above a node count measured per
+  adapter with the cold start counted (about 1,500 on this machine), the processor below it and on any refusal;
+- the processor stays the reference, so a graph below the line draws exactly as today: every picture in the
+  graphics desk's guards is far below it;
+- a face option that forces the processor (`:Device = :CPU`) for a caller who needs the same bytes on every
+  machine, since a large graph laid out on the GPU is a different, equally good arrangement;
+- a guard: layout quality within a band of the processor's at every size, the same bytes in two runs on the GPU,
+  the route taken and refused counted, and the line honoured.
+
+**Owner.** The plan names GS3 the graphics desk's (`graph_layout.zig`, `stzGraphCanvas`); this desk proposes to build
+it and has told that desk before touching its files.
+
+**BUILT, 2026-12-20, the same day, on the Principal's "Build it now"** (GPU-GS3-FORCE-01 was sent to the graphics
+desk first and had no answer yet). `engine/src/graph_layout_gpu.zig` runs `graph_layout.force`'s round as one GPU
+thread a node, all rounds in one batch, the cooling schedule computed by the processor's own expression; the graph
+library opens its own wgpu device lazily (the stats precedent) and the loader names the runtime. The route sits in
+the bridge, so `graph_layout.zig` is unchanged. Lines: **1,500 nodes while the device is closed, 300 once it is
+open**, settable (`StzEngineGraphForceGpuSetMinNodes`). `StzEngineGraphLayoutForceOn(..., nMode)`: 0 the line decides,
+1 the processor always, 2 the device whenever it can. `stzGraphCanvas` takes `:Device = :CPU`.
+
+**Older engines keep working**: the loader asks for the runtime call inside a try, and the canvas falls back to
+`StzEngineGraphLayoutForce` when `ForceOn` is missing, so a program on an engine built before GS3 loads and lays out
+on the processor as before. Found by running the graphics guards on the shared engine before committing: the first
+loader stopped every program there at load.
+
+Guard `base/test/graphics/graph_force_gpu_narrated.haro`, **14 of 14** (haro.exe v0.86, this desk's engine built from
+d408c8266): 200 nodes stay on the processor with its bytes and the device unopened; 2,000 nodes run on the GPU, the
+same bytes twice, mean edge length 160.11 against the processor's 160.38 (within 2%), every coordinate finite; 700
+nodes take the warm line; an unreachable line gives the processor's bytes; a 1,600-node canvas lays out on the GPU
+and `:Device = :CPU` keeps it on the processor; 5,000 nodes 4.46 s against 0.17 s through the bridge (26x).
+`gg2_graphcanvas.ring` passes and writes byte-identical pictures on the shared engine and on this one (every picture
+in it is under the line). Not run: `gg_layout_binding.ring` and `graph_plane_narrated.ring` stop before their first
+check on Haro's Rule A refusal in their own `chk` helper, on either engine.
+
 ## NEXT — after the charge (written 2026-10-28): from a checked teaching tool to a production GPU layer
 
 **Where the plane stands.** The charge GK3 to KP3 is through. A kernel can

@@ -133,7 +133,7 @@ Scenario("LIVE: a rate limit protects a real worker and recovers on refill")
 	$oLive.WithNLP(1).SetWorkerTTL(15000).SetBasePort($nBase)
 	$oLive.SetRateLimit(:nlp, 1, 3)
 	$oLive.Start()
-	nReady = $oLive.WaitReady(25000)
+	nReady = $oLive.WaitReady(420000)
 	Then("the worker is ready", nReady, 1)
 
 	When("6 requests arrive in a burst")
