@@ -55,6 +55,12 @@ chk("the story names the trade", StzFindFirst("past saturation", aLines[len(aLin
 ? "-- Scene 5: Destroy() kills the target child --"
 oL.Destroy()
 StzEngineTimeSleepMs(300)
+# 1200 ms ON PURPOSE, AND IT MUST STAY SHORT. This is the one NEGATIVE use of
+# WaitReady in the tree: it asserts the child is GONE, so the budget is how long
+# we are willing to wait to be convinced of an absence. Thirteen other sites were
+# raised to 420 s on 2026-12-20 because a cold child compiles the library before
+# it can answer, and a sweep that raised this one too would turn a passing guard
+# into a 7-minute wait that then fails. A budget means the opposite here.
 chk("the target no longer answers its probe", NOT oL.WaitReady(1200))
 
 nSuiteMs = StzEngineWatchTimestampMs() - nSuite0
