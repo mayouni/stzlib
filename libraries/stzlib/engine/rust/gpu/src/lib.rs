@@ -66,6 +66,8 @@ pub mod bridge_c;
 pub mod ffi_c;
 pub mod gpu_atlas;
 pub mod gpu_text;
+/// Zig's `{d:.N}` of an f64, shared by gpu_scene.rs and gpu_text.rs (and compiled by stz_gui with gpu_text.rs).
+pub mod zig_fmt;
 
 // part E: the foundry, and the bridge of the op library and the variant table (the foundry runs under part G's
 // checker; the op library itself is stz_gpuops's `ops`, above)
