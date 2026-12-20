@@ -12,6 +12,7 @@ pub mod geo_field;
 pub mod geo_furniture;
 pub mod geo_geodesy;
 pub mod geo_interp;
+pub mod geo_locate;
 pub mod geo_process;
 pub mod geo_projection;
 pub mod geo_stats;

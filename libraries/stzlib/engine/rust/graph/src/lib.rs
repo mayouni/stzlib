@@ -8,6 +8,7 @@
 
 pub mod graph;
 pub mod layout;
+pub mod layout_gpu;
 pub mod native;
 
 /// The natives and the table `NATIVES`, generated from seam.decl.

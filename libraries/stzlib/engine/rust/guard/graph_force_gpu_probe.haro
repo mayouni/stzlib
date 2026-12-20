@@ -1,0 +1,80 @@
+# graph_force_gpu_probe.haro -- GS3, the force layout's GPU route, the same calls on both libraries
+#
+# The eight names stzlib 52f8f9a00 added to stz_graph. One graph of nNodes nodes (a ring with chords drawn by a fixed
+# generator) is laid out three ways: mode 1 (the processor, whose bytes must equal on both libraries), mode 2 (the
+# device whenever it can serve: the GPU's arrangement, compared between the libraries as text) and mode 0 (the line
+# decides). The counters, the state and the last route are printed after each, and the mean edge length of the
+# processor's and the device's layouts, which the Zig desk measured within 0.8 per cent of each other.
+#
+#   STZ_GRAPH_DLL=<library> STZ_WGPU_DLL=<wgpu_native.dll> haro graph_force_gpu_probe.haro <nodes>
+
+LoadLib(SysGet("STZ_GRAPH_DLL"))
+StzEngineGraphGpuRuntimePath(SysGet("STZ_WGPU_DLL"))
+$nN = Number(sysargv[3])
+
+$nSeed = 777
+func Draw(nBound)
+	$nSeed = ($nSeed * 1103515245 + 12345) % 2147483648
+	return $nSeed % nBound
+end
+
+# edges: i -> i+1 (a ring) and i -> a drawn node; the CSR of out-edges, 0-based targets
+$vOff = [0]
+$vSrc = []
+for i = 0 to $nN - 1
+	$vSrc + ((i + 1) % $nN)
+	$vSrc + Draw($nN)
+	$vOff + ((i + 1) * 2)
+end
+$vSeed = []
+for i = 1 to $nN * 2
+	$vSeed + Draw(1000)
+end
+
+func MeanEdge(vPos, vOffs, vTgt, nCount)
+	nSum = 0.0f
+	nE = 0
+	for i = 0 to nCount - 1
+		nS = vOffs[i + 1]
+		nT = vOffs[i + 2]
+		for q = nS to nT - 1
+			nJ = vTgt[q + 1]
+			nDx = vPos[nJ * 2 + 1] - vPos[i * 2 + 1]
+			nDy = vPos[nJ * 2 + 2] - vPos[i * 2 + 2]
+			nSum = nSum + Sqrt(nDx * nDx + nDy * nDy)
+			nE = nE + 1
+		end
+	end
+	return nSum / Float(nE)
+end
+
+func Show(tLabel, vPos)
+	? tLabel + ": route " + String(StzEngineGraphForceLastRoute()) + ", state " + String(StzEngineGraphForceGpuState()) +
+		", counters " + String(StzEngineGraphForceGpuCounter(0)) + " " + String(StzEngineGraphForceGpuCounter(1)) + " " +
+		String(StzEngineGraphForceGpuCounter(2)) + ", mean edge " + String(MeanEdge(vPos, $vOff, $vSrc, $nN))
+	tAll = ""
+	nLen = Len(vPos)
+	for i = 1 to nLen
+		tAll = tAll + " " + String(vPos[i])
+	end
+	? "  first: " + String(vPos[1]) + " " + String(vPos[2]) + "  fnv: " + Fnv(tAll)
+end
+
+func Fnv(tText)
+	nH = 2166136261
+	nLen = Len(tText)
+	for i = 1 to nLen
+		nH = ((nH ^ Ascii(tText[i])) * 16777619) % 4294967296
+	end
+	return String(nH)
+end
+
+? "nodes " + String($nN) + ", lines cold " + String(StzEngineGraphForceGpuMinNodes(0)) + " warm " + String(StzEngineGraphForceGpuMinNodes(1))
+Show("cpu (mode 1)", StzEngineGraphLayoutForceOn($vOff, $vSrc, $vSeed, 160, 30, 1))
+Show("gpu (mode 2)", StzEngineGraphLayoutForceOn($vOff, $vSrc, $vSeed, 160, 30, 2))
+Show("auto (mode 0)", StzEngineGraphLayoutForce($vOff, $vSrc, $vSeed, 160, 30))
+StzEngineGraphForceGpuCountersReset()
+StzEngineGraphForceGpuSetMinNodes(5, 4)
+? "after setminnodes(5, 4): cold " + String(StzEngineGraphForceGpuMinNodes(0)) + " warm " + String(StzEngineGraphForceGpuMinNodes(1)) +
+	", counters " + String(StzEngineGraphForceGpuCounter(0)) + " " + String(StzEngineGraphForceGpuCounter(1)) + " " + String(StzEngineGraphForceGpuCounter(2))
+Show("auto again (mode 0, line 4)", StzEngineGraphLayoutForce($vOff, $vSrc, $vSeed, 160, 30))

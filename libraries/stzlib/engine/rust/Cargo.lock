@@ -282,6 +282,7 @@ name = "stz_graph"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_gpucore",
  "stz_seam",
  "stz_zmath",
 ]

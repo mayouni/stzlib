@@ -425,21 +425,56 @@ metric_native!(out_degree_all, "stzenginegraphoutdegreeall", graph::out_degree_a
 
 list_native!(
     /// layoutforce(aOff, aSrc, aSeedXY, nIters, nK): the seed after the iterations, as [x1, y1, x2, y2, ...]. An empty
-    /// list answers nothing, as the Zig does.
+    /// list answers nothing, as the Zig does. The device serves it at or above its line (GS3, layout_gpu.rs).
     layout_force, "stzenginegraphlayoutforce", |a, vals| {
         a.expect(5)?;
-        let off = whole_u32s(a, vals, 1)?;
-        let src = whole_u32s(a, vals, 2)?;
-        let mut seed = f32s(a, vals, 3)?;
-        let iters = a.u32(4)?;
-        let k = to_f32(a, a.finite(5)?, "argument 5")?;
-        if off.is_empty() || src.is_empty() || seed.is_empty() {
-            return Ok(None);
-        }
-        let _ = layout::force(&off, &src, &mut seed, iters, k);
-        Ok(Some(nums(&seed)))
+        layout_force_with(a, vals, 0)
     }
 );
+
+list_native!(
+    /// layoutforceon(aOff, aSrc, aSeed, nIters, nK, nMode): as layoutforce, with the route named: 0 as layoutforce,
+    /// 1 the processor always (the same bytes on every machine), 2 the device whenever it can serve.
+    layout_force_on, "stzenginegraphlayoutforceon", |a, vals| {
+        a.expect(6)?;
+        let mode = a.u32(6)?;
+        layout_force_with(a, vals, mode)
+    }
+);
+
+/// 1.0 when the last force layout ran on the device (graphforcelastroute)
+static LAST_ROUTE: std::sync::Mutex<f64> = std::sync::Mutex::new(0.0);
+
+/// graphforcelastroute() -> 1 when the last force layout ran on the device, 0 on the processor
+pub fn last_route() -> f64 {
+    *LAST_ROUTE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn layout_force_with(a: &Args, vals: &[RppVal], mode: u32) -> Result<Option<Vec<Item>>, Refusal> {
+    let off = whole_u32s(a, vals, 1)?;
+    let src = whole_u32s(a, vals, 2)?;
+    let mut seed = f32s(a, vals, 3)?;
+    let iters = a.u32(4)?;
+    let k = to_f32(a, a.finite(5)?, "argument 5")?;
+    if off.is_empty() || src.is_empty() || seed.is_empty() {
+        return Ok(None);
+    }
+    let n = seed.len() / 2;
+    let try_gpu = match mode {
+        0 => crate::layout_gpu::wants(n),
+        2 => true,
+        _ => false,
+    };
+    let mut route = LAST_ROUTE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    *route = 0.0;
+    if try_gpu && crate::layout_gpu::force(&off, &src, &mut seed, iters, k) {
+        *route = 1.0;
+    } else {
+        let _ = layout::force(&off, &src, &mut seed, iters, k);
+    }
+    drop(route);
+    Ok(Some(nums(&seed)))
+}
 
 list_native!(
     /// layoutsweep(aOff, aSrc, aLayer, aOrder, aStarts, nSweeps, aU, aV): the order after the sweeps. An empty list

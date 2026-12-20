@@ -269,7 +269,7 @@ fn ldexp_f32(x: f32, n: i32) -> f32 {
 
 /// Zig 0.15.2's `std.math.pow(f32, x, y)` for the case the force layout calls: x = 0.94 and y a whole number from 0
 /// (an iteration index), so the fraction part is 0 and the special cases of NaN, infinity and 0 never arise.
-fn pow_whole_f32(x: f32, y: f32) -> f32 {
+pub(crate) fn pow_whole_f32(x: f32, y: f32) -> f32 {
     if y == 0.0 || x == 1.0 {
         return 1.0;
     }

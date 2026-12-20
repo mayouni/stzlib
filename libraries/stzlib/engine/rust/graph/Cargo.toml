@@ -16,6 +16,8 @@ crate-type = ["cdylib"]
 # the Zig engine's own math functions (compiler_rt and std.math), so a result is the Zig's to the last bit
 stz_zmath = { path = "../zmath" }
 stz_seam = { path = "../seam" }
+# GS3: the force layout's GPU route (graph_layout_gpu.zig) runs on the graph library's own copy of the device layer
+stz_gpucore = { path = "../gpu/core" }
 
 [build-dependencies]
 stz_bridgegen = { path = "../bridgegen" }

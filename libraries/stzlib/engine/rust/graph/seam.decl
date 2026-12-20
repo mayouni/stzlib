@@ -1,5 +1,5 @@
 # stz_graph -- the names the library registers with Haro, the Rust function that answers each, and their types,
-# in the order of ring_bridge_graph.zig's Reg table (stzlib 9f08c4dec). A graph crosses as a handle in Haro's one
+# in the order of ring_bridge_graph.zig's Reg table (stzlib 9f08c4dec, and the eight GS3 names of 52f8f9a00). A graph crosses as a handle in Haro's one
 # table; the null handle 0 is "no graph", as the Zig bridges read it (a neutral answer), and a stale handle is
 # refused. The 34 names that answer a list, and the five layout names that take lists, are written by hand
 # (src/native.rs): the seam has no list type yet. Weights, costs and coordinates are finite: NaN or infinity means
@@ -65,5 +65,13 @@ stzenginegraphdegreeall                     native::degree_all!
 stzenginegraphindegreeall                   native::in_degree_all!
 stzenginegraphoutdegreeall                  native::out_degree_all!
 stzenginegraphlayoutforce                   native::layout_force!
+stzenginegraphlayoutforceon                 native::layout_force_on!
+stzenginegraphgpuruntimepath                layout_gpu::runtime_path(bytes)                                   -> i32
+stzenginegraphforcegpusetminnodes           layout_gpu::set_min_nodes(f64, f64)                               -> i32?
+stzenginegraphforcegpuminnodes              layout_gpu::min_nodes(f64)                                        -> f64
+stzenginegraphforcegpucounter               layout_gpu::counter(i32)                                          -> f64
+stzenginegraphforcegpucountersreset         layout_gpu::counters_reset()                                      -> i32
+stzenginegraphforcegpustate                 layout_gpu::state()                                               -> f64
+stzenginegraphforcelastroute                native::last_route()                                              -> f64
 stzenginegraphlayoutsweep                   native::layout_sweep!
 stzenginegraphlayoutcrossings               native::layout_crossings!

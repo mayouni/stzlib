@@ -286,6 +286,28 @@ impl L<'_, '_> {
         Ok(out)
     }
 
+    /// the lists of a lent list, each read by `read` (an item that is no list is refused, as lists_in refuses it)
+    fn sublists_in<T>(&self, l: RppList, what: &str, read: &dyn Fn(RppList, &str) -> Result<T, Refusal>) -> Result<Vec<T>, Refusal> {
+        let h = self.host()?;
+        // SAFETY: as in numbers_in.
+        let n = unsafe { (h.list_len)(l) };
+        let mut out = Vec::with_capacity(usize::try_from(n).unwrap_or(0));
+        for i in 1..=n {
+            // SAFETY: as in numbers_in.
+            let tag = unsafe { (h.list_tag)(l, i) };
+            if tag != TAG_LIST {
+                return Err(self.refuse(format!("{what}, item {i}, is {} where a list is wanted", kind(tag))));
+            }
+            // SAFETY: list_list is Haro's; item i is a list, lent with its parent for the call.
+            let inner = unsafe { (h.list_list)(l, i) };
+            if inner.is_null() {
+                return Err(self.refuse(format!("{what}, item {i}, could not be read as a list")));
+            }
+            out.push(read(inner, &format!("{what}, item {i}"))?);
+        }
+        Ok(out)
+    }
+
     /// readRings: a list of lists of numbers; an empty list is no rings
     fn rings(&self, k: usize) -> Result<Option<Vec<Vec<f64>>>, Refusal> {
         let r = self.lists_in(k, |l, what| self.numbers_in(l, what, Lenient::No))?;
@@ -568,6 +590,48 @@ native!(ring_contains, "stzenginegeoringcontains", 3, |l| {
     let pts = l.numbers(1)?;
     let (lon, lat) = (l.num(2)?, l.num(3)?);
     Ok(Out::Num(b(gp::ring_contains(&pts, lon, lat))))
+});
+
+// ---- RADAR-CUGEO-01 (a): many points in one call (ring_bridge_geo.zig at stzlib 78c115901) -------------------------
+
+/// GeoProjectMany / GeoInvertMany: [ [x1, y1, x2, y2, ...], [1, 0, ...] ], the pairs and per pair 1 when it has an
+/// image (0, and its pair 0, 0, when it has none: flagged, never dropped)
+fn many_pairs(l: &L, inverse: bool) -> Result<Out, Refusal> {
+    let pr = l.projection(1)?;
+    let pts = l.numbers(2)?;
+    let Some(pr) = pr else { return Ok(empty()) };
+    let n = pts.len() / 2;
+    let mut xy = Vec::with_capacity(n * 2);
+    let mut ok = Vec::with_capacity(n);
+    for i in 0..n {
+        let q = if inverse { gp::invert(&pr, pts[i * 2], pts[i * 2 + 1]) } else { gp::forward(&pr, pts[i * 2], pts[i * 2 + 1]) };
+        match q {
+            Some(v) => {
+                xy.extend_from_slice(&[v[0], v[1]]);
+                ok.push(1.0);
+            }
+            None => {
+                xy.extend_from_slice(&[0.0, 0.0]);
+                ok.push(0.0);
+            }
+        }
+    }
+    Ok(Out::Nested(vec![(xy, false), (ok, false)]))
+}
+
+native!(project_many, "stzenginegeoprojectmany", 2, |l| { many_pairs(l, false) });
+native!(invert_many, "stzenginegeoinvertmany", 2, |l| { many_pairs(l, true) });
+
+// GeoLocateMany(aFeatures, aLonLat) -> one number a place: the position, from 1, of the first feature holding it, or
+// 0 -- stzGeoFeatures.IndexAt's answer. aFeatures: features, each a list of parts, each a list of flat rings.
+native!(locate_many, "stzenginegeolocatemany", 2, |l| {
+    let ring = |r: RppList, what: &str| l.numbers_in(r, what, Lenient::No);
+    let part = |p: RppList, what: &str| l.sublists_in(p, what, &ring);
+    let feats: Vec<Vec<Vec<Vec<f64>>>> = l.lists_in(1, |f, what| l.sublists_in(f, what, &part))?;
+    let pts = l.numbers(2)?;
+    let loc = crate::geo_locate::Locator::new(&feats);
+    let n = pts.len() / 2;
+    Ok(Out::Nums((0..n).map(|i| ff(loc.locate(pts[i * 2], pts[i * 2 + 1]))).collect()))
 });
 
 native!(graticule, "stzenginegeograticule", 2, |l| {

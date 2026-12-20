@@ -20,7 +20,7 @@
 //! -9223372036854775808 followed by a context line) overflows and stops the host. They are kept in i128 here, where no
 //! diff a request can hold reaches the edge, and the lines are placed as written.
 
-use crate::graph::{same_id, DiffSummary, Graph};
+use crate::graph::{same_id, DiffSummary, Fold, Graph};
 use crate::harograph::{self, Scan};
 use crate::text;
 
@@ -296,8 +296,10 @@ fn same_path(x: &[u8], y: &[u8]) -> bool {
     x.eq_ignore_ascii_case(y)
 }
 
-fn same_name(x: &[u8], y: &[u8]) -> bool {
-    x.eq_ignore_ascii_case(y)
+/// two names of the unit, compared as its graph compares them: without regard to ASCII capitals for a Haro unit, as
+/// they are spelled for a unit in another language (testoor_diff.zig at stzlib cf63db163; TESTOOR_PROTOCOL_3.md 6.23)
+fn same_name(fold: Fold, x: &[u8], y: &[u8]) -> bool {
+    same_id(fold, x, y)
 }
 
 /// a path joined to its folder, as a key paths are compared by
@@ -352,8 +354,8 @@ fn changes_code(ls: Option<&Lines>, m: Mark) -> bool {
     !m.comment
 }
 
-fn put(list: &mut Vec<Vec<u8>>, x: &[u8]) {
-    if !list.iter().any(|y| same_name(x, y)) {
+fn put(fold: Fold, list: &mut Vec<Vec<u8>>, x: &[u8]) {
+    if !list.iter().any(|y| same_name(fold, x, y)) {
         list.push(x.to_vec());
     }
 }
@@ -404,13 +406,13 @@ pub fn map(g: &Graph, changes: &[FileChange], root: &[u8], repo: &[u8], tours: &
             if !changes_code(ls.as_ref(), fc.at[r.mark]) {
                 continue;
             }
-            if fc.added.iter().any(|x| same_name(x, &r.name)) {
+            if fc.added.iter().any(|x| same_name(g.fold, x, &r.name)) {
                 continue;
             }
-            put(&mut removed, &r.name);
+            put(g.fold, &mut removed, &r.name);
             for n in &g.nodes {
-                if same_name(n.name, &r.name) {
-                    put(&mut changed, n.id);
+                if same_name(g.fold, n.name, &r.name) {
+                    put(g.fold, &mut changed, n.id);
                 }
             }
         }
@@ -423,7 +425,7 @@ pub fn map(g: &Graph, changes: &[FileChange], root: &[u8], repo: &[u8], tours: &
         }
         if let Some(t) = tour {
             if !fc.new.is_empty() {
-                put(&mut touched, t);
+                put(g.fold, &mut touched, t);
             }
             continue;
         }
@@ -435,7 +437,7 @@ pub fn map(g: &Graph, changes: &[FileChange], root: &[u8], repo: &[u8], tours: &
             }
         }
         let Some(path) = gfile else {
-            put(&mut outside, named);
+            put(g.fold, &mut outside, named);
             continue;
         };
         if fc.new.is_empty() {
@@ -478,7 +480,7 @@ pub fn map(g: &Graph, changes: &[FileChange], root: &[u8], repo: &[u8], tours: &
                 }
             }
             if let Some(k) = best_node {
-                put(&mut changed, g.nodes[k].id);
+                put(g.fold, &mut changed, g.nodes[k].id);
                 continue;
             }
             let mut reached = false;
@@ -488,10 +490,10 @@ pub fn map(g: &Graph, changes: &[FileChange], root: &[u8], repo: &[u8], tours: &
                 let mut at = 0;
                 while at < family.len() {
                     for c in &g.classes {
-                        if !same_name(c.parent, family[at]) {
+                        if !same_name(g.fold, c.parent, family[at]) {
                             continue;
                         }
-                        if !family.iter().any(|f| same_name(f, c.name)) {
+                        if !family.iter().any(|f| same_name(g.fold, f, c.name)) {
                             family.push(c.name);
                         }
                     }
@@ -500,8 +502,8 @@ pub fn map(g: &Graph, changes: &[FileChange], root: &[u8], repo: &[u8], tours: &
                 for n in &g.nodes {
                     let Some(dot) = n.id.iter().position(|&c| c == b'.') else { continue };
                     for f in &family {
-                        if same_name(&n.id[..dot], f) {
-                            put(&mut changed, n.id);
+                        if same_name(g.fold, &n.id[..dot], f) {
+                            put(g.fold, &mut changed, n.id);
                             reached = true;
                         }
                     }
@@ -510,7 +512,7 @@ pub fn map(g: &Graph, changes: &[FileChange], root: &[u8], repo: &[u8], tours: &
                 // before any definition: the file's own statements
                 let top = prefixed(b"<top>:", path);
                 if let Some(k) = g.index_of(&top) {
-                    put(&mut changed, g.nodes[k].id);
+                    put(g.fold, &mut changed, g.nodes[k].id);
                     reached = true;
                 }
             }

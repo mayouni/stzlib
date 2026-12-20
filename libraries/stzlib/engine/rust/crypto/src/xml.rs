@@ -733,11 +733,14 @@ pub fn namespace(x: &[u8], path: &[u8]) -> Vec<u8> {
     }
 }
 
-/// How many elements match `path`: an explicit index asks about one element (1 or 0); "//Name" counts in the whole
+/// How many elements match `path`: an explicit index on the last step asks about one element (1 or 0); "//Name" counts in the whole
 /// document; otherwise the last step's matching siblings under their parent. -1 when the document does not parse.
 pub fn count(x: &[u8], path: &[u8]) -> i64 {
     let Ok(d) = Doc::parse(x) else { return -1 };
-    if path.contains(&b'[') {
+    // THE INDEX MUST BE ON THE LAST STEP (xml.zig at stzlib 9b860286e): an index on a PARENT step names which parent
+    // to count under, which resolve() already reads, not the one element being counted.
+    let last_step = path.iter().rposition(|c| *c == b'/').map_or(path, |ls| &path[ls + 1..]);
+    if last_step.contains(&b'[') {
         return if resolve(&d, path).is_some() { 1 } else { 0 };
     }
     if let Some(rest) = path.strip_prefix(b"//") {
@@ -864,5 +867,19 @@ mod tests {
         assert_eq!(children(s, b"library/book"), b"title\nyear");
         assert_eq!(valid(b"<!DOCTYPE x><x/>"), 0);
         assert_eq!(text(b"<r><t>Tom &amp; Jerry &lt;fun&gt;</t></r>", b"r/t"), b"Tom & Jerry <fun>");
+    }
+
+    #[test]
+    fn count_an_index_on_a_parent_step_counts_that_parents_children() {
+        // xml.zig's INDEXED_PARENT test at stzlib 9b860286e, in order
+        let s: &[u8] = b"<a><b><c>1</c><c>2</c></b><b><c>3</c><c>4</c><c>5</c></b><d><e><f>6</f><f>7</f></e></d></a>";
+        assert_eq!(count(s, b"a/b"), 2);
+        assert_eq!(count(s, b"a/b/c"), 2);
+        assert_eq!(count(s, b"a/b[1]/c"), 2);
+        assert_eq!(count(s, b"a/b[2]/c"), 3);
+        assert_eq!(count(s, b"a/d/e/f"), 2);
+        assert_eq!(count(s, b"a/b[2]/c[3]"), 1);
+        assert_eq!(count(s, b"a/b[2]/c[4]"), 0);
+        assert_eq!(count(s, b"a/b[9]/c"), 0);
     }
 }

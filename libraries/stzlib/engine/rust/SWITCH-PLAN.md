@@ -44,6 +44,14 @@ against what the Rust registers (`guard/results/s1-zig-changes-evidence.txt`):
 - stz_neural (5811a4434, 542e81acc): in the Rust since 2026-12-15 (RUST-NEURAL-CALLERKEY-01). stz_z3 (457c31115):
   before 9f08c4dec, ported with it.
 
+**S1 again, 2026-12-20: level with stzlib main.** Five Zig changes made after that level, by other desks, are ported
+(`guard/results/s1-again-2026-12-20.txt`): stz_gpu's nearest colour and colour distance (d4868a85a, 260 names);
+stz_geo's batch project, invert and locate (78c115901, 108 names); stz_graph's force layout on the GPU (52f8f9a00, 69
+names, over the graph library's own copy of stz_gpucore); xml_count's indexed parent in stz_crypto (9b860286e); and
+testoor's diff names under the graph's fold (cf63db163). Each seam gate passes, each touched group's frozen guards are
+green, and a probe of each change gives the same output on both libraries. A wave's staging build takes its groups from
+a commit at or after this one.
+
 **S2. Teach the shared engine's build to take Rust groups (Haro desk, on this desk's specification).**
 `build_engine.py` gains one option, `--rust=<group,group,...>`. For each named group it builds the crate from
 `engine/rust` (the pinned toolchain, `--offline`, two jobs, under `jobcap.py`; the C and C++ groups for the

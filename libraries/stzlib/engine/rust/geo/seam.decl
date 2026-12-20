@@ -1,6 +1,7 @@
 # stz_geo -- the names the library registers with Haro, the Rust function that answers each, and their types,
-# in the order of ring_bridge_geo.zig's Reg table (105 names). The 77 that take a list or answer one are written by
-# hand in src/native.rs (the seam has no list type); the 28 that take and answer numbers or a text are generated.
+# in the order of ring_bridge_geo.zig's Reg table (108 names since stzlib 78c115901). The 80 that take a list or
+# answer one are written by hand in src/native.rs (the seam has no list type); the 28 that take and answer numbers or a
+# text are generated.
 #
 # Types read from the Zig bridge: gn(p, k) -> f64 (every number, NaN and the infinities included, as the Zig
 # reads them); @intFromFloat(gn) into i64 or i32 -> that type; argUsize / argU64 (a negative number is 0) -> i64,
@@ -30,6 +31,9 @@ stzenginegeoprojectringfilled      native::project_ring_filled!
 stzenginegeoprojectpolygonfilled   native::project_polygon_filled!
 stzenginegeoholesdropped           native::holes_dropped()                           -> u32
 stzenginegeoringcontains           native::ring_contains!
+stzenginegeoprojectmany            native::project_many!
+stzenginegeoinvertmany             native::invert_many!
+stzenginegeolocatemany             native::locate_many!
 stzenginegeograticule              native::graticule!
 stzenginegeooutline                native::outline!
 stzenginegeocircle                 native::circle!

@@ -1,0 +1,62 @@
+S1 AGAIN, 2026-12-20 -- the Rust brought level with the Zig of stzlib main (stzlib-rust desk)
+
+Every Zig commit in engine/src after the level of 2026-12-18 (f9da2a22f), read against what the Rust registers.
+15 files changed; each file below is at the commit that last changed it on main. Zig library: the shared engine,
+stzlib 6113ab594. haro.exe of 2026-12-17 21:28.
+
+== stz_gpu, d4868a85a (graphics desk, REQ-04): nearestColour and the colour distance bridged
+   ported in a868bf80b; record guard/results/color-nearest.txt (seam gate 260, 21 of 21, 12,000 calls identical)
+
+== stz_geo, 78c115901 (RADAR-CUGEO-01 (a)): project, invert and locate many points in one call
+   geo_projection.rs: ringContains' edge test moved into ring_edge_flips, the same arithmetic
+   geo_locate.rs: the band index and the Locator, with the Zig's three tests
+   native.rs: stzenginegeoprojectmany, stzenginegeoinvertmany, stzenginegeolocatemany
+   seam gate: PASS -- 108 names, identical and in the same order
+   base/test/graphics/geo_many_narrated.haro on the all-Zig engine and with the Rust stz_geo: the same answers;
+   only the timing lines differ. Alternating runs: projection many 0.17/0.13 us (Zig) against 0.14/0.14 (Rust);
+   locate many 0.22/0.21 us against 0.25/0.29.
+
+== stz_graph, 52f8f9a00 (GS3): the force layout on the GPU above a measured node count
+   layout_gpu.rs over stz_gpucore (the graph library's own device, as stz_stats has its own); the WGSL kernel
+   checked against the Zig's: 1,593 bytes, the same
+   eight names: layoutforceon, gpuruntimepath, forcegpusetminnodes, forcegpuminnodes, forcegpucounter,
+   forcegpucountersreset, forcegpustate, forcelastroute
+   seam gate: PASS -- 69 names, identical and in the same order
+   guard/graph_force_gpu_probe.haro (the processor's layout, the device's, the line, the counters, the route):
+     1200 nodes, RTX 3050: Zig and Rust output IDENTICAL
+     200 nodes, RTX 3050: Zig and Rust output IDENTICAL
+     no runtime: IDENTICAL (state 2, the refusal counted)
+     nodes 1200, lines cold 1500 warm 300
+     cpu (mode 1): route 0, state 0, counters 0 0 0, mean edge 230.59756707419243
+       first: 474.8233642578125 845.49609375  fnv: 3674716934
+     gpu (mode 2): route 1, state 1, counters 1 0 160, mean edge 230.8821709582104
+       first: 466.876953125 830.5018310546875  fnv: 2190905514
+     auto (mode 0): route 1, state 1, counters 2 0 320, mean edge 230.8821709582104
+       first: 466.876953125 830.5018310546875  fnv: 2190905514
+     after setminnodes(5, 4): cold 5 warm 4, counters 0 0 0
+     auto again (mode 0, line 4): route 1, state 1, counters 1 0 160, mean edge 230.8821709582104
+       first: 466.876953125 830.5018310546875  fnv: 2190905514
+
+== stz_crypto (xml.zig), 9b860286e: xml_count, an index on a PARENT step counts that parent's children
+   xml.rs count: the index tested on the last step; the Zig's new test as a Rust test, 8 of 8
+   base/test/file/xml_narrated.ring: 55 of 55 on both, the outputs identical; seam gate PASS -- 58 names
+
+== stz_testoor, 701f982d1 9656277c5 bfb469ef6 cf63db163
+   reachable from the 14 names: testoor_diff.zig's names compared under the graph's fold (cf63db163). Ported.
+   guard/testoor_fold_probe.haro, ten impact requests, fold none and ascii: Zig and Rust output IDENTICAL; the
+   Rust before this commit differs from the Zig in 8 lines, so the probe tells the two apart
+   not reachable from the 14 names, the testoor command's (testoor_main.zig and what only it calls): asUtf8
+   (testoor_text.zig), wordsOf (testoor_reader.zig), the graph record's LANG and LOOKED lines and haroFile
+   (testoor_harograph.zig fromLinesWith, never ported: no name calls it), run --impact. As at S1.
+   seam gate: PASS -- 14 names
+
+== the frozen guards of the touched groups, on the Rust libraries with this commit
+geo: ALL GREEN: 370 of 370
+graph: ALL GREEN: 354 of 354
+crypto: ALL GREEN: 309 of 309
+testoor_t1: ALL GREEN: 176 of 176
+testoor_t2: ALL GREEN: 174 of 174
+testoor_t3: ALL GREEN: 61 of 61
+testoor_t4: ALL GREEN: 70 of 70
+testoor_t5: ALL GREEN: 130 of 130
+gpu: ALL GREEN: 1800 of 1800 (with the colour names)

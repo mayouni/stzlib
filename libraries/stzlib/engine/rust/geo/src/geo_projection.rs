@@ -1380,30 +1380,39 @@ pub fn ring_contains(lonlat: &[f64], lon_deg: f64, lat_deg: f64) -> bool {
     let f0 = lat_deg * DEG;
     let mut inside = false;
     for i in 0..n {
-        let j = (i + 1) % n;
-        let la = lonlat[i * 2] * DEG;
-        let fa = lonlat[i * 2 + 1] * DEG;
-        let lb = lonlat[j * 2] * DEG;
-        let fb = lonlat[j * 2 + 1] * DEG;
-        let d = wrap_pi(lb - la);
-        if d.abs() < 1e-12 {
-            continue;
-        }
-        let u = wrap_pi(l0 - la);
-        let on_it = if d > 0.0 { u >= 0.0 && u < d } else { u >= d && u < 0.0 };
-        if !on_it {
-            continue;
-        }
-        let sab = (lb - la).zsin();
-        if sab.abs() < 1e-12 {
-            continue;
-        }
-        let tf = (fa.ztan() * (lb - l0).zsin() + fb.ztan() * (l0 - la).zsin()) / sab;
-        if tf.zatan() > f0 {
+        if ring_edge_flips(lonlat, i, n, l0, f0) {
             inside = !inside;
         }
     }
     inside
+}
+
+/// Does edge i of a ring (from vertex i to vertex i + 1, the last edge closing the ring) flip the inside-ness of the
+/// place at l0, f0 (RADIANS)? The whole containment test is the parity of these flips, so a caller that knows which
+/// edges can flip (geo_locate.rs's band index) asks only those and gets the same answer, bit for bit (geo_projection.zig
+/// ringEdgeFlips at stzlib 78c115901).
+#[inline]
+pub fn ring_edge_flips(lonlat: &[f64], i: usize, n: usize, l0: f64, f0: f64) -> bool {
+    let j = (i + 1) % n;
+    let la = lonlat[i * 2] * DEG;
+    let fa = lonlat[i * 2 + 1] * DEG;
+    let lb = lonlat[j * 2] * DEG;
+    let fb = lonlat[j * 2 + 1] * DEG;
+    let d = wrap_pi(lb - la);
+    if d.abs() < 1e-12 {
+        return false;
+    }
+    let u = wrap_pi(l0 - la);
+    let on_it = if d > 0.0 { u >= 0.0 && u < d } else { u >= d && u < 0.0 };
+    if !on_it {
+        return false;
+    }
+    let sab = (lb - la).zsin();
+    if sab.abs() < 1e-12 {
+        return false;
+    }
+    let tf = (fa.ztan() * (lb - l0).zsin() + fb.ztan() * (l0 - la).zsin()) / sab;
+    tf.zatan() > f0
 }
 
 #[derive(Default)]
