@@ -517,7 +517,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Builds the hash list from [ key, value ] pairs; a plain list of pairs is normalised.
 	#
-	#   p          the pairs, as a list
+	#   xP         the pairs, as a list
 	#   returns    the new stzHashList
 	#@ aka  Build the hash list from [key, value] pairs (a list of pairs is auto-normalized).
 	def init(xP)
@@ -752,7 +752,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Returns the keys of every pair whose value equals the given one, in order.
 	#
-	#   pValue     the value to look for: text, a number, or a list when the values are lists
+	#   pxValue    the value to look for: text, a number, or a list when the values are lists
 	#   returns    a list of the keys
 	#   note       the whole value must match, unlike KeysByValue which also finds it inside a value;
 	#              a class name as given by Classes, such as "4" or "[ 1, 2 ]", matches too
@@ -1100,7 +1100,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Returns the key part of a [ key, value ] pair held by the hash list.
 	#
-	#   paPair     the pair, [ key, value ]
+	#   pxPair     the pair, [ key, value ]
 	#   returns    a string
 	#   note       a pair the hash list does not hold raises an error
 	#   see        NthKey
@@ -1125,7 +1125,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 			end
 	# Returns the value part of a [ key, value ] pair held by the hash list.
 	#
-	#   paPair     the pair, [ key, value ]
+	#   pxPair     the pair, [ key, value ]
 	#   returns    the value, of any type
 	#   note       a pair the hash list does not hold raises an error
 	#   see        NthValue
@@ -1179,7 +1179,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns the value stored under the given key, whatever the key's case.
 	#
-	#   pcKey      the key, as text
+	#   ptKey      the key, as text
 	#   returns    the value
 	#   see        KeyByValue, HasKey
 	#@ aka  The value stored under the given key.
@@ -1225,7 +1225,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns the value stored under the given key, as an integer.
 	#
-	#   pcKey      the key, as text
+	#   ptKey      the key, as text
 	#   returns    a number
 	#   see        ValueByKey, ValueFloatByKey
 	#@ aka  The value under the given key, as an integer (engine map).
@@ -1238,7 +1238,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns the value stored under the given key, as a decimal number.
 	#
-	#   pcKey      the key, as text
+	#   ptKey      the key, as text
 	#   returns    a number
 	#   see        ValueByKey, ValueIntByKey
 	#@ aka  The value under the given key, as a float (engine map).
@@ -1251,7 +1251,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns the value stored under the given key, as a string.
 	#
-	#   pcKey      the key, as text
+	#   ptKey      the key, as text
 	#   returns    a string
 	#   see        ValueByKey
 	#@ aka  The value under the given key, as a string (engine map).
@@ -1296,7 +1296,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Returns how many pairs hold the given value.
 	#
-	#   pValue     the value to count
+	#   pxValue    the value to count
 	#   returns    a number
 	#   see        FindValue
 		#>
@@ -1359,7 +1359,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Returns the values of the pairs at the given positions.
 	#
-	#   anPos      the positions
+	#   viPos      the positions
 	#   returns    a list of values
 	#   see        KeysAtPositions
 	#@ aka  The values of the pairs at the given positions.
@@ -1376,7 +1376,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Replaces the whole content by the given hash list, in place.
 	#
-	#   paNewHashList   the new pairs, as a hash list
+	#   pxNewHashList   the new pairs, as a hash list
 	#   returns         nothing; the hash list changes
 	#   warning         a value that is not a hash list raises an error
 	#   see             Updated, UpdateWith
@@ -1402,7 +1402,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 		# Replaces the whole content by the given hash list, in place, as Update does.
 		#
-		#   paNewHashList   the new pairs, as a hash list
+		#   pxNewHashList   the new pairs, as a hash list
 		#   returns         nothing; the hash list changes
 		#   see             Update
 		#< @FunctionAlternativeForms
@@ -1415,7 +1415,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 			end
 		# Replaces the whole content by the given hash list, in place, as Update does.
 		#
-		#   paNewHashList   the new pairs, as a hash list
+		#   pxNewHashList   the new pairs, as a hash list
 		#   returns         nothing; the hash list changes
 		#   see             Update
 		#@ aka  Same as Update: replace the whole content (mutating).
@@ -1427,7 +1427,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 			end
 		# Replaces the whole content by the given hash list, in place, as Update does.
 		#
-		#   paNewHashList   the new pairs, as a hash list
+		#   pxNewHashList   the new pairs, as a hash list
 		#   returns         nothing; the hash list changes
 		#   see             Update
 		#@ aka  Same as Update: replace the whole content (mutating).
@@ -1439,7 +1439,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 			end
 	# Returns the hash list the object would become with Update; the hash list is unchanged.
 	#
-	#   paNewHashList   the new pairs, as a hash list
+	#   pxNewHashList   the new pairs, as a hash list
 	#   returns         a hash list, as [ [ key, value ], ... ]
 	#   see             Update
 		#>
@@ -1461,7 +1461,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	# Replaces the pair at position n by a new [ key, value ] pair, in place.
 	#
 	#   _n_         the position, from 1
-	#   paNewPair   the new pair
+	#   pxNewPair   the new pair
 	#   returns     nothing; the hash list changes
 	#   see         UpdatePair
 		#>
@@ -1485,8 +1485,8 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Replaces the given pair by a new one, in place.
 	#
-	#   paPair      the pair to replace, [ key, value ]
-	#   paNewPair   the new pair
+	#   pxPair      the pair to replace, [ key, value ]
+	#   pxNewPair   the new pair
 	#   returns     nothing; the hash list changes
 	#   warning     a pair that is not in the hash list raises an error
 	#   see         UpdateNthPair
@@ -1505,7 +1505,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	# Replaces the key of the pair at position n, in place.
 	#
 	#   _n_        the position, from 1
-	#   pcValue    the new key
+	#   ptValue    the new key
 	#   returns    nothing; the hash list changes
 	#   see        ReplaceNthKey
 	#@ aka  Replace the KEY of the nth pair (mutating).
@@ -1530,8 +1530,8 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Renames the given key, in place.
 	#
-	#   pcKey      the key to rename
-	#   pcNewKey   the new key
+	#   pxKey      the key to rename
+	#   ptNewKey   the new key
 	#   returns    nothing; the hash list changes
 	#   see        ReplaceKey
 	#@ aka  Rename the given key (mutating).
@@ -1545,7 +1545,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Replaces the keys by the given ones, in order, in place.
 	#
-	#   paKeys     the new keys, one per pair, which must stay distinct
+	#   pxKeys     the new keys, one per pair, which must stay distinct
 	#   returns    nothing; the hash list changes
 	#   see        ReplaceNthKey
 	#@ aka  Replace the keys with the given ones, in order (mutating).
@@ -1564,7 +1564,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	# Replaces the value of the pair at position n, in place.
 	#
 	#   _n_        the position, from 1
-	#   pValue     the new value
+	#   pxValue    the new value
 	#   returns    nothing; the hash list changes
 	#   see        ReplaceNthValue
 	#@ aka  Replace the VALUE of the nth pair (mutating).
@@ -1597,8 +1597,8 @@ class stzHashList from stzList # Also called stzAssociativeList
 		# Replaces the nth occurrence of a value by a new one, in place; nothing changes when there are fewer.
 		#
 		#   _n_        which occurrence, from 1
-		#   pValue     the value to replace
-		#   pNewValue  the new value
+		#   pxValue    the value to replace
+		#   pxNewValue  the new value
 		#   returns    nothing; the hash list changes
 		#@ aka  Replace the nth occurrence of the value with the new one (mutating).
 		def UpdateNthOccurrenceOfValue(xN, pxValue, pxNewValue)
@@ -1609,7 +1609,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Replaces the values by the given ones, in order, in place.
 	#
-	#   paValues   the new values, one per pair
+	#   pxValues   the new values, one per pair
 	#   returns    nothing; the hash list changes
 	#   see        UpdateValue
 	#@ aka  Replace the values with the given ones, in order (mutating).
@@ -1620,8 +1620,8 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Replaces every occurrence of the given value by a new one, in place.
 	#
-	#   pValue      the value to replace
-	#   pNewValue   the new value
+	#   pxValue     the value to replace
+	#   pxNewValue  the new value
 	#   returns     nothing; the hash list changes
 	#   see         ReplaceValue
 	#@ aka  Replace every occurrence of the given value with the new one (mutating).
@@ -1635,8 +1635,8 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Replaces the first occurrence of a value by a new one, in place.
 	#
-	#   pValue      the value to replace
-	#   pNewValue   the new value
+	#   pxValue     the value to replace
+	#   pxNewValue  the new value
 	#   returns    nothing; the hash list changes
 	#@ aka  Replace only the FIRST occurrence of the value (mutating).
 	def UpdateFirstOccurrenceOfValue(pxValue, pxNewValue)
@@ -1644,16 +1644,16 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 		# Replaces the first occurrence of a value by a new one, in place.
 		#
-		#   pValue      the value to replace
-		#   pNewValue   the new value
+		#   pxValue     the value to replace
+		#   pxNewValue  the new value
 		#   returns    nothing; the hash list changes
 		def UpdateFirstValue(pxValue, pxNewValue)
 			this.UpdateFirstOccurrenceOfValue(pxValue, pxNewValue)
 		end
 	# Replaces the last occurrence of a value by a new one, in place.
 	#
-	#   pValue      the value to replace
-	#   pNewValue   the new value
+	#   pxValue     the value to replace
+	#   pxNewValue  the new value
 	#   returns    nothing; the hash list changes
 	#@ aka  Replace only the LAST occurrence of the value (mutating).
 	def UpdateLastValue(pxValue, pxNewValue)
@@ -1662,7 +1662,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Puts the given pair in place of the only pair of a one-pair hash list; more pairs raise, as keys must stay distinct.
 	#
-	#   paPair     the pair to put in place, [ key, value ]
+	#   pxPair     the pair to put in place, [ key, value ]
 	#   returns    nothing; the hash list changes
 	#   see        Update
 	#@ aka  Replace every pair with the given [key, value] pair (mutating).
@@ -1728,7 +1728,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Adds a [ key, value ] pair at the end, in place.
 	#
-	#   paNewPair   the pair, [ key, value ]
+	#   pxNewPair   the pair, [ key, value ]
 	#   returns     nothing; the hash list changes
 	#   see         AddPairs, Add
 	#@ aka  Add the given [key, value] pair at the end (mutating).
@@ -1755,7 +1755,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 		# Adds a pair at the end of the hash list, in place.
 		#
-		#   paNewPair   the pair to add, as [ key, value ]
+		#   pxNewPair   the pair to add, as [ key, value ]
 		#   returns     nothing; the hash list changes. AddQ returns the object for chaining
 		#   see         InsertBefore
 		#   example     o1.Add([ "five", "e" ])
@@ -1772,7 +1772,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Adds several [ key, value ] pairs at the end, in place.
 	#
-	#   paListOfPairs   the pairs, as a list of [ key, value ]
+	#   pxListOfPairs   the pairs, as a list of [ key, value ]
 	#   returns         nothing; the hash list changes
 	#   see             AddPair
 	#@ aka  Add each of the given pairs at the end (mutating).
@@ -1788,7 +1788,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 		# Adds several [ key, value ] pairs at the end, in place, as AddPairs does.
 		#
-		#   paListOfPairs   the pairs, as a list of [ key, value ]
+		#   pxListOfPairs   the pairs, as a list of [ key, value ]
 		#   returns         nothing; the hash list changes
 		#   see             AddPairs
 		def AddManyPairs(pxListOfPairs)
@@ -1810,7 +1810,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	# Inserts a pair before position n, in place.
 	#
 	#   _n_        the position to insert before, from 1 to the number of pairs
-	#   paPair     the pair to insert, as [ key, value ]
+	#   pxPair     the pair to insert, as [ key, value ]
 	#   returns    nothing; the hash list changes
 	#   see        Add
 	#@ aka  Insert the given pair BEFORE position n (mutating).
@@ -1828,7 +1828,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	# Inserts a pair after position n, in place.
 	#
 	#   _n_        the position to insert after, from 0 to the number of pairs
-	#   paPair     the pair to insert, [ key, value ]
+	#   pxPair     the pair to insert, [ key, value ]
 	#   returns    nothing; the hash list changes
 	#   see        Add
 	#@ aka  Insert the given pair AFTER position n (mutating).
@@ -1884,7 +1884,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Removes the given [ key, value ] pair, in place; a pair that is absent changes nothing.
 	#
-	#   paPair     the pair, [ key, value ]
+	#   pxPair     the pair, [ key, value ]
 	#   returns    nothing; the hash list changes
 	#   see        RemoveNthPair
 	#@ aka  Remove the given [key, value] pair (mutating).
@@ -1900,7 +1900,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Removes the pair that holds the given key, in place.
 	#
-	#   pcKey      the key, as text
+	#   ptKey      the key, as text
 	#   returns    nothing; the hash list changes
 	#   see        RemoveByKey
 	#@ aka  Remove the pair holding the given key (mutating).
@@ -1917,7 +1917,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 		# Removes the pair that holds the given key, in place.
 		#
-		#   pcKey      the key, as text
+		#   ptKey      the key, as text
 		#   returns    nothing; the hash list changes
 		#   see        RemovePairByKey
 		def RemoveByKey(ptKey)
@@ -1929,7 +1929,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 			end
 	# Removes the pairs that hold any of the given keys, in place.
 	#
-	#   pacKeys    the keys, as a list of text
+	#   pvtKeys    the keys, as a list of text
 	#   returns    nothing; the hash list changes
 	#   see        RemovePairByKey
 	#@ aka  Remove the pairs holding any of the given keys (mutating).
@@ -1948,7 +1948,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Removes every pair that holds the given value, in place.
 	#
-	#   pValue     the value to remove
+	#   pxValue    the value to remove
 	#   returns    nothing; the hash list changes
 	#   see        RemovePairsByValues
 	#@ aka  Remove every pair holding the given value (mutating).
@@ -1964,7 +1964,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Removes every pair that holds any of the given values, in place.
 	#
-	#   paValues   the values to remove
+	#   pxValues   the values to remove
 	#   returns    nothing; the hash list changes
 	#   see        RemovePairsByValue
 	#@ aka  Remove every pair holding any of the given values (mutating).
@@ -1987,8 +1987,8 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Renames the given key, in place.
 	#
-	#   pcKey      the key to rename
-	#   pcNewKey   the new key
+	#   ptKey      the key to rename
+	#   ptNewKey   the new key
 	#   returns    nothing; the hash list changes
 	#   warning    a key that is absent raises an index error
 	#   see        UpdateKey
@@ -2004,7 +2004,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	# Replaces the key of the pair at position n, in place.
 	#
 	#   _n_        the position, from 1
-	#   pcNewKey   the new key
+	#   pxNewKey   the new key
 	#   returns    nothing; the hash list changes
 	#   see        ReplaceFirstKey
 	#@ aka  Replace the key of the nth pair (mutating).
@@ -2024,7 +2024,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Replaces the key of the first pair, in place.
 	#
-	#   pcNewKey   the new key
+	#   ptNewKey   the new key
 	#   returns    nothing; the hash list changes
 	#   see        ReplaceLastKey, ReplaceNthKey
 	#@ aka  Replace the key of the first pair (mutating).
@@ -2037,7 +2037,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Replaces the key of the last pair, in place.
 	#
-	#   pcNewKey   the new key
+	#   ptNewKey   the new key
 	#   returns    nothing; the hash list changes
 	#   see        ReplaceFirstKey
 	#@ aka  Replace the key of the last pair (mutating).
@@ -2054,8 +2054,8 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Replaces the first occurrence of the given value by a new one, in place.
 	#
-	#   pValue      the value to replace
-	#   pNewValue   the new value
+	#   pxValue     the value to replace
+	#   pxNewValue  the new value
 	#   returns    nothing; the hash list changes
 	#   see         UpdateValue
 	#@ aka  Replace the first occurrence of the given value (mutating).
@@ -2072,7 +2072,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	# Replaces the value of the pair at position n, in place.
 	#
 	#   _n_         the position, from 1
-	#   pNewValue   the new value
+	#   pxNewValue  the new value
 	#   returns     nothing; the hash list changes
 	#   see         ReplaceFirstValue
 	#@ aka  Replace the value of the nth pair (mutating).
@@ -2100,7 +2100,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		# Replaces the value of the pair at position n, in place; ReplaceNthValue is the Softanza spelling.
 		#
 		#   _n_         the position, from 1
-		#   pNewValue   the new value
+		#   pxNewValue  the new value
 		#   returns     nothing; the hash list changes
 		#   see         ReplaceNthValue
 		#@ aka  NOTE // Normally Set... does not belong to Softanza semantics, we use Replace instead. Here I use to cope with AI-generated code which tend to be alligned with the Set keyword
@@ -2117,7 +2117,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Replaces the value of the first pair, in place.
 	#
-	#   pNewValue   the new value
+	#   pxNewValue  the new value
 	#   returns     nothing; the hash list changes
 	#   see         ReplaceLastValue, ReplaceNthValue
 	#@ aka  Replace the value of the first pair (mutating).
@@ -2130,7 +2130,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Replaces the value of the last pair, in place.
 	#
-	#   pNewValue   the new value
+	#   pxNewValue  the new value
 	#   returns     nothing; the hash list changes
 	#   see         ReplaceFirstValue
 	#@ aka  Replace the value of the last pair (mutating).
@@ -2147,8 +2147,8 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Replaces the value stored under the given key, in place.
 	#
-	#   pcKey       the key, as text
-	#   pNewValue   the new value
+	#   ptKey       the key, as text
+	#   pxNewValue  the new value
 	#   returns     nothing; the hash list changes
 	#   warning     a key that is absent raises an index error
 	#   see         ReplaceByKey
@@ -2164,8 +2164,8 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 		# Replaces the value stored under the given key, in place.
 		#
-		#   pcKey       the key, as text
-		#   pNewValue   the new value
+		#   ptKey       the key, as text
+		#   pxNewValue  the new value
 		#   returns     nothing; the hash list changes
 		#   warning     a key that is absent raises an index error
 		#   see         ReplaceValueByKey
@@ -2182,8 +2182,8 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Replaces the given pair by a new one, in place; a pair that is absent changes nothing.
 	#
-	#   paPair      the pair to replace
-	#   paNewPair   the new pair
+	#   pxPair      the pair to replace
+	#   pxNewPair   the new pair
 	#   returns    nothing; the hash list changes
 	#   see         UpdateNthPair
 	#@ aka  Replace the given pair with the new one (mutating).
@@ -2199,8 +2199,8 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Replaces the pair that holds the given key by a new one, in place.
 	#
-	#   pcKey       the key
-	#   paNewPair   the new pair
+	#   ptKey       the key
+	#   pxNewPair   the new pair
 	#   returns    nothing; the hash list changes
 	#   see         UpdateNthPair
 	#@ aka  Replace the whole pair holding the given key (mutating).
@@ -2216,7 +2216,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Raises an error: replacing the pairs that meet a condition is reserved and not built yet.
 	#
-	#   pcCondition   the condition, as W code
+	#   ptCondition   the condition, as W code
 	#   returns       nothing; the call raises "Inexistant feature in this release!"
 	#   status        reserved
 	#@ aka  Conditional pair replacement (reserved: not yet implemented).
@@ -2230,7 +2230,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the positions of the given keys.
 	#
-	#   pacKeys    the keys, as a list of text
+	#   pxKeys     the keys, as a list of text
 	#   returns    a list of numbers
 	#   see        FindKey
 	#@ aka  The positions of the given keys.
@@ -2243,7 +2243,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Returns the position of the given key.
 	#
-	#   pcKey      the key, as text
+	#   ptKey      the key, as text
 	#   returns    a number; 0 when the key is absent
 	#   see        FindKeys, HasKey
 	#@ aka  The position of the given key (0 if none).
@@ -2262,7 +2262,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# TRUE if the hash list holds the given key, whatever its case.
 	#
-	#   pcKey      the key to look for, as text
+	#   ptKey      the key to look for, as text
 	#   returns    TRUE or FALSE
 	#   see        Keys
 	#   example    ? o1.HasKey("two")
@@ -2299,7 +2299,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# TRUE if the hash list holds every one of the given keys.
 	#
-	#   pacKeys    the keys, as a list of text
+	#   pvtKeys    the keys, as a list of text
 	#   returns    TRUE or FALSE
 	#   see        HasKey
 	#@ aka  TRUE if the hash list holds ALL the given keys.
@@ -2323,7 +2323,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the position of the given [ key, value ] pair.
 	#
-	#   paPair     the pair, [ key, value ]
+	#   pxPair     the pair, [ key, value ]
 	#   returns    a number; 0 when the pair is absent
 	#   see        ContainsPair
 	#@ aka  The position of the given [key, value] pair (0 if none).
@@ -2355,7 +2355,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# TRUE if the hash list holds the given [ key, value ] pair.
 	#
-	#   paPair     the pair, [ key, value ]
+	#   pxPair     the pair, [ key, value ]
 	#   returns    TRUE or FALSE
 	#   see        FindPair
 	#@ aka  TRUE if the hash list holds the given pair.
@@ -2392,7 +2392,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# TRUE if some pair holds the given value, ignoring case.
 	#
-	#   pValue     the value to look for
+	#   pxValue    the value to look for
 	#   returns    TRUE or FALSE
 	#   see        ContainsValues, FindValue
 		#>
@@ -2434,7 +2434,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# TRUE if every one of the given values occurs, ignoring case.
 	#
-	#   paValues   the values to look for
+	#   pxValues   the values to look for
 	#   returns    TRUE or FALSE
 	#   see        ContainsValue
 		#>
@@ -2444,7 +2444,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 		# Tells whether every one of the given values occurs among the values.
 		#
-		#   paValues   the values to look for
+		#   pxValues   the values to look for
 		#   returns    TRUE or FALSE
 		#   see        ContainsValues
 		#< @FunctionAlternativeForms
@@ -2477,7 +2477,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Returns the positions of the pairs that hold the given value, ignoring case.
 	#
-	#   pValue     the value to look for
+	#   pxValue    the value to look for
 	#   returns    a list of numbers; [ ] when no pair holds the value
 	#   note       FindValueCS takes a case-sensitivity flag
 	#   see        FindFirstOccurrenceOfValue, FindNthOccurrenceOfValue, HasKey
@@ -2500,7 +2500,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 		# Returns the positions of the pairs that hold the given value, as FindValue does.
 		#
-		#   pValue     the value to look for
+		#   pxValue    the value to look for
 		#   returns    a list of numbers
 		#   see        FindValue
 		#@ aka  The positions of the given value (works for item-style lookups too).
@@ -2551,7 +2551,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Returns the positions of the pairs that hold any of the given values, ignoring case.
 	#
-	#   paValues   the values to look for
+	#   pxValues   the values to look for
 	#   returns    a list of numbers
 	#   see        FindValue
 		#>
@@ -2608,7 +2608,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	# Returns the position of the pair that holds the given value for the nth time, ignoring case.
 	#
 	#   _n_        which occurrence, counting from 1
-	#   pValue     the value to look for
+	#   pxValue    the value to look for
 	#   returns    a number, the position of that pair
 	#   warning    when there are fewer than n occurrences the call raises an error (index out of
 	#              range) instead of answering 0
@@ -2636,7 +2636,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the position of the first pair that holds the given value.
 	#
-	#   pValue     the value to look for
+	#   pxValue    the value to look for
 	#   returns    a number, the position of the first pair holding the value
 	#   warning    when no pair holds the value the call raises an error (index out of range)
 	#              instead of answering 0
@@ -2675,7 +2675,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the position of the last pair that holds the given value, 0 when none does.
 	#
-	#   pValue     the value to look for
+	#   pxValue    the value to look for
 	#   returns    a number
 	#   see        FindValue, FindFirstOccurrenceOfValue
 	def FindLastOccurrenceOfValue(pxValue)
@@ -2697,7 +2697,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the positions of the pairs that hold the given value.
 	#
-	#   pValue     the value to look for
+	#   pxValue    the value to look for
 	#   returns    a list of numbers
 	#   see        FindValue, KeysByValue
 	def FindKeysByValue(pxValue)
@@ -2761,7 +2761,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	# Returns the position of the nth pair that holds the given value.
 	#
 	#   _n_        which occurrence, from 1
-	#   pValue     the value to look for
+	#   pxValue    the value to look for
 	#   returns    a number
 	#   see        FindNthOccurrenceOfValue
 	def FindNthKeyByValue(xN, pxValue)
@@ -2782,7 +2782,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the position of the first pair that holds the given value.
 	#
-	#   pValue     the value to look for
+	#   pxValue    the value to look for
 	#   returns    a number
 	#   see        FindFirstOccurrenceOfValue
 	def FindFirstKeyByValue(pxValue)
@@ -2812,7 +2812,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the key of the last pair that holds the given value.
 	#
-	#   pValue     the value to look for
+	#   pxValue    the value to look for
 	#   returns    a string
 	#   note       unlike FindFirstKeyByValue, which answers a position, it answers the key
 	#   see        FindFirstKeyByValue
@@ -2832,7 +2832,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the key of the first pair that holds the given value.
 	#
-	#   pValue     the value to look for
+	#   pxValue    the value to look for
 	#   returns    a string
 	#   see        KeysByValue, FindKeysByValue
 	def KeyByValue(pxValue)
@@ -2852,7 +2852,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the keys of every pair that holds the given value.
 	#
-	#   pValue     the value to look for
+	#   pxValue    the value to look for
 	#   returns    a list of strings
 	#   see        KeyByValue, FindKeysByValue
 	def KeysByValue(pxValue)
@@ -2867,7 +2867,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the keys of the pairs holding any of the given values, once each, in order.
 	#
-	#   paValues   the values to look for
+	#   pxValues   the values to look for
 	#   returns    a list of the keys
 	#   note       a text is found inside a longer text value too, as KeysByValue finds it
 	#   see        KeysByValue
@@ -2897,7 +2897,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the keys of the pairs at the given positions.
 	#
-	#   panPos     the positions
+	#   pviPos     the positions
 	#   returns    a list of strings
 	#   see        ValuesAtPositions
 	def KeysAtPositions(pviPos)
@@ -2981,7 +2981,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns the positions of the pairs whose value is the given list.
 	#
-	#   paList     the list to look for
+	#   pxList     the list to look for
 	#   returns    a list of numbers
 	#   see        FindTheseLists
 	def FindList(pxList) # Add case sensitivity
@@ -3013,7 +3013,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns the positions of the pairs whose value is one of the given lists.
 	#
-	#   paLists    the lists, as a list of lists
+	#   pxLists    the lists, as a list of lists
 	#   returns    a list of numbers
 	#   see        FindList
 	def FindTheseLists(pxLists)
@@ -3042,7 +3042,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns each given list with the positions of the pairs whose value is that list.
 	#
-	#   paLists    the lists, as a list of lists
+	#   pxLists    the lists, as a list of lists
 	#   returns    a list of [ list, positions ] pairs
 	#   see        FindTheseLists
 	def TheseListsZ(pxLists)
@@ -3119,7 +3119,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns the positions of the pairs whose value is the given number.
 	#
-	#   paNumber   the number to look for
+	#   pxNumber   the number to look for
 	#   returns    a list of numbers
 	#   see        FindValue
 	def FindNumber(pxNumber) # Add case sensitivity
@@ -3140,7 +3140,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns the given number with the positions of the pairs that hold it.
 	#
-	#   paNumber   the number to look for
+	#   pxNumber   the number to look for
 	#   returns    a pair, [ number, positions ]
 	#   see        FindValue
 	def NumberZ(pxNumber)
@@ -3156,7 +3156,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns the positions of the pairs whose value is any of the given numbers, in order.
 	#
-	#   paNumbers  the numbers to look for, as a list
+	#   pxNumbers  the numbers to look for, as a list
 	#   returns    a list of numbers
 	#   see         FindValue
 	def FindTheseNumbers(pxNumbers)
@@ -3185,7 +3185,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns each given number with the positions of the pairs that hold it.
 	#
-	#   paNumbers  the numbers to look for, as a list
+	#   pxNumbers  the numbers to look for, as a list
 	#   returns    a list of [ number, positions ] pairs
 	#   see         FindValue
 	def TheseNumbersZ(pxNumbers)
@@ -3258,7 +3258,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns the positions of the pairs whose value is the given text.
 	#
-	#   paString   the text to look for
+	#   pxString   the text to look for
 	#   returns    a list of numbers
 	#   see        FindValue
 	def FindString(pxString) # Add case sensitivity
@@ -3279,7 +3279,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns the given text with the positions of the pairs that hold it.
 	#
-	#   paString   the text to look for
+	#   pxString   the text to look for
 	#   returns    a pair, [ text, positions ]
 	#   see        FindValue
 	def StringZ(pxString)
@@ -3295,7 +3295,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns the positions of the pairs whose value is any of the given texts, in order.
 	#
-	#   paStrings  the texts to look for, as a list
+	#   pxStrings  the texts to look for, as a list
 	#   returns    a list of numbers
 	#   see         FindValue
 	def FindTheseStrings(pxStrings)
@@ -3324,7 +3324,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 	# Returns each given text with the positions of the pairs that hold it.
 	#
-	#   paStrings  the texts to look for, as a list
+	#   pxStrings  the texts to look for, as a list
 	#   returns    a list of [ text, positions ] pairs
 	#   see         FindValue
 	def TheseStringsZ(pxStrings)
@@ -3588,7 +3588,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	#===========================================================================#
 	# TRUE if some list value holds the given item.
 	#
-	#   pItem      the item to look for inside the list values
+	#   pxItem     the item to look for inside the list values
 	#   returns    TRUE or FALSE
 	#   see        FindItem
 	#TODO // Add case sensitivity
@@ -3638,7 +3638,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	#=======================================================================#
 	# Returns, for each list value holding the item, the pair's position and the item's positions inside that list.
 	#
-	#   pItem      the item to look for inside the list values
+	#   pxItem     the item to look for inside the list values
 	#   returns    a list of [ position of the pair, list of positions of the item ] pairs
 	#   see        Items, NumberOfItems
 	#   example    o1 = new stzHashList([ :one = :NONE, :two = [ :is, :will, :can ], :three = [ :can, :will ] ])
@@ -3707,7 +3707,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Returns the places of the given items, as [ pair position, position in the value ] pairs.
 	#
-	#   paItems    the items to look for
+	#   pxItems    the items to look for
 	#   returns    a list of pairs
 	#   see        FindItem
 		#>
@@ -3788,7 +3788,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Returns each given item with its places, as [ item, [ [ pair position, [ positions ] ], ... ] ] pairs.
 	#
-	#   paItems    the items to look for
+	#   pxItems    the items to look for
 	#   returns    a list of pairs
 	#   see        FindTheseItems
 		#>
@@ -3925,7 +3925,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	# Tells where the item occurs for the nth time among the list values, as a pair and places inside it.
 	#
 	#   _n_        which occurrence, from 1, or :First or :Last
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a pair, [ pair position, positions inside its value ], or 0 when absent
 	#   see        FindFirstItem
 	#TODO // Add case sensitivity
@@ -3955,7 +3955,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	#---------------------------------------------------------------------------------------#
 	# Tells where the item first occurs among the list values, as a pair and places inside it.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a pair, [ pair position, positions inside its value ], or 0 when absent
 	#   see        FindItem
 	#TODO // Add case sensitivity
@@ -4002,7 +4002,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	#--------------------------------------------------------------------------------------#
 	# Tells where the item last occurs among the list values, as a pair and places inside it.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a pair, [ pair position, positions inside its value ], or 0 when absent
 	#   see        FindFirstItem
 	#TODO // Add case sensitivity
@@ -4034,7 +4034,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	#----------------------------------------------------------------------#
 	# Returns where the item occurs, as [ pair position, [ positions in the value ] ] pairs.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a list of pairs
 	#   see        FindItem
 	#TODO // Add case sensitivity
@@ -4055,7 +4055,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Returns how many pairs have a list value that holds the item.
 	#
-	#   pValue     the item to look for
+	#   pxValue    the item to look for
 	#   returns    a number
 	#   see        KeysByItemInList
 	def NumberOfKeysByItemInList(pxValue) ### Fixed: was missing pValue param
@@ -4077,7 +4077,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Returns the position of the first pair whose list value holds the item, 0 when none.
 	#
-	#   pValue     the item to look for
+	#   pxValue    the item to look for
 	#   returns    a number
 	#   see        KeysByItemInList
 		#>
@@ -4111,7 +4111,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Returns the position of the last pair whose list value holds the item, 0 when none.
 	#
-	#   pValue     the item to look for
+	#   pxValue    the item to look for
 	#   returns    a number
 	#   see        KeysByItemInList
 	def FindLastKeyByItemInList(pxValue)
@@ -4126,7 +4126,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Returns the key of the first pair whose list value holds the item, an empty text when none.
 	#
-	#   pValue     the item to look for
+	#   pxValue    the item to look for
 	#   returns    a string
 	#   see        KeysByItemInList
 	def KeyByItemInList(pxValue)
@@ -4143,7 +4143,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 		end
 	# Returns the keys of the pairs whose list value holds the item, in order.
 	#
-	#   pValue     the item to look for
+	#   pxValue    the item to look for
 	#   returns    a list of the keys
 	#   see        FindKeysByItem
 	def KeysByItemInList(pxValue)
@@ -4160,7 +4160,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 		# Returns the keys of the pairs whose list value holds the item, in order.
 		#
-		#   pValue     the item to look for
+		#   pxValue    the item to look for
 		#   returns    a list of the keys
 		#   see        FindKeysByItem
 		def KeysByItem(pxValue)
@@ -4323,7 +4323,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# TRUE if the given class occurs among the values.
 	#
-	#   pcClass    the class, as text
+	#   pxClass    the class, as text
 	#   returns    TRUE or FALSE
 	#   see        ContainsClasses, Classes
 	def ContainsClass(pxClass)
@@ -4363,7 +4363,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# TRUE if every one of the given classes occurs among the values.
 	#
-	#   pacClasses   the classes, as a list of text
+	#   pxClasses    the classes, as a list of text
 	#   returns      TRUE or FALSE
 	#   see          ContainsClass
 	def ContainsClasses(pxClasses)
@@ -4434,7 +4434,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the keys whose value is the given class, matched as a whole value.
 	#
-	#   pcClass    the class: a value, a list when the values are lists, or its text form as Classes gives it
+	#   pxClass    the class: a value, a list when the values are lists, or its text form as Classes gives it
 	#   returns    a list of the keys; empty when no value is of that class
 	#   see        Classes
 	def Klass(pxClass)
@@ -4511,7 +4511,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Counts the pairs whose value is the given class.
 	#
-	#   pcClass    the class: a value, or its text form as Classes gives it
+	#   pxClass    the class: a value, or its text form as Classes gives it
 	#   returns    a number; 0 for a class that is absent
 	#   see        Classes
 	def NumberOfValuesInClass(pxClass)
@@ -4646,7 +4646,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns how many pairs each of the given classes holds.
 	#
-	#   pacClasses   the classes, as a list of text
+	#   pvtClasses   the classes, as a list of text
 	#   returns      a list of numbers
 	#   see          ClassesSizes
 	def TheseClassesSizes(pvtClasses)
@@ -4743,7 +4743,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the share of the pairs whose value is the given class.
 	#
-	#   pcClass    the class: a value, or its text form as Classes gives it
+	#   pxClass    the class: a value, or its text form as Classes gives it
 	#   returns    a number from 0 to 1
 	#   see        Classes
 	def KlassFreq(pxClass)
@@ -4918,7 +4918,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the share of the pairs in each of the given classes.
 	#
-	#   pacClasses   the classes, as a list of text
+	#   pvtClasses   the classes, as a list of text
 	#   returns      a list of numbers
 	#   see          ClassesFrequencies
 	def TheseClassesFrequencies(pvtClasses)
@@ -5665,7 +5665,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 	# Returns the keys of the pairs whose list value holds the class, in order.
 	#
-	#   pcClass    the class, as text
+	#   pxClass    the class, as text
 	#   returns    a list of the keys
 	#   see        Klass
 	def KlassInList(pxClass)
@@ -5674,7 +5674,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 	end
 		# Returns the keys of the pairs whose list value holds the class, as a stzList; a misspelling of KlassInListQ.
 		#
-		#   pcClass    the class, as text
+		#   pxClass    the class, as text
 		#   returns    a stzList
 		#   see        KlassInList
 		#   status     deprecated
@@ -5830,8 +5830,8 @@ this: lefttoright
 
 	# Applies an operator to the hash list and a value, such as the bracket form that reads a value by key.
 	#
-	#   pOp        the operator
-	#   pValue     the right-hand value
+	#   pxOp       the operator
+	#   pxValue    the right-hand value
 	#   returns    the result of the operator
 	#@ aka  The operator overloads of the hash list ([] = value by key, ...).
 	def operator(pxOp,pxValue)

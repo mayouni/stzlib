@@ -88,7 +88,7 @@ class stzDeepList from stzList
 		end
 	# Returns the paths of every item equal to the given one, at any depth.
 	#
-	#   pItem      the item to look for, a text, a number or a list
+	#   pxItem     the item to look for, a text, a number or a list
 	#   returns    a list of paths; [ ] when the item is absent
 	#   note       the comparison is case-sensitive: "X" does not find "x"; a sublist is found as a
 	#              whole, as an item of its parent
@@ -111,7 +111,7 @@ class stzDeepList from stzList
 		end
 	# TRUE if the item occurs anywhere in the nested list, at any depth.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    TRUE or FALSE
 	#   see        DeepFind
 	def DeepContains(pxItem)
@@ -119,8 +119,8 @@ class stzDeepList from stzList
 	end
 	# Returns the path back if the item at that path equals the given item, and [ ] when it does not or when the path does not exist.
 	#
-	#   pItem      the item expected at the path
-	#   paPath     the path to test, as 1-based positions
+	#   pxItem     the item expected at the path
+	#   pxPath     the path to test, as 1-based positions
 	#   returns    the path when the item is there, else [ ]
 	#   see        DeepFind, ItemAtPath
 	def DeepFindAt(pxItem, pxPath)
@@ -132,7 +132,7 @@ class stzDeepList from stzList
 	end
 	# Returns the item found by following a path of 1-based positions down the nested list.
 	#
-	#   paPath     the path, such as [2,3,1] for the 1st item of the 3rd item of the 2nd item
+	#   pxPath     the path, such as [2,3,1] for the 1st item of the 3rd item of the 2nd item
 	#   returns    the item; a list when the path ends on a sublist
 	#   warning    an unreachable path (a position past the end, 0, or a step below a plain item)
 	#              raises "Invalid path! it goes deeper than the structure."; a path that is not a
@@ -163,7 +163,7 @@ class stzDeepList from stzList
 		end
 	# Returns the items at several paths at once, in the order of the paths, leaving out the paths that lead nowhere.
 	#
-	#   paPaths    a list of paths, each a list of 1-based positions
+	#   pxPaths    a list of paths, each a list of 1-based positions
 	#   returns    a list of items
 	#   note       unlike ItemAtPath it never raises: a bad path is skipped silently, so the answer
 	#              can be shorter than the list of paths
@@ -205,7 +205,7 @@ class stzDeepList from stzList
 	end
 	# Returns the given path followed by the paths of everything beneath it, as a list of paths.
 	#
-	#   paPath     the path of the item to open up
+	#   pxPath     the path of the item to open up
 	#   returns    a list of paths; just the given path when it is a plain item
 	#   note       a path that does not exist answers itself unchecked, as the only path of the list
 	#   see        CollapsePath, Paths
@@ -221,7 +221,7 @@ class stzDeepList from stzList
 	end
 	# Returns the one-position path of the top-level item that contains the given path.
 	#
-	#   paPath     a path of any depth
+	#   pxPath     a path of any depth
 	#   returns    a list holding the first position; [ ] for an empty path
 	#   see        ExpandPath
 	def CollapsePath(pxPath)

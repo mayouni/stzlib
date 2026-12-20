@@ -56,7 +56,7 @@ class stzListBounder from stzObject
 
 	# Builds a bounder over a list, given as a list or as a stzList object.
 	#
-	#   pListOrObj   the list to inspect, or a stzList whose content is copied, any other value
+	#   pxListOrObj  the list to inspect, or a stzList whose content is copied, any other value
 	#                raises an error
 	#   returns      nothing; the object is built
 	#   note         the bounder works on its own copy: removing bounds never changes the list or
@@ -230,7 +230,7 @@ class stzListBounder from stzObject
 
 	# Returns several sections of the list in one call, one list of items per section.
 	#
-	#   paSections   the sections to read, each [ first, last ]
+	#   pxSections   the sections to read, each [ first, last ]
 	#   returns      a list of lists
 	#   note         ManySections is the same call; SectionsQ returns a stzList
 	#   warning      a section outside the list raises the error of Section
@@ -307,8 +307,8 @@ class stzListBounder from stzObject
 	end
 	# TRUE if a text sits between the list's two items, or between every pair of items, inside another text.
 	#
-	#   pItem      the text that must sit between the bounds
-	#   pIn        the text to look in, also accepted as :In = text
+	#   pxItem     the text that must sit between the bounds
+	#   pxIn       the text to look in, also accepted as :In = text
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       the list is a pair [ open, close ] or a list of such pairs, and every pair must
 	#              hold: abc with [ "<", ">" ] is TRUE in x <abc> y and FALSE in x abc y; case
@@ -344,7 +344,7 @@ class stzListBounder from stzObject
 	end
 	# TRUE if the first item of the list equals the first bound and its last item equals the second.
 	#
-	#   paBounds   the pair of bounds [ open, close ], or one value used for both ends
+	#   pxBounds   the pair of bounds [ open, close ], or one value used for both ends
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       case counts: IsBoundedByCS(paBounds, 0) ignores it; on an empty list it raises
 	#              Index outside the list! instead of answering FALSE
@@ -401,7 +401,7 @@ class stzListBounder from stzObject
 		end
 	# Deletes the first and the last items if they equal the given bounds, in place.
 	#
-	#   paBounds   the pair of bounds [ open, close ], or one value used for both ends
+	#   pxBounds   the pair of bounds [ open, close ], or one value used for both ends
 	#   returns    nothing; the content changes. RemoveBoundsQ returns the bounder for chaining
 	#   note       when the list is not bounded by them nothing happens and nothing is said;
 	#              RemoveBoundsCS(paBounds, 0) ignores case
@@ -415,7 +415,7 @@ class stzListBounder from stzObject
 		end
 	# Returns the list without its first and last items if they equal the given bounds, leaving the bounder as it was.
 	#
-	#   paBounds   the pair of bounds [ open, close ], or one value used for both ends
+	#   pxBounds   the pair of bounds [ open, close ], or one value used for both ends
 	#   returns    a list
 	#   note       the list comes back whole when it is not bounded by them
 	#   see        RemoveBounds, Middle
@@ -486,8 +486,8 @@ class stzListBounder from stzObject
 
 	# Returns a run of items given its first position and how many items it holds.
 	#
-	#   nStart     the first position
-	#   nCount     how many items to take
+	#   xStart     the first position
+	#   xCount     how many items to take
 	#   returns    a list
 	#   note       a count that runs past the end is cut at the end of the list and a count of 0
 	#              gives [ ]; a start of 0 raises error R2 Array Access (Index out of range); RangeQ

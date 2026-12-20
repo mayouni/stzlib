@@ -44,7 +44,7 @@ class stzListTrimmer from stzObject
 
 	# Builds a trimmer over a list or over a stzList object, working on its own copy, so the list passed in is never changed.
 	#
-	#   pListOrObj   a list, or a stzList object, to be trimmed
+	#   pxListOrObj  a list, or a stzList object, to be trimmed
 	#   returns      nothing; the object is built
 	#   warning      any other kind of value raises "Can't create stzListTrimmer! Parameter must be
 	#                a list or stzList object."
@@ -241,7 +241,7 @@ class stzListTrimmer from stzObject
 		end
 	# Removes every repeat of one given item at both ends of the list, in place, comparing case-sensitively.
 	#
-	#   pItem      the item to strip from both ends
+	#   pxItem     the item to strip from both ends
 	#   returns    nothing; use TrimItemQ to chain
 	#   note       TrimItem("x") on x X a x b x X removes only the first x: a trailing X is another
 	#              item; TrimItemCS(pItem, 0) ignores case
@@ -279,7 +279,7 @@ class stzListTrimmer from stzObject
 	end
 	# Removes every repeat of one given item from the start of the list, in place, comparing case-sensitively.
 	#
-	#   pItem      the item to strip from the start
+	#   pxItem     the item to strip from the start
 	#   returns    nothing
 	#   note       TrimItemFromLeftCS(pItem, 0) ignores case; a list of only that item is emptied
 	#   see        TrimItem, TrimItemFromRight
@@ -312,7 +312,7 @@ class stzListTrimmer from stzObject
 	end
 	# Removes every repeat of one given item from the end of the list, in place, comparing case-sensitively.
 	#
-	#   pItem      the item to strip from the end
+	#   pxItem     the item to strip from the end
 	#   returns    nothing
 	#   note       TrimItemFromRightCS(pItem, 0) ignores case; a list of only that item is emptied
 	#   see        TrimItem, TrimItemFromLeft
@@ -451,7 +451,7 @@ class stzListTrimmer from stzObject
 
 	# Keeps only the first n items of the list, in place.
 	#
-	#   n          how many items to keep
+	#   xN         how many items to keep
 	#   returns    nothing; use TrimToSizeQ to chain
 	#   note       an n larger than the list changes nothing; 0 or a negative n empties the list
 	#              without an error
@@ -476,7 +476,7 @@ class stzListTrimmer from stzObject
 		end
 	# Returns the first n items of the list, leaving the object unchanged.
 	#
-	#   n          how many items to keep
+	#   xN         how many items to keep
 	#   returns    a list; the whole list when n is larger
 	#   see        TrimToSize
 	def TrimmedToSize(xN)

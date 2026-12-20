@@ -45,7 +45,7 @@ class stzListLeadTrail from stzObject
 
 	# Builds a lead-and-trail helper over a list or over a stzList object, working on its own copy, so the list passed in is never changed.
 	#
-	#   pListOrObj   a list, or a stzList object, whose beginning and end are examined
+	#   pxListOrObj  a list, or a stzList object, whose beginning and end are examined
 	#   returns      nothing; the object is built
 	#   warning      any other kind of value raises "Can't create stzListLeadTrail! Parameter must
 	#                be a list or stzList object."
@@ -432,7 +432,7 @@ class stzListLeadTrail from stzObject
 	end
 	# TRUE if the first item equals the given item, compared case-sensitively.
 	#
-	#   pItem      the item expected first
+	#   pxItem     the item expected first
 	#   returns    TRUE or FALSE; FALSE for an empty list
 	#   note       StartsWithCS(pItem, 0) ignores case
 	#   see        EndsWith, StartsWithCS
@@ -457,7 +457,7 @@ class stzListLeadTrail from stzObject
 	end
 	# TRUE if the last item equals the given item, compared case-sensitively.
 	#
-	#   pItem      the item expected last
+	#   pxItem     the item expected last
 	#   returns    TRUE or FALSE; FALSE for an empty list
 	#   note       EndsWithCS(pItem, 0) ignores case
 	#   see        StartsWith, EndsWithCS

@@ -61,7 +61,7 @@ class stzListSplits from stzObject
 
 	# Builds a splitter over a list, given as a list or as a stzList object.
 	#
-	#   pListOrObj   the list to cut, or a stzList whose content is copied, any other value raises
+	#   pxListOrObj  the list to cut, or a stzList whose content is copied, any other value raises
 	#                an error
 	#   returns      nothing; the object is built
 	#   note         the splitter works on its own copy and never changes the list or the stzList
@@ -136,7 +136,7 @@ class stzListSplits from stzObject
 	end
 	# Cuts the list into parts at an item or a position, in place, so the content becomes a list of parts.
 	#
-	#   pItemOrPos   an item to cut at, a position, or a pair such as [ :After, 3 ] or [ :Before, 3
+	#   pxItemOrPos  an item to cut at, a position, or a pair such as [ :After, 3 ] or [ :Before, 3
 	#                ]
 	#   returns      nothing; the content changes. SplitQ returns the splitter for chaining
 	#   note         the cut item starts the next part and is kept, and an item that is absent
@@ -160,7 +160,7 @@ class stzListSplits from stzObject
 
 	# Cuts the list so that a new part starts at each given position, in place.
 	#
-	#   panPos     the positions where a new part starts, each from 1
+	#   pviPos     the positions where a new part starts, each from 1
 	#   returns    nothing; the content changes. SplitAtPositionsQ returns the splitter for chaining
 	#   note       position 1 and positions past the end are ignored, and positions given in any
 	#              order or twice are cut once, so [ 4, 2 ] on 1 to 5 gives the parts [ 1 ], [ 2, 3
@@ -191,7 +191,7 @@ class stzListSplits from stzObject
 		end
 		# Cuts the list so that a new part starts at each given position, in place.
 		#
-		#   panPos     the positions where a new part starts, each from 1
+		#   pviPos     the positions where a new part starts, each from 1
 		#   returns    nothing; the content changes
 		#   note       the same call as SplitAtPositions
 		#   see        SplitAtPositions, SplittedAtPositions
@@ -204,7 +204,7 @@ class stzListSplits from stzObject
 			end
 	# Returns the list cut into parts, a new part starting at each given position, leaving the splitter as it was.
 	#
-	#   panPos     the positions where a new part starts, each from 1
+	#   pviPos     the positions where a new part starts, each from 1
 	#   returns    a list of lists
 	#   note       position 1 and positions past the end are ignored; [ 3, 6 ] on a b - c d - e
 	#              gives the parts [ a, b ], [ -, c, d ] and [ -, e ]
@@ -290,7 +290,7 @@ class stzListSplits from stzObject
 		end
 	# Cuts the list just before each occurrence of an item, in place, keeping the item at the start of its part.
 	#
-	#   pItem      the item to cut before
+	#   pxItem     the item to cut before
 	#   returns    nothing; the content changes. SplitBeforeQ returns the splitter for chaining
 	#   note       an absent item leaves the list flat, as it was, where SplitAt wraps it as one
 	#              part; SplitBeforeCS(pItem, 0) ignores case
@@ -363,7 +363,7 @@ class stzListSplits from stzObject
 		end
 	# Cuts the list just after the LAST occurrence of an item, in place, so it makes two parts at most.
 	#
-	#   pItem      the item to cut after
+	#   pxItem     the item to cut after
 	#   returns    nothing; the content changes. SplitAfterQ returns the splitter for chaining
 	#   note       unlike SplitBefore it does not cut at every occurrence: a b - c d - e cut after -
 	#              gives the parts [ a, b, -, c, d, - ] and [ e ]; SplitAfterCS(pItem, 0) ignores
@@ -415,7 +415,7 @@ class stzListSplits from stzObject
 		end
 	# Cuts the list at each occurrence of an item, in place, so the item starts a new part and is kept.
 	#
-	#   pItem      the item to cut at
+	#   pxItem     the item to cut at
 	#   returns    nothing; the content changes. SplitAtQ returns the splitter for chaining
 	#   note       a b - c d - e cut at - gives the parts [ a, b ], [ -, c, d ] and [ -, e ]; an
 	#              absent item gives one part holding everything, where SplitBefore leaves the list
@@ -437,7 +437,7 @@ class stzListSplits from stzObject
 	end
 	# Returns the list cut at each occurrence of an item, leaving the splitter as it was.
 	#
-	#   pItem      the item to cut at
+	#   pxItem     the item to cut at
 	#   returns    a list of lists
 	#   note       the item starts the next part and is kept; SplittedAtCS(pItem, 0) ignores case,
 	#              so X and x both cut
@@ -579,7 +579,7 @@ class stzListSplits from stzObject
 		end
 	# Returns the list cut just before each item that satisfies a condition, leaving the splitter as it was.
 	#
-	#   pcCondition   the test, written with @item for the current item, such as "@item % 3 = 0"
+	#   pxCondition   the test, written with @item for the current item, such as "@item % 3 = 0"
 	#   returns       a list of lists
 	#   note          the item that satisfies the test starts the next part and is kept; 1 to 7 with
 	#                 "@item % 3 = 0" gives the parts [ 1, 2 ], [ 3, 4, 5 ] and [ 6, 7 ]; SplitW
@@ -760,7 +760,7 @@ class stzListSplits from stzObject
 	end
 	# Returns the parts the options cut the list into; the list is unchanged.
 	#
-	#   p          the split options, in the forms SplitXT takes
+	#   xP         the split options, in the forms SplitXT takes
 	#   returns    a list of lists, one per part
 	#   see        SplitXT, SplittedAsSectionsXT
 	def SplittedXT(xP)
@@ -788,7 +788,7 @@ class stzListSplits from stzObject
 		end
 	# Returns the [ first, last ] position pair of each part the options give; the list is unchanged.
 	#
-	#   p          the split options, in the forms SplitXT takes
+	#   xP         the split options, in the forms SplitXT takes
 	#   returns    a list of [ first, last ] pairs
 	#   see        SplittedXT, SplitAsSectionsXT
 	def SplittedAsSectionsXT(xP)

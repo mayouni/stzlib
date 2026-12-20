@@ -375,7 +375,7 @@ class stzListOfLists from stzList
 
 	# Replaces all the lists by a new list of lists, in place.
 	#
-	#   paList     the new list of lists, or :With = list
+	#   pxList     the new list of lists, or :With = list
 	#   returns    nothing; the content changes
 	#   note       raises an error when the argument is not a list of lists
 	#   see        Updated
@@ -398,7 +398,7 @@ class stzListOfLists from stzList
 	end
 		# Replaces all the lists by a new list of lists, in place.
 		#
-		#   paList     the new list of lists, or :With = list
+		#   pxList     the new list of lists, or :With = list
 		#   returns    nothing; the content changes
 		#   note       raises an error when the argument is not a list of lists
 		#   see        Update
@@ -408,7 +408,7 @@ class stzListOfLists from stzList
 		end
 		# Replaces all the lists by a new list of lists, in place.
 		#
-		#   paList     the new list of lists, or :By = list
+		#   pxList     the new list of lists, or :By = list
 		#   returns    nothing; the content changes
 		#   note       raises an error when the argument is not a list of lists
 		#   see        Update
@@ -417,7 +417,7 @@ class stzListOfLists from stzList
 		end
 		# Replaces all the lists by a new list of lists, in place.
 		#
-		#   paList     the new list of lists, or :Using = list
+		#   pxList     the new list of lists, or :Using = list
 		#   returns    nothing; the content changes
 		#   note       raises an error when the argument is not a list of lists
 		#   see        Update
@@ -426,7 +426,7 @@ class stzListOfLists from stzList
 		end
 	# Returns the given list as it is, without checking it; the object is unchanged.
 	#
-	#   paList     the list to hand back
+	#   pxList     the list to hand back
 	#   returns    the list that was given
 	#   note       the body only returns its argument: nothing is validated and the object keeps its
 	#              lists
@@ -454,7 +454,7 @@ class stzListOfLists from stzList
 
 	# Appends one list after the last list, in place.
 	#
-	#   paList     the list to append
+	#   pxList     the list to append
 	#   returns    nothing; the content changes
 	#   note       the result must still be a list of lists, so a non-list raises an error
 	#   see        AddManyLists
@@ -482,7 +482,7 @@ class stzListOfLists from stzList
 	end
 		# Appends each of the given lists after the last list, in place.
 		#
-		#   paListOfLists   the lists to append
+		#   pxListOfLists   the lists to append
 		#   returns         nothing; the content changes
 		#   note            raises an error when the argument is not a list of lists
 		#   see             AddList
@@ -599,7 +599,7 @@ class stzListOfLists from stzList
 		end
 	# Returns [ list, position ] pairs for every occurrence of an item inside the lists; the match is case-sensitive.
 	#
-	#   pItem      the item to look for, text or number
+	#   pxItem     the item to look for, text or number
 	#   returns    a list of [ list position, position in the list ] pairs
 	#   note       [ ] when the item is absent
 	#   see        FindManyInLists, ContainsItem
@@ -656,7 +656,7 @@ class stzListOfLists from stzList
 		end
 	# Returns [ list, position ] pairs for every occurrence of any of the given items inside the lists.
 	#
-	#   paItems    the items to look for
+	#   pxItems    the items to look for
 	#   returns    a list of [ list position, position in the list ] pairs
 	#   see        FindInLists
 		#>
@@ -666,7 +666,7 @@ class stzListOfLists from stzList
 	end
 		# Returns where several items occur inside the lists.
 		#
-		#   paItems    the items to look for
+		#   pxItems    the items to look for
 		#   returns    a list of [ list position, position in the list ] pairs
 		#   see        FindManyInLists
 		#< @FunctionAlternativeForms
@@ -681,8 +681,8 @@ class stzListOfLists from stzList
 
 	# Returns where a sublist occurs in the lists, with the case dial.
 	#
-	#   paSubList        the sublist to look for, at least two items
-	#   pCaseSensitive   1 to compare with case, 0 to ignore it
+	#   pxSubList        the sublist to look for, at least two items
+	#   pxCaseSensitive  1 to compare with case, 0 to ignore it
 	#   returns          a list of [ list position, start positions ] pairs
 	#   see              FindSubList
 	def FindSubListInListsCS(pxSubList, pxCaseSensitive)
@@ -690,7 +690,7 @@ class stzListOfLists from stzList
 	end
 	# Returns where a sublist occurs in the lists.
 	#
-	#   paSubList   the sublist to look for
+	#   pxSubList   the sublist to look for
 	#   returns     a list of [ list position, start positions ] pairs
 	#   see         FindSubList
 	def FindSubListInList(pxSubList)
@@ -702,7 +702,7 @@ class stzListOfLists from stzList
 
 	# Returns the positions of the lists that meet a condition.
 	#
-	#   pcCondition   a condition on @list, the current list
+	#   pxCondition   a condition on @list, the current list
 	#   returns       a list of positions
 	#   see           FindSmallestLists
 	#@ aka  The positions of the sublists satisfying the W condition.
@@ -1304,7 +1304,7 @@ class stzListOfLists from stzList
 		# Returns the items at position n of the lists, as an object of the requested type.
 		#
 		#   _n_            the position inside each list
-		#   pcReturnType   the type wanted, :stzList, :stzListOfLists or :stzListOfPairs
+		#   pxReturnType   the type wanted, :stzList, :stzListOfLists or :stzListOfPairs
 		#   returns        a stzList, stzListOfLists or stzListOfPairs
 		#   note           any other type raises "Unsupported return type!"
 		#   see            ItemsAtPositionN
@@ -1826,7 +1826,7 @@ class stzListOfLists from stzList
 			end
 		# Pads every shorter list with the given item up to the size of the longest list, in place.
 		#
-		#   pItem      the item to pad with
+		#   pxItem     the item to pad with
 		#   returns    nothing; the content changes
 		#   see        Extend, ExtendTo
 		def ExtendWith(pxItem)
@@ -1837,7 +1837,7 @@ class stzListOfLists from stzList
 			end
 		# Pads every shorter list with the given item up to the size of the longest list, in place.
 		#
-		#   pItem      the item to pad with
+		#   pxItem     the item to pad with
 		#   returns    nothing; the content changes
 		#   see        ExtendWith
 		def ExtendEachListWith(pxItem)
@@ -1862,7 +1862,7 @@ class stzListOfLists from stzList
 			end
 		# Pads every shorter list with the given item up to the size of the longest list, in place.
 		#
-		#   pItem      the item to pad with
+		#   pxItem     the item to pad with
 		#   returns    nothing; the content changes
 		#   see        ExtendWith
 		def StretchWith(pxItem)
@@ -1873,7 +1873,7 @@ class stzListOfLists from stzList
 			end
 		# Pads every shorter list with the given item up to the size of the longest list, in place.
 		#
-		#   pItem      the item to pad with
+		#   pxItem     the item to pad with
 		#   returns    nothing; the content changes
 		#   see        ExtendWith
 		def StretchEachListWith(pxItem)
@@ -1884,7 +1884,7 @@ class stzListOfLists from stzList
 			end
 		# Pads every shorter list with the given item up to the size of the longest list, in place.
 		#
-		#   pItem      the item to pad with
+		#   pxItem     the item to pad with
 		#   returns    nothing; the content changes
 		#   see        ExtendWith
 		#@ aka  --
@@ -1896,7 +1896,7 @@ class stzListOfLists from stzList
 			end
 		# Pads every shorter list with the given item up to the size of the longest list, in place.
 		#
-		#   pItem      the item to pad with
+		#   pxItem     the item to pad with
 		#   returns    nothing; the content changes
 		#   see        ExtendWith
 		def CompleteEachListXT(pxItem)
@@ -1907,7 +1907,7 @@ class stzListOfLists from stzList
 			end
 		# Pads every shorter list with the given item up to the size of the longest list, in place.
 		#
-		#   pItem      the item to pad with
+		#   pxItem     the item to pad with
 		#   returns    nothing; the content changes
 		#   see        ExtendWith
 		def CompleteWith(pxItem)
@@ -1918,7 +1918,7 @@ class stzListOfLists from stzList
 			end
 		# Pads every shorter list with the given item up to the size of the longest list, in place.
 		#
-		#   pItem      the item to pad with
+		#   pxItem     the item to pad with
 		#   returns    nothing; the content changes
 		#   note       a misspelling of CompleteEachListWith, kept as an alias
 		#   see        ExtendWith
@@ -1938,7 +1938,7 @@ class stzListOfLists from stzList
 			end
 		# Pads every shorter list with the given item up to the size of the longest list, in place.
 		#
-		#   pItem      the item to pad with
+		#   pxItem     the item to pad with
 		#   returns    nothing; the content changes
 		#   see        ExtendWith
 		def JustifyEachListXT(pxItem)
@@ -1949,7 +1949,7 @@ class stzListOfLists from stzList
 			end
 		# Pads every shorter list with the given item up to the size of the longest list, in place.
 		#
-		#   pItem      the item to pad with
+		#   pxItem     the item to pad with
 		#   returns    nothing; the content changes
 		#   see        ExtendWith
 		def JustifyWith(pxItem)
@@ -2430,7 +2430,7 @@ class stzListOfLists from stzList
 	# Pads each list to n items with the given items in turn, in place.
 	#
 	#   _n_        the size to reach
-	#   paItems    the items to pad with
+	#   pxItems    the items to pad with
 	#   returns    nothing; the content changes
 	#   see        ExtendToWith
 	def ExtendToWithItemsIn(xN, pxItems)
@@ -2461,7 +2461,7 @@ class stzListOfLists from stzList
 		# Pads each list to n items with the given items in turn, in place.
 		#
 		#   _n_        the size to reach
-		#   paItems    the items to pad with
+		#   pxItems    the items to pad with
 		#   returns    nothing; the content changes
 		#   see        ExtendTo
 		def ExtendToUsingItemsIn(xN, pxItems)
@@ -2473,7 +2473,7 @@ class stzListOfLists from stzList
 	# Returns a copy padded to n items with the given items in turn.
 	#
 	#   _n_        the size to reach
-	#   paItems    the items to pad with
+	#   pxItems    the items to pad with
 	#   returns    a list of lists
 	#   see        ExtendedTo
 	def ExtendedToWithItemsIn(xN, pxItems)
@@ -2489,7 +2489,7 @@ class stzListOfLists from stzList
 
 	# Pads every list to the longest size with the given items in turn, in place.
 	#
-	#   paItems    the items to pad with
+	#   pxItems    the items to pad with
 	#   returns    nothing; the content changes
 	#   see        ExtendWith
 	def ExtendWithItemsIn(pxItems)
@@ -2501,7 +2501,7 @@ class stzListOfLists from stzList
 		end
 		# Pads every list to the longest size with the given items in turn, in place.
 		#
-		#   paItems    the items to pad with
+		#   pxItems    the items to pad with
 		#   returns    nothing; the content changes
 		#   see        ExtendWith
 		def ExtendUsingItemsIn(pxItems)
@@ -2512,7 +2512,7 @@ class stzListOfLists from stzList
 			end
 	# Returns a copy padded to the longest size with the given items in turn.
 	#
-	#   paItems    the items to pad with
+	#   pxItems    the items to pad with
 	#   returns    a list of lists
 	#   see        Extended
 	def ExtendedWithItemsIn(pxItems)
@@ -2706,7 +2706,7 @@ class stzListOfLists from stzList
 	# Cuts the lists longer than n to n items and pads the shorter ones with the item up to n, in place.
 	#
 	#   _n_        the size every list ends with
-	#   pItem      the item that pads the shorter lists
+	#   pxItem     the item that pads the shorter lists
 	#   returns    nothing; the content changes
 	#   see        ShrinkTo
 	def ShrinkToWith(xN, pxItem)
@@ -2767,7 +2767,7 @@ class stzListOfLists from stzList
 		# Cuts the lists longer than n to n items and pads the shorter ones with the item up to n, in place.
 		#
 		#   _n_        the size every list ends with
-		#   pItem      the item that pads the shorter lists
+		#   pxItem     the item that pads the shorter lists
 		#   returns    nothing; the content changes
 		#   see        ShrinkTo
 		#>
@@ -2787,7 +2787,7 @@ class stzListOfLists from stzList
 	# Returns a copy with the lists cut to n items or padded with the item up to n; the object is unchanged.
 	#
 	#   _n_        the size every list ends with
-	#   pWith      the item that pads the shorter lists
+	#   pxWith     the item that pads the shorter lists
 	#   returns    a list of lists
 	#   see        ShrinkedTo
 		#>
@@ -2798,7 +2798,7 @@ class stzListOfLists from stzList
 		# Returns a copy with the lists cut to n items or padded with the item up to n; the object is unchanged.
 		#
 		#   _n_        the size every list ends with
-		#   pUsing     the item that pads the shorter lists
+		#   pxUsing    the item that pads the shorter lists
 		#   returns    a list of lists
 		#   see        ShrinkedTo
 		#< @FunctionAlternativeForms
@@ -2808,7 +2808,7 @@ class stzListOfLists from stzList
 		# Returns a copy with the lists cut to n items or padded with the item up to n; the object is unchanged.
 		#
 		#   _n_        the size every list ends with
-		#   pBy        the item that pads the shorter lists
+		#   pxBy       the item that pads the shorter lists
 		#   returns    a list of lists
 		#   see        ShrinkedTo
 		def ShrinkedToBy(xN, pxBy)
@@ -2822,7 +2822,7 @@ class stzListOfLists from stzList
 
 	# Pads every shorter list with the given item up to the size of the longest list, in place.
 	#
-	#   pItem      the item to pad with
+	#   pxItem     the item to pad with
 	#   returns    nothing; the content changes
 	#   see        AdjustedWith, Extend
 	def AdjustWith(pxItem)
@@ -2882,7 +2882,7 @@ class stzListOfLists from stzList
 		end
 		# Pads every shorter list with the given item up to the size of the longest list, in place.
 		#
-		#   pItem      the item to pad with
+		#   pxItem     the item to pad with
 		#   returns    nothing; the content changes
 		#   see        AdjustWith
 		def AdjustUsing(pxItem)
@@ -2893,7 +2893,7 @@ class stzListOfLists from stzList
 			end
 	# Returns a copy with every shorter list padded with the given item to the size of the longest; the object is unchanged.
 	#
-	#   pItem      the item to pad with
+	#   pxItem     the item to pad with
 	#   returns    a list of lists
 	#   see        AdjustWith
 	def AdjustedWith(pxItem)
@@ -3017,7 +3017,7 @@ class stzListOfLists from stzList
 		# Pads every list shorter than n with the given item, and cuts every longer list, so each holds exactly n items, in place.
 		#
 		#   _n_        the size every list gets
-		#   pItem      the item to pad with
+		#   pxItem     the item to pad with
 		#   returns    nothing; the content changes
 		#   see        AdjustTo
 		def AdjustToWith(xN, pxItem)
@@ -3383,7 +3383,7 @@ class stzListOfLists from stzList
 
 	# Returns the index entry of an item by position.
 	#
-	#   pEntry     the item whose entry is wanted
+	#   pxEntry    the item whose entry is wanted
 	#   returns    a list of list positions, one per occurrence
 	#   see        Index
 	def EntryByPosition(pxEntry)
@@ -3391,7 +3391,7 @@ class stzListOfLists from stzList
 	end
 	# Returns the index entry of an item by its number of occurrences.
 	#
-	#   pEntry     the item whose entry is wanted
+	#   pxEntry    the item whose entry is wanted
 	#   returns    a number
 	#   see        Index
 	def EntryByNumberOfOccurrence(pxEntry)
@@ -3402,8 +3402,8 @@ class stzListOfLists from stzList
 		end
 	# Returns the index entry of an item, by position or by number of occurrences.
 	#
-	#   pEntry     the item whose entry is wanted
-	#   pcBy       :ByPosition or :ByNumberOfOccurrence
+	#   pxEntry    the item whose entry is wanted
+	#   ptBy       :ByPosition or :ByNumberOfOccurrence
 	#   returns    a list of list positions, or a number
 	#   see        Index
 	def Entry(pxEntry,ptBy)
@@ -3443,7 +3443,7 @@ class stzListOfLists from stzList
 
 	# Returns how many times an item occurs.
 	#
-	#   pEntry     the item to count
+	#   pxEntry    the item to count
 	#   returns    a number
 	#   see        Index
 	def NumberOfOccurrenceOfEntry(pxEntry)
@@ -3454,7 +3454,7 @@ class stzListOfLists from stzList
 		end
 		# Returns how many times an item occurs.
 		#
-		#   pEntry     the item to count
+		#   pxEntry    the item to count
 		#   returns    a number
 		#   see        Index
 		def HowManyEntry(pxEntry)
@@ -3462,7 +3462,7 @@ class stzListOfLists from stzList
 		end
 		# Returns how many times an item occurs.
 		#
-		#   pEntry     the item to count
+		#   pxEntry    the item to count
 		#   returns    a number
 		#   see        Index
 		def HowManyEntries(pxEntry)
@@ -3471,7 +3471,7 @@ class stzListOfLists from stzList
 	# Returns where an item occurs for the nth time.
 	#
 	#   _n_        which occurrence
-	#   pEntry     the item to look for
+	#   pxEntry    the item to look for
 	#   returns    a list position; 0 when there is none
 	#   see        Index
 	def NthOccurrenceOfEntry(xN, pxEntry)
@@ -3487,7 +3487,7 @@ class stzListOfLists from stzList
 		end
 	# Returns where an item first occurs.
 	#
-	#   pEntry     the item to look for
+	#   pxEntry    the item to look for
 	#   returns    a list position; 0 when there is none
 	#   see        Index
 	def FirstOccurrenceOfEntry(pxEntry)
@@ -3495,7 +3495,7 @@ class stzListOfLists from stzList
 	end
 	# Returns where an item last occurs.
 	#
-	#   pEntry     the item to look for
+	#   pxEntry    the item to look for
 	#   returns    a list position; 0 when there is none
 	#   see        Index
 	def LastOccurrenceOfEntry(pxEntry)
@@ -3522,7 +3522,7 @@ class stzListOfLists from stzList
 	end
 	# TRUE if the item occurs inside at least one of the lists; the match is case-sensitive.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    TRUE or FALSE
 	#   see        ListsContainingItem, EachListContains
 	#@ aka  -- WITHOUT CASESENSITIVITY
@@ -3548,7 +3548,7 @@ class stzListOfLists from stzList
 	end
 	# Returns the lists that hold the item; the match is case-sensitive.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a list of lists
 	#   see        ContainsItem
 	#@ aka  -- WITHOUT CASESENSITIVITY
@@ -3592,7 +3592,7 @@ class stzListOfLists from stzList
 		end
 	# TRUE if the item occurs inside every list; the match is case-sensitive.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    TRUE or FALSE
 	#   see        ContainsItem
 		#>
@@ -4290,7 +4290,7 @@ class stzListOfLists from stzList
 
 	# Appends the given values as a new last column, one value to the end of each list in turn, in place.
 	#
-	#   paList     the values, the first going to the first list
+	#   pxList     the values, the first going to the first list
 	#   returns    nothing; the content changes
 	#   note       an empty paList does nothing; with fewer values than lists the remaining lists
 	#              are left unchanged
@@ -4791,7 +4791,7 @@ class stzListOfLists from stzList
 	#===============================================================#
 	# Sorts the lists in place by an expression evaluated on their first item, smallest first.
 	#
-	#   pcExpr     an expression on @item, the first item of each list
+	#   pxExpr     an expression on @item, the first item of each list
 	#   returns    nothing; the content changes
 	#   see        SortedBy, SortOnBy
 	#@ aka  note Bu default the sorting is made by evaluating the first column
@@ -4806,7 +4806,7 @@ class stzListOfLists from stzList
 		end
 		# Sorts the lists in place by an expression evaluated on their first item, smallest first.
 		#
-		#   pcExpr     an expression on @item, the first item of each list
+		#   pxExpr     an expression on @item, the first item of each list
 		#   returns    nothing; the content changes
 		#   see        SortBy
 		#>
@@ -4819,7 +4819,7 @@ class stzListOfLists from stzList
 			end
 		# Sorts the lists in place by an expression evaluated on their first item, smallest first.
 		#
-		#   pcExpr     an expression on @item, the first item of each list
+		#   pxExpr     an expression on @item, the first item of each list
 		#   returns    nothing; the content changes
 		#   see        SortBy
 		def SortUpBy(pxExpr)
@@ -4830,7 +4830,7 @@ class stzListOfLists from stzList
 			end
 	# Returns the lists sorted by an expression evaluated on their first item, smallest first; the object is unchanged.
 	#
-	#   pcExpr     an expression on @item, the first item of each list
+	#   pxExpr     an expression on @item, the first item of each list
 	#   returns    a list of lists
 	#   see        SortBy
 		#>
@@ -4850,7 +4850,7 @@ class stzListOfLists from stzList
  
 	# Sorts the lists in place by an expression evaluated on their first item, largest first.
 	#
-	#   pcExpr     an expression on @item, the first item of each list
+	#   pxExpr     an expression on @item, the first item of each list
 	#   returns    nothing; the content changes
 	#   see        SortBy
 	def SortInDescendingBy(pxExpr)
@@ -4863,7 +4863,7 @@ class stzListOfLists from stzList
 		end
 		# Sorts the lists in place by an expression evaluated on their first item, largest first.
 		#
-		#   pcExpr     an expression on @item, the first item of each list
+		#   pxExpr     an expression on @item, the first item of each list
 		#   returns    nothing; the content changes
 		#   see        SortInDescendingBy
 		def SortDownBy(pxExpr)
@@ -4874,7 +4874,7 @@ class stzListOfLists from stzList
 			end
 	# Returns the lists sorted by an expression evaluated on their first item, largest first; the object is unchanged.
 	#
-	#   pcExpr     an expression on @item, the first item of each list
+	#   pxExpr     an expression on @item, the first item of each list
 	#   returns    a list of lists
 	#   see        SortedBy
 	def SortedInDescendingBy(pxExpr)
@@ -4895,7 +4895,7 @@ class stzListOfLists from stzList
 	# Sorts the lists in place by an expression evaluated on the item at position n, smallest first.
 	#
 	#   nCol       the column position to evaluate on
-	#   pcExpr     an expression on @item, the item at that position
+	#   pxExpr     an expression on @item, the item at that position
 	#   returns    nothing; the content changes
 	#   see        SortedOnBy, SortBy
 	def SortOnBy(nCol, pxExpr)
@@ -4925,7 +4925,7 @@ class stzListOfLists from stzList
 		# Sorts the lists in place by an expression evaluated on the item at position n, smallest first.
 		#
 		#   nCol       the column position to evaluate on
-		#   pcExpr     an expression on @item, the item at that position
+		#   pxExpr     an expression on @item, the item at that position
 		#   returns    nothing; the content changes
 		#   see        SortOnBy
 		#>
@@ -4939,7 +4939,7 @@ class stzListOfLists from stzList
 		# Sorts the lists in place by an expression evaluated on the item at position n, smallest first.
 		#
 		#   nCol       the column position to evaluate on
-		#   pcExpr     an expression on @item, the item at that position
+		#   pxExpr     an expression on @item, the item at that position
 		#   returns    nothing; the content changes
 		#   see        SortOnBy
 		def SortUpOnBy(nCol, pxExpr)
@@ -4951,7 +4951,7 @@ class stzListOfLists from stzList
 	# Returns the lists sorted by an expression evaluated on the item at position n, smallest first; the object is unchanged.
 	#
 	#   nCol       the column position to evaluate on
-	#   pcExpr     an expression on @item, the item at that position
+	#   pxExpr     an expression on @item, the item at that position
 	#   returns    a list of lists
 	#   see        SortOnBy
 		#>
@@ -4965,7 +4965,7 @@ class stzListOfLists from stzList
 		# Returns the lists sorted by an expression evaluated on the item at position n, smallest first; the object is unchanged.
 		#
 		#   nCol       the column position to evaluate on
-		#   pcExpr     an expression on @item, the item at that position
+		#   pxExpr     an expression on @item, the item at that position
 		#   returns    a list of lists
 		#   see        SortedOnBy
 		def SortedUpOnBy(nCol, pxExpr)
@@ -4978,7 +4978,7 @@ class stzListOfLists from stzList
 	# Sorts the lists in place by an expression evaluated on the item at position n, largest first.
 	#
 	#   nCol       the column position to evaluate on
-	#   pcExpr     an expression on @item, the item at that position
+	#   pxExpr     an expression on @item, the item at that position
 	#   returns    nothing; the content changes
 	#   see        SortOnBy
 	def SortInDescendingOnBy(nCol, pxExpr)
@@ -4992,7 +4992,7 @@ class stzListOfLists from stzList
 		# Sorts the lists in place by an expression evaluated on the item at position n, largest first.
 		#
 		#   nCol       the column position to evaluate on
-		#   pcExpr     an expression on @item, the item at that position
+		#   pxExpr     an expression on @item, the item at that position
 		#   returns    nothing; the content changes
 		#   see        SortInDescendingOnBy
 		def SortDownOnBy(nCol, pxExpr)
@@ -5004,7 +5004,7 @@ class stzListOfLists from stzList
 	# Returns the lists sorted by an expression evaluated on the item at position n, largest first; the object is unchanged.
 	#
 	#   nCol       the column position to evaluate on
-	#   pcExpr     an expression on @item, the item at that position
+	#   pxExpr     an expression on @item, the item at that position
 	#   returns    a list of lists
 	#   see        SortedOnBy
 	def SortedInDescendingOnBy(nCol, pxExpr)
@@ -5269,7 +5269,7 @@ class stzListOfLists from stzList
 
 	# Groups the lists by the value of an expression on the first item.
 	#
-	#   pcExpr     an expression on @item, the first item of each list
+	#   pxExpr     an expression on @item, the first item of each list
 	#   returns    a list of [ class, items ] pairs
 	#   see        Classify
 	def ClassifyBy(pxExpr)
@@ -5309,7 +5309,7 @@ class stzListOfLists from stzList
 	# Groups the lists by the value of an expression on one column.
 	#
 	#   nCol       the column position to evaluate on
-	#   pcExpr     an expression on @item, the item at that position
+	#   pxExpr     an expression on @item, the item at that position
 	#   returns    a list of [ class, items ] pairs
 	#   see        Classify
 	def ClassifyOnBy(nCol, pxExpr)
@@ -5570,7 +5570,7 @@ class stzListOfLists from stzList
 	# Inserts a new column before position n, one value per list, in place.
 	#
 	#   _n_         the position the new column takes
-	#   paColData   the values, the first going to the first list
+	#   pxColData   the values, the first going to the first list
 	#   returns     nothing; the content changes
 	#   note        n must be an existing column, so nothing is appended after the last one; lists
 	#               too short for n are skipped; missing values become empty text
@@ -5631,7 +5631,7 @@ class stzListOfLists from stzList
 		# Inserts a new column before position n, one value per list, in place.
 		#
 		#   _n_         the position the new column takes
-		#   paColData   the values, the first going to the first list
+		#   pxColData   the values, the first going to the first list
 		#   returns     nothing; the content changes
 		#   see         InsertCol
 		#>
@@ -5918,7 +5918,7 @@ class stzListOfLists from stzList
 	# Replaces the item at position n of every list that has one by the given values, one per list, in place.
 	#
 	#   _n_         the column position to replace
-	#   paColData   the new values, the first going to the first list
+	#   pxColData   the new values, the first going to the first list
 	#   returns     nothing; the content changes
 	#   note        n must be an existing column; missing values become empty text; lists too short
 	#               for n are skipped
@@ -5983,7 +5983,7 @@ class stzListOfLists from stzList
 		# Replaces the item at position n of every list that has one by the given values, one per list, in place.
 		#
 		#   _n_         the column position to replace
-		#   paColData   the new values, the first going to the first list
+		#   pxColData   the new values, the first going to the first list
 		#   returns     nothing; the content changes
 		#   see         ReplaceCol
 		#>
@@ -6002,8 +6002,8 @@ class stzListOfLists from stzList
 
 	# Replaces several columns by the same values, one per list, in place.
 	#
-	#   panColNumbers   the column positions to replace
-	#   paColData       the values every one of those columns receives
+	#   pviColNumbers   the column positions to replace
+	#   pxColData       the values every one of those columns receives
 	#   returns         nothing; the content changes
 	#   see             ReplaceCol
 	def ReplaceCols(pviColNumbers, pxColData)
@@ -6348,7 +6348,7 @@ class stzListOfLists from stzList
 		end
 	# Returns [ list position, [ start positions ] ] pairs for each list that holds the given items in a row.
 	#
-	#   paItems    the items to look for, at least two
+	#   pxItems    the items to look for, at least two
 	#   returns    a list of [ list position, start positions ] pairs
 	#   note       the match is case-sensitive; fewer than two items raises an error
 	#   see        FindInLists

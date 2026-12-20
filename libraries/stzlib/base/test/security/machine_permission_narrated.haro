@@ -1,0 +1,133 @@
+# A PERMISSION PER OPERATOR, MACHINE AND ACTION -- IRIS-NEED-STZLIB-01 (h), narrated
+#
+# Ruled 2026-12-20 (IRIS-PERMSCOPE-01): a permission per machine alone, authority stays per actor, and the caller
+# passes the machine id -- the court reads no hardware.
+#
+#   Scene 1  a grant scoped to one machine answers for that machine only
+#   Scene 2  an unscoped question is never answered by a scoped grant; an unscoped grant answers every machine
+#   Scene 3  authority stays per actor: a scoped grant does not lift a tier the actor's level does not cover
+#   Scene 4  a stop is admitted on any machine; an empty machine id is refused loudly
+#   Scene 5  revoking one machine's row leaves the others
+#   Scene 6  the .zgov round trip keeps the machine; a two-field row still means every machine
+#   Scene 7  the fact gate with a machine
+#
+# RUNS ON haro.exe with the library. No network, no model; one .zgov written in TEMP and removed.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(500)
+
+Scenario("1. a grant scoped to one machine")
+oGov = new stzGovernance("iris-fleet")
+oGov.DeclareRisk("move-arm", 2)
+oGov.SetAuthority("ana", :Delegated)
+oGov.GrantPermissionOn("ana", "move-arm", "robot-7")
+Then("ana may move the arm on robot-7", oGov.MayProceedOn("ana", "move-arm", "robot-7"), 1)
+Then("...and Why names the machine", Has(oGov.Why(), "robot-7"), true)
+Then("ana may not on robot-8", oGov.MayProceedOn("ana", "move-arm", "robot-8"), 0)
+Then("...as lacking permission on robot-8", Has(oGov.Why(), "PERMISSION") and Has(oGov.Why(), "robot-8"), true)
+Then("the machine id is matched without regard to case", oGov.MayProceedOn("ana", "move-arm", "ROBOT-7"), 1)
+
+Scenario("2. scoped and unscoped questions")
+Then("MayProceed with no machine is refused: a scoped grant never answers it", oGov.MayProceed("ana", "move-arm"), 0)
+Then("HasPermission with no machine reads 0", oGov.HasPermission("ana", "move-arm"), 0)
+oGov.SetAuthority("ben", :Delegated)
+oGov.GrantPermission("ben", "move-arm")
+Then("an unscoped grant answers robot-8", oGov.MayProceedOn("ben", "move-arm", "robot-8"), 1)
+Then("...and the unscoped question", oGov.MayProceed("ben", "move-arm"), 1)
+Then("...and '*' asked as a machine", oGov.HasPermissionOn("ben", "move-arm", "*"), 1)
+
+Scenario("3. authority stays per actor")
+oGov.DeclareRisk("cut", 3)
+oGov.GrantPermissionOn("ana", "cut", "robot-7")
+Then("a scoped grant on a tier-3 act with delegated authority: refused", oGov.MayProceedOn("ana", "cut", "robot-7"), 0)
+Then("...as authority, not permission", Has(oGov.Why(), "SHOULD does not cover it"), true)
+oGov.SetAuthority("ana", :Autonomous)
+Then("raised to autonomous: admitted on robot-7", oGov.MayProceedOn("ana", "cut", "robot-7"), 1)
+Then("...and still refused on robot-8", oGov.MayProceedOn("ana", "cut", "robot-8"), 0)
+
+Scenario("4. a stop, and an empty machine id")
+Then("a stop by a stranger on any machine is admitted", oGov.MayProceedOn("stranger", "halt", "robot-99"), 1)
+Then("...and Why names the machine", Has(oGov.Why(), "robot-99"), true)
+bRaised = false
+try
+    oGov.MayProceedOn("ana", "move-arm", "  ")
+catch
+    bRaised = true
+end
+Then("an empty machine id raises", bRaised, true)
+bRaised = false
+try
+    oGov.GrantPermissionOn("ana", "move-arm", "")
+catch
+    bRaised = true
+end
+Then("...and so does a grant with one", bRaised, true)
+
+Scenario("5. revoking one machine's row")
+oGov.GrantPermissionOn("ana", "move-arm", "robot-8")
+Then("granted on robot-8 too", oGov.MayProceedOn("ana", "move-arm", "robot-8"), 1)
+Then("revoking robot-7 removes one row", oGov.RevokePermissionOn("ana", "move-arm", "robot-7"), 1)
+Then("...robot-7 is refused now", oGov.MayProceedOn("ana", "move-arm", "robot-7"), 0)
+Then("...robot-8 still admitted", oGov.MayProceedOn("ana", "move-arm", "robot-8"), 1)
+Then("revoking a row that is not there answers 0", oGov.RevokePermissionOn("ana", "move-arm", "robot-7"), 0)
+Then("revoking '*' for ana leaves her scoped rows", oGov.RevokePermissionOn("ana", "move-arm", "*") + oGov.MayProceedOn("ana", "move-arm", "robot-8"), 1)
+
+Scenario("6. the .zgov round trip")
+tFile = SysGet("TEMP") + "/stz_machine_perm_guard.zgov"
+oGov.Save(tFile)
+tText = Read(tFile)
+Then("the scoped row is written with its machine", Has(tText, "ana | move-arm | robot-8"), true)
+Then("the unscoped row is written with two fields", Has(tText, "ben | move-arm" + Char(10)), true)
+oBack = new stzGovernance("reloaded")
+oBack.LoadFrom(tFile)
+Then("reloaded: ana on robot-8 admitted", oBack.MayProceedOn("ana", "move-arm", "robot-8"), 1)
+Then("reloaded: ana on robot-7 refused", oBack.MayProceedOn("ana", "move-arm", "robot-7"), 0)
+Then("reloaded: ben on any machine admitted", oBack.MayProceedOn("ben", "move-arm", "robot-1"), 1)
+Remove(tFile)
+
+Scenario("7. the fact gate with a machine")
+StzDeclareFactMaxAge("tilt", 500)
+oMem = new stzAgentMemory("supervisor")
+oMem.LearnXT("vehicle", "tilt", "12", [["learnedat", 9900]])
+vTilt = [["vehicle", "tilt", "12"]]
+Then("a fresh fact, ana on robot-8: admitted", StzMayProceedOnFactsOnAt(oGov, "ana", "move-arm", "robot-8", oMem, vTilt, 10000), 1)
+Then("the same on robot-7: refused", StzMayProceedOnFactsOnAt(oGov, "ana", "move-arm", "robot-7", oMem, vTilt, 10000), 0)
+Then("...one reason, naming the machine", Has(StzFactGateWhy()[1], "robot-7"), true)
+Then("a stale fact on robot-8: refused", StzMayProceedOnFactsOnAt(oGov, "ana", "move-arm", "robot-8", oMem, vTilt, 20000), 0)
+Then("a stop on any machine with a stale fact: admitted", StzMayProceedOnFactsOnAt(oGov, "ana", "stop", "robot-3", oMem, vTilt, 20000), 1)
+Then("the unscoped gate still works as before", StzMayProceedOnFactsAt(oGov, "ben", "move-arm", oMem, vTilt, 10000), 1)
+
+StzForgetFactMaxAges()
+StzCloseSecurityLedger()
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# --- helpers -----------------------------------------------------------------------------------------------------------
+
+func Has(tIn, tPart)
+    return SubStr("" + tIn, tPart) > 0
+end
+
+func Scenario(tTitle)
+    ? ""
+    ? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+    if xGot = xExpected
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end

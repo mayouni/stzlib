@@ -43,7 +43,7 @@ class stzListInserter from stzObject
 
 	# Builds an inserter over a list or over a stzList object, working on its own copy, so the list passed in is never changed.
 	#
-	#   pListOrObj   a list, or a stzList object, in which items will be inserted, moved or swapped
+	#   pxListOrObj  a list, or a stzList object, in which items will be inserted, moved or swapped
 	#   returns      nothing; the object is built
 	#   warning      any other kind of value raises "Can't create stzListInserter! Parameter must be
 	#                a list or stzList object."
@@ -88,8 +88,8 @@ class stzListInserter from stzObject
 
 	# Inserts an item before a position, or after one when the place is written [ :After, n ].
 	#
-	#   pItem      the item to insert
-	#   pWhere     a position (the item goes before it), or a named place such as [ :At, 2 ], [
+	#   pxItem     the item to insert
+	#   pxWhere    a position (the item goes before it), or a named place such as [ :At, 2 ], [
 	#              :Before, 2 ] or [ :After, 2 ]
 	#   returns    nothing; use InsertQ to chain
 	#   note       a position one past the end appends
@@ -126,8 +126,8 @@ class stzListInserter from stzObject
 		end
 		# Inserts an item before a position, or after one when the place is written [ :After, n ], the same as Insert.
 		#
-		#   pItem      the item to insert
-		#   pWhere     a position (the item goes before it), or a named place such as [ :At, 2 ] or
+		#   pxItem     the item to insert
+		#   pxWhere    a position (the item goes before it), or a named place such as [ :At, 2 ] or
 		#              [ :After, 2 ]
 		#   returns    nothing
 		#   see        Insert
@@ -137,7 +137,7 @@ class stzListInserter from stzObject
 	# Inserts an item so that it takes the given position, pushing the item there and the ones after it one place on.
 	#
 	#   _n_        the position to take, from 1
-	#   pItem      the item to insert
+	#   pxItem     the item to insert
 	#   returns    nothing; use InsertBeforePositionQ to chain
 	#   note       positions in a list are all counted on the original list
 	#   warning    a position two or more past the end calls ExtendToN, which does not exist, and
@@ -178,7 +178,7 @@ class stzListInserter from stzObject
 		# Inserts an item so that it takes the given position, the same as InsertBeforePosition.
 		#
 		#   _n_        the position to take, from 1
-		#   pItem      the item to insert
+		#   pxItem     the item to insert
 		#   returns    nothing
 		#   warning    the same R14 process kill for a position two or more past the end; 0 or below
 		#              is ignored without a message
@@ -189,7 +189,7 @@ class stzListInserter from stzObject
 		# Inserts an item so that it takes the given position, handing the work to Ring's insert.
 		#
 		#   _n_        the position the item takes, from 1
-		#   pItem      the item to insert
+		#   pxItem     the item to insert
 		#   returns    nothing; use InsertAtQ to chain
 		#   note       one past the end appends
 		#   warning    A position of 0 or below raises an error with no message (ERR-) and a
@@ -216,7 +216,7 @@ class stzListInserter from stzObject
 	# Inserts an item right after the given position, so it takes the position after it.
 	#
 	#   _n_        the position to insert after, from 1 to the length
-	#   pItem      the item to insert
+	#   pxItem     the item to insert
 	#   returns    nothing; use InsertAfterPositionQ to chain
 	#   note       the last position appends
 	#   warning    a position of 0, or past the length, is ignored without a message; a list of
@@ -251,7 +251,7 @@ class stzListInserter from stzObject
 		# Inserts an item right after the given position, the same as InsertAfterPosition.
 		#
 		#   _n_        the position to insert after, from 1 to the length
-		#   pItem      the item to insert
+		#   pxItem     the item to insert
 		#   returns    nothing
 		#   warning    an out-of-range position is ignored without a message; a list of positions
 		#              kills the process with error R14, as in InsertAfterPosition
@@ -265,8 +265,8 @@ class stzListInserter from stzObject
 
 	# Inserts a copy of an item before each of several positions, all counted on the original list.
 	#
-	#   panPositions   the positions, in any order
-	#   pItem          the item to insert
+	#   pviPositions   the positions, in any order
+	#   pxItem         the item to insert
 	#   returns        nothing; use InsertBeforePositionsQ to chain
 	#   warning        the same R14 process kill if a position is two or more past the end
 	#   see            InsertBeforePosition

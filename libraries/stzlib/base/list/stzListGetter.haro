@@ -54,7 +54,7 @@ class stzListGetter from stzObject
 
 	# Builds a getter over a list, given as a list or as a stzList object.
 	#
-	#   pListOrObj   the list to read from, or a stzList whose content is copied, any other value
+	#   pxListOrObj  the list to read from, or a stzList whose content is copied, any other value
 	#                raises an error
 	#   returns      nothing; the object is built
 	#   note         the getter works on its own copy and never changes the list or the stzList you
@@ -190,7 +190,7 @@ class stzListGetter from stzObject
 
 	# Returns the items found at the given positions, in the order the positions are given.
 	#
-	#   panPositions   the positions to read, each from 1
+	#   pviPositions   the positions to read, each from 1
 	#   returns        a list
 	#   note           ItemsAt is the same call, and a position may be repeated
 	#   warning        a position outside the list raises error R2 Array Access (Index out of range)
@@ -247,8 +247,8 @@ class stzListGetter from stzObject
 	end
 	# Returns a run of items given its first position and how many items it holds.
 	#
-	#   pnStart    the first position
-	#   pnRange    how many items to take
+	#   pxStart    the first position
+	#   pxRange    how many items to take
 	#   returns    a list
 	#   note       a count that runs past the end is cut at the end of the list
 	#   warning    a count of 0 does not give [ ]: Range(2, 0) on a b c answers a b, because the end

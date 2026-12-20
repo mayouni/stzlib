@@ -48,7 +48,7 @@ class stzListProvidedAsString from stzObject
 
 	# Builds the object from a text that spells a list, such as '[ 1, 2, "A" ]', and splits out its items and their kinds.
 	#
-	#   pcListAsString   the text that spells the list, in square brackets
+	#   pxListAsString   the text that spells the list, in square brackets
 	#   returns          nothing; the object is built, and a text that is not a well formed list gives
 	#                    an object with no items
 	#   note             nothing is raised for a malformed text: ask IsWellFormed

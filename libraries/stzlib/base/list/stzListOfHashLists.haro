@@ -31,7 +31,7 @@ class stzListOfHashLists from stzList
 
 	# Builds the object from a list of hash lists, or from an empty list, and raises an error for anything else.
 	#
-	#   paList     a list whose items are all hash lists, such as [ [ :name = "Ali" ], [ :name =
+	#   pxList     a list whose items are all hash lists, such as [ [ :name = "Ali" ], [ :name =
 	#              "Zoe" ] ], or [ ]
 	#   returns    nothing; the object is built
 	#   warning    any other list or value raises "Can't create stzListOfHashLists object!"

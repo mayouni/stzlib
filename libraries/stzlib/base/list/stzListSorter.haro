@@ -57,7 +57,7 @@ class stzListSorter from stzObject
 
 	# Builds a sorter over a list, given as a list or as a stzList object.
 	#
-	#   pListOrObj   the list to sort, or a stzList whose content is copied, any other value raises
+	#   pxListOrObj  the list to sort, or a stzList whose content is copied, any other value raises
 	#                an error
 	#   returns      nothing; the object is built
 	#   note         the sorter works on its own copy: editing it never changes the list or the
@@ -107,7 +107,7 @@ class stzListSorter from stzObject
 	end
 	# Replaces the list held by the sorter with another list.
 	#
-	#   paNewContent   the list that becomes the content
+	#   pxNewContent   the list that becomes the content
 	#   returns        nothing; the content changes
 	#   see            Update, Content
 	def UpdateWith(pxNewContent)
@@ -115,7 +115,7 @@ class stzListSorter from stzObject
 	end
 	# Replaces the list held by the sorter with another list.
 	#
-	#   paNewContent   the list that becomes the content
+	#   pxNewContent   the list that becomes the content
 	#   returns        nothing; the content changes
 	#   note           the same call as UpdateWith
 	#   see            UpdateWith, Content
@@ -146,7 +146,7 @@ class stzListSorter from stzObject
 	end
 	# TRUE if another list is in the same order as the held one: both ascending, both descending or both unsorted.
 	#
-	#   paOtherList   the list whose order is compared
+	#   pxOtherList   the list whose order is compared
 	#   returns       TRUE or FALSE, as 1 or 0
 	#   note          [ 1, 2, 3 ] and [ 5, 6, 7 ] are TRUE, and [ 1, 2, 3 ] and [ 7, 6 ] FALSE;
 	#                 HasSameOrderAs is the same call
@@ -312,7 +312,7 @@ class stzListSorter from stzObject
 
 	# Sorts the held list in place by a computed key, smallest key first; the expression is evaluated for each item.
 	#
-	#   pcExpr     the key as a text expression where @item stands for the current item, such as
+	#   pxExpr     the key as a text expression where @item stands for the current item, such as
 	#              len(@item)
 	#   returns    nothing; the content changes
 	#   note       the engine understands @item, len(), lower(), upper() and abs(); len(@item) and
@@ -332,7 +332,7 @@ class stzListSorter from stzObject
 	end
 		# Sorts the held list in place by a computed key, smallest key first; the expression is evaluated for each item.
 		#
-		#   pcExpr     the key as a text expression where @item stands for the current item, such as
+		#   pxExpr     the key as a text expression where @item stands for the current item, such as
 		#              len(@item)
 		#   returns    nothing; the content changes
 		#   note       the same call as SortByInAscending
@@ -344,7 +344,7 @@ class stzListSorter from stzObject
 		end
 	# Sorts the held list in place by a computed key, largest key first; the expression is evaluated for each item.
 	#
-	#   pcExpr     the key as a text expression where @item stands for the current item, such as
+	#   pxExpr     the key as a text expression where @item stands for the current item, such as
 	#              len(@item)
 	#   returns    nothing; the content changes
 	#   note       on ccc, a, bb with len(@item) it gives ccc, bb, a
@@ -428,7 +428,7 @@ class stzListSorter from stzObject
 
 	# Returns a copy of the list ordered by a computed key, smallest key first, leaving the sorter unchanged.
 	#
-	#   pcExpr     the key as a text expression where @item stands for the current item, such as
+	#   pxExpr     the key as a text expression where @item stands for the current item, such as
 	#              len(@item)
 	#   returns    a list
 	#   note       on pear, Apple, fig, banana with len(@item) it gives fig, pear, Apple, banana
@@ -445,7 +445,7 @@ class stzListSorter from stzObject
 		end
 	# Returns a copy of the list ordered by a computed key, largest key first, leaving the sorter unchanged.
 	#
-	#   pcExpr     the key as a text expression where @item stands for the current item, such as
+	#   pxExpr     the key as a text expression where @item stands for the current item, such as
 	#              len(@item)
 	#   returns    a list
 	#   warning    an expression that uses lower() or upper() does not order alphabetically (see
@@ -535,7 +535,7 @@ class stzListSorter from stzObject
 
 	# Returns the item that stands nth when the numbers are sorted from the smallest, counting from 1.
 	#
-	#   n          the rank wanted, from 1
+	#   xN         the rank wanted, from 1
 	#   returns    a number; 0 when n is above the number of items
 	#   note       n below 1 is treated as 1, so NthSmallest(0) answers the smallest like
 	#              NthSmallest(1); a result of 0 may also be a real item, so check n first
@@ -548,7 +548,7 @@ class stzListSorter from stzObject
 	end
 	# Returns the item that stands nth when the numbers are sorted from the largest, counting from 1.
 	#
-	#   n          the rank wanted, from 1
+	#   xN         the rank wanted, from 1
 	#   returns    a number; 0 when n is above the number of items
 	#   note       n below 1 is treated as 1, so NthLargest(0) answers the largest like
 	#              NthLargest(1)

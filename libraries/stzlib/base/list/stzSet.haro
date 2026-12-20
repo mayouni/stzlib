@@ -49,7 +49,7 @@ end
 
 # Builds the message of an error raised by stzSet, in the library's What / Why / Todo shape.
 #
-#   pcError    the name of the error, such as :CanNotCreateSet
+#   ptError    the name of the error, such as :CanNotCreateSet
 #   returns    a text
 #   note       an unknown name gives the header line only; the function stood undefined before, so
 #              every guard of the class raised error R3 instead of its own message
@@ -140,7 +140,7 @@ class stzSet from stzList
 
 	# Builds a set from a list, dropping every repeated item and keeping the first of each.
 	#
-	#   paList     the list to make a set of, repeats allowed
+	#   pxList     the list to make a set of, repeats allowed
 	#   returns    nothing; the object is built
 	#   note       new stzSet([ 3, 1, 3, 2, 1 ]) holds 3, 1, 2; case counts, so a and A are two
 	#              elements
@@ -200,7 +200,7 @@ class stzSet from stzList
 	end
 	# Replaces the elements of the set with another set.
 	#
-	#   paOtherSet   the new elements, a list without repeats, or a pair such as [ :With, aSet ]
+	#   pxOtherSet   the new elements, a list without repeats, or a pair such as [ :With, aSet ]
 	#   returns      nothing; the content changes. UpdateQ returns the set for chaining
 	#   note         the new list is kept as it is, so build a stzSet first to drop repeats
 	#   warning      a list that holds a repeated item, such as [ 1, 1, 2 ], raises the message
@@ -232,7 +232,7 @@ class stzSet from stzList
 		end
 		# Replaces the elements of the set with another set.
 		#
-		#   paOtherSet   the new elements, a list without repeats
+		#   pxOtherSet   the new elements, a list without repeats
 		#   returns      nothing; the content changes. UpdateWithQ returns the set for chaining
 		#   note         the same call as Update
 		#   warning      a list with a repeated item raises the message of Update
@@ -247,7 +247,7 @@ class stzSet from stzList
 			end
 		# Replaces the elements of the set with another set.
 		#
-		#   paOtherSet   the new elements, a list without repeats
+		#   pxOtherSet   the new elements, a list without repeats
 		#   returns      nothing; the content changes. UpdateByQ returns the set for chaining
 		#   note         the same call as Update
 		#   warning      a list with a repeated item raises the message of Update
@@ -260,7 +260,7 @@ class stzSet from stzList
 			end
 		# Replaces the elements of the set with another set.
 		#
-		#   paOtherSet   the new elements, a list without repeats
+		#   pxOtherSet   the new elements, a list without repeats
 		#   returns      nothing; the content changes. UpdateUsingQ returns the set for chaining
 		#   note         the same call as Update
 		#   warning      a list with a repeated item raises the message of Update
@@ -273,7 +273,7 @@ class stzSet from stzList
 			end
 	# Returns the list it is given, without touching the set.
 	#
-	#   paOtherSet   the list to give back
+	#   pxOtherSet   the list to give back
 	#   returns      the argument, unchanged
 	#   note         it computes nothing: Updated([ 1, 2 ]) answers [ 1, 2 ] whatever the set holds,
 	#                and the set is left as it was; UpdatedWith, UpdatedBy and UpdatedUsing are the
@@ -302,7 +302,7 @@ class stzSet from stzList
 
 	# Appends a new list element to the set, in place.
 	#
-	#   pElm       the element to add
+	#   pxElm      the element to add
 	#   returns    nothing; the content changes. AddElementQ returns the set for chaining
 	#   note       an element can be of any kind once added: the set holds x and [ 1 ] together
 	#   warning    a text or a number raises error Incorrect param type! paList must be a list (7, 8
@@ -336,7 +336,7 @@ class stzSet from stzList
 	end
 	# Returns the element at a position, counting from 1.
 	#
-	#   i          the position of the element, from 1
+	#   xI         the position of the element, from 1
 	#   returns    the element
 	#   warning    a position outside the set raises error R2 Array Access (Index out of range)
 	#   see        NumberOfElements, Content
@@ -349,7 +349,7 @@ class stzSet from stzList
 
 	# Returns the elements of the set followed by those of another set that are not already in it.
 	#
-	#   paOtherSet   the set whose new elements are added, without repeats
+	#   pxOtherSet   the set whose new elements are added, without repeats
 	#   returns      a list
 	#   note         the answer is a plain list and the set is left as it was; UnionWithQ returns a
 	#                stzSet
@@ -376,7 +376,7 @@ class stzSet from stzList
 	end
 	# Adds the elements of another set that are not already present, in place.
 	#
-	#   paOtherSet   the set whose new elements are added, without repeats
+	#   pxOtherSet   the set whose new elements are added, without repeats
 	#   returns      nothing; the content changes. UnifyWithQ returns the set for chaining
 	#   warning      a list that holds a repeated item raises the message of UnionWith
 	#   see          UnionWith, Update
@@ -393,7 +393,7 @@ class stzSet from stzList
 
 	# Returns the elements of the set followed by the new ones of each of several sets, in order.
 	#
-	#   paListOfSets   a list of lists, each one without repeats
+	#   pxListOfSets   a list of lists, each one without repeats
 	#   returns        a list
 	#   note           the answer is a plain list and the set is left as it was; UnionWithManyQ returns
 	#                  a stzSet
@@ -427,7 +427,7 @@ class stzSet from stzList
 		end
 	# Adds the new elements of each of several sets, in place.
 	#
-	#   paListOfSets   a list of lists, each one without repeats
+	#   pxListOfSets   a list of lists, each one without repeats
 	#   returns        nothing; the content changes. UnifyWithManyQ returns the set for chaining
 	#   warning        a list of lists in which one holds a repeated item raises the message of
 	#                  UnionWithMany
@@ -447,7 +447,7 @@ class stzSet from stzList
 
 	# Returns the elements found in both the set and another list.
 	#
-	#   paOtherSet   the list to match against, repeats allowed
+	#   pxOtherSet   the list to match against, repeats allowed
 	#   returns      a list
 	#   note         the answer is a plain list in the order of the set and the set is left as it
 	#                was; repeats in the other list are dropped first
@@ -475,7 +475,7 @@ class stzSet from stzList
 
 	# Returns the elements of the set found in every one of several lists.
 	#
-	#   paListOfSets   a list of lists, repeats allowed
+	#   pxListOfSets   a list of lists, repeats allowed
 	#   returns        a list
 	#   note           the answer is a plain list in the order of the set; an empty list of lists
 	#                  gives the set itself, and the set is left as it was
@@ -501,7 +501,7 @@ class stzSet from stzList
 
 	# Returns the elements of the set that are not in another list.
 	#
-	#   paOtherSet   the list whose elements are taken away, repeats allowed
+	#   pxOtherSet   the list whose elements are taken away, repeats allowed
 	#   returns      a list
 	#   note         the answer is a plain list and the set is left as it was; DifferenceWithQ
 	#                returns a stzSet
@@ -531,7 +531,7 @@ class stzSet from stzList
 
 	# TRUE if every element of the set is also in another list.
 	#
-	#   paOtherSet   the list that may contain them all, repeats allowed
+	#   pxOtherSet   the list that may contain them all, repeats allowed
 	#   returns      TRUE or FALSE, as 1 or 0
 	#   note         the empty set is included in every list
 	#   warning      a single item instead of a list raises error Incorrect param type! paList must
@@ -554,7 +554,7 @@ class stzSet from stzList
 
 	# TRUE if every element of another list is also in the set.
 	#
-	#   paOtherSet   the list whose elements must all be present, repeats allowed
+	#   pxOtherSet   the list whose elements must all be present, repeats allowed
 	#   returns      TRUE or FALSE, as 1 or 0
 	#   note         Contains is the same call
 	#   warning      a single item instead of a list raises error Incorrect param type! paList must
@@ -610,7 +610,7 @@ class stzSet from stzList
 	end
 	# Returns the subsets of the set that hold exactly n items, in the order of their positions.
 	#
-	#   n          how many items each subset holds, a whole number from 0
+	#   xN         how many items each subset holds, a whole number from 0
 	#   returns    a list of lists
 	#   note       the order is the one of Subsets: [ 1, 2 ] before [ 1, 3 ] before [ 2, 3 ]. A size of
 	#              0 answers [ [ ] ], and a size larger than the set answers [ ]

@@ -47,7 +47,7 @@ class stzListNamedParams from stzObject
 
 	# Builds a checker over a list or over a stzList object, to ask whether that list is a named parameter such as [ :At, 3 ].
 	#
-	#   pListOrObj   a list, or a stzList object, to be tested
+	#   pxListOrObj  a list, or a stzList object, to be tested
 	#   returns      nothing; the object is built
 	#   warning      any other kind of value raises "Can't create stzListNamedParams! Parameter must
 	#                be a list or stzList object."
@@ -91,7 +91,7 @@ class stzListNamedParams from stzObject
 	end
 	# Returns the item at a position of the list under test, counted from 1.
 	#
-	#   n          the position, from 1
+	#   xN         the position, from 1
 	#   returns    the item
 	#   see        Content
 	def Item(xN)
@@ -131,7 +131,7 @@ class stzListNamedParams from stzObject
 	end
 	# TRUE if the list is the named parameter with the given keyword, the case ignored.
 	#
-	#   cKeyword   the keyword to test for, such as "At"
+	#   tKeyword   the keyword to test for, such as "At"
 	#   returns    1 or 0
 	#   note       a bare IsThisNamedParam(...) here would be the class's own
 	#              0-argument method (R20 until 2026-11-08); StzIsThisNamedParam is the global
@@ -1026,7 +1026,7 @@ class stzListNamedParams from stzObject
 	end
 	# TRUE if the list is one of the named parameters whose names are given, such as "At" or "Before".
 	#
-	#   pacParamNames   a non-empty list of texts, each the name of an Is...NamedParam method
+	#   pxParamNames    a non-empty list of texts, each the name of an Is...NamedParam method
 	#                   without the Is and the NamedParam
 	#   returns         TRUE or FALSE
 	#   note            the names are tried in order and the first match stops the search

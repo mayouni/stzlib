@@ -46,7 +46,7 @@ class stzListSections from stzObject
 
 	# Builds a section reader over a list or over a stzList object, working on its own copy, so the list passed in is never changed.
 	#
-	#   pListOrObj   a list, or a stzList object, whose sections are read
+	#   pxListOrObj  a list, or a stzList object, whose sections are read
 	#   returns      nothing; the object is built
 	#   warning      any other kind of value raises "Can't create stzListSections! Parameter must be
 	#                a list or stzList object."
@@ -267,7 +267,7 @@ class stzListSections from stzObject
 
 	# Returns several sections at once, one list per pair of positions, in the order given.
 	#
-	#   paSections   a list of [ start, end ] pairs, each read as for Section
+	#   pxSections   a list of [ start, end ] pairs, each read as for Section
 	#   returns      a list of lists
 	#   see          Section, Ranges
 	def Sections(pxSections)
@@ -365,8 +365,8 @@ class stzListSections from stzObject
 
 	# Returns the section of a given length starting at a position, wrapped in a list; a negative length counts backwards from the start.
 	#
-	#   pnStart    the first position, from 1
-	#   pnRange    how many items, or minus that many going backwards
+	#   pxStart    the first position, from 1
+	#   pxRange    how many items, or minus that many going backwards
 	#   returns    a list holding one list of items; "" when the start or the length is 0
 	#   note       the answer is one list deeper than Section's: Range(2, 3) on a to g gives [ [
 	#              "b","c","d" ] ], and RangeXT gives the flat list; a length past the end is
@@ -440,7 +440,7 @@ class stzListSections from stzObject
 
 	# Returns several ranges at once, one answer of Range for each [ start, length ] pair.
 	#
-	#   paRanges   a list of [ start, length ] pairs
+	#   pxRanges   a list of [ start, length ] pairs
 	#   returns    a list of the lists Range returns
 	#   note       each range stays wrapped in its own list, as Range does
 	#   see        Range, Sections
@@ -457,7 +457,7 @@ class stzListSections from stzObject
 	end
 		# Returns several ranges at once, the same as Ranges.
 		#
-		#   paSections   a list of [ start, length ] pairs
+		#   pxSections   a list of [ start, length ] pairs
 		#   returns      nothing today: it raises error R24
 		#   note         the alias passes paRanges on but its own parameter is named paSections
 		#   warning      Raises error R24 "Using uninitialized variable: paranges" today instead of
@@ -472,7 +472,7 @@ class stzListSections from stzObject
 
 	# Returns the parts of the list that lie outside the given ranges, each part as a list.
 	#
-	#   paRanges   a list of [ start, length ] pairs
+	#   pxRanges   a list of [ start, length ] pairs
 	#   returns    a list of lists
 	#   note       AntiRanges([ [2,2] ]) on a to g leaves a and d to g
 	#   see        RangesAndAntiRanges, AntiSection
@@ -484,7 +484,7 @@ class stzListSections from stzObject
 	end
 		# Returns the parts of the list that lie outside the given ranges, the same as AntiRanges.
 		#
-		#   paRanges   a list of [ start, length ] pairs
+		#   pxRanges   a list of [ start, length ] pairs
 		#   returns    nothing today: it raises error R19
 		#   note       the alias calls AntiRanges without the ranges it was given
 		#   warning    Raises error R19 "Calling function with less number of parameters" today
@@ -498,7 +498,7 @@ class stzListSections from stzObject
 		end
 	# Returns the whole list cut into the given ranges and the parts between them, in list order.
 	#
-	#   paRanges   a list of [ start, length ] pairs
+	#   pxRanges   a list of [ start, length ] pairs
 	#   returns    a list of lists
 	#   note       RangesAndAntiRanges([ [2,2] ]) on a to g gives a, then b c, then d to g
 	#   see        AntiRanges, Ranges

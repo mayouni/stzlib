@@ -44,7 +44,7 @@ class stzTile from stzGrid
 
 	# Builds a tile, a grid of square cells drawn with box lines, from its number of columns and rows.
 	#
-	#   panColRow   a pair of numbers, [ columns, rows ]
+	#   pviColRow   a pair of numbers, [ columns, rows ]
 	#   returns     nothing; the object is built, current cell at column 1, row 1
 	#   note        everything stzGrid offers (AddObstacle, MoveToNode, paths, regions) is available
 	#               on a tile
@@ -58,7 +58,7 @@ class stzTile from stzGrid
 
 	# Sets the text that fills an obstacle cell when the tile is drawn, up to 3 characters.
 	#
-	#   cChar      the text drawn in an obstacle cell, 3 bytes at most
+	#   tChar      the text drawn in an obstacle cell, 3 bytes at most
 	#   returns    nothing
 	#   note       a one-character text is padded with a space on each side the first time the tile
 	#              is drawn, so Legend afterwards shows " X " for "X"
@@ -75,7 +75,7 @@ class stzTile from stzGrid
 	end
 		# Sets the text that fills an obstacle cell when the tile is drawn, the same as SetObstacleCell.
 		#
-		#   cChar      the text drawn in an obstacle cell, 3 bytes at most
+		#   xChar      the text drawn in an obstacle cell, 3 bytes at most
 		#   returns    nothing
 		#   warning    the same byte limit: one emoji is refused
 		#   see        SetObstacleCell
@@ -266,7 +266,7 @@ class stzTile from stzGrid
 
 	# Prints the frame of the tile with the given items in its cells instead of its own state.
 	#
-	#   aCustomGrid   a list of rows, each a list of the texts to show, with at least as many rows
+	#   xCustomGrid   a list of rows, each a list of the texts to show, with at least as many rows
 	#                 and columns as the tile
 	#   returns       nothing
 	#   note          the current cell is still marked by the arrow and v, but not by the heart

@@ -130,8 +130,8 @@ class stzItem from stzItemCS
 
 	# Builds an item-in-a-text object from two texts, the item and the text it belongs to; it works for Item, List and CaseSensitive only.
 	#
-	#   pItem      the item, which must be a text
-	#   paList     the text the item is looked for in, which must be a text too
+	#   pxItem     the item, which must be a text
+	#   pxList     the text the item is looked for in, which must be a text too
 	#   returns    nothing; the object is built
 	#   note       use stzString.Find for an item in a text, or stzItemCS for an item in a list
 	#   warning    the object keeps the text as its list, and every method that needs a list
@@ -195,10 +195,10 @@ class stzItemCS from stzObject
 
 	# Builds an item-in-a-list object from an item, the list it belongs to and a case flag.
 	#
-	#   pItem            the item to follow, of any type
-	#   paList           the list the item is looked for in (the named form :In = list is accepted
+	#   pxItem           the item to follow, of any type
+	#   pxList           the list the item is looked for in (the named form :In = list is accepted
 	#                    but not unpacked, see the warning)
-	#   pCaseSensitive   1 or 0, stored, read by the plain methods and readable with CaseSensitive
+	#   pxCaseSensitive  1 or 0, stored, read by the plain methods and readable with CaseSensitive
 	#   returns          nothing; the object is built
 	#   note             built by TheItemInQ(item, list), ItemInCSQ(item, list, flag),
 	#                    StzItemCSQ(item, list, flag) or new stzItemCS(item, list, flag); TheItemInQ
@@ -396,7 +396,7 @@ class stzItemCS from stzObject
 		end
 	# Groups ascending positions into runs of consecutive ones, as [ start, end ] pairs.
 	#
-	#   anPos      the positions, ascending
+	#   viPos      the positions, ascending
 	#   returns    a list of pairs
 	#   see        Sections
 	def _RunsOf(viPos)
@@ -445,7 +445,7 @@ class stzItemCS from stzObject
 		end
 	# Returns the positions of the nth occurrences asked for, one position per occurrence, in the order asked.
 	#
-	#   anOccurrences   which occurrences, counted from 1, as a list of numbers
+	#   viOccurrences   which occurrences, counted from 1, as a list of numbers
 	#   returns         a list of positions; an occurrence that does not exist is left out
 	#   note            in a, b, A, c, a the item a with [ 2, 1 ] gives [ 5, 1 ], and with [ 1, 3 ]
 	#                   gives [ 1 ]; the case rule is the one given to init; OccurrencesCSXT takes
@@ -523,7 +523,7 @@ class stzItemCS from stzObject
 	end
 	# Tells whether an occurrence of the item sits right between the two items of a pair.
 	#
-	#   paBounds   the pair, [ item before, item after ], each right next to the occurrence
+	#   pxBounds   the pair, [ item before, item after ], each right next to the occurrence
 	#   returns    1 or 0
 	#   note       in <, a, >, x, a, y the item a is bounded by [ <, > ] and by [ x, y ] but not by
 	#              [ <, y ]; an item at the start or the end of the list has only one neighbour and
@@ -559,8 +559,8 @@ class stzItemCS from stzObject
 	end
 	# Tells whether an occurrence of the item lies after one given item and before another.
 	#
-	#   pBound1    the item that must come earlier in the list
-	#   pBound2    the item that must come later in the list
+	#   pxBound1   the item that must come earlier in the list
+	#   pxBound2   the item that must come later in the list
 	#   returns    1 or 0
 	#   note       the bounds need not touch the item: in <, a, x, y the item a is between < and y,
 	#              where IsBoundedBy needs them right next to it; the case rule is the one given to
@@ -571,7 +571,7 @@ class stzItemCS from stzObject
 	end
 	# Raises an error unless the argument is a list of two items.
 	#
-	#   paBounds   the pair to check
+	#   pxBounds   the pair to check
 	#   returns    nothing
 	#   see        IsBoundedBy
 	def _CheckPair(pxBounds)
@@ -593,7 +593,7 @@ class stzItemCS from stzObject
 	end
 	# Returns a copy of the list with a pair of bounding items put around each occurrence of the item.
 	#
-	#   paBounds   the pair, [ item before, item after ]
+	#   pxBounds   the pair, [ item before, item after ]
 	#   returns    a list, longer by two items per occurrence; the object and its list are unchanged
 	#   note       in a, b, c, b the item b with [ [, ] ] gives a, [, b, ], c, [, b, ]; the case rule
 	#              is the one given to init, and BoundedByCS takes its own flag; it is the opposite
@@ -605,9 +605,9 @@ class stzItemCS from stzObject
 	end
 	# Builds a copy of the list with items put before and after each of the given positions.
 	#
-	#   anPos      the positions to surround, ascending and without repeats
-	#   aBefore    the items to put right before each position, in order
-	#   aAfter     the items to put right after each position, in order
+	#   viPos      the positions to surround, ascending and without repeats
+	#   xBefore    the items to put right before each position, in order
+	#   xAfter     the items to put right after each position, in order
 	#   returns    a list; the object's own list is not touched
 	#   see        BoundedBy, InsertedBeforeItems
 	def _Around(viPos, xBefore, xAfter)
@@ -659,7 +659,7 @@ class stzItemCS from stzObject
 		end
 	# Returns a copy of the list with every occurrence of the item replaced by another item.
 	#
-	#   pcOtherItem   the item that takes its place, of any type
+	#   pxOtherItem   the item that takes its place, of any type
 	#   returns       a list; the object and its list are unchanged
 	#   note          in a, b, A, c, a the item a replaced by Z gives Z, b, A, c, Z; the case rule is
 	#                 the one given to init, and ReplacedWithCS takes its own flag; Replaced and
@@ -761,7 +761,7 @@ class stzItemCS from stzObject
 	end
 	# Builds a copy of the list with each occurrence of a text item changed to upper or lower case.
 	#
-	#   pCaseSensitive   1 to find the occurrences with case, 0 to ignore it
+	#   pxCaseSensitive  1 to find the occurrences with case, 0 to ignore it
 	#   bUpper           1 for upper case, 0 for lower case
 	#   returns          a list; the object's own list is not touched
 	#   see              Uppercased, Lowercased
@@ -790,8 +790,8 @@ class stzItemCS from stzObject
 
 	# Returns a copy of the list with a new item put right before each occurrence of the item.
 	#
-	#   p                the item to insert, of any type; a list goes in as one item
-	#   pCaseSensitive   1 to find the occurrences with case, 0 to ignore it
+	#   xP               the item to insert, of any type; a list goes in as one item
+	#   pxCaseSensitive  1 to find the occurrences with case, 0 to ignore it
 	#   returns          a list, longer by one item per occurrence; the object and its list are
 	#                    unchanged
 	#   note             InstertedBeforeCS, the old spelling with the typo, and InsertedAtCS are the
@@ -811,7 +811,7 @@ class stzItemCS from stzObject
 		end
 	# Returns a copy of the list with a new item put right before each occurrence of the item.
 	#
-	#   p          the item to insert, of any type; a list goes in as one item
+	#   xP         the item to insert, of any type; a list goes in as one item
 	#   returns    a list, longer by one item per occurrence; the object and its list are unchanged
 	#   note       in a, b, a, c the item a with X gives X, a, b, X, a, c; the case rule is the one
 	#              given to init, and InsertedBeforeCS takes its own flag; InsertedBAt is the same
@@ -848,7 +848,7 @@ class stzItemCS from stzObject
 		end
 	# Returns a copy of the list with the followed item put before each of several positions.
 	#
-	#   anPos      the positions to insert before, in any order
+	#   viPos      the positions to insert before, in any order
 	#   returns    a list, longer by one item per valid position; the object and its list are
 	#              unchanged
 	#   note       in x, y, z the item a before [ 1, 3 ] gives a, x, y, a, z; a position outside the
@@ -873,7 +873,7 @@ class stzItemCS from stzObject
 		end
 	# Raises an error unless the argument is a list.
 	#
-	#   anPos      the positions to check
+	#   viPos      the positions to check
 	#   returns    nothing
 	#   see        InsertedBeforePositions
 	def _CheckPositions(viPos)
@@ -888,7 +888,7 @@ class stzItemCS from stzObject
 	end
 	# Returns a copy of the list with another item put right before each occurrence of the item.
 	#
-	#   pItem      the item to insert
+	#   pxItem     the item to insert
 	#   returns    a list, longer by one item per occurrence; the object and its list are unchanged
 	#   note       the same call as InsertedBefore; the case rule is the one given to init, and
 	#              InsertedBeforeItemCS takes its own flag
@@ -909,7 +909,7 @@ class stzItemCS from stzObject
 		end
 	# Returns a copy of the list with several items put, in order, right before each occurrence of the item.
 	#
-	#   pacItems   the items to insert, as a list
+	#   pvtItems   the items to insert, as a list
 	#   returns    a list; the object and its list are unchanged
 	#   note       in a, b, a the item a with X, Y gives X, Y, a, b, X, Y, a; an empty list inserts
 	#              nothing; the case rule is the one given to init, and InsertedBeforeItemsCS takes
@@ -924,7 +924,7 @@ class stzItemCS from stzObject
 		end
 	# Raises an error unless the argument is a list of items.
 	#
-	#   pacItems   the items to check
+	#   pvtItems   the items to check
 	#   returns    nothing
 	#   see        InsertedBeforeItems
 	def _CheckItems(pvtItems)
@@ -934,7 +934,7 @@ class stzItemCS from stzObject
 	end
 	# Returns a copy of the list with the followed item put right before each item that meets a condition.
 	#
-	#   pcCondition   the W condition as text in braces, for example { @item = "b" }
+	#   ptCondition   the W condition as text in braces, for example { @item = "b" }
 	#   returns       a list; the object and its list are unchanged
 	#   note          the item put in is the followed one, not one of the matches; InsertedAtW is the
 	#                 same call
@@ -949,8 +949,8 @@ class stzItemCS from stzObject
 		end
 	# Returns a copy of the list with a new item put right after each occurrence of the item.
 	#
-	#   p                the item to insert, of any type; a list goes in as one item
-	#   pCaseSensitive   1 to find the occurrences with case, 0 to ignore it
+	#   xP               the item to insert, of any type; a list goes in as one item
+	#   pxCaseSensitive  1 to find the occurrences with case, 0 to ignore it
 	#   returns          a list, longer by one item per occurrence, even when the last item of the
 	#                    list is an occurrence; the object and its list are unchanged
 	#   note             InstertedAfterCS, the old spelling with the typo, is the same call;
@@ -967,7 +967,7 @@ class stzItemCS from stzObject
 		end
 	# Returns a copy of the list with a new item put right after each occurrence of the item.
 	#
-	#   p          the item to insert, of any type; a list goes in as one item
+	#   xP         the item to insert, of any type; a list goes in as one item
 	#   returns    a list, longer by one item per occurrence, the last one included; the object and
 	#              its list are unchanged
 	#   note       in a, b, a, c the item a with X gives a, X, b, a, X, c; the case rule is the one
@@ -997,7 +997,7 @@ class stzItemCS from stzObject
 	end
 	# Returns a copy of the list with the followed item put after each of several positions.
 	#
-	#   anPos      the positions to insert after, in any order
+	#   viPos      the positions to insert after, in any order
 	#   returns    a list, longer by one item per valid position; the object and its list are
 	#              unchanged
 	#   note       in x, y, z the item a after [ 1, 3 ] gives x, a, y, z, a, the last position
@@ -1021,7 +1021,7 @@ class stzItemCS from stzObject
 	end
 	# Returns a copy of the list with another item put right after each occurrence of the item.
 	#
-	#   pItem      the item to insert
+	#   pxItem     the item to insert
 	#   returns    a list, longer by one item per occurrence; the object and its list are unchanged
 	#   note       the same call as InsertedAfter; the case rule is the one given to init, and
 	#              InsertedAfterItemCS takes its own flag
@@ -1042,7 +1042,7 @@ class stzItemCS from stzObject
 		end
 	# Returns a copy of the list with several items put, in order, right after each occurrence of the item.
 	#
-	#   pacItems   the items to insert, as a list
+	#   pvtItems   the items to insert, as a list
 	#   returns    a list; the object and its list are unchanged
 	#   note       in a, b, a the item a with X, Y gives a, X, Y, b, a, X, Y; an empty list inserts
 	#              nothing; the case rule is the one given to init, and InsertedAfterItemsCS takes
@@ -1057,7 +1057,7 @@ class stzItemCS from stzObject
 		end
 	# Returns a copy of the list with the followed item put right after each item that meets a condition.
 	#
-	#   pcCondition   the W condition as text in braces, for example { @item = "b" }
+	#   ptCondition   the W condition as text in braces, for example { @item = "b" }
 	#   returns       a list; the object and its list are unchanged
 	#   note          the item put in is the followed one, not one of the matches; it used to insert
 	#                 before the matches

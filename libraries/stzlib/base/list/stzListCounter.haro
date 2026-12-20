@@ -45,7 +45,7 @@ class stzListCounter from stzObject
 
 	# Builds a counter over a list or over a stzList object, working on its own copy, so the list passed in is never changed.
 	#
-	#   pListOrObj   a list, or a stzList object, whose items are counted
+	#   pxListOrObj  a list, or a stzList object, whose items are counted
 	#   returns      nothing; the object is built
 	#   warning      any other kind of value raises "Can't create stzListCounter! Parameter must be
 	#                a list or stzList object."
@@ -90,7 +90,7 @@ class stzListCounter from stzObject
 
 	# Returns how many items satisfy a condition written in the W notation, where @item stands for the item under test.
 	#
-	#   pCondition   the condition as text in braces, such as '{ isNumber(@item) and @item > 6 }'
+	#   pxCondition  the condition as text in braces, such as '{ isNumber(@item) and @item > 6 }'
 	#   returns      a number
 	#   see          CountIf, NumberOfUniqueItemsW
 	def CountItemsW(pxCondition)
@@ -109,7 +109,7 @@ class stzListCounter from stzObject
 		end
 		# Returns how many items satisfy a W condition, under the question form of CountItemsW.
 		#
-		#   pcCondition   the condition as text in braces, such as '{ isNumber(@item) }'
+		#   pxCondition   the condition as text in braces, such as '{ isNumber(@item) }'
 		#   returns       the number of items that satisfy the condition
 		#   see           CountItemsW
 		def HowManyItemsW(pxCondition)
@@ -117,7 +117,7 @@ class stzListCounter from stzObject
 		end
 	# Returns how many different items, each counted once, satisfy a W condition.
 	#
-	#   pCondition   the condition as text in braces, where @item stands for the item under test
+	#   pxCondition  the condition as text in braces, where @item stands for the item under test
 	#   returns      a number
 	#   note         in [ 5, "a", 12, "a", 12 ] the numbers give 2, not 3
 	#   see          HowManyUniqueItemsW, CountItemsW
@@ -132,7 +132,7 @@ class stzListCounter from stzObject
 		end
 		# Returns how many different items satisfy a W condition, under the question form of NumberOfUniqueItemsW.
 		#
-		#   pcCondition   the condition as text in braces, such as '{ isString(@item) }'
+		#   ptCondition   the condition as text in braces, such as '{ isString(@item) }'
 		#   returns       the number of different items that satisfy the condition
 		#   see           NumberOfUniqueItemsW
 		def HowManyUniqueItemsW(ptCondition)
@@ -157,8 +157,8 @@ class stzListCounter from stzObject
 
 	# Inserts a new item right after every item that satisfies a W condition, changing the list held by the counter.
 	#
-	#   pcCondition   the W condition as text in braces, such as '{ @item > 5 }'
-	#   pNewItem      the item to insert after each match
+	#   pxCondition   the W condition as text in braces, such as '{ @item > 5 }'
+	#   pxNewItem     the item to insert after each match
 	#   returns       nothing; the counter now holds the longer list
 	#   note          no item matching leaves the list as it was; the list given to init is
 	#                 untouched
@@ -173,8 +173,8 @@ class stzListCounter from stzObject
 		end
 		# Inserts a new item right after every item that satisfies a W condition, under the name Where.
 		#
-		#   pcCondition   the W condition as text in braces
-		#   pNewItem      the item to insert after each match
+		#   ptCondition   the W condition as text in braces
+		#   pxNewItem     the item to insert after each match
 		#   returns       nothing; the list changes
 		#   see           InsertAfterW
 		def InsertAfterWhere(ptCondition, pxNewItem)
@@ -182,8 +182,8 @@ class stzListCounter from stzObject
 		end
 	# Inserts a new item right before every item that satisfies a W condition, changing the list held by the counter.
 	#
-	#   pcCondition   the W condition as text in braces, such as '{ @item > 5 }'
-	#   pNewItem      the item to insert before each match
+	#   pxCondition   the W condition as text in braces, such as '{ @item > 5 }'
+	#   pxNewItem     the item to insert before each match
 	#   returns       nothing; the counter now holds the longer list
 	#   see           InsertAfterW, InsertAtW
 	def InsertBeforeW(pxCondition, pxNewItem)
@@ -196,8 +196,8 @@ class stzListCounter from stzObject
 		end
 		# Inserts a new item right before every item that satisfies a W condition, the same as InsertBeforeW.
 		#
-		#   pcCondition   the W condition as text in braces
-		#   pNewItem      the item to insert at each match
+		#   pxCondition   the W condition as text in braces
+		#   pxNewItem     the item to insert at each match
 		#   returns       nothing
 		#   see           InsertBeforeW
 		def InsertAtW(pxCondition, pxNewItem)
@@ -302,7 +302,7 @@ class stzListCounter from stzObject
 		end
 	# Returns how many times an item occurs in the list, case-sensitively for texts; sublists are compared by content.
 	#
-	#   pItem      the item to count: a text, a number or a list
+	#   pxItem     the item to count: a text, a number or a list
 	#   returns    a number
 	#   note       CountCS(pItem, 0) ignores case: "A" counts "a" and "A" alike
 	#   see        CountCS, CountItemsW

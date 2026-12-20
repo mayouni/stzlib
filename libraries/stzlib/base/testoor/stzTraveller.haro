@@ -416,12 +416,12 @@ end
 # same lines, the same exit and the same face rules must give the same verdict byte for
 # byte, in any language.
 #
-#   paRec      the tour record a face read (stzTour.ring, TESTOOR_PROTOCOL.md section 1)
-#   paLines    what the child printed, [ [ text, seconds since it started ] ... ]
-#   pcErr      its error stream
+#   pxRec      the tour record a face read (stzTour.ring, TESTOOR_PROTOCOL.md section 1)
+#   pvLines    what the child printed, [ [ text, seconds since it started ] ... ]
+#   ptErr      its error stream
 #   pnExit     its exit code (belongs to its VM; never the runner's verdict)
 #   pxHung     true or 1 when it was killed at the deadline
-#   paFace     the face profile whose ending rules read the error text (section 5)
+#   pxFace     the face profile whose ending rules read the error text (section 5)
 #   pnWallMs   how long the walk took
 #   pnSeed     the seed the child was handed (a seed the tour printed wins)
 #
@@ -1063,7 +1063,7 @@ class stzTraveller from stzObject
 	# A tour can then be walked against a REFINED COPY of the program (TESTOOR_PROTOCOL.md section 2). The
 	# tour reads it back with TestoorSubject().
 	#
-	#   pcPath     the path of the file under test
+	#   ptPath     the path of the file under test
 	#   returns    the traveller itself, so calls chain
 	#   see        SubjectAs
 	def Subject(ptPath)
@@ -1077,7 +1077,7 @@ class stzTraveller from stzObject
 	# rnxc, measured 2026-11-04) cannot load a subject from a path it was given, but can always load a file
 	# it names in its own source.
 	#
-	#   pcName     the file name the subject is installed under
+	#   ptName     the file name the subject is installed under
 	#   returns    the traveller itself, so calls chain
 	#   see        Subject
 	def SubjectAs(ptName)
@@ -1283,7 +1283,7 @@ class stzTraveller from stzObject
 	#
 	# The record counts as owned, as run unless its child never started, and its wall time is added.
 	#
-	#   paRec      a tour record, read for its [:run][:end] and [:run][:wall_ms]
+	#   pxRec      a tour record, read for its [:run][:end] and [:run][:wall_ms]
 	#   returns    the traveller itself, so calls chain
 	#   note       stzGolden uses it to rebuild a run from golden logbooks
 	#   see        Scope, SkippedBy
@@ -1296,8 +1296,8 @@ class stzTraveller from stzObject
 	end
 	# Sets the root folder and the topic the logbook reports for the run, without walking anything.
 	#
-	#   pcRoot     the folder the tours were found under
-	#   pcTopic    the topic folder, or "" for every topic
+	#   ptRoot     the folder the tours were found under
+	#   ptTopic    the topic folder, or "" for every topic
 	#   returns    the traveller itself, so calls chain
 	#   note       WalkTopic sets the same two values itself; stzGolden calls this one when it adopts records
 	#   see        AdoptRecord, TopicsSkippedBy
@@ -1308,7 +1308,7 @@ class stzTraveller from stzObject
 	end
 	# Sets the names of the tour files the run skipped, which the logbook then lists.
 	#
-	#   pacNames   a list of file names
+	#   pvtNames   a list of file names
 	#   returns    the traveller itself, so calls chain
 	#   see        Skipped, AdoptRecord
 	def SkippedBy(pvtNames)
@@ -1317,7 +1317,7 @@ class stzTraveller from stzObject
 	end
 	# Sets the names of the topic folders the run did not walk, which the logbook then lists.
 	#
-	#   pacNames   a list of topic names
+	#   pvtNames   a list of topic names
 	#   returns    the traveller itself, so calls chain
 	#   see        TopicsSkipped, Scope
 	def TopicsSkippedBy(pvtNames)

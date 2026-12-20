@@ -58,7 +58,7 @@ class stzListExtractor from stzObject
 
 	# Builds an extractor over a list, given as a list or as a stzList object.
 	#
-	#   pListOrObj   the list to take items out of, or a stzList whose content is copied, any other
+	#   pxListOrObj  the list to take items out of, or a stzList whose content is copied, any other
 	#                value raises an error
 	#   returns      nothing; the object is built
 	#   note         the extractor works on its own copy: taking items out never changes the list or
@@ -115,7 +115,7 @@ class stzListExtractor from stzObject
 	end
 	# Takes an item out of the list and returns it, removing every occurrence of it.
 	#
-	#   pItem      the item to take out
+	#   pxItem     the item to take out
 	#   returns    the item that was taken out
 	#   note       case counts: ExtractCS(pItem, 0) ignores case; ExtractMany(paItems) does the same
 	#              for several items and returns the list it was given
@@ -144,7 +144,7 @@ class stzListExtractor from stzObject
 	end
 	# Takes out the item at a position, counting from 1, and returns it.
 	#
-	#   n          the position of the item to take out
+	#   xN         the position of the item to take out
 	#   returns    the item that was taken out
 	#   note       the list closes up over the gap
 	#   warning    a position outside the list raises Index outside the list! naming the position
@@ -179,8 +179,8 @@ class stzListExtractor from stzObject
 	end
 	# Takes out the items from one position to another, both included, and returns them.
 	#
-	#   n1         the first position
-	#   n2         the last position
+	#   xN1        the first position
+	#   xN2        the last position
 	#   returns    a list, the items that were taken out
 	#   note       the items that stay close up over the gap
 	#   warning    a position outside the list raises Indexes out of range!, where Section of
@@ -193,8 +193,8 @@ class stzListExtractor from stzObject
 	end
 	# Takes out a run of items given its first position and how many items it holds, and returns them.
 	#
-	#   pnStart    the first position
-	#   pnRange    how many items to take out
+	#   pxStart    the first position
+	#   pxRange    how many items to take out
 	#   returns    a list, the items that were taken out
 	#   warning    a run that goes past the end raises Indexes out of range! (ExtractRange(2, 9) on
 	#              three items) instead of being cut at the end
@@ -223,8 +223,8 @@ class stzListExtractor from stzObject
 	end
 	# Takes out the nth occurrence of an item, leaving its other occurrences, and returns it.
 	#
-	#   n          which occurrence to take out, counting from 1
-	#   pItem      the item to look for
+	#   xN         which occurrence to take out, counting from 1
+	#   pxItem     the item to look for
 	#   returns    the item that was taken out, or an empty text when there is no nth occurrence
 	#   note       an empty text from a missing occurrence cannot be told from an item that is an
 	#              empty text; ExtractNthOccurrenceCS(n, pItem, 0) ignores case and returns the item
@@ -242,7 +242,7 @@ class stzListExtractor from stzObject
 	end
 	# Takes out the first occurrence of an item, leaving the others, and returns it.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    the item that was taken out, or an empty text when it is absent
 	#   note       ExtractFirstOccurrenceCS(pItem, 0) ignores case and returns the item as it is
 	#              spelt in the list
@@ -259,7 +259,7 @@ class stzListExtractor from stzObject
 	end
 	# Takes out the last occurrence of an item, leaving the others, and returns it.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    the item that was taken out, or an empty text when it is absent
 	#   note       ExtractLastOccurrenceCS(pItem, 0) ignores case and returns the item as it is
 	#              spelt in the list
@@ -389,7 +389,7 @@ class stzListExtractor from stzObject
 
 	# Takes out the first n items and returns them.
 	#
-	#   n          how many items to take from the start
+	#   xN         how many items to take from the start
 	#   returns    a list, the items that were taken out
 	#   note       an n of 0 or larger than the list raises Indexes out of range!
 	#   see        TakeLast, ExtractSection
@@ -398,7 +398,7 @@ class stzListExtractor from stzObject
 	end
 	# Takes out the last n items and returns them.
 	#
-	#   n          how many items to take from the end
+	#   xN         how many items to take from the end
 	#   returns    a list, the items that were taken out
 	#   note       an n of 0 or larger than the list raises Indexes out of range!
 	#   see        Take, ExtractSection

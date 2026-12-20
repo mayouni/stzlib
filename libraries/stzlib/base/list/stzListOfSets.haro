@@ -22,7 +22,7 @@ class stzListOfSets from stzListOfLists
 
 	# Builds a list of sets from a list whose items are sets, with no repeated item inside any one.
 	#
-	#   paList     a list whose items are sets, lists with no repeated item, or [ ]
+	#   pxList     a list whose items are sets, lists with no repeated item, or [ ]
 	#   returns    nothing; only an empty list builds today
 	#   warning    Raises error R14 "Calling Method without definition: islistofsets" today for
 	#              every non-empty list, valid or not, instead of building the object: the check is

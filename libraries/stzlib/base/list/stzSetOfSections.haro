@@ -1,6 +1,6 @@
 # Tells whether a value is a valid set of sections, without raising and without evaluating anything.
 #
-#   paSections   any value
+#   pxSections   any value
 #   returns      1 for a list of [ start, end ] pairs of numbers with no repeated pair, the empty list included; 0 for anything else
 #   note         the order of the two numbers of a pair is not checked, as in stzSection, so [ 7, 5 ]
 #                is a section; [ 1, 3 ] and [ 3, 1 ] are two different pairs. Two pairs are the same when
@@ -26,7 +26,7 @@ end
 	end
 # Builds a stzSetOfSections from a list of [ start, end ] pairs and returns it, for chaining.
 #
-#   paSections   a list of [ start, end ] pairs of numbers with no repeated pair
+#   pxSections   a list of [ start, end ] pairs of numbers with no repeated pair
 #   returns      a stzSetOfSections; a list that is not a set of sections raises an error
 #   see          stzSetOfSections, IsSetOfSections
 func StzSetOfSectionsQ(pxSections)
@@ -64,7 +64,7 @@ class stzSetOfSections from stzListOfSections
 
 	# Builds the set from a list of sections; a value that is not a set of sections raises an error.
 	#
-	#   paSections   a list of [ start, end ] pairs of numbers with no repeated pair; [ ] is the empty set
+	#   pxSections   a list of [ start, end ] pairs of numbers with no repeated pair; [ ] is the empty set
 	#   returns      nothing; the object is built
 	#   warning      a value that is not a list, a pair that is not two numbers or a pair given twice
 	#                raises "Can't create the stzSetOfSections object. You must provide a list of
@@ -98,7 +98,7 @@ class stzSetOfSections from stzListOfSections
 	end
 	# Replaces the sections of the set by a new list of sections; an invalid list raises and changes nothing.
 	#
-	#   paNewSections   the new sections, checked as the constructor checks them: a list of
+	#   pxNewSections   the new sections, checked as the constructor checks them: a list of
 	#                   [ start, end ] pairs of numbers with no repeated pair, or the named form
 	#                   [ :With, aSections ]
 	#   returns         nothing; the content changes
@@ -127,7 +127,7 @@ class stzSetOfSections from stzListOfSections
 	end
 		# Replaces the sections of the set by a new list of sections, the same call as Update.
 		#
-		#   paNewSections   the new sections, a list of [ start, end ] pairs of numbers with no repeated pair
+		#   pxNewSections   the new sections, a list of [ start, end ] pairs of numbers with no repeated pair
 		#   returns         nothing; the content changes
 		#   see             Update, Content
 		def UpdateWith(pxNewSections)
@@ -135,7 +135,7 @@ class stzSetOfSections from stzListOfSections
 		end
 	# Returns a new set of the sections found in both this set and another, in the order of this set.
 	#
-	#   paOtherSetOfSections   a stzSetOfSections, or a list of [ start, end ] pairs of numbers with
+	#   pxOtherSetOfSections   a stzSetOfSections, or a list of [ start, end ] pairs of numbers with
 	#                          no repeated pair
 	#   returns                a new stzSetOfSections; neither set changes. Two sections are the same
 	#                          when their numbers are equal, so [ 1, 3 ] and [ 3, 1 ] are not shared

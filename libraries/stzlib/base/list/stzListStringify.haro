@@ -62,7 +62,7 @@ class stzListStringify from stzObject
 
 	# Builds a stringifier over a list, given as a list or as a stzList object.
 	#
-	#   pListOrObj   the list to write out, or a stzList whose content is copied, any other value
+	#   pxListOrObj  the list to write out, or a stzList whose content is copied, any other value
 	#                raises an error
 	#   returns      nothing; the object is built
 	#   note         the stringifier works on its own copy: Stringify and its kin never change the
@@ -358,7 +358,7 @@ class stzListStringify from stzObject
 
 	# Concatenates the items into one text, with a separator between two items.
 	#
-	#   pcSep      the text put between two items
+	#   pxSep      the text put between two items
 	#   returns    a text
 	#   note       numbers are written as digits; a sublist among the items becomes an empty text,
 	#              so 1, [ 2, 3 ], 4 joined with + gives 1++4; an empty list gives an empty text;

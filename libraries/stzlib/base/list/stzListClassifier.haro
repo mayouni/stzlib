@@ -58,7 +58,7 @@ class stzListClassifier from stzObject
 
 	# Builds a classifier over a list, given as a list or as a stzList object.
 	#
-	#   pListOrObj   the list to analyse, or a stzList whose content is copied, any other value
+	#   pxListOrObj  the list to analyse, or a stzList whose content is copied, any other value
 	#                raises an error
 	#   returns      nothing; the object is built
 	#   note         the classifier never changes the list or the stzList you passed in
@@ -155,7 +155,7 @@ class stzListClassifier from stzObject
 	end
 	# Groups the positions of the items by the value an expression gives for each item.
 	#
-	#   pcExpr     an expression of the current item, written with @item, such as "len(@item)"
+	#   pxExpr     an expression of the current item, written with @item, such as "len(@item)"
 	#   returns    a list of [ key, positions ] pairs, the key being the value written as a text
 	#   note       on [ 1, 2, 2, 3, 3, 3 ] the expression "@item % 2" gives the classes "1" and "0";
 	#              on texts "len(@item)" groups by length; keys are texts, so 10 comes back as "10";
@@ -293,7 +293,7 @@ class stzListClassifier from stzObject
 
 	# Cuts the list into consecutive groups of equal size, the last one possibly shorter.
 	#
-	#   n          the number of groups wanted
+	#   xN         the number of groups wanted
 	#   returns    a list of lists
 	#   note       the group size is the count divided by n, rounded up, so the answer can hold
 	#              fewer than n groups; an empty list gives [ ]
@@ -417,7 +417,7 @@ class stzListClassifier from stzObject
 	end
 	# Returns the distinct items that occur exactly n times.
 	#
-	#   n          the exact number of occurrences
+	#   xN         the exact number of occurrences
 	#   returns    a list
 	#   note       the items keep their type, so a number stays a number, unlike Frequencies;
 	#              ItemsWithFrequency is the same call; capital and small ASCII letters are counted
@@ -443,7 +443,7 @@ class stzListClassifier from stzObject
 
 	# Returns the distinct items that occur more than n times.
 	#
-	#   n          the number of occurrences to exceed
+	#   xN         the number of occurrences to exceed
 	#   returns    a list
 	#   note       the items keep their type, as in ItemsAppearingNTimes
 	#   see        ItemsAppearingLessThanNTimes, ItemsAppearingNTimes
@@ -460,7 +460,7 @@ class stzListClassifier from stzObject
 	end
 	# Returns the distinct items that occur fewer than n times.
 	#
-	#   n          the number of occurrences to stay under
+	#   xN         the number of occurrences to stay under
 	#   returns    a list
 	#   note       the items keep their type, as in ItemsAppearingNTimes
 	#   see        ItemsAppearingMoreThanNTimes, ItemsAppearingNTimes
@@ -481,7 +481,7 @@ class stzListClassifier from stzObject
 
 	# Returns how many times one item occurs in the list.
 	#
-	#   pItem      the item to count
+	#   pxItem     the item to count
 	#   returns    a number
 	#   note       unlike Frequencies it compares with case and with type: in a b A a, A counts 1
 	#              and a 2, and a number 1 does not count a text 1; HowMany is the same call
@@ -616,7 +616,7 @@ class stzListClassifier from stzObject
 
 	# Cuts the list into consecutive groups of n items, the last one possibly shorter.
 	#
-	#   n          how many items each group holds
+	#   xN         how many items each group holds
 	#   returns    a list of lists
 	#   note       an n larger than the list gives one group, and 0 gives [ ]; SplitToPartsOfNItems
 	#              is the same call and ChunksQ returns a stzList

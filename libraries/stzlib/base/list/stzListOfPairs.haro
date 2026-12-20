@@ -122,7 +122,7 @@ class stzListOfPairs from stzListOfLists
 
 	# Builds the object from a list whose every item is a list of exactly two items; anything else raises an error.
 	#
-	#   paLists    the list of pairs, each [ first, second ]
+	#   pxLists    the list of pairs, each [ first, second ]
 	#   returns    nothing; the object is built
 	#   note       an empty list is accepted; a list holding a non-pair, a list of one or three
 	#              items, or a text, is refused
@@ -165,7 +165,7 @@ class stzListOfPairs from stzListOfLists
 	end
 	# Replaces all the pairs by a new list of pairs, in place; raises an error when the argument is not a list of pairs.
 	#
-	#   paListOfPairs   the new list of pairs, each [ first, second ]
+	#   pxListOfPairs   the new list of pairs, each [ first, second ]
 	#   returns         nothing; the content changes
 	#   note            the old content is lost; the number of pairs may change
 	#   see             Content, UpdatePairWith
@@ -179,8 +179,8 @@ class stzListOfPairs from stzListOfLists
 	end
 	# Puts the new pair at position n, in place of the pair that was there.
 	#
-	#   n           the position of the pair to replace, from 1 to the number of pairs
-	#   paNewPair   the new pair, as [ first, second ]
+	#   xN          the position of the pair to replace, from 1 to the number of pairs
+	#   pxNewPair   the new pair, as [ first, second ]
 	#   returns     nothing; the content changes
 	#   note        a position outside the list, or a new pair that does not hold two items, raises
 	#               an error
@@ -208,8 +208,8 @@ class stzListOfPairs from stzListOfLists
 
 		# Puts the new pair at position n, in place of the pair that was there.
 		#
-		#   n           the position of the pair to replace, from 1 to the number of pairs
-		#   paNewPair   the new pair, as [ first, second ]
+		#   xN          the position of the pair to replace, from 1 to the number of pairs
+		#   pxNewPair   the new pair, as [ first, second ]
 		#   returns     nothing; the content changes
 		#   note        a position outside the list, or a new pair that does not hold two items, raises
 		#               an error
@@ -220,8 +220,8 @@ class stzListOfPairs from stzListOfLists
 		end
 		# Puts the new pair at position n, in place of the pair that was there.
 		#
-		#   n           the position of the pair to replace, from 1 to the number of pairs
-		#   paNewPair   the new pair, as [ first, second ]
+		#   xN          the position of the pair to replace, from 1 to the number of pairs
+		#   pxNewPair   the new pair, as [ first, second ]
 		#   returns     nothing; the content changes
 		#   note        a position outside the list, or a new pair that does not hold two items, raises
 		#               an error
@@ -231,8 +231,8 @@ class stzListOfPairs from stzListOfLists
 		end
 		# Puts the new pair at position n, in place of the pair that was there.
 		#
-		#   n           the position of the pair to replace, from 1 to the number of pairs
-		#   paNewPair   the new pair, as [ first, second ]
+		#   xN          the position of the pair to replace, from 1 to the number of pairs
+		#   pxNewPair   the new pair, as [ first, second ]
 		#   returns     nothing; the content changes
 		#   note        a position outside the list, or a new pair that does not hold two items, raises
 		#               an error
@@ -242,8 +242,8 @@ class stzListOfPairs from stzListOfLists
 		end
 		# Puts the new pair at position n, in place of the pair that was there.
 		#
-		#   n           the position of the pair to replace, from 1 to the number of pairs
-		#   paNewPair   the new pair, as [ first, second ]
+		#   xN          the position of the pair to replace, from 1 to the number of pairs
+		#   pxNewPair   the new pair, as [ first, second ]
 		#   returns     nothing; the content changes
 		#   note        a position outside the list, or a new pair that does not hold two items, raises
 		#               an error
@@ -253,7 +253,7 @@ class stzListOfPairs from stzListOfLists
 		end
 	# Replaces the first pair by the new pair, in place.
 	#
-	#   paNewPair   the new pair, as [ first, second ]
+	#   pxNewPair   the new pair, as [ first, second ]
 	#   returns     nothing; the content changes
 	#   note        a new pair that does not hold exactly two items is refused
 	#   see         UpdatePairWith, UpdateSecondPairWith
@@ -263,7 +263,7 @@ class stzListOfPairs from stzListOfLists
 	end
 		# Replaces the first pair by the new pair, in place.
 		#
-		#   paNewPair   the new pair, as [ first, second ]
+		#   pxNewPair   the new pair, as [ first, second ]
 		#   returns     nothing; the content changes
 		#   see         UpdateFirstPairWith
 		def UpdatePair1With(pxNewPair)
@@ -271,7 +271,7 @@ class stzListOfPairs from stzListOfLists
 		end
 		# Replaces the first pair by the new pair, in place.
 		#
-		#   paNewPair   the new pair, as [ first, second ]
+		#   pxNewPair   the new pair, as [ first, second ]
 		#   returns     nothing; the content changes
 		#   see         UpdateFirstPairWith
 		def UpdateFirstPair(pxNewPair)
@@ -279,7 +279,7 @@ class stzListOfPairs from stzListOfLists
 		end
 		# Replaces the first pair by the new pair, in place.
 		#
-		#   paNewPair   the new pair, as [ first, second ]
+		#   pxNewPair   the new pair, as [ first, second ]
 		#   returns     nothing; the content changes
 		#   see         UpdateFirstPairWith
 		def UpdatePair1(pxNewPair)
@@ -287,7 +287,7 @@ class stzListOfPairs from stzListOfLists
 		end
 	# Replaces the second pair by the new pair, in place.
 	#
-	#   paNewPair   the new pair, as [ first, second ]
+	#   pxNewPair   the new pair, as [ first, second ]
 	#   returns     nothing; the content changes
 	#   note        a list of one pair raises Ring's index-out-of-range error (R2), as there is no
 	#               second pair
@@ -297,7 +297,7 @@ class stzListOfPairs from stzListOfLists
 	end
 		# Replaces the second pair by the new pair, in place.
 		#
-		#   paNewPair   the new pair, as [ first, second ]
+		#   pxNewPair   the new pair, as [ first, second ]
 		#   returns     nothing; the content changes
 		#   see         UpdateSecondPairWith
 		def UpdatePair2With(pxNewPair)
@@ -305,7 +305,7 @@ class stzListOfPairs from stzListOfLists
 		end
 		# Replaces the second pair by the new pair, in place.
 		#
-		#   paNewPair   the new pair, as [ first, second ]
+		#   pxNewPair   the new pair, as [ first, second ]
 		#   returns     nothing; the content changes
 		#   see         UpdateSecondPairWith
 		def UpdateSecondPair(pxNewPair)
@@ -313,7 +313,7 @@ class stzListOfPairs from stzListOfLists
 		end
 		# Replaces the second pair by the new pair, in place.
 		#
-		#   paNewPair   the new pair, as [ first, second ]
+		#   pxNewPair   the new pair, as [ first, second ]
 		#   returns     nothing; the content changes
 		#   see         UpdateSecondPairWith
 		def UpdatePair2(pxNewPair)
@@ -344,7 +344,7 @@ class stzListOfPairs from stzListOfLists
 
 	# Returns the pair at position n, as a list of two items.
 	#
-	#   n          the position of the pair, from 1
+	#   xN         the position of the pair, from 1
 	#   returns    a list of two items
 	#   note       a position outside the list raises Ring's index-out-of-range error (R2)
 	#   see        FirstItems, SecondItems
@@ -707,8 +707,8 @@ class stzListOfPairs from stzListOfLists
 
 	# Puts the new pair at position n, in place of the pair that was there.
 	#
-	#   n           the position of the pair to replace, from 1 to the number of pairs
-	#   paNewPair   the new pair, as [ first, second ]
+	#   xN          the position of the pair to replace, from 1 to the number of pairs
+	#   pxNewPair   the new pair, as [ first, second ]
 	#   returns     nothing; the content changes
 	#   note        a position outside the list, or a new pair that does not hold two items, raises
 	#               an error
@@ -724,8 +724,8 @@ class stzListOfPairs from stzListOfLists
 		end
 	# Returns a copy of the pairs with the pair at position n swapped for a new one.
 	#
-	#   n           the position of the pair to replace, from 1 to the number of pairs
-	#   paNewPair   the new pair, as [ first, second ]
+	#   xN          the position of the pair to replace, from 1 to the number of pairs
+	#   pxNewPair   the new pair, as [ first, second ]
 	#   returns     a list of pairs; the list itself is unchanged
 	#   see         ReplacePair, UpdatePairWith
 	def PairReplaced(xN, pxNewPair)
@@ -857,7 +857,7 @@ class stzListOfPairs from stzListOfLists
 
 	# Orders the pairs by item n of each pair, ascending, in place.
 	#
-	#   n          which item to order by: 1 for the first item, 2 for the second
+	#   xN         which item to order by: 1 for the first item, 2 for the second
 	#   returns    nothing; the content changes
 	#   note       SortOnQ chains
 	#   see        SortedOn, Sort, SortOnInDescending
@@ -873,7 +873,7 @@ class stzListOfPairs from stzListOfLists
 		end
 		# Orders the pairs by item n of each pair, ascending, in place.
 		#
-		#   n          which item to order by: 1 for the first item, 2 for the second
+		#   xN         which item to order by: 1 for the first item, 2 for the second
 		#   returns    nothing; the content changes
 		#   see        SortOn
 		#>
@@ -886,7 +886,7 @@ class stzListOfPairs from stzListOfLists
 			end
 		# Orders the pairs by item n of each pair, ascending, in place.
 		#
-		#   n          which item to order by: 1 for the first item, 2 for the second
+		#   xN         which item to order by: 1 for the first item, 2 for the second
 		#   returns    nothing; the content changes
 		#   see        SortOn
 		def SortOnUp(xN)
@@ -897,7 +897,7 @@ class stzListOfPairs from stzListOfLists
 			end
 		# Orders the pairs by item n of each pair, ascending, in place.
 		#
-		#   n          which item to order by: 1 for the first item, 2 for the second
+		#   xN         which item to order by: 1 for the first item, 2 for the second
 		#   returns    nothing; the content changes
 		#   see        SortOn
 		#@ aka  --
@@ -909,7 +909,7 @@ class stzListOfPairs from stzListOfLists
 			end
 		# Orders the pairs by item n of each pair, ascending, in place.
 		#
-		#   n          which item to order by: 1 for the first item, 2 for the second
+		#   xN         which item to order by: 1 for the first item, 2 for the second
 		#   returns    nothing; the content changes
 		#   see        SortOn
 		def SortUpOn(xN)
@@ -920,7 +920,7 @@ class stzListOfPairs from stzListOfLists
 			end
 	# Returns a copy of the pairs ordered by item n of each pair, ascending; the list is unchanged.
 	#
-	#   n          which item to order by: 1 for the first item, 2 for the second
+	#   xN         which item to order by: 1 for the first item, 2 for the second
 	#   returns    a list of pairs
 	#   see        SortOn, Sorted, SortedOnInDescending
 		#>
@@ -952,7 +952,7 @@ class stzListOfPairs from stzListOfLists
 
 	# Orders the pairs by item n of each pair, descending, in place.
 	#
-	#   n          which item to order by: 1 for the first item, 2 for the second
+	#   xN         which item to order by: 1 for the first item, 2 for the second
 	#   returns    nothing; the content changes
 	#   see        SortOn, SortedOnInDescending
 	def SortOnInDescending(xN)
@@ -973,7 +973,7 @@ class stzListOfPairs from stzListOfLists
 		end
 		# Orders the pairs by item n of each pair, descending, in place.
 		#
-		#   n          which item to order by: 1 for the first item, 2 for the second
+		#   xN         which item to order by: 1 for the first item, 2 for the second
 		#   returns    nothing; the content changes
 		#   see        SortOnInDescending
 		#>
@@ -986,7 +986,7 @@ class stzListOfPairs from stzListOfLists
 			end
 		# Orders the pairs by item n of each pair, descending, in place.
 		#
-		#   n          which item to order by: 1 for the first item, 2 for the second
+		#   xN         which item to order by: 1 for the first item, 2 for the second
 		#   returns    nothing; the content changes
 		#   see        SortOnInDescending
 		def SortOnDown(xN)
@@ -997,7 +997,7 @@ class stzListOfPairs from stzListOfLists
 			end
 		# Orders the pairs by item n of each pair, descending, in place.
 		#
-		#   n          which item to order by: 1 for the first item, 2 for the second
+		#   xN         which item to order by: 1 for the first item, 2 for the second
 		#   returns    nothing; the content changes
 		#   see        SortOnInDescending
 		def SortDownOn(xN)
@@ -1008,7 +1008,7 @@ class stzListOfPairs from stzListOfLists
 			end
 	# Returns a copy of the pairs ordered by item n of each pair, descending; the list is unchanged.
 	#
-	#   n          which item to order by: 1 for the first item, 2 for the second
+	#   xN         which item to order by: 1 for the first item, 2 for the second
 	#   returns    a list of pairs
 	#   see        SortOnInDescending, SortedOn
 		#>
@@ -1035,7 +1035,7 @@ class stzListOfPairs from stzListOfLists
  
 	# Orders the pairs by the value of a key expression on each, ascending, in place.
 	#
-	#   pcExpr     the key expression, as text holding @pair, such as len(@pair[1])
+	#   pxExpr     the key expression, as text holding @pair, such as len(@pair[1])
 	#   returns    nothing; the content changes
 	#   note       pairs with equal keys keep their order; an expression without @pair, or keys
 	#              mixing numbers and texts, raises an error
@@ -1052,7 +1052,7 @@ class stzListOfPairs from stzListOfLists
 		end
 		# Orders the pairs by the value of a key expression on each, ascending, in place.
 		#
-		#   pcExpr     the key expression, as text holding @pair, such as len(@pair[1])
+		#   pxExpr     the key expression, as text holding @pair, such as len(@pair[1])
 		#   returns    nothing; the content changes
 		#   note       pairs with equal keys keep their order; an expression without @pair, or keys
 		#              mixing numbers and texts, raises an error
@@ -1067,7 +1067,7 @@ class stzListOfPairs from stzListOfLists
 			end
 		# Orders the pairs by the value of a key expression on each, ascending, in place.
 		#
-		#   pcExpr     the key expression, as text holding @pair, such as len(@pair[1])
+		#   pxExpr     the key expression, as text holding @pair, such as len(@pair[1])
 		#   returns    nothing; the content changes
 		#   note       pairs with equal keys keep their order; an expression without @pair, or keys
 		#              mixing numbers and texts, raises an error
@@ -1080,7 +1080,7 @@ class stzListOfPairs from stzListOfLists
 			end
 	# Returns a copy of the pairs ordered by the value of a key expression on each, ascending.
 	#
-	#   pcExpr     the key expression, as text holding @pair, such as @pair[2]
+	#   pxExpr     the key expression, as text holding @pair, such as @pair[2]
 	#   returns    a list of pairs; the list itself is unchanged
 	#   note       pairs with equal keys keep their order
 	#   see        SortBy, SortedOn
@@ -1101,7 +1101,7 @@ class stzListOfPairs from stzListOfLists
  
 	# Orders the pairs by the value of a key expression on each, descending, in place.
 	#
-	#   pcExpr     the key expression, as text holding @pair, such as @pair[2]
+	#   pxExpr     the key expression, as text holding @pair, such as @pair[2]
 	#   returns    nothing; the content changes
 	#   note       pairs with equal keys keep their order; the items inside each pair stay where
 	#              they are
@@ -1117,7 +1117,7 @@ class stzListOfPairs from stzListOfLists
 		end
 		# Orders the pairs by the value of a key expression on each, descending, in place.
 		#
-		#   pcExpr     the key expression, as text holding @pair, such as @pair[2]
+		#   pxExpr     the key expression, as text holding @pair, such as @pair[2]
 		#   returns    nothing; the content changes
 		#   note       pairs with equal keys keep their order; the items inside each pair stay where
 		#              they are
@@ -1130,7 +1130,7 @@ class stzListOfPairs from stzListOfLists
 			end
 	# Returns a copy of the pairs ordered by the value of a key expression on each, descending.
 	#
-	#   pcExpr     the key expression, as text holding @pair, such as @pair[2]
+	#   pxExpr     the key expression, as text holding @pair, such as @pair[2]
 	#   returns    a list of pairs; the list itself is unchanged
 	#   note       pairs with equal keys keep their order
 	#   see        SortByInDescending, SortedOnInDescending
@@ -1143,7 +1143,7 @@ class stzListOfPairs from stzListOfLists
 		end
 	# Returns the pairs ordered by the value of a key expression on each, keeping the order of equal keys.
 	#
-	#   pcExpr        the key expression, as text holding @pair
+	#   pxExpr        the key expression, as text holding @pair
 	#   bDescending   1 for the largest key first, 0 for the smallest first
 	#   returns       a list of pairs; the content is unchanged
 	#   note          the keys must be all numbers or all texts, otherwise an error is raised
@@ -1557,7 +1557,7 @@ class stzListOfPairs from stzListOfLists
 
 	# TRUE if every pair holds two texts made of the same characters in any order; the case flag decides if A and a differ.
 	#
-	#   pCaseSensitive   TRUE to tell A from a, FALSE to ignore the case
+	#   pxCaseSensitive  TRUE to tell A from a, FALSE to ignore the case
 	#   returns          TRUE or FALSE
 	#   note             it answers like IsAnagramOfCS of stzString: spaces count as characters, a
 	#                    text is an anagram of itself, two empty texts are anagrams. A pair with a
