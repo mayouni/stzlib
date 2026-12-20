@@ -1,0 +1,341 @@
+/*
+	Softanza process capability -- Cp, Cpk, Cpu, Cpl, Cpm, Pp and Ppk.
+
+	A capability index compares what a process CAN do with what it is ASKED
+	to do: the spread of its output against the width of the specification.
+	Cp = (USL - LSL) / (6 * sigma) says whether the output would fit at all;
+	Cpk adds where the output actually sits, so a perfectly tight process
+	aimed at the wrong place scores badly, as it should.
+
+		oP = StzProcessCapabilityFromStats(16, 2, 8, 20)
+		? oP.Cp()      # 1.0
+		? oP.Cpk()     # 0.6667
+		? oP.Cpu()     # 0.6667  -- the upper side is the binding one
+		? oP.Cpl()     # 1.3333
+
+		oD = new stzProcessCapability([ [52, 47, 53, 49.3], ... ], 44, 56)
+		? oD.Cp()      # from the WITHIN-subgroup sigma
+		? oD.Pp()      # from the OVERALL sigma
+
+	WHICH SIGMA, AND WHY THE ANSWER IS PART OF THE RESULT. Cp and Cpk are
+	defined on the process's own short-term variation -- sigma estimated
+	WITHIN subgroups, as Rbar / d2 -- while Pp and Ppk use the overall
+	standard deviation of every value together. On a stable process the two
+	agree. On a drifting one they do not, and the gap IS the drift: that is
+	the whole reason both pairs exist. So every index here reports
+	:sigmasource beside its value, and the three sources are named, never
+	inferred:
+
+	  within-range   Rbar / d2(n), from subgroups
+	  within-sd      sbar / c4(n), from subgroups
+	  overall        the sample standard deviation of all the values
+
+	With a flat series or with statistics given directly there is no
+	within-subgroup variation to read, so the source is `overall` and Cp
+	equals Pp. That is the convention the NIST/SEMATECH e-Handbook follows
+	in its own worked example (pmc16.htm, which estimates Cp from the
+	sample s), and it is stated rather than hidden: a Cp computed from the
+	overall spread is a Pp wearing Cp's name, and a reader who does not
+	know which they have cannot act on either.
+
+	HOW MANY VALUES. pmc16 says a capability estimate needs about 50
+	independent values and that 100 is generally wanted. Nothing here
+	refuses a smaller sample -- the arithmetic is the same and a refusal
+	would be this library deciding an engineer's question -- but
+	Report() carries :n so the number is never out of sight.
+
+	NOT HERE, and named: the confidence intervals around the indices (pmc16
+	gives three, including the Zhang exact variance for Cpk), and the
+	percentile-based Cnp family for output that is not normal. Both are
+	real work with published formulas, and both are the next rung.
+
+	WHERE THE EXPECTED NUMBERS COME FROM. spc_narrated.haro checks every
+	index against the worked example of pmc16.htm -- USL = 20, LSL = 8,
+	s = 2, xbar = 16, giving Cp = 1.0, k = 0.3333, Cpk = 0.6667,
+	Cpu = 0.6667 and Cpl = 1.3333 -- and checks Cpk a second way, through
+	the page's identity Cpk = Cp * (1 - k), which shares no arithmetic with
+	the min() that computes it.
+*/
+
+func StzProcessCapability(pxData, pxLsl, pxUsl)
+	return new stzProcessCapability(pxData, pxLsl, pxUsl)
+end
+
+# A capability study from a mean and a standard deviation rather than from the values -- the form a
+# published table needs, since a text gives xbar and s and never its data. The study's sigma source
+# is `overall`: a single number carries no subgroup structure, so nothing can claim to know the
+# short-term variation. Arguments: the mean, the sigma, the lower limit, the upper limit.
+func StzProcessCapabilityFromStats(pxMean, pxSigma, pxLsl, pxUsl)
+	oP = new stzProcessCapability([ Float(pxMean), Float(pxMean) ], pxLsl, pxUsl)
+	oP.SetStats(pxMean, pxSigma)
+	return oP
+end
+# Measures a process against its specification: Cp, Cpk, Cpu, Cpl, Cpm from the within-subgroup sigma, Pp and Ppk from the overall one.
+#
+# Give it the values -- a flat list, or a list of equal-sized subgroups -- and the two
+# specification limits. With subgroups, Cp and Cpk read the within-subgroup sigma, which is what
+# they are defined on; with a flat list there is none to read and they fall back to the overall
+# sigma, which every index says in its own :sigmasource.
+#
+#   receiver   o1 = StzProcessCapabilityFromStats(16, 2, 8, 20)
+#   example    ? o1.Cp()
+#              #--> 1
+#              ? o1.SigmaSource()
+#              #--> overall
+#   see        stzControlChart, stzSpcFactors
+class stzProcessCapability from stzObject
+
+	oChart
+	fLsl        = 0.0f
+	fUsl        = 0.0f
+	fMean       = 0.0f
+	fWithin     = 0.0f
+	fOverall    = 0.0f
+	tWithinFrom = "overall"
+	iValues     = 0
+
+	# Takes the values and the two specification limits.
+	#
+	#   pxData     a list of numbers, or a list of equal-sized lists of numbers
+	#   pxLsl      the lower specification limit
+	#   pxUsl      the upper specification limit
+	#   returns    nothing; the object is built
+	#   warning    limits the wrong way round, or equal, raise an error naming which
+	#   see        Cp, Cpk, Report
+	def init(pxData, pxLsl, pxUsl)
+		fLsl = Float(pxLsl)
+		fUsl = Float(pxUsl)
+		if fUsl <= fLsl
+			StzRaise([
+				[:where, "stzProcessCapability > Init()"],
+				[:what, "Can't measure capability against those specification limits."],
+				[:why, "The upper limit " + String(fUsl) + " is not above the lower limit " +
+					String(fLsl) + ", so the specification has no width."],
+				[:todo, "Pass the lower limit first and the upper limit second, and make them differ."]
+			])
+		end
+
+		oChart = new stzControlChart(pxData)
+
+		if oChart.IsGrouped()
+			vMeans      = oChart.SubgroupMeans()
+			fMean       = this._Mean(vMeans)
+			oF          = new stzSpcFactors
+			fWithin     = this._Mean( oChart.SubgroupRanges() ) / oF.RangeMean( oChart.SubgroupSize() )
+			tWithinFrom = "within-range"
+			fOverall    = this._Sd( this._Flattened() )
+			iValues     = Len( this._Flattened() )
+		else
+			fMean       = this._Mean( oChart.Values() )
+			fOverall    = this._Sd( oChart.Values() )
+			fWithin     = fOverall
+			tWithinFrom = "overall"
+			iValues     = Len( oChart.Values() )
+		end
+	end
+	# Replaces the mean and the sigma with ones measured elsewhere, for a study built from statistics rather than values.
+	#
+	#   pxMean     the process mean
+	#   pxSigma    the standard deviation, used as both the within and the overall sigma
+	#   returns    this object
+	#   note       the sigma source becomes `overall`: a single number carries no subgroup
+	#              structure, so nothing here can claim to know the short-term variation
+	#   see        StzProcessCapabilityFromStats
+	def SetStats(pxMean, pxSigma)
+		fMean       = Float(pxMean)
+		fOverall    = Float(pxSigma)
+		fWithin     = fOverall
+		tWithinFrom = "overall"
+		iValues     = 0
+		return this
+	end
+	# Makes Cp and Cpk read the mean subgroup STANDARD DEVIATION over c4 rather than the mean range over d2.
+	#
+	#   returns    this object
+	#   warning    a flat series raises an error -- there are no subgroups to read
+	#   note       prefer it once the subgroup passes about 10, for the same reason XbarSChart is
+	#              preferred there: the range reads two values and ignores the rest
+	#   see        SigmaWithin, SigmaSource
+	def UseSdWithin
+		oF      = new stzSpcFactors
+		fWithin = this._Mean( oChart.SubgroupSds() ) / oF.SdUnbias( oChart.SubgroupSize() )
+		tWithinFrom = "within-sd"
+		return this
+	end
+	# Returns the process mean the indices are measured from.
+	#
+	#   returns    a float
+	#   see        SigmaWithin, SigmaOverall
+	def Mean
+		return fMean
+	end
+	# Returns the sigma that Cp, Cpk, Cpu, Cpl and Cpm use -- the within-subgroup estimate where there is one.
+	#
+	#   returns    a float
+	#   see        SigmaOverall, SigmaSource
+	def SigmaWithin
+		return fWithin
+	end
+	# Returns the sigma that Pp and Ppk use -- the standard deviation of every value together.
+	#
+	#   returns    a float
+	#   see        SigmaWithin, SigmaSource
+	def SigmaOverall
+		return fOverall
+	end
+	# Returns where the within-subgroup sigma came from: "within-range", "within-sd", or "overall" when there was none to read.
+	#
+	#   returns    a string
+	#   note       read it before acting on a Cp: a Cp computed on the overall spread is a Pp, and
+	#              only this says which one you are holding
+	#   see        SigmaWithin, UseSdWithin
+	def SigmaSource
+		return tWithinFrom
+	end
+	# Returns the width of the specification: the upper limit less the lower.
+	#
+	#   returns    a float
+	#   see        Cp
+	def SpecWidth
+		return fUsl - fLsl
+	end
+	# Returns Cp: whether the output would fit the specification at all, ignoring where it sits.
+	#
+	#   returns    a float, (USL - LSL) / (6 * sigma within)
+	#   note       1.0 means the output exactly fills the specification, with nothing to spare
+	#   see        Cpk, Pp, SigmaSource
+	def Cp
+		return this.SpecWidth() / (6.0f * fWithin)
+	end
+	# Returns Cpu: how far the mean sits below the UPPER limit, in units of three sigma.
+	#
+	#   returns    a float, (USL - mean) / (3 * sigma within)
+	#   see        Cpl, Cpk
+	def Cpu
+		return (fUsl - fMean) / (3.0f * fWithin)
+	end
+	# Returns Cpl: how far the mean sits above the LOWER limit, in units of three sigma.
+	#
+	#   returns    a float, (mean - LSL) / (3 * sigma within)
+	#   see        Cpu, Cpk
+	def Cpl
+		return (fMean - fLsl) / (3.0f * fWithin)
+	end
+	# Returns Cpk: the binding one of Cpu and Cpl, so being off centre cannot be hidden by a tight spread.
+	#
+	#   returns    a float, the smaller of Cpu and Cpl
+	#   note       it equals Cp * (1 - K), and the guard checks both routes
+	#   see        Cp, K, Ppk
+	def Cpk
+		if this.Cpu() < this.Cpl()
+			return this.Cpu()
+		end
+		return this.Cpl()
+	end
+	# Returns K: how far the mean sits from the middle of the specification, as a fraction of its half width.
+	#
+	#   returns    a float, |midpoint - mean| / ((USL - LSL) / 2), from 0 on target to 1 at a limit
+	#   see        Cpk
+	def K
+		return Abs( (fUsl + fLsl) / 2.0f - fMean ) / ( this.SpecWidth() / 2.0f )
+	end
+	# Returns Cpm: Cp widened by how far the mean sits from a target you name, so missing the target costs as much as spreading.
+	#
+	#   pxTarget   the value the process aims at
+	#   returns    a float, (USL - LSL) / (6 * sqrt(sigma^2 + (mean - target)^2))
+	#   note       on target it equals Cp; it is the index to use when a target matters more than
+	#              the midpoint of the specification
+	#   see        Cp, Cpk
+	def Cpm(pxTarget)
+		fT = Float(pxTarget)
+		fRoot = Sqrt( fWithin * fWithin + (fMean - fT) * (fMean - fT) )
+		return this.SpecWidth() / (6.0f * fRoot)
+	end
+	# Returns Pp: Cp computed on the OVERALL standard deviation -- what the process did, not what it can do.
+	#
+	#   returns    a float, (USL - LSL) / (6 * sigma overall)
+	#   note       Pp below Cp is drift: the subgroups are tight and the series as a whole is not
+	#   see        Cp, Ppk
+	def Pp
+		return this.SpecWidth() / (6.0f * fOverall)
+	end
+	# Returns Ppk: Cpk computed on the OVERALL standard deviation.
+	#
+	#   returns    a float
+	#   see        Cpk, Pp
+	def Ppk
+		fUp = (fUsl - fMean) / (3.0f * fOverall)
+		fLo = (fMean - fLsl) / (3.0f * fOverall)
+		if fUp < fLo
+			return fUp
+		end
+		return fLo
+	end
+	# Returns every index at once, with the sigma each used and where that sigma came from.
+	#
+	#   returns    a record: :n, :mean, :sigmawithin, :sigmaoverall, :sigmasource, :lsl, :usl,
+	#              :cp, :cpu, :cpl, :cpk, :k, :pp, :ppk
+	#   note       :n is the count of VALUES, subgroups multiplied out, and 0 when the study was
+	#              built from a mean and a sigma rather than from data -- the figure pmc16 wants
+	#              at 50 or more before a capability estimate means much
+	#   see        Cp, Cpk, SigmaSource
+	def Report
+		return [
+			[ :n,             iValues ],
+			[ :mean,          fMean ],
+			[ :sigmawithin,   fWithin ],
+			[ :sigmaoverall,  fOverall ],
+			[ :sigmasource,   tWithinFrom ],
+			[ :lsl,           fLsl ],
+			[ :usl,           fUsl ],
+			[ :cp,            this.Cp() ],
+			[ :cpu,           this.Cpu() ],
+			[ :cpl,           this.Cpl() ],
+			[ :cpk,           this.Cpk() ],
+			[ :k,             this.K() ],
+			[ :pp,            this.Pp() ],
+			[ :ppk,           this.Ppk() ]
+		]
+	end
+
+	# -- inside --
+
+	# Every value as one flat list, subgroups opened out.
+	def _Flattened
+		if not oChart.IsGrouped()
+			return oChart.Values()
+		end
+		vAll   = oChart.Values()
+		vOut   = []
+		iCount = Len(vAll)
+		iSize  = oChart.SubgroupSize()
+		for i = 1 to iCount
+			for j = 1 to iSize
+				vOut + vAll[i][j]
+			end
+		end
+		return vOut
+	end
+	# The arithmetic mean of a list of floats.
+	def _Mean(pvX)
+		fSum   = 0.0f
+		iCount = Len(pvX)
+		for i = 1 to iCount
+			fSum = fSum + pvX[i]
+		end
+		return fSum / Float(iCount)
+	end
+	# The standard deviation of a list of floats, divided by n - 1.
+	def _Sd(pvX)
+		iCount = Len(pvX)
+		if iCount < 2
+			return 0.0f
+		end
+		fM   = this._Mean(pvX)
+		fSum = 0.0f
+		for i = 1 to iCount
+			fSum = fSum + (pvX[i] - fM) * (pvX[i] - fM)
+		end
+		return Sqrt( fSum / Float(iCount - 1) )
+	end
+end

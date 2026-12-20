@@ -1,0 +1,684 @@
+# THE SPC GUARD -- control charts (stzControlChart), their unbiasing constants
+# (stzSpcFactors) and the capability indices (stzProcessCapability), judged
+# against PUBLISHED WORKED EXAMPLES and against closed forms computed outside
+# this library.
+#
+# WHY THIS GUARD IS WRITTEN THE WAY IT IS. A control chart is worth exactly
+# what its limits are worth, and the limits come from an estimate of sigma made
+# through an unbiasing constant -- d2 from the mean range, c4 from the mean
+# standard deviation. A constant wrong in one digit gives limits that sit in a
+# plausible place, look ordinary on the chart, and are a few per cent wrong for
+# ever. NOTHING THIS LIBRARY COMPUTES CAN CATCH THAT, and neither can a person
+# saying the chart looks right: the chart would be internally consistent and
+# externally wrong. So every number below comes from outside:
+#
+#   1  closed forms      d2(2) = 2/sqrt(pi), d3(2) = sqrt(2 - 4/pi), c4(2..5)
+#                        in elementary terms -- arithmetic, not a table
+#   2  a second route    d2 re-derived for every n from the ENGINE's normal CDF
+#                        by Simpson quadrature written here, sharing no code
+#                        with the table it checks
+#   3  a published table the A2, D3 and D4 of the NIST/SEMATECH e-Handbook
+#   4  published worked  the individuals chart, the EWMA chart, the tabular
+#      examples          CUSUM and the capability indices, each reproducing the
+#                        page's own data and its own printed answers
+#
+# THE SOURCE, and its licence. The NIST/SEMATECH e-Handbook of Statistical
+# Methods is a work of the United States government and is in the public
+# domain. The pages used:
+#
+#   pmc321.htm   the factors table for X-bar and R charts, n = 2 to 10
+#   pmc32.htm    c4 and its value at n = 10
+#   pmc322.htm   the individuals chart: 10 flowrates, xbar, MRbar, UCL, LCL
+#   pmc324.htm   the EWMA chart: 20 values, 21 EWMA statistics, UCL, LCL
+#   pmc323.htm   the tabular CUSUM: 20 subgroup means, S_hi, S_lo, the signals
+#   pmc16.htm    the capability example: Cp, K, Cpk, Cpu, Cpl
+#
+# HOW A PUBLISHED NUMBER IS COMPARED. Softanza defines a global Text(ptStr) of
+# ONE parameter (base/string/stzStringFunc.haro:1760), which SHADOWS Haro's
+# built-in Text(x, iPlaces) for every file that loads the library -- so the text
+# of a value at a stated number of places is not reachable from here. A
+# published value is therefore compared as a NUMBER, against half a unit in the
+# last place the page prints: |computed - published| <= 0.0005 is exactly what
+# "the page prints 1.880" means. That states the tolerance as a figure instead
+# of hiding it inside a formatter this guard would then have to guard as well,
+# and ThenNear prints both numbers on every line, pass or fail, so the run
+# reads as a table of measured against published.
+#
+# TWO PLACES WHERE THE PAGE AND CORRECT CODE DISAGREE, and the disagreement is
+# the page's rounding, not a defect. Both are asserted in BOTH directions,
+# because an assertion that quietly takes the convenient side of a rounding is
+# the thing this guard exists to stop:
+#
+#   D4 at n = 5     the page prints 2.115. From d2 and d3 at full precision it
+#                   is 2.1144991, and from the page's own four-place constants
+#                   2.1144884 -- both print 2.114, and the gap to 2.115 is
+#                   0.0005009, more than half a unit of the last place, so no
+#                   single rounding reaches it. Rounding TWICE does: 2.1144991
+#                   to four places is 2.1145, and that to three is 2.115. No
+#                   second published table was found to check the value
+#                   against, so scene 3 asserts the two routes that give 2.114
+#                   and the one that gives 2.115, and calls the page nothing.
+#   UCL at pmc322   the page prints 55.8041, computed with d2 = 1.128. With
+#                   d2 = 1.128379167 the same data gives 55.8024. Scene 4
+#                   asserts that the page's own constant reproduces the page,
+#                   that the library's constant gives 55.8024, and that the gap
+#                   equals 3 * MRbar * (1/1.128 - 1/d2) to nine decimals.
+#
+#   cd libraries/stzlib/base/test/stats
+#   haro spc_narrated.haro            (STZ_ENGINE_DIR names the engine root)
+
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+? "SPC GUARD -- control charts, their constants, and process capability"
+? "judged against the NIST/SEMATECH e-Handbook (public domain) and closed forms"
+
+oF  = new stzSpcFactors
+fPi = 4.0f * ATan(1.0f)
+
+# half a unit in the last printed place, by the number of places
+fP1 = 0.05f
+fP2 = 0.005f
+fP3 = 0.0005f
+fP4 = 0.00005f
+fP6 = 0.0000005f
+fP9 = 0.0000000005f
+
+#----------------------------------------------------------------------#
+#  SCENE 1 -- the constants where a closed form exists                  #
+#----------------------------------------------------------------------#
+
+Scenario("1. d2, d3 and c4 against closed forms, where the mathematics has one")
+
+Given("d2(n) is the MEAN of the range of n standard normal values, and at n = 2 that is 2/sqrt(pi)")
+When("the table's d2(2) is read against the closed form")
+ThenNear("d2(2) is 2/sqrt(pi) to nine decimals",
+	oF.RangeMean(2), 2.0f / Sqrt(fPi), fP9)
+
+Given("d3(n) is the STANDARD DEVIATION of that same range, and at n = 2 it is sqrt(2 - 4/pi)")
+When("the table's d3(2) is read against the closed form")
+ThenNear("d3(2) is sqrt(2 - 4/pi) to nine decimals",
+	oF.RangeSd(2), Sqrt(2.0f - 4.0f / fPi), fP9)
+
+Given("c4(n) = sqrt(2/(n-1)) * Gamma(n/2) / Gamma((n-1)/2), elementary for small n")
+When("c4 is computed by the class's Gamma recurrence and compared to those elementary forms")
+ThenNear("c4(2) is sqrt(2/pi)", oF.SdUnbias(2), Sqrt(2.0f / fPi), fP9)
+ThenNear("c4(3) is sqrt(pi)/2", oF.SdUnbias(3), Sqrt(fPi) / 2.0f, fP9)
+ThenNear("c4(4) is sqrt(2/3) * 2/sqrt(pi)",
+	oF.SdUnbias(4), Sqrt(2.0f / 3.0f) * 2.0f / Sqrt(fPi), fP9)
+ThenNear("c4(5) is (1/sqrt(2)) * 3*sqrt(pi)/4",
+	oF.SdUnbias(5), 1.0f / Sqrt(2.0f) * 3.0f * Sqrt(fPi) / 4.0f, fP9)
+
+Given("pmc32.htm prints one value of c4: 0.9727 at n = 10")
+When("the class is asked for it")
+ThenNear("c4(10) is the page's 0.9727", oF.SdUnbias(10), 0.9727f, fP4)
+
+Given("c4 approaches 1 as the subgroup grows, because s stops understating sigma")
+When("the two ends of the table are compared")
+Then("c4(2) is below 0.8 and c4(25) is above 0.98",
+	(oF.SdUnbias(2) < 0.8f) and (oF.SdUnbias(25) > 0.98f), true)
+
+EndScenario()
+
+#----------------------------------------------------------------------#
+#  SCENE 2 -- d2 re-derived from the engine's normal CDF                #
+#----------------------------------------------------------------------#
+
+Scenario("2. d2 re-derived for every n by quadrature, sharing no code with the table")
+
+Given("d2(n) = INTEGRAL over x of [ 1 - Phi(x)^n - (1-Phi(x))^n ] dx")
+When("that integral is taken here by Simpson's rule on [-8, 8] with 1600 panels, Phi from the engine")
+
+# Phi at every node, once -- the same nodes serve every n, so the engine's
+# normal CDF is called 1601 times in all and not once per subgroup size.
+iPanels = 1600
+fStep   = 16.0f / Float(iPanels)
+vPhi    = []
+for i = 0 to iPanels
+	vPhi + Float( StzEngineNormalCdf( -8.0f + Float(i) * fStep ) )
+end
+
+iAgree = 0
+fWorst = 0.0f
+tWorst = ""
+for iN = 2 to 25
+	fSum = 0.0f
+	for i = 0 to iPanels
+		fP = vPhi[i + 1]
+		fV = 1.0f - Pow(fP, Float(iN)) - Pow(1.0f - fP, Float(iN))
+		if i = 0 or i = iPanels
+			fSum = fSum + fV
+		elseif i % 2 = 1
+			fSum = fSum + 4.0f * fV
+		else
+			fSum = fSum + 2.0f * fV
+		end
+	end
+	fQuad = fSum * fStep / 3.0f
+	fGap  = Abs( fQuad - oF.RangeMean(iN) )
+	if fGap > fWorst
+		fWorst = fGap
+		tWorst = String(iN)
+	end
+	if fGap <= 0.000000005f
+		iAgree++
+	else
+		? "    n = " + String(iN) + "  quadrature " + String(fQuad) +
+		  "  table " + String(oF.RangeMean(iN)) + "  gap " + String(fGap)
+	end
+end
+? "    worst gap " + String(fWorst) + " at n = " + tWorst +
+  "   (the table is held to 9 decimals, so 5e-10 is its own rounding)"
+
+Then("all 24 values of d2 agree with the integral to within 5e-9", iAgree, 24)
+
+EndScenario()
+
+#----------------------------------------------------------------------#
+#  SCENE 3 -- the published factors table, pmc321.htm                   #
+#----------------------------------------------------------------------#
+
+Scenario("3. A2, D3 and D4 against the published table of pmc321.htm")
+
+# n, A2, D3, D4 -- transcribed from the page, which prints three places and
+# writes a bare 0 for D3 below n = 7.
+vPub = [
+	[  2, 1.880f, 0.0f,   3.267f ],
+	[  3, 1.023f, 0.0f,   2.575f ],
+	[  4, 0.729f, 0.0f,   2.282f ],
+	[  5, 0.577f, 0.0f,   2.115f ],
+	[  6, 0.483f, 0.0f,   2.004f ],
+	[  7, 0.419f, 0.076f, 1.924f ],
+	[  8, 0.373f, 0.136f, 1.864f ],
+	[  9, 0.337f, 0.184f, 1.816f ],
+	[ 10, 0.308f, 0.223f, 1.777f ] ]
+
+Given("the page prints A2, D3 and D4 to three places for n = 2 to 10 -- 27 values")
+When("each is computed from d2 and d3, which are the only numbers this library stores")
+
+iSame = 0
+iSeen = 0
+iRows = Len(vPub)
+for i = 1 to iRows
+	iAt = vPub[i][1]
+	if Abs( oF.A2(iAt) - vPub[i][2] ) <= fP3
+		iSame++
+	else
+		? "    n = " + String(iAt) + "  A2 computed " + String(oF.A2(iAt)) +
+		  "  published " + String(vPub[i][2])
+	end
+	if Abs( oF.D3(iAt) - vPub[i][3] ) <= fP3
+		iSame++
+	else
+		? "    n = " + String(iAt) + "  D3 computed " + String(oF.D3(iAt)) +
+		  "  published " + String(vPub[i][3])
+	end
+	if Abs( oF.D4(iAt) - vPub[i][4] ) <= fP3
+		iSame++
+	else
+		? "    n = " + String(iAt) + "  D4 computed " + String(oF.D4(iAt)) +
+		  "  published " + String(vPub[i][4]) + "   <- the twenty-seventh, see below"
+	end
+	iSeen = iSeen + 3
+end
+
+Then("the table read is the whole table, 27 values", iSeen, 27)
+Then("26 of the 27 published values reproduce to the last printed place", iSame, 26)
+
+Given("the twenty-seventh is D4 at n = 5: the page prints 2.115, exact arithmetic gives 2.1144991")
+When("that value is computed from the exact constants, then from the page's own four-place ones")
+ThenNear("D4 from the exact constants is 2.1144991", oF.D4(5), 2.1144991f, fP6)
+ThenNear("D4 from the page's rounded d2 = 2.326 and d3 = 0.8641 is 2.1144884",
+	1.0f + 3.0f * 0.8641f / 2.326f, 2.1144884f, fP6)
+Then("both print 2.114, so neither route reaches the page's third decimal",
+	(oF.D4(5) < 2.1145f) and ((1.0f + 3.0f * 0.8641f / 2.326f) < 2.1145f), true)
+Then("the gap to 2.115 exceeds half a unit of the last printed place, so no single rounding can",
+	Abs( oF.D4(5) - 2.115f ) > 0.0005f, true)
+ThenNear("but rounding TWICE reaches it: the exact value is 2.1145 at four places, and that is 2.115 at three",
+	oF.D4(5), 2.1145f, 0.000002f)
+
+Given("D3 and B3 are zero for small subgroups because the chart has no usable lower limit there")
+When("the first n at which each lifts off zero is read")
+Then("D3 is zero at n = 6 and positive at n = 7",
+	(oF.D3(6) < 0.000000001f) and (oF.D3(7) > 0.0f), true)
+Then("B3 is zero at n = 5 and positive at n = 6",
+	(oF.B3(5) < 0.000000001f) and (oF.B3(6) > 0.0f), true)
+
+Given("a factor must agree with the record Factors() hands out")
+When("A2 is read both ways at n = 5")
+ThenNear("Factors(5)[:a2] is A2(5)", oF.Factors(5)[:a2], oF.A2(5), fP9)
+Then("Factors(5)[:n] is 5", oF.Factors(5)[:n], 5)
+
+EndScenario()
+
+#----------------------------------------------------------------------#
+#  SCENE 4 -- the individuals chart, pmc322.htm                         #
+#----------------------------------------------------------------------#
+
+Scenario("4. the individuals chart against the worked example of pmc322.htm")
+
+# the page's data: 10 flowrates, in its order
+vFlow = [ 49.6, 47.6, 49.9, 51.3, 47.8, 51.2, 52.6, 52.4, 53.6, 52.1 ]
+oI    = new stzControlChart(vFlow)
+
+Given("the page gives 10 flowrates and prints their moving ranges")
+When("the moving ranges are taken")
+vMr     = oI.MovingRanges()
+vPubMr  = [ 2.0f, 2.3f, 1.4f, 3.5f, 3.4f, 1.4f, 0.2f, 1.2f, 1.5f ]
+iMrSame = 0
+iMrSeen = Len(vPubMr)
+for i = 1 to iMrSeen
+	if Abs( vMr[i] - vPubMr[i] ) <= fP1
+		iMrSame++
+	end
+end
+Then("there are 9 moving ranges for 10 values", Len(vMr), 9)
+Then("all 9 match the page's printed column", iMrSame, 9)
+
+Given("the page prints xbar = 50.81 and MRbar = 1.8778")
+When("the chart is read")
+vR = oI.IndividualsChart()
+ThenNear("the center line is the page's 50.81", vR[:center], 50.81f, fP2)
+ThenNear("MRbar is the page's 1.8778", vR[:mrbar], 1.8778f, fP4)
+
+Given("the page prints UCL = 55.8041 and LCL = 45.8159, computed with d2 = 1.128")
+When("the chart is asked for its limits with the page's OWN constant")
+vP = oI.IndividualsChartXT(1.128)
+ThenNear("the upper limit is the page's 55.8041", vP[:ucl], 55.8041f, fP4)
+ThenNear("the lower limit is the page's 45.8159", vP[:lcl], 45.8159f, fP4)
+
+Given("the library's own d2 is 1.128379167, not 1.128")
+When("the same data is charted with it")
+ThenNear("the upper limit is 55.8024", vR[:ucl], 55.8024f, fP4)
+ThenNear("the lower limit is 45.8176", vR[:lcl], 45.8176f, fP4)
+
+Given("the whole difference should be the constant's rounding and nothing else")
+When("the gap is compared to 3 * MRbar * (1/1.128 - 1/d2)")
+fExplained = 3.0f * vR[:mrbar] * (1.0f / 1.128f - 1.0f / oF.RangeMean(2))
+ThenNear("the gap between the two upper limits is explained to nine decimals",
+	vP[:ucl] - vR[:ucl], fExplained, fP9)
+ThenNear("and it is 0.0017, four decimals in", fExplained, 0.0017f, fP4)
+
+Given("the page says the process is in control")
+When("the points outside the limits are counted")
+Then("nothing is beyond the limits", Len(vR[:beyond]), 0)
+Then("there are 10 points, one per value", Len(vR[:points]), 10)
+
+Given("the moving range chart has no usable lower limit at n = 2")
+When("it is built")
+vM = oI.MovingRangeChart()
+ThenNear("its center is MRbar", vM[:center], 1.8778f, fP4)
+ThenNear("its lower limit is zero", vM[:lcl], 0.0f, fP9)
+ThenNear("its upper limit is D4(2) * MRbar", vM[:ucl], oF.D4(2) * vM[:center], fP9)
+
+EndScenario()
+
+#----------------------------------------------------------------------#
+#  SCENE 5 -- the EWMA chart, pmc324.htm                                #
+#----------------------------------------------------------------------#
+
+Scenario("5. the EWMA chart against the worked example of pmc324.htm")
+
+# the page's 20 values, in its order
+vEw = [ 52.0, 47.0, 53.0, 49.3, 50.1, 47.0,
+        51.0, 50.1, 51.2, 50.5, 49.6, 47.6,
+        49.9, 51.3, 47.8, 51.2, 52.6, 52.4,
+        53.6, 52.1 ]
+
+# the page's printed EWMA column: EWMA0 first, then EWMA1 to EWMA20
+vPubEw = [ 50.00f, 50.60f, 49.52f, 50.56f, 50.18f,
+           50.16f, 49.21f, 49.75f, 49.85f, 50.26f,
+           50.33f, 50.11f, 49.36f, 49.52f, 50.05f,
+           49.38f, 49.92f, 50.73f, 51.23f, 51.94f,
+           51.99f ]
+
+Given("the page charts 20 values with target 50, sigma 2.0539, lambda 0.3 and k = 3")
+When("the EWMA statistics are computed")
+oE = new stzControlChart(vEw)
+vE = oE.EwmaChart(50, 2.0539, 0.3, 3)
+
+Then("there are 20 points, one per observation", Len(vE[:points]), 20)
+ThenNear("the starting value is the target, and it is not one of the points",
+	vE[:start], 50.0f, fP9)
+
+iEwSame = 0
+if Abs( vE[:start] - vPubEw[1] ) <= fP2
+	iEwSame++
+end
+for i = 1 to 20
+	if Abs( vE[:points][i] - vPubEw[i + 1] ) <= fP2
+		iEwSame++
+	else
+		? "    EWMA" + String(i) + " computed " + String(vE[:points][i]) +
+		  "  published " + String(vPubEw[i + 1])
+	end
+end
+Then("all 21 printed EWMA values match the page, to the two places it prints", iEwSame, 21)
+
+Given("the page prints UCL = 52.5884 and LCL = 47.4115")
+When("the limits are read")
+ThenNear("the upper limit is the page's 52.5884", vE[:ucl], 52.5884f, fP4)
+
+Given("the page's LCL is printed 47.4115 where the arithmetic gives 47.411568")
+When("that value is rounded rather than truncated")
+ThenNear("the lower limit is 47.4116, the page having truncated its last digit",
+	vE[:lcl], 47.4116f, fP4)
+ThenNear("it agrees with the page at three places", vE[:lcl], 47.412f, fP3)
+ThenNear("and the two readings differ by one ten-thousandth, which is the truncation",
+	Abs( vE[:lcl] - 47.4115f ), 0.0001f, fP4)
+
+Given("the half width is k * sigma * sqrt(lambda / (2 - lambda)), the page printing that root as 0.4201")
+When("the EWMA statistic's own sigma is read back from the chart")
+ThenNear("it is sigma * 0.420084025", vE[:sigma], 2.0539f * Sqrt(0.3f / 1.7f), fP9)
+
+Given("the page says every EWMA value lies between the limits")
+When("the points beyond are counted")
+Then("nothing is beyond the limits", Len(vE[:beyond]), 0)
+
+Given("lambda is a weight, so it lies above 0 and at most 1")
+When("a lambda of 0 and a lambda of 1.5 are asked for")
+iRefused = 0
+try
+	oE.EwmaChart(50, 2.0539, 0, 3)
+catch oErr
+	iRefused++
+end
+try
+	oE.EwmaChart(50, 2.0539, 1.5, 3)
+catch oErr
+	iRefused++
+end
+Then("both are refused", iRefused, 2)
+
+EndScenario()
+
+#----------------------------------------------------------------------#
+#  SCENE 6 -- the tabular CUSUM, pmc323.htm                             #
+#----------------------------------------------------------------------#
+
+Scenario("6. the tabular CUSUM against the worked example of pmc323.htm")
+
+# the page's 20 subgroup means, at the three decimals its inline list gives
+vCu = [ 324.925, 324.675, 324.725, 324.350, 325.350,
+        325.225, 324.125, 324.525, 325.225, 324.600,
+        324.625, 325.150, 328.325, 327.250, 327.825,
+        328.500, 326.675, 327.775, 326.875, 328.350 ]
+
+vPubHi = [ 0.00f, 0.00f, 0.00f, 0.00f, 0.03f,
+           0.00f, 0.00f, 0.00f, 0.00f, 0.00f,
+           0.00f, 0.00f, 3.01f, 4.94f, 7.45f,
+           10.63f, 11.99f, 14.44f, 16.00f, 19.04f ]
+vPubLo = [ 0.00f, 0.01f, 0.00f, 0.33f, 0.00f,
+           0.00f, 0.56f, 0.72f, 0.17f, 0.25f,
+           0.31f, 0.00f, 0.00f, 0.00f, 0.00f,
+           0.00f, 0.00f, 0.00f, 0.00f, 0.00f ]
+vPubCum = [ -0.07f, -0.40f, -0.67f, -1.32f, -0.97f,
+            -0.75f, -1.62f, -2.10f, -1.87f, -2.27f,
+            -2.65f, -2.50f, 0.83f, 3.08f, 5.90f,
+            9.40f, 11.08f, 13.85f, 15.73f, 19.08f ]
+
+Given("the page runs a tabular CUSUM with target 325, slack k = 0.3175 and decision h = 4.1959")
+When("the two one-sided sums are accumulated")
+oC = new stzControlChart(vCu)
+vC = oC.CusumChart(325, 0.3175, 4.1959)
+
+iHi = 0
+iLo = 0
+iCm = 0
+for i = 1 to 20
+	if Abs( vC[:high][i] - vPubHi[i] ) <= fP2
+		iHi++
+	else
+		? "    group " + String(i) + "  S_hi computed " + String(vC[:high][i]) +
+		  "  published " + String(vPubHi[i])
+	end
+	if Abs( vC[:low][i] - vPubLo[i] ) <= fP2
+		iLo++
+	else
+		? "    group " + String(i) + "  S_lo computed " + String(vC[:low][i]) +
+		  "  published " + String(vPubLo[i])
+	end
+	if Abs( vC[:cumulative][i] - vPubCum[i] ) <= fP2
+		iCm++
+	else
+		? "    group " + String(i) + "  cumulative computed " + String(vC[:cumulative][i]) +
+		  "  published " + String(vPubCum[i])
+	end
+end
+
+Then("all 20 upper sums match the page's column", iHi, 20)
+Then("all 20 lower sums match the page's column", iLo, 20)
+Then("all 20 cumulative departures match the page's column", iCm, 20)
+
+Given("the page says the signals run from group 14 to group 20")
+When("the signalling groups are read")
+Then("seven groups signal", Len(vC[:signals]), 7)
+Then("the first signal is at group 14", vC[:firstsignal], 14)
+Then("the last signal is at group 20", vC[:signals][ Len(vC[:signals]) ], 20)
+
+Given("the sums sit at or beside zero while the process is on target, which is what the slack buys")
+When("the first twelve upper sums are read")
+iZero = 0
+for i = 1 to 12
+	if vC[:high][i] <= 0.04f
+		iZero++
+	end
+end
+Then("all twelve are at or beside zero before the shift", iZero, 12)
+
+Given("the page prints h = 4.1959 for parameters its own formula turns into 3.7493")
+When("that formula, d = 2/delta^2 * ln((1-beta)/alpha) and h = d*k, is evaluated here")
+fD = 2.0f * Log(0.99f / 0.0027f)
+ThenNear("the formula gives h = 3.7493, which is NOT what the page's table used",
+	fD * 0.3175f, 3.7493f, fP4)
+ThenNear("so the chart TAKES h rather than computing it", vC[:decision], 4.1959f, fP9)
+
+EndScenario()
+
+#----------------------------------------------------------------------#
+#  SCENE 7 -- the capability indices, pmc16.htm                         #
+#----------------------------------------------------------------------#
+
+Scenario("7. the capability indices against the worked example of pmc16.htm")
+
+Given("the page's example: USL = 20, LSL = 8, s = 2, xbar = 16")
+When("the indices are computed")
+oP = StzProcessCapabilityFromStats(16, 2, 8, 20)
+
+ThenNear("Cp is the page's 1.0", oP.Cp(), 1.0f, fP4)
+ThenNear("K is the page's 0.3333", oP.K(), 0.3333f, fP4)
+ThenNear("Cpk is the page's 0.6667", oP.Cpk(), 0.6667f, fP4)
+ThenNear("Cpu is the page's 0.6667", oP.Cpu(), 0.6667f, fP4)
+ThenNear("Cpl is the page's 1.3333", oP.Cpl(), 1.3333f, fP4)
+
+Given("the page also gives Cpk = Cp * (1 - K), a different route to the same number")
+When("Cpk is reached that way instead of by the smaller of Cpu and Cpl")
+ThenNear("the two routes agree to nine decimals",
+	oP.Cpk(), oP.Cp() * (1.0f - oP.K()), fP9)
+
+Given("the page says Cpu is the smaller of the two one-sided indices here")
+When("they are compared")
+Then("Cpu is below Cpl, so the upper side binds", oP.Cpu() < oP.Cpl(), true)
+ThenNear("and Cpk is Cpu, not Cpl", oP.Cpk(), oP.Cpu(), fP9)
+
+Given("Cpm equals Cp when the mean sits on the target, and falls away from it")
+When("Cpm is taken at the mean itself and two units away")
+ThenNear("Cpm at target 16 is Cp", oP.Cpm(16), oP.Cp(), fP9)
+ThenNear("Cpm at target 14 is sqrt(1/2) of it, the mean being 2 away with sigma 2",
+	oP.Cpm(14), 1.0f / Sqrt(2.0f), fP6)
+
+Given("a study built from statistics knows no data, so its count of values is zero")
+When("the report is read")
+Then("the report says n = 0", oP.Report()[:n], 0)
+Then("and names its sigma source `overall`", oP.Report()[:sigmasource], "overall")
+
+Given("the specification must have a width, and the lower limit must come first")
+When("limits the wrong way round and equal limits are asked for")
+iBadSpec = 0
+try
+	StzProcessCapabilityFromStats(16, 2, 20, 8)
+catch oErr
+	iBadSpec++
+end
+try
+	StzProcessCapabilityFromStats(16, 2, 8, 8)
+catch oErr
+	iBadSpec++
+end
+Then("both are refused", iBadSpec, 2)
+
+EndScenario()
+
+#----------------------------------------------------------------------#
+#  SCENE 8 -- which sigma, and the chart arithmetic on subgroups        #
+#----------------------------------------------------------------------#
+
+Scenario("8. the within and the overall sigma, and the subgroup charts")
+
+# the pmc324 values read as five subgroups of four, in reading order. The
+# expected numbers below were computed in Python, outside this library.
+vSub = [ [ 52.0, 47.0, 53.0, 49.3 ],
+         [ 50.1, 47.0, 51.0, 50.1 ],
+         [ 51.2, 50.5, 49.6, 47.6 ],
+         [ 49.9, 51.3, 47.8, 51.2 ],
+         [ 52.6, 52.4, 53.6, 52.1 ] ]
+
+Given("five subgroups of four, whose means, ranges and deviations were computed outside")
+When("the series is read")
+oG = new stzControlChart(vSub)
+Then("the subgroup size is 4", oG.SubgroupSize(), 4)
+Then("the series is grouped", oG.IsGrouped(), true)
+Then("there are five subgroup means", Len(oG.SubgroupMeans()), 5)
+Then("and the subgroups did not flatten into twenty single values", Len(oG.Values()), 5)
+
+Given("the X-bar chart's half width is A2 * Rbar from the range, A3 * sbar from the deviation")
+When("both charts are built")
+vXr = oG.XbarRChart()
+vXs = oG.XbarSChart()
+ThenNear("the grand mean is 50.465", vXr[:center], 50.465f, fP3)
+ThenNear("the mean range is 3.72", vXr[:rbar], 3.72f, fP2)
+ThenNear("the mean standard deviation is 1.660989915", vXs[:sbar], 1.660989915f, fP9)
+ThenNear("the X-bar/R upper limit is 53.175382", vXr[:ucl], 53.175382f, fP6)
+ThenNear("the X-bar/R lower limit is 47.754618", vXr[:lcl], 47.754618f, fP6)
+ThenNear("the X-bar/s upper limit is 53.169262", vXs[:ucl], 53.169262f, fP6)
+ThenNear("the X-bar/s lower limit is 47.760738", vXs[:lcl], 47.760738f, fP6)
+ThenNear("both centre on the same grand mean", vXr[:center], vXs[:center], fP9)
+
+Given("the range and s charts scale their own statistic by D3/D4 and B3/B4")
+When("they are built")
+vRc = oG.RangeChart()
+vSc = oG.SdChart()
+ThenNear("the range chart's upper limit is 8.489232", vRc[:ucl], 8.489232f, fP6)
+ThenNear("the range chart has no lower limit at n = 4", vRc[:lcl], 0.0f, fP9)
+ThenNear("the s chart's upper limit is 3.763881", vSc[:ucl], 3.763881f, fP6)
+ThenNear("the s chart has no lower limit at n = 4", vSc[:lcl], 0.0f, fP9)
+
+Given("sigma within comes from the subgroups, sigma overall from every value together")
+When("a capability study is built on the same subgroups")
+oQ = new stzProcessCapability(vSub, 44, 56)
+ThenNear("sigma within is Rbar / d2(4) = 1.806921021", oQ.SigmaWithin(), 1.806921021f, fP9)
+ThenNear("sigma overall is the deviation of all 20 values = 1.969043316",
+	oQ.SigmaOverall(), 1.969043316f, fP9)
+Then("the source is named `within-range`", oQ.SigmaSource(), "within-range")
+Then("the report counts 20 values", oQ.Report()[:n], 20)
+
+Given("the within sigma is the SMALLER here, so Cp reads above Pp -- the gap is the drift")
+When("the two are compared")
+Then("Cp is above Pp", oQ.Cp() > oQ.Pp(), true)
+Then("Cpk is above Ppk", oQ.Cpk() > oQ.Ppk(), true)
+
+Given("asking for the standard-deviation route changes the sigma and says so")
+When("UseSdWithin is called")
+oQ.UseSdWithin()
+ThenNear("sigma within becomes sbar / c4(4) = 1.802841580", oQ.SigmaWithin(), 1.802841580f, fP9)
+Then("the source is renamed `within-sd`", oQ.SigmaSource(), "within-sd")
+
+Given("a flat series has no within-subgroup variation to read, so Cp IS Pp and must say so")
+When("a capability study is built on the twenty values flat")
+oFlat = new stzProcessCapability([ 52.0, 47.0, 53.0, 49.3, 50.1, 47.0,
+	51.0, 50.1, 51.2, 50.5, 49.6, 47.6, 49.9, 51.3, 47.8, 51.2,
+	52.6, 52.4, 53.6, 52.1 ], 44, 56)
+Then("the source is named `overall`", oFlat.SigmaSource(), "overall")
+ThenNear("Cp equals Pp exactly", oFlat.Cp(), oFlat.Pp(), fP9)
+ThenNear("Cpk equals Ppk exactly", oFlat.Cpk(), oFlat.Ppk(), fP9)
+ThenNear("and its sigma is the overall one the grouped study also reported",
+	oFlat.SigmaOverall(), 1.969043316f, fP9)
+
+EndScenario()
+
+#----------------------------------------------------------------------#
+#  SCENE 9 -- what the classes refuse                                   #
+#----------------------------------------------------------------------#
+
+Scenario("9. what is refused, so a wrong call is never answered with a plausible number")
+
+Given("a chart needs a series, and subgroups must all be the same size")
+When("an empty list, a ragged set of subgroups and a string are passed")
+iNo = 0
+try
+	new stzControlChart([])
+catch oErr
+	iNo++
+end
+try
+	new stzControlChart([ [1, 2, 3], [1, 2] ])
+catch oErr
+	iNo++
+end
+try
+	new stzControlChart("not a series")
+catch oErr
+	iNo++
+end
+Then("all three are refused", iNo, 3)
+
+Given("the factors are given for subgroups of 2 to 25 and for no other size")
+When("1 and 26 are asked for")
+iNo2 = 0
+try
+	oF.A2(1)
+catch oErr
+	iNo2++
+end
+try
+	oF.A2(26)
+catch oErr
+	iNo2++
+end
+Then("both are refused", iNo2, 2)
+Then("the bounds the class names are 2 and 25",
+	String(oF.MinSubgroupSize()) + " to " + String(oF.MaxSubgroupSize()), "2 to 25")
+
+Given("a chart that plots single values cannot read subgroups, and the reverse")
+When("each is asked of the wrong series")
+iNo3 = 0
+try
+	oG.IndividualsChart()
+catch oErr
+	iNo3++
+end
+try
+	oI.XbarRChart()
+catch oErr
+	iNo3++
+end
+try
+	oI.SubgroupMeans()
+catch oErr
+	iNo3++
+end
+Then("all three are refused, each naming what to pass instead", iNo3, 3)
+
+EndScenario()
+
+Summary()
+
+# Softanza's Text(ptStr) shadows Haro's Text(x, iPlaces), so a published value
+# is compared as a number against half a unit in its last printed place. Both
+# numbers are printed on every line, pass or fail, so the run reads as a table
+# of measured against published rather than as a verdict with its evidence
+# thrown away.
+func ThenNear(tText, fActual, fExpected, fHalfUnit)
+	Then(tText + "  [got " + String(fActual) + ", wanted " + String(fExpected) + "]",
+		Abs(fActual - fExpected) <= fHalfUnit, true)
+end

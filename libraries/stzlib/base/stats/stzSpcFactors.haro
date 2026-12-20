@@ -1,0 +1,289 @@
+/*
+	Softanza SPC factors -- the unbiasing constants behind every Shewhart
+	control chart, and the chart factors built from them.
+
+	A control chart is worth exactly what its limits are worth, and the
+	limits come from an ESTIMATE OF SIGMA made through an unbiasing
+	constant: d2 from the mean range, c4 from the mean standard deviation.
+	A constant that is wrong by one digit gives limits that sit in a
+	plausible place, look entirely ordinary on the chart, and are a few per
+	cent wrong for ever. Neither the chart's own output nor a person saying
+	"the chart looks right" can catch that.
+
+	So this class carries NO chart factor as a number. It carries d2 and d3
+	(the mean and the standard deviation of the range of n standard normal
+	values) and computes c4 exactly; A2, A3, B3, B4, D3 and D4 are then
+	ARITHMETIC on those, never a second table that could disagree with the
+	first:
+
+		A2 = 3 / (d2 * sqrt(n))        D3 = max(0, 1 - 3 * d3 / d2)
+		A3 = 3 / (c4 * sqrt(n))        D4 = 1 + 3 * d3 / d2
+		B3 = max(0, 1 - 3 / c4 * sqrt(1 - c4^2))
+		B4 = 1 + 3 / c4 * sqrt(1 - c4^2)
+
+	Where d2 and d3 come from. They are the mean and the standard deviation
+	of W = (max - min) of n standard normal values:
+
+		d2(n) = INTEGRAL [ 1 - Phi(x)^n - (1 - Phi(x))^n ] dx
+		d3(n) = sqrt( E[W^2] - d2(n)^2 )
+
+	The values below were computed from those definitions by 200-node
+	Gauss-Legendre quadrature, not copied from a printed table, and they are
+	checked three ways by spc_narrated.haro:
+
+	  1. at n = 2 both have a closed form -- d2 = 2/sqrt(pi) = 1.128379167
+	     and d3 = sqrt(2 - 4/pi) = 0.852502466 -- and both agree to nine
+	     decimals;
+	  2. d2 is re-derived for every n from the engine's normal CDF, inside
+	     the guard, by a quadrature that shares no code with this file;
+	  3. the A2, D3 and D4 computed here reproduce the published table of
+	     the NIST/SEMATECH e-Handbook (pmc321.htm) for n = 2 to 10 -- 26 of
+	     its 27 values to the last printed place.
+
+	THE TWENTY-SEVENTH VALUE, said here because a guard that passes by
+	coincidence is worse than one that fails, and said as what was measured
+	rather than as a verdict on the page. The published D4 at n = 5 is
+	2.115. From the d2 and d3 below it is 2.1144991; from the page's own
+	constants rounded to four places (d2 = 2.326, d3 = 0.8641) it is
+	2.1144884. BOTH PRINT 2.114. The gap to the page's figure is 0.0005009,
+	more than half a unit of the last printed place, so no single rounding
+	can reach it.
+
+	Rounding TWICE does reach it: 2.1144991 to four places is 2.1145, and
+	2.1145 to three places is 2.115. A double rounding is the only route to
+	the page's figure this desk has found, and it is a known way for a
+	hand-made table to pick up a last digit. No second published table was
+	found to check the value against, so the page is not called wrong here;
+	what is recorded is that two independent routes give 2.114 and that one
+	route gives 2.115. The guard asserts all four of those facts.
+
+	NOT HERE, and named rather than implied: the factors for n above 25
+	(subgroups that large are not what a Shewhart chart is for), and the
+	attribute-chart constants, which have none -- a p chart's limits are
+	arithmetic on p-bar and need no unbiasing constant at all.
+
+		oF = new stzSpcFactors
+		? oF.A2(5)              # 0.5768...
+		? oF.SdUnbias(10)       # c4 = 0.9726...
+		? oF.RangeMean(2)       # d2 = 1.1283...
+*/
+
+func StzSpcFactors
+	return new stzSpcFactors
+end
+# Gives the unbiasing constants d2, d3 and c4 of a Shewhart control chart, and the A2, A3, B3, B4, D3 and D4 factors computed from them.
+#
+# d2 and d3 are the mean and the standard deviation of the range of n standard normal values; c4
+# unbiases the standard deviation. The chart factors are arithmetic on those three and are never
+# stored as numbers of their own, so a chart factor cannot disagree with the constant it comes
+# from. Subgroup sizes 2 to 25.
+#
+#   receiver   o1 = new stzSpcFactors
+#   example    ? o1.MinSubgroupSize()
+#              #--> 2
+#              ? o1.MaxSubgroupSize()
+#              #--> 25
+#   see        stzControlChart, stzProcessCapability
+class stzSpcFactors from stzObject
+
+	# d2(n) for n = 2..25 at position n - 1 -- the mean of the range of n
+	# standard normal values, by quadrature of its definition.
+	vD2 = [
+		1.128379167f, 1.692568751f, 2.058750746f, 2.325928947f,
+		2.534412721f, 2.704356751f, 2.847200612f, 2.970026324f,
+		3.077505462f, 3.172872704f, 3.258455280f, 3.335980354f,
+		3.406763108f, 3.471826890f, 3.531982786f, 3.587883962f,
+		3.640063758f, 3.688963023f, 3.734950120f, 3.778335830f,
+		3.819384643f, 3.858323423f, 3.895348148f, 3.930629220f ]
+
+	# d3(n) for n = 2..25 at position n - 1 -- the standard deviation of
+	# that same range.
+	vD3 = [
+		0.852502466f, 0.888368004f, 0.879808203f, 0.864081941f,
+		0.848039686f, 0.833205336f, 0.819831490f, 0.807834275f,
+		0.797050674f, 0.787314621f, 0.778478341f, 0.770416202f,
+		0.763023096f, 0.756211430f, 0.749908089f, 0.744051784f,
+		0.738590853f, 0.733481496f, 0.728686346f, 0.724173341f,
+		0.719914808f, 0.715886735f, 0.712068175f, 0.708440766f ]
+
+	# Returns the smallest subgroup size the factors are given for.
+	#
+	#   returns    2, an integer
+	#   see        MaxSubgroupSize
+	def MinSubgroupSize
+		return 2
+	end
+	# Returns the largest subgroup size the factors are given for.
+	#
+	#   returns    25, an integer
+	#   note       a Shewhart subgroup is rational, not large: beyond 25 the chart is answering a
+	#              different question and the factors are not given
+	#   see        MinSubgroupSize
+	def MaxSubgroupSize
+		return 25
+	end
+	# Returns d2, the mean of the range of pxN standard normal values -- the divisor that turns a mean range into an estimate of sigma.
+	#
+	#   pxN        the subgroup size, 2 to 25
+	#   returns    a float
+	#   example    ? (new stzSpcFactors).RangeMean(2)
+	#              #--> 1.128379167
+	#   note       sigma is estimated as Rbar / d2
+	#   see        RangeSd, SdUnbias, A2
+	def RangeMean(pxN)
+		return vD2[ this._Size(pxN, "RangeMean") - 1 ]
+	end
+	# Returns d3, the standard deviation of the range of pxN standard normal values -- what gives the range chart its own limits.
+	#
+	#   pxN        the subgroup size, 2 to 25
+	#   returns    a float
+	#   example    ? (new stzSpcFactors).RangeSd(2)
+	#              #--> 0.852502466
+	#   see        RangeMean, D3, D4
+	def RangeSd(pxN)
+		return vD3[ this._Size(pxN, "RangeSd") - 1 ]
+	end
+	# Returns c4, the factor that unbiases the standard deviation of pxN values, computed exactly rather than read from a table.
+	#
+	# c4(n) is sqrt(2 / (n - 1)) * Gamma(n / 2) / Gamma((n - 1) / 2). The Gamma ratio is built by
+	# the exact recurrence r(n + 2) = r(n) * n / (n - 1) from r(2) = 1 / sqrt(pi) and
+	# r(3) = sqrt(pi) / 2, so no gamma function and no stored digit is involved.
+	#
+	#   pxN        the subgroup size, 2 to 25
+	#   returns    a float
+	#   example    ? (new stzSpcFactors).SdUnbias(10)
+	#              #--> 0.972659274
+	#   note       sigma is estimated as sbar / c4, and s itself understates sigma: at n = 2 by
+	#              more than a fifth
+	#   see        RangeMean, A3, B3, B4
+	def SdUnbias(pxN)
+		iN = this._Size(pxN, "SdUnbias")
+		fPi = 4.0f * ATan(1.0f)
+		if iN % 2 = 0
+			fR = 1.0f / Sqrt(fPi)
+			iK = 2
+		else
+			fR = Sqrt(fPi) / 2.0f
+			iK = 3
+		end
+		while iK < iN
+			fR = fR * Float(iK) / Float(iK - 1)
+			iK += 2
+		end
+		return Sqrt( 2.0f / Float(iN - 1) ) * fR
+	end
+	# Returns A2, the factor that scales a mean range into the half width of an X-bar chart.
+	#
+	#   pxN        the subgroup size, 2 to 25
+	#   returns    a float, 3 / (d2 * sqrt(n))
+	#   example    ? (new stzSpcFactors).A2(5)
+	#              #--> 0.5768...
+	#   note       the X-bar limits are xbarbar +/- A2 * Rbar
+	#   see        A3, RangeMean
+	def A2(pxN)
+		return 3.0f / ( this.RangeMean(pxN) * Sqrt( Float(pxN) ) )
+	end
+	# Returns A3, the factor that scales a mean standard deviation into the half width of an X-bar chart.
+	#
+	#   pxN        the subgroup size, 2 to 25
+	#   returns    a float, 3 / (c4 * sqrt(n))
+	#   note       the X-bar limits are xbarbar +/- A3 * sbar; A3 is preferred to A2 once the
+	#              subgroup passes about 10, where the range wastes more of the data
+	#   see        A2, SdUnbias
+	def A3(pxN)
+		return 3.0f / ( this.SdUnbias(pxN) * Sqrt( Float(pxN) ) )
+	end
+	# Returns D3, the factor that scales a mean range into the LOWER limit of a range chart.
+	#
+	#   pxN        the subgroup size, 2 to 25
+	#   returns    a float, max(0, 1 - 3 * d3 / d2)
+	#   note       it is 0 below n = 7: a range chart has no usable lower limit for small
+	#              subgroups, and the zero is the truth, not a floor applied for tidiness
+	#   see        D4, RangeSd
+	def D3(pxN)
+		fRatio = this._RangeRatio(pxN)
+		if fRatio > 1.0f
+			return 0.0f
+		end
+		return 1.0f - fRatio
+	end
+	# Returns D4, the factor that scales a mean range into the UPPER limit of a range chart.
+	#
+	#   pxN        the subgroup size, 2 to 25
+	#   returns    a float, 1 + 3 * d3 / d2
+	#   see        D3, RangeSd
+	def D4(pxN)
+		return 1.0f + this._RangeRatio(pxN)
+	end
+	# Returns B3, the factor that scales a mean standard deviation into the LOWER limit of an s chart.
+	#
+	#   pxN        the subgroup size, 2 to 25
+	#   returns    a float, max(0, 1 - 3 / c4 * sqrt(1 - c4^2))
+	#   note       it is 0 below n = 6, for the same reason D3 is
+	#   see        B4, SdUnbias
+	def B3(pxN)
+		fRatio = this._SdRatio(pxN)
+		if fRatio > 1.0f
+			return 0.0f
+		end
+		return 1.0f - fRatio
+	end
+	# Returns B4, the factor that scales a mean standard deviation into the UPPER limit of an s chart.
+	#
+	#   pxN        the subgroup size, 2 to 25
+	#   returns    a float, 1 + 3 / c4 * sqrt(1 - c4^2)
+	#   see        B3, SdUnbias
+	def B4(pxN)
+		return 1.0f + this._SdRatio(pxN)
+	end
+	# Returns every factor for one subgroup size, as a list a guard or a report can walk.
+	#
+	#   pxN        the subgroup size, 2 to 25
+	#   returns    a list of pairs: :n, :d2, :d3, :c4, :a2, :a3, :b3, :b4, :dlower, :dupper
+	#   example    ? (new stzSpcFactors).Factors(5)[:a2]
+	#              #--> 0.5768...
+	#   note       :dlower and :dupper are D3 and D4 -- spelled apart from d3 so that reading the
+	#              record aloud cannot confuse the range's standard deviation with the range
+	#              chart's lower factor
+	#   see        A2, D3, D4
+	def Factors(pxN)
+		return [
+			[ :n,      this._Size(pxN, "Factors") ],
+			[ :d2,     this.RangeMean(pxN) ],
+			[ :d3,     this.RangeSd(pxN) ],
+			[ :c4,     this.SdUnbias(pxN) ],
+			[ :a2,     this.A2(pxN) ],
+			[ :a3,     this.A3(pxN) ],
+			[ :b3,     this.B3(pxN) ],
+			[ :b4,     this.B4(pxN) ],
+			[ :dlower, this.D3(pxN) ],
+			[ :dupper, this.D4(pxN) ]
+		]
+	end
+
+	# -- inside --
+
+	# 3 * d3 / d2, the half width of a range chart in units of Rbar.
+	def _RangeRatio(pxN)
+		return 3.0f * this.RangeSd(pxN) / this.RangeMean(pxN)
+	end
+	# 3 / c4 * sqrt(1 - c4^2), the half width of an s chart in units of sbar.
+	def _SdRatio(pxN)
+		fC4 = this.SdUnbias(pxN)
+		return 3.0f / fC4 * Sqrt( 1.0f - fC4 * fC4 )
+	end
+	# The subgroup size pxN as a checked integer.
+	def _Size(pxN, tCaller)
+		iN = Floor(pxN)
+		if iN < 2 or iN > 25
+			StzRaise([
+				[:where, "stzSpcFactors > " + tCaller + "()"],
+				[:what, "Can't give a control chart factor for a subgroup of " + String(iN) + "."],
+				[:why, "The factors d2, d3 and c4 are given for subgroup sizes 2 to 25."],
+				[:todo, "Pass a subgroup size between 2 and 25. For single values use " +
+					"stzControlChart.IndividualsChart(), which uses the moving range and n = 2."]
+			])
+		end
+		return iN
+	end
+end

@@ -1,0 +1,580 @@
+/*
+	Softanza control charts -- the Shewhart charts, EWMA and the tabular
+	CUSUM, over stzSpcFactors.
+
+	A control chart answers one question: is the variation I am looking at
+	the variation this process always has, or has something changed? It
+	answers it by putting a CENTER LINE at what the process does and LIMITS
+	three standard deviations away -- where the standard deviation is
+	estimated from the data's OWN short-term variation, never from the
+	spread of the whole series. That distinction is the whole method: a
+	drifting process has a large overall spread and small subgroup ranges,
+	and only limits built from the ranges can see the drift.
+
+		oC = new stzControlChart([ 49.6, 47.6, 49.9, 51.3, 47.8,
+		                           51.2, 52.6, 52.4, 53.6, 52.1 ])
+		vR = oC.IndividualsChart()
+		? vR[:center]           # 50.81
+		? vR[:ucl]              # 55.80...
+		? vR[:beyond]           # [] -- nothing outside the limits
+
+		oG = new stzControlChart([ [52, 47, 53, 49.3], [50.1, 47, 51, 50.1] ])
+		? oG.XbarRChart()[:ucl]
+
+	A list of numbers is a series of single values; a list of lists is a
+	series of subgroups, every one of the same size.
+
+	WHAT A CHART HERE DOES AND DOES NOT CLAIM. Each chart returns its
+	center line, its limits, the statistic it plots for every point, and
+	:beyond -- the positions of the points outside the limits. That is
+	Shewhart's rule 1 and nothing more. The RUNS RULES (the Western
+	Electric set: two of three beyond two sigma, four of five beyond one,
+	eight on one side) are NOT here. They are easy to write and they are
+	left out on purpose: a rule of that kind has no published worked
+	example on the pages this plane is guarded against, and a detection
+	rule that nothing checks is worse than no rule, because its silence
+	reads as a process in control. They are the next rung, with their own
+	guard.
+
+	Likewise ABSENT and named: the attribute charts p, np, c and u. Their
+	arithmetic is elementary -- there is no unbiasing constant in a p chart
+	at all -- which is exactly why shipping them unguarded would be cheap
+	and wrong.
+
+	WHERE THE EXPECTED NUMBERS COME FROM. spc_narrated.haro checks the
+	individuals chart, the EWMA chart and the tabular CUSUM against the
+	published worked examples of the NIST/SEMATECH e-Handbook of
+	Statistical Methods (pmc322.htm, pmc324.htm, pmc323.htm; a work of the
+	United States government, public domain), reproducing the page's own
+	data and its own printed answers to the last decimal it prints.
+
+	ONE THING TO KNOW ABOUT THOSE PAGES, because it would otherwise look
+	like a defect here. pmc322 prints UCL = 55.8041 for the individuals
+	chart, and that value uses d2 = 1.128, the constant ROUNDED to three
+	places. With d2 = 1.128379167 the same data gives 55.8024. The
+	difference, 0.0017, is entirely the constant's rounding: the guard
+	checks BOTH -- that feeding 1.128 reproduces the page exactly, and that
+	the gap between the two answers equals 3 * MRbar * (1/1.128 - 1/d2) to
+	nine decimals. A single assertion on 55.8041 would have failed correct
+	code, and a single assertion on 55.8024 would have proved nothing about
+	the page.
+*/
+
+func StzControlChart(pxData)
+	return new stzControlChart(pxData)
+end
+# Builds the Shewhart, EWMA and CUSUM control charts of a series of values or of subgroups.
+#
+# Give it a list of numbers for single values, or a list of equal-sized lists for subgroups. Each
+# chart method answers a record: the chart's name, its center line, its limits, the statistic
+# plotted at every point, and the positions of the points outside the limits.
+#
+#   receiver   o1 = new stzControlChart([ 49.6, 47.6, 49.9, 51.3, 47.8, 51.2, 52.6, 52.4, 53.6, 52.1 ])
+#   example    ? Len(o1.IndividualsChart()[:points])
+#              #--> 10
+#              ? Len(o1.IndividualsChart()[:beyond])
+#              #--> 0
+#              ? o1.SubgroupSize()
+#              #--> 1
+#   see        stzSpcFactors, stzProcessCapability
+class stzControlChart from stzObject
+
+	vValues   = []		# the floats, or the subgroups as lists of floats
+	bGrouped  = false
+	iSize     = 1		# the subgroup size, 1 for single values
+
+	# Takes the series: a list of numbers, or a list of equal-sized lists of numbers.
+	#
+	#   pxData     a list of numbers, or a list of lists of numbers
+	#   returns    nothing; the object is built
+	#   warning    an empty list, a ragged set of subgroups, or a subgroup size outside 2 to 25
+	#              raises an error naming what to pass
+	#   note       every number is converted to a float on the way in: a control chart is a
+	#              measurement, and Haro refuses to mix an exact decimal with a float
+	#   see        Values, SubgroupSize
+	def init(pxData)
+		if not IsList(pxData) or Len(pxData) = 0
+			StzRaise([
+				[:where, "stzControlChart > Init()"],
+				[:what, "Can't build a control chart from what you provided."],
+				[:why, "A control chart needs a series: a list of numbers, or a list of subgroups."],
+				[:todo, "Pass a list of numbers, or a list of equal-sized lists of numbers."]
+			])
+		end
+
+		bGrouped = IsList(pxData[1])
+
+		if bGrouped
+			iSize = Len(pxData[1])
+			iCount = Len(pxData)
+			for i = 1 to iCount
+				if not IsList(pxData[i]) or Len(pxData[i]) != iSize
+					StzRaise([
+						[:where, "stzControlChart > Init()"],
+						[:what, "Can't build a control chart from subgroups of different sizes."],
+						[:why, "Subgroup " + String(i) + " does not hold " + String(iSize) +
+							" values, which is what the first subgroup holds."],
+						[:todo, "Give every subgroup the same number of values. A series of " +
+							"single values is a flat list of numbers, not a list of lists."]
+					])
+				end
+				# `+` appends the subgroup as ONE element and does not flatten it --
+				# measured, because a flattening here would turn five subgroups of
+				# four into twenty single values and every limit would still look
+				# plausible
+				vValues + this._Floats(pxData[i])
+			end
+		else
+			iSize = 1
+			vValues = this._Floats(pxData)
+		end
+	end
+	# Returns the series as it is held: a list of floats, or a list of subgroups of floats.
+	#
+	#   returns    a list
+	#   see        SubgroupSize, IsGrouped
+	def Values
+		return vValues
+	end
+	# Returns the subgroup size, which is 1 for a series of single values.
+	#
+	#   returns    an integer
+	#   see        IsGrouped
+	def SubgroupSize
+		return iSize
+	end
+	# Answers whether the series is made of subgroups rather than single values.
+	#
+	#   returns    a boolean
+	#   see        SubgroupSize
+	def IsGrouped
+		return bGrouped
+	end
+	# Returns the moving ranges of a series of single values: the absolute step between one value and the next.
+	#
+	#   returns    a list of floats, one shorter than the series
+	#   warning    a grouped series raises an error -- a subgroup has a range of its own, which
+	#              RangeChart plots
+	#   see        IndividualsChart, MovingRangeChart
+	def MovingRanges
+		this._NeedsFlat("MovingRanges")
+		vOut = []
+		iCount = Len(vValues)
+		for i = 2 to iCount
+			vOut + Abs( vValues[i] - vValues[i - 1] )
+		end
+		return vOut
+	end
+	# Builds the individuals chart: every single value plotted against limits set by the mean moving range.
+	#
+	# Sigma is estimated as MRbar / d2(2), the mean step between neighbours divided by the mean
+	# range of two standard normal values. The overall standard deviation of the series is NOT
+	# used, and that is the point: a series that drifts has a wide overall spread and small steps.
+	#
+	#   returns    a record: :chart, :center, :ucl, :lcl, :sigma, :points, :beyond, :mrbar, :d2
+	#   warning    a grouped series raises an error
+	#   note       :beyond holds the 1-based positions of the values outside the limits, which is
+	#              Shewhart's rule 1 and the only rule applied
+	#   see        IndividualsChartXT, MovingRangeChart, MovingRanges
+	def IndividualsChart
+		return this.IndividualsChartXT( (new stzSpcFactors).RangeMean(2) )
+	end
+	# Builds the individuals chart dividing by a d2 you name, for reproducing a text that rounds the constant.
+	#
+	#   pxD2       the d2 to divide the mean moving range by
+	#   returns    the same record as IndividualsChart
+	#   note       why this form exists: a published worked example computed with d2 = 1.128 differs
+	#              in the fourth decimal from the same arithmetic with d2 = 1.128379167, so a guard
+	#              that cannot pass the page's own constant cannot tell a rounding from a defect
+	#   see        IndividualsChart
+	def IndividualsChartXT(pxD2)
+		this._NeedsFlat("IndividualsChartXT")
+		vMr     = this.MovingRanges()
+		fMrBar  = this._Mean(vMr)
+		fD2     = Float(pxD2)
+		fCenter = this._Mean(vValues)
+		fSigma  = fMrBar / fD2
+		fUcl    = fCenter + 3.0f * fSigma
+		fLcl    = fCenter - 3.0f * fSigma
+		return [
+			[ :chart,  "individuals" ],
+			[ :center, fCenter ],
+			[ :ucl,    fUcl ],
+			[ :lcl,    fLcl ],
+			[ :sigma,  fSigma ],
+			[ :points, vValues ],
+			[ :beyond, this._Beyond(vValues, fLcl, fUcl) ],
+			[ :mrbar,  fMrBar ],
+			[ :d2,     fD2 ]
+		]
+	end
+	# Builds the moving range chart: the step between neighbours plotted against D3 and D4 at n = 2.
+	#
+	#   returns    a record: :chart, :center, :ucl, :lcl, :points, :beyond
+	#   warning    a grouped series raises an error
+	#   note       the lower limit is 0 at n = 2, because D3(2) is 0 -- a moving range chart has no
+	#              usable lower limit
+	#   see        IndividualsChart, MovingRanges
+	def MovingRangeChart
+		this._NeedsFlat("MovingRangeChart")
+		oF = new stzSpcFactors
+		vMr     = this.MovingRanges()
+		fCenter = this._Mean(vMr)
+		fUcl    = oF.D4(2) * fCenter
+		fLcl    = oF.D3(2) * fCenter
+		return [
+			[ :chart,  "moving range" ],
+			[ :center, fCenter ],
+			[ :ucl,    fUcl ],
+			[ :lcl,    fLcl ],
+			[ :points, vMr ],
+			[ :beyond, this._Beyond(vMr, fLcl, fUcl) ]
+		]
+	end
+	# Builds the X-bar chart with limits from the mean RANGE of the subgroups.
+	#
+	#   returns    a record: :chart, :center, :ucl, :lcl, :sigma, :points, :beyond, :rbar, :n
+	#   warning    a flat series raises an error -- use IndividualsChart
+	#   note       :sigma is Rbar / d2(n), the within-subgroup estimate; :points are the subgroup
+	#              means
+	#   see        XbarSChart, RangeChart
+	def XbarRChart
+		this._NeedsGroups("XbarRChart")
+		oF = new stzSpcFactors
+		vMeans  = this.SubgroupMeans()
+		fRBar   = this._Mean( this.SubgroupRanges() )
+		fCenter = this._Mean(vMeans)
+		fHalf   = oF.A2(iSize) * fRBar
+		fLcl    = fCenter - fHalf
+		fUcl    = fCenter + fHalf
+		return [
+			[ :chart,  "xbar from range" ],
+			[ :center, fCenter ],
+			[ :ucl,    fUcl ],
+			[ :lcl,    fLcl ],
+			[ :sigma,  fRBar / oF.RangeMean(iSize) ],
+			[ :points, vMeans ],
+			[ :beyond, this._Beyond(vMeans, fLcl, fUcl) ],
+			[ :rbar,   fRBar ],
+			[ :n,      iSize ]
+		]
+	end
+	# Builds the X-bar chart with limits from the mean STANDARD DEVIATION of the subgroups.
+	#
+	#   returns    a record: :chart, :center, :ucl, :lcl, :sigma, :points, :beyond, :sbar, :n
+	#   warning    a flat series raises an error
+	#   note       prefer this to XbarRChart once the subgroup passes about 10: the range reads
+	#              only the two extreme values and wastes the rest
+	#   see        XbarRChart, SdChart
+	def XbarSChart
+		this._NeedsGroups("XbarSChart")
+		oF = new stzSpcFactors
+		vMeans  = this.SubgroupMeans()
+		fSBar   = this._Mean( this.SubgroupSds() )
+		fCenter = this._Mean(vMeans)
+		fHalf   = oF.A3(iSize) * fSBar
+		fLcl    = fCenter - fHalf
+		fUcl    = fCenter + fHalf
+		return [
+			[ :chart,  "xbar from standard deviation" ],
+			[ :center, fCenter ],
+			[ :ucl,    fUcl ],
+			[ :lcl,    fLcl ],
+			[ :sigma,  fSBar / oF.SdUnbias(iSize) ],
+			[ :points, vMeans ],
+			[ :beyond, this._Beyond(vMeans, fLcl, fUcl) ],
+			[ :sbar,   fSBar ],
+			[ :n,      iSize ]
+		]
+	end
+	# Builds the range chart: each subgroup's range plotted against D3 and D4.
+	#
+	#   returns    a record: :chart, :center, :ucl, :lcl, :points, :beyond, :n
+	#   warning    a flat series raises an error -- use MovingRangeChart
+	#   see        XbarRChart, SdChart
+	def RangeChart
+		this._NeedsGroups("RangeChart")
+		oF = new stzSpcFactors
+		vRanges = this.SubgroupRanges()
+		fCenter = this._Mean(vRanges)
+		fUcl    = oF.D4(iSize) * fCenter
+		fLcl    = oF.D3(iSize) * fCenter
+		return [
+			[ :chart,  "range" ],
+			[ :center, fCenter ],
+			[ :ucl,    fUcl ],
+			[ :lcl,    fLcl ],
+			[ :points, vRanges ],
+			[ :beyond, this._Beyond(vRanges, fLcl, fUcl) ],
+			[ :n,      iSize ]
+		]
+	end
+	# Builds the s chart: each subgroup's standard deviation plotted against B3 and B4.
+	#
+	#   returns    a record: :chart, :center, :ucl, :lcl, :points, :beyond, :n
+	#   warning    a flat series raises an error
+	#   see        XbarSChart, RangeChart
+	def SdChart
+		this._NeedsGroups("SdChart")
+		oF = new stzSpcFactors
+		vSds    = this.SubgroupSds()
+		fCenter = this._Mean(vSds)
+		fUcl    = oF.B4(iSize) * fCenter
+		fLcl    = oF.B3(iSize) * fCenter
+		return [
+			[ :chart,  "standard deviation" ],
+			[ :center, fCenter ],
+			[ :ucl,    fUcl ],
+			[ :lcl,    fLcl ],
+			[ :points, vSds ],
+			[ :beyond, this._Beyond(vSds, fLcl, fUcl) ],
+			[ :n,      iSize ]
+		]
+	end
+	# Builds the EWMA chart: each point an exponentially weighted mean of every value up to it.
+	#
+	# EWMA(t) = lambda * y(t) + (1 - lambda) * EWMA(t - 1), starting from the target. A small
+	# lambda weighs the past heavily and sees a small persistent shift that a Shewhart chart,
+	# which reads one point at a time, walks straight past.
+	#
+	#   pxTarget   the value the process aims at, and the starting EWMA
+	#   pxSigma    the standard deviation of a single value
+	#   pxLambda   the weight of the newest value, between 0 and 1; 0.2 to 0.3 is usual
+	#   pxK        how many standard deviations the limits sit at; 3 is usual
+	#   returns    a record: :chart, :center, :ucl, :lcl, :sigma, :start, :points, :beyond, :lambda
+	#   warning    a grouped series raises an error; feed subgroup means as a flat series instead
+	#   note       :start is the starting EWMA (the target) and is NOT one of :points -- a point is
+	#              the statistic of an observation, and there is no observation before the first
+	#   note       the limits are the steady-state form, the same width at every point; the exact
+	#              form widens over the first few points, and is the next rung
+	#   see        CusumChart, IndividualsChart
+	def EwmaChart(pxTarget, pxSigma, pxLambda, pxK)
+		this._NeedsFlat("EwmaChart")
+		fTarget = Float(pxTarget)
+		fSigma  = Float(pxSigma)
+		fLambda = Float(pxLambda)
+		fK      = Float(pxK)
+		if fLambda <= 0.0f or fLambda > 1.0f
+			StzRaise([
+				[:where, "stzControlChart > EwmaChart()"],
+				[:what, "Can't build an EWMA chart with that lambda."],
+				[:why, "Lambda is the weight of the newest value: it lies above 0 and at most 1."],
+				[:todo, "Pass a lambda between 0 and 1, such as 0.2 or 0.3."]
+			])
+		end
+		vOut    = []
+		fE      = fTarget
+		iCount  = Len(vValues)
+		for i = 1 to iCount
+			fE = fLambda * vValues[i] + (1.0f - fLambda) * fE
+			vOut + fE
+		end
+		fWidth = fK * fSigma * Sqrt( fLambda / (2.0f - fLambda) )
+		fUcl   = fTarget + fWidth
+		fLcl   = fTarget - fWidth
+		return [
+			[ :chart,  "ewma" ],
+			[ :center, fTarget ],
+			[ :ucl,    fUcl ],
+			[ :lcl,    fLcl ],
+			[ :sigma,  fSigma * Sqrt( fLambda / (2.0f - fLambda) ) ],
+			[ :start,  fTarget ],
+			[ :points, vOut ],
+			[ :beyond, this._Beyond(vOut, fLcl, fUcl) ],
+			[ :lambda, fLambda ]
+		]
+	end
+	# Builds the tabular CUSUM: two one-sided running sums that accumulate departures from the target.
+	#
+	# S_hi(i) = max(0, S_hi(i-1) + x(i) - target - k) and S_lo(i) = max(0, S_lo(i-1) + target - k -
+	# x(i)). The slack k absorbs ordinary noise, so the sums sit at zero while the process is on
+	# target and climb once it is not. A sum above the decision interval h signals.
+	#
+	#   pxTarget   the value the process aims at
+	#   pxK        the slack, in the units of the plotted statistic; half the shift worth catching
+	#   pxH        the decision interval -- a sum above it signals
+	#   returns    a record: :chart, :target, :slack, :decision, :high, :low, :cumulative,
+	#              :signals, :firstsignal
+	#   warning    a grouped series raises an error; feed subgroup means as a flat series instead
+	#   note       k and h are TAKEN, never computed. The handbook page this is guarded against
+	#              prints h = 4.1959 for parameters its own formula turns into 3.7493, so a
+	#              library that computed h would disagree with the table it is checked on, and the
+	#              disagreement would be the page's. Choosing h is the engineer's act
+	#   note       :firstsignal is 0 when nothing signalled
+	#   see        EwmaChart
+	def CusumChart(pxTarget, pxK, pxH)
+		this._NeedsFlat("CusumChart")
+		fTarget = Float(pxTarget)
+		fK      = Float(pxK)
+		fH      = Float(pxH)
+		vHi     = []
+		vLo     = []
+		vCum    = []
+		vSignal = []
+		fHi     = 0.0f
+		fLo     = 0.0f
+		fCum    = 0.0f
+		iCount  = Len(vValues)
+		for i = 1 to iCount
+			fHi = fHi + vValues[i] - fTarget - fK
+			if fHi < 0.0f
+				fHi = 0.0f
+			end
+			fLo = fLo + fTarget - fK - vValues[i]
+			if fLo < 0.0f
+				fLo = 0.0f
+			end
+			fCum = fCum + vValues[i] - fTarget
+			vHi  + fHi
+			vLo  + fLo
+			vCum + fCum
+			if fHi > fH or fLo > fH
+				vSignal + i
+			end
+		end
+		iFirst = 0
+		if Len(vSignal) > 0
+			iFirst = vSignal[1]
+		end
+		return [
+			[ :chart,       "cusum" ],
+			[ :target,      fTarget ],
+			[ :slack,       fK ],
+			[ :decision,    fH ],
+			[ :high,        vHi ],
+			[ :low,         vLo ],
+			[ :cumulative,  vCum ],
+			[ :signals,     vSignal ],
+			[ :firstsignal, iFirst ]
+		]
+	end
+	# Returns the mean of every subgroup.
+	#
+	#   returns    a list of floats
+	#   warning    a flat series raises an error
+	#   see        SubgroupRanges, SubgroupSds
+	def SubgroupMeans
+		this._NeedsGroups("SubgroupMeans")
+		vOut   = []
+		iCount = Len(vValues)
+		for i = 1 to iCount
+			vOut + this._Mean(vValues[i])
+		end
+		return vOut
+	end
+	# Returns the range -- the largest value less the smallest -- of every subgroup.
+	#
+	#   returns    a list of floats
+	#   warning    a flat series raises an error
+	#   see        SubgroupMeans, RangeChart
+	def SubgroupRanges
+		this._NeedsGroups("SubgroupRanges")
+		vOut   = []
+		iCount = Len(vValues)
+		for i = 1 to iCount
+			# read the member directly: `vG = vValues[i]` would copy the whole
+			# subgroup on every turn of the loop (Ring assigns a list by value)
+			fLo = vValues[i][1]
+			fHi = vValues[i][1]
+			for j = 2 to iSize
+				if vValues[i][j] < fLo
+					fLo = vValues[i][j]
+				end
+				if vValues[i][j] > fHi
+					fHi = vValues[i][j]
+				end
+			end
+			vOut + (fHi - fLo)
+		end
+		return vOut
+	end
+	# Returns the standard deviation of every subgroup, divided by n - 1.
+	#
+	#   returns    a list of floats
+	#   warning    a flat series raises an error, and a subgroup of one has no standard deviation
+	#   see        SubgroupMeans, SdChart
+	def SubgroupSds
+		this._NeedsGroups("SubgroupSds")
+		vOut   = []
+		iCount = Len(vValues)
+		for i = 1 to iCount
+			vOut + this._Sd(vValues[i])
+		end
+		return vOut
+	end
+
+	# -- inside --
+
+	# Every number of a list as a float: Haro refuses to mix an exact decimal with a float, and a
+	# caller writing 49.6 in a .haro file has written a decimal.
+	def _Floats(pxList)
+		vOut   = []
+		iCount = Len(pxList)
+		for i = 1 to iCount
+			vOut + Float(pxList[i])
+		end
+		return vOut
+	end
+	# The arithmetic mean of a list of floats.
+	def _Mean(pvX)
+		fSum   = 0.0f
+		iCount = Len(pvX)
+		for i = 1 to iCount
+			fSum = fSum + pvX[i]
+		end
+		return fSum / Float(iCount)
+	end
+	# The standard deviation of a list of floats, divided by n - 1.
+	def _Sd(pvX)
+		iCount = Len(pvX)
+		if iCount < 2
+			StzRaise([
+				[:where, "stzControlChart > SubgroupSds()"],
+				[:what, "Can't take the standard deviation of a single value."],
+				[:why, "A sample standard deviation divides by n - 1, which is 0 here."],
+				[:todo, "Use subgroups of two values or more, or the individuals chart."]
+			])
+		end
+		fMean = this._Mean(pvX)
+		fSum  = 0.0f
+		for i = 1 to iCount
+			fSum = fSum + (pvX[i] - fMean) * (pvX[i] - fMean)
+		end
+		return Sqrt( fSum / Float(iCount - 1) )
+	end
+	# The 1-based positions of the points outside the limits.
+	def _Beyond(pvX, pfLcl, pfUcl)
+		vOut   = []
+		iCount = Len(pvX)
+		for i = 1 to iCount
+			if pvX[i] > pfUcl or pvX[i] < pfLcl
+				vOut + i
+			end
+		end
+		return vOut
+	end
+	# Refuses a grouped series where the chart reads single values.
+	def _NeedsFlat(tCaller)
+		if bGrouped
+			StzRaise([
+				[:where, "stzControlChart > " + tCaller + "()"],
+				[:what, "Can't read " + tCaller + " from a series of subgroups."],
+				[:why, tCaller + " plots one point per single value, and this series is grouped."],
+				[:todo, "Build the chart from a flat list of numbers, or feed the subgroup means " +
+					"as one: new stzControlChart(oOther.SubgroupMeans())."]
+			])
+		end
+	end
+	# Refuses a flat series where the chart reads subgroups.
+	def _NeedsGroups(tCaller)
+		if not bGrouped
+			StzRaise([
+				[:where, "stzControlChart > " + tCaller + "()"],
+				[:what, "Can't read " + tCaller + " from a series of single values."],
+				[:why, tCaller + " plots one point per subgroup, and this series has none."],
+				[:todo, "Pass a list of equal-sized lists of numbers. For single values use " +
+					"IndividualsChart and MovingRangeChart."]
+			])
+		end
+	end
+end
