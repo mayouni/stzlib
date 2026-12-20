@@ -1332,6 +1332,53 @@ compared, the record).
 - **A claim rewritten under the same words**: the record keeping, for each claim, a mark of the line that makes it, so
   that a claim whose words stay and whose check changes is listed with the claims that are no longer there.
 
+### 6.23 A graph from another language's tool: `LANG` and `LOOKED` (2026-12-20)
+
+`testoor graph --lines LINES.txt` reads lines in the form that `haro graph` prints (section 6.6). A tool written for
+another language prints the same lines for a program in that language, and two lines more, before its first `FILE`:
+
+| the line | what it says |
+|---|---|
+| `LANG|name` | the language of the unit. The record's `language` carries it, in small letters. Absent, the unit is Haro's |
+| `LOOKED|late` | the tool looked for calls by a name built at run time in every file that it lists, and named each caller that holds one with a line `CALL|caller|*|late|n` |
+
+**Why.** A graph record says `complete` when it holds every call. For a Haro unit Testoor checks one part of that itself:
+it reads the unit's files for the forms by which Haro calls a name built at run time. That reading knows Haro's forms
+only. Before this section, lines written for a Python file and a `--root` to read gave a record that said `complete`
+after a reading that could not see `getattr(obj, name)()`: a choice of tours made from it could leave out a tour that
+the change concerns. Found on 2026-12-20, while the book's Part XI was drafted, on its own example.
+
+**The rule, in three cases.**
+
+- **The lines name another language.** Testoor reads no file of the unit, with or without `--root`. With `LOOKED|late`
+  the record is complete unless a line `CALL|caller|*|late|n` opens a node, as for Haro; `testoor graph` then prints
+  `complete: the tool that wrote the lines says that it looked for calls by a name built at run time (LANGUAGE)`, so
+  that the line says whose statement it is. Without `LOOKED|late` the record is not complete, and its `why` is
+  `calls by a name built at run time not looked for: the tool that wrote the lines does not say that it looked`.
+- **The lines name no language, and a file of the unit is not Haro's.** A file is Haro's when its name ends in `.haro`
+  or in the extension that Haro's programs carried before, a stored example's `.txt` after it set aside. Any other file
+  is read past, and the record is not complete: `calls by a name built at run time not looked for in N file(s) that are
+  not Haro's; the first: FILE`.
+- **A Haro unit.** Nothing changes.
+
+`complete` for another language is the tool's statement, as the static calls of a Haro unit are `haro graph`'s. What
+Testoor adds is `testoor recall` (section 6.10): a run whose node lines show a function entered by a call that the graph
+does not hold contradicts the tool, for any language. The node lines are a tour's own: a tour in another language prints
+`[testoor node ID]` (protocol 2, section 3), from a hook of its language.
+
+**Pinned by** two tests in `testoor_harograph.zig`: the three answers of a tool (silent, looked and found none, looked
+and found one), and a Python file that calls by a built name, never read by Haro's forms. `zig build test-testoor`:
+207 of 207 on 2026-12-20, on the shared haro.exe v0.86.
+
+**Designed, not built.**
+
+- **`testoor explain` for a tour started from a manifest**: its replay command names `testoor walk`, which runs Haro
+  tours; for a tour in another language it would name the manifest and the seed.
+- **A reader for another language** (protocol 1, section 9): a tour's claims read before it runs, so that a claim not
+  reached is named by its words.
+- **The report's words for another language**: `calls the compiler bound` is said of Haro's compiler; for a unit in
+  another language the report would say `calls that the tool named`.
+
 ## 7. Conformance
 
 Written by hand from section 2 before the code, and reproduced by the core on its first run (`zig build test-testoor`).

@@ -112,6 +112,14 @@ pub fn holdsCode(line: []const u8, st: *Scan) bool {
 /// does this line of code call by a name built at run time? `st` carries a /* comment and an open string across lines,
 /// and the whole line is read after a hit, so what it opens is carried. A definition's own name is not a call:
 /// `def Eval(pnX)` declares a method named Eval (until 2026-11-27 it opened that method)
+/// true for a file that Haro's compiler reads: `.haro`, and the extension its programs carried before. A stored example
+/// keeps its source under `<file>.txt`, so that no sweep of a folder's programs reads it: the name before `.txt` decides
+fn haroFile(path: []const u8) bool {
+    const name = if (std.ascii.endsWithIgnoreCase(path, ".txt")) path[0 .. path.len - 4] else path;
+    const ext = std.fs.path.extension(name);
+    return std.ascii.eqlIgnoreCase(ext, ".haro") or std.ascii.eqlIgnoreCase(ext, ".ring");
+}
+
 pub fn lateCall(line: []const u8, st: *Scan) bool {
     var hit = false;
     var decl = false;
@@ -216,6 +224,12 @@ pub fn fromLinesWith(a: Allocator, text: []const u8, root: ?[]const u8, opts: Op
     // each class, with the class it derives from and where it begins: the record carries them so a change to a class's own
     // body (its attributes) can name the methods it reaches, its subclasses' included (testoor_diff.zig)
     var classes: std.ArrayList(Class) = .empty;
+    // `LANG|name`: the language of the unit, Haro's when the lines do not say. `LOOKED|late`: the tool that wrote the lines
+    // looked for calls by a name built at run time in every file it lists, and named each caller that holds one with a
+    // `CALL|caller|*|late|n` line. The reading of the unit's files below knows Haro's forms only, so for another language
+    // the tool answers, or nobody does and the record is not complete (TESTOOR_PROTOCOL_3.md section 6.23)
+    var language: []const u8 = "haro";
+    var looked_late = false;
 
     const add = struct {
         fn node(al: Allocator, ns: *std.ArrayList(Node), ix: *std.StringHashMap(usize), n: Node) !void {
@@ -237,6 +251,10 @@ pub fn fromLinesWith(a: Allocator, text: []const u8, root: ?[]const u8, opts: Op
             file = try normPath(a, field(fs.items, 1));
             if (subject.len == 0) subject = file;
             try files.append(a, .{ .raw = field(fs.items, 1), .norm = file });
+        } else if (std.mem.eql(u8, tag, "LANG")) {
+            if (field(fs.items, 1).len > 0) language = try std.ascii.allocLowerString(a, field(fs.items, 1));
+        } else if (std.mem.eql(u8, tag, "LOOKED")) {
+            if (std.mem.eql(u8, field(fs.items, 1), "late")) looked_late = true;
         } else if (std.mem.eql(u8, tag, "CLASS")) {
             if (files.items.len > 0) try files.items[files.items.len - 1].defs.append(a, .{ .line = lineNo(field(fs.items, 3)), .node = null });
             try classes.append(a, .{ .name = field(fs.items, 1), .parent = field(fs.items, 2), .file = file, .line = lineNo(field(fs.items, 3)) });
@@ -316,8 +334,18 @@ pub fn fromLinesWith(a: Allocator, text: []const u8, root: ?[]const u8, opts: Op
         }
         nodes.items[i].open = true;
     }
+    const haro_unit = std.mem.eql(u8, language, "haro");
+    // files that are not Haro's in a unit that says nothing of its language: read past, and counted
+    var foreign: usize = 0;
+    var first_foreign: []const u8 = "";
     if (root) |r| {
         for (files.items) |f| {
+            if (!haro_unit) break;
+            if (!haroFile(f.norm)) {
+                if (foreign == 0) first_foreign = f.norm;
+                foreign += 1;
+                continue;
+            }
             const path = try std.fs.path.join(a, &.{ r, f.raw });
             const src = std.fs.cwd().readFileAlloc(a, path, 256 * 1024 * 1024) catch {
                 unread += 1;
@@ -371,9 +399,17 @@ pub fn fromLinesWith(a: Allocator, text: []const u8, root: ?[]const u8, opts: Op
         if (why.items.len > 0) try why.appendSlice(a, "; ");
         try why.appendSlice(a, try std.fmt.allocPrint(a, "{d} node(s) dispatching by a name built at run time; the first: {s}", .{ n_late, first_late }));
     }
-    if (root == null) {
+    if (!haro_unit) {
+        if (!looked_late) {
+            if (why.items.len > 0) try why.appendSlice(a, "; ");
+            try why.appendSlice(a, "calls by a name built at run time not looked for: the tool that wrote the lines does not say that it looked");
+        }
+    } else if (root == null) {
         if (why.items.len > 0) try why.appendSlice(a, "; ");
         try why.appendSlice(a, "calls by a name built at run time not looked for: the unit's files were not read");
+    } else if (foreign > 0) {
+        if (why.items.len > 0) try why.appendSlice(a, "; ");
+        try why.appendSlice(a, try std.fmt.allocPrint(a, "calls by a name built at run time not looked for in {d} file(s) that are not Haro's; the first: {s}", .{ foreign, first_foreign }));
     } else if (unread > 0) {
         if (why.items.len > 0) try why.appendSlice(a, "; ");
         try why.appendSlice(a, try std.fmt.allocPrint(a, "{d} file(s) of the unit could not be read for calls by a name built at run time", .{unread}));
@@ -386,7 +422,9 @@ pub fn fromLinesWith(a: Allocator, text: []const u8, root: ?[]const u8, opts: Op
     var b = T.Buf.init(a);
     try b.s("{\"testoor\":\"graph\",\"protocol\":2,\"subject\":");
     try b.js(opts.subject orelse subject);
-    try b.s(",\"language\":\"haro\",\"fold\":\"ascii\",\"complete\":");
+    try b.s(",\"language\":");
+    try b.js(language);
+    try b.s(",\"fold\":\"ascii\",\"complete\":");
     try b.s(if (why.items.len == 0) "true" else "false");
     try b.s(",\"why\":");
     try b.js(why.items);
@@ -526,4 +564,39 @@ test "a file whose reading ends inside a string leaves the graph not complete, n
     try testing.expect(std.mem.indexOf(u8, r, "{\"id\":\"H\",\"name\":\"H\",\"kind\":\"function\",\"file\":\"good.ring\",\"line\":7,\"open\":true}") != null);
     try testing.expect(std.mem.indexOf(u8, r, "\"complete\":false") != null);
     try testing.expect(std.mem.indexOf(u8, r, "1 file(s) whose reading ended inside a string, so what follows the quote that opened it was not read as code; the first: open.ring") != null);
+}
+
+test "a unit in another language: its tool answers for the calls by a built name, or the record is not complete" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // the tool names the language and says nothing more: nobody looked
+    const silent = try fromLines(a, "LANG|python\nFILE|shop.py\nFUNC|total|1\nFUNC|average|4\nCALL|average|total|static\n", null);
+    try testing.expect(std.mem.indexOf(u8, silent, "\"language\":\"python\"") != null);
+    try testing.expect(std.mem.indexOf(u8, silent, "\"complete\":false,\"why\":\"calls by a name built at run time not looked for: the tool that wrote the lines does not say that it looked\"") != null);
+    // the tool says that it looked, and found none
+    const looked = try fromLines(a, "LANG|python\nLOOKED|late\nFILE|shop.py\nFUNC|total|1\nFUNC|average|4\nCALL|average|total|static\n", null);
+    try testing.expect(std.mem.indexOf(u8, looked, "\"language\":\"python\",\"fold\":\"ascii\",\"complete\":true,\"why\":\"\"") != null);
+    // it looked and found one: the caller is open, and the record says so
+    const found = try fromLines(a, "LANG|python\nLOOKED|late\nFILE|shop.py\nFUNC|total|1\nFUNC|pick|4\nCALL|pick|*|late|1\n", null);
+    try testing.expect(std.mem.indexOf(u8, found, "\"complete\":false,\"why\":\"1 node(s) dispatching by a name built at run time; the first: pick (shop.py)\"") != null);
+    try testing.expect(std.mem.indexOf(u8, found, "\"id\":\"pick\",\"name\":\"pick\",\"kind\":\"function\",\"file\":\"shop.py\",\"line\":4,\"open\":true") != null);
+}
+
+test "a file that is not Haro's is never read by Haro's forms, whatever the lines say of the unit" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    // a Python file whose one function calls by a built name, in Python's form, which Haro's reading does not know
+    try tmp.dir.writeFile(.{ .sub_path = "shop.py", .data = "def pick(name):\n    return globals()[name]()\n" });
+    const root = try tmp.dir.realpathAlloc(a, ".");
+    // lines that do not name their language, and a root to read: the file is read past, and the record is not complete
+    const unsaid = try fromLines(a, "FILE|shop.py\nFUNC|pick|1\n", root);
+    try testing.expect(std.mem.indexOf(u8, unsaid, "\"complete\":false,\"why\":\"calls by a name built at run time not looked for in 1 file(s) that are not Haro's; the first: shop.py\"") != null);
+    // the language named and nothing more: the root changes nothing
+    const named = try fromLines(a, "LANG|python\nFILE|shop.py\nFUNC|pick|1\n", root);
+    try testing.expect(std.mem.indexOf(u8, named, "\"complete\":false") != null);
+    try testing.expect(std.mem.indexOf(u8, named, "does not say that it looked") != null);
 }
