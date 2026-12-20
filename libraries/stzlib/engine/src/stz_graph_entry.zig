@@ -28,3 +28,7 @@ comptime {
 }
 
 test { _ = graph; }
+
+comptime {
+    _ = @import("graph_layout_gpu.zig");
+}

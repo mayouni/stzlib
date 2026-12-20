@@ -1,0 +1,359 @@
+load "../../stzBase.ring"
+
+# THE FORCE LAYOUT ON THE GPU -- GS3, 2026-12-20.
+#
+# The engine runs graph_layout.force's rounds on the graph library's own GPU device from a measured node
+# count (1,500 while the device is closed, 300 once it is open), and on the processor below it, when asked
+# (mode 1, or :Device = :CPU on the canvas), and whenever the device refuses. This guard holds the line, both
+# routes, the device's repeatability and the layout's quality against the processor's, and times the two.
+
+$nPass = 0
+$nFail = 0
+$nSkip = 0
+$nStzPlaces = 4
+
+pr()
+
+? "1. The lines, and a small graph on the processor"
+chk("the line is 1,500 nodes while the device is closed and 300 once it is open", _C(StzEngineGraphForceGpuMinNodes(0), "=", 1500) and _C(StzEngineGraphForceGpuMinNodes(1), "=", 300))
+vG = _Graph(200)
+StzEngineGraphForceGpuCountersReset()
+vAuto = StzEngineGraphLayoutForce(vG[1], vG[2], vG[3], 160, vG[4])
+nRouteAuto = StzEngineGraphForceLastRoute()
+vCpu = StzEngineGraphLayoutForceOn(vG[1], vG[2], vG[3], 160, vG[4], 1)
+chk("200 nodes, below the line: the layout ran on the processor and the device was never opened", _C(nRouteAuto, "=", 0) and _C(StzEngineGraphForceGpuState(), "=", 0))
+chk("...and it is the processor's layout, bit for bit", _Same(vAuto, vCpu))
+
+? ""
+? "2. 2,000 nodes: over the line"
+vG = _Graph(2000)
+vCpu = StzEngineGraphLayoutForceOn(vG[1], vG[2], vG[3], 160, vG[4], 1)
+chk("asked for the processor (mode 1), it runs there", _C(StzEngineGraphForceLastRoute(), "=", 0))
+vAuto = StzEngineGraphLayoutForce(vG[1], vG[2], vG[3], 160, vG[4])
+nRoute = StzEngineGraphForceLastRoute()
+if _C(StzEngineGraphForceGpuState(), "=", 2)
+	? "  no GPU device here: the rest of this guard has nothing to measure"
+	$nSkip++
+else
+	chk("left to choose, it runs on the GPU, which opens", _C(nRoute, "=", 1) and _C(StzEngineGraphForceGpuState(), "=", 1))
+	vAgain = StzEngineGraphLayoutForceOn(vG[1], vG[2], vG[3], 160, vG[4], 2)
+	chk("the GPU gives the same bytes on a second run", _C(StzEngineGraphForceLastRoute(), "=", 1) and _Same(vAuto, vAgain))
+	chk("the counters saw two layouts and 320 rounds on the device, and no refusal", _C(StzEngineGraphForceGpuCounter(0), "=", 2) and _C(StzEngineGraphForceGpuCounter(2), "=", 320) and _C(StzEngineGraphForceGpuCounter(1), "=", 0))
+	fC = _MeanEdge(vG, vCpu)
+	fA = _MeanEdge(vG, vAuto)
+	fR = fA / fC
+	? "  mean edge length: processor " + _T(fC) + ", GPU " + _T(fA) + ", ideal " + _T(vG[4])
+	chk("the GPU's layout is as good: its mean edge length within 2% of the processor's", fR > 0.98f and fR < 1.02f)
+	chk("every coordinate is a finite number", _Finite(vAuto))
+	chk("the GPU's layout is not the seed: the rounds moved the nodes", not _Same(vAuto, vG[3]))
+
+	? ""
+	? "3. Once the device is open, the warm line"
+	vG7 = _Graph(700)
+	vW = StzEngineGraphLayoutForce(vG7[1], vG7[2], vG7[3], 160, vG7[4])
+	chk("700 nodes, under the cold line but over the warm one, now runs on the GPU", _C(StzEngineGraphForceLastRoute(), "=", 1))
+
+	? ""
+	? "4. A refusal is the processor's answer"
+	StzEngineGraphForceGpuSetMinNodes(1000000000, 1000000000)
+	vR = StzEngineGraphLayoutForce(vG[1], vG[2], vG[3], 160, vG[4])
+	chk("with the line out of reach, 2,000 nodes run on the processor and give its bytes", _C(StzEngineGraphForceLastRoute(), "=", 0) and _Same(vR, vCpu))
+	StzEngineGraphForceGpuSetMinNodes(1500, 300)
+
+	? ""
+	? "5. The canvas"
+	oGr = new stzGraph("gs3")
+	vIds = []
+	for i = 1 to 1600
+		vIds + ("n" + String(i))
+	end
+	oGr.AddNodes(vIds)
+	for i = 0 to 1599
+		oGr.AddEdge("n" + String(i + 1), "n" + String(((i * 7 + 131 + 17) % 1600) + 1))
+		oGr.AddEdge("n" + String(i + 1), "n" + String(((i * 7 + 262 + 17) % 1600) + 1))
+	end
+	oCa = new stzGraphCanvas(oGr, [ [:Layout, :Force] ])
+	nR1 = StzEngineGraphForceLastRoute()
+	oCb = new stzGraphCanvas(oGr, [ [:Layout, :Force], [:Device, :CPU] ])
+	nR2 = StzEngineGraphForceLastRoute()
+	chk("a 1,600-node force picture lays out on the GPU, and :Device = :CPU keeps it on the processor", _C(nR1, "=", 1) and _C(nR2, "=", 0))
+
+	? ""
+	? "6. The time, 5,000 nodes, 160 rounds"
+	vG5 = _Graph(5000)
+	nT = StzEngineWatchTimestampNs()
+	vC5 = StzEngineGraphLayoutForceOn(vG5[1], vG5[2], vG5[3], 160, vG5[4], 1)
+	nC = _Q((_A(StzEngineWatchTimestampNs(), "-", nT)), 1000000)
+	nT = StzEngineWatchTimestampNs()
+	vA5 = StzEngineGraphLayoutForce(vG5[1], vG5[2], vG5[3], 160, vG5[4])
+	nA = _Q((_A(StzEngineWatchTimestampNs(), "-", nT)), 1000000)
+	? "  processor " + _T(nC) + " ms, GPU " + _T(nA) + " ms, " + _T(_Q(nC, nA)) + " times"
+	chk("at 5,000 nodes the GPU route is at least ten times faster than the processor", _C(_A(nA, "*", 10), "<", nC))
+end
+
+? ""
+? "=========================================="
+? "TOTAL: " + _T((_A($nPass, "+", $nFail))) + " assertions, " + _T($nPass) + " pass, " + _T($nFail) + " fail" + ", " + _T($nSkip) + " skipped"
+? "=========================================="
+
+pfq()
+Shutdown($nFail)
+
+# [ off, targets, seed, k ]: three formula-built links a node and the golden-angle seed the canvas uses
+func _Graph(nNodes)
+	vOff = []
+	vTgt = []
+	nE = 0
+	for i = 0 to nNodes - 1
+		vOff + nE
+		for k = 1 to 3
+			vTgt + ((i * 7 + k * 131 + 17) % nNodes)
+			nE++
+		end
+	end
+	vOff + nE
+	vSeed = []
+	for i = 0 to nNodes - 1
+		fA = Float(i) * 2.399963229728653f
+		fR = 12.0f * Sqrt(Float(i + 1))
+		vSeed + (fR * Cos(fA))
+		vSeed + (fR * Sin(fA))
+	end
+	return [ vOff, vTgt, vSeed, Sqrt(1000000.0f / Float(nNodes)) ]
+end
+
+func _Same(vA, vB)
+	nA = Len(vA)
+	if nA != Len(vB)
+		return false
+	end
+	for m = 1 to nA
+		if not _C(vA[m], "=", vB[m])
+			return false
+		end
+	end
+	return true
+end
+
+func _Finite(vA)
+	nA = Len(vA)
+	for m = 1 to nA
+		tS = String(vA[m])
+		if tS = "nan" or tS = "-nan" or tS = "inf" or tS = "-inf"
+			return false
+		end
+	end
+	return true
+end
+
+func _MeanEdge(vG, vP)
+	fS = 0.0f
+	nNodes = Len(vG[1]) - 1
+	for i = 0 to nNodes - 1
+		for q = vG[1][i + 1] to vG[1][i + 2] - 1
+			nJ = vG[2][q + 1]
+			fX = Float(vP[2 * i + 1]) - Float(vP[2 * nJ + 1])
+			fY = Float(vP[2 * i + 2]) - Float(vP[2 * nJ + 2])
+			fS = fS + Sqrt(fX * fX + fY * fY)
+		end
+	end
+	return fS / Float(Len(vG[2]))
+end
+
+func chk(tLabel, xCond)
+	if _StzB(xCond)
+		$nPass++
+		? "  [OK] " + tLabel
+	else
+		$nFail++
+		? "  [FAIL] " + tLabel
+	end
+end
+func _T(xV)
+	if IsString(xV)
+		return xV
+	end
+	if not IsNumber(xV)
+		return String(xV)
+	end
+	tS = String(xV)
+	nLen = Len(tS)
+	bPlain = true
+	for k = 1 to nLen
+		tC = tS[k]
+		if tC = "n" or tC = "i"
+			return tS
+		end
+		if tC = "." or tC = "e" or tC = "E"
+			bPlain = false
+		end
+	end
+	if bPlain
+		return tS
+	end
+	nP = $nStzPlaces
+	nScale = 1
+	for k = 1 to nP
+		nScale = nScale * 10
+	end
+	fV = Float(xV)
+	bNeg = fV < Float(0)
+	if bNeg
+		fV = Float(0) - fV
+	end
+	nI = Floor(fV * Float(nScale) + 0.5f)
+	if nP = 0
+		tR = String(nI)
+	else
+		nW = _Q((nI - nI % nScale), nScale)
+		tF = String(nI % nScale)
+		while Len(tF) < nP
+			tF = "0" + tF
+		end
+		tR = String(nW) + "." + tF
+	end
+	if bNeg and nI != 0
+		tR = "-" + tR
+	end
+	return tR
+end
+
+# A condition as true or false: a 1 or 0 from older code, or a boolean.
+func _StzB(xV)
+	if IsNumber(xV)
+		return xV != 0
+	end
+	return xV
+end
+
+# The absolute value of any number: exact for an integer or a decimal, a float for a float.
+func _StzAbs(xV)
+	try
+		if xV < 0
+			return 0 - xV
+		end
+		return xV
+	catch e
+		fV = Float(xV)
+		if fV < Float(0)
+			return Float(0) - fV
+		end
+		return fV
+	end
+end
+
+# A quotient as the older code took it: exact when one exists; otherwise, taken through floats, a float.
+func _Q(xA, xB)
+	try
+		return xA / xB
+	catch e
+	end
+	return _StzF(xA) / _StzF(xB)
+end
+
+# A comparison as the older code made it, where every number was of one kind: the comparison itself when both
+# sides are of one kind; otherwise both sides as floats, equal when neither is below the other, and a NaN equal
+# to nothing.
+func _C(xA, tOp, xB)
+	try
+		if tOp = "="
+			return xA = xB
+		end
+		if tOp = "!="
+			return xA != xB
+		end
+		if tOp = "<"
+			return xA < xB
+		end
+		if tOp = ">"
+			return xA > xB
+		end
+		if tOp = "<="
+			return xA <= xB
+		end
+		return xA >= xB
+	catch e
+	end
+	fA = _StzF(xA)
+	fB = _StzF(xB)
+	bNaN = _StzNaN(fA) or _StzNaN(fB)
+	if tOp = "="
+		return not bNaN and not (fA < fB) and not (fA > fB)
+	end
+	if tOp = "!="
+		return bNaN or fA < fB or fA > fB
+	end
+	if bNaN
+		return false
+	end
+	if tOp = "<"
+		return fA < fB
+	end
+	if tOp = ">"
+		return fA > fB
+	end
+	if tOp = "<="
+		return not (fA > fB)
+	end
+	return not (fA < fB)
+end
+
+# A number, or a true or false, as a float (the older code read a true as 1).
+func _StzF(xV)
+	if IsNumber(xV)
+		if _StzIsFloat(xV)
+			return xV
+		end
+		return Float(String(xV))
+	end
+	if xV
+		return 1.0f
+	end
+	return 0.0f
+end
+
+# True for a NaN, read from its text.
+func _StzNaN(xV)
+	if not IsNumber(xV)
+		return false
+	end
+	tS = String(xV)
+	return tS = "nan" or tS = "-nan"
+end
+
+# True for a float: an integer or a decimal takes a zero added, a float refuses it.
+func _StzIsFloat(xV)
+	if not IsNumber(xV)
+		return false
+	end
+	try
+		xT = xV + 0
+		return false
+	catch e
+		return true
+	end
+end
+
+# Arithmetic as the older code did it, where every number was of one kind: the operation itself when both sides
+# are of one kind; otherwise both sides as floats.
+func _A(xA, tOp, xB)
+	try
+		if tOp = "+"
+			return xA + xB
+		end
+		if tOp = "-"
+			return xA - xB
+		end
+		return xA * xB
+	catch e
+	end
+	fA = _StzF(xA)
+	fB = _StzF(xB)
+	if tOp = "+"
+		return fA + fB
+	end
+	if tOp = "-"
+		return fA - fB
+	end
+	return fA * fB
+end

@@ -28,6 +28,10 @@
 #   :Hierarchical  longest-path layers, then the engine's barycentre sweep
 #                  (best-keeping, so it never makes a picture worse)
 #   :Force         Fruchterman-Reingold, seeded and deterministic
+#                  (:Device = :CPU keeps it on the processor; from about
+#                  1,500 nodes it runs on the GPU when one is there, GS3 --
+#                  an equally good arrangement, the same bytes run after run
+#                  on one card, but not the processor's bytes)
 #
 # Both come back in RAW coordinates, so this class normalises them into the
 # canvas -- fitting the bounding box with a margin. Without that a caller
@@ -2374,8 +2378,17 @@ class stzGraphCanvas from stzObject
 
 		_csr_ = _StzCsr(_ev_, _eu_, _n_)
 		_k_ = sqrt((1000 * 1000) / _n_)
-		_out_ = StzEngineGraphLayoutForce(_csr_[1], _csr_[2], _seed_,
-			This._Opt(:Iterations, 160), _k_)
+		# GS3: 0 lets the engine take the GPU above its line, 1 keeps the processor
+		_mode_ = 0
+		if StzLower("" + This._Opt(:Device, :Auto)) = "cpu"  _mode_ = 1  ok
+		# an engine built before GS3 has no ForceOn: its layout is the processor's anyway
+		try
+			_out_ = StzEngineGraphLayoutForceOn(_csr_[1], _csr_[2], _seed_,
+				This._Opt(:Iterations, 160), _k_, _mode_)
+		catch
+			_out_ = StzEngineGraphLayoutForce(_csr_[1], _csr_[2], _seed_,
+				This._Opt(:Iterations, 160), _k_)
+		done
 
 		@aX = []  @aY = []
 		for _i_ = 1 to _n_
