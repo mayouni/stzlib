@@ -970,6 +970,58 @@ desk, the guard's `refused` on a refinement and the runtime's line above; a Haro
 9, still open (TESTOOR-BOOK-HARORELEASE-01); and, on this desk, the five next steps that protocol 3 section 6.22
 names, each the next line of a chapter of this part. *(Main brought level with Part X's commits, d5fa518a9, under TESTOOR-D20.)*
 
+**Part XI, drafted 2026-12-20** (testoor-book dd79948, on the Principal's "continue"). Chapters 48 to 52 run 30
+commands of their own on programs written in Python, with the Testoor program alone (203 in the book, all as printed;
+the book run by Testoor, 53 tours, exit 0), on Haro v0.86, the shared build since 17 December (testoor-book PIN-04; one
+page moved, chapter 30, whose `haro check` gives back 1 on an error since v0.85). The book's runner accepts a `python`
+command on a page (RUN-07). One program serves chapters 49 to 52: `examples/shop-python`, the shop of chapters 18 to 21
+written again in Python, with the two files that a team writes, a tool of 90 lines that prints the program's functions
+and calls and a watcher by which each test names the functions that it runs.
+
+Chapter 48 reads chapter 17's Python test as a team's first: three claims true and one not reached, the program
+corrected, a test that never ends ended at its deadline. Chapter 49 makes the graph from the tool's lines, shows a call
+that the tool cannot follow and a tool that does not say that it looked, grades the four functions, checks the graph
+against a run, chooses the tests after a change, and sets the two lists side by side: what a program in any language
+gets, and what Haro adds. Chapter 50 follows a team: its old tests run unchanged on day one (two not judged, one
+`BROKE`), then one line in a test, then claims; a floor in a manifest; a change read from `git diff`; a higher floor for
+the code that handles money, not met until a person writes the claim. Chapter 51 keeps the team's unittest tests: a
+file of 56 lines makes each of its results a claim, with what unittest found under a false one, in one record with the
+tests written for Testoor. Chapter 52 writes the report for that program and reads it with the four questions of a
+person who decides.
+
+**What the readers found**, in two rounds: fifteen readers of the first draft (for each chapter, a fact-check against
+the code, a fact-check of the examples and the references, and a newcomer), then nine of the chapters written again
+(five newcomers, two for the voice, two for the facts that had changed). `research/verify/48-52.md` in the book holds
+each finding. **Part XI's subject was where Testoor was weakest, and the readers found it.** Testoor changed in
+these ways (701f982d1, bfb469ef6, 9656277c5, cf63db163; protocol 3 sections 5.2, 6.23 and 6.24; core 210 of 210):
+
+- a graph from another language's tool was recorded as complete after a reading that knows Haro's forms only; the lines
+  now name their language (`LANG`) and say whether the tool looked (`LOOKED|late`), and a file that is not Haro's is
+  never read by Haro's rules;
+- a test's names were read with Haro's rules, where `//` begins a comment: in Python it divides, and a test could be
+  left out under a complete graph; a test in another language is read word by word, letters outside ASCII included;
+- every graph said `"fold":"ascii"`, so Python's `Total` and `total` were one function; a unit in another language
+  compares names as spelled, in the graph and in a diff;
+- a late line for a function that no line lists was dropped; lines with no `FILE` gave a graph of 0 nodes; a changed
+  Python file was read with Haro's rule for comments, and each of its changed lines is now taken as code;
+- `>` in Windows PowerShell 5.1 writes UTF-16, which Testoor could not read: the record that a page told the reader to
+  send into a file could not be given to the next command, in every chapter from Part IV on. Testoor reads every file
+  that a person names as the text it holds. The book's runner starts commands without a shell and never met it;
+- `testoor run --impact FILE` gives a run the record of what a change reaches, so that a team's server needs no
+  program of its own between two of Testoor's commands.
+
+On the pages, the most repeated correction is the grade `exemplified`: every chapter said "a test checked the function
+and found it right", and the code asks that the tour that ran the function ran well, whatever its claims are about.
+Chapters 51 and 52 now show the case: `largest` is `exemplified` while a claim about `largest` is false. The manager who
+read chapter 52 a second time: "I trust the page more: it shows its own limit on a real case."
+
+**Owed for Part XI.** On this desk: the four next steps and the four designed things of protocol 3 section 6.23, each
+the last line of a chapter of this part; a stored case for a diff that changes two names that differ by a capital
+letter; the conclusion, "Seven principles for the agentic era". **Chapter 9 names no place to copy the book's examples
+from**: five readers looked for the step and found none. The place is the book's public repository
+(TESTOOR-BOOK-ONLINE-01, below), and chapter 9 gets the step when it exists. From the Haro desk, still open: a release
+at v0.86 or later for chapter 9 (TESTOOR-BOOK-HARORELEASE-01).
+
 **The book's online repository, and the AYOUNI site (TESTOOR-BOOK-ONLINE-01).** The Principal, in chat, 2026-12-20:
 "later, do not forget to make the book online repo on github and add it to the AYOUNI site". Decided by him: this
 desk makes the book's public repository on GitHub and adds the book to the AYOUNI site once the remaining parts are
