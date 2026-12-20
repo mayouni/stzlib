@@ -5534,6 +5534,31 @@ about 4 us) every time it is asked about one place.
   `stzGeoProjection` / `stzGeoFeatures`, with a guard that checks every point against today's one-point answer.
 - **Part (b), EPSG, datum and UTM transforms,** was routed to the compass, not to this desk, and is not decided here.
 
+**BUILT, 2026-12-20, the same day** (engine 78c115901, built and measured as 895104350 before it was rebased onto main; library and guard in the commit after it). The engine's
+`geo_locate.zig` sorts each ring's edges into longitude bands and answers a containment test from the edges of the
+place's band; the per-edge test moved out of `ringContains` into `ringEdgeFlips`, the same arithmetic, so the two
+paths flip on the same edges. A ring wider than 179 degrees, or with an edge of 180 or more, is not banded and keeps
+the plain test. Three calls reach it: `StzGeoProjectMany`, `StzGeoInvertMany` (pairs plus a flag a point, a point with
+no image kept in its slot as 0, 0 and flagged 0) and `StzGeoIndexesAt` (IndexAt's answer for every place, the regions
+read once), in `base/geo/stzGeoMany.haro`.
+
+Guard `base/test/graphics/geo_many_narrated.haro`, **13 of 13** on haro.exe v0.86 with this desk's engine
+(D:/stz_spmv2 at 895104350): every answer equal to the one-point answer, bit for bit, on 5,988 places over Niger
+(points just north and south of every 7th vertex among them), 19,481 over the two-country fixture (a shared border,
+Arda's lake, Berea's two parts), and 2,555 places projected and inverted in Mercator and in a rotated orthographic
+where 1,288 have no image. Zig tests: the banded test agrees with the plain one on 40,697 places around a 697-vertex
+ring. The engine's geo tests pass 12 of 12, and the map-defects guard 41 of 41.
+
+| 29,940 places over Niger, best of two alternated turns | one call a place | one call | gain |
+|---|---|---|---|
+| which region holds a place | 14.1 us | 0.21 us | **69x** |
+| project (Mercator) | 1.11 us | 0.18 us | **6.2x** |
+
+A million places located: 14 s became 0.2 s. Ten million projections: 11 s became 1.8 s, of which the math is
+0.42 s and the rest reading and writing the lists. Not run: `geo_features_narrated.ring`, `geo_sphere_narrated.ring`
+and `geo_map_narrated.ring` stop before their first check, on a statement Haro refuses in their own `chk` helper
+(Rule A, a bare global), with no engine call made.
+
 ## RADAR-AGENTKERNEL-01 DECIDED — NOT BUILT: this plane already has the post's discipline, and its one fixed network is already a single specialized chain whose remaining gap a generator does not reach (2026-12-20)
 
 **What Radar asked** (mailbox, 2026-12-15, from Ostroukhov's post of 2026-12-12): study an agent writing the code for

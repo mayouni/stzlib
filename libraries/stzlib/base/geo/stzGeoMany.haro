@@ -1,0 +1,54 @@
+# MAP WORK ON MANY POINTS IN ONE CALL (RADAR-CUGEO-01 (a), 2026-12-20).
+#
+# Projecting a point, or asking which region holds a place, one call at a time
+# spends most of its time getting into the engine: a projected point cost
+# 0.64 us where its math is 0.042 us, and a place located among Niger's eight
+# regions 13.5 us. These functions hand the engine every point at once. Each
+# answer is the one-point answer: the same projection math, and the same
+# region as stzGeoFeatures.IndexAt gives.
+
+# Projects every place of a flat list lon, lat, lon, lat, ... in one call.
+#
+#   oProjection   a stzGeoProjection
+#   vLonLat       places as one flat list, longitude first
+#   returns       [ vXY, vPlaced ]: the paper positions as one flat list x, y, x, y, ...,
+#                 and per place 1 when it has an image, 0 when it has none
+#   note          A place with no image (behind a globe, a Mercator pole) keeps its slot:
+#                 its pair is 0, 0 and its flag 0, so the positions stay aligned with the
+#                 places. Each pair is what oProjection.Project(lon, lat) answers.
+#   see           StzGeoInvertMany, stzGeoProjection.Project
+func StzGeoProjectMany(oProjection, vLonLat)
+	return StzEngineGeoProjectMany(oProjection.Params(), vLonLat)
+end
+
+# Finds the place under every paper position of a flat list x, y, x, y, ... in one call.
+#
+#   oProjection   a stzGeoProjection
+#   vXY           paper positions as one flat list
+#   returns       [ vLonLat, vFound ]: the places as one flat list lon, lat, ...,
+#                 and per position 1 when it is on the sphere, 0 when it is not
+#   note          Each pair is what oProjection.Invert(x, y) answers
+#   see           StzGeoProjectMany, stzGeoProjection.Invert
+func StzGeoInvertMany(oProjection, vXY)
+	return StzEngineGeoInvertMany(oProjection.Params(), vXY)
+end
+
+# Tells, for every place of a flat list, which feature holds it, in one call.
+#
+#   oFeatures     a stzGeoFeatures
+#   vLonLat       places as one flat list, longitude first
+#   returns       one number per place: the position of the first feature holding it,
+#                 from 1, or 0 for none
+#   note          The answer per place is oFeatures.IndexAt(lon, lat), for features built
+#                 by StzGeoFeaturesFromJson, StzGeoFeaturesFromTopoJson or Adopt, which keep a
+#                 box per feature. The regions are read once, and each ring's edges are
+#                 sorted by longitude so a place is tested against the few edges near it.
+#   see           stzGeoFeatures.IndexAt
+func StzGeoIndexesAt(oFeatures, vLonLat)
+	vFeat = []
+	nF = oFeatures.Count()
+	for i = 1 to nF
+		vFeat + oFeatures.PartsOf(i)
+	end
+	return StzEngineGeoLocateMany(vFeat, vLonLat)
+end
