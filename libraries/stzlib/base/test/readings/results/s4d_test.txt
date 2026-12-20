@@ -1,0 +1,2022 @@
+S4d granite-1b on gap-test.tsv, 2000 rows (918 A, 855 B, 227 neither); rule opens; model granite-4.0-1b-Q8_0.gguf loaded in 1897 ms; model time 5719232 ms
+cost = 3 x wrong + 1 x asked
+
+way	right	wrong	asked	cost	right of answered
+ask	0	0	2000	2000	-
+rule	1011	989	0	2967	50%
+model@0	1487	476	37	1465	75%
+model@50	1468	439	93	1410	76%
+model@60	1428	377	195	1326	79%
+model@70	1386	331	283	1276	80%
+model@75	1358	298	344	1238	82%
+model@80	1328	272	400	1216	83%
+model@85	1284	230	486	1176	84%
+model@90	1209	181	610	1153	86%
+model@95	1092	133	775	1174	89%
+model@98	897	81	1022	1265	91%
+agree	832	195	973	1558	81%
+
+the model's first is the right reading (none of these included): 1518 of 2000; its first is none of these: 37
+through the machine at 90%: right 1209, wrong 181, asked 610, cost 1153; the reading in place differs from the choice 0 time(s)
+
+id	gold	rule	model	share/1000	mass/1000	put
+test-1	B	B	B	932	999	Dehner
+test-2	A	B	A	985	999	Alonso
+test-3	A	B	A	995	999	Ali Aladhadh
+test-4	B	A	B	984	999	Pisciotta
+test-5	A	A	A	977	999	Eddie
+test-6	A	B	A	994	999	Jewel Staite
+test-7	A	B	A	821	999	(asks)
+test-8	B	B	B	998	999	Jeni
+test-9	A	B	A	999	999	Malave
+test-10	B	B	B	999	999	Lorrie Morgan
+test-11	B	A	B	995	999	Johnson
+test-12	N	A	B	817	998	(asks)
+test-13	B	B	B	998	999	Hubbell
+test-14	B	B	B	994	999	Hanson
+test-15	A	A	A	983	999	Nicola Alexis
+test-16	A	A	A	496	998	(asks)
+test-17	A	B	A	995	999	Ann Jillian
+test-18	B	A	B	976	995	Jillian
+test-19	A	A	A	996	999	Engelke
+test-20	A	A	A	918	999	Antonio di Filippo di Lorenzo Niccolini
+test-21	B	B	B	982	999	Rabelais
+test-22	A	B	B	922	999	Sarah
+test-23	A	A	A	969	999	Chaucer
+test-24	A	B	A	996	999	Jones
+test-25	A	A	B	734	998	(asks)
+test-26	B	A	B	999	999	Huang Zongxi
+test-27	A	A	B	792	999	(asks)
+test-28	B	A	B	997	999	Juliana
+test-29	N	A	B	663	997	(asks)
+test-30	A	A	B	791	998	(asks)
+test-31	B	B	B	993	999	Young
+test-32	A	B	B	839	998	(asks)
+test-33	A	B	A	963	999	Michael
+test-34	A	A	A	996	999	Lisa
+test-35	B	B	A	881	998	(asks)
+test-36	A	A	A	991	999	Anais
+test-37	B	B	A	920	998	Ion Mihai Pacepa
+test-38	B	B	B	999	999	Daniel Defoe
+test-39	B	B	B	999	999	Michael Madden
+test-40	A	A	A	998	999	Wiley
+test-41	B	A	B	988	999	McGuire
+test-42	N	A	B	353	996	(asks)
+test-43	A	A	A	959	999	Bao Daoyi
+test-44	B	B	B	997	999	Susanna
+test-45	B	B	B	864	999	(asks)
+test-46	A	B	A	993	999	Liu Bei
+test-47	B	B	B	971	999	Friedrich Stampfer
+test-48	A	B	A	990	999	Samantha
+test-49	B	B	B	989	999	Kitty
+test-50	N	B	A	870	995	(asks)
+test-51	B	B	B	951	999	Margaret
+test-52	B	A	A	992	999	Carr
+test-53	B	A	B	979	999	Oldman
+test-54	B	A	B	979	999	Ann Marie
+test-55	A	A	A	970	999	Nikola Stojanovi*
+test-56	B	B	B	898	999	(asks)
+test-57	B	A	B	630	998	(asks)
+test-58	B	A	B	772	997	(asks)
+test-59	B	B	B	998	999	Gerda
+test-60	A	B	A	998	999	Nikolai Starikov
+test-61	A	A	A	999	999	Hilbert
+test-62	A	B	A	999	999	Ralph Fults
+test-63	A	B	A	999	999	Cooke
+test-64	B	B	B	996	999	Matthew Hall
+test-65	A	A	A	980	999	Philippe Burty
+test-66	B	B	B	997	999	Helmut Marko
+test-67	B	B	B	992	999	Hoover
+test-68	B	B	B	961	999	Marie Rambert
+test-69	A	B	A	987	999	Thomas
+test-70	B	A	B	996	999	Booth
+test-71	A	A	A	995	999	Frey
+test-72	N	A	A	839	999	(asks)
+test-73	A	A	A	880	997	(asks)
+test-74	A	A	B	964	999	Barr
+test-75	B	B	B	986	999	Valeria
+test-76	B	A	B	942	998	Jack
+test-77	A	A	A	810	999	(asks)
+test-78	A	A	A	981	999	Hooker
+test-79	A	A	A	987	999	Handwerker
+test-80	B	A	B	998	999	Helen
+test-81	A	A	A	615	999	(asks)
+test-82	B	B	B	998	999	Murphy
+test-83	N	A	A	565	998	(asks)
+test-84	A	A	A	988	999	Lasseter
+test-85	A	A	B	873	998	(asks)
+test-86	A	B	A	973	999	Shatner
+test-87	A	A	B	526	999	(asks)
+test-88	A	B	A	887	998	(asks)
+test-89	B	B	B	992	999	Zambrano
+test-90	A	A	A	986	999	Emerson
+test-91	B	A	B	946	999	Gourcuff
+test-92	B	A	A	999	999	George Clinton
+test-93	B	B	A	900	998	Joe Li
+test-94	A	B	A	999	999	Vendera
+test-95	A	A	A	531	978	(asks)
+test-96	A	A	A	998	999	Fritzsch
+test-97	A	A	A	812	999	(asks)
+test-98	A	A	A	998	999	Marina Scalafiotti
+test-99	B	A	B	991	999	Elias
+test-100	N	B	B	676	998	(asks)
+test-101	B	B	B	998	999	Busse
+test-102	B	B	B	878	999	(asks)
+test-103	B	B	B	951	999	Pelinka
+test-104	A	A	A	999	999	Liza Maza
+test-105	A	B	A	985	999	Maria Venus Raj
+test-106	B	A	A	625	998	(asks)
+test-107	N	B	B	961	999	Gerber
+test-108	A	B	A	995	999	Caitlin Stasey
+test-109	A	B	A	977	998	Mahendra Roy
+test-110	B	B	B	999	999	Trisha Yearwood
+test-111	B	B	B	999	999	John
+test-112	B	B	B	997	999	Governor Perry
+test-113	A	A	A	998	999	Popp
+test-114	A	B	B	923	999	Keith
+test-115	B	A	B	985	999	Vincent
+test-116	A	A	B	990	999	Meg
+test-117	N	A	A	948	999	Rowland
+test-118	A	A	A	998	999	Liam Davis
+test-119	B	B	B	905	999	John Allen Gable
+test-120	A	B	A	987	998	Welles
+test-121	N	B	B	709	998	(asks)
+test-122	B	B	B	827	999	(asks)
+test-123	N	B	A	463	990	(asks)
+test-124	N	B	A	879	998	(asks)
+test-125	B	A	B	963	997	Ron
+test-126	A	B	A	986	999	Cruz
+test-127	A	A	B	985	997	Marilynn Hinton
+test-128	B	B	A	667	998	(asks)
+test-129	N	B	B	937	999	Leroy
+test-130	A	A	A	991	999	Laura
+test-131	B	B	B	987	999	Young
+test-132	B	A	B	997	999	Seeff
+test-133	A	B	A	996	998	Groening
+test-134	B	A	B	996	999	Ruth
+test-135	N	A	N	584	993	(asks)
+test-136	A	B	B	545	998	(asks)
+test-137	A	A	A	912	998	Dave Sinclair
+test-138	B	B	B	894	999	(asks)
+test-139	A	A	B	982	999	Sophia
+test-140	B	B	A	995	999	Rooney
+test-141	B	A	B	996	999	Inna
+test-142	A	B	A	874	999	(asks)
+test-143	A	A	A	852	999	(asks)
+test-144	B	A	B	999	999	Stewart Mason
+test-145	B	A	A	965	998	Raskin
+test-146	B	A	B	990	999	Giuseppe Cortesi
+test-147	B	A	B	975	999	Abraham
+test-148	A	A	A	995	999	Lewis
+test-149	A	A	A	825	998	(asks)
+test-150	A	A	A	999	999	Kay Winthrop
+test-151	A	B	A	999	999	Reck
+test-152	A	A	A	945	999	Fowler
+test-153	B	B	B	999	999	Rogers
+test-154	B	A	B	998	999	Tatyana Velikanova
+test-155	N	B	A	557	996	(asks)
+test-156	B	A	A	999	999	Alicia
+test-157	N	B	B	862	997	(asks)
+test-158	B	A	B	994	997	Peter
+test-159	A	A	A	980	998	Zhu
+test-160	A	A	B	738	997	(asks)
+test-161	A	B	A	975	998	Bilbo
+test-162	A	B	A	997	999	Maryse
+test-163	A	A	A	959	999	Jackson
+test-164	B	A	A	966	998	Donaldson
+test-165	A	B	A	983	999	Sean
+test-166	A	A	A	677	999	(asks)
+test-167	B	A	B	861	997	(asks)
+test-168	B	A	A	980	999	Sarantidis
+test-169	A	B	A	973	999	Luigi Carpentieri
+test-170	B	B	A	999	999	Philip Ellender
+test-171	B	A	B	999	999	Roberts
+test-172	A	B	A	996	999	Lee Kong Chian
+test-173	A	A	A	946	999	Smith
+test-174	B	B	B	936	999	George Home
+test-175	B	B	B	972	999	Mustafa Kemal
+test-176	A	B	A	999	999	Postrel
+test-177	A	B	A	998	999	Clapp
+test-178	A	B	A	524	999	(asks)
+test-179	B	B	A	998	999	Pettitte
+test-180	A	A	A	984	999	O'Neill
+test-181	B	B	B	949	999	Anderson
+test-182	B	B	A	978	999	Liz
+test-183	N	A	B	905	997	Adam
+test-184	A	B	A	752	998	(asks)
+test-185	B	A	B	937	997	Fate
+test-186	B	B	A	592	994	(asks)
+test-187	N	B	B	594	996	(asks)
+test-188	N	A	B	979	999	Richard Preston
+test-189	B	B	B	915	998	Rosalind Cartlidge
+test-190	B	B	B	992	999	Pusztai
+test-191	N	B	B	855	999	(asks)
+test-192	B	B	B	989	999	Linda
+test-193	N	B	B	875	993	(asks)
+test-194	B	A	B	998	999	Harth
+test-195	B	A	A	998	999	Erin Fray
+test-196	B	B	B	985	999	Widdemer
+test-197	N	B	N	431	997	(asks)
+test-198	B	B	B	977	999	Nelson
+test-199	A	A	A	985	999	Peggy
+test-200	A	A	A	999	999	Marcy
+test-201	B	A	B	994	999	Al
+test-202	A	A	B	955	999	Ritchie
+test-203	A	A	A	850	998	(asks)
+test-204	B	B	B	991	999	Otto R*ssler
+test-205	A	B	A	996	999	Jones
+test-206	B	A	B	996	999	Nicholson
+test-207	A	B	A	998	999	Shackelford
+test-208	A	A	A	975	999	Rafael Coelho Luiz
+test-209	A	B	A	999	999	James Best
+test-210	A	B	A	748	998	(asks)
+test-211	B	B	A	849	999	(asks)
+test-212	A	A	A	993	999	Belden
+test-213	B	A	B	999	999	Elizabeth
+test-214	B	A	B	944	999	Judith Isham
+test-215	B	B	B	999	999	Kavanagh
+test-216	A	A	A	984	999	Ravi
+test-217	B	A	B	998	998	Brown
+test-218	B	A	B	999	999	Rosa Smith
+test-219	B	B	A	927	998	Josephine
+test-220	A	A	A	828	999	(asks)
+test-221	B	B	B	609	999	(asks)
+test-222	A	A	A	893	999	(asks)
+test-223	A	A	A	654	998	(asks)
+test-224	B	B	B	999	999	Jo
+test-225	A	A	A	962	999	Antiochus
+test-226	B	B	A	999	999	Norma
+test-227	N	A	A	805	998	(asks)
+test-228	B	B	B	998	999	Gideon
+test-229	A	B	A	997	999	Arona
+test-230	A	B	A	719	990	(asks)
+test-231	A	B	A	995	998	Michael Keaton
+test-232	B	A	B	989	999	Boss D'Angelo
+test-233	A	A	A	999	999	Dereschuk
+test-234	B	B	B	992	999	Zuber
+test-235	B	A	A	588	999	(asks)
+test-236	A	A	A	995	999	William Sahakian
+test-237	A	B	A	985	999	Caldwell
+test-238	B	A	B	987	999	Charon
+test-239	A	A	A	733	999	(asks)
+test-240	B	B	B	573	999	(asks)
+test-241	A	A	A	998	999	Elizabeth Castelli
+test-242	B	A	A	865	999	(asks)
+test-243	A	A	A	991	999	Joel Savoy
+test-244	A	A	A	812	993	(asks)
+test-245	A	B	B	661	999	(asks)
+test-246	B	A	B	975	999	Arnold
+test-247	B	B	A	864	998	(asks)
+test-248	A	B	A	998	999	Thelma Barlow
+test-249	B	A	A	996	999	Scholl
+test-250	B	B	B	949	999	Brown
+test-251	A	B	A	999	999	Lawrence Russel Brewer
+test-252	A	A	A	998	999	Gibbard
+test-253	A	B	A	999	999	Marleen Vaesen
+test-254	B	A	B	659	999	(asks)
+test-255	A	A	A	999	999	Davey
+test-256	B	B	B	999	999	De Roos
+test-257	B	B	B	964	999	Gibson
+test-258	A	B	A	999	999	Signer
+test-259	A	B	A	999	999	Ian Anderson
+test-260	B	B	B	881	997	(asks)
+test-261	A	B	B	872	998	(asks)
+test-262	B	B	A	991	999	Ben
+test-263	B	B	B	991	999	Kenner
+test-264	B	B	B	741	999	(asks)
+test-265	B	B	A	700	999	(asks)
+test-266	B	B	B	898	999	(asks)
+test-267	A	A	B	801	998	(asks)
+test-268	B	B	B	994	999	Helen
+test-269	A	A	A	941	999	Chesney
+test-270	B	B	A	990	999	Snape
+test-271	B	B	B	986	999	Willis
+test-272	N	B	A	527	997	(asks)
+test-273	A	B	A	999	999	Helen Holmes
+test-274	A	A	A	994	999	Phoebe Apperson Hearst
+test-275	A	B	A	998	999	Alice Taylor Huyler
+test-276	A	A	A	800	998	(asks)
+test-277	A	B	A	530	999	(asks)
+test-278	A	B	A	999	999	Murer
+test-279	A	A	A	996	999	Erika Pluhar
+test-280	B	A	B	858	998	(asks)
+test-281	B	B	B	990	999	Patrick Moran
+test-282	A	A	A	997	999	Anna MacIntosh
+test-283	B	B	B	990	999	White
+test-284	B	B	B	878	999	(asks)
+test-285	B	B	A	982	999	Leyla
+test-286	A	B	A	995	999	Hult Ganis
+test-287	A	A	A	810	998	(asks)
+test-288	A	B	B	762	999	(asks)
+test-289	B	A	B	857	996	(asks)
+test-290	A	A	A	994	999	Ned
+test-291	A	B	A	999	999	Stoessel
+test-292	A	A	A	955	999	Morris
+test-293	A	A	B	975	999	Henry
+test-294	A	A	A	998	999	Milgrim
+test-295	A	B	A	986	999	Julie Harris
+test-296	A	A	A	625	992	(asks)
+test-297	A	A	A	996	999	Yung Carter
+test-298	N	A	B	432	998	(asks)
+test-299	A	A	A	999	999	Sandra
+test-300	B	B	B	958	999	Antony
+test-301	B	B	B	999	999	John Carisi
+test-302	B	A	B	999	999	Sargeant
+test-303	B	B	B	998	999	Georges
+test-304	B	B	B	986	999	Gery
+test-305	B	A	B	972	999	Marquand
+test-306	A	A	A	999	999	Sher Shah Suri
+test-307	A	A	B	987	999	Ross
+test-308	B	B	A	439	995	(asks)
+test-309	B	B	B	756	998	(asks)
+test-310	N	B	N	547	993	(asks)
+test-311	B	A	B	986	998	Finney
+test-312	B	B	B	996	999	Collier
+test-313	A	A	A	996	999	Sharna Burgess
+test-314	N	B	N	477	997	(asks)
+test-315	A	A	A	980	999	Broughton
+test-316	B	A	B	998	999	Mangal
+test-317	B	A	B	999	999	Joe McKinney
+test-318	A	A	A	991	999	Balog
+test-319	B	B	B	906	996	Reagan
+test-320	B	A	B	995	999	Jemmott
+test-321	B	A	B	999	999	Sousa
+test-322	B	B	B	999	999	Roan
+test-323	B	B	B	941	999	Maya
+test-324	A	B	A	871	995	(asks)
+test-325	A	B	A	997	999	Rod Stradling
+test-326	N	A	B	923	989	Danny
+test-327	B	A	B	994	999	White
+test-328	B	A	B	993	999	Catherine
+test-329	B	B	B	988	999	Anna
+test-330	A	A	A	949	999	Piero Gherardi
+test-331	B	B	B	985	999	Goodwin
+test-332	B	B	B	763	999	(asks)
+test-333	A	A	A	648	999	(asks)
+test-334	A	A	A	995	999	Taylor
+test-335	B	A	A	933	999	Troy
+test-336	A	A	B	848	999	(asks)
+test-337	N	A	B	997	999	Hussey
+test-338	A	B	B	506	998	(asks)
+test-339	A	B	B	845	998	(asks)
+test-340	B	A	B	896	998	(asks)
+test-341	B	A	A	702	999	(asks)
+test-342	A	B	A	988	999	Cassel
+test-343	A	A	A	999	999	Tessin
+test-344	B	B	B	991	999	The Queen
+test-345	A	B	A	999	999	Montgomery
+test-346	A	A	A	899	999	(asks)
+test-347	B	B	B	949	994	Dave
+test-348	B	A	B	999	999	Josh
+test-349	A	A	A	880	999	(asks)
+test-350	B	A	B	998	999	Nina
+test-351	N	B	B	985	999	Ed Speleers
+test-352	B	B	B	987	999	Robertson
+test-353	B	B	B	995	999	Betty
+test-354	A	A	A	999	999	Goodall
+test-355	B	B	B	589	995	(asks)
+test-356	A	B	A	863	998	(asks)
+test-357	A	A	A	992	999	Andrews
+test-358	A	B	B	541	998	(asks)
+test-359	A	B	A	994	999	Michael
+test-360	A	A	A	989	999	Shirley Temple
+test-361	A	A	A	627	997	(asks)
+test-362	A	B	B	998	999	Tess
+test-363	A	A	A	945	999	Barnum
+test-364	A	A	A	750	999	(asks)
+test-365	B	B	B	999	999	Kerrigan
+test-366	N	A	B	427	995	(asks)
+test-367	B	B	B	989	999	Valbuena
+test-368	B	B	B	992	999	Richard Butler
+test-369	A	A	A	859	999	(asks)
+test-370	A	A	A	998	999	Ume
+test-371	B	A	B	965	998	Fordham
+test-372	B	A	B	987	999	Leonard
+test-373	A	A	A	962	999	Williams
+test-374	A	A	B	776	999	(asks)
+test-375	A	A	A	999	999	Lady Catherine
+test-376	A	B	A	998	999	Prinz
+test-377	A	B	A	970	999	*ngel Valodia Matos
+test-378	N	B	N	435	983	(asks)
+test-379	B	B	B	991	999	Mason
+test-380	A	A	A	549	993	(asks)
+test-381	A	A	A	544	999	(asks)
+test-382	B	B	B	997	999	Fillion
+test-383	A	B	A	593	956	(asks)
+test-384	B	B	B	967	999	Johnny
+test-385	B	A	B	807	997	(asks)
+test-386	A	A	A	999	999	Olivia
+test-387	A	A	A	974	999	Astrid Farnsworth
+test-388	B	A	B	995	999	Gorostiza
+test-389	A	B	A	999	999	Philippe Rahm
+test-390	N	B	N	571	994	(asks)
+test-391	A	A	B	999	999	Harris
+test-392	A	A	A	969	999	Wendlinger
+test-393	B	A	B	718	998	(asks)
+test-394	A	A	A	913	999	Lara
+test-395	A	A	A	999	999	Katherine Bailess
+test-396	N	B	A	978	998	Richard
+test-397	A	B	A	997	999	Eve
+test-398	A	A	A	999	999	McArthur
+test-399	A	A	A	999	999	Ryan
+test-400	B	B	B	999	999	Halls
+test-401	A	B	A	962	999	Jibril
+test-402	A	B	A	989	999	Ulrich
+test-403	A	A	A	875	999	(asks)
+test-404	A	A	B	967	997	Vermeulen
+test-405	B	B	B	996	999	Lysenko
+test-406	N	A	B	989	998	Wei
+test-407	B	B	B	998	999	Webster
+test-408	A	B	A	999	999	Erin Holt
+test-409	A	A	A	999	999	Doris
+test-410	B	A	A	797	998	(asks)
+test-411	A	A	B	745	999	(asks)
+test-412	B	B	B	938	999	Birkbeck
+test-413	B	A	B	922	999	Curtis
+test-414	B	B	B	956	999	Curtis
+test-415	A	B	A	624	997	(asks)
+test-416	A	A	A	999	999	Karazin
+test-417	A	B	A	996	999	Fred Gibson
+test-418	A	B	A	999	999	East
+test-419	B	B	B	955	999	Morley
+test-420	A	A	A	999	999	Aitchison
+test-421	B	A	A	976	999	Edward James Olmos
+test-422	A	A	A	998	999	Immanuel Hermann Fichte
+test-423	N	A	A	738	999	(asks)
+test-424	B	A	B	994	999	Silvera
+test-425	B	B	B	995	999	Julissa
+test-426	B	B	B	991	999	Marty
+test-427	B	A	B	999	999	Anderson
+test-428	A	B	A	997	999	Bob Leeper
+test-429	A	B	A	955	999	Jeffrey Hunter
+test-430	A	A	A	925	999	Susanne Delberg
+test-431	A	A	A	920	999	Carlson
+test-432	A	A	A	844	999	(asks)
+test-433	A	B	A	967	999	Fularczyk
+test-434	B	A	A	931	999	Breanne Meakin
+test-435	B	B	B	829	997	(asks)
+test-436	A	A	B	954	999	Angus
+test-437	B	B	B	929	999	Heather Bellshaw
+test-438	B	A	B	999	999	John
+test-439	B	A	B	999	999	Gleeson
+test-440	B	B	B	970	999	Ferdinand VII
+test-441	B	B	A	996	999	Bess
+test-442	B	B	A	657	999	(asks)
+test-443	B	B	B	943	999	Alfreda
+test-444	B	A	B	987	999	Althusser
+test-445	A	B	A	853	998	(asks)
+test-446	B	B	B	993	999	Chuck
+test-447	B	B	B	995	999	Le Brun
+test-448	A	A	A	916	999	Bernard Lord
+test-449	B	B	A	983	999	Sybil Irving
+test-450	B	A	A	896	998	(asks)
+test-451	A	A	A	980	999	Johnson
+test-452	N	B	N	362	996	(asks)
+test-453	A	A	A	922	999	Johann Angelus Silesius
+test-454	A	A	A	694	998	(asks)
+test-455	B	B	A	971	999	De Valera
+test-456	A	A	A	969	999	Warner
+test-457	A	A	B	969	999	Susanna
+test-458	B	B	B	970	999	Collins
+test-459	B	B	A	678	998	(asks)
+test-460	B	B	B	970	999	Amenhotep
+test-461	A	B	A	997	999	Julian
+test-462	N	A	A	604	998	(asks)
+test-463	A	A	A	966	999	Louis-Victor-L*on de Rochechouart
+test-464	N	B	A	983	999	Janov
+test-465	B	B	A	974	999	Bin Hammam
+test-466	A	A	A	999	999	Robert Wise
+test-467	B	A	B	945	999	Pauline Kael
+test-468	A	A	A	998	999	Malcolm Wallace
+test-469	A	B	A	999	999	Nana
+test-470	B	B	A	983	999	Hung
+test-471	N	A	N	787	995	(asks)
+test-472	A	B	A	994	999	Bugg
+test-473	A	A	A	999	999	Laybourne
+test-474	A	A	A	828	999	(asks)
+test-475	A	A	A	996	999	Dave Perruzza
+test-476	B	B	B	997	999	Rich
+test-477	B	A	B	997	999	Brent
+test-478	A	A	A	966	999	Jack Kracken
+test-479	B	A	A	969	999	Josh
+test-480	A	B	B	573	999	(asks)
+test-481	A	B	A	824	992	(asks)
+test-482	A	B	A	989	999	Thomas Wayne
+test-483	A	B	A	994	999	Philip Stephens
+test-484	A	A	A	451	997	(asks)
+test-485	B	B	B	998	999	Virginia Weidler
+test-486	N	B	B	784	998	(asks)
+test-487	B	A	B	995	999	Marino
+test-488	A	A	A	999	999	Morris
+test-489	A	B	A	999	999	Isaac Watts
+test-490	A	A	A	647	998	(asks)
+test-491	B	B	A	968	998	Joanna
+test-492	A	A	B	668	999	(asks)
+test-493	A	A	A	715	999	(asks)
+test-494	A	A	A	981	999	Spencer
+test-495	B	A	B	985	997	Leonard
+test-496	B	B	A	998	999	Arthur Lee
+test-497	A	A	A	976	999	Jean-Claude Fourneau
+test-498	B	A	B	999	999	Martin
+test-499	B	A	B	996	999	Curtis
+test-500	B	B	B	506	999	(asks)
+test-501	A	A	A	997	999	Inescort
+test-502	B	B	B	949	999	Remo Bosia
+test-503	B	B	A	610	998	(asks)
+test-504	B	B	B	998	999	Tabusalla
+test-505	A	A	A	966	999	Seiichi ``Seichang'' Ushimi
+test-506	B	B	B	864	998	(asks)
+test-507	N	B	B	987	999	Cooper
+test-508	A	B	A	972	999	Wisser
+test-509	B	B	B	987	999	Richard Jaeckel
+test-510	N	B	A	928	998	Anwar Ibrahim
+test-511	B	B	A	961	998	Elisabeth von Ardenne
+test-512	N	B	B	560	997	(asks)
+test-513	N	B	A	630	996	(asks)
+test-514	A	A	A	752	999	(asks)
+test-515	B	B	B	888	998	(asks)
+test-516	A	A	B	897	998	(asks)
+test-517	B	B	B	734	997	(asks)
+test-518	A	A	A	796	998	(asks)
+test-519	A	B	A	972	999	Brian Talboys
+test-520	A	B	A	997	999	Rie Kugimiya
+test-521	B	A	B	980	999	Magatsu
+test-522	N	A	N	721	995	(asks)
+test-523	B	B	B	992	999	Hazard
+test-524	A	A	A	947	999	Sergeant Flanagan
+test-525	N	A	A	503	998	(asks)
+test-526	A	B	A	967	999	Goethe
+test-527	A	A	A	998	999	Woodsmall
+test-528	A	A	B	552	999	(asks)
+test-529	B	B	B	949	999	Sultan Iskandar Shah
+test-530	A	A	B	413	982	(asks)
+test-531	N	A	A	828	999	(asks)
+test-532	A	B	B	975	999	Neil
+test-533	A	A	A	983	999	Jimmy
+test-534	B	A	B	999	999	Ramprasad
+test-535	N	A	N	594	994	(asks)
+test-536	A	B	A	999	999	Wood
+test-537	A	A	A	918	999	Nigel
+test-538	A	B	A	475	995	(asks)
+test-539	B	B	A	635	999	(asks)
+test-540	A	A	A	695	999	(asks)
+test-541	N	B	A	865	998	(asks)
+test-542	B	B	B	909	999	Talbot
+test-543	B	A	B	999	999	Sam Thomas
+test-544	N	B	B	474	997	(asks)
+test-545	A	B	A	999	999	Burns
+test-546	A	A	A	941	999	Kris
+test-547	N	A	A	984	999	Hammer
+test-548	B	B	B	999	999	Sakic
+test-549	A	A	A	991	999	Simon Thomsen
+test-550	B	B	B	855	998	(asks)
+test-551	B	B	B	503	999	(asks)
+test-552	B	A	B	943	998	Paolucci
+test-553	A	A	A	998	999	Vivien ``Buster'' Burey
+test-554	B	B	B	996	999	Albert
+test-555	A	B	A	998	999	Verstegen
+test-556	B	A	A	559	996	(asks)
+test-557	N	A	B	676	996	(asks)
+test-558	B	B	B	989	999	Printz
+test-559	B	B	A	994	999	Janet Jackson
+test-560	A	B	A	958	996	Joe Masseria
+test-561	A	B	A	997	999	Harbison
+test-562	A	A	A	661	998	(asks)
+test-563	B	A	B	987	999	Spataro
+test-564	B	B	B	986	999	Henrik
+test-565	B	B	B	725	994	(asks)
+test-566	A	A	A	999	999	Maitlis
+test-567	B	A	B	920	999	Rocafuerte
+test-568	A	A	A	526	997	(asks)
+test-569	A	A	B	968	999	Elise LeGrow
+test-570	B	B	B	974	999	Hennessey
+test-571	N	A	B	973	999	Timothy Joseph
+test-572	A	B	B	758	998	(asks)
+test-573	B	A	A	945	998	Sandra
+test-574	A	A	A	729	998	(asks)
+test-575	B	B	B	998	999	Engel
+test-576	A	B	A	995	999	Idina
+test-577	B	B	B	602	996	(asks)
+test-578	A	A	A	998	999	Vasiliev
+test-579	B	B	A	572	999	(asks)
+test-580	A	B	A	973	999	Hartnell
+test-581	B	B	B	998	999	Maria Shriver
+test-582	A	A	A	991	999	Obama
+test-583	B	A	B	999	999	Hopkins
+test-584	B	A	B	999	999	Miranda
+test-585	A	B	A	999	999	Terence Keath
+test-586	B	B	B	845	999	(asks)
+test-587	A	A	A	996	999	Tourangeau
+test-588	B	B	B	979	999	Laura Nyro
+test-589	B	A	B	977	999	Guardi
+test-590	A	A	A	999	999	Roger Lambrecht
+test-591	N	A	A	956	999	Todd
+test-592	B	A	B	980	999	Anne
+test-593	A	A	B	902	998	Grandma
+test-594	A	A	B	950	999	King
+test-595	B	B	B	999	999	Kostas Martakis
+test-596	B	B	B	920	999	Wesley Snipes
+test-597	B	A	B	999	999	Pleasance
+test-598	A	A	A	995	999	Josiah Conder
+test-599	N	A	A	740	991	(asks)
+test-600	A	B	A	977	999	Cronauer
+test-601	A	A	A	993	999	Moidu Moulavi
+test-602	A	A	A	969	999	Byron Erickson
+test-603	B	B	B	989	999	Johnson
+test-604	B	B	A	760	998	(asks)
+test-605	B	B	A	895	998	(asks)
+test-606	N	B	B	940	999	Beckham
+test-607	B	A	B	997	999	Thompson
+test-608	A	B	A	999	999	Parry
+test-609	A	A	A	999	999	Richard J. C. Atkinson
+test-610	N	B	A	639	998	(asks)
+test-611	N	A	B	989	999	Alfred
+test-612	N	B	A	964	998	Bray
+test-613	A	B	B	680	999	(asks)
+test-614	B	B	B	993	999	Acosta
+test-615	N	B	A	915	999	Tresselt
+test-616	N	B	A	493	991	(asks)
+test-617	A	A	A	978	999	George Richardson
+test-618	B	A	B	937	999	Louis
+test-619	B	A	B	999	999	Jane Austen
+test-620	A	A	B	494	996	(asks)
+test-621	B	A	B	996	999	Jesus
+test-622	B	B	B	601	998	(asks)
+test-623	B	A	B	950	999	Longley
+test-624	A	B	A	992	999	Annis
+test-625	A	B	A	966	998	Raoul Silva
+test-626	A	A	A	998	999	Simone
+test-627	A	A	A	999	999	Amal
+test-628	B	A	B	973	998	Gwen
+test-629	A	B	A	999	999	Yebda
+test-630	A	A	A	998	999	Edward B. McLean
+test-631	A	A	A	953	999	Alfonso de Arayat
+test-632	B	B	B	861	999	(asks)
+test-633	A	A	A	999	999	Potter
+test-634	A	A	B	952	999	Clayton
+test-635	A	B	A	950	999	David Fogarty
+test-636	N	B	A	596	994	(asks)
+test-637	A	A	A	995	999	Jahangir
+test-638	B	A	B	987	999	Ahmad Sh*h Durr*n*
+test-639	B	B	A	543	998	(asks)
+test-640	A	A	A	895	999	(asks)
+test-641	B	B	B	948	999	Stassen
+test-642	B	A	B	998	999	Randall
+test-643	A	A	B	997	999	Melanie
+test-644	N	A	A	943	999	Suzi Quatro
+test-645	A	A	A	999	999	Stockman
+test-646	A	B	A	989	999	Speakman
+test-647	A	A	A	951	999	Kedzie
+test-648	A	B	A	998	999	Shapiro
+test-649	A	A	A	714	998	(asks)
+test-650	N	A	B	379	997	(asks)
+test-651	N	A	A	856	992	(asks)
+test-652	A	B	A	999	999	Jennifer Defrayne
+test-653	B	B	B	964	999	Tim Thomas
+test-654	B	B	B	971	998	Galkin
+test-655	B	A	B	998	999	Moses
+test-656	A	B	A	982	998	Javer
+test-657	B	B	B	876	998	(asks)
+test-658	B	A	B	647	993	(asks)
+test-659	B	B	A	851	999	(asks)
+test-660	N	A	A	987	999	Polly
+test-661	A	A	A	979	999	Tricia
+test-662	A	A	A	999	999	Douglas Spotted Eagle
+test-663	B	B	B	981	999	Monk
+test-664	A	A	A	992	999	Maggie
+test-665	A	A	A	988	999	Kevin Fitzpatrick
+test-666	A	A	A	616	996	(asks)
+test-667	B	A	B	996	999	Kohei
+test-668	B	B	A	502	998	(asks)
+test-669	N	A	B	510	998	(asks)
+test-670	B	A	B	996	999	Sandrine Baume
+test-671	A	A	A	983	999	Ben
+test-672	A	B	A	990	999	Turner
+test-673	B	A	B	983	999	Hayatullah Khan
+test-674	A	A	A	851	999	(asks)
+test-675	B	B	A	862	999	(asks)
+test-676	N	B	A	592	999	(asks)
+test-677	N	B	B	845	999	(asks)
+test-678	A	A	A	999	999	Pownall
+test-679	A	A	A	977	999	Smith
+test-680	A	A	B	642	999	(asks)
+test-681	B	A	B	953	999	Rosenberg
+test-682	B	A	B	996	999	Smyth
+test-683	N	A	B	534	999	(asks)
+test-684	N	A	A	897	999	(asks)
+test-685	N	A	N	380	993	(asks)
+test-686	B	A	B	959	999	Katinari
+test-687	B	B	B	997	999	Sinopoli
+test-688	A	B	A	999	999	Weston
+test-689	N	A	N	428	999	(asks)
+test-690	A	A	A	832	998	(asks)
+test-691	B	B	A	968	999	Rideout
+test-692	B	A	B	997	999	Whitt
+test-693	B	B	B	987	999	Nikolai Pirogov
+test-694	A	B	A	965	997	Sytch
+test-695	A	B	A	999	999	Michael Jordan
+test-696	B	B	B	936	999	Holly
+test-697	B	A	B	963	997	Raimi
+test-698	B	A	A	916	998	Christine
+test-699	B	A	A	987	999	Christine
+test-700	A	B	A	999	999	Simmel
+test-701	A	A	A	923	999	Marianne Schnitger
+test-702	B	A	B	988	999	Donghi
+test-703	A	A	A	997	999	Johann von Mayr
+test-704	B	B	B	912	999	Marcy Rylan
+test-705	N	B	A	692	997	(asks)
+test-706	A	B	A	999	999	Carvajal y Mendoza
+test-707	A	B	A	999	999	Noman Ijaz
+test-708	A	B	A	985	999	Sutter
+test-709	B	A	B	999	999	Ulliott
+test-710	B	B	B	987	999	Loewenstein
+test-711	A	B	A	989	999	Clara Smitt
+test-712	A	A	A	886	999	(asks)
+test-713	B	B	B	947	999	Judy Stone
+test-714	A	B	A	999	999	Guy Sebastian
+test-715	A	B	A	988	999	Antropov
+test-716	B	A	A	871	999	(asks)
+test-717	B	A	B	528	998	(asks)
+test-718	B	B	A	592	999	(asks)
+test-719	A	B	A	999	999	Kara
+test-720	A	B	A	970	999	Michel Lacoste
+test-721	N	A	A	968	999	McGuinness
+test-722	B	A	B	997	999	Byrne
+test-723	B	B	B	948	999	Reggie
+test-724	B	B	A	813	998	(asks)
+test-725	B	A	A	785	998	(asks)
+test-726	A	A	A	997	999	Matilda Sissieretta Joyner
+test-727	A	B	A	999	999	Mme Jones
+test-728	N	B	N	710	990	(asks)
+test-729	B	B	B	999	999	Greta Garbo
+test-730	N	A	B	525	998	(asks)
+test-731	N	A	B	754	998	(asks)
+test-732	B	A	B	990	999	Einar
+test-733	A	A	A	923	998	Susan
+test-734	N	A	N	526	998	(asks)
+test-735	A	B	A	999	999	Igor Gruppman
+test-736	A	B	A	931	999	Huthart
+test-737	A	B	A	995	999	Huthart
+test-738	B	A	B	994	999	Eggert
+test-739	A	B	A	994	999	Stephen Harper
+test-740	A	B	A	837	999	(asks)
+test-741	A	B	A	992	999	Vryoni
+test-742	B	B	B	973	999	Miss Bettine Stokes Edwards
+test-743	B	B	B	584	999	(asks)
+test-744	A	A	A	998	999	Feiglin
+test-745	B	B	B	997	999	Leacock
+test-746	B	B	B	996	999	Thomas Hobbes
+test-747	N	B	A	877	999	(asks)
+test-748	B	A	B	998	999	Swick
+test-749	A	B	A	996	999	Carrillo
+test-750	N	B	B	728	996	(asks)
+test-751	B	B	B	987	999	Allen
+test-752	B	A	A	966	999	Jon Radoff
+test-753	A	B	A	997	999	Deinet
+test-754	B	A	B	926	999	Rath
+test-755	B	A	B	999	999	Tamagno
+test-756	B	A	A	497	997	(asks)
+test-757	A	B	A	998	999	El-Hadary
+test-758	B	A	B	971	998	Savile
+test-759	A	A	A	997	999	Johannes Boesiger
+test-760	B	B	B	998	999	Webb
+test-761	N	A	B	531	999	(asks)
+test-762	A	B	A	995	999	Corrie
+test-763	A	A	B	972	998	Li
+test-764	N	A	A	770	998	(asks)
+test-765	N	A	A	892	999	(asks)
+test-766	A	B	A	992	999	Julie
+test-767	B	B	B	999	999	Ken Dornstein
+test-768	A	B	A	999	999	Sullivan
+test-769	B	B	A	999	999	Franks
+test-770	A	B	A	883	999	(asks)
+test-771	A	A	A	982	999	Tony
+test-772	A	B	A	998	999	Salmon P. Chase
+test-773	B	A	B	995	999	Fran*ois Lor*e
+test-774	B	B	B	995	999	Buckner
+test-775	A	B	B	997	999	Dalrymple
+test-776	B	B	B	994	999	Finch
+test-777	A	B	A	997	999	Akiyama
+test-778	A	A	A	998	999	Meli
+test-779	A	A	A	573	998	(asks)
+test-780	N	B	A	513	997	(asks)
+test-781	A	B	A	965	999	Maud
+test-782	A	A	A	998	999	Maud
+test-783	B	B	A	718	999	(asks)
+test-784	B	A	A	846	999	(asks)
+test-785	N	A	B	817	996	(asks)
+test-786	A	A	A	996	999	Akano
+test-787	B	B	A	668	997	(asks)
+test-788	B	B	A	640	999	(asks)
+test-789	B	B	B	982	999	Millie
+test-790	A	A	B	700	998	(asks)
+test-791	A	A	A	783	998	(asks)
+test-792	A	A	A	938	999	Thomas
+test-793	B	A	B	954	999	Jim Miller
+test-794	A	B	B	736	998	(asks)
+test-795	N	A	N	518	998	(asks)
+test-796	B	A	B	609	998	(asks)
+test-797	B	A	B	897	999	(asks)
+test-798	B	B	B	995	999	Ian McCall
+test-799	A	B	A	999	999	Elston
+test-800	B	B	B	979	999	Mark Bebbington
+test-801	B	B	B	997	999	Lee
+test-802	B	A	B	783	998	(asks)
+test-803	B	A	B	778	999	(asks)
+test-804	A	A	A	665	999	(asks)
+test-805	B	A	A	889	999	(asks)
+test-806	B	A	B	974	994	Rutherford
+test-807	B	A	B	998	999	Mullah Naqib
+test-808	N	A	N	912	999	(asks)
+test-809	B	A	B	967	999	Carrie
+test-810	N	A	B	621	998	(asks)
+test-811	B	B	B	999	999	Natalie
+test-812	A	A	A	952	999	Richard de Clare
+test-813	B	A	B	954	999	Joan
+test-814	B	B	B	992	998	Dan
+test-815	A	B	A	998	999	Sarah D. Bunting
+test-816	B	A	B	998	999	Dewitty
+test-817	A	B	A	975	999	Rice
+test-818	B	A	B	999	999	Kay
+test-819	A	A	B	990	999	Stanley
+test-820	A	A	A	960	999	Bella
+test-821	A	B	A	970	999	Sutherland
+test-822	A	A	A	963	999	Hashimoto
+test-823	B	A	B	994	999	Anning
+test-824	A	B	A	944	999	Marissa Calligeros
+test-825	B	B	B	999	999	Alistair
+test-826	A	A	A	632	997	(asks)
+test-827	N	B	B	620	998	(asks)
+test-828	A	A	A	968	999	Nora Rubashova
+test-829	A	A	A	818	999	(asks)
+test-830	N	B	N	713	997	(asks)
+test-831	A	B	A	608	997	(asks)
+test-832	A	A	A	997	999	Newman
+test-833	B	A	B	998	999	Leonardo
+test-834	A	A	A	998	999	Thomas
+test-835	A	A	A	738	997	(asks)
+test-836	A	A	A	996	999	Alice
+test-837	N	B	N	421	996	(asks)
+test-838	B	A	B	999	999	Jansen
+test-839	B	B	B	977	999	Sproule
+test-840	A	A	A	991	999	Ebner
+test-841	B	B	A	945	998	Holton
+test-842	B	B	A	909	998	Charity
+test-843	B	A	A	444	997	(asks)
+test-844	N	B	N	591	997	(asks)
+test-845	A	B	A	995	999	Kyle
+test-846	B	B	B	991	999	Vera Karalli
+test-847	B	B	B	992	999	Reinhardt
+test-848	A	A	A	656	996	(asks)
+test-849	B	B	A	805	998	(asks)
+test-850	N	B	A	789	998	(asks)
+test-851	B	B	B	994	999	Simms
+test-852	A	A	A	986	999	George Fosbery Lyster
+test-853	B	B	B	996	999	Camille Souter
+test-854	B	B	A	854	999	(asks)
+test-855	A	B	A	977	999	Mykola Lysenko
+test-856	B	A	A	893	999	(asks)
+test-857	A	B	A	996	999	Camila
+test-858	B	B	B	984	999	Mortimer
+test-859	B	A	A	978	999	Morgan
+test-860	A	A	B	990	999	Jackson
+test-861	A	B	A	999	999	Melinda Medich
+test-862	B	B	B	513	999	(asks)
+test-863	A	B	A	997	999	Emile Norman
+test-864	A	A	A	997	999	Fisher
+test-865	N	B	A	868	997	(asks)
+test-866	A	B	A	995	999	Ike Lantier
+test-867	B	A	B	579	998	(asks)
+test-868	B	A	B	610	999	(asks)
+test-869	B	B	B	996	999	Dato' Sri Anwar Ibrahim
+test-870	B	A	B	953	999	Melina
+test-871	A	A	A	982	999	Benoit
+test-872	A	B	A	635	998	(asks)
+test-873	B	B	B	995	999	Hermann Klein
+test-874	A	A	A	965	999	Bo Diddley
+test-875	B	B	B	992	999	Furletti
+test-876	B	A	B	954	999	Jessica
+test-877	B	B	A	999	999	Christopher McMahon
+test-878	A	B	A	995	999	Weinberg
+test-879	N	B	A	997	999	Susan
+test-880	A	A	A	904	999	Rami Makhlouf
+test-881	B	A	B	999	999	Szirmai
+test-882	A	A	A	999	999	Karl Menninger
+test-883	B	A	B	998	999	Conway
+test-884	B	B	B	978	999	Johnson
+test-885	N	B	B	399	996	(asks)
+test-886	N	B	A	953	999	Nanako
+test-887	A	B	A	996	999	Gibbs
+test-888	B	B	B	963	999	Mary
+test-889	B	B	B	949	998	Macek
+test-890	B	B	A	649	997	(asks)
+test-891	N	B	B	815	997	(asks)
+test-892	B	B	B	999	999	Granny Ruth
+test-893	A	A	A	569	999	(asks)
+test-894	A	B	A	956	998	Pizarro
+test-895	B	A	A	659	997	(asks)
+test-896	B	A	B	948	999	Lasker
+test-897	A	A	A	999	999	Isabel
+test-898	B	B	B	995	999	Isabel
+test-899	A	B	B	918	999	Euan
+test-900	A	A	A	988	999	Grace Ruiz
+test-901	N	A	A	794	999	(asks)
+test-902	N	B	B	722	998	(asks)
+test-903	B	B	B	469	998	(asks)
+test-904	A	B	A	980	997	Corey
+test-905	A	B	A	998	999	Hardy
+test-906	A	A	A	972	999	Bigby
+test-907	A	B	A	467	998	(asks)
+test-908	A	B	B	518	998	(asks)
+test-909	B	B	B	998	999	Kyle
+test-910	A	A	A	999	999	Christine of Saxony
+test-911	B	B	B	685	997	(asks)
+test-912	B	B	A	794	998	(asks)
+test-913	B	B	B	975	999	Rollins
+test-914	N	B	B	656	998	(asks)
+test-915	A	B	A	999	999	Fred
+test-916	B	B	B	994	999	Cooke
+test-917	A	B	B	928	999	Father
+test-918	A	B	A	979	999	Waqar Younis
+test-919	A	A	A	979	999	Lowth
+test-920	B	B	B	992	999	Antonio Ancona
+test-921	B	B	B	594	998	(asks)
+test-922	B	B	B	911	999	Robert
+test-923	B	B	B	625	996	(asks)
+test-924	B	B	A	939	999	Clea
+test-925	A	A	A	981	999	Brooks
+test-926	B	A	B	965	998	Joe Patchen
+test-927	B	B	B	983	999	Luo
+test-928	A	A	A	893	999	(asks)
+test-929	A	A	A	998	999	Anthony Sagar
+test-930	A	B	A	975	999	Hal Hallenstein
+test-931	B	B	B	993	999	Sonya
+test-932	N	A	A	833	999	(asks)
+test-933	B	A	B	940	998	Murthy
+test-934	B	A	B	973	999	Binnie
+test-935	A	B	N	579	999	(asks)
+test-936	B	B	B	891	998	(asks)
+test-937	B	B	B	561	999	(asks)
+test-938	N	B	N	740	995	(asks)
+test-939	B	B	B	490	999	(asks)
+test-940	A	A	A	973	999	Calder*n
+test-941	A	B	A	992	999	Manu
+test-942	B	B	B	851	999	(asks)
+test-943	B	A	B	968	999	Freeman
+test-944	A	B	A	996	999	Pippi Longstocking
+test-945	N	B	B	700	997	(asks)
+test-946	B	A	B	887	998	(asks)
+test-947	A	B	A	994	999	Grace Mugabe
+test-948	B	B	B	993	999	Grace
+test-949	A	A	A	999	999	Pauline Gotter
+test-950	B	A	B	806	997	(asks)
+test-951	N	B	B	928	999	Octavian
+test-952	A	A	A	995	999	Tucker
+test-953	B	A	B	998	999	Forsyth
+test-954	B	B	B	927	998	Diane
+test-955	A	B	B	736	999	(asks)
+test-956	B	B	B	995	999	Valenzuela
+test-957	B	B	A	984	998	Jane
+test-958	A	A	A	998	999	Pennington
+test-959	A	A	A	999	999	Aziza Mustafa Zadeh
+test-960	B	B	B	999	999	Tarsis Kabwegyere
+test-961	N	A	A	991	999	Crystal
+test-962	A	B	A	860	999	(asks)
+test-963	B	A	B	999	999	Graham
+test-964	A	A	A	913	999	Hamilton
+test-965	B	B	A	960	999	Biddle
+test-966	A	A	A	999	999	Fatma Aliye
+test-967	A	B	A	999	999	Nick Todd
+test-968	N	B	B	896	999	(asks)
+test-969	A	A	A	982	999	Sophie
+test-970	A	B	A	994	999	Gewirtz
+test-971	N	B	A	890	999	(asks)
+test-972	N	A	A	860	999	(asks)
+test-973	A	A	A	923	999	Conan
+test-974	A	B	A	956	998	Bartos
+test-975	A	B	A	998	999	Christiane Wilhelmine Luise
+test-976	A	A	A	999	999	George
+test-977	B	A	B	743	998	(asks)
+test-978	B	B	B	894	999	(asks)
+test-979	B	B	B	920	999	Martin
+test-980	B	B	B	999	999	Martino
+test-981	N	B	B	471	997	(asks)
+test-982	B	B	B	839	999	(asks)
+test-983	A	A	A	992	999	Carolyn Shelton
+test-984	A	B	A	999	999	Carolyn Shelton
+test-985	A	A	A	992	999	Allman
+test-986	A	A	A	817	999	(asks)
+test-987	A	B	A	999	999	Cate Fowler
+test-988	B	B	B	998	999	Loretta
+test-989	N	B	A	722	999	(asks)
+test-990	A	A	A	812	998	(asks)
+test-991	A	B	A	850	999	(asks)
+test-992	A	A	A	788	999	(asks)
+test-993	B	B	B	993	997	Dennis
+test-994	B	A	B	994	999	Deslandres
+test-995	A	A	A	982	999	Martin
+test-996	A	B	A	999	999	Arthur Davies
+test-997	N	B	N	506	996	(asks)
+test-998	A	B	A	988	999	Carole
+test-999	A	A	A	907	999	Wilcox
+test-1000	B	B	B	947	999	Carole
+test-1001	A	A	B	886	998	(asks)
+test-1002	B	A	B	994	999	Clark
+test-1003	B	A	B	988	999	John Glassich Mackenzie
+test-1004	B	A	B	890	996	(asks)
+test-1005	A	A	A	999	999	Frank Lawless
+test-1006	A	A	A	994	999	Walters
+test-1007	A	B	A	996	999	Phillips
+test-1008	B	A	B	998	999	Thomas Herbert
+test-1009	B	A	B	990	999	Shirley
+test-1010	A	B	A	998	999	Lisa
+test-1011	B	B	B	973	999	Ronald DeFeo Jr.
+test-1012	A	A	A	999	999	Marveaux
+test-1013	A	B	A	960	998	Michael
+test-1014	A	A	A	948	999	Sulaiman Shikoh
+test-1015	N	A	B	833	999	(asks)
+test-1016	B	A	B	996	999	Marie Anne
+test-1017	A	B	A	991	999	Fry
+test-1018	A	A	A	991	999	Barry Fry
+test-1019	A	A	B	755	999	(asks)
+test-1020	A	B	A	468	993	(asks)
+test-1021	N	B	A	508	997	(asks)
+test-1022	A	B	B	759	999	(asks)
+test-1023	A	A	A	999	999	Barber
+test-1024	N	A	B	997	999	Thomas William Coke
+test-1025	A	A	A	931	999	Bruce
+test-1026	A	A	A	921	999	Rosenior
+test-1027	B	A	B	941	999	William F. Buckley, Jr.
+test-1028	A	B	A	999	999	Bartholomew
+test-1029	A	A	B	866	997	(asks)
+test-1030	A	A	A	999	999	Pegram
+test-1031	N	A	A	679	998	(asks)
+test-1032	A	A	A	787	999	(asks)
+test-1033	A	A	A	999	999	McClendon
+test-1034	B	B	A	734	995	(asks)
+test-1035	N	A	A	813	999	(asks)
+test-1036	A	B	A	940	999	Fanny Imlay
+test-1037	A	A	A	875	999	(asks)
+test-1038	A	B	A	788	998	(asks)
+test-1039	A	A	A	999	999	Luc Devroye
+test-1040	B	B	B	999	999	Sam Story
+test-1041	A	A	A	999	999	Gordon
+test-1042	N	A	A	932	999	Ben Affleck
+test-1043	B	B	B	955	999	Parker
+test-1044	A	A	B	995	999	John
+test-1045	A	A	A	969	999	Johnson
+test-1046	N	B	B	748	998	(asks)
+test-1047	A	A	A	769	998	(asks)
+test-1048	B	B	B	995	999	Carruthers
+test-1049	A	B	A	413	997	(asks)
+test-1050	B	B	B	566	999	(asks)
+test-1051	A	A	A	825	998	(asks)
+test-1052	B	A	A	918	999	Nguyen
+test-1053	A	A	B	899	999	(asks)
+test-1054	A	B	A	995	999	Ramona
+test-1055	B	A	B	996	999	Nancy
+test-1056	A	B	A	997	999	Ricky
+test-1057	A	B	A	997	999	Dave Ridgway
+test-1058	N	A	A	806	998	(asks)
+test-1059	N	A	A	971	999	Anjali Mukherjee
+test-1060	A	A	A	999	999	Gianturco
+test-1061	A	B	A	777	999	(asks)
+test-1062	A	A	A	961	999	Bruno
+test-1063	B	B	B	529	996	(asks)
+test-1064	A	A	A	986	999	Xie
+test-1065	A	A	A	897	999	(asks)
+test-1066	A	B	A	952	999	Chausson
+test-1067	N	B	A	546	994	(asks)
+test-1068	A	B	A	745	998	(asks)
+test-1069	B	B	A	852	999	(asks)
+test-1070	N	B	B	815	999	(asks)
+test-1071	B	A	A	704	999	(asks)
+test-1072	A	A	A	463	993	(asks)
+test-1073	A	A	A	999	999	Ray Stevens
+test-1074	B	A	B	999	999	Vikander
+test-1075	A	A	A	936	999	Brown
+test-1076	B	B	B	945	999	Nawal
+test-1077	B	B	B	995	999	Wu
+test-1078	A	B	A	997	999	Li*vremont
+test-1079	N	A	N	749	999	(asks)
+test-1080	B	A	B	997	999	Butler
+test-1081	A	A	A	993	999	Neter
+test-1082	A	A	A	979	999	Whitcombe
+test-1083	A	B	A	999	999	John Chivers
+test-1084	B	B	B	895	999	(asks)
+test-1085	N	B	A	849	998	(asks)
+test-1086	A	B	A	999	999	Barrett
+test-1087	B	A	B	996	999	King Henry
+test-1088	B	A	B	999	999	Owens
+test-1089	B	A	B	972	999	Anne Ross
+test-1090	A	B	A	999	999	Meek
+test-1091	A	A	A	992	999	Rodrigo
+test-1092	A	A	A	992	999	Wright
+test-1093	B	B	B	964	999	Lawrence
+test-1094	B	A	B	990	999	Lamba
+test-1095	A	B	A	999	999	Strand Johansen
+test-1096	B	B	B	994	999	Richardson
+test-1097	A	B	A	903	997	Katie
+test-1098	B	B	B	999	999	Chopra
+test-1099	N	A	B	516	998	(asks)
+test-1100	B	B	A	998	999	Penelope Corrin
+test-1101	B	B	B	501	998	(asks)
+test-1102	A	A	A	995	999	Valerie
+test-1103	B	B	B	984	999	Tahu
+test-1104	B	A	B	976	999	Graziani
+test-1105	B	A	B	992	999	Tancons
+test-1106	B	B	B	996	999	Tancons
+test-1107	A	B	A	983	999	Peng
+test-1108	B	B	B	974	999	Cook
+test-1109	N	A	A	931	999	Larry
+test-1110	B	A	A	963	999	Perez Hilton
+test-1111	B	B	B	976	999	Jennifer Aniston
+test-1112	B	B	B	957	999	Jane
+test-1113	A	A	A	995	999	Janice
+test-1114	A	A	A	853	999	(asks)
+test-1115	A	A	A	908	999	Haines
+test-1116	N	B	B	739	996	(asks)
+test-1117	A	A	A	999	999	Fulani
+test-1118	B	B	B	880	999	(asks)
+test-1119	B	B	B	759	998	(asks)
+test-1120	N	B	A	500	998	(asks)
+test-1121	A	A	B	823	997	(asks)
+test-1122	B	A	B	533	999	(asks)
+test-1123	B	A	B	999	999	Hazzard
+test-1124	B	A	B	973	997	Claudia
+test-1125	A	B	B	970	999	Leena
+test-1126	B	A	B	998	999	Donovan
+test-1127	B	B	B	998	999	Simcox
+test-1128	N	A	A	830	997	(asks)
+test-1129	N	B	A	992	999	Alex Westaway
+test-1130	A	B	A	999	999	Kirtley
+test-1131	A	B	A	983	999	Denise
+test-1132	A	A	A	998	999	Jones
+test-1133	B	B	B	969	999	Borelli
+test-1134	A	B	A	972	999	Greenly
+test-1135	N	A	B	361	998	(asks)
+test-1136	B	B	B	888	999	(asks)
+test-1137	A	B	A	991	998	Welker
+test-1138	A	A	A	955	999	Christ
+test-1139	A	A	A	997	999	Lancelot
+test-1140	B	B	B	468	997	(asks)
+test-1141	A	A	A	987	999	Henry VIII
+test-1142	B	B	B	997	999	Felicity
+test-1143	A	A	A	853	992	(asks)
+test-1144	B	B	B	998	999	Shaw
+test-1145	A	A	A	999	999	Crosby
+test-1146	A	A	N	621	996	(asks)
+test-1147	B	B	A	604	998	(asks)
+test-1148	A	B	A	992	999	Marlena
+test-1149	B	A	B	999	999	Hay-Webster
+test-1150	N	B	B	877	999	(asks)
+test-1151	N	A	B	420	997	(asks)
+test-1152	B	B	B	972	999	Angerer
+test-1153	B	B	B	965	999	Patricia
+test-1154	B	A	B	994	998	Hallorann
+test-1155	N	B	A	571	998	(asks)
+test-1156	B	A	B	762	998	(asks)
+test-1157	B	A	B	999	999	Blokland
+test-1158	N	B	N	615	996	(asks)
+test-1159	B	B	B	969	999	Ponce
+test-1160	A	B	A	999	999	Michael K. Noonan
+test-1161	A	B	A	951	999	Mahmut *evket Pasha
+test-1162	A	B	A	999	999	Leanne Woon
+test-1163	B	B	B	980	999	Russell
+test-1164	A	B	A	962	998	James Adams
+test-1165	A	B	A	999	999	Eveline Allen
+test-1166	A	A	A	994	999	Colin Diver
+test-1167	A	A	A	999	999	Ahmed Matar
+test-1168	B	B	B	961	999	Laura
+test-1169	A	A	A	994	999	Marx
+test-1170	A	B	A	998	999	Anne Sullivan
+test-1171	B	B	B	970	999	Auf der Maur
+test-1172	A	B	A	999	997	Billy
+test-1173	A	A	A	908	999	Clayton
+test-1174	A	A	A	951	999	Alice Bridgette Nimbletoes
+test-1175	B	A	B	831	999	(asks)
+test-1176	B	A	B	976	999	Kyle
+test-1177	A	A	B	545	999	(asks)
+test-1178	B	A	A	970	999	Susie
+test-1179	A	B	A	981	999	Workman
+test-1180	A	A	A	986	999	Cheatham
+test-1181	A	A	A	992	999	Wright
+test-1182	A	B	A	989	999	Head
+test-1183	A	B	A	997	999	Hope
+test-1184	A	B	A	999	999	William Bagot
+test-1185	B	B	B	979	999	Jaczko
+test-1186	A	B	A	922	998	Mary Jo
+test-1187	A	A	A	891	994	(asks)
+test-1188	B	A	B	895	999	(asks)
+test-1189	A	B	A	984	999	Steven Spielberg
+test-1190	A	A	B	526	998	(asks)
+test-1191	B	B	B	610	998	(asks)
+test-1192	N	A	B	547	997	(asks)
+test-1193	B	B	B	894	999	(asks)
+test-1194	B	B	B	964	999	Wiremu K*ngi
+test-1195	B	B	B	947	999	George
+test-1196	B	B	B	757	998	(asks)
+test-1197	B	A	B	999	999	Faught
+test-1198	B	B	B	830	999	(asks)
+test-1199	A	A	A	997	999	Vito Cascioferro
+test-1200	A	B	A	760	997	(asks)
+test-1201	N	A	B	843	987	(asks)
+test-1202	N	A	B	840	998	(asks)
+test-1203	B	A	B	999	999	Romer
+test-1204	A	B	A	999	999	Syme
+test-1205	B	A	A	535	999	(asks)
+test-1206	A	A	A	987	999	Korda
+test-1207	N	B	B	396	995	(asks)
+test-1208	A	B	A	779	999	(asks)
+test-1209	A	B	A	999	999	Marcinkowski
+test-1210	B	B	B	999	999	Ishmael
+test-1211	B	A	B	998	999	Haq
+test-1212	A	B	A	995	999	Hannah
+test-1213	A	A	A	703	998	(asks)
+test-1214	A	B	A	970	999	Kournikova
+test-1215	B	B	B	998	999	Genghis Khan
+test-1216	B	A	B	999	999	Jones
+test-1217	A	B	B	997	999	James
+test-1218	N	B	B	994	999	Ali
+test-1219	N	B	A	997	999	Phyllis
+test-1220	N	B	A	528	998	(asks)
+test-1221	B	A	B	952	999	Arjun
+test-1222	B	A	B	996	999	Anthony
+test-1223	B	A	B	990	999	Apperson
+test-1224	N	B	A	974	996	Rania
+test-1225	B	B	B	982	999	Maroto
+test-1226	A	B	B	908	999	Rostam
+test-1227	B	B	A	781	999	(asks)
+test-1228	A	A	B	582	999	(asks)
+test-1229	B	A	A	812	998	(asks)
+test-1230	A	A	A	891	999	(asks)
+test-1231	A	B	A	999	999	Sara Maitland
+test-1232	B	B	B	966	999	Ramos
+test-1233	A	A	A	973	999	Panabaker
+test-1234	A	A	B	699	999	(asks)
+test-1235	B	B	A	994	999	Mona
+test-1236	A	B	B	932	999	Lila
+test-1237	A	A	B	979	998	Ingram
+test-1238	A	A	A	996	999	Catherine Parr
+test-1239	N	B	B	806	998	(asks)
+test-1240	A	B	A	995	999	Wilson
+test-1241	B	A	B	984	999	Curtis
+test-1242	B	A	B	872	998	(asks)
+test-1243	A	B	A	490	997	(asks)
+test-1244	B	A	A	977	999	Jacques
+test-1245	B	B	A	998	999	Ange Postecoglou
+test-1246	A	B	A	991	999	Buchanan
+test-1247	B	A	B	950	998	Siddharth
+test-1248	B	B	B	998	999	Payne
+test-1249	A	B	A	970	999	Marcos
+test-1250	N	A	B	993	999	Matt
+test-1251	N	B	B	989	999	Ratan
+test-1252	B	B	B	746	999	(asks)
+test-1253	A	B	A	999	999	Gabriela Silang
+test-1254	B	B	B	591	999	(asks)
+test-1255	B	B	B	992	999	Stanley
+test-1256	B	B	A	758	998	(asks)
+test-1257	B	B	B	523	993	(asks)
+test-1258	A	A	A	996	999	Barnes
+test-1259	A	B	A	998	999	Glenn
+test-1260	B	B	B	951	999	al-Sadr
+test-1261	B	A	A	660	998	(asks)
+test-1262	A	B	A	999	999	Steve Hanke
+test-1263	B	B	B	963	999	Wood
+test-1264	A	A	A	865	999	(asks)
+test-1265	B	B	B	589	997	(asks)
+test-1266	A	B	A	998	999	Levavasseur
+test-1267	A	B	A	562	999	(asks)
+test-1268	A	A	A	854	999	(asks)
+test-1269	N	B	A	567	995	(asks)
+test-1270	A	B	A	991	999	Donna Carol Force
+test-1271	A	B	B	998	999	Ulrich
+test-1272	N	B	N	481	997	(asks)
+test-1273	B	A	B	961	996	Emily
+test-1274	B	A	B	999	999	Secretary Rumsfeld
+test-1275	N	B	B	949	999	Georgiades
+test-1276	A	B	A	999	999	Hospers
+test-1277	A	A	B	900	999	St*re
+test-1278	B	B	A	988	998	Ferguson
+test-1279	B	B	B	804	998	(asks)
+test-1280	B	A	B	737	999	(asks)
+test-1281	A	A	A	627	998	(asks)
+test-1282	A	A	A	999	999	Tyabji
+test-1283	N	A	B	887	998	(asks)
+test-1284	A	B	A	994	999	Catherine Webb
+test-1285	B	B	B	982	999	Yannatos
+test-1286	A	A	A	885	999	(asks)
+test-1287	A	A	B	561	999	(asks)
+test-1288	B	B	B	998	999	Coppi
+test-1289	B	A	B	999	999	Avant
+test-1290	B	B	B	658	997	(asks)
+test-1291	A	A	A	969	999	Ladislaus
+test-1292	B	A	B	983	999	Gnedich
+test-1293	A	B	B	680	996	(asks)
+test-1294	N	A	B	978	999	Walter Dandy
+test-1295	N	B	A	913	995	Alice Munro
+test-1296	A	B	A	992	999	Doumar
+test-1297	A	B	B	986	999	Sam
+test-1298	A	B	B	909	998	Mohana Ranga
+test-1299	A	A	A	901	998	Lochte
+test-1300	A	A	A	618	998	(asks)
+test-1301	B	B	B	999	999	Sendlein
+test-1302	A	A	A	962	999	LeBron James
+test-1303	B	A	B	981	998	Craig
+test-1304	N	B	A	703	999	(asks)
+test-1305	B	A	B	991	999	Willis
+test-1306	A	A	A	999	999	Altmeyer
+test-1307	A	A	B	879	999	(asks)
+test-1308	B	A	B	835	999	(asks)
+test-1309	B	B	B	965	999	Ellacur*a
+test-1310	B	A	B	714	999	(asks)
+test-1311	B	B	B	725	999	(asks)
+test-1312	B	A	B	999	999	Verity
+test-1313	A	A	A	992	999	Kirkham
+test-1314	B	A	B	998	999	Smith
+test-1315	A	B	A	999	999	Su*rez
+test-1316	B	B	A	613	999	(asks)
+test-1317	B	A	B	999	999	Kathleen Blake Yancey
+test-1318	A	B	A	996	999	Markbreit
+test-1319	B	B	B	970	999	Peter Shinkoda
+test-1320	B	A	B	999	999	Martinez
+test-1321	B	A	B	906	998	Yunus
+test-1322	B	B	B	994	999	Nas
+test-1323	A	B	A	998	999	Sant Thakar Singh
+test-1324	B	B	A	700	998	(asks)
+test-1325	B	B	B	999	999	Hannah Maybank
+test-1326	B	A	B	998	999	Hawke
+test-1327	B	A	B	996	999	Bennett
+test-1328	B	A	B	982	999	Moore
+test-1329	A	A	A	998	999	Longworth
+test-1330	A	B	A	998	999	Chris Claremont
+test-1331	A	A	A	997	999	Adam
+test-1332	N	A	A	871	995	(asks)
+test-1333	B	B	B	586	997	(asks)
+test-1334	A	A	A	963	999	Leach
+test-1335	B	B	A	949	999	Angie
+test-1336	A	A	A	992	999	Moriarty
+test-1337	B	B	A	709	994	(asks)
+test-1338	B	B	B	975	999	Douglas
+test-1339	B	A	B	997	999	Bianca
+test-1340	B	B	B	994	998	Ringo
+test-1341	N	A	B	612	991	(asks)
+test-1342	B	A	A	787	999	(asks)
+test-1343	N	B	B	496	997	(asks)
+test-1344	B	B	B	972	999	Brown
+test-1345	A	A	B	818	998	(asks)
+test-1346	A	A	A	997	999	Mimi
+test-1347	A	B	A	999	999	Emil Jellinek
+test-1348	B	A	B	999	999	Lady Russell
+test-1349	B	A	A	519	998	(asks)
+test-1350	B	B	A	618	998	(asks)
+test-1351	B	A	B	999	999	Yossarian
+test-1352	B	A	B	993	999	Nye
+test-1353	A	A	A	999	999	Scott
+test-1354	B	B	B	867	999	(asks)
+test-1355	N	B	A	586	999	(asks)
+test-1356	A	A	A	895	999	(asks)
+test-1357	A	A	A	999	999	Senyavin
+test-1358	A	B	A	997	999	Mayo
+test-1359	B	A	B	491	998	(asks)
+test-1360	B	A	B	984	999	Emperor Shunzong
+test-1361	B	A	A	999	999	Mandy
+test-1362	B	A	B	987	999	Villepin
+test-1363	B	A	A	990	999	Cooper
+test-1364	A	B	A	984	999	Teresa Stratas
+test-1365	A	A	A	986	999	Bagwell
+test-1366	A	B	A	995	999	G*den
+test-1367	N	B	A	897	996	(asks)
+test-1368	B	B	A	547	998	(asks)
+test-1369	A	A	A	998	999	Benjamin Barber
+test-1370	A	B	A	997	999	Otero
+test-1371	B	B	B	994	999	Steve Harley
+test-1372	A	B	A	924	999	Lawson
+test-1373	B	A	B	781	999	(asks)
+test-1374	A	A	A	829	987	(asks)
+test-1375	B	A	B	988	998	Bush
+test-1376	B	B	A	977	999	Palpatine
+test-1377	B	B	B	998	999	Farr
+test-1378	A	A	A	992	999	Commendone
+test-1379	B	B	B	998	999	Lawrence Tierney
+test-1380	A	B	A	999	999	Alicia Douvall
+test-1381	B	A	B	749	999	(asks)
+test-1382	B	B	B	999	999	Sorrell
+test-1383	N	B	N	535	998	(asks)
+test-1384	B	B	B	879	999	(asks)
+test-1385	B	B	B	999	999	Denise Huxtable
+test-1386	A	A	A	991	999	Rubinoff
+test-1387	A	A	A	995	999	Sudha
+test-1388	B	B	B	999	999	Liz
+test-1389	A	B	A	990	999	Liz
+test-1390	N	B	B	510	998	(asks)
+test-1391	A	B	A	998	999	Zdravko
+test-1392	B	A	B	997	998	Delaney
+test-1393	B	A	B	998	999	LeFevre
+test-1394	A	A	A	998	999	Susan
+test-1395	B	B	B	927	999	Susan
+test-1396	A	A	A	821	999	(asks)
+test-1397	N	B	B	557	998	(asks)
+test-1398	A	A	A	939	998	Campos
+test-1399	B	B	A	994	997	Duke
+test-1400	B	B	B	626	999	(asks)
+test-1401	B	B	B	999	999	Maher
+test-1402	B	B	A	628	999	(asks)
+test-1403	B	B	B	992	999	Silvia
+test-1404	B	B	B	962	999	Ma Zhong
+test-1405	N	A	A	486	995	(asks)
+test-1406	B	A	B	998	999	Grinder
+test-1407	A	B	B	836	999	(asks)
+test-1408	A	A	B	918	998	Joe
+test-1409	A	A	A	955	999	Veronica Dreeson
+test-1410	N	A	A	722	998	(asks)
+test-1411	A	B	A	999	999	Sonia
+test-1412	A	B	B	924	999	Wilson
+test-1413	A	A	A	691	999	(asks)
+test-1414	B	B	B	998	999	Lee
+test-1415	B	B	B	949	999	Stella
+test-1416	A	A	A	998	999	Joan Callamezzo
+test-1417	B	B	B	500	998	(asks)
+test-1418	B	B	B	997	999	Masaki Minami
+test-1419	B	A	B	628	998	(asks)
+test-1420	B	A	B	996	999	Foley
+test-1421	A	B	A	997	999	Raboy
+test-1422	B	B	B	993	999	Kohrs
+test-1423	B	A	B	996	999	Maria II
+test-1424	B	A	B	844	998	(asks)
+test-1425	A	B	B	950	999	Juliette
+test-1426	N	B	N	485	988	(asks)
+test-1427	A	B	A	989	999	Bruno
+test-1428	B	B	B	999	999	Mustafina
+test-1429	B	A	B	991	999	Lucas
+test-1430	B	A	B	976	999	George Washington
+test-1431	B	B	B	975	999	Storm Thorgerson
+test-1432	A	A	A	991	999	Jeff Balding
+test-1433	A	B	A	993	999	Boyen
+test-1434	A	B	A	996	999	Cara
+test-1435	B	B	B	958	998	Sean
+test-1436	A	B	A	827	998	(asks)
+test-1437	B	B	B	961	999	Zafirovski
+test-1438	A	B	B	944	999	Veronica Mann
+test-1439	A	B	B	976	999	Cameron
+test-1440	N	A	B	731	996	(asks)
+test-1441	N	B	A	551	996	(asks)
+test-1442	B	A	B	899	997	(asks)
+test-1443	N	B	A	590	999	(asks)
+test-1444	B	B	B	990	999	Schaffer
+test-1445	B	B	A	898	999	(asks)
+test-1446	B	A	B	977	999	Viktoria
+test-1447	A	A	B	981	998	Emma
+test-1448	N	A	A	766	999	(asks)
+test-1449	N	A	B	596	998	(asks)
+test-1450	B	A	B	987	998	Edmund Everard
+test-1451	A	A	A	998	999	Michael John Buckley
+test-1452	A	B	A	999	999	Guru
+test-1453	B	A	B	998	999	Nygaard
+test-1454	B	A	B	945	998	Helen
+test-1455	A	A	A	998	999	Winwood
+test-1456	A	B	A	999	999	Montoya
+test-1457	N	B	N	797	996	(asks)
+test-1458	B	B	B	998	999	Williams
+test-1459	A	B	A	969	999	Ginger Rogers
+test-1460	B	B	B	998	999	Shi Siming
+test-1461	B	B	B	956	999	Jeremy Clarkson
+test-1462	A	A	A	822	999	(asks)
+test-1463	N	B	N	391	998	(asks)
+test-1464	B	B	B	995	999	Gloria
+test-1465	A	A	A	999	999	Montenegro
+test-1466	A	B	A	987	999	Jim Ross
+test-1467	B	B	B	999	999	Eva
+test-1468	A	A	B	982	998	Smith
+test-1469	N	B	A	809	998	(asks)
+test-1470	B	B	B	980	999	As'ad Pasha
+test-1471	A	B	A	828	999	(asks)
+test-1472	B	A	B	999	999	Erika
+test-1473	B	A	A	865	999	(asks)
+test-1474	A	A	A	994	999	Edward O'Hara
+test-1475	A	A	A	999	999	Peter Klusen
+test-1476	A	B	A	990	999	Mariana Enriquez
+test-1477	B	A	B	997	998	Daniela
+test-1478	A	A	A	999	999	Daniela
+test-1479	A	A	A	955	999	Philippa
+test-1480	A	A	A	911	999	Mulholland
+test-1481	A	B	B	599	999	(asks)
+test-1482	A	B	B	761	999	(asks)
+test-1483	A	A	A	999	999	Jonathan Edwards
+test-1484	B	B	B	912	998	Edmund
+test-1485	B	B	B	958	999	Cooke
+test-1486	A	B	A	985	999	Susannah
+test-1487	B	B	B	989	999	Mary
+test-1488	B	A	B	999	999	Chiu
+test-1489	A	B	A	994	999	Muirshiel
+test-1490	B	A	A	567	999	(asks)
+test-1491	A	A	A	996	999	Simon Gruer
+test-1492	B	A	B	999	999	Stewart
+test-1493	A	A	A	988	999	Cao Mao
+test-1494	N	B	B	728	998	(asks)
+test-1495	B	A	B	999	999	Hammer
+test-1496	B	B	B	996	999	Stjepan Mesi*
+test-1497	B	A	A	823	999	(asks)
+test-1498	N	B	A	906	994	Duke
+test-1499	B	A	B	993	999	Elsa
+test-1500	A	A	B	797	999	(asks)
+test-1501	A	B	A	981	998	Whitmore
+test-1502	B	B	A	876	999	(asks)
+test-1503	B	B	B	991	999	Asif
+test-1504	B	B	A	533	998	(asks)
+test-1505	A	A	A	985	999	Piggy
+test-1506	N	B	B	833	999	(asks)
+test-1507	A	A	A	986	999	Gray
+test-1508	B	A	A	635	999	(asks)
+test-1509	A	B	A	999	999	Feinstein
+test-1510	A	A	B	495	999	(asks)
+test-1511	B	B	B	996	999	Bower
+test-1512	A	A	B	462	998	(asks)
+test-1513	N	A	A	892	999	(asks)
+test-1514	B	B	A	994	999	Isabel
+test-1515	A	B	A	997	999	Marta Rodr*guez
+test-1516	B	A	B	786	997	(asks)
+test-1517	A	B	A	999	999	Faora
+test-1518	A	A	A	999	999	Kate
+test-1519	B	B	B	938	999	Evelyn
+test-1520	B	B	B	946	999	Eileen
+test-1521	A	B	A	999	999	Marie Henriques
+test-1522	B	B	A	740	983	(asks)
+test-1523	B	B	A	472	993	(asks)
+test-1524	A	B	A	999	999	Deirdre English
+test-1525	A	B	A	996	999	Suzanne Kosmas
+test-1526	B	B	B	958	999	Putte
+test-1527	A	B	A	999	999	Parton
+test-1528	N	B	B	742	998	(asks)
+test-1529	A	A	A	962	999	Carla
+test-1530	B	A	B	931	998	Anneke
+test-1531	A	B	B	813	999	(asks)
+test-1532	A	A	B	526	997	(asks)
+test-1533	A	A	A	999	999	Indrani
+test-1534	A	A	A	827	999	(asks)
+test-1535	B	B	B	978	999	Catherine Tate
+test-1536	B	A	B	992	998	Esther
+test-1537	B	A	B	982	999	Rebecca
+test-1538	A	B	A	989	998	Emily Young
+test-1539	A	B	A	999	999	Camilla
+test-1540	B	A	B	986	999	Nora
+test-1541	B	B	A	993	999	Ephron
+test-1542	B	B	B	929	999	Rosemary Sullivan
+test-1543	A	A	A	980	999	Abrahams
+test-1544	B	B	B	995	999	Mabel Wisse Smit
+test-1545	B	B	B	975	999	Nellie
+test-1546	A	B	A	993	999	Audrey
+test-1547	A	A	A	991	999	Paulson
+test-1548	A	B	A	511	998	(asks)
+test-1549	A	A	A	784	998	(asks)
+test-1550	N	B	A	511	993	(asks)
+test-1551	N	B	A	823	999	(asks)
+test-1552	B	B	A	932	999	Laura
+test-1553	A	B	A	999	999	Walters
+test-1554	B	A	B	578	998	(asks)
+test-1555	A	A	A	994	999	Julia Woolf
+test-1556	B	A	B	988	999	Palmer
+test-1557	A	B	A	945	998	Hughes
+test-1558	B	A	B	993	999	Anne
+test-1559	B	B	A	993	999	Victoria
+test-1560	A	A	A	999	999	Little Mo
+test-1561	B	A	B	744	999	(asks)
+test-1562	A	B	N	447	997	(asks)
+test-1563	A	B	A	999	999	Namita
+test-1564	A	B	A	716	999	(asks)
+test-1565	N	A	A	897	999	(asks)
+test-1566	A	B	A	999	999	Caroline
+test-1567	A	B	A	982	997	Margaret
+test-1568	B	A	B	978	998	Sarah
+test-1569	B	B	B	775	999	(asks)
+test-1570	A	B	A	995	999	In*s Boubakri
+test-1571	B	B	B	949	999	Lisa
+test-1572	A	B	A	997	999	Carla Rhodes
+test-1573	B	B	A	967	999	Natalie
+test-1574	B	B	B	935	999	Maude
+test-1575	A	B	A	999	999	Sally
+test-1576	A	B	A	602	998	(asks)
+test-1577	A	B	A	998	998	Hannah Gaylord
+test-1578	N	B	A	471	998	(asks)
+test-1579	A	B	A	763	999	(asks)
+test-1580	A	B	A	999	999	Annie Louisa
+test-1581	A	B	A	802	999	(asks)
+test-1582	B	A	B	997	999	Maxine
+test-1583	B	B	B	981	999	Ruth Horton
+test-1584	B	B	B	974	999	Gwladys
+test-1585	B	A	B	738	997	(asks)
+test-1586	B	A	B	994	999	Liv
+test-1587	A	B	A	995	999	Susanto
+test-1588	A	B	A	999	999	Renu
+test-1589	A	A	B	994	999	Shabnam
+test-1590	N	B	B	860	999	(asks)
+test-1591	B	A	B	967	999	Marguerite Donlon
+test-1592	A	A	A	998	999	Parlato
+test-1593	B	A	B	999	999	Lohan
+test-1594	B	B	B	988	995	Diana
+test-1595	A	B	A	993	999	Susan Spencer
+test-1596	B	A	B	998	999	Deborah Watling
+test-1597	N	A	B	652	999	(asks)
+test-1598	A	A	A	989	999	Cheyenne
+test-1599	A	A	A	895	999	(asks)
+test-1600	B	B	B	994	999	Pam Byrnes
+test-1601	N	A	B	996	999	Eileen
+test-1602	A	A	A	910	999	Khanna
+test-1603	A	B	A	687	999	(asks)
+test-1604	A	A	A	970	997	Dolores
+test-1605	B	A	B	996	999	Jana
+test-1606	N	B	A	656	995	(asks)
+test-1607	A	B	A	863	998	(asks)
+test-1608	B	B	B	997	999	Cherrill
+test-1609	B	B	B	984	999	Leyster
+test-1610	B	A	B	975	999	Pilar de Vicente-Gella
+test-1611	B	B	B	985	999	Aubret
+test-1612	B	B	B	998	999	Jane
+test-1613	B	B	B	976	999	Tinker Bell
+test-1614	A	A	A	712	998	(asks)
+test-1615	A	B	A	994	999	Jia
+test-1616	N	B	A	907	996	Sandra
+test-1617	A	A	A	999	999	Luery
+test-1618	B	A	B	999	999	Bloch Rodwin
+test-1619	A	B	A	999	999	Lauren Oya Olamina
+test-1620	A	A	A	986	999	Jane Austen
+test-1621	A	A	A	984	999	Miss Aldersey
+test-1622	A	B	A	999	999	Moore
+test-1623	B	A	B	997	999	Moore
+test-1624	A	A	A	986	999	Amiel
+test-1625	A	B	A	770	998	(asks)
+test-1626	A	A	A	962	999	Kennedy
+test-1627	A	B	A	917	999	Laura Lanza
+test-1628	B	A	B	995	999	Sister Elisabeth
+test-1629	B	B	B	999	999	Juliette
+test-1630	B	B	B	995	999	Halko
+test-1631	A	A	A	959	999	Lucille Ball
+test-1632	B	B	A	851	999	(asks)
+test-1633	B	A	B	997	999	Falkholt
+test-1634	A	A	A	997	999	Caroline
+test-1635	B	B	B	624	994	(asks)
+test-1636	B	B	B	940	999	Kylie
+test-1637	N	B	B	699	999	(asks)
+test-1638	B	A	A	972	999	Jennifer
+test-1639	B	B	B	958	999	Burkhardt
+test-1640	B	B	A	513	998	(asks)
+test-1641	A	A	A	991	998	Nina
+test-1642	A	A	A	533	997	(asks)
+test-1643	A	A	A	976	999	Elizabeth
+test-1644	A	B	A	982	999	Kang
+test-1645	A	B	A	924	999	Tiffany
+test-1646	B	B	B	992	999	Tiffany
+test-1647	B	B	A	482	998	(asks)
+test-1648	N	B	A	423	996	(asks)
+test-1649	B	B	B	862	995	(asks)
+test-1650	A	A	A	988	999	Holly Kenyon
+test-1651	B	B	B	891	999	(asks)
+test-1652	A	B	A	999	999	Gibbs
+test-1653	A	B	A	977	999	Lady Li
+test-1654	B	A	B	998	999	Lady Li
+test-1655	A	A	A	999	999	Didia Clara
+test-1656	B	B	B	518	998	(asks)
+test-1657	N	B	B	459	998	(asks)
+test-1658	B	B	B	967	999	Giambrone
+test-1659	A	A	B	728	999	(asks)
+test-1660	A	A	A	995	999	Katharine Schlesinger
+test-1661	N	B	B	397	999	(asks)
+test-1662	A	A	A	999	999	Lorenzo
+test-1663	A	B	A	999	999	Beals
+test-1664	B	A	B	999	999	Rowley
+test-1665	N	B	A	880	998	(asks)
+test-1666	A	B	A	596	999	(asks)
+test-1667	A	B	A	999	999	Sudha Murthy
+test-1668	B	A	B	991	999	Hannah Mills
+test-1669	A	A	A	996	999	Kavita
+test-1670	B	B	B	543	999	(asks)
+test-1671	A	A	A	997	999	Anne
+test-1672	B	A	B	999	999	Anne
+test-1673	B	A	B	997	999	Bertha Poster
+test-1674	B	B	B	889	999	(asks)
+test-1675	B	A	B	999	999	Kawada
+test-1676	N	B	B	481	998	(asks)
+test-1677	B	B	B	999	999	Adele
+test-1678	B	B	A	974	999	Abby
+test-1679	A	B	A	940	999	Jean
+test-1680	B	A	B	996	999	Louise
+test-1681	A	B	A	993	999	Thompson
+test-1682	N	B	A	683	999	(asks)
+test-1683	A	A	A	946	999	Joanna
+test-1684	A	B	A	999	999	Joan Holland
+test-1685	A	B	N	650	997	(asks)
+test-1686	A	B	A	999	999	Earhart
+test-1687	B	B	B	998	999	Binney
+test-1688	A	A	A	999	999	Sadie
+test-1689	A	A	A	998	999	Jane Colten
+test-1690	A	A	B	632	997	(asks)
+test-1691	A	B	B	996	999	Severa
+test-1692	A	B	A	980	999	Deulen
+test-1693	B	B	B	808	999	(asks)
+test-1694	A	A	A	999	999	Anne
+test-1695	B	B	A	941	992	Dionne Warwick
+test-1696	A	A	A	993	999	Matsumoto
+test-1697	N	A	B	479	998	(asks)
+test-1698	N	B	B	680	999	(asks)
+test-1699	A	A	A	996	999	Ivanovic
+test-1700	A	B	A	421	997	(asks)
+test-1701	A	A	A	999	999	Errichiello
+test-1702	B	A	B	999	999	Errichiello
+test-1703	B	B	B	897	999	(asks)
+test-1704	N	B	B	917	999	Mizuki
+test-1705	A	A	A	924	999	Melissa
+test-1706	A	A	A	995	999	Catherine
+test-1707	B	B	B	993	999	Pooja
+test-1708	A	B	A	965	999	Sapna
+test-1709	B	A	B	707	998	(asks)
+test-1710	A	B	A	996	999	Barbara Harrison
+test-1711	B	B	A	903	999	Catherine
+test-1712	A	A	A	981	999	Kitty Wilde
+test-1713	A	B	A	999	999	Thyra of Denmark
+test-1714	B	B	B	999	999	Miranda
+test-1715	A	B	A	999	999	Eve
+test-1716	A	B	A	999	999	Margery Poulet
+test-1717	A	B	B	998	999	Elizabeth
+test-1718	A	A	A	999	999	Wragg
+test-1719	N	B	A	441	997	(asks)
+test-1720	A	B	A	695	999	(asks)
+test-1721	B	B	B	999	999	Tatyana
+test-1722	B	A	B	998	999	Gabriel
+test-1723	A	B	B	941	999	Marie Antoinette
+test-1724	A	B	A	999	999	Kate
+test-1725	A	A	B	859	998	(asks)
+test-1726	B	A	B	995	999	Scarlett
+test-1727	B	A	B	999	999	Julia Flyte
+test-1728	N	A	B	999	999	Roxy
+test-1729	A	A	A	994	999	Hasell
+test-1730	B	B	B	988	999	Evelyn Vernon
+test-1731	B	B	B	999	999	Belle
+test-1732	B	B	B	921	999	Fowlkes
+test-1733	B	B	B	581	999	(asks)
+test-1734	N	B	B	431	999	(asks)
+test-1735	B	B	A	977	999	Harriet Winslow Sewall
+test-1736	A	A	A	985	999	Caroline A. Bockius
+test-1737	B	B	B	685	999	(asks)
+test-1738	B	B	B	977	999	Ellin
+test-1739	A	A	A	408	997	(asks)
+test-1740	B	B	B	999	999	Wang
+test-1741	A	B	A	999	999	Shanna
+test-1742	A	A	A	999	999	Carole Rosenthal
+test-1743	A	B	A	988	999	Jacquie
+test-1744	B	A	B	987	998	Brown
+test-1745	N	B	B	737	998	(asks)
+test-1746	A	A	A	999	999	Melchora
+test-1747	B	B	B	952	998	Astrid
+test-1748	A	B	A	985	999	Soledad
+test-1749	A	A	A	996	999	Soledad
+test-1750	B	A	B	998	999	Isabella Fenwick
+test-1751	A	A	A	980	999	Barker
+test-1752	B	A	B	997	999	Sheila Scott
+test-1753	A	B	A	745	996	(asks)
+test-1754	A	A	B	887	998	(asks)
+test-1755	N	B	B	693	996	(asks)
+test-1756	A	B	N	540	999	(asks)
+test-1757	A	A	A	869	998	(asks)
+test-1758	A	A	A	991	999	Dorothea Wilhelmine
+test-1759	A	A	A	540	999	(asks)
+test-1760	B	B	B	714	999	(asks)
+test-1761	A	A	A	993	999	Bryers
+test-1762	A	A	A	904	998	Michele
+test-1763	A	B	A	998	999	Michele
+test-1764	B	B	B	980	999	Clara Blanche Ellis Starr
+test-1765	A	B	A	997	999	Hyland
+test-1766	N	B	B	579	993	(asks)
+test-1767	B	B	B	998	999	Yuko Oshima
+test-1768	B	B	B	943	999	Ronnie
+test-1769	N	B	A	611	998	(asks)
+test-1770	A	A	A	988	999	Haley
+test-1771	A	B	B	988	999	Missy
+test-1772	B	B	A	585	999	(asks)
+test-1773	A	A	A	949	999	Hedwig Elizabeth Charlotte of Holstein-Gottorp
+test-1774	A	A	A	938	999	Anne Gerety
+test-1775	A	B	A	974	998	Fitton
+test-1776	B	A	B	996	999	Armatrading
+test-1777	A	A	A	951	999	Susan Margaret Rogers Gunn
+test-1778	B	B	B	998	999	Valentina
+test-1779	B	A	B	996	999	Emma
+test-1780	B	A	B	996	999	Bammer
+test-1781	B	A	B	999	999	Schleiermacher
+test-1782	B	A	B	908	999	Wills
+test-1783	B	B	B	826	999	(asks)
+test-1784	A	A	A	998	999	Clark
+test-1785	N	B	A	399	996	(asks)
+test-1786	A	A	A	999	999	Drucker
+test-1787	B	A	A	999	999	Oxana
+test-1788	A	A	A	999	999	Nancy Ogden
+test-1789	N	A	A	839	999	(asks)
+test-1790	A	A	A	953	999	Brigitta
+test-1791	A	A	A	979	999	Florence White
+test-1792	N	B	N	591	992	(asks)
+test-1793	A	B	A	988	999	Gernon
+test-1794	B	A	B	950	999	Alice
+test-1795	B	B	B	888	999	(asks)
+test-1796	A	A	A	993	999	Karen Harris
+test-1797	A	A	A	995	999	Elizabeth
+test-1798	B	A	B	999	999	Moa
+test-1799	N	A	B	798	999	(asks)
+test-1800	A	B	A	999	999	Shirley Jackson
+test-1801	B	A	B	999	999	Shirley Jackson
+test-1802	B	A	B	998	999	Lilly
+test-1803	A	A	A	988	999	Veloso
+test-1804	A	A	A	968	999	Johanna Sophia
+test-1805	A	B	A	999	999	Sara
+test-1806	A	B	A	848	999	(asks)
+test-1807	A	A	A	803	999	(asks)
+test-1808	B	B	A	857	999	(asks)
+test-1809	A	A	A	907	999	Rachel
+test-1810	A	A	A	741	996	(asks)
+test-1811	A	A	A	999	999	Laura
+test-1812	A	B	A	999	999	Doris Fitton
+test-1813	A	B	A	999	999	Lenora
+test-1814	N	B	A	773	998	(asks)
+test-1815	A	B	A	992	999	Haylee
+test-1816	B	A	B	995	999	Elizabeth Gillies
+test-1817	B	B	B	992	999	Gubelmann
+test-1818	B	B	B	999	999	Kira
+test-1819	B	B	B	995	999	Jalosuo
+test-1820	B	B	B	993	999	Bacall
+test-1821	A	B	A	998	999	Michelle
+test-1822	A	B	A	912	999	Aguilera
+test-1823	N	B	B	644	996	(asks)
+test-1824	B	A	B	999	999	Leanne
+test-1825	A	B	A	996	999	Claudia Cron
+test-1826	A	B	A	995	999	Victoire
+test-1827	A	A	A	995	999	Polly
+test-1828	B	A	B	998	999	Sharon
+test-1829	A	A	A	998	999	Kathy
+test-1830	B	B	B	996	999	Palin
+test-1831	A	B	A	999	999	Harrower
+test-1832	N	B	B	996	999	Goodson
+test-1833	A	B	A	986	999	Queenie
+test-1834	A	B	A	985	999	Susan Maria Smith
+test-1835	B	B	B	993	999	Macpherson
+test-1836	A	B	A	998	999	Kuznetsova
+test-1837	B	B	B	557	999	(asks)
+test-1838	A	A	A	999	999	Eva Marcille
+test-1839	B	B	B	972	999	Jillian Mayer
+test-1840	B	A	B	978	999	Nellie Tayloe Ross
+test-1841	N	B	A	807	975	(asks)
+test-1842	A	A	A	935	999	Kim
+test-1843	N	B	A	827	998	(asks)
+test-1844	B	B	B	999	999	Miss Ellie
+test-1845	B	B	B	952	999	Zimmerman
+test-1846	B	B	A	916	999	Maude
+test-1847	N	B	A	809	996	(asks)
+test-1848	A	B	A	936	998	Rosalind Hinde
+test-1849	B	B	B	992	999	Wilhelmine
+test-1850	A	A	A	996	999	Isobel Louise Sophie Guthrie
+test-1851	B	B	B	999	999	Daly
+test-1852	B	B	A	495	999	(asks)
+test-1853	B	A	A	725	999	(asks)
+test-1854	A	A	B	485	997	(asks)
+test-1855	A	A	A	990	999	Lombard
+test-1856	A	A	A	994	999	Lucy
+test-1857	B	A	B	999	999	Lucy
+test-1858	A	A	A	998	999	Mori
+test-1859	A	B	A	998	999	Meg
+test-1860	A	B	A	845	997	(asks)
+test-1861	A	B	A	999	999	Signoret
+test-1862	B	A	B	997	999	Signoret
+test-1863	N	B	B	607	995	(asks)
+test-1864	A	A	B	996	999	Margery
+test-1865	B	B	B	992	999	Phillips
+test-1866	B	B	B	981	999	Jeanne
+test-1867	B	B	B	773	999	(asks)
+test-1868	A	A	A	993	999	Elizabeth
+test-1869	B	A	B	999	999	Minogue
+test-1870	B	B	B	979	999	Lehmann
+test-1871	B	A	B	826	999	(asks)
+test-1872	B	B	B	999	999	Oksana
+test-1873	B	A	A	769	999	(asks)
+test-1874	A	A	B	524	999	(asks)
+test-1875	B	B	B	999	999	Eleanor
+test-1876	B	B	B	999	999	Eleanor
+test-1877	A	A	A	997	999	Ana Luisa Bronfman Weinstein
+test-1878	A	B	A	908	998	Anna
+test-1879	B	B	B	697	999	(asks)
+test-1880	A	A	A	909	999	Ana*s Nin
+test-1881	B	B	B	903	999	Sharon
+test-1882	A	A	A	983	999	Mary
+test-1883	A	B	A	997	999	Luisa Maria
+test-1884	B	A	A	822	999	(asks)
+test-1885	B	A	A	994	999	Anjali
+test-1886	B	B	A	484	998	(asks)
+test-1887	A	A	A	991	999	Joyce Anderson
+test-1888	A	A	B	360	998	(asks)
+test-1889	B	A	B	497	999	(asks)
+test-1890	B	B	B	987	999	Beatrice
+test-1891	B	B	B	929	999	Grace
+test-1892	B	A	B	726	999	(asks)
+test-1893	A	B	A	998	999	Graf
+test-1894	A	A	A	996	999	Elizabeth
+test-1895	A	A	A	751	998	(asks)
+test-1896	A	B	A	999	999	Vivien
+test-1897	A	B	B	965	998	Flor
+test-1898	B	B	B	813	999	(asks)
+test-1899	A	A	A	996	999	Mount
+test-1900	A	B	A	990	999	Jane Lane
+test-1901	N	B	A	606	998	(asks)
+test-1902	A	A	B	983	997	Alma
+test-1903	A	B	A	410	998	(asks)
+test-1904	A	B	B	997	999	Sosa
+test-1905	B	B	B	958	999	Anna
+test-1906	B	A	B	934	999	Catherine ``Kate'' Carter Corbin
+test-1907	A	B	A	999	999	Azarenka
+test-1908	B	A	B	882	999	(asks)
+test-1909	B	B	A	959	999	Bobbi
+test-1910	A	A	B	972	998	Christine Payne
+test-1911	B	A	B	995	999	Muriel
+test-1912	A	B	A	999	999	Kozlova
+test-1913	A	A	A	473	999	(asks)
+test-1914	B	B	B	999	999	Delectorskaya
+test-1915	A	A	A	999	999	Peggy Parish
+test-1916	A	A	A	982	999	MacColl
+test-1917	A	B	A	999	999	Olga
+test-1918	B	A	B	995	999	Mina Shum
+test-1919	B	B	B	988	999	Ellen
+test-1920	A	A	A	921	999	Teagan
+test-1921	N	B	A	671	996	(asks)
+test-1922	N	B	A	394	996	(asks)
+test-1923	N	A	B	970	998	Shirley Murdock
+test-1924	B	B	B	958	999	Kinser
+test-1925	A	B	A	998	999	Sybil Marjorie Cuffe
+test-1926	B	B	A	842	998	(asks)
+test-1927	N	B	A	703	998	(asks)
+test-1928	A	A	A	982	999	Ramona
+test-1929	A	A	A	999	999	Tori
+test-1930	N	B	N	449	997	(asks)
+test-1931	B	B	B	998	999	White
+test-1932	B	B	B	441	997	(asks)
+test-1933	B	A	B	587	999	(asks)
+test-1934	A	A	A	681	997	(asks)
+test-1935	B	A	A	998	999	Shirazi
+test-1936	B	B	B	968	999	Rosa
+test-1937	A	A	A	999	999	Ray
+test-1938	A	B	A	998	999	Hema Malini
+test-1939	A	B	A	984	998	Dent
+test-1940	A	A	A	849	999	(asks)
+test-1941	B	B	N	675	998	(asks)
+test-1942	B	A	A	941	999	Shirley
+test-1943	B	B	A	726	997	(asks)
+test-1944	A	A	B	977	999	Nelly Sachs
+test-1945	B	B	B	997	999	Johanna
+test-1946	B	B	B	920	999	Juliana
+test-1947	B	B	B	928	999	Ruth Ansel
+test-1948	B	B	A	831	999	(asks)
+test-1949	B	B	A	565	998	(asks)
+test-1950	B	A	B	972	999	O'Sullivan
+test-1951	B	B	A	881	999	(asks)
+test-1952	A	A	A	867	999	(asks)
+test-1953	A	B	A	991	999	Marulanda
+test-1954	A	B	A	878	999	(asks)
+test-1955	B	B	B	998	999	Naomi
+test-1956	B	B	B	867	999	(asks)
+test-1957	B	A	B	853	999	(asks)
+test-1958	A	B	A	973	999	Agnes Nixon
+test-1959	A	B	B	945	999	Constance
+test-1960	B	B	B	819	999	(asks)
+test-1961	A	A	B	546	999	(asks)
+test-1962	B	A	B	999	999	Agathe Uwilingiyimana
+test-1963	N	B	A	514	998	(asks)
+test-1964	N	B	B	584	999	(asks)
+test-1965	B	A	B	755	998	(asks)
+test-1966	A	A	B	995	999	Motz
+test-1967	B	A	B	998	999	Lana
+test-1968	B	A	B	995	999	Laura
+test-1969	B	B	B	985	999	Jane Goodall
+test-1970	N	B	N	503	998	(asks)
+test-1971	N	B	B	916	999	Ann Powers
+test-1972	B	B	B	999	999	Arwa
+test-1973	A	B	A	887	998	(asks)
+test-1974	B	B	A	814	998	(asks)
+test-1975	A	B	B	993	999	Kelly
+test-1976	B	B	A	982	999	Lady Dedlock
+test-1977	A	B	A	985	999	Liu
+test-1978	A	A	A	947	999	Kayla
+test-1979	A	B	A	995	999	Sanchez
+test-1980	A	A	A	998	999	Catherine
+test-1981	B	B	B	611	999	(asks)
+test-1982	B	B	A	990	998	Donna
+test-1983	B	B	B	998	999	Caroline Matilda
+test-1984	B	B	B	982	999	Cook
+test-1985	B	A	A	780	999	(asks)
+test-1986	B	B	A	577	999	(asks)
+test-1987	A	B	A	998	999	Margaret Tyndal
+test-1988	A	B	A	998	999	Ruth
+test-1989	B	B	B	999	999	Sadie
+test-1990	A	A	A	942	999	Elizabeth Mann
+test-1991	B	A	B	993	999	Civille
+test-1992	B	B	B	999	999	Johnson
+test-1993	A	B	A	995	999	Holly Stevens
+test-1994	B	B	B	979	999	Miss Foozie
+test-1995	A	A	A	997	999	Goolagong Cawley
+test-1996	A	B	A	755	998	(asks)
+test-1997	A	A	A	999	999	Esther Sheryl Wood
+test-1998	A	A	A	454	998	(asks)
+test-1999	A	B	A	999	999	Irma
+test-2000	A	A	A	574	998	(asks)

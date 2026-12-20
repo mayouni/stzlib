@@ -97,3 +97,24 @@ written prose; Aicha's own lines are their own measurement. GAP has been public 
 text may have read its passages. The position-rule counts on `gap-test.tsv` were made before this rule (the table
 above), so `opens` was chosen knowing it is the best of the three on both files; the model and its level were chosen
 on the tuning rows alone, and no model has run on `gap-test.tsv`.
+
+## The judged run (2026-12-20)
+
+`gap-test.tsv`, all 2,000 rows, judged once with the rule above on stzlib `941482663` (the rule's own commit), on
+haro v0.85 with the GPU: `results/s4d_test.txt`, and `results/s4d_test.journal` with one line for each of the 2,000
+model calls. Granite 4.0 1B, 95 minutes of model time.
+
+| way | right | wrong | asked | cost |
+|---|---|---|---|---|
+| ask always | 0 | 0 | 2,000 | 2,000 |
+| rule `opens` | 1,011 | 989 | 0 | 2,967 |
+| model@90 | 1,209 | 181 | 610 | **1,153** |
+| through the machine at 90% | 1,209 | 181 | 610 | 1,153 |
+
+1. **The machine holds what it chose**: the reading in place after `PutChoice` differs from the model's choice 0 times
+   in 2,000. The run is a verdict.
+2. **ADOPTED**: model@90 costs 1,153, under the 2,000 of asking always.
+
+Of the 181 wrong answers, 133 name the other person and 48 name a person where the pronoun stands for neither; of the
+227 rows of that kind, 179 are asked. Level 90 is the cheapest level on these rows too (85: 1,176; 95: 1,174), and
+its cost a row, 0.58, matches the tuning rows' 0.57. The model's first letter is the right one on 1,518 rows.
