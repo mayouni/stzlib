@@ -1022,6 +1022,25 @@ from**: five readers looked for the step and found none. The place is the book's
 (TESTOOR-BOOK-ONLINE-01, below), and chapter 9 gets the step when it exists. From the Haro desk, still open: a release
 at v0.86 or later for chapter 9 (TESTOOR-BOOK-HARORELEASE-01).
 
+**The conclusion, drafted 2026-12-20** (testoor-book 98871f6, on the Principal's "continue"). "Seven principles for the
+agentic era" is a page of its own, without the ten elements of a chapter (testoor-book FORM-05): the contents' sentence in
+bold, word for word; the seven principles side by side, each with the habit it replaces and what the book shows of it;
+what the gate gets from them; why Haro does more; that a person reads the record and decides; the reach beyond one project,
+at its true size, one program in Python and five of the seven principles at work in it; the book's own run; and one
+sentence of the cover for each of the three readers. It holds no run. A fact-check against every chapter it names found
+fourteen statements larger than the chapters, and each changed the page: the gate of Part X asks every claim to be true,
+and a grade for each tier is its next step; the functions that read a value come from the authors' list, not the graph; a
+person's verdict enters a record only on a run given the people's verdicts (testoor-book `research/verify/53.md`).
+
+**The book is ready for its public repository** (testoor-book PUBLISH-01): `LICENSE.md` in the house's shape, a public
+`README.md` in the house's voice, the reader committed at `en/index.html` with the house's colophon line and a Draft
+banner on every page, and chapter 9's step 2, which copies the book's examples from `github.com/mayouni/testoor-book`.
+The house's gates on the book: `tree` passed; `history` passed with two warnings (the author's name and address on every
+commit, as on the other books; one folder of this machine in an earlier commit of a research note). The reader carries 65
+phrases that the house's voice rule lists, nearly all the book's own subject: the fifth verdict, "a person has not yet
+judged it", and a test that "did not run". How the house reads them is the house's decision. Creating the repository and
+pinning it in the house wait for the Principal's "go", which the house's rule asks at the moment of publishing.
+
 **The book's online repository, and the AYOUNI site (TESTOOR-BOOK-ONLINE-01).** The Principal, in chat, 2026-12-20:
 "later, do not forget to make the book online repo on github and add it to the AYOUNI site". Decided by him: this
 desk makes the book's public repository on GitHub and adds the book to the AYOUNI site once the remaining parts are
