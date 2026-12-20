@@ -5587,6 +5587,47 @@ left to a generator, under 9% of the forward, and GK4 showed that removing six d
 from noise on this machine. The effort that would move this network is the matmul rate (the GK2 line), not a
 generator around it.
 
+## GS3 DECIDED BUILD — the force layout on the GPU: 100 times faster at 10,000 nodes, routed above a measured size (2026-12-20)
+
+**What was measured** (`base/test/graphics/force_gpu_probe.haro`, haro.exe v0.86, RTX 3050, this desk's engine;
+nothing heavy running). The same graph (three formula-built links a node), the same golden-angle seed and the 160
+rounds `stzGraphCanvas._LayoutForce` asks for, through the engine's `graph_layout.force` (the processor, what the face
+calls today) and through `graph_layout_determinism.ring`'s kernel taking its parameters as the plane's kernels do,
+all 160 rounds in one batch, one upload and one read-back (the second of two runs, device already awake):
+
+| nodes | processor | GPU | gain | mean edge length, processor / GPU (ideal k) |
+|---|---|---|---|---|
+| 200 | 11.7 ms | 9.0 ms | 1.3x | 244.1 / 245.1 (70.7) |
+| 1,000 | 224 ms | 29 ms | 7.6x | 182.9 / 181.7 (31.6) |
+| 2,000 | 897 ms | 56 ms | 16x | 160.4 / 160.2 (22.4) |
+| 5,000 | 6.40 s | 0.111 s | 58x | 142.1 / 141.7 (14.1) |
+| 10,000 | 24.2 s | 0.238 s | **102x** | 122.9 / 122.8 (10.0) |
+
+**What the numbers say.** The processor's cost grows with the square of the node count, as the algorithm does; the
+GPU's grows far slower. Below a few hundred nodes the two are even; from 2,000 the GPU wins even when it must first
+start the device (224 to 299 ms cold, measured in this plan's device-init section). The two layouts are equally good
+by the measure the algorithm optimises (mean edge length within 0.8% at every size) but are NOT the same picture:
+the GPU's division and square root round differently from the processor's, and 160 rounds of a force simulation
+carry that difference to a different arrangement (a node's two places up to 95 to 190 units apart). On one card
+the GPU layout is the same bytes in every run (`graph_layout_determinism.ring`, four processes).
+
+**Decision, under PRINCIPAL-ASSESSNOTDEFER-01: BUILD.** The opportunity is large and measured (a 10,000-node graph
+from 24 s to a quarter of a second; 5,000 from 6.4 s to 0.11 s), and the cost is small: the kernel exists and is
+guarded, and the plane's seam rules (threshold before the device, counted refusal, the processor kept as the
+reference) are already written. How it is built:
+
+- in the engine, beside `graph_layout.force`, as a silent seam: the GPU only at or above a node count measured per
+  adapter with the cold start counted (about 1,500 on this machine), the processor below it and on any refusal;
+- the processor stays the reference, so a graph below the line draws exactly as today: every picture in the
+  graphics desk's guards is far below it;
+- a face option that forces the processor (`:Device = :CPU`) for a caller who needs the same bytes on every
+  machine, since a large graph laid out on the GPU is a different, equally good arrangement;
+- a guard: layout quality within a band of the processor's at every size, the same bytes in two runs on the GPU,
+  the route taken and refused counted, and the line honoured.
+
+**Owner.** The plan names GS3 the graphics desk's (`graph_layout.zig`, `stzGraphCanvas`); this desk proposes to build
+it and has told that desk before touching its files.
+
 ## NEXT — after the charge (written 2026-10-28): from a checked teaching tool to a production GPU layer
 
 **Where the plane stands.** The charge GK3 to KP3 is through. A kernel can
