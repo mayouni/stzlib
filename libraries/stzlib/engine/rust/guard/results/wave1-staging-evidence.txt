@@ -1,0 +1,55 @@
+WAVE 1 ON STAGING -- the three checks of WAVE-1.md (stzlib-rust desk, 2026-12-20)
+
+Staging: the Haro desk's build_engine.py --rust (haro 7ce91b5) from stzlib 56edd11f5, 66 Zig domains and 30 Rust
+groups, the Zig ones kept in zig-out/zig-replaced. haro.exe: the build of 2026-12-17 21:28 for every run below.
+
+== check 1: bytes
+BUILT.txt equals the staged DLL: 30 of 30. Staged DLL against this desk's own cold build of 56edd11f5: equal in
+30 of 30 with the PE link time, checksum and export time masked (RUST-REPRO-TIMESTAMP-01, fixed in 0c9de8fc4;
+rows in rust-repro-timestamp.txt).
+
+== check 2: the 30 guards on staging, refusal cases included
+adverb: ALL GREEN: 96 of 96
+arith: ALL GREEN: 71 of 71
+bits: ALL GREEN: 151 of 151
+cache: ALL GREEN: 97 of 97
+ccode: ALL GREEN: 63 of 63
+codec: ALL GREEN: 70 of 70
+constraint: ALL GREEN: 105 of 105
+deepops: ALL GREEN: 71 of 71
+display: ALL GREEN: 116 of 116
+embed: ALL GREEN: 61 of 61
+gridnav: ALL GREEN: 95 of 95
+namedvars: ALL GREEN: 114 of 114
+numtheory: ALL GREEN: 172 of 172
+pattern: ALL GREEN: 105 of 105
+profiler: ALL GREEN: 92 of 92
+reaxis: ALL GREEN: 72 of 72
+relations: ALL GREEN: 83 of 83
+sectmerge: ALL GREEN: 79 of 79
+sequence: ALL GREEN: 81 of 81
+similarity: ALL GREEN: 63 of 63
+smallfn: ALL GREEN: 136 of 136
+solver: ALL GREEN: 69 of 69
+splitter: ALL GREEN: 120 of 120
+statemachine: ALL GREEN: 136 of 136
+stream: ALL GREEN: 111 of 111
+stringart: ALL GREEN: 82 of 82
+text: ALL GREEN: 101 of 101
+time: ALL GREEN: 35 of 35
+uuid: ALL GREEN: 86 of 86
+validator: ALL GREEN: 130 of 130
+total: 30 of 30 green, 2,863 assertions
+
+== check 3: the 784 programs, staging against a copy of staging with its own 30 Zig libraries put back
+(the Zig side of the rehearsal used an older Zig engine, so it is not the control: 84 differed against it, a
+number that mixes the 66 rebuilt Zig domains in).
+tests compared 784: SAME 710, DIFFER 72, NOTHING-TO-COMPARE 2
+exit code changes, 4:
+  perf/metrics_monitor 0 -> 1: RUST-SWITCHREFUSAL-01, ruled (the library passes 49.53 ms where a whole number is asked)
+  reactive/62_reactor_https 0 -> 1: a live fetch from a public host; rerun twice on each side: passes on both
+  system/wasm and system/deployment 1 -> 0: fail on the copy only, which has no build.zig for them to read
+the other 68 differ in live values only: times and their ratios, rates, the kernel a timing picks, salts and
+seeds, wall-clock and epoch readings, ports, the engine folder's path, tick counts of a timed host, and
+testoor_reader counting the scratch folder system/deployment left on the copy when it failed there.
+13 of the 68 were not among the rehearsal's 64; each was read and is of the kinds above.

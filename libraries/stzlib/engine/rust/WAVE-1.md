@@ -88,3 +88,18 @@ was the runtime, not the 30 libraries, and the sweep was stopped and run again. 
 prefix and probing one program.
 
 The whole comparison is `guard/results/wave1-rehearsal-evidence.txt`.
+
+## The staging build: passed (2026-12-20)
+
+Built by the Haro desk with `build_engine.py --rust` (haro 7ce91b5) from stzlib 56edd11f5, and checked by this desk
+with the haro.exe of 2026-12-17 21:28:
+
+- **Check 1:** BUILT.txt equals the staged libraries, 30 of 30, and each equals this desk's own build once the link
+  time, checksum and export time are masked. A build now writes no link time (RUST-REPRO-TIMESTAMP-01, 0c9de8fc4),
+  so from wave 2 the comparison is byte for byte.
+- **Check 2:** the 30 guards, 30 green, 2,863 assertions.
+- **Check 3:** 784 programs against a copy of staging with its own 30 Zig libraries put back: 710 the same, 72
+  different, 2 with nothing to compare. Four exit codes change: one is RUST-SWITCHREFUSAL-01, one is a live fetch that
+  passes on rerun on both sides, and two fail only on the copy. The other 68 differ in live values.
+
+The whole record is `guard/results/wave1-staging-evidence.txt`.
