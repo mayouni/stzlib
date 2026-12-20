@@ -56,6 +56,23 @@ pub fn right(s: []const u8, n: usize) []const u8 {
     return s[s.len - n ..];
 }
 
+/// A file's bytes as UTF-8 text. `>` in Windows PowerShell 5.1 writes UTF-16 with a mark at its start, and some editors
+/// write UTF-8 with one: both are read as the text they hold. A file with no mark is returned as it is.
+pub fn asUtf8(a: Allocator, raw: []const u8) ![]const u8 {
+    if (raw.len >= 3 and raw[0] == 0xEF and raw[1] == 0xBB and raw[2] == 0xBF) return raw[3..];
+    if (raw.len < 2) return raw;
+    const little = raw[0] == 0xFF and raw[1] == 0xFE;
+    const big = raw[0] == 0xFE and raw[1] == 0xFF;
+    if (!little and !big) return raw;
+    const units = try a.alloc(u16, (raw.len - 2) / 2);
+    for (units, 0..) |*u, i| {
+        const x: u16 = raw[2 + 2 * i];
+        const y: u16 = raw[3 + 2 * i];
+        u.* = std.mem.nativeToLittle(u16, if (little) (y << 8) | x else (x << 8) | y);
+    }
+    return std.unicode.utf16LeToUtf8Alloc(a, units) catch raw;
+}
+
 pub fn lowerAscii(a: Allocator, s: []const u8) ![]u8 {
     const out = try a.alloc(u8, s.len);
     for (s, 0..) |c, i| out[i] = if (c >= 'A' and c <= 'Z') c + 32 else c;
@@ -310,4 +327,21 @@ test "the JSON string writer escapes five bytes and no others" {
     var b = Buf.init(arena.allocator());
     try b.js("a\"b\\c\td\ne\rf\x01\xc3\xa9");
     try testing.expectEqualStrings("\"a\\\"b\\\\c\\td\\ne\\rf\x01\xc3\xa9\"", try b.done());
+}
+
+test "a file that a shell wrote in UTF-16, or an editor with a mark, is read as the text it holds" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // UTF-16, little end first, as `>` writes it in Windows PowerShell 5.1: "FILE|a" and a line end
+    const le = [_]u8{ 0xFF, 0xFE, 'F', 0, 'I', 0, 'L', 0, 'E', 0, '|', 0, 'a', 0, '\r', 0, '\n', 0 };
+    try testing.expectEqualStrings("FILE|a\r\n", try asUtf8(a, &le));
+    // the same, big end first, with a letter outside ASCII (U+00E9)
+    const be = [_]u8{ 0xFE, 0xFF, 0, 'c', 0, 0xE9 };
+    try testing.expectEqualStrings("c\xC3\xA9", try asUtf8(a, &be));
+    // UTF-8 with a mark: the mark is dropped
+    try testing.expectEqualStrings("{}", try asUtf8(a, "\xEF\xBB\xBF{}"));
+    // no mark: the bytes as they are
+    try testing.expectEqualStrings("FILE|a", try asUtf8(a, "FILE|a"));
+    try testing.expectEqualStrings("", try asUtf8(a, ""));
 }

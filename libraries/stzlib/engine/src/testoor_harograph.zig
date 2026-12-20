@@ -183,8 +183,9 @@ pub fn normPath(a: Allocator, p: []const u8) ![]const u8 {
     return std.mem.join(a, "/", parts.items);
 }
 
-fn fold(a: Allocator, s: []const u8) ![]const u8 {
-    return T.lowerAscii(a, s);
+/// a name as the unit's language compares it: Haro takes no account of capital letters, another language does
+fn fold(a: Allocator, ascii: bool, s: []const u8) ![]const u8 {
+    return if (ascii) T.lowerAscii(a, s) else s;
 }
 
 fn field(fs: []const []const u8, i: usize) []const u8 {
@@ -230,10 +231,26 @@ pub fn fromLinesWith(a: Allocator, text: []const u8, root: ?[]const u8, opts: Op
     // the tool answers, or nobody does and the record is not complete (TESTOOR_PROTOCOL_3.md section 6.23)
     var language: []const u8 = "haro";
     var looked_late = false;
+    // the language is read before any other line, since it decides how two names are compared
+    {
+        var first = std.mem.splitScalar(u8, text, '\n');
+        while (first.next()) |raw| {
+            const l = std.mem.trimRight(u8, raw, "\r");
+            if (std.mem.startsWith(u8, l, "LANG|") and l.len > 5) {
+                language = try std.ascii.allocLowerString(a, l[5..]);
+                break;
+            }
+        }
+    }
+    // Haro compares two names without regard to capital letters; a unit in another language compares them as spelled
+    const ascii = std.mem.eql(u8, language, "haro");
+    // a line `CALL|x|*|late|n` whose function no line lists: the call is somewhere the record cannot place
+    var unlisted: usize = 0;
+    var first_unlisted: []const u8 = "";
 
     const add = struct {
-        fn node(al: Allocator, ns: *std.ArrayList(Node), ix: *std.StringHashMap(usize), n: Node) !void {
-            const k = try fold(al, n.id);
+        fn node(al: Allocator, asc: bool, ns: *std.ArrayList(Node), ix: *std.StringHashMap(usize), n: Node) !void {
+            const k = try fold(al, asc, n.id);
             if (ix.contains(k)) return; // a name defined twice: the first stands, as the graph's order says
             try ix.put(k, ns.items.len);
             try ns.append(al, n);
@@ -260,20 +277,20 @@ pub fn fromLinesWith(a: Allocator, text: []const u8, root: ?[]const u8, opts: Op
             try classes.append(a, .{ .name = field(fs.items, 1), .parent = field(fs.items, 2), .file = file, .line = lineNo(field(fs.items, 3)) });
         } else if (std.mem.eql(u8, tag, "FUNC")) {
             const name = field(fs.items, 1);
-            try add.node(a, &nodes, &index, .{ .id = name, .name = name, .kind = "function", .file = file, .line = lineNo(field(fs.items, 2)) });
-            if (files.items.len > 0) try files.items[files.items.len - 1].defs.append(a, .{ .line = lineNo(field(fs.items, 2)), .node = index.get(try fold(a, name)) });
+            try add.node(a, ascii, &nodes, &index, .{ .id = name, .name = name, .kind = "function", .file = file, .line = lineNo(field(fs.items, 2)) });
+            if (files.items.len > 0) try files.items[files.items.len - 1].defs.append(a, .{ .line = lineNo(field(fs.items, 2)), .node = index.get(try fold(a, ascii, name)) });
         } else if (std.mem.eql(u8, tag, "METHOD")) {
             const name = field(fs.items, 2);
             const id = try std.mem.concat(a, u8, &.{ field(fs.items, 1), ".", name });
             const before = nodes.items.len;
-            try add.node(a, &nodes, &index, .{ .id = id, .name = name, .kind = "method", .file = file, .line = lineNo(field(fs.items, 3)) });
+            try add.node(a, ascii, &nodes, &index, .{ .id = id, .name = name, .kind = "method", .file = file, .line = lineNo(field(fs.items, 3)) });
             if (nodes.items.len > before) {
-                const k = try fold(a, name);
+                const k = try fold(a, ascii, name);
                 const gop = try by_name.getOrPut(k);
                 if (!gop.found_existing) gop.value_ptr.* = .empty;
                 try gop.value_ptr.append(a, before);
             }
-            if (files.items.len > 0) try files.items[files.items.len - 1].defs.append(a, .{ .line = lineNo(field(fs.items, 3)), .node = index.get(try fold(a, id)) });
+            if (files.items.len > 0) try files.items[files.items.len - 1].defs.append(a, .{ .line = lineNo(field(fs.items, 3)), .node = index.get(try fold(a, ascii, id)) });
         } else if (std.mem.eql(u8, tag, "UNFINISHED")) {
             try unfinished.append(a, field(fs.items, 1));
         } else if (std.mem.eql(u8, tag, "CALL")) {
@@ -281,7 +298,7 @@ pub fn fromLinesWith(a: Allocator, text: []const u8, root: ?[]const u8, opts: Op
             if (std.mem.eql(u8, from, "<top>")) {
                 if (!opts.tops) continue;
                 from = try std.mem.concat(a, u8, &.{ "<top>:", file });
-                try add.node(a, &nodes, &index, .{ .id = from, .name = "<top>", .kind = "top", .file = file, .line = 0 });
+                try add.node(a, ascii, &nodes, &index, .{ .id = from, .name = "<top>", .kind = "top", .file = file, .line = 0 });
             }
             // a call by a name built at run time names no callee: no edge, the caller open
             if (std.mem.eql(u8, field(fs.items, 3), "late")) {
@@ -296,15 +313,15 @@ pub fn fromLinesWith(a: Allocator, text: []const u8, root: ?[]const u8, opts: Op
     var edges: std.ArrayList(Edge) = .empty;
     var no_callee: usize = 0;
     for (calls.items) |c| {
-        const from = if (index.get(try fold(a, c.from))) |i| nodes.items[i].id else c.from;
+        const from = if (index.get(try fold(a, ascii, c.from))) |i| nodes.items[i].id else c.from;
         if (!c.dynamic) {
-            const to = if (index.get(try fold(a, c.to))) |i| nodes.items[i].id else c.to;
+            const to = if (index.get(try fold(a, ascii, c.to))) |i| nodes.items[i].id else c.to;
             try edges.append(a, .{ .from = from, .to = to, .kind = "call" });
             continue;
         }
-        if (by_name.get(try fold(a, c.to))) |cands| {
+        if (by_name.get(try fold(a, ascii, c.to))) |cands| {
             for (cands.items) |i| try edges.append(a, .{ .from = from, .to = nodes.items[i].id, .kind = "dispatch" });
-        } else if (index.get(try fold(a, c.from))) |i| {
+        } else if (index.get(try fold(a, ascii, c.from))) |i| {
             if (!nodes.items[i].open) no_callee += 1;
             nodes.items[i].open = true;
         }
@@ -312,7 +329,7 @@ pub fn fromLinesWith(a: Allocator, text: []const u8, root: ?[]const u8, opts: Op
     var first_unfinished: []const u8 = "";
     var n_unfinished: usize = 0;
     for (unfinished.items) |u| {
-        if (index.get(try fold(a, u))) |i| {
+        if (index.get(try fold(a, ascii, u))) |i| {
             if (n_unfinished == 0) first_unfinished = nodes.items[i].id;
             n_unfinished += 1;
             nodes.items[i].open = true;
@@ -327,7 +344,11 @@ pub fn fromLinesWith(a: Allocator, text: []const u8, root: ?[]const u8, opts: Op
     var first_unclosed: []const u8 = "";
     // the ones haro graph names (v0.77 on): each caller open, counted once with what the files' reading below finds
     for (late_callers.items) |c| {
-        const i = index.get(try fold(a, c)) orelse continue;
+        const i = index.get(try fold(a, ascii, c)) orelse {
+            if (unlisted == 0) first_unlisted = c;
+            unlisted += 1;
+            continue;
+        };
         if (!nodes.items[i].open) {
             if (n_late == 0) first_late = try std.fmt.allocPrint(a, "{s} ({s})", .{ nodes.items[i].id, nodes.items[i].file });
             n_late += 1;
@@ -367,8 +388,8 @@ pub fn fromLinesWith(a: Allocator, text: []const u8, root: ?[]const u8, opts: Op
                 if (owner == null and !opts.tops) continue;
                 const at = if (owner) |o| o else blk: {
                     const tid = try std.mem.concat(a, u8, &.{ "<top>:", f.norm });
-                    try add.node(a, &nodes, &index, .{ .id = tid, .name = "<top>", .kind = "top", .file = f.norm, .line = 0 });
-                    break :blk index.get(try fold(a, tid)).?;
+                    try add.node(a, ascii, &nodes, &index, .{ .id = tid, .name = "<top>", .kind = "top", .file = f.norm, .line = 0 });
+                    break :blk index.get(try fold(a, ascii, tid)).?;
                 };
                 if (!nodes.items[at].open) {
                     if (n_late == 0) first_late = try std.fmt.allocPrint(a, "{s} ({s}, line {d})", .{ nodes.items[at].id, f.norm, no });
@@ -399,6 +420,10 @@ pub fn fromLinesWith(a: Allocator, text: []const u8, root: ?[]const u8, opts: Op
         if (why.items.len > 0) try why.appendSlice(a, "; ");
         try why.appendSlice(a, try std.fmt.allocPrint(a, "{d} node(s) dispatching by a name built at run time; the first: {s}", .{ n_late, first_late }));
     }
+    if (unlisted > 0) {
+        if (why.items.len > 0) try why.appendSlice(a, "; ");
+        try why.appendSlice(a, try std.fmt.allocPrint(a, "{d} call(s) by a name built at run time in a function that the lines do not list; the first: {s}", .{ unlisted, first_unlisted }));
+    }
     if (!haro_unit) {
         if (!looked_late) {
             if (why.items.len > 0) try why.appendSlice(a, "; ");
@@ -424,7 +449,7 @@ pub fn fromLinesWith(a: Allocator, text: []const u8, root: ?[]const u8, opts: Op
     try b.js(opts.subject orelse subject);
     try b.s(",\"language\":");
     try b.js(language);
-    try b.s(",\"fold\":\"ascii\",\"complete\":");
+    try b.s(if (ascii) ",\"fold\":\"ascii\",\"complete\":" else ",\"fold\":\"none\",\"complete\":");
     try b.s(if (why.items.len == 0) "true" else "false");
     try b.s(",\"why\":");
     try b.js(why.items);
@@ -576,7 +601,7 @@ test "a unit in another language: its tool answers for the calls by a built name
     try testing.expect(std.mem.indexOf(u8, silent, "\"complete\":false,\"why\":\"calls by a name built at run time not looked for: the tool that wrote the lines does not say that it looked\"") != null);
     // the tool says that it looked, and found none
     const looked = try fromLines(a, "LANG|python\nLOOKED|late\nFILE|shop.py\nFUNC|total|1\nFUNC|average|4\nCALL|average|total|static\n", null);
-    try testing.expect(std.mem.indexOf(u8, looked, "\"language\":\"python\",\"fold\":\"ascii\",\"complete\":true,\"why\":\"\"") != null);
+    try testing.expect(std.mem.indexOf(u8, looked, "\"language\":\"python\",\"fold\":\"none\",\"complete\":true,\"why\":\"\"") != null);
     // it looked and found one: the caller is open, and the record says so
     const found = try fromLines(a, "LANG|python\nLOOKED|late\nFILE|shop.py\nFUNC|total|1\nFUNC|pick|4\nCALL|pick|*|late|1\n", null);
     try testing.expect(std.mem.indexOf(u8, found, "\"complete\":false,\"why\":\"1 node(s) dispatching by a name built at run time; the first: pick (shop.py)\"") != null);
@@ -599,4 +624,25 @@ test "a file that is not Haro's is never read by Haro's forms, whatever the line
     const named = try fromLines(a, "LANG|python\nFILE|shop.py\nFUNC|pick|1\n", root);
     try testing.expect(std.mem.indexOf(u8, named, "\"complete\":false") != null);
     try testing.expect(std.mem.indexOf(u8, named, "does not say that it looked") != null);
+}
+
+test "a unit in another language compares names as they are spelled, and a late line for a function not listed is said" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // Python's Total and total are two functions; in a Haro unit they are one name, and the first stands
+    const py = try fromLines(a, "LANG|python\nLOOKED|late\nFILE|shop.py\nFUNC|total|1\nFUNC|Total|4\nCALL|Total|total|static\n", null);
+    try testing.expect(std.mem.indexOf(u8, py, "\"fold\":\"none\"") != null);
+    try testing.expect(std.mem.indexOf(u8, py, "\"id\":\"total\"") != null);
+    try testing.expect(std.mem.indexOf(u8, py, "\"id\":\"Total\"") != null);
+    try testing.expect(std.mem.indexOf(u8, py, "{\"from\":\"Total\",\"to\":\"total\",\"kind\":\"call\"") != null);
+    const haro = try fromLines(a, "FILE|shop.haro\nFUNC|total|1\nFUNC|Total|4\n", null);
+    try testing.expect(std.mem.indexOf(u8, haro, "\"fold\":\"ascii\"") != null);
+    try testing.expect(std.mem.indexOf(u8, haro, "\"id\":\"Total\"") == null);
+    // the language named after the first FILE line is still the unit's language
+    const late_lang = try fromLines(a, "FILE|shop.py\nLANG|python\nLOOKED|late\nFUNC|total|1\n", null);
+    try testing.expect(std.mem.indexOf(u8, late_lang, "\"language\":\"python\",\"fold\":\"none\",\"complete\":true") != null);
+    // a call by a built name in a function that no line lists: the record cannot be complete
+    const lost = try fromLines(a, "LANG|python\nLOOKED|late\nFILE|shop.py\nFUNC|total|1\nCALL|pick|*|late|1\n", null);
+    try testing.expect(std.mem.indexOf(u8, lost, "\"complete\":false,\"why\":\"1 call(s) by a name built at run time in a function that the lines do not list; the first: pick\"") != null);
 }

@@ -1369,18 +1369,70 @@ Testoor adds is `testoor recall` (section 6.10): a run whose node lines show a f
 does not hold contradicts the tool, for any language. The node lines are a tour's own: a tour in another language prints
 `[testoor node ID]` (protocol 2, section 3), from a hook of its language.
 
-**Pinned by** two tests in `testoor_harograph.zig`: the three answers of a tool (silent, looked and found none, looked
-and found one), and a Python file that calls by a built name, never read by Haro's forms. `zig build test-testoor`:
-207 of 207 on 2026-12-20, on the shared haro.exe v0.86.
+**Four more places where Haro's rules were read on another language's text**, found the same day by the readers of the
+book's Part XI, and closed:
+
+| what | before | now, for a unit that names another language |
+|---|---|---|
+| how two names are compared | every record said `"fold":"ascii"`: Python's `Total` and `total` were one node | the record says `"fold":"none"`, and names are compared as they are spelled. `LANG` is read before every other line, wherever it stands |
+| the names of a test (`testoor impact --tours`, `testoor recall`) | Haro's reading: an identifier before `(`, outside strings and comments, where `//` begins a comment. In Python `//` divides, and a name after it was missed: a test could be left out under a complete graph | every word of the test's text, strings and comments included (`testoor_reader.zig`, `wordsOf`). A word in a comment selects a test that the change does not concern; a selection may over-select, never under |
+| which changed lines hold code (`testoor impact --diff`) | Haro's rule for strings and comments | the changed file's text is not read: every changed line is taken as code |
+| a line `CALL|x|*|late|n` whose function no line lists | dropped, and the record stayed complete | the record is not complete: `N call(s) by a name built at run time in a function that the lines do not list; the first: x` (every language) |
+
+And `testoor graph --lines` given a file with no `FILE|` line stops with a message, where it wrote a graph of 0 nodes.
+
+**What a tour in another language can have, measured on a Python program** (the book's `examples/shop-python`,
+2026-12-20, Python 3.13): the verdicts and the record; the graph from a tool's lines; the three grades from the node
+lines (`[testoor node ID]`, protocol 2 section 3), and the grades `generalised` and `exhausted` from a property line
+that the tour prints itself after trying the inputs (section 4: Testoor draws the inputs for a Haro tour only);
+`recall`; `impact`, by ids and from a diff; the floor, with a grade over the impact set (`run --impact`, section 5.2);
+the two results of a claim that diverged (`--values`, 6.20), from `expected:` and `got:` lines under a `fail` line; the
+report and the map.
+
+**Pinned by** four tests: in `testoor_harograph.zig`, the three answers of a tool (silent, looked and found none, looked
+and found one), a Python file that calls by a built name, never read by Haro's forms, and names compared as spelled with
+a late line for a function not listed; in `testoor_reader.zig`, the words of a test in another language, a name after
+`//` among them. `zig build test-testoor`: 210 of 210 on 2026-12-20, on the shared haro.exe v0.86.
 
 **Designed, not built.**
 
 - **`testoor explain` for a tour started from a manifest**: its replay command names `testoor walk`, which runs Haro
   tours; for a tour in another language it would name the manifest and the seed.
-- **A reader for another language** (protocol 1, section 9): a tour's claims read before it runs, so that a claim not
-  reached is named by its words.
-- **The report's words for another language**: `calls the compiler bound` is said of Haro's compiler; for a unit in
-  another language the report would say `calls that the tool named`.
+- **A reader for a language outside Softanza** (protocol 1, section 9): a tour's claims read before it runs, so that a
+  claim not reached is named by its words. A manifest can carry such a record for each tour today (`record`); nothing
+  writes it for Python.
+- **The report's words for another language**: `calls the compiler bound` and `that the compiler could not finish` are
+  said of Haro's compiler; for a unit in another language the report would say `calls that the tool named` and `that the
+  tool could not finish`.
+- **The lines of the book's chapter 51 for pytest and for JUnit**: each result of the tool printed as a claim from the
+  place that the tool gives for it (pytest's `pytest_runtest_logreport`, JUnit's `TestExecutionListener`). The book
+  runs them on unittest.
+
+**Next.**
+
+1. **`--out FILE` on `testoor run` and `testoor walk`**, as the other commands have it, so that a record need not pass
+   through a shell's `>` (6.24 reads what the shell wrote; a letter outside ASCII can still be changed on the way).
+2. **The judge's line written by the report itself**: Testoor's own version at the head of the page, beside the lines
+   that the team gives for its commit and its runtime, since the report's seventh section says that the page holds for
+   "the commit, the runtime and the judge named above".
+3. **A claim that the tour leaves out, named**: a line by which a tour says that a planned claim was skipped by its own
+   tool, so that the record names it, where it counts today a planned claim that it could not judge.
+4. **The files of Part XI kept as Testoor's examples for Python** (the tool's lines, the watcher, the unittest file),
+   run against the stored cases: the roadmap's P8, "Python, JS and others registered by their owners".
+
+### 6.24 A file that a shell wrote: UTF-16, and UTF-8 with a mark (2026-12-20)
+
+`>` in Windows PowerShell 5.1 writes UTF-16 with a mark at its start. Before this section `testoor graph --lines` read
+such a file as lines that hold nothing, and a record in it was `not JSON`: a reader on Windows who typed a page's
+command as printed, `testoor run ... --json > run.json`, could not give that file to the next command. The book's pages
+send a record into a file that way from Part IV on, and its runner, which starts each command without a shell, never met
+it. Found by a reader of Part XI.
+
+Every file that a person names to the `testoor` program (a record, a graph, a manifest, a diff, a tool's lines, a
+registry) is now read as the text it holds: UTF-16 with a mark, either end first, is turned into UTF-8, and the mark of
+a UTF-8 file is dropped (`testoor_text.zig`, `asUtf8`; `testoor_main.zig`, `readText`). A file with no mark is read as
+before. A program's source files are read as they are. One test, `testoor_text.zig`: both ends, a letter outside ASCII,
+the UTF-8 mark, a file with none.
 
 ## 7. Conformance
 
