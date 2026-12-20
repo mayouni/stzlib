@@ -32,8 +32,8 @@
 //!   NaN and the infinities give indeterminate values, so the matrix could look valid and not be (the Zig answers it);
 //!   the shape checks come first and answer 0 as the Zig does; an n * n past a usize answers 0 (Zig stops the host).
 
-use super::gpu_verify::{
-    self as verify, Owned, compile, dispatch, f32_bytes, f32_bytes_from, f32s_of, free_buf, new_buffer, try_vec,
+use super::device::{
+    verify, Owned, compile, dispatch, f32_bytes, f32_bytes_from, f32s_of, free_buf, new_buffer, try_vec,
     u32_bytes, whole_usize,
 };
 use super::zmath;
@@ -710,7 +710,7 @@ pub fn stats_gpu_last_error() -> Result<Vec<u8>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::gpu_verify::tests::fnv;
+    use super::super::device::tests::fnv;
     use super::*;
 
     /// The tests of this module touch the gate: one at a time.

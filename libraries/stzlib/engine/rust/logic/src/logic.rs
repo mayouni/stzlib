@@ -12,8 +12,8 @@
 //! `ring_bridge_logic.zig` that read a program (facts, proof, stat, predicates, rules). The facts come out in the
 //! order the Zig finds them: the same plan of each rule, the same join order, the same pending list flushed after
 //! each rule. The Zig's hash maps are only ever probed, never iterated for an answer (its index maps are keyed by a
-//! hash of the bound columns and filtered by `matches`; here they are keyed by the bound columns themselves, which
-//! gives the same ascending lists after the filter), so Rust's maps answer the same.
+//! hash of the bound columns and filtered by `matches`; here too every map is keyed by a 64-bit hash of the columns
+//! it holds, and a candidate is compared column by column before it counts), so Rust's maps answer the same.
 //!
 //! Differences from the Zig, each a divergence in the batch's report:
 //!
@@ -33,6 +33,7 @@
 
 use crate::common::{Counting, Edge, Graph, NONE, is_ident, parse_num, texts_bytes, vec_bytes, write_sym};
 use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 use std::time::Instant;
 
 pub const MAX_ARITY: u32 = 32;
@@ -207,11 +208,94 @@ struct Rule {
 
 // ---------------------------------------------------------------- relations
 
-/// The tuples of a relation by the values of the columns in `mask`, each list ascending.
+// ---------------------------------------------------------------- tuple hashes
+
+/// A map whose key is already a hash: the hasher hands the key on unchanged.
+#[derive(Default)]
+struct KeyIsHash(u64);
+
+impl Hasher for KeyIsHash {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = mix(self.0, u32::from(b));
+        }
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = n;
+    }
+}
+
+type HashKeyed<V> = HashMap<u64, V, BuildHasherDefault<KeyIsHash>>;
+
+const SEED: u64 = 0x51ab_7e11_9e37_79b9;
+
+/// One value into a running hash (multiply, then fold the high bits down, so both ends of the word vary).
+fn mix(h: u64, v: u32) -> u64 {
+    let x = (h ^ u64::from(v)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    x ^ (x >> 29)
+}
+
+/// The hash of the columns of `t` named in `mask`, in column order.
+fn hash_cols(t: &[u32], mask: u32) -> u64 {
+    let mut h = SEED;
+    for (i, &v) in t.iter().enumerate() {
+        if mask & bit(i) != 0 {
+            h = mix(h, v);
+        }
+    }
+    h
+}
+
+/// Every column of a tuple (an arity is at most 32).
+const ALL: u32 = u32::MAX;
+
+/// A set of distinct tuples held in a flat list: a hash leads to the newest tuple with that hash, and each tuple to
+/// the one before it with the same hash (NONE ends the chain).
+#[derive(Default)]
+struct TupleSet {
+    head: HashKeyed<u32>,
+    next: Vec<u32>,
+}
+
+impl TupleSet {
+    fn clear(&mut self) {
+        self.head.clear();
+        self.next.clear();
+    }
+
+    /// The position of `t` in `data` (tuples of width `a`), if it is held.
+    fn find(&self, data: &[u32], a: usize, t: &[u32]) -> Option<u32> {
+        let mut i = *self.head.get(&hash_cols(t, ALL))?;
+        while i != NONE {
+            let s = uz(i) * a;
+            if data[s..s + a] == *t {
+                return Some(i);
+            }
+            i = self.next[uz(i)];
+        }
+        None
+    }
+
+    /// Note that the tuple at position `i` (the next one, `i` = the count so far) is `t`, which is not held yet.
+    fn add(&mut self, i: u32, t: &[u32]) {
+        let before = self.head.insert(hash_cols(t, ALL), i).unwrap_or(NONE);
+        self.next.push(before);
+    }
+
+    fn bytes(&self) -> usize {
+        self.head.capacity().saturating_mul(std::mem::size_of::<(u64, u32)>()).saturating_add(vec_bytes(&self.next))
+    }
+}
+
+/// The tuples of a relation by a hash of the columns in `mask`, each list ascending; a list may hold a tuple of
+/// another key with the same hash, so a reader compares the columns.
 struct Index {
     mask: u32,
     upto: u32,
-    map: HashMap<Box<[u32]>, Vec<u32>>,
+    map: HashKeyed<Vec<u32>>,
 }
 
 #[derive(Clone, Copy)]
@@ -232,9 +316,9 @@ struct Relation {
     arity: u32,
     data: Vec<u32>,
     count: u32,
-    set: HashMap<Box<[u32]>, u32>,
+    set: TupleSet,
     base: Vec<u32>,
-    base_set: HashSet<Box<[u32]>>,
+    base_set: TupleSet,
     nbase: u32,
     indexes: Vec<Index>,
     prov: Vec<Prov>,
@@ -247,11 +331,18 @@ impl Relation {
         let s = uz(i) * a;
         &self.data[s..s + a]
     }
-}
 
-/// The values of the columns in `mask`, in column order.
-fn project(t: &[u32], mask: u32) -> Vec<u32> {
-    t.iter().enumerate().filter(|(i, _)| mask & bit(*i) != 0).map(|(_, v)| *v).collect()
+    /// The position of the fact `t`, if it is held.
+    fn find(&self, t: &[u32]) -> Option<u32> {
+        self.set.find(&self.data, uz(self.arity), t)
+    }
+
+    /// Add the fact `t`, which is not held yet; its position is the count before.
+    fn push(&mut self, t: &[u32]) {
+        self.data.extend_from_slice(t);
+        self.set.add(self.count, t);
+        self.count += 1;
+    }
 }
 
 // ---------------------------------------------------------------- the program
@@ -344,20 +435,15 @@ impl Program {
         add(vec_bytes(&self.rels));
         add(self.relmap.capacity().saturating_mul(size_of::<(Vec<u8>, u32)>()));
         for r in &self.rels {
-            let a4 = uz(r.arity).saturating_mul(4);
             add(r.name.capacity().saturating_mul(2));
             add(vec_bytes(&r.data));
             add(vec_bytes(&r.base));
             add(vec_bytes(&r.prov));
-            add(r.set.capacity().saturating_mul(size_of::<(Box<[u32]>, u32)>()));
-            add(r.set.len().saturating_mul(a4));
-            add(r.base_set.capacity().saturating_mul(size_of::<Box<[u32]>>()));
-            add(r.base_set.len().saturating_mul(a4));
+            add(r.set.bytes());
+            add(r.base_set.bytes());
             add(vec_bytes(&r.indexes));
             for ix in &r.indexes {
-                let w = uz(ix.mask.count_ones()).saturating_mul(4);
-                add(ix.map.capacity().saturating_mul(size_of::<(Box<[u32]>, Vec<u32>)>()));
-                add(ix.map.len().saturating_mul(w));
+                add(ix.map.capacity().saturating_mul(size_of::<(u64, Vec<u32>)>()));
                 add(uz(ix.upto).saturating_mul(4));
             }
         }
@@ -411,9 +497,9 @@ impl Program {
             arity,
             data: Vec::new(),
             count: 0,
-            set: HashMap::new(),
+            set: TupleSet::default(),
             base: Vec::new(),
-            base_set: HashSet::new(),
+            base_set: TupleSet::default(),
             nbase: 0,
             indexes: Vec::new(),
             prov: Vec::new(),
@@ -434,10 +520,10 @@ impl Program {
     /// a base fact; false when it was already there
     fn add_base(&mut self, rid: u32, t: &[u32]) -> bool {
         let r = &mut self.rels[uz(rid)];
-        if r.base_set.contains(t) {
+        if r.base_set.find(&r.base, uz(r.arity), t).is_some() {
             return false;
         }
-        r.base_set.insert(t.into());
+        r.base_set.add(r.nbase, t);
         r.base.extend_from_slice(t);
         r.nbase += 1;
         true
@@ -767,10 +853,11 @@ impl Program {
                 ix.upto = 0;
             }
             r.data.extend_from_slice(&r.base);
+            let a = uz(r.arity);
             let mut i: u32 = 0;
             while i < r.nbase {
-                let t: Box<[u32]> = r.tuple(i).into();
-                r.set.insert(t, i);
+                let s = uz(i) * a;
+                r.set.add(i, &r.base[s..s + a]);
                 if provenance {
                     r.prov.push(Prov { rule: NONE, prem: 0, n: 0 });
                 }
@@ -802,7 +889,7 @@ impl Program {
         for s in args {
             t.push(*self.symmap.get(s.as_slice())?);
         }
-        let k = *r.set.get(t.as_slice())?;
+        let k = r.find(&t)?;
         Some(PremRef { rel: rid, idx: k })
     }
 
@@ -1513,7 +1600,11 @@ struct Eval {
     pend_vals: Vec<u32>,
     pend: Vec<Pending>,
     pend_prems: Vec<PremRef>,
-    pend_set: HashMap<u32, HashSet<Box<[u32]>>>,
+    // the pending facts by a hash of their relation and values: the newest with that hash, then the one before
+    pend_head: HashKeyed<u32>,
+    pend_next: Vec<u32>,
+    // per join depth: the candidate tuples of one step, kept between calls so no step allocates
+    cands: Vec<Vec<u32>>,
     stop: Code,
 }
 
@@ -1560,7 +1651,7 @@ fn index_for(p: &mut Program, rel: u32, mask: u32) -> u32 {
     if let Some(i) = r.indexes.iter().position(|ix| ix.mask == mask) {
         return u32_of(i);
     }
-    r.indexes.push(Index { mask, upto: 0, map: HashMap::new() });
+    r.indexes.push(Index { mask, upto: 0, map: HashKeyed::default() });
     u32_of(r.indexes.len() - 1)
 }
 
@@ -1570,8 +1661,7 @@ fn ensure_indexed(r: &mut Relation, which: u32) {
     let ix = &mut indexes[uz(which)];
     while ix.upto < *count {
         let s = uz(ix.upto) * a;
-        let key = project(&data[s..s + a], ix.mask);
-        ix.map.entry(key.into_boxed_slice()).or_default().push(ix.upto);
+        ix.map.entry(hash_cols(&data[s..s + a], ix.mask)).or_default().push(ix.upto);
         ix.upto += 1;
     }
 }
@@ -1589,7 +1679,9 @@ impl Eval {
             pend_vals: Vec::new(),
             pend: Vec::new(),
             pend_prems: Vec::new(),
-            pend_set: HashMap::new(),
+            pend_head: HashKeyed::default(),
+            pend_next: Vec::new(),
+            cands: vec![Vec::new(); maxb + 1],
             stop: Code::None,
         }
     }
@@ -1714,21 +1806,25 @@ impl Eval {
                 }
             }
             Kind::Neg => {
-                let key: Vec<u32> = l
-                    .args
-                    .iter()
-                    .enumerate()
-                    .map(|(i, t)| if st.anon & bit(i) != 0 { 0 } else { self.value_of(*t) })
-                    .collect();
+                let mut key = [0u32; MAX_ARITY as usize];
+                let n = l.args.len();
+                for (i, t) in l.args.iter().enumerate() {
+                    key[i] = if st.anon & bit(i) != 0 { 0 } else { self.value_of(*t) };
+                }
+                let key = &key[..n];
                 let rel = &mut p.rels[uz(l.pred)];
                 let found = if st.anon == 0 {
-                    rel.set.contains_key(key.as_slice())
+                    rel.find(key).is_some()
                 } else if st.mask == 0 {
                     rel.count > 0
                 } else {
                     ensure_indexed(rel, st.index);
-                    let proj = project(&key, st.mask);
-                    rel.indexes[uz(st.index)].map.get(proj.as_slice()).is_some_and(|list| !list.is_empty())
+                    let m = st.mask;
+                    let same = |t: &[u32]| (0..n).all(|i| m & bit(i) == 0 || t[i] == key[i]);
+                    rel.indexes[uz(st.index)]
+                        .map
+                        .get(&hash_cols(key, m))
+                        .is_some_and(|list| list.iter().any(|&ti| same(rel.tuple(ti))))
                 };
                 if !found {
                     self.join(p, r, ri, steps, k + 1);
@@ -1749,25 +1845,28 @@ impl Eval {
                         ti += 1;
                     }
                 } else {
-                    let key: Vec<u32> = l
-                        .args
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, _)| st.mask & bit(*i) != 0)
-                        .map(|(_, t)| self.value_of(*t))
-                        .collect();
-                    let rel = &mut p.rels[uz(l.pred)];
-                    ensure_indexed(rel, st.index);
-                    let Some(list) = rel.indexes[uz(st.index)].map.get(key.as_slice()) else { return };
-                    // the list is ascending: start at the range's low end, stop at its high end
-                    let from = list.partition_point(|&ti| ti < lo);
-                    let cands: Vec<u32> = list[from..].iter().copied().take_while(|&ti| ti < hi).collect();
-                    for ti in cands {
-                        self.try_tuple(p, r, ri, steps, k, l, ti);
-                        if self.stop != Code::None {
-                            return;
+                    let mut h = SEED;
+                    for (i, t) in l.args.iter().enumerate() {
+                        if st.mask & bit(i) != 0 {
+                            h = mix(h, self.value_of(*t));
                         }
                     }
+                    let rel = &mut p.rels[uz(l.pred)];
+                    ensure_indexed(rel, st.index);
+                    let Some(list) = rel.indexes[uz(st.index)].map.get(&h) else { return };
+                    // the list is ascending: start at the range's low end, stop at its high end. A tuple of another
+                    // key with the same hash is in it too; try_tuple compares every bound column and drops it.
+                    let from = list.partition_point(|&ti| ti < lo);
+                    let mut cands = std::mem::take(&mut self.cands[k]);
+                    cands.clear();
+                    cands.extend(list[from..].iter().copied().take_while(|&ti| ti < hi));
+                    for &ti in &cands {
+                        self.try_tuple(p, r, ri, steps, k, l, ti);
+                        if self.stop != Code::None {
+                            break;
+                        }
+                    }
+                    self.cands[k] = cands;
                 }
             }
         }
@@ -1815,13 +1914,25 @@ impl Eval {
     fn emit(&mut self, p: &mut Program, r: &Rule, ri: u32) {
         p.firings += 1;
         let hp = r.head_pred;
-        let key: Vec<u32> = r.head.iter().map(|h| self.value_of(*h)).collect();
-        if p.rels[uz(hp)].set.contains_key(key.as_slice()) {
+        let mut buf = [0u32; MAX_ARITY as usize];
+        let n = r.head.len();
+        for (i, h) in r.head.iter().enumerate() {
+            buf[i] = self.value_of(*h);
+        }
+        let key = &buf[..n];
+        if p.rels[uz(hp)].find(key).is_some() {
             return;
         }
         // found already in this pass: the first derivation stands
-        if self.pend_set.get(&hp).is_some_and(|s| s.contains(key.as_slice())) {
-            return;
+        let ph = mix(hash_cols(key, ALL), hp);
+        let mut j = self.pend_head.get(&ph).copied().unwrap_or(NONE);
+        while j != NONE {
+            let pd = &self.pend[uz(j)];
+            let s = uz(pd.start);
+            if pd.rel == hp && self.pend_vals[s..s + n] == *key {
+                return;
+            }
+            j = self.pend_next[uz(j)];
         }
         // the budget counts every fact held, and the distinct facts waiting to be added
         if p.total_facts().saturating_add(u64_of(self.pend.len())).saturating_add(1) > p.budget {
@@ -1838,7 +1949,7 @@ impl Eval {
             return;
         }
         let start = u32_of(self.pend_vals.len());
-        self.pend_vals.extend_from_slice(&key);
+        self.pend_vals.extend_from_slice(key);
         let mut pv = Prov { rule: ri, prem: 0, n: 0 };
         if p.provenance {
             pv.prem = u32_of(self.pend_prems.len());
@@ -1849,8 +1960,10 @@ impl Eval {
                 }
             }
         }
+        let at = u32_of(self.pend.len());
         self.pend.push(Pending { rel: hp, start, prov: pv });
-        self.pend_set.entry(hp).or_default().insert(key.into_boxed_slice());
+        let before = self.pend_head.insert(ph, at).unwrap_or(NONE);
+        self.pend_next.push(before);
     }
 
     fn flush(&mut self, p: &mut Program) -> Code {
@@ -1859,12 +1972,10 @@ impl Eval {
             let rel = &mut p.rels[uz(pd.rel)];
             let s = uz(pd.start);
             let key = &self.pend_vals[s..s + uz(rel.arity)];
-            if rel.set.contains_key(key) {
+            if rel.find(key).is_some() {
                 continue; // found twice in one pass: the first derivation stands
             }
-            rel.data.extend_from_slice(key);
-            rel.set.insert(key.into(), rel.count);
-            rel.count += 1;
+            rel.push(key);
             p.derived += 1;
             if p.provenance {
                 let at = u32_of(p.prems.len());
@@ -1877,7 +1988,8 @@ impl Eval {
         self.pend.clear();
         self.pend_vals.clear();
         self.pend_prems.clear();
-        self.pend_set.clear();
+        self.pend_head.clear();
+        self.pend_next.clear();
         Code::None
     }
 }

@@ -202,14 +202,14 @@ func StzFormAudit(ptClass)
 	nNb = Len(vBases)
 	for i = 1 to nNb
 		xV = vBases[i]
-		hA = ring_find(vSet, xV) > 0
-		hP = (ring_find(vSet, xV + "ed") > 0) or (ring_find(vSet, xV + "d") > 0)
-		hF = ring_find(vSet, xV + "q") > 0
+		bA = ring_find(vSet, xV) > 0
+		bP = (ring_find(vSet, xV + "ed") > 0) or (ring_find(vSet, xV + "d") > 0)
+		bF = ring_find(vSet, xV + "q") > 0
 		# HIGH-SIGNAL gap: a PASSIVE form (...ed) confirms this is a transformation
 		# that returns a copy -- so it SHOULD have the active + fluent siblings too.
 		# Missing-passive-only is excluded (queries/actions legitimately lack it).
-		if hP and not (hA and hF)
-			vOut + [ xV, hA, hP, hF ]
+		if bP and not (bA and bF)
+			vOut + [ xV, bA, bP, bF ]
 		end
 	end
 	return vOut

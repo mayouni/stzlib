@@ -2085,7 +2085,7 @@ fn column_log2(c: &Core, name: &[u8], cd: u8, cn: u8, explicit_only: bool) -> Op
         }
         let en = i32::from(e.cn);
         if en == i32::from(cn) {
-            return Some(e.ratio.log2());
+            return Some(stz_zmath::log2(e.ratio));
         }
         if en < i32::from(cn) && en > lo_n {
             lo_n = en;
@@ -2100,7 +2100,7 @@ fn column_log2(c: &Core, name: &[u8], cd: u8, cn: u8, explicit_only: bool) -> Op
         return None;
     }
     let t = (f64::from(cn) - f64::from(lo_n)) / f64::from(hi_n - lo_n);
-    Some(lo_r.log2() + t * (hi_r.log2() - lo_r.log2()))
+    Some(stz_zmath::log2(lo_r) + t * (stz_zmath::log2(hi_r) - stz_zmath::log2(lo_r)))
 }
 
 /// An unmeasured class between measured ones: its own column if it brackets this corpus size, else between the
@@ -2145,7 +2145,7 @@ fn shaped_log2(c: &Core, name: &[u8], n: f64, d: f64) -> Option<f64> {
         if s.ratio > 0.0 {
             let flat_outranks = flat_explicit && !s.explicit;
             if !flat_outranks {
-                return Some(s.ratio.log2());
+                return Some(stz_zmath::log2(s.ratio));
             }
         }
     }
@@ -2156,7 +2156,7 @@ fn shaped_log2(c: &Core, name: &[u8], n: f64, d: f64) -> Option<f64> {
 pub fn stz_gpu_calib_route_shaped(name: &[u8], n: f64, d: f64) -> i32 {
     with_core(|c| {
         if let Some(lr) = shaped_log2(c, name, n, d) {
-            return i32::from(lr >= CALIB_MARGIN.log2());
+            return i32::from(lr >= stz_zmath::log2(CALIB_MARGIN));
         }
         let t = c.calib.iter().find(|e| e.name == name).map_or(0.0, |e| e.threshold);
         if t <= 0.0 {
@@ -2168,7 +2168,7 @@ pub fn stz_gpu_calib_route_shaped(name: &[u8], n: f64, d: f64) -> i32 {
 
 /// The cpu/gpu ratio the shaped route decides by; 0 when the flat line decides.
 pub fn stz_gpu_calib_estimate_shaped(name: &[u8], n: f64, d: f64) -> f64 {
-    with_core(|c| shaped_log2(c, name, n, d).map_or(0.0, |lr| 2.0f64.powf(lr)))
+    with_core(|c| shaped_log2(c, name, n, d).map_or(0.0, |lr| stz_zmath::pow(2.0, lr)))
 }
 
 /// The shaped gate: a device AND the shaped decision says GPU.

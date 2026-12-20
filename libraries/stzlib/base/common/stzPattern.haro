@@ -85,7 +85,7 @@ class stzPattern
 	#   returns    TRUE or FALSE
 	#   see        LastError, Text
 	def IsValid
-		return not IsEmpty(@xRoot)
+		return not StzIsTrue(IsEmpty(@xRoot))
 	end
 	# Returns the mini-notation the pattern was built from, as given.
 	#
@@ -127,7 +127,7 @@ class stzPattern
 	#   see        DistinctValues, Period
 	#@ aka  -- querying ------------------------------------------------------------
 	def CycleEvents(pxCycle)
-		if IsEmpty(@xRoot)  return [] end
+		if StzIsTrue(IsEmpty(@xRoot))  return [] end
 		xA = this._Q(@xRoot, pxCycle)
 		vOut = []
 		for e in xA
@@ -165,7 +165,7 @@ class stzPattern
 	#   see        CycleEvents
 	#@ aka  How many cycles before the pattern repeats -- alternations, slow factors and Every all lengthen it. Capped at 64: a pattern that takes longer than that to come round is rendered as it arrives.
 	def Period
-		if IsEmpty(@xRoot)  return 1 end
+		if StzIsTrue(IsEmpty(@xRoot))  return 1 end
 		xP = this._Period(@xRoot)
 		if xP > 64  xP = 64 end
 		return xP
@@ -179,7 +179,7 @@ class stzPattern
 	#   see        Slow, Every
 	def Fast(pxFactor)
 		if not this._WholeFactor(pxFactor, "Fast")  return this end
-		if IsEmpty(@xRoot)  return this end
+		if StzIsTrue(IsEmpty(@xRoot))  return this end
 		xT = @xRoot
 		@xRoot = [ :fast, xT, pxFactor ]
 		return this
@@ -193,7 +193,7 @@ class stzPattern
 	#   see        Fast, Every
 	def Slow(pxFactor)
 		if not this._WholeFactor(pxFactor, "Slow")  return this end
-		if IsEmpty(@xRoot)  return this end
+		if StzIsTrue(IsEmpty(@xRoot))  return this end
 		xT = @xRoot
 		@xRoot = [ :slow, xT, pxFactor ]
 		return this
@@ -205,7 +205,7 @@ class stzPattern
 	#   see        Every
 	#@ aka  Each cycle backwards: an event at onset o of length d moves to 1-o-d.
 	def Rev
-		if IsEmpty(@xRoot)  return this end
+		if StzIsTrue(IsEmpty(@xRoot))  return this end
 		xT = @xRoot
 		@xRoot = [ :rev, xT ]
 		return this
@@ -226,8 +226,8 @@ class stzPattern
 			return this
 		end
 		xX = this._Xform(pxXform)
-		if IsEmpty(xX)  return this end
-		if IsEmpty(@xRoot)  return this end
+		if StzIsTrue(IsEmpty(xX))  return this end
+		if StzIsTrue(IsEmpty(@xRoot))  return this end
 		xT = @xRoot
 		@xRoot = [ :every, xT, pxN, xX ]
 		return this
@@ -246,7 +246,7 @@ class stzPattern
 			this._Refuse("Off: a shift strictly between 0 and 1 cycle")
 			return this
 		end
-		if IsEmpty(@xRoot)  return this end
+		if StzIsTrue(IsEmpty(@xRoot))  return this end
 		xT = @xRoot
 		@xRoot = [ :off, xT, pxCycles, pxArg ]
 		return this
@@ -448,7 +448,7 @@ class stzPattern
 			return ""
 		end
 		xN = this._Stack("")
-		if IsEmpty(xN)  return "" end
+		if StzIsTrue(IsEmpty(xN))  return "" end
 		this._Ws()
 		if @nPos <= Len(@vChars)
 			this._Refuse("at " + String(@nPos) + ": unexpected '" + @vChars[@nPos] + "'")
@@ -461,7 +461,7 @@ class stzPattern
 		vSeqs = []
 		while true
 			xS = this._Seq(pxClose)
-			if IsEmpty(xS)  return "" end
+			if StzIsTrue(IsEmpty(xS))  return "" end
 			vSeqs + xS
 			this._Ws()
 			if @nPos <= Len(@vChars) and @vChars[@nPos] = ","
@@ -492,7 +492,7 @@ class stzPattern
 				return ""
 			end
 			xR = this._Step()
-			if IsEmpty(xR)  return "" end
+			if StzIsTrue(IsEmpty(xR))  return "" end
 			for x in xR  xSt + x end
 		end
 		if Len(xSt) = 0
@@ -507,7 +507,7 @@ class stzPattern
 	def _Step
 		xStart = @nPos
 		xN = this._Term()
-		if IsEmpty(xN)  return "" end
+		if StzIsTrue(IsEmpty(xN))  return "" end
 		xW = 1
 		xRep = 1
 		while @nPos <= Len(@vChars)
@@ -570,7 +570,7 @@ class stzPattern
 			xOpen = @nPos
 			@nPos++
 			xN = this._Stack("]")
-			if IsEmpty(xN)  return "" end
+			if StzIsTrue(IsEmpty(xN))  return "" end
 			@nPos++          # the ]
 			return xN
 		end
@@ -592,7 +592,7 @@ class stzPattern
 					return ""
 				end
 				xR = this._Step()
-				if IsEmpty(xR)  return "" end
+				if StzIsTrue(IsEmpty(xR))  return "" end
 				for x in xR  vAlt + x[1] end
 			end
 			if Len(vAlt) = 0
@@ -619,7 +619,7 @@ class stzPattern
 			return ""
 		end
 		xV = this._Value(tW)
-		if IsEmpty(xV)  return "" end
+		if StzIsTrue(IsEmpty(xV))  return "" end
 		return [ :atom, xV ]
 	end
 	def _Number

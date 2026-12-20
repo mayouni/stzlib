@@ -218,7 +218,7 @@ func StzW(tType, pxMethodAndFilter)
 
 	if not ( IsList(pxMethodAndFilter) and Len(pxMethodAndFilter) = 2 and
 		 IsList(pxMethodAndFilter[2]) and
-		 Q(pxMethodAndFilter[2]).IsWhereNamedParam() and
+		 StzIsTrue(Q(pxMethodAndFilter[2]).IsWhereNamedParam()) and
 		 IsString(pxMethodAndFilter[2][2]) )
 
 		StzRaise('Incorrect param type! paMethodAndFilter must be a pair of the form [ :Methods, :Where = "@Method..." ], for example.')
@@ -240,7 +240,7 @@ func Stz(tType, pxInfo)
 
 	if IsList(pxInfo) and Len(pxInfo) = 2 and
 		 IsList(pxInfo[2]) and
-		 Q(pxInfo[2]).IsWhereNamedParam() and
+		 StzIsTrue(Q(pxInfo[2]).IsWhereNamedParam()) and
 		 IsString(pxInfo[2][2])
 
 		return StzW(tType, pxInfo)
@@ -321,7 +321,7 @@ func StzQQ(xP)
 		elseif oParam.IsNumberInString()
 			return new stzNumber(xP)
 
-		elseif oParam.IsListInString()
+		elseif StzIsTrue(oParam.IsListInString())
 			return new stzList(StzL(xP))
 
 		elseif StzIsDate(xP)
@@ -341,19 +341,19 @@ func StzQQ(xP)
 		# QQ = the FIRST LOGICAL secondary type. A list of chars is a list of
 		# STRINGS here (chars are single-char strings) -> stzListOfStrings; the
 		# more specific stzListOfChars is QQQ's job, not QQ's.
-		if oQTemp.IsListOfNumbers()
+		if StzIsTrue(oQTemp.IsListOfNumbers())
 			return new stzListOfNumbers(xP)
 
-		elseif oQTemp.IsListOfStrings()
+		elseif StzIsTrue(oQTemp.IsListOfStrings())
 			return new stzListOfStrings(xP)
 
-		elseif oQTemp.IsListOfHashLists()
+		elseif StzIsTrue(oQTemp.IsListOfHashLists())
 			return new stzListOfHashLists(xP)
 
-		elseif oQTemp.IsListOfPairs()
+		elseif StzIsTrue(oQTemp.IsListOfPairs())
 			return new stzListOfPairs(xP)
 
-		elseif oQTemp.IsListOfLists()
+		elseif StzIsTrue(oQTemp.IsListOfLists())
 			return new stzListOfLists(xP)
 
 		else
@@ -379,22 +379,22 @@ func StzQQQ(xP)
 
 		oQTemp = StzQ(xP)
 
-		if oQTemp.IsListOfNumbers()
+		if StzIsTrue(oQTemp.IsListOfNumbers())
 			return new stzListOfNumbers(xP)
 
-		elseif oQTemp.IsListOfChars()
+		elseif StzIsTrue(oQTemp.IsListOfChars())
 			return new stzListOfChars(xP)
 
-		elseif oQTemp.IsListOfStrings()
+		elseif StzIsTrue(oQTemp.IsListOfStrings())
 			return new stzListOfStrings(xP)
 
-		elseif oQTemp.IsListOfHashLists()
+		elseif StzIsTrue(oQTemp.IsListOfHashLists())
 			return new stzListOfHashLists(xP)
 
-		elseif oQTemp.IsListOfPairs()
+		elseif StzIsTrue(oQTemp.IsListOfPairs())
 			return new stzListOfPairs(xP)
 
-		elseif oQTemp.IsListOfLists()
+		elseif StzIsTrue(oQTemp.IsListOfLists())
 			return new stzListOfLists(xP)
 
 		else
@@ -421,7 +421,7 @@ func StzN(xP)
 		if oParam.IsNumberInString()
 			return Decimal(xP)
 
-		elseif oParam.IsListInString()
+		elseif StzIsTrue(oParam.IsListInString())
 			return Len( StzQ(xP).ToList() )
 
 		else
@@ -498,7 +498,7 @@ func StzUCS(xP, pxCaseSensitive)
 		bFound = false
 		nResLen = Len(xResult)
 		for j = 1 to nResLen
-			if BothAreEqualCS(xResult[j], xP[i], pxCaseSensitive)
+			if StzIsTrue(BothAreEqualCS(xResult[j], xP[i], pxCaseSensitive))
 				bFound = true
 				exit
 			end
@@ -640,7 +640,7 @@ func StzL(xP)
 
 		# 2. A Ring list literal written inside the string, e.g. "[ 1, 2, 3 ]"
 
-		if StzStringQ(xP).IsListInString()
+		if StzIsTrue(StzStringQ(xP).IsListInString())
 			return StzStringQ(xP).ToList()
 		end
 
@@ -869,8 +869,8 @@ end
 
 func StzLN(xP)
 
-	if  IsPair(xP) and
-	    IsPair(xP[1]) and IsPair(xP[2]) and
+	if  StzIsTrue(IsPair(xP)) and
+	    StzIsTrue(IsPair(xP[1])) and StzIsTrue(IsPair(xP[2])) and
 	    IsString(xP[1][1]) and IsString(xP[2][1]) and
 	    xP[1][1] = :from and xP[2][1] = :to and
 	    IsNumber(xP[1][2]) and IsNumber(xP[2][2])
@@ -887,7 +887,7 @@ func StzLN(xP)
 		end
 		return xResult
 
-	elseif IsString(xP) and StzQ(xP).IsListInString()
+	elseif IsString(xP) and StzIsTrue(StzQ(xP).IsListInString())
 		xResult = StzQ(xP).ToListQ().OnlyNumbers()
 		return xResult
 
@@ -933,7 +933,7 @@ func StzLC(xP)
 		end
 		return xResult
 
-	elseif IsString(xP) and StzQ(xP).IsListInString()
+	elseif IsString(xP) and StzIsTrue(StzQ(xP).IsListInString())
 		xResult = StzQ(xP).ToListQ().OnlyChars()
 		return xResult
 
@@ -980,7 +980,7 @@ func StzLL(xP)
 		end
 		return xResult
 
-	elseif IsString(xP) and StzQ(xP).IsListInString()
+	elseif IsString(xP) and StzIsTrue(StzQ(xP).IsListInString())
 		xResult = StzQ(xP).ToListQ().OnlyLists()
 		return xResult
 
@@ -1027,7 +1027,7 @@ func StzLS(xP)
 		end
 		return xResult
 
-	elseif IsString(xP) and StzQ(xP).IsListInString()
+	elseif IsString(xP) and StzIsTrue(StzQ(xP).IsListInString())
 		xResult = StzQ(xP).ToListQ().OnlyStrings()
 		return xResult
 

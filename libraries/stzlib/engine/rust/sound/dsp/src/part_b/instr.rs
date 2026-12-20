@@ -23,6 +23,7 @@
 use super::dsp::HostStop;
 use crate::num::{f32_of, f64_of_usize, usize_trunc};
 use std::sync::{Mutex, MutexGuard};
+use stz_zmath::ZigMath;
 
 const PI: f64 = std::f64::consts::PI;
 
@@ -460,14 +461,14 @@ pub fn read_pitch(x: &[f32], rate: u32, from: usize, hz: f64, averaged: bool, wi
             .ok_or(HostStop("readPitch: from + k * READ_STEP overflows usize"))?;
         let v = if wide { measure_hz_wide(x, rate, at, hz)? } else { measure_hz(x, rate, at, hz)? };
         if v > 0.0 {
-            acc += (v / hz).log2();
+            acc += (v / hz).zlog2();
             got += 1.0;
         }
     }
     if got < f64_of_usize(READ_COUNT * 3 / 4) {
         return Ok(0.0); // mostly unreadable: not a measurement
     }
-    Ok(hz * 2.0f64.powf(acc / got))
+    Ok(hz * 2.0f64.zpow(acc / got))
 }
 
 // ── the spectral instrument, for sounds that are not harmonic ──────────────
@@ -496,10 +497,10 @@ pub fn peak_hz(x: &[f32], rate: u32, from: usize, window: usize, hz_guess: f64, 
         let mut im: f64 = 0.0;
         let mut cr: f64 = 1.0;
         let mut ci: f64 = 0.0;
-        let rr = w.cos();
-        let ri = -w.sin();
+        let rr = w.zcos();
+        let ri = -w.zsin();
         for (i, &xi) in seg.iter().enumerate() {
-            let hann = 0.5 - 0.5 * (2.0 * PI * f64_of_usize(i) / wm1).cos();
+            let hann = 0.5 - 0.5 * (2.0 * PI * f64_of_usize(i) / wm1).zcos();
             let v: f64 = hann * f64::from(xi);
             re += v * cr;
             im += v * ci;
@@ -507,7 +508,7 @@ pub fn peak_hz(x: &[f32], rate: u32, from: usize, window: usize, hz_guess: f64, 
             ci = cr * ri + ci * rr;
             cr = nr;
         }
-        *slot = ((re * re + im * im).sqrt() + 1e-30).ln();
+        *slot = ((re * re + im * im).sqrt() + 1e-30).zln();
     }
     let mut best: usize = 0;
     for k in 1..=STEPS {
@@ -586,7 +587,7 @@ fn hz_at(hz0: f64, hz1: f64, t: f64, hold: f64) -> f64 {
         return hz0;
     }
     let u = f64::min(1.0, f64::max(0.0, t / hold));
-    hz0 * (u * (hz1 / hz0).ln()).exp()
+    hz0 * (u * (hz1 / hz0).zln()).zexp()
 }
 
 /// bodyResonance: a two-pole body or gourd resonance, mixed back into the signal.
@@ -595,7 +596,7 @@ fn body_resonance(out: &mut [f32], fhz: f64, rate: u32, mix: f64) {
     // r = 0.985, an untyped constant: Zig folds -2.0 * r, r * r and (1.0 - r * r) * 0.5 at comptime and rounds once.
     // -2.0 * r and r * r agree with f64 step by step; (1.0 - r * r) * 0.5 does not (0.014887499999999998), so it is
     // written as the folded value.
-    let a1 = -2.0 * 0.985 * w.cos();
+    let a1 = -2.0 * 0.985 * w.zcos();
     let a2: f64 = 0.985 * 0.985;
     let b0: f64 = 0.0148875;
     let mut y1: f64 = 0.0;
@@ -639,7 +640,7 @@ fn raw_pluck(s: &Spec, hz: f64, hold_f: usize, vel: f64, rate: u32, out: &mut [f
             let cpos = 1.0 / 7.0;
             let mut bump: f64 = 0.0;
             if (pos - cpos).abs() < w {
-                bump = 0.5 * (1.0 + (PI * (pos - cpos) / w).cos());
+                bump = 0.5 * (1.0 + (PI * (pos - cpos) / w).zcos());
             }
             x = f32_of(bump * 1.6 + 0.15 * f64::from(x));
         }
@@ -694,7 +695,7 @@ const BOW_SLOPE: f64 = 2.0;
 /// bowTable
 fn bow_table(v: f64) -> f64 {
     let s = (v + 0.001) * BOW_SLOPE;
-    let o = 1.0 / (s.abs() + 0.75).powf(4.0);
+    let o = 1.0 / (s.abs() + 0.75).zpow(4.0);
     clamp(o, 0.01, 0.98)
 }
 
@@ -719,7 +720,7 @@ fn raw_bow(s: &Spec, hz0: f64, hz1: f64, hold: f64, vel: f64, rate: u32, out: &m
         let t = f64_of_usize(f) / ratef;
         let mut hz = hz_at(hz0, hz1, t, hold);
         if s.vibrato > 0.0 {
-            hz *= 1.0 + s.vibrato * (2.0 * PI * 5.5 * t).sin();
+            hz *= 1.0 + s.vibrato * (2.0 * PI * 5.5 * t).zsin();
         }
         let mut base = ratef / hz - 4.0;
         if base < 0.3 {
@@ -798,7 +799,7 @@ fn add_single_reed(
         }
         let mut breath = env;
         breath += breath * s.noise * f64::from(rng.next());
-        breath += breath * s.vibrato * (2.0 * PI * 5.735 * t).sin();
+        breath += breath * s.vibrato * (2.0 * PI * 5.735 * t).zsin();
         let x: f64 = f64::from(dl.last);
         let filt = 0.5 * x + 0.5 * fx1;
         fx1 = x;
@@ -835,7 +836,7 @@ fn raw_double_reed(s: &Spec, hz0: f64, hz1: f64, hold: f64, vel: f64, rate: u32,
         }
         let mut breath = env;
         breath += breath * s.noise * f64::from(rng.next());
-        breath += breath * s.vibrato * (2.0 * PI * 5.735 * t).sin();
+        breath += breath * s.vibrato * (2.0 * PI * 5.735 * t).zsin();
         let dtot = ratef / hz - 0.5 - 1.0;
         let x: f64 = f64::from(d0.last);
         let filt = 0.5 * x + 0.5 * fx1;
@@ -896,7 +897,7 @@ fn raw_lip(
         let bore = 0.85 * f64::from(dl.last);
         // the lips stay at the asked pitch; only the tube carries the tuner's correction
         let w = 2.0 * PI * (hz / tube_c) / ratef;
-        let a1 = -2.0 * 0.997 * w.cos();
+        let a1 = -2.0 * 0.997 * w.zcos();
         let xin = LIP_GAIN * (mouth - bore);
         let lip = b0 * xin - b0 * x2 - a1 * y1 - a2 * y2;
         x2 = x1;
@@ -940,7 +941,7 @@ fn raw_jet(s: &Spec, hz0: f64, hz1: f64, hold: f64, vel: f64, rate: u32, out: &m
         let hz = hz_at(hz0, hz1, t, hold);
         let feff = hz * 0.66666;
         let w = 2.0 * PI * feff / ratef;
-        let pdel = (p * w.sin()).atan2(1.0 - p * w.cos()) / w;
+        let pdel = (p * w.zsin()).zatan2(1.0 - p * w.zcos()) / w;
         let bd = ratef / feff - pdel - 1.0;
         if f < hold_f {
             env = f64::min(0.8, env + atk);
@@ -948,7 +949,7 @@ fn raw_jet(s: &Spec, hz0: f64, hz1: f64, hold: f64, vel: f64, rate: u32, out: &m
             env = f64::max(0.0, env - rel);
         }
         let mut breath = maxp * env;
-        breath += breath * (s.noise * f64::from(rng.next()) + s.vibrato * (2.0 * PI * 5.925 * t).sin());
+        breath += breath * (s.noise * f64::from(rng.next()) + s.vibrato * (2.0 * PI * 5.925 * t).zsin());
         fy = (1.0 - p) * f64::from(bore.last) + p * fy;
         let mut temp = -fy;
         let dc = temp - dcx + 0.99 * dcy;
@@ -980,7 +981,7 @@ fn raw_wind(
             out.fill(0.0);
             add_single_reed(s, hz0, hz1, 1.0, hold, vel, rate, out)?;
             if s.pair_cents != 0.0 {
-                add_single_reed(s, hz0, hz1, 2.0f64.powf(s.pair_cents / 1200.0), hold, vel, rate, out)?;
+                add_single_reed(s, hz0, hz1, 2.0f64.zpow(s.pair_cents / 1200.0), hold, vel, rate, out)?;
             }
         }
         MOUTH_DOUBLE_REED => raw_double_reed(s, hz0, hz1, hold, vel, rate, out)?,
@@ -1012,13 +1013,13 @@ fn raw_fm(s: &Spec, hz: f64, hold: f64, rate: u32, out: &mut [f32]) -> Result<()
         } else if t < s.attack {
             t / s.attack
         } else {
-            (-s.amp_decay * (t - s.attack)).exp()
+            (-s.amp_decay * (t - s.attack)).zexp()
         };
-        let idx = if s.sustained { s.index * env } else { s.index * (-s.index_decay * t).exp() };
-        let mut y = env * (2.0 * PI * pc + idx * (2.0 * PI * pm).sin()).sin();
+        let idx = if s.sustained { s.index * env } else { s.index * (-s.index_decay * t).zexp() };
+        let mut y = env * (2.0 * PI * pc + idx * (2.0 * PI * pm).zsin()).zsin();
         if s.tine > 0.0 {
-            let te = (-30.0 * t).exp();
-            y += s.tine * te * (2.0 * PI * pc + 0.8 * te * (2.0 * PI * pt).sin()).sin();
+            let te = (-30.0 * t).zexp();
+            y += s.tine * te * (2.0 * PI * pc + 0.8 * te * (2.0 * PI * pt).zsin()).zsin();
         }
         pc += hz / ratef;
         pm += hz * s.ratio / ratef;
@@ -1063,8 +1064,8 @@ fn raw_membrane(s: &Spec, hz0: f64, hz1: f64, hold: f64, variant: u32, rate: u32
     let mut ph = [0.0f64; 8];
     for k in 0..8 {
         amp[k] = wts[k];
-        let tk = tau0 / MODE_R[k].powf(0.8);
-        mult[k] = (-1.0 / (tk * ratef)).exp();
+        let tk = tau0 / MODE_R[k].zpow(0.8);
+        mult[k] = (-1.0 / (tk * ratef)).zexp();
     }
     let mut rng = Lcg::new();
     let mut n1: f64 = 0.0;
@@ -1072,19 +1073,19 @@ fn raw_membrane(s: &Spec, hz0: f64, hz1: f64, hold: f64, variant: u32, rate: u32
     // br = 0.95, an untyped constant: Zig folds -2.0 * br, br * br and 1.0 - br at comptime and rounds once. The first
     // two agree with f64 step by step; 1.0 - br does not (0.050000000000000044), so it is the folded value.
     let bw = 2.0 * PI * 2500.0 / ratef;
-    let ba1 = -2.0 * 0.95 * bw.cos();
+    let ba1 = -2.0 * 0.95 * bw.zcos();
     let ba2: f64 = 0.95 * 0.95;
     let one_minus_br: f64 = 0.05;
     let mut by1: f64 = 0.0;
     let mut by2: f64 = 0.0;
-    let env_mult = (-1.0 / (tau0 * ratef)).exp();
+    let env_mult = (-1.0 / (tau0 * ratef)).zexp();
     let mut env0: f64 = 1.0;
     for (f, o) in out.iter_mut().enumerate() {
         let t = f64_of_usize(f) / ratef;
         let f0 = hz_at(hz0, hz1, t, hold);
         let mut y: f64 = 0.0;
         for k in 0..8 {
-            y += amp[k] * (2.0 * PI * ph[k]).sin();
+            y += amp[k] * (2.0 * PI * ph[k]).zsin();
             amp[k] *= mult[k];
             ph[k] += f0 * MODE_R[k] / ratef;
             ph[k] -= ph[k].floor();
@@ -1129,8 +1130,8 @@ fn raw_kit(hz: f64, variant: u32, rate: u32, out: &mut [f32]) {
         let mut y: f64;
         match variant {
             0 => {
-                let fk = hz * (1.0 + 1.5 * (-t / 0.03).exp());
-                y = (2.0 * PI * ph0).sin() * (-t / 0.25).exp() + 0.2 * (2.0 * PI * ph1).sin() * (-t / 0.12).exp();
+                let fk = hz * (1.0 + 1.5 * (-t / 0.03).zexp());
+                y = (2.0 * PI * ph0).zsin() * (-t / 0.25).zexp() + 0.2 * (2.0 * PI * ph1).zsin() * (-t / 0.12).zexp();
                 ph0 += fk / ratef;
                 ph1 += fk * MODE_R[1] / ratef;
                 if t < 0.003 {
@@ -1139,15 +1140,15 @@ fn raw_kit(hz: f64, variant: u32, rate: u32, out: &mut [f32]) {
             }
             1 => {
                 // the Zig's empty `for (0..8) |k| { _ = k; }` does nothing and is left out
-                y = 0.6 * ((2.0 * PI * ph0).sin() * 0.3 + (2.0 * PI * ph1).sin() * 0.6) * (-t / 0.12).exp();
+                y = 0.6 * ((2.0 * PI * ph0).zsin() * 0.3 + (2.0 * PI * ph1).zsin() * 0.6) * (-t / 0.12).zexp();
                 ph0 += hz / ratef;
                 ph1 += hz * MODE_R[2] / ratef;
-                y += 0.8 * (nz - n1) * (-t / 0.15).exp();
+                y += 0.8 * (nz - n1) * (-t / 0.15).zexp();
             }
             3 | 4 => {
                 let mut m: f64 = 0.0;
                 for (k, q) in mph.iter_mut().enumerate() {
-                    m += if (2.0 * PI * *q).sin() >= 0.0 { 1.0 / 6.0 } else { -1.0 / 6.0 };
+                    m += if (2.0 * PI * *q).zsin() >= 0.0 { 1.0 / 6.0 } else { -1.0 / 6.0 };
                     *q += base * CYMBAL_R[k] / ratef;
                     *q -= q.floor();
                 }
@@ -1159,20 +1160,20 @@ fn raw_kit(hz: f64, variant: u32, rate: u32, out: &mut [f32]) {
                 let hp2 = hp - hp1;
                 hp1 = hp;
                 if variant == 3 {
-                    y = (0.55 * mh2 + 0.45 * hp2) * (-t / 1.1).exp() * 0.6;
+                    y = (0.55 * mh2 + 0.45 * hp2) * (-t / 1.1).zexp() * 0.6;
                 } else {
-                    y = 0.45 * mh2 * (-t / 0.9).exp()
-                        + 0.2 * hp2 * (-t / 0.35).exp()
-                        + 0.3 * (2.0 * PI * ph0).sin() * (-t / 0.3).exp();
+                    y = 0.45 * mh2 * (-t / 0.9).zexp()
+                        + 0.2 * hp2 * (-t / 0.35).zexp()
+                        + 0.3 * (2.0 * PI * ph0).zsin() * (-t / 0.3).zexp();
                     ph0 += 4.0 * base / ratef;
                 }
             }
             5..=7 => {
                 let k = idx(variant - 5);
                 let f0 = hz * TOM_F[k];
-                let fk = f0 * (1.0 + 0.3 * (-t / 0.04).exp());
-                y = (2.0 * PI * ph0).sin() * (-t / TOM_TAU[k]).exp()
-                    + 0.35 * (2.0 * PI * ph1).sin() * (-t / (TOM_TAU[k] * 0.6)).exp();
+                let fk = f0 * (1.0 + 0.3 * (-t / 0.04).zexp());
+                y = (2.0 * PI * ph0).zsin() * (-t / TOM_TAU[k]).zexp()
+                    + 0.35 * (2.0 * PI * ph1).zsin() * (-t / (TOM_TAU[k] * 0.6)).zexp();
                 ph0 += fk / ratef;
                 ph1 += fk * MODE_R[1] / ratef;
                 if t < 0.002 {
@@ -1183,13 +1184,13 @@ fn raw_kit(hz: f64, variant: u32, rate: u32, out: &mut [f32]) {
                 let hp = nz - n1;
                 let hp2 = hp - hp1;
                 hp1 = hp;
-                y = (0.7 * hp2 + 0.3 * hp) * (-t / 0.35).exp() * 0.5;
+                y = (0.7 * hp2 + 0.3 * hp) * (-t / 0.35).zexp() * 0.5;
             }
             _ => {
                 let hp = nz - n1;
                 let hp2 = hp - hp1;
                 hp1 = hp;
-                y = hp2 * (-t / 0.05).exp() * 0.5;
+                y = hp2 * (-t / 0.05).zexp() * 0.5;
             }
         }
         ph0 -= ph0.floor();
@@ -1343,7 +1344,7 @@ pub fn render_note(
         let mut prev_err: f64 = 0.0;
         let mut have_prev = false;
         for it in 0..8usize {
-            c = 2.0f64.powf(lc / 1200.0);
+            c = 2.0f64.zpow(lc / 1200.0);
             probe.fill(0.0);
             // held to 1.15 s so every reading lands in the hold
             if !raw(s, hz * c, hz * c, 1.15, vel, 0, rate, probe, c)? {
@@ -1353,7 +1354,7 @@ pub fn render_note(
             if m <= 0.0 {
                 break;
             }
-            let err = 1200.0 * (m / hz).log2();
+            let err = 1200.0 * (m / hz).zlog2();
             if it == 0 {
                 state().last_raw_cents = err;
             }
@@ -1379,7 +1380,7 @@ pub fn render_note(
             lc = next;
         }
         c = best_c;
-        state().last_tuning_cents = 1200.0 * c.log2();
+        state().last_tuning_cents = 1200.0 * c.zlog2();
     }
 
     let o = &mut out[..need];
@@ -1496,11 +1497,11 @@ pub fn render_vowel(
     let mut y1 = [0.0f64; 5];
     let mut y2 = [0.0f64; 5];
     for k in 0..5 {
-        let r = (-PI * tab.bw[k] / ratef).exp();
+        let r = (-PI * tab.bw[k] / ratef).zexp();
         let th = 2.0 * PI * tab.f[k] / ratef;
-        a1[k] = -2.0 * r * th.cos();
+        a1[k] = -2.0 * r * th.zcos();
         a2[k] = r * r;
-        b0[k] = (1.0 - r) * (1.0 - 2.0 * r * (2.0 * th).cos() + r * r).sqrt() * 10.0f64.powf(tab.db[k] / 20.0);
+        b0[k] = (1.0 - r) * (1.0 - 2.0 * r * (2.0 * th).zcos() + r * r).sqrt() * 10.0f64.zpow(tab.db[k] / 20.0);
     }
 
     const OPEN: f64 = 0.40; // the folds opening, as a fraction of the period
@@ -1516,15 +1517,15 @@ pub fn render_vowel(
     for (n, o) in out[..need].iter_mut().enumerate() {
         let t = f64_of_usize(n) / ratef;
         let depth = vib_cents * f64::min(1.0, t / 0.35);
-        let f = hz_at(hz0, hz1, t, hold) * 2.0f64.powf(depth * (2.0 * PI * VIB_HZ * t).sin() / 1200.0);
+        let f = hz_at(hz0, hz1, t, hold) * 2.0f64.zpow(depth * (2.0 * PI * VIB_HZ * t).zsin() / 1200.0);
         ph += f / ratef;
         if ph >= 1.0 {
             ph -= 1.0;
         }
         let g: f64 = if ph < OPEN {
-            0.5 * (1.0 - (PI * ph / OPEN).cos())
+            0.5 * (1.0 - (PI * ph / OPEN).zcos())
         } else if ph < OPEN + CLOSE {
-            (PI * (ph - OPEN) / (2.0 * CLOSE)).cos()
+            (PI * (ph - OPEN) / (2.0 * CLOSE)).zcos()
         } else {
             0.0
         };
@@ -1542,7 +1543,7 @@ pub fn render_vowel(
         let nf = f64_of_usize(n);
         let mut env: f64 = 1.0;
         if t < ATTACK {
-            env = 0.5 * (1.0 - (PI * t / ATTACK).cos());
+            env = 0.5 * (1.0 - (PI * t / ATTACK).zcos());
         }
         if nf > hold_f {
             env = f64::max(0.0, 1.0 - (nf - hold_f) / (VOICE_TAIL * ratef));
@@ -1830,15 +1831,15 @@ pub fn retune(x: &[f32], rate: u32, target_hz: f64, hold: f64, vib_cents: f64, o
             }
             // an asymmetric Hann: up over the left period, down over the right
             let w: f64 = if j < left {
-                0.5 - 0.5 * (PI * f64_of_usize(j) / leftf).cos()
+                0.5 - 0.5 * (PI * f64_of_usize(j) / leftf).zcos()
             } else {
-                0.5 + 0.5 * (PI * f64_of_usize(j - left) / rightf).cos()
+                0.5 + 0.5 * (PI * f64_of_usize(j - left) / rightf).zcos()
             };
             out[dst - left] += f32_of(w * f64::from(x[src - left]));
         }
         let t = s / ratef;
         let depth = vib_cents * f64::min(1.0, t / 0.35);
-        let f = target_hz * 2.0f64.powf(depth * (2.0 * PI * 5.5 * t).sin() / 1200.0);
+        let f = target_hz * 2.0f64.zpow(depth * (2.0 * PI * 5.5 * t).zsin() / 1200.0);
         s += ratef / f;
     }
     // the last 40 ms fade, so the note ends rather than stops

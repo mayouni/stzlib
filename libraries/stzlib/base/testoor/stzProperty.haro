@@ -1,0 +1,144 @@
+# Testoor -- PROPERTIES. Step V2 of the evidence ladder (TESTOOR_PROTOCOL_3.md section 4).
+#
+# A property is ONE claim checked over many inputs drawn from a declared domain, in ONE walk. The core
+# (engine/src/testoor_domain.zig, testoor_property.zig) generates the inputs from the domain and a seed,
+# and orders the candidates that shrink a failure; this file only calls the check, so a failure shrinks
+# to the same answer here as in any other language.
+#
+#   TestoorProperty(cId, cDomain, cCheck, aOptions)
+#       cId       the property's name, no spaces
+#       cDomain   dimensions separated by ";":  "n int 0..100"   "rate dec 0..0.25 step 0.01"
+#                 "algo one quick|merge|heap"   "s text 0..12 of mixed"   (alphabets: ascii latin greek
+#                 hebrew arabic cjk emoji mixed, or the letters themselves: of "abc")
+#                 "xs list 0..10 of int -5..5"   "ls list 0..4 of list 0..3 of int 0..9"  (a list of any kind;
+#                 "x either int 0..9 or text 0..3 of ascii" is a value of one of several kinds, so a list of
+#                 mixed items is "list 0..6 of either ...";
+#                 it reaches the check as a Ring list -- compare lists with IsStrictlyEqualTo when ORDER
+#                 matters: IsEqualTo ignores it)
+#       cCheck    the NAME of a function that takes one input -- a hash list, one key per dimension
+#                 (an int is a number; a dec, a choice and a text are text) -- and answers TRUE or FALSE
+#       aOptions  :tries   how many inputs (100); a finite domain no larger is tried WHOLE (exhaustive)
+#                 :seed    the seed (the runner's when it passed one, else a drawn one)
+#                 :nodes   the graph nodes the property is about (they rise on the evidence ladder)
+#                 :print   TRUE (default) prints the [testoor property ...] line the judge reads
+#   answers [ :held, :tried, :of, :exhaustive, :seed, :counterexample (JSON text, "" when it held),
+#             :shrinks, :first (the generated input that failed first, before any shrink),
+#             :path (each input the shrink took after it, JSON texts in order), :line ]
+#
+#   A self-describing tour prints the line and the line is its claim. A tour judged from its record
+#   wraps it in one:  Then("the rate keeps the total", TestoorProperty(...)[:held], TRUE)
+#
+# The shrink stops after 1,000 evaluations of the check. Locals are _underscored_ (Rule A clean).
+
+func TestoorProperty(ptId, ptDomain, ptCheck, pxOpt)
+	nTries = _PropOpt(pxOpt, :tries, 100)
+	xSeed = _PropOpt(pxOpt, :seed, "")
+	if not IsNumber(xSeed)
+		tArg = _TestoorArgSeedText()
+		if tArg != ""
+			xSeed = StzNumberOf(tArg)
+		else
+			xSeed = TestoorDrawSeed()
+		end
+	end
+	xNodes = _PropOpt(pxOpt, :nodes, [])
+	xPrint = _PropOpt(pxOpt, :print, 1)
+
+	xGen = StzJsonToList(StzEngineTestoorProperty('{"op":"inputs","domain":' + _TourJsonStr(ptDomain) +
+	         ',"seed":' + String(xSeed) + ',"tries":' + String(nTries) + '}'))
+	xIns = xGen[:inputs]
+	vtTexts = xGen[:texts]
+	nIns = Len(xIns)
+	bHeld = true
+	nTried = nIns
+	tFail = ""
+	xFail = []
+	for i = 1 to nIns
+		if not _PropCheck(ptCheck, xIns[i])
+			bHeld = false
+			nTried = i
+			tFail = vtTexts[i]
+			xFail = xIns[i]
+			exit
+		end
+	end
+
+	# the shrink: the core orders the candidates, simplest first; the first that still fails is taken
+	tFirst = tFail
+	nShrinks = 0
+	vtPath = []
+	if bHeld = false
+		nEvals = 0
+		bMore = true
+		while bMore and nEvals < 1000
+			xC = StzJsonToList(StzEngineTestoorProperty('{"op":"shrink","domain":' + _TourJsonStr(ptDomain) +
+			       ',"input":' + tFail + '}'))
+			xCands = xC[:candidates]
+			vtCands = xC[:texts]
+			bMore = false
+			nC = Len(xCands)
+			for k = 1 to nC
+				nEvals++
+				if not _PropCheck(ptCheck, xCands[k])
+					tFail = vtCands[k]
+					nShrinks++
+					vtPath + tFail
+					bMore = true
+					exit
+				end
+				if nEvals >= 1000  exit  end
+			end
+		end
+	end
+
+	tRec = '{"id":' + _TourJsonStr(ptId)
+	if Len(xNodes) > 0
+		tRec += ',"nodes":['
+		for i = 1 to Len(xNodes)
+			if i > 1  tRec += ","  end
+			tRec += _TourJsonStr(String(xNodes[i]))
+		end
+		tRec += "]"
+	end
+	tRec += ',"domain":' + _TourJsonStr(ptDomain) + ',"seed":' + String(xSeed) + ',"tried":' + String(nTried)
+	if IsNumber(xGen[:of])  tRec += ',"of":' + String(xGen[:of])  end
+	bExh = false
+	if StzIsTrue(xGen[:exhaustive]) and bHeld  bExh = true  end
+	tRec += ',"exhaustive":' + _PropBool(bExh) + ',"held":' + _PropBool(bHeld)
+	if bHeld = false
+		tRec += ',"counterexample":' + tFail + ',"shrinks":' + String(nShrinks)
+	end
+	tRec += "}"
+	tLine = StzEngineTestoorProperty('{"op":"line","record":' + tRec + '}')
+	if StzIsTrue(xPrint)  ? tLine  end
+
+	xOf = ""
+	if IsNumber(xGen[:of])  xOf = xGen[:of]  end
+	# the record keeps 1 or 0, as it always has
+	nHeld = 0
+	if bHeld  nHeld = 1  end
+	nExh = 0
+	if bExh  nExh = 1  end
+	return [ [:held, nHeld], [:tried, nTried], [:of, xOf], [:exhaustive, nExh], [:seed, xSeed],
+	         [:counterexample, tFail], [:shrinks, nShrinks], [:first, tFirst], [:path, vtPath], [:line, tLine] ]
+end
+# the check, called by its name: TRUE only when it answers true or exactly 1
+func _PropCheck(ptCheck, pvIn)
+	xX = call ptCheck(pvIn)
+	if Type(xX) = "BOOLEAN"  return xX  end
+	if IsNumber(xX) and xX = 1  return true  end
+	return false
+end
+func _PropBool(pxPn)
+	if StzIsTrue(pxPn)  return "true"  end
+	return "false"
+end
+func _PropOpt(pxOpt, ptKey, pxDefault)
+	nN = Len(pxOpt)
+	for i = 1 to nN
+		if Lower(String(pxOpt[i][1])) = Lower(String(ptKey))
+			return pxOpt[i][2]
+		end
+	end
+	return pxDefault
+end

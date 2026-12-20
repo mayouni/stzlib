@@ -1,0 +1,952 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTFINDER              #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List finder subclass -- finding items,      #
+#                  positions, anti-positions, occurrences.      #
+#                  For aliases, use stzListFinderXT.            #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Finds where an item occurs in a list, as positions: all, first, last, nth, the ones that differ, or those before or after a position.
+#
+# It is the search helper of stzList, which builds one over itself for its Find methods; build one
+# with new stzListFinder when you only need to search. It never edits the list, so a stzList passed
+# in stays intact. Positions are 1-based, and an absent item answers 0 for the single-position verbs
+# and [ ] for the list verbs. Items are matched whole: a text, a number or a sublist, and Hebrew,
+# Arabic and emoji texts match as one item each. Case counts unless you call the CS form with 0. The
+# Next verbs look strictly after a position and count ranks forward; FindPreviousNthOccurrence
+# counts ranks backward from the position, while FindPreviousNthOccurrences counts them forward from
+# the start. Found today: AntiFind and AntiFindAsSections answer a wrong list for an empty list.
+#
+#   receiver   o1 = new stzListFinder([ "a", "b", "a", "c", "a" ])
+#   example    ? @@( o1.Find("a") )
+#              #--> [ 1, 3, 5 ]
+#              ? @@( o1.AntiFind("a") )
+#              #--> [ 2, 4 ]
+#              ? o1.FindNextOccurrence("a", 1)
+#              #--> 3
+#              o2 = new stzListFinder([ "שלום", "مرحبا", "😀", "שלום", "😀" ])
+#              ? @@( o2.Find("😀") )
+#              #--> [ 3, 5 ]
+#   see        stzList, stzListOfNumbers, stzStringFinder
+class stzListFinder from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a finder over a list, given as a list or as a stzList object.
+	#
+	#   pxListOrObj  the list to search, or a stzList
+	#   returns      nothing; the object is built
+	#   note         finding never edits the list, so a stzList passed in stays intact; stzList
+	#                builds one over itself for its find methods
+	#   see          Content, Find
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListFinder! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the list being searched.
+	#
+	#   returns    a list
+	#   see        NumberOfItems, IsEmpty
+	def Content
+		return @oList.Content()
+	end
+	# Returns how many items the list holds.
+	#
+	#   returns    a number
+	#   see        Content, IsEmpty
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# TRUE if the list holds no item.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfItems, Content
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	  #======================================#
+	 #  FINDING ALL OCCURRENCES OF AN ITEM  #
+	#======================================#
+
+	def FindAllOccurrencesCS(pxItem, pxCaseSensitive)
+
+		if CheckingParams()
+
+			if IsList(pxItem) and IsOfNamedParamList(pxItem)
+				pxItem = pxItem[2]
+			end
+
+			if IsObject(pxItem) and not StzIsTrue(@IsNamedObject(pxItem))
+				StzRaise("Can't find an unnamed object!")
+			end
+
+			if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+				pxCaseSensitive = pxCaseSensitive[2]
+			end
+
+		end
+
+		xFaoContent = this.Content()
+		nFaoLen = Len(xFaoContent)
+
+		if StzIsTrue(EarlyCheck())
+			if nFaoLen = 0
+				return []
+			end
+		end
+
+		# Engine-backed fast path for string items
+		if IsString(pxItem)
+			xFaoList = @oList._EngineListFromContent()
+			if not StzIsTrue(StzIsNullValue(xFaoList))
+				xFaoResult = StzEngineListFindAllStringCS(xFaoList, pxItem, pxCaseSensitive)
+				StzEngineListFree(xFaoList)
+				if not StzIsTrue(StzIsNullValue(xFaoResult))
+					viFaoResult = @oList._ContentFromEngineList(xFaoResult)
+					StzEngineListFree(xFaoResult)
+					return viFaoResult
+				else
+					return []
+				end
+			end
+		end
+
+		# Fallback for numbers and other types
+		viFaoResult2 = @FindAllCS_NbrOrStr( xFaoContent, pxItem, pxCaseSensitive)
+
+		if IsList(viFaoResult2) and Len(viFaoResult2) > 0
+			return viFaoResult2
+
+		else
+			tFaoItem = ""
+			if IsList(pxItem)
+				tFaoItem = @@(pxItem)
+
+			elseif IsObject(pxItem) and @IsStzObject(pxItem) and StzIsTrue(pxItem.IsNamed())
+				tFaoItem = pxItem.ObjectName()
+
+			else
+				tFaoItem = Q(pxItem).Stringified()
+
+			end
+
+			xFaoRawContent = this.Content()
+			nFaoLenRaw = Len(xFaoRawContent)
+			vtFaoContent = []
+			for kFao = 1 to nFaoLenRaw
+				# Type-aware stringify (mirrors the needle above): a bare
+				# "" + item throws R21 when the item is a list/object.
+				xFao = xFaoRawContent[kFao]
+				if IsList(xFao)
+					@AddItem(vtFaoContent, @@(xFao))
+				elseif IsObject(xFao) and @IsStzObject(xFao) and StzIsTrue(xFao.IsNamed())
+					@AddItem(vtFaoContent, xFao.ObjectName())
+				else
+					@AddItem(vtFaoContent, Q(xFao).Stringified())
+				end
+			end
+			nFaoLen2 = Len(vtFaoContent)
+
+			if pxCaseSensitive = 0
+				tFaoItem = StzLower(tFaoItem)
+
+				for iFao = 1 to nFaoLen2
+					if not ring_islower(vtFaoContent[iFao])
+						vtFaoContent[iFao] = StzLower(vtFaoContent[iFao])
+					end
+				end
+			end
+
+			viFaoResult3 = []
+
+			for iFaoIn = 1 to nFaoLen2
+				if vtFaoContent[iFaoIn] = tFaoItem
+					@AddItem(viFaoResult3, iFaoIn)
+				end
+			end
+
+			return viFaoResult3
+		end
+	end
+		def FindAllOccurrencesCSQ(pxItem, pxCaseSensitive)
+			return this.FindAllOccurrencesCSQRT(pxItem, pxCaseSensitive, :stzlist)
+		end
+		def FindAllOccurrencesCSQRT(pxItem, pxCaseSensitive, pxReturnType)
+			if IsList(pxReturnType) and StzIsTrue(IsOneOfTheseNamedParamsList(pxReturnType, [ :returnedas, :returnas ]))
+				pxReturnType = pxReturnType[2]
+			end
+
+			switch pxReturnType
+			case :stzlist
+				return new stzList( this.FindAllCS(pxItem, pxCaseSensitive) )
+			case :stzlistofnumbers
+				return new stzListOfNumbers( this.FindAllCS(pxItem, pxCaseSensitive) )
+			else
+				StzRaise("Unsupported type!")
+			end
+		end
+		def FindAllCS(pxItem, pxCaseSensitive)
+			return this.FindAllOccurrencesCS(pxItem, pxCaseSensitive)
+		end
+		def FindCS(pxItem, pxCaseSensitive)
+			if IsList(pxItem) and IsItemNamedParamList(pxItem)
+				pxItem = pxItem[2]
+			end
+			return this.FindAllOccurrencesCS(pxItem, pxCaseSensitive)
+		end
+	# Returns the position of every item equal to the given one, as a list of numbers.
+	#
+	#   pxItem     the item to look for: a text, a number, or a list
+	#   returns    a list of 1-based positions; [ ] when the item is absent
+	#   note       a b a c a d A with a gives [ 1, 3, 5 ], and FindAllOccurrencesCS(item, 0) also
+	#              finds the A at 7; Find is the same call; texts in Hebrew, Arabic and emoji are
+	#              matched whole
+	#   see        Find, FindFirst, FindNth, AntiFind
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def FindAllOccurrences(pxItem)
+		xResult = this.FindAllOccurrencesCS(pxItem, 1)
+		return xResult
+	end
+		def FindAllOccurrencesQ(pxItem)
+			return this.FindAllOccurrencesQRT(pxItem, :stzlist)
+		end
+		def FindAllOccurrencesQRT(pxItem, pxReturnType)
+			return this.FindAllOccurrencesCSQRT(pxItem, 1, pxReturnType)
+		end
+		def FindAll(pxItem)
+			return this.FindAllOccurrences(pxItem)
+		end
+		# Returns the position of every item equal to the given one, as a list of numbers.
+		#
+		#   pxItem     the item to look for: a text, a number, or a list
+		#   returns    a list of 1-based positions; [ ] when the item is absent
+		#   note       a b a c a d A with a gives [ 1, 3, 5 ]; FindCS(item, 0) ignores case; a
+		#              sublist such as [ 1, 2 ] is matched as a whole
+		#   see        FindAllOccurrences, FindFirst, AntiFind
+		def Find(pxItem)
+			if IsList(pxItem) and IsItemNamedParamList(pxItem)
+				pxItem = pxItem[2]
+			end
+			return this.FindAllOccurrences(pxItem)
+		end
+	  #====================================================#
+	 #  FINDING POSITIONS WHERE THE ITEM DOES NOT EXIST   #
+	#====================================================#
+
+	def AntiFindCS(pxItem, pxCaseSensitive)
+		viPos = this.FindAllCS(pxItem, pxCaseSensitive)
+		viResult = Q(1:this.NumberOfItems()) - These(viPos)
+		return viResult
+	end
+	# Returns the positions of the items that differ from the given one.
+	#
+	#   pxItem     the item to avoid
+	#   returns    a list of 1-based positions
+	#   note       a b a c a d A without a gives [ 2, 4, 6, 7 ]; AntiFindCS(item, 0) ignores case
+	#   warning    an empty list answers [ 1, 0 ] where [ ] is expected, because the positions are
+	#              built as the range 1 to 0 (an empty list with a, and with b)
+	#   see        Find, AntiFindAsSections, AntiPositions
+	def AntiFind(pxItem)
+		return this.AntiFindCS(pxItem, 1)
+	end
+	  #--------------------------------------------------#
+	 #  FINDING SECTIONS WHERE THE ITEM DOES NOT EXIST  #
+	#--------------------------------------------------#
+
+	def AntiFindAsSectionsCS(pxItem, pxCaseSensitive)
+		viPos = this.FindCS(pxItem, pxCaseSensitive)
+		xResult = StzListQ(1:this.NumberOfItems()).AntiPositionsZZ(viPos)
+		return xResult
+	end
+		def AntiFindCSZZ(pxItem, pxCaseSensitive)
+			return this.AntiFindAsSectionsCS(pxItem, pxCaseSensitive)
+		end
+	# Returns the runs of consecutive positions whose items differ from the given one, as [start, end] pairs.
+	#
+	#   pxItem     the item to avoid
+	#   returns    a list of [ number, number ] pairs; [ ] when every item matches
+	#   note       a b a c a d A without a gives [ [ 2, 2 ], [ 4, 4 ], [ 6, 7 ] ]; AntiFindZZ is the
+	#              same call
+	#   warning    an empty list answers [ [ 1, 2 ] ] instead of [ ] (an empty list with a)
+	#   see        AntiFind, Find
+	def AntiFindAsSections(pxItem)
+		return this.AntiFindAsSectionsCS(pxItem, 1)
+	end
+		def AntiFindZZ(pxItem)
+			return this.AntiFindAsSections(pxItem)
+		end
+	  #-----------------------------------------------------------------#
+	 #  GETTING THE ANTI-POSITIONS OF THE GIVEN POSITIONS IN THE LIST  #
+	#-----------------------------------------------------------------#
+
+	# Returns the positions of the list that are not in the given list of positions.
+	#
+	#   _anPos_    the list of positions to leave out
+	#   returns    a list of 1-based positions, ascending
+	#   note       a list of seven items with [ 2, 3 ] gives [ 1, 4, 5, 6, 7 ]; an empty list of
+	#              positions gives every position
+	#   see        AntiFind, Find
+	def AntiPositions(viPos)
+
+		if CheckingParams()
+			if IsList(viPos) and IsOfNamedParamList(viPos)
+				viPos = viPos[2]
+			end
+
+			if not IsList(viPos)
+				StzRaise("Incorrect param type! anPos must be a list of numbers.")
+			end
+		end
+
+		nApTotal = Len(@oList.Content())
+		nApPosLen = Len(viPos)
+
+		xApMarked = []
+		for kAp = 1 to nApTotal
+			@AddItem(xApMarked, 0)
+		end
+		for iAp = 1 to nApPosLen
+			nApN = viPos[iAp]
+			if nApN >= 1 and nApN <= nApTotal
+				xApMarked[nApN] = 1
+			end
+		end
+
+		viApResult = []
+		for iJAp = 1 to nApTotal
+			if xApMarked[iJAp] != 1
+				@AddItem(viApResult, iJAp)
+			end
+		end
+
+		return viApResult
+	end
+	  #=================================================#
+	 #    FINDING N OCCURRENCES OF AN ITEM             #
+	#=================================================#
+
+	def FindNOccurrencesCS(xN, pxItem, pxCaseSensitive)
+
+		if IsList(pxItem) and IsOfNamedParamList(pxItem)
+			pxItem = pxItem[2]
+		end
+
+		viFnoAll = this.FindAllCS(pxItem, pxCaseSensitive)
+
+		if xN > Len(viFnoAll)
+			return viFnoAll
+		end
+
+		xFnoResult = []
+		for iFno = 1 to xN
+			@AddItem(xFnoResult, viFnoAll[iFno])
+		end
+
+		return xFnoResult
+	end
+	# Returns the positions of the first n occurrences of an item.
+	#
+	#   xN         how many occurrences to keep, counted from the start
+	#   pxItem     the item to look for
+	#   returns    a list of positions, fewer than n when the item occurs fewer times; [ ] for 0
+	#   note       a b a c a d A with 2 and a gives [ 1, 3 ]; with 9 it gives all three
+	#   see        FindAllOccurrences, FindGivenOccurrences, FindFirst
+	def FindNOccurrences(xN, pxItem)
+		return this.FindNOccurrencesCS(xN, pxItem, 1)
+	end
+	  #==================================================#
+	 #  FINDING FIRST OCCURRENCE OF AN ITEM IN THE LIST #
+	#==================================================#
+
+	def FindFirstCS(pxItem, pxCaseSensitive)
+		viFfPos = this.FindAllCS(pxItem, pxCaseSensitive)
+		if Len(viFfPos) > 0
+			return viFfPos[1]
+		else
+			return 0
+		end
+	end
+	# Returns the position of the first occurrence of an item.
+	#
+	#   pxItem     the item to look for
+	#   returns    a number; 0 when the item is absent
+	#   note       FindFirstCS(item, 0) ignores case
+	#   see        FindLast, FindNth, Find
+	def FindFirst(pxItem)
+		return this.FindFirstCS(pxItem, 1)
+	end
+	  #=================================================#
+	 #  FINDING LAST OCCURRENCE OF AN ITEM IN THE LIST #
+	#=================================================#
+
+	def FindLastCS(pxItem, pxCaseSensitive)
+		viFlPos = this.FindAllCS(pxItem, pxCaseSensitive)
+		nFlLen = Len(viFlPos)
+		if nFlLen > 0
+			return viFlPos[nFlLen]
+		else
+			return 0
+		end
+	end
+	# Returns the position of the last occurrence of an item.
+	#
+	#   pxItem     the item to look for
+	#   returns    a number; 0 when the item is absent
+	#   note       FindLastCS(item, 0) ignores case; a b a c a d A with a gives 5
+	#   see        FindFirst, FindNth
+	def FindLast(pxItem)
+		return this.FindLastCS(pxItem, 1)
+	end
+	  #=============================================#
+	 #   FINDING NTH OCCURRENCE OF AN ITEM        #
+	#=============================================#
+
+	def FindNthCS(xN, pxItem, pxCaseSensitive)
+
+		if IsList(pxItem) and IsOfNamedParamList(pxItem)
+			pxItem = pxItem[2]
+		end
+
+		viFnPos = this.FindAllCS(pxItem, pxCaseSensitive)
+		nFnLen = Len(viFnPos)
+
+		if xN > nFnLen or xN < 1
+			return 0
+		end
+
+		return viFnPos[xN]
+	end
+	# Returns the position of the occurrence of an item that has the given rank, counted from 1.
+	#
+	#   xN         the rank of the occurrence, 1 for the first
+	#   pxItem     the item to look for
+	#   returns    a number; 0 when the rank is 0, negative or past the last occurrence
+	#   note       a b a c a d A with rank 2 of a gives 3; FindNthCS(n, item, 0) ignores case
+	#   see        FindFirst, FindLast, FindNOccurrences
+	def FindNth(xN, pxItem)
+		return this.FindNthCS(xN, pxItem, 1)
+	end
+	  #=============================================#
+	 #   FINDING GIVEN OCCURRENCES OF AN ITEM     #
+	#=============================================#
+
+	def FindGivenOccurrencesCS(pviOccurrences, pxItem, pxCaseSensitive)
+
+		if IsList(pxItem) and IsOfNamedParamList(pxItem)
+			pxItem = pxItem[2]
+		end
+
+		viFgoPos = this.FindAllCS(pxItem, pxCaseSensitive)
+		nFgoLenPos = Len(viFgoPos)
+		nFgoLenOcc = Len(pviOccurrences)
+
+		viFgoResult = []
+		for iFgo = 1 to nFgoLenOcc
+			nFgoN = pviOccurrences[iFgo]
+			if nFgoN >= 1 and nFgoN <= nFgoLenPos
+				@AddItem(viFgoResult, viFgoPos[nFgoN])
+			end
+		end
+
+		return viFgoResult
+	end
+	# Returns the positions of the occurrences that have the listed ranks.
+	#
+	#   pviOccurrences   the list of ranks wanted, 1 for the first
+	#   pxItem           the item to look for
+	#   returns          a list of positions; ranks past the last occurrence are skipped
+	#   note             a b a c a d A with ranks [ 1, 3 ] of a gives [ 1, 5 ]; with [ 3, 9 ] it
+	#                    gives [ 5 ]
+	#   see              FindNth, FindNOccurrences
+	def FindGivenOccurrences(pviOccurrences, pxItem)
+		return this.FindGivenOccurrencesCS(pviOccurrences, pxItem, 1)
+	end
+	  #============================================#
+	 #   FINDING THE OCCURRENCES OF MANY ITEMS   #
+	#============================================#
+
+	def FindManyCS(pxItems, pxCaseSensitive)
+		nFmLen = Len(pxItems)
+		xFmMerged = []
+
+		for iFm = 1 to nFmLen
+			xFmPos = this.FindAllCS(pxItems[iFm], pxCaseSensitive)
+			nFmPosLen = Len(xFmPos)
+			for iFmIn = 1 to nFmPosLen
+				xFmMerged + xFmPos[iFmIn]
+			end
+		end
+
+		oTmp = new stzList(xFmMerged)
+		xFmMerged = oTmp.Sorted()
+		return xFmMerged
+	end
+	def FindMany(pxItems)
+		return this.FindManyCS(pxItems, 1)
+	end
+	  #===============================================#
+	 #  FINDING ALL EXCEPT FIRST OCCURRENCE         #
+	#===============================================#
+
+	def FindAllExceptFirstCS(pxItem, pxCaseSensitive)
+		viFefPos = this.FindAllCS(pxItem, pxCaseSensitive)
+		nFefLen = Len(viFefPos)
+
+		if nFefLen <= 1
+			return []
+		end
+
+		xFefResult = []
+		for iFef = 2 to nFefLen
+			@AddItem(xFefResult, viFefPos[iFef])
+		end
+
+		return xFefResult
+	end
+	# Returns the positions of every occurrence of an item except the first.
+	#
+	#   pxItem     the item to look for
+	#   returns    a list of positions; [ ] when the item occurs once or not at all
+	#   note       a b a c a d A with a gives [ 3, 5 ]; FindAllExceptFirstCS(item, 0) ignores case
+	#   see        FindAllExceptLast, Find
+	def FindAllExceptFirst(pxItem)
+		return this.FindAllExceptFirstCS(pxItem, 1)
+	end
+	  #==============================================#
+	 #  FINDING ALL EXCEPT LAST OCCURRENCE         #
+	#==============================================#
+
+	def FindAllExceptLastCS(pxItem, pxCaseSensitive)
+		viFelPos = this.FindAllCS(pxItem, pxCaseSensitive)
+		nFelLen = Len(viFelPos)
+
+		if nFelLen <= 1
+			return []
+		end
+
+		xFelResult = []
+		for iFel = 1 to nFelLen - 1
+			@AddItem(xFelResult, viFelPos[iFel])
+		end
+
+		return xFelResult
+	end
+	# Returns the positions of every occurrence of an item except the last.
+	#
+	#   pxItem     the item to look for
+	#   returns    a list of positions; [ ] when the item occurs once or not at all
+	#   note       a b a c a d A with a gives [ 1, 3 ]; FindAllExceptLastCS(item, 0) ignores case
+	#   see        FindAllExceptFirst, Find
+	def FindAllExceptLast(pxItem)
+		return this.FindAllExceptLastCS(pxItem, 1)
+	end
+	  #=============================================#
+	 #  NUMBER OF OCCURRENCES OF AN ITEM          #
+	#=============================================#
+
+	def NumberOfOccurrenceCS(pxItem, pxCaseSensitive)
+		return Len( this.FindAllCS(pxItem, pxCaseSensitive) )
+	end
+	# Returns how many times an item occurs in the list.
+	#
+	#   pxItem     the item to count
+	#   returns    a number; 0 when absent
+	#   note       a b a c a d A with a gives 3, and 4 when case is ignored
+	#              (NumberOfOccurrenceCS(item, 0))
+	#   see        Find, Contains
+	def NumberOfOccurrence(pxItem)
+		return this.NumberOfOccurrenceCS(pxItem, 1)
+	end
+	  #=====================================#
+	 #  FINDING NEXT NTH OCCURRENCE       #
+	#=====================================#
+
+	def FindNextNthOccurrenceCS(xN, pxItem, pxStartingAt, pxCaseSensitive)
+
+		if IsList(pxItem) and Len(pxItem) = 2 and IsString(pxItem[1]) and Lower(pxItem[1]) = "of"
+			pxItem = pxItem[2]
+		end
+
+		if IsList(pxStartingAt) and IsStartingAtNamedParamList(pxStartingAt)
+			pxStartingAt = pxStartingAt[2]
+		end
+
+		if IsString(pxStartingAt)
+			if pxStartingAt = :first or pxStartingAt = :firstitem
+				pxStartingAt = 1
+			elseif pxStartingAt = :last or pxStartingAt = :lastitem
+				pxStartingAt = this.NumberOfItems()
+			end
+		end
+
+		viFnnoPos = this.FindAllCS(pxItem, pxCaseSensitive)
+		nFnnoLen = Len(viFnnoPos)
+
+		nFnnoCount = 0
+		for iFnno = 1 to nFnnoLen
+			if viFnnoPos[iFnno] > pxStartingAt
+				nFnnoCount++
+				if nFnnoCount = xN
+					return viFnnoPos[iFnno]
+				end
+			end
+		end
+
+		return 0
+	end
+	# Returns the position of the occurrence with the given rank among those lying after a position, counted forward.
+	#
+	#   xN             the rank among the later occurrences, 1 for the nearest
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position after which to look, which is excluded
+	#   returns        a number; 0 when there are fewer occurrences
+	#   note           a b a c a d A from 2: rank 1 of a gives 3, rank 2 gives 5, rank 9 gives 0;
+	#                  FindNextNthOccurrenceCS adds the case flag
+	#   see            FindNextOccurrence, FindPreviousNthOccurrence
+	def FindNextNthOccurrence(xN, pxItem, pxStartingAt)
+		return this.FindNextNthOccurrenceCS(xN, pxItem, pxStartingAt, 1)
+	end
+	  #=====================================#
+	 #  FINDING NEXT OCCURRENCE           #
+	#=====================================#
+
+	def FindNextOccurrenceCS(pxItem, pxStartingAt, pxCaseSensitive)
+		return this.FindNextNthOccurrenceCS(1, pxItem, pxStartingAt, pxCaseSensitive)
+	end
+	# Returns the position of the nearest occurrence of an item after a position.
+	#
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position after which to look, which is excluded
+	#   returns        a number; 0 when there is none
+	#   note           a b a c a d A from 1 gives 3, from 5 gives 0, from 0 gives 1
+	#   see            FindNextNthOccurrence, FindPreviousOccurrence, FindNext
+	def FindNextOccurrence(pxItem, pxStartingAt)
+		return this.FindNextOccurrenceCS(pxItem, pxStartingAt, 1)
+	end
+	  #========================================#
+	 #  FINDING PREVIOUS NTH OCCURRENCE      #
+	#========================================#
+
+	def FindPreviousNthOccurrenceCS(xN, pxItem, pxStartingAt, pxCaseSensitive)
+
+		if IsList(pxItem) and Len(pxItem) = 2 and IsString(pxItem[1]) and Lower(pxItem[1]) = "of"
+			pxItem = pxItem[2]
+		end
+
+		if IsList(pxStartingAt) and IsStartingAtNamedParamList(pxStartingAt)
+			pxStartingAt = pxStartingAt[2]
+		end
+
+		if IsString(pxStartingAt)
+			if pxStartingAt = :first or pxStartingAt = :firstitem
+				pxStartingAt = 1
+			elseif pxStartingAt = :last or pxStartingAt = :lastitem
+				pxStartingAt = this.NumberOfItems()
+			end
+		end
+
+		viFpnoPos = this.FindAllCS(pxItem, pxCaseSensitive)
+		nFpnoLen = Len(viFpnoPos)
+
+		nFpnoCount = 0
+		for iFpno = nFpnoLen to 1 step -1
+			if viFpnoPos[iFpno] < pxStartingAt
+				nFpnoCount++
+				if nFpnoCount = xN
+					return viFpnoPos[iFpno]
+				end
+			end
+		end
+
+		return 0
+	end
+	# Returns the position of the occurrence with the given rank among those lying before a position, counted backward from the nearest.
+	#
+	#   xN             the rank counting back from the position, 1 for the nearest
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position before which to look, which is excluded
+	#   returns        a number; 0 when there are fewer occurrences
+	#   note           a b a c a d A from 5: rank 1 of a gives 3, rank 2 gives 1, rank 9 gives 0;
+	#                  unlike FindPreviousNthOccurrences, whose ranks count forward
+	#   see            FindPreviousOccurrence, FindNextNthOccurrence, FindPreviousNthOccurrences
+	def FindPreviousNthOccurrence(xN, pxItem, pxStartingAt)
+		return this.FindPreviousNthOccurrenceCS(xN, pxItem, pxStartingAt, 1)
+	end
+	  #========================================#
+	 #  FINDING PREVIOUS OCCURRENCE          #
+	#========================================#
+
+	def FindPreviousOccurrenceCS(pxItem, pxStartingAt, pxCaseSensitive)
+		return this.FindPreviousNthOccurrenceCS(1, pxItem, pxStartingAt, pxCaseSensitive)
+	end
+	# Returns the position of the nearest occurrence of an item before a position.
+	#
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position before which to look, which is excluded
+	#   returns        a number; 0 when there is none
+	#   note           a b a c a d A from 5 gives 3, from 1 gives 0, from 8 gives 5
+	#   see            FindPreviousNthOccurrence, FindNextOccurrence, FindPrevious
+	def FindPreviousOccurrence(pxItem, pxStartingAt)
+		return this.FindPreviousOccurrenceCS(pxItem, pxStartingAt, 1)
+	end
+	  #=====================================#
+	 #  COUNTING ITEMS UNDER A CONDITION  #
+	#=====================================#
+
+	# Returns how many entries pass a W condition, a text the engine evaluates, such as @item = 'a'.
+	#
+	#   pxCondition   the condition as text, over @item, @i and @numberofitems
+	#   returns       a number; 0 for an empty list
+	#   note          a b a c with @item = 'a' gives 2 and 1 5 8 12 with @item > 4 gives 3; a value
+	#                 that is not a text raises Incorrect param type! pcCondition must be a string
+	#   see           NumberOfOccurrence, Find
+	def CountItemsW(pxCondition)
+
+		if not IsString(pxCondition)
+			StzRaise("Incorrect param type! pcCondition must be a string.")
+		end
+
+		return @oList.CountW(pxCondition)
+	end
+	  #==============================#
+	 #  CONTAINS                    #
+	#==============================#
+
+	def ContainsCS(pxItem, pxCaseSensitive)
+		if IsString(pxItem)
+			nCtList = @oList._EngineListFromContent()
+			if not StzIsTrue(StzIsNullValue(nCtList))
+				nCtResult = StzEngineListContainsStringCS(nCtList, pxItem, pxCaseSensitive)
+				StzEngineListFree(nCtList)
+				return nCtResult
+			end
+		end
+
+		nCtLen = Len(this.FindAllCS(pxItem, pxCaseSensitive))
+		if nCtLen > 0
+			return 1
+		else
+			return 0
+		end
+	end
+	# TRUE if the list holds the given item.
+	#
+	#   pxItem     the item to look for
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       ContainsCS(item, 0) ignores case: B is found in a b a c a d A only that way
+	#   see        NumberOfOccurrence, Find
+	def Contains(pxItem)
+		return this.ContainsCS(pxItem, 1)
+	end
+	def ContainsManyCS(pxItems, pxCaseSensitive)
+		nLen = Len(pxItems)
+		for i = 1 to nLen
+			if not StzIsTrue(this.ContainsCS(pxItems[i], pxCaseSensitive))
+				return 0
+			end
+		end
+		return 1
+	end
+	def ContainsMany(pxItems)
+		return this.ContainsManyCS(pxItems, 1)
+	end
+	  #=========================================================#
+	 #  NEXT / PREVIOUS OCCURRENCE SEARCH (from a position)    #
+	#=========================================================#
+
+	def _FnVal(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1])
+			return xP[2]
+		end
+		return xP
+	end
+	#-- positions of pItem strictly AFTER nStart (forward order)
+	def _FnAfter(pxItem, nStart, pxCaseSensitive)
+		xAll = this.FindAllCS(pxItem, pxCaseSensitive)
+		xRes = []
+		nN = Len(xAll)
+		for i = 1 to nN
+			if xAll[i] > nStart
+				xRes + xAll[i]
+			end
+		end
+		return xRes
+	end
+	#-- positions of pItem strictly BEFORE nStart (forward order)
+	def _FnBefore(pxItem, nStart, pxCaseSensitive)
+		xAll = this.FindAllCS(pxItem, pxCaseSensitive)
+		xRes = []
+		nN = Len(xAll)
+		for i = 1 to nN
+			if xAll[i] < nStart
+				xRes + xAll[i]
+			end
+		end
+		return xRes
+	end
+	#-- ALL occurrences after / before a position
+	def FindNextOccurrencesCS(pxItem, pxStartingAt, pxCaseSensitive)
+		return this._FnAfter(this._FnVal(pxItem), this._FnVal(pxStartingAt), pxCaseSensitive)
+	end
+	# Returns the positions of every occurrence of an item after a position.
+	#
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position after which to look, which is excluded
+	#   returns        a list of positions in ascending order; [ ] when there is none
+	#   note           a b a c a d A from 1 gives [ 3, 5 ]; FindNextOccurrencesST is the same call
+	#   see            FindPreviousOccurrences, FindNextOccurrence
+	def FindNextOccurrences(pxItem, pxStartingAt)
+		return this.FindNextOccurrencesCS(pxItem, pxStartingAt, 1)
+	end
+		def FindNextOccurrencesST(pxItem, pxStartingAt)
+			return this.FindNextOccurrences(pxItem, pxStartingAt)
+		end
+	def FindPreviousOccurrencesCS(pxItem, pxStartingAt, pxCaseSensitive)
+		return this._FnBefore(this._FnVal(pxItem), this._FnVal(pxStartingAt), pxCaseSensitive)
+	end
+	# Returns the positions of every occurrence of an item before a position.
+	#
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position before which to look, which is excluded
+	#   returns        a list of positions in ascending order; [ ] when there is none
+	#   note           a b a c a d A from 5 gives [ 1, 3 ]; FindPreviousOccurrencesST is the same
+	#                  call
+	#   see            FindNextOccurrences, FindPreviousOccurrence
+	def FindPreviousOccurrences(pxItem, pxStartingAt)
+		return this.FindPreviousOccurrencesCS(pxItem, pxStartingAt, 1)
+	end
+		def FindPreviousOccurrencesST(pxItem, pxStartingAt)
+			return this.FindPreviousOccurrences(pxItem, pxStartingAt)
+		end
+	# Returns the position of the occurrence with the given rank among those lying after a position, counted forward.
+	#
+	#   xN             the rank among the later occurrences, 1 for the nearest
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position after which to look, which is excluded
+	#   returns        a number; 0 when there are fewer occurrences
+	#   note           the same answer as FindNextNthOccurrence: a b a c a d A from 1 with rank 2 of
+	#                  a gives 5; FindNextNth is the same call
+	#   see            FindNextNthOccurrence, FindNext
+	#@ aka  -- the n-th occurrence after a position (forward; handles :Of/:StartingAt)
+	def FindNthNextOccurrence(xN, pxItem, pxStartingAt)
+		xA = this._FnAfter(this._FnVal(pxItem), this._FnVal(pxStartingAt), 1)
+		if xN >= 1 and xN <= Len(xA) return xA[xN] end
+		return 0
+	end
+		def FindNextNth(xN, pxItem, pxStartingAt)
+			return this.FindNthNextOccurrence(xN, pxItem, pxStartingAt)
+		end
+	# Returns the position of the nearest occurrence of an item after a position.
+	#
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position after which to look, which is excluded
+	#   returns        a number; 0 when there is none
+	#   note           the same answer as FindNextOccurrence: a b a c a d A from 1 gives 3;
+	#                  FindFirstNext is the same call
+	#   see            FindNextOccurrence, FindPrevious
+	def FindNext(pxItem, pxStartingAt)
+		return this.FindNthNextOccurrence(1, pxItem, pxStartingAt)
+	end
+		def FindFirstNext(pxItem, pxStartingAt)
+			return this.FindNext(pxItem, pxStartingAt)
+		end
+	# Returns the position of the nearest occurrence of an item before a position.
+	#
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position before which to look, which is excluded
+	#   returns        a number; 0 when there is none
+	#   note           the same answer as FindPreviousOccurrence: a b a c a d A from 5 gives 3;
+	#                  FindFirstPrevious is the same call
+	#   see            FindPreviousOccurrence, FindNext
+	#@ aka  -- nearest occurrence before a position (and its forward-indexed nth)
+	def FindPrevious(pxItem, pxStartingAt)
+		xA = this._FnBefore(this._FnVal(pxItem), this._FnVal(pxStartingAt), 1)
+		if Len(xA) > 0 return xA[ Len(xA) ] end
+		return 0
+	end
+		def FindFirstPrevious(pxItem, pxStartingAt)
+			return this.FindPrevious(pxItem, pxStartingAt)
+		end
+	# Returns the positions of the occurrences that have the listed ranks among those lying after a position.
+	#
+	#   pviN           the list of ranks wanted, 1 for the nearest after the position
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position after which to look, which is excluded
+	#   returns        a list of positions; ranks past the last occurrence are skipped
+	#   note           a b a c a d A from 1 with ranks [ 1, 2 ] of a gives [ 3, 5 ]
+	#   see            FindNextNthOccurrence, FindPreviousNthOccurrences
+	#@ aka  -- the listed nths (forward index) after / before a position
+	def FindNextNthOccurrencesST(pviN, pxItem, pxStartingAt)
+		xA = this._FnAfter(this._FnVal(pxItem), this._FnVal(pxStartingAt), 1)
+		xRes = []
+		nNn = Len(pviN)
+		for i = 1 to nNn
+			if pviN[i] >= 1 and pviN[i] <= Len(xA)
+				xRes + xA[ pviN[i] ]
+			end
+		end
+		return xRes
+	end
+	# Returns the positions of the occurrences with the listed ranks, counted from the list start, among those before a position.
+	#
+	#   pviN           the list of ranks wanted, 1 for the first occurrence of the list
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position before which to look, which is excluded
+	#   returns        a list of positions in forward order; ranks past the last occurrence are
+	#                  skipped
+	#   note           it has no case-flag form
+	#   warning        the ranks count forward from the start, while FindPreviousNthOccurrence
+	#                  counts backward from the position: a b a c a d A before 7 with ranks [ 1, 2 ]
+	#                  of a gives [ 1, 3 ], where FindPreviousNthOccurrence(2, a, 7) gives 3
+	#   see            FindPreviousNthOccurrence, FindNextNthOccurrencesST
+	def FindPreviousNthOccurrences(pviN, pxItem, pxStartingAt)
+		xA = this._FnBefore(this._FnVal(pxItem), this._FnVal(pxStartingAt), 1)
+		xRes = []
+		nNn = Len(pviN)
+		for i = 1 to nNn
+			if pviN[i] >= 1 and pviN[i] <= Len(xA)
+				xRes + xA[ pviN[i] ]
+			end
+		end
+		return xRes
+	end
+	#-- FindItem: alias of Find (positions of the item)
+	def FindItem(pxItem)
+		return this.Find(pxItem)
+	end
+	#-- bare (no "Find") aliases used by some narrations
+	def NthNextOccurrence(xN, pxItem, pxStartingAt)
+		return this.FindNthNextOccurrence(xN, pxItem, pxStartingAt)
+	end
+	def NextNthOccurrence(xN, pxItem, pxStartingAt)
+		return this.FindNthNextOccurrence(xN, pxItem, pxStartingAt)
+	end
+	#-- FindPreviousNth: the n-th occurrence before a position, counted
+	#-- backward (nearest first) -- delegates to the canonical search.
+	def FindPreviousNth(xN, pxItem, pxStartingAt)
+		return this.FindPreviousNthOccurrence(xN, pxItem, pxStartingAt)
+	end
+end

@@ -14,6 +14,7 @@
 //!   the C library, so the temperature is the Zig's to the last bit.
 
 use std::cmp::Ordering;
+use stz_zmath::ZigMath32;
 
 pub const OK: i32 = 0;
 pub const BAD_ARG: i32 = 3;
@@ -277,7 +278,7 @@ fn pow_whole_f32(x: f32, y: f32) -> f32 {
     }
     let yi = y.abs().trunc();
     if yi >= 2_147_483_648.0 {
-        return (y * x.ln()).exp();
+        return (y * x.zln()).zexp();
     }
     let mut a1: f32 = 1.0;
     let mut ae: i32 = 0;

@@ -81,7 +81,7 @@ pub fn pbkdf2(pw: &[u8], salt: &[u8], rounds: u32, dk_len: usize) -> Vec<u8> {
         return Vec::new();
     }
     let mut dk = [0u8; 64];
-    mbed::pbkdf2_sha256(pw, salt, rounds, &mut dk[..dk_len]);
+    crate::sha256::pbkdf2_hmac_sha256(pw, salt, rounds, &mut dk[..dk_len]);
     codec::hex(&dk[..dk_len])
 }
 

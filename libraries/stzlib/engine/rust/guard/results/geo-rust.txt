@@ -174,7 +174,7 @@ geo guard -- library: <rust-target>/release/stz_geo.dll
   ok   a triangle (0,0) (10,0) (0,10), anticlockwise: its spherical excess 0.015308233537242411 sr
   ok   ...clockwise: the same, negative
   ok   halfway from (0, 0) to (90, 0) on the great circle: (45, 0)
-  (scene wall time: 19 ms)
+  (scene wall time: 4 ms)
 
 -- Scene 3. lines and rings on paper: pieces, seams, fills, holes, the graticule, fits, hexagons, circles --
   ok   a line along the equator is one piece of two points, from (480, 250)
@@ -217,7 +217,7 @@ geo guard -- library: <rust-target>/release/stz_geo.dll
   ok   the K envelope: three numbers a radius, lo <= mean <= hi at each
   ok   F rises from 0 to 1 and never falls
   ok   F reaches 1 past the window's diagonal
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene 5. fields: the grid, the mask, kernel density, sampling, contours, the raster, the ESRI ASCII grid --
   ok   a grid of 20 km cells over a 1-degree box starts at its corner, 6 x 6 nodes
@@ -326,7 +326,7 @@ geo guard -- library: <rust-target>/release/stz_geo.dll
   ok   escapes: below the band, above it, inside it
   ok   an envelope shorter than three a radius: nothing
   ok   the G envelope of a binomial: three numbers a radius, ordered, all in [0, 1]
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene 9. distortion: Tissot from the Jacobian, the gallery's claims, the summary, UTM --
   ok   the equirectangular at (0, 0): h, k and the areal scale 1, no angular deformation
@@ -345,7 +345,7 @@ geo guard -- library: <rust-target>/release/stz_geo.dll
   ok   ...rotated to its meridian, 3 E
   ok   a zone below 1 is zone 1: meridian 177 W
   ok   the orthographic and Equal Earth claim what they are
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene 10. furniture and flow: the Julian day, the sun, the scale bar, streamlines, arrows --
   ok   1999-12-31 00:00 is Julian day 2451543.5 (floors, whole numbers and halves)
@@ -398,7 +398,7 @@ geo guard -- library: <rust-target>/release/stz_geo.dll
   ok   an intensity surface holding the text "x" (only the unknown "" is read, as 0) -- REFUSED stzenginegeoprocessexpected: argument 5, item 2, is a text where a number is wanted
   ok   haversine of 2^53 + 1: an integer no double holds -- REFUSED stzenginegeohaversine: argument 1 is 9007199254740993, which a double cannot hold exactly
   ok   after a refusal the library still answers
-  (scene wall time: 571 ms)
+  (scene wall time: 387 ms)
 
 -- Scene 12. size: answers past every clamp of the bridge --
   ok   a circle asked for 5000 points is clamped to 3600, closed: 7202 numbers
@@ -407,7 +407,7 @@ geo guard -- library: <rust-target>/release/stz_geo.dll
   ok   nearest neighbours of 3000 places 0.1 degree apart: 3000 distances, each about 11.1 km
   ok   a density on a 200 x 200 grid: 40000 values
   ok   a graticule every degree: 360 meridians and 161 parallels
-  (scene wall time: 400 ms)
+  (scene wall time: 112 ms)
 
 geo guard: 370 passed, 0 failed, 0 not run, of 370 assertions
 ALL GREEN: 370 of 370

@@ -1,0 +1,834 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY - STZHARNESS                            #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : stzHarness -- the harness model of the      #
+#                  harness-vision desk (HARNESS-MODEL.md, v0.1) #
+#                  as one object: it reads the `.harness` text  #
+#                  form, holds one wiring harness as it is      #
+#                  built on one board, and judges it with the   #
+#                  eleven checks of the specification's         #
+#                  section 6.                                   #
+#                                                              #
+#                  Every check is a rule of the house finding   #
+#                  shape [ :rule, :subject, :where, :severity,  #
+#                  :message ], so stzRuleReport.Ingest() takes  #
+#                  the findings and one report judges a harness #
+#                  beside a diagram.                            #
+#                                                              #
+#                  Written in Haro (HARNESS-REQS-01, REQ-03,    #
+#                  items 1 and 2). The text form uses only      #
+#                  ASCII separators, so a byte scan never cuts a#
+#                  UTF-8 character.                             #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+# The rule names, in the order of the specification's section 6. The first eleven are the eleven checks;
+# the three after them judge the text's own form, which the specification asks of a loader without
+# numbering it.
+func StzHarnessRuleNames
+	return [ "unique_ids", "reference_exists", "cavity_exists", "cavity_single_use", "route_chain",
+		 "wire_length", "fraction_range", "fraction_agrees", "node_place_path", "path_length",
+		 "inside_board", "unknown_kind", "required_field", "bad_number" ]
+end
+
+# The fields every kind must carry (specification, sections 4 and 5, the "required" columns).
+func StzHarnessRequired(ptKind)
+	tK = ptKind
+	if tK = "harness"
+		return [ "id" ]
+	elseif tK = "housing"
+		return [ "id", "cavities" ]
+	elseif tK = "wiretype"
+		return [ "id", "colour" ]
+	elseif tK = "connector"
+		return [ "id", "housing", "node" ]
+	elseif tK = "node"
+		return [ "id" ]
+	elseif tK = "segment"
+		return [ "id", "from", "to", "length" ]
+	elseif tK = "wire"
+		return [ "id", "type", "from", "to", "route" ]
+	elseif tK = "fixing"
+		return [ "id", "segment" ]
+	elseif tK = "covering"
+		return [ "id", "segment", "start", "end" ]
+	elseif tK = "tolerance"
+		return [ "id", "applies" ]
+	elseif tK = "dimension"
+		return [ "id" ]
+	elseif tK = "board"
+		return [ "id", "width", "height" ]
+	elseif tK = "place"
+		return [ "node", "x", "y" ]
+	elseif tK = "path"
+		return [ "segment", "points" ]
+	elseif tK = "holder"
+		return [ "id", "connector", "x", "y" ]
+	elseif tK = "fork"
+		return [ "id", "x", "y" ]
+	elseif tK = "marker"
+		return [ "id", "code", "x", "y", "size" ]
+	end
+	return [ ]
+end
+
+# True when the kind is one the model names.
+func StzHarnessKnown(ptKind)
+	vKinds = [ "harness", "housing", "wiretype", "connector", "node", "segment", "wire", "fixing", "covering",
+		   "tolerance", "dimension", "board", "place", "path", "holder", "fork", "marker", "sequence" ]
+	nN = Len(vKinds)
+	for i = 1 to nN
+		if vKinds[i] = ptKind
+			return true
+		end
+	end
+	return false
+end
+
+# The field that names an element inside its kind: `id` for most, `node` for a place, `segment` for a path.
+func StzHarnessKeyField(ptKind)
+	if ptKind = "place"
+		return "node"
+	elseif ptKind = "path"
+		return "segment"
+	end
+	return "id"
+end
+
+# Splits a text on one ASCII separator; an empty text gives an empty vector.
+func StzHarnessSplit(ptText, ptSep)
+	vOut = []
+	if ptText = ""
+		return vOut
+	end
+	tCur = ""
+	nLen = Len(ptText)
+	for i = 1 to nLen
+		tCh = ptText[i]
+		if tCh = ptSep
+			vOut + tCur
+			tCur = ""
+		else
+			tCur = tCur + tCh
+		end
+	end
+	vOut + tCur
+	return vOut
+end
+
+# Cuts one line into its words: spaces and tabs separate them outside double quotes, and a quoted value
+# loses its quotes. A `name="two words"` stays one word.
+func StzHarnessWords(ptLine)
+	vOut = []
+	tCur = ""
+	bQuote = false
+	bHas = false
+	nLen = Len(ptLine)
+	for i = 1 to nLen
+		tCh = ptLine[i]
+		if tCh = Char(34)
+			bQuote = not bQuote
+			bHas = true
+		elseif (tCh = " " or tCh = Char(9)) and not bQuote
+			if bHas
+				vOut + tCur
+				tCur = ""
+				bHas = false
+			end
+		else
+			tCur = tCur + tCh
+			bHas = true
+		end
+	end
+	if bHas
+		vOut + tCur
+	end
+	return vOut
+end
+
+# True when the text is a plain decimal number: an optional minus sign, digits, at most one point.
+func StzHarnessIsNumber(ptText)
+	nLen = Len(ptText)
+	if nLen = 0
+		return false
+	end
+	nDigits = 0
+	nPoints = 0
+	for i = 1 to nLen
+		tCh = ptText[i]
+		if tCh = Char(46)
+			nPoints = nPoints + 1
+		elseif tCh >= "0" and tCh <= "9"
+			nDigits = nDigits + 1
+		elseif not (tCh = "-" and i = 1)
+			return false
+		end
+	end
+	return nDigits > 0 and nPoints <= 1
+end
+
+# A number field as a float; every length of the model is a float here, compared with a tolerance and never with =.
+func StzHarnessNum(ptText)
+	return Float(Number(ptText))
+end
+
+# The value of one field of an element, or "" when it is absent. An element is a vector of [ name, value ] pairs.
+func StzHarnessField(pvEl, ptKey)
+	nLen = Len(pvEl)
+	for i = 1 to nLen
+		if pvEl[i][1] = ptKey
+			return pvEl[i][2]
+		end
+	end
+	return ""
+end
+
+func StzHarnessHas(pvEl, ptKey)
+	nLen = Len(pvEl)
+	for i = 1 to nLen
+		if pvEl[i][1] = ptKey
+			return true
+		end
+	end
+	return false
+end
+
+# One finding in the house shape.
+func StzHarnessFinding(ptRule, ptWhere, ptMessage)
+	return [ [ :rule, ptRule ], [ :subject, "harness" ], [ :where, ptWhere ], [ :severity, "error" ], [ :message, ptMessage ] ]
+end
+
+# Holds one harness: the elements read from a `.harness` text, and the findings of its eleven checks.
+#
+# Give it the text of a `.harness` file and the name to show in each finding's place. Elements keep the
+# line they came from, so a finding names the line. Check runs the eleven checks of the specification's
+# section 6, and Findings answers them in the house shape that stzRuleReport.Ingest takes. The reader
+# judges the text's own form first (a kind the model does not name, a required field that is missing, a
+# number that is no number); while the form is refused the eleven checks do not run, because a missing
+# length would only be answered again as a wrong length. A harness is sound when no finding was raised.
+#
+#   receiver   o1 = new stzHarness(tText, "h.harness")
+#   see        stzRuleReport, stzGraph
+class stzHarness
+
+	@tSource = "harness"
+	@vEls = []
+	@vFindings = []
+
+	# Reads the text of a `.harness` file into elements and judges it at once.
+	#
+	#   ptText     the text of the file
+	#   ptSource   the name to show in each finding's place, such as the file's name
+	#   returns    nothing; the object is built
+	#   see        Findings, IsSound
+	def init(ptText, ptSource)
+		@tSource = ptSource
+		@vEls = []
+		@vFindings = []
+		this._Read(ptText)
+		this._CheckForm()
+		if Len(@vFindings) = 0
+			this._CheckAll()
+		end
+	end
+
+	# Returns the elements of one kind, in the order they were written, as a vector.
+	#
+	# An element is a vector of [ name, value ] pairs, led by the pairs "kind" and "line".
+	#
+	#   ptKind     the kind, such as wire
+	#   returns    a vector of elements
+	def OfKind(ptKind)
+		vOut = []
+		nN = Len(@vEls)
+		for i = 1 to nN
+			if @vEls[i][1][2] = ptKind
+				vOut + @vEls[i]
+			end
+		end
+		return vOut
+	end
+
+	# Returns every finding raised, each in the house shape [ :rule, :subject, :where, :severity, :message ].
+	#
+	#   returns    a vector of findings; empty when the harness is sound
+	def Findings
+		return @vFindings
+	end
+
+	# Returns TRUE if no finding was raised.
+	#
+	#   returns    a boolean
+	def IsSound
+		return Len(@vFindings) = 0
+	end
+
+	# Returns the findings of one rule.
+	#
+	#   ptRule     a rule name of StzHarnessRuleNames
+	#   returns    a vector of findings
+	def FindingsOf(ptRule)
+		vOut = []
+		nN = Len(@vFindings)
+		for i = 1 to nN
+			if @vFindings[i][1][2] = ptRule
+				vOut + @vFindings[i]
+			end
+		end
+		return vOut
+	end
+
+	# Returns the element of a kind whose key is the given value, or an empty vector when there is none.
+	#
+	#   ptKind     the kind, such as segment
+	#   ptKey      its identifier (the node of a place, the segment of a path)
+	#   returns    an element, a vector of [ name, value ] pairs
+	def Element(ptKind, ptKey)
+		return this._Find(ptKind, ptKey)
+	end
+
+	# Returns the widest allowed difference of the tolerance that applies to a thing, in either direction.
+	#
+	#   ptApplies   what the tolerance governs, such as on-path or end-place
+	#   returns     a float; 0 when the harness states no such tolerance
+	def ToleranceReach(ptApplies)
+		return this._Reach(ptApplies)
+	end
+
+	# Returns the points of a segment's path on the board, from its first node to its second, as [ x, y ] floats.
+	#
+	#   ptSegment   the segment's identifier
+	#   returns     a vector of points; empty when the segment has no path
+	def PathPoints(ptSegment)
+		vPath = this._Find("path", ptSegment)
+		if Len(vPath) = 0
+			return []
+		end
+		return this._Points(StzHarnessField(vPath, "points"))
+	end
+
+	# Returns the connector of a wire end written connector.cavity: everything before the last point.
+	#
+	#   ptEnd      a wire end such as XA.1
+	#   returns    the connector's identifier, such as XA
+	def EndConnector(ptEnd)
+		return this._EndConnector(ptEnd)
+	end
+
+	# ------------------------------------------------------------ reading
+
+	def _Read(ptText)
+		vLines = StzHarnessSplit(ptText, Char(10))
+		nN = Len(vLines)
+		for i = 1 to nN
+			tLine = Trim(vLines[i])
+			if tLine = "" or tLine[1] = "#"
+				# a comment or an empty line
+			else
+				vWords = StzHarnessWords(tLine)
+				vEl = [ [ "kind", vWords[1] ], [ "line", String(i) ] ]
+				nW = Len(vWords)
+				for j = 2 to nW
+					nEq = SubStr(vWords[j], "=")
+					if nEq > 1
+						vEl + [ Left(vWords[j], nEq - 1), Right(vWords[j], Len(vWords[j]) - nEq) ]
+					else
+						vEl + [ vWords[j], "" ]
+					end
+				end
+				Add(@vEls, vEl)
+			end
+		end
+	end
+
+	def _Where(pvEl)
+		tKey = StzHarnessField(pvEl, StzHarnessKeyField(StzHarnessField(pvEl, "kind")))
+		return @tSource + ":" + StzHarnessField(pvEl, "line") + " " + StzHarnessField(pvEl, "kind") + " " + tKey
+	end
+
+	def _Raise(ptRule, pvEl, ptMessage)
+		Add(@vFindings, StzHarnessFinding(ptRule, this._Where(pvEl), ptMessage))
+	end
+
+	# The element of a kind whose key field is the value, or an empty vector when there is none.
+	def _Find(ptKind, ptValue)
+		nN = Len(@vEls)
+		for i = 1 to nN
+			if @vEls[i][1][2] = ptKind
+				if StzHarnessField(@vEls[i], StzHarnessKeyField(ptKind)) = ptValue
+					return @vEls[i]
+				end
+			end
+		end
+		return []
+	end
+
+	def _Exists(ptKind, ptValue)
+		return Len(this._Find(ptKind, ptValue)) > 0
+	end
+
+	# True when any of the listed kinds holds an element of that id: how a dimension names its two ends.
+	def _ExistsAnywhere(ptValue)
+		vKinds = [ "connector", "fixing", "covering", "node", "holder", "fork", "marker", "wire", "segment" ]
+		nK = Len(vKinds)
+		for i = 1 to nK
+			if this._Exists(vKinds[i], ptValue)
+				return true
+			end
+		end
+		return false
+	end
+
+	# The signed tolerance of one `applies` value, as [ lower, upper ] floats; [ 0, 0 ] when none is stated.
+	def _Tolerance(ptApplies)
+		vT = this.OfKind("tolerance")
+		nN = Len(vT)
+		for i = 1 to nN
+			if StzHarnessField(vT[i], "applies") = ptApplies
+				fLo = 0.0f
+				fHi = 0.0f
+				if StzHarnessIsNumber(StzHarnessField(vT[i], "lower"))
+					fLo = StzHarnessNum(StzHarnessField(vT[i], "lower"))
+				end
+				if StzHarnessIsNumber(StzHarnessField(vT[i], "upper"))
+					fHi = StzHarnessNum(StzHarnessField(vT[i], "upper"))
+				end
+				return [ fLo, fHi ]
+			end
+		end
+		return [ 0.0f, 0.0f ]
+	end
+
+	# The widest allowed difference of a tolerance, in either direction.
+	def _Reach(ptApplies)
+		vT = this._Tolerance(ptApplies)
+		fLo = Abs(vT[1])
+		fHi = Abs(vT[2])
+		if fLo > fHi
+			return Float(fLo)
+		end
+		return Float(fHi)
+	end
+
+	# A field as a float, or none-as-zero when it is no number (the form check has already said so).
+	def _N(pvEl, ptKey)
+		tV = StzHarnessField(pvEl, ptKey)
+		if StzHarnessIsNumber(tV)
+			return StzHarnessNum(tV)
+		end
+		return 0.0f
+	end
+
+	# The points of a path as a vector of [ x, y ] floats.
+	def _Points(ptPoints)
+		vOut = []
+		vP = StzHarnessSplit(ptPoints, ";")
+		nN = Len(vP)
+		for i = 1 to nN
+			vXY = StzHarnessSplit(vP[i], ",")
+			if Len(vXY) = 2 and StzHarnessIsNumber(vXY[1]) and StzHarnessIsNumber(vXY[2])
+				vOut + [ StzHarnessNum(vXY[1]), StzHarnessNum(vXY[2]) ]
+			end
+		end
+		return vOut
+	end
+
+	# The length of the line through a vector of points.
+	def _PolyLength(pvPts)
+		fSum = 0.0f
+		nN = Len(pvPts)
+		for i = 2 to nN
+			fDx = pvPts[i][1] - pvPts[i - 1][1]
+			fDy = pvPts[i][2] - pvPts[i - 1][2]
+			fSum = fSum + Sqrt(fDx * fDx + fDy * fDy)
+		end
+		return fSum
+	end
+
+	# ------------------------------------------------------------ form checks of the reader
+
+	def _CheckForm
+		nN = Len(@vEls)
+		for i = 1 to nN
+			vEl = @vEls[i]
+			tKind = vEl[1][2]
+			vReq = StzHarnessRequired(tKind)
+			if not StzHarnessKnown(tKind)
+				this._Raise("unknown_kind", vEl, "`" + tKind + "` is no kind of the model")
+			else
+				nR = Len(vReq)
+				for j = 1 to nR
+					if not StzHarnessHas(vEl, vReq[j])
+						this._Raise("required_field", vEl, tKind + " has no field `" + vReq[j] + "`")
+					end
+				end
+			end
+			this._CheckNumbers(vEl)
+		end
+	end
+
+	# Every field that is meant to hold a number must hold one.
+	def _CheckNumbers(pvEl)
+		vNumeric = [ "length", "section", "diameter", "at", "abs", "start", "end", "abs-start", "abs-end", "pitch",
+			     "lower", "upper", "value", "width", "height", "tilt", "x", "y", "angle", "size", "code" ]
+		nN = Len(pvEl)
+		for i = 3 to nN
+			tName = pvEl[i][1]
+			nK = Len(vNumeric)
+			for j = 1 to nK
+				if vNumeric[j] = tName and not StzHarnessIsNumber(pvEl[i][2])
+					this._Raise("bad_number", pvEl, "field `" + tName + "` is `" + pvEl[i][2] + "`, not a number")
+				end
+			end
+		end
+	end
+
+	# ------------------------------------------------------------ the eleven checks
+
+	def _CheckAll
+		this._CheckUnique()
+		this._CheckReferences()
+		this._CheckCavities()
+		this._CheckRoutes()
+		this._CheckFractions()
+		this._CheckBoard()
+	end
+
+	# Check 1: every identifier is unique within its kind.
+	def _CheckUnique
+		vKinds = [ "housing", "wiretype", "connector", "node", "segment", "wire", "fixing", "covering", "tolerance",
+			   "dimension", "board", "place", "path", "holder", "fork", "marker" ]
+		nK = Len(vKinds)
+		for k = 1 to nK
+			vEls = this.OfKind(vKinds[k])
+			nN = Len(vEls)
+			tField = StzHarnessKeyField(vKinds[k])
+			for i = 2 to nN
+				tId = StzHarnessField(vEls[i], tField)
+				for j = 1 to i - 1
+					if StzHarnessField(vEls[j], tField) = tId and tId != ""
+						this._Raise("unique_ids", vEls[i], vKinds[k] + " `" + tId + "` is already given on line " + StzHarnessField(vEls[j], "line"))
+						exit
+					end
+				end
+			end
+		end
+	end
+
+	# Check 2: every reference names an element that exists.
+	def _CheckReferences
+		vC = this.OfKind("connector")
+		for i = 1 to Len(vC)
+			this._Ref(vC[i], "housing", "housing", StzHarnessField(vC[i], "housing"))
+			this._Ref(vC[i], "node", "node", StzHarnessField(vC[i], "node"))
+		end
+		vS = this.OfKind("segment")
+		for i = 1 to Len(vS)
+			this._Ref(vS[i], "from", "node", StzHarnessField(vS[i], "from"))
+			this._Ref(vS[i], "to", "node", StzHarnessField(vS[i], "to"))
+		end
+		vW = this.OfKind("wire")
+		for i = 1 to Len(vW)
+			this._Ref(vW[i], "type", "wiretype", StzHarnessField(vW[i], "type"))
+			this._Ref(vW[i], "from", "connector", this._EndConnector(StzHarnessField(vW[i], "from")))
+			this._Ref(vW[i], "to", "connector", this._EndConnector(StzHarnessField(vW[i], "to")))
+			vR = StzHarnessSplit(StzHarnessField(vW[i], "route"), ",")
+			for j = 1 to Len(vR)
+				this._Ref(vW[i], "route", "segment", vR[j])
+			end
+		end
+		vF = this.OfKind("fixing")
+		for i = 1 to Len(vF)
+			this._Ref(vF[i], "segment", "segment", StzHarnessField(vF[i], "segment"))
+		end
+		vV = this.OfKind("covering")
+		for i = 1 to Len(vV)
+			this._Ref(vV[i], "segment", "segment", StzHarnessField(vV[i], "segment"))
+		end
+		vD = this.OfKind("dimension")
+		for i = 1 to Len(vD)
+			if StzHarnessHas(vD[i], "origin") and not this._ExistsAnywhere(StzHarnessField(vD[i], "origin"))
+				this._Raise("reference_exists", vD[i], "origin `" + StzHarnessField(vD[i], "origin") + "` names no element")
+			end
+			if StzHarnessHas(vD[i], "target") and not this._ExistsAnywhere(StzHarnessField(vD[i], "target"))
+				this._Raise("reference_exists", vD[i], "target `" + StzHarnessField(vD[i], "target") + "` names no element")
+			end
+			vA = StzHarnessSplit(StzHarnessField(vD[i], "along"), ",")
+			for j = 1 to Len(vA)
+				this._Ref(vD[i], "along", "segment", vA[j])
+			end
+		end
+		vP = this.OfKind("place")
+		for i = 1 to Len(vP)
+			this._Ref(vP[i], "node", "node", StzHarnessField(vP[i], "node"))
+		end
+		vT = this.OfKind("path")
+		for i = 1 to Len(vT)
+			this._Ref(vT[i], "segment", "segment", StzHarnessField(vT[i], "segment"))
+		end
+		vH = this.OfKind("holder")
+		for i = 1 to Len(vH)
+			this._Ref(vH[i], "connector", "connector", StzHarnessField(vH[i], "connector"))
+		end
+		vK = this.OfKind("fork")
+		for i = 1 to Len(vK)
+			if StzHarnessHas(vK[i], "segment")
+				this._Ref(vK[i], "segment", "segment", StzHarnessField(vK[i], "segment"))
+			end
+		end
+		vQ = this.OfKind("sequence")
+		for i = 1 to Len(vQ)
+			vL = StzHarnessSplit(StzHarnessField(vQ[i], "wires"), ",")
+			for j = 1 to Len(vL)
+				this._Ref(vQ[i], "wires", "wire", vL[j])
+			end
+		end
+	end
+
+	def _Ref(pvEl, ptField, ptKind, ptValue)
+		if ptValue != "" and not this._Exists(ptKind, ptValue)
+			this._Raise("reference_exists", pvEl, ptField + " `" + ptValue + "` names no " + ptKind)
+		end
+	end
+
+	# The connector of a wire end written `connector.cavity`: everything before the last point.
+	def _EndConnector(ptEnd)
+		nCut = this._LastPoint(ptEnd)
+		if nCut = 0
+			return ptEnd
+		end
+		return Left(ptEnd, nCut - 1)
+	end
+
+	def _EndCavity(ptEnd)
+		nCut = this._LastPoint(ptEnd)
+		if nCut = 0
+			return ""
+		end
+		return Right(ptEnd, Len(ptEnd) - nCut)
+	end
+
+	def _LastPoint(ptText)
+		nLast = 0
+		nN = Len(ptText)
+		for i = 1 to nN
+			if ptText[i] = Char(46)
+				nLast = i
+			end
+		end
+		return nLast
+	end
+
+	# Checks 3 and 4: an end names a cavity its housing has, and no cavity takes two ends but at a splice.
+	def _CheckCavities
+		vW = this.OfKind("wire")
+		vSeen = []
+		for i = 1 to Len(vW)
+			vEnds = [ "from", "to" ]
+			for e = 1 to 2
+				tEnd = StzHarnessField(vW[i], vEnds[e])
+				tCon = this._EndConnector(tEnd)
+				tCav = this._EndCavity(tEnd)
+				vCon = this._Find("connector", tCon)
+				if Len(vCon) > 0
+					vHsg = this._Find("housing", StzHarnessField(vCon, "housing"))
+					if Len(vHsg) > 0
+						vCavs = StzHarnessSplit(StzHarnessField(vHsg, "cavities"), ",")
+						bHas = false
+						for j = 1 to Len(vCavs)
+							if vCavs[j] = tCav
+								bHas = true
+							end
+						end
+						if not bHas
+							this._Raise("cavity_exists", vW[i], vEnds[e] + " `" + tEnd + "`: housing `" + StzHarnessField(vHsg, "id") + "` has no cavity `" + tCav + "`")
+						end
+					end
+					if StzHarnessField(vCon, "usage") != "splice"
+						for j = 1 to Len(vSeen)
+							if vSeen[j][1] = tEnd
+								this._Raise("cavity_single_use", vW[i], "cavity `" + tEnd + "` already holds the end of wire `" + vSeen[j][2] + "`")
+							end
+						end
+						vSeen + [ tEnd, StzHarnessField(vW[i], "id") ]
+					end
+				end
+			end
+		end
+	end
+
+	# Checks 5 and 6: the route is an unbroken chain from the node of one end to the node of the other, and the
+	# wire is long enough for it.
+	def _CheckRoutes
+		vW = this.OfKind("wire")
+		fLow = this._Tolerance("wire-length")[1]
+		for i = 1 to Len(vW)
+			vFrom = this._Find("connector", this._EndConnector(StzHarnessField(vW[i], "from")))
+			vTo = this._Find("connector", this._EndConnector(StzHarnessField(vW[i], "to")))
+			vR = StzHarnessSplit(StzHarnessField(vW[i], "route"), ",")
+			bOk = Len(vFrom) > 0 and Len(vTo) > 0
+			fRoute = 0.0f
+			tCur = ""
+			if Len(vFrom) > 0
+				tCur = StzHarnessField(vFrom, "node")
+			end
+			for j = 1 to Len(vR)
+				vSeg = this._Find("segment", vR[j])
+				if Len(vSeg) = 0
+					bOk = false
+				else
+					fRoute = fRoute + this._N(vSeg, "length")
+					if bOk
+						if StzHarnessField(vSeg, "from") = tCur
+							tCur = StzHarnessField(vSeg, "to")
+						elseif StzHarnessField(vSeg, "to") = tCur
+							tCur = StzHarnessField(vSeg, "from")
+						else
+							this._Raise("route_chain", vW[i], "segment `" + vR[j] + "` does not touch node `" + tCur + "`, where the route stands")
+							bOk = false
+						end
+					end
+				end
+			end
+			if bOk and Len(vTo) > 0 and tCur != StzHarnessField(vTo, "node")
+				this._Raise("route_chain", vW[i], "the route ends at node `" + tCur + "`, not at node `" + StzHarnessField(vTo, "node") + "` of connector `" + StzHarnessField(vTo, "id") + "`")
+			end
+			if StzHarnessHas(vW[i], "length") and StzHarnessIsNumber(StzHarnessField(vW[i], "length"))
+				fLen = StzHarnessNum(StzHarnessField(vW[i], "length"))
+				if fLen < fRoute + fLow
+					this._Raise("wire_length", vW[i], "length " + String(fLen) + " is shorter than its route " + String(fRoute) + " less the allowed " + String(Abs(fLow)))
+				end
+			end
+		end
+	end
+
+	# Checks 7 and 8: fractions lie in 0 to 1 and agree with the distances written beside them.
+	def _CheckFractions
+		fReach = this._Reach("segment-length")
+		vF = this.OfKind("fixing")
+		for i = 1 to Len(vF)
+			this._Fraction(vF[i], "at", "abs", fReach)
+		end
+		vV = this.OfKind("covering")
+		for i = 1 to Len(vV)
+			this._Fraction(vV[i], "start", "abs-start", fReach)
+			this._Fraction(vV[i], "end", "abs-end", fReach)
+			if StzHarnessIsNumber(StzHarnessField(vV[i], "start")) and StzHarnessIsNumber(StzHarnessField(vV[i], "end"))
+				if not (this._N(vV[i], "start") < this._N(vV[i], "end"))
+					this._Raise("fraction_range", vV[i], "start " + StzHarnessField(vV[i], "start") + " is not before end " + StzHarnessField(vV[i], "end"))
+				end
+			end
+		end
+	end
+
+	def _Fraction(pvEl, ptFrac, ptAbs, pfReach)
+		if not StzHarnessIsNumber(StzHarnessField(pvEl, ptFrac))
+			return
+		end
+		fFrac = this._N(pvEl, ptFrac)
+		if fFrac < 0.0f or fFrac > 1.0f
+			this._Raise("fraction_range", pvEl, ptFrac + " " + String(fFrac) + " is outside 0 to 1")
+		end
+		vSeg = this._Find("segment", StzHarnessField(pvEl, "segment"))
+		if StzHarnessHas(pvEl, ptAbs) and StzHarnessIsNumber(StzHarnessField(pvEl, ptAbs)) and Len(vSeg) > 0
+			fWant = fFrac * this._N(vSeg, "length")
+			fGot = this._N(pvEl, ptAbs)
+			if Abs(fGot - fWant) > pfReach
+				this._Raise("fraction_agrees", pvEl, ptAbs + " " + String(fGot) + " and " + ptFrac + " " + String(fFrac) + " of a segment of " + StzHarnessField(vSeg, "length") + " disagree: " + String(fWant) + " expected, within " + String(pfReach))
+			end
+		end
+	end
+
+	# Checks 9, 10 and 11: the board agrees with the plan.
+	def _CheckBoard
+		fReach = this._Reach("segment-length")
+		vN = this.OfKind("node")
+		for i = 1 to Len(vN)
+			if not this._Exists("place", StzHarnessField(vN[i], "id"))
+				this._Raise("node_place_path", vN[i], "node `" + StzHarnessField(vN[i], "id") + "` has no place on the board")
+			end
+		end
+		vS = this.OfKind("segment")
+		for i = 1 to Len(vS)
+			vPath = this._Find("path", StzHarnessField(vS[i], "id"))
+			if Len(vPath) = 0
+				this._Raise("node_place_path", vS[i], "segment `" + StzHarnessField(vS[i], "id") + "` has no path on the board")
+			else
+				vPts = this._Points(StzHarnessField(vPath, "points"))
+				if Len(vPts) < 2
+					this._Raise("node_place_path", vPath, "a path has at least two points")
+				else
+					this._PathEnd(vPath, vPts[1], StzHarnessField(vS[i], "from"), "begin")
+					this._PathEnd(vPath, vPts[Len(vPts)], StzHarnessField(vS[i], "to"), "end")
+					fOnBoard = this._PolyLength(vPts)
+					fStated = this._N(vS[i], "length")
+					if Abs(fOnBoard - fStated) > fReach
+						this._Raise("path_length", vPath, "the path is " + String(fOnBoard) + " long on the board and its segment `" + StzHarnessField(vS[i], "id") + "` is " + String(fStated) + ", more than " + String(fReach) + " apart")
+					end
+				end
+			end
+		end
+		this._CheckInside()
+	end
+
+	def _PathEnd(pvPath, pvPoint, ptNode, ptWhich)
+		vPlace = this._Find("place", ptNode)
+		if Len(vPlace) > 0
+			if Abs(pvPoint[1] - this._N(vPlace, "x")) > 0.0001f or Abs(pvPoint[2] - this._N(vPlace, "y")) > 0.0001f
+				this._Raise("node_place_path", pvPath, "the path does not " + ptWhich + " at the place of node `" + ptNode + "`")
+			end
+		end
+	end
+
+	# Check 11: every place, path point, holder, fork and marker lies inside the board.
+	def _CheckInside
+		vB = this.OfKind("board")
+		if Len(vB) = 0
+			return
+		end
+		fW = this._N(vB[1], "width")
+		fH = this._N(vB[1], "height")
+		vP = this.OfKind("place")
+		for i = 1 to Len(vP)
+			this._Inside(vP[i], this._N(vP[i], "x"), this._N(vP[i], "y"), 0.0f, fW, fH, "place")
+		end
+		vT = this.OfKind("path")
+		for i = 1 to Len(vT)
+			vPts = this._Points(StzHarnessField(vT[i], "points"))
+			for j = 1 to Len(vPts)
+				this._Inside(vT[i], vPts[j][1], vPts[j][2], 0.0f, fW, fH, "path point " + String(j))
+			end
+		end
+		vH = this.OfKind("holder")
+		for i = 1 to Len(vH)
+			this._Inside(vH[i], this._N(vH[i], "x"), this._N(vH[i], "y"), 0.0f, fW, fH, "holder")
+		end
+		vK = this.OfKind("fork")
+		for i = 1 to Len(vK)
+			this._Inside(vK[i], this._N(vK[i], "x"), this._N(vK[i], "y"), 0.0f, fW, fH, "fork")
+		end
+		vM = this.OfKind("marker")
+		for i = 1 to Len(vM)
+			fHalf = this._N(vM[i], "size") / 2.0f
+			this._Inside(vM[i], this._N(vM[i], "x"), this._N(vM[i], "y"), fHalf, fW, fH, "marker")
+		end
+	end
+
+	def _Inside(pvEl, pfX, pfY, pfHalf, pfW, pfH, ptWhat)
+		if pfX - pfHalf < 0.0f or pfY - pfHalf < 0.0f or pfX + pfHalf > pfW or pfY + pfHalf > pfH
+			this._Raise("inside_board", pvEl, ptWhat + " at " + String(pfX) + "," + String(pfY) + " is not inside the board of " + String(pfW) + " by " + String(pfH))
+		end
+	end
+end
+
+# Builds a harness from the text of a `.harness` file.
+func StzHarnessQ(ptText, ptSource)
+	return new stzHarness(ptText, ptSource)
+end
+
+# Builds a harness from a `.harness` file.
+func StzHarnessFromFile(ptPath)
+	return new stzHarness(Read(ptPath), ptPath)
+end

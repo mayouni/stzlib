@@ -229,7 +229,7 @@ class stzStringChecker from stzObject
 		# The ORIGINAL requires every listed part to be USED (an
 		# unused extra token -> FALSE), then full coverage.
 		for i = 1 to nLen
-			if not @oString.ContainsCS(pxSubStr[i], pxCaseSensitive)
+			if not StzIsTrue(@oString.ContainsCS(pxSubStr[i], pxCaseSensitive))
 				return false
 			end
 			tCopy = @ReplaceCS(tCopy, pxSubStr[i], "", pxCaseSensitive)
@@ -566,7 +566,7 @@ class stzStringChecker from stzObject
 	end
 	# TRUE if the string is a single word.
 	def IsWord
-		if @oString.IsEmpty()
+		if StzIsTrue(@oString.IsEmpty())
 			return 0
 		end
 		xH = @oString.Engine()

@@ -27,6 +27,7 @@ use crate::wgsl::{
 };
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use stz_gpunum::{cut_i32, cut_usize, f32_of, f64_of_usize};
+use stz_zmath::ZigMath32;
 
 pub const MAX_OPS: usize = 512;
 pub const MAX_CONSTS: usize = 128;
@@ -1564,7 +1565,7 @@ fn apply_f(op: Op, x: f32, y: f32, z: f32) -> f32 {
         Op::Neg => -x,
         Op::FMin => x.min(y),
         Op::FMax => x.max(y),
-        Op::FPow => x.powf(y),
+        Op::FPow => x.zpow(y),
         Op::FStep => {
             if y < x {
                 0.0
@@ -1572,7 +1573,7 @@ fn apply_f(op: Op, x: f32, y: f32, z: f32) -> f32 {
                 1.0
             }
         }
-        Op::FAtan2 => x.atan2(y),
+        Op::FAtan2 => x.zatan2(y),
         Op::FDistance => (x - y).abs(),
         Op::FClamp => x.max(y).min(z),
         Op::FMix => x * (1.0 - z) + y * z,
@@ -1582,11 +1583,11 @@ fn apply_f(op: Op, x: f32, y: f32, z: f32) -> f32 {
         }
         Op::FAbs | Op::FLength => x.abs(),
         Op::FSqrt => x.sqrt(),
-        Op::FExp => x.exp(),
-        Op::FLog => x.ln(),
-        Op::FSin => x.sin(),
-        Op::FCos => x.cos(),
-        Op::FTan => x.tan(),
+        Op::FExp => x.zexp(),
+        Op::FLog => x.zln(),
+        Op::FSin => x.zsin(),
+        Op::FCos => x.zcos(),
+        Op::FTan => x.ztan(),
         Op::FFloor => x.floor(),
         Op::FCeil => x.ceil(),
         Op::FSign => {
@@ -1600,10 +1601,10 @@ fn apply_f(op: Op, x: f32, y: f32, z: f32) -> f32 {
         }
         Op::FFract => x - x.floor(),
         Op::FRound => round_even(x),
-        Op::FAsin => x.asin(),
-        Op::FAcos => x.acos(),
+        Op::FAsin => x.zasin(),
+        Op::FAcos => x.zacos(),
         Op::FInversesqrt => 1.0 / x.sqrt(),
-        Op::FTanh => x.tanh(),
+        Op::FTanh => x.ztanh(),
         _ => f32::NAN,
     }
 }

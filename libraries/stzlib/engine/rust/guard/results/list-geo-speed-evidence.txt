@@ -1,0 +1,53 @@
+List and geo brought level with the Zig, geo on the Zig's own math functions (stzlib-rust desk, 2026-12-17)
+
+Runtime: haro.exe for both engines. Times in milliseconds unless marked.
+
+1. Where the gap was. The 14 programs of the speed ranking not rerun after SHA256-SHARED-01 ran on both
+   engines in both orders: identical output on 13; education/worlds stopped at the 400 s limit on both. The
+   login programs were already level. Five short programs were still 1.5 to 4 times slower on the Rust:
+   list/03_engine_millions, geo/stzGeoMap_defects, graphics/geo_gallery, faculty/flows, math/readable.
+
+2. stz_list. A probe of single calls (base/test/_probe/p6.ring in the switch copy), Zig / Rust before / Rust after:
+     union of 1M and 1M integers            77-122 / 650-733 / 188-205
+     intersection of the same               83-120 / 651-681 / 136-153
+     sort of 1M integers                    11-17  / 686-726 / 53-58
+     marshal 1M integers into the engine    14-36  / 55-70   / unchanged
+   Three causes, fixed:
+   - The value set hashed with the standard library's SipHash and kept a vector per key: now a word-at-a-time
+     hasher, entries chained in one table. Equality is still decided by the same comparison, so no answer can
+     change.
+   - The merge sort made new vectors at every level: it now sorts positions in one buffer, splitting where it
+     always split, so its order is the same for every comparison, NaN included (a test keeps the old sort as the
+     reference).
+   - Two lists of integers now take the Zig's dense path (a set of numbers); a list of integers sorts with the
+     standard library's stable sort (a total order gives the one stable answer).
+   Left: every item is one shared value node (an allocation each), where the Zig keeps a dense array. That is
+   the 2 to 4 times on marshalling.
+   list/03_engine_millions: Rust 4.2-5.9 s before, 2.4 s after; Zig 1.7-1.8 s. Guard 462 of 462. Crate tests 66.
+
+3. stz_geo, on stz_zmath. A map of Niger's regions spent its time in the ellipsoid area of a polygon:
+   AreaKm2Of took 45 to 52 ms a call on the Rust, 8 to 9 on the Zig. Same algorithm; the difference was the math
+   library. stz_geo called f64::sin and its kin, which on the Rust's Windows target come from the MinGW runtime:
+   33 ns for one sin, cos or atan2 (4 million calls: sin 131 ms, cos 133, atan2 138, ln 81, sqrt 5). The Zig
+   library imports no math function: Zig computes them itself (compiler_rt and std.math, ported from musl).
+   This desk already had those functions in Rust, bit for bit: stz_zmath (ZMATH-SHARED-01, 2026-12-03), used by
+   stats, gpu and neural, checked against 4,116 answers printed by Zig itself. stz_geo had not been moved onto it.
+   A first commit today (8289967c6) ported the same functions again as a crate stz_libm before that was noticed;
+   this commit removes stz_libm and moves its two new functions, asin and acos, into stz_zmath with 400 vectors
+   printed by a Zig 0.15.2 reference program (bit-identical, all 400), and the method trait ZigMath.
+   stz_geo now calls stz_zmath for 535 calls (x.zsin() where it wrote x.sin(); exp included). Guard 370 of 370;
+   crate tests 21 (geo) and 3 (zmath). The 17 geo programs, both orders: 17 of 17 identical to the Zig,
+   graphics/geo_ellipsoid included, which differed in its last digits in the first sweep.
+   geo/stzGeoMap_defects 2.5 s before, 0.7 s after, Zig 0.7-0.9 s; graphics/geo_gallery 1.0 s before, 0.4-0.5
+   after, Zig 0.3-0.4; geo/stzGeoProcess_defects 1.8-1.9 s, Zig 4.9-5.0.
+   A finding on the way: the MinGW runtime is WRONG for large and near-multiple-of-pi arguments. Against
+   Microsoft's C runtime (read through Python's math module), which agrees with the Zig's functions within one
+   ulp on 4,500 values from 2^-30 to 2^1020: cos(1e22) = 0.4859 where the value is 0.5232; sin(1823086144) 43
+   million ulps off; sin(-8039.3359375) 191 ulps off. Every Rust group that calls f64::sin and its kin on such
+   arguments carries that error today; the Zig groups do not. The crates that still call the platform's
+   functions: gpu (47 calls), sound (31), neural (22), matrix (7), smallfn (6), stats (5), random, number, string,
+   wasm, natlang, graph (2 to 4 each). Moving them is next.
+
+4. Still slower after this: faculty/flows (Rust 5.1-5.4 s, Zig 2.2-2.6) and math/readable (6.1-6.3, 4.1-4.2).
+   Not yet traced. image/image_geom read 20-22 s against 8.4 in one pass and 0.4-0.5 on both in the next two:
+   not the engine.

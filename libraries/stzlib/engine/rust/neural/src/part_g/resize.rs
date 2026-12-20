@@ -5,6 +5,7 @@
 //!
 //! Every function here is handed sizes its caller has checked (a dimension of at least 1 and a buffer of its size): the
 //! Zig file's own functions assume the same, and stop the host when a caller does not hold to it.
+use stz_zmath::ZigMath;
 
 /// A whole, non-negative f64 as a usize; 0 for anything else (every caller passes a floor or a rounding of a
 /// non-negative value).
@@ -75,7 +76,7 @@ fn sinc(x: f64) -> f64 {
         return 1.0;
     }
     let px = x * std::f64::consts::PI;
-    px.sin() / px
+    px.zsin() / px
 }
 
 fn pil_weight(f: PilFilter, x: f64) -> f64 {

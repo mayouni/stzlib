@@ -162,11 +162,11 @@ func StzNumber(tStr)
 end
 #-- Length (codepoint count, not byte count)
 
-func StzLen(tStr)
-	if IsList(tStr)
-		return Len(tStr)
+func StzLen(xStr)
+	if IsList(xStr)
+		return Len(xStr)
 	end
-	xH = StzEngineString(tStr)
+	xH = StzEngineString(xStr)
 	xN = StzEngineStringCount(xH)
 	StzEngineStringFree(xH)
 	return xN
@@ -480,7 +480,7 @@ func StzReplaceCS(tStr, tSubStr, tNewSubStr, bCaseSensitive)
 		return tStr
 	end
 
-	bCase = CaseSensitive(bCaseSensitive)
+	bCase = StzIsTrue(CaseSensitive(bCaseSensitive))
 
 	# Use Engine for codepoint-safe replace
 	xStr = StzEngineString(tStr)

@@ -1815,7 +1815,9 @@ impl<'a> Parser<'a> {
     fn clause(&mut self, is_question: bool) -> Option<Code> {
         match self.clause_inner(is_question) {
             Ok(c) => c,
-            Err(Syntax) => Some(Code::Syntax),
+            // a refusal raised while parsing names its own code (a term past the arity limit is LOGIC-ARITY-LIMIT, not
+            // LOGIC-SYNTAX); one raised with no code set is syntax (query.zig, 72e83d71b)
+            Err(Syntax) => Some(if self.d.code == Code::None { Code::Syntax } else { self.d.code }),
         }
     }
 
@@ -1999,13 +2001,14 @@ mod tests {
 
     #[test]
     fn the_court() {
-        let cases: [(&str, Code); 6] = [
+        let cases: [(&str, Code); 7] = [
             ("p(a). p(a, b).", Code::Arity),
             ("p(X) :- q(X), not p(X).", Code::NegationCycle),
             ("#steps lots.", Code::StepsUnreadable),
             ("#depth 0.", Code::DepthUnreadable),
             ("p(a) :- .", Code::Syntax),
             ("p([a, b).", Code::Syntax),
+            ("wide(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33).", Code::ArityLimit),
         ];
         for (src, code) in cases {
             let mut d = Db::new();

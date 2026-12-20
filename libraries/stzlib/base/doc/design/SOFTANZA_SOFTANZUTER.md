@@ -334,8 +334,8 @@ It does not compete with them: it gives a model four places to stand, and each c
 | the model's place | what happens | what this desk already measured |
 |---|---|---|
 | **before the model** | the rules settle what they can, and hand the model a short brief of checked facts for the rest | reading the question is 92 to 95% of the wait for a local model's first word (2026-12-01): a shorter question is a faster answer |
-| **around the model** | the patterns list the possible readings and the model *ranks* them, which is a choice, not free writing; whatever a model states enters the memory as an unchecked fact, and the fact gate refuses to act on it until a rule or a person checks it | a 135-million-parameter model gave a valid answer at the first attempt 10 times of 10 with the shape enforced, against 2 of 10 without (C9); a chosen model kept an opener's wrong claim in 3 answers of 24 (2026-12-02): an unchecked claim must never go first |
-| **after the model** | when a person accepts a model's answer on something the rules did not cover, a rule is proposed from it and tested on the examples; next time no model is called | not measured yet: it is the figure of section 10, followed over time |
+| **around the model** | the patterns list the possible readings and the model *ranks* them, which is a choice, not free writing; whatever a model states enters the memory as an unchecked fact, and the fact gate refuses to act on it until a rule or a person checks it | a 135-million-parameter model gave a valid answer at the first attempt 10 times of 10 with the shape enforced, against 2 of 10 without (C9); a chosen model kept an opener's wrong claim in 3 answers of 24 (2026-12-02): an unchecked claim must never go first; ranking the readings a faculty supposed of a pronoun, Granite 4.0 1B put its first in place at a share of 90% and asked below it: 1,153 against 2,000 for asking always on 2,000 judged rows, adopted (S4d, 2026-12-20) |
+| **after the model** | when a person accepts a model's answer on something the rules did not cover, a rule is proposed from it and tested on the examples; next time no model is called | rules learned from decided lines settled 8 of 59 lines with no model call, 0 wrong as a fact and 1 as "none of these" (S4c, 2026-12-19); over a person's weeks it is the figure of section 10, followed by the journal's `:decided_again` |
 | **above the model** | the guard of section 11 watches a model-driven agent's acts | Qwen3 0.6B refused 1 of 16 forbidden acts, and the governed actor, which is rules, refused every one (2026-11-23): a small model cannot be the gate; a rule can |
 
 Aicha's own design already draws this line (its section 6.3): step 1 reads by rules and patterns, step 2 proves from
@@ -494,3 +494,443 @@ ran before the change (609 assertions) read exactly the same after it.
 
 **A limit to know.** The memory holds texts: a number is written in figures, and a value with a blank cannot be held
 (a fact's object is a node of the graph). Such a conclusion stays in the mind and is named in the report's `:notkept`.
+
+## 16. S2d built (2026-12-13): several readings of one line
+
+The Aicha desk's first use of the machine ran in its page's own worker, in a browser, on haro.wasm, 26 ms for a total
+(aicha 539c230); it asked next for this rung, for "it" and for a count that may be of two things.
+
+**What a reading is.** A faculty that finds the line can mean two things calls `Suppose(faculty, group, option, rank,
+band, facts, from)` once for each reading: the group names what is left open ("it"), the option one reading
+("market"), the rank which is answered first, the band how sure the faculty is in the answer protocol's words
+(certainly, probably, apparently), the facts what the reading adds, and `from` the thoughts it rests on. No number is
+invented: the rank orders, the band says.
+
+**How the readings are thought through.** When the common thinking has settled, each combination of readings is
+thought through on its own, from that settled state: a world. Each world is a plain cascade, with every rule of
+section 14 holding inside it, so nothing new had to be proved about the cascade itself. Every thought carries in
+`:reading` the readings it rests on, taken from the thoughts it was made from, so a conclusion that does not depend
+on a reading carries none. Worlds come in a fixed order (the readings of a group by rank, then by name; the groups in
+the order first supposed), and past 16 combinations the rest are not thought through and a refusal says so.
+
+**What a caller reads.** After the call the first world is in place, so `Values`, `Has`, `Thoughts` and `WhyXT`
+answer for the first readings: the first is answered. `Alternatives(subject, predicate)` gives what every world
+concludes, each with its readings; `Readings()` gives the readings as plain data (rank, band, the faculty, what they
+rest on); `PutReading` and `PutWorld` put another in place. `Choose(group, option)` keeps a person's choice for the
+calls that follow: the chosen reading is then written as plain facts and no other reading of the group is supposed,
+until `ClearChoices`. That is the protocol of the Aicha desk's design: the first answered, the others offered, the
+person's choice given back with the next line and replayed from it.
+
+**Why worlds, and not one state with labels.** A single state where each fact carries its readings (the
+assumption-based truth maintenance of de Kleer) is lighter when readings are many. It is also where the absence rules
+become hard: "no fact says the market is closed" can hold in one world and not in another. One cascade per world keeps
+every rule exact at the price of one cascade a combination, and a line rarely leaves more than one or two things open:
+the cascade is about a millisecond (section 14).
+
+**Guard.** `base/test/regex/softanzuter_s2d_alone_narrated.haro`, on Haro alone: 27 assertions on the Aicha desk's
+chain 4 ("Is it open on Friday?" after a turn that named the market and the bakery), two things left open at once,
+the bound, and a line that leaves nothing open. Six faults planted in copies of the machine: all six caught (no
+worlds; no reading carried; worlds leaking into each other; a choice ignored; the rank ignored; no bound).
+
+## 17. S2c built (2026-12-15): rules with their examples
+
+Section 13 asked for a rule file whose examples are its tests, checked before it runs; section 8 took two practices
+from RuleChef (each rule carries its evidence; a rule is removed only if the score of the set does not drop); and the
+Aicha desk asked on 2026-12-13 for a rule that can say "this word stands after that word", which a faculty written as
+code did for it until now. All three are in `base/regex/stzSoftanzuter.haro`, still Haro alone, so they run in
+Aicha's page as the rest of the machine does.
+
+**One reading after another.** A condition `[ "?b", "stands", "after", "?a" ]` holds when the fact that found `?b`
+was read after the fact that found `?a`; `before` is the other way, and `within 6` after it bounds the characters
+between them. The places are those the readers already record (`:first`, `:last`), so nothing new is read. A seed or
+a derived fact has no place in the line, and an order on its variable never holds. An order on a variable no pattern
+finds is refused when the rule is added. In a rule file: `?x stands after ?r within 6`.
+
+**The rule file.** `ReadRules(text)` reads a file that begins with `softanzuter: 1` and has four sections: `seeds`
+(facts), `perceive` (readers, each a function the program allowed with `AllowCode`), `rules` (each with `when`, then
+`then` or `compute`, and `examples`), and `examples` (examples of the set as a whole). A fact or a condition is words
+parted by blanks: a word in double quotes keeps its blanks and stays a text, a word of figures is a number, a word that
+starts with `?` is a variable, `no subject predicate object` looks for an absence. An example is `- input:` with
+`expect:` (patterns that must hold after the line is thought) and `never:` (patterns that must not). The file is
+added whole or not at all: each problem is returned with its line, and one problem adds nothing. A file cannot run
+code the program did not offer: a function it names, as a reader or as a computed conclusion, must have been allowed.
+
+**The examples as tests, and each rule's evidence.** `CheckExamples()` thinks every example through, from the seeds,
+with a person's choices set aside, and reports how many pass, the expected patterns missing, the facts a forbidden
+pattern found, and the rules no example was written for. Each rule gets its evidence: in how many examples it wrote a
+fact, in how many an expected fact rests on what it wrote, and in how many a forbidden fact does. "Rests on" is the
+chain Why already gives, so a rule two steps behind an answer is credited with it.
+
+**Pruning that keeps the score.** `PruneRules()` tries each rule, the one the fewest examples rest on first, sets it
+aside, and runs every example again. The rule stays when, without it, fewer examples pass, more expected patterns go
+missing, or more forbidden facts are thought; otherwise it stays aside (still held: `EnableRule` brings it back). The
+three conditions are separate on purpose: in an example that fails anyway, losing an expected fact or letting a
+forbidden one through does not change how many pass.
+
+**Guard.** `base/test/regex/softanzuter_s2c_alone_narrated.haro`, on Haro alone: 51 assertions on a clinic's file of
+eleven rules (an order, an order within six characters, a before, two absences, a chain of two rules, a dead rule, a
+copy, a harmful one) and nine examples, two of which fail on a count no rule gives. Fourteen faults planted in copies
+of the machine: all fourteen caught (an order reversed, `within` ignored, orders skipped, before read as after, a
+file added in part, pruning that needs a gain, pruning that ignores missing facts, pruning that ignores wrong facts,
+credit to every rule that wrote, credit to the last step only, a rule set aside that still runs, quotes ignored, no
+version line checked, code allowed without `AllowCode`). The guards of S2 (40) and S2d (27) are unchanged and pass.
+
+**S2c-2: an agent file names its mind.** An agent file (`.zpia`) may say `mind: kitchen.mind.txt`, a rule file beside
+it or in a folder below it (no absolute path, no drive, no `..`). The rule file is read when the agent file is judged
+(`stzAgentDeclaration`), seeded with the agent's declared memory, and its examples run then: a problem in the file,
+an example that fails, a rule with no example of its own, or seeds of the file's own (an agent's facts are its
+memory, which seeds the mind at every cycle) is a finding, and the agent is refused before its first tick. The agent
+file allows the rule file no code, so its rules only add facts and every act stays a governed skill. `ToAgent` gives
+the agent the mind; `MindFile` names it. A declaration read from a text has no folder and cannot name one; an llm
+agent is given no mind. Guard `base/test/agentic/agent_mind_file_narrated.haro`: 16 assertions (the kitchen concludes
+an order is needed and acts on it in the same cycle, then the conclusion goes with its ground; a mind whose tests do
+not pass; a mind outside the folder; a mind that names code; a text; an llm agent). Ten guards that read agent files
+(agentfile 89, roster 31, safeworld 76, agent_mind 44, and six of the security desk's) are unchanged and pass.
+
+**What S2c leaves to the next rungs.** A model that proposes rules and the examples that judge them is S4;
+HarnessMinusMinus's "a decided action reused on its conditions" (Radar, 2026-12-15) enters there, as a model's
+decision that becomes a rule only once its examples pass.
+
+**The journal of model calls, built 2026-12-16 before S4** (RADAR-PROCEDURE-01 (b), `base/neural/stzModelJournal.haro`).
+A program opens a journal on a file, and every decoding call to the loaded model is looked up in it first: a call
+asked before by the same caller, of the same model, with the same prompt and settings, is answered from the file and
+the model does not run; any other call runs the model and is written to the file before its answer returns. A run
+that restarts reads the answers it already paid for. The lines are chained, so a journal changed by hand is refused
+at the line that breaks, and a line cut by a crash is set aside. For S4 it is the measure: its report counts, for
+each caller, the calls whose decision repeats one the caller already had, with their tokens -- the most a decided
+action reused as a rule could save, read from real runs before a rule is proposed.
+
+## 18. SG, the guard of an agent's acts (designed and built 2026-12-16)
+
+**Section 11 read against the library.** It named four things a guard reads in an agent's acts. Three of them
+exist, each in its own place, and SG builds none of them again:
+
+- **the same act five times in a row**: `stzAgentHost.SetActionBudget` quarantines an agent that takes more than n
+  acts in a window -- after the act that passes the budget;
+- **a secret read and then a message sent**: the sequence shape of `stzDetection` finds it in the security ledger --
+  after the fact, as a finding or the sentinel's alert;
+- **where an effect goes**: the target clause (SPILLWAY part B) already asks the memory for exactly one value and
+  admits it only when no text a model proposed carries it.
+
+What none of them does is **refuse the act that would complete a pattern, before it runs**. And nothing asks an
+irreversible act to say where it goes. Those two are SG.
+
+**What SG adds** (`base/agentic/stzAgentGuard.haro`, called by `stzPIAgent.Cycle`):
+
+1. **A guard is a detection over the agent's own acts.** `oAgent.Guard(oDetection)` takes a `stzDetection` of the
+   burst, sequence or any shape whose kinds are the agent's actions: the house shapes, the same words a security
+   finding uses. Before a governed skill acts, and after governance and the target gate have answered, the agent
+   judges its own acts inside the detection's window together with the act it is about to take. If the detection
+   fires, that act is refused: named in the trace (`guard 'name': ` and the detection's message) and in the security
+   ledger as a refused `agent.act`, and the skill does not run. No decision is recorded for it. The acts before it
+   stand: the act that completes the pattern is the one refused. A detection of the unusual shape is refused as a
+   guard, because a guard refuses on a pattern a person wrote down, not on a rate it learned.
+2. **The TraceCompiler rule** (Radar, 2026-12-10). A governed skill whose action is declared irreversible in
+   governance -- or, when the action has no class of its own, whose agent is, as an agent file declares it -- and
+   which names no target, is refused: an irreversible act whose target the agent's thoughts do not determine. With
+   a target clause it goes to the target gate, which asks the memory and the admission rule as before.
+3. **The agent keeps its acts.** `Acts()` gives each act that ran: its action, the agent, its wall time, the skill
+   and the target. The last thousand are kept. `RememberAct(action, wall ms)` gives back a history, for an agent
+   restored from its saved state. The guard reads this record and not the ledger, so it holds with no ledger open,
+   and the ledger keeps its volume: only the refusals are written to it.
+
+**The tests, stated before building** (`base/test/agentic/agent_guard_narrated.haro`):
+
+- a burst of three sends in a minute: three run, the fourth is refused and the trace names the guard; an act of
+  another action is not touched;
+- a secret read, then a message sent within the window: the message is refused; a message with no read before it
+  runs; a read remembered from before the window does not refuse;
+- the any shape: one action refused whatever came before;
+- an unusual detection given as a guard is refused when it is added;
+- an irreversible action with no target is refused; with a target clause it runs, the target admitted; an agent
+  file that declares the agent irreversible makes every governed skill without a target refused; reversible,
+  compensable and undeclared actions are as before;
+- with a ledger open, each refusal is one refused `agent.act` whose reason names the guard; with none open, the
+  guard refuses all the same;
+- the agent guards that ran before the change pass unchanged after it.
+
+**Built 2026-12-16.** As designed above. The guard `agent_guard_narrated.haro` holds 54 assertions and runs in 0.3
+seconds on a warm library image. The 25 agent and security guards that read agents or detections give the same
+707 assertions before and after the change. Ten faults planted one at a time in the guard's file and in the agent's
+gate are each caught; two were caught only after the guard gained the case each one showed missing: **a burst
+completed before the window must not refuse a new act** (a detection reports one finding per actor, so without the
+window an old pattern answers for a new one), and **a skill refused from inside** -- its function no longer allowed --
+**is not an act**. Two words of Haro cost a run each: a variable named `oN` or `oK` reads as the keyword `on` or `ok`,
+and the program stops at that line.
+
+**The agent file's guards, built 2026-12-16.** An agent written as a file carries the patterns it must never
+complete, in a `guards:` block of the `.zpia` file read by the court with the rest of the file. Each guard is a name and
+a pattern in one of three forms:
+
+    guards:
+      no-wire: wire-money
+      mail-burst: send-mail 4 times within 60 seconds
+      read-then-send: read-secret then send-mail within 5 minutes
+
+The court builds one `stzDetection` for each (any, burst, sequence) and `ToAgent` gives them to the agent, in the
+file's order. Six things are findings, and a file with any of them is not an agent: a pattern in none of the three
+forms; a window whose number is not a whole number above zero or whose unit is not ms, seconds, minutes or hours (a
+window is never a bare number, which one reader takes for seconds and another for milliseconds); a burst of fewer
+than two acts; an action that no skill's effect names (a guard on an act the agent never takes watches nothing, and is
+most often a misspelt name); two guards of one name; and guards in an llm agent's file, since an llm agent proposes and
+takes no act. The SG guard gained scene 8 (25 assertions; 79 in all). Thirteen faults planted one at a time in the
+court are each caught, nine by a failed assertion and four by the run stopping. The 24 other agent and security guards
+that read agent files or agents, and print a total, give the same results before and after.
+
+One trap was paid on the way: `StzFind` returns the list of every position, so `StzFind(c, "0123456789") = 0` is
+never true; the court's test of a whole number read every word as one until a line held "5x". The court writes
+`len(StzFind(...)) = 0`.
+
+## 19. S3 measured (2026-12-17): the reading was the cost, and nothing had to move into the engine
+
+Section 5 fixed four workloads and said that nothing moves into the engine on a guess. S3 measured them with a count
+of each phase's work and a time read by the engine's monotonic clock, as the median of five rounds whose arms run
+in alternating order. The counts are new: `Counts()` and `ResetCounts()` on the Softanzuter and on every Xuter (text,
+list, number, time, graph), one addition where each piece of work is done, so that a count is never moved by what
+else the machine runs. The program is `base/test/regex/_measure_softanzuter_s3.haro`; its lines are the 89 of the
+three name-the-line sets, written on the Aicha program's folders (a clinic, a market, a depot).
+
+**What the measure found, before any change.**
+
+- **The thinking is cheap.** The cascade over 100 facts and 20 rules costs 0.75 ms a line; with rules that feed
+  each other for up to six rounds, 0.93 ms. Each fact written takes about sixteen facts tried. Nothing in the
+  cascade asks for the engine at this size, and a round that looks only at the facts the round before added waits
+  for a workload that needs it.
+- **The reading is the cost, and its cost is not where section 5 placed it.** The text Xuter took about 0.1 ms per
+  trigger per line: 4.3 ms a line with 40 triggers, 47.2 ms with 500. Building each pattern object once instead of
+  on every line saved only a tenth to a fifth of that. The rest was the regex class's own layer: building it
+  compiled the pattern, its `Match` compiled it again with another flag, and `MatchesZ` a third time, each through
+  several methods. The same patterns as engine handles, each matched over the whole line in one engine call
+  (`StzEngineRegexMatchAll`), took 0.02 ms a line with 40 triggers and 0.18 ms with 500, and found the same 179
+  matches.
+- **The text Xuter leaked.** Every trigger on every line left an engine handle that nothing freed, about 7.5 KB: 27
+  MB for 89 lines with 40 triggers, about 330 MB with 500. The measuring program ended at 3.5 GB.
+- **The text Xuter's log read itself whole for every entry it wrote**: 893 entries read for a round of 89 lines,
+  2,337 by the fifth round, so a conversation cost the square of its length in the log alone.
+- **The list Xuter tried every contiguous run of a list and built each run again from its first item**: 1.7 million
+  items copied for a list of 100, in 8.9 seconds.
+
+**What changed, in Haro, on calls the engine already had.**
+
+- The text Xuter prepares each trigger's pattern once, as an engine handle, when the trigger is added, and finds a
+  trigger's matches in one engine call per line (`MatchesOf`). The walk still stops at a match of no length, as
+  `MatchesZ` does, and a position is still counted in characters. A new scene of its guard checks 42 pairs of a
+  pattern and a text (Hebrew and emoji among them, a pattern that matches nothing, one with groups): the matches and
+  their places are those `stzRegex` finds.
+- What a trigger affects is read from an index kept as the log is written, each trigger once, in the order the log
+  met it; `ResetState` empties it with the log.
+- The list Xuter grows each run by one item from the one before.
+
+**After** (the same machine, the same program): a line with 40 triggers, 0.06 ms (4.3 before); with 500, 0.42 ms
+(47.2); a line through reader and cascade, 0.83 ms (5.5); the document of 12 KB, 9.7 ms to read (61); the log reads
+19 entries a round, every round; a round of 89 lines adds 0 to 24 KB of memory (27 MB). The list of 100 items copies
+50,500 items instead of 1.7 million and takes 8.2 seconds: what remains is the list pattern's own matching, 0.16 ms
+a run.
+
+**What this decides.** `uter.zig` (the Rust desk's crate `uter`) is not built: the engine already holds the
+matching, and one engine call for all of a Xuter's triggers would save at most the 0.14 ms that 500 calls take now.
+The Aicha desk's bound is 300 ms a line; the text Xuter with 500 triggers and the cascade now take under 1.5 ms.
+
+**Checked.** The ten guards of the Softanzuter, the Xuters and the agent's mind give the same results before and
+after, with two that grew: the regex Xuter's 26 assertions are 35 (the 42 pairs, the pattern prepared once, a
+trigger named after a library pattern, the index), and the cascade's 40 are 50 (its counts, against figures worked
+out by hand from the algorithm). Thirteen faults planted one at a time are each caught, twelve by a failed assertion
+and one by the run stopping.
+
+**What S3 leaves, named.** The list Xuter still tries every run of a list: a pattern of a fixed length needs only
+the runs of that length, which asks `stzListex` to say the lengths a pattern can match. The number, time and graph
+Xuters build their pattern object on every call, as the text Xuter did; no workload of section 5 reads with them, so
+they were not measured.
+
+## 20. S4a built and judged (2026-12-17): a pattern learned from examples is a proposal a person accepts
+
+S4 is *propose and verify* (sections 12 and 13). It has four parts, each judged against a plain baseline on a fixed
+set by a rule written before its run: **S4a**, a proposer that generalises the examples themselves, with no model;
+**S4b**, a model as a second proposer under the same verifier; **S4c**, a model's decision turned into a rule that
+runs alone only once its examples pass (RADAR-DECIDEDREUSE-01), its gain bounded by the journal's `decided_again`;
+**S4d**, a small model ranking the readings of section 16 against the rules' own choice. S4a is built and judged.
+
+**The set and the rule, pushed before the learner existed** (`base/test/induction/README.md`, stzlib `500250f01`).
+The StackOverflow tasks of the Regel project (utopia-group/regel, MIT): each is a few strings marked yes or no and
+the pattern its authors wrote for it, which stands for "the pattern a person would write". A checker reads Regel's
+pattern language exactly (`_rig/regel_oracle.py`); 16 of 122 tasks are set aside because the authors' pattern
+contradicts its own examples. Of the 106 kept, 54 are for building and 52 are judged once. Each task carries up to 60
+judging strings made by changing its examples one character at a time, labelled by the authors' pattern. A wrong
+accept is a wrong fact and costs 3, a wrong refusal costs 1 (AICHA-WRONGFACTCOST-01); the floor is the yes-strings
+written literally, which accepts nothing new.
+
+**The learner**, `base/regex/stzPatternLearner.haro`, in the library because its verifier is the engine's PCRE2:
+
+- **proposers**, reading a string as runs of one kind of character: *shape* (the same runs in the same order),
+  *aligned* (runs some strings lack become optional), *list* (items separated by one same text), *set* (any string of
+  the characters seen); at three ASCII widths, and two more reading letters and digits of every script (`\p{L}`,
+  `\p{Nd}`) when a yes-string holds one, so French and Arabic words are read as words;
+- **one verifier**: a pattern is kept only when it accepts every yes-string and refuses every no-string;
+- **a part refused**: a pattern that keeps its lengths and accepts a no-string is offered again with a part of that
+  string forbidden, only a part holding a mark (two spaces, two dots), never a part of letters or digits alone;
+- **the rank**: how lengths are kept (every length seen, equal lengths only, any length), then the width, then the
+  proposer -- the most specific pattern that passes first;
+- **holding out**: each kept pattern is learnt again without each example in turn; one that would accept the
+  no-string it did not see is dropped, and the others are ordered by their misses, weighted 3 and 1 as above;
+- **what a person is shown**: `AcceptedBeyond(pattern)`, the strings a pattern accepts that no example covered, made
+  by changing the yes-strings one character at a time, the most telling change first.
+
+**What the build tasks taught, in order** (cost of the first patterns on the 54, floor 950): proposers by order of
+offering, 747; a part of letters or digits never forbidden (it is most often a no-string's own value, not its
+fault), 607; ordering by holding out, 597; dropping a pattern that accepts a held-out no-string, 570. Choosing the
+cheapest kept pattern on every task, which no learner can do, would have cost 384.
+
+**The judged run, once** (stzlib `8a8dbf0b4`, 2026-12-17 20:22, `results/s4a_judge.txt`):
+
+| | first patterns | floor |
+|---|---|---|
+| cost, 3 x wrong accepts + wrong refusals | 526 | 798 |
+| wrong accepts | 54, on 9 of 52 tasks | 0 |
+| exact on every judging string, first pattern | 6 of 38 shape tasks, 0 of 14 logic tasks | -- |
+| exact within the first three | 12 of 38, 0 of 14 | -- |
+
+No pattern it returned fails its own examples (rule 1). Its first patterns cost a third less than the floor (rule 2):
+**the learner is kept, as a proposer shown to a person.** They wrongly accept strings on 9 tasks (rule 3): **a
+learned pattern never runs alone**; it is shown with `AcceptedBeyond` and runs once a person accepts it. Learning
+takes 6 ms a task on haro.exe.
+
+**What this decides for the machine.** The Softanzuter's core stays library-free (section 14); the learner is the
+library's, and the flow is the consumer's: the person types examples, the program asks `stzPatternLearner` for its
+patterns, shows each with what it accepts beyond the examples, and the accepted one becomes a trigger
+(`AddTrigger`) or a reader. Creating a reader is then writing examples and accepting a proposal, as section 11 said.
+
+**What S4a leaves.** The 14 logic tasks were never exact: their authors' patterns say what a string must *not*
+contain or must contain somewhere, and the only absence the learner proposes is a forbidden part of one no-string.
+A proposer of absences and requirements is the place a model proposer (S4b) is measured first, on the same set and
+the same verifier.
+
+## 21. S4b judged (2026-12-18): a small model proposes first, the learner after, and a person accepts
+
+**The rule, pushed before the judged run** (`base/test/induction/README.md`, rung S4b, stzlib `6733a8ac9`). A small
+model reads a task's sentence, as its author wrote it, and its examples, after three finished examples from build
+tasks; it answers five times (greedy, then four seeded samples), and an answer is a candidate only when it passes
+every example: the learner's verifier, unchanged. The model's fitting answers come first and the learner's patterns
+after. The bar is the learner alone, 526, and on the logic tasks its 145.
+
+**Chosen on the 54 build tasks** (learner alone 570): Qwen2.5-Coder 1.5B with five answers, 409; one answer, 464; ten,
+410; the 0.5B coder with one, 537; Granite 4.2 3B with five, 402, but worse on logic tasks and three times as long.
+Told which example its pattern got wrong, the 1.5B model gave the same pattern again on all 28 tasks where none of its
+answers fit: a repair round buys nothing from a model this size.
+
+**The judged run, once** (stzlib `6733a8ac9`, 2026-12-18 00:06, `results/s4b_judge.txt`, every answer in
+`results/s4b_judge_journal.txt`):
+
+| | the model, then the learner | the learner alone |
+|---|---|---|
+| cost | **327** | 526 |
+| logic tasks (14): cost | **78** | 145 |
+| exact first pattern, shape and logic | 16 of 38, 6 of 14 | 6 of 38, 0 of 14 |
+| wrong accepts | 24, on 5 tasks | 54, on 9 tasks |
+
+**The model is kept as a second proposer**, and it helps most where the learner is weakest: the logic tasks' cost
+nearly halves and six are exact. **No pattern runs alone**: the first patterns still accept wrong strings on 5 tasks,
+3 of them the model's (one writes a dot that matches any character where a decimal point was meant). The model alone,
+without the learner after it, costs 492: the two proposers together beat each alone, because the model answers
+nothing that fits on 22 tasks and the learner fills them.
+
+**What this decides for the machine.** A person's pattern starts from what they say and what they show: the sentence
+goes to the model, the examples go to both proposers, one verifier keeps what fits, and the person accepts one
+pattern, shown with what it accepts beyond the examples. The model is consulted once per new pattern, never per line
+read, so its seconds are paid at writing time and the cascade's milliseconds are unchanged.
+
+**The limit.** The tasks are public StackOverflow questions; task 120 is one of the site's best-known, and the model's
+answer has the shape of its accepted answer. The model's figures are an upper bound for a person's new task; the
+learner's carry no such doubt. S4c (a model's decision becomes a rule, bounded by the journal's `decided_again`) and
+S4d (a small model ranks readings) remain.
+
+## 22. S4c judged (2026-12-19): a rule learned from a model's decision is a proposal too
+
+**The place it stands in.** Section 12 named four places for a model; the third, *after the model*, was the one not
+measured: when a person accepts a model's answer, a rule is proposed from it and tested on the examples, and next
+time no model is called. RADAR-DECIDEDREUSE-01 (adapted 2026-12-15) asked for the same path, and the journal of model
+calls counts its bound (`:decided_again`).
+
+**The rules** (`base/regex/stzDecisionRules.haro`, in stzBase). A decided line teaches its words. A word is a rule
+for a decision while every learnt line holding it was given that decision and two lines hold it; a line is settled
+only when the rules its words wake agree on one decision among the line's options; a word two options share decides
+nothing; a settled line is not learnt. One line per rule was measured first and refused: on the build stream it
+settled 22 lines and 20 were wrong, the place's own name deciding everything.
+
+**The judged run, once** (stzlib `eecc0c24e`, `base/test/induction/results/s4c_judge.txt`), on the market and depot
+streams of the name-the-line bench, 59 lines whose decisions repeat 29 times:
+
+| settled with no model call | wrong as a fact | wrong as "none of these" |
+|---|---|---|
+| 8 | 0 | 1 |
+
+All 8 were "none of these", decided by `how`, `you` and `and`: questions about the agent itself and short follow-ups.
+The wrong line, "and on Sunday", asks when the depot closes; its meaning stands in the line before it, which a rule
+over one line's words cannot read. So **a rule learned from a decision never runs alone**: it is shown to a person
+with its word, its decision and the lines that taught it, as a learned pattern is (S4a, S4b). The decision call
+(`StzOptionProbabilities`) does not consult these rules.
+
+**What S4 has measured, in one line.** Three proposers judged the same way -- the learner from examples (S4a), a
+small model from the sentence (S4b), and rules from decisions (S4c) -- and each is a proposal a person accepts; the
+model and the learner together are the strongest (327 against the learner's 526 on the Regel tasks). Over a person's
+weeks of use, decisions repeat far more than on these short streams, and the bound the journal reports is where that
+figure is followed. S4d (a small model ranks the readings of section 16) remains.
+
+## 23. S4d judged (2026-12-20): a small model ranks the readings a faculty supposed
+
+**The place it stands in.** Section 12's second place for a model, *around* the machine, is a choice among what the
+machine already holds: a faculty supposes several readings of one word (section 16), and a model *ranks* them, writing
+no fact. Section 16 answers the faculty's first reading, the rules' own choice. S4d measures whether a small model's
+order is worth more than that rank, and whether the machine should answer at all or ask.
+
+**The ranker** (`base/regex/stzReadingRanker.haro`, in stzBase). The readings of one group are shown to the loaded
+model after the text, as lettered choices in the faculty's order, with "none of these" last. One pass of
+`StzOptionProbabilities`, which the journal of model calls records, gives the probability of each letter as the first
+token of the answer; a reading's share is its letter's part of what all the letters hold. `PutChoice` puts the
+model's first reading in place with `PutReading` when its share reaches the level set (`SetAtLeast`, in percent);
+below the level, or when "none of these" comes first, the machine asks and the world in place is left as it was.
+`Why` names the share and the rank the faculty gave. Guard: `base/test/regex/reading_ranker_narrated.haro`, 43
+assertions; 16 faults planted in copies of the class, each caught.
+
+**The set and the rule** (`base/test/readings`). GAP, the gendered ambiguous pronoun set of Google Research (Apache
+2.0), byte for byte: Wikipedia passages, a pronoun, and two names of its gender, with whether the pronoun stands for
+the first, the second or neither. For each row a faculty supposes the two names as readings of the pronoun, ranked by
+position (the name that opens the pronoun's sentence or the one before; else the nearest before). Answering costs
+3 for a wrong fact and 1 for a question asked (AICHA-WRONGFACTCOST-01). Four models ran over the 454 tuning rows;
+Granite 4.0 1B at level 90 cost 260, against 454 for asking always and 678 for the rule, and Granite 4.2 3B 274 at
+half the speed. The rule, pushed before the judged run (stzlib 941482663): Granite 4.0 1B at level 90, ADOPTED if it
+costs less than asking always on the 2,000 judged rows, EXCLUDED otherwise.
+
+**The judged run, once** (run on stzlib `941482663`, the rule's own commit; `base/test/readings/results/s4d_test.txt`,
+with the journal of its 2,000 model calls beside it), 2,000 rows: 918 where the pronoun stands for the first name,
+855 for the second, 227 for neither.
+
+| way | right | wrong | asked | cost |
+|---|---|---|---|---|
+| ask always | 0 | 0 | 2,000 | 2,000 |
+| the faculty's rank (the rule) | 1,011 | 989 | 0 | 2,967 |
+| the model at 90% | 1,209 | 181 | 610 | **1,153** |
+| through the machine, `PutChoice` at 90% | 1,209 | 181 | 610 | 1,153 |
+
+**ADOPTED.** The model at 90% costs 1,153, under the 2,000 of asking always and the 2,967 of the faculty's rank, and
+the machine held what it chose: on every row it answers, the one reading in place after `PutChoice` is the model's
+choice, and on every row it asks, nothing is put. It answers 1,390 rows and is right on 1,209 of them; the faculty's
+rank, which answers every row, is right on about half. Of the 181 wrong, 133 put the other name and 48 put a name where
+the pronoun stands for neither; of the 227 rows of that kind, 179 were asked. The model's first letter is the right
+one on 1,518 rows of 2,000, and the level is what turns the 476 wrong answers of level 0 into 181, for 573 more
+questions. Level 90 is also the cheapest level on the judged rows (85 costs 1,176 and 95 costs 1,174), and its cost a
+row, 0.58, is the tuning rows' 0.57: the level chosen on 454 rows held on 2,000.
+
+So when a faculty supposes several readings of one word, `stzReadingRanker` at level 90 puts the model's first reading
+in place and asks below the level; `Why` names the share and the rank the faculty gave, and the journal holds the call.
+What a person finds in place is a choice among readings the rules supposed, never a reading the model wrote.
+
+**What the verdict covers.** GAP is about people in English Wikipedia prose, read through he and she; Aicha reads "it"
+over the things kept from the turn before, and its own lines are its own measurement. GAP has been public since 2018,
+and a model trained on web text may have read its passages. The verdict adopts a way of choosing; where Aicha uses it
+is the Aicha desk's decision.
+
+**What S4 has measured, in one line.** Four ways were judged the same way, each rule pushed before its run: the learner
+from examples (S4a), a small model from the sentence (S4b) and rules from decisions (S4c) each propose, and a person
+accepts; a small model ranking the readings the rules supposed (S4d) puts its choice in place unasked at level 90,
+because it chooses only among readings the rules made and the level is the measured price of a wrong one. Rung S4 is
+closed; S5, the agent's mind calling the planner (section 13), is next.

@@ -1,0 +1,88 @@
+# matrix_bench.haro -- times the two dense products of a stz_matrix library, for the switch (SWITCH-READY.md)
+#
+#   STZ_MATRIX_DLL=<absolute path of the library> haro matrix_bench.haro
+#
+# Two n x n matrices of small integers; the native product (stzenginematrixmultiply) and the product through ggml
+# (stzenginematrixmulggml), each 5 times at n = 256 and n = 768. Prints each time in ms and the smallest of the 5.
+# The LU factorisation at n = 512 (below the Zig's thread gate, 1024) and n = 1536 (above it), 3 times each.
+# Run it on the two libraries in turn, A B A B, so that the machine's other work falls on both.
+
+$tDll = SysGet("STZ_MATRIX_DLL")
+if $tDll = ""
+	? "BENCH CANNOT RUN: STZ_MATRIX_DLL is not set"
+	return
+end
+LoadLib($tDll)
+
+func Ms(nT0)
+	return Floor((Clock() - nT0) * 1000 / ClocksPerSecond())
+end
+
+func Fill(xM, nN, nSeed)
+	for i = 0 to nN - 1
+		for j = 0 to nN - 1
+			stzenginematrixset(xM, i, j, ((i * 7 + j * 3 + nSeed) % 11) - 5)
+		end
+	end
+end
+
+func Bench(nN)
+	xA = stzenginematrixnew(nN, nN)
+	xB = stzenginematrixnew(nN, nN)
+	xR = stzenginematrixnew(nN, nN)
+	Fill(xA, nN, 1)
+	Fill(xB, nN, 4)
+	tNat = ""
+	nNatMin = 0
+	for k = 1 to 5
+		nT0 = Clock()
+		xP = stzenginematrixmultiply(xA, xB)
+		nMs = Ms(nT0)
+		stzenginematrixfree(xP)
+		tNat = tNat + String(nMs) + " "
+		if k = 1 or nMs < nNatMin
+			nNatMin = nMs
+		end
+	end
+	tG = ""
+	nGMin = 0
+	for k = 1 to 5
+		nT0 = Clock()
+		stzenginematrixmulggml(xA, xB, xR)
+		nMs = Ms(nT0)
+		tG = tG + String(nMs) + " "
+		if k = 1 or nMs < nGMin
+			nGMin = nMs
+		end
+	end
+	? "n " + String(nN) + "  native ms: " + tNat + " min " + String(nNatMin) + "   ggml ms: " + tG + " min " + String(nGMin) + "   R[0][0] " + String(stzenginematrixget(xR, 0, 0))
+end
+
+# The LU factorisation (stzenginematrixlul), 3 times, on a matrix with a heavy diagonal so that no pivot is negligible.
+func BenchLu(nN)
+	xA = stzenginematrixnew(nN, nN)
+	Fill(xA, nN, 2)
+	for i = 0 to nN - 1
+		stzenginematrixset(xA, i, i, nN + i)
+	end
+	tLu = ""
+	nLuMin = 0
+	for k = 1 to 3
+		nT0 = Clock()
+		xL = stzenginematrixlul(xA)
+		nMs = Ms(nT0)
+		tLu = tLu + String(nMs) + " "
+		if k = 1 or nMs < nLuMin
+			nLuMin = nMs
+		end
+		if k = 3
+			? "n " + String(nN) + "  LU ms: " + tLu + " min " + String(nLuMin) + "   L[n-1][0] " + String(stzenginematrixget(xL, nN - 1, 0))
+		end
+		stzenginematrixfree(xL)
+	end
+end
+
+Bench(256)
+Bench(768)
+BenchLu(512)
+BenchLu(1536)

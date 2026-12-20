@@ -1306,7 +1306,8 @@ pub fn glyph_bitmap(font_id: i64, gid: u32, size_px: f64) -> Result<GlyphBitmap,
 
 /// Zig's `{d:.2}` with the trailing zeros, then a trailing point, removed.
 fn append_num(out: &mut Vec<u8>, v: f64) {
-    let s = format!("{v:.2}");
+    // zig_decimal, not format!: Rust rounds an exact tie to even (61.125 gives 61.12) where Zig gives 61.13
+    let s = crate::zig_fmt::zig_decimal(v, 2);
     let mut t: &str = &s;
     if t.contains('.') {
         t = t.trim_end_matches('0');

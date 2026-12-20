@@ -1,0 +1,45 @@
+zmath sweep -- 2026-12-18, stzlib-rust desk, runtime haro.exe (haro main)
+
+What changed: every Rust library calls stz_zmath (the Zig 0.15.2 floating-point functions, bit for bit) in place of
+the platform's C library. Outside tests no call into the platform's floating-point functions remains.
+
+stz_zmath parity, each against values printed by Zig 0.15.2:
+  sin cos tan ln exp atan atan2 pow tanh expm1 log2 (earlier commits)
+  asin, acos   400 inputs, 400 bit-equal
+  log10        400 inputs, 400 bit-equal
+  cbrt         405 inputs, 405 bit-equal (the platform's cbrt differs on 46)
+  f32 family   4,800 inputs, all bit-equal
+
+Guards after the move, all green on the Rust libraries:
+  smallfn 136, number 341, string 2588, natlang 149, random 97, sound 754, matrix 471, stats 1262,
+  gpu 1800, neural 1338, geo 370, graph 354, list 462
+
+Sweep: 222 programs of the number, gpu, graphics, string, natural, math, linguistic, neural, image and ocr
+folders, each run on a Zig engine folder (zigZ) then a Rust one with the new libraries (rustZ).
+  same 185, differ 32, nothing to compare 5 (timeouts on both engines)
+  gpu 21 same / 21 differ, image 11 / 0, math 8 / 0, neural 21 / 2, number 53 / 6, string 18 / 3
+
+The 32 that differ, by cause:
+  live measurements (a ratio, a rate, a count of rounds in a fixed time, a process id): 25
+    gpu batch, calibration, calibration_shaped, compact, convolve, f16, foundry_attention, foundry_matmul,
+    foundry, lease, sanitizer (144 against 145 values caught by comparison: a race, by design), scan, segscan,
+    soak, sort, spec_reference, umap_knn_foundry; number knn_selection, trustworthiness, tsne_gpu, umap_gpu,
+    umap_resident; string find_is_linear (the number of finds fitted to a time), stzStringList_defects (clock
+    ticks); neural llmfunction and neural_embed_seam ("Executed in <t>" against "Executed in almost <t>")
+  load on the machine during the sweep: 4
+    gpu_vec and gpu_spmv timed out on rustZ at 300 s; rerun one at a time under the GPU lease, both finish on
+    both engines and print the same text with numbers masked (gpu_vec Rust 157 s / Zig 114 s, gpu_spmv
+    253 s / 156 s, the Rust run first each time and paying the program's compile). gpu_when timed out on
+    zigZ and finished on rustZ. gpu_verify printed "NO GPU ON THIS MACHINE" on zigZ: the card was held.
+  known before this change, same as in the earlier sweep: 2
+    string/stzStringInserter_defects (RUST-SWITCHREFUSAL-01, library desk)
+    number/numeric_variance_authority: a 0.10 s time gate (RUST-LISTDENSE-01, below)
+  gpu_spmv's first line on rustZ was empty: the timeout above. 1
+
+None of the 32 is a difference in a computed value made by stz_zmath.
+
+numeric_variance_authority: ten sample variances over 1,000,000 integers.
+  Zig 0.01 s. Rust 0.69 s before; 0.14 s after stz_list reads the numbers in place (List::dense_numbers) and
+  takes the mean from the same vector (stzlib e37000f8f). The gate is 0.10 s; the Rust still fails it. The rest is
+  storage: the Zig holds such a list as one array of i64, the Rust as one shared, locked value per item
+  (RUST-LISTDENSE-01, this desk's).

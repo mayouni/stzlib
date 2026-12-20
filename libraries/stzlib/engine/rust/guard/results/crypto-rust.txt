@@ -59,7 +59,7 @@ crypto guard -- library: <rust-target>/release/stz_crypto.dll
   ok   stzenginexmlcount answers 2 books
   ok   stzenginexmlchildren answers title and year, one per line
   ok   stzenginexmlpretty answers the indented tree
-  (scene wall time: 599 ms)
+  (scene wall time: 195 ms)
 
 -- Scene 1. digests, checksums, constant-time equality, hex --
   ok   sha256 of the empty text (FIPS 180-2)
@@ -105,7 +105,7 @@ crypto guard -- library: <rust-target>/release/stz_crypto.dll
   ok   version 16 is not Argon2 version 0x13: -1
   ok   a salt of 4 bytes is too short: -1
   ok   a string with no hash: -1
-  (scene wall time: 274 ms)
+  (scene wall time: 162 ms)
 
 -- Scene 3. one-time codes (HOTP/TOTP) --
   ok   SHA-1,   T=59:          94287082
@@ -144,7 +144,7 @@ crypto guard -- library: <rust-target>/release/stz_crypto.dll
   ok   open of a blob of odd length is refused -- REFUSED stzenginecryptoopen: open: not a sealed blob
   ok   open of 80 characters that are not hex is refused -- REFUSED stzenginecryptoopen: open: not a sealed blob
   ok   seal with a key of 5 characters is refused -- REFUSED stzenginecryptoseal: seal: the key must be 64 hex characters (32 bytes) -- see StzNewSealKey()
-  (scene wall time: 156 ms)
+  (scene wall time: 118 ms)
 
 -- Scene 5. random hex --
   ok   16 random bytes are 32 hex characters
@@ -183,7 +183,7 @@ crypto guard -- library: <rust-target>/release/stz_crypto.dll
   ok   that signature verifies against x and y
   ok   signes256 with a d of 3 bytes: empty
   ok   signes256 with d = n, the order of P-256: empty
-  (scene wall time: 8 ms)
+  (scene wall time: 17 ms)
 
 -- Scene 7. WebAuthn: the virtual authenticator, attestation, assertion --
   ok   makecredential(example.com, seed) = attObj|d|credId, by hand
@@ -201,7 +201,7 @@ crypto guard -- library: <rust-target>/release/stz_crypto.dll
   ok   parseattestation of !!! answers an empty text
   ok   parseauthdata of 3 bytes answers an empty text
   ok   makeassertion with a d of 3 bytes answers an empty text
-  (scene wall time: 3 ms)
+  (scene wall time: 7 ms)
 
 -- Scene 8. XML: well-formedness, paths, namespaces, decoding, pretty print --
   ok   valid(SAMPLE) = 1
@@ -255,7 +255,7 @@ crypto guard -- library: <rust-target>/release/stz_crypto.dll
   ok   metadata: entityID|the redirect endpoint|the signing certificate, unwrapped
   ok   metadata with no entityID: empty
   ok   metadata that is not XML: empty
-  (scene wall time: 1 ms)
+  (scene wall time: 3 ms)
 
 -- Scene 10. X.509 certificates: key, fingerprint, description --
   ok   ISRG Root X1: RSA|n|e
@@ -287,7 +287,7 @@ crypto guard -- library: <rust-target>/release/stz_crypto.dll
   ok   rsakeypair(8192): empty
   ok   rsasign with a text that is not a PEM: empty
   ok   rsapublickey of nope: empty
-  (scene wall time: 11 ms)
+  (scene wall time: 12 ms)
 
 -- Scene 12. secret cells --
   ok   hold: one more live cell
@@ -349,7 +349,7 @@ crypto guard -- library: <rust-target>/release/stz_crypto.dll
   ok   hexdecode(abc): an odd length -- REFUSED stzenginecryptohexdecode: hex: odd length
   ok   hexdecode(zz): not hexadecimal -- REFUSED stzenginecryptohexdecode: hex: not hexadecimal
   ok   after a refusal the library answers the next call: sha256(abc)
-  (scene wall time: 500 ms)
+  (scene wall time: 370 ms)
 
 crypto guard: 309 passed, 0 failed, 0 not run, of 309 assertions
 ALL GREEN: 309 of 309

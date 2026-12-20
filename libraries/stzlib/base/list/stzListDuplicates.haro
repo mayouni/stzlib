@@ -1,0 +1,489 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTDUPLICATES          #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List duplicates subclass -- finding,        #
+#                  removing, counting duplicates.               #
+#                  For aliases, use stzListDuplicatesXT.        #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Finds, counts and removes the repeated items of a list: positions of the repeats, items that repeat, items that never do, and the most repeated one.
+#
+# It is the repeats helper of stzList, which builds one over itself for its
+# ContainsDuplicatedItemsCS and DuplicatedItemsCS methods; build one with new stzListDuplicates when
+# you need the rest. It works on its own copy, so a stzList passed in is never changed, and you read
+# the result of an in-place verb (RemoveDuplicates) with Content. A repeat is an occurrence after
+# the first one of its item, so the first occurrence is never a duplicate: on a b a c b a d the
+# repeats sit at positions 3, 5 and 6, and NumberOfDuplicates is 3. Every question has a CS form
+# taking 1 to compare with case and 0 to ignore it. ItemsDuplicatedNTimes and MostDuplicatedItem
+# give the items back as texts, so the number 3 is "3". RemoveNthDuplicate deletes one chosen repeat
+# in place. Hebrew, Arabic and emoji items repeat like any other text.
+#
+#   receiver   o1 = new stzListDuplicates([ "a", "b", "a", "c", "b", "a", "d" ])
+#   example    ? @@( o1.FindDuplicates() )
+#              #--> [ 3, 5, 6 ]
+#              ? @@( o1.DuplicatedItems() )
+#              #--> [ "a", "b" ]
+#              ? @@( o1.NonDuplicatedItems() )
+#              #--> [ "c", "d" ]
+#              ? o1.MostDuplicatedItem()
+#              #--> a
+#              ? @@( o1.WithoutDuplication() )
+#              #--> [ "a", "b", "c", "d" ]
+#              o2 = new stzListDuplicates([ "a", "A", "b", "a" ])
+#              ? @@( o2.FindDuplicatesCS(0) )
+#              #--> [ 2, 4 ]
+#              o3 = new stzListDuplicates([ "שלום", "😀", "שלום" ])
+#              ? @@( o3.FindDuplicates() )
+#              #--> [ 3 ]
+#   see        stzList, stzListClassifier, stzListRemover
+class stzListDuplicates from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a duplicates finder over a list, given as a list or as a stzList object.
+	#
+	#   pxListOrObj  the list to inspect, or a stzList whose content is copied, any other value
+	#                raises an error
+	#   returns      nothing; the object is built
+	#   note         the helper works on its own copy: editing it never changes the list or the
+	#                stzList you passed in, so read the result with Content
+	#   see          Content, FindDuplicates
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListDuplicates! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the list as it stands now, after the in-place edits made so far.
+	#
+	#   returns    a list
+	#   see        List, WithoutDuplication
+	def Content
+		return @oList.Content()
+	end
+	# Returns how many items the list holds.
+	#
+	#   returns    a number
+	#   see        Content, NumberOfDuplicates
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# TRUE if the list holds no item.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfItems, Content
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	# Returns a new duplicates finder over a copy of the list.
+	#
+	#   returns    a stzListDuplicates
+	#   note       editing the copy leaves this finder alone
+	#   see        Content, WithoutDuplication
+	def Copy
+		return new stzListDuplicates( @oList.Content() )
+	end
+	# Replaces the list held by the finder with another list.
+	#
+	#   pxNewContent   the list that becomes the content
+	#   returns        nothing; the content changes
+	#   see            Content, RemoveDuplicates
+	def UpdateWith(pxNewContent)
+		@oList.UpdateWith(pxNewContent)
+	end
+	# Returns the list as it stands now.
+	#
+	#   returns    a list
+	#   note       the same answer as Content, as a copy: editing the answer does not edit the
+	#              finder
+	#   see        Content, UpdateWith
+	def List
+		return @oList.List()
+	end
+	# Deletes the item at a position, counting from 1, in place.
+	#
+	#   xN         the position to delete, from 1
+	#   returns    nothing; the content changes
+	#   note       a position past the end deletes nothing
+	#   see        RemoveDuplicates, UpdateWith
+	def RemoveItemAtPosition(xN)
+		@oList.RemoveItemAtPosition(xN)
+	end
+	# Returns the positions of every occurrence of an item.
+	#
+	#   pxItem           the item to look for
+	#   pxCaseSensitive  1 to match with case, 0 to ignore it
+	#   returns          a list of numbers, [ ] when the item is absent
+	#   note             the flag is required here, since there is no plain FindAll on this class
+	#   see              FindDuplicates, FindDuplicatesOf
+	def FindAllCS(pxItem, pxCaseSensitive)
+		return @oList.FindAllCS(pxItem, pxCaseSensitive)
+	end
+	  #===============================#
+	 #  FINDING DUPLICATED ITEMS    #
+	#===============================#
+
+	def FindDuplicatesCS(pxCaseSensitive)
+		xFdList = @oList._EngineListFromContent()
+		# Engine returns a ready list of 1-based positions (built Zig-side).
+		viFdResult = StzEngineListFindDuplicatesCS(xFdList, pxCaseSensitive)
+		StzEngineListFree(xFdList)
+		return viFdResult
+	end
+	# Returns the positions of the repeats, that is of every occurrence after the first one of its item.
+	#
+	#   returns    a list of numbers, [ ] when no item repeats
+	#   note       on a b a c b a d it answers 3, 5 and 6; case counts, and FindDuplicatesCS(0) also
+	#              treats a and A as one item
+	#   see        DuplicatedItems, NumberOfDuplicates, FindNonDuplicatedItems
+	def FindDuplicates
+		return this.FindDuplicatesCS(1)
+	end
+	  #===============================#
+	 #  DUPLICATED ITEMS            #
+	#===============================#
+
+	def DuplicatedItemsCS(pxCaseSensitive)
+		# The DISTINCT values that occur more than once, in their order
+		# of first appearance. FindDuplicatesCS gives 2nd+ occurrence
+		# positions (engine-backed); we map each back to the value's
+		# FIRST position (engine-backed FindFirstCS), dedupe by that
+		# position (so nested-list items work without Ring's broken `=`),
+		# then return the values at the sorted first positions.
+		viDiPos = this.FindDuplicatesCS(pxCaseSensitive)
+		xDiContent = this.Content()
+		nDiLen = Len(viDiPos)
+
+		xFirstPos = []
+		for iDi = 1 to nDiLen
+			nFp = @oList.FindFirstCS(xDiContent[viDiPos[iDi]], pxCaseSensitive)
+			bSeen = false
+			nSeenLen = Len(xFirstPos)
+			for iJDi = 1 to nSeenLen
+				if xFirstPos[iJDi] = nFp
+					bSeen = true
+					exit
+				end
+			end
+			if bSeen = false
+				xFirstPos + nFp
+			end
+		end
+
+		xFirstPos = ring_sort(xFirstPos)
+
+		xDiResult = []
+		nResLen = Len(xFirstPos)
+		for kDi = 1 to nResLen
+			@AddItem(xDiResult, xDiContent[xFirstPos[kDi]])
+		end
+
+		return xDiResult
+	end
+	# Returns the distinct items that occur more than once, in order of first appearance.
+	#
+	#   returns    a list
+	#   note       each item is listed once however often it repeats; case counts, and
+	#              DuplicatedItemsCS(0) also treats a and A as one item
+	#   see        FindDuplicates, ItemsDuplicatedNTimes, NonDuplicatedItems
+	def DuplicatedItems
+		return this.DuplicatedItemsCS(1)
+	end
+	  #=====================================#
+	 #  REMOVING DUPLICATES               #
+	#=====================================#
+
+	def RemoveDuplicatesCS(pxCaseSensitive)
+		# Engine-backed deduplication
+		xRdList = @oList._EngineListFromContent()
+		StzEngineListRemoveDuplicatesCS(xRdList, pxCaseSensitive)
+		this.UpdateWith(@oList._ContentFromEngineList(xRdList))
+		StzEngineListFree(xRdList)
+	end
+		def RemoveDuplicatesCSQ(pxCaseSensitive)
+			this.RemoveDuplicatesCS(pxCaseSensitive)
+			return this
+		end
+	# Deletes every repeat from the list, keeping the first occurrence of each item, in place.
+	#
+	#   returns    nothing; the content changes. RemoveDuplicatesQ returns the finder for chaining
+	#   note       case counts; RemoveDuplicatesCS(0) also treats a and A as one item
+	#   see        WithoutDuplication, UniqueItems, FindDuplicates
+	def RemoveDuplicates
+		this.RemoveDuplicatesCS(1)
+	end
+		def RemoveDuplicatesQ
+			this.RemoveDuplicates()
+			return this
+		end
+	  #=====================================#
+	 #  WITHOUT DUPLICATION               #
+	#=====================================#
+
+	def WithoutDuplicationCS(pxCaseSensitive)
+		xResult = this.Copy().RemoveDuplicatesCSQ(pxCaseSensitive).Content()
+		return xResult
+	end
+	# Returns the list with every repeat left out, keeping the first occurrence of each item.
+	#
+	#   returns    a list
+	#   note       the finder is left as it was; WithoutDuplicates is the same call, and
+	#              WithoutDuplicationCS(0) also treats a and A as one item
+	#   see        RemoveDuplicates, UniqueItems
+	def WithoutDuplication
+		return this.WithoutDuplicationCS(1)
+	end
+		def WithoutDuplicates
+			return this.WithoutDuplication()
+		end
+	  #=================================#
+	 #  HAS DUPLICATES                #
+	#=================================#
+
+	def HasDuplicatesCS(pxCaseSensitive)
+		viPos = this.FindDuplicatesCS(pxCaseSensitive)
+		return Len(viPos) > 0
+	end
+	# TRUE if at least one item occurs more than once.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       ContainsDuplicates and ContainsDuplicatedItems are the same call;
+	#              HasDuplicatesCS(0) ignores case
+	#   see        NumberOfDuplicates, DuplicatedItems
+	def HasDuplicates
+		return this.HasDuplicatesCS(1)
+	end
+		def ContainsDuplicates
+			return this.HasDuplicates()
+		end
+		def ContainsDuplicatedItems
+			return this.HasDuplicates()
+		end
+		def ContainsDuplicatedItemsCS(pxCaseSensitive)
+			return this.HasDuplicatesCS(pxCaseSensitive)
+		end
+	  #========================================#
+	 #  NUMBER OF DUPLICATES                 #
+	#========================================#
+
+	def NumberOfDuplicatesCS(pxCaseSensitive)
+		return Len(this.FindDuplicatesCS(pxCaseSensitive))
+	end
+	# Returns how many repeats the list holds, counting every occurrence after the first of each item.
+	#
+	#   returns    a number
+	#   note       a b a c b a d holds 3, not 2 duplicated items; NumberOfDuplicatesCS(0) ignores
+	#              case
+	#   see        FindDuplicates, HasDuplicates
+	def NumberOfDuplicates
+		return this.NumberOfDuplicatesCS(1)
+	end
+	  #=================================================#
+	 #  FINDING DUPLICATES OF A SPECIFIC ITEM          #
+	#=================================================#
+
+	def FindDuplicatesOfCS(pxItem, pxCaseSensitive)
+		viFdoPos = this.FindAllCS(pxItem, pxCaseSensitive)
+		nFdoLen = Len(viFdoPos)
+
+		if nFdoLen <= 1
+			return []
+		end
+
+		xFdoResult = []
+		for iFdo = 2 to nFdoLen
+			@AddItem(xFdoResult, viFdoPos[iFdo])
+		end
+
+		return xFdoResult
+	end
+	# Returns the positions of the repeats of one item, leaving out its first occurrence.
+	#
+	#   pxItem     the item to look for
+	#   returns    a list of numbers, [ ] when the item occurs once or not at all
+	#   note       on a b a c b a d it answers 3 and 6 for a; FindDuplicatesOfCS(pItem, 0) ignores
+	#              case
+	#   see        FindDuplicates, FindAllCS
+	def FindDuplicatesOf(pxItem)
+		return this.FindDuplicatesOfCS(pxItem, 1)
+	end
+	  #=================================================#
+	 #  UNIQUE ITEMS (WITHOUT DUPLICATES)              #
+	#=================================================#
+
+	def UniqueItemsCS(pxCaseSensitive)
+		return this.WithoutDuplicationCS(pxCaseSensitive)
+	end
+	# Returns the list with every repeat left out, keeping the first occurrence of each item.
+	#
+	#   returns    a list
+	#   note       Unique is the same call, and UniqueItemsCS(0) also treats a and A as one item;
+	#              not the same as NonDuplicatedItems, which drops the repeated items altogether
+	#   see        WithoutDuplication, NonDuplicatedItems
+	def UniqueItems
+		return this.UniqueItemsCS(1)
+	end
+		def Unique
+			return this.UniqueItems()
+		end
+	  #========================================#
+	 #  FINDING NON DUPLICATED ITEMS         #
+	#========================================#
+
+	def FindNonDuplicatedItemsCS(pxCaseSensitive)
+		xFndList = @oList._EngineListFromContent()
+		# Engine returns a ready list of 1-based positions (built Zig-side).
+		viFndResult = StzEngineListFindNonDuplicatedCS(xFndList, pxCaseSensitive)
+		StzEngineListFree(xFndList)
+		return viFndResult
+	end
+	# Returns the positions of the items that occur exactly once.
+	#
+	#   returns    a list of numbers, [ ] when every item repeats
+	#   note       FindNonDuplicatedItemsCS(0) ignores case, so a b A B a gives [ ]
+	#   see        NonDuplicatedItems, FindDuplicates
+	def FindNonDuplicatedItems
+		return this.FindNonDuplicatedItemsCS(1)
+	end
+	  #========================================#
+	 #  NON DUPLICATED ITEMS                 #
+	#========================================#
+
+	def NonDuplicatedItemsCS(pxCaseSensitive)
+		viNdiPos = this.FindNonDuplicatedItemsCS(pxCaseSensitive)
+		xNdiContent = this.Content()
+		nNdiLen = Len(viNdiPos)
+		xNdiResult = []
+		for iNdi = 1 to nNdiLen
+			@AddItem(xNdiResult, xNdiContent[viNdiPos[iNdi]])
+		end
+		return xNdiResult
+	end
+	# Returns the items that occur exactly once, in their order.
+	#
+	#   returns    a list
+	#   note       NonDuplicatedItemsCS(0) ignores case
+	#   see        FindNonDuplicatedItems, DuplicatedItems, UniqueItems
+	def NonDuplicatedItems
+		return this.NonDuplicatedItemsCS(1)
+	end
+	  #========================================#
+	 #  ITEMS DUPLICATED EXACTLY N TIMES     #
+	#========================================#
+
+	def ItemsDuplicatedNTimesCS(xN, pxCaseSensitive)
+		xIdnList = @oList._EngineListFromContent()
+		xIdnFreqs = StzEngineListFrequenciesCS(xIdnList, pxCaseSensitive)
+		StzEngineListFree(xIdnList)
+
+		xIdnRaw = StzEngineListContentToRingList(xIdnFreqs)
+		StzEngineListFree(xIdnFreqs)
+
+		nIdnLen = Len(xIdnRaw)
+		xIdnResult = []
+		iIdn = 1
+		for kIdn = 1 to nIdnLen / 2
+			tIdnKey = xIdnRaw[iIdn]
+			nIdnCount = xIdnRaw[iIdn + 1]
+			if nIdnCount = xN
+				@AddItem(xIdnResult, tIdnKey)
+			end
+			iIdn += 2
+		end
+		return xIdnResult
+	end
+	# Returns the distinct items that occur exactly n times in all.
+	#
+	#   xN         the exact number of occurrences
+	#   returns    a list, the items written as texts
+	#   note       the items come back as texts, so the number 3 is "3"; n = 1 gives the items that
+	#              never repeat; ItemsDuplicatedNTimesCS(n, 0) ignores case
+	#   see        DuplicatedItems, MostDuplicatedItem
+	def ItemsDuplicatedNTimes(xN)
+		return this.ItemsDuplicatedNTimesCS(xN, 1)
+	end
+	  #========================================#
+	 #  MOST DUPLICATED ITEM                 #
+	#========================================#
+
+	def MostDuplicatedItemCS(pxCaseSensitive)
+		xMdiList = @oList._EngineListFromContent()
+		xMdiFreqs = StzEngineListFrequenciesCS(xMdiList, pxCaseSensitive)
+		StzEngineListFree(xMdiList)
+
+		xMdiRaw = StzEngineListContentToRingList(xMdiFreqs)
+		StzEngineListFree(xMdiFreqs)
+
+		nMdiLen = Len(xMdiRaw)
+		nMdiMax = 0
+		tMdiResult = ""
+		iMdi = 1
+		for kMdi = 1 to nMdiLen / 2
+			tMdiKey = xMdiRaw[iMdi]
+			nMdiCount = xMdiRaw[iMdi + 1]
+			if nMdiCount > nMdiMax
+				nMdiMax = nMdiCount
+				tMdiResult = tMdiKey
+			end
+			iMdi += 2
+		end
+		return tMdiResult
+	end
+	# Returns the item that occurs most often.
+	#
+	#   returns    the item, written as a text, or an empty text for an empty list
+	#   note       with a tie it answers the one that appeared first; the number 3 comes back as the
+	#              text "3"; MostDuplicatedItemCS(0) ignores case
+	#   see        ItemsDuplicatedNTimes, DuplicatedItems
+	def MostDuplicatedItem
+		return this.MostDuplicatedItemCS(1)
+	end
+	  #========================================#
+	 #  REMOVE NTH DUPLICATE                 #
+	#========================================#
+
+	def RemoveNthDuplicateCS(xN, pxItem, pxCaseSensitive)
+		viPos = this.FindDuplicatesOfCS(pxItem, pxCaseSensitive)
+		if xN >= 1 and xN <= Len(viPos)
+			this.RemoveItemAtPosition(viPos[xN])
+		end
+	end
+		def RemoveNthDuplicateCSQ(xN, pxItem, pxCaseSensitive)
+			this.RemoveNthDuplicateCS(xN, pxItem, pxCaseSensitive)
+			return this
+		end
+	# Deletes one chosen repeat of an item from the list, in place, and keeps its first occurrence.
+	#
+	#   xN         which repeat to delete, counting from 1
+	#   pxItem     the item whose repeat goes
+	#   returns    nothing; the content changes, and RemoveNthDuplicateCSQ returns the finder
+	#   note       on a b a c b a d the first repeat of a leaves a b c b a d and a second call
+	#              leaves a b c b d, the positions being read again each time; an n below 1 or
+	#              past the last repeat, and an item that does not repeat, change nothing;
+	#              RemoveNthDuplicateCS(n, pItem, 0) ignores case
+	#   see        RemoveDuplicates, FindDuplicatesOf
+	def RemoveNthDuplicate(xN, pxItem)
+		this.RemoveNthDuplicateCS(xN, pxItem, 1)
+	end
+end

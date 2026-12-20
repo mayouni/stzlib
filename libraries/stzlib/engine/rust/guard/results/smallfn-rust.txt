@@ -155,7 +155,7 @@ smallfn guard -- library: <rust-target>/release/stz_smallfn.dll
   ok   abs(2^53 + 1): no double holds it exactly -- REFUSED stzenginesmallabs: argument 1 is 9007199254740993, which a double cannot hold exactly
   ok   sign(-(2^53 + 1)): no double holds it exactly -- REFUSED stzenginesmallsign: argument 1 is -9007199254740993, which a double cannot hold exactly
   ok   after a refusal the library answers the next call: abs(-3) = 3
-  (scene wall time: 218 ms)
+  (scene wall time: 110 ms)
 
 smallfn guard: 136 passed, 0 failed, 0 not run, of 136 assertions
 ALL GREEN: 136 of 136

@@ -309,6 +309,7 @@ mod tests {
 
     #[test]
     fn the_float_comparison_by_hand() {
+        let _serial = crate::ocr_error::serial();
         // [1, 2] against [1, 3]: dot 7, |a|^2 5, |b|^2 10 -> 7 / sqrt(50); the largest difference 1, the largest |a| 2
         let r = f32_compare(&f32s(&[1.0, 2.0]), &f32s(&[1.0, 3.0])).expect("one length");
         assert_eq!(r, [7.0 / 50.0f64.sqrt(), 1.0, 2.0]);
@@ -320,6 +321,7 @@ mod tests {
 
     #[test]
     fn a_direction_is_numbers_between_blanks() {
+        let _serial = crate::ocr_error::serial();
         assert_eq!(direction(b" 1  0.5\t-2\r\n"), Some(vec![1.0, 0.5, -2.0]));
         assert_eq!(direction(b""), Some(Vec::new()));
         assert_eq!(direction(b"1 x"), None);

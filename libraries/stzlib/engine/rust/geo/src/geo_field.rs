@@ -8,6 +8,7 @@ use crate::geo_stats::{self, Window};
 use crate::zig::{ff, ffi, i64_from, parse_float, parse_usize, usize_from};
 use std::cmp::Ordering;
 use std::f64::consts::PI;
+use stz_zmath::ZigMath;
 
 const DEG: f64 = PI / 180.0;
 const EARTH_KM: f64 = 6371.0088;
@@ -44,7 +45,7 @@ impl Grid {
 
     pub fn cell_area_km2(&self, j: usize) -> f64 {
         let lat = self.lat_at(j);
-        EARTH_KM * EARTH_KM * (self.dlon * DEG) * (self.dlat * DEG) * (lat * DEG).cos()
+        EARTH_KM * EARTH_KM * (self.dlon * DEG) * (self.dlat * DEG) * (lat * DEG).zcos()
     }
 }
 
@@ -52,7 +53,7 @@ impl Grid {
 pub fn grid_over(bbox: [f64; 4], cell_km: f64) -> Grid {
     let lat_mid = (bbox[1] + bbox[3]) / 2.0;
     let dlat = (cell_km / EARTH_KM) / DEG;
-    let mut c = (lat_mid * DEG).cos();
+    let mut c = (lat_mid * DEG).zcos();
     if c < 0.05 {
         c = 0.05;
     }
@@ -91,7 +92,7 @@ fn kernel_at(k: Kernel, u: f64) -> f64 {
             if u >= 4.0 {
                 0.0
             } else {
-                (1.0 / (2.0 * PI)) * (-0.5 * u * u).exp()
+                (1.0 / (2.0 * PI)) * (-0.5 * u * u).zexp()
             }
         }
     }
@@ -156,7 +157,7 @@ pub fn kernel_density(
             }
             let ju = to_usize(j);
             let lat = g.lat_at(ju);
-            let mut c = (lat * DEG).cos();
+            let mut c = (lat * DEG).zcos();
             if c < 0.01 {
                 c = 0.01;
             }
@@ -191,7 +192,7 @@ pub fn kernel_density(
         let mut corr = vec![0.0f64; g.count()];
         for j in 0..g.ny {
             let lat = g.lat_at(j);
-            let mut c = (lat * DEG).cos();
+            let mut c = (lat * DEG).zcos();
             if c < 0.01 {
                 c = 0.01;
             }

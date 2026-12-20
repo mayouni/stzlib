@@ -2,7 +2,7 @@
 //! `ring_bridge_neural.zig` and the 31 Zig files they reach), behind the seam Haro loads the Zig library through.
 //!
 //! The group is too large for one port, so NEURAL-SPLIT-01 cuts it in eleven parts, each in its own module, and the
-//! library registers all 202 names of the Zig Reg table, in its order:
+//! library registers all 204 names of the Zig Reg table, in its order:
 //!
 //! * part A0 -- the foundation every part shares: the engine's record of every model run and the shut list
 //!   (`ledger`, over `seclog_door`), model digests (`model_digest`, over `sha256`), the OCR graphs' error text the shut
@@ -57,7 +57,7 @@ pub mod bridge {
 
 use std::ffi::c_int;
 
-/// What Haro calls when it loads the library: the 202 names registered.
+/// What Haro calls when it loads the library: the 204 names registered.
 ///
 /// # Safety
 /// `host` is the table Haro hands every engine library, valid for the life of the process.

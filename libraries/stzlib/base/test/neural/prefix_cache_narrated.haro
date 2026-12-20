@@ -12,9 +12,16 @@
 #   Scene 3  what a prefix file must be: written for THIS model file, this cache shape, exactly its stated size, finite
 #            numbers -- another model's, a cut one, one with a NaN, and a file that is not a prefix are refused, by reason
 #   Scene 4  the same on Gemma 4 (Nemotron 3.5 Bolt E4B), whose graph is the engine's other one
+#   Scene 5  ONE CALLER'S CACHE (RADAR-INFERENCECHANNEL-01 (b)): a second caller keeps nothing of the first's rows, though
+#            they share the system turn; the first keeps its own; a follow-up turn on another caller's rows is refused
+#   Scene 6  A SHORT PROMPT ALONE AND AFTER A LONG ONE, ON EACH BACKEND (RADAR-INFERENCECHANNEL-01 (c)): the same to the
+#            bit on the CPU and on the GPU; while the GPU hook can claim a product nothing is kept; rows it computed are
+#            not kept when the CPU reads on, and are not saved
 #
 # MEASURED, not asserted (wall clock): on Bolt, six tickets behind a 113-token system turn read in 4.0 s instead of
-# 29.9 s; the 114-token turn comes back from disk in 113 ms instead of 4.3 s of reading.
+# 29.9 s; the 114-token turn comes back from disk in 113 ms instead of 4.3 s of reading. That saving is what a second
+# caller could time (2026-12-13, results/inference_channel_2026-12-13.txt): 10 to 14 times faster when the cache held
+# another caller's opening, about one token's worth per token held -- so the cache became one caller's (scene 5).
 # RUNS ON haro.exe, the engine's functions only: STZ_ENGINE_DIR names a built engine, STZ_MODELS_DIR the models folder.
 
 $tEngine = Slashes(SysGet("STZ_ENGINE_DIR"))
@@ -127,6 +134,90 @@ else
 	$vNotRun + ("scene 4 (no " + $tBolt + ")")
 end
 
+Scenario("5. one caller's cache")
+if FExists($tSmol)
+	StzEngineNeuralModelLoad($tSmol)
+	StzEngineNeuralGenSetPrefixReuse(1)
+	StzEngineNeuralGenSetCaller("agent-a")
+	StzEngineNeuralPrefillLogits(ChatMl($tSys, $xTickets[1]))
+	StzEngineNeuralGenSetCaller("agent-b")
+	StzEngineNeuralPrefillLogits(ChatMl($tSys, $xTickets[2]))
+	nB = StzEngineNeuralGenLogitsHash()
+	Then("a second caller keeps nothing of the first's rows, though they share the system turn", StzEngineNeuralGenReusedTokens(), 0)
+	StzEngineNeuralGenSetPrefixReuse(0)
+	StzEngineNeuralPrefillLogits(ChatMl($tSys, $xTickets[2]))
+	StzEngineNeuralGenSetPrefixReuse(1)
+	Then("...and its logits are a full read's, to the bit", nB, StzEngineNeuralGenLogitsHash())
+	StzEngineNeuralPrefillLogits(ChatMl($tSys, $xTickets[3]))
+	Then("a caller keeps its own system turn", StzEngineNeuralGenReusedTokens() >= 30, true)
+	StzEngineNeuralGenSetCaller("agent-a")
+	tCont = StzEngineNeuralGenerateCont(ChatMl("", "and the second one?"), 4, 0, 1, 0, 0)
+	Then("a follow-up turn on another caller's rows is refused (4)", tCont + "|" + String(StzEngineNeuralGenLastError()), "|4")
+	StzEngineNeuralGenSetCaller("")
+	StzEngineNeuralPrefillLogits(ChatMl($tSys, $xTickets[1]))
+	StzEngineNeuralPrefillLogits(ChatMl($tSys, $xTickets[2]))
+	Then("unnamed, every read is the process's own caller, as before", StzEngineNeuralGenReusedTokens() >= 30, true)
+else
+	$vNotRun + ("scene 5 (no " + $tSmol + ")")
+end
+
+Scenario("6. a short prompt alone, and after a long one, on each backend")
+if FExists($tSmol)
+	StzEngineNeuralModelLoad($tSmol)
+	StzEngineNeuralGenSetCaller("")
+	StzEngineNeuralGenSetPrefixReuse(1)
+	tShort = ChatMl("You are a helpful assistant.", "What is the capital of France?")
+	tLong = ChatMl($tSys, "Dear team, I am writing again about the report I sent last week, because nothing has changed " +
+	               "since then. When we open the dashboard in the morning, the figures for the previous day are missing " +
+	               "for about an hour, then they appear, then at noon they are gone again. The export to a spreadsheet " +
+	               "stops after the first thousand rows, which is not enough for our monthly review. Could you look into " +
+	               "it, and tell us whether the invoice for this month will reflect the days the dashboard did not work?")
+	StzEngineNeuralGpuSetThreshold(1000000000000000)
+	StzEngineNeuralPrefillLogits(tShort)
+	nCpu = StzEngineNeuralGenLogitsHash()
+	StzEngineNeuralPrefillLogits(tLong)
+	StzEngineNeuralPrefillLogits(tShort)
+	nKept = StzEngineNeuralGenReusedTokens()
+	Then("CPU: after a long prompt, the short one's logits are its own, to the bit (the opening they share kept)",
+	     String(Bit(StzEngineNeuralGenLogitsHash() = nCpu)) + " " + String(Bit(nKept > 0)), "1 1")
+	tRuntime = $tEngine + "/zig-out/bin/wgpu_native.dll"
+	if FExists(tRuntime)
+		StzEngineNeuralGpuRuntimePath(tRuntime)
+		StzEngineNeuralGpuSetThreshold(1)
+		StzEngineNeuralGpuCountersReset()
+		StzEngineNeuralPrefillLogits(tShort)
+		nGpu = StzEngineNeuralGenLogitsHash()
+		if StzEngineNeuralGpuState() = 1 and StzEngineNeuralGpuCounter(0) > 0
+			Then("GPU: the hook computed the read, and the cache says so", StzEngineNeuralGenCacheGpuRows(), 1)
+			StzEngineNeuralPrefillLogits(tLong)
+			StzEngineNeuralPrefillLogits(tShort)
+			Then("...after a long prompt, nothing kept and the logits its own, to the bit",
+			     String(StzEngineNeuralGenReusedTokens()) + " " + String(Bit(StzEngineNeuralGenLogitsHash() = nGpu)), "0 1")
+			Then("...rows the GPU computed are not saved to a file (8)",
+			     StzEngineNeuralGenPrefixSave($tTmp + "/gpu.stzkv", 0) * 10 + StzEngineNeuralGenPrefixStatus(), 8)
+			StzEngineNeuralGpuSetThreshold(1000000000000000)
+			StzEngineNeuralPrefillLogits(tShort)
+			Then("the CPU reading on after the GPU keeps none of its rows: the CPU's own logits",
+			     String(StzEngineNeuralGenReusedTokens()) + " " + String(Bit(StzEngineNeuralGenLogitsHash() = nCpu)), "0 1")
+			StzEngineNeuralPrefillLogits(tShort)
+			Then("...and once the cache is the CPU's again, it keeps", StzEngineNeuralGenReusedTokens() > 0, true)
+			# as every library program has it: the runtime named at load (engine/stz_neural.haro), the default threshold
+			StzEngineNeuralGpuSetThreshold(1500000000)
+			StzEngineNeuralPrefillLogits(tLong)
+			StzEngineNeuralPrefillLogits(tShort)
+			Then("with the runtime named and the default threshold, a small model's reads are out of the hook's reach, and keep",
+			     String(Bit(StzEngineNeuralGenReusedTokens() > 0)) + " " + String(StzEngineNeuralGenCacheGpuRows()), "1 0")
+		else
+			$vNotRun + ("scene 6 on the GPU (device state " + String(StzEngineNeuralGpuState()) + ", nothing claimed)")
+		end
+		StzEngineNeuralGpuSetThreshold(1000000000000000)
+	else
+		$vNotRun + ("scene 6 on the GPU (no " + tRuntime + ")")
+	end
+else
+	$vNotRun + ("scene 6 (no " + $tSmol + ")")
+end
+
 ? ""
 for t in $vNotRun
 	? "NOT RUN: " + t
@@ -136,6 +227,12 @@ end
 ? "================================================"
 Shutdown($nFail)
 
+func Bit(bValue)
+	if bValue
+		return 1
+	end
+	return 0
+end
 func Scenario(tName)
 	? ""
 	? "SCENARIO: " + tName

@@ -195,7 +195,7 @@ week before 9f08c4dec: 41 commits to engine sources, .zig +16823 -331
 | stz_sectmerge | 4 | 521 | 196 | 7 | - | none | none found | +0 -0 |
 | stz_deepops | 4 | 516 | 191 | 7 | - | none | none found | +0 -0 |
 | stz_reaxis | 4 | 499 | 174 | 6 | - | none | none found | +0 -0 |
-| stz_softanzuter | 6 | 1320 | 995 | 31 | - | yes: 17 of 31 names, 1 files | stzlib-intelligence (P) -- base/agentic/ | +0 -0 |
+| stz_agentslots (stz_softanzuter until 2026-12-20) | 6 | 1320 | 995 | 31 | - | yes: 17 of 31 names, 1 files | stzlib-intelligence (P) -- base/agentic/ | +0 -0 |
 | stz_similarity | 6 | 1559 | 138 | 9 | - | yes: 5 of 9 names, 2 files | stzlib-math (S) -- base/number/ | +0 -0 |
 | stz_validator | 4 | 547 | 222 | 10 | - | yes: 4 of 10 names, 1 files | no desk named -- base/common/ | +0 -0 |
 | stz_sequence | 4 | 629 | 304 | 10 | - | yes: 8 of 10 names, 1 files | stzlib-math (S) -- base/number/ | +0 -0 |

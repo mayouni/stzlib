@@ -1,0 +1,117 @@
+# Wave 3 of the switch
+
+Prepared 2026-12-20 by the stzlib-rust desk. Step S3 of `SWITCH-PLAN.md`, third wave: the groups every program
+loads. It runs after waves 1 and 2 (`WAVE-1.md`, `WAVE-2.md`), on the shared engine's build with Rust groups (S2,
+`S2-BUILD-SPEC.md`, the Haro desk's).
+
+## The groups (7), in two parts
+
+    stz_list stz_yielder stz_string stk_string stz_number stz_stats stz_matrix
+
+All seven build for `x86_64-pc-windows-gnu` except stz_matrix (C++-backed, `x86_64-pc-windows-gnullvm`).
+stz_yielder reads stz_list's objects and switches with it (`WAVE-2.md`); stk_string is stz_string's twin and the two
+switch together.
+
+Four of the seven have a row open in `SWITCH-READY.md`, and S4 says a group whose row is not settled does not
+switch. So the wave goes in two parts:
+
+| Part | Groups | When |
+|---|---|---|
+| 3a | stz_stats, stz_matrix | Ready now |
+| 3b | stz_list with stz_yielder, stz_string with stk_string, stz_number | When the library desk has settled the three rows below |
+
+The three rows, all the library desk's (stzlib-general for list and string, stzlib-math for number):
+
+- **stz_string, stk_string: STZLIB-REFUSEDARGS-01 (a).** `stzStringLines.RemoveEmptyLines()` updates the stzString it
+  was given in a way that destroys the engine handle the caller's copy still holds (its own header says "editing
+  through the helper empties the stzString that was passed in"). The Zig reads the destroyed handle as ""; the Rust
+  refuses it, as the Principal ruled (RUST-SWITCHREFUSAL-01). Switching before the library is changed would turn a
+  silent wrong answer into a raise in every program that uses the helper on a stzString. Unchanged on main
+  2026-12-20 (`base/string/stzStringLines.haro`).
+- **stz_number: STZLIB-REFUSEDARGS-01 (b).** `excursions/invariants` calls IsEven with 2.5; the Zig truncates, the
+  Rust refuses. The library decides what IsEven of a fraction answers.
+- **stz_list: excursions/triples.** The Zig's classifier answers nothing for a list of numbers; the Rust classifies
+  them, which is the correct answer. The library desk decides whether a test pins the Zig's answer. This row does not
+  hold the switch by itself once the library desk says no test pins it.
+
+The rehearsal below shows the three rows are the only things that stand: the sweep finds them in four programs
+(`reflect/string_defects`, `string/stzStringInserter_defects`, `excursions/invariants`, `excursions/triples`) and
+nothing else against any of the seven groups.
+
+## The build, for the Haro desk
+
+Part 3a:
+
+    python engine/build_engine.py --staging --build --rust=<the 30 of wave 1>,<the 41 of wave 2>,stz_stats,stz_matrix
+
+Part 3b, when its rows are settled: the same line with `stz_list,stz_yielder,stz_string,stk_string,stz_number`
+added. The earlier waves' groups stay in the list: a build without them would put their Zig back.
+
+**stk_string did not build from 2026-12-17 21:08 to 2026-12-20** (stzlib d42d5f4d8 to 2e2a559ca). It compiles
+string's sources by path, and when string moved onto `stz_zmath` and `stz_sha256` its manifest was not given them.
+Found building this wave; fixed by adding the two dependencies. Six other crates compile another crate's sources
+(audiodev, gui, natlang, pool, reactor, wasm). natlang and pool built in wave 2; reactor, wasm and audiodev were
+built on 2026-12-20 and build; gui (wave 5, C++) is checked at its wave.
+
+## The checks after the build (this desk)
+
+1. `BUILT.txt` reads `built rust <sha256>` for the wave's groups, and each SHA-256 equals this desk's own build of
+   the same commit.
+2. **The guards**, each on its library in the shared folder:
+
+   | Guard | Library | Also needs |
+   |---|---|---|
+   | list_guard | stz_list | |
+   | yielder_guard | stz_yielder | `STZ_LIST_DLL`, naming the Rust stz_list in the same folder |
+   | string_guard (eight parts) | stz_string, then stk_string through the same `STZ_STRING_DLL` | |
+   | number_guard | stz_number | |
+   | stats_guard (five parts) | stz_stats | `STZ_WGPU_DLL`, the folder's `wgpu_native.dll`, for scene e11 (25 assertions); without it they print NOT RUN and the guard exits non-zero |
+   | matrix_guard | stz_matrix | |
+
+3. **The library sweep**, as in `WAVE-1.md` check 3, against the wave-2 run and the Zig run. The part passes when
+   every difference is one already explained in `SWITCH-READY.md`, `WAVE-1.md`, `WAVE-2.md`, or a live
+   measurement.
+
+A failure in 2 or 3 that is not already explained sends the part back: one build without its groups.
+
+## Who is told
+
+The owning desks named in `PORT-MAP.md`: stzlib-math (stz_number, stz_stats, stz_matrix) and stzlib-general
+(stz_list, stz_yielder, stz_string, stk_string). Central relays.
+
+## The rehearsal
+
+Run by this desk on 2026-12-20, in a folder of its own: the wave-2 folder (`WAVE-2.md`) with the seven Rust
+libraries, built from stzlib 69652d6d5 plus the stk_string fix (2e2a559ca), put in place of the Zig ones. All seven
+groups were rehearsed together, so the sweep shows what part 3b would bring as well as part 3a. One cargo invocation
+per group under a memory cap of 5,000 MB: peak committed 917 MB. One haro.exe for every side, the same as waves 1
+and 2.
+
+**Check 2, the guards: 7 of 7 green, 7,844 assertions.** list 462, yielder 132 (with the Rust stz_list), string 2,588
+and stk_string 2,588, number 341, stats 1,262 (with `STZ_WGPU_DLL`; the first run without it left scene e11's 25
+not run), matrix 471.
+
+**Check 3, the sweep.** The 784 programs on the wave-3 folder, compared with the wave-2 run of the evening before
+(the closer reference: it differs from wave 3 by these seven groups alone) and with the Zig run: **705 the same as
+wave 2, 77 different, 2 with nothing to compare** (691 the same as Zig). 66 of the 77 are programs already explained
+in `WAVE-1.md` and `WAVE-2.md`. The other 11:
+
+| programs | what differs | why |
+|---|---|---|
+| reflect/string_defects, string/stzStringInserter_defects | the destroyed string handle is refused: "argument 1 is no live handle" | the open row STZLIB-REFUSEDARGS-01 (a); part 3b |
+| excursions/invariants | IsEven of a fraction raises | the open row STZLIB-REFUSEDARGS-01 (b); part 3b |
+| excursions/triples | the classifier answers `[ [ "1", [ 1 ] ], ... ]` where the Zig answered `[ ]` | the open row on stz_list; the Rust is the correct one |
+| 4 (stzapp body, find needle first, neural embed seam, unicode semantics) | "Executed in" against "Executed in almost" | the timer's wording, run to run |
+| security/secret_memory | the early-exit sibling's count, 10,900 against 9,800 | a timing measurement |
+| system/security_sentinel | the host ticked the sentinel 5 times against 6 | a timing measurement |
+| datetime/stzDate_defects | every live offset one day early (3 failures) | the run crossed local midnight: the test's expected date is the local one, the engine's today is UTC on both the Zig and the Rust (`datetime.zig` and `datetime.rs` alike). Rerun at 01:25 local: green on Zig, wave 2 and wave 3. Not a wave-3 matter; routed to the library desk |
+
+Programs whose exit code differs between the wave-2 and wave-3 runs: the datetime one above; string_defects above;
+perf/profile (6 CPU assertions failed once: a CPU reading under one 15.6 ms tick reads 0; rerun twice on wave 3 and
+once each on wave 2 and Zig, all green); perf/engine_senses and perf/governed_loop, which flip from run to run
+(`WAVE-1.md`); and reactive/stzReactor_defects, the start-up crash on either engine (HARO-STARTUP-CRASH-01).
+
+**Part 3a (stz_stats, stz_matrix) is ready to switch: no program stands against it. Part 3b is ready on the guards
+and waits only on its three rows.**
+
+Evidence: `guard/results/wave3-rehearsal-evidence.txt`.

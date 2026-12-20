@@ -51,7 +51,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   size(beh, grinning face) = 6 bytes: 2 + 4
   ok   count(beh, grinning face) = 2 codepoints
   ok   insert into a new string: x
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene A2. the error state --
   ok   string(byte 255) answers the null handle 0: no UTF-8
@@ -171,7 +171,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   size(): the argument missing -- REFUSED stzenginestringsize: takes 1 argument, and 0 were given
   ok   size(h, 1): one argument too many -- REFUSED stzenginestringsize: takes 1 argument, and 2 were given
   ok   after a refusal the library answers the next call: data(string(ok)) = ok
-  (scene wall time: 438 ms)
+  (scene wall time: 169 ms)
 
 -- Scene B0. the seam: each of part B's 101 names answers a call --
   ok   stzenginestringfindfirst: o at 5
@@ -401,7 +401,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   countletters(h, 1): one argument too many -- REFUSED stzenginestringcountletters: takes 1 argument, and 2 were given
   ok   contains on a freed string's handle -- REFUSED stzenginestringcontains: argument 1 is no live handle: its object was destroyed, or the number was never a handle
   ok   after a refusal the library answers the next call: findfirst(abc, c) = 3
-  (scene wall time: 347 ms)
+  (scene wall time: 155 ms)
 
 -- Scene C0. the seam: each of part C's 73 names answers a call --
   ok   stzenginestringreplacemanycs: l to L and o to 0
@@ -477,7 +477,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   stzenginestringreplacefirstcs: the first L without case to _
   ok   stzenginestringreplacelastcs: the last L without case to _
   ok   stzenginestringreplacenthcs: the second L without case to _
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene C1. replace: codepoints, cases, spans --
   ok   replacerange(S, 2, 3, -) = a-c: codepoints
@@ -744,7 +744,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   trim(h, 1): one argument too many -- REFUSED stzenginestringtrim: takes 1 argument, and 2 were given
   ok   replace on a freed string's handle -- REFUSED stzenginestringreplace: argument 1 is no live handle: its object was destroyed, or the number was never a handle
   ok   after a refusal the library answers the next call: replacefirst(abc, a, x) = xbc
-  (scene wall time: 234 ms)
+  (scene wall time: 120 ms)
 
 -- Scene D0. the seam: each of part D's 73 names answers a call --
   ok   stzenginestringmid: 5 bytes from byte 6 of Hello World
@@ -1152,7 +1152,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   betweencs(dotted I twice [a], [, ], 0): the fold is longer, a region past the end -- REFUSED stzenginestringbetweencs: the engine could not compute this call: a case fold made the text longer, and a region found in the fold lies past the end of the text
   ok   charsbetween(h, 2147483647, 2147483647): an empty string
   ok   sortlinescs(e-acute cut by a line feed, 0): 3 bytes, the lines by their bytes
-  (scene wall time: 287 ms)
+  (scene wall time: 206 ms)
 
 -- Scene E0. the seam: each of part E's 94 names answers a call --
   ok   stzenginestringtoupper: abc gives ABC
@@ -1538,7 +1538,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   ispalindrome of the bytes E2 61 62: Zig indexes past the end and stops the host -- REFUSED stzenginestringispalindrome: the engine could not compute this call: index out of bounds: the len is 3 but the index is 3
   ok   groupinsert backward of the bytes 80 80: Zig's count goes below zero and stops the host -- REFUSED stzenginestringgroupinsert: the engine could not compute this call: attempt to subtract with overflow
   ok   after a refusal the library answers the next call: data(toupper(ok)) = OK
-  (scene wall time: 306 ms)
+  (scene wall time: 241 ms)
 
 -- Scene F0. the seam: each of part F's 102 names answers a call --
   ok   stzenginestringreverse: abc
@@ -1748,7 +1748,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   deduplicatelines(1,025 lines, then the last) reads every line
   ok   reversewords(8,193 words) keeps every word
   ok   swapchars(32,769 codepoints, 1, 32769)
-  (scene wall time: 25 ms)
+  (scene wall time: 29 ms)
 
 -- Scene F2. encode: byte forms, ciphers, digests --
   ok   urlencode(a/b~c) = a%2Fb~c
@@ -1821,7 +1821,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   tocsvfield(plain) = plain
   ok   tocsvfield(say quote hi quote): quotes doubled
   ok   tocsvfield(a lf b): quoted
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene F3. locale: scripts and directions --
   ok   detectscript(Arabic) = 2
@@ -1987,7 +1987,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   substringscount(65,536 codepoints): past i32 -- REFUSED stzenginestringsubstringscount: the engine could not compute this call: a count of substrings past i32: TryFromIntError(PosOverflow)
   ok   substringscount(46,341 codepoints) = 1073767311: inside i32
   ok   after a refusal the library answers the next call: md5(abc)
-  (scene wall time: 240 ms)
+  (scene wall time: 181 ms)
 
 -- Scene G0. the seam: each of part G's 9 names answers a call --
   ok   stzenginestringregexextractall: \d+ in a1b22c333
@@ -2082,7 +2082,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   ismatch(X, x, 33) = 1: bit 1 read, bit 32 ignored
   ok   ismatch(Arabic-Indic three, \d, 0) = 1: Unicode digits
   ok   count(a b, \s, 0) = 1
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene G6. no string, and patterns that do not compile --
   ok   extractall(0, a, 0): an empty list
@@ -2122,7 +2122,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   after a refusal the library answers the next call: replaceall(abc, b, x) = axc
   ok   splitget(w1,...,w600; ,; 600) = w600: past the 512th separator
   ok   replaceall(abc, c, $ and 23 nines): no such group, ab
-  (scene wall time: 245 ms)
+  (scene wall time: 184 ms)
 
 -- Scene H10. the seam: each of textstats's 26 names answers a call --
   ok   stzenginestringcountwordcs answers 2 for the in the cat and the hat
@@ -2273,7 +2273,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   wordstreamnew(1) counts with case: A=2, a=1
   ok   ... 2 different words
   ok   wordstreamfree answers nothing
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene H15. cosine similarity, collocations, TF-IDF keywords --
   ok   cosinesimilarity(a b c d, a b e f, 1) = 0.5
@@ -2300,7 +2300,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   tfidfkeywords(a, an empty document, b; 0, 1)
   ok   tfidfkeywords(a then NUL; 0, 1): the empty last document counts
   ok   tfidfkeywords(the empty text, 0, 1) is an empty string of its own
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene H16. sentence-length extremes and the four transforms --
   ok   sentencestat(One two. Three., 0) = 2: the most words in one sentence
@@ -2411,7 +2411,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   extractwords(h, 1): one argument too many -- REFUSED stzenginestringextractwords: takes 1 argument, and 2 were given
   ok   a second free of the same stream releases nothing and answers nothing
   ok   after a refusal the library answers the next call: pluralize(cat) = cats
-  (scene wall time: 290 ms)
+  (scene wall time: 168 ms)
 
 -- Scene H20. the seam: each of the 16 names of fuzzy, phonetics, textutil and textrank answers a call --
   ok   stzenginestringsoundex: Robert is R163
@@ -2528,7 +2528,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   levenshtein of 5000 a and 5000 a then b: 1
   ok   jaro of 1024 a + 100 b and 1024 a + 100 c: 940
   ok   RAKE: a word of 300 bytes in two cases is one word
-  (scene wall time: 26 ms)
+  (scene wall time: 29 ms)
 
 -- Scene H27. handles and the input rule --
   ok   editcluster(h, 1.5, 1): a fraction of a distance -- REFUSED stzenginestringeditcluster: argument 2 is 1.5, which is no whole number
@@ -2541,7 +2541,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   keyphraseslist(h, 2.5): a fraction of a count -- REFUSED stzenginestringkeyphraseslist: argument 2 is 2.5, which is no whole number
   ok   summarizelist(h, the text 1): a text where a number is wanted -- REFUSED stzenginestringsummarizelist: argument 2 is a text where a number is wanted
   ok   after a refusal the library answers: levenshtein of ab and abc is 1
-  (scene wall time: 168 ms)
+  (scene wall time: 123 ms)
 
 -- Scene H30. the seam: each of the 7 pos, ner, sentiment and wordnet names answers a call --
   ok   stzenginestringpostagslist answers 3 tags for He said it
@@ -2551,7 +2551,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   stzenginestringaresynonyms(car, auto) = 1
   ok   stzenginestringsentiment(alright, 0) = 0.25
   ok   stzenginestringsentimentexplainedlist answers 1 item for alright
-  (scene wall time: 76 ms)
+  (scene wall time: 79 ms)
 
 -- Scene H31. pos tags: the words of the tag dictionary, the null handle, no word --
   ok   He said it was the President: PRP VBD PRP VBD DT NNP
@@ -2705,7 +2705,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   sentimentexplainedlist(12345): a number that is no handle -- REFUSED stzenginestringsentimentexplainedlist: argument 1 is no live handle: its object was destroyed, or the number was never a handle
   ok   sentiment(alright, -2147483648): the smallest i32 is a mode, which answers 0
   ok   after a refusal the library answers the next call: aresynonyms(car, auto) = 1
-  (scene wall time: 432 ms)
+  (scene wall time: 289 ms)
 
 -- Scene H40. the seam: each of the 7 stem and lemma names answers a call --
   ok   stzenginestringstemmed answers a string: cats -> cat
@@ -2715,7 +2715,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   stzenginestringlemmatizewordslist answers a list of 2
   ok   stzenginestringarabicalefrepaired answers a text: abc
   ok   stzenginestringisknownword answers 1 for mice in english
-  (scene wall time: 14 ms)
+  (scene wall time: 7 ms)
 
 -- Scene H41. stemmed: the english stemmer, in place --
   ok   the runners are running -> the runner are run: the Zig file's own test
@@ -2731,7 +2731,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   is -> is: a word under 3 letters is kept
   ok   SKIES -> sky: the word is lowered before it is stemmed
   ok   CAF E-acute S -> caf e-acute: E-acute lowered by utf8proc; the s goes, a vowel (a) before it but not next to it
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene H42. stem words, the stem list, and the language --
   ok   stemwords(the runners are running) = the stems joined by NUL bytes
@@ -2779,7 +2779,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   al-amaan in arabic -> amaan (ar line 1657)
   ok   at-ta'aakul in arabic -> ta'aakul (ar line 2929)
   ok   at-ta'aakul with a fatha after its kaf -> ta'aakul: the diacritic leaves the key
-  (scene wall time: 48 ms)
+  (scene wall time: 29 ms)
 
 -- Scene H45. the lemma list, the null handle, the 128-byte buffer --
   ok   lemmatizewordslist: 4 items
@@ -2847,7 +2847,7 @@ string guard -- library: <rust-target>/release/stz_string.dll -- 2588 assertions
   ok   isknownword(mice, 7): a number where the language is wanted -- REFUSED stzenginestringisknownword: argument 2 is a number where a text is wanted
   ok   isknownword(mice, english, 1): one argument too many -- REFUSED stzenginestringisknownword: takes 2 arguments, and 3 were given
   ok   after a refusal the library answers the next call: stemmed(cats) = cat
-  (scene wall time: 327 ms)
+  (scene wall time: 195 ms)
 
 string guard: 2588 passed, 0 failed, 0 not run, of 2588 assertions
 ALL GREEN: 2588 of 2588

@@ -210,6 +210,7 @@ mod tests {
 
     #[test]
     fn ranks_drop_trailing_ones() {
+        let _serial = crate::ocr_error::serial();
         assert_eq!(rank_of([3, 2, 1, 1]), 2);
         assert_eq!(rank_of([8, 1, 1, 1]), 1);
         assert_eq!(rank_of([1, 1, 1, 1]), 1);

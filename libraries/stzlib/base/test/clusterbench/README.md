@@ -400,6 +400,37 @@ are read Modern Standard Arabic; the dialects Voxtral is trained for wait on rec
 `results/arabic_voxtral.tsv`, `results/arabic_whisper_base.tsv`, `results/arabic_whisper_small.tsv`; Voxtral's time
 per recording: `results/arabic_voxtral_times.tsv`.
 
+## Arabic heard by Sirocco, beside Voxtral (RADAR-SIROCCO-01, 2026-12-19)
+
+Sirocco-ASR-v1 is AI71's Arabic speech model (CC BY-NC 4.0, so research use only): Cohere's Arabic transcriber
+(cohere-transcribe-arabic, Apache 2.0) trained further on Arabic dialects, with a CTC head that rescores the decoder's
+candidates. Its weights (4.27 GB in bfloat16, revision c3abe7b) were downloaded on the Principal's approval and run
+in float32 on the CPU, four threads, by `_rig/sirocco/run_sirocco.py`. The model's own Python file was read line by
+line and imported from a folder of its own; nothing ran from the download folder. The set and the scorer are the
+section above's: the 15 FLEURS Arabic recordings, 179 seconds, `_rig/arabic_cer.py`.
+
+| model | size on disk | word errors | word errors, marks set aside | character errors | characters, marks set aside | seconds for 179 s of audio |
+|---|---|---|---|---|---|---|
+| Voxtral Arabic, 4-bit | 3.2 GB | 13.9% | 6.1% | 3.7% | 1.7% | 453 |
+| Sirocco, numbers as words (its default) | 4.27 GB | 13.2% | 4.8% | 5.3% | 3.4% | 272 |
+| Sirocco, numbers as digits | 4.27 GB | **13.2%** | **4.5%** | **3.4%** | **1.2%** | 236 |
+
+- **With numbers written as digits, as FLEURS writes them, Sirocco leads on all four counts.** With the marks set
+  aside it gets 95.5 words in 100 right, against 93.9 for Voxtral, and makes 1.2 character errors in 100 against 1.7.
+- **Its default writes numbers as words**, which FLEURS does not: "ألف وتسعمائة تمانية وثمانين" for "1988". Those
+  two recordings hold 49 of its 51 character errors (marks set aside); on the other 13 it makes 2 where Voxtral
+  makes 16.
+  Its switch for digits (`digits=True`) changes the decoder's prompt and changed the text of 8 recordings of 15.
+- **Both mishear the same time of day**: the reference reads "06:30 و 07:30" and both write "36 و 37".
+- **It costs memory**: 11.6 GB committed at its peak in float32, against Voxtral's 3.2 GB 4-bit file. In bfloat16
+  it needs 5.4 GB, but this CPU computes bfloat16 slowly: 196 s for one 8 s recording, against 13.6 s in float32.
+  It hears the whole recording before it writes, where Voxtral writes while it listens.
+
+The times were taken while another desk's Haro jobs ran beside them, so they are read as ratios. The court's
+recordings are read Modern Standard Arabic; the dialects both models are trained for wait on recordings of them.
+Transcripts: `results/arabic_sirocco.tsv` (default) and `results/arabic_sirocco_digits.tsv`, with a `_times.tsv`
+beside each.
+
 ## How an engine is compared with another (RADAR-ENGINEPROTOCOL-01, adopted 2026-12-10)
 
 Whenever the engine is measured against llama.cpp or another engine: **the same model file** on both sides; the
@@ -457,6 +488,84 @@ right in 9):
 **The rule holds**: the pair gives 21 right answers against 19 for Qwen3 0.6B, and 2 wrong facts against 2. Alone,
 either small model names a wrong fact on 11 lines of 30, because it always names something; agreeing is how the pair
 says "I am not sure". Granite 4.0 1B is the best reader of both sets, at 26 times the pair's size.
+
+**The one-pass decision call against the written letter (RADAR-DECISIONCALL-01).** *The rule, written at
+2026-12-15 22:47, before either set was run with it.* The prompt is the written letter's. Instead of generating, one
+pass reads the probability that the answer's first token is each choice's letter (the letter alone and after a
+blank, summed), as the library's `StzOptionProbabilities` reads options. The best letter's share of the letters is its
+confidence, and a confidence below a threshold names "none of these". The threshold is chosen on the first set among
+0, 0.5, 0.6, 0.7, 0.8 and 0.9: the fewest wrong facts, then the most right answers, then the lowest threshold. It is
+judged on the second set. **The one-pass call holds for a model if, on the second set, with that threshold, it gives
+no more wrong facts than the same model's written letter, and at least as many right answers.** Models: Qwen3 0.6B
+Q4_K_M and Granite 4.0 1B, the generative readers of the tables above (`RIG_KIND=options` runs both readings in one
+session, the one-pass reading first).
+
+**What it gave, 2026-12-15** (C:/haro-engine, haro.exe v0.84, one session a model and a set, nothing heavy running).
+The written letters are the tables' own, line for line, and the one-pass reading names the same letter as the written
+one on 120 lines of 120: the one-pass reading adds a confidence and changes no choice. The threshold chosen on the
+first set by the rule is 0.9 for Qwen3 (0 wrong facts there) and 0.8 for Granite (1 wrong fact, the most right
+answers of the thresholds with one). On the second set:
+
+| model | written letter: right / wrong fact / wrongly none | one-pass at its threshold | time a line, one-pass (median) |
+|---|---|---|---|
+| Qwen3 0.6B Q4_K_M | 19 / 2 / 9 | 16 / 0 / 14 (0.9) | 580 ms |
+| Granite 4.0 1B | 24 / 4 / 2 | 23 / 1 / 6 (0.8) | 1,526 ms |
+
+**The rule does not hold for either model**: both give fewer wrong facts (2 to 0, 4 to 1) and fewer right answers (19
+to 16, 24 to 23). The confidence does separate the wrong facts, which sit mostly below the threshold: Granite keeps 23
+of its 24 right answers and drops 3 of its 4 wrong facts. Whether that trade is worth it depends on how many "I do not
+know" answers one wrong fact is worth to the program that answers, which this set cannot say; a rule that weighs the
+two needs that number from the Aicha desk, and a third set of fresh lines, since the second is now seen. The one-pass
+reading is not faster: the prompt's prefill is the time, and the four tokens of the written letter add little to it.
+Rows: `results/name_the_line_qwen3-q4-options.txt`, `..._granite1b-options.txt`, and their `_fresh_` pair.
+
+**The third set, and the rule that weighs a wrong fact against an "I do not know" (AICHA-WRONGFACTCOST-01).** *The
+rule, written at 2026-12-16 21:25, before any model was run on the set.* The Aicha desk gave the number (aicha
+5f8137b): its program accepts up to **three** answers "I do not know" to avoid one wrong fact, and never one more line
+in the last column. The set is `name_the_line_third.tsv`: the 31 lines that a third writer wrote on Aicha's depot
+folder for this rule (aicha 590bc54, `measure/lines/lines3.txt`). Two of them are left out because the program offers
+them no choice and so asks no model. The other 29 carry the choices that the program itself shows a model for each
+line (its `Options`, printed by a copy of `aicha.haro` at aicha 8323fb5 changed only to print them; the line is read
+alone, and an act is offered when the line does not end with "?"). The right choice of each line follows the Aicha
+desk's expected answer, written before its program was run; "none of these" is right where the meaning expected is
+not among the choices (18 lines of 29: greetings, orders the agent refuses, questions on the agent, facts the folder
+does not hold, and follow-ups that name nothing). The last column holds any choice named that is not the right one and
+is not "none of these": a wrong fact, or an act started that was not asked.
+
+For each model, the one-pass call at the threshold chosen on the first set (0.9 for Qwen3 0.6B Q4_K_M, 0.8 for
+Granite 4.0 1B; not chosen again) is compared with the same model's written letter on the same lines. Let *A* be the
+wrong facts that the one-pass call removes (the written letter's wrong facts less its own) and *B* the answers "I do
+not know" that it adds (its wrongly none less the written letter's). **The one-pass call holds for a model if no line
+is a wrong fact under it that is not one under the written letter, and B is at most three times A** (with A = 0, only
+if B = 0). By this measure both models pass on the second set (Granite A = 3, B = 4; Qwen3 A = 2, B = 5); that set is
+seen, so this one judges. The rule of 2026-12-04 for the encoder and the reranker that must agree is judged again on
+this set as it is written above: at least as many right answers as Qwen3 0.6B's written letter, and no more wrong facts.
+
+**What it gave, 2026-12-16** (C:/haro-engine, haro.exe v0.85, one session a model, nothing heavy running). For both
+models the one-pass reading names the written letter on 29 lines of 29, so no line moves into the last column:
+
+| model | written letter: right / wrong / wrongly none | one-pass at its threshold | A | B | the rule |
+|---|---|---|---|---|---|
+| Qwen3 0.6B Q4_K_M | 23 / 1 / 5 | 22 / 1 / 6 (0.9) | 0 | 1 | does not hold |
+| Granite 4.0 1B | 25 / 4 / 0 | 23 / 3 / 3 (0.8) | 1 | 3 | **holds**, at its bound |
+| the encoder and the reranker must agree | 25 / 2 / 2 (MiniLM-L6 alone 18 / 11 / 0, jina-turbo 23 / 6 / 0) | | | | does not hold: one more wrong fact than Qwen3 |
+
+Granite 4.0 1B at 0.8 holds by the weight the Aicha desk gave: one wrong fact removed for three "I do not know". Qwen3
+0.6B at 0.9 removes no wrong fact on this set and turns one right answer into "none". The pair, which held on the
+second set, gives two more right answers than Qwen3 and one more wrong fact, so its rule does not hold here. A time a
+line, one-pass: 303 ms (Qwen3), 817 ms (Granite); the encoder 17 ms, the reranker 22 ms.
+
+**The side of each failure (RADAR-FAULTSIDE-01).** Where two readers or more named the same wrong choice, the right
+letter was read first. *d08* ("who is the cement supplier pls"; three readers named "who or what holds cement?"): the
+right letter stands, since the folder says where cement comes from and the bay that holds it is no supplier; the side
+is the model's, drawn by the choice's "who or what" against the line's "who is". *d21* ("Salif here, just finished
+counting the paint shelf"; three readers named "the paint shelf holds what?", Qwen3 "none") and *d22* (a count of the
+cement bay; Qwen3 "none", the two encoders a fact): the right letter stands; the side is the program's, which shows
+its act as "the person wants to: count the stock" where the line reports a count already made (sent to the Aicha
+desk: the words of a choice are its program's own). *d09* and *d29* (Granite names the act on "in stock" and "how many
+bags are left", at 802 and 994 in 1,000): the model's; its confidence does not separate these two.
+Rows: `results/name_the_line_third_*.txt`. The choices were taken by `_rig/aicha_options.py`, which rebuilds them
+from the Aicha commit alone (the same 29 choices, line for line).
 
 **In a browser.** The engine's own encoder (`engine/src/neural_embed.zig` over its vendored ggml) is built for
 WebAssembly by `_rig/browser/build_encoder_wasm.py`: Zig's own compiler, no install, 20 ggml sources, 55 seconds,

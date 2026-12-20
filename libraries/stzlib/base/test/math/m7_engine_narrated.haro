@@ -1,0 +1,343 @@
+# THE M7 GUARD OF THE MATHEMATICS PLANE -- the engine functions of plan rows
+# 1, 2 and 3, called from Haro and judged against answers computed OUTSIDE
+# the engine.
+#
+#   row 1, MATH-FACTORS-01        LU and QR hand out their factors as matrices
+#   row 2, MATH-FORWARD-AD-01     derivatives by the forward pass of the tape
+#   row 3, MATH-DISCRETE-RANDOM-01  Poisson and binomial counts, and their face
+#                                 in stzRandom (RandomPoisson, RandomBinomial)
+#
+# Where the expected answers come from: the LU factors are Python's
+# fractions module run on the exact matrix (no rounding anywhere), the
+# derivatives are Python's math module on the closed forms, and the bands
+# around the averages of random draws are six standard errors wide, set by
+# arithmetic on the distribution's own mean and variance.
+#
+# Row 2's face is stzMathFunction (moved to .haro on 2026-12-16), scene 7.
+# Row 1's face is stzMatrix (moved to .haro on 2026-12-17), scene 8: scene 5
+# calls the same engine functions directly, and scene 8 holds what the face
+# hands out to row 4's exact fractions, which share no code with the engine.
+#
+#   cd libraries/stzlib/base/test/math
+#   haro m7_engine_narrated.haro          (STZ_ENGINE_DIR names the engine root)
+load "../../stzBase.ring"
+
+$nPass = 0
+$nFail = 0
+
+? "-- 1. A POISSON OR BINOMIAL DRAW IS A WHOLE NUMBER IN ITS RANGE, AND THE EDGES ARE EXACT"
+SeedRandom(3)
+nK = RandomPoisson(3.5)
+chk("RandomPoisson(3.5) is a whole number, 0 or more  [" + String(nK) + "]", IsInteger(nK) and nK >= 0)
+nB = RandomBinomial(20, 0.3)
+chk("RandomBinomial(20, 0.3) is a whole number from 0 to 20  [" + String(nB) + "]", IsInteger(nB) and nB >= 0 and nB <= 20)
+chk("a mean of 0 draws 0", RandomPoisson(0) = 0)
+chk("0 trials succeed 0 times", RandomBinomial(0, 0.5) = 0)
+chk("100 trials that cannot fail succeed 100 times", RandomBinomial(100, 1) = 100)
+chk("100 trials that cannot succeed succeed 0 times", RandomBinomial(100, 0) = 0)
+chk("a list of 0 draws is empty", Len(RandomPoissonList(0, 5)) = 0 and Len(RandomBinomialList(0, 10, 0.5)) = 0)
+
+? "-- 2. AN ARGUMENT THAT HAS NO DRAW IS REFUSED BY NAME, NEVER ANSWERED"
+nRefused = 0
+try
+	RandomPoisson(-1)
+catch oErr
+	nRefused++
+end
+try
+	RandomBinomial(10, 1.5)
+catch oErr
+	nRefused++
+end
+try
+	RandomBinomial(2.5, 0.5)
+catch oErr
+	nRefused++
+end
+try
+	RandomBinomial(-3, 0.5)
+catch oErr
+	nRefused++
+end
+try
+	RandomPoissonList(5, -2)
+catch oErr
+	nRefused++
+end
+chk("a negative mean, a chance above 1, 2.5 trials, -3 trials and a list at mean -2 are all refused  [" + String(nRefused) + " of 5]", nRefused = 5)
+chk("the engine itself answers -1 for a draw that does not exist, a value no draw can be", StzEngineRandomPoisson(-1) = -1 and StzEngineRandomBinomial(10, 1.5) = -1)
+
+? "-- 3. ONE SEED GOVERNS THEM, AND A LIST IS THE SAME DRAWS AS ONE CALL AT A TIME"
+SeedRandom(7)
+vA = RandomPoissonList(50, 12.5)
+SeedRandom(7)
+bSame = true
+for i = 1 to 50
+	if RandomPoisson(12.5) != vA[i]
+		bSame = false
+	end
+end
+chk("RandomPoissonList(50, 12.5) equals 50 calls of RandomPoisson after the same seed", bSame and Len(vA) = 50)
+SeedRandom(8)
+vC = RandomBinomialList(40, 300, 0.45)
+SeedRandom(8)
+bSame = true
+for i = 1 to 40
+	if RandomBinomial(300, 0.45) != vC[i]
+		bSame = false
+	end
+end
+chk("RandomBinomialList(40, 300, 0.45) equals 40 calls of RandomBinomial after the same seed", bSame and Len(vC) = 40)
+SeedRandom(9)
+vD = RandomPoissonList(30, 250)
+SeedRandom(9)
+vE = RandomPoissonList(30, 250)
+bSame = true
+for i = 1 to 30
+	if vD[i] != vE[i]
+		bSame = false
+	end
+end
+chk("the same seed gives the same thirty draws again, on the large-mean algorithm", bSame)
+
+? "-- 4. THE AVERAGES LAND WHERE THE DISTRIBUTIONS SAY, INSIDE SIX STANDARD ERRORS"
+# Poisson(4): mean 4 and variance 4; over 200,000 draws the standard error of
+# the mean is 0.0045 and of the variance 0.0134
+SeedRandom(11)
+vP = RandomPoissonList(200000, 4)
+nSum = 0
+nSq = 0
+for i = 1 to 200000
+	nSum = nSum + vP[i]
+	nSq = nSq + vP[i] * vP[i]
+end
+dMean = nSum / 200000
+dVar = nSq / 200000 - dMean * dMean
+chk("Poisson(4): mean " + String(dMean) + ", inside 4 +/- 0.027", Abs(dMean - 4) < 0.027)
+chk("Poisson(4): variance " + String(dVar) + ", inside 4 +/- 0.081", Abs(dVar - 4) < 0.081)
+# Binomial(50, 0.3): mean 15 and variance 10.5; standard errors 0.0072 and 0.033
+SeedRandom(12)
+vQ = RandomBinomialList(200000, 50, 0.3)
+nSum = 0
+nSq = 0
+for i = 1 to 200000
+	nSum = nSum + vQ[i]
+	nSq = nSq + vQ[i] * vQ[i]
+end
+dMean = nSum / 200000
+dVar = nSq / 200000 - dMean * dMean
+chk("Binomial(50, 0.3): mean " + String(dMean) + ", inside 15 +/- 0.044", Abs(dMean - 15) < 0.044)
+chk("Binomial(50, 0.3): variance " + String(dVar) + ", inside 10.5 +/- 0.2", Abs(dVar - 10.5) < 0.2)
+# the large-mean algorithms: Poisson(1000) and Binomial(100000, 0.4) over
+# 20,000 draws, standard errors of the mean 0.224 and 1.095
+SeedRandom(13)
+vR = RandomPoissonList(20000, 1000)
+nSum = 0
+for i = 1 to 20000
+	nSum = nSum + vR[i]
+end
+dMean = nSum / 20000
+chk("Poisson(1000): mean " + String(dMean) + ", inside 1000 +/- 1.35", Abs(dMean - 1000) < 1.35)
+vS = RandomBinomialList(20000, 100000, 0.4)
+nSum = 0
+for i = 1 to 20000
+	nSum = nSum + vS[i]
+end
+dMean = nSum / 20000
+chk("Binomial(100000, 0.4): mean " + String(dMean) + ", inside 40000 +/- 6.6", Abs(dMean - 40000) < 6.6)
+
+? "-- 5. ROW 1: LU AND QR FACTORS, CALLED FROM HARO"
+# A = [1 2 3; 4 5 6; 7 8 10]; partial pivoting picks 7, then 6/7 -- no tie,
+# so the factors are unique. Python's fractions: P A = L U with
+#   L = [1 0 0; 1/7 1 0; 4/7 1/2 1], U = [7 8 10; 0 6/7 11/7; 0 0 -1/2]
+xA = StzEngineMatrixNewFromList(3, 3, [[1, 2, 3], [4, 5, 6], [7, 8, 10]])
+xL = StzEngineMatrixLuL(xA)
+xU = StzEngineMatrixLuU(xA)
+xP = StzEngineMatrixLuP(xA)
+chk("L is [1 0 0; 1/7 1 0; 4/7 1/2 1], to 1e-12", _MatrixIs(xL, [[1.0, 0.0, 0.0], [0.14285714285714285, 1.0, 0.0], [0.5714285714285714, 0.5, 1.0]]))
+chk("U is [7 8 10; 0 6/7 11/7; 0 0 -1/2], to 1e-12", _MatrixIs(xU, [[7.0, 8.0, 10.0], [0.0, 0.8571428571428571, 1.5714285714285714], [0.0, 0.0, -0.5]]))
+chk("P is the permutation [0 0 1; 1 0 0; 0 1 0]", _MatrixIs(xP, [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]))
+xQ = StzEngineMatrixQrQ(xA)
+xR = StzEngineMatrixQrR(xA)
+chk("Q times R gives back A, to 1e-12", _ProductIs(xQ, xR, false, [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 10.0]]))
+chk("Q's columns are orthonormal: Q transposed times Q is the identity, to 1e-12", _ProductIs(xQ, xQ, true, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]))
+chk("R is upper triangular: the three cells under its diagonal are 0", _Near(StzEngineMatrixGet(xR, 1, 0), 0.0) and _Near(StzEngineMatrixGet(xR, 2, 0), 0.0) and _Near(StzEngineMatrixGet(xR, 2, 1), 0.0))
+chk("|R[1][1]| is the length of A's first column, sqrt(66)", _Near(Abs(StzEngineMatrixGet(xR, 0, 0)), 8.12403840463596))
+xS = StzEngineMatrixNewFromList(2, 2, [[1, 2], [2, 4]])
+xLs = StzEngineMatrixLuL(xS)
+chk("a singular matrix has no LU: the answer is the empty handle, which reads 0 where L would read 1", _Near(StzEngineMatrixGet(xLs, 0, 0), 0.0))
+
+? "-- 6. ROW 2: DERIVATIVES BY THE FORWARD PASS, CALLED FROM HARO"
+# f(x, y) = x*y + sin(x) at (1, 2): value 2 + sin 1, df/dx = y + cos x =
+# 2 + cos 1, df/dy = x = 1; along the direction (3, -1): 3(2 + cos 1) - 1
+xG = StzEngineGradCompile("x*y + sin(x)", "x,y")
+vT = StzEngineGradTangentAt(xG, [1, 2], [1, 0])
+chk("the value is 2 + sin 1 = 2.8414709848078967", _Near(vT[1], 2.8414709848078967))
+chk("the derivative along x is 2 + cos 1 = 2.5403023058681398", _Near(vT[2], 2.5403023058681398))
+vT = StzEngineGradTangentAt(xG, [1, 2], [3, -1])
+chk("the derivative along (3, -1) is 6.620906917604419", _Near(vT[2], 6.620906917604419))
+vF = StzEngineGradForwardAt(xG, [1, 2])
+vR = StzEngineGradAt(xG, [1, 2])
+chk("the forward gradient is [value, 2 + cos 1, 1]", Len(vF) = 3 and _Near(vF[2], 2.5403023058681398) and _Near(vF[3], 1.0))
+chk("the forward gradient equals the reverse one, entry by entry", Len(vR) = 3 and _Near(vF[1], vR[1]) and _Near(vF[2], vR[2]) and _Near(vF[3], vR[3]))
+StzEngineGradFree(xG)
+
+? "-- 7. ROW 2'S FACE: stzMathFunction ASKS THE FORWARD PASS"
+# the same function through its face, which moved to .haro for this; the
+# expected values are the closed forms of scene 6
+oF = new stzMathFunction("x*y + sin(x)", [ "x", "y" ])
+chk("DirectionalDerivativeAt([1, 2], [1, 0]) is 2 + cos 1", _Near(oF.DirectionalDerivativeAt([1, 2], [1, 0]), 2.5403023058681398))
+chk("...and TangentAt, its other name, along (3, -1) is 6.620906917604419", _Near(oF.TangentAt([1, 2], [3, -1]), 6.620906917604419))
+vVD = oF.ValueAndDirectionalDerivativeAt([1, 2], [0, 1])
+chk("ValueAndDirectionalDerivativeAt gives the value 2 + sin 1 and, along y, the derivative x = 1", _Near(vVD[1][2], 2.8414709848078967) and _Near(vVD[2][2], 1.0))
+vFG = oF.ForwardGradientAt([1, 2])
+vRG = oF.GradientAt([1, 2])
+chk("ForwardGradientAt and GradientAt, two algorithms, give the same [2 + cos 1, 1]", Len(vFG) = 2 and Len(vRG) = 2 and _Near(vFG[1], vRG[1]) and _Near(vFG[2], vRG[2]) and _Near(vFG[1], 2.5403023058681398))
+tRefused = ""
+try
+	oF.DirectionalDerivativeAt([1, 2], [1, 0, 0])
+catch oErr
+	tRefused = oErr.Message()
+end
+chk("a direction with three components for two variables is refused by name", StkFindFirst("the direction has 3", tRefused) > 0)
+chk("the reverse face is unchanged: ValueAt and DerivativeAt", _Near(oF.ValueAt([1, 2]), 2.8414709848078967) and _Near(oF.DerivativeAt("y", [1, 2]), 1.0))
+oF.Free()
+
+? "-- 8. ROW 1'S FACE: stzMatrix HANDS OUT ITS LU AND QR FACTORS"
+# the matrix of scene 5 through its face, which moved to .haro for this; L and
+# U are held against row 4's exact fractions, a second implementation that
+# shares no code with the engine
+oM = new stzMatrix([ [ 1, 2, 3 ], [ 4, 5, 6 ], [ 7, 8, 10 ] ])
+oE = new stzExactMatrix([ [ 1, 2, 3 ], [ 4, 5, 6 ], [ 7, 8, 10 ] ])
+chk("LuLower is [1 0 0; 1/7 1 0; 4/7 1/2 1], cell for cell the exact L, to 1e-12", _RowsAreExact(oM.LuLower(), oE.LuLower()))
+chk("LuUpper is [7 8 10; 0 6/7 11/7; 0 0 -1/2], cell for cell the exact U", _RowsAreExact(oM.LuUpper(), oE.LuUpper()))
+chk("LuPermutation is [0 0 1; 1 0 0; 0 1 0], the exact P", _RowsAreExact(oM.LuPermutation(), oE.LuPermutation()))
+chk("QrOrthogonal times QrUpper gives back A, to 1e-12", _RowsProduct(oM.QrOrthogonal(), oM.QrUpper(), false, [ [ 1.0f, 2.0f, 3.0f ], [ 4.0f, 5.0f, 6.0f ], [ 7.0f, 8.0f, 10.0f ] ]))
+chk("QrOrthogonal's columns are orthonormal: Q transposed times Q is the identity", _RowsProduct(oM.QrOrthogonal(), oM.QrOrthogonal(), true, [ [ 1.0f, 0.0f, 0.0f ], [ 0.0f, 1.0f, 0.0f ], [ 0.0f, 0.0f, 1.0f ] ]))
+oT = new stzMatrix([ [ 1, 2 ], [ 3, 4 ], [ 5, 6 ] ])
+vQt = oT.QrOrthogonal()
+vRt = oT.QrUpper()
+chk("a tall 3 x 2 matrix has a 3 x 2 Q and a 2 x 2 R, and Q R gives it back", Len(vQt) = 3 and Len(vQt[1]) = 2 and Len(vRt) = 2 and _RowsProduct(vQt, vRt, false, [ [ 1.0f, 2.0f ], [ 3.0f, 4.0f ], [ 5.0f, 6.0f ] ]))
+oS = new stzMatrix([ [ 1, 2 ], [ 2, 4 ] ])
+chk("a singular matrix has no floating-point LU: LuLower answers an empty list", Len(oS.LuLower()) = 0)
+tLuMsg = ""
+try
+	oT.LuLower()
+catch oErr
+	tLuMsg = oErr.Message()
+end
+chk("LuLower of a 3 x 2 matrix is refused, naming its size", StkFindFirst("3 by 2", tLuMsg) > 0)
+chk("LuL, LuU, LuP, QrQ and QrR are the same five factors", _RowsAreExact(oM.LuL(), oE.LuLower()) and _RowsAreExact(oM.LuP(), oE.LuPermutation()) and _RowsProduct(oM.QrQ(), oM.QrR(), false, [ [ 1.0f, 2.0f, 3.0f ], [ 4.0f, 5.0f, 6.0f ], [ 7.0f, 8.0f, 10.0f ] ]))
+
+StzEngineMatrixFree(xA)
+StzEngineMatrixFree(xL)
+StzEngineMatrixFree(xU)
+StzEngineMatrixFree(xP)
+StzEngineMatrixFree(xQ)
+StzEngineMatrixFree(xR)
+StzEngineMatrixFree(xS)
+
+? "=============================================================="
+? " " + String($nPass) + " ok, " + String($nFail) + " failed"
+? "=============================================================="
+if $nFail > 0
+	Shutdown(1)
+end
+
+func chk(tLabel, bCond)
+	if bCond
+		$nPass++
+		? "   ok   " + tLabel
+	else
+		$nFail++
+		? "  FAIL  " + tLabel
+	end
+end
+
+# two numbers of any kind agree to 1e-12
+func _Near(xA, xB)
+	fD = Float(xA) - Float(xB)
+	if fD < 0.0f
+		fD = -fD
+	end
+	return fD < 0.000000000001f
+end
+
+# every cell of an engine matrix agrees with a vector of rows, to 1e-12
+func _MatrixIs(xM, vWant)
+	nR = Len(vWant)
+	for i = 1 to nR
+		nC = Len(vWant[i])
+		for j = 1 to nC
+			if not _Near(StzEngineMatrixGet(xM, i - 1, j - 1), vWant[i][j])
+				return false
+			end
+		end
+	end
+	return true
+end
+
+# X times Y (or X transposed times Y) agrees with a vector of rows, to 1e-12
+func _ProductIs(xX, xY, bTransposeX, vWant)
+	nR = Len(vWant)
+	for i = 1 to nR
+		nC = Len(vWant[i])
+		for j = 1 to nC
+			fS = 0.0f
+			for k = 1 to nR
+				if bTransposeX
+					fS = fS + Float(StzEngineMatrixGet(xX, k - 1, i - 1)) * Float(StzEngineMatrixGet(xY, k - 1, j - 1))
+				else
+					fS = fS + Float(StzEngineMatrixGet(xX, i - 1, k - 1)) * Float(StzEngineMatrixGet(xY, k - 1, j - 1))
+				end
+			end
+			if not _Near(fS, vWant[i][j])
+				return false
+			end
+		end
+	end
+	return true
+end
+
+# rows of numbers against a stzExactMatrix, cell by cell, to 1e-12
+func _RowsAreExact(vRows, oExact)
+	nR = oExact.NumberOfRows()
+	nC = oExact.NumberOfColumns()
+	if Len(vRows) != nR
+		return false
+	end
+	for i = 1 to nR
+		if Len(vRows[i]) != nC
+			return false
+		end
+		for j = 1 to nC
+			if not _Near(vRows[i][j], StzRationalToFloat(oExact.Cell(i, j)))
+				return false
+			end
+		end
+	end
+	return true
+end
+
+# X Y (or X transposed Y) against expected rows of floats, to 1e-12
+func _RowsProduct(vX, vY, bTransposeX, vWant)
+	nR = Len(vWant)
+	nC = Len(vWant[1])
+	nK = Len(vY)
+	for i = 1 to nR
+		for j = 1 to nC
+			fS = 0.0f
+			for k = 1 to nK
+				if bTransposeX
+					fS = fS + Float(vX[k][i]) * Float(vY[k][j])
+				else
+					fS = fS + Float(vX[i][k]) * Float(vY[k][j])
+				end
+			end
+			if not _Near(fS, vWant[i][j])
+				return false
+			end
+		end
+	end
+	return true
+end

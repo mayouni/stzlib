@@ -64,7 +64,7 @@ class stzGraphex from stzGraph
 	def NormalizePattern(pxPattern)
 		pxPattern = Trim(pxPattern)
 		
-		if not (StartsWith(pxPattern, "{") and StzIsTrue(EndsWith(pxPattern, "}")))
+		if not (StzIsTrue(StartsWith(pxPattern, "{")) and StzIsTrue(EndsWith(pxPattern, "}")))
 			pxPattern = "{" + pxPattern + "}"
 		end
 		
@@ -116,10 +116,10 @@ class stzGraphex from stzGraph
 					nNodeCounter++
 					tAltNodeId = ":p" + StzTextOf(nNodeCounter)
 					xAltToken = xToken[:alternatives][j]
-					tLabel = xAltToken[:type] + iff(HasKey(xAltToken, :label) and xAltToken[:label] != "", "(" + xAltToken[:label] + ")", "")
+					tLabel = xAltToken[:type] + iff(StzIsTrue(HasKey(xAltToken, :label)) and xAltToken[:label] != "", "(" + xAltToken[:label] + ")", "")
 					vProps = [ [:min, xAltToken[:min]], [:max, xAltToken[:max]],
 							[:negated, iff(xAltToken[:negated], "TRUE", "FALSE")],
-							[:cs, iff(HasKey(xAltToken, :cs) and xAltToken[:cs], "TRUE", "FALSE")] ]
+							[:cs, iff(StzIsTrue(HasKey(xAltToken, :cs)) and xAltToken[:cs], "TRUE", "FALSE")] ]
 					if StzIsTrue(HasKey(xAltToken, :setvalues)) and Len(xAltToken[:setvalues]) > 0
 						vProps + [ "set", "{" + JoinXT(xAltToken[:setvalues], ";") + "}" + iff(xAltToken[:unique], "U", "") ]
 					end
@@ -147,7 +147,7 @@ class stzGraphex from stzGraph
 				end
 				vProps = [ [:min, xToken[:min]], [:max, xToken[:max]],
 						[:negated, iff(xToken[:negated], "TRUE", "FALSE")],
-						[:cs, iff(HasKey(xToken, :cs) and xToken[:cs], "TRUE", "FALSE")] ]
+						[:cs, iff(StzIsTrue(HasKey(xToken, :cs)) and xToken[:cs], "TRUE", "FALSE")] ]
 				if StzIsTrue(HasKey(xToken, :setvalues)) and Len(xToken[:setvalues]) > 0
 					vProps + [ "set", "{" + JoinXT(xToken[:setvalues], ";") + "}" + iff(xToken[:unique], "U", "") ]
 				end
@@ -969,7 +969,7 @@ class stzGraphex from stzGraph
 			end
 
 			tPatLabel = this._BareLabel(xPat[:label])
-			bCS = (HasKey(xProps, :cs) and xProps[:cs] = "TRUE")
+			bCS = (StzIsTrue(HasKey(xProps, :cs)) and xProps[:cs] = "TRUE")
 
 			bFound = false
 			nLenTgt = Len(xTgtNodes)

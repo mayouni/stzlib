@@ -317,7 +317,7 @@ list guard -- library: <rust-target>/release/stz_list.dll
   ok   ['A'] in ['a'] with case: 0
   ok     case ignored: 1
   ok   the null handle is a subset of anything
-  (scene wall time: 1 ms)
+  (scene wall time: 0 ms)
 
 -- Scene 9. shapes: zip, partitions, windows, rotations, sections, splits, flattening --
   ok   zip up to the shorter
@@ -505,7 +505,7 @@ list guard -- library: <rust-target>/release/stz_list.dll
   ok   clone of the null handle answers the null handle
   ok   appendint to the null handle answers -1
   ok   sum of the null handle answers 0
-  (scene wall time: 198 ms)
+  (scene wall time: 113 ms)
 
 -- Scene 20. the input rule: a value the type cannot hold is refused, never converted --
   ok   get(l, 1.5): a fraction -- REFUSED stzenginelistget: argument 2 is 1.5, which is no whole number
@@ -520,13 +520,13 @@ list guard -- library: <rust-target>/release/stz_list.dll
   ok   appendint(l): one argument missing -- REFUSED stzenginelistappendint: takes 2 arguments, and 1 was given
   ok   len(l, 1): one argument too many -- REFUSED stzenginelistlen: takes 1 argument, and 2 were given
   ok   after a refusal the library answers the next call: len of [1, 2]
-  (scene wall time: 264 ms)
+  (scene wall time: 124 ms)
 
 -- Scene 21. answers past what a type holds --
   ok   getint of the float 1e300: no i64 holds its integer part -- REFUSED stzenginelistgetint: the value is the float 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, whose integer part no 64-bit integer holds
   ok   map abs(@item) over the least i64: its absolute value passes the largest i64 -- REFUSED stzenginelistmapexpr: the engine could not compute this call: expr: abs(-9223372036854775808) overflows an i64
   ok   a marshalled 1e300 is a float, type 3 (Zig converts it to an int first)
-  (scene wall time: 57 ms)
+  (scene wall time: 30 ms)
 
 list guard: 462 passed, 0 failed, 0 not run, of 462 assertions
 ALL GREEN: 462 of 462

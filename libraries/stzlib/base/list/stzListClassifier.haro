@@ -1,0 +1,638 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTCLASSIFIER          #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List classifier subclass -- classification #
+#                  and categorization of list items.           #
+#                  For aliases, use stzListClassifierXT.        #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Groups the items of a list by equality or by an expression, counts them, and answers the most and least frequent, plus halves and chunks.
+#
+# It is the grouping helper of stzList, which builds one over itself for its Classify, Classes,
+# ClassifyBy, NumberOfClasses and Frequencies methods; build one with new stzListClassifier when you
+# only need to group. It never changes the list, so a stzList passed in stays intact. Classify
+# answers [ item, positions ] pairs with positions counted from 1, and Frequencies answers [ item,
+# count ] pairs, both in order of first appearance. Two limits found today: Classify, Classes and
+# NumberOfClasses answer nothing for a list made of numbers, and the counting methods (Classify,
+# Frequencies, Mode, MostFrequent, ItemsAppearing...) fold capital and small ASCII letters together
+# and give the numbers back as texts, while FrequencyOf compares with case and type.
+# ItemsAppearingNTimes and its kin keep each item's own type. Partition, Chunks, Bisect, FirstHalf
+# and SecondHalf only cut the list by position. Hebrew, Arabic and emoji items are classed like any
+# other text.
+#
+#   receiver   o1 = new stzListClassifier([ "a", "b", "a", "c", "a", "b" ])
+#   example    ? @@( o1.Classify() )
+#              #--> [ [ "a", [ 1, 3, 5 ] ], [ "b", [ 2, 6 ] ], [ "c", [ 4 ] ] ]
+#              ? @@( o1.Frequencies() )
+#              #--> [ [ "a", 3 ], [ "b", 2 ], [ "c", 1 ] ]
+#              ? o1.MostFrequent()
+#              #--> a
+#              ? @@( o1.ItemsAppearingMoreThanNTimes(1) )
+#              #--> [ "a", "b" ]
+#              ? @@( o1.Chunks(4) )
+#              #--> [ [ "a", "b", "a", "c" ], [ "a", "b" ] ]
+#              o2 = new stzListClassifier([ "apple", "bob", "kiwi", "fig", "plum" ])
+#              ? @@( o2.ClassifyBy("len(@item)") )
+#              #--> [ [ "5", [ 1 ] ], [ "3", [ 2, 4 ] ], [ "4", [ 3, 5 ] ] ]
+#              o3 = new stzListClassifier([ "שלום", "😀", "שלום" ])
+#              ? @@( o3.Frequencies() )
+#              #--> [ [ "שלום", 2 ], [ "😀", 1 ] ]
+#   see        stzList, stzListDuplicates, stzListSplits
+class stzListClassifier from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a classifier over a list, given as a list or as a stzList object.
+	#
+	#   pxListOrObj  the list to analyse, or a stzList whose content is copied, any other value
+	#                raises an error
+	#   returns      nothing; the object is built
+	#   note         the classifier never changes the list or the stzList you passed in
+	#   see          Content, Classify
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListClassifier! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the list the classifier works on.
+	#
+	#   returns    a list
+	#   see        NumberOfItems, Copy
+	def Content
+		return @oList.Content()
+	end
+	# Returns how many items the list holds.
+	#
+	#   returns    a number
+	#   see        Content, NumberOfClasses
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# TRUE if the list holds no item.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfItems, Content
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	# Returns a new classifier over a copy of the list.
+	#
+	#   returns    a stzListClassifier
+	#   see        Content, Classify
+	def Copy
+		return new stzListClassifier( @oList.Content() )
+	end
+	# Groups the positions of equal items together, one class per distinct item.
+	#
+	#   returns    a list of [ item, positions ] pairs, in order of first appearance
+	#   note       the items are the keys, so a text keeps its spelling; ClassifyQ returns the
+	#              answer as a stzList and Classified is the same call
+	#   warning    a list made of numbers answers [ ] ([ 1, 2, 2, 3, 3, 3 ] and [ 1, 2, 2.5, 2, 3,
+	#              3, 3, 1 ] were tried), while a list of texts or of sublists is grouped; capital
+	#              and small ASCII letters fall into one class, so a and A group under the first
+	#              spelling met, while é and É stay apart
+	#   note       a question named like a verb: it answers and leaves the list as it was, so Classified answers the
+	#              same and ClassifyQ answers a new object; found by the excursions (base/test/excursions/FINDINGS.md)
+	#   see        Classes, Parts, Frequencies, ClassifyBy
+	#@ aka  Group the items into classes of equal values.
+	def Classify
+		# Residency-aware: reuse @oList's warm engine handle (do NOT free it).
+		xClList = @oList._Engine()
+		xClResult = StzEngineListClassifyCS(xClList, 0)
+
+		# Engine now emits the FINAL nested shape [ [keyString, [pos...]], ... ]
+		# directly, so we just unmarshal once -- no Ring-side repackaging loop
+		# (which copied every position sublist, O(n) in interpreted Ring and the
+		# real cost of Classify() at scale).
+		xClResult = StzEngineListContentToRingList(xClResult)
+		StzEngineListFree(xClResult)
+		return xClResult
+	end
+		def ClassifyQ
+			return new stzList(this.Classify())
+		end
+	# The items grouped into classes of equal values, as data.
+	def Classified
+		return this.Classify()
+	end
+	# Returns the distinct items of the list, one per class, in order of first appearance.
+	#
+	#   returns    a list
+	#   note       capital and small ASCII letters count as one class
+	#   warning    a list of numbers answers [ ], as Classify does
+	#   see        Classify, NumberOfClasses
+	#@ aka  The distinct classes (values) of the list.
+	def Classes
+		xClsClassified = this.Classify()
+		nClsLen = Len(xClsClassified)
+		xClsResult = []
+		for iCls = 1 to nClsLen
+			@AddItem(xClsResult, xClsClassified[iCls][1])
+		end
+		return xClsResult
+	end
+	# Groups the positions of the items by the value an expression gives for each item.
+	#
+	#   pxExpr     an expression of the current item, written with @item, such as "len(@item)"
+	#   returns    a list of [ key, positions ] pairs, the key being the value written as a text
+	#   note       on [ 1, 2, 2, 3, 3, 3 ] the expression "@item % 2" gives the classes "1" and "0";
+	#              on texts "len(@item)" groups by length; keys are texts, so 10 comes back as "10";
+	#              GroupBy is the same call
+	#   see        Classify, Frequencies
+	#@ aka  Group the items into classes by the given expression.
+	def ClassifyBy(pxExpr)
+		# Residency-aware: reuse @oList's warm engine handle (do NOT free it).
+		xCbList = @oList._Engine()
+		tCbMapExpr = "string(" + pxExpr + ")"
+		xCbMapped = StzEngineListMapExpr(xCbList, tCbMapExpr)
+
+		xCbResult = StzEngineListClassifyCS(xCbMapped, 1)
+		StzEngineListFree(xCbMapped)
+
+		# Engine emits the final nested [ [keyString, [pos...]], ... ] shape.
+		xCbResult = StzEngineListContentToRingList(xCbResult)
+		StzEngineListFree(xCbResult)
+		return xCbResult
+	end
+	def PartsCS(pxCaseSensitive)
+		return this.Classify()
+	end
+	# Groups the positions of equal items together, one part per distinct item.
+	#
+	#   returns    a list of [ item, positions ] pairs
+	#   note       the same answer as Classify; PartsCS(pCaseSensitive) takes the flag but ignores
+	#              it
+	#   see        Classify, Chunks
+	def Parts
+		return this.PartsCS(1)
+	end
+	  #======================================================#
+	 #   NUMBER OF CLASSES                                  #
+	#======================================================#
+
+	# Returns how many distinct items the list holds.
+	#
+	#   returns    a number
+	#   note       a list of numbers answers 0, as Classify does
+	#   see        Classes, Classify
+	#@ aka  How many distinct classes the items form.
+	def NumberOfClasses
+		return Len(this.Classes())
+	end
+	  #======================================================#
+	 #   FREQUENCY OF EACH ITEM                             #
+	#======================================================#
+
+	# Returns each distinct item with how many times it occurs.
+	#
+	#   returns    a list of [ item, count ] pairs, in order of first appearance
+	#   note       the items come back as texts, so the number 3 is "3", a text 1 and a number 1
+	#              count together, and a sublist is written as text; capital and small ASCII letters
+	#              are counted together under the first spelling; Histogram is the same call
+	#   see        FrequencyOf, Mode, MostFrequent
+	def Frequencies
+		xFrList = @oList._EngineListFromContent()
+		xFrFreqs = StzEngineListFrequenciesCS(xFrList, 0)
+		StzEngineListFree(xFrList)
+
+		xFrRaw = StzEngineListContentToRingList(xFrFreqs)
+		StzEngineListFree(xFrFreqs)
+
+		nFrLen = Len(xFrRaw)
+		xFrResult = []
+		iFr = 1
+		for kFr = 1 to nFrLen / 2
+			@AddItem(xFrResult, [xFrRaw[iFr], xFrRaw[iFr + 1]])
+			iFr += 2
+		end
+		return xFrResult
+	end
+	  #======================================================#
+	 #   MOST / LEAST FREQUENT                              #
+	#======================================================#
+
+	# Returns the item that occurs most often.
+	#
+	#   returns    the item, as a text, or an empty text for an empty list
+	#   note       with a tie it answers the one that appeared first; for all the tied items use
+	#              Mode
+	#   see        LeastFrequent, Mode, Frequencies
+	def MostFrequent
+		xMfFreqs = this.Frequencies()
+		nMfLen = Len(xMfFreqs)
+		if nMfLen = 0
+			return ""
+		end
+		nMfMax = 0
+		tMfResult = ""
+		for iMf = 1 to nMfLen
+			if xMfFreqs[iMf][2] > nMfMax
+				nMfMax = xMfFreqs[iMf][2]
+				tMfResult = xMfFreqs[iMf][1]
+			end
+		end
+		return tMfResult
+	end
+	# Returns the item that occurs least often.
+	#
+	#   returns    the item, as a text, or an empty text for an empty list
+	#   note       with a tie it answers the one that appeared first
+	#   see        MostFrequent, Frequencies
+	def LeastFrequent
+		xLfFreqs = this.Frequencies()
+		nLfLen = Len(xLfFreqs)
+		if nLfLen = 0
+			return ""
+		end
+		nLfMin = xLfFreqs[1][2]
+		tLfResult = xLfFreqs[1][1]
+		for iLf = 2 to nLfLen
+			if xLfFreqs[iLf][2] < nLfMin
+				nLfMin = xLfFreqs[iLf][2]
+				tLfResult = xLfFreqs[iLf][1]
+			end
+		end
+		return tLfResult
+	end
+	  #======================================================#
+	 #   GROUP BY EXPRESSION                                #
+	#======================================================#
+
+	# Group the items by the given expression.
+	def GroupBy(pxExpr)
+		return this.ClassifyBy(pxExpr)
+	end
+		def GroupByQ(pxExpr)
+			return new stzList(this.GroupBy(pxExpr))
+		end
+	  #======================================================#
+	 #   PARTITION INTO N GROUPS                            #
+	#======================================================#
+
+	# Cuts the list into consecutive groups of equal size, the last one possibly shorter.
+	#
+	#   xN         the number of groups wanted
+	#   returns    a list of lists
+	#   note       the group size is the count divided by n, rounded up, so the answer can hold
+	#              fewer than n groups; an empty list gives [ ]
+	#   warning    n = 0 raises error R1 Can't divide by zero
+	#   see        Chunks, Bisect
+	def Partition(xN)
+		xPartContent = this.Content()
+		nPartLen = Len(xPartContent)
+		xPartResult = []
+		nPartGroupSize = Ceil(nPartLen / xN)
+		nPartStart = 1
+		for iPart = 1 to xN
+			xPartGroup = []
+			nPartEnd = nPartStart + nPartGroupSize - 1
+			if nPartEnd > nPartLen
+				nPartEnd = nPartLen
+			end
+			for iJPart = nPartStart to nPartEnd
+				@AddItem(xPartGroup, xPartContent[iJPart])
+			end
+			if Len(xPartGroup) > 0
+				@AddItem(xPartResult, xPartGroup)
+			end
+			nPartStart = nPartEnd + 1
+		end
+		return xPartResult
+	end
+		def PartitionQ(xN)
+			return new stzList(this.Partition(xN))
+		end
+	  #======================================================#
+	 #   HISTOGRAM -- FREQUENCY AS PAIRS [VALUE, COUNT]     #
+	#======================================================#
+
+	def Histogram
+		return this.Frequencies()
+	end
+		def HistogramQ
+			return new stzList(this.Histogram())
+		end
+	  #======================================================#
+	 #   ITEMS APPEARING EXACTLY N TIMES                    #
+	#======================================================#
+
+	# The distinct items with how often each occurs, as [ item, count ] pairs in order of
+	# first appearance. Frequencies keys every item as text ("3" for 3), so each key is
+	# traced back to the first item of the list that produced it, and that item keeps its type.
+	def _ItemsWithCounts
+		xIwcFreqs = this.Frequencies()
+		nIwcFreqs = Len(xIwcFreqs)
+		xIwcContent = @oList.Content()
+		nIwcLen = Len(xIwcContent)
+
+		# a list of text only: the keys ARE the items
+		bIwcText = true
+		for iIwc = 1 to nIwcLen
+			if not IsString(xIwcContent[iIwc])
+				bIwcText = false
+				exit
+			end
+		end
+		if bIwcText
+			return xIwcFreqs
+		end
+
+		xIwcKeys = []
+		xIwcItems = []
+		xIwcDone = []
+		for iIwc = 1 to nIwcFreqs
+			xIwcKeys + xIwcFreqs[iIwc][1]
+			xIwcItems + xIwcFreqs[iIwc][1]
+			xIwcDone + 0
+		end
+		nIwcLeft = nIwcFreqs
+
+		for iIwc = 1 to nIwcLen
+			if nIwcLeft = 0
+				exit
+			end
+			xIwcItem = xIwcContent[iIwc]
+			if IsString(xIwcItem)
+				tIwcKey = xIwcItem
+			elseif IsNumber(xIwcItem)
+				tIwcKey = String(xIwcItem)
+			else
+				tIwcKey = @@(xIwcItem)
+			end
+			nIwcAt = Find(xIwcKeys, tIwcKey)
+			if nIwcAt = 0 and IsString(xIwcItem)
+				nIwcAt = Find(xIwcKeys, Lower(xIwcItem))
+			end
+			if nIwcAt = 0 and IsNumber(xIwcItem)
+				# the engine writes 2.5 where Ring's string() gives "2.50": drop the trailing zeros
+				nIwcCut = Len(tIwcKey)
+				if Len(StzFind(".", tIwcKey)) = 0
+					nIwcCut = 0
+				end
+				while nIwcCut > 1 and tIwcKey[nIwcCut] = "0"
+					nIwcCut = nIwcCut - 1
+				end
+				if nIwcCut > 0 and tIwcKey[nIwcCut] = "."
+					nIwcCut = nIwcCut - 1
+				end
+				if nIwcCut > 0
+					tIwcShort = Left(tIwcKey, nIwcCut)
+					nIwcAt = Find(xIwcKeys, tIwcShort)
+				end
+			end
+			if nIwcAt > 0 and xIwcDone[nIwcAt] = 0
+				xIwcItems[nIwcAt] = xIwcItem
+				xIwcDone[nIwcAt] = 1
+				nIwcLeft = nIwcLeft - 1
+			end
+		end
+
+		xIwcResult = []
+		for iIwc = 1 to nIwcFreqs
+			@AddItem(xIwcResult, [ xIwcItems[iIwc], xIwcFreqs[iIwc][2] ])
+		end
+		return xIwcResult
+	end
+	# Returns the distinct items that occur exactly n times.
+	#
+	#   xN         the exact number of occurrences
+	#   returns    a list
+	#   note       the items keep their type, so a number stays a number, unlike Frequencies;
+	#              ItemsWithFrequency is the same call; capital and small ASCII letters are counted
+	#              together
+	#   see        ItemsAppearingMoreThanNTimes, Frequencies
+	def ItemsAppearingNTimes(xN)
+		xIntFreqs = this._ItemsWithCounts()
+		nIntLen = Len(xIntFreqs)
+		xIntResult = []
+		for iInt = 1 to nIntLen
+			if xIntFreqs[iInt][2] = xN
+				@AddItem(xIntResult, xIntFreqs[iInt][1])
+			end
+		end
+		return xIntResult
+	end
+		def ItemsWithFrequency(xN)
+			return this.ItemsAppearingNTimes(xN)
+		end
+	  #======================================================#
+	 #   ITEMS APPEARING MORE/LESS THAN N TIMES             #
+	#======================================================#
+
+	# Returns the distinct items that occur more than n times.
+	#
+	#   xN         the number of occurrences to exceed
+	#   returns    a list
+	#   note       the items keep their type, as in ItemsAppearingNTimes
+	#   see        ItemsAppearingLessThanNTimes, ItemsAppearingNTimes
+	def ItemsAppearingMoreThanNTimes(xN)
+		xImtFreqs = this._ItemsWithCounts()
+		nImtLen = Len(xImtFreqs)
+		xImtResult = []
+		for iImt = 1 to nImtLen
+			if xImtFreqs[iImt][2] > xN
+				@AddItem(xImtResult, xImtFreqs[iImt][1])
+			end
+		end
+		return xImtResult
+	end
+	# Returns the distinct items that occur fewer than n times.
+	#
+	#   xN         the number of occurrences to stay under
+	#   returns    a list
+	#   note       the items keep their type, as in ItemsAppearingNTimes
+	#   see        ItemsAppearingMoreThanNTimes, ItemsAppearingNTimes
+	def ItemsAppearingLessThanNTimes(xN)
+		xIltFreqs = this._ItemsWithCounts()
+		nIltLen = Len(xIltFreqs)
+		xIltResult = []
+		for iIlt = 1 to nIltLen
+			if xIltFreqs[iIlt][2] < xN
+				@AddItem(xIltResult, xIltFreqs[iIlt][1])
+			end
+		end
+		return xIltResult
+	end
+	  #======================================================#
+	 #   FREQUENCY OF A SPECIFIC ITEM                       #
+	#======================================================#
+
+	# Returns how many times one item occurs in the list.
+	#
+	#   pxItem     the item to count
+	#   returns    a number
+	#   note       unlike Frequencies it compares with case and with type: in a b A a, A counts 1
+	#              and a 2, and a number 1 does not count a text 1; HowMany is the same call
+	#   see        Frequencies, Mode
+	def FrequencyOf(pxItem)
+		return @oList.CountCS(pxItem, 1)
+	end
+		def HowMany(pxItem)
+			return this.FrequencyOf(pxItem)
+		end
+	  #======================================================#
+	 #   MODE -- MOST COMMON ITEMS (ALL TIES)               #
+	#======================================================#
+
+	# Returns every item that ties for the highest count.
+	#
+	#   returns    a list, [ ] for an empty list
+	#   note       the items come back as texts, as in Frequencies
+	#   see        MostFrequent, Frequencies
+	def Mode
+		xMdFreqs = this.Frequencies()
+		nMdLen = Len(xMdFreqs)
+		if nMdLen = 0
+			return []
+		end
+		nMdMax = 0
+		for iMd = 1 to nMdLen
+			if xMdFreqs[iMd][2] > nMdMax
+				nMdMax = xMdFreqs[iMd][2]
+			end
+		end
+		xMdResult = []
+		for iJMd = 1 to nMdLen
+			if xMdFreqs[iJMd][2] = nMdMax
+				@AddItem(xMdResult, xMdFreqs[iJMd][1])
+			end
+		end
+		return xMdResult
+	end
+	  #======================================================#
+	 #   BISECTION -- SPLIT INTO HALVES                     #
+	#======================================================#
+
+	# Cuts the list into a first half and a second half.
+	#
+	#   returns    a list of two lists
+	#   note       with an odd count the first half is the larger; BisectQ returns a stzList
+	#   see        FirstHalf, SecondHalf, Partition
+	def Bisect
+		xBsContent = this.Content()
+		nBsLen = Len(xBsContent)
+		nBsMid = Ceil(nBsLen / 2)
+
+		xBsFirst = []
+		for iBs = 1 to nBsMid
+			@AddItem(xBsFirst, xBsContent[iBs])
+		end
+
+		xBsSecond = []
+		for iJBs = nBsMid + 1 to nBsLen
+			@AddItem(xBsSecond, xBsContent[iJBs])
+		end
+
+		return [xBsFirst, xBsSecond]
+	end
+		def BisectQ
+			return new stzList(this.Bisect())
+		end
+	# Returns the first half of the list.
+	#
+	#   returns    a list
+	#   note       with an odd count the first half holds the extra item
+	#   see        SecondHalf, Bisect
+	def FirstHalf
+		return this.Bisect()[1]
+	end
+		def FirstHalfQ
+			return new stzList(this.FirstHalf())
+		end
+	# Returns the second half of the list.
+	#
+	#   returns    a list
+	#   note       with an odd count it holds one item fewer than the first half
+	#   see        FirstHalf, Bisect
+	def SecondHalf
+		return this.Bisect()[2]
+	end
+		def SecondHalfQ
+			return new stzList(this.SecondHalf())
+		end
+	  #======================================================#
+	 #   PARTITION BY CONDITION                             #
+	#======================================================#
+
+	# Partition the items into [satisfying, not-satisfying] by the W
+	# condition.
+	def PartitionW(ptCondition)
+		xPwContent = this.Content()
+		nPwLen = Len(xPwContent)
+		xPwTrue = []
+		xPwFalse = []
+
+		# JUDGED by the W engine, never run as code (Haro); the item was
+		# pasted into the text with @@ before, so a text item could end
+		# its own literal
+		viPwPos = StzWPositions(xPwContent, ptCondition)
+		xPwIn = []
+		for i = 1 to nPwLen  xPwIn + 0  end
+		for i = 1 to Len(viPwPos)  xPwIn[viPwPos[i]] = 1  end
+		for i = 1 to nPwLen
+			if xPwIn[i] = 1
+				@AddItem(xPwTrue, xPwContent[i])
+			else
+				@AddItem(xPwFalse, xPwContent[i])
+			end
+		end
+
+		return [xPwTrue, xPwFalse]
+	end
+		def PartitionWQ(ptCondition)
+			return new stzList(this.PartitionW(ptCondition))
+		end
+		def PartitionWhere(ptCondition)
+			return this.PartitionW(ptCondition)
+		end
+		def SplitW(pxCondition)
+			return this.PartitionW(pxCondition)
+		end
+	  #======================================================#
+	 #   CHUNK -- SPLIT INTO GROUPS OF SIZE N               #
+	#======================================================#
+
+	# Cuts the list into consecutive groups of n items, the last one possibly shorter.
+	#
+	#   xN         how many items each group holds
+	#   returns    a list of lists
+	#   note       an n larger than the list gives one group, and 0 gives [ ]; SplitToPartsOfNItems
+	#              is the same call and ChunksQ returns a stzList
+	#   see        Partition, Bisect
+	def Chunks(xN)
+		xChList = @oList._EngineListFromContent()
+		xChResult = StzEngineListChunked(xChList, xN)
+		xChResult = StzEngineListContentToRingList(xChResult)
+		StzEngineListFree(xChResult)
+		StzEngineListFree(xChList)
+		return xChResult
+	end
+		def ChunksQ(xN)
+			return new stzList(this.Chunks(xN))
+		end
+		def SplitToPartsOfNItems(xN)
+			return this.Chunks(xN)
+		end
+end

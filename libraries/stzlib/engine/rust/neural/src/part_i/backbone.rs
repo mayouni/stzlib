@@ -23,13 +23,14 @@
 use crate::part_c;
 use crate::part_i::kernels::{WGSL_ADD_LN, WGSL_ATTENTION, WGSL_GELU, WGSL_POOL_L2, att_red_source};
 use crate::part_i::router::{self, T, dequant_rows, dim, f32_bytes, read, try_floats};
-use crate::part_i::{gpu_verify as verify, ops};
 use std::ffi::CString;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
 use stz_ggml::ffi as g;
 use stz_gpucore::gpu;
 use stz_gpucore::num::{cut_i32, cut_u32, cut_usize, f32_of, f64_of_u64, f64_of_usize};
+use stz_gpuops::helpers::whole_usize;
+use stz_gpuops::{ops, verify};
 
 pub const MAX_SEQ: usize = 256;
 const WG: usize = 256;
@@ -403,39 +404,33 @@ pub fn attention_foundry(ntf: f64, nef: f64, nhf: f64, reps: f64, maskf: f64) ->
         if kv == 0 {
             return Ok(gpu::GPU_ERROR);
         }
-        let st = verify::stz_gpu_verify(
-            kref,
-            kv,
-            &pa,
-            &ids_a,
-            f64_of_usize(na),
-            f64_of_usize(wx_a),
-            f64_of_usize(wx_a),
-            &pb,
-            &ids_b,
-            f64_of_usize(nb),
-            f64_of_usize(wx_b),
-            f64_of_usize(wx_b),
-            reps,
-            band,
-        )?;
+        // the repetitions come from the caller of the foundry and are read by the seam's input rule, at the point
+        // where the port of the checker this library compiled before read them (after its gates, which no call from
+        // here fails: the device is up, both kernels compiled, four buffers and the params a shape, no count 0): a
+        // fraction is refused (the Zig truncates it), NaN or anything under 3 is 3 (@max(reps, 3)), an infinity or a
+        // number past a size is refused (the Zig stops the host). The shared checker cuts a fraction instead.
+        let nreps = whole_usize(reps.max(3.0), "the repetitions")?;
+        let (fa, fb) = (f64_of_usize(wx_a), f64_of_usize(wx_b));
+        let shape_a = verify::Shape { params: &pa, ids: &ids_a, n: f64_of_usize(na), wx_ref: fa, wx_cand: fa };
+        let shape_b = verify::Shape { params: &pb, ids: &ids_b, n: f64_of_usize(nb), wx_ref: fb, wx_cand: fb };
+        let st = verify::stz_gpu_verify(kref, kv, &shape_a, &shape_b, f64_of_usize(nreps), band)?;
         if st != gpu::OK {
             return Ok(st);
         }
-        let verdict = cut_i32(verify::stz_gpu_verify_result(verify::R_VERDICT), "the verdict")?;
-        let clocks = verify::stz_gpu_verify_result(verify::R_CLOCKS);
+        let verdict = cut_i32(verify::result(verify::R_VERDICT), "the verdict")?;
+        let clocks = verify::result(verify::R_CLOCKS);
         b.af_result[AF_CLOCKS] = clocks;
-        b.af_result[AF_REF_WALL_MS] = verify::stz_gpu_verify_result(verify::R_REF_MS);
-        b.af_result[AF_REF_GPU_MS] = verify::stz_gpu_verify_result(verify::R_REF_GPU_MS);
+        b.af_result[AF_REF_WALL_MS] = verify::result(verify::R_REF_MS);
+        b.af_result[AF_REF_GPU_MS] = verify::result(verify::R_REF_GPU_MS);
         if verdict != verify::V_VERIFIED {
             b.af_result[base] = 0.0;
             continue;
         }
         b.af_result[base] = 1.0;
-        b.af_result[base + 1] = verify::stz_gpu_verify_result(verify::R_CAND_GPU_MS);
-        b.af_result[base + 2] = verify::stz_gpu_verify_result(verify::R_CAND_MS);
-        b.af_result[base + 3] = verify::stz_gpu_verify_result(verify::R_SPEEDUP_GPU);
-        b.af_result[base + 4] = verify::stz_gpu_verify_result(verify::R_SPEEDUP);
+        b.af_result[base + 1] = verify::result(verify::R_CAND_GPU_MS);
+        b.af_result[base + 2] = verify::result(verify::R_CAND_MS);
+        b.af_result[base + 3] = verify::result(verify::R_SPEEDUP_GPU);
+        b.af_result[base + 4] = verify::result(verify::R_SPEEDUP);
         let ratio = if clocks >= 2.0 { b.af_result[base + 3] } else { b.af_result[base + 4] };
         if v < ATT_REAL && ratio > best_ratio {
             best_ratio = ratio;

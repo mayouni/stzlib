@@ -1,0 +1,106 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY - STZCOLORNAME                          #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : which named colour a colour is, against a   #
+#                  table the caller owns, with a tolerance and #
+#                  a margin -- and the one colour distance     #
+#                  those answers are measured in.              #
+#                                                              #
+#                  Both run in the engine (color.zig):         #
+#                  colorDistanceRgb24 and nearestColour. The   #
+#                  library ships no colour names and no        #
+#                  default tolerance: a factory's blue is blue #
+#                  under its own lamp, which only its bench    #
+#                  can say (HARNESS-REQS-01, REQ-04 item 4).   #
+#                  Written in Haro.                            #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+# Returns how far apart two colours are, in Oklab units: 0 for the same colour, 1.0 from black to white.
+#
+#   pxA        a colour: a name the library knows, a hex text such as "#1F3FBF", or a number 0xRRGGBB
+#   pxB        a second colour, in any of the same forms
+#   returns    a float in Oklab units
+#   example    ? StzColorDistance("#000000", "#FFFFFF")
+#              #--> 1
+#   note       about 0.02 is the figure usually quoted as just noticeable; it is not CIE76 or CIEDE2000
+#   see        StzNearestColorName
+func StzColorDistance(pxA, pxB)
+	return Float(StzEngineColorDistance(StzColorRgb24(pxA), StzColorRgb24(pxB)))
+end
+
+# Returns a colour as the number 0xRRGGBB the engine reads.
+#
+#   pxColor    a number 0xRRGGBB, a hex text such as "#1F3FBF", or a name the library knows
+#   returns    an integer from 0 to 16777215
+#   warning    a number outside 0 to 0xFFFFFF is refused by name
+#   see        StzColorDistance
+func StzColorRgb24(pxColor)
+	if IsNumber(pxColor)
+		if pxColor < 0 or pxColor > 16777215
+			StzRaise("A colour given as a number is 0xRRGGBB, from 0 to 16777215; this one is " + String(pxColor) + ".")
+		end
+		return pxColor
+	end
+	return _StzRgb24(pxColor)
+end
+
+# Returns which entry of a table of named colours a colour is: one name, two names it cannot tell apart, or none.
+#
+# The answer is "name" when the nearest entry lies within the tolerance and no other entry within the
+# tolerance is less than the margin farther away; "ambiguous" when a second entry within the tolerance
+# is at most the margin farther (an exact tie is always ambiguous); "none" when no entry is within the
+# tolerance. A colour is never forced onto a name.
+#
+#   pxColor       the colour seen: a library name, a hex text or a number 0xRRGGBB
+#   pvTable       the caller's table, a list of [ name, colour ] pairs, such as [ [ "BU", "#1F3FBF" ], ... ]
+#   pnTolerance   the farthest a colour may be from an entry and still take its name, in Oklab units
+#   pnMargin      how much farther the runner-up must be for the answer not to be ambiguous, in Oklab units
+#   returns       a list of pairs: [ "answer", "name" | "ambiguous" | "none" ], [ "name", the nearest name or "" ],
+#                 [ "names", the nearest name and the runner-up's, when ambiguous ], [ "distance", to the nearest ],
+#                 [ "runnerup", to the second nearest, or -1 ]
+#   warning       a table that is not a list of [ name, colour ] pairs, or a negative tolerance or margin, is refused by name
+#   see           StzColorDistance
+func StzNearestColorName(pxColor, pvTable, pnTolerance, pnMargin)
+	tHow = "Give the table as a list of [ name, colour ] pairs, as in [ [ " + Char(34) + "BU" + Char(34) + ", " + Char(34) + "#1F3FBF" + Char(34) + " ] ]."
+	if not IsList(pvTable)
+		StzRaise("The table of named colours is not a list. " + tHow)
+	end
+	if not IsNumber(pnTolerance) or not IsNumber(pnMargin)
+		StzRaise("The tolerance and the margin are numbers, in Oklab units (black to white is 1).")
+	end
+	if Float(pnTolerance) < 0.0f or Float(pnMargin) < 0.0f
+		StzRaise("The tolerance and the margin are distances and cannot be below 0.")
+	end
+	vNames = []
+	vRgb = []
+	nN = Len(pvTable)
+	for i = 1 to nN
+		if not IsList(pvTable[i])
+			StzRaise("Entry " + String(i) + " of the table is not a [ name, colour ] pair. " + tHow)
+		end
+		if Len(pvTable[i]) != 2
+			StzRaise("Entry " + String(i) + " of the table is not a [ name, colour ] pair. " + tHow)
+		end
+		vNames + pvTable[i][1]
+		vRgb + StzColorRgb24(pvTable[i][2])
+	end
+	vR = StzEngineColorNearest(StzColorRgb24(pxColor), vRgb, Float(pnTolerance), Float(pnMargin))
+	nAnswer = vR[1]
+	nFirst = vR[2]
+	nSecond = vR[3]
+	tName = ""
+	vBoth = []
+	tAnswer = "none"
+	if nAnswer = 1
+		tAnswer = "name"
+		tName = vNames[nFirst]
+	elseif nAnswer = 2
+		tAnswer = "ambiguous"
+		tName = vNames[nFirst]
+		vBoth = [ vNames[nFirst], vNames[nSecond] ]
+	end
+	return [ [ "answer", tAnswer ], [ "name", tName ], [ "names", vBoth ], [ "distance", Float(vR[4]) ], [ "runnerup", Float(vR[5]) ] ]
+end

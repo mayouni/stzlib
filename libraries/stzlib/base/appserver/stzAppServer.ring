@@ -93,6 +93,7 @@ class stzAppServer from stzObject
 	@nServerId = 0            # HTTP listener id on the reactor
 	@nBoundPort = 0
 	@cHost = "127.0.0.1"
+	@bTrustForwardedFor = 0   # 1 only behind a proxy that sets X-Forwarded-For itself (SECURITY-XFF-01)
 	@bRunning = 0
 
 	# IoT raw listeners: [ [ nSid, nPort, fHandler ], ... ]
@@ -172,6 +173,7 @@ class stzAppServer from stzObject
 			cHostAddr = "127.0.0.1"
 		ok
 		@cHost = cHostAddr
+		This._DeclareCredential()
 		@oReactor = new stzReactor()
 		_nSid_ = @oReactor.ListenHttp(@cHost, nPortNum)
 		if _nSid_ < 1
@@ -205,6 +207,7 @@ class stzAppServer from stzObject
 			cHostAddr = "127.0.0.1"
 		ok
 		@cHost = cHostAddr
+		This._DeclareCredential()
 		@oReactor = new stzReactor()
 		_nSid_ = @oReactor.ListenHttpTls(@cHost, nPortNum, cCertPath, cKeyPath, cCaPath, bRequireClient)
 		if _nSid_ < 1
@@ -671,6 +674,36 @@ class stzAppServer from stzObject
 	#   see        RequireSignedRequests
 	def RequiresSignedRequests()
 		return @oSigner != ""
+
+	# Tells the server it is reached only through a proxy that sets X-Forwarded-For, so the address it appended is kept with a session.
+	#
+	#   pbOn       1 behind such a proxy, 0 otherwise (the default)
+	#   returns    nothing; the server is changed in place
+	#   note       the LAST entry of the header is the one the proxy appended; earlier entries come from the caller
+	#   warning    set it only when no request can reach the server except through that proxy: a request that
+	#              reaches it directly chooses its own recorded address
+	#   see        TrustsForwardedFor, MountAuth
+	def TrustForwardedFor(pbOn)
+		if pbOn = 1
+			@bTrustForwardedFor = 1
+		else
+			@bTrustForwardedFor = 0
+		ok
+
+	# TRUE if the server keeps the address a proxy appended to X-Forwarded-For.
+	#
+	#   returns    1 or 0
+	#   see        TrustForwardedFor
+	def TrustsForwardedFor()
+		return @bTrustForwardedFor
+
+	# tells the listener door what this server requires of callers, so it may bind beyond the loopback
+	def _DeclareCredential()
+		if This.RequiresSignedRequests()
+			StzListenerCredential("signed requests")
+		but This.AuthIsMounted()
+			StzListenerCredential("a mounted login (stzAuth)")
+		ok
 
 	  #--------------------------------------#
 	 #  USER AUTHENTICATION ROUTER (stzAuth)  #
@@ -2233,12 +2266,24 @@ class stzAppServer from stzObject
 		next
 		return ""
 
+	# The address kept with a session. X-Forwarded-For is written by whoever sends the request, so it is read only when
+	# the server was told it sits behind a proxy (TrustForwardedFor), and then only its LAST entry, the one that proxy
+	# appended; otherwise no address is kept rather than one the caller chose (SECURITY-XFF-01, 2026-12-20: it was the
+	# whole header, from anyone, so a login could be recorded under any address).
 	def _ClientIp(oReq)
-		_f_ = "" + oReq.Header("X-Forwarded-For")
-		if _f_ != ""
-			return _f_
+		if @bTrustForwardedFor != 1
+			return ""
 		ok
-		return ""
+		_f_ = "" + oReq.Header("X-Forwarded-For")
+		if _f_ = ""
+			return ""
+		ok
+		_aP_ = StzSplit(_f_, ",")
+		_n_ = len(_aP_)
+		if _n_ = 0
+			return ""
+		ok
+		return ring_trim("" + _aP_[_n_])
 
 	def _JoinList(paList)
 		_out_ = ""

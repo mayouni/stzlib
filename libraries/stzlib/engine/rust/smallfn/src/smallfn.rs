@@ -11,6 +11,7 @@
 //! `lib/std/math/pow.zig`, itself a port of Go's), which is not the C library's `pow` -- it multiplies by repeated
 //! squaring and answers its own special cases -- with the `frexp`, `modf` and `ldexp` it calls; and the floored
 //! remainder of `@mod`.
+use stz_zmath::ZigMath;
 
 // ---- minimum, maximum, absolute value, sign ------------------------------------------------------------------------------
 
@@ -110,14 +111,14 @@ pub fn log_e(x: f64) -> f64 {
     if x <= 0.0 {
         return 0.0;
     }
-    x.ln()
+    x.zln()
 }
 
 pub fn log10(x: f64) -> f64 {
     if x <= 0.0 {
         return 0.0;
     }
-    x.log10()
+    x.zlog10()
 }
 
 // ---- Zig's @mod on doubles ------------------------------------------------------------------------------------------------
@@ -198,7 +199,7 @@ pub fn zig_pow(x: f64, y: f64) -> f64 {
     }
     // 1 << 63, as the Zig file compares it
     if yi >= 9_223_372_036_854_775_808.0 {
-        return (y * x.ln()).exp();
+        return (y * x.zln()).zexp();
     }
 
     // a = a1 * 2^ae
@@ -211,7 +212,7 @@ pub fn zig_pow(x: f64, y: f64) -> f64 {
             yf -= 1.0;
             yi += 1.0;
         }
-        a1 = (yf * x.ln()).exp();
+        a1 = (yf * x.zln()).zexp();
     }
 
     // a *= x^yi

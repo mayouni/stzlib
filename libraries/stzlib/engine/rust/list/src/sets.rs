@@ -74,6 +74,49 @@ fn result_mode(a: &List, b: &List, cs: bool) -> Mode {
     }
 }
 
+/// The items as integers, when every one is an integer.
+fn all_ints(items: &[Plain]) -> Option<Vec<i64>> {
+    items.iter().map(|v| if let Plain::Int(n) = v { Some(*n) } else { None }).collect()
+}
+
+/// An integer's hash: one multiply, the high half folded down.
+#[derive(Default)]
+struct IntMix(u64);
+
+impl std::hash::Hasher for IntMix {
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = (self.0.rotate_left(8) ^ u64::from(*b)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        }
+    }
+    fn write_i64(&mut self, n: i64) {
+        let m = n.cast_unsigned().wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        self.0 = m ^ (m >> 32);
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+type IntSet = std::collections::HashSet<i64, std::hash::BuildHasherDefault<IntMix>>;
+
+fn int_set(capacity: usize) -> IntSet {
+    IntSet::with_capacity_and_hasher(capacity, std::hash::BuildHasherDefault::default())
+}
+
+/// list.zig's dense int path for two lists of integers: integers are equal only when they are the same number, so a
+/// set of numbers answers what the value set answers, without copying a value.
+fn int_lists(mode: Mode, x: &[Plain], y: &[Plain]) -> Option<(Vec<i64>, Vec<i64>)> {
+    if mode != Mode::Ints {
+        return None;
+    }
+    Some((all_ints(x)?, all_ints(y)?))
+}
+
+fn plains(v: impl Iterator<Item = i64>) -> Vec<Plain> {
+    v.map(Plain::Int).collect()
+}
+
 fn set_of(items: &[Plain], cs: bool) -> ValueSet {
     let mut set = ValueSet::new(cs);
     for x in items {
@@ -88,6 +131,13 @@ pub fn intersection_cs(a: Option<&List>, b: Option<&List>, cs: i32) -> Option<Li
     let cs = cs != 0;
     let mode = result_mode(a, b, cs);
     let (x, y) = (a.snaps(), b.snaps());
+    if let Some((xi, yi)) = int_lists(mode, &x, &y) {
+        let mut bset = int_set(yi.len());
+        bset.extend(yi.iter().copied());
+        let mut seen = int_set(xi.len().min(yi.len()));
+        let out = plains(xi.into_iter().filter(|n| bset.contains(n) && seen.insert(*n)));
+        return Some(List::with_mode(&out, mode));
+    }
     let bset = set_of(&y, cs);
     let mut seen = ValueSet::new(cs);
     let out: Vec<Plain> = x.into_iter().filter(|v| bset.contains(v) && seen.insert(v)).collect();
@@ -116,6 +166,12 @@ pub fn union_cs(a: Option<&List>, b: Option<&List>, cs: i32) -> Option<List> {
         (Some(a), Some(b)) => {
             let mode = result_mode(a, b, cs);
             let (x, y) = (a.snaps(), b.snaps());
+            if let Some((xi, yi)) = int_lists(mode, &x, &y) {
+                let mut seen = int_set(xi.len() + yi.len());
+                let firsts: Vec<i64> = xi.into_iter().filter(|n| seen.insert(*n)).collect();
+                let out = plains(firsts.into_iter().chain(yi.into_iter().filter(|n| seen.insert(*n))));
+                return Some(List::with_mode(&out, mode));
+            }
             // list.zig's dense paths (two int lists, or two text lists with case) keep each item of `a` once; its boxed
             // path keeps `a` whole, duplicates included
             let (mut seen, mut out) = if mode == Mode::Boxed {
@@ -213,4 +269,45 @@ pub fn is_subset_cs(a: Option<&List>, b: Option<&List>, cs: i32) -> i32 {
     let cs = cs != 0;
     let y = b.snaps();
     i32::from(a.snaps().iter().all(|v| y.iter().any(|w| eql_cs(v, w, cs))))
+}
+
+#[cfg(test)]
+mod timing {
+    // The steps of a union of two lists of a million integers, timed. Run by hand:
+    //   cargo test --release -p stz_list union_steps -- --ignored --nocapture
+    use std::time::Instant;
+    use crate::list::{List, Mode, Plain, ValueSet};
+    use crate::sets::{intersection_cs, union_cs};
+
+    #[test]
+    #[ignore = "a timing, run by hand"]
+    fn union_steps() {
+        let n: i64 = 1_000_000;
+        let t = Instant::now();
+        let pa: Vec<Plain> = (1..=n).map(Plain::Int).collect();
+        let pb: Vec<Plain> = (n / 2 + 1..=n / 2 * 3).map(Plain::Int).collect();
+        println!("plains: {} ms", t.elapsed().as_millis());
+        let t = Instant::now();
+        let a = List::with_mode(&pa, Mode::Ints);
+        let b = List::with_mode(&pb, Mode::Ints);
+        println!("two lists of nodes: {} ms", t.elapsed().as_millis());
+        let t = Instant::now();
+        let (x, y) = (a.snaps(), b.snaps());
+        println!("snaps of both: {} ms", t.elapsed().as_millis());
+        let t = Instant::now();
+        let mut set = ValueSet::new(true);
+        for v in &x {
+            set.insert(v);
+        }
+        println!("set of a: {} ms", t.elapsed().as_millis());
+        let t = Instant::now();
+        let k = y.iter().filter(|v| set.contains(v)).count();
+        println!("b looked up: {} ms ({k})", t.elapsed().as_millis());
+        let t = Instant::now();
+        let u = union_cs(Some(&a), Some(&b), 1);
+        println!("union_cs: {} ms ({})", t.elapsed().as_millis(), u.map_or(0, |l| l.len()));
+        let t = Instant::now();
+        let i = intersection_cs(Some(&a), Some(&b), 1);
+        println!("intersection_cs: {} ms ({})", t.elapsed().as_millis(), i.map_or(0, |l| l.len()));
+    }
 }

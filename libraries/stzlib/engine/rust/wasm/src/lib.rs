@@ -19,7 +19,7 @@
 //!   are written as labels) -- the Rust graph crate ports the Haro surface over handles, another API;
 //! * gpu: the W->WGSL transpiler, the interpreter and its sanitizer, and the roofs from the crate stz_wgsl
 //!   (engine/rust/gpu/wgsl), which stz_gpu.dll re-exports -- one Rust gpu_wgsl.zig for both, as in the Zig; the host
-//!   contract (gpu_host.zig) is carried here;
+//!   contract (gpu_host.zig) is that crate's `host`, which stz_gpu.dll re-exports too;
 //! * sound: the waveforms, the biquad, the envelope, the earcons and the twenty instruments from the crate
 //!   stz_sounddsp (engine/rust/sound/dsp), which stz_sound.dll re-exports -- one sounddsp.zig and one soundinstr.zig
 //!   for both; the browser's graph is soundwasm.zig's own, ported in sound.rs (no registered name reaches it, so

@@ -49,7 +49,9 @@ pub fn hmac_sha1(key: &[u8], msg: &[u8]) -> [u8; 20] {
     out
 }
 
-/// PBKDF2-HMAC-SHA256 into `out` (1 to 64 bytes, checked by the caller), `rounds` from 1.
+/// PBKDF2-HMAC-SHA256 into `out` (1 to 64 bytes, checked by the caller), `rounds` from 1. The group derives its
+/// keys with sha256.rs; this one is kept as the reference its tests compare against.
+#[cfg(test)]
 pub fn pbkdf2_sha256(pw: &[u8], salt: &[u8], rounds: u32, out: &mut [u8]) {
     let len = u32::try_from(out.len()).expect("a derived key of at most 64 bytes");
     // SAFETY: pw, salt and out are their lengths; out receives exactly key_length bytes.

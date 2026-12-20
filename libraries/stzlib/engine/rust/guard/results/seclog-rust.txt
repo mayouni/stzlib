@@ -1,5 +1,3 @@
-instruments of scene 6 (both runs): STZ_TESTSRV_ZIG_DLL=<shared-engine>/zig-out/bin/stz_testsrv.dll STZ_TESTSRV_RUST_DLL=<rust-target>/release/stz_testsrv.dll
-
 seclog guard -- library: <rust-target>/release/stz_seclog.dll
 
 -- Scene 0. the seam: every registered name answers a call --
@@ -36,7 +34,7 @@ seclog guard -- library: <rust-target>/release/stz_seclog.dll
   ok   stzengineseclogdoorisshut answers the advisory
   ok   stzengineseclogdoorshutcount answers 1
   ok   stzengineseclogdoorreopen answers 1 row reopened
-  (scene wall time: 34 ms)
+  (scene wall time: 33 ms)
 
 -- Scene 1. the chain: append, read back, eviction, the cut at 512 bytes --
   ok   a new ledger's head digest is genesis, 64 zeros
@@ -128,7 +126,7 @@ seclog guard -- library: <rust-target>/release/stz_seclog.dll
   ok     nothing attached: count 0
   ok     not durable
   ok   attaching a folder: the file cannot be opened, -1000000001
-  (scene wall time: 49 ms)
+  (scene wall time: 46 ms)
 
 -- Scene 5. the shut list --
   ok   shut model owlvit-b32.gguf for ADV-1: 1
@@ -147,14 +145,14 @@ seclog guard -- library: <rust-target>/release/stz_seclog.dll
   ok   the table holds 256 rows: 254 more fit
   ok     a 257th is refused, never dropped: 0
   ok     and reopening ADV-FULL removes the 254
-  (scene wall time: 0 ms)
+  (scene wall time: 1 ms)
 
 -- Scene 6. the engine door, through stz_testsrv --
   ok   the Zig stz_testsrv writes through the door: a ledger of 4,096 is opened, the fact is its line 1
   ok   the Rust stz_testsrv does the same
   ok   with a ledger current (Zig stz_testsrv): the fact lands in it, pipes turned to slashes
   ok   the same with the Rust stz_testsrv
-  (scene wall time: 72 ms)
+  (scene wall time: 138 ms)
 
 -- Scene 7. the input rule and the library's own refusals --
   ok   create(2.5): a fraction -- REFUSED stzengineseclogcreate: argument 1 is 2.5, which is no whole number
@@ -175,8 +173,7 @@ seclog guard -- library: <rust-target>/release/stz_seclog.dll
   ok   create(): one argument missing -- REFUSED stzengineseclogcreate: takes 1 argument, and 0 were given
   ok   count(ledger, 1): one argument too many -- REFUSED stzengineseclogcount: takes 1 argument, and 2 were given
   ok   after a refusal the library answers the next call: count of a new ledger, 0
-  (scene wall time: 318 ms)
+  (scene wall time: 214 ms)
 
 seclog guard: 151 passed, 0 failed, 0 not run, of 151 assertions
 ALL GREEN: 151 of 151
-(exit code 0)

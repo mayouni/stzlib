@@ -128,6 +128,7 @@ mod tests {
 
     #[test]
     fn a_models_name_is_its_lower_case_base() {
+        let _serial = crate::ocr_error::serial();
         assert_eq!(b"bge-small.gguf".to_vec(), base_lower(b"C:\\Models/BGE-Small.GGUF"));
         assert_eq!(b"m.gguf".to_vec(), base_lower(b"dir\\M.gguf"));
         assert_eq!(b"(no model loaded)".to_vec(), base_lower(b""));

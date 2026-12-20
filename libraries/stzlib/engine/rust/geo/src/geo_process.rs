@@ -10,6 +10,7 @@ use crate::geo_field::Grid;
 use crate::geo_stats::{self, Window, nth_seed};
 use crate::zig::{Prng, ff, usize_from};
 use std::f64::consts::PI;
+use stz_zmath::ZigMath;
 
 const DEG: f64 = PI / 180.0;
 const EARTH_KM: f64 = 6371.0088;
@@ -61,7 +62,7 @@ pub struct Process {
 }
 
 fn knuth(rnd: &mut Prng, lambda: f64) -> usize {
-    let limit = (-lambda).exp();
+    let limit = (-lambda).zexp();
     let mut k: usize = 0;
     let mut p: f64 = 1.0;
     loop {
@@ -96,7 +97,7 @@ fn normal(rnd: &mut Prng) -> f64 {
         ua = 1e-300;
     }
     let ub = rnd.float();
-    (-2.0 * ua.ln()).sqrt() * (2.0 * PI * ub).cos()
+    (-2.0 * ua.zln()).sqrt() * (2.0 * PI * ub).zcos()
 }
 
 fn destination(lon: f64, lat: f64, bearing_deg: f64, km: f64) -> [f64; 2] {
@@ -104,16 +105,16 @@ fn destination(lon: f64, lat: f64, bearing_deg: f64, km: f64) -> [f64; 2] {
     let l1 = lon * DEG;
     let br = bearing_deg * DEG;
     let ad = km / EARTH_KM;
-    let f2 = (f1.sin() * ad.cos() + f1.cos() * ad.sin() * br.cos()).asin();
-    let l2 = l1 + (br.sin() * ad.sin() * f1.cos()).atan2(ad.cos() - f1.sin() * f2.sin());
+    let f2 = (f1.zsin() * ad.zcos() + f1.zcos() * ad.zsin() * br.zcos()).zasin();
+    let l2 = l1 + (br.zsin() * ad.zsin() * f1.zcos()).zatan2(ad.zcos() - f1.zsin() * f2.zsin());
     [l2 / DEG, f2 / DEG]
 }
 
 fn box_point(w: &Window, rnd: &mut Prng) -> [f64; 2] {
-    let s0 = (w.bbox[1] * DEG).sin();
-    let s1 = (w.bbox[3] * DEG).sin();
+    let s0 = (w.bbox[1] * DEG).zsin();
+    let s1 = (w.bbox[3] * DEG).zsin();
     let lon = w.bbox[0] + (w.bbox[2] - w.bbox[0]) * rnd.float();
-    let lat = (s0 + (s1 - s0) * rnd.float()).asin() / DEG;
+    let lat = (s0 + (s1 - s0) * rnd.float()).zasin() / DEG;
     [lon, lat]
 }
 
@@ -275,7 +276,7 @@ pub fn thomas(
             let dx = sigma_km * normal(&mut rnd);
             let dy = sigma_km * normal(&mut rnd);
             let r = (dx * dx + dy * dy).sqrt();
-            let b = dx.atan2(dy) / DEG;
+            let b = dx.zatan2(dy) / DEG;
             let q = destination(p[0], p[1], b, r);
             if !w.contains(q[0], q[1]) {
                 continue;
@@ -314,7 +315,7 @@ pub fn matern_ii(
     let age: Vec<f64> = (0..got).map(|_| rnd.float()).collect();
     let lat_mid = (w.bbox[1] + w.bbox[3]) / 2.0;
     let km_per_deg_lat = EARTH_KM * DEG;
-    let cos_lat = 0.01f64.max((lat_mid * DEG).cos());
+    let cos_lat = 0.01f64.max((lat_mid * DEG).zcos());
     let cell_lat = min_km / km_per_deg_lat;
     let cell_lon = min_km / (km_per_deg_lat * cos_lat);
     let nx = 1usize.max(2048usize.min(usize_from(((w.bbox[2] - w.bbox[0]) / 1e-12f64.max(cell_lon)).ceil() + 1.0)));
@@ -471,7 +472,7 @@ pub fn matern_ii_intensity(proposal: f64, r_km: f64) -> f64 {
     if t <= 0.0 {
         return 0.0;
     }
-    (1.0 - (-t).exp()) / (PI * r_km * r_km)
+    (1.0 - (-t).zexp()) / (PI * r_km * r_km)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

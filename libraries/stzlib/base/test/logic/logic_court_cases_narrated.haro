@@ -1,0 +1,333 @@
+# The shared refusal cases (HARO-LOGIC-CASES-01), run through the engine's two courts.
+# Run from inside test/logic on haro.exe:  STZ_ENGINE_DIR=<an engine with stz_logic> haro logic_court_cases_narrated.haro
+#
+# base/logic/logic_court_cases.txt is ONE list of programs, each with the verdict tier 1 and tier 2 must give.
+# Haro's court runs the same file in its own guard, so the two courts refuse the same programs; a case one court
+# refuses and the other admits fails a guard, and is a finding for both desks.
+#
+# This guard holds, for every case and every tier the case names:
+#   - the verdict of Load, part by part, equals the one written;
+#   - Check gives the same verdict as Load, and keeps nothing (a part admitted by Check can still be loaded);
+#   - a refusal's text begins with its code's name.
+# And of the file itself: ids are unique, every verdict is ADMITTED or a code the engine names, and every code of the
+# shared table is expected by at least one case.
+# Standalone: it loads the logic faces alone and carries its own small harness.
+
+load "../../logic/stzLogicQuery.haro"
+
+# ---------------------------------------------------------------- the harness
+
+$nPass = 0
+$nFail = 0
+$nSecStart = 0
+
+func Sec(tTitle)
+	if $nSecStart != 0
+		? "  [section time " + String((Clock() - $nSecStart) / ClocksPerSecond()) + " s]"
+	end
+	$nSecStart = Clock()
+	? Char(10) + "==== " + tTitle
+end
+
+func Then(tText, xGot, xWant)
+	if Shown(xGot) = Shown(xWant)
+		? "  THEN  " + tText + "  [PASS]"
+		$nPass++
+	else
+		? "  THEN  " + tText + "  [FAIL]"
+		? "    expected: " + Shown(xWant)
+		? "    got:      " + Shown(xGot)
+		$nFail++
+	end
+end
+
+func Shown(xValue)
+	if IsString(xValue)
+		return xValue
+	elseif IsNumber(xValue)
+		return String(xValue)
+	end
+	if xValue
+		return "true"
+	end
+	return "false"
+end
+
+func Summary
+	? Char(10) + "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+	if $nFail > 0
+		? "STATUS: FAILED"
+	else
+		? "STATUS: OK"
+	end
+end
+
+# ---------------------------------------------------------------- reading the case file
+
+# the text with its spaces and tabs removed at both ends
+func Trimmed(tIn)
+	nA = 1
+	nB = Len(tIn)
+	while nA <= nB and (SubStr(tIn, nA, 1) = " " or SubStr(tIn, nA, 1) = Char(9))
+		nA++
+	end
+	while nB >= nA and (SubStr(tIn, nB, 1) = " " or SubStr(tIn, nB, 1) = Char(9))
+		nB--
+	end
+	if nB < nA
+		return ""
+	end
+	return SubStr(tIn, nA, nB - nA + 1)
+end
+
+# the pieces of a text between the separator (one character)
+func Pieces(tIn, tSep)
+	vOut = []
+	tCur = ""
+	nLen = Len(tIn)
+	for i = 1 to nLen
+		tC = SubStr(tIn, i, 1)
+		if tC = tSep
+			vOut + tCur
+			tCur = ""
+		else
+			tCur = tCur + tC
+		end
+	end
+	vOut + tCur
+	return vOut
+end
+
+# a verdict field "t1: X" read as X
+func VerdictOf(tField)
+	tF = Trimmed(tField)
+	if Len(tF) < 4
+		return "?"
+	end
+	return Trimmed(SubStr(tF, 4, Len(tF) - 3))
+end
+
+# the cases: each [ id, t1 verdict, t2 verdict, parts ], parts a list of program texts
+func ReadCases(tPath)
+	vCases = []
+	vRaw = Pieces(Read(tPath), Char(10))
+	nRaw = Len(vRaw)
+	vCur = []
+	vParts = []
+	tPart = ""
+	bIn = false
+	for i = 1 to nRaw
+		tLine = vRaw[i]
+		if Len(tLine) > 0 and SubStr(tLine, Len(tLine), 1) = Char(13)
+			tLine = Left(tLine, Len(tLine) - 1)
+		end
+		if Left(tLine, 3) = "== "
+			if bIn
+				vParts + tPart
+				vCases + [ vCur[1], vCur[2], vCur[3], vParts ]
+			end
+			vF = Pieces(SubStr(tLine, 4, Len(tLine) - 3), "|")
+			if Len(vF) = 3
+				vCur = [ Trimmed(vF[1]), VerdictOf(vF[2]), VerdictOf(vF[3]) ]
+			else
+				vCur = [ Trimmed(tLine), "?", "?" ]
+			end
+			vParts = []
+			tPart = ""
+			bIn = true
+		elseif bIn and Trimmed(tLine) = "---"
+			vParts + tPart
+			tPart = ""
+		elseif bIn and Left(tLine, 1) != "#"
+			tPart = tPart + tLine + Char(10)
+		elseif bIn and Left(tLine, 1) = "#" and Left(tLine, 2) != "# "
+			# a directive (#budget, #steps, #depth) belongs to the program; a comment begins "# "
+			tPart = tPart + tLine + Char(10)
+		end
+	end
+	if bIn
+		vParts + tPart
+		vCases + [ vCur[1], vCur[2], vCur[3], vParts ]
+	end
+	return vCases
+end
+
+# ---------------------------------------------------------------- the two courts
+
+func NameOf(nTier, nCode)
+	if nCode = 0
+		return "ADMITTED"
+	end
+	if nTier = 1
+		return StzEngineLogicCodeName(nCode)
+	end
+	return StzEngineLogicQCodeName(nCode)
+end
+
+func NewOf(nTier)
+	if nTier = 1
+		return StzEngineLogicNew()
+	end
+	return StzEngineLogicQNew()
+end
+
+func FreeOf(nTier, nHandle)
+	if nTier = 1
+		StzEngineLogicFree(nHandle)
+	else
+		StzEngineLogicQFree(nHandle)
+	end
+end
+
+func LoadOf(nTier, nHandle, tText)
+	if nTier = 1
+		return StzEngineLogicLoad(nHandle, tText)
+	end
+	return StzEngineLogicQLoad(nHandle, tText)
+end
+
+func CheckOf(nTier, nHandle, tText)
+	if nTier = 1
+		return StzEngineLogicCheck(nHandle, tText)
+	end
+	return StzEngineLogicQCheck(nHandle, tText)
+end
+
+func ErrorOf(nTier, nHandle)
+	if nTier = 1
+		return StzEngineLogicError(nHandle)
+	end
+	return StzEngineLogicQError(nHandle)
+end
+
+# [ verdict by Load, verdict by Check, refusal text begins with the code's name, Check kept nothing ]
+func Judge(nTier, vParts)
+	nParts = Len(vParts)
+	# Load, part by part: the first refusal met
+	nHandleA = NewOf(nTier)
+	nCode = 0
+	tErr = ""
+	for i = 1 to nParts
+		if nCode = 0
+			nCode = LoadOf(nTier, nHandleA, vParts[i])
+			if nCode != 0
+				tErr = ErrorOf(nTier, nHandleA)
+			end
+		end
+	end
+	FreeOf(nTier, nHandleA)
+	tLoad = NameOf(nTier, nCode)
+	bErr = true
+	if nCode != 0
+		bErr = Left(tErr, Len(tLoad)) = tLoad
+	end
+	# Check the last part after loading the ones before it
+	nHandleB = NewOf(nTier)
+	nCodeB = 0
+	for i = 1 to nParts - 1
+		if nCodeB = 0
+			nCodeB = LoadOf(nTier, nHandleB, vParts[i])
+		end
+	end
+	bKept = true
+	if nCodeB = 0
+		nCodeB = CheckOf(nTier, nHandleB, vParts[nParts])
+		if nCodeB = 0
+			# Check kept nothing: loading the same part now is judged the same, and is admitted
+			bKept = LoadOf(nTier, nHandleB, vParts[nParts]) = 0
+		end
+	end
+	FreeOf(nTier, nHandleB)
+	return [ tLoad, NameOf(nTier, nCodeB), bErr, bKept ]
+end
+
+# ---------------------------------------------------------------- the file
+
+Sec("1: the case file reads, and covers the shared table")
+vCases = ReadCases("../../logic/logic_court_cases.txt")
+nCases = Len(vCases)
+? "    " + String(nCases) + " cases"
+Then("the file holds cases", nCases > 40, true)
+
+vKnown = [ "ADMITTED", "-" ]
+for nC = 1 to 30
+	tN = StzEngineLogicCodeName(nC)
+	if tN != "" and Find(vKnown, tN) = 0
+		vKnown + tN
+	end
+	tN = StzEngineLogicQCodeName(nC)
+	if tN != "" and Find(vKnown, tN) = 0
+		vKnown + tN
+	end
+end
+
+vIds = []
+nDup = 0
+nUnknown = 0
+vExpected = []
+for i = 1 to nCases
+	if Find(vIds, vCases[i][1]) > 0
+		nDup++
+		? "    twice: " + vCases[i][1]
+	end
+	vIds + vCases[i][1]
+	for nT = 2 to 3
+		if Find(vKnown, vCases[i][nT]) = 0
+			nUnknown++
+			? "    unknown verdict in " + vCases[i][1] + ": " + vCases[i][nT]
+		end
+		if Find(vExpected, vCases[i][nT]) = 0
+			vExpected + vCases[i][nT]
+		end
+	end
+end
+Then("every id is written once", nDup, 0)
+Then("every verdict is ADMITTED, '-' or a code the engine names", nUnknown, 0)
+
+vShared = [ "LOGIC-UNSAFE-HEAD", "LOGIC-UNSAFE-NEGATION", "LOGIC-NEGATION-CYCLE", "LOGIC-ARITY", "LOGIC-BUDGET-UNREADABLE",
+	"LOGIC-STEPS-UNREADABLE", "LOGIC-DEPTH-UNREADABLE", "LOGIC-UNSAFE-COMPARISON", "LOGIC-ARITY-LIMIT", "ADMITTED" ]
+nShared = Len(vShared)
+for i = 1 to nShared
+	Then(vShared[i] + " is expected by at least one case", Find(vExpected, vShared[i]) > 0, true)
+end
+
+# ---------------------------------------------------------------- the verdicts
+
+for nTier = 1 to 2
+	Sec(String(nTier + 1) + ": tier " + String(nTier) + "'s court gives each case its written verdict")
+	nRun = 0
+	nRefused = 0
+	nDisagree = 0
+	nBadText = 0
+	nKept = 0
+	for i = 1 to nCases
+		tWant = vCases[i][nTier + 1]
+		if tWant != "-"
+			nRun++
+			vGot = Judge(nTier, vCases[i][4])
+			Then(vCases[i][1] + ": " + tWant, vGot[1], tWant)
+			if vGot[1] != "ADMITTED"
+				nRefused++
+			end
+			if vGot[2] != vGot[1]
+				nDisagree++
+				? "    Check gave " + vGot[2] + " where Load gave " + vGot[1] + ": " + vCases[i][1]
+			end
+			if not vGot[3]
+				nBadText++
+				? "    the refusal's text does not begin with its name: " + vCases[i][1]
+			end
+			if not vGot[4]
+				nKept++
+				? "    Check kept what it judged: " + vCases[i][1]
+			end
+		end
+	end
+	? "    " + String(nRun) + " cases judged by tier " + String(nTier) + ", " + String(nRefused) + " of them refused"
+	Then("tier " + String(nTier) + ": Check gives Load's verdict on every case", nDisagree, 0)
+	Then("tier " + String(nTier) + ": every refusal's text begins with its code's name", nBadText, 0)
+	Then("tier " + String(nTier) + ": Check keeps nothing", nKept, 0)
+end
+
+Sec("end")
+Summary()

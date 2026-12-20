@@ -324,14 +324,14 @@ number guard -- library: <rust-target>/release/stz_number.dll
   ok   2^20000 in base 2 has 20001 digits
   ok   1000! has 2568 digits
   ok     and begins 40238
-  (scene wall time: 4 ms)
+  (scene wall time: 2 ms)
 
 -- Scene 7. a freed, unknown or text handle is refused --
   ok   to_string of a freed big integer's handle is refused -- REFUSED stzenginebiginttostring: argument 1 is no live handle: its object was destroyed, or the number was never a handle
   ok   a second free of one handle releases nothing
   ok   to_string(12345): a number that is no handle -- REFUSED stzenginebiginttostring: argument 1 is no live handle: its object was destroyed, or the number was never a handle
   ok   to_string("abc"): a text where a handle is wanted -- REFUSED stzenginebiginttostring: argument 1 is a text where a handle is wanted
-  (scene wall time: 105 ms)
+  (scene wall time: 61 ms)
 
 -- Scene 8. the input rule: a value the type cannot hold is refused, never converted --
   ok   from_int(1.5): a fraction is no i64 -- REFUSED stzenginebigintfromint: argument 1 is 1.5, which is no whole number
@@ -354,7 +354,7 @@ number guard -- library: <rust-target>/release/stz_number.dll
   ok   add(h): one argument missing -- REFUSED stzenginebigintadd: takes 2 arguments, and 1 was given
   ok   is_zero(h, 1): one argument too many -- REFUSED stzenginebigintiszero: takes 1 argument, and 2 were given
   ok   after a refusal the library answers the next call: from_int(7) = 7
-  (scene wall time: 467 ms)
+  (scene wall time: 237 ms)
 
 -- Scene 9. an answer the type cannot hold, or none, is refused --
   ok   to_int(2^64): past the largest i64 -- REFUSED stzenginebigintoint: the big integer is outside the range of a 64-bit integer
@@ -369,7 +369,7 @@ number guard -- library: <rust-target>/release/stz_number.dll
   ok   reverse_digits(1999999999999999999): the reverse passes i64 -- REFUSED stzenginenumberreversedigits: the engine could not compute this call: the reverse of 1999999999999999999 passes the range of a 64-bit integer
   ok   is_palindrome(1999999999999999999) = 0: its reverse passes i64, so it is no palindrome
   ok   lshift(1, 63) = -2^63
-  (scene wall time: 258 ms)
+  (scene wall time: 141 ms)
 
 number guard: 341 passed, 0 failed, 0 not run, of 341 assertions
 ALL GREEN: 341 of 341

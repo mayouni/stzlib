@@ -4,10 +4,12 @@
 //! the Zig, function by function.
 //!
 //! The Zig LU spreads its elimination over eight threads from n = 1024 (the calibration gate cpu.lu.par_min_n); each
-//! row is eliminated by one worker in the serial order, so the threaded answer is the serial one, bit for bit, and
-//! this port runs the serial path at every size. The calibration file that moves the gate moves no answer.
+//! row is eliminated by one worker in the serial order, so the threaded answer is the serial one, bit for bit. This
+//! port does the same from n = 1024 (measured at n = 1536: 493 to 557 ms on one thread against the Zig's 144 to 153).
+//! The gate is the Zig's default; the calibration file that moves the Zig's gate moves no answer.
 
 use crate::zmath;
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
 
 // ---- LU ----------------------------------------------------------------------------------------------------------
 
@@ -48,6 +50,72 @@ fn lu_eliminate_rows(lu: &mut [f64], n: usize, k: usize, r0: usize, r1: usize) {
     }
 }
 
+/// linalg.zig's gate and its two constants: workers from n = 1024, eight at most, and a step with fewer than 64
+/// rows below the pivot runs on the calling thread.
+const LU_PAR_MIN_N: usize = 1024;
+const LU_WORKERS: usize = 8;
+const LU_MIN_ROWS_PER_STEP: usize = 64;
+
+/// What the workers of one factorisation share (linalg.zig's LuPar). `lu` is set before each step from the
+/// buffer the calling thread owns; the calling thread touches the buffer again only after every worker has counted
+/// itself in `done`.
+struct LuPar {
+    lu: AtomicPtr<f64>,
+    n: usize,
+    k: AtomicUsize,
+    r#gen: AtomicUsize,
+    done: AtomicUsize,
+    nt: usize,
+    quit: AtomicBool,
+}
+
+/// Sets the workers' quit flag when dropped, so that a scope is never left with a worker still waiting.
+struct QuitOnDrop<'a>(&'a AtomicBool);
+impl Drop for QuitOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
+/// One worker: waits for a step, eliminates its band of the rows below the pivot, counts itself done.
+fn lu_worker(sh: &LuPar, tid: usize) {
+    let mut seen = 0usize;
+    loop {
+        while sh.r#gen.load(Ordering::Acquire) == seen {
+            if sh.quit.load(Ordering::Acquire) {
+                return;
+            }
+            std::hint::spin_loop();
+        }
+        seen = sh.r#gen.load(Ordering::Acquire);
+        let n = sh.n;
+        let k = sh.k.load(Ordering::Acquire);
+        let rows = n - (k + 1);
+        let per = rows.div_ceil(sh.nt);
+        let r0 = k + 1 + tid * per;
+        let r1 = (r0 + per).min(n);
+        let base = sh.lu.load(Ordering::Acquire);
+        if r0 < r1 {
+            // SAFETY: `base` is the n*n buffer of this factorisation, set by the calling thread for this step, and
+            // the calling thread does not touch the buffer until `done` reaches `nt`. The pivot row k is read by
+            // every worker and written by none. Row r (r0 <= r < r1, r > k) is written by this worker alone: the
+            // bands of two workers do not overlap. So each slice below is in bounds and no write is shared.
+            unsafe {
+                let pivot_row = std::slice::from_raw_parts(base.add(k * n + k), n - k);
+                for r in r0..r1 {
+                    let row = std::slice::from_raw_parts_mut(base.add(r * n + k), n - k);
+                    let factor = row[0] / pivot_row[0];
+                    row[0] = factor;
+                    if factor != 0.0 {
+                        axpy_neg(&mut row[1..], &pivot_row[1..], factor);
+                    }
+                }
+            }
+        }
+        sh.done.fetch_add(1, Ordering::Release);
+    }
+}
+
 /// Factorise a square row-major matrix; `data` is copied.
 pub fn decompose(data: &[f64], n: usize) -> Lu {
     let mut lu = data[..n * n].to_vec();
@@ -58,6 +126,38 @@ pub fn decompose(data: &[f64], n: usize) -> Lu {
     for &v in data {
         largest_entry = largest_entry.max(v.abs());
     }
+
+    // Workers exist for the whole factorisation or not at all; each step below only decides who eliminates.
+    let want = if n >= LU_PAR_MIN_N {
+        LU_WORKERS.min(std::thread::available_parallelism().map_or(1, |c| c.get()))
+    } else {
+        0
+    };
+    let mut par = LuPar {
+        lu: AtomicPtr::new(std::ptr::null_mut()),
+        n,
+        k: AtomicUsize::new(0),
+        r#gen: AtomicUsize::new(0),
+        done: AtomicUsize::new(0),
+        nt: want,
+        quit: AtomicBool::new(false),
+    };
+    if want < 2 {
+        par.nt = 0;
+    }
+    let par = &par;
+    std::thread::scope(|sc| {
+    // every worker starts, or none is used: a band has exactly one owner, so a missing worker cannot be skipped
+    let mut started = 0;
+    for tid in 0..par.nt {
+        if std::thread::Builder::new().spawn_scoped(sc, move || lu_worker(par, tid)).is_err() {
+            break;
+        }
+        started += 1;
+    }
+    let threaded = par.nt > 1 && started == par.nt;
+    // the workers end when this block is left, by its last line or by a panic
+    let _quit = QuitOnDrop(&par.quit);
 
     for k in 0..n {
         let mut pivot_row = k;
@@ -80,10 +180,20 @@ pub fn decompose(data: &[f64], n: usize) -> Lu {
             perm.swap(k, pivot_row);
             sign = -sign;
         }
-        if k + 1 < n {
+        let rows_below = n - (k + 1);
+        if threaded && rows_below >= LU_MIN_ROWS_PER_STEP {
+            par.lu.store(lu.as_mut_ptr(), Ordering::Release);
+            par.k.store(k, Ordering::Release);
+            par.done.store(0, Ordering::Release);
+            par.r#gen.fetch_add(1, Ordering::Release);
+            while par.done.load(Ordering::Acquire) < par.nt {
+                std::hint::spin_loop();
+            }
+        } else if rows_below > 0 {
             lu_eliminate_rows(&mut lu, n, k, k + 1, n);
         }
     }
+    });
     Lu { lu, perm, sign, n, singular }
 }
 

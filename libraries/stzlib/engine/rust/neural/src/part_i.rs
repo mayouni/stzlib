@@ -14,10 +14,10 @@
 //!   embedding seam by `register`, which rpp_init calls), the forward pass and the attention foundry;
 //! * `vit` -- neural_vit.zig: the tower part H's vision-language model runs on the GPU (`vit::forward`, `vit::invalidate`);
 //! * `kernels` -- the WGSL texts of the two, generated from the Zig sources;
-//! * `ops` -- gpu_ops.zig: a copy of stz_gpu's port (see its head);
-//! * `gpu_verify` -- the part of gpu_verify.zig the attention foundry calls (wake, verify, the result slots): the
-//!   stats library's port of the same subset (engine/rust/stats/src/part_e/gpu_verify.rs), compiled here by path and
-//!   never edited from here, as stz_stats's own umap foundry calls it.
+//! * gpu_ops.zig (the matmul family and the variant table) and gpu_verify.zig (the checker the attention foundry
+//!   calls: wake, verify, the result slots) are the shared crate stz_gpuops, the one port stz_gpu and stz_stats read
+//!   too (GPUOPS-SHARED-01); this library links its own copy of their state -- its own variant table, its own floors
+//!   and result slots -- as the Zig DLL compiles its own gpu_ops.zig and gpu_verify.zig.
 //!
 //! Every name refuses as the seam's input rule does; past it, the differences from the Zig are each module's note, and
 //! here: the runtime path is kept whole (the Zig keeps 511 bytes), the tower's message whole (600 bytes), and a skip
@@ -25,13 +25,10 @@
 
 use crate::{ledger, part_c};
 use stz_gpucore::num::cut_u32;
+use stz_gpuops::ops;
 
 pub mod backbone;
-#[allow(dead_code)]
-#[path = "../../stats/src/part_e/gpu_verify.rs"]
-pub mod gpu_verify;
 pub mod kernels;
-pub mod ops;
 pub mod router;
 pub mod vit;
 

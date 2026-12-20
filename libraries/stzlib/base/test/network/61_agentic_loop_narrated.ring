@@ -66,7 +66,7 @@ Scenario("Agent retries with backoff under a token bucket and trips a breaker")
     Then("the circuit blocked at least 1 task",
         nCircuitBlocks >= 1, TRUE)
     Then("breaker ends OPEN (3 consecutive failures)",
-        StzEngineCircuitState(pCircuit), STZ_CIRCUIT_OPEN)
+        StzEngineCircuitState(pCircuit), StzCircuitOpen())
 
     StzEnginePoolDestroy(pPool)
     StzEngineCircuitDestroy(pCircuit)

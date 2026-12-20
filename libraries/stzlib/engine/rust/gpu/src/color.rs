@@ -8,6 +8,7 @@
 //! Every function keeps the Zig's arithmetic and its order. Colours cross as 0xRRGGBB integers; a channel is its byte
 //! divided by 255. The powers, roots and angles are the standard library's, where the Zig calls its own std.math: the
 //! two may differ in the last bit of a double, which no colour byte shows.
+use stz_zmath::ZigMath;
 
 /// sRGB encoded, each channel 0..1.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,14 +38,14 @@ pub fn srgb_to_linear(v: f64) -> f64 {
     if v <= 0.04045 {
         return v / 12.92;
     }
-    ((v + 0.055) / 1.055).powf(2.4)
+    ((v + 0.055) / 1.055).zpow(2.4)
 }
 
 pub fn linear_to_srgb(v: f64) -> f64 {
     if v <= 0.0031308 {
         return v * 12.92;
     }
-    1.055 * v.powf(1.0 / 2.4) - 0.055
+    1.055 * v.zpow(1.0 / 2.4) - 0.055
 }
 
 pub fn rgb_to_oklab(c: Rgb) -> Lab {
@@ -56,9 +57,9 @@ pub fn rgb_to_oklab(c: Rgb) -> Lab {
     let m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;
     let s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;
 
-    let l_ = l.cbrt();
-    let m_ = m.cbrt();
-    let s_ = s.cbrt();
+    let l_ = l.zcbrt();
+    let m_ = m.zcbrt();
+    let s_ = s.zcbrt();
 
     Lab {
         l: 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
@@ -84,13 +85,13 @@ pub fn oklab_to_rgb(c: Lab) -> Rgb {
 }
 
 pub fn lab_to_lch(c: Lab) -> Lch {
-    let h = c.b.atan2(c.a) * 180.0 / std::f64::consts::PI;
+    let h = c.b.zatan2(c.a) * 180.0 / std::f64::consts::PI;
     Lch { l: c.l, c: (c.a * c.a + c.b * c.b).sqrt(), h: if h < 0.0 { h + 360.0 } else { h } }
 }
 
 pub fn lch_to_lab(c: Lch) -> Lab {
     let rad = c.h * std::f64::consts::PI / 180.0;
-    Lab { l: c.l, a: c.c * rad.cos(), b: c.c * rad.sin() }
+    Lab { l: c.l, a: c.c * rad.zcos(), b: c.c * rad.zsin() }
 }
 
 fn in_gamut(c: Rgb) -> bool {
@@ -186,6 +187,29 @@ pub fn stz_color_chroma(rgb: u32) -> f64 {
     lab_to_lch(rgb_to_oklab(unpack(rgb))).c
 }
 
+// How far apart two colours are, written once (color.zig at stzlib f9da2a22f, HARNESS-COLOURDIST-ONCE-01): the Euclidean
+// distance between the two colours' Oklab points, dE_OK. Unit: Oklab units, L running 0 (black) to 1 (white), so black
+// to white is 1.0; it is not CIE76, CIEDE2000 or a percentage. Colours are sRGB-encoded; nothing is clamped or
+// allocated. Plain functions, as in the Zig: no name is registered for them yet.
+
+/// Oklab distance between two colours already in Oklab. Unit: Oklab units.
+pub fn lab_distance(a: Lab, b: Lab) -> f64 {
+    let dl = a.l - b.l;
+    let da = a.a - b.a;
+    let db = a.b - b.b;
+    (dl * dl + da * da + db * db).sqrt()
+}
+
+/// Oklab distance between two sRGB colours (0..1 channels). Unit: Oklab units.
+pub fn color_distance(a: Rgb, b: Rgb) -> f64 {
+    lab_distance(rgb_to_oklab(a), rgb_to_oklab(b))
+}
+
+/// Oklab distance between two packed 0xRRGGBB colours: the form a per-pixel pass calls. Unit: Oklab units.
+pub fn color_distance_rgb24(a: u32, b: u32) -> f64 {
+    color_distance(unpack(a), unpack(b))
+}
+
 fn rel_lum(c: Rgb) -> f64 {
     0.2126 * srgb_to_linear(c.r) + 0.7152 * srgb_to_linear(c.g) + 0.0722 * srgb_to_linear(c.b)
 }
@@ -215,17 +239,17 @@ pub fn stz_color_contrast_apca(text: u32, bg: u32) -> f64 {
     let t = unpack(text);
     let b = unpack(bg);
 
-    let mut ytxt = 0.2126729 * t.r.powf(trc) + 0.7151522 * t.g.powf(trc) + 0.0721750 * t.b.powf(trc);
-    let mut ybg = 0.2126729 * b.r.powf(trc) + 0.7151522 * b.g.powf(trc) + 0.0721750 * b.b.powf(trc);
+    let mut ytxt = 0.2126729 * t.r.zpow(trc) + 0.7151522 * t.g.zpow(trc) + 0.0721750 * t.b.zpow(trc);
+    let mut ybg = 0.2126729 * b.r.zpow(trc) + 0.7151522 * b.g.zpow(trc) + 0.0721750 * b.b.zpow(trc);
 
     // soft clamp near black: below the threshold, dark values are lifted
     let blk_thrs = 0.022;
     let blk_clmp = 1.414;
     if ytxt < blk_thrs {
-        ytxt += (blk_thrs - ytxt).powf(blk_clmp);
+        ytxt += (blk_thrs - ytxt).zpow(blk_clmp);
     }
     if ybg < blk_thrs {
-        ybg += (blk_thrs - ybg).powf(blk_clmp);
+        ybg += (blk_thrs - ybg).zpow(blk_clmp);
     }
 
     if (ybg - ytxt).abs() < 0.0005 {
@@ -234,11 +258,11 @@ pub fn stz_color_contrast_apca(text: u32, bg: u32) -> f64 {
 
     let out = if ybg > ytxt {
         // dark text on a light background
-        let s = (ybg.powf(0.56) - ytxt.powf(0.57)) * 1.14;
+        let s = (ybg.zpow(0.56) - ytxt.zpow(0.57)) * 1.14;
         if s < 0.1 { 0.0 } else { s - 0.027 }
     } else {
         // light text on a dark background
-        let s = (ybg.powf(0.65) - ytxt.powf(0.62)) * 1.14;
+        let s = (ybg.zpow(0.65) - ytxt.zpow(0.62)) * 1.14;
         if s > -0.1 { 0.0 } else { s + 0.027 }
     };
     out * 100.0
@@ -296,5 +320,54 @@ mod tests {
             assert!(got < prev);
             prev = got;
         }
+    }
+}
+
+#[cfg(test)]
+mod distance_tests {
+    use super::*;
+
+    #[test]
+    fn colour_distance_anchors() {
+        // equal colours are 0 apart; black to white is 1.0 Oklab units (L runs 0..1)
+        assert_eq!(color_distance_rgb24(0x336699, 0x336699), 0.0);
+        assert!((color_distance_rgb24(0x000000, 0xFFFFFF) - 1.0).abs() < 0.001);
+        // pure sRGB red to pure sRGB green, from Ottosson's published Oklab values: 0.5207
+        assert!((color_distance_rgb24(0xFF0000, 0x00FF00) - 0.5207).abs() < 0.002);
+    }
+
+    #[test]
+    fn colour_distance_symmetric_and_triangle() {
+        let cs = [0xFF0000u32, 0x00FF00, 0x0000FF, 0xFFFF00, 0x808080, 0x123456, 0xFFFFFF, 0x000000];
+        for &a in &cs {
+            for &b in &cs {
+                assert_eq!(color_distance_rgb24(a, b), color_distance_rgb24(b, a));
+                for &c in &cs {
+                    assert!(color_distance_rgb24(a, c) <= color_distance_rgb24(a, b) + color_distance_rgb24(b, c) + 1e-12);
+                }
+            }
+        }
+    }
+
+    /// The 64 distances as bits, for a comparison with the same lines printed by Zig (`cargo test -- --ignored`).
+    #[test]
+    #[ignore]
+    fn colour_distance_print_bits() {
+        let cs = [0xFF0000u32, 0x00FF00, 0x0000FF, 0xFFFF00, 0x808080, 0x123456, 0xFFFFFF, 0x000000];
+        for &a in &cs {
+            for &b in &cs {
+                println!("{a:06X} {b:06X} {:016x}", color_distance_rgb24(a, b).to_bits());
+            }
+        }
+    }
+
+    #[test]
+    fn colour_distance_three_layers_agree() {
+        let (a, b) = (0xC0392Bu32, 0x2980B9u32);
+        let d1 = color_distance_rgb24(a, b);
+        let d2 = color_distance(unpack(a), unpack(b));
+        let d3 = lab_distance(rgb_to_oklab(unpack(a)), rgb_to_oklab(unpack(b)));
+        assert_eq!(d1, d2);
+        assert_eq!(d2, d3);
     }
 }

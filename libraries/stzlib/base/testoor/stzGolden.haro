@@ -1,0 +1,200 @@
+# Testoor -- GOLDEN LOGBOOKS. Phase P2b of SOFTANZA_TESTOOR_ROADMAP.md.
+#
+# The Zig core (roadmap P3) is built against these files, and they are written to
+# be read by any language: every input is JSON or plain text, every expected
+# output is JSON or plain text, and nothing here depends on a process, a clock or
+# a file system. The Ring code below is the REFERENCE: it reads the committed
+# inputs, runs the reference judge, and produces the expected files. The guard
+# regenerates them and compares byte for byte, so the goldens cannot drift from
+# the reference, and the Zig core is held to the same bytes.
+#
+# TWO LEVELS.
+#   golden/judge/<case>/     ONE tour. Inputs: record.json (what a face read),
+#                            output.txt (what the child printed, each line preceded
+#                            by its arrival in milliseconds and a TAB), meta.json
+#                            (exit, hung, stderr, wall_ms, seed, the face's ending
+#                            rules as DATA). Expected: expected.json (the tour as
+#                            the logbook writes it), expected.txt (the prose line).
+#   golden/logbook/<case>/   ONE RUN. Input: run.json (which judge cases make the
+#                            run and its scope). Expected: expected.json (the whole
+#                            logbook), expected.txt (the summary), expected.exit
+#                            (the runner's exit code).
+#
+# THE CONVENTIONS A PORT MUST KNOW, because they are where two languages part:
+#   - arrival times in the committed outputs are multiples of 125 ms, so that the
+#     stop times are exact in binary floating point and agree to the millisecond;
+#     the port computes in integer milliseconds and floors the exact difference
+#   - a number in the prose is the shortest decimal (1.25, 0.5, 2)
+#   - files are compared with carriage returns removed, and the directory carries
+#     a .gitattributes marking its files -text so a checkout cannot change a byte
+#
+# Locals are _underscored_; nothing here touches a top-level name.
+
+func TestoorGoldenRead(ptPath)
+	return SubStr(Read(String(ptPath)), Char(13), "")
+end
+# the names of the case folders under pcDir, in order
+func _GoldenCases(ptDir)
+	vtOut = []
+	xE = []
+	try
+		xE = Dir(String(ptDir))
+	catch
+		return []
+	end
+	nN = Len(xE)
+	for i = 1 to nN
+		if StzIsTrue(xE[i][2]) and Left(xE[i][1], 1) != "." and Left(xE[i][1], 1) != "_"
+			vtOut + xE[i][1]
+		end
+	end
+	return Sort(vtOut)
+end
+# the face profile in meta.json, as the judge wants it
+func _GoldenFace(pxJ)
+	vE = []
+	nN = Len(pxJ[:endings])
+	for i = 1 to nN
+		vE + [ pxJ[:endings][i][1], pxJ[:endings][i][2] ]
+	end
+	return [ [:name, pxJ[:name]], [:ext, ""], [:reader, ""], [:program, ""], [:launch, []],
+	         [:ignore, pxJ[:ignore]], [:endings, vE] ]
+end
+# the tour record in record.json, with every field the judge may read
+func _GoldenRecord(pxJ)
+	vStops = []
+	nS = Len(pxJ[:stops])
+	for s = 1 to nS
+		vCl = []
+		nC = Len(pxJ[:stops][s][:claims])
+		for c = 1 to nC
+			xK = pxJ[:stops][s][:claims][c]
+			vCl + [ [:line, xK[:line]], [:kind, xK[:kind]], [:claim, xK[:claim]], [:want, xK[:want]] ]
+		end
+		vStops + [ [:title, pxJ[:stops][s][:title]], [:line, pxJ[:stops][s][:line]], [:claims, vCl] ]
+	end
+	vRoutes = []
+	nR = Len(pxJ[:routes])
+	for r = 1 to nR
+		vRoutes + [ [:item, pxJ[:routes][r][:item]], [:stop, pxJ[:routes][r][:stop]], [:line, pxJ[:routes][r][:line]] ]
+	end
+	return [ [:file, pxJ[:file]], [:readable, pxJ[:readable]], [:why, pxJ[:why]], [:dialect, pxJ[:dialect]],
+	         [:helpers, []], [:lines, pxJ[:lines]], [:ending, "plain"], [:asserts, pxJ[:asserts]],
+	         [:promises, 0], [:markers, 0], [:stops, vStops], [:routes, vRoutes] ]
+end
+# output.txt: "<ms><TAB><text>" per line -> [ [ text, seconds ] ... ]
+func _GoldenLines(ptText)
+	vtL = Str2List(ptText)
+	vOut = []
+	nN = Len(vtL)
+	for i = 1 to nN
+		xT = vtL[i]
+		nTab = SubStr(xT, Char(9))
+		if nTab = 0  loop  end
+		xMs = StzNumberOf(SubStr(xT, 1, nTab - 1))
+		vOut + [ SubStr(xT, nTab + 1, Len(xT) - nTab), xMs / 1000 ]
+	end
+	return vOut
+end
+# ONE tour, judged from its committed inputs: the record, with :run filled in
+func TestoorGoldenVerdict(ptDir)
+	xRecJ = StzJsonToList(TestoorGoldenRead(ptDir + "/record.json"))
+	xMeta = StzJsonToList(TestoorGoldenRead(ptDir + "/meta.json"))
+	xRec = _GoldenRecord(xRecJ)
+	if xMeta[:unreadable] = 1
+		xRec[:flaky] = 0
+		xRec[:flaky_why] = ""
+		xRec[:weather] = []
+		xRec[:run] = _TravJudge(xRec, [], "unreadable", -1, 0)
+		xRec[:run][:end] = "unreadable"
+		return xRec
+	end
+	xFace = _GoldenFace(xMeta[:face])
+	xLines = _GoldenLines(TestoorGoldenRead(ptDir + "/output.txt"))
+	return TestoorVerdict(xRec, xLines, xMeta[:stderr], xMeta[:exit], xMeta[:hung],
+	                      xFace, xMeta[:wall_ms], xMeta[:seed])
+end
+# ONE run, built from the judge cases its run.json names; [ json, prose, exit ]
+func TestoorGoldenLogbook(ptDir, ptJudgeRoot)
+	xJ = StzJsonToList(TestoorGoldenRead(ptDir + "/run.json"))
+	oTr = TravellerQ().Silent().By(xJ[:by]).Timeout(xJ[:timeout_ms]).Seed(xJ[:seed]).Repeat(xJ[:repeat])
+	if xJ[:subject] != ""  oTr.Subject(xJ[:subject])  end
+	if xJ[:refuse_root] != ""
+		# the runner is pointed at a root that is not there: nothing is walked
+		oTr.WalkTopic(xJ[:refuse_root], xJ[:topic])
+	else
+		oTr.Scope(xJ[:root], xJ[:topic])
+		vtFlaky = []
+		nF = Len(xJ[:flaky])
+		for i = 1 to nF
+			vtFlaky + xJ[:flaky][i]
+		end
+		nC = Len(xJ[:cases])
+		for i = 1 to nC
+			xRec = TestoorGoldenVerdict(ptJudgeRoot + "/" + xJ[:cases][i])
+			if ring_find(vtFlaky, xJ[:cases][i]) > 0
+				xRec[:flaky] = 1
+				xRec[:flaky_why] = "walk 1 read " + String(xRec[:run][:state]) + " and walk 2 read something else, both with seed " + String(xJ[:seed])
+			end
+			oTr.AdoptRecord(xRec)
+		end
+		vtSk = []
+		nN = Len(xJ[:skipped])
+		for i = 1 to nN
+			vtSk + xJ[:skipped][i]
+		end
+		oTr.SkippedBy(vtSk)
+		vtTs = []
+		nN = Len(xJ[:topics_skipped])
+		for i = 1 to nN
+			vtTs + xJ[:topics_skipped][i]
+		end
+		oTr.TopicsSkippedBy(vtTs)
+	end
+	return [ oTr.Json(), oTr.Prose(), oTr.ExitCode() ]
+end
+# every expected file the committed inputs produce: [ [ relative path, content ] ... ]
+func TestoorGoldenAll(ptRoot)
+	vOut = []
+	vtJ = _GoldenCases(ptRoot + "/judge")
+	nN = Len(vtJ)
+	for i = 1 to nN
+		xRec = TestoorGoldenVerdict(ptRoot + "/judge/" + vtJ[i])
+		vOut + [ "judge/" + vtJ[i] + "/expected.json", _TravRunJson(xRec) + Char(10) ]
+		vOut + [ "judge/" + vtJ[i] + "/expected.txt", _TravRunProse(xRec) + Char(10) ]
+	end
+	vtL = _GoldenCases(ptRoot + "/logbook")
+	nN = Len(vtL)
+	for i = 1 to nN
+		xLb = TestoorGoldenLogbook(ptRoot + "/logbook/" + vtL[i], ptRoot + "/judge")
+		vOut + [ "logbook/" + vtL[i] + "/expected.json", xLb[1] + Char(10) ]
+		vOut + [ "logbook/" + vtL[i] + "/expected.txt", xLb[2] + Char(10) ]
+		vOut + [ "logbook/" + vtL[i] + "/expected.exit", String(xLb[3]) + Char(10) ]
+	end
+	return vOut
+end
+# (re)write every expected file from the inputs: the human reviews the diff in git
+func TestoorGoldenUpdate(ptRoot)
+	xAll = TestoorGoldenAll(ptRoot)
+	nN = Len(xAll)
+	for i = 1 to nN
+		Write(ptRoot + "/" + xAll[i][1], xAll[i][2])
+	end
+	return nN
+end
+# the expected files whose committed bytes differ from what the reference produces
+# now, or that are missing: [] when the goldens are true
+func TestoorGoldenDiff(ptRoot)
+	vtBad = []
+	xAll = TestoorGoldenAll(ptRoot)
+	nN = Len(xAll)
+	for i = 1 to nN
+		tPath = ptRoot + "/" + xAll[i][1]
+		if not FExists(tPath)
+			vtBad + (xAll[i][1] + " (missing)")
+		elseif TestoorGoldenRead(tPath) != xAll[i][2]
+			vtBad + xAll[i][1]
+		end
+	end
+	return vtBad
+end

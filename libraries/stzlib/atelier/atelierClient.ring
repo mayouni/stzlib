@@ -375,7 +375,7 @@ func _AtelierNum(pn)
 # A narrated test file runs WHOLE as one admission on the resident Atelier
 # (POST /atelier/tour): its top level runs there, in its own folder, and the
 # trail answered is what _narrated.ring would have printed. testoor's judge
-# (_TravJudge, base/testoor/stzTraveller.ring) pairs that trail with the
+# (_TravJudge, base/testoor/stzTraveller.haro) pairs that trail with the
 # reader's claims exactly as it pairs a child's output -- the same court, the
 # same five states, no second judge.
 

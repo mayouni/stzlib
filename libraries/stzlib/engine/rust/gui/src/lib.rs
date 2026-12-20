@@ -18,6 +18,8 @@
 pub mod ffi_c;
 #[path = "../../gpu/src/gpu_text.rs"]
 pub mod gpu_text;
+#[path = "../../gpu/src/zig_fmt.rs"]
+pub mod zig_fmt;
 
 pub mod gui;
 pub mod gui_font;

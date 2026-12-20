@@ -1,0 +1,401 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY (V1.2) - STZMODELJOURNAL                #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : the journal of model calls: a file in which  #
+#                  every answer the loaded model gives is kept,  #
+#                  so a run that restarts reads the answers it   #
+#                  already paid for instead of asking again      #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+# THE JOURNAL OF MODEL CALLS (RADAR-PROCEDURE-01 (b), as adapted 2026-12-10)
+#
+# A program opens a journal on a file. From then on every decoding call to the loaded model is looked up in it first:
+# StzGenerate, StzGenerateXT (and StzAskModel, StzAskModelXT and stzLLMFunction, which go through them),
+# StzOptionProbabilities and a turn of stzNeuralChat. A call asked before -- by the same caller, of the same model, with
+# the same prompt and the same settings -- is answered from the journal, and the model does not run. A call not found
+# runs the model, and its answer is added to the journal, one line, before the answer returns. So a run that restarts
+# after a failure reads the answers it already paid for, and a second run of the same program replays the first.
+#
+# A line holds the call's key (a SHA-256 over what was asked: the prompt itself is not kept), the kind of call, the
+# caller, the model, the tokens the model read and wrote, the milliseconds it took, the answer, and a link: the SHA-256
+# of the line before it and of this line -- an HMAC-SHA-256 under a key when the journal is keyed. A journal whose lines
+# do not follow one another is refused when it is opened, and the refusal names the first line that breaks. A line cut
+# by a crash at the end of the file is set aside, and its call is asked again.
+#
+# Not journaled: streaming (StzStartGeneration), embeddings, reranking and entity reading, whose answers are
+# measurements rather than decisions; and tool calls, which are the agent's own code: their effects pass governance and
+# are written in the security ledger already.
+
+$tStzModelJournal = ""          # the open journal's file; "" when none is open
+$tStzModelJournalKey = ""       # the key of a keyed journal; "" for a plain one
+$tStzModelJournalLink = ""      # the link of the journal's last line
+$vStzModelJournalCalls = []     # call key -> [ answer, kind, caller, tokens read, tokens written, ms ]
+$vStzModelJournalSeen = []      # caller, kind and decision -> 1: the decisions the journal holds
+$vStzModelJournalCallers = []   # [ caller, calls, tokens read, tokens written, decided again ]
+$nStzModelJournalEntries = 0
+$nStzModelJournalAsked = 0
+$nStzModelJournalReplayed = 0
+$nStzModelJournalSavedIn = 0
+$nStzModelJournalSavedOut = 0
+$fStzModelJournalSavedMs = 0.0f
+$nStzModelJournalAgain = 0
+$nStzModelJournalAgainIn = 0
+$nStzModelJournalAgainOut = 0
+$nStzModelJournalTorn = 0
+
+# Opens the journal of model calls on a file, creating the file when it does not exist.
+#
+#   ptPath     the journal's file
+#   returns    the number of calls the journal already holds
+#   note       from now on a call found in the journal is answered from it, and a call not found is added to it
+#   warning    raises an error when another journal is open, when the file is not a journal, when it was written
+#              keyed, and when its lines do not follow one another (the first line that breaks is named)
+#   see        StzOpenModelJournalKeyedBy, StzCloseModelJournal, StzModelJournalReport
+func StzOpenModelJournal(ptPath)
+	return _StzOpenModelJournal(ptPath, "")
+end
+
+# Opens a keyed journal of model calls: each line's link is an HMAC-SHA-256 under a key held in an environment variable.
+#
+#   ptPath     the journal's file
+#   ptVarName  the name of the environment variable that holds the key; the key itself is never written in code
+#   returns    the number of calls the journal already holds
+#   note       a writer without the key cannot add a line the journal accepts, nor change one
+#   warning    raises an error when the variable holds no key, and when the file was written with another key or none
+#   see        StzOpenModelJournal
+func StzOpenModelJournalKeyedBy(ptPath, ptVarName)
+	tKey = SysGet(String(ptVarName))
+	if not IsString(tKey) or tKey = ""
+		StzRaise("StzOpenModelJournalKeyedBy: the variable " + String(ptVarName) + " holds no key.")
+	end
+	return _StzOpenModelJournal(ptPath, tKey)
+end
+
+# Closes the open journal of model calls, and returns its report.
+#
+#   returns    the report StzModelJournalReport gives, taken before the journal closes; [] when none was open
+#   note       calls made after it run the model and are kept nowhere
+#   see        StzOpenModelJournal, StzModelJournalReport
+func StzCloseModelJournal
+	if $tStzModelJournal = ""
+		return []
+	end
+	vReport = StzModelJournalReport()
+	_StzModelJournalReset()
+	return vReport
+end
+
+# Returns whether a journal of model calls is open.
+#
+#   returns    1 when one is open, 0 when none is
+#   see        StzOpenModelJournal
+func StzModelJournalIsOpen
+	if $tStzModelJournal = ""
+		return 0
+	end
+	return 1
+end
+
+# Returns the file of the open journal of model calls.
+#
+#   returns    a text, the file; "" when no journal is open
+#   see        StzOpenModelJournal
+func StzModelJournalFile
+	return $tStzModelJournal
+end
+
+# Returns what the open journal holds, what this run asked and replayed, and what reusing decisions could save.
+#
+#   returns    a list of pairs: :file; :entries, the calls the journal holds; :asked, the calls of this run that
+#              ran the model; :replayed, those answered from the journal; :saved_tokens_in, :saved_tokens_out and
+#              :saved_ms, what the replayed calls cost when they were first asked; :decided_again, the calls whose
+#              decision repeats an earlier one of the same caller and kind, and :decided_again_tokens_in and
+#              :decided_again_tokens_out, their tokens; :torn, 1 when a line cut by a crash was set aside at the
+#              opening; :callers, one row [ caller, calls, tokens in, tokens out, decided again ] for each caller
+#   note       the decision of an option call is its best option; of any other call, its answer. Decided again is
+#              the most a reuse of decided actions (RADAR-DECIDEDREUSE-01) could save, never what it saves
+#   see        StzOpenModelJournal, StzCloseModelJournal
+func StzModelJournalReport
+	if $tStzModelJournal = ""
+		return []
+	end
+	return [ [:file, $tStzModelJournal], [:entries, $nStzModelJournalEntries], [:asked, $nStzModelJournalAsked],
+		[:replayed, $nStzModelJournalReplayed], [:saved_tokens_in, $nStzModelJournalSavedIn],
+		[:saved_tokens_out, $nStzModelJournalSavedOut], [:saved_ms, $fStzModelJournalSavedMs],
+		[:decided_again, $nStzModelJournalAgain], [:decided_again_tokens_in, $nStzModelJournalAgainIn],
+		[:decided_again_tokens_out, $nStzModelJournalAgainOut], [:torn, $nStzModelJournalTorn],
+		[:callers, $vStzModelJournalCallers] ]
+end
+
+func _StzModelJournalReset
+	$tStzModelJournal = ""
+	$tStzModelJournalKey = ""
+	$tStzModelJournalLink = ""
+	$vStzModelJournalCalls = []
+	$vStzModelJournalSeen = []
+	$vStzModelJournalCallers = []
+	$nStzModelJournalEntries = 0
+	$nStzModelJournalAsked = 0
+	$nStzModelJournalReplayed = 0
+	$nStzModelJournalSavedIn = 0
+	$nStzModelJournalSavedOut = 0
+	$fStzModelJournalSavedMs = 0.0f
+	$nStzModelJournalAgain = 0
+	$nStzModelJournalAgainIn = 0
+	$nStzModelJournalAgainOut = 0
+	$nStzModelJournalTorn = 0
+end
+
+func _StzOpenModelJournal(ptPath, ptKey)
+	if $tStzModelJournal != ""
+		StzRaise("StzOpenModelJournal: a journal is open already (" + $tStzModelJournal + "); close it first.")
+	end
+	tPath = String(ptPath)
+	if Trim(tPath) = ""
+		StzRaise("StzOpenModelJournal: a file is required.")
+	end
+	_StzModelJournalReset()
+	tHead = "stzmodeljournal 1 plain"
+	if ptKey != ""
+		tHead = "stzmodeljournal 1 keyed"
+	end
+	bNew = false
+	if StzEngineFileExists(tPath) != 1
+		bNew = true
+	elseif StzEngineFileSize(tPath) = 0
+		bNew = true
+	end
+	if bNew
+		StzEngineFileWrite(tPath, tHead + Char(10))
+		if StzEngineFileExists(tPath) != 1
+			StzRaise("StzOpenModelJournal: the file " + tPath + " could not be written.")
+		end
+		$tStzModelJournalLink = ""
+	else
+		_StzModelJournalRead(tPath, tHead, ptKey)
+	end
+	$tStzModelJournal = tPath
+	$tStzModelJournalKey = ptKey
+	return $nStzModelJournalEntries
+end
+
+# Reads a journal's lines into memory, each checked against the line before it. A text after the last newline is a
+# line a crash cut: it is set aside, and the file rewritten without it, only once every whole line has passed.
+func _StzModelJournalRead(ptPath, ptHead, ptKey)
+	tAll = StzEngineFileRead(ptPath)
+	nAll = Len(tAll)
+	nCut = nAll
+	while nCut > 0 and tAll[nCut] != Char(10)
+		nCut = nCut - 1
+	end
+	tWhole = Left(tAll, nCut)
+	vLines = Str2List(tWhole)
+	nL = Len(vLines)
+	tFirst = ""
+	if nL > 0
+		tFirst = vLines[1]
+	end
+	if tFirst != "stzmodeljournal 1 plain" and tFirst != "stzmodeljournal 1 keyed"
+		StzRaise("StzOpenModelJournal: " + ptPath + " is not a journal of model calls; its first line is not 'stzmodeljournal 1'.")
+	end
+	if tFirst != ptHead
+		if ptKey = ""
+			StzRaise("StzOpenModelJournal: " + ptPath + " was written keyed; open it with StzOpenModelJournalKeyedBy.")
+		end
+		StzRaise("StzOpenModelJournalKeyedBy: " + ptPath + " was written without a key; open it with StzOpenModelJournal.")
+	end
+	tPrev = ""
+	for nAt = 2 to nL
+		tLine = vLines[nAt]
+		if tLine != ""
+			vF = StzSplit(tLine, Char(9))
+			if Len(vF) != 9
+				StzRaise("StzOpenModelJournal: line " + String(nAt) + " of " + ptPath + " is not a line of the journal (" +
+					String(Len(vF)) + " fields where a line has 9); the journal is refused.")
+			end
+			tBody = Left(tLine, Len(tLine) - Len(vF[9]) - 1)
+			tLink = _StzModelJournalLinkOf(tPrev, tBody, ptKey)
+			if tLink != vF[9]
+				StzRaise("StzOpenModelJournal: line " + String(nAt) + " of " + ptPath + " does not follow from the line " +
+					"before it: the journal was changed after it was written, and is refused.")
+			end
+			_StzModelJournalTake(vF[1], vF[2], _StzModelJournalText(vF[3]), _StzModelJournalText(vF[8]),
+				Number(vF[5]), Number(vF[6]), Float(Number(vF[7])))
+			tPrev = tLink
+		end
+	end
+	if nCut < nAll
+		$nStzModelJournalTorn = 1
+		StzEngineFileWrite(ptPath, tWhole)
+	end
+	$tStzModelJournalLink = tPrev
+end
+
+func _StzModelJournalLinkOf(ptPrev, ptBody, ptKey)
+	if ptKey = ""
+		return StzEngineCryptoSha256(ptPrev + "|" + ptBody)
+	end
+	return StzEngineCryptoHmacSha256(ptKey, ptPrev + "|" + ptBody)
+end
+
+# A text field of a line: "x" and the text in hexadecimal, so a tab or a newline inside it is data, and no field is empty.
+func _StzModelJournalField(ptText)
+	return "x" + StzEngineCryptoHexEncode(String(ptText))
+end
+
+func _StzModelJournalText(ptField)
+	if Len(ptField) < 2
+		return ""
+	end
+	return StzEngineCryptoHexDecode(Right(ptField, Len(ptField) - 1))
+end
+
+# Holds one call in memory and counts it: under its caller, and as decided again when the same caller had the same
+# decision from the same kind of call before.
+func _StzModelJournalTake(ptKey, ptKind, ptCaller, ptAnswer, pnIn, pnOut, pfMs)
+	$vStzModelJournalCalls[ptKey] = [ ptAnswer, ptKind, ptCaller, pnIn, pnOut, pfMs ]
+	$nStzModelJournalEntries = $nStzModelJournalEntries + 1
+	tSeen = StzEngineCryptoSha256(StzEngineCryptoHexEncode(ptCaller) + "|" + ptKind + "|" +
+		_StzModelJournalDecisionOf(ptKind, ptAnswer))
+	nAgain = 0
+	if HasKey($vStzModelJournalSeen, tSeen) = 1
+		nAgain = 1
+		$nStzModelJournalAgain = $nStzModelJournalAgain + 1
+		$nStzModelJournalAgainIn = $nStzModelJournalAgainIn + pnIn
+		$nStzModelJournalAgainOut = $nStzModelJournalAgainOut + pnOut
+	else
+		$vStzModelJournalSeen[tSeen] = 1
+	end
+	nC = Len($vStzModelJournalCallers)
+	for nAt = 1 to nC
+		if $vStzModelJournalCallers[nAt][1] = ptCaller
+			$vStzModelJournalCallers[nAt][2] = $vStzModelJournalCallers[nAt][2] + 1
+			$vStzModelJournalCallers[nAt][3] = $vStzModelJournalCallers[nAt][3] + pnIn
+			$vStzModelJournalCallers[nAt][4] = $vStzModelJournalCallers[nAt][4] + pnOut
+			$vStzModelJournalCallers[nAt][5] = $vStzModelJournalCallers[nAt][5] + nAgain
+			return
+		end
+	end
+	Add($vStzModelJournalCallers, [ ptCaller, 1, pnIn, pnOut, nAgain ])
+end
+
+func _StzModelJournalDecisionOf(ptKind, ptAnswer)
+	if ptKind = "options"
+		return _StzOptionResultOf(_StzModelJournalOptionsOf(ptAnswer))[3][2]
+	end
+	return ptAnswer
+end
+
+# The model a call is asked of, as the journal names it: its file's name and size, and its architecture.
+func _StzModelJournalModel
+	return $tStzNeuralModelFile + " " + String($nStzNeuralModelBytes) + " " + String(StzEngineNeuralModelArch())
+end
+
+# The key of a call when a journal is open, "" when none is: a SHA-256 over the kind of call, the caller, the model,
+# the settings and the prompt. The caller is the ambient one (stzPIAgent.Cycle names it), so an agent reads its own
+# answers back and no other caller's.
+func _StzModelJournalKeyOf(ptKind, ptPrompt, ptSettings)
+	if $tStzModelJournal = ""
+		return ""
+	end
+	return StzEngineCryptoSha256(ptKind + "|" + StzEngineCryptoHexEncode(String($tStzCaller)) + "|" +
+		StzEngineCryptoHexEncode(_StzModelJournalModel()) + "|" + StzEngineCryptoHexEncode(ptSettings) + "|" +
+		String(ptPrompt))
+end
+
+# The clock a journaled call starts, in milliseconds; 0 when no journal is open.
+func _StzModelJournalClock
+	if $tStzModelJournal = ""
+		return 0.0f
+	end
+	return Float(StzEngineWatchTimestampMs())
+end
+
+# The journal's answer to a call: [ 1, answer ] when it holds one, [ 0, "" ] when it does not. A replayed answer passes
+# the model's door as a run does -- a shut door withholds a recorded answer too -- and is noted in the security ledger,
+# a model.call record whose text says the answer was replayed (the ledger's kinds are a closed catalogue).
+func _StzModelJournalReplay(ptKey, ptKind)
+	if ptKey = ""
+		return [ 0, "" ]
+	end
+	if HasKey($vStzModelJournalCalls, ptKey) = 0
+		return [ 0, "" ]
+	end
+	vE = $vStzModelJournalCalls[ptKey]
+	_StzNeuralGate()
+	if not StzSecurityLedgerIsOpen()
+		StzOpenSecurityLedger(4096)
+	end
+	StzNoteFact("model.call", "stzModelJournal", String(StzEngineNeuralModelArch()),
+		ptKind + ": " + String(Len(vE[1])) + " bytes replayed from the journal, the model not run")
+	$nStzModelJournalReplayed = $nStzModelJournalReplayed + 1
+	$nStzModelJournalSavedIn = $nStzModelJournalSavedIn + vE[4]
+	$nStzModelJournalSavedOut = $nStzModelJournalSavedOut + vE[5]
+	$fStzModelJournalSavedMs = $fStzModelJournalSavedMs + vE[6]
+	return [ 1, vE[1] ]
+end
+
+# Adds a call the model answered to the open journal: one line, linked to the line before it, written before the
+# answer returns. An answer the engine gave with an error is not kept.
+func _StzModelJournalKeep(ptKey, ptKind, ptAnswer, pfStart)
+	if ptKey = ""
+		return
+	end
+	if StzEngineNeuralGenLastError() != 0
+		return
+	end
+	fMs = Float(StzEngineWatchTimestampMs()) - pfStart
+	nIn = Floor(Float(StzEngineNeuralGenPromptTokens()))
+	nOut = 0
+	if ptKind != "options"
+		nOut = Floor(Float(StzTokenCount(ptAnswer)))
+	end
+	tCaller = String($tStzCaller)
+	tBody = ptKey + Char(9) + ptKind + Char(9) + _StzModelJournalField(tCaller) + Char(9) +
+		_StzModelJournalField(_StzModelJournalModel()) + Char(9) + String(nIn) + Char(9) + String(nOut) + Char(9) +
+		String(fMs) + Char(9) + _StzModelJournalField(ptAnswer)
+	tLink = _StzModelJournalLinkOf($tStzModelJournalLink, tBody, $tStzModelJournalKey)
+	nBefore = StzEngineFileSize($tStzModelJournal)
+	StzEngineFileAppend($tStzModelJournal, tBody + Char(9) + tLink + Char(10))
+	if StzEngineFileSize($tStzModelJournal) <= nBefore
+		StzRaise("StzModelJournal: the answer could not be added to " + $tStzModelJournal + ".")
+	end
+	$tStzModelJournalLink = tLink
+	$nStzModelJournalAsked = $nStzModelJournalAsked + 1
+	_StzModelJournalTake(ptKey, ptKind, tCaller, ptAnswer, nIn, nOut, fMs)
+end
+
+# An option call's answer as the journal keeps it: one line for each option, the option in hexadecimal, a blank, and
+# its probability as a text that reads back to the same number.
+func _StzModelJournalOptionsText(pvProb)
+	tOut = ""
+	nN = Len(pvProb)
+	for nAt = 1 to nN
+		tOut = tOut + StzEngineCryptoHexEncode(String(pvProb[nAt][1])) + " " + String(pvProb[nAt][2]) + Char(10)
+	end
+	return tOut
+end
+
+func _StzModelJournalOptionsOf(ptText)
+	vProb = []
+	vLines = Str2List(ptText)
+	nN = Len(vLines)
+	for nAt = 1 to nN
+		tL = vLines[nAt]
+		if tL != ""
+			nSp = 0
+			nLen = Len(tL)
+			for nB = 1 to nLen
+				if tL[nB] = " "
+					nSp = nB
+					exit
+				end
+			end
+			Add(vProb, [ StzEngineCryptoHexDecode(Left(tL, nSp - 1)), Float(Number(Right(tL, nLen - nSp))) ])
+		end
+	end
+	return vProb
+end

@@ -6,8 +6,11 @@
 //!   spec_sanitize, sanitize_report and the readers of the description compiled last from `wgsl_interp`. What is
 //!   here is the C entry's own work: the page's offsets made into slices, and an answer written into the room the
 //!   page gave, cut as the Zig's Cursor cuts it (whole, or nothing).
-//! * THE HOST CONTRACT (gpu_host.zig: the numbers every host asks the engine for, and the hidden shape's input) is
-//!   carried here exactly -- pure arithmetic, numbers crossing as f64 as every export of this plane does.
+//! * THE HOST CONTRACT (gpu_host.zig: the numbers every host asks the engine for, and the hidden shape's rules) is
+//!   stz_wgsl's `host` too (GPUOPS-SHARED-01) -- the one source stz_gpu.dll and the shared checker read. These
+//!   exports answer a number and nothing else, so they ask its `_sat` rules, which hold a sum or product at the
+//!   largest size where the native library refuses. What is here is the reading of a double as a count, and the
+//!   hidden input written into the page's memory.
 //!
 //! Differences from the Zig's column, beyond the crate's own (an array at offset 0 reads as empty):
 //! * a refusal sentence is kept whole, as stz_wgsl keeps it: wgsl_error writes up to the room given, where the Zig's
@@ -17,44 +20,10 @@
 //!   Zig, writing in place, would read its own writes.
 
 use crate::mem;
+use stz_wgsl::host::{self, DEFAULT_BAND, DEFAULT_REPS, GROUP, MARGIN, VERSION};
 use stz_wgsl::{wgsl, wgsl_interp};
 
-// ---- gpu_host.zig ----------------------------------------------------------------------------------------------------
-
-const VERSION: u32 = 1;
-const GROUP: usize = 256;
-const MARGIN: usize = 256;
-const DEFAULT_BAND: f64 = 0.000001;
-const DEFAULT_REPS: usize = 7;
-const PARAMS_HEAD: usize = 8;
-const PARAMS_MAX: usize = 64;
-
-fn groups(n: usize) -> usize {
-    n.saturating_add(GROUP - 1) / GROUP
-}
-
-fn hidden_count(n: usize) -> usize {
-    let mut b = n.saturating_mul(5) / 7;
-    if b < 1 {
-        b = 1;
-    }
-    if b > 1 && b % 2 == 0 {
-        b -= 1;
-    }
-    b
-}
-
-fn hidden_len(len: usize, n: usize, nb: usize) -> usize {
-    if n == 0 {
-        return 1;
-    }
-    let h = len.saturating_mul(nb) / n;
-    if h < 1 { 1 } else { h }
-}
-
-fn params_bytes(k: usize) -> usize {
-    PARAMS_HEAD.saturating_add(k.saturating_mul(4)).min(PARAMS_MAX)
-}
+// ---- gpu_host.zig: the numbers are stz_wgsl::host's; a double read as a count is this file's ---------------------------
 
 /// A whole double in [0, 2^64) as the integer it is, read from its bits (no float-to-integer cast).
 fn whole_to_u64(t: f64) -> u64 {
@@ -117,22 +86,22 @@ pub extern "C" fn stz_gpu_host_default_reps() -> f64 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn stz_gpu_host_groups(n: f64) -> f64 {
-    num(groups(count(n, 0.0)))
+    num(host::groups_sat(count(n, 0.0)))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn stz_gpu_host_hidden_count(n: f64) -> f64 {
-    num(hidden_count(count(n, 0.0)))
+    num(host::hidden_count_sat(count(n, 0.0)))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn stz_gpu_host_hidden_len(len: f64, n: f64, nb: f64) -> f64 {
-    num(hidden_len(count(len, 0.0), count(n, 0.0), count(nb, 0.0)))
+    num(host::hidden_len_sat(count(len, 0.0), count(n, 0.0), count(nb, 0.0)))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn stz_gpu_host_params_bytes(k: f64) -> f64 {
-    num(params_bytes(count(k, 0.0)))
+    num(host::params_bytes(count(k, 0.0)))
 }
 
 /// The hidden shape's input: the tail of the visible one, reversed element by element (an element is its w floats,
@@ -147,7 +116,7 @@ pub extern "C" fn stz_gpu_host_hidden_input(src: u32, len_floats: f64, w: f64, n
         return 0.0;
     }
     let len = lf / wi;
-    let hl = hidden_len(len, nn, nbb);
+    let hl = host::hidden_len_sat(len, nn, nbb);
     let (s, d) = (mem::at::<f32>(src), mem::at_mut::<f32>(dst));
     for j in 0..hl {
         // e = len - 1 - j: a hidden length past the visible one reads before its start, as the Zig's index would

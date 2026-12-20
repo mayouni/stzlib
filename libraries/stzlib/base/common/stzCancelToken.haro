@@ -8,7 +8,7 @@
 
 	Usage:
 		oTok = new stzCancelToken
-		nId  = StzEnginePoolSubmitWithCancel(pPool, 0, cUrl, oTok.Handle())
+		nId  = StzEnginePoolSubmitWithCancel(nPool, 0, cUrl, oTok.Handle())
 		oTok.Cancel()                 # ask the worker to skip the job
 		...
 		oTok.Destroy()                # free the engine handle
@@ -36,7 +36,7 @@ end
 #   see        stzRetryBudget
 class stzCancelToken from stzObject
 
-	hHandle = ""
+	nHandle = 0
 	# Plain boolean guard -- reliable, unlike comparing a cpointer to
 	# NULL (Ring's typed null trips `= NULL` / isPointer). Paren-less
 	# `new stzCancelToken` does NOT run init(), so every method lazily
@@ -51,7 +51,7 @@ class stzCancelToken from stzObject
 	end
 	def _Ensure
 		if bReady = false
-			hHandle = StzEngineCancelCreate()
+			nHandle = StzEngineCancelCreate()
 			bReady = true
 		end
 	end
@@ -62,7 +62,7 @@ class stzCancelToken from stzObject
 	#@ aka  The opaque engine handle, to hand to StzEnginePoolSubmitWithCancel.
 	def Handle
 		this._Ensure()
-		return pHandle
+		return nHandle
 	end
 	# Raises the cancel flag, so every holder of the token sees IsCancelled() answer TRUE from now on.
 	#
@@ -72,7 +72,7 @@ class stzCancelToken from stzObject
 	#@ aka  Ask any operation carrying this token to stop.
 	def Cancel
 		this._Ensure()
-		StzEngineCancelSignal(pHandle)
+		StzEngineCancelSignal(nHandle)
 		return this
 	end
 	# Raises the cancel flag, exactly as the call that has the other name does.
@@ -82,7 +82,7 @@ class stzCancelToken from stzObject
 	#@ aka  Alias for Cancel() -- matches the engine verb name.
 	def Signal
 		this._Ensure()
-		StzEngineCancelSignal(pHandle)
+		StzEngineCancelSignal(nHandle)
 		return this
 	end
 	# TRUE if the flag has been raised.
@@ -91,7 +91,7 @@ class stzCancelToken from stzObject
 	#   see        Cancel, Signal
 	def IsCancelled
 		this._Ensure()
-		return StzEngineCancelIsCancelled(pHandle) = 1
+		return StzEngineCancelIsCancelled(nHandle) = 1
 	end
 	# Frees the engine flag of the token and marks it unusable.
 	#
@@ -101,8 +101,8 @@ class stzCancelToken from stzObject
 	#@ aka  Free the engine handle. The token must not be used afterwards.
 	def Destroy
 		if bReady = true
-			StzEngineCancelDestroy(hHandle)
-			hHandle = ""
+			StzEngineCancelDestroy(nHandle)
+			nHandle = 0
 			bReady = false
 		end
 		return this

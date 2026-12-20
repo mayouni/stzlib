@@ -1,6 +1,7 @@
 //! The arithmetic of a sound the graph renders, ported from the first half of engine/src/sounddsp.zig (its waveforms,
 //! the RBJ biquad and the ADSR envelope; the earcons and the plucked string after them are part (b)'s): the one
 //! definition of what a sawtooth is. Nothing here allocates or holds state.
+use stz_zmath::ZigMath;
 
 /// The waveform codes of `graphaddosc`.
 pub const WAVE_SINE: u32 = 0;
@@ -47,7 +48,7 @@ pub fn wrap1(x: f64) -> f64 {
 /// The band-limited waveform at phase `ph` (0..1), `dt` the phase advanced per sample (hz / rate).
 pub fn wave_at_bl(waveform: u32, ph: f64, dt: f64) -> f64 {
     match waveform {
-        WAVE_SINE => (2.0 * std::f64::consts::PI * ph).sin(),
+        WAVE_SINE => (2.0 * std::f64::consts::PI * ph).zsin(),
         WAVE_SQUARE => {
             let naive = if ph < 0.5 { 1.0 } else { -1.0 };
             // two jumps a half-period apart: up at 0, down at 0.5
@@ -75,8 +76,8 @@ pub struct Biquad {
 /// The coefficients of a filter of `kind` at `freq` Hz and quality `q`, at `rate`: computed once, when the node is built.
 pub fn biquad_of(kind: u32, freq: f64, q: f64, rate: u32) -> Biquad {
     let w0 = 2.0 * std::f64::consts::PI * freq / f64::from(rate);
-    let cw = w0.cos();
-    let sw = w0.sin();
+    let cw = w0.zcos();
+    let sw = w0.zsin();
     let alpha = sw / (2.0 * q);
     let a0 = 1.0 + alpha;
     let a1 = -2.0 * cw;

@@ -1,0 +1,12 @@
+logic arity guard -- library: <desk-engine>/zig-out/bin/stz_logic.dll
+  ok   32 arguments, the limit itself: load answers 0
+  FAIL a fact of 33 arguments: LOGIC-ARITY-LIMIT (3) -- got 1, wanted 3
+  ok   its text
+  FAIL a term of 33 arguments inside a fact, on line 2: 3 -- got 1, wanted 3
+  ok   its text names line 2
+  FAIL a rule whose premise has 40 arguments: 3 -- got 1, wanted 3
+  ok   its text
+  ok   a syntax error raised with no code set stays LOGIC-SYNTAX (1)
+  FAIL check of 33 arguments: 3 -- got 1, wanted 3
+
+logic arity guard: 5 passed, 4 failed, 0 not run, of 9 assertions

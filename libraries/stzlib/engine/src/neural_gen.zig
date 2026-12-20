@@ -12,6 +12,7 @@
 
 const std = @import("std");
 const embed = @import("neural_embed.zig");
+const ngpu = @import("neural_gpu.zig"); // RADAR-INFERENCECHANNEL-01 (c): whether its hook computed or could compute a row
 const gr = @import("gguf_read.zig"); // SECURITY-MODELDATA-01b: every metadata read checks its type first
 const gm = @import("gbnf_machine.zig");
 const clip = @import("clip_text.zig"); // its Unicode classes (utf8proc), for the LLAMA3 pre-tokenizer
@@ -476,6 +477,19 @@ pub export fn neural_gen_set_threads(one: c_int, many: c_int) callconv(.c) void 
 var g_kv_ids: std.ArrayList(i32) = .{}; // the token ids the cache holds, in order (-1: a picture's row); see prefixKeep
 var g_prefix_reuse: bool = true;
 var g_reused: usize = 0;
+// THE CACHE IS ONE CALLER'S, AND KEEPS ONLY WHAT A FULL READ WOULD COMPUTE THE SAME WAY (RADAR-INFERENCECHANNEL-01 (b),
+// (c), 2026-12-13). Two callers of one process shared the prefix cache: the second's read was 10 to 14 times faster when
+// the first had read the same opening, about one token's worth of time per token held (16 ms on SmolLM2 135M, 45 ms on
+// Qwen 0.5B, 376 ms on Bolt E4B, against a spread of 19 to 329 ms), so a caller could learn another's prompt token by
+// token by guessing. The rows now carry the caller who wrote them, and another caller keeps none. And the GPU hook
+// claims a product by its size, which grows with the rows read at once: rows the hook computed, kept under a
+// continuation the CPU computes, gave logits neither backend gives (SmolLM2: a prompt read alone 3065822821, after the
+// GPU had read another's opening 243509303). A prefix is kept only when no row of it was computed by the hook and the
+// hook cannot reach this read; a follow-up turn by another caller is refused; GPU rows are never saved to a file.
+var g_caller: u64 = 0; // the caller now (neural_gen_set_caller); 0 until one is named
+var g_kv_caller: u64 = 0; // the caller whose reads wrote the rows the cache holds
+var g_kv_gpu: bool = false; // a row the cache holds was computed by the GPU hook (or its scalar fallback)
+var g_fwd_touched: u64 = 0; // the hook's count when the forward now running began (forwardDecodeX): what it adds is this forward's
 var g_rows_out: usize = 1; // rows of logits a forward computes: 1, or k+1 for speculative decoding's verification
 var g_row_best: std.ArrayList(i32) = .{}; // the best token of each of those rows (filled only when there are several)
 
@@ -503,6 +517,8 @@ fn resetKv() void {
     g_kv_shape = .{ 0, 0 };
     g_n_past = 0;
     g_kv_ids.clearRetainingCapacity();
+    g_kv_gpu = false;
+    g_kv_caller = g_caller;
     resetConv();
 }
 
@@ -856,6 +872,7 @@ fn forwardDecode(ids: []const i32) bool {
 
 // forwardDecode with the input rows given (n_embd floats per id) instead of looked up: the embedding entry
 fn forwardDecodeX(ids: []const i32, embd: ?[]const f32) bool {
+    g_fwd_touched = ngpu.touchedTotal(); // RADAR-INFERENCECHANNEL-01 (c): see kvIdsSet
     if (isGemma4()) return if (embd == null) forwardGemma4(ids) else false; // GEMMA4-01: its own graph, text rows only
     if (isLfm3()) return if (embd == null) forwardLfm3(ids) else false; // LFM3: its own graph, text rows only
     const m = mctx() orelse return false;
@@ -1438,6 +1455,7 @@ const GEN_OK: c_int = 0;
 const GEN_NO_GENERATOR: c_int = 1;
 const GEN_PROMPT_TOO_LONG: c_int = 2;
 const GEN_FORWARD_FAILED: c_int = 3;
+const GEN_OTHER_CALLER: c_int = 4; // a follow-up turn on rows another caller wrote (RADAR-INFERENCECHANNEL-01 (b))
 
 var g_last_error: c_int = GEN_OK;
 var g_truncated: bool = false;
@@ -1504,6 +1522,11 @@ pub export fn neural_gen_start_x(text: [*c]const u8, len: usize, max_new: c_int,
     encode(text[0..len], &ids);
     if (ids.items.len == 0) return 0;
     var prompt = ids.items;
+    // a follow-up turn continues the rows the cache holds: only the caller who wrote them may (RADAR-INFERENCECHANNEL-01)
+    if (reset == 0 and g_n_past > 0 and g_kv_caller != g_caller) {
+        g_last_error = GEN_OTHER_CALLER;
+        return 0;
+    }
     // a follow-up turn drops the leading BOS the encoder prepends (history
     // already opened the sequence)
     if (reset == 0 and g_add_bos and prompt.len > 0 and prompt[0] == g_bos)
@@ -1861,6 +1884,10 @@ const GenSlot = struct {
     kv_shape: [2]usize = .{ 0, 0 },
     n_past: usize = 0,
     kv_ids: std.ArrayList(i32) = .{},
+    // the record of whose rows the cache holds and how they were computed travels with the cache (RADAR-INFERENCECHANNEL-01);
+    // the caller now (g_caller) is the process's, not a model's, and stays
+    kv_caller: u64 = 0,
+    kv_gpu: bool = false,
     cvctx: ?*c.ggml_context = null,
     cv: std.ArrayList(*c.ggml_tensor) = .{},
     cv_cap: usize = 0,
@@ -1891,6 +1918,8 @@ fn swapGen(s: *GenSlot) void {
     std.mem.swap([2]usize, &g_kv_shape, &s.kv_shape);
     std.mem.swap(usize, &g_n_past, &s.n_past);
     std.mem.swap(std.ArrayList(i32), &g_kv_ids, &s.kv_ids);
+    std.mem.swap(u64, &g_kv_caller, &s.kv_caller);
+    std.mem.swap(bool, &g_kv_gpu, &s.kv_gpu);
     std.mem.swap(?*c.ggml_context, &g_cvctx, &s.cvctx);
     std.mem.swap(std.ArrayList(*c.ggml_tensor), &g_cv, &s.cv);
     std.mem.swap(usize, &g_cv_cap, &s.cv_cap);
@@ -2346,6 +2375,10 @@ test "prompt lookup drafts what followed the latest earlier occurrence of the te
 // vocabulary.
 
 fn kvIdsSet(n_past: usize, ids: []const i32, rows: bool) void {
+    // the rows this forward wrote: whose, and whether the GPU hook computed any of them (its count moved since the
+    // forward began: products it computed for other work between forwards are not counted)
+    if (ngpu.touchedTotal() != g_fwd_touched) g_kv_gpu = true;
+    g_kv_caller = g_caller;
     if (g_kv_ids.items.len > n_past) g_kv_ids.shrinkRetainingCapacity(n_past);
     if (g_kv_ids.items.len != n_past) { // a gap: the record cannot say what the cache holds any more
         g_kv_ids.clearRetainingCapacity();
@@ -2357,9 +2390,43 @@ fn kvIdsSet(n_past: usize, ids: []const i32, rows: bool) void {
     };
 }
 
-// how much of `prompt` the cache already holds, leaving at least its last token to read
+// Whether the GPU hook could claim a product of a full read of a prompt of n_prompt tokens. Counted exactly, since the
+// library names the runtime at every load (engine/stz_neural.haro) and the hook is then armed in every program: a weight
+// of a type the hook never takes does not count; the embedding tables are read by row, not multiplied; the output
+// weight ("output.weight", or the token table when the two are tied) multiplies only the rows of logits a forward
+// computes; every other weight multiplies at most one chunk of the prompt's rows. A shorter read (what follows a kept
+// prefix) multiplies fewer rows, so when a full read cannot be claimed, neither can it.
+fn hookReaches(n_prompt: usize) bool {
+    const m = mctx() orelse return false;
+    const rows: f64 = @floatFromInt(@min(n_prompt, prefill_chunk));
+    const rows_out: f64 = @floatFromInt(@max(g_rows_out, 1));
+    var widest: f64 = 0;
+    var out_kn: f64 = 0;
+    var embd_kn: f64 = 0;
+    var has_output = false;
+    var t = c.ggml_get_first_tensor(m);
+    while (t != null) : (t = c.ggml_get_next_tensor(m, t)) {
+        if (!ngpu.typeClaimable(@intCast(t.*.type))) continue;
+        const name = std.mem.span(c.ggml_get_name(t));
+        const kn = @as(f64, @floatFromInt(t.*.ne[0])) * @as(f64, @floatFromInt(t.*.ne[1]));
+        if (std.mem.eql(u8, name, "output.weight")) {
+            has_output = true;
+            out_kn = kn;
+        } else if (std.mem.eql(u8, name, "token_embd.weight")) {
+            embd_kn = kn;
+        } else if (std.mem.indexOf(u8, name, "token_embd") == null and kn > widest) {
+            widest = kn;
+        }
+    }
+    const out = if (has_output) out_kn else embd_kn;
+    return ngpu.couldClaim(rows * widest) or ngpu.couldClaim(rows_out * out);
+}
+
+// how much of `prompt` the cache already holds, leaving at least its last token to read: nothing of another caller's
+// rows, of rows the GPU hook computed, or while the hook could compute this read (RADAR-INFERENCECHANNEL-01)
 fn prefixKeep(prompt: []const i32) usize {
     if (!g_prefix_reuse or prompt.len < 2 or g_kv_ids.items.len < g_n_past) return 0;
+    if (g_kv_caller != g_caller or g_kv_gpu or hookReaches(prompt.len)) return 0;
     const held = g_kv_ids.items[0..g_n_past];
     var n: usize = 0;
     while (n < held.len and n < prompt.len - 1 and held[n] >= 0 and held[n] == prompt[n]) n += 1;
@@ -2368,6 +2435,15 @@ fn prefixKeep(prompt: []const i32) usize {
 
 pub export fn neural_gen_set_prefix_reuse(on: c_int) callconv(.c) void {
     g_prefix_reuse = on != 0;
+}
+/// names the caller of the reads that follow (an agent, a session): the cache keeps nothing of another caller's rows
+/// and refuses a follow-up turn on them. An empty name is the process's own caller, the one before any is named.
+pub export fn neural_gen_set_caller(key: [*c]const u8, len: usize) callconv(.c) void {
+    g_caller = if (key == null or len == 0) 0 else std.hash.Wyhash.hash(0x5ca11e7, key[0..len]);
+}
+/// 1 when some row the cache holds was computed by the GPU hook (so no prefix of it is kept or saved)
+pub export fn neural_gen_cache_gpu_rows() callconv(.c) c_int {
+    return if (g_kv_gpu) 1 else 0;
 }
 /// tokens of the last fresh prompt that the cache already held (not read again)
 pub export fn neural_gen_reused_tokens() callconv(.c) c_int {
@@ -2388,6 +2464,7 @@ const PX_OTHER_SHAPE: c_int = 4;
 const PX_SIZE: c_int = 5;
 const PX_VALUES: c_int = 6;
 const PX_NOTHING: c_int = 7;
+const PX_GPU_ROWS: c_int = 8; // the GPU hook computed rows of it: a file would carry another arithmetic's numbers
 var g_prefix_status: c_int = PX_OK;
 pub export fn neural_gen_prefix_status() callconv(.c) c_int {
     return g_prefix_status;
@@ -2418,6 +2495,10 @@ pub export fn neural_gen_prefix_save(path: [*c]const u8, n_c: c_int) callconv(.c
     const hex = embed.modelHex() orelse return 0;
     if (g_kvctx == null or g_n_past == 0 or g_kv_ids.items.len < g_n_past) return 0;
     if (g_cv.items.len > 0) return 0; // a convolution's state is not in the file format (LFM3): in-memory reuse only
+    if (g_kv_gpu) {
+        g_prefix_status = PX_GPU_ROWS;
+        return 0;
+    }
     const n: usize = if (n_c <= 0) g_n_past else @min(@as(usize, @intCast(n_c)), g_n_past);
     for (g_kv_ids.items[0..n]) |t| if (t < 0) return 0; // picture rows have no token to key them by
     const layers = g_kt.items.len;

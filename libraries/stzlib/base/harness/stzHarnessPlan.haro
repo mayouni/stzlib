@@ -1,0 +1,251 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY - STZHARNESSPLAN                        #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : stzHarnessPlan -- what a sound harness      #
+#                  implies and the file never states            #
+#                  (HARNESS-MODEL.md, section 7): the steps of  #
+#                  building it, and for each step what a        #
+#                  camera or a ruler should find on the board.  #
+#                                                              #
+#                  Nothing here is stored in the .harness file, #
+#                  so the file cannot disagree with itself. The #
+#                  lengths along a path come from stzPlanePath  #
+#                  (HARNESS-REQS-01, REQ-05), not from a second #
+#                  copy of that geometry.                       #
+#                                                              #
+#                  Written in Haro (HARNESS-REQS-01, REQ-03,    #
+#                  item 5).                                     #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+# The points of a path in the opposite order.
+func StzHarnessReversed(pvPoints)
+	vOut = []
+	nN = Len(pvPoints)
+	for i = 1 to nN
+		vOut + pvPoints[nN - i + 1]
+	end
+	return vOut
+end
+
+# Derives the steps of building a sound harness and, for each, what to look for on the board.
+#
+# Give it a stzHarness that has no finding. One step is made per wire, in the order of the harness's
+# sequence when it has one and in file order for any wire it leaves out; then one per fixing; then one
+# per covering. A wire step holds the wire's path on the board (the paths of its segments joined end to
+# end, each walked in the direction the wire travels), the colour, stripe and diameter of its wire
+# type, the places of its two ends (the holders of its two connectors), and the two bands: how far
+# the laid wire may lie from its path (the on-path tolerance) and how far an end may lie from its
+# holder (the end-place tolerance). A fixing step holds its point on the board and the direction of
+# the path there; a covering step holds its stretch of the path as a line of points. A step is a
+# vector of [ name, value ] pairs; Steps answers all of them in order.
+#
+#   receiver   o1 = new stzHarnessPlan(oHarness)
+#   example    ? o1.NumberOfSteps()
+#              #--> 7
+#   see        stzHarness, stzPlanePath
+class stzHarnessPlan
+
+	@vSteps = []
+
+	# Derives the steps from a harness that has no finding.
+	#
+	#   poHarness   a stzHarness
+	#   returns     nothing; the steps are derived
+	#   warning     a harness with findings is refused by name, with its first finding
+	#   see         Steps
+	def init(poHarness)
+		@vSteps = []
+		if not poHarness.IsSound()
+			vF = poHarness.Findings()
+			StzRaise("A harness with findings has no plan: " + vF[1][3][2] + ": " + vF[1][5][2] + ". Judge it first with Findings.")
+		end
+		this._Build(poHarness)
+	end
+
+	# Returns every step in order, each a vector of [ name, value ] pairs.
+	#
+	#   returns    a vector of steps
+	def Steps
+		return @vSteps
+	end
+
+	# Returns how many steps there are.
+	#
+	#   returns    an integer
+	def NumberOfSteps
+		return Len(@vSteps)
+	end
+
+	# Returns the step of an element, or an empty vector when it has none.
+	#
+	#   ptId       the identifier of a wire, a fixing or a covering
+	#   returns    a step
+	def StepOf(ptId)
+		nN = Len(@vSteps)
+		for i = 1 to nN
+			if StzHarnessField(@vSteps[i], "id") = ptId
+				return @vSteps[i]
+			end
+		end
+		return []
+	end
+
+	def _Build(poH)
+		vWires = poH.OfKind("wire")
+		vOrder = []
+		vSeq = poH.OfKind("sequence")
+		if Len(vSeq) > 0
+			vIds = StzHarnessSplit(StzHarnessField(vSeq[1], "wires"), ",")
+			for i = 1 to Len(vIds)
+				for j = 1 to Len(vWires)
+					if StzHarnessField(vWires[j], "id") = vIds[i] and not this._Listed(vOrder, vIds[i])
+						vOrder + vWires[j]
+					end
+				end
+			end
+		end
+		for j = 1 to Len(vWires)
+			if not this._Listed(vOrder, StzHarnessField(vWires[j], "id"))
+				vOrder + vWires[j]
+			end
+		end
+		for i = 1 to Len(vOrder)
+			this._WireStep(poH, vOrder[i])
+		end
+		vFix = poH.OfKind("fixing")
+		for i = 1 to Len(vFix)
+			this._FixingStep(poH, vFix[i])
+		end
+		vCov = poH.OfKind("covering")
+		for i = 1 to Len(vCov)
+			this._CoveringStep(poH, vCov[i])
+		end
+	end
+
+	def _Listed(pvEls, ptId)
+		for i = 1 to Len(pvEls)
+			if StzHarnessField(pvEls[i], "id") = ptId
+				return true
+			end
+		end
+		return false
+	end
+
+	# The place of a connector's holder as [ x, y ] floats, or an empty vector when it has none.
+	def _HolderPlace(poH, ptConnector)
+		vH = poH.OfKind("holder")
+		for i = 1 to Len(vH)
+			if StzHarnessField(vH[i], "connector") = ptConnector
+				return [ StzHarnessNum(StzHarnessField(vH[i], "x")), StzHarnessNum(StzHarnessField(vH[i], "y")) ]
+			end
+		end
+		return []
+	end
+
+	def _WireStep(poH, pvWire)
+		tFrom = poH.EndConnector(StzHarnessField(pvWire, "from"))
+		tTo = poH.EndConnector(StzHarnessField(pvWire, "to"))
+		tCur = StzHarnessField(poH.Element("connector", tFrom), "node")
+		vPts = []
+		vRoute = StzHarnessSplit(StzHarnessField(pvWire, "route"), ",")
+		for i = 1 to Len(vRoute)
+			vSeg = poH.Element("segment", vRoute[i])
+			vP = poH.PathPoints(vRoute[i])
+			if StzHarnessField(vSeg, "from") = tCur
+				tCur = StzHarnessField(vSeg, "to")
+			else
+				vP = StzHarnessReversed(vP)
+				tCur = StzHarnessField(vSeg, "from")
+			end
+			for j = 1 to Len(vP)
+				if not (i > 1 and j = 1)
+					vPts + vP[j]
+				end
+			end
+		end
+		vType = poH.Element("wiretype", StzHarnessField(pvWire, "type"))
+		fDiameter = 0.0f
+		if StzHarnessIsNumber(StzHarnessField(vType, "diameter"))
+			fDiameter = StzHarnessNum(StzHarnessField(vType, "diameter"))
+		end
+		oPath = new stzPlanePath(vPts)
+		vStep = [ [ "step", Len(@vSteps) + 1 ], [ "kind", "wire" ], [ "id", StzHarnessField(pvWire, "id") ],
+			  [ "path", oPath.Points() ], [ "length", oPath.Length() ],
+			  [ "colour", StzHarnessField(vType, "colour") ], [ "stripe", StzHarnessField(vType, "stripe") ],
+			  [ "stripe2", StzHarnessField(vType, "stripe2") ], [ "diameter", fDiameter ],
+			  [ "from_place", this._HolderPlace(poH, tFrom) ], [ "to_place", this._HolderPlace(poH, tTo) ],
+			  [ "band", poH.ToleranceReach("on-path") ], [ "end_band", poH.ToleranceReach("end-place") ] ]
+		@vSteps + vStep
+	end
+
+	# A distance along a segment: the written distance when there is one (KBL calls it the more binding value),
+	# else the fraction of the segment's length.
+	def _Along(pvEl, ptFrac, ptAbs, pfSegLength)
+		if StzHarnessIsNumber(StzHarnessField(pvEl, ptAbs))
+			return StzHarnessNum(StzHarnessField(pvEl, ptAbs))
+		end
+		return StzHarnessNum(StzHarnessField(pvEl, ptFrac)) * pfSegLength
+	end
+
+	# Carries a distance along the segment (counted on its stated length) onto its path on the board, as a fraction
+	# of that path's own length, so a board path a little off the stated length still ends where the segment does.
+	def _OnPath(poPath, pfDistance, pfSegLength)
+		fL = poPath.Length()
+		fD = pfDistance / pfSegLength * fL
+		if fD < 0.0f
+			fD = 0.0f
+		end
+		if fD > fL
+			fD = fL
+		end
+		return fD
+	end
+
+	def _FixingStep(poH, pvFix)
+		vSeg = poH.Element("segment", StzHarnessField(pvFix, "segment"))
+		fSegLen = StzHarnessNum(StzHarnessField(vSeg, "length"))
+		oPath = new stzPlanePath(poH.PathPoints(StzHarnessField(vSeg, "id")))
+		fAlong = this._Along(pvFix, "at", "abs", fSegLen)
+		fD = this._OnPath(oPath, fAlong, fSegLen)
+		vStep = [ [ "step", Len(@vSteps) + 1 ], [ "kind", "fixing" ], [ "id", StzHarnessField(pvFix, "id") ],
+			  [ "segment", StzHarnessField(vSeg, "id") ], [ "along", fAlong ],
+			  [ "point", oPath.PointAt(fD) ], [ "direction", oPath.DirectionAt(fD) ] ]
+		@vSteps + vStep
+	end
+
+	def _CoveringStep(poH, pvCov)
+		vSeg = poH.Element("segment", StzHarnessField(pvCov, "segment"))
+		fSegLen = StzHarnessNum(StzHarnessField(vSeg, "length"))
+		oPath = new stzPlanePath(poH.PathPoints(StzHarnessField(vSeg, "id")))
+		fA = this._Along(pvCov, "start", "abs-start", fSegLen)
+		fB = this._Along(pvCov, "end", "abs-end", fSegLen)
+		fD0 = this._OnPath(oPath, fA, fSegLen)
+		fD1 = this._OnPath(oPath, fB, fSegLen)
+		vPts = [ oPath.PointAt(fD0) ]
+		vAt = oPath.DistancesOfPoints()
+		vAll = oPath.Points()
+		for i = 1 to Len(vAt)
+			if vAt[i] > fD0 and vAt[i] < fD1
+				vPts + vAll[i]
+			end
+		end
+		vPts + oPath.PointAt(fD1)
+		tPitch = StzHarnessField(pvCov, "pitch")
+		fPitch = 0.0f
+		if StzHarnessIsNumber(tPitch)
+			fPitch = StzHarnessNum(tPitch)
+		end
+		vStep = [ [ "step", Len(@vSteps) + 1 ], [ "kind", "covering" ], [ "id", StzHarnessField(pvCov, "id") ],
+			  [ "segment", StzHarnessField(vSeg, "id") ], [ "from_along", fA ], [ "to_along", fB ],
+			  [ "stretch", vPts ], [ "pitch", fPitch ] ]
+		@vSteps + vStep
+	end
+end
+
+# Derives the plan of a harness from the text of a .harness file.
+func StzHarnessPlanQ(poHarness)
+	return new stzHarnessPlan(poHarness)
+end

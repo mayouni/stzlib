@@ -22,7 +22,7 @@
 //! * a weight's size that does not fit the machine's sizes (the Zig's ReleaseSafe multiplication stops the host there)
 //!   fails the node's GPU route, which the scalar product then keeps (counted as a fallback).
 
-use crate::part_i::ops;
+use stz_gpuops::ops;
 use std::ffi::{c_int, c_void};
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -467,7 +467,34 @@ pub fn try_mul_mat(ith: c_int, op: *mut g::GgmlTensor) -> c_int {
         return keep_promise(op);
     }
     lock(&COUNTS)[0] += 1.0;
+    TOUCHED.fetch_add(1, Ordering::AcqRel);
     1
+}
+
+/// RADAR-INFERENCECHANNEL-01 (c): products this hook computed, on the device or by its scalar fallback -- never reset,
+/// so the decoder can tell whether a forward's rows were computed here (another arithmetic than ggml's CPU kernels).
+static TOUCHED: AtomicU64 = AtomicU64::new(0);
+
+/// touchedTotal: the products this hook has computed since the process began.
+pub fn touched_total() -> u64 {
+    TOUCHED.load(Ordering::Acquire)
+}
+
+/// typeClaimable: whether the hook takes products of a weight of this ggml type at all (shape_eligible's types).
+pub fn type_claimable(ty: g::ggml_type) -> bool {
+    ty == g::GGML_TYPE_F32 || ty == g::GGML_TYPE_F16 || ty == g::GGML_TYPE_Q8_0
+}
+
+/// couldClaim: whether the hook could claim a product of `work` multiply-adds now: a runtime is named, the device has
+/// not failed, and the threshold is within reach.
+pub fn could_claim(work: f64) -> bool {
+    if lock(&RUNTIME_PATH).is_empty() {
+        return false;
+    }
+    if STATE.load(Ordering::Acquire) == ST_FAILED {
+        return false;
+    }
+    work >= threshold()
 }
 
 /// The GPU failed mid-node after the other threads answered "claimed": the scalar product keeps the promise, and no
@@ -477,6 +504,7 @@ fn keep_promise(op: *mut g::GgmlTensor) -> c_int {
     // SAFETY: an eligible node.
     unsafe { scalar_matmul(op) };
     lock(&COUNTS)[1] += 1.0;
+    TOUCHED.fetch_add(1, Ordering::AcqRel);
     1
 }
 

@@ -12,6 +12,7 @@ use crate::geo_geodesy;
 use crate::geo_projection::{self, Projection};
 use crate::zig::{clamp, ff, fmod_zig, pow, usize_from};
 use std::f64::consts::PI;
+use stz_zmath::ZigMath;
 
 const DEG: f64 = PI / 180.0;
 
@@ -42,11 +43,11 @@ pub fn sun_at(jd: f64) -> Sun {
     let n = jd - 2451545.0;
     let mean_lon = wrap360(280.460 + 0.9856474 * n);
     let mean_anom = wrap360(357.528 + 0.9856003 * n) * DEG;
-    let ecl_lon = (mean_lon + 1.915 * mean_anom.sin() + 0.020 * (2.0 * mean_anom).sin()) * DEG;
+    let ecl_lon = (mean_lon + 1.915 * mean_anom.zsin() + 0.020 * (2.0 * mean_anom).zsin()) * DEG;
     let obliq = (23.439 - 0.0000004 * n) * DEG;
-    let sin_dec = obliq.sin() * ecl_lon.sin();
-    let dec = clamp(sin_dec, -1.0, 1.0).asin() / DEG;
-    let ra = (obliq.cos() * ecl_lon.sin()).atan2(ecl_lon.cos()) / DEG;
+    let sin_dec = obliq.zsin() * ecl_lon.zsin();
+    let dec = clamp(sin_dec, -1.0, 1.0).zasin() / DEG;
+    let ra = (obliq.zcos() * ecl_lon.zsin()).zatan2(ecl_lon.zcos()) / DEG;
     let gmst_h = fmod_zig(18.697374558 + 24.06570982441908 * n, 24.0);
     let gmst_deg = gmst_h * 15.0;
     let lon = wrap180(ra - gmst_deg);
@@ -77,9 +78,9 @@ pub fn terminator(sun: Sun, angle_deg: f64, n: usize, out: &mut [f64]) -> usize 
     let l0 = sun.lon * DEG;
     for i in 0..n {
         let b = 2.0 * PI * ff(i) / ff(n - 1);
-        let sf = f0.sin() * r.cos() + f0.cos() * r.sin() * b.cos();
-        let f2 = clamp(sf, -1.0, 1.0).asin();
-        let l2 = l0 + (b.sin() * r.sin() * f0.cos()).atan2(r.cos() - f0.sin() * sf);
+        let sf = f0.zsin() * r.zcos() + f0.zcos() * r.zsin() * b.zcos();
+        let f2 = clamp(sf, -1.0, 1.0).zasin();
+        let l2 = l0 + (b.zsin() * r.zsin() * f0.zcos()).zatan2(r.zcos() - f0.zsin() * sf);
         out[i * 2] = wrap180(l2 / DEG);
         out[i * 2 + 1] = f2 / DEG;
     }
@@ -95,8 +96,8 @@ pub fn solar_elevation(sun: Sun, lon_deg: f64, lat_deg: f64) -> f64 {
     let f1 = sun.lat * DEG;
     let f2 = lat_deg * DEG;
     let dl = (lon_deg - sun.lon) * DEG;
-    let cz = f1.sin() * f2.sin() + f1.cos() * f2.cos() * dl.cos();
-    90.0 - clamp(cz, -1.0, 1.0).acos() / DEG
+    let cz = f1.zsin() * f2.zsin() + f1.zcos() * f2.zcos() * dl.zcos();
+    90.0 - clamp(cz, -1.0, 1.0).zacos() / DEG
 }
 
 pub struct ScaleBar {
@@ -177,7 +178,7 @@ fn nice_number(x: f64) -> f64 {
     if !(x > 0.0) || !x.is_finite() {
         return 0.0;
     }
-    let e = x.log10().floor();
+    let e = x.zlog10().floor();
     let p10 = pow(10.0, e);
     let m = x / p10;
     let nice: f64 = if m < 1.5 {
@@ -227,7 +228,7 @@ fn sample_at(g: &Grid, u: &[f64], v: &[f64], lon: f64, lat: f64) -> Option<[f64;
 
 fn deriv_at(g: &Grid, u: &[f64], v: &[f64], lon: f64, lat: f64) -> Option<[f64; 2]> {
     let w = sample_at(g, u, v, lon, lat)?;
-    let cf = (lat * DEG).cos();
+    let cf = (lat * DEG).zcos();
     if cf.abs() < 1e-6 {
         return None;
     }

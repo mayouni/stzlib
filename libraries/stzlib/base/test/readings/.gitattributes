@@ -1,0 +1,5 @@
+# The GAP files and their licence are kept byte for byte (their SHA-256 is in README.md), and a journal is
+# replayed by its keys: LF on every checkout
+*.tsv text eol=lf
+GAP-LICENSE.txt text eol=lf
+*.journal text eol=lf

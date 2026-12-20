@@ -1,0 +1,166 @@
+# Wave 4 of the switch
+
+Prepared 2026-12-20 by the stzlib-rust desk. Step S3 of `SWITCH-PLAN.md`, fourth wave: the groups over large vendored
+trees. It runs after waves 1 to 3 (`WAVE-1.md`, `WAVE-2.md`, `WAVE-3.md`), on the shared engine's build with Rust groups
+(S2, `S2-BUILD-SPEC.md`, the Haro desk's).
+
+## The groups (8, and stz_softanzuter), in three parts
+
+    stz_gpu stz_image stz_testoor stz_ws stz_crypto stz_neural stz_http stz_reactor
+
+stz_gpu and stz_neural build for `x86_64-pc-windows-gnullvm` (C++-backed); the other six for `x86_64-pc-windows-gnu`.
+No group of the eight takes a handle another one makes: stz_gpu, stz_stats and stz_neural each compile the shared crates
+stz_gpucore and stz_gpuops into themselves (GPUOPS-SHARED-01), and pass no object between them. So the wave can split.
+
+Three of the eight have a row open in `SWITCH-READY.md`, and S4 says a group whose row is not settled does not switch:
+
+| Part | Groups | When |
+|---|---|---|
+| 4a | stz_gpu, stz_image, stz_testoor, stz_ws, stz_crypto | Ready now |
+| 4b | stz_neural, stz_http, stz_reactor | Each when its own row is settled; they do not wait on each other |
+| 4c | stz_agentslots (stz_softanzuter, renamed) | Ready: the rename is done (below) |
+
+The three rows:
+
+- **stz_neural: SUBSTRATE-CPU-SPEED-01**, the substrate compass's, through Central. The Rust library is built at
+  x86-64-v2, where the shared Zig is built above it: the same answers, and the model programs take longer (2,091 s
+  against 1,195 s, measured at the S1 sweep). Its guard is green, heavy scene included.
+- **stz_http: HTTP-GZIP-01**, open with the Haro desk. The Rust is HTTP/1.1 over the standard library where the Zig is
+  libcurl with HTTP/2, so `network/71_http2` fails on Rust ("it is libcurl") by design; a body past 4 MiB is read where
+  the Zig answers -2, so `network/73_http_loopback` fails its overflow assertion; and a gzip body comes back as it came
+  with status 200, where the Zig's libcurl (built without zlib) answers -1, so `network/72_http_features` passes one more
+  assertion on Rust and still fails the decoded-body one, as it does on Zig.
+- **stz_reactor: the version text**, the library desk's. `reactive/55_reactor` and `reactive/57_reactor_async_tcp`
+  check that the version looks like libuv 1.x; the Rust answers "stz_reactor 1 (Rust standard library ...)". The kill
+  before the child starts answers -4, as reactor.zig documents; the Zig's -4083 is a Zig defect, not copied.
+
+The rehearsal below finds exactly those five programs and nothing else against any of the eight groups.
+
+**stz_wasm** is in the plan's wave-4 row and has no part here: it is built for the browser (wasm32), the shared engine
+has no `stz_wasm.dll`, and so nothing switches in the shared folder. Its Zig source is deleted at S6 with the rest,
+on the checks of its own crate.
+
+**stz_softanzuter** was in no wave's row; it joins this wave as **part 4c**, renamed. SOFTANZUTER-NAME-01
+(`RULINGS.md`) makes its switch a rename to agent slots, and the rename is done (2026-12-20):
+
+- **The Rust group** is `stz_agentslots` (crate folder `agentslots/`, module `agentslots.rs`). It registers the Zig's 31
+  names in the Zig's order, then the eleven `stzengineagentslot*` names for the same eleven functions; the
+  `stzenginezuter*` names stay as their aliases for one release.
+- **The seam gate** reads the Zig's 31 in place and the eleven as names the ruling adds (`tools/seam_gate.haro`,
+  `STZ_SEAM_ADDED`): PASS; and FAIL without the list, or with one added name wrong.
+- **The guards**: `softanzuter_guard`, frozen, runs the old spelling on the new library: 248 of 248.
+  `agentslots_guard` (with its child `agentslots_refusal`) is the same scenes under the new names, made from the frozen
+  pair by `make_agentslots_guard.py`, and scene 16 calls every old name once against the slots the new names reach:
+  264 of 264. On the Zig library it fails, 58 failed and 201 not run, as it must.
+- **The loader** is `engine/stz_agentslots.haro`: it takes `stz_agentslots` when the engine folder has it and the Zig
+  `stz_softanzuter` otherwise, so the library runs on an engine built either way, and going back is deleting the Rust
+  library. `engine/stz_softanzuter.haro` loads it, for one release. `base/common/stzRingLibs.haro` loads the new one.
+- **The domain door** is "agentslots", and the old name is read as it in a manifest and in `DENIED`
+  (`_stzDomainName`, `core/common/stkRingLibs.haro`). Measured: a manifest naming either spelling loads the library, a
+  manifest naming neither skips it, and a `DENIED` line naming either refuses it.
+- **The library** calls no `StzEngineZuter*` name (the agent host uses the loop's names, which do not change); one
+  comment in `stzAgentHost.ring` named the old library and now names the new one.
+- **The agentic programs**, all 14, on main's library with these files: the same output on the Zig engine folder and
+  on the folder with `stz_agentslots` (roster fails on both, as it does on main).
+
+The build asks for `stz_agentslots` in `--rust` (`S2-BUILD-SPEC.md` section 4 says why a renamed group needs no other
+change). `engine/src/softanzuter.zig` and its bridges are deleted at S6, after haro.exe has run the replacement.
+
+## The build, for the Haro desk
+
+Part 4a:
+
+    python engine/build_engine.py --staging --build --rust=<waves 1 to 3>,stz_gpu,stz_image,stz_testoor,stz_ws,stz_crypto
+
+Part 4b, group by group as its row settles: the same line with that group added. The earlier waves' groups stay in the
+list: a build without them would put their Zig back.
+
+## The checks after the build (this desk)
+
+1. `BUILT.txt` reads `built rust <sha256>` for the wave's groups, and each SHA-256 equals this desk's own build of
+   the same commit.
+2. **The guards**, each on its library in the shared folder:
+
+   | Guard | Library | Also needs |
+   |---|---|---|
+   | crypto_guard | stz_crypto | |
+   | image_guard | stz_image | |
+   | testoor_t1 to t5_guard | stz_testoor | |
+   | ws_guard | stz_ws | `STZ_OPENSSL`, an openssl program, for its TLS scenes |
+   | gpu_guard (parts a to j) | stz_gpu | `STZ_WGPU_DLL`, the folder's `wgpu_native.dll` |
+   | http_guard | stz_http | `STZ_TESTSRV_DLL` (the loopback server, stz_testsrv), `STZ_TLSECHO_DLL` (a stz_ws library, the TLS server), `STZ_OPENSSL` |
+   | reactor_guard | stz_reactor | `STZ_OPENSSL` |
+   | neural_guard (11 parts) | stz_neural | `STZ_WGPU_DLL`; the model folders (`STZ_NEURAL_MODELS`, `STZ_VISION_MODELS`, `STZ_SPEECH_MODELS`, `STZ_NEURAL_OCR_MODELS`, `STZ_NEURAL_OCR_PAGES`, `STZ_NEURAL_OCR_PARITY`, `STZ_NEURAL_TINY_BERT`); `STZ_NEURAL_HEAVY=yes` for scene E7, which loads a 6.2 GB model |
+
+   The gpu and neural guards run one at a time under the GPU lease, as every GPU program here does.
+3. **The library sweep**, as in `WAVE-1.md` check 3, against the wave-3 run. The part passes when every difference is
+   one already explained in `SWITCH-READY.md`, the earlier waves' documents, or a live measurement.
+
+A failure in 2 or 3 that is not already explained sends the part back: one build without its groups.
+
+## Who is told
+
+The owning desks named in `PORT-MAP.md`: stzlib-gpu (stz_gpu), stzlib-intelligence (stz_image, stz_neural,
+stz_softanzuter), stzlib-testoor (stz_testoor), stzlib-security (stz_http, stz_crypto). `PORT-MAP.md` names no desk for
+stz_ws (`base/network/`) or stz_reactor (`base/reactive/`); Central routes those two. Central relays.
+
+## The rehearsal
+
+Run by this desk on 2026-12-20, in a folder of its own: the wave-3 folder (`WAVE-3.md`) with the eight Rust libraries,
+built from stzlib b3ff961d9, put in place of the Zig ones. One cargo invocation per group under a memory cap of
+6,000 MB: 115 s, peak committed 945 MB. One haro.exe for every side, as in the earlier waves. Another desk's haro job
+(3.2 GB) was running for the whole of it.
+
+**Check 2, the guards: 12 of 12 green, 5,273 assertions, none failed and none not run.** crypto 309, image 509,
+testoor 176 + 174 + 61 + 70 + 130, ws 258, http 245, reactor 203, gpu 1,800, neural 1,338 (heavy scene included,
+393 s, peak committed 6,451 MB). And for part 4c, on stz_agentslots: softanzuter_guard 248 of 248, agentslots_guard
+264 of 264.
+
+**Check 3, the sweep.** The 784 programs on the wave-4 folder, compared with the wave-3 run: **703 the same, 79
+different, 2 with nothing to compare.** 69 of the 79 differed between waves 2 and 3 as well, and are explained in the
+earlier documents (timer wording, timing measurements, GPU speed ratios). The other 10:
+
+| programs | what differs | why |
+|---|---|---|
+| network/71_http2, network/73_http_loopback, network/72_http_features | "it is libcurl" and the overflow assertion fail; the gzip request answers 200 | the open row HTTP-GZIP-01; part 4b |
+| reactive/55_reactor, reactive/57_reactor_async_tcp | "looks like a 1.x libuv version" fails | the open row on the version text; part 4b |
+| testoor/testoor_core | 2 failures where wave 3 had 8 | the Rust testoor writes the current golden (`"reached"`), where the shared Zig was built before it changed and writes `"observed"`: six goldens the Zig fails and the Rust passes. The two left fail the same way on the Zig (a tick given as text; `_CoreRoutes` answering "") and are the Testoor desk's |
+| number/numeric_variance_authority, number/numeric_umap_resident | a timing gate failed | see below: stz_list, fixed |
+| gpu/gpu_sanitizer | the value comparison found 144 races of 300 where wave 3 found 145 | a race is what is being counted; the sanitizer named all 300 on both |
+| neural/bert_parity | the largest difference from the reference, 1.2e-6 against 4.2e-6 | both inside the test's bound; one more instance of the Rust neural's own float order |
+| math/motion, linguistic/ngram_lm_tier | timing wording | run to run |
+
+### A finding of this wave, for wave 3b: the list marshal
+
+`numeric_variance_authority` gates ten sample variances over a million integers at a tenth of a second. It failed on
+wave 3 and wave 4 alike in a rerun, and passed on the Zig. Measured apart: the variances themselves cost the same on
+both engines (0.02 to 0.04 s); **building the engine copy of the million-item list** (`StzEngineMarshalList`, the
+first `_Engine()` of a stzList) cost 0.11 s on the Rust stz_list against 0.03 s on the Zig. The Rust read every item
+into an intermediate list of values and then made a node of each; the Zig appends to a dense array.
+
+Fixed in the Rust stz_list (RUST-LISTMARSHAL-SPEED-01): a list of numbers only is made in one pass, its nodes sized
+once and its numbers kept for the first numeric pass, ending in the same storage mode and the same items as before.
+0.07 s to 0.05 s at the same load (the Zig 0.02 s); the program now passes, three runs of three, and so does
+`numeric_umap_resident`. list_guard 462 of 462, yielder_guard 132 of 132, the crates' tests 66 of 66, and the 108
+programs of the list, number, stats, table and matrix topics the same as before but for six timing ratios. stz_list
+is in part 3b, so this changes no switched group. The rest of the gap is one node per item, which the Rust list keeps so
+an item can be shared; a dense store with nodes made on demand would close it, and is this desk's next measurement.
+
+### Part 4a alone
+
+Part 4a puts the Rust stz_gpu beside a Zig stz_neural, a pairing the eight-group run did not contain. So part 4a was
+also rehearsed alone: the wave-3 folder with only its five Rust libraries (the same SHA-256 as above), and the 137
+programs that touch it most, the gpu, neural, ocr and learning topics and the 79 programs above. **Against the wave-3
+run: 66 the same and 71 different, every one of them among the 79 above or a timer's wording**
+(`neural/semantic_pipeline`). The http and reactor programs return to their wave-3 answers, as the Zig is still behind
+them. Exit codes that changed from wave 3: testoor_core (8 to 2, the goldens above), numeric_variance_authority (the
+list marshal above; this folder has wave 3's stz_list), stzDate_defects and perf/profile (wave 3's run, explained in
+`WAVE-3.md`), and reactive/stzReactor_defects, which ends with "Illegal instruction" inside the Zig stz_reactor.dll when
+it destroys its reactor (on wave 3 it crashed at start, HARO-STARTUP-CRASH-01). With
+the Rust stz_reactor it is green, 60 of 60, and so it goes with part 4b.
+
+**Part 4a (stz_gpu, stz_image, stz_testoor, stz_ws, stz_crypto) is ready to switch: no program stands against it. Part
+4b is ready on the guards and waits only on its three rows. Part 4c (stz_agentslots) is ready: its rename is done and
+checked, and it can go in the same build as part 4a.**
+
+Evidence: `guard/results/wave4-rehearsal-evidence.txt`.

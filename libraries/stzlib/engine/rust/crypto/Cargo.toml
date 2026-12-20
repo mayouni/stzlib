@@ -13,6 +13,7 @@ path = "src/lib.rs"
 crate-type = ["cdylib"]
 
 [dependencies]
+stz_sha256 = { path = "../sha256" }
 stz_seam = { path = "../seam" }
 
 [build-dependencies]

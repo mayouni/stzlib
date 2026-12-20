@@ -8,6 +8,7 @@
 //!   library, ported as written.
 //!
 //! `@sqrt`, `@floor`, `@trunc` and `@abs` are exact everywhere and are Rust's own.
+use stz_zmath::ZigMath;
 
 /// compiler_rt's `log` (log.zig). For a subnormal input it keeps the unscaled low 32 bits of `ix`, as log.zig does.
 pub fn log(x_: f64) -> f64 {
@@ -439,10 +440,10 @@ fn sinpi(x: f64) -> f64 {
     let n = (stz_seam::exact_i64((4.0 * xmod2).trunc()).unwrap_or(0) + 1) / 2;
     let y = xmod2 - 0.5 * f64::from(i32::try_from(n).unwrap_or(0));
     match n {
-        1 => (std::f64::consts::PI * y).cos(),
-        2 => -(std::f64::consts::PI * y).sin(),
-        3 => -(std::f64::consts::PI * y).cos(),
-        _ => (std::f64::consts::PI * y).sin(),
+        1 => (std::f64::consts::PI * y).zcos(),
+        2 => -(std::f64::consts::PI * y).zsin(),
+        3 => -(std::f64::consts::PI * y).zcos(),
+        _ => (std::f64::consts::PI * y).zsin(),
     }
 }
 

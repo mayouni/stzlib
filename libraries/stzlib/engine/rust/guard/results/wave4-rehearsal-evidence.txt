@@ -1,0 +1,286 @@
+Wave 4 rehearsal evidence, stzlib-rust desk, 2026-12-20. See WAVE-4.md.
+
+== Build (rust_into_engine, one cargo invocation per group)
+stz_gpu	built rust ddf1b993cd8d00b0b2d4c92eb79121867a65a84968eb8773c3c26b0ec6ea5870	55 s
+stz_image	built rust 5bd72468b99e0095d134b7a578c01fcfa0370271fd8df6ba006b4ad09dc558e1	1 s
+stz_testoor	built rust 8c2b4ca8096f2de18aec6f9ee3619f79d22c4d7f7684b7349eba319ef7e92234	0 s
+stz_ws	built rust 2d69f39c62d0fa95a607f342be6ee94a63c282f96701f5a2e6bc7de6e9d4a61d	12 s
+stz_crypto	built rust 7e7043d3e19802ed51d3fe6e60e10908c2844b10abac1d8824f56dc5856fae2d	0 s
+stz_neural	built rust daf5877386b08ff3bc379e6ca0945ae082ea9afb1d82414a0b04f0834e4ae33a	43 s
+stz_http	built rust bf0e13815bab7241de53d1c393180b38f1aa0ef64e02b4eed6dbf1d687ec1b0a	1 s
+stz_reactor	built rust 177ed5cbd40fba4b200edb12c5ad844dfdc300ca8e8f231d987ab50246e1bf7a	1 s
+jobcap: exit 0; 115 s; cap 6000 MB; peak committed 945 MB (largest one process 858 MB); most processes alive at once 7 (sampled every 0.25 s); processes started 30
+
+== Guards (wave4_guards.sh, each under the GPU lease and a memory cap)
+lease_run: exit 0 after 2 s
+jobcap: exit 0; 3 s; cap 3000 MB; peak committed 71 MB (largest one process 54 MB); most processes alive at once 3 (sampled every 0.25 s); processes started 36
+crypto exit=ALL GREEN: 309 of 309
+lease_run: exit 0 after 2 s
+jobcap: exit 0; 3 s; cap 4000 MB; peak committed 73 MB (largest one process 55 MB); most processes alive at once 3 (sampled every 0.25 s); processes started 65
+image exit=ALL GREEN: 509 of 509
+lease_run: exit 0 after 1 s
+jobcap: exit 0; 1 s; cap 4000 MB; peak committed 89 MB (largest one process 61 MB); most processes alive at once 3 (sampled every 0.25 s); processes started 23
+testoor_t1 exit=ALL GREEN: 176 of 176
+lease_run: exit 0 after 0 s
+jobcap: exit 0; 1 s; cap 4000 MB; peak committed 93 MB (largest one process 62 MB); most processes alive at once 3 (sampled every 0.25 s); processes started 6
+testoor_t2 exit=ALL GREEN: 174 of 174
+lease_run: exit 0 after 0 s
+jobcap: exit 0; 1 s; cap 4000 MB; peak committed 89 MB (largest one process 61 MB); most processes alive at once 3 (sampled every 0.25 s); processes started 5
+testoor_t3 exit=ALL GREEN: 61 of 61
+lease_run: exit 0 after 1 s
+jobcap: exit 0; 2 s; cap 4000 MB; peak committed 93 MB (largest one process 65 MB); most processes alive at once 3 (sampled every 0.25 s); processes started 5
+testoor_t4 exit=ALL GREEN: 70 of 70
+lease_run: exit 0 after 1 s
+jobcap: exit 0; 1 s; cap 4000 MB; peak committed 90 MB (largest one process 61 MB); most processes alive at once 3 (sampled every 0.25 s); processes started 5
+testoor_t5 exit=ALL GREEN: 130 of 130
+lease_run: exit 0 after 12 s
+jobcap: exit 0; 12 s; cap 3000 MB; peak committed 71 MB (largest one process 53 MB); most processes alive at once 3 (sampled every 0.25 s); processes started 29
+ws exit=ALL GREEN: 258 of 258
+lease_run: exit 0 after 3 s
+jobcap: exit 0; 4 s; cap 3000 MB; peak committed 72 MB (largest one process 53 MB); most processes alive at once 3 (sampled every 0.25 s); processes started 22
+http exit=ALL GREEN: 245 of 245
+lease_run: exit 0 after 12 s
+jobcap: exit 0; 13 s; cap 3000 MB; peak committed 103 MB (largest one process 68 MB); most processes alive at once 3 (sampled every 0.25 s); processes started 24
+reactor exit=ALL GREEN: 203 of 203
+lease_run: exit 0 after 26 s
+jobcap: exit 0; 27 s; cap 6000 MB; peak committed 680 MB (largest one process 612 MB); most processes alive at once 3 (sampled every 0.25 s); processes started 179
+gpu exit=ALL GREEN: 1800 of 1800
+lease_run: exit 0 after 392 s
+jobcap: exit 0; 393 s; cap 12000 MB; peak committed 6451 MB (largest one process 6433 MB); most processes alive at once 4 (sampled every 0.25 s); processes started 182
+neural exit=ALL GREEN: 1338 of 1338
+7e7043d3e19802ed51d3fe6e60e10908c2844b10abac1d8824f56dc5856fae2d *<switch-folder>/eng-w4/zig-out/bin/stz_crypto.dll
+5bd72468b99e0095d134b7a578c01fcfa0370271fd8df6ba006b4ad09dc558e1 *<switch-folder>/eng-w4/zig-out/bin/stz_image.dll
+8c2b4ca8096f2de18aec6f9ee3619f79d22c4d7f7684b7349eba319ef7e92234 *<switch-folder>/eng-w4/zig-out/bin/stz_testoor.dll
+2d69f39c62d0fa95a607f342be6ee94a63c282f96701f5a2e6bc7de6e9d4a61d *<switch-folder>/eng-w4/zig-out/bin/stz_ws.dll
+bf0e13815bab7241de53d1c393180b38f1aa0ef64e02b4eed6dbf1d687ec1b0a *<switch-folder>/eng-w4/zig-out/bin/stz_http.dll
+177ed5cbd40fba4b200edb12c5ad844dfdc300ca8e8f231d987ab50246e1bf7a *<switch-folder>/eng-w4/zig-out/bin/stz_reactor.dll
+ddf1b993cd8d00b0b2d4c92eb79121867a65a84968eb8773c3c26b0ec6ea5870 *<switch-folder>/eng-w4/zig-out/bin/stz_gpu.dll
+daf5877386b08ff3bc379e6ca0945ae082ea9afb1d82414a0b04f0834e4ae33a *<switch-folder>/eng-w4/zig-out/bin/stz_neural.dll
+
+== softanzuter_guard (part 4c)
+ALL GREEN: 248 of 248
+
+== Sweep: wave 4 against wave 3
+tests compared 784: SAME 703, DIFFER 79, NOTHING-TO-COMPARE 2
+  _narrated.haro               same 0, differ 0, nothing 1
+  _narrated.ring               same 0, differ 0, nothing 1
+  app                          same 5, differ 2, nothing 0
+  cluster                      same 19, differ 2, nothing 0
+  datetime                     same 7, differ 1, nothing 0
+  education                    same 14, differ 1, nothing 0
+  gpu                          same 22, differ 22, nothing 0
+  grid                         same 1, differ 1, nothing 0
+  learning                     same 5, differ 1, nothing 0
+  linguistic                   same 5, differ 2, nothing 0
+  math                         same 9, differ 1, nothing 0
+  network                      same 24, differ 4, nothing 0
+  neural                       same 27, differ 3, nothing 0
+  number                       same 52, differ 7, nothing 0
+  ocr                          same 4, differ 1, nothing 0
+  perf                         same 2, differ 10, nothing 0
+  random                       same 1, differ 1, nothing 0
+  reactive                     same 12, differ 3, nothing 0
+  security                     same 57, differ 4, nothing 0
+  string                       same 19, differ 2, nothing 0
+  system                       same 51, differ 6, nothing 0
+  testoor                      same 14, differ 5, nothing 0
+NOTHING  _narrated.haro (exit 0 / 0)
+NOTHING  _narrated.ring (exit 0 / 0)
+DIFFER   app/01_stzapp_purpose_narrated.ring (exit 1 / 1; 0.4 s / 0.5 s) line 14
+DIFFER   app/02_stzapp_body_narrated.ring (exit 0 / 0; 0.4 s / 0.5 s) line 39
+DIFFER   cluster/d0_message_plane_narrated.ring (exit 0 / 0; 2.6 s / 1.2 s) line 38
+DIFFER   cluster/net_calibration_narrated.ring (exit 1 / 1; 1.7 s / 1.4 s) line 5
+DIFFER   datetime/stzDate_defects_narrated.ring (exit 3 / 0; 0.5 s / 0.5 s) line 163
+DIFFER   education/zindara_narrated.haro (exit 0 / 0; 2.7 s / 3.0 s) line 4
+DIFFER   gpu/gpu_batch_narrated.haro (exit 0 / 0; 0.9 s / 1.1 s) line 19
+DIFFER   gpu/gpu_calibration_narrated.haro (exit 0 / 0; 1.2 s / 1.9 s) line 8
+DIFFER   gpu/gpu_calibration_shaped_narrated.haro (exit 0 / 0; 1.6 s / 2.1 s) line 32
+DIFFER   gpu/gpu_compact_narrated.haro (exit 0 / 0; 25.0 s / 29.1 s) line 62
+DIFFER   gpu/gpu_convolve_narrated.haro (exit 0 / 0; 2.8 s / 4.0 s) line 27
+DIFFER   gpu/gpu_f16_narrated.haro (exit 0 / 0; 1.4 s / 2.3 s) line 4
+DIFFER   gpu/gpu_foundry_attention_narrated.haro (exit 0 / 0; 2.9 s / 3.8 s) line 2
+DIFFER   gpu/gpu_foundry_matmul_narrated.haro (exit 0 / 0; 4.4 s / 5.4 s) line 2
+DIFFER   gpu/gpu_foundry_narrated.haro (exit 0 / 0; 2.7 s / 3.6 s) line 14
+DIFFER   gpu/gpu_lease_narrated.haro (exit 0 / 0; 9.5 s / 11.2 s) line 8
+DIFFER   gpu/gpu_lifecycle_narrated.haro (exit 0 / 0; 0.4 s / 0.6 s) line 9
+DIFFER   gpu/gpu_render_lifecycle_narrated.haro (exit 0 / 0; 0.5 s / 0.6 s) line 18
+DIFFER   gpu/gpu_sanitizer_narrated.haro (exit 0 / 0; 2.9 s / 4.0 s) line 38
+DIFFER   gpu/gpu_scan_narrated.haro (exit 0 / 0; 19.9 s / 27.7 s) line 58
+DIFFER   gpu/gpu_segscan_narrated.haro (exit 0 / 0; 29.4 s / 38.2 s) line 86
+DIFFER   gpu/gpu_shared_narrated.haro (exit 0 / 0; 42.9 s / 55.0 s) line 64
+DIFFER   gpu/gpu_soak_narrated.haro (exit 0 / 0; 100.7 s / 103.4 s) line 12
+DIFFER   gpu/gpu_sort_narrated.haro (exit 0 / 0; 36.4 s / 37.8 s) line 63
+DIFFER   gpu/gpu_spec_reference_narrated.haro (exit 0 / 0; 2.4 s / 3.3 s) line 12
+DIFFER   gpu/gpu_spmv_narrated.haro (exit 0 / 0; 83.3 s / 89.6 s) line 60
+DIFFER   gpu/gpu_umap_knn_foundry_narrated.haro (exit 0 / 0; 14.9 s / 15.3 s) line 3
+DIFFER   gpu/gpu_verify_narrated.haro (exit 0 / 0; 4.2 s / 5.4 s) line 10
+DIFFER   grid/stzGrid_defects_narrated.ring (exit 0 / 0; 0.4 s / 0.6 s) line 61
+DIFFER   learning/learning_kmeans_gpu_narrated.ring (exit 0 / 0; 7.4 s / 7.4 s) line 26
+DIFFER   linguistic/corpus_stats_narrated.ring (exit 0 / 0; 0.4 s / 0.4 s) line 40
+DIFFER   linguistic/ngram_lm_tier_narrated.ring (exit 0 / 0; 0.5 s / 0.4 s) line 31
+DIFFER   math/motion_narrated.ring (exit 0 / 0; 8.6 s / 11.3 s) line 27
+DIFFER   network/71_http2_narrated.ring (exit 0 / 4; 5.0 s / 2.9 s) line 4
+DIFFER   network/72_http_features_narrated.ring (exit 2 / 1; 1.6 s / 1.4 s) line 31
+DIFFER   network/73_http_loopback_narrated.ring (exit 0 / 1; 0.7 s / 0.9 s) line 28
+DIFFER   network/stzWebSocket_narrated.ring (exit 11 / 11; 3.2 s / 3.3 s) line 1
+DIFFER   neural/bert_parity_narrated.ring (exit 0 / 0; 0.4 s / 0.5 s) line 19
+DIFFER   neural/neural_embed_seam_narrated.ring (exit 0 / 0; 0.4 s / 0.4 s) line 13
+DIFFER   neural/neural_semantic_gpu_seam_narrated.ring (exit 0 / 0; 1.1 s / 1.9 s) line 37
+DIFFER   number/numeric_knn_selection_narrated.ring (exit 0 / 0; 0.9 s / 1.1 s) line 27
+DIFFER   number/numeric_trustworthiness_narrated.ring (exit 0 / 0; 3.5 s / 3.6 s) line 31
+DIFFER   number/numeric_tsne_gpu_narrated.ring (exit 0 / 0; 4.6 s / 4.4 s) line 30
+DIFFER   number/numeric_umap_gpu_narrated.ring (exit 0 / 0; 4.7 s / 4.8 s) line 41
+DIFFER   number/numeric_umap_resident_narrated.ring (exit 0 / 1; 1.7 s / 52.0 s) line 25
+DIFFER   number/numeric_variance_authority_narrated.ring (exit 0 / 1; 0.6 s / 1.0 s) line 18
+DIFFER   number/unicode_semantics_narrated.ring (exit 0 / 0; 0.6 s / 1.1 s) line 29
+DIFFER   ocr/ocr_narrated.ring (exit 0 / 0; 10.4 s / 16.3 s) line 38
+DIFFER   perf/driven_load_narrated.ring (exit 0 / 0; 3.7 s / 5.1 s) line 3
+DIFFER   perf/engine_senses_narrated.ring (exit 0 / 0; 0.8 s / 1.1 s) line 2
+DIFFER   perf/frame_profiler_narrated.ring (exit 0 / 0; 0.7 s / 0.9 s) line 21
+DIFFER   perf/governed_loop_narrated.ring (exit 0 / 0; 0.5 s / 0.7 s) line 2
+DIFFER   perf/judgment_narrated.ring (exit 0 / 0; 0.5 s / 0.7 s) line 11
+DIFFER   perf/log_trace_narrated.ring (exit 0 / 0; 0.5 s / 0.7 s) line 27
+DIFFER   perf/metrics_monitor_narrated.ring (exit 1 / 1; 0.6 s / 0.8 s) line 4
+DIFFER   perf/profile_narrated.ring (exit 6 / 0; 0.6 s / 0.8 s) line 4
+DIFFER   perf/seams_narrated.ring (exit 0 / 0; 0.6 s / 0.8 s) line 9
+DIFFER   perf/stopwatch_narrated.ring (exit 0 / 0; 0.5 s / 0.8 s) line 2
+DIFFER   random/randomness_strength_narrated.ring (exit 0 / 0; 0.5 s / 0.9 s) line 4
+DIFFER   reactive/55_reactor_narrated.ring (exit 0 / 1; 0.4 s / 0.7 s) line 5
+DIFFER   reactive/57_reactor_async_tcp_narrated.ring (exit 0 / 1; 1.1 s / 1.0 s) line 4
+DIFFER   reactive/stzReactor_defects_narrated.ring (exit 3221226505 / 0; 1.2 s / 1.6 s) line 2
+DIFFER   security/at_rest_crypto_narrated.ring (exit 0 / 0; 0.9 s / 1.8 s) line 9
+DIFFER   security/containment_drill_narrated.ring (exit 0 / 0; 1.7 s / 3.6 s) line 52
+DIFFER   security/federation_admission_narrated.haro (exit 0 / 0; 48.2 s / 88.7 s) line 50
+DIFFER   security/secret_memory_narrated.ring (exit 0 / 0; 0.7 s / 0.8 s) line 35
+DIFFER   string/find_is_linear_narrated.ring (exit 0 / 0; 0.8 s / 0.9 s) line 23
+DIFFER   string/stzStringList_defects_narrated.ring (exit 0 / 0; 0.9 s / 1.6 s) line 86
+DIFFER   system/payments_live_adapter_narrated.ring (exit 1 / 1; 61.0 s / 61.2 s) line 17
+DIFFER   system/process_child_stress_narrated.ring (exit 0 / 0; 4.0 s / 6.9 s) line 48
+DIFFER   system/security_attest_narrated.ring (exit 0 / 0; 0.6 s / 0.7 s) line 38
+DIFFER   system/security_drill_narrated.ring (exit 0 / 0; 1.7 s / 2.1 s) line 3
+DIFFER   system/security_event_narrated.ring (exit 0 / 0; 0.5 s / 0.6 s) line 11
+DIFFER   system/wasm_narrated.ring (exit 1 / 1; 0.5 s / 0.7 s) line 1
+DIFFER   testoor/_weather/race_fixed_narrated.haro (exit 0 / 0; 0.7 s / 0.8 s) line 1
+DIFFER   testoor/_weather/race_narrated.haro (exit 0 / 0; 0.6 s / 0.7 s) line 1
+DIFFER   testoor/testoor_clock_narrated.haro (exit 0 / 0; 4.6 s / 5.3 s) line 41
+DIFFER   testoor/testoor_core_narrated.haro (exit 8 / 2; 1.0 s / 2.6 s) line 55
+DIFFER   testoor/testoor_runner_narrated.haro (exit 0 / 0; 12.5 s / 12.2 s) line 120
+
+== Reruns of three programs, on wave 3, wave 4 and Zig (test, engine, exit, seconds, bytes)
+number/numeric_umap_resident_narrated.ring	w3	1	65.7	1584
+number/numeric_umap_resident_narrated.ring	w4	1	55.9	1584
+number/numeric_umap_resident_narrated.ring	zigN	1	63.6	1585
+number/numeric_variance_authority_narrated.ring	w3	1	1.0	1402
+number/numeric_variance_authority_narrated.ring	w4	1	0.4	1402
+number/numeric_variance_authority_narrated.ring	zigN	0	0.4	1366
+testoor/testoor_core_narrated.haro	w3	8	0.4	35355
+testoor/testoor_core_narrated.haro	w4	2	0.3	11232
+testoor/testoor_core_narrated.haro	zigN	8	0.3	35354
+
+== The list marshal (RUST-LISTMARSHAL-SPEED-01): a million integers, engine copy then ten sample variances
+zig  engine copy 0.02-0.03 s, ten variances 0.01-0.03 s
+w3   engine copy 0.11 s, ten variances 0.04 s (before the fix)
+w4   engine copy 0.07 s, ten variances 0.03 s (before the fix, a lighter load)
+w4x  engine copy 0.05 s, ten variances 0.03 s (after the fix); numeric_variance_authority exit 0 three of three
+
+== Sweep of the list, number, stats, table and matrix topics: wave 4 against wave 4 with the fixed stz_list
+tests compared 108: SAME 102, DIFFER 6, NOTHING-TO-COMPARE 0
+DIFFER   number/numeric_knn_selection_narrated.ring (exit 0 / 0; 1.1 s / 0.9 s) line 27
+DIFFER   number/numeric_trustworthiness_narrated.ring (exit 0 / 0; 3.6 s / 3.5 s) line 31
+DIFFER   number/numeric_tsne_gpu_narrated.ring (exit 0 / 0; 4.4 s / 4.3 s) line 30
+DIFFER   number/numeric_umap_gpu_narrated.ring (exit 0 / 0; 4.8 s / 3.7 s) line 41
+DIFFER   number/numeric_umap_resident_narrated.ring (exit 1 / 0; 52.0 s / 1.3 s) line 25
+DIFFER   number/numeric_variance_authority_narrated.ring (exit 1 / 0; 1.0 s / 0.3 s) line 18
+
+== Part 4a alone against wave 3
+tests compared 137: SAME 66, DIFFER 71, NOTHING-TO-COMPARE 0
+  app                          same 0, differ 2, nothing 0
+  cluster                      same 0, differ 2, nothing 0
+  datetime                     same 0, differ 1, nothing 0
+  education                    same 0, differ 1, nothing 0
+  gpu                          same 22, differ 22, nothing 0
+  grid                         same 0, differ 1, nothing 0
+  learning                     same 5, differ 1, nothing 0
+  math                         same 0, differ 1, nothing 0
+  network                      same 3, differ 1, nothing 0
+  neural                       same 27, differ 3, nothing 0
+  number                       same 1, differ 6, nothing 0
+  ocr                          same 4, differ 1, nothing 0
+  perf                         same 0, differ 10, nothing 0
+  random                       same 0, differ 1, nothing 0
+  reactive                     same 2, differ 1, nothing 0
+  security                     same 0, differ 4, nothing 0
+  string                       same 0, differ 2, nothing 0
+  system                       same 0, differ 6, nothing 0
+  testoor                      same 0, differ 5, nothing 0
+DIFFER   app/01_stzapp_purpose_narrated.ring (exit 1 / 1; 0.4 s / 0.8 s) line 14
+DIFFER   app/02_stzapp_body_narrated.ring (exit 0 / 0; 0.4 s / 0.6 s) line 39
+DIFFER   cluster/d0_message_plane_narrated.ring (exit 0 / 0; 2.6 s / 2.9 s) line 38
+DIFFER   cluster/net_calibration_narrated.ring (exit 1 / 1; 1.7 s / 2.0 s) line 5
+DIFFER   datetime/stzDate_defects_narrated.ring (exit 3 / 0; 0.5 s / 0.5 s) line 163
+DIFFER   education/zindara_narrated.haro (exit 0 / 0; 2.7 s / 4.1 s) line 4
+DIFFER   gpu/gpu_batch_narrated.haro (exit 0 / 0; 0.9 s / 1.8 s) line 19
+DIFFER   gpu/gpu_calibration_narrated.haro (exit 0 / 0; 1.2 s / 1.8 s) line 8
+DIFFER   gpu/gpu_calibration_shaped_narrated.haro (exit 0 / 0; 1.6 s / 2.1 s) line 32
+DIFFER   gpu/gpu_compact_narrated.haro (exit 0 / 0; 25.0 s / 30.2 s) line 62
+DIFFER   gpu/gpu_convolve_narrated.haro (exit 0 / 0; 2.8 s / 4.1 s) line 27
+DIFFER   gpu/gpu_f16_narrated.haro (exit 0 / 0; 1.4 s / 2.1 s) line 4
+DIFFER   gpu/gpu_foundry_attention_narrated.haro (exit 0 / 0; 2.9 s / 3.5 s) line 2
+DIFFER   gpu/gpu_foundry_matmul_narrated.haro (exit 0 / 0; 4.4 s / 4.1 s) line 2
+DIFFER   gpu/gpu_foundry_narrated.haro (exit 0 / 0; 2.7 s / 2.7 s) line 14
+DIFFER   gpu/gpu_lease_narrated.haro (exit 0 / 0; 9.5 s / 9.8 s) line 8
+DIFFER   gpu/gpu_lifecycle_narrated.haro (exit 0 / 0; 0.4 s / 0.5 s) line 9
+DIFFER   gpu/gpu_render_lifecycle_narrated.haro (exit 0 / 0; 0.5 s / 0.5 s) line 18
+DIFFER   gpu/gpu_sanitizer_narrated.haro (exit 0 / 0; 2.9 s / 3.9 s) line 38
+DIFFER   gpu/gpu_scan_narrated.haro (exit 0 / 0; 19.9 s / 21.9 s) line 58
+DIFFER   gpu/gpu_segscan_narrated.haro (exit 0 / 0; 29.4 s / 30.0 s) line 86
+DIFFER   gpu/gpu_shared_narrated.haro (exit 0 / 0; 42.9 s / 45.7 s) line 64
+DIFFER   gpu/gpu_soak_narrated.haro (exit 0 / 0; 100.7 s / 100.8 s) line 16
+DIFFER   gpu/gpu_sort_narrated.haro (exit 0 / 0; 36.4 s / 35.4 s) line 63
+DIFFER   gpu/gpu_spec_reference_narrated.haro (exit 0 / 0; 2.4 s / 2.5 s) line 12
+DIFFER   gpu/gpu_spmv_narrated.haro (exit 0 / 0; 83.3 s / 71.6 s) line 60
+DIFFER   gpu/gpu_umap_knn_foundry_narrated.haro (exit 0 / 0; 14.9 s / 14.4 s) line 3
+DIFFER   gpu/gpu_verify_narrated.haro (exit 0 / 0; 4.2 s / 5.8 s) line 10
+DIFFER   grid/stzGrid_defects_narrated.ring (exit 0 / 0; 0.4 s / 0.8 s) line 61
+DIFFER   learning/learning_kmeans_gpu_narrated.ring (exit 0 / 0; 7.4 s / 7.3 s) line 26
+DIFFER   math/motion_narrated.ring (exit 0 / 0; 8.6 s / 8.3 s) line 27
+DIFFER   network/stzWebSocket_narrated.ring (exit 11 / 11; 3.2 s / 3.3 s) line 1
+DIFFER   neural/neural_embed_seam_narrated.ring (exit 0 / 0; 0.4 s / 0.6 s) line 13
+DIFFER   neural/neural_semantic_gpu_seam_narrated.ring (exit 0 / 0; 1.1 s / 2.2 s) line 37
+DIFFER   neural/semantic_pipeline_narrated.ring (exit 0 / 0; 0.4 s / 0.5 s) line 7
+DIFFER   number/numeric_knn_selection_narrated.ring (exit 0 / 0; 0.9 s / 1.0 s) line 27
+DIFFER   number/numeric_trustworthiness_narrated.ring (exit 0 / 0; 3.5 s / 2.5 s) line 31
+DIFFER   number/numeric_tsne_gpu_narrated.ring (exit 0 / 0; 4.6 s / 4.6 s) line 30
+DIFFER   number/numeric_umap_gpu_narrated.ring (exit 0 / 0; 4.7 s / 5.0 s) line 41
+DIFFER   number/numeric_umap_resident_narrated.ring (exit 0 / 0; 1.7 s / 2.7 s) line 25
+DIFFER   number/numeric_variance_authority_narrated.ring (exit 0 / 1; 0.6 s / 1.3 s) line 18
+DIFFER   ocr/ocr_narrated.ring (exit 0 / 0; 10.4 s / 10.9 s) line 38
+DIFFER   perf/driven_load_narrated.ring (exit 0 / 0; 3.7 s / 3.6 s) line 3
+DIFFER   perf/engine_senses_narrated.ring (exit 0 / 0; 0.8 s / 0.8 s) line 2
+DIFFER   perf/frame_profiler_narrated.ring (exit 0 / 0; 0.7 s / 0.6 s) line 21
+DIFFER   perf/governed_loop_narrated.ring (exit 0 / 0; 0.5 s / 0.5 s) line 2
+DIFFER   perf/judgment_narrated.ring (exit 0 / 0; 0.5 s / 0.5 s) line 11
+DIFFER   perf/log_trace_narrated.ring (exit 0 / 0; 0.5 s / 0.4 s) line 27
+DIFFER   perf/metrics_monitor_narrated.ring (exit 1 / 1; 0.6 s / 0.6 s) line 4
+DIFFER   perf/profile_narrated.ring (exit 6 / 0; 0.6 s / 0.6 s) line 4
+DIFFER   perf/seams_narrated.ring (exit 0 / 0; 0.6 s / 0.6 s) line 9
+DIFFER   perf/stopwatch_narrated.ring (exit 0 / 0; 0.5 s / 0.5 s) line 2
+DIFFER   random/randomness_strength_narrated.ring (exit 0 / 0; 0.5 s / 0.5 s) line 4
+DIFFER   reactive/stzReactor_defects_narrated.ring (exit 3221226505 / 3; 1.2 s / 1.1 s) line 2
+DIFFER   security/at_rest_crypto_narrated.ring (exit 0 / 0; 0.9 s / 1.1 s) line 9
+DIFFER   security/containment_drill_narrated.ring (exit 0 / 0; 1.7 s / 2.0 s) line 52
+DIFFER   security/federation_admission_narrated.haro (exit 0 / 0; 48.2 s / 53.2 s) line 50
+DIFFER   security/secret_memory_narrated.ring (exit 0 / 0; 0.7 s / 0.6 s) line 35
+DIFFER   string/find_is_linear_narrated.ring (exit 0 / 0; 0.8 s / 0.6 s) line 25
+DIFFER   string/stzStringList_defects_narrated.ring (exit 0 / 0; 0.9 s / 0.7 s) line 86
+DIFFER   system/payments_live_adapter_narrated.ring (exit 1 / 1; 61.0 s / 61.0 s) line 17
+DIFFER   system/process_child_stress_narrated.ring (exit 0 / 0; 4.0 s / 3.2 s) line 48
+DIFFER   system/security_attest_narrated.ring (exit 0 / 0; 0.6 s / 0.5 s) line 38
+DIFFER   system/security_drill_narrated.ring (exit 0 / 0; 1.7 s / 1.2 s) line 3
+DIFFER   system/security_event_narrated.ring (exit 0 / 0; 0.5 s / 0.4 s) line 11
+DIFFER   system/wasm_narrated.ring (exit 1 / 1; 0.5 s / 0.4 s) line 1
+DIFFER   testoor/_weather/race_fixed_narrated.haro (exit 0 / 0; 0.7 s / 0.4 s) line 1
+DIFFER   testoor/_weather/race_narrated.haro (exit 0 / 0; 0.6 s / 0.4 s) line 1
+DIFFER   testoor/testoor_clock_narrated.haro (exit 0 / 0; 4.6 s / 3.4 s) line 41
+DIFFER   testoor/testoor_core_narrated.haro (exit 8 / 2; 1.0 s / 2.6 s) line 55
+DIFFER   testoor/testoor_runner_narrated.haro (exit 0 / 0; 12.5 s / 9.7 s) line 120

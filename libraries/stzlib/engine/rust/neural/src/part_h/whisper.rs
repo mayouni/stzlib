@@ -33,6 +33,7 @@ use std::io::Read;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 use stz_ggml::ffi as g;
+use stz_zmath::ZigMath;
 
 pub type R<T> = Result<T, &'static str>;
 
@@ -540,13 +541,13 @@ fn log_mel(m: &Model, pcm: &[f32], out: &mut [f32]) {
     for k in 0..N_BINS {
         for n in 0..N_FFT {
             let a = 2.0 * std::f64::consts::PI * f64_of((k * n) % N_FFT) / f64_of(N_FFT);
-            cos_t[k * N_FFT + n] = a.cos();
-            sin_t[k * N_FFT + n] = a.sin();
+            cos_t[k * N_FFT + n] = a.zcos();
+            sin_t[k * N_FFT + n] = a.zsin();
         }
     }
     let mut win = [0.0f64; N_FFT];
     for (n, wv) in win.iter_mut().enumerate() {
-        *wv = 0.5 - 0.5 * (2.0 * std::f64::consts::PI * f64_of(n) / f64_of(N_FFT)).cos();
+        *wv = 0.5 - 0.5 * (2.0 * std::f64::consts::PI * f64_of(n) / f64_of(N_FFT)).zcos();
     }
     let used = pcm.len().min(N_SAMPLES);
     // sample i of the start-reflected signal: the first N_FFT/2 mirror samples 1..200, then the recording, then zeros
@@ -586,7 +587,7 @@ fn log_mel(m: &Model, pcm: &[f32], out: &mut [f32]) {
             for k in 0..N_BINS {
                 s += f64::from(f[k]) * power[k];
             }
-            let lg = s.max(1e-10).log10();
+            let lg = s.max(1e-10).zlog10();
             tmp[b * N_FRAMES + t] = lg;
             top = top.max(lg);
         }

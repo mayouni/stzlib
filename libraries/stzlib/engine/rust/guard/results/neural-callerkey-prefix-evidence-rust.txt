@@ -1,0 +1,43 @@
+# results header (stzlib-rust desk, 2026-12-15): evidence for RUST-NEURAL-CALLERKEY-01. stzlib's own guard base/test/neural/prefix_cache_narrated.haro (at stzlib 1247ea0c8, unchanged) on the Rust stz_neural.dll, SHA-256 4e7bdd073bf100b7e04822f48099f295ffcd747db99fe4d2ec0481d0bf397c0d, in an engine folder holding that library and the shared engine's wgpu_native.dll; the real GPU lease held, a fresh TEMP, jobcap cap 12000 MB, peak committed 7334 MB, 93 s. Scene 4 ran on the 6.2 GB model and scene 6 on the GPU.
+
+SCENARIO: 1. in memory: the shared prefix kept, the logits the same to the bit
+  4 of 4 the same to the bit; the prefix kept on 4
+  THEN  every prompt's logits equal a full read's  [PASS]
+  THEN  ...and the system turn was not read again  [PASS]
+  THEN  with reuse off nothing is kept  [PASS]
+
+SCENARIO: 2. on disk: saved, the model loaded again, put back
+  THEN  the system turn is written  [PASS]
+  THEN  ...and comes back whole into an empty cache  [PASS]
+  the file held 53 tokens; the ticket shared 50 of them
+  THEN  the next prompt reads only its tail: the system turn comes from the file  [PASS]
+  THEN  ...and its logits equal a full read's, to the bit  [PASS]
+
+SCENARIO: 3. what a prefix file must be
+  THEN  a file four bytes short is refused: wrong size (5)  [PASS]
+  THEN  a file holding a NaN is refused: bad values (6)  [PASS]
+  THEN  a file that is not a prefix is refused (2)  [PASS]
+  THEN  another model's prefix is refused (3)  [PASS]
+
+SCENARIO: 4. the same on Gemma 4
+  THEN  Bolt: the prefix kept and the logits the same to the bit, on both prompts  [PASS]
+
+SCENARIO: 5. one caller's cache
+  THEN  a second caller keeps nothing of the first's rows, though they share the system turn  [PASS]
+  THEN  ...and its logits are a full read's, to the bit  [PASS]
+  THEN  a caller keeps its own system turn  [PASS]
+  THEN  a follow-up turn on another caller's rows is refused (4)  [PASS]
+  THEN  unnamed, every read is the process's own caller, as before  [PASS]
+
+SCENARIO: 6. a short prompt alone, and after a long one, on each backend
+  THEN  CPU: after a long prompt, the short one's logits are its own, to the bit (the opening they share kept)  [PASS]
+  THEN  GPU: the hook computed the read, and the cache says so  [PASS]
+  THEN  ...after a long prompt, nothing kept and the logits its own, to the bit  [PASS]
+  THEN  ...rows the GPU computed are not saved to a file (8)  [PASS]
+  THEN  the CPU reading on after the GPU keeps none of its rows: the CPU's own logits  [PASS]
+  THEN  ...and once the cache is the CPU's again, it keeps  [PASS]
+  THEN  with the runtime named and the default threshold, a small model's reads are out of the hook's reach, and keep  [PASS]
+
+================================================
+TOTAL: 24 assertions, 24 pass, 0 fail
+================================================

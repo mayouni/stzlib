@@ -13,6 +13,7 @@ path = "src/lib.rs"
 crate-type = ["cdylib"]
 
 [dependencies]
+stz_sha256 = { path = "../sha256" }
 stz_seam = { path = "../seam" }
 # TLS over the vendored Mbed TLS, shared by http, ws, reactor and pool (HTTP-, WS-, REACTOR-, POOL-HTTPS-01)
 stz_tls = { path = "tls" }

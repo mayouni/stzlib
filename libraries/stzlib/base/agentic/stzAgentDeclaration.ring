@@ -54,6 +54,19 @@
 		      type: oneof
 		      choices: positive, negative
 
+	A pi agent may also name its mind -- `mind: kitchen.mind.txt`, a rule
+	file beside it (Softanzuter rung S2c) -- and the patterns of its own
+	acts it must never complete (rung SG):
+
+		guards:
+		  no-wire: wire-money
+		  mail-burst: send-mail 4 times within 60 seconds
+		  read-then-send: read-secret then send-mail within 5 minutes
+
+	Each guard becomes a stzDetection given to the agent, and the act that
+	would complete its pattern is refused before it runs. A guard names
+	only actions that a skill's effect names, and its window says its unit.
+
 	THE DECLARATION IS JUDGED, AND IT IS JUDGED AT LOAD. This is prompt
 	37's habit, carried over exactly: an unknown key, a missing coverage
 	statement, a verb outside the vocabulary, a `ring:` clause naming a
@@ -212,7 +225,8 @@ func StzPiaKnownVersions()
 
 func StzPiaTopKeys()
 	return [ "pia", "name", "kind", "coverage", "reversibility",
-		 "schedule", "memory", "governance", "skills", "proposes", "note" ]
+		 "schedule", "memory", "governance", "skills", "proposes", "note", "mind",
+		 "guards" ]
 
 func StzPiaSkillKeys()
 	return [ "name", "when", "does", "verify", "effect" ]
@@ -308,6 +322,9 @@ class stzAgentDeclaration from stzObject
 	@aGov = []                 # [ :authority, :risks, :grants ]
 	@aSkills = []              # [ :name, :when, :does, :verify, :effect ]
 	@aProposes = []
+	@oMind = ""                # the stzSoftanzuter the mind: line names, read and checked; "" when none
+	@cMind = ""                # the rule file's name, as the agent file wrote it
+	@aGuards = []              # [ :name, :line, :detection ] for each line of guards:, read and checked
 
 	# Reads and judges the text of a .zpia agent declaration at once, keeping the findings of every rule it breaks.
 	#
@@ -326,6 +343,30 @@ class stzAgentDeclaration from stzObject
 		@aSchedule = [ :mode = "", :timer = 0, :channel = "" ]
 		@aGov = [ :authority = "", :risks = [], :grants = [] ]
 		This._Judge()
+
+	# Returns the rule file the declaration names as its agent's mind.
+	#
+	#   returns    the name as the agent file wrote it, such as kitchen.mind.txt; an empty text when it names none
+	#   note       the file was read and its examples ran when the declaration was judged; ToAgent gives the agent
+	#              that mind
+	#   see        ToAgent, IsValid
+	def MindFile()
+		return @cMind
+
+	# Returns the guards the declaration gives its agent, each with its name and pattern.
+	#
+	#   returns    a list of [ name, pattern ] pairs as the agent file wrote them under guards:, such as
+	#              [ "mail-burst", "send-mail 4 times within 60 seconds" ]; an empty list when it names none
+	#   note       each pattern was read and checked when the declaration was judged; ToAgent gives the agent
+	#              one stzDetection a guard
+	#   see        ToAgent, IsValid
+	def GuardLines()
+		_aOut_ = []
+		_n_ = len(@aGuards)
+		for _i_ = 1 to _n_
+			_aOut_ + [ @aGuards[_i_][:name], @aGuards[_i_][:line] ]
+		next
+		return _aOut_
 
 	# TRUE if the declaration passed every rule and has no finding.
 	#
@@ -511,6 +552,8 @@ class stzAgentDeclaration from stzObject
 		This._JudgeGovernance(_aDoc_)
 		This._JudgeSkills(_aDoc_)
 		This._JudgeProposes(_aDoc_)
+		This._JudgeMind(_aDoc_)
+		This._JudgeGuards(_aDoc_)
 		This._JudgeLlmIsNotEffectful()
 
 		# what the file SAYS, beside how it is built: role overrides, hidden text,
@@ -684,6 +727,301 @@ class stzAgentDeclaration from stzObject
 			ok
 			@aMemory + [ StzLower(_ac_[1]), StzLower(_ac_[2]), StzLower(_ac_[3]) ]
 		next
+
+	# THE MIND IS JUDGED WITH THE FILE (Softanzuter rung S2c). A `mind:`
+	# line names a rule file beside the agent file (base/regex/
+	# stzSoftanzuter.haro, ReadRules). It is read here, with the agent's
+	# declared memory as its seeds, and its examples run now: a problem in
+	# the rule file, an example that fails, or a rule with no example of its
+	# own is a finding, so the agent is refused before its first tick and
+	# never surprised at it. The rule file names no code -- nothing is
+	# allowed to it (AllowCode) -- so its rules only add facts, and every
+	# act stays a governed skill. Its facts are the agent's memory: a rule
+	# file with seeds of its own is refused, since the agent's memory is
+	# what the mind is seeded from at every cycle (stzAgentMind.haro).
+	def _JudgeMind(paDoc)
+		@oMind = ""
+		@cMind = ""
+		if NOT HasKey(paDoc, "mind")
+			return
+		ok
+		_c_ = ring_trim("" + paDoc[:mind])
+		if _c_ = ""
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				"mind names a rule file beside the agent file.")
+			return
+		ok
+		if @cKind = "llm"
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				"a mind is given to a pi agent; an llm agent proposes, and " +
+				"does not think in rules.")
+			return
+		ok
+		_bOut_ = 0
+		_cFirst_ = left(_c_, 1)
+		if _cFirst_ = "/" or _cFirst_ = char(92)
+			_bOut_ = 1
+		ok
+		if len(_c_) > 1
+			if _c_[2] = ":"
+				_bOut_ = 1
+			ok
+		ok
+		if len(StzFind("..", _c_)) > 0
+			_bOut_ = 1
+		ok
+		if _bOut_ = 1
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				"mind names a file beside the agent file or in a folder below " +
+				"it: no absolute path, no drive and no '..', and the file says '" + _c_ + "'.")
+			return
+		ok
+		# the agent file's folder: the source up to its last separator
+		_nCut_ = 0
+		_nSrc_ = len(@cSource)
+		for _i_ = _nSrc_ to 1 step -1
+			if @cSource[_i_] = "/" or @cSource[_i_] = char(92)
+				_nCut_ = _i_
+				exit
+			ok
+		next
+		if @cSource = "(text)"
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				"a declaration read from a text has no folder, so it cannot " +
+				"name a rule file; read the agent from its file.")
+			return
+		ok
+		_cPath_ = left(@cSource, _nCut_) + _c_
+		if NOT fexists(_cPath_)
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				"mind names '" + _c_ + "' and there is no such file beside " +
+				"the agent file.")
+			return
+		ok
+
+		_oM_ = StzSoftanzuterQ()
+		_n_ = len(@aMemory)
+		for _i_ = 1 to _n_
+			_oM_.SeedXT(@aMemory[_i_][1], @aMemory[_i_][2], @aMemory[_i_][3], "memory")
+		next
+		_nSeeds_ = _oM_.NumberOfFacts()
+		_aP_ = _oM_.ReadRulesXT(StzFileRead(_cPath_), _c_)
+		_n_ = len(_aP_)
+		for _i_ = 1 to _n_
+			@aFindings + _StzPiaFinding("pia-mind", "mind", _c_ + ", " + _aP_[_i_])
+		next
+		if _n_ > 0
+			return
+		ok
+		if _oM_.NumberOfFacts() > _nSeeds_
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				_c_ + " has seeds of its own; an agent's facts are its memory, " +
+				"so list them under memory in the agent file.")
+		ok
+		_aR_ = _oM_.CheckExamples()
+		if _aR_[:examples] = 0
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				_c_ + " has no example; the examples are the mind's tests, " +
+				"and a mind with none is not run.")
+		ok
+		_aF_ = _aR_[:failed]
+		_n_ = len(_aF_)
+		for _i_ = 1 to _n_
+			_cWhy_ = ""
+			if len(_aF_[_i_][:missing]) > 0
+				_cWhy_ = "it does not think " + StzJoinWith(_aF_[_i_][:missing], ", ")
+			ok
+			if len(_aF_[_i_][:wrong]) > 0
+				if _cWhy_ != ""
+					_cWhy_ += "; "
+				ok
+				_cWhy_ += "it thinks " + StzJoinWith(_aF_[_i_][:wrong], ", ") + ", which it must not"
+			ok
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				_c_ + ", example " + _aF_[_i_][:example] + " (" +
+				_aF_[_i_][:rule] + ") fails: " + _cWhy_ + ".")
+		next
+		_aU_ = _aR_[:untested]
+		_n_ = len(_aU_)
+		for _i_ = 1 to _n_
+			@aFindings + _StzPiaFinding("pia-mind", "mind",
+				_c_ + ", the rule " + _aU_[_i_] + " has no example of its own; " +
+				"a rule is run with its tests.")
+		next
+		@oMind = _oM_
+		@cMind = _c_
+
+	# THE GUARDS ARE JUDGED WITH THE FILE (Softanzuter rung SG). A
+	# `guards:` block names the patterns of the agent's own acts that it
+	# must never complete, one '<name>: <pattern>' line each, in one of
+	# three forms:
+	#
+	#     guards:
+	#       no-wire: wire-money
+	#       mail-burst: send-mail 4 times within 60 seconds
+	#       read-then-send: read-secret then send-mail within 5 minutes
+	#
+	# Each becomes a stzDetection given to the agent (stzPIAgent.Guard,
+	# base/agentic/stzAgentGuard.haro), and the act that would complete
+	# its pattern is refused before it runs. Every action a guard names
+	# must be the effect of one of the file's skills: a guard on an act
+	# the agent never takes watches nothing, and is most often a misspelt
+	# name. The window is said with its unit, so that a number is never
+	# read as seconds by one reader and as milliseconds by another.
+	def _JudgeGuards(paDoc)
+		@aGuards = []
+		if NOT HasKey(paDoc, "guards")
+			return
+		ok
+		_aG_ = paDoc[:guards]
+		if NOT isList(_aG_)
+			@aFindings + _StzPiaFinding("pia-guard", "guards",
+				"guards is a block of '<name>: <pattern>' lines.")
+			return
+		ok
+		if @cKind = "llm"
+			@aFindings + _StzPiaFinding("pia-guard", "guards",
+				"guards are given to a pi agent; an llm agent proposes, and " +
+				"takes no act of its own.")
+			return
+		ok
+		_acEffects_ = []
+		_n_ = len(@aSkills)
+		for _i_ = 1 to _n_
+			if @aSkills[_i_][:effect] != ""
+				_acEffects_ + StzLower(@aSkills[_i_][:effect])
+			ok
+		next
+		_acNames_ = []
+		_n_ = len(_aG_)
+		for _i_ = 1 to _n_
+			_bLine_ = 0
+			if isList(_aG_[_i_])
+				if len(_aG_[_i_]) = 2
+					if NOT isList(_aG_[_i_][2])
+						_bLine_ = 1
+					ok
+				ok
+			ok
+			if _bLine_ = 0
+				@aFindings + _StzPiaFinding("pia-guard", "guards[" + _i_ + "]",
+					"a guard is one '<name>: <pattern>' line.")
+				loop
+			ok
+			_cName_ = StzLower(ring_trim("" + _aG_[_i_][1]))
+			_cLine_ = ring_trim("" + _aG_[_i_][2])
+			_cWhere_ = "guards." + _cName_
+			if ring_find(_acNames_, _cName_) > 0
+				@aFindings + _StzPiaFinding("pia-guard", _cWhere_,
+					"two guards are named '" + _cName_ + "'; the name says " +
+					"which guard refused an act.")
+				loop
+			ok
+			_acNames_ + _cName_
+			_aR_ = This._ReadGuard(_cName_, _cLine_)
+			if _aR_[:why] != ""
+				@aFindings + _StzPiaFinding("pia-guard", _cWhere_, _aR_[:why])
+				loop
+			ok
+			_bKnown_ = 1
+			_acA_ = _aR_[:actions]
+			_m_ = len(_acA_)
+			for _j_ = 1 to _m_
+				if ring_find(_acEffects_, _acA_[_j_]) = 0
+					@aFindings + _StzPiaFinding("pia-guard", _cWhere_,
+						"'" + _acA_[_j_] + "' is the effect of no skill of this " +
+						"file: a guard on an act the agent never takes watches " +
+						"nothing.")
+					_bKnown_ = 0
+				ok
+			next
+			if _bKnown_ = 0
+				loop
+			ok
+			@aGuards + [ :name = _cName_, :line = _cLine_, :detection = _aR_[:detection] ]
+		next
+
+	# one guard's pattern -> [ :why, :detection, :actions ]; :why is ""
+	# when the pattern was read
+	def _ReadGuard(pcName, pcLine)
+		_cForms_ = "a guard's pattern is '<action>', '<action> <n> times " +
+			"within <n> <unit>' or '<action> then <action> within <n> <unit>'" +
+			", the unit ms, seconds, minutes or hours; the file says '" +
+			pcLine + "'."
+		_ac_ = This._Words(StzLower(pcLine))
+		_n_ = len(_ac_)
+		if _n_ = 1 and _ac_[1] != ""
+			return [ :why = "", :actions = [ _ac_[1] ],
+				 :detection = StzDetection(pcName).WhenKind(_ac_[1]) ]
+		ok
+		if _n_ != 6
+			return [ :why = _cForms_, :actions = [], :detection = "" ]
+		ok
+		if _ac_[4] != "within"
+			return [ :why = _cForms_, :actions = [], :detection = "" ]
+		ok
+		_nMs_ = This._GuardWindowMs(_ac_[5], _ac_[6])
+		if _nMs_ = 0
+			return [ :why = "a guard's window is a whole number and its unit -- ms, " +
+				"seconds, minutes or hours -- such as 'within 5 minutes'; " +
+				"the file says 'within " + _ac_[5] + " " + _ac_[6] + "'.",
+				 :actions = [], :detection = "" ]
+		ok
+		if _ac_[2] = "then"
+			return [ :why = "", :actions = [ _ac_[1], _ac_[3] ],
+				 :detection = StzDetection(pcName).WhenKind(_ac_[1]).ThenKind(_ac_[3]).Within(_nMs_) ]
+		ok
+		if _ac_[3] = "times"
+			_nTimes_ = 0
+			if This._IsWholeNumber(_ac_[2])
+				_nTimes_ = 0 + _ac_[2]
+			ok
+			if _nTimes_ < 2
+				return [ :why = "a guard on repeated acts counts at least 2 of them; " +
+					"the file says '" + _ac_[2] + " times'.",
+					 :actions = [], :detection = "" ]
+			ok
+			return [ :why = "", :actions = [ _ac_[1] ],
+				 :detection = StzDetection(pcName).WhenKind(_ac_[1]).Repeats(_nTimes_).Within(_nMs_) ]
+		ok
+		return [ :why = _cForms_, :actions = [], :detection = "" ]
+
+	# a window's number and unit -> milliseconds; 0 when either is not read
+	def _GuardWindowMs(pcNumber, pcUnit)
+		if NOT This._IsWholeNumber(pcNumber)
+			return 0
+		ok
+		_n_ = 0 + pcNumber
+		if _n_ < 1
+			return 0
+		ok
+		if pcUnit = "ms" or pcUnit = "millisecond" or pcUnit = "milliseconds"
+			return _n_
+		ok
+		if pcUnit = "second" or pcUnit = "seconds"
+			return _n_ * 1000
+		ok
+		if pcUnit = "minute" or pcUnit = "minutes"
+			return _n_ * 60000
+		ok
+		if pcUnit = "hour" or pcUnit = "hours"
+			return _n_ * 3600000
+		ok
+		return 0
+
+	# 1 when the word is made of the digits 0 to 9 alone
+	def _IsWholeNumber(pcWord)
+		_c_ = "" + pcWord
+		_n_ = len(_c_)
+		if _n_ = 0 or _n_ > 9
+			return 0
+		ok
+		for _i_ = 1 to _n_
+			if len(StzFind(_c_[_i_], "0123456789")) = 0
+				return 0
+			ok
+		next
+		return 1
 
 	def _JudgeGovernance(paDoc)
 		if NOT HasKey(paDoc, "governance")
@@ -1373,6 +1711,18 @@ class stzAgentDeclaration from stzObject
 		# the agent's OWN governance table, not only in the loop gate's
 		# answer -- so R4b can be asked how undoable this agent's work is.
 		_oAg_.GovernanceQ().DeclareReversibility(@tName, @cRev)
+
+		# the mind the file names, read and checked when the file was judged
+		if isObject(@oMind)
+			_oAg_.GiveMind(@oMind)
+		ok
+
+		# the guards the file names, each a stzDetection over the agent's
+		# own acts, read and checked when the file was judged
+		_n_ = len(@aGuards)
+		for _i_ = 1 to _n_
+			_oAg_.Guard(@aGuards[_i_][:detection])
+		next
 
 		# ...and every ring: function's declared execution posture (5.8),
 		# so MayExecute / MayExecuteFor answer for the code the file names.

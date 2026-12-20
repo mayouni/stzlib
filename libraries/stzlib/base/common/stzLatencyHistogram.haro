@@ -36,7 +36,7 @@ end
 #   see        stzRateLimiter, stzEngineTimeline
 class stzLatencyHistogram from stzObject
 
-	hHandle = ""
+	nHandle = 0
 	bReady  = false
 	bAdopted = false	# handle owned elsewhere (a perf family child)
 
@@ -51,7 +51,7 @@ class stzLatencyHistogram from stzObject
 	# `new` skips init in Ring); guarded by a plain boolean.
 	def _Ensure
 		if bReady = false
-			hHandle = StzEngineHistogramCreate()
+			nHandle = StzEngineHistogramCreate()
 			bReady = true
 		end
 	end
@@ -61,7 +61,7 @@ class stzLatencyHistogram from stzObject
 	#   see        AdoptHandle
 	def Handle
 		this._Ensure()
-		return pHandle
+		return nHandle
 	end
 	# Makes this object read and write an engine histogram owned elsewhere, and frees the one it created itself.
 	#
@@ -75,9 +75,9 @@ class stzLatencyHistogram from stzObject
 	#@ aka  Adopt an engine histogram OWNED ELSEWHERE (a perf metric family's child): frees any self-created handle; Destroy() will not free an adopted one -- the owner does.
 	def AdoptHandle(pxEngineHandle)
 		if bReady and not bAdopted
-			StzEngineHistogramDestroy(hHandle)
+			StzEngineHistogramDestroy(nHandle)
 		end
-		hHandle = pxEngineHandle
+		nHandle = pxEngineHandle
 		bReady = true
 		bAdopted = true
 		return this
@@ -91,7 +91,7 @@ class stzLatencyHistogram from stzObject
 	#@ aka  Tally one latency sample, in milliseconds.
 	def Record(nMs)
 		this._Ensure()
-		StzEngineHistogramRecord(pHandle, nMs)
+		StzEngineHistogramRecord(nHandle, nMs)
 		return this
 	end
 	# Returns the upper bound of the bucket in which a percentile of the samples falls, so the answer is approximate.
@@ -105,7 +105,7 @@ class stzLatencyHistogram from stzObject
 	#@ aka  Upper bound (ms) of the bucket holding percentile nP (0..100).
 	def Percentile(nP)
 		this._Ensure()
-		return StzEngineHistogramPercentile(pHandle, nP)
+		return StzEngineHistogramPercentile(nHandle, nP)
 	end
 	# Returns the median latency, as the upper bound of its bucket.
 	#
@@ -134,7 +134,7 @@ class stzLatencyHistogram from stzObject
 	#   see        Sum, Reset
 	def Count
 		this._Ensure()
-		return StzEngineHistogramCount(pHandle)
+		return StzEngineHistogramCount(nHandle)
 	end
 	# Returns the total of all recorded samples, in milliseconds.
 	#
@@ -143,7 +143,7 @@ class stzLatencyHistogram from stzObject
 	#@ aka  Exact running sum of every recorded value (the buckets quantize, the sum does not) -- lifetime mean = Sum()/Count().
 	def Sum
 		this._Ensure()
-		return StzEngineHistogramSum(pHandle)
+		return StzEngineHistogramSum(nHandle)
 	end
 	# Forgets every sample and keeps the histogram usable.
 	#
@@ -151,7 +151,7 @@ class stzLatencyHistogram from stzObject
 	#   see        Count, Destroy
 	def Reset
 		this._Ensure()
-		StzEngineHistogramReset(pHandle)
+		StzEngineHistogramReset(nHandle)
 		return this
 	end
 	# Frees the engine histogram, unless it was adopted from another owner, and marks the object unusable.
@@ -162,9 +162,9 @@ class stzLatencyHistogram from stzObject
 	def Destroy
 		if bReady = true
 			if not bAdopted
-				StzEngineHistogramDestroy(hHandle)
+				StzEngineHistogramDestroy(nHandle)
 			end
-			hHandle = ""
+			nHandle = 0
 			bReady = false
 			bAdopted = false
 		end

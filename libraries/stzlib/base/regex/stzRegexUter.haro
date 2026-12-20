@@ -45,6 +45,8 @@ class stzRegexuter from stzObject
 
 	# Core data structures
 	@vTriggers = []		# Pairs of [cTriggerName, cRegexPattern]
+	@vHandles = []		# beside each trigger, its pattern prepared once by the engine when the trigger is added
+	@mAffects = [:]		# a trigger's name -> the triggers of the log entries written while it was active, each once
 	@vCodesPerTrigger = []	# Pairs of [cTriggerName, cCodeToExecute]
 	
 	# State management
@@ -65,6 +67,16 @@ class stzRegexuter from stzObject
 
 	@nProcessStartTime = 0
 	@nLastProcessDuration = 0
+
+	# what the calls did, counted (Softanzuter rung S3; Counts, ResetCounts)
+	@nPrepared = 0
+	@nTried = 0
+	@nMatched = 0
+	@nCodeScans = 0
+	@nCodeCalls = 0
+	@nLogged = 0
+	@nLogScans = 0
+	@nCopied = 0
 
 	# Builds an empty reactive text computer with no trigger and no code.
 	#
@@ -91,7 +103,10 @@ class stzRegexuter from stzObject
 			if TriggerNameExists(pxTrigger)
 				StzRaise("Can't proceed! Trigger name already exists: " + pxTrigger)
 			end
-			@vTriggers + [ pxTrigger, pat(pxTrigger) ]
+			tNamed = pat(pxTrigger)
+			@vTriggers + [ pxTrigger, tNamed ]
+			@vHandles + StzEngineRegexNew(tNamed, 0)
+			@nPrepared = @nPrepared + 1
 			return
 		end
 
@@ -105,6 +120,8 @@ class stzRegexuter from stzObject
 		end
 
 		@vTriggers + pxTrigger
+		@vHandles + StzEngineRegexNew(pxTrigger[2], 0)
+		@nPrepared = @nPrepared + 1
 	end
 		# Registers a trigger: a name paired with a regular expression.
 		#
@@ -224,10 +241,12 @@ class stzRegexuter from stzObject
 			tTriggerName = xTrigger[1]
 			tPattern = xTrigger[2]
 			
-			# each match with the byte where it starts (MatchesZ), turned into a position in characters
-			oRegex = new stzRegex(tPattern)
-			oRegex.Match(pxText)
-			vFound = oRegex.MatchesZ()
+			# each match with the byte where it starts, turned into a position in characters; the engine finds
+			# them in one call on the pattern prepared when the trigger was added (Softanzuter rung S3: a
+			# stzRegex built for each trigger on each line cost 0.1 ms a trigger and an engine handle never freed)
+			vFound = this.MatchesOf(iLoopTriggers1, pxText)
+			@nTried = @nTried + 1
+			@nMatched = @nMatched + Len(vFound)
 
 			if Len(vFound) > 0
 				@vActiveComputations + tTriggerName
@@ -278,8 +297,64 @@ class stzRegexuter from stzObject
 	#   see        State, Process
 	def ResetState
 		@vState = []
+		@mAffects = [:]
 		@vActiveComputations = []
 		@vFailures = []
+	end
+
+	# Returns what the calls since the last ResetCounts did, counted phase by phase.
+	#
+	#   returns    a list of [ name, count ] pairs: prepared (patterns made ready), tried (patterns tried over
+	#              an input, or runs of a list tried), matched (matches found), codescans (attached codes looked
+	#              at), codecalls (codes run), logged (log entries written), logscans (log entries read to find
+	#              what an entry affects), copied (items copied into the runs of a list)
+	#   note       a count is not moved by what else the machine runs, where a time is (Softanzuter rung S3)
+	#   see        ResetCounts, Process
+	def Counts
+		return [ [ :prepared, @nPrepared ], [ :tried, @nTried ], [ :matched, @nMatched ], [ :codescans, @nCodeScans ],
+		         [ :codecalls, @nCodeCalls ], [ :logged, @nLogged ], [ :logscans, @nLogScans ], [ :copied, @nCopied ] ]
+	end
+
+	# Sets every count back to zero.
+	#
+	#   returns    nothing
+	#   see        Counts
+	def ResetCounts
+		@nPrepared = 0
+		@nTried = 0
+		@nMatched = 0
+		@nCodeScans = 0
+		@nCodeCalls = 0
+		@nLogged = 0
+		@nLogScans = 0
+		@nCopied = 0
+	end
+
+	# Returns every match of one trigger's pattern in a text, each with the byte where it starts.
+	#
+	#   pnTrigger  the trigger's rank, in the order the triggers were added
+	#   ptText     the text
+	#   returns    a list of [ match, byte ] pairs, in the order of the text; the walk stops at the first match
+	#              of no length, as stzRegex.MatchesZ does
+	#   note       one engine call (StzEngineRegexMatchAll) on the pattern prepared when the trigger was added
+	#   see        Process
+	def MatchesOf(pnTrigger, ptText)
+		vOut = []
+		xH = @vHandles[pnTrigger]
+		nN = StzEngineRegexMatchAll(xH, ptText)
+		if nN <= 0
+			return vOut
+		end
+		nPer = Floor(Float(StzEngineRegexCaptureCount(xH)) / Float(nN))
+		for nM = 1 to nN
+			nIdx = (nM - 1) * nPer + 1
+			tMatch = StzEngineRegexCaptureText(xH, nIdx)
+			if tMatch = ""
+				exit
+			end
+			vOut + [ tMatch, StzEngineRegexCaptureStart(xH, nIdx) ]
+		end
+		return vOut
 	end
 
 	# Returns the medium this Xuter reads: the text.
@@ -402,6 +477,19 @@ class stzRegexuter from stzObject
 		]
 
 		@vState + vEntry
+		@nLogged = @nLogged + 1
+		# the index getAffectedTriggers reads: each active trigger affects the trigger of this entry
+		nActive = Len(@vActiveComputations)
+		for nA = 1 to nActive
+			tOn = @vActiveComputations[nA]
+			if IsString(tOn)
+				vOn = @mAffects[tOn] else []
+				if Find(vOn, pxTriggerName) = 0
+					vOn + pxTriggerName
+					@mAffects[tOn] = vOn
+				end
+			end
+		end
 	end
 	# Returns the names of the triggers whose log entries depend on a given trigger.
 	#
@@ -413,17 +501,13 @@ class stzRegexuter from stzObject
 	#                    trigger that has logged an entry is that trigger itself
 	#   see              GetDependencyChain, State
 	def getAffectedTriggers(pxTriggerName)
-		vAffected = []
-		
-		# Look through state history for triggers affected by this one
-		nState2Len = Len(@vState)
-		for iLoopState2 = 1 to nState2Len
-			xEntry = @vState[iLoopState2]
-			if Find(xEntry[:dependson], pxTriggerName) > 0
-				vAffected + xEntry[:triggername] 
-			end
+		# read from the index AddStateEntry keeps, in the order the log wrote them: reading the whole log for
+		# every new entry made a conversation cost the square of its length (Softanzuter rung S3)
+		if not IsString(pxTriggerName)
+			return []
 		end
-
+		vAffected = @mAffects[pxTriggerName] else []
+		@nLogScans = @nLogScans + Len(vAffected)
 		return Unique(vAffected)
 	end
 	# Returns the state log sorted by the position of the match in the text, ascending.
@@ -620,8 +704,10 @@ class stzRegexuter from stzObject
 		nCodesPerTrigger1Len = Len(@vCodesPerTrigger)
 		for iLoopCodesPerTrigger1 = 1 to nCodesPerTrigger1Len
 			xPair = @vCodesPerTrigger[iLoopCodesPerTrigger1]
+			@nCodeScans = @nCodeScans + 1
 			if xPair[1] = pxTriggerName and StzIsTrue(StzIsFunctionValue(xPair[2]))
 				xCode = xPair[2]
+				@nCodeCalls = @nCodeCalls + 1
 				try
 					xValue = call xCode(xValue)
 				catch oErr

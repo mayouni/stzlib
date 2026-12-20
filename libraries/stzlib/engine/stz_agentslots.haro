@@ -1,0 +1,37 @@
+# Softanza Engine -- the agent slots (stz_agentslots)
+#
+# Loads the library of the agent slots and their tick loop. Its names: StzEngineAgentSlot* for the slots,
+# StzEngineAgentLoop* for the loop; the StzEngineZuter* names are kept as aliases for one release (SOFTANZUTER-NAME-01,
+# 2026-12-20: "Softanzuter" names the pattern machine, base/regex/stzSoftanzuter.haro).
+#
+# THE TWO LIBRARIES. The Rust library is stz_agentslots; the Zig library it replaces is stz_softanzuter, which registers
+# only the StzEngineZuter* and StzEngineAgentLoop* names. This loader takes stz_agentslots when the engine folder has
+# it and stz_softanzuter otherwise, so a program runs on an engine built either way. Going back to the Zig is deleting
+# stz_agentslots from the folder.
+
+$tStzAgentSlotsLib = ""
+$tStzAgentSlotsOld = ""
+if IsWindows()
+    $tStzAgentSlotsLib = $tEngineDir + "/zig-out/bin/stz_agentslots.dll"
+    $tStzAgentSlotsOld = $tEngineDir + "/zig-out/bin/stz_softanzuter.dll"
+elseif IsLinux()
+    $tStzAgentSlotsLib = $tEngineDir + "/zig-out/lib/libstz_agentslots.so"
+    $tStzAgentSlotsOld = $tEngineDir + "/zig-out/lib/libstz_softanzuter.so"
+elseif isMacOS()
+    $tStzAgentSlotsLib = $tEngineDir + "/zig-out/lib/libstz_agentslots.dylib"
+    $tStzAgentSlotsOld = $tEngineDir + "/zig-out/lib/libstz_softanzuter.dylib"
+end
+if not FExists($tStzAgentSlotsLib)
+    $tStzAgentSlotsLib = $tStzAgentSlotsOld
+end
+
+# the domain door (SOFTANZA_ONE_HOUR.md W7b): skipped when a manifest leaves it out or DENIED names it; the domain is
+# "agentslots", and its old name "softanzuter" is read as it (StzDomainWanted's aliases)
+if not StzDomainWanted("agentslots")
+    $hStzAgentSlotsHandle = ""
+elseif FExists($tStzAgentSlotsLib)
+    $hStzAgentSlotsHandle = LoadLib($tStzAgentSlotsLib)
+else
+    ? "WARNING: stz_agentslots not found at: " + $tStzAgentSlotsLib
+    $hStzAgentSlotsHandle = ""
+end

@@ -91,11 +91,39 @@ func StzAppBackendQ(pcName, poTopology)
 # the routable one.
 #
 # BEST-EFFORT AND HONEST ABOUT IT: it asks the OS (ipconfig on Windows,
-# `hostname -I` elsewhere) and takes the first non-loopback IPv4 it finds. A
-# machine with several NICs may have a different one in mind, so a caller that
-# cares should pass the address explicitly to ConnectTo()/ReachAt(). Falls back
-# to 127.0.0.1 when nothing routable is found, which keeps a laptop with no
-# network from failing outright -- it just cannot be reached from elsewhere.
+# `hostname -I` elsewhere). A machine with several NICs may have a different one
+# in mind, so a caller that cares should pass the address explicitly to
+# ConnectTo()/ReachAt(). Falls back to 127.0.0.1 when nothing routable is found,
+# which keeps a laptop with no network from failing outright -- it just cannot
+# be reached from elsewhere.
+#
+# IT SKIPS A VIRTUAL ADAPTER, and until 2026-12-20 it did not. It took the FIRST
+# non-loopback address ipconfig printed, and on a machine with WSL that is the
+# Hyper-V virtual switch: here ipconfig listed 172.20.240.1 (vEthernet (WSL
+# (Hyper-V firewall))) nine lines before the real Wi-Fi address 10.70.75.40, so
+# every caller asking for "this machine's routable address" was handed one that
+# no other host can route to. The backend guard that exists to prove a trip
+# across the network was making it across a virtual switch instead, and passing.
+#
+# Excluding 127. and 169.254. was never enough: those two are the addresses that
+# are obviously not a LAN, and a virtual switch's address looks exactly like a
+# LAN's. So the output is now read WITH ITS ADAPTER HEADERS -- the sanitiser
+# keeps letters and line ends rather than reducing everything to dotted tokens --
+# and an address is attributed to the adapter it was printed under. An adapter
+# whose name carries a virtualisation marker is skipped. The markers are product
+# names (vEthernet, Hyper-V, WSL, VirtualBox, VMware, Docker, Teredo), which stay
+# in English even in a localised ipconfig, where the surrounding words do not:
+# this machine prints "Carte Ethernet vEthernet (WSL (Hyper-V firewall))".
+#
+# Taking the FIRST address under each header also fixes a defect nothing had hit
+# yet: a subnet mask is a dotted quad that is neither 127. nor 169.254., so the
+# old token scan would have returned 255.255.240.0 for any adapter whose mask was
+# printed before its address. ipconfig prints the address first, which is the
+# only reason it never did.
+#
+# If EVERY adapter looks virtual, the first routable address is returned anyway:
+# a wrong-looking address still beats 127.0.0.1 on a machine that has nothing
+# else, and that is the behaviour this function had before.
 func StzLanIpv4()
 	_cOut_ = ""
 	try
@@ -120,20 +148,84 @@ func StzLanIpv4()
 	# Windows ipconfig emits UTF-16 -- NUL-interleaved bytes. Those NULs MUST be
 	# stripped with Ring BYTE ops here: handing the raw buffer to the engine (via
 	# StzReplace/StzSplit) fails its utf-8 validation and the whole string comes
-	# back EMPTY (the binary-through-a-text-boundary trap). So sanitise to a
-	# digits-and-dots token stream with substr/ascii, THEN it is safe.
+	# back EMPTY (the binary-through-a-text-boundary trap). So sanitise with
+	# substr/ascii first, THEN it is safe to hand to the engine. Digits, dots,
+	# LETTERS and line ends survive; everything else becomes a separator.
+	# The buffer is hoisted and indexed with s[i]: `substr(("" + buf), i, 1)` in a
+	# per-byte loop rebuilds and copies the whole buffer on every pass, which is
+	# the O(buffer) substr trap this library has paid for elsewhere.
+	_cSrc_ = "" + _cOut_
+	_nB_ = len(_cSrc_)
 	_cClean_ = ""
-	_nB_ = len("" + _cOut_)
 	for _i_ = 1 to _nB_
-		_b_ = substr("" + _cOut_, _i_, 1)
+		_b_ = _cSrc_[_i_]
 		_nA_ = ascii(_b_)
 		if (_nA_ >= ascii("0") and _nA_ <= ascii("9")) or _b_ = "."
 			_cClean_ += _b_
+		but (_nA_ >= ascii("A") and _nA_ <= ascii("Z")) or (_nA_ >= ascii("a") and _nA_ <= ascii("z"))
+			_cClean_ += _b_     # letters are KEPT: an adapter is known by its name
+		but _nA_ = 10 or _nA_ = 13
+			_cClean_ += char(10)   # and line ends, so an address has an adapter
 		else
-			_cClean_ += " "     # every non-address byte becomes a separator
+			_cClean_ += " "     # every other byte becomes a separator
 		ok
 	next
-	_a_ = StzSplit(_cClean_, " ")
+	_aLines_ = StzSplit(_cClean_, char(10))
+	_nL_ = len(_aLines_)
+	_cHeader_ = ""
+	_cBest_ = ""
+	_cAny_ = ""
+	_bTaken_ = 0
+	for _i_ = 1 to _nL_
+		_cLine_ = _aLines_[_i_]
+		_cAddr_ = _StzFirstIpv4In(_cLine_)
+		if _cAddr_ = ""
+			# NO ADDRESS HERE, so this may name the next adapter -- and an adapter
+			# name STARTS AT COLUMN 0, where ipconfig indents every detail line
+			# under it. "Carries letters" was the first rule tried here and it is
+			# wrong: the IPv6 line, the DNS suffix and an empty gateway all carry
+			# letters, so each one overwrote the adapter name, and the IPv4 line
+			# ended up attributed to "Adresse IPv6 de liaison locale" -- a header
+			# with no virtualisation marker in it, so the WSL address was accepted
+			# as a real one and the fix changed nothing.
+			#
+			# The address test comes FIRST on purpose: `hostname -I` on Linux
+			# prints its addresses at column 0 with no headers at all, so a
+			# column-0 test applied first would read that line as an adapter name
+			# and answer 127.0.0.1 on every machine that is not Windows.
+			#
+			# Lowercased ONCE, never inside the marker loop: StzLower crosses into
+			# the engine and this library has measured that cost.
+			if _cLine_ != "" and _cLine_[1] != " "
+				_cHeader_ = StzLower(_cLine_)
+				_bTaken_ = 0
+			ok
+			loop
+		ok
+		if _bTaken_ = 1
+			loop     # the adapter's address is its FIRST one; its mask follows
+		ok
+		_bTaken_ = 1
+		if _cAny_ = ""
+			_cAny_ = _cAddr_
+		ok
+		if _cBest_ = "" and NOT _StzIsVirtualAdapter(_cHeader_)
+			_cBest_ = _cAddr_
+		ok
+	next
+	if _cBest_ != ""
+		return _cBest_
+	ok
+	if _cAny_ != ""
+		return _cAny_     # every adapter looked virtual: still better than loopback
+	ok
+	return "127.0.0.1"
+
+# The first address on one line of adapter output, skipping loopback and
+# link-local. A subnet mask is a dotted quad too, which is why the caller takes
+# only the first address under each adapter header.
+func _StzFirstIpv4In(pcLine)
+	_a_ = StzSplit("" + pcLine, " ")
 	_n_ = len(_a_)
 	for _i_ = 1 to _n_
 		_c_ = ring_trim(_a_[_i_])
@@ -141,7 +233,28 @@ func StzLanIpv4()
 			return _c_
 		ok
 	next
-	return "127.0.0.1"
+	return ""
+
+# TRUE when an adapter name marks a virtual interface -- one whose address no
+# other host can route to. The markers are PRODUCT names, which survive a
+# localised ipconfig where the surrounding words do not: this machine prints
+# "Carte Ethernet vEthernet (WSL (Hyper-V firewall))", French around an English
+# name. "hyper" and not "hyper-v", because the sanitiser turns the hyphen into a
+# separator.
+func _StzIsVirtualAdapter(pcLoweredName)
+	if pcLoweredName = ""
+		return 0
+	ok
+	_aMarks_ = [ "vethernet", "hyper", "wsl", "virtualbox", "vmware", "docker",
+	             "teredo", "tunnel", "tailscale", "zerotier", "loopback",
+	             "bluetooth", "vpn" ]
+	_n_ = len(_aMarks_)
+	for _i_ = 1 to _n_
+		if StzFindFirst(_aMarks_[_i_], "" + pcLoweredName) > 0
+			return 1
+		ok
+	next
+	return 0
 
 # four dot-separated numeric groups -- enough to pick an address out of
 # command output without pulling a regex in for it
@@ -397,6 +510,9 @@ class stzAppBackend from stzObject
 			This._Materialise(_aNames_[_i_])
 			@oServer.Expose(@oDb, _aNames_[_i_])
 		next
+		if @cSignKeyId != ""
+			StzListenerCredential("signed requests, key " + @cSignKeyId)
+		ok
 		@oServer.Start(pnPortNum, _cH_)
 		if @cSignKeyId != ""
 			@oServer.RequireSignedRequests(This._NewSigner(), @nMaxSkewMs)

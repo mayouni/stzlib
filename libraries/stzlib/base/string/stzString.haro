@@ -206,7 +206,7 @@ class stzString from stzObject
 			# (printable via ?); a SOFTANZA-object divisor returns a
 			# chainable stzList object (Q(...)) -- the documented contract.
 			if IsString(pxValue)
-				if Q(pxValue).IsBoundedBy([ "{", "}" ])
+				if StzIsTrue(Q(pxValue).IsBoundedBy([ "{", "}" ]))
 					return this.SplitW(pxValue)
 				end
 				return this.Split(pxValue)
@@ -283,7 +283,7 @@ class stzString from stzObject
 				end
 				tSlashDiv = pxValue.Content()
 				if IsString(tSlashDiv)
-					if Q(tSlashDiv).IsBoundedBy([ "{", "}" ])
+					if StzIsTrue(Q(tSlashDiv).IsBoundedBy([ "{", "}" ]))
 						return Q( this.SplitW(tSlashDiv) )
 					end
 					return Q( this.Split(tSlashDiv) )
@@ -7978,7 +7978,7 @@ class stzString from stzObject
 			tB = pxVal2[2]
 		end
 		if IsString(pxVal1) and IsString(tB)
-			return this.Contains(pxVal1) or StzIsTrue(this.Contains(tB))
+			return StzIsTrue(this.Contains(pxVal1)) or StzIsTrue(this.Contains(tB))
 		end
 		return 0
 	end
@@ -15838,7 +15838,7 @@ class stzString from stzObject
 		if tIn = "" or tSub = "" return false end
 		tBnd = this.Content()
 		oIboHost = new stzString(StzTextOf(tIn))
-		return oIboHost.Contains(tBnd + tSub) or StzIsTrue(oIboHost.Contains(tSub + tBnd))
+		return StzIsTrue(oIboHost.Contains(tBnd + tSub)) or StzIsTrue(oIboHost.Contains(tSub + tBnd))
 	end
 	# TRUE if the string is the name of a Ring class.
 	#
@@ -15917,7 +15917,7 @@ class stzString from stzObject
 			end
 		end
 		if not (IsString(xCO) and IsString(tC)) return false end
-		return this.Contains(xCO) and StzIsTrue(this.Contains(tC))
+		return StzIsTrue(this.Contains(xCO)) and StzIsTrue(this.Contains(tC))
 	end
 	# Returns a position picked at random, after the given one.
 	#
@@ -18844,7 +18844,7 @@ class stzString from stzObject
 	#   pxHost     the host text
 	#   returns    the string itself
 	#   see        SubStringQ
-	#@ aka  Narrative-sub accessor used by SubStringQ(["sub", :In = "host"]). Stored as the LAST line of the wrapped content separated by char(1), so we don't need a class-level attribute that Ring would require declaring with the other @aContent slots. InQ(host): the host becomes the new content; the prior content is kept as the narrative sub.
+	#@ aka  Narrative-sub accessor used by SubStringQ(["sub", :In = "host"]). Stored as the LAST line of the wrapped content separated by char(1), so we don't need a class-level attribute that Ring would require declaring with the other @vContent slots. InQ(host): the host becomes the new content; the prior content is kept as the narrative sub.
 	def InQ(pxHost)
 		if not IsString(pxHost) return this end
 		xOldSub = this.Content()
@@ -20015,7 +20015,7 @@ class stzString from stzObject
 	#   returns    TRUE or FALSE
 	#   see        Sorted
 	def IsSorted
-		return this.IsSortedInAscending() or StzIsTrue(this.IsSortedInDescending())
+		return StzIsTrue(this.IsSortedInAscending()) or StzIsTrue(this.IsSortedInDescending())
 	end
 	# Returns the order the characters are in: :Ascending, :Descending or unsorted.
 	#
@@ -21366,7 +21366,7 @@ class stzString from stzObject
 	#   see        ContainsEither
 	#@ aka  ContainsBoth(pcA, pcB): TRUE iff content contains BOTH.
 	def ContainsBoth(ptA, ptB)
-		return this.Contains(ptA) and StzIsTrue(this.Contains(ptB))
+		return StzIsTrue(this.Contains(ptA)) and StzIsTrue(this.Contains(ptB))
 	end
 	# Returns the text as a number.
 	#
@@ -22078,7 +22078,7 @@ class stzString from stzObject
 		if IsString(xIbb[1]) and StzIsNullValue(xIbb[1])
 			return this.EndsWith(xIbbClose)
 		end
-		return this.StartsWithCS(xIbb[1], pxCaseSensitive) and
+		return StzIsTrue(this.StartsWithCS(xIbb[1], pxCaseSensitive)) and
 		       this.EndsWith(xIbbClose)
 	end
 	# TRUE if the text begins with the opening bound and ends with the closing one.
@@ -25458,8 +25458,8 @@ class stzString from stzObject
 		if IsList(pxStr2) and IsNorNamedParamList(pxStr2)
 			pxStr2 = pxStr2[2]
 		end
-		bEqualToStr1 = this.IsEqualToCS(pxStr1, pxCaseSensitive)
-		bEqualToStr2 = this.IsEqualToCS(pxStr2, pxCaseSensitive)
+		bEqualToStr1 = StzIsTrue(this.IsEqualToCS(pxStr1, pxCaseSensitive))
+		bEqualToStr2 = StzIsTrue(this.IsEqualToCS(pxStr2, pxCaseSensitive))
 		if not bEqualToStr1 and not bEqualToStr2
 			return true
 		else

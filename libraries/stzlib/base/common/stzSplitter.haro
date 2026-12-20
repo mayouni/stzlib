@@ -56,7 +56,7 @@ class stzSplitter from stzListOfNumbers
 	#   see        NumberOfPositions, Content
 	def init(xP)
 
-		if not (IsNumber(xP) or @IsPairOfNumbers(xP))
+		if not (IsNumber(xP) or StzIsTrue(@IsPairOfNumbers(xP)))
 			StzRaise("Incorrect param type! p must be a number or a pair of numbers.")
 		end
 
@@ -124,7 +124,7 @@ class stzSplitter from stzListOfNumbers
 		if IsNumber(xP)
 			return this.SplitAtPosition(xP)
 
-		elseif @IsListOfNumbers(xP)
+		elseif StzIsTrue(@IsListOfNumbers(xP))
 			return this.SplitAtPositions(xP)
 		end
 
@@ -134,10 +134,10 @@ class stzSplitter from stzListOfNumbers
 
 		#-- :At
 
-		if oParam.IsAtNamedParam()
+		if StzIsTrue(oParam.IsAtNamedParam())
 			return this.SplitAtPosition(xP[2])
 
-		elseif oParam.IsAtIBNamedParam()
+		elseif StzIsTrue(oParam.IsAtIBNamedParam())
 			return this.SplitAtPositionIB(xP[2])
 
 		#-- :AtPosition
@@ -274,13 +274,13 @@ class stzSplitter from stzListOfNumbers
 
 		#== Misc.
 
-		elseif oParam.IsToPartsOfNItemsNamedParam()
+		elseif StzIsTrue(oParam.IsToPartsOfNItemsNamedParam())
 			return this.SplitToPartsOfNItemsXT(xP[2])
 
-		elseif oParam.IsToPartsOfExactlyNItemsNamedParam()
+		elseif StzIsTrue(oParam.IsToPartsOfExactlyNItemsNamedParam())
 			return this.SplitToPartsOfNItems(xP[2])
 
-		elseif oParam.IsToNPartsNamedParam()
+		elseif StzIsTrue(oParam.IsToNPartsNamedParam())
 			return this.SplitToNParts(xP[2])
 
 		else
@@ -323,10 +323,10 @@ class stzSplitter from stzListOfNumbers
 		elseif IsList(xP)
 			oParam = Q(xP)
 
-			if oParam.IsListOfNumbers()
+			if StzIsTrue(oParam.IsListOfNumbers())
 				return this.SplitAtPositions(xP)
 
-			elseif oParam.IsListOfPairsOfNumbers()
+			elseif StzIsTrue(oParam.IsListOfPairsOfNumbers())
 				return this.SplitAtSections(xP)
 
 			#--
@@ -355,16 +355,16 @@ class stzSplitter from stzListOfNumbers
 
 			#==
 
-			elseif oParam.IsToPartsOfNItemsNamedParam() or
-			    oParam.IsToPartsOfExactlyNItemsNamedParam()
+			elseif StzIsTrue(oParam.IsToPartsOfNItemsNamedParam()) or
+			    StzIsTrue(oParam.IsToPartsOfExactlyNItemsNamedParam())
 
 				return this.SplitToPartsOfNItems(xP[2])
 
-			elseif oParam.IsToPartsOfNItemsXTNamedParam()
+			elseif StzIsTrue(oParam.IsToPartsOfNItemsXTNamedParam())
 
 				return this.SplitToPartsOfNItemsXT(xP[2])
 
-			elseif oParam.IsToNPartsNamedParam() or
+			elseif StzIsTrue(oParam.IsToNPartsNamedParam()) or
 			    oParam.IsToExactlyNPartsNamedParam()
 
 				return this.SplitToNParts(xP[2])
@@ -463,7 +463,7 @@ class stzSplitter from stzListOfNumbers
 	#   see        SplitAtPosition, SplitBeforePositions, SplitAfterPositions
 	def SplitAtPositions(pxPos)
 
-		if not ( IsList(pxPos) and ( ring_len(pxPos) = 0 or @IsListOfNumbers(pxPos) ) )
+		if not ( IsList(pxPos) and ( ring_len(pxPos) = 0 or StzIsTrue(@IsListOfNumbers(pxPos)) ) )
 			StzRaise("Incorrect param type! panPos must be a list of numbers.")
 		end
 
@@ -555,10 +555,10 @@ class stzSplitter from stzListOfNumbers
 
 		elseif IsList(xP)
 			oParam = Q(xP)
-			if oParam.IsListOfNumbers()
+			if StzIsTrue(oParam.IsListOfNumbers())
 				return this.SplitBeforePositions(xP)
 
-			elseif oParam.IsListOfPairsOfNumbers()
+			elseif StzIsTrue(oParam.IsListOfPairsOfNumbers())
 				return this.SplitBeforeSections(xP)
 
 			#--
@@ -633,7 +633,7 @@ class stzSplitter from stzListOfNumbers
 	def SplitBeforePositions(pxPos)
 
 		if CheckingParams()
-			if not ( IsList(pxPos) and @IsListOfNumbers(pxPos) )
+			if not ( IsList(pxPos) and StzIsTrue(@IsListOfNumbers(pxPos)) )
 				StzRaise("Incorrect param type! panPos must be a list of numbers.")
 			end
 		end
@@ -710,10 +710,10 @@ class stzSplitter from stzListOfNumbers
 
 		elseif IsList(xP)
 			oParam = Q(xP)
-			if oParam.IsListOfNumbers()
+			if StzIsTrue(oParam.IsListOfNumbers())
 				return this.SplitAfterPositions(xP)
 
-			elseif oParam.IsListOfPairsOfNumbers()
+			elseif StzIsTrue(oParam.IsListOfPairsOfNumbers())
 				return this.SplitAfterSections(xP)
 
 			#--
@@ -788,7 +788,7 @@ class stzSplitter from stzListOfNumbers
 	#   see        SplitAfterPosition, SplitBeforePositions, SplitAtPositions
 	def SplitAfterPositions(pxPos)
 		if CheckingParams()
-			if not ( IsList(pxPos) and @IsListOfNumbers(pxPos) )
+			if not ( IsList(pxPos) and StzIsTrue(@IsListOfNumbers(pxPos)) )
 				StzRaise("Incorrect param type! panPos must be a list of numbers.")
 			end
 		end
@@ -1046,7 +1046,7 @@ class stzSplitter from stzListOfNumbers
 
 		# Checking params
 
-		if not ( IsList(pxSections) and Len(pxSections) > 0 and Q(pxSections).IsListOfPairsOfNumbers() )
+		if not ( IsList(pxSections) and Len(pxSections) > 0 and StzIsTrue(Q(pxSections).IsListOfPairsOfNumbers()) )
 			StzRaise("Incorrect param type! paSections must be a non empty list of pairs of numbers.")
 		end
 
@@ -1242,7 +1242,7 @@ class stzSplitter from stzListOfNumbers
 	#   warning    Raises an error for a start position outside 1..N
 	#   see        SplitBeforeSection, SplitBeforePositions, SplitAtSections
 	def SplitBeforeSections(pxSections)
-		if not ( IsList(pxSections) and Q(pxSections).IsListOfPairsOfNumbers() )
+		if not ( IsList(pxSections) and StzIsTrue(Q(pxSections).IsListOfPairsOfNumbers()) )
 			StzRaise("Incorrect param type! paSections must be a list of pairs of numbers.")
 		end
 
@@ -1362,7 +1362,7 @@ class stzSplitter from stzListOfNumbers
 	#   warning    Raises an error for an end position outside 1..N
 	#   see        SplitAfterSection, SplitAfterPositions, SplitAtSections
 	def SplitAfterSections(pxSections)
-		if not ( IsList(pxSections) and Q(pxSections).IsListOfPairsOfNumbers() )
+		if not ( IsList(pxSections) and StzIsTrue(Q(pxSections).IsListOfPairsOfNumbers()) )
 			StzRaise("Incorrect param type! paSections must be a list of pairs of numbers.")
 		end
 
@@ -1784,13 +1784,13 @@ class stzSplitter from stzListOfNumbers
 
 		if IsList(xP)
 			oParam = Q(xP)
-			if oParam.IsPairOfNumbers()
+			if StzIsTrue(oParam.IsPairOfNumbers())
 				return this.SplitAroundSection(xP[1], xP[2])
 
-			elseif oParam.IsListOfNumbers()
+			elseif StzIsTrue(oParam.IsListOfNumbers())
 				return this.SplitAroundPositions(xP)
 
-			elseif oParam.IsListOfPairsOfNumbers()
+			elseif StzIsTrue(oParam.IsListOfPairsOfNumbers())
 				return this.SplitAroundSections(xP)
 			end
 		else

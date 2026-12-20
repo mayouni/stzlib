@@ -134,6 +134,7 @@ fn run_of(file: &str, bytes: &[u8], dims: [i64; 4], input: &[f32]) -> Result<Vec
 
 #[test]
 fn hand_graphs_compute_exactly() {
+    let _serial = crate::ocr_error::serial();
     let _one = serial();
     let g1 = graph(
         "b",
@@ -198,6 +199,7 @@ fn hand_graphs_compute_exactly() {
 
 #[test]
 fn parity_files_and_inputs_of_fixed_dims() {
+    let _serial = crate::ocr_error::serial();
     let _one = serial();
     let g5 = graph(
         "y",
@@ -233,6 +235,7 @@ fn parity_files_and_inputs_of_fixed_dims() {
 
 #[test]
 fn the_sentences_of_a_refused_program() {
+    let _serial = crate::ocr_error::serial();
     let _one = serial();
     let one = |prog: &'static str| graph("y", vec![prog], vec![], &[("c0", vec![3], 0, f32s(&[1.0, 2.0, 3.0]))]);
     let x4 = [1.0f32, 2.0, 3.0, 4.0];
@@ -277,6 +280,7 @@ fn the_sentences_of_a_refused_program() {
 
 #[test]
 fn the_weights_instruments_and_the_patch() {
+    let _serial = crate::ocr_error::serial();
     let _one = serial();
     let f16: Vec<u8> = vec![0x00, 0x3c, 0x00, 0xc0];
     let w1 = graph(
@@ -335,6 +339,7 @@ fn the_weights_instruments_and_the_patch() {
 /// says it skipped, by name.
 #[test]
 fn the_ppocr_graphs_agree_with_onnxruntime() {
+    let _serial = crate::ocr_error::serial();
     let _one = serial();
     let (Some(models), Some(fixtures)) = (std::env::var_os("STZ_NEURAL_OCR_MODELS"), std::env::var_os("STZ_NEURAL_OCR_PARITY")) else {
         println!("SKIPPED the_ppocr_graphs_agree_with_onnxruntime: STZ_NEURAL_OCR_MODELS or STZ_NEURAL_OCR_PARITY is not set");

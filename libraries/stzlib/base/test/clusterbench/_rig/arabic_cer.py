@@ -46,7 +46,8 @@ def edits(a, b):
     return d[len(b)]
 
 
-meta = urllib.request.urlopen(FLEURS_TSV).read().decode("utf-8")
+meta = (open(os.environ["FLEURS_TSV_LOCAL"], encoding="utf-8").read() if os.environ.get("FLEURS_TSV_LOCAL")
+        else urllib.request.urlopen(FLEURS_TSV).read().decode("utf-8"))
 refs = {}
 for row in meta.splitlines():
     f = row.split("\t")

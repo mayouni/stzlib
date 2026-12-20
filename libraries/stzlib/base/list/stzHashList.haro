@@ -1,0 +1,5870 @@
+
+
+/*
+	Example 1:
+		o1 = new stzHashList(4)
+		o1 { SetKeyValue[ :name = "mansour" ] Show() }
+
+	Example 2:
+ 		o1 = new stzHashList([ :name = "mansour", :age = 44, :job = "programmer" ])
+		o1 { Show() }
+*/
+
+func StzHashListQ(pxList)
+	return new stzHashList(pxList)
+end
+func StzNamedHashList(pxNamed)
+	if StzIsTrue(CheckingParams())
+		if not (IsList(pxNamed) and StzIsTrue(Q(pxNamed).IsPair()) and IsString(pxNamed[1]) and StzIsTrue(@IsHashList(pxNamed[2])))
+			StzRaise("Incorrect param type! paNamed must be a pair of string and list of type stzHashList.")
+		end
+	end
+
+	oStzHashList = StzHashListQ(pxNamed[2])
+	oStzHashList.SetName(pxNamed[1])
+	return oStzHashList
+end
+	func StzNamedHashListQ(pxNamed)
+		return StzNamedHashList(pxNamed)
+	end
+	func StzHashListXTQ(pxNamed)
+		return StzNamedHashList(pxNamed)
+	end
+# Whole-value equality for the class statistics: text with text, number with number,
+# a list with a list, and a list with its written form (what Classes answers for it).
+func _HlSameValue(pxA, pxB)
+	if IsList(pxA)
+		if IsList(pxB)
+			return @@(pxA) = @@(pxB)
+		elseif IsString(pxB)
+			return @@(pxA) = pxB
+		end
+		return 0
+	end
+
+	if IsList(pxB)
+		if IsString(pxA)
+			return pxA = @@(pxB)
+		end
+		return 0
+	end
+
+	if IsObject(pxA) or IsObject(pxB)
+		return 0
+	end
+
+	# a number and a text are equal when they read the same, as they were before
+	if IsNumber(pxA) != IsNumber(pxB)
+		return StzValueText(pxA) = StzValueText(pxB)
+	end
+	return pxA = pxB
+end
+func IsHashList(pxList)
+ 	if not IsList(pxList)
+		return 0
+	end
+
+	# Shape check and key collection in ONE direct pass -- no stzList clone.
+	# This is a validation predicate: it runs on every hashlist-shaped param
+	# in the library, so it must not copy the payload it is only inspecting.
+
+	nLen = Len(pxList)
+	xKeys = []
+
+	for i = 1 to nLen
+		xItem = pxList[i]
+
+		if not ( IsList(xItem) and Len(xItem) = 2 and IsString(xItem[1]) )
+			return 0
+		end
+
+		xKeys + xItem[1]
+	end
+
+	if nLen < 2
+		return 1
+	end
+
+	# Keys must be distinct. The pairwise Ring scan is O(n^2) and cliffs
+	# past a few hundred keys; the engine hashes in O(n) but costs a
+	# marshal, so each side is used where it actually wins.
+
+	if nLen <= 256
+		for i = 2 to nLen
+			tKey = xKeys[i]
+
+			for j = 1 to i - 1
+				if xKeys[j] = tKey
+					return 0
+				end
+			end
+		end
+
+		return 1
+	end
+
+	xEngKeys = StzEngineMarshalList(xKeys)
+	nAllUnique = StzEngineListAllUniqueCS(xEngKeys, 1)
+	StzEngineListFree(xEngKeys)
+
+	if nAllUnique = 1
+		return 1
+	end
+
+	return 0
+end
+	#< @FunctionAlternativeForms
+
+	func @IsHashList(pxList)
+		return IsHashList(pxList)
+	end
+	func IsAHashList(pxList)
+		return IsHashList(pxList)
+	end
+	func @IsAHashList(pxList)
+		return IsHashList(pxList)
+	end
+	func IsHash(pxList)
+		return IsHashList(pxList)
+	end
+	func @IsHash(pxList)
+		return IsHashList(pxList)
+	end
+	func IsAHash(pxList)
+		return IsHashList(pxList)
+	end
+	func @IsAHash(pxList)
+		return IsHashList(pxList)
+	end
+	#>
+
+func Keys(pxList)
+	if not (IsList(pxList) and StzIsTrue(IsHashList(pxList)))
+		StzRaise("Incorrect param type! paList must be a hashlist.")
+	end
+
+	vtKeysResult = []
+	nKeysLen = Len(pxList)
+
+	for iKeys = 1 to nKeysLen
+		vtKeysResult + pxList[iKeys][1]
+	end
+
+	return vtKeysResult
+end
+	func @Keys(pxList)
+		return Keys(pxList)
+	end
+
+func HasKey(pxList, pxKey)
+	if IsList(pxKey)
+		return HasKeys(pxList, pxKey)
+	end
+
+	if StzIsTrue(CheckParams())
+		if not IsString(pxKey)
+			StzRaise("Incorrect param type! pcKey must be a string.")
+		end
+
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	# ONE pass: validate the shape as we go and remember whether the key was
+	# seen. 594 live callers depend on this being cheap.
+	#
+	# It used to call IsHashList(paList) -- which validates the shape AND
+	# checks every key for uniqueness, marshalling the whole list to the
+	# engine to do it -- and THEN build the entire lowercased key list before
+	# searching that. Measured, the guard alone was the whole cost of a hit:
+	# 200 lookups over 600 keys spent 0.22s in IsHashList out of 0.22s total.
+	# Callers that bump a counter in a loop pay it per bump, which is why
+	# stzApriori took 1.75s on 40 transactions.
+	#
+	# It answers ONE question -- is this key present -- and stops as soon as
+	# it knows. Validating the whole container is IsHashList's job, and
+	# borrowing it here is what made this both slow and wrong: a list with
+	# DUPLICATE keys used to answer FALSE for a key plainly present.
+	#
+	# Items that are not [string, value] pairs cannot match a string key, so
+	# they are skipped rather than poisoning the answer. A list of non-pairs
+	# therefore still answers FALSE, exactly as before.
+
+	if not IsList(pxList)
+		return 0
+	end
+
+	tHkProbe = StzLower(pxKey)
+	nHkLen = Len(pxList)
+
+	for iHk = 1 to nHkLen
+		xHkPair = pxList[iHk]
+
+		if IsList(xHkPair) and Len(xHkPair) = 2
+			if IsString(xHkPair[1])
+				if StzLower(xHkPair[1]) = tHkProbe
+					return 1
+				end
+			end
+		end
+	end
+
+	return 0
+end
+	func @HasKey(pxList, ptKey)
+		return HasKey(pxList, ptKey)
+	end
+	func ContainsKey(pxList, ptKey)
+		return HasKey(pxList, ptKey)
+	end
+	func @ContainsKey(pxList, ptKey)
+		return HasKey(pxList, ptKey)
+	end
+func HasKeys(pxList, pvtKeys)
+	if StzIsTrue(CheckParams())
+		if not (IsList(pvtKeys) and StzIsTrue(IsListOfStrings(pvtKeys)))
+			StzRaise("Incorrect param type! pacKeys must be a list of strings.")
+		end
+
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	if not StzIsTrue(IsHashList(pxList))
+		return 0
+	end
+
+	nHksLen = Len(pxList)
+	vtHksAllKeys = []
+
+	for iHks = 1 to nHksLen
+		vtHksAllKeys + pxList[iHks][1]
+	end
+
+	nHksKeysLen = Len(pvtKeys)
+	for iJHks = 1 to nHksKeysLen
+		if Find(vtHksAllKeys, pvtKeys[iJHks]) = 0
+			return 0
+		end
+	end
+
+	return 1
+end
+
+	func @HasKeys(pxList, pvtKeys)
+		return HasKeys(pxList, pvtKeys)
+	end
+	func ContainsKeys(pxList, pvtKeys)
+		return HasKeys(pxList, pvtKeys)
+	end
+	func @ContainsKeys(pxList, pvtKeys)
+		return HasKey(pxList, pvtKeys)
+	end
+func HasKeysXT(pxList, pvtKeys)
+	if StzIsTrue(CheckParams())
+		if not (IsList(pvtKeys) and StzIsTrue(IsListOfStrings(pvtKeys)))
+			StzRaise("Incorrect param type! pacKeys must be a list of strings.")
+		end
+
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	if not StzIsTrue(IsHashList(pxList))
+		return 0
+	end
+
+	nHkxLen = Len(pxList)
+	vtHkxAllKeys = []
+
+	for iHkx = 1 to nHkxLen
+		vtHkxAllKeys + StzLower(pxList[iHkx][1])   # add() corrupts multibyte
+	end
+
+	xHkxResult = []
+	nHkxKeysLen = Len(pvtKeys)
+
+	for iJHkx = 1 to nHkxKeysLen
+		if Find(vtHkxAllKeys, StzLower(pvtKeys[iJHkx])) > 0
+			xHkxResult + 1
+		else
+			xHkxResult + 0
+		end
+	end
+
+	return xHkxResult
+end
+
+	func @HasKeysXT(pxList, pvtKeys)
+		return HasKeysXT(pxList, pvtKeys)
+	end
+	func ContainsKeysXT(pxList, pvtKeys)
+		return HasKeysXT(pxList, pvtKeys)
+	end
+	func @ContainsKeysXT(pxList, pvtKeys)
+		return HasKeysXT(pxList, pvtKeys)
+	end
+#--
+
+func IsHashListOfNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	if not StzIsTrue(IsHashList(pxList))
+		return 0
+	end
+
+	if not StzIsTrue(IsListOfListsOfNumbers(StzHashListQ(pxList).Values()))
+		return 0
+	end
+
+	return 1
+end
+func IsHashListOfStrings(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	if not StzIsTrue(IsHashList(pxList))
+		return 0
+	end
+
+	if not StzIsTrue(IsListOfListsOfStrings(StzHashListQ(pxList).Values()))
+		return 0
+	end
+
+	return 1
+end
+func IsHashListOfLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	if not StzIsTrue(IsHashList(pxList))
+		return 0
+	end
+
+	if not StzIsTrue(IsListOfListsOfLists(StzHashListQ(pxList).Values()))
+		return 0
+	end
+
+	return 1
+end
+func IsHashListOfHashLists(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	if not StzIsTrue(IsHashList(pxList))
+		return 0
+	end
+
+	if not StzIsTrue(IsListOfListsOfHashLists(StzHashListQ(pxList).Values()))
+		return 0
+	end
+
+	return 1
+end
+func IsHashListOfPairs(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	if not StzIsTrue(IsHashList(pxList))
+		return 0
+	end
+
+	if not StzIsTrue(IsListOfListsOfPairs(StzHashListQ(pxList).Values()))
+		return 0
+	end
+
+	return 1
+end
+func IsHashListOfPairsOfNumbers(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	if not StzIsTrue(IsHashList(pxList))
+		return 0
+	end
+
+	if not StzIsTrue(IsListOfListsOfPairsOfNumbers(StzHashListQ(pxList).Values()))
+		return 0
+	end
+
+	return 1
+end
+func IsHashListOfObjects(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	if not StzIsTrue(IsHashList(pxList))
+		return 0
+	end
+
+	if not StzIsTrue(IsListOfListsOfObjects(StzHashListQ(pxList).Values()))
+		return 0
+	end
+
+	return 1
+end
+func ShowHL(pxValue)
+	if not (IsList(pxValue) and StzIsTrue(@IsHashList(pxValue)))
+		StzRaise("Incorrect param type! pValue must be a hashlist.")
+	end
+
+	? StzHashListQ(pxValue).ToCode()
+end
+	#< @FunctionAlternativeForms
+
+	func ShowHashList(pxValue)
+		ShowHL(pxValue)
+	end
+	func ShowAsHashList(pxValue)
+		ShowHL(pxValue)
+	end
+	func ShowHList(pxValue)
+		ShowHL(pxValue)
+	end
+	func ShowAsHList(pxValue)
+		ShowHL(pxValue)
+	end
+	func ShowAsHL(pxValue)
+		ShowHL(pxValue)
+	end
+	#>
+
+	#< @FunctionMisspelledForms
+
+	func ShwoHashList(pxValue)
+		ShwoHL(pxValue)
+	end
+	func ShwoAsHashList(pxValue)
+		ShwoHL(pxValue)
+	end
+	func ShwoHList(pxValue)
+		ShwoHL(pxValue)
+	end
+	func ShwoAsHList(pxValue)
+		ShwoHL(pxValue)
+	end
+	func ShwoAsHL(pxValue)
+		ShwoHL(pxValue)
+	end
+	#>
+
+func HashRemove(pxHash, tKey)
+	if StzIsTrue(CheckParams())
+		if not (IsList(pxHash) and StzIsTrue(IsHashList(pxHash)))
+			StzRaise("Incorrect param type! paHash must be a hashlist.")
+		end
+		if not IsString(tKey)
+			StzRaise("Incorrect param type! cKey must be a string.")
+		end
+	end
+
+	nLen = Len(pxHash)
+	tKey = StzLower(tKey)
+	nN = 0
+
+	for i = 1 to nLen
+		if pxHash[i][1] = tKey
+			nN = 1
+			exit
+		end
+	end
+
+	if nN > 0
+		Del(pxHash, nN)
+	end
+
+	return pxHash
+end
+	func HashDel(pxHash, tKey)
+		return HashRemove(pxHash, tKey)
+	end
+	func HashDelete(pxHash, tKey)
+		return HashRemove(pxHash, tKey)
+	end
+func StzAssociativeListQ(pxList)
+	return new stzAssociativeList(pxList)
+end
+class stzAssociativeList from stzHashList
+end
+# Holds a list of [ key, value ] pairs and finds, reads and groups them by key or by value.
+#
+# A hash list is the Ring list [ :name = "Ali", :age = 30 ] made into an object: keys are looked up
+# without regard to case, values can be of any type and repeat, and the pairs keep their order.
+# Reach for it when you read the pairs by position or by value as often as by key.
+#
+#   receiver   o1 = new stzHashList([ :one = "a", :two = "b", :three = "a", :four = 4 ])
+#   example    ? @@( o1.FindValue("a") )
+#              #--> [ 1, 3 ]
+#   see        stzList, stzTable
+class stzHashList from stzList # Also called stzAssociativeList
+	@vContent = []
+	@xEngineMap = ""
+
+	  #--------------#
+	 #     INIT     #
+	#--------------#
+
+	# Builds the hash list from [ key, value ] pairs; a plain list of pairs is normalised.
+	#
+	#   xP         the pairs, as a list
+	#   returns    the new stzHashList
+	#@ aka  Build the hash list from [key, value] pairs (a list of pairs is auto-normalized).
+	def init(xP)
+
+		# Auto-normalize: a list of pairs is also accepted as a
+		# hashlist with stringified keys (used by tests piping
+		# section lists into QRT(:stzHashList)).
+		if IsList(xP) and not StzIsTrue(@IsHashList(xP))
+			nL = Len(xP)
+			bPairs = (nL > 0)
+			for iC = 1 to nL
+				if not (IsList(xP[iC]) and Len(xP[iC]) = 2)
+					bPairs = false
+					exit
+				end
+			end
+			if bPairs
+				for iC = 1 to nL
+					xK = xP[iC][1]
+					if not IsString(xK) xP[iC][1] = StzValueText(xK) end
+				end
+			end
+		end
+
+		if StzIsTrue(CheckParams())
+			if not ( IsList(xP) and StzIsTrue(@IsHashList(xP)) )
+				StzRaise("Can't create the stzHashList object! You must provide a well formed hashlist.")
+			end
+		end
+
+		# Normalise the keys into a FRESH list. Assigning p[i][1] in place
+		# corrupts the container: on a hash-indexed Ring list that write
+		# INSERTS the new key instead of replacing the pair's first item, so
+		# a two-pair hash list came back with THREE keys -- the lowercased
+		# one and the original both present, with the pair structure broken.
+		#
+		# It only showed on CASED NON-ASCII keys. For ASCII, lowering changes
+		# nothing the case-insensitive indexer can see, so the damage stayed
+		# invisible; a Greek key stored as capital alpha-theta and read back
+		# as small alpha-theta made ContainsKey, HasKey and ValueByKey all
+		# answer "no such key" for a key that was demonstrably there.
+
+		xInitNorm = []
+		nInitLen = Len(xP)
+
+		for iInit = 1 to nInitLen
+			xInitNorm + [ StzLower(xP[iInit][1]), xP[iInit][2] ]
+		end
+
+		@vContent = xInitNorm
+
+		if StzIsTrue(KeepingHistory())
+			this.AddHistoricValue(this.Content())
+		end
+	end
+	  #===============================#
+	 #   ENGINE HASHMAP HELPERS     #
+	#===============================#
+
+	def _EnsureEngineMap
+		if not StzIsTrue(StzIsNullValue(@xEngineMap))
+			return
+		end
+
+		@xEngineMap = StzEngineHashMapNew()
+		if StzIsTrue(StzIsNullValue(@xEngineMap))
+			return
+		end
+
+		xEmContent = @vContent
+		nEmLen = Len(xEmContent)
+
+		for iEm = 1 to nEmLen
+			tEmKey = xEmContent[iEm][1]
+			xEmVal = xEmContent[iEm][2]
+
+			if IsString(xEmVal)
+				StzEngineHashMapPutString(@xEngineMap, tEmKey, xEmVal)
+			elseif IsNumber(xEmVal)
+				if StzIsTrue(IsInteger(xEmVal))
+					StzEngineHashMapPutInt(@xEngineMap, tEmKey, xEmVal)
+				else
+					StzEngineHashMapPutFloat(@xEngineMap, tEmKey, xEmVal)
+				end
+			else
+				StzEngineHashMapPutString(@xEngineMap, tEmKey, @@(xEmVal))
+			end
+		end
+	end
+	def _InvalidateEngineMap
+		if not StzIsTrue(StzIsNullValue(@xEngineMap))
+			StzEngineHashMapFree(@xEngineMap)
+			@xEngineMap = ""
+		end
+	end
+	  #-------------#
+	 #     GET     #
+	#-------------#
+
+	# Returns the pairs as they are held, a list of [ key, value ] pairs.
+	#
+	#   returns    a list of [ key, value ] pairs, in order
+	#   see        Keys, Values
+	#   example    ? @@( o1.Content() )
+	#              #--> [ [ "one", "a" ], [ "two", "b" ], [ "three", "a" ], [ "four", 4 ] ]
+	#@ aka  The raw hash list: the [key, value] pairs.
+	def Content
+		return @vContent
+	end
+	# Same as Content: the [key, value] pairs.
+	def HashList
+		return this.Content()
+	end
+	# Returns how many [ key, value ] pairs the hash list holds.
+	#
+	#   returns    a number
+	#   example    ? o1.NumberOfPairs()
+	#              #--> 4
+	#@ aka  How many [key, value] pairs the hash list holds.
+	def NumberOfPairs
+		# Engine fast path: stz_hashmap_len is O(1) cached vs Ring len() on a hashlist array
+		this._EnsureEngineMap()
+		if not StzIsTrue(StzIsNullValue(@xEngineMap))
+			return StzEngineHashMapLen(@xEngineMap)
+		end
+		return Len(this.Content())
+	end
+		def NumberOfPairsQ
+			new stzNumber(this.NumberOfPairs())
+		end
+		def NumberOfKeys
+			return this.NumberOfPairs()
+		end
+		def NumberOfValues
+			return this.NumberOfPairs()
+		end
+		def HowManyPairs
+			return this.NumberOfPairs()
+		end
+		def HowManyPair
+			return this.NumberOfPairs()
+		end
+		def HowManyKeys
+			return this.NumberOfPairs()
+		end
+		def HowManyKey
+			return this.NumberOfPairs()
+		end
+		def HowManyValues
+			return this.NumberOfPairs()
+		end
+		def HowManyValue
+			return this.NumberOfPairs()
+		end
+	# Returns the [ key, value ] pairs, as Content does.
+	#
+	#   returns    a list of [ key, value ] pairs
+	#   see        Content, Keys, Values
+	#@ aka  The [key, value] pairs (same as Content).
+	def Pairs
+		return Content()
+	end
+		def PairsQ
+			return this.PairsQRT(:stzlist)
+		end
+		# The pairs, in the requested return type (QRT).
+		def PairsQRT(pxReturnType)
+			if IsList(pxReturnType) and StzIsTrue(IsOneOfTheseNamedParamsList(pxReturnType,[ :returnedas, :returnas ]))
+				pxReturnType = pxReturnType[2]
+			end
+
+			if not IsString(pxReturnType)
+				StzRaise("Incorrect param! pcReturnType must be a string.")
+			end
+
+			switch pxReturnType
+
+			case :stzlist
+				return new stzList( this.Pairs() )
+
+			case :stzlistofpairs
+				return new stzListOfPairs( this.Keys() )
+
+			else
+				StzRaise("Unsupported return type!")
+			end
+		end
+
+	# Returns the keys of the hash list, in order.
+	#
+	#   returns    a list of the keys, which are held in lower case
+	#   see        Values, HasKey
+	#   example    ? @@( o1.Keys() )
+	#              #--> [ "one", "two", "three", "four" ]
+	#@ aka  The keys of the hash list, as a list.
+	def Keys
+		xHkContent = this.Content()
+		nHkLen = Len(xHkContent)
+
+		xHkResult = []
+
+		for iHk = 1 to nHkLen
+			@AddItem(xHkResult, xHkContent[iHk][1])
+		end
+
+		return xHkResult
+	end
+		def KeysQ
+			return this.KeysQRT(:stzlist)
+		end
+		# The keys, in the requested return type (QRT).
+		def KeysQRT(pxReturnType)
+			if IsList(pxReturnType) and StzIsTrue(IsOneOfTheseNamedParamsList(pxReturnType,[ :returnedas, :returnas ]))
+				pxReturnType = pxReturnType[2]
+			end
+
+			if not IsString(pxReturnType)
+				StzRaise("Incorrect param! pcReturnType must be a string.")
+			end
+
+			switch pxReturnType
+
+			case :stzlist
+				return new stzList( this.Keys() )
+
+			case :stzlistofstrings
+				return new stzListOfStrings( this.Keys() )
+
+			else
+				StzRaise("Unsupported return type!")
+			end
+		end
+	# Returns the keys of every pair whose value equals the given one, in order.
+	#
+	#   pxValue    the value to look for: text, a number, or a list when the values are lists
+	#   returns    a list of the keys
+	#   note       the whole value must match, unlike KeysByValue which also finds it inside a value;
+	#              a class name as given by Classes, such as "4" or "[ 1, 2 ]", matches too
+	#   see        KeysByValue
+	#@ aka  The keys whose value equals the given value.
+	def KeysForValue(pxValue)
+		xKfvContent = this.Content()
+		nKfvLen = Len(xKfvContent)
+
+		xKfvResult = []
+
+		for iKfv = 1 to nKfvLen
+			if StzIsTrue(_HlSameValue(xKfvContent[iKfv][2], pxValue))
+				@AddItem(xKfvResult, xKfvContent[iKfv][1])
+			end
+		end
+
+		return xKfvResult
+	end
+		#< @FunctionFluentForms
+
+		def KeysForValueQ
+			return this.KeysForValueQRT(:stzlist)
+		end
+		# The keys holding the value, in the requested return type.
+		def KeysForValueQRT(pxReturnType)
+			if IsList(pxReturnType) and StzIsTrue(IsOneOfTheseNamedParamsList(pxReturnType,[ :returnedas, :returnas ]))
+				pxReturnType = pxReturnType[2]
+			end
+
+			if not IsString(pxReturnType)
+				StzRaise("Incorrect param! pcReturnType must be a string.")
+			end
+
+			switch pxReturnType
+
+			case :stzlist
+				return new stzList( this.KeysForValue() )
+
+			case :stzlistofstrings
+				return new stzListOfStrings( this.KeysForValue() )
+
+			else
+				StzRaise("Unsupported return type!")
+			end
+		end
+		#>
+
+		#< @FunctionAlternativeForms
+
+		def KeysForThisValue(pxValue)
+			return this.KeysForValue(pxValue)
+		end
+			def KeysForThisValueQ(pxValue)
+				return this.KeysForValueQ(pxValue)
+			end
+			def KeysForThisValueQRT(pxValue, ptReturnType)
+				return this.KeysForValueQ(pxValue, ptReturnType)
+			end
+	# Returns the values of the hash list, in order.
+	#
+	#   returns    a list of the values
+	#   see        Keys, Numbers
+	#   example    ? @@( o1.Values() )
+	#              #--> [ "a", "b", "a", 4 ]
+		#>
+	#@ aka  The values of the hash list, as a list.
+	def Values
+
+		xVlContent = this.Content()
+		xVlResult = []
+		nVlLen = this.NumberOfPairs()
+
+		for iVl = 1 to nVlLen
+			@AddItem(xVlResult, xVlContent[iVl][2])
+		end
+
+		return xVlResult
+	end
+		def ValuesQ
+			return this.ValuesQRT(:stzlist)
+		end
+		# The values, in the requested return type (QRT).
+		def ValuesQRT(pxReturnType)
+			if IsList(pxReturnType) and StzListIsOneOfTheseNamedParamsList(pxReturnType,[ :returnedas, :returnas ])
+				pxReturnType = pxReturnType[2]
+			end
+
+			switch pxReturnType
+			case :stzlist
+				return new stzList( this.Values() )
+
+			case :stzlistofnumbers
+				return new stzListOfNumbers( this.Values() )
+
+			case :stzlistofstrings
+				return new stzListOfStrings( this.Values() )
+
+			case :stzlistoflists
+				return new stzListOfLists( this.Values() )
+
+			case :stzlistofobjects
+				return new stzListOfObjects( this.Values() )
+			else
+				StzRaise("Unsupported return type!")
+			end
+		end
+	# TRUE if every value is a list and all the lists have the same size.
+	#
+	#   returns    TRUE or FALSE
+	#   see        Lists
+	#@ aka  TRUE if every value is a list and all have the same size.
+	def ValuesAreListsOfSameSize
+
+		xValsContent = this.Content()
+		nValsLen = this.NumberOfValues()
+
+		if nValsLen = 1
+			return 1
+		end
+
+		nValsSize = Len(xValsContent[1][2])
+		bValsResult = true
+
+		for iVals = 2 to nValsLen
+			if Len(xValsContent[iVals][2]) != nValsSize
+				bValsResult = false
+				exit
+			end
+		end
+
+		return bValsResult
+	end
+	# Returns the pairs turned round: [ value, key ] for each pair.
+	#
+	#   returns    a list of [ value, key ] pairs
+	#   see        Pairs
+	#@ aka  The pairs INVERTED: [value, key] for each pair.
+	def ValuesAndKeys
+		xVakValues = this.Values()
+		nVakLen = Len(xVakValues)
+
+		xVakResult = []
+
+		for iVak = 1 to nVakLen
+			@AddItem(xVakResult, [ xVakValues[iVak], this.NthKey(iVak) ])
+		end
+
+		return xVakResult
+	end
+	# Returns the key of the pair at position n.
+	#
+	#   _n_        the position, from 1
+	#   returns    a string
+	#   see        NthPair, NthValue
+	#@ aka  The key of the nth pair.
+	def NthKey(xN)
+		if IsString(xN)
+			if xN = :first or xN = :firstkey
+				xN = 1
+
+			elseif xN = :last or xN = :lastkey
+				xN = this.NumberOfKeys()
+			end
+		end
+
+		if not IsNumber(xN)
+			StzRaise("Incorrect param type! n should be a number.")
+		end
+
+		if xN > 0
+			return this.Content()[xN][1]
+		end
+	end
+		def NthKeyQ(xN)
+			return new stzString(this.NthKey())
+		end
+	def Key(xN)
+		return this.NthKey(xN)
+	end
+		def KeyQ(xN)
+			return new stzString(this.Key(xN))
+		end
+		def KeyAtPosition(xN)
+			return this.Key(xN)
+		end
+	# Returns the value of the pair at position n.
+	#
+	#   _n_        a position from 1 to the number of pairs, or :First or :Last
+	#   returns    the value of that pair, of any type
+	#   warning    a position outside the hash list raises an error
+	#   see        Values, FindNthOccurrenceOfValue
+	#   example    ? o1.NthValue(2)
+	#              #--> b
+	#              ? o1.NthValue(:Last)
+	#              #--> 4
+	#@ aka  The value of the nth pair.
+	def NthValue(xN)
+
+		if StzIsTrue(CheckParams())
+
+			if IsString(xN)
+				if xN = :first or xN = :firstvalue
+					xN = 1
+	
+				elseif xN = :last or xN = :lastvalue
+					xN = this.NumberOfValues()
+				end
+			end
+	
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+
+		end
+
+		nNvLen = Len(this.Content())
+		if xN > nNvLen or xN < 1
+			StzRaise("Can't access item " + xN + " in the hashlist! The hashlist contains only " + nNvLen + "pairs.")
+		end
+
+		return this.Content()[xN][2]
+	end
+		def NthValueQ(xN)
+			return Q(this.NthValue())
+		end
+		def Value(xN)
+			return this.NthValue(xN)
+		end
+			def ValueQ(xN)
+				return Q( this.Value(xN) )
+			end
+		def ValueAtPosition(xN)
+			return this.Value(xN)
+		end
+	# Returns the value of the first pair.
+	#
+	#   returns    the value
+	#   see        LastValue, NthValue
+	#@ aka  The value of the first pair.
+	def FirstValue
+		return this.NthValue(1)
+	end
+		def FirstValueQ
+			return this.NthValueQ(1)
+		end
+	# Returns the value of the last pair.
+	#
+	#   returns    the value
+	#   see        FirstValue, NthValue
+	#@ aka  The value of the last pair.
+	def LastValue
+		return this.NthValue(this.NumberOfValues())
+	end
+		def LastValueQ
+			return Q( this.LastValue() )
+		end
+	# Returns the [ key, value ] pair at position n.
+	#
+	#   _n_        the position, from 1
+	#   returns    a pair [ key, value ]
+	#   see        NthKey, NthValue
+	#@ aka  The nth [key, value] pair.
+	def NthPair(xN)
+		if IsString(xN)
+			if xN = :first or xN = :firstpair
+				xN = 1
+
+			elseif xN = :last or xN = :lastpair
+				xN = this.NumberOfPairs()
+			end
+		end
+
+		if not IsNumber(xN)
+			StzRaise("Incorrect param type! n should be a number.")
+		end
+
+		return this.Content()[xN]
+	end
+		#< @FunctionFluentForm
+
+		def NthPairQ(xN)
+			return this.NthPairQRT(xN, :stzlist)
+		end
+		# The nth pair, in the requested return type (QRT).
+		def NthPairQRT(xN, pxReturnType)
+			if IsList(pxReturnType) and StzIsTrue(Q(pxReturnType).IsReturnedAsNamedParam())
+				pxReturnType = pxReturnType[2]
+			end
+
+			if not ( IsString(pxReturnType) and Q(pxReturnType).IsAStzClassName() )
+				StzRaise("Incorrect param! pcReturnType must be a string containing the name of a Softanza class.")
+			end
+
+			switch pxReturnType
+			case :stzlist
+				return new stzList(this.NthPair(xN))
+			case :stzpair
+				return new stzPair(this.NthPair(xN))
+			else
+				StzRaise("Unsupported return type!")
+			end
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+	
+		def Pair(xN)
+			return this.NthPair(xN)
+		end
+			def PairQ(xN)
+				return this.NthPairQ(xN)
+			end
+			# The pair, in the requested return type (QRT).
+			def PairQRT(xN, ptReturnType)
+				return this.NthPairQRT(xN, ptReturnType)
+			end
+	# Returns the first [ key, value ] pair.
+	#
+	#   returns    a pair, [ key, value ]
+	#   see        NthPair
+		#>
+	#@ aka  The first [key, value] pair.
+	def FirstPair
+		return this.NthPair(1)
+	end
+		def FirstPairQ
+			return this.NthPairQ(1)
+		end
+
+		# Misspelled-but-kept alias of FirstPair.
+		def FristPair
+			return this.FirstPair()
+		end
+	# Returns the last [ key, value ] pair.
+	#
+	#   returns    a pair, [ key, value ]
+	#   see        NthPair
+	#@ aka  The last [key, value] pair.
+	def LastPair
+		return this.NthPair(this.NumberOfPairs())
+	end
+		def LastPairQ
+			return this.NthPairQ(this.NumberOfPairs())
+		end
+	# Returns the key part of a [ key, value ] pair held by the hash list.
+	#
+	#   pxPair     the pair, [ key, value ]
+	#   returns    a string
+	#   note       a pair the hash list does not hold raises an error
+	#   see        NthKey
+	#@ aka  The key part of the given [key, value] pair.
+	def KeyInPair(pxPair)
+		if IsList(pxPair) and StzIsTrue(@IsPairAndKeyIsString(pxPair)) and
+		   StzIsTrue(this.ContainsPair(pxPair))
+			return pxPair[1]
+
+		else
+			StzRaise("Invalid param type!")
+		end
+	end
+		def KeyInPairQ(pxPair)
+			return new stzString( this.KeyInPair(pxPair) )
+		end
+		def KeyInThisPair(pxPair)
+			return this.KeyInPair(pxPair)
+		end
+			def KeyInThisPairQ(pxPair)
+				return this.KeyInPairQ(pxPair)
+			end
+	# Returns the value part of a [ key, value ] pair held by the hash list.
+	#
+	#   pxPair     the pair, [ key, value ]
+	#   returns    the value, of any type
+	#   note       a pair the hash list does not hold raises an error
+	#   see        NthValue
+	#@ aka  The value part of the given [key, value] pair.
+	def ValueInPair(pxPair)
+		if IsList(pxPair) and StzIsTrue(@IsPairAndKeyIsString(pxPair)) and
+	           StzIsTrue(this.ContainsPair(pxPair))
+			return pxPair[2]
+		else
+			StzRaise("Invalide param type!")
+		end
+	end
+		def ValueInPairQ(pxPair)
+			return Q( this.ValueInPair(pxPair) )
+		end
+		def ValueInThisPair(pxPair)
+			return this.ValueInPair(pxPair)
+		end
+			def ValueInThisPairQ(pxPair)
+				return this.ValueInPairQ(pxPair)
+			end
+	# Returns the key of the pair at position n, as NthKey does.
+	#
+	#   _n_        the position, from 1
+	#   returns    a string
+	#   see        NthKey
+	#@ aka  The key of the nth pair.
+	def KeyInNthPair(xN)
+		return this.NthPair(xN)[1]
+	end
+		def KeyInNthPairQ(xN)
+			return new stzString( this.KeyInNthPair(xN) )
+		end
+	# Returns the value of the pair at position n, as NthValue does.
+	#
+	#   _n_        the position, from 1
+	#   returns    the value
+	#   see        NthValue
+	#@ aka  The value of the nth pair.
+	def ValueInInNthPair(xN)
+		return this.NthPair(xN)[2]
+	end
+	# Returns the value of the pair at position n, wrapped as a Q object.
+	#
+	#   _n_        the position, from 1
+	#   returns    a Q object
+	#   see        NthValue
+	#@ aka  The value of the nth pair, wrapped as a Q object.
+	def ValueInNthPairQ(xN)
+		return Q( this.NthPair(xN)[2] )
+	end
+	# Returns the value stored under the given key, whatever the key's case.
+	#
+	#   ptKey      the key, as text
+	#   returns    the value
+	#   see        KeyByValue, HasKey
+	#@ aka  The value stored under the given key.
+	def ValueByKey(ptKey)
+		# Resolve through the ENGINE map, which compares keys byte for byte.
+		#
+		# Ring's hashlist[key] indexer cannot be trusted once the list lives
+		# in an object attribute: 100 of 600 keys built on Greek/CJK prefixes
+		# silently resolved to "" -- SILENTLY, the registry simply reported
+		# no such key -- while the identical lookups on the identical bytes
+		# succeeded on the free-standing list both before AND after the
+		# object was constructed. Indexing @vContent directly instead of
+		# This.Content() does not help either, so the fault is in the VM's
+		# hash index, not in the copy Content() returns.
+		#
+		# The engine map keeps insertion order, so its 1-based key position
+		# is also the position in @vContent -- and reading the value from
+		# there preserves its TYPE, which a get_string coercion would not.
+		#
+		# Falling back to Ring's indexer on a miss is deliberate: it matches
+		# ASCII keys case-INSENSITIVELY, which is long-standing behaviour
+		# here. Exact keys of every script now resolve first, and that
+		# looser ASCII match still resolves after.
+
+		# Lower the PROBE, because the constructor stores keys lowercased --
+		# exactly as HasKey/ContainsKey already do. Without it those three
+		# disagreed: ContainsKey(k) said TRUE while ValueByKey(k) returned ""
+		# for the same k, for every key holding a CASED non-ASCII letter
+		# (Greek, Cyrillic, Armenian).
+		tVbkKey = StzLower(ptKey)
+
+		this._EnsureEngineMap()
+
+		if not StzIsTrue(StzIsNullValue(@xEngineMap))
+			nVbkPos = StzEngineHashMapFindKey(@xEngineMap, tVbkKey)
+
+			if nVbkPos > 0
+				return @vContent[nVbkPos][2]
+			end
+		end
+
+		return @vContent[ tVbkKey ]
+	end
+	# Returns the value stored under the given key, as an integer.
+	#
+	#   ptKey      the key, as text
+	#   returns    a number
+	#   see        ValueByKey, ValueFloatByKey
+	#@ aka  The value under the given key, as an integer (engine map).
+	def ValueIntByKey(ptKey)
+		this._EnsureEngineMap()
+		if not StzIsTrue(StzIsNullValue(@xEngineMap))
+			return StzEngineHashMapGetInt(@xEngineMap, ptKey)
+		end
+		return 0 + this.ValueByKey(ptKey)
+	end
+	# Returns the value stored under the given key, as a decimal number.
+	#
+	#   ptKey      the key, as text
+	#   returns    a number
+	#   see        ValueByKey, ValueIntByKey
+	#@ aka  The value under the given key, as a float (engine map).
+	def ValueFloatByKey(ptKey)
+		this._EnsureEngineMap()
+		if not StzIsTrue(StzIsNullValue(@xEngineMap))
+			return StzEngineHashMapGetFloat(@xEngineMap, ptKey)
+		end
+		return Float(this.ValueByKey(ptKey))
+	end
+	# Returns the value stored under the given key, as a string.
+	#
+	#   ptKey      the key, as text
+	#   returns    a string
+	#   see        ValueByKey
+	#@ aka  The value under the given key, as a string (engine map).
+	def ValueStringByKey(ptKey)
+		this._EnsureEngineMap()
+		if not StzIsTrue(StzIsNullValue(@xEngineMap))
+			return StzEngineHashMapGetString(@xEngineMap, ptKey)
+		end
+		return StzValueText(this.ValueByKey(ptKey))
+	end
+		#< @FunctionAlternativeForms
+
+		def ValueRelatedToKey(ptKey)
+			return this.ValueByKey(ptKey)
+		end
+		def ValueRelatedToThisKey(ptKey)
+			return this.ValueByKey(ptKey)
+		end
+		def ValueCorrespondingToKey(ptKey)
+			return this.ValueByKey(ptKey)
+		end
+		def ValueCorrespondingToThisKey(ptKey)
+			return this.ValueByKey(ptKey)
+		end
+		def ValueOnKey(ptKey)
+			return this.ValueByKey(ptKey)
+		end
+		def ValueOnThisKey(ptKey)
+			return this.ValueByKey(ptKey)
+		end
+		def ValueOfKey(ptKey)
+			return this.ValueByKey(ptKey)
+		end
+		def ValueOfThisKey(ptKey)
+			return this.ValueByKey(ptKey)
+		end
+		def ValueInKey(ptKey)
+			return this.ValueByKey(ptKey)
+		end
+		def ValueInThisKey(ptKey)
+			return this.ValueByKey(ptKey)
+		end
+	# Returns how many pairs hold the given value.
+	#
+	#   pxValue    the value to count
+	#   returns    a number
+	#   see        FindValue
+		#>
+	#@ aka  How many pairs hold the given value.
+	def NumberOfOccurrenceOfValue(pxValue)
+		return Len(this.FindValue(pxValue))
+	end
+		#< @FunctionAlternativeForms
+
+		def NumberOfOccurrencesOfValue(pxValue)
+			return this.NumberOfOccurrenceOfValue(pxValue)
+		end
+			def NumberOfOccurrenceOfValueQ(pxValue)
+				return new stzNumber(this.NumberOfOccurrenceOfValue(pxValue))
+			end
+			def NumberOfOccurrencesOfValueQ(pxValue)
+				return NumberOfOccurrenceOfValueQ(pxValue)
+			end
+		def HowManyOccurrenceOfValue(pxValue)
+			return this.NumberOfOccurrenceOfValue(pxValue)
+		end
+		def HowManyOccurrencesOfValue(pxValue)
+			return this.NumberOfOccurrenceOfValue(pxValue)
+		end
+		#--
+
+		def NumberOfOccurrenceOfThisValue(pxValue)
+			return this.NumberOfOccurrenceOfValue(pxValue)
+		end
+		def NumberOfOccurrencesOfThisValue(pxValue)
+			return this.NumberOfOccurrenceOfValue(pxValue)
+		end
+			def NumberOfOccurrenceOfThisValueQ(pxValue)
+				return new stzNumber(this.NumberOfOccurrenceOfValue(pxValue))
+			end
+			def NumberOfOccurrencesOfThisValueQ(pxValue)
+				return NumberOfOccurrenceOfValueQ(pxValue)
+			end
+		def HowManyOccurrenceOfThisValue(pxValue)
+			return this.NumberOfOccurrenceOfValue(pxValue)
+		end
+		def HowManyOccurrencesOfThisValue(pxValue)
+			return this.NumberOfOccurrenceOfValue(pxValue)
+		end
+	# Returns the distinct values of the hash list, in order of first appearance.
+	#
+	#   returns    a list of values
+	#   see        Values, Classes
+		#>
+	#@ aka  The distinct values of the hash list.
+	def UniqueValues
+		xUvResult = this.ValuesQ().DuplicatesRemoved()
+		return xUvResult
+	end
+		def ValuesU
+			return this.UniqueValues()
+		end
+		def ValuesWithoutDuplication
+			return this.UniqueValues()
+		end
+	# Returns the values of the pairs at the given positions.
+	#
+	#   viPos      the positions
+	#   returns    a list of values
+	#   see        KeysAtPositions
+	#@ aka  The values of the pairs at the given positions.
+	def ValuesAtPositions(viPos)
+		xVapResult = this.ValuesQ().ItemsAtPositions(viPos)
+		return xVapResult
+	end
+		def ValuesAtThesePositions(viPos)
+			return this.ValuesAtPositions(viPos)
+		end
+	  #---------------------------#
+	 #   UPDATING THE HASHLIST   #
+	#---------------------------#
+
+	# Replaces the whole content by the given hash list, in place.
+	#
+	#   pxNewHashList   the new pairs, as a hash list
+	#   returns         nothing; the hash list changes
+	#   warning         a value that is not a hash list raises an error
+	#   see             Updated, UpdateWith
+	#@ aka  Replace the whole content with the given hash list (mutating; the single update point).
+	def Update(pxNewHashList)
+		if StzIsTrue(CheckingParams())
+			if IsList(pxNewHashList) and StzIsTrue(Q(pxNewHashList).IsWithOrByOrUsingNamedParam())
+				pxNewHashList = pxNewHashList[2]
+			end
+
+			if not( IsList(pxNewHashList) and StzIsTrue(@IsHashList(pxNewHashList)) )
+				StzRaise("Incorrect param type! paNewHashList must be a hashlist.")
+			end
+		end
+
+		@vContent = pxNewHashList
+		this._InvalidateEngineMap()
+
+		if StzIsTrue(KeepingHisto())
+			this.AddHistoricValue(this.Content())
+		end
+	end
+
+		# Replaces the whole content by the given hash list, in place, as Update does.
+		#
+		#   pxNewHashList   the new pairs, as a hash list
+		#   returns         nothing; the hash list changes
+		#   see             Update
+		#< @FunctionAlternativeForms
+		#@ aka  Same as Update: replace the whole content (mutating).
+		def UpdateWith(pxNewHashList)
+			this.Update(pxNewHashList)
+		end
+			def UpdateWithQ(pxNewHashList)
+				return this.UpdateQ(pxNewHashList)
+			end
+		# Replaces the whole content by the given hash list, in place, as Update does.
+		#
+		#   pxNewHashList   the new pairs, as a hash list
+		#   returns         nothing; the hash list changes
+		#   see             Update
+		#@ aka  Same as Update: replace the whole content (mutating).
+		def UpdateBy(pxNewHashList)
+			this.Update(pxNewHashList)
+		end
+			def UpdateByQ(pxNewHashList)
+				return this.UpdateQ(pxNewHashList)
+			end
+		# Replaces the whole content by the given hash list, in place, as Update does.
+		#
+		#   pxNewHashList   the new pairs, as a hash list
+		#   returns         nothing; the hash list changes
+		#   see             Update
+		#@ aka  Same as Update: replace the whole content (mutating).
+		def UpdateUsing(pxNewHashList)
+			this.Update(pxNewHashList)
+		end
+			def UpdateUsingQ(pxNewHashList)
+				return this.UpdateQ(pxNewHashList)
+			end
+	# Returns the hash list the object would become with Update; the hash list is unchanged.
+	#
+	#   pxNewHashList   the new pairs, as a hash list
+	#   returns         a hash list, as [ [ key, value ], ... ]
+	#   see             Update
+		#>
+	#@ aka  The value the hash list would be updated to (passive twin of Update).
+	def Updated(pxNewHashList)
+		return pxNewHashList
+	end
+		#< @FunctionAlternativeForms
+
+		def UpdatedWith(pxNewHashList)
+			return this.Updated(pxNewHashList)
+		end
+		def UpdatedBy(pxNewHashList)
+			return this.Updated(pxNewHashList)
+		end
+		def UpdatedUsing(pxNewHashList)
+			return this.Updated(pxNewHashList)
+		end
+	# Replaces the pair at position n by a new [ key, value ] pair, in place.
+	#
+	#   _n_         the position, from 1
+	#   pxNewPair   the new pair
+	#   returns     nothing; the hash list changes
+	#   see         UpdatePair
+		#>
+	#---
+	#@ aka  Replace the nth pair with the given [key, value] pair (mutating).
+	def UpdateNthPair(xN, pxNewPair)
+
+		if xN = :first
+			xN = 1
+		elseif xN = :last
+			xN = this.NumberOfPairs()
+		end
+
+		if IsList(pxNewPair) and StzIsTrue(@IsPairAndKeyIsString(pxNewPair))
+
+			this.UpdateNthKey(xN, pxNewPair[1])
+			this.UpdateNthValue(xN, pxNewPair[2])
+		else
+			StzRaise("Key must be a string!")
+		end
+	end
+	# Replaces the given pair by a new one, in place.
+	#
+	#   pxPair      the pair to replace, [ key, value ]
+	#   pxNewPair   the new pair
+	#   returns     nothing; the hash list changes
+	#   warning     a pair that is not in the hash list raises an error
+	#   see         UpdateNthPair
+	#@ aka  Replace the given pair with the new one (mutating).
+	def UpdatePair(pxPair, pxNewPair)
+		if IsList(pxPair) and StzIsTrue(@IsPairAndKeyIsString(pxNewPair)) and
+		   StzIsTrue(this.ContainsPair(pxPair))
+			nUpN = this.FindPair(pxPair)
+
+			this.UpdateNthKey(nUpN, pxNewPair[1])
+			this.UpdateNthValue(nUpN, pxNewPair[2])
+		else
+			StzRaise("Key must be a string!")
+		end
+	end
+	# Replaces the key of the pair at position n, in place.
+	#
+	#   _n_        the position, from 1
+	#   ptValue    the new key
+	#   returns    nothing; the hash list changes
+	#   see        ReplaceNthKey
+	#@ aka  Replace the KEY of the nth pair (mutating).
+	def UpdateNthKey(xN, ptValue)
+		if IsList(xN) and IsNumber(ptValue)
+			xUnkTemp = xN
+			xN = ptValue
+			ptValue = xUnkTemp
+		end
+
+		if xN = :first
+			xN = 1
+		elseif xN = :last
+			xN = this.NumberOfKeys()
+		end
+
+		# Now, let's do the job
+
+		xUnkContent = this.Content()
+		xUnkContent[xN][1] = ptValue
+		this.UpdateWith(xUnkContent)
+	end
+	# Renames the given key, in place.
+	#
+	#   pxKey      the key to rename
+	#   ptNewKey   the new key
+	#   returns    nothing; the hash list changes
+	#   see        ReplaceKey
+	#@ aka  Rename the given key (mutating).
+	def UpdateKey(pxKey, ptNewKey)
+		if IsString(pxKey) and StzIsTrue(this.ContainsKey(pxKey))
+			xUkContent = this.Content()
+			nUkN = this.FindKey(pxKey)
+			xUkContent[nUkN][1] = ptNewKey
+			this.UpdateWith(xUkContent)
+		end
+	end
+	# Replaces the keys by the given ones, in order, in place.
+	#
+	#   pxKeys     the new keys, one per pair, which must stay distinct
+	#   returns    nothing; the hash list changes
+	#   see        ReplaceNthKey
+	#@ aka  Replace the keys with the given ones, in order (mutating).
+	def UpdateKeys(pxKeys)
+		if not ( IsList(pxKeys) and StzIsTrue(@IsListOfStrings(pxKeys)) )
+			StzRaise("Incorrect param type! paKeys must be a list of strings.")
+		end
+
+		# all the keys change in one step, so a swap of two keys is not seen as a clash
+		xUksContent = this.Content()
+		for iUks = 1 to @Min([ Len(pxKeys), this.NumberOfPairs() ])
+			xUksContent[iUks][1] = pxKeys[iUks]
+		end iUks
+		this.UpdateWith(xUksContent)
+	end
+	# Replaces the value of the pair at position n, in place.
+	#
+	#   _n_        the position, from 1
+	#   pxValue    the new value
+	#   returns    nothing; the hash list changes
+	#   see        ReplaceNthValue
+	#@ aka  Replace the VALUE of the nth pair (mutating).
+	def UpdateNthValue(xN, pxValue)
+
+		if xN = :first
+			xN = 1
+		elseif xN = :last
+			xN = this.NumberOfValues()
+		end
+
+		# Write the one cell IN PLACE.
+		#
+		# Changing a VALUE cannot break hashlist-ness -- the keys are
+		# untouched -- so there is nothing to re-validate. The old path
+		# copied the entire hashlist out with Content(), changed one cell,
+		# and pushed the whole thing back through Update(), which wraps the
+		# list in a stz object to test for a named param and then revalidates
+		# every pair. That is several full passes over the list to write one
+		# value, so any loop of updates was quadratic: 200 updates against a
+		# 4000-pair list took 17.85s.
+
+		@vContent[xN][2] = pxValue
+		this._InvalidateEngineMap()
+
+		if StzIsTrue(KeepingHisto())
+			this.AddHistoricValue(this.Content())
+		end
+	end
+		# Replaces the nth occurrence of a value by a new one, in place; nothing changes when there are fewer.
+		#
+		#   _n_        which occurrence, from 1
+		#   pxValue    the value to replace
+		#   pxNewValue  the new value
+		#   returns    nothing; the hash list changes
+		#@ aka  Replace the nth occurrence of the value with the new one (mutating).
+		def UpdateNthOccurrenceOfValue(xN, pxValue, pxNewValue)
+			viUnovPos = this.FindValue(pxValue)
+			if xN >= 1 and xN <= Len(viUnovPos)
+				this.UpdateNthValue(viUnovPos[xN], pxNewValue)
+			end
+		end
+	# Replaces the values by the given ones, in order, in place.
+	#
+	#   pxValues   the new values, one per pair
+	#   returns    nothing; the hash list changes
+	#   see        UpdateValue
+	#@ aka  Replace the values with the given ones, in order (mutating).
+	def UpdateValues(pxValues)
+		for iUvs = 1 to @Min([ Len(pxValues), this.NumberOfPairs() ])
+			this.UpdateNthValue(iUvs, pxValues[iUvs])
+		end
+	end
+	# Replaces every occurrence of the given value by a new one, in place.
+	#
+	#   pxValue     the value to replace
+	#   pxNewValue  the new value
+	#   returns     nothing; the hash list changes
+	#   see         ReplaceValue
+	#@ aka  Replace every occurrence of the given value with the new one (mutating).
+	def UpdateValue(pxValue, pxNewValue)
+		viUvPos = this.FindValue(pxValue)
+		nUvLen = Len(viUvPos)
+
+		for iUv = 1 to nUvLen
+			this.UpdateNthValue(viUvPos[iUv], pxNewValue)
+		end
+	end
+	# Replaces the first occurrence of a value by a new one, in place.
+	#
+	#   pxValue     the value to replace
+	#   pxNewValue  the new value
+	#   returns    nothing; the hash list changes
+	#@ aka  Replace only the FIRST occurrence of the value (mutating).
+	def UpdateFirstOccurrenceOfValue(pxValue, pxNewValue)
+		this.UpdateNthOccurrenceOfValue(1, pxValue, pxNewValue)
+	end
+		# Replaces the first occurrence of a value by a new one, in place.
+		#
+		#   pxValue     the value to replace
+		#   pxNewValue  the new value
+		#   returns    nothing; the hash list changes
+		def UpdateFirstValue(pxValue, pxNewValue)
+			this.UpdateFirstOccurrenceOfValue(pxValue, pxNewValue)
+		end
+	# Replaces the last occurrence of a value by a new one, in place.
+	#
+	#   pxValue     the value to replace
+	#   pxNewValue  the new value
+	#   returns    nothing; the hash list changes
+	#@ aka  Replace only the LAST occurrence of the value (mutating).
+	def UpdateLastValue(pxValue, pxNewValue)
+		nUlvN = this.NumberOfOccurrenceOfValue(pxValue)
+		this.UpdateNthOccurrenceOfValue(nUlvN, pxValue, pxNewValue)
+	end
+	# Puts the given pair in place of the only pair of a one-pair hash list; more pairs raise, as keys must stay distinct.
+	#
+	#   pxPair     the pair to put in place, [ key, value ]
+	#   returns    nothing; the hash list changes
+	#   see        Update
+	#@ aka  Replace every pair with the given [key, value] pair (mutating).
+	def UpdateAllPairsWith(pxPair)
+		if StzIsTrue(CheckingParams())
+			if not IsList(pxPair)
+				StzRaise("Incorrect param type! paPair must be a list.")
+			end
+
+			if not StzIsTrue(@IsPairAndKeyIsString(pxPair))
+				StzRaise("Incorrect param type! paPair must be a pair and its first item must be a string.")
+			end
+		end
+
+		xUapContent = this.Content()
+		nUapLen = Len(xUapContent)
+
+		if nUapLen > 1
+			StzRaise("Can't update all pairs with one pair! Keys must stay distinct, so only a hash list of one pair can take it.")
+		end
+
+		for iUap = 1 to nUapLen
+			xUapContent[iUap] = pxPair
+		end
+
+		this.UpdateWith(xUapContent)
+	end
+	  #-----------------------------#
+	 #  REVERSING KEYS AND VALUES  #
+	#-----------------------------#
+
+	# Swaps the keys and the values, in place; the values must be distinct text or numbers.
+	#
+	#   returns    nothing; the hash list changes
+	#   see        ValuesAndKeys
+	def ReverseKeysAndValues
+
+		xRkvKeys = this.Keys()
+		xRkvValues = this.Values()
+		nRkvLen = this.NumberOfPairs()
+
+		xRkvPairs = []
+		for iRkv = 1 to nRkvLen
+			if IsList(xRkvValues[iRkv]) or IsObject(xRkvValues[iRkv])
+				StzRaise("Can't reverse keys and values! Every value must be text or a number, to become a key.")
+			end
+			xRkvPairs + [ StzValueText(xRkvValues[iRkv]), xRkvKeys[iRkv] ]
+		end
+
+		if not StzIsTrue(@IsHashList(xRkvPairs))
+			StzRaise("Can't reverse keys and values! The values must be distinct, to become distinct keys.")
+		end
+
+		this.UpdateWith(xRkvPairs)
+	end
+		def ReverseKeysAndValuesQ
+			this.ReverseKeysAndValues()
+			return this
+		end
+	  #---------------------#
+	 #     ADDING PAIRS    #
+	#---------------------#
+
+	# Adds a [ key, value ] pair at the end, in place.
+	#
+	#   pxNewPair   the pair, [ key, value ]
+	#   returns     nothing; the hash list changes
+	#   see         AddPairs, Add
+	#@ aka  Add the given [key, value] pair at the end (mutating).
+	def AddPair(pxNewPair)
+
+		if IsList(pxNewPair) and StzIsTrue(@IsPair(pxNewPair)) and IsString(pxNewPair[1])
+
+			if StzIsTrue(this.HasKey(pxNewPair[1]))
+				StzRaise("Can't add the pair! the key you provided already exists.")
+			end
+
+			xApContent = this.Content()
+			@AddItem(xApContent, pxNewPair)
+
+			this.UpdateWith(xApContent)
+
+		else
+			StzRaise("Syntax error! The value you provided is not a pair with its key beeing a string.")
+		end
+	end
+		def AddPairQ(pxNewPair)
+			this.AddPair(pxNewPair)
+			return this
+		end
+		# Adds a pair at the end of the hash list, in place.
+		#
+		#   pxNewPair   the pair to add, as [ key, value ]
+		#   returns     nothing; the hash list changes. AddQ returns the object for chaining
+		#   see         InsertBefore
+		#   example     o1.Add([ "five", "e" ])
+		#               ? o1.NumberOfPairs()
+		#               #--> 5
+		#               ? o1.NthValue(5)
+		#               #--> e
+		def Add(pxNewPair)
+			this.AddPair(pxNewPair)
+		end
+			def AddQ(pxNewPair)
+				return this.AddPairQ(pxNewPair)
+			end
+
+	# Adds several [ key, value ] pairs at the end, in place.
+	#
+	#   pxListOfPairs   the pairs, as a list of [ key, value ]
+	#   returns         nothing; the hash list changes
+	#   see             AddPair
+	#@ aka  Add each of the given pairs at the end (mutating).
+	def AddPairs(pxListOfPairs)
+		nApsLen = Len(pxListOfPairs)
+		for iAps = 1 to nApsLen
+			this.AddPair(pxListOfPairs[iAps])
+		end
+	end
+		def AddPairsQ(pxListOfPairs)
+			this.AddPairs(pxListOfPairs)
+			return this
+		end
+		# Adds several [ key, value ] pairs at the end, in place, as AddPairs does.
+		#
+		#   pxListOfPairs   the pairs, as a list of [ key, value ]
+		#   returns         nothing; the hash list changes
+		#   see             AddPairs
+		def AddManyPairs(pxListOfPairs)
+			this.AddPairs(pxListOfPairs)
+		end
+			def AddManyPairsQ(pxListOfPairs)
+				return this.AddPairsQ(pxListOfPairs)
+			end
+		def AddMany(pxListOfPairs)
+			this.AddPairs(pxListOfPairs)
+		end
+			def AddManyQ(pxListOfPairs)
+				return this.AddPairsQ(pxListOfPairs)
+			end
+	  #------------------#
+	 #     INSERTING    #
+	#------------------#
+
+	# Inserts a pair before position n, in place.
+	#
+	#   _n_        the position to insert before, from 1 to the number of pairs
+	#   pxPair     the pair to insert, as [ key, value ]
+	#   returns    nothing; the hash list changes
+	#   see        Add
+	#@ aka  Insert the given pair BEFORE position n (mutating).
+	def InsertBefore(xN, pxPair)
+		if xN >= 1 and xN <= this.NumberOfPairs()
+			xIbContent = this.Content()
+			xIbContent = ring_insert(xIbContent, xN, pxPair)
+			this.UpdateWith(xIbContent)
+		end
+	end
+		def InsertBeforeQ(xN, pxPair)
+			this.InsertBefore(xN, pxPair)
+			return this
+		end
+	# Inserts a pair after position n, in place.
+	#
+	#   _n_        the position to insert after, from 0 to the number of pairs
+	#   pxPair     the pair to insert, [ key, value ]
+	#   returns    nothing; the hash list changes
+	#   see        Add
+	#@ aka  Insert the given pair AFTER position n (mutating).
+	def InsertAfter(xN, pxPair)
+		if xN >= 0 and xN <= this.NumberOfPairs()
+			xIaContent = this.Content()
+			xIaContent = ring_insert(xIaContent, xN + 1, pxPair)
+			this.UpdateWith(xIaContent)
+		end
+	end
+		def InsertAfterQ(xN, pxPair)
+			this.InsertAfter(xN, pxPair)
+			return this
+		end
+	  #------------------#
+	 #     REMOVING     #
+	#------------------#
+
+	# Removes the pair at position n, in place.
+	#
+	#   _n_        the position, from 1
+	#   returns    nothing; the hash list changes
+	#   see        RemovePairByKey
+	#@ aka  Remove the nth pair (mutating).
+	def RemoveNthPair(xN)
+
+		#NOTE // As a general guideline, and after introducing the
+		# object history feature through QH() small function, we
+		# should never update objects content direcly like this:
+
+		# del( This.Content(), n )
+
+		# Instead, we use a copy of the content, change it, and then
+		# call the UpdateWith() method on our object with the result.
+
+		# This way, the UpdateWith() can form a single update-point
+		# of all Softanza manipulations and enables QH() and its
+		# related functions to track the history of updates.
+
+		#LINK // To get an idea of the use of QH() read this
+		# narration on the library documentation:
+		# https://github.com/mayouni/stzlib/blob/main/libraries/stzlib/doc/narrations/stz-narration-keeping-object-history.md
+
+		#TODO // Review all the library according to this.
+
+		xRnpContent = this.Content()
+		Del(xRnpContent, xN)
+		this.UpdateWith(xRnpContent)
+	end
+		def RemoveNthPairQ(xN)
+			this.RemovePair(xN)
+			return this
+		end
+	# Removes the given [ key, value ] pair, in place; a pair that is absent changes nothing.
+	#
+	#   pxPair     the pair, [ key, value ]
+	#   returns    nothing; the hash list changes
+	#   see        RemoveNthPair
+	#@ aka  Remove the given [key, value] pair (mutating).
+	def RemovePair(pxPair)
+		nRpPos = this.FindPair(pxPair)
+		if nRpPos > 0
+			this.RemoveNthPair(nRpPos)
+		end
+	end
+		def RemovePairQ(pxPair)
+			this.RemovePair(pxPair)
+			return this
+		end
+	# Removes the pair that holds the given key, in place.
+	#
+	#   ptKey      the key, as text
+	#   returns    nothing; the hash list changes
+	#   see        RemoveByKey
+	#@ aka  Remove the pair holding the given key (mutating).
+	def RemovePairByKey(ptKey)
+		nRpbkN = this.FindKey(ptKey)
+		if nRpbkN > 0
+			Del( this.HashList(), nRpbkN)
+			this._InvalidateEngineMap()
+		end
+	end
+		def RemovePairByKeyQ(ptKey)
+			this.RemovePairByKey(ptKey)
+			return this
+		end
+		# Removes the pair that holds the given key, in place.
+		#
+		#   ptKey      the key, as text
+		#   returns    nothing; the hash list changes
+		#   see        RemovePairByKey
+		def RemoveByKey(ptKey)
+			this.RemovePairByKey(ptKey)
+		end
+			def RemoveByKeyQ(ptKey)
+				this.RemoveByKey(ptKey)
+				return this
+			end
+	# Removes the pairs that hold any of the given keys, in place.
+	#
+	#   pvtKeys    the keys, as a list of text
+	#   returns    nothing; the hash list changes
+	#   see        RemovePairByKey
+	#@ aka  Remove the pairs holding any of the given keys (mutating).
+	def RemovePairsByKeys(pvtKeys)
+		if StzIsTrue(CheckingParams())
+			if not (IsList(pvtKeys) and StzIsTrue(@IsListOfStrings(pvtKeys)))
+				StzRaise("Incorrect param type! pacKeys must be a list of strings.")
+			end
+		end
+
+		nRpbksLen = Len(pvtKeys)
+
+		for iRpbks = 1 to nRpbksLen
+			this.RemovePairByKey(pvtKeys[iRpbks])
+		end
+	end
+	# Removes every pair that holds the given value, in place.
+	#
+	#   pxValue    the value to remove
+	#   returns    nothing; the hash list changes
+	#   see        RemovePairsByValues
+	#@ aka  Remove every pair holding the given value (mutating).
+	def RemovePairsByValue(pxValue)
+		viRpbvPos = this.FindValue(pxValue)
+
+		xRpbvResult = StzListQ( this.HashList() ).RemoveItemsAtThesePositionsQ( viRpbvPos ).Content()
+		this.Update(xRpbvResult)
+	end
+		def RemovePairsByValueQ(pxValue)
+			this.RemovePairsByValue(pxValue)
+			return this
+		end
+	# Removes every pair that holds any of the given values, in place.
+	#
+	#   pxValues   the values to remove
+	#   returns    nothing; the hash list changes
+	#   see        RemovePairsByValue
+	#@ aka  Remove every pair holding any of the given values (mutating).
+	def RemovePairsByValues(pxValues)
+		if StzIsTrue(CheckingParams())
+			if not IsList(pxValues)
+				StzRaise("Incorrect param type! paValues must be a list.")
+			end
+		end
+
+		nRpbvsLen = Len(pxValues)
+
+		for iRpbvs = 1 to nRpbvsLen
+			this.RemovePairsByValue(pxValues[iRpbvs])
+		end
+	end
+	  #------------------#
+	 #  REPLACING KEYS  #
+	#==================#
+
+	# Renames the given key, in place.
+	#
+	#   ptKey      the key to rename
+	#   ptNewKey   the new key
+	#   returns    nothing; the hash list changes
+	#   warning    a key that is absent raises an index error
+	#   see        UpdateKey
+	#@ aka  Same as UpdateKey: rename the given key (mutating).
+	def ReplaceKey(ptKey, ptNewKey)
+		nRkN = this.FindKey(ptKey)
+		this.ReplaceNthKey(nRkN, ptNewKey)
+	end
+		def ReplaceKeyQ(ptKey, ptNewKey)
+			this.ReplaceKey(ptKey, ptNewKey)
+			return this
+		end
+	# Replaces the key of the pair at position n, in place.
+	#
+	#   _n_        the position, from 1
+	#   pxNewKey   the new key
+	#   returns    nothing; the hash list changes
+	#   see        ReplaceFirstKey
+	#@ aka  Replace the key of the nth pair (mutating).
+	def ReplaceNthKey(xN, pxNewKey)
+		if StzIsTrue(CheckingParam())
+			if IsList(pxNewKey) and StzIsTrue(Q(pxNewKey).IsWithOrByNamedParam())
+				pxNewKey = pxNewKey[2]
+			end
+		end
+
+		this.NthPair(xN)[1] = pxNewKey
+		this._InvalidateEngineMap()
+	end
+		def ReplaceNthKeyQ(xN, ptNewKey)
+			this.ReplaceNthKey(xN, ptNewKey)
+			return this
+		end
+	# Replaces the key of the first pair, in place.
+	#
+	#   ptNewKey   the new key
+	#   returns    nothing; the hash list changes
+	#   see        ReplaceLastKey, ReplaceNthKey
+	#@ aka  Replace the key of the first pair (mutating).
+	def ReplaceFirstKey(ptNewKey)
+		this.ReplaceNthKey(1, ptNewKey)
+	end
+		def ReplaceFirstKeyQ(ptNewKey)
+			this.ReplaceFirstKey(ptNewKey)
+			return this
+		end
+	# Replaces the key of the last pair, in place.
+	#
+	#   ptNewKey   the new key
+	#   returns    nothing; the hash list changes
+	#   see        ReplaceFirstKey
+	#@ aka  Replace the key of the last pair (mutating).
+	def ReplaceLastKey(ptNewKey)
+		this.ReplaceNthKey(this.NumberOfKeys(), ptNewKey)
+	end
+		def ReplaceLastKeyQ(ptNewKey)
+			this.ReplaceLastKey(ptNewKey)
+			return this
+		end
+	  #--------------------#
+	 #  REPLACING VALUES  #
+	#====================#
+
+	# Replaces the first occurrence of the given value by a new one, in place.
+	#
+	#   pxValue     the value to replace
+	#   pxNewValue  the new value
+	#   returns    nothing; the hash list changes
+	#   see         UpdateValue
+	#@ aka  Replace the first occurrence of the given value (mutating).
+	def ReplaceValue(pxValue, pxNewValue)
+		viRvPos = this.FindValue(pxValue)
+		if Len(viRvPos) > 0
+			this.UpdateNthValue(viRvPos[1], pxNewValue)
+		end
+	end
+		def ReplaceValueQ(pxValue, pxNewValue)
+			this.ReplaceValue(pxValue, pxNewValue)
+			return this
+		end
+	# Replaces the value of the pair at position n, in place.
+	#
+	#   _n_         the position, from 1
+	#   pxNewValue  the new value
+	#   returns     nothing; the hash list changes
+	#   see         ReplaceFirstValue
+	#@ aka  Replace the value of the nth pair (mutating).
+	def ReplaceNthValue(xN, pxNewValue)
+
+		if StzIsTrue(CheckingParam())
+			if not IsNumber(xN) and IsNumber(pxNewValue)
+				xRnvTemp = xN
+				xN = pxNewValue
+				pxNewValue = xRnvTemp
+			end
+
+			if IsList(pxNewValue) and StzIsTrue(Q(pxNewValue).IsWithOrByNamedParam())
+				pxNewValue = pxNewValue[2]
+			end
+		end
+
+		if not IsNumber(xN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+
+		this.NthPair(xN)[2] = pxNewValue
+		this._InvalidateEngineMap()
+	end
+		# Replaces the value of the pair at position n, in place; ReplaceNthValue is the Softanza spelling.
+		#
+		#   _n_         the position, from 1
+		#   pxNewValue  the new value
+		#   returns     nothing; the hash list changes
+		#   see         ReplaceNthValue
+		#@ aka  NOTE // Normally Set... does not belong to Softanza semantics, we use Replace instead. Here I use to cope with AI-generated code which tend to be alligned with the Set keyword
+		def SetValueAt(xN, pxNewValue)
+			this.ReplaceNthValue(xN, pxNewValue)
+		end
+		def ReplaceNthValueQ(xN, pxNewValue)
+			this.ReplaceNthValue(xN, pxNewValue)
+			return this
+		end
+		def SetValueAtQ(xN, pxNewValue)
+			return this.ReplaceNthValueQ(xN, pxNewValue)
+		end
+
+	# Replaces the value of the first pair, in place.
+	#
+	#   pxNewValue  the new value
+	#   returns     nothing; the hash list changes
+	#   see         ReplaceLastValue, ReplaceNthValue
+	#@ aka  Replace the value of the first pair (mutating).
+	def ReplaceFirstValue(pxNewValue)
+		this.ReplaceNthValue(1, pxNewValue)
+	end
+		def ReplaceFirstValueQ(pxNewValue)
+			this.ReplaceFirstValue(pxNewValue)
+			return this
+		end
+	# Replaces the value of the last pair, in place.
+	#
+	#   pxNewValue  the new value
+	#   returns     nothing; the hash list changes
+	#   see         ReplaceFirstValue
+	#@ aka  Replace the value of the last pair (mutating).
+	def ReplaceLastValue(pxNewValue)
+		this.ReplaceNthValue(this.NumberOfValues(), pxNewValue)
+	end
+		def ReplaceLastValueQ(pxNewValue)
+			this.ReplaceLastValue(pxNewValue)
+			return this
+		end
+	  #--------------------#
+	 #  REPLACING VALUES  #
+	#--------------------#
+
+	# Replaces the value stored under the given key, in place.
+	#
+	#   ptKey       the key, as text
+	#   pxNewValue  the new value
+	#   returns     nothing; the hash list changes
+	#   warning     a key that is absent raises an index error
+	#   see         ReplaceByKey
+	#@ aka  Replace the value stored under the given key (mutating).
+	def ReplaceValueByKey(ptKey, pxNewValue)
+		nRvkN = this.FindKey(ptKey)
+		this.HashList()[nRvkN][2] = pxNewValue
+		this._InvalidateEngineMap()
+	end
+		def ReplaceValueByKeyQ(ptKey, pxNewValue)
+			this.ReplaceValueByKey(ptKey, pxNewValue)
+			return this
+		end
+		# Replaces the value stored under the given key, in place.
+		#
+		#   ptKey       the key, as text
+		#   pxNewValue  the new value
+		#   returns     nothing; the hash list changes
+		#   warning     a key that is absent raises an index error
+		#   see         ReplaceValueByKey
+		def ReplaceByKey(ptKey, pxNewValue)
+			this.ReplaceValueByKey(ptKey, pxNewValue)
+		end
+			def ReplaceByKeyQ(ptKey, pxNewValue)
+				this.ReplaceByKey(ptKey, pxNewValue)
+				return this
+			end
+	  #-------------------#
+	 #  REPLACING PAIRS  #
+	#===================#
+
+	# Replaces the given pair by a new one, in place; a pair that is absent changes nothing.
+	#
+	#   pxPair      the pair to replace
+	#   pxNewPair   the new pair
+	#   returns    nothing; the hash list changes
+	#   see         UpdateNthPair
+	#@ aka  Replace the given pair with the new one (mutating).
+	def ReplacePair(pxPair, pxNewPair)
+		nRpN = this.FindPair(pxPair)
+		if nRpN > 0
+			this.UpdateNthPair(nRpN, pxNewPair)
+		end
+	end
+		def ReplacePairQ(pxPair, pxNewPair)
+			this.ReplacePair(pxPair, pxNewPair)
+			return this
+		end
+	# Replaces the pair that holds the given key by a new one, in place.
+	#
+	#   ptKey       the key
+	#   pxNewPair   the new pair
+	#   returns    nothing; the hash list changes
+	#   see         UpdateNthPair
+	#@ aka  Replace the whole pair holding the given key (mutating).
+	def ReplacePairByKey(ptKey, pxNewPair)
+		nRpbkN = this.FindKey(ptKey)
+		if nRpbkN > 0
+			this.UpdateNthPair(nRpbkN, pxNewPair)
+		end
+	end
+		def ReplacePairByKeyQ(ptKey, pxNewPair)
+			this.ReplacePairByKey(ptKey, pxNewPair)
+			return this
+		end
+	# Raises an error: replacing the pairs that meet a condition is reserved and not built yet.
+	#
+	#   ptCondition   the condition, as W code
+	#   returns       nothing; the call raises "Inexistant feature in this release!"
+	#   status        reserved
+	#@ aka  Conditional pair replacement (reserved: not yet implemented).
+	def ReplacePairsW(ptCondition) # TODO
+		/* ... */
+		StzRaise("Inexistant feature in this release!")
+	end
+	  #---------------------#
+	 #     FINDING KEYS    #
+	#---------------------#
+
+	# Returns the positions of the given keys.
+	#
+	#   pxKeys     the keys, as a list of text
+	#   returns    a list of numbers
+	#   see        FindKey
+	#@ aka  The positions of the given keys.
+	def FindKeys(pxKeys)
+		xFksResult = this.KeysQ().FindMany(pxKeys)
+		return xFksResult
+	end
+		def FindTheseKeys(pxKeys)
+			return this.FindKeys(pxKeys)
+		end
+	# Returns the position of the given key.
+	#
+	#   ptKey      the key, as text
+	#   returns    a number; 0 when the key is absent
+	#   see        FindKeys, HasKey
+	#@ aka  The position of the given key (0 if none).
+	def FindKey(ptKey)
+
+		if IsString(ptKey)
+			this._EnsureEngineMap()
+			if not StzIsTrue(StzIsNullValue(@xEngineMap))
+				return StzEngineHashMapFindKey(@xEngineMap, ptKey)
+			end
+			return StzFindFirst(ptKey, Keys())
+		end
+	end
+		def FindThisKey(ptKey)
+			return this.FindKey(ptKey)
+		end
+	# TRUE if the hash list holds the given key, whatever its case.
+	#
+	#   ptKey      the key to look for, as text
+	#   returns    TRUE or FALSE
+	#   see        Keys
+	#   example    ? o1.HasKey("two")
+	#              #--> TRUE
+	#              ? o1.HasKey("TWO")
+	#              #--> TRUE
+	#              ? o1.HasKey("six")
+	#              #--> FALSE
+	#@ aka  TRUE if the hash list holds the given key.
+	def HasKey(ptKey)
+
+		if IsString(ptKey)
+			# Lower the PROBE: keys are stored lowercased, so asking the
+			# engine map for the raw key missed every key whose case the
+			# constructor had changed. That made HasKey case-SENSITIVE while
+			# ValueByKey was case-insensitive, and made both answer "no" for
+			# Greek/Cyrillic keys that were demonstrably present. The global
+			# HasKey(paList, pcKey) has always lowered its probe; this is the
+			# method agreeing with it.
+			tHkKey = StzLower(ptKey)
+
+			this._EnsureEngineMap()
+			if not StzIsTrue(StzIsNullValue(@xEngineMap))
+				return StzEngineHashMapHasKey(@xEngineMap, tHkKey)
+			end
+			if this.FindKey(tHkKey) > 0
+				return 1
+			end
+		end
+		return 0
+	end
+		def ContainsKey(pxKey)
+			return this.HasKey(pxKey)
+		end
+	# TRUE if the hash list holds every one of the given keys.
+	#
+	#   pvtKeys    the keys, as a list of text
+	#   returns    TRUE or FALSE
+	#   see        HasKey
+	#@ aka  TRUE if the hash list holds ALL the given keys.
+	def HasKeys(pvtKeys)
+
+		oKeys = new stzList(pvtKeys)
+		if StzIsTrue(oKeys.IsListOfStrings()) and
+		   StzIsTrue(oKeys.IsEqualTo(this.Keys()))
+
+			return 1
+		else
+			return 0
+		end
+	end
+		def ContainsKeys(pxKeys)
+			return this.HasKeys(pxKeys)
+		end
+	  #-----------------#
+	 #  FINDING PAIRS  #
+	#-----------------#
+
+	# Returns the position of the given [ key, value ] pair.
+	#
+	#   pxPair     the pair, [ key, value ]
+	#   returns    a number; 0 when the pair is absent
+	#   see        ContainsPair
+	#@ aka  The position of the given [key, value] pair (0 if none).
+	def FindPair(pxPair)
+		if not IsList(pxPair)
+			StzRaise("Incorrect param type! paPair must be a list.")
+		end
+
+		if not StzIsTrue(@IsPairAndKeyIsString(pxPair))
+			StzRaise("Can't search the list." + Char(10) + "Because paPair is not a pair!")
+		end
+
+		xFpContent = this.Content()
+		nFpLen = Len(xFpContent)
+
+		nFpResult = 0
+
+		for iFp = 1 to nFpLen
+			xFpPair = xFpContent[iFp]
+			if StzIsTrue(Q(xFpPair[1]).IsEqualTo(pxPair[1])) and
+			   StzIsTrue(Q(xFpPair[2]).IsEqualTo(pxPair[2]))
+
+				nFpResult = iFp
+				exit
+			end
+		end
+		return nFpResult
+	end
+
+	# TRUE if the hash list holds the given [ key, value ] pair.
+	#
+	#   pxPair     the pair, [ key, value ]
+	#   returns    TRUE or FALSE
+	#   see        FindPair
+	#@ aka  TRUE if the hash list holds the given pair.
+	def ContainsPair(pxPair)
+
+		if FindPair(pxPair) > 0
+			return 1
+		else
+			return 0
+		end
+	end
+	  #-----------------------------------------------------#
+	 #  CHECKING IF THE HASHLIST CONTAINS THE GIVEN VALUE  #
+	#-----------------------------------------------------#
+
+	def ContainsValueCS(pxValue, pxCaseSensitive)
+
+		if Len( this.FindValueCS(pxValue, pxCaseSensitive) ) > 0
+			return 1
+		else
+			return 0
+		end
+	end
+		#< @FunctionAlternativeForms
+
+		def ContainsThisValueCS(pxValue, pxCaseSensitive)
+			return this.ContainsValueCS(pxValue, pxCaseSensitive)
+		end
+		def ValueExistsCS(pxValue, pxCaseSensitive)
+			return this.ContainsValueCS(pxValue, pxCaseSensitive)
+		end
+		def ThisValueExistsCS(pxValue, pxCaseSensitive)
+			return this.ContainsValueCS(pxValue, pxCaseSensitive)
+		end
+	# TRUE if some pair holds the given value, ignoring case.
+	#
+	#   pxValue    the value to look for
+	#   returns    TRUE or FALSE
+	#   see        ContainsValues, FindValue
+		#>
+	#@ aka  -- WITHOUT CASESENSITIVE
+	def ContainsValue(pxValue)
+		return this.ContainsValueCS(pxValue, 1)
+	end
+		#< @FunctionAlternativeForms
+
+		def ContainsThisValue(pxValue)
+			return this.ContainsValue(pxValue)
+		end
+		def ValueExists(pxValue)
+			return this.ContainsValue(pxValue)
+		end
+		def ThisValueExists(pxValue)
+			return this.ContainsValue(pxValue)
+		end
+		#>
+
+	  #------------------------------------------------------#
+	 #  CHECKING IF THE HASHLIST CONTAINS THE GIVEN VALUES  #
+	#------------------------------------------------------#
+
+	def ContainsValuesCS(pxValues, pxCaseSensitive)
+		bCvsResult = StzIsTrue(this.ValuesQ().ContainsManyCS(pxValues, pxCaseSensitive))
+		return bCvsResult
+	end
+		#< @FunctionAlternativeForms
+
+		def ContainsTheseValuesCS(pxValues, pxCaseSensitive)
+			return this.ContainsValuesCS(pValue, pxCaseSensitive)
+		end
+		def ValuesExistCS(pxValues, pxCaseSensitive)
+			return this.ContainsValuesCS(pxValues, pxCaseSensitive)
+		end
+		def TheseValueExistCS(pxValues, pxCaseSensitive)
+			return this.ContainsValuesCS(pxValues, pxCaseSensitive)
+		end
+	# TRUE if every one of the given values occurs, ignoring case.
+	#
+	#   pxValues   the values to look for
+	#   returns    TRUE or FALSE
+	#   see        ContainsValue
+		#>
+	#@ aka  -- WITHOUT CASESENSITIVE
+	def ContainsValues(pxValues)
+		return this.ContainsValuesCS(pxValues, 1)
+	end
+		# Tells whether every one of the given values occurs among the values.
+		#
+		#   pxValues   the values to look for
+		#   returns    TRUE or FALSE
+		#   see        ContainsValues
+		#< @FunctionAlternativeForms
+		def ContainsTheseValues(pxValues)
+			return this.ContainsValues(pxValues)
+		end
+		def ValuesExist(pxValues)
+			return this.ContainsValues(pxValues)
+		end
+		def TheseValueExist(pxValues)
+			return this.ContainsValues(pxValues)
+		end
+		#>
+
+	  #---------------------#
+	 #   FINDING A VALUE   #
+	#---------------------#
+
+	def FindValueCS(pxValue, pxCaseSensitive)
+		viFvcsResult = this.ValuesQ().FindAllCS(pxValue, pxCaseSensitive)
+		return viFvcsResult
+	end
+		#< @FunctionAlternativeForms
+
+		def FindAllOccurrencesOfValueCS(pxValue, pxCaseSensitive)
+			return this.FindValueCS(pxValue, pxCaseSensitive)
+		end
+		def FindCS(pxValue, pxCaseSensitive)
+			return this.FindValueCS(pxValue, pxCaseSensitive)
+		end
+	# Returns the positions of the pairs that hold the given value, ignoring case.
+	#
+	#   pxValue    the value to look for
+	#   returns    a list of numbers; [ ] when no pair holds the value
+	#   note       FindValueCS takes a case-sensitivity flag
+	#   see        FindFirstOccurrenceOfValue, FindNthOccurrenceOfValue, HasKey
+	#   example    ? @@( o1.FindValue("a") )
+	#              #--> [ 1, 3 ]
+	#              ? @@( o1.FindValue("z") )
+	#              #--> [ ]
+		#>
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def FindValue(pxValue)
+		return this.FindValueCS(pxValue, 1)
+	end
+		#< @FunctionAlternativeForms
+
+		def FindAllOccurrencesOfValue(pxValue)
+			return this.FindValue(pxValue)
+		end
+		def Find(pxValue)
+			return this.FindValue(pxValue)
+		end
+		# Returns the positions of the pairs that hold the given value, as FindValue does.
+		#
+		#   pxValue    the value to look for
+		#   returns    a list of numbers
+		#   see        FindValue
+		#@ aka  The positions of the given value (works for item-style lookups too).
+		def FindValueOrItem(pxValue)
+			# Match both: value == pValue, or value is a list that
+			# contains pValue as one of its items. Returns the keys'
+			# positions sorted ascending.
+			viFvoiResult = []
+			vVals = this.Values()
+			nLen = Len(vVals)
+			for iFvoi = 1 to nLen
+				xVal = vVals[iFvoi]
+				if xVal = pxValue
+					viFvoiResult + iFvoi
+				elseif IsList(xVal) and ring_find(xVal, pxValue) > 0
+					viFvoiResult + iFvoi
+				end
+			end
+			return viFvoiResult
+		end
+		def FindVitem(pxValue)
+			return this.FindValueOrItem(pxValue)
+		end
+		#>
+
+	  #-------------------------#
+	 #   FINDING MANY VALUES   #
+	#-------------------------#
+
+	def FindValuesCS(pxValues, pxCaseSensitive)
+
+		viFvsResult = this.ValuesQ().FindManyCS(pxValues, pxCaseSensitive)
+		return viFvsResult
+	end
+		#< @FunctionAlternativeForms
+
+		def FindManyCS(pxValues, pxCaseSensitive)
+			return this.FindValuesCS(pxValues, pxCaseSensitive)
+		end
+		def FindManyValuesCS(pxValues, pxCaseSensitive)
+			return this.FindValuesCS(pxValues, pxCaseSensitive)
+		end
+		def FindTheseValuesCS(pxValues, pxCaseSensitive)
+			return this.FindValuesCS(pxValues, pxCaseSensitive)
+		end
+		def FindTheseCS(pxValues, pxCaseSensitive)
+			return this.FindValuesCS(pxValues, pxCaseSensitive)
+		end
+	# Returns the positions of the pairs that hold any of the given values, ignoring case.
+	#
+	#   pxValues   the values to look for
+	#   returns    a list of numbers
+	#   see        FindValue
+		#>
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def FindValues(pxValues)
+		return this.FindValuesCS(pxValues, 1)
+	end
+		#< @FunctionAlternativeForms
+
+		def FindMany(pxValues)
+			return this.FindValues(pxValues)
+		end
+		def FindManyValues(pxValues)
+			return this.FindValues(pxValues)
+		end
+		def FindTheseValues(pxValues)
+			return this.FindValues(pxValues)
+		end
+		def FindThese(pxValues)
+			return this.FindValues(pxValues)
+		end
+		#>
+
+	  #-------------------------------------------#
+	 #   FINDING THE NTH OCCURRENCE OF A VALUE   #
+	#-------------------------------------------#
+
+	def FindNthOccurrenceOfValueCS(xN, pxValue, pxCaseSensitive)
+
+		if StzIsTrue(CheckingParams())
+
+			if xN = :first
+				xN = 1
+			elseif xN = :last
+				xN = this.NumberOfOccurreceOfValueCS(pxValue, pxCaseSensitive)
+			end
+	
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+
+		end
+
+		return this.FindValueCS(pxValue, pxCaseSensitive)[xN]
+	end
+		#< @FunctionAlternativeForms
+
+		def FindNthValueCS(xN, pxValue, pxCaseSensitive)
+			return this.FindNthOccurrenceOfValueCS(xN, pxValue, pxCaseSensitive)
+		end
+		def FindNthCS(xN, pxValue, pxCaseSensitive)
+			return this.FindNthOccurrenceOfValueCS(xN, pxValue, pxCaseSensitive)
+		end
+	# Returns the position of the pair that holds the given value for the nth time, ignoring case.
+	#
+	#   _n_        which occurrence, counting from 1
+	#   pxValue    the value to look for
+	#   returns    a number, the position of that pair
+	#   warning    when there are fewer than n occurrences the call raises an error (index out of
+	#              range) instead of answering 0
+	#   see        FindValue, FindFirstOccurrenceOfValue
+	#   example    ? o1.FindNthOccurrenceOfValue(2, "a")
+	#              #--> 3
+		#>
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def FindNthOccurrenceOfValue(xN, pxValue)
+		return this.FindNthOccurrenceOfValueCS(xN, pxValue, 1)
+	end
+		#< @FunctionAlternativeForms
+
+		def FindNthValue(xN, pxValue)
+			return this.FindNthOccurrenceOfValue(xN, pxValue)
+		end
+		def FindNth(xN, pxValue)
+			return this.FindNthOccurrenceOfValue(xN, pxValue)
+		end
+		#>
+
+	  #---------------------------------------------#
+	 #   FINDING THE FIRST OCCURRENCE OF A VALUE   #TODO // Add case sensitivity
+	#---------------------------------------------#
+
+	# Returns the position of the first pair that holds the given value.
+	#
+	#   pxValue    the value to look for
+	#   returns    a number, the position of the first pair holding the value
+	#   warning    when no pair holds the value the call raises an error (index out of range)
+	#              instead of answering 0
+	#   see        FindValue, FindLastOccurrenceOfValue, FindNthOccurrenceOfValue
+	#   example    ? o1.FindFirstOccurrenceOfValue("a")
+	#              #--> 1
+	def FindFirstOccurrenceOfValue(pxValue)
+		return this.FindNthValue(1, pxValue)
+	end
+		#< @FunctionAlternativeForms
+
+		def FindFirstValue(pxValue)
+			return this.FindFirstOccurrenceOfValue(pxValue)
+		end
+		def FindFirst(pxValue)
+			return this.FindFirstOccurrenceOfValue(pxValue)
+		end
+		#>
+
+		#< @FunctionMisspelledForms
+
+		def FindFristOccurrenceOfValue(pxValue) 
+			return this.FindFirstOccurrenceOfValue(pxValue)
+		end
+		def FindFristValue(pxValue)
+			return this.FindFirstOccurrenceOfValue(pxValue)
+		end
+		def FindFrist(pxValue)
+			return this.FindFirstOccurrenceOfValue(pxValue)
+		end
+		#>
+
+	  #--------------------------------------------#
+	 #   FINDING THE LAST OCCURRENCE OF A VALUE   #TODO // Add case sensitivity
+	#--------------------------------------------#
+
+	# Returns the position of the last pair that holds the given value, 0 when none does.
+	#
+	#   pxValue    the value to look for
+	#   returns    a number
+	#   see        FindValue, FindFirstOccurrenceOfValue
+	def FindLastOccurrenceOfValue(pxValue)
+		viFlovPos = this.FindValue(pxValue)
+		if Len(viFlovPos) > 0
+			return viFlovPos[ Len(viFlovPos) ]
+		end
+		return 0
+	end
+		def FindLastValue(pxValue)
+			return this.FindLastOccurrenceOfValue(pxValue) 
+		end
+		def FindLast(pxValue)
+			return this.FindLastOccurrenceOfValue(pxValue) 
+		end
+	  #---------------------------#
+	 #   FINDING KEYS BY VALUE   #TODO // Add case sensitivity
+	#---------------------------#
+
+	# Returns the positions of the pairs that hold the given value.
+	#
+	#   pxValue    the value to look for
+	#   returns    a list of numbers
+	#   see        FindValue, KeysByValue
+	def FindKeysByValue(pxValue)
+
+		xFkbvContent = this.HashList()
+		nFkbvLen = Len(xFkbvContent)
+
+		viFkbvResult = []
+
+		# Q(value).Contains(...) built a whole stz OBJECT for EVERY pair just
+		# to ask a containment question -- n object constructions per call,
+		# which is why one KeysByValue over 8000 pairs took 1.75s. The two
+		# shapes that actually occur are answered directly; anything else
+		# still goes through Q(), so no semantics move.
+
+		for iFkbv = 1 to nFkbvLen
+			xFkbvVal = xFkbvContent[iFkbv][2]
+			bFkbvHit = false
+
+			if IsString(xFkbvVal)
+				# A string value CONTAINS a substring. A NON-string needle
+				# cannot be inside a string, and it is answered here rather
+				# than passed on because Q(string).Contains(number) takes
+				# Ring down hard -- exit 1, no message, no output at all.
+				if IsString(pxValue)
+					if StzFindFirst(pxValue, xFkbvVal) > 0
+						bFkbvHit = true
+					end
+				end
+
+			elseif IsList(xFkbvVal)
+				# a list value CONTAINS an item
+				if ring_find(xFkbvVal, pxValue) > 0
+					bFkbvHit = true
+				end
+
+			elseif IsNumber(xFkbvVal)
+				# a number holds nothing but itself (Q(number).Contains
+				# answered 0 even for the number itself)
+				if IsNumber(pxValue) and xFkbvVal = pxValue
+					bFkbvHit = true
+				end
+
+			else
+				if StzIsTrue(Q(xFkbvVal).Contains(pxValue))
+					bFkbvHit = true
+				end
+			end
+
+			if bFkbvHit
+				@AddItem(viFkbvResult, iFkbv)
+			end
+		end
+
+		return viFkbvResult
+	end
+	  #------------------------------#
+	 #   FINDING NTH KEY BY VALUE   #TODO // Add case sensitivity
+	#------------------------------#
+
+	# Returns the position of the nth pair that holds the given value.
+	#
+	#   _n_        which occurrence, from 1
+	#   pxValue    the value to look for
+	#   returns    a number
+	#   see        FindNthOccurrenceOfValue
+	def FindNthKeyByValue(xN, pxValue)
+		# FindKeysByValue searches INSIDE list-valued entries via .Contains,
+		# but ContainsValue compares the whole value -- so guarding on
+		# ContainsValue would always return 0 for sub-item lookups.
+		# Guard directly on the result of FindKeysByValue instead.
+		nFnkbvResult = 0
+		viFnkbvPos = this.FindKeysByValue(pxValue)
+		if Len(viFnkbvPos) >= xN
+			nFnkbvResult = viFnkbvPos[xN]
+		end
+		return nFnkbvResult
+	end
+	  #--------------------------------#
+	 #   FINDING FIRST KEY BY VALUE   #TODO // Add case sensitivity
+	#--------------------------------#
+
+	# Returns the position of the first pair that holds the given value.
+	#
+	#   pxValue    the value to look for
+	#   returns    a number
+	#   see        FindFirstOccurrenceOfValue
+	def FindFirstKeyByValue(pxValue)
+		nFfkbvResult = 0
+		viFfkbvPos = this.FindKeysByValue(pxValue)
+		if Len(viFfkbvPos) > 0
+			nFfkbvResult = viFfkbvPos[1]
+		end
+		return nFfkbvResult
+	end
+		#< @FunctionAlternativeForm
+
+		def FindKeyByValue(pxValue)
+			return this.FindFirstKeyByValue(pxValue)
+		end
+		#>
+
+		#< @FunctionMisspelledForm
+
+		def FindFristKeyByValue(pxValue)
+			return this.FindFirstKeyByValue(pxValue)
+		end
+		#>
+	  #-------------------------------#
+	 #   FINDING LAST KEY BY VALUE   #TODO // Add case sensitivity
+	#-------------------------------#
+
+	# Returns the key of the last pair that holds the given value.
+	#
+	#   pxValue    the value to look for
+	#   returns    a string
+	#   note       unlike FindFirstKeyByValue, which answers a position, it answers the key
+	#   see        FindFirstKeyByValue
+	def FindLastKeyByValue(pxValue)
+		tFlkbvResult = ""
+		for iFlkbv = this.NumberOfPairs() to 1 step -1
+			if StzIsTrue(Q(this.Value(iFlkbv)).IsEqualTo(pxValue))
+				tFlkbvResult = this.Key(iFlkbv)
+				exit
+			end
+		end iFlkbv
+		return tFlkbvResult
+	end
+	  #----------------------------------------------------#
+	 #   GETTING THE KEY CORRESPONDING TO A GIVEN VALUE   #TODO // Add case sensitivity
+	#----------------------------------------------------#
+
+	# Returns the key of the first pair that holds the given value.
+	#
+	#   pxValue    the value to look for
+	#   returns    a string
+	#   see        KeysByValue, FindKeysByValue
+	def KeyByValue(pxValue)
+		vtKbvKeys = this.KeysByValue(pxValue)
+		nKbvLen = Len(vtKbvKeys)
+
+		if nKbvLen = 0
+			return ""
+		end
+
+		tKbvResult = vtKbvKeys[1]
+		return tKbvResult
+	end
+	  #-----------------------------------------------------#
+	 #   GETTING THE KEYS CORRESPONDING TO A GIVEN VALUE   #TODO // Add case sensitivity
+	#-----------------------------------------------------#
+
+	# Returns the keys of every pair that holds the given value.
+	#
+	#   pxValue    the value to look for
+	#   returns    a list of strings
+	#   see        KeyByValue, FindKeysByValue
+	def KeysByValue(pxValue)
+		viKsbvPos = this.FindKeysByValue(pxValue)
+		vtKsbvResult = this.KeysAtPositions(viKsbvPos)
+
+		return vtKsbvResult
+	end
+	  #---------------------------------------------------------#
+	 #  GETTING THE KEYS CORRESPONDING TO THE PROVIDED VALUES  #
+	#---------------------------------------------------------#
+
+	# Returns the keys of the pairs holding any of the given values, once each, in order.
+	#
+	#   pxValues   the values to look for
+	#   returns    a list of the keys
+	#   note       a text is found inside a longer text value too, as KeysByValue finds it
+	#   see        KeysByValue
+	def KeysByValues(pxValues)
+		nKsbvsLen = Len(pxValues)
+
+		# the positions of every pair that holds any of the values, once each, in order
+		viKsbvsPos = []
+		for iKsbvs = 1 to nKsbvsLen
+			viKsbvsOne = this.FindKeysByValue(pxValues[iKsbvs])
+			nKsbvsOne = Len(viKsbvsOne)
+			for iJKsbvs = 1 to nKsbvsOne
+				if ring_find(viKsbvsPos, viKsbvsOne[iJKsbvs]) = 0
+					@AddItem(viKsbvsPos, viKsbvsOne[iJKsbvs])
+				end
+			end
+		end
+
+		oKsbvsSort = new stzList(viKsbvsPos)
+		viKsbvsPos = oKsbvsSort.Sorted()
+
+		return this.KeysAtPositions(viKsbvsPos)
+	end
+	  #----------------------------------------------#
+	 #  GETTING THE KEYS AT THE PROVIDED POSITIONS  #
+	#==============================================#
+
+	# Returns the keys of the pairs at the given positions.
+	#
+	#   pviPos     the positions
+	#   returns    a list of strings
+	#   see        ValuesAtPositions
+	def KeysAtPositions(pviPos)
+		vtKapResult = this.KeysQ().ItemsAtPositions(pviPos)
+		return vtKapResult
+	end
+		def KeysAtThesePositions(pviPos)
+			return this.KeysAtPositions(pviPos)
+		end
+	  #-----------------------------------------#
+	 #  FINDING LISTS (VALUES THAT ARE LISTS)  #
+	#=========================================#
+	# Returns the positions of the pairs whose value is a list.
+	#
+	#   returns    a list of numbers
+	#   see        Lists
+	#TODO // Add case sensitivity
+	def FindLists
+		xFlContent = this.Content()
+		nFlLen = Len(xFlContent)
+
+		viFlResult = []
+
+		for iFl = 1 to nFlLen
+			if IsList(xFlContent[iFl][2])
+				@AddItem(viFlResult, iFl)
+			end
+		end
+
+		return viFlResult
+	end
+	# Returns the positions of the pairs whose value is not a list.
+	#
+	#   returns    a list of numbers
+	#   see        FindLists
+	def FindNonLists
+		# Return the positions whose value is NOT a list.
+		# (Previous impl used `Q(1:N) - These(...)` which depends on
+		# a `-` operator overload that doesn't exist on stzList in
+		# the modular build. Direct walk is both simpler and faster.)
+		viFnlListPos = this.FindLists()
+		xFnlContent = this.Content()
+		nFnlLen = Len(xFnlContent)
+		viFnlR = []
+		for iFnl = 1 to nFnlLen
+			if ring_find(viFnlListPos, iFnl) = 0
+				viFnlR + iFnl
+			end
+		end
+		return viFnlR
+	end
+	# Returns the values that are lists.
+	#
+	#   returns    a list of lists
+	#   see        FindLists
+	def Lists
+		xLsContent = this.Content()
+		nLsLen = Len(xLsContent)
+
+		xLsResult = []
+
+		for iLs = 1 to nLsLen
+			if IsList(xLsContent[iLs][2])
+				@AddItem(xLsResult, xLsContent[iLs][2])
+			end
+		end
+
+		return xLsResult
+	end
+	def ListsZ
+		xLszU = U( this.Lists() )
+		nLszLen = Len(xLszU)
+
+		xLszResult = []
+
+		for iLsz = 1 to nLszLen
+			@AddItem(xLszResult, [ xLszU[iLsz], this.FindList(xLszU[iLsz]) ])
+		end
+
+		return xLszResult
+	end
+	# Returns the positions of the pairs whose value is the given list.
+	#
+	#   pxList     the list to look for
+	#   returns    a list of numbers
+	#   see        FindTheseLists
+	def FindList(pxList) # Add case sensitivity
+
+		if StzIsTrue(CheckingParams())
+			if not IsList(pxList)
+				StzRaise("Incorrect param type! paList must be a list.")
+			end
+		end
+
+		viFlsPos = Q(this.Lists()).Find(pxList)
+		viFlsResult = []
+		if Len(viFlsPos) > 0
+			viFlsResult = Q(this.FindLists()).ItemsAtPositions(viFlsPos)
+		end
+
+		return viFlsResult
+	end
+	def ListZ(pxList)
+		if StzIsTrue(CheckingParams())
+			if not IsList(pxList)
+				StzRaise("Incorrect param type! paList must be a list.")
+			end
+		end
+
+		viLzPos = this.FindList(pxList)
+		xLzResult = [ pxList, viLzPos ]
+		return xLzResult
+	end
+	# Returns the positions of the pairs whose value is one of the given lists.
+	#
+	#   pxLists    the lists, as a list of lists
+	#   returns    a list of numbers
+	#   see        FindList
+	def FindTheseLists(pxLists)
+		if StzIsTrue(CheckingParams())
+			if not ( IsList(pxLists) and StzIsTrue(@IsListOfLists(pxLists)) )
+				StzRaise("Incorrect param type! paLists must be a list of lists.")
+			end
+		end
+
+		pxLists = U(pxLists) # Duplicates removed
+		nFtlLen = Len(pxLists)
+		viFtlResult = []
+
+		for iFtl = 1 to nFtlLen
+			viFtlPos = this.FindList(pxLists[iFtl])
+			nFtlLenPos = Len(viFtlPos)
+
+			for iJFtl = 1 to nFtlLenPos
+				@AddItem(viFtlResult, viFtlPos[iJFtl])
+			end
+		end
+
+		oTmpSort = new stzList(viFtlResult)
+		viFtlResult = oTmpSort.Sorted()
+		return viFtlResult
+	end
+	# Returns each given list with the positions of the pairs whose value is that list.
+	#
+	#   pxLists    the lists, as a list of lists
+	#   returns    a list of [ list, positions ] pairs
+	#   see        FindTheseLists
+	def TheseListsZ(pxLists)
+		if StzIsTrue(CheckingParams())
+			if not ( IsList(pxLists) and StzIsTrue(@IsListOfLists(pxLists)) )
+				StzRaise("Incorrect param type! paLists must be a list of lists.")
+			end
+		end
+
+		nTlzLen = Len(pxLists)
+		xTlzResult = []
+
+		for iTlz = 1 to nTlzLen
+			@AddItem(xTlzResult, [ pxLists[iTlz], this.FindList(pxLists[iTlz]) ])
+		end
+
+		return xTlzResult
+	end
+	#--
+
+	  #---------------------------------------------#
+	 #  FINDING NUMBERS (VALUES THAT ARE NUMBERS)  #
+	#=============================================#
+	# Returns the positions of the pairs whose value is a number.
+	#
+	#   returns    a list of numbers
+	#   see        Numbers
+	#TODO // Add case sensitivity
+	def FindNumbers
+		xFnContent = this.Content()
+		nFnLen = Len(xFnContent)
+
+		viFnResult = []
+
+		for iFn = 1 to nFnLen
+			if IsNumber(xFnContent[iFn][2])
+				@AddItem(viFnResult, iFn)
+			end
+		end
+
+		return viFnResult
+	end
+	# Returns the values that are numbers, in order.
+	#
+	#   returns    a list of numbers
+	#   see        Values
+	#   example    ? @@( o1.Numbers() )
+	#              #--> [ 4 ]
+	def Numbers
+		xNsContent = this.Content()
+		nNsLen = Len(xNsContent)
+
+		xNsResult = []
+
+		for iNs = 1 to nNsLen
+			if IsNumber(xNsContent[iNs][2])
+				@AddItem(xNsResult, xNsContent[iNs][2])
+			end
+		end
+
+		return xNsResult
+	end
+	def NumbersZ
+		xNszU = U( this.Numbers() )
+		nNszLen = Len(xNszU)
+
+		xNszResult = []
+
+		for iNsz = 1 to nNszLen
+			@AddItem(xNszResult, [ xNszU[iNsz], this.FindNumber(xNszU[iNsz]) ])
+		end
+
+		return xNszResult
+	end
+	# Returns the positions of the pairs whose value is the given number.
+	#
+	#   pxNumber   the number to look for
+	#   returns    a list of numbers
+	#   see        FindValue
+	def FindNumber(pxNumber) # Add case sensitivity
+
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxNumber)
+				StzRaise("Incorrect param type! paNumber must be a number.")
+			end
+		end
+
+		viFnbPos = Q(this.Numbers()).Find(pxNumber)
+		viFnbResult = []
+		if Len(viFnbPos) > 0
+			viFnbResult = Q(this.FindNumbers()).ItemsAtPositions(viFnbPos)
+		end
+
+		return viFnbResult
+	end
+	# Returns the given number with the positions of the pairs that hold it.
+	#
+	#   pxNumber   the number to look for
+	#   returns    a pair, [ number, positions ]
+	#   see        FindValue
+	def NumberZ(pxNumber)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(pxNumber)
+				StzRaise("Incorrect param type! paNumber must be a number.")
+			end
+		end
+
+		viNzPos = this.FindNumber(pxNumber)
+		xNzResult = [ pxNumber, viNzPos ]
+		return xNzResult
+	end
+	# Returns the positions of the pairs whose value is any of the given numbers, in order.
+	#
+	#   pxNumbers  the numbers to look for, as a list
+	#   returns    a list of numbers
+	#   see         FindValue
+	def FindTheseNumbers(pxNumbers)
+		if StzIsTrue(CheckingParams())
+			if not ( IsList(pxNumbers) and StzIsTrue(@IsListOfNumbers(pxNumbers)) )
+				StzRaise("Incorrect param type! paNumbers must be a list of numbers.")
+			end
+		end
+
+		pxNumbers = U(pxNumbers) # Duplicates removed
+		nFtnLen = Len(pxNumbers)
+		viFtnResult = []
+
+		for iFtn = 1 to nFtnLen
+			viFtnPos = this.FindNumber(pxNumbers[iFtn])
+			nFtnLenPos = Len(viFtnPos)
+
+			for iJFtn = 1 to nFtnLenPos
+				@AddItem(viFtnResult, viFtnPos[iJFtn])
+			end
+		end
+
+		oTmpSort = new stzList(viFtnResult)
+		viFtnResult = oTmpSort.Sorted()
+		return viFtnResult
+	end
+	# Returns each given number with the positions of the pairs that hold it.
+	#
+	#   pxNumbers  the numbers to look for, as a list
+	#   returns    a list of [ number, positions ] pairs
+	#   see         FindValue
+	def TheseNumbersZ(pxNumbers)
+		if StzIsTrue(CheckingParams())
+			if not ( IsList(pxNumbers) and StzIsTrue(@IsListOfNumbers(pxNumbers)) )
+				StzRaise("Incorrect param type! paNumbers must be a list of numbers.")
+			end
+		end
+
+		nTnzLen = Len(pxNumbers)
+		xTnzResult = []
+
+		for iTnz = 1 to nTnzLen
+			@AddItem(xTnzResult, [ pxNumbers[iTnz], this.FindNumber(pxNumbers[iTnz]) ])
+		end
+
+		return xTnzResult
+	end
+	  #--------------------------------------------#
+	 #  FINDING STRINGS (VALUES THAT ARE STRING)  #
+	#============================================#
+	# Returns the positions of the pairs whose value is text.
+	#
+	#   returns    a list of numbers
+	#   see        Strings
+	#TODO // Add case sensitivity
+	def FindStrings
+		xFsContent = this.Content()
+		nFsLen = Len(xFsContent)
+
+		viFsResult = []
+
+		for iFs = 1 to nFsLen
+			if IsString(xFsContent[iFs][2])
+				@AddItem(viFsResult, iFs)
+			end
+		end
+
+		return viFsResult
+	end
+	# Returns the values that are text.
+	#
+	#   returns    a list of strings
+	#   see        Numbers, FindStrings
+	def Strings
+		xSsContent = this.Content()
+		nSsLen = Len(xSsContent)
+
+		xSsResult = []
+
+		for iSs = 1 to nSsLen
+			if IsString(xSsContent[iSs][2])
+				@AddItem(xSsResult, xSsContent[iSs][2])
+			end
+		end
+
+		return xSsResult
+	end
+	def StringsZ
+		xSszU = U( this.Strings() )
+		nSszLen = Len(xSszU)
+
+		xSszResult = []
+
+		for iSsz = 1 to nSszLen
+			@AddItem(xSszResult, [ xSszU[iSsz], this.FindString(xSszU[iSsz]) ])
+		end
+
+		return xSszResult
+	end
+	# Returns the positions of the pairs whose value is the given text.
+	#
+	#   pxString   the text to look for
+	#   returns    a list of numbers
+	#   see        FindValue
+	def FindString(pxString) # Add case sensitivity
+
+		if StzIsTrue(CheckingParams())
+			if not IsString(pxString)
+				StzRaise("Incorrect param type! paString must be a string.")
+			end
+		end
+
+		viFsbPos = Q(this.Strings()).Find(pxString)
+		viFsbResult = []
+		if Len(viFsbPos) > 0
+			viFsbResult = Q(this.FindStrings()).ItemsAtPositions(viFsbPos)
+		end
+
+		return viFsbResult
+	end
+	# Returns the given text with the positions of the pairs that hold it.
+	#
+	#   pxString   the text to look for
+	#   returns    a pair, [ text, positions ]
+	#   see        FindValue
+	def StringZ(pxString)
+		if StzIsTrue(CheckingParams())
+			if not IsString(pxString)
+				StzRaise("Incorrect param type! paString must be a string.")
+			end
+		end
+
+		viSzPos = this.FindString(pxString)
+		xSzResult = [ pxString, viSzPos ]
+		return xSzResult
+	end
+	# Returns the positions of the pairs whose value is any of the given texts, in order.
+	#
+	#   pxStrings  the texts to look for, as a list
+	#   returns    a list of numbers
+	#   see         FindValue
+	def FindTheseStrings(pxStrings)
+		if StzIsTrue(CheckingParams())
+			if not ( IsList(pxStrings) and StzIsTrue(@IsListOfStrings(pxStrings)) )
+				StzRaise("Incorrect param type! paStrings must be a list of strings.")
+			end
+		end
+
+		pxStrings = U(pxStrings) # Duplicates removed
+		nFtsLen = Len(pxStrings)
+		viFtsResult = []
+
+		for iFts = 1 to nFtsLen
+			viFtsPos = this.FindString(pxStrings[iFts])
+			nFtsLenPos = Len(viFtsPos)
+
+			for iJFts = 1 to nFtsLenPos
+				@AddItem(viFtsResult, viFtsPos[iJFts])
+			end
+		end
+
+		oTmpSort = new stzList(viFtsResult)
+		viFtsResult = oTmpSort.Sorted()
+		return viFtsResult
+	end
+	# Returns each given text with the positions of the pairs that hold it.
+	#
+	#   pxStrings  the texts to look for, as a list
+	#   returns    a list of [ text, positions ] pairs
+	#   see         FindValue
+	def TheseStringsZ(pxStrings)
+		if StzIsTrue(CheckingParams())
+			if not ( IsList(pxStrings) and StzIsTrue(@IsListOfStrings(pxStrings)) )
+				StzRaise("Incorrect param type! paStrings must be a list of strings.")
+			end
+		end
+
+		nTszLen = Len(pxStrings)
+		xTszResult = []
+
+		for iTsz = 1 to nTszLen
+			@AddItem(xTszResult, [ pxStrings[iTsz], this.FindString(pxStrings[iTsz]) ])
+		end
+
+		return xTszResult
+	end
+	  #---------------------------------------------#
+	 #  FINDING OBJECTS (VALUES THAT ARE OBJECTS)  #
+	#=============================================#
+	# Returns the positions of the pairs whose value is an object.
+	#
+	#   returns    a list of numbers
+	#   see        Objects
+	#TODO // Add case sensitivity
+	def FindObjects
+		xFoContent = this.Content()
+		nFoLen = Len(xFoContent)
+
+		viFoResult = []
+
+		for iFo = 1 to nFoLen
+			if IsObject(xFoContent[iFo][2])
+				@AddItem(viFoResult, iFo)
+			end
+		end
+
+		return viFoResult
+	end
+	# Returns the values that are objects.
+	#
+	#   returns    a list of objects
+	#   see        FindObjects
+	def Objects
+		xOsContent = this.Content()
+		nOsLen = Len(xOsContent)
+
+		xOsResult = []
+
+		for iOs = 1 to nOsLen
+			if IsObject(xOsContent[iOs][2])
+				@AddItem(xOsResult, xOsContent[iOs][2])
+			end
+		end
+
+		return xOsResult
+	end
+	  #------------------------------------------------------#
+	 #  FINDING STZLISTS (VALUES THAT ARE STZLIST OBJECTS)  #
+	#======================================================#
+	# Returns the positions of the pairs whose value is a stzList.
+	#
+	#   returns    a list of numbers
+	#   see        StzLists
+	#TODO // Add case sensitivity
+	def FindStzLists
+		xFszlContent = this.Content()
+		nFszlLen = Len(xFszlContent)
+
+		viFszlResult = []
+
+		for iFszl = 1 to nFszlLen
+			if StzIsTrue(@IsStzlist(xFszlContent[iFszl][2]))
+				@AddItem(viFszlResult, iFszl)
+			end
+		end
+
+		return viFszlResult
+	end
+	# Returns the values that are stzList objects.
+	#
+	#   returns    a list of objects
+	#   see        FindStzLists
+	def StzLists
+		xSzlContent = this.Content()
+		nSzlLen = Len(xSzlContent)
+
+		xSzlResult = []
+
+		for iSzl = 1 to nSzlLen
+			if StzIsTrue(@IsStzlist(xSzlContent[iSzl][2]))
+				@AddItem(xSzlResult, xSzlContent[iSzl][2])
+			end
+		end
+
+		return xSzlResult
+	end
+	  #-------------------------------------------------------#
+	 #  FINDING STZHASHLISTS (VALUES THAT ARE STZHASHLISTS)  #
+	#=======================================================#
+	# Returns the positions of the pairs whose value is a stzHashList.
+	#
+	#   returns    a list of numbers
+	#   see        StzHashLists
+	#TODO // Add case sensitivity
+	def FindStzHashLists
+		xFszhlContent = this.Content()
+		nFszhlLen = Len(xFszhlContent)
+
+		viFszhlResult = []
+
+		for iFszhl = 1 to nFszhlLen
+			if StzIsTrue(@IsStzHashlist(xFszhlContent[iFszhl][2]))
+				@AddItem(viFszhlResult, iFszhl)
+			end
+		end
+
+		return viFszhlResult
+	end
+	# Returns the values that are stzHashList objects.
+	#
+	#   returns    a list of objects
+	#   see        FindStzHashLists
+	def StzHashLists
+		xSzhlContent = this.Content()
+		nSzhlLen = Len(xSzhlContent)
+
+		xSzhlResult = []
+
+		for iSzhl = 1 to nSzhlLen
+			if StzIsTrue(@IsStzHashlist(xSzhlContent[iSzhl][2]))
+				@AddItem(xSzhlResult, xSzhlContent[iSzhl][2])
+			end
+		end
+
+		return xSzhlResult
+	end
+	  #---------------------------------------------------#
+	 #  FINDING STZNUMBERS (VALUES THAT ARE STZNUMBERS)  #
+	#===================================================#
+	# Returns the positions of the pairs whose value is a stzNumber.
+	#
+	#   returns    a list of numbers
+	#   see        StzNumbers
+	#TODO // Add case sensitivity
+	def FindStzNumbers
+		xFsznContent = this.Content()
+		nFsznLen = Len(xFsznContent)
+
+		viFsznResult = []
+
+		for iFszn = 1 to nFsznLen
+			if StzIsTrue(@IsStzNumber(xFsznContent[iFszn][2]))
+				@AddItem(viFsznResult, iFszn)
+			end
+		end
+
+		return viFsznResult
+	end
+	# Returns the values that are stzNumber objects.
+	#
+	#   returns    a list of objects
+	#   see        FindStzNumbers
+	def StzNumbers
+		xSznContent = this.Content()
+		nSznLen = Len(xSznContent)
+
+		xSznResult = []
+
+		for iSzn = 1 to nSznLen
+			if StzIsTrue(@IsStzNumber(xSznContent[iSzn][2]))
+				@AddItem(xSznResult, xSznContent[iSzn][2])
+			end
+		end
+
+		return xSznResult
+	end
+	  #---------------------------------------------------#
+	 #  FINDING STZSTRINGS (VALUES THAT ARE STZSTRINGS)  #
+	#===================================================#
+	# Returns the positions of the pairs whose value is a stzString.
+	#
+	#   returns    a list of numbers
+	#   see        StzStrings
+	#TODO // Add case sensitivity
+	def FindStzStrings
+		xFszsContent = this.Content()
+		nFszsLen = Len(xFszsContent)
+
+		viFszsResult = []
+
+		for iFszs = 1 to nFszsLen
+			if StzIsTrue(@IsStzstring(xFszsContent[iFszs][2]))
+				@AddItem(viFszsResult, iFszs)
+			end
+		end
+
+		return viFszsResult
+	end
+	# Returns the values that are stzString objects.
+	#
+	#   returns    a list of objects
+	#   see        FindStzStrings
+	def StzStrings
+		xSzsContent = this.Content()
+		nSzsLen = Len(xSzsContent)
+
+		xSzsResult = []
+
+		for iSzs = 1 to nSzsLen
+			if StzIsTrue(@IsStzstring(xSzsContent[iSzs][2]))
+				@AddItem(xSzsResult, xSzsContent[iSzs][2])
+			end
+		end
+
+		return xSzsResult
+	end
+	  #---------------------------------------------------#
+	 #  FINDING STZOBJECTS (VALUES THAT ARE STZOBJECTS)  #
+	#===================================================#
+	# Returns the positions of the pairs whose value is a Softanza object.
+	#
+	#   returns    a list of numbers
+	#   see        StzObjects
+	#TODO // Add case sensitivity
+	def FindStzObjects
+		xFszoContent = this.Content()
+		nFszoLen = Len(xFszoContent)
+
+		viFszoResult = []
+
+		for iFszo = 1 to nFszoLen
+			if StzIsTrue(@IsStzObject(xFszoContent[iFszo][2]))
+				@AddItem(viFszoResult, iFszo)
+			end
+		end
+
+		return viFszoResult
+	end
+	# Returns the values that are Softanza objects.
+	#
+	#   returns    a list of objects
+	#   see        FindStzObjects
+	def StzObjects
+		xSzoContent = this.Content()
+		nSzoLen = Len(xSzoContent)
+
+		xSzoResult = []
+
+		for iSzo = 1 to nSzoLen
+			if StzIsTrue(@IsStzObject(xSzoContent[iSzo][2]))
+				@AddItem(xSzoResult, xSzoContent[iSzo][2])
+			end
+		end
+
+		return xSzoResult
+	end
+	  #---------------------------------------------------------------------------#
+	 #   CHECHKING IF ONE VALUE (AT LEAST) IS A LIST CONTAINING THE GIVEN ITEM   #
+	#===========================================================================#
+	# TRUE if some list value holds the given item.
+	#
+	#   pxItem     the item to look for inside the list values
+	#   returns    TRUE or FALSE
+	#   see        FindItem
+	#TODO // Add case sensitivity
+	#@ aka  SEMANTIC NOTE: An "Item" in the context of stzHashList, refers to values that are lists, and those lists contain the item. See examples hereafter.
+	def ContainsItem(pxItem) #TODO // Add case sensitivity
+		/* EXAMPLE
+	
+		o1 = new stzHashList([
+			:positive	= :none,
+			:neutral  	= [ :is, :will, :can, :some ],
+			:negative	= :none
+		])
+	
+		? o1.ContainsItem(:nice) #--> TRUE
+		*/
+
+		# See EXAMPLE in FindItemInList()
+
+		xCiContent = this.Content()
+		nCiLen = Len(xCiContent)
+
+		bCiResult = false
+
+		for iCi = 1 to nCiLen
+
+			if IsList(xCiContent[iCi][2])
+
+				oCiList = new stzList(xCiContent[iCi][2])
+				if StzIsTrue(oCiList.Contains(pxItem))
+					bCiResult = true
+					exit
+				end
+			end
+
+		end
+
+		return bCiResult
+	end
+		def ContainsSubValue(pxItem)
+			return this.ContainsItem(pxItem)
+		end
+		def ContainsInnerValue(pxItem)
+			return this.ContainsItem(pxItem)
+		end
+	  #-----------------------------------------------------------------------#
+	 #   WHEN THE VALUE IS A LIST, FINDING THE GIVEN ITEM INSIDE THAT TLIST  #
+	#=======================================================================#
+	# Returns, for each list value holding the item, the pair's position and the item's positions inside that list.
+	#
+	#   pxItem     the item to look for inside the list values
+	#   returns    a list of [ position of the pair, list of positions of the item ] pairs
+	#   see        Items, NumberOfItems
+	#   example    o1 = new stzHashList([ :one = :NONE, :two = [ :is, :will, :can ], :three = [ :can, :will ] ])
+	#              ? @@( o1.FindItem(:can) )
+	#              #--> [ [ 2, [ 3 ] ], [ 3, [ 1 ] ] ]
+	#TODO // Add case sensitivity
+	def FindItem(pxItem)
+		/* EXAMPLE
+
+		o1 = new stzHashList([
+			:one	= :none,
+			:two  	= [ :is, :will, :can, :some, :can ],
+			:three	= :none,
+			:four	= [ :can, :will ],
+			:five	= [ :will ]
+		])
+
+		? @@( o1.FindItem(:can) )
+		#--> [ [ 2, [ 3, 5 ] ], [ 4, [ 1 ] ] ]
+		*/
+
+		xFiContent = this.Content()
+		nFiLen = Len(xFiContent)
+
+		xFiResult = []
+
+		for iFi = 1 to nFiLen
+
+			if IsList(xFiContent[iFi][2])
+
+				oFiList = new stzList(xFiContent[iFi][2])
+				if StzIsTrue(oFiList.Contains(pxItem))
+					@AddItem(xFiResult, [ iFi, oFiList.FindAll(pxItem) ])
+				end
+			end
+
+		end
+
+		return xFiResult
+	end
+		#< @FunctionAlternativeForms
+
+		def FindInList(pxItem)
+			return this.FindItem(pxItem)
+		end
+		def FindInLists(pxItem)
+			return this.FindItem(pxItem)
+		end
+		def FindThisItem(pxItem)
+			return this.FindItem(pxItem)
+		end
+		def FindItemInList(pxItem)
+			return this.FindItem(pxItem)
+		end
+		def FindThisItemInList(pxItem)
+			return this.FindItem(pxItem)
+		end
+		def FindItemInLists(pxItem)
+			return this.FindItem(pxItem)
+		end
+		def FindThisItemInLists(pxItem)
+			return this.FindItem(pxItem)
+		end
+		def FindInValues(pxItem)
+			return this.FindItem(pxItem)
+		end
+	# Returns the places of the given items, as [ pair position, position in the value ] pairs.
+	#
+	#   pxItems    the items to look for
+	#   returns    a list of pairs
+	#   see        FindItem
+		#>
+	def FindTheseItems(pxItems)
+		/* EXAMPLE
+
+		o1 = new stzHashList([
+			:one	= :none,
+			:two  	= [ :is, :will, :can, :some, :can ],
+			:three	= :none,
+			:four	= [ :can, :will ],
+			:five	= [ :will ]
+		])
+
+		? @@( o1.FindTheseItems([ :can, :will ]) )
+		#--> [
+		#	[ 2, [ 2, 3, 5 ] ],
+		#	[ 4, [ 1, 2 ] ],
+		#	[ 5, [ 1 ] ]
+		# ]
+
+		*/
+
+		if StzIsTrue(CheckingParams())
+			if not IsList(pxItems)
+				StzRaise("Incorrect param type! paItems must be a list.")
+			end
+		end
+
+		# step 1 : we get the items and their positions (see format
+		# the example in TheseItemsZ() function
+
+		xFtiT1 = this.TheseItemsZ(pxItems)
+		nFtiLen1 = Len(xFtiT1)
+
+		# Step 2 : we  take the positions (pairs) and put them in a list
+
+		xFtiT2 = []
+
+		for iFti1 = 1 to nFtiLen1
+			xFtiPos1 = xFtiT1[iFti1][2]
+			nFtiLenPos1 = Len(xFtiPos1)
+
+			for iJFti1 = 1 to nFtiLenPos1
+				@AddItem(xFtiT2, xFtiPos1[iJFti1])
+			end
+		end
+
+		# Step 2 : we factorise the obtained list to get the positions
+
+		nFtiLen2 = Len(xFtiT2)
+		xFtiResult = []
+
+		for iFti2 = 1 to nFtiLen2
+			nFtiLenPos2 = Len(xFtiT2[iFti2][2])
+			for iJFti2 = 1 to nFtiLenPos2
+				@AddItem(xFtiResult, [ xFtiT2[iFti2][1], xFtiT2[iFti2][2][iJFti2] ])
+			end
+		end
+
+		# Step 4 : we return the result
+
+		return xFtiResult
+	end
+		#< @FunctionAlternativeForms
+
+		def FindTheseItemsInList(pxItems)
+			return this.FindTheseItems(pxItems)
+		end
+		def FindTheseItemsInLists(pxItems)
+			return this.FindTheseItems(pxItems)
+		end
+		def FindTheseInList(pxItems)
+			return this.FindTheseItems(pxItems)
+		end
+		def FindTheseInLists(pxItems)
+			return this.FindTheseItems(pxItems)
+		end
+	# Returns each given item with its places, as [ item, [ [ pair position, [ positions ] ], ... ] ] pairs.
+	#
+	#   pxItems    the items to look for
+	#   returns    a list of pairs
+	#   see        FindTheseItems
+		#>
+	def TheseItemsZ(pxItems)
+		/* EXAMPLE
+
+		o1 = new stzHashList([
+			:one	= :none,
+			:two  	= [ :is, :will, :can, :some, :can ],
+			:three	= :none,
+			:four	= [ :can, :will ],
+			:five	= [ :will ]
+		])
+
+		? o1.TheseItemsZ([ :can, :will ])
+		#--> [
+		#	[ :can,  [ [2, [3,5] ], [ 4, [1] ]             ],
+		#	[ :will, [ [2, [1]   ], [ 4, [2] ], [ 5, [1] ] ]
+		# ]
+		*/
+
+		if StzIsTrue(CheckingParams())
+			if not IsList(pxItems)
+				StzRaise("Incorrect param type! paItems must be a list.")
+			end
+		end
+
+		pxItems = U(pxItems) # Duplicates removed
+
+		nTizLen = Len(pxItems)
+		xTizResult = []
+
+		for iTiz = 1 to nTizLen
+			@AddItem(xTizResult, [ pxItems[iTiz], this.FindItem(pxItems[iTiz]) ])
+		end
+
+		return xTizResult
+	end
+		#< @FunctionFluentForms
+
+		def TheseItemsZQ(pxItems)
+			return this.TheseItemsZQRT(:stzlist)
+		end
+		def TheseItemsZQRT(pxItems, ptReturnType)
+			switch ptReturnType
+			case :stzlist
+				return new stzList(this.TheseItemsZ(pxItems))
+			case :stzhashlist
+				return new stzHashList(this.TheseItemsZ(pxItems))
+			else
+				StzRaise("Unsupported return type!")
+			end
+		end
+		#>
+
+		#< @FunctionAlternativeForms
+
+		def TheseItemsInListZ(pxItems)
+			return this.TheseItemsZ(pxItems)
+		end
+		def TheseItemsInListsZ(pxItems)
+			return this.TheseItemsZ(pxItems)
+		end
+	# Returns the items of all the list values, merged, each item once.
+	#
+	#   returns    a list of the distinct items
+	#   see        NumberOfItems, FindItem
+	#   example    o1 = new stzHashList([ :one = :NONE, :two = [ :is, :will, :can ], :three = [ :can, :will ] ])
+	#              ? @@( o1.Items() )
+	#              #--> [ "is", "will", "can" ]
+		#<
+	def Items
+
+		xItmResult = U( this.ValuesQ().OnlyListsQ().Merged() )
+		return xItmResult
+	end
+	# Returns the place of every item of the list values, as [ pair position, position in the value ] pairs.
+	#
+	#   returns    a list of pairs
+	#   see        FindItem, Items
+	def FindItems
+
+		xFimIndex = this.Copy().ListifyQ().ValuesQRT(:stzlistoflists).IndexXT()
+
+		xFimItems = this.Items()
+		nFimLen = Len(xFimIndex)
+
+		xFimResult = []
+
+		for iFim = 1 to nFimLen
+			xFimPairs = xFimIndex[iFim][2]
+			nFimLenPairs = Len(xFimPairs)
+			for iJFim = 1 to nFimLenPairs
+				@AddItem(xFimResult, xFimPairs[iJFim])
+			end
+		end
+
+		return xFimResult
+	end
+	def ItemsZ
+
+		xItmzIndex = this.Copy().ListifyQ().ValuesQRT(:stzlistoflists).IndexXT()
+
+		xItmzItems = this.Items()
+		viItmzPos = QRT(xItmzIndex, :stzhashlist).FindTheseKeys(xItmzItems)
+		nItmzLen = Len(viItmzPos)
+
+		xItmzResult = []
+		for iItmz = 1 to nItmzLen
+			@AddItem(xItmzResult, xItmzIndex[viItmzPos[iItmz]])
+		end
+
+		return xItmzResult
+	end
+	# Returns how many different items the list values hold, counting each item once.
+	#
+	#   returns    a number
+	#   note       only the values that are lists are looked into; the items of two lists that share
+	#              one are counted once
+	#   see        Items, FindItem
+	#   example    o1 = new stzHashList([ :one = :NONE, :two = [ :is, :will, :can ], :three = [ :can, :will ] ])
+	#              ? o1.NumberOfItems()
+	#              #--> 3
+	def NumberOfItems
+		return Len(this.Items())
+	end
+	def ItemZ(pxItem)
+		xItzResult = [ pxItem, this.FindItem(pxItem) ]
+		return xItzResult
+	end
+	  #-------------------------------------------------------------------------------------#
+	 #   WHEN THE VALUE IS A LIST, FINDING THE NTH OCCURRENCE OF AN ITEM INSIDE THAT LIST  # 
+	#-------------------------------------------------------------------------------------#
+	# Tells where the item occurs for the nth time among the list values, as a pair and places inside it.
+	#
+	#   _n_        which occurrence, from 1, or :First or :Last
+	#   pxItem     the item to look for
+	#   returns    a pair, [ pair position, positions inside its value ], or 0 when absent
+	#   see        FindFirstItem
+	#TODO // Add case sensitivity
+	def FindNthItem(xN, pxItem)
+
+		if xN = :first
+			xN = 1
+		elseif xN = :last
+			xN = Len( this.FindItem(pxItem) )
+		end
+
+		viFniPos= this.FindItem(pxItem)
+		nFniLen = Len(viFniPos)
+
+		nFniResult = 0
+		if xN >= 1 and xN <= nFniLen
+			nFniResult = viFniPos[xN]
+		end
+
+		return nFniResult
+	end
+		def FindNthOccurrenceOfItemInList(xN, pxItem)
+			return this.FindNthItem(xN, pxItem)
+		end
+	  #---------------------------------------------------------------------------------------#
+	 #   WHEN THE VALUE IS A LIST, FINDING THE FIRST OCCURRENCE OF AN ITEM INSIDE THAT LIST  # 
+	#---------------------------------------------------------------------------------------#
+	# Tells where the item first occurs among the list values, as a pair and places inside it.
+	#
+	#   pxItem     the item to look for
+	#   returns    a pair, [ pair position, positions inside its value ], or 0 when absent
+	#   see        FindItem
+	#TODO // Add case sensitivity
+	def FindFirstItem(pxItem)
+		return this.FindNthItem(1, pxItem)
+	end
+		#< @FunctionAlternativeForms
+
+		def FindThisFirstItem(pxItem)
+			return this.FindFirstItem(pxItem)
+		end
+		def FindFirstOccurrenceOfThisItem(pxItem)
+			return this.FindFirstItem(pxItem)
+		end
+		def FindFirstOccurrenceOfItemInList(pxItem)
+			return this.FindFirstItem(pxItem)
+		end
+		def FindFirstOccurrenceOfThisItemInList(pxItem)
+			return this.FindFirstItem(pxItem)
+		end
+		#>
+
+		#< @FunctionMisspelledForms
+
+		def FindFristItem(pxItem)
+			return this.FindFirstItem(pxItem)
+		end
+		def FindThisFristItem(pxItem)
+			return this.FindFirstItem(pxItem)
+		end
+		def FindFristOccurrenceOfThisItem(pxItem)
+			return this.FindFirstItem(pxItem)
+		end
+		def FindFristOccurrenceOfItemInList(pxItem)
+			return this.FindFirstItem(pxItem)
+		end
+		def FindFristOccurrenceOfThisItemInList(pxItem)
+			return this.FindFirstItem(pxItem)
+		end
+		#>
+
+	  #--------------------------------------------------------------------------------------#
+	 #   WHEN THE VALUE IS A LIST, FINDING THE LAST OCCURRENCE OF AN ITEM INSIDE THAT LIST  # 
+	#--------------------------------------------------------------------------------------#
+	# Tells where the item last occurs among the list values, as a pair and places inside it.
+	#
+	#   pxItem     the item to look for
+	#   returns    a pair, [ pair position, positions inside its value ], or 0 when absent
+	#   see        FindFirstItem
+	#TODO // Add case sensitivity
+	def FindLastItem(pxItem)
+		xFliHits = this.FindItem(pxItem)
+		if Len(xFliHits) > 0
+			return xFliHits[ Len(xFliHits) ]
+		end
+		return 0
+	end
+		#< @FunctionAlternativeForms
+
+		def FindThislastItem(pxItem)
+			return this.FindLastItem(pxItem)
+		end
+		def FindLastOccurrenceOfThisItem(pxItem)
+			return this.FindLastItem(pxItem)
+		end
+		def FindLastOccurrenceOfItemInList(pxItem)
+			return this.FindLastItem(pxItem)
+		end
+		def FindLastOccurrenceOfThisItemInList(pxItem)
+			return this.FindLastItem(pxItem)
+		end
+		#>
+
+	  #----------------------------------------------------------------------#
+	 #  WHEN THE VALUES ARE LISTS, FINDING A GIVEN ITEM INSIDE THOSE LISTS  # 
+	#----------------------------------------------------------------------#
+	# Returns where the item occurs, as [ pair position, [ positions in the value ] ] pairs.
+	#
+	#   pxItem     the item to look for
+	#   returns    a list of pairs
+	#   see        FindItem
+	#TODO // Add case sensitivity
+	def FindKeysByItem(pxItem)
+		xFkbiPos = this.FindItemInList(pxItem)
+		nFkbiLen = Len(xFkbiPos)
+
+		viFkbiResult = []
+
+		for iFkbi = 1 to nFkbiLen
+			@AddItem(viFkbiResult, xFkbiPos[iFkbi])
+		end
+
+		return viFkbiResult
+	end
+		def FindKeysByItemInList(pxItem)
+			return this.FindKeysByItem(pxItem)
+		end
+	# Returns how many pairs have a list value that holds the item.
+	#
+	#   pxValue    the item to look for
+	#   returns    a number
+	#   see        KeysByItemInList
+	def NumberOfKeysByItemInList(pxValue) ### Fixed: was missing pValue param
+		return Len( this.FindKeysByItemInList(pxValue) )
+	end
+		#< @FunctionAlternativeForms
+
+		def HowManyKeysByItemInList
+			return this.NumberOfKeysByItemInList()
+		end
+		def HowManyKeyByItemInList
+			return this.NumberOfKeysByItemInList()
+		end
+		def NumberOfKeysByItem
+			return this.NumberOfKeysByItemInList()
+		end
+		def HowManyKeysByItem
+			return this.NumberOfKeysByItemInList()
+		end
+	# Returns the position of the first pair whose list value holds the item, 0 when none.
+	#
+	#   pxValue    the item to look for
+	#   returns    a number
+	#   see        KeysByItemInList
+		#>
+	def FindFirstKeyByItemInList(pxValue)
+
+		xFfkbiHits = this.FindKeysByItemInList(pxValue)
+		if Len(xFfkbiHits) > 0
+			return xFfkbiHits[1][1]
+		end
+		return 0
+	end
+		#< @FunctionAlternativeForm
+
+		def FindFirstKeyByItem(pxValue)
+			return this.FindFirstKeyByItemInList(pxValue)
+		end
+		#>
+
+		#< @FunctionMisspelledForm
+
+		def FindFristKeyByItemInList(pxValue)
+			return this.FindFirstKeyByItemInList(pxValue)
+		end
+		#>
+
+	def FindKeyByItemInList(pxValue)
+		return this.FindFirstKeyByItemInList(pxValue)
+	end
+		def FindKeyByItem(pxValue)
+			return this.FindKeyByItemInList(pxValue)
+		end
+	# Returns the position of the last pair whose list value holds the item, 0 when none.
+	#
+	#   pxValue    the item to look for
+	#   returns    a number
+	#   see        KeysByItemInList
+	def FindLastKeyByItemInList(pxValue)
+		xFlkbiHits = this.FindKeysByItemInList(pxValue)
+		if Len(xFlkbiHits) > 0
+			return xFlkbiHits[ Len(xFlkbiHits) ][1]
+		end
+		return 0
+	end
+		def FindLastKeyByItem(pxValue)
+			return this.FindLastKeyByItemInList(pxValue)
+		end
+	# Returns the key of the first pair whose list value holds the item, an empty text when none.
+	#
+	#   pxValue    the item to look for
+	#   returns    a string
+	#   see        KeysByItemInList
+	def KeyByItemInList(pxValue)
+		nKbiN = this.FindKeyByItemInList(pxValue)
+
+		if nKbiN = 0
+			return ""
+		end
+
+		return this.Key( nKbiN )
+	end
+		def KeyByItem(pxValue)
+			return this.KeyByItemInList(pxValue)
+		end
+	# Returns the keys of the pairs whose list value holds the item, in order.
+	#
+	#   pxValue    the item to look for
+	#   returns    a list of the keys
+	#   see        FindKeysByItem
+	def KeysByItemInList(pxValue)
+		xKbiHits = this.FindKeysByItemInList(pxValue)
+		nKbiLen = Len(xKbiHits)
+
+		xKbiResult = []
+
+		for iKbi = 1 to nKbiLen
+			@AddItem(xKbiResult, this.Key(xKbiHits[iKbi][1]))
+		end
+
+		return xKbiResult
+	end
+		# Returns the keys of the pairs whose list value holds the item, in order.
+		#
+		#   pxValue    the item to look for
+		#   returns    a list of the keys
+		#   see        FindKeysByItem
+		def KeysByItem(pxValue)
+			return this.KeysByItemInList(pxValue)
+		end
+	  #-----------------------------------------------#
+	 #  LISTIFYING (ALL THE VALUES IN) THE HASHLIST  #
+	#-----------------------------------------------#
+
+	# Returns a new hash list with the same pairs, so the copy can change without touching this one.
+	#
+	#   returns    a new stzHashList
+	#   example    o2 = o1.Copy()
+	#              o2.Add([ "five", "e" ])
+	#              ? o1.NumberOfPairs()
+	#              #--> 4
+	#              ? o2.NumberOfPairs()
+	#              #--> 5
+	def Copy
+		oCpCopy = new stzHashList(this.Content())
+		return oCpCopy
+	end
+	# Turns every value into a one-item list, in place.
+	#
+	#   returns    nothing; the hash list changes
+	#   see        Listified
+	def Listify
+
+		xLfContent = this.Content()
+		nLfLen = Len(xLfContent)
+
+		for iLf = 1 to nLfLen
+			if not IsList(xLfContent[iLf][2])
+				xLfTemp = []
+				@AddItem(xLfTemp, xLfContent[iLf][2])
+				xLfContent[iLf][2] = xLfTemp
+			end
+		end
+
+		this.UpdateWith(xLfContent)
+	end
+
+		def ListifyQ #TODO // Ensure consistency in all library
+			this.Listify()
+			return this
+		end
+	# Returns a copy where every value is a one-item list; the hash list is unchanged.
+	#
+	#   returns    a hash list, as [ [ key, value ], ... ]
+	#   see        Listify
+	def Listified
+		xLfdResult = this.Copy().ListifyQ().Content()
+		return xLfdResult
+	end
+	  #===========================#
+	 #     CLASSIFYING VALUES    #
+	#===========================#
+
+	# Groups the keys by the value they hold, one [ class, keys ] pair per distinct value.
+	#
+	#   returns    a list of [ value as text, list of keys ] pairs, in order of first appearance
+	#   see        Classes, NumberOfClasses
+	#@ aka  Group the pairs into classes by value.
+	def Classify
+
+		xCfResult = []
+		vtCfClasses = this.Classes()
+		nCfLen = Len(vtCfClasses)
+
+		for iCf = 1 to nCfLen
+			@AddItem(xCfResult, [ vtCfClasses[iCf], this.KeysForValue(vtCfClasses[iCf]) ])
+		end
+
+		return xCfResult
+	end
+		#< @FunctionFluentForm
+
+		def ClassifyQ
+			return this.ClassifyQRT(:stzlist)
+		end
+		# The classification, in the requested return type (QRT).
+		def ClassifyQRT(pxReturnType)
+			if IsList(pxReturnType) and StzListIsOneOfTheseNamedParamsList(pxReturnType,[ :returnedas, :returnas ])
+				pxReturnType = pxReturnType[2]
+			end
+	
+			switch pxReturnType
+			case :stzlist
+				return new stzList( this.Classify() )
+
+			case :stzhashlist
+				return new stzHashList( this.Classify() )
+	
+			else
+				StzRaise("Unsupported return type!")
+			end						
+		end
+		#>
+
+	  #---------------------------------------------------------#
+	 #  GETTING THE NAMES OF KLASSES EXISTING IN THE HASHLIST  #
+	#---------------------------------------------------------#
+
+	# Returns the distinct values of the hash list, each as text.
+	#
+	#   returns    a list of text, in order of first appearance
+	#   see        Classify, NumberOfClasses
+	#   example    ? @@( o1.Classes() )
+	#              #--> [ "a", "b", "4" ]
+	def Classes
+		vtCsResult = []
+		xCsUnique = this.UniqueValues()
+		nCsLen = Len(xCsUnique)
+
+		for iCs = 1 to nCsLen
+			@AddItem(vtCsResult, Q(xCsUnique[iCs]).Stringified())
+		end
+
+		return vtCsResult
+	end
+		#< @FunctionFluentForm
+
+		def ClassesQ
+			return this.ClassesQRT(:stzlist)
+		end
+		def ClassesQRT(pxReturnType)
+			if IsList(pxReturnType) and StzListIsOneOfTheseNamedParamsList(pxReturnType,[ :returnedas, :returnas ])
+				pxReturnType = pxReturnType[2]
+			end
+
+			switch pxReturnType
+			case :stzlist
+				return new stzList( this.Classes() )
+
+			case :stzlistofstrings
+				return new stzListOfStrings( this.Classes() )
+
+			else
+				StzRaise("Unsupported return type!")
+			end
+		end
+		#>
+
+		#< @FunctionAlternativeForms
+
+		def Klasses
+			return this.Classes()
+		end
+			def KlassesQ
+				return ClassesQ()
+			end
+			def KlassesQRT(ptReturnType)
+				return ClassesQRT(ptReturnType)
+			end
+		#>
+
+	  #-----------------------------------------------------#
+	 #  CHECKING IF THE HASHLIST CONTAINS THE GIVEN CLASS  #
+	#-----------------------------------------------------#
+
+	# TRUE if the given class occurs among the values.
+	#
+	#   pxClass    the class, as text
+	#   returns    TRUE or FALSE
+	#   see        ContainsClasses, Classes
+	def ContainsClass(pxClass)
+		bCcResult = StzIsTrue(this.ContainsValueCS(pxClass, 0))
+		return bCcResult
+	end
+		#< @FunctionAlternativeForms
+
+		def ClassExists(pxClass)
+			return this.ContainsClass(pxClass)
+		end
+		def ContainsThisClass(pxClass)
+			return this.ContainsClass(pxClass)
+		end
+		def ThisClassExists(pxClass)
+			return this.ContainsClass(pxClass)
+		end
+		#--
+
+		def ContainsKlass(pxClass)
+			return this.ContainsClass(pxClass)
+		end
+		def KlassExists(pxClass)
+			return this.ContainsClass(pxClass)
+		end
+		def ContainsThisKlass(pxClass)
+			return this.ContainsClass(pxClass)
+		end
+		def ThisKlassExists(pxClass)
+			return this.ContainsClass(pxClass)
+		end
+		#>
+
+	  #-------------------------------------------------------#
+	 #  CHECKING IF THE HASHLIST CONTAINS THE GIVEN CLASSES  #
+	#-------------------------------------------------------#
+
+	# TRUE if every one of the given classes occurs among the values.
+	#
+	#   pxClasses    the classes, as a list of text
+	#   returns      TRUE or FALSE
+	#   see          ContainsClass
+	def ContainsClasses(pxClasses)
+		bCcsResult = StzIsTrue(this.ContainsValuesCS(pxClasses, 0))
+		return bCcsResult
+	end
+		#< @FunctionAlternativeForms
+
+		def ClassesExist(pxClasses)
+			return this.ContainsClasses(pxClasses)
+		end
+		def ContainsTheseClasses(pxClasses)
+			return this.ContainsClasses(pxClasses)
+		end
+		def TheseClassesExist(pxClasses)
+			return this.ContainsClasses(pxClasses)
+		end
+		#--
+
+		def ContainsKlasses(pxClasses)
+			return this.ContainsClasses(pxClasses)
+		end
+		def KlassesExist(pxClasses)
+			return this.ContainsClasses(pxClasses)
+		end
+		def ContainsTheseKlasses(pxClasses)
+			return this.ContainsClasses(pxClasses)
+		end
+		def TheseKlassesExist(pxClasses)
+			return this.ContainsClasses(pxClasses)
+		end
+		#>
+
+	  #-------------------------------------------------------------#
+	 #  GETTING NUMBER OF KLASSES (OR CATEGORIES) IN THE HASHLIST  #
+	#-------------------------------------------------------------#
+
+	# Returns how many different values the hash list holds.
+	#
+	#   returns    a number
+	#   see        Classes, Classify
+	#   example    ? o1.NumberOfClasses()
+	#              #--> 3
+	def NumberOfClasses
+		return Len( this.Classes() )
+	end
+		def NumberOfKlasses
+			return this.NumberOfClasses()
+		end
+		def NumberOfCategories
+			return this.NumberOfClasses()
+		end
+		def HowManyClasses
+			return this.NumberOfClasses()
+		end
+		def HowManyKlasses
+			return this.NumberOfClasses()
+		end
+		def HowManyClass
+			return this.NumberOfClasses()
+		end
+		def HowManyKlass
+			return this.NumberOfClasses()
+		end
+	  #-----------------------------------------------#
+	 #  GETTING THE VALUES RELATED TO A GIVEN KLASS  #
+	#-----------------------------------------------#
+
+	# Returns the keys whose value is the given class, matched as a whole value.
+	#
+	#   pxClass    the class: a value, a list when the values are lists, or its text form as Classes gives it
+	#   returns    a list of the keys; empty when no value is of that class
+	#   see        Classes
+	def Klass(pxClass)
+		#NOTE: We can't use Class (with C) --> reserved by Ring
+		# --> To avoid any confusion, use Klass with K instead,
+		# or if you prefer, use Category.
+
+		xKlResult = this.KeysForValue(pxClass)
+		return xKlResult
+	end
+		#< @FunctionFluentForms
+
+		def KlassQ(pxClass)
+			return this.KlassQRT(pxClass, :stzlist)
+		end
+		def KlassQRT(pxClass, pxReturnType)
+			if IsList(pxReturnType) and StzListIsOneOfTheseNamedParamsList(pxReturnType,[ :returnedas, :returnas ])
+				pxReturnType = pxReturnType[2]
+			end
+
+			switch pxReturnType
+			case :stzlist
+				return new stzList( this.Klass(pxClass) )
+
+			case :stzlistofstrings
+				return new stzListOfStrings( this.Klass(pxClass) )
+
+			else
+				StzRaise("Unsupported return type!")
+			end
+		end
+		#>
+
+		#< @FunctionAlternativeForms
+
+		# We can't use Class() as an alternative, because it is reserved by Ring
+		# But we can use it for the follwoing fluent forms:
+
+			def ClassQ(pxClass)
+				return this.KlassQ(pxClass)
+			end
+			def ClassQRT(pxClass, ptReturnType)
+				return this.KlassQRT(pxClass, ptReturnType)
+			end
+		def ValuesInClass(pxClass)
+			return this.Klass(pxClass)
+		end
+		def ValuesInKlass(pxClass)
+			return this.Klass(pxClass)
+		end
+		def ClassValues(pxClass)
+			return this.Klass(pxClass)
+		end
+		def KlassValues(pxClass)
+			return this.Klass(pxClass)
+		end
+		def ContentOfClass(pxClass)
+			return this.Klass(pxClass)
+		end
+		def ContentOfKlass(pxClass)
+			return this.Klass(pxClass)
+		end
+		def ClassContent(pxClass)
+			return this.Klass(pxClass)
+		end
+		def KlassContent(pxClass)
+			return this.Klass(pxClass)
+		end
+		#>
+
+	  #-------------------------------------------#
+	 #  GETTING THE NUMBER OF VALUES IN A KLASS  #
+	#-------------------------------------------#
+
+	# Counts the pairs whose value is the given class.
+	#
+	#   pxClass    the class: a value, or its text form as Classes gives it
+	#   returns    a number; 0 for a class that is absent
+	#   see        Classes
+	def NumberOfValuesInClass(pxClass)
+		nNvicResult = Len( this.Klass(pxClass) )
+		return nNvicResult
+	end
+		#< @FunctionAlternativeForms
+
+		def HowManyValuesInClass(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		def HowManyValueInClass(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		def ClassSize(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		def SizeOfClass(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		def NumberOfValuesInKlass(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		def HowManyValuesInKlass(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		def HowManyValueInKlass(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		def KlassSize(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		def SizeOfKlass(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		#-- Adding ...This...() to the all the names above
+
+		def HowManyValuesInThisClass(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		def HowManyValueInThisClass(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		def SizeOfThisClass(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		def NumberOfValuesInThisKlass(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		def HowManyValuesInThisKlass(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		def HowManyValueInThisKlass(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		def SizeOfThisKlass(pxClass)
+			return this.NumberOfValuesInClass(pxClass)
+		end
+		#>
+
+	  #--------------------------------#
+	 #  GETIING SIZES OF ALL CLASSES  #
+	#--------------------------------#
+
+	# Counts the pairs of each class, in the order Classes gives them.
+	#
+	#   returns    a list of numbers
+	#   see        Classes
+	def ClassesSizes
+		vtCssClasses = this.Classes()
+		nCssLen = Len(vtCssClasses)
+
+		viCssResult = []
+
+		for iCss = 1 to nCssLen
+			@AddItem(viCssResult, this.ClassSize(vtCssClasses[iCss]))
+		end
+
+		return viCssResult
+	end
+		#< @FunctionAlternativeForms
+
+		def KlassesSizes
+			return this.ClassesSizes()
+		end
+		#--
+
+		def NumberOfValuesInAllClasses
+			return this.ClassesSizes()
+		end
+		def NumberOfValuesInAllKlasses
+			return this.ClassesSizes()
+		end
+		#>
+
+	def ClassesSizesXT
+		vtCsxClasses = this.Classes()
+		nCsxLen = Len(vtCsxClasses)
+
+		xCsxResult = []
+
+		for iCsx = 1 to nCsxLen
+			@AddItem(xCsxResult, [ vtCsxClasses[iCsx], this.ClassSize(vtCsxClasses[iCsx]) ])
+		end
+
+		return xCsxResult
+	end
+		def KlassesSizesXT
+			return this.ClassesSizesXT()
+		end
+		#--
+
+		def ClassesAndTheirSizes
+			return this.ClassesSizesXT()
+		end
+		def KlassesAndTheirSizes
+			return this.ClassesSizesXT()
+		end
+		#--
+
+		def NumberOfValuesInAllClassesXT
+			return this.ClassesSizesXT()
+		end
+		def NumberOfValuesInAllKlassesXT
+			return this.ClassesSizesXT()
+		end
+		#>
+
+	  #--------------------------------------#
+	 #  GETIING SIZES OF THE GIVEN CLASSES  #
+	#--------------------------------------#
+
+	# Returns how many pairs each of the given classes holds.
+	#
+	#   pvtClasses   the classes, as a list of text
+	#   returns      a list of numbers
+	#   see          ClassesSizes
+	def TheseClassesSizes(pvtClasses)
+		if StzIsTrue(CheckingParams())
+			if not (IsList(pvtClasses) and StzIsTrue(@IsListOfStrings(pvtClasses)))
+				StzRaise("Incorrect param type! pcClasses must be a list of strings.")
+			end
+		end
+
+		nTcsLen = Len(pvtClasses)
+
+		viTcsResult = []
+
+		for iTcs = 1 to nTcsLen
+			@AddItem(viTcsResult, this.ClassSize(pvtClasses[iTcs]))
+		end
+
+		return viTcsResult
+	end
+		#< @FunctionAlternativeForms
+
+		def TheseKlassesSizes(pvtClasses)
+			return this.TheseClassesSizes(pvtClasses)
+		end
+		def SizesOfTheseClasses(pvtClasses)
+			return this.TheseClassesSizes(pvtClasses)
+		end
+		def SizesOfTheseKlasses(pvtClasses)
+			return this.TheseClassesSizes(pvtClasses)
+		end
+		#--
+
+		def NumberOfValuesInTheseClasses(pvtClasses)
+			return this.TheseClassesSizes(pvtClasses)
+		end
+		def NumberOfValuesInTheseKlasses(pvtClasses)
+			return this.TheseClassesSizes(pvtClasses)
+		end
+		def NumbersOfValuesInTheseClasses(pvtClasses)
+			return this.TheseClassesSizes(pvtClasses)
+		end
+		def NumbersOfValuesInTheseKlasses(pvtClasses)
+			return this.TheseClassesSizes(pvtClasses)
+		end
+		#>
+
+	def TheseClassesSizesXT(pvtClasses)
+		if StzIsTrue(CheckingParams())
+			if not (IsList(pvtClasses) and StzIsTrue(@IsListOfStrings(pvtClasses)))
+				StzRaise("Incorrect param type! pcClasses must be a list of strings.")
+			end
+		end
+
+		nTcsxLen = Len(pvtClasses)
+
+		xTcsxResult = []
+
+		for iTcsx = 1 to nTcsxLen
+			@AddItem(xTcsxResult, [ pvtClasses[iTcsx], this.ClassSize(pvtClasses[iTcsx]) ])
+		end
+
+		return xTcsxResult
+	end
+		#< @FunctionAlternativeForms
+
+		def TheseKlassesSizesXT(pvtClasses)
+			return this.TheseClassesSizesXT(pvtClasses)
+		end
+		def SizesOfTheseClassesXT(pvtClasses)
+			return this.TheseClassesSizesXT(pvtClasses)
+		end
+		def SizesOfTheseKlassesXT(pvtClasses)
+			return this.TheseClassesSizesXT(pvtClasses)
+		end
+		#--
+
+		def NumberOfValuesInTheseClassesXT(pvtClasses)
+			return this.TheseClassesSizesXT(pvtClasses)
+		end
+		def NumberOfValuesInTheseKlassesXT(pvtClasses)
+			return this.TheseClassesSizesXT(pvtClasses)
+		end
+		def NumbersOfValuesInTheseClassesXT(pvtClasses)
+			return this.TheseClassesSizesXT(pvtClasses)
+		end
+		def NumbersOfValuesInTheseKlassesXT(pvtClasses)
+			return this.TheseClassesSizesXT(pvtClasses)
+		end
+		#>
+
+	  #--------------------------------------------#
+	 #  GETTING THE FREQUENCY OF THE GIVEN CLASS  #
+	#============================================#
+
+	# Returns the share of the pairs whose value is the given class.
+	#
+	#   pxClass    the class: a value, or its text form as Classes gives it
+	#   returns    a number from 0 to 1
+	#   see        Classes
+	def KlassFreq(pxClass)
+		nKfResult = StzQuotient(this.NumberOfValuesInClass(pxClass), this.NumberOfValues())
+		return nKfResult
+	end
+		#< @FunctionAlternativeForms
+
+		def KlassFrequency(pxClass)
+			return this.KlassFreq(pxClass)
+		end
+		def ClassFreq(pxClass)
+			return this.KlassFreq(pxClass)
+		end
+		def ClassFrequency(pxClass)
+			return this.KlassFreq(pxClass)
+		end
+		#--
+
+		def FrequencyOfThisClass(pxClass)
+			return this.KlassFreq(pxClass)
+		end
+		def FrequencyOfThisKlass(pxClass)
+			return this.KlassFreq(pxClass)
+		end
+		#--
+
+		def FreqOfThisClass(pxClass)
+			return this.KlassFreq(pxClass)
+		end
+		def FreqOfThisKlass(pxClass)
+			return this.KlassFreq(pxClass)
+		end
+		#>
+
+	def KlassFreqXT(pxClass)
+		xKfxResult = [ pxClass, this.ClassFreq(pxClass) ]
+		return xKfxResult
+	end
+		#< @FunctionAlternativeForms
+
+		def ClassAndItsFrequency(pxClass)
+			return this.KlassFreqXT(pxClass)
+		end
+		def KlassAndItsFrequency(pxClass)
+			return this.KlassFreqXT(pxClass)
+		end
+		def ClassAndItsFreq(pxClass)
+			return this.KlassFreqXT(pxClass)
+		end
+		def KlassAndItsFreq(pxClass)
+			return this.KlassFreqXT(pxClass)
+		end
+		def ClassFrequencyXT(pxClass)
+			return this.KlassFreqXT(pxClass)
+		end
+		def KlassFrequencyXT(pxClass)
+			return this.KlassFreqXT(pxClass)
+		end
+		def ClassFreqXT(pxClass)
+			return this.KlassFreqXT(pxClass)
+		end
+		#--
+
+		def FrequencyOfThisClassXT(pxClass)
+			return this.KlassFreqXT(pxClass)
+		end
+		def FrequencyOfThisKlassXT(pxClass)
+			return this.KlassFreq(pxClass)
+		end
+		#--
+
+		def FreqOfThisClassXT(pxClass)
+			return this.KlassFreqXT(pxClass)
+		end
+		def FreqOfThisKlassXT(pxClass)
+			return this.KlassFreqXT(pxClass)
+		end
+		#>
+
+	  #------------------------------------------#
+	 #  GETTING THE FREQUENCIES OF ALL CLASSES  #
+	#------------------------------------------#
+
+	# Returns the share of the pairs in each class, in the order Classes gives them.
+	#
+	#   returns    a list of numbers from 0 to 1, summing to 1
+	#   see        Classes
+	def ClassesFrequencies
+		vtCfsClasses = this.Classes()
+		nCfsLen = Len(vtCfsClasses)
+
+		viCfsResult = []
+
+		for iCfs = 1 to nCfsLen
+			@AddItem(viCfsResult, this.ClassFrequency(vtCfsClasses[iCfs]))
+		end
+
+		return viCfsResult
+	end
+		def KlassesFrequencies
+			return this.ClassesFrequencies()
+		end
+		def ClassesFreqs
+			return this.ClassesFrequencies()
+		end
+		def ClassesFreq
+			return this.ClassesFrequencies()
+		end
+		def KlassesFreqs
+			return this.ClassesFrequencies()
+		end
+		def KlassesFreq
+			return this.ClassesFrequencies()
+		end
+		#>
+
+	def ClassesFrequenciesXT
+		vtCfxClasses = this.Classes()
+		nCfxLen = Len(vtCfxClasses)
+
+		xCfxResult = []
+
+		for iCfx = 1 to nCfxLen
+			@AddItem(xCfxResult, [ vtCfxClasses[iCfx], this.ClassFrequency(vtCfxClasses[iCfx]) ])
+		end
+
+		return xCfxResult
+	end
+		def KlassesFrequenciesXT
+			return this.ClassesFrequenciesXT()
+		end
+		# ClassesXT (alias used by NStrongestClasses for `sort on freq`).
+		# Returns [classname, frequency] pairs.
+		def ClassesXT
+			return this.ClassesFreqsXT()
+		end
+		def KlassesXT
+			return this.ClassesFreqsXT()
+		end
+		def ClassesFreqsXT
+			return this.ClassesFrequenciesXT()
+		end
+		def ClassesFreqXT
+			return this.ClassesFrequenciesXT()
+		end
+		def KlassesFreqsXT
+			return this.ClassesFrequenciesXT()
+		end
+		def KlassesFreqXT
+			return this.ClassesFrequenciesXT()
+		end
+		#--
+
+		def ClassesAndTheirFrequencies
+			return this.ClassesFrequenciesXT()
+		end
+		def KlassesAndTheirFrequencies
+			return this.ClassesFrequenciesXT()
+		end
+		def KlassesAndTheirFreq
+			return this.ClassesFrequenciesXT()
+		end
+		def KlassesAndTheirFreqs
+			return this.ClassesFrequenciesXT()
+		end
+		#>
+
+	  #------------------------------------------------#
+	 #  GETTING THE FREQUENCIES OF THE GIVEN CLASSES  #
+	#------------------------------------------------#
+
+	# Returns the share of the pairs in each of the given classes.
+	#
+	#   pvtClasses   the classes, as a list of text
+	#   returns      a list of numbers
+	#   see          ClassesFrequencies
+	def TheseClassesFrequencies(pvtClasses)
+		if StzIsTrue(CheckingParams())
+			if not (IsList(pvtClasses) and StzIsTrue(@IsListOfStrings(pvtClasses)))
+				StzRaise("Incorrect param type! pacClasses must be a list of strings.")
+			end
+		end
+
+		nTcfLen = Len(pvtClasses)
+
+		viTcfResult = []
+
+		for iTcf = 1 to nTcfLen
+			@AddItem(viTcfResult, this.ClassFrequency(pvtClasses[iTcf]))
+		end
+
+		return viTcfResult
+	end
+		#< @FunctionAlternativeForms
+
+		def TheseKlassesFrequencies(pvtClasses)
+			return this.TheseClassesFrequencies(pvtClasses)
+		end
+		def TheseClassesFreqs(pvtClasses)
+			return this.TheseClassesFrequencies(pvtClasses)
+		end
+		def TheseClassesFreq(pvtClasses)
+			return this.TheseClassesFrequencies(pvtClasses)
+		end
+		def TheseKlassesFreqs(pvtClasses)
+			return this.TheseClassesFrequencies(pvtClasses)
+		end
+		def TheseKlassesFreq(pvtClasses)
+			return this.TheseClassesFrequencies(pvtClasses)
+		end
+		#>
+
+	def TheseClassesFrequenciesXT(pvtClasses)
+		if StzIsTrue(CheckingParams())
+			if not (IsList(pvtClasses) and StzIsTrue(@IsListOfStrings(pvtClasses)))
+				StzRaise("Incorrect param type! pacClasses must be a list of strings.")
+			end
+		end
+
+		nTcfxLen = Len(pvtClasses)
+
+		xTcfxResult = []
+
+		for iTcfx = 1 to nTcfxLen
+			@AddItem(xTcfxResult, [ pvtClasses[iTcfx], this.ClassFrequency(pvtClasses[iTcfx]) ])
+		end
+
+		return xTcfxResult
+	end
+		#< @FunctionAlternativeForms
+
+		def TheseKlassesFrequenciesXT(pvtClasses)
+			return this.TheseClassesFrequenciesXT(pvtClasses)
+		end
+		def TheseClassesFreqsXT(pvtClasses)
+			return this.TheseClassesFrequenciesXT(pvtClasses)
+		end
+		def TheseClassesFreqXT(pvtClasses)
+			return this.TheseClassesFrequenciesXT(pvtClasses)
+		end
+		def TheseKlassesFreqsXT(pvtClasses)
+			return this.TheseClassesFrequenciesXT(pvtClasses)
+		end
+		def TheseKlassesFreqXT(pvtClasses)
+			return this.TheseClassesFrequenciesXT(pvtClasses)
+		end
+		#--
+
+		def TheseClassesAndTheirFrequencies(pvtClasses)
+			return this.TheseClassesFrequenciesXT(pvtClasses)
+		end
+		def TheseKlassesAndTheirFrequencies(pvtClasses)
+			return this.TheseClassesFrequenciesXT(pvtClasses)
+		end
+		#--
+
+		def TheseClassesAndTheirFreqs(pvtClasses)
+			return this.TheseClassesFrequenciesXT(pvtClasses)
+		end
+		def TheseKlassesAndTheirFreqs(pvtClasses)
+			return this.TheseClassesFrequenciesXT(pvtClasses)
+		end
+		#--
+
+		def TheseClassesAndTheirFreq(pvtClasses)
+			return this.TheseClassesFrequenciesXT(pvtClasses)
+		end
+		def TheseKlassesAndTheirFreq(pvtClasses)
+			return this.TheseClassesFrequenciesXT(pvtClasses)
+		end
+		#>
+
+	  #-------------------------------------#
+	 #   GETTING THE N STRONGEST CLASSES   #
+	#=====================================#
+
+	# Returns the n classes that hold the most pairs, the biggest first.
+	#
+	#   _n_        how many classes; more than there are gives them all
+	#   returns    a list of classes, as text
+	#   see        Classes
+	def NStrongestClasses(xN)
+		# Avoid `new stzList(...).Reversed()` chain (Ring 1.26 parses
+		# the dot as binding to the arg expression, not the new
+		# object, raising R13). Bind first.
+		oNscTmp = new stzList( SortListsOn( this.ClassesXT(), 2 ) )
+		xNscXT = oNscTmp.Reversed()
+		nNscLen = Len(xNscXT)
+
+		xN = @Min([ xN, nNscLen ])
+
+		xNscResult = []
+
+		for iNsc = 1 to xN
+			@AddItem(xNscResult, xNscXT[iNsc][1])
+		end
+
+		return xNscResult
+	end
+		#< @FunctionAlternativeForms
+
+		def NStrongestKlasses(xN)
+			return this.NStrongestClasses(xN)
+		end
+		def StrongestNClasses(xN)
+			return this.NStrongestClasses(xN)
+		end
+		def StrongestNKlasses(xN)
+			return this.NStrongestClasses(xN)
+		end
+		#--
+
+		def TopNClasses(xN)
+			return this.NStrongestClasses(xN)
+		end
+		def NTopClasses(xN)
+			return this.NStrongestClasses(xN)
+		end
+		#>
+
+	def NStrongestClassesXT(xN)
+		oNscxTmp = new stzList( SortListsOn( this.ClassesXT(), 2 ) )
+		xNscxXT = oNscxTmp.Reversed()
+		nNscxLen = Len(xNscxXT)
+		xN = @Min([ xN, nNscxLen ])
+
+		xNscxResult = []
+
+		for iNscx = 1 to xN
+			@AddItem(xNscxResult, xNscxXT[iNscx])
+		end
+
+		return xNscxResult
+	end
+		#< @FunctionAlternativeForms
+
+		def NStrongestKlassesXT(xN)
+			return this.NStrongestClassesXT(xN)
+		end
+		def StrongestNClassesXT(xN)
+			return this.NStrongestClassesXT(xN)
+		end
+		def StrongestNKlassesXT(xN)
+			return this.NStrongestClassesXT(xN)
+		end
+		#--
+
+		def NStrongestKlassesAndTheirFrequencies(xN)
+			return this.NStrongestClassesXT(xN)
+		end
+		def StrongestNClassesAndTheirFrequencies(xN)
+			return this.NStrongestClassesXT(xN)
+		end
+		def StrongestNKlassesAndTheirFrequencies(xN)
+			return this.NStrongestClassesXT(xN)
+		end
+		#--
+
+		def TopNClassesXT(xN)
+			return this.NStrongestClassesXT(xN)
+		end
+		def NTopClassesXT(xN)
+			return this.NStrongestClassesXT(xN)
+		end
+		def TopNClassesAndTheirFrequencies(xN)
+			return this.NStrongestClassesXT(xN)
+		end
+		def NTopClassesAndTheirFrequencies(xN)
+			return this.NStrongestClassesXT(xN)
+		end
+	# Returns the class that holds the most pairs.
+	#
+	#   returns    a class, as text
+	#   see        Classes
+		#>
+	#@ aka  --
+	def StrongestClass
+		return this.StrongestNClasses(1)[1]
+	end
+		#< @FunctionAlternativeForms
+
+		def StrongestKlass
+			return this.StrongestClass()
+		end
+		def TopClass
+			return this.StrongestClass()
+		end
+		def TopKlass
+			return this.StrongestClass()
+		end
+		#>
+
+	def StrongestClassXT
+		return this.StrongestNClassesXT(1)[1]
+	end
+		#< @FunctionAlternativeForms
+
+		def StrongestKlassXT
+			return this.StrongestClassXT()
+		end
+		def TopClassXT
+			return this.StrongestClassXT()
+		end
+		def TopKlassXT
+			return this.StrongestClassXT()
+		end
+		#--
+
+		def StrongestClassAndTheirFrequencies
+			return this.StrongestClassXT()
+		end
+		def StrongestKlassAndTheirFrequencies
+			return this.StrongestClassXT()
+		end
+		def TopClassAndTheirFrequencies
+			return this.StrongestClassXT()
+		end
+		def TopKlassAndTheirFrequencies
+			return this.StrongestClassXT()
+		end
+	# Returns the three classes that hold the most pairs, the biggest first.
+	#
+	#   returns    a list of up to three classes, as text
+	#   see        Classes
+		#>
+	#@ aka  --
+	def Top3Classes
+		return this.StrongestNClasses(3)
+	end
+		#< @FunctionAlternativeForms
+
+		def 3StrongestKlasses
+			return this.Top3Classes()
+		end
+		# Returns the three classes that hold the most pairs, the biggest first, as Top3Classes does.
+		#
+		#   returns    a list of up to three classes, as text
+		#   see        Top3Classes
+		def Strongest3Classes
+			return this.Top3Classes()
+		end
+		def Strongest3Klasses
+			return this.Top3Classes()
+		end
+		#>
+
+	def Top3ClassesXT
+		return this.StrongestNClassesXT(3)
+	end
+		#< @FunctionAlternativeForms
+
+		def 3StrongestKlassesXT
+			return this.Top3ClassesXT()
+		end
+		def Strongest3ClassesXT
+			return this.Top3ClassesXT()
+		end
+		def Strongest3KlassesXT
+			return this.Top3ClassesXT()
+		end
+		#--
+
+		def Top3ClassesAndTheirFrequencies
+			return this.Top3ClassesXT()
+		end
+		def 3StrongestKlassesAndTheirFrequencies
+			return this.Top3ClassesXT()
+		end
+		# Returns the three biggest classes, each with its share of the pairs.
+		#
+		#   returns    a list of [ class, share ] pairs, the biggest first
+		def Strongest3ClassesAndTheirFrequencies
+			return this.Top3ClassesXT()
+		end
+		def Strongest3KlassesAndTheirFrequencies
+			return this.Top3ClassesXT()
+		end
+		#>
+
+	  #-----------------------------------#
+	 #   GETTING THE N WEAKEST CLASSES   #
+	#===================================#
+
+	# Returns the n classes that hold the fewest pairs, the smallest first.
+	#
+	#   _n_        how many classes; more than there are gives them all
+	#   returns    a list of classes, as text
+	#   see        Classes
+	def NWeakestClasses(xN)
+		xNwcXT = SortListsOn( ClassesXT(), 2 )
+		nNwcLen = Len(xNwcXT)
+		xN = @Min([ xN, nNwcLen ])
+
+		xNwcResult = []
+
+		for iNwc = 1 to xN
+			@AddItem(xNwcResult, xNwcXT[iNwc][1])
+		end
+
+		return xNwcResult
+	end
+		#< @FunctionAlternativeForms
+
+		def NWeakestKlasses(xN)
+			return this.NWeakestClasses(xN)
+		end
+		def WeakestNClasses(xN)
+			return this.NWeakestClasses(xN)
+		end
+		def WeakestNKlasses(xN)
+			return this.NWeakestClasses(xN)
+		end
+		#--
+
+		def BottomNClasses(xN)
+			return this.NWeakestClasses(xN)
+		end
+		def NBottomClasses(xN)
+			return this.NWeakestClasses(xN)
+		end
+		#>
+
+	def NWeakestClassesXT(xN)
+		xNwcxXT = SortListsOn( ClassesXT(), 2 )
+		nNwcxLen = Len(xNwcxXT)
+		xN = @Min([ xN, nNwcxLen ])
+
+		xNwcxResult = []
+
+		for iNwcx = 1 to xN
+			@AddItem(xNwcxResult, xNwcxXT[iNwcx])
+		end
+
+		return xNwcxResult
+	end
+		#< @FunctionAlternativeForms
+
+		def NWeakestKlassesXT(xN)
+			return this.NWeakestClassesXT(xN)
+		end
+		def WeakestNClassesXT(xN)
+			return this.NWeakestClassesXT(xN)
+		end
+		def WeakestNKlassesXT(xN)
+			return this.NWeakestClassesXT(xN)
+		end
+		#--
+
+		def NWeakestClassesAndTheirFrequencies(xN)
+			return this.NWeakestClassesXT(xN)
+		end
+		def WeakestNClassesAndTheirFrequencies(xN)
+			return this.NWeakestClassesXT(xN)
+		end
+		def NWeakestKlassesAndTheirFrequencies(xN)
+			return this.NWeakestClassesXT(xN)
+		end
+		def WeakestNKlassesAndTheirFrequencies(xN)
+			return this.NWeakestClassesXT(xN)
+		end
+		#--
+
+		def BottomNClassesXT(xN)
+			return this.NWeakestClassesXT(xN)
+		end
+		def NBottomClassesXT(xN)
+			return this.NWeakestClassesXT(xN)
+		end
+		def BottomNClassesAndTheirFrequencies(xN)
+			return this.NWeakestClassesXT(xN)
+		end
+		def NBottomClassesAndTheirFrequencies(xN)
+			return this.NWeakestClassesXT(xN)
+		end
+	# Returns the class that holds the fewest pairs.
+	#
+	#   returns    a class, as text
+	#   see        Classes
+		#>
+	#@ aka  --
+	def WeakestClass
+		return this.WeakestNClasses(1)[1]
+	end
+		#< @FunctionAlternativeForms
+
+		def WeakestKlass
+			return this.WeakestClass()
+		end
+		def BottomClass
+			return this.WeakestClass()
+		end
+		def BottomKlass
+			return this.WeakestClass()
+		end
+		#>
+
+	def WeakestClassXT
+		return this.WeakestNClassesXT(1)[1]
+	end
+		#< @FunctionAlternativeForms
+
+		def WeakestKlassXT
+			return this.WeakestClassXT()
+		end
+		def BottomClassXT
+			return this.WeakestClassXT()
+		end
+		def BottomKlassXT
+			return this.WeakestClassXT()
+		end
+		#--
+
+		def WeakestClassAndItsFrequency(xN)
+			return this.WeakestClassXT(xN)
+		end
+		def WeakestKlassAndItsFrequency(xN)
+			return this.WeakestClassXT(xN)
+		end
+	# Returns the three classes that hold the fewest pairs, the smallest first.
+	#
+	#   returns    a list of up to three classes, as text
+	#   see        Classes
+		#>
+	#@ aka  --
+	def Bottom3Classes
+		return this.WeakestNClasses(3)
+	end
+		#< @FunctionAlternativeForms
+
+		def 3WeakestKlasses
+			return this.Bottom3Classes()
+		end
+		# Returns the three classes that hold the fewest pairs, the smallest first, as Bottom3Classes does.
+		#
+		#   returns    a list of up to three classes, as text
+		#   see        Bottom3Classes
+		def Weakest3Classes
+			return this.Bottom3Classes()
+		end
+		def Weakest3Klasses
+			return this.Bottom3Classes()
+		end
+		#>
+
+	def Bottom3ClassesXT
+		return this.WeakestNClassesXT(3)
+	end
+		#< @FunctionAlternativeForms
+
+		def 3WeakestKlassesXT
+			return this.Bottom3ClassesXT()
+		end
+		def Weakest3ClassesXT
+			return this.Bottom3ClassesXT()
+		end
+		def Weakest3KlassesXT
+			return this.Bottom3ClassesXT()
+		end
+		#--
+
+		def 3WeakestKlassesAndTheirFrequencies
+			return this.Bottom3ClassesXT()
+		end
+		# Returns the three smallest classes, each with its share of the pairs.
+		#
+		#   returns    a list of [ class, share ] pairs, the smallest first
+		def Weakest3ClassesAndTheirFrequencies
+			return this.Bottom3ClassesXT()
+		end
+		def Weakest3KlassesAndTheirFrequencies
+			return this.Bottom3ClassesXT()
+		end
+		#>
+
+	  #-------------------------------------#
+	 #   CLASSIFYING VALUES INSIDE LISTS   #
+	#=====================================#
+
+	# Returns the distinct items found inside the list values.
+	#
+	#   returns    a list of items
+	#   see        ClassifyInList, Items
+	def ClassesInList
+		vtCilResult = []
+		xCilUnique = U( @Merge(this.Lists()) )
+		nCilLen = Len(xCilUnique)
+
+		for iCil = 1 to nCilLen
+			@AddItem(vtCilResult, Q(xCilUnique[iCil]).Stringified())
+		end
+
+		return vtCilResult
+	end
+		#< @FunctionFluentForm
+
+		def ClassesInListQ
+			return this.ClassesInListsQRT(:stzlist)
+		end
+		def ClassesInListQRT(pxReturnType)
+			if IsList(pxReturnType) and StzListIsOneOfTheseNamedParamsList(pxReturnType,[ :returnedas, :returnas ])
+				pxReturnType = pxReturnType[2]
+			end
+
+			switch pxReturnType
+			case :stzlist
+				return new stzList( this.ClassesInList() )
+
+			case :stzlistofstrings
+				return new stzListOfStrings( this.ClassesInList() )
+
+			else
+				StzRaise("Unsupported return type!")
+			end
+		end
+		#>
+
+		#< @FunctionAlternativeForms
+
+		def KlassesInList
+			return this.ClassesInList()
+		end
+			def KlassesInListQ
+				return this.ClassesInListQ()
+			end
+			def KlassesInListQRT(ptReturnType)
+				return this.CategoriesInListQRT(ptReturnType)
+			end
+		#--
+
+		def ClassesInLists
+			return this.ClassesInList()
+		end
+		def KlassesInLists
+			return this.ClassesInList()
+		end
+			def KlassesInListsQ
+				return this.ClassesInListQ()
+			end
+			def KlassesInListsQRT(ptReturnType)
+				return this.CategoriesInListQRT(ptReturnType)
+			end
+		#>
+
+	  #-----------------------------------------#
+	 #  GETTING THE NUMBER OF KLASSES IN LIST  #
+	#-----------------------------------------#
+
+	# Returns how many distinct items the list values hold.
+	#
+	#   returns    a number
+	#   see        ClassesInList
+	def NumberOfClassesInList
+		return Len( this.ClassesInList() )
+	end
+		#< @FunctionAlternativeForms
+
+		def NumberOfKlassesInList
+			return this.NumberOfClassesInList()
+		end
+		def NumberOfCategoriesInList
+			return this.NumberOfClassesInList()
+		end
+		def NumberOfCategInList
+			return this.NumberOfClassesInList()
+		end
+		def HowManyClassesInList
+			return this.NumberOfClassesInList()
+		end
+		def HowManyClassInList
+			return this.NumberOfClassesInList()
+		end
+		def HowManyKlassesInList
+			return this.NumberOfClassesInList()
+		end
+		def HowManyKlassInList
+			return this.NumberOfClassesInList()
+		end
+		#--
+
+		def NumberOfClassesInLists
+			return this.NumberOfClassesInList()
+		end
+		def NumberOfKlassesInLists
+			return this.NumberOfClassesInList()
+		end
+		def HowManyClassesInLists
+			return this.NumberOfClassesInList()
+		end
+		def HowManyClassInLists
+			return this.NumberOfClassesInList()
+		end
+		def HowManyKlassesInLists
+			return this.NumberOfClassesInList()
+		end
+		def HowManyKlassInLists
+			return this.NumberOfClassesInList()
+		end
+		#>
+
+	  #------------------------------#
+	 #  CLASSIFYING VALUES IN LIST  #TODO // Test and clarify!
+	#------------------------------#
+
+	# Groups the keys by the items inside the list values.
+	#
+	#   returns    a list of [ item, keys ] pairs
+	#   see        Classify
+	def ClassifyInList
+
+		xClilResult = []
+		xClilClasses = this.ClassesInList()
+		nClilLen = Len(xClilClasses)
+
+		for iClil = 1 to nClilLen
+			@AddItem(xClilResult, [ xClilClasses[iClil], this.FindItem(xClilClasses[iClil]) ])
+		end
+
+		return xClilResult
+	end
+		#< @FunctionFluentForm
+
+		def ClassifyInListQ
+			return this.ClassifyInListQRT(ptReturnType)
+		end
+		def ClassifyInListQRT(pxReturnType)
+			if IsList(pxReturnType) and StzListIsOneOfTheseNamedParamsList(pxReturnType,[ :returnedas, :returnas ])
+				pxReturnType = pxReturnType[2]
+			end
+	
+			switch pxReturnType
+			case :stzlist
+				return new stzList( this.ClassifyInList() )
+
+			case :stzhashlist
+				return new stzHashList( this.ClassifyInList() )
+	
+			else
+				StzRaise("Unsupported return type!")
+			end						
+		end
+		#>
+
+		#< @FunctionAlternativeForms
+
+		def KlassifyInList
+			return this.ClassifyInList()
+		end
+			def KlassifyInListQ
+				return this.ClassifyInListQ()
+			end
+			def KlassifyInListQRT(ptReturnType)
+				return this.ClassifyInListQRT(ptReturnType)
+			end
+		#--
+
+		def ClassifyInLists
+			return this.ClassifyInList()
+		end
+			def ClassifyInListsQ
+				return this.ClassifyInListQ()
+			end
+			def ClassifyInListsQRT(ptReturnType)
+				return this.ClassifyInListQRT(ptReturnType)
+			end
+		def KlassifyInLists
+			return this.ClassifyInList()
+		end
+			def KlassifyInListsQ
+				return this.ClassifyInListQ()
+			end
+			def KlassifyInListsQRT(ptReturnType)
+				return this.ClassifyInListQRT(ptReturnType)
+			end
+		# Same as ClassifyInList.
+		def ClassifyItemsInList
+			return this.ClassifyInList()
+		end
+			def ClassifyItemsInListQ
+				return this.ClassifyInList()
+			end
+			def ClassifyItemsInListQRT(ptReturnType)
+				return this.ClassifyInListQT(ptReturnType)
+			end
+		def KlassifyItemsInList
+			return this.ClassifyInList()
+		end
+			def KlassifyItemsInListQ
+				return this.ClassifyInListQ()
+			end
+			def KlassifyItemsInListQRT(ptReturnType)
+				return this.ClassifyInListQRT(ptReturnType)
+			end
+		#--
+
+		def ClassifyItemsInLists
+			return this.ClassifyInList()
+		end
+			def ClassifyItemsInListsQ
+				return this.ClassifyInListQ()
+			end
+			def ClassifyItemsInListsQRT(ptReturnType)
+				return this.ClassifyInListQRT(ptReturnType)
+			end
+		def KlassifyItemsInLists
+			return this.ClassifyInList()
+		end
+			def KlassifyItemsInListsQ
+				return this.ClassifyInListQ()
+			end
+			def KlassifyItemsInListsQRT(ptReturnType)
+				return this.ClassifyInListQRT(ptReturnType)
+			end
+		#>
+
+	  #-------------------------------------------------#
+	 #  GETTING THE VALUES RELATED TO A KLASS-IN-LIST  #
+	#-------------------------------------------------#
+
+	# Returns the keys of the pairs whose list value holds the class, in order.
+	#
+	#   pxClass    the class, as text
+	#   returns    a list of the keys
+	#   see        Klass
+	def KlassInList(pxClass)
+		xKlilResult = this.KeysByItemInList(pxClass)
+		return xKlilResult
+	end
+		# Returns the keys of the pairs whose list value holds the class, as a stzList; a misspelling of KlassInListQ.
+		#
+		#   pxClass    the class, as text
+		#   returns    a stzList
+		#   see        KlassInList
+		#   status     deprecated
+		#< @FunctionFluentForms
+		def KalssInListQ(pxClass)
+			return this.KlassInListQRT(pxClass, :stzlist)
+		end
+		def KlassInListQRT(pxClass, pxReturnType)
+			if IsList(pxReturnType) and StzListIsOneOfTheseNamedParamsList(pxReturnType,[ :returnedas, :returnas ])
+				pxReturnType = pxReturnType[2]
+			end
+
+			switch pxReturnType
+			case :stzlist
+				return new stzList( this.KlassInList(pxClass) )
+
+			case :stzstring
+				return new stzString( this.KlassInList(pxClass) )
+
+			case :stztext
+				return new stzText( this.KlassInList(pxClass) )
+
+			else
+				StzRaise("Unsupported return type!")
+			end
+		end
+		#>
+
+		#< @FunctionAlternativeForms
+
+		def ClassInList(pxClass)
+			return this.KlassInList(pxClass)
+		end
+			def ClassInListQ(pxClass)
+				return this.KalssInListQ(pxClass)
+			end
+			def ClassInListQRT(ptClass, ptReturnType)
+				return this.KlassInListQRT(ptClass, ptReturnType)
+			end
+		#--
+
+		def KalssInLists(pxClass)
+			return this.KlassInList(pxClass)
+		end
+			def KalssInListsQ(pxClass)
+				return this.KalssInListQ(pxClass)
+			end
+			def KalssInListsQRT(ptClass, ptReturnType)
+				return this.KlassInListQRT(ptClass, ptReturnType)
+			end
+		def ClassInLists(pxClass)
+			return this.KlassInList(pxClass)
+		end
+			def ClassInListsQ(pxClass)
+				return this.KalssInListQ(pxClass)
+			end
+			def ClassInListsQRT(ptClass, ptReturnType)
+				return this.KlassInListQRT(ptClass, ptReturnType)
+			end
+		#>
+
+	  #===============#
+	 #     QUERY     #
+	#===============#
+
+	# TODO: FindWhere(cCondition) --> See how this was made in stzList
+	# TODO: Support SQL semantics and functions (see steExtCode)
+
+	  #==============#
+	 #     SHOW     #
+	#==============#
+
+	# Prints the hash list as a boxed table, one row per pair.
+	#
+	#   returns    nothing; the table is printed
+	#   see        Content
+	#@ aka  Print the hash list as a boxed table.
+	def Show
+		this.ToStzTable().Show()
+	end
+		# Prints the hash list as a boxed table: a misspelling of Show, kept so old calls still work.
+		#
+		#   returns    nothing; the table is printed
+		#   see        Show
+		#   status     deprecated
+		#< @FuntionMisspelledForm
+		def Shwo
+			this.Show()
+		end
+		#>
+
+		/* TODO
+		if you try it for [ :same = :leftoright, :كلام = :righttoleft, :other = :leftoright ]
+		then you get :
+
+same: lefttoright
+					كلام: righttoleft
+this: lefttoright
+*/
+	  #-----------#
+	 #   MISC.   #
+	#-----------#
+
+	# Returns the Softanza type symbol of the object, always :stzHashList.
+	#
+	#   returns    the symbol :stzHashList, which prints as stzhashlist
+	#   example    ? o1.StzType()
+	#              #--> stzhashlist
+	#@ aka  The Softanza type symbol: :stzHashList.
+	def StzType
+		return :stzhashlist
+	end
+	# Answers TRUE: the object is a hash list.
+	#
+	#   returns    TRUE
+	#@ aka  Always TRUE: the object IS a hash list.
+	def IsHashList # required by stzChainOfTruth
+		return 1
+	end
+	# Returns the hash list as Ring code that rebuilds it.
+	#
+	#   returns    a string
+	#   note       every value is written as text, so the number 4 comes out as "4"
+	#   example    ? o1.ToCode()
+	#              #--> [ :one = "a", :two = "b", :three = "a", :four = "4" ]
+	#@ aka  The hash list as runnable Ring code, as a string.
+	def ToCode
+		xTcPairs = this.Content()
+		nTcLen = Len(xTcPairs)
+
+		tTcResult = "[ "
+
+		for iTc = 1 to nTcLen
+			tTcKey = xTcPairs[iTc][1]
+			tTcValue = Q(xTcPairs[iTc][2]).Stringified()
+
+			tTcBound = '"'
+			if StzIsTrue(Q(tTcValue).IsBoundedBy('"'))
+				tTcBound = "'"
+			end
+			tTcValue = tTcBound + tTcValue + tTcBound
+
+			tTcPair = ":" + tTcKey + " = " + tTcValue + ", "
+			tTcResult += tTcPair
+		end
+
+		tTcResult = Q(tTcResult).RemovedFromEnd(", ") + " ]"
+		return tTcResult
+	end
+	  #-----------------------------#
+	 #     Operator overloading    #
+	#-----------------------------#
+
+	# Applies an operator to the hash list and a value, such as the bracket form that reads a value by key.
+	#
+	#   pxOp       the operator
+	#   pxValue    the right-hand value
+	#   returns    the result of the operator
+	#@ aka  The operator overloads of the hash list ([] = value by key, ...).
+	def operator(pxOp,pxValue)
+
+		if pxOp = "[]"
+			
+			if ring_type(pxValue) = "STRING"
+				return this.ValueByKey(pxValue)
+
+			end
+
+		end
+	end
+	  #---------------------------------------------#
+	 #  TRANSFORMING THE HASHLIST INTO A STZTABLE  #
+	#---------------------------------------------#
+
+	# Returns the hash list as a stzTable, one row per pair.
+	#
+	#   returns    a stzTable
+	#   see        Show
+	def ToStzTable
+		xTstContent = this.Content()
+		nTstLen = Len(xTstContent)
+
+		xTstTable = xTstContent
+
+		for iTst = 1 to nTstLen
+
+
+		end
+
+		oTstResult = new stzTable(xTstTable)
+		return oTstResult
+	end
+end

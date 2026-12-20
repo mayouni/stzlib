@@ -1,0 +1,727 @@
+/*
+	NOTE:
+
+	Semantically speaking:
+
+	_LIST_	-->	_item_
+	SET	-->	Element
+	_STRING_	-->	Char
+
+*/
+
+func StzSetQ(pxList)
+	return new stzSet(pxList)
+end
+func IsSet(pxList)
+	if StzIsTrue(CheckingParams())
+		if not IsList(pxList)
+			StzRaise("Incorrect param type! paList must be a list.")
+		end
+	end
+
+	nLen = Len(pxList)
+	if nLen = 0
+		return 0
+	elseif nLen = 1
+		return 1
+	end
+
+	# Engine-backed: check if all elements are unique
+	xList = StzEngineMarshalList(pxList)
+	nResult = StzEngineListAllUniqueCS(xList, 1)
+	StzEngineListFree(xList)
+	return nResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsSet(pxList)
+		return IsSet(pxList)
+	end
+	#--
+
+	func IsASet(pxList)
+		return IsSet(pxList)
+	end
+	func @IsASet(pxList)
+		return IsSet(pxList)
+	end
+	#>
+
+# Builds the message of an error raised by stzSet, in the library's What / Why / Todo shape.
+#
+#   ptError    the name of the error, such as :CanNotCreateSet
+#   returns    a text
+#   note       an unknown name gives the header line only; the function stood undefined before, so
+#              every guard of the class raised error R3 instead of its own message
+func stzSetError(ptError)
+	tErrorMsg = "in file stzSet.ring:" + Char(10)
+
+	switch ptError
+	case :cannotcreateset
+		tErrorMsg += "   What : Can't create the stzSet object!" + Char(10)
+		tErrorMsg += "   Why  : The value you provided is not a list." + Char(10)
+		tErrorMsg += "   Todo : Provide a list; its repeated items are dropped." + Char(10)
+
+	case :cannotupdatesetwithnonset
+		tErrorMsg += "   What : Can't update the set!" + Char(10)
+		tErrorMsg += "   Why  : The new content is not a list without repeated items." + Char(10)
+		tErrorMsg += "   Todo : Provide a list without repeats, or build a stzSet from it first." + Char(10)
+
+	case :cannotcomputeunionwithnoset
+		tErrorMsg += "   What : Can't compute the union!" + Char(10)
+		tErrorMsg += "   Why  : The other value is not a list without repeated items." + Char(10)
+		tErrorMsg += "   Todo : Provide a list without repeats, or build a stzSet from it first." + Char(10)
+
+	case :cannotcomputeunionwithnonsets
+		tErrorMsg += "   What : Can't compute the union with many sets!" + Char(10)
+		tErrorMsg += "   Why  : The value is not a list of lists without repeated items." + Char(10)
+		tErrorMsg += "   Todo : Provide a list whose every item is a list without repeats." + Char(10)
+
+	case :cannotcomputeintersectionwithnonsets
+		tErrorMsg += "   What : Can't compute the intersection with many lists!" + Char(10)
+		tErrorMsg += "   Why  : The value is not a list of lists." + Char(10)
+		tErrorMsg += "   Todo : Provide a list whose every item is a list." + Char(10)
+
+	case :cannotlisttoomanysubsets
+		tErrorMsg += "   What : Can't list the subsets!" + Char(10)
+		tErrorMsg += "   Why  : They are more than 65536, and listing them would fill the memory." + Char(10)
+		tErrorMsg += "   Todo : Use a set of at most 16 items, ask for subsets of a size that has fewer, or count them with NumberOfSubsets." + Char(10)
+
+	case :cannotlistsubsetsofthissize
+		tErrorMsg += "   What : Can't list the subsets of a given size!" + Char(10)
+		tErrorMsg += "   Why  : The size is not a whole number of at least 0." + Char(10)
+		tErrorMsg += "   Todo : Provide 0, 1, 2 and so on." + Char(10)
+
+	case :cannotcountsubsets
+		tErrorMsg += "   What : Can't count the subsets!" + Char(10)
+		tErrorMsg += "   Why  : The set holds more than 1023 items, so 2 to the power of its size is not a number a computer can hold." + Char(10)
+		tErrorMsg += "   Todo : Count the subsets of a smaller set." + Char(10)
+
+	end
+
+	return tErrorMsg
+end
+# Holds a list without repeats, a mathematical set, and gives its union, intersection and difference with other lists.
+#
+# A set is built with new stzSet(aList) or StzSetQ(aList) and drops every repeated item on the way
+# in, keeping the first of each; case counts, so a and A are two elements. It is a stzList
+# underneath, so the stzList methods are available on it, and stzListFlattener.ToStzSet hands one
+# back. UnionWith, IntersectionWith and DifferenceWith return a plain list and leave the set as it
+# was, their Q form wrapping the answer in a new stzSet; UnifyWith and the Update family change the
+# set in place. A bad argument raises the class's own message (stzSetError). Subsets and
+# SubSetsOfNElements list the subsets by size, then by the position of their items, and NumberOfSubsets
+# counts them without listing them; listing is refused beyond 65536 subsets. AddElement only accepts a
+# list element; Includes and Contains take a list of elements and cannot test one item; Updated simply
+# returns its argument. Hebrew, Arabic and emoji elements are kept like any other text.
+#
+#   receiver   o1 = new stzSet([ 3, 1, 3, 2, 1 ])
+#   example    ? @@( o1.Content() )
+#              #--> [ 3, 1, 2 ]
+#              ? @@( o1.UnionWith([ 5, 4 ]) )
+#              #--> [ 3, 1, 2, 5, 4 ]
+#              ? @@( o1.IntersectionWith([ 2, 3, 9 ]) )
+#              #--> [ 3, 2 ]
+#              ? @@( o1.DifferenceWith([ 2, 9 ]) )
+#              #--> [ 3, 1 ]
+#              ? o1.Includes([ 1, 2 ])
+#              #--> 1
+#              ? o1.IsIncludedIn([ 1, 2, 3, 4 ])
+#              #--> 1
+#              o2 = new stzSet([ "שלום", "😀", "שלום" ])
+#              ? o2.NumberOfElements()
+#              #--> 2
+#   see        stzList, stzListComparator, stzListMerger
+class stzSet from stzList
+	@vContent = []
+
+	  #-----------#
+	 #    INIT   #
+	#-----------#
+
+	# Builds a set from a list, dropping every repeated item and keeping the first of each.
+	#
+	#   pxList     the list to make a set of, repeats allowed
+	#   returns    nothing; the object is built
+	#   note       new stzSet([ 3, 1, 3, 2, 1 ]) holds 3, 1, 2; case counts, so a and A are two
+	#              elements
+	#   warning    a value that is not a list raises the message "Can't create the stzSet object!"
+	#   see        Content, Update
+	def init(pxList)
+
+		if not IsList(pxList)
+			StzRaise(stzSetError(:cannotcreateset))
+		end
+
+		# Engine-backed deduplication
+		xList = StzEngineMarshalList(pxList)
+		xUnique = StzEngineListUniqueCS(xList, 1)
+		@vContent = StzEngineListContentToRingList(xUnique)
+		StzEngineListFree(xUnique)
+		StzEngineListFree(xList)
+
+		if StzIsTrue(KeepingHistory())
+			this.AddHistoricValue(this.Content())
+		end
+	end
+	  #-------------#
+	 #   GENERAL   #
+	#-------------#
+
+	# Returns the elements of the set, in the order they were first met.
+	#
+	#   returns    a list
+	#   see        Set, Value, ToStzList
+	def Content
+		return @vContent
+	end
+		# Returns the elements of the set, in the order they were first met.
+		#
+		#   returns    a list
+		#   note       the same answer as Content
+		#   see        Content, Set
+		def Value
+			return Content()
+		end
+	# Returns the elements of the set, in the order they were first met.
+	#
+	#   returns    a list
+	#   note       the same answer as Content
+	#   see        Content, ToStzList
+	def Set
+		return @vContent
+	end
+	# Returns the elements of the set as a stzList object.
+	#
+	#   returns    a stzList
+	#   note       the stzList is a separate object: editing it does not edit the set
+	#   see        Set, Content
+	def ToStzList
+		return new stzList( this.Set() )
+	end
+	# Replaces the elements of the set with another set.
+	#
+	#   pxOtherSet   the new elements, a list without repeats, or a pair such as [ :With, aSet ]
+	#   returns      nothing; the content changes. UpdateQ returns the set for chaining
+	#   note         the new list is kept as it is, so build a stzSet first to drop repeats
+	#   warning      a list that holds a repeated item, such as [ 1, 1, 2 ], raises the message
+	#                "Can't update the set!"
+	#   see          UpdateWith, Updated, UnifyWith
+	#@ aka  --
+	def Update(pxOtherSet)
+		if StzIsTrue(CheckingParams())
+			if IsList(pxOtherSet) and IsWithOrByOrUsingNamedParamList(pxOtherSet)
+				pxOtherSet = pxOtherSet[2]
+			end
+	
+			if not StzIsTrue(@IsSet(pxOtherSet))
+				StzRaise(stzSetError(:cannotupdatesetwithnonset))
+			end
+		end
+
+		@vContent = pxOtherSet
+
+		if StzIsTrue(KeepingHisto())
+			this.AddHistoricValue(this.Content())  # From the parent stzObject
+		end
+	end
+		#< @FunctionFluentForm
+
+		def UpdateQ(pxOtherSet)
+			this.Update(pxOtherSet)
+			return this
+		end
+		# Replaces the elements of the set with another set.
+		#
+		#   pxOtherSet   the new elements, a list without repeats
+		#   returns      nothing; the content changes. UpdateWithQ returns the set for chaining
+		#   note         the same call as Update
+		#   warning      a list with a repeated item raises the message of Update
+		#   see          Update, UpdateBy
+		#>
+		#< @FunctionAlternativeForms
+		def UpdateWith(pxOtherSet)
+			this.Update(pxOtherSet)
+		end
+			def UpdateWithQ(pxOtherSet)
+				return this.UpdateQ(pxOtherSet)
+			end
+		# Replaces the elements of the set with another set.
+		#
+		#   pxOtherSet   the new elements, a list without repeats
+		#   returns      nothing; the content changes. UpdateByQ returns the set for chaining
+		#   note         the same call as Update
+		#   warning      a list with a repeated item raises the message of Update
+		#   see          Update, UpdateUsing
+		def UpdateBy(pxOtherSet)
+			this.Update(pxOtherSet)
+		end
+			def UpdateByQ(pxOtherSet)
+				return this.UpdateQ(pxOtherSet)
+			end
+		# Replaces the elements of the set with another set.
+		#
+		#   pxOtherSet   the new elements, a list without repeats
+		#   returns      nothing; the content changes. UpdateUsingQ returns the set for chaining
+		#   note         the same call as Update
+		#   warning      a list with a repeated item raises the message of Update
+		#   see          Update, UpdateBy
+		def UpdateUsing(pxOtherSet)
+			this.Update(pxOtherSet)
+		end
+			def UpdateUsingQ(pxOtherSet)
+				return this.UpdateQ(pxOtherSet)
+			end
+	# Returns the list it is given, without touching the set.
+	#
+	#   pxOtherSet   the list to give back
+	#   returns      the argument, unchanged
+	#   note         it computes nothing: Updated([ 1, 2 ]) answers [ 1, 2 ] whatever the set holds,
+	#                and the set is left as it was; UpdatedWith, UpdatedBy and UpdatedUsing are the
+	#                same call
+	#   see          Update, UnionWith
+		#>
+	def Updated(pxOtherSet)
+		return pxOtherSet
+	end
+		#< @FunctionAlternativeForms
+
+		def UpdatedWith(pxOtherSet)
+			return this.Updated(pxOtherSet)
+		end
+		def UpdatedBy(pxOtherSet)
+			return this.Updated(pxOtherSet)
+		end
+		def UpdatedUsing(pxOtherSet)
+			return this.Updated(pxOtherSet)
+		end
+		#>
+
+	  #----------------------------------#
+	 #   ADDING AN ELEMENT TO THE SET   #
+	#----------------------------------#
+
+	# Appends a new list element to the set, in place.
+	#
+	#   pxElm      the element to add
+	#   returns    nothing; the content changes. AddElementQ returns the set for chaining
+	#   note       an element can be of any kind once added: the set holds x and [ 1 ] together
+	#   warning    a text or a number raises error Incorrect param type! paList must be a list (7, 8
+	#              and "z" were tried), because it asks Contains whether the element is present and
+	#              Contains of this class takes a set; only a list element can be added, as in
+	#              AddElement([ 8 ]); a list whose items are all in the set already, such as [ 1 ]
+	#              for a set holding 1, is ignored, because the list is read as a set of elements,
+	#              not as one element
+	#   see        NumberOfElements, UnifyWith
+	def AddElement(pxElm)
+		if not StzIsTrue(this.Contains(pxElm))	# From StzList
+			xContent = this.Content()
+			xContent + pxElm
+			this.UpdateWith(xContent)
+		end
+	end
+	def AddElementQ(pxElm)
+		this.AddElement(pxElm)
+		return this
+	end
+	  #---------------------------------------#
+	 #    NTH ELEMENT & NUMBER OF ELEMENTS   #
+	#---------------------------------------#
+
+	# Returns how many elements the set holds.
+	#
+	#   returns    a number
+	#   see        Element, Content
+	def NumberOfElements
+		return Len( this.Set() )
+	end
+	# Returns the element at a position, counting from 1.
+	#
+	#   xI         the position of the element, from 1
+	#   returns    the element
+	#   warning    a position outside the set raises error R2 Array Access (Index out of range)
+	#   see        NumberOfElements, Content
+	def Element(xI)
+		return this.Set()[xI]
+	end
+	  #---------------------------#
+	 #    UNION WITH OTHER SET   #
+	#---------------------------#
+
+	# Returns the elements of the set followed by those of another set that are not already in it.
+	#
+	#   pxOtherSet   the set whose new elements are added, without repeats
+	#   returns      a list
+	#   note         the answer is a plain list and the set is left as it was; UnionWithQ returns a
+	#                stzSet
+	#   warning      a list that holds a repeated item raises the message "Can't compute the union!"
+	#   see          UnifyWith, IntersectionWith, DifferenceWith
+	def UnionWith(pxOtherSet)
+		# If necessary, transform the provided list to a set
+		if not StzIsTrue(@IsSet(pxOtherSet))
+			StzRaise(stzSetError(:cannotcomputeunionwithnoset))
+		end
+
+		# Engine-backed O(n log n) union
+		xListA = StzEngineMarshalList(this.Content())
+		xListB = StzEngineMarshalList(pxOtherSet)
+		xResult = StzEngineListUnionCS(xListA, xListB, 1)
+		xUnion = StzEngineListContentToRingList(xResult)
+		StzEngineListFree(xResult)
+		StzEngineListFree(xListB)
+		StzEngineListFree(xListA)
+		return xUnion
+	end
+	def UnionWithQ(pxOtherSet)
+		return new stzSet( this.UnionWith(pxOtherSet) )
+	end
+	# Adds the elements of another set that are not already present, in place.
+	#
+	#   pxOtherSet   the set whose new elements are added, without repeats
+	#   returns      nothing; the content changes. UnifyWithQ returns the set for chaining
+	#   warning      a list that holds a repeated item raises the message of UnionWith
+	#   see          UnionWith, Update
+	def UnifyWith(pxOtherSet)
+		this.Update( this.UnionWith(pxOtherSet) )
+	end
+	def UnifyWithQ(pxOtherSet)
+		this.UnifyWith(pxOtherSet)
+		return this
+	end
+	  #---------------------------------#
+	 #    UNION WITH MANY OTHER SETS   #
+	#---------------------------------#
+
+	# Returns the elements of the set followed by the new ones of each of several sets, in order.
+	#
+	#   pxListOfSets   a list of lists, each one without repeats
+	#   returns        a list
+	#   note           the answer is a plain list and the set is left as it was; UnionWithManyQ returns
+	#                  a stzSet
+	#   warning        a list of lists in which one holds a repeated item raises the message "Can't
+	#                  compute the union with many sets!"
+	#   see            UnionWith, UnifyWithMany
+	def UnionWithMany(pxListOfSets)
+		#TODO // Add "These" as alternative of "Many"
+
+		if not StzIsTrue(@IsListOfSets(pxListOfSets))
+			StzRaise(stzSetError(:cannotcomputeunionwithnonsets))
+		end
+
+		xUnion = this.Content()
+		nListOfLists1Len = Len(pxListOfSets)
+		for iLoopListOfLists1 = 1 to nListOfLists1Len
+			xLst = pxListOfSets[iLoopListOfLists1]
+			nLst1Len = Len(xLst)
+			for iLoopLst1 = 1 to nLst1Len
+				xItem = xLst[iLoopLst1]
+				if not StzIsTrue(ItemExists(xItem,xUnion))
+					xUnion + xItem
+				end
+			end
+		end
+
+		return xUnion
+	end
+		def UnionWithManyQ(pxListOfSets)
+			return new stzSet( this.UnionWithMany(pxListOfSets))
+		end
+	# Adds the new elements of each of several sets, in place.
+	#
+	#   pxListOfSets   a list of lists, each one without repeats
+	#   returns        nothing; the content changes. UnifyWithManyQ returns the set for chaining
+	#   warning        a list of lists in which one holds a repeated item raises the message of
+	#                  UnionWithMany
+	#   see            UnionWithMany, UnifyWith
+	def UnifyWithMany(pxListOfSets)
+		#TODO // Add "These" as alternative of "Many"
+
+		this.Update( this.UnionWithMany(pxListOfSets) )
+	end
+		def UnifyWithManyQ(pxListOfSets)
+			this.UnifyWithMany(pxListOfSets)
+			return this
+		end
+	  #----------------------------------#
+	 #    INTERSECTION WITH OTHER SET   #
+	#----------------------------------#
+
+	# Returns the elements found in both the set and another list.
+	#
+	#   pxOtherSet   the list to match against, repeats allowed
+	#   returns      a list
+	#   note         the answer is a plain list in the order of the set and the set is left as it
+	#                was; repeats in the other list are dropped first
+	#   see          UnionWith, DifferenceWith, Includes
+	def IntersectionWith(pxOtherSet)
+		# If necessary, transform the provided list to a set
+		if not StzIsTrue(@IsSet(pxOtherSet))
+			oTempSet = new stzSet(pxOtherSet)
+			pxOtherSet = oTempSet.Content()
+		end
+
+		# Engine-backed O(n log n) intersection
+		xListA = StzEngineMarshalList(this.Content())
+		xListB = StzEngineMarshalList(pxOtherSet)
+		xResult = StzEngineListIntersectionCS(xListA, xListB, 1)
+		xIntersection = StzEngineListContentToRingList(xResult)
+		StzEngineListFree(xResult)
+		StzEngineListFree(xListB)
+		StzEngineListFree(xListA)
+		return xIntersection
+	end
+	  #----------------------------------------#
+	 #    INTERSECTION WITH MANY OTHER SETS   #
+	#----------------------------------------#
+
+	# Returns the elements of the set found in every one of several lists.
+	#
+	#   pxListOfSets   a list of lists, repeats allowed
+	#   returns        a list
+	#   note           the answer is a plain list in the order of the set; an empty list of lists
+	#                  gives the set itself, and the set is left as it was
+	#   warning        a value that is not a list of lists raises the message "Can't compute the
+	#                  intersection with many lists!"
+	#   see            IntersectionWith, UnionWithMany
+	def IntersectionWithMany(pxListOfSets)
+		if not ( IsList(pxListOfSets) and StzIsTrue(@IsListOfLists(pxListOfSets)) )
+			StzRaise(stzSetError(:cannotcomputeintersectionwithnonsets))
+		end
+
+		xInter = this.Content()
+		nSets = Len(pxListOfSets)
+		for iSet = 1 to nSets
+			oTempSet = new stzSet(xInter)
+			xInter = oTempSet.IntersectionWith(pxListOfSets[iSet])
+		end
+		return xInter
+	end
+	  #-----------------------------------#
+	 #    DIFFERENCE WITH OTHER SET     #
+	#-----------------------------------#
+
+	# Returns the elements of the set that are not in another list.
+	#
+	#   pxOtherSet   the list whose elements are taken away, repeats allowed
+	#   returns      a list
+	#   note         the answer is a plain list and the set is left as it was; DifferenceWithQ
+	#                returns a stzSet
+	#   see          IntersectionWith, UnionWith
+	def DifferenceWith(pxOtherSet)
+		if not StzIsTrue(@IsSet(pxOtherSet))
+			oTempSet = new stzSet(pxOtherSet)
+			pxOtherSet = oTempSet.Content()
+		end
+
+		# Engine-backed O(n log n) difference
+		xListA = StzEngineMarshalList(this.Content())
+		xListB = StzEngineMarshalList(pxOtherSet)
+		xResult = StzEngineListDifferenceCS(xListA, xListB, 1)
+		xDiff = StzEngineListContentToRingList(xResult)
+		StzEngineListFree(xResult)
+		StzEngineListFree(xListB)
+		StzEngineListFree(xListA)
+		return xDiff
+	end
+	def DifferenceWithQ(pxOtherSet)
+		return new stzSet( this.DifferenceWith(pxOtherSet) )
+	end
+	  #-------------------------------------------#
+	 #    INCLUSION OF THE SET IN AN OTHER SET   #
+	#-------------------------------------------#
+
+	# TRUE if every element of the set is also in another list.
+	#
+	#   pxOtherSet   the list that may contain them all, repeats allowed
+	#   returns      TRUE or FALSE, as 1 or 0
+	#   note         the empty set is included in every list
+	#   warning      a single item instead of a list raises error Incorrect param type! paList must
+	#                be a list
+	#   see          Includes, DifferenceWith
+	def IsIncludedIn(pxOtherSet)
+		# If necessary, transform the provided list to a set
+		if not StzIsTrue(@IsSet(pxOtherSet))
+			oTempSet = new stzList(pxOtherSet)
+			pxOtherSet = oTempSet.ToSet()
+		end
+
+		# A is included in B iff A-B is empty (engine-backed)
+		xDiff = this.DifferenceWith(pxOtherSet)
+		return Len(xDiff) = 0
+	end
+	  #-------------------------------------------#
+	 #    INCLUSION OF AN OTHER SET IN THE SET   #
+	#-------------------------------------------#
+
+	# TRUE if every element of another list is also in the set.
+	#
+	#   pxOtherSet   the list whose elements must all be present, repeats allowed
+	#   returns      TRUE or FALSE, as 1 or 0
+	#   note         Contains is the same call
+	#   warning      a single item instead of a list raises error Incorrect param type! paList must
+	#                be a list, so Includes and Contains cannot test whether one item is in the set
+	#   see          IsIncludedIn, IntersectionWith
+	def Includes(pxOtherSet)
+		# If necessary, transform the provided list to a set
+		if not StzIsTrue(@IsSet(pxOtherSet))
+			oTempSet = new stzSet(pxOtherSet)
+			pxOtherSet = oTempSet.Content()
+		end
+
+		# B is included in A iff B-A is empty (engine-backed)
+		oOtherSet = new stzSet(pxOtherSet)
+		xDiff = oOtherSet.DifferenceWith(this.Content())
+		return Len(xDiff) = 0
+	end
+	def Contains(pxOtherSet)
+		return this.Includes(pxOtherSet)
+	end
+	  #-------------------------#
+	 #    SUBSETS OF THE SET   #
+	#-------------------------#
+
+	# Returns every subset of the set, the empty one and the set itself included, smallest first.
+	#
+	#   returns    a list of lists
+	#   note       a set of n items has 2^n subsets. They come by size, 0 items first, and within one
+	#              size in the order of the positions of their items, [ 1, 2 ] before [ 1, 3 ] before
+	#              [ 2, 3 ]; each subset keeps the order of the set and holds the items themselves,
+	#              unchanged. The empty set answers [ [ ] ]
+	#   warning    more than 65536 subsets, which means a set of more than 16 items, raises the
+	#              message "Can't list the subsets!"; NumberOfSubsets counts them without listing
+	#   example    o1 = new stzSet([ 1, 2 ])
+	#              ? @@( o1.Subsets() )
+	#              #--> [ [ ], [ 1 ], [ 2 ], [ 1, 2 ] ]
+	#   see        SubSetsOfNElements, NumberOfSubsets
+	def Subsets
+		nSize = ring_len(@vContent)
+		if nSize > 16
+			StzRaise(stzSetError(:cannotlisttoomanysubsets))
+		end
+
+		xAll = []
+		for nK = 0 to nSize
+			xOfK = this._SubsetsOfSize_(nK)
+			nOfK = ring_len(xOfK)
+			for i = 1 to nOfK
+				xAll + xOfK[i]
+			end
+		end
+		return xAll
+	end
+	# Returns the subsets of the set that hold exactly n items, in the order of their positions.
+	#
+	#   xN         how many items each subset holds, a whole number from 0
+	#   returns    a list of lists
+	#   note       the order is the one of Subsets: [ 1, 2 ] before [ 1, 3 ] before [ 2, 3 ]. A size of
+	#              0 answers [ [ ] ], and a size larger than the set answers [ ]
+	#   warning    a negative or fractional size, or a value that is not a number, raises the message
+	#              "Can't list the subsets of a given size!"; more than 65536 subsets raise the
+	#              message of Subsets
+	#   example    o1 = new stzSet([ 1, 2, 3 ])
+	#              ? @@( o1.SubSetsOfNElements(2) )
+	#              #--> [ [ 1, 2 ], [ 1, 3 ], [ 2, 3 ] ]
+	#   see        Subsets, NumberOfSubsets
+	def SubSetsOfNElements(xN)
+		if not ( IsNumber(xN) and xN >= 0 and xN = Floor(xN) )
+			StzRaise(stzSetError(:cannotlistsubsetsofthissize))
+		end
+
+		nSize = ring_len(@vContent)
+		if xN > nSize
+			return []
+		end
+		if this._NumberOfCombinations_(nSize, xN) > 65536
+			StzRaise(stzSetError(:cannotlisttoomanysubsets))
+		end
+		return this._SubsetsOfSize_(xN)
+	end
+	# Returns how many subsets the set has, counted without listing them.
+	#
+	#   returns    a number, 2 to the power of the number of items
+	#   note       the empty set has 1, and a set of 3 items has 8; the answer is exact, because a
+	#              power of 2 is held exactly, and it equals the length of what Subsets lists
+	#   warning    a set of more than 1023 items raises the message "Can't count the subsets!"
+	#   see        Subsets, SubSetsOfNElements
+	def NumberOfSubsets
+		nSize = ring_len(@vContent)
+		if nSize > 1023
+			StzRaise(stzSetError(:cannotcountsubsets))
+		end
+
+		# exact as an integer while it fits in 64 bits; past that a float, as pow() answers
+		if nSize > 62
+			return Pow(2.0f, Float(nSize))
+		end
+		nCount = 1
+		for i = 1 to nSize
+			nCount = nCount * 2
+		end
+		return nCount
+	end
+	# Lists the subsets of one given size by moving a window of positions; used by the methods above.
+	#
+	#   pnK        how many items each subset holds, from 0 to the size of the set
+	#   returns    a list of lists
+	def _SubsetsOfSize_(pnK)
+		nSize = ring_len(@vContent)
+		xOut = []
+		if pnK = 0
+			xOut + []
+			return xOut
+		end
+		if pnK > nSize
+			return xOut
+		end
+
+		viIdx = []
+		for i = 1 to pnK
+			viIdx + i
+		end
+
+		while true
+			xSub = []
+			for i = 1 to pnK
+				xSub + @vContent[ viIdx[i] ]
+			end
+			xOut + xSub
+
+			# move the last position that can still move, then reset the ones after it
+			nPos = pnK
+			while nPos > 0
+				if viIdx[nPos] = nSize - pnK + nPos
+					nPos--
+				else
+					exit
+				end
+			end
+			if nPos = 0
+				exit
+			end
+			viIdx[nPos] = viIdx[nPos] + 1
+			for j = nPos + 1 to pnK
+				viIdx[j] = viIdx[j - 1] + 1
+			end
+		end
+		return xOut
+	end
+	# Counts the ways to choose pnK items among pnN, stopping once the count passes 65536.
+	#
+	#   pnN        the number of items to choose among
+	#   pnK        the number of items to choose
+	#   returns    a number, either the exact count or a number above 65536
+	def _NumberOfCombinations_(pnN, pnK)
+		nKk = pnK
+		if pnN - pnK < nKk
+			nKk = pnN - pnK
+		end
+
+		nRes = 1
+		for i = 1 to nKk
+			nRes = nRes * (pnN - nKk + i) / i
+			if nRes > 65536
+				exit
+			end
+		end
+		return nRes
+	end
+end

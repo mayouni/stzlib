@@ -76,6 +76,18 @@ With no budget declared, a run holds at most 1,000,000 facts, and the stzlib fac
 ASK strata, which the Haro desk designs; this table is the engine's half of that agreement. A program that one court
 refuses and the other accepts is a finding for both desks.
 
+**The shared refusal cases** are one file both courts run: `base/logic/logic_court_cases.txt` (HARO-LOGIC-CASES-01).
+Each case is a program in the text form above, in one or more parts, with the verdict tier 1 and tier 2 must give:
+`ADMITTED`, a refusal code, or `-` when the case says nothing of that tier. Its header maps Haro's proposed names to
+the engine's codes (`UNBOUND_HEAD_VARIABLE` is `LOGIC-UNSAFE-HEAD`, `UNBOUND_NEGATED_VARIABLE` is
+`LOGIC-UNSAFE-NEGATION`, `NEGATION_CYCLE` is `LOGIC-NEGATION-CYCLE`, `ARITY_TWICE` is `LOGIC-ARITY`,
+`BUDGET_UNREADABLE` is `LOGIC-BUDGET-UNREADABLE` and tier 2's two bounds, `UNBOUND_COMPARED_VARIABLE` is
+`LOGIC-UNSAFE-COMPARISON`, `ARITY_OVER_LIMIT` is `LOGIC-ARITY-LIMIT`), and names the two codes that are one
+court's alone: `LOGIC-SYNTAX` (the engine's text form is not Haro's) and Haro's `RELATION_UNDECLARED` (only Haro holds
+a world's declaration). The guard `logic_court_cases_narrated.haro` runs the file through both tiers; Haro's guard runs
+it through Haro's court. Writing the file found one defect: tier 2 returned `LOGIC-SYNTAX` for a term past 32
+arguments while its message named `LOGIC-ARITY-LIMIT`; it returns `LOGIC-ARITY-LIMIT` now.
+
 ## Evaluation
 
 1. The predicate graph (an edge from each premise's predicate to the head's) is cut into its strongly connected
@@ -326,6 +338,7 @@ layers that the guard checks against every rule itself.
 | guard | what it holds |
 |---|---|
 | `base/test/logic/logic_tier1_narrated.haro` | 16 programs against hand-worked answers and a naive evaluator written in the guard; the court's refusals by name; the budget; proofs; provenance on and off |
+| `base/test/logic/logic_court_cases_narrated.haro` | the shared refusal cases (HARO-LOGIC-CASES-01) through tier 1 and tier 2: each case's written verdict, Check agreeing with Load and keeping nothing, each refusal's text beginning with its name; the file's ids unique and every shared code expected by a case |
 | `base/test/logic/logic_graphrule_twin_narrated.haro` | stzGraphRule's transitivity, symmetry and hierarchy, one call and to their closure, against tier 1 on six graphs |
 | `base/test/logic/logic_tier2_narrated.haro` | tier 2: hand-worked answers on compound terms; tier 1's facts on seven R2 programs and a small points-to; the court, and where it differs from tier 1's; the bounds; the runtime refusals; a search 9,000 deep |
 | `base/test/logic/logic_tier3_narrated.haro` | tier 3: queens counted and solved by both methods, 50 queens through Kissat, SEND + MORE = MONEY, a Sudoku by both methods, magic squares, colourings, problems with no solution, the budgets, the refusals -- every solution checked again by the guard's own reading |

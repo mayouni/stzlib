@@ -1,0 +1,470 @@
+
+
+
+# Holds a list that was provided as text, such as '[ 1, 2, "A" ]', and tells its values from its variable names.
+#
+# The idea, from the comment in its file: a list written as text can hold values (1, "A", [ 5, "V"
+# ]) or variable names (n1, aList1), and a search must be able to look for a value wherever it is
+# hosted or for a variable whatever its value. The text is read, never evaluated: nothing in it is
+# run and no variable is looked up.
+#
+# What is read. The text must be one list in square brackets (spaces, tabs and new lines around it
+# and between its items are free). It is cut at the commas that sit directly in that list, so a comma
+# inside a quoted text, a nested list, a pair of parentheses or braces does not cut. A quote opened
+# with ', " or ` ends at the next quote of the same kind, and a backslash is an ordinary character,
+# as in Ring, which has no escapes. A single trailing comma is allowed, as in Ring. Any other text
+# is NOT well formed (IsWellFormed): an unclosed bracket or quote, a mismatched closer, something
+# after the closing bracket, an empty item such as [ 1,, 2 ]; it has no items and every test on it
+# answers FALSE.
+#
+# Each item is of one kind:
+#   value      a number (-3, 2.5, 1e3, 0x1F), a quoted text, a :name, or a nested list (whose inside
+#              is not examined)
+#   variable   a bare name made of letters (accented, Hebrew or any other), digits and _, not
+#              starting with a digit, optionally starting with @ or $ and optionally dotted:
+#              n1, aList1, oObj1, @x, $g, oObj.name. TRUE, FALSE and NULL are names here, since
+#              the text is not evaluated
+#   other      anything else, such as 1+2, f(x), or :name = "v" written directly in the list
+#
+# The empty list [ ] holds no value and no variable name, so it is neither a list of values nor a
+# list of variable names nor a mix: all three tests answer FALSE for it, as IsListOfNumbers does for
+# an empty list. An item of kind other keeps a list from being only values or only variables, and
+# does not prevent it from mixing both.
+#
+#   receiver   o1 = new stzListProvidedAsString('[ 1, "A", [ 5, "V" ] ]')
+#   example    ? @@( o1.Items() )
+#              #--> [ "1", '"A"', '[ 5, "V" ]' ]
+#              ? o1.IsListOfValues()
+#              #--> 1
+#              o2 = new stzListProvidedAsString("[ n1, aList1 ]")
+#              ? o2.IsListOfVariables()
+#              #--> 1
+#   see        stzListInString, stzList
+class stzListProvidedAsString from stzObject
+	@xListAsString
+	@bWellFormed
+	@xItems
+	@xKinds
+
+	# Builds the object from a text that spells a list, such as '[ 1, 2, "A" ]', and splits out its items and their kinds.
+	#
+	#   pxListAsString   the text that spells the list, in square brackets
+	#   returns          nothing; the object is built, and a text that is not a well formed list gives
+	#                    an object with no items
+	#   note             nothing is raised for a malformed text: ask IsWellFormed
+	#   see              Items, IsWellFormed
+	def init(pxListAsString)
+		@xListAsString = pxListAsString
+		@bWellFormed = false
+		@xItems = []
+		@xKinds = []
+
+		if not IsString(pxListAsString)
+			return
+		end
+
+		xScanned = this._ScanList(pxListAsString)
+		if xScanned[1] = 1
+			@bWellFormed = true
+			@xItems = xScanned[2]
+			nItems = ring_len(@xItems)
+			for i = 1 to nItems
+				@xKinds + this._KindOfItem(@xItems[i])
+			end
+		end
+	end
+	  #------------------------------------#
+	 #     LIST OF VALUES OR VARIABLES    #
+	#------------------------------------#
+	/*
+		A ListOfValues contains only values, not variable names:
+		[ 1, 2, "A", [ 5, "V" ] , [ :name = "Mansour", :job = "Programmer" ] ]
+		=> Only numbers, strings and lists xRe used.
+
+		A ListOfVariables contains only variables, no direct values:
+		[ xN1, xN2, xList1, oObj1 ]
+		where xN1, xN2, xList1, and oObj1 xRe variables names.
+
+		Now : why xRe we making this differenciation?
+
+		To make it possible to perform two kinds of search on the items of a list:
+
+			1. Searching for a given value (1 or 2 or "A" or [5, "V"]...)
+			   whatever form it takes in the list: directly xS a value or
+			   hosted in a variable.
+
+			2. Searching for a given variable (xN1 or xN2 or xList1 or oObj1)
+			   whatever value they have.
+	*/
+
+	# Returns the items of the list text as pieces of text, cut at the top-level commas, trimmed at both ends.
+	#
+	# The inside of an item is kept as written, spaces included: '[ "a b", [ 1, 2 ] ]' gives
+	# [ '"a b"', "[ 1, 2 ]" ].
+	#
+	#   returns    a list of texts; [ ] for the text '[ ]' and for a text that is not well formed
+	#   see        ItemKinds, IsWellFormed
+	def Items
+		return @xItems
+	end
+	# Returns the kind of each item, in order: "value", "variable" or "other".
+	#
+	#   returns    a list of texts, as long as Items; [ ] when the text is not well formed
+	#   see        Items, IsListOfValues
+	def ItemKinds
+		return @xKinds
+	end
+	# Tells whether the text is one list in square brackets, with balanced brackets and quotes.
+	#
+	#   returns    1 or 0
+	#   note       the empty list '[ ]' is well formed; a trailing comma is accepted, an empty item
+	#              between two commas is not
+	#   see        Items
+	def IsWellFormed
+		return @bWellFormed
+	end
+	# Tells whether the list text holds only values (numbers, quoted texts, :names, nested lists) and no variable name.
+	#
+	#   returns    1 or 0; 0 for the empty list, for an item of kind other and for a malformed text
+	#   see        IsListOfVariables, IsListOfValuesAndVariables, ContainsOnlyValues
+	def IsListOfValues
+		bAnswer = StzIsTrue(this.ContainsOnlyValues())
+		return bAnswer
+	end
+	# Tells whether the list text holds only variable names (bare names) and no value.
+	#
+	#   returns    1 or 0; 0 for the empty list, for an item of kind other and for a malformed text
+	#   see        IsListOfValues, IsListOfValuesAndVariables, ContainsOnlyVariables
+	def IsListOfVariables
+		bAnswer = StzIsTrue(this.ContainsOnlyVariables())
+		return bAnswer
+	end
+	# Tells whether the list text mixes at least one value with at least one variable name.
+	#
+	#   returns    1 or 0; 0 for the empty list, for a malformed text, and for a list that has only
+	#              values or only variable names
+	#   see        IsListOfValues, IsListOfVariables, ContainsValuesAndVariables
+	def IsListOfValuesAndVariables
+		bAnswer = StzIsTrue(this.ContainsValuesAndVariables())
+		return bAnswer
+	end
+	# Tells whether every item of the list text is a value, such as a number, a quoted text or a nested list.
+	#
+	#   returns    1 or 0; 0 for the empty list (it holds no value), for an item that is a variable name
+	#              or of kind other, and for a malformed text
+	#   see        IsListOfValues, ContainsOnlyVariables
+	def ContainsOnlyValues
+		return this._AllKindsAre("value")
+	end
+	# Tells whether every item of the list text is a variable name, such as n1 or aList1.
+	#
+	#   returns    1 or 0; 0 for the empty list (it holds no name), for an item that is a value
+	#              or of kind other, and for a malformed text
+	#   see        IsListOfVariables, ContainsOnlyValues
+	def ContainsOnlyVariables
+		return this._AllKindsAre("variable")
+	end
+	# Tells whether the list text holds at least one value and at least one variable name.
+	#
+	#   returns    1 or 0; 0 for the empty list, for a malformed text, and when one of the two is missing
+	#   note       an item of kind other is ignored: [ 1, n1, 2+3 ] mixes both
+	#   see        IsListOfValuesAndVariables, ContainsOnlyValues, ContainsOnlyVariables
+	def ContainsValuesAndVariables
+		nValues = 0
+		nVars = 0
+		nKinds = ring_len(@xKinds)
+		for i = 1 to nKinds
+			if StrCmp(@xKinds[i], "value") = 0
+				nValues++
+			elseif StrCmp(@xKinds[i], "variable") = 0
+				nVars++
+			end
+		end
+		if nValues > 0 and nVars > 0
+			return 1
+		end
+		return 0
+	end
+	  #--------------------------------------#
+	 #     READING THE TEXT (INTERNAL)      #
+	#--------------------------------------#
+
+	def _AllKindsAre(ptKind)
+		nKinds = ring_len(@xKinds)
+		if nKinds = 0
+			return 0
+		end
+		for i = 1 to nKinds
+			if StrCmp(@xKinds[i], ptKind) != 0
+				return 0
+			end
+		end
+		return 1
+	end
+	# Reads pcText as one list: answers [ 1, aItems ] when it is well formed, [ 0, [ ] ] otherwise.
+	# Only ASCII bytes are ever tested (brackets, commas, quotes, spaces), and a byte of a multibyte
+	# character is never one of them, so the items are rebuilt byte by byte and stay valid UTF-8.
+	def _ScanList(ptText)
+		nLen = ring_len(ptText)
+		xFound = []
+		xStack = []
+		nDepth = 0
+		nQuote = 0
+		bClosed = false
+		bStarted = false
+		tItem = ""
+		tPending = ""
+
+		for i = 1 to nLen
+			tCh = ptText[i]
+			nN = Ascii(tCh)
+			bSpace = (nN = 32 or nN = 9 or nN = 10 or nN = 13)
+
+			if bStarted = false
+				if nN = 91
+					bStarted = true
+					nDepth = 1
+					xStack + 93
+				elseif bSpace = false
+					return [ 0, [] ]
+				end
+
+			elseif bClosed = true
+				if bSpace = false
+					return [ 0, [] ]
+				end
+
+			elseif nQuote != 0
+				tItem += tCh
+				if nN = nQuote
+					nQuote = 0
+				end
+
+			elseif bSpace = true
+				if ring_len(tItem) > 0
+					tPending += tCh
+				end
+
+			elseif nN = 44 and nDepth = 1
+				if ring_len(tItem) = 0
+					return [ 0, [] ]
+				end
+				xFound + tItem
+				tItem = ""
+				tPending = ""
+
+			elseif nN = 93 or nN = 41 or nN = 125
+				if nN != xStack[nDepth]
+					return [ 0, [] ]
+				end
+				nDepth--
+				if nDepth = 0
+					bClosed = true
+					if ring_len(tItem) > 0
+						xFound + tItem
+					end
+					tItem = ""
+					tPending = ""
+				else
+					tItem += tPending + tCh
+					tPending = ""
+				end
+
+			elseif nN = 91 or nN = 40 or nN = 123
+				nDepth++
+				if nDepth > ring_len(xStack)
+					xStack + 0
+				end
+				if nN = 91
+					xStack[nDepth] = 93
+				elseif nN = 40
+					xStack[nDepth] = 41
+				else
+					xStack[nDepth] = 125
+				end
+				tItem += tPending + tCh
+				tPending = ""
+
+			elseif nN = 34 or nN = 39 or nN = 96
+				nQuote = nN
+				tItem += tPending + tCh
+				tPending = ""
+
+			else
+				tItem += tPending + tCh
+				tPending = ""
+			end
+		end
+
+		if bClosed = false
+			return [ 0, [] ]
+		end
+		return [ 1, xFound ]
+	end
+	# The kind of one trimmed item: "value", "variable" or "other".
+	def _KindOfItem(ptItem)
+		nLen = ring_len(ptItem)
+		if nLen = 0
+			return "other"
+		end
+		nN1 = Ascii(ptItem[1])
+
+		# a quoted text must be ONE quoted text: the first quote closes at the next one of its kind
+		if nN1 = 34 or nN1 = 39 or nN1 = 96
+			for j = 2 to nLen
+				if Ascii(ptItem[j]) = nN1
+					if j = nLen
+						return "value"
+					end
+					return "other"
+				end
+			end
+			return "other"
+		end
+
+		# a nested list must be ONE list: the scan fails if anything follows its closing bracket
+		if nN1 = 91
+			xNested = this._ScanList(ptItem)
+			if xNested[1] = 1
+				return "value"
+			end
+			return "other"
+		end
+
+		if this._IsNumberText(ptItem) = 1
+			return "value"
+		end
+
+		# :name is a Ring text
+		if nN1 = 58
+			if nLen > 1
+				if this._IsNameFrom(ptItem, 2, false) = 1
+					return "value"
+				end
+			end
+			return "other"
+		end
+
+		nFrom = 1
+		if nN1 = 64 or nN1 = 36
+			nFrom = 2
+		end
+		if this._IsNameFrom(ptItem, nFrom, true) = 1
+			return "variable"
+		end
+		return "other"
+	end
+	# TRUE for a name from byte pnFrom to the end: letters (ASCII or any byte of a multibyte
+	# letter), digits and _, not starting with a digit; pbDotted allows name.name.
+	def _IsNameFrom(ptText, pnFrom, pbDotted)
+		nLen = ring_len(ptText)
+		bNeedStart = true
+		xI = pnFrom
+		while xI <= nLen
+			nN = Ascii(ptText[xI])
+			bLetter = ((nN >= 65 and nN <= 90) or (nN >= 97 and nN <= 122) or nN = 95 or nN >= 128)
+			bDigit = (nN >= 48 and nN <= 57)
+			if bNeedStart = true
+				if bLetter = false
+					return 0
+				end
+				bNeedStart = false
+			elseif bLetter or bDigit
+				# inside a name
+			elseif nN = 46 and pbDotted = true
+				bNeedStart = true
+			else
+				return 0
+			end
+			xI++
+		end
+		if bNeedStart = true
+			return 0
+		end
+		return 1
+	end
+	# TRUE for a number written as Ring writes it: [+-]digits[.digits][e[+-]digits], or [+-]0xHEX.
+	def _IsNumberText(ptText)
+		nLen = ring_len(ptText)
+		nI = 1
+		nN = Ascii(ptText[1])
+		if nN = 43 or nN = 45
+			nI = 2
+		end
+		if nI > nLen
+			return 0
+		end
+
+		# hexadecimal
+		if nI + 2 <= nLen
+			if Ascii(ptText[nI]) = 48 and (Ascii(ptText[nI + 1]) = 120 or Ascii(ptText[nI + 1]) = 88)
+				for k = nI + 2 to nLen
+					nN = Ascii(ptText[k])
+					if not ((nN >= 48 and nN <= 57) or (nN >= 65 and nN <= 70) or (nN >= 97 and nN <= 102))
+						return 0
+					end
+				end
+				return 1
+			end
+		end
+
+		# digits
+		nStart = nI
+		while nI <= nLen
+			nN = Ascii(ptText[nI])
+			if nN < 48 or nN > 57
+				exit
+			end
+			nI++
+		end
+		if nI = nStart
+			return 0
+		end
+		if nI > nLen
+			return 1
+		end
+
+		# fraction
+		if Ascii(ptText[nI]) = 46
+			nI++
+			nStart = nI
+			while nI <= nLen
+				nN = Ascii(ptText[nI])
+				if nN < 48 or nN > 57
+					exit
+				end
+				nI++
+			end
+			if nI = nStart
+				return 0
+			end
+			if nI > nLen
+				return 1
+			end
+		end
+
+		# exponent
+		nN = Ascii(ptText[nI])
+		if nN = 101 or nN = 69
+			nI++
+			if nI <= nLen
+				nN = Ascii(ptText[nI])
+				if nN = 43 or nN = 45
+					nI++
+				end
+			end
+			nStart = nI
+			while nI <= nLen
+				nN = Ascii(ptText[nI])
+				if nN < 48 or nN > 57
+					return 0
+				end
+				nI++
+			end
+			if nI > nStart
+				return 1
+			end
+		end
+		return 0
+end
+	end

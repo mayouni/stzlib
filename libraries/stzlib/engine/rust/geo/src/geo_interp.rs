@@ -4,6 +4,7 @@
 
 use crate::geo_stats;
 use crate::zig::{ff, pow, usize_from};
+use stz_zmath::ZigMath;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Model {
@@ -43,8 +44,8 @@ fn shape(m: Model, t: f64) -> f64 {
                 1.5 * t - 0.5 * t * t * t
             }
         }
-        Model::Exponential => 1.0 - (-3.0 * t).exp(),
-        Model::Gaussian => 1.0 - (-3.0 * t * t).exp(),
+        Model::Exponential => 1.0 - (-3.0 * t).zexp(),
+        Model::Gaussian => 1.0 - (-3.0 * t * t).zexp(),
     }
 }
 

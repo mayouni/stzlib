@@ -1221,7 +1221,7 @@ func _StzCheckValueCalls(ptSource)
 			# _StzIsIdentChar's alphabet (it lives in stzListFunc.ring and is
 			# reused rather than redefined -- a second definition is a C22 that
 			# takes the whole library's load down with it), so add it here.
-			if bDef and (_StzIsIdentChar(tNext) or tNext = "@")
+			if bDef and (StzIsTrue(_StzIsIdentChar(tNext)) or tNext = "@")
 				vOut + [ [:rule, :value_called_as_function], [:line, i],
 				           [:severity, :error],
 				           [:message, "a definition NAME does not end where its" +
@@ -2320,7 +2320,7 @@ func StzPlanCoverageTable(ptPlanText, pxDischarges)
 		for d = 1 to nD
 			if pxDischarges[d][1] = tId
 				if tWho != ""  tWho += ", "  end
-				tWho += pxDischarges[d][2]
+				tWho += String(pxDischarges[d][2])
 			end
 		end
 		if tWho = ""  tWho = "-"  end
@@ -2359,7 +2359,7 @@ func StzCheckPlanCoverage(ptPlanText, ptLabel, pxDischarges)
 		if not bK
 			vOut + [ [:rule, :guard_discharges_unknown_item],
 			  [:subject, :plan], [:where, tLabel + ":0"], [:severity, :warning],
-			  [:message, "guard section " + pxDischarges[d][2] +
+			  [:message, "guard section " + String(pxDischarges[d][2]) +
 			    " declares it discharges plan item " + tId + ", which " +
 			    "this plan does not define -- the item was renamed, or the " +
 			    "declaration is a typo that no run would ever notice"] ]
@@ -2376,7 +2376,7 @@ func StzCheckPlanCoverage(ptPlanText, ptLabel, pxDischarges)
 			if pxDischarges[d][1] = tId
 				bDis = true
 				if tWho != ""  tWho += ", "  end
-				tWho += pxDischarges[d][2]
+				tWho += String(pxDischarges[d][2])
 			end
 		end
 
@@ -2392,7 +2392,7 @@ func StzCheckPlanCoverage(ptPlanText, ptLabel, pxDischarges)
 		if tSt != "closed" and bDis
 			vOut + [ [:rule, :plan_item_open_but_discharged],
 			  [:subject, :plan],
-			  [:where, tLabel + ":" + xItems[i][3]], [:severity, :warning],
+			  [:where, tLabel + ":" + String(xItems[i][3])], [:severity, :warning],
 			  [:message, "the plan does not call item " + tId + " closed " +
 			    "(it reads " + tSt + "), and guard section " + tWho +
 			    " already proves it -- this is the shape this plane's plan " +
@@ -2404,7 +2404,7 @@ func StzCheckPlanCoverage(ptPlanText, ptLabel, pxDischarges)
 		# reported twice for one defect.
 		if tSt = "unstated" and not bDis
 			vOut + [ [:rule, :plan_item_status_unstated], [:subject, :plan],
-			  [:where, tLabel + ":" + xItems[i][3]], [:severity, :warning],
+			  [:where, tLabel + ":" + String(xItems[i][3])], [:severity, :warning],
 			  [:message, "item " + tId + " states no status a reader can " +
 			    "find -- a plan of record whose items do not say where they " +
 			    "stand is the condition staleness hides in"] ]

@@ -57,6 +57,16 @@ class stzListexuter from stzObject
     @vFailures = []      # the codes that raised in the last run: [ :trigger, :value, :error ]
     @nCurrentPosition = 0  # the position of the match being computed, written into its log entry
 
+    # what the calls did, counted (Softanzuter rung S3; Counts, ResetCounts)
+    @nPrepared = 0
+    @nTried = 0
+    @nMatched = 0
+    @nCodeScans = 0
+    @nCodeCalls = 0
+    @nLogged = 0
+    @nLogScans = 0
+    @nCopied = 0
+
 	# Performance tracking attributes to add
 	@nProcessStartTime = 0
 	@nLastProcessDuration = 0
@@ -187,9 +197,11 @@ class stzListexuter from stzObject
             
             # Create listex pattern matcher
             oListex = new stzListex(tPattern)
+            @nPrepared = @nPrepared + 1
             
             # every sublist that matches, with the position of its first item
             vFound = FindAllMatchesZ(pxList, oListex)
+            @nMatched = @nMatched + Len(vFound)
             
             if Len(vFound) > 0
                 @vActiveComputations + tTriggerName
@@ -267,12 +279,14 @@ class stzListexuter from stzObject
         end
 
         # every contiguous run of this list's items, the whole list among them
+        # each run grows by one item from the one before it: building every run again from its first item
+        # copied n^3/6 items for a list of n (Softanzuter rung S3: 1.7 million for 100 items)
         for i = 1 to nItems
+            vSubList = []
             for j = i to nItems
-                vSubList = []
-                for k = i to j
-                    vSubList + pxList[k]
-                end
+                vSubList + pxList[j]
+                @nCopied = @nCopied + 1
+                @nTried = @nTried + 1
                 if StzIsTrue(pxListex.Match(vSubList))
                     vResult + [ vSubList, i ]
                 end
@@ -285,6 +299,34 @@ class stzListexuter from stzObject
     # State Methods   #
     #-----------------#
     
+    # Returns what the calls since the last ResetCounts did, counted phase by phase.
+    #
+    #   returns    a list of [ name, count ] pairs: prepared (patterns made ready), tried (patterns tried over
+    #              an input, or runs of a list tried), matched (matches found), codescans (attached codes looked
+    #              at), codecalls (codes run), logged (log entries written), logscans (log entries read to find
+    #              what an entry affects), copied (items copied into the runs of a list)
+    #   note       a count is not moved by what else the machine runs, where a time is (Softanzuter rung S3)
+    #   see        ResetCounts, Process
+    def Counts
+        return [ [ :prepared, @nPrepared ], [ :tried, @nTried ], [ :matched, @nMatched ], [ :codescans, @nCodeScans ],
+                 [ :codecalls, @nCodeCalls ], [ :logged, @nLogged ], [ :logscans, @nLogScans ], [ :copied, @nCopied ] ]
+    end
+
+    # Sets every count back to zero.
+    #
+    #   returns    nothing
+    #   see        Counts
+    def ResetCounts
+        @nPrepared = 0
+        @nTried = 0
+        @nMatched = 0
+        @nCodeScans = 0
+        @nCodeCalls = 0
+        @nLogged = 0
+        @nLogScans = 0
+        @nCopied = 0
+    end
+
     # Empties the log of state entries and the list of active computations.
     #
     #   returns    nothing
@@ -407,6 +449,7 @@ class stzListexuter from stzObject
         ]
         
         @vState + vEntry
+        @nLogged = @nLogged + 1
     end
 
 	#-------------------------#
@@ -530,6 +573,7 @@ class stzListexuter from stzObject
 	    
 	    # Look through state history for triggers affected by this one
 	    nState2Len = Len(@vState)
+	    @nLogScans = @nLogScans + nState2Len
 	    for iLoopState2 = 1 to nState2Len
 	    	xEntry = @vState[iLoopState2]
 	        if Find(xEntry[:dependson], pxTriggerName) > 0
@@ -649,8 +693,10 @@ class stzListexuter from stzObject
         nCodesPerTrigger1Len = Len(@vCodesPerTrigger)
         for iLoopCodesPerTrigger1 = 1 to nCodesPerTrigger1Len
         	xPair = @vCodesPerTrigger[iLoopCodesPerTrigger1]
+            @nCodeScans = @nCodeScans + 1
             if xPair[1] = pxTriggerName and StzIsTrue(StzIsFunctionValue(xPair[2]))
                 xCode = xPair[2]
+                @nCodeCalls = @nCodeCalls + 1
                 try
                     xValue = call xCode(xValue)
                 catch oErr

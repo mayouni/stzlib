@@ -378,6 +378,7 @@ mod tests {
 
     #[test]
     fn integers_as_zig_reads_them() {
+        let _serial = crate::ocr_error::serial();
         // lib/std/fmt.zig's own tests, base 10
         assert_eq!(parse_i64(b"-10"), Ok(-10));
         assert_eq!(parse_i64(b"+10"), Ok(10));
@@ -403,6 +404,7 @@ mod tests {
 
     #[test]
     fn floats_as_zig_reads_them() {
+        let _serial = crate::ocr_error::serial();
         assert_eq!(parse_f32(b"1e-05"), Ok(1e-5));
         assert_eq!(parse_f32(b"-0.5"), Ok(-0.5));
         assert_eq!(parse_f32(b"1."), Ok(1.0));
@@ -450,6 +452,7 @@ mod tests {
 
     #[test]
     fn doubles_as_zig_reads_them() {
+        let _serial = crate::ocr_error::serial();
         // lib/std/fmt/parse_float.zig's f64 tests
         assert_eq!(parse_f64(b"1.7976931348623157E308"), Ok(f64::MAX));
         assert_eq!(parse_f64(b"0x1p0"), Ok(1.0));

@@ -133,15 +133,15 @@ end
 		return StzTempVarVal()
 	end
 func StzV(xP)
-	if IsList(xP) and Q(xP).IsPair()
+	if IsList(xP) and StzIsTrue(Q(xP).IsPair())
 		vTemp = []
 		vTemp + xP
 		StzSetV(vTemp)
 
-	elseif IsList(xP) and @IsHashList(xP)
+	elseif IsList(xP) and StzIsTrue(@IsHashList(xP))
 		StzSetV(xP)
 
-	elseif IsList(xP) and @IsListOfStrings(xP)
+	elseif IsList(xP) and StzIsTrue(@IsListOfStrings(xP))
 		return StzReadManyV(xP)
 
 	else
@@ -156,7 +156,7 @@ end
 	end
 func StzVrVl(xP)
 	xVal = StzV(xP)
-	if IsEmpty(xVal)
+	if StzIsTrue(IsEmpty(xVal))
 		xVal = []
 		nLen = Len(xP)
 		for i = 1 to nLen
@@ -212,7 +212,7 @@ func StzSetV(pxVarNamesAndTheirValues)
 		pxVarNamesAndTheirValues = vTemp
 	end
 
-	if not ( IsList(pxVarNamesAndTheirValues) and @IsHashList(pxVarNamesAndTheirValues) )
+	if not ( IsList(pxVarNamesAndTheirValues) and StzIsTrue(@IsHashList(pxVarNamesAndTheirValues)) )
 		StzRaise("Incorrect param type! paVarNamesAndTheirValues must be a hashlist.")
 	end
 
@@ -310,7 +310,7 @@ func StzVr(pxVars)
 		pxVars = vTemp
 	end
 
-	if not ( IsList(pxVars) and IsListOfStrings(pxVars) )
+	if not ( IsList(pxVars) and StzIsTrue(IsListOfStrings(pxVars)) )
 		StzRaise("Incorrect param type! pcVars must be a list of strings.")
 	end
 

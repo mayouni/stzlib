@@ -29,6 +29,7 @@ use super::hooks;
 use super::meta;
 use super::state::{Gen, GenState};
 use crate::ggml_mem::Pool;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 use stz_ggml::ffi as g;
@@ -83,10 +84,98 @@ pub fn reset_kv(st: &mut GenState) {
     st.kv_shape = [0, 0];
     st.n_past = 0;
     st.kv_ids.clear();
+    st.kv_gpu = false;
+    st.kv_caller = caller();
     st.cvctx = None;
     st.cv.clear();
     st.cv_cap = 0;
     st.cv_shape = [0, 0];
+}
+
+// ---- whose rows the cache holds (RADAR-INFERENCECHANNEL-01 (b), (c); neural_gen.zig at stzlib 542e81acc) -----------------
+//
+// THE CACHE IS ONE CALLER'S, AND KEEPS ONLY WHAT A FULL READ WOULD COMPUTE THE SAME WAY. Two callers of one process
+// shared the prefix cache, so the second could time what the first had read, token by token. The rows now carry the
+// caller who wrote them (GenState::kv_caller), and another caller keeps none. And rows the GPU hook computed, kept under
+// a continuation the CPU computes, gave logits neither backend gives: a prefix is kept only when no row of it was
+// computed by the hook (GenState::kv_gpu) and the hook cannot reach this read (hook_reaches).
+//
+// The caller now and the hook's count at the start of the forward now running are the process's, not a model's: they
+// are statics here, outside the GenState the drafter and the model slots exchange.
+
+/// the caller now (set_caller); 0 until one is named
+static CALLER: AtomicU64 = AtomicU64::new(0);
+/// the hook's count when the forward now running began: what it adds is this forward's
+static FWD_TOUCHED: AtomicU64 = AtomicU64::new(0);
+
+pub fn caller() -> u64 {
+    CALLER.load(Ordering::Acquire)
+}
+
+/// neural_gen_set_caller: names the caller of the reads that follow. An empty name is the process's own caller (0).
+/// The Zig keys a name with Wyhash; no value of the key leaves the engine, so FNV-1a (64 bits) serves here. A name
+/// whose hash is 0 takes 1, so a named caller is never the process's own.
+pub fn set_caller(key: &[u8]) {
+    let mut h: u64 = 0;
+    if !key.is_empty() {
+        h = 0xcbf2_9ce4_8422_2325;
+        for &b in key {
+            h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        if h == 0 {
+            h = 1;
+        }
+    }
+    CALLER.store(h, Ordering::Release);
+}
+
+/// The first line of every forward (forwardDecodeX): the hook's count now.
+pub fn forward_begins() {
+    FWD_TOUCHED.store(crate::part_i::router::touched_total(), Ordering::Release);
+}
+
+/// hookReaches: whether the GPU hook could claim a product of a full read of a prompt of `n_prompt` tokens. Counted
+/// exactly, since the library names the runtime at every load and the hook is then armed in every program: a weight
+/// of a type the hook never takes does not count; the embedding tables are read by row, not multiplied; the output
+/// weight ("output.weight", or the token table when the two are tied) multiplies only the rows of logits a forward
+/// computes; every other weight multiplies at most one chunk of the prompt's rows.
+pub fn hook_reaches(n_prompt: usize, rows_out: usize) -> bool {
+    use crate::part_i::router;
+    let m = meta::model_ctx();
+    if m.is_null() {
+        return false;
+    }
+    let rows = f64_of(n_prompt.min(super::session::PREFILL_CHUNK));
+    let rows_out = f64_of(rows_out.max(1));
+    let (mut widest, mut out_kn, mut embd_kn, mut has_output) = (0.0f64, 0.0f64, 0.0f64, false);
+    // SAFETY: the model's live context; its tensors are walked with ggml's own iterator and only read. A tensor's
+    // name is a zero-terminated text inside its fixed array.
+    unsafe {
+        let mut t = g::ggml_get_first_tensor(m);
+        while !t.is_null() {
+            if router::type_claimable((*t).type_) {
+                let name = std::ffi::CStr::from_ptr((*t).name.as_ptr()).to_bytes();
+                #[allow(clippy::cast_precision_loss)]
+                let kn = ((*t).ne[0] as f64) * ((*t).ne[1] as f64);
+                if name == b"output.weight" {
+                    has_output = true;
+                    out_kn = kn;
+                } else if name == b"token_embd.weight" {
+                    embd_kn = kn;
+                } else if !name.windows(10).any(|w| w == b"token_embd") && kn > widest {
+                    widest = kn;
+                }
+            }
+            t = g::ggml_get_next_tensor(m, t);
+        }
+    }
+    let out = if has_output { out_kn } else { embd_kn };
+    router::could_claim(rows * widest) || router::could_claim(rows_out * out)
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn f64_of(n: usize) -> f64 {
+    n as f64
 }
 
 /// ensureKv: the cache holds `need` tokens of n_layer layers x n_kv heads x hd -- allocated, or grown by doubling with
@@ -157,6 +246,12 @@ pub fn ensure_kv(st: &mut GenState, n_layer: usize, n_kv: usize, hd: usize, need
 /// kvIdsSet: the record of the ids the cache holds, after n_past of them, `ids` read (rows: a picture's rows, -1).
 /// A gap clears it: the record cannot say what the cache holds any more.
 pub fn kv_ids_set(st: &mut GenState, n_past: usize, ids: &[i32], rows: bool) {
+    // the rows this forward wrote: whose, and whether the GPU hook computed any of them (its count moved since the
+    // forward began: products it computed for other work between forwards are not counted)
+    if crate::part_i::router::touched_total() != FWD_TOUCHED.load(Ordering::Acquire) {
+        st.kv_gpu = true;
+    }
+    st.kv_caller = caller();
     if st.kv_ids.len() > n_past {
         st.kv_ids.truncate(n_past);
     }
@@ -167,10 +262,14 @@ pub fn kv_ids_set(st: &mut GenState, n_past: usize, ids: &[i32], rows: bool) {
     st.kv_ids.extend(ids.iter().map(|&t| if rows { -1 } else { t }));
 }
 
-/// prefixKeep: how much of `prompt` the cache already holds, leaving at least its last token to read.
+/// prefixKeep: how much of `prompt` the cache already holds, leaving at least its last token to read: nothing of another
+/// caller's rows, of rows the GPU hook computed, or while the hook could compute this read (RADAR-INFERENCECHANNEL-01).
 pub fn prefix_keep(g: &Gen, prompt: &[i32]) -> usize {
     let st = &g.st;
     if !g.prefix_reuse || prompt.len() < 2 || st.kv_ids.len() < st.n_past {
+        return 0;
+    }
+    if st.kv_caller != caller() || st.kv_gpu || hook_reaches(prompt.len(), g.rows_out) {
         return 0;
     }
     let held = &st.kv_ids[..st.n_past];
@@ -601,6 +700,7 @@ pub fn forward_decode(g: &mut Gen, ids: &[i32]) -> bool {
 /// forwardDecodeX: one forward over `ids`, or over the rows `embd` gives in their place (n_embd floats per id: a
 /// picture's, part H). Leaves the last token's logits in st.logits, appends K and V to the cache, and records the ids.
 pub fn forward_decode_x(g: &mut Gen, ids: &[i32], embd: Option<&[f32]>) -> bool {
+    forward_begins(); // RADAR-INFERENCECHANNEL-01 (c): see kv_ids_set
     if hooks::is_gemma4() {
         // GEMMA4-01: its own graph, text rows only
         return embd.is_none() && hooks::forward_gemma4(g, ids);

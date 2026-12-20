@@ -1,0 +1,499 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTCOMPARATOR          #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List comparator subclass -- equality,      #
+#                  diff, common items, union, intersection.    #
+#                  For aliases, use stzListComparatorXT.        #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Compares a list with another one: equality, subset and superset, common items, union, differences, prefix and suffix, and containment.
+#
+# It is the comparing helper of stzList, which builds one over itself for its ContainsAllOfTheseCS
+# and ContainsOneOfTheseCS methods; build one with new stzListComparator when you only need to
+# compare. It never changes the list, so a stzList passed in stays intact. Every test has a CS form
+# taking 1 to compare with case and 0 to ignore it, and the plain form compares with case.
+# IsEqualTo, IsNotEqualTo and IsPermutationOf compare multisets: they ignore order and count
+# repeats, so [ 1, 1, 2 ] does not equal [ 1, 2, 2 ]; IsStrictlyEqualTo is the one that checks
+# positions. Union, CommonItems and IsSubsetOf work on sets. Found today: IsReverseOf raises error R3 (the function that
+# reverses the other list does not exist), and IsSortedLike answers TRUE for any two lists of the
+# same size. Hebrew, Arabic and emoji items compare like any other text.
+#
+#   receiver   o1 = new stzListComparator([ 1, 2, 3, 4 ])
+#   example    ? o1.IsStrictlyEqualTo([ 4, 3, 2, 1 ])
+#              #--> 0
+#              ? o1.IsEqualTo([ 4, 3, 2, 1 ])
+#              #--> 1
+#              ? @@( o1.CommonItems([ 3, 4, 5, 6 ]) )
+#              #--> [ 3, 4 ]
+#              ? @@( o1.SymmetricDifference([ 3, 4, 5, 6 ]) )
+#              #--> [ 1, 2, 5, 6 ]
+#              ? o1.IsSubsetOf([ 1, 2, 3, 4, 5 ])
+#              #--> 1
+#              ? o1.StartsWith([ 1, 2 ])
+#              #--> 1
+#              o2 = new stzListComparator([ "a", "B", "c" ])
+#              ? o2.IsEqualToCS([ "A", "b", "C" ], 0)
+#              #--> 1
+#              o3 = new stzListComparator([ "שלום", "😀" ])
+#              ? o3.IsEqualTo([ "😀", "שלום" ])
+#              #--> 1
+#   see        stzList, stzListMerger, stzListDuplicates
+class stzListComparator from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a comparator over a list, given as a list or as a stzList object.
+	#
+	#   pxListOrObj  the list to compare from, or a stzList whose content is copied, any other value
+	#                raises an error
+	#   returns      nothing; the object is built
+	#   note         the comparator never changes the list or the stzList you passed in
+	#   see          Content, IsEqualTo
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListComparator! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the list the comparator holds.
+	#
+	#   returns    a list
+	#   see        NumberOfItems, IsEqualTo
+	def Content
+		return @oList.Content()
+	end
+	# Returns how many items the list holds.
+	#
+	#   returns    a number
+	#   see        Content, IsSameSizeAs
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# TRUE if the list holds no item.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfItems, Content
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	  #===============================#
+	 #     COMPARISON METHODS        #
+	#===============================#
+
+	def IsEqualToCS(pxOtherList, pxCaseSensitive)
+		# Multiset equality: the stzList method is the one implementation.
+		return @oList.IsEqualToCS(pxOtherList, pxCaseSensitive)
+	end
+	# TRUE if another list holds the same items, each as many times, in any order.
+	#
+	#   pxOtherList   the list to compare with
+	#   returns       TRUE or FALSE, as 1 or 0
+	#   note          case counts: IsEqualToCS(paOtherList, 0) ignores it; use IsStrictlyEqualTo
+	#                 when the order matters
+	#   note          order does not matter and repeats do: [ 1, 2, 3, 4 ] equals [ 4, 3, 2, 1 ],
+	#                 and [ 1, 1, 2 ] does not equal [ 1, 2, 2 ]; a value that is not a list
+	#                 answers FALSE
+	#   see           IsStrictlyEqualTo, IsPermutationOf, IsNotEqualTo
+	def IsEqualTo(pxOtherList)
+		return this.IsEqualToCS(pxOtherList, 1)
+	end
+	def CommonItemsCS(pxOtherList, pxCaseSensitive)
+		xA = @oList._EngineListFromContent()
+		oTemp = new stzList(pxOtherList)
+		xB = oTemp._EngineListFromContent()
+		xPResult = StzEngineListIntersectionCS(xA, xB, pxCaseSensitive)
+		xResult = StzEngineListContentToRingList(xPResult)
+		StzEngineListFree(xPResult)
+		StzEngineListFree(xB)
+		StzEngineListFree(xA)
+		return xResult
+	end
+	# Returns the items found in both lists, without repeats.
+	#
+	#   pxOtherList   the list to match against
+	#   returns       a list
+	#   note          case counts: CommonItemsCS(paOtherList, 0) ignores it, and then the items keep
+	#                 the spelling of the held list
+	#   see           Union, Difference, SymmetricDifference
+	def CommonItems(pxOtherList)
+		return this.CommonItemsCS(pxOtherList, 1)
+	end
+	def UnionCS(pxOtherList, pxCaseSensitive)
+		xA = @oList._EngineListFromContent()
+		oTemp = new stzList(pxOtherList)
+		xB = oTemp._EngineListFromContent()
+		xPResult = StzEngineListUnionCS(xA, xB, pxCaseSensitive)
+		xResult = StzEngineListContentToRingList(xPResult)
+		StzEngineListFree(xPResult)
+		StzEngineListFree(xB)
+		StzEngineListFree(xA)
+		return xResult
+	end
+	# Returns the items of the list followed by those of another list not already present, without repeats.
+	#
+	#   pxOtherList   the list whose new items are added
+	#   returns       a list
+	#   note          case counts: UnionCS(paOtherList, 0) ignores it
+	#   see           CommonItems, SymmetricDifference
+	def Union(pxOtherList)
+		return this.UnionCS(pxOtherList, 1)
+	end
+	def DifferenceCS(pxOtherList, pxCaseSensitive)
+		xA = @oList._EngineListFromContent()
+		oTemp = new stzList(pxOtherList)
+		xB = oTemp._EngineListFromContent()
+		xPResult = StzEngineListDifferenceCS(xA, xB, pxCaseSensitive)
+		xResult = StzEngineListContentToRingList(xPResult)
+		StzEngineListFree(xPResult)
+		StzEngineListFree(xB)
+		StzEngineListFree(xA)
+		return xResult
+	end
+	# Returns the items of the list that are not in another list.
+	#
+	#   pxOtherList   the list whose items are taken away
+	#   returns       a list
+	#   note          case counts: DifferenceCS(paOtherList, 0) ignores it; the items that stay keep
+	#                 their repeats; ItemsNotIn is the same call
+	#   see           CommonItems, SymmetricDifference
+	def Difference(pxOtherList)
+		return this.DifferenceCS(pxOtherList, 1)
+	end
+	def IsReverseOfCS(pxOtherList, pxCaseSensitive)
+		return this.IsEqualToCS(ListReversed(pxOtherList), pxCaseSensitive)
+	end
+	# TRUE if the list is another list read backwards.
+	#
+	#   pxOtherList   the list to compare with, read in reverse
+	#   returns       TRUE or FALSE, as 1 or 0
+	#   note          the function it calls to reverse the other list does not exist
+	#   warning       raises error R3 Calling Function without definition: listreversed today, with
+	#                 the case flag or without (tried on [ 1, 2, 3, 4 ] against [ 4, 3, 2, 1 ] and
+	#                 against itself, and on texts)
+	#   see           IsStrictlyEqualTo, IsEqualTo
+	def IsReverseOf(pxOtherList)
+		return this.IsReverseOfCS(pxOtherList, 1)
+	end
+	  #======================================================#
+	 #   NOT EQUAL                                          #
+	#======================================================#
+
+	def IsNotEqualToCS(pxOtherList, pxCaseSensitive)
+		return not StzIsTrue(this.IsEqualToCS(pxOtherList, pxCaseSensitive))
+	end
+	# TRUE if another list differs in size or in its set of items.
+	#
+	#   pxOtherList   the list to compare with
+	#   returns       TRUE or FALSE, as 1 or 0
+	#   note          it is the opposite of IsEqualTo, so it also ignores order and repeats
+	#   see           IsEqualTo, IsStrictlyEqualTo
+	def IsNotEqualTo(pxOtherList)
+		return not StzIsTrue(this.IsEqualTo(pxOtherList))
+	end
+	  #======================================================#
+	 #   STRICT EQUALITY (SAME CONTENT + SAME ORDER)        #
+	#======================================================#
+
+	def IsStrictlyEqualToCS(pxOtherList, pxCaseSensitive)
+		# Strictly equal = same items at same positions (order matters)
+		if not IsList(pxOtherList)
+			return 0
+		end
+		xSeA = @oList._EngineListFromContent()
+		xSeB = StzEngineMarshalList(pxOtherList)
+		nSeResult = StzEngineListEqualsCS(xSeA, xSeB, pxCaseSensitive)
+		StzEngineListFree(xSeB)
+		StzEngineListFree(xSeA)
+		return nSeResult
+	end
+		def IsIdenticalToCS(pxOtherList, pxCaseSensitive)
+			return this.IsStrictlyEqualToCS(pxOtherList, pxCaseSensitive)
+		end
+		def IsEqualToCSXT(pxOtherList, pxCaseSensitive)
+			return this.IsStrictlyEqualToCS(pxOtherList, pxCaseSensitive)
+		end
+	# TRUE if another list holds the same items at the same positions.
+	#
+	#   pxOtherList   the list to compare with
+	#   returns       TRUE or FALSE, as 1 or 0
+	#   note          case counts: IsStrictlyEqualToCS(paOtherList, 0) ignores it; IsIdenticalTo and
+	#                 IsEqualToXT are the same call
+	#   see           IsEqualTo, IsReverseOf
+	def IsStrictlyEqualTo(pxOtherList)
+		return this.IsStrictlyEqualToCS(pxOtherList, 1)
+	end
+		def IsIdenticalTo(pxOtherList)
+			return this.IsStrictlyEqualTo(pxOtherList)
+		end
+		def IsEqualToXT(pxOtherList)
+			return this.IsStrictlyEqualTo(pxOtherList)
+		end
+	  #======================================================#
+	 #   SYMMETRIC DIFFERENCE                               #
+	#======================================================#
+
+	def SymmetricDifferenceCS(pxOtherList, pxCaseSensitive)
+		xA = @oList._EngineListFromContent()
+		oTemp = new stzList(pxOtherList)
+		xB = oTemp._EngineListFromContent()
+		xDiff1 = StzEngineListDifferenceCS(xA, xB, pxCaseSensitive)
+		xDiff2 = StzEngineListDifferenceCS(xB, xA, pxCaseSensitive)
+		xDiff1 = StzEngineListContentToRingList(xDiff1)
+		xDiff2 = StzEngineListContentToRingList(xDiff2)
+		StzEngineListFree(xDiff2)
+		StzEngineListFree(xDiff1)
+		StzEngineListFree(xB)
+		StzEngineListFree(xA)
+		xResult = xDiff1
+		nLen = Len(xDiff2)
+		for i = 1 to nLen
+			xResult + xDiff2[i]
+		end
+		return xResult
+	end
+	# Returns the items found in only one of the two lists.
+	#
+	#   pxOtherList   the list to compare with
+	#   returns       a list
+	#   note          the held list's own items come first, then the other list's; items keep their
+	#                 repeats, so [ 1, 1, 2 ] against [ 2, 3, 3 ] gives [ 1, 1, 3, 3 ]; case counts
+	#                 unless SymmetricDifferenceCS(paOtherList, 0) is used
+	#   see           Difference, Union, CommonItems
+	def SymmetricDifference(pxOtherList)
+		return this.SymmetricDifferenceCS(pxOtherList, 1)
+	end
+	  #======================================================#
+	 #   IS SUBSET / SUPERSET                               #
+	#======================================================#
+
+	def IsSubsetOfCS(pxOtherList, pxCaseSensitive)
+		xA = @oList._EngineListFromContent()
+		oTemp = new stzList(pxOtherList)
+		xB = oTemp._EngineListFromContent()
+		nResult = StzEngineListIsSubsetCS(xA, xB, pxCaseSensitive)
+		StzEngineListFree(xB)
+		StzEngineListFree(xA)
+		return nResult
+	end
+	# TRUE if every item of the list is also in another list.
+	#
+	#   pxOtherList   the list that may contain them all
+	#   returns       TRUE or FALSE, as 1 or 0
+	#   note          the order and the repeats do not matter; case counts unless
+	#                 IsSubsetOfCS(paOtherList, 0) is used
+	#   see           IsSupersetOf, Contains
+	def IsSubsetOf(pxOtherList)
+		return this.IsSubsetOfCS(pxOtherList, 1)
+	end
+	def IsSupersetOfCS(pxOtherList, pxCaseSensitive)
+		oTemp = new stzList(pxOtherList)
+		xA = oTemp._EngineListFromContent()
+		xB = @oList._EngineListFromContent()
+		nResult = StzEngineListIsSubsetCS(xA, xB, pxCaseSensitive)
+		StzEngineListFree(xB)
+		StzEngineListFree(xA)
+		return nResult
+	end
+	# TRUE if every item of another list is also in this list.
+	#
+	#   pxOtherList   the list whose items must all be present
+	#   returns       TRUE or FALSE, as 1 or 0
+	#   note          the order and the repeats do not matter; case counts unless
+	#                 IsSupersetOfCS(paOtherList, 0) is used
+	#   see           IsSubsetOf, ContainsAllOfThese
+	def IsSupersetOf(pxOtherList)
+		return this.IsSupersetOfCS(pxOtherList, 1)
+	end
+	  #======================================================#
+	 #   CONTAINS                                           #
+	#======================================================#
+
+	def ContainsCS(pxItem, pxCaseSensitive)
+		return @oList.ContainsCS(pxItem, pxCaseSensitive)
+	end
+	# TRUE if the list holds an item.
+	#
+	#   pxItem     the item to look for
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       case counts: ContainsCS(pItem, 0) finds b in a B c
+	#   see        ContainsAllOfThese, ContainsOneOfThese
+	def Contains(pxItem)
+		return this.ContainsCS(pxItem, 1)
+	end
+	def ContainsAllOfTheseCS(pxItems, pxCaseSensitive)
+		nCatLen = Len(pxItems)
+		for iCat = 1 to nCatLen
+			if not StzIsTrue(this.ContainsCS(pxItems[iCat], pxCaseSensitive))
+				return 0
+			end
+		end
+		return 1
+	end
+	# TRUE if the list holds every item of a given list.
+	#
+	#   pxItems    the items that must all be present
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       case counts unless ContainsAllOfTheseCS(paItems, 0) is used; an empty list of
+	#              items answers TRUE
+	#   see        ContainsOneOfThese, IsSupersetOf
+	def ContainsAllOfThese(pxItems)
+		return this.ContainsAllOfTheseCS(pxItems, 1)
+	end
+	def ContainsOneOfTheseCS(pxItems, pxCaseSensitive)
+		nCotLen = Len(pxItems)
+		for iCot = 1 to nCotLen
+			if StzIsTrue(this.ContainsCS(pxItems[iCot], pxCaseSensitive))
+				return 1
+			end
+		end
+		return 0
+	end
+	# TRUE if the list holds at least one item of a given list.
+	#
+	#   pxItems    the items to look for
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       case counts unless ContainsOneOfTheseCS(paItems, 0) is used; an empty list of
+	#              items answers FALSE
+	#   see        ContainsAllOfThese, Contains
+	def ContainsOneOfThese(pxItems)
+		return this.ContainsOneOfTheseCS(pxItems, 1)
+	end
+	  #======================================================#
+	 #   IS SAME SIZE AS                                    #
+	#======================================================#
+
+	# TRUE if another list holds as many items as this one.
+	#
+	#   pxOtherList   the list whose size is compared
+	#   returns       TRUE or FALSE, as 1 or 0
+	#   note          HasSameLengthAs is the same call
+	#   see           IsEqualTo, NumberOfItems
+	def IsSameSizeAs(pxOtherList)
+		return this.NumberOfItems() = Len(pxOtherList)
+	end
+		def HasSameLengthAs(pxOtherList)
+			return this.IsSameSizeAs(pxOtherList)
+		end
+	  #======================================================#
+	 #   IS SORTED LIKE                                     #
+	#======================================================#
+
+	# Returns TRUE for any two lists of the same size, whatever their order, though it is meant to compare their orderings.
+	#
+	#   pxOtherList   the list whose ordering is compared
+	#   returns       TRUE or FALSE, as 1 or 0
+	#   note          the test inside it, a find that is compared with greater-or-equal-zero, is
+	#                 true whatever the items are
+	#   warning       it answers TRUE for any two lists of the same size, whatever their order: [ 1,
+	#                 2, 3, 4 ] is "sorted like" [ 10, 30, 20, 40 ] and [ 40, 30, 20, 10 ], and [ b,
+	#                 a, c ] like [ x, y, z ]; only a different size answers FALSE
+	#   see           IsStrictlyEqualTo, IsSameSizeAs
+	def IsSortedLike(pxOtherList)
+		xContent = this.Content()
+		nLen = Len(xContent)
+		nLen2 = Len(pxOtherList)
+		if nLen != nLen2
+			return 0
+		end
+		if nLen < 2
+			return 1
+		end
+		for i = 1 to nLen - 1
+			bThisAsc = BothAreEqual(xContent[i], xContent[i+1]) or StzFindFirst(String(xContent[i+1]), [String(xContent[i])]) >= 0
+			bOtherAsc = BothAreEqual(pxOtherList[i], pxOtherList[i+1]) or StzFindFirst(String(pxOtherList[i+1]), [String(pxOtherList[i])]) >= 0
+			if bThisAsc != bOtherAsc
+				return 0
+			end
+		end
+		return 1
+	end
+	  #======================================================#
+	 #   STARTS WITH / ENDS WITH                            #
+	#======================================================#
+
+	def StartsWithCS(pxItems, pxCaseSensitive)
+		xSwList = @oList._EngineListFromContent()
+		xSwPrefix = StzEngineMarshalList(pxItems)
+		nSwResult = StzEngineListStartsWithListCS(xSwList, xSwPrefix, pxCaseSensitive)
+		StzEngineListFree(xSwPrefix)
+		StzEngineListFree(xSwList)
+		return nSwResult
+	end
+	# TRUE if the list begins with the given items, in that order.
+	#
+	#   pxItems    the items the list must begin with
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       case counts unless StartsWithCS(paItems, 0) is used; an empty list of items
+	#              answers TRUE
+	#   see        EndsWith, IsStrictlyEqualTo
+	def StartsWith(pxItems)
+		return this.StartsWithCS(pxItems, 1)
+	end
+	def EndsWithCS(pxItems, pxCaseSensitive)
+		xEwList = @oList._EngineListFromContent()
+		xEwSuffix = StzEngineMarshalList(pxItems)
+		nEwResult = StzEngineListEndsWithListCS(xEwList, xEwSuffix, pxCaseSensitive)
+		StzEngineListFree(xEwSuffix)
+		StzEngineListFree(xEwList)
+		return nEwResult
+	end
+	# TRUE if the list ends with the given items, in that order.
+	#
+	#   pxItems    the items the list must end with
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       case counts unless EndsWithCS(paItems, 0) is used
+	#   see        StartsWith, IsStrictlyEqualTo
+	def EndsWith(pxItems)
+		return this.EndsWithCS(pxItems, 1)
+	end
+	  #======================================================#
+	 #   ITEMS NOT IN OTHER                                 #
+	#======================================================#
+
+	def ItemsNotInCS(pxOtherList, pxCaseSensitive)
+		return this.DifferenceCS(pxOtherList, pxCaseSensitive)
+	end
+	def ItemsNotIn(pxOtherList)
+		return this.Difference(pxOtherList)
+	end
+	  #======================================================#
+	 #   IS PERMUTATION OF                                  #
+	#======================================================#
+
+	def IsPermutationOfCS(pxOtherList, pxCaseSensitive)
+		# A permutation holds the same items, each as many times: the
+		# multiset equality of stzList.
+		return @oList.IsEqualToCS(pxOtherList, pxCaseSensitive)
+	end
+	# TRUE if another list holds the same items, each as many times, in another (or the same) order.
+	#
+	#   pxOtherList   the list to compare with
+	#   returns       TRUE or FALSE, as 1 or 0
+	#   note          case counts unless IsPermutationOfCS(paOtherList, 0) is used; [ 1, 1, 2 ]
+	#                 is not a permutation of [ 1, 2, 2 ]; it is the same test as IsEqualTo
+	#   see           IsEqualTo, IsStrictlyEqualTo
+	def IsPermutationOf(pxOtherList)
+		return this.IsPermutationOfCS(pxOtherList, 1)
+	end
+end

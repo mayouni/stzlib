@@ -1,0 +1,236 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzReadingRanker -- the Softanzuter's rung S4d: a small model ranks the readings a faculty supposed, narrated.
+#
+# "Is it open on Friday?", after a turn that named the market and then the bakery. A faculty supposes both as
+# readings of "it", the market first. The ranker shows the model the line with the readings as lettered choices and
+# "none of these" last, reads its order in one pass, and answers the model's first reading only when its share
+# reaches the level set; otherwise the machine asks. The model writes no fact: the reading it puts in place is one the
+# faculty supposed.
+#
+# RUNS ON haro.exe with STZ_ENGINE_DIR naming a built engine and STZ_MODELS_DIR holding Qwen3-0.6B-Q8_0.gguf.
+# Run from base/test/regex:  haro reading_ranker_narrated.haro
+# The measure on GAP is base/test/readings (README.md, rung S4d, states its rule).
+
+$vNotRun = []
+
+# the faculty of the turn: the market probably, the bakery apparently; supposed in the reverse order, so the rank
+# and not the order of the calls decides which comes first
+func TurnFaculty(oMind)
+	if Len(oMind.AskXT([ "line", "says", "it" ])) = 0
+		return
+	end
+	oMind.Suppose("turn", "it", "the bakery", 2, "apparently", [ [ "it", "is", "the bakery" ] ], [])
+	oMind.Suppose("turn", "it", "the market", 1, "probably", [ [ "it", "is", "the market" ] ], [])
+end
+
+func Market
+	oMind = StzSoftanzuterQ()
+	oMind.Seed("line", "says", "it")
+	oMind.AddFaculty("turn", "TurnFaculty")
+	oMind.Think("Is it open on Friday?")
+	return oMind
+end
+
+func Joined(vIn)
+	tOut = ""
+	for tX in vIn
+		if tOut != ""
+			tOut = tOut + "|"
+		end
+		tOut = tOut + tX
+	end
+	return tOut
+end
+
+func Raises(tCall)
+	try
+		Eval(tCall)
+	catch oErr
+		return 1
+	end
+	return 0
+end
+
+# 1 when each row's share is at least the next row's
+func Descending(vRows)
+	nRows = Len(vRows)
+	for nAt = 2 to nRows
+		if vRows[nAt][:share] > vRows[nAt - 1][:share]
+			return 0
+		end
+	end
+	return 1
+end
+
+func SharesSum(vRows)
+	fSum = 0.0f
+	for vR in vRows
+		fSum = fSum + vR[:share]
+	end
+	return fSum
+end
+
+func RanksOf(vRows)
+	vOut = []
+	for vR in vRows
+		vOut + String(vR[:rank])
+	end
+	return vOut
+end
+
+func OptionsOf(vRows)
+	vOut = []
+	for vR in vRows
+		vOut + vR[:option]
+	end
+	return vOut
+end
+
+func SortedText(vIn)
+	vOut = vIn
+	nN = Len(vOut)
+	for nI = 2 to nN
+		tOne = vOut[nI]
+		nJ = nI - 1
+		while nJ >= 1
+			if vOut[nJ] > tOne
+				vOut[nJ + 1] = vOut[nJ]
+				nJ = nJ - 1
+			else
+				exit
+			end
+		end
+		vOut[nJ + 1] = tOne
+	end
+	return vOut
+end
+
+tLine = "We walked past the market, then the bakery. Is **it** open on Friday?"
+# a line whose answer the text itself names: a model that reads it puts the bakery first
+tSaysB = "The market is shut all week; the bakery is open on Friday, and that is the place I mean. Is **it** open on Friday? (the answer is B)"
+tModel = StzModelsDir() + "/Qwen3-0.6B-Q8_0.gguf"
+
+Scenario("1. with no model loaded, nothing is ranked and the machine asks")
+	oMind = Market()
+	oR1 = new stzReadingRanker
+	Then("the readings are offered in the faculty's rank order", Joined(oR1.Options(oMind, "it")), "the market|the bakery")
+	Then("no ranking comes back", Len(oR1.Rank(oMind, "it", tLine)), 0)
+	Then("the choice is to ask", oR1.Choice(oMind, "it", tLine), "")
+	Then("and the reason names the missing model", oR1.Why(), "no model ranked the readings of 'it'")
+	Then("the faculty's first reading stays in place", Joined(oMind.Values("it", "is")), "the market")
+EndScenario()
+
+Scenario("2. the level is a share in percent, from 0 to 100")
+	oR2 = new stzReadingRanker
+	Then("it is 0 unless set", oR2.AtLeast(), 0)
+	oR2.SetAtLeast(80)
+	Then("it is kept when set", oR2.AtLeast(), 80)
+	Then("a level above 100 is refused", Raises("oR2.SetAtLeast(101)"), 1)
+	Then("a level below 0 is refused", Raises("oR2.SetAtLeast(-1)"), 1)
+	Then("and a refused level leaves the last one", oR2.AtLeast(), 80)
+EndScenario()
+
+Scenario("3. the prompt: the text, then the readings lettered in rank order, none of these last")
+	oMind = Market()
+	oR3 = new stzReadingRanker
+	tP = oR3.Prompt(oMind, "it", tLine)
+	vA = StzFind("A. the market", tP)
+	vB = StzFind("B. the bakery", tP)
+	vC = StzFind("C. none of these", tP)
+	Then("the market is A", Len(vA), 1)
+	Then("the bakery is B", Len(vB), 1)
+	Then("none of these is C", Len(vC), 1)
+	Then("the text comes before the choices", Yes(Len(StzFind("Is **it** open", tP)) = 1 and StzFind("Is **it** open", tP)[1] < vA[1]), 1)
+	Then("the choices come in that order", Yes(vA[1] < vB[1] and vB[1] < vC[1]), 1)
+	Then("a group with no reading has no option", Len(oR3.Options(oMind, "that")), 0)
+EndScenario()
+
+if FExists(tModel)
+	StzNeuralModelQ(tModel)
+
+	Scenario("4. the model's order: every reading and none of these, the highest share first")
+		oMind = Market()
+		oR4 = new stzReadingRanker
+		vRows = oR4.Rank(oMind, "it", tLine)
+		Then("three rows: two readings and none of these", Len(vRows), 3)
+		Then("the highest share comes first", Descending(vRows), 1)
+		Then("the shares make one whole", Yes(SharesSum(vRows) > 0.999f and SharesSum(vRows) < 1.001f), 1)
+		Then("each reading keeps the faculty's rank, none of these has rank 0", Joined(SortedText(RanksOf(vRows))), "0|1|2")
+		Then("the options are the faculty's two and none of these", Joined(SortedText(OptionsOf(vRows))), "none of these|the bakery|the market")
+		Then("the letters held some of the model's belief", Yes(oR4.Mass() > 0.0f and oR4.Mass() <= 1.0f), 1)
+		Then("Ranking gives the same rows back", Joined(OptionsOf(oR4.Ranking())), Joined(OptionsOf(vRows)))
+		vAgain = oR4.Rank(oMind, "it", tLine)
+		Then("the same call gives the same order", Joined(OptionsOf(vAgain)), Joined(OptionsOf(vRows)))
+		Then("and the same first share", Yes(Near(vAgain[1][:share], vRows[1][:share], 0.000001f)), 1)
+		Then("a group with no reading is not ranked", Len(oR4.Rank(oMind, "that", tLine)), 0)
+	EndScenario()
+
+	Scenario("5. the level decides: below it the machine asks, and the world in place is left as it was")
+		oMind = Market()
+		oR5 = new stzReadingRanker
+		oR5.SetAtLeast(100)
+		Then("at 100 percent the machine asks", oR5.PutChoice(oMind, "it", tSaysB), "")
+		Then("the reason says ask", Right(oR5.Why(), 5), ": ask")
+		Then("the faculty's first reading stays in place", Joined(oMind.Values("it", "is")), "the market")
+	EndScenario()
+
+	Scenario("6. at or above the level, the model's first reading is put in place")
+		oMind = Market()
+		oR6 = new stzReadingRanker
+		vRows = oR6.Rank(oMind, "it", tSaysB)
+		Then("the model puts the bakery first when the text says so", vRows[1][:option], "the bakery")
+		Then("which the faculty ranked second", vRows[1][:rank], 2)
+		oR6.SetAtLeast(Floor(vRows[1][:share] * 100.0f))
+		Then("at a level its share reaches, the bakery is the choice", oR6.PutChoice(oMind, "it", tSaysB), "the bakery")
+		Then("and it is the reading in place: the machine answers for the bakery", Joined(oMind.Values("it", "is")), "the bakery")
+		Then("the reason names the share and the faculty's rank", Yes(Len(StzFind("(the faculty ranked it 2)", oR6.Why())) = 1), 1)
+		Then("nothing is chosen for the calls that follow", Len(oMind.Chosen()), 0)
+		oR6.SetAtLeast(Floor(vRows[1][:share] * 100.0f) + 1)
+		oMind2 = Market()
+		Then("one percent above its share, the machine asks", oR6.PutChoice(oMind2, "it", tSaysB), "")
+		Then("and the market stays in place", Joined(oMind2.Values("it", "is")), "the market")
+	EndScenario()
+
+	Scenario("7. none of these first is never answered, whatever its share")
+		oMind = Market()
+		oR7 = new stzReadingRanker
+		tNoneLine = "The market and the bakery were named before. Is **it** open on Friday? It means the post office, which is neither of them. (the answer is C)"
+		vRows = oR7.Rank(oMind, "it", tNoneLine)
+		Then("the model puts none of these first when the text says so", vRows[1][:option], "none of these")
+		Then("at level 0 the machine still asks", oR7.Choice(oMind, "it", tNoneLine), "")
+		Then("and the reason names none of these", Yes(Len(StzFind("none of these", oR7.Why())) = 1), 1)
+	EndScenario()
+
+	Scenario("8. the ranking is a model call the journal records and replays")
+		tDir = StzReplace(SysGet("TEMP"), Char(92), "/") + "/stz_reading_ranker_" + StzEngineCryptoRandomHex(6)
+		StzEngineDirCreatePath(tDir)
+		tFile = tDir + "/rank.journal"
+		StzOpenModelJournal(tFile)
+		oMind = Market()
+		oR8 = new stzReadingRanker
+		vFirst = oR8.Rank(oMind, "it", tLine)
+		vReplay = oR8.Rank(oMind, "it", tLine)
+		StzCloseModelJournal()
+		Then("the replayed order is the order", Joined(OptionsOf(vReplay)), Joined(OptionsOf(vFirst)))
+		Then("and the first share, to a millionth", Yes(Near(vReplay[1][:share], vFirst[1][:share], 0.000001f)), 1)
+		Then("the journal holds the call", Yes(Len(StzFind("options", Read(tFile))) > 0), 1)
+		StzEngineFileDelete(tFile)
+		StzEngineDirDelete(tDir)
+	EndScenario()
+else
+	$vNotRun + ("scenarios 4 to 8: no model at " + tModel)
+end
+
+for t in $vNotRun
+	? "NOT RUN: " + t
+end
+Summary()
+
+func Yes(bValue)
+	if bValue
+		return 1
+	end
+	return 0
+end

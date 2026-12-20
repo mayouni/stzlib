@@ -30,14 +30,113 @@
 # the listeners opened in this process: [ [ class, host, port, loopback ], ... ]
 $aStzListeners = []
 
+# the credential the NEXT listener requires of its callers, "" for none; read and cleared by StzNoteListener
+$tStzListenCredential = ""
+# the listener classes a program has opened to the network on purpose, with no credential: [ [ class, reason ], ... ]
+$aStzOpenListeners = []
+
 # THE LISTENER DOOR: every Listen / Start in the library calls this before
 # the socket opens, so stzExposure can say what is listening.
+#
+# A listener beyond the loopback with no credential is refused here, before the socket opens
+# (RADAR-TOOLDOOR-01 (a), 2026-12-17, after a bridge that listened on every interface ran
+# commands for anyone who could reach it). A credential is declared by the caller just before it
+# listens (StzListenerCredential: signed requests, a mounted login, mutual TLS); a listener meant
+# to be open with none is named by the program, with its reason (StzAllowOpenListener).
 func StzNoteListener(pcClass, pcHost, pnPort)
 	_cH_ = "" + pcHost
-	_bLoop_ = (_cH_ = "127.0.0.1" or _cH_ = "localhost" or _cH_ = "::1")
+	_bLoop_ = StzIsLoopbackHost(_cH_)
+	_cCred_ = $tStzListenCredential
+	$tStzListenCredential = ""
 	# a shut door (stzExposureResponder, W6) refuses here, before the socket opens
 	StzDoorCheck("listener", pcClass, pcClass, 1 - _bLoop_)
+	# a text that is no address cannot be reached by any machine: the engine refuses it, as before
+	if _bLoop_ = 0 and StzIsAddressText(_cH_) = 1
+		_cOpen_ = StzOpenListenerReason(pcClass)
+		_cWhere_ = _cH_ + ":" + pnPort
+		if _cCred_ = "" and _cOpen_ = ""
+			_cWhy_ = "a listener on " + _cWhere_ + " is reachable from other machines and requires no credential"
+			StzNoteRefusal("listen.refused", "" + pcClass, _cWhere_, _cWhy_)
+			stzraise("" + pcClass + ": " + _cWhy_ + " -- require one first (signed requests, a login, " +
+				"mutual TLS), bind 127.0.0.1, or name it open on purpose with StzAllowOpenListener(class, reason)")
+		ok
+		if _cCred_ != ""
+			StzNoteFact("listen.wide", "" + pcClass, _cWhere_, "credential: " + _cCred_)
+		else
+			StzNoteFact("listen.wide", "" + pcClass, _cWhere_, "open on purpose: " + _cOpen_)
+		ok
+	ok
 	$aStzListeners + [ "" + pcClass, _cH_, pnPort, _bLoop_ ]
+
+# Declares the credential the next listener requires of every caller, so it may open beyond the loopback.
+#
+#   pcWhat     what a caller must present, such as "signed requests" or "mutual TLS"
+#   note       read and cleared by the next listener this process opens; a door that knows its
+#              server requires a credential calls it just before it listens
+#   see        StzNoteListener, StzAllowOpenListener
+func StzListenerCredential(pcWhat)
+	$tStzListenCredential = "" + pcWhat
+
+# Names a listener class this program opens to the network with no credential, and records why.
+#
+#   pcClass    the class as it reaches the door, such as "stzTcpServer" or "stzReactor.http"
+#   pcReason   why it is open; an empty reason raises an error
+#   see        StzNoteListener, StzForgetOpenListeners
+func StzAllowOpenListener(pcClass, pcReason)
+	if ring_trim("" + pcReason) = ""
+		stzraise("StzAllowOpenListener: say why " + pcClass + " is open to the network with no credential")
+	ok
+	$aStzOpenListeners + [ StzLower("" + pcClass), "" + pcReason ]
+
+# Forgets every listener class named open, so each needs a credential again beyond the loopback.
+func StzForgetOpenListeners()
+	$aStzOpenListeners = []
+
+# Returns why a listener class was named open, or the empty text when it was not.
+#
+#   pcClass    the class as it reaches the door
+#   returns    the reason given to StzAllowOpenListener, or ""
+func StzOpenListenerReason(pcClass)
+	_c_ = StzLower("" + pcClass)
+	_n_ = len($aStzOpenListeners)
+	for _i_ = 1 to _n_
+		if $aStzOpenListeners[_i_][1] = _c_
+			return $aStzOpenListeners[_i_][2]
+		ok
+	next
+	return ""
+
+# Returns 1 when a text is made of the characters an address or host name uses, 0 otherwise.
+#
+#   pcHost     the address a listener binds
+#   returns    1 or 0; an empty text, or one holding a space or another sign, is 0
+func StzIsAddressText(pcHost)
+	_c_ = "" + pcHost
+	_n_ = len(_c_)
+	if _n_ = 0
+		return 0
+	ok
+	_cOk_ = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-[]%"
+	for _i_ = 1 to _n_
+		if StzFindFirst(_c_[_i_], _cOk_) = 0
+			return 0
+		ok
+	next
+	return 1
+
+# Returns 1 when a host names this machine only: localhost, ::1, or an address 127.x.x.x.
+#
+#   pcHost     the address a listener binds
+#   returns    1 or 0
+func StzIsLoopbackHost(pcHost)
+	_c_ = StzLower(ring_trim("" + pcHost))
+	if _c_ = "localhost" or _c_ = "::1" or _c_ = "[::1]"
+		return 1
+	ok
+	if StzLeft(_c_, 4) = "127."
+		return 1
+	ok
+	return 0
 
 func StzListeners()
 	return $aStzListeners

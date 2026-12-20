@@ -1,0 +1,273 @@
+# The shared refusal cases of the logic core's two courts (HARO-LOGIC-CASES-01).
+#
+# Haro's court (`haro check`, the WORLD and ASK strata) and the engine's court (stz_logic, tiers 1 and 2) must
+# refuse the same programs. This file is the one list both run: stzlib's guard
+# base/test/logic/logic_court_cases_narrated.haro runs it through the engine, and Haro's guard runs it through
+# Haro's court. A case that one court refuses and the other admits fails a guard, and is a finding for both desks.
+#
+# THE FORM
+#   A line beginning with '#' is a comment, outside any case.
+#   A case opens with a header line:   == <id> | t1: <verdict> | t2: <verdict>
+#     t1 is tier 1 (rules to a fixed point; Haro's WORLD). t2 is tier 2 (questions; Haro's ASK).
+#     A verdict is ADMITTED, a refusal code from the table below, or '-' when the case says nothing of that tier.
+#   The lines after the header, up to the next header, are the program, in the engine's text form
+#   (SOFTANZA_LOGIC_CORE.md, "The program form"). A line holding only '---' ends one part and begins the next:
+#   each part is declared after the one before, and the verdict is the first refusal met, or ADMITTED when every
+#   part is admitted.
+#   Ids are unique. Blank lines inside a program are kept and mean nothing.
+#
+# THE CODES. The engine's spellings are committed (stzlib R1 de38985d1, R4 a6c326632) and its guards hold them.
+# Haro's desk proposed spellings of its own on 2026-12-02, and the last two on 2026-12-15 (haro D99 (c), haro 3f33886;
+# softanza mailbox haro-charter.md); each maps to one code:
+#
+#   engine code                   Haro's proposal              refused before anything runs
+#   LOGIC-UNSAFE-HEAD             UNBOUND_HEAD_VARIABLE        a head variable no positive premise binds (tier 1)
+#   LOGIC-UNSAFE-NEGATION         UNBOUND_NEGATED_VARIABLE     a named variable under 'not' no positive premise binds (tier 1)
+#   LOGIC-NEGATION-CYCLE          NEGATION_CYCLE               a predicate that depends on its own negation
+#   LOGIC-ARITY                   ARITY_TWICE                  one predicate with two numbers of arguments
+#   LOGIC-BUDGET-UNREADABLE       BUDGET_UNREADABLE            '#budget' not a whole number from 1 to 1,000,000,000
+#   LOGIC-STEPS-UNREADABLE        (BUDGET_UNREADABLE)          '#steps' not a whole number from 1 to 1,000,000,000 (tier 2)
+#   LOGIC-DEPTH-UNREADABLE        (BUDGET_UNREADABLE)          '#depth' not a whole number from 1 to 10,000 (tier 2)
+#   LOGIC-UNSAFE-COMPARISON       UNBOUND_COMPARED_VARIABLE    a comparison variable no positive premise binds (tier 1)
+#   LOGIC-ARITY-LIMIT             ARITY_OVER_LIMIT             a predicate with more than 32 arguments
+#
+# Two codes are the engine's alone and Haro's court is not asked to match them:
+#   LOGIC-SYNTAX      the engine's text form is not Haro's; a case expecting it holds the engine to its own form.
+#   (Haro's) RELATION_UNDECLARED   only Haro holds the declaration of a world, so no case here expects it.
+#
+# The two tiers differ by design, and the cases say so: tier 2 keeps a fact or a head with unknowns (id(X, X).) and
+# judges a goal under 'not' when it is asked (LOGIC-FLOUNDER, at run time, outside this file).
+
+# ---------------------------------------------------------------- admitted: the forms each court must keep
+
+== admit-facts | t1: ADMITTED | t2: ADMITTED
+edge(a, b).
+edge(b, c).
+
+== admit-closure | t1: ADMITTED | t2: ADMITTED
+edge(a, b).
+path(X, Y) :- edge(X, Y).
+path(X, Z) :- path(X, Y), edge(Y, Z).
+
+== admit-negation-of-a-lower-layer | t1: ADMITTED | t2: ADMITTED
+node(a).
+node(b).
+edge(a, b).
+alone(X) :- node(X), not edge(X, _).
+
+== admit-negation-of-a-derived-lower-layer | t1: ADMITTED | t2: ADMITTED
+q(a).
+s(b).
+r(X) :- s(X).
+p(X) :- q(X), not r(X).
+
+== admit-negation-beside-positive-recursion | t1: ADMITTED | t2: ADMITTED
+node(a).
+node(b).
+edge(a, b).
+path(X, Y) :- edge(X, Y).
+path(X, Z) :- path(X, Y), edge(Y, Z).
+unreached(X) :- node(X), not path(a, X).
+
+== admit-premise-order-does-not-matter | t1: ADMITTED | t2: ADMITTED
+q(a).
+p(X) :- not r(X), q(X).
+
+== admit-comparison-bound-later | t1: ADMITTED | t2: ADMITTED
+age(a, 3).
+age(b, 5).
+older(X, Y) :- X != Y, age(X, A), age(Y, B), A > B.
+
+== admit-anonymous-under-not | t1: ADMITTED | t2: ADMITTED
+q(a).
+p(X) :- q(X), not r(X, _).
+
+== admit-zero-arity | t1: ADMITTED | t2: ADMITTED
+edge(a, b).
+done :- edge(a, _).
+quiet :- not done.
+
+== admit-constants-of-every-kind | t1: ADMITTED | t2: ADMITTED
+city("New York", 8336817).
+ratio(a, 2.5).
+debt(a, -3).
+
+== admit-two-parts | t1: ADMITTED | t2: ADMITTED
+edge(a, b).
+---
+path(X, Y) :- edge(X, Y).
+
+== admit-arity-32 | t1: ADMITTED | t2: ADMITTED
+wide(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32).
+
+== admit-budget-least | t1: ADMITTED | t2: -
+#budget 1.
+edge(a, b).
+
+== admit-budget-most | t1: ADMITTED | t2: -
+#budget 1000000000.
+edge(a, b).
+
+== admit-steps-and-depth-at-their-limits | t1: - | t2: ADMITTED
+#steps 1000000000.
+#depth 10000.
+edge(a, b).
+
+# ---------------------------------------------------------------- an unsafe head
+
+== head-variable-bound-by-nothing | t1: LOGIC-UNSAFE-HEAD | t2: ADMITTED
+q(a).
+p(X) :- q(Y).
+
+== fact-with-a-variable | t1: LOGIC-UNSAFE-HEAD | t2: ADMITTED
+p(X).
+
+== head-anonymous-variable | t1: LOGIC-UNSAFE-HEAD | t2: ADMITTED
+q(a).
+p(_) :- q(a).
+
+== head-variable-bound-only-under-not | t1: LOGIC-UNSAFE-HEAD | t2: ADMITTED
+q(a).
+p(X) :- q(a), not r(X).
+
+== head-variable-bound-only-by-a-comparison | t1: LOGIC-UNSAFE-HEAD | t2: ADMITTED
+q(a).
+p(X) :- q(Y), X = Y.
+
+== head-variable-unbound-in-a-later-part | t1: LOGIC-UNSAFE-HEAD | t2: ADMITTED
+q(a).
+---
+p(X, Y) :- q(X).
+
+# ---------------------------------------------------------------- an unsafe negation
+
+== negated-variable-bound-by-nothing | t1: LOGIC-UNSAFE-NEGATION | t2: ADMITTED
+q(a).
+p(X) :- q(X), not r(Y).
+
+== negated-variable-bound-only-by-another-negation | t1: LOGIC-UNSAFE-NEGATION | t2: ADMITTED
+q(a).
+p(X) :- q(X), not r(Y), not s(Y).
+
+== negated-variable-of-a-zero-arity-head | t1: LOGIC-UNSAFE-NEGATION | t2: ADMITTED
+q(a).
+none :- q(a), not r(Y).
+
+# ---------------------------------------------------------------- an unsafe comparison
+
+== comparison-variable-bound-by-nothing | t1: LOGIC-UNSAFE-COMPARISON | t2: ADMITTED
+q(1).
+p(X) :- q(X), X < Y.
+
+== inequality-variable-bound-by-nothing | t1: LOGIC-UNSAFE-COMPARISON | t2: ADMITTED
+q(1).
+p(X) :- q(X), X != Y.
+
+# ---------------------------------------------------------------- recursion through negation
+
+== negation-of-itself | t1: LOGIC-NEGATION-CYCLE | t2: LOGIC-NEGATION-CYCLE
+q(a).
+p(X) :- q(X), not p(X).
+
+== negation-cycle-of-two | t1: LOGIC-NEGATION-CYCLE | t2: LOGIC-NEGATION-CYCLE
+q(a).
+p(X) :- q(X), not r(X).
+r(X) :- p(X).
+
+== negation-cycle-through-positive-steps | t1: LOGIC-NEGATION-CYCLE | t2: LOGIC-NEGATION-CYCLE
+d(a).
+a(X) :- d(X), not b(X).
+b(X) :- c(X).
+c(X) :- a(X).
+
+== negation-cycle-of-zero-arity | t1: LOGIC-NEGATION-CYCLE | t2: LOGIC-NEGATION-CYCLE
+p :- not q.
+q :- not p.
+
+== negation-cycle-closed-by-a-later-part | t1: LOGIC-NEGATION-CYCLE | t2: LOGIC-NEGATION-CYCLE
+q(a).
+p(X) :- q(X), not r(X).
+---
+r(X) :- p(X).
+
+# ---------------------------------------------------------------- one predicate, two arities
+
+== arity-twice-in-facts | t1: LOGIC-ARITY | t2: LOGIC-ARITY
+p(a).
+p(a, b).
+
+== arity-twice-in-a-premise | t1: LOGIC-ARITY | t2: LOGIC-ARITY
+p(a).
+q(X) :- p(X, Y).
+
+== arity-twice-under-not | t1: LOGIC-ARITY | t2: LOGIC-ARITY
+p(a).
+r(a).
+q(X) :- r(X), not p(X, X).
+
+== arity-zero-and-one | t1: LOGIC-ARITY | t2: LOGIC-ARITY
+p.
+p(a).
+
+== arity-twice-across-parts | t1: LOGIC-ARITY | t2: LOGIC-ARITY
+p(a).
+---
+p(a, b).
+
+== arity-33 | t1: LOGIC-ARITY-LIMIT | t2: LOGIC-ARITY-LIMIT
+wide(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33).
+
+# ---------------------------------------------------------------- a budget that cannot be read
+
+== budget-a-word | t1: LOGIC-BUDGET-UNREADABLE | t2: -
+#budget lots.
+edge(a, b).
+
+== budget-zero | t1: LOGIC-BUDGET-UNREADABLE | t2: -
+#budget 0.
+edge(a, b).
+
+== budget-negative | t1: LOGIC-BUDGET-UNREADABLE | t2: -
+#budget -5.
+edge(a, b).
+
+== budget-not-whole | t1: LOGIC-BUDGET-UNREADABLE | t2: -
+#budget 2.5.
+edge(a, b).
+
+== budget-past-the-most | t1: LOGIC-BUDGET-UNREADABLE | t2: -
+#budget 1000000001.
+edge(a, b).
+
+== steps-zero | t1: - | t2: LOGIC-STEPS-UNREADABLE
+#steps 0.
+edge(a, b).
+
+== steps-past-the-most | t1: - | t2: LOGIC-STEPS-UNREADABLE
+#steps 1000000001.
+edge(a, b).
+
+== depth-past-the-most | t1: - | t2: LOGIC-DEPTH-UNREADABLE
+#depth 10001.
+edge(a, b).
+
+== depth-a-word | t1: - | t2: LOGIC-DEPTH-UNREADABLE
+#depth deep.
+edge(a, b).
+
+# ---------------------------------------------------------------- the tiers differ by design
+
+== compound-terms | t1: LOGIC-SYNTAX | t2: ADMITTED
+append([], L, L).
+append([H | T], L, [H | R]) :- append(T, L, R).
+
+== head-with-unknowns-only | t1: LOGIC-UNSAFE-HEAD | t2: ADMITTED
+id(X, X).
+
+# ---------------------------------------------------------------- the engine's own text form
+
+== syntax-empty-body | t1: LOGIC-SYNTAX | t2: LOGIC-SYNTAX
+p(a) :- .
+
+== syntax-no-final-point | t1: LOGIC-SYNTAX | t2: LOGIC-SYNTAX
+p(a)

@@ -1768,6 +1768,7 @@ mod tests {
 
     #[test]
     fn lines_parse_as_the_zig_reads_them() {
+        let _serial = crate::ocr_error::serial();
         let l = parse(b"t1=conv(x,c0;s=2,2;p=1,1;dw=0;r=4)").expect("a line");
         assert_eq!((l.out, l.op), (&b"t1"[..], &b"conv"[..]));
         assert_eq!(l.inputs, vec![&b"x"[..], &b"c0"[..]]);
@@ -1787,6 +1788,7 @@ mod tests {
 
     #[test]
     fn input_specs_and_output_parts() {
+        let _serial = crate::ocr_error::serial();
         let s = in_spec(b"x:4:a:1,3,48,192").expect("a spec");
         assert_eq!((s.rank, s.dims, s.n), (4, [192, 48, 3, 1], 27648));
         let five = in_spec(b"x1:5:b:1,2,3,4,5").expect("a spec");
@@ -1803,6 +1805,7 @@ mod tests {
 
     #[test]
     fn sizes_and_sentences() {
+        let _serial = crate::ocr_error::serial();
         assert_eq!(elems([2, 3, 1, 1]), 6);
         assert_eq!(elems([2, 0, 1, 1]), -1);
         assert_eq!(elems([1 << 20, 1 << 9, 1, 1]), -1);

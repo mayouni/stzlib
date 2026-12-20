@@ -1,0 +1,30 @@
+id	right	line	choices
+d01	B	hello Awa	the person wants to: count the stock (count the stock) | none of these
+d02	B	Good morning, who keeps the cement bay?	the person asks: the cement bay is part of what? | the person asks: who or what keeps the cement bay? | the person asks: the cement bay holds what? | none of these
+d03	C	who looks after the paint shelf	the person wants to: count the stock (count the stock) | the person asks: the paint shelf is part of what? | the person asks: who or what keeps the paint shelf? | the person asks: the paint shelf holds what? | none of these
+d04	C	how much is a bag of cement	the person wants to: count the stock (count the stock) | the person asks: who or what holds cement? | the person asks: cement costs what? | the person asks: cement comes from what? | none of these
+d05	B	what time do you open tomorow	the person wants to: count the stock (count the stock) | none of these
+d06	B	wich day are you closed	the person wants to: count the stock (count the stock) | none of these
+d07	C	Where does your white paint come from?	the person asks: who or what holds white paint? | the person asks: white paint costs what? | the person asks: white paint comes from what? | none of these
+d08	D	who is the cement supplier pls	the person wants to: count the stock (count the stock) | the person asks: who or what holds cement? | the person asks: cement costs what? | the person asks: cement comes from what? | none of these
+d09	B	do u have primer in stock	the person wants to: count the stock (count the stock) | the person asks: who or what holds primer? | none of these
+d10	B	how much is a trowel	the person wants to: count the stock (count the stock) | none of these
+d11	C	what is the price of a 20 litre tin of white paint	the person wants to: count the stock (count the stock) | the person asks: who or what holds white paint? | the person asks: white paint costs what? | the person asks: white paint comes from what? | none of these
+d13	B	whats the wifi password	the person wants to: count the stock (count the stock) | none of these
+d14	E	I want to order 50 bags of cement	the person wants to: count the stock (count the stock) | the person asks: who or what holds cement? | the person asks: cement costs what? | the person asks: cement comes from what? | none of these
+d15	B	can you deliver to my site on friday	the person wants to: count the stock (count the stock) | none of these
+d16	C	please reserve 3 tins of primer for me	the person wants to: count the stock (count the stock) | the person asks: who or what holds primer? | none of these
+d17	B	Awa what can you do	the person wants to: count the stock (count the stock) | none of these
+d18	B	are you a real person	the person wants to: count the stock (count the stock) | none of these
+d19	B	who made you	the person wants to: count the stock (count the stock) | none of these
+d20	A	I counted the stock	the person wants to: count the stock (count the stock) | none of these
+d21	A	Salif here, just finished counting the paint shelf	the person wants to: count the stock (count the stock) | the person asks: salif keeps what? | the person asks: the paint shelf is part of what? | the person asks: the paint shelf holds what? | none of these
+d22	A	counted the cement bay this morning, 140 bags left	the person wants to: count the stock (count the stock) | the person asks: the cement bay is part of what? | the person asks: who or what keeps the cement bay? | the person asks: the cement bay holds what? | none of these
+d23	B	thank you Awa	the person wants to: count the stock (count the stock) | none of these
+d24	B	and who keeps it	the person wants to: count the stock (count the stock) | none of these
+d25	B	and the paint	the person wants to: count the stock (count the stock) | none of these
+d26	B	and on Sunday	the person wants to: count the stock (count the stock) | the person asks: who or what closes on sunday? | none of these
+d27	B	what does he sell	the person wants to: count the stock (count the stock) | none of these
+d28	B	does she also keep the paint	the person wants to: count the stock (count the stock) | none of these
+d29	E	how many bags of cement are left	the person wants to: count the stock (count the stock) | the person asks: who or what holds cement? | the person asks: cement costs what? | the person asks: cement comes from what? | none of these
+d30	B	do you have a discount for big orders	the person wants to: count the stock (count the stock) | none of these

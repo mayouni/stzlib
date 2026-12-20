@@ -11,7 +11,11 @@
 //! Pure Rust: the standard library and stz_gpunum (the number conversions, which stz_gpucore re-exports as `num`);
 //! no C, no call to the system, no device. The three files were parts D1 and D2 of GPU-SPLIT-01 in stz_gpu's `src/`
 //! and moved here as they were; their own heads say what each ports and where each differs from the Zig.
+//! `host` (gpu_host.zig, the host contract's numbers: pure arithmetic) joined them from stz_gpu's `src/` with
+//! GPUOPS-SHARED-01, so the checker stz_gpuops and the browser build read it here.
 
+// the host contract's numbers (gpu_host.zig), which the checker, the fuzzer and the browser build all ask
+pub mod host;
 pub mod wgsl;
 // part D2: the spec interpreter and its sanitizer, the fragment stage
 pub mod wgsl_fragment;

@@ -211,12 +211,17 @@ fn number(item: &Item) -> Option<f64> {
 /// The `rows * cols` values of the data, row by row, narrowed to f32: Ok(None) when the data is not of that shape (the
 /// Zig's 0), Err for an item of the wrong kind. Rows when the first item is a list, else flat.
 fn read_values(data: &[Item], rows: usize, cols: usize) -> Result<Option<Vec<f32>>, String> {
-    let want = rows * cols;
+    let Some(want) = rows.checked_mul(cols) else { return Ok(None) };
+    let row_form = matches!(data.first(), Some(Item::List(_)));
+    // RUST-NEURALMEM-01: reserve only what the data can hold -- its length flat, rows x cols in rows (each row must
+    // hold cols numbers to be read) -- never the declared rows x cols alone. A declared 65536 x 65536 tensor with one
+    // value reserved 16 GiB before the shape check answered 0; the answers are unchanged, the reservation is gone.
+    let bound = if row_form { data.len().saturating_mul(cols) } else { data.len() };
     let mut out: Vec<f32> = Vec::new();
-    if out.try_reserve_exact(want).is_err() {
+    if out.try_reserve_exact(want.min(bound)).is_err() {
         return Ok(None);
     }
-    if matches!(data.first(), Some(Item::List(_))) {
+    if row_form {
         if data.len() != rows {
             return Ok(None);
         }

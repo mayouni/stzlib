@@ -1,0 +1,7 @@
+note: the top level's own body compiled, but it calls functions
+      that did not. Running it measures how far it gets, and a
+      result it produces is NOT certified correct.
+logic arity guard -- library: <switch-folder>/stz_logic-arity.dll
+  FAIL the guard raised and stopped: Haro refused this statement (a name begins with its type's letter -- `t` has none; written `t`, line 45 of logic_arity_guard.haro) and did not compile it -- running past it would give a wrong answer
+
+logic arity guard: 0 passed, 1 failed, 8 not run, of 9 assertions

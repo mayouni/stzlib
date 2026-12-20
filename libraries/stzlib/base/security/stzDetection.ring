@@ -219,6 +219,27 @@ class stzDetection from stzObject
 	def Meaning()
 		return @cMeaning
 
+	# Returns the kind that must follow the watched one, in a sequence.
+	#
+	#   returns    a text; empty until ThenKind sets it
+	#   see        ThenKind, Kind
+	def FollowingKind()
+		return @cThenKind
+
+	# Returns the window of a burst or a sequence, in milliseconds of event wall time.
+	#
+	#   returns    a number; 0 until Within sets it
+	#   see        Within
+	def WindowMs()
+		return @nWindowMs
+
+	# Returns how many events of the watched kind make a burst.
+	#
+	#   returns    a number; 0 until Repeats sets it
+	#   see        Repeats
+	def RepeatCount()
+		return @nRepeats
+
 	# Sets the event kind to watch, and makes the shape any when no shape was chosen yet.
 	#
 	#   pcKind     the event kind to watch, trimmed and put in lower case

@@ -6,6 +6,13 @@
 #
 #   STZ_ZIG_DLL=<path> STZ_RUST_DLL=<path> haro seam_gate.haro
 #
+# A group renamed at its switch registers its new names AFTER the Zig's (SOFTANZUTER-NAME-01: stz_agentslots adds the
+# eleven stzengineagentslot* names behind the Zig's 31). STZ_SEAM_ADDED names them, comma-separated and in order; the
+# gate then reads the Zig's names in place as before and requires the Rust's tail to be exactly those names. Unset, no
+# name may be added.
+#
+#   STZ_ZIG_DLL=<path> STZ_RUST_DLL=<path> STZ_SEAM_ADDED=<n1,n2,...> haro seam_gate.haro
+#
 # Exit code 0 when the two lists are identical; 1 otherwise; 2 when a library is missing.
 
 tZig = SysGet("STZ_ZIG_DLL")
@@ -29,6 +36,41 @@ end
 vZ = NamesOf(tZig)
 vR = NamesOf(tRust)
 nBad = 0
+# the names a ruling adds: cut from the Rust's tail, which must be exactly them, in order
+vAdded = []
+tAdded = SysGet("STZ_SEAM_ADDED")
+if tAdded != ""
+	tLow = Lower(tAdded) + ","
+	tCur = ""
+	for i = 1 to Len(tLow)
+		if tLow[i] = ","
+			if Trim(tCur) != ""  vAdded + Trim(tCur)  end
+			tCur = ""
+		else
+			tCur = tCur + tLow[i]
+		end
+	end
+end
+nAdded = Len(vAdded)
+if nAdded > 0
+	if Len(vR) < nAdded
+		? "  Rust registers " + String(Len(vR)) + " entries, fewer than the " + String(nAdded) + " added names"
+		nBad = nBad + 1
+	else
+		nFrom = Len(vR) - nAdded
+		for i = 1 to nAdded
+			if Lower(vR[nFrom + i]) != Trim(vAdded[i])
+				? "  added name " + String(i) + ": expected " + Trim(vAdded[i]) + ", Rust " + vR[nFrom + i]
+				nBad = nBad + 1
+			end
+		end
+		vKept = []
+		for i = 1 to nFrom
+			vKept + vR[i]
+		end
+		vR = vKept
+	end
+end
 # position by position: a Reg table is read in order, and a name a table registers twice (string's
 # stzenginestringremove, at 105 and 106) must sit at the same two places on both sides -- a map from name to one
 # position cannot say that, so the gate compares the two lists entry by entry
@@ -58,6 +100,10 @@ for i = 1 to Len(vR)
 	end
 end
 if nBad = 0
+	if nAdded > 0
+		? "seam gate: PASS -- " + String(Len(vZ)) + " names, identical and in the same order, and the " + String(nAdded) + " added names after them"
+		Shutdown(0)
+	end
 	? "seam gate: PASS -- " + String(Len(vZ)) + " names, identical and in the same order"
 	Shutdown(0)
 end

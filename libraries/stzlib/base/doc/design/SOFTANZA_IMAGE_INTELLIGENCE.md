@@ -254,3 +254,37 @@ formats and EXIF a phone produces, codes, quality, the weakest faculty (captions
 | **Face identification** | REFUSED by default (the governance of section 1.4) | not planned; a consented one-to-one match would need the author's explicit ruling and its own ledger rules |
 | **Other codes**: Micro QR, PDF417, Data Matrix, Code 39, ITF, Codabar, GS1 DataBar, and a QR with a logo or damage beyond Reed-Solomon | IM9c reads the four symbologies a person scans most (QR, EAN-13/8, UPC-A, Code 128); each more needs its own tables and its own independent generator and oracle | a consumer that scans one of them; then the same method: a generator that is not the decoder, a dev set, a rule written before a fresh judging set |
 | **HEIC and AVIF** | no vendored decoder (patents for HEVC, size for AV1). The Windows decoder (WIC) is the route here: the extensions are installed on the author's machine (measured 2026-11-04). It was NOT built in IM9b because no independent file maker exists to check it against (needs `pillow-heif` or another tool: a download, the author's word) | the author's yes to that download, or a consumer that sends HEIC or AVIF; a platform without a decoder (Linux, the browser edge) would then reopen a vendored one |
+
+## 6. IM10, the vision harness's requests (taken 2026-12-17): where a pixel's centre is
+
+**One convention for the plane.** An *image point* counts pixels from 1, and the centre of the k-th pixel is at k:
+the first pixel covers 0.5 to 1.5. Every point stzImage takes or gives is an image point: `StzEngineImageAt`, the
+boxes of the finders, the corners of a code, and the points the matrix calls take (`StzPerspectiveMatrix`,
+`StzAffineMatrix`, `StzRotationMatrix`). The nine numbers of a matrix are in the engine's coordinates, where the first
+pixel's centre is 0, as in OpenCV's warp (`engine/src/image_geom.zig`); the matrix calls make that shift themselves.
+stzCanvas draws with the edges of its pixels at whole numbers, so a *canvas point* (x, y) is the image point
+(x + 0.5, y + 0.5). `base/image/stzImagePoint.haro` names the move both ways: `StzImagePointFromCanvas` and
+`StzCanvasPointFromImage`, the number's kind kept (an integer or a decimal gives an exact decimal, a float a float).
+Guard: `base/test/image/image_point_narrated.haro`, 15 assertions; 7 faults planted in copies of the file, each caught.
+
+**Measured 2026-12-20**, on the canvas's own render with no warp: six dots drawn at canvas points have the centre of
+their pixels at x + 0.5, y + 0.5 to the hundredth, counted by threshold and by weight; a square drawn over canvas 20
+to 60 covers pixels 21 to 60.
+
+**What it explains.** The vision harness tied a skewed picture back to its board with four points and found every
+dot within 1.12 pixels (its REQ-02, `probes/calibration/tie_picture.haro`, read at harness-vision `1a99689`). The
+same tie, run again three ways (`base/test/image/tie_three_ways.haro`, on the two calls above):
+
+| the tie | worst | mean |
+|---|---|---|
+| as the probe: canvas points used as image points, marker centres rounded to a whole pixel | 1.12 | 1.03 |
+| the convention applied, marker centres rounded | 0.48 | 0.25 |
+| the convention applied, marker centres exact | 0.12 | 0.08 |
+
+Most of the 1.12 is the half pixel between the canvas and the image; up to 0.48 is the rounding of marker centres
+given by hand; the warp itself is within 0.12, the resampling of a dot of radius 4 found by a threshold.
+
+**The rest of IM10, in order:** a difference picture beside `DifferenceWith`'s four figures; Oklab by pixel through
+the one colour distance (`colorDistanceRgb24`, stzlib-graphics', never a second one); camera frames; the tie from the
+corners of codes; lens distortion; thinning; Code 39, then Data Matrix. Code 39 and Data Matrix leave the deferred
+table of section 5: the vision harness is the consumer its trigger names.

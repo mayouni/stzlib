@@ -177,7 +177,7 @@ natlang guard -- library: <rust-target>/release/stz_natlang.dll
   ok   bigram_prob(h, a): one argument missing -- REFUSED stzengine_ngram_bigram_prob: takes 3 arguments, and 2 were given
   ok   vocab_size(h, 1): one argument too many -- REFUSED stzengine_ngram_vocab_size: takes 1 argument, and 2 were given
   ok   after a refusal the library answers the next call: vocab_size of a b
-  (scene wall time: 241 ms)
+  (scene wall time: 156 ms)
 
 natlang guard: 149 passed, 0 failed, 0 not run, of 149 assertions
 ALL GREEN: 149 of 149

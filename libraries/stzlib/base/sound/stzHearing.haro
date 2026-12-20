@@ -225,7 +225,7 @@ end
 # -- Whisper small ------------------------------------------------------
 
 func _StzHearingParam(pxParams, tKey, tDefault)
-	if IsList(pxParams) and HasKey(pxParams, tKey)
+	if IsList(pxParams) and StzIsTrue(HasKey(pxParams, tKey))
 		return "" + pxParams[tKey]
 	end
 	return tDefault
@@ -233,7 +233,7 @@ end
 
 # the recording's path: the input itself, or its :audio field
 func _StzHearingRecording(pxInput)
-	if IsList(pxInput) and HasKey(pxInput, "audio")
+	if IsList(pxInput) and StzIsTrue(HasKey(pxInput, "audio"))
 		return "" + pxInput["audio"]
 	end
 	return "" + pxInput
@@ -242,7 +242,7 @@ end
 # the language a call names: its :language parameter, else the input's :language field, else "auto"
 func _StzHearingLanguageOf(pxInput, pxParams)
 	tLang = _StzHearingParam(pxParams, "language", "")
-	if tLang = "" and IsList(pxInput) and HasKey(pxInput, "language")
+	if tLang = "" and IsList(pxInput) and StzIsTrue(HasKey(pxInput, "language"))
 		tLang = "" + pxInput["language"]
 	end
 	if tLang = ""

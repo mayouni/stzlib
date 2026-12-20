@@ -1,0 +1,22 @@
+matrix_bench.haro -- 2026-12-16, haro.exe from haro main; the three libraries run in turn, twice (A B C A B C)
+n x n products, 5 runs each, milliseconds; "min" is the smallest of the 5. Other desks' haro jobs were running.
+
+library                                              n    native (min of 5, two rounds)   through ggml (min, two rounds)
+shared Zig (built above x86-64-v2)                   768  21, 20                         9, 8
+Zig built at x86-64-v2 (the shared engine's source)  768  29, 40                         10, 10
+Rust, one thread (before this change)                768  81, 92                         9, 8
+Rust, rows over threads by the Zig's rule            768  28, 23                         11, 10
+At n = 256 every library reads 0 to 3 ms, which this clock cannot separate.
+R[0][0] is -2318 at 768 and -746 at 256 on every library.
+
+LU factorisation (stzenginematrixlul), 3 runs each, min in ms, two rounds; the Zig starts 8 workers from n = 1024.
+library                                              n     LU (min of 3, two rounds)
+shared Zig                                           1536  150, 235
+Zig built at x86-64-v2                               1536  140, 188
+Rust, one thread (before this change)                1536  493, 557
+Rust, 8 workers by the Zig's design                  1536  252, 165
+At n = 512, below the gate, every library reads 11 to 12 ms. L[n-1][0] is the same on every library
+(-0.0032552083333333335 at 1536). The machine carried other desks' jobs: read the rounds as a range.
+
+The Rust DLL of the last rows: SHA-256 6105fab19f134ae1895466e61c923d1964c7e089b9419977e363afed1b5dbc55;
+matrix guard on it: ALL GREEN 471 of 471 (guard/results/matrix-rust.txt).

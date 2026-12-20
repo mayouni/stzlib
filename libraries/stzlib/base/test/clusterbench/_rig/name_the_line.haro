@@ -13,6 +13,10 @@
 #              chooses the chat template as the program does: granite, qwen3 (ChatML with an empty thinking), else ChatML
 #     embed    a sentence encoder: the line and every choice are turned into vectors, and the nearest choice is named
 #     rerank   a reranker scores the line against every choice, and the best is named
+#     options  the written letter, and beside it the one-pass reading (RADAR-DECISIONCALL-01): one prefill of the same
+#              prompt, each choice's probability read as that of its letter being the answer's first token (the letter
+#              alone and after a blank, summed), the best letter's share of the letters as its confidence; the one-pass
+#              reading runs first, so the written letter's time has the prompt in the cache and is not comparable
 #
 # For each line the verdict is one of: right; wrong-fact (a choice that is a fact was named, and it is not the right
 # one: the program would answer with a wrong fact); wrong-none (none of these was named where a fact was right: the
@@ -43,6 +47,8 @@ nWrongFact = 0
 nWrongNone = 0
 nUnreadable = 0
 vMs = []
+vOptMs = []
+vRead = []	# for RIG_KIND=options: [ right place, choices, one-pass best, its share, written ]
 tOut = "AICHA-ATELIER-SLM-01: " + tLabel + " as " + tKind + ", " + FileName(tModel) + ", loaded in " + String(nLoad) + " ms" + Char(10)
 tOut = tOut + "id" + Char(9) + "right" + Char(9) + "named" + Char(9) + "verdict" + Char(9) + "ms" + Char(9) + "line" + Char(10)
 nRows = Len(vRows)
@@ -57,7 +63,13 @@ for nR = 2 to nRows
 	nChoices = Len(vChoices)
 	nT0 = Clock()
 	nNamed = 0
-	if tKind = "letter"
+	if tKind = "options"
+		vO = ByOptions(tLabel, tTask, tLine, vChoices)
+		vOptMs + Ms(nT0)
+		nT0 = Clock()
+		nNamed = ByLetter(tLabel, tTask, tLine, vChoices)
+		vRead + [ PlaceIn(tLetters, tRight), nChoices, vO[1], vO[2], nNamed ]
+	elseif tKind = "letter"
 		nNamed = ByLetter(tLabel, tTask, tLine, vChoices)
 	elseif tKind = "embed"
 		nNamed = ByEmbedding(tLine, vChoices)
@@ -83,16 +95,147 @@ for nR = 2 to nRows
 		tVerdict = "wrong-fact"
 		nWrongFact = nWrongFact + 1
 	end
-	tOut = tOut + vC[1] + Char(9) + tRight + Char(9) + tNamed + Char(9) + tVerdict + Char(9) + String(vMs[Len(vMs)]) + Char(9) + tLine + Char(10)
+	tExtra = ""
+	if tKind = "options"
+		vLast = vRead[Len(vRead)]
+		tOpt = "-"
+		if vLast[3] > 0
+			tOpt = tLetters[vLast[3]]
+		end
+		tExtra = "one-pass " + tOpt + " " + String(Floor(vLast[4] * 1000.0f)) + "/1000 " + String(vOptMs[Len(vOptMs)]) + " ms" + Char(9)
+	end
+	tOut = tOut + vC[1] + Char(9) + tRight + Char(9) + tNamed + Char(9) + tVerdict + Char(9) + String(vMs[Len(vMs)]) + Char(9) + tExtra + tLine + Char(10)
 end
 nLines = Len(vMs)
 tOut = tOut + Char(10) + "lines " + String(nLines) + ": right " + String(nRight) + ", wrong fact " + String(nWrongFact) + ", wrongly none " + String(nWrongNone) + ", unreadable " + String(nUnreadable) + Char(10)
 tOut = tOut + "time a line: first " + String(vMs[1]) + " ms, median " + String(Median(vMs)) + " ms; model loaded in " + String(nLoad) + " ms" + Char(10)
+if tKind = "options"
+	tOut = tOut + "(the lines above count the WRITTEN letter; its time has the prompt in the cache)" + Char(10)
+	tOut = tOut + "one-pass reading: time a line, median " + String(Median(vOptMs)) + " ms" + Char(10)
+	nSame = 0
+	nReads = Len(vRead)
+	for nR = 1 to nReads
+		if vRead[nR][3] = vRead[nR][5]
+			nSame = nSame + 1
+		end
+	end
+	tOut = tOut + "one-pass best = written letter on " + String(nSame) + " of " + String(nReads) + " lines" + Char(10)
+	vThresholds = [ 0.0f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f ]
+	for nT = 1 to Len(vThresholds)
+		fT = vThresholds[nT]
+		nR1 = 0
+		nWF = 0
+		nWN = 0
+		nUn = 0
+		for nR = 1 to nReads
+			vX = vRead[nR]
+			nGive = vX[3]
+			if nGive > 0 and vX[4] < fT
+				nGive = vX[2]
+			end
+			if nGive = 0
+				nUn = nUn + 1
+			elseif nGive = vX[1]
+				nR1 = nR1 + 1
+			elseif nGive = vX[2]
+				nWN = nWN + 1
+			else
+				nWF = nWF + 1
+			end
+		end
+		tOut = tOut + "one-pass, below " + String(Floor(fT * 10.0f)) + "/10 names none: right " + String(nR1) + ", wrong fact " + String(nWF) + ", wrongly none " + String(nWN) + ", unreadable " + String(nUn) + Char(10)
+	end
+end
 ? tOut
 Write("results/" + tSet + "_" + tLabel + ".txt", tOut)
 
 # the choice a generative model names: the program's own prompt, four tokens, the first character that is no blank
 func ByLetter(tLab, tSystem, tSaid, vChoices)
+	tLetters = "ABCDEFGHIJKLMNOPQRST"
+	nChoices = Len(vChoices)
+	tP = PromptOf(tLab, tSystem, tSaid, vChoices)
+	tA = StzEngineNeuralGenerate(tP, 4)
+	nLen = Len(tA)
+	for nAt = 1 to nLen
+		if tA[nAt] = " " or tA[nAt] = Char(10) or tA[nAt] = Char(13)
+			loop
+		end
+		nPlace = PlaceIn(tLetters, tA[nAt])
+		if nPlace > 0 and nPlace <= nChoices
+			return nPlace
+		end
+		return 0
+	end
+	return 0
+end
+
+# the one-pass reading: [ the best choice, its share of the letters' probability, the letters' total probability ]
+func ByOptions(tLab, tSystem, tSaid, vChoices)
+	tLetters = "ABCDEFGHIJKLMNOPQRST"
+	nChoices = Len(vChoices)
+	tP = PromptOf(tLab, tSystem, tSaid, vChoices)
+	# a tokenizer may put a beginning-of-text token before every text: then two texts begin with the same token
+	StzEngineNeuralGenTokenize("a")
+	nA = StzEngineNeuralGenTokenAt(0)
+	StzEngineNeuralGenTokenize("b")
+	nB = StzEngineNeuralGenTokenAt(0)
+	nSkip = 0
+	if nA = nB
+		nSkip = 1
+	end
+	vIds = []
+	for nAt = 1 to nChoices
+		vOne = []
+		nId = OneTokenId(tLetters[nAt], nSkip)
+		if nId >= 0
+			vOne + nId
+		end
+		nId2 = OneTokenId(" " + tLetters[nAt], nSkip)
+		if nId2 >= 0 and nId2 != nId
+			vOne + nId2
+		end
+		vIds + vOne
+	end
+	if StzEngineNeuralPrefillLogits(tP) = 0
+		return [ 0, 0.0f, 0.0f ]
+	end
+	fLse = Float(StzEngineNeuralLogitLse())
+	vP = []
+	fMass = 0.0f
+	for nAt = 1 to nChoices
+		fP = 0.0f
+		nIds = Len(vIds[nAt])
+		for nI = 1 to nIds
+			fP = fP + Exp(Float(StzEngineNeuralLogitAt(vIds[nAt][nI])) - fLse)
+		end
+		vP + fP
+		fMass = fMass + fP
+	end
+	nBest = 0
+	fBest = -1.0f
+	for nAt = 1 to nChoices
+		if vP[nAt] > fBest
+			fBest = vP[nAt]
+			nBest = nAt
+		end
+	end
+	if fMass <= 0.0f
+		return [ 0, 0.0f, 0.0f ]
+	end
+	return [ nBest, fBest / fMass, fMass ]
+end
+
+# the id of a text that is one token (after a beginning-of-text token when the tokenizer writes one); -1 otherwise
+func OneTokenId(tText, nSkip)
+	nN = StzEngineNeuralGenTokenize(tText)
+	if nN != nSkip + 1
+		return -1
+	end
+	return StzEngineNeuralGenTokenAt(nSkip)
+end
+
+# the program's own prompt in the model's chat form
+func PromptOf(tLab, tSystem, tSaid, vChoices)
 	tN = Char(10)
 	tLetters = "ABCDEFGHIJKLMNOPQRST"
 	tAsk = "What the person says: " + tSaid + tN + tN + "Choices:" + tN
@@ -110,19 +253,7 @@ func ByLetter(tLab, tSystem, tSaid, vChoices)
 			tP = tP + "<think>" + tN + tN + "</think>" + tN + tN
 		end
 	end
-	tA = StzEngineNeuralGenerate(tP, 4)
-	nLen = Len(tA)
-	for nAt = 1 to nLen
-		if tA[nAt] = " " or tA[nAt] = Char(10) or tA[nAt] = Char(13)
-			loop
-		end
-		nPlace = PlaceIn(tLetters, tA[nAt])
-		if nPlace > 0 and nPlace <= nChoices
-			return nPlace
-		end
-		return 0
-	end
-	return 0
+	return tP
 end
 
 # the choice whose vector is nearest the line's

@@ -1,0 +1,177 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzDecisionRules -- the Softanzuter's rung S4c: rules learned from decisions, narrated.
+#
+# A line decided once (by a model, accepted by a person) teaches its words; a word becomes a rule for that decision
+# once enough lines hold it and no line contradicts it; a line is settled with no model call only when the rules its
+# words wake agree on one decision among the line's options, and a word two options share decides nothing.
+#
+# Run from base/test/regex on haro.exe with STZ_ENGINE_DIR set. The measure on the name-the-line streams is
+# base/test/induction (README.md, rung S4c, states its rule).
+
+func Joined(vIn)
+	tOut = ""
+	for tX in vIn
+		if tOut != ""
+			tOut = tOut + "|"
+		end
+		tOut = tOut + tX
+	end
+	return tOut
+end
+
+func RuleWords(oD)
+	vOut = []
+	for vR in oD.Rules()
+		vOut + vR[1]
+	end
+	return Joined(vOut)
+end
+
+# how many rules break the verifier: a learnt line holds the rule's word with another decision, or fewer lines than
+# the support hold it
+func Broken(oD)
+	nOut = 0
+	for vR in oD.Rules()
+		nHold = 0
+		bBad = false
+		for vL in oD.Examples()
+			bHas = false
+			for tW in oD.WordsOf(vL[1])
+				if tW = vR[1]
+					bHas = true
+				end
+			end
+			if bHas
+				nHold = nHold + 1
+				if vL[2] != vR[2]
+					bBad = true
+				end
+			end
+		end
+		if bBad or nHold < oD.Support() or nHold != vR[3]
+			nOut = nOut + 1
+		end
+	end
+	return nOut
+end
+
+tPhone = "the clinic has phone what?"
+tOpens = "the clinic opens at what?"
+tNone = "none of these"
+
+Scenario("1. the class's own example: two lines about the phone teach two words")
+	oD = new stzDecisionRules
+	oD.Learn("What phone number do I dial to reach the clinic?", tPhone)
+	oD.Learn("Is there a phone number for the clinic?", tPhone)
+	oD.Learn("When does the clinic open?", tOpens)
+	Then("a new line about the phone number is settled with no model call", oD.Settle("the phone number please"), tPhone)
+	Then("the words that decided it are named", Joined(oD.Why()), "phone|number")
+	Then("a line no rule decides is left to the model", oD.Settle("where is the clinic"), "")
+	Then("and then no word is named", Len(oD.Why()), 0)
+	Then("the rules that run: the two words two lines hold", RuleWords(oD), "phone|number")
+EndScenario()
+
+Scenario("2. the words a rule can be: letters of any script, lowercased, three characters or more")
+	oD = new stzDecisionRules
+	Then("French words keep their letters and lose their case", Joined(oD.WordsOf("À quelle heure ferme la Clinique ?")), "quelle|heure|ferme|clinique")
+	Then("a number alone is no word, however long; a word with a digit is", Joined(oD.WordsOf("200 litres of B52 paint")), "litres|b52|paint")
+	Then("Arabic words are read as words, and the two-letter one is dropped", Joined(oD.WordsOf("كم سعر الإسمنت")), "سعر|الإسمنت")
+	Then("a word is read once", Joined(oD.WordsOf("paint paint PAINT")), "paint")
+	oD.SetMinLength(2)
+	Then("SetMinLength(2) keeps two-letter words", Joined(oD.WordsOf("À quelle heure ferme la")), "quelle|heure|ferme|la")
+	Then("and the arabic word of three letters", Joined(oD.WordsOf("كم سعر")), "كم|سعر")
+EndScenario()
+
+Scenario("3. support: a word runs as a rule only once enough lines hold it")
+	oD = new stzDecisionRules
+	oD.Learn("is there parking", tNone)
+	Then("one line holding a word is not enough", oD.Settle("parking please"), "")
+	Then("so no rule runs", Len(oD.Rules()), 0)
+	oD.Learn("where do I put my car, is there parking", tNone)
+	Then("the second line makes the rule", oD.Settle("parking please"), tNone)
+	Then("its support is two", oD.Rules()[1][3], 2)
+	oD = new stzDecisionRules
+	oD.SetSupport(1)
+	oD.Learn("is there parking", tNone)
+	Then("with SetSupport(1) one line is enough", oD.Settle("parking please"), tNone)
+	Then("Support() says so", oD.Support(), 1)
+	bRaised = false
+	try
+		oD.SetSupport(0)
+	catch oErr
+		bRaised = true
+	end
+	Then("a support below one is refused", bRaised, true)
+EndScenario()
+
+Scenario("4. a contradicted word is a rule no more, for either decision")
+	oD = new stzDecisionRules
+	oD.Learn("what time do you open", tOpens)
+	oD.Learn("what time do you open on monday", tOpens)
+	Then("'time' decides an opening hour", oD.Settle("time"), tOpens)
+	oD.Learn("what time do you close", "the clinic closes at what?")
+	Then("once a line with 'time' was given another decision, 'time' decides nothing", oD.Settle("time"), "")
+	oD.Learn("time to open?", tOpens)
+	Then("and more lines with the first decision do not bring it back", oD.Settle("time"), "")
+	Then("'open' still decides: no line contradicts it", oD.Settle("open please"), tOpens)
+	Then("no rule breaks the verifier", Broken(oD), 0)
+EndScenario()
+
+Scenario("5. the rules a line wakes must agree")
+	oD = new stzDecisionRules
+	oD.Learn("phone number", tPhone)
+	oD.Learn("the phone", tPhone)
+	oD.Learn("open hours", tOpens)
+	oD.Learn("hours open", tOpens)
+	Then("a line waking a phone rule and an hours rule is left to the model", oD.Settle("phone hours"), "")
+	Then("a line waking two rules of one decision is settled", oD.Settle("open hours"), tOpens)
+	Then("and names both words", Joined(oD.Why()), "open|hours")
+EndScenario()
+
+Scenario("6. among the options: a decision must be one of them, and a shared word decides nothing")
+	oD = new stzDecisionRules
+	oD.Learn("how much is the scan", "the scan costs what?")
+	oD.Learn("scan price", "the scan costs what?")
+	Then("a decision that is one of the options settles", oD.SettleAmong("scan cost", [ "the scan costs what?", tNone ]), "the scan costs what?")
+	Then("a decision that is none of the options does not", oD.SettleAmong("scan cost", [ "the x-ray costs what?", tNone ]), "")
+	Then("with no options given, any decision settles", oD.Settle("scan cost"), "the scan costs what?")
+	Then("a word two options hold decides nothing", oD.SettleAmong("scan cost", [ "the scan costs what?", "the scan is done at what?" ]), "")
+	Then("the words two options hold are those", Joined(oD.SharedWords([ "the scan costs what?", "the scan is done at what?" ])), "the|scan|what")
+EndScenario()
+
+Scenario("7. NoRuleFor: a decision no rule may give, whose lines still teach")
+	oD = new stzDecisionRules
+	oD.NoRuleFor(tNone)
+	oD.Learn("hello Awa", tNone)
+	oD.Learn("thank you Awa", tNone)
+	Then("two lines with 'awa' make no rule for 'none of these'", oD.Settle("Awa"), "")
+	oD.Learn("Awa what time do you open", tOpens)
+	oD.Learn("Awa, open on sunday?", tOpens)
+	Then("and 'awa' is no rule for the hours either: those lines contradict it", Len(StzFind("awa", RuleWords(oD))), 0)
+	Then("'open' is", oD.Settle("open?"), tOpens)
+EndScenario()
+
+Scenario("8. what was learnt, and the most it could save")
+	oD = new stzDecisionRules
+	oD.Learn("a", tPhone)
+	oD.Learn("b", tOpens)
+	oD.Learn("c", tPhone)
+	oD.Learn("d", tPhone)
+	Then("every learnt line is an example, first first", oD.Examples()[3][1], "c")
+	Then("decided again counts the lines whose decision came before", oD.DecidedAgain(), 2)
+	vStream = [ [ "When does Sahel Clinic shut its doors?", "closes" ], [ "From what hour can I come?", "opens" ],
+		[ "Is the clinic working on Sundays?", "closed on" ], [ "What number do I dial?", "phone" ],
+		[ "Who is the boss of the clinic?", "runs" ], [ "What hour do you shut?", "closes" ],
+		[ "Is there a phone number?", "phone" ], [ "Which hour do you open?", "opens" ],
+		[ "What number for the boss?", "runs" ], [ "shut on Sundays?", "closed on" ] ]
+	oD = new stzDecisionRules
+	for vS in vStream
+		oD.Learn(vS[1], vS[2])
+	end
+	Then("after a stream of ten lines no rule breaks the verifier", Broken(oD), 0)
+	Then("and the rules that run are the words two lines of one decision hold and no other decision does", RuleWords(oD), "sundays|boss")
+EndScenario()
+
+Summary()

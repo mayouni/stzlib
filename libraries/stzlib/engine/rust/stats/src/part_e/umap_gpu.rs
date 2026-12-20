@@ -24,7 +24,7 @@
 //! * the foundry reads n, d, k and the mask by the same rule, at the Zig's point (after the device is asked: with no
 //!   device it answers FALLBACK whatever it was given, as the Zig does), and refuses an n * 5, a buffer size or an n
 //!   past a u32 that the Zig's arithmetic would overflow (Zig stops the host); its repetitions are read by
-//!   stz_gpu_verify (see gpu_verify.rs);
+//!   stz_gpu_verify (see the foundry);
 //! * an index the device answers that is no index of a u32 (the Zig's @intFromFloat stops the host), an edge whose end
 //!   is past n, an edge count or a size past a u32 or a usize, an epoch past a u32, or a slice shorter than its shape
 //!   is a COUNTED refusal and the CPU answers, where the Zig stops the host or reads past the slice: none is reachable
@@ -33,8 +33,8 @@
 //! * a Session also releases its buffers when it is dropped: release() is idempotent, so the caller's explicit release
 //!   (the Zig's defer) and the drop are one release.
 
-use super::gpu_verify::{
-    self as verify, Owned, compile, dispatch, f32_bytes, f32_bytes_from, f32s_of, free_buf, new_buffer, try_vec,
+use super::device::{
+    verify, Owned, compile, dispatch, f32_bytes, f32_bytes_from, f32s_of, free_buf, new_buffer, try_vec,
     u32_bytes, whole_u32, whole_usize,
 };
 use super::tsne_gpu;
@@ -687,29 +687,22 @@ pub fn stz_umap_knn_foundry(nf: f64, df: f64, kf: f64, reps: f64, maskf: f64) ->
             return Ok(gpu::GPU_ERROR);
         }
         let (ga, gb) = (f64_of(groups(n)), f64_of(groups(n2)));
-        let st = verify::stz_gpu_verify(
-            kref,
-            kv,
-            &pa,
-            &ids_a,
-            f64_of(nk2),
-            ga,
-            ga,
-            &pb,
-            &ids_b,
-            f64_of(n2k2),
-            gb,
-            gb,
-            reps,
-            band,
-        )?;
+        // the repetitions come from the caller of umapknnfoundry and are read by the stats input rule, at the point
+        // where this library's own port of the checker read them (after its gates, which no call from here fails:
+        // the device is up, both kernels compiled, two buffers and 16 bytes of params a shape, no count 0): a
+        // fraction is refused (the Zig truncates it), NaN or anything under 3 is 3 (@max(reps, 3)), an infinity or a
+        // number past a size is refused (the Zig stops the host). The shared checker cuts a fraction instead.
+        let nreps = whole_usize(reps.max(3.0), "the repetitions")?;
+        let shape_a = verify::Shape { params: &pa, ids: &ids_a, n: f64_of(nk2), wx_ref: ga, wx_cand: ga };
+        let shape_b = verify::Shape { params: &pb, ids: &ids_b, n: f64_of(n2k2), wx_ref: gb, wx_cand: gb };
+        let st = verify::stz_gpu_verify(kref, kv, &shape_a, &shape_b, f64_of(nreps), band)?;
         if st != gpu::OK {
             return Ok(st);
         }
-        let verdict = verify::stz_gpu_verify_result(verify::R_VERDICT);
-        let clocks = verify::stz_gpu_verify_result(verify::R_CLOCKS);
+        let verdict = verify::result(verify::R_VERDICT);
+        let clocks = verify::result(verify::R_CLOCKS);
         let (ref_wall, ref_gpu) =
-            (verify::stz_gpu_verify_result(verify::R_REF_MS), verify::stz_gpu_verify_result(verify::R_REF_GPU_MS));
+            (verify::result(verify::R_REF_MS), verify::result(verify::R_REF_GPU_MS));
         let mut f = foundry();
         f[F_CLOCKS] = clocks;
         f[F_REF_WALL_MS] = ref_wall;
@@ -721,10 +714,10 @@ pub fn stz_umap_knn_foundry(nf: f64, df: f64, kf: f64, reps: f64, maskf: f64) ->
             continue;
         }
         f[base] = 1.0;
-        f[base + 1] = verify::stz_gpu_verify_result(verify::R_CAND_GPU_MS);
-        f[base + 2] = verify::stz_gpu_verify_result(verify::R_CAND_MS);
-        f[base + 3] = verify::stz_gpu_verify_result(verify::R_SPEEDUP_GPU);
-        f[base + 4] = verify::stz_gpu_verify_result(verify::R_SPEEDUP);
+        f[base + 1] = verify::result(verify::R_CAND_GPU_MS);
+        f[base + 2] = verify::result(verify::R_CAND_MS);
+        f[base + 3] = verify::result(verify::R_SPEEDUP_GPU);
+        f[base + 4] = verify::result(verify::R_SPEEDUP);
         let ratio = if clocks >= 2.0 { f[base + 3] } else { f[base + 4] };
         if v < KNN_REAL && ratio > best_ratio {
             best_ratio = ratio;
@@ -1257,7 +1250,7 @@ pub fn umap_knn_variant_name(v: f64) -> Result<Vec<u8>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::gpu_verify::tests::fnv;
+    use super::super::device::tests::fnv;
     use super::*;
 
     /// The tests of this module touch the gates, the counters and the variant table: one at a time.

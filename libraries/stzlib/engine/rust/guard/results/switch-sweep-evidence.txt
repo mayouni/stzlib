@@ -1,0 +1,337 @@
+# evidence (stzlib-rust desk, 2026-12-16): the switch gate's first sweep. 784 narrated programs of the library
+# (base/test, stzlib main b610deca5; 51 device programs of sound, gui, a11y, audiodev, voice and window left out) were
+# each run once on two engine folders that differ only in their libraries: the shared engine's Zig libraries (its
+# stz_neural the stzlib-intelligence desk's 204-name build), and the same folder with 92 libraries replaced by the Rust
+# builds. Runtime: haro.exe from haro main, one process at a time, Zig first, 300 s limit, STZ_NO_VIEW=1, under
+# jobcap.py with a 12000 MB cap. Other desks' haro jobs ran throughout. A measured time reads <t>; Haro's first-run
+# compile note is taken out. asp, highs, logic and z3 are in neither folder.
+#
+# SECOND RUN of the 86 light programs that differed, on both engines: 15 differ the same way twice.
+#   Rust faults, FIXED in 3bde23da8:  cluster/forced_kill (reactor, second kill), math/math_narrated (gpu, glyph tie)
+#   Rust refuses, Zig accepts:        reflect/string_defects, string/stzStringInserter_defects (a destroyed string
+#                                     handle read by stzString.RemoveBlankLines), excursions/invariants (IsEven given
+#                                     2.5), common/stzEngineTimeline_defects (AddEvent given 2.5)
+#   error words pinned by a test:     reflect/engine_panics, security/stale_handle
+#   by design in the port:            reactive/55_reactor, reactive/57_reactor_async_tcp, network/71_http2,
+#                                     network/73_http_loopback (no libuv, no libcurl, HTTP/1.1, a body kept whole)
+#   Zig defect the Rust has not:      excursions/triples (ListClassifyCS answers [ ] for a list of numbers)
+#   last digits of floating point:    graphics/geo_ellipsoid
+#   fails on Zig, passes on Rust:     network/72_http_features (not traced)
+# The 19 heavy programs (image, neural, ocr, atelier) compare a Rust built at x86-64-v2 with a Zig built above it, which
+# RUST-NEURALCPU-01 says is no comparison of model output; their differences below are NOT classified. On them the
+# Rust took 2091 s against the Zig's 1195 s in the first run.
+#
+# THE FIRST RUN, as the compare tool printed it:
+tests compared 784: SAME 685, DIFFER 94, NOTHING-TO-COMPARE 5
+  _narrated.haro               same 0, differ 0, nothing 1
+  _narrated.ring               same 0, differ 0, nothing 1
+  app                          same 6, differ 1, nothing 0
+  atelier                      same 8, differ 1, nothing 0
+  cluster                      same 18, differ 3, nothing 0
+  common                       same 7, differ 1, nothing 0
+  excursions                   same 0, differ 2, nothing 0
+  gpu                          same 24, differ 20, nothing 0
+  graphics                     same 26, differ 1, nothing 0
+  grid                         same 1, differ 1, nothing 0
+  image                        same 11, differ 8, nothing 1
+  learning                     same 5, differ 1, nothing 0
+  math                         same 8, differ 2, nothing 0
+  network                      same 24, differ 4, nothing 0
+  neural                       same 23, differ 7, nothing 0
+  number                       same 53, differ 6, nothing 0
+  ocr                          same 2, differ 3, nothing 0
+  perf                         same 2, differ 10, nothing 0
+  random                       same 1, differ 1, nothing 0
+  reactive                     same 13, differ 2, nothing 0
+  reflect                      same 15, differ 2, nothing 0
+  security                     same 54, differ 5, nothing 2
+  string                       same 18, differ 3, nothing 0
+  system                       same 52, differ 5, nothing 0
+  testoor                      same 14, differ 5, nothing 0
+NOTHING  _narrated.haro (exit 0 / 0)
+NOTHING  _narrated.ring (exit 0 / 0)
+DIFFER   app/02_stzapp_body_narrated.ring (exit 0 / 0; 0.4 s / 0.1 s) line 39
+    zig: Executed in <t>(s)
+    rust: Executed in almost <t>(s)
+DIFFER   atelier/atelier_narrated.ring (exit 5 / 5; 92.9 s / 80.7 s) line 101
+    zig:         it said: Error (TYPE_LETTER) : `viResult` is lettered vi, a vector of integers, and its item 2 is a text
+    rust:         it said: stzenginestringdata: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+DIFFER   cluster/d0_message_plane_narrated.ring (exit 0 / 0; 2.4 s / 0.7 s) line 38
+    zig:   [measure] 3000 echoes in <t> = 32677 msg/s
+    rust:   [measure] 3000 echoes in <t> = 9924 msg/s
+DIFFER   cluster/forced_kill_narrated.ring (exit 0 / 1; 1.8 s / 1.4 s) line 32
+    zig:   THEN  a re-kill of an already-dead worker kills nothing (idempotent)  [PASS]
+    rust:   THEN  a re-kill of an already-dead worker kills nothing (idempotent)  [FAIL]
+DIFFER   cluster/net_calibration_narrated.ring (exit 1 / 1; 1.9 s / 0.7 s) line 5
+    zig:   [measure] rtt_loopback_us       = 3573
+    rust:   [measure] rtt_loopback_us       = 48
+DIFFER   common/stzEngineTimeline_defects_narrated.haro (exit 0 / 1; 0.4 s / 0.1 s) line 21
+    zig:   THEN  2.5 and 9 span 7: the engine keeps 2  [PASS]
+    rust: 
+DIFFER   excursions/invariants_narrated.haro (exit 0 / 0; 11.7 s / 0.3 s) line 1271
+    zig:   THEN  stzNumber.IsEven: a predicate answers yes or no, on input 4  [PASS]
+    rust:   THEN  stzNumber.IsEven raises nothing on input 4  [FAIL]
+DIFFER   excursions/triples_narrated.haro (exit 0 / 0; 3.5 s / 0.2 s) line 189
+    zig:     expected: "[ ]"
+    rust:     expected: '[ [ "1", [ 1 ] ], [ "2", [ 2 ] ], [ "3", [ 3 ] ] ]'
+DIFFER   gpu/gpu_batch_narrated.haro (exit 0 / 0; 2.3 s / 0.7 s) line 19
+    zig:   60 small matmuls: unbatched <t>, batched <t>  (2.206011971000x)
+    rust:   60 small matmuls: unbatched <t>, batched <t>  (2.592504775000x)
+DIFFER   gpu/gpu_calibration_narrated.haro (exit 0 / 0; 1.6 s / 1.0 s) line 8
+    zig:   64000    0.199    0.323
+    rust:   64000    0.135    0.141
+DIFFER   gpu/gpu_calibration_shaped_narrated.haro (exit 0 / 0; 2.4 s / 1.1 s) line 32
+    zig:   Wake(400): 690 copies of 16 MB in <t>
+    rust:   Wake(400): 694 copies of 16 MB in <t>
+DIFFER   gpu/gpu_compact_narrated.haro (exit 0 / 0; 33.5 s / 33.6 s) line 62
+    zig:   the compaction costs 4.7770686876 scale passes: the flags, the scan (which moves its vector twice over), the scatter, and the count's read
+    rust:   the compaction costs 4.9081564130 scale passes: the flags, the scan (which moves its vector twice over), the scatter, and the count's read
+DIFFER   gpu/gpu_convolve_narrated.haro (exit 0 / 0; 4.5 s / 3.1 s) line 27
+    zig:   <t> through LISTS on both sides: fft.zig <t> vs GPU doorway <t> (11.501992141x) -- list marshalling dominates both
+    rust:   <t> through LISTS on both sides: fft.zig <t> vs GPU doorway <t> (9.406556709x) -- list marshalling dominates both
+DIFFER   gpu/gpu_f16_narrated.haro (exit 0 / 0; 2.0 s / 1.2 s) line 4
+    zig:   130 x 384 x 384 reg4: f32 <t>, f16 <t> on the GPU clock, f32/f16 1.055310817; error f32 0.000001269, f16 0.000325215 against |ref| up to 1.842338865
+    rust:   130 x 384 x 384 reg4: f32 <t>, f16 <t> on the GPU clock, f32/f16 1.053517739; error f32 0.000001269, f16 0.000325215 against |ref| up to 1.842338865
+DIFFER   gpu/gpu_foundry_attention_narrated.haro (exit 0 / 0; 4.4 s / 3.6 s) line 2
+    zig:   64 tokens x 384 / 12 heads: generic <t> | red64 1.3252x red128 1.3622x red256 1.2496x | winner red128 1.3622x
+    rust:   64 tokens x 384 / 12 heads: generic <t> | red64 1.3243x red128 1.3616x red256 1.2558x | winner red128 1.3616x
+DIFFER   gpu/gpu_foundry_matmul_narrated.haro (exit 0 / 0; 5.6 s / 5.1 s) line 2
+    zig:   64 x 384 x 384: generic <t> | tile8 0.8307x reg2 1.4703x reg4 1.2167x reg<t> 1.4271x reg8 0.6685x reg8p 0.6768x | winner reg2 1.4703x
+    rust:   64 x 384 x 384: generic <t> | tile8 0.8238x reg2 1.4392x reg4 1.2123x reg<t> 1.4271x reg8 0.6670x reg8p 0.6761x | winner reg2 1.4392x
+DIFFER   gpu/gpu_foundry_narrated.haro (exit 0 / 0; 4.3 s / 3.1 s) line 14
+    zig:   of peak 8149.5338 GFLOP/s: generic 0.2000% / 45% bw row 0.5000% / 101% bw row4 0.5000% / 102.9000% bw row<t> 0.5000% / 100.4000% bw
+    rust:   of peak 7519.1478 GFLOP/s: generic 0.2000% / 28.3000% bw row 0.5000% / 70.4000% bw row4 0.6000% / 71.7000% bw row<t> 0.5000% / 70.8000% bw
+DIFFER   gpu/gpu_lease_narrated.haro (exit 0 / 0; 10.8 s / 7.6 s) line 8
+    zig:   [OK] it names the process that holds the card (13620)
+    rust:   [OK] it names the process that holds the card (19064)
+DIFFER   gpu/gpu_sanitizer_narrated.haro (exit 0 / 0; 4.5 s / 4.9 s) line 38
+    zig:   300 shared-memory kernels with a race: the sanitizer named 300; comparing values showed 142
+    rust:   300 shared-memory kernels with a race: the sanitizer named 300; comparing values showed 144
+DIFFER   gpu/gpu_scan_narrated.haro (exit 0 / 0; 27.0 s / 26.6 s) line 64
+    zig:   adapter NVIDIA GeForce RTX 3050 6GB Laptop GPU, flat line at 20000 (crossover)
+    rust:   adapter NVIDIA GeForce RTX 3050 6GB Laptop GPU, flat line at 5000 (crossover)
+DIFFER   gpu/gpu_segscan_narrated.haro (exit 0 / 0; 33.3 s / 37.7 s) line 86
+    zig:   16,000,000 floats, 5 dispatches: segmented scan <t>, plain scan <t> (2.0876589274 times)
+    rust:   16,000,000 floats, 5 dispatches: segmented scan <t>, plain scan <t> (2.2413780894 times)
+DIFFER   gpu/gpu_shared_narrated.haro (exit 0 / 0; 48.6 s / 47.0 s) line 64
+    zig:   SAXPY <t> (1.062421 of the copy roof), with the extra reads <t> (0.636023), SAXPY again <t> (0.989787)
+    rust:   SAXPY <t> (1.063866 of the copy roof), with the extra reads <t> (0.600583), SAXPY again <t> (0.903905)
+DIFFER   gpu/gpu_soak_narrated.haro (exit 0 / 0; 113.2 s / 109.9 s) line 31
+    zig:   240 rounds, 24 closings; resident memory, the second quarter's mean 331 MB and the last quarter's 390 MB (10 samples)
+    rust:   230 rounds, 23 closings; resident memory, the second quarter's mean 388 MB and the last quarter's 326 MB (11 samples)
+DIFFER   gpu/gpu_sort_narrated.haro (exit 0 / 0; 33.2 s / 33.0 s) line 63
+    zig:   1,000,000 floats resident: <t> on the device (377.9432329264 million keys a second); the library's own sort of the same list: <t>
+    rust:   1,000,000 floats resident: <t> on the device (380.0210278302 million keys a second); the library's own sort of the same list: <t>
+DIFFER   gpu/gpu_spec_reference_narrated.haro (exit 0 / 0; 2.7 s / 2.3 s) line 12
+    zig:   verdict verified   cand <t>   cpu <t>   cpu/gpu 0.823455   flops 4096   margin 256   clocks 2
+    rust:   verdict verified   cand <t>   cpu <t>   cpu/gpu 2.594872   flops 4096   margin 256   clocks 2
+DIFFER   gpu/gpu_spmv_narrated.haro (exit 0 / 0; 75.8 s / 105.8 s) line 68
+    zig:   L = 512 (1953 rows): scalar <t>, vector <t>, lanes <t>; faster: 2, auto picks 3 (1.0151475581 of the best)  [a crossover zone: two kernels trade pla
+    rust:   L = 512 (1953 rows): scalar <t>, vector <t>, lanes <t>; faster: 3, auto picks 3 (1 of the best)  [a crossover zone: two kernels trade places from ru
+DIFFER   gpu/gpu_umap_knn_foundry_narrated.haro (exit 0 / 0; 22.2 s / 18.2 s) line 3
+    zig:   tile: VERIFIED   GPU <t>   wall <t>   ratio GPU 0.6061x   wall 0.6182x
+    rust:   tile: VERIFIED   GPU <t>   wall <t>   ratio GPU 0.5951x   wall 0.6113x
+DIFFER   gpu/gpu_verify_narrated.haro (exit 1 / 0; 11.5 s / 7.4 s) line 10
+    zig:   verdict verified   ref <t>   cand <t>   speedup 0.235793   jitter <t>   clocks 2
+    rust:   verdict verified   ref <t>   cand <t>   speedup 0.977379   jitter <t>   clocks 2
+DIFFER   graphics/geo_ellipsoid_narrated.ring (exit 0 / 0; 0.6 s / 0.3 s) line 33
+    zig:    JFK to LHR: 5554.908791 km, direct lands 0 m away
+    rust:    JFK to LHR: 5554.908791 km, direct lands 0.000000 m away
+DIFFER   grid/stzGrid_defects_narrated.ring (exit 0 / 0; 0.7 s / 0.3 s) line 61
+    zig: 1 > x N . . . . │
+    rust: 1 > x N ■ . . . │
+DIFFER   image/image_dense_narrated.ring (exit 1 / 1; 16.0 s / 28.2 s) line 2
+    zig:   [FAIL] U2-Net-p agrees with onnxruntime (cosine 0.999989, max diff 0.062229, <t>)
+    rust:   [FAIL] U2-Net-p agrees with onnxruntime (cosine 0.999989, max diff 0.062647, <t>)
+NOTHING  image/image_describe500_narrated.ring (exit TIMEOUT / TIMEOUT)
+DIFFER   image/image_describe_narrated.ring (exit 1 / 1; 71.7 s / 79.3 s) line 3
+    zig:   cat: tower cosine 1.000000 (own pixels 0.999962), top-5 5/5 within 0.084285, teacher-forced 40/40
+    rust:   cat: tower cosine 1.000000 (own pixels 0.999962), top-5 5/5 within 0.199331, teacher-forced 39/40
+DIFFER   image/image_find_narrated.ring (exit 1 / 1; 15.0 s / 40.5 s) line 19
+    zig:       a photo of a cat: score 0.821466 (reference 0.8217), box within 0.000586 of the reference's
+    rust:       a photo of a cat: score 0.821468 (reference 0.8217), box within 0.000586 of the reference's
+DIFFER   image/image_gpu_tower_narrated.ring (exit 0 / 0; 295.7 s / 293.8 s) line 3
+    zig:   one view: GPU against CPU graph cosine 1.000, largest difference 17.931 (rows up to 201.439)
+    rust:   one view: GPU against CPU graph cosine 1.000, largest difference 12.739 (rows up to 201.439)
+DIFFER   image/image_promptable_narrated.ring (exit 1 / 1; 12.3 s / 20.7 s) line 2
+    zig:   [FAIL] the encoder agrees with onnxruntime: the picture padded with the pixel mean is the export's own padding (cosine 1.000000, max diff 0.001633)
+    rust:   [FAIL] the encoder agrees with onnxruntime: the picture padded with the pixel mean is the export's own padding (cosine 1.000000, max diff 0.001732)
+DIFFER   image/image_quality_narrated.ring (exit 1 / TIMEOUT; 193.4 s / 300.2 s) line 1
+    zig: -- Scene 1: the measures, against OpenCV and numpy on the same pixels --
+    rust: 
+DIFFER   image/image_search_narrated.ring (exit 0 / 0; 42.3 s / 94.1 s) line 2
+    zig:   [OK] the image tower agrees with onnxruntime (cosine 1.0000000, max diff 0.0003166, <t>)
+    rust:   [OK] the image tower agrees with onnxruntime (cosine 1.0000000, max diff 0.0003159, <t>)
+DIFFER   image/image_vision_narrated.ring (exit 4 / 4; 3.9 s / 8.5 s) line 4
+    zig:   [FAIL] yolox_nano: the engine agrees with onnxruntime (cosine 1.00, max diff 0.34, <t>)
+    rust:   [FAIL] yolox_nano: the engine agrees with onnxruntime (cosine 1.00, max diff 0.35, <t>)
+DIFFER   learning/learning_kmeans_gpu_narrated.ring (exit 0 / 0; 6.2 s / 5.6 s) line 26
+    zig:   20000 x 256 into 64 (328 M terms per iteration), one engine call each: CPU <t> (14 it, <t>/it)   device <t> (14 it, <t>/it)   = 4.352655x
+    rust:   20000 x 256 into 64 (328 M terms per iteration), one engine call each: CPU <t> (14 it, <t>/it)   device <t> (14 it, <t>/it)   = 5.296367x
+DIFFER   math/math_narrated.ring (exit 0 / 1; 10.0 s / 10.8 s) line 80
+    zig:    ok   the cardinal sine's SVG is byte for byte the committed expectation, carriage returns aside  [71604 bytes]
+    rust:   FAIL  the cardinal sine's SVG is byte for byte the committed expectation, carriage returns aside  [71604 bytes]
+DIFFER   math/motion_narrated.ring (exit 0 / 0; 8.3 s / 10.1 s) line 27
+    zig:    ok   the solved half settles within the <t> drag budget
+    rust:    ok   the solved half settles within a second -- the <t> budget is OWED, not met: <t>
+DIFFER   network/71_http2_narrated.ring (exit 0 / 4; 2.8 s / 2.4 s) line 4
+    zig:   THEN  it is libcurl  [PASS]
+    rust:   THEN  it is libcurl  [FAIL]
+DIFFER   network/72_http_features_narrated.ring (exit 2 / 1; 1.5 s / 1.1 s) line 31
+    zig:   THEN  the request succeeded (200)  [FAIL]
+    rust:   THEN  the request succeeded (200)  [PASS]
+DIFFER   network/73_http_loopback_narrated.ring (exit 0 / 1; 0.8 s / 0.6 s) line 28
+    zig:   THEN  the request reports overflow (-2)  [PASS]
+    rust:   THEN  the request reports overflow (-2)  [FAIL]
+DIFFER   network/stzWebSocket_narrated.ring (exit 11 / 11; 3.6 s / 3.0 s) line 1
+    zig: echo server on port 60428
+    rust: echo server on port 56081
+DIFFER   neural/bert_parity_narrated.ring (exit 0 / 0; 0.5 s / 0.3 s) line 19
+    zig:   measured max |engine - reference| across 5 sentences: 0.000004231586
+    rust:   measured max |engine - reference| across 5 sentences: 0.000001236766
+DIFFER   neural/decode_cache_narrated.ring (exit 0 / 1; 73.9 s / 201.7 s) line 3
+    zig:   12 of 12 greedy texts equal the pre-change decoder's, over 4 model families
+    rust:   7 of 12 greedy texts equal the pre-change decoder's, over 4 model families
+DIFFER   neural/decoder_gemma4_narrated.haro (exit 0 / TIMEOUT; 112.0 s / 301.5 s) line 1
+    zig: load: 1 (digest status 0)
+    rust: 
+DIFFER   neural/decoder_lfm3_narrated.haro (exit 0 / 0; 80.3 s / 175.6 s) line 6
+    zig:   the engine: 15.570947399524758 over 254 predictions; llama.cpp: 15.6067
+    rust:   the engine: 15.543664322238396 over 254 predictions; llama.cpp: 15.6067
+DIFFER   neural/neural_semantic_gpu_seam_narrated.ring (exit 0 / 0; 5.9 s / 2.7 s) line 37
+    zig:   n 200 x 32  cpu <t>  gpu <t>  ratio 0.028726000
+    rust:   n 200 x 32  cpu <t>  gpu <t>  ratio 0.053353000
+DIFFER   neural/semantic_search_narrated.ring (exit 1 / 1; 0.9 s / 0.2 s) line 10
+    zig: Executed in <t>(s)
+    rust: Executed in almost <t>(s)
+DIFFER   neural/spec_decoding_narrated.haro (exit 0 / 0; 68.8 s / 199.7 s) line 4
+    zig:   9 of 9 drafted texts equal the target's own; 214 drafts taken in all
+    rust:   9 of 9 drafted texts equal the target's own; 217 drafts taken in all
+DIFFER   number/numeric_knn_selection_narrated.ring (exit 0 / 0; 1.0 s / 0.8 s) line 27
+    zig:     20480 queries: N=2000 took <t>, N=4000 took <t> -- ratio 1.64 (quadratic would be ~4)
+    rust:     10240 queries: N=2000 took <t>, N=4000 took <t> -- ratio 2.96 (quadratic would be ~4)
+DIFFER   number/numeric_trustworthiness_narrated.ring (exit 0 / 0; 3.8 s / 1.6 s) line 31
+    zig:   T(5) at 4,000: CPU 0.98905 in <t>   device 0.98905 in <t>   = 12.82028x
+    rust:   T(5) at 4,000: CPU 0.98905 in <t>   device 0.98905 in <t>   = 9.54246x
+DIFFER   number/numeric_tsne_gpu_narrated.ring (exit 0 / 0; 5.3 s / 4.1 s) line 30
+    zig:   CPU fit <t>   GPU fit <t>   = 3.375326x  (150 epochs at 1000 points, P build included in both)
+    rust:   CPU fit <t>   GPU fit <t>   = 3.195075x  (150 epochs at 1000 points, P build included in both)
+DIFFER   number/numeric_umap_gpu_narrated.ring (exit 0 / 0; 4.3 s / 3.7 s) line 41
+    zig:   4000 points x 200 epochs: CPU <t>   GPU <t>   = 13.4397x   (device epochs 200, tables 1)
+    rust:   4000 points x 200 epochs: CPU <t>   GPU <t>   = 16.9720x   (device epochs 200, tables 1)
+DIFFER   number/numeric_umap_resident_narrated.ring (exit 0 / 0; 1.7 s / 1.4 s) line 25
+    zig:   first fit (graph + layout) <t>   refit (layout) <t>   = 4.1510x
+    rust:   first fit (graph + layout) <t>   refit (layout) <t>   = 4.0113x
+DIFFER   number/numeric_variance_authority_narrated.ring (exit 0 / 1; 0.6 s / 1.2 s) line 18
+    zig:   THEN  ten variances over a million integers stay under a tenth of a second  [PASS]
+    rust:   THEN  ten variances over a million integers stay under a tenth of a second  [FAIL]
+DIFFER   ocr/ocr_model_narrated.ring (exit 0 / 0; 47.2 s / 131.5 s) line 8
+    zig:    77 lines in <t> (detect 2417, classify 833, recognise 4379)
+    rust:    77 lines in <t> (detect 4260, classify 747, recognise 22281)
+DIFFER   ocr/ocr_model_parity_narrated.ring (exit 1 / 1; 0.8 s / 0.8 s) line 9
+    zig:    cls: n 2  max|d| 0.00  mean|d| 0.00  cosine 1  argmax agree <t> 11.51
+    rust:    cls: n 2  max|d| 0.00  mean|d| 0.00  cosine 1  argmax agree <t> 13.12
+DIFFER   ocr/ocr_narrated.ring (exit 0 / 0; 61.8 s / 131.5 s) line 38
+    zig:    French sentences found: 9 of 9 (lang fr-FR  image 1241x1754  lines 26  words 183  angle <t> 454  scale 2.67  reread 0  in process)
+    rust:    French sentences found: 9 of 9 (lang fr-FR  image 1241x1754  lines 26  words 183  angle <t> 493  scale 2.67  reread 0  in process)
+DIFFER   perf/driven_load_narrated.ring (exit 0 / 0; 4.1 s / 2.8 s) line 3
+    zig:   target on 127.0.0.1:37610
+    rust:   target on 127.0.0.1:37772
+DIFFER   perf/engine_senses_narrated.ring (exit 0 / 0; 1.0 s / 0.5 s) line 2
+    zig:   rss  = 197.92 MB
+    rust:   rss  = 183.61 MB
+DIFFER   perf/frame_profiler_narrated.ring (exit 0 / 0; 0.7 s / 0.4 s) line 21
+    zig:   sampler ticks: 53
+    rust:   sampler ticks: 52
+DIFFER   perf/governed_loop_narrated.ring (exit 0 / 0; 0.6 s / 0.2 s) line 2
+    zig:   measured load = X/Xmax = 0.11
+    rust:   measured load = X/Xmax = 0.05
+DIFFER   perf/judgment_narrated.ring (exit 0 / 0; 0.8 s / 0.3 s) line 11
+    zig:   response-time-p95-under-500: measured 0.24 (must be <= 500)
+    rust:   response-time-p95-under-500: measured 0.20 (must be <= 500)
+DIFFER   perf/log_trace_narrated.ring (exit 0 / 0; 0.7 s / 0.2 s) line 27
+    zig:   trip da0608bd6a305195e719077132a8d4ed -> 2 log line(s): 'taking the order'
+    rust:   trip 04051b8d02eee8990cc1aaed7e8799c2 -> 2 log line(s): 'taking the order'
+DIFFER   perf/metrics_monitor_narrated.ring (exit 0 / 1; 1.3 s / 0.3 s) line 4
+    zig:   measured rate = 1755017.38 events/s
+    rust:   measured rate = 1246399.04 events/s
+DIFFER   perf/profile_narrated.ring (exit 6 / 0; 0.7 s / 0.3 s) line 4
+    zig:   X = 180.62 req/s over <t>
+    rust:   X = 365.34 req/s over <t>
+DIFFER   perf/seams_narrated.ring (exit 0 / 0; 0.6 s / 0.2 s) line 9
+    zig:   measured throughput X = 208.56 req/s
+    rust:   measured throughput X = 594.77 req/s
+DIFFER   perf/stopwatch_narrated.ring (exit 0 / 0; 0.6 s / 0.2 s) line 2
+    zig:   ElapsedMs() = 2.75
+    rust:   ElapsedMs() = 2.70
+DIFFER   random/randomness_strength_narrated.ring (exit 0 / 0; 0.6 s / 0.3 s) line 4
+    zig:    (max direct 992917898, max pick 39721)
+    rust:    (max direct 993778014, max pick 39506)
+DIFFER   reactive/55_reactor_narrated.ring (exit 0 / 1; 0.5 s / 0.1 s) line 5
+    zig:   THEN  it looks like a 1.x libuv version  [PASS]
+    rust:   THEN  it looks like a 1.x libuv version  [FAIL]
+DIFFER   reactive/57_reactor_async_tcp_narrated.ring (exit 0 / 1; 0.6 s / 0.3 s) line 4
+    zig:   THEN  Version() looks like a 1.x libuv  [PASS]
+    rust:   THEN  Version() looks like a 1.x libuv  [FAIL]
+DIFFER   reflect/engine_panics_narrated.ring (exit 0 / 3; 0.4 s / 0.1 s) line 48
+    zig:   THEN  ToUpper(5) raises a normal error (exit 1 before)  [PASS]
+    rust:   THEN  ToUpper(5) raises a normal error (exit 1 before)  [FAIL]
+DIFFER   reflect/string_defects_narrated.ring (exit 0 / 1; 0.4 s / 0.1 s) line 29
+    zig:   THEN  only the text lines stay  [PASS]
+    rust: 
+DIFFER   security/at_rest_crypto_narrated.ring (exit 0 / 0; 0.9 s / 1.0 s) line 9
+    zig:   GIVEN a user whose hash was stored before Argon2id: e60b3a819993...
+    rust:   GIVEN a user whose hash was stored before Argon2id: 5c076b182fe9...
+DIFFER   security/containment_drill_narrated.ring (exit 0 / 0; 2.0 s / 1.3 s) line 52
+    zig: Drill contain against 127.0.0.1:38657 -- every expected detection fired.
+    rust: Drill contain against 127.0.0.1:38700 -- every expected detection fired.
+NOTHING  security/os_boundary_shared_narrated.haro (exit TIMEOUT / TIMEOUT)
+NOTHING  security/os_boundary_spawn_narrated.haro (exit TIMEOUT / TIMEOUT)
+DIFFER   security/password_sentinel_narrated.ring (exit TIMEOUT / 0; 302.5 s / 47.8 s) line 2
+    zig: <end>
+    rust: SCENARIO: 1. the trap the refusal exists for
+DIFFER   security/secret_memory_narrated.ring (exit 0 / 0; 7.5 s / 4.4 s) line 35
+    zig:   NUMBER constant-time: late/early 0.99 (early-exit sibling: 266)
+    rust:   NUMBER constant-time: late/early 1.00 (early-exit sibling: 309.43)
+DIFFER   security/stale_handle_narrated.ring (exit 0 / 1; 4.9 s / 1.7 s) line 20
+    zig:   THEN  its copy raises after the destroy  [PASS]
+    rust:   THEN  its copy raises after the destroy  [FAIL]
+DIFFER   string/find_is_linear_narrated.ring (exit 0 / 0; 5.3 s / 2.0 s) line 23
+    zig:    1x = 540000 bytes / 12000 matches : <t> for 2 finds
+    rust:    1x = 540000 bytes / 12000 matches : <t> for 1 finds
+DIFFER   string/stzStringInserter_defects_narrated.ring (exit 0 / 0; 6.4 s / 4.0 s) line 220
+    zig:   THEN  stzString.InsertAfterSubString: ban-an-a  [PASS]
+    rust:   ABORTED by an uncaught error: stzenginestringdata: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+DIFFER   string/stzStringList_defects_narrated.ring (exit 0 / 0; 14.6 s / 6.6 s) line 86
+    zig:       (5000 strings by a text key: 332 clock ticks)
+    rust:       (5000 strings by a text key: 349 clock ticks)
+DIFFER   system/payments_live_adapter_narrated.ring (exit 1 / 1; 65.0 s / 62.0 s) line 17
+    zig: Line 2995 stzPispiHttpAdapter transport: no response from 127.0.0.1:46387.
+    rust: Line 2995 stzPispiHttpAdapter transport: no response from 127.0.0.1:46338.
+DIFFER   system/process_child_stress_narrated.ring (exit 1 / 0; 31.8 s / 25.2 s) line 42
+    zig:   [FAIL] ...in reasonable time (< <t>)
+    rust:   [OK] ...in reasonable time (< <t>)
+DIFFER   system/security_attest_narrated.ring (exit 0 / 0; 6.0 s / 2.5 s) line 38
+    zig:   at        : 1797381839129 (epoch ms, wall)
+    rust:   at        : 1797381841674 (epoch ms, wall)
+DIFFER   system/security_drill_narrated.ring (exit 0 / 0; 11.1 s / 7.0 s) line 3
+    zig:   target on 127.0.0.1:38584
+    rust:   target on 127.0.0.1:38531
+DIFFER   system/security_event_narrated.ring (exit 0 / 0; 3.9 s / 1.8 s) line 11
+    zig:   wall = 1797381869198 ; mono = 254.01
+    rust:   wall = 1797381870914 ; mono = 450.49
+DIFFER   testoor/_weather/race_fixed_narrated.haro (exit 0 / 0; 3.8 s / 1.4 s) line 1
+    zig: [testoor seed 3630]
+    rust: [testoor seed 1193]
+DIFFER   testoor/_weather/race_narrated.haro (exit 0 / 0; 3.7 s / 1.3 s) line 1
+    zig: [testoor seed 3481]
+    rust: [testoor seed 1153]
+DIFFER   testoor/testoor_clock_narrated.haro (exit 0 / 0; 27.3 s / 15.1 s) line 41
+    zig: [testoor seed 4544]
+    rust: [testoor seed 1204]
+DIFFER   testoor/testoor_core_narrated.haro (exit 8 / 2; 10.5 s / 2.1 s) line 55
+    zig: [testoor seed 8537]
+    rust: [testoor seed 1487]
+DIFFER   testoor/testoor_runner_narrated.haro (exit 0 / 0; 63.4 s / 34.9 s) line 120
+    zig: DIVERGED    <switch-lib>\libraries\stzlib\base\test\testoor/../uuid/01_basic_generation.ring  1 stops: 0 kept, 1 diverged  seed 25676  (
+    rust: DIVERGED    <switch-lib>\libraries\stzlib\base\test\testoor/../uuid/01_basic_generation.ring  1 stops: 0 kept, 1 diverged  seed 19143  (

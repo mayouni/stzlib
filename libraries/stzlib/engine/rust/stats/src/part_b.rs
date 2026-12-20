@@ -2075,6 +2075,9 @@ pub unsafe extern "C" fn tukey_smooth_4253h(args: *const RppVal, argc: u32, out:
 }
 
 #[cfg(test)]
+mod gamma_vectors;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -2117,5 +2120,20 @@ mod tests {
         assert_eq!(o, vec![1.0, 2.0, 5.0, 3.0, 3.0]);
         assert_eq!(mad(&[1.0, 2.0, 3.0, 4.0, 100.0]), 1.0);
         assert_eq!(trimean(&[1.0, 2.0, 3.0, 4.0, 5.0]), 3.0);
+    }
+
+    /// std.math.gamma and lgamma to the last bit (they go through stz_zmath's exp, log, sin, cos and pow).
+    #[test]
+    fn gamma_parity_with_the_zig() {
+        for (name, f, v) in [
+            ("gamma", zig_gamma as fn(f64) -> f64, super::gamma_vectors::GAMMA),
+            ("lgamma", zig_lgamma as fn(f64) -> f64, super::gamma_vectors::LGAMMA),
+        ] {
+            for &(xin, want) in v {
+                let x = f64::from_bits(xin);
+                let got = f(x).to_bits();
+                assert_eq!(got, want, "{name}({x:e} = {xin:#018x}): {got:#018x}, the Zig answers {want:#018x}");
+            }
+        }
     }
 }

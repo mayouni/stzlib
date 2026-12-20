@@ -1,28 +1,28 @@
 # engine/vendor/DIGESTS -- written by engine/tools/vendor_digest.py --write
 # name | version | files | sha256 of the tree (sorted paths and bytes)
-# recorded: 2026-11-05T13:56:32Z
-accesskit | accesskit-c 0.22.3 (official prebuilt, Windows x86_64 MSVC shared release) | 6 | a400f4d366f8d30df583d40f6ee3066c70e9402a7d4d3bd6ef84688d8b9f9ff9
+# recorded: 2026-12-15T05:24:13Z
+accesskit | accesskit-c 0.22.3 (official prebuilt, Windows x86_64 MSVC shared release) | 6 | 74b8d7193b911ed006f816fb23958efe4024fad3028ca57b96245f3f7084a7d1
 clingo | clingo 5.8.3 -- answer set programming: the grounder gringo and the solver clasp (MIT, see LICENSE.md) | 250 | 45252ac7b74a80dbe3b84fd0029f479abf10077e7b55f71d956230e41e8fce5f
 curl | curl 8.24.0 (libcurl only) | 414 | 686c95ccdb10896ed90c603585c3f27108cbe64d902f2463aaeea809cf8325e3
-ggml | ggml unknown (built as 0.0.0-stz) | 96 | fad015fc974654d60fd905ea776adc9d381ccbf15e40ad3d914e65db252d1b9a
-glfw | GLFW 3.4 -- windowing and input (zlib/libpng licence, see LICENSE.md) | 63 | 5e64546b309c72d66e472d53e71cd76f9b84e8b57eb6913bb4842561b5e35eeb
-harfbuzz | HarfBuzz 14.3.0 -- the text SHAPER (MIT-style, see COPYING) | 449 | 8ee14642356a98c4840872dfdc8d149397da7eeb25e812d192f97754775a2022
+ggml | ggml 0.29.0 (upstream commit 57e2c2ca2a7cae756b1c4dfafa0cdfef9051d234, 2026-11-04), built as 0.0.0-stz | 101 | cae68ab4e4a7a5cbd8a2bd2f1ca3b36ed39edae2e6835fe812543b5cf689ce01
+glfw | GLFW 3.4 -- windowing and input (zlib/libpng licence, see LICENSE.md) | 63 | 272c458ee6fc55ae3e813d31ca8ab92f50571ab8b8aa0b42ff2d0855de1295a1
+harfbuzz | HarfBuzz 14.3.0 -- the text SHAPER (MIT-style, see COPYING) | 449 | 12ca3c5e572bf5fff25cc73baaea4dfa117c56c64cc370f06b5f00d4990ac0f3
 highs | HiGHS 1.16.0 -- linear, mixed-integer and quadratic programming (MIT, see LICENSE.txt) | 540 | 24e2b9042fc7379d24938c5a05c5278438a4292728e53d2895474ddb23bc128d
 kissat | Kissat 4.0.4 -- the SAT solver (MIT, see LICENSE) | 207 | f297da14ba65516fcc5a11e436d6ed8d3e44411ca4e89767ae0cffc9731e13bd
-libuv | libuv 1.52.1 | 121 | e94438d2cf463d515716bc299898167d35c3c31aacf79a9efb4f1d463753f563
-libwebp | libwebp 1.5.0 -- the DECODER only | 89 | b313a273c631d62f455910472705ca04e4bf948c5a35381e82c6ac335e256887
+libuv | libuv 1.52.1 | 121 | ea03ee515459f3a3c4493ed8c86302269aca1a3bb6aed626d785129fe1a88721
+libwebp | libwebp 1.5.0 -- the DECODER only | 89 | bd651d08cb052dbd6dbaf92a20e4d12c8b657f4b99af97c7933139070678acfa
 mbedtls | Mbed TLS 3.6.8 (the 3.6 LTS line) | 278 | bb2c78fd34374eb6ceffc8ca8faad5797c40762b9fcbbc43358dc3143cfa8453
-miniaudio | miniaudio 0.11.25 -- audio device I/O + wav/flac/mp3 decode | 5 | c73cb986425a200ed90ea7c7c8ba5fedde9e96100fc173b47e44d9e9fe1945c1
-nghttp2 | nghttp2 1.69.0 | 66 | 9647e714cb44809889e2a01810e2e8ab707f9f40651148d6ac68ba07563cc469
-pcre2 | PCRE2 10.47 | 472 | d2437a4f3026f994774859584d8b8b97cf90a8569a5983605eb42a067a538477
-quirc | quirc 1.2 -- the QR-code reader | 8 | 09f7732803e5f91adf7c183dc853044fec32f90736ed60c809c238dac1316b44
-rmlui | RmlUi 6.2 -- the LAYOUT and MARKUP engine (MIT, see LICENSE.txt) | 431 | dc65a8cdefbd58be2f14856855dd0793c108c3c10da78e4ff157375f196955c8
-sheenbidi | SheenBidi 3.0.0 -- UAX#9 bidirectional algorithm (Apache-2.0, see LICENSE) | 100 | 5c0376d528788e634437b4f2bd2e95e76a2f7cb1396c87a646c710df9256ffc0
-snowball | Snowball (libstemmer) unknown | 56 | da103e1d61fd995085cdf13f6ea99bdb2ce70f58e591fef029a0763b4f699d42
+miniaudio | miniaudio 0.11.25 -- audio device I/O + wav/flac/mp3 decode | 5 | 8996fff0acd2d8c5f3cc38d355b28c20c97a174e9e09759c627cd6248d20f04f
+nghttp2 | nghttp2 1.69.0 | 66 | c6e440ad6056aaf368c7328e80824a348da47542dd127f19237e69ac7756c5ba
+pcre2 | PCRE2 10.47 | 472 | 74d922e3f556435ce624c790560d261aa93eb73aff8fc11a28f16b1a06e8384f
+quirc | quirc 1.2 -- the QR-code reader | 8 | 920d92065fe6c4e70f4d8265e01f10238dc5c6f6e8a73450423786864def3da1
+rmlui | RmlUi 6.2 -- the LAYOUT and MARKUP engine (MIT, see LICENSE.txt) | 431 | ad3b7c314955597f40170c0ebbffaa8ddada9b91622822125e77c530aaffdf8c
+sheenbidi | SheenBidi 3.0.0 -- UAX#9 bidirectional algorithm (Apache-2.0, see LICENSE) | 100 | f4dad64cb7aad62cdde3e59542e7cd2a6d0764814b8971a25b2fbaa20561f913
+snowball | Snowball (libstemmer) unknown | 56 | 16aa8ed8d07834da1dd08889f4243154040747a60dbbbdcf45d513ccd8e4d005
 sqlite | SQLite 3.55.0 -- the amalgamation (sqlite3.c + sqlite3.h) | 3 | 7ff51b6b3b8f34a5595998151b5953cb75b10e4af093669c6fc79bacb8ddf6a3
-stb | stb single-file libraries (public domain / MIT dual license) | 6 | 50db8cf9c421b47b3f272c30addbe6260e3b6214cb188b375beed19bbbf7f371
-tree-sitter | tree-sitter (runtime + python and javascript grammars) runtime ABI 15, versions unknown | 62 | 6044e5095d6bbada4cd050d9c15a65ccfb086539f4be7b2d4f995780eea893df
-utf8proc | utf8proc 2.11.3 | 4 | 41b1dc4e131e876f37da692a23687ce25c452204acc5b209480f188079a8bcdb
-wgpu | wgpu-native v29.0.1.1 (official prebuilt, Windows x86_64 MSVC release) | 5 | ae657d16189bc1f8f1f563e61b023848c0c8f9e40472cf719328238b889a1cec
-z3 | Z3 5.3.3 -- satisfiability modulo theories (MIT, see LICENSE.txt) | 2123 | 7f0b1f7ffcc04a1f7f7f71a65f5df43d80537b55832e44096d2b901ae8d5fa06
-zlib | zlib 1.3.1 | 28 | 616c2b221bad7fce71b0d651a1b034ccc30ff17d808e6087b78b115121c1cec6
+stb | stb single-file libraries (public domain / MIT dual license) | 6 | bf8730286f56cf099f4832f21e82805f7b3147c1d32b74fba539d8521491f564
+tree-sitter | tree-sitter (runtime + python and javascript grammars) runtime ABI 15, versions unknown | 62 | b8dbe1a60b5d84ee3e269f694c7708bde38f0aac978f923e28be79ad8aac1455
+utf8proc | utf8proc 2.11.3 | 4 | 39e417190400fe6b9e3b25eba99681b6a074904bba7b655b398bba2a34b9a374
+wgpu | wgpu-native v29.0.1.1 (official prebuilt, Windows x86_64 MSVC release) | 5 | 1c1e784753dc6ce1cfaab7a0cf5097dc4f3167593045917c6894a93f5d2885c1
+z3 | Z3 5.3.3 -- satisfiability modulo theories (MIT, see LICENSE.txt) | 2123 | 4b569f96d501262352296e835568f5396bb6a631aa2f06b55978e78fb6f4332b
+zlib | zlib 1.3.1 | 28 | 3f24d02644bd88fae4bdad58ba6c322d29ab90bb1c70149013c529d70f2a0ab1

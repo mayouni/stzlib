@@ -1,0 +1,243 @@
+# stzReadingRanker -- a small model ranks the readings a Softanzuter left open for one word, and the first reading is
+# answered only when the model is sure enough; otherwise the machine asks (the Softanzuter's rung S4d,
+# base/doc/design/SOFTANZA_SOFTANZUTER.md, section 23).
+#
+#     oRanker = new stzReadingRanker
+#     oRanker.SetAtLeast(80)
+#     tFirst = oRanker.PutChoice(oMind, "it", "We passed the market, then the bakery. Is **it** open on Friday?")
+#     # tFirst is the reading now in place, or "" when the machine asks, offering oMind.Readings()
+#     ? oRanker.Why()
+#
+# The readings of one group, as a faculty supposed them (stzSoftanzuter.Suppose), are shown to the loaded model as
+# lettered choices in the faculty's rank order, with "none of these" last. The model's probability of each letter as
+# the first token of its answer is read in one pass (StzOptionProbabilities, which the journal of model calls
+# records); a reading's share is its letter's part of the probability all the letters hold. The model's first reading
+# is answered only when its share reaches the level set (SetAtLeast, in percent); below it, or when the model's first
+# is "none of these", the ranker gives "" and the machine asks. The model only orders the readings: it writes no
+# fact, and the reading it puts in place is one the faculty supposed.
+#
+# Whether a model's order is worth more than the faculty's own rank is measured in base/test/readings (rung S4d).
+
+class stzReadingRanker
+	@tTask = "You read a text and choose what the marked word in it stands for. Answer with one letter and nothing else."
+	@tNone = "none of these"
+	@nAtLeast = 0
+	@vRanking = []        # rows [ :option, :share, :rank ], the highest share first
+	@fMass = 0.0f
+	@tChoice = ""
+	@tWhy = ""
+
+	# Sets the instruction the model reads before the text.
+	#
+	#   ptTask     the instruction, one or two sentences
+	#   returns    nothing
+	#   see        Task, Prompt
+	def SetTask(ptTask)
+		@tTask = ptTask
+	end
+
+	# Returns the instruction the model reads before the text.
+	#
+	#   returns    a text
+	#   see        SetTask
+	def Task
+		return @tTask
+	end
+
+	# Sets the share, in percent, the model's first reading must reach to be answered.
+	#
+	#   pnPercent  a whole number from 0 to 100; 0 answers the model's first reading whatever its share
+	#   returns    nothing
+	#   note       below the level, the ranker asks
+	#   see        AtLeast, Choice
+	def SetAtLeast(pnPercent)
+		if pnPercent < 0 or pnPercent > 100
+			StzRaise("stzReadingRanker.SetAtLeast: a share in percent goes from 0 to 100, not " + String(pnPercent) + ".")
+		end
+		@nAtLeast = pnPercent
+	end
+
+	# Returns the share, in percent, the model's first reading must reach to be answered.
+	#
+	#   returns    a whole number from 0 to 100
+	#   see        SetAtLeast
+	def AtLeast
+		return @nAtLeast
+	end
+
+	# Returns the readings of one group, in the faculty's rank order.
+	#
+	#   poMind     the Softanzuter, after Think
+	#   ptGroup    what the readings are readings of
+	#   returns    a list of texts, the first-ranked first; [ ] when the group has no reading
+	#   see        Prompt, Rank
+	def Options(poMind, ptGroup)
+		vOut = []
+		for vR in poMind.Readings()
+			if vR[:group] = ptGroup
+				vOut + vR[:option]
+			end
+		end
+		return vOut
+	end
+
+	# Returns the prompt the model reads for one group: the instruction, the text, and the lettered readings.
+	#
+	#   poMind     the Softanzuter, after Think
+	#   ptGroup    what the readings are readings of
+	#   ptText     the text with the word marked, and the question if any
+	#   returns    a chat prompt for the loaded model
+	#   see        Rank, SetTask
+	def Prompt(poMind, ptGroup, ptText)
+		vOpts = this.Options(poMind, ptGroup)
+		tUser = ptText + Char(10)
+		nOpts = Len(vOpts)
+		for nAt = 1 to nOpts
+			tUser = tUser + Char(10) + this.LetterOf(nAt) + ". " + vOpts[nAt]
+		end
+		tUser = tUser + Char(10) + this.LetterOf(nOpts + 1) + ". " + @tNone
+		return StzChatPrompt(@tTask, tUser)
+	end
+
+	# Returns the model's order of the readings of one group, each with its share.
+	#
+	#   poMind     the Softanzuter, after Think
+	#   ptGroup    what the readings are readings of
+	#   ptText     the text with the word marked, and the question if any
+	#   returns    a list of records [ :option, :share, :rank ], the highest share first; :rank is the faculty's
+	#              rank, 0 for "none of these"; [ ] when no generative model is loaded or the group has no reading
+	#   note       equal shares keep the faculty's order
+	#   see        Choice, Ranking, Mass
+	def Rank(poMind, ptGroup, ptText)
+		@vRanking = []
+		@fMass = 0.0f
+		vOpts = this.Options(poMind, ptGroup)
+		nOpts = Len(vOpts)
+		if nOpts = 0
+			return []
+		end
+		if nOpts > 25
+			StzRaise("stzReadingRanker.Rank: " + String(nOpts) + " readings of '" + ptGroup + "'; a model is shown 25 at most.")
+		end
+		vLetters = []
+		for nAt = 1 to nOpts + 1
+			vLetters + this.LetterOf(nAt)
+		end
+		vRes = StzOptionProbabilities(this.Prompt(poMind, ptGroup, ptText), vLetters)
+		if Len(vRes) = 0
+			return []
+		end
+		@fMass = vRes[:mass]
+		vNorm = vRes[:normalised]
+		vRows = []
+		for nAt = 1 to nOpts + 1
+			tOpt = @tNone
+			nRank = 0
+			if nAt <= nOpts
+				tOpt = vOpts[nAt]
+				nRank = nAt
+			end
+			vRows + [ [ :option, tOpt ], [ :share, vNorm[nAt][2] ], [ :rank, nRank ] ]
+		end
+		# the highest share first; a later row moves up only past a strictly lower share
+		nRows = Len(vRows)
+		for nI = 2 to nRows
+			vOne = vRows[nI]
+			nJ = nI - 1
+			while nJ >= 1
+				if vRows[nJ][:share] < vOne[:share]
+					vRows[nJ + 1] = vRows[nJ]
+					nJ = nJ - 1
+				else
+					exit
+				end
+			end
+			vRows[nJ + 1] = vOne
+		end
+		@vRanking = vRows
+		return vRows
+	end
+
+	# Returns the reading to answer first, or "" when the machine asks.
+	#
+	#   poMind     the Softanzuter, after Think
+	#   ptGroup    what the readings are readings of
+	#   ptText     the text with the word marked, and the question if any
+	#   returns    the model's first reading when its share reaches the level set; "" when it does not, when the
+	#              model's first is "none of these", or when no model ranked the readings
+	#   see        PutChoice, SetAtLeast, Why
+	def Choice(poMind, ptGroup, ptText)
+		@tChoice = ""
+		vRows = this.Rank(poMind, ptGroup, ptText)
+		if Len(vRows) = 0
+			@tWhy = "no model ranked the readings of '" + ptGroup + "'"
+			return ""
+		end
+		tFirst = vRows[1][:option]
+		fShare = vRows[1][:share]
+		tShare = String(Floor(fShare * 100.0f)) + "%"
+		if vRows[1][:rank] = 0
+			@tWhy = "the model's first is " + @tNone + " (" + tShare + "): ask"
+			return ""
+		end
+		if fShare < Float(@nAtLeast) / 100.0f
+			@tWhy = "the model's first is '" + tFirst + "' at " + tShare + ", below " + String(@nAtLeast) + "%: ask"
+			return ""
+		end
+		@tChoice = tFirst
+		@tWhy = "the model's first is '" + tFirst + "' at " + tShare + " (the faculty ranked it " + String(vRows[1][:rank]) + ")"
+		return tFirst
+	end
+
+	# Puts the model's first reading in place when it is sure enough, and returns it.
+	#
+	#   poMind     the Softanzuter, after Think
+	#   ptGroup    what the readings are readings of
+	#   ptText     the text with the word marked, and the question if any
+	#   returns    the reading now in place, or "" when the machine asks (the world in place is then left as it was)
+	#   note       the reading is put in place with PutReading, as a person's choice would be offered; nothing is
+	#              chosen for the calls that follow
+	#   see        Choice, Why
+	def PutChoice(poMind, ptGroup, ptText)
+		tFirst = this.Choice(poMind, ptGroup, ptText)
+		if tFirst = ""
+			return ""
+		end
+		poMind.PutReading(ptGroup, tFirst)
+		return tFirst
+	end
+
+	# Returns the last order the model gave.
+	#
+	#   returns    a list of records [ :option, :share, :rank ], as Rank gave them
+	#   see        Rank
+	def Ranking
+		return @vRanking
+	end
+
+	# Returns how much of the model's belief the letters held in the last ranking.
+	#
+	#   returns    a probability from 0 to 1; a low mass is the model answering something other than a letter
+	#   see        Rank
+	def Mass
+		return @fMass
+	end
+
+	# Returns why the last choice was made, or why the machine asks.
+	#
+	#   returns    a text
+	#   see        Choice
+	def Why
+		return @tWhy
+	end
+
+	# Returns the letter that names a choice.
+	#
+	#   pnAt       the choice's place, from 1
+	#   returns    a capital letter
+	#   see        Prompt
+	def LetterOf(pnAt)
+		tLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+		return tLetters[pnAt]
+	end
+end

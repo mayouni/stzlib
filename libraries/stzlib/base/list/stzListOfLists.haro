@@ -1,0 +1,6398 @@
+#---------------------------------------------------------------------------#
+# 		    SOFTANZA LIBRARY (V0.9) - STZLISTOFLISTS		    #
+#		An accelerative library for Ring applications		    #
+#---------------------------------------------------------------------------#
+#									    #
+# 	Description : The class for managing lists of lists (2DLists)       #
+#	Version	    : V0.9 (2020-2024)				            #
+#	Author	    : Mansour Ayouni (kalidianow@gmail.com)		    #
+#									    #
+#---------------------------------------------------------------------------#
+
+  #=============#
+ #  FUNCTIONS  #
+#=============#
+
+func StzListOfListsQ(pxList)
+	return new stzListOfLists(pxList)
+end
+func ItemExists(pxItem, pxList)
+	# Engine-backed containment check
+	xIeList = StzEngineMarshalList(pxList)
+	if IsString(pxItem)
+		nIeResult = StzEngineListContainsStringCS(xIeList, pxItem, 1)
+	else
+		# For non-string items, fall back to Ring loop
+		nIeResult = 0
+		nIeLen = Len(pxList)
+		for iIe = 1 to nIeLen
+			if StzIsTrue(BothAreEqualCS(pxList[iIe], pxItem, 1))
+				nIeResult = 1
+				exit
+			end
+		end
+	end
+	StzEngineListFree(xIeList)
+	return nIeResult
+end
+func ListsMerge(pxListOfLists)
+	if StzIsTrue(CheckingParams())
+		if not ( IsList(pxListOfLists) and StzIsTrue(@IsListOfLists(pxListOfLists)) )
+			StzRaise("Incorrect param type! paListOfLists must be a list of lists.")
+		end
+	end
+
+	nLen = Len(pxListOfLists)
+
+	if nLen < 2
+		return pxListOfLists
+	end
+
+	xResult = pxListOfLists[1]
+
+	for i = 2 to nLen
+		nLenList = Len(pxListOfLists[i])
+		for j = 1 to nLenList
+			xResult + pxListOfLists[i][j]
+		end j
+	end
+
+	return xResult
+end
+	func ListsMergeQ(pxListOfLists)
+		return new stzList( ListsMerge(pxListOfLists) )
+	end
+	func Merge(pxListOfLists)
+		return ListsMerge(pxListOfLists)
+	end
+	func @Merge(pxListOfLists)
+		return ListsMerge(pxListOfLists)
+	end
+func Association(pxLists)
+
+	if StzIsTrue(CheckingParams())
+	
+		if not ( IsList(pxLists) and StzIsTrue(@IsListOfLists(pxLists)) )
+			StzRaise("Incorrect param type! paLists must be a list of lists.")
+		end
+
+	end
+
+	if Len(pxLists) < 2
+		StzRaise("Can't proceed! paLists must contain at least two lists.")
+	end
+
+	nLen = Len(pxLists)
+
+	# Counting the sizes of each list
+
+	viLen = []
+	for i = 1 to nLen
+		viLen + Len(pxLists[i])
+	end
+
+	# Unifiying the sizes of all the lists
+
+	nMax = Max(viLen)
+
+	for i = 1 to nLen
+
+		if viLen[i] < nMax
+			for j = viLen[i] + 1 to nMax
+				pxLists[i] + ""
+			end
+		end
+	end
+
+	# Doing the association
+
+	xResult = []
+
+	for i = 1 to nMax
+		xList = []
+		for j = 1 to nLen
+
+			xList + pxLists[j][i]
+		end
+		xResult + xList
+	end
+
+	return xResult
+end
+	#< @FunctionAlternativeForm
+
+	func @Association(pxLists)
+		return Association(pxLists)
+	end
+	func Associate(pxList)
+		return Association(pxLists)
+	end
+	func @Associate(pxList)
+		return Association(pxLists)
+	end
+	#>
+
+	#< @FunctionMisspelledForm
+
+	func Associattion(pxLists)
+		return Association(pxLists)
+	end
+	func Associaton(pxLists)
+		return Association(pxLists)
+	end
+	#--
+
+	func @Associattion(pxLists)
+		return Association(pxLists)
+	end
+	func @Associaton(pxLists)
+		return Association(pxLists)
+	end
+	#>
+
+func Pairify(pxPairOfLists) # A @SpecializedForm of Association()
+
+	# EXAMPLE
+	# Pairify([ "A", "B", "C" ], [ 1, 2, 3 ])
+	#--> [ [ "A", 1 ], [ "B", "2" ], [ "C", 3 ])
+
+	if not ( IsList(pxPairOfLists) and Len(pxPairOfLists) = 2 and
+		IsList(pxPairOfLists[1]) and IsList(pxPairOfLists[2]) )
+
+		StzRaise("Incorrect param type! paListOf2Lists must be a pair of lists.")
+	end
+
+	# Take a copy of the two lists (for safety)
+
+	xList1 = pxPairOfLists[1]
+	xList2 = pxPairOfLists[2]
+
+	# Adjusting the size of the two lists
+
+	nLen1 = Len(xList1)
+	nLen2 = Len(xList2)
+	nDiff = Abs(nLen1 - nLen2)
+
+	if nLen1 < nLen2
+		for i = 1 to nDiff
+			xList1 + ""
+		end
+	else
+		for i = 1 to nDiff
+			xList2 + ""
+		end
+	end
+
+	nLen = Len(xList1)
+
+	# Doing the job
+
+	xResult = []
+
+	for i = 1 to nLen
+		xResult + [ xList1[i], xList2[i] ]
+	end
+
+	return xResult
+end
+	func @Pairify(pxPairOfLists)
+		return Pairify(pxPairOfLists)
+	end
+func CommonItemsCS(pxLists, pxCaseSensitive)
+	xResult = StzListOfListsQ(pxLists).CommonItemsCS(pxCaseSensitive)
+	return xResult
+end
+	func IntersectionCS(pxLists, pxCaseSensitive)
+		return CommonItemsCS(pxLists, pxCaseSensitive)
+	end
+	func CommonCS(pxLists, pxCaseSensitive)
+		return CommonItemsCS(pxLists, pxCaseSensitive)
+	end
+	#--
+
+	func @CommonItemsCS(pxLists, pxCaseSensitive)
+		return CommonItemsCS(pxLists, pxCaseSensitive)
+	end
+	func @IntersectionCS(pxLists, pxCaseSensitive)
+		return CommonItemsCS(pxLists, pxCaseSensitive)
+	end
+func CommonItems(pxLists)
+	return CommonItemsCS(pxLists, 1)
+end
+	func Intersection(pxLists)
+		return CommonItems(pxLists)
+	end
+	func Common(pxLists)
+		return CommonItems(pxLists)
+	end
+	#--
+
+	func @CommonItems(pxLists)
+		return CommonItems(pxLists)
+	end
+	func @Intersection(pxLists)
+		return CommonItems(pxLists)
+	end
+func StzListsQ(pxList)
+	return new stzLists(pxList)
+end
+#--
+
+func AreContiguous(pxListOfLists)
+	return StzListOfListsQ(pxListOfLists).AreContiguous()
+end
+	func AreContinuous(pxListOfLists)
+		return AreContiguous(pxListOfLists)
+	end
+	func AreConsecutive(pxListOfLists)
+			return AreContiguous(pxListOfLists)
+	end
+	#--
+
+	func @AreContiguous(pxListOfLists)
+		return AreContiguous(pxListOfLists)
+	end
+	func @AreContinuous(pxListOfLists)
+		return AreContiguous(pxListOfLists)
+	end
+	func @AreConsecutive(pxListOfLists)
+			return IsContiguous(pxListOfLists)
+	end
+
+  #=========#
+ #  CLASS  #
+#=========#
+
+# Is another name for stzListOfLists, so every method and every form is the same.
+#
+# Use whichever name reads better at the call site; the class adds nothing of its own.
+#
+#   receiver   o1 = new stzLists([ [ 1, 2, 3 ], [ 4, 5 ], [ 6 ] ])
+#   example    ? @@( o1.Cols() )
+#              #--> [ [ 1, 4, 6 ], [ 2, 5 ], [ 3 ] ]
+#   see        stzListOfLists
+class stzLists from stzListOfLists
+end
+# Holds a non-empty list of lists and answers questions about its rows and columns, sizes, padding, sorting and column edits.
+#
+# A stzListOfLists wraps a Ring list whose every item is a list, the lists being allowed to differ
+# in size. Reach for it to treat the lists as rows of a table without the weight of stzTable: take a
+# column (NthColumn), pad the short rows (Extend, AdjustWith), cut them (Shrink, ShrinkTo), sort the
+# rows on a column (SortOn), find an item inside the rows (FindManyInLists) or edit a column
+# (InsertCol, ReplaceCol). Active forms change the lists in place, passive forms (the ones ending in
+# ed) return a changed copy as a plain list of lists. Item searches are case-sensitive. Merge and
+# Flatten always raise an error on purpose: use their passive forms, Merged and Flattened.
+#
+#   receiver   o1 = new stzListOfLists([ [ 1, 2, 3 ], [ 4, 5 ], [ 6 ] ])
+#   example    ? @@( o1.Cols() )
+#              #--> [ [ 1, 4, 6 ], [ 2, 5 ], [ 3 ] ]
+#   see        stzList, stzTable, stzList2D
+class stzListOfLists from stzList
+
+	@vContent = []
+
+	# Builds the object from a non-empty list whose every item is itself a list; anything else raises an error.
+	#
+	#   returns    nothing; the object is built
+	#   note       an empty list, or a list holding a non-list, is refused
+	#@ aka  Build the list-of-lists from the given Ring list.
+	def init(pxList)
+
+		if StzIsTrue(CheckingParams())
+
+			if not IsList(pxList)
+				StzRaise("Can't create the stzListOfLists object! You must provide a list.")
+			end
+
+			bInitOk = true
+			nInitLen = Len(pxList)
+
+			for iInit = 1 to nInitLen
+				if not IsList(pxList[iInit])
+					bInitOk = false
+				end
+			end
+
+			if not bInitOk
+				StzRaise("Can't create the stzListOfLists object! You must provide a list of lists!")
+			end
+
+		end
+
+		if Len(pxList) = 0
+			StzRaise("Can't create the stzListOfLists object! You must provide a non empty list.")
+		end
+
+		@vContent = pxList
+
+		if StzIsTrue(KeepingHistory())
+			this.AddHistoricValue(this.Content())
+		end
+	end
+	  #-------------#
+	 #   GENERAL   #
+	#-------------#
+
+	# Returns the lists as a plain Ring list of lists.
+	#
+	#   returns    a list of lists
+	#   see        Value, ListOfLists
+	#@ aka  The raw list of lists.
+	def Content
+		return @vContent
+	end
+		# Returns the held lists as a plain Ring list of lists, the same answer as the content.
+		#
+		#   returns    a list of lists
+		#   see        Content
+		#@ aka  The raw list of lists (same as Content).
+		def Value
+			return Content()
+		end
+	# Returns a new stzListOfLists holding the same lists; changing it leaves the original alone.
+	#
+	#   returns    a stzListOfLists
+	#   see        ToStzList
+	#@ aka  A new stzListOfLists with the same sublists.
+	def Copy
+		return new stzListOfLists(this.Content())
+	end
+	# Same as Content: the raw list of lists.
+	def ListOfLists
+		return this.Content()
+	end
+	# Returns how many lists the object holds.
+	#
+	#   returns    a number
+	#   see        Sizes
+	#@ aka  How many sublists the list holds.
+	def NumberOfLists
+		return Len(@vContent)
+	end
+	  #-------------------------------#
+	 #   UPDATING THE LIST OF LISTS  #
+	#-------------------------------#
+
+	# Replaces all the lists by a new list of lists, in place.
+	#
+	#   pxList     the new list of lists, or :With = list
+	#   returns    nothing; the content changes
+	#   note       raises an error when the argument is not a list of lists
+	#   see        Updated
+	def Update(pxList)
+		if StzIsTrue(CheckingParams())
+			if IsList(pxList) and StzIsTrue(Q(pxList).IsWithOrByOrUsingNamedParam())
+				pxList = pxList[2]
+			end
+
+			if not StzIsTrue(@IsListOfLists(pxList))
+				StzRaise("Incorrect param type! paList must be a list of lists.")
+			end
+		end
+
+		@vContent = pxList
+
+		if StzIsTrue(KeepingHisto())
+			this.AddHistoricValue(this.Content())  # From the parent stzObject
+		end
+	end
+		# Replaces all the lists by a new list of lists, in place.
+		#
+		#   pxList     the new list of lists, or :With = list
+		#   returns    nothing; the content changes
+		#   note       raises an error when the argument is not a list of lists
+		#   see        Update
+		#< @FunctionAlternativeForms
+		def UpdateWith(pxList)
+			this.Update(pxList)
+		end
+		# Replaces all the lists by a new list of lists, in place.
+		#
+		#   pxList     the new list of lists, or :By = list
+		#   returns    nothing; the content changes
+		#   note       raises an error when the argument is not a list of lists
+		#   see        Update
+		def UpdateBy(pxList)
+			this.Update(pxList)
+		end
+		# Replaces all the lists by a new list of lists, in place.
+		#
+		#   pxList     the new list of lists, or :Using = list
+		#   returns    nothing; the content changes
+		#   note       raises an error when the argument is not a list of lists
+		#   see        Update
+		def UpdateUsing(pxList)
+			this.Update(pxList)
+		end
+	# Returns the given list as it is, without checking it; the object is unchanged.
+	#
+	#   pxList     the list to hand back
+	#   returns    the list that was given
+	#   note       the body only returns its argument: nothing is validated and the object keeps its
+	#              lists
+	#   see        Update
+		#>
+	def Updated(pxList)
+		return pxList
+	end
+		#< @FunctionAlternativeForms
+
+		def UpdatedWith(pxList)
+			return this.Updated(pxList)
+		end
+		def UpdatedBy(pxList)
+			return this.Updated(pxList)
+		end
+		def UpdatedUsing(pxList)
+			return this.Updated(pxList)
+		end
+		#>
+
+	  #-----------------#
+	 #   ADDING LISTS  #
+	#-----------------#
+
+	# Appends one list after the last list, in place.
+	#
+	#   pxList     the list to append
+	#   returns    nothing; the content changes
+	#   note       the result must still be a list of lists, so a non-list raises an error
+	#   see        AddManyLists
+	#@ aka  Add the given list at the end (mutating).
+	def AddList(pxList)
+		xAlContent = this.Content()
+		this.UpdateWith(xAlContent + pxList)
+	end
+	# Add each of the given lists at the end (mutating).
+	def AddMany(pxListOfLists)
+		if StzIsTrue(CheckingParams())
+			if not ( IsList(pxListOfLists) and StzIsTrue(@IsListOfLists(pxListOfLists)) )
+				StzRaise("Incorrect param type! paListOfLists must be a list of lists.")
+			end
+		end
+
+		xAmContent = this.Content()
+
+		nAmLen = Len(pxListOfLists)
+		for iAm = 1 to nAmLen
+			@AddItem(xAmContent, pxListOfLists[iAm])
+		end
+
+		this.UpdateWith(xAmContent)
+	end
+		# Appends each of the given lists after the last list, in place.
+		#
+		#   pxListOfLists   the lists to append
+		#   returns         nothing; the content changes
+		#   note            raises an error when the argument is not a list of lists
+		#   see             AddList
+		def AddManyLists(pxListOfLists)
+			this.AddMany(pxListOfLists)
+		end
+	  #---------------#
+	 #   NTH LIST    #
+	#---------------#
+
+	# Returns the list at a position; :First and :Last are accepted for the ends.
+	#
+	#   _n_        the position, 1 for the first list
+	#   returns    a list
+	#   note       raises an error for position 0, a negative position or a position past the end
+	#   see        FirstList, LastList
+	#@ aka  The sublist at position n.
+	def NthList(xN)
+		if StzIsTrue(CheckingParams())
+
+			if IsString(xN)
+				if xN = :first or xN = :firstlist
+					xN = 1
+
+				elseif xN = :last or xN = :lastlist
+					xN = this.NumberOfLists()
+
+				end
+			end
+
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+
+		end
+
+		xNlResult = this.Content()[xN]
+		return xNlResult
+	end
+		#< @FunctionFluentForm
+		
+		def NthListQ(xN)
+			return new stzList( this.NthList(xN) )
+		end
+		# Returns the list at a position.
+		#
+		#   _n_        the position of the list
+		#   returns    a list
+		#   see        NthList
+		#>
+		#< @FunctionAlternativeForms
+		def ListAt(xN)
+			return this.NthList(xN)
+		end
+			def ListAtQ(xN)
+				return this.NthListQ(xN)
+			end
+		def ListAtPosition(xN)
+			return this.NthList(xN)
+		end
+			def ListAtPositionQ(xN)
+				return this.NthListQ(xN)
+			end
+	# Returns the list that comes first among the lists, as a plain list.
+	#
+	#   returns    a list
+	#   see        LastList, NthList
+		#>
+	#@ aka  The first sublist.
+	def FirstList
+		return this.NthList(1)
+	end
+	# Returns the list that comes last among the lists, as a plain list.
+	#
+	#   returns    a list
+	#   see        FirstList, NthList
+	#@ aka  The last sublist.
+	def LastList
+		return this.NthList( this.NumberOfLists() )
+	end
+	  #------------------------------------#
+	 #  FINDING AN ITEM INSIDE THE LISTS  #
+	#====================================#
+
+	def FindInListsCS(pxItem, pxCaseSensitive)
+
+		if IsList(pxItem)
+			return this.FindManyInListsCS(pxItem, pxCaseSensitive)
+		end
+
+		nFilLen = Len(@vContent)
+		xFilResult = []
+
+		for iFil = 1 to nFilLen
+			viFilPos = @FindAllCS( pxItem, @vContent[iFil], pxCaseSensitive)
+			nFilLenPos = Len(viFilPos)
+			for iJFil = 1 to nFilLenPos
+				@AddItem(xFilResult, [ iFil, viFilPos[iJFil] ])
+			end
+		end
+
+		return xFilResult
+	end
+		#< @FunctionAlternativeForms
+
+		def FindItemInListsCS(pxItem, pxCaseSensitive)
+			return this.FindInListsCS(pxItem, pxCaseSensitive)
+		end
+		def FindItemInsideCS(pxItem, pxCaseSensitive)
+			return this.FindInListsCS(pxItem, pxCaseSensitive)
+		end
+		def FindInsideCS(pxItem, pxCaseSensitive)
+			return this.FindInListsCS(pxItem, pxCaseSensitive)
+		end
+	# Returns [ list, position ] pairs for every occurrence of an item inside the lists; the match is case-sensitive.
+	#
+	#   pxItem     the item to look for, text or number
+	#   returns    a list of [ list position, position in the list ] pairs
+	#   note       [ ] when the item is absent
+	#   see        FindManyInLists, ContainsItem
+		#>
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def FindInLists(pxItem)
+		return this.FindInListsCS(pxItem, 1)
+	end
+		#< @FunctionAlternativeForms
+
+		def FindItemInLists(pxItem)
+			return this.FindInLists(pxItem)
+		end
+		def FindItemInside(pxItem)
+			return this.FindInLists(pxItem)
+		end
+		def FindInside(pxItem)
+			return this.FindInLists(pxItem)
+		end
+		#>
+
+	  #---------------------------------------#
+	 #  FINDING MANY ITEMS INSIDE THE LISTS  #
+	#---------------------------------------#
+
+	def FindManyInListsCS(pxItems, pxCaseSensitive)
+
+		if StzIsTrue(CheckParams())
+			if not IsList(pxItems)
+				StzRaise("Incorrect param type! paItems must be a list.")
+			end
+		end
+
+		xFmilItems = U(pxItems)  # dedup -- kept for backward-compat (was computed-then-discarded)
+
+		nFmilLen = Len(@vContent)
+		voFmilLists = this.ToListOfStzLists()
+		xFmilResult = []
+
+		for iFmil = 1 to nFmilLen
+			viFmilPos = voFmilLists[iFmil].FindManyCS(pxItems, pxCaseSensitive)
+			nFmilLenPos = Len(viFmilPos)
+			for iJFmil = 1 to nFmilLenPos
+				@AddItem(xFmilResult, [ iFmil, viFmilPos[iJFmil] ])
+			end
+		end
+
+		return xFmilResult
+	end
+		#< @FunctionAlternativeForms
+
+		def FindItemsInListsCS(pxItems, pxCaseSensitive)
+			return this.FindManyInListsCS(pxItems, pxCaseSensitive)
+		end
+	# Returns [ list, position ] pairs for every occurrence of any of the given items inside the lists.
+	#
+	#   pxItems    the items to look for
+	#   returns    a list of [ list position, position in the list ] pairs
+	#   see        FindInLists
+		#>
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def FindManyInLists(pxItems)
+		return this.FindManyInListsCS(pxItems, 1)
+	end
+		# Returns where several items occur inside the lists.
+		#
+		#   pxItems    the items to look for
+		#   returns    a list of [ list position, position in the list ] pairs
+		#   see        FindManyInLists
+		#< @FunctionAlternativeForms
+		def FindItemsInLists(pxItems)
+			return this.FindManyInLists(pxItems)
+		end
+		#>
+
+	  #--------------------------------------#
+	 #  FINDING A SUBLIST INSIDE THE LISTS  #
+	#======================================#
+
+	# Returns where a sublist occurs in the lists, with the case dial.
+	#
+	#   pxSubList        the sublist to look for, at least two items
+	#   pxCaseSensitive  1 to compare with case, 0 to ignore it
+	#   returns          a list of [ list position, start positions ] pairs
+	#   see              FindSubList
+	def FindSubListInListsCS(pxSubList, pxCaseSensitive)
+		return this.FindSubListCS(pxSubList, pxCaseSensitive)
+	end
+	# Returns where a sublist occurs in the lists.
+	#
+	#   pxSubList   the sublist to look for
+	#   returns     a list of [ list position, start positions ] pairs
+	#   see         FindSubList
+	def FindSubListInList(pxSubList)
+		return this.FindSubListCS(pxSubList, 1)
+	end
+	  #======================#
+	 #   POSITIONS WHERE    #
+	#======================#
+
+	# Returns the positions of the lists that meet a condition.
+	#
+	#   pxCondition   a condition on @list, the current list
+	#   returns       a list of positions
+	#   see           FindSmallestLists
+	#@ aka  The positions of the sublists satisfying the W condition.
+	def PositionsW(pxCondition)
+
+		if not StzIsTrue(StzIsFunctionValue(pxCondition))
+			StzRaise("PositionsW takes a function of the list (func aList { return len(aList) = 3 }): the W engine reads a list item as nothing, and Haro runs no text as code.")
+		end
+		xResult = []
+		xPwLists = this.ListOfLists()
+		nPwLen = Len(xPwLists)
+		for i = 1 to nPwLen
+			if call pxCondition(xPwLists[i])
+				xResult + i
+			end
+		end
+		return xResult
+	end
+		#< @FunctionFluentForm
+
+		def PositionsWQ(pxCondition)
+			return new stzList( this.PositionsW(pxCondition) )
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+
+		def PositionsWhere(pxCondition)
+			return this.PositionsW(pxCondition)
+		end
+			#< @FunctionFluentForm
+
+			def PositionsWhereQ(pxCondition)
+				return new stzList(this.PositionsWhere(pxCondition))
+			end
+			#>
+
+		def FindListsW(pxCondition)
+			return this.PositionsW(pxCondition)
+		end
+			def FindListsWQ(pxCondition)
+				return new stzList(this.PositionsWhere(pxCondition))
+			end
+		def FindListsWhere(pxCondition)
+			return this.PositionsW(pxCondition)
+		end
+			def FindListsWhereQ(pxCondition)
+				return new stzList(this.PositionsWhere(pxCondition))
+			end
+		#>
+
+		#TODO // XT form should be implemented in the same way as in stzList
+		# Temprorarily we implement them as alternatives of the normal form
+
+
+
+
+	  #------------------#
+	 #   LISTS WHERE    #
+	#------------------#
+
+	# The sublists satisfying the W condition.
+	def ListsW(pxCondition)
+
+		if not StzIsTrue(StzIsFunctionValue(pxCondition))
+			StzRaise("ListsW takes a function of the list (func aList { return len(aList) = 3 }): the W engine reads a list item as nothing, and Haro runs no text as code.")
+		end
+		xResult = []
+		xLwLists = this.ListOfLists()
+		nLwLen = Len(xLwLists)
+		for i = 1 to nLwLen
+			if call pxCondition(xLwLists[i])
+				xResult + xLwLists[i]
+			end
+		end
+		return xResult
+	end
+		#< @FunctionFluentForm
+
+		def ListsWQ(pxCondition)
+			return new stzList( this.ListsW(pxCondition) )
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+
+		def ListsWhere(pxCondition)
+			return this.ListsW(pxCondition)
+		end
+			def ListsWhereQ(pxCondition)
+				return new stzList(this.ListsWhere(pxCondition))
+			end
+
+		#>
+
+	  #-----------------------------#
+	 #  LISTS WHERE -- Z/EXTENDED  #
+	#-----------------------------#
+
+	def ListsWZ(pxCondition)
+		xLwzListsW = this.ListsW(pxCondition)
+		viLwzPosW  = this.PositionsW(pxCondition)
+
+		xLwzResult = @Association([ xLwzListsW, viLwzPosW ])
+
+		return xLwzResult
+	end
+		#< @FunctionFluentForm
+
+		def ListsWZQ(pxCondition)
+			return new stzList( this.ListsWZ(pxCondition) )
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+
+		def ListsWhereZ(pxCondition)
+			return this.ListsWZ(pxCondition)
+		end
+			def ListsWhereZQ(pxCondition)
+				return new stzList(this.ListsWhereZ(pxCondition))
+			end
+
+		#>
+
+	  #==========================================#
+	 #   GETTING THE SIZES OF THE INNER LISTS   #
+	#==========================================#
+
+	# Returns the number of items of each list, in order.
+	#
+	#   returns    a list of numbers
+	#   see        NumberOfLists, SizeOfList
+	def Sizes
+
+		xSzContent = this.ListOfLists()
+		nSzLen = Len(xSzContent)
+
+		viSzResult = []
+
+		for iSz = 1 to nSzLen
+			@AddItem(viSzResult, Len(xSzContent[iSz]))
+		end
+
+		return viSzResult
+	end
+		#< @FunctionAlternativeForms
+
+		def ListsSizes
+			return this.Sizes()
+		end
+		def SizeOfEachList
+			return this.Sizes()
+		end
+		#--
+
+		def ListsNumbersOfItems
+			return this.Sizes()
+		end
+		def NumbersOfItems
+			return this.Sizes()
+		end
+		def NumberOfItemsOfEachList
+			return this.Sizes()
+		end
+		#>
+
+	  #-----------------------------------------------#
+	 #  CHECKING IF LISTS HAVE SAME NUMBER OF ITEMS  #
+	#-----------------------------------------------#
+
+	# TRUE if every list holds as many items as the first one.
+	#
+	#   returns    TRUE or FALSE
+	#   see        Sizes
+	def ListsHaveSameNumberOfItems
+
+		xLhsContent = this.Content()
+		nLhsLen = Len(xLhsContent)
+
+		if nLhsLen = 0
+			StzRaise("Can't check inner lists! Because the list is empty.")
+
+		elseif nLhsLen = 1
+			return 1
+		end
+
+		nLhsInner = Len(xLhsContent[1])
+		bLhsResult = true
+
+		for iLhs = 2 to nLhsLen
+			if Len( xLhsContent[iLhs] ) != nLhsInner
+				bLhsResult = false
+				exit
+			end
+		end
+
+		return bLhsResult
+	end
+		#< @FunctionAlternativeForms
+
+		def IsHomologuous
+			return this.ListsHaveSameNumberOfItems()
+		end
+		def IsHomolog
+			return this.ListsHaveSameNumberOfItems()
+		end
+		def IsUniform
+			return this.ListsHaveSameNumberOfItems()
+		end
+		#--
+
+		def HaveSameNumberOfItems
+			return this.ListsHaveSameNumberOfItems()
+		end
+		def HasSameNumbersOfItems
+			return this.ListsHaveSameNumberOfItems()
+		end
+		def ContainsSameNumberOfItems
+			return this.ListsHaveSameNumberOfItems()
+		end
+		#--
+
+		def ListsHaveSameSize
+			return this.ListsHaveSameNumberOfItems()
+		end
+		def HaveSameSize
+			return this.ListsHaveSameNumberOfItems()
+		end
+		def HasSameSizes
+			return this.ListsHaveSameNumberOfItems()
+		end
+		#--
+
+		def AllListsHaveSameSizes
+			return this.ListsHaveSameNumberOfItems()
+		end
+		def AllListsHaveSameSize
+			return this.ListsHaveSameNumberOfItems()
+		end
+		def AllListsHaveSameNumberOfItems
+			return this.ListsHaveSameNumberOfItems()
+		end
+		#--
+
+		def Is2DList
+			return this.ListsHaveSameNumberOfItems()
+		end
+		def IsA2DList
+			return this.ListsHaveSameNumberOfItems()
+		end
+		def IsList2D
+			return this.ListsHaveSameNumberOfItems()
+		end
+		def IsAList2D
+			return this.ListsHaveSameNumberOfItems()
+		end
+		def IsGrid
+			return this.ListsHaveSameNumberOfItems()
+		end
+		def IsAGrid
+			return this.ListsHaveSameNumberOfItems()
+		end
+		#>
+
+	  #--------------------#
+	 #   SMALLEST LISTS   #
+	#--------------------#
+
+	# Returns the positions of every list that has the fewest items.
+	#
+	#   returns    a list of positions
+	#   see        SmallestLists, FindBiggestLists
+	#@ aka  The positions of the shortest sublists.
+	def FindSmallestLists
+
+		xFslContent = this.Content()
+		nFslLen = Len(xFslContent)
+
+		viFslResult = []
+		nFslMin = this.SmallestSize()
+
+		for iFsl = 1 to nFslLen
+
+			if Len(xFslContent[iFsl]) = nFslMin
+				@AddItem(viFslResult, iFsl)
+			end
+
+		end
+
+		return viFslResult
+	end
+		def FindMinLists
+			return this.FindSmallestLists()
+		end
+		def PositionsOfSmallestLists
+			return this.FindSmallestLists()
+		end
+		def SmallestListsPositions
+			return this.FindSmallestLists()
+		end
+		def PositionsOfMinLists
+			return this.FindSmallestLists()
+		end
+		def MinListsPositions
+			return this.FindSmallestLists()
+		end
+	# Returns every list that has the fewest items.
+	#
+	#   returns    a list of lists
+	#   see        FindSmallestLists, SmallestList
+	#@ aka  The shortest sublists.
+	def SmallestLists
+		xSlResult = this.ItemsAtPositions( this.FindSmallestLists() )
+		return xSlResult
+	end
+	#--
+
+	# The shortest sublists along with their positions.
+	def SmallestListsZ
+		xSlzResult = Association([ this.SmallestLists(), this.FindSmallestLists() ])
+		return xSlzResult
+	end
+	  #-------------------#
+	 #   BIGGEST LISTS   #
+	#-------------------#
+
+	# Returns the positions of every list that has the most items.
+	#
+	#   returns    a list of positions
+	#   see        BiggestLists, FindSmallestLists
+	#@ aka  The positions of the longest sublists.
+	def FindBiggestLists
+
+		xFblContent = this.Content()
+		nFblLen = Len(xFblContent)
+		nFblMax = this.BiggestSize()
+
+		viFblResult = []
+
+		for iFbl = 1 to nFblLen
+			if Len(xFblContent[iFbl]) = nFblMax
+				@AddItem(viFblResult, iFbl)
+			end
+		end
+
+		return viFblResult
+	end
+		#< @FunctionAlternativeForms
+
+		def FindMaxLists
+			return this.FindBiggestLists()
+		end
+		def PositionsOfBiggestLists
+			return this.FindBiggestLists()
+		end
+		def BiggestListsPositions
+			return this.FindBiggestLists()
+		end
+		def PositionsOfMaxLists
+			return this.FindBiggestLists()
+		end
+		def MaxListsPositions
+			return this.FindBiggestLists()
+		end
+		#--
+
+		def FindGeatestLists
+			return this.FindBiggestLists()
+		end
+		def PositionsOfGreatestLists
+			return this.FindBiggestLists()
+		end
+		def GreatestListsPositions
+			return this.FindBiggestLists()
+		end
+		#--
+
+		def FindLargestLists
+			return this.FindBiggestLists()
+		end
+		def PositionsOfLargestLists
+			return this.FindBiggestLists()
+		end
+		def LargestListsPositions
+			return this.FindBiggestLists()
+		end
+	# Returns every list that has the most items.
+	#
+	#   returns    a list of lists
+	#   see        FindBiggestLists, LargestList
+		#>
+	#TODO
+	#@ aka  add* "big", "great", and "large" as alternatives all over the library
+	def BiggestLists
+		viBlPos = this.FindBiggestLists()
+		xBlResult = this.ItemsAtPositions(viBlPos)
+		return xBlResult
+	end
+		#< @FuntionAlternativeForms
+
+		def GreatestLists
+			return this.BiggestLists()
+		end
+		def LargestLists
+			return this.BiggestLists()
+		end
+		#>
+
+	def BiggestListsZ
+		xBlzResult = Association([ this.BiggestLists(), this.FindBiggestLists() ])
+		return xBlzResult
+	end
+		#< @FuntionAlternativeForms
+
+		def GreatestListsZ
+			return this.BiggestListsZ()
+		end
+		def LargestListsZ
+			return this.BiggestListsZ()
+		end
+		#--
+
+		def BiggestListsAndTheirPositions
+			return this.BiggestListsZ()
+		end
+		def LargestListsAndTheirPositions
+			return this.BiggestListsZ()
+		end
+		#>
+
+	  #---------------------#
+	 #   LISTS OF SIZE N   #
+	#---------------------#
+
+	# Returns the positions of the lists that hold exactly n items.
+	#
+	#   _n_        the number of items wanted
+	#   returns    a list of positions
+	#   see        ListsOfSizeN
+	def FindListsOfSizeN(xN)
+
+		xFlsContent = this.Content()
+		nFlsLen = Len(xFlsContent)
+
+		viFlsResult = []
+
+		for iFls = 1 to nFlsLen
+			if Len(xFlsContent[iFls]) = xN
+				@AddItem(viFlsResult, iFls)
+			end
+		end
+
+		return viFlsResult
+	end
+		#< @FunctionAlternativeForms
+
+		def FindListsOfSize(xN)
+			return this.FindListsOfSizeN(xN)
+		end
+		def PositionsOfListsOfSizeN(xN)
+			return this.FindListsOfSizeN(xN)
+		end
+		def PositionsOfListsOfSize(xN)
+			return this.FindListsOfSizeN(xN)
+		end
+	# Returns the lists that hold exactly n items.
+	#
+	#   _n_        the number of items wanted
+	#   returns    a list of lists
+	#   see        FindListsOfSizeN
+		#>
+	def ListsOfSizeN(xN)
+
+		viLsnPos = this.FindListsOfSizeN(xN)
+		xLsnResult = this.ItemsAtPositions(viLsnPos)
+		return xLsnResult
+	end
+		#< @FunctionAlternativeForm
+
+		def ListsOfSize(xN)
+			return this.ListsOfSizeN(xN)
+		end
+		#>
+
+	  #------------------------------------------------------#
+	 #  FINDING THE MISSING POSITIONS IN THE LIST OF LISTS  #
+	#======================================================#
+
+	# Returns the [ list, position ] places that a shorter list lacks compared with the longest list.
+	#
+	#   returns    a list of [ list position, item position ] pairs
+	#   see        NumberOfMissingItems, ExtraItems
+	def FindMissingItems
+		nFmiMin = this.MinSize()
+		nFmiMax = this.MaxSize()
+
+		xFmiContent = this.Content()
+		nFmiLen = Len(xFmiContent)
+
+		xFmiResult = []
+		for iFmi = 1 to nFmiLen
+			nFmiInner = Len(xFmiContent[iFmi])
+			if nFmiInner < nFmiMax
+				for iJFmi = nFmiInner + 1 to nFmiMax
+					@AddItem(xFmiResult, [ iFmi, iJFmi ])
+				end
+			end
+		end
+
+		return xFmiResult
+	end
+		#< @FunctionAlternativeForms
+
+		def FindMissing
+			return this.FindMissingItems()
+		end
+		def FindMissingPositions
+			return this.FindMissingItems()
+		end
+		def MissingPositions
+			return this.FindMissingItems()
+		end
+		#>
+
+	  #-----------------------------------------------------------------#
+	 #  GETTING THE NUMBER OF MISSING POSISITONS IN THE LIST OF LISTS  #
+	#-----------------------------------------------------------------#
+
+	# Returns how many items the shorter lists lack in total compared with the longest list.
+	#
+	#   returns    a number
+	#   see        FindMissingItems
+	def NumberOfMissingItems
+
+		nNmiMin = this.MinSize()
+		nNmiMax = this.MaxSize()
+
+		xNmiContent = this.Content()
+		nNmiLen = Len(xNmiContent)
+
+		nNmiResult = 0
+		for iNmi = 1 to nNmiLen
+			nNmiInner = Len(xNmiContent[iNmi])
+			if nNmiInner < nNmiMax
+				nNmiResult += (nNmiMax - nNmiInner)
+			end
+		end
+
+		return nNmiResult
+	end
+		#< @FunctionAlternativeForms
+
+		def NumberOfMissingPositions
+			return this.NumberOfMissingItems()
+		end
+		def HowManyMissingItems
+			return this.NumberOfMissingItems()
+		end
+		def HowManyMissingPositions
+			return this.NumberOfMissingItems()
+		end
+		def HowManyMissing
+			return this.NumberOfMissingItems()
+		end
+		#>
+
+	  #--------------------------#
+	 #   ITEMS AT POSITION N    #
+	#==========================#
+
+	# Returns the item at position n of every list that has one.
+	#
+	#   _n_        the position inside each list
+	#   returns    a list of items
+	#   note       lists shorter than n are skipped, so the answer can be shorter than the object;
+	#              position 0 raises an error
+	#   see        NthColumn
+	def ItemsAtPositionN(xN)
+		xIapnResult = []
+
+		xIapnLists = this.ListOfLists()
+		nIapnLen = Len(xIapnLists)
+
+		for iIapn = 1 to nIapnLen
+			xIapnList = xIapnLists[iIapn]
+			if Len(xIapnList) >= xN
+				@AddItem(xIapnResult, xIapnList[xN])
+			end
+		end
+
+		return xIapnResult
+	end
+		#< @FunctionFluentForm
+
+		def ItemsAtPositionNQ(xN)
+			return this.ItemsAtPositionNQRT(xN, :stzlist)
+		end
+		# Returns the items at position n of the lists, as an object of the requested type.
+		#
+		#   _n_            the position inside each list
+		#   pxReturnType   the type wanted, :stzList, :stzListOfLists or :stzListOfPairs
+		#   returns        a stzList, stzListOfLists or stzListOfPairs
+		#   note           any other type raises "Unsupported return type!"
+		#   see            ItemsAtPositionN
+		def ItemsAtPositionsNQRT(xN, pxReturnType)
+			if IsList(pxReturnType) and StzIsTrue(IsOneOfTheseNamedParamsList(pxReturnType,[ :returnedas, :returnas ]))
+				pxReturnType = pxReturnType[2]
+			end
+
+			if not IsString(pxReturnType)
+				StzRaise("Incorrect param! pcReturnType must be a string.")
+			end
+
+			switch pxReturnType
+			case :stzlist
+				return new stzList( this.ItemsAtPositionN(xN) )
+
+			case :stzlistoflists
+				return new stzListOfLists( this.ItemsAtPositionN(xN) )
+
+			case :stzlistofpairs
+				return new stzListOfPairs( this.ItemsAtPositionN(xN) )
+
+			else
+				StzRaise("Unsupported return type!")
+			end
+		end
+		#>
+
+		#< @FunctionAlternativeForms
+
+		def ItemsAt(xN)
+			return this.ItemsAtPositionN(xN)
+		end
+			def ItemsAtQ(xN)
+				return this.ItemsAtPositionNQRT(xN, :stzlist)
+			end
+			def ItemsAtQRT(xN, ptReturnType)
+				return this.ItemsAtPositionNQRT(xN, ptReturnType)
+			end
+		def ItemsAtPosition(xN)
+			return this.ItemsAtPositionN(xN)
+		end
+			def ItemsAtPositionQ(xN)
+				return this.ItemsAtPositionQRT(xN, :stzlist)
+			end
+			def ItemsAtPositionQRT(xN, ptReturnType)
+				return this.ItemsAtPositionQRT(xN, ptReturnType)
+			end
+		def ListsAtPositionN(xN)
+			return this.ItemsAtPositionN(xN)
+		end
+			def ListsAtPositionNQ(xN)
+				return this.ListsAtPositionNQRT(xN, :stzlist)
+			end
+			def ListsAtPositionNQRT(xN, ptReturnType)
+				return this.ListsAtPositionNQRT(xN, ptReturnType)
+			end
+		def ListsAt(xN)
+			return this.ItemsAtPositionN(xN)
+		end
+			def ListsAtQ(xN)
+				return this.ListsAtQRT(xN, :stzlist)
+			end
+			def ListsAtQRT(xN, ptReturnType)
+				return this.ListsAtQRT(xN, ptReturnType)
+			end
+		def ListsAtPosition(xN)
+			return this.ItemsAtPositionN(xN)
+		end
+			def ListsAtPositionQ(xN)
+				return this.ListsAtPositionQRT(xN, :stzlist)
+			end
+			def ListsAtPositionQRT(xN, ptReturnType)
+				return this.ListsAtPositionQRT(xN, ptReturnType)
+			end
+		#>
+
+	  #=================#
+	 #  SMALLEST LIST  #
+	#=================#
+
+	# Returns the position of the first list that has the fewest items.
+	#
+	#   returns    a position
+	#   see        SmallestList, FindLargestList
+	def FindSmallestList
+		nFslLen = this.NumberOfLists()
+		if nFslLen = 0
+			return ""
+
+		elseif nFslLen = 1
+			return this.NthList(1)
+		end
+
+		nFslResult = 1
+		for iFsl = 2 to nFslLen
+			if Len( this.NthList(iFsl) ) < Len( this.NthList(nFslResult) )
+				nFslResult = iFsl
+			end
+		end
+
+		return nFslResult
+	end
+		#< @FunctionAlternativeForms
+
+		def FindSmallest
+			return this.FindSmallestList()
+		end
+		def FindMinList
+			return this.FindSmallestList()
+		end
+	# Returns the first list that has the fewest items.
+	#
+	#   returns    a list
+	#   see        FindSmallestList, SmallestLists
+		#>
+	def SmallestList
+		#NOTE
+		# Returns the smallest list
+		# If they are many, returns only the first
+		# To return them all, use SmallestLists()
+
+		nSltLen = this.NumberOfLists()
+		if nSltLen = 0
+			return ""
+
+		elseif nSltLen = 1
+			return this.NthList(1)
+		end
+
+		nSltPos = 1
+		for iSlt = 2 to nSltLen
+			if Len( this.NthList(iSlt) ) < Len( this.NthList(nSltPos) )
+				nSltPos = iSlt
+			end
+		end
+
+		xSltResult = this.NthList(nSltPos)
+		return xSltResult
+	end
+		#< @FunctionAlternativeForms
+
+		def Smallest
+			return this.SmallestList()
+		end
+		def MinList
+			return this.SmallestList()
+		end
+		#>
+
+	def SmallestListZ
+		xSlzSingleResult = [ this.SmallestList(), this.FindSmallestList() ]
+		return xSlzSingleResult
+	end
+		#< @FunctionAlternativeForms
+
+		def SmallestZ
+			return this.SmallestListZ()
+		end
+		def SmallestListAndItsPosition
+			return this.SmallestListZ()
+		end
+		def MinListAndItsPosition
+			return this.SmallestListZ()
+		end
+		#>
+
+	  #-------------------------#
+	 #  SIZE OF SMALLEST LIST  #
+	#-------------------------#
+
+	# Returns how many items the shortest list holds.
+	#
+	#   returns    a number
+	#   see        SizeOfLargestList
+	def SizeOfSmallestList
+		nSosResult = Len( this.SmallestList() )
+		return nSosResult
+	end
+		#< @FunctionAlternativeForms
+
+		def SmallestListSize
+			return this.SizeOfSmallestList()
+		end
+		def SmallestSize
+			return this.SizeOfSmallestList()
+		end
+		def MinSize
+			return this.SizeOfSmallestList()
+		end
+		#>
+
+	  #----------------#
+	 #  LARGEST LIST  #
+	#----------------#
+
+	# Returns the position of the first list that has the most items.
+	#
+	#   returns    a position
+	#   see        LargestList, FindSmallestList
+	def FindLargestList
+		nFllLen = this.NumberOfLists()
+		if nFllLen = 0
+			return ""
+
+		elseif nFllLen = 1
+			return this.NthList(1)
+		end
+
+		nFllResult = 1
+		for iFll = 2 to nFllLen
+			if Len( this.NthList(iFll) ) > Len( this.NthList(nFllResult) )
+				nFllResult = iFll
+			end
+		end
+
+		return nFllResult
+	end
+		#< @FunctionAlternativeForms
+
+		def FindLargest
+			return this.FindLargestList()
+		end
+		def FindMaxList
+			return this.FindLargestList()
+		end
+	# Returns the first list that has the most items.
+	#
+	#   returns    a list
+	#   see        FindLargestList, BiggestLists
+		#>
+	def LargestList
+
+		nLgLen = this.NumberOfLists()
+		if nLgLen = 0
+			return ""
+
+		elseif nLgLen = 1
+			return this.NthList(1)
+		end
+
+		nLgPos = 1
+		for iLg = 2 to nLgLen
+			if Len( this.NthList(iLg) ) > Len( this.NthList(nLgPos) )
+				nLgPos = iLg
+			end
+		end
+
+		xLgResult = this.NthList(nLgPos)
+		return xLgResult
+	end
+		#< @FunctionAlternativeForms
+
+		def BiggestList
+			return this.LargestList()
+		end
+		def Largest
+			return this.LargestList()
+		end
+		def Biggest
+			return this.LargestList()
+		end
+		def MaxList
+			return this.LargestList()
+		end
+		#>
+
+	def LargestListZ
+		xLgzResult = [ this.LargestList(), this.FindLargestList() ]
+		return xLgzResult
+	end
+		#< @FunctionAlternativeForms
+
+		def BiggestListZ
+			return this.LargestListZ()
+		end
+		def LargestZ
+			return this.LargestListZ()
+		end
+		def BiggestZ
+			return this.LargestListZ()
+		end
+		def MaxListZ
+			return this.LargestListZ()
+		end
+		#--
+
+		def LargestListAndItsPosition
+			return this.LargestListZ()
+		end
+		def BiggestListAndItsPosition
+			return this.LargestListZ()
+		end
+		def LargestAndItsPosition
+			return this.LargestListZ()
+		end
+		def BiggestAndItsPosition
+			return this.LargestListZ()
+		end
+		def MaxListAndItsPosition
+			return this.LargestListZ()
+		end
+		#>
+
+	  #------------------------#
+	 #  SIZE OF LARGEST LIST  #
+	#------------------------#
+
+	# Returns how many items the longest list holds.
+	#
+	#   returns    a number
+	#   see        SizeOfSmallestList
+	def SizeOfLargestList
+		nSolResult = Len( this.LargestList() )
+		return nSolResult
+	end
+		#< @FunctionAlternativeForms
+
+		def LargestListSize
+			return this.SizeOfLargestList()
+		end
+		def LargestSize
+			return this.SizeOfLargestList()
+		end
+		def SizeOfBiggestList
+			return this.SizeOfLargestList()
+		end
+		def BiggestListSize
+			return this.SizeOfLargestList()
+		end
+		def BiggestSize
+			return this.SizeOfLargestList()
+		end
+		def MaxSize
+			return this.SizeOfLargestList()
+		end
+		def MaxNumberOfItems
+			return this.SizeOfLargestList()
+		end
+		def LargestNumberOfItems
+			return this.SizeOfLargestList()
+		end
+		def BiggestNumberOfItems
+			return this.SizeOfLargestList()
+		end
+		#>
+
+	  #---------------------#
+	 #  SIZE OF NTH LIST   #
+	#---------------------#
+
+	# Returns how many items the list at a position holds.
+	#
+	#   _n_        the position of the list
+	#   returns    a number
+	#   note       raises an error for a position that does not exist
+	#   see        Sizes
+	def SizeOfList(xN)
+		nSolnResult = Len( this.NthList(xN) )
+		return nSolnResult
+	end
+		def Size(xN)
+			return this.SizeOfList(xN)
+		end
+		def SizeOfNthList(xN)
+			return this.SizeOfList(xN)
+		end
+		def NumberOfItemsOfList(xN)
+			return this.SizeOfList(xN)
+		end
+	  #==============================================#
+	 #  EXTENDING (EACH LIST IN) THE LIST OF LISTS  #
+	#==============================================#
+
+	# Pads every shorter list with empty text up to the size of the longest list, in place.
+	#
+	#   returns    nothing; the content changes
+	#   see        Extended, ExtendWith
+	def Extend
+		this.ExtendTo( this.SizeOfLargestList() )
+	end
+		#< @FuntionFluentForm
+
+		def ExtendQ
+			this.Extend()
+			return this
+		end
+		# Pads every shorter list with empty text up to the size of the longest list, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Extend
+		#>
+		#< @FunctionAlternativeForm
+		def ExtendEachList
+			this.Extend()
+		end
+			def ExtendEachListQ
+				return this.ExtendQ()
+			end
+		# Pads every shorter list with empty text up to the size of the longest list, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Extend
+		def Expand
+			this.Extend()
+		end
+			def ExpandQ
+				return this.ExtendQ()
+			end
+		# Pads every shorter list with empty text up to the size of the longest list, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Extend
+		def ExpandEachList
+			this.Extend()
+		end
+			def ExpandEachListQ
+				return this.ExtendQ()
+			end
+		# Pads every shorter list with empty text up to the size of the longest list, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Extend
+		def Stretch
+			this.Extend()
+		end
+			def StretchQ
+				return this.ExtendQ()
+			end
+		# Pads every shorter list with empty text up to the size of the longest list, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Extend
+		def StretchEachList
+			this.Extend()
+		end
+			def StretchEachListQ
+				return this.ExtendQ()
+			end
+		# Pads every shorter list with empty text up to the size of the longest list, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Extend, AdjustTo
+		#@ aka  --
+		def Adjust
+			this.Extend()
+		end
+			def AdjustQ
+				return this.ExtendQ()
+			end
+		# Pads every shorter list with empty text up to the size of the longest list, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Extend
+		def Justify
+			this.Extend()
+		end
+			def JustifyQ
+				return this.ExtendQ()
+			end
+	# Returns a copy where every shorter list is padded with empty text to the size of the longest; the object is unchanged.
+	#
+	#   returns    a list of lists
+	#   see        Extend
+		#>
+	def Extended
+		xExtdResult = this.Copy().ExtendQ().Content()
+		return xExtdResult
+	end
+		#< @FunctionAlternativeForms
+
+		def EachListExtended
+			return this.Extended()
+		end
+		def Expanded
+			return this.Extended()
+		end
+		def EachListExpanded
+			return this.Extended()
+		end
+		def Stretched
+			return this.Extended()
+		end
+		def EachListStretched
+			return this.Extended()
+		end
+		#--
+
+		def Adjusted
+			return this.Extended()
+		end
+		def Justified
+			return this.Extended()
+		end
+		#>
+
+	  #----------------------------------------------------------------#
+	 #  EXTENDING (EACH LIST IN) THE LIST OF LISTS WITH A GIVEN ITEM  #
+	#----------------------------------------------------------------#
+
+	def ExtendXT(pxItem)
+		this.ExtendToXT( this.SizeOfLargestList(), pxItem )
+	end
+		#< @FuntionFluentForm
+
+		def ExtendXTQ(pxItem)
+			this.ExtendXT(pxItem)
+			return this
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+
+		def ExtendEachListXT(pxItem)
+			this.ExtendXT(pxItem)
+		end
+			def ExtendEachListXTQ(pxItem)
+				return this.ExtendXTQ(pxItem)
+			end
+		# Pads every shorter list with the given item up to the size of the longest list, in place.
+		#
+		#   pxItem     the item to pad with
+		#   returns    nothing; the content changes
+		#   see        Extend, ExtendTo
+		def ExtendWith(pxItem)
+			this.ExtendXT(pxItem)
+		end
+			def ExtendWithQ(pxItem)
+				return this.ExtendXTQ(pxItem)
+			end
+		# Pads every shorter list with the given item up to the size of the longest list, in place.
+		#
+		#   pxItem     the item to pad with
+		#   returns    nothing; the content changes
+		#   see        ExtendWith
+		def ExtendEachListWith(pxItem)
+			this.ExtendWith(pxItem)
+		end
+			def ExtendEachListWithQ(pxItem)
+				return this.ExtendWithQ(pxItem)
+			end
+		#--
+
+		def StretchXT(pxItem)
+			this.ExtendXT(pxItem)
+		end
+			def StretchXTQ(pxItem)
+				return this.ExtendXTQ(pxItem)
+			end
+		def StretchEachListXT(pxItem)
+			this.ExtendXT(pxItem)
+		end
+			def StretchEachListXTQ(pxItem)
+				return this.ExtendXTQ(pxItem)
+			end
+		# Pads every shorter list with the given item up to the size of the longest list, in place.
+		#
+		#   pxItem     the item to pad with
+		#   returns    nothing; the content changes
+		#   see        ExtendWith
+		def StretchWith(pxItem)
+			this.ExtendXT(pxItem)
+		end
+			def StretchWithQ(pxItem)
+				return this.ExtendXTQ(pxItem)
+			end
+		# Pads every shorter list with the given item up to the size of the longest list, in place.
+		#
+		#   pxItem     the item to pad with
+		#   returns    nothing; the content changes
+		#   see        ExtendWith
+		def StretchEachListWith(pxItem)
+			this.ExtendWith(pxItem)
+		end
+			def StretchEachListWithQ(pxItem)
+				return this.ExtendWithQ(pxItem)
+			end
+		# Pads every shorter list with the given item up to the size of the longest list, in place.
+		#
+		#   pxItem     the item to pad with
+		#   returns    nothing; the content changes
+		#   see        ExtendWith
+		#@ aka  --
+		def CompleteXT(pxItem)
+			this.ExtendXT(pxItem)
+		end
+			def CompleteXTQ(pxItem)
+				return this.ExtendXTQ(pxItem)
+			end
+		# Pads every shorter list with the given item up to the size of the longest list, in place.
+		#
+		#   pxItem     the item to pad with
+		#   returns    nothing; the content changes
+		#   see        ExtendWith
+		def CompleteEachListXT(pxItem)
+			this.ExtendXT(pxItem)
+		end
+			def CompleteEachListXTQ(pxItem)
+				return this.ExtendXTQ(pxItem)
+			end
+		# Pads every shorter list with the given item up to the size of the longest list, in place.
+		#
+		#   pxItem     the item to pad with
+		#   returns    nothing; the content changes
+		#   see        ExtendWith
+		def CompleteWith(pxItem)
+			this.ExtendXT(pxItem)
+		end
+			def CompleteWithQ(pxItem)
+				return this.ExtendXTQ(pxItem)
+			end
+		# Pads every shorter list with the given item up to the size of the longest list, in place.
+		#
+		#   pxItem     the item to pad with
+		#   returns    nothing; the content changes
+		#   note       a misspelling of CompleteEachListWith, kept as an alias
+		#   see        ExtendWith
+		def ComplteEachListWith(pxItem)
+			this.ExtendXT(pxItem)
+		end
+			def CompleteEachListWithQ(pxItem)
+				return this.ExtendXTQ(pxItem)
+			end
+		#--
+
+		def JustifyXT(pxItem)
+			this.ExtendXT(pxItem)
+		end
+			def JustifyXTQ(pxItem)
+				return this.ExtendXTQ(pxItem)
+			end
+		# Pads every shorter list with the given item up to the size of the longest list, in place.
+		#
+		#   pxItem     the item to pad with
+		#   returns    nothing; the content changes
+		#   see        ExtendWith
+		def JustifyEachListXT(pxItem)
+			this.ExtendXT(pxItem)
+		end
+			def JustifyEachListXTQ(pxItem)
+				return this.ExtendXTQ(pxItem)
+			end
+		# Pads every shorter list with the given item up to the size of the longest list, in place.
+		#
+		#   pxItem     the item to pad with
+		#   returns    nothing; the content changes
+		#   see        ExtendWith
+		def JustifyWith(pxItem)
+			this.ExtendXT(pxItem)
+		end
+			def JustifyWithQ(pxItem)
+				return this.ExtendXTQ(pxItem)
+			end
+		# Pads every shorter list with a given item, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        JustifyWith
+		def JustifyEachListWith(pxItem)
+			this.ExtendXT(pxItem)
+		end
+			def JustifyEachListWithQ(pxItem)
+				return this.ExtendXTQ(pxItem)
+			end
+			def JustiffyEachListWithQ(pxItem)
+				return this.ExtendXTQ(pxItem)
+			end
+		#>
+
+	def ExtendedXT(pxItem)
+		xExdxResult = this.Copy().ExtendXTQ(pxItem).Content()
+		return xExdxResult
+	end
+		#< @FunctionAlternativeForms
+
+		def EachListExtendedXT(pxItem)
+			return this.ExtendedXT(pxItem)
+		end
+		#--
+
+		def ExtendedWithXT(pxItem)
+			return this.ExtendedXT(pxItem)
+		end
+		def EachListExtendedWith(pxItem)
+			return this.ExtendedXT(pxItem)
+		end
+		#==
+
+		def StretchedXT(pxItem)
+			return this.ExtendedXT(pxItem)
+		end
+		def EachListStretchedXT(pxItem)
+			return this.ExtendedXT(pxItem)
+		end
+		#--
+
+		def StretchedWithXT(pxItem)
+			return this.ExtendedXT(pxItem)
+		end
+		def EachListStretchedWith(pxItem)
+			return this.ExtendedXT(pxItem)
+		end
+		#==
+
+		def JustifiedXT(pxItem)
+			return this.ExtendedXT(pxItem)
+		end
+		def EachListJustifiedXT(pxItem)
+			return this.ExtendedXT(pxItem)
+		end
+		#==
+
+		def JustifiedWith(pxItem)
+			return this.ExtendedXT(pxItem)
+		end
+		def EachListJustifiedWith(pxItem)
+			return this.ExtendedXT(pxItem)
+		end
+		#>
+
+	  #------------------------------------------------------------------------------------#
+	 #  EXTENDING (EACH LIST IN) THE LIST OF LISTS TO A GIVEN POSITION WITH A NULL VALUE  #
+	#------------------------------------------------------------------------------------#
+
+	# Pads every list shorter than n with empty text up to n items, in place.
+	#
+	#   _n_        the size to reach
+	#   returns    nothing; the content changes
+	#   note       lists already n items long, or longer, are left as they are
+	#   see        ExtendedTo, ExtendWith
+	def ExtendTo(xN)
+		this.ExtendToXT(xN, "")
+	end
+
+		#< @FunctionFluentForm
+
+		def ExtendToQ(xN)
+			this.ExtendTo(xN)
+			return this
+		end
+		# Pads every list shorter than n with empty text up to n items, in place.
+		#
+		#   _n_        the size to reach
+		#   returns    nothing; the content changes
+		#   see        ExtendTo
+		#>
+		#< @FunctionAlternativeForm
+		def ExtendToPosition(xN)
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+
+			this.ExtendTo(xN)
+		end
+			def ExtendToPositionQ(xN)
+				return this.ExtendToQ(xN)
+			end
+		# Pads every list shorter than n with empty text up to n items, in place.
+		#
+		#   _n_        the size to reach
+		#   returns    nothing; the content changes
+		#   see        ExtendTo
+		#@ aka  ==
+		def StretchTo(xN)
+			this.ExtendTo(xN)
+		end
+			def StretchToQ(xN)
+				return this.ExtendToQ(xN)
+			end
+		# Pads every list shorter than n with empty text up to n items, in place.
+		#
+		#   _n_        the size to reach
+		#   returns    nothing; the content changes
+		#   see        ExtendTo
+		def StretchToPosition(xN)
+			this.ExtendToPosition(xN)
+		end
+			def StretchToPositionQ(xN)
+				return this.ExtendToPositionQ(xN)
+			end
+	# Returns a copy where every list shorter than n is padded with empty text to n items; the object is unchanged.
+	#
+	#   _n_        the size to reach
+	#   returns    a list of lists
+	#   see        ExtendTo
+		#>
+	def ExtendedTo(xN)
+		xExtdtResult = this.Copy().ExtendToQ(xN).Content()
+		return xExtdtResult
+	end
+		# Returns a copy where every list shorter than n is padded with empty text to n items; the object is unchanged.
+		#
+		#   _n_        the size to reach
+		#   returns    a list of lists
+		#   see        ExtendTo
+		def ExtendedToPosition(xN)
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+
+			return this.ExtendedTo(xN)	
+		end
+		def StretchedTo(xN)
+			return this.ExtendedTo(xN)
+		end
+		def StretchedToPosition(xN)
+			return this.ExtendedToPosition(xN)
+		end
+	  #------------------------------------------------------------------------------------#
+	 #  EXTENDING (EACH LIST IN) THE LIST OF LISTS TO A GIVEN POSITION WITH A GIVEN ITEM  #
+	#------------------------------------------------------------------------------------#
+
+	def ExtendToXT(xN, pxItem)
+		if StzIsTrue(CheckingParams())
+			if IsList(xN) and StzIsTrue(Q(xN).IsPositionNamedParam())
+				xN = xN[2]
+			end
+	
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+	
+			if IsList(pxItem) and StzIsTrue(Q(pxItem).IsUsingOrWithOrByNamedParam())
+				pxItem = pxItem[2]
+			end
+	
+			if IsString(pxItem) and
+			    	StzFindFirst(pxItem, [
+					:itemsrepeated, :repeatingitems,
+					:repeateditems, :byrepeatingitems
+				]) > 0
+	
+				this.ExtendToByRepeatingItems(xN)
+				return
+			end
+		end
+
+		# Doing the job
+
+		nExtxLen = this.NumberOfLists()
+		for iExtx = 1 to nExtxLen
+			nExtxSize = this.SizeOfList(iExtx)
+
+			xExtxTemp = this.NthList(iExtx)
+			for iJExtx = 1 to xN - nExtxSize
+				@AddItem(xExtxTemp, pxItem)
+			end
+
+			this.ReplaceAt(iExtx, xExtxTemp)
+
+		end
+	end
+		#< @FuntionFluentForm
+
+		def ExtendToXTQ(xN, pxItem)
+			this.ExtendToXT(xN, pxItem)
+			return this
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+
+		def ExtendToPositionXT(xN, pxItem)
+			this.ExtendToXT(xN, pxItem)
+		end
+		#--
+
+		def StretchToXT(xN, pxItem)
+			this.ExtendToXT(xN, pxItem)
+		end
+			def StretchToXTQ(xN, pxItem)
+				return this.ExtendToXTQ(xN, pxItem)
+			end
+		def StretchToPositionXT(xN, pxItem)
+			this.ExtendToPositionXT(xN, pxItem)
+		end
+			def StretchToPositionXTQ(xN, pxItem)
+				return this.ExtendToPositionXTQ(xN, pxItem)
+			end
+		#>
+
+	def ExtendedToXT(xN, pxItem)
+		xEdtxResult = this.Copy().ExtendToXTQ(xN, pxItem).Content()
+		return xEdtxResult
+	end
+		#< @FunctionAlternativeForm
+
+		def ExtendedToPositionXT(xN, pxItem)
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+
+			return this.ExtendedToXT(xN, pxItem)	
+		end
+		#--
+
+		def StretchedToXT(xN, pxItem)
+			return this.ExtendedToXT(xN, pxItem)
+		end
+		def StretchedToPositionXT(xN, pxItem)
+			return this.ExtendedToPositionXT(xN, pxItem)
+		end
+		#>
+
+
+	  #---------------------------------------------------------------------------------------#
+	 #  EXTENDING THE LIST OF LISTS TO A GIVEN POSITION BY REPEATING THE ITEMS OF EACH LIST  #
+	#---------------------------------------------------------------------------------------#
+
+	# Pads each list to n items by repeating its own items, in place.
+	#
+	#   _n_        the size to reach
+	#   returns    nothing; the content changes
+	#   see        ExtendTo
+	#TODO // Add Stretch and Expand alternatives to all remaining methods
+	def ExtendToByRepeatingItems(xN)
+		if not IsNumber(xN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+
+		xEtbrContent = this.Content()
+		nEtbrLen = Len(xEtbrContent)
+
+		xEtbrResult = []
+
+		for iEtbr = 1 to nEtbrLen
+			@AddItem(xEtbrResult, this._ListRepeatedTo(xEtbrContent[iEtbr], xN))
+		end
+
+		this.UpdateWith(xEtbrResult)
+	end
+		# Returns the list padded to n items by repeating its own items in turn; a list that
+		# is already n items long, or longer, or that is empty, is returned as it is.
+		def _ListRepeatedTo(pxList, xN)
+			nLrtLen = Len(pxList)
+			if nLrtLen = 0 or nLrtLen >= xN
+				return pxList
+			end
+
+			xLrtResult = pxList
+			for iLrt = nLrtLen + 1 to xN
+				xLrtResult + pxList[ ((iLrt - 1) % nLrtLen) + 1 ]
+			end
+
+			return xLrtResult
+		end
+		# Returns the list padded to n items with the given items taken in turn; a list that
+		# is already n items long, or longer, is returned as it is.
+		def _ListFilledTo(pxList, xN, pxItems)
+			nLftLen = Len(pxList)
+			if nLftLen >= xN
+				return pxList
+			end
+
+			nLftItems = Len(pxItems)
+			xLftResult = pxList
+			for iLft = 1 to xN - nLftLen
+				xLftResult + pxItems[ ((iLft - 1) % nLftItems) + 1 ]
+			end
+
+			return xLftResult
+		end
+		#< @FunctionFluentForm
+
+		def ExtendToByRepeatingItemsQ(xN)
+			this.ExtendToByRepeatingItems(xN)
+			return this
+		end
+		# Pads each list to n items by repeating its own items, in place.
+		#
+		#   _n_        the size to reach
+		#   returns    nothing; the content changes
+		#   see        ExtendTo
+		#>
+		#< @FunctionAlternativeForm
+		def ExtendToWithItemsRepeated(xN)
+			this.ExtendToByRepeatingItems(xN)
+		end
+			def ExtendToWithItemsRepeatedQ(xN)
+				return this.ExtendToByRepeatingItemsQ(xN)
+			end
+	# Returns a copy padded to n items by repeating each list's own items.
+	#
+	#   _n_        the size to reach
+	#   returns    a list of lists
+	#   see        ExtendedTo
+		#>
+	def ExtendedToByRepeatingItems(xN)
+		xEdbrResult = this.Copy().ExtendToByRepeatingItemsQ(xN).Content()
+		return xEdbrResult
+	end
+		# Returns a copy padded to n items by repeating each list's own items.
+		#
+		#   _n_        the size to reach
+		#   returns    a list of lists
+		#   see        ExtendedTo
+		#< @FunctionAlternativeForm
+		def ExtendedToWithItemsRepeated(xN)
+			return this.ExtendedToByRepeatingItems(xN)
+		end
+		# Word-order alias used by narrative tests.
+		def ExtendedToByRepeating(xN)
+			return this.ExtendedToByRepeatingItems(xN)
+		end
+	# Returns, for each list, the positions of its items that lie beyond the length of the first list.
+	#
+	#   returns    a list of [ list position, positions ] pairs
+	#   note       the first list always gets an empty set of positions
+	#   see        ExtraItems, FindMissingItems
+		#>
+	#@ aka  FindExtraItems / ExtraItems: relative to row 1's length, return the positions (FindExtraItems) or values (ExtraItems) of each row's items that lie BEYOND row 1's length. Row 1 itself gets an empty section.
+	def FindExtraItems
+		xData = this.Content()
+		nRows = Len(xData)
+		if nRows = 0 return [] end
+		nBase = Len(xData[1])
+		xRes = []
+		for i = 1 to nRows
+			nLen = Len(xData[i])
+			xPositions = []
+			if nLen > nBase
+				for j = nBase + 1 to nLen
+					xPositions + j
+				end
+			end
+			xRes + [ i, xPositions ]
+		end
+		return xRes
+	end
+	# Returns, for each list, the items that lie beyond the length of the first list.
+	#
+	#   returns    a list of lists of items
+	#   note       the first list always gets an empty list
+	#   see        FindExtraItems
+	def ExtraItems
+		xData = this.Content()
+		nRows = Len(xData)
+		if nRows = 0 return [] end
+		nBase = Len(xData[1])
+		xRes = []
+		for i = 1 to nRows
+			xRow = xData[i]
+			nLen = Len(xRow)
+			xExtra = []
+			if nLen > nBase
+				for j = nBase + 1 to nLen
+					xExtra + xRow[j]
+				end
+			end
+			xRes + xExtra
+		end
+		return xRes
+	end
+	# ToListInString -- default text form. Delegate to the short form
+	# (matches the narrative-test expectation).
+	def ToListInString
+		return this.ToListInStringInShortForm()
+	end
+		def ToListInStringQ
+			return new stzString(this.ToListInString())
+		end
+	  #----------------------------------------------------------#
+	 #  EXTENDING THE LIST OF LISTS TO THE SIZE OF LARGER LIST  #
+	#----------------------------------------------------------#
+
+	# Pads every list to the longest size by repeating its own items, in place.
+	#
+	#   returns    nothing; the content changes
+	#   see        Extend
+	def ExtendByRepeatingItems
+		this.ExtendToByRepeatingItems( this.SizeOfLargestList() )
+	end
+		#< @FunctionFluentForm
+
+		def ExtendByRepeatingItemsQ
+			this.ExtendByRepeatingItems()
+			return this
+		end
+		# Pads every list to the longest size by repeating its own items, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Extend
+		#>
+		#< @FunctionAlternativeForms
+		def ExtendWithItemsRepeated
+			this.ExtendByRepeatingItems()
+		end
+			def ExtendWithItemsRepeatedQ
+				return this.ExtendByRepeatingItemsQ()
+			end
+		# Pads every list to the longest size by repeating its own items, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Extend
+		def ExtendByItemsRepeated
+			this.ExtendByRepeatingItems()
+		end
+			def ExtendByItemsRepeatedQ
+				return this.ExtendByRepeatingItemsQ()
+			end
+	# Returns a copy padded to the longest size by repeating each list's own items.
+	#
+	#   returns    a list of lists
+	#   see        Extended
+		#>
+	def ExtendedByRepeatingItems
+		xExbrResult = this.Copy().ExtendByRepeatingItemsQ().Content()
+		return xExbrResult
+	end
+		#< @FunctionAlternativeForms
+
+		def ExtendedWithItemsRepeated
+			return this.ExtendedByRepeatingItems()
+		end
+		def ExtendedByItemsRepeated
+			return this.ExtendedByRepeatingItems()
+		end
+		#>
+
+	  #-------------------------------------------------------------------------#
+	 #  EXTENDIND THE LIST OF LISTS TO A GIVEN POSITION USING THE GIVEN ITEMS  #
+	#-------------------------------------------------------------------------#
+
+	# Pads each list to n items with the given items in turn, in place.
+	#
+	#   _n_        the size to reach
+	#   pxItems    the items to pad with
+	#   returns    nothing; the content changes
+	#   see        ExtendToWith
+	def ExtendToWithItemsIn(xN, pxItems)
+		if not IsNumber(xN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+
+		if not ( IsList(pxItems) and Len(pxItems) > 0 )
+			StzRaise("Incorrect param type! paItems must be a non-empty list.")
+		end
+
+		xEtwiContent = this.Content()
+		nEtwiLen = Len(xEtwiContent)
+
+		xEtwiResult = []
+
+		for iEtwi = 1 to nEtwiLen
+			@AddItem(xEtwiResult, this._ListFilledTo(xEtwiContent[iEtwi], xN, pxItems))
+		end
+
+		this.UpdateWith(xEtwiResult)
+	end
+
+		def ExtendToWithItemsInQ(xN, pxItems)
+			this.ExtendToWithItemsIn(xN, pxItems)
+			return this
+		end
+		# Pads each list to n items with the given items in turn, in place.
+		#
+		#   _n_        the size to reach
+		#   pxItems    the items to pad with
+		#   returns    nothing; the content changes
+		#   see        ExtendTo
+		def ExtendToUsingItemsIn(xN, pxItems)
+			this.ExtendToWithItemsIn(xN, pxItems)
+		end
+			def ExtendToUsingItemsInQ(xN, pxItems)
+				return this.ExtendToWithItemsInQ(xN, pxItems)
+			end
+	# Returns a copy padded to n items with the given items in turn.
+	#
+	#   _n_        the size to reach
+	#   pxItems    the items to pad with
+	#   returns    a list of lists
+	#   see        ExtendedTo
+	def ExtendedToWithItemsIn(xN, pxItems)
+		xEtwiResult2 = this.Copy().ExtendToWithItemsInQ(xN, pxItems).Content()
+		return xEtwiResult2
+	end
+		def ExtendedToUsingItemsIn(xN, pxItems)
+			return this.ExtendedToWithItemsIn(xN, pxItems)
+		end
+	  #-----------------------------------------------------#
+	 #  EXTENDIND THE LIST OF LISTS USING THE GIVEN ITEMS  #
+	#-----------------------------------------------------#
+
+	# Pads every list to the longest size with the given items in turn, in place.
+	#
+	#   pxItems    the items to pad with
+	#   returns    nothing; the content changes
+	#   see        ExtendWith
+	def ExtendWithItemsIn(pxItems)
+		this.ExtendToWithItemsIn( this.SizeOfLargestList(), pxItems)
+	end
+		def ExtendWithItemsInQ(pxItems)
+			this.ExtendWithItemsIn(pxItems)
+			return this
+		end
+		# Pads every list to the longest size with the given items in turn, in place.
+		#
+		#   pxItems    the items to pad with
+		#   returns    nothing; the content changes
+		#   see        ExtendWith
+		def ExtendUsingItemsIn(pxItems)
+			this.ExtendWithItemsIn(pxItems)
+		end
+			def ExtendUsingItemsInQ(pxItems)
+				return this.ExtendWithItemsInQ(pxItems)
+			end
+	# Returns a copy padded to the longest size with the given items in turn.
+	#
+	#   pxItems    the items to pad with
+	#   returns    a list of lists
+	#   see        Extended
+	def ExtendedWithItemsIn(pxItems)
+		xEwiResult = this.Copy().ExtendWithItemsInQ(pxItems).Content()
+		return xEwiResult
+	end
+		def ExtendedUsingItemsIn(pxItems)
+			return this.ExtendedWithItemsIn(pxItems)
+		end
+	  #================================#
+	 #  SHRINKING THE LIST OF LISTS   #
+	#================================#
+
+	# Cuts every list down to the size of the shortest list, in place.
+	#
+	#   returns    nothing; the content changes
+	#   see        Shrinked, ShrinkTo
+	def Shrink
+		this.ShrinkTo( this.SizeOfSmallestList() )
+	end
+		def ShrinkQ
+			this.Shrink()
+			return this
+		end
+		# Cuts every list down to the size of the shortest list, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Shrink
+		#< @FunctionAlternativeForms
+		def AdjustToSmallest
+			this.Shrink()
+		end
+		# Cuts every list down to the size of the shortest list, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Shrink
+		def AdjustToSmallestSize
+			this.Shrink()
+		end
+		# Cuts every list down to the size of the shortest list, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Shrink
+		def AdjustToSmallestList
+			this.Shrink()
+		end
+		# Cuts every list down to the size of the shortest list, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Shrink
+		def AdjustToMin
+			this.Shrink()
+		end
+		# Cuts every list down to the size of the shortest list, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Shrink
+		def AdjustToMinSize
+			this.Shrink()
+		end
+		# Cuts every list down to the size of the shortest list, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Shrink
+		def AdjustToMinList
+			this.Shrink()
+		end
+	# Returns a copy with every list cut to the size of the shortest; the object is unchanged.
+	#
+	#   returns    a list of lists
+	#   see        Shrink
+		#>
+	def Shrinked
+		xSkResult = this.Copy().ShrinkQ().Content()
+		return xSkResult
+	end
+		# Returns a copy with every list cut to the size of the shortest.
+		#
+		#   returns    a list of lists
+		#   see        Shrinked
+		#< @FunctionAlternativeForms
+		def AdjustedToSmallest
+			return this.Shrinked()
+		end
+		# Returns a copy with every list cut to the size of the shortest.
+		#
+		#   returns    a list of lists
+		#   see        Shrinked
+		def AdjustedToSmallestSize
+			return this.Shrinked()
+		end
+		# Returns a copy with every list cut to the size of the shortest.
+		#
+		#   returns    a list of lists
+		#   see        Shrinked
+		def AdjustedToSmallestList
+			return this.Shrinked()
+		end
+		# Returns a copy with every list cut to the size of the shortest.
+		#
+		#   returns    a list of lists
+		#   see        Shrinked
+		def AdjustedToMin
+			return this.Shrinked()
+		end
+		# Returns a copy with every list cut to the size of the shortest.
+		#
+		#   returns    a list of lists
+		#   see        Shrinked
+		def AdjustedToMinSize
+			return this.Shrinked()
+		end
+		# Returns a copy with every list cut to the size of the shortest.
+		#
+		#   returns    a list of lists
+		#   see        Shrinked
+		def AdjustedToMinList
+			return this.Shrinked()
+		end
+		#>
+
+	  #------------------------------------------------------------------#
+	 #  SHRINKING (EACH LIST IN) THE LIST OF LISTS TO A GIVEN POSITION  #
+	#------------------------------------------------------------------#
+
+
+	# Cuts every list longer than n down to its first n items, in place.
+	#
+	#   _n_        the size to cut to
+	#   returns    nothing; the content changes
+	#   note       shorter lists are left as they are
+	#   see        ShrinkedTo, Shrink
+	def ShrinkTo(xN)
+		#TODO // Review implementation for performance and history tracing
+
+		if not IsNumber(xN)
+			StzRaise("Incorrect param type! n must be a number.")
+		end
+
+		nSktLen = this.NumberOfLists()
+		for iSkt = 1 to nSktLen
+			nSktSize = this.SizeOfList(iSkt)
+
+			xSktTemp = []
+			if xN < nSktSize
+				xSktTemp = this.NthListQ(iSkt).Section(1, xN)
+				this.ReplaceAt(iSkt, xSktTemp)
+			end
+
+		end
+	end
+		def ShrinkToQ(xN)
+			this.ShrinkTo(xN) ### Fixed: was misspelled "ShrinkTp"
+			return this
+		end
+		# Cuts every list longer than n down to its first n items, in place.
+		#
+		#   _n_        the size to cut to
+		#   returns    nothing; the content changes
+		#   see        ShrinkTo
+		#< @FunctionAlternativeForm
+		def ShrinkToPosition(xN)
+			this.ShrinkTo(xN)
+		end
+	# Returns a copy with every list cut to its first n items; the object is unchanged.
+	#
+	#   _n_        the size to cut to
+	#   returns    a list of lists
+	#   see        ShrinkTo
+		#>
+	def ShrinkedTo(xN)
+		xSkdtResult = this.Copy().ShrinkToQ(xN).Content()
+		return xSkdtResult
+	end
+		# Returns a copy with every list cut to its first n items; the object is unchanged.
+		#
+		#   _n_        the size to cut to
+		#   returns    a list of lists
+		#   see        ShrinkTo
+		def ShrinkedToPosition(xN)
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+
+			return this.ShrinkedTo(xN)
+		end
+	  #--------------------------------------------------------------------------------------#
+	 #  SHRINKING (EACH LIST IN) THE LIST OF LISTS TO A GIVEN POSITION USING A GIVEN VALUE  #
+	#--------------------------------------------------------------------------------------#
+
+	# Cuts the lists longer than n to n items and pads the shorter ones with the item up to n, in place.
+	#
+	#   _n_        the size every list ends with
+	#   pxItem     the item that pads the shorter lists
+	#   returns    nothing; the content changes
+	#   see        ShrinkTo
+	def ShrinkToWith(xN, pxItem)
+
+		if StzIsTrue(CheckingParams())
+
+			if IsList(xN) and StzIsTrue(Q(xN).IsToOrToPosition(xN))
+				xN = xN[2]
+			end
+	
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+	
+			if IsList(pxItem) and StzIsTrue(Q(pxItem).IsWithOrByOrUsingNamedParam())
+				pxItem = pxItem[2]
+			end
+
+		end
+
+		xSkwContent = this.Content()
+		nSkwLen = Len(xSkwContent)
+
+		xSkwResult = []
+
+		for iSkw = 1 to nSkwLen
+			nSkwInner = Len(xSkwContent[iSkw])
+
+			if xN < nSkwInner
+
+				xSkwTemp = []
+				for iJSkw = 1 to xN
+					@AddItem(xSkwTemp, xSkwContent[iSkw][iJSkw])
+				end
+
+				@AddItem(xSkwResult, xSkwTemp)
+
+			else
+				xSkwTemp = xSkwContent[iSkw]
+				nSkwDiff = xN - nSkwInner
+
+				for kSkw = 1 to nSkwDiff
+					@AddItem(xSkwTemp, pxItem)
+				end
+
+				@AddItem(xSkwResult, xSkwTemp)
+			end
+		end
+
+		this.UpdateWith(xSkwResult)
+	end
+		#< @FunctionFluentForm
+
+		def ShrinkToWithQ(xN, pxItem)
+			this.ShrinkToWith(xN, pxItem)
+			return this
+		end
+		# Cuts the lists longer than n to n items and pads the shorter ones with the item up to n, in place.
+		#
+		#   _n_        the size every list ends with
+		#   pxItem     the item that pads the shorter lists
+		#   returns    nothing; the content changes
+		#   see        ShrinkTo
+		#>
+		#< @FunctionAlternativeForms
+		def ShrinkToUsing(xN, pxItem)
+			this.ShrinkToWith(xN, pxItem)
+		end
+			def ShrinkToUsingQ(xN, pxItem)
+				return this.ShrinkToWithQ(xN, pxItem)
+			end
+		def ShrinkXT(xN, pxItem)
+			this.ShrinkToWith(xN, pxItem)
+		end
+			def ShrinkXTQ(xN, pxItem)
+				return this.ShrinkToWithQ(xN, pxItem)
+			end
+	# Returns a copy with the lists cut to n items or padded with the item up to n; the object is unchanged.
+	#
+	#   _n_        the size every list ends with
+	#   pxWith     the item that pads the shorter lists
+	#   returns    a list of lists
+	#   see        ShrinkedTo
+		#>
+	def ShrinkedToWith(xN, pxWith)
+		xSktwResult = this.Copy().ShrinkToWithQ(xN, pxWith).Content()
+		return xSktwResult
+	end
+		# Returns a copy with the lists cut to n items or padded with the item up to n; the object is unchanged.
+		#
+		#   _n_        the size every list ends with
+		#   pxUsing    the item that pads the shorter lists
+		#   returns    a list of lists
+		#   see        ShrinkedTo
+		#< @FunctionAlternativeForms
+		def ShrinkedToUsing(xN, pxUsing)
+			return this.ShrinkedToWith(xN, pxUsing) ### Fixed: was passing undefined pWith
+		end
+		# Returns a copy with the lists cut to n items or padded with the item up to n; the object is unchanged.
+		#
+		#   _n_        the size every list ends with
+		#   pxBy       the item that pads the shorter lists
+		#   returns    a list of lists
+		#   see        ShrinkedTo
+		def ShrinkedToBy(xN, pxBy)
+			return this.ShrinkedToWith(xN, pxBy) ### Fixed: was passing undefined pWith
+		end
+		#>
+
+	  #-----------------------------------------------------------------------------#
+	 #  ADJUSTING THE LIST OF LISTS TO A GIVEN NUMBER OF ITEMS USING A GIVEN ITEM  #
+	#-----------------------------------------------------------------------------#
+
+	# Pads every shorter list with the given item up to the size of the longest list, in place.
+	#
+	#   pxItem     the item to pad with
+	#   returns    nothing; the content changes
+	#   see        AdjustedWith, Extend
+	def AdjustWith(pxItem)
+
+		if StzIsTrue(CheckingParams())
+
+			if IsList(pxItem) and StzIsTrue(Q(pxItem).IsWithOrByOrUsingNamedParam())
+				pxItem = pxItem[2]
+			end
+
+		end
+
+		xAdwContent = this.Content()
+		nAdwLen = Len(xAdwContent)
+		nAdwLargest = this.SizeOfLargestList()
+
+		xAdwResult = []
+
+		for iAdw = 1 to nAdwLen
+
+			nAdwInner = Len(xAdwContent[iAdw])
+
+			if nAdwInner = nAdwLargest
+				@AddItem(xAdwResult, xAdwContent[iAdw])
+				loop
+			end
+
+			nAdwDiff = Abs( nAdwInner - nAdwLargest )
+
+			if nAdwInner < nAdwLargest
+
+				xAdwTemp = xAdwContent[iAdw]
+
+				for iJAdw = 1 to nAdwDiff
+					@AddItem(xAdwTemp, pxItem)
+				end
+
+			else
+
+				xAdwTemp = []
+
+				for kAdw = 1 to nAdwLargest
+					@AddItem(xAdwTemp, xAdwContent[iAdw][kAdw]) ### Fixed: was [_iAdw_] not [_iAdw_][_kAdw_]
+				end
+
+			end
+
+			@AddItem(xAdwResult, xAdwTemp)
+
+		end
+
+		this.UpdateWith(xAdwResult)
+	end
+		def AdjustWithQ(pxItem)
+			this.AdjustWith(pxItem)
+			return this
+		end
+		# Pads every shorter list with the given item up to the size of the longest list, in place.
+		#
+		#   pxItem     the item to pad with
+		#   returns    nothing; the content changes
+		#   see        AdjustWith
+		def AdjustUsing(pxItem)
+			this.AdjustWith(pxItem)
+		end
+			def AdjustUsingQ(pxItem)
+				return this.AdjustWithQ(pxItem)
+			end
+	# Returns a copy with every shorter list padded with the given item to the size of the longest; the object is unchanged.
+	#
+	#   pxItem     the item to pad with
+	#   returns    a list of lists
+	#   see        AdjustWith
+	def AdjustedWith(pxItem)
+		xAdwdResult = this.Copy().AdjustWithQ(pxItem).Content()
+		return xAdwdResult
+	end
+		def AdjustedUsing(pxItem)
+			return this.AdjustedWith(pxItem)
+		end
+	# Pads every list shorter than n with empty text, and cuts every longer list, so each holds exactly n items, in place.
+	#
+	#   _n_        the size every list gets
+	#   returns    nothing; the content changes
+	#   see        AdjustedTo, AdjustToWith
+	#---
+	def AdjustTo(xN)
+		this.AdjustXT(xN, "")
+	end
+		def AdjustToQ(xN)
+			this.AdjustTo(xN)
+			return this
+		end
+		# Pads every list shorter than n with empty text, and cuts every longer list, so each holds exactly n items, in place.
+		#
+		#   _n_        the size every list gets
+		#   returns    nothing; the content changes
+		#   see        AdjustTo
+		def AdjustToPosition(xN)
+			this.AdjustTo(xN)
+		end
+			def AdjustToPositionQ(xN)
+				return this.AdjustToQ(xN)
+			end
+	# Returns a copy where every list holds exactly n items, padded with empty text or cut; the object is unchanged.
+	#
+	#   _n_        the size every list gets
+	#   returns    a list of lists
+	#   see        AdjustTo
+	def AdjustedTo(xN)
+		xAdtResult = this.Copy().AdjustToQ(xN).Content() ### Fixed: .Conten() typo
+		return xAdtResult
+	end
+		def AdjustedToPosition(xN)
+			return this.AdjustedTo(xN)
+		end
+	#---
+
+	def AdjustXT(xN, pxItem)
+
+		if StzIsTrue(CheckingParams())
+
+			if IsList(xN) and StzIsTrue(Q(xN).IsToOrToPosition(xN))
+				xN = xN[2]
+			end
+	
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+	
+			if IsList(pxItem) and StzIsTrue(Q(pxItem).IsWithOrByOrUsingNamedParam())
+				pxItem = pxItem[2]
+			end
+
+		end
+
+		xAdxContent = this.Content()
+		nAdxLen = Len(xAdxContent)
+
+		xAdxResult = []
+
+		for iAdx = 1 to nAdxLen
+
+			nAdxInner = Len(xAdxContent[iAdx])
+
+			if nAdxInner = xN
+				@AddItem(xAdxResult, xAdxContent[iAdx])
+				loop
+			end
+
+			nAdxDiff = Abs( nAdxInner - xN )
+
+			if nAdxInner < xN
+
+				xAdxTemp = xAdxContent[iAdx]
+
+				for iJAdx = 1 to nAdxDiff
+					@AddItem(xAdxTemp, pxItem)
+				end
+
+			else
+
+				xAdxTemp = []
+
+				for kAdx = 1 to xN
+					@AddItem(xAdxTemp, xAdxContent[iAdx][kAdx]) ### Fixed: was [_iAdx_] only
+				end
+
+			end
+
+			@AddItem(xAdxResult, xAdxTemp)
+
+		end
+
+		this.UpdateWith(xAdxResult)
+	end
+
+		#< @FunctionFluentForm
+
+		def AdjustXTQ(xN, pxItem)
+			this.AdjustXT(xN, pxItem)
+			return this
+		end
+		#>
+
+		def AdjustToXT(xN, pxItem)
+			this.AdjustXT(xN, pxItem)
+		end
+			def AdjustToXTQ(xN, pxItem)
+				return this.AdjustXTQ(xN, pxItem)
+			end
+		# Pads every list shorter than n with the given item, and cuts every longer list, so each holds exactly n items, in place.
+		#
+		#   _n_        the size every list gets
+		#   pxItem     the item to pad with
+		#   returns    nothing; the content changes
+		#   see        AdjustTo
+		def AdjustToWith(xN, pxItem)
+			this.AdjustXT(xN, pxItem)
+		end
+			def AdjustToWithQ(xN, pxItem)
+				return this.AdjustXTQ(xN, pxItem)
+			end
+	def AdjustedXT(xN, pxItem)
+		xAdxdResult = this.Copy().AdjustXTQ(xN, pxItem).Content()
+		return xAdxdResult
+	end
+		def AdjustedToXT(xN, pxItem)
+			return this.AdjustedXT(xN, pxItem)
+		end
+
+		def AdjustedToWith(xN, pxItem)
+			return this.AdjustedXT(xN, pxItem)
+		end
+	  #========================================#
+	 #   ASSOCIATING THE LISTS ITEM BY ITEM   #
+	#========================================#
+
+	# Replaces the lists by their columns: the first items together, then the second items, and so on; gaps become empty text.
+	#
+	#   returns    nothing; the content changes
+	#   note       raises an error for a single list
+	#   see        Associated, Pairify
+	def Associate
+		this.Update( @Association(this.Content()) )
+	end
+		def AssociateQ
+			this.Associate()
+			return this
+		end
+	# Returns the columns of the lists as lists, gaps filled with empty text; the object is unchanged.
+	#
+	#   returns    a list of lists
+	#   note       raises an error for a single list
+	#   see        Associate
+	def Associated
+		xAsResult = this.Copy().AssociateQ().Content()
+		return xAsResult
+	end
+	  #----------------------------#
+	 #  PAIRIFYING THE TWO LISTS  #
+	#----------------------------#
+
+	# Replaces exactly two lists by [ item, item ] pairs taken position by position, in place.
+	#
+	#   returns    nothing; the content changes
+	#   note       raises an error unless the object holds exactly two lists of the same size
+	#   see        Pairified, Associate
+	def Pairify
+		this.UpdateWith( @Pairify(this.Content()) )
+	end
+		def PairifyQ
+			this.Pairify() ### Fixed: was "Parify" typo
+			return this
+		end
+	# Returns the pairs [ item of the first list, item of the second list ]; the object is unchanged.
+	#
+	#   returns    a list of pairs
+	#   note       raises an error unless the object holds exactly two lists of the same size
+	#   see        Pairify, Associated
+	def Pairified
+		xPaResult = this.Copy().PairifyQ().Content()
+		return xPaResult
+	end
+	  #-------------------------------------#
+	 #   REVERSING THE ITEMS OF THE LIST   #
+	#-------------------------------------#
+
+	# Reverses the order of the lists, in place; the items inside each list keep their order.
+	#
+	#   returns    nothing; the content changes
+	#   see        ReversedLists, ReverseItemsInLists
+	#@ aka  To avoid confusion, it's better to use the alternative forms ReverseItems() and ItemsReversed()
+	def ReverseLists
+
+		oRvlTemp = new stzList(this.ListOfLists())
+		xRvlResult = oRvlTemp.Reversed()
+
+		this.Update( xRvlResult )
+	end
+		# Reverses the order of the lists, in place; the items inside each list keep their order.
+		#
+		#   returns    nothing; the content changes
+		#   see        ReverseLists
+		def ReverseItems
+			this.ReverseLists()
+		end
+
+		def ReverseListsQ
+			this.ReverseLists()
+			return this
+		end
+		# Reverses the order of the lists, in place; the items inside each list keep their order.
+		#
+		#   returns    nothing; the content changes
+		#   see        ReverseLists
+		def Reverse
+			this.ReverseLists()
+		end
+			def ReverseQ
+				return this.ReverseListsQ()
+			end
+	# Returns the lists in reverse order; the object is unchanged.
+	#
+	#   returns    a list of lists
+	#   see        ReverseLists
+	def ReversedLists
+		xRvldResult = this.Copy().ReverseListsQ().Content()
+		return xRvldResult
+	end
+		#< @FunctionAlternativeForms
+
+		def ListsReversed
+			return this.ReversedLists()
+		end
+		def Reversed
+			return this.ReversedLists()
+		end
+		def ReversedItems
+			return this.ReversedLists()
+		end
+		#>
+
+	  #--------------------------------------#
+	 #   REVERSING ITEMS INSIDE THE LISTS   #
+	#--------------------------------------#
+
+	# Reverses the items inside each list, in place; the lists keep their order.
+	#
+	#   returns    nothing; the content changes
+	#   see        ItemsInListsReversed, ReverseLists
+	def ReverseItemsInLists
+		xRiilLists = this.ListOfLists()
+		nRiilLen = Len(xRiilLists)
+
+		xRiilReversed = this.Content()
+
+		for iRiil = 1 to nRiilLen
+			xRiilReversed[iRiil] = Q(xRiilLists[iRiil]).Reversed()
+		end
+
+		this.UpdateWith(xRiilReversed)
+	end
+		def ReverseItemsInListsQ
+			this.ReverseItemsInLists()
+			return this
+		end
+		# Reverses the items inside each list, in place; the lists keep their order.
+		#
+		#   returns    nothing; the content changes
+		#   see        ReverseItemsInLists
+		def ReverseListsContent
+			this.ReverseItemsInLists()
+		end
+			def ReverseListsContentQ
+				this.ReverseListsContent()
+				return this
+			end
+	# Returns a copy with the items inside each list reversed; the object is unchanged.
+	#
+	#   returns    a list of lists
+	#   see        ReverseItemsInLists
+	def ItemsInListsReversed
+		xIilrResult = this.Copy().ReverseItemsInListsQ().Content()
+		return xIilrResult
+	end
+		def ListsContentReversed
+			return this.ItemsInListsReversed()
+		end
+	  #---------------#
+	 #   INDEXING    #
+	#---------------#
+
+	def IndexCS(pxCaseSensitive)
+		if IsList(pxCaseSensitive) and StzIsTrue(Q(pxCaseSensitive).IsCaseSensitiveNamedParam())
+			pxCaseSensitive = pxCaseSensitive[2]
+		end
+
+		if not ( IsNumber(pxCaseSensitive) and (pxCaseSensitive = 0 or pxCaseSensitive = 1) )
+			StzRaise("Incorrect param type! pCaseSensitive must be 1 or FALSE.")
+		end
+
+		xIxLists = @vContent
+
+		if pxCaseSensitive = 0
+			xIxLists = this.Lowercased()
+		end
+
+		nIxLenLists = Len(xIxLists)
+
+		# Early cheks
+
+		if nIxLenLists = 0
+			return []
+		end
+
+		# Doing the job
+
+		xIxItems = this.FlattenedQ().WithoutDuplicationCS(pxCaseSensitive)
+		nIxLenItems = Len(xIxItems)
+
+		xIxResult = []
+
+		for iIx = 1 to nIxLenItems
+			viIxPos = []
+
+			for iJIx = 1 to nIxLenLists
+				nIxInnerLen = Len(xIxLists[iJIx])
+				for wIx = 1 to nIxInnerLen
+					if ring_type(xIxLists[iJIx][wIx]) = ring_type(xIxItems[iIx]) and
+					   xIxLists[iJIx][wIx] = xIxItems[iIx]
+
+						@AddItem(viIxPos, iJIx)
+					end
+				end
+			end
+
+			@AddItem(xIxResult, [ xIxItems[iIx], viIxPos ])
+
+		end
+
+		return xIxResult
+	end
+		def IndexCSQ
+			return this.IndexCSQRT(pCaseSensitive, :stzlist)
+		end
+		def IndexCSQRT(pxCaseSensitive, ptReturnType)
+			switch ptReturnType
+			case :stzlist
+				return new stzList( this.IndexCS(pxCaseSensitive) )
+
+			case :stzhashlist
+				return new stzHashList( this.IndexCS(pxCaseSensitive) )
+
+			case :stzlistoflists
+				return new stzListOfLists( this.IndexCS(pxCaseSensitive) )
+
+			else
+				StzRaise("Unsupported return type!")
+			end
+		end
+	def IndexedCS(pxCaseSensitive)
+		return this.IndexCS(pxCaseSensitive)
+	end
+	# Returns [ item, [ list positions ] ] pairs: each distinct item with the positions of the lists that hold it.
+	#
+	#   returns    a list of [ item, positions ] pairs
+	#   note       the match is case-sensitive; an item found twice in one list gives that list
+	#              position twice
+	#   note       a question named like a verb: it answers and leaves the list as it was, so Indexed answers the
+	#              same and IndexQ answers a new object; found by the excursions (base/test/excursions/FINDINGS.md)
+	#   see        FindInLists, FindManyInLists
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def Index
+		return this.IndexCS(1)
+	end
+		def IndexQ
+			return this.IndexQRT(:stzlist)
+		end
+		def IndexQRT(ptReturnType)
+			return this.IndexCSQRT(1, ptReturnType)
+		end
+	def Indexed
+		return this.Index()
+	end
+	  #--------------------#
+	 #   INDEXING -- XT   #
+	#--------------------#
+
+	def IndexCSXT(pxCaseSensitive)
+		if IsList(pxCaseSensitive) and StzIsTrue(Q(pxCaseSensitive).IsCaseSensitiveNamedParam())
+			pxCaseSensitive = pxCaseSensitive[2]
+		end
+
+		if not ( IsNumber(pxCaseSensitive) and (pxCaseSensitive = 0 or pxCaseSensitive = 1) )
+			StzRaise("Incorrect param type! pCaseSensitive must be 1 or FALSE.")
+		end
+
+		xIxxLists = @vContent
+
+		if pxCaseSensitive = 0
+			xIxxLists = this.Lowercased()
+		end
+
+		nIxxLenLists = Len(xIxxLists)
+
+		# Early cheks
+
+		if nIxxLenLists = 0
+			return []
+		end
+
+		# Doing the job
+
+		xIxxItems = this.FlattenedQ().WithoutDuplicationCS(pxCaseSensitive)
+		nIxxLenItems = Len(xIxxItems)
+
+		xIxxResult = []
+
+		for iIxx = 1 to nIxxLenItems
+			xIxxPos = []
+
+			for iJIxx = 1 to nIxxLenLists
+				nIxxInnerLen = Len(xIxxLists[iJIxx])
+				for wIxx = 1 to nIxxInnerLen
+					if ring_type(xIxxLists[iJIxx][wIxx]) = ring_type(xIxxItems[iIxx]) and
+					   xIxxLists[iJIxx][wIxx] = xIxxItems[iIxx]
+
+						@AddItem(xIxxPos, [ iJIxx, wIxx ])
+					end
+				end
+			end
+
+			@AddItem(xIxxResult, [ xIxxItems[iIxx], xIxxPos ])
+
+		end
+
+		return xIxxResult
+	end
+		def IndexCSXTQ
+			return this.IndexCSXTQRT(pCaseSensitive, :stzlist)
+		end
+		def IndexCSXTQRT(pxCaseSensitive, ptReturnType)
+			switch ptReturnType
+			case :stzlist
+				return new stzList( this.IndexCSXT(pxCaseSensitive) )
+
+			case :stzhashlist
+				return new stzHashList( this.IndexCSXT(pxCaseSensitive) )
+
+			case :stzlistoflists
+				return new stzListOfLists( this.IndexCSXT(pxCaseSensitive) )
+
+			else
+				StzRaise("Unsupported return type!")
+			end
+		end
+	def IndexedCSXT(pxCaseSensitive)
+		return this.IndexCSXT(pxCaseSensitive)
+	end
+	#-- WITHOUT CASESENSITIVITY
+
+	def IndexXT
+		return this.IndexCSXT(1)
+	end
+		def IndexXTQ
+			return this.IndexXTQRT(:stzlist)
+		end
+		def IndexXTQRT(ptReturnType)
+			return this.IndexCSXTQRT(1, ptReturnType)
+		end
+	def IndexedXT
+		return this.IndexXT()
+	end
+	  #------------#
+	 #   ENTRY    #
+	#------------#
+
+	# Returns the index entry of an item by position.
+	#
+	#   pxEntry    the item whose entry is wanted
+	#   returns    a list of list positions, one per occurrence
+	#   see        Index
+	def EntryByPosition(pxEntry)
+		return this.Entry(pxEntry, :byposition)
+	end
+	# Returns the index entry of an item by its number of occurrences.
+	#
+	#   pxEntry    the item whose entry is wanted
+	#   returns    a number
+	#   see        Index
+	def EntryByNumberOfOccurrence(pxEntry)
+		return this.Entry(pxEntry, :bynumberofoccurrence)
+	end
+		def EntryByNumberOfOccurrences(pxEntry)
+			return this.EntryByNumberOfOccurrence(pxEntry)
+		end
+	# Returns the index entry of an item, by position or by number of occurrences.
+	#
+	#   pxEntry    the item whose entry is wanted
+	#   ptBy       :ByPosition or :ByNumberOfOccurrence
+	#   returns    a list of list positions, or a number
+	#   see        Index
+	def Entry(pxEntry,ptBy)
+		if ptBy = :byposition
+			return this._EntryPositions(pxEntry)
+
+		elseif ptBy = :bynumberofoccurrence or ptBy = :bynumberofoccurrences
+			return Len( this._EntryPositions(pxEntry) )
+
+		else
+			StzRaise("Incorrect param! pcBy must be :ByPosition or :ByNumberOfOccurrence.")
+		end
+	end
+	# The list positions the index holds for an item, one per occurrence; [ ] when the item is absent.
+	def _EntryPositions(pxEntry)
+		xEpIndex = this.Index()
+		nEpLen = Len(xEpIndex)
+
+		for iEp = 1 to nEpLen
+			if ring_type(xEpIndex[iEp][1]) = ring_type(pxEntry)
+				if IsList(pxEntry)
+					if @@(xEpIndex[iEp][1]) = @@(pxEntry)
+						return xEpIndex[iEp][2]
+					end
+
+				elseif xEpIndex[iEp][1] = pxEntry
+					return xEpIndex[iEp][2]
+				end
+			end
+		end
+
+		return []
+	end
+	  #-----------------------------------------#
+	 #   OCCURRENCE OF AN ENTRY IN THE INDEX   #
+	#-----------------------------------------#
+
+	# Returns how many times an item occurs.
+	#
+	#   pxEntry    the item to count
+	#   returns    a number
+	#   see        Index
+	def NumberOfOccurrenceOfEntry(pxEntry)
+		return Len( this._EntryPositions(pxEntry) )
+	end
+		def NumberOfOccurrencesOfEntry(pxEntry)
+			return this.NumberOfOccurrenceOfEntry(pxEntry)
+		end
+		# Returns how many times an item occurs.
+		#
+		#   pxEntry    the item to count
+		#   returns    a number
+		#   see        Index
+		def HowManyEntry(pxEntry)
+			return this.NumberOfOccurrenceOfEntry(pxEntry)
+		end
+		# Returns how many times an item occurs.
+		#
+		#   pxEntry    the item to count
+		#   returns    a number
+		#   see        Index
+		def HowManyEntries(pxEntry)
+			return this.NumberOfOccurrenceOfEntry(pxEntry)
+		end
+	# Returns where an item occurs for the nth time.
+	#
+	#   _n_        which occurrence
+	#   pxEntry    the item to look for
+	#   returns    a list position; 0 when there is none
+	#   see        Index
+	def NthOccurrenceOfEntry(xN, pxEntry)
+		viNoePos = this._EntryPositions(pxEntry)
+		if xN < 1 or xN > Len(viNoePos)
+			return 0
+		end
+
+		return viNoePos[xN]
+	end
+		def NthOccurrencesOfEntry(xN, pxEntry)
+			return this.NthOccurrenceOfEntry(xN, pxEntry)
+		end
+	# Returns where an item first occurs.
+	#
+	#   pxEntry    the item to look for
+	#   returns    a list position; 0 when there is none
+	#   see        Index
+	def FirstOccurrenceOfEntry(pxEntry)
+		return this.NthOccurrenceOfEntry(1, pxEntry) ### Fixed: was bare call
+	end
+	# Returns where an item last occurs.
+	#
+	#   pxEntry    the item to look for
+	#   returns    a list position; 0 when there is none
+	#   see        Index
+	def LastOccurrenceOfEntry(pxEntry)
+		return this.NthOccurrenceOfEntry(this.NumberOfOccurrenceOfEntry(pxEntry), pxEntry) ### Fixed: was bare call
+	end
+	  #========================================================#
+	 #   CHECKING IF THE LIST OF LISTS CONTAINS A GIVEN ITEM  #
+	#========================================================#
+
+	def ContainsItemCS(pxItem, pxCaseSensitive)
+		bCicResult = false
+		xCicLists = this.ListOfLists()
+		nCicLen = Len(xCicLists)
+
+		for iCic = 1 to nCicLen
+			oCicList = new stzList( xCicLists[iCic] )
+			if StzIsTrue(oCicList.ContainsCS(pxItem, pxCaseSensitive))
+				bCicResult = true
+				exit
+			end
+		end
+
+		return bCicResult
+	end
+	# TRUE if the item occurs inside at least one of the lists; the match is case-sensitive.
+	#
+	#   pxItem     the item to look for
+	#   returns    TRUE or FALSE
+	#   see        ListsContainingItem, EachListContains
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def ContainsItem(pxItem)
+		return this.ContainsItemCS(pxItem, 1) ### Fixed: was passing symbol :CaseSensitive instead of 1
+	end
+	  #---------------------------------------------#
+	 #  GETTING THE LISTS CONTAINING A GIVEN ITEM  #
+	#---------------------------------------------#
+
+	def ListsContainingItemCS(pxItem, pxCaseSensitive)
+		xLciResult = []
+		xLciLists = this.ListOfLists()
+		nLciLen = Len(xLciLists)
+
+		for iLci = 1 to nLciLen
+			oLciList = new stzList(xLciLists[iLci])
+			if StzIsTrue(oLciList.ContainsCS(pxItem, pxCaseSensitive))
+				@AddItem(xLciResult, xLciLists[iLci])
+			end
+		end
+		return xLciResult
+	end
+	# Returns the lists that hold the item; the match is case-sensitive.
+	#
+	#   pxItem     the item to look for
+	#   returns    a list of lists
+	#   see        ContainsItem
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def ListsContainingItem(pxItem)
+		return this.ListsContainingItemCS(pxItem, 1)
+	end
+	  #------------------------------------------------#
+	 #  CHECKING IF A GIVEN ITEM EXISTS IN ALL LISTS  #
+	#------------------------------------------------#
+
+	def EachListContainsCS(pxItem, pxCaseSensitive)
+		bElcResult = true
+		xElcLists = this.Content()
+		nElcLen = Len(xElcLists)
+
+		for iElc = 1 to nElcLen
+			if not StzIsTrue(Q(xElcLists[iElc]).ContainsCS(pxItem, pxCaseSensitive))
+				bElcResult = false
+				exit
+			end
+		end
+
+		return bElcResult
+	end
+		#< @FunctionAlternativeForms
+
+		def ContainsItemInAllListsCS(pxItem, pxCaseSensitive)
+			return this.EachListContainsCS(pxItem, pxCaseSensitive)
+		end
+		def ContainsItemInEachListCS(pxItem, pxCaseSensitive)
+			return this.EachListContainsCS(pxItem, pxCaseSensitive)
+		end
+		def ItemExistsInAllListsCS(pxItem, pxCaseSensitive)
+			return this.EachListContainsCS(pxItem, pxCaseSensitive)
+		end
+		def ItemIsCommonToAllListsCS(pxItem, pxCaseSensitive)
+			return this.EachListContainsCS(pxItem, pxCaseSensitive)
+		end
+		def AllListsContainCS(pxItem, pxCaseSensitive)
+			return this.EachListContainsCS(pxItem, pxCaseSensitive)
+		end
+	# TRUE if the item occurs inside every list; the match is case-sensitive.
+	#
+	#   pxItem     the item to look for
+	#   returns    TRUE or FALSE
+	#   see        ContainsItem
+		#>
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def EachListContains(pxItem)
+		return this.EachListContainsCS(pxItem, 1)
+	end
+		#< @FunctionAlternativeForms
+
+		def ContainsItemInAllLists(pxItem)
+			return this.EachListContains(pxItem)
+		end
+		def ContainsItemInEachList(pxItem)
+			return this.EachListContains(pxItem)
+		end
+		def ItemExistsInAllLists(pxItem)
+			return this.EachListContains(pxItem)
+		end
+		def ItemIsCommonToAllLists(pxItem)
+			return this.EachListContains(pxItem)
+		end
+		def AllListsContain(pxItem)
+			return this.EachListContains(pxItem)
+		end
+		#>
+
+	  #==============================================#
+	 #  GETTING A MERGED COPY OF THE LIST OF LISTS  #
+	#==============================================#
+
+	# Raises an error on purpose: the lists cannot be merged in place, use the passive form instead.
+	#
+	#   returns    nothing; it always raises an error
+	#   note       by design: the body only raises "Can't merge the list of lists! ... use Merged()"
+	#   see        Merged
+	def Merge
+		StzRaise("Can't merge the list of lists! Instead you can return a merged copy of it using Merged()")
+	end
+		def MergeQ
+			StzRaise("Can't merge the list of lists! Instead you can return a merged copy of it using Merged()")
+		end
+	# Returns the items of all the lists joined into one flat list; the object is unchanged.
+	#
+	#   returns    a list of items
+	#   see        Flattened, Merge
+	def Merged
+		xMgResult = @Merge(@vContent)
+		return xMgResult
+	end
+	  #----------------------------------------#
+	 #  GETTING A FLATTENED COPY OF THE LIST  #
+	#----------------------------------------#
+
+	# Raises an error on purpose: the lists cannot be flattened in place, use the passive form instead.
+	#
+	#   returns    nothing; it always raises an error
+	#   note       by design: the body only raises "Can't flatten the list of lists! ... use Flattened()"
+	#   see        Flattened
+	def Flatten
+		StzRaise("Can't flatten the list of lists! Instead you can return a flattend copy of it using Flattened()")
+	end
+		def FlattenQ
+			StzRaise("Can't flatten the list of lists! Instead you can return a flattend copy of it using Flattened()")
+		end
+	# Returns the items of all the lists joined into one flat list; the object is unchanged.
+	#
+	#   returns    a list of items
+	#   see        Merged, Flatten
+	def Flattened
+		return this.ToStzList().Flattened()
+	end
+		def FlattenedQ
+			return new stzList( this.Flattened() )
+		end
+	  #===========================================================#
+	 #  CHECKING IF THE SIZE OF EACH ITEM EQUALS A GIVEN NUMBER  #
+	#===========================================================#
+
+	# TRUE if every list holds exactly n items.
+	#
+	#   _n_        the number of items each list should hold
+	#   returns    TRUE or FALSE
+	#   see        Sizes, ListsHaveSameNumberOfItems
+	def SizeOfEach@Is(xN)
+		xSeContent = this.Content()
+		nSeLen = Len(xSeContent)
+
+		bSeResult = true ### Fixed: was nResult=1 but inner branch set bResult=0 (different var)
+
+		for iSe = 1 to nSeLen
+			if Len(xSeContent[iSe]) != xN
+				bSeResult = false
+				exit
+			end
+		end
+
+		return bSeResult
+	end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		#< @FunctionalternativeForms
+		def TheSizeOfEach@Is(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def TheSizeInEach@Is(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def TheSizeOfEach@IsEqualTo(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def TheSizeInEach@IsEqualTo(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def SizeOfEachListEquals(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def SizeInEachListEquals(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def SizeOfEach@IsEqualTo(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def SizeInEach@IsEqualTo(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def TheSizeOfEachListEquals(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def TheSizeInEachListEquals(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def EachListHasTheSize(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def EachListHasSize(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def EachListHasItsSizeEqualTo(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def EachListHasThisSize(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def EachListHasThisSameSize(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		#@ aka  --
+		def TheNumberOfItemsOfEach@Is(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def TheNumberOfItemsInEach@Is(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def TheNumberOfItemsOfEach@IsEqualTo(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def TheNumberOfItemsInEach@IsEqualTo(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def NumberOfItemsOfEachListEquals(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def NumberOfItemsInEachListEquals(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def NumberOfItemsOfEach@IsEqualTo(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def NumberOfItemsInEach@IsEqualTo(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def TheNumberOfItemsOfEachListEquals(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def TheNumberOfCharsInEachStringEquals(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def EachListHasTheNumberOfItems(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def EachListHasNumberOfItems(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def EachListHasItsNumberOfItemsEqualTo(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def EachListItemHasThisNumberOfItems(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		# TRUE if every list holds exactly n items.
+		#
+		#   _n_        the number of items each list should hold
+		#   returns    TRUE or FALSE
+		#   see        Sizes, ListsHaveSameNumberOfItems
+		def EachListItemHasThisSameNumberOfItems(xN)
+			return this.SizeOfEach@Is(xN)
+		end
+		#>
+
+	  #===================================#
+	 #  CHECKING IF ALL LISTS ARE EQUAL  #
+	#===================================#
+
+	def AllListsAreEqualCS(pxCaseSensitive)
+		return this.AllItemsAreEqualCS(pxCaseSensitive) # Inherited from stzList
+	end
+		def AllListsAreMadeOfSameItemsCS(pxCaseSensitive)
+			return this.AllListsAreEqualCS(pxCaseSensitive)
+		end
+		def AllListsAreMadeOfTheSameItemsCS(pxCaseSensitive)
+			return this.AllListsAreEqualCS(pxCaseSensitive)
+		end
+		#--
+
+		def ListsAreEqualCS(pxCaseSensitie)
+			return this.AllListsAreEqualCS(pCaseSensitive)
+		end
+		def ListsAreMadeOfSameItemsCS(pxCaseSensitive)
+			return this.AllListsAreEqualCS(pxCaseSensitive)
+		end
+		def ListsAreMadeOfTheSameItemsCS(pxCaseSensitive)
+			return this.AllListsAreEqualCS(pxCaseSensitive)
+		end
+		#--
+
+		def IsMadeOfSameListCS(pxCaseSensitive)
+			return this.AllListsAreEqualCS(pxCaseSensitive)
+		end
+		def IsMadeOfTheSameListCS(pxCaseSensitive)
+			return this.AllListsAreEqualCS(pxCaseSensitive)
+		end
+	# TRUE if every list holds the same items in the same order as the first one; the match is case-sensitive.
+	#
+	#   returns    TRUE or FALSE
+	#   see        CommonItems, ListsHaveSameNumberOfItems
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def AllListsAreEqual
+		return this.AllListsAreEqualCS(1)
+	end
+		def AllListsAreMadeOfSameItems
+			return this.AllListsAreEqual()
+		end
+		def AllListsAreMadeOfTheSameItems
+			return this.AllListsAreEqual()
+		end
+		#--
+
+		def ListsAreEqual
+			return this.AllListsAreEqual()
+		end
+		def ListsAreMadeOfSameItems
+			return this.AllListsAreEqual()
+		end
+		def ListsAreMadeOfTheSameItems
+			return this.AllListsAreEqual()
+		end
+		#--
+
+		def IsMadeOfSameList
+			return this.AllListsAreEqual()
+		end
+		def IsMadeOfTheSameList
+			return this.AllListsAreEqual()
+		end
+	  #======================================#
+	 #  COMMON ITEMS BETWEEN ALL THE LISTS  #
+	#======================================#
+
+	def CommonItemsCS(pxCaseSensitive)
+
+		xCiContent = this.Content()
+		if Len(xCiContent) = 0 return [] end
+		if Len(xCiContent) = 1 return xCiContent[1] end
+
+		# Engine-backed pairwise intersection (O(n log n) per pair)
+		nCiCsFlag = 0
+		if StzIsTrue(CaseSensitive(pxCaseSensitive))  nCiCsFlag = 1  end
+
+		xCiCommon = xCiContent[1]
+		nCiLen = Len(xCiContent)
+
+		for iCi = 2 to nCiLen
+			xCiListA = StzEngineMarshalList(xCiCommon)
+			xCiListB = StzEngineMarshalList(xCiContent[iCi])
+			xCiResult = StzEngineListIntersectionCS(xCiListA, xCiListB, nCiCsFlag)
+			xCiCommon = StzEngineListContentToRingList(xCiResult)
+			StzEngineListFree(xCiResult)
+			StzEngineListFree(xCiListB)
+			StzEngineListFree(xCiListA)
+
+			if Len(xCiCommon) = 0
+				return []
+			end
+		end
+
+		return xCiCommon
+	end
+
+		def IntersectionCS(pxCaseSensitive)
+			return this.CommonItemsCS(pxCaseSensitive)
+		end
+	# Returns the items that occur in every list; the match is case-sensitive.
+	#
+	#   returns    a list of items
+	#   note       [ ] when no item is shared
+	#   see        AllListsAreEqual, ContainsItem
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def CommonItems
+		return this.CommonItemsCS(1)
+	end
+		def Intersection
+			return this.CommonItems()
+		end
+	  #================================================#
+	 #  GETTING THE NTH COLOUMN IN THE LIST OF LISTS  #
+	#================================================#
+
+	# Returns the columns: the first items of the lists, then the second items, and so on, without padding the short lists.
+	#
+	#   returns    a list of lists
+	#   note       a list too short for a column is skipped in it
+	#   see        NthColumn, Associated
+	def Cols
+		nClLen = this.NumberOfCols()
+		xClResult = []
+
+		for iCl = 1 to nClLen
+			@AddItem(xClResult, this.Col(iCl))
+		end
+
+		return xClResult
+	end
+		def Columns
+			return this.Cols()
+		end
+	# Returns how many columns there are, which is the size of the longest list.
+	#
+	#   returns    a number
+	#   see        Cols, SizeOfLargestList
+	def NumberOfColumns
+		nNocResult = this.MaxSize()
+		return nNocResult
+	end
+		#< @FunctionAlternativeForms
+
+		def NumberOfCols
+			return this.NumberOfColumns()
+		end
+		def CountColumns
+			return this.NumberOfColumns()
+		end
+		def CountCols
+			return this.NumberOfColumns()
+		end
+		def HowManyColumns
+			return this.NumberOfColumns()
+		end
+		def HowManyCols
+			return this.NumberOfColumns()
+		end
+		#>
+
+	def NthcolumnXT(xN) # Adds NULL if size of innerlist < n
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+		end
+
+		nNcxLen = Len(@vContent)
+
+		if StzIsTrue(EarlyCheck())
+			if nNcxLen = 0
+				return []
+			end
+
+			if xN < 1 or xN > this.NumberOfCols()
+				return []
+			end
+		end
+
+		# Doing the job
+
+		xNcxResult = []
+
+		for iNcx = 1 to nNcxLen
+			nNcxInner = Len(@vContent[iNcx])
+			if nNcxInner >= xN
+				@AddItem(xNcxResult, @vContent[iNcx][xN])
+			else
+				@AddItem(xNcxResult, "")
+			end
+		end
+
+		return xNcxResult
+	end
+		#< @FunctionFluentForm
+
+		def NthColumnXTQ(xN)
+			return new stzList(this.NthColumnXT(xN))
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+
+		def NthColXT(xN)
+			return this.NthColumnXT(xN)
+		end
+			def NthColXTQ(xN)
+				return this.NthColumnXTQ(xN)
+			end
+		def ColXT(xN)
+			return this.NthColumnXT(xN)
+		end
+			def ColXTQ(xN)
+				return this.NthColumnXTQ(xN)
+			end
+	# Returns the items at position n of the lists that have one, in list order.
+	#
+	#   _n_        the column position, 1 for the first
+	#   returns    a list of items
+	#   note       [ ] for a column that does not exist; short lists are skipped, so the answer can
+	#              be shorter than the object
+	#   see        Cols, ItemsAtPositionN
+		#>
+	def NthColumn(xN)
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+		end
+
+		nNcLen = Len(@vContent)
+
+		if StzIsTrue(EarlyCheck())
+			if nNcLen = 0
+				return []
+			end
+
+			if xN < 1 or xN > this.NumberOfCols()
+				return []
+			end
+		end
+
+		# Doing the job
+
+		xNcResult = []
+
+		for iNc = 1 to nNcLen
+			nNcInner = Len(@vContent[iNc])
+			if xN <= nNcInner
+				@AddItem(xNcResult, @vContent[iNc][xN])
+			end
+		end
+
+		return xNcResult
+	end
+		#< @FunctionFluentForm
+
+		def NthColumnQ(xN)
+			return new stzList(this.NthColumn(xN))
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+
+		def NthCol(xN)
+			return this.NthColumn(xN)
+		end
+			def NthColQ(xN)
+				return this.NthColumnQ(xN)
+			end
+		def NthItems(xN)
+			return this.NthColumn(xN)
+		end
+			def NthItemsQ(xN)
+				return this.NthColumnQ(xN)
+			end
+		def Col(xN)
+			return this.NthColumn(xN)
+		end
+			def ColQ(xN)
+				return this.NthColumnQ(xN)
+			end
+	# Returns the first item of every list.
+	#
+	#   returns    a list of items
+	#   see        LastColumn, NthColumn
+		#>
+	def FirstColumn
+		return this.NthColumn(1)
+	end
+		#< @FunctionFluentForm
+
+		def FirstColumnQ
+			return new stzList(this.FirstColumn())
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+
+		def FirstCol
+			return this.FirstColumn()
+		end
+			def FirstColQ
+				return this.FirstColumnQ()
+			end
+		# Returns the first item of every list.
+		#
+		#   returns    a list of items
+		#   see        FirstColumn
+		def FirstItems
+			return this.NthColumn(1)
+		end
+			def FirstItemsQ
+				return this.NthColumnQ(1)
+			end
+	# Returns the items at the last column position, which only the longest lists have.
+	#
+	#   returns    a list of items
+	#   see        FirstColumn, NumberOfColumns
+		#>
+	def LastColumn
+		return this.NthColumn(this.NumberOfColumns())
+	end
+		#< @FunctionFluentForm
+
+		def LastColumnQ
+			return new stzList(this.LastColumn())
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+
+		def LastCol
+			return this.LastColumn()
+		end
+			def LastColQ
+				return this.LastColumnQ()
+			end
+		def LastItems
+			return this.LastColumn()
+		end
+			def LastItemsQ
+				return this.LastColumnQ()
+			end
+		#>
+
+	  #==========================================#
+	 #  ADDING A COLUMN AT THE END OF THE LIST  #
+	#==========================================#
+
+	# Appends the given values as a new last column, one value to the end of each list in turn, in place.
+	#
+	#   pxList     the values, the first going to the first list
+	#   returns    nothing; the content changes
+	#   note       an empty paList does nothing; with fewer values than lists the remaining lists
+	#              are left unchanged
+	#   see        InsertCol, ReplaceCol
+	def AddCol(pxList)
+		/* EXAMPLE
+
+		_o1_ = new stzListOfLists([
+			[ 1 ],
+			[ "one", "two" ],
+			[ ]
+		])
+		
+		_o1_.AddCol([ 2, "three", 0 ])
+		? @@NL( _o1_.Content() )
+		#--> [
+		#	[ 1, 2 ],
+		#	[ "one", "two", "three" ],
+		#	[ 0 ]
+		# ]
+
+		*/
+
+		if StzIsTrue(CheckingParams())
+			if not IsList(pxList)
+				StzRaise("Incorrect param! paList must be a list.")
+			end
+		end
+
+		nAcLenList = Len(pxList)
+		if nAcLenList = 0
+			return
+		end
+
+		xAcContent = this.Content()
+		nAcLenContent = Len(xAcContent)
+
+		if nAcLenList > 1 and nAcLenContent = 1 and Len(xAcContent[1]) = 0
+
+			for iAc1 = 1 to nAcLenList - 1 ### Fixed: was `nLen - 1` -- undefined nLen
+				@AddItem(xAcContent, [])
+			end
+		end
+
+		nAcMin = @Min([ nAcLenContent, nAcLenList ])
+
+		for iAc2 = 1 to nAcMin
+			xAcContent[iAc2] + pxList[iAc2]
+		end
+
+		this.UpdateWith(xAcContent)
+	end
+	  #------------------------------------------------------#
+	 #  ADDING A COLUMN AT THE END OF THE LIST -- EXTENDED  #
+	#------------------------------------------------------#
+	# Justifies the lists and then adds the column
+
+	def AddColXT(pxList)
+		/* EXAMPLE
+
+		_o1_ = new stzListOfLists([
+			[ 1 ],
+			[ "one", "two" ],
+			[ ]
+		])
+		
+		_o1_.AddCol([ 2, "three", 0 ])
+		? @@NL( _o1_.Content() )
+		#--> [
+		#	[ 1, 2 ],
+		#	[ "one", "two", "three" ],
+		#	[ 0 ]
+		# ]
+
+		*/
+
+		if StzIsTrue(CheckingParams())
+			if not IsList(pxList)
+				StzRaise("Incorrect param! paList must be a list.")
+			end
+		end
+
+		this.Justify()
+
+		xAcxContent = this.Content()
+		nAcxLen = Len(xAcxContent)
+
+		for iAcx = 1 to nAcxLen
+			xAcxContent[iAcx] + pxList[iAcx]
+		end
+
+		this.UpdateWith(xAcxContent)
+	end
+	  #==================================#
+	 #  SORTING NTH LIST IN  ASCENDING  #
+	#==================================#
+
+	# Sorts the items inside the list at position n, in ascending order, in place.
+	#
+	#   _n_        the position of the list to sort
+	#   returns    nothing; the content changes
+	#   note       the other lists are not touched
+	#   see        NthListSorted, SortLists
+	def SortNthList(xN)
+		xSnContent = this.Content()
+		xSnSorted = @SortList(xSnContent[xN])
+		xSnContent[xN] = xSnSorted
+
+		this.UpdateWith(xSnContent)
+	end
+
+		def SortNthListQ(xN)
+			this.SortNthList(xN)
+			return this
+		end
+		# Sorts the items inside the list at position n, in ascending order, in place.
+		#
+		#   _n_        the position of the list to sort
+		#   returns    nothing; the content changes
+		#   see        SortNthList
+		def SortupNthList(xN)
+			this.SortNthList(xN)
+		end
+			def SortupNthListQ(xN)
+				return this.SortNthListQ(xN)
+			end
+		# Sorts the items inside the list at position n, in ascending order, in place.
+		#
+		#   _n_        the position of the list to sort
+		#   returns    nothing; the content changes
+		#   see        SortNthList
+		def SortUpNthListInAscending(xN)
+			this.SortNthList(xN)
+		end
+			def SortUpNthListInAscendingQ(xN)
+				return this.SortNthListQ(xN)
+			end
+	# Returns a copy of the lists in which the list at position n is sorted ascending; the object is unchanged.
+	#
+	#   _n_        the position of the list to sort
+	#   returns    a list of lists
+	#   see        SortNthList
+	def NthListSorted(xN)
+		xNlsResult = this.Copy().SortNthListQ(xN).Content() ### Fixed: was bad method name + missing arg + no return
+		return xNlsResult
+	end
+		def NthListSortedUp(xN)
+			return this.NthListSorted(xN)
+		end
+		def NthListSortedInAscending(xN)
+			return this.NthListSorted(xN)
+		end
+	  #----------------------------------#
+	 #  SORTING NTH LIST IN DESCENDING  #
+	#----------------------------------#
+
+	# Sorts the list at position n in descending order, in place.
+	#
+	#   _n_        the position of the list to sort
+	#   returns    nothing; the content changes
+	#   see        SortNthList
+	def SortDownNthList(xN)
+		xSdnContent = this.Content()
+		xSdnAsc = @SortList(xSdnContent[xN])
+		nSdnLen = Len(xSdnAsc)
+
+		xSdnSorted = []
+		for iSdn = nSdnLen to 1 step -1
+			xSdnSorted + xSdnAsc[iSdn]
+		end
+
+		xSdnContent[xN] = xSdnSorted
+
+		this.UpdateWith(xSdnContent)
+	end
+
+		def SortDownNthListQ(xN)
+			this.SortDownNthList(xN)
+			return this
+		end
+		# Sorts the list at position n in descending order, in place.
+		#
+		#   _n_        the position of the list to sort
+		#   returns    nothing; the content changes
+		#   see        SortNthList
+		def SortNthListInDescending(xN)
+			this.SortDownNthList(xN)
+		end
+			def SortNthListInDescendingQ(xN)
+				return this.SortDownNthListQ(xN)
+			end
+	# Returns a copy with the list at position n sorted descending.
+	#
+	#   _n_        the position of the list to sort
+	#   returns    a list of lists
+	#   see        NthListSorted
+	def NthListSortedDown(xN)
+		xNlsdResult = this.Copy().SortDownNthListQ(xN).Content()
+		return xNlsdResult
+	end
+		def NthListSortedInDescending(xN)
+			return this.NthListSortedDown(xN)
+		end
+	  #--------------------------------------------------------------------------#
+	 #  CHECKING IF THE LIST OF LISTS IS SORTED IN ASCENDING ON THE NTH COLUMN  #
+	#--------------------------------------------------------------------------#
+
+	# TRUE if the first items of the lists are in ascending order.
+	#
+	#   returns    TRUE or FALSE
+	#   see        IsSortedInAscendingOn, IsSortedInDescending
+	def IsSortedInAscending
+		return this.IsSortedInAscendingOn(1)
+	end
+		def IsSortedUp
+			return this.IsSortedInAscending()
+		end
+		def IsSorted
+			return this.IsSortedInAscending()
+		end
+	# TRUE if the items at position n of the lists are in ascending order.
+	#
+	#   _n_        the column position to test
+	#   returns    TRUE or FALSE
+	#   see        IsSortedInAscending
+	def IsSortedInAscendingOn(xN)
+		bIsaoResult = this.ColQ(xN).IsSortedInAscending()
+		return bIsaoResult
+	end
+		def IsSortedUpOn(xN)
+			return this.IsSortedInAscendingOn(xN)
+		end
+		def IsSortedOn(xN)
+			return this.IsSortedInAscendingOn(xN)
+		end
+	  #---------------------------------------------------------------------------#
+	 #  CHECKING IF THE LIST OF LISTS IS SORTED IN DESCENDING ON THE NTH COLUMN  #
+	#---------------------------------------------------------------------------#
+
+	# TRUE if the first items of the lists are in descending order.
+	#
+	#   returns    TRUE or FALSE
+	#   see        IsSortedInDescendingOn, IsSortedInAscending
+	def IsSortedInDescending
+		return this.IsSortedInDescendingOn(1)
+	end
+		def IsSortedDown
+			return this.IsSortedInDescending()
+		end
+	# TRUE if the items at position n of the lists are in descending order.
+	#
+	#   _n_        the column position to test
+	#   returns    TRUE or FALSE
+	#   see        IsSortedInDescending
+	def IsSortedInDescendingOn(xN)
+		bIsdoResult = this.ColQ(xN).IsSortedInDescending()
+		return bIsdoResult
+	end
+		# TRUE if the items at position n of the lists are in descending order.
+		#
+		#   _n_        the column position to test
+		#   returns    TRUE or FALSE
+		#   see        IsSortedInDescendingOn
+		def IsSortedDownOn(xN)
+			return this.IsSortedInDescendingOn(xN) ### Fixed: was IsSortedInDescendingDown (nonexistent)
+		end
+	  #----------------------------------#
+	 #  SORTING THE LISTS IN ASCENDING  #
+	#==================================#
+
+	# Sorts the lists ascending by their first item, in place.
+	#
+	#   returns    nothing; the content changes
+	#   see        Sorted, SortOn
+	def Sort
+		this.SortOn(1)
+	end
+		#< @FunctionFluentForm
+
+		def SortQ
+			this.Sort()
+			return this
+		end
+		# Sorts the lists ascending by their first item, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Sort
+		#>
+		#< @FunctionAlternativeForms
+		def SortInAscending
+			this.Sort()
+		end
+			def SortInAscendingQ
+				return this.SortQ()
+			end
+		# Sorts the lists ascending by their first item, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        Sort
+		#@ aka  --
+		def SortUp
+			this.Sort()
+		end
+			def SortUpQ
+				return this.SortQ()
+			end
+	# Returns the lists sorted ascending by their first item; the object is unchanged.
+	#
+	#   returns    a list of lists
+	#   see        Sort
+		#>
+	def Sorted
+		xSdResult = this.Copy().SortQ().Content()
+		return xSdResult
+	end
+		def SortedInAscending
+			return this.Sorted()
+		end
+		def SortedUp
+			return this.Sorted()
+		end
+	  #-----------------------------------#
+	 #  SORTING THE LISTS IN DESCENDING  #
+	#-----------------------------------#
+
+	# Sorts the lists descending by their first item, in place.
+	#
+	#   returns    nothing; the content changes
+	#   see        SortedDown, Sort
+	def SortDown
+		this.SortOnDown(1)
+	end
+		#< @FunctionFluentForm
+
+		def SortDownQ
+			this.SortDown()
+			return this
+		end
+		# Sorts the lists descending by their first item, in place.
+		#
+		#   returns    nothing; the content changes
+		#   see        SortDown
+		#>
+		#< @FunctionAlternativeForm
+		def SortInDescending
+			this.SortDown()
+		end
+			def SortInDescendingQ
+				return this.SortDownQ()
+			end
+	# Returns the lists sorted descending by their first item; the object is unchanged.
+	#
+	#   returns    a list of lists
+	#   see        SortDown
+		#>
+	def SortedDown
+		xSdwResult = this.Copy().SortDownQ().Content()
+		return xSdwResult
+	end
+		def SortedInDescending
+			return this.SortedDown()
+		end
+	  #-----------------------------------------------#
+	 #  SORTING THE LIST OF LISTS ON A GIVEN COLUMN  #
+	#===============================================#
+
+	# Sorts the lists ascending by the item at position n, in place.
+	#
+	#   _n_        the column position to sort on
+	#   returns    nothing; the content changes
+	#   see        SortedOn, SortDownOn
+	def SortOn(xN)
+
+		xSoResult = @SortListsOn(this.Content(), xN)
+
+		this.UpdateWith(xSoResult)
+	end
+		#< @FunctionFluentForm
+
+		def SortOnQ(xN)
+			this.SortOn(xN)
+			return this
+		end
+		# Sorts the lists ascending by the item at position n, in place.
+		#
+		#   _n_        the column position to sort on
+		#   returns    nothing; the content changes
+		#   see        SortOn
+		#>
+		#< @FunctionAlternativeForms
+		def SortOnUp(xN)
+			this.SortOn(xN)
+		end
+			def SortOnUpQ(xN)
+				this.SortOn(xN)
+				return this
+			end
+		# Sorts the lists ascending by the item at position n, in place.
+		#
+		#   _n_        the column position to sort on
+		#   returns    nothing; the content changes
+		#   see        SortOn
+		def SortInAscendingOn(xN)
+			this.SortOn(xN)
+		end
+			def SortInAscendingOnQ(xN)
+				return this.SortOnQ(xN)
+			end
+	# Sorts the lists descending by the item at position n, in place.
+	#
+	#   _n_        the column position to sort on
+	#   returns    nothing; the content changes
+	#   see        SortDownOn
+		#>
+	#@ aka  SortOnDown / SortDescendingOn -- alias used by external narratives. Wraps SortDownOn which lives below.
+	def SortOnDown(xN)
+		this.SortDownOn(xN)
+	end
+		def SortOnDownQ(xN)
+			this.SortDownOn(xN)
+			return this
+		end
+	# Returns the lists sorted ascending by the item at position n; the object is unchanged.
+	#
+	#   _n_        the column position to sort on
+	#   returns    a list of lists
+	#   see        SortOn
+	def SortedOn(xN)
+		xSdoResult = this.Copy().SortOnQ(xN).Content()
+
+		return xSdoResult
+	end
+		def SortedUpOn(xN)
+			return this.SortedOn(xN)
+		end
+		def SortedInAscendingOn(xN)
+			return this.SortedOn(xN)
+		end
+	  #-------------------------------------------------------------#
+	 #  SORTING THE LIST OF LISTS IN DESCENDING ON A GIVEN COLUMN  #
+	#-------------------------------------------------------------#
+
+	# Sorts the lists descending by the item at position n, in place.
+	#
+	#   _n_        the column position to sort on
+	#   returns    nothing; the content changes
+	#   see        SortedDownOn, SortOn
+	def SortDownOn(xN)
+		# Ring chaining `new stzList(x).Method()` parses ambiguously --
+		# evaluate the construction first, then call the method.
+		oSdoTmp = new stzList( this.SortedOn(xN) )
+		xSdoResult = oSdoTmp.Reversed()
+		this.UpdateWith(xSdoResult)
+	end
+		#< @FunctionFluentForm
+
+		def SortDownOnQ(xN)
+			this.SortDownOn(xN)
+			return this
+		end
+		# Sorts the lists descending by the item at position n, in place.
+		#
+		#   _n_        the column position to sort on
+		#   returns    nothing; the content changes
+		#   see        SortDownOn
+		#>
+		#< @FunctionAlternativeForms
+		def SortInDescendingOn(xN)
+			this.SortDownOn(xN) ### Fixed: was This.SortDown(n) -- missing On
+		end
+			def SortInDescendingOnQ(xN)
+				return this.SortDownOnQ(xN)
+			end
+	# Returns the lists sorted descending by the item at position n; the object is unchanged.
+	#
+	#   _n_        the column position to sort on
+	#   returns    a list of lists
+	#   see        SortDownOn
+		#>
+	def SortedDownOn(xN)
+		xSddoResult = this.Copy().SortDownOnQ(xN).Content()
+
+		return xSddoResult
+	end
+		def SortedInDescendingOn(xN)
+			return this.SortedDownOn(xN)
+		end
+		# Word-order alias used by narrative tests: SortedOnDown(n)
+		# == SortedDownOn(n) -- same descending sort on column n.
+		def SortedOnDown(xN)
+			return this.SortedDownOn(xN)
+		end
+		def SortedOnUp(xN)
+			return this.SortedOn(xN)
+		end
+	  #---------------------------------------------------------------#
+	 #  SORTING THE LISTS BY AN EVALUATED EXPRESSION - IN ASCENDING  #
+	#===============================================================#
+	# Sorts the lists in place by an expression evaluated on their first item, smallest first.
+	#
+	#   pxExpr     an expression on @item, the first item of each list
+	#   returns    nothing; the content changes
+	#   see        SortedBy, SortOnBy
+	#@ aka  note Bu default the sorting is made by evaluating the first column
+	def SortBy(pxExpr)
+		this.SortOnBy(1, pxExpr)
+	end
+		#< @FunctionFluentForm
+
+		def SortByQ(pxExpr)
+			this.SortBy(pxExpr)
+			return this
+		end
+		# Sorts the lists in place by an expression evaluated on their first item, smallest first.
+		#
+		#   pxExpr     an expression on @item, the first item of each list
+		#   returns    nothing; the content changes
+		#   see        SortBy
+		#>
+		#< @FunctionAlternativeForms
+		def SortInAscendingBy(pxExpr)
+			this.SortBy(pxExpr)
+		end
+			def SortInAscendingByQ(pxExpr)
+				return this.SortByQ(pxExpr)
+			end
+		# Sorts the lists in place by an expression evaluated on their first item, smallest first.
+		#
+		#   pxExpr     an expression on @item, the first item of each list
+		#   returns    nothing; the content changes
+		#   see        SortBy
+		def SortUpBy(pxExpr)
+			this.SortBy(pxExpr)
+		end
+			def SortUpByQ(pxExpr)
+				return this.SortByQ(pxExpr)
+			end
+	# Returns the lists sorted by an expression evaluated on their first item, smallest first; the object is unchanged.
+	#
+	#   pxExpr     an expression on @item, the first item of each list
+	#   returns    a list of lists
+	#   see        SortBy
+		#>
+	def SortedBy(pxExpr)
+		xSbResult = this.Copy().SortByQ(pxExpr).Content()
+		return xSbResult
+	end
+		def SortedInAscendingBy(pxExpr)
+			return this.SortedBy(pxExpr)
+		end
+		def SortedUpBy(pxExpr)
+			return this.SortedBy(pxExpr)
+		end
+	  #------------------------------------------------------#
+	 #  SORTING THE LISTS BY AN EXPRESSION - IN DESCENDING  #
+	#------------------------------------------------------#
+ 
+	# Sorts the lists in place by an expression evaluated on their first item, largest first.
+	#
+	#   pxExpr     an expression on @item, the first item of each list
+	#   returns    nothing; the content changes
+	#   see        SortBy
+	def SortInDescendingBy(pxExpr)
+		this.SortInAscendingBy(pxExpr)
+		this.Reverse()
+	end
+		def SortInDescendingByQ(pxExpr)
+			this.SortInDescendingBy(pxExpr)
+			return this
+		end
+		# Sorts the lists in place by an expression evaluated on their first item, largest first.
+		#
+		#   pxExpr     an expression on @item, the first item of each list
+		#   returns    nothing; the content changes
+		#   see        SortInDescendingBy
+		def SortDownBy(pxExpr)
+			this.SortInDescendingBy(pxExpr)
+		end
+			def SortDownByQ(pxExpr)
+				return this.SortInDescendingByQ(pxExpr)
+			end
+	# Returns the lists sorted by an expression evaluated on their first item, largest first; the object is unchanged.
+	#
+	#   pxExpr     an expression on @item, the first item of each list
+	#   returns    a list of lists
+	#   see        SortedBy
+	def SortedInDescendingBy(pxExpr)
+		xSidbResult = this.Copy().SortInDescendingByQ(pxExpr).Content()
+		return xSidbResult
+	end
+		def SortedDownBy(pxExpr)
+			return this.SortedInDescendingBy(pxExpr)
+		end
+	  #--------------------------------------------------------------------------------------#
+	 #  SORTING THE LISTS BY AN EXPRESSION EVALUATED AGAINST A GIVEN COLUMN - IN ASCENDING  #
+	#======================================================================================#
+
+	def SortOnByXT(nCol, ptExpr) #TODO
+	#--> returns a hashlist with the evaluated expression
+		StzRaise("Non implemented yet!")
+	end
+	# Sorts the lists in place by an expression evaluated on the item at position n, smallest first.
+	#
+	#   nCol       the column position to evaluate on
+	#   pxExpr     an expression on @item, the item at that position
+	#   returns    nothing; the content changes
+	#   see        SortedOnBy, SortBy
+	def SortOnBy(nCol, pxExpr)
+
+		xSobContent = this.Content()
+		nSobLen = Len(xSobContent)
+
+		xSobCol = this.Col(nCol)
+		nSobLenCol = Len(xSobCol)
+
+		# a function of the item, or a W expression on @item the engine
+		# computes -- never run as code (Haro)
+		xSobVals = _StzValuesOfItems(xSobCol, pxExpr)
+		for i = 1 to nSobLenCol
+			ring_insert(xSobContent[i], 1, xSobVals[i])
+		end
+
+		this.UpdateWith( @SortLists(xSobContent) )
+		this.RemoveCol(1)
+	end
+		#< @FunctionFluentForm
+
+		def SortOnByQ(nCol, pxExpr)
+			this.SortOnBy(nCol, pxExpr) ### Fixed: was bare `ncol` lowercase (works in Ring case-insensitive but unsafe)
+			return this
+		end
+		# Sorts the lists in place by an expression evaluated on the item at position n, smallest first.
+		#
+		#   nCol       the column position to evaluate on
+		#   pxExpr     an expression on @item, the item at that position
+		#   returns    nothing; the content changes
+		#   see        SortOnBy
+		#>
+		#< @FunctionAlternativeForms
+		def SortInAscendingOnBy(nCol, pxExpr)
+			this.SortOnBy(nCol, pxExpr)
+		end
+			def SortInAscendingOnByQ(nCol, pxExpr)
+				return this.SortOnByQ(nCol, pxExpr)
+			end
+		# Sorts the lists in place by an expression evaluated on the item at position n, smallest first.
+		#
+		#   nCol       the column position to evaluate on
+		#   pxExpr     an expression on @item, the item at that position
+		#   returns    nothing; the content changes
+		#   see        SortOnBy
+		def SortUpOnBy(nCol, pxExpr)
+			this.SortOnBy(nCol, pxExpr)
+		end
+			def SortOnByUQ(nCol, pxExpr)
+				return this.SortOnByQ(nCol, pxExpr)
+			end
+	# Returns the lists sorted by an expression evaluated on the item at position n, smallest first; the object is unchanged.
+	#
+	#   nCol       the column position to evaluate on
+	#   pxExpr     an expression on @item, the item at that position
+	#   returns    a list of lists
+	#   see        SortOnBy
+		#>
+	def SortedOnBy(nCol, pxExpr)
+		xSobdResult = this.Copy().SortOnByQ(nCol, pxExpr).Content()
+		return xSobdResult
+	end
+		def SortedInAscendingOnBy(nCol, pxExpr)
+			return this.SortedOnBy(nCol, pxExpr)
+		end
+		# Returns the lists sorted by an expression evaluated on the item at position n, smallest first; the object is unchanged.
+		#
+		#   nCol       the column position to evaluate on
+		#   pxExpr     an expression on @item, the item at that position
+		#   returns    a list of lists
+		#   see        SortedOnBy
+		def SortedUpOnBy(nCol, pxExpr)
+			return this.SortedOnBy(nCol, pxExpr) ### Fixed: was SortedByOn (nonexistent)
+		end
+	  #---------------------------------------------------------------------------------------#
+	 #  SORTING THE LISTS BY AN EXPRESSION EVALUATED AGAINST A GIVEN COLUMN - IN DESCENDING  #
+	#---------------------------------------------------------------------------------------#
+
+	# Sorts the lists in place by an expression evaluated on the item at position n, largest first.
+	#
+	#   nCol       the column position to evaluate on
+	#   pxExpr     an expression on @item, the item at that position
+	#   returns    nothing; the content changes
+	#   see        SortOnBy
+	def SortInDescendingOnBy(nCol, pxExpr)
+		this.SortInAscendingOnBy(nCol, pxExpr)
+		this.Reverse()
+	end
+		def SortInDescendingOnByQ(nCol, pxExpr)
+			this.SortInDescendingOnBy(nCol, pxExpr)
+			return this
+		end
+		# Sorts the lists in place by an expression evaluated on the item at position n, largest first.
+		#
+		#   nCol       the column position to evaluate on
+		#   pxExpr     an expression on @item, the item at that position
+		#   returns    nothing; the content changes
+		#   see        SortInDescendingOnBy
+		def SortDownOnBy(nCol, pxExpr)
+			this.SortInDescendingOnBy(nCol, pxExpr)
+		end
+			def SortDownOnByQ(nCol, pxExpr)
+				return this.SortInDescendingOnByQ(nCol, pxExpr)
+			end
+	# Returns the lists sorted by an expression evaluated on the item at position n, largest first; the object is unchanged.
+	#
+	#   nCol       the column position to evaluate on
+	#   pxExpr     an expression on @item, the item at that position
+	#   returns    a list of lists
+	#   see        SortedOnBy
+	def SortedInDescendingOnBy(nCol, pxExpr)
+		xSidobResult = this.Copy().SortInDescendingOnByQ(nCol, pxExpr).Content()
+		return xSidobResult
+	end
+		def SortedDownOnBy(nCol, pxExpr)
+			return this.SortedInDescendingOnBy(nCol, pxExpr)
+		end
+	  #===========================================#
+	 #  REMOVING DUPLICATES INSIDE THE NTH LIST  #
+	#===========================================#
+
+	# Removes the repeated items inside the list at position n, in place.
+	#
+	#   _n_        the position of the list to clean
+	#   returns    nothing; the content changes
+	#   note       the other lists are not touched
+	#   see        RemoveDuplicatesInLists, DuplicatesInNthListRemoved
+	def RemoveDuplicatesInNthList(xN)
+		xRdnContent = this.Content()
+		xRdnContent[xN] = @WithoutDuplicates(xRdnContent[xN])
+		this.UpdateWith(xRdnContent)
+	end
+
+		def RemoveDuplicatesInNthListQ(xN)
+			this.RemoveDuplicatesInNthList(xN)
+			return this ### Fixed: was bare `return` -- fluent form returned NULL
+		end
+	# Returns a copy in which the list at position n has no repeated items; the object is unchanged.
+	#
+	#   _n_        the position of the list to clean
+	#   returns    a list of lists
+	#   see        RemoveDuplicatesInNthList
+	def DuplicatesInNthListRemoved(xN)
+		xDnrResult = this.Copy().RemoveDuplicatesInNthListQ(xN).Content()
+		return xDnrResult
+	end
+		def WithoutDuplicatesInNthList(xN)
+			return this.DuplicatesInNthListRemoved(xN)
+		end
+		def WithoutDuplicationInNthList(xN)
+			return this.DuplicatesInNthListRemoved(xN)
+		end
+		def WithoutDuplicationsInNthList(xN)
+			return this.DuplicatesInNthListRemoved(xN)
+		end
+	  #--------------------------------------------#
+	 #  REMOVING DUPLICATES INSIDE ALL THE LISTS  #
+	#--------------------------------------------#
+
+	# Removes the repeated items inside every list, in place.
+	#
+	#   returns    nothing; the content changes
+	#   see        RemoveDuplicatesInNthList, DuplicatesInListsRemoved
+	def RemoveDuplicatesInLists
+		xRdlContent = this.Content()
+		nRdlLen = Len(xRdlContent)
+
+		for iRdl = 1 to nRdlLen
+			xRdlContent[iRdl] = @WithoutDuplicates(@vContent[iRdl])
+		end
+
+		this.UpdateWith(xRdlContent)
+	end
+
+		def RemoveDuplicatesInListsQ
+			this.RemoveDuplicatesInLists()
+			return this
+		end
+	# Returns a copy in which no list has repeated items; the object is unchanged.
+	#
+	#   returns    a list of lists
+	#   see        RemoveDuplicatesInLists
+	def DuplicatesInListsRemoved
+		xDlrResult = this.Copy().RemoveDuplicatesInListsQ().Content() ### Fixed: was missing .Copy() so it mutated self
+		return xDlrResult
+	end
+		#< @FunctionAlternativeForms
+
+		def WithoutDuplicatesInLists
+			return this.DuplicatesInListsRemoved()
+		end
+		def WithoutDuplicationsInLists
+			return this.DuplicatesInListsRemoved()
+		end
+		def WithoutDuplicationInLists
+			return this.DuplicatesInListsRemoved()
+		end
+		#>
+	
+	  #=================================#
+	 #  CLASSIFYING THE LIST OF LISTS  #
+	#=================================#
+
+	# Groups the other items under the distinct first items.
+	#
+	#   returns    a list of [ class, items ] pairs
+	#   note       a first item that is not a text is classed under @Undefined
+	#   note       a question named like a verb: it answers and leaves the list as it was, so Classified answers the
+	#              same and ClassifyQ answers a new object; found by the excursions (base/test/excursions/FINDINGS.md)
+	#   see        ClassifyOn
+	#@ aka  NOTE Classification is performed on the first column by default ~> to make it on another column, use ClassifyOn(nCol)
+	def Classify
+		xClContent = this.FirstCol()
+		nClLen = Len(xClContent)
+		for iClLow = 1 to nClLen
+			if IsString(xClContent[iClLow])
+				xClContent[iClLow] = StzLower(xClContent[iClLow])
+			end
+		end
+
+		viClPosU = []
+		vtClSeen = []
+
+		xClResult = []
+
+		for iCl = 1 to nClLen
+
+			if IsString(xClContent[iCl])
+
+				if xClContent[iCl] = :@nullobject or
+				   xClContent[iCl] = :@trueobject or
+				   xClContent[iCl] = :@falseobject
+
+					@AddItem(viClPosU, iCl)
+					loop
+				end
+
+				nClInner = Len(@vContent[iCl])
+
+				if StzFindFirst(xClContent[iCl], vtClSeen) = 0
+					@AddItem(xClResult, [ xClContent[iCl], [] ])
+
+					for iJCl = 2 to nClInner
+						xClResult[ xClContent[iCl] ] + @vContent[iCl][iJCl]
+					end
+
+					@AddItem(vtClSeen, xClContent[iCl])
+
+				else
+
+					for iJCl2 = 2 to nClInner
+						xClResult[ xClContent[iCl] ] + @vContent[iCl][iJCl2]
+					end
+
+				end
+			else
+				@AddItem(viClPosU, iCl)
+			end
+		end
+
+		nClLenU = Len(viClPosU)
+		if nClLenU > 0
+			@AddItem(xClResult, [ :@undefined, [] ])
+
+			for kCl = 1 to nClLenU
+				nClPos = viClPosU[kCl]
+				nClInnerU = Len(@vContent[nClPos])
+
+				for wCl = 2 to nClInnerU
+					xClResult[ :@undefined ] + @vContent[nClPos][wCl]
+				end
+			end
+		end
+
+		return xClResult
+	end
+		#< @FunctionFluentForms
+
+		def ClassifyQ
+			return this.ClassifyQRT(:stzlist)
+		end
+		def ClassifyQRT(pxReturnType)
+			if IsList(pxReturnType) and StzIsTrue(IsOneOfTheseNamedParamsList(pxReturnType,[ :returnedas, :returnas ]))
+				pxReturnType = pxReturnType[2]
+			end
+
+			switch pxReturnType
+			case :stzlist
+				return new stzList( this.Classify() )
+
+			case :stzlistofhashlist
+				return new stzHashList( this.Classify() )
+
+			else
+				StzRaise("Unssupported return type!")
+
+			end
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+
+		def classified
+			return this.Classify()
+		end
+		#>
+
+	  #------------------------------------------------#
+	 #  CLASSIFYING THE LIST BASED ON THE NTH COLUMN  #
+	#------------------------------------------------#
+
+	# Groups the items under the distinct items of one column.
+	#
+	#   pnColNumber   the column position that gives the classes
+	#   returns       a list of [ class, items ] pairs
+	#   see           Classify
+	def ClassifyOn(pnColNumber)
+		oCloCopy = this.Copy().MoveColQ(pnColNumber, 1)
+		xCloResult = oCloCopy.Classify()
+		return xCloResult
+	end
+		#< @FunctionFluentForms
+
+		def ClassifyOnQ(pnColNumber)
+			return this.ClassifyOnQRT(pnColNumber, :stzlist)
+		end
+		def ClassifyOnQRT(pnColNumber, pxReturnType)
+			if IsList(pxReturnType) and StzIsTrue(IsOneOfTheseNamedParamsList(pxReturnType,[ :returnedas, :returnas ]))
+				pxReturnType = pxReturnType[2]
+			end
+
+			switch pxReturnType
+			case :stzlist
+				return new stzList( this.ClassifyOn(pnColNumber) )
+
+			case :stzlistofhashlist
+				return new stzHashList( this.ClassifyOn(pnColNumber) )
+
+			else
+				StzRaise("Unssupported return type!")
+
+			end
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+
+		def ClassifiedOn(pnColNumber)
+			return this.ClassifyOn(pnColNumber)
+		end
+		#--
+
+		def ClassifyOnCol(pnColNumber)
+			return this.ClassifyOn(pnColNumber)
+		end
+		def ClassifiedOnCol(pnColNumber)
+			return this.ClassifyOn(pnColNumber)
+		end
+		def ClassifyOnColumn(pnColNumber)
+			return this.ClassifyOn(pnColNumber)
+		end
+		def ClassifiedOnColumn(pnColNumber)
+			return this.ClassifyOn(pnColNumber)
+		end
+		#>
+
+	  #----------------------------------------------------------#
+	 #  CLASSIFYING THE LIST OF LISTS USING A GIVEN EXPRESSION  #
+	#----------------------------------------------------------#
+
+	# Groups the lists by the value of an expression on the first item.
+	#
+	#   pxExpr     an expression on @item, the first item of each list
+	#   returns    a list of [ class, items ] pairs
+	#   see        Classify
+	def ClassifyBy(pxExpr)
+		return this.ClassifyOnBy(1, pxExpr)
+	end
+		#< @FunctionFluentForms
+
+		def ClassifyByQ(pxExpr)
+			return this.ClassifyByQRT(pxExpr, :stzlist)
+		end
+		def ClassifyByQRT(pxExpr, pxReturnType)
+			if IsList(pxReturnType) and StzIsTrue(IsOneOfTheseNamedParamsList(pxReturnType,[ :returnedas, :returnas ]))
+				pxReturnType = pxReturnType[2]
+			end
+
+			switch pxReturnType
+			case :stzlist
+				return new stzList( this.ClassifyBy(pxExpr) )
+
+			case :stzlistofhashlist
+				return new stzHashList( this.ClassifyBy(pxExpr) )
+
+			else
+				StzRaise("Unssupported return type!")
+
+			end
+		end
+		#>
+
+	def ClassifiedBy(pxExpr)
+		return this.ClassifyBy(pxExpr)
+	end
+	  #----------------------------------------------------------------------------#
+	 #  CLASSIFYING THE LIST OF LISTS ON A GIVEN COLUMN USING A GIVEN EXPRESSION  #
+	#----------------------------------------------------------------------------#
+
+	# Groups the lists by the value of an expression on one column.
+	#
+	#   nCol       the column position to evaluate on
+	#   pxExpr     an expression on @item, the item at that position
+	#   returns    a list of [ class, items ] pairs
+	#   see        Classify
+	def ClassifyOnBy(nCol, pxExpr)
+
+		if StzIsTrue(CheckingParams())
+			if not IsNumber(nCol)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+
+			if not IsString(pxExpr)
+				StzRaise("Incorrect param type! pcExpr must be a string.")
+			end
+
+			if not StzIsTrue(StzIsFunctionValue(pxExpr)) and not StzIsTrue(StringContainsCS(pxExpr, "@item", false))
+				StzRaise("Syntax error! pcExpr must contain the keword @item, or be a function of the item.")
+			end
+		end
+
+		xCobContent = this.Content()
+
+		xCobCol = this.Col(nCol)
+		nCobLenCol = Len(xCobCol)
+
+		# a function of the item, or a W expression the engine computes (Haro)
+		xCobVals = _StzValuesOfItems(xCobCol, pxExpr)
+		for i = 1 to nCobLenCol
+			ring_insert(xCobContent[i], nCol, xCobVals[i])
+		end
+
+		xCobResult = StzListOfListsQ(xCobContent)
+				.RemoveColQ(nCol+1)
+				.ClassifyOn(nCol)
+
+		return xCobResult
+	end
+	  #===============================================#
+	 #  MOVING A COLUMN FROM A POSITION TO AN OTHER  #
+	#===============================================#
+
+	# Moves the column at position n1 to position n2 in every list that has both, in place.
+	#
+	#   _n1_       the column to move
+	#   _n2_       the position it moves to
+	#   returns    nothing; the content changes
+	#   note       positions outside the columns, or equal, change nothing; lists too short for
+	#              either are skipped
+	#   see        ColMoved, SwapCols
+	def MoveCol(xN1, xN2)
+
+		if StzIsTrue(CheckingParams())
+			if not (IsNumber(xN1) and IsNumber(xN2))
+				StzRaise("Incorrect param type! n1 and n2 must be both numbers.")
+			end
+		end
+
+		# Early checks
+
+		if xN1 = xN2
+			return
+		end
+
+		nMcCols = this.NumberOfCols()
+
+		if xN1 < 1 or xN1 > nMcCols
+			return
+		end
+
+		if xN2 < 1 or xN2 > nMcCols
+			return
+		end
+
+		# Doing the job
+
+		xMcContent = this.Content()
+		nMcLen = Len(xMcContent)
+
+		for iMc = 1 to nMcLen
+			nMcInner = Len(xMcContent[iMc])
+			if xN1 <= nMcInner and xN2 <= nMcInner
+				@Move(xMcContent[iMc], xN1, xN2)
+			end
+		end
+
+		this.UpdateWith(xMcContent)
+	end
+
+		#< @FunctionFluentForm
+
+		def MoveColQ(xN1, xN2)
+			this.MoveCol(xN1, xN2)
+			return this
+		end
+		# Moves the column at position n1 to position n2 in every list that has both, in place.
+		#
+		#   _n1_       the column to move
+		#   _n2_       the position it moves to
+		#   returns    nothing; the content changes
+		#   see        MoveCol
+		#>
+		#< @FunctionAlternativeForm
+		def MoveColumn(xN1, xN2)
+			this.MoveCol(xN1, xN2)
+		end
+			def MoveColumnQ(xN1, xN2)
+				return this.MoveColQ(xN1, xN2)
+			end
+		# Moves the column at position n1 to position n2 in every list that has both, in place.
+		#
+		#   _n1_       the column to move
+		#   _n2_       the position it moves to
+		#   returns    nothing; the content changes
+		#   see        MoveCol
+		def MoveNthItems(xN1, xN2)
+			this.MoveCol(xN1, xN2)
+		end
+			def MoveNthItemsQ(xN1, xN2)
+				return this.MoveColQ(xN1, xN2)
+			end
+	# Returns a copy with the column at position n1 moved to position n2; the object is unchanged.
+	#
+	#   _n1_       the column to move
+	#   _n2_       the position it moves to
+	#   returns    a list of lists
+	#   see        MoveCol
+		#>
+	def ColMoved(xN1, xN2)
+		xCmResult = this.Copy().MoveColQ(xN1, xN2).Content()
+		return xCmResult
+	end
+		def ColumnMoved(xN1, xN2)
+			return this.ColMoved(xN1, xN2)
+		end
+		def NthItemsMoved(xN1, xN2)
+			return this.ColMoved(xN1, xN2)
+		end
+	  #=============================================#
+	 #  SWAPPING TWO COLUMNS IN THE LIST OF LISTS  #
+	#=============================================#
+
+	# Exchanges the columns at positions n1 and n2 in every list that has both, in place.
+	#
+	#   _n1_       the first column
+	#   _n2_       the second column
+	#   returns    nothing; the content changes
+	#   note       positions outside the columns, or equal, change nothing; lists too short for
+	#              either are skipped
+	#   see        ColsSwapped, MoveCol
+	def SwapCols(xN1, xN2)
+		if StzIsTrue(CheckingParams())
+
+			if IsList(xN1) and IsOneOfTheseNamedParamsList(xN1, [
+				:from, :fromposition,
+				:between, :betweenposition, :betweenpositions ])
+
+				xN1 = xN1[2]
+			end
+
+			if IsList(xN2) and IsOneOfTheseNamedParamsList(xN2, [
+				:to, :toposition, :and, :andposition ])
+
+				xN2 = xN2[2] ### Fixed: was `n1 = n2[2]` -- assigned to wrong var, dropped n2 named-param unwrap
+			end
+
+			if not (IsNumber(xN1) and IsNumber(xN2))
+				StzRaise("Incorrect param type! n1 and n2 must be both numbers.")
+			end
+		end
+
+		# Early checks
+
+		if xN1 = xN2
+			return
+		end
+
+		nScCols = this.NumberOfCols()
+
+		if xN1 < 1 or xN1 > nScCols
+			return
+		end
+
+		if xN2 < 1 or xN2 > nScCols
+			return
+		end
+
+		# Doing the job
+
+		xScContent = this.Content()
+		nScLen = Len(xScContent)
+
+		for iSc = 1 to nScLen
+			nScInner = Len(xScContent[iSc])
+			if xN1 <= nScInner and xN2 <= nScInner
+				# Inline swap -- ring_swap calls swap() which is shadowed
+				# by user-defined func Swap(p1, p2) in stzFuncs.ring
+				xScTmp = xScContent[iSc][xN1]
+				xScContent[iSc][xN1] = xScContent[iSc][xN2]
+				xScContent[iSc][xN2] = xScTmp
+			end
+		end
+
+		this.UpdateWith(xScContent)
+	end
+
+		#< @FunctionFluentForm
+
+		def SwapColsQ(xN1, xN2)
+			this.SwapCols(xN1, xN2)
+			return this
+		end
+		# Exchanges the columns at positions n1 and n2 in every list that has both, in place.
+		#
+		#   _n1_       the first column
+		#   _n2_       the second column
+		#   returns    nothing; the content changes
+		#   see        SwapCols
+		#>
+		#< @FunctionAlternativeForms
+		def SwapColumns(xN1, xN2)
+			this.SwapCols(xN1, xN2)
+		end
+			def SwapColumnsQ(xN1, xN2)
+				return this.SwapColsQ(xN1, xN2)
+			end
+		# Exchanges the columns at positions n1 and n2 in every list that has both, in place.
+		#
+		#   _n1_       the first column
+		#   _n2_       the second column
+		#   returns    nothing; the content changes
+		#   see        SwapCols
+		#@ aka  --
+		def SwapNthItems(xN1, xN2)
+			this.SwapCols(xN1, xN2)
+		end
+			def SwapNthItemsQ(xN1, xN2)
+				return this.SwapColsQ(xN1, xN2)
+			end
+	# Returns a copy with the columns at positions n1 and n2 exchanged; the object is unchanged.
+	#
+	#   _n1_       the first column
+	#   _n2_       the second column
+	#   returns    a list of lists
+	#   see        SwapCols
+		#>
+	def ColsSwapped(xN1, xN2)
+		xCsResult = this.Copy().SwapColsQ(xN1, xN2).Content() ### Fixed: was calling non-fluent SwapCols (returns NULL)
+		return xCsResult
+	end
+		def ColumnsSwapped(xN1, xN2)
+			return this.ColsSwapped(xN1, xN2)
+		end
+		def NthItemsSwapped(xN1, xN2)
+			return this.ColsSwapped(xN1, xN2)
+		end
+	  #===========================================#
+	 #  INSERTING A COLUMN IN THE LIST OF LISTS  #
+	#===========================================#
+
+	# Inserts a new column before position n, one value per list, in place.
+	#
+	#   _n_         the position the new column takes
+	#   pxColData   the values, the first going to the first list
+	#   returns     nothing; the content changes
+	#   note        n must be an existing column, so nothing is appended after the last one; lists
+	#               too short for n are skipped; missing values become empty text
+	#   see         RemoveCol, AddCol
+	def InsertCol(xN, pxColData)
+		if StzIsTrue(CheckingParams())
+
+			if not IsList(pxColData)
+				StzRaise("Incorrect param type! paColData must be a list.")
+			end
+
+			if IsList(xN) and StzIsTrue(Q(xN).IsAtOrAtPositionNamedParams())
+				xN = xN[2]
+			end
+
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+		end
+
+		# Early check
+
+		nIcCols = this.NumberOfCols()
+
+		if xN < 1 or xN > nIcCols + 1
+			return
+		end
+
+		# Doing the job
+
+		xIcContent = this.Content()
+		nIcLen = Len(xIcContent)
+		nIcLenCol = Len(pxColData)
+
+		for iIc = 1 to nIcLen
+			nIcInner = Len(xIcContent[iIc])
+
+			xIcItem = ""
+			if iIc <= nIcLenCol
+				xIcItem = pxColData[iIc]
+			end
+
+			if xN <= nIcInner + 1
+				ring_insert(xIcContent[iIc], xN, xIcItem)
+			end
+
+		end
+
+		this.UpdateWith(xIcContent)
+	end
+
+		#< @FunctionFluentForm
+
+		def InsertColQ(xN, pxColData)
+			this.InsertCol(xN, pxColData)
+			return this
+		end
+		# Inserts a new column before position n, one value per list, in place.
+		#
+		#   _n_         the position the new column takes
+		#   pxColData   the values, the first going to the first list
+		#   returns     nothing; the content changes
+		#   see         InsertCol
+		#>
+		#< @FunctionAlternativeForms
+		def InsertItems(xN, pxColData)
+			this.InsertCol(xN, pxColData)
+		end
+			def InsertItemsQ(xN, pxColData)
+				return this.InsertColQ(xN, pxColData)
+			end
+		#>
+
+	  #=================================================#
+	 #  REMOVING A COLUMN FROM FROM THE LIST OF LISTS  #
+	#=================================================#
+	
+	# Removes the item at position n from every list that has one, in place; nothing happens when n exceeds the number of columns.
+	#
+	#   _n_        the column position to remove
+	#   returns    nothing; the content changes
+	#   see        ColRemoved, RemoveCols
+	def RemoveCol(xN)
+		if StzIsTrue(CheckingParams())
+			if IsList(xN) and StzIsTrue(Q(xN).IsAtOrAtPositionNamedParam())
+				xN = xN[2]
+			end
+
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+		end
+
+		# Early Check
+
+		xRcContent = this.Content()
+		nRcLen = Len(xRcContent)
+
+		if xN < 1 or xN > this.NumberOfCols()
+			return
+		end
+
+		# Doing the job
+
+		for iRc = 1 to nRcLen
+			nRcInner = Len(xRcContent[iRc])
+			if xN <= nRcInner
+				ring_remove(xRcContent[iRc], xN)
+			end
+		end
+
+		this.UpdateWith(xRcContent)
+	end
+
+		#< @FunctionFluentForm
+
+		def RemoveColQ(xN)
+			this.RemoveCol(xN)
+			return this
+		end
+		# Removes the item at position n from every list that has one, in place; nothing happens when n exceeds the number of columns.
+		#
+		#   _n_        the column position to remove
+		#   returns    nothing; the content changes
+		#   see        RemoveCol
+		#>
+		#< @FunctionAlternativeForms
+		def RemoveNthCol(xN)
+			this.RemoveCol(xN)
+		end
+			def RemoveNthColQ(xN)
+				return this.RemoveColQ(xN)
+			end
+		# Removes the item at position n from every list that has one, in place; nothing happens when n exceeds the number of columns.
+		#
+		#   _n_        the column position to remove
+		#   returns    nothing; the content changes
+		#   see        RemoveCol
+		def RemoveColumn(xN)
+			this.RemoveCol(xN)
+		end
+			def RemoveColumnQ(xN)
+				return this.RemoveColQ(xN)
+			end
+		# Removes the item at position n from every list that has one, in place; nothing happens when n exceeds the number of columns.
+		#
+		#   _n_        the column position to remove
+		#   returns    nothing; the content changes
+		#   see        RemoveCol
+		def RemoveNthColumn(xN)
+			this.RemoveCol(xN)
+		end
+			def RemoveNthColumnQ(xN)
+				return this.RemoveColQ(xN)
+			end
+		# Removes the item at position n from every list that has one, in place; nothing happens when n exceeds the number of columns.
+		#
+		#   _n_        the column position to remove
+		#   returns    nothing; the content changes
+		#   see        RemoveCol
+		def RemoveNthItems(xN)
+			this.RemoveCol(xN)
+		end
+			def RemoveNthItemsQ(xN)
+				return this.RemoveColQ(xN)
+			end
+	# Returns a copy without the column at position n; the object is unchanged.
+	#
+	#   _n_        the column position to remove
+	#   returns    a list of lists
+	#   see        RemoveCol
+		#>
+	def ColRemoved(xN)
+		xCrResult = this.Copy().RemoveColQ(xN).Content()
+		return xCrResult
+	end
+		#< @FunctionAlternativeForms
+
+		def NthColRemoved(xN)
+			return this.ColRemoved(xN)
+		end
+		def ColumnRemoved(xN)
+			return this.ColRemoved(xN)
+		end
+		def NthColumnRemoved(xN)
+			return this.ColRemoved(xN)
+		end
+		def NthItemsRemoved(xN)
+			return this.ColRemoved(xN)
+		end
+		#>
+
+	  #------------------------------------------------#
+	 #  REMOVING MANY COLUMNS FROM THE LIST OF LISTS  #
+	#------------------------------------------------#
+
+	# Removes several columns at once, in place.
+	#
+	#   _anColNumbers_   the column positions to remove
+	#   returns          nothing; the content changes
+	#   see              RemoveCol
+	def RemoveCols(viColNumbers)
+		if StzIsTrue(CheckingParams())
+			if IsList(viColNumbers) and Len(viColNumbers) = 2 and IsString(viColNumbers[1]) and
+			   ( StzLower(viColNumbers[1]) = "at" or StzLower(viColNumbers[1]) = "atposition" or
+			     StzLower(viColNumbers[1]) = "atpositions" )
+				viColNumbers = viColNumbers[2]
+			end
+
+			if not ( IsList(viColNumbers) and StzIsTrue(@IsListOfNumbers(viColNumbers)) )
+				StzRaise("Incorrect param type! anColNumbers must be a list of numbers.")
+			end
+		end
+
+		xRcsContent = this.Content()
+		nRcsLen = Len(xRcsContent)
+
+		oChain = new stzList(viColNumbers)
+
+		viColNumbers = oChain.Sorted()
+		nRcsLenCols = Len(viColNumbers)
+
+		for iRcs = nRcsLenCols to 1 step -1
+			nRcsN = viColNumbers[iRcs]
+			for iJRcs = 1 to nRcsLen
+				nRcsInner = Len(xRcsContent[iJRcs])
+				if nRcsN <= nRcsInner
+					ring_remove(xRcsContent[iJRcs], nRcsN)
+				end
+			end
+		end
+
+		this.UpdateWith(xRcsContent)
+	end
+
+		#< @FunctionFluentForm
+
+		def RemoveColsQ(viColNumbers)
+			this.RemoveCols(viColNumbers)
+			return this
+		end
+		# Removes several columns at once, in place.
+		#
+		#   _anColNumbers_   the column positions to remove
+		#   returns          nothing; the content changes
+		#   see              RemoveCol
+		#>
+		#< @FunctionAlternativeForms
+		def RemoveTheseCols(viColNumbers)
+			this.RemoveCols(viColNumbers)
+		end
+			# Removes several columns and returns the object.
+			#
+			#   _anColNumbers_   the column positions to remove
+			#   returns          the object itself
+			#   note             a misspelling of RemoveTheseColsQ, kept as an alias
+			#   see              RemoveCol
+			def RemoveTheseColqQ(viColNumbers)
+				return this.RemoveColsQ(viColNumbers) ### Fixed: was passing bare `n` (undefined)
+			end
+		# Removes several columns at once, in place.
+		#
+		#   _anColNumbers_   the column positions to remove
+		#   returns          nothing; the content changes
+		#   see              RemoveCol
+		def RemoveManyCols(viColNumbers)
+			this.RemoveCols(viColNumbers)
+		end
+			# Removes several columns and returns the object.
+			#
+			#   _anColNumbers_   the column positions to remove
+			#   returns          the object itself
+			#   note             a misspelling of RemoveManyColsQ, kept as an alias
+			#   see              RemoveCol
+			def RemoveManyColqQ(viColNumbers)
+				return this.RemoveColsQ(viColNumbers) ### Fixed: was bare `n` (undefined)
+			end
+		# Removes several columns at once, in place.
+		#
+		#   _anColNumbers_   the column positions to remove
+		#   returns          nothing; the content changes
+		#   see              RemoveCol
+		def RemoveColumns(viColNumbers)
+			this.RemoveCols(viColNumbers)
+		end
+			def RemoveColumnsQ(viColNumbers)
+				this.RemoveColumns(viColNumbers)
+				return this
+			end
+		# Removes several columns at once, in place.
+		#
+		#   _anColNumbers_   the column positions to remove
+		#   returns          nothing; the content changes
+		#   see              RemoveCol
+		def RemoveTheseColumns(viColNumbers)
+			this.RemoveTheseCols(viColNumbers)
+		end
+			def RemoveTheseColumnsQ(viColNumbers)
+				return this.RemoveColsQ(viColNumbers) ### Fixed: was RemoveCoslQ (typo)
+			end
+		# Removes several columns at once, in place.
+		#
+		#   _anColNumbers_   the column positions to remove
+		#   returns          nothing; the content changes
+		#   see              RemoveCol
+		def RemoveManyColumns(viColNumbers)
+			this.RemoveTheseCols(viColNumbers)
+		end
+			def RemoveManyColumnsQ(viColNumbers)
+				return this.RemoveColsQ(viColNumbers) ### Fixed: was RemoveCoslQ (typo)
+			end
+	# Returns a copy without several columns.
+	#
+	#   _anColNumbers_   the column positions to remove
+	#   returns          a list of lists
+	#   see              ColRemoved
+		#>
+	def ColsRemoved(viColNumbers)
+		xCrdResult = this.Copy().RemoveColsQ(viColNumbers).Content()
+		return xCrdResult
+	end
+		#< @FunctionAlternativeForms
+
+		def TheseColsRemoved(viColNumbers)
+			return this.ColsRemoved(viColNumbers)
+		end
+		def ManyColsRemoved(viColNumbers)
+			return this.ColsRemoved(viColNumbers)
+		end
+		def ColumnsRemoved(viColNumbers)
+			return this.ColsRemoved(viColNumbers)
+		end
+		def ManyColumnsRemoved(viColNumbers)
+			return this.ColsRemoved(viColNumbers)
+		end
+		def TheseColumnsRemoved(viColNumbers)
+			return this.ColsRemoved(viColNumbers)
+		end
+		#>
+
+	  #===========================================#
+	 #  REPLACING A COLUMN IN THE LIST OF LISTS  #
+	#===========================================#
+
+	# Replaces the item at position n of every list that has one by the given values, one per list, in place.
+	#
+	#   _n_         the column position to replace
+	#   pxColData   the new values, the first going to the first list
+	#   returns     nothing; the content changes
+	#   note        n must be an existing column; missing values become empty text; lists too short
+	#               for n are skipped
+	#   see         InsertCol, ReplaceCols
+	def ReplaceCol(xN, pxColData)
+
+		if StzIsTrue(CheckingParams())
+			if IsList(pxColData) and StzIsTrue(Q(pxColData).IsWithOrByNamedParam())
+				pxColData = pxColData[2]
+			end
+
+			if not IsList(pxColData)
+				StzRaise("Incorrect param type! paColData must be a list.")
+			end
+
+			if IsList(xN) and StzIsTrue(Q(xN).IsAtOrAtPositionNamedParams())
+				xN = xN[2]
+			end
+
+			if not IsNumber(xN)
+				StzRaise("Incorrect param type! n must be a number.")
+			end
+		end
+
+		# Early check
+
+		nRpcCols = this.NumberOfCols()
+
+		if xN < 1 or xN > nRpcCols
+			return
+		end
+
+		# Doing the job
+
+		xRpcContent = this.Content()
+		nRpcLen = Len(xRpcContent)
+		nRpcLenCol = Len(pxColData)
+
+		for iRpc = 1 to nRpcLen
+			nRpcInner = Len(xRpcContent[iRpc])
+
+			xRpcItem = ""
+			if iRpc <= nRpcLenCol
+				xRpcItem = pxColData[iRpc]
+			end
+
+			if xN <= nRpcInner
+				xRpcContent[iRpc][xN] = xRpcItem
+			end
+
+		end
+
+		this.UpdateWith(xRpcContent)
+	end
+
+		#< @FunctionFluentForm
+
+		def ReplaceColQ(xN, pxColData)
+			this.ReplaceCol(xN, pxColData)
+			return this
+		end
+		# Replaces the item at position n of every list that has one by the given values, one per list, in place.
+		#
+		#   _n_         the column position to replace
+		#   pxColData   the new values, the first going to the first list
+		#   returns     nothing; the content changes
+		#   see         ReplaceCol
+		#>
+		#< @FunctionAlternativeForms
+		def ReplaceItems(xN, pxColData)
+			this.ReplaceCol(xN, pxColData)
+		end
+			def ReplaceItemsQ(xN, pxColData)
+				return this.ReplaceColQ(xN, pxColData)
+			end
+		#>		
+
+	  #-----------------------------------------------#
+	 #  REPLACING MANY COLUMNS IN THE LIST OF LISTS  #
+	#-----------------------------------------------#
+
+	# Replaces several columns by the same values, one per list, in place.
+	#
+	#   pviColNumbers   the column positions to replace
+	#   pxColData       the values every one of those columns receives
+	#   returns         nothing; the content changes
+	#   see             ReplaceCol
+	def ReplaceCols(pviColNumbers, pxColData)
+
+		if StzIsTrue(CheckingParams())
+			if not (IsList(pviColNumbers) and StzIsTrue(@IsListOfNumbers(pviColNumbers)))
+				StzRaise("Incorrect param type! panColNumbers must be a list of numbers.")
+			end
+		end
+
+		nRpsLen = Len(pviColNumbers)
+
+		for iRps = 1 to nRpsLen
+			this.ReplaceCol(pviColNumbers[iRps], pxColData)
+		end
+	end
+	  #==================================================#
+	 #  TRANSFORMING THE LIST OF LISTS TO OTHER FORMS   #
+	#==================================================#
+		
+	# Returns the type name of the object, in lowercase.
+	#
+	#   returns    text, "stzlistoflists"
+	#   see        ToStzList
+	def stzType
+		return :stzlistoflists
+	end
+	# Returns each list wrapped in a stzList.
+	#
+	#   returns    a list of stzList objects
+	#   see        ToStzList
+	def ToListOfStzLists
+
+		voTlsResult = []
+		nTlsLen = Len(@vContent)
+
+		for iTls = 1 to nTlsLen
+			@AddItem(voTlsResult, new stzList(@vContent[iTls]))
+		end
+
+		return voTlsResult
+	end
+	# Returns each list written as text, in a plain list.
+	#
+	#   returns    a list of strings
+	#   see        ToListOfStrings
+	def ToListsInString
+		vtTlisResult = []
+		xTlisLists = this.ListOfLists()
+		nTlisLen = Len(xTlisLists)
+
+		for iTlis = 1 to nTlisLen
+			@AddItem(vtTlisResult, @@(xTlisLists[iTlis]))
+		end
+
+		return vtTlisResult
+	end
+		def ToListsInStringQ
+			return new stzString( this.ToListsInString() )
+		end
+		def ToListInStringInNormalForm
+			return this.ToListsInString()
+		end
+			def ToListInStringInNormalFormQ
+				return new stzString( this.ToListInStringInNormalForm() )
+			end
+		def ToListInNormalForm
+			return this.ToListsInString()
+		end
+			def ToListInNormalFormQ
+				return new stzString( this.ToListInNormalForm() )
+			end
+	# Returns the lists written as one short text.
+	#
+	#   returns    a list of strings
+	#   see        ToListsInString
+	def ToListInStringInShortForm
+		xTlissLists = this.ListOfLists()
+		nTlissLen = Len(xTlissLists)
+
+		vtTlissResult = []
+		for iTliss = 1 to nTlissLen
+			oTlissList = new stzList(xTlissLists[iTliss])
+			@AddItem(vtTlissResult, oTlissList.ToListInStringInShortForm())
+		end
+
+		return vtTlissResult
+	end
+		def ToListInStringInShortFormQ
+			return new stzString( this.ToListInStringInShortForm() )
+		end
+		def ToListInShortForm
+			return this.ToListInStringInShortForm()
+		end
+			def ToListInShortFormQ
+				return new stzString( this.ToListInShortForm() )
+			end
+		def ToListInStringSF
+			return this.ToListInStringInShortForm()
+		end
+			def ToListInStringSFQ
+				return new stzString( this.ToListInStringSF() )
+			end
+	# Returns the lists as a stzList whose items are the lists.
+	#
+	#   returns    a stzList
+	#   see        ToListOfStzLists, Copy
+	def ToStzList
+		return new stzList( this.Content() )
+	end
+	def ToStzListQ
+		return new stzList( this.Content() )
+	end
+	# Returns each list written as text, in a plain list.
+	#
+	#   returns    a list of strings
+	#   see        ToListsInString
+	def ToListOfStrings #TODO // Do we need it? compare with stzList.Stringified()
+		xTosResult = []
+		xTosLists = this.ListOfLists()
+		nTosLen = Len(xTosLists)
+
+		for iTos = 1 to nTosLen
+			@AddItem(xTosResult, @@( xTosLists[iTos] )) # @@ --> ComputableForm( list )
+		end
+
+		return xTosResult
+	end
+
+	# TRUE if every list holds exactly two items.
+	#
+	#   returns    TRUE or FALSE
+	#   see        ToStzListOfpairs
+	def IsListOfPairs
+		xIlpContent = this.Content()
+		nIlpLen = Len(xIlpContent)
+
+		bIlpResult = true
+
+		for iIlp = 1 to nIlpLen
+			if not (IsList(xIlpContent[iIlp]) and Len(xIlpContent[iIlp]) = 2)
+				bIlpResult = false
+				exit
+			end
+		end
+
+		return bIlpResult
+	end
+	# Returns the lists as a stzListOfPairs; raises an error unless every list is a pair.
+	#
+	#   returns    a stzListOfPairs
+	#   note       raises an error when some list does not hold exactly two items
+	#   see        IsListOfPairs
+	def ToStzListOfpairs
+		if StzIsTrue(this.IsListOfPairs())
+			return new stzListOfPairs(this.Content())
+		else
+			StzRaise("Can't transform the list of lists into a list of pairs! Lists are not all pairs.")
+		end
+	end
+	# Returns the lists as a list of pairs of numbers.
+	#
+	#   returns    a stzListOfPairs
+	#   see        ToStzListOfpairs
+	def ToStzListOfpairsOfNumbers
+		if StzIsTrue(this.IsListOfPairsOfNumbers())
+			return new stzListOfPairs(this.Content())
+		else
+			StzRaise("Can't transform the list of lists into a list of pairs of numbers! Lists are not all pairs of numbers.")
+		end
+	end
+	  #--------------------------------------#
+	 #  GETTING THE SPEEDUP OF THE NUMBERS  #
+	#======================================#
+
+	# Divides the first number by the second.
+	#
+	#   returns    a number
+	#   see        GainFactor
+	def SpeedUp
+		viSuTotals = this._TotalsOfTheFirstTwoLists()
+
+		if viSuTotals[2] = 0
+			StzRaise("Can't divide by zero! The second list sums to 0.")
+		end
+
+		return StzQuotient(viSuTotals[1], viSuTotals[2])
+	end
+		# The sums of the first two lists, which must hold numbers only.
+		def _TotalsOfTheFirstTwoLists
+			xTotContent = this.Content()
+			if Len(xTotContent) < 2
+				StzRaise("Can't proceed! At least two lists are needed.")
+			end
+
+			viTotals = []
+			for iTot = 1 to 2
+				xTotList = xTotContent[iTot]
+				if not ( Len(xTotList) > 0 and StzIsTrue(@IsListOfNumbers(xTotList)) )
+					StzRaise("Can't proceed! The first two lists must hold numbers only.")
+				end
+
+				nTotSum = 0
+				nTotLen = Len(xTotList)
+				for iJTot = 1 to nTotLen
+					nTotSum += xTotList[iJTot]
+				end
+
+				viTotals + nTotSum
+			end
+
+			return viTotals
+		end
+		def SpeedUpX
+			return this.SpeedUp()
+		end
+	  #-------------------------------------------------#
+	 #  GETTING THE GAIN FACTOR FROM NUMBER TO NUMBER  #
+	#-------------------------------------------------#
+
+	# Divides the second number by the first.
+	#
+	#   returns    a number
+	#   see        SpeedUp
+	def GainFactor
+		viGfTotals = this._TotalsOfTheFirstTwoLists()
+
+		if viGfTotals[1] = 0
+			StzRaise("Can't divide by zero! The first list sums to 0.")
+		end
+
+		return StzQuotient(viGfTotals[2], viGfTotals[1])
+	end
+		def GainX
+			return this.GainFactor()
+		end
+	  #========================================#
+	 #  CHECKING IF THE LISTS ARE CONTIGUOUS  #
+	#========================================#
+
+	# TRUE if every list of more than two items is made of consecutive numbers, or of consecutive chars.
+	#
+	#   returns    TRUE or FALSE
+	#   note       lists of one or two items are not checked; a list mixing text and numbers raises
+	#              an error
+	#   see        IsListOfPairs
+	def AreContiguous
+
+		bAcResult = true
+		nAcLen = Len(@vContent)
+
+		for iAc = 1 to nAcLen
+
+			xAcList = @vContent[iAc]
+			nAcInner = Len(xAcList)
+
+			if nAcInner > 2
+
+				if StzIsTrue(@IsListOfNumbers(xAcList))
+					for iJAcN = 2 to nAcInner
+						if not xAcList[iJAcN] = xAcList[iJAcN-1] + 1
+							bAcResult = false
+							exit
+						end
+					end
+
+				elseif StzIsTrue(@IsListOfChars(xAcList))
+					for iJAcC = 2 to nAcInner
+						if not Ascii(xAcList[iJAcC]) = Ascii(xAcList[iJAcC-1]) + 1
+							bAcResult = false
+							exit
+						end
+					end
+				end
+			end
+
+			if bAcResult = false
+				exit
+			end
+
+		end
+
+		return bAcResult
+	end
+		def AreContinuous
+			return this.AreContiguous()
+		end
+		def AreConsecutive
+			return this.AreContiguous()
+		end
+		# TRUE if every list of more than two items is made of consecutive numbers, or of consecutive chars.
+		#
+		#   paList     ignored
+		#   returns    TRUE or FALSE
+		#   note       the argument is not used
+		#   see        AreContiguous
+		#@ aka  --
+		def @AreContiguous(pxList)
+			return this.AreContiguous()
+		end
+		def @AreContinuous
+			return this.AreContiguous()
+		end
+		def @AreConsecutive
+			return this.AreContiguous()
+		end
+	  #==================================#
+	 #  FINDING A SUBLIST IN THE LISTS  #
+	#==================================#
+
+	def FindSubListCS(pxItems, pxCaseSensitive)
+
+		if StzIsTrue(CheckingParams())
+			if not IsList(pxItems)
+				StzRaise("Incorrect param type! paItems must be a list.")
+			end
+
+			if Len(pxItems) < 2
+				StzRaise("Incorrect param value! paItems must contain at least two items.")
+			end
+		end
+
+		xFslAdj = this.Adjusted()
+		nFslLen = Len(xFslAdj)
+
+		xFslResult = []
+
+		for iFsl = 1 to nFslLen
+
+			viFslPos = StzListQ(xFslAdj[iFsl]).FindSubListCS(pxItems, pxCaseSensitive)
+
+			if Len(viFslPos) > 0
+				@AddItem(xFslResult, [ iFsl, viFslPos ])
+			end
+
+		end
+
+		return xFslResult
+	end
+		def FindContiguousItemsCS(pxItems, pxCaseSensitive)
+			return this.FindSubListCS(pxItems, pxCaseSensitive)
+		end
+	# Returns [ list position, [ start positions ] ] pairs for each list that holds the given items in a row.
+	#
+	#   pxItems    the items to look for, at least two
+	#   returns    a list of [ list position, start positions ] pairs
+	#   note       the match is case-sensitive; fewer than two items raises an error
+	#   see        FindInLists
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def FindSubList(pxItems)
+		return this.FindSubListCS(pxItems, 1)
+	end
+		def FindContiguousItems(pxItems)
+			return this.FindSubList(pxItems)
+		end
+	  #====================#
+	 #  SORINT THE LISTS  #
+	#====================#
+
+	# Sorts the items inside every list, ascending, in place.
+	#
+	#   returns    nothing; the content changes
+	#   see        ListsSorted, SortNthList
+	def SortLists
+		xSltContent = this.Content()
+		nSltLen = Len(xSltContent)
+
+		xSltResult = []
+
+		for iSlt = 1 to nSltLen
+			@AddItem(xSltResult, @Sort(xSltContent[iSlt]))
+		end
+
+		this.UpdateWith(xSltResult)
+	end
+		# Sorts the items inside every list, ascending, in place, and returns the object for chaining.
+		#
+		#   returns    the object itself
+		#   see        SortLists
+		def SortListQ
+			this.SortLists()
+			return this
+		end
+	# Returns a copy with the items inside every list sorted ascending; the object is unchanged.
+	#
+	#   returns    a list of lists
+	#   see        SortLists
+	def ListsSorted
+		xLsResult = this.Copy().SortListQ().Content()
+		return xLsResult
+	end
+end

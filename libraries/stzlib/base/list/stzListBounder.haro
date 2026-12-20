@@ -1,0 +1,658 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTBOUNDER             #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List bounder subclass -- sections, slices,  #
+#                  bounds checking, bounded-by operations.      #
+#                  For aliases, use stzListBounderXT.           #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Answers questions about the ends of a list: its bounds, its middle, a section or range of it, and whether positions and values stay within limits.
+#
+# It is the bounds helper of stzList, which builds one over itself for its SectionXT, IsBoundedByCS,
+# Bounds, BoundsUpToNItems and RemoveBoundsCS methods; build one with new stzListBounder when you
+# only need the ends. It works on its own copy, so a stzList passed in is never changed, and you
+# read the result of an in-place verb (RemoveBounds, ClampTo) with Content. Bounds are the first and
+# last items: IsBoundedBy compares them with a pair [ open, close ], and BoundsRemoved returns the
+# list without them when they match. Positions count from 1. Section raises when a position falls
+# outside the list, where stzListGetter.Section clips; NFirstItems and NLastItems clip to the list.
+# AreBoundsOf tells whether a text sits between the list's two items inside another text, or between
+# each pair when the list holds pairs. Hebrew, Arabic and emoji items work as bounds like any other
+# value.
+#
+#   receiver   o1 = new stzListBounder([ "<", "a", "b", "c", ">" ])
+#   example    ? @@( o1.Bounds() )
+#              #--> [ "<", ">" ]
+#              ? o1.IsBoundedBy([ "<", ">" ])
+#              #--> 1
+#              ? @@( o1.Middle() )
+#              #--> [ "a", "b", "c" ]
+#              ? @@( o1.BoundsRemoved([ "<", ">" ]) )
+#              #--> [ "a", "b", "c" ]
+#              ? @@( o1.Section(2, 4) )
+#              #--> [ "a", "b", "c" ]
+#              ? @@( o1.BoundsUpToNItems(2) )
+#              #--> [ [ "<", "a" ], [ "c", ">" ] ]
+#              o2 = new stzListBounder([ "«", "שלום", "»" ])
+#              ? o2.IsBoundedBy([ "«", "»" ])
+#              #--> 1
+#   see        stzList, stzListGetter, stzListExtractor
+class stzListBounder from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a bounder over a list, given as a list or as a stzList object.
+	#
+	#   pxListOrObj  the list to inspect, or a stzList whose content is copied, any other value
+	#                raises an error
+	#   returns      nothing; the object is built
+	#   note         the bounder works on its own copy: removing bounds never changes the list or
+	#                the stzList you passed in, so read the result with Content
+	#   see          Content, Bounds
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListBounder! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the list as it stands now, after the bounds removed so far.
+	#
+	#   returns    a list
+	#   see        NumberOfItems, BoundsRemoved
+	def Content
+		return @oList.Content()
+	end
+	# Returns how many items the list holds.
+	#
+	#   returns    a number
+	#   see        Content, IsEmpty
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# TRUE if the list holds no item.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfItems, Content
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	  #==========================================#
+	 #  GETTING A SECTION (SLICE) OF THE LIST   #
+	#==========================================#
+
+	def SectionCS(xN1, xN2, pxCaseSensitive)
+
+		xScContent = this.Content()
+		nScLen = Len(xScContent)
+
+		if CheckingParams()
+
+			if IsList(xN1) and IsFromNamedParamList(xN1)
+				xN1 = xN1[2]
+			end
+
+			if IsList(xN2) and IsToNamedParamList(xN2)
+				xN2 = xN2[2]
+			end
+
+			if IsString(xN1)
+				if StzFindFirst(xN1, [ :first, :firstitem ]) > 0
+					xN1 = 1
+				elseif StzFindFirst(xN1, [ :last, :lastitem ]) > 0
+					xN1 = nScLen
+				end
+			end
+
+			if IsString(xN2)
+				if StzFindFirst(xN2, [ :end, :last, :lastitem, :endoflist ]) > 0
+					xN2 = nScLen
+				elseif StzFindFirst(xN2, [ :first, :firstitem ]) > 0
+					xN2 = 1
+				end
+			end
+
+			if not (IsNumber(xN1) and IsNumber(xN2))
+				StzRaise("Incorrect params! n1 and n2 must be numbers.")
+			end
+		end
+
+		if not ( ( xN1 >= 1 and xN1 <= nScLen ) and
+			 ( xN2 >= 1 and xN2 <= nScLen ) )
+
+			StzRaise("Indexes out of range! n1 and n2 must be inside the list.")
+		end
+
+		if xN2 < xN1
+			nScTemp = xN1
+			xN1 = xN2
+			xN2 = nScTemp
+		end
+
+		# Engine fast path
+		xBsList = @oList._EngineListFromContent()
+		if not StzIsTrue(StzIsNullValue(xBsList))
+			xBsResult = StzEngineListSection(xBsList, xN1, xN2)
+			StzEngineListFree(xBsList)
+			if not StzIsTrue(StzIsNullValue(xBsResult))
+				vBsResult = @oList._ContentFromEngineList(xBsResult)
+				StzEngineListFree(xBsResult)
+				return vBsResult
+			end
+		end
+
+		xScFallback = []
+		for iSc = xN1 to xN2
+			@AddItem(xScFallback, xScContent[iSc])
+		end
+
+		return xScFallback
+	end
+		def SectionCSQ(xN1, xN2, pxCaseSensitive)
+			return new stzList( this.SectionCS(xN1, xN2, pxCaseSensitive) )
+		end
+	# Returns the items from one position to another, both included.
+	#
+	#   _n1_       the first position, or a pair such as [ :From, 2 ] or the word :First
+	#   _n2_       the last position, or a pair such as [ :To, 3 ] or the word :Last
+	#   returns    a list
+	#   note       a start larger than the end is swapped with it, so Section(4, 2) answers the same
+	#              as Section(2, 4); SectionCS, SectionXT and the Q forms also exist, SectionXT
+	#              counting a negative position back from the end
+	#   warning    a position outside the list raises Indexes out of range! n1 and n2 must be inside
+	#              the list, where the same call of stzListGetter clips to the list
+	#   see        Range, Sections, NFirstItems
+	def Section(xN1, xN2)
+		return this.SectionCS(xN1, xN2, 1)
+	end
+		def SectionQ(xN1, xN2)
+			return new stzList(this.Section(xN1, xN2))
+		end
+	  #-------------------------------------------------#
+	 #  GETTING A SECTION -- XT (inverted = reversed)  #
+	#-------------------------------------------------#
+
+	def SectionXT(xN1, xN2)
+		xSxContent = this.Content()
+		nSxLen = Len(xSxContent)
+
+		# XT: a negative endpoint counts back from the end (-1 = last item).
+		if xN1 < 0
+			xN1 = nSxLen + xN1 + 1
+		end
+		if xN2 < 0
+			xN2 = nSxLen + xN2 + 1
+		end
+
+		if xN1 < 1 or xN1 > nSxLen or xN2 < 1 or xN2 > nSxLen
+			StzRaise("Indexes out of range!")
+		end
+
+		xSxResult = []
+
+		if xN1 <= xN2
+			for iSx = xN1 to xN2
+				@AddItem(xSxResult, xSxContent[iSx])
+			end
+		else
+			for iJSx = xN1 to xN2 step -1
+				@AddItem(xSxResult, xSxContent[iJSx])
+			end
+		end
+
+		return xSxResult
+	end
+		def SectionXTQ(xN1, xN2)
+			return new stzList(this.SectionXT(xN1, xN2))
+		end
+	  #===========================================#
+	 #  GETTING MANY SECTIONS                   #
+	#===========================================#
+
+	# Returns several sections of the list in one call, one list of items per section.
+	#
+	#   pxSections   the sections to read, each [ first, last ]
+	#   returns      a list of lists
+	#   note         ManySections is the same call; SectionsQ returns a stzList
+	#   warning      a section outside the list raises the error of Section
+	#   see          Section
+	def Sections(pxSections)
+		nSsLen = Len(pxSections)
+		xSsResult = []
+
+		for iSs = 1 to nSsLen
+			xSsSection = pxSections[iSs]
+			xSsItems = this.Section(xSsSection[1], xSsSection[2])
+			@AddItem(xSsResult, xSsItems)
+		end
+
+		return xSsResult
+	end
+		def SectionsQ(pxSections)
+			return new stzList(this.Sections(pxSections))
+		end
+		def ManySections(pxSections)
+			return this.Sections(pxSections)
+		end
+	  #===========================================================#
+	 #  CHECKING IF THE 2 ITEMS ARE BOUNDS OF A SUBSTRING        #
+	#===========================================================#
+
+	def AreBoundsOfCS(pxSubStr, pxIn, pxCaseSensitive)
+
+		if StzIsTrue(CheckingParams())
+
+			if not IsString(pxSubStr)
+				StzRaise("Incorrect param type! pcSubStr must be a string.")
+			end
+
+			if not ( StzIsTrue(this.IsPair()) or StzIsTrue(this.IsListOfPairs()) )
+				StzRaise("Can't check bounds! List must be a pair or a list of pairs.")
+			end
+
+			if IsList(pxIn) and IsInNamedParamList(pxIn)
+				pxIn = pxIn[2]
+			end
+
+			if not IsString(pxIn)
+				StzRaise("Incorrect param type! pIn must be a string.")
+			end
+
+		end
+
+		xAbContent = this.Content()
+		nAbLen = Len(xAbContent)
+
+		# no bounds, nothing is bounded
+		if nAbLen = 0
+			return 0
+		end
+
+		oAbIn = new stzStringBounder(pxIn)
+		bAbResult = false
+
+		if StzIsTrue(this.IsListOfPairs())
+			bAbResult = true
+
+			for iAb = 1 to nAbLen
+				bAbResult = StzIsTrue(oAbIn.SubStringIsBoundedByCS(pxSubStr, xAbContent[iAb], pxCaseSensitive))
+				if bAbResult = false
+					exit
+				end
+			end
+		else
+			bAbResult = StzIsTrue(oAbIn.SubStringIsBoundedByCS(pxSubStr, xAbContent, pxCaseSensitive))
+		end
+
+		return bAbResult
+	end
+	# TRUE if a text sits between the list's two items, or between every pair of items, inside another text.
+	#
+	#   pxItem     the text that must sit between the bounds
+	#   pxIn       the text to look in, also accepted as :In = text
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       the list is a pair [ open, close ] or a list of such pairs, and every pair must
+	#              hold: abc with [ "<", ">" ] is TRUE in x <abc> y and FALSE in x abc y; case
+	#              counts, and AreBoundsOfCS(pItem, pIn, 0) ignores it; an empty list answers FALSE
+	#   warning    a list that is neither a pair nor a list of pairs raises Can't check bounds! List
+	#              must be a pair or a list of pairs
+	#   see        IsBoundedBy
+	def AreBoundsOf(pxItem, pxIn)
+		return this.AreBoundsOfCS(pxItem, pxIn, 1)
+	end
+	  #----------------------------------------------------------#
+	 #  CHECKING IF THE LIST IS BOUNDED BY THE GIVEN TWO ITEMS  #
+	#----------------------------------------------------------#
+
+	def IsBoundedByCS(pxBounds, pxCaseSensitive)
+		# len()=2 inlined instead of IsPair(): the class inherits a 0-arg
+		# IsPair method that would shadow the global func here (-> R20).
+		if IsList(pxBounds) and Len(pxBounds) = 2
+			xIbItem1 = pxBounds[1]
+			xIbItem2 = pxBounds[2]
+		else
+			xIbItem1 = pxBounds
+			xIbItem2 = pxBounds
+		end
+
+		if StzIsTrue(@oList.FirstItemQ().IsEqualToCS(xIbItem1, pxCaseSensitive)) and
+		   StzIsTrue(@oList.LastItemQ().IsEqualToCS(xIbItem2, pxCaseSensitive))
+
+			return 1
+		else
+			return 0
+		end
+	end
+	# TRUE if the first item of the list equals the first bound and its last item equals the second.
+	#
+	#   pxBounds   the pair of bounds [ open, close ], or one value used for both ends
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       case counts: IsBoundedByCS(paBounds, 0) ignores it; on an empty list it raises
+	#              Index outside the list! instead of answering FALSE
+	#   see        Bounds, RemoveBounds
+	def IsBoundedBy(pxBounds)
+		return this.IsBoundedByCS(pxBounds, 1)
+	end
+	  #--------------------------------------------#
+	 #  GETTING BOUNDS OF THE LIST UP TO N ITEMS  #
+	#--------------------------------------------#
+
+	# Returns the first n items and the last n items of the list, as a pair of lists.
+	#
+	#   _n_        how many items to take at each end
+	#   returns    a pair, [ first n items, last n items ]
+	#   note       with n = 1 each end is the item itself and not a list of one; an n larger than
+	#              the list gives the whole list at both ends
+	#   see        Bounds, NFirstItems
+	def BoundsUpToNItems(xN)
+		xBuFirst = this.NFirstItems(xN)
+		xBuLast  = this.NLastItems(xN)
+
+		if Len(xBuFirst) = 1
+			xBuFirst = xBuFirst[1]
+		end
+
+		if Len(xBuLast) = 1
+			xBuLast = xBuLast[1]
+		end
+
+		return [ xBuFirst, xBuLast ]
+	end
+	# Returns the first item and the last item of the list as a pair.
+	#
+	#   returns    a pair, [ first item, last item ]
+	#   note       a list of one item answers that item twice
+	#   see        BoundsUpToNItems, IsBoundedBy
+	def Bounds
+		return this.BoundsUpToNItems(1)
+	end
+	  #=====================================#
+	 #     REMOVING BOUNDS               #
+	#=====================================#
+
+	def RemoveBoundsCS(pxBounds, pxCaseSensitive)
+		if StzIsTrue(this.IsBoundedByCS(pxBounds, pxCaseSensitive))
+			@oList.RemoveFirstItem()
+			@oList.RemoveLastItem()
+		end
+	end
+		def RemoveBoundsCSQ(pxBounds, pxCaseSensitive)
+			this.RemoveBoundsCS(pxBounds, pxCaseSensitive)
+			return this
+		end
+	# Deletes the first and the last items if they equal the given bounds, in place.
+	#
+	#   pxBounds   the pair of bounds [ open, close ], or one value used for both ends
+	#   returns    nothing; the content changes. RemoveBoundsQ returns the bounder for chaining
+	#   note       when the list is not bounded by them nothing happens and nothing is said;
+	#              RemoveBoundsCS(paBounds, 0) ignores case
+	#   see        BoundsRemoved, IsBoundedBy, Middle
+	def RemoveBounds(pxBounds)
+		this.RemoveBoundsCS(pxBounds, 1)
+	end
+		def RemoveBoundsQ(pxBounds)
+			this.RemoveBounds(pxBounds)
+			return this
+		end
+	# Returns the list without its first and last items if they equal the given bounds, leaving the bounder as it was.
+	#
+	#   pxBounds   the pair of bounds [ open, close ], or one value used for both ends
+	#   returns    a list
+	#   note       the list comes back whole when it is not bounded by them
+	#   see        RemoveBounds, Middle
+	#@ aka  A copy of the list with the given bounds removed; the original is unchanged.
+	def BoundsRemoved(pxBounds)
+		oBrCopy = new stzListBounder(@oList.Content())
+		xBrResult = oBrCopy.RemoveBoundsQ(pxBounds).Content()
+		return xBrResult
+	end
+	  #==============================#
+	 #  IS PAIR / IS LIST OF PAIRS  #
+	#==============================#
+
+	# TRUE if the list holds exactly two items.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        IsListOfPairs, Bounds
+	def IsPair
+		return this.NumberOfItems() = 2
+	end
+	# TRUE if every item of the list is itself a list of two items.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       an empty list answers TRUE
+	#   see        IsPair, Sections
+	def IsListOfPairs
+		xIlpContent = this.Content()
+		nIlpLen = Len(xIlpContent)
+
+		for iIlp = 1 to nIlpLen
+			if not (IsList(xIlpContent[iIlp]) and Len(xIlpContent[iIlp]) = 2)
+				return 0
+			end
+		end
+
+		return 1
+	end
+	  #=======================================#
+	 #     GETTING THE MIDDLE OF THE LIST    #
+	#=======================================#
+
+	# Returns the items between the first and the last one.
+	#
+	#   returns    a list
+	#   note       a list of fewer than 3 items answers [ ]; WithoutBounds is the same call
+	#   see        Bounds, BoundsRemoved
+	def Middle
+		xMdContent = this.Content()
+		nMdLen = Len(xMdContent)
+
+		if nMdLen < 3
+			return []
+		end
+
+		xMdResult = []
+		for iMd = 2 to nMdLen - 1
+			@AddItem(xMdResult, xMdContent[iMd])
+		end
+
+		return xMdResult
+	end
+		def WithoutBounds
+			return this.Middle()
+		end
+	  #=======================================#
+	 #     RANGE (START, COUNT)              #
+	#=======================================#
+
+	# Returns a run of items given its first position and how many items it holds.
+	#
+	#   xStart     the first position
+	#   xCount     how many items to take
+	#   returns    a list
+	#   note       a count that runs past the end is cut at the end of the list and a count of 0
+	#              gives [ ]; a start of 0 raises error R2 Array Access (Index out of range); RangeQ
+	#              returns a stzList
+	#   see        Section, NFirstItems
+	def Range(xStart, xCount)
+		xRgContent = this.Content()
+		nRgLen = Len(xRgContent)
+		xRgResult = []
+
+		nRgEnd = xStart + xCount - 1
+		if nRgEnd > nRgLen
+			nRgEnd = nRgLen
+		end
+
+		for iRg = xStart to nRgEnd
+			@AddItem(xRgResult, xRgContent[iRg])
+		end
+
+		return xRgResult
+	end
+		def RangeQ(xStart, xCount)
+			return new stzList(this.Range(xStart, xCount))
+		end
+	  #==========================================#
+	 #     CLAMPED TO MIN/MAX VALUES            #
+	#==========================================#
+
+	# Returns the list with each number held between a minimum and a maximum, other items untouched.
+	#
+	#   nMin       the smallest value allowed
+	#   nMax       the largest value allowed
+	#   returns    a list
+	#   note       texts and sublists pass through unchanged; [ 5, 12, 7 ] clamped to 6 and 10 gives
+	#              [ 6, 10, 7 ]; the bounder is left as it was
+	#   see        ClampTo, IsWithinBounds
+	def ClampedTo(nMin, nMax)
+		xClContent = this.Content()
+		nClLen = Len(xClContent)
+		xClResult = []
+
+		for iCl = 1 to nClLen
+			if IsNumber(xClContent[iCl])
+				nClN = xClContent[iCl]
+				if nClN < nMin
+					nClN = nMin
+				end
+				if nClN > nMax
+					nClN = nMax
+				end
+				@AddItem(xClResult, nClN)
+			else
+				@AddItem(xClResult, xClContent[iCl])
+			end
+		end
+
+		return xClResult
+	end
+	# Holds each number of the list between a minimum and a maximum, in place.
+	#
+	#   nMin       the smallest value allowed
+	#   nMax       the largest value allowed
+	#   returns    nothing; the content changes. ClampToQ returns the bounder for chaining
+	#   note       texts and sublists are left as they are
+	#   see        ClampedTo, IsWithinBounds
+	def ClampTo(nMin, nMax)
+		@oList.Update(this.ClampedTo(nMin, nMax))
+	end
+		def ClampToQ(nMin, nMax)
+			this.ClampTo(nMin, nMax)
+			return this
+		end
+	  #==========================================#
+	 #     CHECK IF POSITION IS WITHIN BOUNDS   #
+	#==========================================#
+
+	# TRUE if a position falls inside the list, from 1 to the number of items.
+	#
+	#   _n_        the position to test
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       it tests a position and not a value, despite its name; PositionExists and
+	#              HasPosition are the same call
+	#   see        Section, NumberOfItems
+	def IsWithinBounds(xN)
+		if xN >= 1 and xN <= this.NumberOfItems()
+			return 1
+		else
+			return 0
+		end
+	end
+		def PositionExists(xN)
+			return this.IsWithinBounds(xN)
+		end
+		def HasPosition(xN)
+			return this.IsWithinBounds(xN)
+		end
+	  #=======================================#
+	 #     FIRST N AND LAST N ITEMS          #
+	#=======================================#
+
+	# Returns the first n items, in their order.
+	#
+	#   _n_        how many items to take from the start
+	#   returns    a list
+	#   note       an n larger than the list gives the whole list and 0 gives [ ], where the same
+	#              call of stzListGetter raises error R2; FirstNItems and Take are the same call
+	#   see        NLastItems, Section
+	def NFirstItems(xN)
+		xNfContent = this.Content()
+		nNfLen = Len(xNfContent)
+		xNfResult = []
+
+		if xN > nNfLen
+			xN = nNfLen
+		end
+
+		for iNf = 1 to xN
+			@AddItem(xNfResult, xNfContent[iNf])
+		end
+
+		return xNfResult
+	end
+		def FirstNItems(xN)
+			return this.NFirstItems(xN)
+		end
+		def Take(xN)
+			return this.NFirstItems(xN)
+		end
+	# Returns the last n items, in their order.
+	#
+	#   _n_        how many items to take from the end
+	#   returns    a list
+	#   note       an n larger than the list gives the whole list and 0 gives [ ], where the same
+	#              call of stzListGetter raises error R2; LastNItems and TakeLast are the same call
+	#   see        NFirstItems, Section
+	def NLastItems(xN)
+		xNlContent = this.Content()
+		nNlLen = Len(xNlContent)
+		xNlResult = []
+
+		if xN > nNlLen
+			xN = nNlLen
+		end
+
+		nNlStart = nNlLen - xN + 1
+		for iNl = nNlStart to nNlLen
+			@AddItem(xNlResult, xNlContent[iNl])
+		end
+
+		return xNlResult
+	end
+		def LastNItems(xN)
+			return this.NLastItems(xN)
+		end
+		def TakeLast(xN)
+			return this.NLastItems(xN)
+		end
+	  #=======================================#
+	 #     ITEMS BETWEEN TWO POSITIONS       #
+	#=======================================#
+
+	def ItemsBetweenPositions(xN1, xN2)
+		return this.Section(xN1, xN2)
+	end
+		def Between(xN1, xN2)
+			return this.ItemsBetweenPositions(xN1, xN2)
+		end
+end

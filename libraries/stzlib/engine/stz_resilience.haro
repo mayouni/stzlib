@@ -38,7 +38,31 @@ else
     $hStzResilienceHandle = ""
 end
 
-# State constants (mirror engine CircuitState enum)
-bSTZ_CIRCUIT_CLOSED    = false
-bSTZ_CIRCUIT_OPEN      = true
-iSTZ_CIRCUIT_HALF_OPEN = 2
+# State constants (mirror engine CircuitState enum: closed 0, open 1, half_open 2).
+#
+# THESE ARE FUNCTIONS, and three reasons converge on that shape.
+#
+# A name in a .haro file must begin with a type letter, so the move to .haro
+# could not keep `STZ_CIRCUIT_CLOSED` as a global and lettered each one from its
+# VALUE instead -- 0 became `bSTZ_CIRCUIT_CLOSED = false` and 1 became
+# `bSTZ_CIRCUIT_OPEN = true`, while 2 stayed `iSTZ_CIRCUIT_HALF_OPEN`. A
+# three-state enum became two booleans and an integer, and every name changed,
+# so the two guards that read the old names raised R24 before their first
+# assertion. A letter chosen from a value is a letter chosen from one sample.
+#
+# Haro does not letter a function (CHARTER.md rung v0.47), so a function keeps
+# the name the engine's own enum has and carries the integer the engine returns.
+#
+# And a function cannot be clobbered. This library has been bitten by a caller
+# overwriting a short global often enough to write it down: `func NL()` exists
+# for exactly this reason, returning char(10) so even a clobbered NL has one
+# honest reader. A constant that a caller can assign is a constant in name.
+func StzCircuitClosed
+	return 0
+end
+func StzCircuitOpen
+	return 1
+end
+func StzCircuitHalfOpen
+	return 2
+end

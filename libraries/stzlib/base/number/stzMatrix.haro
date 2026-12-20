@@ -1,0 +1,5337 @@
+﻿
+#-------------------------#
+#  SOFTANZA MATRIX CLASS  #
+#-------------------------#
+
+# TODO :Potential Future Enhancements:
+# -> Remaining arithmetic calculations (Subtract, Divide, Power, Modulo)
+# -> More advanced mathematical operations
+# -> Machine learning-specific methods
+#--> Advanced decompositions (e.g., SVD, LU)
+
+#--
+
+#NOTE : Bulk element operations go through the Softanza Zig engine
+
+# Uniform transformations -- adding/multiplying all elements, or a
+# whole row/column/range -- are delegated to the matrix engine via
+# _UpdateRegion() -> StzEngineMatrixUpdateRegion (see stz_matrix.dll).
+# This replaces the former RingFastPro updateList() dependency, which
+# was removed along with every non-engine third-party dependency: the
+# engine is now the single backend.
+
+#-- Global functions
+
+func StzMatrixQ(pxMatrix)
+	return new stzMatrix(pxMatrix)
+end
+# Global matrix creation functions
+
+func Diagonal1Matrix(pxValues)
+
+	nSize = Len(pxValues)
+	xMatrix = []
+
+	for i = 1 to nSize
+
+		xRow = []
+
+		for j = 1 to nSize
+
+			if j = 1
+				xRow + pxValues[i]
+			else
+				xRow + 0
+			end
+
+		end
+
+		xMatrix + xRow
+
+	end
+
+	return xMatrix
+end
+func Diagonal2Matrix(pxValues)
+
+	nSize = Len(pxValues)
+	xMatrix = []
+    
+	for i = 1 to nSize
+
+		xRow = []
+
+		for j = 1 to nSize
+
+			if j = nSize - i + 1
+				xRow + pxValues[i]
+			else
+				xRow + 0
+			end
+
+		end
+
+		xMatrix + xRow
+
+	end
+
+	return xMatrix
+end
+func ConstantMatrix(pxParams)
+
+	nValue = pxParams[1]
+	xSize = pxParams[2]
+
+	nRows = xSize[1]
+	nCols = xSize[2]
+
+	xMatrix = []
+
+	for i = 1 to nRows
+
+		xRow = []
+
+		for j = 1 to nCols
+			xRow + nValue
+		end
+
+		xMatrix + xRow
+
+	end
+
+	return xMatrix
+end
+
+func IsMatrix(pxList)
+	if IsList(pxList) and StzIsTrue(IsListOfListsOfNumbers(pxList)) and
+	   StzIsTrue(AllListsHaveSameSize(pxList))
+
+		return 1
+	else
+		return 0
+	end
+end
+	func @IsMatrix(pxList)
+		return IsMatrix(pxList)
+	end
+func IsMatrixOfPositiveNumbers(pxList)
+
+	if IsList(pxList) and StzIsTrue(IsListOfListsOfNumbers(pxList)) and
+	   StzIsTrue(AllListsHaveSameSize(pxList))
+
+		nLen = Len(pxList)
+		nLen2 = Len(pxList[1])
+
+		for i = 1 to nLen
+			for j = 1 to nLen2
+				if not pxList[i][j] >= 0
+					return 0
+				end
+			end
+		end
+
+	end
+
+	return 1
+end
+	func @IsMatrixOfPositiveNumbers(pxList)
+		return IsMatrixOfPositiveNumbers(pxList)
+	end
+func IsMatrixOfNonZeroPositiveNumbers(pxList)
+
+	if IsList(pxList) and StzIsTrue(IsListOfListsOfNumbers(pxList)) and
+	   StzIsTrue(AllListsHaveSameSize(pxList))
+
+		nLen = Len(pxList)
+		nLen2 = Len(pxList[1])
+
+		for i = 1 to nLen
+			for j = 1 to nLen2
+				if not pxList[i][j] > 0
+					return 0
+				end
+			end
+		end
+
+	end
+
+	return 1
+end
+	func IsMatrixOfStrictlyPositiveNumbers(pxList)
+		return IsMatrixOfNonZeroPositiveNumbers(pxList)
+	end
+	func @IsMatrixOfNonzeroPositiveNumbers(pxList)
+		return IsMatrixOfNonZeroPositiveNumbers(pxList)
+	end
+	func @IsMatrixOfStrictlyPositiveNumbers(pxList)
+		return IsMatrixOfNonZeroPositiveNumbers(pxList)
+	end
+func IsListOfMatrices(pxList)
+	if not IsList(pxList)
+		return 0
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsMatrix(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+# Holds a rectangle of numbers and edits it in place, searches it, and answers linear-algebra questions such as determinant, inverse, rank and eigenvalues.
+#
+# A stzMatrix is a list of rows of numbers, all of the same length, or a zero matrix built from a [
+# rows, columns ] pair. Positions are [ row, column ] and start at 1. Methods that add, multiply,
+# replace or transpose change the matrix itself and answer nothing; methods that ask a question
+# (Sum, Rank, Determinant, Inverse, SVD, the matrix functions such as MatrixExp) answer a plain Ring
+# list or number and leave the matrix alone, and their Q forms wrap the answer in a stzMatrix. The
+# heavy numeric work runs in the Softanza engine. Power raises every element to a power, while
+# MatrixPower and GeneralPower raise the matrix itself. Several decompositions refuse what has no
+# real answer (a singular matrix has no logarithm, a defective one no full set of eigenvectors) with
+# an error rather than a wrong number. Known gaps today, each carried as a warning on its method:
+# Section reads its corners as [ column, row ] and FindElementsInSection returns [ column, row ]
+# pairs, so ReplaceSection changes the wrong cells on a non-square rectangle; MultiplyByInRow scales
+# a column; Add given a matrix adds it and then raises.
+#
+#   receiver   o1 = new stzMatrix([ [ 1, 2, 3 ], [ 4, 5, 6 ] ])
+#   example    ? @@( o1.Size() )
+#              #--> [ 2, 3 ]
+#   see        stzListOfLists, stzListOfNumbers, stzNumBuffer, stzComplex
+class stzMatrix from stzListOfLists
+
+	# Matrix core attributes
+
+	@xContent     # Stores the actual matrix data
+	@nRows       # Number of rows
+	@nCols       # Number of columns
+	@nEngineMatrix = 0
+
+	# Returns the class name as lowercase text.
+	#
+	#   returns    the string stzmatrix
+	#   note       the StzClassName form answers the same
+	#   see        Size
+	def ClassName
+		return "stzmatrix"
+	end
+		def StzClassName
+			return this.ClassName()
+		end
+	# Builds the matrix from a list of rows, or a zero matrix from a [ rows, columns ] pair of numbers.
+	#
+	#   pxInput    a list of rows, each a list of numbers of the same length, or a pair of two
+	#              numbers [ rows, columns ] for a matrix of zeros
+	#   returns    nothing; the object is built
+	#   note       the rows are kept as given, with the first row setting the column count
+	#   warning    a list of exactly two numbers is read as the size of a zero matrix, never as a
+	#              1x2 matrix (write [ [ 2, 3 ] ] for that); an empty list raises R2 and anything
+	#              that is not a list raises an error; row lengths are not checked
+	#   see        StzMatrixQ, Copy
+	#@ aka  Constructor with flexible initialization
+	def init(pxInput)
+
+		if not IsList(pxInput)
+			StzRaise("Incorrect input! stzMatrix needs a 2D list or a [rows, cols] dim pair.")
+		end
+
+		# Disambiguate: [n, m] (two numbers) -> zero-matrix of those
+		# dims; anything else is a 2D list of rows. The earlier
+		# implementation checked `isList` first and crashed on
+		# `len(paInput[1])` for the dim-pair form (paInput[1] is a
+		# number, not a list).
+		if Len(pxInput) = 2 and IsNumber(pxInput[1]) and IsNumber(pxInput[2])
+
+			# Zero matrix of given dimensions
+			@nRows = pxInput[1]
+			@nCols = pxInput[2]
+
+			# Build rows explicitly. Do NOT use the `list()` builtin
+			# here: stzMatrix now inherits stzList, whose List()
+			# method shadows Ring's `list()` in class scope (Ring is
+			# case-insensitive), so `list(n)` would call List(n) -> R20.
+			@xContent = []
+			for i = 1 to @nRows
+				vRow = []
+				for j = 1 to @nCols
+					vRow + 0
+				end
+				@xContent + vRow
+			end
+
+		else
+			# 2D matrix list
+			@xContent = pxInput
+			@nRows = Len(pxInput)
+			@nCols = Len(pxInput[1])
+		end
+	end
+	# The engine matrix is a TRANSIENT built from the Ring content, not a cache
+	# kept alive between calls.
+	#
+	# FIXED 2026-07-25 (numeric foundation phase 3). It used to return the existing
+	# handle if there was one, which is correct only while every method that writes
+	# @vContent remembers to invalidate it. Seventeen of the twenty-three writers
+	# did not -- the whole Replace* family among them -- so:
+	#
+	#     o = new stzMatrix([[1,2],[3,4]])
+	#     o.Determinant()              -->  -2      (and builds the engine copy)
+	#     o.ReplaceRow(1, [99,2])
+	#     o.Content()                  -->  [[99,2],[3,4]]     the new matrix
+	#     o.Determinant()              -->  -2      THE OLD ONE. Should be 390.
+	#
+	# A silent wrong answer, from a cache nobody invalidated. Adding the missing
+	# seventeen calls would fix today and leave the eighteenth method to reopen it,
+	# so the discipline is removed instead of relied upon: every call site is a
+	# ONE-SHOT engine operation (determinant, inverse, transpose, multiply,
+	# update-region), so nothing was gaining from the cache in the first place.
+	def _EnsureEngineMatrix
+		this._InvalidateEngineMatrix()
+		@nEngineMatrix = StzEngineMatrixNewFromList(@nRows, @nCols, @xContent)
+	end
+	def _InvalidateEngineMatrix
+		if not StzIsNullValue(@nEngineMatrix)
+			StzEngineMatrixFree(@nEngineMatrix)
+			@nEngineMatrix = 0
+		end
+	end
+	def _SyncFromEngine
+		if StzIsNullValue(@nEngineMatrix)
+			return
+		end
+		nEmRows = StzEngineMatrixRows(@nEngineMatrix)
+		nEmCols = StzEngineMatrixCols(@nEngineMatrix)
+		@nRows = nEmRows
+		@nCols = nEmCols
+		@xContent = []
+		for iSf = 1 to nEmRows
+			xRow = []
+			for nJSf = 1 to nEmCols
+				xRow + StzEngineMatrixGet(@nEngineMatrix, iSf - 1, nJSf - 1)
+			end
+			@xContent + xRow
+		end
+	end
+	# Engine-backed in-place region update (replaces the removed RingFastPro
+	# updateList dependency). Applies +nVal (:add) or *nVal (:mul) to the cells
+	# in rows nR1..nR2 x cols nC1..nC2 (1-based, inclusive) inside the Zig
+	# matrix engine, then syncs @vContent back.
+	def _UpdateRegion(tOp, nR1, nR2, nC1, nC2, nVal)
+		nOp = 0
+		if tOp = :mul
+			nOp = 1
+		end
+		this._EnsureEngineMatrix()
+		StzEngineMatrixUpdateRegion(@nEngineMatrix, nOp, nR1, nR2, nC1, nC2, nVal)
+		this._SyncFromEngine()
+	end
+	# Returns the rows as a list of lists of numbers.
+	#
+	#   returns    a list of rows
+	#   see        Copy, Size
+	#@ aka  Raw matrix access
+	def Content
+		return @xContent
+	end
+	# Returns a new stzMatrix with the same rows, so the copy can change without touching this one.
+	#
+	#   returns    a new stzMatrix
+	#   see        Content
+	def Copy
+		return new stzMatrix(@xContent)
+	end
+	# Returns the number of rows.
+	#
+	#   returns    a number
+	#   see        Cols, Size
+	#@ aka  Matrix Structure Queries
+	def Rows
+		return @nRows
+	end
+	# Returns the number of columns, counted on the first row.
+	#
+	#   returns    a number
+	#   see        Rows, Size
+	def Cols
+		return @nCols
+	end
+	# Returns the dimensions as the pair [ rows, columns ].
+	#
+	#   returns    a list of two numbers
+	#   see        Rows, Cols
+	def Size
+		return [ @nRows, @nCols ]
+	end
+	  #--------------------------#
+	 # Element-Level Operations #
+	#--------------------------#
+
+	# Adds a number to every element, or to one row or column when given as a pair, changing the matrix in place.
+	#
+	#   xP          a number for every element
+	#   returns    nothing; the matrix changes in place
+	#   note       AddMatrix is the call for adding a matrix
+	#   warning    a matrix argument is added and then the call raises Incorrect param type or
+	#              incorrect syntax; the [ value, :ToCol = n ] and [ value, :ToRow = n ] spellings
+	#              read the pair backwards and change nothing
+	#   see        AddInCol, AddInRow, AddMatrix
+	#@ aka  Adds a value to each matrix element
+	def Add(xP)
+
+		if IsList(xP) and Len(xP) = 2 and
+		   IsList(xP[2]) and StzIsTrue(IsToOrToColOrToRowNamedParamList(xP[2]))
+
+			xTemp = []
+			xTemp = [ xP[1], xP[2][2] ]
+			xP = xTemp
+
+		end
+
+		if IsList(xP) and StzIsTrue(@IsMatrix(xP))
+			this.AddMatrix(xP)
+
+		elseif IsNumber(xP)
+			this._UpdateRegion(:add, 1, @nRows, 1, @nCols, xP)
+			return
+
+		elseif IsList(xP) and StzIsTrue(@IsMatrix(xP))
+			this.AddMatrix(xP)
+			return
+		end
+
+		# Using RingFastPro
+		if IsList(xP) and Len(xP) = 2
+
+			if IsNumber(xP[1]) and IsNumber(xP[2])
+				this.AddInRow(xP[1], xP[2])
+				return
+	
+			elseif IsNumber(xP[1]) and IsList(xP[2]) and Len(xP[2]) = 2 and
+			    IsString(xP[2][1]) and IsNumber(xP[2][2])
+	
+
+				if xP[2][1] = :InCol
+		    			this.AddInCol(xP[2][2], xP[1])
+					return
+
+				elseif  xP[2][1] = :Inrow
+		    			this.AddInRow(xP[2][2], xP[1])
+					return
+				end
+
+			end
+		end
+
+		StzRaise("Incorrect param type or incorrect syntax!")
+	end
+	# Adds a value to every element of one column, changing the matrix in place.
+	#
+	#   nCol     the column to change
+	#   nValue   the value to add
+	#   returns    nothing; the matrix changes in place
+	#   note       the column then the value
+	#   see        AddInCol, AddVC
+	def AddCV(nCol, nValue)
+		this.AddInCol(nCol, nValue)
+	end
+	# Adds a value to every element of one column, changing the matrix in place.
+	#
+	#   nValue   the value to add
+	#   nCol     the column to change
+	#   returns    nothing; the matrix changes in place
+	#   note       the value then the column
+	#   see        AddInCol, AddCV
+	def AddVC(nValue, nCol)
+		this.AddInCol(nCol, nValue)
+	end
+	# Adds a value to every element of one row, changing the matrix in place.
+	#
+	#   nRow     the row to change
+	#   nValue   the value to add
+	#   returns    nothing; the matrix changes in place
+	#   note       the row then the value
+	#   see        AddInRow, AddVR
+	def AddRV(nRow, nValue)
+		this.AddInRow(nRow, nValue)
+	end
+	# Adds a value to every element of one row, changing the matrix in place.
+	#
+	#   nValue   the value to add
+	#   nRow     the row to change
+	#   returns    nothing; the matrix changes in place
+	#   note       the value then the row
+	#   see        AddInRow, AddRV
+	def AddVR(nValue, nRow)
+		this.AddInRow(nRow, nValue)
+	end
+	# Adds a value to every element of one column, changing the matrix in place.
+	#
+	#   nCol     the column to change
+	#   nValue   the value to add
+	#   returns    nothing; the matrix changes in place
+	#   note       the column then the value
+	#   see        AddInCol, AddToColumn
+	#@ aka  The "To" spelling, which test 01 has always documented -- both the names and the resulting matrices -- while nothing defined them.
+	def AddToCol(nCol, nValue)
+		this.AddInCol(nCol, nValue)
+	end
+		# Adds a value to every element of one column, changing the matrix in place.
+		#
+		#   nCol     the column to change
+		#   nValue   the value to add
+		#   returns    nothing; the matrix changes in place
+		#   note       the column then the value
+		#   see        AddInCol, AddToCol
+		def AddToColumn(nCol, nValue)
+			this.AddInCol(nCol, nValue)
+		end
+	# Adds a value to every element of one row, changing the matrix in place.
+	#
+	#   nRow     the row to change
+	#   nValue   the value to add
+	#   returns    nothing; the matrix changes in place
+	#   note       the row then the value
+	#   see        AddInRow, AddToCol
+	def AddToRow(nRow, nValue)
+		this.AddInRow(nRow, nValue)
+	end
+	# Adds a value to a specific column
+
+	# AddXT(value, :InCol = n) / (:InRow = n) / (:InCols = [..]) / (:InRows = [..])
+	# and the position-free forms AddXT(value, :InDiagonal) / :InDiagonal2.
+	#
+	# This method was broken in four independent ways and could not succeed on any
+	# input:
+	#   - it asked stzList for the IsIn*NamedParam predicates, which live on
+	#     stzListNamedParams (R14);
+	#   - it passed (value, index) into AddInCol(pnCol, pnValue), which takes
+	#     (index, value) -- Add()'s own :InCol branch has the order right;
+	#   - it called AddInDiagonal / AddInDiagonal2 with two arguments where both
+	#     take one (R20);
+	#   - and IsInDiagonal / IsInDiagonal1 / IsInDiagonal2 exist NOWHERE in the
+	#     library.
+	#
+	# The diagonal forms are spelled as bare markers rather than named pairs
+	# because AddInDiagonal(pnValue) takes no position -- a diagonal is fixed by
+	# the matrix, so there is no second value for [:InDiagonal, x] to carry.
+	# Nothing in the library anchors the old pair spelling; the arity is what
+	# settles it.
+	def AddXT(pnValue, xP)
+
+		if IsString(xP)
+
+			if xP = :InDiagonal or xP = :InDiagonal1
+				this.AddInDiagonal(pnValue)
+				return
+
+			elseif xP = :InDiagonal2
+				this.AddInDiagonal2(pnValue)
+				return
+			end
+
+		elseif IsList(xP)
+			oList = new stzListNamedParams(xP)
+
+			if StzIsTrue(oList.IsInColNamedParam())
+
+				this.AddInCol(xP[2], pnValue)
+				return
+
+			elseif StzIsTrue(oList.IsInRowNamedParam())
+
+				this.AddInRow(xP[2], pnValue)
+				return
+
+			elseif StzIsTrue(oList.IsInColsNamedParam())
+
+				this.AddInCols(xP[2], pnValue)
+				return
+
+			elseif StzIsTrue(oList.IsInRowsNamedParam())
+
+				this.AddInRows(xP[2], pnValue)
+				return
+
+			end
+		end
+
+		StzRaise("Unsupported syntax!")
+	end
+	# Adds a value to every element of one column, changing the matrix in place.
+	#
+	#   pnCol      the column to change
+	#   pnValue    the value to add
+	#   returns    nothing; the matrix changes in place
+	#   note       done in the engine in one pass
+	#   see        AddInRow, AddInCols
+	def AddInCol(pnCol, pnValue)
+
+		# Using RingFastPro
+
+		this._UpdateRegion(:add, 1, @nRows, pnCol, pnCol, pnValue)
+	end
+	# Adds a value to every element of one row, changing the matrix in place.
+	#
+	#   pnRow      the row to change
+	#   pnValue    the value to add
+	#   returns    nothing; the matrix changes in place
+	#   note       done in the engine in one pass
+	#   see        AddInCol, AddInRows
+	#@ aka  Instead of this:
+	def AddInRow(pnRow, pnValue)
+
+		# Using RingFastPro
+
+		this._UpdateRegion(:add, pnRow, pnRow, 1, @nCols, pnValue)
+	end
+	# Adds a value to every element of several columns, changing the matrix in place.
+	#
+	#   pxColumns   a list of columns, or a range written [ :From = 1, :To = 3 ]
+	#   pnValue     the value to add
+	#   returns     nothing; the matrix changes in place
+	#   note        raises an error when pnValue is not a number
+	#   see         AddInCol, AddInRows
+	#@ aka  Instead of this:
+	def AddInCols(pxColumns, pnValue)
+
+		if StzIsTrue(CheckParams())
+			if not IsNumber(pnValue)
+				StzRaise("Incorrect param type! pnVakue must be a number.")
+			end
+
+			if not IsList(pxColumns)
+				StzRaise("Incorrect param type! paColumns must be a list.")
+			end
+		end
+
+		 # Case: AddInCols(8, [ :From = 1, :To = 3 ])
+
+		if Len(pxColumns) = 2 and
+
+		   IsList(pxColumns[1]) and Len(pxColumns[1]) = 2 and
+		   IsString(pxColumns[1][1]) and pxColumns[1][1] = :From and
+		   IsNumber(pxColumns[1][2]) and
+
+		   IsList(pxColumns[2]) and Len(pxColumns[2]) = 2 and
+		   IsString(pxColumns[2][1]) and pxColumns[2][1] = :To and
+		   IsNumber(pxColumns[2][2])
+
+			this._UpdateRegion(:add, 1, @nRows, pxColumns[1][2], pxColumns[2][2], pnValue)
+			return
+		end
+
+		#-- Other cases
+
+		nColumns1Len = Len(pxColumns)
+		for iLoopColumns1 = 1 to nColumns1Len
+			nCol = pxColumns[iLoopColumns1]
+			for i = 1 to @nRows
+				@xContent[i][nCol] += pnValue
+			end
+		end
+	end
+	# Adds a value to every element of several rows, changing the matrix in place.
+	#
+	#   pxRows     a list of rows, or a range written [ :From = 1, :To = 3 ]
+	#   pnValue    the value to add
+	#   returns    nothing; the matrix changes in place
+	#   note       raises an error when pnValue is not a number
+	#   see        AddInRow, AddInCols
+	#@ aka  Adds a value to multiple rows
+	def AddInRows(pxRows, pnValue)
+
+		if StzIsTrue(CheckParams())
+			if not IsNumber(pnValue)
+				StzRaise("Incorrect param type! pnValue must be a number.")
+			end
+
+			if not IsList(pxRows)
+				StzRaise("Incorrect param type! paRows must be a list.")
+			end
+		end
+
+		 # Case: AddInRows([ :From = 1, :To = 3 ], 8)
+
+		if Len(pxRows) = 2 and
+
+		   IsList(pxRows[1]) and Len(pxRows[1]) = 2 and
+		   IsString(pxRows[1][1]) and pxRows[1][1] = :From and
+		   IsNumber(pxRows[1][2]) and
+
+		   IsList(pxRows[2]) and Len(pxRows[2]) = 2 and
+		   IsString(pxRows[2][1]) and pxRows[2][1] = :To and
+		   IsNumber(pxRows[2][2])
+
+			this._UpdateRegion(:add, pxRows[1][2], pxRows[2][2], 1, @nCols, pnValue)
+			return
+		end
+
+		#-- Other cases
+
+		nRows1Len = Len(pxRows)
+		for iLoopRows1 = 1 to nRows1Len
+			nRow = pxRows[iLoopRows1]
+			for j = 1 to @nCols
+				@xContent[nRow][j] += pnValue
+			end
+		end
+	end
+	# Adds a value to the main diagonal, the cells from the top left down, changing the matrix in place.
+	#
+	#   pnValue    the value to add
+	#   returns    nothing; the matrix changes in place
+	#   note       a rectangular matrix has min(rows, columns) diagonal cells
+	#   see        AddInDiagonal2, MultiplyDiagonal1
+	#@ aka  Add value to main diagonal elements
+	def AddInDiagonal(pnValue)
+
+		nMin = @Min([@nRows, @nCols])
+
+		for i = 1 to nMin
+			@xContent[i][i] += pnValue
+		end
+	end
+	# Adds a value to the secondary diagonal, the cells from the top right down, changing the matrix in place.
+	#
+	#   pnValue    the value to add
+	#   returns    nothing; the matrix changes in place
+	#   note       a rectangular matrix has min(rows, columns) diagonal cells
+	#   see        AddInDiagonal, MultiplyDiagonal2
+	#@ aka  Add value to secondary diagonal elements
+	def AddInDiagonal2(pnValue)
+
+		nMin = @Min([@nRows, @nCols])
+
+		for i = 1 to nMin
+			@xContent[i][@nCols - i + 1] += pnValue
+		end
+	end
+	  #-----------------------------#
+	 # Element-wise multiplication #
+	#-----------------------------#
+
+	# Multiplies every element by a number, or one row or column when given as a pair, changing the matrix in place.
+	#
+	#   xP          a number for every element, :By = n for the same, [ row, factor ] for one row, or
+	#              [ :Col = c, :By = f ] or [ :Row = r, :By = f ]
+	#   returns    nothing; the matrix changes in place
+	#   note       raises Incorrect param type or incorrect syntax for any other shape
+	#   see        MultiplyBy, MultiplyCol, MultiplyRow
+	def Multiply(xP)
+
+		if IsList(xP) and StzIsTrue(IsByNamedParamList(xP))
+			xP = xP[2]
+		end
+
+		if IsNumber(xP)
+			this.MultiplyBy(xP)
+			return
+		end
+
+		if IsList(xP) and Len(xP) = 2
+
+			if IsNumber(xP[1]) and IsNumber(xP[2])
+				this.MultiplyRow(xP[1], xP[2])
+				return
+
+			elseif IsList(xP[1]) and Len(xP[1]) = 2 and
+			    IsString(xP[1][1]) and IsNumber(xP[1][2]) and
+
+			    IsList(xP[2]) and Len(xP[2]) = 2 and
+			    IsString(xP[2][1]) and xP[2][1] = :By and
+			    IsNumber(xP[2][2])
+
+				if xP[1][1] = :Col
+					this.MultiplyCol(xP[1][2], xP[2][2])
+					return
+
+				elseif xP[1][1] = :Row
+					this.MultiplyRow(xP[1][2], xP[2][2])
+					return
+
+				end
+			end
+		end
+
+		StzRaise("Incorrect param type or incorrect syntax!")
+	end
+	# Multiplies every element of one column by a number, changing the matrix in place.
+	#
+	#   nCol     the column to scale
+	#   xValue   the factor
+	#   returns    nothing; the matrix changes in place
+	#   note       the column then the factor
+	#   see        MultiplyCol, MultiplyVC
+	def MultiplyCV(nCol, xValue)
+		this.MultiplyCol(nCol, xValue)
+	end
+	# Multiplies every element of one column by a number, changing the matrix in place.
+	#
+	#   xValue   the factor
+	#   nCol     the column to scale
+	#   returns    nothing; the matrix changes in place
+	#   note       the factor then the column
+	#   see        MultiplyCol, MultiplyCV
+	def MultiplyVC(xValue, nCol)
+		this.MultiplyCol(nCol, xValue)
+	end
+	# Multiplies every element of one row by a number, changing the matrix in place.
+	#
+	#   nRow     the row to scale
+	#   xValue   the factor
+	#   returns    nothing; the matrix changes in place
+	#   note       the row then the factor
+	#   see        MultiplyRow, MultiplyVR
+	def MultiplyRV(nRow, xValue)
+		this.MultiplyRow(nRow, xValue)
+	end
+	# Multiplies every element of one row by a number, changing the matrix in place.
+	#
+	#   xValue   the factor
+	#   nRow     the row to scale
+	#   returns    nothing; the matrix changes in place
+	#   note       the factor then the row
+	#   see        MultiplyRow, MultiplyRV
+	def MultiplyVR(xValue, nRow)
+		this.MultiplyRow(nRow, xValue)
+	end
+	# Multiplies every element by a number, or takes the matrix product with a second matrix on the right, in place.
+	#
+	#   pxValue    a number to scale every element, or a matrix (a list of rows) whose row count
+	#              equals this matrix's column count
+	#   returns    nothing; the matrix changes in place
+	#   note       with a matrix it gives the same result as MultiplyByMatrix and the shape changes
+	#   see        MultiplyByMatrix, Multiply
+	def MultiplyBy(pxValue)
+
+		if IsList(pxValue) and StzIsTrue(@IsMatrix(pxValue))
+			this.MultiplyByMatrix(pxValue)
+			return
+		end
+
+		this._UpdateRegion(:mul, 1, @nRows, 1, @nCols, pxValue)
+	end
+		def MultiplyByQ(pxValue)
+			this.MultiplyBy(pxValue)
+			return this
+		end
+	# Multiplies every element of one column by a number, changing the matrix in place.
+	#
+	#   pnCol      the column to scale
+	#   pxValue    the factor, or written :By = factor
+	#   returns    nothing; the matrix changes in place
+	#   note       raises an error when pnCol is not a number
+	#   see        MultiplyCols, MultiplyRow
+	#@ aka  Multiply a specific column by a value
+	def MultiplyCol(pnCol, pxValue)
+
+		if StzIsTrue(CheckParams())
+
+			if not IsNumber(pnCol)
+				StzRaise("Incorrect param type! pnCol must be a number.")
+			end
+	
+			if IsList(pxValue) and StzIsTrue(IsByOrInColNamedParamList(pxValue))
+				pxValue = pxValue[2]
+	
+				if not IsNumber(pxValue)
+					StzRaise("Incorrect param type! pnValue must be a number.")
+				end
+			end
+		end
+
+		this._UpdateRegion(:mul, 1, @nRows, pnCol, pnCol, pxValue)
+	end
+		# Multiplies every element of one column by a number, changing the matrix in place.
+		#
+		#   pnCol      the column to scale
+		#   pxValue    the factor
+		#   returns    nothing; the matrix changes in place
+		#   note       raises an error when pnValue is not a number
+		#   see        MultiplyCol
+		def MultiplyColBy(pnCol, pxValue)
+			if not IsNumber(pxValue)
+				StzRaise("Incorrect param type! pnValue must be a number.")
+			end
+
+			this.MultiplyCol(pnCol, pxValue)
+		end
+		# Multiplies every element of one column by a number, changing the matrix in place.
+		#
+		#   pxValue    the factor
+		#   pnCol      the column to scale
+		#   returns    nothing; the matrix changes in place
+		#   note       the factor then the column
+		#   see        MultiplyCol, MultiplyColBy
+		def MultiplyByInCol(pxValue, pnCol)
+			this.MultiplyColBy(pnCol, pxValue)
+		end
+	# Multiplies every element of several columns by a number, changing the matrix in place.
+	#
+	#   pxCols    a list of columns, or a range written [ :From = 1, :To = 3 ]
+	#   pxValue    the factor, or written :By = factor
+	#   returns    nothing; the matrix changes in place
+	#   see        MultiplyCol, MultiplyRows
+	#@ aka  Multiply many columns at one time
+	def MultiplyCols(pxCols, pxValue)
+
+		if StzIsTrue(CheckParams())
+			if IsList(pxValue) and StzIsTrue(IsByOrInColNamedParamList(pxValue))
+				pxValue = pxValue[2]
+	
+				if not IsNumber(pxValue)
+					StzRaise("Incorrect param type! pnValue must be a number.")
+				end
+			end
+		end
+
+		# Early check for the case: MultiplyCols([:from = 2, :to = 3], :By = 2)
+
+		if IsList(pxCols) and Len(pxCols) = 2 and
+
+		   IsList(pxCols[1]) and Len(pxCols[1]) = 2 and
+		   IsString(pxCols[1][1]) and pxCols[1][1] = :From and
+		   IsNumber(pxCols[1][2]) and
+
+		   IsList(pxCols[2]) and Len(pxCols[2]) = 2 and
+		   IsString(pxCols[2][1]) and pxCols[2][1] = :To and
+		   IsNumber(pxCols[2][2])
+
+			this._UpdateRegion(:mul, 1, @nRows, pxCols[1][2], pxCols[2][2], pxValue)
+			return
+		end
+
+		# Doing the job, for the normal case: MultiplyCols([ 1, 3 ], :By = 2)
+
+		if StzIsTrue(CheckParams())
+			if not IsList(pxCols) and StzIsTrue(@IsListOfNumbers(pxCols))
+				StzRaise("Incorrect param type! panCols must be a list of numbers.")
+			end
+		end
+
+		# Doing the job
+		#
+		# This used to BUILD A STRING OF RING CODE and eval() it, calling a function
+		# named updateColumn that does not exist -- in this library, or in Ring --
+		# so every call raised R3. One column at a time through the engine instead,
+		# which is what the From..To branch above already does and what every
+		# sibling (AddInRow, MultiplyRow) uses.
+
+		nLen = Len(pxCols)
+
+		for i = 1 to nLen
+			this._UpdateRegion(:mul, 1, @nRows, pxCols[i], pxCols[i], pxValue)
+		end
+	end
+	# Multiplies every element of one row by a number, changing the matrix in place.
+	#
+	#   pnRow      the row to scale
+	#   pxValue    the factor, or written :By = factor
+	#   returns    nothing; the matrix changes in place
+	#   note       raises an error when pnRow is not a number
+	#   see        MultiplyRows, MultiplyCol
+	#@ aka  Multiply a specific row by a value
+	def MultiplyRow(pnRow, pxValue)
+
+		if StzIsTrue(CheckParams())
+
+			if not IsNumber(pnRow)
+				StzRaise("Incorrect param type! pnRow must be a number.")
+			end
+	
+			if IsList(pxValue) and StzIsTrue(IsByOrInRowNamedParamList(pxValue))
+				pxValue = pxValue[2]
+	
+				if not IsNumber(pxValue)
+					StzRaise("Incorrect param type! pnValue must be a number.")
+				end
+			end
+		end
+
+		this._UpdateRegion(:mul, pnRow, pnRow, 1, @nCols, pxValue)
+	end
+		# Multiplies every element of one row by a number, changing the matrix in place.
+		#
+		#   pnRow      the row to scale
+		#   pxValue    the factor
+		#   returns    nothing; the matrix changes in place
+		#   note       raises an error when pnValue is not a number
+		#   see        MultiplyRow
+		def MultiplyRowBy(pnRow, pxValue)
+			if not IsNumber(pxValue)
+				StzRaise("Incorrect param type! pnValue must be a number.")
+			end
+
+			this.MultiplyRow(pnRow, pxValue)
+		end
+		# Multiplies every element of one COLUMN by a number today, changing the matrix in place, where the row was meant.
+		#
+		#   pxValue    the factor
+		#   pnRow      the position scaled, which is taken as a column
+		#   returns    nothing; the matrix changes in place
+		#   note       the arguments are the factor then the position
+		#   warning    scales column pnRow instead of row pnRow, because the body calls
+		#              MultiplyColBy; MultiplyRow and MultiplyRowBy scale the row
+		#   see        MultiplyRow, MultiplyByInCol
+		def MultiplyByInRow(pxValue, pnRow)
+			this.MultiplyColBy(pnRow, pxValue)
+		end
+	# Multiplies every element of several rows by a number, changing the matrix in place.
+	#
+	#   pxRows    a list of rows, or a range written [ :From = 1, :To = 3 ]
+	#   pxValue    the factor, or written :By = factor
+	#   returns    nothing; the matrix changes in place
+	#   see        MultiplyRow, MultiplyCols
+	#@ aka  Multiply many rows at one time
+	def MultiplyRows(pxRows, pxValue)
+
+		if StzIsTrue(CheckParams())
+			if IsList(pxValue) and StzIsTrue(IsByOrInColNamedParamList(pxValue))
+				pxValue = pxValue[2]
+	
+				if not IsNumber(pxValue)
+					StzRaise("Incorrect param type! pnValue must be a number.")
+				end
+			end
+		end
+
+		# Early check for the case: MultiplyRows([:from = 2, :to = 3], :By = 2)
+
+		if IsList(pxRows) and Len(pxRows) = 2 and
+
+		   IsList(pxRows[1]) and Len(pxRows[1]) = 2 and
+		   IsString(pxRows[1][1]) and pxRows[1][1] = :From and
+		   IsNumber(pxRows[1][2]) and
+
+		   IsList(pxRows[2]) and Len(pxRows[2]) = 2 and
+		   IsString(pxRows[2][1]) and pxRows[2][1] = :To and
+		   IsNumber(pxRows[2][2])
+
+			this._UpdateRegion(:mul, pxRows[1][2], pxRows[2][2], 1, @nCols, pxValue)
+			return
+		end
+
+		# Doing the job, for the normal case: MultiplyRows([ 1, 3 ], :By = 2)
+
+		if StzIsTrue(CheckParams())
+			if not IsList(pxRows) and StzIsTrue(@IsListOfNumbers(pxRows))
+				StzRaise("Incorrect param type! panRows must be a list of numbers.")
+			end
+		end
+
+		# Doing the job
+
+		nLen = Len(pxRows)
+
+		for i = 1 to nLen
+		 	this._UpdateRegion(:mul, pxRows[i], pxRows[i], 1, @nCols, pxValue)
+		end
+	end
+	# Multiplies the main diagonal, the cells from the top left down, by a number, changing the matrix in place.
+	#
+	#   pxValue    the factor, or written :By = factor
+	#   returns    nothing; the matrix changes in place
+	#   note       a rectangular matrix has min(rows, columns) diagonal cells
+	#   see        MultiplyDiagonal2, AddInDiagonal
+	#@ aka  Multiply main diagonal elements by a value
+	def MultiplyDiagonal1(pxValue)
+
+		if StzIsTrue(CheckParams())
+			if IsList(pxValue) and StzIsTrue(IsByNamedParamList(pxValue))
+				pxValue = pxValue[2]
+			end
+		end
+
+		nMin = @Min([@nRows, @nCols])
+
+		for i = 1 to nMin
+			@xContent[i][i] *= pxValue
+		end
+	end
+		# Multiplies the main diagonal by a number, changing the matrix in place.
+		#
+		#   pxValue    the factor
+		#   returns    nothing; the matrix changes in place
+		#   note       the same as the main-diagonal form
+		#   see        MultiplyDiagonal1
+		#< @FunctionAlternativeForms
+		def MultiplyDiagonal(pxValue)
+			this.MultiplyDiagonal1(pxValue)
+		end
+		# Multiplies the main diagonal by a number, changing the matrix in place.
+		#
+		#   pxValue    the factor
+		#   returns    nothing; the matrix changes in place
+		#   note       the same as the main-diagonal form
+		#   see        MultiplyDiagonal1
+		def MultiplyByInDiagonal1(pxValue)
+			this.MultiplyDiagonal1(pxValue)
+		end
+		# Multiplies the main diagonal by a number, changing the matrix in place.
+		#
+		#   pxValue    the factor
+		#   returns    nothing; the matrix changes in place
+		#   note       the same as the main-diagonal form
+		#   see        MultiplyDiagonal1
+		def MultiplyByInDiagonal(pxValue)
+			this.MultiplyDiagonal1(pxValue)
+		end
+	# Multiplies the secondary diagonal, the cells from the top right down, by a number, changing the matrix in place.
+	#
+	#   pxValue    the factor, or written :By = factor
+	#   returns    nothing; the matrix changes in place
+	#   note       a rectangular matrix has min(rows, columns) diagonal cells
+	#   see        MultiplyDiagonal1, AddInDiagonal2
+		#>
+	#@ aka  Multiply secondary diagonal elements by a value
+	def MultiplyDiagonal2(pxValue)
+
+		if StzIsTrue(CheckParams())
+			if IsList(pxValue) and StzIsTrue(IsByNamedParamList(pxValue))
+				pxValue = pxValue[2]
+			end
+		end
+
+		nMin = @Min([@nRows, @nCols])
+
+		for i = 1 to nMin
+			@xContent[i][@nCols - i + 1] *= pxValue
+		end
+	end
+		# Multiplies the secondary diagonal by a number, changing the matrix in place.
+		#
+		#   pxValue    the factor
+		#   returns    nothing; the matrix changes in place
+		#   note       the spelling Dagonal is in the name as shipped
+		#   see        MultiplyDiagonal2
+		def MultiplyByInDagonal2(pxValue)
+			this.MultiplyDiagonal2(pxValue)
+		end
+	  #-------------------------------#
+	 #  Matrix-to-Matrix Operations  #
+	#-------------------------------#
+
+	# Adds another matrix element by element, changing this one in place.
+	#
+	#   pxMatrix   the matrix to add, a list of rows with the same size as this one
+	#   returns    nothing; the matrix changes in place
+	#   note       raises Matrices must have the same dimensions before changing anything when the
+	#              sizes differ
+	#   see        SubtractMatrix, Add
+	def AddMatrix(pxMatrix)
+
+		# Validate input is a matrix with same dimensions
+
+		if not (IsList(pxMatrix) and StzIsTrue(@IsMatrix(pxMatrix)))
+			Raise("Input must be a valid matrix")
+		end
+
+		nInputRows = Len(pxMatrix)
+		nInputCols = Len(pxMatrix[1])
+
+		if @nRows != nInputRows or @nCols != nInputCols
+			Raise("Matrices must have the same dimensions")
+		end
+
+		# Element-wise addition
+
+		for i = 1 to @nRows
+			for j = 1 to @nCols
+				@xContent[i][j] += pxMatrix[i][j]
+			end
+		end
+		this._InvalidateEngineMatrix()
+	end
+	# Subtracts another matrix element by element, changing this one in place.
+	#
+	#   pxMatrix   the matrix to subtract, a list of rows with the same size as this one
+	#   returns    nothing; the matrix changes in place
+	#   note       raises Matrices must have the same dimensions before changing anything when the
+	#              sizes differ
+	#   see        AddMatrix
+	#@ aka  R4 step 1 -- MATRIX HYGIENE: the training prerequisites (elementwise ops, trace, norm, Ax=b). Ring floor; the engine tier accelerates behind the same surface later.
+	def SubtractMatrix(pxMatrix)
+		if not (IsList(pxMatrix) and StzIsTrue(@IsMatrix(pxMatrix)))
+			Raise("Input must be a valid matrix")
+		end
+		if @nRows != Len(pxMatrix) or @nCols != Len(pxMatrix[1])
+			Raise("Matrices must have the same dimensions")
+		end
+		for i = 1 to @nRows
+			for j = 1 to @nCols
+				@xContent[i][j] -= pxMatrix[i][j]
+			end
+		end
+		this._InvalidateEngineMatrix()
+	end
+	# Multiplies by another matrix element by element, which is the Hadamard product, changing this one in place.
+	#
+	#   pxMatrix   the matrix of factors, a list of rows with the same size as this one
+	#   returns    nothing; the matrix changes in place
+	#   note       not the matrix product: that is MultiplyByMatrix
+	#   see        HadamardProduct, MultiplyByMatrix
+	def MultiplyElementwise(pxMatrix)
+		if not (IsList(pxMatrix) and StzIsTrue(@IsMatrix(pxMatrix)))
+			Raise("Input must be a valid matrix")
+		end
+		if @nRows != Len(pxMatrix) or @nCols != Len(pxMatrix[1])
+			Raise("Matrices must have the same dimensions")
+		end
+		for i = 1 to @nRows
+			for j = 1 to @nCols
+				@xContent[i][j] *= pxMatrix[i][j]
+			end
+		end
+		this._InvalidateEngineMatrix()
+	end
+		# Multiplies by another matrix element by element, changing this one in place.
+		#
+		#   pxMatrix   the matrix of factors, a list of rows with the same size as this one
+		#   returns    nothing; the matrix changes in place
+		#   note       the name mathematicians use for the element-by-element product
+		#   see        MultiplyElementwise
+		def HadamardProduct(pxMatrix)
+			this.MultiplyElementwise(pxMatrix)
+		end
+	# Divides by another matrix element by element, changing this one in place.
+	#
+	#   pxMatrix   the matrix of divisors, a list of rows with the same size as this one
+	#   returns    nothing; the matrix changes in place
+	#   note       raises Matrices must have the same dimensions before changing anything when the
+	#              sizes differ
+	#   warning    raises Division by zero at (row, col) at the first zero divisor, after the cells
+	#              before it have already been divided, so the matrix is left half changed
+	#   see        MultiplyElementwise
+	def DivideElementwise(pxMatrix)
+		if not (IsList(pxMatrix) and StzIsTrue(@IsMatrix(pxMatrix)))
+			Raise("Input must be a valid matrix")
+		end
+		if @nRows != Len(pxMatrix) or @nCols != Len(pxMatrix[1])
+			Raise("Matrices must have the same dimensions")
+		end
+		for i = 1 to @nRows
+			for j = 1 to @nCols
+				if pxMatrix[i][j] = 0
+					Raise("Division by zero at (" + i + ", " + j + ")")
+				end
+				@xContent[i][j] /= pxMatrix[i][j]
+			end
+		end
+		this._InvalidateEngineMatrix()
+	end
+	# Returns the sum of the main diagonal.
+	#
+	#   returns    a number
+	#   note       raises an error unless the matrix is square
+	#   see        Diagonal, Determinant
+	def Trace
+		if @nRows != @nCols
+			Raise("Trace is only defined for square matrices")
+		end
+		nT = 0
+		for i = 1 to @nRows
+			nT += @xContent[i][i]
+		end
+		return nT
+	end
+	# Returns the square root of the sum of the squares of every element.
+	#
+	#   returns    a number
+	#   note       the Norm form answers the same
+	#   see        Sum, Rank
+	def FrobeniusNorm
+		nS = 0
+		for i = 1 to @nRows
+			for j = 1 to @nCols
+				nS += @xContent[i][j] * @xContent[i][j]
+			end
+		end
+		return Sqrt(nS)
+	end
+		def Norm
+			return this.FrobeniusNorm()
+		end
+	# Solves the linear system A x = b for x, where this matrix is A, and returns x.
+	#
+	#   pxB        the right-hand side, a list of as many numbers as the matrix has rows
+	#   returns    a list of n numbers, one per column
+	#   note       the matrix is not changed; the Solve form answers the same
+	#   warning    raises an error when the matrix is not square, when paB has the wrong length, or
+	#              when the system is singular
+	#   see        LeastSquaresFor, Inverse
+	#@ aka  Solve A x = b -- returns the solution VECTOR (list). Singular systems REFUSE (LAW 3); no least-squares guessing.
+	def SolveFor(pxB)
+		if @nRows != @nCols
+			Raise("SolveFor needs a square system (A must be n x n)")
+		end
+		if not (IsList(pxB) and Len(pxB) = @nRows)
+			Raise("b must be a list of " + StzTextOf(@nRows) + " numbers")
+		end
+
+		# Engine fast path
+		this._EnsureEngineMatrix()
+		if not StzIsNullValue(@nEngineMatrix)
+			xBCol = []
+			for iSf = 1 to @nRows
+				xBCol + [ pxB[iSf] ]
+			end
+			nBSf = StzEngineMatrixNewFromList(@nRows, 1, xBCol)
+			if not StzIsTrue(StzIsNullValue(nBSf))
+				nXSf = StzEngineMatrixSolve(@nEngineMatrix, nBSf)
+				StzEngineMatrixFree(nBSf)
+				if not StzIsTrue(StzIsNullValue(nXSf))
+					vnXSf = []
+					for nJSf = 1 to @nRows
+						vnXSf + StzEngineMatrixGet(nXSf, nJSf - 1, 0)
+					end
+					StzEngineMatrixFree(nXSf)
+					return vnXSf
+				end
+				# NULL means the engine found it singular. Same refusal the Ring
+				# path gives, raised here rather than falling through -- otherwise
+				# a singular system would be solved twice before being refused.
+				Raise("Singular system: no unique solution")
+			end
+		end
+
+		# augmented copy [A|b]
+		xM = []
+		for i = 1 to @nRows
+			xRow = []
+			for j = 1 to @nCols
+				xRow + @xContent[i][j]
+			end
+			xRow + pxB[i]
+			xM + xRow
+		end
+		nN = @nRows
+		for i = 1 to nN
+			# partial pivot: swap in the largest |value| below
+			nP = i
+			for k = i + 1 to nN
+				if Abs(xM[k][i]) > Abs(xM[nP][i])
+					nP = k
+				end
+			end
+			if Abs(xM[nP][i]) < 0.000000000001
+				Raise("Singular system: no unique solution (pivot ~ 0 at column " + i + ")")
+			end
+			if nP != i
+				xTmp = xM[i]
+				xM[i] = xM[nP]
+				xM[nP] = xTmp
+			end
+			nPiv = xM[i][i]
+			for j = i to nN + 1
+				xM[i][j] /= nPiv
+			end
+			for k = 1 to nN
+				if k != i
+					nF = xM[k][i]
+					for j = i to nN + 1
+						xM[k][j] -= nF * xM[i][j]
+					end
+				end
+			end
+		end
+		xX = []
+		for i = 1 to nN
+			xX + xM[i][nN + 1]
+		end
+		return xX
+	end
+		def Solve(pxB)
+			return this.SolveFor(pxB)
+		end
+	# R4 step 2 -- THE GGML TIER for matmul (the bridge seed, 5.9):
+	# BLAS-grade threaded kernel through the neural DLL. Same semantics
+	# as MultiplyByMatrix (mutates This); FALLS BACK to the naive path
+	# when the tier is unavailable; Why() names the tier that ran.
+	def MultiplyByMatrixXT(pxMatrix)
+		if not (IsList(pxMatrix) and StzIsTrue(@IsMatrix(pxMatrix)))
+			Raise("Input must be a valid matrix")
+		end
+		nBRows = Len(pxMatrix)
+		nBCols = Len(pxMatrix[1])
+		if @nCols != nBRows
+			Raise("Matrix dimensions incompatible: " + StzTextOf(@nCols) +
+				" columns vs " + StzTextOf(nBRows) + " rows")
+		end
+		this._EnsureEngineMatrix()
+		if not StzIsNullValue(@nEngineMatrix)
+			nB = StzEngineMatrixNewFromList(nBRows, nBCols, pxMatrix)
+			nC = StzEngineMatrixNew(@nRows, nBCols)
+			if not StzIsTrue(StzIsNullValue(nB)) and not StzIsTrue(StzIsNullValue(nC))
+				bOk = false
+				try
+					bOk = StzEngineMatrixMulGgml(@nEngineMatrix, nB, nC)
+				catch
+					bOk = false
+				end
+				if bOk = true
+					xNew = []
+					for iMm = 1 to @nRows
+						xRowMm = []
+						for nJMm = 1 to nBCols
+							xRowMm + StzEngineMatrixGet(nC, iMm - 1, nJMm - 1)
+						end
+						xNew + xRowMm
+					end
+					StzEngineMatrixFree(nB)
+					StzEngineMatrixFree(nC)
+					@xContent = xNew
+					@nCols = nBCols
+					this._InvalidateEngineMatrix()
+					$tStzLastWhyB = "matmul ran on the GGML tier (threaded f32 kernel)"
+					return
+				end
+				StzEngineMatrixFree(nB)
+				StzEngineMatrixFree(nC)
+			end
+		end
+		# graceful degradation: the naive engine/Ring path
+		this.MultiplyByMatrix(pxMatrix)
+		$tStzLastWhyB = "matmul ran on the NAIVE tier (ggml unavailable)"
+	end
+	# Replaces this matrix by its matrix product with a second matrix on the right.
+	#
+	#   pxMatrix   the right factor, a list of rows whose count equals this matrix's column count
+	#   returns    nothing; the matrix changes in place and may change shape
+	#   note       a 2x3 times a 3x2 becomes a 2x2
+	#   warning    raises Matrices cannot be multiplied: incompatible dimensions when the counts
+	#              differ; the Q form of this call raises today because it wraps an answer that is
+	#              nothing
+	#   see        MultiplyBy, MultiplyElementwise
+	def MultiplyByMatrix(pxMatrix)
+
+		# Validate input is a list of lists
+
+		if not (IsList(pxMatrix) and IsList(pxMatrix[1]))
+			Raise("Input must be a list of lists of numbers")
+		end
+
+		# Check matrix multiplication dimensions
+
+		nInputRows = Len(pxMatrix)
+		nInputCols = Len(pxMatrix[1])
+
+		if @nCols != nInputRows
+			Raise("Matrices cannot be multiplied: incompatible dimensions")
+		end
+
+		# Engine fast path
+		this._EnsureEngineMatrix()
+		if not StzIsNullValue(@nEngineMatrix)
+			nMbB = StzEngineMatrixNewFromList(nInputRows, nInputCols, pxMatrix)
+			if not StzIsTrue(StzIsNullValue(nMbB))
+				nMbResult = StzEngineMatrixMultiply(@nEngineMatrix, nMbB)
+				StzEngineMatrixFree(nMbB)
+				if not StzIsTrue(StzIsNullValue(nMbResult))
+					StzEngineMatrixFree(@nEngineMatrix)
+					@nEngineMatrix = nMbResult
+					this._SyncFromEngine()
+					return
+				end
+			end
+		end
+
+		# Ring fallback
+
+		xResultMatrix = []
+
+		for i = 1 to @nRows
+
+			xResultRow = []
+
+			for j = 1 to nInputCols
+
+				nSum = 0
+
+				for k = 1 to @nCols
+					nSum += @xContent[i][k] * pxMatrix[k][j]
+				end
+
+				xResultRow + nSum
+			end
+
+			xResultMatrix + xResultRow
+		end
+
+		# Update the current matrix with the result
+
+		@xContent = xResultMatrix
+		@nCols = nInputCols
+		this._InvalidateEngineMatrix()
+	end
+		def MultiplyByMatrixQ(pxMatrix)
+			return new stzMatrix(this.MultiplyByMatrix(pxMatrix))
+		end
+	  #------------------------#
+	 # Statistical Operations #
+	#------------------------#
+
+	# Returns the sum of every element.
+	#
+	#   returns    a number
+	#   note       computed in the engine
+	#   see        Mean, Max
+	#@ aka  Calculates the sum of all elements
+	def Sum
+		this._EnsureEngineMatrix()
+		if not StzIsNullValue(@nEngineMatrix)
+			return StzEngineMatrixSum(@nEngineMatrix)
+		end
+
+		nTotal = 0
+
+		for i = 1 to @nRows
+
+			for j = 1 to @nCols
+				nTotal += @xContent[i][j]
+			end
+
+		end
+
+		return nTotal
+	end
+	# Returns the average of every element.
+	#
+	#   returns    a number
+	#   note       the sum divided by rows times columns
+	#   see        Sum
+	#@ aka  Calculates the mean of all elements
+	def Mean
+		return Float(this.Sum()) / Float(@nRows * @nCols)
+	end
+	# Returns the largest element.
+	#
+	#   returns    a number
+	#   note       computed in the engine
+	#   see        Min
+	#@ aka  Finds the maximum value in the matrix
+	def Max
+		this._EnsureEngineMatrix()
+		if not StzIsNullValue(@nEngineMatrix)
+			return StzEngineMatrixMax(@nEngineMatrix)
+		end
+
+		nMax = @xContent[1][1]
+
+		for i = 1 to @nRows
+			for j = 1 to @nCols
+				if @xContent[i][j] > nMax
+					nMax = @xContent[i][j]
+				end
+			end
+		end
+
+		return nMax
+	end
+	# Returns the smallest element.
+	#
+	#   returns    a number
+	#   note       computed in the engine
+	#   see        Max
+	#@ aka  Finds the minimum value in the matrix
+	def Min
+		this._EnsureEngineMatrix()
+		if not StzIsNullValue(@nEngineMatrix)
+			return StzEngineMatrixMin(@nEngineMatrix)
+		end
+
+		nMin = @xContent[1][1]
+
+		for i = 1 to @nRows
+			for j = 1 to @nCols
+				if @xContent[i][j] < nMin
+					nMin = @xContent[i][j]
+				end
+			end
+		end
+
+		return nMin
+	end
+	# Raises every element to a power, changing the matrix in place.
+	#
+	#   xN          the exponent, a number
+	#   returns    nothing; the matrix changes in place
+	#   note       element by element, not the matrix power: Power(2) squares each cell,
+	#              MatrixPower(2) multiplies the matrix by itself
+	#   see        MatrixPower, GeneralPower
+	#@ aka  Calculates the power of all elements
+	def Power(xN)
+		this._EnsureEngineMatrix()
+		if not StzIsNullValue(@nEngineMatrix)
+			StzEngineMatrixPower(@nEngineMatrix, xN)
+			this._SyncFromEngine()
+			return
+		end
+
+		nTotal = 0
+
+		for i = 1 to @nRows
+
+			for j = 1 to @nCols
+				@xContent[i][j] = Pow(@xContent[i][j], xN)
+			end
+
+		end
+	end
+		def PowerQ(xN)
+			this.Power(xN)
+			return this
+		end
+		# Raises every element to a power, changing the matrix in place.
+		#
+		#   xN          the exponent, a number
+		#   returns    nothing; the matrix changes in place
+		#   note       element by element, not the matrix power
+		#   see        Power, MatrixPower
+		def RaiseToPower(xN)
+			this.Power(xN)
+		end
+			def RaiseToPowerQ(xN)
+				return this.PowerQ(xN)
+			end
+		# Raises every element to a power, changing the matrix in place.
+		#
+		#   xN          the exponent, a number
+		#   returns    nothing; the matrix changes in place
+		#   note       element by element, not the matrix power
+		#   see        Power, MatrixPower
+		def ToPower(xN)
+			this.Power(xN)
+		end
+			def ToPowerQ(xN)
+				return this.PowerQ(xN)
+			end
+	#-------------------------------#
+	#  FINDING THING IN THE MATRIX  #
+	#-------------------------------#
+
+	# Returns the positions [ row, column ] of every cell equal to a number, scanning row by row.
+	#
+	#   nElm       the number to look for
+	#   returns    a list of [ row, column ] pairs; empty when absent
+	#   note       the matrix is not changed
+	#   see        FindElements, FindRow
+	def FindElement(nElm)
+		xPositions = []
+    
+		for i = 1 to @nRows
+			for j = 1 to @nCols
+				if @xContent[i][j] = nElm
+					xPositions + [i, j]
+				end
+			end
+		end
+    
+		return xPositions
+	end
+	# Returns the positions [ row, column ] of every cell equal to any of several numbers, grouped by number.
+	#
+	#   pxElms    the numbers to look for
+	#   returns    a list of [ row, column ] pairs; empty when none is found
+	#   note       the positions of the first number come first, then those of the second
+	#   see        FindElement
+	def FindElements(pxElms)
+
+		xResult = []
+		nLen = Len(pxElms)
+
+		for i = 1 to nLen
+
+			xPositions = this.FindElement(pxElms[i])
+			nLen2 = Len(xPositions)
+
+			for j = 1 to nLen2
+				xResult + xPositions[j]
+			end
+
+		end
+
+		return xResult
+	end
+	# Returns the positions of the columns that are equal to a given column, written as a list of numbers.
+	#
+	#   pxCol      the column to match, a list with one number per row
+	#   returns    a list of column positions; empty when none matches
+	#   note       the whole column must match
+	#   see        FindCols, FindRow
+	#@ aka  `def`, not `func`. Inside a class body `func` does not define a method, so FindCol was unreachable and FindCols -- its only caller -- raised R14. It was the sole `func` among 95 definitions here; FindRow, FindRows and FindCols all use `def`.
+	def FindCol(pxCol)
+		xResult = []
+
+		for nColIndex = 1 to @nCols
+			bMatch = true
+
+			for nRowIndex = 1 to @nRows
+				if @xContent[nRowIndex][nColIndex] != pxCol[nRowIndex]
+					bMatch = false
+					exit
+				end
+			end
+
+			if bMatch
+				xResult + nColIndex
+			end
+		end
+    
+		return xResult
+	end
+	# Returns the positions of the columns that match any of several given columns, sorted and without repeats.
+	#
+	#   pxCols    the columns to match, a list of lists with one number per row each
+	#   returns    a list of column positions; empty when none matches
+	#   note       a plain list of numbers raises R5: wrap each column in its own list
+	#   see        FindCol, FindRows
+	def FindCols(pxCols)
+		
+		nLen = Len(pxCols)
+		vnResult = []
+
+		for i = 1 to nLen
+
+			vnPos = this.FindCol(pxCols[i])
+			nLenPos = Len(vnPos)
+
+			for j = 1 to nLenPos
+				vnResult + vnPos[j]
+			end
+		end
+
+		return U(@Sort(vnResult))
+	end
+	# Returns the positions of the rows that are equal to a given row, written as a list of numbers.
+	#
+	#   pxRow     the row to match, a list with one number per column
+	#   returns    a list of row positions; empty when none matches
+	#   note       the whole row must match
+	#   see        FindRows, FindCol
+	def FindRow(pxRow)
+		vnResult = []
+
+		for nRowIndex = 1 to @nRows
+			bMatch = true
+
+			for nColIndex = 1 to @nCols
+				if @xContent[nRowIndex][nColIndex] != pxRow[nColIndex]
+					bMatch = false
+					exit
+				end
+			end
+
+			if bMatch
+				vnResult + nRowIndex
+			end
+		end
+    
+		return vnResult
+	end
+	# Returns the positions of the rows that match any of several given rows, sorted and without repeats.
+	#
+	#   pxRows    the rows to match, a list of lists with one number per column each
+	#   returns    a list of row positions; empty when none matches
+	#   note       a plain list of numbers raises R5: wrap each row in its own list
+	#   see        FindRow, FindCols
+	def FindRows(pxRows)
+
+		nLen = Len(pxRows)
+		vnResult = []
+
+		for i = 1 to nLen
+
+			vnPos = this.FindRow(pxRows[i])
+			nLenPos = Len(vnPos)
+
+			for j = 1 to nLenPos
+				vnResult + vnPos[j]
+			end
+		end
+
+		return U(@Sort(vnResult))
+	end
+	# Returns the cells of the rectangle between two corners as [ column, row ] pairs, row by row of the rectangle.
+	#
+	#   pxStart   the first corner [ row, column ], or :From = pair
+	#   pxEnd     the last corner [ row, column ], or :To = pair
+	#   returns    a list of [ column, row ] pairs
+	#   note       the corners are read as [ row, column ] here
+	#   warning    the pairs come out as [ column, row ], the reverse of every other Find method, so
+	#              on a rectangular section the pairs name the wrong cells (a 2x3 rectangle returns
+	#              a row 3 that does not exist) and ReplaceSection changes the wrong cells
+	#   see        FindElementInSection, Section
+	#@ aka  --
+	def FindElementsInSection(pxStart, pxEnd)
+		if StzIsTrue(CheckParams())
+
+			if IsList(pxStart) and StzIsTrue(IsFromNamedParamList(pxStart))
+				pxStart = pxStart[2]
+			end
+
+			if not (IsList(pxStart) and Len(pxStart) = 2 and
+				IsNumber(pxStart[1]) and IsNumber(pxStart[2]))
+	
+				StzRaise("Incorrect param type! panStart must be a pair of numbers.")
+			end
+
+			if IsList(pxEnd) and StzIsTrue(IsToNamedParamList(pxEnd))
+				pxEnd = pxEnd[2]
+			end
+
+			if not (IsList(pxEnd) and Len(pxEnd) = 2 and
+				IsNumber(pxEnd[1]) and IsNumber(pxEnd[2]))
+	
+				StzRaise("Incorrect param type! panEnd must be a pair of numbers.")
+			end
+		end
+
+		xResult = []
+
+		for i = pxStart[1] to pxEnd[1]
+			xRow = []
+
+			for j = pxStart[2] to pxEnd[2]
+				xRow + [j, i]
+			end
+
+			nLen = Len(xRow)
+			for j = 1 to nLen
+				xResult + xRow[j]
+			end
+		end
+
+		return xResult
+	end
+		def FindNumbersInSection(pxStart, pxEnd)
+			return this.FindElementsInSection(pxStart, pxEnd)
+		end
+	# Returns the positions [ row, column ] inside a rectangle of one number or of any of several numbers.
+	#
+	#   pxElmOrMany   a number, or a list of numbers
+	#   pxStart     the first corner [ row, column ]
+	#   pxEnd       the last corner [ row, column ]
+	#   returns      a list of [ row, column ] pairs
+	#   note         a number goes to FindElementInSection and a list to FindTheseElementsInSection
+	#   warning      raises an error when pElmOrMany is neither a number nor a list
+	#   see          FindElementInSection, FindTheseElementsInSection
+	def FindInSection(pxElmOrMany, pxStart, pxEnd)
+
+		if IsNumber(pxElmOrMany)
+			return this.FindElementInSection(pxElmOrMany, pxStart, pxEnd)
+
+		elseif IsList(pxElmOrMany)
+			# FindTheseElementsInSection, not FindElementsInSection: the latter
+			# takes only the section bounds and returns the POSITIONS in it (test
+			# 45 documents that), so calling it with an element list raised R20.
+			return this.FindTheseElementsInSection(pxElmOrMany, pxStart, pxEnd)
+		else
+			StzRaise("Incorrect param type! pElmOrMany must be a number or a list of numbers.")
+		end
+	end
+	# Returns the positions [ row, column ] of a number inside the rectangle between two corners, scanning row by row.
+	#
+	#   pnElm      the number to look for
+	#   pxStart   the first corner [ row, column ], or :From = pair
+	#   pxEnd     the last corner [ row, column ], or :To = pair
+	#   returns    a list of [ row, column ] pairs; empty when absent
+	#   note       the corners are included
+	#   see        FindTheseElementsInSection, FindElement
+	def FindElementInSection(pnElm, pxStart, pxEnd)
+
+		if StzIsTrue(CheckParams())
+
+			if not IsNumber(pnElm)
+				StzRaise("Incorrect param type! pnElm must be a number.")
+			end
+
+			if IsList(pxStart) and StzIsTrue(IsFromNamedParamList(pxStart))
+				pxStart = pxStart[2]
+			end
+
+			if not ( IsList(pxStart) and Len(pxStart) = 2 and
+				 IsNumber(pxStart[1]) and IsNumber(pxStart[2]))
+
+				StzRaise("Incorrect param type! panStart must be a pair of numbers.")
+			end
+
+			if IsList(pxEnd) and StzIsTrue(IsToNamedParamList(pxEnd))
+				pxEnd = pxEnd[2]
+			end
+
+			if not ( IsList(pxEnd) and Len(pxEnd) = 2 and
+				IsNumber(pxEnd[1]) and IsNumber(pxEnd[2]))
+
+				StzRaise("Incorrect param type! panEnd must be a pair of numbers.")
+			end
+		end
+
+		xResult = []
+
+		for i = pxStart[1] to pxEnd[1]
+
+			for j = pxStart[2] to pxEnd[2]
+
+				if @xContent[i][j] = pnElm
+					xResult + [i, j]
+				end
+
+			end
+		end
+
+		return xResult
+	end
+		#< @FunctionAlternativeForms
+
+		def FindThisElementInSection(pnElm, pxStart, pxEnd)
+			return this.FindElementInSection(pnElm, pxStart, pxEnd)
+		end
+		def FindNumberInSection(pnElm, pxStart, pxEnd)
+			return this.FindElementInSection(pnElm, pxStart, pxEnd)
+		end
+		def FindThisNumberInSection(pnElm, pxStart, pxEnd)
+			return this.FindElementInSection(pnElm, pxStart, pxEnd)
+		end
+	# Returns the positions [ row, column ] inside the rectangle between two corners of every cell equal to any of several numbers.
+	#
+	#   pxElms    the numbers to look for
+	#   pxStart   the first corner [ row, column ], or :From = pair
+	#   pxEnd     the last corner [ row, column ], or :To = pair
+	#   returns    a list of [ row, column ] pairs; empty when none is found
+	#   note       the corners are included and the scan goes row by row
+	#   see        FindElementInSection, FindElements
+		#>
+	def FindTheseElementsInSection(pxElms, pxStart, pxEnd)
+
+		if StzIsTrue(CheckParams())
+
+			if not (IsList(pxElms) and StzIsTrue(@IsListOfNumbers(pxElms)))
+				StzRaise("Incorrect param type! panElms must be a list of numbers.")
+			end
+
+			if IsList(pxStart) and StzIsTrue(IsFromNamedParamList(pxStart))
+				pxStart = pxStart[2]
+			end
+
+			if not (IsList(pxStart) and Len(pxStart) = 2 and
+				IsNumber(pxStart[1]) and IsNumber(pxStart[2]))
+
+				StzRaise("Incorrect param type! panStart must be a pair of numbers.")
+			end
+
+			if IsList(pxEnd) and StzIsTrue(IsToNamedParamList(pxEnd))
+				pxEnd = pxEnd[2]
+			end
+
+			if not (IsList(pxEnd) and Len(pxEnd) = 2 and
+				IsNumber(pxEnd[1]) and IsNumber(pxEnd[2]))
+
+				StzRaise("Incorrect param type! panEnd must be a pair of numbers.")
+			end
+		end
+
+		# Doing the job
+
+		vnElms = U(pxElms)
+		xResult = []
+
+		for i = pxStart[1] to pxEnd[1]
+
+			for j = pxStart[2] to pxEnd[2]
+
+				if StzFindFirst(vnElms, @xContent[i][j]) > 0
+					xResult + [i, j]
+				end
+
+			end
+ 		end
+
+		return xResult
+	end
+		def FindTheseNumbersInSection(pxElms, pxStart, pxEnd)
+			return this.FindTheseElementsInSection(pxElms, pxStart, pxEnd)
+		end
+	# Returns the numbers of the rectangle between two corners as one flat list, reading column by column.
+	#
+	#   pxStart   the first corner, read as [ column, row ], or :From = pair
+	#   pxEnd     the last corner, read as [ column, row ], or :To = pair
+	#   returns    a flat list of numbers, column by column
+	#   note       the matrix is not changed
+	#   warning    the corners are read as [ column, row ], the reverse of SubMatrix, so Section([
+	#              1, 1 ], [ 2, 3 ]) raises R2 on a 2x3 matrix; a section one column wide comes back
+	#              wrapped in one more list
+	#   see        SubMatrix, FindElementInSection
+	def Section(pxStart, pxEnd)
+
+		if StzIsTrue(CheckParams())
+
+			if IsList(pxStart) and StzIsTrue(IsFromNamedParamList(pxStart))
+				pxStart = pxStart[2]
+			end
+
+			if not (IsList(pxStart) and Len(pxStart) = 2 and
+				IsNumber(pxStart[1]) and IsNumber(pxStart[2]))
+	
+				StzRaise("Incorrect param type! panStart must be a pair of numbers.")
+			end
+
+			if IsList(pxEnd) and StzIsTrue(IsToNamedParamList(pxEnd))
+				pxEnd = pxEnd[2]
+			end
+
+			if not (IsList(pxEnd) and Len(pxEnd) = 2 and
+				IsNumber(pxEnd[1]) and IsNumber(pxEnd[2]))
+	
+				StzRaise("Incorrect param type! panEnd must be a pair of numbers.")
+			end
+		end
+
+		xResult = []
+
+		for i = pxStart[1] to pxEnd[1]
+			xRow = []
+			for j = pxStart[2] to pxEnd[2]
+				xRow + @xContent[j][i]
+			end
+
+			xResult + xRow
+		end
+
+		return @Merge(xResult)
+	end
+		#< @FunctionFluentForms
+
+		def SectionQ(pxStart, pxEnd)
+			return new stzList(this.Section(pxStart, pxEnd))
+		end
+		def SectionQQ(pxStart, pxEnd)
+			return new stzListOfNumbers(this.Section(pxStart, pxEnd))
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+
+		def ElementsInSection(pxStart, pxEnd)
+			return this.Section(pxStart, pxEnd)
+		end
+			def ElementsInSectionQ(pxStart, pxEnd)
+				return this.SectionQ(pxStart, pxEnd)
+			end
+			def ElementsInSectionQQ(pxStart, pxEnd)
+				return this.SectionQQ(pxStart, pxEnd)
+			end
+		def NumbersInSection(pxStart, pxEnd)
+			return this.Section(pxStart, pxEnd)
+		end
+			def NumbersInSectionQ(pxStart, pxEnd)
+				return this.SectionQ(pxStart, pxEnd)
+			end
+			def NumbersInSectionQQ(pxStart, pxEnd)
+				return this.SectionQQ(pxStart, pxEnd)
+			end
+		#>
+
+	def ElementsInSectionZ(pxStart, pxEnd)
+		xResult = @Association([
+			this.ElementsInSection(pxStart, pxEnd),
+			this.FindElementsInSection(pxStart, pxEnd)
+		])
+
+		return xResult
+	end
+		def NumbersInSectionZ(pxStart, pxEnd)
+			return this.ElementsInSectionZ(pxStart, pxEnd)
+		end
+	# Returns a new stzMatrix made of the rows and columns between two corners, both included.
+	#
+	#   pxStart   the first corner [ row, column ]
+	#   pxEnd     the last corner [ row, column ]
+	#   returns    a new stzMatrix
+	#   note       the original is not changed
+	#   see        Section, Copy
+	#@ aka  Creates a submatrix by extracting specific rows and columns
+	def SubMatrix(pxStart, pxEnd)
+
+		if StzIsTrue(CheckParams())
+
+			if not (IsList(pxStart) and Len(pxStart) = 2 and
+				IsNumber(pxStart[1]) and IsNumber(pxStart[2]))
+	
+				StzRaise("Incorrect param type! panStart must be a pair of numbers.")
+			end
+
+			if not (IsList(pxEnd) and Len(pxEnd) = 2 and
+				IsNumber(pxEnd[1]) and IsNumber(pxEnd[2]))
+	
+				StzRaise("Incorrect param type! panEnd must be a pair of numbers.")
+			end
+		end
+
+		xResult = []
+
+		for i = pxStart[1] to pxEnd[1]
+			xRow = []
+			for j = pxStart[2] to pxEnd[2]
+				xRow + @xContent[i][j]
+			end
+
+			xResult + xRow
+		end
+
+		return new stzMatrix(xResult)
+	end
+		def SubMatrixQ(pxStart, pxEnd)
+			return this.SubMatrix(pxStart, pxEnd)
+		end
+	  #----------------------------------#
+	 #  REPLACING THINGS IN THE MATRIX  #
+	#----------------------------------#
+
+	# Replaces one column with a list of new numbers, changing the matrix in place.
+	#
+	#   pnCol       the column to replace
+	#   pxNewCol   the new values, one per row, or written :By = list
+	#   returns     nothing; the matrix changes in place
+	#   note        any numbers are accepted, zero and negative ones included
+	#   warning     raises Can't proceed when the list length differs from the row count
+	#   see         ReplaceCols, ReplaceRow
+	#@ aka  Replaces a specific column with a given list
+	def ReplaceCol(pnCol, pxNewCol)
+
+		if StzIsTrue(CheckParams())
+
+			if not IsNumber(pnCol)
+				StzRaise("Incorrect param type! pnCol must be a number.")
+			end
+
+			if IsList(pxNewCol) and StzIsTrue(IsByNamedParamList(pxNewCol))
+				pxNewCol = pxNewCol[2]
+			end
+
+			if not ( IsList(pxNewCol) and StzIsTrue(@IsListOfNumbers(pxNewCol)) )
+				StzRaise("Incorrect param type! panNewCol must be a list of numbers.")
+			end
+
+		end
+
+		if Len(pxNewCol) != @nRows
+			StzRaise("Can't proceed! Column replacement must match matrix rows.")
+		end
+		
+		for i = 1 to @nRows
+			@xContent[i][pnCol] = pxNewCol[i]
+		end
+	end
+	# Replaces several columns with lists of new numbers, changing the matrix in place.
+	#
+	#   pxCols      the columns to replace, positive numbers
+	#   pxNewCols   a list of new columns, each with one number per row, or written :By = lists
+	#   returns      nothing; the matrix changes in place
+	#   note         the nth column of panCols takes the nth new column
+	#   warning      raises Incorrect param type when a new value is zero or negative, because the
+	#                check wants strictly positive numbers; raises when the counts or lengths differ
+	#   see          ReplaceCol, ReplaceRows
+	#@ aka  Replace multiple columns
+	def ReplaceCols(pxCols, pxNewCols)
+
+		if StzIsTrue(CheckParams())
+			if not ( IsList(pxCols) and StzIsTrue(@IsListOfNonZeroPositiveNumbers(pxCols)) )
+				StzRaise("Incorrect param type! panCols must be a list of strictictly positive numbers.")
+			end
+
+			if IsList(pxNewCols) and StzIsTrue(IsByNamedParamList(pxNewCols))
+				pxNewCols = pxNewCols[2]
+			end
+
+			if not ( IsList(pxNewCols) and StzIsTrue(@IsMatrixOfNonzeroPositiveNumbers(pxNewCols)) )
+				StzRaise("Incorrect param type! paNewCols must be a list of lists of NonZero positive numbers having the same size.")
+			end
+		end
+
+		# Logical cheks
+
+		nLenNewCols = Len(pxNewCols)
+
+		if Len(pxNewCols[1]) != @nRows
+			Raise("Can't proceed! Replacement columns must match matrix rows")
+		end
+
+		nLenCols = Len(pxCols)
+
+		if nLenCols != Len(pxNewCols)
+			Raise("Can't proceed! Number of columns to replace must match new columns")
+		end
+
+		# Doing the job
+
+		for k = 1 to nLenCols
+
+			nCol = pxCols[k]
+
+			for i = 1 to @nRows
+				@xContent[i][nCol] = pxNewCols[k][i]
+			end
+		end
+	end
+	# Replaces one row with a list of new numbers, changing the matrix in place.
+	#
+	#   pnRow       the row to replace, a positive number
+	#   pxNewRow   the new values, one per column, or written :By = list
+	#   returns     nothing; the matrix changes in place
+	#   note        ReplaceCol has no such limit on the values
+	#   warning     raises Incorrect param type when a new value is zero or negative, because the
+	#               check wants strictly positive numbers; raises when the list length differs from
+	#               the column count
+	#   see         ReplaceRows, ReplaceCol
+	#@ aka  Replace a specific row
+	def ReplaceRow(pnRow, pxNewRow)
+
+		if StzIsTrue(CheckParams())
+			if not IsNumber(pnRow)
+				StzRaise("Incorrect param type! pnRow must be a number.")
+			end
+
+			if not pnRow > 0
+				StzRaise("Incorrect param value! pnRow must be a NonZero positive number.")
+			end
+
+			if IsList(pxNewRow) and StzIsTrue(IsByNamedParamList(pxNewRow))
+				pxNewRow = pxNewRow[2]
+			end
+
+			if not StzIsTrue(@IsListOfNonZeroPositiveNumbers(pxNewRow))
+				StzRaise("Incorrect param type! panNewRow must be a list of NonZero positive numbers.")
+			end
+		end
+
+		if Len(pxNewRow) != @nCols
+			Raise("Can't proceed! New row must match matrix columns.")
+		end
+
+		@xContent[pnRow] = pxNewRow
+	end
+	# Replaces several rows with lists of new numbers, changing the matrix in place.
+	#
+	#   pxRows     the rows to replace, positive numbers
+	#   pxNewRows   a list of new rows, each with one number per column, or written :By = lists
+	#   returns     nothing; the matrix changes in place
+	#   note        the nth row of panRows takes the nth new row
+	#   warning     raises Incorrect param type when a new value is zero or negative, because the
+	#               check wants strictly positive numbers; raises when the counts or lengths differ
+	#   see         ReplaceRow, ReplaceCols
+	#@ aka  Replace multiple rows
+	def ReplaceRows(pxRows, pxNewRows)
+
+		if StzIsTrue(CheckParams())
+			if not ( IsList(pxRows) and StzIsTrue(@IsListOfNonZeroPositiveNumbers(pxRows)) )
+				StzRaise("Incorrect param type! panRows must be a list of strictictly positive numbers.")
+			end
+
+			if IsList(pxNewRows) and StzIsTrue(IsByOrWithNamedParamList(pxNewRows))
+				pxNewRows = pxNewRows[2]
+			end
+
+			if not ( IsList(pxNewRows) and StzIsTrue(@IsMatrixOfNonzeroPositiveNumbers(pxNewRows)) )
+				StzRaise("Incorrect param type! paNewRows must be a list of lists of NonZero positive numbers having the same size.")
+			end
+		end
+
+		nLenRows = Len(pxRows)
+
+		if nLenRows != Len(pxNewRows)
+			Raise("Number of rows to replace must match new rows")
+		end
+
+		for k = 1 to nLenRows
+
+			nRow = pxRows[k]
+
+			if Len(pxNewRows[k]) != @nCols
+				Raise("Replacement row must match matrix columns")
+			end
+
+			@xContent[nRow] = pxNewRows[k]
+		end
+	end
+	  #------------------------------------#
+	 #  REPLACING ELEMENTS IN THE MATRIX  #
+	#------------------------------------#
+
+	# Replaces every cell equal to one number by another number, changing the matrix in place.
+	#
+	#   pnElm      the number to replace
+	#   pxNewElm   the new number, or written :By = n, or :ByMany = list to spread several values
+	#              over the occurrences
+	#   returns    nothing; the matrix changes in place
+	#   note       the occurrences are taken row by row
+	#   see        ReplaceElementByMany, ReplaceElementAt
+	#@ aka  Replacing all the occurrence of an element by a new element
+	def ReplaceElement(pnElm, pxNewElm)
+
+		bXT = false
+
+		if IsList(pxNewElm)
+
+			if IsString(pxNewElm[1])
+
+				if ( pxNewElm[1] = :ByMany or
+			     	     pxNewElm[1] = :WithMany or 
+			     	     pxNewElm[1] = :UsingMany )
+
+					pxNewElm[1] = :By
+
+				elseif ( pxNewElm[1] = :ByManyXT or
+			     	     pxNewElm[1] = :WithManyXT or 
+			     	     pxNewElm[1] = :UsingManyXT )
+
+					pxNewElm[1] = :ByXT
+					bXT = true
+				end
+
+			end
+
+
+			if StzIsTrue(IsByNamedParamList(pxNewElm))
+				pxNewElm = pxNewElm[2]
+			end
+
+			if not bXT
+				if IsNumber(pxNewElm)
+					vnTemp = []
+					vnTemp + pxNewElm
+					pxNewElm = vnTemp
+				end
+				this.ReplaceElementByMany(pnElm, pxNewElm)
+			else
+				
+				this.ReplaceElementByManyXT(pnElm, pxNewElm[2])
+			end
+
+			return
+		end
+
+		if StzIsTrue(CheckParams())
+			if IsList(pxNewElm) and StzIsTrue(IsByNamedParamList(pxNewElm))
+				pxNewElm = pxNewElm[2]
+			end
+
+			if not IsNumber(pxNewElm)
+				StzRaise("Incorrect param type! pnNewElm must be a number.")
+			end
+		end
+
+		for i = 1 to @nRows
+			for j = 1 to @nCols
+				if @xContent[i][j] = pnElm
+					@xContent[i][j] = pxNewElm
+				end
+			end
+		end
+	end
+		# Replaces every cell equal to one number by another number, changing the matrix in place.
+		#
+		#   pnElm      the number to replace
+		#   pxNewElm   the new number
+		#   returns    nothing; the matrix changes in place
+		#   see        ReplaceElement
+		def ReplaceAllOccurrences(pnElm, pxNewElm)
+			this.ReplaceElement(pnElm, pxNewElm)
+		end
+		# Replaces every cell equal to one number by another number, changing the matrix in place.
+		#
+		#   pnElm      the number to replace
+		#   pxNewElm   the new number
+		#   returns    nothing; the matrix changes in place
+		#   see        ReplaceElement
+		def ReplaceNumber(pnElm, pxNewElm)
+			this.ReplaceElement(pnElm, pxNewElm)
+		end
+	# Puts a new number in the cell at a position, changing the matrix in place.
+	#
+	#   pxRowCol   the position as [ row, column ]
+	#   pxNewElm    the new number
+	#   returns     nothing; the matrix changes in place
+	#   note        the old value is not checked
+	#   warning     raises R2 when the position is outside the matrix
+	#   see         ReplaceThisElementAt, ReplaceElementsAt
+	#@ aka  Replacing any element at the given position by a new element
+	def ReplaceElementAt(pxRowCol, pxNewElm)
+
+		if StzIsTrue(CheckParams())
+
+			if not (IsList(pxRowCol) and Len(pxRowCol) = 2 and
+				IsNumber(pxRowCol[1]) and IsNumber(pxRowCol[2]) )
+
+				StzRaise("Incorrect param types! panRowCol must be a pair of numbers.")
+			end
+
+			if IsList(pxNewElm) and StzIsTrue(IsByNamedParamList(pxNewElm))
+				pxNewElm = pxNewElm[2]
+			end
+
+			if not IsNumber(pxNewElm)
+				StzRaise("Incorrect param type! pnNewElm must be a number.")
+			end
+
+		end
+
+		nRow = pxRowCol[1]
+		nCol = pxRowCol[2]
+
+		@xContent[nRow][nCol] = pxNewElm
+	end
+		# Puts a new number in the cell at a position, changing the matrix in place.
+		#
+		#   pxRowCol   the position as [ row, column ]
+		#   pxNewElm    the new number
+		#   returns     nothing; the matrix changes in place
+		#   warning     raises R2 when the position is outside the matrix
+		#   see         ReplaceElementAt
+		def ReplaceNumberAt(pxRowCol, pxNewElm)
+			this.ReplaceElementAt(pxRowCol, pxNewElm)
+		end
+	# Puts a new number in the cell at a position only when it holds a given number, changing the matrix in place.
+	#
+	#   pnElm       the number the cell must hold
+	#   pxRowCol   the position as [ row, column ]
+	#   pxNewElm    the new number
+	#   returns     nothing; the matrix changes in place
+	#   note        the matrix is left unchanged in that case
+	#   warning     raises Can't proceed when the cell holds another number, instead of leaving it
+	#               alone
+	#   see         ReplaceElementAt
+	#@ aka  Replacing a given element by a new element, only if it exists at the given posisiton
+	def ReplaceThisElementAt(pnElm, pxRowCol, pxNewElm)
+
+		if StzIsTrue(CheckParams())
+
+			if not (IsList(pxRowCol) and Len(pxRowCol) = 2 and
+				IsNumber(pxRowCol[1]) and IsNumber(pxRowCol[2]) )
+
+				StzRaise("Incorrect param types! panRowCol must be a pair of numbers.")
+			end
+
+			if IsList(pxNewElm) and StzIsTrue(IsByNamedParamList(pxNewElm))
+				pxNewElm = pxNewElm[2]
+			end
+
+			if not IsNumber(pxNewElm)
+				StzRaise("Incorrect param type! pnNewElm must be a number.")
+			end
+
+		end
+
+		nRow = pxRowCol[1]
+		nCol = pxRowCol[2]
+
+		if @xContent[nRow][nCol] = pnElm
+			@xContent[nRow][nCol] = pxNewElm
+		else
+			StzRaise("Can't proceed! pnElm must be equal to the element in position panRowCol.")
+		end
+	end
+		# Puts a new number in the cell at a position only when it holds a given number, changing the matrix in place.
+		#
+		#   pnElm       the number the cell must hold
+		#   pxRowCol   the position as [ row, column ]
+		#   pxNewElm    the new number
+		#   returns     nothing; the matrix changes in place
+		#   warning     raises Can't proceed when the cell holds another number, instead of leaving
+		#               it alone
+		#   see         ReplaceThisElementAt
+		def ReplaceThisNumberAt(pnElm, pxRowCol, pxNewElm)
+			this.ReplaceThisElementAt(pnElm, pxRowCol, pxNewElm)
+		end
+	# Replaces the cells at several positions by one number, each only when it holds the matching number of a list.
+	#
+	#   pxElms    the numbers expected, the nth at the nth position
+	#   pxPos     the positions as [ row, column ] pairs
+	#   pxNewElm   the new number
+	#   returns    nothing; the matrix changes in place
+	#   note       a position that does not hold its number, or lies outside the matrix, is skipped
+	#              without a message
+	#   see        ReplaceThisElementAt, ReplaceElementsAt
+	#@ aka  Replacing the occureences of the given elements in the matrix by the given new element, only they exist at the given positions
+	def ReplaceTheseElementsAt(pxElms, pxPos, pxNewElm)
+
+		if StzIsTrue(CheckParams())
+			if not IsList(pxElms)
+				StzRaise("Incorrect param type! panElms must be a list.")
+			end
+	
+			if not IsList(pxPos)
+				StzRaise("Incorrect param type! panPos must be a list of position pairs.")
+			end
+
+			if IsList(pxNewElm) and StzIsTrue(IsByNamedParamList(pxNewElm))
+				pxNewElm = pxNewElm[2]
+			end
+
+			if not IsNumber(pxNewElm)
+				StzRaise("Incorrect param type! pnNewElm must be a number.")
+			end
+		end
+
+		nLen = Len(pxPos)
+	
+		for i = 1 to nLen
+			nRow = pxPos[i][1]
+			nCol = pxPos[i][2]
+	
+			if nRow <= @nRows and nCol <= @nCols
+				if i <= Len(pxElms)
+					if @xContent[nRow][nCol] = pxElms[i]
+						@xContent[nRow][nCol] = pxNewElm
+					end
+				end
+			end
+		end
+	end
+		# Replaces the cells at several positions by one number, each only when it holds the matching number of a list.
+		#
+		#   pxElms    the numbers expected, the nth at the nth position
+		#   pxPos     the positions as [ row, column ] pairs
+		#   pxNewElm   the new number
+		#   returns    nothing; the matrix changes in place
+		#   note       a position that does not hold its number is skipped without a message
+		#   see        ReplaceTheseElementsAt
+		def ReplaceTheseNumbersAt(pxElms, pxPos, pxNewElm)
+			this.ReplaceTheseElementsAt(pxElms, pxPos, pxNewElm)
+		end
+	  #--------------------------------#
+	 #  REPLACEMENT BY MANY ELEMENTS  #
+	#--------------------------------#
+
+	# Replaces the occurrences of a number, taken row by row, by a list of new numbers in order, changing the matrix in place.
+	#
+	#   pnElm        the number to replace
+	#   pxNewElms   the new numbers, the first for the first occurrence
+	#   returns      nothing; the matrix changes in place
+	#   note         extra new numbers are ignored and occurrences beyond the list are left as they
+	#                are
+	#   see          ReplaceElementByManyXT, ReplaceElement
+	#@ aka  Replacing all the occurrences of an element by the given new element
+	def ReplaceElementByMany(pnElm, pxNewElms)
+
+		if StzIsTrue(CheckParams())
+			if not IsNumber(pnElm)
+				StzRaise("Incorrect param type! pnElm must be a number.")
+			end
+
+			if not IsList(pxNewElms)
+				StzRaise("Incorrect param type! panNewElms must be a list of numbers.")
+			end
+		end
+
+		xPositions = this.FindElement(pnElm)
+		nLen = Len(xPositions)
+		nNewElmsLen = Len(pxNewElms)
+    
+		# Consider the minimum of occurrences and replacement values
+
+		nToReplace = @Min([nLen, nNewElmsLen])
+
+		for i = 1 to nToReplace
+			nRow = xPositions[i][1]
+			nCol = xPositions[i][2]
+			@xContent[nRow][nCol] = pxNewElms[i]
+		end
+	end
+		# Replaces the occurrences of a number, taken row by row, by a list of new numbers in order, changing the matrix in place.
+		#
+		#   pnElm        the number to replace
+		#   pxNewElms   the new numbers, the first for the first occurrence
+		#   returns      nothing; the matrix changes in place
+		#   note         extra new numbers are ignored and occurrences beyond the list are left as
+		#                they are
+		#   see          ReplaceElementByMany
+		def ReplaceAllOccurrencesByMany(pnElm, pxNewElms)
+			this.ReplaceElementByMany(pnElm, pxNewElms)
+		end
+		# Replaces the occurrences of a number, taken row by row, by a list of new numbers in order, changing the matrix in place.
+		#
+		#   pnElm        the number to replace
+		#   pxNewElms   the new numbers, the first for the first occurrence
+		#   returns      nothing; the matrix changes in place
+		#   note         extra new numbers are ignored and occurrences beyond the list are left as
+		#                they are
+		#   see          ReplaceElementByMany
+		def ReplaceNumberByMany(pnElm, pxNewElms)
+			this.ReplaceElementByMany(pnElm, pxNewElms)
+		end
+	def ReplaceElementByManyXT(pnElm, pxNewElms)
+
+		if StzIsTrue(CheckParams())
+			if not IsNumber(pnElm)
+				StzRaise("Incorrect param type! pnElm must be a number.")
+			end
+
+			if not IsList(pxNewElms)
+				StzRaise("Incorrect param type! panNewElms must be a list of numbers.")
+			end
+		end
+
+		xPositions = this.FindElement(pnElm)
+		nLen = Len(xPositions)
+		nNewElmsLen = Len(pxNewElms)
+
+		# If no replacement values, exit
+
+		if nNewElmsLen = 0 return end
+
+		# Replace all occurrences with cycling through replacement values
+
+		for i = 1 to nLen
+			nRow = xPositions[i][1]
+			nCol = xPositions[i][2]
+			nIndex = ((i-1) % nNewElmsLen) + 1  # Cycle through new elements
+			@xContent[nRow][nCol] = pxNewElms[nIndex]
+		end
+	end
+		def ReplaceAllOccurrencesXT(pnElm, pxNewElms)
+			this.ReplaceElementByManyXT(pnElm, pxNewElms)
+		end
+		def ReplaceNumberByManyXT(pnElm, pxNewElms)
+			this.ReplaceElementByManyXT(pnElm, pxNewElms)
+		end
+	# Replaces the cells at several positions by the numbers of a list, each only when it holds the matching expected number.
+	#
+	#   pxElms      the numbers expected, the nth at the nth position
+	#   pxPos       the positions as [ row, column ] pairs
+	#   pxNewElms   the new numbers, the nth for the nth position
+	#   returns      nothing; the matrix changes in place
+	#   note         positions that do not hold their expected number are skipped, and the shortest
+	#                of the three lists sets how many are tried
+	#   see          ReplaceTheseElementsAt, ReplaceElementsAtByMany
+	#@ aka  --
+	def ReplaceTheseElementsAtByMany(pxElms, pxPos, pxNewElms)
+
+		if StzIsTrue(CheckParams())
+
+			if not IsList(pxElms)
+				StzRaise("Incorrect param type! panElms must be a list.")
+			end
+
+			if not IsList(pxPos)
+				StzRaise("Incorrect param type! panPos must be a list of position pairs.")
+			end
+
+			if not IsList(pxNewElms)
+				StzRaise("Incorrect param type! panNewElms must be a list of numbers.")
+			end
+		end
+
+		nLen = Len(pxPos)
+		nElmsLen = Len(pxElms)
+		nNewElmsLen = Len(pxNewElms)
+
+		# Consider minimum of occurrences, elements, and replacement values
+
+		nToReplace = @Min([nLen, nElmsLen, nNewElmsLen])
+
+		for i = 1 to nToReplace
+
+			nRow = pxPos[i][1]
+			nCol = pxPos[i][2]
+
+			if nRow <= @nRows and nCol <= @nCols
+
+				if @xContent[nRow][nCol] = pxElms[i]
+					@xContent[nRow][nCol] = pxNewElms[i]
+				end
+
+			end
+		end
+	end
+		# Replaces the cells at several positions by the numbers of a list, each only when it holds the matching expected number.
+		#
+		#   pxElms      the numbers expected, the nth at the nth position
+		#   pxPos       the positions as [ row, column ] pairs
+		#   pxNewElms   the new numbers, the nth for the nth position
+		#   returns      nothing; the matrix changes in place
+		#   note         positions that do not hold their expected number are skipped
+		#   see          ReplaceTheseElementsAtByMany
+		def ReplaceTheseNumbersAtByMany(pxElms, pxPos, pxNewElms)
+			this.ReplaceTheseElementsAtByMany(pxElms, pxPos, pxNewElms)
+		end
+	def ReplaceTheseElementsAtByManyXT(pxElms, pxPos, pxNewElms)
+
+		if StzIsTrue(CheckParams())
+
+			if not IsList(pxElms)
+				StzRaise("Incorrect param type! panElms must be a list.")
+			end
+
+			if not IsList(pxPos)
+				StzRaise("Incorrect param type! panPos must be a list of position pairs.")
+			end
+
+			if not IsList(pxNewElms)
+				StzRaise("Incorrect param type! panNewElms must be a list of numbers.")
+			end
+
+		end
+
+		nLen = Len(pxPos)
+		nElmsLen = Len(pxElms)
+		nNewElmsLen = Len(pxNewElms)
+
+		# If no replacement values, exit
+
+		if nNewElmsLen = 0 return end
+
+		# Replace elements with cycling through replacement values
+
+		for i = 1 to @Min([nLen, nElmsLen])
+
+			nRow = pxPos[i][1]
+			nCol = pxPos[i][2]
+
+			if nRow <= @nRows and nCol <= @nCols
+				if @xContent[nRow][nCol] = pxElms[i]
+					nIndex = ((i-1) % nNewElmsLen) + 1  # Cycle through new elements
+					@xContent[nRow][nCol] = pxNewElms[nIndex]
+				end
+			end
+
+		end
+	end
+		def ReplaceTheseNumbersAtByManyXT(pxElms, pxPos, pxNewElms)
+			this.ReplaceTheseElementsAtByManyXT(pxElms, pxPos, pxNewElms)
+		end
+	# Puts one number, or a list of numbers in order, at several positions, changing the matrix in place.
+	#
+	#   pxPos     the positions as [ row, column ] pairs
+	#   pxBy        a number for every position, a list of numbers taken in order, :ByMany = list, or
+	#              :ByManyXT = list to cycle through the list
+	#   returns    nothing; the matrix changes in place
+	#   note       the old values are not checked
+	#   warning    raises R2 when a position is outside the matrix
+	#   see        ReplaceElementsAtByMany, ReplaceElementAt
+	#@ aka  --
+	def ReplaceElementsAt(pxPos, pxBy)
+
+		if StzIsTrue(CheckParams()) and IsList(pxBy)
+
+			# stzListNamedParams, NOT stzList: the named-param vocabulary lives on
+			# the dedicated class, and stzList exposes only a handful of it as
+			# convenience methods. Asking stzList for IsByManyNamedParam raised R14
+			# and took the whole ReplaceElementsAt / ReplaceSection family with it.
+			oList = new stzListNamedParams(pxBy)
+
+			if StzIsTrue(oList.IsByManyNamedParam())
+				this.ReplaceElementsAtByMany(pxPos, pxBy[2])
+				return
+
+			elseif StzIsTrue(oList.IsByManyXTNamedParam()) or StzIsTrue(oList.IsByXTNamedParam())
+				this.ReplaceElementsAtByManyXT(pxPos, pxBy[2])
+				return
+			end
+
+			if StzIsTrue(oList.IsByNamedParam())
+				pxBy = pxBy[2]
+			end
+
+			if IsList(pxBy)
+				this.ReplaceElementsAtByMany(pxPos, pxBy)
+				return
+			end
+
+			if not IsNumber(pxBy)
+				StzRaise("Incorrect param type! pBy must be a number.")
+			end
+
+		end
+
+		# Doing the job
+
+		nLen = Len(pxPos)
+
+		for i = 1 to nLen
+			@xContent[ pxPos[i][1] ][ pxPos[i][2] ] = pxBy
+		end
+	end
+	# Puts the numbers of a list, in order, at several positions, changing the matrix in place.
+	#
+	#   pxPos     the positions as [ row, column ] pairs
+	#   pxMany    the new numbers, the nth for the nth position
+	#   returns    nothing; the matrix changes in place
+	#   note       the shorter of the two lists sets how many cells change
+	#   see        ReplaceElementsAt
+	def ReplaceElementsAtByMany(pxPos, pxMany)
+
+		if StzIsTrue(CheckParams())
+			if not ( IsList(pxMany) and StzIsTrue(@IsListOfNumbers(pxMany)) )
+				StzRaise("Incorrect param type! panMany must be a list of numbers.")
+			end
+		end
+
+		nMin = @Min([ Len(pxPos), Len(pxMany) ])
+
+		for i = 1 to nMin
+			@xContent[ pxPos[i][1] ][ pxPos[i][2] ] = pxMany[i]
+		end
+	end
+	def ReplaceElementsAtByManyXT(pxPos, pxByMany)
+
+		nLen = Len(pxPos)
+		nNewElmsLen = Len(pxByMany)
+
+		# If no replacement values, exit
+
+		if nNewElmsLen = 0 return end
+
+		# Replace all occurrences with cycling through replacement values
+
+		for i = 1 to nLen
+			nRow = pxPos[i][1]
+			nCol = pxPos[i][2]
+			nIndex = ((i-1) % nNewElmsLen) + 1  # Cycle through new elements
+			@xContent[nRow][nCol] = pxByMany[nIndex]
+		end
+	end
+	# Sets every cell of the rectangle between two corners to one number, but changes the wrong cells on a non-square rectangle today.
+	#
+	#   pxStart   the first corner [ row, column ]
+	#   pxEnd     the last corner [ row, column ]
+	#   pxBy        the new number
+	#   returns    nothing; the matrix changes in place
+	#   note       a square rectangle such as [ 1, 1 ] to [ 2, 2 ] is right
+	#   warning    takes the cells from FindElementsInSection, whose pairs are [ column, row ]: on a
+	#              3x3 matrix ReplaceSection([ 1, 1 ], [ 1, 3 ], 0) zeroes column 1 instead of row
+	#              1, and on a 2x3 matrix it raises R2 after changing some cells
+	#   see        ReplaceElementInSection, SubMatrix
+	def ReplaceSection(pxStart, pxEnd, pxBy)
+		xElmsPos = this.FindElementsInSection(pxStart, pxEnd)
+		this.ReplaceElementsAt(xElmsPos, pxBy)
+	end
+	# Fills the rectangle between two corners with a list of numbers in order, but reads the cells in the wrong order today.
+	#
+	#   pxStart   the first corner [ row, column ]
+	#   pxEnd     the last corner [ row, column ]
+	#   pxMany     the new numbers, taken in order
+	#   returns    nothing; the matrix changes in place
+	#   note       the shorter of the two lists sets how many cells change
+	#   warning    takes the cells from FindElementsInSection, whose pairs are [ column, row ]: a
+	#              square rectangle is filled down each column in turn, and a non-square rectangle
+	#              changes the wrong cells
+	#   see        ReplaceSection, ReplaceElementsAtByMany
+	def ReplaceSectionByMany(pxStart, pxEnd, pxMany)
+		xElmsPos = this.FindElementsInSection(pxStart, pxEnd)
+		this.ReplaceElementsAtByMany(xElmsPos, pxMany)
+	end
+		# Fills the rectangle between two corners with a list of numbers in order, but reads the cells in the wrong order today.
+		#
+		#   pxStart   the first corner [ row, column ]
+		#   pxEnd     the last corner [ row, column ]
+		#   pxMany     the new numbers, taken in order
+		#   returns    nothing; the matrix changes in place
+		#   warning    takes the cells from FindElementsInSection, whose pairs are [ column, row ]:
+		#              a square rectangle is filled down each column in turn, and a non-square
+		#              rectangle changes the wrong cells
+		#   see        ReplaceSectionByMany
+		def ReplaceElementsInSectionByMany(pxStart, pxEnd, pxMany)
+			this.ReplaceSectionByMany(pxStart, pxEnd, pxMany)
+		end
+	# Replaces every cell equal to one number inside a rectangle by another number, changing the matrix in place.
+	#
+	#   pnElm      the number to replace
+	#   pxStart   the first corner [ row, column ]
+	#   pxEnd     the last corner [ row, column ]
+	#   pxBy        the new number, or :ByMany = list
+	#   returns    nothing; the matrix changes in place
+	#   note       the corners are included; cells outside the rectangle are not touched
+	#   see        ReplaceTheseElementsInSection, ReplaceElementAt
+	def ReplaceElementInSection(pnElm, pxStart, pxEnd, pxBy)
+		xElmsPos = this.FindElementInSection(pnElm, pxStart, pxEnd)
+		this.ReplaceElementsAt(xElmsPos, pxBy)
+	end
+		# Replaces every cell equal to one number inside a rectangle by another number, changing the matrix in place.
+		#
+		#   pnElm      the number to replace
+		#   pxStart   the first corner [ row, column ]
+		#   pxEnd     the last corner [ row, column ]
+		#   pxBy        the new number
+		#   returns    nothing; the matrix changes in place
+		#   note       cells outside the rectangle are not touched
+		#   see        ReplaceElementInSection
+		def ReplaceThisElementInSection(pnElm, pxStart, pxEnd, pxBy)
+			this.ReplaceElementInSection(pnElm, pxStart, pxEnd, pxBy)
+		end
+	# Replaces the occurrences of a number inside a rectangle by a list of new numbers in order, changing the matrix in place.
+	#
+	#   pnElm      the number to replace
+	#   pxStart   the first corner [ row, column ]
+	#   pxEnd     the last corner [ row, column ]
+	#   pxMany     the new numbers, the first for the first occurrence
+	#   returns    nothing; the matrix changes in place
+	#   note       the shorter of the two lists sets how many cells change
+	#   see        ReplaceElementInSection, ReplaceElementsAtByMany
+	def ReplaceElementInSectionByMany(pnElm, pxStart, pxEnd, pxMany)
+		# pnElm was being DROPPED here -- the call passed only the bounds into a
+		# method that takes (element, start, end), so it raised R20. Its sibling
+		# ReplaceElementInSection above has the call right.
+		xElmsPos = this.FindElementInSection(pnElm, pxStart, pxEnd)
+		this.ReplaceElementsAtByMany(xElmsPos, pxMany)
+	end
+		# Replaces the occurrences of a number inside a rectangle by a list of new numbers in order, changing the matrix in place.
+		#
+		#   pnElm      the number to replace
+		#   pxStart   the first corner [ row, column ]
+		#   pxEnd     the last corner [ row, column ]
+		#   pxMany     the new numbers, the first for the first occurrence
+		#   returns    nothing; the matrix changes in place
+		#   note       the shorter of the two lists sets how many cells change
+		#   see        ReplaceElementInSectionByMany
+		def ReplaceThisElementInSectionByMany(pnElm, pxStart, pxEnd, pxMany)
+			this.ReplaceElementInSectionByMany(pnElm, pxStart, pxEnd, pxMany)
+		end
+	def ReplaceElementInSectionByManyXT(pnElm, pxStart, pxEnd, pxMany)
+		# same dropped element as ReplaceElementInSectionByMany above
+		xElmsPos = this.FindElementInSection(pnElm, pxStart, pxEnd)
+		this.ReplaceElementsAtByManyXT(xElmsPos, pxMany)
+	end
+		def ReplaceThisElementInSectionByManyXT(pnElm, pxStart, pxEnd, pxMany)
+			this.ReplaceElementInSectionByManyXT(pnElm, pxStart, pxEnd, pxMany)
+		end
+	# Replaces every cell inside a rectangle that equals any of several numbers by one new number, in place.
+	#
+	#   pxElms    the numbers to replace
+	#   pxStart   the first corner [ row, column ]
+	#   pxEnd     the last corner [ row, column ]
+	#   pxBy        the new number
+	#   returns    nothing; the matrix changes in place
+	#   note       cells outside the rectangle are not touched
+	#   see        ReplaceElementInSection, FindTheseElementsInSection
+	def ReplaceTheseElementsInSection(pxElms, pxStart, pxEnd, pxBy)
+		xElmsPos = this.FindTheseElementsInSection(pxElms, pxStart, pxEnd)
+		this.ReplaceElementsAt(xElmsPos, pxBy)
+	end
+	# Replaces the cells inside a rectangle that equal any of several numbers by a list of new numbers in order, in place.
+	#
+	#   pxElms    the numbers to replace
+	#   pxStart   the first corner [ row, column ]
+	#   pxEnd     the last corner [ row, column ]
+	#   pxMany     the new numbers, taken in order
+	#   returns    nothing; the matrix changes in place
+	#   note       the cells are taken row by row; the shorter of the two lists sets how many cells
+	#              change
+	#   see        ReplaceTheseElementsInSection
+	def ReplaceTheseElementsInSectionByMany(pxElms, pxStart, pxEnd, pxMany)
+		xElmsPos = this.FindTheseElementsInSection(pxElms, pxStart, pxEnd)
+		this.ReplaceElementsAtByMany(xElmsPos, pxMany)
+	end
+	def ReplaceTheseElementsInSectionByManyXT(pxElms, pxStart, pxEnd, pxMany)
+		xElmsPos = this.FindTheseElementsInSection(pxElms, pxStart, pxEnd)
+		this.ReplaceElementsAtByManyXT(xElmsPos, pxMany)
+	end
+
+	  #-----------------------------#
+	 # Specialized Data Extraction #
+	#-----------------------------#
+
+	# Returns the main diagonal, the cells from the top left down, as a list of numbers.
+	#
+	#   returns    a list of min(rows, columns) numbers
+	#   note       the matrix is not changed
+	#   see        Diagonal2, Trace
+	#@ aka  Extracts diagonal elements
+	def Diagonal
+
+		nMin = @Min([ @nRows, @nCols ])
+		xDiagonal = []
+
+		for i = 1 to nMin
+			xDiagonal + @xContent[i][i]
+		end
+
+		return xDiagonal
+	end
+		# Returns the main diagonal, the cells from the top left down; the numbered form that pairs with Diagonal2.
+		#
+		#   returns    a list of min(rows, columns) numbers, the same as Diagonal
+		#   note       the matrix is not changed; a matrix that is not square gives its leading cells
+		#   see        Diagonal, Diagonal2
+		#   example    ? @@( o1.Diagonal1() )
+		#              #--> [ 1, 5 ]
+		def Diagonal1
+			return this.Diagonal()
+		end
+	# Returns the secondary diagonal, the cells from the top right down, as a list of numbers.
+	#
+	#   returns    a list of min(rows, columns) numbers
+	#   note       the matrix is not changed
+	#   see        Diagonal, AddInDiagonal2
+	#@ aka  Secondary diagonal elements
+	def Diagonal2
+
+		nMin = @Min([@nRows, @nCols])
+		xDiagonal = []
+
+		for i = 1 to nMin
+			xDiagonal + @xContent[i][@nCols - i + 1]
+		end
+
+		return xDiagonal
+	end
+	  #-----------------------#
+	 # Advanced Calculations #
+	#-----------------------#
+
+	# Returns the determinant of a square matrix, the signed volume factor of the transformation it describes.
+	#
+	#   returns    a number
+	#   note       raises an error unless the matrix is square; the engine does the work, with a
+	#              recursive Ring fallback efficient up to about 10x10
+	#   see        Inverse, Rank, Trace
+	#@ aka  Recursive method for calculating determinant ~> Efficient up to ~10x10 matrices
+	def Determinant
+
+		# Only handle square matrices
+
+		if @nRows != @nCols
+			Raise("Determinant is only defined for square matrices")
+		end
+
+		# Engine fast path
+		this._EnsureEngineMatrix()
+		if not StzIsNullValue(@nEngineMatrix)
+			return StzEngineMatrixDeterminant(@nEngineMatrix)
+		end
+
+		# Base cases
+
+		if @nRows = 1
+			return @xContent[1][1]
+		end
+
+		if @nRows = 2
+
+			return  @xContent[1][1] * @xContent[2][2] - 
+				@xContent[1][2] * @xContent[2][1]
+		end
+
+		# Recursive calculation for larger matrices
+
+		nDeterminant = 0
+		nSign = 1
+
+		for j = 1 to @nCols
+
+			# Create submatrix
+
+			xSubMatrix = []
+
+			for k = 2 to @nRows
+
+				xRow = []
+
+				for l = 1 to @nCols
+					if l != j
+						xRow + @xContent[k][l]
+					end
+				end
+
+				xSubMatrix + xRow
+			end
+
+			# Recursive determinant calculation
+
+			nDeterminant += nSign * @xContent[1][j] * 
+                        		StzMatrixQ(xSubMatrix).Determinant()
+
+			nSign *= -1
+		end
+
+		return nDeterminant
+	end
+	# Returns the coefficients x that minimise the length of A x - b, where this matrix is A, using Householder QR.
+	#
+	#   pxB       the observations, a list with one number per row
+	#   returns    a list of one coefficient per column; an empty list when the columns are
+	#              dependent
+	#   note       the LeastSquares and BestFitFor forms answer the same; the matrix is not changed
+	#   warning    raises an error when the length of panB differs from the row count, or when there
+	#              are fewer rows than columns
+	#   see        MinimumNormSolutionFor, SolveFor
+	#@ aka  Simple Gaussian elimination for matrix inversion ~> Reliable up to ~50x50 matrices
+	def LeastSquaresFor(pxB)
+
+		if not IsList(pxB) or Len(pxB) != @nRows
+			StzRaise("LeastSquaresFor: give me one observation per row (" +
+			         StzTextOf(@nRows) + " expected, got " + StzTextOf(Len(pxB)) + ").")
+		end
+
+		if @nRows < @nCols
+			StzRaise("LeastSquaresFor: an underdetermined system (" + StzTextOf(@nRows) +
+			         " equations, " + StzTextOf(@nCols) + " unknowns) has infinitely many " +
+			         "exact solutions; least squares does not choose between them.")
+		end
+
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+
+		xBLs = []
+		for iLs = 1 to @nRows
+			xBLs + [ pxB[iLs] ]
+		end
+		nBLs = StzEngineMatrixNewFromList(@nRows, 1, xBLs)
+		if StzIsTrue(StzIsNullValue(nBLs))
+			return []
+		end
+
+		nXLs = StzEngineMatrixLeastSquares(@nEngineMatrix, nBLs)
+		StzEngineMatrixFree(nBLs)
+		if StzIsTrue(StzIsNullValue(nXLs))
+			return []
+		end
+
+		vnXLs = []
+		for nJLs = 1 to @nCols
+			vnXLs + StzEngineMatrixGet(nXLs, nJLs - 1, 0)
+		end
+		StzEngineMatrixFree(nXLs)
+		return vnXLs
+	end
+		#< @FunctionAlternativeForms
+
+		def LeastSquares(pxB)
+			return this.LeastSquaresFor(pxB)
+		end
+		def BestFitFor(pxB)
+			return this.LeastSquaresFor(pxB)
+		end
+	# Returns a real square root of any square matrix, symmetric or not, built from its Schur form.
+	#
+	#   returns    a list of rows, the root
+	#   note       the Q form returns a stzMatrix; the matrix is not changed
+	#   warning    raises an error when the matrix has a negative real eigenvalue, whose root is
+	#              complex, and it also refuses the nilpotent matrix [ [ 0, 1 ], [ 0, 0 ] ]
+	#   see        MatrixSquareRoot, MatrixLog
+		#>
+	#@ aka  THE MOORE-PENROSE PSEUDO-INVERSE, A+. Works for ANY shape and ANY rank -- wide, tall, square, singular -- which is what makes it the true generalisation of an inverse rather than a fallback for one.
+	def GeneralSquareRoot
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("GeneralSquareRoot: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nGsV = StzEngineMatrixSqrtGeneral(@nEngineMatrix)
+		if StzIsTrue(StzIsNullValue(nGsV))
+			StzRaise("GeneralSquareRoot: refused. A negative real eigenvalue has a " +
+				"square root, but a COMPLEX one, and this returns real matrices. " +
+				"(A complex eigenvalue PAIR is fine -- only a lone negative real is " +
+				"the obstacle.)")
+		end
+		xGsV = this._MatrixFromHandle(nGsV)
+		StzEngineMatrixFree(nGsV)
+		return xGsV
+	end
+		def GeneralSquareRootQ
+			return new stzMatrix(this.GeneralSquareRoot())
+		end
+	# Returns the matrix cotangent, cos(A) times the inverse of sin(A), as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the function of the matrix, not of each element; the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and for every singular matrix (an
+	#              eigenvalue at 0 or at k*pi makes sin(A) singular)
+	#   see        MatrixTan, MatrixCoth
+	#@ aka  THE MATRIX COTANGENT, and its hyperbolic partner.
+	def MatrixCot
+		return this._Cotangent(:Circular)
+	end
+		def MatrixCotQ
+			return new stzMatrix(this.MatrixCot())
+		end
+	# Returns the hyperbolic matrix cotangent, cosh(A) times the inverse of sinh(A), as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the function of the matrix, not of each element; the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and for every singular matrix,
+	#              because sinh(A) is singular at an eigenvalue 0
+	#   see        MatrixCot, MatrixTanh
+	def MatrixCoth
+		return this._Cotangent(:Hyperbolic)
+	end
+		def MatrixCothQ
+			return new stzMatrix(this.MatrixCoth())
+		end
+	def _Cotangent(ptMode)
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("MatrixCot: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		if ptMode = :Circular
+			nCtV = StzEngineMatrixCot(@nEngineMatrix)
+		else
+			nCtV = StzEngineMatrixCoth(@nEngineMatrix)
+		end
+		if StzIsTrue(StzIsNullValue(nCtV))
+			StzRaise("MatrixCot: refused -- the sine being divided by is singular here. " +
+				"For MatrixCot() that means an eigenvalue at k*pi, WHICH INCLUDES ZERO, " +
+				"so every singular matrix is out of reach -- the same narrow domain as " +
+				"MatrixCsc(), and for the same reason. Note that MatrixTan() would be " +
+				"answered on this matrix: it divides by the cosine instead.")
+		end
+		xCtV = this._MatrixFromHandle(nCtV)
+		StzEngineMatrixFree(nCtV)
+		return xCtV
+	end
+	# Returns the matrix secant, the inverse of cos(A), as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the function of the matrix, not of each element; the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and when an eigenvalue sits at pi/2
+	#              + k*pi where cos(A) is singular
+	#   see        MatrixCsc, MatrixCos
+	#@ aka  THE MATRIX SECANT AND COSECANT, and their hyperbolic partners.
+	def MatrixSec
+		return this._Reciprocal("sec")
+	end
+		def MatrixSecQ
+			return new stzMatrix(this.MatrixSec())
+		end
+	# Returns the matrix cosecant, the inverse of sin(A), as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the function of the matrix, not of each element; the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and for every singular matrix
+	#              because sin(A) is singular at an eigenvalue 0
+	#   see        MatrixSec, MatrixSin
+	def MatrixCsc
+		return this._Reciprocal("csc")
+	end
+		def MatrixCscQ
+			return new stzMatrix(this.MatrixCsc())
+		end
+	# Returns the hyperbolic matrix secant, the inverse of cosh(A), as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the function of the matrix, not of each element; the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square; a real spectrum never makes cosh(A)
+	#              singular
+	#   see        MatrixSec, MatrixCosh
+	def MatrixSech
+		return this._Reciprocal("sech")
+	end
+		def MatrixSechQ
+			return new stzMatrix(this.MatrixSech())
+		end
+	# Returns the hyperbolic matrix cosecant, the inverse of sinh(A), as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the function of the matrix, not of each element; the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and for every singular matrix
+	#              because sinh(A) is singular at an eigenvalue 0
+	#   see        MatrixCsc, MatrixSinh
+	def MatrixCsch
+		return this._Reciprocal("csch")
+	end
+		def MatrixCschQ
+			return new stzMatrix(this.MatrixCsch())
+		end
+	def _Reciprocal(tWhich)
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("MatrixSec/MatrixCsc: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		if tWhich = "sec"
+			nRcV = StzEngineMatrixSec(@nEngineMatrix)
+		elseif tWhich = "csc"
+			nRcV = StzEngineMatrixCsc(@nEngineMatrix)
+		elseif tWhich = "sech"
+			nRcV = StzEngineMatrixSech(@nEngineMatrix)
+		else
+			nRcV = StzEngineMatrixCsch(@nEngineMatrix)
+		end
+		if StzIsTrue(StzIsNullValue(nRcV))
+			StzRaise("MatrixSec/MatrixCsc: refused -- the function being inverted is " +
+				"singular here. For MatrixSec() that means an eigenvalue at pi/2 + " +
+				"k*pi, exactly where sec(x) is undefined. For MatrixCsc() it means an " +
+				"eigenvalue at k*pi, WHICH INCLUDES ZERO -- so every singular matrix " +
+				"is out of reach, and that is the narrowest domain in this family.")
+		end
+		xRcV = this._MatrixFromHandle(nRcV)
+		StzEngineMatrixFree(nRcV)
+		return xRcV
+	end
+	# Returns the matrix arcsecant, the arccosine of the inverse, as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, for a singular matrix, and unless
+	#              every eigenvalue lies strictly outside [-1, 1]
+	#   see        MatrixAcsc, MatrixAcos
+	#@ aka  THE MATRIX ARCSECANT AND ARCCOSECANT, and their hyperbolic partners.
+	def MatrixAsec
+		return this._ArcReciprocal("asec")
+	end
+		def MatrixAsecQ
+			return new stzMatrix(this.MatrixAsec())
+		end
+	# Returns the matrix arccosecant, the arcsine of the inverse, as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, for a singular matrix, and unless
+	#              every eigenvalue lies strictly outside [-1, 1]
+	#   see        MatrixAsec, MatrixAsin
+	def MatrixAcsc
+		return this._ArcReciprocal("acsc")
+	end
+		def MatrixAcscQ
+			return new stzMatrix(this.MatrixAcsc())
+		end
+	# Returns the hyperbolic matrix arcsecant, the hyperbolic arccosine of the inverse, as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and unless every eigenvalue is
+	#              positive and at most 1 (a singular matrix raises)
+	#   see        MatrixAsec, MatrixAcosh
+	def MatrixAsech
+		return this._ArcReciprocal("asech")
+	end
+		def MatrixAsechQ
+			return new stzMatrix(this.MatrixAsech())
+		end
+	# Returns the hyperbolic matrix arccosecant, the hyperbolic arcsine of the inverse, as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and for a singular matrix; both
+	#              signs of eigenvalue are accepted
+	#   see        MatrixAcsc, MatrixAsinh
+	def MatrixAcsch
+		return this._ArcReciprocal("acsch")
+	end
+		def MatrixAcschQ
+			return new stzMatrix(this.MatrixAcsch())
+		end
+	def _ArcReciprocal(tWhich)
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("MatrixAsec/MatrixAcsc: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		if tWhich = "asec"
+			nArV = StzEngineMatrixAsec(@nEngineMatrix)
+		elseif tWhich = "acsc"
+			nArV = StzEngineMatrixAcsc(@nEngineMatrix)
+		elseif tWhich = "asech"
+			nArV = StzEngineMatrixAsech(@nEngineMatrix)
+		else
+			nArV = StzEngineMatrixAcsch(@nEngineMatrix)
+		end
+		if StzIsTrue(StzIsNullValue(nArV))
+			StzRaise("MatrixAsec/MatrixAcsc: refused -- for one of two distinct reasons. " +
+				"Either the matrix is SINGULAR, and all four of these go through the " +
+				"inverse; or its eigenvalues are in the wrong half. MatrixAsec() and " +
+				"MatrixAcsc() want every eigenvalue OUTSIDE the unit interval -- the " +
+				"exact complement of what MatrixAsin() and MatrixAcos() want -- and " +
+				"MatrixAsech() wants them positive and inside it, 0 < L <= 1. Note the " +
+				"boundary |L| = 1 belongs to NEITHER circular reciprocal: MatrixAsin() " +
+				"and MatrixAsec() both pass through (I - A^2)^(-1/2), which dies exactly " +
+				"there -- though MatrixAsech(), built on a forward square root, takes " +
+				"L = 1 without trouble.")
+		end
+		xArV = this._MatrixFromHandle(nArV)
+		StzEngineMatrixFree(nArV)
+		return xArV
+	end
+	# Returns the matrix arccotangent, pi/2 times the identity minus the arctangent, as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and where MatrixAtan raises; a
+	#              singular matrix is accepted, and an eigenvalue 0 gives pi/2
+	#   see        MatrixAtan, MatrixAcoth
+	#@ aka  THE MATRIX ARCCOTANGENT, and its hyperbolic partner.
+	def MatrixAcot
+		return this._Arccotangent(:Circular)
+	end
+		def MatrixAcotQ
+			return new stzMatrix(this.MatrixAcot())
+		end
+	# Returns the hyperbolic matrix arccotangent, the hyperbolic arctangent of the inverse, as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, for a singular matrix, and unless
+	#              every eigenvalue lies strictly outside [-1, 1]
+	#   see        MatrixAcot, MatrixAtanh
+	#@ aka  -- AND HERE THERE IS NO SUBTRACTION TO TAKE --
+	def MatrixAcoth
+		return this._Arccotangent(:Hyperbolic)
+	end
+		def MatrixAcothQ
+			return new stzMatrix(this.MatrixAcoth())
+		end
+	def _Arccotangent(ptMode)
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("MatrixAcot: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		if ptMode = :Circular
+			nAcV = StzEngineMatrixAcot(@nEngineMatrix)
+		else
+			nAcV = StzEngineMatrixAcoth(@nEngineMatrix)
+		end
+		if StzIsTrue(StzIsNullValue(nAcV))
+			if ptMode = :Circular
+				StzRaise("MatrixAcot: refused -- and only where MatrixAtan() is, since " +
+					"this is the subtraction (pi/2)I - atan(A) and not a second " +
+					"algorithm. A SINGULAR MATRIX IS NOT THE PROBLEM: acot(0) = pi/2, " +
+					"and it is answered.")
+			else
+				StzRaise("MatrixAcoth: refused -- this one genuinely needs the matrix " +
+					"INVERTIBLE, because acoth(A) = atanh(A^-1) is its only real route. " +
+					"atanh wants |x| < 1 and acoth wants |x| > 1, disjoint domains " +
+					"joined only by an imaginary constant, so there is no subtraction " +
+					"to take as there was for MatrixAcot(). An eigenvalue at 1 or -1 " +
+					"refuses it too, inherited from MatrixAtanh().")
+			end
+		end
+		xAcV = this._MatrixFromHandle(nAcV)
+		StzEngineMatrixFree(nAcV)
+		return xAcV
+	end
+	# Returns the matrix arcsine as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and unless every eigenvalue lies
+	#              strictly between -1 and 1 (an eigenvalue 1 raises)
+	#   see        MatrixAcos, MatrixAsinh
+	#@ aka  THE MATRIX ARCSINE AND ARCCOSINE.
+	def MatrixAsin
+		return this._ArcTrig("asin")
+	end
+		def MatrixAsinQ
+			return new stzMatrix(this.MatrixAsin())
+		end
+	# Returns the matrix arccosine, pi/2 times the identity minus the arcsine, as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and unless every eigenvalue lies
+	#              strictly between -1 and 1
+	#   see        MatrixAsin, MatrixAcosh
+	def MatrixAcos
+		return this._ArcTrig("acos")
+	end
+		def MatrixAcosQ
+			return new stzMatrix(this.MatrixAcos())
+		end
+	# Returns the hyperbolic matrix arcsine as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square; any real eigenvalue is accepted, but
+	#              a complex pair can still be refused
+	#   see        MatrixAsin, MatrixAcosh
+	#@ aka  THE HYPERBOLIC ARCSINE AND ARCCOSINE, both closed forms in the logarithm:
+	def MatrixAsinh
+		return this._ArcTrig("asinh")
+	end
+		def MatrixAsinhQ
+			return new stzMatrix(this.MatrixAsinh())
+		end
+	# Returns the hyperbolic matrix arccosine as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and unless every eigenvalue is at
+	#              least 1
+	#   see        MatrixAcos, MatrixAsinh
+	def MatrixAcosh
+		return this._ArcTrig("acosh")
+	end
+		def MatrixAcoshQ
+			return new stzMatrix(this.MatrixAcosh())
+		end
+	def _ArcTrig(tWhich)
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("MatrixAsin/MatrixAcos: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		if tWhich = "asin"
+			nArV = StzEngineMatrixAsin(@nEngineMatrix)
+		elseif tWhich = "acos"
+			nArV = StzEngineMatrixAcos(@nEngineMatrix)
+		elseif tWhich = "asinh"
+			nArV = StzEngineMatrixAsinh(@nEngineMatrix)
+		else
+			nArV = StzEngineMatrixAcosh(@nEngineMatrix)
+		end
+		if StzIsTrue(StzIsNullValue(nArV))
+			StzRaise("MatrixAsin/MatrixAcos/MatrixAsinh/MatrixAcosh: refused. The " +
+				"circular pair needs every eigenvalue INSIDE [-1, 1] -- asin(2) has no " +
+				"real value and neither has the arcsine of a matrix with an eigenvalue " +
+				"at 2. MatrixAcosh() wants the RAY [1, inf) -- positive and at least " +
+				"one, NOT the two-sided outside: an eigenvalue at -2 is refused too, by " +
+				"the logarithm rather than the square root. " +
+				"MatrixAsinh() asks least of all, but wants a REAL spectrum: real " +
+				"entries are not the same thing, and a complex pair can still decline.")
+		end
+		xArV = this._MatrixFromHandle(nArV)
+		StzEngineMatrixFree(nArV)
+		return xArV
+	end
+	# Returns the matrix arctangent as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and when an eigenvalue lies on the
+	#              imaginary axis beyond +i or -i
+	#   see        MatrixAtanh, MatrixTan
+	#@ aka  THE MATRIX ARCTANGENT.
+	def MatrixAtan
+		return this._ArcTangent("atan")
+	end
+		def MatrixAtanQ
+			return new stzMatrix(this.MatrixAtan())
+		end
+	# Returns the hyperbolic matrix arctangent as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and unless every eigenvalue lies
+	#              strictly between -1 and 1
+	#   see        MatrixAtan, MatrixTanh
+	#@ aka  THE HYPERBOLIC ARCTANGENT: (1/2) [ MatrixLog(I + A) - MatrixLog(I - A) ].
+	def MatrixAtanh
+		return this._ArcTangent("atanh")
+	end
+		def MatrixAtanhQ
+			return new stzMatrix(this.MatrixAtanh())
+		end
+	def _ArcTangent(tWhich)
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("MatrixAtan/MatrixAtanh: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		if tWhich = "atan"
+			nAtV = StzEngineMatrixAtan(@nEngineMatrix)
+		else
+			nAtV = StzEngineMatrixAtanh(@nEngineMatrix)
+		end
+		if StzIsTrue(StzIsNullValue(nAtV))
+			StzRaise("MatrixAtan/MatrixAtanh: refused. For the circular arctangent " +
+				"that means an eigenvalue on the imaginary axis beyond +/- i, which " +
+				"are its BRANCH POINTS -- there is no principal value there. For the " +
+				"hyperbolic one it means an eigenvalue of +/- 1, where atanh runs to " +
+				"infinity exactly as atanh(1) does.")
+		end
+		xAtV = this._MatrixFromHandle(nAtV)
+		StzEngineMatrixFree(nAtV)
+		return xAtV
+	end
+	# Returns the matrix tangent, sin(A) times the inverse of cos(A), as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and when an eigenvalue sits at pi/2
+	#              + k*pi where cos(A) is singular
+	#   see        MatrixTanh, MatrixCot
+	#@ aka  THE MATRIX TANGENT: MatrixSin() * MatrixCos()^-1.
+	def MatrixTan
+		return this._Tangent("tan")
+	end
+		def MatrixTanQ
+			return new stzMatrix(this.MatrixTan())
+		end
+	# Returns the hyperbolic matrix tangent, sinh(A) times the inverse of cosh(A), as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square; a real spectrum never makes it fail
+	#   see        MatrixTan, MatrixCoth
+	#@ aka  THE HYPERBOLIC TANGENT: MatrixSinh() * MatrixCosh()^-1.
+	def MatrixTanh
+		return this._Tangent("tanh")
+	end
+		def MatrixTanhQ
+			return new stzMatrix(this.MatrixTanh())
+		end
+	def _Tangent(tWhich)
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("MatrixTan/MatrixTanh: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		if tWhich = "tan"
+			nTnV = StzEngineMatrixTan(@nEngineMatrix)
+		else
+			nTnV = StzEngineMatrixTanh(@nEngineMatrix)
+		end
+		if StzIsTrue(StzIsNullValue(nTnV))
+			StzRaise("MatrixTan/MatrixTanh: refused -- the cosine of this matrix is " +
+				"singular, so the tangent does not exist. For the circular tangent " +
+				"that means an eigenvalue at pi/2 + k*pi, exactly as tan(pi/2) is " +
+				"undefined; for the hyperbolic one it takes a purely imaginary " +
+				"eigenvalue, which a real spectrum cannot produce.")
+		end
+		xTnV = this._MatrixFromHandle(nTnV)
+		StzEngineMatrixFree(nTnV)
+		return xTnV
+	end
+	# Returns the hyperbolic matrix sine as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the function of the matrix, not of each element; the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square
+	#   see        MatrixCosh, MatrixSin
+	#@ aka  THE HYPERBOLIC MATRIX SINE AND COSINE.
+	def MatrixSinh
+		return this._Hyperbolic("sinh")
+	end
+		def MatrixSinhQ
+			return new stzMatrix(this.MatrixSinh())
+		end
+	# Returns the hyperbolic matrix cosine as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the function of the matrix, not of each element; the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square
+	#   see        MatrixSinh, MatrixCos
+	def MatrixCosh
+		return this._Hyperbolic("cosh")
+	end
+		def MatrixCoshQ
+			return new stzMatrix(this.MatrixCosh())
+		end
+	def _Hyperbolic(tWhich)
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("MatrixSinh/MatrixCosh: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		if tWhich = "sinh"
+			nHyV = StzEngineMatrixSinh(@nEngineMatrix)
+		else
+			nHyV = StzEngineMatrixCosh(@nEngineMatrix)
+		end
+		if StzIsTrue(StzIsNullValue(nHyV))
+			StzRaise("MatrixSinh/MatrixCosh: the engine refused this matrix.")
+		end
+		xHyV = this._MatrixFromHandle(nHyV)
+		StzEngineMatrixFree(nHyV)
+		return xHyV
+	end
+	# Returns the matrix sine as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the function of the matrix, not of each element: sin of a zero matrix is zero;
+	#              the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square
+	#   see        MatrixCos, MatrixSinh
+	#@ aka  THE MATRIX SINE AND COSINE.
+	def MatrixSin
+		return this._Trig("sin")
+	end
+		def MatrixSinQ
+			return new stzMatrix(this.MatrixSin())
+		end
+	# Returns the matrix cosine as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the function of the matrix, not of each element: cos of a zero matrix is the
+	#              identity; the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square
+	#   see        MatrixSin, MatrixCosh
+	def MatrixCos
+		return this._Trig("cos")
+	end
+		def MatrixCosQ
+			return new stzMatrix(this.MatrixCos())
+		end
+	def _Trig(tWhich)
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("MatrixSin/MatrixCos: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		if tWhich = "sin"
+			nTgV = StzEngineMatrixSin(@nEngineMatrix)
+		else
+			nTgV = StzEngineMatrixCos(@nEngineMatrix)
+		end
+		if StzIsTrue(StzIsNullValue(nTgV))
+			StzRaise("MatrixSin/MatrixCos: the engine refused this matrix.")
+		end
+		xTgV = this._MatrixFromHandle(nTgV)
+		StzEngineMatrixFree(nTgV)
+		return xTgV
+	end
+	# Returns the matrix logarithm, the matrix X with MatrixExp(X) equal to this matrix, as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, for a singular matrix, and for a
+	#              negative real eigenvalue
+	#   see        MatrixExp, GeneralPower
+	#@ aka  THE MATRIX LOGARITHM: the X with MatrixExp(X) = A.
+	def MatrixLog
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("MatrixLog: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nMlV = StzEngineMatrixLog(@nEngineMatrix)
+		if StzIsTrue(StzIsNullValue(nMlV))
+			StzRaise("MatrixLog: refused. A SINGULAR matrix has no logarithm at all -- " +
+				"the exponential is never singular, so nothing maps to it. And a " +
+				"NEGATIVE REAL eigenvalue has only a complex logarithm, for the same " +
+				"reason it has only a complex square root.")
+		end
+		xMlV = this._MatrixFromHandle(nMlV)
+		StzEngineMatrixFree(nMlV)
+		return xMlV
+	end
+		def MatrixLogQ
+			return new stzMatrix(this.MatrixLog())
+		end
+	# Returns the matrix raised to any real power, as exp(p log A), for a matrix with no symmetry required.
+	#
+	#   xP          the exponent, any real number
+	#   returns    a list of rows, the same size as the matrix
+	#   note       prefer repeated multiplication for a whole-number power; the Q form returns a
+	#              stzMatrix
+	#   warning    raises an error unless the matrix is square, for a singular matrix, and for a
+	#              negative real eigenvalue
+	#   see        MatrixPower, MatrixLog
+	#@ aka  A RAISED TO ANY REAL POWER, for a matrix with no symmetry: exp(p * log(A)).
+	def GeneralPower(xP)
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("GeneralPower: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nGpV = StzEngineMatrixPowerGeneral(@nEngineMatrix, xP)
+		if StzIsTrue(StzIsNullValue(nGpV))
+			StzRaise("GeneralPower: refused -- it goes through the logarithm, so it " +
+				"needs a non-singular matrix with no negative real eigenvalue.")
+		end
+		xGpV = this._MatrixFromHandle(nGpV)
+		StzEngineMatrixFree(nGpV)
+		return xGpV
+	end
+		def GeneralPowerQ(xP)
+			return new stzMatrix(this.GeneralPower(xP))
+		end
+	# Returns the matrix exponential as a list of rows, by scaling and squaring with a Pade approximant.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the exponential of the matrix, not of each element: exp of a zero matrix is the
+	#              identity; the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square
+	#   see        MatrixLog, MatrixSin
+	#@ aka  THE MATRIX EXPONENTIAL -- and it does NOT want a Schur decomposition.
+	def MatrixExp
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("MatrixExp: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nMeV = StzEngineMatrixExp(@nEngineMatrix)
+		if StzIsTrue(StzIsNullValue(nMeV))
+			StzRaise("MatrixExp: the Pade denominator came out singular, which means " +
+				"the scaling did not bring this matrix into range.")
+		end
+		xMeV = this._MatrixFromHandle(nMeV)
+		StzEngineMatrixFree(nMeV)
+		return xMeV
+	end
+		def MatrixExpQ
+			return new stzMatrix(this.MatrixExp())
+		end
+	# Returns the orthogonal factor Q of the Schur decomposition A = Q T Q', as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the SchurQQ form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, or when the QR iteration does not
+	#              converge
+	#   see        SchurT, GeneralSquareRoot
+	#@ aka  -- THE SCHUR DECOMPOSITION: A = Q T Q', with Q ORTHOGONAL --
+	def SchurQ
+		return this._SchurPart("q")
+	end
+		def SchurQQ
+			return new stzMatrix(this.SchurQ())
+		end
+	# Returns the quasi-triangular factor T of the Schur decomposition A = Q T Q', as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       1x1 blocks on the diagonal for real eigenvalues, 2x2 for complex pairs; the
+	#              SchurTQ form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, or when the QR iteration does not
+	#              converge
+	#   see        SchurQ, GeneralSquareRoot
+	def SchurT
+		return this._SchurPart("t")
+	end
+		def SchurTQ
+			return new stzMatrix(this.SchurT())
+		end
+	def _SchurPart(tWhich)
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("Schur: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		if tWhich = "q"
+			nScV = StzEngineMatrixSchurQ(@nEngineMatrix)
+		else
+			nScV = StzEngineMatrixSchurT(@nEngineMatrix)
+		end
+		if StzIsTrue(StzIsNullValue(nScV))
+			StzRaise("Schur: the QR iteration did not converge on this matrix.")
+		end
+		xScV = this._MatrixFromHandle(nScV)
+		StzEngineMatrixFree(nScV)
+		return xScV
+	end
+	# Returns the inverse computed as Q T^-1 Q' from the Schur form, a slower route to the usual inverse.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       LUInverse reaches the same answer by direct factorisation and is the one to
+	#              prefer
+	#   warning    raises an error unless the matrix is square, and for a numerically singular one
+	#   see        LUInverse, PseudoInverse
+	#@ aka  A^-1 = Q T^-1 Q'. CORRECT, AND THE WRONG ROUTE TO USE.
+	def SchurInverse
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("SchurInverse: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nSiV = StzEngineMatrixSchurInverse(@nEngineMatrix)
+		if StzIsTrue(StzIsNullValue(nSiV))
+			StzRaise("SchurInverse: refused -- this matrix is numerically singular, " +
+				"so T has a diagonal block that cannot be inverted. PseudoInverse() " +
+				"answers instead. And for a matrix that IS invertible, LUInverse() " +
+				"reaches the same answer by a direct factorisation rather than an " +
+				"iterative one.")
+		end
+		xSiV = this._MatrixFromHandle(nSiV)
+		StzEngineMatrixFree(nSiV)
+		return xSiV
+	end
+		def SchurInverseQ
+			return new stzMatrix(this.SchurInverse())
+		end
+	# Returns the inverse of a square matrix by LU factorisation, the fastest route for a general invertible matrix.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Q form returns a stzMatrix; the matrix is not changed
+	#   warning    raises an error unless the matrix is square, and for a numerically singular one
+	#              (PseudoInverse answers there)
+	#   see        QRInverse, CholeskyInverse, PseudoInverse
+	#@ aka  -- INVERTING AN LU DECOMPOSITION: the fastest general square route --
+	def LUInverse
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("LUInverse: this needs a square matrix. For a tall one, " +
+				"QRInverse() gives the pseudo-inverse; for any shape at all, " +
+				"PseudoInverse() does.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nLuV = StzEngineMatrixLUInverse(@nEngineMatrix)
+		if StzIsTrue(StzIsNullValue(nLuV))
+			StzRaise("LUInverse: refused -- the factorisation found a pivot at " +
+				"rounding level, so this matrix is numerically singular and has no " +
+				"inverse. PseudoInverse() answers instead, with the minimum-norm " +
+				"least-squares operator, which is the principled thing to return " +
+				"when a true inverse does not exist.")
+		end
+		xLuV = this._MatrixFromHandle(nLuV)
+		StzEngineMatrixFree(nLuV)
+		return xLuV
+	end
+		def LUInverseQ
+			return new stzMatrix(this.LUInverse())
+		end
+	# Returns the inverse by QR factorisation, which for a tall full-rank matrix is its pseudo-inverse.
+	#
+	#   returns    a list of columns-by-rows numbers, the inverse or pseudo-inverse
+	#   note       needs at least as many rows as columns; the Q form returns a stzMatrix
+	#   warning    raises an error for a wide matrix, and for a rank-deficient one
+	#   see        LUInverse, PseudoInverse
+	#@ aka  -- INVERTING A QR DECOMPOSITION: the route for a matrix with no symmetry --
+	def QRInverse
+		if @nRows = 0 or @nCols = 0 or @nRows < @nCols
+			StzRaise("QRInverse: this needs at least as many rows as columns. A wide " +
+				"matrix has no QR inverse in this sense -- PseudoInverse() is the one " +
+				"that answers for every shape.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nQiV = StzEngineMatrixQRInverse(@nEngineMatrix)
+		if StzIsTrue(StzIsNullValue(nQiV))
+			StzRaise("QRInverse: refused -- this matrix is rank deficient, so R has a " +
+				"diagonal entry at rounding level and back-substituting through it " +
+				"would return confident garbage. Use PseudoInverse(): a rank-deficient " +
+				"system has infinitely many least-squares solutions, and picking the " +
+				"minimum-norm one needs singular values rather than a triangular factor.")
+		end
+		xQiV = []
+		for iQi = 1 to @nCols
+			xRowQi = []
+			for nJQi = 1 to @nRows
+				xRowQi + StzEngineMatrixGet(nQiV, iQi - 1, nJQi - 1)
+			end
+			xQiV + xRowQi
+		end
+		StzEngineMatrixFree(nQiV)
+		return xQiV
+	end
+		def QRInverseQ
+			return new stzMatrix(this.QRInverse())
+		end
+	# Returns the inverse of a symmetric positive-definite matrix through its Cholesky factor, the cheapest route.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       its source comment measures it about 19 times faster than MatrixPower(-1) on a
+	#              120x120 matrix; the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and when it is not symmetric
+	#              positive definite
+	#   see        LUInverse, CholeskyFactor
+	#@ aka  -- INVERTING A CHOLESKY DECOMPOSITION: the same inverse, the cheapest road --
+	def CholeskyInverse
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("CholeskyInverse: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nCiV = StzEngineMatrixCholeskyInverse(@nEngineMatrix)
+		if StzIsTrue(StzIsNullValue(nCiV))
+			StzRaise("CholeskyInverse: refused -- this matrix is not symmetric " +
+				"positive definite, so it has no real triangular factor and there is " +
+				"no Cholesky inverse to have. It may still HAVE an inverse: try " +
+				"MatrixPower(-1) or PseudoInverse(), which do not need positive " +
+				"definiteness.")
+		end
+		xCiV = this._MatrixFromHandle(nCiV)
+		StzEngineMatrixFree(nCiV)
+		return xCiV
+	end
+		def CholeskyInverseQ
+			return new stzMatrix(this.CholeskyInverse())
+		end
+	# Returns the inverse of the Cholesky factor L, a triangular whitening matrix, as a list of rows.
+	#
+	#   returns    a list of rows, lower triangular
+	#   note       differs from WhiteningMatrix, which is symmetric: both whiten, neither is more
+	#              correct; the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and when it is not symmetric
+	#              positive definite
+	#   see        CholeskyFactor, WhiteningMatrix
+	#@ aka  THE INVERSE OF THE FACTOR ITSELF, and it is a WHITENING MATRIX.
+	def CholeskyFactorInverse
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("CholeskyFactorInverse: this needs a square matrix.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nCfV = StzEngineMatrixCholeskyFactorInverse(@nEngineMatrix)
+		if StzIsTrue(StzIsNullValue(nCfV))
+			StzRaise("CholeskyFactorInverse: refused -- this matrix is not symmetric " +
+				"positive definite, so it has no triangular factor to invert.")
+		end
+		xCfV = this._MatrixFromHandle(nCfV)
+		StzEngineMatrixFree(nCfV)
+		return xCfV
+	end
+		def CholeskyFactorInverseQ
+			return new stzMatrix(this.CholeskyFactorInverse())
+		end
+	# Returns a symmetric matrix raised to a real power through its eigendecomposition, as a list of rows.
+	#
+	#   xP          the exponent, any real number
+	#   returns    a list of rows, the same size as the matrix
+	#   note       not Power: that one raises every element to a power; the Q form returns a
+	#              stzMatrix
+	#   warning    raises an error unless the matrix is square and symmetric; a negative power also
+	#              needs it non-singular and a fractional power non-negative eigenvalues
+	#   see        GeneralPower, MatrixSquareRoot
+	#@ aka  -- INVERTING AN EIGENDECOMPOSITION, which is one power among several --
+	def MatrixPower(xP)
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("MatrixPower: this needs a square matrix -- an eigendecomposition " +
+				"of anything else does not exist. For a rectangular one, LowRank() and " +
+				"PseudoInverse() are the operations that do.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nMpV = StzEngineMatrixMatrixPower(@nEngineMatrix, xP)
+		if StzIsTrue(StzIsNullValue(nMpV))
+			StzRaise("MatrixPower: refused. The matrix must be symmetric; a negative " +
+				"power also needs it non-singular, and a fractional power needs every " +
+				"eigenvalue non-negative. Refused rather than returned as NaN, because " +
+				"a NaN travels quietly through everything downstream.")
+		end
+		xMpV = this._MatrixFromHandle(nMpV)
+		StzEngineMatrixFree(nMpV)
+		return xMpV
+	end
+		def MatrixPowerQ(xP)
+			return new stzMatrix(this.MatrixPower(xP))
+		end
+	# Returns the principal square root of a symmetric positive semi-definite matrix, itself symmetric, as a list of rows.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       MatrixPower(0.5); the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square and symmetric with no negative
+	#              eigenvalue
+	#   see        MatrixPower, GeneralSquareRoot
+	#@ aka  THE PRINCIPAL SQUARE ROOT: symmetric, positive semi-definite, and unique.
+	def MatrixSquareRoot
+		return this.MatrixPower(0.5)
+	end
+		def MatrixSquareRootQ
+			return new stzMatrix(this.MatrixSquareRoot())
+		end
+	# Returns the symmetric whitening transform A^-0.5, the matrix W with W A W equal to the identity.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       MatrixPower(-0.5); the Q form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, symmetric and positive definite
+	#   see        MatrixPower, CholeskyFactorInverse
+	#@ aka  THE WHITENING TRANSFORM, A^-0.5: the matrix W for which W A W is the identity.
+	def WhiteningMatrix
+		return this.MatrixPower(-0.5)
+	end
+		def WhiteningMatrixQ
+			return new stzMatrix(this.WhiteningMatrix())
+		end
+	# Returns a symmetric matrix rebuilt from its k leading eigenpairs, as a list of rows.
+	#
+	#   xK          how many of the largest eigenpairs to keep, at least 1
+	#   returns    a list of rows, the same size as the matrix
+	#   note       for a symmetric positive-definite matrix it equals LowRank(k); the Q form returns
+	#              a stzMatrix
+	#   warning    raises an error unless the matrix is square and symmetric, or when k is below 1
+	#   see        LowRank, EigenValues
+	#@ aka  A rebuilt from its k leading eigenpairs. For a symmetric positive-definite matrix this and LowRank() agree exactly -- the singular values ARE the eigenvalues -- and they are kept separate so that a caller thinking in eigenpairs need not reach for a different factorisation to ask the question.
+	def EigenReconstructed(xK)
+		if @nRows = 0 or @nRows != @nCols
+			StzRaise("EigenReconstructed: this needs a square matrix.")
+		end
+		if not IsNumber(xK) or xK < 1
+			StzRaise("EigenReconstructed: k must be at least 1.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nErV = StzEngineMatrixEigenReconstruct(@nEngineMatrix, xK)
+		if StzIsTrue(StzIsNullValue(nErV))
+			StzRaise("EigenReconstructed: refused -- the matrix must be symmetric.")
+		end
+		xErV = this._MatrixFromHandle(nErV)
+		StzEngineMatrixFree(nErV)
+		return xErV
+	end
+		def EigenReconstructedQ(xK)
+			return new stzMatrix(this.EigenReconstructed(xK))
+		end
+	# read an engine handle back as a Ring list, in this matrix's own shape
+	def _MatrixFromHandle(pxHandle)
+		xMfh = []
+		for iMfh = 1 to @nRows
+			xRowMfh = []
+			for nJMfh = 1 to @nCols
+				xRowMfh + StzEngineMatrixGet(pxHandle, iMfh - 1, nJMfh - 1)
+			end
+			xMfh + xRowMfh
+		end
+		return xMfh
+	end
+	# Returns the best rank-k approximation of the matrix, from its k largest singular values, as a list of rows.
+	#
+	#   xK          how many singular values to keep, at least 1
+	#   returns    a list of rows, the same size as the matrix
+	#   note       works for any shape; keeping every value returns the matrix itself; the Q form
+	#              returns a stzMatrix
+	#   warning    raises an error when k is below 1
+	#   see        EigenReconstructed, SVD
+	#@ aka  -- THE OTHER SENSE OF INVERTING AN SVD: the best rank-k approximation --
+	def LowRank(xK)
+		if @nRows = 0 or @nCols = 0
+			StzRaise("LowRank: the matrix is empty.")
+		end
+		if not IsNumber(xK) or xK < 1
+			StzRaise("LowRank: k must be at least 1 -- a rank-zero approximation is " +
+				"the zero matrix, which needs no decomposition to find.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nLrV = StzEngineMatrixLowRank(@nEngineMatrix, xK)
+		if StzIsTrue(StzIsNullValue(nLrV))
+			return []
+		end
+		xLrV = []
+		for iLr = 1 to @nRows
+			xRowLr = []
+			for nJLr = 1 to @nCols
+				xRowLr + StzEngineMatrixGet(nLrV, iLr - 1, nJLr - 1)
+			end
+			xLrV + xRowLr
+		end
+		StzEngineMatrixFree(nLrV)
+		return xLrV
+	end
+		def LowRankQ(xK)
+			return new stzMatrix(this.LowRank(xK))
+		end
+	# Returns the Moore-Penrose pseudo-inverse, defined for every shape and rank, as a list of rows.
+	#
+	#   returns    a list of columns-by-rows numbers
+	#   note       for an invertible matrix it is the ordinary inverse; the MoorePenroseInverse form
+	#              answers the same
+	#   see        Inverse, QRInverse, MinimumNormSolutionFor
+	def PseudoInverse
+
+		if @nRows = 0 or @nCols = 0
+			StzRaise("PseudoInverse: the matrix is empty.")
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nPinvHandle = StzEngineMatrixPseudoInverse(@nEngineMatrix)
+		if StzIsTrue(StzIsNullValue(nPinvHandle))
+			return []
+		end
+		# A is nRows x nCols, so A+ is nCols x nRows
+		xPiV = []
+		for iPi = 1 to @nCols
+			xRowPi = []
+			for nJPi = 1 to @nRows
+				xRowPi + StzEngineMatrixGet(nPinvHandle, iPi - 1, nJPi - 1)
+			end
+			xPiV + xRowPi
+		end
+		StzEngineMatrixFree(nPinvHandle)
+		return xPiV
+	end
+		#< @FunctionAlternativeForms
+
+		def MoorePenroseInverse
+			return this.PseudoInverse()
+		end
+	# Returns the shortest vector among the least-squares solutions of A x = b, where this matrix is A.
+	#
+	#   pxB       the right-hand side, a list with one number per row
+	#   returns    a list of one number per column
+	#   note       answers for rank-deficient and underdetermined systems where LeastSquaresFor
+	#              refuses; the MinimumNormSolution form answers the same
+	#   warning    raises an error when the length of panB differs from the row count
+	#   see        LeastSquaresFor, PseudoInverse
+		#>
+	#@ aka  THE MINIMUM-NORM LEAST-SQUARES SOLUTION, x = A+b.
+	def MinimumNormSolutionFor(pxB)
+
+		if not IsList(pxB) or Len(pxB) != @nRows
+			StzRaise("MinimumNormSolutionFor: give me one observation per row (" +
+			         StzTextOf(@nRows) + " expected, got " + StzTextOf(Len(pxB)) + ").")
+		end
+
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+
+		xBMn = []
+		for iMn = 1 to @nRows
+			xBMn + [ pxB[iMn] ]
+		end
+		nBMn = StzEngineMatrixNewFromList(@nRows, 1, xBMn)
+		if StzIsTrue(StzIsNullValue(nBMn))
+			return []
+		end
+
+		nXMn = StzEngineMatrixMinNormSolve(@nEngineMatrix, nBMn)
+		StzEngineMatrixFree(nBMn)
+		if StzIsTrue(StzIsNullValue(nXMn))
+			return []
+		end
+
+		vnXMn = []
+		for nJMn = 1 to @nCols
+			vnXMn + StzEngineMatrixGet(nXMn, nJMn - 1, 0)
+		end
+		StzEngineMatrixFree(nXMn)
+		return vnXMn
+	end
+		#< @FunctionAlternativeForms
+
+		def MinimumNormSolution(pxB)
+			return this.MinimumNormSolutionFor(pxB)
+		end
+	# Returns the lower-triangular Cholesky factor L, with the matrix equal to L times its transpose, as a list of rows.
+	#
+	#   returns    a list of rows, or an empty list when the matrix is not symmetric positive
+	#              definite
+	#   note       the cells above the diagonal are zero
+	#   warning    raises an error unless the matrix is square
+	#   see        CholeskyInverse, IsPositiveDefinite
+		#>
+	#@ aka  The Cholesky factor L, where A = L * L-transpose. Lower triangular, zeros above the diagonal. Returns [] when the matrix is not symmetric positive definite -- the factorisation exists exactly when that property holds, which is what makes IsPositiveDefinite() below cheap.
+	def CholeskyFactor
+
+		if @nRows != @nCols
+			StzRaise("CholeskyFactor is only defined for square matrices.")
+		end
+
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+
+		nLCh = StzEngineMatrixCholesky(@nEngineMatrix)
+		if StzIsTrue(StzIsNullValue(nLCh))
+			return []
+		end
+
+		xLCh = []
+		for iCh = 1 to @nRows
+			xRowCh = []
+			for nJCh = 1 to @nCols
+				xRowCh + StzEngineMatrixGet(nLCh, iCh - 1, nJCh - 1)
+			end
+			xLCh + xRowCh
+		end
+		StzEngineMatrixFree(nLCh)
+		return xLCh
+	end
+
+	# Returns L of P A = L U, the pivoted LU factorisation: lower triangular, ones on its diagonal, the multipliers below.
+	#
+	#   returns    a list of rows; an empty list for a singular matrix
+	#   note       the pivot of each column is the largest entry in size left in it, the first on a tie;
+	#              stzExactMatrix gives the same factors as exact fractions, and on a tie that only rounding
+	#              breaks the two may choose different rows
+	#   warning    raises an error unless the matrix is square
+	#   see        LuUpper, LuPermutation, CholeskyFactor
+	def LuLower
+		return this._FactorOf("lul")
+	end
+		#< @FunctionAlternativeForms
+
+		def LuL
+			return this.LuLower()
+		end
+
+		#>
+
+	# Returns U of P A = L U: upper triangular, the pivots of the elimination on its diagonal.
+	#
+	#   returns    a list of rows; an empty list for a singular matrix
+	#   warning    raises an error unless the matrix is square
+	#   see        LuLower, LuPermutation
+	def LuUpper
+		return this._FactorOf("luu")
+	end
+		#< @FunctionAlternativeForms
+
+		def LuU
+			return this.LuUpper()
+		end
+
+		#>
+
+	# Returns P of P A = L U: the permutation of zeros and ones that orders the rows as the elimination used them.
+	#
+	#   returns    a list of rows, one 1 in every row and every column; an empty list for a singular matrix
+	#   warning    raises an error unless the matrix is square
+	#   see        LuLower, LuUpper
+	def LuPermutation
+		return this._FactorOf("lup")
+	end
+		#< @FunctionAlternativeForms
+
+		def LuP
+			return this.LuPermutation()
+		end
+
+		#>
+
+	# Returns Q of A = Q R, by Householder reflections: its columns are orthonormal.
+	#
+	#   returns    a list of rows, as many rows as the matrix and as many columns as it has columns; an empty list
+	#              for a matrix with more columns than rows
+	#   note       a tall matrix whose columns are dependent is factored too, with a zero on R's diagonal
+	#   see        QrUpper, LuLower
+	def QrOrthogonal
+		return this._FactorOf("qrq")
+	end
+		#< @FunctionAlternativeForms
+
+		def QrQ
+			return this.QrOrthogonal()
+		end
+
+		#>
+
+	# Returns R of A = Q R: upper triangular, as many rows and columns as the matrix has columns.
+	#
+	#   returns    a list of rows; an empty list for a matrix with more columns than rows
+	#   see        QrOrthogonal
+	def QrUpper
+		return this._FactorOf("qrr")
+	end
+		#< @FunctionAlternativeForms
+
+		def QrR
+			return this.QrUpper()
+		end
+
+		#>
+
+	# one engine factor as a list of rows, read at the factor's own size
+	def _FactorOf(tWhich)
+		if tWhich = "lul" or tWhich = "luu" or tWhich = "lup"
+			if @nRows != @nCols
+				StzRaise("P A = L U is only defined for square matrices; this one is " + StzTextOf(@nRows) + " by " + StzTextOf(@nCols) + ".")
+			end
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nFh = 0
+		if tWhich = "lul"
+			nFh = StzEngineMatrixLuL(@nEngineMatrix)
+		elseif tWhich = "luu"
+			nFh = StzEngineMatrixLuU(@nEngineMatrix)
+		elseif tWhich = "lup"
+			nFh = StzEngineMatrixLuP(@nEngineMatrix)
+		elseif tWhich = "qrq"
+			nFh = StzEngineMatrixQrQ(@nEngineMatrix)
+		else
+			nFh = StzEngineMatrixQrR(@nEngineMatrix)
+		end
+		if StzIsNullValue(nFh)
+			return []
+		end
+		nFr = StzEngineMatrixRows(nFh)
+		nFc = StzEngineMatrixCols(nFh)
+		xFactor = []
+		for iFh = 1 to nFr
+			xRowFh = []
+			for nJFh = 1 to nFc
+				xRowFh + StzEngineMatrixGet(nFh, iFh - 1, nJFh - 1)
+			end
+			xFactor + xRowFh
+		end
+		StzEngineMatrixFree(nFh)
+		return xFactor
+	end
+	# Returns the eigenvalues as plain numbers: largest first for a symmetric matrix, in the order found for any other.
+	#
+	#   returns    a list of numbers, one per row
+	#   note       the matrix is not changed
+	#   warning    raises an error unless the matrix is square, and when the matrix has complex
+	#              eigenvalues (use ComplexEigenValues)
+	#   see        ComplexEigenValues, EigenVectors
+	#@ aka  EIGENVALUES of a symmetric matrix, sorted DESCENDING -- the convention PCA expects, so the first is the dominant one.
+	def EigenValues
+
+		if @nRows != @nCols
+			StzRaise("EigenValues is only defined for square matrices.")
+		end
+		# PHASE 7 LIFTED THE OLD REFUSAL. This used to raise for ANY non-symmetric
+		# matrix, because a general one can have complex eigenvalues and there was
+		# no complex type. There is now (stzComplex), and a Francis double-shift QR
+		# behind it, so a non-symmetric matrix with a REAL spectrum is answered
+		# normally -- an upper-triangular matrix, a companion matrix, a Markov
+		# transition. What still raises is a matrix whose eigenvalues are genuinely
+		# complex, because this method's contract is a list of numbers and quietly
+		# dropping an imaginary part is exactly the kind of plausible wrong answer
+		# the original refusal existed to prevent. ComplexEigenValues() is the door.
+		if not StzIsTrue(this.IsSymmetric())
+			xZs = this.ComplexEigenValues()
+			vnReal = []
+			for iZ = 1 to Len(xZs)
+				if not StzIsTrue(xZs[iZ].IsReal())
+					StzRaise("EigenValues: this matrix has complex eigenvalues (" +
+					         xZs[iZ].Content() + " among them), and this method " +
+					         "returns plain numbers. Use ComplexEigenValues().")
+				end
+				vnReal + xZs[iZ].RealPart()
+			end
+			return vnReal
+		end
+
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nEvV = StzEngineMatrixEigenValues(@nEngineMatrix)
+		if StzIsTrue(StzIsNullValue(nEvV))
+			return []
+		end
+		vnEvV = []
+		for iEv = 1 to @nRows
+			vnEvV + StzEngineMatrixGet(nEvV, iEv - 1, 0)
+		end
+		StzEngineMatrixFree(nEvV)
+		return vnEvV
+	end
+	# Returns every eigenvalue, complex ones included, as a list of stzComplex objects in the order they were found.
+	#
+	#   returns    a list of stzComplex, one per row
+	#   note       a rotation such as [ [ 0, -1 ], [ 1, 0 ] ] gives i and -i
+	#   warning    raises an error unless the matrix is square, or when the QR iteration does not
+	#              converge
+	#   see        EigenValues, ComplexEigenVectors
+	#@ aka  EVERY eigenvalue, complex ones included, as stzComplex objects (phase 7).
+	def ComplexEigenValues
+
+		if @nRows != @nCols
+			StzRaise("ComplexEigenValues is only defined for square matrices.")
+		end
+
+		xFlatCe = []
+		for iCe = 1 to @nRows
+			for nJCe = 1 to @nCols
+				xFlatCe + @xContent[iCe][nJCe]
+			end
+		end
+
+		xPairsCe = StzEngineEigenGeneral(xFlatCe, @nRows)
+		if not IsList(xPairsCe) or Len(xPairsCe) != @nRows * 2
+			StzRaise("ComplexEigenValues: the QR iteration did not converge on " +
+			         "this matrix.")
+		end
+
+		xOutCe = []
+		for iCe = 1 to @nRows
+			xOutCe + new stzComplex(xPairsCe[(iCe - 1) * 2 + 1],
+			                          xPairsCe[(iCe - 1) * 2 + 2])
+		end
+		return xOutCe
+	end
+	# Returns the eigenvectors, complex ones included, as a matrix of stzComplex objects with one eigenvector per column.
+	#
+	#   returns    a list of rows of stzComplex; column j belongs to the jth complex eigenvalue
+	#   note       each vector has unit length with its largest part real and positive
+	#   warning    raises an error unless the matrix is square
+	#   see        EigenVectors, ComplexEigenValues
+	#@ aka  EVERY eigenvector, complex ones included (phase 7, second pass). Row i, column j is component i of the eigenvector belonging to ComplexEigenValues()[j].
+	def ComplexEigenVectors
+		return this._EigenSystem()[:vectors]
+	end
+	# Returns how many linearly independent eigenvectors the matrix has.
+	#
+	#   returns    a number, at most the row count
+	#   note       [ [ 1, 1 ], [ 0, 1 ] ] has one
+	#   warning    raises an error unless the matrix is square
+	#   see        IsDefective, EigenVectors
+	#@ aka  How many of the eigenvectors are linearly independent. Fewer than the size of the matrix means it is DEFECTIVE: a repeated eigenvalue without a full set of eigenvectors. [[1,1],[0,1]] is the smallest example -- eigenvalue 1 twice, one eigenvector. No algorithm can supply the second, so this reports the shortfall rather than returning two vectors of which one is a copy.
+	def NumberOfIndependentEigenVectors
+		return this._EigenSystem()[:independent]
+	end
+	# TRUE if the matrix has fewer independent eigenvectors than rows, so it cannot be diagonalised.
+	#
+	#   returns    TRUE or FALSE
+	#   note       [ [ 1, 1 ], [ 0, 1 ] ] is defective
+	#   warning    raises an error unless the matrix is square
+	#   see        IsDiagonalizable, NumberOfIndependentEigenVectors
+	def IsDefective
+		return this.NumberOfIndependentEigenVectors() < @nRows
+	end
+	# TRUE if the matrix has a full set of independent eigenvectors.
+	#
+	#   returns    TRUE or FALSE
+	#   note       the opposite of IsDefective
+	#   warning    raises an error unless the matrix is square
+	#   see        IsDefective
+	def IsDiagonalizable
+		return not StzIsTrue(this.IsDefective())
+	end
+	# one engine crossing serving all of the above
+	def _EigenSystem
+
+		if @nRows != @nCols
+			StzRaise("The eigen-system is only defined for square matrices.")
+		end
+
+		xFlatEs = []
+		for iEs = 1 to @nRows
+			for nJEs = 1 to @nCols
+				xFlatEs + @xContent[iEs][nJEs]
+			end
+		end
+
+		xEs = StzEngineEigenSystem(xFlatEs, @nRows)
+		nWantEs = 1 + @nRows * 2 + @nRows * @nRows * 2
+		if not IsList(xEs) or Len(xEs) != nWantEs
+			StzRaise("The eigen-system: the QR iteration did not converge on this " +
+			         "matrix.")
+		end
+
+		xValsEs = []
+		for iEs = 1 to @nRows
+			xValsEs + new stzComplex(xEs[1 + (iEs-1)*2 + 1],
+			                           xEs[1 + (iEs-1)*2 + 2])
+		end
+
+		nAtEs = 1 + @nRows * 2
+		xVecsEs = []
+		for iEs = 1 to @nRows
+			xRowEs = []
+			for nJEs = 1 to @nCols
+				xRowEs + new stzComplex(xEs[nAtEs + 1], xEs[nAtEs + 2])
+				nAtEs += 2
+			end
+			xVecsEs + xRowEs
+		end
+
+		return [ [:independent, xEs[1]], [:values, xValsEs], [:vectors, xVecsEs] ]
+	end
+	# Returns the unit eigenvectors as the columns of a matrix, in the same order as the eigenvalues.
+	#
+	#   returns    a list of rows; column j is the unit eigenvector of EigenValues()[j]
+	#   note       the sign is fixed so the answer is the same on every run: the largest component
+	#              of each column is positive, the first one when several are equal; the columns of
+	#              a symmetric matrix are orthonormal, and so are the columns that share a repeated
+	#              eigenvalue of any matrix
+	#   note       a matrix with no full set of real eigenvectors is refused with a named error, not
+	#              answered with copies: a matrix that is not square, a defective one (see
+	#              NumberOfIndependentEigenVectors) and one whose eigenvalues are complex, for which
+	#              ComplexEigenVectors answers
+	#   see        EigenValues, ComplexEigenVectors
+	#   example    o2 = new stzMatrix([ [ 2, 1 ], [ 0, 3 ] ])
+	#              ? @@( o2.EigenValues() )
+	#              #--> [ 2, 3 ]
+	#              ? @@( o2.EigenVectors() )
+	#              #--> [ [ 1, 0.71 ], [ 0, 0.71 ] ]
+	#@ aka  The eigenvectors, as a matrix whose COLUMN j is the unit eigenvector belonging to eigenvalue j -- same order as EigenValues(), so column 1 goes with the first (largest) eigenvalue. For a symmetric matrix they are orthonormal.
+	def EigenVectors
+
+		if @nRows != @nCols
+			StzRaise("EigenVectors is only defined for square matrices.")
+		end
+		# PHASE 7, SECOND PASS, LIFTED THIS TOO. It used to refuse every
+		# non-symmetric matrix; now it refuses only what it must -- a matrix whose
+		# eigenvectors are genuinely complex (this method returns plain numbers), or
+		# a DEFECTIVE one, which does not have a full set of eigenvectors at all and
+		# for which no algorithm can invent the missing ones.
+		if not StzIsTrue(this.IsSymmetric())
+			xSysEv = this._EigenSystem()
+			if xSysEv[:independent] < @nRows
+				StzRaise("EigenVectors: this matrix is DEFECTIVE -- it has " +
+				         StzTextOf(@nRows) + " eigenvalues but only " + StzTextOf(xSysEv[:independent]) +
+				         " independent eigenvector(s), so no full set exists. " +
+				         "ComplexEigenVectors() returns what there is.")
+			end
+			xVecsEv = xSysEv[:vectors]
+			vnValsEv = []
+			for iEv = 1 to @nRows
+				vnValsEv + xSysEv[:values][iEv].RealPart()
+			end
+			xOutEv = []
+			for iEv = 1 to @nRows
+				xRowEv = []
+				for nJEv = 1 to @nCols
+					if not StzIsTrue(xVecsEv[iEv][nJEv].IsReal())
+						StzRaise("EigenVectors: this matrix has complex " +
+						         "eigenvectors, and this method returns plain " +
+						         "numbers. Use ComplexEigenVectors().")
+					end
+					xRowEv + xVecsEv[iEv][nJEv].RealPart()
+				end
+				xOutEv + xRowEv
+			end
+			return this._ConformEigenColumns(xOutEv, vnValsEv)
+		end
+
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nEvc = StzEngineMatrixEigenVectors(@nEngineMatrix)
+		if StzIsTrue(StzIsNullValue(nEvc))
+			return []
+		end
+		xEvc = []
+		for iEc = 1 to @nRows
+			xRowEc = []
+			for nJEc = 1 to @nCols
+				xRowEc + StzEngineMatrixGet(nEvc, iEc - 1, nJEc - 1)
+			end
+			xEvc + xRowEc
+		end
+		StzEngineMatrixFree(nEvc)
+		return this._ConformEigenColumns(xEvc, [])
+	end
+	# Returns the eigenvector columns made orthonormal within a repeated eigenvalue and given a fixed sign.
+	#
+	#   pxRows     the eigenvectors as rows of a square matrix, one per column
+	#   pxVals    the eigenvalue of each column, or [ ] to leave the columns as they are
+	#   returns    a list of rows, same shape as paRows
+	#   status     internal
+	def _ConformEigenColumns(pxRows, pxVals)
+
+		nN = Len(pxRows)
+		if nN = 0
+			return pxRows
+		end
+
+		xCols = []
+		for nJCf = 1 to nN
+			xColCf = []
+			for iCf = 1 to nN
+				xColCf + Float(pxRows[iCf][nJCf])
+			end
+			xCols + xColCf
+		end
+
+		# Gram-Schmidt against the earlier columns that carry the same eigenvalue:
+		# a combination of eigenvectors of one eigenvalue is still one of them.
+		if Len(pxVals) = nN
+			nScaleCf = 1.0f
+			for nJCf = 1 to nN
+				if Float(Abs(Float(pxVals[nJCf]))) > nScaleCf
+					nScaleCf = Float(Abs(Float(pxVals[nJCf])))
+				end
+			end
+			nTolCf = 0.000000001f * nScaleCf
+			for nJCf = 2 to nN
+				bSharedCf = false
+				for kCf = 1 to nJCf - 1
+					if Float(Abs(Float(pxVals[kCf]) - Float(pxVals[nJCf]))) <= nTolCf
+						nDotCf = 0.0f
+						for iCf = 1 to nN
+							nDotCf += xCols[nJCf][iCf] * xCols[kCf][iCf]
+						end
+						for iCf = 1 to nN
+							xCols[nJCf][iCf] = xCols[nJCf][iCf] - nDotCf * xCols[kCf][iCf]
+						end
+						bSharedCf = true
+					end
+				end
+				if bSharedCf
+					nLenCf = 0.0f
+					for iCf = 1 to nN
+						nLenCf += xCols[nJCf][iCf] * xCols[nJCf][iCf]
+					end
+					nLenCf = Float(Sqrt(nLenCf))
+					if nLenCf < 0.000000001f
+						StzRaise("EigenVectors: the eigenvectors of a repeated eigenvalue " +
+						         "are numerically dependent, so no orthonormal set exists.")
+					end
+					for iCf = 1 to nN
+						xCols[nJCf][iCf] = xCols[nJCf][iCf] / nLenCf
+					end
+				end
+			end
+		end
+
+		# sign: the largest component, the first of equal ones, is positive
+		for nJCf = 1 to nN
+			nBigCf = 0.0f
+			for iCf = 1 to nN
+				if Float(Abs(xCols[nJCf][iCf])) > nBigCf
+					nBigCf = Float(Abs(xCols[nJCf][iCf]))
+				end
+			end
+			nPickCf = 0
+			for iCf = 1 to nN
+				if nPickCf = 0 and Float(Abs(xCols[nJCf][iCf])) >= nBigCf * 0.999999999f
+					nPickCf = iCf
+				end
+			end
+			if nPickCf > 0 and xCols[nJCf][nPickCf] < 0.0f
+				for iCf = 1 to nN
+					xCols[nJCf][iCf] = 0.0f - xCols[nJCf][iCf]
+				end
+			end
+		end
+
+		xOutCf = []
+		for iCf = 1 to nN
+			xRowCf = []
+			for nJCf = 1 to nN
+				xRowCf + xCols[nJCf][iCf]
+			end
+			xOutCf + xRowCf
+		end
+		return xOutCf
+	end
+	# TRUE if the matrix equals its transpose within a relative tolerance of one part in 10^12.
+	#
+	#   returns    TRUE or FALSE
+	#   note       a matrix that is not square answers FALSE
+	#   see        Transposed, IsPositiveDefinite
+	#@ aka  Is the matrix equal to its own transpose? Compared with a RELATIVE tolerance, because data that came out of a real computation is rarely symmetric to the last bit and an exact test would reject matrices symmetric in every meaningful sense.
+	def IsSymmetric
+
+		if @nRows != @nCols
+			return 0
+		end
+		nScaleSy = 0.0f
+		for iSy = 1 to @nRows
+			for nJSy = 1 to @nCols
+				if Float(Abs(Float(@xContent[iSy][nJSy]))) > nScaleSy
+					nScaleSy = Float(Abs(Float(@xContent[iSy][nJSy])))
+				end
+			end
+		end
+		if nScaleSy <= 0.0f
+			return 1
+		end
+		nTolSy = nScaleSy / 1000000000000.0f
+		for iSy = 1 to @nRows
+			for nJSy = iSy + 1 to @nCols
+				if Float(Abs(Float(@xContent[iSy][nJSy]) - Float(@xContent[nJSy][iSy]))) > nTolSy
+					return 0
+				end
+			end
+		end
+		return 1
+	end
+	# Returns the ratio of the largest to the smallest singular value, a measure of how much a solve can lose; infinite when singular.
+	#
+	#   returns    a number, inf for a singular matrix
+	#   note       works for any shape; 10^k costs about k digits
+	#   see        Rank, SingularValues
+	#@ aka  THE CONDITION NUMBER: the largest eigenvalue over the smallest, in magnitude. It answers "how many digits can a solve with this matrix lose?" -- a condition number of 10^k costs about k of the sixteen a double has. Infinite for a singular matrix, which is the honest answer rather than a large finite one. GENERAL since phase 4 slice 9: a rectangular matrix is answered from its SINGULAR values, a sq
+	def ConditionNumber
+
+		# ANY SHAPE since phase 7, for the same reason as Rank(): cond(A) = cond(A'),
+		# so which orientation you happen to hold is a fact about your data layout
+		# and not about the matrix. The engine transposes internally when it needs to.
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return 0
+		end
+
+		# a square symmetric matrix goes through the eigenvalues, which resolve the
+		# small ones slightly better; everything else through the SVD
+		if @nRows = @nCols and StzIsTrue(this.IsSymmetric())
+			return StzEngineMatrixConditionNumber(@nEngineMatrix)
+		end
+		return StzEngineMatrixConditionGeneral(@nEngineMatrix)
+	end
+	# Returns the singular value decomposition A = U S V' as a hash of three parts.
+	#
+	#   returns    a hash with the keys u, singularValues and v: u and v are lists of rows with one
+	#              column per singular value
+	#   note       singular values come back non-negative and in descending order
+	#   warning    raises an error when the sweeps do not converge
+	#   see        SingularValues, LowRank
+	#@ aka  THE FULL DECOMPOSITION A = U S V' (phase 7).
+	def SVD
+
+		if @nRows = 0 or @nCols = 0
+			StzRaise("SVD: this matrix has no entries.")
+		end
+
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			StzRaise("SVD: the engine refused the matrix.")
+		end
+
+		xSvd = StzEngineMatrixSvdFull(@nEngineMatrix)
+		if not IsList(xSvd) or Len(xSvd) < 2
+			StzRaise("SVD: the decomposition did not converge on this matrix.")
+		end
+		if xSvd[1] = 0
+			StzRaise("SVD: the one-sided Jacobi sweeps did not converge.")
+		end
+
+		nK = xSvd[2]
+		nAt = 2
+
+		xU = []
+		for i = 1 to @nRows
+			xRow = []
+			for j = 1 to nK
+				nAt++
+				xRow + xSvd[nAt]
+			end
+			xU + xRow
+		end
+
+		vnS = []
+		for i = 1 to nK
+			nAt++
+			vnS + xSvd[nAt]
+		end
+
+		xV = []
+		for i = 1 to @nCols
+			xRow = []
+			for j = 1 to nK
+				nAt++
+				xRow + xSvd[nAt]
+			end
+			xV + xRow
+		end
+
+		return [ [:u, xU], [:singularValues, vnS], [:v, xV] ]
+	end
+	# Returns the left singular vectors, one per column, an orthonormal basis of the column space.
+	#
+	#   returns    a list of rows
+	#   note       ordered by the size of the singular value
+	#   see        RightSingularVectors, SVD
+	#@ aka  The LEFT singular vectors: an orthonormal basis for the column space, ordered by how much of the matrix each direction accounts for.
+	def LeftSingularVectors
+		return this.SVD()[:u]
+	end
+	# Returns the right singular vectors, one per column, an orthonormal basis of the row space.
+	#
+	#   returns    a list of rows
+	#   note       ordered by the size of the singular value
+	#   see        LeftSingularVectors, SVD
+	#@ aka  The RIGHT singular vectors: an orthonormal basis for the row space, same order.
+	def RightSingularVectors
+		return this.SVD()[:v]
+	end
+	# Returns the singular values, never negative, largest first.
+	#
+	#   returns    a list of min(rows, columns) numbers
+	#   note       works for any shape
+	#   see        SVD, Rank
+	#@ aka  The SINGULAR VALUES, sorted descending. Defined for any matrix with at least as many rows as columns, and always non-negative -- a singular value has no sign.
+	def SingularValues
+
+		# WIDE MATRICES ARE ANSWERED SINCE PHASE 7. This used to say "give me at
+		# least as many rows as columns (transpose it -- the singular values are the
+		# same)". The values ARE the same, which is why the advice worked; what it
+		# did not say is that U and V SWAP under a transpose, so a caller who
+		# followed it for the FACTORS got a decomposition of A' rather than of A.
+		# The transpose now happens inside the engine, once, with the swap done
+		# right. There are min(rows, cols) singular values.
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return []
+		end
+		nSvV = StzEngineMatrixSingularValues(@nEngineMatrix)
+		if StzIsTrue(StzIsNullValue(nSvV))
+			return []
+		end
+		nKsv = @nCols
+		if @nRows < nKsv
+			nKsv = @nRows
+		end
+		vnSvV = []
+		for iSv = 1 to nKsv
+			vnSvV + StzEngineMatrixGet(nSvV, iSv - 1, 0)
+		end
+		StzEngineMatrixFree(nSvV)
+		return vnSvV
+	end
+	# Returns the number of singular values that are not negligible next to the largest.
+	#
+	#   returns    a number
+	#   note       works for any shape; an all-zero matrix has rank 0
+	#   see        IsFullRank, ConditionNumber
+	#@ aka  THE RANK: how many eigenvalues are non-negligible relative to the largest. Relative, not absolute -- an absolute threshold would call a matrix of uniformly tiny entries rank zero. GENERAL since slice 9, by the same rule as ConditionNumber above. Counted from whichever spectrum applies, with ONE definition of "negligible" shared between them -- so a matrix called rank deficient always has an infini
+	def Rank
+
+		# ANY SHAPE since phase 7. rank(A) = rank(A') always, so refusing one
+		# orientation was an artefact of the SVD's precondition rather than a fact
+		# about the matrix.
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return 0
+		end
+		if @nRows = @nCols and StzIsTrue(this.IsSymmetric())
+			return StzEngineMatrixRank(@nEngineMatrix)
+		end
+		return StzEngineMatrixRankGeneral(@nEngineMatrix)
+	end
+	# TRUE if the rank is smaller than the number of columns, so the columns are dependent.
+	#
+	#   returns    TRUE or FALSE
+	#   note       for a wide matrix it is always TRUE, because the rank cannot exceed the row
+	#              count; the IsRankDeficient form answers the same
+	#   see        Rank, IsFullRank
+	#@ aka  Rank deficient? For a rectangular matrix that means the COLUMNS are dependent, which is exactly when LeastSquaresFor has no unique answer.
+	def IsSingular
+		return this.Rank() < @nCols
+	end
+		def IsRankDeficient
+			return this.IsSingular()
+		end
+	# TRUE if the rank equals the number of columns.
+	#
+	#   returns    TRUE or FALSE
+	#   note       for a wide matrix it is always FALSE
+	#   see        Rank, IsSingular
+	def IsFullRank
+		return this.Rank() = @nCols
+	end
+	# TRUE if the matrix is symmetric with only positive eigenvalues, tested by attempting its Cholesky factor.
+	#
+	#   returns    TRUE or FALSE
+	#   note       a matrix that is not square answers FALSE
+	#   see        CholeskyFactor, IsSymmetric
+	#@ aka  Symmetric positive definite? Asked of the Cholesky factorisation, which succeeds if and only if the property holds -- so this is the cheapest test available, and needs no eigenvalues. (numeric_eigen_narrated cross-checks it against "every eigenvalue is positive", which is the same question answered by an unrelated algorithm.)
+	def IsPositiveDefinite
+		if @nRows != @nCols
+			return 0
+		end
+		this._EnsureEngineMatrix()
+		if StzIsNullValue(@nEngineMatrix)
+			return 0
+		end
+		return StzEngineMatrixIsPositiveDefinite(@nEngineMatrix) = 1
+	end
+	# Returns the inverse of a square matrix as a list of rows, leaving the matrix itself unchanged.
+	#
+	#   returns    a list of rows, the same size as the matrix
+	#   note       the Inverted form answers the same and the InverseQ form returns a stzMatrix
+	#   warning    raises an error unless the matrix is square, and when it is singular
+	#   see        Invert, LUInverse, PseudoInverse
+	def Inverse
+
+		# Only handle square matrices
+
+		if @nRows != @nCols
+			Raise("Inverse is only defined for square matrices")
+		end
+
+		# Engine fast path
+		this._EnsureEngineMatrix()
+		if not StzIsNullValue(@nEngineMatrix)
+			nInvResult = StzEngineMatrixInverse(@nEngineMatrix)
+			if not StzIsTrue(StzIsNullValue(nInvResult))
+				nInvRows = StzEngineMatrixRows(nInvResult)
+				nInvCols = StzEngineMatrixCols(nInvResult)
+				xInvMatrix = []
+				for iInv = 1 to nInvRows
+					xInvRow = []
+					for nJInv = 1 to nInvCols
+						xInvRow + StzEngineMatrixGet(nInvResult, iInv - 1, nJInv - 1)
+					end
+					xInvMatrix + xInvRow
+				end
+				StzEngineMatrixFree(nInvResult)
+				return xInvMatrix
+			end
+		end
+
+		# Check determinant
+
+		nDet = this.Determinant()
+
+		if nDet = 0
+			Raise("Matrix is not invertible (determinant is zero)")
+		end
+
+		# Create augmented matrix with identity
+
+		xAugmented = []
+
+		for i = 1 to @nRows
+
+			xRow = []
+	
+			for j = 1 to @nCols
+				xRow + @xContent[i][j]
+			end
+	
+			for j = 1 to @nCols
+				if j = i
+					xRow + 1
+				else
+					xRow + 0
+				end
+			end
+	
+			xAugmented + xRow
+		end
+
+		# Gaussian elimination
+	
+		for i = 1 to @nRows
+	
+			# Find pivot
+	
+			nPivot = xAugmented[i][i]
+			nTwice = 2*@nCols
+	
+			for j = i to nTwice
+				xAugmented[i][j] /= nPivot
+			end
+	
+			# Eliminate other rows
+	
+			for k = 1 to @nRows
+	
+				if k != i
+	
+					nFactor = xAugmented[k][i]
+	
+					for j = i to nTwice
+						xAugmented[k][j] -= nFactor * xAugmented[i][j]
+					end
+				end
+			end
+		end
+
+		# Extract inverse matrix
+	
+		xInverse = []
+	
+		for i = 1 to @nRows
+	
+			xRow = []
+	
+			for j = @nCols + 1 to nTwice
+				xRow + xAugmented[i][j]
+			end
+	
+			xInverse + xRow
+		end
+
+		return xInverse
+	end
+		def Inverted
+			return this.Inverse()
+		end
+		def InverseQ
+			return new stzMatrix(this.Inverse())
+		end
+			def InvertedQ
+				return this.InverseQ()
+			end
+	# Replaces this matrix by its inverse, changing it in place.
+	#
+	#   returns    nothing; the matrix changes in place
+	#   note       the verb that changes the matrix, where Inverse hands back the answer
+	#   warning    raises an error unless the matrix is square, and when it is singular
+	#   see        Inverse, Transpose
+	#@ aka  Replace this matrix BY its inverse -- the verb form, mutating in place, the way Transpose() does.
+	def Invert
+		@xContent = this.Inverse()
+		this._InvalidateEngineMatrix()
+	end
+		def InvertQ
+			this.Invert()
+			return this
+		end
+
+	# Swaps rows and columns, so a 2x3 matrix becomes 3x2, changing the matrix in place.
+	#
+	#   returns    nothing; the matrix changes in place
+	#   note       the TransposeQ form returns the matrix itself for chaining
+	#   see        Transposed, Invert
+	#@ aka  Transpose the matrix in place (engine-backed, pure-Ring fallback)
+	def Transpose
+
+		# Engine fast path
+
+		this._EnsureEngineMatrix()
+
+		if not StzIsNullValue(@nEngineMatrix)
+
+			nTrResult = StzEngineMatrixTranspose(@nEngineMatrix)
+
+			if not StzIsTrue(StzIsNullValue(nTrResult))
+
+				nTrRows = StzEngineMatrixRows(nTrResult)
+				nTrCols = StzEngineMatrixCols(nTrResult)
+				xTrMatrix = []
+
+				for iTr = 1 to nTrRows
+					xTrRow = []
+					for nJTr = 1 to nTrCols
+						xTrRow + StzEngineMatrixGet(nTrResult, iTr - 1, nJTr - 1)
+					end
+					xTrMatrix + xTrRow
+				end
+
+				StzEngineMatrixFree(nTrResult)
+
+				@xContent = xTrMatrix
+				nTrTmp = @nRows
+				@nRows = @nCols
+				@nCols = nTrTmp
+
+				this._InvalidateEngineMatrix()
+				return
+			end
+		end
+
+		# Pure-Ring fallback
+
+		xTr = []
+
+		for j = 1 to @nCols
+			xRow = []
+			for i = 1 to @nRows
+				xRow + @xContent[i][j]
+			end
+			xTr + xRow
+		end
+
+		@xContent = xTr
+		nTrTmp = @nRows
+		@nRows = @nCols
+		@nCols = nTrTmp
+
+		this._InvalidateEngineMatrix()
+	end
+		def TransposeQ
+			this.Transpose()
+			return this
+		end
+	# Returns the transposed rows as a list, leaving this matrix unchanged.
+	#
+	#   returns    a list of rows, columns by rows
+	#   note       the TransposedQ form returns a stzMatrix
+	#   see        Transpose
+	#@ aka  Passive form: the transposed content, original unchanged
+	def Transposed
+		oTrCopy = new stzMatrix(this.Content())
+		oTrCopy.Transpose()
+		return oTrCopy.Content()
+	end
+		def TransposedQ
+			return new stzMatrix(this.Transposed())
+		end
+
+	# Returns the differences between neighbouring elements of each row, a list of rows one column shorter.
+	#
+	#   returns    a list of rows with one fewer column
+	#   note       the matrix is not changed; a 3x3 gives 3x2
+	#   see        SubMean, Diagonal
+	#@ aka  Computes the difference between adjacent elements in the matrix
+	def Diff
+
+		xResult = []
+		
+		for i = 1 to @nRows
+
+			vRowDiffs = []
+
+			for j = 2 to @nCols
+				vRowDiffs + (@xContent[i][j] - @xContent[i][j-1])
+			end
+
+			xResult + vRowDiffs
+
+		end
+
+		return xResult
+	end
+	# Subtracts the mean of its row from every element, changing the matrix in place so each row sums to zero.
+	#
+	#   returns    nothing; the matrix changes in place
+	#   note       the SubMeanQ form returns the matrix itself for chaining
+	#   see        SubtractMean, Mean
+	#@ aka  Subtracts the mean of each row from its respective elements
+	def SubMean
+
+		xResult = []
+		
+		for i = 1 to @nRows
+	
+			nRowMean = @Mean(@xContent[i])
+	
+			vRowAdjusted = []
+	
+			for j = 1 to @nCols
+				vRowAdjusted + (@xContent[i][j] - nRowMean)
+			end
+	
+			xResult + vRowAdjusted
+		end
+	
+		@xContent = xResult
+	end
+		def SubMeanQ
+			this.SubMean()
+			return this
+		end
+		# Subtracts the mean of its row from every element, changing the matrix in place so each row sums to zero.
+		#
+		#   returns    nothing; the matrix changes in place
+		#   note       the same as SubMean
+		#   see        SubMean
+		def SubtractMean
+			this.SubMean()
+		end
+			def SubtractMeanQ
+				return this.SubMeanQ()
+			end
+	  #-----------------------------#
+	 # Visualization of the matrix #
+	#-----------------------------#
+
+	# Prints the matrix to the console as a bordered grid of right-aligned numbers, without trailing zeros.
+	#
+	#   returns    nothing; it prints
+	#   note       the matrix is not changed; an empty matrix prints an empty frame
+	#   warning    seen in the gallery: a cell holding 0.001 prints as 0, the same as a true zero, because Show uses Ring's global decimals() (2 by default); the data is intact
+	#   see        Content
+	def Show
+
+		# If matrix is empty, just show empty border
+
+		if @nRows = 0 or @nCols = 0
+			FWrite(stdout, Char(226) + Char(148) + Char(140) + Char(226) + Char(148) + Char(144) + Char(10) + Char(226) + Char(148) + Char(148) + Char(226) + Char(148) + Char(152) + Char(10))
+			return
+		end
+
+		# Calculate the maximum width for each column
+
+		vnColWidths = []
+
+		for i = 1 to @nCols
+			vnColWidths + 0
+		end
+
+		# Determine max width considering formatted numbers
+
+		for j = 1 to @nCols
+
+			nMaxWidth = 0
+
+			for i = 1 to @nRows
+
+				# Format number to remove unnecessary decimals
+
+				tFormattedNum = _FormatNumber(@xContent[i][j])
+				nWidth = StzLen(tFormattedNum)
+
+				if nWidth > nMaxWidth
+					nMaxWidth = nWidth
+				end
+
+			end
+
+			vnColWidths[j] = nMaxWidth
+		end
+
+		# Calculate total width for border
+
+		nTotalWidth = @Sum(vnColWidths) + @nCols + 1
+
+		# Top border
+
+		FWrite(stdout, Char(226) + Char(148) + Char(140) + ring_copy(" ", nTotalWidth) + Char(226) + Char(148) + Char(144) + Char(10))
+
+		# Matrix content
+
+		for i = 1 to @nRows
+
+			FWrite(stdout, Char(226) + Char(148) + Char(130) + " ")
+
+			for j = 1 to @nCols
+
+				# Format and left-pad numbers
+
+				tFormattedNum = _FormatNumber(@xContent[i][j])
+				FWrite(stdout, ring_copy(" ", vnColWidths[j] - StzLen(tFormattedNum)) + tFormattedNum + " ")
+
+			end
+
+			FWrite(stdout, Char(226) + Char(148) + Char(130) + Char(10))
+		end
+
+		# Bottom border
+
+		FWrite(stdout, Char(226) + Char(148) + Char(148) + ring_copy(" ", nTotalWidth) + Char(226) + Char(148) + Char(152) + Char(10))
+	end
+		# Prints the matrix as a bordered grid, the misspelt twin of Show.
+		#
+		#   returns    nothing; it prints
+		#   note       the misspelling is in the name as shipped
+		#   see        Show
+		#< @FunctionMisspelledForm
+		def Shwo
+			return Show()
+		end
+		#>
+
+	# Helper function to format numbers
+
+	def _FormatNumber(pnNum)
+
+		# Convert to string, removing trailing zeros after decimal
+
+		tNum = StzValueText(pnNum)
+
+		# If decimal point exists
+
+		if ring_substr1(tNum, ".") > 0
+
+			# Remove trailing zeros
+
+			while tNum[StzLen(tNum)] = "0"
+				tNum = StzLeft(tNum, StzLen(tNum) - 1)
+			end
+
+			# Remove trailing decimal point if it's the last character
+
+			if tNum[StzLen(tNum)] = "."
+				tNum = StzLeft(tNum, StzLen(tNum) - 1)
+			end
+		end
+
+		return tNum
+	end
+end

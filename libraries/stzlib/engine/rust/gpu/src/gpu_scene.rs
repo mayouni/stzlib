@@ -42,6 +42,7 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use stz_gpucore::num::{cut_u32, f32_of, f64_of_u64, f64_of_usize};
+use stz_zmath::{ZigMath, ZigMath32};
 
 /// Max chord sagitta for curve tessellation, in pixels: the parity band for circles between the SVG (<circle>, exact)
 /// and GPU (polygon) backends.
@@ -662,8 +663,8 @@ pub fn scene_circle_stroke(id: i64, cx: f64, cy: f64, r: f64, width: f64, col: u
     let fy = f32_of(cy);
     for i in 0..=n {
         let t = TAU_F32 * f32_of_usize(i % n) / f32_of_u32(segs);
-        pts[i * 2] = fx + fr * t.cos();
-        pts[i * 2 + 1] = fy + fr * t.sin();
+        pts[i * 2] = fx + fr * t.zcos();
+        pts[i * 2 + 1] = fy + fr * t.zsin();
     }
     push(id, Cmd::Stroke { pts, width: f32_of(width), col })
 }
@@ -681,8 +682,8 @@ pub fn scene_ellipse(id: i64, cx: f64, cy: f64, rx: f64, ry: f64, col: u32) -> i
     let mut pts = vec![0.0_f64; n * 2];
     for i in 0..n {
         let t = TAU * f64_of_usize(i) / f64::from(segs);
-        pts[i * 2] = cx + rx * t.cos();
-        pts[i * 2 + 1] = cy + ry * t.sin();
+        pts[i * 2] = cx + rx * t.zcos();
+        pts[i * 2 + 1] = cy + ry * t.zsin();
     }
     scene_polygon(id, &pts, col)
 }
@@ -700,8 +701,8 @@ fn round_rect_points(x: f64, y: f64, w: f64, h: f64, r: f64) -> [f64; 72] {
     for c in 0..4 {
         for i in 0..=per {
             let t = a0[c] + FRAC_PI_2 * f64_of_usize(i) / f64_of_usize(per);
-            out[n] = cx[c] + rr * t.cos();
-            out[n + 1] = cy[c] + rr * t.sin();
+            out[n] = cx[c] + rr * t.zcos();
+            out[n + 1] = cy[c] + rr * t.zsin();
             n += 2;
         }
     }
@@ -744,8 +745,8 @@ pub fn scene_ellipse_stroke(id: i64, cx: f64, cy: f64, rx: f64, ry: f64, width: 
     let mut pts = vec![0.0_f32; (n + 1) * 2];
     for i in 0..=n {
         let t = TAU * f64_of_usize(i % n) / f64::from(segs);
-        pts[i * 2] = f32_of(cx + rx * t.cos());
-        pts[i * 2 + 1] = f32_of(cy + ry * t.sin());
+        pts[i * 2] = f32_of(cx + rx * t.zcos());
+        pts[i * 2 + 1] = f32_of(cy + ry * t.zsin());
     }
     push(id, Cmd::Stroke { pts, width: f32_of(width), col })
 }
@@ -821,7 +822,7 @@ pub fn circle_segments(r: f64) -> u32 {
     }
     let cosv = 1.0 - MAX_SAGITTA / r;
     // f64::max and min answer the number for a NaN operand, as Zig's @max and @min do
-    let theta = 1.0_f64.min((-1.0_f64).max(cosv)).acos();
+    let theta = 1.0_f64.min((-1.0_f64).max(cosv)).zacos();
     if theta <= 0.0 {
         return 512;
     }
@@ -988,7 +989,7 @@ impl Builder<'_> {
         for i in 0..n {
             let a0 = f32_of_u32(i) / f32_of_u32(n) * TAU_F32;
             let a1 = f32_of_u32(i + 1) / f32_of_u32(n) * TAU_F32;
-            self.tri(cx, cy, c, cx + r * a0.cos(), cy + r * a0.sin(), c, cx + r * a1.cos(), cy + r * a1.sin(), c);
+            self.tri(cx, cy, c, cx + r * a0.zcos(), cy + r * a0.zsin(), c, cx + r * a1.zcos(), cy + r * a1.zsin(), c);
         }
     }
 
@@ -1244,127 +1245,7 @@ pub fn stats(id: i64) -> Result<Option<[f64; 10]>, String> {
 
 // ---------------------------------------------------------------- SVG
 
-fn is_power_of_10(n: u64) -> bool {
-    let mut n = n;
-    while n != 0 {
-        if n % 10 != 0 {
-            return false;
-        }
-        n /= 10;
-    }
-    true
-}
-
-fn decimal_length(v: u64) -> usize {
-    let mut n = 1;
-    let mut x = v;
-    while x >= 10 {
-        x /= 10;
-        n += 1;
-    }
-    n
-}
-
-/// The shortest decimal digits that read back as `v` (finite, not negative), as Zig's Ryu answers them: the digits
-/// as an integer and the power of ten of the last one; (0, 0) for zero.
-fn shortest_digits(v: f64) -> (u64, i32) {
-    if v == 0.0 {
-        return (0, 0);
-    }
-    // Rust's `{:e}` without a precision is the shortest round-trip representation, d.ddde<exp>
-    let s = format!("{v:e}");
-    let (mant, exp) = s.split_once('e').unwrap_or((&s, "0"));
-    let digits: String = mant.chars().filter(char::is_ascii_digit).collect();
-    let digits = digits.trim_end_matches('0');
-    let digits = if digits.is_empty() { "0" } else { digits };
-    let e: i32 = exp.parse().unwrap_or(0);
-    let len = i32::try_from(digits.len()).unwrap_or(0);
-    (digits.parse().unwrap_or(0), e - (len - 1))
-}
-
-/// Zig 0.15's `{d:.N}` of an f64 (std.fmt.float, decimal mode with a precision), with no buffer limit: the shortest
-/// digits, rounded HALF UP at the N-th decimal (Zig's `round`, which rounds the shortest digits, not the exact value),
-/// then written with exactly N decimals; "nan" and "inf" with their sign.
-pub fn zig_decimal(v: f64, prec: usize) -> String {
-    let sign = v.is_sign_negative();
-    let mut buf: Vec<u8> = Vec::new();
-    if sign {
-        buf.push(b'-');
-    }
-    if v.is_nan() || v.is_infinite() {
-        buf.extend_from_slice(if v.is_nan() { b"nan" } else { b"inf" });
-        return String::from_utf8(buf).unwrap_or_default();
-    }
-    let (mut mant, mut exp) = shortest_digits(v.abs());
-
-    // round(.decimal, prec)
-    let olength = decimal_length(mant);
-    let mut round_digit: usize = 0;
-    if exp > 0 {
-        round_digit = (olength - 1) + prec + usize::try_from(exp).unwrap_or(0);
-    } else {
-        let min_exp_required = usize::try_from(-exp).unwrap_or(0);
-        if prec + olength > min_exp_required {
-            round_digit = prec + olength - min_exp_required;
-        }
-    }
-    if round_digit < olength {
-        for _ in round_digit + 1..olength {
-            mant /= 10;
-            exp += 1;
-        }
-        if mant % 10 >= 5 {
-            mant /= 10;
-            mant += 1;
-            exp += 1;
-            // e.g. 9999 -> 10000
-            if is_power_of_10(mant) {
-                mant /= 10;
-                exp += 1;
-            }
-        }
-    }
-
-    // formatDecimal
-    let digits = mant.to_string().into_bytes();
-    let olength = digits.len();
-    let dp_offset = i64::from(exp) + i64::try_from(olength).unwrap_or(0);
-    let cut = |buf: &mut Vec<u8>, dp_index: usize| {
-        let written = buf.len() - dp_index;
-        if prec > written {
-            buf.resize(dp_index + prec, b'0');
-        }
-        buf.truncate(dp_index + prec - usize::from(prec == 0));
-    };
-    if dp_offset <= 0 {
-        // 0.000001234
-        buf.extend_from_slice(b"0.");
-        let dp_index = buf.len();
-        let zeros = usize::try_from(-dp_offset).unwrap_or(0);
-        buf.resize(buf.len() + zeros, b'0');
-        buf.extend_from_slice(&digits);
-        cut(&mut buf, dp_index);
-    } else {
-        let dp = usize::try_from(dp_offset).unwrap_or(0);
-        if dp >= olength {
-            // 123456000
-            buf.extend_from_slice(&digits);
-            buf.resize(buf.len() + (dp - olength), b'0');
-            if prec != 0 {
-                buf.push(b'.');
-                buf.resize(buf.len() + prec, b'0');
-            }
-        } else {
-            // 12345.6789
-            buf.extend_from_slice(&digits[..dp]);
-            buf.push(b'.');
-            let dp_index = buf.len();
-            buf.extend_from_slice(&digits[dp..]);
-            cut(&mut buf, dp_index);
-        }
-    }
-    String::from_utf8(buf).unwrap_or_default()
-}
+use crate::zig_fmt::zig_decimal;
 
 /// `svgNum`: three decimals, then the trailing zeros and point dropped.
 fn svg_num(out: &mut Vec<u8>, v: f64) {

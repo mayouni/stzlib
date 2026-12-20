@@ -1,0 +1,18 @@
+softanzuter: 1
+seeds:
+  - stock level high
+rules:
+  - name: need
+    when:
+      - stock level empty
+    then:
+      - order needed yes
+    examples:
+      - input:
+        expect:
+          - order needed yes
+  - name: spare
+    when:
+      - stock level low
+    then:
+      - order spare yes

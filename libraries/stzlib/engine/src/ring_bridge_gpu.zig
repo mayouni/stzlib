@@ -2451,6 +2451,46 @@ fn ring_ColorHue(p: *anyopaque) callconv(.c) void {
     rn(p, pcolor.stz_color_hue(@intFromFloat(gn(p, 1))));
 }
 
+// The one colour distance (HARNESS-COLOURDIST-ONCE-01): Oklab units, black to white 1.0.
+fn ring_ColorDistance(p: *anyopaque) callconv(.c) void {
+    rn(p, pcolor.stz_color_distance(@intFromFloat(gn(p, 1)), @intFromFloat(gn(p, 2))));
+}
+
+// Nearest named colour (REQ-04 item 4). Arguments: the colour 0xRRGGBB, a list of the caller's table colours
+// 0xRRGGBB, the tolerance and the margin, both in Oklab units. Answer: [ answer, first, second, d1, d2 ] where
+// answer is 0 none, 1 name, 2 ambiguous; first and second are 1-based places in the table, 0 when there is none.
+fn ring_ColorNearest(p: *anyopaque) callconv(.c) void {
+    const out = R.ring_vm_api_newlist(p) orelse return;
+    const c: u32 = @intFromFloat(gn(p, 1));
+    const tol = gn(p, 3);
+    const margin = gn(p, 4);
+    var len: usize = 0;
+    const lst = R.gl(p, 2);
+    if (lst) |l| len = @intCast(R.ringListSize(l));
+    const table = allocator.alloc(u32, len) catch {
+        R.ring_vm_api_retlist(p, out);
+        return;
+    };
+    defer allocator.free(table);
+    if (lst) |l| {
+        for (0..len) |i| {
+            const item = R.ring_list_getitem_gc(null, l, @intCast(i + 1)) orelse {
+                table[i] = 0;
+                continue;
+            };
+            const v = R.ring_item_getnumber(item);
+            table[i] = if (v < 0 or v > 16777215) 0 else @intFromFloat(v);
+        }
+    }
+    const r = pcolor.nearestColour(c, table, tol, margin);
+    R.ring_list_adddouble(out, @floatFromInt(@intFromEnum(r.answer)));
+    R.ring_list_adddouble(out, if (len >= 1) @floatFromInt(r.first + 1) else 0);
+    R.ring_list_adddouble(out, if (len >= 2) @floatFromInt(r.second + 1) else 0);
+    R.ring_list_adddouble(out, if (len >= 1) r.d1 else -1);
+    R.ring_list_adddouble(out, if (len >= 2) r.d2 else -1);
+    R.ring_vm_api_retlist(p, out);
+}
+
 fn ring_ColorChroma(p: *anyopaque) callconv(.c) void {
     rn(p, pcolor.stz_color_chroma(@intFromFloat(gn(p, 1))));
 }
@@ -2561,6 +2601,8 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzenginecolorcontrastapca", .func = &ring_ContrastApca },
     .{ .name = "stzenginecolorhue", .func = &ring_ColorHue },
     .{ .name = "stzenginecolorchroma", .func = &ring_ColorChroma },
+    .{ .name = "stzenginecolordistance", .func = &ring_ColorDistance },
+    .{ .name = "stzenginecolornearest", .func = &ring_ColorNearest },
     .{ .name = "stzenginegpusceneroundrect", .func = &ring_SceneRoundRect },
     .{ .name = "stzenginegpusceneroundrectstroke", .func = &ring_SceneRoundRectStroke },
     .{ .name = "stzenginegpusceneellipse", .func = &ring_SceneEllipse },

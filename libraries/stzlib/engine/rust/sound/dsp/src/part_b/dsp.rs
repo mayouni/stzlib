@@ -19,6 +19,7 @@
 use crate::num::{f32_of, f64_of_usize, usize_trunc};
 use crate::part_c::dsp::{WAVE_SINE, WAVE_SQUARE, WAVE_TRIANGLE};
 use std::f64::consts::PI;
+use stz_zmath::ZigMath;
 
 /// No Zig item: where the Zig's ReleaseSafe build would stop the host (or convert a NaN to an unspecified integer),
 /// this names the Zig place, so a caller refuses.
@@ -110,7 +111,7 @@ fn motif_wave(waveform: u32, phase_cycles: f64) -> f64 {
             let mut sum: f64 = 0.0;
             let mut h: f64 = 1.0;
             while h <= 15.0 {
-                sum += (0.81 / (h * h)) * (h * p).sin();
+                sum += (0.81 / (h * h)) * (h * p).zsin();
                 h += 2.0;
             }
             sum
@@ -119,12 +120,12 @@ fn motif_wave(waveform: u32, phase_cycles: f64) -> f64 {
             let mut sum: f64 = 0.0;
             let mut h: f64 = 1.0;
             while h <= 15.0 {
-                sum += (0.64 / h) * (h * p).sin();
+                sum += (0.64 / h) * (h * p).zsin();
                 h += 2.0;
             }
             sum
         }
-        _ => p.sin(),
+        _ => p.zsin(),
     }
 }
 

@@ -29,11 +29,16 @@ pub mod native_a;
 // stz_wgsl (gpu/wgsl), which stz.wasm compiles in too, re-exported under the paths they had here (RUSTPORT-WASM-01)
 pub use stz_wgsl::{wgsl, wgsl_fragment, wgsl_interp};
 
+// GPUOPS-SHARED-01: the host contract (part B) is stz_wgsl's, and the op library (part E) and the checker (part G)
+// are the crate stz_gpuops (gpu/ops), shared with stz_stats and stz_neural -- each re-exported under the path it had
+// here, so the bridge, the natives and the other parts name them unchanged
+pub use stz_gpuops::{ops as gpu_ops, verify as gpu_verify};
+pub use stz_wgsl::host as gpu_host;
+
 // part B: the colour science, the host contract, 3D math, meshes and the PNG codec (zlib and stb_image)
 pub mod bridge_b;
 pub mod color;
 pub mod ffi_b;
-pub mod gpu_host;
 pub mod gpu_math;
 pub mod gpu_mesh;
 pub mod native_b;
@@ -50,8 +55,7 @@ pub mod gpu_segscan;
 pub mod gpu_sort;
 pub mod gpu_spmv;
 
-// part G: the checker (verifyspec reads part D2's interpreter)
-pub mod gpu_verify;
+// part G: the checker's natives (the checker itself is stz_gpuops's `verify`, above)
 pub mod native_g;
 
 // part H: the random-kernel fuzz (fuzzrun reads part D1's transpiler and part D2's interpreter)
@@ -62,11 +66,13 @@ pub mod bridge_c;
 pub mod ffi_c;
 pub mod gpu_atlas;
 pub mod gpu_text;
+/// Zig's `{d:.N}` of an f64, shared by gpu_scene.rs and gpu_text.rs (and compiled by stz_gui with gpu_text.rs).
+pub mod zig_fmt;
 
-// part E: the op library, the foundry and the variant table (the foundry runs under part G's checker)
+// part E: the foundry, and the bridge of the op library and the variant table (the foundry runs under part G's
+// checker; the op library itself is stz_gpuops's `ops`, above)
 pub mod bridge_e;
 pub mod gpu_foundry;
-pub mod gpu_ops;
 pub mod native_e;
 
 // part I: render passes, surfaces and the 3D scene

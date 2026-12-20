@@ -1,0 +1,121 @@
+# stzHarnessPlan -- what a sound harness implies (HARNESS-MODEL.md section 7), checked against h-small.harness by hand.
+#
+# HARNESS-REQS-01, REQ-03 item 5. Needs the library (stzPlanePath, REQ-05) and so the engine:
+#     cd libraries/stzlib/base/test/harness
+#     STZ_ENGINE_DIR=<engine> haro stzHarnessPlan_derived.haro
+#
+# The numbers below are read off the example's drawing, not computed by the code under test: the trunk S1 runs
+# (100,300) to (700,300), 600 long; S2 runs on to (940,480), 300 long; S3 from (700,300) to (1020,60), 400 long.
+load "../../stzBase.ring"
+
+$nOk = 0
+$nFail = 0
+
+func Check(ptName, pbCond)
+	if pbCond
+		$nOk = $nOk + 1
+	else
+		$nFail = $nFail + 1
+		? "  FAIL  " + ptName
+	end
+end
+
+func Same(pfA, pfB)
+	return Abs(pfA - pfB) < 0.0001f
+end
+
+func SamePoint(pvA, pvB)
+	return Len(pvA) = 2 and Len(pvB) = 2 and Same(pvA[1], pvB[1]) and Same(pvA[2], pvB[2])
+end
+
+func SamePoints(pvA, pvB)
+	if Len(pvA) != Len(pvB)
+		return false
+	end
+	for i = 1 to Len(pvA)
+		if not SamePoint(pvA[i], pvB[i])
+			return false
+		end
+	end
+	return true
+end
+
+func IdsOf(poPlan)
+	tOut = ""
+	vS = poPlan.Steps()
+	for i = 1 to Len(vS)
+		if i > 1
+			tOut = tOut + ","
+		end
+		tOut = tOut + StzHarnessField(vS[i], "id")
+	end
+	return tOut
+end
+
+tText = SubStr(Read("h-small.harness"), Char(13), "")
+oH = new stzHarness(tText, "h-small.harness")
+oP = new stzHarnessPlan(oH)
+
+? "SCENARIO: the steps, in the order of the sequence, then fixings, then coverings"
+Check("seven steps", oP.NumberOfSteps() = 7)
+Check("order", IdsOf(oP) = "W3,W4,W1,W2,W5,F1,T1")
+Check("step numbers run from 1", StzHarnessField(oP.Steps()[1], "step") = 1 and StzHarnessField(oP.Steps()[7], "step") = 7)
+Check("kinds", StzHarnessField(oP.StepOf("W1"), "kind") = "wire" and StzHarnessField(oP.StepOf("F1"), "kind") = "fixing" and StzHarnessField(oP.StepOf("T1"), "kind") = "covering")
+tNoSeq = SubStr(tText, "sequence  wires=W3,W4,W1,W2,W5", "")
+Check("the plant is in the text", tNoSeq != tText)
+Check("with no sequence the wires keep file order", IdsOf(new stzHarnessPlan(new stzHarness(tNoSeq, "x"))) = "W1,W2,W3,W4,W5,F1,T1")
+tPart = SubStr(tText, "sequence  wires=W3,W4,W1,W2,W5", "sequence  wires=W5,W2")
+Check("a wire the sequence leaves out follows the listed ones", IdsOf(new stzHarnessPlan(new stzHarness(tPart, "x"))) = "W5,W2,W1,W3,W4,F1,T1")
+Check("a step of an unknown id is empty", Len(oP.StepOf("W9")) = 0)
+
+? "SCENARIO: a wire's path is its segments joined end to end, each walked the way the wire travels"
+vW1 = oP.StepOf("W1")
+Check("W1 runs XA to XB over S1 then S2", SamePoints(StzHarnessField(vW1, "path"), [ [ 100.0f, 300.0f ], [ 700.0f, 300.0f ], [ 940.0f, 480.0f ] ]))
+Check("W1 is 900 long on the board", Same(StzHarnessField(vW1, "length"), 900.0f))
+vW5 = oP.StepOf("W5")
+Check("W5 runs XB to XC: S2 backwards, then S3", SamePoints(StzHarnessField(vW5, "path"), [ [ 940.0f, 480.0f ], [ 700.0f, 300.0f ], [ 1020.0f, 60.0f ] ]))
+Check("W5 is 700 long on the board", Same(StzHarnessField(vW5, "length"), 700.0f))
+vW3 = oP.StepOf("W3")
+Check("W3 runs XA to XC over S1 then S3", SamePoints(StzHarnessField(vW3, "path"), [ [ 100.0f, 300.0f ], [ 700.0f, 300.0f ], [ 1020.0f, 60.0f ] ]))
+
+? "SCENARIO: what the camera should find: colour, stripe, diameter, the two end places and the two bands"
+vW2 = oP.StepOf("W2")
+Check("W2 is blue with a white stripe", StzHarnessField(vW2, "colour") = "BU" and StzHarnessField(vW2, "stripe") = "WH")
+Check("W2's diameter is 1.4", Same(StzHarnessField(vW2, "diameter"), 1.4f))
+Check("W1 is red with no stripe", StzHarnessField(vW1, "colour") = "RD" and StzHarnessField(vW1, "stripe") = "")
+Check("W1's ends are the holders of XA and XB", SamePoint(StzHarnessField(vW1, "from_place"), [ 100.0f, 300.0f ]) and SamePoint(StzHarnessField(vW1, "to_place"), [ 940.0f, 480.0f ]))
+Check("W5's ends are the holders of XB and XC", SamePoint(StzHarnessField(vW5, "from_place"), [ 940.0f, 480.0f ]) and SamePoint(StzHarnessField(vW5, "to_place"), [ 1020.0f, 60.0f ]))
+Check("the band round a path is the on-path tolerance, 8", Same(StzHarnessField(vW1, "band"), 8.0f))
+Check("the band round an end is the end-place tolerance, 10", Same(StzHarnessField(vW1, "end_band"), 10.0f))
+
+? "SCENARIO: a fixing and a covering are found by walking their segment's path"
+vF1 = oP.StepOf("F1")
+Check("F1 is 300 along S1", Same(StzHarnessField(vF1, "along"), 300.0f))
+Check("F1 stands at (400, 300)", SamePoint(StzHarnessField(vF1, "point"), [ 400.0f, 300.0f ]))
+Check("the trunk runs along x there", SamePoint(StzHarnessField(vF1, "direction"), [ 1.0f, 0.0f ]))
+vT1 = oP.StepOf("T1")
+Check("T1 runs from 60 to 540 along S1", Same(StzHarnessField(vT1, "from_along"), 60.0f) and Same(StzHarnessField(vT1, "to_along"), 540.0f))
+Check("T1 lies between (160, 300) and (640, 300)", SamePoints(StzHarnessField(vT1, "stretch"), [ [ 160.0f, 300.0f ], [ 640.0f, 300.0f ] ]))
+Check("T1's pitch is 15", Same(StzHarnessField(vT1, "pitch"), 15.0f))
+# the same trunk drawn with a corner point halfway: the stretch then keeps the corner it passes
+tBent = SubStr(tText, "points=100,300;700,300", "points=100,300;400,300;700,300")
+Check("the plant is in the text (bent trunk)", tBent != tText)
+vT1b = new stzHarnessPlan(new stzHarness(tBent, "x")).StepOf("T1")
+Check("a stretch keeps the corner it passes", SamePoints(StzHarnessField(vT1b, "stretch"), [ [ 160.0f, 300.0f ], [ 400.0f, 300.0f ], [ 640.0f, 300.0f ] ]))
+# a distance written beside a fraction is the binding one: the clip is moved by its distance and not its fraction
+tAbs = SubStr(tText, "at=0.5  abs=300", "at=0.5  abs=304")
+Check("the plant is in the text (distance)", tAbs != tText)
+vF1b = new stzHarnessPlan(new stzHarness(tAbs, "x")).StepOf("F1")
+Check("the distance binds: 304 along", Same(StzHarnessField(vF1b, "along"), 304.0f) and SamePoint(StzHarnessField(vF1b, "point"), [ 404.0f, 300.0f ]))
+
+? "SCENARIO: a harness with a finding has no plan"
+bRefused = false
+try
+	oBad = new stzHarnessPlan(new stzHarness(SubStr(tText, "to=XB.1  route", "to=XB.9  route"), "bad.harness"))
+catch eX
+	bRefused = true
+end
+Check("a harness with findings is refused by name", bRefused)
+
+? ""
+? "stzHarnessPlan derived guard (haro.exe): " + String($nOk) + " ok, " + String($nFail) + " failed"

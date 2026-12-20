@@ -28,6 +28,7 @@
 //! of frexp(10), then `ldexp`), ported below, since it differs from a correctly rounded power of ten past 10^22.
 
 use std::cmp::Ordering;
+use stz_zmath::ZigMath;
 
 // ---- the big integer ------------------------------------------------------------------------------------------------
 
@@ -896,10 +897,10 @@ fn zig_pow(x: f64, y: f64) -> f64 {
     let yf = y.abs() - yi;
     if yf != 0.0 || x <= 0.0 || !x.is_finite() || !y.is_finite() {
         // not reached: number.zig asks only for 10 to a whole power
-        return x.powf(y);
+        return stz_zmath::pow(x, y);
     }
     if yi >= 9_223_372_036_854_775_808.0 {
-        return (y * x.ln()).exp();
+        return (y * x.zln()).zexp();
     }
     let mut a1: f64 = 1.0;
     let mut ae: i32 = 0;
@@ -942,7 +943,7 @@ pub fn to_scientific(n: f64) -> Result<Vec<u8>, String> {
     }
     let refuse = || format!("number.zig's arithmetic gives {n} no mantissa (10 to its exponent is 0 or infinite)");
     let abs_n = n.abs();
-    let log10_val = abs_n.log10();
+    let log10_val = abs_n.zlog10();
     let exp_f = log10_val.floor();
     let exp_i = stz_seam::exact_i64(exp_f).and_then(|e| i32::try_from(e).ok()).ok_or_else(refuse)?;
     let mantissa = n / zig_pow(10.0, exp_f);

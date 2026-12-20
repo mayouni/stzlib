@@ -24,6 +24,11 @@ $bStzNeuralVariantsSynced_ = false
 # The file name (lowercase, no folder) of the model in the engine's slot, or "": the name an advisory on a model FILE
 # shuts (stzExposureResponder.Respond), where the architecture is the name a reach table shuts. Set by every load.
 $tStzNeuralModelFile = ""
+# The size in bytes of that file, taken at its load: with the name, the model a journaled call was asked of (stzModelJournal)
+$nStzNeuralModelBytes = 0
+# Whether the engine keys its decoder cache by caller (RADAR-INFERENCECHANNEL-01): -1 not asked yet, 1 yes, 0 an engine
+# built before stzlib c7ac4afb2, which has no StzEngineNeuralGenSetCaller -- see _StzNeuralNameCaller
+$nStzEngineKeysCaller = -1
 
 # THE DOOR (COMPASS-KERN-05): every language-model call -- generate, chat, streaming, option
 # probabilities, embed, rerank -- writes a chained model.call record to the security ledger before
@@ -41,11 +46,42 @@ end
 # a shut door refuses the run itself -- a crafted model or a loader bug is reached by the run, and withholding only the
 # answer would leave it reached. It checks the door of the architecture and of the file; a load checks the file's
 # door before it reads a byte (stzNeuralModel.LoadFrom).
+#
+# It also names the caller to the engine (RADAR-INFERENCECHANNEL-01 (b)): the decoder's cache keeps a prompt's opening
+# for the caller who read it, and for nobody else, so a second caller cannot time what another one read. The caller is
+# the ambient one, $tStzCaller: an agent's name while its cycle runs (stzPIAgent.Cycle), "" for the program itself. A
+# program serving several people names each in $tStzCaller around their calls; a conversation names itself
+# (stzNeuralChat).
 func _StzNeuralGate
 	StzDoorCheck("model", String(StzEngineNeuralModelArch()), "stzNeuralModel", 0)
 	if $tStzNeuralModelFile != ""
 		StzDoorCheck("model", $tStzNeuralModelFile, "stzNeuralModel", 0)
 	end
+	_StzNeuralNameCaller($tStzCaller)
+end
+# Names the caller of the reads that follow to the engine. An engine built before the call existed answers nothing, and
+# is not asked again: its cache is the process's, shared by every caller, as it was (StzModelCacheKeyedByCaller says so).
+func _StzNeuralNameCaller(ptCaller)
+	if $nStzEngineKeysCaller = 0
+		return
+	end
+	try
+		StzEngineNeuralGenSetCaller(ptCaller)
+		$nStzEngineKeysCaller = 1
+	catch oErr
+		$nStzEngineKeysCaller = 0
+	end
+end
+# Returns whether the engine keeps the decoder's cache apart for each caller (RADAR-INFERENCECHANNEL-01 (b)).
+#
+#   returns    1 when it does; 0 for an engine built before stzlib c7ac4afb2, whose cache every caller shares
+#   note       asked of the engine once, at the first model call or here
+#   see        stzNeuralChat
+func StzModelCacheKeyedByCaller
+	if $nStzEngineKeysCaller = -1
+		_StzNeuralNameCaller($tStzCaller)
+	end
+	return $nStzEngineKeysCaller
 end
 # The file name of a model path, lowercase, without its folder: "D:/m/SmolLM2.gguf" -> "smollm2.gguf". The cut is at
 # the last / or \, an ASCII byte, so a byte slice keeps every UTF-8 character of the name whole.
@@ -139,10 +175,18 @@ func StzGenerate(ptPrompt, pnMaxNewTokens)
 	if not IsNumber(pnMaxNewTokens) or pnMaxNewTokens < 1
 		pnMaxNewTokens = 64
 	end
+	# a journal of model calls answers a call it holds, and keeps the answer of one it does not (stzModelJournal)
+	tKey = _StzModelJournalKeyOf("generate", ptPrompt, "max " + String(pnMaxNewTokens))
+	vRe = _StzModelJournalReplay(tKey, "generate")
+	if vRe[1] = 1
+		return vRe[2]
+	end
+	fT0 = _StzModelJournalClock()
 	_StzNeuralGate()
 	tOut = StzEngineNeuralGenerate(ptPrompt, pnMaxNewTokens)
 	_StzNeuralDoor("generate", String(Len(tOut)) + " bytes for a prompt of " + String(Len(ptPrompt)))
 	_StzRefuseOverlongPrompt("StzGenerate", tOut)
+	_StzModelJournalKeep(tKey, "generate", tOut, fT0)
 	return tOut
 end
 # --- THE PROMPT WINDOW -----------------------------------------------------
@@ -224,33 +268,52 @@ func StzOptionProbabilities(ptPrompt, pvtOptions)
 		end
 		Add(vIds, nId)
 	end
+	# a journal of model calls answers a call it holds, and keeps the answer of one it does not (stzModelJournal)
+	tSettings = ""
+	for i = 1 to nOpts
+		tSettings = tSettings + StzEngineCryptoHexEncode(String(pvtOptions[i])) + " "
+	end
+	tKey = _StzModelJournalKeyOf("options", ptPrompt, tSettings)
+	vRe = _StzModelJournalReplay(tKey, "options")
+	if vRe[1] = 1
+		return _StzOptionResultOf(_StzModelJournalOptionsOf(vRe[2]))
+	end
+	fT0 = _StzModelJournalClock()
 	_StzNeuralDoor("options", String(Len(pvtOptions)) + " option(s) over a prompt of " + String(Len(ptPrompt)) + " bytes")
 	if StzEngineNeuralPrefillLogits(ptPrompt) = 0
 		return []
 	end
-	nLse = StzEngineNeuralLogitLse()
+	fLse = Float(StzEngineNeuralLogitLse())
 	vProb = []
-	nMass = 0
-	tBest = ""
-	nBest = -1
 	for i = 1 to nOpts
-		nP = Exp(StzEngineNeuralLogitAt(vIds[i]) - nLse)
-		Add(vProb, [ pvtOptions[i], nP ])
-		nMass += nP
-		if nP > nBest
-			nBest = nP
-			tBest = pvtOptions[i]
+		Add(vProb, [ pvtOptions[i], Exp(Float(StzEngineNeuralLogitAt(vIds[i])) - fLse) ])
+	end
+	_StzModelJournalKeep(tKey, "options", _StzModelJournalOptionsText(vProb), fT0)
+	return _StzOptionResultOf(vProb)
+end
+# The answer of an option call, built from each option's probability: the call and the journal's replay build it here,
+# so a replayed answer is the answer, to the last digit.
+func _StzOptionResultOf(pvProb)
+	nOpts = Len(pvProb)
+	fMass = 0.0f
+	tBest = ""
+	fBest = -1.0f
+	for i = 1 to nOpts
+		fMass = fMass + pvProb[i][2]
+		if pvProb[i][2] > fBest
+			fBest = pvProb[i][2]
+			tBest = pvProb[i][1]
 		end
 	end
 	vNorm = []
 	for i = 1 to nOpts
-		if nMass > 0
-			Add(vNorm, [ pvtOptions[i], vProb[i][2] / nMass ])
+		if fMass > 0.0f
+			Add(vNorm, [ pvProb[i][1], pvProb[i][2] / fMass ])
 		else
-			Add(vNorm, [ pvtOptions[i], 0 ])
+			Add(vNorm, [ pvProb[i][1], 0.0f ])
 		end
 	end
-	return [ [:probabilities, vProb], [:mass, nMass], [:best, tBest], [:normalised, vNorm] ]
+	return [ [:probabilities, pvProb], [:mass, fMass], [:best, tBest], [:normalised, vNorm] ]
 end
 func _StzRefuseOverlongPrompt(ptWho, ptOut)
 	if ptOut != ""
@@ -316,6 +379,21 @@ func StzGenerateXT(ptPrompt, pxOptions)
 			end
 		end
 	end
+	# a journal of model calls answers a call it holds, and keeps the answer of one it does not (stzModelJournal). The
+	# answer is read BEFORE a grammar or a termination aid is installed, so a replay leaves neither behind; it decoded
+	# nothing, so the last grammar run reads zeros
+	tKey = _StzModelJournalKeyOf("generate-xt", ptPrompt, "max " + String(nMax) + " temperature " + String(nTemp) +
+		" topp " + String(nTopP) + " topk " + String(nTopK) + " seed " + String(nSeed) + " repeatpenalty " +
+		String(nRepeatPenalty) + " repeatlastn " + String(nRepeatLastN) + " stoponrepeat " + String(nStopOnRepeat) +
+		" endbias " + String(nEndBias) + " grammar " + StzEngineCryptoSha256(tGrammar))
+	vRe = _StzModelJournalReplay(tKey, "generate-xt")
+	if vRe[1] = 1
+		if tGrammar != ""
+			$vStzLastGrammarRun = [ [:judged, 0], [:masked, 0], [:steps, 0], [:stalled, 0], [:complete, 0] ]
+		end
+		return vRe[2]
+	end
+	fT0 = _StzModelJournalClock()
 	# --- GRAMMAR-CONSTRAINED DECODING -------------------------------
 	# With :Grammar = <GBNF text>, a token whose bytes cannot continue
 	# the grammar is never drawn -- the violation is UNEMITTABLE rather
@@ -368,6 +446,7 @@ func StzGenerateXT(ptPrompt, pxOptions)
 		StzEngineNeuralClearGrammar()
 	end
 	_StzRefuseOverlongPrompt("StzGenerateXT", tOut)
+	_StzModelJournalKeep(tKey, "generate-xt", tOut, fT0)
 	return tOut
 end
 	func @StzGenerateXT(ptPrompt, pvOptions)
@@ -823,6 +902,7 @@ class stzNeuralModel from stzNeural
 			return false
 		end
 		$tStzNeuralModelFile = tFile
+		$nStzNeuralModelBytes = StzEngineFileSize(pxPath)
 		return true
 	end
 	# Returns why the last load was accepted or refused.
@@ -855,6 +935,7 @@ class stzNeuralModel from stzNeural
 		StzEngineNeuralModelFree()
 		@tPath = ""
 		$tStzNeuralModelFile = ""
+		$nStzNeuralModelBytes = 0
 		return this
 	end
 	# Returns the path given to the last LoadFrom.
@@ -1084,6 +1165,9 @@ class stzNeuralChat from stzObject
 	@nTopK = 40
 	@nSeed = 42
 	@vTurns = []   # [ [role, text], ... ] the transcript (for Show/History)
+	@tCaller = ""  # this conversation's name to the engine: the cache rows it writes are its own (RADAR-INFERENCECHANNEL-01)
+	@nRereads = 0  # the turns on which another conversation had taken the cache, so this one read its transcript again
+	@bCacheBehind = false  # a turn was answered from a journal of model calls: the cache does not hold it (stzModelJournal)
 
 	# Builds a chat session with a system prompt, or a default brief-answer prompt when none is given.
 	#
@@ -1096,6 +1180,7 @@ class stzNeuralChat from stzObject
 		else
 			@tSystem = "You are a helpful assistant. Answer briefly."
 		end
+		@tCaller = "chat-" + StzEngineUUIDV4()
 	end
 	# Sets the sampling temperature that later turns use; 0 is greedy and deterministic.
 	#
@@ -1154,14 +1239,39 @@ class stzNeuralChat from stzObject
 		if not StzIsTrue(StzHasGenerativeModel()) return "" end
 		if not IsString(ptUser) return "" end
 		@vTurns + [ "user", ptUser ]
+		# a journal of model calls answers a turn it holds, and keeps the answer of one it does not (stzModelJournal). The
+		# key is taken over the whole conversation so far, so a turn's answer is the answer to that conversation
+		tKey = ""
+		if $tStzModelJournal != ""
+			tKey = _StzModelJournalKeyOf("chat", this.TranscriptPrompt(), "max " + String(@nMaxTokens) + " temperature " +
+				String(@nTemperature) + " topp " + String(@nTopP) + " topk " + String(@nTopK) + " seed " + String(@nSeed))
+		end
+		vRe = _StzModelJournalReplay(tKey, "chat")
+		if vRe[1] = 1
+			@bStarted = true
+			@bCacheBehind = true
+			@vTurns + [ "assistant", vRe[2] ]
+			return vRe[2]
+		end
+		fT0 = _StzModelJournalClock()
 		# the user's text is untrusted: no control token may pass through it
 		tSafe = StzChatSafeText(ptUser)
-		if @bStarted = false
+		if @bCacheBehind = true
+			# a turn before this one was answered from the journal and ran no model, so the engine's cache does not hold
+			# it: going on from the cache would answer without that turn. This conversation reads its own transcript again
+			@bCacheBehind = false
+			@nRereads = @nRereads + 1
+			_StzNeuralGate()
+			_StzNeuralNameCaller(@tCaller)
+			tReply = StzEngineNeuralGenerateXT(this.TranscriptPrompt(), @nMaxTokens,
+				@nTemperature, @nTopP, @nTopK, @nSeed)
+		elseif @bStarted = false
 			tPrompt = "<|im_start|>system" + Char(10) + @tSystem + "<|im_end|>" + Char(10) +
 				"<|im_start|>user" + Char(10) + tSafe + "<|im_end|>" + Char(10) +
 				"<|im_start|>assistant" + Char(10)
 			@bStarted = true
 			_StzNeuralGate()
+			_StzNeuralNameCaller(@tCaller)
 			tReply = StzEngineNeuralGenerateXT(tPrompt, @nMaxTokens,
 				@nTemperature, @nTopP, @nTopK, @nSeed)
 		else
@@ -1170,16 +1280,51 @@ class stzNeuralChat from stzObject
 			tCont = "<|im_end|>" + Char(10) +
 				"<|im_start|>user" + Char(10) + tSafe + "<|im_end|>" + Char(10) +
 				"<|im_start|>assistant" + Char(10)
+			_StzNeuralGate()
+			_StzNeuralNameCaller(@tCaller)
 			tReply = StzEngineNeuralGenerateCont(tCont, @nMaxTokens,
 				@nTemperature, @nTopP, @nTopK, @nSeed)
+			# another conversation's turns took the cache since this one's last: the engine refuses to continue them
+			# (error 4), and this conversation reads its own transcript again
+			if tReply = "" and StzEngineNeuralGenLastError() = 4
+				@nRereads = @nRereads + 1
+				tReply = StzEngineNeuralGenerateXT(this.TranscriptPrompt(), @nMaxTokens,
+					@nTemperature, @nTopP, @nTopK, @nSeed)
+			end
 		end
 		_StzNeuralDoor("chat", "turn " + String((Len(@vTurns) + 1) / 2) + ": " + String(Len(tReply)) + " bytes")
 		@vTurns + [ "assistant", tReply ]
+		_StzModelJournalKeep(tKey, "chat", tReply, fT0)
 		return tReply
 	end
 		def SayQ(ptUser)
 			return new stzString(this.Say(ptUser))
 		end
+	# Returns the conversation as one prompt, built from its own transcript: the system prompt, every turn, and the
+	# opening of the next answer.
+	#
+	#   returns    a text in the model's chat format; every turn's text is made safe as Say makes it
+	#   note       Say reads it when another conversation took the engine's cache since this one's last turn
+	#   see        Say, History, Rereads
+	def TranscriptPrompt
+		tOut = "<|im_start|>system" + Char(10) + @tSystem + "<|im_end|>" + Char(10)
+		nTurns = Len(@vTurns)
+		for nAt = 1 to nTurns
+			tOut = tOut + "<|im_start|>" + @vTurns[nAt][1] + Char(10) + StzChatSafeText(@vTurns[nAt][2]) + "<|im_end|>" + Char(10)
+		end
+		return tOut + "<|im_start|>assistant" + Char(10)
+	end
+
+	# Returns how many turns found the engine's cache without this conversation's last turn, so that it read its own transcript again.
+	#
+	#   returns    a number; 0 while this conversation's turns follow one another
+	#   note       the cache is without the last turn when another conversation took it, or when that turn was
+	#              answered from a journal of model calls (stzModelJournal)
+	#   see        Say, TranscriptPrompt
+	def Rereads
+		return @nRereads
+	end
+
 	# Returns how many turns the transcript holds, counting user and assistant turns each.
 	#
 	#   returns    a number; 0 before the first answered turn

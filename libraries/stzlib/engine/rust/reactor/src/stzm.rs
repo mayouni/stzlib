@@ -425,4 +425,143 @@ mod tests {
         assert_eq!(cur.next(Enc::Stzb).ok(), Some(Token::List(u32::MAX)));
         assert!(check_list(&mut cur, Enc::Stzb, u32::MAX).is_err());
     }
+
+    // ---- the parser fuzzed, as the Zig's fuzz_stzm.zig (stzlib 7f762619e, RADAR-PRELOGINPARSE-01 b) ----------------------
+    // A node reads these frames before it knows who the peer is. Rust's slices are checked, so an out-of-bounds read is
+    // a panic here, as it is under the Zig's ReleaseSafe: the test fails on a panic, a token that consumes no byte, a
+    // cursor past its payload, or a frame length that disagrees with its header. The corpus is the Zig's; the mutation
+    // loop has its shape and its count (a million), drawn from a seeded generator of this file's own, since the Zig's
+    // generator is not reproduced byte for byte.
+
+    fn fuzz_drain(payload: &[u8], enc: Enc) {
+        let mut cur = Cursor { bytes: payload, pos: 0 };
+        let mut guard = 0usize;
+        while cur.pos < payload.len() {
+            assert!(guard <= payload.len() + 1, "the cursor stopped consuming bytes");
+            guard += 1;
+            let before = cur.pos;
+            let Ok(tok) = cur.next(enc) else { return };
+            assert!(cur.pos > before, "a token consumed no byte");
+            assert!(cur.pos <= payload.len(), "the cursor moved past the payload");
+            if let Token::Str(st) = tok {
+                assert!(st.len() <= payload.len(), "a string longer than its payload");
+            }
+        }
+    }
+
+    fn fuzz_run(input: &[u8]) {
+        let _ = magic_ok(input);
+        if let Some(n) = frame_len(input) {
+            assert!(n <= input.len(), "frame_len returned a length past the buffer");
+            assert!(n >= HEADER_LEN, "frame_len returned a length shorter than a header");
+            let h = parse_header(input).expect("a frame with no header");
+            let payload = &input[HEADER_LEN..n];
+            assert_eq!(payload.len() as u64, u64::from(h.payload_len), "the payload length disagrees with the header");
+            fuzz_drain(payload, Enc::Stzb);
+            fuzz_drain(payload, Enc::Msgpack);
+        }
+        // the decoders also meet bytes that never had a header
+        fuzz_drain(input, Enc::Stzb);
+        fuzz_drain(input, Enc::Msgpack);
+    }
+
+    fn fuzz_frame(flags: u8, payload: &[u8], declared: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        write_header(&mut out, flags, declared, 7);
+        out.extend_from_slice(payload);
+        out
+    }
+
+    /// splitmix64: small, seeded, and enough to reach both decoders
+    struct Mix(u64);
+    impl Mix {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^ (z >> 31)
+        }
+        fn below(&mut self, n: u64) -> u64 {
+            self.next() % n
+        }
+    }
+
+    /// The corpus and 20,000 mutated frames, in every test run (well under a second).
+    #[test]
+    fn stzm_parser_fuzzed() {
+        fuzz_rounds(20_000);
+    }
+
+    /// The Zig's full count, a million mutated frames (about 30 s in release), run as the Zig runs `zig build
+    /// fuzz-stzm`, on request: `cargo test -p stz_reactor --release -- --ignored stzm_parser_fuzzed_full`.
+    #[test]
+    #[ignore]
+    fn stzm_parser_fuzzed_full() {
+        fuzz_rounds(1_000_000);
+    }
+
+    fn fuzz_rounds(rounds: usize) {
+        let raw: [&[u8]; 17] = [
+            b"",
+            b"S",
+            b"STZ",
+            b"STZM",
+            b"STZM\x01",
+            b"STZM\x02",
+            b"XTZM\x01",
+            b"\x02\xff\xff\xff\xff", // stzb string of length 2^32-1, no bytes
+            b"\x03\xff\xff\xff\xff", // stzb list of 2^32-1 values, none present
+            b"\x01\x00\x00",         // stzb number cut short
+            b"\xdb\xff\xff\xff\xff", // msgpack str32 of 2^32-1
+            b"\xdd\xff\xff\xff\xff", // msgpack array32
+            b"\xd9",                 // msgpack str8 with no length byte
+            b"\xda\x00",             // msgpack str16 cut short
+            b"\xcf\x00\x00",         // msgpack u64 cut short
+            b"\xc1",                 // msgpack never-used tag
+            b"\xbf",                 // fixstr of 31 with nothing after
+        ];
+        for r in raw {
+            fuzz_run(r);
+        }
+        fuzz_run(&fuzz_frame(0, b"", 0));
+        fuzz_run(&fuzz_frame(FLAG_MSGPACK, b"\xa3abc", 4));
+        fuzz_run(&fuzz_frame(0, b"\x02\x05\x00\x00\x00ab", 7)); // a string claiming 5 bytes, 2 present
+        fuzz_run(&fuzz_frame(0, b"\x02\x05\x00\x00\x00ab", 0xffff_ffff)); // a frame claiming 4 GiB
+        fuzz_run(&fuzz_frame(0xff, b"\xff\xff\xff", 3));
+
+        let mut m = Mix(0x57A3_0517);
+        let mut buf = vec![0u8; 4096];
+        for _ in 0..rounds {
+            let plen = usize::try_from(m.below((4096 - HEADER_LEN) as u64)).unwrap_or(0);
+            for b in buf[HEADER_LEN..HEADER_LEN + plen].iter_mut() {
+                *b = match m.below(10) {
+                    0 => 0x02,
+                    1 => 0x03,
+                    2 => 0xff,
+                    3 => 0x00,
+                    4 => 0xdb,
+                    5 => 0xd9,
+                    _ => m.next() as u8,
+                };
+            }
+            // most frames carry the true length, some a lie in either direction
+            let mut declared = u32::try_from(plen).unwrap_or(u32::MAX);
+            match m.below(8) {
+                0 => declared = m.next() as u32,
+                1 => declared = declared.wrapping_add(1),
+                2 => declared = declared.wrapping_sub(1),
+                _ => {}
+            }
+            let mut head = Vec::with_capacity(HEADER_LEN);
+            write_header(&mut head, m.next() as u8, declared, m.next());
+            buf[..HEADER_LEN].copy_from_slice(&head);
+            if m.below(16) == 0 {
+                let i = usize::try_from(m.below(5)).unwrap_or(0);
+                buf[i] = m.next() as u8; // a broken magic or version
+            }
+            fuzz_run(&buf[..HEADER_LEN + plen]);
+        }
+    }
 }
+

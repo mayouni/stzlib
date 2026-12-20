@@ -27,3 +27,14 @@ pub fn get() -> Vec<u8> {
 pub fn clear() {
     last().clear();
 }
+
+/// Tests that write or read the one error text take this first: the test harness runs tests on several threads, and
+/// a test reading the text right after its own failing call would otherwise read another test's (2026-12-17: one
+/// test of part F2 read "FileNotFound" in every parallel run, and passed alone).
+#[cfg(test)]
+static SERIAL: Mutex<()> = Mutex::new(());
+
+#[cfg(test)]
+pub fn serial() -> MutexGuard<'static, ()> {
+    SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
+}

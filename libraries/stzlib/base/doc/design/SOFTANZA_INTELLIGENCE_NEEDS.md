@@ -250,6 +250,14 @@ French and Hausa.
     small and 13.6% for Whisper base, at 1.4 times small's time on the CPU and 3.2 GB on disk
     (`base/test/clusterbench/README.md`, last section). It is the court's strongest Arabic hearer; the dialect sets wait
     on recordings of them, and an engine path for it is weighed against its size when a client needs Arabic hearing.
+  - RADAR-SIROCCO-01: measured, for research. The Principal approved the 4.27 GB download in chat on 2026-12-19
+    ("Yes, download", relayed by stzradar as RADAR-SIROCCO-02 (a)) and asked for the comparison ("Yes, run it").
+    On the same 15 FLEURS Arabic recordings, Sirocco-ASR-v1 with numbers written as digits makes 3.4% character errors
+    (1.2% with the marks set aside) and 13.2% word errors (4.5%), against Voxtral's 3.7% (1.7%) and 13.9% (6.1%); with
+    its default, numbers as words, 5.3% characters (`base/test/clusterbench/README.md`, the Sirocco section). It
+    needs 11.6 GB in float32 on the CPU. Its weights are CC BY-NC 4.0, so Voxtral (Apache 2.0) stays the hearer a
+    product can ship; Sirocco is the court's measure of what a dialect-trained hearer reaches, and commercial use waits
+    on AI71's permission (RADAR-SIROCCO-02 (b), the Principal's).
   - RADAR-FIRSTWORD-01 (b): measured and EXCLUDED from the answer path. Qwen3 0.6B wrote the first 4 or 8 words of
     24 everyday answers and Granite 4.2 or Bolt continued them (`base/test/clusterbench/README.md`, the section on the
     opener). The first words come 0.8 to 0.9 s sooner. The answer then pauses 0.6 to 1.0 s, the chosen model's
@@ -277,7 +285,13 @@ French and Hausa.
     its answer kept, so a run that restarts reads the answer instead of asking again, and a run replays the same. Tool
     calls are not journaled: a skill is the agent's own code, its effects pass governance and are written in the
     security ledger already. It is the design the Aicha desk already runs (a model's letter is a line of the
-    conversation). Owner: this desk.
+    conversation). Owner: this desk. BUILT 2026-12-16: `base/neural/stzModelJournal.haro` (StzOpenModelJournal,
+    StzOpenModelJournalKeyedBy, StzCloseModelJournal, StzModelJournalReport). It covers StzGenerate, StzGenerateXT,
+    StzOptionProbabilities and a stzNeuralChat turn, so StzAskModel and stzLLMFunction too; the key is a SHA-256 over
+    the kind of call, the ambient caller, the model (file name, size, architecture), the settings and the prompt; each
+    line is chained to the one before (HMAC-SHA-256 under a key named by an environment variable, when keyed). The
+    report counts the calls a caller decided again -- the ceiling of what RADAR-DECIDEDREUSE-01 can save. Guard
+    `base/test/neural/model_journal_narrated.haro`, 57 assertions on smollm2-135m.
 - **Taken 2026-12-10 under INTEL-DELEGATE-01**:
   - AICHA-ATELIER-SLM-01 and RADAR-TABMODEL-01 (a): MEASURED. The event of 2026-11-28 ("a client's answer path having
     to run in a browser") came with the Aicha desk's need of 2026-12-03. On the task of Aicha's program (name what a

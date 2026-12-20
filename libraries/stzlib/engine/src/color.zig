@@ -224,6 +224,112 @@ pub fn stz_color_chroma(rgb: u32) callconv(.c) f64 {
     return labToLch(rgbToOklab(c)).c;
 }
 
+// ------------------------------------------------------- distance
+//
+// HOW FAR APART TWO COLOURS ARE, written once. HARNESS-REQS-01 / REQ-04
+// (HARNESS-COLOURDIST-ONCE-01, decided 2026-12-17): the harness desk names a
+// wire's colour by the nearest name, the image plane asks the same question per
+// pixel, and one definition keeps both answers the same.
+//
+// DEFINITION. The Euclidean distance between the two colours' Oklab points,
+//
+//     d = sqrt( (L1-L2)^2 + (a1-a2)^2 + (b1-b2)^2 )
+//
+// which is dE_OK, the colour difference Ottosson's Oklab is built for.
+// UNIT. Oklab units, with L running 0 (black) to 1 (white): black to white is
+// 1.0, and a difference of about 0.02 is the figure usually quoted as just
+// noticeable. It is NOT CIE76, CIEDE2000 or a percentage; a threshold taken
+// from one of those does not carry over.
+// INPUT. Colours are sRGB-encoded, as everywhere in this file (Rgb 0..1, or
+// packed 0xRRGGBB). Nothing is clamped or allocated; the result is symmetric,
+// is 0 for equal colours, and obeys the triangle inequality.
+
+/// Oklab distance between two colours already in Oklab. Unit: Oklab units.
+pub fn labDistance(a: Lab, b: Lab) f64 {
+    const dl = a.l - b.l;
+    const da = a.a - b.a;
+    const db = a.b - b.b;
+    return @sqrt(dl * dl + da * da + db * db);
+}
+
+/// Oklab distance between two sRGB colours (0..1 channels). Unit: Oklab units.
+pub fn colorDistance(a: Rgb, b: Rgb) f64 {
+    return labDistance(rgbToOklab(a), rgbToOklab(b));
+}
+
+/// Oklab distance between two packed 0xRRGGBB colours: the form a per-pixel
+/// pass calls. Unit: Oklab units. No allocation.
+pub fn colorDistanceRgb24(a: u32, b: u32) f64 {
+    return colorDistance(unpack(a), unpack(b));
+}
+
+/// The same distance across the C ABI, for the bridges. Unit: Oklab units.
+pub fn stz_color_distance(a: u32, b: u32) callconv(.c) f64 {
+    return colorDistanceRgb24(a, b);
+}
+
+// ------------------------------------------------------- nearest name
+//
+// WHICH NAMED COLOUR IS THIS. HARNESS-REQS-01 / REQ-04 item 4: a wire seen by
+// a camera is "blue" only if blue is the nearest colour of the factory's own
+// table AND near enough AND no other name is about as near. Three answers,
+// never a forced one:
+//
+//   NAME       the nearest entry is within `tolerance`, and no other entry
+//              within `tolerance` is less than `margin` farther away
+//   AMBIGUOUS  two entries are within `tolerance` and the second is at most
+//              `margin` farther than the first (an exact tie is always
+//              ambiguous, even with margin 0)
+//   NONE       no entry is within `tolerance`
+//
+// The table and both thresholds are the CALLER'S: the engine ships no colour
+// names and no default tolerance, because whether a factory's blue reads as
+// blue under its lamp is the factory's question, answered on its bench (the
+// harness desk's Q2), not this file's. Distances are colorDistanceRgb24's
+// Oklab units. No allocation.
+
+pub const NearestAnswer = enum(u8) { none = 0, name = 1, ambiguous = 2 };
+
+pub const Nearest = struct {
+    answer: NearestAnswer,
+    /// index of the nearest entry; meaningful unless the table is empty
+    first: usize,
+    /// index of the runner-up; meaningful when the table has two entries or more
+    second: usize,
+    /// distance to the nearest entry (+inf for an empty table)
+    d1: f64,
+    /// distance to the runner-up (+inf when there is none)
+    d2: f64,
+};
+
+pub fn nearestColour(c: u32, table: []const u32, tolerance: f64, margin: f64) Nearest {
+    const inf = std.math.inf(f64);
+    var out = Nearest{ .answer = .none, .first = 0, .second = 0, .d1 = inf, .d2 = inf };
+    if (table.len == 0) return out;
+    const lc = rgbToOklab(unpack(c));
+    for (table, 0..) |entry, i| {
+        const d = labDistance(lc, rgbToOklab(unpack(entry)));
+        if (d < out.d1) {
+            out.d2 = out.d1;
+            out.second = out.first;
+            out.d1 = d;
+            out.first = i;
+        } else if (d < out.d2) {
+            out.d2 = d;
+            out.second = i;
+        }
+    }
+    if (table.len == 1) out.second = 0;
+    if (!(out.d1 <= tolerance)) {
+        out.answer = .none;
+    } else if (table.len > 1 and out.d2 <= tolerance and out.d2 - out.d1 <= margin) {
+        out.answer = .ambiguous;
+    } else {
+        out.answer = .name;
+    }
+    return out;
+}
+
 // ------------------------------------------------------- contrast (C3)
 //
 // TWO METRICS, because they answer different questions and the plan's risk
@@ -354,4 +460,81 @@ test "a ramp is monotonic in L" {
         try std.testing.expect(got < prev);
         prev = got;
     }
+}
+
+test "colour distance: anchors" {
+    // equal colours are 0 apart; black to white is 1.0 Oklab units (L runs 0..1)
+    try std.testing.expectEqual(@as(f64, 0.0), colorDistanceRgb24(0x336699, 0x336699));
+    try std.testing.expect(@abs(colorDistanceRgb24(0x000000, 0xFFFFFF) - 1.0) < 0.001);
+    // pure sRGB red to pure sRGB green, from Ottosson's published Oklab values
+    // (0.6280, 0.2249, 0.1258) and (0.8664, -0.2339, 0.1795): 0.5207
+    try std.testing.expect(@abs(colorDistanceRgb24(0xFF0000, 0x00FF00) - 0.5207) < 0.002);
+}
+
+test "colour distance: symmetric, and the triangle inequality holds" {
+    const cs = [_]u32{ 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0x808080, 0x123456, 0xFFFFFF, 0x000000 };
+    for (cs) |a| {
+        for (cs) |b| {
+            try std.testing.expectEqual(colorDistanceRgb24(a, b), colorDistanceRgb24(b, a));
+            for (cs) |c| {
+                try std.testing.expect(colorDistanceRgb24(a, c) <= colorDistanceRgb24(a, b) + colorDistanceRgb24(b, c) + 1e-12);
+            }
+        }
+    }
+}
+
+test "colour distance: the three layers agree" {
+    const a: u32 = 0xC0392B;
+    const b: u32 = 0x2980B9;
+    const d1 = colorDistanceRgb24(a, b);
+    const d2 = colorDistance(unpack(a), unpack(b));
+    const d3 = labDistance(rgbToOklab(unpack(a)), rgbToOklab(unpack(b)));
+    try std.testing.expectEqual(d1, d2);
+    try std.testing.expectEqual(d2, d3);
+}
+
+test "nearest colour: name, ambiguous, none" {
+    // a table the caller owns: red, blue, white
+    const t = [_]u32{ 0xFF0000, 0x0000FF, 0xFFFFFF };
+    // a slightly dark red is red
+    const r = nearestColour(0xE00010, &t, 0.10, 0.02);
+    try std.testing.expectEqual(NearestAnswer.name, r.answer);
+    try std.testing.expectEqual(@as(usize, 0), r.first);
+    // a green is far from all three
+    const g = nearestColour(0x00FF00, &t, 0.10, 0.02);
+    try std.testing.expectEqual(NearestAnswer.none, g.answer);
+    // the same green with a tolerance wide enough is named, never forced below it
+    try std.testing.expectEqual(NearestAnswer.name, nearestColour(0x00FF00, &t, 0.60, 0.02).answer);
+    // an exact tie is ambiguous even with margin 0: the table holds the same colour twice
+    const twin = [_]u32{ 0x0000FF, 0x0000FF };
+    const a = nearestColour(0x0000FF, &twin, 0.10, 0.0);
+    try std.testing.expectEqual(NearestAnswer.ambiguous, a.answer);
+    try std.testing.expect(a.first != a.second);
+}
+
+test "nearest colour: the margin decides between two near names" {
+    // two near blues; the colour asked is the first of them exactly
+    const t = [_]u32{ 0x1F3FBF, 0x2A4FCF };
+    const gap = colorDistanceRgb24(0x1F3FBF, 0x2A4FCF);
+    try std.testing.expect(gap > 0.01 and gap < 0.10);
+    // a margin below the gap names it
+    const r = nearestColour(0x1F3FBF, &t, 0.20, gap * 0.5);
+    try std.testing.expectEqual(NearestAnswer.name, r.answer);
+    try std.testing.expectEqual(@as(usize, 0), r.first);
+    try std.testing.expectEqual(@as(usize, 1), r.second);
+    // a margin above the gap makes it ambiguous between the two
+    try std.testing.expectEqual(NearestAnswer.ambiguous, nearestColour(0x1F3FBF, &t, 0.20, gap * 1.5).answer);
+    // a runner-up outside the tolerance never makes it ambiguous
+    const far = [_]u32{ 0x0000FF, 0xFFFF00 };
+    try std.testing.expectEqual(NearestAnswer.name, nearestColour(0x0000F0, &far, 0.10, 5.0).answer);
+}
+
+test "nearest colour: empty and single tables" {
+    const empty = [_]u32{};
+    try std.testing.expectEqual(NearestAnswer.none, nearestColour(0x123456, &empty, 1.0, 0.1).answer);
+    const one = [_]u32{0x123456};
+    const r = nearestColour(0x123456, &one, 0.01, 0.5);
+    try std.testing.expectEqual(NearestAnswer.name, r.answer);
+    try std.testing.expectEqual(@as(f64, 0.0), r.d1);
+    try std.testing.expect(std.math.isInf(r.d2));
 }

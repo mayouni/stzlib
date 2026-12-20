@@ -448,6 +448,7 @@ mod tests {
     /// The names that run no model and need none: their answers on no model, and their refusals.
     #[test]
     fn the_bridges_without_a_model() {
+        let _serial = crate::ocr_error::serial();
         let ints = |v: Vec<Item>| -> Vec<i64> {
             v.into_iter()
                 .map(|x| match x {

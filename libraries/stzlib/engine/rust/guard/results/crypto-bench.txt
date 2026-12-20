@@ -1,0 +1,47 @@
+crypto bench -- 2026-12-17, haro.exe from haro main; three libraries run in turn, twice (Zig, Rust before, Rust after)
+PBKDF2-HMAC-SHA256 of "pw" with "salt", 200,000 rounds, 32 bytes, three runs each, milliseconds. The library's
+StzHashSecret and StzVerifySecret use 100,000 rounds, so every password check pays half of one such run.
+
+library                                    runs (round 1)    runs (round 2)
+Zig (shared engine)                        32 32 33          32 34 35
+Rust before (Mbed TLS's PBKDF2)            144 166 164       150 166 151
+Rust after (crypto/src/sha256.rs)          21 20 18          22 22 23
+Every run derived a113f7f6f5d5aaffedf994152e0a3b442365ce8076b55c982e4fff692930ff98.
+
+The cause: Mbed TLS 3.6 computes SHA-256 in portable C and restarts HMAC from the key every round (four compressions
+a round); the Zig standard library uses the processor's SHA instructions. Now each HMAC key is hashed once into two
+states (two compressions a round), and the SHA instructions run when the processor reports them at run time, so the
+library still loads at the x86-64-v2 baseline (SUBSTRATE-CPU-01). Argon2id was level already (20 to 34 ms on both).
+Checks on the new library (SHA-256 121e3873791df6c0be1ff01eae0983aa5da77cae7ecdf55877ca5330b92b2801): crypto guard
+ALL GREEN 309 of 309 (guard/results/crypto-rust.txt); the crate's 19 tests pass, three of them new: the digest
+against Mbed TLS at every length from 0 to 299 bytes, the two compressions against each other, and PBKDF2 against
+Mbed TLS over 1,120 combinations of password, salt, rounds and length.
+
+The bench program, run from a folder two levels under base (base/test/<topic>), with STZ_CRYPTO_DLL set:
+LoadLib(SysGet("STZ_CRYPTO_DLL"))
+
+func Ms(nT0)
+	return Floor((Clock() - nT0) * 1000 / ClocksPerSecond())
+end
+
+tA = ""
+for k = 1 to 4
+	nT0 = Clock()
+	tH = stzenginecryptoargon2idhash("correct horse battery staple")
+	tA = tA + String(Ms(nT0)) + " "
+end
+nT0 = Clock()
+nV = stzenginecryptoargon2idverify(tH, "correct horse battery staple")
+? "argon2id hash ms: " + tA + "  verify ms: " + String(Ms(nT0)) + "  verify answers " + String(nV)
+tP = ""
+for k = 1 to 3
+	nT0 = Clock()
+	tK = stzenginecryptopbkdf2("pw", "salt", 200000, 32)
+	tP = tP + String(Ms(nT0)) + " "
+end
+? "pbkdf2 200000 rounds ms: " + tP + " " + tK
+nT0 = Clock()
+for k = 1 to 20000
+	tS = stzenginecryptosha256("abc")
+end
+? "sha256 x 20000 ms: " + String(Ms(nT0))

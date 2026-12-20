@@ -1,0 +1,467 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTLEADTRAIL           #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List lead/trail subclass -- repeated       #
+#                  leading and trailing item operations.       #
+#                  For aliases, use stzListLeadTrailXT.         #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Examines and trims the repeated items at the beginning and at the end of a list, and tests what a list starts or ends with.
+#
+# A run is two or more equal items in a row at an end of the list; a single item is not a run. Build
+# one with new stzListLeadTrail(aList) or over a stzList object; it keeps its own copy, so what you
+# passed in is not changed, and Content gives the trimmed list. The remove methods keep one item of
+# the run, never none. Every comparison is case-sensitive; the CS forms (RepeatedLeadingItemsCS,
+# RemoveRepeatedTrailingItemsCS, StartsWithCS ...) take 0 to ignore case, and they honour it.
+#
+#   receiver   o1 = new stzListLeadTrail([ "a", "a", "b", "c", "c", "c" ])
+#   example    ? @@( o1.RepeatedLeadingItems() )
+#              #--> [ "a", "a" ]
+#              ? o1.NumberOfRepeatedTrailingItems()
+#              #--> 3
+#              o1.RemoveRepeatedLeadingAndTrailingItems()
+#              ? @@( o1.Content() )
+#              #--> [ "a", "b", "c" ]
+#              ? o1.StartsWith("a")
+#              #--> 1
+#   see        stzList, stzListTrimmer, stzListDuplicates
+class stzListLeadTrail from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a lead-and-trail helper over a list or over a stzList object, working on its own copy, so the list passed in is never changed.
+	#
+	#   pxListOrObj  a list, or a stzList object, whose beginning and end are examined
+	#   returns      nothing; the object is built
+	#   warning      any other kind of value raises "Can't create stzListLeadTrail! Parameter must
+	#                be a list or stzList object."
+	#   see          Content
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListLeadTrail! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the items the helper holds, after any removal made through it.
+	#
+	#   returns    a list
+	#   see        NumberOfItems
+	def Content
+		return @oList.Content()
+	end
+	# Returns how many items the list holds now.
+	#
+	#   returns    a number
+	#   see        Content
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# TRUE if the list holds no item.
+	#
+	#   returns    TRUE or FALSE
+	#   see        NumberOfItems
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	# TRUE if the list starts with a repeated run of the same item.
+	def HasRepeatedLeadingItemsCS(pxCaseSensitive)
+		xLead = this.RepeatedLeadingItemsCS(pxCaseSensitive)
+		if Len(xLead) > 0
+			return 1
+		else
+			return 0
+		end
+	end
+	# TRUE if the list begins with a run of two or more equal items, compared case-sensitively.
+	#
+	#   returns    TRUE or FALSE
+	#   note       HasRepeatedLeadingItemsCS(0) ignores case: a a A counts as a run
+	#   see        HasRepeatedLeadingItemsCS, RepeatedLeadingItems
+	def HasRepeatedLeadingItems
+		return this.HasRepeatedLeadingItemsCS(1)
+	end
+	# The repeated run at the START of the list, as a list.
+	def RepeatedLeadingItemsCS(pxCaseSensitive)
+		nLtList = @oList._EngineListFromContent()
+		if not StzIsTrue(StzIsNullValue(nLtList))
+			xCsLt = 1
+			if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+				xCsLt = pxCaseSensitive[2]
+			elseif IsNumber(pxCaseSensitive)
+				xCsLt = pxCaseSensitive
+			end
+			nCount = StzEngineListLeadingCountCS(nLtList, xCsLt)
+			StzEngineListFree(nLtList)
+			if nCount < 2
+				return []
+			end
+			xContent = this.Content()
+			xResult = []
+			for i = 1 to nCount
+				xResult + xContent[i]
+			end
+			return xResult
+		end
+
+		xContent = this.Content()
+		nLen = Len(xContent)
+		if nLen < 2
+			return []
+		end
+		xResult = []
+		xFirstItem = xContent[1]
+		for i = 1 to nLen
+			if StzIsTrue(BothAreEqualCS(xContent[i], xFirstItem, pxCaseSensitive))
+				xResult + xContent[i]
+			else
+				exit
+			end
+		end
+		if Len(xResult) < 2
+			return []
+		end
+		return xResult
+	end
+	# Returns the run of equal items that opens the list, all of them; [ ] when the list does not open with a run of two or more.
+	#
+	#   returns    a list; [ ] when there is no run
+	#   note       a single first item is not a run; RepeatedLeadingItemsCS(0) ignores case, so a a
+	#              A gives all three
+	#   see        RepeatedLeadingItem, NumberOfRepeatedLeadingItems
+	def RepeatedLeadingItems
+		return this.RepeatedLeadingItemsCS(1)
+	end
+	# The item repeated at the start of the list.
+	def RepeatedLeadingItemCS(pxCaseSensitive)
+		xLead = this.RepeatedLeadingItemsCS(pxCaseSensitive)
+		if Len(xLead) > 0
+			return xLead[1]
+		else
+			return ""
+		end
+	end
+	# Returns the item that opens the list in a run of two or more, or an empty text when none does.
+	#
+	#   returns    an item; "" when the list opens with no run
+	#   note       "" is also what a list of empty texts would answer, so test
+	#              HasRepeatedLeadingItems first
+	#   see        RepeatedLeadingItems
+	def RepeatedLeadingItem
+		return this.RepeatedLeadingItemCS(1)
+	end
+	# How long the repeated run at the start of the list is.
+	def NumberOfRepeatedLeadingItemsCS(pxCaseSensitive)
+		return Len(this.RepeatedLeadingItemsCS(pxCaseSensitive))
+	end
+	# Returns how long the run of equal items at the start of the list is; 0 when there is none.
+	#
+	#   returns    a number
+	#   note       a run of 1 is not counted: a b c answers 0, not 1
+	#   see        RepeatedLeadingItems
+	def NumberOfRepeatedLeadingItems
+		return this.NumberOfRepeatedLeadingItemsCS(1)
+	end
+	# TRUE if the list ends with a repeated run of the same item.
+	def HasRepeatedTrailingItemsCS(pxCaseSensitive)
+		xTrail = this.RepeatedTrailingItemsCS(pxCaseSensitive)
+		if Len(xTrail) > 0
+			return 1
+		else
+			return 0
+		end
+	end
+	# TRUE if the list ends with a run of two or more equal items, compared case-sensitively.
+	#
+	#   returns    TRUE or FALSE
+	#   note       HasRepeatedTrailingItemsCS(0) ignores case: c c C counts as a run
+	#   see        HasRepeatedTrailingItemsCS, RepeatedTrailingItems
+	def HasRepeatedTrailingItems
+		return this.HasRepeatedTrailingItemsCS(1)
+	end
+	# The repeated run at the END of the list, as a list.
+	def RepeatedTrailingItemsCS(pxCaseSensitive)
+		nLtList2 = @oList._EngineListFromContent()
+		if not StzIsTrue(StzIsNullValue(nLtList2))
+			xCsLt2 = 1
+			if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+				xCsLt2 = pxCaseSensitive[2]
+			elseif IsNumber(pxCaseSensitive)
+				xCsLt2 = pxCaseSensitive
+			end
+			nCount2 = StzEngineListTrailingCountCS(nLtList2, xCsLt2)
+			StzEngineListFree(nLtList2)
+			if nCount2 < 2
+				return []
+			end
+			xContent = this.Content()
+			nLen = Len(xContent)
+			xResult = []
+			for i = nLen - nCount2 + 1 to nLen
+				xResult + xContent[i]
+			end
+			return xResult
+		end
+
+		xContent = this.Content()
+		nLen = Len(xContent)
+		if nLen < 2
+			return []
+		end
+		xResult = []
+		xLastItem = xContent[nLen]
+		for i = nLen to 1 step -1
+			if StzIsTrue(BothAreEqualCS(xContent[i], xLastItem, pxCaseSensitive))
+				xResult + xContent[i]
+			else
+				exit
+			end
+		end
+		if Len(xResult) < 2
+			return []
+		end
+		return ListReversed(xResult)
+	end
+	# Returns the run of equal items that closes the list, all of them; [ ] when the list does not end with a run of two or more.
+	#
+	#   returns    a list; [ ] when there is no run
+	#   note       a single last item is not a run; RepeatedTrailingItemsCS(0) ignores case
+	#   see        RepeatedTrailingItem, NumberOfRepeatedTrailingItems
+	def RepeatedTrailingItems
+		return this.RepeatedTrailingItemsCS(1)
+	end
+	# The item repeated at the end of the list.
+	def RepeatedTrailingItemCS(pxCaseSensitive)
+		xTrail = this.RepeatedTrailingItemsCS(pxCaseSensitive)
+		if Len(xTrail) > 0
+			return xTrail[1]
+		else
+			return ""
+		end
+	end
+	# Returns the item whose repeated run closes the list, the case counting.
+	#
+	#   returns    an item; an empty text when the list ends with no repeated run
+	#   see        RepeatedTrailingItemCS, RepeatedLeadingItem, NumberOfRepeatedTrailingItems
+	def RepeatedTrailingItem
+		return this.RepeatedTrailingItemCS(1)
+	end
+	# How long the repeated run at the end of the list is.
+	def NumberOfRepeatedTrailingItemsCS(pxCaseSensitive)
+		return Len(this.RepeatedTrailingItemsCS(pxCaseSensitive))
+	end
+	# Returns how long the repeated run that closes the list is, the case counting.
+	#
+	#   returns    a number, the length of the run RepeatedTrailingItems answers
+	#   see        NumberOfRepeatedTrailingItemsCS, NumberOfRepeatedLeadingItems
+	def NumberOfRepeatedTrailingItems
+		return this.NumberOfRepeatedTrailingItemsCS(1)
+	end
+	def RemoveRepeatedLeadingItemsCS(pxCaseSensitive)
+		nLtRm = @oList._EngineListFromContent()
+		if not StzIsTrue(StzIsNullValue(nLtRm))
+			xCsLtRm = 1
+			if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+				xCsLtRm = pxCaseSensitive[2]
+			elseif IsNumber(pxCaseSensitive)
+				xCsLtRm = pxCaseSensitive
+			end
+			StzEngineListRemoveLeadingCS(nLtRm, xCsLtRm)
+			@oList.UpdateWith(@oList._ContentFromEngineList(nLtRm))
+			StzEngineListFree(nLtRm)
+			return
+		end
+
+		xLead = this.RepeatedLeadingItemsCS(pxCaseSensitive)
+		nToRemove = Len(xLead) - 1
+		if nToRemove > 0
+			@oList.RemoveSection(1, nToRemove)
+		end
+	end
+	# Shortens the run of equal items at the start of the list to one item, in place.
+	#
+	#   returns    nothing; use RemoveRepeatedLeadingItemsQ to chain
+	#   note       the run stays one item, not none: 1 1 1 2 becomes 1 2; the list given to init is
+	#              untouched
+	#   see        RepeatedLeadingItemsRemoved, RemoveRepeatedTrailingItems
+	def RemoveRepeatedLeadingItems
+		this.RemoveRepeatedLeadingItemsCS(1)
+	end
+	def RemoveRepeatedTrailingItemsCS(pxCaseSensitive)
+		nLtRm2 = @oList._EngineListFromContent()
+		if not StzIsTrue(StzIsNullValue(nLtRm2))
+			xCsLtRm2 = 1
+			if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+				xCsLtRm2 = pxCaseSensitive[2]
+			elseif IsNumber(pxCaseSensitive)
+				xCsLtRm2 = pxCaseSensitive
+			end
+			StzEngineListRemoveTrailingCS(nLtRm2, xCsLtRm2)
+			@oList.UpdateWith(@oList._ContentFromEngineList(nLtRm2))
+			StzEngineListFree(nLtRm2)
+			return
+		end
+
+		xTrail = this.RepeatedTrailingItemsCS(pxCaseSensitive)
+		nToRemove = Len(xTrail) - 1
+		nLen = this.NumberOfItems()
+		if nToRemove > 0
+			@oList.RemoveSection(nLen - nToRemove + 1, nLen)
+		end
+	end
+	# Shortens the run of equal items at the end of the list to one item, in place.
+	#
+	#   returns    nothing; use RemoveRepeatedTrailingItemsQ to chain
+	#   note       the run stays one item, not none: 3 3 3 becomes 3
+	#   see        RepeatedTrailingItemsRemoved, RemoveRepeatedLeadingItems
+	def RemoveRepeatedTrailingItems
+		this.RemoveRepeatedTrailingItemsCS(1)
+	end
+	def RemoveRepeatedLeadingAndTrailingItemsCS(pxCaseSensitive)
+		this.RemoveRepeatedLeadingItemsCS(pxCaseSensitive)
+		this.RemoveRepeatedTrailingItemsCS(pxCaseSensitive)
+	end
+		def RemoveRepeatedLeadingAndTrailingItemsCSQ(pxCaseSensitive)
+			this.RemoveRepeatedLeadingAndTrailingItemsCS(pxCaseSensitive)
+			return this
+		end
+	# Shortens both the opening run and the closing run to one item each, in place.
+	#
+	#   returns    nothing; use RemoveRepeatedLeadingAndTrailingItemsQ to chain
+	#   note       a list made only of one repeated item, 4 4 4, ends up as 4
+	#   see        RemoveRepeatedLeadingItems, RemoveRepeatedTrailingItems
+	def RemoveRepeatedLeadingAndTrailingItems
+		this.RemoveRepeatedLeadingAndTrailingItemsCS(1)
+	end
+		def RemoveRepeatedLeadingAndTrailingItemsQ
+			this.RemoveRepeatedLeadingAndTrailingItems()
+			return this
+		end
+	  #======================================================#
+	 #   Q VARIANTS FOR REMOVE LEADING/TRAILING             #
+	#======================================================#
+
+	def RemoveRepeatedLeadingItemsCSQ(pxCaseSensitive)
+		this.RemoveRepeatedLeadingItemsCS(pxCaseSensitive)
+		return this
+	end
+	def RemoveRepeatedLeadingItemsQ
+		this.RemoveRepeatedLeadingItems()
+		return this
+	end
+	def RemoveRepeatedTrailingItemsCSQ(pxCaseSensitive)
+		this.RemoveRepeatedTrailingItemsCS(pxCaseSensitive)
+		return this
+	end
+	def RemoveRepeatedTrailingItemsQ
+		this.RemoveRepeatedTrailingItems()
+		return this
+	end
+	  #======================================================#
+	 #   PASSIVE FORMS                                      #
+	#======================================================#
+
+	def RepeatedLeadingItemsRemovedCS(pxCaseSensitive)
+		# Was @oList.Copy().RemoveRepeatedLeadingItemsCSQ -- not on core stzList
+		xO = new stzListLeadTrail(@oList.Content())
+		xO.RemoveRepeatedLeadingItemsCS(pxCaseSensitive)
+		return xO.Content()
+	end
+	# Returns a copy of the list with the opening run shortened to one item, leaving the object unchanged.
+	#
+	#   returns    a list
+	#   see        RemoveRepeatedLeadingItems
+	def RepeatedLeadingItemsRemoved
+		return this.RepeatedLeadingItemsRemovedCS(1)
+	end
+	def RepeatedTrailingItemsRemovedCS(pxCaseSensitive)
+		# Was @oList.Copy().RemoveRepeatedTrailingItemsCSQ -- not on core stzList
+		xO = new stzListLeadTrail(@oList.Content())
+		xO.RemoveRepeatedTrailingItemsCS(pxCaseSensitive)
+		return xO.Content()
+	end
+	# Returns a copy of the list with the closing run shortened to one item, leaving the object unchanged.
+	#
+	#   returns    a list
+	#   see        RemoveRepeatedTrailingItems
+	def RepeatedTrailingItemsRemoved
+		return this.RepeatedTrailingItemsRemovedCS(1)
+	end
+	  #======================================================#
+	 #   STARTS WITH / ENDS WITH                            #
+	#======================================================#
+
+	def StartsWithCS(pxItem, pxCaseSensitive)
+		# Single-value first-item compare: O(1) in Ring, so no engine
+		# round-trip (the value-handle/list-handle live in separate
+		# per-module handle tables and don't cross). The prefix-LIST
+		# variant (StartsWithListCS) is what's worth engine-backing.
+		if this.NumberOfItems() = 0
+			return 0
+		end
+		xCsSw = 1
+		if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+			xCsSw = pxCaseSensitive[2]
+		elseif IsNumber(pxCaseSensitive)
+			xCsSw = pxCaseSensitive
+		end
+		if StzIsTrue(BothAreEqualCS(@oList.List()[1], pxItem, xCsSw))
+			return 1
+		end
+		return 0
+	end
+	# TRUE if the first item equals the given item, compared case-sensitively.
+	#
+	#   pxItem     the item expected first
+	#   returns    TRUE or FALSE; FALSE for an empty list
+	#   note       StartsWithCS(pItem, 0) ignores case
+	#   see        EndsWith, StartsWithCS
+	def StartsWith(pxItem)
+		return this.StartsWithCS(pxItem, 1)
+	end
+	def EndsWithCS(pxItem, pxCaseSensitive)
+		if this.NumberOfItems() = 0
+			return 0
+		end
+		xCsEw = 1
+		if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+			xCsEw = pxCaseSensitive[2]
+		elseif IsNumber(pxCaseSensitive)
+			xCsEw = pxCaseSensitive
+		end
+		nLen = this.NumberOfItems()
+		if StzIsTrue(BothAreEqualCS(@oList.List()[nLen], pxItem, xCsEw))
+			return 1
+		end
+		return 0
+	end
+	# TRUE if the last item equals the given item, compared case-sensitively.
+	#
+	#   pxItem     the item expected last
+	#   returns    TRUE or FALSE; FALSE for an empty list
+	#   note       EndsWithCS(pItem, 0) ignores case
+	#   see        StartsWith, EndsWithCS
+	def EndsWith(pxItem)
+		return this.EndsWithCS(pxItem, 1)
+	end
+end

@@ -1,0 +1,134 @@
+# THE HEADERS READ BEFORE THE LOGIN CHECK -- RADAR-PRELOGINPARSE-01 (a), narrated
+#
+# Oracle's XDB flaw (9.8, fixed 2026-12-15): the Authorization parser subtracted one for a closing quote it never
+# checked, an empty user name gave -1, and one byte was written 64 KiB past a buffer, before any password check.
+# stzAppServer reads the session cookie, the CSRF token and an Authorization header before it knows the caller.
+# Those readers are bounds-checked code, so this guard asks the other half of the question: does a malformed header
+# ever read as a caller, and does the server keep answering? Every case below must be refused, and the valid session
+# beside it must still be served.
+#
+#   Scene 1  the control: a session cookie from a real login is served
+#   Scene 2  Authorization headers shaped like the flaw: empty user name, ending at its separator, an unterminated
+#            quote, 64 KiB -- each refused, and none of them changes a valid session's answer
+#   Scene 3  the session cookie shaped the same way -- each refused
+#   Scene 4  after all of it, the valid session is still served
+#   Scene 5  the address kept with a session: X-Forwarded-For is the caller's text unless the server sits behind a
+#            proxy, and then only the entry that proxy appended counts (SECURITY-XFF-01)
+#
+# RUNS ON haro.exe with the library, in process: the server's real dispatch, no socket. The wire parser under it
+# (engine http_framing.zig) is the fuzz-http target; the node message parser is fuzz-stzm.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+tQ = Char(34)
+
+oAuth = new stzAuth()
+oAuth.Register("dana", "pw")
+oSrv = new stzAppServer()
+oSrv.MountAuth(oAuth)
+tTok = CookieOf(Hit(oSrv, "POST", "/auth/login", [], "user=dana&password=pw"), "stzsession")
+tGood = "stzsession=" + tTok
+
+Scenario("1. the control")
+Then("a real login gives a 64-character session token", Len(tTok), 64)
+Then("...which /auth/session serves", Hit(oSrv, "GET", "/auth/session", [["Cookie", tGood]], "")[:status], 200)
+Then("no header at all is refused", Hit(oSrv, "GET", "/auth/session", [], "")[:status], 401)
+
+Scenario("2. Authorization headers shaped like the flaw")
+tBig = Copy("x", 65536)
+vAuth = [
+    ["an empty user name (Basic of ':')", "Basic Og=="],
+    ["a value that ends at its separator", "Basic "],
+    ["a scheme with nothing after it", "Bearer"],
+    ["a quoted value with no closing quote", "Digest username=" + tQ + "abc"],
+    ["an empty quoted user name", "Digest username=" + tQ + tQ],
+    ["a 64 KiB value", "Bearer " + tBig]
+]
+nA = Len(vAuth)
+for i = 1 to nA
+    Then(vAuth[i][1] + ": refused", Hit(oSrv, "GET", "/auth/session", [["Authorization", vAuth[i][2]]], "")[:status], 401)
+end
+for i = 1 to nA
+    Then("...beside a valid session, " + vAuth[i][1] + " changes nothing", Hit(oSrv, "GET", "/auth/session", [["Cookie", tGood], ["Authorization", vAuth[i][2]]], "")[:status], 200)
+end
+
+Scenario("3. the session cookie shaped the same way")
+vCook = [
+    ["an empty session value", "stzsession="],
+    ["a name with no value and no '='", "stzsession"],
+    ["separators only", "=;=;;;"],
+    ["a quoted value with no closing quote", "stzsession=" + tQ + Left(tTok, 10)],
+    ["the real token cut by one character", "stzsession=" + Left(tTok, 63)],
+    ["the real token with a character added", "stzsession=" + tTok + "0"],
+    ["a 64 KiB cookie", "stzsession=" + tBig]
+]
+nC = Len(vCook)
+for i = 1 to nC
+    Then(vCook[i][1] + ": refused", Hit(oSrv, "GET", "/auth/session", [["Cookie", vCook[i][2]]], "")[:status], 401)
+end
+
+Scenario("4. after all of it")
+Then("the valid session is still served", Hit(oSrv, "GET", "/auth/session", [["Cookie", tGood]], "")[:status], 200)
+
+Scenario("5. the address kept with a session")
+oReq = new stzAppRequest("POST", "/auth/login", [["X-Forwarded-For", "203.0.113.9"]], "")
+Then("by default a forwarded address is not kept", oSrv._ClientIp(oReq), "")
+Then("...and the server says it trusts no proxy", oSrv.TrustsForwardedFor(), 0)
+oSrv.TrustForwardedFor(1)
+Then("behind a proxy, the single entry is kept", oSrv._ClientIp(oReq), "203.0.113.9")
+oReq2 = new stzAppRequest("POST", "/auth/login", [["X-Forwarded-For", "10.6.6.6, 198.51.100.4"]], "")
+Then("...and of two, the one the proxy appended, never the one the caller wrote", oSrv._ClientIp(oReq2), "198.51.100.4")
+oReq3 = new stzAppRequest("POST", "/auth/login", [], "")
+Then("...and with no header, nothing", oSrv._ClientIp(oReq3), "")
+oSrv.TrustForwardedFor(0)
+Then("trust withdrawn, the header is the caller's again", oSrv._ClientIp(oReq2), "")
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# --- helpers -----------------------------------------------------------------------------------------------------------
+
+# the server's real dispatch for one request, in process
+func Hit(oS, tM, tPath, vH, tBody)
+    oReq = new stzAppRequest(tM, tPath, vH, tBody)
+    oResp = new stzAppResponse("")
+    oS._Dispatch(oReq, oResp)
+    return [[:status, oResp.StatusCode()], [:body, oResp.Body()], [:headers, oResp.Headers()]]
+end
+
+# the value a response's Set-Cookie gives a cookie name, or ""
+func CookieOf(vR, tName)
+    vH = vR[:headers]
+    nH = Len(vH)
+    for i = 1 to nH
+        if StzLower(vH[i][1]) = "set-cookie" and StzFindFirst(tName + "=", vH[i][2]) = 1
+            vP = StzSplit(vH[i][2], ";")
+            vKV = StzSplit(vP[1], "=")
+            if Len(vKV) >= 2
+                return vKV[2]
+            end
+        end
+    end
+    return ""
+end
+
+func Scenario(tTitle)
+    ? ""
+    ? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+    if xGot = xExpected
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end

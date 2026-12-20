@@ -1,0 +1,939 @@
+/*
+	stzWCondition -- a condition given as TEXT is judged, never run
+	(threat-model R17).
+
+	A W method takes its condition as a string: StringsW("len(@string) = 2").
+	Several of them used to build "_b_ = " + condition and hand it to eval,
+	so the condition was RING CODE: Ring needs no separator between
+	statements, and "1 StzFileWrite(...)" wrote the file. That is the class
+	PHP2Shell belongs to (text decoded into behaviour), measured on Ring 1.27
+	and Ring++ on 2026-10-22.
+
+	The engine already owns a W evaluator that FindW uses: a closed grammar
+	of @item, @i, comparisons, len(), isString(), Q(@item).IsX() and the
+	navigation keywords -- and NO calls into code. Everything here routes
+	there:
+
+		StzWPositions(aItems, cCondition)   the positions where it holds
+		StzWValues(aItems, cExpression)     its value for every item
+
+	Each W method's own keywords (@string, @char, @position) are lowered to
+	the engine's (@item, @i) first, so the methods keep their meaning. A
+	condition that needs real Ring logic -- calling your own functions --
+	takes the WF form, which receives a function, not text.
+*/
+
+# The engine's keywords for a W method's own: @string and @char are the
+# item, @position is its index; { } around a condition are dropped.
+func StzWLower(ptExpr)
+	xC = ring_trim(StzValueText(ptExpr))
+	if Len(xC) >= 2 and Left(xC, 1) = "{" and Right(xC, 1) = "}"
+		xC = ring_trim(SubStr(xC, 2, Len(xC) - 2))
+	end
+	xC = StzReplaceCS(xC, "@string", "@item", false)
+	xC = StzReplaceCS(xC, "@char", "@item", false)
+	xC = StzReplaceCS(xC, "@position", "@i", false)
+	xC = StzReplaceCS(xC, "@item", "@item", false)
+	return xC
+end
+# The positions of aItems where the condition holds, judged by the engine.
+func StzWPositions(pxItems, ptCondition)
+	if not IsList(pxItems) or Len(pxItems) = 0  return []  end
+	if not IsString(ptCondition) or ring_trim(ptCondition) = ""  return []  end
+	xC = StzWLower(ptCondition)
+	if StzIsTrue(StzIsQueryCondition(xC))
+		return _StzWCheckedPositions(pxItems, xC)
+	end
+	oW = new stzList(pxItems)
+	return oW.FindAllItemsW(xC)
+end
+# The CHECKED form, for a condition the engine's grammar does not cover but
+# that names nothing it could run: query methods on Q(@item) with literal
+# arguments. Evaluated item by item -- safe only because StzIsQueryCondition
+# admitted it, and never called on text it did not admit.
+func _StzWCheckedPositions(pxItems, ptCond)
+	xR = []
+	nN = Len(pxItems)
+	# The condition names the engine's @item and @i; here they are _item_ and
+	# _i_, the loop's own locals -- an @name in a plain function is refused
+	# under Ring++'s Rule A. Rewritten before the eval, as FirstNPrimesW does.
+	# admitted again HERE, in the body that runs it: the caller's check is
+	# not seen by Haro's checker, and must not need to be trusted
+	if not StzIsTrue(StzIsQueryCondition(ptCond))  StzRaise("This condition names something the W engine does not judge.")  end
+	ptCond = StzReplaceCS(StzReplaceCS(ptCond, "@item", "xItem", false), "@i", "i", false)
+	for i = 1 to nN
+		xItem = pxItems[i]
+		xW = false
+		try
+			Eval("xW = " + ptCond)
+		catch
+			xW = false
+		end
+		if StzIsTrue(xW)  xR + i  end
+	end
+	return xR
+end
+func _StzWCheckedValues(pxItems, ptExpr)
+	xR = []
+	nN = Len(pxItems)
+	# The condition names the engine's @item and @i; here they are _item_ and
+	# _i_, the loop's own locals -- an @name in a plain function is refused
+	# under Ring++'s Rule A. Rewritten before the eval, as FirstNPrimesW does.
+	if not StzIsTrue(StzIsQueryCondition(ptExpr))  StzRaise("This expression names something the W engine does not judge.")  end
+	ptExpr = StzReplaceCS(StzReplaceCS(ptExpr, "@item", "xItem", false), "@i", "i", false)
+	for i = 1 to nN
+		xItem = pxItems[i]
+		xW = ""
+		Eval("xW = ( " + ptExpr + " )")
+		xR + xW
+	end
+	return xR
+end
+# The expression's value for every item, computed by the engine. Raises
+# when the engine cannot compute it, rather than running it as code.
+func StzWValues(pxItems, ptExpr)
+	if not IsList(pxItems) or Len(pxItems) = 0  return []  end
+	if not IsString(ptExpr) or ring_trim(ptExpr) = ""
+		StzRaise("StzWValues: an expression is required.")
+	end
+	xC = StzWLower(ptExpr)
+	if StzIsTrue(StzIsQueryCondition(xC))
+		return _StzWCheckedValues(pxItems, xC)
+	end
+	oW = new stzList(pxItems)
+	xA = oW.Map(xC)
+	if not IsList(xA) or Len(xA) != Len(pxItems)
+		StzRaise("This expression needs Ring logic the W engine does not evaluate: '" + ptExpr +
+			"'. A text condition is judged, never run; pass a function instead (the WF form).")
+	end
+	return xA
+end
+# 1 when pcName is a plain identifier: letters, digits and _ only, not
+# starting with a digit -- what may be pasted into a method name.
+func StzIsPlainIdentifier(ptName)
+	if not IsString(ptName) or ptName = ""  return 0  end
+	nN = Len(ptName)
+	for i = 1 to nN
+		nK = Ascii(ptName[i])
+		bOk = (nK >= 65 and nK <= 90) or (nK >= 97 and nK <= 122) or nK = 95 or
+			(i > 1 and nK >= 48 and nK <= 57)
+		if not bOk  return 0  end
+	end
+	return 1
+end
+# 1 when a "list in a string" holds only literal data: no letters outside
+# quotes except TRUE, FALSE, NULL and :symbols, so it cannot name a function. Used
+# before ToList() evaluates the literal.
+func StzIsPlainListLiteral(ptText)
+	if not IsString(ptText)  return 0  end
+	nN = Len(ptText)
+	tQ = ""
+	tWord = ""
+	bSym = false
+	for i = 1 to nN + 1
+		if i <= nN  tH = ptText[i]  else  tH = " "  end
+		if tQ != ""
+			if tH = tQ  tQ = ""  end
+			loop
+		end
+		if tH = '"' or tH = "'" or tH = "`"
+			tQ = tH
+			loop
+		end
+		nK = Ascii(tH)
+		if (nK >= 65 and nK <= 90) or (nK >= 97 and nK <= 122) or nK = 95 or nK >= 128 or
+		   (tWord != "" and nK >= 48 and nK <= 57)
+			# a : starts a symbol only where a token can start -- after [ , = ( a space
+			# or a tab, or at the start. In [1:limit] the : is Ring's range and limit
+			# is a variable: not a symbol, so the text is refused
+			if tWord = "" and i > 1 and ptText[i - 1] = ":"
+				if i = 2
+					bSym = true
+				else
+					tBefore = ptText[i - 2]
+					if tBefore = "[" or tBefore = "," or tBefore = "=" or tBefore = "(" or
+					   tBefore = " " or tBefore = Char(9)
+						bSym = true
+					end
+				end
+			end
+			tWord += tH
+		else
+			if tWord != ""
+				# a :symbol is a text; any other word must be true, false or null
+				xTW = Lower(tWord)
+				if not bSym and xTW != "true" and xTW != "false" and xTW != "null"  return 0  end
+				tWord = ""
+				bSym = false
+			end
+			if tH = "(" or tH = "{" or tH = "@" or tH = "$"  return 0  end
+			# a : that does not start a symbol is Ring's range operator: [1:3000000000]
+			# builds that many items, so a range is never literal data here
+			if tH = ":"
+				if i >= nN  return 0  end
+				kN = Ascii(ptText[i + 1])
+				if not ( (kN >= 65 and kN <= 90) or (kN >= 97 and kN <= 122) or kN = 95 )  return 0  end
+				if i > 1
+					tB = ptText[i - 1]
+					if not ( tB = "[" or tB = "," or tB = "=" or tB = "(" or tB = " " or tB = Char(9) )  return 0  end
+				end
+			end
+		end
+	end
+	return 1
+end
+# 1 when a condition (already lowered) names NOTHING that could act. Outside
+# quotes, every word must be one of:
+#   - and, or, not, true, false, null
+#   - a variable (@item, @i) or a symbol (:CS) -- what follows @ or :
+#   - Q or StzCharQ, opening Q( ... ) / StzCharQ( ... ) on a value
+#   - This, only as This[ ... ] (reading an item, never a method of the list)
+#   - a method name right after a dot that ASKS: Is..., Has..., Contains...,
+#     StartsWith..., EndsWith..., NumberOf..., Count..., Size, Len...,
+#     or one of the char's value queries: Script, CharCase, Orientation,
+#     Category, Direction, Unicode, Name (they read, never act)
+#   - one of the engine's pure functions: len, lower, upper, trim, ascii, abs,
+#     round, floor, ceil, number, string, left, right, isstring, isnumber, islist
+# A second statement needs a word outside this list, so it cannot be smuggled in.
+func StzIsQueryCondition(ptCond)
+	if not IsString(ptCond)  return 0  end
+	vtPure = [ "len", "lower", "upper", "trim", "ascii", "abs", "round", "floor", "ceil",
+		"number", "string", "left", "right", "isstring", "isnumber", "islist" ]
+	vtAsk = [ "is", "has", "contains", "startswith", "endswith", "numberof", "count", "size", "len" ]
+	vtValueQ = [ "script", "charcase", "orientation", "category", "direction", "unicode", "name" ]
+	nN = Len(ptCond)
+	tQ = ""
+	bHasMethod = false
+	xI = 1
+	while xI <= nN
+		xCh = ptCond[xI]
+		if tQ != ""
+			if xCh = tQ  tQ = ""  end
+			xI++  loop
+		end
+		if xCh = '"' or xCh = "'" or xCh = "`"
+			tQ = xCh  xI++  loop
+		end
+		if xCh = "{" or xCh = "}" or xCh = "$" or xCh = ";"  return 0  end
+		nK = Ascii(xCh)
+		if (nK >= 65 and nK <= 90) or (nK >= 97 and nK <= 122) or nK = 95
+			xJ = xI
+			while xJ <= nN
+				nKj = Ascii(ptCond[xJ])
+				if not ( (nKj >= 65 and nKj <= 90) or (nKj >= 97 and nKj <= 122) or nKj = 95 or (nKj >= 48 and nKj <= 57) )  exit  end
+				xJ++
+			end
+			xTW = Lower(SubStr(ptCond, xI, xJ - xI))
+			tPrev = ""
+			if xI > 1  tPrev = ptCond[xI - 1]  end
+			tNext = ""
+			xM = xJ
+			while xM <= nN and ptCond[xM] = " "  xM++  end
+			if xM <= nN  tNext = ptCond[xM]  end
+			bOk = false
+			if tPrev = "@" or tPrev = ":"
+				bOk = true
+			elseif xTW = "and" or xTW = "or" or xTW = "not" or xTW = "true" or xTW = "false" or xTW = "null"
+				bOk = true
+			elseif (xTW = "q" or xTW = "stzcharq") and tNext = "("
+				bOk = true
+			elseif xTW = "this" and tNext = "["
+				bOk = true
+			elseif tPrev = "."
+				for a = 1 to Len(vtAsk)
+					if Left(xTW, Len(vtAsk[a])) = vtAsk[a]  bOk = true  bHasMethod = true  exit  end
+				end
+				if Find(vtValueQ, xTW) > 0  bOk = true  bHasMethod = true  end
+			elseif Find(vtPure, xTW) > 0 and tNext = "("
+				bOk = true
+			end
+			if not bOk  return 0  end
+			xI = xJ
+			loop
+		end
+		xI++
+	end
+	# Only worth the checked path when there is a method call the engine
+	# cannot take; everything else goes to the engine itself.
+	return bHasMethod
+end
+# 1 when p is a function the program can call: a named function or an
+# anonymous one (func x { ... }), both names isfunction() knows.
+func StzIsFunctionValue(xP)
+	if not IsString(xP)  return 0  end
+	return IsFunction(xP)
+end
+# Raises unless p is a function: an API that used to take CODE AS TEXT takes a
+# function instead, because Haro runs no text as code (PRINCIPAL-HAROFIRST-01).
+func StzRequireFunction(xP, ptWhat)
+	if not StzIsTrue(StzIsFunctionValue(xP))
+		StzRaise(ptWhat + " takes a function, not code as text: pass func x { ... } " +
+			"(Haro runs no text as code).")
+	end
+end
+# The value of an expression for every item: a FUNCTION of the item is called
+# on each; an expression given as text is a W expression the engine computes
+# (StzWValues), never run as code.
+func _StzValuesOfItems(pxItems, pxExpr)
+	if StzIsTrue(StzIsFunctionValue(pxExpr))
+		xR = []
+		nN = Len(pxItems)
+		for i = 1 to nN
+			xR + call pxExpr(pxItems[i])
+		end
+		return xR
+	end
+	return StzWValues(pxItems, pxExpr)
+end
+# Calls the method named pcMethod on poObject with the values of paArgs, and returns its answer.
+#
+#   poObject   the object
+#   ptMethod   a method NAME, alone (Content, not Content()); anything else is refused
+#   pvArgs     the arguments as values, at most 4; none is put into code
+#   returns    what the method returns
+#   note       the one text run here is the checked name between fixed code -- the checked form
+#              haro check admits; a later Haro dispatch table replaces even that
+#   see        StzIsPlainIdentifier
+func StzCallMethodOn(poObject, ptMethod, pvArgs)
+	if not IsObject(poObject)
+		StzRaise("Can't call the method! poObject must be an object.")
+	end
+	if not IsList(pvArgs)
+		pvArgs = [ pvArgs ]
+	end
+	tName = StzValueText(ptMethod)
+	if Right(tName, 2) = "()"
+		tName = Left(tName, Len(tName) - 2)
+	end
+	if not StzIsTrue(StzIsPlainIdentifier(tName))
+		StzRaise("Can't call the method! '" + tName + "' is not a plain name, and a name is all that is run here.")
+	end
+	nArgs = Len(pvArgs)
+	if nArgs > 4
+		StzRaise("Can't call the method! At most 4 arguments are passed.")
+	end
+	vArgCode = [ "", "pvArgs[1]", "pvArgs[1], pvArgs[2]", "pvArgs[1], pvArgs[2], pvArgs[3]",
+		"pvArgs[1], pvArgs[2], pvArgs[3], pvArgs[4]" ]
+	xResult = ""
+	Eval("xResult = poObject." + tName + "(" + vArgCode[nArgs + 1] + ")")
+	return xResult
+end
+# Reads a call written as text -- Name, Name() or Name(arg, arg ...) -- into its name and the
+# VALUES of its arguments, running nothing.
+#
+#   ptText     the call text; each argument is a literal: a number, a quoted text, a :symbol, or
+#              a list of literal data
+#   returns    [ cName, aArgs ]
+#   note       anything else -- a variable, an expression, a second call -- is refused by name
+#   see        StzLiteralValue, StzCallMethodOn
+func StzParseCallText(ptText)
+	if not IsString(ptText)
+		StzRaise("Can't read the call! It must be a text.")
+	end
+	tText = Trim(ptText)
+	nOpen = SubStr(tText, "(")
+	if nOpen = 0
+		if not StzIsTrue(StzIsPlainIdentifier(tText))
+			StzRaise("Can't read the call '" + ptText + "'! A name alone, or Name(literal values), is read.")
+		end
+		return [ tText, [] ]
+	end
+	tName = Trim(Left(tText, nOpen - 1))
+	if not StzIsTrue(StzIsPlainIdentifier(tName)) or Right(tText, 1) != ")"
+		StzRaise("Can't read the call '" + ptText + "'! A name alone, or Name(literal values), is read.")
+	end
+	tInside = SubStr(tText, nOpen + 1, Len(tText) - nOpen - 1)
+	xArgs = []
+	tArg = ""
+	tQuote = ""
+	nDepth = 0
+	nLen = Len(tInside)
+	for i = 1 to nLen
+		xC = tInside[i]
+		if tQuote != ""
+			if xC = tQuote
+				tQuote = ""
+			end
+			tArg += xC
+			loop
+		end
+		if xC = '"' or xC = "'" or xC = "`"
+			tQuote = xC
+		elseif xC = "["
+			nDepth++
+		elseif xC = "]"
+			nDepth--
+		elseif xC = "," and nDepth = 0
+			xArgs + StzLiteralValue(tArg)
+			tArg = ""
+			loop
+		end
+		tArg += xC
+	end
+	if tQuote != "" or nDepth != 0
+		StzRaise("Can't read the call '" + ptText + "'! A quote or a bracket is not closed.")
+	end
+	if Trim(tArg) != "" or Len(xArgs) > 0
+		xArgs + StzLiteralValue(tArg)
+	end
+	return [ tName, xArgs ]
+end
+# The value a literal written as text stands for: a number, a quoted text, a :symbol, or a list
+# of literal data. Anything else is refused by name.
+func StzLiteralValue(ptText)
+	tText = Trim(StzValueText(ptText))
+	nLen = Len(tText)
+	if nLen = 0
+		StzRaise("Can't read the value! It is empty.")
+	end
+	xC1 = tText[1]
+	if nLen >= 2 and (xC1 = '"' or xC1 = "'" or xC1 = "`") and tText[nLen] = xC1
+		tIn = SubStr(tText, 2, nLen - 2)
+		if SubStr(tIn, xC1) = 0
+			return tIn
+		end
+	end
+	if xC1 = ":" and StzIsTrue(StzIsPlainIdentifier(SubStr(tText, 2)))
+		return SubStr(tText, 2)
+	end
+	if xC1 = "["
+		if not StzIsTrue(StzIsPlainListLiteral(tText))
+			StzRaise("Can't read the value '" + tText + "'! A list is read only when it holds literal data.")
+		end
+		vValue = []
+		Eval("vValue = " + tText)
+		return vValue
+	end
+	bDigit = false
+	bNumber = true
+	nExp = 0
+	for i = 1 to nLen
+		xC = tText[i]
+		if xC >= "0" and xC <= "9"
+			bDigit = true
+		elseif (xC = "e" or xC = "E") and bDigit and nExp = 0 and i < nLen
+			nExp = i
+		elseif xC = "-" or xC = "+"
+			if not ( i = 1 or i = nExp + 1 )
+				bNumber = false
+				exit
+			end
+		elseif not (xC = "." and nExp = 0)
+			bNumber = false
+			exit
+		end
+	end
+	if bNumber and bDigit
+		return Number(tText)
+	end
+	tLow = Lower(tText)
+	if tLow = "true"
+		return 1
+	end
+	if tLow = "false"
+		return 0
+	end
+	StzRaise("Can't read the value '" + tText + "'! A number, a quoted text, a :symbol or a list of literal data is read.")
+end
+# 1 when the W condition holds for the one value pValue (named @item), 0 when it does not.
+#
+#   pxValue    the value the condition is about
+#   ptCond     a W condition as text
+#   returns    1 or 0
+#   warning    a condition the W engine cannot judge RAISES, naming the WF form -- it is never
+#              read as false, and never run as code
+#   see        StzWValues, StzWPositions
+func StzWHolds(pxValue, ptCond)
+	vV = StzWValues([ pxValue ], ptCond)
+	xV = vV[1]
+	if Type(xV) = "BOOLEAN"
+		return xV
+	end
+	if IsNumber(xV)
+		return xV != 0
+	end
+	if IsString(xV)
+		return xV != ""
+	end
+	return 1
+end
+# Calls pcName as a method of poObject when it has one, else as a global function, with the values
+# of paArgs -- the order an unqualified call inside a class resolves in.
+#
+#   poObject   the object
+#   ptName     a plain name; anything else is refused
+#   pvArgs     the arguments as values, at most 4
+#   returns    what the method or the function returns
+#   warning    a name that is neither a method of poObject nor a function raises
+#   see        StzCallMethodOn
+func StzCallMethodOrFunction(poObject, ptName, pvArgs)
+	tName = StzValueText(ptName)
+	if not StzIsTrue(StzIsPlainIdentifier(tName))
+		StzRaise("Can't call '" + tName + "'! It is not a plain name.")
+	end
+	if IsMethod(poObject, Lower(tName))
+		return StzCallMethodOn(poObject, tName, pvArgs)
+	end
+	if not StzIsTrue(IsFunction(tName))
+		StzRaise("Can't call '" + tName + "'! It is neither a method of the object nor a function.")
+	end
+	xF = tName
+	switch Len(pvArgs)
+	case 0
+		return call xF()
+	case 1
+		return call xF(pvArgs[1])
+	case 2
+		return call xF(pvArgs[1], pvArgs[2])
+	case 3
+		return call xF(pvArgs[1], pvArgs[2], pvArgs[3])
+	case 4
+		return call xF(pvArgs[1], pvArgs[2], pvArgs[3], pvArgs[4])
+	end
+	StzRaise("Can't call '" + tName + "'! At most 4 arguments are passed.")
+end
+# The value of an expression of literals, the pure functions and the operators of
+# StzMethodExprValue, with no object and no names: "(2 + 3) * 4" gives 20. Nothing is run.
+func StzExprValue(ptExpr)
+	return StzMethodExprValue(new stzNoMethods, ptExpr, [])
+end
+# 1 when such an expression holds.
+func StzExprHolds(ptExpr)
+	return StzMethodExprHolds(new stzNoMethods, ptExpr, [])
+end
+# The value of an expression about an object's own methods, read by a closed grammar and never run.
+#
+#   poObject   the object whose methods the expression names
+#   ptExpr     the expression: numbers, quoted texts, true and false, $names from paNamed, calls of
+#              the object's methods (Count(), @.Value(), IsEven), the functions abs, sqrt, min, max,
+#              len, round, floor, ceil, lower and upper, + - * / %, = != <> < > <= >=, and, or, not,
+#              and parentheses; braces around the whole are dropped
+#   pxNamed    the values a name may read, as [ [ "$name", value ], ... ] or [ [ "age", 30 ], ... ]
+#              -- a bare name found here is that value, before it is a method; [] for none
+#   returns    the value
+#   note       a method is called by its checked name with the VALUES of its arguments; nothing in
+#              the text reaches eval, so a text cannot act -- a name outside this grammar is refused
+#   see        StzMethodExprHolds, StzCallMethodOn
+func StzMethodExprValue(poObject, ptExpr, pxNamed)
+	oExpr = new stzMethodExpr(poObject, ptExpr, pxNamed)
+	return oExpr.Value()
+end
+# 1 when the expression about the object's methods holds, 0 when it does not; it raises when the
+# text is not in the grammar of StzMethodExprValue.
+func StzMethodExprHolds(poObject, ptExpr, pxNamed)
+	xValue = StzMethodExprValue(poObject, ptExpr, pxNamed)
+	if Type(xValue) = "BOOLEAN"
+		return xValue
+	end
+	if IsNumber(xValue)
+		return xValue != 0
+	end
+	if IsString(xValue)
+		return xValue != ""
+	end
+	return 1
+end
+class stzMethodExpr
+	@oObject
+	@xNamed
+	@vTokens = []
+	@nPos = 1
+	@tText = ""
+
+	# Builds a reader for one expression about an object's methods and cuts the text into tokens.
+	#
+	#   poObject   the object whose methods the expression calls
+	#   ptExpr     the expression text; braces around the whole are dropped
+	#   pxNamed    the values a name may read, as [ [ "$name", value ], ... ]; [ ] for none
+	#   returns    nothing; a text that does not fit the grammar raises
+	#   warning    a non-text expression, an unclosed quote or a character outside the grammar raises
+	#   see        Value, StzMethodExprValue
+	def init(poObject, ptExpr, pxNamed)
+		if not IsString(ptExpr)
+			StzRaise("Can't read the expression! It must be a text.")
+		end
+		@oObject = poObject
+		@xNamed = pxNamed
+		@tText = Trim(ptExpr)
+		if Len(@tText) >= 2 and Left(@tText, 1) = "{" and Right(@tText, 1) = "}"
+			@tText = Trim(SubStr(@tText, 2, Len(@tText) - 2))
+		end
+		this._Tokenize()
+	end
+	# Evaluates the expression against the object and answers what it comes to.
+	#
+	#   returns    what the expression comes to
+	#   note       nothing in the text reaches eval: a method is called by its checked name with the
+	#              values of its arguments
+	#   warning    an empty expression, or a token left over after the expression, raises
+	#   see        init, StzMethodExprValue
+	def Value
+		@nPos = 1
+		if Len(@vTokens) = 0
+			this._Refuse("it is empty")
+		end
+		xValue = this._Or()
+		if @nPos <= Len(@vTokens)
+			this._Refuse("'" + @vTokens[@nPos][2] + "' is not expected there")
+		end
+		return xValue
+	end
+	def _Refuse(ptWhy)
+		StzRaise("Can't read the expression '" + @tText + "': " + ptWhy + ".")
+	end
+	# tokens are [ kind, text ]: num, str, name, global, op
+	def _Tokenize
+		@vTokens = []
+		tS = @tText
+		nLen = Len(tS)
+		xI = 1
+		while xI <= nLen
+			xC = tS[xI]
+			if xC = " " or xC = Char(9) or xC = Char(10) or xC = Char(13)
+				xI++
+				loop
+			end
+			if xC = '"' or xC = "'" or xC = "`"
+				xJ = xI + 1
+				while xJ <= nLen and tS[xJ] != xC
+					xJ++
+				end
+				if xJ > nLen
+					this._Refuse("a quote is not closed")
+				end
+				@vTokens + [ "str", SubStr(tS, xI + 1, xJ - xI - 1) ]
+				xI = xJ + 1
+				loop
+			end
+			if (xC >= "0" and xC <= "9") or (xC = "." and xI < nLen and tS[xI + 1] >= "0" and tS[xI + 1] <= "9")
+				xJ = xI
+				while xJ <= nLen and ((tS[xJ] >= "0" and tS[xJ] <= "9") or tS[xJ] = ".")
+					xJ++
+				end
+				@vTokens + [ "num", SubStr(tS, xI, xJ - xI) ]
+				xI = xJ
+				loop
+			end
+			if xC = "$" or xC = "_" or (xC >= "a" and xC <= "z") or (xC >= "A" and xC <= "Z")
+				xJ = xI + 1
+				while xJ <= nLen and (tS[xJ] = "_" or (tS[xJ] >= "a" and tS[xJ] <= "z") or
+				      (tS[xJ] >= "A" and tS[xJ] <= "Z") or (tS[xJ] >= "0" and tS[xJ] <= "9"))
+					xJ++
+				end
+				tWord = SubStr(tS, xI, xJ - xI)
+				if xC = "$"
+					@vTokens + [ "global", Lower(tWord) ]
+				else
+					@vTokens + [ "name", tWord ]
+				end
+				xI = xJ
+				loop
+			end
+			if xI < nLen
+				tC2 = SubStr(tS, xI, 2)
+				if tC2 = "!=" or tC2 = "<>" or tC2 = "<=" or tC2 = ">=" or tC2 = "=="
+					@vTokens + [ "op", tC2 ]
+					xI += 2
+					loop
+				end
+			end
+			if xC = "(" or xC = ")" or xC = "," or xC = "+" or xC = "-" or xC = "*" or xC = "/" or
+			   xC = "%" or xC = "=" or xC = "<" or xC = ">" or xC = "!" or xC = "@" or xC = "."
+				@vTokens + [ "op", xC ]
+				xI++
+				loop
+			end
+			this._Refuse("the character '" + xC + "' is not in the grammar")
+		end
+	end
+	def _Peek
+		if @nPos <= Len(@vTokens)
+			return @vTokens[@nPos]
+		end
+		return [ "end", "" ]
+	end
+	def _IsOp(ptOp)
+		xT = this._Peek()
+		return xT[1] = "op" and xT[2] = ptOp
+	end
+	def _IsWord(ptWord)
+		xT = this._Peek()
+		return xT[1] = "name" and Lower(xT[2]) = ptWord
+	end
+	def _Expect(ptOp)
+		if not StzIsTrue(this._IsOp(ptOp))
+			this._Refuse("'" + ptOp + "' was expected")
+		end
+		@nPos++
+	end
+	def _Truth(pxValue)
+		if Type(pxValue) = "BOOLEAN"
+			return pxValue
+		end
+		if IsNumber(pxValue)
+			return pxValue != 0
+		end
+		if IsString(pxValue)
+			return pxValue != ""
+		end
+		return 1
+	end
+	def _Or
+		xLeft = this._And()
+		while StzIsTrue(this._IsWord("or"))
+			@nPos++
+			xRight = this._And()
+			xLeft = ( StzIsTrue(this._Truth(xLeft)) or StzIsTrue(this._Truth(xRight)) )
+		end
+		return xLeft
+	end
+	def _And
+		xLeft = this._Not()
+		while StzIsTrue(this._IsWord("and"))
+			@nPos++
+			xRight = this._Not()
+			xLeft = ( StzIsTrue(this._Truth(xLeft)) and StzIsTrue(this._Truth(xRight)) )
+		end
+		return xLeft
+	end
+	def _Not
+		if StzIsTrue(this._IsWord("not")) or StzIsTrue(this._IsOp("!"))
+			@nPos++
+			return not StzIsTrue(this._Truth(this._Not()))
+		end
+		return this._Compare()
+	end
+	def _Compare
+		xLeft = this._Add()
+		xT = this._Peek()
+		if xT[1] = "op" and ( xT[2] = "=" or xT[2] = "==" or xT[2] = "!=" or xT[2] = "<>" or
+		   xT[2] = "<" or xT[2] = ">" or xT[2] = "<=" or xT[2] = ">=" )
+			@nPos++
+			xRight = this._Add()
+			# numbers of any kind compare as floats, as they did before the move; a number
+			# and a text compare by what they read; = on floats is less-nor-greater
+			if IsNumber(xLeft) and IsNumber(xRight)
+				fL = Float(xLeft)
+				fR = Float(xRight)
+				switch xT[2]
+				case "="  return not (fL < fR) and not (fL > fR)
+				case "==" return not (fL < fR) and not (fL > fR)
+				case "!=" return fL < fR or fL > fR
+				case "<>" return fL < fR or fL > fR
+				case "<"  return fL < fR
+				case ">"  return fL > fR
+				case "<=" return not (fL > fR)
+				case ">=" return not (fL < fR)
+				end
+			end
+			if IsNumber(xLeft) != IsNumber(xRight)
+				xLeft = StzValueText(xLeft)
+				xRight = StzValueText(xRight)
+			end
+			switch xT[2]
+			case "="  return xLeft = xRight
+			case "==" return xLeft = xRight
+			case "!=" return xLeft != xRight
+			case "<>" return xLeft != xRight
+			case "<"  return xLeft < xRight
+			case ">"  return xLeft > xRight
+			case "<=" return xLeft <= xRight
+			case ">=" return xLeft >= xRight
+			end
+		end
+		return xLeft
+	end
+	def _Add
+		xLeft = this._Mul()
+		while StzIsTrue(this._IsOp("+")) or StzIsTrue(this._IsOp("-"))
+			tOp = this._Peek()[2]
+			@nPos++
+			xRight = this._Mul()
+			if tOp = "+"
+				if IsString(xLeft) or IsString(xRight)
+					xLeft = StzValueText(xLeft) + StzValueText(xRight)
+				else
+					xLeft = Float(xLeft) + Float(xRight)
+				end
+			else
+				xLeft = Float(this._Num(xLeft)) - Float(this._Num(xRight))
+			end
+		end
+		return xLeft
+	end
+	def _Mul
+		xLeft = this._Unary()
+		while StzIsTrue(this._IsOp("*")) or StzIsTrue(this._IsOp("/")) or StzIsTrue(this._IsOp("%"))
+			tOp = this._Peek()[2]
+			@nPos++
+			xRight = this._Num(this._Unary())
+			xLeft = this._Num(xLeft)
+			# computed in floats, as numbers were before the move: a float meets an integer here
+			if tOp = "*"
+				xLeft = Float(xLeft) * Float(xRight)
+			elseif tOp = "/"
+				if not (Float(xRight) > 0.0f or Float(xRight) < 0.0f)
+					this._Refuse("it divides by zero")
+				end
+				xLeft = Float(xLeft) / Float(xRight)
+			else
+				xLeft = xLeft % xRight
+			end
+		end
+		return xLeft
+	end
+	def _Num(pxValue)
+		if not IsNumber(pxValue)
+			this._Refuse("a number was expected and " + Type(pxValue) + " was found")
+		end
+		return pxValue
+	end
+	def _Unary
+		if StzIsTrue(this._IsOp("-"))
+			@nPos++
+			return 0 - this._Num(this._Unary())
+		end
+		if StzIsTrue(this._IsOp("+"))
+			@nPos++
+			return this._Num(this._Unary())
+		end
+		return this._Primary()
+	end
+	def _Args
+		xArgs = []
+		this._Expect("(")
+		if StzIsTrue(this._IsOp(")"))
+			@nPos++
+			return xArgs
+		end
+		while true
+			xArgs + this._Or()
+			if StzIsTrue(this._IsOp(","))
+				@nPos++
+				loop
+			end
+			this._Expect(")")
+			exit
+		end
+		return xArgs
+	end
+	def _Primary
+		xT = this._Peek()
+		if xT[1] = "num"
+			@nPos++
+			return Number(xT[2])
+		end
+		if xT[1] = "str"
+			@nPos++
+			return xT[2]
+		end
+		if xT[1] = "global"
+			@nPos++
+			nNamed = Len(@xNamed)
+			for i = 1 to nNamed
+				if Lower(@xNamed[i][1]) = xT[2]
+					return @xNamed[i][2]
+				end
+			end
+			this._Refuse("'" + xT[2] + "' is not one of the values it may read")
+		end
+		if StzIsTrue(this._IsOp("("))
+			@nPos++
+			xValue = this._Or()
+			this._Expect(")")
+			return xValue
+		end
+		# @.Method(...) -- the object, named
+		if StzIsTrue(this._IsOp("@"))
+			@nPos++
+			this._Expect(".")
+			xT = this._Peek()
+			if xT[1] != "name"
+				this._Refuse("a method name was expected after @.")
+			end
+			@nPos++
+			xArgs = []
+			if StzIsTrue(this._IsOp("("))
+				xArgs = this._Args()
+			end
+			return StzCallMethodOn(@oObject, xT[2], xArgs)
+		end
+		if xT[1] = "name"
+			@nPos++
+			tLow = Lower(xT[2])
+			if tLow = "true"
+				return 1
+			end
+			if tLow = "false"
+				return 0
+			end
+			xArgs = []
+			bCalled = this._IsOp("(")
+			if not bCalled
+				nNamed = Len(@xNamed)
+				for i = 1 to nNamed
+					if Lower(@xNamed[i][1]) = tLow
+						return @xNamed[i][2]
+					end
+				end
+			end
+			if ClassName(@oObject) = "stznomethods" and not ( bCalled and ring_find([ "abs", "sqrt",
+			   "round", "floor", "ceil", "len", "lower", "upper", "max", "min" ], tLow) > 0 )
+				this._Refuse("'" + xT[2] + "' names something a text cannot reach: a variable or a " +
+					"function of the program is read by the program itself, as in iif(x > 3, ...)")
+			end
+			if bCalled
+				xArgs = this._Args()
+			end
+			if bCalled and Len(xArgs) > 0
+				nArgs = Len(xArgs)
+				switch tLow
+				case "abs"
+					return Abs(this._Num(xArgs[1]))
+				case "sqrt"
+					return Sqrt(this._Num(xArgs[1]))
+				case "round"
+					return Floor(this._Num(xArgs[1]) + 0.5)
+				case "floor"
+					return Floor(this._Num(xArgs[1]))
+				case "ceil"
+					return Ceil(this._Num(xArgs[1]))
+				case "len"
+					if IsList(xArgs[1])
+						return Len(xArgs[1])
+					end
+					return StzLen(StzValueText(xArgs[1]))
+				case "lower"
+					return StzLower(StzValueText(xArgs[1]))
+				case "upper"
+					return StzUpper(StzValueText(xArgs[1]))
+				case "max"
+					xBest = this._Num(xArgs[1])
+					for i = 2 to nArgs
+						if this._Num(xArgs[i]) > xBest
+							xBest = xArgs[i]
+						end
+					end
+					return xBest
+				case "min"
+					xBest = this._Num(xArgs[1])
+					for i = 2 to nArgs
+						if this._Num(xArgs[i]) < xBest
+							xBest = xArgs[i]
+						end
+					end
+					return xBest
+				end
+			end
+			return StzCallMethodOn(@oObject, xT[2], xArgs)
+		end
+		if xT[1] = "end"
+			this._Refuse("it ends too early")
+		end
+		this._Refuse("'" + xT[2] + "' is not expected there")
+end
+	end
+# An object with no method: what StzExprValue reads an expression against, so a name in it reaches
+# nothing.
+class stzNoMethods
+end

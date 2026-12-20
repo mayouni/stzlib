@@ -2,8 +2,9 @@
 //! names. k nearest neighbours and k-means over data or a resident data set (`cluster.zig`), the kNN classifier
 //! (`knn.zig`), the approximate index (`ann.zig`), t-SNE (`tsne.zig`), trustworthiness, UMAP and its resident graph
 //! (`umap.zig`), parametric t-SNE and UMAP and the decoder (`ptsne.zig`, `pumap.zig`, `decoder.zig`), and the wgpu
-//! paths (`tsne_gpu.zig`, `umap_gpu.zig`, `kmeans_gpu.zig`, with the part of `gpu_verify.zig` they call) over
-//! stz_gpucore, the Rust port of `gpu.zig`. Ported from stzlib 9f08c4dec.
+//! paths (`tsne_gpu.zig`, `umap_gpu.zig`, `kmeans_gpu.zig`) over stz_gpucore, the Rust port of `gpu.zig`, and
+//! stz_gpuops, the shared port of the checker `gpu_verify.zig` (`device` names what the three share). Ported from
+//! stzlib 9f08c4dec.
 //!
 //! One module per Zig file, each naming in its own header what it ports and where it differs from the Zig; the
 //! support modules (`density`, `lbfgs`, `nn`, `similarity`, `calib`) are the Zig files the others import. `zmath` is
@@ -16,7 +17,7 @@ pub mod calib;
 pub mod cluster;
 pub mod decoder;
 pub mod density;
-pub mod gpu_verify;
+pub mod device;
 pub mod kmeans_gpu;
 pub mod knn;
 pub mod lbfgs;
@@ -30,7 +31,7 @@ pub mod tsne_gpu;
 pub mod umap;
 pub mod umap_gpu;
 /// The transcendental functions as the Zig library runs them (compiler_rt's and Zig std's), for every part of the group.
-pub mod zmath;
+pub use stz_zmath as zmath;
 
 // cluster.zig (5)
 pub use cluster::{ClusterData, cluster_data_free, cluster_data_new, kmeans_run, knn_top_k, knn_top_k_on};

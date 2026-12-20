@@ -1,0 +1,131 @@
+# A LISTENER BEYOND THE LOOPBACK NEEDS A CREDENTIAL -- RADAR-TOOLDOOR-01 (a), narrated
+#
+# Every listener in the library passes StzNoteListener before its socket opens. Since 2026-12-17 a listener that other
+# machines can reach is refused there unless its caller declared a credential it requires (signed requests, a mounted
+# login, mutual TLS) or the program named it open on purpose, with a reason. Found by Radar: an agent bridge listening
+# on every interface ran commands for anyone who could reach it (GHSA-c4hm-4h84-2cf3).
+#
+#   Scene 1  loopback addresses pass as before: 127.0.0.1, 127.0.0.2, localhost, ::1
+#   Scene 2  a wide address with no credential: refused, nothing noted, the refusal in the ledger
+#   Scene 3  a declared credential lets ONE listener through, and is spent by it
+#   Scene 4  a listener named open on purpose: a reason is required, and forgetting it closes it again
+#   Scene 5  the real doors: stzTcpServer and stzAppServer on 0.0.0.0 are refused before any socket opens; a text
+#            that is no address is left to the engine, which refuses it as before
+#
+# RUNS ON haro.exe with the library. No socket is opened beyond the loopback (a wide bind would also ask Windows'
+# firewall); scenes 1 to 4 call the door itself.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(200)
+StzForgetListeners()
+StzForgetOpenListeners()
+
+Scenario("1. loopback addresses")
+Then("127.0.0.1 passes", Opens("probe", "127.0.0.1"), 1)
+Then("127.0.0.2 passes", Opens("probe", "127.0.0.2"), 1)
+Then("localhost passes", Opens("probe", "localhost"), 1)
+Then("::1 passes", Opens("probe", "::1"), 1)
+Then("four listeners noted", Len(StzListeners()), 4)
+
+Scenario("2. a wide address with no credential")
+Then("0.0.0.0 is refused", Opens("probe", "0.0.0.0"), 0)
+Then("...and so is a machine's own network address", Opens("probe", "192.168.1.20"), 0)
+Then("neither was noted as listening", Len(StzListeners()), 4)
+Then("the ledger holds two listen.refused", Len(StzSecurityLedgerQ().OfKind("listen.refused")), 2)
+
+Scenario("3. a declared credential")
+StzListenerCredential("signed requests")
+Then("with signed requests declared, 0.0.0.0 passes", Opens("probe", "0.0.0.0"), 1)
+Then("...and the ledger says which credential", Has(StzSecurityLedgerQ().OfKind("listen.wide")[1][:outcome] + StzSecurityLedgerQ().OfKind("listen.wide")[1][:reason], "signed requests"), true)
+Then("the declaration was spent: the next wide listener is refused", Opens("probe", "0.0.0.0"), 0)
+StzListenerCredential("signed requests")
+Opens("probe", "127.0.0.1")
+Then("...and a loopback listener spends it too", Opens("probe", "0.0.0.0"), 0)
+
+Scenario("4. a listener named open on purpose")
+Then("a name with no reason is refused", RaisesOnEmptyReason(), 1)
+StzAllowOpenListener("probe", "a public read-only status page")
+Then("named with a reason, it passes", Opens("probe", "0.0.0.0"), 1)
+Then("...another class is still refused", Opens("other", "0.0.0.0"), 0)
+StzForgetOpenListeners()
+Then("forgotten, it is refused again", Opens("probe", "0.0.0.0"), 0)
+
+Scenario("5. the real doors")
+nBefore = Len(StzListeners())
+oT = new stzTcpServer()
+Then("stzTcpServer.Listen on 0.0.0.0 is refused", TcpOpens(oT), 0)
+oA = new stzAppServer()
+Then("stzAppServer.Start on 0.0.0.0 is refused", AppOpens(oA), 0)
+Then("no socket was noted for either", Len(StzListeners()), nBefore)
+Then("a text that is no address passes the door, for the engine to refuse as before", Opens("probe", "not an ip"), 1)
+
+StzForgetListeners()
+StzCloseSecurityLedger()
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# --- helpers -----------------------------------------------------------------------------------------------------------
+
+# 1 when the door lets the listener through, 0 when it raises
+func Opens(tClass, tHost)
+    try
+        StzNoteListener(tClass, tHost, 9)
+    catch
+        return 0
+    end
+    return 1
+end
+
+func TcpOpens(oT)
+    try
+        oT.Listen(45991, "0.0.0.0")
+    catch
+        return 0
+    end
+    return 1
+end
+
+func AppOpens(oA)
+    try
+        oA.Start(45992, "0.0.0.0")
+    catch
+        return 0
+    end
+    return 1
+end
+
+func RaisesOnEmptyReason
+    try
+        StzAllowOpenListener("probe", "")
+    catch
+        return 1
+    end
+    return 0
+end
+
+func Has(tIn, tPart)
+    return SubStr("" + tIn, tPart) > 0
+end
+
+func Scenario(tTitle)
+    ? ""
+    ? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+    if xGot = xExpected
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end

@@ -62,11 +62,13 @@ pub(crate) struct Job {
     /// a spawn's child, while it runs: what spawnkill signals
     child: Option<Arc<Mutex<Child>>>,
     proc_exited: bool,
+    /// A terminating signal already reached the child: libuv's TerminateProcess is then refused and it answers ESRCH.
+    killed: bool,
 }
 
 impl Job {
     fn new(kind: Kind) -> Job {
-        Job { kind, ready: false, status: 0, resp: Vec::new(), child: None, proc_exited: false }
+        Job { kind, ready: false, status: 0, resp: Vec::new(), child: None, proc_exited: false, killed: false }
     }
 }
 
@@ -611,8 +613,8 @@ pub fn spawn_last_status() -> i32 {
 /// code 1) and answer ESRCH when it has already ended; 0 asks whether it lives; any other is ENOSYS.
 pub fn spawn_kill(r: Option<&Reactor>, id: u64, signum: i32) -> i32 {
     let Some(r) = r else { return -2 };
-    let st = lock(&r.inner.st);
-    let Some(job) = st.jobs.get(&id) else { return -2 };
+    let mut st = lock(&r.inner.st);
+    let Some(job) = st.jobs.get_mut(&id) else { return -2 };
     if job.kind != Kind::Spawn {
         return -4;
     }
@@ -624,11 +626,14 @@ pub fn spawn_kill(r: Option<&Reactor>, id: u64, signum: i32) -> i32 {
         return uv::EINVAL;
     }
     let mut c = lock(&child);
-    let ended = match c.try_wait() {
-        Ok(s) => s.is_some(),
-        Err(e) => return uv::code(&e),
-    };
-    match signum {
+    // A child this call's twin has already terminated counts as ended at once: Windows may take a moment to signal
+    // the handle, and libuv answers ESRCH for the second kill without waiting for it.
+    let ended = job.killed
+        || match c.try_wait() {
+            Ok(s) => s.is_some(),
+            Err(e) => return uv::code(&e),
+        };
+    let rc = match signum {
         0 if ended => uv::ESRCH,
         0 => 0,
         2 | 3 | 9 | 15 if ended => uv::ESRCH,
@@ -636,7 +641,11 @@ pub fn spawn_kill(r: Option<&Reactor>, id: u64, signum: i32) -> i32 {
         9 => kill(&mut c),
         2 | 3 | 15 if cfg!(windows) => kill(&mut c),
         _ => uv::ENOSYS,
+    };
+    if rc == 0 && signum != 0 {
+        job.killed = true;
     }
+    rc
 }
 
 fn kill(c: &mut Child) -> i32 {

@@ -73,7 +73,7 @@ ok
     # C++ extension whose only consumer was its own test suite. Engine
     # stzMatrix covers the hot paths; the file is preserved under
     # base/archive/number/ for reference.
-    load "number/stzMatrix.ring"
+    load "number/stzMatrix.haro"
     load "number/stzComplex.ring"
     load "number/stzFourier.haro"
     load "number/stzVectorIndex.haro"
@@ -87,6 +87,7 @@ ok
     # graphics/ -- the declarative drawing surface (GR4,
     # SOFTANZA_GRAPHICS_PLAN.md). stzColor first: the others take colours.
     load "graphics/stzColor.ring"
+    load "graphics/stzColorName.haro"     # the one colour distance and the nearest named colour of a caller's table (REQ-04)
     load "graphics/stzFont.ring"
     load "graphics/stzMesh.ring"
     load "graphics/stzCanvas.ring"
@@ -161,7 +162,8 @@ ok
     # language. Same runtime-only dependency on stzGraph and stzRuleReport.
     load "graphics/stzMaterialGraph.ring"
     load "number/stzPolynomial.ring"
-    load "number/stzMathFunction.ring"
+    load "number/stzMathFunction.haro"
+    load "number/stzExactMatrix.haro"
     load "number/stzObjective.ring"
     load "number/stzPCA.ring"
     load "number/stzEmbedding.ring"
@@ -195,6 +197,7 @@ ok
     load "neural/stzNeural.haro"
     load "neural/stzNeuralEngine.haro"
     load "neural/stzNeuralModel.haro"
+    load "neural/stzModelJournal.haro"
     load "neural/stzSemanticIndex.haro"
     load "neural/stzOutputSchema.haro"
     load "neural/stzLLMFunction.haro"
@@ -240,17 +243,17 @@ ok
     # already has (TR0, base/testoor/SOFTANZA_TESTOOR_PLAN.md): a test file
     # read as a TOUR, never edited. Loads after meta/ because TR3 joins the
     # court (stzCodeRules, stzCodeGraph) and reads nothing above it.
-    load "testoor/stzTour.ring"
-    load "testoor/stzTraveller.ring"
-    load "testoor/stzCore.ring"
-    load "testoor/stzNodes.ring"
-    load "testoor/stzProperty.ring"
-    load "testoor/stzManifest.ring"
-    load "testoor/stzRoute.ring"
-    load "testoor/stzClock.ring"
-    load "testoor/stzSubject.ring"
-    load "testoor/stzImpact.ring"
-    load "testoor/stzGolden.ring"
+    load "testoor/stzTour.haro"
+    load "testoor/stzTraveller.haro"
+    load "testoor/stzCore.haro"
+    load "testoor/stzNodes.haro"
+    load "testoor/stzProperty.haro"
+    load "testoor/stzManifest.haro"
+    load "testoor/stzRoute.haro"
+    load "testoor/stzClock.haro"
+    load "testoor/stzSubject.haro"
+    load "testoor/stzImpact.haro"
+    load "testoor/stzGolden.haro"
 
     load "string/stzWordStream.haro"
 
@@ -308,30 +311,33 @@ ok
     load "regex/stzRegexUter.haro"
     load "regex/stzXuter.haro"
     load "regex/stzSoftanzuter.haro"
+    load "regex/stzPatternLearner.haro"
+    load "regex/stzDecisionRules.haro"
+    load "regex/stzReadingRanker.haro"
 
 # Loading files related to the LIST module
 
-    load "list/stzHashList.ring"
-    load "list/stzItem.ring"
-    load "list/stzList.ring"
-    load "list/stzWCondition.ring"    # a text condition is judged by the engine, never run (R17)
-    load "list/stzDeepList.ring"
-    load "list/stzListInString.ring"
+    load "list/stzHashList.haro"
+    load "list/stzItem.haro"
+    load "list/stzList.haro"
+    load "list/stzWCondition.haro"    # a text condition is judged by the engine, never run (R17)
+    load "list/stzDeepList.haro"
+    load "list/stzListInString.haro"
 
-    load "list/stzListOfHashLists.ring"
-    load "list/stzListOfLists.ring"
-    load "list/stzListOfPairs.ring"
-    load "list/stzListOfSections.ring"
+    load "list/stzListOfHashLists.haro"
+    load "list/stzListOfLists.haro"
+    load "list/stzListOfPairs.haro"
+    load "list/stzListOfSections.haro"
 
-    load "list/stzListOfSets.ring"
-    load "list/stzListPaths.ring"
-    load "list/stzListShow.ring"
-    load "list/stzPair.ring"
+    load "list/stzListOfSets.haro"
+    load "list/stzListPaths.haro"
+    load "list/stzListShow.haro"
+    load "list/stzPair.haro"
 
-    load "list/stzPairOfLists.ring"
-    load "list/stzSection.ring"
-    load "list/stzSet.ring"
-    load "list/stzSetOfSections.ring"
+    load "list/stzPairOfLists.haro"
+    load "list/stzSection.haro"
+    load "list/stzSet.haro"
+    load "list/stzSetOfSections.haro"
 
 # Loading files related to the TABLE module
 
@@ -351,48 +357,48 @@ ok
 
     load "table/stzListOfTables.ring"
 
-    load "list/stzGrid.ring"
-    load "list/stzList2D.ring"
-    load "list/stzListOfGrids.ring"
-    load "list/stzListParser.ring"
-    load "list/stzListProvidedAsString.ring"
+    load "list/stzGrid.haro"
+    load "list/stzList2D.haro"
+    load "list/stzListOfGrids.haro"
+    load "list/stzListParser.haro"
+    load "list/stzListProvidedAsString.haro"
     load "table/stzPivotTable.ring"
     load "table/stzPivotTableShow.ring"
-    load "list/stzSortedList.ring"
-    load "list/stzTile.ring"
-    load "list/stzTree.ring"
+    load "list/stzSortedList.haro"
+    load "list/stzTile.haro"
+    load "list/stzTree.haro"
 
     # List global functions and Q-constructors
 
-    load "list/stzListFunc.ring"
+    load "list/stzListFunc.haro"
 
     # Modular subclasses (domain modules — base layer)
 
-    load "list/stzListFinder.ring"
-    load "list/stzListReplacer.ring"
-    load "list/stzListRemover.ring"
-    load "list/stzListInserter.ring"
-    load "list/stzListSorter.ring"
-    load "list/stzListWalker.ring"
-    load "list/stzListChecker.ring"
-    load "list/stzListDuplicates.ring"
-    load "list/stzListBounder.ring"
-    load "list/stzListFlattener.ring"
-    load "list/stzListCounter.ring"
-    load "list/stzListSections.ring"
-    load "list/stzListRandom.ring"
-    load "list/stzListSplits.ring"
-    load "list/stzListStringify.ring"
-    load "list/stzListNamedParams.ring"
-    load "list/stzListGetter.ring"
-    load "list/stzListExtractor.ring"
-    load "list/stzListTrimmer.ring"
-    load "list/stzListMover.ring"
-    load "list/stzListClassifier.ring"
-    load "list/stzListComparator.ring"
-    load "list/stzListLeadTrail.ring"
-    load "list/stzListPerformer.ring"
-    load "list/stzListMerger.ring"
+    load "list/stzListFinder.haro"
+    load "list/stzListReplacer.haro"
+    load "list/stzListRemover.haro"
+    load "list/stzListInserter.haro"
+    load "list/stzListSorter.haro"
+    load "list/stzListWalker.haro"
+    load "list/stzListChecker.haro"
+    load "list/stzListDuplicates.haro"
+    load "list/stzListBounder.haro"
+    load "list/stzListFlattener.haro"
+    load "list/stzListCounter.haro"
+    load "list/stzListSections.haro"
+    load "list/stzListRandom.haro"
+    load "list/stzListSplits.haro"
+    load "list/stzListStringify.haro"
+    load "list/stzListNamedParams.haro"
+    load "list/stzListGetter.haro"
+    load "list/stzListExtractor.haro"
+    load "list/stzListTrimmer.haro"
+    load "list/stzListMover.haro"
+    load "list/stzListClassifier.haro"
+    load "list/stzListComparator.haro"
+    load "list/stzListLeadTrail.haro"
+    load "list/stzListPerformer.haro"
+    load "list/stzListMerger.haro"
 
 # Loading files related to the GRAPH module
 
@@ -422,6 +428,9 @@ ok
 
     load "graph/stzUmlNotation.ring"
     load "graph/stzElectricNotation.ring"
+    # a wiring harness as built on one board, judged by the eleven checks of its specification (HARNESS-REQS-01, REQ-03); Haro only
+    load "harness/stzHarness.haro"
+    load "harness/stzHarnessPlan.haro"      # what a sound harness implies: its steps and the expected observation of each (REQ-03 item 5)
     load "graph/stzDrakonNotation.ring"
     load "graph/stzMathDiagram.ring"
     # a narration is facts made visible, in an order (DN9f)
@@ -781,6 +790,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "image/stzVision.ring"     # IM3: classify, faces, objects -- one governed door, every call in the ledger
     load "image/stzDocTags.ring"    # IM7: Granite-Docling's DocTags read into blocks, and blocks judged against a golden document
     load "image/stzImageSearch.ring"  # IM5: SigLIP2 -- pictures and words in one space: ClassifyAs, Search
+    load "image/stzImagePoint.haro"   # IM10: where a pixel's centre is, and a canvas point as an image point
     StzHearingDeclare()    # WHISPER-CATALOG-01: :transcribe and :spoken-language, like the image faculties, exist in every process
     StzVisionDeclare("")   # IM9a: the image faculties exist in every process, so an agent or the registry can reach them (before this only a guard declared them)
     load "ocr/stzOcr.ring"             # OCR as a faculty: the platform floor, a model only when measured better
@@ -1008,6 +1018,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "agentic/stzAgentDeclaration.ring"
     load "agentic/stzFactSource.haro"           # where an agent's fact came from (SPILLWAY part A)
     load "agentic/stzAgentMind.haro"            # a Softanzuter thinking over an agent's memory (SOFTANZUTER S2b-2)
+    load "agentic/stzAgentGuard.haro"           # the guard of an agent's acts (SOFTANZUTER SG)
     load "security/stzTargetAdmission.haro"     # may an acting agent's effect go to this target (SPILLWAY part C)
     load "agentic/stzTargetClause.haro"         # the target named before the gate, pia 3 (SPILLWAY part B)
     load "agentic/stzAgentFolder.ring"
@@ -1039,6 +1050,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     # a figure is DECLARED, COMPUTED by the engine, then SOLVED by the math
     # diagram system -- one domain file per figure kind, loaded after
     # graph/stzMathDiagram.ring, and one entry object, stzMathFigure
+    load "math/stzPlanePath.haro"
     load "math/stzMathNotation.ring"
     load "math/stzFunctionFigure.ring"
     load "math/stzNumberLineFigure.ring"

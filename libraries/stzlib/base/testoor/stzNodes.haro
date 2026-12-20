@@ -1,0 +1,163 @@
+# Testoor -- NODE COUNTERS. Phase P3.4 of SOFTANZA_TESTOOR_ROADMAP.md, TESTOOR_PROTOCOL_2.md section 3.
+#
+# The NUMERATOR of graph coverage: how many times a tour reached each node of its program. A tour (or a
+# hook acting for it) says so as it reaches a node, and at the end the counts are printed as
+# `[testoor node ID N]` lines, which the verdict reads into the tour's nodes record (observed evidence).
+#
+#   TestoorNodeSlot(id)        register a node ONCE and answer its slot (1, 2, 3 ...), 0 for an id that holds
+#                              a space or a control byte and so could not be read back from a line
+#   TestoorNodeHit(slot)       one hit on that slot: the hot call, a number in and a number out
+#   TestoorNodeHitN(slot, n)   n hits at once
+#   TestoorNode(id)            one hit by id: a hash lookup more than a hit by slot
+#   TestoorNodeN(id, n)        n hits by id
+#   TestoorNodeCount(id)       the hits so far
+#   TestoorNodesReport()       PRINT `[testoor node ID N]` for every node reached, in registration order,
+#                              and answer how many lines it printed
+#   TestoorNodesReset()        every count to zero; the slots stay valid (TestoorReset() does this too)
+#
+# WHY NOT A TRACE HOOK. The first design was Ring's per-line trace hook, which counts without the program
+# asking. It costs 11.5 us an event on Ring 1.27 and does not exist on Ring++ (`ringvm_settrace` is R3 on
+# rnxc, measured 2026-11-06). A counter called directly costs 0.15 us an event through Ring++: an empty
+# Ring function call is 0.05 us and an engine call that takes and returns numbers is 0.15 us. So a hit by
+# slot takes numbers only, nothing is allocated, and nothing is returned as a string. The rare calls
+# (the report) return text.
+#
+# WHO KEEPS THE COUNTS. The Zig core does (engine/src/testoor_counters.zig), per thread, in the engine and
+# never in a Ring object: Ring copies an object it stores and a copy would fork the counts. When the core
+# is not loaded, or TestoorCore("ring") says so, two parallel Ring lists do it -- the REFERENCE, slow by
+# comparison (a find in a list) and the same in every answer. Choose the core BEFORE a tour registers a
+# node: a slot belongs to the implementation that gave it, and choosing again zeroes the counts.
+#
+# Locals are _underscored_; the globals below are read and written with the `$` prefix (Rule A).
+
+# the reference's counts: ids and hits are parallel lists, slot k is the k-th of each
+$vTestoorNodeIds = []
+$vTestoorNodeHits = []
+
+# -1 not decided, 1 the engine counts, 0 the reference does; decided once, and again after a reset
+$nTestoorNodesEngine = -1
+
+# the largest count a `[testoor node ID N]` line carries
+$nTestoorNodeCap = 999999999999999
+
+func _TestoorNodesDecide
+	$nTestoorNodesEngine = 0
+	if TestoorCoreIs() = "engine"
+		try
+			StzEngineTestoorNodes("registered", "")
+			$nTestoorNodesEngine = 1
+		catch
+			$nTestoorNodesEngine = 0
+		end
+	end
+	return $nTestoorNodesEngine
+end
+# forget what was counted and decide again who counts: called by TestoorReset() and TestoorCore()
+func _TestoorNodesForget
+	$nTestoorNodesEngine = -1
+	nN = Len($vTestoorNodeHits)
+	for i = 1 to nN
+		$vTestoorNodeHits[i] = 0
+	end
+	if $bStzTestoorCore
+		try
+			StzEngineTestoorNodes("reset", "")
+		catch
+			nN = 0
+		end
+	end
+	return true
+end
+#--- the hot calls ----------------------------------------------------------
+
+func TestoorNodeSlot(ptId)
+	if $nTestoorNodesEngine < 0  _TestoorNodesDecide()  end
+	if $nTestoorNodesEngine = 1  return StzEngineTestoorNodeSlot(String(ptId))  end
+	return _TestoorNodeSlotRing(String(ptId))
+end
+func TestoorNodeHit(pnSlot)
+	if $nTestoorNodesEngine = 1  return StzEngineTestoorNodeHit(pnSlot)  end
+	if $nTestoorNodesEngine < 0  _TestoorNodesDecide()  return TestoorNodeHit(pnSlot)  end
+	return _TestoorNodeHitRing(pnSlot, 1)
+end
+func TestoorNodeHitN(pnSlot, pnHits)
+	if $nTestoorNodesEngine < 0  _TestoorNodesDecide()  end
+	if $nTestoorNodesEngine = 1  return StzEngineTestoorNodeHit(pnSlot, pnHits)  end
+	return _TestoorNodeHitRing(pnSlot, pnHits)
+end
+func TestoorNode(ptId)
+	if $nTestoorNodesEngine < 0  _TestoorNodesDecide()  end
+	if $nTestoorNodesEngine = 1  return StzEngineTestoorNodeHitId(String(ptId))  end
+	return _TestoorNodeHitRing(_TestoorNodeSlotRing(String(ptId)), 1)
+end
+func TestoorNodeN(ptId, pnHits)
+	if $nTestoorNodesEngine < 0  _TestoorNodesDecide()  end
+	if $nTestoorNodesEngine = 1  return StzEngineTestoorNodeHitId(String(ptId), pnHits)  end
+	return _TestoorNodeHitRing(_TestoorNodeSlotRing(String(ptId)), pnHits)
+end
+#--- reading the counts -----------------------------------------------------
+
+func TestoorNodeCount(ptId)
+	if $nTestoorNodesEngine < 0  _TestoorNodesDecide()  end
+	if $nTestoorNodesEngine = 1  return StzNumberOf(StzEngineTestoorNodes("get", String(ptId)))  end
+	xN = ring_find($vTestoorNodeIds, String(ptId))
+	if xN = 0  return 0  end
+	return $vTestoorNodeHits[xN]
+end
+# the lines of every node reached, in registration order, as one text; "" when none was reached
+func TestoorNodesLines
+	if $nTestoorNodesEngine < 0  _TestoorNodesDecide()  end
+	if $nTestoorNodesEngine = 1  return StzEngineTestoorNodes("report", "")  end
+	tC = ""
+	nN = Len($vTestoorNodeIds)
+	for i = 1 to nN
+		if $vTestoorNodeHits[i] > 0
+			if tC != ""  tC += Char(10)  end
+			tC += "[testoor node " + String($vTestoorNodeIds[i]) + " " + String($vTestoorNodeHits[i]) + "]"
+		end
+	end
+	return tC
+end
+# print them, so the runner reads them from the tour's output; answers how many lines were printed
+func TestoorNodesReport
+	xC = TestoorNodesLines()
+	if xC = ""  return 0  end
+	vtL = Str2List(xC)
+	nN = Len(vtL)
+	for i = 1 to nN
+		? vtL[i]
+	end
+	return nN
+end
+func TestoorNodesReset
+	return _TestoorNodesForget()
+end
+#--- the reference ----------------------------------------------------------
+
+# an id a `[testoor node ID N]` line can carry: not empty, no space, no control byte
+func _TestoorNodeValidId(ptId)
+	nN = Len(ptId)
+	if nN = 0  return false  end
+	for i = 1 to nN
+		if Ascii(ptId[i]) <= 32  return false  end
+	end
+	return true
+end
+func _TestoorNodeSlotRing(ptId)
+	if not _TestoorNodeValidId(ptId)  return 0  end
+	xN = ring_find($vTestoorNodeIds, ptId)
+	if xN > 0  return xN  end
+	$vTestoorNodeIds + ptId
+	$vTestoorNodeHits + 0
+	return Len($vTestoorNodeIds)
+end
+func _TestoorNodeHitRing(pnSlot, pnHits)
+	if not IsNumber(pnSlot)  return 0  end
+	if pnSlot < 1 or pnSlot > Len($vTestoorNodeHits)  return 0  end
+	nBy = pnHits
+	if not IsNumber(nBy) or nBy < 0  nBy = 0  end
+	nNew = $vTestoorNodeHits[pnSlot] + nBy
+	if nNew > $nTestoorNodeCap  nNew = $nTestoorNodeCap  end
+	$vTestoorNodeHits[pnSlot] = nNew
+	return nNew
+end

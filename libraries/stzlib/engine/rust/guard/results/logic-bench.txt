@@ -1,0 +1,73 @@
+logic bench -- 2026-12-17, haro.exe from haro main; three engine folders run in turn, twice (Zig, Rust before, Rust after)
+Transitive closure on a chain (path(X, Z) :- path(X, Y), edge(Y, Z)), 8 runs per mode, provenance on and off
+alternated; smallest run in microseconds. Peak bytes: the Zig counts what its allocator hands out, the Rust the
+capacities its containers hold (logic.rs, its header), so the two byte figures are of the same order, never equal.
+
+library                      chain  facts    on, min (two rounds)   off, min (two rounds)   peak on / off, bytes
+Zig (9f08c4dec)              300    44850    8364, 8418             6788, 6729              2978223 / 1062735
+Rust before                  300    44850    14204, 14056           13021, 13267            4189155 / 2348003
+Rust after                   300    44850    4119, 3865             3436, 3321              3624695 / 1783543
+Zig (9f08c4dec)              600    179700   35236, 35053           28360, 28001            13271127 / 4710875
+Rust before                  600    179700   61753, 60559           56626, 57608            16566907 / 9214587
+Rust after                   600    179700   17874, 17826           15076, 15059            14324751 / 6972431
+
+The cause: every set and index of the Rust was keyed by a boxed copy of the tuple's columns under the standard
+library's default hash (SipHash), and every join step, every new fact and every pending fact allocated a key. Now,
+as the Zig does, every map is keyed by a 64-bit hash of the columns and each candidate is compared column by column;
+keys are built on the stack, and the candidates of a join step go in a buffer kept per depth.
+Checks on the new library (SHA-256 c564817a2a80272b51504d7a4b7052332fc73465a556e95fdc95e08f141a056c):
+logic guard ALL GREEN 406 of 406 (guard/results/logic-rust.txt); the crate's 29 tests pass; the library's 8 logic
+programs give the outputs the Zig gives but for HiGHS's last digits (inside the program's tolerance) and the
+figures logic_tier1 measures about itself.
+
+The bench program, run from a folder two levels under base (base/test/<topic>):
+load "../../logic/stzLogicProgram.haro"
+
+func BenchChain(nN)
+	vChain = []
+	for i = 1 to nN - 1
+		vChain + [ i, i + 1 ]
+	end
+	tOn = ""
+	tOff = ""
+	nOnMin = 0
+	nOffMin = 0
+	nOnB = 0
+	nOffB = 0
+	nFacts = 0
+	for nRep = 1 to 8
+		for nMode = 1 to 2
+			oP = new stzLogicProgram()
+			oP.BeQuiet()
+			oP.AddFacts("edge", vChain)
+			oP.Declare("path(X, Y) :- edge(X, Y). path(X, Z) :- path(X, Y), edge(Y, Z).")
+			if nMode = 2
+				oP.DisableProvenance()
+			end
+			oP.ResetPeakBytes()
+			oP.Run()
+			nUs = Floor(oP.RunNanoseconds() / 1000)
+			nFacts = oP.Count("path")
+			if nMode = 1
+				tOn = tOn + String(nUs) + " "
+				nOnB = oP.PeakBytes()
+				if nRep = 1 or nUs < nOnMin
+					nOnMin = nUs
+				end
+			else
+				tOff = tOff + String(nUs) + " "
+				nOffB = oP.PeakBytes()
+				if nRep = 1 or nUs < nOffMin
+					nOffMin = nUs
+				end
+			end
+			oP.Destroy()
+		end
+	end
+	? "chain " + String(nN) + ": " + String(nFacts) + " facts"
+	? "  provenance on  us: " + tOn + " min " + String(nOnMin) + "  peak " + String(nOnB) + " bytes"
+	? "  provenance off us: " + tOff + " min " + String(nOffMin) + "  peak " + String(nOffB) + " bytes"
+end
+
+BenchChain(300)
+BenchChain(600)

@@ -17,6 +17,19 @@
 #     an absence already relied on is refused and recorded;
 #   - the rounds are bounded by the caller (SetRounds); reaching the bound is recorded and the thoughts so far are kept;
 #   - no clock and no random draw enters a thought: the same seeds and the same input give the same thoughts, in order.
+#
+# SEVERAL READINGS OF ONE LINE (rung S2d). A faculty that finds a line can mean two things ("is it open?" after a turn
+# that named the market and the bakery) calls Suppose once for each reading, with its rank and how sure it is. When the
+# common thinking has settled, each reading is thought through on its own, as a cascade of its own: a world. Every
+# thought carries, in :reading, the readings it rests on ("it=market"). After the call the first reading's world is
+# in place, so Values and Has answer for it; Alternatives gives what the other readings conclude, PutReading puts
+# another in place, and Choose keeps the reading a person chose for the calls that follow.
+#
+# RULES WITH THEIR EXAMPLES (rung S2c). A rule may ask that one reading stand after another in the line:
+# [ "?b", "stands", "after", "?a" ], or within a number of characters of it. A rule file (ReadRules) holds seeds,
+# readers the program allowed, rules, and the examples that test them. CheckExamples runs every example on the whole
+# mind and gives each rule its evidence: in how many examples it wrote, how many expected facts rest on what it wrote,
+# how many wrong facts did. PruneRules sets aside each rule whose loss leaves the score of the examples as it was.
 
 func StzSoftanzuterQ
 	return new stzSoftanzuter
@@ -63,9 +76,36 @@ class stzSoftanzuter
 	@vRuleThen = []		# each a list of fact templates ([ ] when the conclusion is computed)
 	@vRuleCodes = []	# a function, its name, or "" when the conclusion is a template
 	@vRuleAbsent = []	# true when the rule looks for an absence
+	@vRuleOn = []		# true while the rule takes part; PruneRules and DisableRule set a rule aside
+
+	@vExamples = []		# each [ :rule, :input, :expect, :never ]: the rule it was written for, "" for the set
+	@vEvidence = []		# each rule's evidence at the last CheckExamples
+	@vAllowedCode = []	# the functions a rule file may name, lower-cased (AllowCode)
 
 	@vFacultyNames = []
 	@vFacultyCodes = []
+
+	@vSupGroups = []	# the groups of readings supposed in the last call, in the order first supposed
+	@vSupOptions = []	# beside each group, its readings: [ option, rank, band, facts, from, faculty ]
+	@bInWorld = false	# true while one combination of readings is thought through
+	@vExtraReading = []	# the reading a thought written now rests on beyond what its :from carries
+	@tExtraReason = ""	# the reason written with a reading's own facts
+	@vChosenGroups = []	# the readings a person chose (Choose), kept from one call to the next
+	@vChosenOptions = []
+	@vWorlds = []		# each combination thought through: [ labels, state ]
+	@nWorld = 0		# the world in place; 0 when the last call had no readings
+	@nMaxWorlds = 16
+
+	# what the calls did, counted (rung S3; Counts, ResetCounts)
+	@nCountReaders = 0
+	@nCountRounds = 0
+	@nCountLooks = 0
+	@nCountChecked = 0
+	@nCountOffered = 0
+	@nCountWritten = 0
+	@nCountHeld = 0
+	@nCountRelied = 0
+	@nCountFaculties = 0
 
 	#------------------#
 	#  what is known   #
@@ -157,24 +197,14 @@ class stzSoftanzuter
 	# Adds a rule: when its patterns are all found, joined by their variables, its facts are written.
 	#
 	#   ptName    the rule's name
-	#   pvWhen    a list of patterns [ subject, predicate, object ]; a text that starts with ? is a variable; [ :no, s, p, o ] asks that no such fact exist
+	#   pvWhen    a list of patterns [ subject, predicate, object ]; a text that starts with ? is a variable; [ :no, s, p, o ] asks that no such fact exist; [ ?b, :stands, :after, ?a ] asks that what ?b was read from stand after what ?a was read from, and [ ?b, :stands, :after, ?a, :within, 3 ] that at most 3 characters lie between ("before" is the other way)
 	#   pvThen    a list of facts to write, with the variables of the patterns in them
 	#   returns   nothing; a rule that writes a variable no presence pattern finds raises an error here
-	#   see       AddRuleF, AddFaculty
+	#   note      an order holds only between facts a reader read, which carry their place in the line; a seed or a
+	#             derived fact has none, so an order on its variable never holds
+	#   see       AddRuleF, AddFaculty, ReadRules
 	def AddRule(ptName, pvWhen, pvThen)
-		this.CheckWhen(ptName, pvWhen)
-		vBound = this.VariablesOf(pvWhen)
-		nThen = Len(pvThen)
-		for nAt = 1 to nThen
-			for nTerm = 1 to 3
-				xTerm = pvThen[nAt][nTerm]
-				if this.IsVariable(xTerm)
-					if Find(vBound, xTerm) = 0
-						Raise("Rule " + ptName + ": the variable " + xTerm + " is written and never found by a pattern.")
-					end
-				end
-			end
-		end
+		this.CheckRule(ptName, pvWhen, pvThen)
 		this.KeepRule(ptName, pvWhen, pvThen, "")
 	end
 
@@ -230,6 +260,7 @@ class stzSoftanzuter
 		# round 1: the readers
 		nReaders = Len(@vReaderNames)
 		for nR = 1 to nReaders
+			@nCountReaders = @nCountReaders + 1
 			if @vReaderKinds[nR] = "xuter"
 				this.ReadWithXuter(nR, pxInput)
 			else
@@ -237,20 +268,35 @@ class stzSoftanzuter
 			end
 		end
 
-		# the rounds of thinking: first the rules that look for a presence, then all of them
+		this.RunToFixpoint(0)
+
+		# several readings supposed: each combination is thought through on its own
+		if Len(@vSupGroups) > 0
+			this.ThinkTheReadings()
+		end
+		return Len(@vThoughts) - @nSeeds
+	end
+
+	# Runs the rounds of thinking until one writes nothing: the rules that look for a presence, then all of them.
+	#
+	#   pnRoundBase   the rounds already taken before these, so the round numbers go on from there
+	#   returns       nothing; Rounds and Settled say how it ended
+	#   note          the bound of rounds (SetRounds) counts the rounds of this run only
+	#   see           Think, ThinkTheReadings
+	def RunToFixpoint(pnRoundBase)
 		bAbsence = false
 		nRound = 0
 		while true
 			if nRound >= @nMaxRounds
 				@bSettled = false
-				this.WriteNote("refused", "cascade", "", [], [], nRound + 1, "rounds",
+				this.WriteNote("refused", "cascade", "", [], [], pnRoundBase + nRound + 1, "rounds",
 				               "the bound of " + String(@nMaxRounds) + " rounds was reached before the thoughts settled")
 				exit
 			end
 			nRound = nRound + 1
-			@nRoundsRun = nRound
+			@nRoundsRun = pnRoundBase + nRound
 			nBefore = this.NumberOfFacts()
-			this.RunRound(nRound + 1, bAbsence)
+			this.RunRound(pnRoundBase + nRound + 1, bAbsence)
 			if this.NumberOfFacts() = nBefore
 				if bAbsence
 					exit
@@ -261,7 +307,467 @@ class stzSoftanzuter
 				end
 			end
 		end
-		return Len(@vThoughts) - @nSeeds
+	end
+
+	# Returns what the calls since the last ResetCounts did, counted phase by phase, readers included.
+	#
+	#   returns    a list of [ name, count ] pairs: readers (readers run), rounds (rounds run), looks (rules
+	#              that looked at the facts), checked (facts tried against a rule's patterns), offered (facts
+	#              offered to be written), written (new facts written), held (facts the newness check found
+	#              held already), relied (absences relied on, read to check a new fact), faculties (faculties
+	#              written as code, run); then the Xuters' own counts, summed over the readers that are
+	#              Xuters: prepared, tried, matched, codescans, codecalls, logged, logscans, copied
+	#   note       a count is not moved by what else the machine runs, where a time is (rung S3); a reader
+	#              that is a function is counted in readers only
+	#   see        ResetCounts, Think
+	def Counts
+		vOut = [ [ :readers, @nCountReaders ], [ :rounds, @nCountRounds ], [ :looks, @nCountLooks ],
+		         [ :checked, @nCountChecked ], [ :offered, @nCountOffered ], [ :written, @nCountWritten ],
+		         [ :held, @nCountHeld ], [ :relied, @nCountRelied ], [ :faculties, @nCountFaculties ] ]
+		vKeys = [ "prepared", "tried", "matched", "codescans", "codecalls", "logged", "logscans", "copied" ]
+		vSums = [ 0, 0, 0, 0, 0, 0, 0, 0 ]
+		nReaders = Len(@vReaderNames)
+		for nR = 1 to nReaders
+			if @vReaderKinds[nR] = "xuter"
+				if IsMethod(@vReaderItems[nR], "counts")
+					vC = @vReaderItems[nR].Counts()
+					for nK = 1 to 8
+						vSums[nK] = vSums[nK] + vC[nK][2]
+					end
+				end
+			end
+		end
+		for nK = 1 to 8
+			vOut + [ vKeys[nK], vSums[nK] ]
+		end
+		return vOut
+	end
+
+	# Sets every count back to zero, the readers' counts with them.
+	#
+	#   returns    nothing
+	#   see        Counts
+	def ResetCounts
+		@nCountReaders = 0
+		@nCountRounds = 0
+		@nCountLooks = 0
+		@nCountChecked = 0
+		@nCountOffered = 0
+		@nCountWritten = 0
+		@nCountHeld = 0
+		@nCountRelied = 0
+		@nCountFaculties = 0
+		nReaders = Len(@vReaderNames)
+		for nR = 1 to nReaders
+			if @vReaderKinds[nR] = "xuter"
+				if IsMethod(@vReaderItems[nR], "resetcounts")
+					@vReaderItems[nR].ResetCounts()
+				end
+			end
+		end
+	end
+
+	#------------------------------#
+	#  several readings of a line  #
+	#------------------------------#
+
+	# Supposes one reading of something the line leaves open; called by a faculty, once for each reading.
+	#
+	#   ptFaculty   the faculty that supposes it
+	#   ptGroup     what the readings are readings of, such as it
+	#   ptOption    this reading, such as market
+	#   pnRank      its rank among the readings of the group: 1 is the one answered first
+	#   ptBand      how sure the faculty is, in the words of the answer protocol: certainly, probably, apparently
+	#   pvFacts     the facts this reading would add, each [ subject, predicate, object ]
+	#   pvFrom      the ids of the thoughts the reading rests on (what made the faculty suppose it)
+	#   returns     1 when the reading is recorded, 0 when it is already known or is not needed
+	#   note        the readings are thought through when the common thinking has settled; a group a person
+	#               chose (Choose) adds its chosen reading as plain facts and nothing else
+	#   see         Readings, Alternatives, Choose
+	def Suppose(ptFaculty, ptGroup, ptOption, pnRank, ptBand, pvFacts, pvFrom)
+		nChosen = Find(@vChosenGroups, ptGroup)
+		if nChosen > 0
+			if @vChosenOptions[nChosen] = ptOption
+				this.WriteReading(ptFaculty, ptGroup, ptOption, pnRank, ptBand, pvFacts, pvFrom, "chosen")
+			end
+			return 0
+		end
+		if @bInWorld
+			return 0
+		end
+		nG = Find(@vSupGroups, ptGroup)
+		if nG = 0
+			@vSupGroups + ptGroup
+			@vSupOptions + []
+			nG = Len(@vSupGroups)
+		end
+		nKnown = Len(@vSupOptions[nG])
+		for nAt = 1 to nKnown
+			if @vSupOptions[nG][nAt][1] = ptOption
+				return 0
+			end
+		end
+		@vSupOptions[nG] + [ ptOption, pnRank, ptBand, pvFacts, pvFrom, ptFaculty ]
+		return 1
+	end
+
+	# Keeps the reading a person chose for a group, for this call's world and every call that follows.
+	#
+	#   ptGroup    what the readings are readings of
+	#   ptOption   the reading chosen
+	#   returns    nothing
+	#   note       the next Think writes the chosen reading's facts as plain facts and supposes no other reading of
+	#              the group; the choice stays until ClearChoices, as seeds do
+	#   see        Suppose, ClearChoices
+	def Choose(ptGroup, ptOption)
+		nAt = Find(@vChosenGroups, ptGroup)
+		if nAt > 0
+			@vChosenOptions[nAt] = ptOption
+		else
+			@vChosenGroups + ptGroup
+			@vChosenOptions + ptOption
+		end
+	end
+
+	# Forgets every reading a person chose.
+	#
+	#   returns    nothing
+	#   see        Choose
+	def ClearChoices
+		@vChosenGroups = []
+		@vChosenOptions = []
+	end
+
+	# Returns the readings a person chose, each [ group, option ].
+	#
+	#   returns    a list of pairs, in the order chosen
+	#   see        Choose
+	def Chosen
+		vOut = []
+		nChosen = Len(@vChosenGroups)
+		for nAt = 1 to nChosen
+			vOut + [ @vChosenGroups[nAt], @vChosenOptions[nAt] ]
+		end
+		return vOut
+	end
+
+	# Returns the readings supposed in the last call, each as plain data, the groups in the order first supposed.
+	#
+	#   returns    a list of records [ :group, :option, :rank, :band, :faculty, :facts, :from, :inplace ]: within a
+	#              group the readings come by rank; :from gives the thoughts the reading rests on, which every world
+	#              holds; :inplace is 1 for the readings of the world in place
+	#   see        Suppose, Alternatives, PutReading
+	def Readings
+		vOut = []
+		vNow = []
+		if @nWorld > 0
+			vNow = @vWorlds[@nWorld][1]
+		end
+		nGroups = Len(@vSupGroups)
+		for nG = 1 to nGroups
+			nOpts = Len(@vSupOptions[nG])
+			for nAt = 1 to nOpts
+				vO = @vSupOptions[nG][nAt]
+				nIn = 0
+				if Find(vNow, @vSupGroups[nG] + "=" + vO[1]) > 0
+					nIn = 1
+				end
+				vOut + [ [ :group, @vSupGroups[nG] ], [ :option, vO[1] ], [ :rank, vO[2] ], [ :band, vO[3] ],
+				         [ :faculty, vO[6] ], [ :facts, vO[4] ], [ :from, vO[5] ], [ :inplace, nIn ] ]
+			end
+		end
+		return vOut
+	end
+
+	# Returns the worlds of the last call: for each, the readings it holds, such as [ "it=market" ].
+	#
+	#   returns    a list of lists of texts; [ ] when the last call supposed no reading
+	#   see        PutWorld, World
+	def Worlds
+		vOut = []
+		nWorlds = Len(@vWorlds)
+		for nAt = 1 to nWorlds
+			vOut + @vWorlds[nAt][1]
+		end
+		return vOut
+	end
+
+	# Returns the rank of the world in place among Worlds: 1 for the first readings, 0 when there are none.
+	#
+	#   returns    a number
+	#   see        Worlds, PutWorld
+	def World
+		return @nWorld
+	end
+
+	# Puts one world in place, so Thoughts, Values, Has and WhyXT answer for its readings.
+	#
+	#   pnWorld    the world's rank among Worlds
+	#   returns    1 when it is in place, 0 for a rank no world has
+	#   see        Worlds, PutReading
+	def PutWorld(pnWorld)
+		if pnWorld < 1 or pnWorld > Len(@vWorlds)
+			return 0
+		end
+		this.PutState(@vWorlds[pnWorld][2])
+		@nWorld = pnWorld
+		return 1
+	end
+
+	# Puts in place the first world that holds one reading.
+	#
+	#   ptGroup    what the readings are readings of
+	#   ptOption   the reading
+	#   returns    1 when a world holds it, 0 when none does
+	#   see        PutWorld, Readings
+	def PutReading(ptGroup, ptOption)
+		tLabel = ptGroup + "=" + ptOption
+		nWorlds = Len(@vWorlds)
+		for nAt = 1 to nWorlds
+			if Find(@vWorlds[nAt][1], tLabel) > 0
+				return this.PutWorld(nAt)
+			end
+		end
+		return 0
+	end
+
+	# Returns what each world concludes for a subject and a predicate, with the readings it rests on.
+	#
+	#   pxSubject     the subject
+	#   pxPredicate   the predicate
+	#   returns       a list of records [ :value, :world, :reading, :id ]: one for each value in each world, the worlds
+	#                 in order; :reading is what that value rests on ([ ] when it rests on no reading), :id its thought
+	#                 in that world
+	#   note          the world in place is not changed; with no readings, the values of the call itself, world 0
+	#   see           Values, Readings, PutWorld
+	def Alternatives(pxSubject, pxPredicate)
+		vOut = []
+		tS = this.KeyOf(pxSubject)
+		tP = this.KeyOf(pxPredicate)
+		if Len(@vWorlds) = 0
+			nAll = Len(@vThoughts)
+			for nAt = 1 to nAll
+				vT = @vThoughts[nAt]
+				if Len(vT[:wrote]) = 3
+					if this.KeyOf(vT[:wrote][1]) = tS and this.KeyOf(vT[:wrote][2]) = tP
+						vOut + [ [ :value, vT[:wrote][3] ], [ :world, 0 ], [ :reading, vT[:reading] ], [ :id, vT[:id] ] ]
+					end
+				end
+			end
+			return vOut
+		end
+		nWorlds = Len(@vWorlds)
+		for nW = 1 to nWorlds
+			vList = @vWorlds[nW][2][1]
+			nAll = Len(vList)
+			for nAt = 1 to nAll
+				vT = vList[nAt]
+				if Len(vT[:wrote]) = 3
+					if this.KeyOf(vT[:wrote][1]) = tS and this.KeyOf(vT[:wrote][2]) = tP
+						vOut + [ [ :value, vT[:wrote][3] ], [ :world, nW ], [ :reading, vT[:reading] ], [ :id, vT[:id] ] ]
+					end
+				end
+			end
+		end
+		return vOut
+	end
+
+	# Thinks each combination of the supposed readings through, from the settled common thinking, and puts the first
+	# combination in place.
+	#
+	#   returns    nothing; Worlds and Readings describe the result
+	#   note       the readings of a group are taken by rank, then by name; the combinations come in that order, the
+	#              first readings first, and past 16 the rest are not thought through and a refusal says so
+	#   see        Suppose, Worlds, RunToFixpoint
+	def ThinkTheReadings
+		nGroups = Len(@vSupGroups)
+		for nG = 1 to nGroups
+			@vSupOptions[nG] = this.ByRank(@vSupOptions[nG])
+		end
+		nAll = 1
+		for nG = 1 to nGroups
+			nAll = nAll * Len(@vSupOptions[nG])
+		end
+		if nAll > @nMaxWorlds
+			this.WriteNote("refused", "readings", "", [], [], @nRoundsRun + 1, "worlds",
+			               String(nAll) + " combinations of readings; the first " + String(@nMaxWorlds) + " are thought through")
+		end
+		vBase = this.StateNow()
+		nBaseRounds = @nRoundsRun
+		@vWorlds = []
+		vPick = []
+		for nG = 1 to nGroups
+			vPick + 1
+		end
+		nMade = 0
+		while nMade < nAll and nMade < @nMaxWorlds
+			this.PutState(vBase)
+			@bInWorld = true
+			vLabels = []
+			for nG = 1 to nGroups
+				vO = @vSupOptions[nG][vPick[nG]]
+				this.WriteReading(vO[6], @vSupGroups[nG], vO[1], vO[2], vO[3], vO[4], vO[5], "supposed")
+				vLabels + (@vSupGroups[nG] + "=" + vO[1])
+			end
+			this.RunToFixpoint(nBaseRounds)
+			@bInWorld = false
+			@vWorlds + [ vLabels, this.StateNow() ]
+			nMade = nMade + 1
+			# the next combination: the last group's reading moves first, as an odometer turns
+			nG = nGroups
+			while nG >= 1
+				if vPick[nG] < Len(@vSupOptions[nG])
+					vPick[nG] = vPick[nG] + 1
+					exit
+				end
+				vPick[nG] = 1
+				nG = nG - 1
+			end
+		end
+		this.PutWorld(1)
+	end
+
+	# Writes the facts of one reading as thoughts that carry it in :reading (supposed), or as plain facts (chosen).
+	#
+	#   ptFaculty   the faculty that supposed it
+	#   ptGroup     what the readings are readings of
+	#   ptOption    the reading
+	#   pnRank      its rank
+	#   ptBand      how sure the faculty is
+	#   pvFacts     its facts
+	#   pvFrom      the ids it rests on
+	#   ptKind      supposed, or chosen when a person chose it
+	#   returns     nothing
+	#   see         Suppose, ThinkTheReadings
+	def WriteReading(ptFaculty, ptGroup, ptOption, pnRank, ptBand, pvFacts, pvFrom, ptKind)
+		tLabel = ptGroup + "=" + ptOption
+		if ptKind = "supposed"
+			@vExtraReading = [ tLabel ]
+			@tExtraReason = "reading " + String(pnRank) + " of " + ptGroup + ", " + ptBand
+		else
+			@vExtraReading = []
+			@tExtraReason = "the reading a person chose for " + ptGroup
+		end
+		nFacts = Len(pvFacts)
+		for nAt = 1 to nFacts
+			this.WriteFact(ptKind, ptFaculty, tLabel, "", 0, 0, pvFacts[nAt], pvFrom, @nRoundsRun + 1, "")
+		end
+		@vExtraReading = []
+		@tExtraReason = ""
+	end
+
+	# Returns the readings of a group ordered by rank, then by name.
+	#
+	#   pvOptions  the readings, each [ option, rank, band, facts, from, faculty ]
+	#   returns    the same readings, ordered
+	#   see        ThinkTheReadings
+	def ByRank(pvOptions)
+		vOut = pvOptions
+		nOpts = Len(vOut)
+		for nPass = 2 to nOpts
+			vKeep = vOut[nPass]
+			nBack = nPass - 1
+			while nBack >= 1
+				bAfter = vOut[nBack][2] > vKeep[2]
+				if vOut[nBack][2] = vKeep[2]
+					bAfter = vOut[nBack][1] > vKeep[1]
+				end
+				if bAfter
+					vOut[nBack + 1] = vOut[nBack]
+					nBack = nBack - 1
+				else
+					exit
+				end
+			end
+			vOut[nBack + 1] = vKeep
+		end
+		return vOut
+	end
+
+	# Returns the readings the thoughts of a list of ids rest on, each once.
+	#
+	#   pvFrom     a list of thought ids
+	#   returns    a list of texts such as it=market
+	#   see        WriteFact
+	def ReadingsOf(pvFrom)
+		vOut = []
+		nFrom = Len(pvFrom)
+		for nAt = 1 to nFrom
+			nId = pvFrom[nAt]
+			if IsNumber(nId)
+				if nId >= 1 and nId <= Len(@vThoughts)
+					vR = @vThoughts[nId][:reading]
+					nR = Len(vR)
+					for nK = 1 to nR
+						if Find(vOut, vR[nK]) = 0
+							vOut + vR[nK]
+						end
+					end
+				end
+			end
+		end
+		return vOut
+	end
+
+	# Returns a list of texts in order.
+	#
+	#   pvTexts    a list of texts
+	#   returns    the same texts, ordered
+	#   see        WriteFact
+	def Sorted(pvTexts)
+		vOut = pvTexts
+		nAll = Len(vOut)
+		for nPass = 2 to nAll
+			tKeep = vOut[nPass]
+			nBack = nPass - 1
+			while nBack >= 1
+				if vOut[nBack] > tKeep
+					vOut[nBack + 1] = vOut[nBack]
+					nBack = nBack - 1
+				else
+					exit
+				end
+			end
+			vOut[nBack + 1] = tKeep
+		end
+		return vOut
+	end
+
+	# Returns the state of the thinking as plain data, to put it back later.
+	#
+	#   returns    a list [ thoughts, absences relied on, their keys, refusals written, rounds, settled ]
+	#   see        PutState
+	def StateNow
+		return [ @vThoughts, @vRelied, @vReliedKeys, @vRefusedKeys, @nRoundsRun, @bSettled ]
+	end
+
+	# Puts back a state StateNow took, and rebuilds the indexes from its thoughts.
+	#
+	#   pvState    a state as StateNow gives it
+	#   returns    nothing
+	#   see        StateNow, PutWorld
+	def PutState(pvState)
+		@vThoughts = pvState[1]
+		@vRelied = pvState[2]
+		@vReliedKeys = pvState[3]
+		@vRefusedKeys = pvState[4]
+		@nRoundsRun = pvState[5]
+		@bSettled = pvState[6]
+		@mIdOfKey = [:]
+		@vPredKeys = []
+		@vPredIds = []
+		nAll = Len(@vThoughts)
+		for nAt = 1 to nAll
+			vFact = @vThoughts[nAt][:wrote]
+			if Len(vFact) = 3
+				tKey = this.KeyOfFact(vFact[1], vFact[2], vFact[3])
+				nHeld = @mIdOfKey[tKey] else 0
+				if nHeld = 0
+					@mIdOfKey[tKey] = nAt
+					this.IndexPredicate(vFact[2], nAt)
+				end
+			end
+		end
 	end
 
 	# TRUE if the last call ended because a round wrote nothing, FALSE if the bound of rounds stopped it.
@@ -487,6 +993,13 @@ class stzSoftanzuter
 			if vT[:source] != ""
 				tLine = tLine + " [" + vT[:source] + "]"
 			end
+			nR = Len(vT[:reading])
+			if nR > 0
+				tLine = tLine + " -- under"
+				for nK = 1 to nR
+					tLine = tLine + " " + vT[:reading][nK]
+				end
+			end
 			if vT[:reason] != ""
 				tLine = tLine + " -- " + vT[:reason]
 			end
@@ -555,6 +1068,561 @@ class stzSoftanzuter
 		return vOut
 	end
 
+	#----------------------------------------#
+	#  rules with their examples (rung S2c)  #
+	#----------------------------------------#
+
+	# Returns the names of the rules, in the order they were added, those set aside included.
+	#
+	#   returns   a list of texts
+	#   see       IsRuleEnabled, PruneRules
+	def RuleNames
+		return @vRuleNames
+	end
+
+	# Sets a rule aside: it takes no part in the thinking until EnableRule brings it back.
+	#
+	#   ptName    the rule's name
+	#   returns   1 when a rule of that name is held, 0 otherwise
+	#   see       EnableRule, PruneRules
+	def DisableRule(ptName)
+		nAt = Find(@vRuleNames, ptName)
+		if nAt = 0
+			return 0
+		end
+		@vRuleOn[nAt] = false
+		return 1
+	end
+
+	# Brings back a rule that was set aside.
+	#
+	#   ptName    the rule's name
+	#   returns   1 when a rule of that name is held, 0 otherwise
+	#   see       DisableRule
+	def EnableRule(ptName)
+		nAt = Find(@vRuleNames, ptName)
+		if nAt = 0
+			return 0
+		end
+		@vRuleOn[nAt] = true
+		return 1
+	end
+
+	# TRUE if a rule of that name is held and takes part in the thinking.
+	#
+	#   ptName    the rule's name
+	#   returns   TRUE or FALSE
+	#   see       DisableRule
+	def IsRuleEnabled(ptName)
+		nAt = Find(@vRuleNames, ptName)
+		if nAt = 0
+			return false
+		end
+		return @vRuleOn[nAt]
+	end
+
+	# Adds an example: an input, the facts the mind must think from it, and the facts it must not think.
+	#
+	#   ptRule     the rule the example was written for; an empty text when it tests the set as a whole
+	#   pxInput    the input, as Think takes it
+	#   pvExpect   patterns that must hold after Think, each [ subject, predicate, object ]; a variable stands for any value
+	#   pvNever    patterns that must not hold; each fact one of them finds is a wrong fact
+	#   returns    the example's number
+	#   see        CheckExamples, ReadRules
+	def AddExample(ptRule, pxInput, pvExpect, pvNever)
+		this.CheckExamplePatterns(pvExpect, "expects")
+		this.CheckExamplePatterns(pvNever, "must not think")
+		@vExamples + [ [ :rule, ptRule ], [ :input, pxInput ], [ :expect, pvExpect ], [ :never, pvNever ] ]
+		return Len(@vExamples)
+	end
+
+	# Returns the examples held, each as [ :rule, :input, :expect, :never ].
+	#
+	#   returns   a list of records
+	#   see       AddExample
+	def Examples
+		return @vExamples
+	end
+
+	# Forgets every example and the evidence of the last check.
+	#
+	#   returns   nothing
+	#   see       AddExample
+	def ClearExamples
+		@vExamples = []
+		@vEvidence = []
+	end
+
+	# Thinks every example through and says which hold, and on which rules each result rests.
+	#
+	#   returns   a record: :examples (how many ran), :passed (each expected pattern found and no forbidden one),
+	#             :missing (expected patterns not found, over all examples), :wrong (facts a forbidden pattern found),
+	#             :failed (one record for each example that did not pass: :example, :rule, :input, :missing, :wrong),
+	#             :untested (the rules no example was written for) and :evidence (one record a rule, as Evidence gives it)
+	#   note      a rule is credited with a fact when the fact rests on what it wrote, through the steps Why gives;
+	#             each example starts from the seeds, with the choices a person made set aside, and they are put back
+	#             after; the thoughts left in place are those of the last example
+	#   see       Evidence, PruneRules, AddExample
+	def CheckExamples
+		vGroups = @vChosenGroups
+		vOptions = @vChosenOptions
+		@vChosenGroups = []
+		@vChosenOptions = []
+		nRules = Len(@vRuleNames)
+		vFired = []
+		vRight = []
+		vWrong = []
+		vOwn = []
+		vOwnPassed = []
+		for nR = 1 to nRules
+			vFired + 0
+			vRight + 0
+			vWrong + 0
+			vOwn + 0
+			vOwnPassed + 0
+		end
+		nPassed = 0
+		nMissing = 0
+		nWrongFacts = 0
+		vFailed = []
+		nExamples = Len(@vExamples)
+		for nE = 1 to nExamples
+			vEx = @vExamples[nE]
+			this.Think(vEx[:input])
+			nUpto = Len(@vThoughts)
+			vMiss = []
+			vRightIds = []
+			vExpect = vEx[:expect]
+			nExpect = Len(vExpect)
+			for nP = 1 to nExpect
+				vFound = this.FindAll([ vExpect[nP] ], nUpto)
+				if Len(vFound) = 0
+					vMiss + this.ShownPattern(vExpect[nP])
+				else
+					nFound = Len(vFound)
+					for nF = 1 to nFound
+						vRightIds + vFound[nF][3][1]
+					end
+				end
+			end
+			vBad = []
+			vWrongIds = []
+			vNever = vEx[:never]
+			nNever = Len(vNever)
+			for nP = 1 to nNever
+				vFound = this.FindAll([ vNever[nP] ], nUpto)
+				nFound = Len(vFound)
+				for nF = 1 to nFound
+					vBad + this.Shown(@vThoughts[vFound[nF][3][1]][:wrote])
+					vWrongIds + vFound[nF][3][1]
+				end
+			end
+			nMissing = nMissing + Len(vMiss)
+			nWrongFacts = nWrongFacts + Len(vBad)
+			bPassed = (Len(vMiss) = 0 and Len(vBad) = 0)
+			if bPassed
+				nPassed = nPassed + 1
+			else
+				vFailed + [ [ :example, nE ], [ :rule, vEx[:rule] ], [ :input, vEx[:input] ], [ :missing, vMiss ], [ :wrong, vBad ] ]
+			end
+			vNames = this.RulesUnder(vRightIds)
+			nNames = Len(vNames)
+			for nN = 1 to nNames
+				nAt = Find(@vRuleNames, vNames[nN])
+				vRight[nAt] = vRight[nAt] + 1
+			end
+			vNames = this.RulesUnder(vWrongIds)
+			nNames = Len(vNames)
+			for nN = 1 to nNames
+				nAt = Find(@vRuleNames, vNames[nN])
+				vWrong[nAt] = vWrong[nAt] + 1
+			end
+			vNames = this.RulesThatFired()
+			nNames = Len(vNames)
+			for nN = 1 to nNames
+				nAt = Find(@vRuleNames, vNames[nN])
+				vFired[nAt] = vFired[nAt] + 1
+			end
+			nOwn = 0
+			if vEx[:rule] != ""
+				nOwn = Find(@vRuleNames, vEx[:rule])
+			end
+			if nOwn > 0
+				vOwn[nOwn] = vOwn[nOwn] + 1
+				if bPassed
+					vOwnPassed[nOwn] = vOwnPassed[nOwn] + 1
+				end
+			end
+		end
+		@vChosenGroups = vGroups
+		@vChosenOptions = vOptions
+		vEvidence = []
+		vUntested = []
+		for nR = 1 to nRules
+			vEvidence + [ [ :rule, @vRuleNames[nR] ], [ :enabled, @vRuleOn[nR] ], [ :fired, vFired[nR] ], [ :right, vRight[nR] ],
+			              [ :wrong, vWrong[nR] ], [ :examples, vOwn[nR] ], [ :passed, vOwnPassed[nR] ] ]
+			if vOwn[nR] = 0
+				vUntested + @vRuleNames[nR]
+			end
+		end
+		@vEvidence = vEvidence
+		return [ [ :examples, nExamples ], [ :passed, nPassed ], [ :missing, nMissing ], [ :wrong, nWrongFacts ],
+		         [ :failed, vFailed ], [ :untested, vUntested ], [ :evidence, vEvidence ] ]
+	end
+
+	# Returns each rule's evidence at the last CheckExamples: what the examples say of it.
+	#
+	#   returns   a list of records, one a rule in the order added: :rule, :enabled, :fired (examples in which it
+	#             wrote a fact), :right (examples in which an expected fact rests on what it wrote), :wrong (examples in
+	#             which a forbidden fact does), :examples (examples written for it) and :passed (those of them that pass)
+	#   note      a rule with :fired 0 is dead on these examples; a rule with :wrong above 0 does harm on them
+	#   see       CheckExamples
+	def Evidence
+		return @vEvidence
+	end
+
+	# Sets aside each rule whose loss leaves the score of the examples as it was, and returns their names.
+	#
+	#   returns   the names of the rules set aside, in the order they were tried; a rule stays when, without it, fewer
+	#             examples pass, more expected patterns are missing, or more wrong facts are thought
+	#   note      the rules are tried from the one the fewest examples rest on, then in the order they were added; each
+	#             try runs every example, so the cost is the number of rules times the time of the examples; a rule set
+	#             aside is still held, and EnableRule brings it back; Evidence is left as the rules now stand
+	#   see       CheckExamples, EnableRule
+	def PruneRules
+		vBase = this.CheckExamples()
+		vEvidence = vBase[:evidence]
+		vOrder = []
+		nRules = Len(@vRuleNames)
+		for nR = 1 to nRules
+			if @vRuleOn[nR]
+				# insert by the number of examples resting on the rule, after those with as many
+				nAt = Len(vOrder)
+				vOrder + nR
+				while nAt >= 1
+					if vEvidence[vOrder[nAt]][:right] > vEvidence[nR][:right]
+						vOrder[nAt + 1] = vOrder[nAt]
+						vOrder[nAt] = nR
+						nAt = nAt - 1
+					else
+						exit
+					end
+				end
+			end
+		end
+		vOut = []
+		nTries = Len(vOrder)
+		for nT = 1 to nTries
+			nR = vOrder[nT]
+			@vRuleOn[nR] = false
+			vNow = this.CheckExamples()
+			if vNow[:passed] >= vBase[:passed] and vNow[:missing] <= vBase[:missing] and vNow[:wrong] <= vBase[:wrong]
+				vOut + @vRuleNames[nR]
+				vBase = vNow
+			else
+				@vRuleOn[nR] = true
+			end
+		end
+		this.CheckExamples()
+		return vOut
+	end
+
+	# Lets a rule file name a function, as a reader (perceive) or as the code that computes a rule's conclusion (compute).
+	#
+	#   ptName    the function's name, as the program defines it
+	#   returns   nothing; a file that names a function the program did not allow is refused whole
+	#   see       ReadRules
+	def AllowCode(ptName)
+		tName = Lower(ptName)
+		if Find(@vAllowedCode, tName) = 0
+			@vAllowedCode + tName
+		end
+	end
+
+	# Reads a rule file: its seeds, readers, rules and examples are added when the whole file is sound.
+	#
+	#   ptText    the file's text; it begins with softanzuter: 1 and has the sections seeds, perceive, rules and examples
+	#   returns   the problems found, one text each, starting with the line; [ ] when the file was read and added
+	#   note      nothing is added when one problem is found. A line is a key (name: value) or an item (- ...); items
+	#             of a fact or a pattern are words parted by blanks, a word in double quotes keeps its blanks and stays a
+	#             text, a word made of figures is a number, a word that starts with ? is a variable; a condition is
+	#             "subject predicate object", "no subject predicate object" or "?b stands after ?a" (or before, with
+	#             "within 3" after it); a line that starts with # is a comment
+	#   example   softanzuter: 1
+	#             seeds:
+	#               - ultrasound costs 15000
+	#             rules:
+	#               - name: price
+	#                 when:
+	#                   - line names ?x
+	#                   - ?x costs ?p
+	#                 then:
+	#                   - answer price ?p
+	#                 examples:
+	#                   - input: How much is an ultrasound?
+	#                     expect:
+	#                       - answer price 15000
+	#   see       ReadRulesXT, AllowCode, CheckExamples
+	def ReadRules(ptText)
+		return this.ReadRulesXT(ptText, "rules")
+	end
+
+	# Reads a rule file as ReadRules does, naming the file in the source of its seeds.
+	#
+	#   ptText    the file's text
+	#   ptName    the file's name; a seed's source is the name, a colon and the line, as clinic.rules:4
+	#   returns   the problems found; [ ] when the file was read and added
+	#   see       ReadRules
+	def ReadRulesXT(ptText, ptName)
+		vProblems = []
+		vSeeds = []		# [ fact, line ]
+		vReaders = []		# [ name, function, line ]
+		vRules = []		# [ name, when, then, code, line ]
+		vExs = []		# [ rule, input, expect, never, line ]
+		tSection = ""
+		bHeader = false
+		nRule = 0		# the rule being read, its rank in vRules
+		nEx = 0			# the example being read, its rank in vExs
+		tList = ""		# where the next item goes: when, then, examples, example, expect or never
+		vLines = Str2List(ptText)
+		nLines = Len(vLines)
+		for nL = 1 to nLines
+			tRaw = vLines[nL]
+			if Len(tRaw) > 0
+				if Right(tRaw, 1) = Char(13)
+					tRaw = Left(tRaw, Len(tRaw) - 1)
+				end
+			end
+			tLine = Trim(tRaw)
+			if tLine = ""
+				loop
+			end
+			if Left(tLine, 1) = "#"
+				loop
+			end
+			tAt = "line " + String(nL) + ": "
+			nIndent = 0
+			bTab = false
+			nRaw = Len(tRaw)
+			for nC = 1 to nRaw
+				if tRaw[nC] = Char(9)
+					bTab = true
+					exit
+				end
+				if tRaw[nC] != " "
+					exit
+				end
+				nIndent = nIndent + 1
+			end
+			if bTab
+				vProblems + (tAt + "a tab; indent with spaces")
+				loop
+			end
+			bItem = false
+			tBody = tLine
+			if tLine = "-"
+				bItem = true
+				tBody = ""
+			elseif Left(tLine, 2) = "- "
+				bItem = true
+				tBody = Trim(Right(tLine, Len(tLine) - 2))
+			end
+			vKey = this.KeyOfLine(tBody)
+			tKey = vKey[1]
+			tValue = vKey[2]
+			if not bHeader
+				bHeader = true
+				if nIndent != 0 or bItem or tKey != "softanzuter"
+					vProblems + (tAt + "the file begins with the line softanzuter: 1")
+				end
+			end
+
+			if nIndent = 0
+				if bItem or tKey = ""
+					vProblems + (tAt + "a line that starts at the margin is a key: softanzuter, seeds, perceive, rules or examples")
+				elseif tKey = "softanzuter"
+					if tValue != "1"
+						vProblems + (tAt + "this reader reads version 1 of the rule file; the file says " + tValue)
+					end
+				elseif tKey = "seeds" or tKey = "perceive" or tKey = "rules" or tKey = "examples"
+					if tValue != ""
+						vProblems + (tAt + "the key " + tKey + " opens a list and takes no value")
+					end
+					tSection = tKey
+					nRule = 0
+					nEx = 0
+					tList = ""
+				else
+					vProblems + (tAt + "the key " + tKey + " is not one of softanzuter, seeds, perceive, rules, examples")
+				end
+				loop
+			end
+			if tSection = "seeds"
+				if not bItem
+					vProblems + (tAt + "a seed is an item: - subject predicate object")
+					loop
+				end
+				vRead = this.PatternOfLine(tBody, "fact")
+				if vRead[2] != ""
+					vProblems + (tAt + vRead[2])
+				elseif Len(this.VariablesOf([ vRead[1] ])) > 0
+					vProblems + (tAt + "a seed is a fact, and a fact holds no variable")
+				else
+					vSeeds + [ vRead[1], nL ]
+				end
+
+			elseif tSection = "perceive"
+				if not bItem or tKey = "" or tValue = ""
+					vProblems + (tAt + "a reader is an item: - its name: the function that reads")
+				else
+					vReaders + [ tKey, tValue, nL ]
+				end
+
+			elseif tSection = "rules" or tSection = "examples"
+				if bItem and tKey = "name" and tSection = "rules"
+					if tValue = ""
+						vProblems + (tAt + "a rule has a name")
+					end
+					vRules + [ tValue, [], [], "", nL ]
+					nRule = Len(vRules)
+					nEx = 0
+					tList = ""
+				elseif not bItem and tSection = "rules" and (tKey = "when" or tKey = "then" or tKey = "examples")
+					if nRule = 0
+						vProblems + (tAt + "the key " + tKey + " belongs to a rule; a rule starts with - name:")
+					elseif tValue != ""
+						vProblems + (tAt + "the key " + tKey + " opens a list and takes no value")
+					end
+					tList = tKey
+					nEx = 0
+				elseif not bItem and tSection = "rules" and tKey = "compute"
+					if nRule = 0
+						vProblems + (tAt + "the key compute belongs to a rule; a rule starts with - name:")
+					else
+						vRules[nRule][4] = tValue
+					end
+					tList = ""
+					nEx = 0
+				elseif bItem and tKey = "input"
+					if tSection = "rules" and tList != "examples" and tList != "example" and tList != "expect" and tList != "never"
+						vProblems + (tAt + "an example belongs to a list of examples")
+					else
+						tFor = ""
+						if tSection = "rules" and nRule > 0
+							tFor = vRules[nRule][1]
+						end
+						vExs + [ tFor, tValue, [], [], nL ]
+						nEx = Len(vExs)
+						tList = "example"
+					end
+				elseif not bItem and (tKey = "expect" or tKey = "never")
+					if nEx = 0
+						vProblems + (tAt + "the key " + tKey + " belongs to an example; an example starts with - input:")
+					elseif tValue != ""
+						vProblems + (tAt + "the key " + tKey + " opens a list and takes no value")
+					end
+					tList = tKey
+				elseif bItem and tKey = ""
+					if tList = "when"
+						vRead = this.PatternOfLine(tBody, "when")
+					else
+						vRead = this.PatternOfLine(tBody, "fact")
+					end
+					if vRead[2] != ""
+						vProblems + (tAt + vRead[2])
+					elseif tList = "when" and nRule > 0
+						vRules[nRule][2] + vRead[1]
+					elseif tList = "then" and nRule > 0
+						vRules[nRule][3] + vRead[1]
+					elseif tList = "expect" and nEx > 0
+						vExs[nEx][3] + vRead[1]
+					elseif tList = "never" and nEx > 0
+						vExs[nEx][4] + vRead[1]
+					else
+						vProblems + (tAt + "an item stands under when, then, expect or never")
+					end
+				else
+					vProblems + (tAt + "this line is not a key or an item of the section " + tSection)
+				end
+
+			else
+				vProblems + (tAt + "this line belongs to no section; the sections are seeds, perceive, rules and examples")
+			end
+		end
+
+		# the rules, checked as AddRule checks them, and the code the file names
+		vNames = []
+		nRules = Len(vRules)
+		for nR = 1 to nRules
+			vR = vRules[nR]
+			tAt = "line " + String(vR[5]) + ": "
+			if Find(vNames, vR[1]) > 0 or Find(@vRuleNames, vR[1]) > 0
+				vProblems + (tAt + "a rule named " + vR[1] + " is already held")
+			end
+			vNames + vR[1]
+			if Len(vR[2]) = 0
+				vProblems + (tAt + "the rule " + vR[1] + " has no when")
+				loop
+			end
+			if vR[4] != "" and Len(vR[3]) > 0
+				vProblems + (tAt + "the rule " + vR[1] + " has a then and a compute; it has one of them")
+				loop
+			end
+			if vR[4] = "" and Len(vR[3]) = 0
+				vProblems + (tAt + "the rule " + vR[1] + " writes nothing; it has a then or a compute")
+				loop
+			end
+			if vR[4] != "" and Find(@vAllowedCode, Lower(vR[4])) = 0
+				vProblems + (tAt + "the rule " + vR[1] + " names the function " + vR[4] + ", which the program did not allow (AllowCode)")
+			end
+			try
+				if vR[4] = ""
+					this.CheckRule(vR[1], vR[2], vR[3])
+				else
+					this.CheckWhen(vR[1], vR[2])
+				end
+			catch oErr
+				vProblems + (tAt + oErr.Message())
+			end
+		end
+		nReaders = Len(vReaders)
+		for nR = 1 to nReaders
+			if Find(@vAllowedCode, Lower(vReaders[nR][2])) = 0
+				vProblems + ("line " + String(vReaders[nR][3]) + ": the reader " + vReaders[nR][1] + " names the function " +
+				             vReaders[nR][2] + ", which the program did not allow (AllowCode)")
+			end
+		end
+		nExs = Len(vExs)
+		for nE = 1 to nExs
+			if Len(vExs[nE][3]) = 0 and Len(vExs[nE][4]) = 0
+				vProblems + ("line " + String(vExs[nE][5]) + ": an example says what it expects, what it must not think, or both")
+			end
+		end
+		if not bHeader
+			vProblems + "the file is empty; it begins with the line softanzuter: 1"
+		end
+		if Len(vProblems) > 0
+			return vProblems
+		end
+
+		# sound: everything is added
+		nSeeds = Len(vSeeds)
+		for nS = 1 to nSeeds
+			vF = vSeeds[nS][1]
+			this.SeedXT(vF[1], vF[2], vF[3], ptName + ":" + String(vSeeds[nS][2]))
+		end
+		for nR = 1 to nReaders
+			this.AddReaderF(vReaders[nR][1], vReaders[nR][2])
+		end
+		for nR = 1 to nRules
+			this.KeepRule(vRules[nR][1], vRules[nR][2], vRules[nR][3], vRules[nR][4])
+		end
+		for nE = 1 to nExs
+			this.AddExample(vExs[nE][1], vExs[nE][2], vExs[nE][3], vExs[nE][4])
+		end
+		return []
+	end
+
 	#------------------------------------------------#
 	#  the machinery (called by the methods above)   #
 	#------------------------------------------------#
@@ -575,6 +1643,11 @@ class stzSoftanzuter
 		@vRelied = []
 		@vReliedKeys = []
 		@vRefusedKeys = []
+		@vSupGroups = []
+		@vSupOptions = []
+		@bInWorld = false
+		@vWorlds = []
+		@nWorld = 0
 		for nAt = 1 to @nSeeds
 			vFact = @vThoughts[nAt][:wrote]
 			if Len(vFact) = 3
@@ -607,11 +1680,359 @@ class stzSoftanzuter
 	def HasAbsenceRules
 		nRules = Len(@vRuleNames)
 		for nAt = 1 to nRules
-			if @vRuleAbsent[nAt]
+			if @vRuleAbsent[nAt] and @vRuleOn[nAt]
 				return true
 			end
 		end
 		return false
+	end
+
+	# Raises an error when a rule is ill-formed: a bad pattern, a bad fact to write, or a variable never found.
+	#
+	#   ptName    the rule's name, for the error
+	#   pvWhen    its patterns
+	#   pvThen    its facts to write
+	#   returns   nothing
+	#   see       AddRule, CheckWhen
+	def CheckRule(ptName, pvWhen, pvThen)
+		this.CheckWhen(ptName, pvWhen)
+		vBound = this.VariablesOf(pvWhen)
+		nThen = Len(pvThen)
+		for nAt = 1 to nThen
+			if not IsList(pvThen[nAt])
+				Raise("Rule " + ptName + ": a fact to write is [ subject, predicate, object ].")
+			end
+			if Len(pvThen[nAt]) != 3
+				Raise("Rule " + ptName + ": a fact to write is [ subject, predicate, object ].")
+			end
+			for nTerm = 1 to 3
+				xTerm = pvThen[nAt][nTerm]
+				if this.IsVariable(xTerm)
+					if Find(vBound, xTerm) = 0
+						Raise("Rule " + ptName + ": the variable " + xTerm + " is written and never found by a pattern.")
+					end
+				end
+			end
+		end
+	end
+
+	# Raises an error when the patterns of an example are not a list of [ subject, predicate, object ].
+	#
+	#   pvPatterns   the patterns
+	#   ptWhat       what they are, for the error: expects, must not think
+	#   returns      nothing
+	#   see          AddExample
+	def CheckExamplePatterns(pvPatterns, ptWhat)
+		if not IsList(pvPatterns)
+			Raise("An example lists what it " + ptWhat + " as patterns [ subject, predicate, object ].")
+		end
+		nPatterns = Len(pvPatterns)
+		for nAt = 1 to nPatterns
+			bGood = false
+			if IsList(pvPatterns[nAt])
+				bGood = (Len(pvPatterns[nAt]) = 3)
+			end
+			if not bGood
+				Raise("An example lists what it " + ptWhat + " as patterns [ subject, predicate, object ].")
+			end
+		end
+	end
+
+	# Returns the names of the rules that the given facts rest on, through the steps Why gives, each once.
+	#
+	#   pvIds     the ids of facts
+	#   returns   a list of rule names, in the order met
+	#   see       CheckExamples, WhyXT
+	def RulesUnder(pvIds)
+		vNames = []
+		nIds = Len(pvIds)
+		for nI = 1 to nIds
+			vSteps = this.WhyXT(pvIds[nI])
+			nSteps = Len(vSteps)
+			for nS = 1 to nSteps
+				vT = vSteps[nS]
+				if vT[:kind] = "derived" and vT[:faculty] = "rules"
+					if Find(vNames, vT[:rule]) = 0
+						vNames + vT[:rule]
+					end
+				end
+			end
+		end
+		return vNames
+	end
+
+	# Returns the names of the rules that wrote a fact in the last call, each once.
+	#
+	#   returns   a list of rule names, in the order met
+	#   see       CheckExamples
+	def RulesThatFired
+		vNames = []
+		nAll = Len(@vThoughts)
+		for nAt = @nSeeds + 1 to nAll
+			vT = @vThoughts[nAt]
+			if vT[:kind] = "derived" and vT[:faculty] = "rules"
+				if Find(vNames, vT[:rule]) = 0
+					vNames + vT[:rule]
+				end
+			end
+		end
+		return vNames
+	end
+
+	# Returns a pattern as a person reads it, its terms parted by blanks.
+	#
+	#   pvPattern   a pattern
+	#   returns     a text
+	#   see         Shown
+	def ShownPattern(pvPattern)
+		tOut = ""
+		nTerms = Len(pvPattern)
+		for nAt = 1 to nTerms
+			if nAt > 1
+				tOut = tOut + " "
+			end
+			tOut = tOut + this.Shown(pvPattern[nAt])
+		end
+		return tOut
+	end
+
+	# Splits a line of a rule file into a key and its value when it starts with a word and a colon.
+	#
+	#   ptBody    the line, trimmed, without its leading - when it is an item
+	#   returns   [ key, value ], the key lower-cased and the value trimmed; [ "", ptBody ] when the line has no key
+	#   see       ReadRulesXT
+	def KeyOfLine(ptBody)
+		nColon = SubStr(ptBody, ":")
+		if nColon < 2
+			return [ "", ptBody ]
+		end
+		tKey = Left(ptBody, nColon - 1)
+		nKey = Len(tKey)
+		for nAt = 1 to nKey
+			tC = tKey[nAt]
+			if not ((tC >= "a" and tC <= "z") or (tC >= "A" and tC <= "Z") or (tC >= "0" and tC <= "9") or tC = "_" or tC = "-")
+				return [ "", ptBody ]
+			end
+		end
+		return [ Lower(tKey), Trim(Right(ptBody, Len(ptBody) - nColon)) ]
+	end
+
+	# Reads a fact or a condition from a line of a rule file.
+	#
+	#   ptBody    the words of the line
+	#   ptKind    fact (three terms) or when (a condition: three terms, an absence, or an order)
+	#   returns   [ pattern, problem ]; the problem is an empty text when the line was read
+	#   see       ReadRulesXT, TermsOf
+	def PatternOfLine(ptBody, ptKind)
+		vTerms = []
+		try
+			vTerms = this.TermsOf(ptBody)
+		catch oErr
+			return [ [], oErr.Message() ]
+		end
+		nTerms = Len(vTerms)
+		if nTerms = 3
+			return [ vTerms, "" ]
+		end
+		if ptKind = "when"
+			if nTerms = 4
+				if IsString(vTerms[1])
+					if vTerms[1] = "no"
+						return [ vTerms, "" ]
+					end
+				end
+			end
+			if this.IsOrder(vTerms)
+				return [ vTerms, "" ]
+			end
+			return [ [], "a condition is 'subject predicate object', 'no subject predicate object' or '?b stands after ?a'" ]
+		end
+		return [ [], "a fact is three words: subject predicate object (a word in double quotes keeps its blanks)" ]
+	end
+
+	# Splits the words of a line: blanks part them, double quotes keep a word's blanks.
+	#
+	#   ptText    the words
+	#   returns   a list of terms: a quoted word is a text, a word made of figures a number, any other word a text
+	#   see       PatternOfLine, TermOf
+	def TermsOf(ptText)
+		vTerms = []
+		tNow = ""
+		bQuoted = false
+		bWasQuoted = false
+		nText = Len(ptText)
+		for nAt = 1 to nText
+			tC = ptText[nAt]
+			if bQuoted
+				if tC = Char(34)
+					bQuoted = false
+				else
+					tNow = tNow + tC
+				end
+			elseif tC = Char(34)
+				bQuoted = true
+				bWasQuoted = true
+			elseif tC = " "
+				if tNow != "" or bWasQuoted
+					vTerms + this.TermOf(tNow, bWasQuoted)
+					tNow = ""
+					bWasQuoted = false
+				end
+			else
+				tNow = tNow + tC
+			end
+		end
+		if bQuoted
+			Raise("a double quote is opened and not closed")
+		end
+		if tNow != "" or bWasQuoted
+			vTerms + this.TermOf(tNow, bWasQuoted)
+		end
+		return vTerms
+	end
+
+	# Returns a word of a rule file as a term: a number when it is made of figures and was not quoted, else a text.
+	#
+	#   ptWord     the word
+	#   pbQuoted   TRUE when the word was in double quotes
+	#   returns    a number or a text
+	#   see        TermsOf, IsNumeral
+	def TermOf(ptWord, pbQuoted)
+		if not pbQuoted
+			if this.IsNumeral(ptWord)
+				return Number(ptWord)
+			end
+		end
+		return ptWord
+	end
+
+	# TRUE if a word is a number written in figures: an optional minus, figures, and figures after one point.
+	#
+	#   ptWord    the word
+	#   returns   TRUE or FALSE
+	#   see       TermOf
+	def IsNumeral(ptWord)
+		nWord = Len(ptWord)
+		nStart = 1
+		if nWord > 1
+			if ptWord[1] = "-"
+				nStart = 2
+			end
+		end
+		nFigures = 0
+		nPoints = 0
+		bAfterPoint = false
+		nAfter = 0
+		for nAt = nStart to nWord
+			tC = ptWord[nAt]
+			if tC = "."
+				nPoints = nPoints + 1
+				bAfterPoint = true
+			elseif tC >= "0" and tC <= "9"
+				nFigures = nFigures + 1
+				if bAfterPoint
+					nAfter = nAfter + 1
+				end
+			else
+				return false
+			end
+		end
+		if nFigures = 0 or nPoints > 1
+			return false
+		end
+		if nPoints = 1 and (nAfter = 0 or nFigures = nAfter)
+			return false
+		end
+		return true
+	end
+
+	# TRUE if a pattern asks for an order: [ ?b, stands, after, ?a ] or before, with within and a number after it.
+	#
+	#   pvPattern   a pattern
+	#   returns     TRUE or FALSE
+	#   see         AddRule, OrdersHold
+	def IsOrder(pvPattern)
+		if not IsList(pvPattern)
+			return false
+		end
+		nTerms = Len(pvPattern)
+		if nTerms != 4 and nTerms != 6
+			return false
+		end
+		if not this.IsVariable(pvPattern[1])
+			return false
+		end
+		if not this.IsVariable(pvPattern[4])
+			return false
+		end
+		if not IsString(pvPattern[2])
+			return false
+		end
+		if not IsString(pvPattern[3])
+			return false
+		end
+		if pvPattern[2] != "stands"
+			return false
+		end
+		if pvPattern[3] != "after" and pvPattern[3] != "before"
+			return false
+		end
+		if nTerms = 6
+			if not IsString(pvPattern[5])
+				return false
+			end
+			if pvPattern[5] != "within"
+				return false
+			end
+			if not IsNumber(pvPattern[6])
+				return false
+			end
+		end
+		return true
+	end
+
+	# TRUE if every order a list of patterns asks for holds between the facts a way of finding them used.
+	#
+	#   pvPatterns   the patterns
+	#   pvWay        a way they hold: [ names, values, ids, the id of the fact that found each name ]
+	#   returns      TRUE or FALSE; an order on a fact with no place in the line (a seed, a derived fact) does not hold
+	#   see          FindAll, IsOrder
+	def OrdersHold(pvPatterns, pvWay)
+		nPatterns = Len(pvPatterns)
+		for nP = 1 to nPatterns
+			vP = pvPatterns[nP]
+			if not this.IsOrder(vP)
+				loop
+			end
+			nA = Find(pvWay[1], vP[1])
+			nB = Find(pvWay[1], vP[4])
+			if nA = 0 or nB = 0
+				return false
+			end
+			vA = @vThoughts[pvWay[4][nA]]
+			vB = @vThoughts[pvWay[4][nB]]
+			if vA[:first] < 1 or vA[:last] < 1 or vB[:first] < 1 or vB[:last] < 1
+				return false
+			end
+			nGap = 0
+			if vP[3] = "after"
+				if vA[:first] <= vB[:last]
+					return false
+				end
+				nGap = vA[:first] - vB[:last] - 1
+			else
+				if vA[:last] >= vB[:first]
+					return false
+				end
+				nGap = vB[:first] - vA[:last] - 1
+			end
+			if Len(vP) = 6
+				if nGap > vP[6]
+					return false
+				end
+			end
+		end
+		return true
 	end
 
 	# Stores a rule that passed its checks, noting whether it looks for an absence.
@@ -635,6 +2056,7 @@ class stzSoftanzuter
 		@vRuleThen + pvThen
 		@vRuleCodes + pxCode
 		@vRuleAbsent + bAbsent
+		@vRuleOn + true
 	end
 
 	# Raises an error when a rule's patterns are ill-formed or none looks for a presence.
@@ -648,18 +2070,32 @@ class stzSoftanzuter
 		nWhen = Len(pvWhen)
 		for nAt = 1 to nWhen
 			vP = pvWhen[nAt]
+			if not IsList(vP)
+				Raise("Rule " + ptName + ": a pattern is a list: [ subject, predicate, object ], [ :no, subject, predicate, object ] or [ ?b, :stands, :after, ?a ].")
+			end
 			if this.IsAbsence(vP)
 				if this.IsVariable(vP[3])
 					Raise("Rule " + ptName + ": an absence names its predicate; a variable cannot stand there.")
 				end
+			elseif this.IsOrder(vP)
+				# its variables are checked below, once the presences are known
 			elseif Len(vP) = 3
 				nPresent = nPresent + 1
 			else
-				Raise("Rule " + ptName + ": a pattern is [ subject, predicate, object ] or [ :no, subject, predicate, object ].")
+				Raise("Rule " + ptName + ": a pattern is [ subject, predicate, object ], [ :no, subject, predicate, object ] or [ ?b, :stands, :after, ?a ].")
 			end
 		end
 		if nPresent = 0
 			Raise("Rule " + ptName + ": a rule needs one pattern that looks for a presence.")
+		end
+		vBound = this.VariablesOf(pvWhen)
+		for nAt = 1 to nWhen
+			vP = pvWhen[nAt]
+			if this.IsOrder(vP)
+				if Find(vBound, vP[1]) = 0 or Find(vBound, vP[4]) = 0
+					Raise("Rule " + ptName + ": an order compares two variables that patterns find; " + vP[1] + " or " + vP[4] + " is found by none.")
+				end
+			end
 		end
 	end
 
@@ -673,7 +2109,7 @@ class stzSoftanzuter
 		nWhen = Len(pvWhen)
 		for nAt = 1 to nWhen
 			vP = pvWhen[nAt]
-			if not this.IsAbsence(vP)
+			if not this.IsAbsence(vP) and not this.IsOrder(vP)
 				for nTerm = 1 to 3
 					if this.IsVariable(vP[nTerm])
 						if Find(vNames, vP[nTerm]) = 0
@@ -843,7 +2279,7 @@ class stzSoftanzuter
 		nId = Len(@vThoughts) + 1
 		@vThoughts + [ [ :id, nId ], [ :kind, ptKind ], [ :faculty, ptFaculty ], [ :rule, ptRule ], [ :read, "" ],
 		               [ :first, 0 ], [ :last, 0 ], [ :wrote, [] ], [ :from, pvFrom ], [ :round, pnRound ],
-		               [ :source, "" ], [ :reason, ptCode + ": " + ptReason ], [ :wanted, pvWrote ] ]
+		               [ :source, "" ], [ :reason, ptCode + ": " + ptReason ], [ :wanted, pvWrote ], [ :reading, [] ] ]
 		return nId
 	end
 
@@ -868,12 +2304,15 @@ class stzSoftanzuter
 		if Len(pvFact) != 3
 			return 0
 		end
+		@nCountOffered = @nCountOffered + 1
 		tKey = this.KeyOfFact(pvFact[1], pvFact[2], pvFact[3])
 		nHeld = @mIdOfKey[tKey] else 0
 		if nHeld > 0
+			@nCountHeld = @nCountHeld + 1
 			return nHeld
 		end
 		nRelied = Len(@vRelied)
+		@nCountRelied = @nCountRelied + nRelied
 		for nAt = 1 to nRelied
 			vA = @vRelied[nAt]
 			if this.Fits(vA[1], pvFact[1]) and this.Fits(vA[2], pvFact[2]) and this.Fits(vA[3], pvFact[3])
@@ -882,12 +2321,20 @@ class stzSoftanzuter
 				return 0
 			end
 		end
+		vReading = this.ReadingsOf(pvFrom)
+		nExtra = Len(@vExtraReading)
+		for nAt = 1 to nExtra
+			if Find(vReading, @vExtraReading[nAt]) = 0
+				vReading + @vExtraReading[nAt]
+			end
+		end
 		nId = Len(@vThoughts) + 1
 		@vThoughts + [ [ :id, nId ], [ :kind, ptKind ], [ :faculty, ptFaculty ], [ :rule, ptRule ], [ :read, ptRead ],
 		               [ :first, pnFirst ], [ :last, pnLast ], [ :wrote, pvFact ], [ :from, pvFrom ], [ :round, pnRound ],
-		               [ :source, ptSource ], [ :reason, "" ], [ :wanted, [] ] ]
+		               [ :source, ptSource ], [ :reason, @tExtraReason ], [ :wanted, [] ], [ :reading, this.Sorted(vReading) ] ]
 		@mIdOfKey[tKey] = nId
 		this.IndexPredicate(pvFact[2], nId)
+		@nCountWritten = @nCountWritten + 1
 		return nId
 	end
 
@@ -990,15 +2437,20 @@ class stzSoftanzuter
 	#   returns     nothing; the faculties written as code run after the rules
 	#   see         Think
 	def RunRound(pnRound, pbAbsence)
+		@nCountRounds = @nCountRounds + 1
 		nUpto = Len(@vThoughts)
 		vWrites = []	# [ rule's name, fact, ids it rests on ]
 		nRules = Len(@vRuleNames)
 		for nR = 1 to nRules
+			if not @vRuleOn[nR]
+				loop
+			end
 			if @vRuleAbsent[nR] and not pbAbsence
 				loop
 			end
 			tRule = @vRuleNames[nR]
 			vWhen = @vRuleWhen[nR]
+			@nCountLooks = @nCountLooks + 1
 			vFound = this.FindAll(vWhen, nUpto)
 			nFound = Len(vFound)
 			for nF = 1 to nFound
@@ -1048,6 +2500,7 @@ class stzSoftanzuter
 		nFaculties = Len(@vFacultyNames)
 		for nC = 1 to nFaculties
 			xCode = @vFacultyCodes[nC]
+			@nCountFaculties = @nCountFaculties + 1
 			try
 				call xCode(this)
 			catch oErr
@@ -1105,15 +2558,21 @@ class stzSoftanzuter
 	#
 	#   pvPatterns   a list of patterns
 	#   pnUpto       the id of the last thought to look at
-	#   returns      a list of [ names, values, ids ]: the variables found, their values, and the ids of the facts used
-	#   see          Ask, RunRound
+	#   returns      a list of [ names, values, ids, finders ]: the variables found, their values, the ids of the facts
+	#                used, and beside each variable the id of the fact that found it first
+	#   see          Ask, RunRound, OrdersHold
 	def FindAll(pvPatterns, pnUpto)
-		vWays = [ [ [], [], [] ] ]
+		vWays = [ [ [], [], [], [] ] ]
 		nPatterns = Len(pvPatterns)
+		bOrders = false
 		# the presences, joined
 		for nP = 1 to nPatterns
 			vP = pvPatterns[nP]
 			if this.IsAbsence(vP)
+				loop
+			end
+			if this.IsOrder(vP)
+				bOrders = true
 				loop
 			end
 			vNext = []
@@ -1122,6 +2581,7 @@ class stzSoftanzuter
 				vNames = vWays[nW][1]
 				vValues = vWays[nW][2]
 				vFrom = vWays[nW][3]
+				vFinders = vWays[nW][4]
 				xPred = this.Filled(vP[2], vNames, vValues)
 				vIds = []
 				if this.IsVariable(xPred)
@@ -1135,9 +2595,11 @@ class stzSoftanzuter
 				end
 				nIds = Len(vIds)
 				for nI = 1 to nIds
+					@nCountChecked = @nCountChecked + 1
 					vFact = @vThoughts[vIds[nI]][:wrote]
 					vNewNames = vNames
 					vNewValues = vValues
+					vNewFinders = vFinders
 					bFits = true
 					for nTerm = 1 to 3
 						xTerm = vP[nTerm]
@@ -1151,6 +2613,7 @@ class stzSoftanzuter
 							else
 								vNewNames + xTerm
 								vNewValues + vFact[nTerm]
+								vNewFinders + vIds[nI]
 							end
 						else
 							if this.KeyOf(xTerm) != this.KeyOf(vFact[nTerm])
@@ -1162,11 +2625,25 @@ class stzSoftanzuter
 					if bFits
 						vNewFrom = vFrom
 						vNewFrom + vIds[nI]
-						vNext + [ vNewNames, vNewValues, vNewFrom ]
+						vNext + [ vNewNames, vNewValues, vNewFrom, vNewFinders ]
 					end
 				end
 			end
 			vWays = vNext
+			if Len(vWays) = 0
+				return vWays
+			end
+		end
+		# the orders: a way holds when the readings its variables were found in stand in that order in the line
+		if bOrders
+			vKept = []
+			nWays = Len(vWays)
+			for nW = 1 to nWays
+				if this.OrdersHold(pvPatterns, vWays[nW])
+					vKept + vWays[nW]
+				end
+			end
+			vWays = vKept
 			if Len(vWays) = 0
 				return vWays
 			end
@@ -1186,6 +2663,7 @@ class stzSoftanzuter
 				vIds = this.IdsOfPredicate(vP[3], pnUpto)
 				nIds = Len(vIds)
 				for nI = 1 to nIds
+					@nCountChecked = @nCountChecked + 1
 					vFact = @vThoughts[vIds[nI]][:wrote]
 					if this.Fits(xSub, vFact[1]) and this.Fits(xObj, vFact[3])
 						bHolds = false

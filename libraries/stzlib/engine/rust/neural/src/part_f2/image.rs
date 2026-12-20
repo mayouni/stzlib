@@ -298,6 +298,7 @@ mod tests {
 
     #[test]
     fn join_is_zigs() {
+        let _serial = crate::ocr_error::serial();
         let s = if cfg!(windows) { "\\" } else { "/" };
         assert_eq!(join_path(b"a", b"b"), format!("a{s}b").into_bytes());
         assert_eq!(join_path(b"a/", b"b"), b"a/b".to_vec());
@@ -307,6 +308,7 @@ mod tests {
 
     #[test]
     fn wtf8_takes_a_lone_surrogate_and_refuses_a_pair() {
+        let _serial = crate::ocr_error::serial();
         assert_eq!(wtf8_to_wide(b"ab").unwrap(), vec![97, 98]);
         assert_eq!(wtf8_to_wide(&[0xED, 0xA0, 0x80]).unwrap(), vec![0xD800]);
         assert!(wtf8_to_wide(&[0xED, 0xA0, 0x80, 0xED, 0xB0, 0x80]).is_none());
@@ -316,6 +318,7 @@ mod tests {
 
     #[test]
     fn half_a_turn_reverses_the_pixels() {
+        let _serial = crate::ocr_error::serial();
         let mut im = Image { w: 3, h: 1, px: vec![1, 1, 1, 2, 2, 2, 3, 3, 3] };
         rot180(&mut im);
         assert_eq!(im.px, vec![3, 3, 3, 2, 2, 2, 1, 1, 1]);

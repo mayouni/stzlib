@@ -1,0 +1,52 @@
+# perceive_sound.haro -- one fixed sequence of sounds from the stz_sound library STZ_SOUND_DLL names, written to a WAV
+# for a person to hear (CENTRAL-PERCEPTGATE-01). Run once on the Zig library and once on the Rust one; the two files
+# are then joined, the Zig's first, so one listening compares the two.
+#
+# The sequence, mono at 44100 Hz: the four earcons (danger, warning, info, success), a plucked string at 200 Hz, then
+# one note of each installed instrument, at the middle of its range (the geometric mean of its low and high), held
+# 0.4 s at velocity 0.8. A gap of 0.25 s after each sound.
+#
+#   STZ_SOUND_DLL=<library> haro perceive_sound.haro <out.wav>
+# Prints one line per sound placed, and the frames written; exits 1 when a sound is refused.
+
+LoadLib(SysGet("STZ_SOUND_DLL"))
+tOut = sysargv[3]
+nRate = 44100
+nGap = 11025
+vParts = []
+vNames = []
+for v = 0 to 3
+	vParts + stzenginesoundearconof(v, nRate)
+	vNames + ("earcon " + String(v))
+end
+vParts + stzenginesoundpluckof(200, nRate, 0.6, 0.996)
+vNames + "pluck 200 Hz"
+nI = stzenginesoundinstrumentcount()
+for i = 1 to nI
+	nLow = stzenginesoundinstrumentlow(i)
+	nHigh = stzenginesoundinstrumenthigh(i)
+	nHz = Floor(Sqrt(nLow * nHigh))
+	vParts + stzenginesoundnoteof(i, nHz, 0, 0.4, 0.8, 0, nRate)
+	vNames + ("instrument " + String(i) + " " + stzenginesoundinstrumentname(i) + " at " + String(nHz) + " Hz")
+end
+nTotal = 0
+bBad = false
+for i = 1 to Len(vParts)
+	if vParts[i] = 0
+		? "REFUSED: " + vNames[i] + " -- " + stzenginesoundlasterror()
+		bBad = true
+	else
+		nTotal = nTotal + Floor(stzenginesoundframes(vParts[i])) + nGap
+	end
+end
+if bBad  Shutdown(1)  end
+xAll = stzenginesoundnewsilent(nTotal, 1, nRate)
+nAt = 1
+for i = 1 to Len(vParts)
+	stzenginesoundmixinto(xAll, vParts[i], nAt, 1)
+	? String(nAt) + "  " + vNames[i]
+	nAt = nAt + Floor(stzenginesoundframes(vParts[i])) + nGap
+end
+nSt = stzenginesoundsavewav(xAll, tOut, 16)
+? "frames " + String(nTotal) + ", saved with status " + String(nSt)
+if nSt != 0  Shutdown(1)  end
