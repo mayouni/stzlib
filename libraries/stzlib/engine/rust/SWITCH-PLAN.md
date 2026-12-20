@@ -66,7 +66,7 @@ handle to an object another library made.
 | 1 | The 22 groups nothing calls, and the pure ones (numtheory, bits, arith, uuid, url, unicode, and the like) | Smallest risk; proves the build path |
 | 2 | Groups that pass handles (hashmap, value, json, csv, regex, table, datetime, db, file, the solvers) | Most of the library's calls |
 | 3 | stz_list, stz_string and stk_string, stz_number, stz_stats, stz_matrix, stz_yielder | Every program loads them; settle their open items first. stz_yielder reads stz_list's objects, and the Rust seam refuses an object another library made, so it switches with stz_list (`WAVE-2.md`). In two parts: 3a stz_stats and stz_matrix, ready; 3b the other five, when their rows in `SWITCH-READY.md` are settled (`WAVE-3.md`) |
-| 4 | Groups over large vendored trees: gpu, image, neural, testoor, wasm, http, reactor, ws, crypto | Longest runs, model programs; stz_neural waits on its CPU level |
+| 4 | Groups over large vendored trees: gpu, image, neural, testoor, wasm, http, reactor, ws, crypto | Longest runs, model programs. In three parts (`WAVE-4.md`): 4a gpu, image, testoor, ws, crypto, ready; 4b neural, http, reactor, each when its row in `SWITCH-READY.md` is settled; 4c softanzuter, with its rename to agent slots. wasm has no library in the shared engine |
 | 5 | The devices: sound, audiodev, voice, window, gui, a11y | A person listens and looks (CENTRAL-PERCEPTGATE-01) |
 
 **S4. Settle the 11 before their wave.** Each row of `SWITCH-READY.md` has its owner: the library desk changes the
