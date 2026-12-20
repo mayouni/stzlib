@@ -1,0 +1,323 @@
+Wave 3 rehearsal evidence, stzlib-rust desk, 2026-12-20
+
+== build ==
+stz_list	built rust a533c706965ea0e8d1cd468d370f51c33fcb5b73a868434a12cdf70a34027059	4 s
+stz_string	built rust 644bf5a36551948709859b263cffaf838a35c66b416b00269abc21233350e6c8	42 s
+stk_string	FAILED	2 s
+stz_number	built rust 5093f01f991e5dc8043786d7848f8561301e74f4758d8a59ba52c3e9fbcfc8dc	5 s
+stz_stats	built rust aea309db7c645fe8241a88e34c05bb17784408220438c83f8f1a8ca6ddcbba0d	31 s
+stz_matrix	built rust 1aac667843349c2310d74996454d9cbecac3b758f9f4e078089372d61fd74d08	21 s
+stz_yielder	built rust ac8fbafedc6f82844615fb108a9d08ba1020037dd272bb75aa52115b86c6df17	0 s
+jobcap: exit 1; 109 s; cap 5000 MB; peak committed 917 MB (largest one process 858 MB); most processes alive at once 6 (sampled every 0.25 s); processes started 34
+stk_string	built rust 6b2b577685d694c0fc3d08962afcc4af10df10e1009b0d81fefcc51c3e07eb1e	0 s
+jobcap: exit 0; 1 s; cap 4000 MB; peak committed 40 MB (largest one process 31 MB); most processes alive at once 3 (sampled every 0.25 s); processes started 5
+(stk_string FAILED on the first build: string's sources need stz_zmath and stz_sha256; fixed in 2e2a559ca, then built)
+
+== guards ==
+stz_list exit 0 1 s : ALL GREEN: 462 of 462
+stz_string exit 0 4 s : ALL GREEN: 2588 of 2588
+stk_string exit 0 3 s : ALL GREEN: 2588 of 2588
+stz_number exit 0 1 s : ALL GREEN: 341 of 341
+stz_stats exit 0 (rerun with STZ_WGPU_DLL) : ALL GREEN: 1262 of 1262
+stz_matrix exit 0 1 s : ALL GREEN: 471 of 471
+stz_yielder exit 0 0 s : ALL GREEN: 132 of 132
+
+== sweep: wave-2 run against wave-3 run, 784 programs ==
+tests compared 784: SAME 705, DIFFER 77, NOTHING-TO-COMPARE 2
+  _narrated.haro               same 0, differ 0, nothing 1
+  _narrated.ring               same 0, differ 0, nothing 1
+  app                          same 5, differ 2, nothing 0
+  atelier                      same 8, differ 1, nothing 0
+  cluster                      same 19, differ 2, nothing 0
+  datetime                     same 7, differ 1, nothing 0
+  education                    same 14, differ 1, nothing 0
+  excursions                   same 0, differ 2, nothing 0
+  global                       same 1, differ 1, nothing 0
+  gpu                          same 23, differ 21, nothing 0
+  grid                         same 1, differ 1, nothing 0
+  learning                     same 5, differ 1, nothing 0
+  linguistic                   same 6, differ 1, nothing 0
+  network                      same 27, differ 1, nothing 0
+  neural                       same 28, differ 2, nothing 0
+  number                       same 53, differ 6, nothing 0
+  ocr                          same 4, differ 1, nothing 0
+  perf                         same 2, differ 10, nothing 0
+  random                       same 1, differ 1, nothing 0
+  reactive                     same 14, differ 1, nothing 0
+  reflect                      same 16, differ 1, nothing 0
+  security                     same 57, differ 4, nothing 0
+  string                       same 18, differ 3, nothing 0
+  system                       same 49, differ 8, nothing 0
+  testoor                      same 14, differ 5, nothing 0
+NOTHING  _narrated.haro (exit 0 / 0)
+NOTHING  _narrated.ring (exit 0 / 0)
+DIFFER   app/01_stzapp_purpose_narrated.ring (exit 1 / 1; 0.5 s / 0.4 s) line 14
+    w2: Executed in almost <t>(s)
+    w3: Executed in <t>(s)
+DIFFER   app/02_stzapp_body_narrated.ring (exit 0 / 0; 0.5 s / 0.4 s) line 39
+    w2: Executed in <t>(s)
+    w3: Executed in almost <t>(s)
+DIFFER   atelier/atelier_narrated.ring (exit 5 / 5; 168.0 s / 56.3 s) line 100
+    w2:         it said: Error (TYPE_LETTER) : `viResult` is lettered vi, a vector of integers, and its item 2 is a text
+    w3:         it said: stzenginestringdata: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+DIFFER   cluster/d0_message_plane_narrated.ring (exit 0 / 0; 2.5 s / 2.6 s) line 38
+    w2:   [measure] 3000 echoes in <t> = 27526 msg/s
+    w3:   [measure] 3000 echoes in <t> = 17994 msg/s
+DIFFER   cluster/net_calibration_narrated.ring (exit 1 / 1; 1.9 s / 1.7 s) line 5
+    w2:   [measure] rtt_loopback_us       = 3480
+    w3:   [measure] rtt_loopback_us       = 3705
+DIFFER   datetime/stzDate_defects_narrated.ring (exit 0 / 3; 0.6 s / 0.5 s) line 163
+    w2:   THEN  the live offsets are all right dates  [PASS]
+    w3:     offset -8 date: got [11/12/2026] expected [12/12/2026]
+DIFFER   education/zindara_narrated.haro (exit 0 / 0; 3.6 s / 2.7 s) line 4
+    w2:   GIVEN the engine this run uses: <switch-folder>/eng-w2
+    w3:   GIVEN the engine this run uses: <switch-folder>/eng-w3
+DIFFER   excursions/invariants_narrated.haro (exit 0 / 0; 15.8 s / 10.4 s) line 1271
+    w2:   THEN  stzNumber.IsEven: a predicate answers yes or no, on input 4  [PASS]
+    w3:   THEN  stzNumber.IsEven raises nothing on input 4  [FAIL]
+DIFFER   excursions/triples_narrated.haro (exit 0 / 0; 4.2 s / 2.7 s) line 189
+    w2:     expected: "[ ]"
+    w3:     expected: '[ [ "1", [ 1 ] ], [ "2", [ 2 ] ], [ "3", [ 3 ] ] ]'
+DIFFER   global/find_needle_first_narrated.ring (exit 0 / 0; 0.5 s / 0.5 s) line 33
+    w2: Executed in <t>(s)
+    w3: Executed in almost <t>(s)
+DIFFER   gpu/gpu_batch_narrated.haro (exit 0 / 0; 2.2 s / 0.9 s) line 19
+    w2:   60 small matmuls: unbatched <t>, batched <t>  (1.284044814000x)
+    w3:   60 small matmuls: unbatched <t>, batched <t>  (2.581897368000x)
+DIFFER   gpu/gpu_calibration_narrated.haro (exit 0 / 0; 2.2 s / 1.2 s) line 8
+    w2:   64000    0.130    0.221
+    w3:   64000    0.087    0.123
+DIFFER   gpu/gpu_calibration_shaped_narrated.haro (exit 0 / 0; 2.5 s / 1.6 s) line 32
+    w2:   Wake(400): 616 copies of 16 MB in <t>
+    w3:   Wake(400): 430 copies of 16 MB in <t>
+DIFFER   gpu/gpu_compact_narrated.haro (exit 0 / 0; 32.3 s / 25.0 s) line 62
+    w2:   the compaction costs 4.4870127938 scale passes: the flags, the scan (which moves its vector twice over), the scatter, and the count's read
+    w3:   the compaction costs 4.8537975389 scale passes: the flags, the scan (which moves its vector twice over), the scatter, and the count's read
+DIFFER   gpu/gpu_convolve_narrated.haro (exit 0 / 0; 6.1 s / 2.8 s) line 27
+    w2:   <t> through LISTS on both sides: fft.zig <t> vs GPU doorway <t> (15.388920320x) -- list marshalling dominates both
+    w3:   <t> through LISTS on both sides: fft.zig <t> vs GPU doorway <t> (12.090724286x) -- list marshalling dominates both
+DIFFER   gpu/gpu_f16_narrated.haro (exit 0 / 0; 2.2 s / 1.4 s) line 4
+    w2:   130 x 384 x 384 reg4: f32 <t>, f16 <t> on the GPU clock, f32/f16 1.053529133; error f32 0.000001269, f16 0.000325215 against |ref| up to 1.842338865
+    w3:   130 x 384 x 384 reg4: f32 <t>, f16 <t> on the GPU clock, f32/f16 1.055321391; error f32 0.000001269, f16 0.000325215 against |ref| up to 1.842338865
+DIFFER   gpu/gpu_foundry_attention_narrated.haro (exit 0 / 0; 3.8 s / 2.9 s) line 2
+    w2:   64 tokens x 384 / 12 heads: generic <t> | red64 1.3484x red128 1.3728x red256 1.2740x | winner red128 1.3728x
+    w3:   64 tokens x 384 / 12 heads: generic <t> | red64 1.3374x red128 1.3569x red256 1.2479x | winner red128 1.3569x
+DIFFER   gpu/gpu_foundry_matmul_narrated.haro (exit 0 / 0; 5.5 s / 4.4 s) line 2
+    w2:   64 x 384 x 384: generic <t> | tile8 0.8268x reg2 1.4554x reg4 1.2270x reg<t> 1.4299x reg8 0.6631x reg8p 0.6775x | winner reg2 1.4554x
+    w3:   64 x 384 x 384: generic <t> | tile8 0.8258x reg2 1.4693x reg4 1.2152x reg<t> 1.4319x reg8 0.6618x reg8p 0.6768x | winner reg2 1.4693x
+DIFFER   gpu/gpu_foundry_narrated.haro (exit 0 / 0; 2.9 s / 2.7 s) line 14
+    w2:   of peak 7297.1187 GFLOP/s: generic 0.2000% / 34.1000% bw row 0.6000% / 78.6000% bw row4 0.6000% / 80.7000% bw row<t> 0.6000% / 79.7000% bw
+    w3:   of peak 8198.9434 GFLOP/s: generic 0.2000% / 36.2000% bw row 0.5000% / 91.9000% bw row4 0.5000% / 90.6000% bw row<t> 0.5000% / 89.4000% bw
+DIFFER   gpu/gpu_lease_narrated.haro (exit 0 / 0; 10.7 s / 9.5 s) line 8
+    w2:   [OK] it names the process that holds the card (12924)
+    w3:   [OK] it names the process that holds the card (9944)
+DIFFER   gpu/gpu_lifecycle_narrated.haro (exit 0 / 0; 0.5 s / 0.4 s) line 9
+    w2:   Init(<switch-folder>/eng-w2/zig-out/bin/wgpu_native.dll) = 1
+    w3:   Init(<switch-folder>/eng-w3/zig-out/bin/wgpu_native.dll) = 1
+DIFFER   gpu/gpu_render_lifecycle_narrated.haro (exit 0 / 0; 0.5 s / 0.5 s) line 18
+    w2:   Init(<switch-folder>/eng-w2/zig-out/bin/wgpu_native.dll) = 1
+    w3:   Init(<switch-folder>/eng-w3/zig-out/bin/wgpu_native.dll) = 1
+DIFFER   gpu/gpu_scan_narrated.haro (exit 0 / 0; 29.4 s / 19.9 s) line 58
+    w2:   16,000,000 floats, 5 dispatches, ten to a sync: scan <t> (60.9523809524 GB/s counting the minimum read + write), scale <t> (98.4615384615 GB/s)
+    w3:   16,000,000 floats, 5 dispatches, ten to a sync: scan <t> (58.1818181818 GB/s counting the minimum read + write), scale <t> (106.6666666667 GB/s)
+DIFFER   gpu/gpu_segscan_narrated.haro (exit 0 / 0; 41.8 s / 29.4 s) line 86
+    w2:   16,000,000 floats, 5 dispatches: segmented scan <t>, plain scan <t> (2.0599706071 times)
+    w3:   16,000,000 floats, 5 dispatches: segmented scan <t>, plain scan <t> (2.1384785501 times)
+DIFFER   gpu/gpu_shared_narrated.haro (exit 0 / 0; 48.1 s / 42.9 s) line 64
+    w2:   SAXPY <t> (0.879563 of the copy roof), with the extra reads <t> (0.527894), SAXPY again <t> (0.929274)
+    w3:   SAXPY <t> (0.810250 of the copy roof), with the extra reads <t> (0.526861), SAXPY again <t> (0.895679)
+DIFFER   gpu/gpu_soak_narrated.haro (exit 0 / 0; 107.0 s / 100.7 s) line 31
+    w2:   260 rounds, 26 closings; resident memory, the second quarter's mean 395 MB and the last quarter's 395 MB (11 samples)
+    w3:   300 rounds, 30 closings; resident memory, the second quarter's mean 365 MB and the last quarter's 395 MB (11 samples)
+DIFFER   gpu/gpu_sort_narrated.haro (exit 0 / 0; 51.4 s / 36.4 s) line 63
+    w2:   1,000,000 floats resident: <t> on the device (416.9678100851 million keys a second); the library's own sort of the same list: <t>
+    w3:   1,000,000 floats resident: <t> on the device (412.8421429259 million keys a second); the library's own sort of the same list: <t>
+DIFFER   gpu/gpu_spec_reference_narrated.haro (exit 0 / 0; 2.7 s / 2.4 s) line 12
+    w2:   verdict verified   cand <t>   cpu <t>   cpu/gpu 0.840278   flops 4096   margin 256   clocks 2
+    w3:   verdict verified   cand <t>   cpu <t>   cpu/gpu 0.454190   flops 4096   margin 256   clocks 2
+DIFFER   gpu/gpu_spmv_narrated.haro (exit 0 / 0; 177.2 s / 83.3 s) line 60
+    w2:   L = 2 (500000 rows): scalar <t>, vector <t>, lanes <t>; faster: 1, auto picks 1 (1 of the best)  [a crossover zone: two kernels trade places from ru
+    w3:   L = 2 (500000 rows): scalar <t>, vector <t>, lanes <t>; faster: 3, auto picks 1 (1.1104235158 of the best)  [a crossover zone: two kernels trade pla
+DIFFER   gpu/gpu_umap_knn_foundry_narrated.haro (exit 0 / 0; 15.8 s / 14.9 s) line 3
+    w2:   tile: VERIFIED   GPU <t>   wall <t>   ratio GPU 0.6059x   wall 0.6245x
+    w3:   tile: VERIFIED   GPU <t>   wall <t>   ratio GPU 0.5909x   wall 0.6226x
+DIFFER   gpu/gpu_verify_narrated.haro (exit 0 / 0; 5.2 s / 4.2 s) line 10
+    w2:   verdict verified   ref <t>   cand <t>   speedup 1.008880   jitter <t>   clocks 2
+    w3:   verdict verified   ref <t>   cand <t>   speedup 1.070975   jitter <t>   clocks 2
+DIFFER   grid/stzGrid_defects_narrated.ring (exit 0 / 0; 0.9 s / 0.4 s) line 61
+    w2: 1 > x N ■ ■ . . │
+    w3: 1 > x N . . . ■ │
+DIFFER   learning/learning_kmeans_gpu_narrated.ring (exit 0 / 0; 6.9 s / 7.4 s) line 26
+    w2:   20000 x 256 into 64 (328 M terms per iteration), one engine call each: CPU <t> (14 it, <t>/it)   device <t> (14 it, <t>/it)   = 4.238733x
+    w3:   20000 x 256 into 64 (328 M terms per iteration), one engine call each: CPU <t> (14 it, <t>/it)   device <t> (14 it, <t>/it)   = 5.224369x
+DIFFER   linguistic/corpus_stats_narrated.ring (exit 0 / 0; 0.7 s / 0.4 s) line 40
+    w2: Executed in almost <t>(s)
+    w3: Executed in <t>(s)
+DIFFER   network/stzWebSocket_narrated.ring (exit 11 / 11; 3.5 s / 3.2 s) line 1
+    w2: echo server on port 49934
+    w3: echo server on port 52173
+DIFFER   neural/neural_embed_seam_narrated.ring (exit 0 / 0; 0.4 s / 0.4 s) line 13
+    w2: Executed in <t>(s)
+    w3: Executed in almost <t>(s)
+DIFFER   neural/neural_semantic_gpu_seam_narrated.ring (exit 0 / 0; 1.3 s / 1.1 s) line 37
+    w2:   n 200 x 32  cpu <t>  gpu <t>  ratio 0.029681000
+    w3:   n 200 x 32  cpu <t>  gpu <t>  ratio 0.075993000
+DIFFER   number/numeric_knn_selection_narrated.ring (exit 0 / 0; 1.2 s / 0.9 s) line 27
+    w2:     20480 queries: N=2000 took <t>, N=4000 took <t> -- ratio 1.62 (quadratic would be ~4)
+    w3:     10240 queries: N=2000 took <t>, N=4000 took <t> -- ratio 2.16 (quadratic would be ~4)
+DIFFER   number/numeric_trustworthiness_narrated.ring (exit 0 / 0; 3.5 s / 3.5 s) line 31
+    w2:   T(5) at 4,000: CPU 0.98905 in <t>   device 0.98905 in <t>   = 9.16057x
+    w3:   T(5) at 4,000: CPU 0.98905 in <t>   device 0.98905 in <t>   = 5.10298x
+DIFFER   number/numeric_tsne_gpu_narrated.ring (exit 0 / 0; 3.3 s / 4.6 s) line 30
+    w2:   CPU fit <t>   GPU fit <t>   = 3.111942x  (150 epochs at 1000 points, P build included in both)
+    w3:   CPU fit <t>   GPU fit <t>   = 4.018323x  (150 epochs at 1000 points, P build included in both)
+DIFFER   number/numeric_umap_gpu_narrated.ring (exit 0 / 0; 3.8 s / 4.7 s) line 41
+    w2:   4000 points x 200 epochs: CPU <t>   GPU <t>   = 13.3406x   (device epochs 200, tables 1)
+    w3:   4000 points x 200 epochs: CPU <t>   GPU <t>   = 12.5562x   (device epochs 200, tables 1)
+DIFFER   number/numeric_umap_resident_narrated.ring (exit 0 / 0; 1.6 s / 1.7 s) line 25
+    w2:   first fit (graph + layout) <t>   refit (layout) <t>   = 3.5979x
+    w3:   first fit (graph + layout) <t>   refit (layout) <t>   = 3.6858x
+DIFFER   number/unicode_semantics_narrated.ring (exit 0 / 0; 0.5 s / 0.6 s) line 29
+    w2: Executed in almost <t>(s)
+    w3: Executed in <t>(s)
+DIFFER   ocr/ocr_narrated.ring (exit 0 / 0; 10.9 s / 10.4 s) line 38
+    w2:    French sentences found: 9 of 9 (lang fr-FR  image 1241x1754  lines 26  words 183  angle <t> 439  scale 2.67  reread 0  in process)
+    w3:    French sentences found: 9 of 9 (lang fr-FR  image 1241x1754  lines 26  words 183  angle <t> 464  scale 2.67  reread 0  in process)
+DIFFER   perf/driven_load_narrated.ring (exit 0 / 0; 3.7 s / 3.7 s) line 3
+    w2:   target on 127.0.0.1:37529
+    w3:   target on 127.0.0.1:37114
+DIFFER   perf/engine_senses_narrated.ring (exit 2 / 0; 0.9 s / 0.8 s) line 2
+    w2:   rss  = 199.16 MB
+    w3:   rss  = 198.89 MB
+DIFFER   perf/frame_profiler_narrated.ring (exit 0 / 0; 0.7 s / 0.7 s) line 21
+    w2:   sampler ticks: 53
+    w3:   sampler ticks: 52
+DIFFER   perf/governed_loop_narrated.ring (exit 2 / 0; 0.5 s / 0.5 s) line 2
+    w2:   measured load = X/Xmax = 0
+    w3:   measured load = X/Xmax = 0.04
+DIFFER   perf/judgment_narrated.ring (exit 0 / 0; 0.6 s / 0.5 s) line 11
+    w2:   response-time-p95-under-500: measured 0.14 (must be <= 500)
+    w3:   response-time-p95-under-500: measured 0.13 (must be <= 500)
+DIFFER   perf/log_trace_narrated.ring (exit 0 / 0; 0.5 s / 0.5 s) line 27
+    w2:   trip 552700f9dc0d6cd243bb9563e87c0414 -> 2 log line(s): 'taking the order'
+    w3:   trip f9cca05a740224ab2f05d5ae14effec2 -> 2 log line(s): 'taking the order'
+DIFFER   perf/metrics_monitor_narrated.ring (exit 1 / 1; 0.6 s / 0.6 s) line 4
+    w2:   measured rate = 1265325.84 events/s
+    w3:   measured rate = 1243939.75 events/s
+DIFFER   perf/profile_narrated.ring (exit 0 / 6; 0.7 s / 0.6 s) line 4
+    w2:   X = 180.62 req/s over <t>
+    w3:   X = 191.29 req/s over <t>
+DIFFER   perf/seams_narrated.ring (exit 0 / 0; 0.6 s / 0.6 s) line 9
+    w2:   measured throughput X = 224.71 req/s
+    w3:   measured throughput X = 200.26 req/s
+DIFFER   perf/stopwatch_narrated.ring (exit 0 / 0; 0.6 s / 0.5 s) line 2
+    w2:   ElapsedMs() = 2.33
+    w3:   ElapsedMs() = 2.69
+DIFFER   random/randomness_strength_narrated.ring (exit 0 / 0; 0.8 s / 0.5 s) line 4
+    w2:    (max direct 987542817, max pick 38672)
+    w3:    (max direct 998523600, max pick 39147)
+DIFFER   reactive/stzReactor_defects_narrated.ring (exit 0 / 3221226505; 1.4 s / 1.2 s) line 2
+    w2: SCENARIO: 0. the interpreter that runs this guard can start itself
+    w3: <end>
+DIFFER   reflect/string_defects_narrated.ring (exit 0 / 1; 0.4 s / 0.5 s) line 29
+    w2:   THEN  only the text lines stay  [PASS]
+    w3: 
+DIFFER   security/at_rest_crypto_narrated.ring (exit 0 / 0; 0.9 s / 0.9 s) line 9
+    w2:   GIVEN a user whose hash was stored before Argon2id: 86789c263d05...
+    w3:   GIVEN a user whose hash was stored before Argon2id: 6430695e22a9...
+DIFFER   security/containment_drill_narrated.ring (exit 0 / 0; 1.8 s / 1.7 s) line 52
+    w2: Drill contain against 127.0.0.1:38567 -- every expected detection fired.
+    w3: Drill contain against 127.0.0.1:38138 -- every expected detection fired.
+DIFFER   security/federation_admission_narrated.haro (exit 0 / 0; 49.8 s / 48.2 s) line 50
+    w2: engine build digest over <switch-folder>/eng-w2: <t> cold, <t> cached
+    w3: engine build digest over <switch-folder>/eng-w3: <t> cold, <t> cached
+DIFFER   security/secret_memory_narrated.ring (exit 0 / 0; 0.5 s / 0.7 s) line 35
+    w2:   NUMBER constant-time: late/early 1 (early-exit sibling: 10900)
+    w3:   NUMBER constant-time: late/early 1 (early-exit sibling: 9800)
+DIFFER   string/find_is_linear_narrated.ring (exit 0 / 0; 0.7 s / 0.8 s) line 23
+    w2:    1x = 540000 bytes / 12000 matches : <t> for 32 finds
+    w3:    1x = 540000 bytes / 12000 matches : <t> for 8 finds
+DIFFER   string/stzStringInserter_defects_narrated.ring (exit 0 / 0; 0.5 s / 0.7 s) line 220
+    w2:   THEN  stzString.InsertAfterSubString: ban-an-a  [PASS]
+    w3:   ABORTED by an uncaught error: stzenginestringdata: argument 1 is no live handle: its object was destroyed, or the number was never a handle
+DIFFER   string/stzStringList_defects_narrated.ring (exit 0 / 0; 0.7 s / 0.9 s) line 86
+    w2:       (5000 strings by a text key: 12 clock ticks)
+    w3:       (5000 strings by a text key: 22 clock ticks)
+DIFFER   system/payments_live_adapter_narrated.ring (exit 1 / 1; 60.8 s / 61.0 s) line 17
+    w2: Line 2995 stzPispiHttpAdapter transport: no response from 127.0.0.1:46399.
+    w3: Line 2995 stzPispiHttpAdapter transport: no response from 127.0.0.1:46317.
+DIFFER   system/process_child_stress_narrated.ring (exit 0 / 0; 3.3 s / 4.0 s) line 48
+    w2:   31893 bytes over 2977 chunk(s)
+    w3:   31893 bytes over 2995 chunk(s)
+DIFFER   system/secretstore_narrated.ring (exit 0 / 0; 0.4 s / 0.5 s) line 43
+    w2: Executed in almost <t>(s)
+    w3: Executed in <t>(s)
+DIFFER   system/security_attest_narrated.ring (exit 0 / 0; 0.4 s / 0.6 s) line 38
+    w2:   at        : 1797720475544 (epoch ms, wall)
+    w3:   at        : 1797726229910 (epoch ms, wall)
+DIFFER   system/security_drill_narrated.ring (exit 0 / 0; 1.3 s / 1.7 s) line 3
+    w2:   target on 127.0.0.1:38089
+    w3:   target on 127.0.0.1:38109
+DIFFER   system/security_event_narrated.ring (exit 0 / 0; 0.4 s / 0.5 s) line 11
+    w2:   wall = 1797720477830 ; mono = 16.79
+    w3:   wall = 1797726232699 ; mono = 27.05
+DIFFER   system/security_sentinel_narrated.ring (exit 0 / 0; 0.7 s / 0.8 s) line 48
+    w2:   the host ticked the sentinel 5 time(s)
+    w3:   the host ticked the sentinel 6 time(s)
+DIFFER   system/wasm_narrated.ring (exit 1 / 1; 0.6 s / 0.5 s) line 1
+    w2: engine dir: <switch-folder>/eng-w2
+    w3: engine dir: <switch-folder>/eng-w3
+DIFFER   testoor/_weather/race_fixed_narrated.haro (exit 0 / 0; 0.5 s / 0.7 s) line 1
+    w2: [testoor seed 505]
+    w3: [testoor seed 621]
+DIFFER   testoor/_weather/race_narrated.haro (exit 0 / 0; 0.5 s / 0.6 s) line 1
+    w2: [testoor seed 422]
+    w3: [testoor seed 575]
+DIFFER   testoor/testoor_clock_narrated.haro (exit 0 / 0; 3.6 s / 4.6 s) line 41
+    w2: [testoor seed 508]
+    w3: [testoor seed 718]
+DIFFER   testoor/testoor_core_narrated.haro (exit 8 / 8; 2.3 s / 1.0 s) line 55
+    w2: [testoor seed 1836]
+    w3: [testoor seed 857]
+DIFFER   testoor/testoor_runner_narrated.haro (exit 0 / 0; 8.9 s / 12.5 s) line 120
+    w2: DIVERGED    <switch-folder>\lib\libraries\stzlib\base\test\testoor/../uuid/01_basic_generation.ring  1 stops: 0 kept, 1 diverged  seed 4977  (<
+    w3: DIVERGED    <switch-folder>\lib\libraries\stzlib\base\test\testoor/../uuid/01_basic_generation.ring  1 stops: 0 kept, 1 diverged  seed 5895  (<
+
+== sweep: Zig run against wave-3 run, summary ==
+tests compared 784: SAME 691, DIFFER 91, NOTHING-TO-COMPARE 2
+  _narrated.haro               same 0, differ 0, nothing 1
+  _narrated.ring               same 0, differ 0, nothing 1
+  app                          same 6, differ 1, nothing 0
+  atelier                      same 5, differ 4, nothing 0
+  cluster                      same 19, differ 2, nothing 0
+  datetime                     same 7, differ 1, nothing 0
+  education                    same 14, differ 1, nothing 0
+  excursions                   same 0, differ 2, nothing 0
+  global                       same 1, differ 1, nothing 0
+  gpu                          same 22, differ 22, nothing 0
+  grid                         same 1, differ 1, nothing 0
+  image                        same 19, differ 1, nothing 0
+  learning                     same 5, differ 1, nothing 0
+  linguistic                   same 6, differ 1, nothing 0
+  logic                        same 6, differ 2, nothing 0
+  math                         same 9, differ 1, nothing 0
+  network                      same 21, differ 7, nothing 0
+  neural                       same 28, differ 2, nothing 0
+  number                       same 53, differ 6, nothing 0
+  ocr                          same 4, differ 1, nothing 0
+  perf                         same 2, differ 10, nothing 0
+  random                       same 1, differ 1, nothing 0
+  reactive                     same 14, differ 1, nothing 0
+  reflect                      same 16, differ 1, nothing 0
+  security                     same 57, differ 4, nothing 0
+  string                       same 17, differ 4, nothing 0
+  system                       same 49, differ 8, nothing 0
+  testoor                      same 14, differ 5, nothing 0
+
+== reruns ==
+rr-date-eng-w2.txt: FAIL lines 0
+rr-date-eng-w3.txt: FAIL lines 0
+rr-date-eng-zig.txt: FAIL lines 0
+rr-prof-eng-w2.txt: FAIL lines 0
+rr-prof-eng-w3.txt: FAIL lines 0
+rr-prof-eng-zig.txt: FAIL lines 0
