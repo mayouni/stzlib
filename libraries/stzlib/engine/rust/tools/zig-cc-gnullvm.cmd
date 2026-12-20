@@ -23,6 +23,9 @@ rem Passed per build, never in a global config:
 rem   CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=<this file>
 rem The zig used: the one STZ_ZIG names, or zig on the PATH. The exit code is zig's.
 setlocal DisableDelayedExpansion
+rem The same bytes on every build (RUST-REPRO-TIMESTAMP-01): zig's lld writes this as the link time; zig cc refuses
+rem -Wl,--no-insert-timestamp, which the gnu target uses (.cargo/config.toml).
+set "SOURCE_DATE_EPOCH=0"
 set "ZIG=zig"
 if defined STZ_ZIG set "ZIG=%STZ_ZIG%"
 set "RSP=%TEMP%\zig-cc-gnullvm-%RANDOM%%RANDOM%.rsp"

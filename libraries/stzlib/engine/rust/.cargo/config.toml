@@ -5,5 +5,15 @@
 jobs = 2
 rustflags = ["-C", "target-cpu=x86-64-v2"]
 
+# The same bytes on every build (RUST-REPRO-TIMESTAMP-01): the linker writes no link time into the DLL, so a library
+# built twice, or by two desks from one commit, has one SHA-256. Per target, because a target's rustflags replace
+# [build] rustflags, and the wasm linker takes no -Wl option. zig cc refuses this option on gnullvm, so that target's
+# linker, tools/zig-cc-gnullvm.cmd, sets SOURCE_DATE_EPOCH=0 instead.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "target-cpu=x86-64-v2", "-C", "link-arg=-Wl,--no-insert-timestamp"]
+
+[target.x86_64-pc-windows-gnullvm]
+rustflags = ["-C", "target-cpu=x86-64-v2"]
+
 [net]
 offline = true

@@ -1,0 +1,75 @@
+RUST-REPRO-TIMESTAMP-01 -- the same bytes on every build (stzlib-rust desk, 2026-12-20)
+
+Found by the Haro desk: stz_numtheory built twice differed in 3 fields, the PE link time (offset 136), the
+checksum (216) and the export table's time. Fixed in .cargo/config.toml (gnu: -Wl,--no-insert-timestamp) and in
+tools/zig-cc-gnullvm.cmd (gnullvm: SOURCE_DATE_EPOCH=0, since zig cc refuses that linker option).
+rustc 1.99.1 (58cf8f9c3 2026-10-13), zig 0.15.2, each build cold in a target folder of its own.
+
+== two cold builds with the fix, the 30 wave-1 groups (x86_64-pc-windows-gnu): raw = SHA-256 of the whole file
+stz_text raw SAME 74b7139d9a3a1c9a7df2a488fcae7f1ba408460547bdb05d9c41c5b22a04e935
+stz_codec raw SAME 1cede6aadeef9cfd776b11996e7d2f180d0f9706db952a3f7a5baa37de76ff40
+stz_bits raw SAME 4291424d30c52198a0f85345059f931e9414ea182caeb33af4ef4c05c99028df
+stz_solver raw SAME 165a7fb1a03d36256b8326fcb92d6f130f89ec566e48cca35a57b6bffd3061b3
+stz_cache raw SAME 9ec034cd157a0e984ea163468dde9dec5208d9b413ed18b903076690ca86521b
+stz_stream raw SAME 564cb00714c2f07019209450382e9e4a87a91ce30665975897a1303f4c3da549
+stz_arith raw SAME ca864198fa2c1362ca12c3dab309c982984305c33ef0781437fb8c71abbcfd63
+stz_profiler raw SAME 00fa81ffdfc01c490f0f9745d4c136d90866ad76ae3381eb770b0567b6b059f8
+stz_embed raw SAME 16512659de6c924c77eaa4f4c736d0ae68534809563a3e4cd25c4cc166f8b9f4
+stz_smallfn raw SAME 31a27498ca9934e3b97d750f2fed3c4676bed3bc677fa9d928e0a43023686996
+stz_numtheory raw SAME 89b13d1236aa6a14a90ee6fb74757301ee8c5a0407c58fc3eb7a2ec3f3eaf5ae
+stz_splitter raw SAME 99b0125080053357901675ba8b28a8b078b20be57beb8617f92af37fbde6fa7f
+stz_pattern raw SAME bb79cf39d5812f2eb4b177e539dcfb696b5263157d045be9196cda5e72dc8f6f
+stz_stringart raw SAME fff3678fdf952c0cb8a94918fba6cc0771d23d5da4c191d27f23e55cc9d3fda4
+stz_display raw SAME daef0deb9244ca472d8900d7927503a7c0c460e37e980d5a8c41ca1556e6be88
+stz_constraint raw SAME 8004db0d75302393d070153cc2065f160e828f0ef08971da551a50ea4c1e63ce
+stz_ccode raw SAME d28d868b10050d793b03fc06f24900fe0ed798c31ab9ce4861c70315b2116003
+stz_namedvars raw SAME 435f97b9a1323fc0e469dd42a0225147cfb042ef83f9f8539657813d6d093ebf
+stz_adverb raw SAME 40177aa51f07e627ae08bb139a5d5dbad6be6f267c82b8a15c99f4f598d8c1be
+stz_sectmerge raw SAME a05d868e9e4fcf5653ba8a05ff856e922730a31c6529e82e38d03fc8c8292785
+stz_deepops raw SAME 06c9184d20cf2a5c251c917aa624b3040e27d50bf4275ed16d0f8fd76b8e536c
+stz_reaxis raw SAME 5bd95fac3c9c719385b6168dedd8cb303f8c09a3bfa7c73595f8191f4de90601
+stz_uuid raw SAME 82b82f8710edb32a12b703bbe8ca2a5e450e1125f57be140400084fd63353321
+stz_time raw SAME 103f209284aab842ea383b09879f260b3e60e23647e8f35894626997478651ef
+stz_similarity raw SAME 7b225e4b33c2cde79f6c56e86285be4b798a5d9e2845d363b5ec70eaaad72b21
+stz_sequence raw SAME fa72185cf0745dbdd51c2dbcc2a94d3ae87fbe4b58d04a28c1eb25e340e452a5
+stz_validator raw SAME d5969a15dc63843734f8903a2f3d492df59948f283977195a9517a6ec39ec7b1
+stz_relations raw SAME bd99d64fe99b7ee523cfa3cde2521cdeb3033806ae2cd7711aa07d890720714b
+stz_statemachine raw SAME 73744da87e0f9b3e391d2135597617f084f533cad483516257d3e2198bde6159
+stz_gridnav raw SAME daadbb554fe6b03efa7a8c13bb65eb003e111fd454e44a3e841f7375ff3abf4d
+
+== two builds with the fix, stz_matrix (x86_64-pc-windows-gnullvm)
+stz_matrix raw SAME 5ee490eda166b39dd5811ef4b1685808efe3740550575ffc4aaeecb98e7cbf0f
+   (without the fix: raw DIFF in 1 byte, the link time; with -Wl,--no-insert-timestamp: zig cc refuses the link)
+
+== wave-1 check 1 on the Haro desk's staging build (built before the fix): staging DLL against this desk's own
+   build of stzlib 56edd11f5 without the fix. masked = the three time fields zeroed.
+stz_text raw DIFF masked SAME
+stz_codec raw DIFF masked SAME
+stz_bits raw DIFF masked SAME
+stz_solver raw DIFF masked SAME
+stz_cache raw DIFF masked SAME
+stz_stream raw DIFF masked SAME
+stz_arith raw DIFF masked SAME
+stz_profiler raw DIFF masked SAME
+stz_embed raw DIFF masked SAME
+stz_smallfn raw DIFF masked SAME
+stz_numtheory raw DIFF masked SAME
+stz_splitter raw DIFF masked SAME
+stz_pattern raw DIFF masked SAME
+stz_stringart raw DIFF masked SAME
+stz_display raw DIFF masked SAME
+stz_constraint raw DIFF masked SAME
+stz_ccode raw DIFF masked SAME
+stz_namedvars raw DIFF masked SAME
+stz_adverb raw DIFF masked SAME
+stz_sectmerge raw DIFF masked SAME
+stz_deepops raw DIFF masked SAME
+stz_reaxis raw DIFF masked SAME
+stz_uuid raw DIFF masked SAME
+stz_time raw DIFF masked SAME
+stz_similarity raw DIFF masked SAME
+stz_sequence raw DIFF masked SAME
+stz_validator raw DIFF masked SAME
+stz_relations raw DIFF masked SAME
+stz_statemachine raw DIFF masked SAME
+stz_gridnav raw DIFF masked SAME
