@@ -216,9 +216,10 @@ fn key(a: Allocator, base: []const u8, p: []const u8) ![]const u8 {
     return Hg.normPath(a, try std.mem.concat(a, u8, &.{ base, "/", p }));
 }
 
-/// the class named, folded
-fn sameName(x: []const u8, y: []const u8) bool {
-    return std.ascii.eqlIgnoreCase(x, y);
+/// two names of the unit, compared as its graph compares them: without regard to ASCII capitals for a Haro unit, as
+/// they are spelled for a unit in another language (TESTOOR_PROTOCOL_3.md section 6.23)
+fn sameName(fold: G.Fold, x: []const u8, y: []const u8) bool {
+    return G.sameId(fold, x, y);
 }
 
 /// what a file's text says of each of its lines: whether it holds code, and whether a string or a /* comment is still
@@ -277,8 +278,8 @@ pub fn map(a: Allocator, g: G.Graph, changes: []const FileChange, root: []const 
     var n_quiet: usize = 0;
 
     const put = struct {
-        fn id(al: Allocator, list: *std.ArrayList([]const u8), x: []const u8) !void {
-            for (list.items) |y| if (sameName(x, y)) return;
+        fn id(al: Allocator, fold: G.Fold, list: *std.ArrayList([]const u8), x: []const u8) !void {
+            for (list.items) |y| if (sameName(fold, x, y)) return;
             try list.append(al, x);
         }
     };
@@ -309,12 +310,12 @@ pub fn map(a: Allocator, g: G.Graph, changes: []const FileChange, root: []const 
         for (fc.removed.items) |r| {
             if (!changesCode(ls, fc.at.items[r.mark])) continue;
             var again = false;
-            for (fc.added.items) |x| if (sameName(x, r.name)) {
+            for (fc.added.items) |x| if (sameName(g.fold, x, r.name)) {
                 again = true;
             };
             if (again) continue;
-            try put.id(a, &removed, r.name);
-            for (g.nodes) |n| if (sameName(n.name, r.name)) try put.id(a, &changed, n.id);
+            try put.id(a, g.fold, &removed, r.name);
+            for (g.nodes) |n| if (sameName(g.fold, n.name, r.name)) try put.id(a, g.fold, &changed, n.id);
         }
 
         var tour: ?[]const u8 = null;
@@ -322,7 +323,7 @@ pub fn map(a: Allocator, g: G.Graph, changes: []const FileChange, root: []const 
             tour = t.file;
         };
         if (tour) |t| {
-            if (fc.new.len > 0) try put.id(a, &touched, t);
+            if (fc.new.len > 0) try put.id(a, g.fold, &touched, t);
             continue;
         }
         // the graph's own spelling of the file, which its nodes and classes carry
@@ -331,7 +332,7 @@ pub fn map(a: Allocator, g: G.Graph, changes: []const FileChange, root: []const 
             gfile = g.files[i];
         };
         const path = gfile orelse {
-            try put.id(a, &outside, named);
+            try put.id(a, g.fold, &outside, named);
             continue;
         };
         if (fc.new.len == 0) {
@@ -365,7 +366,7 @@ pub fn map(a: Allocator, g: G.Graph, changes: []const FileChange, root: []const 
                 }
             }
             if (best_node) |k| {
-                try put.id(a, &changed, g.nodes[k].id);
+                try put.id(a, g.fold, &changed, g.nodes[k].id);
                 continue;
             }
             var reached = false;
@@ -376,9 +377,9 @@ pub fn map(a: Allocator, g: G.Graph, changes: []const FileChange, root: []const 
                 var at: usize = 0;
                 while (at < family.items.len) : (at += 1) {
                     for (g.classes) |c| {
-                        if (!sameName(c.parent, family.items[at])) continue;
+                        if (!sameName(g.fold, c.parent, family.items[at])) continue;
                         var seen = false;
-                        for (family.items) |f| if (sameName(f, c.name)) {
+                        for (family.items) |f| if (sameName(g.fold, f, c.name)) {
                             seen = true;
                         };
                         if (!seen) try family.append(a, c.name);
@@ -386,8 +387,8 @@ pub fn map(a: Allocator, g: G.Graph, changes: []const FileChange, root: []const 
                 }
                 for (g.nodes) |n| {
                     const dot = std.mem.indexOfScalar(u8, n.id, '.') orelse continue;
-                    for (family.items) |f| if (sameName(n.id[0..dot], f)) {
-                        try put.id(a, &changed, n.id);
+                    for (family.items) |f| if (sameName(g.fold, n.id[0..dot], f)) {
+                        try put.id(a, g.fold, &changed, n.id);
                         reached = true;
                     };
                 }
@@ -395,7 +396,7 @@ pub fn map(a: Allocator, g: G.Graph, changes: []const FileChange, root: []const 
                 // before any definition: the file's own statements
                 const top = try std.mem.concat(a, u8, &.{ "<top>:", path });
                 if (g.indexOf(top)) |k| {
-                    try put.id(a, &changed, g.nodes[k].id);
+                    try put.id(a, g.fold, &changed, g.nodes[k].id);
                     reached = true;
                 }
             }

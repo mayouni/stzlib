@@ -1379,7 +1379,19 @@ book's Part XI, and closed:
 | which changed lines hold code (`testoor impact --diff`) | Haro's rule for strings and comments | the changed file's text is not read: every changed line is taken as code |
 | a line `CALL|x|*|late|n` whose function no line lists | dropped, and the record stayed complete | the record is not complete: `N call(s) by a name built at run time in a function that the lines do not list; the first: x` (every language) |
 
+| two changed names of one diff (`testoor impact --diff`) | compared without regard to capitals whatever the graph's fold: a diff that changed Python's `total` and `Total` kept one, and the other's callers left the reach | compared under the graph's own fold (`testoor_diff.zig`, `sameName`) |
+| a word of a test's text | ASCII letters, digits and `_`: Python's `prix_été` was cut at `é`, and the test that calls it was left out | a byte above 127 is a letter, so a name written in UTF-8 is one word |
+
 And `testoor graph --lines` given a file with no `FILE|` line stops with a message, where it wrote a graph of 0 nodes.
+
+**What `LOOKED|late` is worth.** It is the tool's statement, and as good as the tool. The second round of the book's
+readers gave the first tool of `examples/shop-python` three Python files for which it printed no late line and missed a
+call: a name built at run time handed to `map`, a function of the file put under another name through `globals()`, a
+name bound in an inner part of a function and used outside it. The tool now counts each. Python gives a program more
+ways to reach a function than a short tool can list, so the book says what the tool reads, what it counts as a place
+that it cannot follow, and what it refuses; and `testoor recall` (6.10) is the check that a run makes of the
+statement. `testoor explain` still reads a test with Haro's rules, for any language: it selects nothing, and is listed
+below.
 
 **What a tour in another language can have, measured on a Python program** (the book's `examples/shop-python`,
 2026-12-20, Python 3.13): the verdicts and the record; the graph from a tool's lines; the three grades from the node
@@ -1392,12 +1404,14 @@ report and the map.
 **Pinned by** four tests: in `testoor_harograph.zig`, the three answers of a tool (silent, looked and found none, looked
 and found one), a Python file that calls by a built name, never read by Haro's forms, and names compared as spelled with
 a late line for a function not listed; in `testoor_reader.zig`, the words of a test in another language, a name after
-`//` among them. `zig build test-testoor`: 210 of 210 on 2026-12-20, on the shared haro.exe v0.86.
+`//` and a name with a letter outside ASCII among them. The diff's fold was checked by a run (a diff that changes
+`total` and `Total`: both changed, the callers of both in the reach); a stored case for it is owed. `zig build
+test-testoor`: 210 of 210 on 2026-12-20, on the shared haro.exe v0.86.
 
 **Designed, not built.**
 
 - **`testoor explain` for a tour started from a manifest**: its replay command names `testoor walk`, which runs Haro
-  tours; for a tour in another language it would name the manifest and the seed.
+  tours; for a tour in another language it would name the manifest and the seed, and read the test's every word.
 - **A reader for a language outside Softanza** (protocol 1, section 9): a tour's claims read before it runs, so that a
   claim not reached is named by its words. A manifest can carry such a record for each tour today (`record`); nothing
   writes it for Python.
