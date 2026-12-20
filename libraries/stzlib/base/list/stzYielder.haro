@@ -31,51 +31,51 @@
 #   see        stzList, stzListOfNumbers
 class stzYielder from stzObject
 
-	@vContent = []
+	@xContent = []
 
 	# Builds a pipeline over a list; any value that is not a list is ignored and the content stays empty.
 	#
-	#   paList     the list to run the pipeline over
+	#   pxList     the list to run the pipeline over
 	#   returns    nothing; the object is built
 	#   note       a list argument is stored as given; the operations never change it
 	#   see        SetContent, Content
-	def init(paList)
-		if isList(paList)
-			@vContent = paList
-		ok
-
+	def init(pxList)
+		if IsList(pxList)
+			@xContent = pxList
+		end
+	end
 	# Returns the list the pipeline holds now.
 	#
 	#   returns    a list
 	#   note       it shows the effect of the Q forms (MapQ, FilterQ), which replace the content
 	#   see        SetContent, NumberOfItems
-	def Content()
-		return @vContent
-
+	def Content
+		return @xContent
+	end
 	# Replaces the held list; a value that is not a list is ignored and the old content stays.
 	#
-	#   paList     the new list
+	#   pxList     the new list
 	#   returns    nothing
 	#   see        Content, NumberOfItems
-	def SetContent(paList)
-		if isList(paList)
-			@vContent = paList
-		ok
-
+	def SetContent(pxList)
+		if IsList(pxList)
+			@xContent = pxList
+		end
+	end
 	# Returns how many items the held list has.
 	#
 	#   returns    a number
 	#   see        Content, CountItems
-	def NumberOfItems()
-		return len(@vContent)
-
+	def NumberOfItems
+		return Len(@xContent)
+	end
 	  #-----------#
 	 #   MAP     #
 	#-----------#
 
 	# Returns a new list with one named operation applied to every item; the held list is not changed.
 	#
-	#   pcOp       the operation: :Abs, :Negate, :Double, :Square, :TypeName, :ToString, :ToInt,
+	#   pxOp       the operation: :Abs, :Negate, :Double, :Square, :TypeName, :ToString, :ToInt,
 	#              :ToFloat, :StrLen, :StrUpper, :StrLower, :StrTrim, :StrReverse, :Increment,
 	#              :Decrement, :IsEven, :Sign (or its code 0-16)
 	#   returns    a list of the same length; the content unchanged when the operation name is
@@ -83,125 +83,125 @@ class stzYielder from stzObject
 	#   note       an operation that does not suit an item (:Abs on text) leaves the item as it is,
 	#              and an unknown name returns the content without any message
 	#   see        MapQ, MapIndexed, Filter
-	def Map(pcOp)
-		_nMapOp_ = _TransformOpCode(pcOp)
-		if _nMapOp_ = -1 return @vContent ok
+	def Map(pxOp)
+		nMapOp = _TransformOpCode(pxOp)
+		if nMapOp = -1 return @xContent end
 		# Engine direct-marshal path (yielder DLL takes the Ring list,
 		# marshals it locally, runs the op, returns a Ring list).
 		# Sidesteps the cross-DLL handle-table problem.
-		return StzEngineYielderMapDirect(@vContent, _nMapOp_)
-
-	def MapQ(pcOp)
-		@vContent = This.Map(pcOp)
-		return This
-
+		return StzEngineYielderMapDirect(@xContent, nMapOp)
+	end
+	def MapQ(pxOp)
+		@xContent = this.Map(pxOp)
+		return this
+	end
 	# Returns each result of one named operation together with its position, as a pair in a new list.
 	#
-	#   pcOp       the operation name, as for Map
+	#   pxOp       the operation name, as for Map
 	#   returns    a list of pairs [ position, value ], positions from 1; the content unchanged when
 	#              the operation name is unknown
 	#   note       [1, -2, 3] with :Square gives [ [ 1, 1 ], [ 2, 4 ], [ 3, 9 ] ]; the values are
 	#              those of Map, and the held list is not changed; an empty list gives [ ]
 	#   see        Map, MapIndexedQ
-	def MapIndexed(pcOp)
-		_nMiOp_ = _TransformOpCode(pcOp)
-		if _nMiOp_ = -1 return @vContent ok
+	def MapIndexed(pxOp)
+		nMiOp = _TransformOpCode(pxOp)
+		if nMiOp = -1 return @xContent end
 		# the values come from the engine's Map; its own indexed call hands nested pairs back as <list>
-		_aMiValues_ = StzEngineYielderMapDirect(@vContent, _nMiOp_)
-		_nMiLen_ = len(_aMiValues_)
-		_aMiResult_ = []
-		for _iMi_ = 1 to _nMiLen_
-			@AddItem(_aMiResult_, [ _iMi_, _aMiValues_[_iMi_] ])
-		next
-		return _aMiResult_
-
-	def MapIndexedQ(pcOp)
-		@vContent = This.MapIndexed(pcOp)
-		return This
-
+		xMiValues = StzEngineYielderMapDirect(@xContent, nMiOp)
+		nMiLen = Len(xMiValues)
+		xMiResult = []
+		for iMi = 1 to nMiLen
+			@AddItem(xMiResult, [ iMi, xMiValues[iMi] ])
+		end
+		return xMiResult
+	end
+	def MapIndexedQ(pxOp)
+		@xContent = this.MapIndexed(pxOp)
+		return this
+	end
 	  #--------------#
 	 #   FILTER     #
 	#--------------#
 
 	# Returns a new list of the items for which a named test is true; the held list is not changed.
 	#
-	#   pcOp       the test: :IsString, :IsNumber, :IsInt, :IsFloat, :IsBool, :IsNull, :IsList,
+	#   pxOp       the test: :IsString, :IsNumber, :IsInt, :IsFloat, :IsBool, :IsNull, :IsList,
 	#              :IsPositive, :IsNegative, :IsZero, :IsNonZero, :IsEmpty, :IsNotEmpty, :IsEven,
 	#              :IsOdd, :IsTrue, :IsFalse (or its code 0-16)
 	#   returns    a list, shorter or equal; the whole list when the test name is unknown
 	#   note       an unknown name returns the content unchanged, without a message; the empty text
 	#              counts as a string and as empty
 	#   see        FilterQ, CountWhere, MapFiltered
-	def Filter(pcOp)
-		_nFltOp_ = _FilterOpCode(pcOp)
-		if _nFltOp_ = -1 return @vContent ok
-		return StzEngineYielderFilterDirect(@vContent, _nFltOp_)
-
-	def FilterQ(pcOp)
-		@vContent = This.Filter(pcOp)
-		return This
-
+	def Filter(pxOp)
+		nFltOp = _FilterOpCode(pxOp)
+		if nFltOp = -1 return @xContent end
+		return StzEngineYielderFilterDirect(@xContent, nFltOp)
+	end
+	def FilterQ(pxOp)
+		@xContent = this.Filter(pxOp)
+		return this
+	end
 	  #--------------#
 	 #   REDUCE     #
 	#--------------#
 
 	# Folds the whole list to one value with a named operation.
 	#
-	#   pcOp       the operation: :Sum, :Product, :Min, :Max, :Count, :CountStrings, :CountNumbers,
+	#   pxOp       the operation: :Sum, :Product, :Min, :Max, :Count, :CountStrings, :CountNumbers,
 	#              :Concat, :AnyTrue, :AllTrue (or its code 0-9)
 	#   returns    a number, or 0 when the list is empty or the name is unknown
 	#   note       an empty list answers 0 for every operation, including Product, Min and Max
 	#   see        ReduceConcat, Sum, MaxValue
-	def Reduce(pcOp)
-		_nRedOp_ = _ReduceOpCode(pcOp)
-		if _nRedOp_ = -1 return 0 ok
-		return StzEngineYielderReduceDirect(@vContent, _nRedOp_)
-
+	def Reduce(pxOp)
+		nRedOp = _ReduceOpCode(pxOp)
+		if nRedOp = -1 return 0 end
+		return StzEngineYielderReduceDirect(@xContent, nRedOp)
+	end
 	# Joins every item, written as text, into one text with the separator between them.
 	#
-	#   pcSep      the text put between two items
+	#   ptSep      the text put between two items
 	#   returns    a text
 	#   note       numbers are written as text; an empty list gives the empty text
 	#   see        Concat, Reduce
-	def ReduceConcat(pcSep)
-		return StzEngineYielderReduceConcatDirect(@vContent, pcSep)
-
+	def ReduceConcat(ptSep)
+		return StzEngineYielderReduceConcatDirect(@xContent, ptSep)
+	end
 	  #-------------------#
 	 #   FILTER + MAP    #
 	#-------------------#
 
 	# Returns the items that pass a test, each transformed, in one pass; the held list is not changed.
 	#
-	#   pcFilterOp      the test, as for Filter
-	#   pcTransformOp   the operation applied to the survivors, as for Map
+	#   pxFilterOp      the test, as for Filter
+	#   pxTransformOp   the operation applied to the survivors, as for Map
 	#   returns         a list; the content unchanged when either name is unknown
 	#   note            the test runs first: [1,-2,3,-4,5] with :IsPositive and :Square gives [1, 9,
 	#                   25]
 	#   see             Filter, Map, MapFilteredQ
-	def MapFiltered(pcFilterOp, pcTransformOp)
-		_nFmFiltOp_ = _FilterOpCode(pcFilterOp)
-		_nFmTransOp_ = _TransformOpCode(pcTransformOp)
-		if _nFmFiltOp_ = -1 or _nFmTransOp_ = -1 return @vContent ok
-		return StzEngineYielderFilterMapDirect(@vContent, _nFmFiltOp_, _nFmTransOp_)
-
-	def MapFilteredQ(pcFilterOp, pcTransformOp)
-		@vContent = This.MapFiltered(pcFilterOp, pcTransformOp)
-		return This
-
+	def MapFiltered(pxFilterOp, pxTransformOp)
+		nFmFiltOp = _FilterOpCode(pxFilterOp)
+		nFmTransOp = _TransformOpCode(pxTransformOp)
+		if nFmFiltOp = -1 or nFmTransOp = -1 return @xContent end
+		return StzEngineYielderFilterMapDirect(@xContent, nFmFiltOp, nFmTransOp)
+	end
+	def MapFilteredQ(pxFilterOp, pxTransformOp)
+		@xContent = this.MapFiltered(pxFilterOp, pxTransformOp)
+		return this
+	end
 	  #------------------#
 	 #   COUNT WHERE    #
 	#------------------#
 
 	# Returns how many items pass a named test.
 	#
-	#   pcOp       the test, as for Filter
+	#   pxOp       the test, as for Filter
 	#   returns    a number; 0 when the test name is unknown
 	#   see        Filter, CountItems
-	def CountWhere(pcOp)
-		_nCwOp_ = _FilterOpCode(pcOp)
-		if _nCwOp_ = -1 return 0 ok
-		return StzEngineYielderCountWhereDirect(@vContent, _nCwOp_)
-
+	def CountWhere(pxOp)
+		nCwOp = _FilterOpCode(pxOp)
+		if nCwOp = -1 return 0 end
+		return StzEngineYielderCountWhereDirect(@xContent, nCwOp)
+	end
 	  #---------------------#
 	 #  CONVENIENCE NAMES  #
 	#---------------------#
@@ -212,278 +212,279 @@ class stzYielder from stzObject
 	#   note       text items stay as they are
 	#   see        Map, Negate
 	#@ aka  Map shortcuts
-	def Abs()
-		return This.Map(:Abs)
-
+	def Abs
+		return this.Map(:Abs)
+	end
 	# Returns the list with every number given the opposite sign; the held list is not changed.
 	#
 	#   returns    a list of the same length
 	#   see        Abs, Map
-	def Negate()
-		return This.Map(:Negate)
-
+	def Negate
+		return this.Map(:Negate)
+	end
 	# Returns the list with every number multiplied by two; the held list is not changed.
 	#
 	#   returns    a list of the same length
 	#   see        Square, Map
-	def DoubleValues()
-		return This.Map(:Double)
-
+	def DoubleValues
+		return this.Map(:Double)
+	end
 	# Returns the list with every number multiplied by itself; the held list is not changed.
 	#
 	#   returns    a list of the same length
 	#   see        DoubleValues, Map
-	def Square()
-		return This.Map(:Square)
-
+	def Square
+		return this.Map(:Square)
+	end
 	# Returns the type of every item as a word: int, float, string or list.
 	#
 	#   returns    a list of texts, same length
 	#   see        Map, Strings
-	def TypeNames()
-		return This.Map(:TypeName)
-
+	def TypeNames
+		return this.Map(:TypeName)
+	end
 	# Returns the length of every text item; a number item answers 0.
 	#
 	#   returns    a list of numbers, same length
 	#   see        Map, Uppercase
-	def StringLengths()
-		return This.Map(:StrLen)
-
+	def StringLengths
+		return this.Map(:StrLen)
+	end
 	# Returns the list with every text item in capitals; numbers stay as they are.
 	#
 	#   returns    a list of the same length
 	#   note       it works on bytes, so a letter outside ASCII is not changed
 	#   see        Lowercase, Map
-	def Uppercase()
-		return This.Map(:StrUpper)
-
+	def Uppercase
+		return this.Map(:StrUpper)
+	end
 	# Returns the list with every text item in small letters; numbers stay as they are.
 	#
 	#   returns    a list of the same length
 	#   note       it works on bytes, so a letter outside ASCII is not changed
 	#   see        Uppercase, Map
-	def Lowercase()
-		return This.Map(:StrLower)
-
+	def Lowercase
+		return this.Map(:StrLower)
+	end
 	# Returns the list with the spaces cut from both ends of every text item.
 	#
 	#   returns    a list of the same length
 	#   see        Map, Reversed
-	def Trimmed()
-		return This.Map(:StrTrim)
-
+	def Trimmed
+		return this.Map(:StrTrim)
+	end
 	# Returns the list with the characters of every text item in reverse order; the order of the items is not changed.
 	#
 	#   returns    a list of the same length
 	#   note       it reverses each item, not the list: " Hello" becomes "olleH "
 	#   see        Map, Trimmed
-	def Reversed()
-		return This.Map(:StrReverse)
-
+	def Reversed
+		return this.Map(:StrReverse)
+	end
 	# Returns the sign of every number: 1, -1 or 0.
 	#
 	#   returns    a list of numbers, same length
 	#   see        Map, Abs
-	def Signs()
-		return This.Map(:Sign)
-
+	def Signs
+		return this.Map(:Sign)
+	end
 	# Returns only the text items, the empty text included.
 	#
 	#   returns    a list
 	#   see        Numbers, Filter
 	#@ aka  Filter shortcuts
-	def Strings()
-		return This.Filter(:IsString)
-
+	def Strings
+		return this.Filter(:IsString)
+	end
 	# Returns only the number items.
 	#
 	#   returns    a list
 	#   see        Strings, Filter
-	def Numbers()
-		return This.Filter(:IsNumber)
-
+	def Numbers
+		return this.Filter(:IsNumber)
+	end
 	# Returns only the numbers above zero.
 	#
 	#   returns    a list
 	#   see        Negatives, Filter
-	def Positives()
-		return This.Filter(:IsPositive)
-
+	def Positives
+		return this.Filter(:IsPositive)
+	end
 	# Returns only the numbers below zero.
 	#
 	#   returns    a list
 	#   see        Positives, Filter
-	def Negatives()
-		return This.Filter(:IsNegative)
-
+	def Negatives
+		return this.Filter(:IsNegative)
+	end
 	# Returns only the even numbers; zero counts as even.
 	#
 	#   returns    a list
 	#   see        Odds, Filter
-	def Evens()
-		return This.Filter(:IsEven)
-
+	def Evens
+		return this.Filter(:IsEven)
+	end
 	# Returns only the odd numbers.
 	#
 	#   returns    a list
 	#   see        Evens, Filter
-	def Odds()
-		return This.Filter(:IsOdd)
-
+	def Odds
+		return this.Filter(:IsOdd)
+	end
 	# Returns the items that are not empty, so the empty text is dropped and every number stays.
 	#
 	#   returns    a list
 	#   see        Filter, Strings
-	def NonEmpty()
-		return This.Filter(:IsNotEmpty)
-
+	def NonEmpty
+		return this.Filter(:IsNotEmpty)
+	end
 	# Returns the sum of the numbers in the list.
 	#
 	#   returns    a number; 0 for an empty list
 	#   see        Product, Reduce
 	#@ aka  Reduce shortcuts
-	def Sum()
-		return This.Reduce(:Sum)
-
+	def Sum
+		return this.Reduce(:Sum)
+	end
 	# Returns the product of the numbers in the list.
 	#
 	#   returns    a number; 0 for an empty list
 	#   see        Sum, Reduce
-	def Product()
-		return This.Reduce(:Product)
-
+	def Product
+		return this.Reduce(:Product)
+	end
 	# Returns the smallest number in the list.
 	#
 	#   returns    a number; 0 for an empty list
 	#   see        MaxValue, Reduce
-	def MinValue()
-		return This.Reduce(:Min)
-
+	def MinValue
+		return this.Reduce(:Min)
+	end
 	# Returns the largest number in the list.
 	#
 	#   returns    a number; 0 for an empty list
 	#   see        MinValue, Reduce
-	def MaxValue()
-		return This.Reduce(:Max)
-
+	def MaxValue
+		return this.Reduce(:Max)
+	end
 	# Returns how many items the list has, by the engine count.
 	#
 	#   returns    a number
 	#   see        NumberOfItems, Reduce
-	def CountItems()
-		return This.Reduce(:Count)
-
+	def CountItems
+		return this.Reduce(:Count)
+	end
 	# Returns how many items are text.
 	#
 	#   returns    a number
 	#   see        CountNumbers, Strings
-	def CountStrings()
-		return This.Reduce(:CountStrings)
-
+	def CountStrings
+		return this.Reduce(:CountStrings)
+	end
 	# Returns how many items are numbers.
 	#
 	#   returns    a number
 	#   see        CountStrings, Numbers
-	def CountNumbers()
-		return This.Reduce(:CountNumbers)
-
-	def Concat(pcSep)
-		return This.ReduceConcat(pcSep)
-
+	def CountNumbers
+		return this.Reduce(:CountNumbers)
+	end
+	def Concat(ptSep)
+		return this.ReduceConcat(ptSep)
+	end
 	# Returns 1 if at least one item is non-zero, else 0.
 	#
 	#   returns    1 or 0
 	#   note       the answer is a number, not TRUE or FALSE
 	#   see        AllTrue, Reduce
-	def AnyTrue()
-		return This.Reduce(:AnyTrue)
-
+	def AnyTrue
+		return this.Reduce(:AnyTrue)
+	end
 	# Returns 1 if every item is non-zero, else 0.
 	#
 	#   returns    1 or 0
 	#   note       the answer is a number, not TRUE or FALSE
 	#   see        AnyTrue, Reduce
-	def AllTrue()
-		return This.Reduce(:AllTrue)
-
+	def AllTrue
+		return this.Reduce(:AllTrue)
+	end
 	  #----------------------------#
 	 #  PRIVATE OP CODE LOOKUPS   #
 	#----------------------------#
 
 	private
 
-	def _TransformOpCode(pcName)
-		if isNumber(pcName) return pcName ok
-		if not isString(pcName) return -1 ok
-		pcName = lower(pcName)
+	def _TransformOpCode(pxName)
+		if IsNumber(pxName) return pxName end
+		if not IsString(pxName) return -1 end
+		pxName = Lower(pxName)
 
-		switch pcName
-		on "typename"   return 0
-		on "abs"        return 1
-		on "negate"     return 2
-		on "double"     return 3
-		on "square"     return 4
-		on "tostring"   return 5
-		on "toint"      return 6
-		on "tofloat"    return 7
-		on "strlen"     return 8
-		on "strupper"   return 9
-		on "strlower"   return 10
-		on "strtrim"    return 11
-		on "strreverse" return 12
-		on "increment"  return 13
-		on "decrement"  return 14
-		on "iseven"     return 15
-		on "sign"       return 16
-		other           return -1
-		off
+		switch pxName
+		case "typename"   return 0
+		case "abs"        return 1
+		case "negate"     return 2
+		case "double"     return 3
+		case "square"     return 4
+		case "tostring"   return 5
+		case "toint"      return 6
+		case "tofloat"    return 7
+		case "strlen"     return 8
+		case "strupper"   return 9
+		case "strlower"   return 10
+		case "strtrim"    return 11
+		case "strreverse" return 12
+		case "increment"  return 13
+		case "decrement"  return 14
+		case "iseven"     return 15
+		case "sign"       return 16
+		else           return -1
+		end
+	end
+	def _FilterOpCode(pxName)
+		if IsNumber(pxName) return pxName end
+		if not IsString(pxName) return -1 end
+		pxName = Lower(pxName)
 
-	def _FilterOpCode(pcName)
-		if isNumber(pcName) return pcName ok
-		if not isString(pcName) return -1 ok
-		pcName = lower(pcName)
+		switch pxName
+		case "isstring"   return 0
+		case "isnumber"   return 1
+		case "isint"      return 2
+		case "isfloat"    return 3
+		case "isbool"     return 4
+		case "isnull"     return 5
+		case "islist"     return 6
+		case "ispositive" return 7
+		case "isnegative" return 8
+		case "iszero"     return 9
+		case "isnonzero"  return 10
+		case "isempty"    return 11
+		case "isnotempty" return 12
+		case "iseven"     return 13
+		case "isodd"      return 14
+		case "istrue"     return 15
+		case "isfalse"    return 16
+		else           return -1
+		end
+	end
+	def _ReduceOpCode(pxName)
+		if IsNumber(pxName) return pxName end
+		if not IsString(pxName) return -1 end
+		pxName = Lower(pxName)
 
-		switch pcName
-		on "isstring"   return 0
-		on "isnumber"   return 1
-		on "isint"      return 2
-		on "isfloat"    return 3
-		on "isbool"     return 4
-		on "isnull"     return 5
-		on "islist"     return 6
-		on "ispositive" return 7
-		on "isnegative" return 8
-		on "iszero"     return 9
-		on "isnonzero"  return 10
-		on "isempty"    return 11
-		on "isnotempty" return 12
-		on "iseven"     return 13
-		on "isodd"      return 14
-		on "istrue"     return 15
-		on "isfalse"    return 16
-		other           return -1
-		off
-
-	def _ReduceOpCode(pcName)
-		if isNumber(pcName) return pcName ok
-		if not isString(pcName) return -1 ok
-		pcName = lower(pcName)
-
-		switch pcName
-		on "sum"          return 0
-		on "product"      return 1
-		on "min"          return 2
-		on "max"          return 3
-		on "count"        return 4
-		on "countstrings" return 5
-		on "countnumbers" return 6
-		on "concat"       return 7
-		on "anytrue"      return 8
-		on "alltrue"      return 9
-		other             return -1
-		off
-
+		switch pxName
+		case "sum"          return 0
+		case "product"      return 1
+		case "min"          return 2
+		case "max"          return 3
+		case "count"        return 4
+		case "countstrings" return 5
+		case "countnumbers" return 6
+		case "concat"       return 7
+		case "anytrue"      return 8
+		case "alltrue"      return 9
+		else             return -1
+		end
+end
+	end
 # Yielder helpers ring_Map/ring_Filter/ring_Reduce removed --
 # the engine direct-marshal bridge (StzEngineYielderMapDirect /
 # FilterDirect / ReduceDirect / FilterMapDirect / CountWhereDirect /
