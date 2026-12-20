@@ -1,0 +1,455 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTMOVER               #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List mover subclass -- moving and swapping #
+#                  items by position. For aliases, use         #
+#                  stzListMoverXT.                              #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Reorders the items of a list: moves one item to another position, swaps two, reverses, rotates, shuffles, or brings an item to either end.
+#
+# It is the reordering helper of stzList, which builds one over itself for its Move, Swap,
+# MoveToStart, MoveToEnd and SwapFirstAndLast methods; build one with new stzListMover when you only
+# need to reorder. It works on its own copy, so a stzList passed in is never changed, and you read
+# the result with Content. A verb (Move, Swap, Reverse, RotateLeft, Shuffle ...) reorders the held
+# list in place and returns nothing, its Q form returning the mover for chaining; the past-tense
+# forms (Reversed, RotatedLeft, RotatedRight, Shuffled) return a reordered copy and leave the mover
+# alone. Positions count from 1, and a position outside the list moves nothing and says nothing.
+# Move and Swap accept the pair forms [ :From, 2 ] and [ :To, 5 ], [ :Between, 2 ] and [ :And, 3 ].
+# A rotation count larger than the list wraps around, and a negative one kills the Ring process
+# today. Shuffle gives a different order on every call.
+#
+#   receiver   o1 = new stzListMover([ "a", "b", "c", "d", "e" ])
+#   example    ? @@( o1.Reversed() )
+#              #--> [ "e", "d", "c", "b", "a" ]
+#              ? @@( o1.RotatedLeft(2) )
+#              #--> [ "c", "d", "e", "a", "b" ]
+#              o1.Move(1, 4)
+#              ? @@( o1.Content() )
+#              #--> [ "b", "c", "d", "a", "e" ]
+#              o1.Swap(1, 5)
+#              ? @@( o1.Content() )
+#              #--> [ "e", "c", "d", "a", "b" ]
+#              o1.MoveItemToStart("d")
+#              ? @@( o1.Content() )
+#              #--> [ "d", "e", "c", "a", "b" ]
+#              o2 = new stzListMover([ "שלום", "😀", "x" ])
+#              o2.MoveToStart(3)
+#              ? @@( o2.Content() )
+#              #--> [ "x", "שלום", "😀" ]
+#   see        stzList, stzListSorter, stzListSplits
+class stzListMover from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a mover over a list, given as a list or as a stzList object.
+	#
+	#   pListOrObj   the list to reorder, or a stzList whose content is copied, any other value
+	#                raises an error
+	#   returns      nothing; the object is built
+	#   note         the mover works on its own copy: reordering it never changes the list or the
+	#                stzList you passed in, so read the result with Content
+	#   see          Content, Reversed
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListMover! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the list as it stands now, after the in-place moves made so far.
+	#
+	#   returns    a list
+	#   see        List, Reversed
+	def Content
+		return @oList.Content()
+	end
+	# Returns the list as it stands now.
+	#
+	#   returns    a list
+	#   note       the same answer as Content
+	#   see        Content, NumberOfItems
+	def List
+		return @oList.List()
+	end
+	# Returns how many items the list holds.
+	#
+	#   returns    a number
+	#   see        Content, IsEmpty
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# TRUE if the list holds no item.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfItems, Content
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	# Takes the item at one position and puts it at another, the items in between shifting by one, in place.
+	#
+	#   _n1_       the position to take the item from, or a pair such as [ :From, 2 ]
+	#   _n2_       the position the item must end at, or a pair such as [ :To, 5 ]
+	#   returns    nothing; the content changes. MoveQ returns the mover for chaining
+	#   note       a position outside the list moves nothing and says nothing: Move(9, 1) leaves a b
+	#              c d e as it was
+	#   see        Swap, MoveToStart, MoveToEnd
+	def Move(xN1, xN2)
+		# Unconditionally accept named-param forms (the test suite
+		# uses several spellings: :From, :ItemFromPosition,
+		# :CharFromPosition, etc.).
+		if IsList(xN1) and Len(xN1) = 2 and IsString(xN1[1])
+			tKw = Lower(xN1[1])
+			if tKw = "from" or tKw = "fromposition" or tKw = "at" or
+			   tKw = "atposition" or tKw = "itemfromposition" or
+			   tKw = "charfromposition" or tKw = "position"
+				xN1 = xN1[2]
+			end
+		end
+		if IsList(xN2) and Len(xN2) = 2 and IsString(xN2[1])
+			tKw = Lower(xN2[1])
+			if tKw = "to" or tKw = "toposition" or tKw = "topositon"
+				xN2 = xN2[2]
+			end
+		end
+		if not (IsNumber(xN1) and IsNumber(xN2)) return end
+		# Work on a local copy and write back -- Ring returns lists
+		# from methods by value, so mutating This.List() in place is
+		# silently lost.
+		xMv = this.List()
+		nL = Len(xMv)
+		if xN1 < 1 or xN1 > nL or xN2 < 1 or xN2 > nL return end
+		xMvItem = xMv[xN1]
+		ring_remove(xMv, xN1)
+		# ring_insert places the value AT the given position, and after
+		# the removal the target position needs no further adjustment.
+		ring_insert(xMv, xN2, xMvItem)
+		@oList.Update(xMv)
+	end
+		def MoveQ(xN1, xN2)
+			this.Move(xN1, xN2)
+			return this
+		end
+	# Exchanges the items at two positions, in place.
+	#
+	#   _n1_       the first position, or a pair such as [ :Between, 2 ]
+	#   _n2_       the second position, or a pair such as [ :And, 3 ]
+	#   returns    nothing; the content changes. SwapQ returns the mover for chaining
+	#   note       a position outside the list exchanges nothing and says nothing: Swap(1, 9) leaves
+	#              a b c as it was
+	#   see        Move, SwapFirstAndLast
+	def Swap(xN1, xN2)
+		if CheckingParams()
+			if IsList(xN1) and StzIsTrue(IsOneOfTheseNamedParamsList(xN1, [:between, :betweenposition, :position, :itemat]))
+				xN1 = xN1[2]
+			end
+			if IsList(xN2) and StzIsTrue(IsOneOfTheseNamedParamsList(xN2, [:and, :andposition, :position]))
+				xN2 = xN2[2]
+			end
+		end
+
+		xSwList = @oList._EngineListFromContent()
+		if not StzIsTrue(StzIsNullValue(xSwList))
+			StzEngineListSwap(xSwList, xN1, xN2)
+			@oList.UpdateWith(@oList._ContentFromEngineList(xSwList))
+			StzEngineListFree(xSwList)
+			return
+		end
+
+		xSwTemp = this.List()[xN1]
+		this.List()[xN1] = this.List()[xN2]
+		this.List()[xN2] = xSwTemp
+	end
+		def SwapQ(xN1, xN2)
+			this.Swap(xN1, xN2)
+			return this
+		end
+	# Takes the item at a position and puts it first, in place.
+	#
+	#   n          the position of the item to move
+	#   returns    nothing; the content changes. MoveToStartQ returns the mover for chaining
+	#   note       a position outside the list moves nothing; MoveToFirst is the same call
+	#   see        MoveToEnd, Move, MoveItemToStart
+	def MoveToStart(xN)
+		this.Move(xN, 1)
+	end
+		def MoveToStartQ(xN)
+			this.MoveToStart(xN)
+			return this
+		end
+		# Takes the item at a position and puts it first, in place.
+		#
+		#   n          the position of the item to move
+		#   returns    nothing; the content changes
+		#   note       the same call as MoveToStart
+		#   see        MoveToStart, MoveToLast
+		def MoveToFirst(xN)
+			this.MoveToStart(xN)
+		end
+	# Takes the item at a position and puts it last, in place.
+	#
+	#   n          the position of the item to move
+	#   returns    nothing; the content changes. MoveToEndQ returns the mover for chaining
+	#   note       a position outside the list moves nothing; MoveToLast is the same call
+	#   see        MoveToStart, Move, MoveItemToEnd
+	def MoveToEnd(xN)
+		this.Move(xN, this.NumberOfItems())
+	end
+		def MoveToEndQ(xN)
+			this.MoveToEnd(xN)
+			return this
+		end
+		# Takes the item at a position and puts it last, in place.
+		#
+		#   n          the position of the item to move
+		#   returns    nothing; the content changes
+		#   note       the same call as MoveToEnd
+		#   see        MoveToEnd, MoveToFirst
+		def MoveToLast(xN)
+			this.MoveToEnd(xN)
+		end
+	  #======================================================#
+	 #   SWAP FIRST AND LAST                                #
+	#======================================================#
+
+	# Exchanges the first and the last items, in place.
+	#
+	#   returns    nothing; the content changes. SwapFirstAndLastQ returns the mover for chaining
+	#   note       a list of one item or an empty list is left as it is
+	#   see        Swap, Move
+	def SwapFirstAndLast
+		this.Swap(1, this.NumberOfItems())
+	end
+		def SwapFirstAndLastQ
+			this.SwapFirstAndLast()
+			return this
+		end
+	  #======================================================#
+	 #   MOVE MANY ITEMS                                    #
+	#======================================================#
+
+	def MoveMany(pviPositions, nTo)
+		nMmLen = Len(pviPositions)
+		oMmTemp = new stzList(pviPositions)
+		xMmTmp = oMmTemp._EngineListFromContent()
+		StzEngineListSortDescendingCS(xMmTmp, 1)
+		xMmSorted = oMmTemp._ContentFromEngineList(xMmTmp)
+		StzEngineListFree(xMmTmp)
+		xMmItems = []
+		for iMm = 1 to nMmLen
+			@AddItem(xMmItems, @oList.NthItem(xMmSorted[iMm]))
+			ring_remove(this.List(), xMmSorted[iMm])
+		end
+		oMmTemp2 = new stzList(xMmItems)
+		xMmTmp2 = oMmTemp2._EngineListFromContent()
+		StzEngineListReverse(xMmTmp2)
+		xMmItems = oMmTemp2._ContentFromEngineList(xMmTmp2)
+		StzEngineListFree(xMmTmp2)
+		nMmInsert = nTo
+		if nMmInsert > this.NumberOfItems()
+			nMmInsert = this.NumberOfItems() + 1
+		end
+		nAMmItemsLen = Len(xMmItems)
+		for iJMm = 1 to nAMmItemsLen
+			ring_insert(this.List(), nMmInsert - 1, xMmItems[iJMm])
+			nMmInsert++
+		end
+	end
+		def MoveManyQ(pviPositions, nTo)
+			this.MoveMany(pviPositions, nTo)
+			return this
+		end
+	  #======================================================#
+	 #   REVERSE                                            #
+	#======================================================#
+
+	# Reverses the order of the items, in place.
+	#
+	#   returns    nothing; the content changes. ReverseQ returns the mover for chaining
+	#   see        Reversed, RotateLeft
+	def Reverse
+		xRevList = @oList._EngineListFromContent()
+		if not StzIsTrue(StzIsNullValue(xRevList))
+			StzEngineListReverse(xRevList)
+			@oList.UpdateWith(@oList._ContentFromEngineList(xRevList))
+			StzEngineListFree(xRevList)
+			return
+		end
+
+		xRevContent = this.Content()
+		nRevLen = Len(xRevContent)
+		xRevResult = []
+		for iRev = nRevLen to 1 step -1
+			@AddItem(xRevResult, xRevContent[iRev])
+		end
+		@oList.UpdateWith(xRevResult)
+	end
+		def ReverseQ
+			this.Reverse()
+			return this
+		end
+	# Returns the items in the opposite order, leaving the mover as it was.
+	#
+	#   returns    a list
+	#   see        Reverse, RotatedLeft
+	def Reversed
+		oRdCopy = new stzListMover(this.Content())
+		oRdCopy.Reverse()
+		return oRdCopy.Content()
+	end
+	  #======================================================#
+	 #   ROTATE -- CIRCULAR SHIFT                           #
+	#======================================================#
+
+	# Moves the first n items to the end, in place, the others shifting toward the start.
+	#
+	#   n          how many items go from the front to the back
+	#   returns    nothing; the content changes. RotateLeftQ returns the mover for chaining
+	#   note       an n larger than the list wraps around, so 7 on 5 items is 2; 0 changes nothing
+	#   warning    a negative n kills the whole Ring process with panic: integer part of floating
+	#              point value out of bounds in stz_list.dll (RotatedLeft(-1) on 1 to 5, and
+	#              RotateRight(-1) on x y z)
+	#   see        RotatedLeft, RotateRight
+	def RotateLeft(xN)
+		xRlList = @oList._EngineListFromContent()
+		StzEngineListRotateLeft(xRlList, xN)
+		@oList.UpdateWith(StzEngineListContentToRingList(xRlList))
+		StzEngineListFree(xRlList)
+	end
+		def RotateLeftQ(xN)
+			this.RotateLeft(xN)
+			return this
+		end
+	# Returns the items with the first n moved to the end, leaving the mover as it was.
+	#
+	#   n          how many items go from the front to the back
+	#   returns    a list
+	#   note       an n larger than the list wraps around, so 7 on 5 items is 2
+	#   warning    a negative n kills the whole Ring process, as in RotateLeft
+	#   see        RotateLeft, RotatedRight
+	def RotatedLeft(xN)
+		oRldCopy = new stzListMover(this.Content())
+		oRldCopy.RotateLeft(xN)
+		return oRldCopy.Content()
+	end
+	# Moves the last n items to the front, in place, the others shifting toward the end.
+	#
+	#   n          how many items go from the back to the front
+	#   returns    nothing; the content changes. RotateRightQ returns the mover for chaining
+	#   note       an n larger than the list wraps around; 0 changes nothing
+	#   warning    a negative n kills the whole Ring process, as in RotateLeft
+	#   see        RotatedRight, RotateLeft
+	def RotateRight(xN)
+		xRrList = @oList._EngineListFromContent()
+		StzEngineListRotateRight(xRrList, xN)
+		@oList.UpdateWith(StzEngineListContentToRingList(xRrList))
+		StzEngineListFree(xRrList)
+	end
+		def RotateRightQ(xN)
+			this.RotateRight(xN)
+			return this
+		end
+	# Returns the items with the last n moved to the front, leaving the mover as it was.
+	#
+	#   n          how many items go from the back to the front
+	#   returns    a list
+	#   note       an n larger than the list wraps around
+	#   warning    a negative n kills the whole Ring process, as in RotateLeft
+	#   see        RotateRight, RotatedLeft
+	def RotatedRight(xN)
+		oRrdCopy = new stzListMover(this.Content())
+		oRrdCopy.RotateRight(xN)
+		return oRrdCopy.Content()
+	end
+	  #======================================================#
+	 #   SHUFFLE -- RANDOM REORDER                          #
+	#======================================================#
+
+	# Puts the items in a random order, in place.
+	#
+	#   returns    nothing; the content changes. ShuffleQ returns the mover for chaining
+	#   note       the order is different on every call
+	#   see        Shuffled, Reverse
+	def Shuffle
+		xShufList = @oList._EngineListFromContent()
+		if not StzIsTrue(StzIsNullValue(xShufList))
+			StzEngineListShuffle(xShufList)
+			@oList.UpdateWith(@oList._ContentFromEngineList(xShufList))
+			StzEngineListFree(xShufList)
+			return
+		end
+
+		xShufContent = this.Content()
+		nShufLen = Len(xShufContent)
+		for iShuf = nShufLen to 2 step -1
+			iJShuf = StzEngineRandomInt(0, iShuf - 1) + 1
+			xShufTemp = xShufContent[iShuf]
+			xShufContent[iShuf] = xShufContent[iJShuf]
+			xShufContent[iJShuf] = xShufTemp
+		end
+		@oList.UpdateWith(xShufContent)
+	end
+		def ShuffleQ
+			this.Shuffle()
+			return this
+		end
+	# Returns the items in a random order, leaving the mover as it was.
+	#
+	#   returns    a list
+	#   note       the order is different on every call
+	#   see        Shuffle, Reversed
+	def Shuffled
+		oShufCopy = new stzListMover(this.Content())
+		oShufCopy.Shuffle()
+		return oShufCopy.Content()
+	end
+	  #======================================================#
+	 #   MOVE ITEM BY VALUE                                 #
+	#======================================================#
+
+	# Finds the first occurrence of an item and puts it first, in place.
+	#
+	#   pItem      the item to move, looked up with case
+	#   returns    nothing; the content changes
+	#   note       an absent item changes nothing; only the first occurrence moves
+	#   see        MoveItemToEnd, MoveToStart
+	def MoveItemToStart(pxItem)
+		viMisPos = @oList.FindAll(pxItem)
+		if Len(viMisPos) > 0
+			this.MoveToStart(viMisPos[1])
+		end
+	end
+	# Finds the first occurrence of an item and puts it last, in place.
+	#
+	#   pItem      the item to move, looked up with case
+	#   returns    nothing; the content changes
+	#   note       an absent item changes nothing; only the first occurrence moves, so a b a becomes
+	#              b a a
+	#   see        MoveItemToStart, MoveToEnd
+	def MoveItemToEnd(pxItem)
+		viMiePos = @oList.FindAll(pxItem)
+		if Len(viMiePos) > 0
+			this.MoveToEnd(viMiePos[1])
+		end
+	end
+end

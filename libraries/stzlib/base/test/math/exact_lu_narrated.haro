@@ -53,7 +53,7 @@ chk("L is unit lower triangular and U upper triangular", _IsUnitLower(oH4.LuLowe
 # where nothing is near a tie the two must agree to rounding
 oA3 = new stzExactMatrix([ [ 1, 2, 3 ], [ 4, 5, 6 ], [ 7, 8, 10 ] ])
 chk("[1 2 3; 4 5 6; 7 8 10]: L = [1 0 0; 1/7 1 0; 4/7 1/2 1], the fractions row 1's guard pins", oA3.LuLower().IsEqualTo([ [ 1, 0, 0 ], [ "1/7", 1, 0 ], [ "4/7", "1/2", 1 ] ]))
-chk("...U = [7 8 10; 0 6/7 11/7; 0 0 -1/2], and the determinant -3", oA3.LuUpper().IsEqualTo([ [ 7, 8, 10 ], [ 0, "6/7", "11/7" ], [ 0, 0, "-1/2" ] ]) and oA3.Determinant() = "-3")
+chk("...U = [7 8 10; 0 6/7 11/7; 0 0 -1/2], and the determinant -3", StzIsTrue(oA3.LuUpper().IsEqualTo([ [ 7, 8, 10 ], [ 0, "6/7", "11/7" ], [ 0, 0, "-1/2" ] ])) and oA3.Determinant() = "-3")
 xA3 = StzEngineMatrixNewFromList(3, 3, [ [ 1, 2, 3 ], [ 4, 5, 6 ], [ 7, 8, 10 ] ])
 chk("the engine's floating-point L, U and P (row 1) agree with the exact ones to 1e-12", _AgreesWithEngine(oA3, xA3))
 StzEngineMatrixFree(xA3)

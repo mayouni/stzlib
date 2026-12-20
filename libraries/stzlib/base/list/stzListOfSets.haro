@@ -33,7 +33,7 @@ class stzListOfSets from stzListOfLists
 	def init(pxList)
 
 		if IsList(pxList) and
-		   ( StzIsTrue(Q(pxList).IsEmpty()) or Q(pxList).IsListOfSets() )
+		   ( StzIsTrue(Q(pxList).IsEmpty()) or StzIsTrue(Q(pxList).IsListOfSets()) )
 
 			@vContent = pxList
 

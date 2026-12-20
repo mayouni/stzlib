@@ -5136,7 +5136,7 @@ class stzListOfLists from stzList
 
 				nClInner = Len(@vContent[iCl])
 
-				if not StzIsTrue(StzFindFirst(xClContent[iCl], vtClSeen))
+				if StzFindFirst(xClContent[iCl], vtClSeen) = 0
 					@AddItem(xClResult, [ xClContent[iCl], [] ])
 
 					for iJCl = 2 to nClInner
@@ -5582,7 +5582,7 @@ class stzListOfLists from stzList
 				StzRaise("Incorrect param type! paColData must be a list.")
 			end
 
-			if IsList(xN) and Q(xN).IsAtOrAtPositionNamedParams()
+			if IsList(xN) and StzIsTrue(Q(xN).IsAtOrAtPositionNamedParams())
 				xN = xN[2]
 			end
 
@@ -5934,7 +5934,7 @@ class stzListOfLists from stzList
 				StzRaise("Incorrect param type! paColData must be a list.")
 			end
 
-			if IsList(xN) and Q(xN).IsAtOrAtPositionNamedParams()
+			if IsList(xN) and StzIsTrue(Q(xN).IsAtOrAtPositionNamedParams())
 				xN = xN[2]
 			end
 

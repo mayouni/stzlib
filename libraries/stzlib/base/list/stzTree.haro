@@ -1,0 +1,1203 @@
+﻿# stzTree - Softanza Tree Class
+# Extending stzList to provide tree-specific capabilities
+
+
+func StzTreeQ(pxTree)
+	return new stzTree(pxTree)
+end
+func IsValidNodePath(pxPath)
+	# Checks that the branch has this format : '[:root][:node1][:node11]'
+
+	return rx('^\[:[a-zA-Z0-9_]+\](?:\[:[a-zA-Z0-9_]+\])*$').Match(pxPath)
+end
+	func @IsValidNodePath(pxPath)
+		return IsValidNodePath(pxPath)
+	end
+func IsListOfValidNodesPaths(pxList)
+
+	if StzIsTrue(CheckParams())
+		if not ( IsList(pxList) and StzIsTrue(IsListOfStrings(pxList)) )
+			StzRaise("Incorrect param type! pacList must be a list of strings.")
+		end
+	end
+
+	bResult = true
+
+	nLen = Len(pxList)
+	for i = 1 to nLen
+		if not StzIsTrue(IsValidNodePath(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	func IsValidListOfNodesPaths(pvtList)
+		return IsListOfValidNodesPaths(pvtList)
+	end
+	func @IsListOfValidNodesPaths(pvtList)
+		return IsListOfValidNodesPaths(pvtList)
+	end
+	func @IsValidListOfNodesPaths(pvtList)
+		return IsListOfValidNodesPaths(pvtList)
+	end
+func IsValidItemPath(pxPath)
+	# Checks that the path has this format : [:root][:node1][:node11][3]'
+
+	return rx('^\[:[a-zA-Z0-9_]+\](?:\[:[a-zA-Z0-9_]+\])*\[\d+\]$').Match(pxPath)
+end
+	#NOTE // Thank's to rx(), the one liner above replacede all this code:
+
+	# oPath = new stzString(pcBranch)
+	# 
+	# n1 = oPath.FindLast("[")
+	# n2 = oPath.NumberOfChars()
+	# cPos = oPath.Section( n1+1, n2-1 )
+	# 
+	# if IsNumberInString(cPos)
+	# 	return TRUE
+	# else
+	# 	return FALSE
+	# ok
+
+	func @IsValidItemPath(pxPath)
+		return IsValidItemPath(pxPath)
+	end
+func IsListOfValidItemsPaths(pxList)
+
+	if StzIsTrue(CheckParams())
+		if not ( IsList(pxList) and StzIsTrue(IsListOfStrings(pxList)) )
+			StzRaise("Incorrect param type! pacList must be a list of strings.")
+		end
+	end
+
+	bResult = true
+
+	nLen = Len(pxList)
+	for i = 1 to nLen
+		if not StzIsTrue(IsValidItemPath(pxList[i]))
+			bResult = false
+			exit
+		end
+	end
+
+	return bResult
+end
+	func IsValidListOfItemsPaths(pvtList)
+		return IsListOfValidItemsPaths(pvtList)
+	end
+	func @IsListOfValidItemsPaths(pvtList)
+		return IsListOfValidItemsPaths(pvtList)
+	end
+	func @IsValidListOfItemsPaths(pvtList)
+		return IsListOfValidItemsPaths(pvtList)
+	end
+# Holds a named tree of nodes and leaf items, and finds, reads and adds nodes and items by name or by path.
+#
+# It extends stzList. A tree is one named root holding nodes, a node being a name paired with a list
+# that may hold items and further nodes: :root = [ :node1 = [ "X", :node11 = [ "A" ] ], :node2 = [
+# 1, 2 ] ]. A path names the nodes from the root, as in [:root][:node1], and an item path adds the
+# item's position in its node, as in [:root][:node2][1]. Branches and Nodes list them in depth-first
+# order, Find methods return paths, and NodeAt and ItemAt read what a path points to. Node names are
+# matched without regard to case. Adding goes through AddNodeAt and AddItemAt at the end of a node;
+# a path that does not exist changes nothing without any error. Removing goes through RemoveItem,
+# RemoveTheseItems and RemoveAllItems: they take every occurrence of an item out of the whole tree,
+# at any depth, and leave every node and the root in place (a node may end up empty); an item that is
+# absent changes nothing without any error, and removing a node by its name is not written.
+# FindTheseItems repeats the last path of an item that occurs several times, and FindThisItem
+# answers an empty text.
+#
+#   receiver   o1 = StzTreeQ(:root = [ :node1 = [ "X", :node11 = [ "A", "B" ] ], :node2 = [ 1, 2, 3
+#              ] ])
+#   example    ? @@( o1.Branches() )
+#              #--> [ "[:root]", "[:root][:node1]", "[:root][:node1][:node11]", "[:root][:node2]" ]
+#              ? @@( o1.Node("node2") )
+#              #--> [ 1, 2, 3 ]
+#              ? @@( o1.FindItem("B") )
+#              #--> [ "[:root][:node1][:node11][2]" ]
+#              o2 = StzTreeQ(:root = [ :a = [ "שלום", "😀" ], :b = [ "😀" ] ])
+#              ? @@( o2.FindItem("😀") )
+#              #--> [ "[:root][:a][2]", "[:root][:b][1]" ]
+#   see        stzList, stzHashList, stzTreeCanvas
+class stzTree from stzList
+	
+	# Builds a tree from a named root holding nested named nodes and leaf items.
+	#
+	#   paTree     the tree as one named list, such as :root = [ :node1 = [ "X", 1 ], :node2 = [ 2 ]
+	#              ]
+	#   returns    nothing; the object is built
+	#   note       a node is a name paired with a list; what is not a node inside it is an item; the
+	#              tree is held as a one-item list, so Content answers [ tree ]
+	#   see        Root, Nodes, Items
+	def init(pxTree)
+
+		if StzIsTrue(CheckParams())
+			if not IsList(pxTree)
+				StzRaise("Can't create a stzTree object! paTree must be a list.")
+			end
+		end
+
+		if not StzIsTrue(@IsTree(pxTree))
+			StzRaise("Can't create a stzTree object! paTree must be a tree.")
+		end
+
+		xTemp = []
+		xTemp + pxTree
+
+		super.init(xTemp)
+	end
+	# Returns the root entry, the name paired with the whole content below it.
+	#
+	#   returns    a list [ name, content ]
+	#   note       for the sample tree the answer starts with root and holds node1, node2 and node3
+	#   see        Branches, Show
+	def Root
+		return this.Content()[1]
+	end
+	  #--------------------------------#
+	 #  VISUALIZING THE TREE CONTENT  #
+	#--------------------------------#
+
+	# Prints the whole tree as an indented outline, one entry per line.
+	#
+	#   returns    nothing; it prints
+	#   see        Root, Branches
+	def Show
+		? @@NL(this.Content()[1])
+	end
+	  #---------------------#
+	 #  MANAGING BRANCHES  #
+	#---------------------#
+
+	# Returns the path of every node, the root first, in depth-first order.
+	#
+	#   returns    a list of text such as [:root][:node1][:node11]
+	#   note       AllBranches is the same call; a path is only names, never item positions
+	#   see        Nodes, NodesZ, FindNode
+	def Branches
+		xResult = [ '[:root]' ]
+
+		xTree = super.Content()[1]
+
+		xRootContent = xTree[2]
+		this._CollectBranches("[:root]", xRootContent, xResult)
+    
+		return xResult
+	end
+		def AllBranches
+			return this.Branches()
+		end
+	def _CollectBranches(tCurrentPath, pxContent, xResult)
+		nLen = Len(pxContent)
+
+		for i = 1 to nLen
+			xItem = pxContent[i]
+        
+			# Skip if item is not a list
+
+			if not IsList(xItem)
+				loop
+			end
+        
+			nLenItem = Len(xItem)
+
+			# Process branch entries - they're lists
+			# with string as first element
+
+			if nLenItem >= 2 and IsString(xItem[1])
+
+				tBranchName = xItem[1]
+				tBranchPath = tCurrentPath + "[:" + tBranchName + "]"
+				xResult + tBranchPath
+
+				# Process subbranches if exists
+
+				if nLenItem >= 2 and IsList(xItem[2])
+					this._CollectBranches(tBranchPath, xItem[2], xResult)
+				end
+			end
+		end
+	end
+	  #------------------#
+	 #  MANAGING NODES  #
+	#------------------#
+
+	# Returns the name of every node, the root first, in depth-first order.
+	#
+	#   returns    a list of text such as root, node1, node11
+	#   note       AllNodes is the same call
+	#   see        Branches, TheseNodes
+	def Nodes
+		xResult = [ 'root' ]
+
+		xTree = super.Content()[1]
+		xRootContent = xTree[2]
+
+		this._CollectNodes(xRootContent, xResult)
+
+		return xResult
+	end
+		def AllNodes
+			return this.Nodes()
+		end
+	# Returns the content of each named node, in the order asked.
+	#
+	#   pacNodesNames   the list of node names
+	#   returns         a list of lists
+	#   note            names are matched without regard to case
+	#   warning         an unknown name raises Inexistant node!
+	#   see             Node, Nodes
+	def TheseNodes(pxNodesNames)
+
+		if StzIsTrue(CheckParams())
+			if not (IsList(pxNodesNames) and StzIsTrue(@IsListOfStrings(pxNodesNames)))
+				StzRaise("Incorrect param type! pacNodesNames must be a list of strings.")
+			end
+		end
+
+		xResult = []
+		nLen = Len(pxNodesNames)
+
+		for i = 1 to nLen
+			xResult + this.Node(pxNodesNames[i])
+		end
+
+		return xResult
+	end
+	def _CollectNodes(pxContent, xResult)
+		nLenContent = Len(pxContent)
+
+		for i = 1 to nLenContent
+			xItem = pxContent[i]
+
+			# Skip if item is not a list
+
+			if not IsList(xItem)
+				loop
+			end
+
+			nLenItem = Len(xItem)
+
+			# Process branch entries - they're lists
+			# with string as first element
+
+			if nLenItem >= 2 and IsString(xItem[1])
+				tNodeName = xItem[1]
+				xResult + tNodeName
+
+				# Process subnodes if exists
+
+				if nLenItem >= 2 and IsList(xItem[2])
+					this._CollectNodes(xItem[2], xResult)
+				end
+			end
+		end
+	end
+	def NodesZ
+		return @Association([ this.Nodes(), this.Branches() ])
+	end
+		def NodesAndTheirBranches
+			return this.NodesZ()
+		end
+	# Returns the path of a node from its name.
+	#
+	#   pcNodeName   the name of the node, matched without regard to case
+	#   returns      a text such as [:root][:node1][:node11]
+	#   note         NODE11 finds node11
+	#   warning      an unknown name raises Inexistant node! and an empty name raises Can't proceed!
+	#   see          FindTheseNodes, Node, Branches
+	def FindNode(pxNodeName)
+		if not IsString(pxNodeName)
+			StzRaise("Incorrect param type! pcNodeName must be a string.")
+		end
+
+		if pxNodeName = ""
+			StzRaise("Can't proceed! pcNode must not be empty string.")
+		end
+
+		pxNodeName = StzLower(pxNodeName)
+		tResult = this.NodesZ()[pxNodeName]
+
+		if tResult = ""
+			StzRaise("Inexistant node!")
+		end
+
+		return tResult
+	end
+	# Returns the content of a node from its name, nested nodes included.
+	#
+	#   pcNodeName   the name of the node, matched without regard to case
+	#   returns      a list, such as [ 1, 2, 3 ] for node2
+	#   note         node1 returns its own items together with the whole node11 entry
+	#   warning      an unknown name raises Inexistant node!
+	#   see          NodeAt, TheseNodes, FindNode
+	def Node(pxNodeName)
+
+		tBranch = this.FindNode(pxNodeName)
+		xResult = this.NodeAt(tBranch)
+
+		return xResult
+	end
+	# Returns the content of the node found at a path, nested nodes included.
+	#
+	#   pcBranch   the path of the node, such as [:root][:node1][:node11]
+	#   returns    a list; an empty text when no node lies at the path
+	#   note       the path must start with the root
+	#   warning    a path that names no node answers an empty text without any error; a text that is
+	#              not a well formed path raises Can't proceed!
+	#   see        Node, NodesAt, Branches
+	def NodeAt(pxBranch)
+
+		if StzIsTrue(CheckParams())
+			if not IsString(pxBranch)
+				StzRaise("Incorrect param type! pcBranch must be a string.")
+			end
+		end
+
+		if not StzIsTrue(@IsValidNodePath(pxBranch))
+			StzRaise("Can't proceed! pcBranch is not a valid node path.")
+		end
+
+		tCode = 'xResult = this.Content()' + pxBranch
+		Eval(tCode)
+
+		return xResult
+	end
+	# Returns the content of each node found at a list of paths.
+	#
+	#   pacBranches   the list of node paths
+	#   returns       a list of lists
+	#   note          an unknown but well formed path adds an empty text
+	#   warning       a path that is not well formed raises Can't proceed!
+	#   see           NodeAt, TheseNodes
+	def NodesAt(pxBranches)
+
+		if StzIsTrue(CheckParams())
+			if not (IsList(pxBranches) and StzIsTrue(@IsListOfStrings(pxBranches)) )
+				StzRaise("Incorrect param type! pacBranches must be a list of strings.")
+			end
+		end
+
+		if not StzIsTrue(@IsValidListOfNodesPaths(pxBranches))
+			StzRaise("Can't proceed! pacBranches is not a list of valid nodes paths.")
+		end
+
+		nLen = Len(pxBranches)
+		xResult = []
+
+		for i = 1 to nLen
+			xResult + this.NodeAt(pxBranches[i])
+		end
+
+		return xResult
+	end
+	# Returns the path of each named node, in the order the names are given.
+	#
+	#   pacNodesNames   the list of node names
+	#   returns         a list of text
+	#   note            node2 then node11 gives the path of node2 and then the path of node11
+	#   warning         an unknown name raises Inexistant node!
+	#   see             FindNode, Branches
+	def FindTheseNodes(pxNodesNames)
+		if StzIsTrue(CheckParams())
+			if not (IsList(pxNodesNames) and StzIsTrue(@IsListOfStrings(pxNodesNames)) )
+				StzRaise("Incorrect param type!")
+			end
+		end
+
+		vtNodesNames = U(pxNodesNames)
+		nLen = Len(vtNodesNames)
+		vtResult = [] # Branches
+
+		for @i = 1 to nLen
+			vtResult + this.FindNode(vtNodesNames[@i])
+		end
+
+		return vtResult
+	end
+	def FindNodes # Finding all nodes in the list
+		return this.Branches()
+	end
+		def FindAllNodes
+			return this.FindNodes()
+		end
+	  #------------------#
+	 #  MANAGING ITEMS  #
+	#------------------#
+	
+	def ItemsCS(pxCaseSensitive)
+		xResult = []
+		xTree = super.ContentCS(pxCaseSensitive)[1]
+		xRootContent = xTree[2]
+		
+		this._CollectItems(xRootContent, xResult)
+		
+		return xResult
+	end
+		def AllItemsCS(pxCaseSensitive)
+			return this.ItemsCS(pxCaseSensitive)
+		end
+	# Returns every leaf item of the tree in document order, node names left out.
+	#
+	#   returns    a list; repeated items are repeated
+	#   note       for the sample tree, 12 items in all, among them X three times; AllItems is the
+	#              same call; ItemsCS(0) returns the same list
+	#   see        FindItem, Nodes
+	def Items
+		return this.ItemsCS(1)
+	end
+		def AllItems
+			return this.Items()
+		end
+	# An internal method used by Items()
+
+	def _CollectItems(pxContent, xResult)
+		nLenContent = Len(pxContent)
+    
+		for i = 1 to nLenContent
+			xItem = pxContent[i]
+        
+			# If the item is not a list or it's
+			# a simple value, it's an item in the tree semantic
+
+			if not IsList(xItem) or (IsList(xItem) and Len(xItem) = 0)
+				xResult + xItem
+				loop
+			end
+
+			# If it is a list but not a branch
+			# (doesn't have a string as first element)
+
+			if IsList(xItem) and (Len(xItem) < 2 or not IsString(xItem[1]))
+				xResult + xItem
+				loop
+			end
+        
+			# If it's a branch, check its contents
+
+			if IsList(xItem) and Len(xItem) >= 2 and IsString(xItem[1])
+				# Only process the contents if it's a list
+				if Len(xItem) >= 2 and IsList(xItem[2])
+					this._CollectItems(xItem[2], xResult)
+				end
+			end
+		end
+	end
+	def ItemsXTCS(pxCaseSensitive) # ItemsAndTheirPathsCS()
+		xItems = this.Items()
+		xItemPaths = []
+		
+		nItemsLen3 = Len(xItems)
+		for i = 1 to nItemsLen3
+			xItemPaths + []
+		end
+		
+		xTree = super.Content()[1]
+		xRootContent = xTree[2]
+		
+		this._MapItemsToPathsCS(xRootContent, "[:root]", xItems, xItemPaths, pxCaseSensitive)
+		
+		xResult = []
+		nItemsLen2 = Len(xItems)
+		for i = 1 to nItemsLen2
+			xResult + [ xItems[i], xItemPaths[i] ]
+		end
+		
+		return xResult
+	end
+		#< @FunctionAlternativeForms
+
+		def ItemsAndTheirPathsCS(pxCaseSensitive)
+			return this.ItemsXTCS(pxCaseSensitive)
+		end
+		#>
+
+	def ItemsZ
+		return this.ItemsXTCS(1)
+	end
+		def ItemsAndTheirPaths
+			return this.ItemsZ()
+		end
+	# An internal method used by ItemsZ()
+
+	def _MapItemsToPathsCS(pxContent, tCurrentPath, xItems, xItemPaths, pxCaseSensitive)
+		nLenContent = Len(pxContent)
+		
+		for i = 1 to nLenContent
+			xItem = pxContent[i]
+			
+			# If the item is not a list or it's a simple value, then take it
+			if not IsList(xItem) or (IsList(xItem) and Len(xItem) = 0)
+				nPos = StzListQ(xItems).FindFirstCS(xItem, pxCaseSensitive)
+				if nPos > 0
+					xItemPaths[nPos] + tCurrentPath
+				end
+				loop
+			end
+			
+			# If it is a list but not a branch (doesn't have a string as first element)
+			if IsList(xItem) and (Len(xItem) < 2 or not IsString(xItem[1]))
+
+				nPos = StzListQ(xItems).FindFirstCS(xItem, pxCaseSensitive)
+				if nPos > 0
+					xItemPaths[nPos] + tCurrentPath
+				end
+				loop
+			end
+			
+			# If it's a branch, check its contents
+			if IsList(xItem) and Len(xItem) >= 2 and IsString(xItem[1])
+				tBranchName = xItem[1]
+				tBranchPath = tCurrentPath + "[:"+tBranchName+"]"
+				
+				# Only process the contents if it's a list
+				if Len(xItem) >= 2 and IsList(xItem[2])
+					this._MapItemsToPathsCS(xItem[2], tBranchPath, xItems, xItemPaths, pxCaseSensitive)
+				end
+			end
+		end
+	end
+	def _MapItemsToPaths(pxContent, tCurrentPath, xItems, xItemPaths)
+		return this._MapItemsToPathsCS(pxContent, tCurrentPath, xItems, xItemPaths, 1)
+	end
+	  #-----------------#
+	 #  FINDING ITEMS  #
+	#-----------------#
+
+	def FindItemCS(pxItem, pxCaseSensitive)
+		xResult = []
+		xItemsAndBranches = this.ItemsXTCS(pxCaseSensitive)
+		
+		nItemsAndBranchesLen2 = Len(xItemsAndBranches)
+		for i = 1 to nItemsAndBranchesLen2
+			if StzIsTrue(AreBothEqualCS(xItemsAndBranches[i][1], pxItem, 1))
+				xBranches = xItemsAndBranches[i][2]
+				xPositions = this._FindItemPositionsAt(pxItem, xBranches, pxCaseSensitive)
+				
+				nBranchesLen3 = Len(xBranches)
+				for j = 1 to nBranchesLen3
+					# Concatenate branch path with position directly
+					if xPositions[j] != ""
+						xResult + (xBranches[j] + xPositions[j])
+					end
+				end
+				
+				exit
+			end
+		end
+		
+		return xResult
+	end
+		def FindThisItemCS(pxItem, pxCaseSensitive)
+			return this.FindItemCS(pxItem, pxCaseSensitive)
+		end
+	# Returns the path of every place where an item occurs, each path ending with the item's position in its node.
+	#
+	#   pItem      the item to look for
+	#   returns    a list of text such as [:root][:node1][2]; [ ] when absent
+	#   note       X in the sample tree gives three paths; a Hebrew, Arabic or emoji item is matched
+	#              whole
+	#   warning    the case flag does not widen the search: FindItemCS(x, 0) and FindItem(x) both
+	#              answer [ ] while X is present
+	#   see        FindItems, ItemAt, FindTheseItems
+	def FindItem(pxItem)
+		return this.FindItemCS(pxItem, 1)
+	end
+		# Searches for an item as FindItem does, but returns an empty text instead of the paths.
+		#
+		#   pItem      the item to look for
+		#   returns    an empty text, since the paths are computed and dropped
+		#   note       use FindItem
+		#   warning    it lacks a return: the call computes the paths and answers an empty text,
+		#              where FindItem answers them
+		#   see        FindItem
+		def FindThisItem(pxItem)
+			this.FindItem(pxItem)
+		end
+	# Helper function to find positions of an item in multiple branches
+
+	def _FindItemPositionsAt(pxItem, pxBranches, pxCaseSensitive)
+		xPositions = []
+		
+		nBranchesLen2 = Len(pxBranches)
+		for i = 1 to nBranchesLen2
+			xNodeContent = this.NodeAt(pxBranches[i])
+			nPos = 0
+			
+			nNodeContentLen2 = Len(xNodeContent)
+			for j = 1 to nNodeContentLen2
+				if pxCaseSensitive = 1
+					if StzIsTrue(AreBothEqualCS(xNodeContent[j], pxItem, 1))
+						nPos = j
+						exit
+					end
+				else
+					if StzLower(xNodeContent[j]) = StzLower(pxItem)
+						nPos = j
+						exit
+					end
+				end
+			end
+			
+			# Return the position as "[n]" instead of just "n"
+			if nPos > 0
+				xPositions + ("[" + String(nPos) + "]")
+			else
+				xPositions + ""
+			end
+		end
+		
+		return xPositions
+	end
+	# Helper function to find position of an item in a specific branch
+
+	def _FindItemPositionAt(pxItem, ptBranch, pxCaseSensitive)
+		vNodeContent = this.NodeAtBranch(ptBranch)
+		nPos = 0
+		
+		nNodeContentLen = Len(vNodeContent)
+		for i = 1 to nNodeContentLen
+			if pxCaseSensitive = 1
+				if StzIsTrue(AreBothEqualCS(vNodeContent[i], pxItem, 1))
+					nPos = i
+					exit
+				end
+			else
+				if StzLower(vNodeContent[i]) = StzLower(pxItem)
+					nPos = i
+					exit
+				end
+			end
+		end
+		
+		# Return the position as "[n]" instead of just "n"
+		if nPos > 0
+			return "[" + String(nPos) + "]"
+		else
+			return ""
+		end
+	end
+	#--
+
+	def FindTheseItemsCS(pxItems, pxCaseSensitive)
+		xResult = []
+		nLen = Len(pxItems)
+
+		nItemsLen = Len(pxItems)
+		for i = 1 to nItemsLen
+			xBranchesWithPos = this.FindItemCS(pxItems[i], pxCaseSensitive)
+			nLen2 = Len(xBranchesWithPos)
+			for j = 1 to nLen2
+				xResult + xBranchesWithPos[nLen2]
+			end
+		end
+		
+		return xResult
+	end
+	# Returns paths for several items, but repeats the last path of each item as many times as the item occurs.
+	#
+	#   paItems    the list of items to look for
+	#   returns    a list of text with wrong repeats
+	#   note       call FindItem once per item
+	#   warning    an item that occurs several times gives its LAST path that many times: X, which
+	#              has three places, gives [:root][:node3][1] three times, and asking for X and 5
+	#              gives that path three times and then [:root][:node3][3]; the cause is an index
+	#              taken from the count of paths instead of the loop counter
+	#   see        FindItem, FindItems
+	def FindTheseItems(pxItems)
+		return this.FindTheseItemsCS(pxItems, 1)
+	end
+	#--
+
+	def FindItemsCS(pxCaseSensitive) # FindAllItems()
+		xResult = []
+		xItemsAndBranches = this.ItemsXTCS(pxCaseSensitive)
+
+		nItemsAndBranchesLen = Len(xItemsAndBranches)
+		for i = 1 to nItemsAndBranchesLen
+			xItem = xItemsAndBranches[i][1]
+			xBranches = xItemsAndBranches[i][2]
+			xPositions = this._FindItemPositionsAt(xItem, xBranches, pxCaseSensitive)
+
+			nBranchesLen = Len(xBranches)
+			for j = 1 to nBranchesLen
+				# Concatenate branch path with position directly
+				if xPositions[j] != ""
+					xResult + (xBranches[j] + xPositions[j])
+				end
+			end
+		end
+
+		return xResult
+	end
+		def FindAllItemsCS(pxCaseSensitive)
+			return this.FindItemsCS(pxCaseSensitive)
+		end
+	# Returns the path of every item of the tree, each path ending with its position, grouped by item in order of first appearance.
+	#
+	#   returns    a list of text, one per item place
+	#   note       the sample tree gives 12 paths; each repeated item lists all its places at its
+	#              first appearance
+	#   see        FindItem, Items, ItemsZ
+	def FindItems
+		return this.FindItemsCS(1)
+	end
+	# Returns the item found at an item path.
+	#
+	#   pcPath     the path of the item, a node path followed by a position, such as
+	#              [:root][:node2][3]
+	#   returns    the item
+	#   note       FindItem gives the paths this one reads
+	#   warning    a node path with no position raises Syntax error!, and a position past the node
+	#              raises Array Access (Index out of range) (R2)
+	#   see        ItemsAt, FindItem
+	#@ aka  --
+	def ItemAt(pxPath) # Path = Branch that ends with a position
+		if StzIsTrue(CheckParams())
+			if not IsString(pxPath)
+				StzRaise("Incorrect param type! pcPath must be a string.")
+			end
+		end
+
+		if not StzIsTrue(@IsValidItemPath(pxPath))
+			StzRaise("Syntax error! pcPath is not a well formed branch string.")
+		end
+
+		tCode = "xResult = this.Content()" + pxPath
+		Eval(tCode)
+		return xResult
+	end
+	# Returns the content of the node found at a node path, items and nested nodes.
+	#
+	#   pcNodePath   the path of the node, such as [:root][:node3]
+	#   returns      a list
+	#   note         the same answer as NodeAt for a well formed path
+	#   warning      a path that is not well formed raises an error
+	#   see          ItemAt, NodeAt
+	def ItemsAt(pxNodePath)
+		if not StzIsTrue(@IsValidNodePath(pxNodePath))
+			StzRaise("Incorrect param! pcNodePath is not a valid node path.")
+		end
+
+		tCode = 'xResult = this.Content()' + pxNodePath
+		Eval(tCode)
+		return xResult
+	end
+	def ItemsInNode(pxNode)
+		return this.Node(pxNode)
+	end
+	  #--------------------------#
+	 #  ADDING NODES AND ITEMS  #
+	#--------------------------#
+
+	# Adds a node at the end of the content of the node found at a path, in place.
+	#
+	#   paNode     the node to add, a pair of a name and a list
+	#   pcBranch   the path of the node that receives it
+	#   returns    nothing; the tree changes
+	#   note       adding node4 with 7 and 8 at [:root] puts it after node3
+	#   warning    a path that is not in Branches changes nothing and raises no error; a node that
+	#              is not a name paired with a list raises an error
+	#   see        AddItemAt, Branches
+	def AddNodeAt(pxNode, pxBranch)
+		if StzIsTrue(CheckParams())
+
+			if not ( IsList(pxNode) and Len(pxNode) = 2 and
+			         IsString(pxNode[1]) and IsList(pxNode[2]) )
+
+				StzRaise("Incorrect param! paNode is not a valid node.")
+			end
+			
+			if not IsString(pxBranch)
+				StzRaise("Can't add node! pcBranch must be a string.")
+			end
+		end
+		
+		# Check if branch exists
+		if not StzFindFirst(pxBranch, this.Branches()) > 0
+			return
+		end
+
+		tNodeName = pxNode[1]
+		xNodeContent = pxNode[2]
+
+		# appended into a copy and written back: Ring let an append through
+		# This.Content() reach the tree itself, Ring++ refuses an append onto
+		# a call's result (E1, call_expression), and the explicit Update is
+		# the same on both (2026-11-08)
+		# the path is pasted into code, so it is held to the path grammar first
+		if not StzIsTrue(IsValidNodePath(pxBranch))
+			StzRaise("Can't proceed! pcBranch is not a valid node path.")
+		end
+		xTree = this.Content()
+		tCode = 'xTree' + pxBranch + ' + [ tNodeName, xNodeContent ]'
+		Eval(tCode)
+		this.Update(xTree)
+	end
+	
+	# Adds an item at the end of the content of the node found at a path, in place.
+	#
+	#   pItem      the item to add
+	#   pcBranch   the path of the node that receives it
+	#   returns    nothing; the tree changes
+	#   note       adding Z at [:root][:node2] gives 1, 2, 3, Z
+	#   warning    a path that is not in Branches changes nothing and raises no error
+	#   see        AddNodeAt, Items
+	def AddItemAt(pxItem, pxBranch)
+		if StzIsTrue(CheckParams())
+			if not IsString(pxBranch)
+				StzRaise("Can't add item! pcBranch must be a string.")
+			end
+		end
+		
+		# Check if branch exists
+		if not StzFindFirst(pxBranch, this.Branches()) > 0
+			return
+		end
+		
+		# appended into a copy and written back: Ring let an append through
+		# This.Content() reach the tree itself, Ring++ refuses an append onto
+		# a call's result (E1, call_expression), and the explicit Update is
+		# the same on both (2026-11-08)
+		# the path is pasted into code, so it is held to the path grammar first
+		if not StzIsTrue(IsValidNodePath(pxBranch))
+			StzRaise("Can't proceed! pcBranch is not a valid node path.")
+		end
+		xTree = this.Content()
+		tCode = 'xTree' + pxBranch + ' + pxItem'
+		Eval(tCode)
+		this.Update(xTree)
+	end
+	  #-------------------------------#
+	 #  GEETING NODES FROM A BRANCH  #
+	#-------------------------------#
+	
+	# Returns how many names a node path holds.
+	#
+	#   pcBranch   the node path
+	#   returns    a number
+	#   note       [:root][:node1][:node11] gives 3; CountNodesInBranch is the same call
+	#   see        NodesInBranch, LastNodeInBranch
+	def NumberOfNodesInBranch(ptBranch)
+		return Len( @Split(ptBranch, "]["))
+	end
+		#< @FunctionAlternativeForms
+
+		def CountNodesInBranch(ptBranch)
+			return this.NumberOfNodesInBranch(ptBranch)
+		end
+		def HowManyNodesInBranch(ptBranch)
+			return this.NumberOfNodesInBranch(ptBranch)
+		end
+		#--
+
+		def NumberOfNodesInPath(ptBranch)
+			return this.NumberOfNodesInBranch(ptBranch)
+		end
+		def CountNodesInPath(ptBranch)
+			return this.NumberOfNodesInBranch(ptBranch)
+		end
+		def HowManyNodesInPath(ptBranch)
+			return this.NumberOfNodesInBranch(ptBranch)
+		end
+	# Returns the names along a node path, each written with its colon.
+	#
+	#   pcBranch   the node path
+	#   returns    a list of text such as :root, :node1, :node11
+	#   note       NodesInPath is the same call
+	#   warning    the names keep their colon, where Nodes returns them without
+	#   see        NthNodeInBranch, NumberOfNodesInBranch
+		#>
+	def NodesInBranch(ptBranch)
+	
+		vtSplits = @Split(ptBranch, "][")
+		nLen = Len(vtSplits)
+	
+		if nLen > 0
+			vtSplits[1] = StzReplace(vtSplits[1], "[", "")
+			vtSplits[1] = StzReplace(vtSplits[1], "]", "")
+		end
+	
+		if nLen > 1
+			vtSplits[nLen] = StzReplace(vtSplits[nLen], "]", "")
+		end
+	
+		return vtSplits
+	end
+		def NodesInPath(ptBranch)
+			return this.NodesInBranch(ptBranch)
+		end
+	# Returns the name at a rank along a node path, counted from the root.
+	#
+	#   _n_        the rank of the name, 1 for the root
+	#   pcBranch   the node path
+	#   returns    a text such as :node1
+	#   note       the name keeps its colon
+	#   warning    a rank past the last name raises Array Access (Index out of range) (R2)
+	#   see        FirstNodeInBranch, LastNodeInBranch, NodesInBranch
+	def NthNodeInBranch(xN, pxBranch)
+		if IsString(xN) and IsNumber(pxBranch)
+			xTemp = pxBranch
+			pxBranch = xN
+			xN = xTemp
+		end
+	
+		return this.NodesInBranch(pxBranch)[xN]
+	end
+		def NthNodeInPath(xN, ptBranch)
+			return this.NthNodeInBranch(xN, ptBranch)
+		end
+	# Returns the first name of a node path, which is the root.
+	#
+	#   pcBranch   the node path
+	#   returns    a text such as :root
+	#   note       the name keeps its colon
+	#   see        NthNodeInBranch, LastNodeInBranch
+	def FirstNodeInBranch(ptBranch)
+		return this.NthNodeInBranch(1, ptBranch)
+	end
+		def FirstNodeInPath(ptBranch)
+			return this.FirstNodeInBranch(ptBranch)
+		end
+	# Returns the last name of a node path, the deepest node.
+	#
+	#   pcBranch   the node path
+	#   returns    a text such as :node11
+	#   note       the name keeps its colon
+	#   see        NthNodeInBranch, FirstNodeInBranch
+	def LastNodeInBranch(ptBranch)
+		return this.NthNodeInBranch(this.NumberOfNodesInBranch(ptBranch), ptBranch)
+	end
+		def LastNodeInPath(ptBranch)
+			return this.LastNodeInBranch(ptBranch)
+		end
+
+	  #----------------------------#
+	 #  REMOVING ITEMS AND NODES  #
+	#----------------------------#
+
+
+	# Takes every occurrence of an item out of the tree, at any depth, in place, with the case rule given.
+	#
+	#   pItem            the item to take out, a text, a number or a list
+	#   pCaseSensitive   1 to match with case, 0 to ignore the case of texts
+	#   returns          nothing; the tree changes
+	#   note             a node is never an item: removing the text of a node name leaves that node
+	#                    where it is, and the root stays; a node left with no item is kept empty; an
+	#                    item that is absent changes nothing and raises no error; a number never
+	#                    matches a text with the same digits
+	#   warning          every occurrence goes, not only the first, as in stzList
+	#   see              RemoveItem, RemoveTheseItemsCS, FindItem
+	def RemoveItemCS(pxItem, pxCaseSensitive)
+		xOne = []
+		xOne + pxItem
+		this._PruneItems(xOne, pxCaseSensitive, false)
+	end
+		def RemoveThisItemCS(pxItem, pxCaseSensitive)
+			return this.RemoveItemCS(pxItem, pxCaseSensitive)
+		end
+	# Takes every occurrence of an item out of the tree, leaves at any depth, in place.
+	#
+	#   pItem      the item to take out, a text, a number or a list
+	#   returns    nothing; the tree changes
+	#   note       X in the sample tree goes from node1, node11 and node3 at once; nodes and the root
+	#              stay, even when emptied; an absent item changes nothing and raises no error
+	#   warning    the match is exact on case (RemoveItemCS(x, 0) ignores it) and every occurrence
+	#              goes, not only the first
+	#   see        RemoveTheseItems, RemoveAllItems, FindItem
+	def RemoveItem(pxItem)
+		xOne = []
+		xOne + pxItem
+		this._PruneItems(xOne, 1, false)
+	end
+	#--
+
+	# Takes every occurrence of each given item out of the tree, in place, with the case rule given.
+	#
+	#   paItems          the list of items to take out
+	#   pCaseSensitive   1 to match with case, 0 to ignore the case of texts
+	#   returns          nothing; the tree changes
+	#   note             the tree is walked once, so the order of the items does not matter and an
+	#                    empty list changes nothing
+	#   warning          a text is not a list of items: it raises Incorrect param type!
+	#   see              RemoveTheseItems, RemoveItemCS
+	def RemoveTheseItemsCS(pxItems, pxCaseSensitive)
+		if not IsList(pxItems)
+			StzRaise("Incorrect param type! paItems must be a list.")
+		end
+
+		this._PruneItems(pxItems, pxCaseSensitive, false)
+	end
+	# Takes every occurrence of each given item out of the tree, in place.
+	#
+	#   paItems    the list of items to take out
+	#   returns    nothing; the tree changes
+	#   note       the order of the items does not matter; nodes and the root stay; an item that is
+	#              absent changes nothing
+	#   warning    a text is not a list of items: it raises Incorrect param type!
+	#   see        RemoveItem, RemoveAllItems
+	def RemoveTheseItems(pxItems)
+		if not IsList(pxItems)
+			StzRaise("Incorrect param type! paItems must be a list.")
+		end
+
+		this._PruneItems(pxItems, 1, false)
+	end
+	# Empties the tree of its items, in place, and keeps every node and the root.
+	#
+	#   returns    nothing; the tree changes
+	#   note       Items answers an empty list afterwards while Branches and Nodes answer what they
+	#              did; items can be added again at once; RemoveAllItems is the same call
+	#   see        RemoveAllItems, RemoveItem
+	#@ aka  --
+	def RemoveItems
+		xNone = []
+		this._PruneItems(xNone, 1, true)
+	end
+	# Strips every item from the tree, in place, while every node and the root stay where they were.
+	#
+	#   returns    nothing; the tree changes
+	#   note       nodes that held items stay as empty nodes, so AddItemAt works on them again
+	#   see        RemoveItems, RemoveItem
+	def RemoveAllItems
+		xNone = []
+		this._PruneItems(xNone, 1, true)
+	end
+	# An internal method used by the removals: rebuilds the content without the matching items.
+
+	def _PruneItems(pxItems, pxCaseSensitive, pbAll)
+		if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+			pxCaseSensitive = pxCaseSensitive[2]
+		end
+
+		bCaseOk = false
+		if IsNumber(pxCaseSensitive)
+			if pxCaseSensitive = 0 or pxCaseSensitive = 1
+				bCaseOk = true
+			end
+		end
+
+		if bCaseOk = false
+			StzRaise("Incorrect param type! pCaseSensitive must be 1 or 0.")
+		end
+
+		xKeys = []
+		nLenItems = Len(pxItems)
+		for i = 1 to nLenItems
+			xKeys + this._ItemKey(pxItems[i], pxCaseSensitive)
+		end
+
+		xNew = this._Content()
+		xNew[1][2] = this._PruneContent(xNew[1][2], xKeys, pxCaseSensitive, pbAll)
+		this._SetContent(xNew)
+	end
+	# An internal method used by the removals: the key of an item is its kind and a comparable value.
+
+	def _ItemKey(pxItem, pxCaseSensitive)
+		if IsNumber(pxItem)
+			return [ "n", pxItem ]
+		end
+
+		if IsString(pxItem)
+			if pxCaseSensitive = 0
+				return [ "s", StzLower(pxItem) ]
+			end
+			return [ "s", pxItem ]
+		end
+
+		if IsList(pxItem)
+			tList = @@(pxItem)
+			if pxCaseSensitive = 0
+				tList = StzLower(tList)
+			end
+			return [ "l", tList ]
+		end
+
+		return [ "x", "" ]
+	end
+	# An internal method used by the removals: copies a node content without the matching items, and
+	# walks into nested nodes the way Items does (a node is a list of 2 or more starting with a text).
+
+	def _PruneContent(pxContent, pxKeys, pxCaseSensitive, pbAll)
+		xOut = []
+		nLenContent = Len(pxContent)
+		nLenKeys = Len(pxKeys)
+
+		for i = 1 to nLenContent
+			bNode = false
+			if IsList(pxContent[i])
+				if Len(pxContent[i]) >= 2
+					if IsString(pxContent[i][1])
+						bNode = true
+					end
+				end
+			end
+
+			if bNode = true
+				xNode = pxContent[i]
+				if IsList(xNode[2])
+					xNode[2] = this._PruneContent(xNode[2], pxKeys, pxCaseSensitive, pbAll)
+				end
+				xOut + xNode
+				loop
+			end
+
+			# a leaf item: kept unless it matches
+
+			bGo = pbAll
+			if bGo = false
+				xKey = this._ItemKey(pxContent[i], pxCaseSensitive)
+				if xKey[1] != "x"
+					for j = 1 to nLenKeys
+						if xKey[1] = pxKeys[j][1]
+							if xKey[1] = "n"
+								if StzIsTrue(StzNumbersAreEqual(xKey[2], pxKeys[j][2]))
+									bGo = true
+									exit
+								end
+							else
+								if StrCmp(xKey[2], pxKeys[j][2]) = 0
+									bGo = true
+									exit
+								end
+							end
+						end
+					end
+				end
+			end
+
+			if bGo = false
+				xOut + pxContent[i]
+			end
+		end
+
+		return xOut
+	end
+	# Helper functions for extracting branch and position from path
+
+	def _GetBranchFromPath(tPath)
+		oPath = new stzString(tPath)
+		xN = oPath.FindLast("[")
+
+		tBranch = oPath.Section(1, xN-1)
+		return tBranch
+	end
+	def _GetPositionFromPath(tPath)
+		oPath = new stzString(tPath)
+		xN1 = oPath.FindLast("[")
+		xN2 = oPath.NumberOfChars()
+
+		tPos = oPath.Section(xN1+1, xN2-1)
+		return 0+ tPos
+end
+	end
+	#-----------------#
+	#  TODO FEATURES  #
+	#-----------------#
+
+	# Updating/Replacing Content
+	# Moving/Reorganizing Tree Sections
+	# Tree Merging and Comparison
+	# Advanced Filtering and Searching
+	# Serialization/Deserialization

@@ -1,0 +1,512 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTTRIMMER             #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List trimmer subclass -- trim leading and  #
+#                  trailing empty items. For aliases, use      #
+#                  stzListTrimmerXT.                            #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Trims a list: empty items at its ends, a given item at its ends, blank texts throughout, runs of blanks, or everything past a size.
+#
+# Build one with new stzListTrimmer(aList) or over a stzList object; it keeps its own copy, so what
+# you passed in is not changed, and Content gives the result. Each verb that changes the list has a
+# passive twin that returns a trimmed copy instead (Trim and Trimmed, Compact and Compacted ...).
+# Empty, for Trim, TrimLeft and TrimRight, means the number 0, an empty or blank text, an empty
+# sublist or a false object, so a list of numbers loses its zeros at the ends; Compact, Squeeze and
+# StripNulls look at texts and sublists only. The Q forms (TrimQ, CompactQ ...) return the trimmer
+# to chain on.
+#
+#   receiver   o1 = new stzListTrimmer([ 0, "", "  ", "a", 0, "b", "", "שלום" ])
+#   example    ? @@( o1.Compacted() )
+#              #--> [ 0, "a", 0, "b", "שלום" ]
+#              ? @@( o1.Trimmed() )
+#              #--> [ "a", 0, "b", "", "שלום" ]
+#              ? @@( o1.TrimmedToSize(2) )
+#              #--> [ 0, "" ]
+#   see        stzList, stzListLeadTrail, stzListRemover
+class stzListTrimmer from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a trimmer over a list or over a stzList object, working on its own copy, so the list passed in is never changed.
+	#
+	#   pListOrObj   a list, or a stzList object, to be trimmed
+	#   returns      nothing; the object is built
+	#   warning      any other kind of value raises "Can't create stzListTrimmer! Parameter must be
+	#                a list or stzList object."
+	#   see          Content
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListTrimmer! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the items the trimmer holds, after any trim made through it.
+	#
+	#   returns    a list
+	#   see        Trimmed
+	def Content
+		return @oList.Content()
+	end
+	# Returns how many items the list holds now.
+	#
+	#   returns    a number
+	#   see        Content
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# TRUE if the list holds no item.
+	#
+	#   returns    TRUE or FALSE
+	#   see        NumberOfItems
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	# Remove the runs of EMPTY items (0, empty string, empty
+	# sublist, false-object -- the monolith semantics) from BOTH
+	# ends; a fully-empty list keeps one item (mutating).
+	def TrimCS(pxCaseSensitive)
+		oCopy = @oList.Copy()
+		oCopy.TrimLeftCS(pxCaseSensitive)
+		oCopy.TrimRightCS(pxCaseSensitive)
+		@oList.UpdateWith(oCopy.Content())
+	end
+		def TrimCSQ(pxCaseSensitive)
+			this.TrimCS(pxCaseSensitive)
+			return this
+		end
+	# A copy with the empty boundary runs trimmed; the original is
+	# unchanged.
+	def TrimmedCS(pxCaseSensitive)
+		# Was @oList.Copy().TrimCSQ(...) -- but Copy() returns a plain stzList
+		# which doesnt have the TrimCSQ method (its on stzListTrimmer).
+		# Wrap in a fresh stzListTrimmer instead.
+		oTdCopy = new stzListTrimmer(@oList.Content())
+		oTdCopy.TrimCS(pxCaseSensitive)
+		return oTdCopy.Content()
+	end
+	# Removes the empty items at both ends of the list, in place; the number 0 and blank texts count as empty.
+	#
+	#   returns    nothing; use TrimQ to chain
+	#   note       the number 0 counts as empty, so 0 0 a becomes a; a list made only of empty items
+	#              keeps one item
+	#   see        Trimmed, TrimLeft, TrimRight
+	def Trim
+		this.TrimCS(1)
+	end
+		def TrimQ
+			return this.TrimCSQ(1)
+		end
+	# Returns a copy of the list without the empty items at both ends, leaving the object unchanged.
+	#
+	#   returns    a list
+	#   note       empty means the number 0, an empty or blank text, an empty sublist or a false
+	#              object
+	#   see        Trim
+	def Trimmed
+		return this.TrimmedCS(1)
+	end
+	# Remove the leading run of empty items (0, empty string, empty
+	# sublist, false-object) -- mutating.
+	def TrimLeftCS(pxCaseSensitive)
+		xTlcContent = this.Content()
+		nTlcLen = Len(xTlcContent)
+		if nTlcLen < 1
+			return
+		end
+		# An "empty" (trimmable) item is the number 0, an empty string, an
+		# empty sublist, or a false-object (monolith semantics). Stop at the
+		# last element so a fully-empty list keeps one item.
+		nTlcStart = 0
+		for iTlc = 1 to nTlcLen - 1
+			if StzIsTrue(this._TrimItemIsEmpty(xTlcContent[iTlc]))
+				nTlcStart = iTlc
+			else
+				exit
+			end
+		end
+		if nTlcStart > 0
+			@oList.RemoveSection(1, nTlcStart)
+		end
+	end
+		def TrimLeftCSQ(pxCaseSensitive)
+			this.TrimLeftCS(pxCaseSensitive)
+			return this
+		end
+	# Removes the empty items at the start of the list, in place.
+	#
+	#   returns    nothing
+	#   note       the number 0, an empty or blank text and an empty sublist count as empty; the
+	#              last item is never removed
+	#   see        TrimmedLeft, Trim, TrimRight
+	def TrimLeft
+		this.TrimLeftCS(1)
+	end
+	# Returns a copy of the list without the empty items at its start, leaving the object unchanged.
+	#
+	#   returns    a list
+	#   see        TrimLeft
+	def TrimmedLeft
+		xO = new stzListTrimmer(@oList.Content())
+		xO.TrimLeftCS(1)
+		return xO.Content()
+	end
+	# Remove the trailing run of empty items (mutating).
+	def TrimRightCS(pxCaseSensitive)
+		xTrcContent = this.Content()
+		nTrcLen = Len(xTrcContent)
+		if nTrcLen < 1
+			return
+		end
+		nTrcEnd = 0
+		for iTrc = nTrcLen to 2 step -1
+			if StzIsTrue(this._TrimItemIsEmpty(xTrcContent[iTrc]))
+				nTrcEnd = iTrc
+			else
+				exit
+			end
+		end
+		if nTrcEnd > 0
+			@oList.RemoveSection(nTrcEnd, nTrcLen)
+		end
+	end
+	#-- "Empty"/trimmable test shared by TrimLeft/TrimRight (monolith parity):
+	#-- number 0, empty string, empty sublist, or a false-object.
+	def _TrimItemIsEmpty(pxItem)
+		if IsNumber(pxItem) and pxItem = 0
+			return 1
+		elseif IsString(pxItem) and ring_trim(pxItem) = ""
+			return 1
+		elseif IsList(pxItem) and Len(pxItem) = 0
+			return 1
+		elseif IsObject(pxItem) and StzIsTrue(@IsFalseObject(pxItem))
+			return 1
+		end
+		return 0
+	end
+		def TrimRightCSQ(pxCaseSensitive)
+			this.TrimRightCS(pxCaseSensitive)
+			return this
+		end
+	# Removes the empty items at the end of the list, in place.
+	#
+	#   returns    nothing
+	#   note       the number 0, an empty or blank text and an empty sublist count as empty; the
+	#              first item is never removed
+	#   see        TrimmedRight, Trim, TrimLeft
+	def TrimRight
+		this.TrimRightCS(1)
+	end
+	# Returns a copy of the list without the empty items at its end, leaving the object unchanged.
+	#
+	#   returns    a list
+	#   see        TrimRight
+	def TrimmedRight
+		xO = new stzListTrimmer(@oList.Content())
+		xO.TrimRightCS(1)
+		return xO.Content()
+	end
+	  #======================================================#
+	 #   TRIM SPECIFIC ITEM                                 #
+	#======================================================#
+
+	def TrimItemCS(pxItem, pxCaseSensitive)
+		this.TrimItemFromLeftCS(pxItem, pxCaseSensitive)
+		this.TrimItemFromRightCS(pxItem, pxCaseSensitive)
+	end
+		def TrimItemCSQ(pxItem, pxCaseSensitive)
+			this.TrimItemCS(pxItem, pxCaseSensitive)
+			return this
+		end
+	# Removes every repeat of one given item at both ends of the list, in place, comparing case-sensitively.
+	#
+	#   pItem      the item to strip from both ends
+	#   returns    nothing; use TrimItemQ to chain
+	#   note       TrimItem("x") on x X a x b x X removes only the first x: a trailing X is another
+	#              item; TrimItemCS(pItem, 0) ignores case
+	#   see        TrimItemFromLeft, TrimItemFromRight
+	def TrimItem(pxItem)
+		this.TrimItemCS(pxItem, 1)
+	end
+		def TrimItemQ(pxItem)
+			this.TrimItem(pxItem)
+			return this
+		end
+	def TrimItemFromLeftCS(pxItem, pxCaseSensitive)
+		if IsString(pxItem) and pxCaseSensitive = 1
+			nTilList = @oList._EngineListFromContent()
+			if not StzIsTrue(StzIsNullValue(nTilList))
+				StzEngineListTrimLeadingString(nTilList, pxItem)
+				@oList.UpdateWith(@oList._ContentFromEngineList(nTilList))
+				StzEngineListFree(nTilList)
+				return
+			end
+		end
+		xTilContent = this.Content()
+		nTilLen = Len(xTilContent)
+		nTilStart = 0
+		for iTil = 1 to nTilLen
+			if StzIsTrue(BothAreEqualCS(xTilContent[iTil], pxItem, pxCaseSensitive))
+				nTilStart = iTil
+			else
+				exit
+			end
+		end
+		if nTilStart > 0
+			@oList.RemoveSection(1, nTilStart)
+		end
+	end
+	# Removes every repeat of one given item from the start of the list, in place, comparing case-sensitively.
+	#
+	#   pItem      the item to strip from the start
+	#   returns    nothing
+	#   note       TrimItemFromLeftCS(pItem, 0) ignores case; a list of only that item is emptied
+	#   see        TrimItem, TrimItemFromRight
+	def TrimItemFromLeft(pxItem)
+		this.TrimItemFromLeftCS(pxItem, 1)
+	end
+	def TrimItemFromRightCS(pxItem, pxCaseSensitive)
+		if IsString(pxItem) and pxCaseSensitive = 1
+			nTirList = @oList._EngineListFromContent()
+			if not StzIsTrue(StzIsNullValue(nTirList))
+				StzEngineListTrimTrailingString(nTirList, pxItem)
+				@oList.UpdateWith(@oList._ContentFromEngineList(nTirList))
+				StzEngineListFree(nTirList)
+				return
+			end
+		end
+		xTirContent = this.Content()
+		nTirLen = Len(xTirContent)
+		nTirEnd = 0
+		for iTir = nTirLen to 1 step -1
+			if StzIsTrue(BothAreEqualCS(xTirContent[iTir], pxItem, pxCaseSensitive))
+				nTirEnd = iTir
+			else
+				exit
+			end
+		end
+		if nTirEnd > 0
+			@oList.RemoveSection(nTirEnd, nTirLen)
+		end
+	end
+	# Removes every repeat of one given item from the end of the list, in place, comparing case-sensitively.
+	#
+	#   pItem      the item to strip from the end
+	#   returns    nothing
+	#   note       TrimItemFromRightCS(pItem, 0) ignores case; a list of only that item is emptied
+	#   see        TrimItem, TrimItemFromLeft
+	def TrimItemFromRight(pxItem)
+		this.TrimItemFromRightCS(pxItem, 1)
+	end
+	  #======================================================#
+	 #   COMPACT (REMOVE ALL EMPTY ITEMS)                    #
+	#======================================================#
+
+	# Removes from the whole list the blank texts and the empty sublists, in place, and keeps everything else.
+	#
+	#   returns    nothing; use CompactQ to chain
+	#   note       the number 0 is kept, unlike Trim
+	#   see        Compacted, StripNulls
+	#@ aka  Remove the blank strings (whitespace-only) and empty sublists throughout the list (mutating).
+	def Compact
+		xCpContent = this.Content()
+		nCpLen = Len(xCpContent)
+		xCpResult = []
+
+		for iCp = 1 to nCpLen
+			if IsString(xCpContent[iCp])
+				if ring_trim(xCpContent[iCp]) != ""
+					@AddItem(xCpResult, xCpContent[iCp])
+				end
+			elseif IsList(xCpContent[iCp])
+				if Len(xCpContent[iCp]) > 0
+					@AddItem(xCpResult, xCpContent[iCp])
+				end
+			else
+				@AddItem(xCpResult, xCpContent[iCp])
+			end
+		end
+
+		@oList.Update(xCpResult)
+	end
+		def CompactQ
+			this.Compact()
+			return this
+		end
+	# Returns a copy of the list without its blank texts and empty sublists, leaving the object unchanged.
+	#
+	#   returns    a list
+	#   see        Compact
+	def Compacted
+		xO = new stzListTrimmer(@oList.Content())
+		xO.Compact()
+		return xO.Content()
+	end
+	  #======================================================#
+	 #   SQUEEZE (REMOVE CONSECUTIVE DUPLICATE EMPTY ITEMS) #
+	#======================================================#
+
+	# Reduces each run of blank texts to the first of them, in place.
+	#
+	#   returns    nothing; use SqueezeQ to chain
+	#   note       only texts count; a run mixing "" and "  " keeps the first one as it is
+	#   see        Squeezed, Compact
+	#@ aka  Collapse each consecutive run of blank strings to a single one (mutating).
+	def Squeeze
+		xSqContent = this.Content()
+		nSqLen = Len(xSqContent)
+		if nSqLen < 2
+			return
+		end
+
+		xSqResult = [ xSqContent[1] ]
+		for iSq = 2 to nSqLen
+			bSqEmpty1 = (IsString(xSqContent[iSq-1]) and ring_trim(xSqContent[iSq-1]) = "")
+			bSqEmpty2 = (IsString(xSqContent[iSq]) and ring_trim(xSqContent[iSq]) = "")
+			if not (bSqEmpty1 and bSqEmpty2)
+				@AddItem(xSqResult, xSqContent[iSq])
+			end
+		end
+
+		@oList.Update(xSqResult)
+	end
+		def SqueezeQ
+			this.Squeeze()
+			return this
+		end
+	# Returns a copy of the list with each run of blank texts reduced to one, leaving the object unchanged.
+	#
+	#   returns    a list
+	#   see        Squeeze
+	def Squeezed
+		xO = new stzListTrimmer(@oList.Content())
+		xO.Squeeze()
+		return xO.Content()
+	end
+	  #======================================================#
+	 #   STRIP NULLS (REMOVE NULLS AND EMPTY STRINGS)      #
+	#======================================================#
+
+	# Removes the empty texts from the whole list, in place; a text of spaces is kept.
+	#
+	#   returns    nothing; use StripNullsQ to chain
+	#   note       Compact removes blank texts too
+	#   see        NullsStripped, Compact
+	def StripNulls
+		xSnContent = this.Content()
+		nSnLen = Len(xSnContent)
+		xSnResult = []
+
+		for iSn = 1 to nSnLen
+			if IsString(xSnContent[iSn])
+				if xSnContent[iSn] != "" and xSnContent[iSn] != ""
+					@AddItem(xSnResult, xSnContent[iSn])
+				end
+			elseif StzIsTrue(IsEmpty(xSnContent[iSn]))
+				# skip
+			else
+				@AddItem(xSnResult, xSnContent[iSn])
+			end
+		end
+
+		@oList.Update(xSnResult)
+	end
+		def StripNullsQ
+			this.StripNulls()
+			return this
+		end
+	# Returns a copy of the list without its empty texts, leaving the object unchanged.
+	#
+	#   returns    a list
+	#   see        StripNulls
+	def NullsStripped
+		xO = new stzListTrimmer(@oList.Content())
+		xO.StripNulls()
+		return xO.Content()
+	end
+	  #======================================================#
+	 #   TRIM TO SIZE (KEEP ONLY FIRST N ITEMS)            #
+	#======================================================#
+
+	# Keeps only the first n items of the list, in place.
+	#
+	#   n          how many items to keep
+	#   returns    nothing; use TrimToSizeQ to chain
+	#   note       an n larger than the list changes nothing; 0 or a negative n empties the list
+	#              without an error
+	#   see        TrimmedToSize
+	def TrimToSize(xN)
+		xTtsContent = this.Content()
+		nTtsLen = Len(xTtsContent)
+		if xN >= nTtsLen
+			return
+		end
+
+		xTtsResult = []
+		for iTts = 1 to xN
+			@AddItem(xTtsResult, xTtsContent[iTts])
+		end
+
+		@oList.Update(xTtsResult)
+	end
+		def TrimToSizeQ(xN)
+			this.TrimToSize(xN)
+			return this
+		end
+	# Returns the first n items of the list, leaving the object unchanged.
+	#
+	#   n          how many items to keep
+	#   returns    a list; the whole list when n is larger
+	#   see        TrimToSize
+	def TrimmedToSize(xN)
+		xTtdsContent = this.Content()
+		nTtdsLen = Len(xTtdsContent)
+		if xN >= nTtdsLen
+			return xTtdsContent
+		end
+		xTtdsResult = []
+		for iTtds = 1 to xN
+			@AddItem(xTtdsResult, xTtdsContent[iTtds])
+		end
+		return xTtdsResult
+	end
+	  #======================================================#
+	 #   TRIM WHERE (REMOVE ITEMS MATCHING CONDITION)       #
+	#======================================================#
+
+	def TrimW(pxCondition)
+		tTwNegated = "not (" + _StzStripBraces(pxCondition) + ")"
+		xTwResult = @oList.Filter(tTwNegated)
+		@oList.Update(xTwResult)
+	end
+		def TrimWQ(pxCondition)
+			this.TrimW(pxCondition)
+			return this
+		end
+	def TrimmedW(pxCondition)
+		xO = new stzListTrimmer(@oList.Content())
+		xO.TrimW(pxCondition)
+		return xO.Content()
+	end
+end

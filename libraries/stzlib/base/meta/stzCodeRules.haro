@@ -1221,7 +1221,7 @@ func _StzCheckValueCalls(ptSource)
 			# _StzIsIdentChar's alphabet (it lives in stzListFunc.ring and is
 			# reused rather than redefined -- a second definition is a C22 that
 			# takes the whole library's load down with it), so add it here.
-			if bDef and (_StzIsIdentChar(tNext) or tNext = "@")
+			if bDef and (StzIsTrue(_StzIsIdentChar(tNext)) or tNext = "@")
 				vOut + [ [:rule, :value_called_as_function], [:line, i],
 				           [:severity, :error],
 				           [:message, "a definition NAME does not end where its" +

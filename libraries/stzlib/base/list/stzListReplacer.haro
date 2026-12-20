@@ -1,0 +1,1075 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTREPLACER            #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List replacer subclass -- replacing items,  #
+#                  sections, ranges, occurrences.               #
+#                  For aliases, use stzListReplacerXT.          #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Changes the items of a list in place: one item, every occurrence of a value, a section, or a chosen set of positions.
+#
+# Reach for it when you need to rewrite part of a list and keep the object: the methods act on the
+# held list and return nothing, so read the result with Content. Replace by value
+# (ReplaceAllOccurrences, ReplaceFirstOccurrence, ReplaceNthOccurrence), by position
+# (ReplaceAnyItemAtPosition, ReplaceAnyItemAtPositions), by section (ReplaceSection puts one item,
+# ReplaceSectionByMany splices several) or by a condition (ReplaceItemsW). The ...ByMany forms take
+# a list of replacements: used in order, or round-robin in the XT forms. Text is compared with case,
+# and a position outside the list is skipped without an error. AllOccurrencesReplaced is the one
+# method that leaves the object alone and returns a changed copy.
+#
+#   receiver   o1 = new stzListReplacer([1, 2, 3, 2, 1])
+#   example    o1.ReplaceAllOccurrences(2, 9)
+#              ? @@( o1.Content() )
+#              #--> [ 1, 9, 3, 9, 1 ]
+#              o1.ReplaceFirstOccurrence(1, 0)
+#              ? @@( o1.Content() )
+#              #--> [ 0, 9, 3, 9, 1 ]
+#              o1.ReplaceSectionByMany(2, 4, [7, 8])
+#              ? @@( o1.Content() )
+#              #--> [ 0, 7, 8, 1 ]
+#   see        stzList, stzListFinder
+class stzListReplacer from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a replacer over a list or over a stzList object; anything else raises an error.
+	#
+	#   pListOrObj   a list, or a stzList object, whose items will be changed
+	#   returns      nothing; the object is built
+	#   note         a list is wrapped in a new stzList; the error text is Can't create
+	#                stzListReplacer! Parameter must be a list or stzList object.
+	#   see          Content, NumberOfItems
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListReplacer! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the list as it stands after the changes made so far.
+	#
+	#   returns    a list
+	#   see        NumberOfItems, AllOccurrencesReplaced
+	def Content
+		return @oList.Content()
+	end
+	# Returns how many items the list has.
+	#
+	#   returns    a number
+	#   see        Content, IsEmpty
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# Returns TRUE if the list has no item.
+	#
+	#   returns    TRUE or FALSE
+	#   see        NumberOfItems
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	  #=========================================#
+	 #   REPLACING ALL ITEMS WITH A NEW ITEM   #
+	#=========================================#
+
+	# Sets every item of the list to the new item, whatever it was.
+	#
+	#   pNewItem   the item every position receives
+	#   returns    nothing; the list is changed in place
+	#   note       ["a","b"] with "x" gives ["x","x"]
+	#   see        ReplaceAllOccurrences, ReplaceAnyItemAtPositions
+	def ReplaceAllItems(pxNewItem)
+
+		nLen = this.NumberOfItems()
+		xContent = this.Content()
+
+		for @i = 1 to nLen
+			xContent[@i] = pxNewItem
+		end
+
+		@oList.UpdateWith(xContent)
+	end
+		def ReplaceAllItemsQ(pxNewItem)
+			this.ReplaceAllItems(pxNewItem)
+			return this
+		end
+	  #-------------------------------------------#
+	 #   REPLACING ALL OCCURRENCES OF AN ITEM    #
+	#-------------------------------------------#
+
+	def ReplaceAllOccurrencesCS(pxItem, pxNewItem, pxCaseSensitive)
+
+		if CheckingParams()
+			if IsList(pxItem) and IsOfNamedParamList(pxItem)
+				pxItem = pxItem[2]
+			end
+		end
+
+		# Engine fast path via string-direct variant (sidesteps the
+		# cross-DLL handle-table issue: the engine creates the StzValue
+		# inside stz_list.dll, so no cross-DLL handle lookup is needed).
+		if IsString(pxItem) and IsString(pxNewItem)
+			xRpAll = @oList._EngineListFromContent()
+			if not StzIsTrue(StzIsNullValue(xRpAll))
+				xRpCs = 1
+				if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
+					xRpCs = pxCaseSensitive[2]
+				elseif IsNumber(pxCaseSensitive)
+					xRpCs = pxCaseSensitive
+				end
+				StzEngineListReplaceAllStringCS(xRpAll, pxItem, pxNewItem, xRpCs)
+				@oList.UpdateWith(@oList._ContentFromEngineList(xRpAll))
+				StzEngineListFree(xRpAll)
+				return
+			end
+		end
+
+		# Fallback for non-string types
+		viRpPos = @oList.FindAllCS(pxItem, pxCaseSensitive)
+		nRpLen = Len(viRpPos)
+
+		for iRp = 1 to nRpLen
+			this.ReplaceAnyItemAtPositionCS(viRpPos[iRp], pxNewItem, pxCaseSensitive)
+		end
+	end
+		def ReplaceAllOccurrencesCSQ(pxItem, pxNewItem, pxCaseSensitive)
+			this.ReplaceAllOccurrencesCS(pxItem, pxNewItem, pxCaseSensitive)
+			return this
+		end
+		def ReplaceAllCS(pxItem, pxNewItem, pxCaseSensitive)
+			this.ReplaceAllOccurrencesCS(pxItem, pxNewItem, pxCaseSensitive)
+		end
+		def ReplaceCS(pxItem, pxNewItem, pxCaseSensitive)
+			if IsList(pxItem) and IsEachNamedParamList(pxItem)
+				pxItem = pxItem[2]
+			end
+			this.ReplaceAllOccurrencesCS(pxItem, pxNewItem, pxCaseSensitive)
+		end
+	# Swaps every item equal to pItem for the new item; text is compared with case.
+	#
+	#   pItem      the item to look for
+	#   pNewItem   the item put in its place
+	#   returns    nothing; the list is changed in place
+	#   note       ["a","b","a","A"] with "a" -> "z" gives ["z","b","z","A"], and a list item such
+	#              as [1] can be replaced by a list [7,8]
+	#   see        ReplaceFirstOccurrence, ReplaceLastOccurrence, AllOccurrencesReplaced
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def ReplaceAllOccurrences(pxItem, pxNewItem)
+		this.ReplaceAllOccurrencesCS(pxItem, pxNewItem, 1)
+	end
+		def ReplaceAllOccurrencesQ(pxItem, pxNewItem)
+			this.ReplaceAllOccurrences(pxItem, pxNewItem)
+			return this
+		end
+		# Swaps every item equal to pItem for the new item; text is compared with case.
+		#
+		#   pItem      the item to look for
+		#   pNewItem   the item put in its place
+		#   returns    nothing; the list is changed in place
+		#   note       it does what ReplaceAllOccurrences does
+		#   see        ReplaceAllOccurrences, ReplaceFirstOccurrence
+		def ReplaceAll(pxItem, pxNewItem)
+			this.ReplaceAllOccurrences(pxItem, pxNewItem)
+		end
+		# Swaps every item equal to pItem for the new item; pItem can be written :Each = item.
+		#
+		#   pItem      the item to look for, or :Each = item
+		#   pNewItem   the item put in its place
+		#   returns    nothing; the list is changed in place
+		#   note       text is compared with case
+		#   see        ReplaceAllOccurrences, ReplaceFirstOccurrence
+		def Replace(pxItem, pxNewItem)
+			if IsList(pxItem) and IsEachNamedParamList(pxItem)
+				pxItem = pxItem[2]
+			end
+			this.ReplaceAllOccurrences(pxItem, pxNewItem)
+		end
+	def AllOccurrencesReplacedCS(pxItem, pxNewItem, pxCaseSensitive)
+		# Was @oList.Copy().ReplaceAllOccurrencesCSQ -- not on core stzList
+		oAor = new stzListReplacer(@oList.Content())
+		oAor.ReplaceAllOccurrencesCS(pxItem, pxNewItem, pxCaseSensitive)
+		return oAor.Content()
+	end
+	# Returns a copy of the list with every item equal to pItem swapped for the new item, leaving the object unchanged.
+	#
+	#   pItem      the item to look for
+	#   pNewItem   the item put in its place
+	#   returns    a list
+	#   note       unlike ReplaceAllOccurrences, Content still shows the old list afterwards
+	#   see        ReplaceAllOccurrences, Content
+	def AllOccurrencesReplaced(pxItem, pxNewItem)
+		return this.AllOccurrencesReplacedCS(pxItem, pxNewItem, 1)
+	end
+	  #==================================================#
+	 #   REPLACING ANY ITEM AT A GIVEN POSITION         #
+	#==================================================#
+
+	def ReplaceAnyItemAtPositionCS(xN, pxNewItem, pxCaseSensitive)
+		# Engine fast path for strings via the new SetString variant
+		# (string-direct, no cross-DLL handle lookup).
+		if IsString(pxNewItem)
+			nRapList = @oList._EngineListFromContent()
+			if not StzIsTrue(StzIsNullValue(nRapList))
+				StzEngineListSetString(nRapList, xN, pxNewItem)
+				@oList.UpdateWith(@oList._ContentFromEngineList(nRapList))
+				StzEngineListFree(nRapList)
+				return
+			end
+		end
+
+		# Fallback: direct Ring assignment
+		xRapContent = this.Content()
+		if xN >= 1 and xN <= Len(xRapContent)
+			xRapContent[xN] = pxNewItem
+			@oList.UpdateWith(xRapContent)
+		end
+	end
+		def ReplaceAnyItemAtPositionCSQ(xN, pxNewItem, pxCaseSensitive)
+			this.ReplaceAnyItemAtPositionCS(xN, pxNewItem, pxCaseSensitive)
+			return this
+		end
+	# Puts the new item at position n, whatever is there; a position outside the list changes nothing.
+	#
+	#   n          the position, counted from 1
+	#   pNewItem   the item to put there
+	#   returns    nothing; the list is changed in place
+	#   note       no error is raised for a position such as 9 on a five-item list
+	#   see        ReplaceThisItemAt, ReplaceAnyItemAtPositions
+	def ReplaceAnyItemAtPosition(xN, pxNewItem)
+		this.ReplaceAnyItemAtPositionCS(xN, pxNewItem, 1)
+	end
+		def ReplaceAnyItemAtPositionQ(xN, pxNewItem)
+			this.ReplaceAnyItemAtPosition(xN, pxNewItem)
+			return this
+		end
+		# Puts the new item at position n, whatever is there; a position outside the list changes nothing.
+		#
+		#   n          the position, counted from 1
+		#   pNewItem   the item to put there
+		#   returns    nothing; the list is changed in place
+		#   note       it does what ReplaceAnyItemAtPosition does
+		#   see        ReplaceAnyItemAtPosition, ReplaceAt
+		def ReplaceItemAtPosition(xN, pxNewItem)
+			this.ReplaceAnyItemAtPosition(xN, pxNewItem)
+		end
+		# Puts the new item at position n, whatever is there; a position outside the list changes nothing.
+		#
+		#   n          the position, counted from 1
+		#   pNewItem   the item to put there
+		#   returns    nothing; the list is changed in place
+		#   note       it does what ReplaceAnyItemAtPosition does
+		#   see        ReplaceAnyItemAtPosition, ReplaceAnyItemAt
+		def ReplaceAt(xN, pxNewItem)
+			this.ReplaceAnyItemAtPosition(xN, pxNewItem)
+		end
+	  #============================================#
+	 #   REPLACING NTH OCCURRENCE OF AN ITEM     #
+	#============================================#
+
+	def ReplaceNthOccurrenceCS(xN, pxItem, pxNewItem, pxCaseSensitive)
+		nRnoPos = @oList.FindNthCS(xN, pxItem, pxCaseSensitive)
+		if nRnoPos > 0
+			this.ReplaceAnyItemAtPosition(nRnoPos, pxNewItem)
+		end
+	end
+		def ReplaceNthOccurrenceCSQ(xN, pxItem, pxNewItem, pxCaseSensitive)
+			this.ReplaceNthOccurrenceCS(xN, pxItem, pxNewItem, pxCaseSensitive)
+			return this
+		end
+	# Swaps the n-th item equal to pItem for the new item, counting from the start; text is compared with case.
+	#
+	#   n          which occurrence, counted from 1
+	#   pItem      the item to look for
+	#   pNewItem   the item put in its place
+	#   returns    nothing; the list is changed in place
+	#   note       when there are fewer than n occurrences nothing changes
+	#   see        ReplaceFirstOccurrence, ReplaceLastOccurrence, ReplaceNextNthOccurrence
+	def ReplaceNthOccurrence(xN, pxItem, pxNewItem)
+		this.ReplaceNthOccurrenceCS(xN, pxItem, pxNewItem, 1)
+	end
+		def ReplaceNthOccurrenceQ(xN, pxItem, pxNewItem)
+			this.ReplaceNthOccurrence(xN, pxItem, pxNewItem)
+			return this
+		end
+	  #================================================#
+	 #   REPLACING FIRST OCCURRENCE OF AN ITEM        #
+	#================================================#
+
+	def ReplaceFirstOccurrenceCS(pxItem, pxNewItem, pxCaseSensitive)
+		this.ReplaceNthOccurrenceCS(1, pxItem, pxNewItem, pxCaseSensitive)
+	end
+		def ReplaceFirstOccurrenceCSQ(pxItem, pxNewItem, pxCaseSensitive)
+			this.ReplaceFirstOccurrenceCS(pxItem, pxNewItem, pxCaseSensitive)
+			return this
+		end
+	# Swaps the first item equal to pItem for the new item; text is compared with case.
+	#
+	#   pItem      the item to look for
+	#   pNewItem   the item put in its place
+	#   returns    nothing; the list is changed in place
+	#   note       when pItem is absent nothing changes
+	#   see        ReplaceLastOccurrence, ReplaceNthOccurrence, ReplaceAllOccurrences
+	def ReplaceFirstOccurrence(pxItem, pxNewItem)
+		this.ReplaceFirstOccurrenceCS(pxItem, pxNewItem, 1)
+	end
+		def ReplaceFirstOccurrenceQ(pxItem, pxNewItem)
+			this.ReplaceFirstOccurrence(pxItem, pxNewItem)
+			return this
+		end
+	  #================================================#
+	 #   REPLACING LAST OCCURRENCE OF AN ITEM         #
+	#================================================#
+
+	def ReplaceLastOccurrenceCS(pxItem, pxNewItem, pxCaseSensitive)
+		viRloPos = @oList.FindAllCS(pxItem, pxCaseSensitive)
+		nRloLen = Len(viRloPos)
+		if nRloLen > 0
+			this.ReplaceAnyItemAtPosition(viRloPos[nRloLen], pxNewItem)
+		end
+	end
+		def ReplaceLastOccurrenceCSQ(pxItem, pxNewItem, pxCaseSensitive)
+			this.ReplaceLastOccurrenceCS(pxItem, pxNewItem, pxCaseSensitive)
+			return this
+		end
+	# Swaps the last item equal to pItem for the new item; text is compared with case.
+	#
+	#   pItem      the item to look for
+	#   pNewItem   the item put in its place
+	#   returns    nothing; the list is changed in place
+	#   note       when pItem is absent nothing changes
+	#   see        ReplaceFirstOccurrence, ReplaceNthOccurrence, ReplaceAllOccurrences
+	def ReplaceLastOccurrence(pxItem, pxNewItem)
+		this.ReplaceLastOccurrenceCS(pxItem, pxNewItem, 1)
+	end
+		def ReplaceLastOccurrenceQ(pxItem, pxNewItem)
+			this.ReplaceLastOccurrence(pxItem, pxNewItem)
+			return this
+		end
+	  #=====================================#
+	 #   REPLACING MANY ITEMS AT ONCE     #
+	#=====================================#
+
+	def ReplaceManyCS(pxItems, pxNewItem, pxCaseSensitive)
+		pxNewItem = this._RpVal(pxNewItem)		#-- strip :By/:With
+		nRmLen = Len(pxItems)
+		for iRm = 1 to nRmLen
+			this.ReplaceAllOccurrencesCS(pxItems[iRm], pxNewItem, pxCaseSensitive)
+		end
+	end
+		def ReplaceManyCSQ(pxItems, pxNewItem, pxCaseSensitive)
+			this.ReplaceManyCS(pxItems, pxNewItem, pxCaseSensitive)
+			return this
+		end
+	def ReplaceMany(pxItems, pxNewItem)
+		this.ReplaceManyCS(pxItems, pxNewItem, 1)
+	end
+		def ReplaceManyQ(pxItems, pxNewItem)
+			this.ReplaceMany(pxItems, pxNewItem)
+			return this
+		end
+	  #============================================#
+	 #   REPLACING A SECTION OF ITEMS            #
+	#============================================#
+
+	# Cuts the items from position n1 to n2 and puts ONE new item in their place, even when that item is a list.
+	#
+	#   n1         the first position of the section
+	#   n2         the last position of the section
+	#   pNewItem   the single item that takes the section place, or :By = item
+	#   returns    nothing; the list is changed in place
+	#   note       [1,2,3,2,1] with positions 2 to 4 and [7,8] gives [1,[7,8],1]; n1 below 1 is read
+	#              as 1 and n2 past the end as the last position
+	#   see        ReplaceSectionByMany, ReplaceAnyItemAtPositions
+	#@ aka  -- ReplaceSection: the section [n1..n2] is replaced by ONE new item -- -- if that item is a list, it is inserted as a SINGLE element. This is -- the canonical Softanza semantics (see ReplaceSectionByMany to splice).
+	def ReplaceSection(xN1, xN2, pxNewItem)
+		if IsList(pxNewItem) and Len(pxNewItem) = 2 and IsString(pxNewItem[1]) and
+		   (Lower(pxNewItem[1]) = "by" or Lower(pxNewItem[1]) = "with")
+			pxNewItem = pxNewItem[2]
+		end
+
+		xRsContent = this.Content()
+		nRsLen = Len(xRsContent)
+		if xN1 < 1 xN1 = 1 end
+		if xN2 > nRsLen xN2 = nRsLen end
+
+		xRsResult = []
+		for iRsPre = 1 to xN1 - 1
+			@AddItem(xRsResult, xRsContent[iRsPre])
+		end
+
+		@AddItem(xRsResult, pxNewItem)
+
+		for iRsPost = xN2 + 1 to nRsLen
+			@AddItem(xRsResult, xRsContent[iRsPost])
+		end
+
+		@oList.UpdateWith(xRsResult)
+	end
+		def ReplaceSectionQ(xN1, xN2, pxNewItem)
+			this.ReplaceSection(xN1, xN2, pxNewItem)
+			return this
+		end
+	#-- ReplaceSectionByMany: the section [n1..n2] is replaced by SPLICING
+	#-- the items of paNewItems in place (flattened one level into the list).
+	def ReplaceSectionByManyCS(xN1, xN2, pxNewItems, pxCaseSensitive)
+		if IsList(pxNewItems) and Len(pxNewItems) = 2 and IsString(pxNewItems[1]) and
+		   (Lower(pxNewItems[1]) = "by" or Lower(pxNewItems[1]) = "with")
+			pxNewItems = pxNewItems[2]
+		end
+
+		xRsContent = this.Content()
+		nRsLen = Len(xRsContent)
+		if xN1 < 1 xN1 = 1 end
+		if xN2 > nRsLen xN2 = nRsLen end
+
+		xRsResult = []
+		for iRsPre = 1 to xN1 - 1
+			@AddItem(xRsResult, xRsContent[iRsPre])
+		end
+
+		nRsNewLen = Len(pxNewItems)
+		for iRsNew = 1 to nRsNewLen
+			@AddItem(xRsResult, pxNewItems[iRsNew])
+		end
+
+		for iRsPost = xN2 + 1 to nRsLen
+			@AddItem(xRsResult, xRsContent[iRsPost])
+		end
+
+		@oList.UpdateWith(xRsResult)
+	end
+	# Cuts the items from position n1 to n2 and splices the given items in their place, one level flat.
+	#
+	#   n1           the first position of the section
+	#   n2           the last position of the section
+	#   paNewItems   the items to splice in, or :By = list
+	#   returns      nothing; the list is changed in place
+	#   note         [1,2,3,2,1] with positions 2 to 4 and [7,8] gives [1,7,8,1]; n1 below 1 is read
+	#                as 1 and n2 past the end as the last position
+	#   see          ReplaceSection, ReplaceManyByMany
+	def ReplaceSectionByMany(xN1, xN2, pxNewItems)
+		this.ReplaceSectionByManyCS(xN1, xN2, pxNewItems, 1)
+	end
+		def ReplaceSectionByManyQ(xN1, xN2, pxNewItems)
+			this.ReplaceSectionByMany(xN1, xN2, pxNewItems)
+			return this
+		end
+	#-- Back-compat alias: the old ReplaceSectionCS spliced; keep that as the
+	#-- by-many CS variant so any existing caller is unaffected.
+	def ReplaceSectionCS(xN1, xN2, pxNewItems, pxCaseSensitive)
+		this.ReplaceSectionByManyCS(xN1, xN2, pxNewItems, pxCaseSensitive)
+	end
+	  #============================================#
+	 #   REPLACING MANY ITEMS BY MANY             #
+	#============================================#
+
+	def ReplaceManyByManyCS(pxItems, pxNewItems, pxCaseSensitive)
+		pxNewItems = this._RpVal(pxNewItems)
+
+		if not (IsList(pxItems) and IsList(pxNewItems))
+			return
+		end
+
+		nRmbmItemsLen = Len(pxItems)
+		nRmbmNewLen = Len(pxNewItems)
+		if nRmbmItemsLen = 0 or nRmbmNewLen = 0
+			return
+		end
+
+		# Non-XT contract: distinct 1-to-1 -- needle[i] -> replacement[i],
+		# replacing ALL occurrences of that needle. Sizes must match.
+		if nRmbmItemsLen != nRmbmNewLen
+			StzRaise("Incorrect values! paItems and paNewItems must have the same size.")
+		end
+
+		for iRmbm = 1 to nRmbmItemsLen
+			this.ReplaceAllOccurrencesCS(pxItems[iRmbm], pxNewItems[iRmbm], pxCaseSensitive)
+		end
+	end
+		def ReplaceManyByManyCSQ(pxItems, pxNewItems, pxCaseSensitive)
+			this.ReplaceManyByManyCS(pxItems, pxNewItems, pxCaseSensitive)
+			return this
+		end
+	# Swaps each item of paItems for the item at the same place in paNewItems, everywhere in the list.
+	#
+	#   paItems      the items to look for
+	#   paNewItems   the items that replace them, one for one
+	#   returns      nothing; the list is changed in place
+	#   note         the two lists must have the same size, otherwise the error Incorrect values!
+	#                paItems and paNewItems must have the same size. is raised; an empty list on
+	#                either side does nothing
+	#   see          ReplaceAllOccurrences, ReplaceByMany
+	def ReplaceManyByMany(pxItems, pxNewItems)
+		this.ReplaceManyByManyCS(pxItems, pxNewItems, 1)
+	end
+		def ReplaceManyByManyQ(pxItems, pxNewItems)
+			this.ReplaceManyByMany(pxItems, pxNewItems)
+			return this
+		end
+	def ReplaceManyByManyCSXT(pxItems, pxNewItems, pxCaseSensitive)
+		# XT version: if paNewItems is shorter, it cycles; if longer, it truncates
+		if IsList(pxNewItems) and Len(pxNewItems) > 0
+			if IsString(pxNewItems[1]) and
+			   (pxNewItems[1] = :by or pxNewItems[1] = :with or pxNewItems[1] = :by or pxNewItems[1] = :with)
+				pxNewItems = pxNewItems[2]
+			end
+		end
+
+		nRmbmxtItemsLen = Len(pxItems)
+		nRmbmxtNewLen = Len(pxNewItems)
+
+		if nRmbmxtItemsLen = 0 or nRmbmxtNewLen = 0
+			return
+		end
+
+		# Walk once, collect matched positions in occurrence order.
+		xRmbmxtContent = this.Content()
+		nRmbmxtLen = Len(xRmbmxtContent)
+		viRmbmxtPos = []
+		for iRmbmxt = 1 to nRmbmxtLen
+			if StzIsTrue(this._RpIn(xRmbmxtContent[iRmbmxt], pxItems, pxCaseSensitive))
+				viRmbmxtPos + iRmbmxt
+			end
+		end
+
+		nRmbmxtMatched = Len(viRmbmxtPos)
+		if nRmbmxtMatched = 0
+			return
+		end
+
+		# XT: cycle the palette across ALL matched occurrences, in order.
+		for iRmbmxt2 = 1 to nRmbmxtMatched
+			nRmbmxtIdx = ((iRmbmxt2 - 1) % nRmbmxtNewLen) + 1
+			xRmbmxtContent[ viRmbmxtPos[iRmbmxt2] ] = pxNewItems[nRmbmxtIdx]
+		end
+
+		@oList.UpdateWith(xRmbmxtContent)
+	end
+	def ReplaceManyByManyXT(pxItems, pxNewItems)
+		this.ReplaceManyByManyCSXT(pxItems, pxNewItems, 1)
+	end
+	  #====================================================#
+	 #   POSITIONAL REPLACERS (ported from the monolith)  #
+	#====================================================#
+
+	#-- strip a :By / :With / :Using named-param wrapper
+	def _RpVal(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1])
+			tC = Lower(xP[1])
+			if tC = "by" or tC = "with" or tC = "using"
+				return xP[2]
+			end
+		end
+		return xP
+	end
+	#-- value equality honoring case-sensitivity (UTF-8 safe via the engine)
+	def _RpEq(pxA, pxB, pxCaseSensitive)
+		if IsString(pxA) and IsString(pxB) and pxCaseSensitive = 0
+			return StzLower(pxA) = StzLower(pxB)
+		end
+		return pxA = pxB
+	end
+	def _RpIn(pxVal, pxItems, pxCaseSensitive)
+		nM = Len(pxItems)
+		for k = 1 to nM
+			if StzIsTrue(this._RpEq(pxVal, pxItems[k], pxCaseSensitive))
+				return 1
+			end
+		end
+		return 0
+	end
+	# Puts the new item at every given position; positions outside the list are skipped.
+	#
+	#   panPos     the positions, counted from 1
+	#   pNewItem   the item to put there, or :With = item
+	#   returns    nothing; the list is changed in place
+	#   note       [1,2,3,2,1] with [1,9] and 0 gives [0,2,3,2,1]
+	#   see        ReplaceAnyItemAtPosition, ReplaceThisItemAtPositions
+	#@ aka  -- Set whatever lives at each of panPos to pNewItem.
+	def ReplaceAnyItemAtPositions(pviPos, pxNewItem)
+		pxNewItem = this._RpVal(pxNewItem)
+		xA = this.Content()
+		nN = Len(xA)
+		nNp = Len(pviPos)
+		for i = 1 to nNp
+			xP = pviPos[i]
+			if xP >= 1 and xP <= nN
+				xA[xP] = pxNewItem
+			end
+		end
+		@oList.UpdateWith(xA)
+	end
+		# Puts the new item at every given position; positions outside the list are skipped.
+		#
+		#   panPos     the positions, counted from 1
+		#   pNewItem   the item to put there, or :With = item
+		#   returns    nothing; the list is changed in place
+		#   note       it does what ReplaceAnyItemAtPositions does
+		#   see        ReplaceAnyItemAtPositions, ReplaceAtPositions
+		def ReplaceAnyItemsAtPositions(pviPos, pxNewItem)
+			this.ReplaceAnyItemAtPositions(pviPos, pxNewItem)
+		end
+		# Puts the new item at every given position; positions outside the list are skipped.
+		#
+		#   panPos     the positions, counted from 1
+		#   pNewItem   the item to put there, or :With = item
+		#   returns    nothing; the list is changed in place
+		#   note       it does what ReplaceAnyItemAtPositions does
+		#   see        ReplaceAnyItemAtPositions, ReplaceAtPositions
+		def ReplaceItemsAtPositions(pviPos, pxNewItem)
+			this.ReplaceAnyItemAtPositions(pviPos, pxNewItem)
+		end
+		# Puts the new item at every given position; positions outside the list are skipped.
+		#
+		#   panPos     the positions, counted from 1
+		#   pNewItem   the item to put there, or :With = item
+		#   returns    nothing; the list is changed in place
+		#   note       it does what ReplaceAnyItemAtPositions does
+		#   see        ReplaceAnyItemAtPositions, ReplaceItemsAtPositions
+		def ReplaceAtPositions(pviPos, pxNewItem)
+			this.ReplaceAnyItemAtPositions(pviPos, pxNewItem)
+		end
+	# Puts the new item at position n, whatever is there.
+	#
+	#   n          the position, counted from 1
+	#   pNewItem   the item to put there
+	#   returns    nothing; the list is changed in place
+	#   note       it is ReplaceAnyItemAtPositions with one position
+	#   see        ReplaceAnyItemAtPosition, ReplaceAnyItemAtPositions
+	#@ aka  -- Set the single position n to pNewItem (named-param aware).
+	def ReplaceAnyItemAt(xN, pxNewItem)
+		this.ReplaceAnyItemAtPositions([ xN ], pxNewItem)
+	end
+	#-- At each of panPos, replace ONLY if the item there equals pItem.
+	def ReplaceThisItemAtPositionsCS(pviPos, pxItem, pxNewItem, pxCaseSensitive)
+		pxNewItem = this._RpVal(pxNewItem)
+		xA = this.Content()
+		nN = Len(xA)
+		nNp = Len(pviPos)
+		for i = 1 to nNp
+			xP = pviPos[i]
+			if xP >= 1 and xP <= nN and StzIsTrue(this._RpEq(xA[xP], pxItem, pxCaseSensitive))
+				xA[xP] = pxNewItem
+			end
+		end
+		@oList.UpdateWith(xA)
+	end
+	# Puts the new item at the given positions, but only where the item now there equals pItem.
+	#
+	#   panPos     the positions to examine, counted from 1
+	#   pItem      the item that must be there
+	#   pNewItem   the item to put there, or :With = item
+	#   returns    nothing; the list is changed in place
+	#   note       text is compared with case; [1,2,3,2,1] with [1,2,3], 2 and 0 gives [1,0,3,2,1]
+	#   see        ReplaceTheseItemsAtPositions, ReplaceAnyItemAtPositions
+	def ReplaceThisItemAtPositions(pviPos, pxItem, pxNewItem)
+		this.ReplaceThisItemAtPositionsCS(pviPos, pxItem, pxNewItem, 1)
+	end
+	def ReplaceThisItemAtCS(xN, pxItem, pxNewItem, pxCaseSensitive)
+		this.ReplaceThisItemAtPositionsCS([ xN ], pxItem, pxNewItem, pxCaseSensitive)
+	end
+	# Puts the new item at position n, but only if the item now there equals pItem.
+	#
+	#   n          the position, counted from 1
+	#   pItem      the item that must be there
+	#   pNewItem   the item to put there
+	#   returns    nothing; the list is changed in place
+	#   note       at a position holding another item nothing changes
+	#   see        ReplaceThisItemAtPositions, ReplaceAnyItemAt
+	def ReplaceThisItemAt(xN, pxItem, pxNewItem)
+		this.ReplaceThisItemAtCS(xN, pxItem, pxNewItem, 1)
+	end
+	#-- At each of panPos, replace if the item there is a member of paItems.
+	def ReplaceTheseItemsAtPositionsCS(pviPos, pxItems, pxNewItem, pxCaseSensitive)
+		pxNewItem = this._RpVal(pxNewItem)
+		xA = this.Content()
+		nN = Len(xA)
+		nNp = Len(pviPos)
+		for i = 1 to nNp
+			xP = pviPos[i]
+			if xP >= 1 and xP <= nN and StzIsTrue(this._RpIn(xA[xP], pxItems, pxCaseSensitive))
+				xA[xP] = pxNewItem
+			end
+		end
+		@oList.UpdateWith(xA)
+	end
+	# Puts the new item at the given positions, but only where the item now there is one of paItems.
+	#
+	#   panPos     the positions to examine, counted from 1
+	#   paItems    the items that may be replaced
+	#   pNewItem   the item to put there, or :With = item
+	#   returns    nothing; the list is changed in place
+	#   note       text is compared with case; [1,2,3,2,1] with [1,2,3,4], [2,3] and 0 gives
+	#              [1,0,0,0,1]
+	#   see        ReplaceThisItemAtPositions, ReplaceAnyItemAtPositions
+	def ReplaceTheseItemsAtPositions(pviPos, pxItems, pxNewItem)
+		this.ReplaceTheseItemsAtPositionsCS(pviPos, pxItems, pxNewItem, 1)
+	end
+	#-- Replace the k-th occurrence of pItem with paNewItems[k] (in order).
+	def ReplaceByManyCS(pxItem, pxNewItems, pxCaseSensitive)
+		pxNewItems = this._RpVal(pxNewItems)
+		xPos = @oList.FindAllCS(pxItem, pxCaseSensitive)
+		nNp = Len(xPos)
+		nNn = Len(pxNewItems)
+		xA = this.Content()
+		for i = 1 to nNp
+			if i <= nNn
+				xA[ xPos[i] ] = pxNewItems[i]
+			end
+		end
+		@oList.UpdateWith(xA)
+	end
+	# Swaps the occurrences of pItem, in order, for the items of paNewItems, one each; extra occurrences are left alone.
+	#
+	#   pItem        the item to look for
+	#   paNewItems   the replacements, used in order
+	#   returns      nothing; the list is changed in place
+	#   note         [1,2,3,2,1] with 2 and [7,8] gives [1,7,3,8,1] and with [7] gives [1,7,3,2,1]
+	#   see          ReplaceItemByManyXT, ReplaceManyByMany, ReplaceOccurrencesByMany
+	def ReplaceByMany(pxItem, pxNewItems)
+		this.ReplaceByManyCS(pxItem, pxNewItems, 1)
+	end
+	#-- Cycling variant: paNewItems is reused round-robin across occurrences.
+	def ReplaceByManyCSXT(pxItem, pxNewItems, pxCaseSensitive)
+		pxNewItems = this._RpVal(pxNewItems)
+		xPos = @oList.FindAllCS(pxItem, pxCaseSensitive)
+		nNp = Len(xPos)
+		nNn = Len(pxNewItems)
+		if nNn = 0 return end
+		xA = this.Content()
+		for i = 1 to nNp
+			xIdx = ((i - 1) % nNn) + 1
+			xA[ xPos[i] ] = pxNewItems[xIdx]
+		end
+		@oList.UpdateWith(xA)
+	end
+	def ReplaceByManyXT(pxItem, pxNewItems)
+		this.ReplaceByManyCSXT(pxItem, pxNewItems, 1)
+	end
+		# Swaps the occurrences of pItem, in order, for the items of paNewItems, starting over when they run out.
+		#
+		#   pItem        the item to look for
+		#   paNewItems   the replacements, reused round-robin
+		#   returns      nothing; the list is changed in place
+		#   note         [1,2,3,2,1] with 2 and [7] gives [1,7,3,7,1]; with 1 and [7,8,9] gives
+		#                [7,2,3,2,8]
+		#   see          ReplaceByMany, ReplaceAtByManyXT
+		def ReplaceItemByManyXT(pxItem, pxNewItems)
+			this.ReplaceByManyXT(pxItem, pxNewItems)
+		end
+	# Puts the items of paNewItems, in order, at the given positions; surplus positions are left alone.
+	#
+	#   panPos       the positions, counted from 1
+	#   paNewItems   the items, one per position
+	#   returns      nothing; the list is changed in place
+	#   note         [1,2,3,2,1] with [1,3,5] and [7,8] gives [7,2,8,2,1]
+	#   see          ReplaceByMany, ReplaceAnyItemAtPositionsByMany
+	#@ aka  -- Replace items at the GIVEN positions with paNewItems consumed in order.
+	def ReplaceOccurrencesByMany(pviPos, pxNewItems)
+		xA = this.Content()
+		nN = Len(xA)
+		nNp = Len(pviPos)
+		nNn = Len(pxNewItems)
+		for i = 1 to nNp
+			if i <= nNn and pviPos[i] >= 1 and pviPos[i] <= nN
+				xA[ pviPos[i] ] = pxNewItems[i]
+			end
+		end
+		@oList.UpdateWith(xA)
+	end
+	#-- Cycling variant.
+	def ReplaceOccurrencesByManyXT(pviPos, pxNewItems)
+		xA = this.Content()
+		nN = Len(xA)
+		nNp = Len(pviPos)
+		nNn = Len(pxNewItems)
+		if nNn = 0 return end
+		for i = 1 to nNp
+			if pviPos[i] >= 1 and pviPos[i] <= nN
+				xIdx = ((i - 1) % nNn) + 1
+				xA[ pviPos[i] ] = pxNewItems[xIdx]
+			end
+		end
+		@oList.UpdateWith(xA)
+	end
+	  #=========================================================#
+	 #  POSITIONS x VALUE-FILTER x MANY (distribute / cycle)   #
+	#=========================================================#
+
+	def _RpHas(pxList, pxVal)
+		nN = Len(pxList)
+		for k = 1 to nN
+			if pxList[k] = pxVal return 1 end
+		end
+		return 0
+	end
+	def _RpDedup(pxList)
+		xRes = []
+		nN = Len(pxList)
+		for k = 1 to nN
+			if not StzIsTrue(this._RpHas(xRes, pxList[k]))
+				xRes + pxList[k]
+			end
+		end
+		return xRes
+	end
+	def _RpCycle(pxItems, nWanted)
+		xRes = []
+		nN = Len(pxItems)
+		if nN = 0 return xRes end
+		for k = 1 to nWanted
+			xRes + pxItems[ ((k - 1) % nN) + 1 ]
+		end
+		return xRes
+	end
+	#-- positions of panPos that hold pItem, kept in panPos order (intersection)
+	def _RpPosWithItem(pviPos, pxItem, pxCaseSensitive)
+		viItem = @oList.FindAllCS(pxItem, pxCaseSensitive)
+		xRes = []
+		nNp = Len(pviPos)
+		for i = 1 to nNp
+			if StzIsTrue(this._RpHas(viItem, pviPos[i])) and not StzIsTrue(this._RpHas(xRes, pviPos[i]))
+				xRes + pviPos[i]
+			end
+		end
+		return xRes
+	end
+	#-- At the panPos that hold pItem, replace the k-th such with paNewItems[k].
+	def ReplaceItemAtPositionsByManyCS(pviPos, pxItem, pxNewItems, pxCaseSensitive)
+		pxNewItems = this._RpVal(pxNewItems)
+		viPos = this._RpPosWithItem(pviPos, pxItem, pxCaseSensitive)
+		nLen = Len(viPos)
+		nNew = Len(pxNewItems)
+		xA = this.Content()
+		for i = 1 to nLen
+			if i <= nNew
+				xA[ viPos[i] ] = pxNewItems[i]
+			end
+		end
+		@oList.UpdateWith(xA)
+	end
+	# Puts the items of paNewItems, in order, at those given positions that hold pItem; surplus positions are left alone.
+	#
+	#   panPos       the positions to examine, counted from 1
+	#   pItem        the item that must be there
+	#   paNewItems   the replacements, used in order
+	#   returns      nothing; the list is changed in place
+	#   note         [1,2,3,2,1] with [2,4,5], 2 and [7,8] gives [1,7,3,8,1]
+	#   see          ReplaceTheseItemsAtPositionsByMany, ReplaceByMany
+	def ReplaceItemAtPositionsByMany(pviPos, pxItem, pxNewItems)
+		this.ReplaceItemAtPositionsByManyCS(pviPos, pxItem, pxNewItems, 1)
+	end
+	#-- XT: cycle (deduplicated) paNewItems across the matched positions.
+	def ReplaceItemAtPositionsByManyCSXT(pviPos, pxItem, pxNewItems, pxCaseSensitive)
+		pxNewItems = this._RpVal(pxNewItems)
+		viPos = this._RpPosWithItem(pviPos, pxItem, pxCaseSensitive)
+		nLen = Len(viPos)
+		if nLen = 0 return end
+		if Len(pxNewItems) != nLen
+			pxNewItems = this._RpDedup(pxNewItems)
+		end
+		xCyc = this._RpCycle(pxNewItems, nLen)
+		xA = this.Content()
+		for i = 1 to nLen
+			xA[ viPos[i] ] = xCyc[i]
+		end
+		@oList.UpdateWith(xA)
+	end
+	def ReplaceItemAtPositionsByManyXT(pviPos, pxItem, pxNewItems)
+		this.ReplaceItemAtPositionsByManyCSXT(pviPos, pxItem, pxNewItems, 1)
+	end
+	#-- These items: apply the per-item position-replace for each item in turn.
+	def ReplaceTheseItemsAtPositionsByManyCS(pviPos, pxItems, pxNewItems, pxCaseSensitive)
+		pxNewItems = this._RpVal(pxNewItems)
+		nI = Len(pxItems)
+		for i = 1 to nI
+			this.ReplaceItemAtPositionsByManyCS(pviPos, pxItems[i], pxNewItems, pxCaseSensitive)
+		end
+	end
+	# Does ReplaceItemAtPositionsByMany for each item of paItems in turn, each time giving paNewItems from their start.
+	#
+	#   panPos       the positions to examine, counted from 1
+	#   paItems      the items that may be replaced
+	#   paNewItems   the replacements, restarted for each item
+	#   returns      nothing; the list is changed in place
+	#   note         [1,2,3,2,1] with [1,2,3,4,5], [1,3] and [7,8,9] gives [7,2,7,2,8]
+	#   see          ReplaceItemAtPositionsByMany, ReplaceAnyItemAtPositionsByMany
+	def ReplaceTheseItemsAtPositionsByMany(pviPos, pxItems, pxNewItems)
+		this.ReplaceTheseItemsAtPositionsByManyCS(pviPos, pxItems, pxNewItems, 1)
+	end
+	def ReplaceTheseItemsAtPositionsByManyCSXT(pviPos, pxItems, pxNewItems, pxCaseSensitive)
+		pxNewItems = this._RpVal(pxNewItems)
+		nI = Len(pxItems)
+		for i = 1 to nI
+			this.ReplaceItemAtPositionsByManyCSXT(pviPos, pxItems[i], pxNewItems, pxCaseSensitive)
+		end
+	end
+	def ReplaceTheseItemsAtPositionsByManyXT(pviPos, pxItems, pxNewItems)
+		this.ReplaceTheseItemsAtPositionsByManyCSXT(pviPos, pxItems, pxNewItems, 1)
+	end
+	#-- Any item: zip positions <-> news (no value filter), truncating to shorter.
+	def ReplaceAnyItemAtPositionsByManyCS(pviPos, pxNewItems, pxCaseSensitive)
+		pxNewItems = this._RpVal(pxNewItems)
+		nMin = Len(pviPos)
+		if Len(pxNewItems) < nMin  nMin = Len(pxNewItems)  end
+		xA = this.Content()
+		nN = Len(xA)
+		for i = 1 to nMin
+			if pviPos[i] >= 1 and pviPos[i] <= nN
+				xA[ pviPos[i] ] = pxNewItems[i]
+			end
+		end
+		@oList.UpdateWith(xA)
+	end
+	# Puts the items of paNewItems at the given positions in order, whatever is there, stopping at the shorter of the two lists.
+	#
+	#   panPos       the positions, counted from 1
+	#   paNewItems   the items, one per position
+	#   returns      nothing; the list is changed in place
+	#   note         [1,2,3,2,1] with [1,3,5] and [7,8] gives [7,2,8,2,1]
+	#   see          ReplaceOccurrencesByMany, ReplaceAtByManyXT
+	def ReplaceAnyItemAtPositionsByMany(pviPos, pxNewItems)
+		this.ReplaceAnyItemAtPositionsByManyCS(pviPos, pxNewItems, 1)
+	end
+		# Puts the items of paNewItems at the given positions in order, whatever is there, stopping at the shorter of the two lists.
+		#
+		#   panPos       the positions, counted from 1
+		#   paNewItems   the items, one per position
+		#   returns      nothing; the list is changed in place
+		#   note         it does what ReplaceAnyItemAtPositionsByMany does
+		#   see          ReplaceAnyItemAtPositionsByMany, ReplaceOccurrencesByMany
+		def ReplaceAnyItemsAtPositionsByMany(pviPos, pxNewItems)
+			this.ReplaceAnyItemAtPositionsByMany(pviPos, pxNewItems)
+		end
+	#-- XT: cycle news across ALL given positions.
+	def ReplaceAnyItemAtPositionsByManyCSXT(pviPos, pxNewItems, pxCaseSensitive)
+		pxNewItems = this._RpVal(pxNewItems)
+		nNp = Len(pviPos)
+		if nNp = 0 or Len(pxNewItems) = 0 return end
+		xCyc = this._RpCycle(pxNewItems, nNp)
+		xA = this.Content()
+		nN = Len(xA)
+		for i = 1 to nNp
+			if pviPos[i] >= 1 and pviPos[i] <= nN
+				xA[ pviPos[i] ] = xCyc[i]
+			end
+		end
+		@oList.UpdateWith(xA)
+	end
+	def ReplaceAnyItemAtPositionsByManyXT(pviPos, pxNewItems)
+		this.ReplaceAnyItemAtPositionsByManyCSXT(pviPos, pxNewItems, 1)
+	end
+		def ReplaceAnyItemsAtPositionsByManyXT(pviPos, pxNewItems)
+			this.ReplaceAnyItemAtPositionsByManyXT(pviPos, pxNewItems)
+		end
+		# Puts the items of paNewItems at the given positions in order, starting over when they run out, whatever is there.
+		#
+		#   panPos       the positions, counted from 1
+		#   paNewItems   the items, reused round-robin
+		#   returns      nothing; the list is changed in place
+		#   note         [1,2,3,2,1] with [1,2,3,4] and [7,8] gives [7,8,7,8,1]
+		#   see          ReplaceAnyItemAtPositionsByMany, ReplaceItemByManyXT
+		def ReplaceAtByManyXT(pviPos, pxNewItems)
+			this.ReplaceAnyItemAtPositionsByManyXT(pviPos, pxNewItems)
+		end
+	  #==================================================#
+	 #  W-EXPRESSION + NEXT-NTH-OCCURRENCE REPLACERS    #
+	#==================================================#
+
+	#-- unwrap ANY 2-element named-param ([:keyword, value] -> value)
+	def _RpNamed(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1])
+			return xP[2]
+		end
+		return xP
+	end
+	#-- Replace every item matching the :Where boolean expr with the :By value.
+	#-- Matching positions come from the engine-backed FindAllW (@item placeholder).
+	def ReplaceW(pxWhere, pxBy)
+		xCond = this._RpNamed(pxWhere)
+		xVal  = this._RpNamed(pxBy)
+		xPos  = @oList.FindAllW(xCond)
+		this.ReplaceAnyItemAtPositions(xPos, xVal)
+	end
+		# Swaps every item that satisfies a condition written with @item for a new value.
+		#
+		#   pWhere     the condition, such as '@item > 1', or :Where = condition
+		#   pBy        the value put in place, or :By = value
+		#   returns    nothing; the list is changed in place
+		#   note       [1,2,3,2,1] with '@item > 1' and 0 gives [1,0,0,0,1]
+		#   see        ReplaceAllOccurrences, ReplaceAnyItemAtPositions
+		def ReplaceItemsW(pxWhere, pxBy)
+			this.ReplaceW(pxWhere, pxBy)
+		end
+	#-- Replace the n-th occurrence of pItem at or after position pnStartingAt.
+	def ReplaceNextNthOccurrenceCS(xN, pxItem, pxNewItem, pxStartingAt, pxCaseSensitive)
+		pxItem        = this._RpNamed(pxItem)
+		pxNewItem     = this._RpNamed(pxNewItem)
+		pxStartingAt = this._RpNamed(pxStartingAt)
+		xAll = @oList.FindAllCS(pxItem, pxCaseSensitive)
+		nNa  = Len(xAll)
+		nCnt = 0
+		xTarget = 0
+		for i = 1 to nNa
+			if xAll[i] >= pxStartingAt
+				nCnt++
+				if nCnt = xN
+					xTarget = xAll[i]
+					exit
+				end
+			end
+		end
+		if xTarget > 0
+			xA = this.Content()
+			xA[xTarget] = pxNewItem
+			@oList.UpdateWith(xA)
+		end
+	end
+	# Swaps the n-th item equal to pItem found at or after position pnStartingAt; text is compared with case.
+	#
+	#   n              which occurrence after the start, counted from 1
+	#   pItem          the item to look for
+	#   pNewItem       the item put in its place
+	#   pnStartingAt   the position where the search begins
+	#   returns        nothing; the list is changed in place
+	#   note           [1,2,3,2,1] with 1, 2, 9 and 3 gives [1,2,3,9,1] because the 2 at position 2
+	#                  lies before the start
+	#   see            ReplaceNthOccurrence, ReplaceFirstOccurrence
+	def ReplaceNextNthOccurrence(xN, pxItem, pxNewItem, pxStartingAt)
+		this.ReplaceNextNthOccurrenceCS(xN, pxItem, pxNewItem, pxStartingAt, 1)
+	end
+		def ReplaceNextNthOccurrenceST(xN, pxItem, pxNewItem, pxStartingAt)
+			this.ReplaceNextNthOccurrence(xN, pxItem, pxNewItem, pxStartingAt)
+		end
+		# Swaps the n-th item equal to pItem found at or after position pnStartingAt; text is compared with case.
+		#
+		#   n              which occurrence after the start, counted from 1
+		#   pItem          the item to look for
+		#   pNewItem       the item put in its place
+		#   pnStartingAt   the position where the search begins
+		#   returns        nothing; the list is changed in place
+		#   note           it does what ReplaceNextNthOccurrence does
+		#   see            ReplaceNextNthOccurrence, ReplaceNthOccurrence
+		def ReplaceNthNextOccurrenceST(xN, pxItem, pxNewItem, pxStartingAt)
+			this.ReplaceNextNthOccurrence(xN, pxItem, pxNewItem, pxStartingAt)
+		end
+end

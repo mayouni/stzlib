@@ -1,0 +1,490 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTSTRINGIFY           #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List stringify subclass -- converting list  #
+#                  items to strings, code representation,      #
+#                  singlification, and yield operations.        #
+#                  For aliases, use stzListStringifyXT.         #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Writes a list out as text: as Ring code, with every item a text, joined with a separator, or converted between numbers and texts and in case.
+#
+# It is the writing-out helper of stzList, which builds one over itself for its Stringify,
+# ToListInAString and ToListInAStringInShortForm methods; build one with new stzListStringify when
+# you only need a text form. It works on its own copy, so a stzList passed in is never changed. A
+# verb (Stringify, StringifyLists, StringifyObjects, Singlify) converts the held list in place and
+# returns nothing, its Q form returning the stringifier for chaining; the past-tense forms
+# (Stringified, ListsStringified, ObjectsStringified, Singlified) and the others (Lowercased,
+# Uppercased, NumbersToStrings, StringsToNumbers, Join, ToCode) return the result and leave the
+# stringifier alone. A number with decimals is written with two of them: 2.5 reads 2.50.
+# StringsToNumbers raises on a text that is not numeric, and Join turns a sublist into an empty
+# text. An object is written as the name of its variable, which is @noname when it has none. Hebrew,
+# Arabic and emoji items are texts like any other.
+#
+#   receiver   o1 = new stzListStringify([ "a", 12, 2.5, [ 1, "b" ] ])
+#   example    ? o1.ToCode()
+#              #--> [ "a", 12, 2.50, [ 1, "b" ] ]
+#              ? @@( o1.Stringified() )
+#              #--> [ "a", "12", "2.50", '[ 1, "b" ]' ]
+#              o2 = new stzListStringify([ "a", "b", 3, "c" ])
+#              ? o2.Join("-")
+#              #--> a-b-3-c
+#              o3 = new stzListStringify([ 3, 4, 5, 6 ])
+#              ? o3.ToListInAStringInShortForm()
+#              #--> 3:6
+#              o4 = new stzListStringify([ 1, 1, 2, 2, 2, 1 ])
+#              ? @@( o4.Singlified() )
+#              #--> [ 1, 2, 1 ]
+#              o5 = new stzListStringify([ "12", "3.5", 4 ])
+#              ? @@( o5.StringsToNumbers() )
+#              #--> [ 12, 3.50, 4 ]
+#              o6 = new stzListStringify([ "שלום", "😀", "x" ])
+#              ? o6.Join("|")
+#              #--> שלום|😀|x
+#   see        stzList, stzString, stzListFlattener
+class stzListStringify from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a stringifier over a list, given as a list or as a stzList object.
+	#
+	#   pListOrObj   the list to write out, or a stzList whose content is copied, any other value
+	#                raises an error
+	#   returns      nothing; the object is built
+	#   note         the stringifier works on its own copy: Stringify and its kin never change the
+	#                list or the stzList you passed in, so read the result with Content
+	#   see          Content, ToCode
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListStringify! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the list as it stands now, after the in-place conversions made so far.
+	#
+	#   returns    a list
+	#   see        NumberOfItems, Stringified
+	def Content
+		return @oList.Content()
+	end
+	# Returns how many items the list holds.
+	#
+	#   returns    a number
+	#   see        Content, IsEmpty
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# TRUE if the list holds no item.
+	#
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        NumberOfItems, Content
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	  #------------------------------------------------------------#
+	 #  TRANSFORMING THE LIST TO ITS REPRESENTATION IN RING CODE  #
+	#------------------------------------------------------------#
+
+	# Returns the list written as Ring code, in one text.
+	#
+	#   returns    a text
+	#   note       [ "a", 12, 2.5 ] gives the text [ "a", 12, 2.50 ], a number with decimals showing
+	#              two of them; ToCodeQ returns the text as a stzString
+	#   see        ComputableForm, ToListInAStringInShortForm
+	def ToCode
+		tTcResult = @@( this.Content() )
+		return tTcResult
+	end
+		def ToCodeQ
+			return new stzString(this.ToCode())
+		end
+	  #------------------------------------------------------------------#
+	 #  STRINGIFYING THE LIST (ALL ITEMS ARE FORCED TO BECOME STRINGS)  #
+	#------------------------------------------------------------------#
+
+	# Turns every item into a text, in place: numbers as digits, sublists as code, objects by their variable name.
+	#
+	#   returns    nothing; the content changes. StringifyQ returns the stringifier for chaining
+	#   note       [ "a", 12, 2.5, [ 1, "b" ] ] becomes "a", "12", "2.50" and the text [ 1, "b" ];
+	#              texts stay as they are; StringifyItems is the same call
+	#   see        Stringified, StringifyLists, StringifyObjects
+	def Stringify
+
+		xSfContent = this.Content()
+		nSfLen = Len(xSfContent)
+
+		for iSf = 1 to nSfLen
+
+			if IsString(xSfContent[iSf])
+				loop
+
+			elseif IsNumber(xSfContent[iSf])
+				xSfContent[iSf] = String(xSfContent[iSf])
+
+			elseif IsList(xSfContent[iSf])
+				xSfContent[iSf] = @@(xSfContent[iSf])
+
+			elseif IsObject(xSfContent[iSf])
+				xSfContent[iSf] = @ObjectVarName(xSfContent[iSf])
+			end
+
+		end
+
+		@oList.UpdateWith(xSfContent)
+	end
+		def StringifyQ
+			this.Stringify()
+			return this
+		end
+		# Turns every item into a text, in place: numbers as digits, sublists as code, objects by their variable name.
+		#
+		#   returns    nothing; the content changes
+		#   note       the same call as Stringify
+		#   see        Stringify, Stringified
+		def StringifyItems
+			this.Stringify()
+		end
+	# Returns the list with every item turned into a text, leaving the stringifier as it was.
+	#
+	#   returns    a list of texts
+	#   note       StringifiedItems is the same call
+	#   see        Stringify, ListsStringified
+	def Stringified
+		vtSdResult = @oList.Copy().StringifyQ().Content()
+		return vtSdResult
+	end
+		def StringifiedItems
+			return this.Stringified()
+		end
+	  #------------------------------------------------------------------#
+	 #  STRINGIFYING THE LISTS INSIDE THE LIST                          #
+	#------------------------------------------------------------------#
+
+	# Turns only the sublists into code texts, in place, leaving the other items as they are.
+	#
+	#   returns    nothing; the content changes. StringifyListsQ returns the stringifier for
+	#              chaining
+	#   note       [ "a", 12, [ 1, "b" ] ] keeps "a" and 12 and turns the sublist into the text [ 1,
+	#              "b" ]
+	#   see        ListsStringified, Stringify
+	def StringifyLists
+		xSlContent = this.Content()
+		nSlLen = Len(xSlContent)
+
+		for iSl = 1 to nSlLen
+			if IsList(xSlContent[iSl])
+				xSlContent[iSl] = @@(xSlContent[iSl])
+			end
+		end
+
+		@oList.UpdateWith(xSlContent)
+	end
+		def StringifyListsQ
+			this.StringifyLists()
+			return this
+		end
+	# Returns the list with only its sublists turned into code texts, leaving the stringifier as it was.
+	#
+	#   returns    a list
+	#   see        StringifyLists, Stringified
+	def ListsStringified
+		# Was @oList.Copy().StringifyListsQ -- not on core stzList
+		xO = new stzListStringify(@oList.Content())
+		xO.StringifyLists()
+		return xO.Content()
+	end
+	  #------------------------------------------------------------------#
+	 #  STRINGIFYING THE OBJECTS INSIDE THE LIST                        #
+	#------------------------------------------------------------------#
+
+	# Turns only the objects of the list into texts, in place, leaving the other items as they are.
+	#
+	#   returns    nothing; the content changes. StringifyObjectsQ returns the stringifier for
+	#              chaining
+	#   note       an object is replaced by the name of the variable that holds it, which reads
+	#              @noname when the object was created without a name, as a stzString held in a
+	#              plain variable does
+	#   see        ObjectsStringified, Stringify
+	def StringifyObjects
+		xSoContent = this.Content()
+		nSoLen = Len(xSoContent)
+
+		for iSo = 1 to nSoLen
+			if IsObject(xSoContent[iSo])
+				xSoContent[iSo] = @ObjectVarName(xSoContent[iSo])
+			end
+		end
+
+		@oList.UpdateWith(xSoContent)
+	end
+		def StringifyObjectsQ
+			this.StringifyObjects()
+			return this
+		end
+	# Returns the list with only its objects turned into texts, leaving the stringifier as it was.
+	#
+	#   returns    a list
+	#   note       the objects read @noname when they have no variable name
+	#   see        StringifyObjects, Stringified
+	def ObjectsStringified
+		# Was @oList.Copy().StringifyObjectsQ -- not on core stzList
+		xO = new stzListStringify(@oList.Content())
+		xO.StringifyObjects()
+		return xO.Content()
+	end
+	  #================================================#
+	 #   SINGLIFY -- REMOVE CONSECUTIVE DUPLICATES     #
+	#================================================#
+
+	# Collapses each run of identical neighbouring items into one item, in place.
+	#
+	#   returns    nothing; the content changes. SinglifyQ returns the stringifier for chaining
+	#   note       only neighbours are compared, so 1 1 2 2 2 1 becomes 1 2 1 and not 1 2; case
+	#              counts, so a a A becomes a A
+	#   see        Singlified, Stringify
+	def Singlify
+		xSgContent = this.Content()
+		nSgLen = Len(xSgContent)
+
+		if nSgLen <= 1
+			return
+		end
+
+		xSgResult = [ xSgContent[1] ]
+
+		for iSg = 2 to nSgLen
+			if not StzIsTrue(Q(xSgContent[iSg]).IsEqualTo(xSgContent[iSg - 1]))
+				@AddItem(xSgResult, xSgContent[iSg])
+			end
+		end
+
+		@oList.UpdateWith(xSgResult)
+	end
+		def SinglifyQ
+			this.Singlify()
+			return this
+		end
+	# Returns the list with each run of identical neighbouring items collapsed into one, leaving the stringifier as it was.
+	#
+	#   returns    a list
+	#   note       1 1 2 2 2 1 gives 1 2 1; sublists are compared by content
+	#   see        Singlify
+	def Singlified
+		# Was @oList.Copy().SinglifyQ -- not on core stzList
+		xO = new stzListStringify(@oList.Content())
+		xO.Singlify()
+		return xO.Content()
+	end
+	  #===============================#
+	 #   COMPUTABLE FORM             #
+	#===============================#
+
+	# Returns the list written as Ring code, in one text.
+	#
+	#   returns    a text
+	#   note       the same answer as ToCode; ToListInString and ToListInAString are the same call
+	#   see        ToCode, ToListInAStringInShortForm
+	def ComputableForm
+		return @@( this.Content() )
+	end
+		def ToListInString
+			return this.ComputableForm()
+		end
+		def ToListInAString
+			return this.ComputableForm()
+		end
+	# Returns the list as a range literal when it is a run of whole numbers going up or down by one, and as code otherwise.
+	#
+	#   returns    a text
+	#   note       [ 3, 4, 5, 6 ] gives 3:6 and [ 5, 4, 3 ] gives 5:3, while [ 1, 3, 5 ], [ 7 ] and
+	#              [ "x", 5 ] fall back to the code form; ToListInStringInShortForm and
+	#              ToListInShortForm are the same call
+	#   see        ToCode, ComputableForm
+	#@ aka  Short form: a contiguous run of integers (a, a+1, ..., b -- or the descending a, a-1, ..., b) collapses to the range literal "a:b". Anything else falls back to the full stringified list.
+	def ToListInAStringInShortForm
+		xTlsfC = this.Content()
+		nTlsfN = Len(xTlsfC)
+		if nTlsfN >= 2 and IsNumber(xTlsfC[1]) and IsNumber(xTlsfC[2])
+			nTlsfStep = xTlsfC[2] - xTlsfC[1]
+			if nTlsfStep = 1 or nTlsfStep = -1
+				bTlsfRange = true
+				for iTlsf = 2 to nTlsfN
+					if not ( IsNumber(xTlsfC[iTlsf]) and
+						 xTlsfC[iTlsf] = xTlsfC[iTlsf - 1] + nTlsfStep )
+						bTlsfRange = false
+						exit
+					end
+				end
+				if bTlsfRange
+					return String(xTlsfC[1]) + ":" + String(xTlsfC[nTlsfN])
+				end
+			end
+		end
+		return this.ToListInAString()
+	end
+		def ToListInAStringInShortFormQ
+			return new stzString( this.ToListInAStringInShortForm() )
+		end
+	def ToListInStringInShortForm
+		return this.ToListInAStringInShortForm()
+	end
+		def ToListInShortForm
+			return this.ToListInAStringInShortForm()
+		end
+	  #======================================================#
+	 #   JOIN -- CONCATENATE ITEMS INTO A STRING            #
+	#======================================================#
+
+	# Concatenates the items into one text, with a separator between two items.
+	#
+	#   pcSep      the text put between two items
+	#   returns    a text
+	#   note       numbers are written as digits; a sublist among the items becomes an empty text,
+	#              so 1, [ 2, 3 ], 4 joined with + gives 1++4; an empty list gives an empty text;
+	#              Joined and JoinWith are the same call and JoinQ returns a stzString
+	#   see        ToCode, Stringified
+	def Join(pxSep)
+		xJnList = @oList._EngineListFromContent()
+		if not StzIsTrue(StzIsNullValue(xJnList))
+			tJnResult = StzEngineListJoin(xJnList, pxSep)
+			StzEngineListFree(xJnList)
+			return tJnResult
+		end
+		xJnContent = this.Content()
+		nJnLen = Len(xJnContent)
+		tJnFallback = ""
+		for iJn = 1 to nJnLen
+			if iJn > 1
+				tJnFallback += pxSep
+			end
+			if IsString(xJnContent[iJn])
+				tJnFallback += xJnContent[iJn]
+			else
+				tJnFallback += String(xJnContent[iJn])
+			end
+		end
+		return tJnFallback
+	end
+		def JoinQ(pxSep)
+			return new stzString(this.Join(pxSep))
+		end
+		def Joined(pxSep)
+			return this.Join(pxSep)
+		end
+	def JoinWith(pxSep)
+		return this.Join(pxSep)
+	end
+	  #======================================================#
+	 #   LOWERCASED / UPPERCASED                            #
+	#======================================================#
+
+	# Returns the list with every text in lower case, leaving the other items as they are.
+	#
+	#   returns    a list
+	#   note       Hebrew and other scripts without case are unchanged and accented letters are
+	#              folded (É becomes é); the stringifier is left as it was
+	#   see        Uppercased, Stringified
+	def Lowercased
+		xLcContent = this.Content()
+		nLcLen = Len(xLcContent)
+		xLcResult = []
+		for iLc = 1 to nLcLen
+			if IsString(xLcContent[iLc])
+				@AddItem(xLcResult, StzLower(xLcContent[iLc]))
+			else
+				@AddItem(xLcResult, xLcContent[iLc])
+			end
+		end
+		return xLcResult
+	end
+		def LowercasedQ
+			return new stzList(this.Lowercased())
+		end
+	# Returns the list with every text in upper case, leaving the other items as they are.
+	#
+	#   returns    a list
+	#   note       accented letters are folded (é becomes É) and ß becomes SS, which lengthens the
+	#              text; scripts without case are unchanged; the stringifier is left as it was
+	#   see        Lowercased, Stringified
+	def Uppercased
+		xUcContent = this.Content()
+		nUcLen = Len(xUcContent)
+		xUcResult = []
+		for iUc = 1 to nUcLen
+			if IsString(xUcContent[iUc])
+				@AddItem(xUcResult, StzUpper(xUcContent[iUc]))
+			else
+				@AddItem(xUcResult, xUcContent[iUc])
+			end
+		end
+		return xUcResult
+	end
+		def UppercasedQ
+			return new stzList(this.Uppercased())
+		end
+	  #======================================================#
+	 #   NUMBERS TO STRINGS / STRINGS TO NUMBERS            #
+	#======================================================#
+
+	# Returns the list with every number written as a text, leaving the other items as they are.
+	#
+	#   returns    a list
+	#   note       2.5 becomes "2.50"; sublists are not touched, where Stringified writes them as
+	#              code; the stringifier is left as it was
+	#   see        StringsToNumbers, Stringified
+	def NumbersToStrings
+		xNtsContent = this.Content()
+		nNtsLen = Len(xNtsContent)
+		xNtsResult = []
+		for iNts = 1 to nNtsLen
+			if IsNumber(xNtsContent[iNts])
+				@AddItem(xNtsResult, String(xNtsContent[iNts]))
+			else
+				@AddItem(xNtsResult, xNtsContent[iNts])
+			end
+		end
+		return xNtsResult
+	end
+	# Returns the list with every numeric text turned into a number, leaving the other items as they are.
+	#
+	#   returns    a list
+	#   note       "12", "3.5" and "-2" become numbers; an empty text becomes 0; the stringifier is
+	#              left as it was
+	#   warning    a text that is not numeric raises error R41 Invalid numeric string, instead of
+	#              being left alone ("abc", "x" and "7x" were tried)
+	#   see        NumbersToStrings
+	def StringsToNumbers
+		xStnContent = this.Content()
+		nStnLen = Len(xStnContent)
+		xStnResult = []
+		for iStn = 1 to nStnLen
+			if IsString(xStnContent[iStn]) and IsNumber(0 + xStnContent[iStn])
+				@AddItem(xStnResult, 0 + xStnContent[iStn])
+			else
+				@AddItem(xStnResult, xStnContent[iStn])
+			end
+		end
+		return xStnResult
+	end
+end

@@ -141,7 +141,7 @@ func StzV(xP)
 	elseif IsList(xP) and StzIsTrue(@IsHashList(xP))
 		StzSetV(xP)
 
-	elseif IsList(xP) and @IsListOfStrings(xP)
+	elseif IsList(xP) and StzIsTrue(@IsListOfStrings(xP))
 		return StzReadManyV(xP)
 
 	else

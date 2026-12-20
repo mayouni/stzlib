@@ -1,0 +1,543 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZLISTSECTIONS            #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : List sections subclass -- section/slice     #
+#                  retrieval, anti-sections, ranges, and        #
+#                  section-based operations.                    #
+#                  For aliases, use stzListSectionsXT.          #
+#   Version      : V0.9 (2026)                                #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+
+  #///////////////
+ #/   CLASS   ///
+#///////////////
+
+# Cuts sections out of a list by positions or by start and length, and returns the parts outside a section.
+#
+# Build one with new stzListSections(aList) or over a stzList object; it keeps its own copy. A
+# section is named by its first and last positions (Section), a range by its start and length
+# (Range, Ranges); an anti-section is whatever lies outside. Positions count from 1; negative ones
+# count from the end, and out-of-range ones are clipped, not refused. Section answers a flat list,
+# Range answers a list wrapped one level deeper. Two aliases, ManyRanges and RangesOtherThan, raise
+# errors today.
+#
+#   receiver   o1 = new stzListSections([ "a", "b", "c", "d", "e", "f", "g" ])
+#   example    ? @@( o1.Section(2, 4) )
+#              #--> [ "b", "c", "d" ]
+#              ? @@( o1.Section(-3, -1) )
+#              #--> [ "e", "f", "g" ]
+#              ? @@( o1.AntiSection(2, 3) )
+#              #--> [ [ "a" ], [ "d", "e", "f", "g" ] ]
+#              ? @@( o1.Range(2, 3) )
+#              #--> [ [ "b", "c", "d" ] ]
+#   see        stzList, stzListGetter, stzSection
+class stzListSections from stzObject
+
+	@oList
+
+	  #===================#
+	 #   INITIALIZATION  #
+	#===================#
+
+	# Builds a section reader over a list or over a stzList object, working on its own copy, so the list passed in is never changed.
+	#
+	#   pListOrObj   a list, or a stzList object, whose sections are read
+	#   returns      nothing; the object is built
+	#   warning      any other kind of value raises "Can't create stzListSections! Parameter must be
+	#                a list or stzList object."
+	#   see          Content
+	def init(pxListOrObj)
+		if IsList(pxListOrObj)
+			@oList = new stzList(pxListOrObj)
+		elseif IsObject(pxListOrObj)
+			@oList = pxListOrObj
+		else
+			StzRaise("Can't create stzListSections! Parameter must be a list or stzList object.")
+		end
+	end
+	  #===============================#
+	 #     CONTENT ACCESS            #
+	#===============================#
+
+	# Returns the items the reader holds.
+	#
+	#   returns    a list
+	#   see        Section
+	def Content
+		return @oList.Content()
+	end
+	# Returns how many items the list holds.
+	#
+	#   returns    a number
+	#   see        Content
+	def NumberOfItems
+		return @oList.NumberOfItems()
+	end
+	# TRUE if the list holds no item.
+	#
+	#   returns    TRUE or FALSE
+	#   see        NumberOfItems
+	def IsEmpty
+		return @oList.IsEmpty()
+	end
+	  #================================================#
+	 #    GETTING A SECTION (OR SLICE) OF THE LIST    #
+	#================================================#
+
+	def SectionCS(xN1, xN2, pxCaseSensitive)
+
+		nScLen = this.NumberOfItems()
+
+		if CheckingParams()
+
+			if IsList(xN1) and
+			   IsOneOfTheseNamedParamsList(xN1, [
+					:from, :fromposition, :fromitemat, :fromitematposition,
+					:startingat, :startingatposition,
+					:startingatitemat, :startingatitematposition,
+					:between, :betweenposition, :betweencharat,
+					:betweenitematposition,
+					:betweenpositions, :betweenitemsatposition
+					])
+
+				xN1 = xN1[2]
+			end
+
+			if IsList(xN2) and
+			   IsOneOfTheseNamedParamsList(xN2, [
+					:to, :toposition, :toitemat, :toitematposition,
+					:until, :untilposition, :untilitemat, :untilitematposition,
+					:upto, :uptoposition, :uptoitemat, :uptoitematposition,
+					:and,
+					:startingat, :startingatposition, :startingatitemat, :startingatitematposition
+					])
+
+				xN2 = xN2[2]
+			end
+
+			if IsString(xN1) and (xN1 = :first or xN1 = :firstitem or
+			   xN1 = :start or xN1 = :startoflist)
+				xN1 = 1
+			end
+
+			if IsString(xN2) and (xN2 = :last or xN2 = :lastitem or
+			   xN2 = :end or xN2 = :endoflist)
+				xN2 = nScLen
+			end
+
+			if not (IsNumber(xN1) and IsNumber(xN2))
+				StzRaise("Incorrect param types! n1 and n2 must be numbers.")
+			end
+		end
+
+		if xN1 < 0
+			xN1 = nScLen + xN1 + 1
+		end
+
+		if xN2 < 0
+			xN2 = nScLen + xN2 + 1
+		end
+
+		if xN1 = 0
+			xN1 = 1
+		end
+
+		if xN2 = 0
+			xN2 = 1
+		end
+
+		if xN1 > nScLen
+			xN1 = nScLen
+		end
+
+		if xN2 > nScLen
+			xN2 = nScLen
+		end
+
+		if xN1 > xN2
+			nScTemp = xN1
+			xN1 = xN2
+			xN2 = nScTemp
+		end
+
+		xScList = @oList._EngineListFromContent()
+		xScSection = StzEngineListSection(xScList, xN1, xN2)
+		if not StzIsTrue(StzIsNullValue(xScSection))
+			xScResult = StzEngineListContentToRingList(xScSection)
+			StzEngineListFree(xScSection)
+		else
+			xScResult = []
+		end
+		StzEngineListFree(xScList)
+		return xScResult
+	end
+		def SectionCSQ(xN1, xN2, pxCaseSensitive)
+			return new stzList( this.SectionCS(xN1, xN2, pxCaseSensitive) )
+		end
+		def SliceCS(xN1, xN2, pxCaseSensitive)
+			return this.SectionCS(xN1, xN2, pxCaseSensitive)
+		end
+			def SliceCSQ(xN1, xN2, pxCaseSensitive)
+				return this.SectionCSQ(xN1, xN2, pxCaseSensitive)
+			end
+	# Returns the items from one position to another, both included, as a flat list.
+	#
+	#   _n1_       the first position, from 1
+	#   _n2_       the last position, from 1, in the same forms, [ :To, 3 ] included
+	#   returns    a list; [ ] for an empty list
+	#   note       positions are forgiving: past the end they are clipped (Section(5, 99) on 7 items
+	#              gives items 5 to 7), 0 is read as 1, and a start after the end is swapped, so
+	#              Section(4, 2) equals Section(2, 4)
+	#   see        Sections, Range, AntiSection
+	#@ aka  -- WITHOUT CASESENSITIVITY
+	def Section(xN1, xN2)
+		return this.SectionCS(xN1, xN2, 1)
+	end
+		def SectionQ(xN1, xN2)
+			return new stzList(this.Section(xN1, xN2))
+		end
+		def Slice(xN1, xN2)
+			return this.Section(xN1, xN2)
+		end
+			def SliceQ(xN1, xN2)
+				return new stzList(this.Slice(xN1, xN2))
+			end
+	  #------------------------------------------------------------#
+	 #   GETTING A SECTION (OR SLICE) OF THE LIST -- Z/EXTENDED   #
+	#------------------------------------------------------------#
+
+	def SectionCSZ(xN1, xN2, pxCaseSensitive)
+		if CheckingParams()
+			if IsString(xN1) and (xN1 = :start or xN1 = :startoflist)
+				xN1 = 1
+			end
+
+			if not IsNumber(xN1)
+				StzRaise("Incorrect param type! n1 must be a number.")
+			end
+		end
+
+		xSczResult = [ this.SectionCS(xN1, xN2, pxCaseSensitive), xN1 ]
+		return xSczResult
+	end
+		def SliceCSZ(xN1, xN2, pxCaseSensitive)
+			return this.SectionCSZ(xN1, xN2, pxCaseSensitive)
+		end
+	def SectionZ(xN1, xN2)
+		return this.SectionCSZ(xN1, xN2, 1)
+	end
+		def SliceZ(xN1, xN2)
+			return SectionZ(xN1, xN2)
+		end
+	  #------------------------------------------------------------#
+	 #   GETTING A SECTION (OR SLICE) OF THE LIST -- ZZ/EXTENDED  #
+	#------------------------------------------------------------#
+
+	def SectionCSZZ(xN1, xN2, pxCaseSensitive)
+		if CheckingParams()
+			if IsString(xN1) and (xN1 = :start or xN1 = :startoflist)
+				xN1 = 1
+			end
+
+			if not IsNumber(xN1)
+				StzRaise("Incorrect param type! n1 must be a number.")
+			end
+		end
+
+		xSczzResult = [ this.SectionCS(xN1, xN2, pxCaseSensitive), [xN1, xN2] ]
+		return xSczzResult
+	end
+		def SliceCSZZ(xN1, xN2, pxCaseSensitive)
+			return this.SectionCSZZ(xN1, xN2, pxCaseSensitive)
+		end
+	def SectionZZ(xN1, xN2)
+		return this.SectionCSZZ(xN1, xN2, 1)
+	end
+		def SliceZZ(xN1, xN2)
+			return this.SectionZZ(xN1, xN2)
+		end
+	  #======================================#
+	 #   GETTING MANY SECTIONS (SLICES)     #
+	#======================================#
+
+	# Returns several sections at once, one list per pair of positions, in the order given.
+	#
+	#   paSections   a list of [ start, end ] pairs, each read as for Section
+	#   returns      a list of lists
+	#   see          Section, Ranges
+	def Sections(pxSections)
+		xSsResult = []
+		nSsLen = Len(pxSections)
+
+		for iSs = 1 to nSsLen
+			@AddItem(xSsResult, this.Section(pxSections[iSs][1], pxSections[iSs][2]))
+		end
+
+		return xSsResult
+	end
+		def SectionsQ(pxSections)
+			return new stzList( this.Sections(pxSections) )
+		end
+		def Slices(pxSections)
+			return this.Sections(pxSections)
+		end
+			def SlicesQ(pxSections)
+				return this.SectionsQ(pxSections)
+			end
+		def ManySections(pxSections)
+			return this.Sections(pxSections)
+		end
+	  #========================================================#
+	 #   FINDING THE ANTI-SECTION(S) OF GIVEN SECTION(S)      #
+	#========================================================#
+
+	# Returns the positions that lie outside a section, as one or two [ start, end ] pairs.
+	#
+	#   _n1_       the first position of the section
+	#   _n2_       its last position, both numbers
+	#   returns    a list of pairs; [ ] when the section covers the whole list
+	#   note       FindAntiSection(2, 3) on 7 items gives [ [1,1], [4,7] ]
+	#   see        AntiSection, Section
+	def FindAntiSection(xN1, xN2)
+		if not ( IsNumber(xN1) and IsNumber(xN2) )
+			StzRaise("Incorrect param types! n1 and n2 must be both Numbers.")
+		end
+
+		return @oList.FindAntiSections([ [xN1, xN2 ] ])
+	end
+		def FindAntiSectionZZ(xN1, xN2)
+			return this.FindAntiSection(xN1, xN2)
+		end
+		def AntiSectionZZ(xN1, xN2)
+			return this.FindAntiSection(xN1, xN2)
+		end
+	# Returns the items that lie outside a section, as one list for the part before it and one for the part after it.
+	#
+	#   _n1_       the first position of the section
+	#   _n2_       its last position, both numbers
+	#   returns    a list of one or two lists; [ ] when the section covers the whole list
+	#   note       a section that starts at 1 or ends at the last position leaves only one list
+	#   see        FindAntiSection, Section
+	def AntiSection(xN1, xN2)
+		xAsSecs = this.FindAntiSection(xN1, xN2)
+		xAsResult = []
+		nAsLen = Len(xAsSecs)
+		for iAs = 1 to nAsLen
+			xAsResult + this.Section(xAsSecs[iAs][1], xAsSecs[iAs][2])
+		end
+		return xAsResult
+	end
+		def AntiSectionQ(pxSections)
+			return new stzList( this.AntiSection(pxSections) )
+		end
+	  #------------------------------------------------------------#
+	 #   FINDING THE ANTI-SECTIONS -- INCLUDING BOUNDS            #
+	#------------------------------------------------------------#
+
+	def FindAntiSectionIB(xN1, xN2)
+		if not ( IsNumber(xN1) and IsNumber(xN2) )
+			StzRaise("Incorrect param types! n1 and n2 must be both Numbers.")
+		end
+
+		return @oList.FindAntiSectionsIB([ [xN1, xN2 ] ])
+	end
+		def FindAntiSectionIBZZ(xN1, xN2)
+			return this.FindAntiSectionIB(xN1, xN2)
+		end
+		def AntiSectionIBZZ(xN1, xN2)
+			return this.FindAntiSectionIB(xN1, xN2)
+		end
+	def AntiSectionIB(xN1, xN2)
+		xAsiResult = this.Section( this.FindAntiSectionIB(xN1, xN2) )
+		return xAsiResult
+	end
+		def AntiSectionIBQ(pxSections)
+			return new stzList( this.AntiSectionIB(pxSections) )
+		end
+	  #===================================#
+	 #    GETTING A RANGE OF THE LIST    #
+	#===================================#
+
+	# Returns the section of a given length starting at a position, wrapped in a list; a negative length counts backwards from the start.
+	#
+	#   pnStart    the first position, from 1
+	#   pnRange    how many items, or minus that many going backwards
+	#   returns    a list holding one list of items; "" when the start or the length is 0
+	#   note       the answer is one list deeper than Section's: Range(2, 3) on a to g gives [ [
+	#              "b","c","d" ] ], and RangeXT gives the flat list; a length past the end is
+	#              clipped; an empty list answers [ [ ] ]
+	#   see        RangeXT, Section, Ranges
+	def Range(pxStart, pxRange)
+
+		if CheckingParams()
+			if IsString(pxStart)
+				if pxStart = :first or pxStart = :firstchar
+					pxStart = 1
+				elseif pxStart = :last or pxStart = :lastchar
+					pxStart = this.NumberOfItems()
+				end
+			end
+
+			if not StzIsTrue(Q([pxStart, pxRange]).BothAreNumbers())
+				StzRaise("Incorrect param type! pnStart and pnRange must be both numbers.")
+			end
+		end
+
+		if pxStart < 0
+			pxStart = this.NumberOfItems() + pxStart + 1
+		end
+
+		if pxStart = 0 or pxRange = 0
+			return ""
+		end
+
+		xRgResult = []
+
+		if pxRange > 0
+			@AddItem(xRgResult, this.Section( pxStart, pxStart + pxRange -1 ))
+		else
+			nRgN1 = pxStart + pxRange + 1
+			if nRgN1 > 0
+				@AddItem(xRgResult, this.Section( nRgN1, pxStart ))
+			end
+		end
+
+		return xRgResult
+	end
+		def RangeQ(pxStart, pxRange)
+			return new stzList( this.Range(pxStart, pxRange) )
+		end
+	  #--------------------------------------#
+	 #  GETTING THE RANGE -- eXTended form  #
+	#--------------------------------------#
+
+	def RangeXT(pxStart, pxRange)
+		if not (IsNumber(pxStart) and IsNumber(pxRange))
+			StzRaise("Incorrect param types! pnStart and pnRange must be both numbers.")
+		end
+
+		if not pxRange >= 0
+			StzRaise("Incorrect param value! pnRange must be positive.")
+		end
+
+		if pxStart < 0
+			pxStart = @oList.NumberOfItems() + pxStart + 1
+		end
+
+		xRxSection = @RangeToSection(pxStart, pxRange)
+		xRxResult = @oList.SectionXT(xRxSection[1], xRxSection[2])
+
+		return xRxResult
+	end
+	  #------------------------------------#
+	 #   GETTING MANY RANGES OF THE LIST  #
+	#------------------------------------#
+
+	# Returns several ranges at once, one answer of Range for each [ start, length ] pair.
+	#
+	#   paRanges   a list of [ start, length ] pairs
+	#   returns    a list of the lists Range returns
+	#   note       each range stays wrapped in its own list, as Range does
+	#   see        Range, Sections
+	def Ranges(pxRanges)
+		xRgsResult = []
+
+		nRanges1Len = Len(pxRanges)
+		for iLoopRanges1 = 1 to nRanges1Len
+			xRgsRange = pxRanges[iLoopRanges1]
+			@AddItem(xRgsResult, this.Range( xRgsRange[1], xRgsRange[2] ))
+		end
+
+		return xRgsResult
+	end
+		# Returns several ranges at once, the same as Ranges.
+		#
+		#   paSections   a list of [ start, length ] pairs
+		#   returns      nothing today: it raises error R24
+		#   note         the alias passes paRanges on but its own parameter is named paSections
+		#   warning      Raises error R24 "Using uninitialized variable: paranges" today instead of
+		#                the ranges; use Ranges
+		#   see          Ranges
+		def ManyRanges(pxSections)
+			return this.Ranges(pxRanges)
+		end
+	  #--------------------------------------------------------#
+	 #   GETTING THE ANTI-RANGES OF A GIVEN SET OF SECTIONS   #
+	#--------------------------------------------------------#
+
+	# Returns the parts of the list that lie outside the given ranges, each part as a list.
+	#
+	#   paRanges   a list of [ start, length ] pairs
+	#   returns    a list of lists
+	#   note       AntiRanges([ [2,2] ]) on a to g leaves a and d to g
+	#   see        RangesAndAntiRanges, AntiSection
+	def AntiRanges(pxRanges)
+		xArSections = RangesToSections(pxRanges)
+		xArResult = @oList.AntiSections(xArSections)
+
+		return xArResult
+	end
+		# Returns the parts of the list that lie outside the given ranges, the same as AntiRanges.
+		#
+		#   paRanges   a list of [ start, length ] pairs
+		#   returns    nothing today: it raises error R19
+		#   note       the alias calls AntiRanges without the ranges it was given
+		#   warning    Raises error R19 "Calling function with less number of parameters" today
+		#              instead of the parts outside the ranges; use AntiRanges
+		#   see        AntiRanges
+		def RangesOtherThan(pxRanges)
+			return this.AntiRanges()
+		end
+		def AntiRangesQ(pxRanges)
+			return new stzList( this.AntiRanges(pxRanges) )
+		end
+	# Returns the whole list cut into the given ranges and the parts between them, in list order.
+	#
+	#   paRanges   a list of [ start, length ] pairs
+	#   returns    a list of lists
+	#   note       RangesAndAntiRanges([ [2,2] ]) on a to g gives a, then b c, then d to g
+	#   see        AntiRanges, Ranges
+	def RangesAndAntiRanges(pxRanges)
+		xRarSections = RangesToSections(pxRanges)
+		xRarResult = @oList.SectionsAndAntiSections(xRarSections)
+		return xRarResult
+	end
+		def RangesAndAntiRangesQ(pxRanges)
+			return new stzList( this.RangesAndAntiRanges(pxRanges) )
+		end
+		def AllRangesIncluding(pxRanges)
+			return this.RangesAndAntiRanges(pxRanges)
+		end
+	  #---------------------------------------------------------------------------#
+	 #   GETTING THE ANTI-RANGES -- INCLUDING BOUNDS                              #
+	#---------------------------------------------------------------------------#
+
+	def AntiRangesIB(pxRanges)
+		xAribSections = RangesToSections(pxRanges)
+		xAribResult = @oList.AntiSectionsIB(xAribSections)
+
+		return xAribResult
+	end
+		def RangesOtherThanIB(pxRanges)
+			return this.AntiRangesIB()
+		end
+		def AntiRangesIBQ(pxRanges)
+			return new stzList( this.AntiRangesIB(pxRanges) )
+		end
+	def RangesAndAntiRangesIB(pxRanges)
+		xRaribSections = RangesToSections(pxRanges)
+		xRaribResult = @oList.SectionsAndAntiSectionsIB(xRaribSections)
+		return xRaribResult
+	end
+		def RangesAndAntiRangesIBQ(pxRanges)
+			return new stzList( this.RangesAndAntiRangesIB(pxRanges) )
+		end
+		def AllRangesIncludingIB(pxRanges)
+			return this.RangesAndAntiRangesIB(pxRanges)
+		end
+end
