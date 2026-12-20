@@ -64,6 +64,15 @@ impl List {
         l
     }
 
+    /// A dense list of numbers made in one pass: its nodes, its storage (Ints or Floats), and the numbers
+    /// `dense_numbers` would read from those nodes, kept from the start. The caller gives the numbers each node holds
+    /// (an int as the nearest double), so the kept numbers are what a first `dense_numbers` would have computed.
+    pub fn dense(nodes: Vec<Node>, mode: Mode, numbers: Vec<f64>) -> List {
+        debug_assert!(mode == Mode::Ints || mode == Mode::Floats);
+        debug_assert_eq!(nodes.len(), numbers.len());
+        List { items: Mutex::new(nodes), mode: Mutex::new(mode), numbers: Mutex::new(Some(Arc::new(numbers))) }
+    }
+
     pub fn mode(&self) -> Mode {
         *self.mode.lock().unwrap_or_else(PoisonError::into_inner)
     }
