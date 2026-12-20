@@ -31,7 +31,7 @@ class stzListInString from stzString
 
 	# Builds the object from a text that spells a Ring list, such as '[ "a", 2, "שלום" ]', and evaluates it into a real list.
 	#
-	#   pcListInString   the text that spells the list, in square brackets
+	#   ptListInString   the text that spells the list, in square brackets
 	#   returns          nothing; the object is built
 	#   note             a stzListInString is a stzString too, so every string method works on the
 	#                    source text

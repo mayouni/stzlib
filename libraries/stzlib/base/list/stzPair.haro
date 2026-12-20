@@ -42,7 +42,7 @@ class stzPair from stzList
 	
 	# Builds a pair from a list, keeping its items in order; the list is not checked for holding exactly two items.
 	#
-	#   paList     the list whose items become the pair, expected to hold two
+	#   pxList     the list whose items become the pair, expected to hold two
 	#   returns    nothing; the object is built
 	#   warning    a list of three items is kept whole and a list of one item makes a pair whose
 	#              Item2 raises R2; only the global IsPair(aList) tests for two
@@ -86,7 +86,7 @@ class stzPair from stzList
 	end
 	# Replaces the items of the pair by those of another two-item list.
 	#
-	#   paPair     the list of two items that should replace the pair
+	#   pxPair     the list of two items that should replace the pair
 	#   returns    nothing today: it raises error R24 and the pair keeps its items
 	#   warning    Raises error R24 "Using uninitialized variable: panpair" today for every list,
 	#              instead of replacing the items: the check reads panPair, a name that is not the
@@ -107,7 +107,7 @@ class stzPair from stzList
 	end
 		# Replaces the items of the pair by those of another two-item list, the same as Update.
 		#
-		#   paPair     the list of two items that should replace the pair
+		#   pxPair     the list of two items that should replace the pair
 		#   returns    nothing today: it raises error R24
 		#   warning    Raises error R24, as Update does, and leaves the pair unchanged
 		#   see        Update

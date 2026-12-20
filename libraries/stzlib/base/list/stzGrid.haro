@@ -68,7 +68,7 @@ class stzGrid from stzObject
 
 	# Builds a grid of the given numbers of columns and rows, with the current position on column 1, row 1.
 	#
-	#   panColRow   the size as [ columns, rows ], a pair of numbers
+	#   pxColRow    the size as [ columns, rows ], a pair of numbers
 	#   returns     nothing; the object is built
 	#   note        the grid holds no data of its own: it keeps a current position, a direction,
 	#               obstacles and a path; anything but a pair of numbers raises an error
@@ -527,7 +527,7 @@ class stzGrid from stzObject
 		end
 	# Moves the current position n steps in the direction the grid faces, in one jump.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    nothing; the position changes
 	#   note       a jump that would leave the grid, or land on an obstacle, changes nothing; the
 	#              direction is kept
@@ -538,7 +538,7 @@ class stzGrid from stzObject
 	end
 		# Moves the current position n steps in the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing; the
 		#              direction is kept
@@ -548,7 +548,7 @@ class stzGrid from stzObject
 		end
 		# Moves the current position n steps in the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing; the
 		#              direction is kept
@@ -558,7 +558,7 @@ class stzGrid from stzObject
 		end
 	# Moves the current position n steps in the direction the grid faces, in one jump.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    nothing; the position changes
 	#   note       a jump that would leave the grid, or land on an obstacle, changes nothing; the
 	#              direction is kept
@@ -569,7 +569,7 @@ class stzGrid from stzObject
 	end
 		# Moves the current position n steps in the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing;
 		#              the direction is kept
@@ -579,7 +579,7 @@ class stzGrid from stzObject
 		end
 		# Moves the current position n steps in the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing;
 		#              the direction is kept
@@ -589,7 +589,7 @@ class stzGrid from stzObject
 		end
 		# Moves the current position n steps in the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing;
 		#              the direction is kept
@@ -600,7 +600,7 @@ class stzGrid from stzObject
 
 		# Moves the current position n steps in the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing;
 		#              the direction is kept
@@ -610,7 +610,7 @@ class stzGrid from stzObject
 		end
 		# Moves the current position n steps in the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing;
 		#              the direction is kept
@@ -621,7 +621,7 @@ class stzGrid from stzObject
 
 		# Moves the current position n steps in the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing;
 		#              the direction is kept
@@ -631,7 +631,7 @@ class stzGrid from stzObject
 		end
 		# Moves the current position n steps in the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing;
 		#              the direction is kept
@@ -641,7 +641,7 @@ class stzGrid from stzObject
 		end
 	# Moves the current position n steps against the direction the grid faces, in one jump.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    nothing; the position changes
 	#   note       a jump that would leave the grid, or land on an obstacle, changes nothing; the
 	#              direction is kept
@@ -653,7 +653,7 @@ class stzGrid from stzObject
 	end
 		# Moves the current position n steps against the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing; the
 		#              direction is kept
@@ -663,7 +663,7 @@ class stzGrid from stzObject
 		end
 		# Moves the current position n steps against the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing; the
 		#              direction is kept
@@ -673,7 +673,7 @@ class stzGrid from stzObject
 		end
 		# Moves the current position n steps against the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing; the
 		#              direction is kept
@@ -684,7 +684,7 @@ class stzGrid from stzObject
 
 		# Moves the current position n steps against the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing; the
 		#              direction is kept
@@ -694,7 +694,7 @@ class stzGrid from stzObject
 		end
 		# Moves the current position n steps against the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing; the
 		#              direction is kept
@@ -705,7 +705,7 @@ class stzGrid from stzObject
 
 		# Moves the current position n steps against the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing; the
 		#              direction is kept
@@ -715,7 +715,7 @@ class stzGrid from stzObject
 		end
 		# Moves the current position n steps against the direction the grid faces, in one jump.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       a jump that would leave the grid, or land on an obstacle, changes nothing; the
 		#              direction is kept
@@ -782,7 +782,7 @@ class stzGrid from stzObject
 		end
 	# Moves the current position n steps in the direction the grid faces, whatever it is.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    nothing; the position changes
 	#   note       it turns to the direction method of the current direction, so the direction may
 	#              be set by it
@@ -813,7 +813,7 @@ class stzGrid from stzObject
 	end
 		# Moves the current position n steps in the direction the grid faces, whatever it is.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       it turns to the direction method of the current direction, so the direction
 		#              may be set by it
@@ -823,7 +823,7 @@ class stzGrid from stzObject
 		end
 		# Moves the current position n steps in the direction the grid faces, whatever it is.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       it turns to the direction method of the current direction, so the direction
 		#              may be set by it
@@ -840,7 +840,7 @@ class stzGrid from stzObject
 	end
 	# Turns the grid forward and moves n columns right, or to column 1 of the row n lower when the row has no room.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    nothing; the position changes
 	#   note       forward reads the grid row by row, but the wrap goes n rows down, not n cells on,
 	#              so from column 3 of 4, row 1, two steps land on column 1, row 3; with no such
@@ -879,7 +879,7 @@ class stzGrid from stzObject
 	end
 		# Turns the grid forward and moves n columns right, or to column 1 of the row n lower when the row has no room.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       forward reads the grid row by row, but the wrap goes n rows down, not n cells
 		#              on, so from column 3 of 4, row 1, two steps land on column 1, row 3; with no
@@ -890,7 +890,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid forward and moves n columns right, or to column 1 of the row n lower when the row has no room.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       forward reads the grid row by row, but the wrap goes n rows down, not n cells
 		#              on, so from column 3 of 4, row 1, two steps land on column 1, row 3; with no
@@ -901,7 +901,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid forward and moves n columns right, or to column 1 of the row n lower when the row has no room.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       forward reads the grid row by row, but the wrap goes n rows down, not n cells
 		#              on, so from column 3 of 4, row 1, two steps land on column 1, row 3; with no
@@ -912,7 +912,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid forward and moves n columns right, or to column 1 of the row n lower when the row has no room.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       forward reads the grid row by row, but the wrap goes n rows down, not n cells
 		#              on, so from column 3 of 4, row 1, two steps land on column 1, row 3; with no
@@ -923,7 +923,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid forward and moves n columns right, or to column 1 of the row n lower when the row has no room.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       forward reads the grid row by row, but the wrap goes n rows down, not n cells
 		#              on, so from column 3 of 4, row 1, two steps land on column 1, row 3; with no
@@ -942,7 +942,7 @@ class stzGrid from stzObject
 	end
 	# Turns the grid backward and moves n columns left, or to the last column of the row n higher when the row has no room.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    nothing; the position changes
 	#   note       with no such row, or an obstacle, nothing moves: from column 2 of row 2 two steps
 	#              back stay where they are
@@ -979,7 +979,7 @@ class stzGrid from stzObject
 	end
 		# Turns the grid backward and moves n columns left, or to the last column of the row n higher when the row has no room.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       with no such row, or an obstacle, nothing moves: from column 2 of row 2 two
 		#              steps back stay where they are
@@ -989,7 +989,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid backward and moves n columns left, or to the last column of the row n higher when the row has no room.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       with no such row, or an obstacle, nothing moves: from column 2 of row 2 two
 		#              steps back stay where they are
@@ -999,7 +999,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid backward and moves n columns left, or to the last column of the row n higher when the row has no room.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       with no such row, or an obstacle, nothing moves: from column 2 of row 2 two
 		#              steps back stay where they are
@@ -1009,7 +1009,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid backward and moves n columns left, or to the last column of the row n higher when the row has no room.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       with no such row, or an obstacle, nothing moves: from column 2 of row 2 two
 		#              steps back stay where they are
@@ -1019,7 +1019,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid backward and moves n columns left, or to the last column of the row n higher when the row has no room.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       with no such row, or an obstacle, nothing moves: from column 2 of row 2 two
 		#              steps back stay where they are
@@ -1037,7 +1037,7 @@ class stzGrid from stzObject
 	end
 	# Turns the grid right and moves n columns right, unless that leaves the grid or lands on an obstacle.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    nothing; the position changes
 	#   note       nothing moves when the target is outside the grid or an obstacle; the cells in
 	#              between are not checked
@@ -1059,7 +1059,7 @@ class stzGrid from stzObject
 	end
 		# Turns the grid right and moves n columns right, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       nothing moves when the target is outside the grid or an obstacle; the cells
 		#              in between are not checked
@@ -1069,7 +1069,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid right and moves n columns right, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       the cells in between are not checked
 		#   see        MoveRightN, MoveN
@@ -1078,7 +1078,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid right and moves n columns right, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       the cells in between are not checked
 		#   see        MoveRightN, MoveN
@@ -1087,7 +1087,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid right and moves n columns right, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       nothing moves when the target is outside the grid or an obstacle; the cells
 		#              in between are not checked
@@ -1097,7 +1097,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid right and moves n columns right, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       the cells in between are not checked
 		#   see        MoveRightN, MoveN
@@ -1114,7 +1114,7 @@ class stzGrid from stzObject
 	end
 	# Turns the grid left and moves n columns left, unless that leaves the grid or lands on an obstacle.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    nothing; the position changes
 	#   see        MoveLeft, MoveRightN, MoveN
 	def MoveLeftN(xN)
@@ -1134,7 +1134,7 @@ class stzGrid from stzObject
 	end
 		# Turns the grid left and moves n columns left, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   see        MoveLeft, MoveRightN, MoveN
 		def MoveLeftNNodes(xN)
@@ -1142,7 +1142,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid left and moves n columns left, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       the cells in between are not checked
 		#   see        MoveLeftN, MoveN
@@ -1151,7 +1151,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid left and moves n columns left, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       the cells in between are not checked
 		#   see        MoveLeftN, MoveN
@@ -1160,7 +1160,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid left and moves n columns left, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   see        MoveLeft, MoveRightN, MoveN
 		def MoveLeftNCells(xN)
@@ -1168,7 +1168,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid left and moves n columns left, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       the cells in between are not checked
 		#   see        MoveLeftN, MoveN
@@ -1185,7 +1185,7 @@ class stzGrid from stzObject
 	end
 	# Turns the grid up and moves n rows up, unless that leaves the grid or lands on an obstacle.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    nothing; the position changes
 	#   see        MoveUp, MoveDownN, MoveN
 	def MoveUpN(xN)
@@ -1205,7 +1205,7 @@ class stzGrid from stzObject
 	end
 		# Turns the grid up and moves n rows up, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   see        MoveUp, MoveDownN, MoveN
 		def MoveUpNNodes(xN)
@@ -1213,7 +1213,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid up and moves n rows up, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       the cells in between are not checked
 		#   see        MoveUpN, MoveN
@@ -1222,7 +1222,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid up and moves n rows up, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       the cells in between are not checked
 		#   see        MoveUpN, MoveN
@@ -1231,7 +1231,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid up and moves n rows up, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   see        MoveUp, MoveDownN, MoveN
 		def MoveUpNCells(xN)
@@ -1239,7 +1239,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid up and moves n rows up, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       the cells in between are not checked
 		#   see        MoveUpN, MoveN
@@ -1256,7 +1256,7 @@ class stzGrid from stzObject
 	end
 	# Turns the grid down and moves n rows down, unless that leaves the grid or lands on an obstacle.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    nothing; the position changes
 	#   see        MoveDown, MoveUpN, MoveN
 	def MoveDownN(xN)
@@ -1276,7 +1276,7 @@ class stzGrid from stzObject
 	end
 		# Turns the grid down and moves n rows down, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   see        MoveDown, MoveUpN, MoveN
 		def MoveDownNNodes(xN)
@@ -1284,7 +1284,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid down and moves n rows down, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       the cells in between are not checked
 		#   see        MoveDownN, MoveN
@@ -1293,7 +1293,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid down and moves n rows down, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       the cells in between are not checked
 		#   see        MoveDownN, MoveN
@@ -1302,7 +1302,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid down and moves n rows down, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   see        MoveDown, MoveUpN, MoveN
 		def MoveDownNCells(xN)
@@ -1310,7 +1310,7 @@ class stzGrid from stzObject
 		end
 		# Turns the grid down and moves n rows down, unless that leaves the grid or lands on an obstacle.
 		#
-		#   n          The number of steps.
+		#   xN         The number of steps.
 		#   returns    nothing; the position changes
 		#   note       the cells in between are not checked
 		#   see        MoveDownN, MoveN
@@ -1678,7 +1678,7 @@ class stzGrid from stzObject
 		end
 	# Returns the cell n steps ahead in the direction the grid faces, without moving; the current cell when the move is blocked.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    a pair [ column, row ]
 	#   note       a jump out of the grid or onto an obstacle answers the current position, not an
 	#              error; forward and backward wrap as MoveForwardN does
@@ -1723,7 +1723,7 @@ class stzGrid from stzObject
 		end
 	# Returns the cell n steps against the direction the grid faces, without moving.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    a pair [ column, row ]
 	#   note       a jump out of the grid or onto an obstacle answers the current position; the
 	#              position and the direction are left as they were
@@ -1781,7 +1781,7 @@ class stzGrid from stzObject
 	
 	# Returns the cell n rows above the current position; raises an error when it falls outside the grid.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    a pair [ column, row ]
 	#   see        NodeUp, NthNodeDown
 	def NthNodeUp(xN)
@@ -1802,7 +1802,7 @@ class stzGrid from stzObject
 		end
 	# Returns the cell n rows below the current position; raises an error when it falls outside the grid.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    a pair [ column, row ]
 	#   see        NodeDown, NthNodeUp
 	def NthNodeDown(xN)
@@ -1823,7 +1823,7 @@ class stzGrid from stzObject
 		end
 	# Returns the cell n columns left of the current position; raises an error when it falls outside the grid.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    a pair [ column, row ]
 	#   see        NodeLeft, NthNodeRight
 	def NthNodeLeft(xN)
@@ -1844,7 +1844,7 @@ class stzGrid from stzObject
 		end
 	# Returns the cell n columns right of the current position; raises an error when it falls outside the grid.
 	#
-	#   n          The number of steps.
+	#   xN         The number of steps.
 	#   returns    a pair [ column, row ]
 	#   see        NodeRight, NthNodeLeft
 	def NthNodeRight(xN)
@@ -1883,7 +1883,7 @@ class stzGrid from stzObject
 	end
 	# Marks each cell of a list as an obstacle, skipping items that are not a pair.
 	#
-	#   aPositions   A list of [ column, row ] pairs.
+	#   xPositions   A list of [ column, row ] pairs.
 	#   returns      nothing; the obstacles are recorded
 	#   note         a pair outside the grid raises an error and the pairs before it are kept
 	#   see          AddObstacle, ClearObstacles
@@ -1941,7 +1941,7 @@ class stzGrid from stzObject
 	end
 	# Tells whether every cell of a list of [ column, row ] pairs holds an obstacle.
 	#
-	#   panColRow   A list of [ column, row ] pairs.
+	#   pxColRow    A list of [ column, row ] pairs.
 	#   returns     TRUE or FALSE; TRUE for an empty list
 	#   note        anything but a list of pairs of numbers raises an error
 	#   see         IsObstacle
@@ -2000,7 +2000,7 @@ class stzGrid from stzObject
 	end
 	# Appends the cells of a list, in order, to the stored path.
 	#
-	#   panColRow   A list of [ column, row ] pairs.
+	#   pxColRow    A list of [ column, row ] pairs.
 	#   returns     nothing; the path grows
 	#   note        the cells are not checked against the grid, so a cell outside it is kept and
 	#               ignored when drawn; a value that is not a list raises an error
@@ -2022,7 +2022,7 @@ class stzGrid from stzObject
 	end
 		# Appends the cells of a list, in order, to the stored path.
 		#
-		#   panColRow   A list of [ column, row ] pairs.
+		#   pviColRow   A list of [ column, row ] pairs.
 		#   returns     nothing; the path grows
 		#   note        the cells are not checked against the grid, so a cell outside it is kept and
 		#               ignored when drawn; a value that is not a list raises an error
@@ -2032,7 +2032,7 @@ class stzGrid from stzObject
 		end
 		# Appends the cells of a list, in order, to the stored path.
 		#
-		#   pancolRow   A list of [ column, row ] pairs.
+		#   pxAncolRow  A list of [ column, row ] pairs.
 		#   returns     nothing; the path grows
 		#   note        the cells are not checked against the grid, so a cell outside it is kept and
 		#               ignored when drawn; a value that is not a list raises an error
@@ -2191,8 +2191,8 @@ class stzGrid from stzObject
 		end
 	# Returns a shortest route from start to end around the obstacles, start first.
 	#
-	#   panStart   The start cell, as [ column, row ].
-	#   panEnd     The end cell, as [ column, row ].
+	#   pxStart    The start cell, as [ column, row ].
+	#   pxEnd      The end cell, as [ column, row ].
 	#   returns    a list of [ column, row ] pairs, start first and end last; [ ] when no route exists
 	#   note       moves are up, down, left and right; the route is stored as the path; a start or
 	#              end outside the grid, or on an obstacle, raises an error
@@ -2346,8 +2346,8 @@ class stzGrid from stzObject
 	end
 	# Returns and stores a route that walks along the row of the start, then along the column of the end.
 	#
-	#   panStart   The start cell, as [ column, row ].
-	#   panEnd     The end cell, as [ column, row ].
+	#   pxStart    The start cell, as [ column, row ].
+	#   pxEnd      The end cell, as [ column, row ].
 	#   returns    a list of [ column, row ] pairs
 	#   note       an end or start outside the grid raises an error; the current position is not
 	#              moved
@@ -2459,8 +2459,8 @@ class stzGrid from stzObject
 		end
 	# Returns and stores a route that walks along the column of the start, then along the row of the end.
 	#
-	#   panStart   The start cell, as [ column, row ].
-	#   panEnd     The end cell, as [ column, row ].
+	#   pxStart    The start cell, as [ column, row ].
+	#   pxEnd      The end cell, as [ column, row ].
 	#   returns    a list of [ column, row ] pairs
 	#   note       the positions are not checked against the grid; the current position is not moved
 	#   warning    Raises R20 today when an obstacle is on the way: it calls ShortestPath with four
@@ -2558,7 +2558,7 @@ class stzGrid from stzObject
 	end
 	# Returns and stores a spiral that winds out from the start for up to eight steps per ring, turning right, down, left, up.
 	#
-	#   panStartNode   The cell to start from, as [ column, row ].
+	#   pxStartNode    The cell to start from, as [ column, row ].
 	#   _nRings_       How many rings to walk; the path has at most 8 steps per ring.
 	#   returns        a list of [ column, row ] pairs
 	#   note           it moves the current position to the start; it stops at the edge or when
@@ -2664,8 +2664,8 @@ class stzGrid from stzObject
 	end
 	# Returns and stores a snaking route from start to end, swinging sideways after every width cells.
 	#
-	#   panStart         The start cell, as [ column, row ].
-	#   panEnd           The end cell, as [ column, row ].
+	#   pxStart          The start cell, as [ column, row ].
+	#   pxEnd            The end cell, as [ column, row ].
 	#   _nZigZagWidth_   How many cells to advance before each sideways swing.
 	#   returns          a list of [ column, row ] pairs
 	#   note             it moves the current position to the start; when start and end are the same
@@ -2951,9 +2951,9 @@ class stzGrid from stzObject
 
 	# Prints the grid with a path drawn in, and returns the picture as text.
 	#
-	#   aPathToUse    The path to draw, as a list of [ column, row ] pairs; an empty text draws the
+	#   xPathToUse    The path to draw, as a list of [ column, row ] pairs; an empty text draws the
 	#                 stored path.
-	#   cCustomChar   The character to draw the path with; an empty text keeps the path character.
+	#   tCustomChar   The character to draw the path with; an empty text keeps the path character.
 	#   returns       a text: the picture of the grid
 	#   note          an empty text for the path draws the stored path, and an empty text for the
 	#                 character keeps the path character; the stored path and character are restored
@@ -3014,7 +3014,7 @@ class stzGrid from stzObject
 		end
 	# Prints the grid with the given cells marked by a character, and returns the picture as text.
 	#
-	#   aNodes     The cells to mark, as a list of [ column, row ] pairs.
+	#   xNodes     The cells to mark, as a list of [ column, row ] pairs.
 	#   _cChar_    The single character to draw with.
 	#   returns    a text: the picture of the grid
 	#   note       cells outside the grid are ignored; the stored path is untouched
@@ -3058,7 +3058,7 @@ class stzGrid from stzObject
 	end
 		# Prints the grid with the given cells marked by a character.
 		#
-		#   aNodes     The cells to mark, as a list of [ column, row ] pairs.
+		#   xNodes     The cells to mark, as a list of [ column, row ] pairs.
 		#   _cChar_    The single character to draw with.
 		#   returns    nothing; the grid is printed
 		#   note       the picture is not returned, unlike ShowNodes
@@ -3221,7 +3221,7 @@ class stzGrid from stzObject
 	end
 	# Prints a picture given as rows of one-character items, inside the frame of the grid.
 	#
-	#   aCustomGrid   The picture to draw: a list of rows, each a list of one-character items, as
+	#   xCustomGrid   The picture to draw: a list of rows, each a list of one-character items, as
 	#                 many rows and columns as the grid has.
 	#   returns       nothing; the picture is printed
 	#   note          the rows and columns must be as many as the grid has
@@ -3303,8 +3303,8 @@ class stzGrid from stzObject
 	end
 	# Returns the Manhattan distance between two cells, the estimate path finding uses.
 	#
-	#   panStart   The start cell, as [ column, row ].
-	#   panEnd     The end cell, as [ column, row ].
+	#   pxStart    The start cell, as [ column, row ].
+	#   pxEnd      The end cell, as [ column, row ].
 	#   returns    a number
 	#   see        DistanceTo, ShortestPath
 	#@ aka  -- HELPER FUNCTIONS FOR PATHFINDING
@@ -3383,7 +3383,7 @@ class stzGrid from stzObject
 		end
 	# TRUE if the cell is one of the [ column, row ] pairs of a list.
 	#
-	#   aList      A list of [ column, row ] pairs.
+	#   xList      A list of [ column, row ] pairs.
 	#   _nCol_     The column, counted from 1 at the left.
 	#   _nRow_     The row, counted from 1 at the top.
 	#   returns    TRUE or FALSE
@@ -3435,7 +3435,7 @@ class stzGrid from stzObject
 	end
 	# Returns the score stored for a cell in a score list; 999999 when the cell has none.
 	#
-	#   aScores    A list of [ [ column, row ], score ] items.
+	#   xScores    A list of [ [ column, row ], score ] items.
 	#   _nCol_     The column, counted from 1 at the left.
 	#   _nRow_     The row, counted from 1 at the top.
 	#   returns    a number
@@ -3453,7 +3453,7 @@ class stzGrid from stzObject
 	end
 	# Stores the score of a cell in a score list, in place, adding the cell when absent, and returns the list.
 	#
-	#   aScores    A list of [ [ column, row ], score ] items.
+	#   xScores    A list of [ [ column, row ], score ] items.
 	#   _nCol_     The column, counted from 1 at the left.
 	#   _nRow_     The row, counted from 1 at the top.
 	#   _nScore_   The score to store.
@@ -3694,8 +3694,8 @@ class stzGrid from stzObject
 		end
 	# TRUE if two cells can reach each other by up, down, left and right steps that avoid the obstacles.
 	#
-	#   panNode1   A cell, as [ column, row ].
-	#   panNode2   A cell, as [ column, row ].
+	#   pxNode1    A cell, as [ column, row ].
+	#   pxNode2    A cell, as [ column, row ].
 	#   returns    TRUE or FALSE
 	#   note       an obstacle, or a cell outside the grid, answers FALSE; a value that is not a
 	#              pair of numbers raises an error
@@ -3825,8 +3825,8 @@ class stzGrid from stzObject
 		end
 	# Clears the obstacles, moves to the start, stores a route to the end, and scatters obstacles at random on the other cells.
 	#
-	#   panStart   The start cell, as [ column, row ].
-	#   panEnd     The end cell, as [ column, row ].
+	#   pxStart    The start cell, as [ column, row ].
+	#   pxEnd      The end cell, as [ column, row ].
 	#   returns    nothing; the obstacles and the path change
 	#   note       each cell off the route has a 30 percent chance of an obstacle, so the route
 	#              stays free; the current position ends on the start; the result differs from call
@@ -4055,7 +4055,7 @@ class stzGrid from stzObject
 	end
 	# Records the value, given as :With = value, that every cell of Content will hold; any other argument raises an error.
 	#
-	#   pNamedParam   The named parameter :With = value, the value every cell takes.
+	#   pxNamedParam  The named parameter :With = value, the value every cell takes.
 	#   returns       nothing; the fill value is recorded
 	#   note          ReplaceAllQ chains
 	#   see           Content

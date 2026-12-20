@@ -50,7 +50,7 @@ class stzListRandom from stzObject
 
 	# Wraps a list, or a stzList object, so that its items and their order can be drawn and shuffled at random.
 	#
-	#   pListOrObj   a list, or a stzList object to share
+	#   pxListOrObj  a list, or a stzList object to share
 	#   returns      nothing; the object is built
 	#   note         given a list, the object works on its own copy
 	#   warning      any other value, such as a text, raises an error saying the parameter must be a
@@ -194,7 +194,7 @@ class stzListRandom from stzObject
 	end
 	# Returns a position drawn at random that is not in the list given.
 	#
-	#   panPos     the positions to avoid
+	#   pxPos      the positions to avoid
 	#   returns    a position that is free; 0 when every position is excluded
 	#   note       with five items and 1, 2, 3 excluded it answers 4 or 5
 	#   warning    a value that is not a list of numbers raises an error
@@ -439,8 +439,8 @@ class stzListRandom from stzObject
 
 	# Reorders at random the items from one position to another, in place, and leaves the rest where it is.
 	#
-	#   n1         the first position of the section
-	#   n2         the last position of the section
+	#   xN1        the first position of the section
+	#   xN2        the last position of the section
 	#   returns    nothing; the list is changed
 	#   note       on 1 to 8, section 3 to 6 only permutes the items 3, 4, 5 and 6
 	#   warning    positions that are not numbers raise an error
@@ -472,8 +472,8 @@ class stzListRandom from stzObject
 		end
 		# Reorders at random the items from one position to another, in place; the British spelling of the same call.
 		#
-		#   n1         the first position of the section
-		#   n2         the last position of the section
+		#   xN1        the first position of the section
+		#   xN2        the last position of the section
 		#   returns    nothing; the list is changed
 		#   see        RandomizeSection, ShuffleSection
 		def RandomiseSection(xN1, xN2)
@@ -481,8 +481,8 @@ class stzListRandom from stzObject
 		end
 		# Reorders at random the items from one position to another, in place; the card-game name of the same call.
 		#
-		#   n1         the first position of the section
-		#   n2         the last position of the section
+		#   xN1        the first position of the section
+		#   xN2        the last position of the section
 		#   returns    nothing; the list is changed
 		#   see        RandomizeSection, RandomiseSection
 		def ShuffleSection(xN1, xN2)
@@ -490,8 +490,8 @@ class stzListRandom from stzObject
 		end
 	# Returns a copy of the list in which one section is in random order, leaving the object as it was.
 	#
-	#   n1         the first position of the section
-	#   n2         the last position of the section
+	#   xN1        the first position of the section
+	#   xN2        the last position of the section
 	#   returns    a list
 	#   see        RandomizeSection, Randomized
 	def SectionRandomized(xN1, xN2)
@@ -509,7 +509,7 @@ class stzListRandom from stzObject
 
 	# Reorders at random each of several sections of the list, in place, one after the other.
 	#
-	#   panSections   a list of [ first, last ] pairs of positions
+	#   pxSections    a list of [ first, last ] pairs of positions
 	#   returns       nothing; the list is changed
 	#   note          the sections [ 1, 3 ] and [ 6, 8 ] of eight items permute inside themselves
 	#                 only
@@ -533,7 +533,7 @@ class stzListRandom from stzObject
 		end
 		# Reorders at random each of several sections, in place; the British spelling of the same call.
 		#
-		#   panSections   a list of [ first, last ] pairs of positions
+		#   pviSections   a list of [ first, last ] pairs of positions
 		#   returns       nothing; the list is changed
 		#   see           RandomizeSections, ShuffleSections
 		def RandomiseSections(pviSections)
@@ -541,7 +541,7 @@ class stzListRandom from stzObject
 		end
 		# Reorders at random each of several sections, in place; the card-game name of the same call.
 		#
-		#   panSections   a list of [ first, last ] pairs of positions
+		#   pviSections   a list of [ first, last ] pairs of positions
 		#   returns       nothing; the list is changed
 		#   see           RandomizeSections, RandomiseSections
 		def ShuffleSections(pviSections)
@@ -549,7 +549,7 @@ class stzListRandom from stzObject
 		end
 	# Returns a copy of the list in which several sections are in random order, leaving the object as it was.
 	#
-	#   panSections   a list of [ first, last ] pairs of positions
+	#   pviSections   a list of [ first, last ] pairs of positions
 	#   returns       a list
 	#   see           RandomizeSections, SectionRandomized
 	def SectionsRandomized(pviSections)

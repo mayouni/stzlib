@@ -55,7 +55,7 @@ class stzListMerger from stzObject
 
 	# Builds a merger over a list, given as a list or as a stzList object.
 	#
-	#   pListOrObj   the list to work on, or a stzList whose content is copied, any other value
+	#   pxListOrObj  the list to work on, or a stzList whose content is copied, any other value
 	#                raises an error
 	#   returns      nothing; the object is built
 	#   note         the merger works on its own copy and never changes the list or the stzList you
@@ -105,7 +105,7 @@ class stzListMerger from stzObject
 	end
 	# Replaces the list held by the merger with another list.
 	#
-	#   paNewContent   the list that becomes the content
+	#   pxNewContent   the list that becomes the content
 	#   returns        nothing; the content changes
 	#   see            UpdateWith, Content
 	def Update(pxNewContent)
@@ -113,7 +113,7 @@ class stzListMerger from stzObject
 	end
 	# Replaces the list held by the merger with another list.
 	#
-	#   paNewContent   the list that becomes the content
+	#   pxNewContent   the list that becomes the content
 	#   returns        nothing; the content changes
 	#   note           the same call as Update
 	#   see            Update, Content
@@ -122,7 +122,7 @@ class stzListMerger from stzObject
 	end
 	# Appends one item at the end of the list.
 	#
-	#   pItem      the item to append, kept whole even when it is a list
+	#   pxItem     the item to append, kept whole even when it is a list
 	#   returns    nothing; the content changes
 	#   note       to append the items of a list one by one, use MergeWith
 	#   see        MergeWith, Content
@@ -166,7 +166,7 @@ class stzListMerger from stzObject
 	end
 	# Appends the items of another list at the end of this one, in place.
 	#
-	#   paOtherList   the list whose items are appended one by one
+	#   pxOtherList   the list whose items are appended one by one
 	#   returns       nothing; the content changes. MergeWithQ returns the merger for chaining
 	#   note          a sublist inside the other list stays a sublist
 	#   see           MergedWith, Add, PrependWith
@@ -182,7 +182,7 @@ class stzListMerger from stzObject
 		end
 	# Returns the list followed by the items of another list, leaving the merger as it was.
 	#
-	#   paOtherList   the list whose items are appended
+	#   pxOtherList   the list whose items are appended
 	#   returns       a list
 	#   see           MergeWith, PrependedWith
 	def MergedWith(pxOtherList)
@@ -191,7 +191,7 @@ class stzListMerger from stzObject
 	end
 	# Returns each item paired with the item at the same position in another list.
 	#
-	#   paOtherList   the list that supplies the counterparts
+	#   pxOtherList   the list that supplies the counterparts
 	#   returns       a list of [ item, counterpart ] pairs
 	#   note          when the other list is shorter the missing counterpart is an empty text, where
 	#                 ZipWith stops at the shorter list; AssociatedWith is the same call and
@@ -279,7 +279,7 @@ class stzListMerger from stzObject
 
 	# Alternates the items of the list with those of another list, in place.
 	#
-	#   paOtherList   the list whose items go between the held ones
+	#   pxOtherList   the list whose items go between the held ones
 	#   returns       nothing; the content changes. InterleaveWithQ returns the merger for chaining
 	#   note          the held list leads, and when one list is longer its leftover items follow at
 	#                 the end
@@ -300,7 +300,7 @@ class stzListMerger from stzObject
 		end
 	# Returns the items of the list alternating with those of another list, leaving the merger as it was.
 	#
-	#   paOtherList   the list whose items go between the held ones
+	#   pxOtherList   the list whose items go between the held ones
 	#   returns       a list
 	#   note          the held list leads, and the leftover items of the longer list follow at the
 	#                 end
@@ -315,7 +315,7 @@ class stzListMerger from stzObject
 
 	# Returns each item paired with the item at the same position in another list.
 	#
-	#   paOtherList   the list that supplies the counterparts
+	#   pxOtherList   the list that supplies the counterparts
 	#   returns       a list of [ item, counterpart ] pairs
 	#   note          the pairing stops at the shorter list; ZippedWith is the same call and
 	#                 ZipWithQ returns a stzList
@@ -373,7 +373,7 @@ class stzListMerger from stzObject
 
 	# Puts the items of another list in front of the list, in place.
 	#
-	#   paOtherList   the list whose items go first
+	#   pxOtherList   the list whose items go first
 	#   returns       nothing; the content changes. PrependWithQ returns the merger for chaining
 	#   note          the other list keeps its own order
 	#   see           PrependedWith, MergeWith
@@ -396,7 +396,7 @@ class stzListMerger from stzObject
 		end
 	# Returns the items of another list followed by the list, leaving the merger as it was.
 	#
-	#   paOtherList   the list whose items go first
+	#   pxOtherList   the list whose items go first
 	#   returns       a list
 	#   see           PrependWith, MergedWith
 	#@ aka  A copy with the given list's items put in front.
@@ -420,7 +420,7 @@ class stzListMerger from stzObject
 	end
 	# Returns the items of the list that are not in another list.
 	#
-	#   paOtherList   the list whose items are taken away
+	#   pxOtherList   the list whose items are taken away
 	#   returns       a list
 	#   note          case counts, and there is no CS form here: A is not taken away by a; items
 	#                 that stay keep their repeats, so [ 1, 1, 2, 3, 3 ] minus [ 2 ] is [ 1, 1, 3, 3
@@ -452,7 +452,7 @@ class stzListMerger from stzObject
 	end
 	# Returns the items found both in the list and in another list, without repeats.
 	#
-	#   paOtherList   the list to match against
+	#   pxOtherList   the list to match against
 	#   returns       a list
 	#   note          case counts, and there is no CS form here; CommonWith is the same call and
 	#                 IntersectWithQ returns a stzList
@@ -483,7 +483,7 @@ class stzListMerger from stzObject
 	end
 	# Returns every item found in the list or in another list, without repeats.
 	#
-	#   paOtherList   the list whose items are added
+	#   pxOtherList   the list whose items are added
 	#   returns       a list
 	#   note          case counts, and there is no CS form here; the items of the held list come
 	#                 first, in order; UnionWithQ returns a stzList
@@ -503,7 +503,7 @@ class stzListMerger from stzObject
 
 	# Cuts the list into consecutive groups of equal size, the last one possibly shorter.
 	#
-	#   n          the number of groups wanted
+	#   xN         the number of groups wanted
 	#   returns    a list of lists
 	#   note       the group size is the count divided by n, rounded up, so the answer can hold
 	#              fewer than n groups: 6 items and n = 4 give 3 groups of 2; n = 0 gives [ ];

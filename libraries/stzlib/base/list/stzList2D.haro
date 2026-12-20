@@ -116,7 +116,7 @@ class stzList2D from stzListOfLists
 
 	# Builds a 2D list from a list of lists that all have the same length, raising an error when they do not.
 	#
-	#   paList     the rows, a list of lists of equal length
+	#   pxList     the rows, a list of lists of equal length
 	#   returns    nothing; the object is built
 	#   warning    a ragged list such as [ [1,2], [3] ] raises "Can't create the stzList2D object!
 	#              You must provide a well-formatted 2D list."

@@ -55,7 +55,7 @@ class stzListRemover from stzObject
 
 	# Builds a remover over a list, given as a list or as a stzList object.
 	#
-	#   pListOrObj   the list to edit, or a stzList whose content is copied, any other value raises
+	#   pxListOrObj  the list to edit, or a stzList whose content is copied, any other value raises
 	#                an error
 	#   returns      nothing; the object is built
 	#   note         the remover works on its own copy: editing it never changes the list or the
@@ -145,7 +145,7 @@ class stzListRemover from stzObject
 		end
 	# Deletes every occurrence of an item from the list, in place.
 	#
-	#   pItem      the item to delete, a text, a number or a sublist
+	#   pxItem     the item to delete, a text, a number or a sublist
 	#   returns    nothing; the content changes. RemoveAllQ returns the remover for chaining
 	#   note       case counts; RemoveAllCS(pItem, 0) ignores case; a number never matches the same
 	#              digits written as a text, so removing 1 keeps "1"
@@ -160,7 +160,7 @@ class stzListRemover from stzObject
 		end
 		# Deletes every occurrence of an item from the list, in place.
 		#
-		#   pItem      the item to delete, a text, a number or a sublist
+		#   pxItem     the item to delete, a text, a number or a sublist
 		#   returns    nothing; the content changes. RemoveQ returns the remover for chaining
 		#   note       the same call as RemoveAll
 		#   see        RemoveAll, RemoveFirstOccurrence
@@ -172,7 +172,7 @@ class stzListRemover from stzObject
 		end
 	# Returns the list without any occurrence of an item, leaving the remover as it was.
 	#
-	#   pItem      the item to leave out
+	#   pxItem     the item to leave out
 	#   returns    a list
 	#   see        RemoveAll, NthItemRemoved
 	def AllOccurrencesRemoved(pxItem)
@@ -366,7 +366,7 @@ class stzListRemover from stzObject
 
 	# Deletes the items at several positions in one call, in place.
 	#
-	#   panPositions   the positions to delete, each from 1, in any order
+	#   pxPositions    the positions to delete, each from 1, in any order
 	#   returns        nothing; the content changes. RemoveItemsAtPositionsQ returns the remover for
 	#                  chaining
 	#   note           the positions are taken from the last to the first, so they all refer to the
@@ -398,7 +398,7 @@ class stzListRemover from stzObject
 		end
 		# Deletes the items at several positions in one call, in place.
 		#
-		#   panPositions   the positions to delete, each from 1, in any order
+		#   pviPositions   the positions to delete, each from 1, in any order
 		#   returns        nothing; the content changes
 		#   note           the same call as RemoveItemsAtPositions
 		#   warning        a position listed twice deletes two different items, as in
@@ -413,8 +413,8 @@ class stzListRemover from stzObject
 
 	# Deletes the items from one position to another, both included, in place.
 	#
-	#   n1         the first position to delete
-	#   n2         the last position to delete
+	#   xN1        the first position to delete
+	#   xN2        the last position to delete
 	#   returns    nothing; the content changes. RemoveSectionQ returns the remover for chaining
 	#   note       a start below 1 becomes 1 and an end past the list becomes the last position, but
 	#              a start larger than the end deletes nothing: RemoveSection(4, 2) leaves the list
@@ -493,7 +493,7 @@ class stzListRemover from stzObject
 	# Deletes the nth occurrence of an item, leaving its other occurrences, in place.
 	#
 	#   _n_        which occurrence to delete, counting from 1
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    nothing; the content changes. RemoveNthOccurrenceCSQ returns the remover for
 	#              chaining
 	#   note       an n larger than the number of occurrences deletes nothing;
@@ -511,7 +511,7 @@ class stzListRemover from stzObject
 	end
 	# Deletes only the first occurrence of an item, in place.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    nothing; the content changes
 	#   note       an item that is absent deletes nothing; RemoveFirstOccurrenceCS(pItem, 0) ignores
 	#              case
@@ -532,7 +532,7 @@ class stzListRemover from stzObject
 	end
 	# Deletes only the last occurrence of an item, in place.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    nothing; the content changes
 	#   note       an item that is absent deletes nothing; RemoveLastOccurrenceCS(pItem, 0) ignores
 	#              case

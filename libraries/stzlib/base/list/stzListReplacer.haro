@@ -48,7 +48,7 @@ class stzListReplacer from stzObject
 
 	# Builds a replacer over a list or over a stzList object; anything else raises an error.
 	#
-	#   pListOrObj   a list, or a stzList object, whose items will be changed
+	#   pxListOrObj  a list, or a stzList object, whose items will be changed
 	#   returns      nothing; the object is built
 	#   note         a list is wrapped in a new stzList; the error text is Can't create
 	#                stzListReplacer! Parameter must be a list or stzList object.
@@ -93,7 +93,7 @@ class stzListReplacer from stzObject
 
 	# Sets every item of the list to the new item, whatever it was.
 	#
-	#   pNewItem   the item every position receives
+	#   pxNewItem  the item every position receives
 	#   returns    nothing; the list is changed in place
 	#   note       ["a","b"] with "x" gives ["x","x"]
 	#   see        ReplaceAllOccurrences, ReplaceAnyItemAtPositions
@@ -166,8 +166,8 @@ class stzListReplacer from stzObject
 		end
 	# Swaps every item equal to pItem for the new item; text is compared with case.
 	#
-	#   pItem      the item to look for
-	#   pNewItem   the item put in its place
+	#   pxItem     the item to look for
+	#   pxNewItem  the item put in its place
 	#   returns    nothing; the list is changed in place
 	#   note       ["a","b","a","A"] with "a" -> "z" gives ["z","b","z","A"], and a list item such
 	#              as [1] can be replaced by a list [7,8]
@@ -182,8 +182,8 @@ class stzListReplacer from stzObject
 		end
 		# Swaps every item equal to pItem for the new item; text is compared with case.
 		#
-		#   pItem      the item to look for
-		#   pNewItem   the item put in its place
+		#   pxItem     the item to look for
+		#   pxNewItem  the item put in its place
 		#   returns    nothing; the list is changed in place
 		#   note       it does what ReplaceAllOccurrences does
 		#   see        ReplaceAllOccurrences, ReplaceFirstOccurrence
@@ -192,8 +192,8 @@ class stzListReplacer from stzObject
 		end
 		# Swaps every item equal to pItem for the new item; pItem can be written :Each = item.
 		#
-		#   pItem      the item to look for, or :Each = item
-		#   pNewItem   the item put in its place
+		#   pxItem     the item to look for, or :Each = item
+		#   pxNewItem  the item put in its place
 		#   returns    nothing; the list is changed in place
 		#   note       text is compared with case
 		#   see        ReplaceAllOccurrences, ReplaceFirstOccurrence
@@ -211,8 +211,8 @@ class stzListReplacer from stzObject
 	end
 	# Returns a copy of the list with every item equal to pItem swapped for the new item, leaving the object unchanged.
 	#
-	#   pItem      the item to look for
-	#   pNewItem   the item put in its place
+	#   pxItem     the item to look for
+	#   pxNewItem  the item put in its place
 	#   returns    a list
 	#   note       unlike ReplaceAllOccurrences, Content still shows the old list afterwards
 	#   see        ReplaceAllOccurrences, Content
@@ -249,8 +249,8 @@ class stzListReplacer from stzObject
 		end
 	# Puts the new item at position n, whatever is there; a position outside the list changes nothing.
 	#
-	#   n          the position, counted from 1
-	#   pNewItem   the item to put there
+	#   xN         the position, counted from 1
+	#   pxNewItem  the item to put there
 	#   returns    nothing; the list is changed in place
 	#   note       no error is raised for a position such as 9 on a five-item list
 	#   see        ReplaceThisItemAt, ReplaceAnyItemAtPositions
@@ -263,8 +263,8 @@ class stzListReplacer from stzObject
 		end
 		# Puts the new item at position n, whatever is there; a position outside the list changes nothing.
 		#
-		#   n          the position, counted from 1
-		#   pNewItem   the item to put there
+		#   xN         the position, counted from 1
+		#   pxNewItem  the item to put there
 		#   returns    nothing; the list is changed in place
 		#   note       it does what ReplaceAnyItemAtPosition does
 		#   see        ReplaceAnyItemAtPosition, ReplaceAt
@@ -273,8 +273,8 @@ class stzListReplacer from stzObject
 		end
 		# Puts the new item at position n, whatever is there; a position outside the list changes nothing.
 		#
-		#   n          the position, counted from 1
-		#   pNewItem   the item to put there
+		#   xN         the position, counted from 1
+		#   pxNewItem  the item to put there
 		#   returns    nothing; the list is changed in place
 		#   note       it does what ReplaceAnyItemAtPosition does
 		#   see        ReplaceAnyItemAtPosition, ReplaceAnyItemAt
@@ -297,9 +297,9 @@ class stzListReplacer from stzObject
 		end
 	# Swaps the n-th item equal to pItem for the new item, counting from the start; text is compared with case.
 	#
-	#   n          which occurrence, counted from 1
-	#   pItem      the item to look for
-	#   pNewItem   the item put in its place
+	#   xN         which occurrence, counted from 1
+	#   pxItem     the item to look for
+	#   pxNewItem  the item put in its place
 	#   returns    nothing; the list is changed in place
 	#   note       when there are fewer than n occurrences nothing changes
 	#   see        ReplaceFirstOccurrence, ReplaceLastOccurrence, ReplaceNextNthOccurrence
@@ -323,8 +323,8 @@ class stzListReplacer from stzObject
 		end
 	# Swaps the first item equal to pItem for the new item; text is compared with case.
 	#
-	#   pItem      the item to look for
-	#   pNewItem   the item put in its place
+	#   pxItem     the item to look for
+	#   pxNewItem  the item put in its place
 	#   returns    nothing; the list is changed in place
 	#   note       when pItem is absent nothing changes
 	#   see        ReplaceLastOccurrence, ReplaceNthOccurrence, ReplaceAllOccurrences
@@ -352,8 +352,8 @@ class stzListReplacer from stzObject
 		end
 	# Swaps the last item equal to pItem for the new item; text is compared with case.
 	#
-	#   pItem      the item to look for
-	#   pNewItem   the item put in its place
+	#   pxItem     the item to look for
+	#   pxNewItem  the item put in its place
 	#   returns    nothing; the list is changed in place
 	#   note       when pItem is absent nothing changes
 	#   see        ReplaceFirstOccurrence, ReplaceNthOccurrence, ReplaceAllOccurrences
@@ -392,9 +392,9 @@ class stzListReplacer from stzObject
 
 	# Cuts the items from position n1 to n2 and puts ONE new item in their place, even when that item is a list.
 	#
-	#   n1         the first position of the section
-	#   n2         the last position of the section
-	#   pNewItem   the single item that takes the section place, or :By = item
+	#   xN1        the first position of the section
+	#   xN2        the last position of the section
+	#   pxNewItem  the single item that takes the section place, or :By = item
 	#   returns    nothing; the list is changed in place
 	#   note       [1,2,3,2,1] with positions 2 to 4 and [7,8] gives [1,[7,8],1]; n1 below 1 is read
 	#              as 1 and n2 past the end as the last position
@@ -459,9 +459,9 @@ class stzListReplacer from stzObject
 	end
 	# Cuts the items from position n1 to n2 and splices the given items in their place, one level flat.
 	#
-	#   n1           the first position of the section
-	#   n2           the last position of the section
-	#   paNewItems   the items to splice in, or :By = list
+	#   xN1          the first position of the section
+	#   xN2          the last position of the section
+	#   pxNewItems   the items to splice in, or :By = list
 	#   returns      nothing; the list is changed in place
 	#   note         [1,2,3,2,1] with positions 2 to 4 and [7,8] gives [1,7,8,1]; n1 below 1 is read
 	#                as 1 and n2 past the end as the last position
@@ -511,8 +511,8 @@ class stzListReplacer from stzObject
 		end
 	# Swaps each item of paItems for the item at the same place in paNewItems, everywhere in the list.
 	#
-	#   paItems      the items to look for
-	#   paNewItems   the items that replace them, one for one
+	#   pxItems      the items to look for
+	#   pxNewItems   the items that replace them, one for one
 	#   returns      nothing; the list is changed in place
 	#   note         the two lists must have the same size, otherwise the error Incorrect values!
 	#                paItems and paNewItems must have the same size. is raised; an empty list on
@@ -599,8 +599,8 @@ class stzListReplacer from stzObject
 	end
 	# Puts the new item at every given position; positions outside the list are skipped.
 	#
-	#   panPos     the positions, counted from 1
-	#   pNewItem   the item to put there, or :With = item
+	#   pviPos     the positions, counted from 1
+	#   pxNewItem  the item to put there, or :With = item
 	#   returns    nothing; the list is changed in place
 	#   note       [1,2,3,2,1] with [1,9] and 0 gives [0,2,3,2,1]
 	#   see        ReplaceAnyItemAtPosition, ReplaceThisItemAtPositions
@@ -620,8 +620,8 @@ class stzListReplacer from stzObject
 	end
 		# Puts the new item at every given position; positions outside the list are skipped.
 		#
-		#   panPos     the positions, counted from 1
-		#   pNewItem   the item to put there, or :With = item
+		#   pviPos     the positions, counted from 1
+		#   pxNewItem  the item to put there, or :With = item
 		#   returns    nothing; the list is changed in place
 		#   note       it does what ReplaceAnyItemAtPositions does
 		#   see        ReplaceAnyItemAtPositions, ReplaceAtPositions
@@ -630,8 +630,8 @@ class stzListReplacer from stzObject
 		end
 		# Puts the new item at every given position; positions outside the list are skipped.
 		#
-		#   panPos     the positions, counted from 1
-		#   pNewItem   the item to put there, or :With = item
+		#   pviPos     the positions, counted from 1
+		#   pxNewItem  the item to put there, or :With = item
 		#   returns    nothing; the list is changed in place
 		#   note       it does what ReplaceAnyItemAtPositions does
 		#   see        ReplaceAnyItemAtPositions, ReplaceAtPositions
@@ -640,8 +640,8 @@ class stzListReplacer from stzObject
 		end
 		# Puts the new item at every given position; positions outside the list are skipped.
 		#
-		#   panPos     the positions, counted from 1
-		#   pNewItem   the item to put there, or :With = item
+		#   pviPos     the positions, counted from 1
+		#   pxNewItem  the item to put there, or :With = item
 		#   returns    nothing; the list is changed in place
 		#   note       it does what ReplaceAnyItemAtPositions does
 		#   see        ReplaceAnyItemAtPositions, ReplaceItemsAtPositions
@@ -650,8 +650,8 @@ class stzListReplacer from stzObject
 		end
 	# Puts the new item at position n, whatever is there.
 	#
-	#   n          the position, counted from 1
-	#   pNewItem   the item to put there
+	#   xN         the position, counted from 1
+	#   pxNewItem  the item to put there
 	#   returns    nothing; the list is changed in place
 	#   note       it is ReplaceAnyItemAtPositions with one position
 	#   see        ReplaceAnyItemAtPosition, ReplaceAnyItemAtPositions
@@ -675,9 +675,9 @@ class stzListReplacer from stzObject
 	end
 	# Puts the new item at the given positions, but only where the item now there equals pItem.
 	#
-	#   panPos     the positions to examine, counted from 1
-	#   pItem      the item that must be there
-	#   pNewItem   the item to put there, or :With = item
+	#   pviPos     the positions to examine, counted from 1
+	#   pxItem     the item that must be there
+	#   pxNewItem  the item to put there, or :With = item
 	#   returns    nothing; the list is changed in place
 	#   note       text is compared with case; [1,2,3,2,1] with [1,2,3], 2 and 0 gives [1,0,3,2,1]
 	#   see        ReplaceTheseItemsAtPositions, ReplaceAnyItemAtPositions
@@ -689,9 +689,9 @@ class stzListReplacer from stzObject
 	end
 	# Puts the new item at position n, but only if the item now there equals pItem.
 	#
-	#   n          the position, counted from 1
-	#   pItem      the item that must be there
-	#   pNewItem   the item to put there
+	#   xN         the position, counted from 1
+	#   pxItem     the item that must be there
+	#   pxNewItem  the item to put there
 	#   returns    nothing; the list is changed in place
 	#   note       at a position holding another item nothing changes
 	#   see        ReplaceThisItemAtPositions, ReplaceAnyItemAt
@@ -714,9 +714,9 @@ class stzListReplacer from stzObject
 	end
 	# Puts the new item at the given positions, but only where the item now there is one of paItems.
 	#
-	#   panPos     the positions to examine, counted from 1
-	#   paItems    the items that may be replaced
-	#   pNewItem   the item to put there, or :With = item
+	#   pviPos     the positions to examine, counted from 1
+	#   pxItems    the items that may be replaced
+	#   pxNewItem  the item to put there, or :With = item
 	#   returns    nothing; the list is changed in place
 	#   note       text is compared with case; [1,2,3,2,1] with [1,2,3,4], [2,3] and 0 gives
 	#              [1,0,0,0,1]
@@ -740,8 +740,8 @@ class stzListReplacer from stzObject
 	end
 	# Swaps the occurrences of pItem, in order, for the items of paNewItems, one each; extra occurrences are left alone.
 	#
-	#   pItem        the item to look for
-	#   paNewItems   the replacements, used in order
+	#   pxItem       the item to look for
+	#   pxNewItems   the replacements, used in order
 	#   returns      nothing; the list is changed in place
 	#   note         [1,2,3,2,1] with 2 and [7,8] gives [1,7,3,8,1] and with [7] gives [1,7,3,2,1]
 	#   see          ReplaceItemByManyXT, ReplaceManyByMany, ReplaceOccurrencesByMany
@@ -767,8 +767,8 @@ class stzListReplacer from stzObject
 	end
 		# Swaps the occurrences of pItem, in order, for the items of paNewItems, starting over when they run out.
 		#
-		#   pItem        the item to look for
-		#   paNewItems   the replacements, reused round-robin
+		#   pxItem       the item to look for
+		#   pxNewItems   the replacements, reused round-robin
 		#   returns      nothing; the list is changed in place
 		#   note         [1,2,3,2,1] with 2 and [7] gives [1,7,3,7,1]; with 1 and [7,8,9] gives
 		#                [7,2,3,2,8]
@@ -778,8 +778,8 @@ class stzListReplacer from stzObject
 		end
 	# Puts the items of paNewItems, in order, at the given positions; surplus positions are left alone.
 	#
-	#   panPos       the positions, counted from 1
-	#   paNewItems   the items, one per position
+	#   pviPos       the positions, counted from 1
+	#   pxNewItems   the items, one per position
 	#   returns      nothing; the list is changed in place
 	#   note         [1,2,3,2,1] with [1,3,5] and [7,8] gives [7,2,8,2,1]
 	#   see          ReplaceByMany, ReplaceAnyItemAtPositionsByMany
@@ -869,9 +869,9 @@ class stzListReplacer from stzObject
 	end
 	# Puts the items of paNewItems, in order, at those given positions that hold pItem; surplus positions are left alone.
 	#
-	#   panPos       the positions to examine, counted from 1
-	#   pItem        the item that must be there
-	#   paNewItems   the replacements, used in order
+	#   pviPos       the positions to examine, counted from 1
+	#   pxItem       the item that must be there
+	#   pxNewItems   the replacements, used in order
 	#   returns      nothing; the list is changed in place
 	#   note         [1,2,3,2,1] with [2,4,5], 2 and [7,8] gives [1,7,3,8,1]
 	#   see          ReplaceTheseItemsAtPositionsByMany, ReplaceByMany
@@ -907,9 +907,9 @@ class stzListReplacer from stzObject
 	end
 	# Does ReplaceItemAtPositionsByMany for each item of paItems in turn, each time giving paNewItems from their start.
 	#
-	#   panPos       the positions to examine, counted from 1
-	#   paItems      the items that may be replaced
-	#   paNewItems   the replacements, restarted for each item
+	#   pviPos       the positions to examine, counted from 1
+	#   pxItems      the items that may be replaced
+	#   pxNewItems   the replacements, restarted for each item
 	#   returns      nothing; the list is changed in place
 	#   note         [1,2,3,2,1] with [1,2,3,4,5], [1,3] and [7,8,9] gives [7,2,7,2,8]
 	#   see          ReplaceItemAtPositionsByMany, ReplaceAnyItemAtPositionsByMany
@@ -942,8 +942,8 @@ class stzListReplacer from stzObject
 	end
 	# Puts the items of paNewItems at the given positions in order, whatever is there, stopping at the shorter of the two lists.
 	#
-	#   panPos       the positions, counted from 1
-	#   paNewItems   the items, one per position
+	#   pviPos       the positions, counted from 1
+	#   pxNewItems   the items, one per position
 	#   returns      nothing; the list is changed in place
 	#   note         [1,2,3,2,1] with [1,3,5] and [7,8] gives [7,2,8,2,1]
 	#   see          ReplaceOccurrencesByMany, ReplaceAtByManyXT
@@ -952,8 +952,8 @@ class stzListReplacer from stzObject
 	end
 		# Puts the items of paNewItems at the given positions in order, whatever is there, stopping at the shorter of the two lists.
 		#
-		#   panPos       the positions, counted from 1
-		#   paNewItems   the items, one per position
+		#   pviPos       the positions, counted from 1
+		#   pxNewItems   the items, one per position
 		#   returns      nothing; the list is changed in place
 		#   note         it does what ReplaceAnyItemAtPositionsByMany does
 		#   see          ReplaceAnyItemAtPositionsByMany, ReplaceOccurrencesByMany
@@ -983,8 +983,8 @@ class stzListReplacer from stzObject
 		end
 		# Puts the items of paNewItems at the given positions in order, starting over when they run out, whatever is there.
 		#
-		#   panPos       the positions, counted from 1
-		#   paNewItems   the items, reused round-robin
+		#   pviPos       the positions, counted from 1
+		#   pxNewItems   the items, reused round-robin
 		#   returns      nothing; the list is changed in place
 		#   note         [1,2,3,2,1] with [1,2,3,4] and [7,8] gives [7,8,7,8,1]
 		#   see          ReplaceAnyItemAtPositionsByMany, ReplaceItemByManyXT
@@ -1012,8 +1012,8 @@ class stzListReplacer from stzObject
 	end
 		# Swaps every item that satisfies a condition written with @item for a new value.
 		#
-		#   pWhere     the condition, such as '@item > 1', or :Where = condition
-		#   pBy        the value put in place, or :By = value
+		#   pxWhere    the condition, such as '@item > 1', or :Where = condition
+		#   pxBy       the value put in place, or :By = value
 		#   returns    nothing; the list is changed in place
 		#   note       [1,2,3,2,1] with '@item > 1' and 0 gives [1,0,0,0,1]
 		#   see        ReplaceAllOccurrences, ReplaceAnyItemAtPositions
@@ -1046,10 +1046,10 @@ class stzListReplacer from stzObject
 	end
 	# Swaps the n-th item equal to pItem found at or after position pnStartingAt; text is compared with case.
 	#
-	#   n              which occurrence after the start, counted from 1
-	#   pItem          the item to look for
-	#   pNewItem       the item put in its place
-	#   pnStartingAt   the position where the search begins
+	#   xN             which occurrence after the start, counted from 1
+	#   pxItem         the item to look for
+	#   pxNewItem      the item put in its place
+	#   pxStartingAt   the position where the search begins
 	#   returns        nothing; the list is changed in place
 	#   note           [1,2,3,2,1] with 1, 2, 9 and 3 gives [1,2,3,9,1] because the 2 at position 2
 	#                  lies before the start
@@ -1062,10 +1062,10 @@ class stzListReplacer from stzObject
 		end
 		# Swaps the n-th item equal to pItem found at or after position pnStartingAt; text is compared with case.
 		#
-		#   n              which occurrence after the start, counted from 1
-		#   pItem          the item to look for
-		#   pNewItem       the item put in its place
-		#   pnStartingAt   the position where the search begins
+		#   xN             which occurrence after the start, counted from 1
+		#   pxItem         the item to look for
+		#   pxNewItem      the item put in its place
+		#   pxStartingAt   the position where the search begins
 		#   returns        nothing; the list is changed in place
 		#   note           it does what ReplaceNextNthOccurrence does
 		#   see            ReplaceNextNthOccurrence, ReplaceNthOccurrence

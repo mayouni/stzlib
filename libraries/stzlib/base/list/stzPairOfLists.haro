@@ -28,8 +28,8 @@ class stzPairOfLists from stzListOfLists
 
 	# Builds a pair of lists from two lists, refusing anything that is not a list.
 	#
-	#   paList1    the first list
-	#   paList2    the second list
+	#   pxList1    the first list
+	#   pxList2    the second list
 	#   returns    nothing; the object is built
 	#   warning    a value that is not a list raises "Can not create object!"
 	#   see        FirstList, SecondList

@@ -22,7 +22,7 @@ class stzParser from stzObject
 
 	# Builds the minimal base parser around any value and keeps it as its source.
 	#
-	#   pSource    the value to keep as the source, of any type
+	#   pxSource   the value to keep as the source, of any type
 	#   returns    nothing; the object is built
 	#   note       stzListParser inherits from it but does not call it: its own init takes a list
 	#              and leaves Source empty
@@ -94,7 +94,7 @@ class stzListParser from stzParser
 
 	# Builds a parser over a non-empty list and parses it from the first position to the last, one step at a time.
 	#
-	#   paList     the list to walk through, which must not be empty, a text or an empty list raises
+	#   pxList     the list to walk through, which must not be empty, a text or an empty list raises
 	#              an error
 	#   returns    nothing; the object is built, with the cursor on position 1
 	#   note       the parser keeps the list as given; stzParser.Source of a stzListParser answers
@@ -162,9 +162,9 @@ class stzListParser from stzParser
 
 	# Chooses which positions to visit, from a start to an end by a step, and puts the cursor on the first one.
 	#
-	#   pnStart    the first position, a number or :First, also accepted as :From = n
-	#   pnEnd      the last position, a number or :Last, also accepted as :To = n
-	#   pnStep     the distance between two positions, a negative number walks backwards, also
+	#   pxStart    the first position, a number or :First, also accepted as :From = n
+	#   pxEnd      the last position, a number or :Last, also accepted as :To = n
+	#   pxStep     the distance between two positions, a negative number walks backwards, also
 	#              accepted as :Step = n
 	#   returns    nothing; the parser is re-parsed
 	#   note       Parse(5, 2, -1) on abcde visits 5, 4, 3, 2; no check is made against the list, so
@@ -224,7 +224,7 @@ class stzListParser from stzParser
 
 	# Changes the position the parse starts at and parses again, keeping the end and the step.
 	#
-	#   pnStart    the new first position
+	#   pxStart    the new first position
 	#   returns    nothing; the parser is re-parsed and the cursor goes to the first position
 	#   see        SetEndPosition, SetNumberOfSteps, Parse
 	def SetStartPosition(pxStart)
@@ -233,7 +233,7 @@ class stzListParser from stzParser
 	end
 	# Changes the position the parse stops at and parses again, keeping the start and the step.
 	#
-	#   pnEnd      the new last position
+	#   pxEnd      the new last position
 	#   returns    nothing; the parser is re-parsed and the cursor goes to the first position
 	#   see        SetStartPosition, SetNumberOfSteps, Parse
 	def SetEndPosition(pxEnd)
@@ -242,7 +242,7 @@ class stzListParser from stzParser
 	end
 	# Changes the step of the parse and parses again, keeping the start and the end.
 	#
-	#   pnSteps    the new distance between two positions
+	#   pxSteps    the new distance between two positions
 	#   returns    nothing; the parser is re-parsed and the cursor goes to the first position
 	#   see        SetStartPosition, SetEndPosition, Parse
 	def SetNumberOfSteps(pxSteps)
@@ -258,7 +258,7 @@ class stzListParser from stzParser
 
 	# Moves the cursor to a position that belongs to the parse, or back to the default one with :Default.
 	#
-	#   n          the position to move to, a number in ParsedPositions, or :Default for the default
+	#   xN         the position to move to, a number in ParsedPositions, or :Default for the default
 	#              current position
 	#   returns    nothing; a position outside the parse, or any other value, is ignored without an
 	#              error
@@ -304,7 +304,7 @@ class stzListParser from stzParser
 
 	# Moves the cursor forward by n visited positions and returns the position it lands on.
 	#
-	#   n          how many visited positions to advance, counted in the parse, not in the list
+	#   xN         how many visited positions to advance, counted in the parse, not in the list
 	#   returns    a number, the new cursor position
 	#   note       with a step of 2, NextNthPosition(2) advances four list positions;
 	#              NthNextPosition is the same call
@@ -342,7 +342,7 @@ class stzListParser from stzParser
 
 	# Moves the cursor back by n visited positions and returns the position it lands on.
 	#
-	#   n          how many visited positions to go back, counted in the parse, not in the list
+	#   xN         how many visited positions to go back, counted in the parse, not in the list
 	#   returns    a number, the new cursor position
 	#   note       NthPreviousPosition is the same call
 	#   warning    moving before the first visited position raises an error (R2, array access out of
@@ -403,7 +403,7 @@ class stzListParser from stzParser
 	end
 	# Moves the cursor forward by n visited positions and returns the item it lands on.
 	#
-	#   n          how many visited positions to advance
+	#   xN         how many visited positions to advance
 	#   returns    the item at the new position
 	#   note       NthNextItem is the same call
 	#   warning    moving past the last visited position raises an error, as NextNthPosition does
@@ -426,7 +426,7 @@ class stzListParser from stzParser
 	end
 	# Moves the cursor back by n visited positions and returns the item it lands on.
 	#
-	#   n          how many visited positions to go back
+	#   xN         how many visited positions to go back
 	#   returns    the item at the new position
 	#   note       NthPreviousItem is the same call
 	#   warning    moving before the first visited position raises an error, as PreviousNthPosition
@@ -477,7 +477,7 @@ class stzListParser from stzParser
 	end
 	# Sets the end position Reset will use.
 	#
-	#   pnEnd      the default last position, a number or :End
+	#   pxEnd      the default last position, a number or :End
 	#   returns    nothing; takes effect at the next Reset
 	#   see        DefaultEndPosition, Reset
 	def SetDefaultEndPosition(pxEnd)
@@ -507,7 +507,7 @@ class stzListParser from stzParser
 	end
 	# Sets the position the cursor returns to on Reset and ResetCurrentPosition, when the parse contains it.
 	#
-	#   n          the default cursor position
+	#   xN         the default cursor position
 	#   returns    nothing; takes effect at the next reset
 	#   see        DefaultCurrentPosition, ResetCurrentPosition
 	def SetDefaultCurrentPosition(xN)

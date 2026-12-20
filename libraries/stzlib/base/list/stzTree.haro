@@ -124,7 +124,7 @@ class stzTree from stzList
 	
 	# Builds a tree from a named root holding nested named nodes and leaf items.
 	#
-	#   paTree     the tree as one named list, such as :root = [ :node1 = [ "X", 1 ], :node2 = [ 2 ]
+	#   pxTree     the tree as one named list, such as :root = [ :node1 = [ "X", 1 ], :node2 = [ 2 ]
 	#              ]
 	#   returns    nothing; the object is built
 	#   note       a node is a name paired with a list; what is not a node inside it is an item; the
@@ -243,7 +243,7 @@ class stzTree from stzList
 		end
 	# Returns the content of each named node, in the order asked.
 	#
-	#   pacNodesNames   the list of node names
+	#   pxNodesNames    the list of node names
 	#   returns         a list of lists
 	#   note            names are matched without regard to case
 	#   warning         an unknown name raises Inexistant node!
@@ -302,7 +302,7 @@ class stzTree from stzList
 		end
 	# Returns the path of a node from its name.
 	#
-	#   pcNodeName   the name of the node, matched without regard to case
+	#   pxNodeName   the name of the node, matched without regard to case
 	#   returns      a text such as [:root][:node1][:node11]
 	#   note         NODE11 finds node11
 	#   warning      an unknown name raises Inexistant node! and an empty name raises Can't proceed!
@@ -327,7 +327,7 @@ class stzTree from stzList
 	end
 	# Returns the content of a node from its name, nested nodes included.
 	#
-	#   pcNodeName   the name of the node, matched without regard to case
+	#   pxNodeName   the name of the node, matched without regard to case
 	#   returns      a list, such as [ 1, 2, 3 ] for node2
 	#   note         node1 returns its own items together with the whole node11 entry
 	#   warning      an unknown name raises Inexistant node!
@@ -341,7 +341,7 @@ class stzTree from stzList
 	end
 	# Returns the content of the node found at a path, nested nodes included.
 	#
-	#   pcBranch   the path of the node, such as [:root][:node1][:node11]
+	#   pxBranch   the path of the node, such as [:root][:node1][:node11]
 	#   returns    a list; an empty text when no node lies at the path
 	#   note       the path must start with the root
 	#   warning    a path that names no node answers an empty text without any error; a text that is
@@ -366,7 +366,7 @@ class stzTree from stzList
 	end
 	# Returns the content of each node found at a list of paths.
 	#
-	#   pacBranches   the list of node paths
+	#   pxBranches    the list of node paths
 	#   returns       a list of lists
 	#   note          an unknown but well formed path adds an empty text
 	#   warning       a path that is not well formed raises Can't proceed!
@@ -394,7 +394,7 @@ class stzTree from stzList
 	end
 	# Returns the path of each named node, in the order the names are given.
 	#
-	#   pacNodesNames   the list of node names
+	#   pxNodesNames    the list of node names
 	#   returns         a list of text
 	#   note            node2 then node11 gives the path of node2 and then the path of node11
 	#   warning         an unknown name raises Inexistant node!
@@ -594,7 +594,7 @@ class stzTree from stzList
 		end
 	# Returns the path of every place where an item occurs, each path ending with the item's position in its node.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a list of text such as [:root][:node1][2]; [ ] when absent
 	#   note       X in the sample tree gives three paths; a Hebrew, Arabic or emoji item is matched
 	#              whole
@@ -606,7 +606,7 @@ class stzTree from stzList
 	end
 		# Searches for an item as FindItem does, but returns an empty text instead of the paths.
 		#
-		#   pItem      the item to look for
+		#   pxItem     the item to look for
 		#   returns    an empty text, since the paths are computed and dropped
 		#   note       use FindItem
 		#   warning    it lacks a return: the call computes the paths and answers an empty text,
@@ -697,7 +697,7 @@ class stzTree from stzList
 	end
 	# Returns paths for several items, but repeats the last path of each item as many times as the item occurs.
 	#
-	#   paItems    the list of items to look for
+	#   pxItems    the list of items to look for
 	#   returns    a list of text with wrong repeats
 	#   note       call FindItem once per item
 	#   warning    an item that occurs several times gives its LAST path that many times: X, which
@@ -745,7 +745,7 @@ class stzTree from stzList
 	end
 	# Returns the item found at an item path.
 	#
-	#   pcPath     the path of the item, a node path followed by a position, such as
+	#   pxPath     the path of the item, a node path followed by a position, such as
 	#              [:root][:node2][3]
 	#   returns    the item
 	#   note       FindItem gives the paths this one reads
@@ -770,7 +770,7 @@ class stzTree from stzList
 	end
 	# Returns the content of the node found at a node path, items and nested nodes.
 	#
-	#   pcNodePath   the path of the node, such as [:root][:node3]
+	#   pxNodePath   the path of the node, such as [:root][:node3]
 	#   returns      a list
 	#   note         the same answer as NodeAt for a well formed path
 	#   warning      a path that is not well formed raises an error
@@ -793,8 +793,8 @@ class stzTree from stzList
 
 	# Adds a node at the end of the content of the node found at a path, in place.
 	#
-	#   paNode     the node to add, a pair of a name and a list
-	#   pcBranch   the path of the node that receives it
+	#   pxNode     the node to add, a pair of a name and a list
+	#   pxBranch   the path of the node that receives it
 	#   returns    nothing; the tree changes
 	#   note       adding node4 with 7 and 8 at [:root] puts it after node3
 	#   warning    a path that is not in Branches changes nothing and raises no error; a node that
@@ -838,8 +838,8 @@ class stzTree from stzList
 	
 	# Adds an item at the end of the content of the node found at a path, in place.
 	#
-	#   pItem      the item to add
-	#   pcBranch   the path of the node that receives it
+	#   pxItem     the item to add
+	#   pxBranch   the path of the node that receives it
 	#   returns    nothing; the tree changes
 	#   note       adding Z at [:root][:node2] gives 1, 2, 3, Z
 	#   warning    a path that is not in Branches changes nothing and raises no error
@@ -875,7 +875,7 @@ class stzTree from stzList
 	
 	# Returns how many names a node path holds.
 	#
-	#   pcBranch   the node path
+	#   ptBranch   the node path
 	#   returns    a number
 	#   note       [:root][:node1][:node11] gives 3; CountNodesInBranch is the same call
 	#   see        NodesInBranch, LastNodeInBranch
@@ -903,7 +903,7 @@ class stzTree from stzList
 		end
 	# Returns the names along a node path, each written with its colon.
 	#
-	#   pcBranch   the node path
+	#   ptBranch   the node path
 	#   returns    a list of text such as :root, :node1, :node11
 	#   note       NodesInPath is the same call
 	#   warning    the names keep their colon, where Nodes returns them without
@@ -931,7 +931,7 @@ class stzTree from stzList
 	# Returns the name at a rank along a node path, counted from the root.
 	#
 	#   _n_        the rank of the name, 1 for the root
-	#   pcBranch   the node path
+	#   pxBranch   the node path
 	#   returns    a text such as :node1
 	#   note       the name keeps its colon
 	#   warning    a rank past the last name raises Array Access (Index out of range) (R2)
@@ -950,7 +950,7 @@ class stzTree from stzList
 		end
 	# Returns the first name of a node path, which is the root.
 	#
-	#   pcBranch   the node path
+	#   ptBranch   the node path
 	#   returns    a text such as :root
 	#   note       the name keeps its colon
 	#   see        NthNodeInBranch, LastNodeInBranch
@@ -962,7 +962,7 @@ class stzTree from stzList
 		end
 	# Returns the last name of a node path, the deepest node.
 	#
-	#   pcBranch   the node path
+	#   ptBranch   the node path
 	#   returns    a text such as :node11
 	#   note       the name keeps its colon
 	#   see        NthNodeInBranch, FirstNodeInBranch
@@ -980,8 +980,8 @@ class stzTree from stzList
 
 	# Takes every occurrence of an item out of the tree, at any depth, in place, with the case rule given.
 	#
-	#   pItem            the item to take out, a text, a number or a list
-	#   pCaseSensitive   1 to match with case, 0 to ignore the case of texts
+	#   pxItem           the item to take out, a text, a number or a list
+	#   pxCaseSensitive  1 to match with case, 0 to ignore the case of texts
 	#   returns          nothing; the tree changes
 	#   note             a node is never an item: removing the text of a node name leaves that node
 	#                    where it is, and the root stays; a node left with no item is kept empty; an
@@ -999,7 +999,7 @@ class stzTree from stzList
 		end
 	# Takes every occurrence of an item out of the tree, leaves at any depth, in place.
 	#
-	#   pItem      the item to take out, a text, a number or a list
+	#   pxItem     the item to take out, a text, a number or a list
 	#   returns    nothing; the tree changes
 	#   note       X in the sample tree goes from node1, node11 and node3 at once; nodes and the root
 	#              stay, even when emptied; an absent item changes nothing and raises no error
@@ -1015,8 +1015,8 @@ class stzTree from stzList
 
 	# Takes every occurrence of each given item out of the tree, in place, with the case rule given.
 	#
-	#   paItems          the list of items to take out
-	#   pCaseSensitive   1 to match with case, 0 to ignore the case of texts
+	#   pxItems          the list of items to take out
+	#   pxCaseSensitive  1 to match with case, 0 to ignore the case of texts
 	#   returns          nothing; the tree changes
 	#   note             the tree is walked once, so the order of the items does not matter and an
 	#                    empty list changes nothing
@@ -1031,7 +1031,7 @@ class stzTree from stzList
 	end
 	# Takes every occurrence of each given item out of the tree, in place.
 	#
-	#   paItems    the list of items to take out
+	#   pxItems    the list of items to take out
 	#   returns    nothing; the tree changes
 	#   note       the order of the items does not matter; nodes and the root stay; an item that is
 	#              absent changes nothing

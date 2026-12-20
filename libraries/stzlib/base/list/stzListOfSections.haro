@@ -43,7 +43,7 @@ class stzListOfSections from stzLists
 
 	# Builds a list of sections, each section a [ start, end ] pair of positions.
 	#
-	#   paSections   the sections, a list of two-number lists
+	#   pxSections   the sections, a list of two-number lists
 	#   returns      nothing; the object is built
 	#   note         a pair such as [ 3, 1 ] whose end is before its start is accepted as it stands
 	#   see          Content, Merge
@@ -77,7 +77,7 @@ class stzListOfSections from stzLists
 	end
 	# Replaces the sections with a new list of sections.
 	#
-	#   paNewSections   the new sections, a list of two-number pairs, or a pair such as [ :With,
+	#   pxNewSections   the new sections, a list of two-number pairs, or a pair such as [ :With,
 	#                   aSections ]
 	#   returns         nothing; the content changes
 	#   warning         anything that is not a list of pairs of numbers raises Incorrect param type!
@@ -102,7 +102,7 @@ class stzListOfSections from stzLists
 	end
 		# Replaces the sections with a new list of sections.
 		#
-		#   paNewSections   the new sections, a list of two-number pairs
+		#   pxNewSections   the new sections, a list of two-number pairs
 		#   returns         nothing; the content changes
 		#   note            the same call as Update
 		#   see             Update, Content
@@ -426,8 +426,8 @@ class stzListOfSections from stzLists
 
 	# Returns 1 when one of two sections lies inside the other, whichever way round they are given.
 	#
-	#   aSection1   the first section, [ start, end ]
-	#   aSection2   the second section, [ start, end ]
+	#   xSection1   the first section, [ start, end ]
+	#   xSection2   the second section, [ start, end ]
 	#   returns     1 or 0
 	#   note        private: calling it from outside raises error R26, so it was run through a
 	#               subclass; [ 1, 10 ] and [ 2, 3 ] answer 1, and [ 1, 5 ] and [ 4, 8 ] answer 0
@@ -450,8 +450,8 @@ class stzListOfSections from stzLists
 	end
 	# Returns the section that spans two given sections, from the smaller start to the larger end.
 	#
-	#   aSection1   the first section, [ start, end ]
-	#   aSection2   the second section, [ start, end ]
+	#   xSection1   the first section, [ start, end ]
+	#   xSection2   the second section, [ start, end ]
 	#   returns     a [ start, end ] pair
 	#   note        private; run through a subclass: [ 1, 5 ] and [ 4, 8 ] give [ 1, 8 ]
 	#   see         pvtMergeOverlappingSections, MergeIncluded
@@ -466,8 +466,8 @@ class stzListOfSections from stzLists
 	end
 	# Returns the smaller of two numbers.
 	#
-	#   n1         the first number
-	#   n2         the second number
+	#   xN1        the first number
+	#   xN2        the second number
 	#   returns    a number
 	#   note       private; run through a subclass: 3 and 2 give 2
 	#   see        pvtMax
@@ -480,8 +480,8 @@ class stzListOfSections from stzLists
 	end
 	# Returns the larger of two numbers.
 	#
-	#   n1         the first number
-	#   n2         the second number
+	#   xN1        the first number
+	#   xN2        the second number
 	#   returns    a number
 	#   note       private; run through a subclass: 3 and 2 give 3
 	#   see        pvtMin
@@ -494,8 +494,8 @@ class stzListOfSections from stzLists
 	end
 	# Returns 1 when two sections share at least one position.
 	#
-	#   aSection1   the first section, [ start, end ]
-	#   aSection2   the second section, [ start, end ]
+	#   xSection1   the first section, [ start, end ]
+	#   xSection2   the second section, [ start, end ]
 	#   returns     1 or 0
 	#   note        private; run through a subclass: [ 1, 5 ] and [ 4, 8 ] answer 1, and [ 1, 5 ]
 	#               and [ 6, 8 ] answer 0, so neighbours do not overlap
@@ -523,8 +523,8 @@ class stzListOfSections from stzLists
 	end
 	# Returns the section that spans two given sections, from the smaller start to the larger end.
 	#
-	#   aSection1   the first section, [ start, end ]
-	#   aSection2   the second section, [ start, end ]
+	#   xSection1   the first section, [ start, end ]
+	#   xSection2   the second section, [ start, end ]
 	#   returns     a [ start, end ] pair
 	#   note        private; run through a subclass: [ 1, 5 ] and [ 4, 8 ] give [ 1, 8 ]
 	#   see         pvtMergeInclusiveSections, MergeOverlapping

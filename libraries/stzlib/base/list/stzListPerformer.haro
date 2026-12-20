@@ -44,7 +44,7 @@ class stzListPerformer from stzObject
 
 	# Builds a performer over a list or over a stzList object, working on its own copy, so the list passed in is never changed.
 	#
-	#   pListOrObj   a list, or a stzList object, whose items are transformed or read
+	#   pxListOrObj  a list, or a stzList object, whose items are transformed or read
 	#   returns      nothing; the object is built
 	#   warning      any other kind of value raises "Can't create stzListPerformer! Parameter must
 	#                be a list or stzList object."
@@ -89,7 +89,7 @@ class stzListPerformer from stzObject
 
 	# Replaces every item by the result of an expression applied to it, in place.
 	#
-	#   pcAction   the expression as text, where @item stands for the item and @i for its position,
+	#   pxAction   the expression as text, where @item stands for the item and @i for its position,
 	#              such as "2*@item"
 	#   returns    nothing; use PerformQ to chain
 	#   note       Yield gives the same results without changing the list; inside an expression
@@ -115,8 +115,8 @@ class stzListPerformer from stzObject
 		end
 	# Replaces by the result of an expression only the items at the given positions, in place.
 	#
-	#   panPos     the positions to transform, from 1
-	#   pcAction   the expression as text, where @item stands for the item
+	#   pviPos     the positions to transform, from 1
+	#   pxAction   the expression as text, where @item stands for the item
 	#   returns    nothing; use PerformOnQ to chain
 	#   note       the expression is computed over the whole list and only the results at panPos are
 	#              kept
@@ -139,8 +139,8 @@ class stzListPerformer from stzObject
 		end
 		# Replaces by the result of an expression only the items at the given positions, the same as PerformOn.
 		#
-		#   panPos     the positions to transform, from 1
-		#   pcAction   the expression as text, where @item stands for the item
+		#   pviPos     the positions to transform, from 1
+		#   pxAction   the expression as text, where @item stands for the item
 		#   returns    nothing
 		#   see        PerformOn
 		def PerformOnPositions(pviPos, pxAction)
@@ -156,9 +156,9 @@ class stzListPerformer from stzObject
 		end
 	# Replaces by the result of an expression only the items that are both at one of the given positions and meet a W condition, in place.
 	#
-	#   panPos        the positions allowed
-	#   pcCondition   the W condition as text, where @item stands for the item
-	#   pcAction      the expression as text, where @item stands for the item
+	#   pviPos        the positions allowed
+	#   pxCondition   the W condition as text, where @item stands for the item
+	#   pxAction      the expression as text, where @item stands for the item
 	#   returns       nothing; use PerformAtWQ to chain
 	#   note          an item at a listed position that fails the condition stays as it was
 	#   see           PerformW, PerformOn
@@ -180,7 +180,7 @@ class stzListPerformer from stzObject
 		end
 	# Returns the results of an expression applied to every item, as a list, leaving the list unchanged.
 	#
-	#   pcYielder   the expression as text, where @item stands for the item and @i for its position,
+	#   pxYielder   the expression as text, where @item stands for the item and @i for its position,
 	#               such as "2*@item"
 	#   returns     a list with one result per item
 	#   note        YieldQ answers a stzList to chain on; len() inside the expression counts bytes;
@@ -206,8 +206,8 @@ class stzListPerformer from stzObject
 		end
 	# Returns the results of an expression for the items at the given positions only, in the order of the positions.
 	#
-	#   panPos      the positions to read, from 1, in the order wanted
-	#   pcYielder   the expression as text, where @item stands for the item
+	#   pviPos      the positions to read, from 1, in the order wanted
+	#   pxYielder   the expression as text, where @item stands for the item
 	#   returns     a list of results; positions outside the list are skipped
 	#   note        the expression is computed over the whole list and only the results at panPos
 	#               are kept
@@ -245,7 +245,7 @@ class stzListPerformer from stzObject
 
 	# Replaces every item by the result of an expression that can use both the item and its position, in place.
 	#
-	#   pcAction   the expression as text, where @item stands for the item and @i for its position,
+	#   pxAction   the expression as text, where @item stands for the item and @i for its position,
 	#              such as "@item + @i"
 	#   returns    nothing; use PerformOnEachItemAndItsPositionQ to chain
 	#   note       it is Perform under a longer name: the position is available as @i in Perform too
@@ -263,7 +263,7 @@ class stzListPerformer from stzObject
 
 	# Returns the results of an expression applied to every item, exactly as Yield does.
 	#
-	#   pcYielder   the expression as text, where @item stands for the item
+	#   pxYielder   the expression as text, where @item stands for the item
 	#   returns     a list of results, not of pairs
 	#   warning     Does not return [ position, item ] pairs today, as its section title says:
 	#               YieldPairs("2*@item") on 10 20 30 answers 20 40 60, the same list as Yield

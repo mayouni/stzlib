@@ -139,3 +139,41 @@ pxName	A name, as text.
 pxSep	The separator, as text.
 ptType	A type name, as text.
 pxItems	A list of items.
+xN	The position, counted from 1; a negative number counts from the end where the method reads one.
+xN1	The first position, counted from 1: the start of a section, or the first of two positions.
+xN2	The second position, counted from 1: the end of a section, or the second of two positions.
+pxItem	The item to look for or to use.
+pxOtherList	The other list, to compare with or to combine with.
+pxNewItem	The new item.
+pxNewItems	The list of new items.
+pxNewList	The new list.
+pviPos	A list of positions.
+viPos	A list of positions.
+viColNumbers	A list of column numbers; 1 is the first column.
+nRow	The row, counted from 1.
+xRow	The row, counted from 1.
+nCol	The column, counted from 1.
+xCol	The column, given by its number or its name.
+xChar	A single character.
+pxStartingAt	The position to start from; 1 is the first.
+ptExpr	An expression, as text.
+pxExpr	An expression, as text.
+nStart	The position to start from, counted from 1.
+xCameFrom	A predecessor map: for each cell, the cell it was reached from.
+nEndCol	The column of the last cell of the route.
+nEndRow	The row of the last cell of the route.
+xStartCol	The column of the cell to start from, counted from 1.
+nStartRow	The row of the cell to start from, counted from 1.
+nScore	The score to store for the cell.
+xOpenSet	The list of open cells, each a pair [ column, row ].
+xFScore	The list of scores, one for each cell.
+xRings	The number of rings the spiral winds through.
+xZigZagWidth	The number of cells walked before the route swings sideways.
+nObstacleDensity	The chance, as a percentage from 0 to 100, that a cell becomes an obstacle.
+nStep	The number of positions to move by each time.
+ptAction	The action to run on each item and its position, as text.
+nMax	The greatest value allowed.
+pxNumber	How many numbers to produce.
+tDirection	The direction to face: forward, backward, left, right, up or down.
+pxList	The list to build the object from.
+pxSize	The size of the list or text that the positions are checked against.

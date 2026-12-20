@@ -48,7 +48,7 @@ class stzListFinder from stzObject
 
 	# Builds a finder over a list, given as a list or as a stzList object.
 	#
-	#   pListOrObj   the list to search, or a stzList
+	#   pxListOrObj  the list to search, or a stzList
 	#   returns      nothing; the object is built
 	#   note         finding never edits the list, so a stzList passed in stays intact; stzList
 	#                builds one over itself for its find methods
@@ -219,7 +219,7 @@ class stzListFinder from stzObject
 		end
 	# Returns the position of every item equal to the given one, as a list of numbers.
 	#
-	#   pItem      the item to look for: a text, a number, or a list
+	#   pxItem     the item to look for: a text, a number, or a list
 	#   returns    a list of 1-based positions; [ ] when the item is absent
 	#   note       a b a c a d A with a gives [ 1, 3, 5 ], and FindAllOccurrencesCS(item, 0) also
 	#              finds the A at 7; Find is the same call; texts in Hebrew, Arabic and emoji are
@@ -241,7 +241,7 @@ class stzListFinder from stzObject
 		end
 		# Returns the position of every item equal to the given one, as a list of numbers.
 		#
-		#   pItem      the item to look for: a text, a number, or a list
+		#   pxItem     the item to look for: a text, a number, or a list
 		#   returns    a list of 1-based positions; [ ] when the item is absent
 		#   note       a b a c a d A with a gives [ 1, 3, 5 ]; FindCS(item, 0) ignores case; a
 		#              sublist such as [ 1, 2 ] is matched as a whole
@@ -263,7 +263,7 @@ class stzListFinder from stzObject
 	end
 	# Returns the positions of the items that differ from the given one.
 	#
-	#   pItem      the item to avoid
+	#   pxItem     the item to avoid
 	#   returns    a list of 1-based positions
 	#   note       a b a c a d A without a gives [ 2, 4, 6, 7 ]; AntiFindCS(item, 0) ignores case
 	#   warning    an empty list answers [ 1, 0 ] where [ ] is expected, because the positions are
@@ -286,7 +286,7 @@ class stzListFinder from stzObject
 		end
 	# Returns the runs of consecutive positions whose items differ from the given one, as [start, end] pairs.
 	#
-	#   pItem      the item to avoid
+	#   pxItem     the item to avoid
 	#   returns    a list of [ number, number ] pairs; [ ] when every item matches
 	#   note       a b a c a d A without a gives [ [ 2, 2 ], [ 4, 4 ], [ 6, 7 ] ]; AntiFindZZ is the
 	#              same call
@@ -369,8 +369,8 @@ class stzListFinder from stzObject
 	end
 	# Returns the positions of the first n occurrences of an item.
 	#
-	#   n          how many occurrences to keep, counted from the start
-	#   pItem      the item to look for
+	#   xN         how many occurrences to keep, counted from the start
+	#   pxItem     the item to look for
 	#   returns    a list of positions, fewer than n when the item occurs fewer times; [ ] for 0
 	#   note       a b a c a d A with 2 and a gives [ 1, 3 ]; with 9 it gives all three
 	#   see        FindAllOccurrences, FindGivenOccurrences, FindFirst
@@ -391,7 +391,7 @@ class stzListFinder from stzObject
 	end
 	# Returns the position of the first occurrence of an item.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a number; 0 when the item is absent
 	#   note       FindFirstCS(item, 0) ignores case
 	#   see        FindLast, FindNth, Find
@@ -413,7 +413,7 @@ class stzListFinder from stzObject
 	end
 	# Returns the position of the last occurrence of an item.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a number; 0 when the item is absent
 	#   note       FindLastCS(item, 0) ignores case; a b a c a d A with a gives 5
 	#   see        FindFirst, FindNth
@@ -441,8 +441,8 @@ class stzListFinder from stzObject
 	end
 	# Returns the position of the occurrence of an item that has the given rank, counted from 1.
 	#
-	#   n          the rank of the occurrence, 1 for the first
-	#   pItem      the item to look for
+	#   xN         the rank of the occurrence, 1 for the first
+	#   pxItem     the item to look for
 	#   returns    a number; 0 when the rank is 0, negative or past the last occurrence
 	#   note       a b a c a d A with rank 2 of a gives 3; FindNthCS(n, item, 0) ignores case
 	#   see        FindFirst, FindLast, FindNOccurrences
@@ -475,8 +475,8 @@ class stzListFinder from stzObject
 	end
 	# Returns the positions of the occurrences that have the listed ranks.
 	#
-	#   panOccurrences   the list of ranks wanted, 1 for the first
-	#   pItem            the item to look for
+	#   pviOccurrences   the list of ranks wanted, 1 for the first
+	#   pxItem           the item to look for
 	#   returns          a list of positions; ranks past the last occurrence are skipped
 	#   note             a b a c a d A with ranks [ 1, 3 ] of a gives [ 1, 5 ]; with [ 3, 9 ] it
 	#                    gives [ 5 ]
@@ -528,7 +528,7 @@ class stzListFinder from stzObject
 	end
 	# Returns the positions of every occurrence of an item except the first.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a list of positions; [ ] when the item occurs once or not at all
 	#   note       a b a c a d A with a gives [ 3, 5 ]; FindAllExceptFirstCS(item, 0) ignores case
 	#   see        FindAllExceptLast, Find
@@ -556,7 +556,7 @@ class stzListFinder from stzObject
 	end
 	# Returns the positions of every occurrence of an item except the last.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a list of positions; [ ] when the item occurs once or not at all
 	#   note       a b a c a d A with a gives [ 1, 3 ]; FindAllExceptLastCS(item, 0) ignores case
 	#   see        FindAllExceptFirst, Find
@@ -572,7 +572,7 @@ class stzListFinder from stzObject
 	end
 	# Returns how many times an item occurs in the list.
 	#
-	#   pItem      the item to count
+	#   pxItem     the item to count
 	#   returns    a number; 0 when absent
 	#   note       a b a c a d A with a gives 3, and 4 when case is ignored
 	#              (NumberOfOccurrenceCS(item, 0))
@@ -619,9 +619,9 @@ class stzListFinder from stzObject
 	end
 	# Returns the position of the occurrence with the given rank among those lying after a position, counted forward.
 	#
-	#   n              the rank among the later occurrences, 1 for the nearest
-	#   pItem          the item to look for
-	#   pnStartingAt   the position after which to look, which is excluded
+	#   xN             the rank among the later occurrences, 1 for the nearest
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position after which to look, which is excluded
 	#   returns        a number; 0 when there are fewer occurrences
 	#   note           a b a c a d A from 2: rank 1 of a gives 3, rank 2 gives 5, rank 9 gives 0;
 	#                  FindNextNthOccurrenceCS adds the case flag
@@ -638,8 +638,8 @@ class stzListFinder from stzObject
 	end
 	# Returns the position of the nearest occurrence of an item after a position.
 	#
-	#   pItem          the item to look for
-	#   pnStartingAt   the position after which to look, which is excluded
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position after which to look, which is excluded
 	#   returns        a number; 0 when there is none
 	#   note           a b a c a d A from 1 gives 3, from 5 gives 0, from 0 gives 1
 	#   see            FindNextNthOccurrence, FindPreviousOccurrence, FindNext
@@ -685,9 +685,9 @@ class stzListFinder from stzObject
 	end
 	# Returns the position of the occurrence with the given rank among those lying before a position, counted backward from the nearest.
 	#
-	#   n              the rank counting back from the position, 1 for the nearest
-	#   pItem          the item to look for
-	#   pnStartingAt   the position before which to look, which is excluded
+	#   xN             the rank counting back from the position, 1 for the nearest
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position before which to look, which is excluded
 	#   returns        a number; 0 when there are fewer occurrences
 	#   note           a b a c a d A from 5: rank 1 of a gives 3, rank 2 gives 1, rank 9 gives 0;
 	#                  unlike FindPreviousNthOccurrences, whose ranks count forward
@@ -704,8 +704,8 @@ class stzListFinder from stzObject
 	end
 	# Returns the position of the nearest occurrence of an item before a position.
 	#
-	#   pItem          the item to look for
-	#   pnStartingAt   the position before which to look, which is excluded
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position before which to look, which is excluded
 	#   returns        a number; 0 when there is none
 	#   note           a b a c a d A from 5 gives 3, from 1 gives 0, from 8 gives 5
 	#   see            FindPreviousNthOccurrence, FindNextOccurrence, FindPrevious
@@ -718,7 +718,7 @@ class stzListFinder from stzObject
 
 	# Returns how many entries pass a W condition, a text the engine evaluates, such as @item = 'a'.
 	#
-	#   pcCondition   the condition as text, over @item, @i and @numberofitems
+	#   pxCondition   the condition as text, over @item, @i and @numberofitems
 	#   returns       a number; 0 for an empty list
 	#   note          a b a c with @item = 'a' gives 2 and 1 5 8 12 with @item > 4 gives 3; a value
 	#                 that is not a text raises Incorrect param type! pcCondition must be a string
@@ -754,7 +754,7 @@ class stzListFinder from stzObject
 	end
 	# TRUE if the list holds the given item.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       ContainsCS(item, 0) ignores case: B is found in a b a c a d A only that way
 	#   see        NumberOfOccurrence, Find
@@ -813,8 +813,8 @@ class stzListFinder from stzObject
 	end
 	# Returns the positions of every occurrence of an item after a position.
 	#
-	#   pItem          the item to look for
-	#   pnStartingAt   the position after which to look, which is excluded
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position after which to look, which is excluded
 	#   returns        a list of positions in ascending order; [ ] when there is none
 	#   note           a b a c a d A from 1 gives [ 3, 5 ]; FindNextOccurrencesST is the same call
 	#   see            FindPreviousOccurrences, FindNextOccurrence
@@ -829,8 +829,8 @@ class stzListFinder from stzObject
 	end
 	# Returns the positions of every occurrence of an item before a position.
 	#
-	#   pItem          the item to look for
-	#   pnStartingAt   the position before which to look, which is excluded
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position before which to look, which is excluded
 	#   returns        a list of positions in ascending order; [ ] when there is none
 	#   note           a b a c a d A from 5 gives [ 1, 3 ]; FindPreviousOccurrencesST is the same
 	#                  call
@@ -843,9 +843,9 @@ class stzListFinder from stzObject
 		end
 	# Returns the position of the occurrence with the given rank among those lying after a position, counted forward.
 	#
-	#   n              the rank among the later occurrences, 1 for the nearest
-	#   pItem          the item to look for
-	#   pnStartingAt   the position after which to look, which is excluded
+	#   xN             the rank among the later occurrences, 1 for the nearest
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position after which to look, which is excluded
 	#   returns        a number; 0 when there are fewer occurrences
 	#   note           the same answer as FindNextNthOccurrence: a b a c a d A from 1 with rank 2 of
 	#                  a gives 5; FindNextNth is the same call
@@ -861,8 +861,8 @@ class stzListFinder from stzObject
 		end
 	# Returns the position of the nearest occurrence of an item after a position.
 	#
-	#   pItem          the item to look for
-	#   pnStartingAt   the position after which to look, which is excluded
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position after which to look, which is excluded
 	#   returns        a number; 0 when there is none
 	#   note           the same answer as FindNextOccurrence: a b a c a d A from 1 gives 3;
 	#                  FindFirstNext is the same call
@@ -875,8 +875,8 @@ class stzListFinder from stzObject
 		end
 	# Returns the position of the nearest occurrence of an item before a position.
 	#
-	#   pItem          the item to look for
-	#   pnStartingAt   the position before which to look, which is excluded
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position before which to look, which is excluded
 	#   returns        a number; 0 when there is none
 	#   note           the same answer as FindPreviousOccurrence: a b a c a d A from 5 gives 3;
 	#                  FindFirstPrevious is the same call
@@ -892,9 +892,9 @@ class stzListFinder from stzObject
 		end
 	# Returns the positions of the occurrences that have the listed ranks among those lying after a position.
 	#
-	#   panN           the list of ranks wanted, 1 for the nearest after the position
-	#   pItem          the item to look for
-	#   pnStartingAt   the position after which to look, which is excluded
+	#   pviN           the list of ranks wanted, 1 for the nearest after the position
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position after which to look, which is excluded
 	#   returns        a list of positions; ranks past the last occurrence are skipped
 	#   note           a b a c a d A from 1 with ranks [ 1, 2 ] of a gives [ 3, 5 ]
 	#   see            FindNextNthOccurrence, FindPreviousNthOccurrences
@@ -912,9 +912,9 @@ class stzListFinder from stzObject
 	end
 	# Returns the positions of the occurrences with the listed ranks, counted from the list start, among those before a position.
 	#
-	#   panN           the list of ranks wanted, 1 for the first occurrence of the list
-	#   pItem          the item to look for
-	#   pnStartingAt   the position before which to look, which is excluded
+	#   pviN           the list of ranks wanted, 1 for the first occurrence of the list
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position before which to look, which is excluded
 	#   returns        a list of positions in forward order; ranks past the last occurrence are
 	#                  skipped
 	#   note           it has no case-flag form

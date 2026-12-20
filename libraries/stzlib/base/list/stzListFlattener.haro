@@ -98,7 +98,7 @@ class stzListFlattener from stzObject
 
 	# Builds a flattener over a list, given as a list or as a stzList object.
 	#
-	#   pListOrObj   the list to reshape, or a stzList whose content is copied, any other value
+	#   pxListOrObj  the list to reshape, or a stzList whose content is copied, any other value
 	#                raises an error
 	#   returns      nothing; the object is built
 	#   note         the flattener works on its own copy: editing it never changes the list or the
@@ -149,7 +149,7 @@ class stzListFlattener from stzObject
 	end
 	# Replaces the list held by the flattener with another list.
 	#
-	#   paNewContent   the list that becomes the content
+	#   pxNewContent   the list that becomes the content
 	#   returns        nothing; the content changes
 	#   note           the same call as UpdateWith
 	#   see            UpdateWith, Content
@@ -158,7 +158,7 @@ class stzListFlattener from stzObject
 	end
 	# Replaces the list held by the flattener with another list.
 	#
-	#   paNewContent   the list that becomes the content
+	#   pxNewContent   the list that becomes the content
 	#   returns        nothing; the content changes
 	#   see            Update, Content
 	def UpdateWith(pxNewContent)
@@ -232,7 +232,7 @@ class stzListFlattener from stzObject
 
 	# Pairs each item of the held list with the item at the same position of another list, in place.
 	#
-	#   paOtherList   the list whose items are paired in, a list that is too short pads the pairs
+	#   pxOtherList   the list whose items are paired in, a list that is too short pads the pairs
 	#                 with an empty text, and extra items are dropped
 	#   returns       nothing; the content changes. AssociateWithQ returns the flattener for
 	#                 chaining
@@ -267,7 +267,7 @@ class stzListFlattener from stzObject
 		end
 	# Returns the items of the held list each paired with the item at the same position of another list, leaving the flattener unchanged.
 	#
-	#   paOtherList   the list whose items are paired in, extra items are dropped
+	#   pxOtherList   the list whose items are paired in, extra items are dropped
 	#   returns       a list of [ item, other item ] pairs; an empty text stands for a missing other
 	#                 item
 	#   note          [ x, y, z ] with [ 1, 2 ] gives [ x, 1 ], [ y, 2 ], [ z, "" ]
@@ -377,7 +377,7 @@ class stzListFlattener from stzObject
 
 	# TRUE if the first item occurs again right after itself, comparing with or without case.
 	#
-	#   pCaseSensitive   1 to compare with case, 0 to ignore it
+	#   pxCaseSensitive  1 to compare with case, 0 to ignore it
 	#   returns          TRUE or FALSE, as 1 or 0
 	#   note             [ A, a, a, b ] is TRUE with 0 and FALSE with 1
 	#   see              RepeatedLeadingItems, HasRepeatedTrailingItemsCS
@@ -440,7 +440,7 @@ class stzListFlattener from stzObject
 	end
 	# TRUE if the last item occurs again right before itself, comparing with or without case.
 	#
-	#   pCaseSensitive   1 to compare with case, 0 to ignore it
+	#   pxCaseSensitive  1 to compare with case, 0 to ignore it
 	#   returns          TRUE or FALSE, as 1 or 0
 	#   note             [ b, A, a ] is TRUE with 0 and FALSE with 1
 	#   see              RepeatedTrailingItems, HasRepeatedLeadingItemsCS
@@ -533,7 +533,7 @@ class stzListFlattener from stzObject
 
 	# Opens the nested lists down to a given number of levels only, in place.
 	#
-	#   n          how many levels of nesting to open, 0 changes nothing
+	#   xN         how many levels of nesting to open, 0 changes nothing
 	#   returns    nothing; the content changes. FlattenToDepthQ returns the flattener for chaining
 	#   note       1 opens the lists that sit directly in the list: [ 1, [ 2, [ 3 ] ] ] becomes [ 1,
 	#              2, [ 3 ] ]
@@ -551,7 +551,7 @@ class stzListFlattener from stzObject
 		end
 	# Returns the items with the nested lists opened down to a given number of levels, leaving the flattener unchanged.
 	#
-	#   n          how many levels of nesting to open, 0 returns the content as it is
+	#   xN         how many levels of nesting to open, 0 returns the content as it is
 	#   returns    a list
 	#   note       with 2 the list [ 1, [ 2, [ 3, [ 4 ] ] ] ] gives [ 1, 2, 3, [ 4 ] ]
 	#   see        FlattenToDepth, DeepFlattened
@@ -587,7 +587,7 @@ class stzListFlattener from stzObject
 
 	# Returns the items cut into consecutive groups of n, the last group holding what is left.
 	#
-	#   n          the size of each group
+	#   xN         the size of each group
 	#   returns    a list of lists; an empty list when n is 0
 	#   note       n larger than the list gives one group holding everything
 	#   see        Paired, InterleavedWith
@@ -605,7 +605,7 @@ class stzListFlattener from stzObject
 
 	# Returns the items of the held list and of another list taken alternately, starting with the held list.
 	#
-	#   paOther    the list whose items alternate with the held ones, the surplus of the longer list
+	#   pxOther    the list whose items alternate with the held ones, the surplus of the longer list
 	#              is appended
 	#   returns    a list
 	#   note       [ a ] with [ 1, 2, 3 ] gives [ a, 1, 2, 3 ]

@@ -46,7 +46,7 @@ class stzListChecker from stzObject
 
 	# Builds a checker over a list or over a stzList object; anything else raises an error.
 	#
-	#   pListOrObj   a list, or a stzList object, to be checked
+	#   pxListOrObj  a list, or a stzList object, to be checked
 	#   returns      nothing; the object is built
 	#   note         a list is wrapped in a new stzList; the error text is Can't create
 	#                stzListChecker! Parameter must be a list or stzList object.
@@ -175,7 +175,7 @@ class stzListChecker from stzObject
 		end
 	# Returns 1 if every item has the given type, else 0; the type can also be a list of items of a type, such as :ListOfNumbers.
 	#
-	#   pcType     the type: :Number, :String, :List, :Object, their plurals, or :ListOfNumbers,
+	#   ptType     the type: :Number, :String, :List, :Object, their plurals, or :ListOfNumbers,
 	#              :ListOfStrings, :ListOfChars, :ListOfLists, :ListOfObjects
 	#   returns    1 or 0
 	#   note       the empty list answers 1 for every type; :ListOfChars wants every inner item to
@@ -306,7 +306,7 @@ class stzListChecker from stzObject
 	end
 	# Returns 1 if the given list holds the same items in the same order, comparing text with case; a value that is not a list answers 0.
 	#
-	#   paOtherList   the list to compare with
+	#   pxOtherList   the list to compare with
 	#   returns       1 or 0
 	#   note          IsEqualToCS(paOtherList, 0) ignores case: ["a"] equals ["A"]
 	#   see           IsEqualToCS, HasSameNumberOfItems
@@ -315,7 +315,7 @@ class stzListChecker from stzObject
 	end
 	# Returns TRUE if the checked list has more items than the given list.
 	#
-	#   paOtherList   the list to compare with, or :Than = list
+	#   pxOtherList   the list to compare with, or :Than = list
 	#   returns       TRUE or FALSE
 	#   note          a value that is not a list raises the error Incorrect param type!
 	#   see           HasLessNumberOfItems, HasSameNumberOfItems
@@ -332,7 +332,7 @@ class stzListChecker from stzObject
 	end
 	# Returns TRUE if the checked list has fewer items than the given list.
 	#
-	#   paOtherList   the list to compare with, or :Than = list
+	#   pxOtherList   the list to compare with, or :Than = list
 	#   returns       TRUE or FALSE
 	#   note          a value that is not a list raises the error Incorrect param type!
 	#   see           HasMoreNumberOfItems, HasSameNumberOfItems
@@ -349,7 +349,7 @@ class stzListChecker from stzObject
 	end
 	# Returns TRUE if the checked list has as many items as the given list; the contents are not compared.
 	#
-	#   paOtherList   the list to compare with, or :As = list
+	#   pxOtherList   the list to compare with, or :As = list
 	#   returns       TRUE or FALSE
 	#   note          a value that is not a list raises the error Incorrect param type!
 	#   see           HasMoreNumberOfItems, IsEqualTo
@@ -547,7 +547,7 @@ class stzListChecker from stzObject
 
 	# Returns 1 if every item is a text; it does exactly what IsListOfStrings does and ignores its argument.
 	#
-	#   pCaseSensitive   accepted and ignored
+	#   pxCaseSensitive  accepted and ignored
 	#   returns          1 or 0
 	#   note             the flag has no effect
 	#   see              IsListOfStrings
@@ -556,8 +556,8 @@ class stzListChecker from stzObject
 	end
 	# Returns 1 if the list holds the item, with the case flag deciding whether A and a are the same text, else 0.
 	#
-	#   pItem            the item to look for: a number, a text or a list, matched whole
-	#   pCaseSensitive   1 to tell A from a, 0 to ignore the case; the pair [ :CaseSensitive, 0 ] is accepted too
+	#   pxItem           the item to look for: a number, a text or a list, matched whole
+	#   pxCaseSensitive  1 to tell A from a, 0 to ignore the case; the pair [ :CaseSensitive, 0 ] is accepted too
 	#   returns          1 or 0
 	#   note             the type must agree: 2 is not found in a list holding the text "2"; a list item matches an
 	#                    equal list only, item by item, and the texts inside it follow the flag; with the flag at 0 a
@@ -662,7 +662,7 @@ class stzListChecker from stzObject
 	end
 	# Returns 1 if the list holds the item, telling A from a, else 0.
 	#
-	#   pItem      the item to look for: a number, a text or a list, matched whole
+	#   pxItem     the item to look for: a number, a text or a list, matched whole
 	#   returns    1 or 0
 	#   note       ContainsItemCS takes the case flag and states the matching rules
 	#   see        ContainsItemCS, ContainsAllOfThese, ContainsOneOfThese
@@ -677,8 +677,8 @@ class stzListChecker from stzObject
 	end
 	# Returns 1 if the list holds every one of the items, with the case flag applied to each, else 0.
 	#
-	#   paItems          the items to look for, a list; anything else answers 0
-	#   pCaseSensitive   1 to tell A from a, 0 to ignore the case
+	#   pxItems          the items to look for, a list; anything else answers 0
+	#   pxCaseSensitive  1 to tell A from a, 0 to ignore the case
 	#   returns          1 or 0
 	#   note             the empty list of items answers 1, as nothing is missing
 	#   see              ContainsAllOfThese, ContainsItemCS
@@ -696,7 +696,7 @@ class stzListChecker from stzObject
 	end
 	# Returns 1 if the list holds every one of the items, telling A from a, else 0.
 	#
-	#   paItems    the items to look for, a list; anything else answers 0
+	#   pxItems    the items to look for, a list; anything else answers 0
 	#   returns    1 or 0
 	#   note       the empty list of items answers 1, as nothing is missing
 	#   see        ContainsItem, ContainsOneOfThese
@@ -711,8 +711,8 @@ class stzListChecker from stzObject
 	end
 	# Returns 1 if the list holds at least one of the items, with the case flag applied to each, else 0.
 	#
-	#   paItems          the items to look for, a list; anything else answers 0
-	#   pCaseSensitive   1 to tell A from a, 0 to ignore the case
+	#   pxItems          the items to look for, a list; anything else answers 0
+	#   pxCaseSensitive  1 to tell A from a, 0 to ignore the case
 	#   returns          1 or 0
 	#   note             the empty list of items answers 0, as nothing can be found
 	#   see              ContainsOneOfThese, ContainsItemCS
@@ -730,7 +730,7 @@ class stzListChecker from stzObject
 	end
 	# Returns 1 if the list holds at least one of the items, telling A from a, else 0.
 	#
-	#   paItems    the items to look for, a list; anything else answers 0
+	#   pxItems    the items to look for, a list; anything else answers 0
 	#   returns    1 or 0
 	#   note       the empty list of items answers 0, as nothing can be found
 	#   see        ContainsItem, ContainsAllOfThese
@@ -745,8 +745,8 @@ class stzListChecker from stzObject
 	end
 	# Returns 1 if the two items are the same: numbers by value, texts by the flag, lists item by item.
 	#
-	#   pA         the item taken from the list
-	#   pB         the item looked for; already lowercased (see _LcFold) when the flag is 0
+	#   pxA        the item taken from the list
+	#   pxB        the item looked for; already lowercased (see _LcFold) when the flag is 0
 	#   pnCs       1 to compare texts as they are, 0 to lowercase the first before comparing
 	#   returns    1 or 0
 	def _LcSame(pxA, pxB, pnCs)
@@ -781,7 +781,7 @@ class stzListChecker from stzObject
 	end
 	# Returns the item with every text lowercased, going down into the lists.
 	#
-	#   pX         the item to fold
+	#   pxX        the item to fold
 	#   returns    the same shape, with its texts lowercased
 	def _LcFold(pxX)
 		if IsString(pxX)
@@ -875,7 +875,7 @@ class stzListChecker from stzObject
 
 	# Returns 1 if at least one item satisfies the condition, else 0.
 	#
-	#   pcCondition   a W condition on the item, written with @item, such as @item > 2
+	#   pxCondition   a W condition on the item, written with @item, such as @item > 2
 	#   returns       1 or 0; the empty list answers 0
 	#   note          the condition goes to the engine's W language, which reads it and is not given to
 	#                 Ring's eval; still, take it from a trusted source, as it decides what the engine runs

@@ -288,8 +288,8 @@ end
 # Calls the method named pcMethod on poObject with the values of paArgs, and returns its answer.
 #
 #   poObject   the object
-#   pcMethod   a method NAME, alone (Content, not Content()); anything else is refused
-#   paArgs     the arguments as values, at most 4; none is put into code
+#   ptMethod   a method NAME, alone (Content, not Content()); anything else is refused
+#   pvArgs     the arguments as values, at most 4; none is put into code
 #   returns    what the method returns
 #   note       the one text run here is the checked name between fixed code -- the checked form
 #              haro check admits; a later Haro dispatch table replaces even that
@@ -321,7 +321,7 @@ end
 # Reads a call written as text -- Name, Name() or Name(arg, arg ...) -- into its name and the
 # VALUES of its arguments, running nothing.
 #
-#   pcText     the call text; each argument is a literal: a number, a quoted text, a :symbol, or
+#   ptText     the call text; each argument is a literal: a number, a quoted text, a :symbol, or
 #              a list of literal data
 #   returns    [ cName, aArgs ]
 #   note       anything else -- a variable, an expression, a second call -- is refused by name
@@ -437,8 +437,8 @@ func StzLiteralValue(ptText)
 end
 # 1 when the W condition holds for the one value pValue (named @item), 0 when it does not.
 #
-#   pValue     the value the condition is about
-#   pcCond     a W condition as text
+#   pxValue    the value the condition is about
+#   ptCond     a W condition as text
 #   returns    1 or 0
 #   warning    a condition the W engine cannot judge RAISES, naming the WF form -- it is never
 #              read as false, and never run as code
@@ -461,8 +461,8 @@ end
 # of paArgs -- the order an unqualified call inside a class resolves in.
 #
 #   poObject   the object
-#   pcName     a plain name; anything else is refused
-#   paArgs     the arguments as values, at most 4
+#   ptName     a plain name; anything else is refused
+#   pvArgs     the arguments as values, at most 4
 #   returns    what the method or the function returns
 #   warning    a name that is neither a method of poObject nor a function raises
 #   see        StzCallMethodOn
@@ -504,11 +504,11 @@ end
 # The value of an expression about an object's own methods, read by a closed grammar and never run.
 #
 #   poObject   the object whose methods the expression names
-#   pcExpr     the expression: numbers, quoted texts, true and false, $names from paNamed, calls of
+#   ptExpr     the expression: numbers, quoted texts, true and false, $names from paNamed, calls of
 #              the object's methods (Count(), @.Value(), IsEven), the functions abs, sqrt, min, max,
 #              len, round, floor, ceil, lower and upper, + - * / %, = != <> < > <= >=, and, or, not,
 #              and parentheses; braces around the whole are dropped
-#   paNamed    the values a name may read, as [ [ "$name", value ], ... ] or [ [ "age", 30 ], ... ]
+#   pxNamed    the values a name may read, as [ [ "$name", value ], ... ] or [ [ "age", 30 ], ... ]
 #              -- a bare name found here is that value, before it is a method; [] for none
 #   returns    the value
 #   note       a method is called by its checked name with the VALUES of its arguments; nothing in
@@ -543,8 +543,8 @@ class stzMethodExpr
 	# Builds a reader for one expression about an object's methods and cuts the text into tokens.
 	#
 	#   poObject   the object whose methods the expression calls
-	#   pcExpr     the expression text; braces around the whole are dropped
-	#   paNamed    the values a name may read, as [ [ "$name", value ], ... ]; [ ] for none
+	#   ptExpr     the expression text; braces around the whole are dropped
+	#   pxNamed    the values a name may read, as [ [ "$name", value ], ... ]; [ ] for none
 	#   returns    nothing; a text that does not fit the grammar raises
 	#   warning    a non-text expression, an unclosed quote or a character outside the grammar raises
 	#   see        Value, StzMethodExprValue

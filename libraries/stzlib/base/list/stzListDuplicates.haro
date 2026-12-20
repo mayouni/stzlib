@@ -56,7 +56,7 @@ class stzListDuplicates from stzObject
 
 	# Builds a duplicates finder over a list, given as a list or as a stzList object.
 	#
-	#   pListOrObj   the list to inspect, or a stzList whose content is copied, any other value
+	#   pxListOrObj  the list to inspect, or a stzList whose content is copied, any other value
 	#                raises an error
 	#   returns      nothing; the object is built
 	#   note         the helper works on its own copy: editing it never changes the list or the
@@ -106,7 +106,7 @@ class stzListDuplicates from stzObject
 	end
 	# Replaces the list held by the finder with another list.
 	#
-	#   paNewContent   the list that becomes the content
+	#   pxNewContent   the list that becomes the content
 	#   returns        nothing; the content changes
 	#   see            Content, RemoveDuplicates
 	def UpdateWith(pxNewContent)
@@ -123,7 +123,7 @@ class stzListDuplicates from stzObject
 	end
 	# Deletes the item at a position, counting from 1, in place.
 	#
-	#   n          the position to delete, from 1
+	#   xN         the position to delete, from 1
 	#   returns    nothing; the content changes
 	#   note       a position past the end deletes nothing
 	#   see        RemoveDuplicates, UpdateWith
@@ -132,8 +132,8 @@ class stzListDuplicates from stzObject
 	end
 	# Returns the positions of every occurrence of an item.
 	#
-	#   pItem            the item to look for
-	#   pCaseSensitive   1 to match with case, 0 to ignore it
+	#   pxItem           the item to look for
+	#   pxCaseSensitive  1 to match with case, 0 to ignore it
 	#   returns          a list of numbers, [ ] when the item is absent
 	#   note             the flag is required here, since there is no plain FindAll on this class
 	#   see              FindDuplicates, FindDuplicatesOf
@@ -320,7 +320,7 @@ class stzListDuplicates from stzObject
 	end
 	# Returns the positions of the repeats of one item, leaving out its first occurrence.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a list of numbers, [ ] when the item occurs once or not at all
 	#   note       on a b a c b a d it answers 3 and 6 for a; FindDuplicatesOfCS(pItem, 0) ignores
 	#              case
@@ -415,7 +415,7 @@ class stzListDuplicates from stzObject
 	end
 	# Returns the distinct items that occur exactly n times in all.
 	#
-	#   n          the exact number of occurrences
+	#   xN         the exact number of occurrences
 	#   returns    a list, the items written as texts
 	#   note       the items come back as texts, so the number 3 is "3"; n = 1 gives the items that
 	#              never repeat; ItemsDuplicatedNTimesCS(n, 0) ignores case
@@ -475,8 +475,8 @@ class stzListDuplicates from stzObject
 		end
 	# Deletes one chosen repeat of an item from the list, in place, and keeps its first occurrence.
 	#
-	#   n          which repeat to delete, counting from 1
-	#   pItem      the item whose repeat goes
+	#   xN         which repeat to delete, counting from 1
+	#   pxItem     the item whose repeat goes
 	#   returns    nothing; the content changes, and RemoveNthDuplicateCSQ returns the finder
 	#   note       on a b a c b a d the first repeat of a leaves a b c b a d and a second call
 	#              leaves a b c b d, the positions being read again each time; an n below 1 or

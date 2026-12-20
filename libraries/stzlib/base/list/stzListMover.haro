@@ -58,7 +58,7 @@ class stzListMover from stzObject
 
 	# Builds a mover over a list, given as a list or as a stzList object.
 	#
-	#   pListOrObj   the list to reorder, or a stzList whose content is copied, any other value
+	#   pxListOrObj  the list to reorder, or a stzList whose content is copied, any other value
 	#                raises an error
 	#   returns      nothing; the object is built
 	#   note         the mover works on its own copy: reordering it never changes the list or the
@@ -186,7 +186,7 @@ class stzListMover from stzObject
 		end
 	# Takes the item at a position and puts it first, in place.
 	#
-	#   n          the position of the item to move
+	#   xN         the position of the item to move
 	#   returns    nothing; the content changes. MoveToStartQ returns the mover for chaining
 	#   note       a position outside the list moves nothing; MoveToFirst is the same call
 	#   see        MoveToEnd, Move, MoveItemToStart
@@ -199,7 +199,7 @@ class stzListMover from stzObject
 		end
 		# Takes the item at a position and puts it first, in place.
 		#
-		#   n          the position of the item to move
+		#   xN         the position of the item to move
 		#   returns    nothing; the content changes
 		#   note       the same call as MoveToStart
 		#   see        MoveToStart, MoveToLast
@@ -208,7 +208,7 @@ class stzListMover from stzObject
 		end
 	# Takes the item at a position and puts it last, in place.
 	#
-	#   n          the position of the item to move
+	#   xN         the position of the item to move
 	#   returns    nothing; the content changes. MoveToEndQ returns the mover for chaining
 	#   note       a position outside the list moves nothing; MoveToLast is the same call
 	#   see        MoveToStart, Move, MoveItemToEnd
@@ -221,7 +221,7 @@ class stzListMover from stzObject
 		end
 		# Takes the item at a position and puts it last, in place.
 		#
-		#   n          the position of the item to move
+		#   xN         the position of the item to move
 		#   returns    nothing; the content changes
 		#   note       the same call as MoveToEnd
 		#   see        MoveToEnd, MoveToFirst
@@ -323,7 +323,7 @@ class stzListMover from stzObject
 
 	# Moves the first n items to the end, in place, the others shifting toward the start.
 	#
-	#   n          how many items go from the front to the back
+	#   xN         how many items go from the front to the back
 	#   returns    nothing; the content changes. RotateLeftQ returns the mover for chaining
 	#   note       an n larger than the list wraps around, so 7 on 5 items is 2; 0 changes nothing
 	#   warning    a negative n kills the whole Ring process with panic: integer part of floating
@@ -342,7 +342,7 @@ class stzListMover from stzObject
 		end
 	# Returns the items with the first n moved to the end, leaving the mover as it was.
 	#
-	#   n          how many items go from the front to the back
+	#   xN         how many items go from the front to the back
 	#   returns    a list
 	#   note       an n larger than the list wraps around, so 7 on 5 items is 2
 	#   warning    a negative n kills the whole Ring process, as in RotateLeft
@@ -354,7 +354,7 @@ class stzListMover from stzObject
 	end
 	# Moves the last n items to the front, in place, the others shifting toward the end.
 	#
-	#   n          how many items go from the back to the front
+	#   xN         how many items go from the back to the front
 	#   returns    nothing; the content changes. RotateRightQ returns the mover for chaining
 	#   note       an n larger than the list wraps around; 0 changes nothing
 	#   warning    a negative n kills the whole Ring process, as in RotateLeft
@@ -371,7 +371,7 @@ class stzListMover from stzObject
 		end
 	# Returns the items with the last n moved to the front, leaving the mover as it was.
 	#
-	#   n          how many items go from the back to the front
+	#   xN         how many items go from the back to the front
 	#   returns    a list
 	#   note       an n larger than the list wraps around
 	#   warning    a negative n kills the whole Ring process, as in RotateLeft
@@ -429,7 +429,7 @@ class stzListMover from stzObject
 
 	# Finds the first occurrence of an item and puts it first, in place.
 	#
-	#   pItem      the item to move, looked up with case
+	#   pxItem     the item to move, looked up with case
 	#   returns    nothing; the content changes
 	#   note       an absent item changes nothing; only the first occurrence moves
 	#   see        MoveItemToEnd, MoveToStart
@@ -441,7 +441,7 @@ class stzListMover from stzObject
 	end
 	# Finds the first occurrence of an item and puts it last, in place.
 	#
-	#   pItem      the item to move, looked up with case
+	#   pxItem     the item to move, looked up with case
 	#   returns    nothing; the content changes
 	#   note       an absent item changes nothing; only the first occurrence moves, so a b a becomes
 	#              b a a

@@ -177,8 +177,8 @@ class stzRouteMap from stzObject
 
 	# Adds the items of a plan text to the routes owned, read by the court's own plan reader.
 	#
-	#   pcLabel      the name the plan goes by in findings and reports, such as its file path
-	#   pcPlanText   the text of the plan, not a path
+	#   ptLabel      the name the plan goes by in findings and reports, such as its file path
+	#   ptPlanText   the text of the plan, not a path
 	#   returns      the map itself, so calls chain
 	#   see          AddPlanFile, Items
 	def AddPlan(ptLabel, ptPlanText)
@@ -192,7 +192,7 @@ class stzRouteMap from stzObject
 	end
 	# Reads a plan file and adds its items to the routes owned, labelled by the file's path.
 	#
-	#   pcPath     the path of the plan file
+	#   ptPath     the path of the plan file
 	#   returns    the map itself, so calls chain
 	#   warning    a file that cannot be read adds nothing and raises nothing
 	#   see        AddPlan
@@ -209,7 +209,7 @@ class stzRouteMap from stzObject
 
 	# Adds the walks one tour record declares, through its discharges() and Route() calls.
 	#
-	#   paRec      a record of the tour reader (Tour(path)), read for its :file and its :routes, each with :item,
+	#   pxRec      a record of the tour reader (Tour(path)), read for its :file and its :routes, each with :item,
 	#              :stop and :line
 	#   returns    the map itself, so calls chain
 	#   see        AddTours, AddToursUnder
@@ -236,7 +236,7 @@ class stzRouteMap from stzObject
 	end
 	# Reads every tour under a folder and adds their walks, without running any of them.
 	#
-	#   pcDir      the folder to read the tours under
+	#   ptDir      the folder to read the tours under
 	#   returns    the map itself, so calls chain
 	#   see        AddTours
 	def AddToursUnder(ptDir)
@@ -276,7 +276,7 @@ class stzRouteMap from stzObject
 	end
 	# TRUE if at least one tour declares the route of that id.
 	#
-	#   pcId       the plan item's id, such as GG6
+	#   ptId       the plan item's id, such as GG6
 	#   returns    1 or 0
 	#   see        Walked, Unwalked
 	def IsWalked(ptId)
@@ -346,8 +346,8 @@ class stzRouteMap from stzObject
 
 	# Adds the public methods of a class file that none of the given tour files names, for Findings and Json.
 	#
-	#   pcClassFile    the path of the class file
-	#   pacTourFiles   a list of tour file paths
+	#   ptClassFile    the path of the class file
+	#   pvtTourFiles   a list of tour file paths
 	#   returns        the map itself, so calls chain
 	#   note           a static name join, not execution coverage: a method reached only through another reads
 	#                  untouched, and a method named in a tour that never ran it reads touched

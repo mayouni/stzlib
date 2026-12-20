@@ -172,7 +172,7 @@ class stzList from stzObject
 		end
 		# TRUE if the count of items equals the last value the library remembers, the B form of a count test.
 		#
-		#   pCaseSensitive   1 to compare with case, 0 to ignore it
+		#   pxCaseSensitive  1 to compare with case, 0 to ignore it
 		#   returns          TRUE or FALSE
 		#   see              NumberOfItems
 		def NumberOfItemsCSB(pxCaseSensitive)
@@ -634,7 +634,7 @@ class stzList from stzObject
 		end
 		# Appends the item at the end of the list, in place.
 		#
-		#   pItem      the item to add
+		#   pxItem     the item to add
 		#   returns    nothing; the list changes. AddQ returns the object for chaining
 		#   see        Append, Extend, InsertBefore
 		#   example    o1.Add("z")
@@ -650,7 +650,7 @@ class stzList from stzObject
 			end
 		# Appends the item at the end of the list, in place, as Add does.
 		#
-		#   pItem      the item to append
+		#   pxItem     the item to append
 		#   returns    nothing; the list changes. AppendQ returns the object for chaining
 		#   see        Add
 		#   example    o1.Append("e")
@@ -1466,8 +1466,8 @@ class stzList from stzObject
 	end
 	# Replaces every occurrence of the item by the new item, in place.
 	#
-	#   pItem      the item to replace
-	#   pNewItem   the item to put instead
+	#   pxItem     the item to replace
+	#   pxNewItem  the item to put instead
 	#   returns    nothing; the list changes
 	#   see        ReplaceAt, ReplaceByMany, ReplaceManyByMany
 	#   example    o1.Replace("b", "B")
@@ -1570,7 +1570,7 @@ class stzList from stzObject
 	end
 	# Returns the positions of the given ranks of next occurrences of the item after a given position.
 	#
-	#   panList    the ranks of the occurrences wanted
+	#   pviList    the ranks of the occurrences wanted
 	#   returns    a list of positions
 	#   see        FindNextNth
 	def FindNextNthOccurrencesCS(pviList, pxItem, pxStartingAt, pxCaseSensitive)
@@ -1606,7 +1606,7 @@ class stzList from stzObject
 	end
 		# Replaces the given ranks of occurrences of the item before a position by a new item, in place.
 		#
-		#   panList    the ranks of the occurrences to replace
+		#   pviList    the ranks of the occurrences to replace
 		#   returns    nothing; the list changes
 		#   see        ReplacePreviousNthOccurrence
 		def ReplacePreviousNthOccurrences(pviList, pxItem, pxNewItem, pnStartingAt)
@@ -1614,7 +1614,7 @@ class stzList from stzObject
 		end
 	# Replaces the given ranks of occurrences of the item after a position by a new item, in place.
 	#
-	#   panList    the ranks of the occurrences to replace
+	#   pviList    the ranks of the occurrences to replace
 	#   returns    nothing; the list changes
 	#   see        ReplaceNextNthOccurrence
 	def ReplaceNextNthOccurrences(pviList, pxItem, pxNewItem, pnStartingAt)
@@ -1630,7 +1630,7 @@ class stzList from stzObject
 		end
 	# Returns a copy with the given ranks of next occurrences of the item after a position replaced; the list is unchanged.
 	#
-	#   panList    the ranks of the occurrences to replace
+	#   pviList    the ranks of the occurrences to replace
 	#   returns    a list of items
 	#   see        ReplaceNextNthOccurrences
 	#@ aka  Passive (non-mutating) forms: return a fresh content list.
@@ -1641,7 +1641,7 @@ class stzList from stzObject
 	end
 	# Returns a copy with the given ranks of previous occurrences of the item before a position replaced; the list is unchanged.
 	#
-	#   panList    the ranks of the occurrences to replace
+	#   pviList    the ranks of the occurrences to replace
 	#   returns    a list of items
 	#   see        ReplacePreviousNthOccurrences
 	def PreviousNthOccurrencesReplaced(pviList, pxItem, pxNewItem, pnStartingAt)
@@ -1651,7 +1651,7 @@ class stzList from stzObject
 	end
 	# Replaces every item by one new item, in place; :With = item is accepted.
 	#
-	#   pNewItem   the item that every position receives
+	#   pxNewItem  the item that every position receives
 	#   returns    nothing; the list changes
 	#   see        ReplaceAtPositions
 	#@ aka  Replace every item by a single new one: ReplaceAllItems(:With = newItem) or ReplaceAllItems(newItem).
@@ -1699,8 +1699,8 @@ class stzList from stzObject
 	end
 	# Replaces each of several items by the item at the same place in a second list, in place.
 	#
-	#   paItems      the items to replace
-	#   paNewItems   the replacements, in the same order
+	#   pxItems      the items to replace
+	#   pxNewItems   the replacements, in the same order
 	#   returns      nothing; the list changes
 	#   see          Replace, ReplaceByMany
 	#   example      o1.ReplaceManyByMany([ "a", "b" ], [ "1", "2" ])
@@ -1718,7 +1718,7 @@ class stzList from stzObject
 	#
 	#   _n1_       the first position of the section
 	#   _n2_       the last position of the section
-	#   pNewItem   the item that takes its place
+	#   pxNewItem  the item that takes its place
 	#   returns    nothing; the list changes
 	#   see        Section, ReplaceAt
 	#   example    o1.ReplaceSection(2, 3, "Z")
@@ -1751,7 +1751,7 @@ class stzList from stzObject
 	# Replaces the item at position n by the new item, in place.
 	#
 	#   _n_        the position, or a list of positions
-	#   pNewItem   the item to put there; :With = item is accepted
+	#   pxNewItem  the item to put there; :With = item is accepted
 	#   returns    nothing; the list changes
 	#   see        Replace, ReplaceSection
 	#   example    o1.ReplaceAt(2, "X")
@@ -1885,8 +1885,8 @@ class stzList from stzObject
 	end
 	# Replaces each occurrence of the item by the items of a list in turn, in place.
 	#
-	#   pItem        the item to replace
-	#   paNewItems   the replacements, used one per occurrence
+	#   pxItem       the item to replace
+	#   pxNewItems   the replacements, used one per occurrence
 	#   returns      nothing; the list changes
 	#   see          Replace, ReplaceManyByMany
 	#   example      o1.ReplaceByMany("b", [ "1", "2" ])
@@ -1927,7 +1927,7 @@ class stzList from stzObject
 	end
 	# Replaces the given item, where it stands at the given positions, by the new items, in place.
 	#
-	#   pItem      the item that must stand at each position
+	#   pxItem     the item that must stand at each position
 	#   returns    nothing; the list changes
 	#   see        ReplaceItemAtPositions
 	def ReplaceItemAtPositionsByMany(pviPos, pxItem, pxNewItems)
@@ -1994,8 +1994,8 @@ class stzList from stzObject
 	end
 		# Replaces the items that meet the W condition by the new value, in place.
 		#
-		#   pWhere     the W condition
-		#   pBy        the value that takes their place
+		#   pxWhere    the W condition
+		#   pxBy       the value that takes their place
 		#   returns    nothing; the list changes
 		#   see        FindW
 		def ReplaceItemsW(pxWhere, pxBy)
@@ -2061,8 +2061,8 @@ class stzList from stzObject
 		end
 	# Turns every item into text, then replaces a text by another inside each, in place.
 	#
-	#   pSubStr    the text to replace
-	#   pWith      the text that takes its place
+	#   pxSubStr   the text to replace
+	#   pxWith     the text that takes its place
 	#   returns    nothing; the list changes
 	#   see        Stringify
 	#@ aka  StringifyAndReplace: Stringify the content, then replace every occurrence of pItem with the supplied value (pWith). pWith accepts the :With named-param form or a bare string. StringifyAndReplaceQ(item, with) returns This. XT variant is just an alias for the moment -- the original Softanza distinguished "internal-staff" semantics, but they collapse to the same engine path here.
@@ -2151,7 +2151,7 @@ class stzList from stzObject
 		end
 	# Turns every item into lowercase text, then replaces a text by another inside each, in place.
 	#
-	#   pWith      the text that takes its place
+	#   pxWith     the text that takes its place
 	#   returns    nothing; the list changes
 	#   see        StringifyAndReplace
 	#@ aka  StringifyLowercaseAndReplace / StringifyUppercaseAndReplace -- stringify + lower (or upper) every string item, THEN replace every occurrence of pItem with pWith. XT variant is alias.
@@ -2182,7 +2182,7 @@ class stzList from stzObject
 		end
 	# Turns every item into uppercase text, then replaces a text by another inside each, in place.
 	#
-	#   pWith      the text that takes its place
+	#   pxWith     the text that takes its place
 	#   returns    nothing; the list changes
 	#   see        StringifyLowercaseAndReplace
 	def StringifyUppercaseAndReplace(pxItem, pxWith)
@@ -2220,7 +2220,7 @@ class stzList from stzObject
 	end
 	# TRUE if the list holds at least one of the given items.
 	#
-	#   paItems    the items to look for
+	#   pxItems    the items to look for
 	#   returns    TRUE or FALSE
 	#   see        Contains
 	#   example    ? o1.ContainsOneOfThese([ "x", "c" ])
@@ -2232,8 +2232,8 @@ class stzList from stzObject
 	end
 		# TRUE if at least one of the two given items occurs.
 		#
-		#   pItem1     the first item
-		#   pItem2     the second item
+		#   pxItem1    the first item
+		#   pxItem2    the second item
 		#   returns    TRUE or FALSE
 		#   see        ContainsBoth
 		def ContainsEither(pxItem1, pxItem2)
@@ -2695,7 +2695,7 @@ class stzList from stzObject
 		end
 	# Returns every item except those equal to the given one.
 	#
-	#   p          the item to leave out
+	#   xP         the item to leave out
 	#   returns    a list of items
 	#   see        RemoveAll
 	#@ aka  Every item except those equal to p (p may be a single item).
@@ -2865,7 +2865,7 @@ class stzList from stzObject
 	end
 	# TRUE if the list holds the given item.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    TRUE or FALSE
 	#   note       case-sensitive: ContainsCS takes the flag
 	#   see        Find, ContainsOneOfThese
@@ -3217,7 +3217,7 @@ class stzList from stzObject
 	end
 	# Returns the positions of the repeats of a string item.
 	#
-	#   pItem      the string to look for
+	#   pxItem     the string to look for
 	#   returns    a list of positions
 	#   see        FindDuplicates
 	def FindDuplicatesOfString(pxItem)
@@ -3260,7 +3260,7 @@ class stzList from stzObject
 	end
 	# Returns how many repeats of the string occur beyond its first occurrence.
 	#
-	#   pItem      the string to count
+	#   pxItem     the string to count
 	#   returns    a number
 	#   see        FindDuplicatesOfString
 	def NumberOfDuplicatesOfString(pxItem)
@@ -3281,7 +3281,7 @@ class stzList from stzObject
 	end
 	# TRUE if the string repeats exactly n times after its first occurrence.
 	#
-	#   pItem      the string to count
+	#   pxItem     the string to count
 	#   _n_        how many repeats
 	#   returns    TRUE or FALSE
 	#   see        FindDuplicatedString
@@ -3308,7 +3308,7 @@ class stzList from stzObject
 	end
 	# Returns the positions of every occurrence of a string that occurs more than once.
 	#
-	#   pItem      the string to look for
+	#   pxItem     the string to look for
 	#   returns    a list of positions
 	#   see        FindDuplicatesOfString
 	def FindDuplicatedString(pxItem)
@@ -3329,7 +3329,7 @@ class stzList from stzObject
 	end
 	# TRUE if the string occurs more than once.
 	#
-	#   pItem      the string to look for
+	#   pxItem     the string to look for
 	#   returns    TRUE or FALSE
 	#   see        FindDuplicatedString
 	def ContainsDuplicatedString(pxItem)
@@ -3404,7 +3404,7 @@ class stzList from stzObject
 	end
 	# Returns the positions where the given sublist starts.
 	#
-	#   paSubList   the run of items to look for
+	#   pxSubList   the run of items to look for
 	#   returns     a list of positions
 	#   see         ContainsSubList
 	def FindSubList(pxSubList)
@@ -3423,7 +3423,7 @@ class stzList from stzObject
 	end
 	# TRUE if the given run of items occurs in the list.
 	#
-	#   paSubList   the run of items to look for
+	#   pxSubList   the run of items to look for
 	#   returns     TRUE or FALSE
 	#   see         FindSubList
 	def ContainsSubList(pxSubList)
@@ -3499,8 +3499,8 @@ class stzList from stzObject
 
 	# TRUE if the list holds the same items as the given list, in any order, each item as many times.
 	#
-	#   paOtherList      the list to compare with
-	#   pCaseSensitive   1 compares text with case, 0 ignores it (also :CaseSensitive = 0)
+	#   pxOtherList      the list to compare with
+	#   pxCaseSensitive  1 compares text with case, 0 ignores it (also :CaseSensitive = 0)
 	#   returns          TRUE or FALSE
 	#   note             repeats count: [ 1, 1, 2 ] is not equal to [ 1, 2, 2 ]
 	#   see              IsEqualTo, IsStrictlyEqualToCS
@@ -3548,7 +3548,7 @@ class stzList from stzObject
 	end
 	# TRUE if the list holds the same items as the given list, in any order, each item as many times.
 	#
-	#   paOtherList   the list to compare with
+	#   pxOtherList   the list to compare with
 	#   returns       TRUE or FALSE
 	#   note          order does not matter, repeats do: IsStrictlyEqualTo also compares the positions
 	#   see           IsStrictlyEqualTo, IsEqualToCS
@@ -3591,7 +3591,7 @@ class stzList from stzObject
 	end
 	# TRUE if the list holds the same items at the same positions as the given list.
 	#
-	#   paOtherList   the list to compare with
+	#   pxOtherList   the list to compare with
 	#   returns       TRUE or FALSE
 	#   see           IsEqualTo
 	#   example       ? o1.IsStrictlyEqualTo([ "a", "b", "c", "b" ])
@@ -3626,7 +3626,7 @@ class stzList from stzObject
 	end
 	# TRUE if the list begins with the given items, in order.
 	#
-	#   paItems    the items it should begin with
+	#   pxItems    the items it should begin with
 	#   returns    TRUE or FALSE
 	#   see        EndsWith
 	#   example    ? o1.StartsWith([ "a", "b" ])
@@ -3645,7 +3645,7 @@ class stzList from stzObject
 	end
 	# TRUE if the list ends with the given items, in order.
 	#
-	#   paItems    the items it should end with
+	#   pxItems    the items it should end with
 	#   returns    TRUE or FALSE
 	#   see        StartsWith
 	#   example    ? o1.EndsWith([ "c", "b" ])
@@ -3661,7 +3661,7 @@ class stzList from stzObject
 
 	# Returns the list of the results of an expression applied to every item.
 	#
-	#   pcExpr     the expression, as text, where @item stands for the current item
+	#   ptExpr     the expression, as text, where @item stands for the current item
 	#   returns    a list of the results, one per item
 	#   see        Filter, Perform
 	#   example    o1 = new stzList([ 3, 1, 4, 1, 5 ])
@@ -3683,7 +3683,7 @@ class stzList from stzObject
 		end
 	# Returns the items for which an expression is true.
 	#
-	#   pcExpr     the condition, as text, where @item stands for the current item
+	#   ptExpr     the condition, as text, where @item stands for the current item
 	#   returns    a list of the items that pass
 	#   see        Map
 	#   example    o1 = new stzList([ 3, 1, 4, 1, 5 ])
@@ -4047,7 +4047,7 @@ class stzList from stzObject
 		end
 	# TRUE if every item is of the given kind, such as :Numbers or :Strings.
 	#
-	#   pType      the kind, as a symbol or a text
+	#   pxType     the kind, as a symbol or a text
 	#   returns    TRUE or FALSE
 	#   see        IsListOfNumbers, IsListOfStrings
 	#@ aka  Polymorphic membership test: IsListOf(:Numbers/:Strings/:Chars/ :Lists/:StzNumbers/:StzStrings/:ListsOfNumbers/:PairsOfNumbers).
@@ -4538,7 +4538,7 @@ class stzList from stzObject
 		# Inserts the item before position n, in place.
 		#
 		#   _n_        the position to insert before
-		#   pItem      the item to insert
+		#   pxItem     the item to insert
 		#   returns    nothing; the list changes
 		#   see        InsertAfter, Add
 		#   example    o1.InsertBefore(2, "X")
@@ -4947,7 +4947,7 @@ class stzList from stzObject
 		end
 		# Returns the positions of every occurrence of the item, as a list of numbers.
 		#
-		#   pItem      the item to look for, of any type
+		#   pxItem     the item to look for, of any type
 		#   returns    a list of numbers; [ ] when the item is absent
 		#   note       case-sensitive: FindCS takes the flag
 		#   see        FindFirst, FindLast, FindNth, Contains
@@ -4967,7 +4967,7 @@ class stzList from stzObject
 		end
 		# Returns the positions of every occurrence of the item, as Find does.
 		#
-		#   pItem      the item to look for
+		#   pxItem     the item to look for
 		#   returns    a list of numbers; [ ] when the item is absent
 		#   see        Find
 		#   example    ? @@( o1.FindAll("b") )
@@ -5127,7 +5127,7 @@ class stzList from stzObject
 	end
 	# Returns the items of the list that also occur in the given list, each once, in this list's order.
 	#
-	#   pNamedWith   the other list, or :With = list
+	#   pxNamedWith  the other list, or :With = list
 	#   returns      a list
 	#   see          UnionWith
 	#   example      ? @@( o1.CommonItems([ "b", "z", "a" ]) )
@@ -5186,7 +5186,7 @@ class stzList from stzObject
 	end
 	# Returns the n items that come before the first occurrence of the anchor item.
 	#
-	#   pcAnchor   the item to count back from
+	#   ptAnchor   the item to count back from
 	#   _n_        how many items
 	#   returns    a list of items
 	#   see        NextNItemsAfter
@@ -5373,7 +5373,7 @@ class stzList from stzObject
 	*/
 	# TRUE if every item is of the given kind, such as :Strings or :Numbers.
 	#
-	#   p          a kind such as :Strings, :Numbers, :Uppercase, or a list of kinds that must all
+	#   xP         a kind such as :Strings, :Numbers, :Uppercase, or a list of kinds that must all
 	#              hold
 	#   returns    TRUE or FALSE; FALSE for an empty list
 	#   see        IsUppercase, IsLowercase
@@ -5486,7 +5486,7 @@ class stzList from stzObject
 	end
 	# TRUE if the other value is a list too.
 	#
-	#   p          the value to compare with
+	#   xP         the value to compare with
 	#   returns    TRUE or FALSE
 	#   see        IsList
 	#@ aka  SAME SHAPE, SAME OMISSION. stzObject.HasSameTypeAs(p) answers isObject(p), and each wrapper overrides it to test the type it WRAPS -- stzNumber asks isNumber, stzString asks isString. stzList never asked isList, so comparing a stzList to a plain list said "different type", and IsStrictlyEqualTo() -- the conjunction of same type, same content and same order -- could never be true for the one compar
@@ -5515,7 +5515,7 @@ class stzList from stzObject
 	end
 	# TRUE if the item does not occur in the list.
 	#
-	#   p          the item to look for
+	#   xP         the item to look for
 	#   returns    TRUE or FALSE
 	#   see        Contains
 	def DoesNotContain(xP)
@@ -5551,7 +5551,7 @@ class stzList from stzObject
 	end
 	# TRUE if every item of the list occurs in the other list.
 	#
-	#   pOther     the list to look in
+	#   pxOther    the list to look in
 	#   returns    TRUE or FALSE
 	#   see        IsIncludedIn
 	def AreIncludedIn(pxOther)
@@ -5617,7 +5617,7 @@ class stzList from stzObject
 	end
 	# Returns each of the named objects with its position.
 	#
-	#   pacNames   the names of the objects to look for
+	#   pvtNames   the names of the objects to look for
 	#   returns    a list of [ name, positions ] pairs
 	#   see        FindNamedObjects
 	def TheseObjectsZ(pvtNames)
@@ -5776,7 +5776,7 @@ class stzList from stzObject
 	end
 	# Returns each string item split at the separator, as a list of lists.
 	#
-	#   pNamedUsing   the separator, or :Using = separator
+	#   pxNamedUsing  the separator, or :Using = separator
 	#   returns       a list of lists
 	#   see           SplittedAt
 	def StringsSplitted(pxNamedUsing)
@@ -5869,7 +5869,7 @@ class stzList from stzObject
 	end
 	# Returns the positions where the given object occurs among the items.
 	#
-	#   pObj       the object to look for
+	#   pxObj      the object to look for
 	#   returns    a list of positions
 	#   see        FindItem
 	def FindObject(pxObj)
@@ -5942,7 +5942,7 @@ class stzList from stzObject
 	end
 	# Inserts the item after each of the given positions, in place.
 	#
-	#   panPositions   the positions to insert after
+	#   pviPositions   the positions to insert after
 	#   returns        nothing; the list changes
 	#   see            InsertBeforePositions
 	def InsertAfterPositions(pviPositions, pxItem)
@@ -5970,7 +5970,7 @@ class stzList from stzObject
 	# Replaces the items at the given positions by the new items, one by one, in place.
 	#
 	#   _anPos_     the positions to replace
-	#   paNewList   the new items, one per position
+	#   pxNewList   the new items, one per position
 	#   returns     nothing; the list changes
 	#   see         ReplaceOccurrencesByMany
 	def ReplaceItemsAtPositionsByMany(viPos, pxNewList)
@@ -6004,7 +6004,7 @@ class stzList from stzObject
 
 	# TRUE if every item of the list occurs in the other list.
 	#
-	#   pOther     the list to look in
+	#   pxOther    the list to look in
 	#   returns    TRUE or FALSE
 	#   see        AreIncludedIn
 	def IsIncludedIn(pxOther)
@@ -6046,7 +6046,7 @@ class stzList from stzObject
 	end
 	# Replaces the run of leading items equal to the first by a new item, in place.
 	#
-	#   p1         the new item
+	#   xP1        the new item
 	#   returns    nothing; the list changes
 	#   see        ReplaceTrailingItems
 	def ReplaceLeadingItems(xP1)
@@ -6066,7 +6066,7 @@ class stzList from stzObject
 	end
 	# Replaces the run of trailing items equal to the last by a new item, in place.
 	#
-	#   p1         the new item
+	#   xP1        the new item
 	#   returns    nothing; the list changes
 	#   see        ReplaceLeadingItems
 	def ReplaceTrailingItems(xP1)
@@ -6086,7 +6086,7 @@ class stzList from stzObject
 	end
 	# Replaces the run of leading items and the run of trailing items by a new item, in place.
 	#
-	#   p1         the new item
+	#   xP1        the new item
 	#   returns    nothing; the list changes
 	#   see        ReplaceLeadingItems
 	def ReplaceLeadingAndTrailingItems(xP1)
@@ -6169,7 +6169,7 @@ class stzList from stzObject
 	end
 	# TRUE if the list is a named param whose name is one of the given names.
 	#
-	#   pacNames   the names to compare with, as a list of text
+	#   pvtNames   the names to compare with, as a list of text
 	#   returns    TRUE or FALSE
 	#   see        IsNamedParam
 	def IsOneOfTheseNamedParams(pvtNames)
@@ -6268,7 +6268,7 @@ class stzList from stzObject
 	end
 	# Returns each given character with all the positions where it occurs.
 	#
-	#   pacChars   the characters to look for
+	#   pvtChars   the characters to look for
 	#   returns    a list of [ character, positions ] pairs
 	#   see        TheseItemsZ
 	#@ aka  TheseCharsZ([chars]): each char grouped with ALL its positions in the list -- [ [c, [positions]], ... ].
@@ -6289,7 +6289,7 @@ class stzList from stzObject
 	end
 	# Returns the n items that follow the first occurrence of the anchor item.
 	#
-	#   pcAnchor   the item to count from
+	#   ptAnchor   the item to count from
 	#   _n_        how many items
 	#   returns    a list of items
 	#   see        NextNItems
@@ -6320,7 +6320,7 @@ class stzList from stzObject
 		end
 		# Returns how many times the item occurs in the list.
 		#
-		#   pItem      the item to count
+		#   pxItem     the item to count
 		#   returns    a number
 		#   see        Count
 		#   example    ? o1.NumberOfOccurrence("b")
@@ -6330,7 +6330,7 @@ class stzList from stzObject
 		end
 		# Returns how many times the item occurs in the list.
 		#
-		#   pItem      the item to count
+		#   pxItem     the item to count
 		#   returns    a number
 		#   see        Count, NumberOfOccurrence
 		#   example    ? o1.NumberOfOccurrences("b")
@@ -6343,7 +6343,7 @@ class stzList from stzObject
 		end
 		# Returns how many times the item occurs in the list.
 		#
-		#   pItem      the item to count
+		#   pxItem     the item to count
 		#   returns    a number
 		#   see        NumberOfOccurrence, Find
 		#   example    ? o1.Count("b")
@@ -6392,7 +6392,7 @@ class stzList from stzObject
 	# Returns the position of the nth occurrence of the item.
 	#
 	#   _n_        which occurrence, counting from 1
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a number; 0 when there are fewer than n occurrences
 	#   see        Find, FindFirst, FindLast
 	#   example    ? o1.FindNth(2, "b")
@@ -6406,7 +6406,7 @@ class stzList from stzObject
 		# Returns the position of the nth occurrence of the item, as FindNth does.
 		#
 		#   _n_        which occurrence, counting from 1
-		#   pItem      the item to look for
+		#   pxItem     the item to look for
 		#   returns    a number; 0 when there are fewer than n
 		#   see        FindNth
 		#   example    ? o1.FindNthOccurrence(2, "b")
@@ -6456,7 +6456,7 @@ class stzList from stzObject
 		end
 		# Returns the position of the first occurrence of the item.
 		#
-		#   pItem      the item to look for
+		#   pxItem     the item to look for
 		#   returns    a number; 0 when the item is absent
 		#   see        Find, FindLast, FindNth
 		#   example    ? o1.FindFirst("b")
@@ -6483,7 +6483,7 @@ class stzList from stzObject
 		end
 		# Returns the position of the last occurrence of the item.
 		#
-		#   pItem      the item to look for
+		#   pxItem     the item to look for
 		#   returns    a number; 0 when the item is absent
 		#   see        FindFirst, Find
 		#   example    ? o1.FindLast("b")
@@ -6596,7 +6596,7 @@ class stzList from stzObject
 		end
 		# Removes every occurrence of the item, in place.
 		#
-		#   pItem      the item to remove
+		#   pxItem     the item to remove
 		#   returns    nothing; the list changes
 		#   see        Remove, RemoveAt
 		#   example    o1.RemoveAll("b")
@@ -6828,7 +6828,7 @@ class stzList from stzObject
 	end
 	# Returns how many distinct items the named function gives.
 	#
-	#   pFunc      the name of a function applied to each item
+	#   pxFunc     the name of a function applied to each item
 	#   returns    a number
 	#   see        NumberOfUniqueItemsW
 	def CountUniqueItemsWF(pxFunc)
@@ -6936,7 +6936,7 @@ class stzList from stzObject
 		# Extends the list up to position n by adding the given item, in place.
 		#
 		#   _n_        the position to reach
-		#   pWith      the item used to fill
+		#   pxWith     the item used to fill
 		#   returns    nothing; the list changes
 		#   see        ExtendToWith
 		def ExtendToPositionWith(xN, pxWith)
@@ -6963,7 +6963,7 @@ class stzList from stzObject
 		# Extends the list up to position n by adding the given item, in place.
 		#
 		#   _n_        the position to reach
-		#   pWith      the item used to fill
+		#   pxWith     the item used to fill
 		#   returns    nothing; the list changes
 		#   see        ExtendToPosition
 		def ExtendToWith(xN, pxWith)
@@ -7153,7 +7153,7 @@ class stzList from stzObject
 		end
 	# Appends an item, or every item of a list, at the end of the list, in place.
 	#
-	#   pWith      an item, or a list whose items are appended one by one
+	#   pxWith     an item, or a list whose items are appended one by one
 	#   returns    nothing; the list changes. ExtendQ returns the object for chaining
 	#   see        Add, ExtendTo
 	#   example    o1.Extend([ "x", "y" ])
@@ -7177,7 +7177,7 @@ class stzList from stzObject
 		end
 		# Appends the item at the end, in place.
 		#
-		#   pWith      the item to append
+		#   pxWith     the item to append
 		#   returns    nothing; the list changes
 		#   see        AddItem
 		def ExtendWith(pxWith)
@@ -7185,7 +7185,7 @@ class stzList from stzObject
 		end
 	# Replaces every item by the result of an expression applied to it, in place.
 	#
-	#   pcAction   the expression, as text, where @item stands for the current item
+	#   ptAction   the expression, as text, where @item stands for the current item
 	#   returns    nothing; the list changes
 	#   see        Map
 	#   example    o1.Perform("@item + @item")
@@ -7201,8 +7201,8 @@ class stzList from stzObject
 		end
 	# Runs the action on the items at the given positions.
 	#
-	#   panPos     the positions to act on
-	#   pcAction   the expression to run for each item
+	#   pviPos     the positions to act on
+	#   ptAction   the expression to run for each item
 	#   returns    nothing; the items may change
 	#   see        PerformAtW
 	#@ aka  -- PerformOn: execute code on specific positions
@@ -7554,7 +7554,7 @@ class stzList from stzObject
 	end
 	# Returns the items joined into one string with the separator between them.
 	#
-	#   pcSep      the text put between two items
+	#   ptSep      the text put between two items
 	#   returns    a string
 	#   see        ToString
 	#   example    ? o1.Join("-")
@@ -7721,7 +7721,7 @@ class stzList from stzObject
 	end
 	# Returns the positions of the given occurrences of the item, counted from 1.
 	#
-	#   panOccurrences   the ranks of the occurrences wanted
+	#   pviOccurrences   the ranks of the occurrences wanted
 	#   returns          a list of positions
 	#   see              FindNOccurrences
 	def FindGivenOccurrences(pviOccurrences, pxItem)
@@ -7778,8 +7778,8 @@ class stzList from stzObject
 	end
 	# Returns the position of the next occurrence of the item after the given position.
 	#
-	#   pItem          the item to look for
-	#   pnStartingAt   the position to start after; :StartingAt = n is accepted
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position to start after; :StartingAt = n is accepted
 	#   returns        a number; 0 when there is none
 	#   see            FindPrevious, FindNth
 	#   example        ? o1.FindNext("b", 2)
@@ -7801,8 +7801,8 @@ class stzList from stzObject
 		end
 	# Returns the position of the nearest occurrence of the item before the given position.
 	#
-	#   pItem          the item to look for
-	#   pnStartingAt   the position to look before; :StartingAt = n is accepted
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position to look before; :StartingAt = n is accepted
 	#   returns        a number; 0 when there is none
 	#   see            FindNext
 	#   example        ? o1.FindPrevious("b", 4)
@@ -7825,8 +7825,8 @@ class stzList from stzObject
 	# Returns the position of the nth occurrence of the item, counting backward from a position.
 	#
 	#   _n_            which occurrence, counting from 1
-	#   pItem          the item to look for
-	#   pnStartingAt   the position to start from
+	#   pxItem         the item to look for
+	#   pxStartingAt   the position to start from
 	#   returns        a number; 0 when there are fewer than n
 	#   see            FindPrevious, FindNth
 	#   example        ? o1.FindNthPrevious(1, "b", 4)
@@ -7923,7 +7923,7 @@ class stzList from stzObject
 		end
 	# Returns the positions of the nth next occurrence of the item, for each of the given ranks.
 	#
-	#   panN       the ranks of the occurrences wanted
+	#   pviN       the ranks of the occurrences wanted
 	#   returns    a list of positions
 	#   see        FindNextNth
 	def FindNextNthOccurrencesST(pviN, pxItem, pnStartingAt)
@@ -7944,7 +7944,7 @@ class stzList from stzObject
 		end
 	# Returns the positions of the given ranks of previous occurrences of the item before a given position.
 	#
-	#   panN       the ranks of the occurrences wanted
+	#   pviN       the ranks of the occurrences wanted
 	#   returns    a list of positions
 	#   see        FindPreviousNth
 	def FindPreviousNthOccurrences(pviN, pxItem, pnStartingAt)
@@ -8134,7 +8134,7 @@ class stzList from stzObject
 	end
 	# Returns the run of the given item that repeats directly, with its positions.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a list [ item, positions ]
 	#   see        DupSecutiveItems
 	#@ aka  The consecutive-duplicate run of the given item, along with its positions.
@@ -8146,7 +8146,7 @@ class stzList from stzObject
 	end
 	# Returns the given item with the positions where it repeats the one before it.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a list [ item, positions ]
 	#   see        DupSecutiveItems
 	def DupSecutiveItemZ(pxItem)
@@ -8264,7 +8264,7 @@ class stzList from stzObject
 
 	# Removes every occurrence of the item, in place.
 	#
-	#   pItem      the item to remove
+	#   pxItem     the item to remove
 	#   returns    nothing; the list changes
 	#   see        RemoveAll, RemoveAt, RemoveSection
 	#   example    o1.Remove("b")
@@ -8303,7 +8303,7 @@ class stzList from stzObject
 		end
 	# Removes the given occurrences of the item, counted from 1, in place.
 	#
-	#   panOcc     the ranks of the occurrences to remove
+	#   pviOcc     the ranks of the occurrences to remove
 	#   returns    nothing; the list changes
 	#   see        RemoveNth
 	#@ aka  -- remove the panOcc-th occurrences of pItem (by occurrence index)
@@ -8366,7 +8366,7 @@ class stzList from stzObject
 	end
 	# Removes the given ranks of occurrences of the item after a position, in place.
 	#
-	#   panN       the ranks of the occurrences to remove
+	#   pviN       the ranks of the occurrences to remove
 	#   returns    nothing; the list changes
 	#   see        RemoveNextNthOccurrence
 	def RemoveNextNthOccurrences(pviN, pxItem, pnStartingAt)
@@ -8375,7 +8375,7 @@ class stzList from stzObject
 	end
 		# Returns a copy without the given ranks of next occurrences of the item after a position; the list is unchanged.
 		#
-		#   panN       the ranks of the occurrences to remove
+		#   pviN       the ranks of the occurrences to remove
 		#   returns    a list of items
 		#   see        RemoveNextNthOccurrences
 		def NextNthOccurrencesRemoved(pviN, pxItem, pnStartingAt)
@@ -8395,7 +8395,7 @@ class stzList from stzObject
 	end
 	# Removes the given ranks of occurrences of the item before a position, in place.
 	#
-	#   panN       the ranks of the occurrences to remove
+	#   pviN       the ranks of the occurrences to remove
 	#   returns    nothing; the list changes
 	#   see        RemovePreviousNthOccurrence
 	def RemovePreviousNthOccurrences(pviN, pxItem, pnStartingAt)
@@ -8404,7 +8404,7 @@ class stzList from stzObject
 	end
 		# Returns a copy without the given ranks of previous occurrences of the item before a position; the list is unchanged.
 		#
-		#   panN       the ranks of the occurrences to remove
+		#   pviN       the ranks of the occurrences to remove
 		#   returns    a list of items
 		#   see        RemovePreviousNthOccurrences
 		def PreviousNthOccurrencesRemoved(pviN, pxItem, pnStartingAt)
@@ -8464,8 +8464,8 @@ class stzList from stzObject
 	end
 	# TRUE if both of the given items occur in the list.
 	#
-	#   p1         the first item
-	#   p2         the second item
+	#   xP1        the first item
+	#   xP2        the second item
 	#   returns    TRUE or FALSE
 	#   see        ContainsEach
 	def ContainsBoth(xP1, xP2)
@@ -8742,7 +8742,7 @@ class stzList from stzObject
 
 	# Returns how many distinct items meet the W condition.
 	#
-	#   pCondition   the W condition
+	#   pxCondition  the W condition
 	#   returns      a number
 	#   see          NumberOfUniqueNamedObjects
 	#@ aka  How many unique items satisfy the given W condition.
@@ -8768,7 +8768,7 @@ class stzList from stzObject
 
 	# Cuts the list into the parts the options give, in place; the options are a position, positions, an item or a named pair.
 	#
-	#   p          a position, a list of positions, an item, or a pair such as [ :AfterPosition, 3 ]
+	#   xP         a position, a list of positions, an item, or a pair such as [ :AfterPosition, 3 ]
 	#   returns    nothing; the list becomes the list of parts
 	#   see        SplittedXT
 	#   example    o1.SplitXT([ :AfterPositions, [ 2, 4 ] ])
@@ -8780,7 +8780,7 @@ class stzList from stzObject
 	end
 	# Returns the parts the options give; the list is unchanged.
 	#
-	#   p          a position, a list of positions, an item, or a pair such as [ :AfterPosition, 3 ]
+	#   xP         a position, a list of positions, an item, or a pair such as [ :AfterPosition, 3 ]
 	#   returns    a list of lists
 	#   see        SplittedAt
 	#   example    ? @@( o1.SplittedXT([ :BeforePosition, 3 ]) )
@@ -8791,7 +8791,7 @@ class stzList from stzObject
 	end
 	# Returns the [ first, last ] positions of the parts the options give; the list is unchanged.
 	#
-	#   p          a position, a list of positions, an item, or a pair such as [ :AfterPosition, 3 ]
+	#   xP         a position, a list of positions, an item, or a pair such as [ :AfterPosition, 3 ]
 	#   returns    a list of [ first, last ] pairs
 	#   see        SplittedXT
 	#@ aka  Split with the given item-or-options param; the [start, end] sections of the parts.
@@ -8801,7 +8801,7 @@ class stzList from stzObject
 	end
 	# Returns the [ first, last ] positions of the parts the options give; the list is unchanged.
 	#
-	#   p          a position, a list of positions, an item, or a pair such as [ :AfterPosition, 3 ]
+	#   xP         a position, a list of positions, an item, or a pair such as [ :AfterPosition, 3 ]
 	#   returns    a list of [ first, last ] pairs
 	#   see        SplittedXT
 	#@ aka  The [start, end] sections of the parts, as data (XT options form).
@@ -8811,7 +8811,7 @@ class stzList from stzObject
 	end
 	# Splits the list in place before each occurrence of an item, or at a position.
 	#
-	#   pItemOrPos   the item or the position to split at
+	#   pxItemOrPos  the item or the position to split at
 	#   returns    nothing; the list becomes the list of parts
 	#   see          SplittedAtPosition
 	#@ aka  Split the list at the given item (or position): the parts.
@@ -8956,7 +8956,7 @@ class stzList from stzObject
 	end
 	# Splits the list in place, starting a new part at each occurrence of the item.
 	#
-	#   pItem      the item that opens each part
+	#   pxItem     the item that opens each part
 	#   returns    nothing; the list becomes the list of parts
 	#   see        SplitAfter, SplitBeforePositions
 	#@ aka  Split the list before each occurrence of the item: each occurrence starts a new part.
@@ -8992,7 +8992,7 @@ class stzList from stzObject
 	end
 	# Splits the list in place, ending a part at each occurrence of the item.
 	#
-	#   pItem      the item that closes each part
+	#   pxItem     the item that closes each part
 	#   returns    nothing; the list becomes the list of parts
 	#   see        SplitBefore, SplitAfterPositions
 	#@ aka  Split the list after each occurrence of the item: each occurrence closes its part.
@@ -9858,10 +9858,10 @@ class stzList from stzObject
 
 	# Registers a named walker over the list.
 	#
-	#   p1         the name of the walker
-	#   p2         where it starts
-	#   p3         where it stops
-	#   p4         its step
+	#   xP1        the name of the walker
+	#   xP2        where it starts
+	#   xP3        where it stops
+	#   xP4        its step
 	#   returns    nothing; the walker is stored
 	#   see        Walk
 	#@ aka  -- AddWalker: register a NAMED walker over this list. The 4 args may be -- given positionally (name, start, end, step) OR as named pairs / -- function-style helpers in any order: -- AddWalker(:Named=:W, :StartingAt=1, :EndingAt=10, :NStep=2) -- AddWalker(Named(:W), StartingAt(1), EndingAt(10), NStepsATime(2)) -- AddWalker(:W, 6, 10, [:NStepsATime, 3]) -- AddWalker(Named(:W), StartingAt(1), EndingA
@@ -9934,7 +9934,7 @@ class stzList from stzObject
 	end
 	# Returns the positions that the given walker visited.
 	#
-	#   pBy        the name of the walker
+	#   pxBy       the name of the walker
 	#   returns    a list of positions
 	#   see        WalkedItems
 	#@ aka  The positions visited by the given walker.
@@ -9967,7 +9967,7 @@ class stzList from stzObject
 	end
 	# Returns the items that the given walker visited.
 	#
-	#   pBy        the name of the walker
+	#   pxBy       the name of the walker
 	#   returns    a list of items
 	#   see        WalkedPositions
 	#@ aka  The items visited by the given walker.
@@ -9976,7 +9976,7 @@ class stzList from stzObject
 	end
 	# Returns how many items the given walker visited.
 	#
-	#   pBy        the name of the walker
+	#   pxBy       the name of the walker
 	#   returns    a number
 	#   see        WalkedItems
 	#@ aka  How many items the given walker visited.
@@ -9985,7 +9985,7 @@ class stzList from stzObject
 	end
 	# Returns the last position the given walker reached.
 	#
-	#   pBy        the name of the walker
+	#   pxBy       the name of the walker
 	#   returns    a number
 	#   see        WalkedLastItem
 	#@ aka  The last position the given walker reached.
@@ -9996,7 +9996,7 @@ class stzList from stzObject
 	end
 	# Returns the item at the last position the given walker reached.
 	#
-	#   pBy        the name of the walker
+	#   pxBy       the name of the walker
 	#   returns    the item
 	#   see        WalkedLastPosition
 	#@ aka  The item at the walker's last position.
@@ -10007,8 +10007,8 @@ class stzList from stzObject
 	end
 	# Returns the yielder applied to each item that the named walker visits.
 	#
-	#   pcYielder   the expression that makes each value
-	#   pWalker     the name of the walker
+	#   ptYielder   the expression that makes each value
+	#   pxWalker    the name of the walker
 	#   returns     a list of values
 	#   see         Walk
 	#@ aka  -- YieldWhileWalking: project each item the named walker visits through an -- engine W-DSL yielder (e.g. '@item * 2', 'Q(@item).Upper()'). Eval-free -- and engine-backed (stz_list_map_expr). For arbitrary Ring logic -- (ring_type, upper, StringContains, ...) use YieldWhileWalkingWF.
@@ -10409,7 +10409,7 @@ class stzList from stzObject
 	end
 	# Returns the given sections of the list, each as a list of items.
 	#
-	#   paSections   a list of sections, each [ start, end ]
+	#   pxSections   a list of sections, each [ start, end ]
 	#   returns      a list of lists
 	#   see          Section, SplitBeforePositions
 	#   example      ? @@( o1.Sections([ [ 1, 2 ], [ 3, 4 ] ]) )
@@ -10622,7 +10622,7 @@ class stzList from stzObject
 	end
 	# Returns the run of items of each given range, one list per range.
 	#
-	#   paRanges   the ranges, each [ start, end ]
+	#   pxRanges   the ranges, each [ start, end ]
 	#   returns    a list with one entry per range
 	#   see        AntiRanges, Sections
 	def Ranges(pxRanges)
@@ -10631,7 +10631,7 @@ class stzList from stzObject
 	end
 	# Returns the runs of items that lie outside the given ranges.
 	#
-	#   paRanges   the ranges, each [ start, end ]
+	#   pxRanges   the ranges, each [ start, end ]
 	#   returns    a list of lists
 	#   see        Ranges
 	def AntiRanges(pxRanges)
@@ -10640,7 +10640,7 @@ class stzList from stzObject
 	end
 	# Returns the runs of the given ranges together with the runs outside them, in list order.
 	#
-	#   paRanges   the ranges, each [ start, length ]
+	#   pxRanges   the ranges, each [ start, length ]
 	#   returns    a list of lists
 	#   see        Ranges, AntiRanges
 	def RangesAndAntiRanges(pxRanges)
@@ -10718,7 +10718,7 @@ class stzList from stzObject
 		end
 	# Returns the positions of the items that belong to the class given in short form.
 	#
-	#   pcShortForm   the class, in short form such as "1:5"
+	#   ptShortForm   the class, in short form such as "1:5"
 	#   returns       a list of positions
 	#   see           Klass
 	#@ aka  The members of the given class, short-form access.
@@ -10778,7 +10778,7 @@ class stzList from stzObject
 	end
 	# Groups the positions of the items by the value of an expression.
 	#
-	#   pcExpr     the expression, as text, where @item stands for the current item
+	#   ptExpr     the expression, as text, where @item stands for the current item
 	#   returns    a list of [ value as text, positions ] pairs, in order of first appearance
 	#   note       it groups the positions, not the items
 	#   see        Classify
@@ -11091,9 +11091,9 @@ class stzList from stzObject
 	end
 	# Applies the action to the items at the given positions that meet the condition.
 	#
-	#   panPos        the positions to look at
-	#   pcCondition   the W condition
-	#   pcAction      the expression to run for each item
+	#   pviPos        the positions to look at
+	#   ptCondition   the W condition
+	#   ptAction      the expression to run for each item
 	#   returns       nothing; the items may change
 	#   see           YieldAtW
 	def PerformAtW(pviPos, ptCondition, ptAction)
@@ -11103,8 +11103,8 @@ class stzList from stzObject
 	end
 	# Returns the yielder applied to the items at the given positions.
 	#
-	#   panPos      the positions to look at
-	#   pcYielder   the expression that makes each value
+	#   pviPos      the positions to look at
+	#   ptYielder   the expression that makes each value
 	#   returns     a list of values
 	#   see         YieldAtW
 	def YieldOn(pviPos, ptYielder)
@@ -11184,9 +11184,9 @@ class stzList from stzObject
 	end
 	# Returns the yielder applied to the items at the given positions that meet the condition.
 	#
-	#   panPos        the positions to look at
-	#   pcCondition   the W condition
-	#   pcYielder     the expression that makes each value
+	#   pviPos        the positions to look at
+	#   ptCondition   the W condition
+	#   ptYielder     the expression that makes each value
 	#   returns       a list of values
 	#   see           YieldW
 	#@ aka  YieldW(pcCondition, pcYielder): the @item-syntax form of YieldW -- for items matching pcCondition, yield the value of pcYielder. Engine-backed via YieldW (no eval).
@@ -11225,7 +11225,7 @@ class stzList from stzObject
 	end
 	# Returns the yielder applied to each item.
 	#
-	#   pcYielder   the expression that makes each value
+	#   ptYielder   the expression that makes each value
 	#   returns     a list of values
 	#   see         YieldAtW
 	def YieldPairs(ptYielder)
@@ -11351,7 +11351,7 @@ class stzList from stzObject
 	end
 	# Returns the items of both lists, each once; the list is unchanged.
 	#
-	#   paOtherList   the list to merge in
+	#   pxOtherList   the list to merge in
 	#   returns       a list, in order of first appearance
 	#   see           CommonItems
 	#   example       ? @@( o1.UnionWith([ "b", "z" ]) )
@@ -11396,7 +11396,7 @@ class stzList from stzObject
 	end
 	# Inserts the item before a position, in place; [ :After, n ] inserts after it.
 	#
-	#   pWhere     the position, or [ :Before, n ] or [ :After, n ]
+	#   pxWhere    the position, or [ :Before, n ] or [ :After, n ]
 	#   returns    nothing; the list changes
 	#   see        InsertBefore, InsertAfter
 	#@ aka  put at position, add at, place into, inject at index
@@ -11427,7 +11427,7 @@ class stzList from stzObject
 	end
 	# Inserts the item before each of the given positions, in place.
 	#
-	#   panPositions   the positions to insert before
+	#   pviPositions   the positions to insert before
 	#   returns        nothing; the list changes
 	#   see            InsertAfterPositions, InsertBefore
 	#@ aka  Insert the item before EACH of the given positions (mutating).
@@ -11469,8 +11469,8 @@ class stzList from stzObject
 	end
 	# TRUE if the list holds the bounds of the given item inside the other list.
 	#
-	#   pItem      the item to test
-	#   pIn        the pair, or the list of pairs, of bounds
+	#   pxItem     the item to test
+	#   pxIn       the pair, or the list of pairs, of bounds
 	#   returns    TRUE or FALSE
 	#   see        IsBoundedBy
 	def AreBoundsOf(pxItem, pxIn)
@@ -11482,7 +11482,7 @@ class stzList from stzObject
 	end
 	# TRUE if the list begins and ends with the given pair of items.
 	#
-	#   paBounds   the two items, [ first, last ]
+	#   pxBounds   the two items, [ first, last ]
 	#   returns    TRUE or FALSE
 	#   see        Bounds
 	#   example    o1 = new stzList([ "<", "a", ">" ])
@@ -11518,7 +11518,7 @@ class stzList from stzObject
 	end
 	# Removes the two given bounds from the ends of the list, in place.
 	#
-	#   paBounds   the pair of bounds, [ first, last ]
+	#   pxBounds   the pair of bounds, [ first, last ]
 	#   returns    nothing; the list changes
 	#   see        BoundsRemoved
 	def RemoveBounds(pxBounds)
@@ -11526,7 +11526,7 @@ class stzList from stzObject
 	end
 	# Returns a copy without the two bounds at its ends; the list is unchanged.
 	#
-	#   paBounds   the pair of bounds, [ first, last ]
+	#   pxBounds   the pair of bounds, [ first, last ]
 	#   returns    a list of items
 	#   see        RemoveBounds
 	def BoundsRemoved(pxBounds)
@@ -11587,9 +11587,9 @@ class stzList from stzObject
 
 	# TRUE if every item meets one of two descriptions, each a predicate such as :Even and a type such as :Number.
 	#
-	#   p1         the first predicate, or a list of predicates
-	#   p2         [ :Or, second predicate ], or the second description
-	#   p3         the type the items must have, such as :Number
+	#   xP1        the first predicate, or a list of predicates
+	#   xP2        [ :Or, second predicate ], or the second description
+	#   xP3        the type the items must have, such as :Number
 	#   returns    TRUE or FALSE
 	#@ aka  -- AllItemsAreEither / EachItemIsEither[A/An]: a symbol-DSL predicate that returns TRUE iff every item satisfies the LEFT side OR the RIGHT side. Accepted argument forms:
 	def AllItemsAreEither(xP1, xP2, xP3)
@@ -11794,7 +11794,7 @@ class stzList from stzObject
 		end
 	# Returns the path to every occurrence of the item, at any depth of nested lists.
 	#
-	#   pItem      the item to look for
+	#   pxItem     the item to look for
 	#   returns    a list of paths, each a list of positions from the top down
 	#   see        Find, DeepReplace
 	#   example    o1 = new stzList([ "a", [ "b", "a" ] ])
@@ -11841,7 +11841,7 @@ class stzList from stzObject
 		end
 	# Replaces the content by the given list, and returns the new content.
 	#
-	#   pItems     the list that becomes the content, or an item to append
+	#   pxItems    the list that becomes the content, or an item to append
 	#   returns    a list of items
 	#   see        Update
 	#@ aka  FilledWith(pItems): replace the wrapped list with pItems, then return its content. Used for the 'start from an empty list and fill it with these items' fluent shape.
@@ -11876,8 +11876,8 @@ class stzList from stzObject
 		end
 	# Replaces every occurrence of the item, at any depth of nested lists, in place.
 	#
-	#   pOld       the item to replace
-	#   pNew       the item to put instead; :By = item is accepted
+	#   pxOld      the item to replace
+	#   pxNew      the item to put instead; :By = item is accepted
 	#   returns    nothing; the list changes
 	#   see        DeepFind, Replace
 	#   example    o1 = new stzList([ "a", [ "b", "a" ] ])
@@ -11893,8 +11893,8 @@ class stzList from stzObject
 		end
 		# Replaces the item by a new one at any depth of a nested list, in place.
 		#
-		#   pOld       the item to replace
-		#   pNew       the item that takes its place
+		#   pxOld      the item to replace
+		#   pxNew      the item that takes its place
 		#   returns    nothing; the list changes
 		#   see        DeepRemove
 		def DeeplyReplace(pxOld, pxNew)
@@ -12298,7 +12298,7 @@ class stzList from stzObject
 	end
 	# Cuts the list down to its first n items, in place.
 	#
-	#   p          n, or :ToPosition = n
+	#   xP         n, or :ToPosition = n
 	#   returns    the list itself
 	#   see        ShrinkTo
 	#@ aka  -- Shrink the list down to its first n items (mutating). -- Accepts Shrink(n) or the named form Shrink(:ToPosition = n).
@@ -12316,8 +12316,8 @@ class stzList from stzObject
 		end
 	# Swaps the items at two positions, in place.
 	#
-	#   p1         the first position
-	#   p2         the second position
+	#   xP1        the first position
+	#   xP2        the second position
 	#   returns    the list itself
 	#   see        Move
 	#@ aka  -- Swap two items by position (mutating). Accepts SwapItems(n1, n2) -- or the named form SwapItems(:AtPositions = n1, :And = n2).
@@ -12432,7 +12432,7 @@ class stzList from stzObject
 		end
 		# TRUE if every item is of the given type, such as "string".
 		#
-		#   pItem      the type name, as text
+		#   pxItem     the type name, as text
 		#   returns    TRUE or FALSE
 		#   see        AllItemsAreOfType
 		#@ aka  TRUE if every item is of the given type.
@@ -12576,8 +12576,8 @@ class stzList from stzObject
 	end
 	# Returns, for each occurrence of the item, the n items before it and the n after it, as [ before, after ].
 	#
-	#   pItem      the item to look around
-	#   pUpTo      how many items on each side; :UpToNItems = n is accepted
+	#   pxItem     the item to look around
+	#   pxUpTo     how many items on each side; :UpToNItems = n is accepted
 	#   returns    a list of [ before, after ] pairs, one per occurrence; a side without room for n
 	#              items comes out empty
 	#   see        Bounds, Section
@@ -12589,7 +12589,7 @@ class stzList from stzObject
 	end
 		# Returns, for each occurrence of the item, the items found on its two sides, up to n of them.
 		#
-		#   pUpTo      how many items to take on each side
+		#   pxUpTo     how many items to take on each side
 		#   returns    a list
 		#   see        BoundsOf
 		def NBoundsOf(pxItem, pxUpTo)
@@ -12614,7 +12614,7 @@ class stzList from stzObject
 	end
 	# Takes every occurrence of the item out of the list, in place, and returns the item.
 	#
-	#   pItem      the item to extract
+	#   pxItem     the item to extract
 	#   returns    the item that was taken out
 	#   see        Remove
 	#   example    ? o1.Extract("b")
@@ -12630,7 +12630,7 @@ class stzList from stzObject
 	end
 	# Returns the positions of the items that belong to the given class.
 	#
-	#   pcClass    the class, as an item of the list
+	#   ptClass    the class, as an item of the list
 	#   returns    a list of positions
 	#   see        Classes, Classify
 	#@ aka  The members of the given class (from Classify).
@@ -12697,8 +12697,8 @@ class stzList from stzObject
 	end
 	# Returns the runs of items that lie between the two given items.
 	#
-	#   pItem1     the item that opens a run
-	#   pItem2     the item that closes a run
+	#   pxItem1    the item that opens a run
+	#   pxItem2    the item that closes a run
 	#   returns    a list of lists
 	#   see        Sections
 	def SectionsBetween(pxItem1, pxItem2)
@@ -12747,7 +12747,7 @@ class stzList from stzObject
 	end
 	# Shares the items out among the given beneficiaries in consecutive blocks, as [ beneficiary, items ] pairs.
 	#
-	#   acBeneficiaryItems   the beneficiaries that receive the items
+	#   vtBeneficiaryItems   the beneficiaries that receive the items
 	#   returns              a list of [ beneficiary, items ] pairs
 	#@ aka  Distribute the items over the given beneficiaries, round-robin.
 	def DistributeOver(vtBeneficiaryItems)
@@ -13022,7 +13022,7 @@ class stzList from stzObject
 	end
 		# TRUE if every item of the list occurs in the given list.
 		#
-		#   p          the list to look in
+		#   xP         the list to look in
 		#   returns    TRUE or FALSE
 		#   see        AreContainedIn
 		def IsContainedIn(xP)
@@ -13033,7 +13033,7 @@ class stzList from stzObject
 		end
 		# TRUE if every item of the list occurs in the given list.
 		#
-		#   p          the list to look in
+		#   xP         the list to look in
 		#   returns    TRUE or FALSE
 		#   see        IsContainedIn
 		def ExistsIn(xP)
@@ -13263,7 +13263,7 @@ class stzList from stzObject
 	end
 		# Returns a picture of where the item occurs: the list as code, with a ^ under each occurrence.
 		#
-		#   pItem      the item to look for
+		#   pxItem     the item to look for
 		#   returns    a string of two lines
 		#   see        Find
 		#   example    ? o1.VizFind("b")
@@ -13759,7 +13759,7 @@ class stzList from stzObject
 	# Extends the list up to position n by adding the given items in turn, in place.
 	#
 	#   _n_        the position to reach
-	#   paItems    the items used to fill, in turn
+	#   pxItems    the items used to fill, in turn
 	#   returns    nothing; the list changes
 	#   see        ExtendToWithItemsIn
 	#@ aka  Extend the list to position n by cycling the given items (mutating).
@@ -13783,7 +13783,7 @@ class stzList from stzObject
 		# Extends the list up to position n by adding the given items in turn, in place.
 		#
 		#   _n_        the position to reach
-		#   paItems    the items used to fill, in turn
+		#   pxItems    the items used to fill, in turn
 		#   returns    nothing; the list changes
 		#   see        ExtendToWith
 		def ExtendToWithItemsIn(xN, pxItems)
@@ -13957,8 +13957,8 @@ class stzList from stzObject
 	#=====================================#
 	# Applies a Ring operator to the list and a value; + appends the value.
 	#
-	#   pOp        the operator, as text
-	#   pValue     the right-hand value
+	#   pxOp       the operator, as text
+	#   pxValue    the right-hand value
 	#   returns    the result of the operator
 	#@ aka  stzList supports the natural Ring operator-overload set so narrative tests can write things like
 	def operator(pxOp, pxValue)
@@ -15116,8 +15116,8 @@ class stzList from stzObject
 
 	# TRUE if the list equals neither of the two given lists.
 	#
-	#   paList1    the first list
-	#   paList2    the second list
+	#   pxList1    the first list
+	#   pxList2    the second list
 	#   returns    TRUE or FALSE
 	#   see        IsEither
 	def IsNeither(pxList1, pxList2)
@@ -15449,7 +15449,7 @@ class stzList from stzObject
 	end
 	# Splits the list before each of the given positions, in place.
 	#
-	#   panPos     the positions to split before
+	#   pviPos     the positions to split before
 	#   returns    nothing; the list becomes a list of sections
 	#   see        SplitAt
 	#   example    o1.SplitBeforePositions([ 2, 4 ])
@@ -15582,7 +15582,7 @@ class stzList from stzObject
 
 	# Replaces the list by a list that holds it n times, nested, in place.
 	#
-	#   p          how many times the list is repeated
+	#   xP         how many times the list is repeated
 	#   returns    nothing; the list changes
 	#   see        Repeated
 	#   example    o1.MultiplyBy(2)
@@ -15658,7 +15658,7 @@ class stzList from stzObject
 	end
 	# Replaces the item at a position by a new item, in place.
 	#
-	#   pPos       the position
+	#   pxPos      the position
 	#   returns    nothing; the list changes
 	#   see        ReplaceAnyItemAt
 	def ReplaceAnyAt(pxPos, pxNewItem)
@@ -15705,8 +15705,8 @@ class stzList from stzObject
 	end
 	# Returns a copy of the list with the item inserted after position n; the list is unchanged.
 	#
-	#   pnPos      the position to insert after; :ItemAtPosition = n is accepted
-	#   pItem      the item to insert
+	#   pxPos      the position to insert after; :ItemAtPosition = n is accepted
+	#   pxItem     the item to insert
 	#   returns    a list
 	#   see        InsertBefore
 	#   example    ? @@( o1.InsertAfter(2, "X") )
@@ -15987,8 +15987,8 @@ class stzList from stzObject
 	end
 	# TRUE if both items occur at any depth of a nested list.
 	#
-	#   pItem1     the first item
-	#   pItem2     the second item
+	#   pxItem1    the first item
+	#   pxItem2    the second item
 	#   returns    TRUE or FALSE
 	#   see        DeepContains
 	def DeepContainsBoth(pxItem1, pxItem2)
@@ -16192,7 +16192,7 @@ class stzList from stzObject
 	# Returns the positions walked n at a time forwards, in the form the second argument asks for.
 	#
 	#   _n_        the step
-	#   pReturn    what to return, positions or items
+	#   pxReturn   what to return, positions or items
 	#   returns    a list of positions
 	#   see        WalkNForward
 	#@ aka  -- N-step (every nth item)
@@ -16220,7 +16220,7 @@ class stzList from stzObject
 	# Returns the positions walked n at a time backwards, in the form the second argument asks for.
 	#
 	#   _n_        the step
-	#   pReturn    what to return, positions or items
+	#   pxReturn   what to return, positions or items
 	#   returns    a list of positions
 	#   see        WalkNBackward
 	def WalkNItemsBackwardXT(xN, pxReturn)

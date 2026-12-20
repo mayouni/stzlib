@@ -22,7 +22,7 @@ class stzListOfGrids from stzListOfLists
 
 	# Builds a list of grids from a list whose items are grids, checking each one.
 	#
-	#   paGrids    a list of grids, each a list of lists
+	#   pxGrids    a list of grids, each a list of lists
 	#   returns    nothing today: it raises error R14 and no object is built
 	#   note       the file is marked TODO
 	#   warning    Raises error R14 "Calling Method without definition: islistofgrids" today, for
