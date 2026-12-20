@@ -313,6 +313,7 @@ ok
     load "regex/stzSoftanzuter.haro"
     load "regex/stzPatternLearner.haro"
     load "regex/stzDecisionRules.haro"
+    load "regex/stzReadingRanker.haro"
 
 # Loading files related to the LIST module
 

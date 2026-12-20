@@ -1,0 +1,391 @@
+load "../../stzBase.ring"
+# The Softanzuter's rung S4d: a small model ranks the readings of a word against the faculty's own rank
+# (base/doc/design/SOFTANZA_SOFTANZUTER.md, section 23; the rule is in README.md, written before the judged run).
+#
+#     S4D_SPLIT=validation S4D_MODEL=<model file> haro _run_s4d.haro
+#                                    (from base/test/readings, STZ_ENGINE_DIR set)
+#
+# Each row of GAP (gap-<split>.tsv) is a passage, a pronoun in it, and two names, with which of them the pronoun
+# stands for, or neither. A Softanzuter is built for the row: a faculty supposes the two names as two readings of the
+# pronoun, ranked by a rule over positions alone (S4D_RULE: opens, the name that opens the pronoun's sentence or the
+# one before, else the nearest before; first, the name met first; nearest, the nearest before). After Think the
+# faculty's first reading is in place: that is the rules' own choice. Then stzReadingRanker shows the loaded model the
+# passage with the pronoun marked, and the two readings and "none of these" as lettered choices, and reads its order.
+#
+# Every way of answering is counted in one run, each line either answered (right, or wrong: a wrong fact) or asked:
+#     ask        the machine always asks, offering the readings (the floor: 1 a line)
+#     rule       the faculty's first reading is always answered
+#     model@N    the model's first is answered when its share is at least N percent and it is not "none of these"
+#     agree      the faculty's first is answered when the model's first is the same reading, else the machine asks
+# Cost = 3 x wrong + 1 x asked (AICHA-WRONGFACTCOST-01). With S4D_ATLEAST set, the model's choice at that level is
+# also put in place through the machine (PutChoice), and what the machine then holds is checked against it.
+#
+# Other settings: S4D_LIMIT (rows, 0 = all), S4D_JOURNAL (a journal of model calls), S4D_OUT (the output file),
+# S4D_LABEL (a name for the run).
+
+func S4dNowNs
+	return Floor(Float(StzEngineWatchTimestampNs()))
+end
+
+func S4dSplit(ptRow)
+	vOut = []
+	tRest = ptRow
+	nAt = SubStr(tRest, Char(9))
+	while nAt > 0
+		vOut + Left(tRest, nAt - 1)
+		tRest = Right(tRest, Len(tRest) - nAt)
+		nAt = SubStr(tRest, Char(9))
+	end
+	vOut + tRest
+	return vOut
+end
+
+func S4dIsBlank(ptC)
+	return ptC = " " or ptC = Char(9) or ptC = Char(10) or ptC = Char(13)
+end
+
+# where each sentence starts, as 0-based character places: 0, and after a full stop, ! or ? followed by blanks
+func S4dStarts(pvC)
+	vOut = [ 0 ]
+	nN = Len(pvC)
+	nI = 1
+	while nI < nN
+		tC = pvC[nI]
+		if (tC = "." or tC = "!" or tC = "?") and S4dIsBlank(pvC[nI + 1])
+			nJ = nI + 1
+			while nJ <= nN
+				if not S4dIsBlank(pvC[nJ])
+					exit
+				end
+				nJ = nJ + 1
+			end
+			vOut + (nJ - 1)
+			nI = nJ
+		else
+			nI = nI + 1
+		end
+	end
+	return vOut
+end
+
+# the nearest name before the pronoun; when neither stands before it, the nearest after
+func S4dNearest(pnP, pnA, pnB)
+	nDA = pnP - pnA
+	nDB = pnP - pnB
+	if nDA > 0 and nDB > 0
+		if nDB < nDA
+			return "B"
+		end
+		return "A"
+	elseif nDA > 0
+		return "A"
+	elseif nDB > 0
+		return "B"
+	end
+	if Abs(nDB) < Abs(nDA)
+		return "B"
+	end
+	return "A"
+end
+
+# the name that opens the pronoun's sentence, or the sentence before it; else the nearest before
+func S4dOpens(pvStarts, pnP, pnA, pnB)
+	nS = 0
+	nPrev = -1
+	for nSt in pvStarts
+		if nSt <= pnP
+			if nSt > nS
+				nPrev = nS
+				nS = nSt
+			end
+		end
+	end
+	vTry = [ nS ]
+	if nPrev >= 0 and nPrev < nS
+		vTry + nPrev
+	end
+	for nSt in vTry
+		if pnA >= nSt and pnA <= nSt + 3
+			return "A"
+		end
+		if pnB >= nSt and pnB <= nSt + 3
+			return "B"
+		end
+	end
+	return S4dNearest(pnP, pnA, pnB)
+end
+
+# the passage with the pronoun marked, and the question
+func S4dText(pvC, pnP, ptPronoun)
+	nN = Len(pvC)
+	nW = StzLen(ptPronoun)
+	tOut = "Text: "
+	for nI = 1 to nN
+		if nI = pnP + 1
+			tOut = tOut + "**"
+		end
+		tOut = tOut + pvC[nI]
+		if nI = pnP + nW
+			tOut = tOut + "**"
+		end
+	end
+	return tOut + Char(10) + Char(10) + "Which person does the marked word **" + ptPronoun + "** refer to?"
+end
+
+# the faculty of the row: the two names, ranked by the rule
+func S4dFaculty(oMind)
+	if Len(oMind.AskXT([ "word", "says", "?w" ])) = 0
+		return
+	end
+	nN = Len($vS4dReadings)
+	for nAt = 1 to nN
+		tBand = "apparently"
+		if nAt = 1
+			tBand = "probably"
+		end
+		oMind.Suppose("gap", "word", $vS4dReadings[nAt], nAt, tBand, [ [ "word", "is", $vS4dReadings[nAt] ] ], [])
+	end
+end
+
+func S4dPct(pnA, pnB)
+	if pnB = 0
+		return "0"
+	end
+	return String(Floor(Float(pnA) * 100.0f / Float(pnB))) + "%"
+end
+
+$vS4dReadings = []
+
+tSplit = SysGet("S4D_SPLIT")
+if tSplit = ""
+	tSplit = "validation"
+end
+tModel = SysGet("S4D_MODEL")
+tRule = SysGet("S4D_RULE")
+if tRule = ""
+	tRule = "opens"
+end
+nLimit = 0
+if SysGet("S4D_LIMIT") != ""
+	nLimit = Number(SysGet("S4D_LIMIT"))
+end
+nAtLeast = -1
+if SysGet("S4D_ATLEAST") != ""
+	nAtLeast = Number(SysGet("S4D_ATLEAST"))
+end
+tJournal = SysGet("S4D_JOURNAL")
+tLabel = SysGet("S4D_LABEL")
+tOutPath = SysGet("S4D_OUT")
+if tOutPath = ""
+	tOutPath = "results/s4d_" + tSplit + ".txt"
+end
+
+if tJournal != ""
+	StzOpenModelJournal(tJournal)
+end
+nT0 = S4dNowNs()
+StzNeuralModelQ(tModel)
+nLoadMs = Floor((S4dNowNs() - nT0) / 1000000)
+if not StzIsTrue(StzHasGenerativeModel())
+	StzRaise("_run_s4d: no generative model loaded from " + tModel)
+end
+
+# the model is named by its file alone: a results file names no folder of the machine that made it
+vModelParts = StzSplit(StzReplace(tModel, Char(92), "/"), "/")
+tModelName = vModelParts[Len(vModelParts)]
+
+oRanker = new stzReadingRanker
+if nAtLeast >= 0
+	oRanker.SetAtLeast(nAtLeast)
+end
+
+vLevels = [ 0, 50, 60, 70, 75, 80, 85, 90, 95, 98 ]
+nLevels = Len(vLevels)
+# per level: right, wrong, asked
+vLvR = []
+vLvW = []
+vLvA = []
+for nL = 1 to nLevels
+	vLvR + 0
+	vLvW + 0
+	vLvA + 0
+end
+nRuleR = 0
+nRuleW = 0
+nAgreeR = 0
+nAgreeW = 0
+nAgreeA = 0
+nModelTopRight = 0
+nPutR = 0
+nPutW = 0
+nPutA = 0
+nPutBroken = 0
+nGoldA = 0
+nGoldB = 0
+nGoldN = 0
+nModelSaysNone = 0
+nRows = 0
+nMsModel = 0
+
+vLines = Lines(Read("gap-" + tSplit + ".tsv"))
+nAll = Len(vLines)
+tRows = ""
+for nR = 2 to nAll
+	if nLimit > 0 and nRows >= nLimit
+		exit
+	end
+	vC = S4dSplit(vLines[nR])
+	if Len(vC) < 10
+		loop
+	end
+	nRows = nRows + 1
+	tId = vC[1]
+	tText = vC[2]
+	tPron = vC[3]
+	nP = Number(vC[4])
+	tA = vC[5]
+	nA = Number(vC[6])
+	tB = vC[8]
+	nB = Number(vC[9])
+	tGold = "N"
+	tGoldName = "none of these"
+	if vC[7] = "TRUE"
+		tGold = "A"
+		tGoldName = tA
+		nGoldA = nGoldA + 1
+	elseif vC[10] = "TRUE"
+		tGold = "B"
+		tGoldName = tB
+		nGoldB = nGoldB + 1
+	else
+		nGoldN = nGoldN + 1
+	end
+
+	vChars = StzChars(tText)
+	tFirst = "A"
+	if tRule = "opens"
+		tFirst = S4dOpens(S4dStarts(vChars), nP, nA, nB)
+	elseif tRule = "nearest"
+		tFirst = S4dNearest(nP, nA, nB)
+	end
+	if tFirst = "A"
+		$vS4dReadings = [ tA, tB ]
+	else
+		$vS4dReadings = [ tB, tA ]
+	end
+
+	oMind = StzSoftanzuterQ()
+	oMind.Seed("word", "says", Lower(tPron))
+	oMind.AddFaculty("gap", "S4dFaculty")
+	oMind.Think(tText)
+	vV = oMind.Values("word", "is")
+	tRuleName = ""
+	if Len(vV) > 0
+		tRuleName = vV[1]
+	end
+	if tRuleName = tGoldName
+		nRuleR = nRuleR + 1
+	else
+		nRuleW = nRuleW + 1
+	end
+
+	tAsk = S4dText(vChars, nP, tPron)
+	nT1 = S4dNowNs()
+	vRank = oRanker.Rank(oMind, "word", tAsk)
+	nMsModel = nMsModel + Floor((S4dNowNs() - nT1) / 1000000)
+	tTop = vRank[1][:option]
+	fTop = vRank[1][:share]
+	nTopRank = vRank[1][:rank]
+	if tTop = tGoldName
+		nModelTopRight = nModelTopRight + 1
+	end
+	if nTopRank = 0
+		nModelSaysNone = nModelSaysNone + 1
+	end
+	for nL = 1 to nLevels
+		if nTopRank = 0 or fTop < Float(vLevels[nL]) / 100.0f
+			vLvA[nL] = vLvA[nL] + 1
+		elseif tTop = tGoldName
+			vLvR[nL] = vLvR[nL] + 1
+		else
+			vLvW[nL] = vLvW[nL] + 1
+		end
+	end
+	if tTop = tRuleName
+		if tTop = tGoldName
+			nAgreeR = nAgreeR + 1
+		else
+			nAgreeW = nAgreeW + 1
+		end
+	else
+		nAgreeA = nAgreeA + 1
+	end
+
+	# the chosen level, through the machine itself
+	tPut = "-"
+	if nAtLeast >= 0
+		tPut = oRanker.PutChoice(oMind, "word", tAsk)
+		if tPut = ""
+			nPutA = nPutA + 1
+			tPut = "(asks)"
+		else
+			vNow = oMind.Values("word", "is")
+			if Len(vNow) != 1
+				nPutBroken = nPutBroken + 1
+			elseif vNow[1] != tPut
+				nPutBroken = nPutBroken + 1
+			end
+			if tPut = tGoldName
+				nPutR = nPutR + 1
+			else
+				nPutW = nPutW + 1
+			end
+		end
+	end
+
+	tTopL = "N"
+	if tTop = tA
+		tTopL = "A"
+	elseif tTop = tB
+		tTopL = "B"
+	end
+	tRuleL = "A"
+	if tRuleName = tB
+		tRuleL = "B"
+	end
+	tRows = tRows + tId + Char(9) + tGold + Char(9) + tRuleL + Char(9) + tTopL + Char(9) +
+	        String(Floor(fTop * 1000.0f)) + Char(9) + String(Floor(oRanker.Mass() * 1000.0f)) + Char(9) + tPut + Char(10)
+	if nRows % 50 = 0
+		? "  " + String(nRows) + " rows, model " + String(nMsModel) + " ms"
+	end
+end
+
+if tJournal != ""
+	StzCloseModelJournal()
+end
+
+tOut = "S4d " + tLabel + " on gap-" + tSplit + ".tsv, " + String(nRows) + " rows (" + String(nGoldA) + " A, " +
+       String(nGoldB) + " B, " + String(nGoldN) + " neither); rule " + tRule + "; model " + tModelName +
+       " loaded in " + String(nLoadMs) + " ms; model time " + String(nMsModel) + " ms" + Char(10)
+tOut = tOut + "cost = 3 x wrong + 1 x asked" + Char(10) + Char(10)
+tOut = tOut + "way" + Char(9) + "right" + Char(9) + "wrong" + Char(9) + "asked" + Char(9) + "cost" + Char(9) + "right of answered" + Char(10)
+tOut = tOut + "ask" + Char(9) + "0" + Char(9) + "0" + Char(9) + String(nRows) + Char(9) + String(nRows) + Char(9) + "-" + Char(10)
+tOut = tOut + "rule" + Char(9) + String(nRuleR) + Char(9) + String(nRuleW) + Char(9) + "0" + Char(9) +
+       String(3 * nRuleW) + Char(9) + S4dPct(nRuleR, nRuleR + nRuleW) + Char(10)
+for nL = 1 to nLevels
+	tOut = tOut + "model@" + String(vLevels[nL]) + Char(9) + String(vLvR[nL]) + Char(9) + String(vLvW[nL]) + Char(9) +
+	       String(vLvA[nL]) + Char(9) + String(3 * vLvW[nL] + vLvA[nL]) + Char(9) + S4dPct(vLvR[nL], vLvR[nL] + vLvW[nL]) + Char(10)
+end
+tOut = tOut + "agree" + Char(9) + String(nAgreeR) + Char(9) + String(nAgreeW) + Char(9) + String(nAgreeA) + Char(9) +
+       String(3 * nAgreeW + nAgreeA) + Char(9) + S4dPct(nAgreeR, nAgreeR + nAgreeW) + Char(10)
+tOut = tOut + Char(10) + "the model's first is the right reading (none of these included): " + String(nModelTopRight) +
+       " of " + String(nRows) + "; its first is none of these: " + String(nModelSaysNone) + Char(10)
+if nAtLeast >= 0
+	tOut = tOut + "through the machine at " + String(nAtLeast) + "%: right " + String(nPutR) + ", wrong " + String(nPutW) +
+	       ", asked " + String(nPutA) + ", cost " + String(3 * nPutW + nPutA) + "; the reading in place differs from the choice " +
+	       String(nPutBroken) + " time(s)" + Char(10)
+end
+tOut = tOut + Char(10) + "id" + Char(9) + "gold" + Char(9) + "rule" + Char(9) + "model" + Char(9) + "share/1000" + Char(9) +
+       "mass/1000" + Char(9) + "put" + Char(10) + tRows
+Write(tOutPath, tOut)
+? Left(tOut, SubStr(tOut, Char(10) + Char(10) + "id" + Char(9)))
