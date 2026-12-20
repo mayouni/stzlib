@@ -1446,13 +1446,13 @@ end
 		while true
 			nI++
 			nRandom = StzRandom01()
-			if nRandom < pxN or nI = MaxRandomLoop()
+			if nRandom < Float(pxN) or nI = MaxRandomLoop()
 				exit
 			end
 		end
 	
-		if nRandom >= pxN
-			StzRaise("Can't proceed! A random number less than " + pxN + " has not been reached after " + MaxRandomLoop() + " trials.")
+		if nRandom >= Float(pxN)
+			StzRaise("Can't proceed! A random number less than " + StzTextOf(pxN) + " has not been reached after " + StzTextOf(MaxRandomLoop()) + " trials.")
 		end
 	
 		return nRandom
@@ -1526,13 +1526,13 @@ end
 		while true
 			nI++
 			nRandom = StzRandom01XT(pxSeed)
-			if nRandom < pxN or nI = MaxRandomLoop()
+			if nRandom < Float(pxN) or nI = MaxRandomLoop()
 				exit
 			end
 		end
 	
-		if nRandom >= pxN
-			StzRaise("Can't proceed! A random number less than " + pxN + " has not been reached after " + MaxRandomLoop() + " trials.")
+		if nRandom >= Float(pxN)
+			StzRaise("Can't proceed! A random number less than " + StzTextOf(pxN) + " has not been reached after " + StzTextOf(MaxRandomLoop()) + " trials.")
 		end
 	
 		return nRandom
@@ -1634,13 +1634,13 @@ end
 		while true
 			nI++
 			nRandom = StzRandom01()
-			if nRandom > pxN or nI = MaxRandomLoop()
+			if nRandom > Float(pxN) or nI = MaxRandomLoop()
 				exit
 			end
 		end
 	
-		if nRandom <= pxN
-			StzRaise("Can't proceed! A random number greater than " + pxN + " has not been reached after " + MaxRandomLoop() + " trials.")
+		if nRandom <= Float(pxN)
+			StzRaise("Can't proceed! A random number greater than " + StzTextOf(pxN) + " has not been reached after " + StzTextOf(MaxRandomLoop()) + " trials.")
 		end
 	
 		return nRandom
@@ -1738,13 +1738,13 @@ end
 		while true
 			nI++
 			nRandom = StzRandom01XT(pxSeed)
-			if nRandom > pxN or nI = MaxRandomLoop()
+			if nRandom > Float(pxN) or nI = MaxRandomLoop()
 				exit
 			end
 		end
 	
-		if nRandom <= pxN
-			StzRaise("Can't proceed! A random number greater than " + pxN + " has not been reached after " + MaxRandomLoop() + " trials.")
+		if nRandom <= Float(pxN)
+			StzRaise("Can't proceed! A random number greater than " + StzTextOf(pxN) + " has not been reached after " + StzTextOf(MaxRandomLoop()) + " trials.")
 		end
 	
 		return nRandom
@@ -1846,13 +1846,13 @@ end
 		while true
 			nI++
 			nRandom = StzRandom01()
-			if nRandom != pxN or nI = MaxRandomLoop()
+			if Abs(nRandom - Float(pxN)) > 0.0f or nI = MaxRandomLoop()
 				exit
 			end
 		end
 	
-		if nRandom = pxN
-			StzRaise("Can't proceed! A random number different from " + pxN + " has not been reached after " + MaxRandomLoop() + " trials.")
+		if not (Abs(nRandom - Float(pxN)) > 0.0f)
+			StzRaise("Can't proceed! A random number different from " + StzTextOf(pxN) + " has not been reached after " + StzTextOf(MaxRandomLoop()) + " trials.")
 		end
 	
 		return nRandom
@@ -1937,7 +1937,7 @@ end
 		while true
 			nI++
 			nRandom = ARandomNumber01XT(pxSeed)
-			if nRandom != pxN or nI = MaxRandomLoop()
+			if Abs(nRandom - Float(pxN)) > 0.0f or nI = MaxRandomLoop()
 				exit
 			end
 		end
@@ -4866,7 +4866,7 @@ end
 # random when reproducibility matters.
 
 func RandomUniform(pxMin, pxMax)
-	return pxMin + StzRandom01() * (pxMax - pxMin)
+	return Float(pxMin) + StzRandom01() * (Float(pxMax) - Float(pxMin))
 end
 	func ARandomUniform(pxMin, pxMax)
 		return RandomUniform(pxMin, pxMax)
