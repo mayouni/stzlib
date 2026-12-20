@@ -12,6 +12,8 @@
 #            quote, 64 KiB -- each refused, and none of them changes a valid session's answer
 #   Scene 3  the session cookie shaped the same way -- each refused
 #   Scene 4  after all of it, the valid session is still served
+#   Scene 5  the address kept with a session: X-Forwarded-For is the caller's text unless the server sits behind a
+#            proxy, and then only the entry that proxy appended counts (SECURITY-XFF-01)
 #
 # RUNS ON haro.exe with the library, in process: the server's real dispatch, no socket. The wire parser under it
 # (engine http_framing.zig) is the fuzz-http target; the node message parser is fuzz-stzm.
@@ -68,6 +70,19 @@ end
 
 Scenario("4. after all of it")
 Then("the valid session is still served", Hit(oSrv, "GET", "/auth/session", [["Cookie", tGood]], "")[:status], 200)
+
+Scenario("5. the address kept with a session")
+oReq = new stzAppRequest("POST", "/auth/login", [["X-Forwarded-For", "203.0.113.9"]], "")
+Then("by default a forwarded address is not kept", oSrv._ClientIp(oReq), "")
+Then("...and the server says it trusts no proxy", oSrv.TrustsForwardedFor(), 0)
+oSrv.TrustForwardedFor(1)
+Then("behind a proxy, the single entry is kept", oSrv._ClientIp(oReq), "203.0.113.9")
+oReq2 = new stzAppRequest("POST", "/auth/login", [["X-Forwarded-For", "10.6.6.6, 198.51.100.4"]], "")
+Then("...and of two, the one the proxy appended, never the one the caller wrote", oSrv._ClientIp(oReq2), "198.51.100.4")
+oReq3 = new stzAppRequest("POST", "/auth/login", [], "")
+Then("...and with no header, nothing", oSrv._ClientIp(oReq3), "")
+oSrv.TrustForwardedFor(0)
+Then("trust withdrawn, the header is the caller's again", oSrv._ClientIp(oReq2), "")
 
 ? ""
 ? "================================================"
