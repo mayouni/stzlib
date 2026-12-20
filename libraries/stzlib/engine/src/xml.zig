@@ -820,7 +820,22 @@ pub fn xml_count(x: [*]const u8, xl: usize, p: [*]const u8, pl: usize) callconv(
     // answer 0 when there is no ninth book. This is checked FIRST, because the
     // "//" branch below counts by name and would otherwise ignore the index --
     // which made a missing node look present.
-    if (std.mem.indexOfScalar(u8, path, '[') != null) {
+    //
+    // THE INDEX MUST BE ON THE LAST STEP, and until 2026-12-20 this tested the
+    // whole path, so ANY index anywhere answered for one element: "a/b[2]/c"
+    // answered 1 however many c children that b had. An index on a PARENT step
+    // does not name the thing being counted, it names WHICH PARENT to count
+    // under -- and resolve() already reads an indexed parent correctly, which is
+    // why the sibling count below gives the right answer once it is reached.
+    //
+    // Reported by the harness-vision desk (requirements/XML-COUNT-INDEXED-PARENT.md,
+    // probe probes/kbl/xml_count.haro, 5 of 13 checks differing and all of one
+    // kind). A KBL harness file is this shape throughout -- the cavities of the
+    // second housing, the contacts of the third connector -- so their probe
+    // filled one cavity of six and left four of five wires unresolved.
+    const last_slash = std.mem.lastIndexOfScalar(u8, path, '/');
+    const last_step = if (last_slash) |ls| path[ls + 1 ..] else path;
+    if (std.mem.indexOfScalar(u8, last_step, '[') != null) {
         return if (resolve(&g_qdoc, path) != null) 1 else 0;
     }
     if (std.mem.startsWith(u8, path, "//")) {
@@ -1150,6 +1165,40 @@ test "query: an explicit index asks about ONE element" {
     try std.testing.expectEqual(@as(i32, 1), xml_count(SAMPLE.ptr, SAMPLE.len, "library/book[2]".ptr, 15));
     try std.testing.expectEqual(@as(i32, 0), xml_count(SAMPLE.ptr, SAMPLE.len, "library/book[9]".ptr, 15));
     try std.testing.expectEqual(@as(i32, 0), xml_count(SAMPLE.ptr, SAMPLE.len, "//title[9]".ptr, 10));
+}
+
+// The shape the harness-vision desk reported against (a KBL harness file is
+// this throughout: the cavities of the second housing, the contacts of the
+// third connector). SAMPLE cannot show this defect -- it holds exactly one
+// title and one year per book, so an indexed parent counts 1 whether the count
+// is right or wrong, and a test on it would have agreed by coincidence.
+const INDEXED_PARENT =
+    "<a>" ++
+    "<b><c>1</c><c>2</c></b>" ++
+    "<b><c>3</c><c>4</c><c>5</c></b>" ++
+    "<d><e><f>6</f><f>7</f></e></d>" ++
+    "</a>";
+
+// Lengths are taken from the slices, never written out: a hand-counted path
+// length that is one short still parses, answers something, and agrees.
+fn cnt(doc: []const u8, path: []const u8) i32 {
+    return xml_count(doc.ptr, doc.len, path.ptr, path.len);
+}
+
+test "query: an index on a PARENT step counts that parent's children" {
+    const S = INDEXED_PARENT;
+    // the table from requirements/XML-COUNT-INDEXED-PARENT.md, in order
+    try std.testing.expectEqual(@as(i32, 2), cnt(S, "a/b"));
+    try std.testing.expectEqual(@as(i32, 2), cnt(S, "a/b/c"));
+    try std.testing.expectEqual(@as(i32, 2), cnt(S, "a/b[1]/c"));
+    try std.testing.expectEqual(@as(i32, 3), cnt(S, "a/b[2]/c"));
+    try std.testing.expectEqual(@as(i32, 2), cnt(S, "a/d/e/f"));
+    // AND THE FAILING DIRECTION: an index on the LAST step still asks about ONE
+    // element, which is the behaviour the old whole-path test got right and the
+    // reason it was written that way.
+    try std.testing.expectEqual(@as(i32, 1), cnt(S, "a/b[2]/c[3]"));
+    try std.testing.expectEqual(@as(i32, 0), cnt(S, "a/b[2]/c[4]"));
+    try std.testing.expectEqual(@as(i32, 0), cnt(S, "a/b[9]/c"));
 }
 
 test "query: text and attributes come back DECODED" {
