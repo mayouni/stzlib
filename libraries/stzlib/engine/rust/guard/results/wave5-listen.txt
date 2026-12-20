@@ -1,0 +1,31 @@
+wave5-listen.wav -- what plays when, made by engine/rust/tools/perceive_sound.haro with the Rust stz_sound of wave 5.
+The Zig stz_sound makes the same file byte for byte (SHA-256 below, both). Mono, 44100 Hz, 16 bits, 1050462 frames.
+
+  0.00 s  earcon 0, danger
+  0.43 s  earcon 1, warning
+  0.86 s  earcon 2, info
+  1.21 s  earcon 3, success
+  1.62 s  pluck 200 Hz
+  2.47 s  instrument 1 piano at 331 Hz
+  3.52 s  instrument 2 guitar at 309 Hz
+  4.42 s  instrument 3 harp at 331 Hz
+  5.87 s  instrument 4 bell at 447 Hz
+  9.02 s  instrument 5 epiano at 282 Hz
+ 10.27 s  instrument 6 brass at 244 Hz
+ 11.12 s  instrument 7 flute at 707 Hz
+ 11.92 s  instrument 8 oud at 221 Hz
+ 12.82 s  instrument 9 koto at 346 Hz
+ 13.72 s  instrument 10 kora at 282 Hz
+ 14.97 s  instrument 11 metallophone at 474 Hz
+ 17.12 s  instrument 12 drumkit at 126 Hz
+ 17.77 s  instrument 13 mezwed at 424 Hz
+ 18.57 s  instrument 14 zokra at 489 Hz
+ 19.37 s  instrument 15 darbouka at 178 Hz
+ 20.02 s  instrument 16 bendir at 111 Hz
+ 20.67 s  instrument 17 kakaki at 154 Hz
+ 21.47 s  instrument 18 sarewa at 612 Hz
+ 22.27 s  instrument 19 imzad at 387 Hz
+ 23.17 s  instrument 20 kalangu at 167 Hz
+
+23d64fcc56063bb91e324f1405efe68dc8b6800fba7a6df4a75855e1ee301bbd *sound-zig.wav
+23d64fcc56063bb91e324f1405efe68dc8b6800fba7a6df4a75855e1ee301bbd *sound-w5.wav
