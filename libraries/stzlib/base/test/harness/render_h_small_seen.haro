@@ -1,0 +1,18 @@
+# Renders one wire of h-small.harness as seen, against its plan, to h-small-seen.png (and .svg): the picture a
+# person looks at for REQ-10 item 2. W3 takes a detour 42 mm above the trunk and is seen no farther than
+# (940,120), 100 mm short of XC; it is reported blue where black is planned.
+#     cd libraries/stzlib/base/test/harness
+#     STZ_ENGINE_DIR=<engine> haro render_h_small_seen.haro
+load "../../stzBase.ring"
+oH = new stzHarness(SubStr(Read("h-small.harness"), Char(13), ""), "h-small.harness")
+vSeen = [ [ 100, 300 ], [ 300, 300 ], [ 330, 342 ], [ 450, 342 ], [ 480, 300 ], [ 700, 300 ], [ 940, 120 ] ]
+oDev = new stzHarnessDeviation(oH, [ [ "wire", "W3" ], [ "points", vSeen ], [ "colour", "BU" ] ])
+? oDev.Summary()
+oD = new stzHarnessDrawing(oH)
+oD.SetObservation(oDev)
+? "size: " + String(oD.Size()[1]) + " x " + String(oD.Size()[2])
+oD.ToSVG("h-small-seen.svg")
+? "written h-small-seen.svg"
+? "graphics device: " + String(StzGraphicsDevice())
+oD.ToPNG("h-small-seen.png")
+? "written h-small-seen.png"

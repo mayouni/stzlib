@@ -1,0 +1,132 @@
+# stzHarnessDeviation -- one wire seen against its planned step, on h-small.harness, measured by hand.
+#
+# HARNESS-REQS-01, REQ-10 item 2. Needs no engine and no library: it loads the harness files and the path alone.
+#     cd libraries/stzlib/base/test/harness
+#     haro stzHarnessDeviation_measured.haro
+#
+# W3 is planned along S1 then S3: (100,300) to (700,300) to (1020,60), 1,000 mm, with a band of 8 mm each side.
+# The observation below takes a detour 42 mm above the trunk between x = 300 and x = 480, and stops at
+# (940,120), 100 mm short of XC. Worked out on paper, not by the code under test:
+#   - off the band: the rising flank passes 8 mm at 209.8 mm along the seen route and the falling one comes back
+#     at 413.4 mm, so one stretch of about 204 mm whose farthest point is 42 mm out;
+#   - not seen: under the detour the planned trunk is more than 8 mm from both flanks between x = 309.8 and
+#     x = 470.2, which is 209.8 to 370.2 mm along the plan, about 160 mm and 42 mm at its farthest; and the
+#     last 92 mm of the plan, beyond 908 mm, is more than 8 mm from where the wire was last seen, 100 mm at XC.
+# The walk is every 2 mm, so an end is found to within 2 mm.
+load "../../harness/stzHarness.haro"
+load "../../harness/stzHarnessPlan.haro"
+load "../../math/stzPlanePath.haro"
+load "../../harness/stzHarnessDeviation.haro"
+load "../../harness/stzHarnessDrawing.haro"
+
+$nOk = 0
+$nFail = 0
+
+func StzRaise(ptText)
+	Raise(ptText)
+end
+
+func Check(ptName, pbCond)
+	if pbCond
+		$nOk = $nOk + 1
+	else
+		$nFail = $nFail + 1
+		? "  FAIL  " + ptName
+	end
+end
+
+func Near(pfA, pfB, pfBy)
+	return Abs(Float(pfA) - Float(pfB)) <= pfBy
+end
+
+func Refused(poH, pxObs)
+	try
+		oDev = new stzHarnessDeviation(poH, pxObs)
+	catch
+		return true
+	end
+	return false
+end
+
+func Has(ptText, ptPart)
+	return SubStr(ptText, ptPart) > 0
+end
+
+oH = new stzHarness(SubStr(Read("h-small.harness"), Char(13), ""), "h-small.harness")
+Check("the example is sound", oH.IsSound())
+vPlanned = [ [ 100, 300 ], [ 700, 300 ], [ 1020, 60 ] ]
+
+? "-- seen exactly on its path"
+oDev = new stzHarnessDeviation(oH, [ [ "wire", "W3" ], [ "points", vPlanned ] ])
+Check("W3 is step 1 of the sequence", oDev.Step() = 1)
+Check("the band is 8 mm", Near(oDev.Band(), 8.0f, 0.0001f))
+Check("within its band", oDev.IsWithinBand() = 1)
+Check("no stretch off the band", Len(oDev.OffBand()) = 0)
+Check("no stretch unseen", Len(oDev.NotSeen()) = 0)
+Check("farthest distance 0", Near(oDev.FarthestDistance(), 0.0f, 0.0001f))
+Check("no colour given", oDev.ColourAnswer() = "not given")
+Check("the summary says within", Has(oDev.Summary(), "lies within its band of 8 mm"))
+
+? "-- seen 5 mm to one side, inside the band"
+vFive = new stzPlanePath(vPlanned).MovedSideways(5.0f).Points()
+oDev = new stzHarnessDeviation(oH, [ [ "wire", "W3" ], [ "points", vFive ], [ "colour", "BK" ] ])
+Check("5 mm aside is within", oDev.IsWithinBand() = 1)
+Check("5 mm aside, farthest about 5 mm", oDev.FarthestDistance() > 4.9f and oDev.FarthestDistance() < 5.5f)
+Check("the colour seen is the colour planned", oDev.ColourAnswer() = "same")
+
+? "-- seen 20 mm to one side, outside the band all along"
+vTwenty = new stzPlanePath(vPlanned).MovedSideways(20.0f).Points()
+oDev = new stzHarnessDeviation(oH, [ [ "wire", "W3" ], [ "points", vTwenty ] ])
+Check("20 mm aside is not within", oDev.IsWithinBand() = 0)
+Check("20 mm aside: one stretch off the band", Len(oDev.OffBand()) = 1)
+Check("20 mm aside: off from the start", Near(StzHarnessField(oDev.OffBand()[1], "from"), 0.0f, 0.0001f))
+Check("20 mm aside: one stretch unseen, the whole plan", Len(oDev.NotSeen()) = 1 and Near(StzHarnessField(oDev.NotSeen()[1], "length"), 1000.0f, 0.0001f))
+# the corner of an offset path stands out by 20 / cos(18.4 degrees) = 21.1 mm at the turn from S1 to S3
+Check("20 mm aside: farthest 20 to 21.1 mm", oDev.FarthestDistance() >= 19.99f and oDev.FarthestDistance() <= 21.1f)
+
+? "-- the detour and the short end"
+vSeen = [ [ 100, 300 ], [ 300, 300 ], [ 330, 342 ], [ 450, 342 ], [ 480, 300 ], [ 700, 300 ], [ 940, 120 ] ]
+oDev = new stzHarnessDeviation(oH, [ [ "wire", "W3" ], [ "points", vSeen ], [ "colour", "BU" ] ])
+vOff = oDev.OffBand()
+vNot = oDev.NotSeen()
+Check("not within", oDev.IsWithinBand() = 0)
+Check("one stretch off the band", Len(vOff) = 1)
+if Len(vOff) = 1
+	Check("off the band from 209.8 mm along the seen route", Near(StzHarnessField(vOff[1], "from"), 209.8f, 2.0f))
+	Check("back in the band at 413.4 mm", Near(StzHarnessField(vOff[1], "to"), 413.4f, 2.0f))
+	Check("its farthest point 42 mm out", Near(StzHarnessField(vOff[1], "farthest"), 42.0f, 0.01f))
+	vAt = StzHarnessField(vOff[1], "at")
+	vNear = StzHarnessField(vOff[1], "nearest")
+	Check("the farthest point lies on the top of the detour", Near(vAt[2], 342.0f, 0.01f) and vAt[1] >= 330.0f and vAt[1] <= 450.0f)
+	Check("its nearest planned point lies on the trunk below it", Near(vNear[2], 300.0f, 0.01f) and Near(vNear[1], vAt[1], 0.01f))
+end
+Check("two stretches unseen", Len(vNot) = 2)
+if Len(vNot) = 2
+	Check("unseen under the detour from 209.8 mm along the plan", Near(StzHarnessField(vNot[1], "from"), 209.8f, 2.0f))
+	Check("to 370.2 mm", Near(StzHarnessField(vNot[1], "to"), 370.2f, 2.0f))
+	Check("42 mm at its farthest", Near(StzHarnessField(vNot[1], "farthest"), 42.0f, 0.01f))
+	Check("unseen again from 908 mm", Near(StzHarnessField(vNot[2], "from"), 908.0f, 2.0f))
+	Check("to the end of the plan, 1,000 mm", Near(StzHarnessField(vNot[2], "to"), 1000.0f, 0.0001f))
+	Check("100 mm from the last seen point at XC", Near(StzHarnessField(vNot[2], "farthest"), 100.0f, 0.01f))
+	Check("its farthest point lies at the end of the plan", Near(StzHarnessField(vNot[2], "at_along"), 1000.0f, 0.0001f))
+end
+Check("farthest distance of the seen route 42 mm", Near(oDev.FarthestDistance(), 42.0f, 0.01f))
+Check("the colour seen differs", oDev.ColourAnswer() = "different")
+tSum = oDev.Summary()
+Check("the summary gives the stretch off the band", Has(tSum, "seen off its band over 20"))
+Check("the summary gives the farthest distance", Has(tSum, "at most 42 mm"))
+Check("the summary gives what is unseen", Has(tSum, "not seen along 2"))
+Check("the summary gives the colour", Has(tSum, "seen BU where BK is planned"))
+? "  " + tSum
+
+? "-- refusals"
+Check("a wire the plan does not hold", Refused(oH, [ [ "wire", "W9" ], [ "points", vPlanned ] ]))
+Check("a fixing is not observed along a route", Refused(oH, [ [ "wire", "F1" ], [ "points", vPlanned ] ]))
+Check("one point is not a route", Refused(oH, [ [ "wire", "W3" ], [ "points", [ [ 100, 300 ] ] ] ]))
+Check("an observation with no wire", Refused(oH, [ [ "points", vPlanned ] ]))
+Check("an observation that is not a list", Refused(oH, "W3"))
+oBad = new stzHarness(SubStr(Read("h-small.harness"), Char(13), "") + Char(10) + "wire id=W9 type=WT-RD-050 length=10 from=XA.5 to=XB.9 route=S1" + Char(10), "planted")
+Check("a harness with findings", Refused(oBad, [ [ "wire", "W3" ], [ "points", vPlanned ] ]))
+
+? ""
+? "stzHarnessDeviation_measured: " + String($nOk) + " ok, " + String($nFail) + " failed"
