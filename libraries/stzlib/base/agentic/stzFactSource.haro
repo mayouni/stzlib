@@ -216,9 +216,30 @@ func StzMayProceedOnFacts(oGov, tActor, tAction, oMemory, vFacts)
 end
 
 func StzMayProceedOnFactsAt(oGov, tActor, tAction, oMemory, vFacts, nNow)
+    return _StzFactGate(oGov, tActor, tAction, "*", oMemory, vFacts, nNow)
+end
+
+# The same gate for one machine (IRIS-NEED-STZLIB-01 (h)): the facts are judged as above, then the
+# governance's MayProceedOn with the machine id the caller passes; the court reads no hardware.
+func StzMayProceedOnFactsOn(oGov, tActor, tAction, tMachine, oMemory, vFacts)
+    return _StzFactGate(oGov, tActor, tAction, tMachine, oMemory, vFacts, StzEngineTimeNowMs())
+end
+
+func StzMayProceedOnFactsOnAt(oGov, tActor, tAction, tMachine, oMemory, vFacts, nNow)
+    return _StzFactGate(oGov, tActor, tAction, tMachine, oMemory, vFacts, nNow)
+end
+
+func _StzFactGateAsk(oGov, tActor, tAction, tMachine)
+    if tMachine = "*"
+        return oGov.MayProceed(tActor, tAction)
+    end
+    return oGov.MayProceedOn(tActor, tAction, tMachine)
+end
+
+func _StzFactGate(oGov, tActor, tAction, tMachine, oMemory, vFacts, nNow)
     $vStzFactWhy = []
     if StzIsStopAction(tAction)
-        oGov.MayProceed(tActor, tAction)
+        _StzFactGateAsk(oGov, tActor, tAction, tMachine)
         $vStzFactWhy + oGov.Why()
         return 1
     end
@@ -236,7 +257,7 @@ func StzMayProceedOnFactsAt(oGov, tActor, tAction, oMemory, vFacts, nNow)
             StzNoteRefusal(tKind, "" + tActor, "act:" + tAction, tWhy)
         end
     end
-    if oGov.MayProceed(tActor, tAction) = 0
+    if _StzFactGateAsk(oGov, tActor, tAction, tMachine) = 0
         $vStzFactWhy + oGov.Why()
     end
     if Len($vStzFactWhy) > 0

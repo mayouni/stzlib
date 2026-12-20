@@ -243,33 +243,104 @@ class stzGovernance from stzObject
 	#   see        HasPermission, SetAuthority, MayProceed
 	#@ aka  -- 2. PERMISSION (CAN) vs AUTHORITY (SHOULD) ----------------------------
 	def GrantPermission(pcActor, pcAction)
+		return This.GrantPermissionOn(pcActor, pcAction, "*")
+
+	# Records that an actor can perform an action on one machine only (IRIS-NEED-STZLIB-01 (h)).
+	#
+	#   pcActor    the actor's name
+	#   pcAction   the action's name
+	#   pcMachine  the machine's id, passed by the caller; "*" means every machine
+	#   returns    the governance itself, so calls chain
+	#   note       the court never reads hardware: the machine's id is the caller's fact
+	#              (IRIS-PERMSCOPE-01 (b)); granting twice is harmless
+	#   warning    an empty machine id raises an error
+	#   see        HasPermissionOn, RevokePermissionOn, MayProceedOn
+	def GrantPermissionOn(pcActor, pcAction, pcMachine)
 		_cAc_ = StzLower(ring_trim("" + pcActor))
 		_cAn_ = StzLower(ring_trim("" + pcAction))
+		_cM_ = This._MachineKey(pcMachine)
 		_aPerms_ = This._Perms()
 		_n_ = len(_aPerms_)
 		for _i_ = 1 to _n_
-			if _aPerms_[_i_][1] = _cAc_ and _aPerms_[_i_][2] = _cAn_
+			if _aPerms_[_i_][1] = _cAc_ and _aPerms_[_i_][2] = _cAn_ and This._RowMachine(_aPerms_[_i_]) = _cM_
 				return This
 			ok
 		next
-		_aPerms_ + [ _cAc_, _cAn_ ]
+		_aPerms_ + [ _cAc_, _cAn_, _cM_ ]
 		This._SetPerms(_aPerms_)
 		return This
+
+	# Removes the permission an actor holds for an action on one machine, leaving every other row.
+	#
+	#   pcActor    the actor's name
+	#   pcAction   the action's name
+	#   pcMachine  the machine's id; "*" removes the unscoped row only
+	#   returns    1 when a row was removed, 0 when there was none
+	#   see        GrantPermissionOn
+	def RevokePermissionOn(pcActor, pcAction, pcMachine)
+		_cAc_ = StzLower(ring_trim("" + pcActor))
+		_cAn_ = StzLower(ring_trim("" + pcAction))
+		_cM_ = This._MachineKey(pcMachine)
+		_aPerms_ = This._Perms()
+		_aKeep_ = []
+		_nGone_ = 0
+		_n_ = len(_aPerms_)
+		for _i_ = 1 to _n_
+			if _aPerms_[_i_][1] = _cAc_ and _aPerms_[_i_][2] = _cAn_ and This._RowMachine(_aPerms_[_i_]) = _cM_
+				_nGone_ = 1
+			else
+				_aKeep_ + _aPerms_[_i_]
+			ok
+		next
+		This._SetPerms(_aKeep_)
+		return _nGone_
+
+	def _MachineKey(pcMachine)
+		_cM_ = StzLower(ring_trim("" + pcMachine))
+		if _cM_ = ""
+			stzraise("A machine id is needed; use * for every machine.")
+		ok
+		return _cM_
+
+	# A row written before machines existed has two fields and means every machine.
+	def _RowMachine(paRow)
+		if len(paRow) >= 3
+			return paRow[3]
+		ok
+		return "*"
 
 	# TRUE if the actor holds the permission to perform the action.
 	#
 	#   pcActor    the actor's name
 	#   pcAction   the action's name, both matched without regard to case
 	#   returns    TRUE or FALSE
-	#   see        GrantPermission
+	#   note       only an unscoped row answers: a grant for one machine never answers a question
+	#              that names no machine
+	#   see        GrantPermission, HasPermissionOn
 	def HasPermission(pcActor, pcAction)
+		return This._HasPerm(pcActor, pcAction, "*")
+
+	# TRUE if the actor holds the permission for the action on this machine, or on every machine.
+	#
+	#   pcActor    the actor's name
+	#   pcAction   the action's name
+	#   pcMachine  the machine's id, passed by the caller
+	#   returns    TRUE or FALSE
+	#   see        GrantPermissionOn, MayProceedOn
+	def HasPermissionOn(pcActor, pcAction, pcMachine)
+		return This._HasPerm(pcActor, pcAction, This._MachineKey(pcMachine))
+
+	def _HasPerm(pcActor, pcAction, pcM)
 		_cAc_ = StzLower(ring_trim("" + pcActor))
 		_cAn_ = StzLower(ring_trim("" + pcAction))
 		_aPerms_ = This._Perms()
 		_n_ = len(_aPerms_)
 		for _i_ = 1 to _n_
 			if _aPerms_[_i_][1] = _cAc_ and _aPerms_[_i_][2] = _cAn_
-				return 1
+				_cRowM_ = This._RowMachine(_aPerms_[_i_])
+				if _cRowM_ = "*" or _cRowM_ = pcM
+					return 1
+				ok
 			ok
 		next
 		return 0
@@ -341,10 +412,28 @@ class stzGovernance from stzObject
 	#   see        Why, DeclareRisk, GrantPermission, SetAuthority
 	#@ aka  THE COMPOSITION: CAN + SHOULD + RISK, decided BEFORE the act. An actor proceeds only when it HAS the permission AND its authority level covers the action's risk tier. Every verdict narrates (LAW 3); an undeclared action is REFUSED, not assumed.
 	def MayProceed(pcActor, pcAction)
+		return This._Judge(pcActor, pcAction, "*")
+
+	# TRUE if an actor may perform an action on one machine: stop rule, tier, permission here or everywhere, then authority.
+	#
+	#   pcActor    the actor's name
+	#   pcAction   the action's name
+	#   pcMachine  the machine's id, passed by the caller (the court reads no hardware)
+	#   returns    TRUE or FALSE; Why gives the sentence and names the machine
+	#   note       authority stays per actor (IRIS-PERMSCOPE-01 (a)); a stop is admitted on any machine
+	#   see        MayProceed, GrantPermissionOn
+	def MayProceedOn(pcActor, pcAction, pcMachine)
+		return This._Judge(pcActor, pcAction, This._MachineKey(pcMachine))
+
+	def _Judge(pcActor, pcAction, pcM)
+		_cOn_ = ""
+		if pcM != "*"
+			_cOn_ = " on machine '" + pcM + "'"
+		ok
 		# A STOP IS ALWAYS ADMITTED (IRIS-NEED-STZLIB-01 (d)): judged first, by any actor, with no
 		# table read -- so no tier, grant, authority or later edit of a .zgov can refuse it.
 		if StzIsStopAction(pcAction)
-			@cWhy = "allowed: '" + pcAction + "' is a stop, and a stop is always admitted (no declaration removes it)"
+			@cWhy = "allowed: '" + pcAction + "' is a stop, and a stop is always admitted (no declaration removes it)" + _cOn_
 			return 1
 		ok
 		_nTier_ = This.RiskOf(pcAction)
@@ -352,8 +441,8 @@ class stzGovernance from stzObject
 			@cWhy = "refused: '" + pcAction + "' has NO declared risk tier (undeclared actions never proceed)"
 			return 0
 		ok
-		if This.HasPermission(pcActor, pcAction) = 0
-			@cWhy = "refused: '" + pcActor + "' lacks PERMISSION (can) for '" + pcAction + "'"
+		if This._HasPerm(pcActor, pcAction, pcM) = 0
+			@cWhy = "refused: '" + pcActor + "' lacks PERMISSION (can) for '" + pcAction + "'" + _cOn_
 			return 0
 		ok
 		_cAuth_ = This.AuthorityOf(pcActor)
@@ -364,7 +453,7 @@ class stzGovernance from stzObject
 				"' is risk tier " + _nTier_ + " (SHOULD does not cover it)"
 			return 0
 		ok
-		@cWhy = "allowed: permission held AND '" + _cAuth_ +
+		@cWhy = "allowed: permission held" + _cOn_ + " AND '" + _cAuth_ +
 			"' authority (level " + _nLevel_ + ") covers risk tier " + _nTier_
 		return 1
 
@@ -1024,9 +1113,12 @@ class stzGovernance from stzObject
 					This.DeclareRisk(ring_trim(_acP_[1]), ring_number(ring_trim(_acP_[2])))
 				ok
 			but _cSection_ = "permissions"
+				# an optional third field is the machine; a two-field row means every machine
 				_acP_ = StzSplit(_cL_, "|")
 				if len(_acP_) = 2
 					This.GrantPermission(ring_trim(_acP_[1]), ring_trim(_acP_[2]))
+				but len(_acP_) = 3
+					This.GrantPermissionOn(ring_trim(_acP_[1]), ring_trim(_acP_[2]), ring_trim(_acP_[3]))
 				ok
 			but _cSection_ = "authorities"
 				_acP_ = StzSplit(_cL_, "|")
@@ -1097,7 +1189,11 @@ class stzGovernance from stzObject
 		_aSec_ = This._Perms()
 		_n_ = len(_aSec_)
 		for _i_ = 1 to _n_
-			_c_ += "    " + _aSec_[_i_][1] + " | " + _aSec_[_i_][2] + char(10)
+			_c_ += "    " + _aSec_[_i_][1] + " | " + _aSec_[_i_][2]
+			if This._RowMachine(_aSec_[_i_]) != "*"
+				_c_ += " | " + _aSec_[_i_][3]
+			ok
+			_c_ += char(10)
 		next
 		_c_ += "authorities" + char(10)
 		_aSec_ = This._Auths()
