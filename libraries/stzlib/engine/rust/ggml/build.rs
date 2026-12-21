@@ -264,7 +264,7 @@ fn build(name: &str, roots: &[PathBuf], includes: &[PathBuf], parts: &[Part]) {
     println!("cargo::rerun-if-env-changed=STZ_ZIG");
     let obj_dir = out.join(format!("{name}-obj"));
     std::fs::create_dir_all(&obj_dir).expect("object folder");
-    let base: Vec<String> = [String::from("-target"), String::from(TARGET), format!("-mcpu={CPU}"), String::from("-O2")]
+    let base: Vec<String> = [String::from("-target"), String::from(TARGET), format!("-mcpu={CPU}"), String::from("-O2"), prefix_map()]
         .into_iter()
         .chain(includes.iter().map(|i| format!("-I{}", i.display())))
         .collect();
@@ -324,4 +324,13 @@ fn build(name: &str, roots: &[PathBuf], includes: &[PathBuf], parts: &[Part]) {
     // -lc++ means its own libc++, built for the target and CPU of the link; the Rust standard library already asks for
     // -lunwind, which zig cc reads as its own libunwind the same way
     println!("cargo::rustc-link-lib=c++");
+}
+
+/// The engine folder, written as `engine` in every source path the C compiler records (an assert's `__FILE__`), so a
+/// library's bytes do not depend on the folder it was built in (RUST-REPRO-PATH-01): the nearest ancestor of the crate
+/// named `engine`.
+fn prefix_map() -> String {
+    let m = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("set by cargo"));
+    let engine = m.ancestors().find(|p| p.file_name().is_some_and(|n| n == "engine")).unwrap_or(&m).to_path_buf();
+    format!("-ffile-prefix-map={}=engine", engine.display())
 }

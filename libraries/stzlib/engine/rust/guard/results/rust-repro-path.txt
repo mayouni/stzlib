@@ -1,0 +1,26 @@
+RUST-REPRO-PATH-01 -- a library's bytes do not depend on the folder it was built in (stzlib-rust desk, 2026-12-21)
+
+Found by wave 2's check 1: stz_logic, stz_pool and stz_z3 built by the Haro desk and by this desk differed, and only
+in the __FILE__ paths their vendored C and C++ write into the library (assert messages and the like). The two builds
+ran in folders of different length.
+
+The fix: every C build of the engine (asp, ggml, gpu, gui, highs, logic, polyglot, z3, and cbuild for the crates
+that use it) passes -ffile-prefix-map=<engine folder>=engine, the engine folder found as the nearest ancestor of
+CARGO_MANIFEST_DIR named "engine". A path then reads engine\rust\logic\..\..\vendor\... in every folder.
+
+The proof: the nine groups that compile C, built cold in two folders whose paths differ in length (a 2-letter
+folder and a 34-letter one), same commit, same toolchain. Raw bytes, nothing masked:
+
+  stz_logic     SAME  955392 bytes    ea0c4fc1655d9def8d117170b7943b46ff75dd9a4f475d0bce370612841a33db
+  stz_pool      SAME  1302016 bytes   ae27b37c60307fa258d30af86ef88047785ed2c181979cc4692c4179d6b9a2a0
+  stz_polyglot  SAME  1302528 bytes   7337a616aa944a845d0bd429c116323f3255dae2b53fc38ab758d6853dc1650f
+  stz_asp       SAME  4045312 bytes   f351cff68d0ca2bc0ef1829abe6667f94c00a47199ec4e5d4385dad0b7d7884c
+  stz_highs     SAME  5809152 bytes   f847d0aad3770d1150f2500cef3d185ab98f96019374b1207aed8a00968f6bc9
+  stz_gpu       SAME  3633664 bytes   89f203df831b0b5e6e4dd3b4c7c491c868f824fa4c265f658138be0184c0e4ea
+  stz_gui       SAME  4282880 bytes   a0d31221636614fde2d5855e8517b5e2d4105b92ff18d4ea0e4c0fb853827d6e
+  stz_neural    SAME  3749888 bytes   15e857e32d9661bba0e821c2288c72db952d185c24726d74ef308330ba108705
+  stz_z3        SAME  23970816 bytes  27d172bcaddafcb760feeb39c87ed2e7c69aee473597c03623e2b40a2dc7814a
+
+Build cost of the last four, each folder: about 1,510 s under a 6,000 MB cap, peak committed 2,355 MB.
+With RUST-REPRO-TIMESTAMP-01 (0c9de8fc4), every check 1 from wave 3 on compares raw bytes for all groups.
+The change touches only the text of embedded paths; the guards were not rerun for it.

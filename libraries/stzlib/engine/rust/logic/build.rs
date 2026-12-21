@@ -64,6 +64,7 @@ fn kissat() {
             .arg(TARGET)
             .arg(format!("-mcpu={CPU}"))
             .arg("-O2")
+            .arg(prefix_map())
             .args(FLAGS)
             .arg(format!("-I{}", src.display()))
             .arg(format!("-I{}", build_h.display()))
@@ -96,4 +97,13 @@ fn kissat() {
 fn main() {
     stz_bridgegen::generate("seam.decl");
     kissat();
+}
+
+/// The engine folder, written as `engine` in every source path the C compiler records (an assert's `__FILE__`), so a
+/// library's bytes do not depend on the folder it was built in (RUST-REPRO-PATH-01): the nearest ancestor of the crate
+/// named `engine`.
+fn prefix_map() -> String {
+    let m = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("set by cargo"));
+    let engine = m.ancestors().find(|p| p.file_name().is_some_and(|n| n == "engine")).unwrap_or(&m).to_path_buf();
+    format!("-ffile-prefix-map={}=engine", engine.display())
 }
