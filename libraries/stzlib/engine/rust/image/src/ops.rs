@@ -734,6 +734,45 @@ pub fn compare(a: i64, b: i64) -> Option<[f64; 4]> {
     })
 }
 
+/// The picture of how two images of one size and channel count differ (IM10, image_ops.zig difference): each channel
+/// |a - b| (OpenCV's absdiff), or with `largest` one channel of the largest channel difference at each pixel. Refused
+/// when they cannot be compared.
+pub fn difference(a: i64, b: i64, largest: f64) -> i64 {
+    let largest = largest != 0.0;
+    with(|s| {
+        let r = match (s.images.get(a), s.images.get(b)) {
+            (Some(x), Some(y)) => difference_of(x, y, largest),
+            _ => Err(String::from(NO_IMAGE)),
+        };
+        s.made(r)
+    })
+}
+
+fn difference_of(x: &Image, y: &Image, largest: bool) -> Made {
+    if x.w != y.w || x.h != y.h || x.c != y.c {
+        return Err(String::from("image: the two images differ in size or channels"));
+    }
+    let n = x.wu() * x.hu();
+    let c = x.cu();
+    let oc: u8 = if largest { 1 } else { x.c };
+    let mut out = try_vec(n * usize::from(oc), 0u8).ok_or_else(oom)?;
+    for i in 0..n {
+        let mut mx: u8 = 0;
+        for k in 0..c {
+            let d = x.px[i * c + k].abs_diff(y.px[i * c + k]);
+            if largest {
+                mx = mx.max(d);
+            } else {
+                out[i * c + k] = d;
+            }
+        }
+        if largest {
+            out[i] = mx;
+        }
+    }
+    Ok((x.w, x.h, oc, out))
+}
+
 /// The tolerance the last foreground used.
 pub fn foreground_tolerance() -> i32 {
     with(|s| s.last_tolerance)

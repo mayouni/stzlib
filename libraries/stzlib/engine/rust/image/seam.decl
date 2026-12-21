@@ -78,6 +78,7 @@ stzengineimagetextluminance          native::text_luminance!
 stzengineimagefft2                   ops::fft2(i64, finite, finite)                                      -> i64
 stzengineimagegridargmax             native::grid_arg_max!
 stzengineimagecompare                native::compare!
+stzengineimagedifference             ops::difference(i64, i64, finite)                                   -> i64
 stzengineimageforeground             ops::foreground(i64, u32)                                           -> i64
 stzengineimageforegroundtolerance    ops::foreground_tolerance()                                         -> i32
 stzengineimagewarp                   geom::warp(i64, finite, u32, u32, u32, f64, f64, f64, f64, f64, f64, f64, f64, f64) -> i64

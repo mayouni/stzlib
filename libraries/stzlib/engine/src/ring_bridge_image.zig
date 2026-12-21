@@ -548,6 +548,11 @@ fn ring_Compare(p: *anyopaque) callconv(.c) void {
     R.ring_vm_api_retlist(p, list);
 }
 
+// (a, b, largest) -> the picture of their difference: each channel |a - b|, or one channel of the largest (IM10)
+fn ring_Difference(p: *anyopaque) callconv(.c) void {
+    retF(p, ops.difference(id(p, 1), id(p, 2), gn(p, 3) != 0));
+}
+
 // ---------------------------------------------------------------- IM2: geometry
 //
 // Matrices are 3x3 in OpenCV's 0-based pixel coordinates (an affine one has
@@ -747,6 +752,7 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzengineimagefft2", .func = &ring_Fft2 },
     .{ .name = "stzengineimagegridargmax", .func = &ring_GridArgMax },
     .{ .name = "stzengineimagecompare", .func = &ring_Compare },
+    .{ .name = "stzengineimagedifference", .func = &ring_Difference },
     .{ .name = "stzengineimageforeground", .func = &ring_Foreground },
     .{ .name = "stzengineimageforegroundtolerance", .func = &ring_ForegroundTolerance },
     .{ .name = "stzengineimagewarp", .func = &ring_Warp },

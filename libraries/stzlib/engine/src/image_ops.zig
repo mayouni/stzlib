@@ -665,6 +665,37 @@ pub fn compare(a: i64, b: i64, out: *[4]f64) bool {
     return true;
 }
 
+/// The picture of how two images of one size and channel count differ (IM10). With `largest` false, each channel
+/// holds |a - b|, OpenCV's cv2.absdiff; with it true, one channel holds the largest of the channel differences at
+/// each pixel, the picture compare() counts from (its pixels above 0 are compare()'s first figure, its largest value
+/// the second). Refused when the two cannot be compared.
+pub fn difference(a: i64, b: i64, largest: bool) i64 {
+    const x = img.get(a) orelse return img.fail("image: no such image", .{});
+    const y = img.get(b) orelse return img.fail("image: no such image", .{});
+    if (x.w != y.w or x.h != y.h or x.c != y.c) return img.fail("image: the two images differ in size or channels", .{});
+    const n = @as(usize, x.w) * x.h;
+    const c: usize = x.c;
+    const oc: u8 = if (largest) 1 else x.c;
+    const out = alloc.alloc(u8, n * @as(usize, oc)) catch return img.fail("image: out of memory", .{});
+    var i: usize = 0;
+    while (i < n) : (i += 1) {
+        var mx: u8 = 0;
+        var k: usize = 0;
+        while (k < c) : (k += 1) {
+            const p = x.px[i * c + k];
+            const q = y.px[i * c + k];
+            const d: u8 = if (p > q) p - q else q - p;
+            if (largest) {
+                mx = @max(mx, d);
+            } else {
+                out[i * c + k] = d;
+            }
+        }
+        if (largest) out[i] = mx;
+    }
+    return img.adopt(x.w, x.h, oc, out);
+}
+
 /// The tolerance the last foreground() used (the measured one when asked for 0).
 pub var last_tolerance: i32 = 0;
 
