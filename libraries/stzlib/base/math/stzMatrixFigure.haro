@@ -122,6 +122,9 @@ func StzMatrixFigureFromXT(poFont, pxSpec)
 		if g < nGrids  fW += fGap  end
 	end
 	fW += 60.0f
+	# the title is drawn from x = 30: the paper is at least as wide as it, with the same margin on its right
+	fTitleW = Float(_FfTextWidth(poFont, xD[:label], StzMatrixFigureTitleSize())) + 60.0f
+	if fTitleW > fW  fW = fTitleW  end
 	fH = fTop + Float(nMaxRows) * fC + 50.0f
 
 	# the ramp's range: the least and the greatest value in the figure
@@ -130,7 +133,7 @@ func StzMatrixFigureFromXT(poFont, pxSpec)
 		xM = xG[g][2]
 		for i = 1 to Len(xM)
 			for j = 1 to Len(xM[i])
-				fV = Float(xM[i][j])
+				fV = _MxFloat(xM[i][j])
 				if not bAny  fLo = fV  fHi = fV  bAny = true  end
 				if fV < fLo  fLo = fV  end
 				if fV > fHi  fHi = fV  end
@@ -179,11 +182,16 @@ func StzMatrixFigureFromXT(poFont, pxSpec)
 				tC = tP + StzTextOf(i) + "_" + StzTextOf(j)
 				xV = xM[i][j]
 				oS.Declare("Cell", tC)
-				oS.Label(tC, _FfNum(xV, 4))
+				oS.Label(tC, _MxCellLabel(xV, 4))
 				oS.SetData(tC, "grid", g)
 				oS.SetData(tC, "row", i)  oS.SetData(tC, "col", j)
-				oS.SetData(tC, "v", xV)
-				oS.SetData(tC, "t", (Float(xV) - fLo) / (fHi - fLo))
+				# the datum is a number: a fraction text stores its quotient, and its label keeps the fraction
+				if IsString(xV)
+					oS.SetData(tC, "v", StzRationalToFloat(xV))
+				else
+					oS.SetData(tC, "v", xV)
+				end
+				oS.SetData(tC, "t", (_MxFloat(xV) - fLo) / (fHi - fLo))
 				oS.SetData(tC, "x", fX + (Float(j) - 0.5f) * fC)
 				oS.SetData(tC, "y", fY0 + (Float(i) - 0.5f) * fC)
 				if xD[:as] = "heat"  oS.Assert("Heat", [ tC ])  end
@@ -276,17 +284,26 @@ func _MxDeclaration(pxSpec)
 		tA = "A"  tB = "B"
 		if Len(xNames) >= 1  tA = String(xNames[1])  end
 		if Len(xNames) >= 2  tB = String(xNames[2])  end
+		bExact = StzIsTrue(_MxHasText(xA)) or StzIsTrue(_MxHasText(xB))
 		xC = []
 		for i = 1 to Len(xA)
-			vRow = []
+			xRow = []
 			for j = 1 to Len(xB[1])
-				nS = 0
-				for k = 1 to Len(xB)
-					nS += xA[i][k] * xB[k][j]
+				if bExact
+					tS = "0"
+					for k = 1 to Len(xB)
+						tS = StzRationalAdd(tS, StzRationalMul(xA[i][k], xB[k][j]))
+					end
+					xRow + tS
+				else
+					nS = 0
+					for k = 1 to Len(xB)
+						nS += xA[i][k] * xB[k][j]
+					end
+					xRow + nS
 				end
-				vRow + nS
 			end
-			xC + vRow
+			xC + xRow
 		end
 		vD[:grids] + [ tA, xA ]
 		vD[:grids] + [ tB, xB ]
@@ -330,8 +347,8 @@ func _MxMatrix(pxM, ptWhat)
 				" entries where row 1 has " + StzTextOf(nK) + " -- a matrix is rectangular.")
 		end
 		for j = 1 to nK
-			if not IsNumber(pxM[i][j])
-				StzRaise("StzMatrixFigure: entry (" + StzTextOf(i) + ", " + StzTextOf(j) + ") of " + ptWhat + " is not a number.")
+			if not StzIsTrue(_MxIsCell(pxM[i][j]))
+				StzRaise("StzMatrixFigure: entry (" + StzTextOf(i) + ", " + StzTextOf(j) + ") of " + ptWhat + " is not a number or an exact fraction such as " + Char(34) + "3/4" + Char(34) + ".")
 			end
 		end
 	end
@@ -339,7 +356,62 @@ func _MxMatrix(pxM, ptWhat)
 		StzRaise("StzMatrixFigure: " + ptWhat + " is " + StzTextOf(Len(pxM)) + " x " + StzTextOf(nK) + " -- more than " +
 			StzTextOf(StzMatrixFigureMaxSide()) + " a side does not fit a paper a person reads.")
 	end
-	return pxM
+	# a fraction text is held reduced, so "6/8" and "3/4" are one cell
+	xOut = []
+	for i = 1 to Len(pxM)
+		xRow = []
+		for j = 1 to nK
+			if IsString(pxM[i][j])
+				xRow + StzRationalOf(pxM[i][j])
+			else
+				xRow + pxM[i][j]
+			end
+		end
+		xOut + xRow
+	end
+	return xOut
+end
+
+# a cell is a number, or a text that is an exact fraction ("3/4", "-1/4200", "12")
+func _MxIsCell(pxV)
+	if IsNumber(pxV)
+		return true
+	end
+	if not IsString(pxV)
+		return false
+	end
+	try
+		StzRationalOf(pxV)
+	catch
+		return false
+	end
+	return true
+end
+
+# a cell's value as a float, for the ramp and the checks; a fraction text by its quotient
+func _MxFloat(pxV)
+	if IsString(pxV)
+		return StzRationalToFloat(pxV)
+	end
+	return Float(pxV)
+end
+
+# a cell's label: a number to nPlaces places, a fraction text as a stacked fraction
+func _MxCellLabel(pxV, pnPlaces)
+	if not IsString(pxV)
+		return _FfNum(pxV, pnPlaces)
+	end
+	nAt = StkFindFirst("/", pxV)
+	if nAt = 0
+		return pxV
+	end
+	tSign = ""
+	tNum = SubStr(pxV, 1, nAt - 1)
+	if tNum[1] = "-"
+		tSign = "-"
+		tNum = SubStr(tNum, 2, Len(tNum) - 1)
+	end
+	return "$" + tSign + "\frac{" + tNum + "}{" + SubStr(pxV, nAt + 1, Len(pxV) - nAt) + "}$"
 end
 #---------------------------------------------------------------------#
 #  THE STYLE -- every position a datum                                 #
@@ -440,11 +512,11 @@ func StzMatrixRuleSet
 		nK = oS.DataOf("g1", "cols")
 		fS = 0.0f
 		for k = 1 to nK
-			fS += Float(_MxValue(oS, "a", xI, k)) * Float(_MxValue(oS, "b", k, xJ))
+			fS += _MxFloat(_MxValue(oS, "a", xI, k)) * _MxFloat(_MxValue(oS, "b", k, xJ))
 		end
 		xV = oS.DataOf(tC, "v")
-		if Float(Abs(fS - Float(xV))) > 0.000000001f * (1.0f + Float(Abs(fS)))
-			return [ false, "cell (" + StzTextOf(xI) + ", " + StzTextOf(xJ) + ") of the product shows " + _FfNum(xV, 6) +
+		if Float(Abs(fS - _MxFloat(xV))) > 0.000000001f * (1.0f + Float(Abs(fS)))
+			return [ false, "cell (" + StzTextOf(xI) + ", " + StzTextOf(xJ) + ") of the product shows " + _MxCellText(xV) +
 				", and row " + StzTextOf(xI) + " of A against column " + StzTextOf(xJ) + " of B is " + _FfNum(fS, 6) ]
 		end
 		return [ true, "" ]
@@ -498,4 +570,24 @@ func StzMatrixRuleSet
 	vAo + xO3
 
 	return vAo
+end
+
+# true when a matrix holds a fraction text
+func _MxHasText(pxM)
+	for i = 1 to Len(pxM)
+		for j = 1 to Len(pxM[i])
+			if IsString(pxM[i][j])
+				return true
+			end
+		end
+	end
+	return false
+end
+
+# a cell as plain text, for a message
+func _MxCellText(pxV)
+	if IsString(pxV)
+		return pxV
+	end
+	return _FfNum(pxV, 6)
 end

@@ -1470,6 +1470,28 @@ to row 4's exact fractions, which share no code with the engine, and reads
 **46 of 46**; three faults in the face were each caught. All three faces of
 rows 1 to 3 now exist.
 
+**Row 4's picture, 2026-12-21**: `stzMatrixFigure` moved to `.haro`
+(469f56ce8: same results and the same PNGs byte for byte), then learned
+fraction cells. A cell is a number or an exact fraction text ("1/12",
+"-1/4200"): its label is the stacked fraction (`$\frac{1}{12}$`, drawn by
+the notation reader), its datum the quotient (the diagram's data are
+numbers), and a product with any fraction cell is computed exactly with the
+`StzRational*` functions. The paper now widens to its title; before, a
+title longer than the grids was cut off, and no existing picture moved. The
+picture is `base/test/math/exact_pivots.png`: U of the 4 x 4 Hilbert matrix,
+its pivots 1, 1/12, 1/120 and -1/4200 on the diagonal. Scene 10 of
+`exact_lu_narrated.haro` reads 53 of 53; three faults in the fraction cells
+were each caught. **Measured**: by alternating the old and new figure files
+four times, the ten-figure build is about 25% faster in `.haro` and the
+figure defects guard about 3 s slower as a whole, the difference lying
+outside the build.
+
+**Row 5's done-when gains a check (RADAR-PILNO-01, adopted 2026-12-21)**:
+beside the reference comparisons, the guard puts the dense output of
+Dormand-Prince back into the equation between steps and asserts the largest
+defect |y'(t) - f(t, y(t))|, scaled by |f|. It needs no reference answer, so
+it is a second, independent measurement of the same truth.
+
 ### M8 -- A check of a composed formula (RADAR-TYPEDCOMPOSE-01, adapted 2026-12-15)
 
 **Where it comes from**: Marom and Buehler (MIT, FormalGen, arXiv 2611.41809)
