@@ -177,3 +177,7 @@ pxNumber	How many numbers to produce.
 tDirection	The direction to face: forward, backward, left, right, up or down.
 pxList	The list to build the object from.
 pxSize	The size of the list or text that the positions are checked against.
+pxCol	A column, given by its name or its position.
+pxSubValue	A value found inside a cell.
+pxCellValue	The value of a cell.
+pxCols	A list of columns, each given by its name or its position.

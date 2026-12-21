@@ -1,21 +1,21 @@
 #--------------------------------------------------------------#
-#        SOFTANZA LIBRARY (V0.9) - STZTABLECOLUMNACCESS        #
+#        SOFTANZA LIBRARY (V0.9) - STZTABLECELLACCESS          #
 #   An accelerative library for Ring applications, and more!   #
 #--------------------------------------------------------------#
 #                                                              #
-#   Description  : Table column access subclass -- getting     #
-#                  column data, positions, and names.          #
+#   Description  : Table cell access subclass -- getting cell  #
+#                  values, positions, sections, and ranges.    #
 #   Version      : V0.9 (2026)                                #
 #   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
 #                                                              #
 #--------------------------------------------------------------#
 
 
-  /////////////////
- ///   CLASS   ///
-/////////////////
+  #///////////////
+ #/   CLASS   ///
+#///////////////
 
-class stzTableColumnAccess from stzTable
-
+class stzTableCellAccess from stzTable
+end
 	# All methods merged into stzTable (single-class table). This shell
-	# preserves `new stzTableColumnAccess(...)` as an alias inheriting the full API.
+	# preserves `new stzTableCellAccess(...)` as an alias inheriting the full API.

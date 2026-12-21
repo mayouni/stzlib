@@ -1,21 +1,22 @@
 #--------------------------------------------------------------#
-#        SOFTANZA LIBRARY (V0.9) - STZTABLEROWACCESS           #
+#        SOFTANZA LIBRARY (V0.9) - STZTABLESUBSET              #
 #   An accelerative library for Ring applications, and more!   #
 #--------------------------------------------------------------#
 #                                                              #
-#   Description  : Table row access subclass -- getting row    #
-#                  data, positions, first/last row.            #
+#   Description  : Table subset subclass -- extracting         #
+#                  columns, rows, sub-tables, moving and       #
+#                  swapping columns and rows.                  #
 #   Version      : V0.9 (2026)                                #
 #   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
 #                                                              #
 #--------------------------------------------------------------#
 
 
-  /////////////////
- ///   CLASS   ///
-/////////////////
+  #///////////////
+ #/   CLASS   ///
+#///////////////
 
-class stzTableRowAccess from stzTable
-
+class stzTableSubset from stzTable
+end
 	# All methods merged into stzTable (single-class table). This shell
-	# preserves `new stzTableRowAccess(...)` as an alias inheriting the full API.
+	# preserves `new stzTableSubset(...)` as an alias inheriting the full API.

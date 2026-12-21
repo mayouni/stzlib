@@ -1,0 +1,1591 @@
+﻿# Dynamic Pivot Table Display System
+# This system provides a configurable and automatically adjusting
+# display framework for pivot tables with interdependent dimensions
+
+# 1. CORE CONFIGURATION CLASS
+# ===========================
+
+# Measures a two-dimension pivot table and computes the width of every column, the layout a console renderer draws from.
+#
+# It is built from the pivot as a list of rows: a header row (the row labels, one dim1|dim2 header
+# per data column, the total label), the data rows and a row of totals. It measures the content into
+# aContentDimensions, then turns measures and settings into aCalculatedLayout; both are attributes
+# you read directly. The settings are in aSettings (MinCellWidth, MaxCellWidth, MaxHeaderWidth,
+# DefaultPadding, CellGrowthRatio and others), and SetSetting recomputes after each change. Known
+# limits: it needs exactly two column dimensions, and today the width of a data column ignores its
+# content, which the warnings on CalculateLayout and MeasureContentDimensions explain.
+#
+#   receiver   o1 = new TableDisplayConfig([ [ "Dept", "2024|Q1", "2024|Q2", "Total" ], [ "Sales",
+#              100, 200, 300 ], [ "Support", 50, 60, 110 ], [ "Total", 150, 260, 410 ] ], [ "Dept"
+#              ], [ "Year", "Quarter" ], "Total")
+#   example    ? @@( o1.GetUniqueColumnDimensionValues() )
+#              #--> [ [ "2024" ], [ "Q1", "Q2" ] ]
+#              ? @@( o1.aCalculatedLayout[:RowLabelWidths] )
+#              #--> [ 11 ]
+#              ? o1.aCalculatedLayout[:TotalColumnWidth]
+#              #--> 8
+#              o1.SetSetting(:MinCellWidth, 8)
+#              ? o1.aSettings[:MinCellWidth]
+#              #--> 8
+#   see        TableRenderer, TableConfigManager, TableThemeManager, stzPivotTable
+class TableDisplayConfig
+    
+    # Container for all configuration and dynamic calculations
+    
+    # Basic display settings
+    vSettings = [
+        [:mincellwidth, 5],    # Minimum width for any cell
+        [:maxcellwidth, 20],   # Maximum width for data cells
+        [:maxheaderwidth, 30],   # Maximum width for header cells
+        [:defaultpadding, 1],    # Default cell padding (both sides)
+        [:cellgrowthratio, 1.2],  # How much larger than content cells should be
+        [:rowlabelgrowthratio, 1.5],  # How much extra space for row labels vs content
+        [:totallabeloffset, 5],    # Offset for total labels
+        [:emptyrowheight, 1],    # Height of empty separator rows
+        [:headertoppadding, 1],    # Space before headers
+        [:outerpadding, 1],    # Padding outside table edges
+        [:maxtablewidth, 120],  # Maximum total table width (0 = no limit)
+        [:autoadjustwidths, 1], # Whether to dynamically adjust widths
+        [:balancecolumns, 1], # Whether to balance column widths
+        [:expandtocontent, 1]  # Whether cells expand to fit content
+    ]
+    
+    # Content-specific measurements (calculated dynamically)
+    vContentDimensions = [
+        [:rowlabels, []],   # Width measurements for row labels
+        [:columndimvalues, []],   # Lists of dimension values for columns
+        [:columnheaders, []],   # Width measurements for column headers
+        [:datacells, []],   # Width measurements for data cells
+        [:totallabels, []],   # Width measurements for total labels
+        [:totalcells, []]    # Width measurements for total cells
+    ]
+    
+    # Final calculated dimensions (used for rendering)
+    vCalculatedLayout = [
+        [:rowlabelwidths, []],   # Final widths for row label columns
+        [:datacolumnwidths, []],   # Final widths for data columns (by dimension)
+        [:totalcolumnwidth, 0],    # Final width for total column
+        [:rowlabelsectionwidth, 0],   # Total width of row label section
+        [:tablewidth, 0],    # Total width of entire table
+        [:leftpadding, 0],    # Left padding for entire table
+        [:headerrowheight, 0],    # Height of header rows
+        [:borderwidthoffsets, []]    # Offsets for border positioning
+    ]
+    
+    # Separators and decorators
+    vDecorators = [
+        [:rowlabelseparator, " | "], # Separator between row labels
+        [:cellseparator, " │ "], # Separator between cells
+        [:borderchars, [
+            [:topleft, "╭"],
+            [:topright, "╮"],
+            [:bottomleft, "╰"], 
+            [:bottomright, "╯"],
+            [:horizontal, "─"],
+            [:vertical, "│"],
+            [:cross, "┼"],
+            [:teedown, "┬"],
+            [:teeup, "┴"],
+            [:teeright, "├"],
+            [:teeleft, "┤"]
+        ]]
+    ]
+    
+    # Data/formatting references
+    xPivotData = []        # Reference to pivot table data
+    xRowLabels = []        # Row dimension labels
+    xColLabels = []        # Column dimension labels
+    tTotalLabel = ""       # Label used for totals
+    bShowTotalRow = true   # Whether to show totals row
+    bShowTotalColumn = true # Whether to show totals column
+    
+    # Builds the layout of a console pivot table from its data: measures the content, then computes every width.
+    #
+    #   xPivotTable   the pivot as a list of rows: a header row (the row labels, then one header per
+    #                 data column holding the two column values joined by a vertical bar, such as
+    #                 2024 then Q1, then the total label), the data rows, and a last row of totals
+    #   xRowDims      the names of the row dimensions
+    #   xColDims      the names of the two column dimensions
+    #   xTotalLbl     the label of the total column and of the total row
+    #   returns       nothing; the object is built
+    #   note          the measures land in aContentDimensions and the final widths in
+    #                 aCalculatedLayout, two attributes you can read
+    #   warning       it needs exactly two column dimensions: one raises error R2, an empty pivot
+    #                 raises it too, and a third is ignored
+    #   see           MeasureContentDimensions, CalculateLayout
+    #@ aka  Initialize with pivot table data
+    def init(xPivotTable, xRowDims, xColDims, xTotalLbl)
+        xPivotData = xPivotTable
+        xRowLabels = xRowDims
+        xColLabels = xColDims
+        tTotalLabel = xTotalLbl
+        
+        # Perform initial measurements
+        MeasureContentDimensions()
+        CalculateLayout()
+        return this
+    end
+    # Measures the natural width of the row labels, column headers, data cells and totals, and stores them in aContentDimensions.
+    #
+    #   returns    nothing
+    #   warning    the width kept for a data column is that of the LAST data row, not the widest: a
+    #              column holding 20 and then 2 is stored as 1 wide; the test that should keep the
+    #              maximum asks whether a number is a hashlist, which is always false
+    #   see        CalculateLayout, Recalculate
+    #@ aka  1. Measure all content to determine natural sizes
+    def MeasureContentDimensions
+        vContentDimensions[:rowlabels] = []
+        vContentDimensions[:columndimvalues] = []
+        vContentDimensions[:columnheaders] = []
+        vContentDimensions[:datacells] = []
+        vContentDimensions[:totallabels] = []
+        vContentDimensions[:totalcells] = []
+        
+        # 1.1 Analyze row labels
+        nRowLabelsLen2 = Len(xRowLabels)
+        for i = 1 to nRowLabelsLen2
+            tLabel = xRowLabels[i]
+            nWidth = StzLen(tLabel)
+            
+            # Find max width of actual data in this column
+            nMaxDataWidth = nWidth
+            nPivotDataLen5 = Len(xPivotData)
+            for r = 2 to nPivotDataLen5
+                nValueWidth = StzLen(xPivotData[r][i])
+                if nValueWidth > nMaxDataWidth
+                    nMaxDataWidth = nValueWidth
+                end
+            end
+            
+            # Store both label width and max content width
+            Add(vContentDimensions[:rowlabels], [
+                [:label, tLabel],
+                [:labelwidth, nWidth],
+                [:maxcontentwidth, nMaxDataWidth],
+                [:finalwidth, 0]  # Will be calculated later
+            ])
+        end
+        
+        # 1.2 Extract and measure column dimension values
+        xColumnValues = GetUniqueColumnDimensionValues()
+        vContentDimensions[:columndimvalues] = xColumnValues
+        
+        # 1.3 Measure column headers
+        xColumnHeaders = []
+        nColLabelsLen = Len(xColLabels)
+        for i = 1 to nColLabelsLen
+            tLabel = xColLabels[i]
+            nWidth = StzLen(tLabel)
+            
+            # For each value in this dimension, measure width
+            xColumnValuesi1 = xColumnValues[i]
+            nColumnValuesi1Len = Len(xColumnValuesi1)
+            for iLoopColumnValuesi1 = 1 to nColumnValuesi1Len
+            	tValue = xColumnValuesi1[iLoopColumnValuesi1]
+                nValueWidth = StzLen(tValue)
+                if nValueWidth > nWidth
+                    nWidth = nValueWidth
+                end
+            end
+            
+            Add(xColumnHeaders, [
+                [:label, tLabel],
+                [:width, nWidth]
+            ])
+        end
+        vContentDimensions[:columnheaders] = xColumnHeaders
+        
+        # 1.4 Measure data cells
+        # Create a map to store maximum width for each column combination
+        xDataWidths = []
+        
+        # Process all data rows
+        nPivotDataLen4 = Len(xPivotData)
+        for r = 2 to nPivotDataLen4 - 1  # Skip header and total rows
+            nPivotData1Len4 = Len(xPivotData[1])
+            for c = Len(xRowLabels) + 1 to nPivotData1Len4 - 1  # Skip row labels and total column
+                tHeader = xPivotData[1][c]
+                if tHeader = tTotalLabel  # Skip total columns
+                    loop
+                end
+                
+                # Get the cell value and measure it
+                tValue = String(xPivotData[r][c])
+                nWidth = StzLen(tValue)
+                
+                # Store in our map with the header as key
+                if nWidth > 0  # Only store non-empty cells
+                    if not StzIsTrue(@IsHashList(xDataWidths[tHeader]))
+                        xDataWidths[tHeader] = 0
+                    end
+                    
+                    if nWidth > xDataWidths[tHeader]
+                        xDataWidths[tHeader] = nWidth
+                    end
+                end
+            end
+        end
+        
+        vContentDimensions[:datacells] = xDataWidths
+        
+        # 1.5 Measure total labels and cells
+        nTotalLabelWidth = StzLen(tTotalLabel)
+        vContentDimensions[:totallabels] = [
+            [:label, tTotalLabel],
+            [:width, nTotalLabelWidth]
+        ]
+        
+        # Measure total cells (rightmost column)
+        nMaxTotalWidth = 0
+        if bShowTotalColumn
+            nPivotDataLen3 = Len(xPivotData)
+            for r = 2 to nPivotDataLen3
+                nCol = Len(xPivotData[r])
+                tValue = String(xPivotData[r][nCol])
+                nWidth = StzLen(tValue)
+                
+                if nWidth > nMaxTotalWidth
+                    nMaxTotalWidth = nWidth
+                end
+            end
+        end
+        
+        vContentDimensions[:totalcells] = [
+            [:width, nMaxTotalWidth]
+        ]
+    end
+    # Returns the distinct values of each column dimension, read from the two-part headers of the pivot.
+    #
+    #   returns    a list with one list of text per column dimension, in the order of first
+    #              appearance
+    #   see        MeasureContentDimensions, GetDimensionGroupWidth
+    #@ aka  Helper: Get unique values for each column dimension
+    def GetUniqueColumnDimensionValues
+        xResult = []
+        nColLabelCount = Len(xColLabels)
+        
+        # Initialize arrays for each dimension
+        for i = 1 to nColLabelCount
+            xResult + []
+        end
+        
+        # Extract unique values for each column dimension
+        for i = 1 to nColLabelCount
+            xUnique = []
+            nPivotDataLen2 = Len(xPivotData)
+            for r = 2 to nPivotDataLen2
+                nPivotData1Len3 = Len(xPivotData[1])
+                for c = Len(xRowLabels) + 1 to nPivotData1Len3
+                    tHeader = xPivotData[1][c]
+                    if tHeader = tTotalLabel
+                        loop
+                    end
+                    
+                    xParts = ring_split(tHeader, "|")
+                    if Len(xParts) >= i and Find(xUnique, xParts[i]) = 0
+                        xUnique + xParts[i]
+                    end
+                end
+            end
+            xResult[i] = xUnique
+        end
+        
+        return xResult
+    end
+    # Computes the final widths from the measures and the settings, and stores them in aCalculatedLayout.
+    #
+    #   returns    nothing
+    #   warning    the measured data-cell widths are never used: each data column gets the
+    #              MinCellWidth setting grown by CellGrowthRatio plus padding, however wide its
+    #              content, because the lookup asks whether a number is a hashlist; row labels and
+    #              the total column do use their measures
+    #   see        MeasureContentDimensions, Recalculate, SetSetting
+    #@ aka  2. Calculate final layout dimensions based on content and settings
+    def CalculateLayout
+        # 2.1 Calculate row label widths
+        xFinalRowWidths = []
+        nRowLabelSectionWidth = 0
+        
+        nContentDimensionsRowLabelsLen = Len(vContentDimensions[:rowlabels])
+        for i = 1 to nContentDimensionsRowLabelsLen
+            xItem = vContentDimensions[:rowlabels][i]
+            
+            # Calculate width with growth ratio and constraints
+            nWidth = Max([ xItem[:labelwidth], xItem[:maxcontentwidth] ])
+            nWidth = Ceil(nWidth * vSettings[:rowlabelgrowthratio])
+            
+            # Apply min/max constraints
+            nWidth = Max([ nWidth, vSettings[:mincellwidth] ])
+            nWidth = Min([ nWidth, vSettings[:maxheaderwidth] ])
+            
+            # Update item's final width
+            vContentDimensions[:rowlabels][i][:finalwidth] = nWidth
+            xFinalRowWidths + nWidth
+            
+            # Add to section width (including separators)
+            nRowLabelSectionWidth += nWidth
+            if i < Len(vContentDimensions[:rowlabels])
+                nRowLabelSectionWidth += StzLen(vDecorators[:rowlabelseparator])
+            end
+        end
+        
+        vCalculatedLayout[:rowlabelwidths] = xFinalRowWidths
+        vCalculatedLayout[:rowlabelsectionwidth] = nRowLabelSectionWidth
+        
+        # 2.2 Calculate data column widths based on dimension combinations
+        xFinalDataWidths = []
+        xDimWidthSums = []  # Width sums for each primary dimension group
+        
+        # Get dimension values
+        xColDimValues = vContentDimensions[:columndimvalues]
+        
+        # Create a map for each dimension combination
+        xColDimValues16 = xColDimValues[1]
+        nColDimValues16Len = Len(xColDimValues16)
+        for iLoopColDimValues16 = 1 to nColDimValues16Len
+        	xDim1 = xColDimValues16[iLoopColDimValues16]
+            nGroupWidth = 0
+            
+            xColDimValues28 = xColDimValues[2]
+            nColDimValues28Len = Len(xColDimValues28)
+            for iLoopColDimValues28 = 1 to nColDimValues28Len
+            	xDim2 = xColDimValues28[iLoopColDimValues28]
+                tKey = String(xDim1) + "|" + String(xDim2)
+                
+                # Get measured content width or minimum width
+                nWidth = vSettings[:mincellwidth]
+                if StzIsTrue(@IsHashList(vContentDimensions[:datacells][tKey]))
+                    nWidth = vContentDimensions[:datacells][tKey]
+                end
+                
+                # Apply growth ratio and constraints
+                nWidth = Ceil(nWidth * vSettings[:cellgrowthratio])
+                nWidth = Max([ nWidth, vSettings[:mincellwidth] ])
+                nWidth = Min([ nWidth, vSettings[:maxcellwidth] ])
+                
+                # Add padding on both sides
+                nPaddedWidth = nWidth + (2 * vSettings[:defaultpadding])
+                
+                # Store the final width
+                if not StzIsTrue(@IsHashList(xFinalDataWidths[tKey]))
+                    xFinalDataWidths[tKey] = nPaddedWidth
+                else
+                    xFinalDataWidths[tKey] = nPaddedWidth
+                end
+                
+                nGroupWidth += nPaddedWidth
+            end
+            
+            # Account for separators within the group
+            if Len(xColDimValues[2]) > 1
+                nGroupWidth += (Len(xColDimValues[2]) - 1)
+            end
+            
+            xDimWidthSums + nGroupWidth
+        end
+        
+        vCalculatedLayout[:datacolumnwidths] = xFinalDataWidths
+        
+        # 2.3 Calculate total column width
+        nTotalColumnWidth = 0
+        if bShowTotalColumn
+            nWidth = Max([
+                vContentDimensions[:totallabels][:width],
+                vContentDimensions[:totalcells][:width]
+            ])
+            
+            # Apply growth and constraints
+            nWidth = Ceil(nWidth * vSettings[:cellgrowthratio])
+            nWidth = Max([ nWidth, vSettings[:mincellwidth] ])
+            nWidth = Min([ nWidth, vSettings[:maxcellwidth] ])
+            
+            # Add padding
+            nTotalColumnWidth = nWidth + (2 * vSettings[:defaultpadding])
+        end
+        
+        vCalculatedLayout[:totalcolumnwidth] = nTotalColumnWidth
+        
+        # 2.4 Calculate overall table width and adjustments
+        nTableWidth = nRowLabelSectionWidth
+        
+        # Add width for each dimension group
+        nDimWidthSumsLen2 = Len(xDimWidthSums)
+        for i = 1 to nDimWidthSumsLen2
+            nTableWidth += xDimWidthSums[i]
+            if i < Len(xDimWidthSums)
+                nTableWidth += 1  # Separator between dimension groups
+            end
+        end
+        
+        # Add total column if enabled
+        if bShowTotalColumn
+            nTableWidth += nTotalColumnWidth + 1  # Include separator
+        end
+        
+        # Add outer border characters
+        nTableWidth += 2  # Left and right borders
+        
+        vCalculatedLayout[:tablewidth] = nTableWidth
+        
+        # Calculate left padding
+        nLeftPadding = vSettings[:outerpadding]
+        if vSettings[:maxtablewidth] > 0 and nTableWidth < vSettings[:maxtablewidth]
+            nLeftPadding = Floor((vSettings[:maxtablewidth] - nTableWidth) / 2)
+        end
+        
+        vCalculatedLayout[:leftpadding] = nLeftPadding
+        
+        # 2.5 Calculate border width offsets for alignment
+        # This helps with complex border rendering
+        xBorderOffsets = []
+        nCurrentOffset = 0
+        
+        # Add row labels section offset
+        nCurrentOffset += nRowLabelSectionWidth + 1  # +1 for the initial border character
+        xBorderOffsets + nCurrentOffset
+        
+        # Add each dimension group offset
+        nDimWidthSumsLen = Len(xDimWidthSums)
+        for i = 1 to nDimWidthSumsLen
+            nCurrentOffset += xDimWidthSums[i] + 1  # +1 for separator
+            xBorderOffsets + nCurrentOffset
+        end
+        
+        vCalculatedLayout[:borderwidthoffsets] = xBorderOffsets
+    end
+    # Returns the width of the data columns under one value of the first column dimension, separators between them included.
+    #
+    #   pxDimIndex  the position, from 1, of a value of the first column dimension, such as 2 for
+    #               the second year of the pivot
+    #   returns     a number: the widths of the group's columns, each with its padding, plus 1 for
+    #               each separator between two of them
+    #   warning     a position that is not a whole number from 1 to the number of values raises an
+    #               error that names the range
+    #   see         GetCellWidth, CalculateLayout
+    #@ aka  Helper: Get the overall width for a specific column dimension group
+    def GetDimensionGroupWidth(pxDimIndex)
+        xColDimValues = vContentDimensions[:columndimvalues]
+        nGroups = 0
+        if Len(xColDimValues) > 0
+            nGroups = Len(xColDimValues[1])
+        end
+        if not IsNumber(pxDimIndex) or pxDimIndex < 1 or pxDimIndex > nGroups or pxDimIndex != Floor(pxDimIndex)
+            StzRaise("TableDisplayConfig.GetDimensionGroupWidth: the group must be a whole number from 1 to " +
+                String(nGroups) + ", the number of values of the first column dimension.")
+        end
+
+        nGroupWidth = 0
+        xDim1 = xColDimValues[1][pxDimIndex]
+        xColDimValues27 = xColDimValues[2]
+        nColDimValues27Len = Len(xColDimValues27)
+        for iLoopColDimValues27 = 1 to nColDimValues27Len
+            xDim2 = xColDimValues27[iLoopColDimValues27]
+            tKey = String(xDim1) + "|" + String(xDim2)
+            nGroupWidth += vCalculatedLayout[:datacolumnwidths][tKey]
+        end
+        if nColDimValues27Len > 1
+            nGroupWidth += (nColDimValues27Len - 1)
+        end
+
+        return nGroupWidth
+    end
+    # Returns the MinCellWidth setting, whatever the pair of values, instead of the width computed for that data column.
+    #
+    #   xDim1      the value of the first column dimension, such as 2024
+    #   xDim2      the value of the second, such as Q1
+    #   returns    a number: the MinCellWidth setting
+    #   warning    the lookup asks whether a width, which is a number, is a hashlist, which is
+    #              always false, so the fallback is always taken; with MinCellWidth 5 it answers 5
+    #              while the layout holds 8
+    #   see        GetLayoutValue, CalculateLayout
+    #@ aka  Helper: Get actual cell width for a specific dimension combination
+    def GetCellWidth(xDim1, xDim2)
+        tKey = String(xDim1) + "|" + String(xDim2)
+        if StzIsTrue(@IsHashList(vCalculatedLayout[:datacolumnwidths][tKey]))
+            return vCalculatedLayout[:datacolumnwidths][tKey]
+        end
+        
+        return vSettings[:mincellwidth]  # Default fallback
+    end
+    # Sets one display setting, then recomputes the layout.
+    #
+    #   tSetting   the name of the setting, such as MinCellWidth or DefaultPadding
+    #   xValue     the new value
+    #   returns    the config itself, so calls chain
+    #   warning    the settings are in aSettings: MinCellWidth, MaxCellWidth, MaxHeaderWidth,
+    #              DefaultPadding, CellGrowthRatio, RowLabelGrowthRatio, MaxTableWidth and others
+    #   see        Recalculate, GetLayoutValue
+    #@ aka  Apply a custom setting
+    def SetSetting(tSetting, xValue)
+        vSettings[tSetting] = xValue
+        # Recalculate on setting change
+        CalculateLayout()
+        return this
+    end
+    # Returns one entry of the computed layout, but only when that entry is itself a hashlist.
+    #
+    #   tKey       the layout key, such as DataColumnWidths or TableWidth
+    #   returns    the hashlist of data column widths for DataColumnWidths; an empty text for every
+    #              other key, numbers and lists included
+    #   warning    TableWidth, TotalColumnWidth, LeftPadding and RowLabelWidths all answer an empty
+    #              text; read aCalculatedLayout directly for them
+    #   see        CalculateLayout, SetSetting
+    #@ aka  Get a specific layout measurement
+    def GetLayoutValue(tKey)
+        if StzIsTrue(@IsHashList(vCalculatedLayout[tKey]))
+            return vCalculatedLayout[tKey]
+        end
+        return ""
+    end
+    # Measures the content again and recomputes the layout, after the data or a setting changed.
+    #
+    #   returns    the config itself, so calls chain
+    #   see        MeasureContentDimensions, CalculateLayout
+    #@ aka  Update all calculations based on current data
+    def Recalculate
+        MeasureContentDimensions()
+        CalculateLayout()
+        return this
+    end
+    # Prints the computed dimensions: row label widths, data column widths, total column, table width and left padding.
+    #
+    #   returns    nothing; it prints
+    #   warning    the Data Column Widths part prints no line today, for the same hashlist test as
+    #              GetCellWidth
+    #   see        CalculateLayout, GetLayoutValue
+    #@ aka  Debug function to show all calculated dimensions
+    def DebugLayout
+        FWrite(stdout, "=== TABLE LAYOUT DEBUG ===" + Char(10))
+        FWrite(stdout, "Row Label Section Width: " + vCalculatedLayout[:rowlabelsectionwidth] + Char(10))
+        FWrite(stdout, "Row Label Widths: " + Char(10))
+        nCalculatedLayoutRowLabelWidthsLen = Len(vCalculatedLayout[:rowlabelwidths])
+        for i = 1 to nCalculatedLayoutRowLabelWidthsLen
+            FWrite(stdout, "  " + String(xRowLabels[i]) + ": " + String(vCalculatedLayout[:rowlabelwidths][i]) + Char(10))
+        end
+        
+        FWrite(stdout, "Data Column Widths: " + Char(10))
+        xColDimValues = vContentDimensions[:columndimvalues]
+        xColDimValues14 = xColDimValues[1]
+        nColDimValues14Len = Len(xColDimValues14)
+        for iLoopColDimValues14 = 1 to nColDimValues14Len
+        	xDim1 = xColDimValues14[iLoopColDimValues14]
+            xColDimValues26 = xColDimValues[2]
+            nColDimValues26Len = Len(xColDimValues26)
+            for iLoopColDimValues26 = 1 to nColDimValues26Len
+            	xDim2 = xColDimValues26[iLoopColDimValues26]
+                tKey = String(xDim1) + "|" + String(xDim2)
+                if StzIsTrue(@IsHashList(vCalculatedLayout[:datacolumnwidths][tKey]))
+                    FWrite(stdout, "  " + tKey + ": " + vCalculatedLayout[:datacolumnwidths][tKey] + Char(10))
+                end
+            end
+        end
+        
+        FWrite(stdout, "Total Column Width: " + vCalculatedLayout[:totalcolumnwidth] + Char(10))
+        FWrite(stdout, "Total Table Width: " + vCalculatedLayout[:tablewidth] + Char(10))
+        FWrite(stdout, "Left Padding: " + vCalculatedLayout[:leftpadding] + Char(10))
+        FWrite(stdout, "=========================" + Char(10))
+end
+    end
+  # End of TableDisplayConfig class
+
+# 2. RENDERING ENGINE
+# ==================
+
+# Prints a pivot table as text from a TableDisplayConfig: borders, two header lines, the data rows and the total row.
+#
+# It reads the widths already computed by the config and prints with the question-mark statement,
+# one line at a time, using box-drawing characters that a theme can swap for plain ones. It keeps a
+# copy of the config it is given, so build it after the settings are final. Today the printed table
+# does not line up: the header block is narrower than the data rows and the total row falls below
+# the bottom border (see the warning on RenderTable).
+#
+#   receiver   o1 = new TableRenderer(new TableDisplayConfig([ [ "Dept", "2024|Q1", "2024|Q2",
+#              "Total" ], [ "Sales", 100, 200, 300 ], [ "Support", 50, 60, 110 ], [ "Total", 150,
+#              260, 410 ] ], [ "Dept" ], [ "Year", "Quarter" ], "Total"))
+#   example    ? classname(o1)
+#              #--> tablerenderer
+#   see        TableDisplayConfig, TableThemeManager
+class TableRenderer
+    
+    # Configuration object reference
+    oConfig = ""
+    
+    # Builds a renderer over a table layout, to print the pivot table as text.
+    #
+    #   oTableConfig   the TableDisplayConfig that holds the data, the settings and the computed
+    #                  widths
+    #   returns        nothing; the object is built
+    #   warning        the renderer keeps a COPY of the config: a setting changed on your own config
+    #                  afterwards does not reach it, so build the renderer after the settings are
+    #                  final
+    #   see            RenderTable, TableDisplayConfig
+    #@ aka  Initialize with configuration object
+    def init(oTableConfig)
+        oConfig = oTableConfig
+        return this
+    end
+    # Prints the whole table: the headers, the data rows and the footer.
+    #
+    #   returns    nothing; it prints
+    #   warning    the printed table does not line up today: the top border and the two header lines
+    #              are as wide as the column groups alone, narrower than the data rows, the
+    #              separators of the headers do not sit above those of the rows, and the grand-total
+    #              row is printed under the bottom border; the same on two different pivots
+    #   see        RenderTableHeaders, RenderDataRows, RenderTableFooter
+    #@ aka  Render the complete table
+    def RenderTable
+        RenderTableHeaders()
+        RenderDataRows()
+        RenderTableFooter()
+        return this
+    end
+    # Prints the top border, the two header lines (first and second column dimension), and the separator above the data rows.
+    #
+    #   returns    nothing; it prints
+    #   warning    the widths used for each data column come from a lookup that always falls back to
+    #              MinCellWidth, so these lines are narrower than the data rows under them
+    #   see        RenderTable, RenderDataRows
+    #@ aka  1. Render table headers
+    def RenderTableHeaders
+        # Extract needed values from config
+        xColDimValues = oConfig.vContentDimensions[:columndimvalues]
+        xRowWidths = oConfig.vCalculatedLayout[:rowlabelwidths]
+        xDataColumnWidths = oConfig.vCalculatedLayout[:datacolumnwidths]
+        nTotalColWidth = oConfig.vCalculatedLayout[:totalcolumnwidth]
+        nLeftPadding = oConfig.vCalculatedLayout[:leftpadding]
+        nRowLabelSectionWidth = oConfig.vCalculatedLayout[:rowlabelsectionwidth]
+        xBorderChars = oConfig.vDecorators[:borderchars]
+        
+        # Add top padding
+        FWrite(stdout, Char(10) + Copy(Char(10), oConfig.vSettings[:headertoppadding] - 1))
+        
+        # 1.1 Top border
+        tLeftPad = Copy(" ", nLeftPadding)
+        tTopBorder = tLeftPad + xBorderChars[:topleft]
+        
+        # Add horizontal lines for each column group
+        nColDimValues1Len8 = Len(xColDimValues[1])
+        for i = 1 to nColDimValues1Len8
+            # Calculate width for this dimension group
+            nGroupWidth = 0
+            xColDimValues25 = xColDimValues[2]
+            nColDimValues25Len = Len(xColDimValues25)
+            for iLoopColDimValues25 = 1 to nColDimValues25Len
+            	xDim2 = xColDimValues25[iLoopColDimValues25]
+                tKey = String(xColDimValues[1][i]) + "|" + String(xDim2)
+                if StzIsTrue(@IsHashList(xDataColumnWidths[tKey]))
+                    nGroupWidth += xDataColumnWidths[tKey]
+                else
+                    nGroupWidth += oConfig.vSettings[:mincellwidth]
+                end
+            end
+            
+            # Add separator spaces
+            if Len(xColDimValues[2]) > 1
+                nGroupWidth += Len(xColDimValues[2]) - 1
+            end
+            
+            tTopBorder += Copy(xBorderChars[:horizontal], nGroupWidth)
+            
+            if i < Len(xColDimValues[1])
+                tTopBorder += String(xBorderChars[:teedown])
+            end
+        end
+        
+        tTopBorder += String(xBorderChars[:topright])
+        ? tTopBorder
+        
+        # 1.2 First header row - first dimension
+        tHeader1 = tLeftPad + xBorderChars[:vertical]
+        
+        nColDimValues1Len7 = Len(xColDimValues[1])
+        for i = 1 to nColDimValues1Len7
+            xDim1 = xColDimValues[1][i]
+            
+            # Calculate width for this dimension group
+            nGroupWidth = 0
+            xColDimValues24 = xColDimValues[2]
+            nColDimValues24Len = Len(xColDimValues24)
+            for iLoopColDimValues24 = 1 to nColDimValues24Len
+            	xDim2 = xColDimValues24[iLoopColDimValues24]
+                tKey = String(xDim1) + "|" + String(xDim2)
+                if StzIsTrue(@IsHashList(xDataColumnWidths[tKey]))
+                    nGroupWidth += xDataColumnWidths[tKey]
+                else
+                    nGroupWidth += oConfig.vSettings[:mincellwidth]
+                end
+            end
+            
+            # Add separator spaces
+            if Len(xColDimValues[2]) > 1
+                nGroupWidth += Len(xColDimValues[2]) - 1
+            end
+            
+            tCell = _center(xDim1, nGroupWidth)
+            tHeader1 += tCell + xBorderChars[:vertical]
+        end
+        
+        ? tHeader1
+        
+        # 1.3 Separator after first header
+        tSep1 = tLeftPad + xBorderChars[:vertical]
+        
+        nColDimValues1Len6 = Len(xColDimValues[1])
+        for i = 1 to nColDimValues1Len6
+            xDim1 = xColDimValues[1][i]
+            tSep = ""
+            
+            # Add horizontal lines for each subcolumn
+            nColDimValues2Len6 = Len(xColDimValues[2])
+            for j = 1 to nColDimValues2Len6
+                xDim2 = xColDimValues[2][j]
+                tKey = String(xDim1) + "|" + String(xDim2)
+                
+                nWidth = oConfig.vSettings[:mincellwidth]
+                if StzIsTrue(@IsHashList(xDataColumnWidths[tKey]))
+                    nWidth = xDataColumnWidths[tKey]
+                end
+                
+                tSep += Copy(xBorderChars[:horizontal], nWidth)
+                
+                if j < Len(xColDimValues[2])
+                    tSep += String(xBorderChars[:teedown])
+                end
+            end
+            
+            tSep1 += tSep
+            
+            if i < Len(xColDimValues[1])
+                tSep1 += String(xBorderChars[:cross])
+            end
+        end
+        
+        tSep1 += String(xBorderChars[:vertical])
+        ? tSep1
+        
+        # 1.4 Second header row with row labels and second dimension
+        nHeaderPadding = oConfig.vSettings[:defaultpadding]
+        tHeader2 = Copy(" ", nLeftPadding - nRowLabelSectionWidth)
+        
+        # Add row labels with separators
+        nConfigaRowLabelsLen = Len(oConfig.xRowLabels)
+        for i = 1 to nConfigaRowLabelsLen
+            tLabel = _center(oConfig.xRowLabels[i], xRowWidths[i])
+            tHeader2 += tLabel
+            
+            if i < Len(oConfig.xRowLabels)
+                tHeader2 += oConfig.vDecorators[:rowlabelseparator]
+            end
+        end
+        
+        tHeader2 += String(xBorderChars[:vertical])
+        
+        # Add second dimension values
+        nColDimValues1Len5 = Len(xColDimValues[1])
+        for xDim1Idx = 1 to nColDimValues1Len5
+            xDim1 = xColDimValues[1][xDim1Idx]
+            
+            nColDimValues2Len5 = Len(xColDimValues[2])
+            for nDim2Idx = 1 to nColDimValues2Len5
+                xDim2 = xColDimValues[2][nDim2Idx]
+                tKey = String(xDim1) + "|" + String(xDim2)
+                
+                nWidth = oConfig.vSettings[:mincellwidth]
+                if StzIsTrue(@IsHashList(xDataColumnWidths[tKey]))
+                    nWidth = xDataColumnWidths[tKey]
+                end
+                
+                tHeader2 += " " + _center(xDim2, nWidth - nHeaderPadding)
+                
+                if nDim2Idx < Len(xColDimValues[2])
+                    tHeader2 += String(xBorderChars[:vertical])
+                end
+            end
+            
+            tHeader2 += " " + String(xBorderChars[:vertical])
+        end
+        
+        # Add AVERAGE/TOTAL header if enabled
+        if oConfig.bShowTotalColumn
+            tHeader2 += " " + _center(oConfig.tTotalLabel, nTotalColWidth - nHeaderPadding)
+            tHeader2 += " " + String(xBorderChars[:vertical])
+        end
+        
+        ? tHeader2
+        
+        # 1.5 Main separator before data rows
+        tMainSep = xBorderChars[:teeright] + Copy(xBorderChars[:horizontal], nRowLabelSectionWidth) + xBorderChars[:cross]
+        
+        nColDimValues1Len4 = Len(xColDimValues[1])
+        for i = 1 to nColDimValues1Len4
+            xDim1 = xColDimValues[1][i]
+            nGroupWidth = 0
+            
+            nColDimValues2Len4 = Len(xColDimValues[2])
+            for j = 1 to nColDimValues2Len4
+                xDim2 = xColDimValues[2][j]
+                tKey = String(xDim1) + "|" + String(xDim2)
+                
+                nWidth = oConfig.vSettings[:mincellwidth]
+                if StzIsTrue(@IsHashList(xDataColumnWidths[tKey]))
+                    nWidth = xDataColumnWidths[tKey]
+                end
+                
+                nGroupWidth += nWidth
+                
+                if j < Len(xColDimValues[2])
+                    nGroupWidth += 1  # For separator
+                end
+            end
+            
+            tMainSep += Copy(xBorderChars[:horizontal], nGroupWidth)
+            
+            if i < Len(xColDimValues[1])
+                tMainSep += String(xBorderChars[:cross])
+            end
+        end
+        
+        if oConfig.bShowTotalColumn
+            tMainSep += xBorderChars[:cross] + Copy(xBorderChars[:horizontal], nTotalColWidth) + xBorderChars[:teeleft]
+        else
+            tMainSep += String(xBorderChars[:teeleft])
+        end
+        
+        # Add left padding to the main separator
+        tMainSep = Copy(" ", nLeftPadding - 1) + tMainSep
+        ? tMainSep
+    end
+    # Prints one line per data row, with the first row label shown only when it changes and an empty line between two groups.
+    #
+    #   returns    nothing; it prints
+    #   warning    it shows at most two row labels per line, and groups by the first
+    #   see        RenderTable, RenderEmptyRow
+    #@ aka  2. Render data rows
+    def RenderDataRows
+        # Extract needed values from config
+        xColDimValues = oConfig.vContentDimensions[:columndimvalues]
+        xRowWidths = oConfig.vCalculatedLayout[:rowlabelwidths]
+        xDataColumnWidths = oConfig.vCalculatedLayout[:datacolumnwidths]
+        nTotalColWidth = oConfig.vCalculatedLayout[:totalcolumnwidth]
+        nLeftPadding = oConfig.vCalculatedLayout[:leftpadding]
+        nRowLabelSectionWidth = oConfig.vCalculatedLayout[:rowlabelsectionwidth]
+        xBorderChars = oConfig.vDecorators[:borderchars]
+        xPivotData = oConfig.xPivotData
+        
+        tCurrentDept = ""  # Track current department for grouping
+        
+        nPivotDataLen = Len(xPivotData)
+        for r = 2 to nPivotDataLen - 1  # Skip header and total row
+            # Check if this is a new department
+            if xPivotData[r][1] != tCurrentDept
+                tCurrentDept = xPivotData[r][1]
+                
+                # Insert empty row between departments (except for first dept)
+                if r > 2
+                    RenderEmptyRow()
+                end
+                
+                # Start row with department
+                tRowStart = Copy(" ", nLeftPadding) + String(xBorderChars[:vertical]) + " "
+                tRowData = _padRight(tCurrentDept, xRowWidths[1] - oConfig.vSettings[:defaultpadding])
+            else
+                # Empty department column for same department
+                tRowStart = Copy(" ", nLeftPadding) + String(xBorderChars[:vertical]) + " "
+                tRowData = Copy(" ", xRowWidths[1] - oConfig.vSettings[:defaultpadding])
+            end
+            
+            # Add location if we have it
+            if Len(oConfig.xRowLabels) > 1
+                tRowData += " " + oConfig.vDecorators[:rowlabelseparator] + " "
+                tRowData += _padRight(xPivotData[r][2], xRowWidths[2] - oConfig.vSettings[:defaultpadding])
+            end
+            
+            # Pad to full row label section width if needed
+            while StzLen(tRowData) < nRowLabelSectionWidth
+                tRowData += " "
+            end
+            
+            tRowData = tRowStart + tRowData + " " + String(xBorderChars[:vertical])
+            
+            # Add data cells for each dimension combination
+            nColDimValues1Len3 = Len(xColDimValues[1])
+            for xDim1Idx = 1 to nColDimValues1Len3
+                xDim1 = xColDimValues[1][xDim1Idx]
+                
+                nColDimValues2Len3 = Len(xColDimValues[2])
+                for nDim2Idx = 1 to nColDimValues2Len3
+                    xDim2 = xColDimValues[2][nDim2Idx]
+                    tKey = String(xDim1) + "|" + String(xDim2)
+                    
+                    # Find column index for this combination
+                    nColIndex = 0
+                    nPivotData1Len2 = Len(xPivotData[1])
+                    for c = Len(oConfig.xRowLabels) + 1 to nPivotData1Len2
+                        if xPivotData[1][c] = tKey
+                            nColIndex = c
+                            exit
+                        end
+                    end
+                    
+                    nCellWidth = oConfig.vSettings[:mincellwidth]
+                    if StzIsTrue(@IsHashList(xDataColumnWidths[tKey]))
+                        nCellWidth = xDataColumnWidths[tKey]
+                    end
+                    
+                    # Add data with proper padding
+                    if nColIndex > 0
+                        tValue = String(xPivotData[r][nColIndex])
+                        if StzLen(tValue) > 0
+                            tRowData += " " + this._padLeft(tValue, nCellWidth - oConfig.vSettings[:defaultpadding])
+                        else
+                            tRowData += " " + Copy(" ", nCellWidth - oConfig.vSettings[:defaultpadding])
+                        end
+                    else
+                        tRowData += " " + Copy(" ", nCellWidth - oConfig.vSettings[:defaultpadding])
+                    end
+                    
+                    if nDim2Idx < Len(xColDimValues[2])
+                        tRowData += " " + String(xBorderChars[:vertical])
+                    end
+                end
+                
+                tRowData += " " + String(xBorderChars[:vertical])
+            end
+            
+            # Add total column if enabled
+            if oConfig.bShowTotalColumn
+                nTotalCol = Len(xPivotData[r])
+                tTotal = String(xPivotData[r][nTotalCol])
+                
+                tRowData += " " + this._padLeft(tTotal, nTotalColWidth - oConfig.vSettings[:defaultpadding])
+                tRowData += " " + String(xBorderChars[:vertical])
+            end
+            
+            ? tRowData
+        end
+    end
+    # Prints one blank line inside the table's side borders, used between two groups of rows.
+    #
+    #   returns    nothing; it prints
+    #   see        RenderDataRows
+    #@ aka  3. Render empty row (for visual separation)
+    def RenderEmptyRow
+        nLeftPadding = oConfig.vCalculatedLayout[:leftpadding]
+        nTableWidth = oConfig.vCalculatedLayout[:tablewidth]
+        xBorderChars = oConfig.vDecorators[:borderchars]
+        
+        tEmptyRow = Copy(" ", nLeftPadding) + xBorderChars[:vertical]
+        tEmptyRow += Copy(" ", nTableWidth - 2)  # -2 for the left and right borders
+        tEmptyRow += String(xBorderChars[:vertical])
+        
+        ? tEmptyRow
+    end
+    # Prints the bottom border, then the total row when the config shows it.
+    #
+    #   returns    nothing; it prints
+    #   warning    the total row is printed below the bottom border, without a left border
+    #   see        RenderTable, RenderDataRows
+    #@ aka  4. Render table footer (total row)
+    def RenderTableFooter
+        # Extract needed values from config
+        xColDimValues = oConfig.vContentDimensions[:columndimvalues]
+        xRowWidths = oConfig.vCalculatedLayout[:rowlabelwidths]
+        xDataColumnWidths = oConfig.vCalculatedLayout[:datacolumnwidths]
+        nTotalColWidth = oConfig.vCalculatedLayout[:totalcolumnwidth]
+        nLeftPadding = oConfig.vCalculatedLayout[:leftpadding]
+        nRowLabelSectionWidth = oConfig.vCalculatedLayout[:rowlabelsectionwidth]
+        xBorderChars = oConfig.vDecorators[:borderchars]
+        xPivotData = oConfig.xPivotData
+        
+        # Bottom separator
+        tBottomSep = Copy(" ", nLeftPadding)
+        tBottomSep += xBorderChars[:bottomleft] + Copy(xBorderChars[:horizontal], nRowLabelSectionWidth)
+        
+        nColDimValues1Len2 = Len(xColDimValues[1])
+        for i = 1 to nColDimValues1Len2
+            xDim1 = xColDimValues[1][i]
+            nGroupWidth = 0
+            
+            nColDimValues2Len2 = Len(xColDimValues[2])
+            for j = 1 to nColDimValues2Len2
+                xDim2 = xColDimValues[2][j]
+                tKey = String(xDim1) + "|" + String(xDim2)
+                
+                nWidth = oConfig.vSettings[:mincellwidth]
+                if StzIsTrue(@IsHashList(xDataColumnWidths[tKey]))
+                    nWidth = xDataColumnWidths[tKey]
+                end
+                
+                nGroupWidth += nWidth
+                
+                if j < Len(xColDimValues[2])
+                    nGroupWidth += 1  # For separator
+                end
+            end
+            
+            tBottomSep += String(xBorderChars[:teeup])
+            tBottomSep += Copy(xBorderChars[:horizontal], nGroupWidth)
+        end
+        
+        if oConfig.bShowTotalColumn
+            tBottomSep += String(xBorderChars[:teeup])
+            tBottomSep += Copy(xBorderChars[:horizontal], nTotalColWidth)
+        end
+        
+        tBottomSep += String(xBorderChars[:bottomright])
+        ? tBottomSep
+        
+        # Total row if enabled
+        if oConfig.bShowTotalRow
+            nLastRow = Len(xPivotData)
+            tTotalRow = Copy(" ", nLeftPadding) + oConfig.tTotalLabel
+            
+            # Pad to row label section width
+            while StzLen(tTotalRow) < nLeftPadding + nRowLabelSectionWidth
+                tTotalRow += " "
+            end
+            
+            tTotalRow += " " + String(xBorderChars[:vertical])
+            
+            # Add totals for each dimension combination
+            nColDimValues1Len = Len(xColDimValues[1])
+            for xDim1Idx = 1 to nColDimValues1Len
+                xDim1 = xColDimValues[1][xDim1Idx]
+                
+                nColDimValues2Len = Len(xColDimValues[2])
+                for xDim2Idx = 1 to nColDimValues2Len
+                    xDim2 = xColDimValues[2][xDim2Idx]
+                    tKey = String(xDim1) + "|" + String(xDim2)
+                    
+                    # Find column index for this combination
+                    nColIndex = 0
+                    nPivotData1Len = Len(xPivotData[1])
+                    for c = Len(oConfig.xRowLabels) + 1 to nPivotData1Len
+                        if xPivotData[1][c] = tKey
+                            nColIndex = c
+                            exit
+                        end
+                    end
+                    
+                    nCellWidth = oConfig.vSettings[:mincellwidth]
+                    if StzIsTrue(@IsHashList(xDataColumnWidths[tKey]))
+                        nCellWidth = xDataColumnWidths[tKey]
+                    end
+                    
+                    # Add total value with proper padding
+                    if nColIndex > 0
+                        tValue = String(xPivotData[nLastRow][nColIndex])
+                        if StzLen(tValue) > 0
+                            tTotalRow += " " + this._padLeft(tValue, nCellWidth - oConfig.vSettings[:defaultpadding])
+                        else
+                            tTotalRow += " " + Copy(" ", nCellWidth - oConfig.vSettings[:defaultpadding])
+                        end
+                    else
+                        tTotalRow += " " + Copy(" ", nCellWidth - oConfig.vSettings[:defaultpadding])
+                    end
+                    
+                    if xDim2Idx < Len(xColDimValues[2])
+                        tTotalRow += " " + String(xBorderChars[:vertical])
+                    end
+                end
+                
+                tTotalRow += " " + String(xBorderChars[:vertical])
+            end
+            
+            # Add grand total if enabled
+            if oConfig.bShowTotalColumn
+
+                nTotalCol = Len(xPivotData[nLastRow])
+                tTotal = String(xPivotData[nLastRow][nTotalCol])
+                
+                tTotalRow += " " + this._padLeft(tTotal, nTotalColWidth - oConfig.vSettings[:defaultpadding])
+                tTotalRow += " " + String(xBorderChars[:vertical])
+            end
+            
+            ? tTotalRow
+        end
+    end
+    # Helper: Center text in a fixed width
+    def _center(xText, nWidth)
+        nTextLen = StzLen(xText)
+        if nTextLen >= nWidth
+            return StzLeft(xText, nWidth)
+        end
+        
+        nLeftPad = Floor((nWidth - nTextLen) / 2)
+        nRightPad = nWidth - nTextLen - nLeftPad
+        
+        return Copy(" ", nLeftPad) + xText + Copy(" ", nRightPad)
+    end
+    # Helper: Right pad text to fixed width
+    def _padRight(xText, nWidth)
+        nTextLen = StzLen(xText)
+        if nTextLen >= nWidth
+            return StzLeft(xText, nWidth)
+        end
+        
+        return xText + Copy(" ", nWidth - nTextLen)
+    end
+    # Helper: Left pad text to fixed width
+    def _padLeft(xText, nWidth)
+        nTextLen = StzLen(xText)
+        if nTextLen >= nWidth
+            return StzLeft(xText, nWidth)
+        end
+        
+        return Copy(" ", nWidth - nTextLen) + xText
+end
+    end
+  # End of TableRenderer class
+
+# 3. ENHANCED CONFIGURATION MANAGEMENT
+# ===================================
+
+# Changes the settings of a table layout in batches, exports and imports them, and is meant to fire a callback on change.
+#
+# It works on a copy of the config it is given, readable as its oConfig attribute: a change made
+# through the manager does not reach the config you built it from. The change callback does not fire
+# today and OptimizeLayout has no lasting effect; the warnings on those methods give the causes.
+#
+#   receiver   o1 = new TableConfigManager(new TableDisplayConfig([ [ "Dept", "2024|Q1", "2024|Q2",
+#              "Total" ], [ "Sales", 100, 200, 300 ], [ "Support", 50, 60, 110 ], [ "Total", 150,
+#              260, 410 ] ], [ "Dept" ], [ "Year", "Quarter" ], "Total"))
+#   example    o1.UpdateSettings([ [ :MinCellWidth, 9 ] ])
+#              ? o1.oConfig.aSettings[:MinCellWidth]
+#              #--> 9
+#              ? len(o1.ExportConfig())
+#              #--> 2
+#   see        TableDisplayConfig, TableThemeManager
+class TableConfigManager
+    
+    # Reference to configuration object
+    oConfig = ""
+    
+    # Callback function for events
+    fOnConfigChanged = ""
+    
+    # Builds a manager that changes the settings of a table layout and fires a callback on change.
+    #
+    #   oTableConfig   the TableDisplayConfig to manage
+    #   returns        nothing; the object is built
+    #   warning        the manager keeps a COPY of the config: every change it makes lands on that
+    #                  copy, readable as its oConfig attribute, and your own config stays as it was
+    #   see            UpdateSettings, ImportConfig
+    #@ aka  Initialize with configuration object
+    def init(oTableConfig)
+        oConfig = oTableConfig
+        return this
+    end
+    # Stores a function meant to run after each settings change.
+    #
+    #   fCallback   the function to call, with no argument
+    #   returns     the manager itself, so calls chain
+    #   warning     the callback never runs today: the check compares the type of the stored
+    #               function with BLOCK, and Ring answers STRING for a function value; confirmed on
+    #               UpdateSettings, ImportConfig and OptimizeLayout
+    #   see         UpdateSettings, ImportConfig
+    #@ aka  Set a callback to be called when config changes
+    def SetChangeCallback(fCallback)
+        fOnConfigChanged = fCallback
+        return this
+    end
+    # Applies several settings at once, then recomputes the layout.
+    #
+    #   xNewSettings   a list of [ name, value ] pairs, such as [ [ :MinCellWidth, 9 ] ]
+    #   returns        the manager itself, so calls chain
+    #   warning        it changes the manager's own copy of the config, not yours
+    #   see            ImportConfig, SetChangeCallback
+    #@ aka  Batch update settings
+    def UpdateSettings(xNewSettings)
+        nNewSettings1Len = Len(xNewSettings)
+        for iLoopNewSettings1 = 1 to nNewSettings1Len
+        	xPair = xNewSettings[iLoopNewSettings1]
+            tKey = xPair[1]
+            xValue = xPair[2]										
+            oConfig.SetSetting(tKey, xValue)
+        end
+        
+        # Trigger recalculation
+        oConfig.Recalculate()
+        
+        # Fire callback if set
+        if Type(fOnConfigChanged) = "BLOCK"
+            call fOnConfigChanged()
+        end
+        
+        return this
+    end
+    # Rebalances the computed widths towards their average and scales them down when the table is wider than MaxTableWidth.
+    #
+    #   returns    the manager itself, so calls chain
+    #   warning    it has no lasting effect today: the last step recomputes the whole layout and
+    #              overwrites the adjusted widths, so the widths after it are the ones a plain
+    #              recomputation gives, with a MaxTableWidth of 20 as with the default; it works on
+    #              the manager's own copy of the config
+    #   see        UpdateSettings
+    #@ aka  Auto-optimize table layout based on content
+    def OptimizeLayout
+        # Analyze current content and adjust settings
+        
+        # 1. Adjust cell widths based on actual content
+        if oConfig.vSettings[:autoadjustwidths]
+            xRowLabels = oConfig.vContentDimensions[:rowlabels]
+            nRowLabelsLen = Len(xRowLabels)
+            for i = 1 to nRowLabelsLen
+                nOptimalWidth = Max([ xRowLabels[i][:labelwidth], xRowLabels[i][:maxcontentwidth] ])
+                nOptimalWidth = Ceil(nOptimalWidth * oConfig.vSettings[:rowlabelgrowthratio])
+                
+                # Update the final width with constraints
+                nOptimalWidth = Max([ nOptimalWidth, oConfig.vSettings[:mincellwidth] ])
+                nOptimalWidth = Min([ nOptimalWidth, oConfig.vSettings[:maxheaderwidth] ])
+                
+                oConfig.vContentDimensions[:rowlabels][i][:finalwidth] = nOptimalWidth
+            end
+        end
+        
+        # 2. Balance column widths if enabled
+        if oConfig.vSettings[:balancecolumns]
+            xColDimValues = oConfig.vContentDimensions[:columndimvalues]
+            xDataColumnWidths = oConfig.vCalculatedLayout[:datacolumnwidths]
+            
+            # Find average column width
+            nTotalWidth = 0
+            nColumnCount = 0
+            
+            xColDimValues13 = xColDimValues[1]
+            nColDimValues13Len = Len(xColDimValues13)
+            for iLoopColDimValues13 = 1 to nColDimValues13Len
+            	xDim1 = xColDimValues13[iLoopColDimValues13]
+                xColDimValues23 = xColDimValues[2]
+                nColDimValues23Len = Len(xColDimValues23)
+                for iLoopColDimValues23 = 1 to nColDimValues23Len
+                	xDim2 = xColDimValues23[iLoopColDimValues23]
+                    tKey = String(xDim1) + "|" + String(xDim2)
+                    if StzIsTrue(@IsHashList(xDataColumnWidths[tKey]))
+                        nTotalWidth += xDataColumnWidths[tKey]
+                        nColumnCount++
+                    end
+                end
+            end
+            
+            if nColumnCount > 0
+                nAvgWidth = StzQuotient(nTotalWidth, nColumnCount)
+                
+                # Adjust columns to be closer to average (but not exact)
+                xColDimValues12 = xColDimValues[1]
+                nColDimValues12Len = Len(xColDimValues12)
+                for iLoopColDimValues12 = 1 to nColDimValues12Len
+                	xDim1 = xColDimValues12[iLoopColDimValues12]
+                    xColDimValues22 = xColDimValues[2]
+                    nColDimValues22Len = Len(xColDimValues22)
+                    for iLoopColDimValues22 = 1 to nColDimValues22Len
+                    	xDim2 = xColDimValues22[iLoopColDimValues22]
+                        tKey = String(xDim1) + "|" + String(xDim2)
+                        if StzIsTrue(@IsHashList(xDataColumnWidths[tKey]))
+                            nCurrentWidth = xDataColumnWidths[tKey]
+                            nDiff = nCurrentWidth - nAvgWidth
+                            
+                            # Only adjust if difference is significant
+                            if Abs(nDiff) > nAvgWidth * 0.3
+                                nNewWidth = nCurrentWidth - (nDiff * 0.5)
+                                oConfig.vCalculatedLayout[:datacolumnwidths][tKey] = nNewWidth
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        
+        # 3. Check if table exceeds maximum width
+        nTableWidth = oConfig.vCalculatedLayout[:tablewidth]
+        nMaxWidth = oConfig.vSettings[:maxtablewidth]
+        
+        if nMaxWidth > 0 and nTableWidth > nMaxWidth
+            # Scale down all widths proportionally
+            nScaleFactor = StzQuotient(nMaxWidth, nTableWidth)
+            
+            # Apply to row labels
+            nConfigaCalculatedLayoutRowLabeLen = Len(oConfig.vCalculatedLayout[:rowlabelwidths])
+            for i = 1 to nConfigaCalculatedLayoutRowLabeLen
+                oConfig.vCalculatedLayout[:rowlabelwidths][i] *= nScaleFactor
+            end
+            
+            # Apply to data columns
+            xColDimValues = oConfig.vContentDimensions[:columndimvalues]
+            xColDimValues11 = xColDimValues[1]
+            nColDimValues11Len = Len(xColDimValues11)
+            for iLoopColDimValues11 = 1 to nColDimValues11Len
+            	xDim1 = xColDimValues11[iLoopColDimValues11]
+                xColDimValues21 = xColDimValues[2]
+                nColDimValues21Len = Len(xColDimValues21)
+                for iLoopColDimValues21 = 1 to nColDimValues21Len
+                	xDim2 = xColDimValues21[iLoopColDimValues21]
+                    tKey = String(xDim1) + "|" + String(xDim2)
+                    if StzIsTrue(@IsHashList(oConfig.vCalculatedLayout[:datacolumnwidths][tKey]))
+                        oConfig.vCalculatedLayout[:datacolumnwidths][tKey] *= nScaleFactor
+                    end
+                end
+            end
+            
+            # Apply to total column
+            oConfig.vCalculatedLayout[:totalcolumnwidth] *= nScaleFactor
+        end
+        
+        # Trigger recalculation
+        oConfig.Recalculate()
+        
+        # Fire callback if set
+        if Type(fOnConfigChanged) = "BLOCK"
+            call fOnConfigChanged()
+        end
+        
+        return this
+    end
+    # Returns the current settings and the computed layout as one list.
+    #
+    #   returns    a list [ Settings, Layout ] holding the aSettings and aCalculatedLayout of the
+    #              managed config
+    #   see        ImportConfig
+    #@ aka  Save current configuration to a map
+    def ExportConfig
+        xConfig = []
+        
+        # Copy settings
+        xConfig[:settings] = oConfig.vSettings
+        
+        # Copy calculated measurements (for reference)
+        xConfig[:layout] = oConfig.vCalculatedLayout
+        
+        return xConfig
+    end
+    # Applies the settings found in a list made by ExportConfig, then recomputes the layout.
+    #
+    #   xConfig     the list, with a Settings entry holding [ name, value ] pairs
+    #   returns     the manager itself, so calls chain
+    #   warning     it changes the manager's own copy of the config, not yours
+    #   see         ExportConfig, UpdateSettings
+    #@ aka  Load configuration from a map
+    def ImportConfig(xConfig)
+        if StzIsTrue(@IsHashList(xConfig[:settings]))
+            # Apply all settings
+            xConfigSettings1 = xConfig[:settings]
+            nConfigSettings1Len = Len(xConfigSettings1)
+            for iLoopConfigSettings1 = 1 to nConfigSettings1Len
+            	xPair = xConfigSettings1[iLoopConfigSettings1]
+                tKey = xPair[1]
+                xValue = xPair[2]
+                oConfig.SetSetting(tKey, xValue)
+            end
+        end
+        
+        # Recalculate everything
+        oConfig.Recalculate()
+        
+        # Fire callback if set
+        if Type(fOnConfigChanged) = "BLOCK"
+            call fOnConfigChanged()
+        end
+        
+        return this
+end
+    end
+  # End of TableConfigManager class
+
+# 4. TABLE THEME MANAGER
+# =====================
+
+# Holds named looks for a table layout, four built in and any you create, each a set of widths, padding and border characters.
+#
+# The built-in themes are Default (rounded box-drawing borders), Simple and Compact (plain plus and
+# dash characters), and Elegant (square box-drawing corners). ApplyTheme sets the theme's settings
+# and border characters and recomputes the layout. Like the other managers it works on a copy of the
+# config it is given, readable as its oConfig attribute.
+#
+#   receiver   o1 = new TableThemeManager(new TableDisplayConfig([ [ "Dept", "2024|Q1", "2024|Q2",
+#              "Total" ], [ "Sales", 100, 200, 300 ], [ "Support", 50, 60, 110 ], [ "Total", 150,
+#              260, 410 ] ], [ "Dept" ], [ "Year", "Quarter" ], "Total"))
+#   example    ? @@( o1.ListThemes() )
+#              #--> [ "default", "simple", "compact", "elegant" ]
+#              o1.ApplyTheme(:Compact)
+#              ? o1.oConfig.aSettings[:DefaultPadding]
+#              #--> 0
+#              ? o1.oConfig.aDecorators[:BorderChars][:TopLeft]
+#              #--> +
+#   see        TableDisplayConfig, TableRenderer, TableConfigManager
+class TableThemeManager
+    
+    # Reference to configuration object
+    oConfig = ""
+    
+    # Predefined themes
+    vThemes = [
+        [:default, [
+            [:mincellwidth, 5],
+            [:maxcellwidth, 20],
+            [:maxheaderwidth, 30],
+            [:defaultpadding, 1],
+            [:borderchars, [
+                [:topleft, "╭"],
+                [:topright, "╮"],
+                [:bottomleft, "╰"], 
+                [:bottomright, "╯"],
+                [:horizontal, "─"],
+                [:vertical, "│"],
+                [:cross, "┼"],
+                [:teedown, "┬"],
+                [:teeup, "┴"],
+                [:teeright, "├"],
+                [:teeleft, "┤"]
+            ]]
+        ]],
+        
+        [:simple, [
+            [:mincellwidth, 4],
+            [:maxcellwidth, 15],
+            [:maxheaderwidth, 25],
+            [:defaultpadding, 1],
+            [:borderchars, [
+                [:topleft, "+"],
+                [:topright, "+"],
+                [:bottomleft, "+"], 
+                [:bottomright, "+"],
+                [:horizontal, "-"],
+                [:vertical, "|"],
+                [:cross, "+"],
+                [:teedown, "+"],
+                [:teeup, "+"],
+                [:teeright, "+"],
+                [:teeleft, "+"]
+            ]]
+        ]],
+        
+        [:compact, [
+            [:mincellwidth, 3],
+            [:maxcellwidth, 10],
+            [:maxheaderwidth, 15],
+            [:defaultpadding, 0],
+            [:cellgrowthratio, 1.0],
+            [:rowlabelgrowthratio, 1.0],
+            [:borderchars, [
+                [:topleft, "+"],
+                [:topright, "+"],
+                [:bottomleft, "+"], 
+                [:bottomright, "+"],
+                [:horizontal, "-"],
+                [:vertical, "|"],
+                [:cross, "+"],
+                [:teedown, "+"],
+                [:teeup, "+"],
+                [:teeright, "+"],
+                [:teeleft, "+"]
+            ]]
+        ]],
+        
+        [:elegant, [
+            [:mincellwidth, 6],
+            [:maxcellwidth, 25],
+            [:maxheaderwidth, 35],
+            [:defaultpadding, 2],
+            [:cellgrowthratio, 1.3],
+            [:rowlabelgrowthratio, 1.7],
+            [:borderchars, [
+                [:topleft, "┌"],
+                [:topright, "┐"],
+                [:bottomleft, "└"], 
+                [:bottomright, "┘"],
+                [:horizontal, "─"],
+                [:vertical, "│"],
+                [:cross, "┼"],
+                [:teedown, "┬"],
+                [:teeup, "┴"],
+                [:teeright, "├"],
+                [:teeleft, "┤"]
+            ]]
+        ]]
+    ]
+    
+    # Builds a manager of named looks, set of widths and border characters, for a table layout.
+    #
+    #   oTableConfig   the TableDisplayConfig the themes are applied to
+    #   returns        nothing; the object is built
+    #   warning        the manager keeps a COPY of the config: a theme applied lands on that copy,
+    #                  readable as its oConfig attribute, and your own config stays as it was
+    #   see            ApplyTheme, ListThemes
+    #@ aka  Initialize with configuration object
+    def init(oTableConfig)
+        oConfig = oTableConfig
+        return this
+    end
+    # Applies a named theme's widths, padding and border characters to the config, then recomputes the layout.
+    #
+    #   tThemeName     the theme's name, such as Default, Simple, Compact, Elegant or one made by
+    #                  CreateTheme, without regard to case
+    #   returns        the manager itself, so calls chain
+    #   warning        an unknown name prints Theme not found and applies Default; the theme lands
+    #                  on the manager's own copy of the config, not yours
+    #   see            ListThemes, CreateTheme
+    #@ aka  Apply a predefined theme
+    def ApplyTheme(tThemeName)
+        if not StzIsTrue(@IsHashList(vThemes[tThemeName]))
+            FWrite(stdout, "Theme '" + tThemeName + "' not found. Using Default." + Char(10))
+            tThemeName = :default
+        end
+        
+        xTheme = vThemes[tThemeName]
+        
+        # Apply theme settings to config
+        nTheme1Len = Len(xTheme)
+        for iLoopTheme1 = 1 to nTheme1Len
+        	xPair = xTheme[iLoopTheme1]
+            tKey = xPair[1]
+            xValue = xPair[2]
+            if tKey = :borderchars
+                # Special case for border chars
+                nValue1Len = Len(xValue)
+                for iLoopValue1 = 1 to nValue1Len
+                	xPairr = xValue[iLoopValue1]
+                    tBorderKey = xPairr[1]
+                    tChar = xPairr[2]
+                    oConfig.vDecorators[:borderchars][tBorderKey] = tChar
+                end
+            else
+                # Regular settings
+                oConfig.SetSetting(tKey, xValue)
+            end
+        end
+        
+        # Recalculate layout
+        oConfig.Recalculate()
+        
+        return this
+    end
+    # Adds a named theme, or replaces one, from a list of settings.
+    #
+    #   tThemeName       the new theme's name
+    #   xThemeSettings   a hashlist of settings, such as [ :MinCellWidth = 12 ], with an optional
+    #                    BorderChars hashlist
+    #   returns          the manager itself, so calls chain
+    #   see              ApplyTheme, ListThemes
+    #@ aka  Create a custom theme
+    def CreateTheme(tThemeName, xThemeSettings)
+        vThemes[tThemeName] = xThemeSettings
+        return this
+    end
+    # Returns the names of the themes available, the four built in and those created.
+    #
+    #   returns    a list of text in lower case, such as default, simple, compact, elegant
+    #   see        ApplyTheme, CreateTheme
+    #@ aka  Get a list of available themes
+    def ListThemes
+        xThemeNames = []
+        nThemes1Len = Len(vThemes)
+        for iLoopThemes1 = 1 to nThemes1Len
+        	xPair = vThemes[iLoopThemes1]
+            tKey = xPair[1]
+            xValue = xPair[2]
+            xThemeNames + tKey
+        end
+        return xThemeNames
+end
+    end
+  # End of TableThemeManager class

@@ -1,0 +1,2719 @@
+﻿#--------------------------------#
+#  PIVOT TABLE CORE FUNCTIONALITY #
+#--------------------------------#
+
+func stzPivotTable(pxSource)
+	# Creates a new instance of stzPivotTable with the provided source data	# data
+	return new stzPivotTable(pxSource)
+end
+# Cross-tabulates a table: groups its rows by one or two label columns against a column of labels, and aggregates a value column in each cell.
+#
+# Give it a source table, then name the row labels, the column labels and the value column, with
+# SetRowLabels, SetColumnLabels and SetValues (or By and Analyze). Value, RowTotal, ColumnTotal and
+# GrandTotal read the cells, ToTable returns the result as a table and Show prints it. The pivot is
+# generated again whenever a setting changes. Use the supported shape: one column label, one or two
+# row labels, one value column; that shape runs in the engine. Known limits, all reproduced: the
+# totals of every function but SUM and COUNT are sums of the cells; any other shape runs in a Ring
+# fallback that drops the first source record; Show raises for two column labels; SaveToFile writes
+# an empty file.
+#
+#   receiver   o1 = new stzPivotTable([ [ "CITY", "YEAR", "SALES" ], [ "Tunis", 2023, 10 ], [
+#              "Tunis", 2024, 5 ], [ "Sfax", 2023, 20 ], [ "Gabes", 2024, 3 ] ])
+#              o1.SetRowLabels(:CITY) o1.SetColumnLabels(:YEAR) o1.SetValues(:SALES)
+#   example    ? o1.Value("Tunis", 2023)
+#              #--> 10
+#              ? o1.RowTotal("Tunis")
+#              #--> 15
+#              ? o1.ColumnTotal(2023)
+#              #--> 30
+#              ? o1.GrandTotal()
+#              #--> 38
+#              o1.SetNullValue("-")
+#              ? o1.Value("Sfax", 2024)
+#              #--> -
+#   see        stzTable
+class stzPivotTable from stzList
+	# Instance variables for pivot table configuration and state
+	@oSourceTable
+	@xRowLabels = []
+	@xColLabels = []
+	@xValues = []
+	@tAggFunc = "SUM"
+	@xPivotData = []
+	@oResultTable
+	@bShowTotalRow = true
+	@bShowTotalColumn = true
+	@tTotalLabel = "TOTAL"
+	@tCellNullValue = ""
+	@tRowLabelsSeparator = "_"
+	
+	# Cache for performance optimization
+	@vCellCache = []
+	
+	# State tracking for generation status
+	@bIsGenerated = false
+
+	# Define border characters
+	@vBorder = [
+		[:topleft, "╭"],
+		[:topright, "╮"],
+		[:bottomleft, "╰"],
+		[:bottomright, "╯"],
+		[:horizontal, "─"],
+		[:vertical, "│"],
+		[:teeright, "├"],
+		[:teeleft, "┤"],
+		[:teedown, "┬"],
+		[:teeup, "┴"],
+		[:cross, "┼"]
+	]
+
+	@xColumnOrder = []  # Will store custom column order if specified
+
+	  #-----------------------------#
+	 #  INITIALIZATION AND SETUP   #
+	#-----------------------------#
+
+	# Builds a pivot over a source table, given as a stzTable or as a list of rows whose first row holds the column names.
+	#
+	#   pxSource   the stzTable or the list of rows to pivot
+	#   returns    nothing; the object is built
+	#   note       the table is read at Generate; a pivot needs row labels, column labels and values
+	#              before it can be read
+	#   warning    nothing is computed at construction
+	#   see        SetRowLabels, SetColumnLabels, SetValues, Generate
+	def init(pxSource)
+		# Initialize the pivot table with source data
+		if IsString(pxSource) and StzLower(pxSource) = :fromsource
+			return
+		end
+		
+		# Handle different source types (object or raw data)
+		if IsObject(pxSource) and ring_classname(pxSource) = "stztable"
+			@oSourceTable = pxSource
+		else
+			@oSourceTable = new stzTable(pxSource)
+		end
+		
+		# Initialize cache
+		@vCellCache = []
+	end
+	# Returns the class name in lower case.
+	#
+	#   returns    a text, "stzpivottable"
+	#   see        KlassName
+	def ClassName #TODO // Add it to all the classes in Softanza
+		return "stzpivottable"
+	end
+		# Returns the class name in lower case.
+		#
+		#   returns    a text, "stzpivottable"
+		#   see        ClassName
+		def KlassName
+			return "stzpivottable"
+		end
+	  #--------------------------#
+	 #  CONFIGURATION METHODS   #
+	#--------------------------#
+
+	# Chooses the column to aggregate and the aggregate function in one call.
+	#
+	#   pxValues   the value column name, or a list of names
+	#   pxFunc     the function name such as :SUM, :AVG or :COUNT, or a pair such as :Using = :MAX
+	#   returns    nothing
+	#   note       the total label becomes the function name exactly as written here (avg), where
+	#              SetAggregateFunction writes it in capitals
+	#   warning    the totals of every function except SUM and COUNT are not the aggregate: see
+	#              SetAggregateFunction
+	#   see        By, SetValues, SetAggregateFunction
+	def Analyze(pxValues, pxFunc)
+		if StzIsTrue(CheckParams())
+			if IsList(pxFunc) and IsWithOrUsingOrInNamedParamList(pxFunc)
+				pxFunc = pxFunc[2]
+			end
+		end
+
+		# Configure values and aggregation function for analysis
+		this.SetValues(pxValues)
+		this.SetAggregateFunction(pxFunc)
+		this.SetTotalLabel(pxFunc)
+	end
+	# Chooses the row labels and the column labels in one call.
+	#
+	#   pxRows     the row label column, or a list of names
+	#   pxCols     the column label column, or a list, or a pair such as :And = :YEAR
+	#   returns    nothing
+	#   warning    more than one column label, more than two row labels or more than one value
+	#              column leave the fast path: see Generate
+	#   see        Analyze, SetRowLabels, SetColumnLabels
+	def By(pxRows, pxCols)
+
+		if IsList(pxCols) and IsAndNamedParamList(pxCols)
+				pxCols = pxCols[2]
+		end
+
+		this.SetRowsBy(pxRows)
+		this.SetColsBy(pxCols)
+	end
+	# Sets which source columns label the rows of the pivot.
+	#
+	#   pxLabels   a column name, or a list of names
+	#   returns    nothing
+	#   note       the result is generated again at the next read
+	#   see        SetRowLabels, SetColsBy
+	def SetRowsBy(pxLabels)
+		# Set row labels for pivot table
+		this.SetRowLabels(pxLabels)
+	end
+		# Sets which source columns label the rows of the pivot.
+		#
+		#   pxLabels   a column name, or a list of names
+		#   returns    nothing
+		#   see        SetRowLabels
+		def InRowsPut(pxLabels)
+			this.SetRowLabels(pxLabels)
+		end
+	# Sets which source column labels the columns of the pivot.
+	#
+	#   pxLabels   a column name, or a list of names
+	#   returns    nothing
+	#   note       the result is generated again at the next read
+	#   see        SetColumnLabels, SetRowsBy
+	def SetColsBy(pxLabels)
+		# Set column labels for pivot table
+		this.SetColumnLabels(pxLabels)
+	end
+		# Sets which source column labels the columns of the pivot.
+		#
+		#   pxLabels   a column name, or a list of names
+		#   returns    nothing
+		#   see        SetColumnLabels
+		def SetColumnsBy(pxLabels)
+			this.SetColumnLabels(pxLabels)
+		end
+		# Sets which source column labels the columns of the pivot.
+		#
+		#   pxLabels   a column name, or a list of names
+		#   returns    nothing
+		#   see        SetColumnLabels
+		def InColsPut(pxLabels)
+			this.SetColumnLabels(pxLabels)
+		end
+		# Sets which source column labels the columns of the pivot.
+		#
+		#   pxLabels   a column name, or a list of names
+		#   returns    nothing
+		#   see        SetColumnLabels
+		def InColumnsPut(pxLabels)
+			this.SetColumnLabels(pxLabels)
+		end
+	# Sets which source columns label the rows of the pivot.
+	#
+	#   pxLabels   a column name, or a list of up to two names for the fast path
+	#   returns    nothing
+	#   note       a later read generates the pivot again
+	#   warning    an unknown column name makes Generate raise "Engine pivot failed!"
+	#   see        SetColumnLabels, SetValues, Generate
+	def SetRowLabels(pxLabels)
+		# Configure row labels, accepting string or list
+		if IsString(pxLabels)
+			@xRowLabels = [pxLabels]
+		else
+			@xRowLabels = pxLabels
+		end
+		@bIsGenerated = false
+	end
+	# Sets one source column as the row label, replacing any other.
+	#
+	#   ptLabel    the column name
+	#   returns    nothing
+	#   see        SetRowLabels
+	def SetRowLabel(ptLabel)
+		# Set single row label
+		@xRowLabels = [ptLabel]
+		@bIsGenerated = false
+	end
+	# Sets which source column labels the columns of the pivot.
+	#
+	#   pxLabels   a column name, or a list of names
+	#   returns    nothing
+	#   warning    a list of two names leaves the fast path, which drops the first source record and
+	#              cannot be shown: see Generate and Show
+	#   see        SetRowLabels, SetValues, Generate
+	def SetColumnLabels(pxLabels)
+		# Configure column labels, accepting string or list
+		if IsString(pxLabels)
+			@xColLabels = [pxLabels]
+		else
+			@xColLabels = pxLabels
+		end
+		@bIsGenerated = false
+	end
+	# Sets one source column as the column label, replacing any other.
+	#
+	#   ptLabel    the column name
+	#   returns    nothing
+	#   see        SetColumnLabels
+	def SetColumnLabel(ptLabel)
+		# Set single column label
+		@xColLabels = [ptLabel]
+		@bIsGenerated = false
+	end
+	# Sets which source column holds the numbers to aggregate.
+	#
+	#   pxValues   a column name, or a list of one name for the fast path
+	#   returns    nothing
+	#   warning    a list of two names leaves the fast path, which drops the first source record
+	#   see        SetValue, SetAggregateFunction, Generate
+	def SetValues(pxValues)
+		# Configure values for aggregation
+		if IsString(pxValues)
+			@xValues = [pxValues]
+		else
+			@xValues = pxValues
+		end
+		@bIsGenerated = false
+	end
+	# Sets one source column as the values to aggregate, replacing any other.
+	#
+	#   ptValue    the column name
+	#   returns    nothing
+	#   see        SetValues
+	def SetValue(ptValue)
+		# Set single _value_ for aggregation
+		@xValues = [ptValue]
+		@bIsGenerated = false
+	end
+	# Sets how the values of one cell are combined, and names the totals after it.
+	#
+	#   ptFunction   sum, count, average (or avg, mean), min, max, product, stdev, variance or
+	#                median, in any case
+	#   returns      nothing
+	#   note         stdev and variance are the sample ones; the default is SUM
+	#   warning      an unknown name silently sums, and still names the totals after it; on the fast
+	#                path the totals of every function but SUM and COUNT are the sum of the cells,
+	#                not the function over the rows (average, min, max, median, product), as the
+	#                grand total of an AVG pivot shows
+	#   see          Analyze, SetTotalLabel
+	def SetAggregateFunction(ptFunction)
+		# Set aggregation function (e.g., SUM, AVG)
+		@tAggFunc = StzUpper(ptFunction)
+		this.SetTotalLabel(@tAggFunc)
+		@bIsGenerated = false
+	end
+	# Sets the text that joins several labels in one heading, "_" by default.
+	#
+	#   ptSeparator   the joining text
+	#   returns       nothing
+	#   warning       despite its name it joins the column labels into one heading (x/p) on the
+	#                 fallback path only; the fast path never joins
+	#   see           SetRowLabelsSeperator
+	def SetRowLabelsSeparator(ptSeparator)
+		# Set separator for multi-level row labels
+		@tRowLabelsSeparator = ptSeparator
+		@bIsGenerated = false
+	end
+		# Sets the text that joins several labels in one heading, "_" by default.
+		#
+		#   ptSeparator   the joining text
+		#   returns       nothing
+		#   warning       the misspelt twin of SetRowLabelsSeparator, kept for old callers
+		#   see           SetRowLabelsSeparator
+		#@ aka  -- @Misspelled
+		def SetRowLabelsSeperator(ptSeparator)
+			this.SetRowLabelsSeparator(ptSeparator)
+		end
+	# Chooses whether the total row and the total column are produced.
+	#
+	#   pxShowRow   1 for the total row at the bottom, 0 for none
+	#   pxShowCol   1 for the total column at the right, 0 for none
+	#   returns     nothing
+	#   note        both are on by default
+	#   warning     RowTotal answers the empty text without the column, ColumnTotal without the row,
+	#               GrandTotal without both
+	#   see         SetHideTotals, RowTotal, GrandTotal
+	def SetShowTotals(pxShowRow, pxShowCol)
+		# Configure visibility of total row and column
+		@bShowTotalRow = StzIsTrue(pxShowRow)
+		@bShowTotalColumn = StzIsTrue(pxShowCol)
+		@bIsGenerated = false
+	end
+	# Removes both the total row and the total column.
+	#
+	#   returns    nothing
+	#   see        SetShowTotals
+	def SetHideTotals
+		# Hide both total row and column
+		@bShowTotalRow = false
+		@bShowTotalColumn = false
+		@bIsGenerated = false
+	end
+	# Sets the label of the total row and the total column.
+	#
+	#   ptLabel    the label, such as "ALL"
+	#   returns    nothing
+	#   warning    SetAggregateFunction and Analyze overwrite it, so call this after them
+	#   see        SetAggregateFunction
+	def SetTotalLabel(ptLabel)
+		# Set label for totals
+		@tTotalLabel = ptLabel
+		@bIsGenerated = false
+	end
+	# Sets what an empty cell holds.
+	#
+	#   ptValue    the value for a combination with no source record, such as "-"
+	#   returns    nothing
+	#   warning    with the default an empty cell reads as 0
+	#   see        Value
+	def SetNullValue(ptValue)
+		# Set _value_ for null/empty cells
+		@tCellNullValue = ptValue
+		@bIsGenerated = false
+	end
+	# Sets the order of the value columns of the pivot, left to right.
+	#
+	#   pxOrder    the column headings in the wanted order, as text, such as [ "2024", "2023" ]
+	#   returns    nothing
+	#   warning    the pivot is generated again after the call
+	#   see        Generate
+	def SetColumnOrder(pxOrder)
+		@xColumnOrder = pxOrder
+		# every other setter here drops the generated result, and this one did
+		# not -- so an order set after a first Show() was simply not applied
+		@bIsGenerated = false
+	end
+	  #-----------------------------#
+	 #  PIVOT TABLE GENERATION     #
+	#-----------------------------#
+
+	# Computes the pivot from the source table, with the engine when the shape allows it.
+	#
+	#   returns    nothing; read the result with ToTable or Value
+	#   note       the other methods call it by themselves when the pivot is stale
+	#   warning    raises an error when row labels, column labels or values are missing, or when a
+	#              column does not exist ("Engine pivot failed!"); the fast path needs one column
+	#              label, one or two row labels and one value column, and the Ring fallback that
+	#              takes any other shape drops the first source record
+	#   see        Value, ToTable, SetRowLabels
+	def Generate
+		if Len(@xRowLabels) = 0
+			StzRaise("You must specify at least one row label")
+		end
+		if Len(@xColLabels) = 0
+			StzRaise("You must specify at least one column label")
+		end
+		if Len(@xValues) = 0
+			StzRaise("You must specify at least one _value_ column")
+		end
+
+		@vCellCache = []
+
+		if not IsObject(@oSourceTable)
+			StzRaise("Source table is not properly initialized")
+		end
+
+		# Engine fast path: delegate crossTab to Zig engine
+		if StzIsTrue(_CanUseEngine())
+			_GenerateViaEngine()
+			return
+		end
+
+		# Ring fallback
+		xUniqueRowCombos = _getUniqueCombinations(@xRowLabels)
+		xUniqueColCombos = _getUniqueCombinations(@xColLabels)
+
+		@xPivotData = [ @Flatten(_createHeaderStructure(xUniqueColCombos)) ]
+
+		_generateDataRows(xUniqueRowCombos, xUniqueColCombos)
+
+		if @bShowTotalRow
+			_addTotalRow(xUniqueColCombos)
+		end
+
+		_sortDataRows()
+		@oResultTable = new stzTable(@xPivotData)
+		@bIsGenerated = true
+	end
+	  #-----------------------------------------#
+	 #  ENGINE-BACKED PIVOT (ZIG FAST PATH)   #
+	#-----------------------------------------#
+
+	def _CanUseEngine
+		if Len(@xColLabels) != 1
+			return 0
+		end
+		if Len(@xRowLabels) < 1 or Len(@xRowLabels) > 2
+			return 0
+		end
+		if Len(@xValues) != 1
+			return 0
+		end
+		return 1
+	end
+	def _AggFuncToInt
+		# Accept common synonyms. Previously "avg" / "mean" / "cnt"
+		# didn't match any branch and fell through to `return 0`
+		# (which is SUM) -- so pivot tables built with Analyze(...,
+		# "AVG") silently aggregated as SUM.
+		tFn = StzLower(@tAggFunc)
+		if tFn = "avg" or tFn = "mean"  tFn = "average" end
+		if tFn = "cnt"                   tFn = "count"   end
+
+		if tFn = "sum"      return 0 end
+		if tFn = "count"    return 1 end
+		if tFn = "average"  return 2 end
+		if tFn = "min"      return 3 end
+		if tFn = "max"      return 4 end
+		if tFn = "product"  return 5 end
+		if tFn = "stdev"    return 6 end
+		if tFn = "variance" return 7 end
+		if tFn = "median"   return 8 end
+		return 0
+	end
+	def _GenerateViaEngine
+		nSrcHandle = @oSourceTable.EngineHandle()
+
+		nAggInt = _AggFuncToInt()
+
+		nRowCol1 = @oSourceTable.FindCol(@xRowLabels[1]) - 1
+		nColCol  = @oSourceTable.FindCol(@xColLabels[1]) - 1
+		nValCol  = @oSourceTable.FindCol(@xValues[1]) - 1
+
+		nIncRowTotal = 0
+		if @bShowTotalColumn nIncRowTotal = 1 end
+		nIncColTotal = 0
+		if @bShowTotalRow nIncColTotal = 1 end
+
+		# THE PRESENTATION OPTIONS CROSS TOO.
+		#
+		# SetTotalLabel, SetNullValue and SetColumnOrder were honoured only by the
+		# Ring fallback below. This fast path takes over for exactly the shapes
+		# _CanUseEngine() accepts -- one column label, one value, one or two row
+		# labels -- which is the common pivot, so the three setters did nothing at
+		# all on the path most tables actually take.
+		#
+		# The wanted column order crosses newline-joined: one string is one
+		# argument, and the list is empty in almost every call.
+		tOrder = ""
+		nOrd = Len(@xColumnOrder)
+		for iO = 1 to nOrd
+			if iO > 1
+				tOrder += Char(10)
+			end
+			tOrder += (String(@xColumnOrder[iO]))
+		end
+
+		nRowLabels = Len(@xRowLabels)
+
+		if nRowLabels = 1
+			nResult = StzEnginePivotCrossTab1(
+				nSrcHandle, nRowCol1,
+				nColCol, nValCol, nAggInt,
+				nIncRowTotal, nIncColTotal,
+				@tTotalLabel, @tCellNullValue, tOrder
+			)
+		else
+			nRowCol2 = @oSourceTable.FindCol(@xRowLabels[2]) - 1
+			nResult = StzEnginePivotCrossTab2(
+				nSrcHandle, nRowCol1, nRowCol2,
+				nColCol, nValCol, nAggInt,
+				nIncRowTotal, nIncColTotal,
+				@tTotalLabel, @tCellNullValue, tOrder
+			)
+		end
+
+		if StzIsTrue(StzIsNullValue(nResult))
+			StzRaise("Engine pivot failed!")
+		end
+
+		nResCols = StzEngineTableNumCols(nResult)
+		nResRows = StzEngineTableNumRows(nResult)
+
+		xHeader = []
+		for iP = 1 to nResCols
+			xHeader + StzEngineTableColName(nResult, iP - 1)
+		end
+
+		@xPivotData = [xHeader]
+
+		for xRP = 1 to nResRows
+			xRow = []
+			for iCP = 1 to nResCols
+				nType = StzEngineTableGetCellType(nResult, iCP - 1, xRP - 1)
+				if nType = 2
+					xRow + StzEngineTableGetCellInt(nResult, iCP - 1, xRP - 1)
+				elseif nType = 3
+					xRow + StzEngineTableGetCellFloat(nResult, iCP - 1, xRP - 1)
+				elseif nType = 4
+					xRow + StzEngineTableGetCellString(nResult, iCP - 1, xRP - 1)
+				else
+					xRow + ""
+				end
+			end
+			@xPivotData + xRow
+		end
+
+		StzEngineTableFree(nResult)
+
+		_sortDataRows()
+		@oResultTable = new stzTable(@xPivotData)
+		@bIsGenerated = true
+	end
+	  #--------------------------------#
+	 #  DATA PROCESSING HELPERS       #
+	#--------------------------------#
+
+	# Rows came out in the order their labels first appear in the source, so
+	# one group could list "test" before "library" and the next the other way
+	# round. Both paths now sort the data rows by their row labels, first label
+	# first: numbers by value and before text, text without regard to case. The
+	# merge is stable, so rows equal on every label keep their order. The total
+	# row, when there is one, stays last (2026-11-06).
+
+	def _sortDataRows
+		nRows = Len(@xPivotData)
+		nLast = nRows
+		if @bShowTotalRow
+			nLast--
+		end
+		nData = nLast - 1
+		if nData < 2
+			return
+		end
+
+		# Each row's labels, made comparable once rather than per comparison
+
+		nDims = Len(@xRowLabels)
+		xKeys = []
+		for r = 2 to nLast
+			xK = []
+			for d = 1 to nDims
+				xX = @xPivotData[r][d]
+				if IsNumber(xX)
+					xK + [ 0, xX ]
+				else
+					xK + [ 1, StzLower(String(xX)) ]
+				end
+			end
+			xKeys + xK
+		end
+
+		# Bottom-up merge sort over the row positions
+
+		xIdx = []
+		for xI = 1 to nData
+			xIdx + xI
+		end
+
+		nWidth = 1
+		while nWidth < nData
+			xOut = []
+			nLo = 1
+			while nLo <= nData
+				nMid = nLo + nWidth - 1
+				if nMid > nData
+					nMid = nData
+				end
+				nHi = nLo + (2 * nWidth) - 1
+				if nHi > nData
+					nHi = nData
+				end
+
+				xI = nLo
+				xJ = nMid + 1
+				while xI <= nMid and xJ <= nHi
+					if StzIsTrue(_PivotKeyLess(xKeys[xIdx[xJ]], xKeys[xIdx[xI]]))
+						xOut + xIdx[xJ]
+						xJ++
+					else
+						xOut + xIdx[xI]
+						xI++
+					end
+				end
+				while xI <= nMid
+					xOut + xIdx[xI]
+					xI++
+				end
+				while xJ <= nHi
+					xOut + xIdx[xJ]
+					xJ++
+				end
+
+				nLo = nHi + 1
+			end
+			xIdx = xOut
+			nWidth *= 2
+		end
+
+		xSorted = [ @xPivotData[1] ]
+		for xI = 1 to nData
+			xSorted + @xPivotData[xIdx[xI] + 1]
+		end
+		if @bShowTotalRow
+			xSorted + @xPivotData[nRows]
+		end
+		@xPivotData = xSorted
+	end
+	# 1 when the labels paKeyA sort before paKeyB (see _sortDataRows)
+
+	def _PivotKeyLess(pxKeyA, pxKeyB)
+		nLen = Len(pxKeyA)
+		for d = 1 to nLen
+			if pxKeyA[d][1] != pxKeyB[d][1]
+				return pxKeyA[d][1] < pxKeyB[d][1]
+			end
+			if pxKeyA[d][2] != pxKeyB[d][2]
+				return pxKeyA[d][2] < pxKeyB[d][2]
+			end
+		end
+		return 0
+	end
+	def _getUniqueCombinations(pxFields)
+
+		nRows = @oSourceTable.NumberOfRows()
+
+		# Get unique combinations of values for specified fields
+
+		nLenFields = Len(pxFields)
+		if nLenFields = 0
+			return []
+		end
+
+		if nLenFields = 1
+
+			# Handle single field
+
+			nColIndex = @oSourceTable.FindCol(pxFields[1])
+
+			if nColIndex = 0
+				StzRaise("Column not found: " + pxFields[1])
+			end
+
+			# Collect unique values
+
+			xCells = []
+
+			for i = 1 to nRows
+				xCells + @oSourceTable.Cell(nColIndex, i)
+			end
+
+			xUniqueValues = U(xCells)
+			nLenU = Len(xUniqueValues)
+
+			# Apply custom ordering if available and this is a column field
+
+			nLenColOrder = Len(@xColumnOrder)
+
+			if pxFields = @xColLabels and nLenColOrder > 0
+				xOrdered = []
+
+				# First add values from the custom order
+
+				for i = 1 to nLenColOrder
+					if StzFindFirst(xUniqueValues, @xColumnOrder[i]) > 0
+						xOrdered + @xColumnOrder[i]
+					end
+				end
+
+				# Then add any values not in the custom order
+
+				for i = 1 to nLenU
+					tItem = xUniqueValues[i]
+					if not StzFindFirst(tItem, xOrdered) > 0
+						xOrdered + tItem
+					end
+				end
+
+				xUniqueValues = xOrdered
+			end
+
+			nLenU = Len(xUniqueValues)
+			xResult = []
+
+			for i = 1 to nLenU
+				xResult + [[ xUniqueValues[i] ]]
+			end
+
+			return xResult
+		end
+
+		# Handle multiple fields
+
+		xAllCombos = []
+		xFieldIndices = []
+
+		# Get column indices
+
+		for i = 1 to nLenFields
+			nColIndex = @oSourceTable.FindCol(pxFields[i])
+			if nColIndex = 0
+				StzRaise("Column not found: " + pxFields[i])
+			end
+			xFieldIndices + nColIndex
+		end
+		nLenFieldIndices = Len(xFieldIndices)
+
+		# Collect all combinations
+
+		for r = 1 to nRows
+			xCombination = []
+
+			for i = 1 to nLenFieldIndices
+				xCombination + @oSourceTable.Cell(xFieldIndices[i], r)
+			end
+
+			# Check for duplicates
+			bExists = false
+			nLenCombos = Len(xAllCombos)
+
+			for i = 1 to nLenCombos
+				if StzIsTrue(_arraysEqual(xAllCombos[i], xCombination))
+					bExists = true
+					exit
+				end
+			end
+
+			if not bExists
+				xAllCombos + xCombination
+			end
+		end
+
+		return xAllCombos
+	end
+	def _arraysEqual(xA1, xA2)
+		# Compare two arrays for equality
+		if Len(xA1) != Len(xA2)
+			return 0
+		end
+		
+		nA1Len = Len(xA1)
+		for i = 1 to nA1Len
+			if xA1[i] != xA2[i]
+				return 0
+			end
+		end
+		
+		return 1
+	end
+	def _createHeaderStructure(xColCombos)
+		# Create header structure for pivot table
+		xHeaders = []
+		
+		# Initialize first row with empty cells for row labels
+		xFirstRow = []
+		nRowLabelsLen = Len(@xRowLabels)
+		for i = 1 to nRowLabelsLen
+			xFirstRow + ""
+		end
+		
+		# Add column combinations
+		nColCombos1Len = Len(xColCombos)
+		for iLoopColCombos1 = 1 to nColCombos1Len
+			xCombo = xColCombos[iLoopColCombos1]
+			xFirstRow + _combineLabels(xCombo)
+		end
+		
+		if @bShowTotalColumn
+			xFirstRow + @tTotalLabel
+		end
+		
+		xHeaders + xFirstRow
+		
+		return [xHeaders]
+	end
+	def _combineLabels(vLabels)
+		# Combine multiple labels with separator
+		if Len(vLabels) = 1
+			return vLabels[1]
+		end
+		
+		tResult = ""
+		nLabelsLen = Len(vLabels)
+		for i = 1 to nLabelsLen
+			if i > 1
+				tResult += @tRowLabelsSeparator
+			end
+			tResult += String(vLabels[i])
+		end
+		
+		return tResult
+	end
+	def _generateDataRows(xRowCombos, xColCombos)
+
+		# Generate data rows for pivot table
+
+		nLenRows = Len(xRowCombos)
+		nLenRowsLabels = Len(@xRowLabels)
+		nRawTotalForCount = 0
+
+		for i = 1 to nLenRows
+
+			xRowCombo = xRowCombos[i]
+			xRow = []
+			xFlatRowCombo = _flattenArray(xRowCombo)
+			
+			# Add row labels
+
+			nLenFlat = Len(xFlatRowCombo)
+
+			for j = 1 to nLenFlat
+				if j <= nLenRowsLabels
+					xRow + xFlatRowCombo[j]
+				end
+			end
+			
+			# Fill missing labels
+
+			while Len(xRow) < nLenRowsLabels
+				xRow + ""
+			end
+			
+			# Add values for each column combination
+
+			nLenCols = Len(xColCombos)
+
+			for j = 1 to nLenCols
+
+				xFlatColCombo = _flattenArray(xColCombos[j])
+				nCellValue = _calculateCellValueMulti(xFlatRowCombo, xFlatColCombo)
+				xRow + nCellValue
+			end
+			
+			# Add row total. It aggregates the SOURCE rows of the row, as a
+			# cell does: aggregating the row's cells gave an average of
+			# averages for AVG, and the first cell alone for COUNT.
+
+			if @bShowTotalColumn
+				xRow + _calculateCellValueMulti(xFlatRowCombo, [])
+			end
+			
+			@xPivotData + xRow
+		end
+	end
+
+	def _addTotalRow(xColCombos)
+		# Add total row to pivot table. Each total aggregates the SOURCE
+		# rows of its column, as a cell does: aggregating the column's cells
+		# gave an average of averages for AVG, and a count of cells for COUNT.
+		xTotalRow = []
+		nLenRows = Len(@xRowLabels)
+
+		# Add total label
+		for i = 1 to nLenRows
+			if i = 1
+				xTotalRow + @tTotalLabel
+			else
+				xTotalRow + ""
+			end
+		end
+		
+		# Calculate column totals
+		nColCount = Len(@xPivotData[1])
+		nRowCount = Len(@xPivotData)
+		
+		nLenColCombos = Len(xColCombos)
+
+		for c = nLenRows + 1 to nColCount
+
+			# A column past the combinations is the total column: its
+			# total is the whole source's
+
+			nCombo = c - nLenRows
+			if nCombo <= nLenColCombos
+				xTotalRow + _calculateCellValueMulti([], _flattenArray(xColCombos[nCombo]))
+			else
+				xTotalRow + _calculateCellValueMulti([], [])
+			end
+		end
+		
+		@xPivotData + xTotalRow
+	end
+
+	def _calculateCellValueMulti(xRowValues, xColValues)
+
+		# Calculate cell _value_ for given row and column combinations
+		xFlatRowValues = _flattenArray(xRowValues)
+		xFlatColValues = _flattenArray(xColValues)
+
+		nLenFlatRows = Len(xFlatRowValues)
+		nLenFlatCols = Len(xFlatColValues)
+
+		# Check cache
+		tCacheKey = _getCacheKey(xFlatRowValues, xFlatColValues)
+		if StzIsTrue(_checkCache(tCacheKey))
+			return _getFromCache(tCacheKey)
+		end
+		
+		# Collect matching values
+		xMatchingValues = []
+		tValueField = @xValues[1]
+		nValueColIndex = @oSourceTable.FindCol(tValueField)
+		
+		if nValueColIndex = 0
+			StzRaise("Value column not found: " + tValueField)
+		end
+		
+		# Get indices for row and column fields
+		xRowIndices = []
+		nLenRows = Len(@xRowLabels)
+
+		for i = 1 to nLenRows
+
+			nRowIndex = @oSourceTable.FindCol(@xRowLabels[i])
+
+			if nRowIndex = 0
+				StzRaise("Row column not found: " + @xRowLabels[i])
+			end
+
+			xRowIndices + nRowIndex
+
+		end
+		
+		xColIndices = []
+		nLenCols = Len(@xColLabels)
+
+		for i = 1 to nLenCols 
+
+			nColIndex = @oSourceTable.FindCol(@xColLabels[i])
+			if nColIndex = 0
+				StzRaise("Column not found: " + @xColLabels[i])
+			end
+			xColIndices + nColIndex
+		end
+		
+		# Process data rows
+		nRowCount = @oSourceTable.NumberOfRows()
+		
+		for r = 1 to nRowCount
+			bRowMatch = true
+			bColMatch = true
+			
+			# Check row matches
+			nLenRows = Len(xRowIndices)
+
+			for i = 1 to nLenRows
+
+				if i <= nLenFlatRows
+
+					if not _PivotSame(@oSourceTable.Cell(xRowIndices[i], r), xFlatRowValues[i])
+						bRowMatch = false
+						exit
+					end
+
+				end
+			end
+			
+			if not bRowMatch
+				loop
+			end
+			
+			# Check column matches
+			for i = 1 to nLenCols
+
+				if i <= nLenFlatCols
+
+					if not _PivotSame(@oSourceTable.Cell(xColIndices[i], r), xFlatColValues[i])
+						bColMatch = false
+						exit
+					end
+
+				end
+
+			end
+			
+			if not bColMatch
+				loop
+			end
+			
+			# Add matching _value_
+			xValue = @oSourceTable.Cell(nValueColIndex, r)
+			xMatchingValues + xValue
+
+		end
+		
+		# Apply aggregation and cache result
+		xResult = _applyAggregateFunction(xMatchingValues)
+		_addToCache(tCacheKey, xResult)
+		
+		return xResult
+	end
+
+	  #---------------------#
+	 #  CACHE MANAGEMENT   #
+	#---------------------#
+
+	def _getCacheKey(xRowValues, xColValues)
+		# Generate cache key for cell values
+		tKey = ""
+		
+		if IsList(xRowValues) 
+			if Len(xRowValues) > 0 and IsList(xRowValues[1])
+				nRowValues2Len = Len(xRowValues)
+				for iLoopRowValues2 = 1 to nRowValues2Len
+					xSubArr = xRowValues[iLoopRowValues2]
+					nSubArr3Len = Len(xSubArr)
+					for iLoopSubArr3 = 1 to nSubArr3Len
+						xValue = xSubArr[iLoopSubArr3]
+						tKey += "R:" + String(xValue) + ";"
+					end
+				end
+			else
+				nRowValues1Len = Len(xRowValues)
+				for iLoopRowValues1 = 1 to nRowValues1Len
+					xValue = xRowValues[iLoopRowValues1]
+					tKey += "R:" + String(xValue) + ";"
+				end
+			end
+		end
+		
+		if IsList(xColValues)
+			if Len(xColValues) > 0 and IsList(xColValues[1])
+				nColValues2Len = Len(xColValues)
+				for iLoopColValues2 = 1 to nColValues2Len
+					xSubArr = xColValues[iLoopColValues2]
+					nSubArr2Len = Len(xSubArr)
+					for iLoopSubArr2 = 1 to nSubArr2Len
+						xValue = xSubArr[iLoopSubArr2]
+						tKey += "C:" + String(xValue) + ";"
+					end
+				end
+			else
+				nColValues1Len = Len(xColValues)
+				for iLoopColValues1 = 1 to nColValues1Len
+					xValue = xColValues[iLoopColValues1]
+					tKey += "C:" + String(xValue) + ";"
+				end
+			end
+		end
+		
+		return tKey
+	end
+	def _checkCache(tKey)
+		# Check if cache contains key
+		nCellCache2Len = Len(@vCellCache)
+		for iLoopCellCache2 = 1 to nCellCache2Len
+			xItem = @vCellCache[iLoopCellCache2]
+			if xItem[1] = tKey
+				return 1
+			end
+		end
+		return 0
+	end
+	def _getFromCache(tKey)
+		# Retrieve _value_ from cache
+		nCellCache1Len = Len(@vCellCache)
+		for iLoopCellCache1 = 1 to nCellCache1Len
+			xItem = @vCellCache[iLoopCellCache1]
+			if xItem[1] = tKey
+				return xItem[2]
+			end
+		end
+		return ""
+	end
+	def _addToCache(tKey, xValue)
+		# Add value to cache
+		@vCellCache + [tKey, xValue]
+	end
+	  #-----------------------------#
+	 #  AGGREGATION FUNCTIONS      #
+	#-----------------------------#
+	
+	def _applyAggregateFunction(xValues)
+		# Apply configured aggregation function to values
+		if Len(xValues) = 0
+			return @tCellNullValue
+		end
+
+		# Accept common synonyms so "AVG" / "MEAN" both work alongside
+		# "AVERAGE", and "CNT" alongside "COUNT". Previously only the
+		# long forms matched and "AVG" silently fell through, then
+		# whichever branch followed (here SUM was before AVERAGE in
+		# the switch) produced the wrong result.
+		tAggFunc = StzLower(@tAggFunc)
+		if tAggFunc = "avg" or tAggFunc = "mean"
+			tAggFunc = "average"
+		elseif tAggFunc = "cnt"
+			tAggFunc = "count"
+		end
+
+		switch tAggFunc
+
+			case "sum"
+
+				nResult = 0
+				nLen = Len(xValues)
+
+				for i = 1 to nLen
+					nResult += xValues[i]
+				end
+
+				return nResult
+
+			case "average"
+
+				nResult = 0
+				nLen = Len(xValues)
+
+				for i = 1 to nLen
+					nResult += xValues[i]
+				end
+
+				return StzQuotient(nResult, nLen)
+
+			case "count"
+				return Len(xValues)
+				
+			case "min"
+				return ring_min(xValues)
+				
+			case "max"
+				return ring_max(xValues)
+				
+			case "median"
+				return Median(xValues)
+				
+			case "first"
+				return xValues[1]
+				
+			case "last"
+				return xValues[Len(xValues)]
+				
+			else
+				StzRaise("Unsupported aggregation function: " + @tAggFunc)
+		end
+	end
+	  #-----------------------------#
+	 #  DATA ACCESS METHODS        #
+	#-----------------------------#
+	
+	def _flattenArray(xArray)
+		# Flatten nested arrays
+		if not IsList(xArray)
+			return [xArray]
+		end
+		
+		if Len(xArray) = 0
+			return []
+		end
+		
+		if IsList(xArray[1])
+			xResult = []
+			nArray1Len = Len(xArray)
+			for iLoopArray1 = 1 to nArray1Len
+				xSubArr = xArray[iLoopArray1]
+				if IsList(xSubArr)
+					nSubArr1Len = Len(xSubArr)
+					for iLoopSubArr1 = 1 to nSubArr1Len
+						xItem = xSubArr[iLoopSubArr1]
+						xResult + xItem
+					end
+				else
+					xResult + xSubArr
+				end
+			end
+			return xResult
+		else
+			return xArray
+		end
+	end
+	# Returns the aggregate of one cell: a row and a column of the pivot.
+	#
+	#   pxRowValues   the row label value, or a list of values with several row labels
+	#   pxColValues   the column label value
+	#   returns       a number; the null value of an empty cell (0 by default); the empty text when
+	#                 the row or column is not in the pivot
+	#   note          generates the pivot first when needed
+	#   see           RowTotal, ColumnTotal, GrandTotal, SetNullValue
+	def Value(pxRowValues, pxColValues)
+		# Get _value_ for specific row and column combination
+		if not @bIsGenerated
+			Generate()
+		end
+		
+		xFlatRowValues = _flattenArray(pxRowValues)
+		xFlatColValues = _flattenArray(pxColValues)
+		nLenFlatRows = Len(xFlatRowValues)
+
+		nLen = Len(@xPivotData)
+		nRowLabels = Len(@xRowLabels)
+
+		# Find row index
+		nRowIndex = 0
+		for r = 2 to nLen
+			bMatch = true
+			
+			for i = 1 to nLenFlatRows
+				if i <= nRowLabels and @xPivotData[r][i] != xFlatRowValues[i]
+					bMatch = false
+					exit
+				end
+			end
+			
+			if bMatch
+				nRowIndex = r
+				exit
+			end
+		end
+		
+		if nRowIndex = 0
+			return ""
+		end
+		
+		# Find column index
+		nColIndex = 0
+		tColLabel = _combineLabels(xFlatColValues)
+
+		nLen1 = Len(@xPivotData[1])
+
+		for c =  nRowLabels+ 1 to nLen1
+			if @xPivotData[1][c] = tColLabel
+				nColIndex = c
+				exit
+			end
+		end
+		
+		if nColIndex = 0
+			return ""
+		end
+		
+		return @xPivotData[nRowIndex][nColIndex]
+	end
+	# Returns the total of one row of the pivot.
+	#
+	#   pxRowValues   the row label value, or a list of values with several row labels
+	#   returns       a number; the empty text when the row is unknown or the total column is hidden
+	#   warning       for any function other than SUM and COUNT it is the sum of the row's cells,
+	#                 not the function over the rows
+	#   see           ColumnTotal, GrandTotal, SetShowTotals
+	def RowTotal(pxRowValues)
+		# Get total for specific row
+		if not @bIsGenerated
+			Generate()
+		end
+		
+		if not @bShowTotalColumn
+			return ""
+		end
+		
+		xFlatRowValues = _flattenArray(pxRowValues)
+		nLenFlat = Len(xFlatRowValues)
+
+		nRowLabels = Len(@xRowLabels)
+
+		# Find row
+		nRowIndex = 0
+		nLen = Len(@xPivotData)
+		for r = 2 to nLen
+			bMatch = true
+			
+			for i = 1 to nLenFlat
+				if i <= nRowLabels and @xPivotData[r][i] != xFlatRowValues[i]
+					bMatch = false
+					exit
+				end
+			end
+			
+			if bMatch
+				nRowIndex = r
+				exit
+			end
+		end
+		
+		if nRowIndex = 0
+			return ""
+		end
+		
+		return @xPivotData[nRowIndex][Len(@xPivotData[1])]
+	end
+	# Returns the total of one column of the pivot.
+	#
+	#   pxColValues   the column label value
+	#   returns       a number; the empty text when the column is unknown or the total row is hidden
+	#   warning       for any function other than SUM and COUNT it is the sum of the column's cells,
+	#                 not the function over the rows
+	#   see           RowTotal, GrandTotal, SetShowTotals
+	def ColumnTotal(pxColValues)
+		# Get total for specific column
+		if not @bIsGenerated
+			Generate()
+		end
+		
+		if not @bShowTotalRow
+			return ""
+		end
+		
+		xFlatColValues = _flattenArray(pxColValues)
+		
+		# Find column
+		nColIndex = 0
+		tColLabel = _combineLabels(xFlatColValues)
+		
+		nPivotData1Len = Len(@xPivotData[1])
+		for c = Len(@xRowLabels) + 1 to nPivotData1Len
+			if @xPivotData[1][c] = tColLabel
+				nColIndex = c
+				exit
+			end
+		end
+		
+		if nColIndex = 0
+			return ""
+		end
+		
+		return @xPivotData[Len(@xPivotData)][nColIndex]
+	end
+	# Returns the cell where the total row and the total column meet.
+	#
+	#   returns    a number; the empty text when either total is hidden
+	#   warning    for any function other than SUM and COUNT it is a sum of cells, not the function
+	#              over all rows
+	#   see        RowTotal, ColumnTotal
+	def GrandTotal
+		# Get grand total
+		if not @bIsGenerated
+			Generate()
+		end
+		
+		if not (@bShowTotalRow and @bShowTotalColumn)
+			return ""
+		end
+		
+		return @xPivotData[Len(@xPivotData)][Len(@xPivotData[1])]
+	end
+	  #-----------------------------#
+	 #  SERIALIZATION METHODS      #
+	#-----------------------------#
+	
+	# Writes the pivot to a file, intended to be read back by LoadFromFile.
+	#
+	#   tFileName   the file to write
+	#   returns     nothing
+	#   note        the pivot is generated first when stale
+	#   warning     writes an empty file today: the serialised text comes from list2str, which gives
+	#               the empty text for a list that holds lists, and LoadFromFile then raises on that
+	#               file
+	#   see         LoadFromFile
+	def SaveToFile(tFileName)
+		# Save pivot table configuration and data to file
+		if not @bIsGenerated
+			Generate()
+		end
+		
+		xSerializedData = [
+			[:rowlabels, @xRowLabels],
+			[:collabels, @xColLabels],
+			[:values, @xValues],
+			[:aggregationfunction, @tAggFunc],
+			[:showtotalrow, @bShowTotalRow],
+			[:showtotalcolumn, @bShowTotalColumn],
+			[:totallabel, @tTotalLabel],
+			[:cellnullvalue, @tCellNullValue],
+			[:rowlabelsseparator, @tRowLabelsSeparator],
+			[:pivotdata, @xPivotData]
+		]
+		
+		Write(tFileName, List2Str(xSerializedData))
+	end
+	# Reads a pivot written by SaveToFile, restoring its settings and its result.
+	#
+	#   tFileName   the file to read
+	#   returns     nothing
+	#   warning     raises "File not found" for a missing file; on the file SaveToFile writes it
+	#               raises "paTable must be a list", so a round trip fails today
+	#   see         SaveToFile
+	def LoadFromFile(tFileName)
+		# Load pivot table from file
+		if not FExists(tFileName)
+			StzRaise("File not found: " + tFileName)
+		end
+		
+		tContent = Read(tFileName)
+		xData = Str2List(tContent)
+		
+		@xRowLabels = xData[:rowlabels]
+		@xColLabels = xData[:collabels]
+		@xValues = xData[:values]
+		@tAggFunc = xData[:aggregationfunction]
+		@bShowTotalRow = xData[:showtotalrow]
+		@bShowTotalColumn = xData[:showtotalcolumn]
+		@tTotalLabel = xData[:totallabel]
+		@tCellNullValue = xData[:cellnullvalue]
+		@tRowLabelsSeparator = xData[:rowlabelsseparator]
+		@xPivotData = xData[:pivotdata]
+		
+		# Create result table
+		@oResultTable = new stzTable(@xPivotData)
+		@bIsGenerated = true
+	end
+
+	  #=============================#
+	 #  OUTPUT AND DISPLAY         #
+	#=============================#
+
+	# Returns the generated pivot as a stzTable: a heading row, the data rows, and the total row.
+	#
+	#   returns    a stzTable whose first column holds the row labels and whose other columns are
+	#              the column labels
+	#   note       generates the pivot first when stale; the heading of the first column is the row
+	#              label column name in lower case
+	#   see        Value, Generate
+	#@ aka  ToTable Method
+	def ToTable
+		# Return pivot table as stzTable object
+		if not @bIsGenerated
+			Generate()
+		end
+		return @oResultTable
+	end
+	# Prints the pivot as a boxed table, with the total row below the box.
+	#
+	#   returns    nothing; it prints
+	#   note       works for one or two column labels with one or two row labels; the total
+	#              row is drawn under the bottom border, and the headings are capitalised.
+	#              With two column labels the pivot is drawn as a grid: a heading row for the
+	#              first label's values over a row for the second's, the groups of the first
+	#              row label separated by a rule (ShowXT adds their subtotals)
+	#   warning    more than two labels on either side raise "Can't display the pivot table!"
+	#   see        ToTable
+	#@ aka  Show Method
+	def Show
+		# Display formatted pivot table
+		if not @bIsGenerated
+			Generate()
+		end
+
+		if Len(@xColLabels) = 1 and Len(@xRowLabels) = 1
+			_showFormattedPivotTable1D()
+	
+		elseif Len(@xColLabels) = 1 and Len(@xRowLabels) = 2
+			_showFormattedPivotTable2DRows1DCols()  
+	
+		elseif Len(@xColLabels) = 2 and Len(@xRowLabels) = 1
+			_showPivotTwoColLabels(false, true)
+	
+		elseif Len(@xColLabels) = 2 and Len(@xRowLabels) = 2
+			_showPivotTwoColLabels(false, true)
+	
+		else
+			StzRaise("Can't display the pivot table! Only 2D columns/rows or less are displayable.")
+		end
+	end
+	def ShowXT(pxSubTotal, pxGrandTotal)
+		# Display formatted pivot table
+		if not @bIsGenerated
+			Generate()
+		end
+
+	
+		if Len(@xColLabels) = 2 and (Len(@xRowLabels) = 1 or Len(@xRowLabels) = 2)
+			_showPivotTwoColLabels(StzIsTrue(pxSubTotal), StzIsTrue(pxGrandTotal))
+	
+		else
+			StzRaise("Can't display the pivot table! Only 2 column dimensions are displayable.")
+		end
+	end
+	  #--------------------------#
+	 #  1D Pivot Table Display  #
+	#==========================#
+
+	def _showFormattedPivotTable1D
+		# Display pivot table with formatted output - for 1D analysis (simpler format)
+
+		xPivotData = @xPivotData
+		xRowDims = @xRowLabels
+		xColDims = @xColLabels
+		tTotalLabel = @tTotalLabel
+
+		# Initialize column tracking
+		xRowLabelCols = []
+		xDataCols = []
+		nTotalColIndex = 0
+	
+		xHeaderRow = xPivotData[1]
+	
+		# Process row dimensions - for 1D we only have one
+		xRowLabelCols + 1
+	
+		# Process data columns
+		nHeaderLen = Len(xHeaderRow)
+		for i = 2 to nHeaderLen
+			if xHeaderRow[i] = tTotalLabel
+				nTotalColIndex = i
+			else
+				xDataCols + i
+			end
+		end
+	
+		# Calculate row label width
+		xMaxLabelWidth = Len(xRowDims[1])
+		nPivotLen = Len(xPivotData)
+		for r = 2 to nPivotLen - 1
+			xCellValue = String(xPivotData[r][1])
+			if Len(xCellValue) > xMaxLabelWidth
+				xMaxLabelWidth = Len(xCellValue)
+			end
+		end
+		nRowLabelWidth = xMaxLabelWidth + 2
+	
+		# Calculate data column widths
+		xDataColWidths = []
+		nMinDataWidth = 10
+		nDataColsLen = Len(xDataCols)
+	
+		for i = 1 to nDataColsLen
+			xColIdx = xDataCols[i]
+			xMaxWidth = Len(xHeaderRow[xColIdx])
+		
+			for r = 2 to nPivotLen
+				if xColIdx <= Len(xPivotData[r])
+					xCellValue = String(xPivotData[r][xColIdx])
+					if Len(xCellValue) > xMaxWidth
+						xMaxWidth = Len(xCellValue)
+					end
+				end
+			end
+		
+			xDataColWidths + @Max([nMinDataWidth, xMaxWidth + 2])
+		end
+	
+		# Calculate total column width
+		nTotalColWidth = Len(tTotalLabel)
+		for r = 2 to nPivotLen
+			if nTotalColIndex <= Len(xPivotData[r])
+				xCellValue = String(xPivotData[r][nTotalColIndex])
+				if Len(xCellValue) > nTotalColWidth
+					nTotalColWidth = Len(xCellValue)
+				end
+			end
+		end
+		nTotalColWidth += 2
+	
+		# Calculate experience column width (sum of data column widths)
+		nExpWidth = 0
+		nDataColWidthsLen = Len(xDataColWidths)
+		for i = 1 to nDataColWidthsLen
+			nExpWidth += xDataColWidths[i]
+		end
+
+		# Add separators length
+		nExpWidth += nDataColsLen - 1
+	
+		# Build table output
+		tOutput = ""
+	
+		# Top border
+		tLine = @vBorder[:topleft] + StrFill(nRowLabelWidth, @vBorder[:horizontal]) + @vBorder[:teedown]
+	
+		# Experience column group
+		tLine += StrFill(nExpWidth, @vBorder[:horizontal])
+	
+		# Total column
+		tLine += @vBorder[:teedown] + StrFill(nTotalColWidth, @vBorder[:horizontal]) + @vBorder[:topright]
+		tOutput += tLine + Char(10)
+	
+		# Experience header row
+		tLine = @vBorder[:vertical]
+	
+		# Column for row dimension
+		tLine += RepeatChar(" ", nRowLabelWidth) + @vBorder[:vertical]
+
+		# Experience header
+		tLine += CenterText(@Capitalize(xColDims[1]), nExpWidth) + @vBorder[:vertical]
+	
+		# Median header
+		tLine += RepeatChar(" ", nTotalColWidth) + @vBorder[:vertical]
+		tOutput += tLine + Char(10)
+	
+		# Separator after Experience row
+		tLine = @vBorder[:vertical] + StrFill(nRowLabelWidth, " ") + @vBorder[:vertical]
+	
+		# Sub-headers separator
+		nPos = 0
+		for i = 1 to nDataColsLen
+			tLine += StrFill(xDataColWidths[i], @vBorder[:horizontal])
+			nPos += xDataColWidths[i]
+		
+			if i < nDataColsLen
+				tLine += @vBorder[:teedown]
+				nPos += 1
+			end
+		end
+	
+		tLine += @vBorder[:vertical] + StrFill(nTotalColWidth, " ") + @vBorder[:vertical]
+		tOutput += tLine + Char(10)
+	
+		# Sub-headers row
+		tLine = @vBorder[:vertical]
+	
+		# Empty cell for Department column
+		tLine += CenterText(@Capitalize(xRowDims[1]), nRowLabelWidth) + @vBorder[:vertical]
+
+		# Sub-headers for experience columns
+		for i = 1 to nDataColsLen
+			xColIdx = xDataCols[i]
+			xColHeader = xHeaderRow[xColIdx]
+			xCapitalized = StzUpper(StzLeft(xColHeader, 1)) + StzMid(xColHeader, 2, StzLen(xColHeader) - 1)
+			tLine += CenterText(xCapitalized, xDataColWidths[i])
+		
+			if i < nDataColsLen
+				tLine += @vBorder[:vertical]
+			end
+		end
+	
+		# MEDIAN cell in this row
+		tLine += @vBorder[:vertical] + CenterText(Upper(tTotalLabel), nTotalColWidth) + @vBorder[:vertical]
+		tOutput += tLine + Char(10)
+
+		# Separator before data
+		tLine = @vBorder[:teeright] + StrFill(nRowLabelWidth, @vBorder[:horizontal]) + @vBorder[:cross]
+	
+		for i = 1 to nDataColsLen
+			tLine += StrFill(xDataColWidths[i], @vBorder[:horizontal])
+			if i < nDataColsLen
+				tLine += @vBorder[:cross]
+			end
+		end
+	
+		tLine += @vBorder[:cross] + StrFill(nTotalColWidth, @vBorder[:horizontal]) + @vBorder[:teeleft]
+		tOutput += tLine + Char(10)
+	
+		# Data rows
+		for r = 2 to nPivotLen - 1
+			tLine = @vBorder[:vertical]
+		
+			# Row label
+			xRowValue = xPivotData[r][1]
+			tLine += " " + String(xRowValue) + StrFill(nRowLabelWidth - Len(xRowValue) - 1, " ") + @vBorder[:vertical]
+		
+			# Data cells
+			for i = 1 to nDataColsLen
+				xColIdx = xDataCols[i]
+				xValue = ""
+				if xColIdx <= Len(xPivotData[r])
+					xValue = xPivotData[r][xColIdx]
+				end
+			
+				if IsNumber(xValue) or (IsString(xValue) and xValue != "")
+					tLine += " " + PadLeft(xValue, xDataColWidths[i] - 2) + " "
+				else
+					tLine += " " + PadRight(xValue, xDataColWidths[i] - 2) + " "
+				end
+			
+				if i < nDataColsLen
+					tLine += @vBorder[:vertical]
+				end
+			end
+		
+			# Total column
+			xTotalValue = ""
+			if nTotalColIndex <= Len(xPivotData[r])
+				xTotalValue = xPivotData[r][nTotalColIndex]
+			end
+
+			if IsNumber(xTotalValue) or (IsString(xTotalValue) and xTotalValue != "")
+				tLine += @vBorder[:vertical] + " " + PadLeft(xTotalValue, nTotalColWidth - 2) + " " + @vBorder[:vertical]
+			else
+				tLine += @vBorder[:vertical] + " " + PadRight(xTotalValue, nTotalColWidth - 2) + " " + @vBorder[:vertical]
+			end
+		
+			tOutput += tLine + Char(10)
+		end
+	
+		# Check if there is a total row
+		xHasTotal = nPivotLen > 1 and xPivotData[nPivotLen][1] = tTotalLabel
+		
+		# Bottom border
+		if xHasTotal
+			tLine = @vBorder[:bottomleft] + StrFill(nRowLabelWidth, @vBorder[:horizontal]) + @vBorder[:teeup]
+		
+			for i = 1 to nDataColsLen
+				tLine += StrFill(xDataColWidths[i], @vBorder[:horizontal])
+				if i < nDataColsLen
+					tLine += @vBorder[:teeup]
+				end
+			end
+		
+			tLine += @vBorder[:teeup] + StrFill(nTotalColWidth, @vBorder[:horizontal]) + @vBorder[:bottomright]
+			tOutput += tLine + Char(10)
+
+			# Total row
+			xTotalRow = xPivotData[nPivotLen]
+		
+			tLine = "  " + PadLeft(Upper(xTotalRow[1]), nRowLabelWidth - 2) + " " + @vBorder[:vertical]
+		
+			for i = 1 to nDataColsLen
+				xColIdx = xDataCols[i]
+				xValue = ""
+				if xColIdx <= Len(xTotalRow)
+					xValue = xTotalRow[xColIdx]
+				end
+			
+				if IsNumber(xValue) or (IsString(xValue) and xValue != "")
+					tLine += " " + PadLeft(xValue, xDataColWidths[i] - 2) + " "
+				else
+					tLine += " " + PadRight(xValue, xDataColWidths[i] - 2) + " "
+				end
+			
+				if i < nDataColsLen
+					tLine += @vBorder[:vertical]
+				end
+			end
+		
+			xGrandTotal = ""
+			if nTotalColIndex <= Len(xTotalRow)
+				xGrandTotal = xTotalRow[nTotalColIndex]
+			end
+
+			if IsNumber(xGrandTotal) or (IsString(xGrandTotal) and xGrandTotal != "")
+				tLine += @vBorder[:vertical] + " " + PadLeft(xGrandTotal, nTotalColWidth - 2) + "  "
+			else
+				tLine += @vBorder[:vertical] + " " + PadRight(xGrandTotal, nTotalColWidth - 2) + "  "
+			end
+		
+			tOutput += tLine + Char(10)
+		else
+			# Bottom border if no total row
+			tLine = @vBorder[:bottomleft] + StrFill(nRowLabelWidth, @vBorder[:horizontal]) + @vBorder[:teeup]
+		
+			for i = 1 to nDataColsLen
+				tLine += StrFill(xDataColWidths[i], @vBorder[:horizontal])
+				if i < nDataColsLen
+					tLine += @vBorder[:teeup]
+				end
+			end
+		
+			tLine += @vBorder[:teeup] + StrFill(nTotalColWidth, @vBorder[:horizontal]) + @vBorder[:bottomright]
+			tOutput += tLine
+		end
+	
+		? tOutput
+	end
+	  #----------------------------------------------#
+	 #  Two Column Labels: the pivot drawn as a grid  #
+	#==============================================#
+
+	# Prints a pivot with two column labels and one or two row labels as a
+	# boxed grid, with its total row below the box.
+	#
+	#   pbSubTotals    with two row labels, a subtotal row closes each group
+	#                  of the first label; ignored with one row label
+	#   pbGrandTotal   prints the total row below the box, when there is one
+	#   returns        nothing; it prints what _PivotTwoColLabelsText returns
+	#   note           the column groups are the first column label's values
+	#                  in the order they first appear, each with the second
+	#                  label's values it holds; a heading is split at the first
+	#                  row-labels separator, so a first value that contains the
+	#                  separator is misread. A subtotal is aggregated from the
+	#                  source rows, so AVG and MIN subtotals are right, not sums
+	#   see            Show, ShowXT, _PivotGridText
+	def _showPivotTwoColLabels(pbSubTotals, pbGrandTotal)
+		? _PivotTwoColLabelsText(pbSubTotals, pbGrandTotal)
+	end
+	# The text _showPivotTwoColLabels prints, without a final newline.
+	def _PivotTwoColLabelsText(pbSubTotals, pbGrandTotal)
+
+		nRowDims = Len(@xRowLabels)
+		xHead = @xPivotData[1]
+		nHead = Len(xHead)
+		nPivotRows = Len(@xPivotData)
+
+		# The total row, when the pivot has one, is its last row
+
+		bTotalRow = false
+		if nPivotRows > 1
+			if String(@xPivotData[nPivotRows][1]) = @tTotalLabel
+				bTotalRow = true
+			end
+		end
+
+		# The data columns, read back into their two column-label values
+
+		xDim1 = []
+		xDim2 = []
+		xDataCols = []	# [ nPivotCol, cDim1, cDim2 ]
+		nTotalCol = 0
+		tSep = @tRowLabelsSeparator
+
+		for i = nRowDims + 1 to nHead
+			tH = String(xHead[i])
+
+			if tH = @tTotalLabel
+				nTotalCol = i
+				loop
+			end
+
+			nSep = StzFindFirst(tSep, tH)
+			if nSep = 0
+				tD1 = tH
+				tD2 = ""
+			else
+				tD1 = StzLeft(tH, nSep - 1)
+				nRest = StzLen(tH) - nSep - StzLen(tSep) + 1
+				tD2 = ""
+				if nRest > 0
+					tD2 = StzRight(tH, nRest)
+				end
+			end
+
+			if _PivotIndexOf(xDim1, tD1) = 0
+				xDim1 + tD1
+			end
+			if _PivotIndexOf(xDim2, tD2) = 0
+				xDim2 + tD2
+			end
+			xDataCols + [ i, tD1, tD2 ]
+		end
+
+		# The leaves of the grid, left to right: the row labels, the data
+		# columns grouped by their first value, then the total column.
+		# _anLeafCol_ holds each leaf's column in @aPivotData.
+
+		xLeafCol = []
+		for i = 1 to nRowDims
+			xLeafCol + i
+		end
+
+		vGroups = []		# [ nFirstLeaf, nLastLeaf, cDim1 ]
+		xLeafDims = []	# per data leaf: [ cDim1, cDim2 ]
+		nDim1 = Len(xDim1)
+		nDim2 = Len(xDim2)
+		nDataCols = Len(xDataCols)
+
+		for i = 1 to nDim1
+			nFirst = Len(xLeafCol) + 1
+			for j = 1 to nDim2
+				for k = 1 to nDataCols
+					if xDataCols[k][2] = xDim1[i] and xDataCols[k][3] = xDim2[j]
+						xLeafCol + xDataCols[k][1]
+						xLeafDims + [ xDim1[i], xDim2[j] ]
+						exit
+					end
+				end
+			end
+			vGroups + [ nFirst, Len(xLeafCol), xDim1[i] ]
+		end
+
+		nTotalLeaf = 0
+		if nTotalCol > 0
+			xLeafCol + nTotalCol
+			nTotalLeaf = Len(xLeafCol)
+		end
+		nLeaves = Len(xLeafCol)
+
+		# The heading rows
+
+		xLines = [ [ "rule" ] ]
+
+		xCells = [ [ 1, nRowDims, "", "l" ] ]
+		nGroups = Len(vGroups)
+		for i = 1 to nGroups
+			xCells + [ vGroups[i][1], vGroups[i][2], _PivotCap(vGroups[i][3]), "c" ]
+		end
+		if nTotalLeaf > 0
+			xCells + [ nTotalLeaf, nTotalLeaf, "", "l" ]
+		end
+		xLines + [ "row", xCells, 0 ]
+		xLines + [ "rule" ]
+
+		xCells = []
+		for i = 1 to nRowDims
+			xCells + [ i, i, _PivotCap(@xRowLabels[i]), "c" ]
+		end
+		nLeafDims = Len(xLeafDims)
+		for i = 1 to nLeafDims
+			nLeaf = nRowDims + i
+			xCells + [ nLeaf, nLeaf, _PivotCap(xLeafDims[i][2]), "c" ]
+		end
+		if nTotalLeaf > 0
+			xCells + [ nTotalLeaf, nTotalLeaf, StzUpper(@tTotalLabel), "c" ]
+		end
+		xLines + [ "row", xCells, 0 ]
+		xLines + [ "rule" ]
+
+		# The data rows, kept together by their first row label in the
+		# order the groups first appear
+
+		nLastData = nPivotRows - @if(bTotalRow, 1, 0)
+		xGroupKeys = []
+		for r = 2 to nLastData
+			tKey = String(@xPivotData[r][1])
+			if _PivotIndexOf(xGroupKeys, tKey) = 0
+				xGroupKeys + tKey
+			end
+		end
+
+		nGroupKeys = Len(xGroupKeys)
+		for g = 1 to nGroupKeys
+			tGroup = xGroupKeys[g]
+
+			if g > 1 and nRowDims = 2
+				xLines + [ "rule" ]
+			end
+
+			bFirstInGroup = true
+			for r = 2 to nLastData
+				if String(@xPivotData[r][1]) != tGroup
+					loop
+				end
+
+				xCells = []
+				for k = 1 to nLeaves
+					tText = String(@xPivotData[r][xLeafCol[k]])
+					if k = 1 and nRowDims = 2 and not bFirstInGroup
+						tText = ""
+					end
+					xCells + [ k, k, tText, _PivotAlign(@xPivotData[r][xLeafCol[k]], k <= nRowDims) ]
+				end
+				xLines + [ "row", xCells, 0 ]
+				bFirstInGroup = false
+			end
+
+			# The group's subtotal, aggregated from the source rows
+
+			if pbSubTotals and nRowDims = 2
+				xCells = [ [ 1, 1, "", "l" ], [ 2, 2, StzUpper(@tTotalLabel), "r" ] ]
+				for k = nRowDims + 1 to nLeaves
+					if k = nTotalLeaf
+						xValue = _calculateCellValueMulti([ tGroup ], [])
+					else
+						xValue = _calculateCellValueMulti([ tGroup ], xLeafDims[k - nRowDims])
+					end
+					xCells + [ k, k, String(xValue), _PivotAlign(xValue, false) ]
+				end
+				xLines + [ "row", xCells, 0 ]
+			end
+		end
+
+		xLines + [ "rule" ]
+
+		# The total row, below the box
+
+		if bTotalRow and pbGrandTotal
+			xTotal = @xPivotData[nPivotRows]
+			xCells = [ [ 1, nRowDims, StzUpper(String(xTotal[1])), "r" ] ]
+			for k = nRowDims + 1 to nLeaves
+				xCells + [ k, k, String(xTotal[xLeafCol[k]]), _PivotAlign(xTotal[xLeafCol[k]], false) ]
+			end
+			xLines + [ "row", xCells, 1 ]
+		end
+
+		# The widths: each leaf fits its own cells, then a spanning cell
+		# that is still too narrow widens the last leaf it spans
+
+		xW = []
+		for k = 1 to nLeaves
+			xW + 3
+		end
+
+		nLines = Len(xLines)
+		for xAss = 1 to 2
+			for i = 1 to nLines
+				if xLines[i][1] != "row"
+					loop
+				end
+				nCells = Len(xLines[i][2])
+				for c = 1 to nCells
+					xCell = xLines[i][2][c]
+					nNeed = StzLen(xCell[3]) + 2
+					if xAss = 1 and xCell[1] = xCell[2]
+						if nNeed > xW[xCell[1]]
+							xW[xCell[1]] = nNeed
+						end
+					elseif xAss = 2 and xCell[1] != xCell[2]
+						nHave = xCell[2] - xCell[1]
+						for k = xCell[1] to xCell[2]
+							nHave += xW[k]
+						end
+						if nNeed > nHave
+							xW[xCell[2]] += nNeed - nHave
+						end
+					end
+				end
+			end
+		end
+
+		tText = _PivotGridText(xW, xLines)
+		return StzLeft(tText, StzLen(tText) - 1)
+	end
+	# Draws a grid of cells from leaf widths and a list of lines.
+	#
+	#   pxWidths    the width of each leaf column, its two spaces of padding included
+	#   pxLines     [ "rule" ] or [ "row", aCells, bOpen ]: a cell is
+	#               [ nFirstLeaf, nLastLeaf, cText, cAlign ], cAlign "l", "r"
+	#               or "c"; an open row draws no outer border and does not
+	#               join the rule above it
+	#   returns     the grid as text, one line per item, each ending in a newline
+	#   note        every junction of a rule is read from the cell edges of the
+	#               rows directly above and below it, so a rule never shows a
+	#               junction where no line meets it
+	#   see         _showPivotTwoColLabels
+	def _PivotGridText(pxWidths, pxLines)
+
+		nLeaves = Len(pxWidths)
+
+		# _anX_[b]: the character position of boundary b, the edge before
+		# leaf b; boundary _nLeaves_ + 1 is the right edge
+
+		xX = [ 0 ]
+		for k = 1 to nLeaves
+			xX + (xX[k] + pxWidths[k] + 1)
+		end
+
+		tOut = ""
+		nLines = Len(pxLines)
+
+		for i = 1 to nLines
+
+			if pxLines[i][1] = "row"
+				tOut += _PivotGridRow(xX, pxLines[i][2], StzIsTrue(pxLines[i][3])) + Char(10)
+				loop
+			end
+
+			xUp = []
+			xDown = []
+			for b = 1 to nLeaves + 1
+				xUp + 0
+				xDown + 0
+			end
+
+			if i > 1
+				if pxLines[i - 1][1] = "row" and not StzIsTrue(pxLines[i - 1][3])
+					xUp = _PivotGridEdges(pxLines[i - 1][2], nLeaves)
+				end
+			end
+			if i < nLines
+				if pxLines[i + 1][1] = "row" and not StzIsTrue(pxLines[i + 1][3])
+					xDown = _PivotGridEdges(pxLines[i + 1][2], nLeaves)
+				end
+			end
+
+			tLine = ""
+			for b = 1 to nLeaves + 1
+				tLine += _PivotJunction(StzIsTrue(xUp[b]), StzIsTrue(xDown[b]), b > 1, b <= nLeaves)
+				if b <= nLeaves
+					tLine += StrFill(pxWidths[b], @vBorder[:horizontal])
+				end
+			end
+			tOut += tLine + Char(10)
+		end
+
+		return tOut
+	end
+	# Which boundaries a row of cells draws a vertical line on: a list of
+	# 0 and 1, one per boundary, the right edge last.
+	def _PivotGridEdges(pxCells, pnLeaves)
+		xEdges = []
+		for b = 1 to pnLeaves + 1
+			xEdges + 0
+		end
+		nCells = Len(pxCells)
+		for c = 1 to nCells
+			xEdges[pxCells[c][1]] = 1
+		end
+		if nCells > 0
+			xEdges[pxCells[nCells][2] + 1] = 1
+		end
+		return xEdges
+	end
+	# One line of cells; an open line leaves out its two outer borders.
+	def _PivotGridRow(pxX, pxCells, pbOpen)
+		tLine = ""
+		nCells = Len(pxCells)
+		for c = 1 to nCells
+			xCell = pxCells[c]
+			if pbOpen and c = 1
+				tLine += " "
+			else
+				tLine += @vBorder[:vertical]
+			end
+			nInner = pxX[xCell[2] + 1] - pxX[xCell[1]] - 3
+			tLine += " " + _PivotFit(xCell[3], nInner, xCell[4]) + " "
+		end
+		if not pbOpen
+			tLine += @vBorder[:vertical]
+		end
+		return tLine
+	end
+	# The glyph where a rule meets a boundary: a line above, a line below,
+	# a rule to the left, a rule to the right.
+	def _PivotJunction(pbUp, pbDown, pbLeft, pbRight)
+		if pbUp and pbDown
+			if pbLeft and pbRight
+				return @vBorder[:cross]
+			elseif pbRight
+				return @vBorder[:teeright]
+			else
+				return @vBorder[:teeleft]
+			end
+		elseif pbDown
+			if pbLeft and pbRight
+				return @vBorder[:teedown]
+			elseif pbRight
+				return @vBorder[:topleft]
+			else
+				return @vBorder[:topright]
+			end
+		elseif pbUp
+			if pbLeft and pbRight
+				return @vBorder[:teeup]
+			elseif pbRight
+				return @vBorder[:bottomleft]
+			else
+				return @vBorder[:bottomright]
+			end
+		end
+		return @vBorder[:horizontal]
+	end
+	# A text fitted to a width in characters, aligned "l", "r" or "c".
+	def _PivotFit(pxText, pnWidth, ptAlign)
+		nPad = pnWidth - StzLen(pxText)
+		if nPad <= 0
+			return pxText
+		end
+		if ptAlign = "r"
+			return StrFill(nPad, " ") + pxText
+		elseif ptAlign = "c"
+			nLeft = Floor(nPad / 2)
+			return StrFill(nLeft, " ") + pxText + StrFill(nPad - nLeft, " ")
+		end
+		return pxText + StrFill(nPad, " ")
+	end
+	# Numbers align right; labels and text align left.
+	def _PivotAlign(pxValue, pbLabel)
+		if pbLabel
+			return "l"
+		end
+		if IsNumber(pxValue)
+			return "r"
+		end
+		return "l"
+	end
+	# A text with its first character in upper case.
+	def _PivotCap(pxValue)
+		tStr = String(pxValue)
+		nLen = StzLen(tStr)
+		if nLen = 0
+			return tStr
+		elseif nLen = 1
+			return StzUpper(tStr)
+		end
+		return StzUpper(StzLeft(tStr, 1)) + StzRight(tStr, nLen - 1)
+	end
+	# TRUE if two values are the same cell value: numbers by value, anything else by its text.
+	def _PivotSame(pxA, pxB)
+		if IsNumber(pxA) and IsNumber(pxB)
+			return StzNumbersAreEqual(pxA, pxB)
+		end
+		if (IsNumber(pxA) or IsString(pxA)) and (IsNumber(pxB) or IsString(pxB))
+			return String(pxA) = String(pxB)
+		end
+		return @@(pxA) = @@(pxB)
+	end
+	# The position of a text in a list of texts, or 0.
+	def _PivotIndexOf(pxList, ptItem)
+		nLen = Len(pxList)
+		for i = 1 to nLen
+			if pxList[i] = ptItem
+				return i
+			end
+		end
+		return 0
+	end
+	  #------------------------------------------#
+	 #  2D Rows 1D Columns Pivot Table Display  #
+	#------------------------------------------#
+
+	def _showFormattedPivotTable2DRows1DCols
+		# Display pivot table with formatted output - for mixed dimensions
+
+		xPivotData = @xPivotData
+		xRowDims = @xRowLabels
+		xColDims = @xColLabels
+		tTotalLabel = @tTotalLabel
+		nLenPivotData = Len(xPivotData)
+	
+		# Initialize column tracking
+
+		xRowLabelCols = []
+		xDataCols = []
+		nTotalColIndex = 0
+	
+		xHeaderRow = xPivotData[1]
+	
+		# Process row dimensions - for 2D we have two
+
+		xRowLabelCols + 1
+		xRowLabelCols + 2
+	
+		# Process data columns
+
+		nHeaderLen = Len(xHeaderRow)
+		for i = 3 to nHeaderLen
+			if xHeaderRow[i] = tTotalLabel
+				nTotalColIndex = i
+			else
+				xDataCols + i
+			end
+		end
+	
+		# Calculate row label widths
+
+		xRowLabelWidths = [0, 0]  # One for each dimension
+	
+		# First dimension
+
+		xMaxLabelWidth = Len(xRowDims[1])
+
+		for r = 2 to nLenPivotData - 1
+			if r = 2  # Skip header row
+				loop
+			end
+
+			xCellValue = String(xPivotData[r][1])
+
+			if Len(xCellValue) > xMaxLabelWidth
+				xMaxLabelWidth = Len(xCellValue)
+			end
+		end
+
+		xRowLabelWidths[1] = xMaxLabelWidth + 2
+	
+		# Second dimension
+
+		xMaxLabelWidth = Len(xRowDims[2])
+
+		for r = 2 to nLenPivotData - 1
+			if r = 2  # Skip header row
+				loop
+			end
+
+			xCellValue = String(xPivotData[r][2])
+
+			if Len(xCellValue) > xMaxLabelWidth
+				xMaxLabelWidth = Len(xCellValue)
+			end
+		end
+
+		xRowLabelWidths[2] = xMaxLabelWidth + 2
+	
+		# Calculate data column widths
+
+		xDataColWidths = []
+		nMinDataWidth = 10
+		nDataColsLen = Len(xDataCols)
+	
+		for i = 1 to nDataColsLen
+			xColIdx = xDataCols[i]
+			xMaxWidth = Len(xHeaderRow[xColIdx])
+		
+			for r = 2 to nLenPivotData
+
+				if xColIdx <= Len(xPivotData[r])
+
+					xCellValue = String(xPivotData[r][xColIdx])
+
+					if Len(xCellValue) > xMaxWidth
+						xMaxWidth = Len(xCellValue)
+					end
+				end
+
+			end
+		
+			xDataColWidths + @Max([nMinDataWidth, xMaxWidth + 2])
+		end
+	
+		# Calculate total column width
+		nTotalColWidth = Len(tTotalLabel)
+
+		for r = 2 to nLenPivotData
+
+			if nTotalColIndex <= Len(xPivotData[r])
+
+				xCellValue = String(xPivotData[r][nTotalColIndex])
+
+				if Len(xCellValue) > nTotalColWidth
+					nTotalColWidth = Len(xCellValue)
+				end
+
+			end
+		end
+
+		nTotalColWidth += 2
+	
+		# Build table output
+
+		tOutput = ""
+	
+		# Top border
+
+		tLine = @vBorder[:topleft]
+		nRowLabelWidthsLen = Len(xRowLabelWidths)
+
+		for i = 1 to nRowLabelWidthsLen
+			tLine += StrFill(xRowLabelWidths[i], @vBorder[:horizontal])
+
+			if i = 1
+				tLine += @vBorder[:horizontal]
+			else
+				tLine += @vBorder[:teedown]
+			end
+		end
+	
+		# Calculate combined width of data columns
+
+		nCombinedDataWidth = 0
+		nDataColWidthsLen = Len(xDataColWidths)
+
+		for i = 1 to nDataColWidthsLen
+			nCombinedDataWidth += xDataColWidths[i]
+
+			if i < nDataColWidthsLen
+				nCombinedDataWidth += 1  # For the vertical border
+			end
+		end
+	
+		# Add horizontal line for the combined data column header
+
+		tLine += StrFill(nCombinedDataWidth, @vBorder[:horizontal])
+		tLine += @vBorder[:teedown] + StrFill(nTotalColWidth, @vBorder[:horizontal]) + @vBorder[:topright]
+		tOutput += tLine + Char(10)
+	
+		# First header row with main label spanning data columns
+
+		tLine = @vBorder[:vertical]
+	
+		# Columns for row dimensions
+
+		nRowDimsWidth = 0
+		for i = 1 to nRowLabelWidthsLen
+			nRowDimsWidth += xRowLabelWidths[i]
+		end
+		nRowDimsWidth += 1  # For the vertical separator
+	
+		tLine += StrFill(nRowDimsWidth, " ") + @vBorder[:vertical]
+	
+		# The main raw label centered across all data columns
+
+		tLine += CenterText(@Capitalize(xColDims[1]), nCombinedDataWidth)
+		tLine += @vBorder[:vertical] + RepeatChar(" ", nTotalColWidth) + @vBorder[:vertical]
+		tOutput += tLine + Char(10)
+	
+		# Separator after main raw header
+
+		tLine = @vBorder[:vertical]
+
+		for i = 1 to nRowLabelWidthsLen
+			tLine += StrFill(xRowLabelWidths[i], " ")
+
+			if i < nRowLabelWidthsLen
+				tLine += " "
+			else
+				tLine += @vBorder[:vertical]
+			end
+		end
+	
+		# Add horizontal line separators under the main raw label
+
+		for i = 1 to nDataColsLen
+			tLine += StrFill(xDataColWidths[i], @vBorder[:horizontal])
+
+			if i < nDataColsLen
+				tLine += @vBorder[:teedown]
+			end
+		end
+	
+		tLine += @vBorder[:vertical] + StrFill(nTotalColWidth, " ") + @vBorder[:vertical]
+		tOutput += tLine + Char(10)
+	
+		# Second header row with dimension names
+
+		tLine = @vBorder[:vertical]
+		nRowDimsLen = Len(xRowDims)
+	
+		# Columns for row dimensions
+
+		xDimStrList = []
+		for i = 1 to nRowDimsLen
+			xDimStrList + new stzString(xRowDims[i])
+		end
+
+		for i = 1 to nRowDimsLen
+			xDimName = xRowDims[i]
+			oDim = xDimStrList[i]
+			tCapitalized = Upper(Left(xDimName, 1)) + oDim.Section(2, oDim.NumberOfChars())
+			tLine += CenterText(tCapitalized, xRowLabelWidths[i]) + @vBorder[:vertical]
+		end
+	
+		# Header for data columns
+
+		xColHeaderStrList = []
+		for i = 1 to nDataColsLen
+			xColIdx = xDataCols[i]
+			xColHeader = xHeaderRow[xColIdx]
+			xColHeaderStrList + StzStringQ(xColHeader)
+		end
+
+		for i = 1 to nDataColsLen
+			xColIdx = xDataCols[i]
+			xColHeader = xHeaderRow[xColIdx]
+			oDim = xColHeaderStrList[i]
+			tCapitalized = Upper(Left(xColHeader, 1)) + oDim.Section(2, oDim.NumberOfChars())
+			tLine += CenterText(tCapitalized, xDataColWidths[i])
+		
+			if i < nDataColsLen
+				tLine += @vBorder[:vertical]
+			end
+		end
+	
+		tLine += @vBorder[:vertical] + CenterText(Upper(tTotalLabel), nTotalColWidth) + @vBorder[:vertical]
+		tOutput += tLine + Char(10)
+	
+		# Separator before data
+
+		tLine = @vBorder[:teeright]
+
+		for i = 1 to nRowLabelWidthsLen
+			tLine += StrFill(xRowLabelWidths[i], @vBorder[:horizontal])
+			if i < nRowLabelWidthsLen
+				tLine += @vBorder[:teedown]
+			else
+				tLine += @vBorder[:cross]
+			end
+		end
+	
+		for i = 1 to nDataColsLen
+			tLine += StrFill(xDataColWidths[i], @vBorder[:horizontal])
+			if i < nDataColsLen
+				tLine += @vBorder[:cross]
+			end
+		end
+	
+		tLine += @vBorder[:cross] + StrFill(nTotalColWidth, @vBorder[:horizontal]) + @vBorder[:teeleft]
+		tOutput += tLine + Char(10)
+	
+		# Data rows
+
+		xLastDim1Value = ""
+
+		for r = 3 to nLenPivotData - 1
+			tLine = @vBorder[:vertical]
+		
+			# Row labels - handle merging for first dimension
+
+			xDim1Value = String(xPivotData[r][1])
+
+			if xDim1Value = xLastDim1Value
+				tLine += " " + StrFill(xRowLabelWidths[1] - 2, " ") + " " + @vBorder[:vertical]
+			else
+				tLine += " " + String(xDim1Value) + StrFill(xRowLabelWidths[1] - Len(xDim1Value) - 1, " ") + @vBorder[:vertical]
+				xLastDim1Value = xDim1Value
+			end
+		
+			# Second dimension
+
+			xDim2Value = String(xPivotData[r][2])
+			tLine += " " + String(xDim2Value) + StrFill(xRowLabelWidths[2] - Len(xDim2Value) - 1, " ") + @vBorder[:vertical]
+		
+			# Data cells
+
+			for i = 1 to nDataColsLen
+				xColIdx = xDataCols[i]
+				xValue = ""
+
+				if xColIdx <= Len(xPivotData[r])
+					xValue = xPivotData[r][xColIdx]
+				end
+			
+				if IsNumber(xValue) or (IsString(xValue) and xValue != "")
+					tLine += " " + PadLeft(xValue, xDataColWidths[i] - 2) + " "
+
+				else
+					tLine += " " + PadRight(xValue, xDataColWidths[i] - 2) + " "
+				end
+			
+				if i < nDataColsLen
+					tLine += @vBorder[:vertical]
+				end
+
+			end
+		
+			# Total column
+
+			xTotalValue = ""
+
+			if nTotalColIndex <= Len(xPivotData[r])
+				xTotalValue = xPivotData[r][nTotalColIndex]
+			end
+		
+			if IsNumber(xTotalValue) or (IsString(xTotalValue) and xTotalValue != "")
+				tLine += @vBorder[:vertical] + " " + PadLeft(xTotalValue, nTotalColWidth - 2) + " " + @vBorder[:vertical]
+			else
+				tLine += @vBorder[:vertical] + " " + PadRight(xTotalValue, nTotalColWidth - 2) + " " + @vBorder[:vertical]
+			end
+		
+			tOutput += tLine + Char(10)
+		
+			# Add subtotal separator if needed
+
+			if r < nLenPivotData - 1 and xPivotData[r+1][1] != xPivotData[r][1] and xPivotData[r+1][1] != tTotalLabel
+
+				tLine = @vBorder[:vertical] + StrFill(xRowLabelWidths[1], " ") + 
+						@vBorder[:vertical] + StrFill(xRowLabelWidths[2], " ") + @vBorder[:vertical]
+			
+				for i = 1 to nDataColsLen
+
+					tLine += StrFill(xDataColWidths[i], " ")
+
+					if i < nDataColsLen
+						tLine += @vBorder[:vertical]
+					end
+
+				end
+			
+				tLine += @vBorder[:vertical] + StrFill(nTotalColWidth, " ") + @vBorder[:vertical]
+				tOutput += tLine + Char(10)
+
+			end
+		end
+	
+		# Bottom border
+
+		tLine = @vBorder[:bottomleft]
+
+		for i = 1 to nRowLabelWidthsLen
+			tLine += StrFill(xRowLabelWidths[i], @vBorder[:horizontal])
+			tLine += @vBorder[:teeup]
+		end
+	
+		for i = 1 to nDataColsLen
+
+			tLine += StrFill(xDataColWidths[i], @vBorder[:horizontal])
+
+			if i < nDataColsLen
+				tLine += @vBorder[:teeup]
+			end
+
+		end
+	
+		tLine += @vBorder[:teeup] + StrFill(nTotalColWidth, @vBorder[:horizontal]) + @vBorder[:bottomright]
+		tOutput += tLine + Char(10)
+	
+		# Total row
+
+		xTotalRow = xPivotData[nLenPivotData]
+	
+		tLine = "  " + PadLeft(Upper(xTotalRow[1]), xRowLabelWidths[1] + xRowLabelWidths[2] - 1) + " " + @vBorder[:vertical]
+
+		for i = 1 to nDataColsLen
+
+			xColIdx = xDataCols[i]
+			xValue = ""
+
+			if xColIdx <= Len(xTotalRow)
+				xValue = xTotalRow[xColIdx]
+			end
+
+			if IsNumber(xValue) or (IsString(xValue) and xValue != "")
+				tLine += " " + PadLeft(xValue, xDataColWidths[i] - 2) + " "
+
+			else
+				tLine += " " + PadRight(xValue, xDataColWidths[i] - 2) + " "
+			end
+		
+			if i < nDataColsLen
+				tLine += @vBorder[:vertical]
+			end
+
+		end
+	
+		xGrandTotal = ""
+
+		if nTotalColIndex <= Len(xTotalRow)
+			xGrandTotal = xTotalRow[nTotalColIndex]
+		end
+	
+		if IsNumber(xGrandTotal) or (IsString(xGrandTotal) and xGrandTotal != "")
+			tLine += @vBorder[:vertical] + " " + PadLeft(xGrandTotal, nTotalColWidth - 2) + "  "
+
+		else
+			tLine += @vBorder[:vertical] + " " + PadRight(xGrandTotal, nTotalColWidth - 2) + "  "
+		end
+	
+		tOutput += tLine
+	
+		? tOutput + Char(10)
+	end
+	  #-----------------------------#
+	 #  UTILITY FUNCTIONS          #
+	#-----------------------------#
+
+	# Pads a text with spaces on its right up to a width.
+	#
+	#   xText      the text, or a number turned into text
+	#   xWidth     the wanted width in characters
+	#   returns    a text; the text itself when it is not shorter than the width
+	#   note       a helper of the display code
+	#   see        PadLeft, CenterText
+	def PadRight(xText, xWidth)
+		# Pad text to the right
+		tStr = String(xText)
+		nPad = xWidth - Len(tStr)
+		if nPad > 0
+			return tStr + RepeatChar(" ", nPad)
+		else
+			return tStr
+		end
+	end
+	# Pads a text with spaces on its left up to a width.
+	#
+	#   xText      the text, or a number turned into text
+	#   xWidth     the wanted width in characters
+	#   returns    a text; the text itself when it is not shorter than the width
+	#   note       a helper of the display code
+	#   see        PadRight, CenterText
+	def PadLeft(xText, xWidth)
+		# Pad text to the left
+		tStr = String(xText)
+		nPad = xWidth - Len(tStr)
+		if nPad > 0
+			return RepeatChar(" ", nPad) + tStr
+		else
+			return tStr
+		end
+	end
+	# Centers a text in a width by padding both sides with spaces.
+	#
+	#   xText      the text, or a number turned into text
+	#   xWidth     the wanted width in characters
+	#   returns    a text; the text itself when it is not shorter than the width
+	#   note       an odd leftover space goes to the right
+	#   see        PadLeft, PadRight
+	def CenterText(xText, xWidth)
+		# Center text within width
+		tStr = String(xText)
+		nPadTotal = xWidth - Len(tStr)
+		if nPadTotal <= 0
+			return tStr
+		end
+		
+		nPadLeft = Floor(nPadTotal / 2)
+		nPadRight = nPadTotal - nPadLeft
+		
+		return RepeatChar(" ", nPadLeft) + tStr + RepeatChar(" ", nPadRight)
+	end
+	# Returns a character repeated a number of times.
+	#
+	#   nCount     how many times to repeat
+	#   tChar      the text to repeat
+	#   returns    a text; the empty text for 0
+	#   note       a helper of the display code
+	#   see        PadLeft
+	def StrFill(nCount, tChar)
+		# Create string of repeated character
+		tResult = ""
+		for i = 1 to nCount
+			tResult += tChar
+		end
+		return tResult
+	end
+end

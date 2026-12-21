@@ -1,21 +1,22 @@
 ﻿#--------------------------------------------------------------#
-#        SOFTANZA LIBRARY (V0.9) - STZTABLEFINDER              #
+#        SOFTANZA LIBRARY (V0.9) - STZTABLESEARCH              #
 #   An accelerative library for Ring applications, and more!   #
 #--------------------------------------------------------------#
 #                                                              #
-#   Description  : Table finder subclass -- finding columns,   #
-#                  rows by name, value, or position.           #
+#   Description  : Table search subclass -- finding cells,     #
+#                  counting occurrences, containment checks    #
+#                  across cells, rows, columns, and sections.  #
 #   Version      : V0.9 (2026)                                #
 #   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
 #                                                              #
 #--------------------------------------------------------------#
 
 
-  /////////////////
- ///   CLASS   ///
-/////////////////
+  #///////////////
+ #/   CLASS   ///
+#///////////////
 
-class stzTableFinder from stzTable
-
+class stzTableSearch from stzTable
+end
 	# All methods merged into stzTable (single-class table). This shell
-	# preserves `new stzTableFinder(...)` as an alias inheriting the full API.
+	# preserves `new stzTableSearch(...)` as an alias inheriting the full API.

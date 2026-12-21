@@ -1,21 +1,21 @@
 #--------------------------------------------------------------#
-#        SOFTANZA LIBRARY (V0.9) - STZTABLEREPLACER            #
+#        SOFTANZA LIBRARY (V0.9) - STZTABLECOLUMNACCESS        #
 #   An accelerative library for Ring applications, and more!   #
 #--------------------------------------------------------------#
 #                                                              #
-#   Description  : Table replacer subclass -- replacing cell   #
-#                  values, columns, rows, and sub-values.      #
+#   Description  : Table column access subclass -- getting     #
+#                  column data, positions, and names.          #
 #   Version      : V0.9 (2026)                                #
 #   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
 #                                                              #
 #--------------------------------------------------------------#
 
 
-  /////////////////
- ///   CLASS   ///
-/////////////////
+  #///////////////
+ #/   CLASS   ///
+#///////////////
 
-class stzTableReplacer from stzTable
-
+class stzTableColumnAccess from stzTable
+end
 	# All methods merged into stzTable (single-class table). This shell
-	# preserves `new stzTableReplacer(...)` as an alias inheriting the full API.
+	# preserves `new stzTableColumnAccess(...)` as an alias inheriting the full API.
