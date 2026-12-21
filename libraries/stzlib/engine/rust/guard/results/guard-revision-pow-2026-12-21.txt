@@ -16,3 +16,14 @@ made necessary, as logic_arity_guard's revision 2 was; it changes no assertion a
 on v0.87 (haro.exe of 2026-12-21 01:34): 71 of 72 green; the other: stz_logic: logic guard: 405 passed, 1 failed, 0 not run, of 406 assertions
 on v0.86 (the haro.exe of 2026-12-17 21:28): 71 of 72 green; the other: stz_logic: logic guard: 405 passed, 1 failed, 0 not run, of 406 assertions
 (stz_logic 405 of 406 is the assertion WAVE-2.md explains; logic_arity_guard 9 of 9 on both)
+
+== addendum, HARO-POWLIT-01 (Haro desk, relayed by Central 2026-12-21 23:32)
+The first pass searched for the forms it knew and missed two more integer powers past 64 bits:
+  image_refusal.haro:206   Pow(10, 301)  ->  Pow(10.0f, 301)   (the Pow(10.0f, 300) beside it was already a float)
+  stats_guard_a.haro:521   Pow(10, 200)  ->  Pow(10.0f, 200)
+A second search computes every literal Pow(integer, integer) in the engine's .haro files and lists those at or past
+2^63: these two, and no other. On v0.88 (the shared haro.exe since 2026-12-21 20:27), against the Rust libraries:
+  image_guard.haro: ALL GREEN, 509 of 509 (the canny case with 1e300 and 1e301 passes)
+  stats_guard.haro: ALL GREEN, 1262 of 1262 (the slope near 1e200 passes; device scene run with the GPU)
+Against staging's Zig libraries both give the counts their Zig records already give (image 460 of 509, stats 126
+failed in the parts the Zig answers differently), so the revision moves no Zig figure.

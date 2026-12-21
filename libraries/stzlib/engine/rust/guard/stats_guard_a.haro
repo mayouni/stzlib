@@ -518,7 +518,7 @@ func SceneA2
 	stzenginestatsfree(xA)
 	stzenginestatsfree(xB)
 	xA = stzenginestatscreate([0, 1])
-	xB = stzenginestatscreate([0, Pow(10, 200)])
+	xB = stzenginestatscreate([0, Pow(10.0f, 200)])
 	bLong = Len(stzenginestatsregression(xA, xB)) > 128
 	Chk("a slope near 1e200: the text, over 128 bytes, is answered whole", bLong, true)
 	stzenginestatsfree(xA)
