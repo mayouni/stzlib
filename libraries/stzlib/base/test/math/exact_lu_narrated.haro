@@ -124,6 +124,21 @@ oW = new stzExactMatrix([ [ 1, 2, 3 ], [ 4, 5, 6 ] ])
 chk("P A = L U of a 2 x 3 matrix is refused: it takes a square one", _RefusesLu(oW))
 chk("the product of 2 x 3 by 3 x 1 is exact: [3; 17/2]", oW.Times([ [ 1 ], [ "1/2" ], [ "1/3" ] ]).IsEqualTo([ [ 3 ], [ "17/2" ] ]))
 
+? "-- 10. EVERY PIVOT AS A FRACTION, DRAWN: THE MATRIX FIGURE TAKES FRACTION CELLS"
+# row 4's picture: U of H4 as a :Matrix figure, each cell the exact fraction,
+# drawn stacked; the picture is written beside this guard for a person to read
+oFig = StzMathFigureQ(:Matrix, [ [ :of, oH4.LuUpper().Content() ], [ :names, [ "U" ] ], [ :label, "U of the 4 x 4 Hilbert matrix: its pivots are exact fractions" ] ])
+oSub = oFig.Diagram().Substance()
+chk("the second pivot's cell reads 1/12, drawn as a stacked fraction", oSub.LabelOf("a2_2") = "$\frac{1}{12}$")
+chk("the last pivot's cell reads -1/4200, its sign before the bar", oSub.LabelOf("a4_4") = "$-\frac{1}{4200}$")
+chk("a whole number stays a whole number: the first pivot reads 1, a cell under the diagonal 0", oSub.LabelOf("a1_1") = "1" and oSub.LabelOf("a3_1") = "0")
+chk("each fraction cell's datum is its quotient, for the ramp and the checks", _Near(Float(oSub.DataOf("a2_2", "v")), 1.0f / 12.0f) and _Near(Float(oSub.DataOf("a4_4", "v")), -1.0f / 4200.0f))
+oPr = StzMathFigureQ(:Matrix, [ [ :product, [ [ [ "1/2", "1/3" ] ], [ [ 3 ], [ 6 ] ] ] ] ])
+chk("a product with fraction cells is exact: [1/2 1/3] times [3; 6] is 3/2 + 2 = 7/2", oPr.Diagram().Substance().LabelOf("c1_1") = "$\frac{7}{2}$")
+chk("a cell that is neither a number nor an exact fraction is refused by name", _RefusesFigure())
+tPng = oFig.Diagram().ToPNG("exact_pivots.png")
+chk("the picture is written: exact_pivots.png, " + String(Len(tPng)) + " bytes", Len(tPng) > 1000 and FExists("exact_pivots.png"))
+
 ? "=============================================================="
 ? " " + String($nPass) + " ok, " + String($nFail) + " failed"
 ? "=============================================================="
@@ -349,4 +364,14 @@ func _RefusesLu(oM)
 		tMsg = oErr.Message()
 	end
 	return StkFindFirst("square", tMsg) > 0
+end
+
+func _RefusesFigure
+	tMsg = ""
+	try
+		oX = StzMathFigureQ(:Matrix, [ [ :of, [ [ 1, "a/b" ], [ 3, 4 ] ] ] ])
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return StkFindFirst("not a number or an exact fraction", tMsg) > 0
 end

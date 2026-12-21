@@ -1057,7 +1057,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "math/stzFunctionFigure.ring"
     load "math/stzNumberLineFigure.ring"
     load "math/stzFractionFigure.ring"
-    load "math/stzMatrixFigure.ring"
+    load "math/stzMatrixFigure.haro"
     load "math/stzComplexPlaneFigure.ring"
     load "math/stzBoxPlotFigure.ring"
     load "math/stzSurfaceFigure.ring"
@@ -1097,6 +1097,14 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "stats/stzCoeffExtractor.ring"
     load "stats/stzLinearSolver.ring"
     load "stats/stzStochasticSolver.ring"
+
+    # SPC -- the Shewhart, EWMA and CUSUM control charts, their unbiasing
+    # constants, and the capability indices. Guarded against the published
+    # worked examples of the NIST/SEMATECH e-Handbook by
+    # base/test/stats/spc_narrated.haro.
+    load "stats/stzSpcFactors.haro"
+    load "stats/stzControlChart.haro"
+    load "stats/stzProcessCapability.haro"
 
     # optim/ -- DECISION PROGRAMMING (R4 step 5, section 5.5): the
     # modelling DSL over the solver floor. Three surfaces onto ONE AST --
