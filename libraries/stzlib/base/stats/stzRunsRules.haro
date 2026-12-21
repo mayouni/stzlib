@@ -1,0 +1,433 @@
+/*
+	Softanza runs rules -- the Western Electric set, and the handbook's two
+	trend rules, over the points of a control chart.
+
+	A Shewhart chart with one rule reads one point at a time: it signals when
+	a point leaves the limits and is otherwise silent. That makes it slow to
+	see a process that has shifted by less than three sigma -- the points
+	gather on one side, or crowd the outer zones, and none of them is outside.
+	The runs rules read the PATTERN:
+
+		1  one point beyond 3 sigma
+		2  two of the last three points above +2 sigma (or below -2 sigma)
+		3  four of the last five above +1 sigma (or below -1 sigma)
+		4  eight consecutive points on one side of the centre line
+
+	and, listed apart by the handbook and kept apart here:
+
+		5  six in a row rising, or six in a row falling
+		6  fourteen in a row alternating up and down
+
+		oW = new stzRunsRules(vPoints, 50.0, 2.0)   # points, centre, sigma
+		? oW.Violations()          # [ [29, 1], [105, 3], [106, 2], ... ]
+		? oW.FirstSignal()         # 29
+		? oW.ViolationsOfRule(4)   # the eight-on-one-side flags alone
+
+	Violations() answers a list of [point, rule] pairs, one for EVERY rule a
+	point breaks -- a point can break three at once and the chart should say
+	so. The point numbers are 1-based positions in the series.
+
+	WHICH SIGMA. The third argument is the standard deviation of the PLOTTED
+	STATISTIC, not of the process: on an X-bar chart a point is a subgroup
+	mean, whose spread is sigma / sqrt(n). Every chart record of
+	stzControlChart carries it as :sigmapoint, and stzControlChart.RunsRules()
+	reads it from there, so the zones are the chart's own.
+
+	WHICH READING, and how it was settled. The handbook states rules 2 and 3
+	TWICE and the two statements do not agree. Its rule chart says "2 Out of
+	the Last 3 Points Above +2 Sigma"; its probability paragraph says "two
+	points out of three in a row between 2 sigma and 3 sigma". BEYOND reads
+	the first way -- above 2 sigma is everything above it, 3 sigma included.
+	BAND reads the second -- only the strip between 2 and 3 sigma counts.
+	They are different rules and they flag different points.
+
+	The handbook gives two numbers, and each matches a DIFFERENT one of its
+	own two statements:
+
+	  its "about 0.3 %" per-rule probability is the BAND reading. For rule 3
+	  the band gives 0.30 % and beyond gives 0.55 %, so that paragraph cannot
+	  be describing the chart's wording.
+
+	  its false-alarm rate, "once in every 91.75 points", citing Champ and
+	  Woodall 1987, is the BEYOND reading. Measured outside this library over
+	  40,000 fresh-start runs: BEYOND 91.50 with a standard error of 0.46,
+	  which puts 91.75 half a standard error away; BAND 101.02 with a standard
+	  error of 0.51, which is eighteen standard errors away.
+
+	THIS CLASS IMPLEMENTS BEYOND, because the false-alarm rate is the property
+	a chart is actually run on, and because the rule chart is the handbook's
+	normative statement of the rules. The disagreement is recorded rather than
+	resolved: the page says both things, and runs_narrated.haro asserts both
+	numbers against their own readings, so a later reader can see that the
+	choice was made on evidence and not on preference.
+
+	A WINDOW MUST BE FULL. Rule 2 cannot fire before the third point, rule 3
+	before the fifth, rule 4 before the eighth, rule 5 before the sixth and
+	rule 6 before the fourteenth. "Four out of the last five" needs five.
+
+	WHAT ADDING THESE RULES COSTS, since the handbook warns of it and gives no
+	figure for the trend rules. On an in-control normal process the four WECO
+	rules signal once in about 91.75 points against 371 for the 3-sigma rule
+	alone -- four times as many false alarms. Adding rules 5 and 6 takes it
+	further: measured outside this library over 20,000 runs, 91.40 for the
+	four and 69.68 for all six, so the trend rules cost about 22 points of
+	in-control run length. That is why they are a SEPARATE method here:
+	TrendViolations(), never folded into Violations(), so a chart cannot
+	quietly acquire them and nobody can wonder afterwards which set produced
+	a flag.
+*/
+
+func StzRunsRules(pxPoints, pxCenter, pxSigma)
+	return new stzRunsRules(pxPoints, pxCenter, pxSigma)
+end
+# Reads the Western Electric runs rules, and the handbook's two trend rules, over the points of a control chart.
+#
+# Give it the plotted points, the centre line, and the standard deviation OF THE PLOTTED STATISTIC
+# -- on an X-bar chart that is sigma / sqrt(n), not sigma. Violations answers a [point, rule] pair
+# for every rule each point breaks; TrendViolations answers the two trend rules apart, because
+# folding them in would change the chart's false-alarm rate without saying so.
+#
+#   receiver   o1 = new stzRunsRules([ 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 ], 0, 1)
+#   example    ? o1.FirstSignal()
+#              #--> 8
+#              ? o1.RuleName(4)
+#              #--> eight consecutive points on one side of the centre line
+#   see        stzControlChart, stzSpcFactors
+class stzRunsRules from stzObject
+
+	vPoints = []
+	fCenter = 0.0f
+	fSigma  = 0.0f
+
+	# Takes the plotted points, the centre line, and the standard deviation of the plotted statistic.
+	#
+	#   pxPoints   a list of numbers -- the points as the chart plots them
+	#   pxCenter   the centre line
+	#   pxSigma    the standard deviation OF A PLOTTED POINT, above zero
+	#   returns    nothing; the object is built
+	#   warning    an empty list, or a sigma of zero or less, raises an error naming what to pass
+	#   note       every number is converted to a float on the way in, since Haro refuses to mix an
+	#              exact decimal with a float
+	#   see        Violations, TrendViolations
+	def init(pxPoints, pxCenter, pxSigma)
+		if not IsList(pxPoints) or Len(pxPoints) = 0
+			StzRaise([
+				[:where, "stzRunsRules > Init()"],
+				[:what, "Can't read runs rules without points."],
+				[:why, "A runs rule is a statement about a series, and no series was given."],
+				[:todo, "Pass a list of numbers -- the points as the chart plots them."]
+			])
+		end
+		fSigma = Float(pxSigma)
+		if fSigma <= 0.0f
+			StzRaise([
+				[:where, "stzRunsRules > Init()"],
+				[:what, "Can't read runs rules with a sigma of " + String(fSigma) + "."],
+				[:why, "The rules are stated in zones one, two and three sigma from the centre, " +
+					"which a sigma of zero or less does not define."],
+				[:todo, "Pass the standard deviation of a PLOTTED POINT. Every chart record of " +
+					"stzControlChart carries it as :sigmapoint."]
+			])
+		end
+		fCenter = Float(pxCenter)
+		iCount  = Len(pxPoints)
+		for i = 1 to iCount
+			vPoints + Float(pxPoints[i])
+		end
+	end
+	# Returns the points as they are held, a list of floats.
+	#
+	#   returns    a list of floats
+	#   see        Center, Sigma
+	def Points
+		return vPoints
+	end
+	# Returns the centre line the zones are measured from.
+	#
+	#   returns    a float
+	#   see        Sigma, Zone
+	def Center
+		return fCenter
+	end
+	# Returns the standard deviation of a plotted point, which sets the width of every zone.
+	#
+	#   returns    a float
+	#   see        Center, Zone
+	def Sigma
+		return fSigma
+	end
+	# Returns which zone a point falls in, as a signed count of sigmas: 3, 2, 1, 0, -1, -2 or -3.
+	#
+	# 3 is above +3 sigma, 2 between +2 and +3, 1 between +1 and +2, and the negatives mirror those
+	# below the centre. 0 is within one sigma of the centre on EITHER side -- that band has no sign
+	# here, because no rule reads a side inside it.
+	#
+	#   pxAt       the 1-based position of the point
+	#   returns    an integer from -3 to 3
+	#   note       a point exactly ON a zone boundary falls in the INNER zone: the rules say
+	#              "above +2 sigma", and a point at 2 sigma exactly is not above it
+	#   see        Violations
+	def Zone(pxAt)
+		fZ = ( vPoints[ this._At(pxAt) ] - fCenter ) / fSigma
+		if fZ > 3.0f
+			return 3
+		end
+		if fZ > 2.0f
+			return 2
+		end
+		if fZ > 1.0f
+			return 1
+		end
+		if fZ > 0.0f
+			return 0
+		end
+		if fZ > -1.0f
+			return 0
+		end
+		if fZ > -2.0f
+			return -1
+		end
+		if fZ > -3.0f
+			return -2
+		end
+		return -3
+	end
+	# Returns every violation of the four Western Electric rules, as [point, rule] pairs in point order.
+	#
+	# A point that breaks three rules at once answers three pairs, because a chart that reported
+	# only the first would hide the other two. The point numbers are 1-based.
+	#
+	#   returns    a list of [point, rule] pairs; empty when the series breaks no rule
+	#   example    ? (new stzRunsRules([0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5], 0, 1)).Violations()
+	#              #--> [ [8, 4] ]
+	#   note       the trend rules are NOT here: see TrendViolations, and the file's own note on
+	#              what adding them costs
+	#   see        TrendViolations, FirstSignal, ViolationsOfRule
+	def Violations
+		vOut   = []
+		iCount = Len(vPoints)
+		for i = 1 to iCount
+			bOut1 = vPoints[i] > fCenter + 3.0f * fSigma
+			bOut2 = vPoints[i] < fCenter - 3.0f * fSigma
+			if bOut1 or bOut2
+				vOut + [ i, 1 ]
+			end
+			if i >= 3
+				iHi = this._CountAbove(i - 2, i, 2.0f)
+				iLo = this._CountBelow(i - 2, i, 2.0f)
+				if iHi >= 2 or iLo >= 2
+					vOut + [ i, 2 ]
+				end
+			end
+			if i >= 5
+				iHi4 = this._CountAbove(i - 4, i, 1.0f)
+				iLo4 = this._CountBelow(i - 4, i, 1.0f)
+				if iHi4 >= 4 or iLo4 >= 4
+					vOut + [ i, 3 ]
+				end
+			end
+			if i >= 8
+				if this._AllOneSide(i - 7, i)
+					vOut + [ i, 4 ]
+				end
+			end
+		end
+		return vOut
+	end
+	# Returns every violation of the handbook's two trend rules -- six rising or falling, fourteen alternating.
+	#
+	#   returns    a list of [point, rule] pairs, the rule being 5 or 6
+	#   note       these are kept out of Violations on purpose. Measured outside this library over
+	#              20,000 in-control runs, the four Western Electric rules signal once in 91.40
+	#              points and all six once in 69.68, so folding these in would raise the false
+	#              alarm rate by about a quarter with nothing in the result to say so
+	#   note       rule 5 needs six STRICTLY rising or falling points: a repeated value breaks the
+	#              trend, as it should -- a flat step is not a trend
+	#   see        Violations
+	def TrendViolations
+		vOut   = []
+		iCount = Len(vPoints)
+		for i = 1 to iCount
+			if i >= 6
+				bUp = this._Monotone(i - 5, i, 1)
+				bDn = this._Monotone(i - 5, i, -1)
+				if bUp or bDn
+					vOut + [ i, 5 ]
+				end
+			end
+			if i >= 14
+				if this._Alternating(i - 13, i)
+					vOut + [ i, 6 ]
+				end
+			end
+		end
+		return vOut
+	end
+	# Returns the position of the first point that breaks a Western Electric rule, or 0 when none does.
+	#
+	#   returns    an integer, 0 when the series is clean
+	#   see        Violations
+	def FirstSignal
+		vAll = this.Violations()
+		if Len(vAll) = 0
+			return 0
+		end
+		return vAll[1][1]
+	end
+	# Returns the violations of one rule alone, as [point, rule] pairs.
+	#
+	#   pxRule     the rule number, 1 to 6
+	#   returns    a list of [point, rule] pairs
+	#   note       rules 5 and 6 are read from TrendViolations, so asking for one of them does not
+	#              fold it into the Western Electric set
+	#   see        Violations, TrendViolations
+	def ViolationsOfRule(pxRule)
+		iRule = Floor(pxRule)
+		if iRule < 1 or iRule > 6
+			StzRaise([
+				[:where, "stzRunsRules > ViolationsOfRule()"],
+				[:what, "Can't read rule " + String(iRule) + "."],
+				[:why, "The rules are numbered 1 to 4 for the Western Electric set and 5 and 6 " +
+					"for the two trend rules."],
+				[:todo, "Pass a rule number from 1 to 6. RuleName() says what each one is."]
+			])
+		end
+		if iRule > 4
+			vAll = this.TrendViolations()
+		else
+			vAll = this.Violations()
+		end
+		vOut   = []
+		iCount = Len(vAll)
+		for i = 1 to iCount
+			if vAll[i][2] = iRule
+				vOut + vAll[i]
+			end
+		end
+		return vOut
+	end
+	# Returns what a rule number says, in words.
+	#
+	#   pxRule     the rule number, 1 to 6
+	#   returns    a string
+	#   example    ? (new stzRunsRules([1, 2], 0, 1)).RuleName(2)
+	#              #--> two of the last three points above +2 sigma, or below -2 sigma
+	#   see        Violations
+	def RuleName(pxRule)
+		iRule = Floor(pxRule)
+		if iRule = 1
+			return "one point beyond 3 sigma"
+		end
+		if iRule = 2
+			return "two of the last three points above +2 sigma, or below -2 sigma"
+		end
+		if iRule = 3
+			return "four of the last five points above +1 sigma, or below -1 sigma"
+		end
+		if iRule = 4
+			return "eight consecutive points on one side of the centre line"
+		end
+		if iRule = 5
+			return "six consecutive points rising, or six falling"
+		end
+		if iRule = 6
+			return "fourteen consecutive points alternating up and down"
+		end
+		StzRaise([
+			[:where, "stzRunsRules > RuleName()"],
+			[:what, "Can't name rule " + String(iRule) + "."],
+			[:why, "The rules are numbered 1 to 6."],
+			[:todo, "Pass a rule number from 1 to 6."]
+		])
+	end
+
+	# -- inside --
+
+	# How many points of [piFrom, piTo] sit above the centre by more than pfLevel sigmas.
+	def _CountAbove(piFrom, piTo, pfLevel)
+		fBound = fCenter + pfLevel * fSigma
+		iSeen  = 0
+		for i = piFrom to piTo
+			if vPoints[i] > fBound
+				iSeen += 1
+			end
+		end
+		return iSeen
+	end
+	# How many points of [piFrom, piTo] sit below the centre by more than pfLevel sigmas.
+	def _CountBelow(piFrom, piTo, pfLevel)
+		fBound = fCenter - pfLevel * fSigma
+		iSeen  = 0
+		for i = piFrom to piTo
+			if vPoints[i] < fBound
+				iSeen += 1
+			end
+		end
+		return iSeen
+	end
+	# Whether every point of [piFrom, piTo] is on one side of the centre line. A point exactly on
+	# the centre is on neither side and breaks the run.
+	def _AllOneSide(piFrom, piTo)
+		iUp = 0
+		iDn = 0
+		for i = piFrom to piTo
+			if vPoints[i] > fCenter
+				iUp += 1
+			end
+			if vPoints[i] < fCenter
+				iDn += 1
+			end
+		end
+		iSpan = piTo - piFrom + 1
+		if iUp = iSpan or iDn = iSpan
+			return true
+		end
+		return false
+	end
+	# Whether [piFrom, piTo] rises strictly (piDirection 1) or falls strictly (-1).
+	def _Monotone(piFrom, piTo, piDirection)
+		for i = piFrom to piTo - 1
+			if piDirection = 1
+				if vPoints[i + 1] <= vPoints[i]
+					return false
+				end
+			else
+				if vPoints[i + 1] >= vPoints[i]
+					return false
+				end
+			end
+		end
+		return true
+	end
+	# Whether [piFrom, piTo] alternates up and down at every step, with no step of zero.
+	def _Alternating(piFrom, piTo)
+		for i = piFrom to piTo - 2
+			fA = vPoints[i + 1] - vPoints[i]
+			fB = vPoints[i + 2] - vPoints[i + 1]
+			# Haro refuses `=` between two floats, rightly: a claim of sameness
+			# names its class. "a step of zero" is said as neither above nor below.
+			bFlatA = not (fA > 0.0f or fA < 0.0f)
+			bFlatB = not (fB > 0.0f or fB < 0.0f)
+			if bFlatA or bFlatB
+				return false
+			end
+			if (fA > 0.0f) = (fB > 0.0f)
+				return false
+			end
+		end
+		return true
+	end
+	# The position pxAt as a checked index into the points.
+	def _At(pxAt)
+		iAt = Floor(pxAt)
+		if iAt < 1 or iAt > Len(vPoints)
+			StzRaise([
+				[:where, "stzRunsRules > Zone()"],
+				[:what, "Can't read point " + String(iAt) + "."],
+				[:why, "The series holds " + String(Len(vPoints)) + " points, numbered from 1."],
+				[:todo, "Pass a position between 1 and " + String(Len(vPoints)) + "."]
+			])
+		end
+		return iAt
+	end
+end

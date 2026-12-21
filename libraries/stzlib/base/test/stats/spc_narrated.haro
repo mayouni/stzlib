@@ -161,7 +161,7 @@ for iN = 2 to 25
 		tWorst = String(iN)
 	end
 	if fGap <= 0.000000005f
-		iAgree++
+		iAgree += 1
 	else
 		? "    n = " + String(iN) + "  quadrature " + String(fQuad) +
 		  "  table " + String(oF.RangeMean(iN)) + "  gap " + String(fGap)
@@ -202,19 +202,19 @@ iRows = Len(vPub)
 for i = 1 to iRows
 	iAt = vPub[i][1]
 	if Abs( oF.A2(iAt) - vPub[i][2] ) <= fP3
-		iSame++
+		iSame += 1
 	else
 		? "    n = " + String(iAt) + "  A2 computed " + String(oF.A2(iAt)) +
 		  "  published " + String(vPub[i][2])
 	end
 	if Abs( oF.D3(iAt) - vPub[i][3] ) <= fP3
-		iSame++
+		iSame += 1
 	else
 		? "    n = " + String(iAt) + "  D3 computed " + String(oF.D3(iAt)) +
 		  "  published " + String(vPub[i][3])
 	end
 	if Abs( oF.D4(iAt) - vPub[i][4] ) <= fP3
-		iSame++
+		iSame += 1
 	else
 		? "    n = " + String(iAt) + "  D4 computed " + String(oF.D4(iAt)) +
 		  "  published " + String(vPub[i][4]) + "   <- the twenty-seventh, see below"
@@ -269,7 +269,7 @@ iMrSame = 0
 iMrSeen = Len(vPubMr)
 for i = 1 to iMrSeen
 	if Abs( vMr[i] - vPubMr[i] ) <= fP1
-		iMrSame++
+		iMrSame += 1
 	end
 end
 Then("there are 9 moving ranges for 10 values", Len(vMr), 9)
@@ -343,11 +343,11 @@ ThenNear("the starting value is the target, and it is not one of the points",
 
 iEwSame = 0
 if Abs( vE[:start] - vPubEw[1] ) <= fP2
-	iEwSame++
+	iEwSame += 1
 end
 for i = 1 to 20
 	if Abs( vE[:points][i] - vPubEw[i + 1] ) <= fP2
-		iEwSame++
+		iEwSame += 1
 	else
 		? "    EWMA" + String(i) + " computed " + String(vE[:points][i]) +
 		  "  published " + String(vPubEw[i + 1])
@@ -369,7 +369,8 @@ ThenNear("and the two readings differ by one ten-thousandth, which is the trunca
 
 Given("the half width is k * sigma * sqrt(lambda / (2 - lambda)), the page printing that root as 0.4201")
 When("the EWMA statistic's own sigma is read back from the chart")
-ThenNear("it is sigma * 0.420084025", vE[:sigma], 2.0539f * Sqrt(0.3f / 1.7f), fP9)
+ThenNear("it is sigma * 0.420084025", vE[:sigmapoint], 2.0539f * Sqrt(0.3f / 1.7f), fP9)
+ThenNear("while :sigma stays the process sigma that was given", vE[:sigma], 2.0539f, fP9)
 
 Given("the page says every EWMA value lies between the limits")
 When("the points beyond are counted")
@@ -381,12 +382,12 @@ iRefused = 0
 try
 	oE.EwmaChart(50, 2.0539, 0, 3)
 catch oErr
-	iRefused++
+	iRefused += 1
 end
 try
 	oE.EwmaChart(50, 2.0539, 1.5, 3)
 catch oErr
-	iRefused++
+	iRefused += 1
 end
 Then("both are refused", iRefused, 2)
 
@@ -427,19 +428,19 @@ iLo = 0
 iCm = 0
 for i = 1 to 20
 	if Abs( vC[:high][i] - vPubHi[i] ) <= fP2
-		iHi++
+		iHi += 1
 	else
 		? "    group " + String(i) + "  S_hi computed " + String(vC[:high][i]) +
 		  "  published " + String(vPubHi[i])
 	end
 	if Abs( vC[:low][i] - vPubLo[i] ) <= fP2
-		iLo++
+		iLo += 1
 	else
 		? "    group " + String(i) + "  S_lo computed " + String(vC[:low][i]) +
 		  "  published " + String(vPubLo[i])
 	end
 	if Abs( vC[:cumulative][i] - vPubCum[i] ) <= fP2
-		iCm++
+		iCm += 1
 	else
 		? "    group " + String(i) + "  cumulative computed " + String(vC[:cumulative][i]) +
 		  "  published " + String(vPubCum[i])
@@ -461,7 +462,7 @@ When("the first twelve upper sums are read")
 iZero = 0
 for i = 1 to 12
 	if vC[:high][i] <= 0.04f
-		iZero++
+		iZero += 1
 	end
 end
 Then("all twelve are at or beside zero before the shift", iZero, 12)
@@ -518,12 +519,12 @@ iBadSpec = 0
 try
 	StzProcessCapabilityFromStats(16, 2, 20, 8)
 catch oErr
-	iBadSpec++
+	iBadSpec += 1
 end
 try
 	StzProcessCapabilityFromStats(16, 2, 8, 8)
 catch oErr
-	iBadSpec++
+	iBadSpec += 1
 end
 Then("both are refused", iBadSpec, 2)
 
@@ -618,17 +619,17 @@ iNo = 0
 try
 	new stzControlChart([])
 catch oErr
-	iNo++
+	iNo += 1
 end
 try
 	new stzControlChart([ [1, 2, 3], [1, 2] ])
 catch oErr
-	iNo++
+	iNo += 1
 end
 try
 	new stzControlChart("not a series")
 catch oErr
-	iNo++
+	iNo += 1
 end
 Then("all three are refused", iNo, 3)
 
@@ -638,12 +639,12 @@ iNo2 = 0
 try
 	oF.A2(1)
 catch oErr
-	iNo2++
+	iNo2 += 1
 end
 try
 	oF.A2(26)
 catch oErr
-	iNo2++
+	iNo2 += 1
 end
 Then("both are refused", iNo2, 2)
 Then("the bounds the class names are 2 and 25",
@@ -655,17 +656,17 @@ iNo3 = 0
 try
 	oG.IndividualsChart()
 catch oErr
-	iNo3++
+	iNo3 += 1
 end
 try
 	oI.XbarRChart()
 catch oErr
-	iNo3++
+	iNo3 += 1
 end
 try
 	oI.SubgroupMeans()
 catch oErr
-	iNo3++
+	iNo3 += 1
 end
 Then("all three are refused, each naming what to pass instead", iNo3, 3)
 

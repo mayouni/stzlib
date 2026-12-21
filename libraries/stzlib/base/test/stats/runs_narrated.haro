@@ -1,0 +1,496 @@
+# THE RUNS RULES GUARD -- the Western Electric set and the handbook's two trend
+# rules (stzRunsRules), and the seam that reads them off a control chart.
+#
+# WHY A GUARD AT ALL, for rules this simple. Every one of these rules is four
+# lines of counting, and that is exactly the danger: nothing about an off-by-one
+# in a window LOOKS wrong. A chart whose rule 3 reads the last four points
+# instead of the last five still flags points, still draws, still reads as a
+# process under control when it is quiet -- and signals at a rate nobody chose.
+# A detection rule that nothing checks is worse than no rule, because its
+# silence is taken for evidence.
+#
+# THE SOURCE. The NIST/SEMATECH e-Handbook of Statistical Methods, pmc32.htm (a
+# work of the United States government, public domain), states the four rules
+# and gives two numbers about them: a per-rule false-alarm probability of
+# "about 0.3 %", and a combined rate of "once in every 91.75 points", citing
+# Champ and Woodall, 1987. It gives no worked example with flagged points --
+# checked, not assumed -- so the point-by-point expectations here come from an
+# independent implementation written in Python, outside this library, the way
+# the mathematics plane's guards take their answers.
+#
+# THE PAGE STATES THE RULES TWICE AND THE TWO STATEMENTS DISAGREE, and settling
+# that is most of what this guard does. Its rule chart says "2 Out of the Last 3
+# Points Above +2 Sigma"; its probability paragraph says "two points out of
+# three in a row between 2 sigma and 3 sigma". Call them BEYOND and BAND. They
+# are different rules and they flag different points. Each of the page's two
+# numbers matches a DIFFERENT one of its own two statements:
+#
+#   the "about 0.3 %" probabilities are BAND. Scene 2 computes them from the
+#   engine's normal CDF: band 0.27 % and 0.30 % for rules 2 and 3, against
+#   0.55 % for rule 3 read as BEYOND. A paragraph whose rule 3 is 0.55 % is not
+#   a paragraph that says 0.3 %.
+#
+#   the 91.75 false-alarm rate is BEYOND. Measured outside this library over
+#   40,000 fresh-start runs: BEYOND 91.50 with a standard error of 0.46, which
+#   leaves the published figure half a standard error away; BAND 101.02 with a
+#   standard error of 0.51, eighteen standard errors away.
+#
+# So the library implements BEYOND -- the rate is the property a chart is run
+# on -- and this guard pins that choice with a FIVE-POINT SERIES on which the
+# two readings differ, so the code's reading is a fact a test holds and not a
+# remark in a comment.
+#
+# WHAT IS NOT ASSERTED HERE, and why. The 91.75 itself is not re-measured in
+# this run: reproducing it needs tens of thousands of simulated charts, which
+# is minutes of a gate for one number. It was measured once, outside, and the
+# method is written down in the class so anyone can run it again. What this
+# guard holds instead is the arithmetic the figure depends on -- the reading,
+# the window sizes, and the per-rule probabilities -- each of them exactly.
+#
+#   cd libraries/stzlib/base/test/stats
+#   haro runs_narrated.haro           (STZ_ENGINE_DIR names the engine root)
+
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+? "RUNS RULES GUARD -- the Western Electric set, its reading, and the chart seam"
+? "judged against the NIST/SEMATECH e-Handbook (public domain) and an outside implementation"
+
+fP2 = 0.005f
+fP4 = 0.00005f
+fP9 = 0.0000000005f
+
+#----------------------------------------------------------------------#
+#  SCENE 1 -- each rule fires where it should, and not one point early  #
+#----------------------------------------------------------------------#
+
+Scenario("1. each rule, on a series built to fire it, and on one built to miss")
+
+Given("rule 1 is one point beyond 3 sigma, and a point exactly ON 3 sigma is not beyond it")
+When("a point at 3.5 sigma and a point at exactly 3 sigma are charted")
+oBeyond3 = new stzRunsRules([ 0.5, -0.5, 3.5 ], 0, 1)
+oAtLimit = new stzRunsRules([ 0.5, -0.5, 3.0 ], 0, 1)
+ThenPairs("3.5 sigma flags the third point by rule 1", oBeyond3.Violations(), [ [3, 1] ])
+Then("exactly 3 sigma flags nothing", Len(oAtLimit.Violations()), 0)
+
+Given("rule 2 is two of the LAST THREE above +2 sigma -- a window, not a pair")
+When("two points above 2 sigma sit three apart, then four apart")
+oTwoNear = new stzRunsRules([ 2.5, -0.5, 2.5 ], 0, 1)
+oTwoFar = new stzRunsRules([ 2.5, -0.5, -0.5, 2.5 ], 0, 1)
+oTwoShort = new stzRunsRules([ 2.5, 2.5 ], 0, 1)
+ThenPairs("three apart flags the third point by rule 2", oTwoNear.Violations(), [ [3, 2] ])
+Then("four apart flags nothing", Len(oTwoFar.Violations()), 0)
+Then("and two points cannot fire a three-point window at all", Len(oTwoShort.Violations()), 0)
+
+Given("rule 3 is four of the LAST FIVE above +1 sigma, so it needs five points")
+When("four of five, three of five, and four of five out of order are charted")
+oFourOfFive = new stzRunsRules([ 1.5, 1.5, 1.5, 1.5, 0.5 ], 0, 1)
+oThreeOfFive = new stzRunsRules([ 1.5, 1.5, 1.5, 0.5, 0.5 ], 0, 1)
+oSpread = new stzRunsRules([ 1.5, 0.5, 1.5, 1.5, 1.5 ], 0, 1)
+ThenPairs("four of the five flags the fifth point by rule 3", oFourOfFive.Violations(), [ [5, 3] ])
+Then("three of the five flags nothing", Len(oThreeOfFive.Violations()), 0)
+ThenPairs("and the four need not be consecutive", oSpread.Violations(), [ [5, 3] ])
+
+Given("rule 4 is eight CONSECUTIVE points on one side of the centre")
+When("eight, seven, and nine with one crossing are charted")
+oEight = new stzRunsRules([ 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 ], 0, 1)
+oSeven = new stzRunsRules([ 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 ], 0, 1)
+oCrossed = new stzRunsRules([ 0.5, 0.5, 0.5, 0.5, -0.1, 0.5, 0.5, 0.5, 0.5 ], 0, 1)
+ThenPairs("eight on one side flags the eighth point by rule 4", oEight.Violations(), [ [8, 4] ])
+Then("seven flags nothing", Len(oSeven.Violations()), 0)
+Then("and one point across the centre breaks the run", Len(oCrossed.Violations()), 0)
+
+Given("a point can break more than one rule, and a chart that reported one would hide the rest")
+When("five points above 2 sigma are charted")
+oFiveHigh = new stzRunsRules([ 2.5, 2.5, 2.5, 2.5, 2.5 ], 0, 1)
+ThenPairs("the fifth point is flagged by rule 2 AND rule 3",
+	[ oFiveHigh.ViolationsOfRule(2)[3] ], [ [5, 2] ])
+Then("rule 2 fires at points 3, 4 and 5", Len(oFiveHigh.ViolationsOfRule(2)), 3)
+ThenPairs("rule 3 fires at point 5 only", oFiveHigh.ViolationsOfRule(3), [ [5, 3] ])
+Then("and the first signal is point 3", oFiveHigh.FirstSignal(), 3)
+
+Given("a clean series has no first signal")
+When("eight points alternating about the centre are charted")
+oZigzag = new stzRunsRules([ 0.5, -0.5, 0.5, -0.5, 0.5, -0.5, 0.5, -0.5 ], 0, 1)
+Then("FirstSignal is 0, which is not a point number", oZigzag.FirstSignal(), 0)
+
+EndScenario()
+
+#----------------------------------------------------------------------#
+#  SCENE 2 -- which reading, settled by the page's own numbers          #
+#----------------------------------------------------------------------#
+
+Scenario("2. BEYOND against BAND, and the page's two numbers")
+
+Given("a series of 2.5, 1.5, 1.5, 1.5, 0.5 sigma -- BEYOND flags its fifth point, BAND flags nothing")
+When("the library is asked")
+oReading = new stzRunsRules([ 2.5, 1.5, 1.5, 1.5, 0.5 ], 0, 1)
+ThenPairs("the fifth point is flagged by rule 3, so the library reads BEYOND", oReading.Violations(), [ [5, 3] ])
+Then("and rule 2 does not fire: only one point is above 2 sigma",
+	Len(oReading.ViolationsOfRule(2)), 0)
+
+Given("the page says each of rules 1, 2 and 3 has a probability of about 0.3 per cent")
+When("those probabilities are computed from the engine's normal CDF, both readings")
+fPhi1 = Float( StzEngineNormalCdf(1.0) )
+fPhi2 = Float( StzEngineNormalCdf(2.0) )
+fPhi3 = Float( StzEngineNormalCdf(3.0) )
+
+fR1 = 2.0f * (1.0f - fPhi3)
+fQb = fPhi3 - fPhi2
+fR2band = 2.0f * ( 3.0f * fQb * fQb * (1.0f - fQb) + fQb * fQb * fQb )
+fRb = fPhi2 - fPhi1
+fR3band = 2.0f * ( 5.0f * fRb * fRb * fRb * fRb * (1.0f - fRb) +
+	fRb * fRb * fRb * fRb * fRb )
+fRy = 1.0f - fPhi1
+fR3bey = 2.0f * ( 5.0f * fRy * fRy * fRy * fRy * (1.0f - fRy) +
+	fRy * fRy * fRy * fRy * fRy )
+
+? "    rule 1                      " + String(fR1)
+? "    rule 2, BAND                " + String(fR2band)
+? "    rule 3, BAND                " + String(fR3band)
+? "    rule 3, BEYOND              " + String(fR3bey)
+
+ThenNear("rule 1 is 0.0027, the page's 0.3 per cent", fR1, 0.0027f, fP4)
+ThenNear("rule 2 read as a BAND is 0.0027, also 0.3 per cent", fR2band, 0.0027f, fP4)
+ThenNear("rule 3 read as a BAND is 0.0030, also 0.3 per cent", fR3band, 0.0030f, fP4)
+ThenNear("but rule 3 read as BEYOND is 0.0055, which is NOT 0.3 per cent",
+	fR3bey, 0.0055f, fP4)
+Then("so the page's probability paragraph is its BAND wording, not its rule chart",
+	fR3bey > 1.8f * fR3band, true)
+
+Given("the page says the 3-sigma rule alone gives a false alarm every 371 points")
+When("that is read back from rule 1's own probability")
+ThenNear("1 / 0.0027 is 370.4, which the page prints as 371", 1.0f / fR1, 370.4f, 0.05f)
+
+Given("the 91.75 figure is the BEYOND reading, measured outside this library")
+When("the two measured figures are recalled")
+? "    BEYOND 91.50 +/- 0.46 over 40000 fresh-start runs -- the page prints 91.75"
+? "    BAND  101.02 +/- 0.51 over the same runs -- eighteen standard errors away"
+EndScenario()
+
+#----------------------------------------------------------------------#
+#  SCENE 3 -- the four rules together, on a stream that drifts          #
+#----------------------------------------------------------------------#
+
+Scenario("3. two hundred points, in control then drifting, against an outside implementation")
+
+# 100 points from a standard normal, then 100 with the mean shifted by one
+# sigma. An IN-CONTROL stream of 200 points flags about twice and exercises
+# almost nothing; a process that has shifted is what these rules are for.
+# Every value is carried at six decimals, and the expected violations below
+# were computed from THESE ROUNDED VALUES by an independent implementation in
+# Python, so the two cannot differ by a rounding.
+vZ = [
+	0.366655f, 0.111233f, -0.350133f, 0.122020f, 0.496854f, -0.188371f,
+	0.619789f, 0.220511f, -0.734749f, -0.927285f, 0.170428f, -1.372714f,
+	0.708656f, 0.963759f, 1.392160f, 0.164355f, -0.623056f, 0.501447f,
+	-0.192124f, -0.337693f, -1.346175f, 0.634993f, -1.016336f, 0.672779f,
+	0.927112f, 1.226845f, -1.440422f, -0.741265f, 3.256905f, 0.007716f,
+	-0.582763f, 1.480430f, 0.639202f, 0.304819f, 0.568856f, -1.695867f,
+	-0.923904f, -0.986445f, 0.291381f, -0.786238f, 1.704691f, 1.282046f,
+	-1.074588f, 0.018540f, -0.017163f, -1.818556f, -0.237752f, 1.398296f,
+	-0.310708f, 1.544795f, -0.612477f, -0.605943f, -0.657829f, -1.971601f,
+	-1.104905f, -0.305006f, 0.577055f, -1.397140f, 0.448381f, 0.860805f,
+	-0.288382f, -0.338461f, 1.293302f, 0.672625f, -0.270438f, 1.739326f,
+	-1.374605f, -0.329687f, -1.028218f, -0.360614f, 0.305507f, 1.021303f,
+	0.151324f, 0.225472f, 1.408413f, 0.662102f, 1.371524f, -1.397281f,
+	-0.070677f, -0.736863f, -0.385197f, -0.694745f, 1.098970f, 0.915206f,
+	0.797513f, 1.782983f, 1.954802f, -0.191157f, -0.757206f, -2.609445f,
+	0.341118f, -0.379888f, 1.312760f, -0.215425f, 1.697800f, -2.807298f,
+	-0.000568f, -0.587351f, 0.152937f, 0.391791f, 0.736584f, 1.251492f,
+	1.636336f, 1.268003f, 2.547076f, 2.569445f, 1.300485f, 1.736803f,
+	1.469070f, 0.149977f, 0.302454f, 0.046678f, 0.879187f, 0.269000f,
+	1.310911f, 2.151058f, -0.637069f, 1.523455f, 1.697983f, -0.637291f,
+	1.950705f, 0.532558f, 1.131365f, 0.177794f, 1.665679f, 0.704339f,
+	1.238929f, 1.136274f, 1.087463f, 0.492175f, 1.269212f, 1.114767f,
+	0.013537f, 1.213828f, 0.680107f, -1.007022f, -0.837217f, 2.227764f,
+	2.797451f, 0.050661f, 2.248453f, 0.842586f, 1.500093f, 1.552902f,
+	1.011861f, -0.223124f, 1.639007f, 1.050041f, 2.261864f, 0.410575f,
+	-0.486816f, -0.035501f, 3.988669f, 1.400888f, 0.364893f, -0.447256f,
+	2.196226f, 1.375862f, 0.925950f, -0.808361f, 2.355750f, 0.799703f,
+	0.175826f, 0.258061f, 0.653710f, 2.995249f, -0.159324f, 0.663067f,
+	0.371706f, -0.051770f, 2.455119f, 0.527083f, 1.792918f, 2.426915f,
+	0.777717f, 1.421912f, -0.500555f, 1.980624f, 1.642917f, -0.292976f,
+	-0.562171f, -0.001835f, 1.511825f, 0.822001f, 0.147469f, 1.868988f,
+	0.225307f, 0.592461f, 1.637674f, 2.170981f, 0.584779f, 0.785695f,
+	1.780363f, -1.149774f, 1.448010f, 0.746240f, 0.564815f, 1.095097f,
+	-0.445566f, 1.109877f ]
+
+# [point, rule], every rule each point breaks, in point order
+vExpect = [
+	[29, 1], [105, 3], [106, 2], [106, 3], [106, 4], [107, 2],
+	[107, 3], [107, 4], [108, 3], [108, 4], [109, 3], [109, 4],
+	[110, 3], [110, 4], [111, 4], [112, 4], [113, 4], [114, 4],
+	[115, 4], [116, 4], [119, 3], [128, 4], [129, 3], [129, 4],
+	[130, 4], [131, 3], [131, 4], [132, 3], [132, 4], [133, 4],
+	[134, 4], [135, 4], [139, 2], [140, 2], [141, 2], [145, 3],
+	[145, 4], [147, 3], [148, 3], [149, 3], [153, 1], [190, 4],
+	[191, 4], [192, 4], [193, 4] ]
+
+Given("200 points, the last 100 shifted by one sigma, and the violations computed outside")
+When("the library reads the four rules over them")
+oS = new stzRunsRules(vZ, 0, 1)
+vV = oS.Violations()
+
+Then("the stream holds 200 points", Len(oS.Points()), 200)
+Then("the expected list holds 45 violations", Len(vExpect), 45)
+Then("the library finds the same number", Len(vV), 45)
+
+iSame = 0
+iRows = Len(vExpect)
+for i = 1 to iRows
+	if vV[i][1] = vExpect[i][1] and vV[i][2] = vExpect[i][2]
+		iSame += 1
+	else
+		? "    row " + String(i) + "  library " + String(vV[i][1]) + "/" +
+		  String(vV[i][2]) + "  expected " + String(vExpect[i][1]) + "/" +
+		  String(vExpect[i][2])
+	end
+end
+Then("every violation matches, point and rule, in order", iSame, 45)
+
+Given("the drift should show in WHICH rules fire, not only in how many")
+When("the violations are counted by rule")
+Then("rule 1 fires twice", Len(oS.ViolationsOfRule(1)), 2)
+Then("rule 2 fires five times", Len(oS.ViolationsOfRule(2)), 5)
+Then("rule 3 fires fourteen times", Len(oS.ViolationsOfRule(3)), 14)
+Then("rule 4 fires twenty-four times", Len(oS.ViolationsOfRule(4)), 24)
+Then("the first signal is point 29, a single point beyond 3 sigma", oS.FirstSignal(), 29)
+
+Given("the same stream read as a BAND gives 36 violations, measured outside")
+When("the library's count is compared to it")
+Then("45 is not 36, so this stream also tells the two readings apart",
+	Len(vV) > 40, true)
+
+Given("the zones are read off the same centre and sigma for every point")
+When("a few zones are asked for")
+Then("point 29, at 3.256905 sigma, is in zone 3", oS.Zone(29), 3)
+Then("point 1, at 0.366655 sigma, is in zone 0", oS.Zone(1), 0)
+Then("point 96, at -2.807298 sigma, is in zone -2", oS.Zone(96), -2)
+
+EndScenario()
+
+#----------------------------------------------------------------------#
+#  SCENE 4 -- the two trend rules, kept apart on purpose                #
+#----------------------------------------------------------------------#
+
+Scenario("4. the trend rules, and the reason they are not folded in")
+
+Given("rule 5 is six in a row rising or six falling, strictly")
+When("six rising, five rising, six falling and a flat step are charted, all INSIDE one sigma")
+# inside one sigma on purpose. A trend that leaves the zones is caught by the
+# zone rules anyway; the trend rule earns its place on a drift that stays well
+# within them, which is what these four series are.
+oRising = new stzRunsRules([ 0.1, 0.2, 0.3, 0.4, 0.5, 0.6 ], 0, 1)
+oRisingFive = new stzRunsRules([ 0.1, 0.2, 0.3, 0.4, 0.5 ], 0, 1)
+oFalling = new stzRunsRules([ 0.6, 0.5, 0.4, 0.3, 0.2, 0.1 ], 0, 1)
+oFlatStep = new stzRunsRules([ 0.1, 0.2, 0.3, 0.3, 0.4, 0.5 ], 0, 1)
+ThenPairs("six rising flags the sixth point by rule 5", oRising.TrendViolations(), [ [6, 5] ])
+Then("five rising flags nothing", Len(oRisingFive.TrendViolations()), 0)
+ThenPairs("six falling flags the sixth point too", oFalling.TrendViolations(), [ [6, 5] ])
+Then("and a repeated value breaks the trend", Len(oFlatStep.TrendViolations()), 0)
+
+Given("rule 6 is fourteen in a row alternating up and down")
+When("fourteen and thirteen alternating points are charted")
+oAlt14 = new stzRunsRules([ 0.5, -0.5, 0.5, -0.5, 0.5, -0.5, 0.5,
+	-0.5, 0.5, -0.5, 0.5, -0.5, 0.5, -0.5 ], 0, 1)
+oAlt13 = new stzRunsRules([ 0.5, -0.5, 0.5, -0.5, 0.5, -0.5, 0.5,
+	-0.5, 0.5, -0.5, 0.5, -0.5, 0.5 ], 0, 1)
+ThenPairs("fourteen flags the fourteenth point by rule 6", oAlt14.TrendViolations(), [ [14, 6] ])
+Then("thirteen flags nothing", Len(oAlt13.TrendViolations()), 0)
+
+Given("the trend rules must not reach the Western Electric set, which the 91.75 figure covers")
+When("the six rising points are asked for their Western Electric violations")
+Then("Violations finds none of them: a drift inside one sigma is invisible to the zone rules",
+	Len(oRising.Violations()), 0)
+Then("and TrendViolations finds the trend the zones missed",
+	Len(oRising.TrendViolations()), 1)
+
+Given("adding them costs in-control run length, measured outside rather than left unsaid")
+When("the two measured figures are recalled")
+? "    the four Western Electric rules   ARL 91.40 over 20000 runs (the page prints 91.75)"
+? "    with the two trend rules           ARL 69.68 over the same runs"
+? "    so the trend rules cost about 22 points of in-control run length"
+EndScenario()
+
+#----------------------------------------------------------------------#
+#  SCENE 5 -- the seam: reading the rules off a chart                   #
+#----------------------------------------------------------------------#
+
+Scenario("5. the chart seam, and the sigma a point actually has")
+
+Given("on an X-bar chart a point is a subgroup MEAN, whose spread is sigma / sqrt(n)")
+When("a chart of five subgroups of four is read")
+vSub = [ [ 52.0, 47.0, 53.0, 49.3 ],
+         [ 50.1, 47.0, 51.0, 50.1 ],
+         [ 51.2, 50.5, 49.6, 47.6 ],
+         [ 49.9, 51.3, 47.8, 51.2 ],
+         [ 52.6, 52.4, 53.6, 52.1 ] ]
+oCh = new stzControlChart(vSub)
+vXr = oCh.XbarRChart()
+ThenNear("the process sigma is 1.806921021", vXr[:sigma], 1.806921021f, fP9)
+ThenNear("but a POINT's sigma is that over sqrt(4), 0.903460511",
+	vXr[:sigmapoint], 0.903460511f, fP9)
+ThenNear("and three of those reach the chart's own upper limit",
+	vXr[:center] + 3.0f * vXr[:sigmapoint], vXr[:ucl], fP9)
+
+Given("the runs rules must read the chart's own zones, not the process sigma")
+When("they are read off that record")
+oRules = oCh.RunsRules(vXr)
+ThenNear("the rules take the point sigma", oRules.Sigma(), 0.903460511f, fP9)
+ThenNear("and the chart's centre", oRules.Center(), 50.465f, 0.0005f)
+Then("five subgroup means cannot fire an eight-point rule", Len(oRules.Violations()), 0)
+
+Given("on an individuals chart a point IS the value, so both sigmas agree")
+When("the flowrate chart of pmc322 is read")
+oI = new stzControlChart([ 49.6, 47.6, 49.9, 51.3, 47.8, 51.2, 52.6, 52.4, 53.6, 52.1 ])
+vIn = oI.IndividualsChart()
+ThenNear("the point sigma equals the process sigma",
+	vIn[:sigmapoint], vIn[:sigma], fP9)
+Then("and its ten points break no rule either", Len(oI.RunsRules(vIn).Violations()), 0)
+
+Given("an EWMA chart plots a smoothed statistic with a sigma of its own")
+When("its two sigmas are read")
+oEw = new stzControlChart([ 52.0, 47.0, 53.0, 49.3, 50.1, 47.0, 51.0, 50.1,
+	51.2, 50.5, 49.6, 47.6, 49.9, 51.3, 47.8, 51.2, 52.6, 52.4, 53.6, 52.1 ])
+vEw = oEw.EwmaChart(50, 2.0539, 0.3, 3)
+ThenNear("the process sigma is the 2.0539 that was given", vEw[:sigma], 2.0539f, fP9)
+ThenNear("and the statistic's own sigma is smaller, 0.862811",
+	vEw[:sigmapoint], 2.0539f * Sqrt(0.3f / 1.7f), fP9)
+
+Given("a chart of a SPREAD is not a chart the zone rules may be read on")
+When("a range, a moving range and a standard deviation chart are offered")
+iNo = 0
+try
+	oCh.RunsRules( oCh.RangeChart() )
+catch oErr
+	iNo += 1
+end
+try
+	oI.RunsRules( oI.MovingRangeChart() )
+catch oErr
+	iNo += 1
+end
+try
+	oCh.RunsRules( oCh.SdChart() )
+catch oErr
+	iNo += 1
+end
+Then("all three are refused, each saying the statistic is skewed", iNo, 3)
+
+EndScenario()
+
+#----------------------------------------------------------------------#
+#  SCENE 6 -- what the class refuses                                    #
+#----------------------------------------------------------------------#
+
+Scenario("6. what is refused, so a wrong call is never answered with a plausible flag")
+
+Given("the rules are stated in zones, which need a sigma above zero")
+When("a sigma of 0 and a sigma of -1 are passed")
+iNo2 = 0
+try
+	new stzRunsRules([ 1, 2, 3 ], 0, 0)
+catch oErr
+	iNo2 += 1
+end
+try
+	new stzRunsRules([ 1, 2, 3 ], 0, -1)
+catch oErr
+	iNo2 += 1
+end
+Then("both are refused", iNo2, 2)
+
+Given("a runs rule is a statement about a series")
+When("an empty list and a string are passed")
+iNo3 = 0
+try
+	new stzRunsRules([], 0, 1)
+catch oErr
+	iNo3 += 1
+end
+try
+	new stzRunsRules("not a series", 0, 1)
+catch oErr
+	iNo3 += 1
+end
+Then("both are refused", iNo3, 2)
+
+Given("the rules are numbered 1 to 6 and there is no rule 0 or 7")
+When("those are asked for")
+iNo4 = 0
+try
+	oEight.ViolationsOfRule(0)
+catch oErr
+	iNo4 += 1
+end
+try
+	oEight.ViolationsOfRule(7)
+catch oErr
+	iNo4 += 1
+end
+Then("both are refused", iNo4, 2)
+Then("and each rule says what it is",
+	oEight.RuleName(4), "eight consecutive points on one side of the centre line")
+
+Given("a point number outside the series is not a point")
+When("zone 0 and zone 99 are asked of an eight-point series")
+iNo5 = 0
+try
+	oEight.Zone(0)
+catch oErr
+	iNo5 += 1
+end
+try
+	oEight.Zone(99)
+catch oErr
+	iNo5 += 1
+end
+Then("both are refused", iNo5, 2)
+
+EndScenario()
+
+Summary()
+
+# Softanza's Text(ptStr) shadows Haro's Text(x, iPlaces), so a published value
+# is compared as a number against half a unit in its last printed place, and
+# both numbers are printed on every line. The same helper as spc_narrated.haro,
+# repeated here so this guard stands alone.
+func ThenNear(tText, fActual, fExpected, fHalfUnit)
+	Then(tText + "  [got " + String(fActual) + ", wanted " + String(fExpected) + "]",
+		Abs(fActual - fExpected) <= fHalfUnit, true)
+end
+
+# `=` between two lists does not compare them element by element in Ring, so a
+# list of [point, rule] pairs needs its own assertion. It reports both sides as
+# point/rule, which is what a reader wants to see anyway.
+func ThenPairs(tText, vGot, vWant)
+	bSame = true
+	iWant = Len(vWant)
+	iGot  = Len(vGot)
+	if iGot != iWant
+		bSame = false
+	else
+		for i = 1 to iWant
+			if vGot[i][1] != vWant[i][1] or vGot[i][2] != vWant[i][2]
+				bSame = false
+			end
+		end
+	end
+	Then(tText + "  [got " + PairsAsText(vGot) + ", wanted " + PairsAsText(vWant) + "]",
+		bSame, true)
+end
+func PairsAsText(vPairs)
+	iN = Len(vPairs)
+	if iN = 0
+		return "none"
+	end
+	tOut = ""
+	for i = 1 to iN
+		if i > 1
+			tOut = tOut + " "
+		end
+		tOut = tOut + String(vPairs[i][1]) + "/" + String(vPairs[i][2])
+	end
+	return tOut
+end

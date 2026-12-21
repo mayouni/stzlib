@@ -201,7 +201,8 @@ class stzControlChart from stzObject
 			[ :center, fCenter ],
 			[ :ucl,    fUcl ],
 			[ :lcl,    fLcl ],
-			[ :sigma,  fSigma ],
+			[ :sigma,      fSigma ],
+			[ :sigmapoint, fSigma ],
 			[ :points, vValues ],
 			[ :beyond, this._Beyond(vValues, fLcl, fUcl) ],
 			[ :mrbar,  fMrBar ],
@@ -252,7 +253,8 @@ class stzControlChart from stzObject
 			[ :center, fCenter ],
 			[ :ucl,    fUcl ],
 			[ :lcl,    fLcl ],
-			[ :sigma,  fRBar / oF.RangeMean(iSize) ],
+			[ :sigma,      fRBar / oF.RangeMean(iSize) ],
+			[ :sigmapoint, fRBar / oF.RangeMean(iSize) / Sqrt( Float(iSize) ) ],
 			[ :points, vMeans ],
 			[ :beyond, this._Beyond(vMeans, fLcl, fUcl) ],
 			[ :rbar,   fRBar ],
@@ -280,7 +282,8 @@ class stzControlChart from stzObject
 			[ :center, fCenter ],
 			[ :ucl,    fUcl ],
 			[ :lcl,    fLcl ],
-			[ :sigma,  fSBar / oF.SdUnbias(iSize) ],
+			[ :sigma,      fSBar / oF.SdUnbias(iSize) ],
+			[ :sigmapoint, fSBar / oF.SdUnbias(iSize) / Sqrt( Float(iSize) ) ],
 			[ :points, vMeans ],
 			[ :beyond, this._Beyond(vMeans, fLcl, fUcl) ],
 			[ :sbar,   fSBar ],
@@ -377,7 +380,8 @@ class stzControlChart from stzObject
 			[ :center, fTarget ],
 			[ :ucl,    fUcl ],
 			[ :lcl,    fLcl ],
-			[ :sigma,  fSigma * Sqrt( fLambda / (2.0f - fLambda) ) ],
+			[ :sigma,      fSigma ],
+			[ :sigmapoint, fSigma * Sqrt( fLambda / (2.0f - fLambda) ) ],
 			[ :start,  fTarget ],
 			[ :points, vOut ],
 			[ :beyond, this._Beyond(vOut, fLcl, fUcl) ],
@@ -447,6 +451,44 @@ class stzControlChart from stzObject
 			[ :signals,     vSignal ],
 			[ :firstsignal, iFirst ]
 		]
+	end
+	# Reads the Western Electric runs rules over a chart this object built.
+	#
+	# It takes the record a chart method answered and reads its :points, :center and :sigmapoint,
+	# so the zones are the chart's own -- on an X-bar chart a point is a subgroup mean and its
+	# spread is sigma / sqrt(n), which :sigmapoint already carries.
+	#
+	#   pxChart    a record from IndividualsChart, XbarRChart, XbarSChart or EwmaChart
+	#   returns    a stzRunsRules over that chart's points
+	#   example    ? (new stzControlChart([1,1,1,1,1,1,1,1])).RunsRules(
+	#                  (new stzControlChart([1,2,1,2,1,2,1,2])).EwmaChart(0, 1, 0.3, 3)
+	#              ).FirstSignal()
+	#   warning    a RANGE, MOVING RANGE or STANDARD DEVIATION chart raises an error: the runs
+	#              rules are zone rules, and the zone probabilities behind them assume a
+	#              symmetric normal statistic, which a spread is not
+	#   see        stzRunsRules
+	def RunsRules(pxChart)
+		tKind = pxChart[:chart]
+		bSpread = false
+		if tKind = "range" or tKind = "moving range"
+			bSpread = true
+		end
+		if tKind = "standard deviation"
+			bSpread = true
+		end
+		if bSpread
+			StzRaise([
+				[:where, "stzControlChart > RunsRules()"],
+				[:what, "Can't read runs rules on a " + tKind + " chart."],
+				[:why, "The runs rules count points in zones one, two and three sigma from the " +
+					"centre, and the probabilities that give those zones their meaning assume a " +
+					"symmetric normal statistic. The spread of a sample is skewed, so the same " +
+					"counts carry a different and unstated false alarm rate."],
+				[:todo, "Read the rules on the chart of the LOCATION -- IndividualsChart, " +
+					"XbarRChart, XbarSChart or EwmaChart. Judge a spread chart by its limits."]
+			])
+		end
+		return new stzRunsRules( pxChart[:points], pxChart[:center], pxChart[:sigmapoint] )
 	end
 	# Returns the mean of every subgroup.
 	#
