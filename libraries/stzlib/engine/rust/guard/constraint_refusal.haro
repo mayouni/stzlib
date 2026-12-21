@@ -27,7 +27,7 @@ try
 	elseif tCase = "indexabovei32"
 		xA = stzengine_constraint_check_range(2147483648, 1)
 	elseif tCase = "indexnan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengine_constraint_name(xI - xI)
 	elseif tCase = "negativelen"
 		xN = stzengine_constraint_add_not_empty("n")

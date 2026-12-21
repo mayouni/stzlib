@@ -26,7 +26,7 @@ try
 	elseif tCase = "truncabove"
 		xA = stzenginetexttruncate("a b", 3000000000)
 	elseif tCase = "truncnan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginetexttruncate("a b", xI - xI)
 	elseif tCase = "trunctext"
 		xA = stzenginetexttruncate("a b", "1")

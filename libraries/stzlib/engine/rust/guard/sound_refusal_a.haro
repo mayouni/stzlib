@@ -57,7 +57,7 @@ try
 		xB = stzenginesoundnewsilent(4, 1, 8000)
 		xA = stzenginesoundframes(xB)
 	elseif tCase = "secondsnan"
-		xInf = Pow(10, 400)
+		xInf = Pow(10.0f, 400)
 		xA = stzenginesoundrecordernew(1, 16000, xInf - xInf)
 	elseif tCase = "channelwrap"
 		xB = stzenginesoundnewsilent(1, 1, 8000)

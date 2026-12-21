@@ -92,7 +92,7 @@ try
 		xA = stzengineseclogappend(xH, "a|b", 1, 1.5)
 	elseif tCase = "wallnan"
 		xH = stzengineseclogcreate(4)
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengineseclogappend(xH, "a|b", xI - xI, 0)
 	elseif tCase = "appendnumber"
 		xH = stzengineseclogcreate(4)

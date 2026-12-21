@@ -20,7 +20,7 @@ try
 	elseif tCase = "aboveu32"
 		xA = stzengine_adverb_define("X", 4294967296)
 	elseif tCase = "nanflags"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengine_adverb_define("X", xI - xI)
 	elseif tCase = "numname"
 		xA = stzengine_adverb_define(7, 1)

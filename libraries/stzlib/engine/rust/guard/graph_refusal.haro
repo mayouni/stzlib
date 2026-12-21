@@ -13,7 +13,7 @@ tCase = sysargv[3]
 tOut = ""
 try
 	xA = 0
-	xInf = Pow(10, 400)
+	xInf = Pow(10.0f, 400)
 	xNaN = xInf - xInf
 	if tCase = "freetwice"
 		xG = stzenginegraphcreate(1)

@@ -37,7 +37,7 @@ try
 	elseif tCase = "maxnan"
 		xH = stzengineaspnew()
 		xA = stzengineaspadd(xH, "a.")
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengineaspsolve(xH, xI - xI, 0)
 	elseif tCase = "mstext"
 		xH = stzengineaspnew()

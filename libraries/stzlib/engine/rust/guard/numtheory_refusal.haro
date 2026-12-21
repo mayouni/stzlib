@@ -20,9 +20,9 @@ try
 	elseif tCase = "belowi64"
 		xA = stzengine_numtheory_gcd(-9300000000000000000.0f, 1)
 	elseif tCase = "infinity"
-		xA = stzengine_numtheory_gcd(Pow(10, 400), 1)
+		xA = stzengine_numtheory_gcd(Pow(10.0f, 400), 1)
 	elseif tCase = "nan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengine_numtheory_gcd(xI - xI, 1)
 	elseif tCase = "abovei32"
 		xA = stzengine_numtheory_nth_prime(3000000000)

@@ -22,10 +22,10 @@ try
 	elseif tCase = "text"
 		xA = stzenginewatchstart("3")
 	elseif tCase = "nan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginewatchstart(xI - xI)
 	elseif tCase = "infinity"
-		xA = stzenginewatchelapsedns(Pow(10, 400))
+		xA = stzenginewatchelapsedns(Pow(10.0f, 400))
 	elseif tCase = "missing"
 		xA = stzenginewatchstart()
 	elseif tCase = "extra"

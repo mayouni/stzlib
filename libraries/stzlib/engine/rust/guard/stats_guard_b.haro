@@ -400,7 +400,7 @@ func SceneB1
 	ChkNearB("erf(-1) = -0.8427007929497149, odd",                         stzengineerf(-1), -0.8427007929497149, 0.00000000000001)
 	ChkNearB("erf(2) = 0.9953222650189527 (special.zig)",                 stzengineerf(2), 0.9953222650189527, 0.00000000000001)
 	ChkNearB("erf(0.5) = 0.5204998778130465 (special.zig)",               stzengineerf(0.5), 0.5204998778130465, 0.00000000000001)
-	ChkNanB("erf(NaN) is NaN",                                             stzengineerf(Pow(10, 400) - Pow(10, 400)))
+	ChkNanB("erf(NaN) is NaN",                                             stzengineerf(Pow(10.0f, 400) - Pow(10.0f, 400)))
 	ChkNearB("erfc(1) = 0.15729920705028513 (special.zig)",               stzengineerfc(1), 0.15729920705028513, 0.00000000000002)
 	ChkNearB("erfc(2) = 0.004677734981047266 (special.zig)",              stzengineerfc(2), 0.004677734981047266, 0.000000000000005)
 	ChkNearB("erfc(6) = 2.1519736712498913e-17, kept from cancellation (read times 1e17)", stzengineerfc(6) * 100000000000000000.0f, 2.1519736712498913, 0.0000000003)

@@ -5,14 +5,14 @@
 #   ANSWER <value>     the last call answered
 #   REFUSED <message>  a call raised an error Haro caught
 # and ends with code 0. A library that stops the host on the case writes nothing, and the guard reads the exit code. No
-# case opens a device. NaN is infinity less itself: Pow(10, 400) - Pow(10, 400).
+# case opens a device. NaN is infinity less itself: Pow(10.0f, 400) - Pow(10.0f, 400).
 #
 #   haro gpu_refusal_j.haro <case>
 
 LoadLib(SysGet("STZ_GPU_DLL"))
 tCase = sysargv[3]
 tOut = ""
-fInf = Pow(10, 400)
+fInf = Pow(10.0f, 400)
 fNan = fInf - fInf
 vTri = [0, 0, 255, 0, 0, 255, 8, 0, 255, 0, 0, 255, 0, 8, 255, 0, 0, 255]
 try

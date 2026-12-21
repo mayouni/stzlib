@@ -72,7 +72,7 @@ try
 		stzenginehashmapputint(xM, "a", 1)
 		xA = stzenginehashmaplen(stzenginehashmapget(xM, "a"))
 	elseif tCase = "bigfloat"
-		stzenginehashmapputfloat(xM, "f", Pow(10, 300))
+		stzenginehashmapputfloat(xM, "f", Pow(10.0f, 300))
 		xA = stzenginehashmapgetint(xM, "f")
 	elseif tCase = "intmax"
 		stzenginehashmapputint(xM, "a", 9223372036854775807)

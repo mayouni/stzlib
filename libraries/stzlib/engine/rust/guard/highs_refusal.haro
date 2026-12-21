@@ -13,7 +13,7 @@ tCase = sysargv[3]
 tOut = ""
 try
 	xA = 0
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	if tCase = "textitem"
 		xA = stzenginehighssolve([ "1" ], 1, [ 0 ], [ 10 ], [ 1 ], [ 0 ], [ 1 ], [ -1 ], [ 7 ], 1, 1, 0)
 	elseif tCase = "nanitem"

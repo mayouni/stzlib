@@ -25,7 +25,7 @@ try
 	elseif tCase = "widthabove"
 		xA = stzengine_splitter_by_width("abc", 3000000000)
 	elseif tCase = "widthnan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengine_splitter_by_width("abc", xI - xI)
 	elseif tCase = "limittext"
 		xA = stzengine_splitter_limit("a,b", ",", "2")

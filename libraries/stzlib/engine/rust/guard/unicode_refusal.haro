@@ -20,9 +20,9 @@ try
 	elseif tCase = "belowi32"
 		xA = stzengineunicodecategory(-2147483649)
 	elseif tCase = "infinity"
-		xA = stzengineunicodecategory(Pow(10, 400))
+		xA = stzengineunicodecategory(Pow(10.0f, 400))
 	elseif tCase = "nan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengineunicodecategory(xI - xI)
 	elseif tCase = "text"
 		xA = stzengineunicodecategory("A")

@@ -483,7 +483,7 @@ func SceneA5
 	Chk("shapeclass(1024) = 10",                                        stzenginegpushapeclass(1024), 10)
 	Chk("shapeclass(1025) = 11",                                        stzenginegpushapeclass(1025), 11)
 	Chk("shapeclass(-5) = 0",                                           stzenginegpushapeclass(-5), 0)
-	Chk("shapeclass(10^30) = 63: the cap",                              stzenginegpushapeclass(Pow(10, 30)), 63)
+	Chk("shapeclass(10^30) = 63: the cap",                              stzenginegpushapeclass(Pow(10.0f, 30)), 63)
 	# column d-class 4 (d = 16): class 10 (n = 1000) measured 0.5, class 12 (n = 4096) measured 8
 	stzenginegpucalibsetshaped("a5", 1000, 16, 0.5)
 	Chk("calibgetshaped(a5, 1000, 16) = 0.5",                           stzenginegpucalibgetshaped("a5", 1000, 16), 0.5)

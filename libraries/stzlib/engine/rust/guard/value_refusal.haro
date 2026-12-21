@@ -13,7 +13,7 @@ tCase = sysargv[3]
 tOut = ""
 try
 	xA = 0
-	xInf = Pow(10, 400)
+	xInf = Pow(10.0f, 400)
 	if tCase = "freeitem"
 		xL = stzenginevaluenewlist()
 		stzenginevaluelistappend(xL, stzenginevaluenewint(10))
@@ -68,7 +68,7 @@ try
 	elseif tCase = "appendmissing"
 		xA = stzenginevaluelistappend(stzenginevaluenewlist())
 	elseif tCase = "bigfloat"
-		xA = stzenginevaluegetint(stzenginevaluenewfloat(Pow(10, 300)))
+		xA = stzenginevaluegetint(stzenginevaluenewfloat(Pow(10.0f, 300)))
 	elseif tCase = "nanfloat"
 		xA = stzenginevaluegetint(stzenginevaluenewfloat(xInf - xInf))
 	elseif tCase = "inffloat"

@@ -44,7 +44,7 @@ try
 	xA = 0
 	xH = 0
 	xM = 0
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	xNan = xI - xI
 	if tCase = "knntext"
 		xA = stzengineknntopk("abc", 1, 1, [0], 1)

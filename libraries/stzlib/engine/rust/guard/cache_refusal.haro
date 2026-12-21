@@ -22,7 +22,7 @@ try
 	elseif tCase = "fracttl"
 		xA = stzenginecacheput("k", "v", 1.5)
 	elseif tCase = "nanttl"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginecacheput("k", "v", xI - xI)
 	elseif tCase = "aboveu64"
 		xA = stzenginecacheput("k", "v", 18446744073709551616.0f)

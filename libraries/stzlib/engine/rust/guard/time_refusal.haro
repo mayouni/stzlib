@@ -18,10 +18,10 @@ try
 	elseif tCase = "sleepfraction"
 		xA = stzenginetimesleepms(2.5)
 	elseif tCase = "sleepnan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginetimesleepms(xI - xI)
 	elseif tCase = "sleepinfinity"
-		xA = stzenginetimesleepms(Pow(10, 400))
+		xA = stzenginetimesleepms(Pow(10.0f, 400))
 	elseif tCase = "sleeptext"
 		xA = stzenginetimesleepms("10")
 	elseif tCase = "sleepoverflow"

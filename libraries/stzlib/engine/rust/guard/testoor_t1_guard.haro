@@ -57,7 +57,7 @@ $tQ = Char(34)
 $tBs = Char(92)
 $tLF = Char(10)
 $tEacute = Char(195) + Char(169)                                   # U+00E9
-$xInf = Pow(10, 400)
+$xInf = Pow(10.0f, 400)
 $xNaN = $xInf - $xInf
 $sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
 	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 6, in a child process" + $tQ)

@@ -14,7 +14,7 @@ tOut = ""
 try
 	xA = 0
 	xH = 0
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	if tCase = "stale"
 		xH = stzengineintseqcreatecycle(1, 1, 0, 0, 3, 1)
 		stzengineintseqfree(xH)

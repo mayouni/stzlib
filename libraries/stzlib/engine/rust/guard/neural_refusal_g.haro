@@ -13,7 +13,7 @@ LoadLib(SysGet("STZ_NEURAL_DLL"))
 tCase = sysargv[3]
 tDir = SysGet("STZ_VISION_MODELS")
 tNet = tDir + "/mobilenetv3_large.gguf"
-xI = Pow(10, 400)
+xI = Pow(10.0f, 400)
 tOut = ""
 try
 	xA = 0

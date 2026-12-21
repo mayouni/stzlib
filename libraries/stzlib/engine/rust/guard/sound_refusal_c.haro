@@ -27,7 +27,7 @@ end
 try
 	xA = 0
 	xG = 0
-	xInf = Pow(10, 400)
+	xInf = Pow(10.0f, 400)
 	if tCase = "channelsfraction"
 		xA = stzenginesoundgraphnew(1.5, 48000, 64)
 	elseif tCase = "waveformnegative"
@@ -54,7 +54,7 @@ try
 		xA = stzenginesoundgraphsetgain(xG, 2, 0, xInf - xInf)
 	elseif tCase = "rampbig"
 		xG = GraphC()
-		xA = stzenginesoundgraphsetgain(xG, 2, 0, Pow(10, 300))
+		xA = stzenginesoundgraphsetgain(xG, 2, 0, Pow(10.0f, 300))
 	elseif tCase = "attacknan"
 		xG = stzenginesoundgraphnew(1, 48000, 64)
 		stzenginesoundgraphaddosc(xG, 0, 440, 1)
@@ -62,11 +62,11 @@ try
 	elseif tCase = "attackbig"
 		xG = stzenginesoundgraphnew(1, 48000, 64)
 		stzenginesoundgraphaddosc(xG, 0, 440, 1)
-		xA = stzenginesoundgraphaddenvelope(xG, 1, Pow(10, 300), 0, 1, 0, 0)
+		xA = stzenginesoundgraphaddenvelope(xG, 1, Pow(10.0f, 300), 0, 1, 0, 0)
 	elseif tCase = "framebig"
 		xG = GraphC()
 		xN = stzenginesoundnewsilent(4, 1, 48000)
-		xA = stzenginesoundgraphtimelineplace(xG, 3, xN, Pow(10, 300), 1)
+		xA = stzenginesoundgraphtimelineplace(xG, 3, xN, Pow(10.0f, 300), 1)
 	elseif tCase = "tagbig"
 		xG = GraphC()
 		xN = stzenginesoundnewsilent(4, 1, 48000)

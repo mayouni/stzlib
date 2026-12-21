@@ -29,11 +29,11 @@ try
 	elseif tCase = "textcolour"
 		xA = stzenginecolorlightness("x")
 	elseif tCase = "infgroups"
-		xA = stzenginegpuhostgroups(Pow(10, 400))
+		xA = stzenginegpuhostgroups(Pow(10.0f, 400))
 	elseif tCase = "overlen"
-		xA = stzenginegpuhosthiddenlen(Pow(2, 62), 1, 8)
+		xA = stzenginegpuhosthiddenlen(Pow(2.0f, 62), 1, 8)
 	elseif tCase = "bigparams"
-		xA = stzenginegpuhostparamsbytes(Pow(2, 62))
+		xA = stzenginegpuhostparamsbytes(Pow(2.0f, 62))
 	elseif tCase = "hiddenzero"
 		xA = ItemsB(stzenginegpuhosthiddeninput([1, 2, 3, 4, 5, 6], 1, 0, 0))
 	elseif tCase = "hiddenpast"
@@ -41,7 +41,7 @@ try
 	elseif tCase = "hiddentext"
 		xA = ItemsB(stzenginegpuhosthiddeninput([1, "x"], 1, 2, 2))
 	elseif tCase = "hiddeninfw"
-		xA = ItemsB(stzenginegpuhosthiddeninput([1, 2], Pow(10, 400), 2, 2))
+		xA = ItemsB(stzenginegpuhosthiddeninput([1, 2], Pow(10.0f, 400), 2, 2))
 	elseif tCase = "spherehuge"
 		xA = stzenginegpumeshsphere(1, 4294967295, 2)
 	elseif tCase = "spherenegative"

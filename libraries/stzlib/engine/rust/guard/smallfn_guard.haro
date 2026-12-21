@@ -153,7 +153,7 @@ end
 # Each name inside its own try, so one missing registration reads as ONE failure and the scene goes on.
 
 func SceneSeam
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	try
 		Chk("stzenginesmallmin answers", stzenginesmallmin(2, 5), 2)
 	catch e
@@ -273,7 +273,7 @@ end
 # ---- scene 1: min, max, abs, sign (18) --------------------------------------------------------------------------------
 
 func SceneMinMax
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	xN = xI - xI
 	xM = 0.0f - xI
 	Chk("min(2, 5) = 2",                            stzenginesmallmin(2, 5), 2)
@@ -299,7 +299,7 @@ end
 # ---- scene 2: clamp, lerp, map_range (21) -----------------------------------------------------------------------------
 
 func SceneClampLerp
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	xN = xI - xI
 	Chk("clamp(10, 0, 5) = 5",                      stzenginesmallclamp(10, 0, 5), 5)
 	Chk("clamp(-1, 0, 5) = 0",                      stzenginesmallclamp(-1, 0, 5), 0)
@@ -327,7 +327,7 @@ end
 # ---- scene 3: is_nan, is_inf, is_finite (12) ---------------------------------------------------------------------------
 
 func SceneTests
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	xN = xI - xI
 	xM = 0.0f - xI
 	Chk("is_nan(NaN) = 1",                          stzenginesmallisnan(xN), 1)
@@ -347,7 +347,7 @@ end
 # ---- scene 4: rounding (14) -------------------------------------------------------------------------------------------
 
 func SceneRounding
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	Chk("ceil(3.2) = 4",                            stzenginesmallceil(3.2f), 4)
 	Chk("floor(3.9) = 3",                           stzenginesmallfloor(3.9f), 3)
 	Chk("round(3.5) = 4",                           stzenginesmallround(3.5f), 4)
@@ -367,7 +367,7 @@ end
 # ---- scene 5: fmod, pow, sqrt, log_e, log10 (42) ----------------------------------------------------------------------
 
 func SceneMath
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	xN = xI - xI
 	xM = 0.0f - xI
 	Chk("fmod(7, 3) = 1",                           stzenginesmallfmod(7, 3), 1)

@@ -40,7 +40,7 @@ try
 	elseif tCase = "widthabove"
 		xA = stzengine_stringart_center("a", 3000000000, 46)
 	elseif tCase = "repeatnan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengine_stringart_repeat("a", xI - xI)
 	elseif tCase = "numbersrc"
 		xA = stzengine_stringart_visible_len(5)

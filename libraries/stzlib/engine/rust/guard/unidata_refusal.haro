@@ -23,7 +23,7 @@ try
 	elseif tCase = "text"
 		xA = stzengineunidatacharname("65")
 	elseif tCase = "nan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengineunidatacharname(xI - xI)
 	elseif tCase = "numberforname"
 		xA = stzengineunidatafindbyname(65)

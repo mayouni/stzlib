@@ -707,7 +707,7 @@ end
 
 # ---- J11: the input rule (20) -----------------------------------------------------------------------------------------------
 # The cases are written in gpu_refusal_j.haro; each is named here by its word. No case opens a device. NaN is made as
-# Pow(10, 400) - Pow(10, 400), infinity less itself.
+# Pow(10.0f, 400) - Pow(10.0f, 400), infinity less itself.
 
 func SceneJ11
 	ChkRefused("free(1.5): an id that is no whole number", "j", "fracid")

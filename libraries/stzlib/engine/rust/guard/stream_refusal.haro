@@ -20,9 +20,9 @@ try
 	elseif tCase = "aboveu32"
 		xA = stzenginestreamopen(4294967296)
 	elseif tCase = "infinity"
-		xA = stzenginestreamopen(Pow(10, 400))
+		xA = stzenginestreamopen(Pow(10.0f, 400))
 	elseif tCase = "nan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginestreamopen(xI - xI)
 	elseif tCase = "textid"
 		xA = stzenginestreamopen("1")

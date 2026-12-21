@@ -46,7 +46,7 @@ try
 	elseif tCase = "ocrpagefraction"
 		xA = stzenginepdfocradd(1.5, 0, 0, 10, 10, "x", 1, 2)
 	elseif tCase = "marknan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginepdfocrmark(1, "rule", xI - xI, 0, 5, 5)
 	elseif tCase = "after"
 		try

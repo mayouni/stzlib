@@ -46,7 +46,7 @@ try
 	elseif tCase = "tinyfmin"
 		xA = stzenginesoundpitchof(xB, 1, 2048, 1.0f / Pow(10.0f, 300.0f), 2000)
 	elseif tCase = "nanhz"
-		xA = stzenginesoundpluckof(Pow(10, 400) - Pow(10, 400), 48000, 0.5, 0.996)
+		xA = stzenginesoundpluckof(Pow(10.0f, 400) - Pow(10.0f, 400), 48000, 0.5, 0.996)
 	elseif tCase = "biginst"
 		xA = Len(stzenginesoundinstrumentname(4294967297))
 	elseif tCase = "lastframe"

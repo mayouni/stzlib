@@ -14,7 +14,7 @@ tCase = sysargv[3]
 tOut = ""
 try
 	xA = 0
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	if tCase = "nohandle"
 		xA = stzengineyieldermap(12345, 1)
 	elseif tCase = "texthandle"
@@ -49,9 +49,9 @@ try
 	elseif tCase = "absmin"
 		xA = stzengineyieldermapdirect([-9223372036854775807 - 1], 1)
 	elseif tCase = "tostringbig"
-		xA = Len(stzengineyieldermapdirect([Pow(10, 100)], 5)[1])
+		xA = Len(stzengineyieldermapdirect([Pow(10.0f, 100)], 5)[1])
 	elseif tCase = "tointbig"
-		xA = stzengineyieldermapdirect([Pow(10, 100)], 6)
+		xA = stzengineyieldermapdirect([Pow(10.0f, 100)], 6)
 	elseif tCase = "nanitem"
 		xA = stzengineyieldermapdirect([xI - xI], 0)[1]
 	elseif tCase = "valuehandle"

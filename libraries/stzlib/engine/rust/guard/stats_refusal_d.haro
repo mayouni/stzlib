@@ -13,7 +13,7 @@ tCase = sysargv[3]
 tOut = ""
 try
 	xA = 0
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	xNan = xI - xI
 	tN = Char(10)
 	if tCase = "negn"

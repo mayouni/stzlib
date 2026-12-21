@@ -37,7 +37,7 @@ try
 		xA = stzengineregexmatch(xH, "abc", "1")
 	elseif tCase = "nanstart"
 		xH = stzengineregexnew("a", 0)
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengineregexmatch(xH, "abc", xI - xI)
 	elseif tCase = "negstart"
 		xH = stzengineregexnew("a", 0)

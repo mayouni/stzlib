@@ -25,10 +25,10 @@ try
 	elseif tCase = "unsubabove"
 		xA = stzengine_reactive_unsubscribe(3000000000)
 	elseif tCase = "unsubnan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengine_reactive_unsubscribe(xI - xI)
 	elseif tCase = "unsubinf"
-		xA = stzengine_reactive_unsubscribe(Pow(10, 400))
+		xA = stzengine_reactive_unsubscribe(Pow(10.0f, 400))
 	elseif tCase = "missing"
 		xA = stzengine_reactive_create_channel()
 	elseif tCase = "extra"

@@ -380,7 +380,7 @@ end
 # ---- scene 1: scalars (56) --------------------------------------------------------------------------------------------
 
 func SceneScalars
-	xInf = Pow(10, 400)
+	xInf = Pow(10.0f, 400)
 	xN = stzenginevaluenewnull()
 	Chk("null: type = 0",                           stzenginevaluetype(xN), 0)
 	Chk("null: is_null = 1",                        stzenginevalueisnull(xN), 1)
@@ -548,7 +548,7 @@ end
 # ---- scene 4: order (41) ----------------------------------------------------------------------------------------------
 
 func SceneOrder
-	xInf = Pow(10, 400)
+	xInf = Pow(10.0f, 400)
 	Chk("compare(3, 7) = -1",                       stzenginevaluecompare(stzenginevaluenewint(3), stzenginevaluenewint(7)), -1)
 	Chk("compare(7, 3) = 1",                        stzenginevaluecompare(stzenginevaluenewint(7), stzenginevaluenewint(3)), 1)
 	Chk("compare(3, 3) = 0",                        stzenginevaluecompare(stzenginevaluenewint(3), stzenginevaluenewint(3)), 0)

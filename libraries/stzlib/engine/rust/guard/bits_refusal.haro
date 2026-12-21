@@ -20,9 +20,9 @@ try
 	elseif tCase = "past64"
 		xA = stzenginebitspopccount(18446744073709551616.0f)
 	elseif tCase = "infinity"
-		xA = stzenginebitspopccount(Pow(10, 400))
+		xA = stzenginebitspopccount(Pow(10.0f, 400))
 	elseif tCase = "nan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginebitspopccount(xI - xI)
 	elseif tCase = "negbit"
 		xA = stzenginebitstest(5, -1)

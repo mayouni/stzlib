@@ -61,7 +61,7 @@ try
 	elseif tCase = "msbig"
 		xA = stzenginetimenewms(1, 2, 3, 70000)
 	elseif tCase = "hournan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginetimenew(xI - xI, 0, 0)
 	elseif tCase = "addbig"
 		xH = stzenginedatenew(2026, 5, 13)
@@ -70,7 +70,7 @@ try
 		xH = stzenginetimenew(1, 2, 3)
 		xA = stzenginetimeaddseconds(xH, 1.5)
 	elseif tCase = "unixinf"
-		xA = stzenginedatetimefromunix(Pow(10, 400))
+		xA = stzenginedatetimefromunix(Pow(10.0f, 400))
 	elseif tCase = "formatnumber"
 		xH = stzenginedatenew(2026, 5, 13)
 		xA = stzenginedateformat(xH, 42)

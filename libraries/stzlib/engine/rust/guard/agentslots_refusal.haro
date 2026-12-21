@@ -36,10 +36,10 @@ try
 		xA = stzengineagentslotcreate("a")
 		xA = stzengineagentloopregister(0, 0, 1, 0, 0, 0, 9300000000000000000.0f, tCov)
 	elseif tCase = "ticknan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengineagentlooptick(xI - xI)
 	elseif tCase = "tickinf"
-		xA = stzengineagentlooptick(Pow(10, 400))
+		xA = stzengineagentlooptick(Pow(10.0f, 400))
 	elseif tCase = "ticktext"
 		xA = stzengineagentlooptick("1000")
 	elseif tCase = "noteextra"

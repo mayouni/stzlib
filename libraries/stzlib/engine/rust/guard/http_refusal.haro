@@ -46,7 +46,7 @@ try
 	elseif tCase = "cooldownnegative"
 		xA = stzengineoutlierconfig(1, -5)
 	elseif tCase = "percentilenan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginehttplatencypercentile(xI - xI)
 	elseif tCase = "wantnegative"
 		xA = stzenginehttpdownloadverified(tU, "never.bin", Copy("0", 64), -1, "")

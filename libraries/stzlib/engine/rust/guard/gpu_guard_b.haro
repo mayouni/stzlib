@@ -396,7 +396,7 @@ end
 # A number below 0 is read as 0 (NaN too), a fraction is cut toward zero.
 
 func SceneB2
-	fNan = Pow(10, 400) - Pow(10, 400)
+	fNan = Pow(10.0f, 400) - Pow(10.0f, 400)
 	Chk("groups(0) = 0",                             stzenginegpuhostgroups(0), 0)
 	Chk("groups(1) = 1",                             stzenginegpuhostgroups(1), 1)
 	Chk("groups(256) = 1",                           stzenginegpuhostgroups(256), 1)

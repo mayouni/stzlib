@@ -11,7 +11,7 @@
 # REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Revision 1 (8abbd8bc8) wrote the case bigbudget as
 # stzengineneuralslotsetbudget(1e300); Haro reads 1e300 as a variable name ("R24 Using uninitialized variable"), so the
 # native was never called and the case failed on both libraries alike (neural phase 2, 2026-12-03). Revision 2 writes
-# the number as Pow(10, 300), as the other guards do; nothing else changes. Revision 1's runs are kept as results/neural-r1-*.
+# the number as Pow(10.0f, 300), as the other guards do; nothing else changes. Revision 1's runs are kept as results/neural-r1-*.
 #
 #   haro neural_refusal_e.haro <case>
 
@@ -21,7 +21,7 @@ tOut = ""
 try
 	xA = 0
 	if tCase = "bigbudget"
-		xA = stzengineneuralslotsetbudget(Pow(10, 300))
+		xA = stzengineneuralslotsetbudget(Pow(10.0f, 300))
 	elseif tCase = "bigname"
 		xA = stzengineneuralslotnameat(3000000000)
 	elseif tCase = "fractionname"

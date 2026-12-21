@@ -14,7 +14,7 @@ tOut = ""
 try
 	xA = 0
 	xN = 0
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	if tCase = "fraction"
 		xA = stzenginesmpadd(1.5, 2)
 	elseif tCase = "text"

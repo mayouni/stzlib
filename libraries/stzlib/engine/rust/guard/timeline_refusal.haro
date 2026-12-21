@@ -21,10 +21,10 @@ try
 	elseif tCase = "abovei64"
 		xA = stzenginetimelineaddevent("a", 9300000000000000000.0f)
 	elseif tCase = "nan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginetimelineaddevent("a", xI - xI)
 	elseif tCase = "infinity"
-		xA = stzenginetimelineaddevent("a", Pow(10, 400))
+		xA = stzenginetimelineaddevent("a", Pow(10.0f, 400))
 	elseif tCase = "texttime"
 		xA = stzenginetimelineaddevent("a", "100")
 	elseif tCase = "abovei32"

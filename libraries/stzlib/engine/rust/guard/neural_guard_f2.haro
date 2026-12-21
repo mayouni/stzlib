@@ -487,7 +487,7 @@ func SceneF25
 	Chk("ocrwipedrawn(A: no colour) = [0], nothing written", F2Text(stzengineneuralocrwipedrawn(tA, tNone, 1, "195 155 208 175")) + "|" + F2Size(tNone), "[0]|no file")
 	tR = F2Path("region.bmp")
 	Chk("ocrregion(A, the fill, 1) = 1: 4,854 bytes of grey 200", String(stzengineneuralocrregion(tA, tR, 100, 120, 180, 140, 1)) + "|" + F2Size(tR) + "|" + F2Bytes(tR, 4614), "1|4854|200,200,200")
-	xNan = Pow(10, 400) - Pow(10, 400)
+	xNan = Pow(10.0f, 400) - Pow(10.0f, 400)
 	Chk("ocrregion(A, the fill, NaN) = 1: 8 times, 307,254 bytes", String(stzengineneuralocrregion(tA, tR, 100, 120, 180, 140, xNan)) + "|" + F2Size(tR), "1|307254")
 	Chk("ocrregion(A, the fill, 0.5) = 1: at least 1 time", String(stzengineneuralocrregion(tA, tR, 100, 120, 180, 140, 0.5)) + "|" + F2Size(tR), "1|4854")
 	Chk("ocrregion(A, 50 50 10 10) = 1: one black pixel", String(stzengineneuralocrregion(tA, tR, 50, 50, 10, 10, 1)) + "|" + F2Size(tR) + "|" + F2Bytes(tR, 54), "1|58|0,0,0")
@@ -714,7 +714,7 @@ func SceneF28
 		end
 	end
 	Chk("ocrplatformread(z09's paragraph): two lines, the second lundi au samedi, de 6h40 a 20h15.", tCount + "|" + String(tLast = F2Hex("6c756e64692061752073616d6564692c206465203668343020c3a02032306831352e")), "2|true")
-	xNan = Pow(10, 400) - Pow(10, 400)
+	xNan = Pow(10.0f, 400) - Pow(10.0f, 400)
 	tSumNan = F2Summary(stzengineneuralocrplatformread(tTitle, "fr-FR", xNan))
 	tScale40 = SubStr(tSum, SubStr(tSum, "  scale "))
 	tScaleNan = SubStr(tSumNan, SubStr(tSumNan, "  scale "))

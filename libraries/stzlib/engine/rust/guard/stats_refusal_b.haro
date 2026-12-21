@@ -21,7 +21,7 @@ tOut = ""
 try
 	xA = 0
 	vR = []
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	xNan = xI - xI
 	if tCase = "fourthsnan"
 		xA = stzenginetukeyfourths([1, xNan, 3])
@@ -38,9 +38,9 @@ try
 	elseif tCase = "smoothnan"
 		xA = stzenginetukeysmooth([1, 5, 2, 8, 3], xNan, 1, 0, 0)
 	elseif tCase = "windowhuge"
-		xA = stzenginetukeywindowmedians([1, 3, 2, 5], Pow(10, 300))
+		xA = stzenginetukeywindowmedians([1, 3, 2, 5], Pow(10.0f, 300))
 	elseif tCase = "polishhuge"
-		xA = stzenginetukeypolish([[1, 2], [3, 4]], 0.01, Pow(10, 300))
+		xA = stzenginetukeypolish([[1, 2], [3, 4]], 0.01, Pow(10.0f, 300))
 	elseif tCase = "indepnegative"
 		xA = stzenginechi2independence([10, 20, 30, 40], -1, 2)
 	elseif tCase = "indepfraction"

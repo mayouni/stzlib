@@ -435,7 +435,7 @@ end
 # ---- scene 2: the edges (31) ---------------------------------------------------------------------------------------------
 
 func SceneEdges
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	stzenginerandomseed(1)
 	Chk("int(5, 5) = 5",                              stzenginerandomint(5, 5), 5)
 	Chk("int(7, 3) = 7: min when min >= max",         stzenginerandomint(7, 3), 7)

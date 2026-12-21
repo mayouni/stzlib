@@ -982,7 +982,7 @@ func SceneE5
 	Chk("  all twelve off the diagonal the same number",              CountTextE(xP, 1, 16, String(ItemE(xP, 2))), 12)
 	ChkNear("  the entries sum to 1",                                 SumE(xP, 1, 1, 16), 1, 0.000000000001)
 	ChkNear("  perplexity 0 (the search ends on its uniform fallback): 1/12", ItemE(stzenginetsnejointp(SimplexE(), 4, 4, 0), 2), 0.08333333333333333, 0.000000000000001)
-	ChkNear("  perplexity infinity (the bandwidth halved 50 times): 1/12", ItemE(stzenginetsnejointp(SimplexE(), 4, 4, Pow(10, 400)), 7), 0.08333333333333333, 0.000000000000001)
+	ChkNear("  perplexity infinity (the bandwidth halved 50 times): 1/12", ItemE(stzenginetsnejointp(SimplexE(), 4, 4, Pow(10.0f, 400)), 7), 0.08333333333333333, 0.000000000000001)
 	Chk("  given as rows: the same matrix",                           ListE(stzenginetsnejointp([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], 4, 4, 3)), ListE(xP))
 	xP = stzenginetsnejointp([0, 1, 2, 10], 4, 1, 2)
 	Chk("the line 0 1 2 10, perplexity 2: the diagonal is 0",         PickE(xP, [1, 6, 11, 16]), "0,0,0,0")

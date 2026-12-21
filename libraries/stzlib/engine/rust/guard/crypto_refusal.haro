@@ -73,7 +73,7 @@ try
 		xA = stzenginesecretholdfile("no_such_file_for_the_crypto_guard.txt")
 	elseif tCase = "rationan"
 		xH = stzenginesecrethold("x")
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginesecretcompareratio(xH, "a", "b", 3, 10, xI - xI)
 	elseif tCase = "roundsfrac"
 		xA = stzenginecryptopbkdf2("p", "s", 1.5, 32)

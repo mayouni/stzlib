@@ -69,21 +69,21 @@ try
 	elseif tCase = "fractioncap"
 		xA = stzengineperfseriescreate(2.5)
 	elseif tCase = "nancap"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengineperfseriescreate(xI - xI)
 	elseif tCase = "textcap"
 		xA = stzengineperfseriescreate("8")
 	elseif tCase = "nanvalue"
 		xH = stzengineperfseriescreate(4)
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengineperfseriesrecord(xH, 1, xI - xI)
 	elseif tCase = "inftime"
 		xH = stzengineperfseriescreate(4)
-		xA = stzengineperfseriesrecord(xH, Pow(10, 400), 1)
+		xA = stzengineperfseriesrecord(xH, Pow(10.0f, 400), 1)
 	elseif tCase = "nanpercentile"
 		xH = stzengineperfseriescreate(4)
 		xA = stzengineperfseriesrecord(xH, 1, 1)
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengineperfseriespercentile(xH, xI - xI)
 	elseif tCase = "fractionindex"
 		xH = stzengineperfseriescreate(4)
@@ -97,7 +97,7 @@ try
 		xA = stzengineprofenter(xH, 7)
 	elseif tCase = "naninterval"
 		xH = stzengineprofcreate(4)
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengineprofsamplestart(xH, xI - xI)
 	elseif tCase = "kindabove"
 		xA = stzengineperffamilycreate(300, 8, 2)
@@ -115,7 +115,7 @@ try
 		xH = stzengineperfseriescreate(4)
 		xA = stzengineperfseriesrecord(xH, 1, 1)
 		try
-			xI = Pow(10, 400)
+			xI = Pow(10.0f, 400)
 			xA = stzengineperfseriesrecord(xH, 2, xI - xI)
 		catch e
 			xA = 0

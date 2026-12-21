@@ -28,11 +28,11 @@ try
 		xA = stzenginevaladdrule("r", 1, 18, 7)
 	elseif tCase = "nan"
 		xA = stzenginevaladdrule("r", 1, 18, "m")
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginevalcheckint("r", xI - xI)
 	elseif tCase = "infinity"
 		xA = stzenginevaladdrule("r", 1, 18, "m")
-		xA = stzenginevalcheckint("r", Pow(10, 400))
+		xA = stzenginevalcheckint("r", Pow(10.0f, 400))
 	elseif tCase = "textvalue"
 		xA = stzenginevaladdrule("r", 1, 18, "m")
 		xA = stzenginevalcheckint("r", "5")
@@ -54,7 +54,7 @@ try
 	elseif tCase = "after"
 		xA = stzenginevaladdrule("r", 1, 18, "m")
 		try
-			xI = Pow(10, 400)
+			xI = Pow(10.0f, 400)
 			xA = stzenginevalcheckint("r", xI - xI)
 		catch e
 			xA = 0

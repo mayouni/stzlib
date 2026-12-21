@@ -1,0 +1,18 @@
+GUARD-REVISION-POW-01 -- the frozen guards revised for Haro v0.87 (stzlib-rust desk, 2026-12-21)
+
+Haro v0.87 (haro 0a81a83, D109, HARO-NUMBERFORMS-01 (a)) keeps Pow of an integer to a non-negative integer power
+an exact integer, to 64 bits, then INTEGER_OVERFLOW. 88 guard and refusal files of this folder wrote a huge number
+or an infinity as such a Pow: Pow(10, 400) 140 times, Pow(10, 300) 20, Pow(10, 100), Pow(10, 30), Pow(2, 400) and
+Pow(2, 62). On v0.87 they stop at that line, which reads as failures of the library under test.
+
+The revision writes each base as a float -- Pow(10.0f, 400) and so on, 158 lines, nothing else changed. On v0.86
+each pair gives the same value, measured one by one; on v0.87 the float form gives the float v0.86 gave:
+  Pow(10, 400) inf = Pow(10.0f, 400) inf; Pow(10, 300) = Pow(10.0f, 300) 1e300; likewise 1e100, 1e30 and 2^400;
+  Pow(2, 62): v0.86 the float 4611686018427388000, v0.87 the integer 4611686018427387904; Pow(2.0f, 62) the float.
+The files were frozen at their first commit and are never edited to pass. This revision is the one the runtime
+made necessary, as logic_arity_guard's revision 2 was; it changes no assertion and no expected value.
+
+== the revised guards on staging (stzlib 37387a6a0, waves 1 and 2: 71 Rust libraries), 72 guards each run
+on v0.87 (haro.exe of 2026-12-21 01:34): 71 of 72 green; the other: stz_logic: logic guard: 405 passed, 1 failed, 0 not run, of 406 assertions
+on v0.86 (the haro.exe of 2026-12-17 21:28): 71 of 72 green; the other: stz_logic: logic guard: 405 passed, 1 failed, 0 not run, of 406 assertions
+(stz_logic 405 of 406 is the assertion WAVE-2.md explains; logic_arity_guard 9 of 9 on both)

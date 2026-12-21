@@ -23,9 +23,9 @@ try
 	elseif tCase = "belowi32"
 		xA = stzenginefsmaddstate(-2147483649, "a")
 	elseif tCase = "infinity"
-		xA = stzenginefsmaddstate(Pow(10, 400), "a")
+		xA = stzenginefsmaddstate(Pow(10.0f, 400), "a")
 	elseif tCase = "nan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginefsmaddstate(xI - xI, "a")
 	elseif tCase = "textindex"
 		xA = stzenginefsmaddstate("0", "a")

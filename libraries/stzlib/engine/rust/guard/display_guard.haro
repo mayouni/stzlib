@@ -47,7 +47,7 @@ LoadLib($tDll)
 FFlush(stdout)
 
 $tQ = Char(34)
-$xInf = Pow(10, 400)
+$xInf = Pow(10.0f, 400)
 # the five box-drawing characters display.zig writes, 3 bytes each
 $tPipe = Char(226) + Char(148) + Char(130)
 $tTee = Char(226) + Char(148) + Char(156)

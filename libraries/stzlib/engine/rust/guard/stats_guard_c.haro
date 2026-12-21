@@ -430,7 +430,7 @@ func SceneC4
 	Chk("...with a node limit of 1: status 4, nothing found", Joined(stzengineoptimsolve([1], 1, [0], [0], [0], [1], [2], [-1], [3], 1, 1, 1)), "4,0,1,2,1,0")
 	# x >= 5 with x <= 3: the bound's row pivots first, the artificial of x >= 5 is left at 2: infeasible in 2 passes
 	Chk("an infeasible program: status 2", Joined(stzengineoptimsolve([1], 1, [0], [3], [1], [0], [1], [1], [5], 1, 1, 0)), "2,0,1,2,0,0")
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	Chk("a lower bound of minus infinity: status 5", Joined(stzengineoptimsolve([1], 1, [-xI], [0], [0], [0], [1], [-1], [3], 1, 1, 0)), "5,0,1,0,0,0")
 	Chk("n = 0: 0", stzengineoptimsolve([1], 1, [0], [4], [1], [0], [1], [-1], [3], 0, 1, 0), 0)
 	Chk("a matrix of another size: 0", stzengineoptimsolve([1], 1, [0], [4], [1], [0], [1, 1], [-1], [3], 1, 1, 0), 0)

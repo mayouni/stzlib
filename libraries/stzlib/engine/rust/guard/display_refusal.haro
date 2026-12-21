@@ -13,7 +13,7 @@ tCase = sysargv[3]
 tOut = ""
 try
 	xA = 0
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	if tCase = "treedeep"
 		xA = Len(stzengine_display_tree_prefix(50, 1))
 	elseif tCase = "rulerwide"

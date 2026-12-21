@@ -14,7 +14,7 @@ tCase = sysargv[3]
 tOut = ""
 try
 	xA = 0
-	xInf = Pow(10, 400)
+	xInf = Pow(10.0f, 400)
 	xNaN = xInf - xInf
 	nF = 0
 	if tCase != "loadnumber" and tCase != "statsextra"

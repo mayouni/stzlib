@@ -18,10 +18,10 @@ try
 	elseif tCase = "abovei32"
 		xA = stzengineembedregisterfeature("x", 3000000000)
 	elseif tCase = "nan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengineembedregisterfeature("x", xI - xI)
 	elseif tCase = "infinity"
-		xA = stzengineembedregisterfeature("x", Pow(10, 400))
+		xA = stzengineembedregisterfeature("x", Pow(10.0f, 400))
 	elseif tCase = "numbername"
 		xA = stzengineembedregisterfeature(42, 1)
 	elseif tCase = "textflag"

@@ -22,7 +22,7 @@ try
 	elseif tCase = "abovei32"
 		xA = stzenginedeepsetnesting(3000000000, "1")
 	elseif tCase = "indexnan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginedeepelementatflat(xI - xI)
 	elseif tCase = "indexabovei32"
 		xA = stzenginedeepelementatflat(2147483648)

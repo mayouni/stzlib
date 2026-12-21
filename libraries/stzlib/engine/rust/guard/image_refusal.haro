@@ -2,9 +2,9 @@
 #
 # REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03), before either library ran under it. Revision 1
 # (8256a125a) had two lines wrong, both libraries agreeing against them: image_refusal.haro's "cannyhugel2" wrote
-# 0 - Pow(10, 300), which Haro refuses as integer - float before any call is made, and image_guard.haro's blur with
+# 0 - Pow(10.0f, 300), which Haro refuses as integer - float before any call is made, and image_guard.haro's blur with
 # sigma NaN expected "not nan", where the NaN Haro makes from inf - inf carries its sign bit and Zig's {d} prints it
-# "-nan". Revision 2 writes the threshold as 0.0f - Pow(10, 300) and expects "not -nan"; nothing else changes.
+# "-nan". Revision 2 writes the threshold as 0.0f - Pow(10.0f, 300) and expects "not -nan"; nothing else changes.
 # Revision 1's runs are kept as results/image-r1-*.
 #
 # FROZEN with the guard (stzlib-rust batch 6, 2026-12-03). It loads the library STZ_IMAGE_DLL names, runs the one case
@@ -81,7 +81,7 @@ func Edge
 end
 
 tCase = sysargv[3]
-nInf = Pow(10, 400)
+nInf = Pow(10.0f, 400)
 nNaN = nInf - nInf
 tOut = ""
 try
@@ -203,14 +203,14 @@ try
 	elseif tCase = "qrbroken"
 		xA = Len(stzengineimagecodes(QrImage("111111100101101111111;100000100111001000001;101110101101101011101;101110100101001011101;101110100011101011101;100000100001101000001;111111101010101111111;000000001101000000000;111011111111111000100;000100001000000000110;101000100010101011011;110010001010011001010;101001100110111011100;000000001101010100110;111111101001011100111;100000101111110110000;101110101001011100111;101110100011001000100;101110101111100110111;100000101100101000011;111111101100001110110")))
 	elseif tCase = "cannyhuge"
-		xA = Made(stzengineimagecanny(Edge(), Pow(10, 300), Pow(10, 301), 0))
+		xA = Made(stzengineimagecanny(Edge(), Pow(10.0f, 300), Pow(10, 301), 0))
 	elseif tCase = "cannyhugel2"
-		xA = Made(stzengineimagecanny(Edge(), 0.0f - Pow(10, 300), 10, 1))
+		xA = Made(stzengineimagecanny(Edge(), 0.0f - Pow(10.0f, 300), 10, 1))
 	elseif tCase = "adaptivehuge"
-		xA = Made(stzengineimageadaptivemean(Edge(), 3, Pow(10, 300)))
+		xA = Made(stzengineimageadaptivemean(Edge(), 3, Pow(10.0f, 300)))
 	elseif tCase = "dothuge"
 		nD = stzengineimagenew(3, 3, 1, 0)
-		xA = String(stzengineimagedot(nD, Pow(10, 300), 0, 1, 255, 255, 255)) + "|" + ToHex(stzengineimageraw(nD))
+		xA = String(stzengineimagedot(nD, Pow(10.0f, 300), 0, 1, 255, 255, 255)) + "|" + ToHex(stzengineimageraw(nD))
 	elseif tCase = "boxhuge"
 		nX = stzengineimagenew(4, 3, 1, 0)
 		xA = String(stzengineimagebox(nX, 1, 1, 9223372036854775807, 9223372036854775807, 255, 255, 255, 1)) + "|" + ToHex(stzengineimageraw(nX))

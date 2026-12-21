@@ -23,7 +23,7 @@ try
 	stzenginetablesetcellint(xH, 0, 1, 2)
 	stzenginetablesetcellstring(xH, 1, 0, "x")
 	stzenginetablesetcellstring(xH, 1, 1, "y")
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	if tCase = "free"
 		xA = stzenginetablefree(xH)
 	elseif tCase = "freetwice"

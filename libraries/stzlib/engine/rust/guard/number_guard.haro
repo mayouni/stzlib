@@ -756,7 +756,7 @@ end
 # by its repeated squaring -- and writes at most 15 digits after the point, then drops the trailing zeros.
 
 func SceneScientific
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	Chk("to_scientific(1500) = 1.5e+03",              stzenginenumbertoscientific(1500), "1.5e+03")
 	Chk("to_scientific(-1500) = -1.5e+03",            stzenginenumbertoscientific(-1500), "-1.5e+03")
 	Chk("to_scientific(250) = 2.5e+02",               stzenginenumbertoscientific(250), "2.5e+02")
@@ -768,7 +768,7 @@ func SceneScientific
 	Chk("to_scientific(-0.0625) = -6.25e-02",         stzenginenumbertoscientific(-0.0625), "-6.25e-02")
 	Chk("to_scientific(123.456) = 1.23456e+02",       stzenginenumbertoscientific(123.456), "1.23456e+02")
 	Chk("to_scientific(6.02214076e23) = 6.02214076e+23", stzenginenumbertoscientific(602214076000000000000000.0f), "6.02214076e+23")
-	Chk("to_scientific(2^400): a 3-digit exponent",   stzenginenumbertoscientific(Pow(2, 400)), "2.582249878086908e+120")
+	Chk("to_scientific(2^400): a 3-digit exponent",   stzenginenumbertoscientific(Pow(2.0f, 400)), "2.582249878086908e+120")
 	Chk("from_scientific(-2.5e-01) = -0.25",          stzenginenumberfromscientific("-2.5e-01"), -0.25)
 	Chk("from_scientific(1.5E3) = 1500",              stzenginenumberfromscientific("1.5E3"), 1500)
 	Chk("from_scientific(12.5e1) = 125",              stzenginenumberfromscientific("12.5e1"), 125)

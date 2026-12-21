@@ -52,7 +52,7 @@ try
 	elseif tCase = "numbertext"
 		xA = stzenginelistappendstring(xL, 42)
 	elseif tCase = "nancs"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginelistfindstringcs(xL, "a", xI - xI)
 	elseif tCase = "bigcs"
 		xA = stzenginelistcountcs(xL, stzenginelistget(xL, 1), 3000000000)
@@ -75,14 +75,14 @@ try
 		xA = stzenginelistlen(stzenginelistmarshalfromringlist([1, 2]))
 	elseif tCase = "getintbig"
 		xH = stzenginelistnew()
-		stzenginelistappendfloat(xH, Pow(10, 300))
+		stzenginelistappendfloat(xH, Pow(10.0f, 300))
 		xA = stzenginelistgetint(xH, 1)
 	elseif tCase = "absmin"
 		xH = stzenginelistnew()
 		stzenginelistappendint(xH, -9223372036854775807 - 1)
 		xA = stzenginelistmapexpr(xH, "abs(@item)")
 	elseif tCase = "marshalbig"
-		xH = stzenginelistmarshalfromringlist([Pow(10, 300)])
+		xH = stzenginelistmarshalfromringlist([Pow(10.0f, 300)])
 		xA = stzenginelistitemtype(xH, 1)
 	else
 		Raise("this child has no case named " + tCase)

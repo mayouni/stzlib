@@ -29,7 +29,7 @@ try
 	elseif tCase = "negfft"
 		xA = stzenginesoundspectrum(xB, 1, 1, -8)
 	elseif tCase = "nanfft"
-		xA = stzenginesoundspectrum(xB, 1, 1, Pow(10, 400) - Pow(10, 400))
+		xA = stzenginesoundspectrum(xB, 1, 1, Pow(10.0f, 400) - Pow(10.0f, 400))
 	elseif tCase = "negthreads"
 		xA = stzenginesoundspectrogram(xB, 1, 8, 4, -1)
 	elseif tCase = "negcounter"

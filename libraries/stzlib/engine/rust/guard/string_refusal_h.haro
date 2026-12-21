@@ -138,10 +138,10 @@ try
 		xA = stzenginestringsentiment(xH, -2147483649)
 	elseif tCase = "h3sentinf"
 		xH = stzenginestring("alright")
-		xA = stzenginestringsentiment(xH, Pow(10, 400))
+		xA = stzenginestringsentiment(xH, Pow(10.0f, 400))
 	elseif tCase = "h3sentnan"
 		xH = stzenginestring("alright")
-		fInf = Pow(10, 400)
+		fInf = Pow(10.0f, 400)
 		xA = stzenginestringsentiment(xH, fInf - fInf)
 	elseif tCase = "h3senttext"
 		xH = stzenginestring("alright")

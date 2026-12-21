@@ -36,23 +36,23 @@ try
 		xA = stzenginehistogramcount("h")
 	elseif tCase = "nan"
 		xH = stzenginehistogramcreate()
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginehistogramrecord(xH, xI - xI)
 	elseif tCase = "infinity"
 		xH = stzenginehistogramcreate()
-		xA = stzenginehistogramrecord(xH, Pow(10, 400))
+		xA = stzenginehistogramrecord(xH, Pow(10.0f, 400))
 	elseif tCase = "textvalue"
 		xH = stzenginehistogramcreate()
 		xA = stzenginehistogramrecord(xH, "3")
 	elseif tCase = "pnan"
 		xH = stzenginehistogramcreate()
 		stzenginehistogramrecord(xH, 1)
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginehistogrampercentile(xH, xI - xI)
 	elseif tCase = "pinf"
 		xH = stzenginehistogramcreate()
 		stzenginehistogramrecord(xH, 1)
-		xA = stzenginehistogrampercentile(xH, Pow(10, 400))
+		xA = stzenginehistogrampercentile(xH, Pow(10.0f, 400))
 	elseif tCase = "missing"
 		xH = stzenginehistogramcreate()
 		xA = stzenginehistogramrecord(xH)
@@ -62,7 +62,7 @@ try
 	elseif tCase = "after"
 		xH = stzenginehistogramcreate()
 		try
-			xI = Pow(10, 400)
+			xI = Pow(10.0f, 400)
 			stzenginehistogramrecord(xH, xI - xI)
 		catch e
 			xA = 0

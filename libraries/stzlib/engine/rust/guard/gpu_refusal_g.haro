@@ -30,9 +30,9 @@ try
 	elseif tCase = "textscalar"
 		xA = stzenginegpuverifyroofline(1, 4, ["x"], [1], 1, 16, 0, 3)
 	elseif tCase = "infwake"
-		xA = stzenginegpuwake(Pow(10, 400))
+		xA = stzenginegpuwake(Pow(10.0f, 400))
 	elseif tCase = "infjudge"
-		xA = stzenginegpuverifyjudge(Pow(10, 400), 1)
+		xA = stzenginegpuverifyjudge(Pow(10.0f, 400), 1)
 	elseif tCase = "spec12"
 		xA = stzenginegpuverifyspec(tSpec, 2, 4, [], [1, 2], 1, 8, [3, 4], 1, 3, 0, [1])
 	elseif tCase = "after"

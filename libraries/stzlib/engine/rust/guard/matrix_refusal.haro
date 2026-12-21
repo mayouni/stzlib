@@ -15,7 +15,7 @@ tOut = ""
 try
 	xA = 0
 	xH = 0
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	if tCase = "newfraction"
 		xA = stzenginematrixnew(2.5, 3)
 	elseif tCase = "newabovei32"

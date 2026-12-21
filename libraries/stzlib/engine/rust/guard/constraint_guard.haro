@@ -238,7 +238,7 @@ end
 
 func SceneRange
 	stzengine_constraint_clear()
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	Chk("after clear: count = 0",                     stzengine_constraint_count(), 0)
 	Chk("after clear: the last violation is empty",   stzengine_constraint_last_violation(), "")
 	Chk("add_range(age, 0, 120) = index 0",           stzengine_constraint_add_range("age", 0, 120), 0)

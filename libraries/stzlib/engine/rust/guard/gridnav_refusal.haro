@@ -22,11 +22,11 @@ try
 	elseif tCase = "text"
 		xA = stzenginegridcreate("3", 3)
 	elseif tCase = "nan"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzenginegridcreate(xI - xI, 3)
 	elseif tCase = "infinity"
 		xA = stzenginegridcreate(3, 3)
-		xA = stzenginegridmove(Pow(10, 400))
+		xA = stzenginegridmove(Pow(10.0f, 400))
 	elseif tCase = "missing"
 		xA = stzenginegridsetpos(1)
 	elseif tCase = "extra"

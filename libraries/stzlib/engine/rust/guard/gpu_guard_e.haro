@@ -218,7 +218,7 @@ func SceneE2
 	Chk("mmvariantname(8) = the empty text: past the last", stzenginegpummvariantname(8), "")
 	Chk("mmvariantname(-1) = tile16: below 0 is 0", stzenginegpummvariantname(-1), "tile16")
 	Chk("mmvariantname(2.7) = reg2: cut toward zero", stzenginegpummvariantname(2.7), "reg2")
-	xInf = Pow(10, 400)
+	xInf = Pow(10.0f, 400)
 	Chk("mmvariantname(NaN) = tile16: the larger of NaN and 0 is 0", stzenginegpummvariantname(xInf - xInf), "tile16")
 	tPd = ""
 	for i = 0 to 4
@@ -254,7 +254,7 @@ func SceneE3
 	Chk("variantset(conv, 1, 1, 1, 4) = 3", stzenginegpuvariantset("conv", 1, 1, 1, 4), 3)
 	Chk("variantset(pairdist, 1, 8, 8, -5) = 0, variantget = 0: below 0 is 0", String(stzenginegpuvariantset("pairdist", 1, 8, 8, -5)) + "," + String(stzenginegpuvariantget("pairdist", 1, 8, 8)), "0,0")
 	Chk("variantset(pairdist, 1, 16, 16, 2.9) = 0, variantget = 2: cut toward zero", String(stzenginegpuvariantset("pairdist", 1, 16, 16, 2.9)) + "," + String(stzenginegpuvariantget("pairdist", 1, 16, 16)), "0,2")
-	xInf = Pow(10, 400)
+	xInf = Pow(10.0f, 400)
 	Chk("variantset(pairdist, 1, 32, 32, NaN) = 0, variantget = 0: NaN is 0", String(stzenginegpuvariantset("pairdist", 1, 32, 32, xInf - xInf)) + "," + String(stzenginegpuvariantget("pairdist", 1, 32, 32)), "0,0")
 	Chk("variantclear() = 1, then variantget(pairdist, 1, 4096, 384) = 0", String(stzenginegpuvariantclear()) + "," + String(stzenginegpuvariantget("pairdist", 1, 4096, 384)), "1,0")
 end

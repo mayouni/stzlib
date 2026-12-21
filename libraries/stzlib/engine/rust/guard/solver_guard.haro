@@ -211,7 +211,7 @@ end
 # ---- scene 1: linear (7) ---------------------------------------------------------------------------------------------------
 
 func SceneLinear
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	xN = xI - xI
 	Chk("linear(3, 6) = -2",                     stzenginesolverlinear(3, 6), -2)
 	Chk("linear(1, -5) = 5",                     stzenginesolverlinear(1, -5), 5)
@@ -274,7 +274,7 @@ end
 # ---- scene 5: clamp and map_range (13) -------------------------------------------------------------------------------------
 
 func SceneClamp
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	xN = xI - xI
 	Chk("clamp(5, 0, 10) = 5",                   stzenginesolverclamp(5, 0, 10), 5)
 	Chk("clamp(-5, 0, 10) = 0",                  stzenginesolverclamp(-5, 0, 10), 0)

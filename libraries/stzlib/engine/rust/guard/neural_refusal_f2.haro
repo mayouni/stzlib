@@ -23,8 +23,8 @@ end
 tStem = tTemp + "/stzneural_refusal_f2_" + String(Random(999999999))
 tPage = tStem + ".bmp"
 tAbsent = tStem + "_absent.png"
-xHuge = Pow(10, 30)
-xNan = Pow(10, 400) - Pow(10, 400)
+xHuge = Pow(10.0f, 30)
+xNan = Pow(10.0f, 400) - Pow(10.0f, 400)
 try
 	xA = 0
 	if tCase = "readfraction"

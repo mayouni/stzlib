@@ -15,7 +15,7 @@ try
 	xA = 0
 	xH = 0
 	xB = 0
-	xI = Pow(10, 400)
+	xI = Pow(10.0f, 400)
 	xNan = xI - xI
 	if tCase = "emptycreate"
 		xA = stzenginestatscreate([])
@@ -35,7 +35,7 @@ try
 		xA = stzenginenumbuffree(xB)
 	elseif tCase = "trimhuge"
 		xH = stzenginestatscreate([2, 4, 4, 4, 5, 5, 7, 9])
-		xA = stzenginestatstrimmedmean(xH, Pow(10, 300))
+		xA = stzenginestatstrimmedmean(xH, Pow(10.0f, 300))
 	elseif tCase = "after"
 		try
 			xA = stzenginestatscreate("abc")

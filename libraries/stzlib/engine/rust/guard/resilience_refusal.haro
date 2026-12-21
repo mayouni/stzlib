@@ -46,7 +46,7 @@ try
 	elseif tCase = "negbase"
 		xA = stzengineretrydelayms(0, -100, 5000, 1)
 	elseif tCase = "nanseed"
-		xI = Pow(10, 400)
+		xI = Pow(10.0f, 400)
 		xA = stzengineretrydelayms(0, 100, 5000, xI - xI)
 	elseif tCase = "aboveu64"
 		xA = stzengineretrydelayms(0, 100, 5000, 18446744073709551616.0f)
