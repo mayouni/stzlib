@@ -1333,8 +1333,11 @@ class stzImage from stzObject
 	#   :text     the payload: for a QR the bytes of its data (UTF-8 text comes back as it was written); for an EAN-13, EAN-8
 	#             or UPC-A the digits printed under the bars, check digit included (an EAN-13 that begins with 0 is a UPC-A and
 	#             says so, with its 12 digits); for a Code 128 its data, without the start symbol, the check symbol and the stop
-	#   :points   a QR's four corners from the top left, clockwise; a 1D code's two ends of the line it was read along
-	#             -- each [ x, y ], 1-based like every Ring face
+	#   :points   a QR's four corners from the top left, clockwise: the outer corners of the symbol, where the edges of its
+	#             outermost modules meet; a 1D code's two ends of the line it was read along, at the outer edges of its first
+	#             and last bar -- each [ x, y ] an image point (base/image/stzImagePoint.haro: pixels counted from 1, pixel k's
+	#             centre at k, its edges at k - 0.5 and k + 0.5). A QR whose pixels run from column 31 to 93 has its corners
+	#             at x 30.5 and 93.5.
 	#
 	#   returns    a list of [ :kind, :text, :points ] hash lists, [ ] when there is none
 	#   note      a read is a statement: a QR is accepted only when its Reed-Solomon codes decode, a 1D code only when its own
@@ -1345,10 +1348,18 @@ class stzImage from stzObject
 		_n_ = len(_a_)
 		for _i_ = 1 to _n_
 			_r_ = _a_[_i_]
+			# the engine's QR corners are quirc's, which lie on pixel EDGES (the left edge of pixel 0 is 0), so an image point
+			# is a half pixel more; its 1D ends are sampled at pixel CENTRES (the centre of pixel 0 is 0), so an image point is
+			# one more. Measured: SOFTANZA_IMAGE_INTELLIGENCE.md section 6 (HARNESS-CODES-CORNERCONVENTION-01)
+			if _r_[1] = "qr"
+				_nShift_ = 0.5
+			else
+				_nShift_ = 1
+			ok
 			_aP_ = []
 			_m_ = len(_r_[3])
 			for _k_ = 1 to _m_ step 2
-				_aP_ + [ _r_[3][_k_] + 1, _r_[3][_k_ + 1] + 1 ]
+				_aP_ + [ _r_[3][_k_] + _nShift_, _r_[3][_k_ + 1] + _nShift_ ]
 			next
 			_aOut_ + [ :kind = _r_[1], :text = _r_[2], :points = _aP_ ]
 		next

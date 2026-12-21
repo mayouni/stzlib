@@ -1,0 +1,241 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzImage.Codes() -- where a code's corners and ends are, as image points (IM10, HARNESS-CODES-CORNERCONVENTION-01), narrated.
+#
+# An image point counts pixels from 1 with the k-th pixel's centre at k (base/image/stzImagePoint.haro), and a canvas edge
+# drawn at x is the image point x + 0.5. A QR's corners are the outer corners of the symbol, so a code drawn on the canvas
+# from x0 to x1 has its corners at x0 + 0.5 and x1 + 0.5; a 1D code's ends are the outer edges of its first and last bar.
+# Until 2026-12-21 the QR corners came back half a pixel further on both axes (the engine's QR corners lie on pixel edges,
+# its 1D ends on pixel centres, and the face moved both by one pixel). The harness found it with 16 corners of 16.
+#
+# THE TRUTH is the drawing: the QR's modules were made by segno 1.6.6 ("SOFTANZA-IM10", version 1, level M), a library that
+# is not the reader, and the EAN-8's bars are written here from the standard's L table and check digit.
+#
+# RUNS ON haro.exe with STZ_ENGINE_DIR naming a built engine. Every scenario draws on a canvas, which renders on the GPU:
+# run it when no other process holds the GPU, or it is NOT RUN.
+# Run from base/test/image:  haro image_codes_corners_narrated.haro
+
+$vNotRun = []
+
+# The 21 by 21 modules of the QR, 1 for dark, made by segno 1.6.6.
+func QrModules
+	return [
+		[ 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1 ],
+		[ 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1 ],
+		[ 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1 ],
+		[ 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1 ],
+		[ 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1 ],
+		[ 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1 ],
+		[ 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1 ],
+		[ 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 ],
+		[ 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1 ],
+		[ 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 1, 0 ],
+		[ 1, 0, 1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1 ],
+		[ 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0 ],
+		[ 0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1 ],
+		[ 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 0 ],
+		[ 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0 ],
+		[ 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1 ],
+		[ 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1 ],
+		[ 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0 ],
+		[ 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1 ],
+		[ 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1 ],
+		[ 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1 ]
+	]
+end
+
+# The 67 modules of an EAN-8 from its first seven digits; the check digit is computed as the standard says.
+func Ean8Bits(vDigits)
+	vL = [ [0,0,0,1,1,0,1], [0,0,1,1,0,0,1], [0,0,1,0,0,1,1], [0,1,1,1,1,0,1], [0,1,0,0,0,1,1],
+	       [0,1,1,0,0,0,1], [0,1,0,1,1,1,1], [0,1,1,1,0,1,1], [0,1,1,0,1,1,1], [0,0,0,1,0,1,1] ]
+	nSum = 3 * (vDigits[1] + vDigits[3] + vDigits[5] + vDigits[7]) + vDigits[2] + vDigits[4] + vDigits[6]
+	nCheck = 10 - (nSum - 10 * Integer(Floor(Float(nSum) / 10.0f)))
+	if nCheck = 10
+		nCheck = 0
+	end
+	vAll = [ vDigits[1], vDigits[2], vDigits[3], vDigits[4], vDigits[5], vDigits[6], vDigits[7], nCheck ]
+	vBits = [ 1, 0, 1 ]
+	for d = 1 to 4
+		for k = 1 to 7
+			vBits + vL[vAll[d] + 1][k]
+		end
+	end
+	vMid = [ 0, 1, 0, 1, 0 ]
+	for k = 1 to 5
+		vBits + vMid[k]
+	end
+	for d = 5 to 8
+		for k = 1 to 7
+			vBits + (1 - vL[vAll[d] + 1][k])
+		end
+	end
+	vEnd = [ 1, 0, 1 ]
+	for k = 1 to 3
+		vBits + vEnd[k]
+	end
+	return vBits
+end
+
+# What Codes() reads in the QR drawn with modules of nM pixels from canvas (nX, nY).
+func QrRead(nM, nX, nY)
+	vRows = QrModules()
+	nSize = Len(vRows)
+	nSide = nSize * nM
+	nW = nX + nSide + 4 * nM + 30
+	nH = nY + nSide + 4 * nM + 30
+	oCanvas = new stzCanvas(nW, nH)
+	oCanvas.SetBackground("#efe7d6")
+	oCanvas.AddRect(nX - 4 * nM, nY - 4 * nM, nSide + 8 * nM, nSide + 8 * nM)
+	oCanvas.Fill("#ffffff")
+	for r = 1 to nSize
+		for c = 1 to nSize
+			if vRows[r][c] = 1
+				oCanvas.AddRect(nX + (c - 1) * nM, nY + (r - 1) * nM, nM, nM)
+				oCanvas.Fill("#000000")
+			end
+		end
+	end
+	xPixels = oCanvas.ToPixels()
+	oCanvas.Free()
+	oImg = StzImageFromPixels(nW, nH, 4, xPixels)
+	vRead = oImg.Codes()
+	oImg.Release()
+	return vRead
+end
+
+# What Codes() reads in the EAN-8 drawn with modules of nM pixels from canvas x nX.
+func Ean8Read(nM, nX)
+	vBits = Ean8Bits([ 9, 6, 3, 8, 5, 0, 7 ])
+	nBits = Len(vBits)
+	nW = nX + nBits * nM + 40
+	nH = 140
+	oCanvas = new stzCanvas(nW, nH)
+	oCanvas.SetBackground("#ffffff")
+	for k = 1 to nBits
+		if vBits[k] = 1
+			oCanvas.AddRect(nX + (k - 1) * nM, 40, nM, 60)
+			oCanvas.Fill("#000000")
+		end
+	end
+	xPixels = oCanvas.ToPixels()
+	oCanvas.Free()
+	oImg = StzImageFromPixels(nW, nH, 4, xPixels)
+	vRead = oImg.Codes()
+	oImg.Release()
+	return vRead
+end
+
+# 1 when the canvas renders: it draws on the GPU, and gives no pixels when another process holds it
+func CanvasGivesPixels
+	oCanvas = new stzCanvas(8, 8)
+	oCanvas.SetBackground("#ffffff")
+	xPixels = oCanvas.ToPixels()
+	oCanvas.Free()
+	if Len(xPixels) > 0
+		return 1
+	end
+	return 0
+end
+
+# 1 when one code was read and its text is tText
+func ReadsOne(vRead, tText)
+	if Len(vRead) != 1
+		return 0
+	end
+	if vRead[1][2][2] = tText
+		return 1
+	end
+	return 0
+end
+
+# 1 when the four corners read are, in order, the edges of the square drawn from (nX, nY) with side nSide, within fTol
+func CornersOnEdges(vRead, nX, nY, nSide, fTol)
+	if Len(vRead) != 1
+		return 0
+	end
+	vP = vRead[1][3][2]
+	if Len(vP) != 4
+		return 0
+	end
+	fL = Float(nX) + 0.5f
+	fT = Float(nY) + 0.5f
+	fR = Float(nX + nSide) + 0.5f
+	fB = Float(nY + nSide) + 0.5f
+	vWant = [ [ fL, fT ], [ fR, fT ], [ fR, fB ], [ fL, fB ] ]
+	for k = 1 to 4
+		if not Near(Float(vP[k][1]), vWant[k][1], fTol) or not Near(Float(vP[k][2]), vWant[k][2], fTol)
+			return 0
+		end
+	end
+	return 1
+end
+
+# 1 when the two ends read are the outer edges of the bars drawn from x nX over nLength pixels, within fTol, and lie
+# within the bars' height
+func EndsOnEdges(vRead, nX, nLength, fTol)
+	if Len(vRead) != 1
+		return 0
+	end
+	vP = vRead[1][3][2]
+	if Len(vP) != 2
+		return 0
+	end
+	fA = Float(vP[1][1])
+	fZ = Float(vP[2][1])
+	if fA > fZ
+		fA = Float(vP[2][1])
+		fZ = Float(vP[1][1])
+	end
+	if not Near(fA, Float(nX) + 0.5f, fTol) or not Near(fZ, Float(nX + nLength) + 0.5f, fTol)
+		return 0
+	end
+	for k = 1 to 2
+		if Float(vP[k][2]) < 40.5f or Float(vP[k][2]) > 100.5f
+			return 0
+		end
+	end
+	return 1
+end
+
+vModules = [ 3, 4, 5, 8 ]
+vAt = [ [ 30, 30 ], [ 41, 47 ] ]
+if CanvasGivesPixels() = 0
+	$vNotRun + "scenarios 1 and 2: the canvas gave no pixels (the GPU is held by another process, or absent)"
+else
+	Scenario("1. a QR's corners are the outer corners of the symbol, as image points")
+		Given("the QR 'SOFTANZA-IM10' drawn with modules of 3, 4, 5 and 8 pixels, from an even and an odd canvas place")
+		for a = 1 to 4
+			for b = 1 to 2
+				nM = vModules[a]
+				nX = vAt[b][1]
+				nY = vAt[b][2]
+				vRead = QrRead(nM, nX, nY)
+				tCase = "modules of " + String(nM) + " pixels from canvas (" + String(nX) + ", " + String(nY) + ")"
+				Then(tCase + ": one code is read, with its text", ReadsOne(vRead, "SOFTANZA-IM10"), 1)
+				Then("   and its corners, from the top left clockwise, are the drawn edges' image points to a hundredth", CornersOnEdges(vRead, nX, nY, 21 * nM, 0.01f), 1)
+			end
+		end
+	EndScenario()
+
+	Scenario("2. a 1D code's ends are the outer edges of its first and last bar, as image points")
+		Given("the EAN-8 96385074 drawn with modules of 2, 3 and 4 pixels, from an even and an odd canvas x")
+		vOne = [ 2, 3, 4 ]
+		vOneAt = [ 40, 41 ]
+		for a = 1 to 3
+			for b = 1 to 2
+				nM = vOne[a]
+				nX = vOneAt[b]
+				vRead = Ean8Read(nM, nX)
+				tCase = "modules of " + String(nM) + " pixels from canvas x " + String(nX)
+				Then(tCase + ": one code is read, with its digits", ReadsOne(vRead, "96385074"), 1)
+				Then("   and its ends are the image points of the first bar's left edge and the last bar's right edge to a hundredth", EndsOnEdges(vRead, nX, 67 * nM, 0.01f), 1)
+			end
+		end
+	EndScenario()
+end
+
+for t in $vNotRun
+	? "NOT RUN: " + t
+end
+Summary()

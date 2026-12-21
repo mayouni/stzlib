@@ -7,7 +7,9 @@
 //!
 //! What it returns is a LIST of codes, each its kind, its text (the bytes of the payload) and its place in the picture:
 //! four corners for a QR (from the top left, clockwise) or the two ends of the scan line for a 1D code. Pixels are
-//! 0-based here; the Ring face makes them 1-based like every Ring face. A picture with no code answers an empty list.
+//! 0-based here, in two frames: a QR's corners are quirc's, on pixel EDGES (the outer corners of the symbol; the left
+//! edge of pixel 0 is 0), and a 1D code's ends are sampled at pixel CENTRES (the centre of pixel 0 is 0). The face
+//! (stzImage.Codes) turns both into image points. A picture with no code answers an empty list.
 
 const std = @import("std");
 const image = @import("image.zig");

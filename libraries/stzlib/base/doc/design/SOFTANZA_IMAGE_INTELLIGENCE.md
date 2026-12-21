@@ -284,6 +284,37 @@ same tie, run again three ways (`base/test/image/tie_three_ways.haro`, on the tw
 Most of the 1.12 is the half pixel between the canvas and the image; up to 0.48 is the rounding of marker centres
 given by hand; the warp itself is within 0.12, the resampling of a dot of radius 4 found by a threshold.
 
+**The corners of a code (2026-12-21, HARNESS-CODES-CORNERCONVENTION-01).** The vision harness found `Codes()` giving
+a QR's corners half a pixel past this convention, 16 corners of 16 on a picture with no skew
+(`probes/calibration/codes_corners.haro`, harness-vision `3b88248`). The cause was two frames in one engine answer: a
+QR's corners are quirc's, on pixel edges (the left edge of the first pixel is 0), and a 1D code's ends are sampled at
+pixel centres (the centre of the first pixel is 0); the face added one pixel to both. It now adds half a pixel to a
+QR's corners and one pixel to a 1D code's ends, so both are image points: a QR's corners are the outer corners of the
+symbol, where the edges of its outermost modules meet, and a 1D code's ends are the outer edges of its first and last
+bar. A QR whose pixels run from column 31 to 93 has its corners at x 30.5 and 93.5.
+
+Measured on drawn codes, before and after: a QR with modules of 3, 4, 5 and 8 pixels, drawn from an even and an odd
+place, put all 32 of its corner numbers 0.50 past the drawn edges before, and on them to the hundredth after; an EAN-8
+with modules of 2, 3 and 4 pixels had its 12 end numbers on the edges to the hundredth before and after. Guard:
+`base/test/image/image_codes_corners_narrated.haro`, 28 assertions (a QR made by segno 1.6.6, a library that is not
+the reader); 5 faults planted in copies of the face, each caught.
+
+On the harness's skewed board (`probes/calibration/tie_by_codes.haro`, read at harness-vision `3b88248`, run here
+before and after on the same engine), the test dots as image points, the code centres half a pixel off before and
+image points after:
+
+| codes of | worst corner of all codes | worst error after the tie |
+|---|---|---|
+| 3 mm a module, before | 1.84 | 0.52 |
+| 3 mm a module, after | 1.61 | 0.53 |
+| 4 mm a module, before | 4.19 | 1.52 |
+| 4 mm a module, after | 3.48 | 0.99 |
+
+What remains is quirc's own geometry on a skewed code: its corners are whole pixels of the buffer it read (divided by
+2 or 3 when an enlarged pass read the code), and the corner far from the three finder patterns is estimated. Corners
+refined to a fraction of a pixel from the finder patterns' edges are the next cut, and belong to the tie from the
+corners of codes in the order below.
+
 **The rest of IM10, in order:** a difference picture beside `DifferenceWith`'s four figures; Oklab by pixel through
 the one colour distance (`colorDistanceRgb24`, stzlib-graphics', never a second one); camera frames; the tie from the
 corners of codes; lens distortion; thinning; Code 39, then Data Matrix. Code 39 and Data Matrix leave the deferred
