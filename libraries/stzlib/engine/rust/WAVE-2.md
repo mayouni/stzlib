@@ -98,3 +98,22 @@ RUST-SWITCHREFUSAL-01. numeric_tsne_gpu fails its timed 3x threshold on both.
 case, stz_yielder, is the reason it moved to wave 3. Wave 2 is ready to switch.
 
 Evidence: `guard/results/wave2-rehearsal-evidence.txt`.
+
+## The staging build: passed (2026-12-21)
+
+Built by the Haro desk with `build_engine.py --rust` from stzlib 37387a6a0, 71 Rust groups, and checked by this desk
+with the haro.exe of 2026-12-17 21:28 (v0.86):
+
+- **Check 1:** BUILT.txt equals the staged libraries, 71 of 71. Byte for byte, nothing masked, 68 of 71 equal this
+  desk's own build. stz_logic, stz_pool and stz_z3 differ only in the paths their vendored C writes into itself;
+  RUST-REPRO-PATH-01 makes those paths the same in every folder.
+- **Check 2:** the 41 guards, 40 green and the arity guard 9 of 9, 6,772 assertions; stz_logic 405 of 406, the
+  assertion explained above.
+- **Check 3:** 784 programs against a copy of staging with its own 71 Zig libraries put back, in one run on one
+  haro.exe: 701 the same, 79 different, 4 with nothing to compare. Two exit codes change: RUST-SWITCHREFUSAL-01, and
+  the reactor guard's start-up crash, which comes from stz_reactor.dll, still the same Zig file on both sides, and
+  crashes on both (RUST-REACTORFLAKE-01, for wave 3). The other 77 differ in live values, seeds, ports and random
+  content.
+
+The guards were revised for haro v0.87, whose `Pow` of two integers is an exact integer (b24b2fbd9); they give 71 of
+72 on both v0.86 and v0.87. The whole record is `guard/results/wave2-staging-evidence.txt`.
