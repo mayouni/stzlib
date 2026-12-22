@@ -246,6 +246,7 @@ dependencies = [
  "stz_bridgegen",
  "stz_cbuild",
  "stz_gpucore",
+ "stz_gpunum",
  "stz_gpuops",
  "stz_seam",
  "stz_wgsl",
@@ -360,7 +361,9 @@ version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
  "stz_cbuild",
+ "stz_gpunum",
  "stz_seam",
+ "stz_zmath",
 ]
 
 [[package]]

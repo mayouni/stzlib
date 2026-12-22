@@ -4,6 +4,9 @@
 //! stb_image_write, libwebp's decoder and quirc. Its names are generated from `seam.decl` by stz_bridgegen.
 
 pub mod codes;
+/// The engine's one colour module, stz_gpu's own source (as the Zig library compiles color.zig into both).
+#[path = "../../gpu/src/color.rs"]
+pub mod color;
 pub mod ffi;
 pub mod fft;
 pub mod geom;
@@ -12,6 +15,7 @@ pub mod imcore;
 pub mod native;
 pub mod oned;
 pub mod ops;
+pub mod pixcolor;
 pub mod png;
 pub mod quality;
 pub mod tiff;

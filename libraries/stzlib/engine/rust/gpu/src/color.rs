@@ -49,10 +49,12 @@ pub fn linear_to_srgb(v: f64) -> f64 {
 }
 
 pub fn rgb_to_oklab(c: Rgb) -> Lab {
-    let r = srgb_to_linear(c.r);
-    let g = srgb_to_linear(c.g);
-    let b = srgb_to_linear(c.b);
+    linear_to_oklab(srgb_to_linear(c.r), srgb_to_linear(c.g), srgb_to_linear(c.b))
+}
 
+/// rgb_to_oklab after its transfer function: linear channels in, Oklab out (color.zig linearToOklab). The image crate
+/// reads srgb_to_linear once per channel value and calls this once per pixel.
+pub fn linear_to_oklab(r: f64, g: f64, b: f64) -> Lab {
     let l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b;
     let m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;
     let s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;
@@ -147,7 +149,7 @@ pub fn muted(seed: Rgb, keep_c: f64, l_target: f64) -> Rgb {
 /// becomes 0).
 fn u8f(v: f64) -> u32 {
     let x = (v * 255.0).round().max(0.0).min(255.0);
-    stz_gpucore::num::cut_u32(x, "a channel").unwrap_or(0)
+    stz_gpunum::cut_u32(x, "a channel").unwrap_or(0)
 }
 
 fn pack(c: Rgb) -> u32 {
@@ -208,6 +210,12 @@ pub fn color_distance(a: Rgb, b: Rgb) -> f64 {
 /// Oklab distance between two packed 0xRRGGBB colours: the form a per-pixel pass calls. Unit: Oklab units.
 pub fn color_distance_rgb24(a: u32, b: u32) -> f64 {
     color_distance(unpack(a), unpack(b))
+}
+
+/// The 0xRRGGBB colour nearest an Oklab point: hue and lightness held, chroma reduced where sRGB cannot show it, each
+/// channel rounded (color.zig oklabToRgb24).
+pub fn oklab_to_rgb24(c: Lab) -> u32 {
+    pack(gamut_clamp(lab_to_lch(c)))
 }
 
 /// stzenginecolordistance: the same distance, the name the Zig registers at stzlib d4868a85a. Unit: Oklab units.
