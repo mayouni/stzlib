@@ -11,7 +11,7 @@ load "../_narrated.haro"
 #   - DifferenceWith, which counts its figures by its own loop (engine compare()), never from these pictures
 #
 # RUNS ON haro.exe with STZ_ENGINE_DIR naming an engine whose stz_image carries stzengineimagedifference (stzlib
-# c390ff7df on); on an older engine it prints NOT RUN and runs nothing. No canvas, no GPU.
+# 9880b3b8e on); on an older engine it prints NOT RUN and runs nothing. No canvas, no GPU.
 # Run from base/test/image:  haro image_difference_narrated.haro
 
 # A picture of raw bytes: rows top-down, nC bytes a pixel.
@@ -132,7 +132,7 @@ func EngineHasDifference
 end
 
 if EngineHasDifference() = 0
-	? "NOT RUN: every scenario -- the engine in STZ_ENGINE_DIR has no stzengineimagedifference (stzlib c390ff7df on)"
+	? "NOT RUN: every scenario -- the engine in STZ_ENGINE_DIR has no stzengineimagedifference (stzlib 9880b3b8e on)"
 else
 
 nLiveBefore = StzEngineImageLive()

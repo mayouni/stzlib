@@ -333,7 +333,7 @@ with NumPy's to a billionth. On that board 19,034 pixels of 19,200 differ by the
 level 40 keeps the wire's 480. Guard: `base/test/image/image_difference_narrated.haro`, 27 assertions, green on the
 Zig library and on the Rust one; 8 faults planted, 6 in the face and 2 in the Zig operation, each caught. The Rust
 desk's frozen image guard reads 509 of 509 on the Rust library and the same 460 of 509 on the Zig as its stored Zig
-run. Until the shared engine is built from stzlib c390ff7df or later, the three calls refuse by the native's name, and
+run. Until the shared engine is built from stzlib 9880b3b8e or later, the three calls refuse by the native's name, and
 the guard prints NOT RUN.
 
 What a person sees: `base/test/image/_oracle/diff_sheet.png` -- the board, the board with the wire, the difference
