@@ -14,6 +14,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 stz_seam = { path = "../seam" }
+stz_zmath = { path = "../zmath" }
+stz_gpunum = { path = "../gpu/num" }
 
 [build-dependencies]
 stz_bridgegen = { path = "../bridgegen" }

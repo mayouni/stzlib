@@ -1558,7 +1558,7 @@ pub fn to_grid(id: i64, channel: i64) -> i64 {
 
 /// The size of the one-channel image a grid becomes; a grid with no cell has none (the Zig writes its cells past an
 /// empty buffer and stops the host: the statistics grid of a picture with no component is 0 x 7).
-fn grid_image_size(g: &Grid) -> Result<(u32, u32), String> {
+pub fn grid_image_size(g: &Grid) -> Result<(u32, u32), String> {
     if g.rows == 0 || g.cols == 0 {
         return Err(format!("image: a size of {} x {} has no pixel", g.cols, g.rows));
     }

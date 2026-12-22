@@ -39,10 +39,14 @@ pub fn linearToSrgb(v: f64) f64 {
 }
 
 pub fn rgbToOklab(c: Rgb) Lab {
-    const r = srgbToLinear(c.r);
-    const g = srgbToLinear(c.g);
-    const b = srgbToLinear(c.b);
+    return linearToOklab(srgbToLinear(c.r), srgbToLinear(c.g), srgbToLinear(c.b));
+}
 
+/// rgbToOklab after its transfer function: LINEAR channels in, Oklab out. A
+/// picture has 256 channel values and millions of pixels, so image_color.zig
+/// reads srgbToLinear once per value and calls this once per pixel; the
+/// answer is rgbToOklab's own, to the bit.
+pub fn linearToOklab(r: f64, g: f64, b: f64) Lab {
     const l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b;
     const m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;
     const s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;
@@ -261,6 +265,14 @@ pub fn colorDistance(a: Rgb, b: Rgb) f64 {
 /// pass calls. Unit: Oklab units. No allocation.
 pub fn colorDistanceRgb24(a: u32, b: u32) f64 {
     return colorDistance(unpack(a), unpack(b));
+}
+
+/// The 0xRRGGBB colour nearest an Oklab point: its hue and lightness held, its
+/// chroma reduced where sRGB cannot show it, each channel rounded. What a
+/// region's mean colour is written as (image_color.zig).
+pub fn oklabToRgb24(c: Lab) u32 {
+    const o = gamutClamp(labToLch(c));
+    return (@as(u32, u8f(o.r)) << 16) | (@as(u32, u8f(o.g)) << 8) | u8f(o.b);
 }
 
 /// The same distance across the C ABI, for the bridges. Unit: Oklab units.

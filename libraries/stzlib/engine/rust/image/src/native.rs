@@ -6,7 +6,7 @@
 //!
 //! When the seam gains list answers, these natives become declarations in seam.decl and this file goes.
 
-use crate::{codes, geom, image, ops};
+use crate::{codes, geom, image, ops, pixcolor};
 use std::ffi::c_int;
 use stz_seam::{Answer, Args, RppVal, TAG_LIST, call, host};
 
@@ -215,6 +215,21 @@ pub unsafe extern "C" fn compare(args: *const RppVal, argc: u32, out: *mut RppVa
         listing("stzengineimagecompare", args, argc, out, |a| {
             a.expect(2)?;
             Ok(ops::compare(a.i64(1)?, a.i64(2)?).map(|v| nums(&v)).unwrap_or_default())
+        })
+    }
+}
+
+/// colormean(image, mask or 0, 0xRRGGBB) -> [pixels, mean L, mean a, mean b, the mean as 0xRRGGBB, its distance to the
+/// colour]; [] when the mask does not fit
+///
+/// # Safety
+/// As every native.
+pub unsafe extern "C" fn color_mean(args: *const RppVal, argc: u32, out: *mut RppVal) -> c_int {
+    // SAFETY: as this function's contract says.
+    unsafe {
+        listing("stzengineimagecolormean", args, argc, out, |a| {
+            a.expect(3)?;
+            Ok(pixcolor::mean(a.i64(1)?, a.i64(2)?, a.u32(3)?).map(|v| nums(&v)).unwrap_or_default())
         })
     }
 }

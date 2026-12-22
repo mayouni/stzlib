@@ -1,0 +1,160 @@
+# stzImageColor -- colour by pixel, in the space that matches the eye (IM10, the vision harness's REQ-04 items 1 and 2).
+#
+# Two colours a person sees as close can be far apart in red, green and blue, and the reverse. Oklab is a colour space
+# where the distance between two points follows what the eye sees: L is the lightness, from 0 (black) to 1 (white), a
+# runs from green to red and b from blue to yellow. These calls ask an image about its colours in that space:
+#
+#   StzImageOklab                 the whole image converted: its L, its a and its b at each pixel
+#   StzImageColorDistance         how far each pixel is from one colour
+#   StzImageColorDifference       how far apart two images are at each pixel
+#   StzImageColorMask             where an image is within a distance of a colour: 255 there, 0 elsewhere
+#   StzImageGridMask              where any grid's value lies between two numbers, as such a mask
+#   StzImageMeanColor             the mean colour of an image, and StzImageMeanColorIn that of a region
+#   StzImageMeanColorDistanceIn   how far a region's mean colour is from a colour
+#
+# A distance here is StzColorDistance's: the engine has one colour distance (engine/src/color.zig), and
+# engine/src/image_color.zig calls it once for each pixel. Its unit is Oklab's: black to white is 1.0, and about 0.02 is
+# the figure usually quoted as just noticeable. A gray image has colours too (red = green = blue), and alpha is not read.
+#
+# Which NAME a colour takes is StzNearestColorName's answer (graphics/stzColorName.haro), from the caller's own table:
+# give it the "color" of a region's mean.
+
+# Returns an image converted to Oklab, as three grids of numbers: L, a and b.
+#
+#   oImage     a stzImage
+#   returns    a list of three stzImageGrid, one row for each row of pixels: L from 0 (black) to 1 (white), a (green
+#              below 0, red above) and b (blue below 0, yellow above)
+#   note       a grid holds 8 bytes for each pixel in the engine; Release each one after use
+#   example    vLab = StzImageOklab(oPhoto)
+#              ? vLab[1].At(10, 20)   # the lightness of the pixel at row 10, column 20
+#   see        StzImageColorDistance
+func StzImageOklab(oImage)
+	vOut = []
+	for nPlane = 1 to 3
+		vOut + _StzImageColorGrid(StzEngineImageOklab(oImage.Handle(), nPlane), "StzImageOklab")
+	end
+	return vOut
+end
+
+# Returns how far each pixel of an image is from one colour, in Oklab units.
+#
+#   oImage     a stzImage
+#   pxColor    a colour: a name the library knows, a hex text such as "#1F3FBF", or a number 0xRRGGBB
+#   returns    a stzImageGrid, one row for each row of pixels: 0 where the pixel is that colour, 1.0 from black to white
+#   note       At(y, x) is StzColorDistance of that pixel and pxColor, computed by the same function of the engine
+#   example    oFar = StzImageColorDistance(oBoard, "#1F3FBF")
+#              ? oFar.Min()   # how near the nearest pixel comes to that blue
+#   see        StzImageColorMask, StzColorDistance
+func StzImageColorDistance(oImage, pxColor)
+	return _StzImageColorGrid(StzEngineImageColorDistance(oImage.Handle(), StzColorRgb24(pxColor)), "StzImageColorDistance")
+end
+
+# Returns how far apart two images are at each pixel, in Oklab units.
+#
+#   oFirst     a stzImage
+#   oSecond    a stzImage of the same size; its channels may differ
+#   returns    a stzImageGrid, one row for each row of pixels, 0 where the two show the same colour
+#   note       StzImageDifference answers the same question in the bytes of red, green and blue
+#   warning    two images of different sizes raise an error that says so
+#   see        StzImageGridMask
+func StzImageColorDifference(oFirst, oSecond)
+	return _StzImageColorGrid(StzEngineImageColorDifference(oFirst.Handle(), oSecond.Handle()), "StzImageColorDifference")
+end
+
+# Returns where an image is within a distance of a colour: 255 there, 0 elsewhere.
+#
+#   oImage     a stzImage
+#   pxColor    a colour, in any form StzImageColorDistance takes
+#   pnWithin   the farthest a pixel may be from the colour, in Oklab units; that distance itself is kept
+#   returns    a new one-channel stzImage of the same size, 0 or 255 at each pixel
+#   warning    a distance below 0 raises an error
+#   example    oWire = StzImageColorMask(oBoard, "#1F3FBF", 0.08)
+#   see        StzImageColorDistance, StzImageMeanColorIn
+func StzImageColorMask(oImage, pxColor, pnWithin)
+	if pnWithin < 0
+		StzRaise("StzImageColorMask: a distance is 0 or more, in Oklab units (black to white is 1).")
+	end
+	oFar = StzImageColorDistance(oImage, pxColor)
+	try
+		oMask = StzImageGridMask(oFar, 0, pnWithin)
+	finally
+		oFar.Release()
+	end
+	return oMask
+end
+
+# Returns where a grid's value lies between two numbers, both included: 255 there, 0 elsewhere.
+#
+#   oGrid      a stzImageGrid
+#   pnFrom     the lowest value kept
+#   pnTo       the highest value kept
+#   returns    a new one-channel stzImage, one pixel for each value of the grid
+#   note       it compares the values themselves, before any rounding to bytes
+#   example    oMoved = StzImageGridMask(StzImageColorDifference(oBefore, oAfter), 0.1, 2)
+#   see        StzImageColorMask
+func StzImageGridMask(oGrid, pnFrom, pnTo)
+	return new stzImage(_StzImageColorMust(StzEngineImageGridMask(oGrid.GridId(), Float(pnFrom), Float(pnTo)), "StzImageGridMask"))
+end
+
+# Returns the mean colour of an image: its pixels, their mean in Oklab, and that mean as a colour.
+#
+#   oImage     a stzImage
+#   returns    a list of pairs: [ "pixels", how many ], [ "oklab", [ L, a, b ] ], [ "color", a hex text such as "#1f3fbf" ]
+#   note       the mean is taken in Oklab, over L, a and b, never over the bytes
+#   see        StzImageMeanColorIn
+func StzImageMeanColor(oImage)
+	return _StzImageMeanPairs(_StzImageMean(oImage.Handle(), 0, 0, "StzImageMeanColor"))
+end
+
+# Returns the mean colour of a region of an image: the pixels a mask marks.
+#
+#   oImage     a stzImage
+#   oMask      a stzImage of the same size: a pixel is in the region when the mask's gray there is 128 or more
+#   returns    the list of pairs StzImageMeanColor answers
+#   warning    a mask of another size raises an error, and so does a mask that marks no pixel
+#   example    vMean = StzImageMeanColorIn(oBoard, oWireMask)
+#              vName = StzNearestColorName(vMean[3][2], vWireColours, 0.1, 0.02)
+#   see        StzImageMeanColorDistanceIn, StzNearestColorName
+func StzImageMeanColorIn(oImage, oMask)
+	return _StzImageMeanPairs(_StzImageMean(oImage.Handle(), oMask.Handle(), 0, "StzImageMeanColorIn"))
+end
+
+# Returns how far the mean colour of a region is from a colour, in Oklab units.
+#
+#   oImage     a stzImage
+#   oMask      a stzImage of the same size: a pixel is in the region when the mask's gray there is 128 or more
+#   pxColor    a colour, in any form StzImageColorDistance takes
+#   returns    a float in Oklab units, measured from the mean itself, before it is rounded to a hex text
+#   note       it is the distance of the mean, not the mean of the distances: noise around a colour leaves it near 0
+#   warning    a mask of another size raises an error, and so does a mask that marks no pixel
+#   see        StzImageMeanColorIn
+func StzImageMeanColorDistanceIn(oImage, oMask, pxColor)
+	return _StzImageMean(oImage.Handle(), oMask.Handle(), StzColorRgb24(pxColor), "StzImageMeanColorDistanceIn")[6]
+end
+
+func _StzImageMean(nImage, nMask, nRgb, tCall)
+	vOut = StzEngineImageColorMean(nImage, nMask, nRgb)
+	if Len(vOut) = 0
+		StzRaise(tCall + ": " + StzEngineImageLastError())
+	end
+	if Integer(vOut[1]) = 0
+		StzRaise(tCall + ": the mask marks no pixel; a pixel is in the region when the mask's gray is 128 or more.")
+	end
+	return vOut
+end
+
+# StzColorToHex reads 0xRRGGBBAA; the engine answers the mean as 0xRRGGBB, and a mean is opaque.
+func _StzImageMeanPairs(vMean)
+	return [ [ "pixels", Integer(vMean[1]) ], [ "oklab", [ vMean[2], vMean[3], vMean[4] ] ], [ "color", StzColorToHex(Integer(vMean[5]) * 256 + 255) ] ]
+end
+
+func _StzImageColorGrid(nId, tCall)
+	return new stzImageGrid(_StzImageColorMust(nId, tCall), "y", "x")
+end
+
+func _StzImageColorMust(nId, tCall)
+	if nId = 0
+		StzRaise(tCall + ": " + StzEngineImageLastError())
+	end
+	return nId
+end

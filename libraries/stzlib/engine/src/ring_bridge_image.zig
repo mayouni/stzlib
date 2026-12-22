@@ -8,6 +8,7 @@
 const std = @import("std");
 const img = @import("image.zig");
 const ops = @import("image_ops.zig");
+const colour = @import("image_color.zig");
 const geom = @import("image_geom.zig");
 const codes = @import("codes.zig");
 const quality = @import("image_quality.zig");
@@ -553,6 +554,39 @@ fn ring_Difference(p: *anyopaque) callconv(.c) void {
     retF(p, ops.difference(id(p, 1), id(p, 2), gn(p, 3) != 0));
 }
 
+// ---------------------------------------------------------------- IM10: colour by pixel (image_color.zig)
+
+// (image, plane) -> a grid of Oklab's L (1), a (2) or b (3) at each pixel
+fn ring_Oklab(p: *anyopaque) callconv(.c) void {
+    retF(p, colour.oklabPlane(id(p, 1), u(p, 2)));
+}
+
+// (image, 0xRRGGBB) -> a grid of each pixel's distance to that colour, in Oklab units
+fn ring_ColorDistance(p: *anyopaque) callconv(.c) void {
+    retF(p, colour.distanceTo(id(p, 1), u(p, 2)));
+}
+
+// (a, b) -> a grid of the distance between two images of one size at each pixel, in Oklab units
+fn ring_ColorDifference(p: *anyopaque) callconv(.c) void {
+    retF(p, colour.distanceBetween(id(p, 1), id(p, 2)));
+}
+
+// (image, mask or 0, 0xRRGGBB) -> [ pixels, mean L, mean a, mean b, the mean as 0xRRGGBB, its distance to the colour ];
+// [] when the mask does not fit
+fn ring_ColorMean(p: *anyopaque) callconv(.c) void {
+    var o: [6]f64 = undefined;
+    const list = R.ring_vm_api_newlist(p) orelse return rn(p, 0);
+    if (colour.mean(id(p, 1), id(p, 2), u(p, 3), &o)) {
+        for (o) |v| R.ring_list_adddouble(list, v);
+    }
+    R.ring_vm_api_retlist(p, list);
+}
+
+// (grid, lo, hi) -> a one-channel image, 255 where lo <= value <= hi
+fn ring_GridMask(p: *anyopaque) callconv(.c) void {
+    retF(p, colour.gridMask(id(p, 1), gn(p, 2), gn(p, 3)));
+}
+
 // ---------------------------------------------------------------- IM2: geometry
 //
 // Matrices are 3x3 in OpenCV's 0-based pixel coordinates (an affine one has
@@ -753,6 +787,11 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzengineimagegridargmax", .func = &ring_GridArgMax },
     .{ .name = "stzengineimagecompare", .func = &ring_Compare },
     .{ .name = "stzengineimagedifference", .func = &ring_Difference },
+    .{ .name = "stzengineimageoklab", .func = &ring_Oklab },
+    .{ .name = "stzengineimagecolordistance", .func = &ring_ColorDistance },
+    .{ .name = "stzengineimagecolordifference", .func = &ring_ColorDifference },
+    .{ .name = "stzengineimagecolormean", .func = &ring_ColorMean },
+    .{ .name = "stzengineimagegridmask", .func = &ring_GridMask },
     .{ .name = "stzengineimageforeground", .func = &ring_Foreground },
     .{ .name = "stzengineimageforegroundtolerance", .func = &ring_ForegroundTolerance },
     .{ .name = "stzengineimagewarp", .func = &ring_Warp },

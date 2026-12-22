@@ -982,6 +982,11 @@ stzengineimagefft2	ring_bridge_image.zig	scalar	via id,num,num	num
 stzengineimagegridargmax	ring_bridge_image.zig	list	via id	num
 stzengineimagecompare	ring_bridge_image.zig	list	via id,via id	num
 stzengineimagedifference	ring_bridge_image.zig	scalar	via id,via id,num	num
+stzengineimageoklab	ring_bridge_image.zig	scalar	via id,via u	num
+stzengineimagecolordistance	ring_bridge_image.zig	scalar	via id,via u	num
+stzengineimagecolordifference	ring_bridge_image.zig	scalar	via id,via id	num
+stzengineimagecolormean	ring_bridge_image.zig	list	via id,via id,via u	num
+stzengineimagegridmask	ring_bridge_image.zig	scalar	via id,num,num	num
 stzengineimageforeground	ring_bridge_image.zig	scalar	via id,via u	num
 stzengineimageforegroundtolerance	ring_bridge_image.zig	scalar		num
 stzengineimagewarp	ring_bridge_image.zig	variadic	via id,num,via u,via u,via u	num

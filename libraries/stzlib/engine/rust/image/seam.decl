@@ -79,6 +79,11 @@ stzengineimagefft2                   ops::fft2(i64, finite, finite)             
 stzengineimagegridargmax             native::grid_arg_max!
 stzengineimagecompare                native::compare!
 stzengineimagedifference             ops::difference(i64, i64, finite)                                   -> i64
+stzengineimageoklab                  pixcolor::oklab_plane(i64, u32)                                     -> i64
+stzengineimagecolordistance          pixcolor::distance_to(i64, u32)                                     -> i64
+stzengineimagecolordifference        pixcolor::distance_between(i64, i64)                                -> i64
+stzengineimagecolormean              native::color_mean!
+stzengineimagegridmask               pixcolor::grid_mask(i64, f64, f64)                                  -> i64
 stzengineimageforeground             ops::foreground(i64, u32)                                           -> i64
 stzengineimageforegroundtolerance    ops::foreground_tolerance()                                         -> i32
 stzengineimagewarp                   geom::warp(i64, finite, u32, u32, u32, f64, f64, f64, f64, f64, f64, f64, f64, f64) -> i64

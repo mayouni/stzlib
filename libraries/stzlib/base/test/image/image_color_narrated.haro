@@ -1,0 +1,307 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzImageColor -- colour by pixel in Oklab (IM10, the vision harness's REQ-04 items 1 and 2), narrated.
+#
+# Four truths are used, and none is the code under test:
+#   - NumPy going the long way round, sRGB to XYZ to Oklab, by CSS Color 4's matrix and Ottosson's two
+#     (_rig/oracle_color.py, run once; it checks his matrices against his own published pairs; its files are in _oracle/)
+#   - StzColorDistance, the engine's one colour distance, asked in another library of the engine (stz_gpu)
+#   - colours whose Oklab is known without a formula: black is L 0, white is L 1, a gray has no a and no b
+#   - arithmetic on small regions, worked out here from the grids themselves
+#
+# RUNS ON haro.exe with STZ_ENGINE_DIR naming an engine whose stz_image carries stzengineimageoklab (stzlib
+# 0ac793ff3 on); on an older engine it prints NOT RUN and runs nothing. No canvas, no GPU.
+# Run from base/test/image:  haro image_color_narrated.haro
+
+# How far apart the two roads to Oklab are themselves: the engine takes Ottosson's one matrix from sRGB, the oracle CSS
+# Color 4's matrix and his two. NumPy puts them at most 0.000125 apart over 140,608 colours spread through sRGB; about
+# 0.02 is the smallest difference an eye is said to notice.
+$fRoads = 0.00015f
+
+func Yes(bValue)
+	if bValue
+		return 1
+	end
+	return 0
+end
+
+func Says(tText, tPart)
+	if Len(StzFind(tPart, tText)) > 0
+		return 1
+	end
+	return 0
+end
+
+# A picture of raw bytes: rows top-down, nC bytes a pixel.
+func Picture(nW, nH, nC, vBytes)
+	tRaw = ""
+	nLen = Len(vBytes)
+	for i = 1 to nLen
+		tRaw = tRaw + Char(vBytes[i])
+	end
+	return StzImageFromPixels(nW, nH, nC, tRaw)
+end
+
+# Each line of a file of numbers, as a list of floats.
+func NumbersOf(tPath)
+	vOut = []
+	vLines = StzSplit(Trim(Read(tPath)), Char(10))
+	nLines = Len(vLines)
+	for i = 1 to nLines
+		vParts = StzSplit(Trim(vLines[i]), ",")
+		vRow = []
+		nParts = Len(vParts)
+		for k = 1 to nParts
+			vRow + Float(Decimal(vParts[k]))
+		end
+		vOut + vRow
+	end
+	return vOut
+end
+
+# The farthest a grid's values lie from one column of the oracle's figures, read row by row.
+func WorstAgainst(oGrid, vRows, nColumn)
+	fWorst = 0.0f
+	nW = oGrid.Columns()
+	nH = oGrid.Rows()
+	for y = 1 to nH
+		for x = 1 to nW
+			fOff = Abs(Float(oGrid.At(y, x)) - vRows[(y - 1) * nW + x][nColumn])
+			if fOff > fWorst
+				fWorst = fOff
+			end
+		end
+	end
+	return fWorst
+end
+
+# The name of an answer of StzNearestColorName, or the answer itself, "none" or "ambiguous", when it is no name.
+func NameOr(vAnswer)
+	if vAnswer[1][2] = "name"
+		return vAnswer[2][2]
+	end
+	return vAnswer[1][2]
+end
+
+# How many pixels of a mask are 255.
+func Marked(oMask)
+	oH = oMask.Histogram()
+	nOut = Integer(oH.At(1, 256))
+	oH.Release()
+	return nOut
+end
+
+func RefusalOfDifference(oA, oB)
+	try
+		oG = StzImageColorDifference(oA, oB)
+		oG.Release()
+	catch oErr
+		return oErr.Message()
+	end
+	return ""
+end
+
+func RefusalOfMask(oImg, pxColor, pnWithin)
+	try
+		oM = StzImageColorMask(oImg, pxColor, pnWithin)
+		oM.Release()
+	catch oErr
+		return oErr.Message()
+	end
+	return ""
+end
+
+func RefusalOfMean(oImg, oMask)
+	try
+		StzImageMeanColorIn(oImg, oMask)
+	catch oErr
+		return oErr.Message()
+	end
+	return ""
+end
+
+# 1 when the engine in STZ_ENGINE_DIR carries the operations: one without them refuses the call by name
+func EngineHasColour
+	try
+		StzEngineImageOklab(0, 1)
+	catch oErr
+		return 0
+	end
+	return 1
+end
+
+if EngineHasColour() = 0
+	? "NOT RUN: every scenario -- the engine in STZ_ENGINE_DIR has no stzengineimageoklab (stzlib 0ac793ff3 on)"
+else
+
+nLiveBefore = StzEngineImageLive()
+nGridsBefore = StzEngineImageGridLive()
+
+Scenario("1. a board with six wires, converted whole: every pixel is where NumPy puts it, by another road")
+	Given("a colour picture of 64 by 48, and NumPy's L, a, b for its 3,072 pixels, through XYZ")
+	oBoard = StzImageQ("_oracle/color_in_a.png")
+	oOther = StzImageQ("_oracle/color_in_b.png")
+	vRows = NumbersOf("_oracle/color_figures.csv")
+	Then("the oracle has one line for each pixel", Len(vRows), 3072)
+	vLab = StzImageOklab(oBoard)
+	fL = WorstAgainst(vLab[1], vRows, 1)
+	fA = WorstAgainst(vLab[2], vRows, 2)
+	fB = WorstAgainst(vLab[3], vRows, 3)
+	Then("the grids have a row for each row of pixels and a column for each column", Yes(vLab[1].Rows() = 48 and vLab[1].Columns() = 64), 1)
+	Then("L agrees at every pixel as closely as the two roads do", Yes(fL < $fRoads), 1)
+	Then("so does a", Yes(fA < $fRoads), 1)
+	Then("and b", Yes(fB < $fRoads), 1)
+	? "        farthest from NumPy: L " + String(fL) + ", a " + String(fA) + ", b " + String(fB)
+	vLab[1].Release()
+	vLab[2].Release()
+	vLab[3].Release()
+EndScenario()
+
+Scenario("2. how far each pixel is from a colour, and how far apart two pictures are")
+	Given("the blue wire's own colour, and the same board where that wire is a violet one under a dimmer light")
+	oFar = StzImageColorDistance(oBoard, "#1F3FBF")
+	fFar = WorstAgainst(oFar, vRows, 4)
+	Then("the distance to the blue is NumPy's at every pixel, as closely", Yes(fFar < $fRoads), 1)
+	oApart = StzImageColorDifference(oBoard, oOther)
+	fApart = WorstAgainst(oApart, vRows, 5)
+	Then("and so is the distance between the two pictures", Yes(fApart < $fRoads), 1)
+	? "        farthest from NumPy: to the blue " + String(fFar) + ", between the pictures " + String(fApart)
+	oBack = StzImageColorDifference(oOther, oBoard)
+	Then("which does not depend on which picture is named first", Yes(String(oBack.At(20, 7)) = String(oApart.At(20, 7)) and String(oBack.Sum()) = String(oApart.Sum())), 1)
+	oBack.Release()
+EndScenario()
+
+Scenario("3. one distance: a pixel's distance here is StzColorDistance of its colour")
+	Given("every seventh pixel of the board, and the same colour asked of the engine's other library")
+	nAsked = 0
+	fWorst = 0.0f
+	nId = oBoard.Handle()
+	for i = 0 to 3071 step 7
+		nX = i % 64 + 1
+		nY = Integer((i - nX + 1) / 64) + 1
+		nRgb = Integer(StzEngineImageAt(nId, nX, nY, 1)) * 65536 + Integer(StzEngineImageAt(nId, nX, nY, 2)) * 256 + Integer(StzEngineImageAt(nId, nX, nY, 3))
+		nAsked = nAsked + 1
+		fOff = Abs(Float(oFar.At(nY, nX)) - StzColorDistance(nRgb, "#1F3FBF"))
+		if fOff > fWorst
+			fWorst = fOff
+		end
+	end
+	Then("it asked 439 pixels", nAsked, 439)
+	Then("and every answer is the same but for the last digit of a double: one source, compiled into two libraries", Yes(fWorst < 0.000000000000001f), 1)
+	? "        farthest apart: " + String(fWorst)
+EndScenario()
+
+Scenario("4. colours whose place is known without a formula")
+	Given("four pixels: black, white, a mid gray, and pure red")
+	oFour = Picture(4, 1, 3, [ 0, 0, 0,   255, 255, 255,   128, 128, 128,   255, 0, 0 ])
+	vLab = StzImageOklab(oFour)
+	Then("black has lightness 0", Yes(Near(Float(vLab[1].At(1, 1)), 0.0f, 0.000001f)), 1)
+	Then("white has lightness 1", Yes(Near(Float(vLab[1].At(1, 2)), 1.0f, 0.000001f)), 1)
+	Then("the gray lies between them, and has no a and no b", Yes(Float(vLab[1].At(1, 3)) > 0.5f and Float(vLab[1].At(1, 3)) < 0.7f and Near(Float(vLab[2].At(1, 3)), 0.0f, 0.000001f) and Near(Float(vLab[3].At(1, 3)), 0.0f, 0.000001f)), 1)
+	Then("red lies on the red side of a and the yellow side of b", Yes(Float(vLab[2].At(1, 4)) > 0.2f and Float(vLab[3].At(1, 4)) > 0.1f), 1)
+	oW = StzImageColorDistance(oFour, "#FFFFFF")
+	Then("black to white is 1", Yes(Near(Float(oW.At(1, 1)), 1.0f, 0.000001f)), 1)
+	Then("and white to white is exactly 0", String(Float(oW.At(1, 2))), String(0.0f))
+	vLab[1].Release()
+	vLab[2].Release()
+	vLab[3].Release()
+	oW.Release()
+	Given("the same gray as a one-channel picture, and as a picture with an alpha of 7")
+	oGray = Picture(4, 1, 1, [ 0, 255, 128, 76 ])
+	oAlpha = Picture(4, 1, 4, [ 0, 0, 0, 7,   255, 255, 255, 7,   128, 128, 128, 7,   76, 76, 76, 7 ])
+	oG = StzImageColorDifference(oGray, oAlpha)
+	Then("a gray picture has the colours of its grays, and alpha is not read", String(Float(oG.Max())), String(0.0f))
+	oG.Release()
+	oGray.Release()
+	oAlpha.Release()
+	oFour.Release()
+EndScenario()
+
+Scenario("5. where a wire is: the pixels within a distance of its colour")
+	oWireMask = StzImageQ("_oracle/color_wire_mask.png")
+	oFound = StzImageColorMask(oBoard, "#1F3FBF", 0.1)
+	Then("within 0.1 of the blue there are the 192 pixels of the blue wire", Marked(oFound), 192)
+	vFig = oFound.DifferenceWith(oWireMask)
+	Then("and they are the pixels it was drawn on, none more and none less", vFig[1][2], 0)
+	Given("the distance of one pixel of that wire, taken as the limit")
+	fOne = Float(oFar.At(10, 7))
+	oAt = StzImageGridMask(oFar, 0, fOne)
+	Then("that very pixel is kept: the limit is included", Integer(oAt.Pixel(7, 10)[1]), 255)
+	oUnder = StzImageGridMask(oFar, 0, fOne - 0.000000001f)
+	Then("a billionth lower and it goes: the values are compared before any rounding to bytes", Integer(oUnder.Pixel(7, 10)[1]), 0)
+	oBetween = StzImageGridMask(oFar, fOne, 2)
+	Then("the lower limit is included too", Integer(oBetween.Pixel(7, 10)[1]), 255)
+	Then("and every pixel is on one side or the other", Marked(oUnder) + Marked(oBetween), 3072)
+	oFound.Release()
+	oAt.Release()
+	oUnder.Release()
+	oBetween.Release()
+EndScenario()
+
+Scenario("6. the mean colour of a region is the mean of its places in Oklab")
+	vWant = NumbersOf("_oracle/color_mean.csv")[1]
+	vMean = StzImageMeanColorIn(oBoard, oWireMask)
+	Then("the region has the 192 pixels its mask marks", vMean[1][2], 192)
+	Then("its L, a and b are NumPy's, as closely as the two roads agree", Yes(Near(Float(vMean[2][2][1]), vWant[2], $fRoads) and Near(Float(vMean[2][2][2]), vWant[3], $fRoads) and Near(Float(vMean[2][2][3]), vWant[4], $fRoads)), 1)
+	fMean = Float(StzImageMeanColorDistanceIn(oBoard, oWireMask, "#1F3FBF"))
+	Then("and so is its distance to the blue", Yes(Near(fMean, vWant[5], $fRoads)), 1)
+	fNearest = 0.0f
+	for y = 1 to 48
+		for x = 6 to 9
+			fNearest = fNearest + Float(oFar.At(y, x))
+		end
+	end
+	fMeanOfFar = fNearest / 192.0f
+	Then("which is under a tenth of the mean of its pixels' distances: the noise cancels in the mean", Yes(fMean < fMeanOfFar / 10.0f), 1)
+	? "        the mean is " + String(fMean) + " from the blue, its pixels " + String(fMeanOfFar) + " on average"
+	Then("the hex text is the mean rounded to bytes, under 0.003 away from it", Yes(Float(StzImageMeanColorDistanceIn(oBoard, oWireMask, vMean[3][2])) < 0.003f), 1)
+	vAll = StzImageMeanColor(oBoard)
+	Then("a whole picture's mean counts every pixel", vAll[1][2], 3072)
+	oWhite = StzImageNew(64, 48, 3, 255)
+	vAllIn = StzImageMeanColorIn(oBoard, oWhite)
+	Then("and is the mean under a mask that marks them all", Yes(vAllIn[3][2] = vAll[3][2] and vAllIn[1][2] = 3072), 1)
+	oLow = StzImageNew(64, 48, 1, 127)
+	Then("a mask's gray of 127 marks nothing", Says(RefusalOfMean(oBoard, oLow), "the mask marks no pixel"), 1)
+	oEdge = StzImageNew(64, 48, 1, 128)
+	Then("and 128 marks the pixel", StzImageMeanColorIn(oBoard, oEdge)[1][2], 3072)
+	oWhite.Release()
+	oLow.Release()
+	oEdge.Release()
+EndScenario()
+
+Scenario("7. the name of a wire: a region's mean, then the caller's own table")
+	Given("the harness's six wire colours, and the six wires of the board, each found where it was drawn")
+	vTable = [ [ "BU", "#1F3FBF" ], [ "GN", "#1E8E3E" ], [ "RD", "#C81E1E" ], [ "OG", "#E87A12" ], [ "GY", "#7D7D7D" ], [ "YE", "#E8D020" ] ]
+	tNames = ""
+	tOtherNames = ""
+	for k = 0 to 5
+		oStrip = StzImageNew(64, 48, 1, 0)
+		oStrip.ApplyBox([ 6 + 10 * k, 1, 4, 48 ], "#FFFFFF", 4)
+		tNames = tNames + NameOr(StzNearestColorName(StzImageMeanColorIn(oBoard, oStrip)[3][2], vTable, 0.08, 0.02)) + " "
+		tOtherNames = tOtherNames + NameOr(StzNearestColorName(StzImageMeanColorIn(oOther, oStrip)[3][2], vTable, 0.08, 0.02)) + " "
+		oStrip.Release()
+	end
+	Then("each wire takes its own name", tNames, "BU GN RD OG GY YE ")
+	Then("on the other board the violet wire takes none, and the dimmer light changes no other name", tOtherNames, "none GN RD OG GY YE ")
+EndScenario()
+
+Scenario("8. what cannot be answered is refused, and the refusal says why")
+	oSmall = StzImageNew(3, 2, 3, 0)
+	Then("pictures of different sizes are refused", Says(RefusalOfDifference(oBoard, oSmall), "StzImageColorDifference: image: the two images differ in size"), 1)
+	Then("so is a mask of another size", Says(RefusalOfMean(oBoard, oSmall), "the mask and the image differ in size"), 1)
+	Then("and a distance below 0", Says(RefusalOfMask(oBoard, "#1F3FBF", -0.1), "a distance is 0 or more"), 1)
+	Then("a colour that is no colour is refused by the colour system", Yes(RefusalOfMask(oBoard, "#1F3FZZ", 0.1) != ""), 1)
+	oSmall.Release()
+	oFar.Release()
+	oApart.Release()
+	oBoard.Release()
+	oOther.Release()
+	oWireMask.Release()
+	Then("every picture made on the way was given back: the engine holds what it held before", StzEngineImageLive(), nLiveBefore)
+	Then("and every grid", StzEngineImageGridLive(), nGridsBefore)
+EndScenario()
+
+end
+
+Summary()
