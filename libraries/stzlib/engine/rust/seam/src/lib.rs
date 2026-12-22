@@ -687,6 +687,21 @@ unsafe fn text_item<'t>(h: &HostApi, list: RppList, i: u32) -> &'t [u8] {
     unsafe { std::slice::from_raw_parts(p, n) }
 }
 
+/// Item `i` (1-based) of a list lent for the call, as the double the host hands over; its tag when it is no number.
+///
+/// The host answers 0 for an item that is no number (haro vm/src/main.zig, hostListNum), so any other answer is a
+/// number's and the item's tag is asked for only on a 0: one crossing an item instead of two (RUST-LISTREAD-01).
+pub fn list_number(h: &HostApi, list: RppList, i: u32) -> Result<f64, u32> {
+    // SAFETY: list_num is Haro's; it checks the list for null and i against its length.
+    let d = unsafe { (h.list_num)(list, i) };
+    if d != 0.0 {
+        return Ok(d);
+    }
+    // SAFETY: as above, list_tag.
+    let tag = unsafe { (h.list_tag)(list, i) };
+    if tag == TAG_INT || tag == TAG_NUM { Ok(d) } else { Err(tag) }
+}
+
 /// The integer an integer item is, from the double the host hands over for it: exact below 2^53 in magnitude, None from
 /// 2^53 on (the double may be the integer's nearest, not the integer).
 fn list_int(d: f64) -> Option<i64> {
@@ -973,13 +988,17 @@ impl<'a> Args<'a> {
     /// Item `i` of argument `k`'s list, a double: a number item as the host hands it, an integer item when a double
     /// holds it exactly (below 2^53 in magnitude).
     fn list_double(&self, h: &HostApi, list: RppList, k: usize, i: u32) -> Result<f64, Refusal> {
+        // one crossing for most items (RUST-LISTREAD-01): not 0, so a number; below 2^53, so exact if an integer
+        // SAFETY: list_num is Haro's; the list is lent for the call and i is 1-based inside it.
+        let d = unsafe { (h.list_num)(list, i) };
+        if d != 0.0 && d.abs() < LIST_EXACT {
+            return Ok(d);
+        }
         // SAFETY: list_tag is Haro's; the list is lent for the call and i is 1-based inside it.
         let tag = unsafe { (h.list_tag)(list, i) };
         if tag != TAG_INT && tag != TAG_NUM {
             return Err(self.refuse(format!("argument {k}, item {i}, is {} where a number is wanted", kind(tag))));
         }
-        // SAFETY: as above; the item is a number.
-        let d = unsafe { (h.list_num)(list, i) };
         if tag == TAG_INT && list_int(d).is_none() {
             return Err(self.refuse(format!("argument {k}, item {i}, {LIST_INT_PAST}")));
         }
@@ -1021,13 +1040,20 @@ impl<'a> Args<'a> {
         let n = Self::list_len(h, list);
         let mut out = Vec::with_capacity(usize::try_from(n).unwrap_or(0));
         for i in 1..=n {
-            // SAFETY: list_tag is Haro's; the list is lent for the call and i is 1-based inside it.
+            // one crossing for most items, as in `list_double`; a whole number below 2^53 reads the same from either tag
+            // SAFETY: list_num is Haro's; the list is lent for the call and i is 1-based inside it.
+            let d = unsafe { (h.list_num)(list, i) };
+            if d != 0.0
+                && let Some(x) = list_int(d)
+            {
+                out.push(x);
+                continue;
+            }
+            // SAFETY: list_tag is Haro's; as above.
             let tag = unsafe { (h.list_tag)(list, i) };
             if tag != TAG_INT && tag != TAG_NUM {
                 return Err(self.refuse(format!("argument {k}, item {i}, is {} where a number is wanted", kind(tag))));
             }
-            // SAFETY: as above; the item is a number.
-            let d = unsafe { (h.list_num)(list, i) };
             let x = if tag == TAG_INT {
                 list_int(d).ok_or_else(|| self.refuse(format!("argument {k}, item {i}, {LIST_INT_PAST}")))?
             } else {

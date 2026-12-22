@@ -1,0 +1,22 @@
+# similarity_bench.haro -- the time of a metric of two 1,536-number lists, 30,000 calls: mostly the reading of the lists.
+# RUN: STZ_SIM_DLL=<path of stz_similarity.dll> haro similarity_bench.haro -- alternate the engines, several rounds.
+LoadLib(SysGet("STZ_SIM_DLL"))
+func Fill(nHow, nMul)
+	vOut = List(nHow)
+	for i = 1 to nHow
+		vOut[i] = Float((i * nMul) % 9973) / 97.0f
+	end
+	return vOut
+end
+vA = Fill(1536, 7919)
+vB = Fill(1536, 104729)
+nT = Clock()
+for i = 1 to 30000
+	xC = stzenginesimcosine(vA, vB)
+end
+? "cosine " + String(Floor((Clock() - nT) * 1000 / ClocksPerSecond())) + " ms " + String(xC)
+nT = Clock()
+for i = 1 to 30000
+	xE = stzenginesimeuclidean(vA, vB)
+end
+? "euclid " + String(Floor((Clock() - nT) * 1000 / ClocksPerSecond())) + " ms " + String(xE)

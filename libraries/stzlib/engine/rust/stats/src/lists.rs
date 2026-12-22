@@ -72,13 +72,9 @@ fn row_numbers(a: &Args, h: &HostApi, list: *mut c_void, k: usize, out: &mut Vec
     // SAFETY: list_len is Haro's; the list is lent for the call (native.zig: a list argument is BORROWED).
     let n = unsafe { (h.list_len)(list) };
     for i in 1..=n {
-        // SAFETY: as above; i is 1-based and inside the list.
-        let tag = unsafe { (h.list_tag)(list, i) };
-        if tag != TAG_INT && tag != TAG_NUM {
-            return Err(a.refuse(format!("argument {k} holds {} where a number is wanted", kind(tag))));
-        }
-        // SAFETY: as above.
-        out.push(unsafe { (h.list_num)(list, i) });
+        out.push(stz_seam::list_number(h, list, i).map_err(|tag| {
+            a.refuse(format!("argument {k} holds {} where a number is wanted", kind(tag)))
+        })?);
     }
     Ok(())
 }

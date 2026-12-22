@@ -11,7 +11,7 @@
 
 use crate::similarity;
 use std::ffi::{c_int, c_void};
-use stz_seam::{Answer, Args, Refusal, RppVal, TAG_INT, TAG_LIST, TAG_NIL, TAG_NUM, TAG_STR, call, host};
+use stz_seam::{Answer, Args, Refusal, RppVal, TAG_INT, TAG_LIST, TAG_NIL, TAG_NUM, TAG_STR, call, host, list_number};
 
 fn kind(tag: u32) -> &'static str {
     match tag {
@@ -49,13 +49,9 @@ fn numbers(a: &Args, vals: &[RppVal], k: usize) -> Result<Vec<f64>, Refusal> {
     let n = unsafe { (h.list_len)(list) };
     let mut out = Vec::with_capacity(usize::try_from(n).unwrap_or(0));
     for i in 1..=n {
-        // SAFETY: as above; i is 1-based and inside the list, as list_tag counts.
-        let tag = unsafe { (h.list_tag)(list, i) };
-        if tag != TAG_INT && tag != TAG_NUM {
-            return Err(a.refuse(format!("argument {k}, item {i}, is {} where a number is wanted", kind(tag))));
-        }
-        // SAFETY: as above.
-        out.push(unsafe { (h.list_num)(list, i) });
+        out.push(list_number(h, list, i).map_err(|tag| {
+            a.refuse(format!("argument {k}, item {i}, is {} where a number is wanted", kind(tag)))
+        })?);
     }
     Ok(out)
 }

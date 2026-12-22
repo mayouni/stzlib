@@ -150,13 +150,9 @@ fn new_from_list_body(a: &Args, vals: &[RppVal]) -> Result<Answer, Refusal> {
         if ci > row_len {
             return Ok(None);
         }
-        // SAFETY: list_tag is Haro's; ci is 1-based and inside the row.
-        let tag = unsafe { (h.list_tag)(row_list, ci) };
-        if tag != TAG_INT && tag != TAG_NUM {
-            return Err(a.refuse(format!("argument 3, row {ri}, item {ci}, is {} where a number is wanted", kind(tag))).0);
-        }
-        // SAFETY: list_num is Haro's; the item at ci is a number.
-        Ok(Some(unsafe { (h.list_num)(row_list, ci) }))
+        stz_seam::list_number(h, row_list, ci).map(Some).map_err(|tag| {
+            a.refuse(format!("argument 3, row {ri}, item {ci}, is {} where a number is wanted", kind(tag))).0
+        })
     })
     .map_err(Refusal)?;
     match made {

@@ -130,3 +130,11 @@ Built by the Haro desk from stzlib 5c7b290f2, 73 Rust groups, and checked by thi
 **stz_matrix passes. stz_stats passes on its answers and is built again from the fix before it is shared**; the check
 of that build is its bytes, its guard and the k-means times. The records are `guard/results/wave3a-staging-evidence.txt`
 and `guard/results/stats-wide-bench.txt`.
+
+### The reading of number lists, once more before the build (RUST-LISTREAD-01, 2026-12-22)
+
+The Rust asked the host two questions for each item of a list of numbers, its kind and its value, where the Zig asked
+one. The host answers 0 for an item that is no number, so the value alone settles every item that is not 0, and the
+kind is asked for only on a 0. Answers and refusals are unchanged; two lists of 1,536 numbers take 1.11 times the Zig's
+time where they took 1.57. It changes six libraries: stz_similarity, stz_stats, stz_matrix, stz_geo, stz_graph and
+stz_gpu. The record is `guard/results/list-read.txt`.

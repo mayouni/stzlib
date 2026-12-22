@@ -220,13 +220,13 @@ impl L<'_, '_> {
         let n = unsafe { (h.list_len)(list) };
         let mut out = Vec::with_capacity(usize::try_from(n).unwrap_or(0));
         for i in 1..=n {
-            // SAFETY: as above; i is 1-based and inside the list, as list_len counts.
-            let tag = unsafe { (h.list_tag)(list, i) };
-            if tag == TAG_INT || tag == TAG_NUM {
-                // SAFETY: as above.
-                out.push(unsafe { (h.list_num)(list, i) });
-                continue;
-            }
+            let tag = match stz_seam::list_number(h, list, i) {
+                Ok(d) => {
+                    out.push(d);
+                    continue;
+                }
+                Err(tag) => tag,
+            };
             match how {
                 Lenient::NanForOthers => out.push(f64::NAN),
                 Lenient::EmptyIsZero if tag == TAG_STR && self.empty_text(h, list, i) => out.push(0.0),

@@ -1,0 +1,24 @@
+RUST-LISTREAD-01 -- reading a list of numbers with one question an item, 2026-12-22, haro v0.88
+
+CAUSE    the Rust called the host's list_tag and list_num for every item; the Zig bridge called list_num alone.
+CHANGE   stz_seam::list_number, and list_double and list_i64 in the seam: list_num first. The host answers 0 for an
+         item that is no number, so list_tag is called only when the answer is 0 (or, in the seam's own readers, when
+         the number is past 2^53, where an integer is refused).
+
+TIME     bench/similarity_bench.haro, 30,000 calls on two 1,536-number lists, five rounds, engines alternated, ms.
+         Other work was running on the machine (two rounds show it), so the best round of each is compared.
+                    cosine                       best    euclidean                    best
+         Zig        320 292 413 936 305           292    316 293 360  576 396          293
+         before     515 458 583 568 507           458    454 459 562  565 513          454
+         now        370 325 581 424 413           325    355 338 1062 323 379          323
+         before / Zig 1.57 and 1.55; now / Zig 1.11 and 1.10. The remaining tenth is not explained.
+         stzenginenumbuffromlist, a million numbers, 30 times: Zig 268-285, before 248-281, now 199-242.
+
+ANSWERS  22 unusual items (0, -0.0, empty text, text, lists, booleans, 2^53 and its neighbours, infinities, NaN,
+         decimals, the largest i64) through three natives of stz_similarity and stz_stats: 66 lines, the same bytes
+         before and after, refusal texts included.
+         Unit tests of seam, similarity, geo, graph and stats: 221 passed, none failed.
+         Guards on the new libraries: similarity 63/63, stats 1262/1262, matrix 471/471, geo 370/370, graph 354/354,
+         and, rebuilt on the same seam, intseq 69/69, random 97/97, table 313/313, image 509/509, string 2588/2588,
+         sequence 81/81, logic 405/406 (the assertion WAVE-2.md explains; the staged library gives the same).
+         gpu 1800/1800, device scenes included.
