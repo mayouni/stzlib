@@ -1,0 +1,2730 @@
+#====================================================#
+#  stzGraphQuery - Natural Softanza Query System    #
+#====================================================#
+
+# The class has been refactored fellowing those principles:
+#
+# 1. Single source of truth:
+# `@aDefinition` is now the only state container
+# 
+# 2. All methods modify `@aDefinition`:
+# Every query-building method (`Match`, `Where`, `Select`, etc.)
+# operates on `@aDefinition`
+
+# 3. Execution reads from `@aDefinition`:
+# `_Execute()` and all its helpers read only from `@aDefinition`
+# 
+# 4. Manual modification enabled: `SetDefinition()` allows
+# external definition loading
+
+# 5. State consistency:
+# Changing definition resets execution state
+
+
+$vDefaultQueryDefinition = [
+	["match_patterns", []],
+	["where_conditions", []],
+	["select_fields", []],
+	["create_patterns", []],
+	["set_operations", []],
+	["delete_targets", []],
+	["rule_triggers", []],
+	["order_by", []],
+	["skip", 0],
+	["limit", 0],
+	["distinct", 0]
+]
+
+func StzGraphQueryQ(oGraph)
+	return new stzGraphQuery(oGraph)
+end
+# Builds a MATCH, WHERE, SELECT query over a stzGraph with a chain of calls, runs it and returns the matching rows.
+#
+# A query is a definition, a hash list of 11 parts that the Match, Where, Select, OrderBy, Create,
+# Set and Delete calls fill in; nothing touches the graph until Select, Execute, ToGraphQ or ToViewQ
+# runs it. Rows are lists of [ field, value ] pairs, or of [ alias, node ] pairs for a bare alias.
+# Queries that create, set or delete change the source graph on every run. A run sorts the matches by
+# the OrderBy keys, then projects them, then drops duplicates (Distinct), skips (Skip) and keeps at
+# most Limit rows, in that order. For plain filters on nodes or edges, stzGraphFinder is lighter.
+#
+#   receiver   g1 = new stzGraph("g1"); g1.AddNodeXTT("a", "Person", [ :name = "Ann", :age = 30 ]);
+#              g1.AddNodeXTT("b", "Person", [ :name = "Bob", :age = 25 ]); o1 = new
+#              stzGraphQuery(g1)
+#   example    ? @@( o1.MatchQ([ :node = "n", :labeled = "Person" ]).WhereQ([ :age, ">", 26 ]).Select("n.name") )
+#              #--> [ [ [ "n.name", "Ann" ] ] ]
+#   see        stzGraph, stzGraphFinder
+class stzGraphQuery from stzObject
+	@oGraph
+	
+	# Single source of truth - all state lives here
+	@xDefinition = [
+		["match_patterns", []],
+		["where_conditions", []],
+		["select_fields", []],
+		["create_patterns", []],
+		["set_operations", []],
+		["delete_targets", []],
+		["rule_triggers", []],
+		["order_by", []],
+		["skip", 0],
+		["limit", 0],
+		["distinct", 0]
+	]
+	
+	@xResult = []
+	@bExecuted = false
+	@xBindings = []
+	
+	# Scratch of the sort, filled and emptied inside one run
+	@vOrdClass = []
+	@vOrdValue = []
+	@vOrdDesc = []
+	@nOrdKeys = 0
+
+	# Builds a query over a graph and keeps a reference to it; anything but a stzGraph raises an error.
+	#
+	#   oGraph     The stzGraph the query runs against
+	#   returns    nothing; the query is built
+	#   see        GraphQ, Graph
+	def init(oGraph)
+		if not StzIsTrue(@IsStzGraph(oGraph))
+			StzRaise("Parameter must be a stzGraph object!")
+		end
+		@oGraph = Ref(oGraph)
+	end
+	# The graph this query runs against -- an OBJECT, hence Q.
+	def GraphQ
+		return @oGraph
+	end
+	# Returns the name of the graph the query runs against.
+	#
+	#   returns    text
+	#   see        GraphQ
+	#@ aka  ... and its NAME, for a reader who only wants to know which graph.
+	def Graph
+		return @oGraph.Name()
+	end
+	#---------------------------#
+	#  DEFINITION MANAGEMENT    #
+	#---------------------------#
+	
+	# Returns the query definition: a hash list of the 11 parts, from match to distinct, built so far.
+	#
+	#   returns    a hash list of 11 pairs
+	#   note       Definition, AST, QueryDefinition and Structure return the same list
+	#   see        SetDefinition, ResetDefinition
+	def Query
+		return @xDefinition
+	end
+		def Definition
+			return this.Query()
+		end
+		def AST
+			return this.Query()
+		end
+		def QueryDefinition
+			return this.Query()
+		end
+		def Structure
+			return this.Query()
+		end
+	# Replaces the whole query definition with a list given by hand, and forgets any earlier result.
+	#
+	#   xNewDef    A definition in the shape Query returns
+	#   returns    nothing; the query changes
+	#   note       anything but a list raises an error; LoadDefinition and ImportDefinition are the
+	#              same call
+	#   warning    the list is stored as given, with no check of its keys; a definition that lacks
+	#              one of the 11 keys fails when the query runs
+	#   see        Query, ResetDefinition
+	def SetDefinition(xNewDef)
+		# Validate structure
+		if not IsList(xNewDef)
+			StzRaise("Definition must be a list!")
+		end
+		
+		# Reset execution state
+		@bExecuted = false
+		@xResult = []
+		
+		# Accept new definition
+		@xDefinition = xNewDef
+	end
+		# Replaces the whole query definition with a list given by hand; another spelling of the replacing call.
+		#
+		#   xNewDef    A definition in the shape Query returns
+		#   returns    nothing; the query changes
+		#   note       anything but a list raises an error
+		#   see        SetDefinition, Query
+		def LoadDefinition(xNewDef)
+			this.SetDefinition(xNewDef)
+		end
+		# Replaces the whole query definition with a list given by hand; another spelling of the replacing call.
+		#
+		#   xNewDef    A definition in the shape Query returns
+		#   returns    nothing; the query changes
+		#   note       anything but a list raises an error
+		#   see        SetDefinition, Query
+		def ImportDefinition(xNewDef)
+			this.SetDefinition(xNewDef)
+		end
+	# Empties the query definition and the earlier result, so the same object can take a new query.
+	#
+	#   returns    nothing; the query changes
+	#   note       ClearDefinition is the same call
+	#   see        SetDefinition, Query
+	def ResetDefinition
+		@xDefinition = $vDefaultQueryDefinition
+		@bExecuted = false
+		@xResult = []
+		@xBindings = []
+	end
+		# Empties the query definition and the earlier result; another spelling of the reset call.
+		#
+		#   returns    nothing; the query changes
+		#   see        ResetDefinition, Query
+		def ClearDefinition
+			this.ResetDefinition()
+		end
+	#-----------------------#
+	#  RULE TRIGGER METHODS #
+	#-----------------------#
+	
+	# Queues a derivation rule to run on the matched elements when the query executes; the rule name is folded to uppercase.
+	#
+	#   ptRuleName   The name of a derivation rule registered on the graph
+	#   returns      nothing; the query changes
+	#   note         after the run the rule's new edges are in the graph, not in the result; see
+	#                ThenApplyRuleQ to chain
+	#   warning      the rule is looked up only at execution: an unknown name or a rule that is not
+	#                a derivation raises an error then
+	#   see          DeriveUsing, EnforceRule
+	def ThenApplyRule(ptRuleName)
+		@xDefinition["rule_triggers"] + [
+			[:type, :apply],
+			[:rule, Upper(ptRuleName)],
+			[:scope, :matched_bindings]
+		]
+	end
+		def ThenApplyRuleQ(ptRuleName)
+			this.ThenApplyRule(ptRuleName)
+			return this
+		end
+	# Queues a constraint rule to be checked against every match when the query executes; the rule name is folded to uppercase.
+	#
+	#   ptRuleName   The name of a constraint rule registered on the graph
+	#   returns      nothing; the query changes
+	#   warning      the rule is looked up only at execution: an unknown name raises an error then,
+	#                and so does a match that breaks the rule
+	#   see          ThenApplyRule, ValidateWith
+	def EnforceRule(ptRuleName)
+		@xDefinition["rule_triggers"] + [
+			[:type, :enforce],
+			[:rule, Upper(ptRuleName)],
+			[:scope, :matched_bindings]
+		]
+	end
+		def EnforceRuleQ(ptRuleName)
+			this.EnforceRule(ptRuleName)
+			return this
+		end
+	# Queues a check of the matched subgraph against one or more rule groups; the run raises when a group fails.
+	#
+	#   pxValidators   A rule group name such as "dag", "reachability" or "completeness", or a list of
+	#                  such names
+	#   returns        nothing; the query changes
+	#   note           a single text is the same as a list of one name; the case of a name does not
+	#                  matter; ValidateWithQ chains
+	#   warning        a list that holds a list or a value that is not text, an empty list and an empty
+	#                  text raise an error when the call is made, not when the query runs; a name no rule
+	#                  group has loads no rule, so that group passes unless the graph already holds
+	#                  validation rules, which the check then runs; a group that fails raises Validation
+	#                  failed with one line per issue when the query runs; names are looked up and never
+	#                  evaluated
+	#   see            EnforceRule, DeriveUsing
+	def ValidateWith(pxValidators)
+		xNames = []
+
+		if IsString(pxValidators)
+			xNames + pxValidators
+
+		elseif IsList(pxValidators)
+			nLen = Len(pxValidators)
+			for i = 1 to nLen
+				if IsList(pxValidators[i])
+					StzRaise("ValidateWith takes rule group names as text, not a list of lists!")
+				elseif not IsString(pxValidators[i])
+					StzRaise("ValidateWith takes rule group names as text; item " + String(i) + " is not text!")
+				end
+				xNames + pxValidators[i]
+			end
+
+		else
+			StzRaise("ValidateWith takes a rule group name or a list of names!")
+		end
+
+		if Len(xNames) = 0
+			StzRaise("ValidateWith needs at least one rule group name!")
+		end
+
+		nLen = Len(xNames)
+		for i = 1 to nLen
+			if Len(ring_trim(xNames[i])) = 0
+				StzRaise("ValidateWith takes non-empty rule group names!")
+			end
+		end
+
+		@xDefinition["rule_triggers"] + [
+			[:type, :validate],
+			[:validators, xNames],
+			[:scope, :matched_bindings]
+		]
+	end
+		def ValidateWithQ(pxValidators)
+			this.ValidateWith(pxValidators)
+			return this
+		end
+	# Queues a derivation rule to run on the matched elements when the query executes; the rule name is folded to uppercase.
+	#
+	#   ptRuleName   The name of a derivation rule registered on the graph
+	#   returns      nothing; the query changes
+	#   note         an unknown name raises an error at execution
+	#   warning      the rule runs on the nodes of the matches, and the edges it derives are added
+	#                to the graph, so a second execution can derive them again if they are missing
+	#   see          ThenApplyRule, EnforceRule
+	def DeriveUsing(ptRuleName)
+		@xDefinition["rule_triggers"] + [
+			[:type, :derive],
+			[:rule, Upper(ptRuleName)],
+			[:scope, :matched_bindings]
+		]
+	end
+		def DeriveUsingQ(ptRuleName)
+			this.DeriveUsing(ptRuleName)
+			return this
+		end
+	#------------------#
+	#  MATCH PATTERNS  #
+	#------------------#
+		
+	# Adds a node pattern to the query: every node, or those with a given alias, label, properties or condition.
+	#
+	#   pxParams   :nodes for every node, or a list such as [ :node = "n", :labeled = "Person",
+	#              :props = [ ... ], :where = [ ... ] ]
+	#   returns    nothing; the query changes
+	#   note       several Match calls make a join: the rows are the compatible combinations
+	#   warning    the alias defaults to node; a list starting with :nodes takes :labeled, :props
+	#              and :where as pairs after it
+	#   see        MatchEdge, Where, Select
+	def Match(pxParams)
+		# Simple atom - match all nodes
+		if pxParams = :nodes or pxParams = :node
+			@xDefinition["match_patterns"] + [ ["type", :node], ["alias", "node"], ["label", ""], ["props", []] ]
+			return
+		end
+		
+		# Build internal hashlist
+		xInternal = [ ["type", :node], ["alias", "node"], ["label", ""], ["props", []] ]
+		
+		if IsList(pxParams)
+			# Check for simple [:nodes] or first element patterns
+			if Len(pxParams) > 0 and (pxParams[1] = :nodes or pxParams[1] = :node)
+				# Look for :where, :labeled, :props in subsequent elements
+				nParamsLen3 = Len(pxParams)
+				for i = 2 to nParamsLen3
+					if IsList(pxParams[i]) and Len(pxParams[i]) >= 2
+						if pxParams[i][1] = :where
+							xWhere = pxParams[i][2]
+							xInternalCond = this._NormalizeCondition(xWhere, xInternal["alias"])
+							xInternal["where"] = xInternalCond
+						elseif pxParams[i][1] = :labeled
+							xInternal["label"] = pxParams[i][2]
+						elseif pxParams[i][1] = :props or pxParams[i][1] = :properties
+							xInternal["props"] = pxParams[i][2]
+						end
+					end
+				end
+				
+				@xDefinition["match_patterns"] + xInternal
+				return
+			end
+			
+			# Extract node alias if specified
+			if StzIsTrue(HasKey(pxParams, :node))
+				xInternal["alias"] = pxParams[:node]
+			end
+			
+			# Extract label
+			if StzIsTrue(HasKey(pxParams, :labeled))
+				xInternal["label"] = pxParams[:labeled]
+			end
+			
+			# Extract properties
+			if StzIsTrue(HasKey(pxParams, :props)) or StzIsTrue(HasKey(pxParams, :properties))
+				xProps = pxParams[:props]
+				if StzIsNullValue(xProps)
+					xProps = pxParams[:properties]
+				end
+				xInternal["props"] = xProps
+			end
+			
+			# Auto-add where condition to pattern
+			if StzIsTrue(HasKey(pxParams, :where))
+				xWhere = pxParams[:where]
+				xInternalCond = this._NormalizeCondition(xWhere, xInternal["alias"])
+				xInternal["where"] = xInternalCond
+			end
+		end
+		
+		@xDefinition["match_patterns"] + xInternal
+	end
+		def MatchQ(pxParams)
+			this.Match(pxParams)
+			return this
+		end
+	# Adds an edge pattern to the query, binding its two end nodes to the aliases given by from and to.
+	#
+	#   pxParams   A list of pairs [ :from = "a", :to = "b", :labeled = "KNOWS", :props = [ ... ],
+	#              :where = [ ... ] ]
+	#   returns    nothing; the query changes
+	#   note       reuse the alias of an earlier Match to join an edge to a node pattern
+	#   warning    the aliases default to from_node and to_node; a pair that is not a list is
+	#              ignored
+	#   see        Match, Where
+	def MatchEdge(pxParams)
+		# Build internal hashlist
+		xInternal = [ 
+			["type", :edge], 
+			["from", "from_node"], 
+			["to", "to_node"], 
+			["label", ""], 
+			["props", []] 
+		]
+		
+		if IsList(pxParams)
+			# Extract from list format
+			nParamsLen2 = Len(pxParams)
+			for i = 1 to nParamsLen2
+				if IsList(pxParams[i]) and Len(pxParams[i]) >= 2
+					if pxParams[i][1] = :from
+						xInternal["from"] = pxParams[i][2]
+					elseif pxParams[i][1] = :to
+						xInternal["to"] = pxParams[i][2]
+					elseif pxParams[i][1] = :labeled
+						xInternal["label"] = pxParams[i][2]
+					elseif pxParams[i][1] = :props or pxParams[i][1] = :properties
+						xInternal["props"] = pxParams[i][2]
+					elseif pxParams[i][1] = :where
+						xWhere = pxParams[i][2]
+						xInternalCond = this._NormalizeCondition(xWhere, "edge_data")
+						xInternal["where"] = xInternalCond
+					end
+				end
+			end
+		end
+		
+		@xDefinition["match_patterns"] + xInternal
+	end
+		def MatchEdgeQ(pxParams)
+			this.MatchEdge(pxParams)
+			return this
+		end
+	# Adds a filter to the last pattern, or to the whole query before any pattern; a function gets each binding and answers TRUE or FALSE.
+	#
+	#   pxCondition   A list [ field, operator, value ], joined with :and or :or for a compound
+	#                 filter, or a function that takes a binding
+	#   returns       nothing; the query changes
+	#   note          only the last pattern keeps a filter: a second Where replaces the first one on
+	#                 that pattern
+	#   warning       operators are =, !=, <, >, <=, >=, :contains, :startswith, :endswith, :in and
+	#                 :not_in, and any other raises an error when the query runs; a field without
+	#                 a dot is read from the pattern's alias; =, !=, :in and :not_in compare by type
+	#                 and value, so 0, the empty text and "0" differ, as Distinct has it
+	#   see           Match, MatchEdge
+	def Where(pxCondition)
+		if StzIsTrue(@IsFunction(pxCondition))
+			# Add to last pattern if exists, otherwise global
+			if Len(@xDefinition["match_patterns"]) > 0
+				nLast = Len(@xDefinition["match_patterns"])
+				@xDefinition["match_patterns"][nLast]["where"] = pxCondition
+			else
+				@xDefinition["where_conditions"] + pxCondition
+			end
+			return
+		end
+		
+		# Convert natural condition to internal hashlist format
+		xInternalCond = this._NormalizeCondition(pxCondition, "node")
+		
+		# Add to last pattern if exists, otherwise global
+		if Len(@xDefinition["match_patterns"]) > 0
+			nLast = Len(@xDefinition["match_patterns"])
+			# Get variable name from last pattern
+			tVar = "node"
+			if StzIsTrue(HasKey(@xDefinition["match_patterns"][nLast], "alias"))
+				tVar = @xDefinition["match_patterns"][nLast]["alias"]
+			end
+			xInternalCond = this._NormalizeCondition(pxCondition, tVar)
+			@xDefinition["match_patterns"][nLast]["where"] = xInternalCond
+		else
+			@xDefinition["where_conditions"] + xInternalCond
+		end
+	end
+		def WhereQ(pxCondition)
+			this.Where(pxCondition)
+			return this
+		end
+		def WhereF(pxCondition)
+			this.Where(pxCondition)
+		end
+			def WhereFQ(pxCondition)
+				this.WhereF(pxCondition)
+				return this
+			end
+	def _NormalizeCondition(pxCondition, ptVarName)
+		if not IsList(pxCondition)
+			return pxCondition
+		end
+		
+		if ptVarName = ""
+			ptVarName = "node"
+		end
+		
+		# Simple condition: [prop, op, value]
+		if Len(pxCondition) = 3
+			tProp = pxCondition[1]
+			tOp = pxCondition[2]
+			xValue = pxCondition[3]
+			
+			# Convert operator
+			tInternalOp = this._ConvertOp(tOp)
+			
+			# Add implicit variable if needed
+			if IsString(tProp) and StzFindFirst(".", tProp) = 0
+				tProp = ptVarName + "." + tProp
+			end
+			
+			return [ ["op", tInternalOp], ["left", tProp], ["right", xValue] ]
+		end
+		
+		# Compound condition
+		if Len(pxCondition) > 3
+			nLogicPos = 0
+			nLen = Len(pxCondition)
+			for i = 1 to nLen
+				if pxCondition[i] = :and or pxCondition[i] = :or
+					nLogicPos = i
+					exit
+				end
+			end
+			
+			if nLogicPos > 0
+				xLeft = []
+				for i = 1 to nLogicPos - 1
+					xLeft + pxCondition[i]
+				end
+				
+				xRight = []
+				for i = nLogicPos + 1 to nLen
+					xRight + pxCondition[i]
+				end
+				
+				tLogic = pxCondition[nLogicPos]
+				
+				return [ 
+					["op", tLogic],
+					["left", this._NormalizeCondition(xLeft, ptVarName)],
+					["right", this._NormalizeCondition(xRight, ptVarName)]
+				]
+			end
+		end
+		
+		return pxCondition
+	end
+	def _ConvertOp(tOp)
+		if tOp = ">"
+			return :gt
+		elseif tOp = "<"
+			return :lt
+		elseif tOp = ">="
+			return :gte
+		elseif tOp = "<="
+			return :lte
+		elseif tOp = "="
+			return :equals
+		elseif tOp = "!="
+			return :not_equals
+		elseif tOp = :contains
+			return :contains
+		elseif tOp = :startswith
+			return :startswith
+		elseif tOp = :endswith
+			return :endswith
+		elseif tOp = :in
+			return :in
+		elseif tOp = :not_in
+			return :not_in
+		end
+		
+		return tOp
+	end
+	# Adds fields to the projection, runs the query once, and returns the rows, as Select does.
+	#
+	#   pxFields   A field, a list of fields or "*", as for Select
+	#   returns    a list of rows, each a list of [ field, value ] pairs
+	#   note       SelectAndExecute and SelectAndRun are the same call; the query runs once
+	#   see        Select, Result, Execute
+	def SelectXT(pxFields)
+		return this.Select(pxFields)
+	end
+		def SelectAndExecute(pxFields)
+			return this.SelectXT(pxFields)
+		end
+		def SelectAndRun(pxFields)
+			return this.SelectXT(pxFields)
+		end
+	# Adds fields to the projection, runs the query at once, and returns the rows; "*" selects every alias.
+	#
+	#   pxFields   A field as text such as "n.name", "*" for every alias, [ "n.city", :as = "town" ]
+	#              for a renamed field, or a list of fields
+	#   returns    a list of rows, each a list of [ field, value ] pairs, or of [ alias, node ]
+	#              pairs for "*"
+	#   note       the :as renaming is accepted as [ "n.city", [ :as, "town" ] ]
+	#   warning    calling it twice adds the fields of both calls and runs the query each time, so a
+	#              Create, Set or Delete part takes effect again; the rows hold the value of each
+	#              field, a node record for a bare alias
+	#   see        SelectXT, Result, Distinct
+	def Select(pxFields)
+	    # Handle "*" for all matched variables
+	    if (IsString(pxFields) and pxFields = "*")
+	        # Collect all variable names from match patterns
+	        xVars = []
+	        nLen = Len(@xDefinition["match_patterns"])
+	        for i = 1 to nLen
+	            vPattern = @xDefinition["match_patterns"][i]
+	            if vPattern["type"] = :node
+	                tVar = vPattern["alias"]
+	                if StzFindFirst(tVar, xVars) = 0
+	                    xVars + tVar
+	                end
+	            elseif vPattern["type"] = :edge
+	                tFrom = vPattern["from"]
+	                tTo = vPattern["to"]
+	                if StzFindFirst(tFrom, xVars) = 0
+	                    xVars + tFrom
+	                end
+	                if StzFindFirst(tTo, xVars) = 0
+	                    xVars + tTo
+	                end
+	            end
+	        end
+	        
+	        # Add all variables to select fields
+	        nLen = Len(xVars)
+	        for i = 1 to nLen
+	            @xDefinition["select_fields"] + xVars[i]
+	        end
+	        
+	        this._Execute()  # Add this line
+	        return @xResult   # Add this line
+	    end
+	    
+	    if IsString(pxFields)
+	        @xDefinition["select_fields"] + pxFields
+	        this._Execute()  # Add this line
+	        return @xResult   # Add this line
+	    end
+	    
+	    if not IsList(pxFields)
+	        this._Execute()  # Add this line
+	        return @xResult   # Add this line
+	    end
+	    
+	    # Check for :as syntax
+	    if Len(pxFields) = 2 and IsList(pxFields[2]) and Len(pxFields[2]) = 2
+	        if pxFields[2][1] = :as
+	            tField = pxFields[1]
+	            tAlias = pxFields[2][2]
+	            
+	            @xDefinition["select_fields"] + [ ["field", tField], ["alias", tAlias] ]
+	            this._Execute()  # Add this line
+	            return @xResult   # Add this line
+	        end
+	    end
+	    
+	    # List of field names
+	    nLen = Len(pxFields)
+	    for i = 1 to nLen
+	        xField = pxFields[i]
+	        if IsString(xField)
+	            @xDefinition["select_fields"] + xField
+	        elseif IsList(xField)
+	            @xDefinition["select_fields"] + xField
+	        end
+	    end
+	    
+	    this._Execute()  # Add this line
+	    return @xResult   # Add this line
+	end
+		def SelectQ(pxFields)
+			this.Select(pxFields)
+			return this
+		end
+	# Asks that duplicate rows be dropped from the result of the query.
+	#
+	#   returns    nothing; the query changes
+	#   note       takes effect when the query runs, so call it before Select; it comes after the sort,
+	#              and the first row of each group of equal rows is kept
+	#   warning    two rows are equal only when each field holds the same type and the same value:
+	#              0, the empty text and "0" are three values; texts are compared byte for byte, so
+	#              "Ann", "ann" and an accented letter and its capital differ; lists are compared
+	#              element by element; a boolean is the number 1 or 0, so TRUE and 1 are one value;
+	#              rows of a bare alias are equal when their nodes have the same id
+	#   see        Select, Result, OrderBy
+	def Distinct
+		@xDefinition["distinct"] = 1
+	end
+		def DistinctQ
+			this.Distinct()
+			return this
+		end
+	# Queues a sort of the rows by a field, ascending or descending; a later call adds a key of lower rank.
+	#
+	#   pxField       The field to sort by, as alias.property such as "n.age"; without a dot the property
+	#                 is read from the alias of the last pattern, as Where does
+	#   pxDirection   asc, desc, ascending, descending, inascending or indescending, as text, in any case
+	#   returns       nothing; the query changes
+	#   note          the rows are sorted when the query runs, before Select projects them, so the
+	#                 field need not be selected; the first call is the primary key and each later call
+	#                 breaks the ties of the calls before it; the sort is stable, so rows equal on every
+	#                 key keep their match order; Skip and Limit apply after the sort, and Distinct
+	#                 keeps the first of each group of equal rows, so the sorted order survives it;
+	#                 OrderByAsc and OrderByDesc take the field alone
+	#   warning       numbers compare as numbers, and before texts when ascending; texts compare
+	#                 without regard to case, in the order of their code points, so an accented letter
+	#                 sorts after z, and a numeric text such as "10" is a text, so "10" comes before
+	#                 "9" (property values keep the type they were stored with); a row whose property
+	#                 is absent or empty text sorts last, ascending and descending; a value that is
+	#                 neither number nor text ties with the rest of its kind; a direction word the
+	#                 call does not know, or one that is not text, means asc; a field that is not text,
+	#                 or is empty text, raises an error; both arguments are required, with one Ring
+	#                 raises R19
+	#   see           OrderByAsc, OrderByDesc, Skip, Limit, Distinct, Select
+	def OrderBy(pxField, pxDirection)
+		if IsString(pxField)
+			if Len(ring_trim(pxField)) = 0
+				StzRaise("OrderBy needs a field such as 'n.age', not empty text!")
+			end
+		else
+			StzRaise("OrderBy needs a field as text such as 'n.age'!")
+		end
+
+		tDirection = this._NormalizeDirection(pxDirection)
+
+		@xDefinition["order_by"] + [ ["field", pxField], ["direction", tDirection] ]
+	end
+		def OrderByQ(ptField, pxDirection)
+			this.OrderBy(ptField, pxDirection)
+			return this
+		end
+	# Queues an ascending sort of the rows by one field, without a direction argument.
+	#
+	#   ptField    The field to sort by, as alias.property such as "n.age"
+	#   returns    nothing; the query changes
+	#   note       the same as a sort called with asc: later sorts break the ties of earlier ones, rows
+	#              missing the field go last, and the sort is stable; OrderByAscQ chains
+	#   warning    a field that is not text, or is empty text, raises an error
+	#   see        OrderBy, OrderByDesc, Limit
+	def OrderByAsc(ptField)
+		tDirection = "asc"
+		this.OrderBy(ptField, tDirection)
+	end
+		def OrderByAscQ(ptField)
+			this.OrderByAsc(ptField)
+			return this
+		end
+	# Queues a descending sort of the rows by one field, without a direction argument.
+	#
+	#   ptField    The field to sort by, as alias.property such as "n.age"
+	#   returns    nothing; the query changes
+	#   note       the same as a sort called with desc: later sorts break the ties of earlier ones, rows
+	#              missing the field still go last, and the sort is stable, so equal rows keep their
+	#              match order; OrderByDescQ chains
+	#   warning    a field that is not text, or is empty text, raises an error
+	#   see        OrderBy, OrderByAsc, Limit
+	def OrderByDesc(ptField)
+		tDirection = "desc"
+		this.OrderBy(ptField, tDirection)
+	end
+		def OrderByDescQ(ptField)
+			this.OrderByDesc(ptField)
+			return this
+		end
+	def _NormalizeDirection(pxDirection)
+		tDir = "asc"
+
+		if IsString(pxDirection)
+			tDir = StzLower(pxDirection)
+		else
+			return "asc"
+		end
+
+		if tDir = "inascending" or tDir = "ascending"
+			return "asc"
+		elseif tDir = "indescending" or tDir = "descending"
+			return "desc"
+		elseif tDir = "desc"
+			return "desc"
+		end
+
+		return "asc"
+	end
+	# Keeps at most this many rows of the result; 0 means no limit.
+	#
+	#   pnLimit    The greatest number of rows to keep
+	#   returns    nothing; the query changes
+	#   warning    applied after the skip
+	#   see        Skip, OrderBy
+	def Limit(pnLimit)
+		@xDefinition["limit"] = pnLimit
+	end
+		def LimitQ(pnLimit)
+			this.Limit(pnLimit)
+			return this
+		end
+	# Drops this many rows from the start of the result, after the sort.
+	#
+	#   pnSkip     The number of rows to drop
+	#   returns    nothing; the query changes
+	#   warning    with Limit it pages through the rows
+	#   see        Limit, OrderBy
+	def Skip(pnSkip)
+		@xDefinition["skip"] = pnSkip
+	end
+		def SkipQ(pnSkip)
+			this.Skip(pnSkip)
+			return this
+		end
+	# Queues the change of a property on every matched node, applied when the query runs; the new value may be given as [ :to = value ].
+	#
+	#   pxProperty   The target as alias.property, such as "n.age"
+	#   pxValue      The new value, or a pair list holding it under :to
+	#   returns      nothing; the query changes
+	#   note         the graph itself changes when the query runs, not when Set is called
+	#   warning      a property written without an alias dot changes nothing, silently
+	#   see          Match, Execute
+	def Set(pxProperty, pxValue)
+		xValue = pxValue
+		
+		if IsList(pxValue) and StzIsTrue(HasKey(pxValue, :to))
+			xValue = pxValue[:to]
+		end
+		
+		@xDefinition["set_operations"] + [ ["op", :set], ["property", pxProperty], ["value", xValue] ]
+	end
+		def SetQ(pxProperty, pxValue)
+			this.Set(pxProperty, pxValue)
+			return this
+		end
+	# Queues the creation of a node or of an edge between two matched aliases, applied when the query runs.
+	#
+	#   pxParams   [ :node, :labeled = "Thing", :props = [ ... ] ] for a node, or [ :edge, :from =
+	#              "a", :to = "b", :labeled = "KNOWS" ] for an edge
+	#   returns    nothing; the query changes
+	#   note       a created node gets the id node_
+	#   warning    anything but a list is ignored; the graph changes when the query runs, and each
+	#              run creates again
+	#   see        Match, Execute
+	def Create(pxParams)
+		if not IsList(pxParams)
+			return
+		end
+		
+		tType = :node
+		if pxParams[1] = :node or pxParams[1] = :nodes
+			tType = :node
+		elseif pxParams[1] = :edge or pxParams[1] = :edges
+			tType = :edge
+		end
+		
+		if tType = :node
+			xInternal = [ ["type", :node], ["label", ""], ["props", []] ]
+			
+			if StzIsTrue(HasKey(pxParams, :labeled))
+				xInternal["label"] = pxParams[:labeled]
+			end
+			
+			if StzIsTrue(HasKey(pxParams, :props)) or StzIsTrue(HasKey(pxParams, :properties))
+				xProps = pxParams[:props]
+				if StzIsNullValue(xProps)
+					xProps = pxParams[:properties]
+				end
+				xInternal["props"] = xProps
+			end
+			
+			@xDefinition["create_patterns"] + xInternal
+		
+		elseif tType = :edge
+			xInternal = [ 
+				["type", :edge], 
+				["from", ""], 
+				["to", ""], 
+				["label", ""], 
+				["props", []] 
+			]
+			
+			# Extract from list format
+			nParamsLen = Len(pxParams)
+			for i = 2 to nParamsLen
+				if IsList(pxParams[i]) and Len(pxParams[i]) >= 2
+					if pxParams[i][1] = :from
+						xInternal["from"] = pxParams[i][2]
+					elseif pxParams[i][1] = :to
+						xInternal["to"] = pxParams[i][2]
+					elseif pxParams[i][1] = :labeled
+						xInternal["label"] = pxParams[i][2]
+					elseif pxParams[i][1] = :props or pxParams[i][1] = :properties
+						xInternal["props"] = pxParams[i][2]
+					end
+				end
+			end
+			
+			@xDefinition["create_patterns"] + xInternal
+		end
+	end
+		def CreateQ(pxParams)
+			this.Create(pxParams)
+			return this
+		end
+	# Queues the removal from the graph of the nodes bound to the given aliases, applied when the query runs.
+	#
+	#   pxTargets   An alias as text, or a list of aliases
+	#   returns     nothing; the query changes
+	#   warning     the graph changes when the query runs; its edges go with the nodes
+	#   see         Match, Execute
+	def Delete(pxTargets)
+		if IsString(pxTargets)
+			@xDefinition["delete_targets"] + pxTargets
+
+		elseif IsList(pxTargets)
+			nLen = Len(pxTargets)
+			for i = 1 to nLen
+				@xDefinition["delete_targets"] + pxTargets[i]
+			end
+		end
+	end
+		def DeleteQ(pxTargets)
+			this.Delete(pxTargets)
+			return this
+		end
+	#-------------------#
+	#  QUERY EXECUTION  #
+	#-------------------#
+	
+	# Runs the query against the graph and keeps the rows in Result.
+	#
+	#   returns    1 always, even when nothing matched
+	#   note       a query with Create, Set or Delete changes the graph on every run
+	#   warning    Run, Exec, Executed and Runned are the same call
+	#   see        Result, Select
+	def Execute
+		@bExecuted = StzIsTrue(this._Execute())
+		return @bExecuted
+	end
+		def Run
+			return this.Execute()
+		end
+		def Exec
+			return this.Execute()
+		end
+		def Executed
+			return this.Execute()
+		end
+		def Runned
+			return this.Execute()
+		end
+	def _Execute
+		@xResult = []
+		xBindings = []
+		
+		if Len(@xDefinition["match_patterns"]) > 0
+			xBindings = this._ExecuteMatch()
+		end
+	
+		@xBindings = xBindings  # NEW - store for ToGraph()
+		
+		if Len(@xDefinition["create_patterns"]) > 0
+			this._ExecuteCreate(xBindings)
+		end
+		
+		if Len(@xDefinition["set_operations"]) > 0
+			this._ExecuteSet(xBindings)
+		end
+	
+		# NEW - Execute rule triggers
+		if Len(@xDefinition["rule_triggers"]) > 0
+			this._ExecuteRuleTriggers(xBindings)
+		end
+		
+		if Len(@xDefinition["delete_targets"]) > 0
+			this._ExecuteDelete(xBindings)
+		end
+		
+		# The sort comes BEFORE the projection: a row of the projection holds only the selected
+		# fields, so a sort field that is not selected could not be read from it.
+		if Len(@xDefinition["order_by"]) > 0
+			xBindings = this._ApplyOrderBy(xBindings)
+		end
+		
+		if Len(@xDefinition["select_fields"]) > 0
+			xBindings = this._ExecuteSelect(xBindings)
+		end
+		
+		if @xDefinition["skip"] > 0
+			xBindings = this._ApplySkip(xBindings)
+		end
+		
+		if @xDefinition["limit"] > 0
+			xBindings = this._ApplyLimit(xBindings)
+		end
+		
+		@xResult = xBindings
+		return 1
+	end
+	# Returns the rows of the last run, [ ] before any run.
+	#
+	#   returns    a list of rows
+	#   see        Execute, Select
+	def Result
+		return @xResult
+	end
+	#--------------------------#
+	#  RULE TRIGGER EXECUTION  #
+	#--------------------------#
+	
+	def _ExecuteRuleTriggers(xBindings)
+		nLen = Len(@xDefinition["rule_triggers"])
+		
+		for i = 1 to nLen
+			xTrigger = @xDefinition["rule_triggers"][i]
+			tType = xTrigger[:type]
+			
+			if tType = :apply
+				this._ApplyRuleToBindings(xTrigger[:rule], xBindings)
+			
+			elseif tType = :enforce
+				this._EnforceRuleOnBindings(xTrigger[:rule], xBindings)
+			
+			elseif tType = :validate
+				this._ValidateBindings(xTrigger[:validators], xBindings)
+	
+			elseif tType = :derive
+				this._DeriveFromBindings(xTrigger[:rule], xBindings)
+			end
+		end
+	end
+	def _ApplyRuleToBindings(ptRuleName, xBindings)
+		xRule = this._FindRuleInGraph(ptRuleName)
+		
+		if StzIsNullValue(xRule)
+			StzRaise("Rule '" + ptRuleName + "' not found!")
+		end
+	
+		if xRule[:type] != :derivation
+			StzRaise("Rule must be Derivation type!")
+		end
+	
+		xNodeIds = this._ExtractNodeIdsFromBindings(xBindings)
+		oSubgraph = this._CreateSubgraphView(xNodeIds)
+		
+		xFunc = xRule[:function]
+		xParams = xRule[:params]
+		xNewEdges = call xFunc(oSubgraph, xParams)
+		
+		nLen = Len(xNewEdges)
+		for i = 1 to nLen
+			xEdge = xNewEdges[i]
+			@oGraph.AddEdgeXTT(xEdge[1], xEdge[2], xEdge[3], xEdge[4])
+		end
+	end
+	def _EnforceRuleOnBindings(ptRuleName, xBindings)
+		xRule = this._FindRuleInGraph(ptRuleName)
+		
+		if StzIsNullValue(xRule)
+			StzRaise("Rule '" + ptRuleName + "' not found!")
+		end
+	
+		if xRule[:type] != :constraint
+			StzRaise("Rule must be Constraint type!")
+		end
+	
+		xFunc = xRule[:function]
+		xParams = xRule[:params]
+		
+		nLen = Len(xBindings)
+		for i = 1 to nLen
+			xBinding = xBindings[i]
+			xOpParams = this._BuildOpParamsFromBinding(xBinding)
+			xResult = call xFunc(@oGraph, xParams, xOpParams)
+			
+			if StzIsTrue(xResult[1])
+				StzRaise("Constraint violated: " + String(xResult[2]))
+			end
+		end
+	end
+	def _ValidateBindings(pxValidators, xBindings)
+		xNodeIds = this._ExtractNodeIdsFromBindings(xBindings)
+		oSubgraph = this._CreateSubgraphView(xNodeIds)
+		xResult = oSubgraph.ValidateXT(pxValidators)
+		
+		if (IsString(xResult[:status]) and xResult[:status] = "fail")
+			# A list of names answers with one result per group under :results; a single
+			# name answers with :issues itself. Both are read, so the message names the issues.
+			xIssues = []
+			if StzIsTrue(HasKey(xResult, :results))
+				nGroups = Len(xResult[:results])
+				for g = 1 to nGroups
+					nIssues = Len(xResult[:results][g][:issues])
+					for k = 1 to nIssues
+						xIssues + xResult[:results][g][:issues][k]
+					end
+				end
+			else
+				nIssues = Len(xResult[:issues])
+				for k = 1 to nIssues
+					xIssues + xResult[:issues][k]
+				end
+			end
+			
+			tMsg = "Validation failed:" + Char(10)
+			nLen = Len(xIssues)
+			for i = 1 to nLen
+				tMsg += "  - " + xIssues[i] + Char(10)
+			end
+			StzRaise(tMsg)
+		end
+	end
+	def _DeriveFromBindings(ptRuleName, xBindings)
+		this._ApplyRuleToBindings(ptRuleName, xBindings)
+	end
+	def _FindRuleInGraph(ptRuleName)
+		ptRuleName = Upper(ptRuleName)
+		
+		vLists = [
+			@oGraph.@xConstraintRules,
+			@oGraph.@xDerivationRules,
+			@oGraph.@xValidationRules
+		]
+		
+		nListLen = Len(vLists)
+		for i = 1 to nListLen
+			xRules = vLists[i]
+			nLen = Len(xRules)
+			for j = 1 to nLen
+				if xRules[j][:name] = ptRuleName
+					return xRules[j]
+				end
+			end
+		end
+		
+		return ""
+	end
+	def _ExtractNodeIdsFromBindings(xBindings)
+		xNodeIds = []
+		
+		nLen = Len(xBindings)
+		for i = 1 to nLen
+			xBinding = xBindings[i]
+			xKeys = Keys(xBinding)
+			
+			nKeyLen = Len(xKeys)
+			for j = 1 to nKeyLen
+				xValue = xBinding[xKeys[j]]
+				
+				if IsList(xValue) and StzIsTrue(HasKey(xValue, :id))
+					tId = xValue[:id]
+					if StzFindFirst(tId, xNodeIds) = 0
+						xNodeIds + tId
+					end
+				end
+			end
+		end
+		
+		return xNodeIds
+	end
+	def _BuildOpParamsFromBinding(xBinding)
+		xOpParams = []
+		
+		xKeys = Keys(xBinding)
+		nLen = Len(xKeys)
+		
+		for i = 1 to nLen
+			tKey = xKeys[i]
+			xValue = xBinding[tKey]
+			
+			if IsList(xValue) and StzIsTrue(HasKey(xValue, :id))
+				xOpParams[tKey] = xValue[:id]
+			else
+				xOpParams[tKey] = xValue
+			end
+		end
+		
+		return xOpParams
+	end
+	def _CreateSubgraphView(xNodeIds)
+		return new stzGraphView(@oGraph, xNodeIds)
+	end
+	#--------------------#
+	#  GRAPH PROJECTION  #
+	#--------------------#
+	
+	# Returns a new graph of the matched nodes and the edges joining them; the query runs first if it has not been executed.
+	#
+	#   returns    a new stzGraph
+	#   note       the new graph is named query_result_ and shares nothing with the source; a call
+	#              after Select runs the query again, since only Execute marks it executed
+	#   warning    ToStzGraph is the same call
+	#   see        ToViewQ, Execute
+	def ToGraphQ
+		if not @bExecuted
+			this._Execute()
+		end
+	
+		oResultGraph = new stzGraph("query_result_" + UUID())
+		xSeenNodes = []
+		
+		nLen = Len(@xBindings)
+		for i = 1 to nLen
+			xBinding = @xBindings[i]
+			xKeys = Keys(xBinding)
+			
+			nKeyLen = Len(xKeys)
+			for j = 1 to nKeyLen
+				xValue = xBinding[xKeys[j]]
+				
+				if (IsString(xKeys[j]) and xKeys[j] = "edge_data")
+					loop
+				end
+				
+				if IsList(xValue) and StzIsTrue(HasKey(xValue, :id))
+					tNodeId = xValue[:id]
+					
+					if StzFindFirst(tNodeId, xSeenNodes) = 0
+						xSeenNodes + tNodeId
+						
+						tLabel = ""
+						if StzIsTrue(HasKey(xValue, :label))
+							tLabel = xValue[:label]
+						end
+						
+						xProps = []
+						if StzIsTrue(HasKey(xValue, :properties))
+							xProps = xValue[:properties]
+						end
+						
+						oResultGraph.AddNodeXTT(tNodeId, tLabel, xProps)
+					end
+				end
+			end
+		end
+		
+		xEdges = @oGraph.Edges()
+		nEdgeLen = Len(xEdges)
+		
+		for i = 1 to nEdgeLen
+			xEdge = xEdges[i]
+			tFrom = xEdge[:from]
+			tTo = xEdge[:to]
+			
+			if StzFindFirst(tFrom, xSeenNodes) > 0 and StzFindFirst(tTo, xSeenNodes) > 0
+				tLabel = ""
+				if StzIsTrue(HasKey(xEdge, :label))
+					tLabel = xEdge[:label]
+				end
+				
+				xProps = []
+				if StzIsTrue(HasKey(xEdge, :properties))
+					xProps = xEdge[:properties]
+				end
+				
+				oResultGraph.AddEdgeXTT(tFrom, tTo, tLabel, xProps)
+			end
+		end
+		
+		return oResultGraph
+	end
+		def ToStzGraph
+			return this.ToGraphQ()
+		end
+	def ToViewQ
+		if not @bExecuted
+			this._Execute()
+		end
+	
+		xNodeIds = this._ExtractNodeIdsFromBindings(@xBindings)
+		return new stzGraphView(@oGraph, xNodeIds)
+	end
+		def ToStzGraphView
+			return this.ToViewQ()
+		end
+		def ToView
+			return this.ToViewQ()
+		end
+	#-----------------------#
+	#  PATTERN MATCHING     #
+	#-----------------------#
+	
+	def _ExecuteMatch
+		xAllBindings = []
+		
+		nLen = Len(@xDefinition["match_patterns"])
+		for i = 1 to nLen
+			vPattern = @xDefinition["match_patterns"][i]
+			tPatternType = vPattern["type"]
+			
+			if tPatternType = :node
+				xNodeBindings = this._MatchNode(vPattern)
+				if i = 1
+					xAllBindings = xNodeBindings
+				else
+					xAllBindings = this._MergeBindings(xAllBindings, xNodeBindings)
+				end
+				
+			elseif tPatternType = :edge
+				xEdgeBindings = this._MatchEdge(vPattern)
+				if i = 1
+					xAllBindings = xEdgeBindings
+				else
+					xAllBindings = this._MergeBindings(xAllBindings, xEdgeBindings)
+				end
+			end
+		end
+		
+		return xAllBindings
+	end
+	def _MatchNode(vPattern)
+		tVarName = vPattern["alias"]
+		tLabel = vPattern["label"]
+		xProps = vPattern["props"]
+		xWhere = ""
+		
+		if StzIsTrue(HasKey(vPattern, "where"))
+			xWhere = vPattern["where"]
+		end
+		
+		xBindings = []
+		xNodes = @oGraph.Nodes()
+		nLen = Len(xNodes)
+		
+		for i = 1 to nLen
+			xNode = xNodes[i]
+			bMatch = true
+			
+			# Check label
+			if tLabel != "" and StzIsTrue(HasKey(xNode, :label))
+				if xNode[:label] != tLabel
+					bMatch = false
+				end
+			end
+			
+			# Check properties
+			if IsList(xProps) and Len(xProps) > 0
+				xKeys = Keys(xProps)
+				nKeyLen = Len(xKeys)
+				
+				for j = 1 to nKeyLen
+					tKey = xKeys[j]
+					xValue = xProps[tKey]
+					
+					if tKey = "id"
+						if xNode[:id] != xValue
+							bMatch = false
+							exit
+						end
+					else
+						if not StzIsTrue(this._NodeHasProperty(xNode, tKey, xValue))
+							bMatch = false
+							exit
+						end
+					end
+				end
+			end
+			
+			# Apply pattern-specific WHERE condition
+			if bMatch and not StzIsNullValue(xWhere)
+				xBinding = [ [tVarName, xNode] ]
+				if not StzIsTrue(this._EvaluateCondition(xWhere, xBinding))
+					bMatch = false
+				end
+			end
+			
+			if bMatch
+				xBinding = [ [tVarName, xNode] ]
+				xBindings + xBinding
+			end
+		end
+		
+		return xBindings
+	end
+	def _MatchEdge(vPattern)
+		tFromVar = vPattern["from"]
+		tToVar = vPattern["to"]
+		tLabel = vPattern["label"]
+		xProps = vPattern["props"]
+		xWhere = ""
+		
+		if StzIsTrue(HasKey(vPattern, "where"))
+			xWhere = vPattern["where"]
+		end
+		
+		xBindings = []
+		xEdges = @oGraph.Edges()
+		nLen = Len(xEdges)
+		
+		for i = 1 to nLen
+			xEdge = xEdges[i]
+			bMatch = true
+			
+			# Check label
+			if tLabel != "" and StzIsTrue(HasKey(xEdge, :label))
+				if xEdge[:label] != tLabel
+					bMatch = false
+				end
+			end
+			
+			# Check properties
+			if IsList(xProps) and Len(xProps) > 0
+				xKeys = Keys(xProps)
+				nKeyLen = Len(xKeys)
+				
+				for j = 1 to nKeyLen
+					tKey = xKeys[j]
+					if not StzIsTrue(this._EdgeHasProperty(xEdge, tKey, xProps[tKey]))
+						bMatch = false
+						exit
+					end
+				end
+			end
+			
+			# Apply pattern-specific WHERE condition
+			if bMatch and not StzIsNullValue(xWhere)
+				xBinding = [
+					[tFromVar, @oGraph.Node(xEdge[:from])],
+					[tToVar, @oGraph.Node(xEdge[:to])],
+					["edge_data", xEdge]
+				]
+				if not StzIsTrue(this._EvaluateCondition(xWhere, xBinding))
+					bMatch = false
+				end
+			end
+			
+			if bMatch
+				xBinding = [
+					[tFromVar, @oGraph.Node(xEdge[:from])],
+					[tToVar, @oGraph.Node(xEdge[:to])],
+					["edge_data", xEdge]
+				]
+				xBindings + xBinding
+			end
+		end
+		
+		return xBindings
+	end
+	def _MergeBindings(xExisting, xNew)
+		if Len(xExisting) = 0
+			return xNew
+		end
+		
+		if Len(xNew) = 0
+			return xExisting
+		end
+		
+		xMerged = []
+		nExistLen = Len(xExisting)
+		nNewLen = Len(xNew)
+		
+		for i = 1 to nExistLen
+			xExistBinding = xExisting[i]
+			
+			for j = 1 to nNewLen
+				xNewBinding = xNew[j]
+				
+				# Check if bindings are compatible
+				if StzIsTrue(this._BindingsCompatible(xExistBinding, xNewBinding))
+					xCombined = []
+					
+					# Add existing bindings
+					xExistKeys = Keys(xExistBinding)
+					nKeyLen = Len(xExistKeys)
+					for k = 1 to nKeyLen
+						xCombined + [xExistKeys[k], xExistBinding[xExistKeys[k]]]
+					end
+					
+					# Add new bindings (avoid duplicates)
+					xNewKeys = Keys(xNewBinding)
+					nKeyLen = Len(xNewKeys)
+					for k = 1 to nKeyLen
+						if not StzIsTrue(HasKey(xCombined, xNewKeys[k]))
+							xCombined + [xNewKeys[k], xNewBinding[xNewKeys[k]]]
+						end
+					end
+					
+					xMerged + xCombined
+				end
+			end
+		end
+		
+		return xMerged
+	end
+	def _BindingsCompatible(xBinding1, xBinding2)
+		xKeys1 = Keys(xBinding1)
+		xKeys2 = Keys(xBinding2)
+		
+		nLen1 = Len(xKeys1)
+		for i = 1 to nLen1
+			tKey = xKeys1[i]
+			if StzIsTrue(HasKey(xBinding2, tKey))
+				xVal1 = xBinding1[tKey]
+				xVal2 = xBinding2[tKey]
+				
+				if StzIsTrue(HasKey(xVal1, :id)) and StzIsTrue(HasKey(xVal2, :id))
+					if xVal1[:id] != xVal2[:id]
+						return 0
+					end
+				end
+			end
+		end
+		
+		return 1
+	end
+	#------------------#
+	#  WHERE FILTERS   #
+	#------------------#
+	
+	def _EvaluateCondition(pxCondition, xBinding)
+		if StzIsTrue(@IsFunction(pxCondition))
+			return call pxCondition(xBinding)
+		end
+		
+		if not IsList(pxCondition)
+			return 1
+		end
+		
+		tOp = pxCondition["op"]
+		
+		if tOp = :equals
+			xLeft = this._ResolveValue(pxCondition["left"], xBinding)
+			xPRight = pxCondition["right"]
+			
+			if IsString(xPRight) and StzFindFirst(".", xPRight) > 0
+				xPRight = this._ResolveValue(xPRight, xBinding)
+			end
+			
+			return this._SameValue(xLeft, xPRight)
+			
+		elseif tOp = :gt
+			xLeft = this._GqNumberOrSelf(this._ResolveValue(pxCondition["left"], xBinding))
+			xPRight = this._GqNumberOrSelf(this._ResolveValue(pxCondition["right"], xBinding))
+			return IsNumber(xLeft) and IsNumber(xPRight) and Float(xLeft) > Float(xPRight)
+			
+		elseif tOp = :lt
+			xLeft = this._GqNumberOrSelf(this._ResolveValue(pxCondition["left"], xBinding))
+			xPRight = this._GqNumberOrSelf(this._ResolveValue(pxCondition["right"], xBinding))
+			return IsNumber(xLeft) and IsNumber(xPRight) and Float(xLeft) < Float(xPRight)
+			
+		elseif tOp = :gte
+			xLeft = this._GqNumberOrSelf(this._ResolveValue(pxCondition["left"], xBinding))
+			xPRight = this._GqNumberOrSelf(this._ResolveValue(pxCondition["right"], xBinding))
+			return IsNumber(xLeft) and IsNumber(xPRight) and Float(xLeft) >= Float(xPRight)
+			
+		elseif tOp = :lte
+			xLeft = this._GqNumberOrSelf(this._ResolveValue(pxCondition["left"], xBinding))
+			xPRight = this._GqNumberOrSelf(this._ResolveValue(pxCondition["right"], xBinding))
+			return IsNumber(xLeft) and IsNumber(xPRight) and Float(xLeft) <= Float(xPRight)
+			
+		elseif tOp = :not_equals
+			xLeft = this._ResolveValue(pxCondition["left"], xBinding)
+			xPRight = this._ResolveValue(pxCondition["right"], xBinding)
+			return not StzIsTrue(this._SameValue(xLeft, xPRight))
+			
+		elseif tOp = :contains
+			xLeft = this._ResolveValue(pxCondition["left"], xBinding)
+			xPRight = this._ResolveValue(pxCondition["right"], xBinding)
+			return IsString(xLeft) and IsString(xPRight) and StzFindFirst(StzLower(xPRight), StzLower(xLeft)) > 0
+			
+		elseif tOp = :startswith
+			xLeft = this._ResolveValue(pxCondition["left"], xBinding)
+			xPRight = this._ResolveValue(pxCondition["right"], xBinding)
+			return IsString(xLeft) and IsString(xPRight) and StzLeft(StzLower(xLeft), StzLen(xPRight)) = StzLower(xPRight)
+
+		elseif tOp = :endswith
+			xLeft = this._ResolveValue(pxCondition["left"], xBinding)
+			xPRight = this._ResolveValue(pxCondition["right"], xBinding)
+			return IsString(xLeft) and IsString(xPRight) and StzRight(StzLower(xLeft), StzLen(xPRight)) = StzLower(xPRight)
+			
+		elseif tOp = :and
+			return StzIsTrue(this._EvaluateCondition(pxCondition["left"], xBinding)) and
+				   StzIsTrue(this._EvaluateCondition(pxCondition["right"], xBinding))
+				   
+		elseif tOp = :or
+			return StzIsTrue(this._EvaluateCondition(pxCondition["left"], xBinding)) or
+				   StzIsTrue(this._EvaluateCondition(pxCondition["right"], xBinding))
+				   
+		elseif tOp = :not
+			return not StzIsTrue(this._EvaluateCondition(pxCondition["left"], xBinding))
+			
+		elseif tOp = :in
+			xLeft = this._ResolveValue(pxCondition["left"], xBinding)
+			xRight = pxCondition["right"]
+			return IsList(xRight) and this._IndexOfValue(xLeft, xRight) > 0
+			
+		elseif tOp = :not_in
+			xLeft = this._ResolveValue(pxCondition["left"], xBinding)
+			xRight = pxCondition["right"]
+			return IsList(xRight) and not StzIsTrue(this._IndexOfValue(xLeft, xRight))
+		end
+		
+		# An operator this query does not know would keep every row: refuse it by name instead
+		tOpName = "of a type other than text"
+		if IsString(tOp)
+			tOpName = tOp
+		end
+		StzRaise("The query has no operator " + tOpName + ": a condition with it would keep every row!")
+	end
+	def _ResolveValue(pxValue, xBinding)
+		if IsString(pxValue)
+			if StzFindFirst(".", pxValue) > 0
+				xParts = @Split(pxValue, ".")
+				tVar = xParts[1]
+				tProp = xParts[2]
+				
+				# Handle edge_data specially
+				if tVar = "edge_data" and StzIsTrue(HasKey(xBinding, "edge_data"))
+					xEdge = xBinding["edge_data"]
+					if StzIsTrue(HasKey(xEdge, :properties))
+						xProps = xEdge[:properties]
+						if IsList(xProps) and Len(xProps) > 0
+							if StzIsTrue(HasKey(xProps, tProp))
+								return xProps[tProp]
+							end
+						end
+					end
+					return ""
+				end
+				
+				if StzIsTrue(HasKey(xBinding, tVar))
+					xNode = xBinding[tVar]
+					
+					if tProp = "id" and StzIsTrue(HasKey(xNode, :id))
+						return xNode[:id]
+					end
+				
+				if StzIsTrue(HasKey(xNode, :properties))
+					xProps = xNode[:properties]
+					if IsList(xProps) and Len(xProps) > 0
+						if StzIsTrue(HasKey(xProps, tProp))
+							return xProps[tProp]
+						end
+					end
+				end
+			end
+			
+			# Check edge_data for edge properties (fallback)
+			if tVar = "node" and StzIsTrue(HasKey(xBinding, "edge_data"))
+				xEdge = xBinding["edge_data"]
+				if StzIsTrue(HasKey(xEdge, :properties))
+					xProps = xEdge[:properties]
+					if IsList(xProps) and Len(xProps) > 0
+						if StzIsTrue(HasKey(xProps, tProp))
+							return xProps[tProp]
+						end
+					end
+				end
+			end
+			
+			return ""
+		end
+		
+		if StzIsTrue(HasKey(xBinding, pxValue))
+			return xBinding[pxValue]
+		end
+	end
+	
+	return pxValue
+	end
+#---------------------#
+#  SELECT PROJECTION  #
+#---------------------#
+
+def _ExecuteSelect(xBindings)
+	xResults = []
+	nLen = Len(xBindings)
+	
+	for i = 1 to nLen
+		xBinding = xBindings[i]
+		xResult = []
+		
+		nFieldLen = Len(@xDefinition["select_fields"])
+		
+		for j = 1 to nFieldLen
+			xField = @xDefinition["select_fields"][j]
+			
+			if IsString(xField)
+				xValue = this._ResolveValue(xField, xBinding)
+				xResult + [xField, xValue]
+			
+			elseif IsList(xField) and StzIsTrue(HasKey(xField, "alias"))
+				tField = xField["field"]
+				tAlias = xField["alias"]
+				xValue = this._ResolveValue(tField, xBinding)
+				xResult + [tAlias, xValue]
+			end
+		end
+
+		xResults + xResult
+	end
+	
+	if StzIsTrue(@xDefinition["distinct"])
+		xResults = this._ApplyDistinct(xResults)
+	end
+	
+	return xResults
+end
+def _ApplyDistinct(xResults)
+	xUnique = []
+	nLen = Len(xResults)
+	
+	for i = 1 to nLen
+		xResult = xResults[i]
+		bFound = false
+		
+		nUniqueLen = Len(xUnique)
+		for j = 1 to nUniqueLen
+			if StzIsTrue(this._ResultsEqual(xResult, xUnique[j]))
+				bFound = true
+				exit
+			end
+		end
+		
+		if not bFound
+			xUnique + xResult
+		end
+	end
+	
+	return xUnique
+end
+def _ResultsEqual(xResult1, xResult2)
+	xKeys1 = Keys(xResult1)
+	xKeys2 = Keys(xResult2)
+	
+	if Len(xKeys1) != Len(xKeys2)
+		return 0
+	end
+	
+	nLen = Len(xKeys1)
+	for i = 1 to nLen
+		tKey = xKeys1[i]
+		if not StzIsTrue(HasKey(xResult2, tKey))
+			return 0
+		end
+		
+		xVal1 = xResult1[tKey]
+		xVal2 = xResult2[tKey]
+		
+		if IsList(xVal1) and IsList(xVal2) and StzIsTrue(HasKey(xVal1, :id)) and StzIsTrue(HasKey(xVal2, :id))
+			if not StzIsTrue(this._SameValue(xVal1[:id], xVal2[:id]))
+				return 0
+			end
+		else
+			if not StzIsTrue(this._SameValue(xVal1, xVal2))
+				return 0
+			end
+		end
+	end
+	
+	return 1
+end
+# Two values are the same only when they have the same type AND the same value: 0 is not the empty
+# text, "0" is not 0, texts are compared byte for byte (case and accents count), lists element by
+# element in order; a boolean is the number 1 or 0 here, as everywhere in the library.
+# A boolean is the number 1 or 0 to a query: TRUE and 1 are one value, and orders as 1.
+def _GqNumberOrSelf(pxV)
+	if ring_type(pxV) = "BOOLEAN"
+		if pxV
+			return 1
+		end
+		return 0
+	end
+	return pxV
+end
+def _SameValue(pxA, pxB)
+	pxA = this._GqNumberOrSelf(pxA)
+	pxB = this._GqNumberOrSelf(pxB)
+	if IsNumber(pxA)
+		if IsNumber(pxB)
+			return StzNumbersAreEqual(pxA, pxB)
+		end
+		return 0
+	end
+	
+	if IsString(pxA)
+		if not IsString(pxB)
+			return 0
+		end
+		if Len(pxA) != Len(pxB)
+			return 0
+		end
+		return StrCmp(pxA, pxB) = 0
+	end
+	
+	if IsList(pxA)
+		if not IsList(pxB)
+			return 0
+		end
+		nLen = Len(pxA)
+		if nLen != Len(pxB)
+			return 0
+		end
+		for i = 1 to nLen
+			if not StzIsTrue(this._SameValue(pxA[i], pxB[i]))
+				return 0
+			end
+		end
+		return 1
+	end
+	
+	return 0
+end
+# The position of the first item of a list that is the same value as pValue (see _SameValue), 0 when none.
+def _IndexOfValue(pxValue, xList)
+	nLen = Len(xList)
+	for i = 1 to nLen
+		if StzIsTrue(this._SameValue(pxValue, xList[i]))
+			return i
+		end
+	end
+	return 0
+end
+#------------------#
+#  CREATE/UPDATE   #
+#------------------#
+
+def _ExecuteCreate(xBindings)
+	nLen = Len(@xDefinition["create_patterns"])
+	for i = 1 to nLen
+		vPattern = @xDefinition["create_patterns"][i]
+		tPatternType = vPattern["type"]
+		
+		if tPatternType = :node
+			this._CreateNode(vPattern)
+		elseif tPatternType = :edge
+			this._CreateEdge(vPattern, xBindings)
+		end
+	end
+end
+def _CreateNode(vPattern)
+	tLabel = vPattern["label"]
+	xProps = vPattern["props"]
+	
+	tNodeId = "node_" + UUID()
+	
+	if IsList(xProps) and Len(xProps) > 0
+		@oGraph.AddNodeXTT(tNodeId, tLabel, xProps)
+	else
+		@oGraph.AddNodeXT(tNodeId, tLabel)
+	end
+end
+def _CreateEdge(vPattern, xBindings)
+	tFromVar = vPattern["from"]
+	tToVar = vPattern["to"]
+	tLabel = vPattern["label"]
+	xProps = vPattern["props"]
+	
+	nLen = Len(xBindings)
+	for i = 1 to nLen
+		xBinding = xBindings[i]
+		
+		if StzIsTrue(HasKey(xBinding, tFromVar)) and StzIsTrue(HasKey(xBinding, tToVar))
+			xFromNode = xBinding[tFromVar]
+			xToNode = xBinding[tToVar]
+			
+			tFromId = xFromNode[:id]
+			tToId = xToNode[:id]
+			
+			if IsList(xProps) and Len(xProps) > 0
+				@oGraph.AddEdgeXTT(tFromId, tToId, tLabel, xProps)
+			else
+				@oGraph.AddEdgeXT(tFromId, tToId, tLabel)
+			end
+		end
+	end
+end
+def _ExecuteSet(xBindings)
+	nLen = Len(@xDefinition["set_operations"])
+	
+	for i = 1 to nLen
+		xOp = @xDefinition["set_operations"][i]
+		tOpType = xOp["op"]
+		
+		if tOpType = :set
+			this._ExecuteSetProperty(xOp, xBindings)
+		end
+	end
+end
+def _ExecuteSetProperty(xOp, xBindings)
+	tTarget = xOp["property"]
+	xValue = xOp["value"]
+	
+	nLen = Len(xBindings)
+	for i = 1 to nLen
+		xBinding = xBindings[i]
+		
+		if StzFindFirst(".", tTarget) > 0
+			xParts = @Split(tTarget, ".")
+			tVar = xParts[1]
+			tProp = xParts[2]
+			
+			if StzIsTrue(HasKey(xBinding, tVar))
+				xNode = xBinding[tVar]
+				@oGraph.SetNodeProperty(xNode[:id], tProp, xValue)
+			end
+		end
+	end
+end
+def _ExecuteDelete(xBindings)
+	xToDelete = []
+	
+	nLen = Len(xBindings)
+	for i = 1 to nLen
+		xBinding = xBindings[i]
+		
+		nTargetLen = Len(@xDefinition["delete_targets"])
+		for j = 1 to nTargetLen
+			tTarget = @xDefinition["delete_targets"][j]
+			
+			if StzIsTrue(HasKey(xBinding, tTarget))
+				xNode = xBinding[tTarget]
+				tId = xNode[:id]
+				if StzFindFirst(tId, xToDelete) = 0
+					xToDelete + tId
+				end
+			end
+		end
+	end
+	
+	nLen = Len(xToDelete)
+	for i = 1 to nLen
+		@oGraph.RemoveThisNode(xToDelete[i])
+	end
+end
+#------------------#
+#  ORDERING/LIMIT  #
+#------------------#
+
+def _ApplyOrderBy(xRows)
+	nRows = Len(xRows)
+	nKeys = Len(@xDefinition["order_by"])
+	
+	if nRows < 2 or nKeys = 0
+		return xRows
+	end
+	
+	# The alias a field without a dot is read from: the last pattern's, as Where does.
+	tAlias = "node"
+	nPatterns = Len(@xDefinition["match_patterns"])
+	if nPatterns > 0
+		if StzIsTrue(HasKey(@xDefinition["match_patterns"][nPatterns], "alias"))
+			tAlias = @xDefinition["match_patterns"][nPatterns]["alias"]
+		end
+	end
+	
+	# The key of every row is computed ONCE per key, here: a class (1 number, 2 text, 3 other,
+	# 4 missing) and a value (the number, or the text in lower case).
+	@vOrdClass = []
+	@vOrdValue = []
+	@vOrdDesc = []
+	@nOrdKeys = nKeys
+	
+	for k = 1 to nKeys
+		tField = @xDefinition["order_by"][k]["field"]
+		if StzFindFirst(".", tField) = 0
+			tField = tAlias + "." + tField
+		end
+		
+		xClass = List(nRows)
+		xValue = List(nRows)
+		
+		for i = 1 to nRows
+			xVal = this._ResolveValue(tField, xRows[i])
+			if IsNumber(xVal)
+				xClass[i] = 1
+				xValue[i] = xVal
+			elseif IsString(xVal)
+				if Len(xVal) = 0
+					xClass[i] = 4
+				else
+					xClass[i] = 2
+					xValue[i] = StzLower(xVal)
+				end
+			else
+				xClass[i] = 3
+			end
+		end
+		
+		@vOrdClass + xClass
+		@vOrdValue + xValue
+		if this._NormalizeDirection(@xDefinition["order_by"][k]["direction"]) = "desc"
+			@vOrdDesc + 1
+		else
+			@vOrdDesc + 0
+		end
+	end
+	
+	xIdx = this._OrderedIndices(nRows)
+	
+	@vOrdClass = []
+	@vOrdValue = []
+	@vOrdDesc = []
+	
+	xSorted = []
+	for i = 1 to nRows
+		xSorted + xRows[xIdx[i]]
+	end
+	
+	return xSorted
+end
+# A stable bottom-up merge sort of the row numbers 1..n: O(n log n) comparisons, and a row
+# from the left run goes first on a tie, which is what keeps equal rows in match order.
+def _OrderedIndices(xN)
+	xA = List(xN)
+	xNb = List(xN)
+	for xI = 1 to xN
+		xA[xI] = xI
+	end
+	
+	nWidth = 1
+	while nWidth < xN
+		nLo = 1
+		while nLo <= xN
+			nMid = nLo + nWidth
+			nHi = nLo + 2 * nWidth
+			if nMid > xN + 1
+				nMid = xN + 1
+			end
+			if nHi > xN + 1
+				nHi = xN + 1
+			end
+			
+			xI = nLo
+			xJ = nMid
+			xT = nLo
+			while xI < nMid and xJ < nHi
+				if this._OrderCompare(xA[xI], xA[xJ]) <= 0
+					xNb[xT] = xA[xI]
+					xI++
+				else
+					xNb[xT] = xA[xJ]
+					xJ++
+				end
+				xT++
+			end
+			while xI < nMid
+				xNb[xT] = xA[xI]
+				xI++
+				xT++
+			end
+			while xJ < nHi
+				xNb[xT] = xA[xJ]
+				xJ++
+				xT++
+			end
+			
+			nLo += 2 * nWidth
+		end
+		
+		viT = xA
+		xA = xNb
+		xNb = viT
+		nWidth *= 2
+	end
+	
+	return xA
+end
+# -1, 0 or 1 for rows a and b over the keys in call order; a missing value goes last in both
+# directions, so only the other three classes are turned round by a descending key.
+def _OrderCompare(xA, xB)
+	for k = 1 to @nOrdKeys
+		nCa = @vOrdClass[k][xA]
+		nCb = @vOrdClass[k][xB]
+		nRes = 0
+		
+		if nCa = 4 and nCb = 4
+			loop
+		end
+		if nCa = 4
+			return 1
+		end
+		if nCb = 4
+			return -1
+		end
+		
+		if nCa != nCb
+			if nCa < nCb
+				nRes = -1
+			else
+				nRes = 1
+			end
+		elseif nCa = 1
+			if Float(@vOrdValue[k][xA]) < Float(@vOrdValue[k][xB])
+				nRes = -1
+			elseif Float(@vOrdValue[k][xA]) > Float(@vOrdValue[k][xB])
+				nRes = 1
+			end
+		elseif nCa = 2
+			nRes = StrCmp(@vOrdValue[k][xA], @vOrdValue[k][xB])
+		end
+		
+		if nRes != 0
+			if StzIsTrue(@vOrdDesc[k])
+				return 0 - nRes
+			end
+			return nRes
+		end
+	end
+	
+	return 0
+end
+def _ApplySkip(xResults)
+	if @xDefinition["skip"] = 0 or @xDefinition["skip"] >= Len(xResults)
+		return []
+	end
+	
+	vSkipped = []
+	nLen = Len(xResults)
+	for i = @xDefinition["skip"] + 1 to nLen
+		vSkipped + xResults[i]
+	end
+	
+	return vSkipped
+end
+def _ApplyLimit(xResults)
+	if @xDefinition["limit"] = 0 or @xDefinition["limit"] >= Len(xResults)
+		return xResults
+	end
+	
+	xLimited = []
+	for i = 1 to @xDefinition["limit"]
+		xLimited + xResults[i]
+	end
+	
+	return xLimited
+end
+#------------------#
+#  HELPER METHODS  #
+#------------------#
+
+def _NodeHasProperty(xNode, xKey, pxValue)
+	if not StzIsTrue(HasKey(xNode, :properties))
+		return 0
+	end
+	
+	xProps = xNode[:properties]
+	if not StzIsTrue(HasKey(xProps, xKey))
+		return 0
+	end
+	
+	return this._SameValue(xProps[xKey], pxValue)
+end
+def _EdgeHasProperty(xEdge, xKey, pxValue)
+	if not StzIsTrue(HasKey(xEdge, :properties))
+		return 0
+	end
+	
+	xProps = xEdge[:properties]
+	if not StzIsTrue(HasKey(xProps, xKey))
+		return 0
+	end
+	
+	return this._SameValue(xProps[xKey], pxValue)
+end
+#-------------------------------------------#
+#  EXPLANATION OF THE QUERY EXECUTION PLAN  #
+#-------------------------------------------#
+
+# Returns the execution plan as a list of steps, each with the step kind and a sentence describing it.
+#
+#   returns    a list of hash lists [ :step, :description ]
+#   note       the description is held in a list of one text
+#   see        ToOpenCypher, Query
+def Explain
+	xExplanation = []
+	
+	# Match patterns
+	if Len(@xDefinition["match_patterns"]) > 0
+		xMatch = []
+		nLen = Len(@xDefinition["match_patterns"])
+		for i = 1 to nLen
+			vPattern = @xDefinition["match_patterns"][i]
+			tType = vPattern["type"]
+			
+			if tType = :node
+				tVar = vPattern["alias"]
+				tLabel = vPattern["label"]
+				
+				tDesc = "Scan all nodes, bind to variable '" + tVar + "'"
+				
+				if tLabel != ""
+					tDesc += " with label '" + tLabel + "'"
+				end
+				
+				xProps = vPattern["props"]
+				if IsList(xProps) and Len(xProps) > 0
+					tDesc += " with properties " + this._FormatProps(xProps)
+				end
+				
+				# Add WHERE condition if present in pattern
+				if StzIsTrue(HasKey(vPattern, "where"))
+					tDesc += " where " + this._ExplainCondition(vPattern["where"], "")
+				end
+				
+				xMatch + tDesc
+				
+			elseif tType = :edge
+				tFrom = vPattern["from"]
+				tTo = vPattern["to"]
+				tLabel = vPattern["label"]
+				
+				tDesc = "Match edges: (" + tFrom + ")-[]->("  + tTo + ")"
+				
+				if tLabel != ""
+					tDesc += " of type '" + tLabel + "'"
+				end
+				
+				# Add WHERE condition if present in pattern
+				if StzIsTrue(HasKey(vPattern, "where"))
+					tDesc += " where " + this._ExplainCondition(vPattern["where"], "")
+				end
+				
+				xMatch + tDesc
+			end
+		end
+		xExplanation + [ ["step", "match"], ["description", xMatch] ]
+	end
+	
+	# Global Where conditions (only if any exist)
+	if Len(@xDefinition["where_conditions"]) > 0
+		xWhere = []
+		nLen = Len(@xDefinition["where_conditions"])
+		for i = 1 to nLen
+			tCondDesc = this._ExplainCondition(@xDefinition["where_conditions"][i], "")
+			xWhere + ("Filter bindings using: " + tCondDesc)
+		end
+		xExplanation + [ ["step", "where"], ["description", xWhere] ]
+	end
+	
+	# Create patterns
+	if Len(@xDefinition["create_patterns"]) > 0
+		xCreate = []
+		nLen = Len(@xDefinition["create_patterns"])
+		for i = 1 to nLen
+			vPattern = @xDefinition["create_patterns"][i]
+			tType = vPattern["type"]
+			
+			if tType = :node
+				xCreate + "Create new node"
+			elseif tType = :edge
+				xCreate + "Create new edge"
+			end
+		end
+		xExplanation + [ ["step", "create"], ["description", xCreate] ]
+	end
+	
+	# Set operations
+	if Len(@xDefinition["set_operations"]) > 0
+		xSet = []
+		nLen = Len(@xDefinition["set_operations"])
+		for i = 1 to nLen
+			xOp = @xDefinition["set_operations"][i]
+			tProp = xOp["property"]
+			xVal = xOp["value"]
+			xSet + ("Set property: " + tProp + " = " + this._FormatValue(xVal))
+		end
+		xExplanation + [ ["step", "set"], ["description", xSet] ]
+	end
+	
+	# Delete targets
+	if Len(@xDefinition["delete_targets"]) > 0
+		xDelete = []
+		nLen = Len(@xDefinition["delete_targets"])
+		for i = 1 to nLen
+			xDelete + ("Delete node: " + @xDefinition["delete_targets"][i])
+		end
+		xExplanation + [ ["step", "delete"], ["description", xDelete] ]
+	end
+	
+	# Select fields
+	if Len(@xDefinition["select_fields"]) > 0
+		xSelect = []
+		
+		if StzIsTrue(@xDefinition["distinct"])
+			xSelect + "Apply DISTINCT filter"
+		end
+		
+		tFields = "Project fields: "
+		nLen = Len(@xDefinition["select_fields"])
+		for i = 1 to nLen
+			xField = @xDefinition["select_fields"][i]
+			
+			if IsString(xField)
+				tFields += String(xField)
+			elseif IsList(xField) and StzIsTrue(HasKey(xField, "alias"))
+				tFields += String(xField["field"]) + " AS " + String(xField["alias"])
+			end
+			
+			if i < nLen
+				tFields += ", "
+			end
+		end
+		xSelect + tFields
+		
+		xExplanation + [ ["step", "select"], ["description", xSelect] ]
+	end
+	
+	# Order by
+	if Len(@xDefinition["order_by"]) > 0
+		tSort = "Sort by: "
+		nLen = Len(@xDefinition["order_by"])
+		for i = 1 to nLen
+			xOrder = @xDefinition["order_by"][i]
+			tSort += String(xOrder["field"]) + " " + StzUpper(xOrder["direction"])
+			if i < nLen
+				tSort += ", "
+			end
+		end
+		xExplanation + [ ["step", "orderby"], ["description", [tSort]] ]
+	end
+	
+	# Skip
+	if @xDefinition["skip"] > 0
+		xExplanation + [ ["step", "skip"], ["description", ["Skip first " + @xDefinition["skip"] + " results"]] ]
+	end
+	
+	# Limit
+	if @xDefinition["limit"] > 0
+		xExplanation + [ ["step", "limit"], ["description", ["Return maximum " + String(@xDefinition["limit"]) + " results"]] ]
+	end
+	
+	return xExplanation
+end
+def _ExplainCondition(pxCondition, ptVarName)
+	if StzIsTrue(@IsFunction(pxCondition))
+		return "Custom function filter"
+	end
+	
+	if not IsList(pxCondition)
+		return "Always true"
+	end
+	
+	tOp = pxCondition["op"]
+	tLeft = pxCondition["left"]
+	xRight = pxCondition["right"]
+	
+	if tOp = :equals
+		return tLeft + " = " + this._FormatValue(xRight)
+		
+	elseif tOp = :gt
+		return tLeft + " > " + this._FormatValue(xRight)
+		
+	elseif tOp = :lt
+		return tLeft + " < " + this._FormatValue(xRight)
+		
+	elseif tOp = :gte
+		return tLeft + " >= " + this._FormatValue(xRight)
+		
+	elseif tOp = :lte
+		return tLeft + " <= " + this._FormatValue(xRight)
+		
+	elseif tOp = :not_equals
+		return tLeft + " != " + this._FormatValue(xRight)
+		
+	elseif tOp = :contains
+		return tLeft + " CONTAINS " + this._FormatValue(xRight)
+		
+	elseif tOp = :startswith
+		return tLeft + " STARTS WITH " + this._FormatValue(xRight)
+		
+	elseif tOp = :endswith
+		return tLeft + " ENDS WITH " + this._FormatValue(xRight)
+		
+	elseif tOp = :and
+		return "(" + this._ExplainCondition(tLeft, "") + " AND " +
+			   this._ExplainCondition(xRight, "") + ")"
+			   
+	elseif tOp = :or
+		return "(" + this._ExplainCondition(tLeft, "") + " OR " +
+			   this._ExplainCondition(xRight, "") + ")"
+			   
+	elseif tOp = :not
+		return "NOT (" + this._ExplainCondition(tLeft, "") + ")"
+		
+	elseif tOp = :in
+		return tLeft + " IN " + this._FormatValue(xRight)
+		
+	elseif tOp = :not_in
+		return tLeft + " NOT IN " + this._FormatValue(xRight)
+	end
+	
+	return "Unknown condition"
+end
+def _FormatProps(xProps)
+	if not IsList(xProps) or Len(xProps) = 0
+		return "{}"
+	end
+	
+	tResult = "{"
+	xKeys = Keys(xProps)
+	nLen = Len(xKeys)
+	
+	for i = 1 to nLen
+		tKey = xKeys[i]
+		tResult += tKey + ": " + this._FormatValue(xProps[tKey])
+		
+		if i < nLen
+			tResult += ", "
+		end
+	end
+	
+	tResult += "}"
+	return tResult
+end
+def _FormatValue(pxValue)
+	if IsString(pxValue)
+		return '"' + pxValue + '"'
+	elseif IsNumber(pxValue)
+		return String(pxValue)
+	elseif IsList(pxValue)
+		tResult = "["
+		nLen = Len(pxValue)
+		for i = 1 to nLen
+			tResult += this._FormatValue(pxValue[i])
+			if i < nLen
+				tResult += ", "
+			end
+		end
+		tResult += "]"
+		return tResult
+	end
+	return "null"
+end
+#----------------------------#
+#  OPENCYPHER IMPORT/EXPORT  #
+#----------------------------#
+
+# Returns the query written as openCypher text: MATCH, WHERE, RETURN, ORDER BY, SKIP, LIMIT, CREATE, SET and DELETE lines.
+#
+#   returns    text, one clause per line
+#   note       the query is not run; the filter operators it writes are =, !=, <, >, <=, >=,
+#              :contains, :startswith, :endswith, :in (IN) and :not_in (NOT (x IN list)), joined
+#              with :and and :or; a text value is written with its quote, backslash, new line,
+#              carriage return and tab escaped
+#   warning    a filter given as a function, and an operator the query does not know, have no
+#              openCypher form: the call raises an error that names the filter's position
+#              (pattern 2, or global filter 1) and the function or operator, and writes no text
+#   see        Explain, Query
+def ToOpenCypher
+	tCypher = ""
+	
+	# MATCH clause
+	if Len(@xDefinition["match_patterns"]) > 0
+		tCypher += "MATCH "
+		nLen = Len(@xDefinition["match_patterns"])
+		
+		for i = 1 to nLen
+			vPattern = @xDefinition["match_patterns"][i]
+			tCypher += this._PatternToCypher(vPattern)
+			
+			if i < nLen
+				tCypher += ", "
+			end
+		end
+		tCypher += Char(10)
+	end
+	
+	# WHERE clause - check both pattern-level and global conditions
+	xWhereConditions = []
+	
+	# Collect WHERE from patterns
+	if Len(@xDefinition["match_patterns"]) > 0
+		nLen = Len(@xDefinition["match_patterns"])
+		for i = 1 to nLen
+			vPattern = @xDefinition["match_patterns"][i]
+			if StzIsTrue(HasKey(vPattern, "where"))
+				xWhereConditions + this._ConditionToCypher(vPattern["where"], "pattern " + String(i))
+			end
+		end
+	end
+	
+	# Add global WHERE conditions
+	nLen = Len(@xDefinition["where_conditions"])
+	for i = 1 to nLen
+		xWhereConditions + this._ConditionToCypher(@xDefinition["where_conditions"][i], "global filter " + String(i))
+	end
+	
+	# Output WHERE clause if any conditions exist
+	if Len(xWhereConditions) > 0
+		tCypher += "WHERE "
+		nLen = Len(xWhereConditions)
+		for i = 1 to nLen
+			tCypher += xWhereConditions[i]
+			if i < nLen
+				tCypher += " AND "
+			end
+		end
+		tCypher += Char(10)
+	end
+	
+	# CREATE clause
+	if Len(@xDefinition["create_patterns"]) > 0
+		tCypher += "CREATE "
+		nLen = Len(@xDefinition["create_patterns"])
+		
+		for i = 1 to nLen
+			vPattern = @xDefinition["create_patterns"][i]
+			tCypher += this._PatternToCypher(vPattern)
+			
+			if i < nLen
+				tCypher += ", "
+			end
+		end
+		tCypher += Char(10)
+	end
+	
+	# SET clause
+	if Len(@xDefinition["set_operations"]) > 0
+		tCypher += "SET "
+		nLen = Len(@xDefinition["set_operations"])
+		
+		for i = 1 to nLen
+			xOp = @xDefinition["set_operations"][i]
+			tProp = xOp["property"]
+			xVal = xOp["value"]
+			tCypher += tProp + " = " + this._ValueToCypher(xVal)
+			
+			if i < nLen
+				tCypher += ", "
+			end
+		end
+		tCypher += Char(10)
+	end
+	
+	# DELETE clause
+	if Len(@xDefinition["delete_targets"]) > 0
+		tCypher += "DELETE "
+		tCypher += JoinXT(@xDefinition["delete_targets"], ", ")
+		tCypher += Char(10)
+	end
+	
+	# RETURN clause
+	if Len(@xDefinition["select_fields"]) > 0
+		tCypher += "RETURN "
+		if StzIsTrue(@xDefinition["distinct"])
+			tCypher += "DISTINCT "
+		end
+		
+		nLen = Len(@xDefinition["select_fields"])
+		for i = 1 to nLen
+			xField = @xDefinition["select_fields"][i]
+			
+			if IsString(xField)
+				tCypher += String(xField)
+			elseif IsList(xField) and StzIsTrue(HasKey(xField, "alias"))
+				tCypher += String(xField["field"]) + " AS " + String(xField["alias"])
+			end
+			
+			if i < nLen
+				tCypher += ", "
+			end
+		end
+		tCypher += Char(10)
+	end
+	
+	# ORDER BY clause
+	if Len(@xDefinition["order_by"]) > 0
+		tCypher += "ORDER BY "
+		nLen = Len(@xDefinition["order_by"])
+		for i = 1 to nLen
+			xOrder = @xDefinition["order_by"][i]
+			tCypher += String(xOrder["field"]) + " " + Upper(xOrder["direction"])
+			if i < nLen
+				tCypher += ", "
+			end
+		end
+		tCypher += Char(10)
+	end
+	
+	# SKIP clause
+	if @xDefinition["skip"] > 0
+		tCypher += "SKIP " + @xDefinition["skip"] + Char(10)
+	end
+	
+	# LIMIT clause
+	if @xDefinition["limit"] > 0
+		tCypher += "LIMIT " + String(@xDefinition["limit"]) + Char(10)
+	end
+	
+	return tCypher
+end
+def _PatternToCypher(vPattern)
+	tType = vPattern["type"]
+	
+	if tType = :node
+		tVar = vPattern["alias"]
+		tLabel = vPattern["label"]
+		xProps = vPattern["props"]
+		
+		tResult = "(" + tVar
+		
+		if tLabel != ""
+			tResult += ":" + tLabel
+		end
+		
+		if IsList(xProps) and Len(xProps) > 0
+			tResult += " " + this._PropsToCypher(xProps)
+		end
+		
+		tResult += ")"
+		return tResult
+		
+	elseif tType = :edge
+		tFrom = vPattern["from"]
+		tTo = vPattern["to"]
+		tLabel = vPattern["label"]
+		xProps = vPattern["props"]
+		
+		tResult = "(" + tFrom + ")-["
+		
+		if tLabel != ""
+			tResult += ":" + tLabel
+		end
+		
+		if IsList(xProps) and Len(xProps) > 0
+			tResult += " " + this._PropsToCypher(xProps)
+		end
+		
+		tResult += "]->("
+		tResult += tTo + ")"
+		return tResult
+	end
+	
+	return ""
+end
+def _ConditionToCypher(pxCondition, ptAt)
+	if StzIsTrue(@IsFunction(pxCondition))
+		tFn = "an anonymous function"
+		if IsString(pxCondition) and Len(pxCondition) <= 40
+			tFn = "the function " + pxCondition
+		end
+		StzRaise("ToOpenCypher cannot write the filter of " + ptAt + ": it is " + tFn + ", which has no openCypher form!")
+	end
+	
+	if not IsList(pxCondition)
+		StzRaise("ToOpenCypher cannot write the filter of " + ptAt + ": it is not a condition!")
+	end
+	
+	tOp = pxCondition["op"]
+	xLeft = pxCondition["left"]
+	xRight = pxCondition["right"]
+	
+	if tOp = :equals
+		return xLeft + " = " + this._ValueToCypher(xRight)
+		
+	elseif tOp = :gt
+		return xLeft + " > " + this._ValueToCypher(xRight)
+		
+	elseif tOp = :lt
+		return xLeft + " < " + this._ValueToCypher(xRight)
+		
+	elseif tOp = :gte
+		return xLeft + " >= " + this._ValueToCypher(xRight)
+		
+	elseif tOp = :lte
+		return xLeft + " <= " + this._ValueToCypher(xRight)
+		
+	elseif tOp = :not_equals
+		return xLeft + " <> " + this._ValueToCypher(xRight)
+		
+	elseif tOp = :contains
+		return xLeft + " CONTAINS " + this._ValueToCypher(xRight)
+		
+	elseif tOp = :startswith
+		return xLeft + " STARTS WITH " + this._ValueToCypher(xRight)
+		
+	elseif tOp = :endswith
+		return xLeft + " ENDS WITH " + this._ValueToCypher(xRight)
+		
+	elseif tOp = :and
+		return "(" + this._ConditionToCypher(xLeft, ptAt) + " AND " + 
+			   this._ConditionToCypher(xRight, ptAt) + ")"
+			   
+	elseif tOp = :or
+		return "(" + this._ConditionToCypher(xLeft, ptAt) + " OR " + 
+			   this._ConditionToCypher(xRight, ptAt) + ")"
+			   
+	elseif tOp = :not
+		return "NOT " + this._ConditionToCypher(xLeft, ptAt)
+		
+	elseif tOp = :in
+		return xLeft + " IN " + this._ValueToCypher(xRight)
+		
+	elseif tOp = :not_in
+		return "NOT (" + String(xLeft) + " IN " + this._ValueToCypher(xRight) + ")"
+	end
+	
+	tOpName = "of a type other than text"
+	if IsString(tOp)
+		tOpName = tOp
+	end
+	StzRaise("ToOpenCypher cannot write the filter of " + ptAt + ": the operator " + tOpName + " has no openCypher form!")
+end
+def _PropsToCypher(xProps)
+	tResult = "{"
+	xKeys = Keys(xProps)
+	nLen = Len(xKeys)
+	
+	for i = 1 to nLen
+		tKey = xKeys[i]
+		tResult += tKey + ": " + this._ValueToCypher(xProps[tKey])
+		
+		if i < nLen
+			tResult += ", "
+		end
+	end
+	
+	tResult += "}"
+	return tResult
+end
+def _ValueToCypher(pxValue)
+	if IsString(pxValue)
+		tText = StzReplace(pxValue, Char(92), Char(92) + Char(92))
+		tText = StzReplace(tText, Char(34), Char(92) + Char(34))
+		tText = StzReplace(tText, Char(10), Char(92) + "n")
+		tText = StzReplace(tText, Char(13), Char(92) + "r")
+		tText = StzReplace(tText, Char(9), Char(92) + "t")
+		return '"' + tText + '"'
+	elseif IsNumber(pxValue)
+		return String(pxValue)
+	elseif IsList(pxValue)
+		tResult = "["
+		nLen = Len(pxValue)
+		for i = 1 to nLen
+			tResult += this._ValueToCypher(pxValue[i])
+			if i < nLen
+				tResult += ", "
+			end
+		end
+		tResult += "]"
+		return tResult
+	end
+	return "null"
+end
+end

@@ -402,25 +402,25 @@ ok
 
 # Loading files related to the GRAPH module
 
-    load "graph/stzGraph.ring"
-    load "graph/stzGraphRule.ring"
+    load "graph/stzGraph.haro"
+    load "graph/stzGraphRule.haro"
     # stzCodeRule IS-A stzGraphRule, so it loads AFTER it -- though it lives in
     # meta/ (StzCheckCode, in meta/stzCodeRules.ring, builds it only at runtime).
-    load "graph/stzRuleReport.ring"
+    load "graph/stzRuleReport.haro"
     # THE META LAYER -- rules that state what they GOVERN, and the checks
     # that a rule cannot run on itself. After stzRuleReport because the
     # governance emits its findings in that gate's shape.
-    load "graph/stzPlasticRule.ring"
-    load "graph/stzPlasticGovernance.ring"
+    load "graph/stzPlasticRule.haro"
+    load "graph/stzPlasticGovernance.haro"
     load "graph/stzPlasticRules.ring"
     load "meta/stzCodeRule.haro"
 
-    load "graph/stzGraphQuery.ring"
-    load "graph/stzGraphView.ring"
+    load "graph/stzGraphQuery.haro"
+    load "graph/stzGraphView.haro"
 
-    load "graph/stzGraphPlanner.ring"
-    load "graph/stzGraphGoal.ring"
-    load "graph/stzKnowledgeGraph.ring"
+    load "graph/stzGraphPlanner.haro"
+    load "graph/stzGraphGoal.haro"
+    load "graph/stzKnowledgeGraph.haro"
 
     load "graph/stzNotation.ring"
     load "graph/stzDiagram.ring"

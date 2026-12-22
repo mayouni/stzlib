@@ -4976,7 +4976,7 @@ end
 	def InsertCol(xN, pxColData)
 		if CheckingParams()
 			if IsList(xN) and IsOneOfTheseNamedParamsList(xN,[
-					:xt, :before,
+					:at, :before,
 					:atposition, :beforeposition,
 					:atpositions, :beforepositions
 				])
@@ -5174,7 +5174,7 @@ end
 	def InsertRow(xN, pxRowData)
 		if CheckingParams()
 			if IsList(xN) and IsOneOfTheseNamedParamsList(xN,[
-					:xt, :before,
+					:at, :before,
 					:atposition, :beforeposition,
 					:atpositions, :beforepositions
 				])
@@ -8466,7 +8466,7 @@ end
 
 			oTemp = Q(pxCellValueOrSubValue)
 
-			if StzIsTrue(IsOneOfTheseNamedParamsList(pxCellValueOrSubValue,[ :value, :cell, :xCellValue ]))
+			if StzIsTrue(IsOneOfTheseNamedParamsList(pxCellValueOrSubValue,[ :value, :cell, :cellvalue ]))
 
 				bValue = true
 				bSubValue = false

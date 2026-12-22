@@ -110,7 +110,7 @@ class stzListSplits from stzObject
 		if IsList(pxItemOrPos)
 
 			if Len(pxItemOrPos) = 2 and IsString(pxItemOrPos[1]) and
-			   ( pxItemOrPos[1] = :xt or
+			   ( pxItemOrPos[1] = :at or
 			     pxItemOrPos[1] = :atposition )
 
 				return this.SplitAtCS(pxItemOrPos[2], pxCaseSensitive)

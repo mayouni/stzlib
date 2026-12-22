@@ -106,7 +106,7 @@ class stzListInserter from stzObject
 		if IsList(pxWhere)
 
 			if IsOneOfTheseNamedParamsList(pxWhere, [
-				:xt, :atposition, :before, :beforeposition ])
+				:at, :atposition, :before, :beforeposition ])
 
 				this.InsertBefore(pxWhere[2], pxItem)
 				return

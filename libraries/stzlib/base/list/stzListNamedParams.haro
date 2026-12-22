@@ -1084,14 +1084,14 @@ class stzListNamedParams from stzObject
 			:removethissubstringbefore,:removethissubstringafter,
 			:removethischarbefore,:removethischarbefore,
 			:removethisbound, :removethisboundingsubstring,
-			:casesensitive, :ts ])
+			:casesensitive, :cs ])
 			#NOTE: I've decided to keep CS as a suffix in the function
 			# name and never use it as an internal option...
 			#--> more simple mental model to keep things memprable
 
 			if StzIsTrue(this.ToStzHashList())
 				.KeysQRT(:stzlistofstrings)
-				.ContainsBothCS(:casesensitive, :ts, 0)
+				.ContainsBothCS(:casesensitive, :cs, 0)
 
 				StzRaise("Incorrect format! :CaseSensitive and :CS can not be used both in the same time")
 			end
@@ -1232,7 +1232,7 @@ class stzListNamedParams from stzObject
 			:eachchar,
 
 			:casesensitive,
-			:ts,
+			:cs,
 
 			:numbered,
 			:spacified,
@@ -2505,7 +2505,7 @@ class stzListNamedParams from stzObject
 			return 0
 		end
 
-		if not ( xContent[1] = :casesensitive or xContent[1] = :ts )
+		if not ( xContent[1] = :casesensitive or xContent[1] = :cs )
 			return 0
 		end
 
@@ -2896,7 +2896,7 @@ class stzListNamedParams from stzObject
 	end
 	def IsAsNamedParam
 		if this.NumberOfItems() = 2 and
-		   ( IsString(this.Item(1)) and  this.Item(1) = :xs )
+		   ( IsString(this.Item(1)) and  this.Item(1) = :as )
 
 			return 1
 
@@ -6922,7 +6922,7 @@ class stzListNamedParams from stzObject
 	end
 	def IsAtNamedParam
 		if this.NumberOfItems() = 2 and
-		   IsString(this.Item(1)) and this.Item(1) = :xt
+		   IsString(this.Item(1)) and this.Item(1) = :at
 			return 1
 
 		else
@@ -14217,7 +14217,7 @@ class stzListNamedParams from stzObject
 	def IsAtOrAtThisPositionNamedParam
 		if this.NumberOfItems() = 2 and
 		   IsString(this.Item(1)) and
-		   ( this.Item(1) = :xt or this.Item(1) = :aththisposition )
+		   ( this.Item(1) = :at or this.Item(1) = :aththisposition )
 
 			return 1
 

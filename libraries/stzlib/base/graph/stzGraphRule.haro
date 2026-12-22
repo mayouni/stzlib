@@ -12,13 +12,13 @@
 #  RULE CONTAINER  #
 #------------------#
 
-$aGraphRules = [
-	:dag = [],
-	:semantic = [],
-	:structural = [],
-	:reachability = [],
-	:completeness = [],
-	:bottleneck = []
+$vGraphRules = [
+	[:dag, []],
+	[:semantic, []],
+	[:structural, []],
+	[:reachability, []],
+	[:completeness, []],
+	[:bottleneck, []]
 ]
 
 # The .stzrulf files already loaded into this process.
@@ -31,7 +31,7 @@ $aGraphRules = [
 # keeps this list; the key is the path as spelled, so the same file reached by
 # two different spellings would still double-load.
 
-$acStzRulfLoaded = []
+$vtStzRulfLoaded = []
 
 #=======================#
 #  DEFAULT GRAPH RULES  #
@@ -49,28 +49,28 @@ $acStzRulfLoaded = []
 
 # DAG rules
 RegisterRule(:dag, "no_cycles_Constraint", [
-	:type = :Constraint,
-	:function = ConstraintFunc_NoCycles(),
-	:params = [],
-	:message = "Operation would create a cycle",
-	:severity = :error
+	[:type, :constraint],
+	[:function, ConstraintFunc_NoCycles()],
+	[:params, []],
+	[:message, "Operation would create a cycle"],
+	[:severity, :error]
 ])
 
 RegisterRule(:dag, "acyclic_state", [
-	:type = :Validation,
-	:function = ValidationFunc_IsAcyclic(),
-	:params = [],
-	:message = "Graph must be acyclic",
-	:severity = :error
+	[:type, :validation],
+	[:function, ValidationFunc_IsAcyclic()],
+	[:params, []],
+	[:message, "Graph must be acyclic"],
+	[:severity, :error]
 ])
 
 # Reachability rules
 RegisterRule(:reachability, "all_connected", [
-	:type = :Validation,
-	:function = ValidationFunc_IsConnected(),
-	:params = [],
-	:message = "Graph must be fully connected",
-	:severity = :warning
+	[:type, :validation],
+	[:function, ValidationFunc_IsConnected()],
+	[:params, []],
+	[:message, "Graph must be fully connected"],
+	[:severity, :warning]
 ])
 
 # Completeness rules
@@ -86,334 +86,334 @@ RegisterRule(:reachability, "all_connected", [
 # is left dangling. Nothing stopped being checked -- :bottleneck joined
 # $acGraphDefaultValidators, so a default Validate() still runs it.
 RegisterRule(:completeness, "no_orphan_nodes", [
-	:type = :Validation,
-	:function = ValidationFunc_NoOrphanNodes(),
-	:params = [],
-	:message = "Graph contains orphan nodes (no incoming and no outgoing edge)",
-	:severity = :warning
+	[:type, :validation],
+	[:function, ValidationFunc_NoOrphanNodes()],
+	[:params, []],
+	[:message, "Graph contains orphan nodes (no incoming and no outgoing edge)"],
+	[:severity, :warning]
 ])
 
 # Bottleneck rules
 RegisterRule(:bottleneck, "no_bottlenecks", [
-	:type = :Validation,
-	:function = ValidationFunc_NoBottlenecks(),
-	:params = [],
-	:message = "Graph contains bottleneck nodes",
-	:severity = :warning
+	[:type, :validation],
+	[:function, ValidationFunc_NoBottlenecks()],
+	[:params, []],
+	[:message, "Graph contains bottleneck nodes"],
+	[:severity, :warning]
 ])
 
 #-------------#
 #  FUNCTIONS  #
 #-------------#
 
-func StzGraphRules()
-	return $aGraphRules
-
-	func GraphRules()
+func StzGraphRules
+	return $vGraphRules
+end
+	func GraphRules
 		return StzGraphRules()
+	end
+func StzRegisterRule(pxRuleGroup, ptRuleName, pxRuleDefinition)
+	if StzIsTrue(CheckParams())
+		if IsList(pxRuleGroup) and IsInGroupNamedParamList(pxRuleGroup)
+			pxRuleGroup = pxRuleGroup[2]
+		end
+	end
 
-func StzRegisterRule(pcRuleGroup, pcRuleName, paRuleDefinition)
-	if CheckParams()
-		if isList(pcRuleGroup) and IsInGroupNamedParamList(pcRuleGroup)
-			pcRuleGroup = pcRuleGroup[2]
-		ok
-	ok
+	if not StzIsTrue(HasKey($vGraphRules, pxRuleGroup))
+		$vGraphRules[pxRuleGroup] = []
+	end
 
-	if NOT HasKey($aGraphRules, pcRuleGroup)
-		$aGraphRules[pcRuleGroup] = []
-	ok
-
-	_aRule_ = [
-		:name = UPPER(pcRuleName),
-		:type = paRuleDefinition[:type],
-		:function = paRuleDefinition[:function],
-		:params = paRuleDefinition[:params],
-		:message = paRuleDefinition[:message],
-		:severity = paRuleDefinition[:severity]
+	xRule = [
+		[:name, Upper(ptRuleName)],
+		[:type, pxRuleDefinition[:type]],
+		[:function, pxRuleDefinition[:function]],
+		[:params, pxRuleDefinition[:params]],
+		[:message, pxRuleDefinition[:message]],
+		[:severity, pxRuleDefinition[:severity]]
 	]
 
-	$aGraphRules[pcRuleGroup] + _aRule_
-
-	func RegisterRule(pcRuleGroup, pcRuleName, paRuleDefinition)
-		StzRegisterRule(pcRuleGroup, pcRuleName, paRuleDefinition)
-
-	func RegisterRuleInGroup(pcRuleGroup, pcRuleName, paRuleDefinition)
-		StzRegisterRule(pcRuleGroup, pcRuleName, paRuleDefinition)
-
-func StzGetRule(pcRuleGroup, pcRuleName)
-	pcRuleName = UPPER(pcRuleName)
-	if HasKey($aGraphRules, pcRuleGroup)
-		_aRules_ = $aGraphRules[pcRuleGroup]
-		_nLen_ = len(_aRules_)
-		for i = 1 to _nLen_
-			if _aRules_[i][:name] = pcRuleName
-				return _aRules_[i]
-			ok
-		next
-	ok
-	stzraise("Inexistant rule!")
-
-	func GetRule(pcRuleGroup, pcRuleName)
-		return StzGetRule(pcRuleGroup, pcRuleName)
-
+	$vGraphRules[pxRuleGroup] + xRule
+end
+	func RegisterRule(pxRuleGroup, ptRuleName, pxRuleDefinition)
+		StzRegisterRule(pxRuleGroup, ptRuleName, pxRuleDefinition)
+	end
+	func RegisterRuleInGroup(pxRuleGroup, ptRuleName, pxRuleDefinition)
+		StzRegisterRule(pxRuleGroup, ptRuleName, pxRuleDefinition)
+	end
+func StzGetRule(pxRuleGroup, ptRuleName)
+	ptRuleName = Upper(ptRuleName)
+	if StzIsTrue(HasKey($vGraphRules, pxRuleGroup))
+		xRules = $vGraphRules[pxRuleGroup]
+		nLen = Len(xRules)
+		for i = 1 to nLen
+			if xRules[i][:name] = ptRuleName
+				return xRules[i]
+			end
+		end
+	end
+	StzRaise("Inexistant rule!")
+end
+	func GetRule(pxRuleGroup, ptRuleName)
+		return StzGetRule(pxRuleGroup, ptRuleName)
+	end
 #-------------------------------------------------#
 #  BUILT-IN RULE FUNCTIONS : Derivation  #
 #-------------------------------------------------#
 
-func DerivationFunc_Transitivity()
-	return func(oGraph, paRuleParams) {
-		_aNewEdges_ = []
-		_aEdges_ = oGraph.Edges()
-		_nLen1_ = len(_aEdges_)
+func DerivationFunc_Transitivity
+	return func(oGraph, pxRuleParams) {
+		xNewEdges = []
+		xEdges = oGraph.Edges()
+		nLen1 = Len(xEdges)
 		
-		for i = 1 to _nLen1_
-			_aEdge1_ = _aEdges_[i]
-			_nLen2_ = len(_aEdges_)
+		for i = 1 to nLen1
+			xEdge1 = xEdges[i]
+			nLen2 = Len(xEdges)
 			
-			for j = 1 to _nLen2_
-				_aEdge2_ = _aEdges_[j]
+			for j = 1 to nLen2
+				xEdge2 = xEdges[j]
 				
-				if _aEdge1_[:to] = _aEdge2_[:from]
-					_cFrom_ = _aEdge1_[:from]
-					_cTo_ = _aEdge2_[:to]
+				if xEdge1[:to] = xEdge2[:from]
+					tFrom = xEdge1[:from]
+					tTo = xEdge2[:to]
 					
-					if NOT oGraph.EdgeExists(_cFrom_, _cTo_) and _cFrom_ != _cTo_
-						_aNewEdges_ + [_cFrom_, _cTo_, "(transitive)", [:derived = 1]]
-					ok
-				ok
-			next
-		next
+					if not StzIsTrue(oGraph.EdgeExists(tFrom, tTo)) and tFrom != tTo
+						xNewEdges + [tFrom, tTo, "(transitive)", [[:derived, 1]]]
+					end
+				end
+			end
+		end
 		
-		return _aNewEdges_
+		return xNewEdges
 	}
-
-func DerivationFunc_Symmetry()
-	return func(oGraph, paRuleParams) {
-		_aNewEdges_ = []
-		_aEdges_ = oGraph.Edges()
-		_nLen_ = len(_aEdges_)
+end
+func DerivationFunc_Symmetry
+	return func(oGraph, pxRuleParams) {
+		xNewEdges = []
+		xEdges = oGraph.Edges()
+		nLen = Len(xEdges)
 		
-		for i = 1 to _nLen_
-			_aEdge_ = _aEdges_[i]
-			if NOT oGraph.EdgeExists(_aEdge_[:to], _aEdge_[:from])
-				_aNewEdges_ + [_aEdge_[:to], _aEdge_[:from], "(symmetric)", [:derived = 1]]
-			ok
-		next
+		for i = 1 to nLen
+			xEdge = xEdges[i]
+			if not StzIsTrue(oGraph.EdgeExists(xEdge[:to], xEdge[:from]))
+				xNewEdges + [xEdge[:to], xEdge[:from], "(symmetric)", [[:derived, 1]]]
+			end
+		end
 		
-		return _aNewEdges_
+		return xNewEdges
 	}
-
-func DerivationFunc_Hierarchy()
-	return func(oGraph, paRuleParams) {
-		_cProp_ = paRuleParams[:property]
-		_cOrder_ = paRuleParams[:order]
+end
+func DerivationFunc_Hierarchy
+	return func(oGraph, pxRuleParams) {
+		tProp = pxRuleParams[:property]
+		tOrder = pxRuleParams[:order]
 		
-		_aNewEdges_ = []
-		_aEdges_ = oGraph.Edges()
-		_nLen1_ = len(_aEdges_)
+		xNewEdges = []
+		xEdges = oGraph.Edges()
+		nLen1 = Len(xEdges)
 		
-		for i = 1 to _nLen1_
-			_aEdge1_ = _aEdges_[i]
-			_nLen2_ = len(_aEdges_)
+		for i = 1 to nLen1
+			xEdge1 = xEdges[i]
+			nLen2 = Len(xEdges)
 			
-			for j = 1 to _nLen2_
-				_aEdge2_ = _aEdges_[j]
+			for j = 1 to nLen2
+				xEdge2 = xEdges[j]
 				
-				if _aEdge1_[:to] = _aEdge2_[:from]
-					_cFrom_ = _aEdge1_[:from]
-					_cMid_ = _aEdge1_[:to]
-					_cTo_ = _aEdge2_[:to]
+				if xEdge1[:to] = xEdge2[:from]
+					tFrom = xEdge1[:from]
+					tMid = xEdge1[:to]
+					tTo = xEdge2[:to]
 					
-					if NOT oGraph.EdgeExists(_cFrom_, _cTo_) and _cFrom_ != _cTo_
-						pFromVal = oGraph.NodeProperty(_cFrom_, _cProp_)
-						pMidVal = oGraph.NodeProperty(_cMid_, _cProp_)
-						pToVal = oGraph.NodeProperty(_cTo_, _cProp_)
+					if not StzIsTrue(oGraph.EdgeExists(tFrom, tTo)) and tFrom != tTo
+						xFromVal = oGraph.NodeProperty(tFrom, tProp)
+						xMidVal = oGraph.NodeProperty(tMid, tProp)
+						xToVal = oGraph.NodeProperty(tTo, tProp)
 						
-						_bValid_ = 0
-						if _cOrder_ = :ascending
-							_bValid_ = (pFromVal < pMidVal and pMidVal < pToVal)
-						but _cOrder_ = :descending
-							_bValid_ = (pFromVal > pMidVal and pMidVal > pToVal)
-						ok
+						bValid = false
+						if tOrder = :ascending
+							bValid = (xFromVal < xMidVal and xMidVal < xToVal)
+						elseif tOrder = :descending
+							bValid = (xFromVal > xMidVal and xMidVal > xToVal)
+						end
 						
-						if _bValid_
-							_aNewEdges_ + [_cFrom_, _cTo_, "(hierarchy)", [:derived = 1]]
-						ok
-					ok
-				ok
-			next
-		next
+						if bValid
+							xNewEdges + [tFrom, tTo, "(hierarchy)", [[:derived, 1]]]
+						end
+					end
+				end
+			end
+		end
 		
-		return _aNewEdges_
+		return xNewEdges
 	}
-
+end
 #-------------------------------------------#
 #  BUILT-IN RULE FUNCTIONS : Constraint  #
 #-------------------------------------------#
 
-func ConstraintFunc_NoSelfLoop()
-	return func(oGraph, paRuleParams, paOperationParams) {
-		if HasKey(paOperationParams, :from) and HasKey(paOperationParams, :to)
-			if paOperationParams[:from] = paOperationParams[:to]
+func ConstraintFunc_NoSelfLoop
+	return func(oGraph, pxRuleParams, pxOperationParams) {
+		if StzIsTrue(HasKey(pxOperationParams, :from)) and StzIsTrue(HasKey(pxOperationParams, :to))
+			if pxOperationParams[:from] = pxOperationParams[:to]
 				return [1, "Self-loops not allowed"]
-			ok
-		ok
+			end
+		end
 		return [0, ""]
 	}
-
-func ConstraintFunc_MaxDegree()
-	return func(oGraph, paRuleParams, paOperationParams) {
-		_nMax_ = paRuleParams[:max]
+end
+func ConstraintFunc_MaxDegree
+	return func(oGraph, pxRuleParams, pxOperationParams) {
+		nMax = pxRuleParams[:max]
 		
-		if HasKey(paOperationParams, :node)
-			_cNode_ = paOperationParams[:node]
-			if oGraph.NodeExists(_cNode_)
-				_nDegree_ = len(oGraph.Neighbors(_cNode_)) + len(oGraph.Incoming(_cNode_))
-				if _nDegree_ >= _nMax_
-					return [1, "Node exceeds max degree of " + _nMax_]
-				ok
-			ok
-		ok
+		if StzIsTrue(HasKey(pxOperationParams, :node))
+			tNode = pxOperationParams[:node]
+			if StzIsTrue(oGraph.NodeExists(tNode))
+				nDegree = Len(oGraph.Neighbors(tNode)) + Len(oGraph.Incoming(tNode))
+				if nDegree >= nMax
+					return [1, "Node exceeds max degree of " + String(nMax)]
+				end
+			end
+		end
 		return [0, ""]
 	}
-
-func ConstraintFunc_NoCycles()
-	return func(oGraph, paRuleParams, paOperationParams) {
-		if HasKey(paOperationParams, :from) and HasKey(paOperationParams, :to)
-			_cFrom_ = paOperationParams[:from]
-			_cTo_ = paOperationParams[:to]
+end
+func ConstraintFunc_NoCycles
+	return func(oGraph, pxRuleParams, pxOperationParams) {
+		if StzIsTrue(HasKey(pxOperationParams, :from)) and StzIsTrue(HasKey(pxOperationParams, :to))
+			tFrom = pxOperationParams[:from]
+			tTo = pxOperationParams[:to]
 			
-			if oGraph.PathExists(_cTo_, _cFrom_)
+			if StzIsTrue(oGraph.PathExists(tTo, tFrom))
 				return [1, "Would create a cycle"]
-			ok
-		ok
+			end
+		end
 		return [0, ""]
 	}
-
-func ConstraintFunc_Separation()
-	return func(oGraph, paRuleParams, paOperationParams) {
-		_cProp_ = paRuleParams[:property]
-		_aValues_ = paRuleParams[:values]
+end
+func ConstraintFunc_Separation
+	return func(oGraph, pxRuleParams, pxOperationParams) {
+		tProp = pxRuleParams[:property]
+		xValues = pxRuleParams[:values]
 		
-		if HasKey(paOperationParams, :from) and HasKey(paOperationParams, :to)
-			_cFrom_ = paOperationParams[:from]
-			_cTo_ = paOperationParams[:to]
+		if StzIsTrue(HasKey(pxOperationParams, :from)) and StzIsTrue(HasKey(pxOperationParams, :to))
+			tFrom = pxOperationParams[:from]
+			tTo = pxOperationParams[:to]
 			
-			if oGraph.NodeExists(_cFrom_) and oGraph.NodeExists(_cTo_)
-				pFromVal = oGraph.NodeProperty(_cFrom_, _cProp_)
-				pToVal = oGraph.NodeProperty(_cTo_, _cProp_)
+			if StzIsTrue(oGraph.NodeExists(tFrom)) and StzIsTrue(oGraph.NodeExists(tTo))
+				xFromVal = oGraph.NodeProperty(tFrom, tProp)
+				xToVal = oGraph.NodeProperty(tTo, tProp)
 				
-				_nLen_ = len(_aValues_)
-				_bFromRestricted_ = 0
-				_bToRestricted_ = 0
+				nLen = Len(xValues)
+				bFromRestricted = false
+				bToRestricted = false
 				
-				for i = 1 to _nLen_
-					if pFromVal = _aValues_[i]
-						_bFromRestricted_ = 1
-					ok
-					if pToVal = _aValues_[i]
-						_bToRestricted_ = 1
-					ok
-				next
+				for i = 1 to nLen
+					if xFromVal = xValues[i]
+						bFromRestricted = true
+					end
+					if xToVal = xValues[i]
+						bToRestricted = true
+					end
+				end
 				
-				if _bFromRestricted_ and _bToRestricted_
+				if bFromRestricted and bToRestricted
 					return [1, "Separation of duties violation"]
-				ok
-			ok
-		ok
+				end
+			end
+		end
 		return [0, ""]
 	}
-
-func ConstraintFunc_PropertyMismatch()
-	return func(oGraph, paRuleParams, paOperationParams) {
-		_cProp_ = paRuleParams[:property]
-		_cOp_ = paRuleParams[:operator]
-		pVal = paRuleParams[:value]
+end
+func ConstraintFunc_PropertyMismatch
+	return func(oGraph, pxRuleParams, pxOperationParams) {
+		tProp = pxRuleParams[:property]
+		tOp = pxRuleParams[:operator]
+		xVal = pxRuleParams[:value]
 		
-		if HasKey(paOperationParams, :from) and HasKey(paOperationParams, :to)
-			_cFrom_ = paOperationParams[:from]
-			_cTo_ = paOperationParams[:to]
+		if StzIsTrue(HasKey(pxOperationParams, :from)) and StzIsTrue(HasKey(pxOperationParams, :to))
+			tFrom = pxOperationParams[:from]
+			tTo = pxOperationParams[:to]
 			
-			if oGraph.NodeExists(_cFrom_)
-				pActual = oGraph.NodeProperty(_cFrom_, _cProp_)
+			if StzIsTrue(oGraph.NodeExists(tFrom))
+				xActual = oGraph.NodeProperty(tFrom, tProp)
 				
-				_bMismatch_ = 0
-				if _cOp_ = "!="
-					_bMismatch_ = (pActual = pVal)
-				but _cOp_ = "="
-					_bMismatch_ = (pActual != pVal)
-				but _cOp_ = ">"
-					_bMismatch_ = (pActual <= pVal)
-				but _cOp_ = "<"
-					_bMismatch_ = (pActual >= pVal)
-				ok
+				bMismatch = false
+				if tOp = "!="
+					bMismatch = (xActual = xVal)
+				elseif tOp = "="
+					bMismatch = (xActual != xVal)
+				elseif tOp = ">"
+					bMismatch = (xActual <= xVal)
+				elseif tOp = "<"
+					bMismatch = (xActual >= xVal)
+				end
 				
-				if _bMismatch_
+				if bMismatch
 					return [1, "Property constraint violated"]
-				ok
-			ok
-		ok
+				end
+			end
+		end
 		return [0, ""]
 	}
-
+end
 #------------------------------------------#
 #  BUILT-IN RULE FUNCTIONS : OnValidation  #
 #------------------------------------------#
 
-func ValidationFunc_IsAcyclic()
-	return func(oGraph, paRuleParams) {
-		if oGraph.HasCyclicDependencies()
+func ValidationFunc_IsAcyclic
+	return func(oGraph, pxRuleParams) {
+		if StzIsTrue(oGraph.HasCyclicDependencies())
 			return [0, "Graph contains cycles"]
-		ok
+		end
 		return [1, ""]
 	}
-
-func ValidationFunc_IsConnected()
-	return func(oGraph, paRuleParams) {
-		if NOT oGraph.IsConnected()
+end
+func ValidationFunc_IsConnected
+	return func(oGraph, pxRuleParams) {
+		if not StzIsTrue(oGraph.IsConnected())
 			return [0, "Graph is not connected"]
-		ok
+		end
 		return [1, ""]
 	}
-
-func ValidationFunc_MaxNodes()
-	return func(oGraph, paRuleParams) {
-		_nMax_ = paRuleParams[:max]
+end
+func ValidationFunc_MaxNodes
+	return func(oGraph, pxRuleParams) {
+		nMax = pxRuleParams[:max]
 		
-		if oGraph.NodeCount() > _nMax_
-			return [0, "Exceeds maximum of " + _nMax_ + " nodes"]
-		ok
+		if oGraph.NodeCount() > nMax
+			return [0, "Exceeds maximum of " + String(nMax) + " nodes"]
+		end
 		return [1, ""]
 	}
-
-func ValidationFunc_DensityRange()
-	return func(oGraph, paRuleParams) {
-		_nMin_ = paRuleParams[:min]
-		_nMax_ = paRuleParams[:max]
+end
+func ValidationFunc_DensityRange
+	return func(oGraph, pxRuleParams) {
+		nMin = pxRuleParams[:min]
+		nMax = pxRuleParams[:max]
 		
-		_nDensity_ = oGraph.Density()
-		if _nDensity_ < _nMin_ or _nDensity_ > _nMax_
-			return [0, "Density " + _nDensity_ + " outside range [" + _nMin_ + "," + _nMax_ + "]"]
-		ok
+		nDensity = oGraph.Density()
+		if nDensity < nMin or nDensity > nMax
+			return [0, "Density " + StzValueText(nDensity) + " outside range [" + String(nMin) + "," + String(nMax) + "]"]
+		end
 		return [1, ""]
 	}
-
-func ValidationFunc_NoBottlenecks()
-	return func(oGraph, paRuleParams) {
-		_aBottlenecks_ = oGraph.BottleneckNodes()
-		if len(_aBottlenecks_) > 0
-			return [0, "Bottlenecks found: " + JoinXT(_aBottlenecks_, ", ")]
-		ok
+end
+func ValidationFunc_NoBottlenecks
+	return func(oGraph, pxRuleParams) {
+		xBottlenecks = oGraph.BottleneckNodes()
+		if Len(xBottlenecks) > 0
+			return [0, "Bottlenecks found: " + JoinXT(xBottlenecks, ", ")]
+		end
 		return [1, ""]
 	}
+end
+func ValidationFunc_AllNodesReachable
+	return func(oGraph, pxRuleParams) {
+		tStart = pxRuleParams[:start]
 
-func ValidationFunc_AllNodesReachable()
-	return func(oGraph, paRuleParams) {
-		_cStart_ = paRuleParams[:start]
-
-		if NOT oGraph.NodeExists(_cStart_)
+		if not StzIsTrue(oGraph.NodeExists(tStart))
 			return [0, "Start node does not exist"]
-		ok
+		end
 
 		# ReachableFrom() NEVER RETURNS THE START NODE (see its contract in
 		# stzGraph.ring), so the count to beat is every OTHER node, not every
@@ -422,43 +422,43 @@ func ValidationFunc_AllNodesReachable()
 		# "Not all nodes reachable". It is not registered in any default group
 		# today, so nothing had run it; the trap is fixed here rather than
 		# left for whoever registers it first.
-		_aReachable_ = oGraph.ReachableFrom(_cStart_)
-		_nOthers_ = oGraph.NodeCount() - 1
+		xReachable = oGraph.ReachableFrom(tStart)
+		nOthers = oGraph.NodeCount() - 1
 
-		if len(_aReachable_) < _nOthers_
-			return [0, "Not all nodes reachable from " + _cStart_]
-		ok
+		if Len(xReachable) < nOthers
+			return [0, "Not all nodes reachable from " + tStart]
+		end
 		return [1, ""]
 	}
-
+end
 # NO ORPHAN NODES -- what :completeness actually asks.
 #
 # An orphan is a node with no incoming AND no outgoing edge. In a graph that
 # has no edges at all every node is trivially an orphan and the answer is
 # meaningless, so that case passes: the rule speaks about nodes left out of
 # a structure, and a graph with no structure leaves nobody out.
-func ValidationFunc_NoOrphanNodes()
-	return func(oGraph, paRuleParams) {
+func ValidationFunc_NoOrphanNodes
+	return func(oGraph, pxRuleParams) {
 		if oGraph.NumberOfEdges() = 0
 			return [1, ""]
-		ok
+		end
 
-		_acOrphans_ = []
-		_aNodes_ = oGraph.Nodes()
-		_nLen_ = len(_aNodes_)
-		for _i_ = 1 to _nLen_
-			_cId_ = _aNodes_[_i_][:id]
-			if len(oGraph.Neighbors(_cId_)) = 0 and len(oGraph.Incoming(_cId_)) = 0
-				_acOrphans_ + _cId_
-			ok
-		next
+		xOrphans = []
+		xNodes = oGraph.Nodes()
+		nLen = Len(xNodes)
+		for i = 1 to nLen
+			tId = xNodes[i][:id]
+			if Len(oGraph.Neighbors(tId)) = 0 and Len(oGraph.Incoming(tId)) = 0
+				xOrphans + tId
+			end
+		end
 
-		if len(_acOrphans_) > 0
-			return [0, "Orphan nodes: " + JoinXT(_acOrphans_, ", ")]
-		ok
+		if Len(xOrphans) > 0
+			return [0, "Orphan nodes: " + JoinXT(xOrphans, ", ")]
+		end
 		return [1, ""]
 	}
-
+end
 #=======================#
 #  DEFAULT GRAPH RULES  #
 #=======================#
@@ -475,10 +475,10 @@ func ValidationFunc_NoOrphanNodes()
 #  STZGRAPHRULE -- THE OBJECT FACE OF THE RULE ENGINE  #
 #=====================================================#
 
-/*--- Rule governance, as a first-class object (graph-rules plan, phase 1)
+/*--- Rule governance, xS a first-class object (graph-rules plan, phase 1)
 
 Everything above is a FUNCTION registry: StzRegisterRule(group, name, def) with
-closures that are param-driven (Ring anonymous functions do NOT close over the
+closures that xRe param-driven (Ring anonymous functions do NOT close over the
 enclosing scope -- see the built-ins above, all driven by paRuleParams). That
 registry works, but a rule has no IDENTITY: no object to name, inherit from, or
 carry per-rule state (domain, severity, message).
@@ -528,203 +528,203 @@ the globals $aGraphRules / $acStzRulfLoaded right above.
 # Found 2026-09-11 while writing the narrated guides -- a guide that prints
 # what a picture says about itself is where two verbs disagreeing becomes
 # visible, which is an argument for narrating a thing you believe you know.
-func StzFindingsAreSound(paFindings)
-	if NOT isList(paFindings)  return 1  ok
-	_n_ = len(paFindings)
-	for _i_ = 1 to _n_
-		if paFindings[_i_][:severity] = :error  return 0  ok
-	next
-	return 1
-
+func StzFindingsAreSound(pxFindings)
+	if not IsList(pxFindings)  return true  end
+	nN = Len(pxFindings)
+	for i = 1 to nN
+		if pxFindings[i][:severity] = :error  return false  end
+	end
+	return true
+end
 # The ONE source of truth for "what does this rule find on this graph". BOTH the
 # object Check() and the registered closure call it, so they cannot diverge.
 # paSpec = [ :name, :subject, :clauses, :violation, :severity, :checker ].
 # Returns findings in the UNIFIED shape [ :rule, :subject, :where, :severity,
 # :message ] (empty = the rule holds). :subject is the rule's domain, so one
 # CI gate can span code / agents / security in a single findings list.
-func StzGraphRuleFindings(oGraph, paSpec)
-	_aOut_ = []
-	_cName_ = paSpec[:name]
-	_cSev_  = paSpec[:severity]
-	_cViol_ = paSpec[:violation]
-	_cSubj_ = ""
-	if HasKey(paSpec, :subject)
-		_cSubj_ = paSpec[:subject]
-	ok
+func StzGraphRuleFindings(oGraph, pxSpec)
+	xOut = []
+	tName = pxSpec[:name]
+	tSev  = pxSpec[:severity]
+	tViol = pxSpec[:violation]
+	tSubj = ""
+	if StzIsTrue(HasKey(pxSpec, :subject))
+		tSubj = pxSpec[:subject]
+	end
 
 	# escape hatch: an explicit checker owns the whole decision. It gets the
 	# graph and returns [ [ :where = id, :message = msg ], ... ] ("" = graph-wide).
-	if HasKey(paSpec, :checker) and not isNull(paSpec[:checker])
-		_fChk_ = paSpec[:checker]         # call wants a plain var, not a[:k]
-		_aRaw_ = call _fChk_(oGraph)
-		_nR_ = len(_aRaw_)
-		for _i_ = 1 to _nR_
-			_r_ = _aRaw_[_i_]
-			_where_ = ""
-			_msg_ = _cViol_
-			if isList(_r_)
-				if HasKey(_r_, :where)    _where_ = _r_[:where]    ok
-				if HasKey(_r_, :message)  _msg_ = _r_[:message]    ok
-			ok
-			_aOut_ + [ :rule = _cName_, :subject = _cSubj_, :where = _where_, :severity = _cSev_, :message = _msg_ ]
-		next
-		return _aOut_
-	ok
+	if StzIsTrue(HasKey(pxSpec, :checker)) and not StzIsNullValue(pxSpec[:checker])
+		xChk = pxSpec[:checker]         # call wants a plain var, not a[:k]
+		xRaw = call xChk(oGraph)
+		nR = Len(xRaw)
+		for i = 1 to nR
+			xR = xRaw[i]
+			xWhere = ""
+			xMsg = tViol
+			if IsList(xR)
+				if StzIsTrue(HasKey(xR, :where))    xWhere = xR[:where]    end
+				if StzIsTrue(HasKey(xR, :message))  xMsg = xR[:message]    end
+			end
+			xOut + [ [:rule, tName], [:subject, tSubj], [:where, xWhere], [:severity, tSev], [:message, xMsg] ]
+		end
+		return xOut
+	end
 
 	# clause DSL: When-clauses select the SCOPE; Then-clauses (requirements) say
 	# what must HOLD on a scope node. No requirements => being in scope IS the
 	# violation (a PROHIBITION: "no node should match this"). With requirements
 	# => a scope node that FAILS any requirement is the violation (an
 	# IMPLICATION: "every node matching When must satisfy Then").
-	_aClauses_ = paSpec[:clauses]
-	_aReq_ = []
-	if HasKey(paSpec, :requirements)
-		_aReq_ = paSpec[:requirements]
-	ok
-	if len(_aClauses_) = 0 and len(_aReq_) = 0
-		return _aOut_
-	ok
-	_aIds_ = oGraph.NodesIds()
-	_nN_ = len(_aIds_)
-	for _i_ = 1 to _nN_
-		if NOT _StzGraphRuleNodeMatches(oGraph, _aIds_[_i_], _aClauses_)
+	xClauses = pxSpec[:clauses]
+	xReq = []
+	if StzIsTrue(HasKey(pxSpec, :requirements))
+		xReq = pxSpec[:requirements]
+	end
+	if Len(xClauses) = 0 and Len(xReq) = 0
+		return xOut
+	end
+	xIds = oGraph.NodesIds()
+	nN = Len(xIds)
+	for i = 1 to nN
+		if not StzIsTrue(_StzGraphRuleNodeMatches(oGraph, xIds[i], xClauses))
 			loop
-		ok
-		if len(_aReq_) = 0
-			_aOut_ + [ :rule = _cName_, :subject = _cSubj_, :where = _aIds_[_i_], :severity = _cSev_, :message = _cViol_ ]
-		but NOT _StzGraphRuleNodeMatches(oGraph, _aIds_[_i_], _aReq_)
-			_aOut_ + [ :rule = _cName_, :subject = _cSubj_, :where = _aIds_[_i_], :severity = _cSev_, :message = _cViol_ ]
-		ok
-	next
-	return _aOut_
-
+		end
+		if Len(xReq) = 0
+			xOut + [ [:rule, tName], [:subject, tSubj], [:where, xIds[i]], [:severity, tSev], [:message, tViol] ]
+		elseif not StzIsTrue(_StzGraphRuleNodeMatches(oGraph, xIds[i], xReq))
+			xOut + [ [:rule, tName], [:subject, tSubj], [:where, xIds[i]], [:severity, tSev], [:message, tViol] ]
+		end
+	end
+	return xOut
+end
 # A validation closure for the registry: [ ok, message ]. Param-driven (no
 # capture) -- it reads the same paSpec the object stored, so it mirrors Check().
-func StzGraphRuleValidationFn()
-	return func oGraph, paParams {
-		_aF_ = StzGraphRuleFindings(oGraph, paParams)
-		if len(_aF_) = 0
+func StzGraphRuleValidationFn
+	return func oGraph, pxParams {
+		xF = StzGraphRuleFindings(oGraph, pxParams)
+		if Len(xF) = 0
 			return [ 1, "" ]
-		ok
-		return [ 0, "" + paParams[:name] + ": " + len(_aF_) + " finding(s)" ]
+		end
+		return [ 0, String(pxParams[:name]) + ": " + String(Len(xF)) + " finding(s)" ]
 	}
-
-func _StzGraphRuleNodeMatches(oGraph, pcId, paClauses)
-	_n_ = len(paClauses)
-	for _i_ = 1 to _n_
-		if NOT _StzGraphRuleClauseHolds(oGraph, pcId, paClauses[_i_])
+end
+func _StzGraphRuleNodeMatches(oGraph, pxId, pxClauses)
+	nN = Len(pxClauses)
+	for i = 1 to nN
+		if not StzIsTrue(_StzGraphRuleClauseHolds(oGraph, pxId, pxClauses[i]))
 			return 0
-		ok
-	next
+		end
+	end
 	return 1
-
+end
 # aClause = [ prop, op, wantedValue ]. op in equals|not-equals|contains|exists|missing.
-func _StzGraphRuleClauseHolds(oGraph, pcId, aClause)
-	_prop_ = aClause[1]
-	_op_   = aClause[2]
-	_want_ = aClause[3]
-	_actual_ = oGraph.NodeProperty(pcId, _prop_)   # 0 when unset
+func _StzGraphRuleClauseHolds(oGraph, pxId, xClause)
+	xProp = xClause[1]
+	xOp   = xClause[2]
+	xWant = xClause[3]
+	xActual = oGraph.NodeProperty(pxId, xProp)   # 0 when unset
 
-	if _op_ = "equals"
-		return _StzGraphRuleValEq(_actual_, _want_)
-	but _op_ = "not-equals"
-		return NOT _StzGraphRuleValEq(_actual_, _want_)
-	but _op_ = "contains"
-		return isList(_actual_) and ring_find(_actual_, _want_) > 0
-	but _op_ = "not-contains"
-		return NOT (isList(_actual_) and ring_find(_actual_, _want_) > 0)
-	but _op_ = "exists"
-		return NOT _StzGraphRuleValEmpty(_actual_)
-	but _op_ = "missing"
-		return _StzGraphRuleValEmpty(_actual_)
-	but _op_ = "greaterthan" or _op_ = "lessthan" or _op_ = "greaterequal" or _op_ = "lessequal"
-		_nCmp_ = _StzGraphRuleValCmp(_actual_, _want_, pcId, _prop_, _op_)
-		if _nCmp_ = 9
+	if (IsString(xOp) and xOp = "equals")
+		return _StzGraphRuleValEq(xActual, xWant)
+	elseif (IsString(xOp) and xOp = "not-equals")
+		return not StzIsTrue(_StzGraphRuleValEq(xActual, xWant))
+	elseif (IsString(xOp) and xOp = "contains")
+		return IsList(xActual) and ring_find(xActual, xWant) > 0
+	elseif (IsString(xOp) and xOp = "not-contains")
+		return not (IsList(xActual) and ring_find(xActual, xWant) > 0)
+	elseif (IsString(xOp) and xOp = "exists")
+		return not StzIsTrue(_StzGraphRuleValEmpty(xActual))
+	elseif (IsString(xOp) and xOp = "missing")
+		return _StzGraphRuleValEmpty(xActual)
+	elseif (IsString(xOp) and xOp = "greaterthan") or (IsString(xOp) and xOp = "lessthan") or (IsString(xOp) and xOp = "greaterequal") or (IsString(xOp) and xOp = "lessequal")
+		nCmp = _StzGraphRuleValCmp(xActual, xWant, pxId, xProp, xOp)
+		if nCmp = 9
 			return 0
-		ok
-		if _op_ = "greaterthan"
-			return _nCmp_ = 1
-		but _op_ = "lessthan"
-			return _nCmp_ = -1
-		but _op_ = "greaterequal"
-			return _nCmp_ >= 0
-		ok
-		return _nCmp_ <= 0
-	ok
+		end
+		if (IsString(xOp) and xOp = "greaterthan")
+			return nCmp = 1
+		elseif (IsString(xOp) and xOp = "lessthan")
+			return nCmp = -1
+		elseif (IsString(xOp) and xOp = "greaterequal")
+			return nCmp >= 0
+		end
+		return nCmp <= 0
+	end
 	return 0
-
+end
 # -1 / 0 / 1 comparison, for the ordering operators only, and 9 when the node has no value to
 # compare (an unset property, or an empty text): such a node matches no ordering clause. Two
 # numbers compare as numbers. Two texts compare by code point after the same trim and lower-casing
 # the equals operator applies, so "Beta" and "beta" are the same text. A number against a text,
 # or a list on either side, is refused by name, with the node and the property: the old answer was
 # "incomparable", which made greaterequal and lessequal match every node.
-func _StzGraphRuleValCmp(pActual, pWant, pcId, pcProp, pcOp)
-	if isString(pActual) and ring_trim(pActual) = ""
+func _StzGraphRuleValCmp(pxActual, pxWant, ptId, ptProp, ptOp)
+	if IsString(pxActual) and ring_trim(pxActual) = ""
 		return 9
-	ok
-	if isNumber(pActual) and isNumber(pWant)
-		if pActual < pWant
+	end
+	if IsNumber(pxActual) and IsNumber(pxWant)
+		if pxActual < pxWant
 			return -1
-		but pActual > pWant
+		elseif pxActual > pxWant
 			return 1
-		ok
+		end
 		return 0
-	ok
-	if isString(pActual) and isString(pWant)
-		_cA_ = StzLower(ring_trim(pActual))
-		_cW_ = StzLower(ring_trim(pWant))
-		if _cA_ < _cW_
+	end
+	if IsString(pxActual) and IsString(pxWant)
+		tA = StzLower(ring_trim(pxActual))
+		xTW = StzLower(ring_trim(pxWant))
+		if tA < xTW
 			return -1
-		but _cA_ > _cW_
+		elseif tA > xTW
 			return 1
-		ok
+		end
 		return 0
-	ok
-	_cHas_ = "a list"
-	if isNumber(pActual)  _cHas_ = "a number"  ok
-	if isString(pActual)  _cHas_ = "a text"  ok
-	_cWants_ = "a list"
-	if isNumber(pWant)  _cWants_ = "a number"  ok
-	if isString(pWant)  _cWants_ = "a text"  ok
-	stzraise("stzGraphRule: the ordering operator '" + pcOp + "' compares a number with a number or a text with a text, but node '" +
-	         pcId + "' holds " + _cHas_ + " under '" + pcProp + "' and the clause wants " + _cWants_ + ".")
-
+	end
+	tHas = "a list"
+	if IsNumber(pxActual)  tHas = "a number"  end
+	if IsString(pxActual)  tHas = "a text"  end
+	tWants = "a list"
+	if IsNumber(pxWant)  tWants = "a number"  end
+	if IsString(pxWant)  tWants = "a text"  end
+	StzRaise("stzGraphRule: the ordering operator '" + ptOp + "' compares a number with a number or a text with a text, but node '" +
+	         ptId + "' holds " + tHas + " under '" + ptProp + "' and the clause wants " + tWants + ".")
+end
 # the value an ordering clause compares with must be a number or a text; refused at declaration
-func _StzGraphRuleCheckOperand(pcWho, pcOp, pValue)
-	if _StzGraphRuleIsOrdering(pcOp) and NOT (isNumber(pValue) or isString(pValue))
-		stzraise("stzGraphRule." + pcWho + ": the ordering operator '" + pcOp + "' needs a number or a text to compare with.")
-	ok
-
-func _StzGraphRuleIsOrdering(pcOp)
-	return pcOp = "greaterthan" or pcOp = "lessthan" or pcOp = "greaterequal" or pcOp = "lessequal"
-
+func _StzGraphRuleCheckOperand(ptWho, ptOp, pxValue)
+	if _StzGraphRuleIsOrdering(ptOp) and not (IsNumber(pxValue) or IsString(pxValue))
+		StzRaise("stzGraphRule." + ptWho + ": the ordering operator '" + ptOp + "' needs a number or a text to compare with.")
+	end
+end
+func _StzGraphRuleIsOrdering(ptOp)
+	return ptOp = "greaterthan" or ptOp = "lessthan" or ptOp = "greaterequal" or ptOp = "lessequal"
+end
 # scalar equality, case/space-insensitive on strings (matches the governance
 # idiom StzLower(prop) = "llm_actor"); a list never equals a scalar.
-func _StzGraphRuleValEq(pActual, pWant)
-	if isList(pActual) or isList(pWant)
+func _StzGraphRuleValEq(pxActual, pxWant)
+	if IsList(pxActual) or IsList(pxWant)
 		return 0
-	ok
-	return StzLower(ring_trim("" + pActual)) = StzLower(ring_trim("" + pWant))
-
-func _StzGraphRuleValEmpty(pVal)
-	if isList(pVal)
-		return len(pVal) = 0
-	ok
-	if isNull(pVal)
+	end
+	return StzLower(ring_trim(String(pxActual))) = StzLower(ring_trim(String(pxWant)))
+end
+func _StzGraphRuleValEmpty(pxVal)
+	if IsList(pxVal)
+		return Len(pxVal) = 0
+	end
+	if StzIsTrue(IsEmpty(pxVal))
 		return 1
-	ok
-	return ring_trim("" + pVal) = "" or ("" + pVal) = "0"
-
+	end
+	return ring_trim(String(pxVal)) = "" or (String(pxVal)) = "0"
+end
 # normalize a user-written operator to its canonical token; raise on unknown so
 # a typo is caught at declaration, not silently never-matching.
-func _StzGraphRuleNormalizeOp(pcOp)
-	_o_ = StzLower(ring_trim("" + pcOp))
-	if _o_ = "equals" or _o_ = "=" or _o_ = "is"
+func _StzGraphRuleNormalizeOp(ptOp)
+	xO = StzLower(ring_trim(String(ptOp)))
+	if (IsString(xO) and xO = "equals") or (IsString(xO) and xO = "=") or (IsString(xO) and xO = "is")
 		return "equals"
-	but _o_ = "not-equals" or _o_ = "!=" or _o_ = "isnot"
+	elseif (IsString(xO) and xO = "not-equals") or (IsString(xO) and xO = "!=") or (IsString(xO) and xO = "isnot")
 		return "not-equals"
-	but _o_ = "contains" or _o_ = "has" or _o_ = "includes"
+	elseif (IsString(xO) and xO = "contains") or (IsString(xO) and xO = "has") or (IsString(xO) and xO = "includes")
 		return "contains"
 	# THE VOCABULARY HAD NO WAY TO SAY "MUST NOT", and a prohibition is
 	# most of what a rule set is for. Without this, the only way to write
@@ -743,28 +743,28 @@ func _StzGraphRuleNormalizeOp(pcOp)
 	# The absence was not an oversight in any one rule. Every prohibition
 	# written in this DSL was forced into the same shape by the operator
 	# set, so the coverage figure of each was unreadable in the same way.
-	but _o_ = "not-contains" or _o_ = "lacks" or _o_ = "excludes" or
-	   _o_ = "!contains"
+	elseif (IsString(xO) and xO = "not-contains") or (IsString(xO) and xO = "lacks") or (IsString(xO) and xO = "excludes") or
+	   xO = "!contains"
 		return "not-contains"
-	but _o_ = "exists" or _o_ = "present"
+	elseif (IsString(xO) and xO = "exists") or (IsString(xO) and xO = "present")
 		return "exists"
-	but _o_ = "missing" or _o_ = "absent"
+	elseif (IsString(xO) and xO = "missing") or (IsString(xO) and xO = "absent")
 		return "missing"
-	but _o_ = "greaterthan" or _o_ = ">" or _o_ = "gt"
+	elseif (IsString(xO) and xO = "greaterthan") or (IsString(xO) and xO = ">") or (IsString(xO) and xO = "gt")
 		return "greaterthan"
-	but _o_ = "lessthan" or _o_ = "<" or _o_ = "lt"
+	elseif (IsString(xO) and xO = "lessthan") or (IsString(xO) and xO = "<") or (IsString(xO) and xO = "lt")
 		return "lessthan"
-	but _o_ = "greaterequal" or _o_ = ">=" or _o_ = "ge"
+	elseif (IsString(xO) and xO = "greaterequal") or (IsString(xO) and xO = ">=") or (IsString(xO) and xO = "ge")
 		return "greaterequal"
-	but _o_ = "lessequal" or _o_ = "<=" or _o_ = "le"
+	elseif (IsString(xO) and xO = "lessequal") or (IsString(xO) and xO = "<=") or (IsString(xO) and xO = "le")
 		return "lessequal"
-	ok
-	stzraise("stzGraphRule: unknown operator '" + pcOp + "' (use equals|not-equals|" +
+	end
+	StzRaise("stzGraphRule: unknown operator '" + ptOp + "' (use equals|not-equals|" +
 	         "contains|not-contains|exists|missing|greaterthan|lessthan|greaterequal|lessequal).")
-
-func StzGraphRuleQ(pcName)
-	return new stzGraphRule(pcName)
-
+end
+func StzGraphRuleQ(ptName)
+	return new stzGraphRule(ptName)
+end
 # States one rule about a graph, as clauses over node properties or as a checker function, and reports its findings in the house shape.
 #
 # A rule has a name, a type, a domain, a severity and a message. Its scope is the When clauses,
@@ -792,14 +792,14 @@ func StzGraphRuleQ(pcName)
 class stzGraphRule from stzObject
 
 	@tName      = ""
-	@cType      = "validation"     # validation | constraint | derivation
-	@cDomain    = "custom"         # the registry GROUP this rule joins
-	@cSeverity  = "error"          # error | warning | info
-	@cMessage   = ""               # the rule description
-	@cViolation = ""               # the message attached to each finding
-	@aClauses     = []             # When: [ [ prop, op, want ], ... ] -- the SCOPE
-	@aRequirements = []            # Then: [ [ prop, op, want ], ... ] -- must HOLD
-	@fChecker   = ""             # explicit checker closure (overrides clauses)
+	@tType      = "validation"     # validation | constraint | derivation
+	@tDomain    = "custom"         # the registry GROUP this rule joins
+	@tSeverity  = "error"          # error | warning | info
+	@tMessage   = ""               # the rule description
+	@tViolation = ""               # the message attached to each finding
+	@vClauses     = []             # When: [ [ prop, op, want ], ... ] -- the SCOPE
+	@vRequirements = []            # Then: [ [ prop, op, want ], ... ] -- must HOLD
+	@xChecker   = ""             # explicit checker closure (overrides clauses)
 
 	# THE SCOPE, FOR A RULE THAT USES A CHECKER.
 	#
@@ -825,97 +825,97 @@ class stzGraphRule from stzObject
 	# every scope defect this library has paid for actually lived. A rule
 	# that selects the wrong subjects and judges them correctly returns
 	# "pass", and a suite sees a pass.
-	@fGoverns   = ""             # func(oGraph) -> subject keys it governs
-	@fExcludes  = ""             # func(oGraph) -> subject keys it must NOT
-	@cUniversal = ""             # declared universal, with the reason
+	@xGoverns   = ""             # func(oGraph) -> subject keys it governs
+	@xExcludes  = ""             # func(oGraph) -> subject keys it must NOT
+	@tUniversal = ""             # declared universal, with the reason
 	@nOrder     = 0
-	@acReads    = []
-	@acWrites   = []
+	@vtReads    = []
+	@vtWrites   = []
 
 	# Builds a rule with a name, as a validation rule of the custom domain, error severity and no clause.
 	#
-	#   pcName     the rule's name, which must not be empty
+	#   pxName     the rule's name, which must not be empty
 	#   returns    nothing; the object is built
 	#   see        SetDomain, When, Check
-	def init(pcName)
-		if ring_trim("" + pcName) = ""
-			stzraise("stzGraphRule: a rule needs a name.")
-		ok
-		@tName = "" + pcName
-
+	def init(pxName)
+		if ring_trim(String(pxName)) = ""
+			StzRaise("stzGraphRule: a rule needs a name.")
+		end
+		@tName = String(pxName)
+	end
 	# Sets whether the rule validates a finished graph, guards an operation, or derives new edges and nodes.
 	#
-	#   pcType     validation, constraint or derivation, in any case
+	#   ptType     validation, constraint or derivation, in any case
 	#   returns    nothing; use SetRuleTypeQ to chain
 	#   note       the type only changes the entry that Register writes to the registry
 	#   warning    SetRuleTypeQ is the same call and returns the rule
 	#   see        RuleType, SetSeverity
 	#@ aka  -- the fluent DSL (plain does the act; Q chains) -----------------
-	def SetRuleType(pcType)
-		This.SetRuleTypeQ(pcType)
-
-	def SetRuleTypeQ(pcType)
-		_t_ = StzLower(ring_trim("" + pcType))
-		if _t_ != "validation" and _t_ != "constraint" and _t_ != "derivation"
-			stzraise("stzGraphRule.SetRuleType: must be validation|constraint|derivation, got '" + pcType + "'.")
-		ok
-		@cType = _t_
-		return This
-
+	def SetRuleType(ptType)
+		this.SetRuleTypeQ(ptType)
+	end
+	def SetRuleTypeQ(ptType)
+		xT = StzLower(ring_trim(String(ptType)))
+		if not (IsString(xT) and xT = "validation") and not (IsString(xT) and xT = "constraint") and not (IsString(xT) and xT = "derivation")
+			StzRaise("stzGraphRule.SetRuleType: must be validation|constraint|derivation, got '" + ptType + "'.")
+		end
+		@tType = xT
+		return this
+	end
 	# Sets the domain, the registry group the rule joins when registered, kept in lower case.
 	#
-	#   pcDomain   the group name, such as agentic or security
+	#   ptDomain   the group name, such as agentic or security
 	#   returns    nothing; use SetDomainQ to chain
 	#   note       the domain is also the subject of each finding the rule reports
 	#   warning    SetDomainQ is the same call and returns the rule
 	#   see        Domain, Register
-	def SetDomain(pcDomain)
-		This.SetDomainQ(pcDomain)
-
-	def SetDomainQ(pcDomain)
-		if ring_trim("" + pcDomain) = ""
-			stzraise("stzGraphRule.SetDomain: the domain (registry group) cannot be empty.")
-		ok
-		@cDomain = StzLower(ring_trim("" + pcDomain))
-		return This
-
+	def SetDomain(ptDomain)
+		this.SetDomainQ(ptDomain)
+	end
+	def SetDomainQ(ptDomain)
+		if ring_trim(String(ptDomain)) = ""
+			StzRaise("stzGraphRule.SetDomain: the domain (registry group) cannot be empty.")
+		end
+		@tDomain = StzLower(ring_trim(String(ptDomain)))
+		return this
+	end
 	# Sets how serious a finding of this rule is.
 	#
-	#   pcSeverity   error, warning or info, in any case
+	#   ptSeverity   error, warning or info, in any case
 	#   returns      nothing; use SetSeverityQ to chain
 	#   note         only error makes a rule set unsound
 	#   warning      SetSeverityQ is the same call and returns the rule
 	#   see          Severity, Check
-	def SetSeverity(pcSeverity)
-		This.SetSeverityQ(pcSeverity)
-
-	def SetSeverityQ(pcSeverity)
-		_s_ = StzLower(ring_trim("" + pcSeverity))
-		if _s_ != "error" and _s_ != "warning" and _s_ != "info"
-			stzraise("stzGraphRule.SetSeverity: must be error|warning|info, got '" + pcSeverity + "'.")
-		ok
-		@cSeverity = _s_
-		return This
-
+	def SetSeverity(ptSeverity)
+		this.SetSeverityQ(ptSeverity)
+	end
+	def SetSeverityQ(ptSeverity)
+		xS = StzLower(ring_trim(String(ptSeverity)))
+		if not (IsString(xS) and xS = "error") and not (IsString(xS) and xS = "warning") and not (IsString(xS) and xS = "info")
+			StzRaise("stzGraphRule.SetSeverity: must be error|warning|info, got '" + ptSeverity + "'.")
+		end
+		@tSeverity = xS
+		return this
+	end
 	# Sets the description of what the rule claims, which is also the message of a finding until ThenViolation gives one.
 	#
-	#   pcMsg      the description, as text
+	#   ptMsg      the description, as text
 	#   returns    nothing; use SetMessageQ to chain
 	#   warning    SetMessageQ is the same call and returns the rule
 	#   see        Message, ThenViolation
-	def SetMessage(pcMsg)
-		This.SetMessageQ(pcMsg)
-
-	def SetMessageQ(pcMsg)
-		@cMessage = "" + pcMsg
-		return This
-
+	def SetMessage(ptMsg)
+		this.SetMessageQ(ptMsg)
+	end
+	def SetMessageQ(ptMsg)
+		@tMessage = String(ptMsg)
+		return this
+	end
 	# Adds a clause that selects the nodes the rule looks at: a node property tested against a value; clauses are combined with AND.
 	#
-	#   pcProp     the node property to read
-	#   pcOp       the test: equals or =, not-equals or !=, contains, not-contains, exists, missing,
+	#   ptProp     the node property to read
+	#   ptOp       the test: equals or =, not-equals or !=, contains, not-contains, exists, missing,
 	#              greaterthan or >, lessthan or <, greaterequal or >=, lessequal or <=
-	#   pValue     the value to compare with
+	#   pxValue    the value to compare with
 	#   returns    nothing; use WhenQ to chain
 	#   note       WhenQ is the same call and returns the rule; with no Then clause, a node that
 	#              matches every When clause is the violation
@@ -929,36 +929,36 @@ class stzGraphRule from stzObject
 	#              empty value, so exists fails and missing holds for it
 	#   see        Then, Clauses, SubjectsIn
 	#@ aka  a node-matching clause: property `pcProp` `pcOp` `pValue`. Clauses AND.
-	def When(pcProp, pcOp, pValue)
-		This.WhenQ(pcProp, pcOp, pValue)
-
-	def WhenQ(pcProp, pcOp, pValue)
-		if ring_trim("" + pcProp) = ""
-			stzraise("stzGraphRule.When: a clause needs a property name.")
-		ok
-		_cOp_ = _StzGraphRuleNormalizeOp(pcOp)
-		_StzGraphRuleCheckOperand("When", _cOp_, pValue)
-		@aClauses + [ "" + pcProp, _cOp_, pValue ]
-		return This
-
+	def When(ptProp, ptOp, pxValue)
+		this.WhenQ(ptProp, ptOp, pxValue)
+	end
+	def WhenQ(ptProp, ptOp, pxValue)
+		if ring_trim(String(ptProp)) = ""
+			StzRaise("stzGraphRule.When: a clause needs a property name.")
+		end
+		tOp = _StzGraphRuleNormalizeOp(ptOp)
+		_StzGraphRuleCheckOperand("When", tOp, pxValue)
+		@vClauses + [ String(ptProp), tOp, pxValue ]
+		return this
+	end
 	# Sets the message attached to each finding, in place of the rule's description.
 	#
-	#   pcMsg      the message of a finding, as text
+	#   ptMsg      the message of a finding, as text
 	#   returns    nothing; use ThenViolationQ to chain
 	#   warning    ThenViolationQ is the same call and returns the rule
 	#   see        ViolationMessage, SetMessage
-	def ThenViolation(pcMsg)
-		This.ThenViolationQ(pcMsg)
-
-	def ThenViolationQ(pcMsg)
-		@cViolation = "" + pcMsg
-		return This
-
+	def ThenViolation(ptMsg)
+		this.ThenViolationQ(ptMsg)
+	end
+	def ThenViolationQ(ptMsg)
+		@tViolation = String(ptMsg)
+		return this
+	end
 	# Adds a requirement that every node selected by the scope clauses must satisfy, which turns the rule into an implication.
 	#
-	#   pcProp     the node property to read
-	#   pcOp       the test, as for When
-	#   pValue     the value to compare with
+	#   pxProp     the node property to read
+	#   pxOp       the test, as for When
+	#   pxValue    the value to compare with
 	#   returns    nothing; use ThenQ to chain
 	#   note       ThenQ is the same call and returns the rule; a node in scope that fails a
 	#              requirement is the finding, and a rule with Then clauses only applies them to
@@ -968,85 +968,85 @@ class stzGraphRule from stzObject
 	#              they do in When
 	#   see        When, Requirements, IsImplication
 	#@ aka  a REQUIREMENT clause: on a node in scope (matching every When), this must hold, else the node is a finding. Turns the rule from a prohibition ("no node should match") into an implication ("every matching node must satisfy this"). Same operator set as When, incl. the comparisons.
-	def Then(pcProp, pcOp, pValue)
-		This.ThenQ(pcProp, pcOp, pValue)
-
-	def ThenQ(pcProp, pcOp, pValue)
-		if ring_trim("" + pcProp) = ""
-			stzraise("stzGraphRule.Then: a requirement needs a property name.")
-		ok
-		_cOp_ = _StzGraphRuleNormalizeOp(pcOp)
-		_StzGraphRuleCheckOperand("Then", _cOp_, pValue)
-		@aRequirements + [ "" + pcProp, _cOp_, pValue ]
-		return This
-
+	def Then(pxProp, pxOp, pxValue)
+		this.ThenQ(pxProp, pxOp, pxValue)
+	end
+	def ThenQ(pxProp, ptOp, pxValue)
+		if ring_trim(String(pxProp)) = ""
+			StzRaise("stzGraphRule.Then: a requirement needs a property name.")
+		end
+		tOp = _StzGraphRuleNormalizeOp(ptOp)
+		_StzGraphRuleCheckOperand("Then", tOp, pxValue)
+		@vRequirements + [ String(pxProp), tOp, pxValue ]
+		return this
+	end
 	# Declares a function that lists the subjects the rule governs, for a rule that uses a checker and so has no readable scope.
 	#
-	#   fFunc      a function taking the graph and returning a list of subject keys such as
+	#   pxFunc      a function taking the graph and returning a list of subject keys such as
 	#              node:planner
 	#   returns    nothing; use GovernsQ to chain
 	#   note       GovernsQ is the same call and returns the rule
 	#   warning    the function is read by governance and is not consulted when the rule runs; it
 	#              wins over the clauses in SubjectsIn
 	#   see        SubjectsIn, Excludes, UseChecker
-	#@ aka  supply an explicit checker for rules too rich for the clause DSL. It is called as call fChecker(oGraph) and returns [ [ :where, :message ], ... ]. WHICH SUBJECTS THIS RULE GOVERNS -- declared beside the checker, not instead of it. See the block at @fGoverns for why both are needed.
-	def Governs(fFunc)
-		This.GovernsQ(fFunc)
-
-	def GovernsQ(fFunc)
-		@fGoverns = fFunc
-		return This
-
+	#@ aka  supply an explicit checker for rules too rich for the clause DSL. It is called as call pxChecker(oGraph) and returns [ [ :where, :message ], ... ]. WHICH SUBJECTS THIS RULE GOVERNS -- declared beside the checker, not instead of it. See the block at @xGoverns for why both are needed.
+	def Governs(pxFunc)
+		this.GovernsQ(pxFunc)
+	end
+	def GovernsQ(pxFunc)
+		@xGoverns = pxFunc
+		return this
+	end
 	# Declares a function that lists the subjects the rule must not govern, the boundary that governance tests.
 	#
-	#   fFunc      a function taking the graph and returning a list of subject keys
+	#   pxFunc      a function taking the graph and returning a list of subject keys
 	#   returns    nothing; use ExcludesQ to chain
 	#   note       ExcludesQ is the same call and returns the rule
 	#   warning    the function is read by governance and is not consulted when the rule runs
 	#   see        CounterSubjectsIn, Governs
 	#@ aka  ...AND WHICH IT MUST NOT. The negative sibling, at rule level: a boundary that is never exercised is a boundary that could be anywhere.
-	def Excludes(fFunc)
-		This.ExcludesQ(fFunc)
-
-	def ExcludesQ(fFunc)
-		@fExcludes = fFunc
-		return This
-
+	def Excludes(pxFunc)
+		this.ExcludesQ(pxFunc)
+	end
+	def ExcludesQ(pxFunc)
+		@xExcludes = pxFunc
+		return this
+	end
 	# Declares that the rule has no boundary because its claim covers the whole graph, with the reason.
 	#
-	#   pcWhy      the reason the rule is universal, as text
+	#   ptWhy      the reason the rule is universal, as text
 	#   returns    nothing; use DeclareUniversalQ to chain
 	#   warning    DeclareUniversalQ is the same call and returns the rule
 	#   see        IsUniversal, UniversalWhy, Governs
 	#@ aka  A rule with no boundary because the claim genuinely has none. The reason is required: "universal" without one is indistinguishable from a scope predicate that broke, which is the case worth catching.
-	def DeclareUniversal(pcWhy)
-		This.DeclareUniversalQ(pcWhy)
-
-	def DeclareUniversalQ(pcWhy)
-		@cUniversal = "" + pcWhy
-		return This
-
+	def DeclareUniversal(ptWhy)
+		this.DeclareUniversalQ(ptWhy)
+	end
+	def DeclareUniversalQ(ptWhy)
+		@tUniversal = String(ptWhy)
+		return this
+	end
 	# Declares the names of the things the rule reads, so an ordering defect is a fact about declarations.
 	#
-	#   pacNames   a list of names, as text
+	#   pxNames    a list of names, as text
 	#   returns    the rule itself, so calls chain
 	#   warning    there is no plain SetReads: this is the only form
 	#   see        Reads, SetWritesQ, SetOrderQ
 	#@ aka  What it reads, what it writes, and when it runs -- so an ordering defect is a fact about declarations rather than something found by rendering the world and squinting at it.
-	def SetReadsQ(pacNames)
-		@acReads = pacNames
-		return This
-
+	def SetReadsQ(pxNames)
+		@vtReads = pxNames
+		return this
+	end
 	# Declares the names of the things the rule writes.
 	#
-	#   pacNames   a list of names, as text
+	#   pxNames    a list of names, as text
 	#   returns    the rule itself, so calls chain
 	#   warning    there is no plain SetWrites: this is the only form
 	#   see        Writes, SetReadsQ, SetOrderQ
-	def SetWritesQ(pacNames)
-		@acWrites = pacNames
-		return This
-
+	def SetWritesQ(pxNames)
+		@vtWrites = pxNames
+		return this
+	end
 	# Declares the position at which the rule runs among the rules of its set.
 	#
 	#   pnOrder    the position, as a number
@@ -1055,8 +1055,8 @@ class stzGraphRule from stzObject
 	#   see        Order, SetReadsQ
 	def SetOrderQ(pnOrder)
 		@nOrder = pnOrder
-		return This
-
+		return this
+	end
 	# Returns the keys of the nodes the rule looks at in a graph: those selected by its Governs function, else by its When clauses.
 	#
 	#   poGraph    the graph to look at
@@ -1066,10 +1066,10 @@ class stzGraphRule from stzObject
 	#   see        CounterSubjectsIn, Governs, When
 	#@ aka  -- the governance interface ---------------------------------------
 	def SubjectsIn(poGraph)
-		if @fGoverns != ""  return call @fGoverns(poGraph)  ok
-		if len(@aClauses) = 0  return []  ok
-		return This._NodesMatchingClauses(poGraph, 1)
-
+		if @xGoverns != ""  return call @xGoverns(poGraph)  end
+		if Len(@vClauses) = 0  return []  end
+		return this._NodesMatchingClauses(poGraph, true)
+	end
 	# Returns the keys of the nodes the rule looks at and does not take, the complement of its scope.
 	#
 	#   poGraph    the graph to look at
@@ -1079,179 +1079,185 @@ class stzGraphRule from stzObject
 	#   see        SubjectsIn, Excludes
 	#@ aka  ...and the boundary of a clause rule is the complement: the nodes it looked at and did not take. Free, exact, and available for every clause rule in the library without anyone writing a line.
 	def CounterSubjectsIn(poGraph)
-		if @fExcludes != ""  return call @fExcludes(poGraph)  ok
-		if len(@aClauses) = 0  return []  ok
-		return This._NodesMatchingClauses(poGraph, 0)
-
+		if @xExcludes != ""  return call @xExcludes(poGraph)  end
+		if Len(@vClauses) = 0  return []  end
+		return this._NodesMatchingClauses(poGraph, false)
+	end
 	def _NodesMatchingClauses(poGraph, bWant)
-		_r_ = []
-		_a_ = poGraph.NodesIds()
-		_n_ = len(_a_)
-		_nc_ = len(@aClauses)
-		for _i_ = 1 to _n_
-			_hit_ = 1
-			for _j_ = 1 to _nc_
-				if NOT _StzGraphRuleClauseHolds(poGraph, _a_[_i_],
-					@aClauses[_j_])
-					_hit_ = 0
+		xR = []
+		xA = poGraph.NodesIds()
+		nN = Len(xA)
+		nNc = Len(@vClauses)
+		for i = 1 to nN
+			nHit = 1
+			for j = 1 to nNc
+				if not StzIsTrue(_StzGraphRuleClauseHolds(poGraph, xA[i],
+					@vClauses[j]))
+					nHit = 0
 					exit
-				ok
-			next
-			if _hit_ != bWant  loop  ok
-			_r_ + ("node:" + StzLower("" + _a_[_i_]))
-		next
-		return _r_
-
+				end
+			end
+			if StzIsTrue(nHit) != bWant  loop  end
+			xR + ("node:" + StzLower(String(xA[i])))
+		end
+		return xR
+	end
 	# Returns the rule's name, exactly as given.
 	#
 	#   returns    a text
 	#   see        Name, init
-	def Name_()
+	def Name_
 		return @tName
+	end
 	# Returns what the rule claims, as set by SetMessage.
 	#
 	#   returns    a text; empty when none was set
 	#   see        Message, ViolationMessage
-	def Claim()
-		return @cMessage
+	def Claim
+		return @tMessage
+	end
 	# Returns the names the rule declares it reads.
 	#
 	#   returns    a list of text; empty when none was declared
 	#   see        SetReadsQ, Writes
-	def Reads()
-		return @acReads
+	def Reads
+		return @vtReads
+	end
 	# Returns the names the rule declares it writes.
 	#
 	#   returns    a list of text; empty when none was declared
 	#   see        SetWritesQ, Reads
-	def Writes()
-		return @acWrites
+	def Writes
+		return @vtWrites
+	end
 	# Returns the position the rule declares among the rules of its set.
 	#
 	#   returns    a number; 0 when none was declared
 	#   see        SetOrderQ
-	def Order()
+	def Order
 		return @nOrder
+	end
 	# TRUE if the rule was declared universal, with a reason.
 	#
 	#   returns    TRUE or FALSE
 	#   see        DeclareUniversal, UniversalWhy
-	def IsUniversal()
-		return @cUniversal != ""
+	def IsUniversal
+		return @tUniversal != ""
+	end
 	# Returns the reason given when the rule was declared universal.
 	#
 	#   returns    a text; empty when the rule is not universal
 	#   see        DeclareUniversal, IsUniversal
-	def UniversalWhy()
-		return @cUniversal
-
+	def UniversalWhy
+		return @tUniversal
+	end
 	# Gives the rule a function that decides for the whole graph, for a test the clauses cannot say.
 	#
-	#   fChecker   a function taking the graph and returning a list of [ :where = id, :message =
+	#   pxChecker   a function taking the graph and returning a list of [ :where = id, :message =
 	#              text ] rows, empty when the graph is fine
 	#   returns    nothing; use UseCheckerQ to chain
 	#   note       UseCheckerQ is the same call and returns the rule
 	#   warning    a checker replaces the clauses: when both are set, only the checker runs; an
 	#              empty :where means the whole graph
 	#   see        HasChecker, Check, Governs
-	def UseChecker(fChecker)
-		This.UseCheckerQ(fChecker)
-
-	def UseCheckerQ(fChecker)
-		@fChecker = fChecker
-		return This
-
+	def UseChecker(pxChecker)
+		this.UseCheckerQ(pxChecker)
+	end
+	def UseCheckerQ(pxChecker)
+		@xChecker = pxChecker
+		return this
+	end
 	# Returns the rule's name, exactly as given.
 	#
 	#   returns    a text
 	#   see        Name_, init
 	#@ aka  -- reads ---------------------------------------------------------
-	def Name()
+	def Name
 		return @tName
-
+	end
 	# Returns the rule's type, in lower case.
 	#
 	#   returns    validation, constraint or derivation
 	#   note       a new rule is a validation
 	#   see        SetRuleType
-	def RuleType()
-		return @cType
-
+	def RuleType
+		return @tType
+	end
 	# Returns the domain, the registry group of the rule, in lower case.
 	#
 	#   returns    a text; custom until another is set
 	#   see        SetDomain, Register
-	def Domain()
-		return @cDomain
-
+	def Domain
+		return @tDomain
+	end
 	# Returns how serious a finding of the rule is.
 	#
 	#   returns    error, warning or info
 	#   note       a new rule is an error
 	#   see        SetSeverity
-	def Severity()
-		return @cSeverity
-
+	def Severity
+		return @tSeverity
+	end
 	# Returns the description of the rule.
 	#
 	#   returns    a text; empty when none was set
 	#   see        SetMessage, ViolationMessage
-	def Message()
-		return @cMessage
-
+	def Message
+		return @tMessage
+	end
 	# Returns the message of a finding: the one set by ThenViolation, else the rule's description.
 	#
 	#   returns    a text
 	#   see        ThenViolation, Message
-	def ViolationMessage()
-		if @cViolation != ""
-			return @cViolation
-		ok
-		return @cMessage
-
+	def ViolationMessage
+		if @tViolation != ""
+			return @tViolation
+		end
+		return @tMessage
+	end
 	# Returns the scope clauses added by When, in order.
 	#
 	#   returns    a list of [ property, operator, value ] rows, the operator in its canonical form
 	#              such as equals or not-contains; empty when none
 	#   see        When, NumberOfClauses, Requirements
-	def Clauses()
-		return @aClauses
-
+	def Clauses
+		return @vClauses
+	end
 	# Returns how many scope clauses the rule has.
 	#
 	#   returns    a number
 	#   see        Clauses, When
-	def NumberOfClauses()
-		return len(@aClauses)
-
+	def NumberOfClauses
+		return Len(@vClauses)
+	end
 	# Returns the requirements added by Then, in order.
 	#
 	#   returns    a list of [ property, operator, value ] rows; empty when none
 	#   see        Then, NumberOfRequirements, Clauses
-	def Requirements()
-		return @aRequirements
-
+	def Requirements
+		return @vRequirements
+	end
 	# Returns how many requirements the rule has.
 	#
 	#   returns    a number
 	#   see        Requirements, Then
-	def NumberOfRequirements()
-		return len(@aRequirements)
-
+	def NumberOfRequirements
+		return Len(@vRequirements)
+	end
 	# TRUE if the rule has at least one requirement, so that it says every node in scope must satisfy it rather than that no node may match.
 	#
 	#   returns    TRUE or FALSE
 	#   see        Then, Requirements
-	def IsImplication()
-		return len(@aRequirements) > 0
-
+	def IsImplication
+		return Len(@vRequirements) > 0
+	end
 	# TRUE if the rule was given a checker function.
 	#
 	#   returns    TRUE or FALSE
 	#   see        UseChecker, Check
-	def HasChecker()
-		return not isNull(@fChecker)
-
+	def HasChecker
+		return not StzIsNullValue(@xChecker)
+	end
 	# Runs the rule over a graph and returns one finding per offending node, in the house rule shape.
 	#
 	#   oGraph     the graph to check, a stzGraph or a kind of one
@@ -1264,8 +1270,8 @@ class stzGraphRule from stzObject
 	#   see        Holds, NumberOfFindings, SubjectsIn
 	#@ aka  -- the engine bridge ---------------------------------------------
 	def Check(oGraph)
-		return StzGraphRuleFindings(oGraph, This._Spec())
-
+		return StzGraphRuleFindings(oGraph, this._Spec())
+	end
 	# TRUE if the rule finds nothing in the graph.
 	#
 	#   oGraph     the graph to check
@@ -1274,16 +1280,16 @@ class stzGraphRule from stzObject
 	#   see        Check, NumberOfFindings
 	#@ aka  TRUE when the rule holds (no findings).
 	def Holds(oGraph)
-		return len(This.Check(oGraph)) = 0
-
+		return Len(this.Check(oGraph)) = 0
+	end
 	# Returns how many findings the rule has in the graph.
 	#
 	#   oGraph     the graph to check
 	#   returns    a number
 	#   see        Check, Holds
 	def NumberOfFindings(oGraph)
-		return len(This.Check(oGraph))
-
+		return Len(this.Check(oGraph))
+	end
 	# Compiles the rule down to an entry of the shared rule registry, in the group of its domain, so the existing engine runs it.
 	#
 	#   returns    nothing; use RegisterQ to chain
@@ -1292,86 +1298,86 @@ class stzGraphRule from stzObject
 	#   warning    RegisterQ is the same call and returns the rule
 	#   see        RegistryEntry, SetDomain, stzGraphRuleSet
 	#@ aka  Compile this rule DOWN to an entry in the shared $aGraphRules registry, so the existing engine runs it like any hand-registered rule. The registered function is param-driven and delegates to the SAME matcher Check() uses, so the two faces cannot diverge.
-	def Register()
-		This.RegisterQ()
-
-	def RegisterQ()
-		StzRegisterRule(@cDomain, @tName, [
-			:type     = This._RegistryType(),
-			:function = StzGraphRuleValidationFn(),
-			:params   = This._Spec(),
-			:message  = @cMessage,
-			:severity = This._RegistrySeverity()
+	def Register
+		this.RegisterQ()
+	end
+	def RegisterQ
+		StzRegisterRule(@tDomain, @tName, [
+			[:type, this._RegistryType()],
+			[:function, StzGraphRuleValidationFn()],
+			[:params, this._Spec()],
+			[:message, @tMessage],
+			[:severity, this._RegistrySeverity()]
 		])
-		return This
-
+		return this
+	end
 	# Returns the registry entry the rule would produce, without registering it.
 	#
 	#   returns    a hash list with the keys name, in upper case, type, function, params, message
 	#              and severity
 	#   see        Register
 	#@ aka  The registry entry this rule produces (without registering) -- for inspection and for the equivalence guard.
-	def RegistryEntry()
+	def RegistryEntry
 		return [
-			:name     = Upper(@tName),
-			:type     = This._RegistryType(),
-			:function = StzGraphRuleValidationFn(),
-			:params   = This._Spec(),
-			:message  = @cMessage,
-			:severity = This._RegistrySeverity()
+			[:name, Upper(@tName)],
+			[:type, this._RegistryType()],
+			[:function, StzGraphRuleValidationFn()],
+			[:params, this._Spec()],
+			[:message, @tMessage],
+			[:severity, this._RegistrySeverity()]
 		]
-
+	end
 	# Prints three lines that describe the rule: its name, type, domain and severity, its clauses joined by AND, and its violation message.
 	#
 	#   returns    the rule itself, so calls chain; it prints
 	#   see        Clauses, ViolationMessage
-	def Show()
-		? "graph rule '" + @tName + "' [" + @cType + "] in '" + @cDomain +
-		  "' (" + @cSeverity + ")"
-		? "  when: " + This._ClausesText()
-		? "  then: " + This.ViolationMessage()
-		return This
-
+	def Show
+		? "graph rule '" + @tName + "' [" + @tType + "] in '" + @tDomain +
+		  "' (" + @tSeverity + ")"
+		? "  when: " + this._ClausesText()
+		? "  then: " + this.ViolationMessage()
+		return this
+	end
 		#-- internals -----------------------------------------------------
 
-	def _Spec()
+	def _Spec
 		return [
-			:name         = @tName,
-			:subject      = @cDomain,
-			:clauses      = @aClauses,
-			:requirements = @aRequirements,
-			:violation    = This.ViolationMessage(),
-			:severity     = @cSeverity,
-			:checker      = @fChecker
+			[:name, @tName],
+			[:subject, @tDomain],
+			[:clauses, @vClauses],
+			[:requirements, @vRequirements],
+			[:violation, this.ViolationMessage()],
+			[:severity, @tSeverity],
+			[:checker, @xChecker]
 		]
-
+	end
 	# the registry default rules spell the type capitalized (:Validation)
-	def _RegistryType()
-		if @cType = "constraint"
-			return :Constraint
-		but @cType = "derivation"
-			return :Derivation
-		ok
-		return :Validation
-
-	def _RegistrySeverity()
-		if @cSeverity = "warning"
+	def _RegistryType
+		if @tType = "constraint"
+			return :constraint
+		elseif @tType = "derivation"
+			return :derivation
+		end
+		return :validation
+	end
+	def _RegistrySeverity
+		if @tSeverity = "warning"
 			return :warning
-		but @cSeverity = "info"
+		elseif @tSeverity = "info"
 			return :info
-		ok
+		end
 		return :error
-
-	def _ClausesText()
-		_c_ = ""
-		_n_ = len(@aClauses)
-		for _i_ = 1 to _n_
-			if _i_ > 1  _c_ += " AND "  ok
-			_c_ += (@aClauses[_i_][1] + " " + @aClauses[_i_][2] + " " + ("" + @aClauses[_i_][3]))
-		next
-		if _c_ = ""  return "(no clauses)"  ok
-		return _c_
-
+	end
+	def _ClausesText
+		tC = ""
+		nN = Len(@vClauses)
+		for i = 1 to nN
+			if i > 1  tC += " AND "  end
+			tC += (@vClauses[i][1] + " " + @vClauses[i][2] + " " + (String(@vClauses[i][3])))
+		end
+		if tC = ""  return "(no clauses)"  end
+		return tC
+	end
 
 #=====================================================#
 #  STZGRAPHRULESET -- A NAMED COLLECTION OF RULES      #
@@ -1396,9 +1402,14 @@ bases below inherit this, declare their rules in init(), and gain Check/IsSound
 for free -- one engine, many rule bases.
 */
 
-func StzGraphRuleSetQ(pcName)
-	return new stzGraphRuleSet(pcName)
-
+# Returns a new rule set with the given name, ready to take rules.
+#
+#   ptName    The name of the rule set, as text.
+#   returns   a stzGraphRuleSet
+def StzGraphRuleSetQ(ptName)
+	return new stzGraphRuleSet(ptName)
+end
+end
 # Holds a named collection of graph rules, runs them all over a graph in one call and answers whether the graph is sound.
 #
 # A rule set is the container that workflow, org chart and compliance rule bases share: add
@@ -1421,31 +1432,31 @@ func StzGraphRuleSetQ(pcName)
 class stzGraphRuleSet from stzObject
 
 	@tName   = ""
-	@cDomain = ""
-	@aRules  = []          # a list of stzGraphRule objects
+	@tDomain = ""
+	@vRules  = []          # a list of stzGraphRule objects
 
 	# Builds an empty, named set of graph rules that can be added to and run over a graph in one call.
 	#
-	#   pcName     the set's name, as text
+	#   pxName     the set's name, as text
 	#   returns    nothing; the object is built
 	#   see        AddRule, Check
-	def init(pcName)
-		@tName = "" + pcName
-
+	def init(pxName)
+		@tName = String(pxName)
+	end
 	# Sets the domain the set gives to the rules added after it that have none of their own, kept in lower case.
 	#
-	#   pcDomain   the registry group name, such as agentic
+	#   ptDomain   the registry group name, such as agentic
 	#   returns    nothing; use SetDomainQ to chain
 	#   note       a rule that already has a domain of its own keeps it
 	#   warning    SetDomainQ is the same call and returns the set
 	#   see        Domain, AddRule
-	def SetDomain(pcDomain)
-		This.SetDomainQ(pcDomain)
-
-	def SetDomainQ(pcDomain)
-		@cDomain = StzLower(ring_trim("" + pcDomain))
-		return This
-
+	def SetDomain(ptDomain)
+		this.SetDomainQ(ptDomain)
+	end
+	def SetDomainQ(ptDomain)
+		@tDomain = StzLower(ring_trim(String(ptDomain)))
+		return this
+	end
 	# Adds a rule to the set, and gives it the set's domain when it still has the default custom one.
 	#
 	#   poRule     the stzGraphRule to add
@@ -1456,71 +1467,71 @@ class stzGraphRuleSet from stzObject
 	#   see        RuleNamed, SetDomain, Check
 	#@ aka  Add a rule to the set. If the rule has no domain of its own, it inherits the set's, so a base's rules all land in one registry group when compiled.
 	def AddRule(poRule)
-		This.AddRuleQ(poRule)
-
+		this.AddRuleQ(poRule)
+	end
 	def AddRuleQ(poRule)
-		if @cDomain != "" and poRule.Domain() = "custom"
-			poRule.SetDomainQ(@cDomain)
-		ok
-		@aRules + poRule
-		return This
-
+		if @tDomain != "" and poRule.Domain() = "custom"
+			poRule.SetDomainQ(@tDomain)
+		end
+		@vRules + poRule
+		return this
+	end
 	# Returns the label the set was given.
 	#
 	#   returns    a text, as given
 	#   see        init, Domain
 	#@ aka  -- reads -----------------------------------------------------------
-	def Name()
+	def Name
 		return @tName
-
+	end
 	# Returns the domain the set gives to its rules.
 	#
 	#   returns    a text; empty until SetDomain is called
 	#   see        SetDomain
-	def Domain()
-		return @cDomain
-
+	def Domain
+		return @tDomain
+	end
 	# Returns the rule objects of the set, in the order added.
 	#
 	#   returns    a list of stzGraphRule objects
 	#   see        RuleNames, RuleNamed, NumberOfRules
-	def Rules()
-		return @aRules
-
+	def Rules
+		return @vRules
+	end
 	# Returns how many rules the set holds.
 	#
 	#   returns    a number
 	#   see        Rules, AddRule
-	def NumberOfRules()
-		return len(@aRules)
-
+	def NumberOfRules
+		return Len(@vRules)
+	end
 	# Returns the rule that has a given name.
 	#
-	#   pcName     the rule's name, matched exactly, with its case
+	#   ptName     the rule's name, matched exactly, with its case
 	#   returns    a stzGraphRule, or an empty text when no rule has that name
 	#   note       the first of two rules with the same name answers
 	#   see        RuleNames, Rules
-	def RuleNamed(pcName)
-		_n_ = len(@aRules)
-		for _i_ = 1 to _n_
-			if @aRules[_i_].Name() = pcName
-				return @aRules[_i_]
-			ok
-		next
+	def RuleNamed(ptName)
+		nN = Len(@vRules)
+		for i = 1 to nN
+			if @vRules[i].Name() = ptName
+				return @vRules[i]
+			end
+		end
 		return ""
-
+	end
 	# Returns the names of the rules, in the order added.
 	#
 	#   returns    a list of text
 	#   see        Rules, RuleNamed
-	def RuleNames()
-		_out_ = []
-		_n_ = len(@aRules)
-		for _i_ = 1 to _n_
-			_out_ + @aRules[_i_].Name()
-		next
-		return _out_
-
+	def RuleNames
+		xOut = []
+		nN = Len(@vRules)
+		for i = 1 to nN
+			xOut + @vRules[i].Name()
+		end
+		return xOut
+	end
 	# Runs every rule over a graph and returns all the findings in one list, in the order of the rules.
 	#
 	#   oGraph     the graph to check, a stzGraph or a kind of one
@@ -1530,25 +1541,25 @@ class stzGraphRuleSet from stzObject
 	#   see        IsSound, NumberOfFindings, stzGraphRule
 	#@ aka  -- the engine bridge -----------------------------------------------
 	def Check(oGraph)
-		_aAll_ = []
-		_n_ = len(@aRules)
-		for _i_ = 1 to _n_
-			_aF_ = @aRules[_i_].Check(oGraph)
-			_nF_ = len(_aF_)
-			for _j_ = 1 to _nF_
-				_aAll_ + _aF_[_j_]
-			next
-		next
-		return _aAll_
-
+		xAll = []
+		nN = Len(@vRules)
+		for i = 1 to nN
+			xF = @vRules[i].Check(oGraph)
+			nF = Len(xF)
+			for j = 1 to nF
+				xAll + xF[j]
+			end
+		end
+		return xAll
+	end
 	# Returns how many findings all the rules have in the graph together.
 	#
 	#   oGraph     the graph to check
 	#   returns    a number
 	#   see        Check, IsSound
 	def NumberOfFindings(oGraph)
-		return len(This.Check(oGraph))
-
+		return Len(this.Check(oGraph))
+	end
 	# TRUE if no rule found a finding of error severity, so warnings and info do not make the graph unsound.
 	#
 	#   oGraph     the graph to check
@@ -1557,8 +1568,8 @@ class stzGraphRuleSet from stzObject
 	#   see        Check, NumberOfFindings
 	#@ aka  TRUE when no ERROR-severity finding fired (warnings/info advise, like stzSecurityPosture.IsSound and stzGovernanceChecks).
 	def IsSound(oGraph)
-		return StzFindingsAreSound(This.Check(oGraph))
-
+		return StzFindingsAreSound(this.Check(oGraph))
+	end
 	# Compiles every rule down to an entry of the shared rule registry, in the group of its domain.
 	#
 	#   returns    the set itself, so calls chain
@@ -1566,21 +1577,23 @@ class stzGraphRuleSet from stzObject
 	#   warning    calling it twice adds each entry a second time, as Register of one rule does
 	#   see        stzGraphRule, SetDomain
 	#@ aka  Compile every rule down into the shared $aGraphRules registry.
-	def RegisterAll()
-		_n_ = len(@aRules)
-		for _i_ = 1 to _n_
-			@aRules[_i_].Register()
-		next
-		return This
-
+	def RegisterAll
+		nN = Len(@vRules)
+		for i = 1 to nN
+			@vRules[i].Register()
+		end
+		return this
+	end
 	# Prints one line for the set with its name, domain and number of rules, then one line per rule with its severity.
 	#
 	#   returns    the set itself, so calls chain; it prints
 	#   see        Rules, RuleNames
-	def Show()
-		? "rule set '" + @tName + "' [" + @cDomain + "] -- " + len(@aRules) + " rule(s)"
-		_n_ = len(@aRules)
-		for _i_ = 1 to _n_
-			? "  - " + @aRules[_i_].Name() + " (" + @aRules[_i_].Severity() + ")"
-		next
-		return This
+	def Show
+		? "rule set '" + @tName + "' [" + @tDomain + "] -- " + String(Len(@vRules)) + " rule(s)"
+		nN = Len(@vRules)
+		for i = 1 to nN
+			? "  - " + @vRules[i].Name() + " (" + @vRules[i].Severity() + ")"
+		end
+		return this
+	end
+end

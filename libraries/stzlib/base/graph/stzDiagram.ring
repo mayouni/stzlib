@@ -605,7 +605,7 @@ class stzDiagram from stzGraph
 
 	# Validation state
 	@cLastValidator = ""
-	@aLastValidationResult = []
+	@vLastValidationResult = []
 	
 	# Pen attributes
 
@@ -5578,10 +5578,10 @@ class stzDiagram from stzGraph
 		# strings and calls nothing.
 		@aOutDeg1 = []
 		_aOdC_ = []
-		_nOdE_ = len(@aEdges)
+		_nOdE_ = len(@xEdges)
 		for _iOdE_ = 1 to _nOdE_
-			_odF_ = StzLower("" + @aEdges[_iOdE_][:from])
-			if StzLower("" + @aEdges[_iOdE_][:to]) = _odF_  loop  ok
+			_odF_ = StzLower("" + @xEdges[_iOdE_][:from])
+			if StzLower("" + @xEdges[_iOdE_][:to]) = _odF_  loop  ok
 			_bOdS_ = 0
 			for _iOdC_ = 1 to len(_aOdC_)
 				if _aOdC_[_iOdC_][1] = _odF_
@@ -16539,7 +16539,7 @@ class stzDiagram from stzGraph
 		# happening at all. Not copying is free and cannot go stale.
 		_wnId_ = StzLower("" + pcId)
 		_wnS_ = ""
-		_nWnN_ = len(@aNodes)
+		_nWnN_ = len(@xNodes)
 		# THE IDS ARE LOWERCASED ONCE, NOT ONCE PER COMPARISON.
 		#
 		# Both scans below match an id, and each called StzLower on
@@ -16554,12 +16554,12 @@ class stzDiagram from stzGraph
 		if len(@aNodeIdLower) != _nWnN_
 			@aNodeIdLower = []
 			for _iWnL_ = 1 to _nWnN_
-				@aNodeIdLower + StzLower("" + @aNodes[_iWnL_][:id])
+				@aNodeIdLower + StzLower("" + @xNodes[_iWnL_][:id])
 			next
 		ok
 		for _iWnN_ = 1 to _nWnN_
 			if @aNodeIdLower[_iWnN_] = _wnId_
-				_wnS_ = StzLower("" + This._NativeShapeOf(@aNodes[_iWnN_]))
+				_wnS_ = StzLower("" + This._NativeShapeOf(@xNodes[_iWnN_]))
 				exit
 			ok
 		next
@@ -16574,11 +16574,11 @@ class stzDiagram from stzGraph
 			_cWnK_ = ""
 			for _iWnN_ = 1 to _nWnN_
 				if @aNodeIdLower[_iWnN_] = _wnId_
-					if HasKey(@aNodes[_iWnN_], "properties") and
-					   isList(@aNodes[_iWnN_]["properties"])
-						if HasKey(@aNodes[_iWnN_]["properties"], "type")
+					if HasKey(@xNodes[_iWnN_], "properties") and
+					   isList(@xNodes[_iWnN_]["properties"])
+						if HasKey(@xNodes[_iWnN_]["properties"], "type")
 							_cWnK_ = "" +
-								@aNodes[_iWnN_]["properties"]["type"]
+								@xNodes[_iWnN_]["properties"]["type"]
 						ok
 					ok
 					exit
@@ -17311,9 +17311,9 @@ class stzDiagram from stzGraph
 		# than trusted from a profile taken before it.
 		_aPsLowF_ = []
 		_aPsLowT_ = []
-		for _iPsL_ = 1 to len(@aEdges)
-			_aPsLowF_ + StzLower("" + @aEdges[_iPsL_][:from])
-			_aPsLowT_ + StzLower("" + @aEdges[_iPsL_][:to])
+		for _iPsL_ = 1 to len(@xEdges)
+			_aPsLowF_ + StzLower("" + @xEdges[_iPsL_][:from])
+			_aPsLowT_ + StzLower("" + @xEdges[_iPsL_][:to])
 		next
 		_aPsN6_ = This.Nodes()
 		_nPsN6_ = len(_aPsN6_)
@@ -17343,12 +17343,12 @@ class stzDiagram from stzGraph
 			# is not allocating anything -- an edge it cannot see is an
 			# edge it will collide with.
 			_psTouch_ = []
-			_nPsE5_ = len(@aEdges)
+			_nPsE5_ = len(@xEdges)
 			for _iPsE5_ = 1 to _nPsE5_
 				_psF_ = _aPsLowF_[_iPsE5_]
 				_psT_ = _aPsLowT_[_iPsE5_]
 				if _psF_ = _psT_  loop  ok
-				_psE_ = @aEdges[_iPsE5_]
+				_psE_ = @xEdges[_iPsE5_]
 				_psOther_ = ""
 				_psEnd_ = 0
 				if _psF_ = _psId_

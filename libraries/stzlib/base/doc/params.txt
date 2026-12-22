@@ -181,3 +181,10 @@ pxCol	A column, given by its name or its position.
 pxSubValue	A value found inside a cell.
 pxCellValue	The value of a cell.
 pxCols	A list of columns, each given by its name or its position.
+ptKey	A key, as text.
+ptLabel	A label, as text.
+ptPath	A file or folder path, as text.
+pxClass	A class name, as text.
+pxLabel	A label, as text.
+pxVal	A value.
+pxId	An identifier.

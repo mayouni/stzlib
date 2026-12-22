@@ -285,7 +285,7 @@ class stzWorkflow from stzDiagram
 		super.init(pcId)
 		super.SetGraphType("flow")
 
-		@acValidators = $acWorkflowDefaultValidators
+		@vtValidators = $acWorkflowDefaultValidators
 	
 	#-----------------------#
 	#  WORKFLOW TYPE        #

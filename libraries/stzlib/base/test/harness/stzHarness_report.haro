@@ -24,8 +24,8 @@ tText = SubStr(Read("h-small.harness"), Char(13), "")
 oRep = new stzRuleReport("harness-ci")
 oRep.Ingest(StzHarnessQ(tText, "h-small.harness").Findings())
 Check("no finding", oRep.NumberOfFindings() = 0)
-# the library answers 1 or 0 where Haro wants a boolean
-Check("the report is sound", oRep.IsSound() = 1)
+# IsSound answers a boolean
+Check("the report is sound", StzIsTrue(oRep.IsSound()))
 
 ? "SCENARIO: three faults are three errors under one subject"
 tBad = SubStr(tText, "to=XB.1  route", "to=XB.9  route")
@@ -34,7 +34,7 @@ tBad = SubStr(tBad, "id=M1  code=1  x=40", "id=M1  code=1  x=-40")
 oRep = new stzRuleReport("harness-ci")
 oRep.Ingest(StzHarnessQ(tBad, "bad.harness").Findings())
 Check("three findings", oRep.NumberOfFindings() = 3)
-Check("the report is not sound", oRep.IsSound() = 0)
+Check("the report is not sound", not StzIsTrue(oRep.IsSound()))
 Check("one subject: harness", Len(oRep.Subjects()) = 1 and oRep.Subjects()[1] = "harness")
 Check("the report's first line says UNSOUND", SubStr(oRep.Explain()[1], "UNSOUND") > 0)
 
@@ -45,7 +45,7 @@ oRep = new stzRuleReport("both")
 oRep.Ingest(StzHarnessQ(tBad, "bad.harness").Findings())
 oRep.Ingest([ [ [:rule, "x"], [:subject, "graph"], [:where, "a"], [:severity, "warning"], [:message, "m"] ] ])
 Check("two subjects", Len(oRep.Subjects()) = 2)
-Check("a warning of the graph does not hide the harness errors", Len(oRep.Warnings()) = 1 and oRep.IsSound() = 0)
+Check("a warning of the graph does not hide the harness errors", Len(oRep.Warnings()) = 1 and not StzIsTrue(oRep.IsSound()))
 
 ? ""
 ? "stzHarness report guard (haro.exe): " + String($nOk) + " ok, " + String($nFail) + " failed"

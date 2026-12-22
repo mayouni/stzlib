@@ -115,7 +115,7 @@ class stzListGetter from stzObject
 	#   see        FirstItem, LastItem, ItemsAtPositions
 	def NthItem(xN)
 		if CheckingParams()
-			if IsList(xN) and StzIsTrue(IsOneOfTheseNamedParamsList(xN, [:xt, :atposition, :itemat]))
+			if IsList(xN) and StzIsTrue(IsOneOfTheseNamedParamsList(xN, [:at, :atposition, :itemat]))
 				xN = xN[2]
 			end
 		end

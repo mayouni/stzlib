@@ -1,0 +1,293 @@
+# stzGraphView - Filtered View of Parent Graph
+# Part of the Graph Module of Softanza library for Ring
+#--------------------------------------------------------
+
+# Inherits from stzGraph with additional capabilities:
+# 
+# - Filtered view - Shows only specified nodes from parent
+# - Commit/Rollback - Changes can be applied or discarded
+# - Change tracking - See what would be committed
+# - Auto-commit mode - Optional immediate sync to parent
+
+func StzGraphViewQ(oParent, xNodes)
+	return new stzGraphView(oParent, xNodes)
+end
+# Holds an editable cut of a parent graph, with the nodes you chose, that you can commit back to the parent or throw away.
+#
+# A view is a stzGraph made from the chosen nodes of a parent and every edge between them, so
+# everything stzGraph answers it answers about the cut. Edits stay in the view until Commit writes
+# them into the parent; Rollback drops them. Changes says what a commit would do before it is done.
+# The view is a snapshot: later changes of the parent do not reach it.
+#
+#   receiver   oP = new stzGraph("main") oP.AddNodeXT("a", "Alpha") oP.AddNodeXT("b", "Beta")
+#              oP.AddNodeXT("c", "Gamma") oP.AddEdgeXT("a", "b", "ab") oP.AddEdgeXT("b", "c", "bc")
+#              o1 = new stzGraphView(oP, [ "a", "b" ])
+#   example    ? @@( o1.NodesIds() )
+#              #--> [ "a", "b" ]
+#              ? o1.IsView()
+#              #--> 1
+#              o1.AddNodeXT("z", "Zed")
+#              ? @@( o1.Changes()[:nodesadded] )
+#              #--> [ "z" ]
+#              ? oP.NodeExists("z")
+#              #--> 0
+#              o1.Commit()
+#              ? oP.NodeExists("z")
+#              #--> 1
+#   see        stzGraph, stzWorldGraph
+class stzGraphView from stzGraph
+	@oParentGraph
+	@vtIncludedNodes
+	@bAutoCommit = false
+	
+	# Builds a working copy of the chosen nodes of a graph, with the edges that run between them.
+	#
+	#   oParent    the stzGraph the view is cut from
+	#   vtNodes    the ids of the nodes to include, a list of text
+	#   returns    nothing; the object is built
+	#   note       the view is a snapshot: nodes added to the parent later do not appear in it; an
+	#              id the parent does not hold is skipped
+	#   warning    a first argument that is not a stzGraph raises error First parameter must be
+	#              stzGraph!
+	#   see        Commit, Rollback
+	def init(oParent, vtNodes)
+		if not StzIsTrue(@IsStzGraph(oParent))
+			StzRaise("First parameter must be stzGraph!")
+		end
+		
+		@oParentGraph = Ref(oParent)
+		@vtIncludedNodes = vtNodes
+		
+		@tId = "view_" + UUID()
+		@tGraphType = @oParentGraph.GraphType()
+		
+		@xNodes = this._FilteredNodes()
+		@xEdges = this._FilteredEdges()
+		
+		@xConstraintRules = @oParentGraph.@xConstraintRules
+		@xDerivationRules = @oParentGraph.@xDerivationRules
+		@xValidationRules = @oParentGraph.@xValidationRules
+		
+		@bEnforceConstraints = @oParentGraph.@bEnforceConstraints
+		@bAutoDerive = @oParentGraph.@bAutoDerive
+	end
+	# TRUE if the graph is a view cut from a parent graph.
+	#
+	#   returns    TRUE, as 1; a stzGraph answers 0
+	#   see        ParentGraph
+	def IsView
+		return 1
+	end
+	# The graph this view is cut from -- an OBJECT, hence Q.
+	def ParentGraphQ
+		return @oParentGraph
+	end
+	# Returns the name of the graph this view is cut from.
+	#
+	#   returns    the parent's name as text
+	#   note       ParentGraphQ returns the parent graph object itself
+	#   see        Commit, Changes
+	#@ aka  ... and its NAME.
+	def ParentGraph
+		return @oParentGraph.Name()
+	end
+	# Writes the view's edits into the parent graph: node properties, new nodes and new edges.
+	#
+	#   returns    nothing; the parent changes
+	#   note       a node or edge removed in the view is not removed in the parent; an edge is only
+	#              added when both ends exist in the parent
+	#   see        Rollback, Changes
+	def Commit
+		# Update node properties
+		nLen = Len(@xNodes)
+		for i = 1 to nLen
+			xNode = @xNodes[i]
+			tId = xNode[:id]
+			
+			if StzIsTrue(@oParentGraph.NodeExists(tId))
+				if StzIsTrue(HasKey(xNode, :properties))
+					@oParentGraph.SetNodeProperties(tId, xNode[:properties])
+				end
+			else
+				tLabel = ""
+				if StzIsTrue(HasKey(xNode, :label))
+					tLabel = xNode[:label]
+				end
+				
+				xProps = []
+				if StzIsTrue(HasKey(xNode, :properties))
+					xProps = xNode[:properties]
+				end
+				
+				@oParentGraph.AddNodeXTT(tId, tLabel, xProps)
+			end
+		end
+		
+		# Sync edges
+		nLen = Len(@xEdges)
+		for i = 1 to nLen
+			xEdge = @xEdges[i]
+			tFrom = xEdge[:from]
+			tTo = xEdge[:to]
+			
+			if not StzIsTrue(@oParentGraph.EdgeExists(tFrom, tTo))
+				tLabel = ""
+				if StzIsTrue(HasKey(xEdge, :label))
+					tLabel = xEdge[:label]
+				end
+				
+				xProps = []
+				if StzIsTrue(HasKey(xEdge, :properties))
+					xProps = xEdge[:properties]
+				end
+				
+				if StzIsTrue(@oParentGraph.NodeExists(tFrom)) and StzIsTrue(@oParentGraph.NodeExists(tTo))
+					@oParentGraph.AddEdgeXTT(tFrom, tTo, tLabel, xProps)
+				end
+			end
+		end
+	end
+	# Discards every edit made in the view and re-reads the nodes and edges from the parent.
+	#
+	#   returns    nothing; the view is rebuilt from the parent
+	#   note       nodes added to the parent since the view was cut appear only if their id was in
+	#              the list given to init
+	#   see        Commit, Changes
+	def Rollback
+		@xNodes = this._FilteredNodes()
+		@xEdges = this._FilteredEdges()
+	end
+	# Returns what a commit would do: the nodes whose properties or label differ from the parent and the nodes the parent lacks.
+	#
+	#   returns    a hash list with the keys nodesmodified and nodesadded, each a list of node ids
+	#   note       edges are not reported; the keys are in lower case
+	#   see        Commit, Rollback
+	def Changes
+		vChanges = [
+			[:nodesmodified, []],
+			[:nodesadded, []]
+		]
+		
+		nLen = Len(@xNodes)
+		for i = 1 to nLen
+			xNode = @xNodes[i]
+			tId = xNode[:id]
+			
+			if StzIsTrue(@oParentGraph.NodeExists(tId))
+				xParentNode = @oParentGraph.Node(tId)
+				if StzIsTrue(this._NodesDiffer(xNode, xParentNode))
+					vChanges[:nodesmodified] + tId
+				end
+			else
+				vChanges[:nodesadded] + tId
+			end
+		end
+		
+		return vChanges
+	end
+	def _FilteredNodes
+		xResult = []
+		nLen = Len(@vtIncludedNodes)
+		
+		for i = 1 to nLen
+			tNodeId = @vtIncludedNodes[i]
+			
+			if StzIsTrue(@oParentGraph.NodeExists(tNodeId))
+				xNode = @oParentGraph.Node(tNodeId)
+				
+				xNodeCopy = [
+					[:id, xNode[:id]],
+					[:label, xNode[:label]],
+					[:properties, []]
+				]
+				
+				if StzIsTrue(HasKey(xNode, :properties))
+					xKeys = Keys(xNode[:properties])
+					nKeyLen = Len(xKeys)
+					
+					for j = 1 to nKeyLen
+						tKey = xKeys[j]
+						xNodeCopy[:properties][tKey] = xNode[:properties][tKey]
+					end
+				end
+				
+				xResult + xNodeCopy
+			end
+		end
+		
+		return xResult
+	end
+	def _FilteredEdges
+		xResult = []
+		xEdges = @oParentGraph.Edges()
+		nLen = Len(xEdges)
+		
+		for i = 1 to nLen
+			xEdge = xEdges[i]
+			tFrom = xEdge[:from]
+			tTo = xEdge[:to]
+			
+			if StzFindFirst(tFrom, @vtIncludedNodes) > 0 and
+			   StzFindFirst(tTo, @vtIncludedNodes) > 0
+				
+				xEdgeCopy = [
+					[:from, tFrom],
+					[:to, tTo],
+					[:label, xEdge[:label]],
+					[:properties, []]
+				]
+				
+				if StzIsTrue(HasKey(xEdge, :properties))
+					xKeys = Keys(xEdge[:properties])
+					nKeyLen = Len(xKeys)
+					
+					for j = 1 to nKeyLen
+						tKey = xKeys[j]
+						xEdgeCopy[:properties][tKey] = xEdge[:properties][tKey]
+					end
+				end
+				
+				xResult + xEdgeCopy
+			end
+		end
+		
+		return xResult
+	end
+	def _NodesDiffer(xNode1, xNode2)
+		if xNode1[:label] != xNode2[:label]
+			return 1
+		end
+		
+		if not StzIsTrue(HasKey(xNode1, :properties)) and not StzIsTrue(HasKey(xNode2, :properties))
+			return 0
+		end
+		
+		if HasKey(xNode1, :properties) != HasKey(xNode2, :properties)
+			return 1
+		end
+		
+		xProps1 = xNode1[:properties]
+		xProps2 = xNode2[:properties]
+		
+		xKeys1 = Keys(xProps1)
+		
+		if Len(xKeys1) != Len(Keys(xProps2))
+			return 1
+		end
+		
+		nLen = Len(xKeys1)
+		for i = 1 to nLen
+			tKey = xKeys1[i]
+			
+			if not StzIsTrue(HasKey(xProps2, tKey))
+				return 1
+			end
+			
+			if xProps1[tKey] != xProps2[tKey]
+				return 1
+			end
+		end
+		
+		return 0
+	end
+end

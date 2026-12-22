@@ -35,6 +35,9 @@ func StzQuotient(pxA, pxB)
 end
 
 func StzIsNullValue(pxValue)
+	if StzIsTrue(StzIsFunctionValue(pxValue))
+		return false
+	end
 	if IsString(pxValue)
 		return pxValue = ""
 	end

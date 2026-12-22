@@ -109,7 +109,7 @@ class stzOrgChart from stzDiagram
 	@aPeople = []
 	@aDepartments = []
 
-	@acValidators = $acOrgChartDefaultValidators
+	@vtValidators = $acOrgChartDefaultValidators
 
 	# Rule-base sources loaded via LoadRuleBase (file path, profile
 	# name, or rule-base object). Consumed by the future rule-eval
@@ -738,7 +738,7 @@ class stzOrgChart from stzDiagram
 	#   returns    a list of texts
 	#   see        SetValidators, DefaultValidators
 	def Validators()
-		return @acValidators
+		return @vtValidators
 
 	# Returns the validator names a new chart starts with: bceao, sod, soc, vacancy and succession.
 	#
@@ -756,7 +756,7 @@ class stzOrgChart from stzDiagram
 	#                   own verdict instead of the combined one
 	#   see             Validators, Validate
 	def SetValidators(pacValidators)
-		@acValidators = pacValidators
+		@vtValidators = pacValidators
 
 	# Runs every chosen validator and returns a combined verdict with each validator's own result and the positions concerned.
 	#
@@ -766,7 +766,7 @@ class stzOrgChart from stzDiagram
 	#              status error that does not count as a failure, so a list of unknown names passes
 	#   see        IsValid, SetValidators
 	def Validate()
-		return This.ValidateXT(@acValidators)
+		return This.ValidateXT(@vtValidators)
 
 	def ValidateXT(pValidator)
 		if isString(pValidator)
@@ -3283,11 +3283,11 @@ class stzOrgChartSimulation from stzObject
 		_oClone_.@aPositions = poChart.@aPositions
 		_oClone_.@aPeople = poChart.@aPeople
 		_oClone_.@aDepartments = poChart.@aDepartments
-		_oClone_.@aNodes = poChart.@aNodes
-		_oClone_.@aEdges = poChart.@aEdges
-		_oClone_.@bNodeIdxStale = 1
-		_oClone_.@bEdgeIdxStale = 1
-		_oClone_.@bEngineStale = 1
+		_oClone_.@xNodes = poChart.@xNodes
+		_oClone_.@xEdges = poChart.@xEdges
+		_oClone_.@bNodeIdxStale = true
+		_oClone_.@bEdgeIdxStale = true
+		_oClone_.@bEngineStale = true
 		return _oClone_
 
 	# Applies a list of changes to the copy, never to the original, then records the before and after spans and vacancy rates.
