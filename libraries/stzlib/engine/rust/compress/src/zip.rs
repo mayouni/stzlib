@@ -485,6 +485,15 @@ fn trim_spaces(s: &[u8]) -> &[u8] {
     &s[start..end.max(start)]
 }
 
+/// Where the entry of `sz` bytes that starts at `at` ends, None when that is past `len` bytes of data.
+/// Proved for every input by Verus: verify/zip_bound (RUST-VERUS-01).
+fn entry_end(at: usize, sz: usize, len: usize) -> Option<usize> {
+    match at.checked_add(sz) {
+        Some(end) if end <= len => Some(end),
+        _ => None,
+    }
+}
+
 /// Writes `path` from new entries (names "\n"-joined, sizes ","-joined, one blob). With `append` other than 0, the
 /// entries already in `path` are kept first, and a new entry replaces an old one of the same name. 1 or 0.
 pub fn write(path: &[u8], names_joined: &[u8], sizes_joined: &[u8], blob: &[u8], append: i64) -> i64 {
@@ -512,12 +521,9 @@ fn write_archive(path: &[u8], names_joined: &[u8], sizes_joined: &[u8], blob: &[
                 set_error(&[b"an entry name is empty or too long"]);
                 return false;
             }
-            let end = match at.checked_add(sz) {
-                Some(end) if end <= blob.len() => end,
-                _ => {
-                    set_error(&[b"the sizes run past the data"]);
-                    return false;
-                }
+            let Some(end) = entry_end(at, sz, blob.len()) else {
+                set_error(&[b"the sizes run past the data"]);
+                return false;
             };
             new_names.push(nm);
             new_bytes.push(&blob[at..end]);
@@ -696,4 +702,34 @@ pub fn crc(path: &[u8], name: &[u8]) -> i64 {
         return -1;
     };
     i64::from(en.crc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::entry_end;
+
+    /// `entry_end` as a source file has it: its body, from the line after the signature's brace to the closing one.
+    fn body(source: &str) -> String {
+        let source = source.replace("\r\n", "\n");
+        let at = source.find("\nfn entry_end(at: usize, sz: usize, len: usize) -> ").expect("the function is there");
+        let rest = &source[at..];
+        let from = rest.find("    match at").expect("its body starts with the match");
+        let to = rest.find("\n}\n").expect("it closes");
+        rest[from..to].to_string()
+    }
+
+    #[test]
+    fn the_proof_is_of_this_code() {
+        let shipped = body(include_str!("zip.rs"));
+        assert_eq!(shipped, body(include_str!("../../verify/zip_bound/zip_bound.rs")));
+        assert!(shipped.contains("checked_add"));
+    }
+
+    #[test]
+    fn an_entry_ends_inside_the_data_or_nowhere() {
+        assert_eq!(entry_end(0, 0, 0), Some(0));
+        assert_eq!(entry_end(3, 4, 7), Some(7));
+        assert_eq!(entry_end(3, 5, 7), None);
+        assert_eq!(entry_end(1, usize::MAX, 7), None);
+    }
 }

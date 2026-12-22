@@ -1,0 +1,50 @@
+RUST-VERUS-01 -- the end of an archive entry, proved by Verus, 2026-12-22
+
+TARGET   entry_end in compress/src/zip.rs: where the entry of `sz` bytes starting at `at` ends, or None when it would
+         end past the data. The calculation stood inline in write_archive; it has a name now, and does the same thing.
+PROOF    verify/zip_bound/zip_bound.rs. For every value of the three arguments: an answer is exactly at + sz and is
+         inside the data, and a refusal means at + sz is past it. A loop that cuts entries this way never cuts outside.
+TIE      the unit test the_proof_is_of_this_code (stz_compress) compares the function in the proof with the shipped one.
+LIMITS   not proved: the reading of a size from its text, the reading of an existing archive, and that write_archive's
+         own loop is the loop of the proof (it has the same start, cut and step, and was compared by reading).
+         Trusted: Verus, Z3, the Rust compiler, and Verus's statement of what checked_add does.
+
+VERDICTS (check.py; five copies are broken on purpose and must be rejected)
+  Verus
+    Version: 0.2026.12.20.7c69201
+    Profile: release
+    Platform: windows_x86_64
+    Toolchain: 1.100.1-x86_64-pc-windows-msvc (overridden by environment variable RUSTUP_TOOLCHAIN)
+    ok   accepted: the shipped calculation (3.5 s)
+           verification results:: 3 verified, 0 errors
+    ok   rejected: no overflow check: at + sz (2.2 s)
+           verification results:: 2 verified, 1 errors
+           error: possible arithmetic underflow/overflow
+    ok   rejected: an addition that wraps (2.1 s)
+           verification results:: 2 verified, 1 errors
+           error: postcondition not satisfied
+    ok   rejected: no comparison with the data's length (2.0 s)
+           verification results:: 2 verified, 1 errors
+           error: postcondition not satisfied
+    ok   rejected: one byte too many (2.0 s)
+           verification results:: 2 verified, 1 errors
+           error: postcondition not satisfied
+           error: possible arithmetic underflow/overflow
+    ok   rejected: the last entry refused when it ends exactly at the data's end (1.8 s)
+           verification results:: 2 verified, 1 errors
+           error: postcondition not satisfied
+  6 of 6 verdicts as expected
+
+THE LIBRARY  stz_compress built from this source: compress_guard 106 of 106, unit tests 2 of 2.
+
+DOWNLOADS (under PRINCIPAL-DOWNLOADBANDS-01; each from its own project, none on the PATH, SHA-256 as published)
+  29831526 bytes  0373944e284447ed43ad71d5d8bab454914e15152028d66a828d4f186f9b4a98  (Verus, MIT)
+    https://github.com/verus-lang/verus/releases/download/release/0.2026.12.20.7c69201/verus-0.2026.12.20.7c69201-x86-win.zip
+    its own z3.exe, 18048512 bytes: 469de2006052e73177412986ae947e82e102984d467ef5430aca8c84e1adb23e
+   9830032 bytes  2b11b1e1838b7a4725d3a1c9a8ada9224725a288a7aefaa2f63a172f2428fc1c  (Rust, MIT or Apache-2.0)
+    https://static.rust-lang.org/dist/2026-11-27/cargo-1.100.1-x86_64-pc-windows-msvc.tar.xz
+  77822808 bytes  89d7f3846c892f5c025dfbb8b9a0291895cf51c80441b9e9e4a1139b7218ea6c
+    https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-x86_64-pc-windows-msvc.tar.xz
+  23408020 bytes  d0c5ef973943cc926f5d57716ffbaec82f94f30557da4607a668ba9b09b922a6
+    https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-x86_64-pc-windows-msvc.tar.xz
+  The Rust is a separate toolchain in a folder of its own; the engine is still built with 1.99.1.
