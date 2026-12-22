@@ -340,7 +340,47 @@ What a person sees: `base/test/image/_oracle/diff_sheet.png` -- the board, the b
 brightened four times, and the change mask at level 40 -- drawn by the oracle script from the pictures the calls equal
 byte for byte.
 
-**The rest of IM10, in order:** Oklab by pixel through the one colour distance (`colorDistanceRgb24`,
-stzlib-graphics', never a second one); camera frames; the tie from the corners of codes; lens distortion; thinning;
+**Colour by pixel, in the space that matches the eye (REQ-04 items 1 and 2, taken 2026-12-22).** Two colours that a
+person sees as close can be far apart in red, green and blue, and the reverse. Oklab is a colour space whose distances
+follow the eye: L is the lightness (0 black, 1 white), a runs from green to red, b from blue to yellow; black to white
+is 1.0, and about 0.02 is the figure usually quoted as just noticeable. `base/image/stzImageColor.haro` asks an image
+about its colours there:
+
+| call | answer |
+|---|---|
+| `StzImageOklab(oImage)` | the whole image converted: three grids, L, a and b |
+| `StzImageColorDistance(oImage, colour)` | a grid: how far each pixel is from a colour |
+| `StzImageColorDifference(oFirst, oSecond)` | a grid: how far apart two images of one size are at each pixel |
+| `StzImageColorMask(oImage, colour, within)` | a mask: the pixels within a distance of a colour |
+| `StzImageGridMask(oGrid, from, to)` | a mask: where any grid's value lies between two numbers, before any rounding |
+| `StzImageMeanColor(oImage)`, `StzImageMeanColorIn(oImage, oMask)` | the pixels, their mean in Oklab, and that mean as a hex text |
+| `StzImageMeanColorDistanceIn(oImage, oMask, colour)` | how far a region's mean is from a colour, taken before rounding |
+
+There is one colour distance. It is the graphics plane's `color.zig`, and `engine/src/image_color.zig` calls it for each
+pixel and writes no formula; the Rust twin takes `stz_gpu`'s `color.rs` by path in the same way. `color.zig` gained two
+functions for this: `linearToOklab`, the conversion after its transfer curve, so that a picture reads the curve once for
+each of the 256 channel values, and `oklabToRgb24`. A region's mean is the mean of L, of a and of b, never of the bytes:
+it is the point nearest its pixels, by squared distance, in the space the distance is measured in. The name of a wire is
+then `StzNearestColorName` on that mean, against the caller's own table (REQ-04 item 4, the graphics plane's).
+
+Measured, on a board of six wires drawn with noise (`_rig/oracle_color.py`, NumPy, pictures in `_oracle/`): L, a, b and
+both distances lie within 0.000112 of NumPy's at all 3,072 pixels. NumPy goes another way, through XYZ, by CSS Color 4's
+matrix and Ottosson's two, and the two ways are themselves up to 0.000125 apart over 140,608 colours of sRGB, so the
+guard's limit is 0.00015. A pixel's distance is `StzColorDistance` of its colour within 6e-17 on 439 pixels: one source,
+compiled into two libraries, whose last digit may differ. The blue wire's pixels are 0.0080 from their blue on average
+and their mean is 0.0005 from it, so the mean is what to name. On a second board, 3 per cent dimmer, the wire replaced
+by a violet one takes no name and the five others keep theirs. These are drawn pictures: whether it holds under a
+factory's lamp is question Q2 of the harness's own bench. Guard: `base/test/image/image_color_narrated.haro`, 40
+assertions, green on the Zig library and on the Rust one, with the same text; 15 faults planted, 10 in the face and 5
+in the Zig operation, each caught. The Rust desk's frozen image guard reads 509 of 509 on the Rust library and 460 of
+509 on the Zig, as before. On a picture of 12 million pixels the distance to a colour takes 0.26 s, the distance
+between two pictures 0.49 s and a mean 0.24 s, in Zig and in Rust alike. Until the shared engine carries the five
+names (stzlib 0ac793ff3 on), the calls refuse by the native's name and the guard prints NOT RUN.
+
+What a person sees: `base/test/image/_oracle/color_sheet.png` -- the board, the other board, the distance to the blue
+(dark is near), the pixels within 0.1 of it, and the distance between the two boards brightened three times -- drawn by
+the oracle script from NumPy's numbers.
+
+**The rest of IM10, in order:** camera frames; the tie from the corners of codes; lens distortion; thinning;
 Code 39, then Data Matrix. Code 39 and Data Matrix leave the deferred table of section 5: the vision harness is the
 consumer its trigger names.

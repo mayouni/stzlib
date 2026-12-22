@@ -795,6 +795,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "image/stzImageSearch.ring"  # IM5: SigLIP2 -- pictures and words in one space: ClassifyAs, Search
     load "image/stzImagePoint.haro"   # IM10: where a pixel's centre is, and a canvas point as an image point
     load "image/stzImageDifference.haro"   # IM10: the picture of how two images differ
+    load "image/stzImageColor.haro"   # IM10: colour by pixel in Oklab, through the one colour distance
     StzHearingDeclare()    # WHISPER-CATALOG-01: :transcribe and :spoken-language, like the image faculties, exist in every process
     StzVisionDeclare("")   # IM9a: the image faculties exist in every process, so an agent or the registry can reach them (before this only a guard declared them)
     load "ocr/stzOcr.ring"             # OCR as a faculty: the platform floor, a model only when measured better
