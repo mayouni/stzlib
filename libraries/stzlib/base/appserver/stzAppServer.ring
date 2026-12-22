@@ -560,12 +560,11 @@ class stzAppServer from stzObject
 	#                for the last), and only the listed name is opened. A symbolic link is listed as
 	#                neither, so nothing is served through one, and a short 8.3 name or a stream such
 	#                as file.txt:s is not a listed name
-	#   warning      The check is by name, not by identity, and the engine has no call that resolves a
-	#                path or tells a link from its target. A hard link to a file outside the folder
-	#                is a file like any other and is served, and on Windows an NTFS junction is listed
-	#                as an ordinary folder and IS followed (checked with a junction to a folder
-	#                outside): keep junctions and hard links out of a served folder. The listing is read
-	#                at every request
+	#   warning      A file reached through a junction or a link is refused when the path the system
+	#                opens lies outside the folder (StzRealPathUnder), and written to the ledger as
+	#                path.escape. A hard link to a file outside the folder is a file like any other and
+	#                is served: keep hard links out of a served folder. The listing is read at every
+	#                request
 	#   see          Use, Get_
 	def Static(cPath, cDirectory)
 		if NOT isString(cPath) or NOT isString(cDirectory)
@@ -1600,6 +1599,13 @@ class stzAppServer from stzObject
 			ok
 			_cCur_ = _cCur_ + "/" + _cName_
 		next
+		# BY IDENTITY, NOT ONLY BY NAME (RADAR-GATESW49-01 (b)): a junction is listed as an ordinary folder and a
+		# link can sit under a listed name, so the file the system would open is asked for and must lie under the
+		# folder's own real path. Refused and written to the security ledger as path.escape.
+		if StzRealPathUnder(_cCur_, pcFolder) != 1
+			StzNoteRefusal("path.escape", "http", _cCur_, "the file the system opens lies outside the served folder " + pcFolder)
+			return ""
+		ok
 		return _cCur_
 
 	# The Content-Type for a file name, from its extension.

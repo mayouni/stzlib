@@ -1,0 +1,116 @@
+# A PATH LEAVES ITS FOLDER THROUGH A JUNCTION OR A LINK, AND IS REFUSED AND RECORDED -- RADAR-GATESW49-01 (b), narrated
+#
+# A name check (each piece listed in the folder, no "..") is fooled by an NTFS junction or a symbolic link inside a
+# folder that leads outside it. StzRealPathUnder asks the engine for the path the system opens (StzEngineFileRealPath,
+# links and junctions followed) and stzAppServer.Static refuses a file outside its folder, writing path.escape.
+#
+#   Scene 1  the engine call: a plain file, a missing one, a file reached through a junction
+#   Scene 2  StzRealPathUnder: inside, through a junction, the folder itself, case and separators
+#   Scene 3  Static: the plain file is served; a file through a junction is refused and recorded
+#   Scene 4  Static: a file through a symbolic link (skipped BY NAME when this account may not create links)
+#   Scene 5  the control: a junction inside the folder that points inside it still serves
+#
+# The caller-chosen model path and chat template of the same proposal are held by guards that exist:
+# model_digest_narrated.ring (a model file is parsed only after its digest matches the catalogue, G23) and
+# model_file_is_data_narrated.ring (nothing reads tokenizer.chat_template, R19).
+#
+# RUNS ON haro.exe with the library and an engine that has StzEngineFileRealPath and StzEngineDirMakeJunction (no shell). Writes a folder in TEMP, removed.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(500)
+
+tBS = Char(92)
+tW = SysGet("TEMP") + tBS + "stz_path_escape"
+StzEngineDirDeleteTree(tW)
+tServed = tW + tBS + "served"
+tOut = tW + tBS + "outside"
+StzEngineDirCreatePath(tServed + tBS + "inner")
+StzEngineDirCreatePath(tOut)
+Write(tServed + tBS + "a.txt", "served file")
+Write(tServed + tBS + "inner" + tBS + "b.txt", "inner file")
+Write(tOut + tBS + "secret.txt", "outside file")
+nJ = StzEngineDirMakeJunction(tServed + tBS + "jx", tOut)
+nJin = StzEngineDirMakeJunction(tServed + tBS + "jin", tServed + tBS + "inner")
+nLink = StzEngineFileMakeSymlink(tServed + tBS + "ln.txt", tOut + tBS + "secret.txt")
+
+Scenario("1. the engine call")
+Then("the engine has StzEngineFileRealPath", StzRealPathCallable(), 1)
+Then("the junctions were made, with no shell", nJ + nJin, 2)
+Then("a plain file answers its own path", Lower(StzRealPathOf(tServed + tBS + "a.txt")), Lower(tServed + tBS + "a.txt"))
+Then("a missing file answers the empty text", StzRealPathOf(tServed + tBS + "none.txt"), "")
+Then("a file through the junction answers the outside path", Lower(StzRealPathOf(tServed + tBS + "jx" + tBS + "secret.txt")), Lower(tOut + tBS + "secret.txt"))
+
+Scenario("2. StzRealPathUnder")
+Then("a file in the folder: 1", StzRealPathUnder(tServed + tBS + "a.txt", tServed), 1)
+Then("a file through the junction: 0", StzRealPathUnder(tServed + tBS + "jx" + tBS + "secret.txt", tServed), 0)
+Then("the folder itself: 1", StzRealPathUnder(tServed, tServed), 1)
+Then("forward slashes and other case: 1", StzRealPathUnder(Upper(SubStr(tServed, tBS, "/")) + "/a.txt", tServed), 1)
+Then("a folder whose name only begins the same: 0", StzRealPathUnder(tW + tBS + "outside" + tBS + "secret.txt", tW + tBS + "out"), 0)
+Then("a missing file: 0", StzRealPathUnder(tServed + tBS + "none.txt", tServed), 0)
+
+Scenario("3. Static and a junction")
+oSrv = new stzAppServer()
+oSrv.Static("/files", tServed)
+vR = Drive(oSrv, "GET", "/files/a.txt")
+Then("the plain file is served", String(vR[1]) + ":" + vR[2], "200:served file")
+vR = Drive(oSrv, "GET", "/files/jx/secret.txt")
+Then("a file through the junction is refused", vR[1], 404)
+Then("...and its bytes are not in the answer", Has(vR[2], "outside file"), false)
+vLed = StzSecurityLedgerQ().OfKind("path.escape")
+Then("...and written to the ledger as path.escape", Len(vLed), 1)
+Then("...naming the file", Has("" + vLed[1][:subject], "secret.txt"), true)
+
+Scenario("4. Static and a symbolic link")
+if nLink = 1
+    vR = Drive(oSrv, "GET", "/files/ln.txt")
+    Then("a file through a symbolic link is refused", vR[1], 404)
+    Then("...and its bytes are not in the answer", Has(vR[2], "outside file"), false)
+else
+    ? "  SKIPPED  scene 4: this account may not create a symbolic link (no Developer Mode, no privilege)"
+end
+
+Scenario("5. the control: a junction that stays inside")
+vR = Drive(oSrv, "GET", "/files/jin/b.txt")
+Then("a file through a junction to a folder inside is served", String(vR[1]) + ":" + vR[2], "200:inner file")
+
+StzEngineDirDeleteTree(tW)
+StzCloseSecurityLedger()
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# --- helpers -----------------------------------------------------------------------------------------------------------
+
+func Drive(oSrv, tMethod, tPath)
+    oReq = new stzAppRequest(tMethod, tPath, [], "")
+    oResp = new stzAppResponse("")
+    oSrv._Dispatch(oReq, oResp)
+    return [oResp.StatusCode(), oResp.Body()]
+end
+
+func Has(tIn, tPart)
+    return SubStr("" + tIn, tPart) > 0
+end
+
+func Scenario(tTitle)
+    ? ""
+    ? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+    if xGot = xExpected
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end

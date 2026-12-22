@@ -1,0 +1,59 @@
+# A PATH CONFINED TO A FOLDER BY IDENTITY, NOT ONLY BY NAME -- RADAR-GATESW49-01 (b)
+#
+# A name check (each piece listed in the folder, no "..") is fooled by a symbolic link or an NTFS junction inside
+# the folder that leads outside it: the name is in the folder, the file is not. These ask the engine for the path
+# the system opens -- every link and junction followed (StzEngineFileRealPath) -- and compare THAT with the
+# folder's own real path. stzAppServer.Static refuses through StzRealPathUnder and writes path.escape.
+
+# Does the file the system would open for tPath lie in tFolder, links and junctions followed on both?
+# Answers 1 or 0, and 0 when either path cannot be opened. On an engine built before StzEngineFileRealPath the
+# name check alone stands and this answers 1; StzRealPathCallable says which.
+func StzRealPathUnder(tPath, tFolder)
+    if StzRealPathCallable() = 0
+        return 1
+    end
+    tRP = StzRealPathOf(tPath)
+    tRF = StzRealPathOf(tFolder)
+    if tRP = "" or tRF = ""
+        return 0
+    end
+    if StzRealPathTextUnder(tRP, tRF)
+        return 1
+    end
+    return 0
+end
+
+# The path the system opens for tPath, links and junctions followed, without the long-path prefix; "" when it
+# cannot be opened.
+func StzRealPathOf(tPath)
+    tR = StzEngineFileRealPath("" + tPath)
+    tBS = Char(92)
+    if Left(tR, 4) = tBS + tBS + "?" + tBS
+        tR = SubStr(tR, 5, Len(tR) - 4)
+    end
+    return tR
+end
+
+# Is the engine call there? (1 or 0)
+# IsFunction does not see an engine call, so the call is tried once: an engine without it raises R3 here.
+func StzRealPathCallable
+    try
+        StzEngineFileRealPath("")
+        return 1
+    catch e
+        return 0
+    end
+end
+
+# Is tPath tFolder itself or inside it, as text? Case is ignored and / and \ are one separator (Windows paths).
+func StzRealPathTextUnder(tPath, tFolder)
+    tP = Lower(SubStr("" + tPath, Char(92), "/"))
+    tF = Lower(SubStr("" + tFolder, Char(92), "/"))
+    while Len(tF) > 1 and Right(tF, 1) = "/"
+        tF = Left(tF, Len(tF) - 1)
+    end
+    if tP = tF
+        return true
+    end
+    return Left(tP, Len(tF) + 1) = tF + "/"
+end

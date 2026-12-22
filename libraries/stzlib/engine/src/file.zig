@@ -51,6 +51,42 @@ pub fn stz_file_exists(path: [*c]const u8, path_len: usize) callconv(.c) c_int {
     return 1;
 }
 
+// The path the system opens for `path`, every symbolic link and junction followed (Windows: GetFinalPathNameByHandle
+// through Zig's realpath). A caller that confines a path to a folder compares THIS against the folder's own real
+// path, so a link or junction inside the folder cannot lead outside it (RADAR-GATESW49-01 (b)). Answers the bytes,
+// freed with stz_file_read_free, or null when the path does not exist or cannot be opened.
+pub fn stz_file_real_path(path: [*c]const u8, path_len: usize, out_len: *usize) callconv(.c) [*c]u8 {
+    out_len.* = 0;
+    if (path == null or path_len == 0) return null;
+    if (!pathIsUsable(path[0..path_len])) return null;
+    const real = fs.cwd().realpathAlloc(gpa, path[0..path_len]) catch return null;
+    if (real.len == 0) {
+        gpa.free(real);
+        return null;
+    }
+    out_len.* = real.len;
+    return real.ptr;
+}
+
+test "stz_file_real_path follows nothing for a plain file and answers null for a missing one" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(.{ .sub_path = "a.txt", .data = "x" });
+    const dir = try tmp.dir.realpathAlloc(std.testing.allocator, ".");
+    defer std.testing.allocator.free(dir);
+    const full = try std.fs.path.join(std.testing.allocator, &.{ dir, "a.txt" });
+    defer std.testing.allocator.free(full);
+    var n: usize = 0;
+    const r = stz_file_real_path(full.ptr, full.len, &n);
+    try std.testing.expect(r != null);
+    defer stz_file_read_free(r, n);
+    try std.testing.expect(std.mem.endsWith(u8, r[0..n], "a.txt"));
+    const missing = try std.fs.path.join(std.testing.allocator, &.{ dir, "none.txt" });
+    defer std.testing.allocator.free(missing);
+    var m: usize = 0;
+    try std.testing.expect(stz_file_real_path(missing.ptr, missing.len, &m) == null);
+}
+
 pub fn stz_file_size(path: [*c]const u8, path_len: usize) callconv(.c) i64 {
     if (path == null or path_len == 0) return -1;
     if (!pathIsUsable(path[0..path_len])) return -1;
@@ -163,6 +199,120 @@ pub fn stz_file_set_readonly(path: [*c]const u8, path_len: usize, flag: c_int) c
         return if (SetFileAttributesW(w.ptr, next) != 0) 1 else 0;
     }
     return if (flag != 0) chmodWith(p, false, 0o222) else chmodWith(p, true, 0o200);
+}
+
+// ─── Junction (Windows) ───
+//
+// Makes `link` a NEW folder that is an NTFS junction to the folder `target` (made absolute here), with no shell and no
+// privilege: a junction is a mount-point reparse point, which any account may set on a folder it creates. A guard that
+// proves a path cannot leave its folder through a junction builds its fixture with this (RADAR-GATESW49-01 (b)).
+// 1 when made; 0 when `link` already exists, the target is not a folder, or the system refuses. Not Windows: 0.
+extern "kernel32" fn CreateDirectoryW(lpPathName: [*:0]const u16, lpSecurityAttributes: ?*anyopaque) callconv(.winapi) i32;
+extern "kernel32" fn RemoveDirectoryW(lpPathName: [*:0]const u16) callconv(.winapi) i32;
+extern "kernel32" fn DeviceIoControl(h: ?*anyopaque, code: u32, in: ?*const anyopaque, in_len: u32, out: ?*anyopaque, out_len: u32, ret: *u32, ov: ?*anyopaque) callconv(.winapi) i32;
+
+pub fn stz_dir_make_junction(link: [*c]const u8, link_len: usize, target: [*c]const u8, target_len: usize) callconv(.c) c_int {
+    if (builtin.os.tag != .windows) return 0;
+    if (link == null or link_len == 0 or target == null or target_len == 0) return 0;
+    const lp = link[0..link_len];
+    const tp = target[0..target_len];
+    if (!pathIsUsable(lp) or !pathIsUsable(tp)) return 0;
+    var tdir = fs.cwd().openDir(tp, .{}) catch return 0;
+    tdir.close();
+    const abs = fs.cwd().realpathAlloc(gpa, tp) catch return 0;
+    defer gpa.free(abs);
+    const sub_u8 = std.fmt.allocPrint(gpa, "\\??\\{s}", .{abs}) catch return 0;
+    defer gpa.free(sub_u8);
+    const sub = std.unicode.utf8ToUtf16LeAlloc(gpa, sub_u8) catch return 0;
+    defer gpa.free(sub);
+    const prn = std.unicode.utf8ToUtf16LeAlloc(gpa, abs) catch return 0;
+    defer gpa.free(prn);
+    const wl = std.unicode.utf8ToUtf16LeAllocZ(gpa, lp) catch return 0;
+    defer gpa.free(wl);
+    // REPARSE_DATA_BUFFER, mount point: tag, data length, reserved, four offsets/lengths, then both names NUL-ended
+    const path_bytes = (sub.len + 1 + prn.len + 1) * 2;
+    const data_len = 8 + path_bytes;
+    if (data_len > 16 * 1024) return 0;
+    const buf = gpa.alloc(u8, 8 + data_len) catch return 0;
+    defer gpa.free(buf);
+    @memset(buf, 0);
+    std.mem.writeInt(u32, buf[0..4], 0xA0000003, .little);
+    std.mem.writeInt(u16, buf[4..6], @intCast(data_len), .little);
+    std.mem.writeInt(u16, buf[8..10], 0, .little);
+    std.mem.writeInt(u16, buf[10..12], @intCast(sub.len * 2), .little);
+    std.mem.writeInt(u16, buf[12..14], @intCast((sub.len + 1) * 2), .little);
+    std.mem.writeInt(u16, buf[14..16], @intCast(prn.len * 2), .little);
+    var at: usize = 16;
+    for (sub) |c| {
+        std.mem.writeInt(u16, buf[at..][0..2], c, .little);
+        at += 2;
+    }
+    at += 2;
+    for (prn) |c| {
+        std.mem.writeInt(u16, buf[at..][0..2], c, .little);
+        at += 2;
+    }
+    if (CreateDirectoryW(wl.ptr, null) == 0) return 0;
+    // GENERIC_WRITE, share none, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT
+    const h = CreateFileW(wl.ptr, 0x40000000, 0, null, 3, 0x02000000 | 0x00200000, null);
+    if (h == null or @intFromPtr(h) == std.math.maxInt(usize)) {
+        _ = RemoveDirectoryW(wl.ptr);
+        return 0;
+    }
+    var ret: u32 = 0;
+    // FSCTL_SET_REPARSE_POINT
+    const ok = DeviceIoControl(h, 0x000900A4, buf.ptr, @intCast(buf.len), null, 0, &ret, null);
+    _ = CloseHandle(h);
+    if (ok == 0) {
+        _ = RemoveDirectoryW(wl.ptr);
+        return 0;
+    }
+    return 1;
+}
+
+// Makes `link` a symbolic link to the file `target` (Windows: CreateSymbolicLinkW with the unprivileged flag, which
+// the system honours only in Developer Mode or for an account holding the privilege). 1 when made, 0 otherwise --
+// a guard skips its link scene BY NAME on 0. Not Windows: std's symLink.
+extern "kernel32" fn CreateSymbolicLinkW(lpSymlinkFileName: [*:0]const u16, lpTargetFileName: [*:0]const u16, dwFlags: u32) callconv(.winapi) u8;
+
+pub fn stz_file_make_symlink(link: [*c]const u8, link_len: usize, target: [*c]const u8, target_len: usize) callconv(.c) c_int {
+    if (link == null or link_len == 0 or target == null or target_len == 0) return 0;
+    const lp = link[0..link_len];
+    const tp = target[0..target_len];
+    if (!pathIsUsable(lp) or !pathIsUsable(tp)) return 0;
+    if (builtin.os.tag != .windows) {
+        fs.cwd().symLink(tp, lp, .{}) catch return 0;
+        return 1;
+    }
+    const wl = std.unicode.utf8ToUtf16LeAllocZ(gpa, lp) catch return 0;
+    defer gpa.free(wl);
+    const wt = std.unicode.utf8ToUtf16LeAllocZ(gpa, tp) catch return 0;
+    defer gpa.free(wt);
+    // SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE
+    return if (CreateSymbolicLinkW(wl.ptr, wt.ptr, 0x2) != 0) 1 else 0;
+}
+
+test "stz_dir_make_junction: a junction leads to its target, and stz_file_real_path follows it" {
+    if (builtin.os.tag != .windows) return;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.makePath("out");
+    try tmp.dir.writeFile(.{ .sub_path = "out/s.txt", .data = "x" });
+    const dir = try tmp.dir.realpathAlloc(std.testing.allocator, ".");
+    defer std.testing.allocator.free(dir);
+    const tgt = try std.fs.path.join(std.testing.allocator, &.{ dir, "out" });
+    defer std.testing.allocator.free(tgt);
+    const lnk = try std.fs.path.join(std.testing.allocator, &.{ dir, "j" });
+    defer std.testing.allocator.free(lnk);
+    try std.testing.expectEqual(@as(c_int, 1), stz_dir_make_junction(lnk.ptr, lnk.len, tgt.ptr, tgt.len));
+    try std.testing.expectEqual(@as(c_int, 0), stz_dir_make_junction(lnk.ptr, lnk.len, tgt.ptr, tgt.len));
+    const via = try std.fs.path.join(std.testing.allocator, &.{ lnk, "s.txt" });
+    defer std.testing.allocator.free(via);
+    var n: usize = 0;
+    const r = stz_file_real_path(via.ptr, via.len, &n);
+    try std.testing.expect(r != null);
+    defer stz_file_read_free(r, n);
+    try std.testing.expect(std.mem.indexOf(u8, r[0..n], "out") != null);
 }
 
 /// Owner-executable on (POSIX u+x). Windows has no such bit: 1, as before.

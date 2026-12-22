@@ -50,6 +50,23 @@ fn ring_DirListDirs(p: *anyopaque) callconv(.c) void {
     emitDirList(p, ptr, out_len);
 }
 
+// (cPath) -> the path the system opens, links and junctions followed; "" when it does not exist
+fn ring_FileRealPath(p: *anyopaque) callconv(.c) void {
+    var out_len: usize = 0;
+    const ptr = f.stz_file_real_path(gs(p, 1), @intCast(gss(p, 1)), &out_len);
+    if (ptr != null and out_len > 0) {
+        rs2(p, ptr, @intCast(out_len));
+        f.stz_file_read_free(ptr, out_len);
+    } else rs(p, "");
+}
+// (cLink, cTarget) -> 1 when cLink was made a junction to the folder cTarget (Windows; no shell, no privilege)
+fn ring_DirMakeJunction(p: *anyopaque) callconv(.c) void {
+    rn(p, @floatFromInt(f.stz_dir_make_junction(gs(p, 1), @intCast(gss(p, 1)), gs(p, 2), @intCast(gss(p, 2)))));
+}
+// (cLink, cTarget) -> 1 when cLink was made a symbolic link to the file cTarget; 0 where the system refuses
+fn ring_FileMakeSymlink(p: *anyopaque) callconv(.c) void {
+    rn(p, @floatFromInt(f.stz_file_make_symlink(gs(p, 1), @intCast(gss(p, 1)), gs(p, 2), @intCast(gss(p, 2)))));
+}
 fn ring_FileExists(p: *anyopaque) callconv(.c) void {
     rn(p, @floatFromInt(f.stz_file_exists(gs(p, 1), @intCast(gss(p, 1)))));
 }
@@ -438,6 +455,9 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzenginedircountdirs", .func = &ring_DirCountDirs },
     .{ .name = "stzenginedirlistfiles", .func = &ring_DirListFiles },
     .{ .name = "stzenginedirlistdirs", .func = &ring_DirListDirs },
+    .{ .name = "stzenginefilerealpath", .func = &ring_FileRealPath },
+    .{ .name = "stzenginedirmakejunction", .func = &ring_DirMakeJunction },
+    .{ .name = "stzenginefilemakesymlink", .func = &ring_FileMakeSymlink },
     .{ .name = "stzenginepathextension", .func = &ring_PathExtension },
     .{ .name = "stzenginepathbasename", .func = &ring_PathBasename },
     .{ .name = "stzenginepathdirname", .func = &ring_PathDirname },
