@@ -315,7 +315,32 @@ What remains is quirc's own geometry on a skewed code: its corners are whole pix
 refined to a fraction of a pixel from the finder patterns' edges are the next cut, and belong to the tie from the
 corners of codes in the order below.
 
-**The rest of IM10, in order:** a difference picture beside `DifferenceWith`'s four figures; Oklab by pixel through
-the one colour distance (`colorDistanceRgb24`, stzlib-graphics', never a second one); camera frames; the tie from the
-corners of codes; lens distortion; thinning; Code 39, then Data Matrix. Code 39 and Data Matrix leave the deferred
-table of section 5: the vision harness is the consumer its trigger names.
+**The picture of a difference (2026-12-22, the vision harness's REQ-05 item 4).** `stzImage.DifferenceWith` answers
+four figures; three calls in `base/image/stzImageDifference.haro` answer the picture they are counted from:
+`StzImageDifference(oA, oB)`, each channel |a - b| (OpenCV's `cv2.absdiff`); `StzImageLargestDifference(oA, oB)`, one
+channel holding the largest channel difference at each pixel; and `StzImageChangeMask(oA, oB, nAtLeast)`, 255 where
+that largest difference is at least the level, 0 elsewhere. The work is one engine operation,
+`stzengineimagedifference` (engine `image_ops.zig` `difference`, and its Rust twin in `engine/rust/image`, so the
+image library's move to Rust carries it). Two images of different sizes or channels are refused, and the refusal names
+the call and says why.
+
+Measured: on pixels written by hand every byte is the one worked out; on a board and the same board with a wire laid
+on it (`_rig/oracle_difference.py`, OpenCV 5.0 and NumPy, pictures in `_oracle/`) the difference is `cv2.absdiff`'s,
+the largest difference and the change mask at level 40 NumPy's, byte for byte; and the pictures give back
+`DifferenceWith`'s four figures (the mask's 255s at level 1 are its pixels, the largest picture's top value its
+largest, the mean of the difference's bytes and of their squares its mean and mean squared difference), which agree
+with NumPy's to a billionth. On that board 19,034 pixels of 19,200 differ by the noise alone, and the change mask at
+level 40 keeps the wire's 480. Guard: `base/test/image/image_difference_narrated.haro`, 27 assertions, green on the
+Zig library and on the Rust one; 8 faults planted, 6 in the face and 2 in the Zig operation, each caught. The Rust
+desk's frozen image guard reads 509 of 509 on the Rust library and the same 460 of 509 on the Zig as its stored Zig
+run. Until the shared engine is built from stzlib c390ff7df or later, the three calls refuse by the native's name, and
+the guard prints NOT RUN.
+
+What a person sees: `base/test/image/_oracle/diff_sheet.png` -- the board, the board with the wire, the difference
+brightened four times, and the change mask at level 40 -- drawn by the oracle script from the pictures the calls equal
+byte for byte.
+
+**The rest of IM10, in order:** Oklab by pixel through the one colour distance (`colorDistanceRgb24`,
+stzlib-graphics', never a second one); camera frames; the tie from the corners of codes; lens distortion; thinning;
+Code 39, then Data Matrix. Code 39 and Data Matrix leave the deferred table of section 5: the vision harness is the
+consumer its trigger names.

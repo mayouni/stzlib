@@ -1,0 +1,230 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# stzImageDifference -- the picture of how two images differ (IM10, the vision harness's REQ-05 item 4), narrated.
+#
+# stzImage.DifferenceWith answers four figures. StzImageDifference answers each channel |a - b| (OpenCV's absdiff),
+# StzImageLargestDifference the largest channel difference at each pixel, and StzImageChangeMask where that largest
+# difference reaches a level. Three truths are used, and none is the code under test:
+#   - pixels whose bytes are written here, so every answer is known by hand
+#   - OpenCV 5.0 and NumPy (_rig/oracle_difference.py, run once; its pictures are in _oracle/)
+#   - DifferenceWith, which counts its figures by its own loop (engine compare()), never from these pictures
+#
+# RUNS ON haro.exe with STZ_ENGINE_DIR naming an engine whose stz_image carries stzengineimagedifference (stzlib
+# c390ff7df on); on an older engine it prints NOT RUN and runs nothing. No canvas, no GPU.
+# Run from base/test/image:  haro image_difference_narrated.haro
+
+# A picture of raw bytes: rows top-down, nC bytes a pixel.
+func Picture(nW, nH, nC, vBytes)
+	tRaw = ""
+	nLen = Len(vBytes)
+	for i = 1 to nLen
+		tRaw = tRaw + Char(vBytes[i])
+	end
+	return StzImageFromPixels(nW, nH, nC, tRaw)
+end
+
+# Every byte of a small picture, row by row, pixel by pixel, channel by channel.
+func BytesOf(oImg)
+	nId = oImg.Handle()
+	nW = oImg.Width()
+	nH = oImg.Height()
+	nC = oImg.Channels()
+	vOut = []
+	for y = 1 to nH
+		for x = 1 to nW
+			for k = 1 to nC
+				vOut + StzEngineImageAt(nId, x, y, k)
+			end
+		end
+	end
+	return vOut
+end
+
+# 1 when two lists of numbers hold the same values in the same order
+func SameList(vA, vB)
+	nA = Len(vA)
+	if nA != Len(vB)
+		return 0
+	end
+	for i = 1 to nA
+		if vA[i] != vB[i]
+			return 0
+		end
+	end
+	return 1
+end
+
+# 1 when a picture is byte for byte the picture of a file: same size, same channels, no pixel differs
+func SameAsFile(oImg, tPath)
+	oFile = StzImageQ(tPath)
+	nSame = 0
+	if oFile.Width() = oImg.Width() and oFile.Height() = oImg.Height() and oFile.Channels() = oImg.Channels()
+		vFig = oImg.DifferenceWith(oFile)
+		if vFig[1][2] = 0
+			nSame = 1
+		end
+	end
+	oFile.Release()
+	return nSame
+end
+
+# The text of the refusal of a call, or "" when it is taken.
+func RefusalOfDifference(oA, oB)
+	try
+		oD = StzImageDifference(oA, oB)
+		oD.Release()
+	catch oErr
+		return oErr.Message()
+	end
+	return ""
+end
+
+func RefusalOfMask(oA, oB, nLevel)
+	try
+		oM = StzImageChangeMask(oA, oB, nLevel)
+		oM.Release()
+	catch oErr
+		return oErr.Message()
+	end
+	return ""
+end
+
+func Says(tText, tPart)
+	if Len(StzFind(tPart, tText)) > 0
+		return 1
+	end
+	return 0
+end
+
+func Yes(bValue)
+	if bValue
+		return 1
+	end
+	return 0
+end
+
+# [ sum, sum of squares ] of every byte of a picture, from the engine's histogram of each channel
+func SumsOf(oImg)
+	nSum = 0
+	nSquares = 0
+	nC = oImg.Channels()
+	for k = 1 to nC
+		oH = oImg.HistogramOf(k)
+		for nLevel = 0 to 255
+			nCount = Integer(oH.At(1, nLevel + 1))
+			nSum = nSum + nLevel * nCount
+			nSquares = nSquares + nLevel * nLevel * nCount
+		end
+		oH.Release()
+	end
+	return [ nSum, nSquares ]
+end
+
+# 1 when the engine in STZ_ENGINE_DIR carries the operation: one without it refuses the call by name
+func EngineHasDifference
+	try
+		StzEngineImageDifference(0, 0, 0)
+	catch oErr
+		return 0
+	end
+	return 1
+end
+
+if EngineHasDifference() = 0
+	? "NOT RUN: every scenario -- the engine in STZ_ENGINE_DIR has no stzengineimagedifference (stzlib c390ff7df on)"
+else
+
+nLiveBefore = StzEngineImageLive()
+
+Scenario("1. on pixels written by hand, every byte of the answer is the one worked out")
+	Given("two pictures of 3 by 2 pixels in red, green and blue, which agree on two pixels")
+	oA = Picture(3, 2, 3, [ 10, 20, 30,   200, 100, 0,   0, 0, 0,      255, 255, 255,   5, 5, 5,   90, 80, 70 ])
+	oB = Picture(3, 2, 3, [ 10, 20, 30,   100, 150, 0,   255, 0, 1,    0, 255, 254,     5, 5, 5,   91, 78, 70 ])
+	oD = StzImageDifference(oA, oB)
+	Then("the difference has the two pictures' size and channels", Yes(oD.Width() = 3 and oD.Height() = 2 and oD.Channels() = 3), 1)
+	Then("and each of its channels is |a - b|", SameList(BytesOf(oD), [ 0, 0, 0,   100, 50, 0,   255, 0, 1,   255, 0, 1,   0, 0, 0,   1, 2, 0 ]), 1)
+	oL = StzImageLargestDifference(oA, oB)
+	Then("the largest difference is one channel", oL.Channels(), 1)
+	Then("holding the largest of the three channel differences at each pixel", SameList(BytesOf(oL), [ 0, 100, 255,   255, 0, 2 ]), 1)
+	oM1 = StzImageChangeMask(oA, oB, 1)
+	Then("the change mask at level 1 marks every pixel that differs at all", SameList(BytesOf(oM1), [ 0, 255, 255,   255, 0, 255 ]), 1)
+	oM3 = StzImageChangeMask(oA, oB, 3)
+	Then("at level 3 the pixel that moved by 2 is left out", SameList(BytesOf(oM3), [ 0, 255, 255,   255, 0, 0 ]), 1)
+	oM100 = StzImageChangeMask(oA, oB, 100)
+	Then("and at level 100 a difference of exactly 100 is kept: the level is at least, not above", SameList(BytesOf(oM100), [ 0, 255, 255,   255, 0, 0 ]), 1)
+	oM101 = StzImageChangeMask(oA, oB, 101)
+	Then("while at level 101 it goes", SameList(BytesOf(oM101), [ 0, 0, 255,   255, 0, 0 ]), 1)
+	oSame = StzImageDifference(oA, oA)
+	Then("a picture against itself differs nowhere", SameList(BytesOf(oSame), [ 0, 0, 0,   0, 0, 0,   0, 0, 0,   0, 0, 0,   0, 0, 0,   0, 0, 0 ]), 1)
+	oD.Release()
+	oL.Release()
+	oM1.Release()
+	oM3.Release()
+	oM100.Release()
+	oM101.Release()
+	oSame.Release()
+	oA.Release()
+	oB.Release()
+EndScenario()
+
+Scenario("2. on a board and the same board with a wire laid on it, the answers are OpenCV's, byte for byte")
+	Given("two colour pictures of 160 by 120 made by OpenCV 5.0: the second has a red wire and noise of its own")
+	oBoard = StzImageQ("_oracle/diff_in_a.png")
+	oWired = StzImageQ("_oracle/diff_in_b.png")
+	oD = StzImageDifference(oBoard, oWired)
+	Then("the difference is cv2.absdiff's", SameAsFile(oD, "_oracle/diff_absdiff.png"), 1)
+	oL = StzImageLargestDifference(oBoard, oWired)
+	Then("the largest difference is NumPy's absdiff(a, b).max(axis=2)", SameAsFile(oL, "_oracle/diff_largest.png"), 1)
+	oM = StzImageChangeMask(oBoard, oWired, 40)
+	Then("and the change mask at level 40 is NumPy's: it keeps the wire and leaves the noise", SameAsFile(oM, "_oracle/diff_mask40.png"), 1)
+	oD.Release()
+	oL.Release()
+	oM.Release()
+EndScenario()
+
+Scenario("3. the picture is what DifferenceWith's four figures are counted from")
+	Given("the same two pictures; DifferenceWith counts by its own loop, and NumPy counted them too")
+	vFig = oBoard.DifferenceWith(oWired)
+	vNumpy = StzSplit(Trim(Read("_oracle/diff_figures.csv")), ",")
+	Then("DifferenceWith's pixels are NumPy's", Yes(vFig[1][2] = Integer(Float(Decimal(vNumpy[1])))), 1)
+	Then("its largest difference is NumPy's", Yes(vFig[2][2] = Integer(Float(Decimal(vNumpy[2])))), 1)
+	Then("its mean is NumPy's to a billionth", Yes(Near(Float(vFig[3][2]), Float(Decimal(vNumpy[3])), 0.000000001f)), 1)
+	Then("and its mean squared difference too", Yes(Near(Float(vFig[4][2]), Float(Decimal(vNumpy[4])), 0.000000001f)), 1)
+	oM1 = StzImageChangeMask(oBoard, oWired, 1)
+	oH = oM1.Histogram()
+	Then("the change mask at level 1 marks exactly DifferenceWith's pixels", Yes(Integer(oH.At(1, 256)) = vFig[1][2]), 1)
+	oH.Release()
+	oM1.Release()
+	oL = StzImageLargestDifference(oBoard, oWired)
+	oG = oL.ToGridOf(1)
+	Then("the largest difference's highest value is DifferenceWith's largest", Yes(Integer(oG.Max()) = vFig[2][2]), 1)
+	oG.Release()
+	oL.Release()
+	oD = StzImageDifference(oBoard, oWired)
+	vSums = SumsOf(oD)
+	nBytes = oD.Width() * oD.Height() * oD.Channels()
+	Then("the mean of the difference's bytes is DifferenceWith's mean", Yes(Near(Float(vSums[1]) / Float(nBytes), Float(vFig[3][2]), 0.000000001f)), 1)
+	Then("and the mean of their squares its mean squared difference", Yes(Near(Float(vSums[2]) / Float(nBytes), Float(vFig[4][2]), 0.000000001f)), 1)
+	oD.Release()
+EndScenario()
+
+Scenario("4. what cannot be compared is refused, and the refusal says why")
+	oSmall = StzImageNew(3, 2, 3, 0)
+	oGray = StzImageNew(160, 120, 1, 0)
+	Then("pictures of different sizes are refused", Says(RefusalOfDifference(oBoard, oSmall), "the two images differ in size or channels"), 1)
+	Then("and so are pictures of one size with different channels", Says(RefusalOfDifference(oBoard, oGray), "the two images differ in size or channels"), 1)
+	Then("the refusal names the call that was refused", Says(RefusalOfDifference(oBoard, oGray), "StzImageDifference"), 1)
+	Then("a change mask at level 0 is refused", Says(RefusalOfMask(oBoard, oWired, 0), "a whole number from 1 to 255"), 1)
+	Then("and at level 256", Says(RefusalOfMask(oBoard, oWired, 256), "a whole number from 1 to 255"), 1)
+	Then("a mask of pictures of different sizes says the same as the difference", Says(RefusalOfMask(oBoard, oSmall, 40), "the two images differ in size or channels"), 1)
+	oSmall.Release()
+	oGray.Release()
+	oBoard.Release()
+	oWired.Release()
+	Then("and every picture made on the way was given back: the engine holds what it held before", StzEngineImageLive(), nLiveBefore)
+EndScenario()
+
+end
+
+Summary()

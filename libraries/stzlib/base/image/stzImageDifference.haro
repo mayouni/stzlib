@@ -1,0 +1,70 @@
+# stzImageDifference -- the picture of how two images differ (IM10, the vision harness's REQ-05 item 4).
+#
+# stzImage.DifferenceWith answers four figures: the pixels that differ, the largest and the mean channel difference,
+# and the mean squared difference. These calls answer the picture those figures are counted from, so a program can
+# follow WHERE two pictures differ, and a person can look at it:
+#
+#   StzImageDifference          each channel |a - b|, OpenCV's cv2.absdiff, byte for byte
+#   StzImageLargestDifference   one channel: the largest of the channel differences at each pixel
+#   StzImageChangeMask          one channel: 255 where that largest difference is at least a level, 0 elsewhere
+#
+# The work is the engine's (engine/src/image_ops.zig difference, and its Rust twin); these calls name it and wrap the
+# answer in a stzImage. Two images of different sizes or channels are refused, and the refusal says so.
+
+# Returns the picture of how two images differ: each channel holds |a - b|.
+#
+#   oFirst     a stzImage
+#   oSecond    a stzImage of the same size and channels
+#   returns    a new stzImage of that size and those channels, black where the two are the same
+#   note       OpenCV's cv2.absdiff, byte for byte; the mean of its bytes is DifferenceWith's :mean
+#   warning    two images of different sizes or channels raise an error that says so
+#   example    oDiff = StzImageDifference(oBefore, oAfter)
+#              ? oDiff.Channels()   # the channels of the two images
+func StzImageDifference(oFirst, oSecond)
+	return new stzImage(_StzImageDifferenceMust(StzEngineImageDifference(oFirst.Handle(), oSecond.Handle(), 0), "StzImageDifference"))
+end
+
+# Returns the largest channel difference at each pixel, as a one-channel picture.
+#
+#   oFirst     a stzImage
+#   oSecond    a stzImage of the same size and channels
+#   returns    a new one-channel stzImage of that size; 0 where the two are the same
+#   note       its largest value is DifferenceWith's :max, and its pixels above 0 are DifferenceWith's :pixels
+#   warning    two images of different sizes or channels raise an error that says so
+func StzImageLargestDifference(oFirst, oSecond)
+	return new stzImage(_StzImageDifferenceMust(StzEngineImageDifference(oFirst.Handle(), oSecond.Handle(), 1), "StzImageLargestDifference"))
+end
+
+# Returns where two images differ by at least a level: 255 where the largest channel difference is at least nAtLeast,
+# 0 elsewhere.
+#
+#   oFirst     a stzImage
+#   oSecond    a stzImage of the same size and channels
+#   nAtLeast   a whole level from 1 to 255; 1 marks every pixel that differs at all
+#   returns    a new one-channel stzImage of that size, 0 or 255 at each pixel
+#   note       at level 1 its 255s are DifferenceWith's :pixels; a higher level leaves out the small differences a
+#              camera's noise or a resampling makes
+#   warning    a level outside 1 to 255 raises an error, and so do two images of different sizes or channels
+#   example    oMask = StzImageChangeMask(oBoard, oBoardWithWire, 40)
+func StzImageChangeMask(oFirst, oSecond, nAtLeast)
+	if nAtLeast < 1 or nAtLeast > 255
+		StzRaise("StzImageChangeMask: the level is a whole number from 1 to 255.")
+	end
+	nLargest = _StzImageDifferenceMust(StzEngineImageDifference(oFirst.Handle(), oSecond.Handle(), 1), "StzImageChangeMask")
+	try
+		oMask = new stzImage(StzEngineImageThreshold(nLargest, nAtLeast - 1))
+	finally
+		StzEngineImageFree(nLargest)
+	end
+	if oMask.Handle() = 0
+		StzRaise("StzImageChangeMask: " + StzEngineImageLastError())
+	end
+	return oMask
+end
+
+func _StzImageDifferenceMust(nId, tCall)
+	if nId = 0
+		StzRaise(tCall + ": " + StzEngineImageLastError())
+	end
+	return nId
+end
