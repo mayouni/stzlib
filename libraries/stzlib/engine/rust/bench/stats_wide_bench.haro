@@ -1,0 +1,40 @@
+# stats_wide_bench.haro -- the lane loops of stz_stats (RUST-STATSWIDE-01): k-means on the CPU, the k nearest, the dot
+# product, the sum and the variance, timed in one process on the library STZ_STATS_DLL names, with a check value each so
+# two libraries can be compared by their answers as well as by their times.
+LoadLib(SysGet("STZ_STATS_DLL"))
+
+func Ms(nT0)
+	return Floor((Clock() - nT0) * 1000 / ClocksPerSecond())
+end
+
+func Fill(nHow, nMul)
+	vOut = List(nHow)
+	for i = 1 to nHow
+		vOut[i] = Float((i * nMul) % 9973) / 97.0f
+	end
+	return vOut
+end
+
+nRows = 6000
+nDim = 256
+vP = Fill(nRows * nDim, 7919)
+vQ = Fill(nDim, 104729)
+xH = stzenginestatscreate(vP)
+nT = Clock()
+vR = stzenginekmeansrun(vP, nRows, nDim, 48, 8)
+? "kmeans " + String(Ms(nT)) + " ms  check " + String(vR[1]) + " " + String(vR[3])
+nT = Clock()
+for i = 1 to 8
+	vK = stzengineknntopk(vP, nRows, nDim, vQ, 5)
+end
+? "knn8 " + String(Ms(nT)) + " ms  check " + String(vK[1]) + " " + String(vK[6])
+nT = Clock()
+for i = 1 to 400
+	xS = stzenginestatssum(xH)
+end
+? "sum400 " + String(Ms(nT)) + " ms  check " + String(xS)
+nT = Clock()
+for i = 1 to 200
+	xV = stzenginestatsvariance(xH)
+end
+? "var200 " + String(Ms(nT)) + " ms  check " + String(xV)

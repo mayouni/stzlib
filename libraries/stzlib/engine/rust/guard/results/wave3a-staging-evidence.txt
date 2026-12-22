@@ -1,0 +1,31 @@
+WAVE 3A ON STAGING -- the three checks of WAVE-3.md (stzlib-rust desk, 2026-12-22)
+
+Staging: the Haro desk's build_engine.py --rust from stzlib 5c7b290f2, 73 Rust groups (waves 1 and 2, stz_stats and
+stz_matrix), 23 Zig domains. haro.exe: v0.88, the shared one of 2026-12-21 20:25, for every run below.
+
+== check 1: bytes
+BUILT.txt equals the staged DLL and the staged DLL equals this desk's own build: 73 of 73, nothing masked. stz_logic,
+stz_pool and stz_z3, which differed in wave 2, are among them (RUST-REPRO-PATH-01).
+
+== check 2: the guards, from a tree holding 760c77342
+stats_guard: ALL GREEN, 1262 of 1262 (device scene included)
+matrix_guard: ALL GREEN, 471 of 471
+The Haro desk ran all 74 on the same libraries: 73 green, and logic_guard's explained assertion.
+
+== check 3: the 784 programs, staging against its own Zig (the wave-2 control; its 98 DLLs equal staging's Zig files)
+tests compared 784: SAME 701, DIFFER 76, NOTHING-TO-COMPARE 7
+The first 571 ran without the library prefix this check asks for (this desk's omission), so each program compiled the
+library, always on the Zig side, which runs first: 13 timeouts and 14 exit codes that say nothing of either engine. The
+prefix was then made, and the 19 programs with a timeout or a changed exit code ran again on both engines, staging
+first: no timeout, and the exit codes agree but for two:
+  perf/metrics_monitor 0 -> 1: RUST-SWITCHREFUSAL-01, ruled
+  perf/engine_senses 2 -> 0: the ZIG run failed; its busy work ends inside one 15.6 ms tick of the CPU clock
+Every differing line of the programs not run again was read, numbers masked: 57 programs differ in numbers only; the
+others in a random maze, a foundry's timed winner, and gpu_spmv's route checks skipped on staging under load, which
+ran and passed on both engines when run again. logic_highs's last digits are as in wave 2. The atelier programs
+agree. The other numbers of the statistics, learning and neural programs are times.
+The reactor guard's start-up crash, called RUST-REACTORFLAKE-01 in wave 2's record, is HARO-STARTUP-CRASH-01.
+
+== what the times said
+k-means on the staged stz_stats takes 2.5 times the Zig's time. Fixed in the source, RUST-STATSWIDE-01
+(stats-wide-bench.txt); the staged library is from before the fix.

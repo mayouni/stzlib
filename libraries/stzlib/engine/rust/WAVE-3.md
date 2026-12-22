@@ -115,3 +115,18 @@ once each on wave 2 and Zig, all green); perf/engine_senses and perf/governed_lo
 and waits only on its three rows.**
 
 Evidence: `guard/results/wave3-rehearsal-evidence.txt`.
+
+## Part 3a on staging: the answers pass, stz_stats to be built once more (2026-12-22)
+
+Built by the Haro desk from stzlib 5c7b290f2, 73 Rust groups, and checked by this desk with haro v0.88:
+
+- **Check 1:** 73 of 73 staged libraries equal this desk's own build byte for byte, nothing masked.
+- **Check 2:** stats_guard 1262 of 1262, matrix_guard 471 of 471.
+- **Check 3:** 784 programs, 701 the same, 76 different, 7 with nothing to compare; the 19 with a timeout or a changed
+  exit code run again on both engines. No difference in an answer comes from stz_stats or stz_matrix.
+- **The times found one thing:** k-means took 2.5 times as long on the Rust stz_stats, whose loops ran without the AVX
+  the shared Zig uses. Fixed in the source (RUST-STATSWIDE-01), level with the Zig now.
+
+**stz_matrix passes. stz_stats passes on its answers and is built again from the fix before it is shared**; the check
+of that build is its bytes, its guard and the k-means times. The records are `guard/results/wave3a-staging-evidence.txt`
+and `guard/results/stats-wide-bench.txt`.

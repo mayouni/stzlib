@@ -20,6 +20,7 @@
 //! * not carried: the cosine, the Manhattan distance and the sorted Jaccard, which part (e) does not call, and the C
 //!   exports.
 
+use crate::lanes;
 use crate::numeric;
 
 const LANES: usize = 8;
@@ -56,15 +57,8 @@ pub fn stz_sim_euclidean_sq(a: &[f64], b: &[f64], dim: i32) -> f64 {
         return 0.0;
     };
     let (a, b) = (&a[..n], &b[..n]);
-    let mut acc = [0.0f64; LANES];
-    let mut i = 0;
-    while i + LANES <= n {
-        for j in 0..LANES {
-            let d = a[i + j] - b[i + j];
-            acc[j] += d * d;
-        }
-        i += LANES;
-    }
+    let acc = lanes::sq_diff(a, b);
+    let mut i = lanes::whole(n);
     let mut sum = reduce(&acc);
     while i < n {
         let d = a[i] - b[i];

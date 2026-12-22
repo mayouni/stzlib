@@ -1,0 +1,81 @@
+RUST-STATSWIDE-01 -- the lane loops of stz_stats with AVX, picked at run time (stzlib-rust desk, 2026-12-22)
+
+Found by wave 3a's sweep: k-means gave the same answers and took 2.5 times as long on the Rust library (4 pairs,
+engines alternated: 2,781 2,376 2,256 2,129 ms against 765 964 900 872; its device route 1.9 times). The shared Zig
+is built for the machine's own processor and runs its eight-lane loops with AVX; the Rust is built at x86-64-v2 and
+ran them with SSE. No guard could see it: every answer agrees.
+
+stats/src/lanes.rs writes the four loops (dot product, squared distance, centered sum of squares, compensated sum)
+plainly and with AVX, and picks at run time, as stz_sha256 does. The library still loads at x86-64-v2. The order of
+operations is one and no multiply is fused with an add, so the bits agree: a unit test asks that at every length from
+0 to 258, and every check value below is the same on the three libraries. Allowing AVX2 on the plain loops and
+leaving the rest to the compiler was tried first and gained nothing.
+
+bench/stats_wide_bench.haro, one process a run, libraries alternated, ms
+== the Zig, and the Rust before
+old kmeans 110 ms  check 5 46165523.58557672
+old kmeans 111 ms  check 5 46165523.58557672
+old kmeans 112 ms  check 5 46165523.58557672
+old kmeans 123 ms  check 5 46165523.58557672
+zig kmeans 52 ms  check 5 46165523.58557672
+zig kmeans 53 ms  check 5 46165523.58557672
+zig kmeans 55 ms  check 5 46165523.58557672
+zig kmeans 59 ms  check 5 46165523.58557672
+old knn8 67 ms  check 960 642.198001178461
+old knn8 68 ms  check 960 642.198001178461
+old knn8 70 ms  check 960 642.198001178461
+old knn8 71 ms  check 960 642.198001178461
+zig knn8 56 ms  check 960 642.198001178461
+zig knn8 57 ms  check 960 642.198001178461
+zig knn8 60 ms  check 960 642.198001178461
+zig knn8 60 ms  check 960 642.198001178461
+old sum400 458 ms  check 78953771.97938144
+old sum400 470 ms  check 78953771.97938144
+old sum400 474 ms  check 78953771.97938144
+old sum400 500 ms  check 78953771.97938144
+zig sum400 249 ms  check 78953771.97938144
+zig sum400 265 ms  check 78953771.97938144
+zig sum400 277 ms  check 78953771.97938144
+zig sum400 285 ms  check 78953771.97938144
+old var200 402 ms  check 880.9001279888778
+old var200 403 ms  check 880.9001279888778
+old var200 409 ms  check 880.9001279888778
+old var200 454 ms  check 880.9001279888778
+zig var200 322 ms  check 880.9001279888778
+zig var200 323 ms  check 880.9001279888778
+zig var200 363 ms  check 880.9001279888778
+zig var200 368 ms  check 880.9001279888778
+== the Zig, and the Rust after
+new kmeans 62 ms  check 5 46165523.58557672
+new kmeans 63 ms  check 5 46165523.58557672
+new kmeans 74 ms  check 5 46165523.58557672
+zig kmeans 51 ms  check 5 46165523.58557672
+zig kmeans 52 ms  check 5 46165523.58557672
+zig kmeans 57 ms  check 5 46165523.58557672
+new knn8 64 ms  check 960 642.198001178461
+new knn8 66 ms  check 960 642.198001178461
+new knn8 67 ms  check 960 642.198001178461
+zig knn8 55 ms  check 960 642.198001178461
+zig knn8 58 ms  check 960 642.198001178461
+zig knn8 58 ms  check 960 642.198001178461
+new sum400 254 ms  check 78953771.97938144
+new sum400 260 ms  check 78953771.97938144
+new sum400 274 ms  check 78953771.97938144
+zig sum400 254 ms  check 78953771.97938144
+zig sum400 258 ms  check 78953771.97938144
+zig sum400 271 ms  check 78953771.97938144
+new var200 282 ms  check 880.9001279888778
+new var200 333 ms  check 880.9001279888778
+new var200 369 ms  check 880.9001279888778
+zig var200 311 ms  check 880.9001279888778
+zig var200 340 ms  check 880.9001279888778
+zig var200 428 ms  check 880.9001279888778
+
+The library's own k-means test (20,000 x 256 into 64, 14 iterations), alternated, CPU then device, ms:
+  Zig   709 190   589 176   703 186
+  Rust  741 218   729 214   810 235
+stats_guard.haro on the new library: ALL GREEN, 1262 of 1262 (device scene included). Unit tests: 184 of 184.
+Not run: cargo fmt and clippy, which this machine's toolchain does not have.
+
+Left open, RUST-LISTREAD-01: stz_similarity (switched in wave 1) takes 1.5 times the Zig's time on two lists of 1,536
+numbers (12.2 against 8.1 microseconds a call), cosine and distance alike, so the time is in reading the lists.

@@ -12,10 +12,11 @@
 //!   data into one chunk per worker (at most 8, the processors the machine counts) and sums the partials compensated in
 //!   order; here the chunks are reduced one after the other, which gives the same bits.
 
+use crate::lanes;
 use std::sync::OnceLock;
 
 /// stats.zig's lane count.
-pub const SUM_LANES: usize = 8;
+pub const SUM_LANES: usize = lanes::LANES;
 /// stats.zig's most workers for one reduction.
 const STATS_WORKERS: usize = 8;
 
@@ -58,18 +59,8 @@ impl Compensated {
 
 /// stats.zig's `compensatedSumSerial`.
 fn compensated_sum_serial(data: &[f64]) -> f64 {
-    let mut total = [0.0f64; SUM_LANES];
-    let mut c = [0.0f64; SUM_LANES];
-    let mut i = 0;
-    while i + SUM_LANES <= data.len() {
-        for k in 0..SUM_LANES {
-            let x = data[i + k];
-            let t = total[k] + x;
-            c[k] += if total[k].abs() >= x.abs() { (total[k] - t) + x } else { (x - t) + total[k] };
-            total[k] = t;
-        }
-        i += SUM_LANES;
-    }
+    let (total, c) = lanes::neumaier(data);
+    let mut i = lanes::whole(data.len());
     let mut acc = Compensated::default();
     for k in 0..SUM_LANES {
         acc.add(total[k] + c[k]);
@@ -83,15 +74,8 @@ fn compensated_sum_serial(data: &[f64]) -> f64 {
 
 /// stats.zig's `centeredSumOfSquaresOf(f64, ..)`.
 fn centered_ss_serial(data: &[f64], mean: f64) -> f64 {
-    let mut acc = [0.0f64; SUM_LANES];
-    let mut i = 0;
-    while i + SUM_LANES <= data.len() {
-        for k in 0..SUM_LANES {
-            let d = data[i + k] - mean;
-            acc[k] += d * d;
-        }
-        i += SUM_LANES;
-    }
+    let acc = lanes::sq_from(data, mean);
+    let mut i = lanes::whole(data.len());
     let mut ss = acc[0];
     for a in &acc[1..] {
         ss += *a;
@@ -227,14 +211,8 @@ pub fn percentile(sorted: &[f64], p: f64) -> f64 {
 /// crate's one copy: `part_e::similarity::stz_sim_dot_product` (lbfgs.zig's and ann.zig's) calls it.
 pub fn dot_lanes(a: &[f64], b: &[f64]) -> f64 {
     let n = a.len().min(b.len());
-    let mut acc = [0.0f64; SUM_LANES];
-    let mut i = 0;
-    while i + SUM_LANES <= n {
-        for k in 0..SUM_LANES {
-            acc[k] += a[i + k] * b[i + k];
-        }
-        i += SUM_LANES;
-    }
+    let acc = lanes::dot(a, b);
+    let mut i = lanes::whole(n);
     let mut dot = acc[0];
     for x in &acc[1..] {
         dot += *x;

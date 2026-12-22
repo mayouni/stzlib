@@ -14,6 +14,7 @@
 //! * `part_d` -- linear algebra and signal (24 names);
 //! * `part_e` -- neighbours and embeddings, with their GPU paths (61 names).
 
+pub mod lanes;
 pub mod lists;
 pub mod numeric;
 pub mod part_a;
