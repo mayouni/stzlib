@@ -1492,6 +1492,33 @@ Dormand-Prince back into the equation between steps and asserts the largest
 defect |y'(t) - f(t, y(t))|, scaled by |f|. It needs no reference answer, so
 it is a second, independent measurement of the same truth.
 
+**Row 5's place, decided 2026-12-23 (MATH-RK45-PLACE-01)**: the integrator is
+substance, so it lives in the engine, where every language reaches it, never in
+a `.haro` face. It reads the formula tape of `autodiff`, which is the
+`stz_stats` group, this plane's (`engine/rust/PORT-MAP.md`), and that group's
+Rust twin is in the shared engine's staging build, wave 3a ready to switch. So
+it is written ONCE, in Rust, in the stats crate, after 3a switches: no new Zig
+and no twin to keep level. The right-hand side is one compiled formula per
+component, over the variables t, y1 ... yn, evaluated by the tape inside the
+engine, so a solve is one crossing. The calls, proposed to the stzlib-rust desk
+before any line is written, because the seam declaration and its frozen guard
+are that desk's:
+
+    StzEngineOdeSolve(vnPrograms, vfY0, fT0, fT1, fRtol, fAtol, nMaxSteps) -> a solution handle
+    StzEngineOdeSteps(h)              -> the accepted steps
+    StzEngineOdeTimes(h)              -> the times of the accepted steps
+    StzEngineOdeAt(h, fT)             -> y(t) from the dense output (Dormand-Prince's own interpolant)
+    StzEngineOdeDerivativeAt(h, fT)   -> y'(t) from the same interpolant, for the defect
+    StzEngineOdeFree(h)
+
+The face is `base/math/stzOdeSolver.haro`: formulas and names in, a solve, the
+values at any time, the steps, and the largest defect, which the face computes
+from `DerivativeAt` and the tape's own value of f -- two paths that share no
+code. The guard is written first and frozen before the crate runs under it:
+the harmonic oscillator's energy over 1,000 periods against its closed form,
+exponential decay and the logistic equation against theirs, a stiff problem
+against a published table, and the defect.
+
 ### M8 -- A check of a composed formula (RADAR-TYPEDCOMPOSE-01, adapted 2026-12-15)
 
 **Where it comes from**: Marom and Buehler (MIT, FormalGen, arXiv 2611.41809)

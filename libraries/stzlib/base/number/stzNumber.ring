@@ -3861,6 +3861,10 @@ class stzNumber from stzObject
 	#   see        IsEven
 	#@ aka  not divisible by two, odd number
 	def IsOdd()
+		# oddness belongs to whole numbers: 2.5 is neither odd nor even, and the engine refuses a fraction
+		if NOT This.IsInteger()
+			return 0
+		ok
 		return StzEngineNumberIsOdd(This.NumericValue())
 
 		# Answers TRUE for an odd number: fardi is the Arabic word for odd.
@@ -3891,6 +3895,10 @@ class stzNumber from stzObject
 		#>
 	#@ aka  divisible by two, even number
 	def IsEven()
+		# evenness belongs to whole numbers: 2.5 is neither even nor odd, and the engine refuses a fraction
+		if NOT This.IsInteger()
+			return 0
+		ok
 		return StzEngineNumberIsEven(This.NumericValue())
 
 		# Answers TRUE for an even number: zawji is the Arabic word for even.
@@ -3921,6 +3929,10 @@ class stzNumber from stzObject
 		#>
 	#@ aka  :Odd or :Even, whichever the number is.
 	def IsOddOrEven()
+		# a number that is not whole is neither, and answers no word
+		if NOT This.IsInteger()
+			return ""
+		ok
 		If This.IsOdd()
 			return :Odd
 		else
