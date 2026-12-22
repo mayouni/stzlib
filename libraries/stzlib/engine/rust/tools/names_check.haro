@@ -1,0 +1,80 @@
+# names_check.haro -- the names the Zig engine offers Haro that the Rust does not, read from the sources of both
+#
+# A native added to a Zig bridge after its group was ported is a name the Rust library lacks: the bytes, the guards and
+# the sweep of the Rust stay green, and the caller finds no such function (stz_file, 2026-12-22, three names). Run this
+# before a group's verdict and before each staging build. seam_gate.haro compares two BUILT libraries, names and order;
+# this needs no build and reads every group at once.
+#
+# READ: src/ring_bridge*.zig, each `.name = "<name>"` whose literal is whole (a name put together with ++ is left to
+# seam_gate); and in rust/, each group's seam.decl, then its sources for a name registered by hand.
+#
+#   haro names_check.haro          from rust/tools
+#
+# The exit code is the number of names missing.
+$tQ = Char(34)
+$tNL = Char(10)
+$tEngine = CurrentDir() + "/../.."
+
+# every rust source of a folder and the folders in it, as one text
+func Sources(tDir)
+	tAll = ""
+	vItems = Dir(tDir)
+	for i = 1 to Len(vItems)
+		if vItems[i][2] = 1
+			if Left(vItems[i][1], 1) != "."
+				tAll = tAll + Sources(tDir + "/" + vItems[i][1])
+			end
+		else
+			if Right(vItems[i][1], 3) = ".rs"
+				tAll = tAll + Read(tDir + "/" + vItems[i][1])
+			end
+		end
+	end
+	return tAll
+end
+
+tDecl = $tNL
+vGroups = Dir($tEngine + "/rust")
+for i = 1 to Len(vGroups)
+	tFile = $tEngine + "/rust/" + vGroups[i][1] + "/seam.decl"
+	if vGroups[i][2] = 1 and FExists(tFile)
+		tDecl = tDecl + $tNL + Read(tFile)
+	end
+end
+
+nNames = 0
+vLeft = []
+vFiles = Dir($tEngine + "/src")
+for i = 1 to Len(vFiles)
+	tName = vFiles[i][1]
+	if Left(tName, 11) = "ring_bridge" and Right(tName, 4) = ".zig"
+		vLines = Str2List(Read($tEngine + "/src/" + tName))
+		for j = 1 to Len(vLines)
+			nAt = SubStr(vLines[j], ".name = " + $tQ)
+			if nAt > 0
+				tRest = SubStr(vLines[j], nAt + 9)
+				nEnd = SubStr(tRest, $tQ)
+				if nEnd > 1 and SubStr(tRest, nEnd + 1, 3) != " ++"
+					nNames = nNames + 1
+					tOne = Lower(Left(tRest, nEnd - 1))
+					if SubStr(tDecl, $tNL + tOne + " ") = 0
+						vLeft + [tOne, tName]
+					end
+				end
+			end
+		end
+	end
+end
+
+nMissing = 0
+if Len(vLeft) > 0
+	tRust = Sources($tEngine + "/rust")
+	for i = 1 to Len(vLeft)
+		if SubStr(tRust, $tQ + vLeft[i][1] + $tQ) = 0
+			nMissing = nMissing + 1
+			? "  MISSING " + vLeft[i][1] + "  (" + vLeft[i][2] + ")"
+		end
+	end
+end
+? String(nNames) + " names in the Zig bridges, " + String(Len(vLeft)) + " of them not in a seam.decl, " + String(nMissing) + " the Rust does not have"
+Shutdown(nMissing)

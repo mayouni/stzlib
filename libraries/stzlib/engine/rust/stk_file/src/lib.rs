@@ -1,8 +1,8 @@
 //! stk_file -- the file group built a second time (the core twin, stk_file.dll), behind the seam Haro loads the Zig
 //! library through. Its names are generated from the file crate's `seam.decl` by stz_bridgegen.
 //!
-//! The twin check, at stzlib 9f08c4dec: stk_file_entry.zig and stz_file_entry.zig both export ring_bridge_file.zig's
-//! ringlib_init, so both libraries register the same 38 names in the same order; they differ only in the C exports
+//! The twin check, at stzlib 90999da77: stk_file_entry.zig and stz_file_entry.zig both export ring_bridge_file.zig's
+//! ringlib_init, so both libraries register the same 41 names in the same order; they differ only in the C exports
 //! (stz_file_exists, ...), which no host loads and which are not carried. So this crate takes the file crate's
 //! modules by path and its seam.decl as it is.
 

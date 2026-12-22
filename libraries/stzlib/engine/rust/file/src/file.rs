@@ -1,5 +1,5 @@
 //! Files, folders and paths, ported from `engine/src/file.zig` and the file part of `ring_bridge_file.zig` at stzlib
-//! 9f08c4dec, function for function; and the state of the bridge's PDF part (pdf.zig's caller).
+//! 9f08c4dec, and at 90999da77 for the real path, junctions and links, function for function; and the state of the bridge's PDF part (pdf.zig's caller).
 //!
 //! Every path is checked first as file.zig's pathIsUsable checks it: an empty path, and on Windows one holding
 //! `< > " | ? *` or a control character, fails at once (Zig's std stops the host on such a name, so the check stands
@@ -84,6 +84,127 @@ pub fn file_mtime(p: &[u8]) -> i64 {
             if d.subsec_nanos() > 0 { -s - 1 } else { -s }
         }
     }
+}
+
+// ---- the real path, junctions and links (stzlib 90999da77, RADAR-GATESW49-01 (b)) --------------------------------------
+
+/// The path the system opens for `p`, every symbolic link and junction followed; empty when it does not exist, cannot
+/// be opened, or has a name that is no Unicode text. A caller that confines a path to a folder compares this with the
+/// folder's own real path, so an empty answer refuses.
+pub fn file_real_path(p: &[u8]) -> Vec<u8> {
+    let Some(real) = os_path(p).and_then(|path| fs::canonicalize(path).ok()) else { return Vec::new() };
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        real.into_os_string().into_vec()
+    }
+    #[cfg(not(unix))]
+    {
+        let Some(s) = real.to_str() else { return Vec::new() };
+        plain_dos(s).into_bytes()
+    }
+}
+
+/// A path as Windows answers it (`\\?\C:\a`, `\\?\UNC\server\share`) in the form the Zig gives: without the prefix.
+#[cfg(any(windows, test))]
+fn plain_dos(s: &str) -> String {
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{rest}");
+    }
+    s.strip_prefix(r"\\?\").unwrap_or(s).to_string()
+}
+
+/// Makes `link` a new folder that is a junction to the folder `target` (Windows; no shell, no privilege). 1 when made;
+/// 0 when `link` already exists, the target is no folder, or the system refuses. Not Windows: 0.
+pub fn dir_make_junction(link: &[u8], target: &[u8]) -> i32 {
+    i32::from(make_junction(link, target).is_some())
+}
+
+#[cfg(not(windows))]
+fn make_junction(_link: &[u8], _target: &[u8]) -> Option<()> {
+    None
+}
+
+/// The bytes of a REPARSE_DATA_BUFFER (ntifs.h) that makes a folder a junction to `abs`: the tag, the length of what
+/// follows, two bytes unused, the place and length of each name, then the two names, each closed by a zero. None past
+/// the 16 KB the system takes.
+#[cfg(any(windows, test))]
+fn junction_buffer(abs: &str) -> Option<Vec<u8>> {
+    const TAG_MOUNT_POINT: u32 = 0xA000_0003;
+    let sub: Vec<u16> = format!(r"\??\{abs}").encode_utf16().collect();
+    let shown: Vec<u16> = abs.encode_utf16().collect();
+    let bytes = |n: usize| u16::try_from(n * 2).ok();
+    let data_len = 8 + (sub.len() + 1 + shown.len() + 1) * 2;
+    if data_len > 16 * 1024 {
+        return None;
+    }
+    let mut buf = Vec::with_capacity(8 + data_len);
+    buf.extend(TAG_MOUNT_POINT.to_le_bytes());
+    for x in [u16::try_from(data_len).ok()?, 0, 0, bytes(sub.len())?, bytes(sub.len() + 1)?, bytes(shown.len())?] {
+        buf.extend(x.to_le_bytes());
+    }
+    for x in sub.iter().chain([&0]).chain(&shown).chain([&0]) {
+        buf.extend(x.to_le_bytes());
+    }
+    Some(buf)
+}
+
+#[cfg(windows)]
+fn make_junction(link: &[u8], target: &[u8]) -> Option<()> {
+    use crate::ffi;
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    let (link, folder) = (os_path(link)?, os_path(target)?);
+    if !fs::metadata(folder).ok()?.is_dir() {
+        return None;
+    }
+    let abs = String::from_utf8(file_real_path(target)).ok().filter(|a| !a.is_empty())?;
+    let buf = junction_buffer(&abs)?;
+    let len = u32::try_from(buf.len()).ok()?;
+    fs::create_dir(link).ok()?;
+    let set = fs::OpenOptions::new()
+        .access_mode(ffi::GENERIC_WRITE)
+        .share_mode(0)
+        .custom_flags(ffi::FILE_FLAG_BACKUP_SEMANTICS | ffi::FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(link)
+        .is_ok_and(|h| {
+            let mut returned = 0u32;
+            let none = std::ptr::null_mut();
+            // SAFETY: h is an open handle for the call; buf is len bytes, read only; no output is asked for.
+            unsafe {
+                ffi::DeviceIoControl(
+                    h.as_raw_handle(),
+                    ffi::FSCTL_SET_REPARSE_POINT,
+                    buf.as_ptr().cast(),
+                    len,
+                    none,
+                    0,
+                    &raw mut returned,
+                    none.cast(),
+                ) != 0
+            }
+        });
+    if !set {
+        // the folder this call made, empty: nothing of the caller's is removed
+        let _ = fs::remove_dir(link);
+        return None;
+    }
+    Some(())
+}
+
+/// Makes `link` a symbolic link to the file `target`, the target's text kept as it is. 1 when made; 0 otherwise -- on
+/// Windows an account without the privilege is refused unless the machine is in Developer Mode.
+pub fn file_make_symlink(link: &[u8], target: &[u8]) -> i32 {
+    let (Some(l), Some(t)) = (os_path(link), os_path(target)) else { return 0 };
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_file(t, l);
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(t, l);
+    #[cfg(not(any(windows, unix)))]
+    let made: std::io::Result<()> = {
+        let _ = (t, l);
+        Err(std::io::ErrorKind::Unsupported.into())
+    };
+    i32::from(made.is_ok())
 }
 
 // ---- read, write, append, delete, copy ---------------------------------------------------------------------------------
@@ -366,6 +487,21 @@ pub enum Kind {
     Folder,
 }
 
+/// Windows, as the Zig's std reads an entry: what carries the folder attribute is a folder, a junction and a link to a
+/// folder included; what is neither a folder nor a link is a file.
+#[cfg(windows)]
+fn entry_is(e: &fs::DirEntry, kind: Kind) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FOLDER: u32 = 0x10; // FILE_ATTRIBUTE_DIRECTORY
+    const LINK: u32 = 0x400; // FILE_ATTRIBUTE_REPARSE_POINT
+    // the entry's own metadata: a link is not followed
+    e.metadata().is_ok_and(|m| match kind {
+        Kind::File => m.file_attributes() & (FOLDER | LINK) == 0,
+        Kind::Folder => m.file_attributes() & FOLDER != 0,
+    })
+}
+
+#[cfg(not(windows))]
 fn entry_is(e: &fs::DirEntry, kind: Kind) -> bool {
     e.file_type().is_ok_and(|t| match kind {
         Kind::File => t.is_file(),
@@ -614,4 +750,29 @@ pub fn pdf_ocr_mark(page: u32, kind: &[u8], x0: f64, y0: f64, x1: f64, y1: f64) 
     let f = pdf::num::f32_of;
     st.marks.push(pdf::OcrMark { page, kind: kind.first().copied().unwrap_or(b'f'), x0: f(x0), y0: f(y0), x1: f(x1), y1: f(y1) });
     st.marks.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{junction_buffer, plain_dos};
+
+    #[test]
+    fn a_real_path_loses_only_the_system_prefix() {
+        assert_eq!(plain_dos(r"\\?\C:\a\b"), r"C:\a\b");
+        assert_eq!(plain_dos(r"\\?\UNC\server\share\x"), r"\\server\share\x");
+        assert_eq!(plain_dos(r"C:\a"), r"C:\a");
+    }
+
+    #[test]
+    fn a_junction_is_written_as_the_system_reads_it() {
+        let b = junction_buffer(r"C:\t").unwrap();
+        let at = |i: usize| u16::from_le_bytes([b[i], b[i + 1]]);
+        assert_eq!(b[..4], [3, 0, 0, 0xA0]);
+        assert_eq!(usize::from(at(4)), b.len() - 8);
+        // the first name at 0, 8 units; the second after its closing zero, 4 units
+        assert_eq!([at(6), at(8), at(10), at(12), at(14)], [0, 0, 16, 18, 8]);
+        let units: Vec<u16> = b[16..].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        assert_eq!(String::from_utf16(&units).unwrap(), "\\??\\C:\\t\0C:\\t\0");
+        assert_eq!(junction_buffer(&"x".repeat(5000)), None);
+    }
 }

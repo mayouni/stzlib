@@ -1,0 +1,108 @@
+# file_realpath_guard.haro -- the real path of a file, and the junctions and links it follows
+#
+# WHAT THIS IS. The Zig changed after file_guard.haro was frozen: stzlib 90999da77 (2026-12-22, RADAR-GATESW49-01 (b))
+# gave stz_file three names, so that a path can be held inside a folder by what the system opens and not by its name:
+#   stzenginefilerealpath(path)              the path the system opens, links and junctions followed; "" when it is not there
+#   stzenginedirmakejunction(link, target)   1 when a new folder `link` leads to the folder `target`, else 0 (Windows)
+#   stzenginefilemakesymlink(link, target)   1 when `link` is a symbolic link to the file `target`, 0 where refused
+#
+# THE LAW. Written from file.zig at 90999da77 before the Rust library ran under it; the same file runs against the Zig
+# library and the Rust library, and it is never edited to pass.
+#
+# FILES. Everything is inside one fresh folder of the system's temp folder, removed at the end; a junction is removed as
+# the folder it is, never through it.
+#
+# RUN, from this folder:   STZ_FILE_DLL=<stz_file or stk_file library under test> haro file_realpath_guard.haro
+# The exit code is the number of assertions that failed or did not run. Windows only.
+#
+# A junction is also LISTED as the folder it stands for: a server that walks the listed names must find it, and then ask
+# for its real path (stzAppServer.Static). Those assertions are here because file_guard.haro never lists a junction.
+#
+# ASSERTION COUNT: 33.
+$nPass = 0
+$nFail = 0
+$nExpected = 33
+$tDll = SysGet("STZ_FILE_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_FILE_DLL names no library under test"
+	Shutdown(255)
+end
+LoadLib($tDll)
+? "file real path guard -- library: " + $tDll
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+try
+	tB = Char(92)
+	tTemp = TempName()
+	Chk("a fresh folder", stzenginedircreatepath(tTemp), 1)
+	# the folder's own real path is the base every other one is compared with: the temp folder may itself be a link
+	tD = stzenginefilerealpath(tTemp)
+	Chk("the folder's real path is not empty", Len(tD) > 0, true)
+	Chk("it has a drive letter and no system prefix", SubStr(tD, 2, 2), ":" + tB)
+	Chk("two folders", stzenginedircreate(tD + tB + "in") + stzenginedircreate(tD + tB + "out"), 2)
+	tSecret = tD + tB + "out" + tB + "secret.txt"
+	Chk("a file outside", stzenginefilewrite(tSecret, "outside"), 1)
+	Chk("a plain file is its own real path", stzenginefilerealpath(tSecret), tSecret)
+	Chk("a folder too", stzenginefilerealpath(tD + tB + "in"), tD + tB + "in")
+	Chk("a slash is read as a separator", stzenginefilerealpath(tD + "/out/secret.txt"), tSecret)
+	Chk("the parent step is resolved", stzenginefilerealpath(tD + tB + "in" + tB + ".." + tB + "out" + tB + "secret.txt"), tSecret)
+	Chk("a name in another case answers the name on the disk", stzenginefilerealpath(tD + tB + "OUT" + tB + "SECRET.TXT"), tSecret)
+	Chk("a missing file: empty", stzenginefilerealpath(tD + tB + "none.txt"), "")
+	Chk("an empty path: empty", stzenginefilerealpath(""), "")
+	Chk("a name Windows does not allow: empty", stzenginefilerealpath(tD + tB + "a?b"), "")
+	tUni = tD + tB + "in" + tB + "été.txt"
+	Chk("a name with accents", stzenginefilewrite(tUni, "x"), 1)
+	Chk("  answers itself", stzenginefilerealpath(tUni), tUni)
+
+	tJ = tD + tB + "in" + tB + "j"
+	Chk("a junction to the folder outside", stzenginedirmakejunction(tJ, tD + tB + "out"), 1)
+	Chk("a file through it: its real path is outside", stzenginefilerealpath(tJ + tB + "secret.txt"), tSecret)
+	Chk("the junction's own real path is the folder outside", stzenginefilerealpath(tJ), tD + tB + "out")
+	Chk("the file is read through it", stzenginefileread(tJ + tB + "secret.txt"), "outside")
+	vDirs = stzenginedirlistdirs(tD + tB + "in")
+	Chk("the junction is listed as a folder", Len(vDirs), 1)
+	Chk("  by its name", vDirs[1], "j")
+	Chk("  counted as a folder, and not as a file", String(stzenginedircountdirs(tD + tB + "in")) + " " + String(stzenginedircountfiles(tD + tB + "in")), "1 1")
+	Chk("a junction where one is: 0", stzenginedirmakejunction(tJ, tD + tB + "out"), 0)
+	Chk("a junction to a file: 0", stzenginedirmakejunction(tD + tB + "k", tSecret), 0)
+	Chk("a junction to nothing: 0, and no folder is left", stzenginedirmakejunction(tD + tB + "k", tD + tB + "none") + stzenginedirexists(tD + tB + "k"), 0)
+	Chk("an empty link or target: 0", stzenginedirmakejunction("", tD) + stzenginedirmakejunction(tD + tB + "k", ""), 0)
+
+	# the system refuses a link to an account without the privilege: then 0, and nothing is there
+	tL = tD + tB + "in" + tB + "l.txt"
+	nMade = stzenginefilemakesymlink(tL, tSecret)
+	? "  --   symbolic links on this account: " + String(nMade)
+	if nMade = 1
+		Chk("a symbolic link: its real path is the file outside", stzenginefilerealpath(tL), tSecret)
+	else
+		Chk("a symbolic link refused: 0, and nothing is made", String(nMade) + stzenginefilerealpath(tL), "0")
+	end
+	Chk("a link with an empty side: 0", stzenginefilemakesymlink("", tSecret) + stzenginefilemakesymlink(tD + tB + "m", ""), 0)
+
+	Chk("the junction is removed", stzenginedirdelete(tJ), 1)
+	Chk("  and the file it led to is still there", stzenginefileread(tSecret), "outside")
+	Chk("a junction once more", stzenginedirmakejunction(tJ, tD + tB + "out"), 1)
+	Chk("deleting the tree that holds the junction", stzenginedirdeletetree(tD + tB + "in"), 1)
+	Chk("  leaves the file it led to", stzenginefileread(tSecret), "outside")
+	stzenginedirdeletetree(tD)
+catch e
+	$nFail = $nFail + 1
+	? "  FAIL the guard raised and stopped: " + e
+end
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "file real path guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)

@@ -350,6 +350,9 @@ stzenginedircountfiles	ring_bridge_file.zig	scalar	text	num
 stzenginedircountdirs	ring_bridge_file.zig	scalar	text	num
 stzenginedirlistfiles	ring_bridge_file.zig	list	text	nothing
 stzenginedirlistdirs	ring_bridge_file.zig	list	text	nothing
+stzenginefilerealpath	ring_bridge_file.zig	scalar	text	text
+stzenginedirmakejunction	ring_bridge_file.zig	scalar	text,text	num
+stzenginefilemakesymlink	ring_bridge_file.zig	scalar	text,text	num
 stzenginepathextension	ring_bridge_file.zig	scalar	text	text
 stzenginepathbasename	ring_bridge_file.zig	scalar	text	text
 stzenginepathdirname	ring_bridge_file.zig	scalar	text	text

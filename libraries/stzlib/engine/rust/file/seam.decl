@@ -39,6 +39,9 @@ stzenginedircountfiles             file::dir_count_files(bytes)                 
 stzenginedircountdirs              file::dir_count_dirs(bytes)                       -> i32
 stzenginedirlistfiles              native::dir_list_files!
 stzenginedirlistdirs               native::dir_list_dirs!
+stzenginefilerealpath              file::file_real_path(bytes)                       -> bytes
+stzenginedirmakejunction           file::dir_make_junction(bytes, bytes)             -> i32
+stzenginefilemakesymlink           file::file_make_symlink(bytes, bytes)             -> i32
 stzenginepathextension             file::path_extension(bytes)                       -> bytes
 stzenginepathbasename              file::path_basename(bytes)                        -> bytes
 stzenginepathdirname               file::path_dirname(bytes)                         -> bytes

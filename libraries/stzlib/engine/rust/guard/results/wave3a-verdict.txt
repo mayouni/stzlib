@@ -1,0 +1,34 @@
+WAVE 3A, THE VERDICT -- stzlib-rust desk, 2026-12-23, haro v0.88
+Staging: built by the Haro desk from stzlib bcc349911, 73 Rust groups.
+
+== bytes      73 of 73 staged libraries equal this desk's own build, nothing masked. Rebuilt from a clean copy of the
+              commit: stz_stats, stz_matrix and the eleven others whose earlier build was gone or older; the rest
+              are the builds of the earlier checks, whose sources did not change.
+== guards     stats_guard 1262 of 1262 (device scene included), matrix_guard 471 of 471.
+== times      bench/stats_wide_bench.haro, five rounds, engines alternated, best and median, ms. Five heavy jobs of other
+              desks ran at the time, so every time is about twice that of stats-wide-bench.txt; the ratios are what counts.
+                 k-means    Zig 108 116    Rust 112 140     (the build before: 2.1 times the Zig here, 2.5 in the sweep)
+                 8 nearest  Zig  98 109    Rust 112 123
+                 sum        Zig 474 513    Rust 436 481
+                 variance   Zig 605 932    Rust 450 700
+              Every check value is the same on both.
+VERDICT       stz_stats and stz_matrix PASS.
+
+== RUST-FILEDRIFT-01: stz_file was behind the Zig
+Found while asking whether the Rust carries what the Zig changed between the two staging builds. It did not: stzlib
+90999da77 (2026-12-22) gave stz_file stzenginefilerealpath, stzenginedirmakejunction and stzenginefilemakesymlink. The
+bytes, the guards and the sweep could not see it, since each compares the Rust with something as old as itself.
+Effect: on the staged library stzAppServer.Static falls back to its check by names alone.
+
+A second difference, there since the port: Windows marks a junction as a folder and as a link; the Zig lists it as a
+folder, the Rust left it out of dirlistdirs and dircountdirs. The security desk's own test found it, by a ledger entry
+that was not written: the request was refused, as a folder that is not there.
+
+After, on the Rust: file_realpath_guard 33 of 33 (the Zig 33 of 33), file_guard 239 of 239, on stz_file and stk_file;
+path_escape_narrated 17 of 17, as on the Zig; unit tests 13 of 13. Not run: a symbolic link that is made, since this
+account may not make one (the guard then asserts the refusal, on both).
+tools/names_check.haro: 3 missing on the source of bcc349911, 0 now, of 3,184 names.
+
+== left open, RUST-RULESLEFT-JUNCTION-01
+stz_process's rules_left (how many entries of a folder still carry a rule for an account) does not go into a junction;
+the Zig does. Read in the sources, not run.

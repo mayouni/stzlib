@@ -138,3 +138,17 @@ one. The host answers 0 for an item that is no number, so the value alone settle
 kind is asked for only on a 0. Answers and refusals are unchanged; two lists of 1,536 numbers take 1.11 times the Zig's
 time where they took 1.57. It changes six libraries: stz_similarity, stz_stats, stz_matrix, stz_geo, stz_graph and
 stz_gpu. The record is `guard/results/list-read.txt`.
+
+### The verdict on the build from bcc349911: part 3a passes, and stz_file is owed (2026-12-23)
+
+- **stz_stats and stz_matrix pass.** 73 of 73 staged libraries equal this desk's build byte for byte; stats_guard 1262
+  of 1262, matrix_guard 471 of 471; k-means takes 1.0 to 1.2 times the Zig's time where it took 2.5.
+- **stz_file, switched in wave 1, was behind the Zig** (RUST-FILEDRIFT-01). The Zig gained three names on 2026-12-22
+  (stzlib 90999da77: the real path of a file, junctions, links) and the Rust had none of them. Bringing them over showed
+  an older difference: the Rust did not list a junction among a folder's folders. Both are in the source now, and
+  `guard/file_realpath_guard.haro` holds them, 33 of 33 on the Zig and on both Rust twins.
+- **The build to share is the next one**, from the commit that carries this or a later one.
+- **A check to run before every verdict:** `tools/names_check.haro` reads both sources and names what the Zig offers and
+  the Rust does not. It takes under a second. It reports the three names on the source of this build, and none now.
+
+The record is `guard/results/wave3a-verdict.txt`.

@@ -2,7 +2,7 @@
 //! `stz_file_entry.zig`), behind the seam Haro loads the Zig library through. stk_file (the core twin) is the same
 //! code built a second time: it takes these modules by path and generates from this crate's seam.decl.
 //!
-//! The 38 names are generated from `seam.decl` by stz_bridgegen; the seven that answer a list or count their
+//! The 41 names are generated from `seam.decl` by stz_bridgegen; the seven that answer a list or count their
 //! arguments are written by hand in native.rs. The PDF reader the bridge also serves (pdf.zig) is not carried yet:
 //! file.rs says what its names answer meanwhile.
 
