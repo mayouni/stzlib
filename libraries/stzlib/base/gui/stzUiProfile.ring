@@ -202,3 +202,92 @@ func _StzUiProfileHas(paList, pcItem)
 		ok
 	next
 	return FALSE
+
+#-- colour names (G6) ---------------------------------------------------
+#
+#     BACKGROUND danger.surface      a role of the theme, at one step
+#     COLOR      on_danger           what reads on that role's solid
+#     BACKGROUND background          a role as it is
+#
+# The roles are the THEME'S and the steps are the colour plane's: nothing is
+# listed here that the resolver could disagree with, and no meaning is
+# computed. `background` is a slot and not a meaning, so it has no steps and
+# no pair, as the theme's own export has none for it.
+
+# Returns the four steps a role's colour is offered at, from palest to deepest.
+func StzUiColourSteps()
+	return [ "surface", "border", "solid", "text" ]
+
+# TRUE if a text is a colour name: role, role.step or on_role, in lower case.
+func StzUiIsColourName(pcName)
+	_cCn_ = "" + pcName
+	_aCr_ = StzThemeRoles()
+	_nCr_ = len(_aCr_)
+	_aCs_ = StzUiColourSteps()
+	for _iCr_ = 1 to _nCr_
+		_cR_ = StzLower("" + _aCr_[_iCr_])
+		if strcmp(_cCn_, _cR_) = 0
+			return TRUE
+		ok
+		if strcmp(_cR_, "background") = 0
+			loop
+		ok
+		if strcmp(_cCn_, "on_" + _cR_) = 0
+			return TRUE
+		ok
+		for _iCs_ = 1 to 4
+			if strcmp(_cCn_, _cR_ + "." + _aCs_[_iCs_]) = 0
+				return TRUE
+			ok
+		next
+	next
+	return FALSE
+
+# TRUE if a text is a colour code both projections read: #rgb, #rrggbb or #rrggbbaa.
+func StzUiIsColourLiteral(pcText)
+	_cCl_ = "" + pcText
+	_nCl_ = len(_cCl_)
+	if NOT (_nCl_ = 4 or _nCl_ = 7 or _nCl_ = 9) or _cCl_[1] != "#"
+		return FALSE
+	ok
+	for _iCl_ = 2 to _nCl_
+		_nAs_ = ascii(_cCl_[_iCl_])
+		if NOT ((_nAs_ >= 48 and _nAs_ <= 57) or (_nAs_ >= 65 and _nAs_ <= 70) or
+		        (_nAs_ >= 97 and _nAs_ <= 102))
+			return FALSE
+		ok
+	next
+	return TRUE
+
+# Returns the colour a name has in a theme, as a hex code.
+#
+# It raises for a name it does not know: a wrong colour that looks right is
+# the one answer this must never give.
+func StzUiColourOf(pcName, pcTheme)
+	_cCo_ = "" + pcName
+	if NOT StzUiIsColourName(_cCo_)
+		StzRaise("StzUiColourOf: '" + _cCo_ + "' is not a colour name.")
+	ok
+	_oCo_ = StzThemeQ(pcTheme)
+	_nDot_ = StzFindFirst(".", _cCo_)
+	if _nDot_ > 0
+		return _oCo_.StepOf(left(_cCo_, _nDot_ - 1), substr(_cCo_, _nDot_ + 1))
+	ok
+	if left(_cCo_, 3) = "on_"
+		return _oCo_.OnColorOf(substr(_cCo_, 4))
+	ok
+	return _oCo_.ColorOf(_cCo_)
+
+# Returns the forms a colour name takes, as one sentence part for a message.
+func StzUiColourFormsText()
+	_cCf_ = ""
+	_aCf_ = StzThemeRoles()
+	_nCf_ = len(_aCf_)
+	for _iCf_ = 1 to _nCf_
+		if _iCf_ > 1
+			_cCf_ += ", "
+		ok
+		_cCf_ += StzLower("" + _aCf_[_iCf_])
+	next
+	return _cCf_ + "; with .surface, .border, .solid or .text after it, or " +
+		"on_ before it (background alone takes neither)"

@@ -75,6 +75,7 @@ class stzUiDocument from stzObject
 	@aDiags = []        # C2-shaped: [ :code, :severity, :message, :line ]
 	@cSource = ""
 	@bParsed = FALSE
+	@cTheme = "light"  # see UseTheme
 	@cFontPath = ""    # see UseFont
 	@aDirMap = []      # [ [ name, "ltr"|"rtl" ], ... ] -- rebuilt per emit
 
@@ -155,7 +156,7 @@ class stzUiDocument from stzObject
 	#
 	#   returns    a list of hashlists with the keys code, severity (error or warning), message,
 	#              line, cites and language
-	#   warning    a colour written as a hex value is a LITERAL_COLOUR warning, accepted for now; it
+	#   warning    a colour written as a hex value is a LITERAL_COLOUR warning, accepted; it
 	#              does not make the document unclean
 	#   see        Errors, Report, IsClean
 	#@ aka  -- the verdict ---------------------------------------------------------
@@ -265,7 +266,7 @@ class stzUiDocument from stzObject
 			if strcmp(_d_[:kind], "TEXT") = 0
 				_aF_ = This._EffectiveFields(_d_)
 				_nSz_ = This._NumField(_aF_, "SIZE", 14)
-				_cCol_ = This._StrField(_aF_, "COLOR", "#e8e8e8")
+				_cCol_ = This._ColourField(_aF_, "COLOR", "#e8e8e8")
 				_bRtl_ = strcmp(This._IdField(_aF_, "TEXT_DIRECTION", ""), "rtl") = 0
 				_a_ + [ _d_[:name], This._StrField(_aF_, "CONTENT", ""),
 					_nSz_, _cCol_, _bRtl_ ]
@@ -317,7 +318,7 @@ class stzUiDocument from stzObject
 				if strcmp(pVal[1], ":str") = 0
 					return '"' + pVal[2] + '"'
 				ok
-				if strcmp(pVal[1], ":id") = 0
+				if strcmp(pVal[1], ":id") = 0 or strcmp(pVal[1], ":ref") = 0
 					return pVal[2]
 				ok
 				if strcmp(pVal[1], ":list") = 0
@@ -827,7 +828,7 @@ class stzUiDocument from stzObject
 			if _nSz_ > 0
 				_c_ += " font-size: " + _nSz_ + "px;"
 			ok
-			_cCol_ = This._StrField(_aF_, "COLOR", "")
+			_cCol_ = This._ColourField(_aF_, "COLOR", "")
 			if _cCol_ != ""
 				_c_ += " color: " + _cCol_ + ";"
 			ok
@@ -837,7 +838,7 @@ class stzUiDocument from stzObject
 	# Fields shared by boxes, texts and the root.
 	def _CssCommon(paFields, pbBox)
 		_c_ = ""
-		_cBg_ = This._StrField(paFields, "BACKGROUND", "")
+		_cBg_ = This._ColourField(paFields, "BACKGROUND", "")
 		if _cBg_ != ""
 			_c_ += " background: " + _cBg_ + ";"
 		ok
@@ -898,6 +899,27 @@ class stzUiDocument from stzObject
 	# so this helper stays safe the day it is used for an attribute too.
 	def _Escape(pcText)
 		return StzHtmlEscaped(pcText)
+
+	# Sets the theme the document's colour names are resolved through.
+	#
+	#   pcName     the name of a theme, such as light, dark or pro
+	#   returns    nothing
+	#   warning    it raises an error for a theme that does not exist; a panel already made keeps
+	#              the colours it was made with
+	#   see        Theme, ToPanel, ToHtml
+	def UseTheme(pcName)
+		@cTheme = StzThemeQ(pcName).Name()
+
+	def UseThemeQ(pcName)
+		This.UseTheme(pcName)
+		return This
+
+	# Returns the name of the theme the colour names are resolved through.
+	#
+	#   returns    a text in lower case; light until UseTheme is called
+	#   see        UseTheme
+	def Theme()
+		return @cTheme
 
 	# Records the font file that ToPanel loads for the document's FONT family.
 	#
@@ -1122,6 +1144,9 @@ class stzUiDocument from stzObject
 		if _t_[1] = "id"
 			return [ [ ":id", _t_[2] ], pnI + 1 ]
 		ok
+		if _t_[1] = "ref"
+			return [ [ ":ref", _t_[2] ], pnI + 1 ]
+		ok
 		if _t_[1] = "["
 			pnI++
 			_aItems_ = []
@@ -1221,7 +1246,28 @@ class stzUiDocument from stzObject
 						exit
 					ok
 				end
-				_aT_ + [ "id", substr(_c_, _nStart_, _i_ - _nStart_), _nLine_ ]
+				# ref = identifier { "." identifier }, the commons' 3.4. Its own
+				# token type, so a dotted name can never pass where a plain one
+				# is meant: a declaration's name, a field, a child.
+				_cTy_ = "id"
+				while _i_ < _n_ and substr(_c_, _i_, 1) = "."
+					_nB_ = ascii(substr(_c_, _i_ + 1, 1))
+					if NOT ((_nB_ >= 65 and _nB_ <= 90) or (_nB_ >= 97 and _nB_ <= 122) or _nB_ = 95)
+						exit
+					ok
+					_cTy_ = "ref"
+					_i_++
+					while _i_ <= _n_
+						_nB_ = ascii(substr(_c_, _i_, 1))
+						if (_nB_ >= 65 and _nB_ <= 90) or (_nB_ >= 97 and _nB_ <= 122) or
+						   (_nB_ >= 48 and _nB_ <= 57) or _nB_ = 95
+							_i_++
+						else
+							exit
+						ok
+					end
+				end
+				_aT_ + [ _cTy_, substr(_c_, _nStart_, _i_ - _nStart_), _nLine_ ]
 				loop
 			ok
 			This._Err("BAD_CHARACTER", _nLine_,
@@ -1316,29 +1362,17 @@ class stzUiDocument from stzObject
 				ok
 			ok
 
-			# A LITERAL COLOUR IS A MEANING THAT ESCAPED, and this is the
-			# plane's first WARNING rather than an error: it is accepted,
-			# recorded, and refused at G6.
+			# A COLOUR IS A LITERAL THE COURT CAN READ OR A NAME THE THEME
+			# HAS, and anything else is refused (G6). Any text used to pass:
+			# "dangr.surface" was clean and went into the RCSS as it stood,
+			# and an unquoted name was dropped with no word, so in both
+			# cases the colour was simply missing on the screen.
 			#
-			# StzZui filed this, and its reason is a thing this project
-			# has already watched happen: Rule 118, Rule 3 and the
-			# graphics engine independently derived the same five
-			# semantic values and drifted into three incompatible
-			# spellings, because the engine shipped before the law had a
-			# seam to bind to. `stzDiagramColor.ring:45` still hard-codes
-			# :Success = "green" and :Danger = "red" -- the pair that
-			# INVERTS in Chinese, Japanese, Korean and Taiwanese
-			# financial convention.
-			#
-			# Every hex literal written between now and G6 is a meaning
-			# with no record of what it meant, and someone has to guess
-			# it back later. Warning now costs one check; the corpus
-			# grows with a marked trail instead of a silent one.
-			#
-			# THE SHOWCASE RAISES ABOUT TWENTY OF THESE. That is the
-			# check working, not misfiring.
-			This._ColourWarn(_d_, _aF_, "COLOR")
-			This._ColourWarn(_d_, _aF_, "BACKGROUND")
+			# A literal is still accepted WITH A WARNING. It names no
+			# meaning, and someone has to guess it back later.
+			This._JudgeColour(_d_, _aF_, "COLOR")
+			This._JudgeColour(_d_, _aF_, "BACKGROUND")
+			This._RefuseMisplacedRefs(_d_, _aF_)
 
 			# CHILDREN names resolve, and never to a STYLE or the PANEL
 			_aKids_ = This._ChildrenOf(_d_)
@@ -1568,6 +1602,22 @@ class stzUiDocument from stzObject
 		ok
 		return pcDefault
 
+	# A colour as the projections need it: a literal as written, a reference
+	# resolved through the theme. The ONE place it happens, so the native and
+	# the web tier cannot answer two colours for one name.
+	def _ColourField(paFields, pcName, pcDefault)
+		_v_ = This._RawField(paFields, pcName)
+		if len(_v_) = 0 or NOT isList(_v_[2])
+			return pcDefault
+		ok
+		if strcmp(_v_[2][1], ":str") = 0
+			return _v_[2][2]
+		ok
+		if strcmp(_v_[2][1], ":id") = 0 or strcmp(_v_[2][1], ":ref") = 0
+			return StzUiColourOf(_v_[2][2], @cTheme)
+		ok
+		return pcDefault
+
 	def _IdField(paFields, pcName, pcDefault)
 		_v_ = This._RawField(paFields, pcName)
 		if len(_v_) > 0 and isList(_v_[2]) and strcmp(_v_[2][1], ":id") = 0
@@ -1627,20 +1677,71 @@ class stzUiDocument from stzObject
 
 	# One colour field of one declaration. Split out because two fields
 	# ask the same question and a court that repeats itself drifts.
-	def _ColourWarn(pDecl, paFields, pcField)
+	def _JudgeColour(pDecl, paFields, pcField)
 		_v_ = This._RawField(paFields, pcField)
 		if len(_v_) = 0
 			return
 		ok
-		_c_ = This._StrField(paFields, pcField, "")
-		if len(_c_) = 0 or _c_[1] != "#"
-			return
+		_cWrote_ = This._PrintValue(_v_[2])
+		_cHow_ = " A colour is a quoted code such as " + '"#1b3a5c"' + ", or an " +
+			"unquoted name the theme has: " + StzUiColourFormsText() + "."
+		if isList(_v_[2]) and strcmp(_v_[2][1], ":str") = 0
+			if StzUiIsColourLiteral(_v_[2][2])
+				This._Warn("LITERAL_COLOUR", _v_[3],
+					pDecl[:name] + " declares " + pcField + " " + _cWrote_ +
+					", a colour that names no meaning and stays the same in " +
+					"every theme. A name such as danger.surface follows it.")
+				return
+			ok
+			if StzUiIsColourName(StzLower(_v_[2][2]))
+				_cHow_ = " Write it without the quotes, in lower case: " +
+					StzLower(_v_[2][2]) + "."
+			ok
+		but isList(_v_[2]) and (strcmp(_v_[2][1], ":id") = 0 or strcmp(_v_[2][1], ":ref") = 0)
+			if StzUiIsColourName(_v_[2][2])
+				return
+			ok
+			if StzUiIsColourName(StzLower(_v_[2][2]))
+				_cHow_ = " Names are lower case: " + StzLower(_v_[2][2]) + "."
+			ok
 		ok
-		This._Warn("LITERAL_COLOUR", pDecl[:line],
-			pDecl[:name] + " declares " + pcField + " " + _c_ +
-			", a colour that names no meaning. Accepted for now and " +
-			"refused at G6: a hex value carries no record of what it " +
-			"meant, so the meaning has to be guessed back later.")
+		This._Err("UNREADABLE_COLOUR", _v_[3], pDecl[:name] + " declares " +
+			pcField + " " + _cWrote_ + ", which is no colour." + _cHow_)
+
+	# A dotted name means something in a colour field and nowhere else. Left
+	# alone, CHILDREN [ a.b ] would lose the child without a word.
+	def _RefuseMisplacedRefs(pDecl, paFields)
+		_nMr_ = len(paFields)
+		for _iMr_ = 1 to _nMr_
+			_cMr_ = paFields[_iMr_][1]
+			if strcmp(_cMr_, "COLOR") = 0 or strcmp(_cMr_, "BACKGROUND") = 0
+				loop
+			ok
+			if This._HoldsRef(paFields[_iMr_][2])
+				This._Err("MISPLACED_REFERENCE", paFields[_iMr_][3],
+					pDecl[:name] + " writes " + _cMr_ + " " +
+					This._PrintValue(paFields[_iMr_][2]) + ". A dotted name " +
+					"is read in COLOR and BACKGROUND only.")
+			ok
+		next
+
+	def _HoldsRef(pVal)
+		if NOT isList(pVal)
+			return FALSE
+		ok
+		if strcmp(pVal[1], ":ref") = 0
+			return TRUE
+		ok
+		if strcmp(pVal[1], ":list") = 0
+			_aHr_ = pVal[2]
+			_nHr_ = len(_aHr_)
+			for _iHr_ = 1 to _nHr_
+				if This._HoldsRef(_aHr_[_iHr_])
+					return TRUE
+				ok
+			next
+		ok
+		return FALSE
 
 	# THE PLANE'S FIRST WARNING, and the distinction is the point. An
 	# error refuses to project; a warning records and lets the document

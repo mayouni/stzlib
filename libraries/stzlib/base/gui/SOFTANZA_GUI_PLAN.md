@@ -3,8 +3,9 @@
 Status: **PLAN OF RECORD**, written 2026-08-13 before any GUI code, and
 **reconciled 2026-12-23 against what was actually built.** G0 to G5 are
 DELIVERED, with a STATUS section each at the foot of this file, and so is
-section 3's browser fixture. G6 is NOT BUILT; how it is written is
-decided (last STATUS). 471 assertions in twelve guards in `base/test/gui/`.
+section 3's browser fixture. G6's FIRST STEP is built (last STATUS): a
+colour field names a meaning and the theme answers. 493 assertions in
+thirteen guards in `base/test/gui/`.
 
 **The phase list in §8 is the plan as WRITTEN; the STATUS sections are
 what HAPPENED.** Where they differ the STATUS section is right, and the
@@ -2488,5 +2489,42 @@ resolves; anything else is an error.
 the `surface` steps are pale (danger is #FFE9E5). A dark screen written
 with `danger.surface` would get a near-white box.
 
-G6 itself, the references resolved through a theme in both projections, is
-not built.
+
+---
+
+# G6 STATUS — 2026-12-23. First step built: the theme answers a colour name
+
+    BACKGROUND danger.surface      a role of the theme, at one step
+    COLOR      on_danger           what reads on that role's solid
+    BACKGROUND background          a role as it is
+
+`oDoc.UseTheme("dark")` before `ToPanel()` or `ToHtml()`; light is the
+default. The roles are the theme's eight and the steps are the colour
+plane's four, so this plane lists nothing of its own.
+
+**Built**
+- The reader has the commons' dotted name as its own token, so it can never
+  stand for a plain name. Outside a colour field it is MISPLACED_REFERENCE.
+- One resolver, `StzUiColourOf`, read by the native and the web projection.
+- UNREADABLE_COLOUR: a colour field that is neither a code nor a name the
+  theme has is an error, and the message gives the spelling to write. The
+  defect recorded above is closed.
+- `alarm.panel` has no colour code in it; `gui_alarm_demo.haro` draws it in
+  two themes. `gui_colour_narrated.haro`, 22 assertions, reads the painted
+  pixels as well as the RCSS.
+
+**A plan changed.** This document said a colour code would be REFUSED at G6.
+It stays a WARNING. The six other example screens hold 73 colour codes, and
+refusing them before they are converted breaks them and marks nothing new.
+The refusal is the last step, not the first.
+
+**Still to do, in order**
+1. Convert the six example screens.
+2. Change the theme of a living panel without rebuilding it, so that focus
+   survives as it does for a bound value. The panel's own background has no
+   element name today and needs one.
+3. Refuse colour codes.
+
+**Seen, and not this plane's.** In the dark theme the rows of `alarm.panel`
+are readable and glare: the surface step is pale in every theme. Asked of
+the graphics desk as GUI-DARKSURFACE-01.
