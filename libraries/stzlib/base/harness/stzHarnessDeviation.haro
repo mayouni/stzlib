@@ -153,14 +153,14 @@ class stzHarnessDeviation
 		return fMax
 	end
 
-	# Returns 1 when the wire was seen within its band along the whole planned route, and 0 when it was not.
+	# TRUE if the wire was seen within its band along the whole planned route.
 	#
-	#   returns    1 or 0
+	#   returns    a boolean
 	def IsWithinBand
 		if Len(@vOff) = 0 and Len(@vUnseen) = 0
-			return 1
+			return true
 		end
-		return 0
+		return false
 	end
 
 	# Returns what the colour seen says: "same", "different", or "not given" when the observation gave none.

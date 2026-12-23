@@ -60,7 +60,7 @@ vPlanned = [ [ 100, 300 ], [ 700, 300 ], [ 1020, 60 ] ]
 oDev = new stzHarnessDeviation(oH, [ [ "wire", "W3" ], [ "points", vPlanned ] ])
 Check("W3 is step 1 of the sequence", oDev.Step() = 1)
 Check("the band is 8 mm", Near(oDev.Band(), 8.0f, 0.0001f))
-Check("within its band", oDev.IsWithinBand() = 1)
+Check("within its band", oDev.IsWithinBand())
 Check("no stretch off the band", Len(oDev.OffBand()) = 0)
 Check("no stretch unseen", Len(oDev.NotSeen()) = 0)
 Check("farthest distance 0", Near(oDev.FarthestDistance(), 0.0f, 0.0001f))
@@ -70,14 +70,14 @@ Check("the summary says within", Has(oDev.Summary(), "lies within its band of 8 
 ? "-- seen 5 mm to one side, inside the band"
 vFive = new stzPlanePath(vPlanned).MovedSideways(5.0f).Points()
 oDev = new stzHarnessDeviation(oH, [ [ "wire", "W3" ], [ "points", vFive ], [ "colour", "BK" ] ])
-Check("5 mm aside is within", oDev.IsWithinBand() = 1)
+Check("5 mm aside is within", oDev.IsWithinBand())
 Check("5 mm aside, farthest about 5 mm", oDev.FarthestDistance() > 4.9f and oDev.FarthestDistance() < 5.5f)
 Check("the colour seen is the colour planned", oDev.ColourAnswer() = "same")
 
 ? "-- seen 20 mm to one side, outside the band all along"
 vTwenty = new stzPlanePath(vPlanned).MovedSideways(20.0f).Points()
 oDev = new stzHarnessDeviation(oH, [ [ "wire", "W3" ], [ "points", vTwenty ] ])
-Check("20 mm aside is not within", oDev.IsWithinBand() = 0)
+Check("20 mm aside is not within", not oDev.IsWithinBand())
 Check("20 mm aside: one stretch off the band", Len(oDev.OffBand()) = 1)
 Check("20 mm aside: off from the start", Near(StzHarnessField(oDev.OffBand()[1], "from"), 0.0f, 0.0001f))
 Check("20 mm aside: one stretch unseen, the whole plan", Len(oDev.NotSeen()) = 1 and Near(StzHarnessField(oDev.NotSeen()[1], "length"), 1000.0f, 0.0001f))
@@ -89,7 +89,7 @@ vSeen = [ [ 100, 300 ], [ 300, 300 ], [ 330, 342 ], [ 450, 342 ], [ 480, 300 ], 
 oDev = new stzHarnessDeviation(oH, [ [ "wire", "W3" ], [ "points", vSeen ], [ "colour", "BU" ] ])
 vOff = oDev.OffBand()
 vNot = oDev.NotSeen()
-Check("not within", oDev.IsWithinBand() = 0)
+Check("not within", not oDev.IsWithinBand())
 Check("one stretch off the band", Len(vOff) = 1)
 if Len(vOff) = 1
 	Check("off the band from 209.8 mm along the seen route", Near(StzHarnessField(vOff[1], "from"), 209.8f, 2.0f))
