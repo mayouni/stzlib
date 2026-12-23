@@ -1,0 +1,61 @@
+# The second process of boundary_run_narrated.haro. STZ_BR_DIR names the scene's folder. With STZ_BR_MODE=die it takes the
+# lock and a run's folder and ends without letting go, as a run cut off does. Otherwise it waits for go.txt, then puts
+# its rule on <dir>\shared and takes it off for 3 s, under the lock (locked) or without it (bare), and writes three
+# numbers: the rounds, the times its rule was missing after it was put, and the times it was back after it was removed.
+load "../../stzBase.ring"
+load "../../security/stzNodeBoundary.haro"
+load "_boundary_run.haro"
+
+tDir = SysGet("STZ_BR_DIR") + Char(92)
+tMode = SysGet("STZ_BR_MODE")
+if tMode = "die"
+    BgOpen("brx", [""])
+    StzEngineBoundaryProfile($tBgName)
+    BgGrants([tDir + "shared"])
+    StzEngineBoundaryGrantPath($tBgName, tDir + "shared", 0)
+    nHeld = StzBoundaryLock(1000)
+    Write(tDir + "died.txt", $tBgName + " " + String(nHeld))
+    Shutdown(0)
+end
+# a name of its own for each of the two: the first to make its folder is a, the other is b
+tMe = "a"
+if StzEngineDirCreate(tDir + "first") = 0
+    tMe = "b"
+end
+Write(tDir + "ready_" + tMe + ".txt", "r")
+nT0 = Clock()
+while not FExists(tDir + "go.txt") and Clock() - nT0 < 60000
+    SysSleep(5)
+end
+# for 3 seconds: put its own rule on the folder, look, take it off, look
+tRule = "stz.br." + tMe + "." + Right(SysGet("STZ_BR_DIR"), 10)
+nRounds = 0
+nLost = 0
+nBack = 0
+nT0 = Clock()
+while Clock() - nT0 < 3000
+    nRounds = nRounds + 1
+    if tMode = "locked"
+        StzBoundaryLock(60000)
+    end
+    StzEngineBoundaryGrantPath(tRule, tDir + "shared", 0)
+    if tMode = "locked"
+        StzBoundaryUnlock()
+    end
+    SysSleep(2)
+    if StzEngineBoundaryHasRule(tRule, tDir + "shared") != 1
+        nLost = nLost + 1
+    end
+    if tMode = "locked"
+        StzBoundaryLock(60000)
+    end
+    StzEngineBoundaryRevoke(tRule, tDir + "shared")
+    if tMode = "locked"
+        StzBoundaryUnlock()
+    end
+    SysSleep(2)
+    if StzEngineBoundaryHasRule(tRule, tDir + "shared") = 1
+        nBack = nBack + 1
+    end
+end
+Write(tDir + "done_" + tMe + ".txt", String(nRounds) + Char(10) + String(nLost) + Char(10) + String(nBack))

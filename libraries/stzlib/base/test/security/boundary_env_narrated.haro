@@ -13,21 +13,22 @@
 #   Scene 6  the supervisor's :env: the child gets the named variable and not the credential
 #
 # RUNS ON haro.exe, on Windows. STZ_ENGINE_DIR names an engine whose stz_process carries StzEngineBoundaryEnvKeep.
-# The work folder is %TEMP%\stz_env, the profile stz.env.guard. The "credential" is a stand-in text.
+# The folder and the profile are this run's own (_boundary_run.haro). The "credential" is a stand-in text.
 
 load "../../stzBase.ring"
+load "../../security/stzNodeBoundary.haro"
+load "_boundary_run.haro"
 $nPass = 0
 $nFail = 0
 tBS = Char(92)
 tQ = Char(34)
-tName = "stz.env.guard"
-tW = SysGet("TEMP") + tBS + "stz_env"
+BgOpen("env", [""])
+tName = $tBgName
+tW = $tBgWork
 tBin = tW + tBS + "bin"
 tRuns = tW + tBS + "runs"
-StzEngineDirDeleteTree(tW)
 StzMakeDir(tBin)
 StzMakeDir(tRuns)
-StzEngineBoundaryDeleteProfile(tName)
 tHaroSrc = SysGet("HARO_EXE")
 if tHaroSrc = ""
     ? "HARO_EXE is not set: nothing can run"
@@ -93,11 +94,11 @@ Then("...and without the credential", Has(tSup, "cred[]"), true)
 oS.Destroy()
 
 StzEngineBoundaryDeleteProfile(tName)
-StzEngineDirDeleteTree(tW)
 ? ""
 ? "================================================"
 ? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
 ? "================================================"
+BgClose()
 Shutdown($nFail)
 
 # --- helpers -----------------------------------------------------------------------------------------------------------
@@ -111,10 +112,10 @@ end
 func RunNode(nKeep, vNames)
     tBS = Char(92)
     tQ = Char(34)
-    tW = SysGet("TEMP") + tBS + "stz_env"
+    tW = $tBgWork
     tOut = tW + tBS + "runs" + tBS + "env.txt"
     StzEngineFileDelete(tOut)
-    nG = StzEngineBoundaryNew("stz.env.guard")
+    nG = StzEngineBoundaryNew($tBgName)
     StzEngineBoundaryOutput(nG, tOut, tOut)
     StzEngineBoundaryRead(nG, tW + tBS + "bin")
     StzEngineBoundaryWrite(nG, tW + tBS + "runs")

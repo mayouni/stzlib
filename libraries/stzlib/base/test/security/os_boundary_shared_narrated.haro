@@ -19,14 +19,15 @@
 
 load "../../stzBase.ring"
 load "../../security/stzNodeBoundary.haro"   # the installing side, loaded by the program that installs
+load "_boundary_run.haro"
 $nPass = 0
 $nFail = 0
 tBS = Char(92)
-tCap = "stz.b4.guard"
+BgOpen("b4", [".a", ".b"])
+tCap = $tBgName
 
-tWork = SysGet("TEMP") + tBS + "stz_b4"
+tWork = $tBgWork
 tBin = tWork + tBS + "bin"
-StzEngineDirDeleteTree(tWork)
 StzMakeDir(tBin)
 for tN in ["a", "b"]
     for tSub in ["node", "runs", "cache"]
@@ -47,8 +48,8 @@ tHaro = tBin + tBS + "haro.exe"
 tBase = Parent(Parent(Trim(SystemCmd("cd"))))
 tStzBase = tBase + tBS + "stzBase.ring"
 tLibRoot = Parent(tBase)
+BgGrants([tLibRoot, tEngine])
 for tN in ["a", "b"]
-    StzEngineBoundaryDeleteProfile("stz.b4." + tN)
     Write(NodeDir(tN) + tBS + "node.haro", "load " + Q(tStzBase) + Char(10) + "? " + Char(34) + "node up: " + Char(34) + " + String(StzLen(" + Char(34) + "hello" + Char(34) + "))" + Char(10))
 end
 Write(NodeDir("a") + tBS + "tmp.haro", "? " + Char(34) + "TEMP=" + Char(34) + " + SysGet(" + Char(34) + "TEMP" + Char(34) + ")" + Char(10))
@@ -78,17 +79,17 @@ Then("its warm start ended with 0", vR[:warmExit], 0)
 nGrantB = vR[:grantMs]
 
 Scenario("4. the library tree names the capability, never a node")
-Then("profile a has no rule in the library tree", StzEngineBoundaryRulesLeft("stz.b4.a", tLibRoot, 0), 0)
+Then("profile a has no rule in the library tree", StzEngineBoundaryRulesLeft($tBgName + ".a", tLibRoot, 0), 0)
 nWalkedLib = StzEngineBoundaryWalked()
 Then("...over the whole tree", nWalkedLib > 10000, true)
-Then("profile b has none either", StzEngineBoundaryRulesLeft("stz.b4.b", tLibRoot, 0), 0)
+Then("profile b has none either", StzEngineBoundaryRulesLeft($tBgName + ".b", tLibRoot, 0), 0)
 Then("the capability holds the rule", StzEngineBoundaryHasRule("cap:" + tCap, tStzBase), 1)
 
 Scenario("5. both nodes start warm through the supervisor")
 for tN in ["a", "b"]
     oSup = new stzNodeSupervisor()
     oSup.Child(tN, NodeDir(tN) + tBS + "node.haro", 45950)
-    oSup.ChildGrant(tN, [[:profile, "stz.b4." + tN], [:reads, [NodeDir(tN)]], [:writes, [RunsDir(tN)]],
+    oSup.ChildGrant(tN, [[:profile, $tBgName + "." + tN], [:reads, [NodeDir(tN)]], [:writes, [RunsDir(tN)]],
                          [:capabilities, [tCap]], [:memoryMB, 256], [:output, RunsDir(tN) + tBS + "start.txt"],
                          [:cache, tWork + tBS + tN + tBS + "cache"], [:interpreter, tHaro]])
     oSup.RestartBudget(0, 60000)
@@ -103,7 +104,7 @@ for tN in ["a", "b"]
 end
 
 Scenario("6. without the capability")
-nG = StzEngineBoundaryNew("stz.b4.a")
+nG = StzEngineBoundaryNew($tBgName + ".a")
 StzEngineBoundaryRead(nG, NodeDir("a"))
 StzEngineBoundaryWrite(nG, RunsDir("a"))
 StzEngineBoundaryMemory(nG, 512)
@@ -117,7 +118,7 @@ Then("...and never says it is up", Has(tSaid, "node up"), false)
 StzEngineBoundaryFree(nG)
 
 Scenario("7. a node's TEMP is its container's own")
-nG = StzEngineBoundaryNew("stz.b4.a")
+nG = StzEngineBoundaryNew($tBgName + ".a")
 StzEngineBoundaryRead(nG, NodeDir("a"))
 StzEngineBoundaryWrite(nG, RunsDir("a"))
 StzEngineBoundaryCapability(nG, tCap)
@@ -125,7 +126,7 @@ StzEngineBoundaryOutput(nG, RunsDir("a") + tBS + "tmp.txt", RunsDir("a") + tBS +
 StzEngineBoundaryStart(nG, Q(tHaro) + " " + Q(NodeDir("a") + tBS + "tmp.haro"))
 StzEngineBoundaryWait(nG, 60000)
 tTemp = ReadOr(RunsDir("a") + tBS + "tmp.txt")
-Then("it lies under the profile's Packages folder", Has(Lower(tTemp), Lower(tBS + "Packages" + tBS + "stz.b4.a" + tBS + "AC" + tBS + "Temp")), true)
+Then("it lies under the profile's Packages folder", Has(Lower(tTemp), Lower(tBS + "Packages" + tBS + $tBgName + ".a" + tBS + "AC" + tBS + "Temp")), true)
 Then("...not the supervisor's TEMP", Has(Lower(tTemp), Lower(SysGet("TEMP")) + tBS), false)
 StzEngineBoundaryFree(nG)
 
@@ -134,7 +135,7 @@ vR = StzBoundaryRemove(Plan("a"))
 Then("it answers ok", vR[:ok], 1)
 Then("...and left no rule of profile a", vR[:rulesLeft], 0)
 Then("the shared rule stays: the library still names the capability", StzEngineBoundaryHasRule("cap:" + tCap, tStzBase), 1)
-nG = StzEngineBoundaryNew("stz.b4.b")
+nG = StzEngineBoundaryNew($tBgName + ".b")
 StzEngineBoundaryRead(nG, NodeDir("b"))
 StzEngineBoundaryWrite(nG, RunsDir("b"))
 StzEngineBoundaryCapability(nG, tCap)
@@ -161,28 +162,29 @@ Then("...answering ok", vR[:ok], 1)
 ? "================================================"
 ? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
 ? "================================================"
+BgClose()
 Shutdown($nFail)
 
 # --- helpers -----------------------------------------------------------------------------------------------------------
 
 func Plan(tN)
-    tW = SysGet("TEMP") + Char(92) + "stz_b4"
+    tW = $tBgWork
     tH = tW + Char(92) + "bin" + Char(92) + "haro.exe"
     tB = Parent(Parent(Trim(SystemCmd("cd"))))
-    return [[:name, "stz.b4." + tN], [:reads, [NodeDir(tN)]], [:writes, [RunsDir(tN)]],
+    return [[:name, $tBgName + "." + tN], [:reads, [NodeDir(tN)]], [:writes, [RunsDir(tN)]],
             [:cache, tW + Char(92) + tN + Char(92) + "cache"],
-            [:shared, [tW + Char(92) + "bin", Parent(tB), SysGet("STZ_ENGINE_DIR")]], [:capability, "stz.b4.guard"],
+            [:shared, [tW + Char(92) + "bin", Parent(tB), SysGet("STZ_ENGINE_DIR")]], [:capability, $tBgName],
             [:library, tB + Char(92) + "stzBase.ring"], [:haro, tH],
             [:warm, Q(tH) + " " + Q(NodeDir(tN) + Char(92) + "node.haro")], [:warmMB, 1024],
             [:output, RunsDir(tN) + Char(92) + "warm.txt"]]
 end
 
 func NodeDir(tN)
-    return SysGet("TEMP") + Char(92) + "stz_b4" + Char(92) + tN + Char(92) + "node"
+    return $tBgWork + Char(92) + tN + Char(92) + "node"
 end
 
 func RunsDir(tN)
-    return SysGet("TEMP") + Char(92) + "stz_b4" + Char(92) + tN + Char(92) + "runs"
+    return $tBgWork + Char(92) + tN + Char(92) + "runs"
 end
 
 func CycleUntilEscalated(oS, nMs)

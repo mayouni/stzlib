@@ -15,20 +15,23 @@
 #   Scene 8  the grant holds through the supervisor: the child's read outside it is refused
 #
 # RUNS ON haro.exe, on Windows. STZ_ENGINE_DIR names an engine whose stz_process carries B1 and B2; HARO_EXE names
-# haro.exe when it is not on the PATH. The work folder is %TEMP%\stz_b3, the profile stz.b3.guard.
+# haro.exe when it is not on the PATH. The folder and the profile are this run's own
+# (_boundary_run.haro).
 
 load "../../stzBase.ring"
+load "../../security/stzNodeBoundary.haro"
+load "_boundary_run.haro"
 $nPass = 0
 $nFail = 0
 tBS = Char(92)
-tName = "stz.b3.guard"
+BgOpen("b3", [""])
+tName = $tBgName
 
-tWork = SysGet("TEMP") + tBS + "stz_b3"
+tWork = $tBgWork
 tBin = tWork + tBS + "bin"
 tNode = tWork + tBS + "node"
 tRuns = tWork + tBS + "runs"
 tOutside = tWork + tBS + "outside"
-StzEngineDirDeleteTree(tWork)
 for tDir in [tBin, tNode, tRuns, tOutside]
     StzMakeDir(tDir)
 end
@@ -42,7 +45,6 @@ if tHaroSrc = ""
 end
 StzEngineFileCopy(tHaroSrc, tBin + tBS + "haro.exe")
 Write(tOutside + tBS + "key.txt", "stand-in key")
-StzEngineBoundaryDeleteProfile(tName)
 
 Write(tNode + tBS + "quick.haro", "? " + Char(34) + "quick ran" + Char(34) + Char(10))
 Write(tNode + tBS + "mem.haro", "tS = " + Char(34) + "x" + Char(34) + Char(10) + "for i = 1 to 29" + Char(10) + "    tS = tS + tS" + Char(10) + "end" + Char(10))
@@ -172,20 +174,21 @@ StzCloseSecurityLedger()
 ? "================================================"
 ? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
 ? "================================================"
+BgClose()
 Shutdown($nFail)
 
 # --- helpers -----------------------------------------------------------------------------------------------------------
 
 func Supervisor(tChild, nPort, vGrant)
     oS = new stzNodeSupervisor()
-    oS.Child(tChild, SysGet("TEMP") + Char(92) + "stz_b3" + Char(92) + "node" + Char(92) + tChild + ".haro", nPort)
+    oS.Child(tChild, $tBgWork + Char(92) + "node" + Char(92) + tChild + ".haro", nPort)
     oS.ChildGrant(tChild, vGrant)
     return oS
 end
 
 func Grant(tChild, nMB, nSeconds)
-    tW = SysGet("TEMP") + Char(92) + "stz_b3"
-    return [[:profile, "stz.b3.guard"],
+    tW = $tBgWork
+    return [[:profile, $tBgName],
             [:reads, [tW + Char(92) + "bin", tW + Char(92) + "node"]],
             [:writes, [tW + Char(92) + "runs"]],
             [:memoryMB, nMB], [:processorSeconds, nSeconds],
@@ -205,7 +208,7 @@ func CycleUntilEscalated(oS, nMs)
 end
 
 func OutPath(tTag)
-    return SysGet("TEMP") + Char(92) + "stz_b3" + Char(92) + "runs" + Char(92) + tTag + ".txt"
+    return $tBgWork + Char(92) + "runs" + Char(92) + tTag + ".txt"
 end
 
 func ReadOr(tPath)
