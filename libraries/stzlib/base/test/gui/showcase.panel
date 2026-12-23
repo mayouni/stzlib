@@ -4,7 +4,7 @@ DEFINE PANEL screen (
   SIZE [1000, 640],
   DIRECTION column,
   FONT "app",
-  BACKGROUND "#0f1419",
+  BACKGROUND background,
   CHILDREN [bar, work, foot]
 ) RATIONALE "The demo screen: a navigation bar over a work area, and a status footer."
 
@@ -12,12 +12,12 @@ DEFINE STYLE card (
   WIDTH "30%",
   HEIGHT 92,
   MARGIN 9,
-  BACKGROUND "#243040"
+  BACKGROUND primary.surface
 ) RATIONALE "One plane tile; every card on the board wears this."
 
 DEFINE STYLE tab_label (
   SIZE 16,
-  COLOR "#e8eef5",
+  COLOR on_primary,
   PADDING 14
 ) RATIONALE "How a navigation tab reads."
 
@@ -26,14 +26,14 @@ DEFINE BOX bar (
   HEIGHT 52,
   GAP 26,
   PADDING 6,
-  BACKGROUND "#2b6cb0",
+  BACKGROUND primary.solid,
   CHILDREN [brand, tab_graphics, tab_sound, tab_gui]
 ) RATIONALE "Top navigation: the brand, then one tab per neighbouring plane."
 
 DEFINE TEXT brand (
   CONTENT "Softanza",
   SIZE 20,
-  COLOR "#e8eef5",
+  COLOR on_primary,
   PADDING 14
 ) RATIONALE "The brand, top left, slightly larger than the tabs."
 
@@ -61,14 +61,14 @@ DEFINE BOX work (
 DEFINE BOX side (
   WIDTH 210,
   PADDING 20,
-  BACKGROUND "#1a2028",
+  BACKGROUND neutral.surface,
   CHILDREN [side_title]
 ) RATIONALE "The plane list lives here; 210 means 210, whatever the window does."
 
 DEFINE TEXT side_title (
   CONTENT "PLANES",
   SIZE 13,
-  COLOR "#7c9cbf"
+  COLOR muted.text
 ) RATIONALE "The sidebar's heading."
 
 DEFINE BOX board (
@@ -88,7 +88,7 @@ DEFINE BOX card_graphics (
 DEFINE TEXT label_graphics (
   CONTENT "Graphics",
   SIZE 17,
-  COLOR "#e8eef5"
+  COLOR primary.text
 ) RATIONALE "Names the plane this tile stands for."
 
 DEFINE BOX card_sound (
@@ -100,7 +100,7 @@ DEFINE BOX card_sound (
 DEFINE TEXT label_sound (
   CONTENT "Sound",
   SIZE 17,
-  COLOR "#e8eef5"
+  COLOR primary.text
 ) RATIONALE "Names the plane this tile stands for."
 
 DEFINE BOX card_gpu (
@@ -112,7 +112,7 @@ DEFINE BOX card_gpu (
 DEFINE TEXT label_gpu (
   CONTENT "GPU",
   SIZE 17,
-  COLOR "#e8eef5"
+  COLOR primary.text
 ) RATIONALE "Names the plane this tile stands for."
 
 DEFINE BOX card_locale (
@@ -124,7 +124,7 @@ DEFINE BOX card_locale (
 DEFINE TEXT label_locale (
   CONTENT "Locale",
   SIZE 17,
-  COLOR "#e8eef5"
+  COLOR primary.text
 ) RATIONALE "Names the plane this tile stands for."
 
 DEFINE BOX card_graph (
@@ -136,7 +136,7 @@ DEFINE BOX card_graph (
 DEFINE TEXT label_graph (
   CONTENT "Graph",
   SIZE 17,
-  COLOR "#e8eef5"
+  COLOR primary.text
 ) RATIONALE "Names the plane this tile stands for."
 
 DEFINE BOX card_perf (
@@ -148,18 +148,18 @@ DEFINE BOX card_perf (
 DEFINE TEXT label_perf (
   CONTENT "Perf",
   SIZE 17,
-  COLOR "#e8eef5"
+  COLOR primary.text
 ) RATIONALE "Names the plane this tile stands for."
 
 DEFINE BOX foot (
   HEIGHT 30,
   PADDING 8,
-  BACKGROUND "#1a2028",
+  BACKGROUND neutral.surface,
   CHILDREN [status]
 ) RATIONALE "Status line; a fixed 30 pixels, never squeezed."
 
 DEFINE TEXT status (
   CONTENT "declared in showcase.panel -- the file is the contract",
   SIZE 13,
-  COLOR "#7c9cbf"
+  COLOR muted.text
 ) RATIONALE "Says where this screen came from."

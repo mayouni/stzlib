@@ -9,7 +9,7 @@ DEFINE PANEL console (
   SIZE [512, 320],
   DIRECTION column,
   FONT "app",
-  BACKGROUND "#0d1219",
+  BACKGROUND background,
   PADDING 20,
   GAP 14,
   CHILDREN [header, readout, actions, footer]
@@ -25,7 +25,7 @@ DEFINE STYLE button (
 
 DEFINE BOX header (
   HEIGHT 44,
-  BACKGROUND "#1b3a5c",
+  BACKGROUND primary.solid,
   PADDING 10,
   CHILDREN [title]
 ) RATIONALE "The top edge -- so up is unmistakably up."
@@ -33,13 +33,13 @@ DEFINE BOX header (
 DEFINE TEXT title (
   CONTENT "NAV CONSOLE",
   SIZE 22,
-  COLOR "#cfe6ff",
+  COLOR on_primary,
   ROLE heading
 ) RATIONALE "Names the screen, and marks the top."
 
 DEFINE BOX readout (
   HEIGHT 96,
-  BACKGROUND "#131c26",
+  BACKGROUND neutral.surface,
   PADDING 14,
   DIRECTION column,
   GAP 6,
@@ -49,13 +49,13 @@ DEFINE BOX readout (
 DEFINE TEXT line_one (
   CONTENT "BEARING 137.4   RANGE 8.20 km",
   SIZE 17,
-  COLOR "#9fe0b0"
+  COLOR success.text
 ) RATIONALE "The numbers a pilot actually reads."
 
 DEFINE TEXT line_two (
   CONTENT "drift nominal - hull 98%",
   SIZE 15,
-  COLOR "#6f8ba6"
+  COLOR neutral.text
 ) RATIONALE "Secondary state, quieter on purpose."
 
 DEFINE BOX actions (
@@ -68,7 +68,7 @@ DEFINE BOX actions (
 DEFINE BOX fire (
   STYLE button,
   WIDTH 200,
-  BACKGROUND "#a8322c",
+  BACKGROUND danger.solid,
   LABEL "Fire",
   CHILDREN [fire_text]
 ) RATIONALE "The act. Wider, and on the left."
@@ -76,13 +76,13 @@ DEFINE BOX fire (
 DEFINE TEXT fire_text (
   CONTENT "FIRE",
   SIZE 18,
-  COLOR "#ffffff"
+  COLOR on_danger
 ) RATIONALE "button label"
 
 DEFINE BOX abort (
   STYLE button,
   WIDTH 120,
-  BACKGROUND "#33404e",
+  BACKGROUND neutral.solid,
   LABEL "Abort",
   CHILDREN [abort_text]
 ) RATIONALE "The way back, which Rule 80 requires to exist."
@@ -90,12 +90,12 @@ DEFINE BOX abort (
 DEFINE TEXT abort_text (
   CONTENT "ABORT",
   SIZE 18,
-  COLOR "#dce6f2"
+  COLOR on_neutral
 ) RATIONALE "button label"
 
 DEFINE TEXT footer (
   CONTENT "click me through the camera",
   SIZE 13,
-  COLOR "#54697f",
+  COLOR on_background,
   ROLE status
 ) RATIONALE "Says what this screen is for, on the screen itself."

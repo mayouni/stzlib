@@ -3,8 +3,9 @@
 Status: **PLAN OF RECORD**, written 2026-08-13 before any GUI code, and
 **reconciled 2026-12-23 against what was actually built.** G0 to G5 are
 DELIVERED, with a STATUS section each at the foot of this file, and so is
-section 3's browser fixture. G6's FIRST STEP is built (last STATUS): a
-colour field names a meaning and the theme answers. 493 assertions in
+section 3's browser fixture. G6 is built but for its last two steps (last STATUS):
+a colour field names a meaning, the theme answers, and no example screen
+holds a colour code. 507 assertions in
 thirteen guards in `base/test/gui/`.
 
 **The phase list in §8 is the plan as WRITTEN; the STATUS sections are
@@ -2528,3 +2529,33 @@ The refusal is the last step, not the first.
 **Seen, and not this plane's.** In the dark theme the rows of `alarm.panel`
 are readable and glare: the surface step is pale in every theme. Asked of
 the graphics desk as GUI-DARKSURFACE-01.
+
+---
+
+# G6 STATUS — 2026-12-23, evening. The six screens are converted
+
+73 colour codes became names; no `.panel` in `base/test/gui/` holds one.
+
+**What the conversion found, and what it changed**
+- **A name was missing.** A title sits on the panel itself, and no step of a
+  role reads there in every theme: `neutral.text` is 8.5 to 1 on the light
+  ground and 1.5 on the dark. `on_background` was refused that morning and is
+  accepted now, measured from the theme's own background.
+- **Names bring a silent fault of their own**, a pair that reads in the theme
+  in use and vanishes in another. HARD_TO_READ is a new warning: each text is
+  measured on the nearest declared ground behind it, in all ten themes, at
+  4.5 to 1, or 3 to 1 from 24 pixels up. It names the themes that fail.
+- **Looking found what neither could.** The station's picture box showed grey
+  bands beside a white drawing, and the binding demo painted codes over a
+  named screen, black on dark green. The court reads the document; it cannot
+  see a colour a program sets later through `SetStyle`.
+
+**The pairs that hold in every theme**: a role's `.text` on its `.surface`,
+`on_` and the role on its `.solid`, `on_background` on the panel.
+
+**Still to do, in order**
+1. Change the theme of a living panel without rebuilding it. `SetStyle` should
+   take a colour name in the same step, so a program's own colours follow.
+2. Refuse colour codes.
+
+507 assertions, 0 failed, on Haro 0.93.

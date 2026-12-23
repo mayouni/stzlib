@@ -157,7 +157,8 @@ class stzUiDocument from stzObject
 	#   returns    a list of hashlists with the keys code, severity (error or warning), message,
 	#              line, cites and language
 	#   warning    a colour written as a hex value is a LITERAL_COLOUR warning, accepted; it
-	#              does not make the document unclean
+	#              does not make the document unclean. A text that cannot be read on what is
+	#              behind it, in any theme, is a HARD_TO_READ warning
 	#   see        Errors, Report, IsClean
 	#@ aka  -- the verdict ---------------------------------------------------------
 	def Diagnostics()
@@ -1443,6 +1444,76 @@ class stzUiDocument from stzObject
 		if len(_dP_) > 0
 			This._WalkForCycles(_dP_, [])
 		ok
+
+		# Only a sound tree is walked for this: the walk trusts that every
+		# child is declared, has one parent, and that no branch returns.
+		if len(_dP_) > 0 and This.IsClean()
+			This._JudgeReading(_dP_, "")
+		ok
+
+	# A NAMED COLOUR CAN READ IN ONE THEME AND VANISH IN ANOTHER, and nobody
+	# sees that who only looks at the theme in use. So each text is measured
+	# on the nearest box behind it that declares a BACKGROUND, in every theme
+	# there is. 4.5 to 1 is the accessibility minimum for body text and 3 to
+	# 1 for text of 24 pixels or more. A text with no declared ground behind
+	# it is not judged: nothing is known about what it sits on.
+	def _JudgeReading(pDecl, pcGround)
+		_aJr_ = This._EffectiveFields(pDecl)
+		if strcmp(pDecl[:kind], "TEXT") = 0
+			This._JudgeTextOn(pDecl, _aJr_, pcGround)
+			return
+		ok
+		_cJr_ = pcGround
+		_cOwn_ = This._ColourWord(_aJr_, "BACKGROUND")
+		if _cOwn_ != ""
+			_cJr_ = _cOwn_
+		ok
+		_aKr_ = This._ChildrenOf(pDecl)
+		_nKr_ = len(_aKr_)
+		for _iKr_ = 1 to _nKr_
+			This._JudgeReading(This.DeclOf(_aKr_[_iKr_]), _cJr_)
+		next
+
+	def _JudgeTextOn(pDecl, paFields, pcGround)
+		_cInk_ = This._ColourWord(paFields, "COLOR")
+		_cOwn_ = This._ColourWord(paFields, "BACKGROUND")
+		_cOn_ = pcGround
+		if _cOwn_ != ""
+			_cOn_ = _cOwn_
+		ok
+		if _cInk_ = "" or _cOn_ = ""
+			return
+		ok
+		_nMin_ = StzContrastMinimumBodyText()
+		if This._NumField(paFields, "SIZE", 14) >= 24
+			_nMin_ = 3
+		ok
+		_aTh_ = StzUiReadingOf(_cInk_, _cOn_)
+		_nTh_ = len(_aTh_)
+		_cBad_ = ""
+		for _iTh_ = 1 to _nTh_
+			if _aTh_[_iTh_][2] < _nMin_
+				if _cBad_ != ""
+					_cBad_ += ", "
+				ok
+				_cBad_ += _aTh_[_iTh_][1] + " (" + (floor(_aTh_[_iTh_][2] * 10) / 10) + ")"
+			ok
+		next
+		if _cBad_ != ""
+			This._Warn("HARD_TO_READ", pDecl[:line], pDecl[:name] + " is " +
+				_cInk_ + " on " + _cOn_ + ", under " + _nMin_ + " to 1 in: " +
+				_cBad_ + ". On a role's .surface write its .text, on its " +
+				".solid write on_ and the role, on the panel's own " +
+				"background write on_background.")
+		ok
+
+	# the colour of a field as it was written: a name or a code, or ""
+	def _ColourWord(paFields, pcName)
+		_v_ = This._RawField(paFields, pcName)
+		if len(_v_) = 0 or NOT isList(_v_[2])
+			return ""
+		ok
+		return "" + _v_[2][2]
 
 	def _WalkForCycles(pDecl, paTrail)
 		_nT_ = len(paTrail)

@@ -176,7 +176,7 @@ func Fill oB, nBearing, nRange, nHull
 	# turns amber as the hull falls. A colour re-shapes one string; the
 	# values above re-shape the document. Two verbs, two costs.
 	if nHull < 70
-		oB.SetStyle("line_two", "color", "#e0a030")
+		oB.SetStyle("line_two", "color", StzUiColourOf("warning.text", "light"))
 	else
 		oB.ClearStyle("line_two", "color")
 	ok
