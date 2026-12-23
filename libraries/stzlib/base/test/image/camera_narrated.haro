@@ -1,0 +1,206 @@
+# stzCamera -- frames from a camera, recorded and replayed (IM10, the vision harness's REQ-01 items 1, 2, 3 and 6), narrated.
+#
+# NOTHING HERE TURNS A CAMERA OF THIS MACHINE ON: every scene runs on the test camera, which draws its frames, so what a
+# frame must hold is known: the gray of its top half follows from the settings, the squares of its bottom half are its
+# number. The camera of the machine is a separate run a person starts: camera_live.haro.
+#
+#   Scenes 1-3   a frame, its time, and the newest frame
+#   Scene 4      the settings
+#   Scenes 5-6   recorded, replayed, and a recording somebody changed
+#   Scene 7      what is refused
+#
+# RUNS ON haro.exe with STZ_ENGINE_DIR naming an engine that carries stz_camera; on an older one it prints NOT RUN.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+if not StzCameraEngineLoaded()
+	? "NOT RUN: this engine has no stz_camera."
+	Shutdown(0)
+end
+$tDir = StzReplace(SysGet("TEMP"), "\", "/") + "/stz_camera_guard_" + StzEngineCryptoRandomHex(4)
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(100)
+
+Scenario("1. a frame is an image")
+oCam = StzTestCamera(160, 64, 100.0f)
+$oCam = oCam
+Then("the camera says who it is", oCam.Name(), "test camera")
+Then("...and is on", oCam.IsOn(), true)
+Then("its mode", @@(oCam.Mode()), "[ 160, 64, 100 ]")
+oF = oCam.NextFrame(2000)
+Then("a frame is a picture of that size", @@(oF.Image().Size()), "[ 160, 64 ]")
+Then("...in three channels", oF.Image().Channels(), 3)
+Then("the top half is the gray of its settings", @@(oF.Image().Pixel(80, 10)), "[ 128, 128, 128 ]")
+Then("the squares say the frame's number", NumberSeen(oF.Image()), oF.Number())
+Then("the test camera is not among the machine's", Find(StzCameraNames(), "test camera"), 0)
+Then("turning it on is not written in the ledger: it is no camera of this machine", Len(StzSecurityLedgerQ().OfKind("camera.opened")), 0)
+
+Scenario("2. the time of a frame")
+nBefore = Integer(StzEngineTimeNowMs()) * 1000
+Sleep(0.03f)
+oF2 = oCam.NextFrame(2000)
+nAfter = Integer(StzEngineTimeNowMs() + 1) * 1000
+Then("it falls between two readings of the clock", oF2.TimeUs() >= nBefore and oF2.TimeUs() <= nAfter, true)
+Then("...and is the camera's own stamp", oF2.IsTimedAtCapture(), true)
+vT = []
+for i = 1 to 20
+	vT + oCam.NextFrame(2000)
+end
+bUp = true
+for i = 2 to 20
+	if vT[i].TimeUs() <= vT[i - 1].TimeUs() or vT[i].Number() <= vT[i - 1].Number()
+		bUp = false
+	end
+end
+Then("times and numbers only go up", bUp, true)
+fEach = Float(vT[20].TimeUs() - vT[1].TimeUs()) / Float(vT[20].Number() - vT[1].Number())
+Then("a hundred frames a second are never nearer than ten milliseconds, on average", fEach > 9000.0f, true)
+
+Scenario("3. the newest frame, and what was missed")
+oOld = oCam.NextFrame(2000)
+nMissed = oCam.FramesMissed()
+Sleep(0.3f)
+oNew = oCam.NextFrame(2000)
+Then("after a pause the frame is of now, not of then", Integer(StzEngineTimeNowMs()) * 1000 - oNew.TimeUs() < 250000, true)
+Then("the ones nobody took are counted", oCam.FramesMissed() - nMissed, oNew.Number() - oOld.Number() - 1)
+Then("...and there were many", oNew.Number() - oOld.Number() > 10, true)
+nAt = oNew.Number()
+oCam.SkipFrames(3)
+Then("three frames can be let pass", oCam.NextFrame(2000).Number() >= nAt + 4, true)
+Then("a frame given before keeps its picture", NumberSeen(oOld.Image()), oOld.Number())
+
+Scenario("4. the settings")
+Then("exposure is the camera's until it is locked", oCam.Setting("exposure")[2][2], false)
+Then("1/60 s becomes the nearest this camera has, 1/64 s", Near(Float(oCam.Lock("exposure", 1.0f / 60.0f)), 0.015625f, 0.000001f), true)
+Then("...and is locked", oCam.Setting("exposure")[2][2], true)
+oCam.Lock("exposure", 1.0f / 128.0f)
+oCam.SkipFrames(1)
+Then("half the light, half the gray", oCam.TakePicture().Pixel(80, 10)[1], 64)
+Then("a gain of 50", Integer(oCam.Lock("gain", 50)), 50)
+oCam.SkipFrames(1)
+Then("...is half as much again", oCam.TakePicture().Pixel(80, 10)[1], 96)
+Then("white balance in kelvins", Integer(oCam.Lock("whitebalance", 4000)), 4000)
+Then("it has three settings, and no focus", Len(oCam.Settings()), 3)
+Then("...so focus is empty", Len(oCam.Setting("focus")), 0)
+vKept = oCam.Settings()
+oCam.Unlock("whitebalance")
+Then("a setting can be handed back", oCam.Setting("whitebalance")[2][2], false)
+Then("an exposure of a minute", Refusal(func() { $oCam.Lock("exposure", 60) }, "outside what this camera takes"), true)
+Then("a gain it cannot adjust by itself", Refusal(func() { $oCam.Unlock("gain") }, "does not adjust that setting by itself"), true)
+Then("a focus it does not have", Refusal(func() { $oCam.Lock("focus", 1) }, "no such setting"), true)
+Then("a setting nobody knows", Refusal(func() { $oCam.Lock("zoom", 1) }, "exposure, gain, whitebalance or focus"), true)
+
+Scenario("5. a session recorded and played again")
+oRec = new stzCameraRecorder($tDir, vKept)
+vLive = []
+for i = 1 to 5
+	oG = oCam.NextFrame(2000)
+	oRec.Keep(oG)
+	vLive + oG
+end
+oPlay = new stzCameraReplay($tDir)
+Then("five frames were kept", oPlay.NumberOfFrames(), 5)
+bSame = true
+for i = 1 to 5
+	oP = oPlay.NextFrame(0)
+	if oP.TimeUs() != vLive[i].TimeUs() or oP.Number() != vLive[i].Number() or oP.IsTimedAtCapture() != vLive[i].IsTimedAtCapture()
+		bSame = false
+	end
+	if oP.Image().DifferenceWith(vLive[i].Image())[:pixels] != 0
+		bSame = false
+	end
+end
+Then("each comes back with its time, its number and every pixel", bSame, true)
+Then("the recording has ended", oPlay.HasNext(), false)
+$oPlay = oPlay
+Then("...and says so", Refusal(func() { $oPlay.NextFrame(0) }, "has ended"), true)
+oPlay.Rewind()
+Then("played again, the same first frame", oPlay.NextFrame(0).TimeUs(), vLive[1].TimeUs())
+Then("the settings of the day", @@(oPlay.Settings()[1]), @@([ "exposure", String(0.0078125f), "true" ]))
+Then("one program reads both sources", LightOf(oPlay), LightOf(oCam))
+
+Scenario("6. a recording somebody changed")
+Then("a folder that holds a recording is not written over", Refusal(func() { xR = new stzCameraRecorder($tDir, []) }, "holds a recording already"), true)
+tFirst = $tDir + "/frame-" + Right("00000000" + String(vLive[1].Number()), 8) + ".png"
+StzImageNew(160, 64, 3, 7).SaveAs(tFirst)
+$oPlay = new stzCameraReplay($tDir)
+Then("a picture put in the place of another", Refusal(func() { $oPlay.NextFrame(0) }, "is not the one that was recorded"), true)
+Remove(tFirst)
+Then("...or taken away", Refusal(func() { $oPlay.NextFrame(0) }, "is missing"), true)
+tList = Read($tDir + "/frames.tsv")
+Write($tDir + "/frames.tsv", Left(tList, Len(tList) - 20))
+Then("a list cut short", Refusal(func() { xR = new stzCameraReplay($tDir) }, "is damaged"), true)
+Then("a folder with none", Refusal(func() { xR = new stzCameraReplay($tDir + "/none") }, "holds no recording"), true)
+
+Scenario("7. what is refused")
+$oCam = oCam
+Then("a camera that is on, turned on again", Refusal(func() { $oCam.TurnOn(64, 64, 10.0f) }, "on already"), true)
+Then("turned off", oCam.TurnOff(), true)
+Then("...it is off in every copy", $oCam.IsOn(), false)
+Then("...and gives no frame", Refusal(func() { $oCam.NextFrame(10) }, "is off"), true)
+Then("a second TurnOff has nothing to do", $oCam.TurnOff(), false)
+Then("a camera this machine does not list", Refusal(func() { xC = new stzCamera(99) }, "there is no camera 99"), true)
+Then("...by its name", Refusal(func() { xC = new stzCamera("nobody's camera") }, "no camera is named"), true)
+Then("a frame of 4 by 4", Refusal(func() { xC = StzTestCamera(4, 4, 10.0f) }, "out of range"), true)
+Then("no frames a second", Refusal(func() { xC = StzTestCamera(64, 64, 0.0f) }, "above 0"), true)
+$oSlow = StzTestCamera(64, 64, 1.0f)
+$oSlow.NextFrame(2000)
+Then("a frame that does not come in time", Refusal(func() { $oSlow.NextFrame(50) }, "no frame came in 50 ms"), true)
+$oSlow.TurnOff()
+Then("no camera was left on", StzEngineCameraOpenCount(), 0)
+
+StzDirDeleteAll($tDir)
+
+? ""
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+if $nFail > 0
+	Shutdown(1)
+end
+
+# The gray of the top half of the next frame, whatever source gives it.
+func LightOf(oSource)
+	return oSource.NextFrame(2000).Image().Pixel(80, 10)[1]
+end
+
+# The number the squares of a frame of the test camera spell.
+func NumberSeen(oImg)
+	nW = oImg.Width()
+	nN = 0
+	nBit = 1
+	for i = 0 to 15
+		if oImg.Pixel(Floor(i * nW / 16) + 4, oImg.Height() - 3)[1] = 255
+			nN += nBit
+		end
+		nBit = nBit * 2
+	end
+	return nN
+end
+
+func Scenario(ptTitle)
+	? ""
+	? ptTitle
+end
+
+func Then(ptWhat, pxGot, pxWant)
+	if String(pxGot) = String(pxWant)
+		$nPass++
+		? "  [ok]   " + ptWhat
+	else
+		$nFail++
+		? "  [FAIL] " + ptWhat + " -- got " + String(pxGot) + ", wanted " + String(pxWant)
+	end
+end
+
+# TRUE when the call raises, and says what was wrong in these words.
+func Refusal(xWhat, tWords)
+	try
+		call xWhat()
+	catch
+		if Len(StzFind(tWords, CatchError())) > 0
+			return true
+		end
+		return CatchError()
+	end
+	return "no refusal"
+end

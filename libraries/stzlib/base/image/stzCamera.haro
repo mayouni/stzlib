@@ -1,0 +1,502 @@
+# stzCamera -- frames from a camera, each with the time of its capture, recorded and replayed (IM10, REQ-01 of the vision
+# harness).
+#
+#   oCam = new stzCamera(1)                      # the first camera StzCameraNames() lists; nothing is on yet
+#   oCam.TurnOn(1280, 720, 30.0f)
+#   oCam.Lock("exposure", 1.0f / 60.0f)            # seconds; answers what the camera holds then
+#   oFrame = oCam.NextFrame(2000)                # a stzCameraFrame: Image(), TimeUs(), Number()
+#   oCam.TurnOff()
+#
+# A FRAME IS A stzImage and nothing of the camera follows it: every operation of the image plane reads it.
+#
+# THREE SOURCES ANSWER NextFrame, so a program written against one runs against the others: a camera of the machine, the
+# test camera (StzTestCamera), which draws its frames, and a recording (stzCameraReplay), which gives the same frames each
+# time it is played.
+#
+# WHICH camera a machine holds and WHO MAY open it are the system's to say, not this file's. Building a stzCamera turns
+# nothing on; TurnOn does, and it writes camera.opened in the security ledger when one is open.
+
+# Returns the names of the cameras this machine lists, without turning any on.
+#
+#   returns    a list of texts, empty when there is none; the place of a name is its number for stzCamera
+#   note       the test camera is not among them: StzTestCamera gives it
+#   see        stzCamera
+func StzCameraNames
+	vOut = []
+	if not StzCameraEngineLoaded()
+		return vOut
+	end
+	nAll = StzEngineCameraRefresh()
+	for i = 1 to nAll
+		vOut + StzEngineCameraName(i)
+	end
+	return vOut
+end
+
+# Returns the test camera, turned on: it draws its frames, so a program runs with no camera and films nobody.
+#
+#   nWidth     the columns of a frame, 16 or more
+#   nHeight    its rows, 16 or more
+#   fRate      frames for each second, a float
+#   returns    a stzCamera
+#   note       The top half is one gray, brighter with the exposure and the gain; the bottom half carries the frame's
+#              number as 16 squares, white for 1, the lowest bit at the left
+#   see        stzCamera
+func StzTestCamera(nWidth, nHeight, fRate)
+	oCam = new stzCamera(0)
+	oCam.TurnOn(nWidth, nHeight, fRate)
+	return oCam
+end
+
+# Takes frames from one camera of this machine, with its settings locked or left to it.
+#
+# Build one with the number or the name of a camera StzCameraNames() lists. TurnOn starts it, NextFrame waits for a frame
+# that was not given before, TurnOff stops it. The camera is read without stopping and only its newest frame is kept, so a
+# frame shows what is there now; FramesMissed counts those nobody took.
+#
+#   receiver   o1 = StzTestCamera(64, 32, 50.0f)
+#   example    ? o1.Name()
+#              #--> test camera
+#              oFrame = o1.NextFrame(2000)
+#              ? @@( oFrame.Image().Size() )
+#              #--> [ 64, 32 ]
+#              ? o1.Lock("gain", 50)
+#              #--> 50
+#              o1.TurnOff()
+#              ? o1.IsOn()
+#              #--> false
+#   see        stzCameraFrame, stzCameraRecorder, stzCameraReplay, stzImage
+class stzCamera
+
+	@nIndex = 0
+	@nOpen = 0
+	@tName = ""
+
+	# Builds the object for one camera, which stays off.
+	#
+	#   pxCamera   its number in StzCameraNames(), or its name; 0 is the test camera
+	#   returns    nothing; the object is built
+	#   warning    a number or a name the machine does not list raises an error that gives the names it does
+	#   see        TurnOn
+	def init(pxCamera)
+		if not StzCameraEngineLoaded()
+			StzRaise("stzCamera: the camera library stz_camera is not on this machine.")
+		end
+		vNames = StzCameraNames()
+		if IsString(pxCamera)
+			@nIndex = Find(vNames, pxCamera)
+			if @nIndex = 0
+				StzRaise("stzCamera: no camera is named '" + pxCamera + "'. This machine lists " + @@(vNames) + ".")
+			end
+		else
+			if pxCamera < 0 or pxCamera > Len(vNames)
+				StzRaise("stzCamera: there is no camera " + String(pxCamera) + ". This machine lists " + @@(vNames) + ".")
+			end
+			@nIndex = pxCamera
+		end
+		@tName = StzEngineCameraName(@nIndex)
+	end
+
+	# Returns the name the system gives the camera.
+	#
+	#   returns    a text
+	def Name
+		return @tName
+	end
+
+	# Turns the camera on in one of its own modes.
+	#
+	#   nWidth     the columns of a frame
+	#   nHeight    its rows
+	#   fRate      the frames for each second; the camera's nearest rate for that size is taken
+	#   returns    nothing; Mode() says what the camera runs in
+	#   warning    a size the camera does not have raises, and so does a camera another program holds
+	#   see        TurnOff, Mode
+	def TurnOn(nWidth, nHeight, fRate)
+		if this.IsOn()
+			StzRaise("stzCamera: this camera is on already.")
+		end
+		nH = StzEngineCameraOpen(@nIndex, nWidth, nHeight, fRate)
+		if nH = 0
+			StzRaise("stzCamera: " + StzEngineCameraLastError() + ".")
+		end
+		@nOpen = nH
+		if @nIndex > 0
+			StzNoteFactFrom("camera.opened", "program", @tName, String(nWidth) + " by " + String(nHeight), "stzCamera")
+		end
+	end
+
+	# Turns the camera off; every copy of the object is then off.
+	#
+	#   returns    true when it was on
+	#   see        TurnOn
+	def TurnOff
+		if not this.IsOn()
+			return false
+		end
+		StzEngineCameraClose(@nOpen)
+		@nOpen = 0
+		return true
+	end
+
+	# TRUE if the camera is on.
+	#
+	#   returns    true or false
+	def IsOn
+		if @nOpen = 0
+			return false
+		end
+		return Len(StzEngineCameraMode(@nOpen)) > 0
+	end
+
+	# Returns the size and the rate the camera runs in.
+	#
+	#   returns    a list of three numbers: columns, rows, frames per second
+	#   warning    a camera that is off raises
+	def Mode
+		this._MustBeOn()
+		return StzEngineCameraMode(@nOpen)
+	end
+
+	# Waits for a frame that was not given before.
+	#
+	#   nMs        the longest wait in milliseconds
+	#   returns    a stzCameraFrame
+	#   note       a setting changed just before may take the camera a few frames to follow: SkipFrames lets them pass
+	#   warning    no frame in that time raises, and so does a camera that was unplugged
+	#   see        TakePicture, SkipFrames
+	def NextFrame(nMs)
+		this._Grab(nMs)
+		vF = StzEngineCameraFrame(@nOpen)
+		tB = StzEngineCameraFrameBytes(@nOpen)
+		if vF[3] = 2
+			oI = StzImageFromBytes(tB)
+		else
+			oI = StzImageFromPixels(vF[1], vF[2], 3, tB)
+		end
+		return new stzCameraFrame(oI, Integer(vF[4]), vF[5] = 1, Integer(vF[6]))
+	end
+
+	# Lets frames pass without giving them, while a camera follows a setting that was just changed.
+	#
+	#   nFrames    how many
+	#   returns    nothing
+	#   see        Lock
+	def SkipFrames(nFrames)
+		for i = 1 to nFrames
+			this._Grab(5000)
+		end
+	end
+
+	# Returns one picture of what the camera sees now.
+	#
+	#   returns    a stzImage
+	#   warning    no frame within five seconds raises
+	#   see        NextFrame
+	def TakePicture
+		return this.NextFrame(5000).Image()
+	end
+
+	# Returns how many frames the camera gave between two that were taken, and nobody asked for.
+	#
+	#   returns    a number, counted since TurnOn
+	def FramesMissed
+		this._MustBeOn()
+		vF = StzEngineCameraFrame(@nOpen)
+		if Len(vF) = 0
+			return 0
+		end
+		return Integer(vF[7])
+	end
+
+	# Locks a setting at a value, so the camera stops adjusting it by itself.
+	#
+	#   ptSetting  "exposure" in seconds, "whitebalance" in kelvins, "gain" or "focus" in the camera's own numbers
+	#   pnValue    the value
+	#   returns    the value the camera holds then, read back from it: a camera takes the nearest it has
+	#   note       Windows cameras take an exposure as a power of two: 1/60 s becomes 1/64 s
+	#   warning    a value outside the camera's range raises, and so does a camera that did not lock
+	#   see        Unlock, Setting
+	def Lock(ptSetting, pnValue)
+		nK = this._Code(ptSetting)
+		if StzEngineCameraSet(@nOpen, nK, Float(pnValue), 0) = 0
+			StzRaise("stzCamera: " + ptSetting + ": " + StzEngineCameraLastError() + ".")
+		end
+		vS = StzEngineCameraSetting(@nOpen, nK)
+		if Len(vS) = 0 or vS[2] != 0
+			StzRaise("stzCamera: the camera accepted the " + ptSetting + " and still adjusts it by itself.")
+		end
+		return vS[1]
+	end
+
+	# Hands a setting back to the camera, which adjusts it by itself again.
+	#
+	#   ptSetting  "exposure", "whitebalance", "gain" or "focus"
+	#   returns    nothing
+	#   warning    a camera that cannot adjust it raises
+	#   see        Lock
+	def Unlock(ptSetting)
+		if StzEngineCameraSet(@nOpen, this._Code(ptSetting), 0.0f, 1) = 0
+			StzRaise("stzCamera: " + ptSetting + ": " + StzEngineCameraLastError() + ".")
+		end
+	end
+
+	# Returns a setting as the camera holds it now.
+	#
+	#   ptSetting  "exposure", "whitebalance", "gain" or "focus"
+	#   returns    a list of pairs, "value", "locked", "least", "most"; an empty list when the camera has no such setting
+	#   see        Lock, Settings
+	def Setting(ptSetting)
+		vS = StzEngineCameraSetting(@nOpen, this._Code(ptSetting))
+		if Len(vS) = 0
+			return []
+		end
+		return [ [ "value", vS[1] ], [ "locked", vS[2] = 0 ], [ "least", vS[3] ], [ "most", vS[4] ] ]
+	end
+
+	# Returns every setting the camera has, as it holds it now.
+	#
+	#   returns    a list of pairs, each the name of a setting and what Setting answers for it
+	#   see        Setting
+	def Settings
+		vOut = []
+		for tS in [ "exposure", "gain", "whitebalance", "focus" ]
+			vS = this.Setting(tS)
+			if Len(vS) > 0
+				vOut + [ tS, vS ]
+			end
+		end
+		return vOut
+	end
+
+	def _MustBeOn
+		if not this.IsOn()
+			StzRaise("stzCamera: the camera is off -- TurnOn starts it.")
+		end
+	end
+
+	def _Grab(nMs)
+		this._MustBeOn()
+		if StzEngineCameraGrab(@nOpen, nMs) = 0
+			StzRaise("stzCamera: " + StzEngineCameraLastError() + ".")
+		end
+	end
+
+	def _Code(ptSetting)
+		this._MustBeOn()
+		nK = Find([ "exposure", "gain", "whitebalance", "focus" ], Lower("" + ptSetting))
+		if nK = 0
+			StzRaise("stzCamera: a setting is exposure, gain, whitebalance or focus, and not '" + ptSetting + "'.")
+		end
+		return nK
+	end
+end
+
+# Holds one frame: its picture, the moment it was captured, and its place in the camera's sequence.
+#
+#   see        stzCamera, stzCameraReplay
+class stzCameraFrame
+
+	@oImage
+	@nTimeUs = 0
+	@bAtCapture = false
+	@nNumber = 0
+
+	# Builds a frame from its parts; stzCamera and stzCameraReplay call it.
+	#
+	#   poImage    a stzImage
+	#   pnTimeUs   the moment, in microseconds since 1970
+	#   pbStamped  true when the camera stamped it, false when it is the moment of arrival
+	#   pnNumber   its number
+	#   returns    nothing; the object is built
+	def init(poImage, pnTimeUs, pbStamped, pnNumber)
+		@oImage = poImage
+		@nTimeUs = pnTimeUs
+		@bAtCapture = pbStamped
+		@nNumber = pnNumber
+	end
+
+	# Returns the picture.
+	#
+	#   returns    a stzImage; Release on it frees the pixels
+	def Image
+		return @oImage
+	end
+
+	# Returns the moment of the frame.
+	#
+	#   returns    a whole number of microseconds since 1970, UTC
+	#   see        IsTimedAtCapture
+	def TimeUs
+		return @nTimeUs
+	end
+
+	# TRUE if the camera itself stamped the moment, FALSE if it is when the frame reached this program.
+	#
+	#   returns    true or false
+	#   see        TimeUs
+	def IsTimedAtCapture
+		return @bAtCapture
+	end
+
+	# Returns the number of the frame since the camera was turned on.
+	#
+	#   returns    a whole number from 1; a gap between two frames is what was missed between them
+	def Number
+		return @nNumber
+	end
+
+	# Frees the pixels of the picture.
+	#
+	#   returns    1 when they were freed, 0 when they already were
+	def Release
+		return @oImage.Release()
+	end
+end
+
+# Keeps frames in a folder, with their times and the camera's settings, so the same session can be played again.
+#
+# Each frame is a PNG file, which loses nothing. The file frames.tsv lists them: number, microseconds, whether the camera
+# stamped it, file, and the SHA-256 of that file.
+#
+#   see        stzCameraReplay
+class stzCameraRecorder
+
+	@tFolder = ""
+
+	# Starts a recording in a folder.
+	#
+	#   ptFolder   the folder, made when it does not exist
+	#   pvKept     what the camera was set to, from Settings(); an empty list to keep none
+	#   returns    nothing; the object is built
+	#   warning    a folder that holds a recording raises: one is never written over
+	def init(ptFolder, pvKept)
+		@tFolder = ptFolder
+		if FExists(ptFolder + "/frames.tsv")
+			StzRaise("stzCameraRecorder: '" + ptFolder + "' holds a recording already.")
+		end
+		StzDirCreatePath(ptFolder)
+		if StzEngineDirExists(ptFolder) = 0
+			StzRaise("stzCameraRecorder: the folder '" + ptFolder + "' could not be made.")
+		end
+		tHead = "stz-camera-recording" + Char(9) + "1" + Char(10)
+		for vS in pvKept
+			tHead += "setting" + Char(9) + vS[1] + Char(9) + String(vS[2][1][2]) + Char(9) + String(vS[2][2][2]) + Char(10)
+		end
+		Write(ptFolder + "/frames.tsv", tHead)
+	end
+
+	# Adds one frame to the recording.
+	#
+	#   poFrame    a stzCameraFrame
+	#   returns    nothing
+	#   warning    a file that cannot be written raises
+	#   see        stzCamera.NextFrame
+	def Keep(poFrame)
+		tName = "frame-" + Right("00000000" + String(poFrame.Number()), 8) + ".png"
+		poFrame.Image().SaveAs(@tFolder + "/" + tName)
+		tRow = "frame" + Char(9) + String(poFrame.Number()) + Char(9) + String(poFrame.TimeUs()) + Char(9)
+		if poFrame.IsTimedAtCapture()
+			tRow += "capture"
+		else
+			tRow += "arrival"
+		end
+		tRow += Char(9) + tName + Char(9) + StzEngineCryptoSha256(Read(@tFolder + "/" + tName)) + Char(10)
+		hOut = FOpen(@tFolder + "/frames.tsv", "ab")
+		FWrite(hOut, tRow)
+		FClose(hOut)
+	end
+end
+
+# Plays a recording: the same frames, with the same times and numbers, each time.
+#
+# It answers NextFrame as a stzCamera does, so what was written for one runs on the other.
+#
+#   see        stzCameraRecorder, stzCamera
+class stzCameraReplay
+
+	@tFolder = ""
+	@vRows = []
+	@vKept = []
+	@nAt = 0
+
+	# Opens a recording at its first frame.
+	#
+	#   ptFolder   the folder a stzCameraRecorder wrote
+	#   returns    nothing; the object is built
+	#   warning    a folder with no recording raises, and so does a line that was cut short
+	def init(ptFolder)
+		@tFolder = ptFolder
+		if not FExists(ptFolder + "/frames.tsv")
+			StzRaise("stzCameraReplay: '" + ptFolder + "' holds no recording.")
+		end
+		vL = StzSplit(Read(ptFolder + "/frames.tsv"), Char(10))
+		if vL[1] != "stz-camera-recording" + Char(9) + "1"
+			StzRaise("stzCameraReplay: '" + ptFolder + "' is not a recording this library knows.")
+		end
+		nL = Len(vL)
+		for i = 2 to nL
+			if vL[i] != ""
+				vF = StzSplit(vL[i], Char(9))
+				if vF[1] = "frame" and Len(vF) = 6 and Len(vF[6]) = 64
+					@vRows + vF
+				elseif vF[1] = "setting" and Len(vF) = 4
+					@vKept + [ vF[2], vF[3], vF[4] ]
+				else
+					StzRaise("stzCameraReplay: line " + String(i) + " of the recording is damaged.")
+				end
+			end
+		end
+	end
+
+	# Returns how many frames the recording holds.
+	#
+	#   returns    a whole number
+	def NumberOfFrames
+		return Len(@vRows)
+	end
+
+	# TRUE if a frame is left to play.
+	#
+	#   returns    true or false
+	def HasNext
+		return @nAt < Len(@vRows)
+	end
+
+	# Goes back to the first frame.
+	#
+	#   returns    nothing
+	def Rewind
+		@nAt = 0
+	end
+
+	# Returns the next frame at once, whatever time passed between the two when they were taken.
+	#
+	#   nMs        not used: a recording never makes a program wait
+	#   returns    a stzCameraFrame
+	#   warning    a picture changed since it was recorded raises, and so does a recording that has ended
+	#   see        HasNext, Rewind
+	def NextFrame(nMs)
+		if not this.HasNext()
+			StzRaise("stzCameraReplay: the recording has ended -- Rewind plays it again.")
+		end
+		vF = @vRows[@nAt + 1]
+		tPath = @tFolder + "/" + vF[5]
+		if not FExists(tPath)
+			StzRaise("stzCameraReplay: the picture " + vF[5] + " is missing.")
+		end
+		tB = Read(tPath)
+		if StzEngineCryptoSha256(tB) != vF[6]
+			StzRaise("stzCameraReplay: the picture " + vF[5] + " is not the one that was recorded.")
+		end
+		@nAt++
+		return new stzCameraFrame(StzImageFromBytes(tB), Integer(vF[3]), vF[4] = "capture", Integer(vF[2]))
+	end
+
+	# Returns the settings the camera had, as they were kept.
+	#
+	#   returns    a list of rows of three texts: the setting, its value, whether it was locked
+	def Settings
+		return @vKept
+	end
+end

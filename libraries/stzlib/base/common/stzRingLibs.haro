@@ -113,6 +113,9 @@ load "../../engine/stz_sound.haro"
 load "../../engine/stz_audiodev.haro"
 load "../../engine/stz_voice.haro"
 
+# Cameras: the system's own interface, its own DLL as devices are; absent is a legitimate state
+load "../../engine/stz_camera.haro"
+
 load "../../engine/stzMeta.haro"
 
 # Initialize the meta-engine (named params, error catalog, aliases)

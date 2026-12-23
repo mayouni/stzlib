@@ -1,0 +1,36 @@
+# THE CAMERA OF THIS MACHINE, turned on by the person who runs this file (IM10). It is no guard: it needs a camera and
+# somebody in front of it, and it films. It takes three pictures, keeps them in the folder it names, and prints what the
+# camera answered. A person looks at the pictures: upright, colours right, exposure halved in the last one.
+#
+#   STZ_CAMERA_LIVE=<folder>,<camera number>,<width>,<height>  haro camera_live.haro
+
+load "../../stzBase.ring"
+vA = StzSplit(SysGet("STZ_CAMERA_LIVE"), ",")   # folder,camera,width,height
+if Len(vA) != 4
+	? "Set STZ_CAMERA_LIVE to folder,camera,width,height -- for example C:/temp/live,1,1280,720"
+	Shutdown(2)
+end
+? "cameras: " + @@(StzCameraNames())
+oCam = new stzCamera(Number(vA[2]))
+oCam.TurnOn(Number(vA[3]), Number(vA[4]), 30.0f)
+try
+	? "mode: " + @@(oCam.Mode())
+	oCam.SkipFrames(20)
+	? "settings, as the camera adjusts them: " + @@(oCam.Settings())
+	oRec = new stzCameraRecorder(vA[1], oCam.Settings())
+	oFirst = oCam.NextFrame(5000)
+	oRec.Keep(oFirst)
+	? "stamped by the camera: " + String(oFirst.IsTimedAtCapture()) + "; age when it reached us, ms: " + String((Integer(StzEngineTimeNowMs()) * 1000 - oFirst.TimeUs()) / 1000)
+	for fSeconds in [ 1.0f / 32.0f, 1.0f / 64.0f ]
+		? "exposure asked " + String(fSeconds) + ", held " + String(oCam.Lock("exposure", fSeconds))
+		oCam.SkipFrames(10)
+		oF = oCam.NextFrame(5000)
+		oRec.Keep(oF)
+		? "  mean of red, green, blue: " + @@(StzImageMeanColor(oF.Image()))
+	end
+	oCam.Unlock("exposure")
+	? "missed: " + String(oCam.FramesMissed())
+finally
+	oCam.TurnOff()
+end
+? "off; pictures in " + vA[1]

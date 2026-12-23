@@ -244,7 +244,7 @@ formats and EXIF a phone produces, codes, quality, the weakest faculty (captions
 
 | deferred | why it waits | the trigger that reopens it |
 |---|---|---|
-| **Video and frames** (frame sampling, shot boundaries, tracking) | a different plane: it needs a decoder (the platform's, as the floor, before any vendored one) and a temporal model, and deserves its own compass | the first consumer that must read a video; then a compass, then a plan |
+| **Video files** (frame sampling, shot boundaries, tracking; a camera's frames are section 6) | a different plane: it needs a decoder (the platform's, as the floor, before any vendored one) and a temporal model, and deserves its own compass | the first consumer that must read a video; then a compass, then a plan |
 | **Multilingual page structure** (`:doc-vlm` beyond English) | Granite-Docling is English only; the OCR plane already reads French, Arabic and Russian lines. A candidate (PaddleOCR-VL, 0.9B) needs a licence check and is heavy | a non-English document consumer, and a golden set in that language written by an author who never saw a reader |
 | **Charts, handwriting, text in a scene** | not measured; Granite-Docling's DocTags have a chart tag nobody has tested | a golden set exists (each needs independent truth: a chart's source data, a handwriting transcription, a photographed sign's text) |
 | **Pose and keypoints** | no consumer has asked | one asks; the model kit then gets a pose model and the same measurement |
@@ -381,6 +381,29 @@ What a person sees: `base/test/image/_oracle/color_sheet.png` -- the board, the 
 (dark is near), the pixels within 0.1 of it, and the distance between the two boards brightened three times -- drawn by
 the oracle script from NumPy's numbers.
 
-**The rest of IM10, in order:** camera frames; the tie from the corners of codes; lens distortion; thinning;
+### Camera frames (REQ-01 items 1, 2, 3 and 6; 2026-12-23)
+
+`engine/src/camera.zig` (its own library, `stz_camera`, as sound devices and voices have theirs) and
+`base/image/stzCamera.haro`. Media Foundation on Windows, V4L2 on Linux, nothing vendored. A frame is a `stzImage`.
+
+- **The newest frame.** One thread reads the camera without stopping and keeps the last frame only: a camera nobody reads
+  hands over old frames first. `FramesMissed` counts what nobody took.
+- **The time** is the camera's own stamp, moved to microseconds since 1970 by reading both clocks together; where a
+  driver gives none it is the moment of arrival, and `IsTimedAtCapture` says which.
+- **Settings** have one unit on both systems: exposure in seconds, white balance in kelvins, gain and focus in the
+  camera's own numbers. `Lock` answers what the camera holds then: Windows takes an exposure as a power of two, so 1/60 s
+  becomes 1/64 s.
+- **Recorded and replayed**: PNG files and a list with each frame's time, number and SHA-256. `stzCameraReplay` answers
+  `NextFrame` as a camera does, and refuses a picture that was changed.
+- **The test camera** draws its frames (its settings show in their gray, its number in 16 squares), so all of this runs
+  with no camera. Building a `stzCamera` turns nothing on; `TurnOn` does, and writes `camera.opened` in the security ledger.
+
+Guard: `base/test/image/camera_narrated.haro`, 55 assertions on the test camera; 25 faults planted in the classes and 6 in
+the engine, each caught. The engine's own four tests pass on Windows and on Linux.
+**What no guard has run:** the Media Foundation and V4L2 readers on a real device. `base/test/image/camera_live.haro` does
+it on this machine's camera, started by a person, who then looks at the pictures. V4L2 waits for a Linux machine with a
+camera: the one here has none.
+
+**The rest of IM10, in order:** the tie from the corners of codes; lens distortion; thinning;
 Code 39, then Data Matrix. Code 39 and Data Matrix leave the deferred table of section 5: the vision harness is the
 consumer its trigger names.
