@@ -623,7 +623,7 @@ func _StzKnobScanClass(pvtLines, pnFrom, pnTo, ptParent, ptSrc)
 		tGetter = ""
 
 		# every line of the FILE, because a sibling class in the same file may
-		# read the attribute directly (@oDiagram.@cArrowHead) -- scoping this to
+		# read the attribute directly (@oDiagram.@tArrowHead) -- scoping this to
 		# the declaring class called six live diagram knobs dead
 		nAll = Len(pvtLines)
 		for i = 1 to nAll

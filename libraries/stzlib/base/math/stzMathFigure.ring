@@ -431,7 +431,7 @@ class stzMathFigure from stzObject
 		if _ix_ = 0 or _iy_ = 0
 			return FALSE
 		ok
-		if @oDiagram.@aPinned[_ix_] = 1 and @oDiagram.@aPinned[_iy_] = 1
+		if @oDiagram.@vPinned[_ix_] = 1 and @oDiagram.@vPinned[_iy_] = 1
 			return TRUE
 		ok
 		return FALSE
@@ -503,8 +503,8 @@ class stzMathFigure from stzObject
 	# holds a note's two offsets where they are; a note with none is held by its rule already
 	def _HoldNote(pcNote)
 		if This._NoteIsFree(pcNote)
-			@oDiagram.@aPinned[@oDiagram._UnknownIndex(pcNote + ".ox")] = 1
-			@oDiagram.@aPinned[@oDiagram._UnknownIndex(pcNote + ".oy")] = 1
+			@oDiagram.@vPinned[@oDiagram._UnknownIndex(pcNote + ".ox")] = 1
+			@oDiagram.@vPinned[@oDiagram._UnknownIndex(pcNote + ".oy")] = 1
 		ok
 
 	# puts a note's centre at a pixel position when its mark carries no px, py and side: the offsets are
@@ -515,16 +515,16 @@ class stzMathFigure from stzObject
 		_nOy_ = @oDiagram.ValueOf(pcNote + ".oy")
 		_nCx_ = @oDiagram.ValueOf(_cT_ + ".cx")
 		_nCy_ = @oDiagram.ValueOf(_cT_ + ".cy")
-		@oDiagram.@aValue[piy] = _nOy_ + 1
+		@oDiagram.@xValue[piy] = _nOy_ + 1
 		@oDiagram.Touch()
 		_nStep_ = @oDiagram.ValueOf(_cT_ + ".cy") - _nCy_
-		@oDiagram.@aValue[piy] = _nOy_
+		@oDiagram.@xValue[piy] = _nOy_
 		@oDiagram.Touch()
 		if _nStep_ = 0
 			stzraise("stzMathFigure.MoveNoteTo: '" + pcNote + "' does not answer to its offsets.")
 		ok
-		@oDiagram.@aValue[pix] = _nOx_ + (pnX - _nCx_)
-		@oDiagram.@aValue[piy] = _nOy_ + (pnY - _nCy_) / _nStep_
+		@oDiagram.@xValue[pix] = _nOx_ + (pnX - _nCx_)
+		@oDiagram.@xValue[piy] = _nOy_ + (pnY - _nCy_) / _nStep_
 
 	# the notes first, then the shapes, the first ten of them, in the error of a path the figure does not know
 	def _RaiseUnknownPath(pcWho, pcPath)
@@ -585,13 +585,13 @@ class stzMathFigure from stzObject
 		ok
 		if _oS_.HasData(_cM_, "px") and _oS_.HasData(_cM_, "py") and _oS_.HasData(_cM_, "side")
 			_nSide_ = _oS_.DataOf(_cM_, "side")
-			@oDiagram.@aValue[_ix_] = pnX - _oS_.DataOf(_cM_, "px")
-			@oDiagram.@aValue[_iy_] = (pnY - _oS_.DataOf(_cM_, "py")) / _nSide_
+			@oDiagram.@xValue[_ix_] = pnX - _oS_.DataOf(_cM_, "px")
+			@oDiagram.@xValue[_iy_] = (pnY - _oS_.DataOf(_cM_, "py")) / _nSide_
 		else
 			This._SetNoteOffsets(_cN_, _ix_, _iy_, pnX, pnY)
 		ok
-		@oDiagram.@aPinned[_ix_] = 1
-		@oDiagram.@aPinned[_iy_] = 1
+		@oDiagram.@vPinned[_ix_] = 1
+		@oDiagram.@vPinned[_iy_] = 1
 		@oDiagram.Relayout()
 		return This
 
@@ -605,8 +605,8 @@ class stzMathFigure from stzObject
 		_cN_ = ring_trim("" + pcNote)
 		_ix_ = @oDiagram._UnknownIndex(_cN_ + ".ox")
 		_iy_ = @oDiagram._UnknownIndex(_cN_ + ".oy")
-		if _ix_ > 0  @oDiagram.@aPinned[_ix_] = 0  ok
-		if _iy_ > 0  @oDiagram.@aPinned[_iy_] = 0  ok
+		if _ix_ > 0  @oDiagram.@vPinned[_ix_] = 0  ok
+		if _iy_ > 0  @oDiagram.@vPinned[_iy_] = 0  ok
 		return This
 
 	# Solves the figure again from where it stands, so a datum or a held note takes effect, and returns the figure.

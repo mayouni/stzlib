@@ -706,7 +706,7 @@ class stzOrgChart from stzDiagram
 		@aDepartments + _aDept_
 		
 		if len(paPositions) > 0
-			This.AddClusterXTT(pcId, pcName, paPositions, @cClusterColor)
+			This.AddClusterXTT(pcId, pcName, paPositions, @tClusterColor)
 		ok
 
 	# Returns the record of a department as a hash list of id, name, positions and head; [ ] when unknown.
@@ -1478,14 +1478,14 @@ class stzOrgChart from stzDiagram
 	#   warning    #C94DC9 is the default
 	#   see        FocusColor, ApplyFocusTo
 	def SetFocusColor(pColor)
-	    @cFocusColor = ResolveColor(pColor)
+	    @tFocusColor = ResolveColor(pColor)
 	
 	# Returns the highlight colour as a #rrggbb code; #C94DC9 until set.
 	#
 	#   returns    text
 	#   see        SetFocusColor, ApplyFocusTo
 	def FocusColor()
-	    return @cFocusColor
+	    return @tFocusColor
 	
 	# Gives every node its original colour back: the level colour of a filled position, white for a vacant one or any other node.
 	#
@@ -1527,7 +1527,7 @@ class stzOrgChart from stzDiagram
 	    # Apply focus to specified nodes
 	    _nLen_ = len(acNodeIds)
 	    for i = 1 to _nLen_
-	        This.SetNodeProperty(acNodeIds[i], "color", @cFocusColor)
+	        This.SetNodeProperty(acNodeIds[i], "color", @tFocusColor)
 	    end
 	
 	#=================#

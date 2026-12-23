@@ -1,0 +1,562 @@
+#=====================================================================#
+#  STZFLOORPLANDIAGRAM -- DN22: a floor plan is rooms to scale, the   #
+#  doors and windows on their walls, and the rules of a building      #
+#=====================================================================#
+/*
+	DISTANCE MEANS LENGTH. A floor plan is the timeline's law turned into
+	two dimensions: a room is four numbers in metres -- where it stands
+	and how big it is -- a door and a window are a place on a wall and
+	a width, and every pixel follows from those by one scale. Nothing is
+	solved; the solver reports "nothing to lay out"; and the picture is
+	still a mathematical diagram -- it answers Fact() in metres, carries
+	marks, sits in a storyboard, is judged by the one gate and renders
+	through Rendition() like everything else.
+
+	WHAT A FLOOR PLAN IS HERE:
+
+	    DOMAIN     Room, a rectangle with a name; Door and Window, each on
+	               one side of one room at an offset along that wall, a
+	               width wide; Scale, the bar that says what a metre is.
+
+	    SUBSTANCE  built from rooms -- [ name, x, y, w, h ] in metres --
+	               doors and windows -- [ room, side, offset, width ],
+	               side one of n, e, s, w. The builder fits the plan to
+	               the paper, puts every corner in pixels on its object,
+	               reads which rooms abut which along which wall, and
+	               says for every door and window what it faces: another
+	               room, or the outside.
+
+	    STYLE      a room as its walls and its name with its area inside;
+	               a door as a gap in the wall with the leaf and its swing
+	               drawn into the room; a window as a light band across
+	               the wall; a scale bar of one metre.
+
+	WHAT THE DOMAIN OWES THE GATE -- the mistakes people make in a plan,
+	and none of them is visible in a drawing that draws what it is given:
+
+	    rooms_do_not_overlap        two rooms sharing floor is one floor
+	                                drawn twice
+	    every_room_has_a_door       a room with no door is a cupboard
+	    every_room_is_reachable     from outside, through doors, every
+	                                room can be walked into
+	    windows_face_outside        a window onto another room lights
+	                                nothing
+
+	Each names the rooms by the names the author gave them, and each
+	registers itself into the math governance from this file.
+
+	WHAT IS SAID PLAINLY: rooms are rectangles and walls are straight;
+	wall thickness is drawn, not measured; stairs, furniture, fixtures,
+	levels and the north arrow are not here. A door on a wall that abuts
+	no room is an exterior door, which is how the plan is entered.
+*/
+
+StzRegisterMathRuleSet("floorplan", StzFloorPlanRuleSet())
+
+#---------------------------------------------------------------------#
+#  THE DOMAIN                                                          #
+#---------------------------------------------------------------------#
+
+func StzFloorPlanDomain
+	oO = new stzMathDomain("floorplan")
+	oO.AddType("Room")
+	oO.AddType("Door")
+	oO.AddType("Window")
+	oO.AddType("Scale")
+	# a room's area, written under its name: a text shape draws its
+	# owner's label, so the area is an object of its own
+	oO.AddType("Area")
+	# which way a door or window faces: the outside, or a room
+	oO.AddPredicate("Exterior", [ "Door" ])
+	oO.AddPredicate("Outward", [ "Window" ])
+	# A FAULT IS DRAWN, NOT HIDDEN: a room overlapping another, a room
+	# with no door, a room no door reaches, a window onto a room
+	oO.AddPredicate("Overlapping", [ "Room" ])
+	oO.AddPredicate("Doorless", [ "Room" ])
+	oO.AddPredicate("Unreachable", [ "Room" ])
+	oO.AddPredicate("Inward", [ "Window" ])
+	return oO
+end
+# THE HOUSE TYPE SIZE. This drew its labels at 11 to 13 points, which the
+# Principal has called unreadable once per domain: "as usual, text is very
+# small". The type is raised to the catalogue's own scale and every paired
+# dimension -- the paper, the margins, the pitches -- is raised with it,
+# because raising type on a sheet sized for smaller type only moves the
+# problem into the collisions the rules then report.
+func StzFloorPlanWidth
+	return 1180
+end
+func StzFloorPlanMargin
+	return 62
+end
+func StzFloorPlanWall
+	return 4
+end
+#---------------------------------------------------------------------#
+#  THE SUBSTANCE, FROM ROOMS, DOORS AND WINDOWS                        #
+#---------------------------------------------------------------------#
+
+# paRooms: [ name, x, y, w, h ] each, in metres, y down. paDoors and
+# paWindows: [ room, side, offset, width ] each -- side n, e, s or w;
+# the offset runs from the wall's left end (n, s) or its top (e, w).
+# Objects are r1..rN, d1..dM, w1..wK and sc; a room's LABEL is its name.
+func StzFloorPlanFromRooms(pxRooms, pxDoors, pxWindows)
+	oS = new stzMathSubstance(StzFloorPlanDomain())
+	nR = Len(pxRooms)
+	if nR = 0
+		StzRaise("StzFloorPlanFromRooms: a floor plan needs at least one room.")
+	end
+	nX0 = 0  nY0 = 0  nX1 = 0  nY1 = 0
+	for i = 1 to nR
+		xA = pxRooms[i]
+		if Len(xA) < 5 or not IsNumber(xA[2]) or not IsNumber(xA[3]) or
+		   not IsNumber(xA[4]) or not IsNumber(xA[5])
+			StzRaise("StzFloorPlanFromRooms: room " + String(i) + " needs a name, a corner and a size in metres.")
+		end
+		if Float(xA[4]) <= 0.0f or Float(xA[5]) <= 0.0f
+			StzRaise("StzFloorPlanFromRooms: room '" + String(xA[1]) + "' needs a positive width and depth.")
+		end
+		for j = 1 to i - 1
+			if StzLower(ring_trim(String(pxRooms[j][1]))) = StzLower(ring_trim(String(xA[1])))
+				StzRaise("StzFloorPlanFromRooms: two rooms are named '" + String(xA[1]) + "' -- a name must say which.")
+			end
+		end
+		if i = 1
+			nX0 = xA[2]  nY0 = xA[3]  nX1 = Float(xA[2]) + Float(xA[4])  nY1 = Float(xA[3]) + Float(xA[5])
+		else
+			if Float(xA[2]) < Float(nX0)  nX0 = xA[2]  end
+			if Float(xA[3]) < Float(nY0)  nY0 = xA[3]  end
+			if (Float(xA[2]) + Float(xA[4])) > Float(nX1)  nX1 = Float(xA[2]) + Float(xA[4])  end
+			if (Float(xA[3]) + Float(xA[5])) > Float(nY1)  nY1 = Float(xA[3]) + Float(xA[5])  end
+		end
+	end
+
+	# metres to pixels: the plan fills the paper's width less its margins
+	nM = StzFloorPlanMargin()
+	nK = Float(StzFloorPlanWidth() - 2 * nM) / (Float(nX1) - Float(nX0))
+	nH = Ceil((Float(nY1) - Float(nY0)) * nK + Float(2 * nM) + 30.0f)
+
+	# the rooms
+	for i = 1 to nR
+		xA = pxRooms[i]
+		oS.Declare("Room", "r" + String(i))
+		oS.Label("r" + String(i), String(xA[1]))
+		oS.SetData("r" + String(i), "mx", xA[2])
+		oS.SetData("r" + String(i), "my", xA[3])
+		oS.SetData("r" + String(i), "mw", xA[4])
+		oS.SetData("r" + String(i), "mh", xA[5])
+		oS.SetData("r" + String(i), "area", Float(xA[4]) * Float(xA[5]))
+		oS.SetData("r" + String(i), "x", Float(nM) + (Float(xA[2]) - Float(nX0)) * nK)
+		oS.SetData("r" + String(i), "y", Float(nM) + (Float(xA[3]) - Float(nY0)) * nK)
+		oS.SetData("r" + String(i), "w", Float(xA[4]) * nK)
+		oS.SetData("r" + String(i), "h", Float(xA[5]) * nK)
+		oS.SetData("r" + String(i), "cx", Float(nM) + (Float(xA[2]) - Float(nX0) + Float(xA[4]) / 2.0f) * nK)
+		oS.SetData("r" + String(i), "cy", Float(nM) + (Float(xA[3]) - Float(nY0) + Float(xA[5]) / 2.0f) * nK)
+		oS.SetData("r" + String(i), "doors", 0)
+		oS.Declare("Area", "a" + String(i))
+		oS.Label("a" + String(i), StzFloorPlanAreaText(Float(xA[4]) * Float(xA[5])))
+		oS.SetData("a" + String(i), "cx", oS.DataOf("r" + String(i), "cx"))
+		oS.SetData("a" + String(i), "cy", Float(oS.DataOf("r" + String(i), "cy")) + 16.0f)
+	end
+	# overlapping rooms, marked on both
+	for i = 1 to nR
+		for j = 1 to nR
+			if i = j  loop  end
+			if _FpOverlap(pxRooms[i], pxRooms[j])
+				oS.Assert("Overlapping", [ "r" + String(i) ])
+				exit
+			end
+		end
+	end
+
+	# the doors and the windows: each on its wall, its ends in pixels,
+	# and what it faces
+	nD = Len(pxDoors)
+	for k = 1 to nD
+		_FpOpening(oS, pxRooms, pxDoors[k], "Door", "d" + String(k), nX0, nY0, nK, nM)
+	end
+	nW = Len(pxWindows)
+	for k = 1 to nW
+		_FpOpening(oS, pxRooms, pxWindows[k], "Window", "w" + String(k), nX0, nY0, nK, nM)
+	end
+	for i = 1 to nR
+		if oS.DataOf("r" + String(i), "doors") = 0  oS.Assert("Doorless", [ "r" + String(i) ])  end
+	end
+
+	# REACH: from outside, through doors, into every room. A door faces
+	# the outside or a room; the rooms a walk from outside never enters
+	# are marked -- among those that have a door at all.
+	xReached = [ 0 ]
+	xFront = [ 0 ]
+	while Len(xFront) > 0
+		xNext = []
+		for xF = 1 to Len(xFront)
+			nFrom = xFront[xF]
+			for k = 1 to nD
+				nA = oS.DataOf("d" + String(k), "room")
+				nB = oS.DataOf("d" + String(k), "faces")
+				nTo = -1
+				if nA = nFrom  nTo = nB  end
+				if nB = nFrom  nTo = nA  end
+				if nTo < 0  loop  end
+				bSeen = false
+				for xS = 1 to Len(xReached)
+					if xReached[xS] = nTo  bSeen = true  exit  end
+				end
+				if bSeen  loop  end
+				xReached + nTo
+				xNext + nTo
+			end
+		end
+		xFront = xNext
+	end
+	for i = 1 to nR
+		if oS.DataOf("r" + String(i), "doors") = 0  loop  end
+		bIn = false
+		for xS = 1 to Len(xReached)
+			if xReached[xS] = i  bIn = true  exit  end
+		end
+		if not bIn  oS.Assert("Unreachable", [ "r" + String(i) ])  end
+	end
+
+	# the scale bar: one metre, at the bottom left
+	oS.Declare("Scale", "sc")
+	oS.Label("sc", "1 m")
+	oS.SetData("sc", "x0", nM)
+	oS.SetData("sc", "x1", Float(nM) + nK)
+	oS.SetData("sc", "y", nH - 32)
+	oS.SetData("sc", "paperw", StzFloorPlanWidth())
+	oS.SetData("sc", "paperh", nH)
+	return oS
+end
+# do two rooms share floor of positive area?
+func _FpOverlap(pxA, pxB)
+	return Float(pxA[2]) < Float(pxB[2]) + Float(pxB[4]) and Float(pxB[2]) < Float(pxA[2]) + Float(pxA[4]) and
+	       Float(pxA[3]) < Float(pxB[3]) + Float(pxB[5]) and Float(pxB[3]) < Float(pxA[3]) + Float(pxA[5])
+end
+func _FpRoomIndex(pxRooms, ptName)
+	xC = StzLower(ring_trim(String(ptName)))
+	for i = 1 to Len(pxRooms)
+		if StzLower(ring_trim(String(pxRooms[i][1]))) = xC  return i  end
+	end
+	return 0
+end
+# ONE OPENING ON ONE WALL. Its two ends in metres and in pixels, the
+# side it is on, and what lies across the wall at its middle: the room
+# whose edge runs there, or the outside. An opening off its wall is
+# refused: a door past the corner is not a door.
+func _FpOpening(poS, pxRooms, pxO, ptType, ptObj, pnX0, pnY0, pnK, pnM)
+	if Len(pxO) < 4 or not IsNumber(pxO[3]) or not IsNumber(pxO[4])
+		StzRaise("StzFloorPlanFromRooms: a " + StzLower(ptType) + " needs a room, a side, an offset and a width.")
+	end
+	xI = _FpRoomIndex(pxRooms, pxO[1])
+	if xI = 0
+		StzRaise("StzFloorPlanFromRooms: '" + pxO[1] + "' is not a room of this plan.")
+	end
+	tSide = StzLower(ring_trim(String(pxO[2])))
+	if tSide != "n" and tSide != "e" and tSide != "s" and tSide != "w"
+		StzRaise("StzFloorPlanFromRooms: a side is n, e, s or w, not '" + pxO[2] + "'.")
+	end
+	xA = pxRooms[xI]
+	nOff = pxO[3]
+	nWid = pxO[4]
+	nLen = xA[4]
+	if tSide = "e" or tSide = "w"  nLen = xA[5]  end
+	if Float(nWid) <= 0.0f or Float(nOff) < 0.0f or (Float(nOff) + Float(nWid)) > Float(nLen) + 0.000001f
+		StzRaise("StzFloorPlanFromRooms: the " + StzLower(ptType) + " on the " + tSide + " wall of '" +
+			xA[1] + "' runs from " + StzValueText(nOff) + " to " + StzValueText(Float(nOff) + Float(nWid)) + " m on a wall " + String(nLen) + " m long.")
+	end
+	# the ends, in metres
+	if tSide = "n"
+		xAx = Float(xA[2]) + Float(nOff)          xY = xA[3]
+		xBx = Float(xA[2]) + Float(nOff) + Float(nWid) xBy = xA[3]
+	elseif tSide = "s"
+		xAx = Float(xA[2]) + Float(nOff)          xY = Float(xA[3]) + Float(xA[5])
+		xBx = Float(xA[2]) + Float(nOff) + Float(nWid) xBy = Float(xA[3]) + Float(xA[5])
+	elseif tSide = "w"
+		xAx = xA[2]                   xY = Float(xA[3]) + Float(nOff)
+		xBx = xA[2]                   xBy = Float(xA[3]) + Float(nOff) + Float(nWid)
+	else
+		xAx = Float(xA[2]) + Float(xA[4])          xY = Float(xA[3]) + Float(nOff)
+		xBx = Float(xA[2]) + Float(xA[4])          xBy = Float(xA[3]) + Float(nOff) + Float(nWid)
+	end
+	xMx = (Float(xAx) + Float(xBx)) / 2.0f
+	xMy = (Float(xY) + Float(xBy)) / 2.0f
+	# what is across the wall at the middle: the room whose edge is there
+	nFaces = 0
+	for j = 1 to Len(pxRooms)
+		if j = xI  loop  end
+		xB = pxRooms[j]
+		bOn = false
+		if tSide = "n" and Float(Abs(Float(xB[3]) + Float(xB[5]) - Float(xY))) < 0.000001f and xMx > Float(xB[2]) and xMx < (Float(xB[2]) + Float(xB[4]))  bOn = true  end
+		if tSide = "s" and Float(Abs(Float(xB[3]) - Float(xY))) < 0.000001f and xMx > Float(xB[2]) and xMx < (Float(xB[2]) + Float(xB[4]))  bOn = true  end
+		if tSide = "w" and Float(Abs(Float(xB[2]) + Float(xB[4]) - Float(xAx))) < 0.000001f and xMy > Float(xB[3]) and xMy < (Float(xB[3]) + Float(xB[5]))  bOn = true  end
+		if tSide = "e" and Float(Abs(Float(xB[2]) - Float(xAx))) < 0.000001f and xMy > Float(xB[3]) and xMy < (Float(xB[3]) + Float(xB[5]))  bOn = true  end
+		if bOn  nFaces = j  exit  end
+	end
+	poS.Declare(ptType, ptObj)
+	poS.Label(ptObj, "")
+	poS.SetData(ptObj, "room", xI)
+	poS.SetData(ptObj, "faces", nFaces)
+	poS.SetData(ptObj, "offset", nOff)
+	poS.SetData(ptObj, "width", nWid)
+	poS.SetData(ptObj, "x1", Float(pnM) + ((Float(xAx) - Float(pnX0)) * Float(pnK)))
+	poS.SetData(ptObj, "y1", Float(pnM) + ((Float(xY) - Float(pnY0)) * Float(pnK)))
+	poS.SetData(ptObj, "x2", Float(pnM) + ((Float(xBx) - Float(pnX0)) * Float(pnK)))
+	poS.SetData(ptObj, "y2", Float(pnM) + ((Float(xBy) - Float(pnY0)) * Float(pnK)))
+	# the swing: the leaf stands on the first end and turns into the room;
+	# the free end of the leaf is one width in from the wall
+	nIx = 0  nIy = 0
+	if tSide = "n"  nIy = 1  end
+	if tSide = "s"  nIy = -1  end
+	if tSide = "w"  nIx = 1  end
+	if tSide = "e"  nIx = -1  end
+	nLx = Float(pnM) + ((Float(xAx) - Float(pnX0)) * Float(pnK)) + (Float(nIx) * Float(nWid) * Float(pnK))
+	nLy = Float(pnM) + ((Float(xY) - Float(pnY0)) * Float(pnK)) + (Float(nIy) * Float(nWid) * Float(pnK))
+	poS.SetData(ptObj, "lx", nLx)
+	poS.SetData(ptObj, "ly", nLy)
+	# the arc's midpoint: on the quarter circle between the leaf's free
+	# end and the far end of the opening, 1/sqrt(2) of the width out
+	nAx = Float(pnM) + ((Float(xAx) - Float(pnX0)) * Float(pnK))
+	nAy = Float(pnM) + ((Float(xY) - Float(pnY0)) * Float(pnK))
+	nUx = (Float(xBx) - Float(xAx)) / Float(nWid)
+	nUy = (Float(xBy) - Float(xY)) / Float(nWid)
+	poS.SetData(ptObj, "ax", Float(nAx) + (Float(nIx) + nUx) * 0.7071f * Float(nWid) * Float(pnK))
+	poS.SetData(ptObj, "ay", Float(nAy) + (Float(nIy) + nUy) * 0.7071f * Float(nWid) * Float(pnK))
+	# a door serves both rooms it stands between
+	if ptType = "Door"
+		poS.SetData("r" + String(xI), "doors", poS.DataOf("r" + String(xI), "doors") + 1)
+		if nFaces > 0
+			poS.SetData("r" + String(nFaces), "doors", poS.DataOf("r" + String(nFaces), "doors") + 1)
+		end
+	end
+	if nFaces = 0
+		if ptType = "Door"  poS.Assert("Exterior", [ ptObj ])  else  poS.Assert("Outward", [ ptObj ])  end
+	elseif ptType = "Window"
+		poS.Assert("Inward", [ ptObj ])
+	end
+end
+func StzFloorPlanPaperOf(poSubstance)
+	return [ poSubstance.DataOf("sc", "paperw"), poSubstance.DataOf("sc", "paperh") ]
+end
+# an area written as an architect reads it: whole square metres bare,
+# otherwise one decimal
+func StzFloorPlanAreaText(pnArea)
+	if Float(Abs(Float(pnArea) - Float(Floor(pnArea)))) < 0.0001f  return String(Floor(pnArea)) + " m2"  end
+	tC = StzValueTextXT(pnArea, 1)
+	return tC + " m2"
+end
+#---------------------------------------------------------------------#
+#  THE STYLE -- no constraint, no unknown, every position a datum      #
+#---------------------------------------------------------------------#
+
+func StzFloorPlanStyle(pnW, pnH)
+	oO = new stzMathStyle()
+	oO.SetCanvas(pnW, pnH)
+	oO.SetMargin(10)
+	# A ROOM is its walls, and its name with its area inside. The floor
+	# is the paper; the walls are heavy lines in the neutral colour.
+	oO.ForAll("Room r", [
+		[ :shape, "r.wall", :rect, [ [:cx, "r.cx"], [:cy, "r.cy"], [:w, "r.w"], [:h, "r.h"],
+		                             [:fill, "background"], [:stroke, "neutral"], [:strokewidth, 4] ] ],
+		[ :shape, "r.text", :text, [ [:cx, "r.cx"], [:cy, "r.cy - 13"], [:size, 20],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	oO.ForAll("Area a", [
+		[ :shape, "a.text", :text, [ [:cx, "a.cx"], [:cy, "a.cy"], [:size, 17], [:fill, "neutral"] ] ] ])
+	# A DOOR is a gap in the wall, the leaf standing on one jamb and the
+	# swing drawn into the room -- the gap painted in the paper's colour
+	# over the wall, the leaf and the swing in the neutral
+	oO.ForAll("Door d", [
+		[ :shape, "d.gap", :line, [ [:x1, "d.x1"], [:y1, "d.y1"], [:x2, "d.x2"], [:y2, "d.y2"],
+		                            [:stroke, "background"], [:strokewidth, 6] ] ],
+		[ :shape, "d.leaf", :line, [ [:x1, "d.x1"], [:y1, "d.y1"], [:x2, "d.lx"], [:y2, "d.ly"],
+		                             [:stroke, "neutral"], [:strokewidth, 1.5f] ] ],
+		[ :shape, "d.icon", :spline, [ [:n, 3], [:x1, "d.lx"], [:y1, "d.ly"], [:x2, "d.ax"], [:y2, "d.ay"],
+		                               [:x3, "d.x2"], [:y3, "d.y2"],
+		                               [:stroke, [ :alpha, "neutral", 0.6f ]], [:strokewidth, 1] ] ] ])
+	# (the rooms are minted before the doors, so a gap paints over its
+	# wall without a layer term -- which could not name the room anyway)
+	# A WINDOW is a light band across the wall
+	oO.ForAll("Window w", [
+		[ :shape, "w.icon", :line, [ [:x1, "w.x1"], [:y1, "w.y1"], [:x2, "w.x2"], [:y2, "w.y2"],
+		                             [:stroke, "info"], [:strokewidth, 4] ] ] ])
+	# THE SCALE: one metre, so a reader can measure the plan
+	oO.ForAll("Scale s", [
+		[ :shape, "s.icon", :line, [ [:x1, "s.x0"], [:y1, "s.y"], [:x2, "s.x1"], [:y2, "s.y"],
+		                             [:stroke, "neutral"], [:strokewidth, 2] ] ],
+		[ :shape, "s.tick0", :line, [ [:x1, "s.x0"], [:y1, "s.y - 5"], [:x2, "s.x0"], [:y2, "s.y + 5"],
+		                              [:stroke, "neutral"], [:strokewidth, 2] ] ],
+		[ :shape, "s.tick1", :line, [ [:x1, "s.x1"], [:y1, "s.y - 5"], [:x2, "s.x1"], [:y2, "s.y + 5"],
+		                              [:stroke, "neutral"], [:strokewidth, 2] ] ],
+		[ :shape, "s.text", :text, [ [:cx, "s.x1 + 22"], [:cy, "s.y"], [:size, 17], [:fill, "neutral"] ] ] ])
+	# A FAULT IS DRAWN: a room overlapping another, a room with no door,
+	# a room no door reaches -- each in the colour of a fault; a window
+	# onto another room in that colour too
+	oO.ForAllWhere("Room r", "Overlapping(r)", [
+		[ :delete, "r.wall" ],
+		[ :shape, "r.wall", :rect, [ [:cx, "r.cx"], [:cy, "r.cy"], [:w, "r.w"], [:h, "r.h"],
+		                             [:fill, [ :alpha, "danger", 0.15f ]], [:stroke, "danger"], [:strokewidth, 4] ] ] ])
+	oO.ForAllWhere("Room r", "Doorless(r)", [
+		[ :delete, "r.wall" ],
+		[ :shape, "r.wall", :rect, [ [:cx, "r.cx"], [:cy, "r.cy"], [:w, "r.w"], [:h, "r.h"],
+		                             [:fill, "background"], [:stroke, "danger"], [:strokewidth, 4] ] ] ])
+	oO.ForAllWhere("Room r", "Unreachable(r)", [
+		[ :delete, "r.wall" ],
+		[ :shape, "r.wall", :rect, [ [:cx, "r.cx"], [:cy, "r.cy"], [:w, "r.w"], [:h, "r.h"],
+		                             [:fill, "background"], [:stroke, "danger"], [:strokewidth, 4] ] ] ])
+	oO.ForAllWhere("Window w", "Inward(w)", [
+		[ :delete, "w.icon" ],
+		[ :shape, "w.icon", :line, [ [:x1, "w.x1"], [:y1, "w.y1"], [:x2, "w.x2"], [:y2, "w.y2"],
+		                             [:stroke, "danger"], [:strokewidth, 4] ] ] ])
+	return oO
+end
+# the whole picture in one call
+func StzFloorPlanDiagram(pxFont, pxRooms, pxDoors, pxWindows)
+	oS = StzFloorPlanFromRooms(pxRooms, pxDoors, pxWindows)
+	xP = StzFloorPlanPaperOf(oS)
+	oO = new stzMathDiagram(StzFloorPlanDomain(), oS, StzFloorPlanStyle(xP[1], xP[2]))
+	if IsObject(pxFont)  oO.SetFont(pxFont, 12)  end
+	return oO
+end
+#---------------------------------------------------------------------#
+#  THE RULES, INTO THE ONE GATE -- every one about the building        #
+#---------------------------------------------------------------------#
+
+func _FpIsPlan(pxDg)
+	if not IsObject(pxDg)  return false  end
+	if StzLower(ClassName(pxDg)) != "stzmathdiagram"  return false  end
+	return StzLower(String(pxDg.Substance().DomainQ().Name_())) = "floorplan"
+end
+func _FpScope(poDg, ptType, ptPrefix)
+	xR = []
+	if not _FpIsPlan(poDg)  return xR  end
+	xAc = poDg.Substance().ObjectsOfType(ptType)
+	for i = 1 to Len(xAc)  xR + (ptPrefix + xAc[i])  end
+	return xR
+end
+func _FpCounter(pxDg, ptPrefix)
+	xR = []
+	if not IsObject(pxDg) or _FpIsPlan(pxDg)  return xR  end
+	if StzLower(ClassName(pxDg)) != "stzmathdiagram"  return xR  end
+	xAc = pxDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  xR + (ptPrefix + xAc[i])  end
+	return xR
+end
+func _FpName(poS, ptObj)
+	xC = poS.LabelOf(ptObj)
+	if StzIsTrue(StzIsNullValue(xC))  xC = ptObj  end
+	return xC
+end
+func StzFloorPlanRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("rooms_do_not_overlap")
+	xO1.SetClaim("no two rooms share floor")
+	xO1.SetOrder(59)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _FpScope(oDg, "Room", "room:") })
+	xO1.SetCounter(func(oDg) { return _FpCounter(oDg, "room:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		tR = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		xAc = oS.ObjectsOfType("Room")
+		for i = 1 to Len(xAc)
+			tOther = xAc[i]
+			if tOther = tR  loop  end
+			xA = [ "", oS.DataOf(tR, "mx"), oS.DataOf(tR, "my"), oS.DataOf(tR, "mw"), oS.DataOf(tR, "mh") ]
+			xB = [ "", oS.DataOf(tOther, "mx"), oS.DataOf(tOther, "my"), oS.DataOf(tOther, "mw"), oS.DataOf(tOther, "mh") ]
+			if _FpOverlap(xA, xB)
+				nW = Float(Min([ Float(xA[2]) + Float(xA[4]), Float(xB[2]) + Float(xB[4]) ])) - Float(Max([ xA[2], xB[2] ]))
+				nH = Float(Min([ Float(xA[3]) + Float(xA[5]), Float(xB[3]) + Float(xB[5]) ])) - Float(Max([ xA[3], xB[3] ]))
+				return [ false, "'" + _FpName(oS, tR) + "' and '" + _FpName(oS, tOther) + "' share " +
+					StzFloorPlanAreaText(Float(nW) * Float(nH)) + " of floor" ]
+			end
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("every_room_has_a_door")
+	xO2.SetClaim("every room has at least one door")
+	xO2.SetOrder(60)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) { return _FpScope(oDg, "Room", "room:") })
+	xO2.SetCounter(func(oDg) { return _FpCounter(oDg, "room:") })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		tR = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		if oS.DataOf(tR, "doors") = 0
+			return [ false, "'" + _FpName(oS, tR) + "' has no door -- it is a cupboard, or the door is missing" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO2
+
+	# the rooms with a door are the ones this rule can say something
+	# about; a room with none is the second rule's
+	xO3 = StzPlasticRule("every_room_is_reachable")
+	xO3.SetClaim("from outside, through doors, every room can be walked into")
+	xO3.SetOrder(61)
+	xO3.SetReads([ "substance" ])
+	xO3.SetScope(func(oDg) {
+		xR = []
+		if not _FpIsPlan(oDg)  return xR  end
+		oS = oDg.Substance()
+		xAc = oS.ObjectsOfType("Room")
+		for i = 1 to Len(xAc)
+			if oS.DataOf(xAc[i], "doors") > 0  xR + ("room:" + String(xAc[i]))  end
+		end
+		return xR
+	})
+	xO3.SetCounter(func(oDg) {
+		xR = _FpCounter(oDg, "room:")
+		if not _FpIsPlan(oDg)  return xR  end
+		oS = oDg.Substance()
+		xAc = oS.ObjectsOfType("Room")
+		for i = 1 to Len(xAc)
+			if oS.DataOf(xAc[i], "doors") = 0  xR + ("room:" + String(xAc[i]))  end
+		end
+		return xR
+	})
+	xO3.SetClaimCheck(func(oDg, tSub) {
+		tR = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		if StzIsTrue(oS.Holds("Unreachable", [ tR ]))
+			return [ false, "'" + _FpName(oS, tR) + "' cannot be reached from outside -- its doors open only into rooms nobody can enter" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO3
+
+	xO4 = StzPlasticRule("windows_face_outside")
+	xO4.SetClaim("every window is on an outside wall")
+	xO4.SetOrder(62)
+	xO4.SetReads([ "substance" ])
+	xO4.SetScope(func(oDg) { return _FpScope(oDg, "Window", "window:") })
+	xO4.SetCounter(func(oDg) { return _FpCounter(oDg, "window:") })
+	xO4.SetClaimCheck(func(oDg, tSub) {
+		xTW = StzStringSection(tSub, 8, Len(tSub))
+		oS = oDg.Substance()
+		nF = oS.DataOf(xTW, "faces")
+		if nF > 0
+			return [ false, "the window on the " + _FpSideName(oS, xTW) + " wall of '" +
+				_FpName(oS, "r" + String(oS.DataOf(xTW, "room"))) + "' looks into '" + _FpName(oS, "r" + String(nF)) +
+				"' -- a window onto another room lights nothing" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO4
+
+	return vAo
+end
+func _FpSideName(poS, ptObj)
+	nDx = Float(poS.DataOf(ptObj, "x2")) - Float(poS.DataOf(ptObj, "x1"))
+	nDy = Float(poS.DataOf(ptObj, "y2")) - Float(poS.DataOf(ptObj, "y1"))
+	nR = poS.DataOf(ptObj, "room")
+	if Float(Abs(nDx)) > Float(Abs(nDy))
+		if Float(Abs(Float(poS.DataOf(ptObj, "y1")) - Float(poS.DataOf("r" + String(nR), "y")))) < 0.01f  return "north"  end
+		return "south"
+	end
+	if Float(Abs(Float(poS.DataOf(ptObj, "x1")) - Float(poS.DataOf("r" + String(nR), "x")))) < 0.01f  return "west"  end
+	return "east"
+end

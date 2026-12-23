@@ -1,0 +1,749 @@
+#=====================================================================#
+#  STZCHOROPLETHDIAGRAM -- DN24: a choropleth map is regions coloured  #
+#  by a value, a scale of classes, and a legend that says which is which #
+#=====================================================================#
+/*
+	THE LAST DOMAIN OF THE LIST, and the first whose colour is the datum.
+	A choropleth map paints each region by where its value falls among a
+	few classes, darker meaning more, and a legend beside the map says
+	what each shade stands for. The regions are polygons the author gives
+	in map units, the classes are the edges the author gives, and every
+	pixel and every fill follows from those by arithmetic. Nothing is
+	solved; the solver reports "nothing to lay out"; and the picture is
+	still a mathematical diagram -- it answers Fact(), carries marks, sits
+	in a storyboard, is judged by the one gate and renders through
+	Rendition() like everything else.
+
+	WHAT A CHOROPLETH IS HERE:
+
+	    DOMAIN     Region, a polygon with a name and a value; Swatch, one
+	               class of the legend; Legend, its title; Value, the
+	               number written under a region's name.
+
+	    SUBSTANCE  built from a quantity's name, regions -- [ name, value,
+	               [ x1, y1, x2, y2, ... ] ] with "" for no value -- the
+	               class edges -- [ e0, e1, ..., en ], ascending, n classes
+	               -- and a palette of n colours, or none for the primary
+	               hue stepped from light to dark. The builder fits the map
+	               beside the legend, finds each region's class and its
+	               centroid, and puts every number on its object.
+
+	    STYLE      a region as its polygon filled in its class's colour
+	               with its name and value at its centroid; a swatch per
+	               class in the legend with its range; a region without a
+	               value in a pale grey, and a swatch saying so.
+
+	WHAT THE DOMAIN OWES THE GATE -- the mistakes people make in a map,
+	and none of them is visible in a drawing that draws what it is given:
+
+	    every_region_has_a_value     a region with no value is a hole in
+	                                 the map, and must say so
+	    values_fall_in_the_classes   a value beyond the last edge, or
+	                                 below the first, has no colour
+	    darker_means_more            the palette darkens with the class
+	    every_class_has_a_region     a class no region falls in is a
+	                                 colour the legend promises for nothing
+
+	Each names the regions and the classes by the names and edges the
+	author gave, and each registers itself into the math governance from
+	this file.
+
+	WHAT IS SAID PLAINLY: regions are simple polygons the author gives,
+	not fetched from any atlas; a projection is the author's business;
+	classes are the author's edges, not computed quantiles; the map has
+	no north arrow, no scale bar and no coastline beyond the regions.
+*/
+
+StzRegisterMathRuleSet("choropleth", StzChoroplethRuleSet())
+
+#---------------------------------------------------------------------#
+#  THE DOMAIN                                                          #
+#---------------------------------------------------------------------#
+
+func StzChoroplethDomain
+	oO = new stzMathDomain("choropleth")
+	oO.AddType("Region")
+	oO.AddType("Swatch")
+	oO.AddType("Legend")
+	oO.AddType("Value")
+	# a region's class, and a swatch's -- one predicate per class, up to
+	# nine, since the style paints by predicate
+	for i = 1 to StzChoroplethMaxClasses()
+		oO.AddPredicate("C" + String(i), [ "Region" ])
+		oO.AddPredicate("K" + String(i), [ "Swatch" ])
+		oO.AddPredicate("V" + String(i), [ "Value" ])
+	end
+	# a region's count of vertices: a polygon's count is a literal of the
+	# style, so the style paints each count by its own rule
+	for i = 3 to 24
+		oO.AddPredicate("N" + String(i), [ "Region" ])
+	end
+	oO.AddPredicate("NoData", [ "Region" ])
+	oO.AddPredicate("NoDataSwatch", [ "Swatch" ])
+	# the legend's entry for what lies beyond the classes
+	oO.AddPredicate("OutsideSwatch", [ "Swatch" ])
+	# A FAULT IS DRAWN, NOT HIDDEN: a value outside the classes, a class
+	# with no region, a swatch lighter than the one before it
+	oO.AddPredicate("Outside", [ "Region" ])
+	oO.AddPredicate("Empty", [ "Swatch" ])
+	oO.AddPredicate("Misordered", [ "Swatch" ])
+	return oO
+end
+func StzChoroplethMaxClasses
+	return 9
+end
+# THE HOUSE TYPE SIZE, and the paper that carries it. This drew names at
+# 12 points and values at 10 on a 760-wide sheet, which the Principal has
+# now called unreadable on three domains: "as usual, text is very small".
+# A catalogue picture is read at the DRAKON catalogue's scale, so the type
+# is raised to it and the paper and the legend column are widened to carry
+# it -- raising type on a sheet sized for smaller type only moves the
+# problem into the collisions the rules then report.
+func StzChoroplethWidth
+	return 1180
+end
+func StzChoroplethLegendWidth
+	return 300
+end
+func StzChoroplethMargin
+	return 30
+end
+# THE LEGEND'S TITLE, AND THE COLUMN IT HAS TO FIT IN. One place again:
+# the wrap MEASURES the title at this size and the style DRAWS it at this
+# size, and a title that was measured at one size and drawn at another is
+# the defect the whole domain list was swept for on 2026-09-12.
+func StzChoroplethTitleSize
+	return 20
+end
+# A TITLE LINE'S OWN HEIGHT, DERIVED FROM THE SIZE AND NOT WRITTEN BESIDE
+# IT. The first draft wrote 26, which had been the row pitch of the old
+# 12-point legend, and the two lines of a wrapped title OVERLAPPED BY
+# 3.16px -- the rules said so by name. A drawn line of type is taller than
+# its point size; 1.6 times is the ratio this domain's own render measures,
+# and expressing it as a ratio means raising the type again cannot
+# reintroduce the overlap.
+func StzChoroplethTitlePitch
+	return Ceil(Float(StzChoroplethTitleSize()) * 1.6f)
+end
+# THE TITLE WRAPS INTO THE COLUMN, and the column is what the legend was
+# given -- the swatches' own width plus the air on both sides. A title
+# wider than this used to run off the right edge of the paper: the picture
+# said so, in the onCanvas rule's own words, "violated by 10.13px", but
+# only for the caller who read the findings.
+func StzChoroplethTitleRoom
+	return StzChoroplethLegendWidth() - 20
+end
+# THE TITLE AS THE LINES IT WILL BE DRAWN ON. Greedy: fill a line, then
+# start the next. That is the right shape for a COLUMN, where the width is
+# given and the height is free -- and it is deliberately NOT the balancing
+# wrap that stzDiagram's _WrapLabel does for a node's label, which has the
+# opposite problem: a label's width is the scarce axis and its lines want
+# to come out even. Two different objectives, so two different loops; this
+# comment is here so the next reader knows the duplication was weighed.
+#
+# A WORD WIDER THAN THE COLUMN IS LEFT ALONE, and the picture then reports
+# the overflow rather than hiding it. There is no honest break inside a
+# word this file could make -- it does not know the language's hyphens --
+# and a title silently cut is worse than a title the rules refuse.
+func StzChoroplethTitleLines(pxFont, ptTitle)
+	tT = ring_trim(String(ptTitle))
+	if tT = "" or not IsObject(pxFont)  return [ tT ]  end
+	nMax = StzChoroplethTitleRoom()
+	nSz = StzChoroplethTitleSize()
+	if pxFont.WidthOf(tT, nSz) <= nMax  return [ tT ]  end
+	xW = StzSplit(tT, " ")
+	if Len(xW) < 2  return [ tT ]  end
+	xOut = []
+	tCur = ""
+	for i = 1 to Len(xW)
+		if tCur = ""
+			tCur = xW[i]
+			loop
+		end
+		tTry = tCur + " " + String(xW[i])
+		if pxFont.WidthOf(tTry, nSz) > nMax
+			xOut + tCur
+			tCur = xW[i]
+		else
+			tCur = tTry
+		end
+	end
+	if tCur != ""  xOut + tCur  end
+	return xOut
+end
+# the same lines, joined the way the builder reads them. THE BUILDER TAKES
+# NO FONT -- it is the one domain builder that does not, because a map's
+# geometry comes from the regions and never from a measurement -- so the
+# wrap happens where a font exists, and arrives as a title that already
+# carries its own breaks. A caller with their own idea of where a title
+# should break writes the breaks themselves and this changes nothing.
+func StzChoroplethWrapTitle(poFont, ptTitle)
+	xA = StzChoroplethTitleLines(poFont, ptTitle)
+	tC = ""
+	for i = 1 to Len(xA)
+		if i > 1  tC += Char(10)  end
+		tC += String(xA[i])
+	end
+	return tC
+end
+#---------------------------------------------------------------------#
+#  THE SUBSTANCE, FROM REGIONS, EDGES AND A PALETTE                    #
+#---------------------------------------------------------------------#
+
+func StzChoroplethFromRegions(ptQuantity, pxRegions, pxEdges)
+	return StzChoroplethFromRegionsXT(ptQuantity, pxRegions, pxEdges, [])
+end
+# paRegions: [ name, value, [ x1, y1, ... ] ] each, "" for no value;
+# paEdges: the class edges ascending, n + 1 of them for n classes;
+# paPalette: n colours, or [] for the primary hue from light to dark.
+# Objects are r1..rN, v1..vN, l1..ln (and lnd where a region has no
+# value), and lg; a region's LABEL is its name.
+func StzChoroplethFromRegionsXT(ptQuantity, pxRegions, pxEdges, pxPalette)
+	oS = new stzMathSubstance(StzChoroplethDomain())
+	nR = Len(pxRegions)
+	if nR = 0
+		StzRaise("StzChoroplethFromRegions: a map needs at least one region.")
+	end
+	nE = Len(pxEdges)
+	if nE < 2 or nE > StzChoroplethMaxClasses() + 1
+		StzRaise("StzChoroplethFromRegions: the classes need two to ten edges -- " + String(nE) + " given.")
+	end
+	for i = 1 to nE
+		if not IsNumber(pxEdges[i])
+			StzRaise("StzChoroplethFromRegions: a class edge is a number.")
+		end
+		if i > 1 and Float(pxEdges[i]) <= Float(pxEdges[i - 1])
+			StzRaise("StzChoroplethFromRegions: the class edges must rise -- " + String(pxEdges[i - 1]) +
+				" is followed by " + String(pxEdges[i]) + ".")
+		end
+	end
+	nC = nE - 1
+	vPal = []
+	if IsList(pxPalette) and Len(pxPalette) > 0
+		if Len(pxPalette) != nC
+			StzRaise("StzChoroplethFromRegions: " + String(nC) + " classes need " + String(nC) + " colours -- " + String(Len(pxPalette)) + " given.")
+		end
+		for i = 1 to nC  vPal + StzResolveColor(String(pxPalette[i]))  end
+	else
+		vPal = StzChoroplethPaletteFor(nC)
+	end
+
+	# the map's extent, and the fit beside the legend
+	bAny = false
+	nX0 = 0  nY0 = 0  nX1 = 0  nY1 = 0
+	for i = 1 to nR
+		xA = pxRegions[i]
+		if Len(xA) < 3 or not IsList(xA[3]) or Len(xA[3]) < 6 or Len(xA[3]) % 2 = 1
+			StzRaise("StzChoroplethFromRegions: region " + String(i) + " needs a name, a value and at least three points.")
+		end
+		if Len(xA[3]) > 2 * 24
+			StzRaise("StzChoroplethFromRegions: region '" + String(xA[1]) + "' has more than twenty-four points.")
+		end
+		for j = 1 to i - 1
+			if StzLower(ring_trim(String(pxRegions[j][1]))) = StzLower(ring_trim(String(xA[1])))
+				StzRaise("StzChoroplethFromRegions: two regions are named '" + String(xA[1]) + "' -- a name must say which.")
+			end
+		end
+		xP = xA[3]
+		for j = 1 to Len(xP) step 2
+			if not IsNumber(xP[j]) or not IsNumber(xP[j + 1])
+				StzRaise("StzChoroplethFromRegions: region '" + String(xA[1]) + "' has a point that is not two numbers.")
+			end
+			if not bAny
+				nX0 = xP[j]  nX1 = xP[j]  nY0 = xP[j + 1]  nY1 = xP[j + 1]
+				bAny = true
+			end
+			if Float(xP[j]) < Float(nX0)  nX0 = xP[j]  end
+			if Float(xP[j]) > Float(nX1)  nX1 = xP[j]  end
+			if Float(xP[j + 1]) < Float(nY0)  nY0 = xP[j + 1]  end
+			if Float(xP[j + 1]) > Float(nY1)  nY1 = xP[j + 1]  end
+		end
+	end
+	nM = StzChoroplethMargin()
+	nMapW = StzChoroplethWidth() - StzChoroplethLegendWidth() - 2 * nM
+	nK = Float(nMapW) / (Float(nX1) - Float(nX0))
+	nH = Ceil((Float(nY1) - Float(nY0)) * nK + Float(2 * nM))
+
+	# THE REGIONS: each in its class, its centroid found, its points in pixels
+	xCount = []
+	for xC = 1 to nC  xCount + 0  end
+	bNoData = false
+	for i = 1 to nR
+		xA = pxRegions[i]
+		tR = "r" + String(i)
+		oS.Declare("Region", tR)
+		oS.Label(tR, String(xA[1]))
+		xP = xA[3]
+		nN = Float(Len(xP)) / 2.0f
+		oS.SetData(tR, "n", nN)
+		oS.Assert("N" + StzValueText(nN), [ tR ])
+		for j = 1 to nN
+			oS.SetData(tR, "x" + String(j), Float(nM) + (Float(xP[j * 2 - 1]) - Float(nX0)) * nK)
+			oS.SetData(tR, "y" + String(j), Float(nM) + (Float(xP[j * 2]) - Float(nY0)) * nK)
+		end
+		xCt = _ChCentroid(xP)
+		oS.SetData(tR, "cx", Float(nM) + (Float(xCt[1]) - Float(nX0)) * nK)
+		oS.SetData(tR, "cy", Float(nM) + (Float(xCt[2]) - Float(nY0)) * nK)
+		oS.SetData(tR, "class", 0)
+		oS.Declare("Value", "v" + String(i))
+		oS.SetData("v" + String(i), "cx", oS.DataOf(tR, "cx"))
+		oS.SetData("v" + String(i), "cy", Float(oS.DataOf(tR, "cy")) + 18.0f)
+		if not IsNumber(xA[2])
+			oS.SetData(tR, "value", 0)
+			oS.Assert("NoData", [ tR ])
+			oS.Label("v" + String(i), "no data")
+			bNoData = true
+			loop
+		end
+		oS.SetData(tR, "value", xA[2])
+		oS.Label("v" + String(i), StzFactNumText(xA[2]))
+		nCl = _ChClassOf(xA[2], pxEdges)
+		if nCl = 0
+			oS.Assert("Outside", [ tR ])
+		else
+			oS.SetData(tR, "class", nCl)
+			oS.Assert("C" + String(nCl), [ tR ])
+			oS.Assert("V" + String(nCl), [ "v" + String(i) ])
+			xCount[nCl]++
+		end
+	end
+
+	# THE LEGEND: its title, a swatch per class with its range, then an
+	# entry for whatever lies beyond the classes, then a swatch for no
+	# data where the map has a hole. THE LEGEND SAYS WHY. The Principal
+	# read the witness cold: "the centre is 450 and it is not in the
+	# legend; and some entries of the legend are not on the map". Both
+	# were the planted faults, rimmed in the fault's colour -- and a rim
+	# says something is wrong without saying what. So a class that
+	# colours nothing says so after its range, a shade out of order says
+	# so, and a value beyond the classes gets an entry of its own in the
+	# fault's colour, so that every region on the map is in the legend.
+	nLx = StzChoroplethWidth() - StzChoroplethLegendWidth() + 10
+	# THE TITLE ARRIVES WITH ITS BREAKS IN IT, one Legend object per line.
+	# A line is a first-class object rather than a string with newlines in
+	# it because the style draws objects and the rules judge them: a title
+	# on two lines is two things on the paper, and a picture that says so
+	# can be asked whether both of them are on it.
+	xTl = StzSplit(String(ptQuantity), Char(10))
+	if Len(xTl) = 0  xTl = [ String(ptQuantity) ]  end
+	nTL = Len(xTl)
+	for xT = 1 to nTL
+		tG = "lg"
+		if xT > 1  tG = "lg" + String(xT)  end
+		oS.Declare("Legend", tG)
+		oS.Label(tG, ring_trim(String(xTl[xT])))
+		oS.SetData(tG, "x", nLx)
+		oS.SetData(tG, "y", nM + 6 + (xT - 1) * StzChoroplethTitlePitch())
+		oS.SetData(tG, "line", xT)
+	end
+	oS.SetData("lg", "classes", nC)
+	oS.SetData("lg", "titlelines", nTL)
+	# the swatches begin under the LAST title line, not under the first
+	nTop = nM + 30 + (nTL - 1) * StzChoroplethTitlePitch()
+	nRow = 0
+	for xC = 1 to nC
+		tL = "l" + String(xC)
+		nRow++
+		oS.Declare("Swatch", tL)
+		tRange = StzFactNumText(pxEdges[xC]) + " - " + StzFactNumText(pxEdges[xC + 1])
+		tSay = tRange
+		if xCount[xC] = 0  tSay += "  (no region)"  end
+		bMis = xC > 1 and StzColorLuminance(vPal[xC]) >= StzColorLuminance(vPal[xC - 1])
+		if bMis  tSay += "  (out of order)"  end
+		oS.Label(tL, tSay)
+		oS.SetData(tL, "x", nLx + 11)
+		oS.SetData(tL, "y", nTop + nRow * 40)
+		oS.SetData(tL, "lo", pxEdges[xC])
+		oS.SetData(tL, "hi", pxEdges[xC + 1])
+		oS.SetData(tL, "index", xC)
+		oS.SetData(tL, "regions", xCount[xC])
+		oS.SetData(tL, "lum", StzColorLuminance(vPal[xC]))
+		oS.Assert("K" + String(xC), [ tL ])
+		if xCount[xC] = 0  oS.Assert("Empty", [ tL ])  end
+		if bMis  oS.Assert("Misordered", [ tL ])  end
+	end
+	# what lies beyond the classes, above and below, in the fault's colour
+	nAbove = 0  nBelow = 0
+	for i = 1 to nR
+		if not StzIsTrue(oS.Holds("Outside", [ "r" + String(i) ]))  loop  end
+		if oS.DataOf("r" + String(i), "value") > pxEdges[nE]  nAbove++  else  nBelow++  end
+	end
+	if nAbove > 0
+		nRow++
+		oS.Declare("Swatch", "labove")
+		oS.Label("labove", "above " + StzFactNumText(pxEdges[nE]) + "  (no class)")
+		_ChExtraSwatch(oS, "labove", nLx + 11, nTop + nRow * 40, nAbove)
+		oS.Assert("OutsideSwatch", [ "labove" ])
+	end
+	if nBelow > 0
+		nRow++
+		oS.Declare("Swatch", "lbelow")
+		oS.Label("lbelow", "below " + StzFactNumText(pxEdges[1]) + "  (no class)")
+		_ChExtraSwatch(oS, "lbelow", nLx + 11, nTop + nRow * 40, nBelow)
+		oS.Assert("OutsideSwatch", [ "lbelow" ])
+	end
+	if bNoData
+		nRow++
+		oS.Declare("Swatch", "lnd")
+		oS.Label("lnd", "no data")
+		_ChExtraSwatch(oS, "lnd", nLx + 11, nTop + nRow * 40, 0)
+		oS.Assert("NoDataSwatch", [ "lnd" ])
+	end
+	nLegH = nTop + (nRow + 1) * 40 + 10
+	if nLegH > nH  nH = nLegH  end
+	oS.SetData("lg", "paperw", StzChoroplethWidth())
+	oS.SetData("lg", "paperh", nH)
+	return oS
+end
+# a legend entry that is no class: no index, no range
+func _ChExtraSwatch(poS, ptL, pnX, pnY, pnRegions)
+	poS.SetData(ptL, "x", pnX)
+	poS.SetData(ptL, "y", pnY)
+	poS.SetData(ptL, "index", 0)
+	poS.SetData(ptL, "regions", pnRegions)
+	poS.SetData(ptL, "lum", 0)
+	poS.SetData(ptL, "lo", 0)
+	poS.SetData(ptL, "hi", 0)
+end
+# a class's range, said as the legend says it, without the reason
+func _ChRange(poS, ptL)
+	return StzFactNumText(poS.DataOf(ptL, "lo")) + " - " + StzFactNumText(poS.DataOf(ptL, "hi"))
+end
+# the class a value falls in: the classes are [ e_i, e_i+1 ), the last
+# closed at its top; 0 where the value is outside them all
+func _ChClassOf(pnV, pxEdges)
+	nN = Len(pxEdges) - 1
+	for xC = 1 to nN
+		if Float(pnV) >= Float(pxEdges[xC]) and Float(pnV) < Float(pxEdges[xC + 1])  return xC  end
+	end
+	if pnV = pxEdges[nN + 1]  return nN  end
+	return 0
+end
+# the centroid of a simple polygon, by the shoelace; a degenerate
+# polygon falls back to the mean of its points
+func _ChCentroid(pxP)
+	nN = Float(Len(pxP)) / 2.0f
+	nA = 0  nCx = 0  nCy = 0
+	for i = 1 to nN
+		xJ = i + 1
+		if Float(xJ) > nN  xJ = 1  end
+		xX1 = pxP[i * 2 - 1]  xY1 = pxP[i * 2]
+		xX2 = pxP[xJ * 2 - 1]  xY2 = pxP[xJ * 2]
+		nX = Float(xX1) * Float(xY2) - (Float(xX2) * Float(xY1))
+		nA = Float(nA) + Float(nX)
+		nCx = Float(nCx) + ((Float(xX1) + Float(xX2)) * Float(nX))
+		nCy = Float(nCy) + ((Float(xY1) + Float(xY2)) * Float(nX))
+	end
+	if Float(Abs(nA)) < 0.000001f
+		nSx = 0  nSy = 0
+		for i = 1 to nN  nSx += pxP[i * 2 - 1]  nSy += pxP[i * 2]  end
+		return [ Float(nSx) / nN, Float(nSy) / nN ]
+	end
+	return [ Float(nCx) / (3.0f * Float(nA)), Float(nCy) / (3.0f * Float(nA)) ]
+end
+# THE DEFAULT PALETTE: the primary hue stepped from light to dark, one
+# step per class, hue-stable by the colour system's own ramp
+func StzChoroplethPaletteFor(pnClasses)
+	xA = []
+	tHue = StzResolveColor("primary")
+	if tHue = "" or StzLeft(tHue, 1) != "#"  tHue = "#4D4DC9"  end
+	# lightness on the ramp's own scale, 0 to 1: from a pale tint to a
+	# deep shade, the same hue throughout
+	for xC = 1 to pnClasses
+		nL = 0.90f
+		if pnClasses > 1  nL = 0.90f - 0.55f * Float(xC - 1) / Float(pnClasses - 1)  end
+		xA + StzColorAtLightness(tHue, nL)
+	end
+	return xA
+end
+func StzChoroplethPaperOf(poSubstance)
+	return [ poSubstance.DataOf("lg", "paperw"), poSubstance.DataOf("lg", "paperh") ]
+end
+#---------------------------------------------------------------------#
+#  THE STYLE -- no constraint, no unknown, every position a datum      #
+#---------------------------------------------------------------------#
+
+# paPalette: the resolved colours, one per class, as the builder used
+# them; paCounts: the vertex counts the map's regions have, each a rule
+func StzChoroplethStyle(pnW, pnH, pxPalette, pxCounts)
+	oO = new stzMathStyle()
+	oO.SetCanvas(pnW, pnH)
+	oO.SetMargin(10)
+	nC = Len(pxPalette)
+	# A REGION is its polygon in its class's colour, its name and value at
+	# its centroid in whichever of black and white reads on the fill --
+	# one rule per class and per count of vertices, since a polygon's
+	# count is a literal of the style
+	for xC = 1 to nC
+		for k = 1 to Len(pxCounts)
+			oO.ForAllWhere("Region r", "C" + String(xC) + "(r); N" + StzValueText(pxCounts[k]) + "(r)", [
+				[ :shape, "r.icon", :poly, _ChPolyProps(pxCounts[k], pxPalette[xC], "background", 1.5f) ],
+				[ :shape, "r.text", :text, [ [:cx, "r.cx"], [:cy, "r.cy - 15"], [:size, 20], [:fill, [ :on, "r.icon" ]] ] ],
+				[ :layer, "r.text", :above, "r.icon" ] ])
+		end
+		oO.ForAllWhere("Swatch s", "K" + String(xC) + "(s)", [
+			[ :shape, "s.icon", :rect, [ [:cx, "s.x"], [:cy, "s.y"], [:w, 34], [:h, 22],
+			                             [:fill, pxPalette[xC]], [:stroke, "neutral"], [:strokewidth, 1] ] ],
+			[ :shape, "s.text", :text, [ [:cx, "s.x + 28 + s.text.w / 2"], [:cy, "s.y"], [:size, 17], [:fill, [ :on, "paper" ]] ] ] ])
+	end
+	# a region with no value is a pale grey hole, named as such
+	for k = 1 to Len(pxCounts)
+		oO.ForAllWhere("Region r", "NoData(r); N" + StzValueText(pxCounts[k]) + "(r)", [
+			[ :shape, "r.icon", :poly, _ChPolyProps(pxCounts[k], [ :alpha, "neutral", 0.18f ], "background", 1.5f) ],
+			[ :shape, "r.text", :text, [ [:cx, "r.cx"], [:cy, "r.cy - 15"], [:size, 20], [:fill, [ :on, "paper" ]] ] ],
+			[ :layer, "r.text", :above, "r.icon" ] ])
+	end
+	oO.ForAllWhere("Swatch s", "OutsideSwatch(s)", [
+		[ :shape, "s.icon", :rect, [ [:cx, "s.x"], [:cy, "s.y"], [:w, 34], [:h, 22],
+		                             [:fill, [ :alpha, "danger", 0.35f ]], [:stroke, "danger"], [:strokewidth, 2] ] ],
+		[ :shape, "s.text", :text, [ [:cx, "s.x + 28 + s.text.w / 2"], [:cy, "s.y"], [:size, 17], [:fill, [ :on, "paper" ]] ] ] ])
+	oO.ForAllWhere("Swatch s", "NoDataSwatch(s)", [
+		[ :shape, "s.icon", :rect, [ [:cx, "s.x"], [:cy, "s.y"], [:w, 34], [:h, 22],
+		                             [:fill, [ :alpha, "neutral", 0.18f ]], [:stroke, "neutral"], [:strokewidth, 1] ] ],
+		[ :shape, "s.text", :text, [ [:cx, "s.x + 28 + s.text.w / 2"], [:cy, "s.y"], [:size, 17], [:fill, [ :on, "paper" ]] ] ] ])
+	# THE VALUE UNDER THE NAME, IN WHICHEVER OF BLACK AND WHITE READS ON ITS
+	# CLASS'S FILL. The value is its own object and cannot name the
+	# region's polygon, so it was painted for the paper -- and the gate
+	# read "310" in black on the deepest shade, under 3:1 in both themes.
+	# The class's colour is a literal here, so the choice is made here.
+	oO.ForAll("Value v", [
+		[ :shape, "v.text", :text, [ [:cx, "v.cx"], [:cy, "v.cy"], [:size, 16], [:fill, [ :on, "paper" ]] ] ] ])
+	for xC = 1 to nC
+		tInk = "#000000"
+		if StzIsDarkColor(pxPalette[xC])  tInk = "#FFFFFF"  end
+		oO.ForAllWhere("Value v", "V" + String(xC) + "(v)", [
+			[ :delete, "v.text" ],
+			[ :shape, "v.text", :text, [ [:cx, "v.cx"], [:cy, "v.cy"], [:size, 16], [:fill, tInk] ] ] ])
+	end
+	# the legend's title
+	oO.ForAll("Legend g", [
+		[ :shape, "g.text", :text, [ [:cx, "g.x + g.text.w / 2"], [:cy, "g.y + 12"],
+		                             [:size, StzChoroplethTitleSize()], [:fill, [ :on, "paper" ]] ] ] ])
+	# A FAULT IS DRAWN: a region beyond the classes in the colour of a
+	# fault; a class no region falls in, and a swatch lighter than the
+	# one before it, rimmed in that colour
+	for k = 1 to Len(pxCounts)
+		oO.ForAllWhere("Region r", "Outside(r); N" + StzValueText(pxCounts[k]) + "(r)", [
+			[ :shape, "r.icon", :poly, _ChPolyProps(pxCounts[k], [ :alpha, "danger", 0.35f ], "danger", 2) ],
+			[ :shape, "r.text", :text, [ [:cx, "r.cx"], [:cy, "r.cy - 15"], [:size, 20], [:fill, [ :on, "paper" ]] ] ],
+			[ :layer, "r.text", :above, "r.icon" ] ])
+	end
+	oO.ForAllWhere("Swatch s", "Empty(s)", [
+		[ :delete, "s.icon" ],
+		[ :shape, "s.icon", :rect, [ [:cx, "s.x"], [:cy, "s.y"], [:w, 34], [:h, 22],
+		                             [:fill, "background"], [:stroke, "danger"], [:strokewidth, 2] ] ] ])
+	oO.ForAllWhere("Swatch s", "Misordered(s)", [
+		[ :delete, "s.icon" ],
+		[ :shape, "s.icon", :rect, [ [:cx, "s.x"], [:cy, "s.y"], [:w, 34], [:h, 22],
+		                             [:fill, "background"], [:stroke, "danger"], [:strokewidth, 2] ] ] ])
+	return oO
+end
+# a polygon's props for a region of pnN points, read from the region's
+# data, in its fill and rule
+func _ChPolyProps(pnN, pxFill, pxStroke, pnW)
+	xA = [ [ "n", pnN ] ]
+	for j = 1 to pnN
+		xA + [ "x" + String(j), "r.x" + String(j) ]
+		xA + [ "y" + String(j), "r.y" + String(j) ]
+	end
+	xA + [ "fill", pxFill ]
+	xA + [ "stroke", pxStroke ]
+	xA + [ "strokeWidth", pnW ]
+	return xA
+end
+# the whole picture in one call
+func StzChoroplethDiagram(poFont, ptQuantity, pxRegions, pxEdges)
+	return StzChoroplethDiagramXT(poFont, ptQuantity, pxRegions, pxEdges, [])
+end
+func StzChoroplethDiagramXT(pxFont, ptQuantity, pxRegions, pxEdges, pxPalette)
+	# THE ONE PLACE A FONT EXISTS is the one place the title can be wrapped,
+	# so it is wrapped here and reaches the builder already broken.
+	oS = StzChoroplethFromRegionsXT(StzChoroplethWrapTitle(pxFont, ptQuantity),
+		pxRegions, pxEdges, pxPalette)
+	vPal = []
+	nC = Len(pxEdges) - 1
+	if IsList(pxPalette) and Len(pxPalette) = nC
+		for i = 1 to nC  vPal + StzResolveColor(String(pxPalette[i]))  end
+	else
+		vPal = StzChoroplethPaletteFor(nC)
+	end
+	xP = StzChoroplethPaperOf(oS)
+	# the vertex counts the map has, each its own rule in the style
+	xVN = []
+	xAr = oS.ObjectsOfType("Region")
+	for i = 1 to Len(xAr)
+		xN = oS.DataOf(xAr[i], "n")
+		bIn = false
+		for j = 1 to Len(xVN)
+			if StzNumbersAreEqual(xVN[j], xN)  bIn = true  exit  end
+		end
+		if not bIn  xVN + xN  end
+	end
+	oO = new stzMathDiagram(StzChoroplethDomain(), oS, StzChoroplethStyle(xP[1], xP[2], vPal, xVN))
+	if IsObject(pxFont)  oO.SetFont(pxFont, 11)  end
+	return oO
+end
+#---------------------------------------------------------------------#
+#  THE RULES, INTO THE ONE GATE -- every one about the map             #
+#---------------------------------------------------------------------#
+
+func _ChIsMap(pxDg)
+	if not IsObject(pxDg)  return false  end
+	if StzLower(ClassName(pxDg)) != "stzmathdiagram"  return false  end
+	return StzLower(String(pxDg.Substance().DomainQ().Name_())) = "choropleth"
+end
+func _ChScope(poDg, ptType, ptPrefix)
+	xR = []
+	if not _ChIsMap(poDg)  return xR  end
+	xAc = poDg.Substance().ObjectsOfType(ptType)
+	for i = 1 to Len(xAc)  xR + (ptPrefix + xAc[i])  end
+	return xR
+end
+func _ChCounter(pxDg, ptPrefix)
+	xR = []
+	if not IsObject(pxDg) or _ChIsMap(pxDg)  return xR  end
+	if StzLower(ClassName(pxDg)) != "stzmathdiagram"  return xR  end
+	xAc = pxDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  xR + (ptPrefix + StzValueText(xAc[i]))  end
+	return xR
+end
+func _ChName(poS, ptObj)
+	xC = poS.LabelOf(ptObj)
+	if StzIsTrue(StzIsNullValue(xC))  xC = ptObj  end
+	return xC
+end
+func StzChoroplethRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("every_region_has_a_value")
+	xO1.SetClaim("every region carries a value")
+	xO1.SetOrder(67)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _ChScope(oDg, "Region", "region:") })
+	xO1.SetCounter(func(oDg) { return _ChCounter(oDg, "region:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		tR = StzStringSection(tSub, 8, Len(tSub))
+		oS = oDg.Substance()
+		if StzIsTrue(oS.Holds("NoData", [ tR ]))
+			return [ false, "'" + _ChName(oS, tR) + "' has no value -- a hole in the map, drawn as no data" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	# the regions with a value; one without is the first rule's
+	xO2 = StzPlasticRule("values_fall_in_the_classes")
+	xO2.SetClaim("every value falls between the first edge and the last")
+	xO2.SetOrder(68)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) {
+		xR = []
+		if not _ChIsMap(oDg)  return xR  end
+		oS = oDg.Substance()
+		xAc = oS.ObjectsOfType("Region")
+		for i = 1 to Len(xAc)
+			if not StzIsTrue(oS.Holds("NoData", [ xAc[i] ]))  xR + ("region:" + String(xAc[i]))  end
+		end
+		return xR
+	})
+	xO2.SetCounter(func(oDg) {
+		xR = _ChCounter(oDg, "region:")
+		if not _ChIsMap(oDg)  return xR  end
+		oS = oDg.Substance()
+		xAc = oS.ObjectsOfType("Region")
+		for i = 1 to Len(xAc)
+			if StzIsTrue(oS.Holds("NoData", [ xAc[i] ]))  xR + ("region:" + String(xAc[i]))  end
+		end
+		return xR
+	})
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		tR = StzStringSection(tSub, 8, Len(tSub))
+		oS = oDg.Substance()
+		if not StzIsTrue(oS.Holds("Outside", [ tR ]))  return [ true, "" ]  end
+		nV = oS.DataOf(tR, "value")
+		nC = oS.DataOf("lg", "classes")
+		nLo = oS.DataOf("l1", "lo")
+		nHi = oS.DataOf("l" + String(nC), "hi")
+		if nV > nHi
+			return [ false, "'" + _ChName(oS, tR) + "' is " + StzFactNumText(nV) +
+				", above the last class, which ends at " + StzFactNumText(nHi) + " -- it has no colour" ]
+		end
+		return [ false, "'" + _ChName(oS, tR) + "' is " + StzFactNumText(nV) +
+			", below the first class, which begins at " + StzFactNumText(nLo) + " -- it has no colour" ]
+	})
+	vAo + xO2
+
+	# the classes after the first; the first has nothing to be darker than
+	xO3 = StzPlasticRule("darker_means_more")
+	xO3.SetClaim("each class is darker than the one before it")
+	xO3.SetOrder(69)
+	xO3.SetReads([ "substance" ])
+	xO3.SetScope(func(oDg) {
+		xR = []
+		if not _ChIsMap(oDg)  return xR  end
+		oS = oDg.Substance()
+		xAc = oS.ObjectsOfType("Swatch")
+		for i = 1 to Len(xAc)
+			if oS.DataOf(xAc[i], "index") > 1  xR + ("class:" + String(xAc[i]))  end
+		end
+		return xR
+	})
+	xO3.SetCounter(func(oDg) {
+		xR = _ChCounter(oDg, "class:")
+		if not _ChIsMap(oDg)  return xR  end
+		oS = oDg.Substance()
+		xAc = oS.ObjectsOfType("Swatch")
+		for i = 1 to Len(xAc)
+			if oS.DataOf(xAc[i], "index") <= 1  xR + ("class:" + String(xAc[i]))  end
+		end
+		return xR
+	})
+	xO3.SetClaimCheck(func(oDg, tSub) {
+		tL = StzStringSection(tSub, 7, Len(tSub))
+		oS = oDg.Substance()
+		if StzIsTrue(oS.Holds("Misordered", [ tL ]))
+			xN = oS.DataOf(tL, "index")
+			return [ false, "class " + String(xN) + " (" + _ChRange(oS, tL) + ") is lighter than class " + String((xN - 1)) +
+				" (" + _ChRange(oS, "l" + String((xN - 1))) + ") -- a darker colour means more" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO3
+
+	xO4 = StzPlasticRule("every_class_has_a_region")
+	xO4.SetClaim("no class of the legend colours nothing on the map")
+	xO4.SetOrder(70)
+	xO4.SetReads([ "substance" ])
+	xO4.SetScope(func(oDg) {
+		xR = []
+		if not _ChIsMap(oDg)  return xR  end
+		oS = oDg.Substance()
+		xAc = oS.ObjectsOfType("Swatch")
+		for i = 1 to Len(xAc)
+			if oS.DataOf(xAc[i], "index") > 0  xR + ("class:" + String(xAc[i]))  end
+		end
+		return xR
+	})
+	xO4.SetCounter(func(oDg) {
+		xR = _ChCounter(oDg, "class:")
+		if not _ChIsMap(oDg)  return xR  end
+		oS = oDg.Substance()
+		xAc = oS.ObjectsOfType("Swatch")
+		for i = 1 to Len(xAc)
+			if oS.DataOf(xAc[i], "index") = 0  xR + ("class:" + String(xAc[i]))  end
+		end
+		return xR
+	})
+	xO4.SetClaimCheck(func(oDg, tSub) {
+		tL = StzStringSection(tSub, 7, Len(tSub))
+		oS = oDg.Substance()
+		if oS.DataOf(tL, "regions") = 0
+			return [ false, "class " + String(oS.DataOf(tL, "index")) + " (" + _ChRange(oS, tL) +
+				") colours no region -- the legend promises a shade the map never shows" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO4
+
+	return vAo
+end

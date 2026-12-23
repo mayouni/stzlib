@@ -95,7 +95,7 @@ chk("a style file that isn't there REFUSES", bMissing = 1)
 #
 # _GetEdgeStyle() read only the semantic one, and read it whenever it was
 # "not empty" -- which is every diagram ever made, because it is born holding
-# $cDefaultEdgeStyle. So the pen style was shadowed on every path. It set an
+# $tDefaultEdgeStyle. So the pen style was shadowed on every path. It set an
 # attribute, its accessor read the value back, and nothing ever drew it.
 #
 # Each check below comes in two halves, because a knob that agrees with the

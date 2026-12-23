@@ -267,6 +267,15 @@ end
 # A value as text, the way `"" + x` wrote it before the move: a whole number bare (7, 3.0 -> "7", "3"),
 # any other number with two places (2.5 -> "2.50", 1/3 -> "0.33"), anything else as StzValueText() writes it.
 func StzValueText(pxValue)
+	return StzValueTextXT(pxValue, 2)
+end
+# Returns a value as text with a given number of places: a whole number bare, any other number with that many
+# places (12.5 with 3 -> "12.500"), anything else as String() writes it.
+#
+#   piPlaces   The number of decimal places.
+#   returns    a text
+#   see        StzValueText
+func StzValueTextXT(pxValue, piPlaces)
 	if not IsNumber(pxValue)
 		return String(pxValue)
 	end
@@ -277,7 +286,7 @@ func StzValueText(pxValue)
 	if not (fV - Float(Floor(pxValue)) > 0.0f)
 		return String(Floor(pxValue))
 	end
-	tV = String(Decimal(pxValue, 2))
+	tV = String(Decimal(pxValue, piPlaces))
 	# a small negative rounds to -0.00, as printf writes it
 	if fV < 0.0f and Left(tV, 1) != "-"
 		tV = "-" + tV

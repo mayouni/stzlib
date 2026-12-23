@@ -1066,7 +1066,7 @@ class stzGraphRule from stzObject
 	#   see        CounterSubjectsIn, Governs, When
 	#@ aka  -- the governance interface ---------------------------------------
 	def SubjectsIn(poGraph)
-		if @xGoverns != ""  return call @xGoverns(poGraph)  end
+		if not StzIsNullValue(@xGoverns)  return call @xGoverns(poGraph)  end
 		if Len(@vClauses) = 0  return []  end
 		return this._NodesMatchingClauses(poGraph, true)
 	end
@@ -1079,7 +1079,7 @@ class stzGraphRule from stzObject
 	#   see        SubjectsIn, Excludes
 	#@ aka  ...and the boundary of a clause rule is the complement: the nodes it looked at and did not take. Free, exact, and available for every clause rule in the library without anyone writing a line.
 	def CounterSubjectsIn(poGraph)
-		if @xExcludes != ""  return call @xExcludes(poGraph)  end
+		if not StzIsNullValue(@xExcludes)  return call @xExcludes(poGraph)  end
 		if Len(@vClauses) = 0  return []  end
 		return this._NodesMatchingClauses(poGraph, false)
 	end

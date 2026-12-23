@@ -71,65 +71,66 @@
 	anybody.
 */
 
-func StzElectricNotation()
-	_o_ = StzNotation("electric")
-	if _o_.Name_() = "electric"  return _o_  ok
-	_o_ = new stzNotation("electric")
-	_o_.SetRankDir(:TopDown)
-	_o_.SetSplines(:ortho)
+func StzElectricNotation
+	xO = stzNotation("electric")
+	if xO.Name_() = "electric"  return xO  end
+	xO = new stzNotation("electric")
+	xO.SetRankDir(:topdown)
+	xO.SetSplines(:ortho)
 	# A CIRCUIT IS READ AS A LOOP -- DN5b. A layered layout orients cycles
 	# away and a circuit is nothing but cycles, so the mode is declared
 	# here in one line, exactly as the state machine declares :Ring.
-	_o_.SetLayoutMode(:Mesh)
+	xO.SetLayoutMode(:mesh)
 	# A WIRE AND A PART'S OUTLINE ARE ONE CONDUCTOR, so they are drawn
 	# in one ink. The chart default is a dark outline against a lighter
 	# edge, which is right where the boxes are the subject and the
 	# arrows join them; here there is no such division and the lighter
 	# wire read as a thinner line than the parts it joins.
-	_o_.SetOneInk(1)
+	xO.SetOneInk(true)
 
 	# A WIRE HAS NO DIRECTION. Current flows both ways along it depending
 	# on the moment, and an arrowhead would state a direction the circuit
 	# does not have.
-	_o_.SetEdgesDirected(0)
+	xO.SetEdgesDirected(false)
 
 	# COMPONENTS -- each read from its outline
-	_o_.AddKindXT("resistor", "resistor", "white")
-	_o_.AddKindXT("capacitor", "capacitor", "white")
-	_o_.AddKindXT("inductor", "resistor", "white")
-	_o_.AddKindXT("source", "source", "white")
-	_o_.AddKindXT("ground", "ground", "white")
-	_o_.AddKindXT("device", "box", "white")
+	xO.AddKindXT("resistor", "resistor", "white")
+	xO.AddKindXT("capacitor", "capacitor", "white")
+	xO.AddKindXT("inductor", "resistor", "white")
+	xO.AddKindXT("source", "source", "white")
+	xO.AddKindXT("ground", "ground", "white")
+	xO.AddKindXT("device", "box", "white")
 
 	# A NET IS A NODE, and it is drawn as the dot a schematic draws at a
 	# meeting of wires. Its size is a MARK's, not a cell's -- see
 	# _NetIsSpliced for the degree-2 case, where no dot is drawn at all.
-	_o_.AddKindXTT("net", "junction", "#333333", 0.16)
+	xO.AddKindXTT("net", "junction", "#333333", 0.16f)
 
-	StzRegisterNotation(_o_)
-	return _o_
-
+	StzRegisterNotation(xO)
+	return xO
+end
 # THE NETS OF A CIRCUIT, with the pins each one joins. Answered from the
 # graph rather than from a private table, so a net added by any route --
 # the model, an import, a rule that derived one -- is a net this returns.
 func StzCircuitNets(poDg)
-	_r_ = []
-	_aN_ = poDg.Nodes()
-	_nN_ = len(_aN_)
-	for _iN_ = 1 to _nN_
-		if StzLower("" + poDg._NativeShapeOf(_aN_[_iN_])) != "junction"
+	xR = []
+	xN = poDg.Nodes()
+	nN = Len(xN)
+	for iN = 1 to nN
+		if StzLower(String(poDg._NativeShapeOf(xN[iN]))) != "junction"
 			loop
-		ok
-		_id_ = StzLower("" + _aN_[_iN_][:id])
-		_pins_ = []
-		_aE_ = poDg.Edges()
-		_nE_ = len(_aE_)
-		for _iE_ = 1 to _nE_
-			_f_ = StzLower("" + _aE_[_iE_][:from])
-			_t_ = StzLower("" + _aE_[_iE_][:to])
-			if _f_ = _id_ and _t_ != _id_  _pins_ + _t_  ok
-			if _t_ = _id_ and _f_ != _id_  _pins_ + _f_  ok
-		next
-		_r_ + [ _id_, "" + _aN_[_iN_][:label], _pins_ ]
-	next
-	return _r_
+		end
+		xId = StzLower(String(xN[iN][:id]))
+		vPins = []
+		xE = poDg.Edges()
+		nE = Len(xE)
+		for iE = 1 to nE
+			xF = StzLower(String(xE[iE][:from]))
+			xT = StzLower(String(xE[iE][:to]))
+			if xF = xId and xT != xId  vPins + xT  end
+			if xT = xId and xF != xId  vPins + xF  end
+		end
+		xR + [ xId, String(xN[iN][:label]), vPins ]
+	end
+	return xR
+end

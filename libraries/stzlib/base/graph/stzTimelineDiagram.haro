@@ -1,0 +1,659 @@
+#=====================================================================#
+#  STZTIMELINEDIAGRAM -- DN19: a timeline is a scale, and every mark   #
+#  on it is a datum; the rules are about time                          #
+#=====================================================================#
+/*
+	THE RANK AXIS AS TIME. The Gantt (DN14) drew time as bars on lanes;
+	the family tree (DN18) drew generations as ranks; a timeline is the
+	axis itself: one ruled line where DISTANCE MEANS DURATION, events as
+	dots on it named above, eras as bands beneath it. Every position is
+	computed from a number the author gave, nothing is minted as an
+	unknown, the solver reports "nothing to lay out" -- and the picture is
+	still a mathematical diagram: it answers Fact() in the author's unit,
+	carries marks, sits in a storyboard, is judged by the one gate and
+	renders through Rendition() like everything else.
+
+	WHAT A TIMELINE IS HERE:
+
+	    DOMAIN     Event, a point in time; Era, a span with a band; Tick, a
+	               time the axis names; Axis, the line itself; and
+	               Belonging(Event, Era), an event the author places in an
+	               era -- the one claim a timeline makes that its own
+	               drawing cannot show to be false.
+
+	    SUBSTANCE  built from a list of events -- [ name, t ] or
+	               [ name, t, era ] -- and a list of eras -- [ name, from,
+	               to ] or [ name, from, to, band ]. The builder maps time
+	               to pixels, chooses the axis step so the axis has ten
+	               ticks or fewer, assigns each era a band, and LAYS THE
+	               NAMES: every event's name stands above the axis at a
+	               level, centred on its stem or hung to one side of it,
+	               so that no name covers another event's column and no
+	               two names on one level touch. The stem is the one line
+	               between a name and its dot, and a name over another
+	               dot's column would put that dot's stem through it.
+
+	    STYLE      the axis as one line; a tick as a short cross-mark with
+	               its time beneath; an event as a dot on the axis, a stem
+	               up to its name; an era as a band in the primary colour
+	               beneath the axis with its name inside.
+
+	WHAT THE DOMAIN OWES THE GATE -- the mistakes people make in a
+	timeline are about time, and none of them is visible in a drawing that
+	draws what it is given:
+
+	    era_ends_after_it_starts     an era's end is not before its start
+	    band_not_double_booked       two eras on one band do not overlap
+	    event_within_its_era         an event placed in an era is dated
+	                                 inside it
+
+	Each names the things by the names the author gave them and says by
+	how much, and each registers itself into the math governance from this
+	file, as the Gantt's do.
+
+	WHAT IS SAID PLAINLY: time is a number in the author's unit -- a year,
+	a day, a second -- and the axis writes the number; a calendar is a
+	labelling this item does not do. Names are laid above the axis only;
+	a timeline dense enough to need both sides is a timeline that wants
+	two pictures. Durations of events, uncertainty, and links between
+	events are not here.
+*/
+
+StzRegisterMathRuleSet("timeline", StzTimelineRuleSet())
+
+#---------------------------------------------------------------------#
+#  THE DOMAIN                                                          #
+#---------------------------------------------------------------------#
+
+func StzTimelineDomain
+	oO = new stzMathDomain("timeline")
+	oO.AddType("Event")
+	oO.AddType("Era")
+	oO.AddType("Tick")
+	oO.AddType("Axis")
+	oO.AddType("Belonging")
+	oO.AddConstructor("Belonging", [ "Event", "Era" ])
+	# A FAULT IS DRAWN, NOT HIDDEN -- the Gantt's lesson. An era whose end
+	# is before its start is drawn between its two times in the colour of
+	# a fault; an era overlapping another on its band takes a red edge; an
+	# event dated outside the era it was placed in takes a red dot. The
+	# RULES still judge from the numbers; the gate holds the marks to them.
+	oO.AddPredicate("Reversed", [ "Era" ])
+	oO.AddPredicate("Clashing", [ "Era" ])
+	oO.AddPredicate("Outside", [ "Event" ])
+	# an era too short for its name writes the name beside its band
+	oO.AddPredicate("Beside", [ "Era" ])
+	return oO
+end
+# the paper: a fixed width, a height that follows the levels and bands
+# THE HOUSE TYPE SIZE. This drew its labels at 11 to 13 points, which the
+# Principal has called unreadable once per domain: "as usual, text is very
+# small". The type is raised to the catalogue's own scale and every paired
+# dimension -- the paper, the margins, the pitches -- is raised with it,
+# because raising type on a sheet sized for smaller type only moves the
+# problem into the collisions the rules then report.
+# THE ONE PLACE THE TYPE SIZE IS WRITTEN. The builder MEASURES a label to
+# space the picture and the style DRAWS it, and until 2026-09-12 each
+# carried its own number. Raising the type found them instantly: the
+# builder went on spacing names as if they were 11 points while the style
+# drew them at 17, so every name overlapped its neighbour by the
+# difference. Both read these now, and a size can no longer drift from the
+# thing it measures.
+func StzTimelineNameSize
+	return 17
+end
+func StzTimelineEraSize
+	return 17
+end
+func StzTimelineWidth
+	return 1180
+end
+func StzTimelineLeft
+	return 75
+end
+func StzTimelineTop
+	return 26
+end
+func StzTimelineLevelPitch
+	return 40
+end
+func StzTimelineBandPitch
+	return 40
+end
+func StzTimelineAxisYFor(pnLevels)
+	return StzTimelineTop() + pnLevels * StzTimelineLevelPitch() + 12
+end
+func StzTimelineHeightFor(pnLevels, pnBands)
+	return Float(StzTimelineAxisYFor(pnLevels) + 34) + (Float(pnBands) * Float(StzTimelineBandPitch())) + 18.0f
+end
+#---------------------------------------------------------------------#
+#  THE SUBSTANCE, FROM EVENTS AND ERAS                                 #
+#---------------------------------------------------------------------#
+
+# paEvents: [ name, t ] or [ name, t, eraName ] each; paEras: [ name,
+# from, to ] or [ name, from, to, band ] each. Times are numbers in the
+# author's unit. Bands are 1-based; an era given none takes the first
+# band it does not overlap on. Objects are e1..eN, r1..rM, b1..bK (the
+# belongings), k1.. (ticks) and ax; a thing's LABEL is the name given.
+func StzTimelineFromEvents(pxEvents, pxEras)
+	return StzTimelineFromEventsXT("", pxEvents, pxEras)
+end
+# with a font, so the names are laid by their measured widths; without
+# one, by seven pixels a character, which is the same law less exact
+func StzTimelineFromEventsXT(pxFont, pxEvents, pxEras)
+	oS = new stzMathSubstance(StzTimelineDomain())
+	nE = Len(pxEvents)
+	nR = Len(pxEras)
+	if nE = 0 and nR = 0
+		StzRaise("StzTimelineFromEvents: a timeline needs at least one event or one era.")
+	end
+	bAny = false
+	nMin = 0  nMax = 0
+	for i = 1 to nE
+		xA = pxEvents[i]
+		if Len(xA) < 2 or not IsNumber(xA[2])
+			StzRaise("StzTimelineFromEvents: event " + String(i) + " needs a name and a time.")
+		end
+		for j = 1 to i - 1
+			if StzLower(ring_trim(String(pxEvents[j][1]))) = StzLower(ring_trim(String(xA[1])))
+				StzRaise("StzTimelineFromEvents: two events are named '" + String(xA[1]) + "' -- a name must say which.")
+			end
+		end
+		if not bAny  nMin = xA[2]  nMax = xA[2]  bAny = true  end
+		if Float(xA[2]) < Float(nMin)  nMin = xA[2]  end
+		if Float(xA[2]) > Float(nMax)  nMax = xA[2]  end
+	end
+	for i = 1 to nR
+		xA = pxEras[i]
+		if Len(xA) < 3 or not IsNumber(xA[2]) or not IsNumber(xA[3])
+			StzRaise("StzTimelineFromEvents: era " + String(i) + " needs a name, a start and an end.")
+		end
+		if not bAny  nMin = xA[2]  nMax = xA[2]  bAny = true  end
+		if Float(xA[2]) < Float(nMin)  nMin = xA[2]  end
+		if Float(xA[3]) < Float(nMin)  nMin = xA[3]  end
+		if Float(xA[2]) > Float(nMax)  nMax = xA[2]  end
+		if Float(xA[3]) > Float(nMax)  nMax = xA[3]  end
+	end
+	nSpan = Float(nMax) - Float(nMin)
+	if Float(nSpan) < 1.0f  nSpan = 1  end
+
+	# time to pixels: the scale is the paper less its two margins, and a
+	# unit of time is its share of it -- distance means duration.
+	# THE MARGINS HOLD THE FIRST AND THE LAST NAME: the earliest event's
+	# name, centred on its dot, ran seven pixels off the paper's left
+	# edge, and hanging it inward would have covered the next event's
+	# column. A margin is at least half the name that stands over it.
+	nX0 = StzTimelineLeft()
+	nXR = StzTimelineLeft()
+	for i = 1 to nE
+		nNw = _TlNameWidth(pxFont, String(pxEvents[i][1]))
+		if Float(pxEvents[i][2]) <= Float(nMin) + 0.000001f and Float(nNw) / 2.0f + 14.0f > Float(nX0)
+			nX0 = Float(nNw) / 2.0f + 14.0f
+		end
+		if Float(pxEvents[i][2]) >= Float(nMax) - 0.000001f and Float(nNw) / 2.0f + 14.0f > Float(nXR)
+			nXR = Float(nNw) / 2.0f + 14.0f
+		end
+	end
+	nK = (Float(StzTimelineWidth()) - Float(nX0) - Float(nXR)) / Float(nSpan)
+
+	# THE BANDS, greedily: an era given none takes the first band where it
+	# overlaps nothing placed before it; touching ends are not an overlap
+	xBand = []
+	nBands = 0
+	for i = 1 to nR
+		xA = pxEras[i]
+		nB = 0
+		if Len(xA) >= 4 and IsNumber(xA[4])  nB = xA[4]  end
+		if Float(nB) < 1.0f
+			nB = 1
+			while true
+				bFree = true
+				for j = 1 to i - 1
+					if not StzNumbersAreEqual(xBand[j], nB)  loop  end
+					if _TlOverlap(pxEras[j][2], pxEras[j][3], xA[2], xA[3])
+						bFree = false
+						exit
+					end
+				end
+				if bFree  exit  end
+				nB++
+			end
+		end
+		xBand + nB
+		if Float(nB) > Float(nBands)  nBands = nB  end
+	end
+
+	# THE NAMES ARE LAID BEFORE THE OBJECTS EXIST, because the axis's own
+	# height follows how many levels they take
+	xLay = _TlLayNames(pxFont, pxEvents, nX0, nMin, nK)
+	nLevels = 0
+	for i = 1 to nE
+		if xLay[i][1] > nLevels  nLevels = xLay[i][1]  end
+	end
+	if nLevels < 1  nLevels = 1  end
+	nAy = StzTimelineAxisYFor(nLevels)
+
+	# the axis itself
+	oS.Declare("Axis", "ax")
+	oS.Label("ax", "")
+	oS.SetData("ax", "x0", Float(nX0) - 10.0f)
+	oS.SetData("ax", "x1", Float(nX0) + Float(nSpan) * nK + 10.0f)
+	oS.SetData("ax", "y", nAy)
+	oS.SetData("ax", "levels", nLevels)
+	oS.SetData("ax", "bands", nBands)
+
+	# the events: a dot on the axis, a stem, a name at its level
+	for i = 1 to nE
+		xA = pxEvents[i]
+		oS.Declare("Event", "e" + String(i))
+		oS.Label("e" + String(i), String(xA[1]))
+		oS.SetData("e" + String(i), "t", xA[2])
+		oS.SetData("e" + String(i), "x", Float(nX0) + (Float(xA[2]) - Float(nMin)) * nK)
+		oS.SetData("e" + String(i), "y", nAy)
+		oS.SetData("e" + String(i), "level", xLay[i][1])
+		oS.SetData("e" + String(i), "lx", xLay[i][2])
+		oS.SetData("e" + String(i), "ly", nAy - 30 - (xLay[i][1] - 1) * StzTimelineLevelPitch())
+		oS.SetData("e" + String(i), "lw", xLay[i][3])
+	end
+
+	# the eras: a band beneath the axis, from one time to the other
+	for i = 1 to nR
+		xA = pxEras[i]
+		oS.Declare("Era", "r" + String(i))
+		oS.Label("r" + String(i), String(xA[1]))
+		oS.SetData("r" + String(i), "from", xA[2])
+		oS.SetData("r" + String(i), "to", xA[3])
+		oS.SetData("r" + String(i), "band", xBand[i])
+		oS.SetData("r" + String(i), "x0", Float(nX0) + (Float(xA[2]) - Float(nMin)) * nK)
+		oS.SetData("r" + String(i), "x1", Float(nX0) + (Float(xA[3]) - Float(nMin)) * nK)
+		oS.SetData("r" + String(i), "y", Float(nAy + 44) + ((Float(xBand[i]) - 1.0f) * Float(StzTimelineBandPitch())))
+		# A NAME WIDER THAN ITS BAND STANDS BESIDE IT. An era of a year on
+		# a scale of decades is a sliver, and its name inside it would lie
+		# across its neighbours' bands; beside the band it names it as a
+		# mark's name beside the mark does.
+		if IsObject(pxFont)
+			nLw = pxFont.WidthOf(String(xA[1]), StzTimelineNameSize()) + 8
+		else
+			nLw = Float(StzLen(String(xA[1]))) * 6.5f + 8.0f
+		end
+		oS.SetData("r" + String(i), "lw", nLw)
+		if Float(nLw) > Float(Abs(Float(xA[3]) - Float(xA[2]))) * nK - 4.0f
+			oS.Assert("Beside", [ "r" + String(i) ])
+		end
+		if Float(xA[3]) < Float(xA[2])  oS.Assert("Reversed", [ "r" + String(i) ])  end
+		for j = 1 to nR
+			if j = i or not StzNumbersAreEqual(xBand[j], xBand[i])  loop  end
+			if _TlOverlap(xA[2], xA[3], pxEras[j][2], pxEras[j][3])
+				oS.Assert("Clashing", [ "r" + String(i) ])
+				exit
+			end
+		end
+	end
+
+	# the belongings, by the names the author used
+	nB = 0
+	for i = 1 to nE
+		xA = pxEvents[i]
+		if Len(xA) < 3  loop  end
+		tEra = ring_trim(String(xA[3]))
+		if tEra = ""  loop  end
+		tR = _TlEraNamed(pxEras, tEra)
+		if tR = ""
+			StzRaise("StzTimelineFromEvents: event '" + String(xA[1]) + "' is placed in '" + tEra +
+				"', which is not an era of this timeline.")
+		end
+		nB++
+		oS.Define("b" + String(nB), "Belonging", [ "e" + String(i), tR ])
+		oS.Label("b" + String(nB), "")
+		nLo = pxEras[ _TlEraIndex(pxEras, tEra) ][2]
+		nHi = pxEras[ _TlEraIndex(pxEras, tEra) ][3]
+		if Float(nHi) < Float(nLo)  nT = nLo  nLo = nHi  nHi = nT  end
+		if Float(xA[2]) < Float(nLo) or Float(xA[2]) > Float(nHi)
+			oS.Assert("Outside", [ "e" + String(i) ])
+		end
+	end
+
+	# THE AXIS'S TICKS: a step that gives ten ticks or fewer, from the
+	# usual ladder, and a tick on every multiple of it inside the span
+	nStep = _TlStepFor(nSpan)
+	nFirst = Ceil(Float(nMin) / Float(nStep)) * nStep
+	nK2 = 0
+	for xT = nFirst to nMax step nStep
+		nK2++
+		oS.Declare("Tick", "k" + String(nK2))
+		oS.Label("k" + String(nK2), String(xT))
+		oS.SetData("k" + String(nK2), "t", xT)
+		oS.SetData("k" + String(nK2), "x", Float(nX0) + (Float(xT) - Float(nMin)) * nK)
+		oS.SetData("k" + String(nK2), "y", nAy)
+	end
+	return oS
+end
+# the levels the names take, and the bands the eras take, off the axis
+func StzTimelineLevelsOf(poSubstance)
+	return poSubstance.DataOf("ax", "levels")
+end
+func StzTimelineBandsOf(poSubstance)
+	return poSubstance.DataOf("ax", "bands")
+end
+# an overlap of positive length; touching ends are not one
+func _TlOverlap(pnA0, pnA1, pnB0, pnB1)
+	xA0 = pnA0  xA1 = pnA1
+	if Float(xA1) < Float(xA0)  xA0 = pnA1  xA1 = pnA0  end
+	xB0 = pnB0  xB1 = pnB1
+	if Float(xB1) < Float(xB0)  xB0 = pnB1  xB1 = pnB0  end
+	return Float(xA0) < Float(xB1) and Float(xB0) < Float(xA1)
+end
+func _TlEraIndex(pxEras, ptName)
+	xC = StzLower(ring_trim(String(ptName)))
+	for i = 1 to Len(pxEras)
+		if StzLower(ring_trim(String(pxEras[i][1]))) = xC  return i  end
+	end
+	return 0
+end
+func _TlEraNamed(pxEras, ptName)
+	xI = _TlEraIndex(pxEras, ptName)
+	if xI = 0  return ""  end
+	return "r" + String(xI)
+end
+# an event's name, as wide as it will be drawn, and a little air
+func _TlNameWidth(pxFont, pxName)
+	if IsObject(pxFont)  return pxFont.WidthOf(pxName, StzTimelineNameSize()) + 8  end
+	return StzLen(pxName) * 7 + 8
+end
+func _TlStepFor(pnSpan)
+	xA = [ 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000 ]
+	for i = 1 to Len(xA)
+		if Float(pnSpan) / Float(xA[i]) <= 10.0f  return xA[i]  end
+	end
+	return 10000
+end
+# THE NAMES, LAID. Each event's name stands above the axis at a level;
+# a stem joins it to its dot, and the stem crosses every level below
+# the name's. Two laws, checked in the order the events happen: a name
+# covers no column whose stem reaches its level -- a stem through a
+# name is a line through a word -- and two names on one level do not
+# touch. A name is centred on its stem when it can be, hung to the
+# right of it when it cannot, to the left when it still cannot, and
+# takes the next level up otherwise; and a name at a level a lower name
+# already spans its column on can go no higher, since its own stem would
+# cross that name. Returns [ level, name centre x, name width ] per
+# event, in the events' order. A name that can be placed nowhere --
+# events denser than their names -- is centred on a fresh level and the
+# gate's name rules say so.
+func _TlLayNames(poFont, pxEvents, pnX0, pnMin, pnK)
+	nE = Len(pxEvents)
+	viX = []
+	viW = []
+	for xI = 1 to nE
+		viX + (Float(pnX0) + ((Float(pxEvents[xI][2]) - Float(pnMin)) * Float(pnK)))
+		viW + _TlNameWidth(poFont, String(pxEvents[xI][1]))
+	end
+	# in time order
+	xOrd = []
+	for xI = 1 to nE  xOrd + [ pxEvents[xI][2], xI ]  end
+	xOrd = Sort(xOrd, 1)
+	xOut = []
+	for xI = 1 to nE  xOut + [ 0, 0, 0 ]  end
+	xPlaced = []          # [ level, lo, hi, event ]
+	nGap = 8
+	nMaxL = 0
+	for xO = 1 to nE
+		xI = xOrd[xO][2]
+		xX = viX[xI]
+		xW = viW[xI]
+		bDone = false
+		for xL = 1 to nMaxL + 1
+			# the stem would cross a name laid below this level on its
+			# column: no level from here up can hold it
+			bCut = false
+			for xP = 1 to Len(xPlaced)
+				if xPlaced[xP][1] >= xL  loop  end
+				if Float(xX) > Float(xPlaced[xP][2]) - 3.0f and Float(xX) < Float(xPlaced[xP][3]) + 3.0f
+					bCut = true
+					exit
+				end
+			end
+			if bCut  exit  end
+			for xS = 1 to 3
+				if xS = 1
+					xLo = Float(xX) - Float(xW) / 2.0f
+				elseif xS = 2
+					xLo = Float(xX) + 6.0f
+				else
+					xLo = Float(xX) - 6.0f - Float(xW)
+				end
+				xHi = Float(xLo) + Float(xW)
+				# on the paper: a name centred on the first event ran off
+				# the left edge by seven pixels
+				if Float(xLo) < 12.0f or Float(xHi) > Float(StzTimelineWidth() - 12)  loop  end
+				# no column whose stem reaches this level under this
+				# name: a placed event's stem reaches its own level, an
+				# unplaced one's may reach any
+				bOk = true
+				for j = 1 to nE
+					if j = xI  loop  end
+					if Float(Abs(Float(viX[j]) - Float(xX))) < 0.01f  loop  end
+					if xOut[j][1] > 0 and xOut[j][1] < xL  loop  end
+					if Float(viX[j]) > Float(xLo) - 3.0f and Float(viX[j]) < Float(xHi) + 3.0f
+						bOk = false
+						exit
+					end
+				end
+				if not bOk  loop  end
+				# no name on this level within a gap
+				for xP = 1 to Len(xPlaced)
+					if xPlaced[xP][1] != xL  loop  end
+					if Float(xLo) < Float(xPlaced[xP][3]) + Float(nGap) and Float(xHi) > Float(xPlaced[xP][2]) - Float(nGap)
+						bOk = false
+						exit
+					end
+				end
+				if not bOk  loop  end
+				xOut[xI] = [ xL, (Float(xLo) + Float(xHi)) / 2.0f, xW ]
+				xPlaced + [ xL, xLo, xHi, xI ]
+				if xL > nMaxL  nMaxL = xL  end
+				bDone = true
+				exit
+			end
+			if bDone  exit  end
+		end
+		if not bDone
+			nMaxL++
+			xOut[xI] = [ nMaxL, xX, xW ]
+			xPlaced + [ nMaxL, Float(xX) - Float(xW) / 2.0f, Float(xX) + Float(xW) / 2.0f, xI ]
+		end
+	end
+	return xOut
+end
+#---------------------------------------------------------------------#
+#  THE STYLE -- no constraint, no unknown, every position a datum      #
+#---------------------------------------------------------------------#
+
+func StzTimelineStyle(pnLevels, pnBands)
+	oO = new stzMathStyle()
+	oO.SetCanvas(StzTimelineWidth(), StzTimelineHeightFor(pnLevels, pnBands))
+	oO.SetMargin(10)
+	# THE AXIS is one line, and the ticks stand on it: a short cross-mark
+	# with its time beneath in neutral, at a smaller size that says it is
+	# furniture; the line and the marks are ink, since the scale is the
+	# claim the whole picture makes
+	oO.ForAll("Axis a", [
+		[ :shape, "a.icon", :line, [ [:x1, "a.x0"], [:y1, "a.y"], [:x2, "a.x1"], [:y2, "a.y"],
+		                             [:stroke, "neutral"], [:strokewidth, 1.5f] ] ] ])
+	oO.ForAll("Tick k", [
+		[ :shape, "k.icon", :line, [ [:x1, "k.x"], [:y1, "k.y - 4"], [:x2, "k.x"], [:y2, "k.y + 4"],
+		                             [:stroke, "neutral"], [:strokewidth, 1] ] ],
+		[ :shape, "k.text", :text, [ [:cx, "k.x"], [:cy, "k.y + 16"], [:size, StzTimelineNameSize()],
+		                             [:fill, "neutral"] ] ] ])
+	# AN EVENT is a dot on the axis, a stem up to its name, and the name
+	# at the level and the place the builder laid it
+	oO.ForAll("Event e", [
+		[ :shape, "e.stem", :line, [ [:x1, "e.x"], [:y1, "e.y - 6"], [:x2, "e.x"], [:y2, "e.ly + 14"],
+		                             [:stroke, [ :alpha, "neutral", 0.6f ]], [:strokewidth, 1] ] ],
+		[ :shape, "e.icon", :circle, [ [:cx, "e.x"], [:cy, "e.y"], [:r, 4.5f],
+		                               [:fill, "primary"], [:stroke, "background"], [:strokewidth, 1] ] ],
+		[ :shape, "e.text", :text, [ [:cx, "e.lx"], [:cy, "e.ly"], [:size, StzTimelineEraSize()],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	# an event dated outside the era it was placed in: its dot says so
+	oO.ForAllWhere("Event e", "Outside(e)", [
+		[ :delete, "e.icon" ],
+		[ :shape, "e.icon", :circle, [ [:cx, "e.x"], [:cy, "e.y"], [:r, 4.5f],
+		                               [:fill, "danger"], [:stroke, "background"], [:strokewidth, 1] ] ] ])
+	# AN ERA is a band beneath the axis from one time to the other, its
+	# name inside in whichever of black and white reads on the band
+	oO.ForAll("Era r", [
+		[ :shape, "r.band", :rect, [ [:cx, "(r.x0 + r.x1) / 2"], [:cy, "r.y"],
+		                             [:w, "abs(r.x1 - r.x0)"], [:h, 20],
+		                             [:fill, "primary"], [:stroke, "background"], [:strokewidth, 1] ] ],
+		[ :shape, "r.text", :text, [ [:cx, "(r.x0 + r.x1) / 2"], [:cy, "r.y"], [:size, StzTimelineNameSize()],
+		                             [:fill, [ :on, "r.band" ]] ] ],
+		[ :layer, "r.text", :above, "r.band" ] ])
+	oO.ForAllWhere("Era r", "Beside(r)", [
+		[ :delete, "r.text" ],
+		[ :shape, "r.text", :text, [ [:cx, "max(r.x0, r.x1) + 6 + r.lw / 2"], [:cy, "r.y"], [:size, StzTimelineNameSize()],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	# A FAULT IS DRAWN: an era ending before it starts is a band between
+	# its two times in the colour of a fault; an era double-booked on its
+	# band keeps its band and takes a red edge, so the overlap is a red seam
+	oO.ForAllWhere("Era r", "Reversed(r)", [
+		[ :delete, "r.band" ],
+		[ :shape, "r.band", :rect, [ [:cx, "(r.x0 + r.x1) / 2"], [:cy, "r.y"],
+		                             [:w, "abs(r.x1 - r.x0)"], [:h, 20],
+		                             [:fill, "danger"], [:stroke, "background"], [:strokewidth, 1] ] ] ])
+	oO.ForAllWhere("Era r", "Clashing(r)", [
+		[ :delete, "r.band" ],
+		[ :shape, "r.band", :rect, [ [:cx, "(r.x0 + r.x1) / 2"], [:cy, "r.y"],
+		                             [:w, "abs(r.x1 - r.x0)"], [:h, 20],
+		                             [:fill, "primary"], [:stroke, "danger"], [:strokewidth, 2] ] ] ])
+	return oO
+end
+# the whole picture in one call: substance, a style sized to its levels
+# and bands, and the diagram
+func StzTimelineDiagram(pxFont, pxEvents, pxEras)
+	oS = StzTimelineFromEventsXT(pxFont, pxEvents, pxEras)
+	oO = new stzMathDiagram(StzTimelineDomain(), oS,
+		StzTimelineStyle(StzTimelineLevelsOf(oS), StzTimelineBandsOf(oS)))
+	if IsObject(pxFont)  oO.SetFont(pxFont, 12)  end
+	return oO
+end
+#---------------------------------------------------------------------#
+#  THE RULES, INTO THE ONE GATE -- every one about time                #
+#---------------------------------------------------------------------#
+
+func _TlIsTimeline(pxDg)
+	if not IsObject(pxDg)  return false  end
+	if StzLower(ClassName(pxDg)) != "stzmathdiagram"  return false  end
+	return StzLower(String(pxDg.Substance().DomainQ().Name_())) = "timeline"
+end
+# the scope of every timeline rule: a picture's objects of one type when
+# it is a timeline; the counter: every object of a math picture that is not
+func _TlScope(poDg, ptType, ptPrefix)
+	xR = []
+	if not _TlIsTimeline(poDg)  return xR  end
+	xAc = poDg.Substance().ObjectsOfType(ptType)
+	for i = 1 to Len(xAc)  xR + (ptPrefix + xAc[i])  end
+	return xR
+end
+func _TlCounter(pxDg, ptPrefix)
+	xR = []
+	if not IsObject(pxDg) or _TlIsTimeline(pxDg)  return xR  end
+	if StzLower(ClassName(pxDg)) != "stzmathdiagram"  return xR  end
+	xAc = pxDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  xR + (ptPrefix + xAc[i])  end
+	return xR
+end
+func _TlName(poS, ptObj)
+	xC = poS.LabelOf(ptObj)
+	if StzIsTrue(StzIsNullValue(xC))  xC = ptObj  end
+	return xC
+end
+func StzTimelineRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("era_ends_after_it_starts")
+	xO1.SetClaim("no era ends before it starts")
+	xO1.SetOrder(53)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _TlScope(oDg, "Era", "era:") })
+	xO1.SetCounter(func(oDg) { return _TlCounter(oDg, "era:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		tR = StzStringSection(tSub, 5, Len(tSub))
+		oS = oDg.Substance()
+		nA = oS.DataOf(tR, "from")
+		nB = oS.DataOf(tR, "to")
+		if Float(nB) < Float(nA)
+			return [ false, "'" + _TlName(oS, tR) + "' ends at " + StzFactNumText(nB) +
+				", " + StzFactNumText(Float(nA) - Float(nB)) + " before it starts at " + StzFactNumText(nA) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("band_not_double_booked")
+	xO2.SetClaim("two eras on one band do not overlap in time")
+	xO2.SetOrder(54)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) { return _TlScope(oDg, "Era", "era:") })
+	xO2.SetCounter(func(oDg) { return _TlCounter(oDg, "era:") })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		tR = StzStringSection(tSub, 5, Len(tSub))
+		oS = oDg.Substance()
+		nA = oS.DataOf(tR, "from")
+		nB = oS.DataOf(tR, "to")
+		nBand = oS.DataOf(tR, "band")
+		xAc = oS.ObjectsOfType("Era")
+		for i = 1 to Len(xAc)
+			tOther = xAc[i]
+			if tOther = tR  loop  end
+			if not StzNumbersAreEqual(oS.DataOf(tOther, "band"), nBand)  loop  end
+			nA2 = oS.DataOf(tOther, "from")
+			nB2 = oS.DataOf(tOther, "to")
+			if _TlOverlap(nA, nB, nA2, nB2)
+				nLo = Min([ nA, nB ])
+				if Float(Min([ nA2, nB2 ])) > Float(nLo)  nLo = Min([ nA2, nB2 ])  end
+				nHi = Max([ nA, nB ])
+				if Float(Max([ nA2, nB2 ])) < Float(nHi)  nHi = Max([ nA2, nB2 ])  end
+				return [ false, "'" + _TlName(oS, tR) + "' and '" + _TlName(oS, tOther) +
+					"' share band " + StzValueText(nBand) + " and overlap by " + StzFactNumText(Float(nHi) - Float(nLo)) +
+					", from " + StzFactNumText(nLo) + " to " + StzFactNumText(nHi) ]
+			end
+		end
+		return [ true, "" ]
+	})
+	vAo + xO2
+
+	xO3 = StzPlasticRule("event_within_its_era")
+	xO3.SetClaim("an event placed in an era is dated inside it")
+	xO3.SetOrder(55)
+	xO3.SetReads([ "substance" ])
+	xO3.SetScope(func(oDg) { return _TlScope(oDg, "Belonging", "in:") })
+	xO3.SetCounter(func(oDg) { return _TlCounter(oDg, "in:") })
+	xO3.SetClaimCheck(func(oDg, tSub) {
+		tB = StzStringSection(tSub, 4, Len(tSub))
+		oS = oDg.Substance()
+		xD = oS.Definitions()
+		for i = 1 to Len(xD)
+			if xD[i][1] != tB  loop  end
+			tE = String(xD[i][3][1])
+			tR = String(xD[i][3][2])
+			nT = oS.DataOf(tE, "t")
+			nLo = Min([ oS.DataOf(tR, "from"), oS.DataOf(tR, "to") ])
+			nHi = Max([ oS.DataOf(tR, "from"), oS.DataOf(tR, "to") ])
+			if Float(nT) < Float(nLo)
+				return [ false, "'" + _TlName(oS, tE) + "' is dated " + StzFactNumText(nT) +
+					", " + StzFactNumText(Float(nLo) - Float(nT)) + " before '" + _TlName(oS, tR) +
+					"' begins at " + StzFactNumText(nLo) ]
+			end
+			if Float(nT) > Float(nHi)
+				return [ false, "'" + _TlName(oS, tE) + "' is dated " + StzFactNumText(nT) +
+					", " + StzFactNumText(Float(nT) - Float(nHi)) + " after '" + _TlName(oS, tR) +
+					"' ends at " + StzFactNumText(nHi) ]
+			end
+			return [ true, "" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO3
+
+	return vAo
+end

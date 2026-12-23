@@ -289,14 +289,14 @@ func StzContrastingText(pColor)
 
 # A theme's colour for a ROLE: primary, success, warning, danger, info,
 # neutral, background. The themes are the ones stzDiagram already defines
-# ($aPalette), now reachable from any face.
+# ($vPalette), now reachable from any face.
 func StzThemeColor(pcTheme, pcRole)
 	_t_ = lower("" + pcTheme)
 	_r_ = lower("" + pcRole)
-	if NOT isList($aPalette)  return ""  ok
-	_pgN_ = len($aPalette)
+	if NOT isList($vPalette)  return ""  ok
+	_pgN_ = len($vPalette)
 	for _pgI_ = 1 to _pgN_
-		_p_ = $aPalette[_pgI_]
+		_p_ = $vPalette[_pgI_]
 		if isList(_p_) and len(_p_) = 2 and lower("" + _p_[1]) = _t_
 			_aQ1_ = _p_[2]
 			_nQ1_ = len(_aQ1_)

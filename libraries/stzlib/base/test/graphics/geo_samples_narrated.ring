@@ -11,7 +11,7 @@ decimals(4)
 # that only checks an interpolator against itself is checking that
 # arithmetic is repeatable.
 
-nOk = 0  nBad = 0
+$nOk = 0  $nBad = 0
 ? "=========================================================="
 ? " GE7c: interpolation -- IDW, the variogram, kriging"
 ? "=========================================================="
@@ -179,15 +179,15 @@ chk("NEGATIVE: sixty gauges with a sane fitted model report nothing at all",
 
 ? ""
 ? "=========================================================="
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 ? "=========================================================="
 
 func chk pcWhat, pbOk
 	if pbOk
-		nOk++
+		$nOk++
 		? "  ok   " + pcWhat
 	else
-		nBad++
+		$nBad++
 		? "  FAIL " + pcWhat
 	ok
 

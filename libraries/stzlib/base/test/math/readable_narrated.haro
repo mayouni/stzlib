@@ -94,7 +94,7 @@ func _Unreadable(oM, nMin)
 	vFilled = []
 	for j = 1 to nS
 		tQ = vS[j]
-		if oM.IsHidden(tQ) = 1
+		if oM.IsHidden(tQ)
 			loop
 		end
 		if oM.FillOf(tQ) = ""
@@ -118,7 +118,7 @@ func _Unreadable(oM, nMin)
 				loop
 			end
 			if vFilled[j][3] > nTop
-				if _MrPointIn(xShape[:cx], xShape[:cy], vFilled[j][2]) = 1
+				if _MrPointIn(xShape[:cx], xShape[:cy], vFilled[j][2])
 					nTop = vFilled[j][3]
 					tGround = vFilled[j][4]
 				end

@@ -467,6 +467,6 @@ class stzNumBuffer from stzObject
 	#   note       it prints stzNumBuffer(8 numbers, engine-resident) and shows no number
 	#   see        NumberOfItems, ToList
 	def Show
-		? "stzNumBuffer(" + this.NumberOfItems() + " numbers, engine-resident)"
+		? "stzNumBuffer(" + String(this.NumberOfItems()) + " numbers, engine-resident)"
 	end
 end

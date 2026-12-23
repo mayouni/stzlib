@@ -36,7 +36,7 @@ load "../../stzBase.ring"
 ---------------------------------------------------------------------------*/
 
 decimals(2)
-nOk = 0  nBad = 0
+$nOk = 0  $nBad = 0
 
 ? "=============================================================="
 ? " SCOPE GOVERNANCE -- the rule sets, and the rules about them"
@@ -287,7 +287,7 @@ chk("NEGATIVE: ...because it is OUT OF SCOPE, not because it complied",
 
 ? ""
 ? "=============================================================="
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 ? "=============================================================="
 
 func sec cTitle
@@ -297,10 +297,10 @@ func sec cTitle
 func chk cWhat, bCond
 	if bCond
 		? "   ok   " + cWhat
-		nOk++
+		$nOk++
 	else
 		? "  FAIL  " + cWhat
-		nBad++
+		$nBad++
 	ok
 
 func chkeq cWhat, xGot, xWant

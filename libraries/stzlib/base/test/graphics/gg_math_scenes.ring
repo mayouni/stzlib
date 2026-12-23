@@ -668,7 +668,7 @@ func StzMathScene31(poFont)
 # gate holds it already and a file loaded twice redefines its functions.
 func StzMathScene33(poFont)
 	_oD_ = StzDrakonScene01([ :Font = poFont, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 14 ])
-	_aR_ = _oD_.@aRenderNodeRects
+	_aR_ = _oD_.@vRenderNodeRects
 	_oS_ = new stzMathSubstance(StzTableDomain())
 	for _i_ = 1 to len(_aR_)
 		_cN_ = "icon_" + _aR_[_i_][5]
@@ -819,8 +819,8 @@ func StzStoryOneWedge(poFont, pcFolio)
 	_oBad_._SolveStage(1)
 	_oBad_._ReadViolations()
 	_oBad_._FreeViolationTapes()
-	_oBad_.@bLaidOut = 1
-	_oBad_.@aVCache = []
+	_oBad_.@bLaidOut = TRUE
+	_oBad_.@vVCache = []
 
 	_o_ = new stzStoryboard("one-wedge", _oBad_, pcFolio)
 	_o_.Frame("A graph drawn planar: every vertex carries its name, and every name has rules to obey.")

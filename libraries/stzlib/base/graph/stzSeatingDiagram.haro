@@ -1,0 +1,692 @@
+#=====================================================================#
+#  STZSEATINGDIAGRAM -- DN23: a seating plan is tables where they      #
+#  stand, seats around them, and guests in the seats                   #
+#=====================================================================#
+/*
+	A SEATING PLAN is the floor plan's kind of picture with people in it.
+	A table is a name, a kind, a number of seats and a place in the hall
+	in metres; its seats are computed around it -- evenly on a ring for
+	a round table, along both long sides for a long one -- and the guests
+	take the seats in the order they are given, each name written beyond
+	its seat, anchored by where it stands on the ring so it reads
+	outward. Nothing is solved; the solver reports "nothing to lay out";
+	and the picture is still a mathematical diagram -- it answers Fact(),
+	carries marks, sits in a storyboard, is judged by the one gate and
+	renders through Rendition() like everything else.
+
+	WHAT A SEATING PLAN IS HERE:
+
+	    DOMAIN     Table (Round or Long), Seat, Guest, and Apart(Guest,
+	               Guest) -- two people the host says must not share a
+	               table, the one claim a plan makes that the drawing
+	               cannot show to be broken.
+
+	    SUBSTANCE  built from tables -- [ name, kind, seats, x, y ] with
+	               kind round or long and x, y in metres -- guests --
+	               [ name, table ] in seating order -- and pairs to keep
+	               apart -- [ name, name ]. The builder fits the hall to
+	               the paper, seats every guest at the next free seat of
+	               the table given, and puts every number on its object.
+
+	    STYLE      a round table as a disc, a long one as a slab, its name
+	               inside; a seat as a small ring, filled when taken; a
+	               guest's name beyond the seat; the guests who found no
+	               seat named in a line beneath the hall.
+
+	WHAT THE DOMAIN OWES THE GATE -- the mistakes hosts make, and none of
+	them is visible in a drawing that draws what it is given:
+
+	    table_not_overbooked     a table given more guests than seats
+	    a_guest_sits_once        one name seated at two tables
+	    kept_apart_are_apart     a pair the host keeps apart, together
+	    tables_stand_clear       two tables whose seats meet
+
+	Each names the tables and the guests by the names the host gave them,
+	and each registers itself into the math governance from this file.
+
+	WHAT IS SAID PLAINLY: seats are not chosen, they are taken in order;
+	a round table's size follows its seats; the hall is the paper and has
+	no walls here; couples, dietary marks, and who faces the stage are
+	not here.
+*/
+
+StzRegisterMathRuleSet("seating", StzSeatingRuleSet())
+
+#---------------------------------------------------------------------#
+#  THE DOMAIN                                                          #
+#---------------------------------------------------------------------#
+
+func StzSeatingDomain
+	oO = new stzMathDomain("seating")
+	oO.AddType("Table")
+	oO.AddType("Seat")
+	oO.AddType("Guest")
+	oO.AddType("Apart")
+	oO.AddConstructor("Apart", [ "Guest", "Guest" ])
+	# the one line naming everyone who found no seat
+	oO.AddType("Unseated")
+	oO.AddPredicate("Round", [ "Table" ])
+	oO.AddPredicate("Long", [ "Table" ])
+	oO.AddPredicate("Taken", [ "Seat" ])
+	# A FAULT IS DRAWN, NOT HIDDEN: an overbooked table, a guest seated
+	# twice, a pair together, tables that meet
+	oO.AddPredicate("Overbooked", [ "Table" ])
+	oO.AddPredicate("Colliding", [ "Table" ])
+	oO.AddPredicate("Doubled", [ "Guest" ])
+	oO.AddPredicate("Clashing", [ "Guest" ])
+	oO.AddPredicate("Seatless", [ "Guest" ])
+	return oO
+end
+# THE HOUSE TYPE SIZE. This drew its labels at 11 to 13 points, which the
+# Principal has called unreadable once per domain: "as usual, text is very
+# small". The type is raised to the catalogue's own scale and every paired
+# dimension -- the paper, the margins, the pitches -- is raised with it,
+# because raising type on a sheet sized for smaller type only moves the
+# problem into the collisions the rules then report.
+# THE ONE PLACE THE TYPE SIZE IS WRITTEN. The builder MEASURES a label to
+# space the picture and the style DRAWS it, and until 2026-09-12 each
+# carried its own number. Raising the type found them instantly: the
+# builder went on spacing names as if they were 11 points while the style
+# drew them at 17, so every name overlapped its neighbour by the
+# difference. Both read these now, and a size can no longer drift from the
+# thing it measures.
+func StzSeatingNameSize
+	return 17
+end
+func StzSeatingWidth
+	return 1180
+end
+func StzSeatingMargin
+	return 46
+end
+# the geometry of a table, in metres: a round table's radius grows with
+# its seats; a seat is a small ring a little off the table's edge; a
+# name stands beyond the seat
+func StzSeatingRadiusFor(pnSeats)
+	return 0.55f + 0.07f * Float(pnSeats)
+end
+func StzSeatingSeatRadius
+	return 0.18f
+end
+func StzSeatingSeatGap
+	return 0.32f
+end
+func StzSeatingNameGap
+	return 0.80f
+end
+#---------------------------------------------------------------------#
+#  THE SUBSTANCE, FROM TABLES, GUESTS AND PAIRS                        #
+#---------------------------------------------------------------------#
+
+# paTables: [ name, kind, seats, x, y ] each -- kind round or long, x
+# and y the table's centre in metres. paGuests: [ name, table ] each,
+# seated in this order. paApart: [ name, name ] each. Objects are
+# t1..tN, t1s1..tNsK, g1..gM, p1..pP and, where anyone found no seat,
+# un; a thing's LABEL is the name given.
+func StzSeatingFromTables(pxTables, pxGuests, pxApart)
+	return StzSeatingFromTablesXT("", pxTables, pxGuests, pxApart)
+end
+func StzSeatingFromTablesXT(poFont, pxTables, pxGuests, pxApart)
+	oS = new stzMathSubstance(StzSeatingDomain())
+	nT = Len(pxTables)
+	if nT = 0
+		StzRaise("StzSeatingFromTables: a seating plan needs at least one table.")
+	end
+	nX0 = 0  nY0 = 0  nX1 = 0  nY1 = 0
+	xReach = []
+	for xI = 1 to nT
+		xA = pxTables[xI]
+		if Len(xA) < 5 or not IsNumber(xA[3]) or not IsNumber(xA[4]) or not IsNumber(xA[5])
+			StzRaise("StzSeatingFromTables: table " + String(xI) + " needs a name, a kind, a number of seats and a place.")
+		end
+		tK = StzLower(ring_trim(String(xA[2])))
+		if tK != "round" and tK != "long"
+			StzRaise("StzSeatingFromTables: a table is round or long, not '" + String(xA[2]) + "'.")
+		end
+		if xA[3] < 1 or xA[3] != Floor(xA[3])
+			StzRaise("StzSeatingFromTables: table '" + String(xA[1]) + "' needs a whole number of seats, at least one.")
+		end
+		for j = 1 to xI - 1
+			if StzLower(ring_trim(String(pxTables[j][1]))) = StzLower(ring_trim(String(xA[1])))
+				StzRaise("StzSeatingFromTables: two tables are named '" + String(xA[1]) + "' -- a name must say which.")
+			end
+		end
+		xR = _StReachOf(xA)
+		xReach + xR
+		if xI = 1
+			nX0 = Float(xA[4]) - Float(xR[1])  nX1 = Float(xA[4]) + Float(xR[1])
+			nY0 = Float(xA[5]) - Float(xR[2])  nY1 = Float(xA[5]) + Float(xR[2])
+		else
+			if (Float(xA[4]) - Float(xR[1])) < Float(nX0)  nX0 = Float(xA[4]) - Float(xR[1])  end
+			if (Float(xA[4]) + Float(xR[1])) > Float(nX1)  nX1 = Float(xA[4]) + Float(xR[1])  end
+			if (Float(xA[5]) - Float(xR[2])) < Float(nY0)  nY0 = Float(xA[5]) - Float(xR[2])  end
+			if (Float(xA[5]) + Float(xR[2])) > Float(nY1)  nY1 = Float(xA[5]) + Float(xR[2])  end
+		end
+	end
+	# metres to pixels: the hall fills the paper's width less its margins
+	nM = StzSeatingMargin()
+	nK = Float(StzSeatingWidth() - 2 * nM) / (Float(nX1) - Float(nX0))
+
+	# THE TABLES ARE SPREAD SO THAT EVERY NAME CLEARS EVERY OTHER TABLE ON
+	# ALL SIDES. The host writes where a table stands; the layout owns the
+	# geometry, and a name is geometry the host never typed. Each table's
+	# extent -- disc, seats and the names hung beyond them -- is measured,
+	# and two extents that meet are pushed apart along the axis of least
+	# overlap, half each, until none meet; a table placed left of another
+	# stays left of it. The Principal asked for it in these words: tables
+	# spaced so that chairs and labels are clearly separated on all sides.
+	# Twice, because the names are measured in pixels and the scale
+	# follows the spread.
+	xPos = []
+	for xI = 1 to nT  xPos + [ pxTables[xI][4], pxTables[xI][5] ]  end
+	for xAss = 1 to 2
+		xExt = []
+		for xI = 1 to nT
+			xExt + _StExtentOf(poFont, pxTables[xI], pxGuests, nK)
+		end
+		xPos = _StSpread(xPos, xExt)
+		nX0 = Float(xPos[1][1]) - Float(xExt[1][1])  nX1 = Float(xPos[1][1]) + Float(xExt[1][1])
+		nY0 = Float(xPos[1][2]) - Float(xExt[1][2])  nY1 = Float(xPos[1][2]) + Float(xExt[1][2])
+		for xI = 2 to nT
+			if (Float(xPos[xI][1]) - Float(xExt[xI][1])) < Float(nX0)  nX0 = Float(xPos[xI][1]) - Float(xExt[xI][1])  end
+			if (Float(xPos[xI][1]) + Float(xExt[xI][1])) > Float(nX1)  nX1 = Float(xPos[xI][1]) + Float(xExt[xI][1])  end
+			if (Float(xPos[xI][2]) - Float(xExt[xI][2])) < Float(nY0)  nY0 = Float(xPos[xI][2]) - Float(xExt[xI][2])  end
+			if (Float(xPos[xI][2]) + Float(xExt[xI][2])) > Float(nY1)  nY1 = Float(xPos[xI][2]) + Float(xExt[xI][2])  end
+		end
+		nK = Float(StzSeatingWidth() - 2 * nM) / (Float(nX1) - Float(nX0))
+	end
+	nH = Ceil((Float(nY1) - Float(nY0)) * nK + Float(2 * nM))
+
+	# THE TABLES AND THEIR SEATS
+	for xI = 1 to nT
+		xA = pxTables[xI]
+		tK = StzLower(ring_trim(String(xA[2])))
+		nS = xA[3]
+		tT = "t" + String(xI)
+		oS.Declare("Table", tT)
+		oS.Label(tT, String(xA[1]))
+		oS.SetData(tT, "seats", nS)
+		oS.SetData(tT, "given", 0)
+		oS.SetData(tT, "mx", xA[4])
+		oS.SetData(tT, "my", xA[5])
+		# where it stands once spread, in metres, and its extent
+		oS.SetData(tT, "sx", xPos[xI][1])
+		oS.SetData(tT, "sy", xPos[xI][2])
+		oS.SetData(tT, "rx", xExt[xI][1])
+		oS.SetData(tT, "ry", xExt[xI][2])
+		nCx = Float(nM) + (Float(xPos[xI][1]) - Float(nX0)) * nK
+		nCy = Float(nM) + (Float(xPos[xI][2]) - Float(nY0)) * nK
+		oS.SetData(tT, "cx", nCx)
+		oS.SetData(tT, "cy", nCy)
+		if tK = "round"
+			oS.Assert("Round", [ tT ])
+			nR = StzSeatingRadiusFor(nS)
+			oS.SetData(tT, "r", Float(nR) * nK)
+			oS.SetData(tT, "reachx", _StSeatReachXY(xA)[1])
+			oS.SetData(tT, "reachy", _StSeatReachXY(xA)[2])
+			for iSeat = 1 to nS
+				nA = 0.0f - 1.5707963f + 6.2831853f * Float(iSeat - 1) / Float(nS)
+				nSd = Float(nR) + Float(StzSeatingSeatGap())
+				nNd = Float(nR) + Float(StzSeatingNameGap())
+				_StSeat(oS, tT, iSeat, nCx + Float(nSd) * nK * Float(Cos(nA)), nCy + Float(nSd) * nK * Float(Sin(nA)),
+					nCx + Float(nNd) * nK * Float(Cos(nA)), nCy + Float(nNd) * nK * Float(Sin(nA)), Cos(nA), nK)
+			end
+		else
+			oS.Assert("Long", [ tT ])
+			nUp = Ceil(Float(nS) / 2.0f)
+			nDn = nS - nUp
+			nPt = xExt[xI][3]
+			nLen = Float(nPt) * Float(nUp) + 0.3f
+			oS.SetData(tT, "w", nLen * nK)
+			oS.SetData(tT, "h", 0.9f * nK)
+			oS.SetData(tT, "pitch", nPt)
+			oS.SetData(tT, "reachx", _StSeatReachXY(xA)[1])
+			oS.SetData(tT, "reachy", _StSeatReachXY(xA)[2])
+			iSeat = 0
+			for j = 1 to nUp
+				iSeat++
+				nSx = nCx + (Float(nPt) * (Float(j) - 0.5f) - nLen / 2.0f + 0.15f) * nK
+				_StSeat(oS, tT, iSeat, nSx, nCy - (0.45f + Float(StzSeatingSeatGap())) * nK,
+					nSx, nCy - (0.45f + Float(StzSeatingNameGap())) * nK, 0, nK)
+			end
+			for j = 1 to nDn
+				iSeat++
+				nSx = nCx + (Float(nPt) * (Float(j) - 0.5f) - nLen / 2.0f + 0.15f) * nK
+				_StSeat(oS, tT, iSeat, nSx, nCy + (0.45f + Float(StzSeatingSeatGap())) * nK,
+					nSx, nCy + (0.45f + Float(StzSeatingNameGap())) * nK, 0, nK)
+			end
+		end
+	end
+	# tables whose seats meet, marked on both
+	for xI = 1 to nT
+		for j = 1 to nT
+			if xI = j  loop  end
+			if _StCollide(pxTables[xI], pxTables[j], xReach[xI], xReach[j])
+				oS.Assert("Colliding", [ "t" + String(xI) ])
+				exit
+			end
+		end
+	end
+
+	# THE GUESTS, seated in order at the next free seat of their table
+	nG = Len(pxGuests)
+	xLost = []
+	for xG = 1 to nG
+		xA = pxGuests[xG]
+		if Len(xA) < 2 or ring_trim(String(xA[1])) = ""
+			StzRaise("StzSeatingFromTables: guest " + String(xG) + " needs a name and a table.")
+		end
+		xI = _StTableIndex(pxTables, xA[2])
+		if xI = 0
+			StzRaise("StzSeatingFromTables: '" + String(xA[1]) + "' is seated at '" + String(xA[2]) + "', which is not a table of this plan.")
+		end
+		tG = "g" + String(xG)
+		oS.Declare("Guest", tG)
+		oS.Label(tG, String(xA[1]))
+		oS.SetData(tG, "table", xI)
+		oS.SetData(tG, "seat", 0)
+		oS.SetData("t" + String(xI), "given", oS.DataOf("t" + String(xI), "given") + 1)
+		nSeat = oS.DataOf("t" + String(xI), "given")
+		if nSeat <= oS.DataOf("t" + String(xI), "seats")
+			tSt = "t" + String(xI) + "s" + String(nSeat)
+			oS.SetData(tG, "seat", nSeat)
+			oS.Assert("Taken", [ tSt ])
+			# the name beyond the seat, anchored so it reads outward: left
+			# of the seat on the west of a ring, right of it on the east,
+			# centred above or below
+			nNw = _StNameWidth(poFont, String(xA[1]))
+			nSide = oS.DataOf(tSt, "side")
+			nNx = oS.DataOf(tSt, "nx")
+			if Float(nSide) > 0.3f   nNx = Float(nNx) + Float(nNw) / 2.0f  end
+			if Float(nSide) < -0.3f  nNx = Float(nNx) - (Float(nNw) / 2.0f)  end
+			oS.SetData(tG, "nx", nNx)
+			oS.SetData(tG, "ny", oS.DataOf(tSt, "ny"))
+			oS.SetData(tG, "nw", nNw)
+		else
+			oS.Assert("Seatless", [ tG ])
+			oS.Assert("Overbooked", [ "t" + String(xI) ])
+			xLost + (String(xA[1]))
+			# a name with no seat has no place: it is written in the line
+			oS.SetData(tG, "nx", 0)
+			oS.SetData(tG, "ny", 0)
+			oS.SetData(tG, "nw", 0)
+		end
+	end
+	# a guest seated twice, marked on every listing
+	for xG = 1 to nG
+		for xH = 1 to nG
+			if xG = xH  loop  end
+			if StzLower(ring_trim(String(pxGuests[xG][1]))) = StzLower(ring_trim(String(pxGuests[xH][1])))
+				oS.Assert("Doubled", [ "g" + String(xG) ])
+				exit
+			end
+		end
+	end
+	# the line of those who found no seat
+	if Len(xLost) > 0
+		nH += 34
+		oS.Declare("Unseated", "un")
+		oS.Label("un", "Not seated: " + StzJoinWith(xLost, ", "))
+		oS.SetData("un", "x", Float(StzSeatingWidth()) / 2.0f)
+		oS.SetData("un", "y", nH - 24)
+		oS.SetData("un", "w", Float(_StNameWidth(poFont, "Not seated: " + StzJoinWith(xLost, ", "))) + 8.0f)
+	end
+
+	# THE PAIRS KEPT APART, by the names the host used
+	nP = Len(pxApart)
+	for xP = 1 to nP
+		if Len(pxApart[xP]) < 2
+			StzRaise("StzSeatingFromTables: a pair to keep apart is two names.")
+		end
+		tA = _StGuestNamed(oS, pxGuests, pxApart[xP][1])
+		tB = _StGuestNamed(oS, pxGuests, pxApart[xP][2])
+		if tA = "" or tB = ""
+			StzRaise("StzSeatingFromTables: the pair '" + pxApart[xP][1] + "' and '" + pxApart[xP][2] +
+				"' names someone who is not a guest of this plan.")
+		end
+		if tA = tB
+			StzRaise("StzSeatingFromTables: '" + pxApart[xP][1] + "' cannot be kept apart from themself.")
+		end
+		oS.Define("p" + String(xP), "Apart", [ tA, tB ])
+		oS.Label("p" + String(xP), "")
+		if oS.DataOf(tA, "table") = oS.DataOf(tB, "table")
+			oS.Assert("Clashing", [ tA ])
+			oS.Assert("Clashing", [ tB ])
+		end
+	end
+
+	oS.SetData("t1", "paperw", StzSeatingWidth())
+	oS.SetData("t1", "paperh", nH)
+	return oS
+end
+# HOW FAR A TABLE REACHES from its centre once its names are hung: [ x, y ]
+# in metres, names measured in pixels at the scale given. A round table
+# reaches its name gap plus the widest name it seats on either side; a
+# long one half its slab plus half a name at each end.
+func _StExtentOf(poFont, pxT, pxGuests, pnK)
+	nWide = 0
+	for xG = 1 to Len(pxGuests)
+		if StzLower(ring_trim(String(pxGuests[xG][2]))) != StzLower(ring_trim(String(pxT[1])))  loop  end
+		nW = Float(_StNameWidth(poFont, String(pxGuests[xG][1]))) / Float(pnK)
+		if nW > Float(nWide)  nWide = nW  end
+	end
+	nTall = 16.0f / Float(pnK)
+	tK = StzLower(ring_trim(String(pxT[2])))
+	if tK = "round"
+		nR = Float(StzSeatingRadiusFor(pxT[3])) + Float(StzSeatingNameGap())
+		return [ Float(nR) + Float(nWide) + 0.1f, Float(nR) + nTall / 2.0f + 0.1f, 0 ]
+	end
+	# A LONG TABLE'S SEATS ARE A NAME APART: the pitch is six tenths of a
+	# metre, or the widest name it seats and some air where the scale
+	# makes that more
+	nUp = Ceil(Float(pxT[3]) / 2.0f)
+	nPitch = 0.6f
+	if Float(nWide) + 8.0f / Float(pnK) > nPitch  nPitch = Float(nWide) + 8.0f / Float(pnK)  end
+	return [ (nPitch * Float(nUp) + 0.3f) / 2.0f + Float(nWide) / 2.0f + 0.1f, 0.45f + Float(StzSeatingNameGap()) + nTall / 2.0f + 0.1f, nPitch ]
+end
+# THE SPREAD. Two tables whose extents meet, with a clearance between,
+# are pushed apart along the axis of least overlap, half each; the
+# passes repeat until no pair meets. Deterministic: pairs in order, the
+# same arithmetic every time.
+func _StSpread(pxPos, pxExt)
+	nGap = 0.3f
+	xP = []
+	for i = 1 to Len(pxPos)  xP + [ pxPos[i][1], pxPos[i][2] ]  end
+	for xAss = 1 to 60
+		bMoved = false
+		for i = 1 to Len(xP)
+			for j = i + 1 to Len(xP)
+				nOx = Float(pxExt[i][1]) + Float(pxExt[j][1]) + nGap - Float(Abs(Float(xP[i][1]) - Float(xP[j][1])))
+				nOy = Float(pxExt[i][2]) + Float(pxExt[j][2]) + nGap - Float(Abs(Float(xP[i][2]) - Float(xP[j][2])))
+				if nOx <= 0.0f or nOy <= 0.0f  loop  end
+				bMoved = true
+				if nOx <= nOy
+					nS = 1
+					if Float(xP[i][1]) > Float(xP[j][1])  nS = -1  end
+					if Float(Abs(Float(xP[i][1]) - Float(xP[j][1]))) < 0.000001f and i > j  nS = -1  end
+					xP[i][1] = Float(xP[i][1]) - (Float(nS) * nOx / 2.0f)
+					xP[j][1] = Float(xP[j][1]) + Float(nS) * nOx / 2.0f
+				else
+					nS = 1
+					if Float(xP[i][2]) > Float(xP[j][2])  nS = -1  end
+					xP[i][2] = Float(xP[i][2]) - (Float(nS) * nOy / 2.0f)
+					xP[j][2] = Float(xP[j][2]) + Float(nS) * nOy / 2.0f
+				end
+			end
+		end
+		if not bMoved  exit  end
+	end
+	return xP
+end
+# how far a table reaches from its centre, names included: [ x, y ] in metres
+func _StReachOf(pxT)
+	tK = StzLower(ring_trim(String(pxT[2])))
+	if tK = "round"
+		nR = Float(StzSeatingRadiusFor(pxT[3])) + Float(StzSeatingNameGap()) + 0.35f
+		return [ nR + 0.4f, nR ]
+	end
+	nUp = Ceil(Float(pxT[3]) / 2.0f)
+	return [ (0.6f * Float(nUp) + 0.3f) / 2.0f + 0.5f, 0.45f + Float(StzSeatingNameGap()) + 0.25f ]
+end
+# DO TWO TABLES' SEATS MEET? Each table's seats reach a distance across
+# the hall and a distance down it -- the same for a round table, half the
+# slab and less than a metre for a long one -- and the two meet when
+# they are closer than the reaches added on BOTH axes. Read radially, a
+# long table's slab was measured against a table standing below it.
+func _StCollide(pxA, pxB, pxRa, pxRb)
+	xA = _StSeatReachXY(pxA)
+	xB = _StSeatReachXY(pxB)
+	return Float(Abs(Float(pxA[4]) - Float(pxB[4]))) < Float(xA[1]) + Float(xB[1]) and Float(Abs(Float(pxA[5]) - Float(pxB[5]))) < Float(xA[2]) + Float(xB[2])
+end
+func _StSeatReachXY(pxT)
+	tK = StzLower(ring_trim(String(pxT[2])))
+	if tK = "round"
+		nR = Float(StzSeatingRadiusFor(pxT[3])) + Float(StzSeatingSeatGap()) + Float(StzSeatingSeatRadius())
+		return [ nR, nR ]
+	end
+	nUp = Ceil(Float(pxT[3]) / 2.0f)
+	return [ (0.6f * Float(nUp) + 0.3f) / 2.0f, 0.45f + Float(StzSeatingSeatGap()) + Float(StzSeatingSeatRadius()) ]
+end
+func _StSeat(poS, ptT, pnK, pnX, pnY, pnNx, pnNy, pnSide, pnK2)
+	xC = ptT + "s" + String(pnK)
+	poS.Declare("Seat", xC)
+	poS.Label(xC, "")
+	poS.SetData(xC, "index", pnK)
+	poS.SetData(xC, "x", pnX)
+	poS.SetData(xC, "y", pnY)
+	poS.SetData(xC, "r", Float(StzSeatingSeatRadius()) * Float(pnK2))
+	poS.SetData(xC, "nx", pnNx)
+	poS.SetData(xC, "ny", pnNy)
+	poS.SetData(xC, "side", pnSide)
+end
+func _StTableIndex(pxTables, ptName)
+	xC = StzLower(ring_trim(String(ptName)))
+	for i = 1 to Len(pxTables)
+		if StzLower(ring_trim(String(pxTables[i][1]))) = xC  return i  end
+	end
+	return 0
+end
+# the FIRST listing of a name -- a name listed twice is the second rule's
+func _StGuestNamed(poS, pxGuests, ptName)
+	xC = StzLower(ring_trim(String(ptName)))
+	for xG = 1 to Len(pxGuests)
+		if StzLower(ring_trim(String(pxGuests[xG][1]))) = xC  return "g" + String(xG)  end
+	end
+	return ""
+end
+func _StNameWidth(pxFont, pxText)
+	if IsObject(pxFont)  return pxFont.WidthOf(pxText, StzSeatingNameSize()) + 6  end
+	return Float(StzLen(pxText)) * 6.2f + 6.0f
+end
+func StzSeatingPaperOf(poSubstance)
+	return [ poSubstance.DataOf("t1", "paperw"), poSubstance.DataOf("t1", "paperh") ]
+end
+#---------------------------------------------------------------------#
+#  THE STYLE -- no constraint, no unknown, every position a datum      #
+#---------------------------------------------------------------------#
+
+func StzSeatingStyle(pnW, pnH)
+	oO = new stzMathStyle()
+	oO.SetCanvas(pnW, pnH)
+	oO.SetMargin(10)
+	# A TABLE: a disc or a slab in a light tint of the primary colour,
+	# its name inside
+	oO.ForAllWhere("Table t", "Round(t)", [
+		[ :shape, "t.top", :circle, [ [:cx, "t.cx"], [:cy, "t.cy"], [:r, "t.r"],
+		                              [:fill, [ :alpha, "primary", 0.15f ]], [:stroke, "primary"], [:strokewidth, 1.5f] ] ],
+		[ :shape, "t.text", :text, [ [:cx, "t.cx"], [:cy, "t.cy"], [:size, 20], [:fill, [ :on, "paper" ]] ] ],
+		[ :layer, "t.text", :above, "t.top" ] ])
+	oO.ForAllWhere("Table t", "Long(t)", [
+		[ :shape, "t.top", :rect, [ [:cx, "t.cx"], [:cy, "t.cy"], [:w, "t.w"], [:h, "t.h"],
+		                            [:fill, [ :alpha, "primary", 0.15f ]], [:stroke, "primary"], [:strokewidth, 1.5f] ] ],
+		[ :shape, "t.text", :text, [ [:cx, "t.cx"], [:cy, "t.cy"], [:size, 20], [:fill, [ :on, "paper" ]] ] ],
+		[ :layer, "t.text", :above, "t.top" ] ])
+	# A SEAT: a small ring, filled when somebody sits in it
+	oO.ForAll("Seat s", [
+		[ :shape, "s.icon", :circle, [ [:cx, "s.x"], [:cy, "s.y"], [:r, "s.r"],
+		                               [:fill, "background"], [:stroke, "neutral"], [:strokewidth, 1.2f] ] ] ])
+	oO.ForAllWhere("Seat s", "Taken(s)", [
+		[ :delete, "s.icon" ],
+		[ :shape, "s.icon", :circle, [ [:cx, "s.x"], [:cy, "s.y"], [:r, "s.r"],
+		                               [:fill, "primary"], [:stroke, "primary"], [:strokewidth, 1.2f] ] ] ])
+	# A GUEST: the name beyond the seat
+	oO.ForAll("Guest g", [
+		[ :shape, "g.text", :text, [ [:cx, "g.nx"], [:cy, "g.ny"], [:size, StzSeatingNameSize()], [:fill, [ :on, "paper" ]] ] ] ])
+	# A FAULT IS DRAWN: a name seated twice, or one of a pair kept apart
+	# and together, on a plate of the fault's colour; a table overbooked
+	# or standing into another, rimmed in it; the seatless named beneath
+	oO.ForAllWhere("Guest g", "Doubled(g)", [
+		[ :delete, "g.text" ],
+		[ :shape, "g.plate", :rect, [ [:cx, "g.nx"], [:cy, "g.ny"], [:w, "g.nw"], [:h, 16],
+		                              [:fill, "danger"], [:stroke, "danger"], [:strokewidth, 1] ] ],
+		[ :shape, "g.text", :text, [ [:cx, "g.nx"], [:cy, "g.ny"], [:size, StzSeatingNameSize()], [:fill, [ :on, "g.plate" ]] ] ],
+		[ :layer, "g.text", :above, "g.plate" ] ])
+	oO.ForAllWhere("Guest g", "Clashing(g)", [
+		[ :delete, "g.text" ],
+		[ :shape, "g.plate", :rect, [ [:cx, "g.nx"], [:cy, "g.ny"], [:w, "g.nw"], [:h, 16],
+		                              [:fill, "danger"], [:stroke, "danger"], [:strokewidth, 1] ] ],
+		[ :shape, "g.text", :text, [ [:cx, "g.nx"], [:cy, "g.ny"], [:size, StzSeatingNameSize()], [:fill, [ :on, "g.plate" ]] ] ],
+		[ :layer, "g.text", :above, "g.plate" ] ])
+	oO.ForAllWhere("Guest g", "Seatless(g)", [
+		[ :delete, "g.text" ] ])
+	oO.ForAllWhere("Table t", "Overbooked(t)", [
+		[ :delete, "t.top" ],
+		[ :shape, "t.top", :circle, [ [:cx, "t.cx"], [:cy, "t.cy"], [:r, "t.r"],
+		                              [:fill, [ :alpha, "danger", 0.15f ]], [:stroke, "danger"], [:strokewidth, 2] ] ] ])
+	oO.ForAllWhere("Table t", "Colliding(t)", [
+		[ :delete, "t.top" ],
+		[ :shape, "t.top", :circle, [ [:cx, "t.cx"], [:cy, "t.cy"], [:r, "t.r"],
+		                              [:fill, [ :alpha, "danger", 0.15f ]], [:stroke, "danger"], [:strokewidth, 2] ] ] ])
+	oO.ForAll("Unseated u", [
+		[ :shape, "u.plate", :rect, [ [:cx, "u.x"], [:cy, "u.y"], [:w, "u.w"], [:h, 18],
+		                              [:fill, "danger"], [:stroke, "danger"], [:strokewidth, 1] ] ],
+		[ :shape, "u.text", :text, [ [:cx, "u.x"], [:cy, "u.y"], [:size, StzSeatingNameSize()], [:fill, [ :on, "u.plate" ]] ] ],
+		[ :layer, "u.text", :above, "u.plate" ] ])
+	return oO
+end
+# the whole picture in one call
+func StzSeatingDiagram(pxFont, pxTables, pxGuests, pxApart)
+	oS = StzSeatingFromTablesXT(pxFont, pxTables, pxGuests, pxApart)
+	xP = StzSeatingPaperOf(oS)
+	oO = new stzMathDiagram(StzSeatingDomain(), oS, StzSeatingStyle(xP[1], xP[2]))
+	if IsObject(pxFont)  oO.SetFont(pxFont, StzSeatingNameSize())  end
+	return oO
+end
+#---------------------------------------------------------------------#
+#  THE RULES, INTO THE ONE GATE -- every one about the plan            #
+#---------------------------------------------------------------------#
+
+func _StIsSeating(pxDg)
+	if not IsObject(pxDg)  return false  end
+	if StzLower(ClassName(pxDg)) != "stzmathdiagram"  return false  end
+	return StzLower(String(pxDg.Substance().DomainQ().Name_())) = "seating"
+end
+func _StScope(poDg, ptType, ptPrefix)
+	xR = []
+	if not _StIsSeating(poDg)  return xR  end
+	xAc = poDg.Substance().ObjectsOfType(ptType)
+	for i = 1 to Len(xAc)  xR + (ptPrefix + xAc[i])  end
+	return xR
+end
+func _StCounter(pxDg, ptPrefix)
+	xR = []
+	if not IsObject(pxDg) or _StIsSeating(pxDg)  return xR  end
+	if StzLower(ClassName(pxDg)) != "stzmathdiagram"  return xR  end
+	xAc = pxDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  xR + (ptPrefix + StzValueText(xAc[i]))  end
+	return xR
+end
+func _StName(poS, ptObj)
+	xC = poS.LabelOf(ptObj)
+	if StzIsTrue(StzIsNullValue(xC))  xC = ptObj  end
+	return xC
+end
+func StzSeatingRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("table_not_overbooked")
+	xO1.SetClaim("no table is given more guests than it has seats")
+	xO1.SetOrder(63)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _StScope(oDg, "Table", "table:") })
+	xO1.SetCounter(func(oDg) { return _StCounter(oDg, "table:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		tT = StzStringSection(tSub, 7, Len(tSub))
+		oS = oDg.Substance()
+		nS = oS.DataOf(tT, "seats")
+		nG = oS.DataOf(tT, "given")
+		if nG > nS
+			xL = []
+			xAg = oS.ObjectsOfType("Guest")
+			for i = 1 to Len(xAg)
+				if "t" + String(oS.DataOf(xAg[i], "table")) = tT and StzIsTrue(oS.Holds("Seatless", [ xAg[i] ]))
+					xL + ("'" + _StName(oS, xAg[i]) + "'")
+				end
+			end
+			return [ false, "'" + _StName(oS, tT) + "' seats " + String(nS) + " and was given " + String(nG) +
+				" -- " + StzJoinWith(xL, ", ") + " found no seat" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("a_guest_sits_once")
+	xO2.SetClaim("no name is seated at two tables")
+	xO2.SetOrder(64)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) { return _StScope(oDg, "Guest", "guest:") })
+	xO2.SetCounter(func(oDg) { return _StCounter(oDg, "guest:") })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		tG = StzStringSection(tSub, 7, Len(tSub))
+		oS = oDg.Substance()
+		tN = StzLower(ring_trim(oS.LabelOf(tG)))
+		xAg = oS.ObjectsOfType("Guest")
+		for i = 1 to Len(xAg)
+			if xAg[i] = tG  loop  end
+			if StzLower(ring_trim(oS.LabelOf(xAg[i]))) = tN
+				return [ false, "'" + _StName(oS, tG) + "' is seated at '" +
+					_StName(oS, "t" + String(oS.DataOf(tG, "table"))) + "' and again at '" +
+					_StName(oS, "t" + String(oS.DataOf(xAg[i], "table"))) + "' -- one guest, two seats" ]
+			end
+		end
+		return [ true, "" ]
+	})
+	vAo + xO2
+
+	xO3 = StzPlasticRule("kept_apart_are_apart")
+	xO3.SetClaim("two guests the host keeps apart do not share a table")
+	xO3.SetOrder(65)
+	xO3.SetReads([ "substance" ])
+	xO3.SetScope(func(oDg) { return _StScope(oDg, "Apart", "apart:") })
+	xO3.SetCounter(func(oDg) { return _StCounter(oDg, "apart:") })
+	xO3.SetClaimCheck(func(oDg, tSub) {
+		tP = StzStringSection(tSub, 7, Len(tSub))
+		oS = oDg.Substance()
+		xD = oS.Definitions()
+		for i = 1 to Len(xD)
+			if xD[i][1] != tP  loop  end
+			tA = String(xD[i][3][1])
+			tB = String(xD[i][3][2])
+			if oS.DataOf(tA, "table") = oS.DataOf(tB, "table")
+				return [ false, "'" + _StName(oS, tA) + "' and '" + _StName(oS, tB) +
+					"' are to be kept apart and sit together at '" +
+					_StName(oS, "t" + String(oS.DataOf(tA, "table"))) + "'" ]
+			end
+			return [ true, "" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO3
+
+	xO4 = StzPlasticRule("tables_stand_clear")
+	xO4.SetClaim("no two tables' seats meet")
+	xO4.SetOrder(66)
+	xO4.SetReads([ "substance" ])
+	xO4.SetScope(func(oDg) { return _StScope(oDg, "Table", "table:") })
+	xO4.SetCounter(func(oDg) { return _StCounter(oDg, "table:") })
+	xO4.SetClaimCheck(func(oDg, tSub) {
+		tT = StzStringSection(tSub, 7, Len(tSub))
+		oS = oDg.Substance()
+		xAt = oS.ObjectsOfType("Table")
+		for i = 1 to Len(xAt)
+			tOther = xAt[i]
+			if tOther = tT  loop  end
+			nDx = Abs(Float(oS.DataOf(tT, "mx")) - Float(oS.DataOf(tOther, "mx")))
+			nDy = Abs(Float(oS.DataOf(tT, "my")) - Float(oS.DataOf(tOther, "my")))
+			nNx = Float(oS.DataOf(tT, "reachx")) + Float(oS.DataOf(tOther, "reachx"))
+			nNy = Float(oS.DataOf(tT, "reachy")) + Float(oS.DataOf(tOther, "reachy"))
+			if Float(nDx) < Float(nNx) and Float(nDy) < Float(nNy)
+				# said along the axis they most nearly clear on
+				nD = nDx  nNeed = nNx
+				if (Float(nNy) - Float(nDy)) < (Float(nNx) - Float(nDx))  nD = nDy  nNeed = nNy  end
+				tMsg = "'" + _StName(oS, tT) + "' and '" + _StName(oS, tOther) + "' stand " + StzValueTextXT(nD, 1) +
+					" m apart and their seats need " + StzValueTextXT(nNeed, 1) + " m"
+				return [ false, tMsg ]
+			end
+		end
+		return [ true, "" ]
+	})
+	vAo + xO4
+
+	return vAo
+end

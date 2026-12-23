@@ -8,7 +8,7 @@ decimals(4)
 #
 # The window is the no-lake Arda: 0..5 E, 0..10 N, about 555 by 1,111 km.
 
-nOk = 0  nBad = 0
+$nOk = 0  $nBad = 0
 ? "=========================================================="
 ? " GE7b: a field -- density, contours, raster, ESRI grid"
 ? "=========================================================="
@@ -261,15 +261,15 @@ chk("NEGATIVE: a well-classed field of a measured window is SOUND",
 
 ? ""
 ? "=========================================================="
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 ? "=========================================================="
 
 func chk pcWhat, pbOk
 	if pbOk
-		nOk++
+		$nOk++
 		? "  ok   " + pcWhat
 	else
-		nBad++
+		$nBad++
 		? "  FAIL " + pcWhat
 	ok
 

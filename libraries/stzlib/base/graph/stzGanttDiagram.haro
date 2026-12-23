@@ -1,0 +1,630 @@
+#=====================================================================#
+#  STZGANTTDIAGRAM -- DN14: a Gantt chart is a picture whose every     #
+#  position is a datum, and whose every rule is about TIME             #
+#=====================================================================#
+/*
+	THE CHEAPEST DOMAIN THE PLANE CAN TAKE, and it was chosen for that
+	after the molecule, which was the dearest. A molecule's positions are
+	solved; a Gantt's are computed. A task starts on a day and ends on a
+	day, a lane is a row, and every pixel follows from those three numbers
+	by arithmetic. Nothing is minted as an unknown, the solver reports
+	"nothing to lay out", and the picture is still a mathematical diagram:
+	it answers Fact(), carries marks, sits in a storyboard, is judged by
+	the one gate, and renders through Rendition() like everything else.
+	The dot domain -- Sierpinski, the Brownian walks -- is the precedent:
+	shapes drawn from data through expressions, and no constraint.
+
+	WHAT A GANTT IS HERE:
+
+	    DOMAIN     Task, with Milestone as a subtype (a task of no
+	               duration, drawn as a diamond); Dependency(Task, Task),
+	               the arrow from one task's end to another's start; and
+	               Tick, a day the axis names.
+
+	    SUBSTANCE  built from a list of tasks -- [ name, start, finish ]
+	               or [ name, start, finish, lane ] -- and a list of
+	               dependencies by name. The builder assigns lanes, maps
+	               days to pixels, chooses the axis step so the axis has
+	               ten ticks or fewer, and puts every number on its object
+	               as data: start and finish in DAYS for the rules and the
+	               facts, x0, x1 and y in PIXELS for the style.
+
+	    STYLE      a bar per task in the primary colour, its name in the
+	               left column; a diamond per milestone; an elbow arrow per
+	               dependency, leaving the predecessor's end and entering
+	               the successor's start; a faint vertical per tick with
+	               its day above the chart.
+
+	WHAT THE DOMAIN OWES THE GATE, and it is the reason to draw a Gantt
+	at all: the mistakes people make in one are about time, and none of
+	them is visible in a drawing that simply draws what it is given.
+	Three rules read the substance and recount:
+
+	    dependency_forward_in_time   a successor may not start before its
+	                                 predecessor ends
+	    task_ends_after_it_starts    a task's finish is not before its start
+	    lane_not_double_booked       two tasks on one lane do not overlap
+
+	Each names the tasks by the names the author gave them and says by
+	how many days, and each registers itself into the math governance from
+	this file, as the chemistry rules do.
+
+	WHAT IS SAID PLAINLY: days are numbers, not dates -- day 0 is whatever
+	the author says it is, and a calendar is a labelling this item does
+	not do. Percent complete, critical path, resources beyond a lane, and
+	dependency kinds other than finish-to-start are not here.
+*/
+
+StzRegisterMathRuleSet("gantt", StzGanttRuleSet())
+
+#---------------------------------------------------------------------#
+#  THE DOMAIN                                                          #
+#---------------------------------------------------------------------#
+
+func StzGanttDomain
+	oO = new stzMathDomain("gantt")
+	oO.AddType("Task")
+	oO.AddSubtype("Milestone", "Task")
+	oO.AddType("Dependency")
+	oO.AddConstructor("Dependency", [ "Task", "Task" ])
+	oO.AddType("Tick")
+	# a task that is not the first on its lane carries its name over its
+	# bar rather than in the column, where the lane's first task's name is
+	oO.AddPredicate("OverBar", [ "Task" ])
+	# THE THREE ROUTES A LINK CAN TAKE, decided by the builder, which sees
+	# every bar: Straight along one lane; Roomy, out and down and in, when
+	# the successor starts far enough after the vertical column; Tight,
+	# through the gap between lanes and in from the left, when it does not
+	oO.AddPredicate("Straight", [ "Dependency" ])
+	oO.AddPredicate("Roomy", [ "Dependency" ])
+	oO.AddPredicate("Tight", [ "Dependency" ])
+	# A FAULT IS DRAWN, NOT HIDDEN. A task that finishes before it starts
+	# had a bar of negative width and drew nothing; two tasks double-booked
+	# on a lane left a one-pixel seam where the later bar's edge crossed the
+	# earlier. The builder marks both so the style can show them -- the
+	# RULES still judge them from the days, and the gate holds the marks to
+	# the verdicts.
+	oO.AddPredicate("Reversed", [ "Task" ])
+	oO.AddPredicate("Clashing", [ "Task" ])
+	return oO
+end
+# the paper: a fixed width, a height that follows the lanes
+# THE HOUSE TYPE SIZE. This drew its labels at 11 to 13 points, which the
+# Principal has called unreadable once per domain: "as usual, text is very
+# small". The type is raised to the catalogue's own scale and every paired
+# dimension -- the paper, the margins, the pitches -- is raised with it,
+# because raising type on a sheet sized for smaller type only moves the
+# problem into the collisions the rules then report.
+func StzGanttWidth
+	return 1120
+end
+func StzGanttLeftColumn
+	return 265
+end
+func StzGanttRowHeight
+	return 52
+end
+func StzGanttTop
+	return 64
+end
+func StzGanttHeightFor(pnLanes)
+	return Float(StzGanttTop()) + (Float(pnLanes) * Float(StzGanttRowHeight())) + 30.0f
+end
+#---------------------------------------------------------------------#
+#  THE SUBSTANCE, FROM TASKS AND DEPENDENCIES                          #
+#---------------------------------------------------------------------#
+
+# paTasks: [ name, start, finish ] or [ name, start, finish, lane ] each,
+# days as numbers; a task whose finish equals its start is a Milestone.
+# paDeps: [ fromName, toName ] each. Lanes are 1-based; a task given none
+# takes the next free lane in order.
+#
+# Objects are t1..tN, d1..dM, k1..kK; a task's LABEL is the name given.
+func StzGanttFromTasks(pxTasks, pxDeps)
+	oS = new stzMathSubstance(StzGanttDomain())
+	nT = Len(pxTasks)
+	if nT = 0
+		StzRaise("StzGanttFromTasks: a Gantt needs at least one task.")
+	end
+	nMin = pxTasks[1][2]
+	nMax = pxTasks[1][3]
+	nLanes = 0
+	xLane = []
+	for i = 1 to nT
+		xA = pxTasks[i]
+		if Len(xA) < 3 or not IsNumber(xA[2]) or not IsNumber(xA[3])
+			StzRaise("StzGanttFromTasks: task " + String(i) + " needs a name, a start day and a finish day.")
+		end
+		nL = 0
+		if Len(xA) >= 4 and IsNumber(xA[4])  nL = xA[4]  end
+		if Float(nL) < 1.0f
+			nLanes = Float(nLanes) + 1.0f
+			nL = nLanes
+		elseif Float(nL) > Float(nLanes)
+			nLanes = nL
+		end
+		xLane + nL
+		if Float(xA[2]) < Float(nMin)  nMin = xA[2]  end
+		if Float(xA[3]) > Float(nMax)  nMax = xA[3]  end
+		if Float(xA[2]) > Float(nMax)  nMax = xA[2]  end
+		if Float(xA[3]) < Float(nMin)  nMin = xA[3]  end
+	end
+	nSpan = Float(nMax) - Float(nMin)
+	if Float(nSpan) < 1.0f  nSpan = 1  end
+
+	# days to pixels: the chart area is the paper less the name column and
+	# a right margin, and a day is its share of that
+	nX0 = StzGanttLeftColumn()
+	nK = Float(StzGanttWidth() - nX0 - 40) / Float(nSpan)
+	xSeen = []
+	for i = 1 to nT
+		xA = pxTasks[i]
+		tT = "Task"
+		if StzNumbersAreEqual(xA[2], xA[3])  tT = "Milestone"  end
+		oS.Declare(tT, "t" + String(i))
+		oS.Label("t" + String(i), String(xA[1]))
+		# THE COLUMN NAMES THE LANE'S FIRST TASK; every later task on that
+		# lane is named over its own bar. Two names in one column cell were
+		# the first thing the gate found in a shared lane.
+		bFirst = true
+		for j = 1 to Len(xSeen)
+			if StzNumbersAreEqual(xSeen[j], xLane[i])  bFirst = false  end
+		end
+		if bFirst
+			xSeen + xLane[i]
+		else
+			oS.Assert("OverBar", [ "t" + String(i) ])
+		end
+		oS.SetData("t" + String(i), "start", xA[2])
+		oS.SetData("t" + String(i), "finish", xA[3])
+		oS.SetData("t" + String(i), "lane", xLane[i])
+		oS.SetData("t" + String(i), "x0", Float(nX0) + (Float(xA[2]) - Float(nMin)) * nK)
+		oS.SetData("t" + String(i), "x1", Float(nX0) + (Float(xA[3]) - Float(nMin)) * nK)
+		oS.SetData("t" + String(i), "y", Float(StzGanttTop()) + (Float(xLane[i]) - 0.5f) * Float(StzGanttRowHeight()))
+		# WHERE AN ARROW ENTERS AND LEAVES: a bar's two ends; a milestone's
+		# diamond is ten wide either side of its day, so its tips
+		nIn = Float(nX0) + (Float(xA[2]) - Float(nMin)) * nK
+		nOut = Float(nX0) + (Float(xA[3]) - Float(nMin)) * nK
+		if tT = "Milestone"  nIn = Float(nIn) - 10.0f  nOut = Float(nOut) + 10.0f  end
+		oS.SetData("t" + String(i), "xin", nIn)
+		oS.SetData("t" + String(i), "xout", nOut)
+	end
+
+	# THE FAULTS, MARKED FOR THE DRAWING: a task whose finish is before its
+	# start, and every task that overlaps another on its lane
+	for i = 1 to nT
+		if Float(pxTasks[i][3]) < Float(pxTasks[i][2])  oS.Assert("Reversed", [ "t" + String(i) ])  end
+		for j = 1 to nT
+			if j = i or not StzNumbersAreEqual(xLane[j], xLane[i])  loop  end
+			if Float(pxTasks[i][2]) < Float(pxTasks[j][3]) and Float(pxTasks[j][2]) < Float(pxTasks[i][3])
+				oS.Assert("Clashing", [ "t" + String(i) ])
+				exit
+			end
+		end
+	end
+
+	# dependencies, by the names the author used
+	nD = Len(pxDeps)
+	for k = 1 to nD
+		tA = _GtTaskNamed(pxTasks, pxDeps[k][1])
+		tB = _GtTaskNamed(pxTasks, pxDeps[k][2])
+		if tA = "" or tB = ""
+			StzRaise("StzGanttFromTasks: dependency " + String(k) + " names a task that is not " +
+				"in the list -- '" + pxDeps[k][1] + "' to '" + pxDeps[k][2] + "'.")
+		end
+		if tA = tB
+			StzRaise("StzGanttFromTasks: '" + pxDeps[k][1] + "' cannot depend on itself.")
+		end
+		oS.Define("d" + String(k), "Dependency", [ tA, tB ])
+		oS.Label("d" + String(k), "")
+		_GtRoute(oS, "d" + String(k), tA, tB)
+	end
+
+	# THE AXIS: a step that gives ten ticks or fewer, from the usual
+	# ladder, and a tick on every multiple of it inside the span
+	nStep = _GtStepFor(nSpan)
+	nFirst = Ceil(Float(nMin) / Float(nStep)) * nStep
+	nK2 = 0
+	for xT = nFirst to nMax step nStep
+		nK2++
+		oS.Declare("Tick", "k" + String(nK2))
+		oS.Label("k" + String(nK2), "d" + String(xT))
+		oS.SetData("k" + String(nK2), "t", xT)
+		oS.SetData("k" + String(nK2), "x", Float(nX0) + (Float(xT) - Float(nMin)) * nK)
+		oS.SetData("k" + String(nK2), "y0", StzGanttTop() - 14)
+		oS.SetData("k" + String(nK2), "y1", Float(StzGanttTop()) + (Float(nLanes) * Float(StzGanttRowHeight())) + 6.0f)
+	end
+	return oS
+end
+# the lanes a substance uses: the largest lane datum on any task
+func StzGanttLanesOf(poSubstance)
+	xAc = poSubstance.ObjectsOfType("Task")
+	nN = 0
+	for i = 1 to Len(xAc)
+		if Float(poSubstance.DataOf(xAc[i], "lane")) > Float(nN)  nN = poSubstance.DataOf(xAc[i], "lane")  end
+	end
+	return nN
+end
+# THE ROUTE OF ONE LINK, AS DATA. The builder sees every bar, so it is the
+# one that can promise a link never crosses one: the vertical column is
+# pushed right of every bar on a lane between the two tasks that would
+# stand in its way, and the successor is entered from the left along its
+# own lane. Three shapes of route, each a polyline the style draws with a
+# small arc at every turn:
+#
+#   Straight  same lane, successor after: one segment
+#   Roomy     the successor starts at least twenty pixels past the
+#             column: out, down the column, and in -- four points
+#   Tight     it does not (touching, overlapping, backwards, or a
+#             milestone): out, down the column to the gap between lanes
+#             on the successor's side, along the gap to twenty short of
+#             the successor, down into its lane, and in -- six points
+#
+# The corner arc's radius is five, or half the shorter segment where a
+# segment is shorter than ten. Segments are stored shortened to the arcs'
+# tangent points; the arc is stored as its two tangents and its midpoint.
+func _GtRoute(poS, ptD, ptA, ptB)
+	nAx = poS.DataOf(ptA, "xout")  nAy = poS.DataOf(ptA, "y")
+	nBx = poS.DataOf(ptB, "xin")   nBy = poS.DataOf(ptB, "y")  nBo = poS.DataOf(ptB, "xout")
+	nLa = poS.DataOf(ptA, "lane")  nLb = poS.DataOf(ptB, "lane")
+	nDir = 1
+	if Float(nBy) < Float(nAy)  nDir = -1  end
+
+	# the bars the column must not cross: every task on a lane strictly
+	# between the two, and on the successor's lane before the successor
+	xAvoid = []
+	xAc = poS.ObjectsOfType("Task")
+	for i = 1 to Len(xAc)
+		tT = xAc[i]
+		if tT = ptA or tT = ptB  loop  end
+		nL = poS.DataOf(tT, "lane")
+		bBetween = (Float(nL) > Float(nLa) and Float(nL) < Float(nLb)) or (Float(nL) < Float(nLa) and Float(nL) > Float(nLb))
+		if bBetween or StzNumbersAreEqual(nL, nLb)
+			xAvoid + [ poS.DataOf(tT, "xin"), poS.DataOf(tT, "xout") ]
+		end
+	end
+	nVx = Float(nAx) + 8.0f
+	for xAss = 1 to 40
+		bMoved = false
+		for i = 1 to Len(xAvoid)
+			if Float(nVx) >= Float(xAvoid[i][1]) - 6.0f and Float(nVx) <= Float(xAvoid[i][2]) + 6.0f
+				nVx = Float(xAvoid[i][2]) + 8.0f
+				bMoved = true
+			end
+		end
+		if not bMoved  exit  end
+	end
+
+	xP = []
+	if StzNumbersAreEqual(nLa, nLb) and Float(nBx) > Float(nAx) + 14.0f
+		poS.Assert("Straight", [ ptD ])
+		xP = [ [ nAx, nAy ], [ Float(nBx) - 1.0f, nBy ] ]
+	elseif Float(nBx) >= Float(nVx) + 20.0f
+		poS.Assert("Roomy", [ ptD ])
+		xP = [ [ nAx, nAy ], [ nVx, nAy ], [ nVx, nBy ], [ Float(nBx) - 1.0f, nBy ] ]
+	else
+		poS.Assert("Tight", [ ptD ])
+		nYm = Float(nBy) - Float(nDir * 17)
+		if StzNumbersAreEqual(nLa, nLb)  nYm = Float(nBy) - 17.0f  end
+		nEx = Float(nBx) - 20.0f
+		xP = [ [ nAx, nAy ], [ nVx, nAy ], [ nVx, nYm ], [ nEx, nYm ],
+		         [ nEx, nBy ], [ Float(nBx) - 1.0f, nBy ] ]
+	end
+
+	# segments shortened to the tangent points, and the arcs between
+	nP = Len(xP)
+	poS.SetData(ptD, "n", nP)
+	xR = []
+	for j = 1 to nP
+		xR + 0
+	end
+	for j = 2 to nP - 1
+		nL1 = _GtLen(xP[j - 1], xP[j])
+		nL2 = _GtLen(xP[j], xP[j + 1])
+		nR = 5
+		if Float(nL1) / 2.0f < Float(nR)  nR = Float(nL1) / 2.0f  end
+		if Float(nL2) / 2.0f < Float(nR)  nR = Float(nL2) / 2.0f  end
+		xR[j] = nR
+	end
+	for j = 1 to nP - 1
+		xU = _GtUnit(xP[j], xP[j + 1])
+		nX1 = Float(xP[j][1]) + (Float(xR[j]) * Float(xU[1]))
+		nY1 = Float(xP[j][2]) + (Float(xR[j]) * Float(xU[2]))
+		nX2 = Float(xP[j + 1][1]) - (Float(xR[j + 1]) * Float(xU[1]))
+		nY2 = Float(xP[j + 1][2]) - (Float(xR[j + 1]) * Float(xU[2]))
+		poS.SetData(ptD, "s" + String(j) + "x1", nX1)  poS.SetData(ptD, "s" + String(j) + "y1", nY1)
+		poS.SetData(ptD, "s" + String(j) + "x2", nX2)  poS.SetData(ptD, "s" + String(j) + "y2", nY2)
+	end
+	for j = 2 to nP - 1
+		xUa = _GtUnit(xP[j], xP[j - 1])
+		xUb = _GtUnit(xP[j], xP[j + 1])
+		nR = xR[j]
+		tC = "c" + String((j - 1))
+		poS.SetData(ptD, tC + "ax", Float(xP[j][1]) + (Float(nR) * Float(xUa[1])))
+		poS.SetData(ptD, tC + "ay", Float(xP[j][2]) + (Float(nR) * Float(xUa[2])))
+		# the arc's midpoint: where a quarter circle inscribed in the
+		# corner passes, 1 - 1/sqrt(2) of the radius along both tangents
+		poS.SetData(ptD, tC + "mx", Float(xP[j][1]) + 0.2929f * Float(nR) * (Float(xUa[1]) + Float(xUb[1])))
+		poS.SetData(ptD, tC + "my", Float(xP[j][2]) + 0.2929f * Float(nR) * (Float(xUa[2]) + Float(xUb[2])))
+		poS.SetData(ptD, tC + "bx", Float(xP[j][1]) + (Float(nR) * Float(xUb[1])))
+		poS.SetData(ptD, tC + "by", Float(xP[j][2]) + (Float(nR) * Float(xUb[2])))
+	end
+end
+func _GtLen(xPa, xPb)
+	return Sqrt(((Float(xPb[1]) - Float(xPa[1])) * (Float(xPb[1]) - Float(xPa[1]))) + ((Float(xPb[2]) - Float(xPa[2])) * (Float(xPb[2]) - Float(xPa[2]))))
+end
+func _GtUnit(xPa, xPb)
+	xN = _GtLen(xPa, xPb)
+	if Float(xN) < 0.000001f  return [ 0, 0 ]  end
+	return [ (Float(xPb[1]) - Float(xPa[1])) / Float(xN), (Float(xPb[2]) - Float(xPa[2])) / Float(xN) ]
+end
+func _GtTaskNamed(pxTasks, ptName)
+	xC = StzLower(ring_trim(String(ptName)))
+	for i = 1 to Len(pxTasks)
+		if StzLower(ring_trim(String(pxTasks[i][1]))) = xC  return "t" + String(i)  end
+	end
+	return ""
+end
+func _GtStepFor(pnSpan)
+	xA = [ 1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000 ]
+	for i = 1 to Len(xA)
+		if Float(pnSpan) / Float(xA[i]) <= 10.0f  return xA[i]  end
+	end
+	return 1000
+end
+#---------------------------------------------------------------------#
+#  THE STYLE -- no constraint, no unknown, every position a datum      #
+#---------------------------------------------------------------------#
+
+func StzGanttStyle(pnLanes)
+	return StzGanttStyleXT(pnLanes, true)
+end
+# pbGuides: whether the tick lines are declared GUIDES -- furniture the
+# name rules read past. TRUE is the chart; FALSE exists so the gate can
+# stand on the boundary: the same picture with its gridlines as ink has a
+# name on one, and says so.
+func StzGanttStyleXT(pnLanes, pbGuides)
+	nG = 0
+	if pbGuides  nG = 1  end
+	oO = new stzMathStyle()
+	oO.SetCanvas(StzGanttWidth(), StzGanttHeightFor(pnLanes))
+	oO.SetMargin(10)
+	# A TICK is a faint vertical through the chart and its day above it.
+	# The line is a GUIDE: a name over a bar must cross one, since no place
+	# in the chart is free of gridlines, and a gridline carries no meaning
+	# a name could hide -- so it is drawn, and the rules read past it.
+	# The day is in NEUTRAL, not muted: muted measures 2.85:1 against the
+	# light paper and the gate holds every name to 3:1 -- a label that is
+	# furniture is still a label somebody reads. Its size is what says it
+	# is furniture.
+	oO.ForAll("Tick k", [
+		[ :shape, "k.icon", :line, [ [:x1, "k.x"], [:y1, "k.y0"], [:x2, "k.x"], [:y2, "k.y1"],
+		                             [:stroke, [ :alpha, "muted", 0.35f ]], [:strokewidth, 1],
+		                             [:guide, nG] ] ],
+		[ :shape, "k.text", :text, [ [:cx, "k.x"], [:cy, "k.y0 - 10"], [:size, 17],
+		                             [:fill, "neutral"] ] ] ])
+	# A TASK is a bar from its start to its finish on its lane, and its
+	# name in the column to the left, right-aligned against the column's
+	# edge -- the name's own width is a measured number, so its centre is
+	# an expression like everything else here.
+	oO.ForAll("Task t", [
+		[ :shape, "t.bar", :rect, [ [:cx, "(t.x0 + t.x1) / 2"], [:cy, "t.y"],
+		                            [:w, "abs(t.x1 - t.x0)"], [:h, 18],
+		                            [:fill, "primary"], [:stroke, "background"], [:strokewidth, 1] ] ],
+		[ :shape, "t.text", :text, [ [:cx, "170 - 12 - t.text.w / 2"], [:cy, "t.y"], [:size, 20],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	# (the ticks are minted first, so a bar paints over a tick line without
+	# a layer term -- which could not name the tick from this selector)
+	# A FAULT IS DRAWN. A reversed task is a bar between its two days in the
+	# colour that says "wrong", where it used to draw nothing; a task
+	# double-booked on its lane keeps its bar and takes a red edge, so the
+	# overlap is a red seam rather than a white one.
+	oO.ForAllWhere("Task t", "Reversed(t)", [
+		[ :delete, "t.bar" ],
+		[ :shape, "t.bar", :rect, [ [:cx, "(t.x0 + t.x1) / 2"], [:cy, "t.y"],
+		                            [:w, "abs(t.x1 - t.x0)"], [:h, 18],
+		                            [:fill, "danger"], [:stroke, "background"], [:strokewidth, 1] ] ] ])
+	oO.ForAllWhere("Task t", "Clashing(t)", [
+		[ :delete, "t.bar" ],
+		[ :shape, "t.bar", :rect, [ [:cx, "(t.x0 + t.x1) / 2"], [:cy, "t.y"],
+		                            [:w, "abs(t.x1 - t.x0)"], [:h, 18],
+		                            [:fill, "primary"], [:stroke, "danger"], [:strokewidth, 2] ] ] ])
+	# A LATER TASK ON A SHARED LANE is named INSIDE its own bar, smaller, in
+	# whichever of black and white reads on the bar. Inside, not above: the
+	# gap above a bar is where a dependency's run between lanes goes, and a
+	# name there sat two pixels from it.
+	oO.ForAllWhere("Task t", "OverBar(t)", [
+		[ :delete, "t.text" ],
+		[ :shape, "t.text", :text, [ [:cx, "(t.x0 + t.x1) / 2"], [:cy, "t.y"], [:size, 17],
+		                             [:fill, [ :on, "t.bar" ]] ] ],
+		[ :layer, "t.text", :above, "t.bar" ] ])
+	# A MILESTONE has no length to draw: a diamond on its day, in the
+	# colour that says "look here"
+	oO.ForAll("Milestone m", [
+		[ :delete, "m.bar" ],
+		[ :shape, "m.bar", :poly, [ [:n, 4],
+		    [:x1, "m.x0"], [:y1, "m.y - 10"], [:x2, "m.x0 + 10"], [:y2, "m.y"],
+		    [:x3, "m.x0"], [:y3, "m.y + 10"], [:x4, "m.x0 - 10"], [:y4, "m.y"],
+		    [:fill, "danger"], [:stroke, "background"], [:strokewidth, 1] ] ] ])
+	# A DEPENDENCY IS A STAIRCASE THAT ALWAYS ENTERS FROM THE LEFT: out of
+	# the predecessor's end by eight, along to the boundary between lanes
+	# on the successor's side, across that boundary to eight short of the
+	# successor's start, down or up into its lane, and in with a head that
+	# points right. The first version turned into the successor's lane at
+	# once and ran straight to its start; for a task starting the day its
+	# predecessor ends -- the commonest case -- that run went LEFT, the
+	# head pointed backwards and lay on the bar, and the Principal saw
+	# both. A dependency that runs backwards in time is drawn by the same
+	# route -- its crossing along the boundary runs left, visibly -- and
+	# the rule says so in words. The side of the successor the boundary is
+	# on is a sign the tape computes without a branch.
+	# THE ROUTE IS DATA, THE STYLE DRAWS IT: the builder chose the polyline,
+	# pushed its column clear of every bar, and stored each segment
+	# shortened to the arcs' tangents and each arc as three points. The
+	# head is on the last segment, which always runs rightwards into the
+	# successor. Three route kinds, three fixed sets of shapes.
+	oO.ForAllWhere("Dependency d; Task a; Task b", "d := Dependency(a, b); Straight(d)", [
+		[ :shape, "d.icon", :line, [ [:x1, "d.s1x1"], [:y1, "d.s1y1"], [:x2, "d.s1x2"], [:y2, "d.s1y2"],
+		                             [:stroke, "neutral"], [:strokewidth, 1.5f], [:arrow, "end"] ] ] ])
+	oO.ForAllWhere("Dependency d; Task a; Task b", "d := Dependency(a, b); Roomy(d)", [
+		[ :shape, "d.s1", :line, [ [:x1, "d.s1x1"], [:y1, "d.s1y1"], [:x2, "d.s1x2"], [:y2, "d.s1y2"],
+		                           [:stroke, "neutral"], [:strokewidth, 1.5f] ] ],
+		[ :shape, "d.s2", :line, [ [:x1, "d.s2x1"], [:y1, "d.s2y1"], [:x2, "d.s2x2"], [:y2, "d.s2y2"],
+		                           [:stroke, "neutral"], [:strokewidth, 1.5f] ] ],
+		[ :shape, "d.icon", :line, [ [:x1, "d.s3x1"], [:y1, "d.s3y1"], [:x2, "d.s3x2"], [:y2, "d.s3y2"],
+		                             [:stroke, "neutral"], [:strokewidth, 1.5f], [:arrow, "end"] ] ],
+		[ :shape, "d.c1", :spline, [ [:n, 3], [:x1, "d.c1ax"], [:y1, "d.c1ay"], [:x2, "d.c1mx"], [:y2, "d.c1my"],
+		                             [:x3, "d.c1bx"], [:y3, "d.c1by"], [:stroke, "neutral"], [:strokewidth, 1.5f] ] ],
+		[ :shape, "d.c2", :spline, [ [:n, 3], [:x1, "d.c2ax"], [:y1, "d.c2ay"], [:x2, "d.c2mx"], [:y2, "d.c2my"],
+		                             [:x3, "d.c2bx"], [:y3, "d.c2by"], [:stroke, "neutral"], [:strokewidth, 1.5f] ] ] ])
+	oO.ForAllWhere("Dependency d; Task a; Task b", "d := Dependency(a, b); Tight(d)", [
+		[ :shape, "d.s1", :line, [ [:x1, "d.s1x1"], [:y1, "d.s1y1"], [:x2, "d.s1x2"], [:y2, "d.s1y2"],
+		                           [:stroke, "neutral"], [:strokewidth, 1.5f] ] ],
+		[ :shape, "d.s2", :line, [ [:x1, "d.s2x1"], [:y1, "d.s2y1"], [:x2, "d.s2x2"], [:y2, "d.s2y2"],
+		                           [:stroke, "neutral"], [:strokewidth, 1.5f] ] ],
+		[ :shape, "d.s3", :line, [ [:x1, "d.s3x1"], [:y1, "d.s3y1"], [:x2, "d.s3x2"], [:y2, "d.s3y2"],
+		                           [:stroke, "neutral"], [:strokewidth, 1.5f] ] ],
+		[ :shape, "d.s4", :line, [ [:x1, "d.s4x1"], [:y1, "d.s4y1"], [:x2, "d.s4x2"], [:y2, "d.s4y2"],
+		                           [:stroke, "neutral"], [:strokewidth, 1.5f] ] ],
+		[ :shape, "d.icon", :line, [ [:x1, "d.s5x1"], [:y1, "d.s5y1"], [:x2, "d.s5x2"], [:y2, "d.s5y2"],
+		                             [:stroke, "neutral"], [:strokewidth, 1.5f], [:arrow, "end"] ] ],
+		[ :shape, "d.c1", :spline, [ [:n, 3], [:x1, "d.c1ax"], [:y1, "d.c1ay"], [:x2, "d.c1mx"], [:y2, "d.c1my"],
+		                             [:x3, "d.c1bx"], [:y3, "d.c1by"], [:stroke, "neutral"], [:strokewidth, 1.5f] ] ],
+		[ :shape, "d.c2", :spline, [ [:n, 3], [:x1, "d.c2ax"], [:y1, "d.c2ay"], [:x2, "d.c2mx"], [:y2, "d.c2my"],
+		                             [:x3, "d.c2bx"], [:y3, "d.c2by"], [:stroke, "neutral"], [:strokewidth, 1.5f] ] ],
+		[ :shape, "d.c3", :spline, [ [:n, 3], [:x1, "d.c3ax"], [:y1, "d.c3ay"], [:x2, "d.c3mx"], [:y2, "d.c3my"],
+		                             [:x3, "d.c3bx"], [:y3, "d.c3by"], [:stroke, "neutral"], [:strokewidth, 1.5f] ] ],
+		[ :shape, "d.c4", :spline, [ [:n, 3], [:x1, "d.c4ax"], [:y1, "d.c4ay"], [:x2, "d.c4mx"], [:y2, "d.c4my"],
+		                             [:x3, "d.c4bx"], [:y3, "d.c4by"], [:stroke, "neutral"], [:strokewidth, 1.5f] ] ] ])
+	return oO
+end
+# the whole picture in one call: substance, a style sized to its lanes,
+# and the diagram
+func StzGanttDiagram(pxFont, pxTasks, pxDeps)
+	oS = StzGanttFromTasks(pxTasks, pxDeps)
+	oO = new stzMathDiagram(StzGanttDomain(), oS, StzGanttStyle(StzGanttLanesOf(oS)))
+	if IsObject(pxFont)  oO.SetFont(pxFont, 13)  end
+	return oO
+end
+#---------------------------------------------------------------------#
+#  THE RULES, INTO THE ONE GATE -- every one about time                #
+#---------------------------------------------------------------------#
+
+func _GtIsGantt(pxDg)
+	if not IsObject(pxDg)  return false  end
+	if StzLower(ClassName(pxDg)) != "stzmathdiagram"  return false  end
+	return StzLower(String(pxDg.Substance().DomainQ().Name_())) = "gantt"
+end
+# the scope of every gantt rule: a picture's objects of one type when it
+# is a gantt; the counter: every object of a math picture that is not
+func _GtScope(poDg, ptType, ptPrefix)
+	xR = []
+	if not _GtIsGantt(poDg)  return xR  end
+	xAc = poDg.Substance().ObjectsOfType(ptType)
+	for i = 1 to Len(xAc)  xR + (ptPrefix + xAc[i])  end
+	return xR
+end
+func _GtCounter(pxDg, ptPrefix)
+	xR = []
+	if not IsObject(pxDg) or _GtIsGantt(pxDg)  return xR  end
+	if StzLower(ClassName(pxDg)) != "stzmathdiagram"  return xR  end
+	xAc = pxDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  xR + (ptPrefix + xAc[i])  end
+	return xR
+end
+func _GtName(poS, ptObj)
+	xC = poS.LabelOf(ptObj)
+	if StzIsTrue(StzIsNullValue(xC))  xC = ptObj  end
+	return xC
+end
+func _GtDays(xPn)
+	if StzNumbersAreEqual(xPn, 1)  return "1 day"  end
+	return StzFactNumText(xPn) + " days"
+end
+func StzGanttRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("dependency_forward_in_time")
+	xO1.SetClaim("a successor does not start before its predecessor ends")
+	xO1.SetOrder(50)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _GtScope(oDg, "Dependency", "dep:") })
+	xO1.SetCounter(func(oDg) { return _GtCounter(oDg, "dep:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		tD = StzStringSection(tSub, 5, Len(tSub))
+		oS = oDg.Substance()
+		xD = oS.Definitions()
+		for i = 1 to Len(xD)
+			if xD[i][1] != tD  loop  end
+			tA = String(xD[i][3][1])
+			tB = String(xD[i][3][2])
+			nEnd = oS.DataOf(tA, "finish")
+			nStart = oS.DataOf(tB, "start")
+			if Float(nStart) < Float(nEnd)
+				return [ false, "'" + _GtName(oS, tB) + "' starts on day " +
+					StzFactNumText(nStart) + ", " + _GtDays(Float(nEnd) - Float(nStart)) +
+					" before '" + _GtName(oS, tA) + "' ends on day " +
+					StzFactNumText(nEnd) + " -- the arrow runs backwards in time" ]
+			end
+			return [ true, "" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("task_ends_after_it_starts")
+	xO2.SetClaim("no task finishes before it starts")
+	xO2.SetOrder(51)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) { return _GtScope(oDg, "Task", "task:") })
+	xO2.SetCounter(func(oDg) { return _GtCounter(oDg, "task:") })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		tT = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		nS = oS.DataOf(tT, "start")
+		nF = oS.DataOf(tT, "finish")
+		if Float(nF) < Float(nS)
+			return [ false, "'" + _GtName(oS, tT) + "' finishes on day " +
+				StzFactNumText(nF) + ", " + _GtDays(Float(nS) - Float(nF)) + " before it starts on day " +
+				StzFactNumText(nS) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO2
+
+	xO3 = StzPlasticRule("lane_not_double_booked")
+	xO3.SetClaim("two tasks on one lane do not overlap in time")
+	xO3.SetOrder(52)
+	xO3.SetReads([ "substance" ])
+	xO3.SetScope(func(oDg) { return _GtScope(oDg, "Task", "task:") })
+	xO3.SetCounter(func(oDg) { return _GtCounter(oDg, "task:") })
+	xO3.SetClaimCheck(func(oDg, tSub) {
+		tT = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		nS = oS.DataOf(tT, "start")
+		nF = oS.DataOf(tT, "finish")
+		nL = oS.DataOf(tT, "lane")
+		xAc = oS.ObjectsOfType("Task")
+		for i = 1 to Len(xAc)
+			tOther = xAc[i]
+			if tOther = tT  loop  end
+			if not StzNumbersAreEqual(oS.DataOf(tOther, "lane"), nL)  loop  end
+			nS2 = oS.DataOf(tOther, "start")
+			nF2 = oS.DataOf(tOther, "finish")
+			# an overlap of positive length: touching ends are not one
+			if Float(nS) < Float(nF2) and Float(nS2) < Float(nF)
+				nLo = nS
+				if Float(nS2) > Float(nLo)  nLo = nS2  end
+				nHi = nF
+				if Float(nF2) < Float(nHi)  nHi = nF2  end
+				return [ false, "'" + _GtName(oS, tT) + "' and '" + _GtName(oS, tOther) +
+					"' share lane " + StzValueText(nL) + " and overlap by " + _GtDays(Float(nHi) - Float(nLo)) +
+					", from day " + StzFactNumText(nLo) + " to day " + StzFactNumText(nHi) ]
+			end
+		end
+		return [ true, "" ]
+	})
+	vAo + xO3
+
+	return vAo
+end

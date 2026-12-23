@@ -10,7 +10,7 @@ decimals(4)
 # by ten of latitude on the equator, about 555 km by 1,111 km. Big enough that
 # a cluster of 20 km radius is a cluster and not the whole country.
 
-nOk = 0  nBad = 0
+$nOk = 0  $nBad = 0
 ? "=========================================================="
 ? " GE7a: a point pattern and its window"
 ? "=========================================================="
@@ -185,15 +185,15 @@ chk("NEGATIVE: five hundred points inside their window report nothing at all",
 
 ? ""
 ? "=========================================================="
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 ? "=========================================================="
 
 func chk pcWhat, pbOk
 	if pbOk
-		nOk++
+		$nOk++
 		? "  ok   " + pcWhat
 	else
-		nBad++
+		$nBad++
 		? "  FAIL " + pcWhat
 	ok
 

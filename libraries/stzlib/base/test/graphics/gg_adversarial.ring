@@ -40,13 +40,13 @@ load "gg_network_scenes.ring"
 ---------------------------------------------------------------------------*/
 
 decimals(2)
-nOk = 0  nBad = 0  nSecClock = 0
-nCf77Seq = 0
+$nOk = 0  $nBad = 0  $nSecClock = 0
+$nCf77Seq = 0
 
 # A guard section declares which plan item it discharges, so the plan's
 # status table is GENERATED from the suite rather than remembered beside
 # it. The declaration sits inside the section that proves the thing.
-aDischarged = []  cCurSecKey = ""
+$aDischarged = []  $cCurSecKey = ""
 
 # THIS SUITE IS ITS OWN FAST PATH -- 20 seconds for every section, so
 # there is nothing to scope away and no skipping to disclose. It was
@@ -567,7 +567,7 @@ sec("-- 11. An edge label reaches the PICTURE --------------------")
 # were right.
 #---------------------------------------------------------------------------
 
-EFONT = new stzFont("C:/Windows/Fonts/segoeui.ttf")
+$EFONT = new stzFont("C:/Windows/Fonts/segoeui.ttf")
 oEL = new stzDiagram("flow")
 _aA8_ = [ [ "req", "Request" ], [ "val", "Validate" ],
            [ "ok", "Accept" ], [ "no", "Reject" ] ]
@@ -593,7 +593,7 @@ oEL.AddEdgeXT("val", "no", "fails check")
 # reserves room its unlabelled twin does not -- and the comparison
 # answered "different sizes" rather than anything about labels. The
 # reservation is section 15's subject; here it is a confound.
-aLOpt = [ :Font = EFONT, :NodeWidth = 110, :NodeHeight = 40,
+aLOpt = [ :Font = $EFONT, :NodeWidth = 110, :NodeHeight = 40,
           :Width = 420, :Height = 320 ]
 oELc = oEL.ToCanvasXT(aLOpt)
 
@@ -626,7 +626,7 @@ chkeq("the label check DISCRIMINATES", nSame, 0)
 # taller compares two diagrams that both had enough space, and fails on a
 # working reservation. The property only has teeth where the gap is too
 # small to write in, so that is where it is asked.
-aTight = [ :Font = EFONT, :NodeWidth = 110, :NodeHeight = 40, :RankSep = 8 ]
+aTight = [ :Font = $EFONT, :NodeWidth = 110, :NodeHeight = 40, :RankSep = 8 ]
 nTightL = oEL.ToCanvasXT(aTight).Height()
 nTightN = oNL3.ToCanvasXT(aTight).Height()
 ? "   with :RankSep = 8 -- labelled " + nTightL +
@@ -4381,7 +4381,7 @@ sec("-- 46. THE SHIPPED PICTURE, audited against the whole contract --")
 # that move things.
 #---------------------------------------------------------------------------
 
-AUFONT = new stzFont("C:/Windows/Fonts/segoeui.ttf")
+$AUFONT = new stzFont("C:/Windows/Fonts/segoeui.ttf")
 oAu = new stzDiagram("audit46")
 _aA96_ = [ [ "lb","Balancer" ],[ "web1","Web A" ],[ "web2","Web B" ],
            [ "api1","API A" ],[ "api2","API B" ],
@@ -4396,7 +4396,7 @@ oAu.AddEdge("web1","api1")  oAu.AddEdge("web2","api2")
 oAu.AddEdge("api1","db1")   oAu.AddEdge("api2","db2")
 oAu.AddEdge("web1","log")   oAu.AddEdge("api2","log")
 oAu.SetSplines("ortho")
-oAu.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 96, :NodeHeight = 36,
+oAu.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 96, :NodeHeight = 36,
 	:FontSize = 13, :Width = 1100, :Height = 760 ])
 nAuClr = oAu._LineClearance()
 aAuP = oAu.RenderEdgePaths()
@@ -5238,7 +5238,7 @@ oLc.AddTransition("locked", "closed", "unlock")
 oLc.AddTransition("locked", "locked", "lock")
 oLc.AddTransition("closed", "gone", "demolish")
 oLc.SetSplines("ortho")
-oLc.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oLc.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 nLcClr = oLc._LineClearance()
@@ -5335,7 +5335,7 @@ oLc2 = new stzDiagram("boxes54")
 oLc2.AddNodeXTT("a", "Alpha", [ :type = "box" ])
 oLc2.AddNodeXTT("b", "Beta", [ :type = "box" ])
 oLc2.AddEdge("a", "b")
-oLc2.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 96, :NodeHeight = 36,
+oLc2.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 96, :NodeHeight = 36,
 	:FontSize = 13 ])
 nLc2 = 0
 _aALcN114_ = oLc2.RenderNodeLabels()
@@ -5370,7 +5370,7 @@ oTw.AddEdge("a", "b")
 oTw.AddEdgeXT("b", "c", "go")
 oTw.AddEdgeXT("c", "b", "back")
 oTw.SetSplines("ortho")
-oTw.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oTw.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 aTwD = []  aTwU = []
@@ -5476,7 +5476,7 @@ oRg.AddEdgeXT("open", "closed", "close")
 oRg.AddEdgeXT("closed", "locked", "lock")
 oRg.AddEdgeXT("locked", "closed", "unlock")
 oRg.AddEdgeXT("closed", "gone", "demolish")
-oRg.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oRg.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 # THE SPACE IS SQUARE, or the fit would deliver the circle as an
@@ -5629,7 +5629,7 @@ oMd.AddTransition("closed", "locked", "lock")
 oMd.AddTransition("locked", "closed", "unlock")
 oMd.AddTransition("locked", "locked", "lock")
 oMd.AddTransition("closed", "gone", "demolish")
-oMd.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oMd.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 # THE MODE IS DISCOVERED, not declared: the author never grouped these
@@ -5716,7 +5716,7 @@ oMd2.AddTransition("closed", "open", "open")
 oMd2.AddTransition("open", "closed", "close")
 oMd2.AddTransition("closed", "broken", "break")
 oMd2.AddTransition("broken", "closed", "repair")
-oMd2.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oMd2.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 nMd2 = 0
 _aCMd130_ = oMd2.Clusters()
@@ -5737,7 +5737,7 @@ oMd3.AddStateXTT("gone", "Gone", [ :isFinal = 1 ])
 oMd3.AddTransition("closed", "open", "open")
 oMd3.AddTransition("open", "closed", "close")
 oMd3.AddTransition("closed", "gone", "demolish")
-oMd3.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oMd3.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 nMd3 = 0
 _aCMd131_ = oMd3.Clusters()
@@ -5789,7 +5789,7 @@ oMk.AddTransition("still", "moving", "")
 oMk.AddTransition("moving", "still", "")
 oMk.AddTransition("still", "e", "")
 oMk.AddTransition("moving", "e", "")
-oMk.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oMk.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 nMkState = 0  nMkMark = 0
@@ -5898,7 +5898,7 @@ oLw.AddTransition("still", "moving", "")
 oLw.AddTransition("moving", "still", "")
 oLw.AddTransition("still", "e", "")
 oLw.AddTransition("moving", "e", "")
-oLw.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oLw.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 # BOTH EDGES REACH THE MARK, AND NEITHER TRAVELS DOWN THE OTHER.
@@ -5993,7 +5993,7 @@ oLw2.AddStateXT("b", "B")
 oLw2.AddTransition("a", "b", "go")
 oLw2.AddTransition("b", "a", "back")
 oLw2.AddTransition("b", "b", "stay")
-oLw2.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oLw2.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 nLwOutside = 0
 _aALwR140_ = oLw2.RenderClusterRects()
@@ -6024,7 +6024,7 @@ oLw3.AddStateXT("q", "Q")
 oLw3.AddTransition("i", "p", "")
 oLw3.AddTransition("p", "q", "a very long peer event name indeed")
 oLw3.AddTransition("q", "p", "another very long peer event name")
-oLw3.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oLw3.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 nLwIy = -1  nLwPy = -1
 _aRLw142_ = oLw3.RenderNodeRects()
@@ -6049,7 +6049,7 @@ oLw4.AddStateXT("q", "Q")
 oLw4.AddTransition("i", "p", "")
 oLw4.AddTransition("p", "q", "a")
 oLw4.AddTransition("q", "p", "b")
-oLw4.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oLw4.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 nLwIy2 = -1  nLwPy2 = -1
 _aRLw143_ = oLw4.RenderNodeRects()
@@ -6105,7 +6105,7 @@ oFm.AddTransition("closed", "locked", "lock")
 oFm.AddTransition("locked", "closed", "unlock")
 oFm.AddTransition("locked", "locked", "lock")
 oFm.AddTransition("closed", "gone", "demolish")
-oFm.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oFm.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 # "??" -- a peer edge is ONE segment, and it is horizontal
@@ -6243,7 +6243,7 @@ oLn.AddTransition("closed", "locked", "lock")
 oLn.AddTransition("locked", "closed", "unlock")
 oLn.AddTransition("locked", "locked", "lock")
 oLn.AddTransition("closed", "gone", "demolish")
-oLn.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oLn.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 # TWO RETURNS, TWO LANES, a clearance apart
@@ -6352,7 +6352,7 @@ oU1.AddTransition("closed", "locked", "lock")
 oU1.AddTransition("locked", "closed", "unlock")
 oU1.AddTransition("locked", "locked", "lock")
 oU1.AddTransition("closed", "gone", "demolish")
-oU1.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oU1.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 aUni + [ "modes/statemachine", oU1 ]
 
@@ -6365,7 +6365,7 @@ oU2.AddStaffXT("d2", "Dev Two")
 oU2.ReportsTo("cto", "ceo")  oU2.ReportsTo("cfo", "ceo")
 oU2.ReportsTo("d1", "cto")   oU2.ReportsTo("d2", "cto")
 oU2.SetSplines("ortho")
-oU2.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oU2.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 aUni + [ "layered/orgchart", oU2 ]
 
@@ -6383,7 +6383,7 @@ oU3.AddEdgeXT("web1","api1", "call")  oU3.AddEdge("web2","api2")
 oU3.AddEdge("api1","db1")  oU3.AddEdge("api2","db2")
 oU3.AddEdge("web1","log")  oU3.AddEdge("api2","log")
 oU3.SetSplines("ortho")
-oU3.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 96, :NodeHeight = 36,
+oU3.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 96, :NodeHeight = 36,
 	:FontSize = 13 ])
 aUni + [ "layered/default", oU3 ]
 
@@ -6396,7 +6396,7 @@ oU4.AddEdgeXT("s", "d", "go")
 oU4.AddEdgeXT("d", "b", "yes")
 oU4.AddEdgeXT("d", "e", "no")
 oU4.SetSplines("ortho")
-oU4.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 44,
+oU4.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 44,
 	:FontSize = 13 ])
 aUni + [ "layered/every-glyph", oU4 ]
 
@@ -6596,7 +6596,7 @@ oUg.AddTransition("i", "closed", "")
 oUg.AddTransition("closed", "open", "open")
 oUg.AddTransition("open", "closed", "close")
 oUg.AddTransition("closed", "gone", "demolish")
-oUg.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oUg.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 nUgI = 0  nUgG = 0
 _aRUg168_ = oUg.RenderNodeRects()
@@ -6635,7 +6635,7 @@ else
 	oUp.AddStateXT("b", "B")
 	oUp.AddTransition("a", "b", "go")
 	oUp.AddTransition("b", "a", "back")
-	oUpC = oUp.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104,
+	oUpC = oUp.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104,
 		:NodeHeight = 40, :FontSize = 13 ])
 	cUpPx = oUpC.ToPixels()
 	nUpW = oUpC.Width()
@@ -6701,7 +6701,7 @@ oBt.AddStateXT("c", "Gamma")
 oBt.AddTransition("a", "b", "one")
 oBt.AddTransition("b", "c", "two")
 oBt.AddTransition("c", "a", "back")
-oBt.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oBt.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 aBtMid = _Rect49(oBt, "b")
@@ -6755,7 +6755,7 @@ oIn.AddStateXT("d0", "D Off")   oIn.AddStateXT("d1", "D On")
 oIn.AddTransition("p0", "p1", "on")  oIn.AddTransition("p1", "p0", "off")
 oIn.AddTransition("a0", "a1", "on")  oIn.AddTransition("a1", "a0", "off")
 oIn.AddTransition("d0", "d1", "on")  oIn.AddTransition("d1", "d0", "off")
-oIn.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oIn.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 nInRow = -1
@@ -6834,7 +6834,7 @@ oDr.AddTransition("open", "closed", "close")
 oDr.AddTransition("closed", "locked", "lock")
 oDr.AddTransition("locked", "closed", "unlock")
 oDr.AddTransition("closed", "gone", "demolish")
-oDr.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oDr.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 nDrRow = -1
@@ -7026,7 +7026,7 @@ oLd.AddTransition("b", "a", "back")
 oLd.AddTransition("b", "c", "two")
 oLd.AddTransition("c", "a", "reset")
 oLd.AddTransition("a", "z", "finish")
-oLd.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oLd.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 # (1) NO TWO EDGES SHARE A COLUMN AT ONE BORDER. Collect, per node, the
@@ -7135,7 +7135,7 @@ oAir.AddStateXT("amber", "Amber")
 oAir.AddTransition("red", "green", "timer")
 oAir.AddTransition("green", "amber", "timer")
 oAir.AddTransition("amber", "red", "timer")
-oAir.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oAir.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 aAirF = []
@@ -7193,7 +7193,7 @@ oInk.AddStateXT("run", "Running")
 oInk.AddStateXTT("done", "Done", [ :color = "Success.Solid", :isFinal = 1 ])
 oInk.AddTransition("i", "run", "")
 oInk.AddTransition("run", "done", "finish")
-oInkC = oInk.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104,
+oInkC = oInk.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104,
 	:NodeHeight = 40, :FontSize = 13 ])
 cInkPx = oInkC.ToPixels()
 nInkW = oInkC.Width()
@@ -7231,7 +7231,7 @@ oWt.SetWorkflowType("statemachine")
 oWt.AddStateXTT("m", "Same", [ :color = "Muted" ])
 oWt.AddStateXTT("s", "Same", [ :color = "Info.Solid" ])
 oWt.AddTransition("m", "s", "go")
-oWtC = oWt.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104,
+oWtC = oWt.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104,
 	:NodeHeight = 40, :FontSize = 13 ])
 cWtPx = oWtC.ToPixels()
 nWtW = oWtC.Width()
@@ -7289,7 +7289,7 @@ oMid.SetWorkflowType("statemachine")
 oMid.AddStateXT("a", "Alpha")  oMid.AddStateXT("b", "Beta")
 oMid.AddTransition("a", "b", "go")
 oMid.AddTransition("b", "a", "back")
-oMid.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oMid.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13, :LabelPlacement = :Middle ])
 nMidOff = 0
 nMidSeen = 0
@@ -7335,7 +7335,7 @@ oDr7.AddTransition("closed", "locked", "lock")
 oDr7.AddTransition("locked", "closed", "unlock")
 oDr7.AddTransition("locked", "locked", "lock")
 oDr7.AddTransition("closed", "gone", "demolish")
-oDr7.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oDr7.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 aFr7 = []
@@ -7415,7 +7415,7 @@ oEx.AddTransition("fail", "pend", "retry")
 # nothing, and why it is written this way.
 oEx.AddTransition("pend", "lost", "abandoned")
 oEx.AddTransition("fail", "paid", "authorised")
-oEx.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oEx.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 nExRow = -1
@@ -7489,7 +7489,7 @@ oHp.AddTransition("open", "closed", "close")
 oHp.AddTransition("closed", "locked", "lock")
 oHp.AddTransition("locked", "closed", "unlock")
 oHp.AddTransition("closed", "gone", "demolish")
-oHp.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oHp.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 nHpR = 5
@@ -7642,7 +7642,7 @@ chk("...but an ordinary sequence flow is allowed",
 #     the picture was shrunk to 37% of the size the caller asked for.
 #     BPMN is the first domain in this library that reads left to right,
 #     which is why nothing had found it.
-oBp.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 132, :NodeHeight = 52,
+oBp.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 132, :NodeHeight = 52,
 	:FontSize = 15 ])
 nBpW = 0  nBpH = 0
 _aRBp219_ = oBp.RenderNodeRects()
@@ -7851,7 +7851,7 @@ oSm.AddTransition("g", "ship", "yes")
 oSm.AddTransition("g", "back", "no")
 oSm.AddTransition("ship", "ok", "dispatched")
 oSm.AddTransition("back", "un", "refunded")
-oSm.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oSm.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 rSmG = _Rect49(oSm, "g")
@@ -7933,7 +7933,7 @@ oAf.AddTransition("g", "bad", "no")          # declared FIRST
 oAf.AddTransition("g", "hold", "maybe")
 oAf.AddTransition("g", "go", "yes")          # declared LAST
 oAf.AddTransition("go", "done", "processed")
-oAf.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oAf.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 
 rAfG = _Rect49(oAf, "g")
@@ -7965,7 +7965,7 @@ oAf2.AddStateXTT("q", "Path B", [ :type = "terminal" ])
 oAf2.AddTransition("s", "g", "")
 oAf2.AddTransition("g", "p", "left")
 oAf2.AddTransition("g", "q", "right")
-oAf2.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 104, :NodeHeight = 40,
+oAf2.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 104, :NodeHeight = 40,
 	:FontSize = 13 ])
 rAf2G = _Rect49(oAf2, "g")
 rAf2P = _Rect49(oAf2, "p")
@@ -8092,7 +8092,7 @@ oUm.AddEdgeXTT("bag", "pt", "", [ :uml = :Aggregation ])
 oUm.AddEdgeXTT("shape", "log", "", [ :uml = :Dependency ])
 oUm.AddEdgeXTT("circle", "pt", "", [ :uml = :Association ])
 oUm.AddEdgeXTT("bag", "log", "", [ :uml = :Realization ])
-oUm.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 140, :NodeHeight = 52,
+oUm.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 140, :NodeHeight = 52,
 	:FontSize = 13 ])
 
 chkeq("declaring the UML notation puts the picture under it",
@@ -8263,7 +8263,7 @@ oAl.AddNodeXTT("c", "Below", [ :type = "class",
 	:attributes = [ "- m : Int" ] ])
 oAl.AddEdgeXTT("a", "c", "", [ :uml = :Aggregation ])
 oAl.AddEdgeXTT("b", "c", "", [ :uml = :Association ])
-oAl.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 140, :NodeHeight = 52,
+oAl.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 140, :NodeHeight = 52,
 	:FontSize = 13 ])
 rAlA = _Rect49(oAl, "a")
 rAlC = _Rect49(oAl, "c")
@@ -8411,7 +8411,7 @@ oAc.AddNodeXTT("fk", "", [ :type = "fork" ])
 oAc.AddNodeXTT("a", "Pack", [ :type = "action" ])
 oAc.AddNodeXTT("b", "Bill", [ :type = "action" ])
 oAc.AddEdge("i", "fk")  oAc.AddEdge("fk", "a")  oAc.AddEdge("fk", "b")
-oAc.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 120, :NodeHeight = 48,
+oAc.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 120, :NodeHeight = 48,
 	:FontSize = 13 ])
 rAcF = _Rect49(oAc, "fk")
 rAcI = _Rect49(oAc, "i")
@@ -8439,7 +8439,7 @@ discharges("DN4b")
 # twice -- and each positive has the negative sibling that proves the
 # assertion could have failed.
 
-OPT67 = [ :Font = EFONT, :NodeWidth = 120, :NodeHeight = 50, :FontSize = 13 ]
+OPT67 = [ :Font = $EFONT, :NodeWidth = 120, :NodeHeight = 50, :FontSize = 13 ]
 oSqA = _SqScene("sq_row", 1)
 oSqA.AddMessage("a", "b", "m1")
 oSqA.AddMessage("b", "c", "m2")
@@ -8496,10 +8496,10 @@ chk("each message is strictly below the one before", nSqMono = 1)
 chk("the repeated pair a>b is at two different moments",
     len(aSqY) = 4 and fabs(aSqY[4] - aSqY[1]) > 1)
 nSqK = 0
-nSqPl = len(oSqC.@aEdgePaths)
+nSqPl = len(oSqC.@vEdgePaths)
 for iSq = 1 to nSqPl
-	if oSqC.@aEdgePaths[iSq][1] = "a>b#1"  nSqK++  ok
-	if oSqC.@aEdgePaths[iSq][1] = "a>b#4"  nSqK++  ok
+	if oSqC.@vEdgePaths[iSq][1] = "a>b#1"  nSqK++  ok
+	if oSqC.@vEdgePaths[iSq][1] = "a>b#4"  nSqK++  ok
 next
 chkeq("...and each claims its own key", nSqK, 2)
 
@@ -8535,7 +8535,7 @@ chk("the paper holds the lifelines below the last message",
 chkeq("the profile declares no rank direction",
     StzUmlSequenceNotation().RankDir(), "")
 
-OPT6869 = [ :Font = EFONT, :NodeWidth = 120, :NodeHeight = 50, :FontSize = 13 ]
+OPT6869 = [ :Font = $EFONT, :NodeWidth = 120, :NodeHeight = 50, :FontSize = 13 ]
 
 # MEASURED BEFORE FIXED, and the shape of the numbers named the cause. A
 # root with one child, over a parent with N children:
@@ -8627,13 +8627,13 @@ chk("the actor stands on the line it speaks along", fabs(nUy - nCy) < 0.5)
 
 # and no label covers a bend of the edge it names
 nHid = 0
-for iC = 1 to len(oC.@aRenderLabels)
-	aLR = oC.@aRenderLabels[iC]
+for iC = 1 to len(oC.@vRenderLabels)
+	aLR = oC.@vRenderLabels[iC]
 	nL0 = aLR[2] - aLR[4] / 2   nT0 = aLR[3] - aLR[5] / 2
 	nR0 = aLR[2] + aLR[4] / 2   nB0 = aLR[3] + aLR[5] / 2
-	for jC = 1 to len(oC.@aEdgePaths)
-		if StzLower("" + oC.@aEdgePaths[jC][1]) != StzLower("" + aLR[6])  loop  ok
-		aFl = oC.@aEdgePaths[jC][2]
+	for jC = 1 to len(oC.@vEdgePaths)
+		if StzLower("" + oC.@vEdgePaths[jC][1]) != StzLower("" + aLR[6])  loop  ok
+		aFl = oC.@vEdgePaths[jC][2]
 		# every SEGMENT of its own path, not only the corner points --
 		# what the plate covered was the vertical drop between two
 		# vertices, and testing the vertices alone missed it by 8px
@@ -8661,16 +8661,16 @@ oM.AddNodeXTT("p", ": Payment", [ :type = "object" ])
 oM.AddEdgeXT("u", "c", "1: add(item)")
 oM.AddEdgeXT("c", "s", "2: reserve(item)")
 oM.AddEdgeXT("c", "p", "3: charge(total)")
-oM.ToCanvasXT([ :Font = EFONT, :NodeWidth = 120, :NodeHeight = 50,
+oM.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 120, :NodeHeight = 50,
 	:FontSize = 13, :LabelPlacement = :Middle ])
 nOn = 0
-for iM = 1 to len(oM.@aRenderLabels)
-	aLM = oM.@aRenderLabels[iM]
+for iM = 1 to len(oM.@vRenderLabels)
+	aLM = oM.@vRenderLabels[iM]
 	nL1 = aLM[2] - aLM[4] / 2   nT1 = aLM[3] - aLM[5] / 2
 	nR1 = aLM[2] + aLM[4] / 2   nB1 = aLM[3] + aLM[5] / 2
-	for jM = 1 to len(oM.@aEdgePaths)
-		if StzLower("" + oM.@aEdgePaths[jM][1]) != StzLower("" + aLM[6])  loop  ok
-		aFM = oM.@aEdgePaths[jM][2]
+	for jM = 1 to len(oM.@vEdgePaths)
+		if StzLower("" + oM.@vEdgePaths[jM][1]) != StzLower("" + aLM[6])  loop  ok
+		aFM = oM.@vEdgePaths[jM][2]
 		for kM = 1 to len(aFM) - 3 step 2
 			nMx1 = min([ aFM[kM], aFM[kM+2] ])  nMx2 = max([ aFM[kM], aFM[kM+2] ])
 			nMy1 = min([ aFM[kM+1], aFM[kM+3] ])  nMy2 = max([ aFM[kM+1], aFM[kM+3] ])
@@ -8715,12 +8715,12 @@ chk("...and a box is not", oF._IsBranchCell("src") = 0)
 
 
 
-OPTGOV = [ :Font = EFONT, :NodeWidth = 130, :NodeHeight = 52, :FontSize = 14 ]
-OPTPN2 = [ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
-OPTER2 = [ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
-OPTFT2 = [ :Font = EFONT, :NodeWidth = 120, :NodeHeight = 52, :FontSize = 13 ]
-OPTFM2 = [ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
-OPTNW2 = [ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
+$OPTGOV = [ :Font = $EFONT, :NodeWidth = 130, :NodeHeight = 52, :FontSize = 14 ]
+OPTPN2 = [ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
+OPTER2 = [ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
+OPTFT2 = [ :Font = $EFONT, :NodeWidth = 120, :NodeHeight = 52, :FontSize = 13 ]
+OPTFM2 = [ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
+OPTNW2 = [ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
 
 # The meta layer: rules that state what they GOVERN, separately from what
 # they assert, so the SELECTION half can be checked at all. Six defects of
@@ -8780,8 +8780,8 @@ for iWc = 1 to len(_aWcL_)
 	nWcB = _aWcL_[iWc][3] + _aWcL_[iWc][5] / 2
 	nWcL = _aWcL_[iWc][2] - _aWcL_[iWc][4] / 2
 	nWcR = _aWcL_[iWc][2] + _aWcL_[iWc][4] / 2
-	for jWc = 1 to len(oWc.@aEdgePaths)
-		aWcF = oWc.@aEdgePaths[jWc][2]
+	for jWc = 1 to len(oWc.@vEdgePaths)
+		aWcF = oWc.@vEdgePaths[jWc][2]
 		for kWc = 1 to len(aWcF) - 3 step 2
 			# a HORIZONTAL run crossing the word itself
 			if fabs(aWcF[kWc + 3] - aWcF[kWc + 1]) > 0.5  loop  ok
@@ -8812,8 +8812,8 @@ chkeq("a wire passes clear of the name it goes by, not through it", nWcBad, 0)
 # it is supposed to find.
 nWcFake = 0
 aWcSeg = []
-for jWc = 1 to len(oWc.@aEdgePaths)
-	aWcF = oWc.@aEdgePaths[jWc][2]
+for jWc = 1 to len(oWc.@vEdgePaths)
+	aWcF = oWc.@vEdgePaths[jWc][2]
 	if len(aWcF) < 4  loop  ok
 	aWcSeg = [ (aWcF[1] + aWcF[3]) / 2, (aWcF[2] + aWcF[4]) / 2 ]
 	exit
@@ -8821,8 +8821,8 @@ next
 if len(aWcSeg) = 2
 	nWcPl = aWcSeg[1] - 6   nWcPr = aWcSeg[1] + 6
 	nWcPt = aWcSeg[2] - 6   nWcPb = aWcSeg[2] + 6
-	for jWc = 1 to len(oWc.@aEdgePaths)
-		aWcF = oWc.@aEdgePaths[jWc][2]
+	for jWc = 1 to len(oWc.@vEdgePaths)
+		aWcF = oWc.@vEdgePaths[jWc][2]
 		for kWc = 1 to len(aWcF) - 3 step 2
 			nWcX1 = min([ aWcF[kWc], aWcF[kWc + 2] ])
 			nWcX2 = max([ aWcF[kWc], aWcF[kWc + 2] ])
@@ -8869,7 +8869,7 @@ for iSc = 1 to 3
 	oSc.AddEdge("r","nout")  oSc.AddEdge("nout","c")
 	oSc.AddEdge("c","n0")    oSc.AddEdge("n0","g")
 	oSc.AddEdge("n0","v")
-	oSc.ToCanvasXT([ :Font = EFONT, :NodeWidth = 110, :NodeHeight = 68,
+	oSc.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 110, :NodeHeight = 68,
 	                 :FontSize = 26, :Scale = iSc ])
 	aScSheet + oSc.LastCanvas().Width()
 	aScR = oSc.RenderNodeRects()
@@ -8902,7 +8902,7 @@ for iSc = 1 to 3
 	oSh = new stzDiagram("scaleh73d")
 	oSh.AddNode("a")  oSh.AddNode("b")  oSh.AddNode("c")  oSh.AddNode("d")
 	oSh.AddEdge("a","b")  oSh.AddEdge("a","c")  oSh.AddEdge("b","d")
-	oSh.ToCanvasXT([ :Font = EFONT, :NodeWidth = 110, :NodeHeight = 68,
+	oSh.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 110, :NodeHeight = 68,
 	                 :FontSize = 26, :Scale = iSc ])
 	aScH + oSh.LastCanvas().Width()
 next
@@ -8915,12 +8915,12 @@ chkeq("a layered picture scales EXACTLY, and still does", aScH[3], aScH[1] * 3)
 # impossible, and must find none.
 oScA = new stzDiagram("flat73d")
 oScA.AddNode("a")  oScA.AddNode("b")  oScA.AddEdge("a","b")
-oScA.ToCanvasXT([ :Font = EFONT, :NodeWidth = 110, :NodeHeight = 68,
+oScA.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 110, :NodeHeight = 68,
                   :FontSize = 26, :Scale = 2 ])
 nScA = oScA.LastCanvas().Width()
 oScB = new stzDiagram("flat73d")
 oScB.AddNode("a")  oScB.AddNode("b")  oScB.AddEdge("a","b")
-oScB.ToCanvasXT([ :Font = EFONT, :NodeWidth = 110, :NodeHeight = 68,
+oScB.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 110, :NodeHeight = 68,
                   :FontSize = 26, :Scale = 2 ])
 nScB = oScB.LastCanvas().Width()
 chk("NEGATIVE: the same scale twice is NOT growth", NOT (nScB > nScA))
@@ -8956,7 +8956,7 @@ oTm.AddEdge("v","nin")   oTm.AddEdge("nin","r")
 oTm.AddEdge("r","nout")  oTm.AddEdge("nout","c")
 oTm.AddEdge("c","n0")    oTm.AddEdge("n0","g")
 oTm.AddEdge("n0","v")
-oTm.ToCanvasXT([ :Font = EFONT, :NodeWidth = 110, :NodeHeight = 68,
+oTm.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 110, :NodeHeight = 68,
                  :FontSize = 26 ])
 
 aTmPart = [ "v", "r", "c" ]
@@ -8975,9 +8975,9 @@ for iTm = 1 to len(aTmPart)
 		aTmT2 = [ nTmCx, aTmB[2] + aTmB[4] ]
 	ok
 	nTmU1 = 0  nTmU2 = 0
-	for jTm = 1 to len(oTm.@aEdgePaths)
-		cTmK = StzLower("" + oTm.@aEdgePaths[jTm][1])
-		aTmF = oTm.@aEdgePaths[jTm][2]
+	for jTm = 1 to len(oTm.@vEdgePaths)
+		cTmK = StzLower("" + oTm.@vEdgePaths[jTm][1])
+		aTmF = oTm.@vEdgePaths[jTm][2]
 		if len(aTmF) < 4  loop  ok
 		aTmP = []
 		if StzFindFirst(">", cTmK) > 0
@@ -9052,7 +9052,7 @@ oLd.AddEdge("ra","mid")   oLd.AddEdge("mid","rb")
 oLd.AddEdge("mid","load") oLd.AddEdge("rb","bot")
 oLd.AddEdge("load","bot") oLd.AddEdge("bot","g")
 oLd.AddEdge("bot","v")
-oLd.ToCanvasXT([ :Font = EFONT, :NodeWidth = 110, :NodeHeight = 68,
+oLd.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 110, :NodeHeight = 68,
                  :FontSize = 26 ])
 
 # THE RUNGS STAND IN DIFFERENT COLUMNS. Three parallel branches, three
@@ -9093,9 +9093,9 @@ nLdEnds = 0  nLdShort = 0
 for iLd = 1 to len(aLdPart)
 	cLdId = aLdPart[iLd]
 	aLdPts = []
-	for jLd = 1 to len(oLd.@aEdgePaths)
-		cLdK = StzLower("" + oLd.@aEdgePaths[jLd][1])
-		aLdF = oLd.@aEdgePaths[jLd][2]
+	for jLd = 1 to len(oLd.@vEdgePaths)
+		cLdK = StzLower("" + oLd.@vEdgePaths[jLd][1])
+		aLdF = oLd.@vEdgePaths[jLd][2]
 		if len(aLdF) < 4  loop  ok
 		if StzFindFirst(">", cLdK) < 1  loop  ok
 		aLdS = StzSplit(cLdK, ">")
@@ -9137,7 +9137,7 @@ oLd1.AddEdge("v","nin")   oLd1.AddEdge("nin","r")
 oLd1.AddEdge("r","nout")  oLd1.AddEdge("nout","c")
 oLd1.AddEdge("c","n0")    oLd1.AddEdge("n0","g")
 oLd1.AddEdge("n0","v")
-oLd1.ToCanvasXT([ :Font = EFONT, :NodeWidth = 110, :NodeHeight = 68,
+oLd1.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 110, :NodeHeight = 68,
                   :FontSize = 26 ])
 nLdX0 = 9999999  nLdX1 = -9999999
 nLdY0 = 9999999  nLdY1 = -9999999
@@ -9184,8 +9184,8 @@ for iLd = 1 to len(_aLdL_)
 	nLdPt = _aLdL_[iLd][3] - _aLdL_[iLd][5] / 2
 	nLdPr = _aLdL_[iLd][2] + _aLdL_[iLd][4] / 2
 	nLdPb = _aLdL_[iLd][3] + _aLdL_[iLd][5] / 2
-	for jLd = 1 to len(oLd.@aEdgePaths)
-		aLdF = oLd.@aEdgePaths[jLd][2]
+	for jLd = 1 to len(oLd.@vEdgePaths)
+		aLdF = oLd.@vEdgePaths[jLd][2]
 		for kLd = 1 to len(aLdF) - 3 step 2
 			nLdSx1 = min([ aLdF[kLd], aLdF[kLd + 2] ])
 			nLdSx2 = max([ aLdF[kLd], aLdF[kLd + 2] ])
@@ -9213,8 +9213,8 @@ for iLd = 1 to len(_aLdL_)
 	nLdPt = _aLdL_[iLd][3] - _aLdL_[iLd][5] * 2
 	nLdPr = _aLdL_[iLd][2] + _aLdL_[iLd][4] / 2
 	nLdPb = _aLdL_[iLd][3] + _aLdL_[iLd][5] * 2
-	for jLd = 1 to len(oLd.@aEdgePaths)
-		aLdF = oLd.@aEdgePaths[jLd][2]
+	for jLd = 1 to len(oLd.@vEdgePaths)
+		aLdF = oLd.@vEdgePaths[jLd][2]
 		for kLd = 1 to len(aLdF) - 3 step 2
 			nLdSx1 = min([ aLdF[kLd], aLdF[kLd + 2] ])
 			nLdSx2 = max([ aLdF[kLd], aLdF[kLd + 2] ])
@@ -9300,7 +9300,7 @@ oGp.AddEdge("v","nin")   oGp.AddEdge("nin","r")
 oGp.AddEdge("r","nout")  oGp.AddEdge("nout","c")
 oGp.AddEdge("c","n0")    oGp.AddEdge("n0","g")
 oGp.AddEdge("n0","v")
-oGp.ToCanvasXT([ :Font = EFONT, :NodeWidth = 110, :NodeHeight = 68,
+oGp.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 110, :NodeHeight = 68,
                  :FontSize = 26 ])
 aGpG = []  aGpSide = []
 _aGpL_ = oGp.RenderNodeLabels()
@@ -9385,7 +9385,7 @@ oDk.AddEdge("t","q")
 oDk.AddEdgeXT("q","y","yes")
 oDk.AddEdgeXT("q","n","no")
 oDk.AddEdge("y","e")  oDk.AddEdge("n","e")
-oDk.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oDk.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                  :FontSize = 20 ])
 aDkC = []
 aDkSpine = [ "t", "q", "y", "e" ]
@@ -9417,10 +9417,10 @@ chk("...and the refusal stands to the RIGHT of it", nDkOff > nDkSp + 20)
 # NO CROSSINGS, which is the notation's whole promise. Counted on the
 # drawn wires: a vertical run properly crossing a horizontal one.
 nDkX = 0
-for iDk = 1 to len(oDk.@aEdgePaths)
-	aDkP = oDk.@aEdgePaths[iDk][2]
-	for jDk = iDk + 1 to len(oDk.@aEdgePaths)
-		aDkQ = oDk.@aEdgePaths[jDk][2]
+for iDk = 1 to len(oDk.@vEdgePaths)
+	aDkP = oDk.@vEdgePaths[iDk][2]
+	for jDk = iDk + 1 to len(oDk.@vEdgePaths)
+		aDkQ = oDk.@vEdgePaths[jDk][2]
 		for kDk = 1 to len(aDkP) - 3 step 2
 			for mDk = 1 to len(aDkQ) - 3 step 2
 				nAx1 = aDkP[kDk]    nAy1 = aDkP[kDk+1]
@@ -9470,7 +9470,7 @@ oDk2.AddEdgeXT("q1","n1","no")
 oDk2.AddEdgeXT("q2","ok","yes")
 oDk2.AddEdgeXT("q2","n2","no")
 oDk2.AddEdge("ok","e")  oDk2.AddEdge("n1","e")  oDk2.AddEdge("n2","e")
-oDk2.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oDk2.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                   :FontSize = 20 ])
 # WHAT THE PROFILE ACTUALLY CHANGES, measured rather than assumed. Two
 # earlier versions of this negative asked whether a branch went LEFT,
@@ -9513,7 +9513,7 @@ oDk3.AddEdgeXT("q1","n1","no")
 oDk3.AddEdgeXT("q2","ok","yes")
 oDk3.AddEdgeXT("q2","n2","no")
 oDk3.AddEdge("ok","e")  oDk3.AddEdge("n1","e")  oDk3.AddEdge("n2","e")
-oDk3.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oDk3.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                   :FontSize = 20 ])
 nDkM1 = 0  nDkM2 = 0  nDkSk3 = 0
 _aDk3_ = oDk3.RenderNodeRects()
@@ -9603,7 +9603,7 @@ oQi2.AddNodeXTT("n", "Reject", [ :type = "task" ])
 oQi2.AddEdge("s","g")
 oQi2.AddEdgeXT("g","y","passes")
 oQi2.AddEdgeXT("g","n","fails")
-oQi2.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oQi2.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                   :FontSize = 20 ])
 nQiBelow = 0
 aQiB2 = oQi2._NodeRectOf("g")
@@ -9645,13 +9645,13 @@ oNx.AddEdge("t","q1")
 oNx.AddEdgeXT("q1","q2","yes")   oNx.AddEdgeXT("q1","n1","no")
 oNx.AddEdgeXT("q2","ok","yes")   oNx.AddEdgeXT("q2","n2","no")
 oNx.AddEdge("ok","e")  oNx.AddEdge("n1","e")  oNx.AddEdge("n2","e")
-oNx.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oNx.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                  :FontSize = 20 ])
 nNxX = 0
-for iNx = 1 to len(oNx.@aEdgePaths)
-	aNxP = oNx.@aEdgePaths[iNx][2]
-	for jNx = iNx + 1 to len(oNx.@aEdgePaths)
-		aNxQ = oNx.@aEdgePaths[jNx][2]
+for iNx = 1 to len(oNx.@vEdgePaths)
+	aNxP = oNx.@vEdgePaths[iNx][2]
+	for jNx = iNx + 1 to len(oNx.@vEdgePaths)
+		aNxQ = oNx.@vEdgePaths[jNx][2]
 		for kNx = 1 to len(aNxP) - 3 step 2
 			for mNx = 1 to len(aNxQ) - 3 step 2
 				nAx1 = aNxP[kNx]     nAy1 = aNxP[kNx+1]
@@ -9699,9 +9699,9 @@ for iNx = 1 to len(_aNxR_)
 	if cNxId = "n2"  nNxIn = nNxCx  ok
 next
 nNxYin = -1  nNxYout = -1  nNxXin = -1  nNxXout = -1
-for iNx = 1 to len(oNx.@aEdgePaths)
-	cNxK = StzLower("" + oNx.@aEdgePaths[iNx][1])
-	aNxP = oNx.@aEdgePaths[iNx][2]
+for iNx = 1 to len(oNx.@vEdgePaths)
+	cNxK = StzLower("" + oNx.@vEdgePaths[iNx][1])
+	aNxP = oNx.@vEdgePaths[iNx][2]
 	if len(aNxP) < 6  loop  ok
 	# the shared run, and where it hands over to the terminal
 	if cNxK = "n2>e"  nNxYin = aNxP[4]   nNxXin = aNxP[5]  ok
@@ -9768,8 +9768,8 @@ chk("...and lands on the skewer, so ONE line enters the icon",
 # would pass with two different nears.
 nLbYesDx = -9999  nLbYesDy = -9999  nLbNoDx = -9999  nLbNoDy = -9999
 nLbSameYes = 0  nLbSameNo = 0
-for iNx = 1 to len(oNx.@aRenderLabels)
-	aNxL = oNx.@aRenderLabels[iNx]
+for iNx = 1 to len(oNx.@vRenderLabels)
+	aNxL = oNx.@vRenderLabels[iNx]
 	cNxK = StzLower("" + aNxL[6])
 	cNxSrc = ""
 	if StzFindFirst(">", cNxK) > 0  cNxSrc = StzSplit(cNxK, ">")[1]  ok
@@ -9837,7 +9837,7 @@ oSl.AddEdge("warn","a1")  oSl.AddEdge("a1","b2")
 oSl.AddEdge("b2","auth")  oSl.AddEdge("auth","a2")
 oSl.AddEdge("a2","b3")
 oSl.AddEdge("b3","pack")  oSl.AddEdge("pack","a3")
-oSl.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oSl.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                  :FontSize = 20, :LayoutMode = :Silhouette ])
 
 # THE BRANCHES STAND SIDE BY SIDE, each header in its own column and all
@@ -9874,8 +9874,8 @@ chkeq("...and every header sits on the same row", nSlSameRow, 1)
 # be queried -- and the DRAWING leaves it out, because the address
 # already says where control goes.
 nSlDrawn = 0
-for iSl = 1 to len(oSl.@aEdgePaths)
-	cSlK = StzLower("" + oSl.@aEdgePaths[iSl][1])
+for iSl = 1 to len(oSl.@vEdgePaths)
+	cSlK = StzLower("" + oSl.@vEdgePaths[iSl][1])
 	if cSlK = "a1>b2" or cSlK = "a2>b3"  nSlDrawn++  ok
 next
 ? "   inter-branch transfers drawn as lines: " + nSlDrawn
@@ -9890,8 +9890,8 @@ chk("NEGATIVE: ...but the model still carries them",
 # ...AND THE EDGES INSIDE A BRANCH ARE STILL DRAWN, or "no lines" would
 # be satisfied by drawing nothing at all.
 nSlIn = 0
-for iSl = 1 to len(oSl.@aEdgePaths)
-	cSlK = StzLower("" + oSl.@aEdgePaths[iSl][1])
+for iSl = 1 to len(oSl.@vEdgePaths)
+	cSlK = StzLower("" + oSl.@vEdgePaths[iSl][1])
 	if cSlK = "b1>read" or cSlK = "read>q1" or cSlK = "b3>pack"
 		nSlIn++
 	ok
@@ -9942,7 +9942,7 @@ discharges("DN6b")
 # The scene is built so the words mislead: the main path leaves by
 # "insufficient" and the branch by "ok". A reading of the wording puts
 # the skewer through the branch and is confident about it.
-aDcOpt = [ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+aDcOpt = [ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
            :FontSize = 20 ]
 
 # WITHOUT the declaration: the heuristic is wrong, and the guard shows
@@ -10030,7 +10030,7 @@ oLp.AddNodeXTT("e","Done",[ :type = "end" ])
 oLp.AddEdge("t","f")  oLp.AddEdge("f","a")  oLp.AddEdge("a","z")
 oLp.AddEdge("z","f")
 oLp.AddEdgeXTT("z","e","", [ :exit = :down ])
-oLp.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oLp.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                  :FontSize = 20 ])
 chkeq("the model holds a loop", oLp._HasLoopReturn(), 1)
 
@@ -10125,7 +10125,7 @@ oLp2.AddNodeXTT("t","Start",[ :type = "title" ])
 oLp2.AddNodeXTT("a","Do it",[ :type = "action" ])
 oLp2.AddNodeXTT("e","Done",[ :type = "end" ])
 oLp2.AddEdge("t","a")  oLp2.AddEdge("a","e")
-oLp2.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oLp2.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                   :FontSize = 20 ])
 chkeq("NEGATIVE: a straight algorithm reserves no lane",
     oLp2._LoopLaneReserve(), 0)
@@ -10140,7 +10140,7 @@ nLpFw = 0
 for iLp = 1 to len(aLpR)
 	if StzLower("" + aLpR[iLp][5]) = "f"  nLpFw = aLpR[iLp][3]  ok
 next
-nLpTw = EFONT.WidthOf("for each line", 20)
+nLpTw = $EFONT.WidthOf("for each line", 20)
 ? "   loop icon " + nLpFw + "px wide for " + nLpTw + "px of type"
 chk("the loop icon is sized to the name it holds", nLpFw > nLpTw)
 
@@ -10169,7 +10169,7 @@ oSj.AddEdge("b1","q1")
 oSj.AddEdgeXT("q1","a1","no")  oSj.AddEdgeXT("q1","warn","yes")
 oSj.AddEdge("warn","a1")  oSj.AddEdge("a1","b2")
 oSj.AddEdge("b2","auth")  oSj.AddEdge("auth","a2")
-oSj.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oSj.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                  :FontSize = 20, :LayoutMode = :Silhouette ])
 
 # where the second branch begins -- the room the excursion may not
@@ -10224,7 +10224,7 @@ oSj2.AddNodeXTT("q","Ready?",[ :type = "question" ])
 oSj2.AddNodeXTT("e","Done",[ :type = "end" ])
 oSj2.AddEdgeXTT("t","q","", [ :exit = :down ])
 oSj2.AddEdgeXT("q","e","no")
-oSj2.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oSj2.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                   :FontSize = 20 ])
 aSjN = []
 for iSj = 1 to len(oSj2.RenderNodeRects())
@@ -10271,7 +10271,7 @@ oSe.AddEdge("t","s")
 oSe.AddEdge("s","c1")  oSe.AddEdge("s","c2")  oSe.AddEdge("s","c3")
 oSe.AddEdge("c1","a1") oSe.AddEdge("c2","a2") oSe.AddEdge("c3","a3")
 oSe.AddEdge("a1","e")  oSe.AddEdge("a2","e")  oSe.AddEdge("a3","e")
-oSe.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oSe.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                  :FontSize = 20 ])
 aSeR = oSe.RenderNodeRects()
 
@@ -10327,7 +10327,7 @@ oSe2.AddEdge("t","q1")
 oSe2.AddEdgeXT("q1","q2","yes")  oSe2.AddEdgeXT("q1","n1","no")
 oSe2.AddEdgeXT("q2","ok","yes")  oSe2.AddEdgeXT("q2","n2","no")
 oSe2.AddEdge("ok","e")  oSe2.AddEdge("n1","e")  oSe2.AddEdge("n2","e")
-oSe2.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oSe2.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                   :FontSize = 20 ])
 nSeN1 = 0  nSeN2 = 0
 for iSe = 1 to len(oSe2.RenderNodeRects())
@@ -10363,7 +10363,7 @@ oBi.AddNodeXTT("a1","Charge",[ :type = "address" ])
 oBi.AddEdge("b1","read")  oBi.AddEdge("read","a1")  oBi.AddEdge("a1","b2")
 oBi.AddEdge("b2","auth")  oBi.AddEdge("auth","a2")  oBi.AddEdge("a2","b3")
 oBi.AddEdge("b3","pack")  oBi.AddEdge("pack","a3")
-oBi.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oBi.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                  :FontSize = 20, :LayoutMode = :Silhouette ])
 nBi1 = 0  nBi2 = 0  nBi3 = 0
 for iBi = 1 to len(oBi.RenderNodeRects())
@@ -10390,7 +10390,7 @@ oBi2.AddNodeXTT("s2","Do more",[ :type = "action" ])
 oBi2.AddNodeXTT("y2","End",[ :type = "address" ])
 oBi2.AddEdge("z1","s1")  oBi2.AddEdge("s1","y1")  oBi2.AddEdge("y1","z2")
 oBi2.AddEdge("z2","s2")  oBi2.AddEdge("s2","y2")
-oBi2.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oBi2.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                   :FontSize = 20, :LayoutMode = :Silhouette ])
 nBiZ1 = 0  nBiZ2 = 0
 for iBi = 1 to len(oBi2.RenderNodeRects())
@@ -10430,7 +10430,7 @@ oRl.AddNodeXTT("fin","End",[ :type = "end" ])
 oRl.AddEdge("b1","read")  oRl.AddEdge("read","a1")  oRl.AddEdge("a1","b2")
 oRl.AddEdge("b2","auth")  oRl.AddEdge("auth","a2")  oRl.AddEdge("a2","b3")
 oRl.AddEdge("b3","pack")  oRl.AddEdge("pack","fin")
-oRl.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oRl.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                  :FontSize = 20, :LayoutMode = :Silhouette ])
 aRlB = oRl._SilhouetteBusBox(150, 56)
 chkeq("a silhouette has rails", len(aRlB), 4)
@@ -10487,7 +10487,7 @@ oRl2.AddNodeXTT("t","Start",[ :type = "title" ])
 oRl2.AddNodeXTT("a","Do it",[ :type = "action" ])
 oRl2.AddNodeXTT("e","Done",[ :type = "end" ])
 oRl2.AddEdge("t","a")  oRl2.AddEdge("a","e")
-oRl2.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oRl2.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                   :FontSize = 20 ])
 chkeq("NEGATIVE: a primitive diagram has no rails",
     len(oRl2._SilhouetteBusBox(150, 56)), 0)
@@ -10527,7 +10527,7 @@ oAt.AddEdge("b2","q2")
 oAt.AddEdgeXT("q2","a2","yes")  oAt.AddEdgeXT("q2","decl","no")
 oAt.AddEdge("decl","a2")  oAt.AddEdge("a2","b3")
 oAt.AddEdge("b3","pack")  oAt.AddEdge("pack","fin")
-oAt.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oAt.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                  :FontSize = 20, :LayoutMode = :Silhouette ])
 
 # EVERY ICON THAT SOMETHING FLOWS INTO IS TOUCHED BY A LINE. Asked of
@@ -10737,7 +10737,7 @@ oEn.AddEdgeXTT("d1","d4","no",  [ :exit = :right ])
 oEn.AddEdge("d2","d3")  oEn.AddEdge("d4","d5")
 oEn.AddEdge("d3","e")   oEn.AddEdge("d5","e")
 oEn.AddEdge("k3","f1")  oEn.AddEdge("f1","e")
-oEn.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oEn.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                  :FontSize = 20 ])
 
 # THE WHOLE CLAIM, ASKED OF THE DRAWING. "Rule: line intersections and
@@ -10841,7 +10841,7 @@ oSh.AddNodeXTT("ins","Apply the tariff",[ :type = "insertion" ])
 oSh.AddNodeXTT("s1","total",[ :type = "shelf", :value = "net + tax" ])
 oSh.AddNodeXTT("e","End",[ :type = "end" ])
 oSh.AddEdge("t","ins")  oSh.AddEdge("ins","s1")  oSh.AddEdge("s1","e")
-oSh.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oSh.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                  :FontSize = 20 ])
 
 # THE INSERTION IS ITS OWN GLYPH, not the nearest one already drawn.
@@ -10925,7 +10925,7 @@ oPnD.AddNodeXTT("e","Done",[ :type = "end" ])
 oPnD.AddEdge("t","q")
 oPnD.AddEdgeXT("q","a","yes")  oPnD.AddEdgeXT("q","n","no")
 oPnD.AddEdge("a","e")  oPnD.AddEdge("n","e")
-oPnD.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oPnD.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                   :FontSize = 20 ])
 oPn = oPnD.LastCanvas()
 cPnB = oPn.ToPNG("")
@@ -11036,7 +11036,7 @@ oRt.AddNodeXTT("wr","Write the log",[ :type = "action" ])
 oRt.AddNodeXTT("e","Done",[ :type = "end" ])
 oRt.AddEdge("t","rd")  oRt.AddEdge("rd","wr")  oRt.AddEdge("wr","e")
 oRt.AddEdge("tm","rd")
-oRt.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oRt.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                  :FontSize = 20 ])
 chkeq("the model says which icon the timer governs",
     StzLower("" + oRt._TimerAttachOf("tm")), "rd")
@@ -11089,7 +11089,7 @@ oRt2.AddNodeXTT("tm","500 ms",[ :type = "timer" ])
 oRt2.AddNodeXTT("a","Do this",[ :type = "action" ])
 oRt2.AddNodeXTT("b","Or this",[ :type = "action" ])
 oRt2.AddEdge("t","tm")  oRt2.AddEdge("tm","a")  oRt2.AddEdge("tm","b")
-oRt2.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oRt2.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                   :FontSize = 20 ])
 chkeq("NEGATIVE: a timer with two successors stays in the flow",
     oRt2._TimerAttachOf("tm"), "")
@@ -11111,7 +11111,7 @@ oRt3.AddNodeXTT("t","Start",[ :type = "title" ])
 oRt3.AddNodeXTT("tm","Wait",[ :type = "timer" ])
 oRt3.AddNodeXTT("a","Do it",[ :type = "action" ])
 oRt3.AddEdge("t","tm")  oRt3.AddEdge("tm","a")
-oRt3.ToCanvasXT([ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56,
+oRt3.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56,
                   :FontSize = 20 ])
 chkeq("NEGATIVE: a timer in the chain stays in the chain",
     oRt3._TimerAttachOf("tm"), "")
@@ -11184,7 +11184,7 @@ for iGr = 1 to 2
 	else
 		oGr.AddEdge("v","r")  oGr.AddEdge("r","c")  oGr.AddEdge("c","g")
 	ok
-	oGr.ToCanvasXT([ :Font = EFONT, :NodeWidth = 110, :NodeHeight = 68,
+	oGr.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 110, :NodeHeight = 68,
 	                 :FontSize = 26 ])
 	aGrB = oGr._NodeRectOf("g")
 	if len(aGrB) < 4  loop  ok
@@ -11193,9 +11193,9 @@ for iGr = 1 to 2
 	aGrLead = [ aGrB[1] + aGrB[3] / 2, aGrB[2] ]
 	# its one wire: the end that touches it, and the segment before it
 	aGrEnd = []  aGrPrev = []
-	for jGr = 1 to len(oGr.@aEdgePaths)
-		cGrK = StzLower("" + oGr.@aEdgePaths[jGr][1])
-		aGrF = oGr.@aEdgePaths[jGr][2]
+	for jGr = 1 to len(oGr.@vEdgePaths)
+		cGrK = StzLower("" + oGr.@vEdgePaths[jGr][1])
+		aGrF = oGr.@vEdgePaths[jGr][2]
 		if len(aGrF) < 4  loop  ok
 		if StzFindFirst(">", cGrK) < 1  loop  ok
 		aGrS = StzSplit(cGrK, ">")
@@ -11239,7 +11239,7 @@ oGr2.AddNodeXTT("v", "VIN", [ :type = "source" ])
 oGr2.AddNodeXTT("c", "C", [ :type = "capacitor" ])
 oGr2.AddNodeXTT("g", "", [ :type = "ground" ])
 oGr2.AddEdge("v","c")  oGr2.AddEdge("c","g")
-oGr2.ToCanvasXT([ :Font = EFONT, :NodeWidth = 110, :NodeHeight = 68,
+oGr2.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 110, :NodeHeight = 68,
                   :FontSize = 26 ])
 aGrB2 = oGr2._NodeRectOf("g")
 nGrMx = aGrB2[1] + aGrB2[3] / 2
@@ -11254,10 +11254,10 @@ chk("NEGATIVE: the middle of the symbol is NOT its lead", nGrMid > 1.5)
 # applied to it has to answer no. If it answered yes the clause above
 # would pass on the picture the Principal circled.
 aGrP2 = []
-for jGr = 1 to len(oGr2.@aEdgePaths)
-	cGrK = StzLower("" + oGr2.@aEdgePaths[jGr][1])
+for jGr = 1 to len(oGr2.@vEdgePaths)
+	cGrK = StzLower("" + oGr2.@vEdgePaths[jGr][1])
 	if cGrK != "c>g"  loop  ok
-	aGrP2 = oGr2.@aEdgePaths[jGr][2]
+	aGrP2 = oGr2.@vEdgePaths[jGr][2]
 next
 nGrFake = 0
 if len(aGrP2) >= 6
@@ -11301,7 +11301,7 @@ oIk.AddEdge("v","vcc")   oIk.AddEdge("vcc","r1")
 oIk.AddEdge("r1","out")  oIk.AddEdge("out","r2")
 oIk.AddEdge("r2","gnd")  oIk.AddEdge("gnd","g")
 oIk.AddEdge("gnd","v")
-oIk.ToCanvasXT([ :Font = EFONT, :NodeWidth = 110, :NodeHeight = 68,
+oIk.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 110, :NodeHeight = 68,
                  :FontSize = 26 ])
 nIkW = oIk.LastCanvas().Width()
 cIkPx = oIk.LastCanvas().ToPixels()
@@ -11323,7 +11323,7 @@ chk("...and a part standing on end weighs the same as one lying down",
 # or the change has leaked out of the domain that asked for it.
 oIk2 = new stzDiagram("ink73hN")
 oIk2.AddNode("a")  oIk2.AddNode("b")  oIk2.AddEdge("a","b")
-oIk2.ToCanvasXT([ :Font = EFONT, :NodeWidth = 110, :NodeHeight = 68,
+oIk2.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 110, :NodeHeight = 68,
                   :FontSize = 26 ])
 nIk2W = oIk2.LastCanvas().Width()
 cIk2Px = oIk2.LastCanvas().ToPixels()
@@ -11381,8 +11381,8 @@ for iIk = 1 to len(_aIkL_)
 			_aIkL_[iIk][3] + _aIkL_[iIk][5] / 2 ]
 	ok
 next
-for iIk = 1 to len(oIk.@aEdgePaths)
-	aIkF = oIk.@aEdgePaths[iIk][2]
+for iIk = 1 to len(oIk.@vEdgePaths)
+	aIkF = oIk.@vEdgePaths[iIk][2]
 	for kIk = 1 to len(aIkF) - 3 step 2
 		nIkX1 = min([ aIkF[kIk], aIkF[kIk + 2] ])
 		nIkX2 = max([ aIkF[kIk], aIkF[kIk + 2] ])
@@ -11429,8 +11429,8 @@ for iNm = 1 to len(_aNmR_)
 	if NOT oNm._LeavesThroughBottom(cNmId, aNmAt,
 		[ _aNmR_[iNm][3], _aNmR_[iNm][4] ])  loop  ok
 	nNmSeen++
-	for jNm = 1 to len(oNm.@aRenderLabels)
-		aNmL = oNm.@aRenderLabels[jNm]
+	for jNm = 1 to len(oNm.@vRenderLabels)
+		aNmL = oNm.@vRenderLabels[jNm]
 		if StzLower("" + aNmL[6]) != ""  loop  ok
 		if fabs(aNmL[2] - aNmAt[1]) > _aNmR_[iNm][3]  loop  ok
 		if (aNmL[3] - aNmL[5] / 2) - nNmBot < 6  nNmBad++  ok
@@ -11450,8 +11450,8 @@ chk("...and this circuit really does contain one", nNmSeen > 0)
 # across its own component, which is what the outside-label rule already
 # warns about for the actor.
 nNmOn = 0
-for jNm = 1 to len(oNm.@aRenderLabels)
-	aNmL = oNm.@aRenderLabels[jNm]
+for jNm = 1 to len(oNm.@vRenderLabels)
+	aNmL = oNm.@vRenderLabels[jNm]
 	if StzLower("" + aNmL[6]) != ""  loop  ok
 	for iNm = 1 to len(_aNmR_)
 		if aNmL[2] < _aNmR_[iNm][1]  loop  ok
@@ -11618,8 +11618,8 @@ for iEl = 1 to len(_aElR_)
 next
 chk("a spliced net has no extent, so its wire is unbroken", nElBox < 1)
 nElLab = 0
-for iEl = 1 to len(oEl.@aRenderLabels)
-	if StzLower("" + oEl.@aRenderLabels[iEl][1]) = "in"  nElLab++  ok
+for iEl = 1 to len(oEl.@vRenderLabels)
+	if StzLower("" + oEl.@vRenderLabels[iEl][1]) = "in"  nElLab++  ok
 next
 chkeq("...and no word floats on the plain stretch of it", nElLab, 0)
 
@@ -11670,7 +11670,7 @@ chkeq("the electric profile declares its edges undirected",
 chkeq("NEGATIVE: ...while a UML profile does not",
     StzUmlClassNotation().EdgesDirected(), 1)
 chkeq("...so no arrowhead is drawn on a wire",
-    len(oEl.@aRenderHeads), 0)
+    len(oEl.@vRenderHeads), 0)
 
 # AN ELECTRIC SYMBOL HOLDS NO TEXT -- its outline IS the value, and a
 # name written across it destroys what a reader reads first.
@@ -11705,12 +11705,12 @@ oAh.AddTransition("b", "z", "give up")
 oAh.ToCanvasXT(OPT67)
 
 nAhSeen = 0  nAhBad = 0  nAhSide = 0
-for iAh = 1 to len(oAh.@aRenderHeads)
-	aAhH = oAh.@aRenderHeads[iAh]
+for iAh = 1 to len(oAh.@vRenderHeads)
+	aAhH = oAh.@vRenderHeads[iAh]
 	aAhP = []
-	for jAh = 1 to len(oAh.@aEdgePaths)
-		if StzLower("" + oAh.@aEdgePaths[jAh][1]) = StzLower("" + aAhH[1])
-			aAhP = oAh.@aEdgePaths[jAh][2]
+	for jAh = 1 to len(oAh.@vEdgePaths)
+		if StzLower("" + oAh.@vEdgePaths[jAh][1]) = StzLower("" + aAhH[1])
+			aAhP = oAh.@vEdgePaths[jAh][2]
 		ok
 	next
 	if len(aAhP) < 4  loop  ok
@@ -11749,14 +11749,14 @@ chkeq("NEGATIVE: ...and a head across its line IS counted", nAhFake, 1)
 # already has a column of its own, the one it leaves by. One turn, which
 # is FEWER than the ordinary drop spends.
 nAhTurns = -1
-for iAh = 1 to len(oAh.@aRenderHeads)
-	aAhH = oAh.@aRenderHeads[iAh]
+for iAh = 1 to len(oAh.@vRenderHeads)
+	aAhH = oAh.@vRenderHeads[iAh]
 	if fabs(aAhH[4]) <= fabs(aAhH[5])  loop  ok      # not a side arrival
-	for jAh = 1 to len(oAh.@aEdgePaths)
-		if StzLower("" + oAh.@aEdgePaths[jAh][1]) != StzLower("" + aAhH[1])
+	for jAh = 1 to len(oAh.@vEdgePaths)
+		if StzLower("" + oAh.@vEdgePaths[jAh][1]) != StzLower("" + aAhH[1])
 			loop
 		ok
-		nAhTurns = _TurnsIn(oAh.@aEdgePaths[jAh][2])
+		nAhTurns = _TurnsIn(oAh.@vEdgePaths[jAh][2])
 	next
 next
 ? "   the side approach turns " + nAhTurns + " time(s)"
@@ -11886,13 +11886,13 @@ oPs.ToCanvasXT(OPT67)
 
 nPsPart = 0
 nPsSeen = 0
-for iPs = 1 to len(oPs.@aRenderLabels)
-	aPsL = oPs.@aRenderLabels[iPs]
+for iPs = 1 to len(oPs.@vRenderLabels)
+	aPsL = oPs.@vRenderLabels[iPs]
 	nPl = aPsL[2] - aPsL[4] / 2   nPr = aPsL[2] + aPsL[4] / 2
 	nPt = aPsL[3] - aPsL[5] / 2   nPb = aPsL[3] + aPsL[5] / 2
 	nPsSeen++
-	for jPs = 1 to len(oPs.@aRenderClusRects)
-		aPsC = oPs.@aRenderClusRects[jPs]
+	for jPs = 1 to len(oPs.@vRenderClusRects)
+		aPsC = oPs.@vRenderClusRects[jPs]
 		nCl = aPsC[1]   nCr = aPsC[1] + aPsC[3]
 		nCt = aPsC[2]   nCb = aPsC[2] + aPsC[4]
 		bIn = (nPl >= nCl and nPr <= nCr and nPt >= nCt and nPb <= nCb)
@@ -11908,8 +11908,8 @@ chkeq("every plate is wholly inside a region or wholly outside it",
 # or the zero above is worth nothing. A plate moved onto the region's
 # lower rule by hand is one, and is counted as one.
 nPsFake = 0
-if len(oPs.@aRenderClusRects) > 0 and len(oPs.@aRenderLabels) > 0
-	aPsC = oPs.@aRenderClusRects[1]
+if len(oPs.@vRenderClusRects) > 0 and len(oPs.@vRenderLabels) > 0
+	aPsC = oPs.@vRenderClusRects[1]
 	nCb = aPsC[2] + aPsC[4]
 	nPl = aPsC[1] + 20   nPr = aPsC[1] + 80
 	nPt = nCb - 10       nPb = nCb + 10
@@ -11924,9 +11924,9 @@ chkeq("NEGATIVE: ...and a plate laid ON the rule IS counted as one",
 
 # ...AND THE SURFACE A PLATE IS PAINTED IN IS THE ONE UNDER IT.
 chkeq("a point inside the region reads the region's tint",
-	oPs._SurfaceAt(oPs.@aRenderClusRects[1][1] + 40,
-		oPs.@aRenderClusRects[1][2] + 40, "#FFFFFF"),
-	"" + oPs._ClusterFillAt(oPs.@aRenderClusRects[1]))
+	oPs._SurfaceAt(oPs.@vRenderClusRects[1][1] + 40,
+		oPs.@vRenderClusRects[1][2] + 40, "#FFFFFF"),
+	"" + oPs._ClusterFillAt(oPs.@vRenderClusRects[1]))
 chkeq("NEGATIVE: ...and a point outside it reads the paper",
 	oPs._SurfaceAt(4, 4, "#FFFFFF"), "#FFFFFF")
 
@@ -11961,18 +11961,18 @@ oG.AddPicture("drakon/or", _GvDrakonOr())
 # size. Cost measured at 8.7s for the twenty, against a gate that was
 # already at 74.6s, of which three older render sections (40, 43, 21)
 # are 45s: that is the diet owed, and it is not this section's.
-SILGOV = OPTGOV + [ :LayoutMode = :Silhouette ]
+SILGOV = $OPTGOV + [ :LayoutMode = :Silhouette ]
 aGvCat = [
-	[ "01", StzDrakonScene01(OPTGOV) ], [ "02", StzDrakonScene02(OPTGOV) ],
-	[ "03", StzDrakonScene03(OPTGOV) ], [ "04", StzDrakonScene04(OPTGOV) ],
-	[ "05", StzDrakonScene05(OPTGOV) ], [ "06", StzDrakonScene06(OPTGOV) ],
-	[ "07", StzDrakonScene07(OPTGOV) ], [ "08", StzDrakonScene08(OPTGOV) ],
-	[ "09", StzDrakonScene09(OPTGOV) ], [ "10", StzDrakonScene10(OPTGOV) ],
-	[ "11", StzDrakonScene11(OPTGOV) ], [ "12", StzDrakonScene12(OPTGOV) ],
-	[ "13", StzDrakonScene13(OPTGOV) ], [ "14", StzDrakonScene14(SILGOV) ],
-	[ "15", StzDrakonScene15(SILGOV) ], [ "16", StzDrakonScene16(OPTGOV) ],
-	[ "17", StzDrakonScene17(OPTGOV) ], [ "18", StzDrakonScene18(OPTGOV) ],
-	[ "19", StzDrakonScene19(OPTGOV) ], [ "20", StzDrakonScene20(OPTGOV) ] ]
+	[ "01", StzDrakonScene01($OPTGOV) ], [ "02", StzDrakonScene02($OPTGOV) ],
+	[ "03", StzDrakonScene03($OPTGOV) ], [ "04", StzDrakonScene04($OPTGOV) ],
+	[ "05", StzDrakonScene05($OPTGOV) ], [ "06", StzDrakonScene06($OPTGOV) ],
+	[ "07", StzDrakonScene07($OPTGOV) ], [ "08", StzDrakonScene08($OPTGOV) ],
+	[ "09", StzDrakonScene09($OPTGOV) ], [ "10", StzDrakonScene10($OPTGOV) ],
+	[ "11", StzDrakonScene11($OPTGOV) ], [ "12", StzDrakonScene12($OPTGOV) ],
+	[ "13", StzDrakonScene13($OPTGOV) ], [ "14", StzDrakonScene14(SILGOV) ],
+	[ "15", StzDrakonScene15(SILGOV) ], [ "16", StzDrakonScene16($OPTGOV) ],
+	[ "17", StzDrakonScene17($OPTGOV) ], [ "18", StzDrakonScene18($OPTGOV) ],
+	[ "19", StzDrakonScene19($OPTGOV) ], [ "20", StzDrakonScene20($OPTGOV) ] ]
 for iGvC = 1 to len(aGvCat)
 	oG.AddPicture("catalogue/" + aGvCat[iGvC][1], aGvCat[iGvC][2])
 next
@@ -11999,13 +11999,13 @@ oBad = _GvChain()
 # wrong. This moves ONE node off the line of its only neighbour by 40px
 # and changes nothing else, which is the exact geometry the Principal
 # marked on two pictures.
-aRb = oBad.@aRenderNodeRects
+aRb = oBad.@vRenderNodeRects
 for iB = 1 to len(aRb)
 	if StzLower("" + aRb[iB][5]) = "a"
 		aRb[iB][2] = aRb[iB][2] + 40
 	ok
 next
-oBad.@aRenderNodeRects = aRb
+oBad.@vRenderNodeRects = aRb
 oG2 = StzPlasticGovernanceOf("proof")
 oG2.AddPicture("plain/chain-leaf-displaced", oBad)
 aB = oG2.CheckPictures()
@@ -12049,13 +12049,13 @@ chkeq("...and every rule's boundary is witnessed, or declared universal",
 # staircase the book reserves for OR -- the same picture making the
 # opposite claim about the condition it draws.
 oLg = _GvDrakonAnd()
-aLgR = oLg.@aRenderNodeRects
+aLgR = oLg.@vRenderNodeRects
 for iLg = 1 to len(aLgR)
 	if StzLower("" + aLgR[iLg][5]) = "q2"
 		aLgR[iLg][1] = aLgR[iLg][1] + 60
 	ok
 next
-oLg.@aRenderNodeRects = aLgR
+oLg.@vRenderNodeRects = aLgR
 oG3 = StzPlasticGovernanceOf("logicproof")
 oG3.AddPicture("drakon/and-broken", oLg)
 aLgF = oG3.CheckPictures()
@@ -12071,7 +12071,7 @@ chk("NEGATIVE: an ANDed question moved off the line IS caught",
 # staircase is flattened onto the skewer, which is the AND pattern
 # drawn over an OR condition.
 oLg2 = _GvDrakonOr()
-aLgR2 = oLg2.@aRenderNodeRects
+aLgR2 = oLg2.@vRenderNodeRects
 nLgQ1 = 0
 # ...AND THE SECOND STEP IS THE ONE BROKEN, because that is the step
 # that was actually wrong in the published catalogue: q1 to q2 read
@@ -12090,7 +12090,7 @@ for iLg = 1 to len(aLgR2)
 		aLgR2[iLg][1] = nLgQ1 - 100
 	ok
 next
-oLg2.@aRenderNodeRects = aLgR2
+oLg2.@vRenderNodeRects = aLgR2
 oG4 = StzPlasticGovernanceOf("logicproof2")
 oG4.AddPicture("drakon/or-flattened", oLg2)
 aLgF2 = oG4.CheckPictures()
@@ -12453,7 +12453,7 @@ for iPc = 1 to nPcL
 	? "          " + aPcLive[iPc][:message]
 next
 chk("THE PLAN'S GENERATED TABLE IS CURRENT", nPcL = 0)
-? "   declarations this suite made: " + len(aDischarged) +
+? "   declarations this suite made: " + len($aDischarged) +
   " over " + len(StzPlanItemsOf(read(cPcPath))) + " plan items"
 
 
@@ -12633,7 +12633,7 @@ chkeq("NEGATIVE: while a single-arrival process needs no transform at all",
 oTg77 = _Wf77("twoarrivals")
 chkeq("one extra marker is minted for the second arrival",
       oTg77.ExpandEndingsPerArrival(), 1)
-cTg77 = oTg77.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 132,
+cTg77 = oTg77.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 132,
                            :NodeHeight = 52 ]).ToSVG()
 acTg77 = _Ids76(cTg77)
 chk("the FIRST arrival keeps the canonical, unsuffixed name",
@@ -12667,10 +12667,10 @@ discharges("DN7a")
 # example), nested (the case the paper says "disks must shrink
 # exponentially" for), a three-way Venn, and the contradiction of Fig. 2.
 
-oMd1 = StzMathScene01(AUFONT)
-oMd2 = StzMathScene02(AUFONT)
-oMd3 = StzMathScene03(AUFONT)
-oMd4 = StzMathScene04(AUFONT)
+oMd1 = StzMathScene01($AUFONT)
+oMd2 = StzMathScene02($AUFONT)
+oMd3 = StzMathScene03($AUFONT)
+oMd4 = StzMathScene04($AUFONT)
 
 chk("two sets, one inside the other, is lawful", oMd1.IsFeasible())
 chk("Penrose's seven-set tree is lawful", oMd2.IsFeasible())
@@ -12719,7 +12719,7 @@ chk("every label sits inside the circle it names", bMdLbl)
 # THE CONTRADICTION IS A FINDING, NOT A CRASH -- Penrose Fig. 2: "a
 # logically inconsistent program fails gracefully, providing visual
 # intuition for why the given statements cannot hold".
-oMd5 = StzMathScene05(AUFONT)
+oMd5 = StzMathScene05($AUFONT)
 chk("NEGATIVE: B inside A and apart from A cannot both hold", NOT oMd5.IsFeasible())
 chk("and the diagram says so in the house rule shape",
     len(oMd5.Violations()) > 0)
@@ -12730,10 +12730,10 @@ chk("naming the contradictory relations",
                  oMd5.Violations()[len(oMd5.Violations())][:where]) > 0)
 
 # VARIATION: the same string, the same picture; another string, another.
-oMd2b = StzMathScene02(AUFONT)
+oMd2b = StzMathScene02($AUFONT)
 chkeq("the same variation reproduces the same layout",
       oMd2b.ShapeOf("A.icon")[:cx], oMd2.ShapeOf("A.icon")[:cx])
-oMd2c = StzMathScene02(AUFONT)
+oMd2c = StzMathScene02($AUFONT)
 oMd2c.SetVariation("another")
 chk("NEGATIVE: a different variation moves it",
     oMd2c.ShapeOf("A.icon")[:cx] != oMd2.ShapeOf("A.icon")[:cx])
@@ -12795,9 +12795,9 @@ discharges("DN7b")
 # not a promise but a fact about the test.
 oMbSub = StzMathTreeSubstance()
 oMbE = new stzMathDiagram(StzSetTheoryDomain(), oMbSub, StzEulerStyle())
-oMbE.SetFont(AUFONT, 28)  oMbE.SetVariation("PlumvilleCapybara104")
+oMbE.SetFont($AUFONT, 28)  oMbE.SetVariation("PlumvilleCapybara104")
 oMbT = new stzMathDiagram(StzSetTheoryDomain(), oMbSub, StzTreeStyle())
-oMbT.SetFont(AUFONT, 26)  oMbT.SetVariation("tree-as-tree")
+oMbT.SetFont($AUFONT, 26)  oMbT.SetVariation("tree-as-tree")
 chk("the seven-set tree is lawful as nested disks", oMbE.IsFeasible())
 chk("and lawful as a TREE, from the same substance object", oMbT.IsFeasible())
 chk("the tree style draws no circle at all",
@@ -12817,7 +12817,7 @@ chk("the tree solved in well under a second", oMbT.LayoutMs() < 3000)
 
 # LINEAR ALGEBRA. Orthogonality is a constraint the solver met; unit length
 # too -- both re-read from the solved arrows with plain arithmetic.
-oMb7 = StzMathScene07(AUFONT)
+oMb7 = StzMathScene07($AUFONT)
 chk("a unit vector and an orthogonal one are lawful", oMb7.IsFeasible())
 chk("the two arrows ARE orthogonal, to a hundredth",
     fabs(_MbCos(oMb7, "x1.arrow", "x2.arrow")) < 0.01)
@@ -12826,7 +12826,7 @@ chk("and the unit one is 90px long, to half a pixel",
 
 # u := addV(v, w) ENDS WHERE THE SUM SAYS, BY CONSTRUCTION -- an override,
 # so the solver never owned that end, and the equality is exact.
-oMb8 = StzMathScene08(AUFONT)
+oMb8 = StzMathScene08($AUFONT)
 chk("vector addition is lawful", oMb8.IsFeasible())
 chk("u's end is v's end plus w's end minus the origin, EXACTLY",
     fabs(oMb8.ValueOf("u.arrow.x2") - (oMb8.ValueOf("v.arrow.x2") +
@@ -12842,8 +12842,8 @@ chk("and the solver never owned u's end: it is DERIVED from v's and w's, not an 
     oMb8._HasDerived("u.arrow.x2") and oMb8._HasDerived("u.arrow.y2"))
 
 # EUCLID. The right angle and the equal lengths, re-read from the points.
-oMb9 = StzMathScene09(AUFONT)
-oMb10 = StzMathScene10(AUFONT)
+oMb9 = StzMathScene09($AUFONT)
+oMb10 = StzMathScene10($AUFONT)
 chk("a general triangle is lawful", oMb9.IsFeasible())
 chk("a right isosceles triangle is lawful", oMb10.IsFeasible())
 chk("the angle at A IS right, to a hundredth",
@@ -12865,7 +12865,7 @@ chkeq("and u is a Vector", oMbS.TypeOf("u"), "Vector")
 oMbLit = StzEulerStyle()
 oMbLit.ForAll("Set `B`", [ [ :ensure, "greaterThan", [ "`B`.icon.r", 70 ] ] ])
 oMbL = new stzMathDiagram(StzSetTheoryDomain(), StzMathTreeSubstance(), oMbLit)
-oMbL.SetFont(AUFONT, 28)
+oMbL.SetFont($AUFONT, 28)
 chk("`B` alone is held above 70px", oMbL.ShapeOf("B.icon")[:r] >= 69)
 
 # REFUSALS, each with a lawful sibling.
@@ -12886,11 +12886,11 @@ discharges("DN7c")
 # angle is division-free once the geodesic centre's numerator is used.
 oMcSub = StzMathRightIsoscelesSubstance()
 oMcE = new stzMathDiagram(StzGeometryDomain(), oMcSub, StzEuclideanStyle())
-oMcE.SetFont(AUFONT, 24)  oMcE.SetVariation("right-isosceles")
+oMcE.SetFont($AUFONT, 24)  oMcE.SetVariation("right-isosceles")
 oMcS = new stzMathDiagram(StzGeometryDomain(), oMcSub, StzSphericalStyle())
-oMcS.SetFont(AUFONT, 24)  oMcS.SetVariation("on-a-sphere")
+oMcS.SetFont($AUFONT, 24)  oMcS.SetVariation("on-a-sphere")
 oMcH = new stzMathDiagram(StzGeometryDomain(), oMcSub, StzHyperbolicStyle())
-oMcH.SetFont(AUFONT, 24)  oMcH.SetVariation("in-the-disk")
+oMcH.SetFont($AUFONT, 24)  oMcH.SetVariation("in-the-disk")
 chk("the right isosceles triangle is lawful in the plane", oMcE.IsFeasible())
 chk("lawful on the SPHERE, from the same substance object", oMcS.IsFeasible())
 chk("and lawful in the HYPERBOLIC plane, from the same object", oMcH.IsFeasible())
@@ -12952,7 +12952,7 @@ discharges("DN7d")
 # the square on the leg beside it. Every piece of that is DERIVED from the
 # three points, so the solver owns six numbers and Euclid's equality is
 # never asserted anywhere: it is read back out of the answer.
-oBy = StzMathScene13(AUFONT)
+oBy = StzMathScene13($AUFONT)
 chk("Byrne's figure is lawful", oBy.IsFeasible())
 
 # PENROSE'S DELETE: the general rule drew a plain outline, and the rule for
@@ -13016,8 +13016,8 @@ chk("NEGATIVE: an equal-armed SQUARE mark would miss it, by more than the " +
 # MARKS BENT TO THE GEOMETRY. A right-angle mark's feet are walked along
 # the arcs themselves, so they land ON the drawn curve; a mark built on the
 # chords between the vertices would miss it.
-oMk = StzMathScene11(AUFONT)
-oMh = StzMathScene12(AUFONT)
+oMk = StzMathScene11($AUFONT)
+oMh = StzMathScene12($AUFONT)
 chk("the sphere and the disk both draw a right-angle mark of two arms",
     len(oMk.MarkStrokesOf("BAC.rmark")) = 2 and
     len(oMh.MarkStrokesOf("BAC.rmark")) = 2)
@@ -13056,7 +13056,7 @@ discharges("DN7e")
 # has no coordinates to be faithful to, so a Hasse diagram is pure LAYOUT --
 # two free numbers per node and nothing derived, where Byrne's figure had
 # six free numbers and everything else derived from them.
-oHa = StzMathScene14(AUFONT)
+oHa = StzMathScene14($AUFONT)
 chk("the divisors of 12 draw as a lawful Hasse diagram", oHa.IsFeasible())
 chk("every covering puts the greater element strictly higher", _OdRises(oHa, 7))
 chk("and elements of the same rank share a row, to a pixel",
@@ -13073,7 +13073,7 @@ chk("NEGATIVE: another seed of the SAME substance and style does cross -- " +
 # CATEGORY THEORY: the case where the LAYOUT is the content. A commuting
 # square is not an illustration of an equation, it is how the equation is
 # written -- so the grid is stated as constraints and solved, not placed.
-oCat = StzMathScene15(AUFONT)
+oCat = StzMathScene15($AUFONT)
 chk("the commuting square is lawful", oCat.IsFeasible())
 chk("its four objects really do make a rectangle",
     fabs(oCat.ValueOf("A.text.cy") - oCat.ValueOf("B.text.cy")) < 1 and
@@ -13084,14 +13084,14 @@ chk("every arrow stops clear of the names at both of its ends",
     _CtClears(oCat, [ "f", "g", "h", "k" ]))
 chk("and every arrow's name sits off the arrow, never on it",
     _CtLabelsOff(oCat, [ "f", "g", "h", "k" ]) > 8)
-oTri = StzMathScene18(AUFONT)
+oTri = StzMathScene18($AUFONT)
 chk("the commuting triangle is lawful, and its apex is centred under the top",
     oTri.IsFeasible() and
     fabs(oTri.ValueOf("Z.text.cx") -
          (oTri.ValueOf("X.text.cx") + oTri.ValueOf("Y.text.cx")) / 2) < 1)
 
 # THALES: Byrne's kill again, in one line of substance.
-oTh = StzMathScene16(AUFONT)
+oTh = StzMathScene16($AUFONT)
 chk("Thales' picture is lawful", oTh.IsFeasible())
 chk("all three points sit on the circle, to a tenth of a pixel",
     _ThOnCircle(oTh, "A") < 0.1 and _ThOnCircle(oTh, "B") < 0.1 and
@@ -13112,7 +13112,7 @@ discharges("DN7f")
 
 # THE GRAPH FAMILY, the gallery's largest. A network with one-way links
 # under the node-link style, and the same domain as boxes and arrows.
-oGn = StzMathScene20(AUFONT)
+oGn = StzMathScene20($AUFONT)
 chk("the network with one-way links is lawful", oGn.IsFeasible())
 chk("every arrow stops clear of the dot at both of its ends",
     _GrArrowsClear(oGn, "l", 8, 11))
@@ -13128,13 +13128,13 @@ chk("the network starts planar: its 2-core embeds and its leaves hang off it",
 chk("and the crossing the chosen seed used to leave is gone", _GrCrossings(oGn, "l", 8) = 0)
 chk("NEGATIVE: the first seed tried leaves eight -- the count is real",
     _GrCrossings(_GrSeeded(20, "network"), "l", 8) > 1)
-oGb = StzMathScene21(AUFONT)
+oGb = StzMathScene21($AUFONT)
 chk("the same domain draws as boxes and arrows, lawfully", oGb.IsFeasible())
 chk("and each box is sized to the name inside it",
     _GrBoxFits(oGb, [ "CPU", "Cache", "RAM", "Bus", "GPU", "Disk", "Network" ]))
 
 # THE CUBE, with Hamilton's cycle marked: a Gray code, eight edges red.
-oGc = StzMathScene23(AUFONT)
+oGc = StzMathScene23($AUFONT)
 chk("the cube graph is lawful", oGc.IsFeasible())
 chk("exactly eight of its twelve edges are highlighted -- the cycle",
     _GrHighlighted(oGc, "q", 12) = 8)
@@ -13164,7 +13164,7 @@ chk("and the vertex-off-edge selector binds every edge with exactly its " +
 
 # THE WORD CLOUD: Minkowski separation, and delete re-minting a text
 # larger -- the case that found _Initialise indexing the name map by slot.
-oGw = StzMathScene22(AUFONT)
+oGw = StzMathScene22($AUFONT)
 chk("the word cloud is lawful", oGw.IsFeasible())
 chk("eighteen words, eighteen text shapes: a re-minted word is one shape",
     oGw.NumberOfShapes() = 18)
@@ -13190,7 +13190,7 @@ discharges("DN7g")
 # other vertex at the barycentre of its neighbours -- Tutte, 1963 -- and
 # the face found with no planarity test, as the shortest cycle that is
 # chordless and non-separating.
-oPc = StzMathScene23(AUFONT)
+oPc = StzMathScene23($AUFONT)
 chk("the cube begins planar", oPc.StartedPlanar())
 chk("on a face of FOUR vertices -- a square of the cube",
     len(oPc.OuterFace()) = 4)
@@ -13198,7 +13198,7 @@ chk("and every consecutive pair on that face is an edge of the graph",
     _PlFaceIsCycle(StzMathCubeSubstance(), oPc.OuterFace(), "q", 12))
 chk("it ends planar: zero crossings, and lawful",
     _GrCrossings(oPc, "q", 12) = 0 and oPc.IsFeasible())
-oPd = StzMathScene19(AUFONT)
+oPd = StzMathScene19($AUFONT)
 chk("the dodecahedron begins planar, on a PENTAGON", oPd.StartedPlanar() and
     len(oPd.OuterFace()) = 5)
 chk("and ends planar too: twenty vertices, thirty edges, zero crossings, lawful",
@@ -13241,7 +13241,7 @@ discharges("DN7h")
 # THE CURVE INTERPOLATES. Centripetal Catmull-Rom passes THROUGH every
 # control point -- the property that separates it from a Bezier, which
 # only approaches its inner ones -- and never cusps between two points.
-oSpC = StzMathScene26(AUFONT)
+oSpC = StzMathScene26($AUFONT)
 chk("six points and the path through them are lawful", oSpC.IsFeasible())
 chk("the curve passes through every control point, to a hundredth of a pixel",
     _SpWorstMiss(oSpC, "S.icon") < 0.01)
@@ -13257,7 +13257,7 @@ chk("NEGATIVE: the chords' own polyline turns far more sharply than the curve",
 # wobble; the guard checks it on what is DRAWN -- every sample of a child's
 # curve inside its parent's polygon, no sample of a disjoint pair inside
 # the other, no two curves crossing.
-oSpB = StzMathScene24(AUFONT)
+oSpB = StzMathScene24($AUFONT)
 chk("the tree as blobs is lawful", oSpB.IsFeasible())
 chk("every subset's DRAWN curve lies inside its superset's drawn curve",
     _SpInside(oSpB, "B.blob", "A.blob") and _SpInside(oSpB, "C.blob", "A.blob") and
@@ -13277,7 +13277,7 @@ chk("NEGATIVE: another seed wobbles differently -- the wobble is the seed's, not
 
 # THE CURVED GRAPH: the cube again, edges bulged into arcs, the rules still
 # speaking to the straight chord and to the arc's two half-chords.
-oSpG = StzMathScene25(AUFONT)
+oSpG = StzMathScene25($AUFONT)
 chk("the cube with curved edges is lawful, from a planar start",
     oSpG.IsFeasible() and oSpG.StartedPlanar())
 chk("every arc's middle sample leaves its chord by close to the declared bulge",
@@ -13294,7 +13294,7 @@ discharges("DN7i")
 # every child's boundary inside its parent's, every disjoint pair apart,
 # and every ellipse flattened by the same factor -- which is what makes
 # the first two follow from the disks at all.
-oEl = StzMathScene27(AUFONT)
+oEl = StzMathScene27($AUFONT)
 chk("the tree in 2.5D is lawful", oEl.IsFeasible())
 chk("every ellipse is flattened by the one factor, 0.55, exactly",
     _ElSameAspect(oEl, [ "A", "B", "C", "D", "E", "F", "G" ], 0.55))
@@ -13312,7 +13312,7 @@ chk("NEGATIVE: an ellipse is its bounding box to a constraint -- the shape " +
 # ELLIPSE RAYS: Byrne's kill for a conic. Nothing in the substance or the
 # style states the optics; the solver chooses where six rays meet the
 # curve, and the two theorems are read back.
-oRy = StzMathScene28(AUFONT)
+oRy = StzMathScene28($AUFONT)
 chk("the ellipse and its six rays are lawful", oRy.IsFeasible())
 chk("THE STRING PROPERTY: for every hit, |F1P| + |PF2| equals the major axis, " +
     "to a hundredth of a pixel", _RyWorstString(oRy, 6) < 0.01)
@@ -13334,7 +13334,7 @@ oCdS.Declare("Cell", "x")
 oCdS.SetData("x", "v", 7.5)
 chk("a number set on an object is read back", oCdS.DataOf("x", "v") = 7.5 and oCdS.HasData("x", "v"))
 chk("and set again, it is replaced, not doubled",
-    oCdS.SetData("x", "v", 2).DataOf("x", "v") = 2 and len(oCdS.@aData) = 1)
+    oCdS.SetData("x", "v", 2).DataOf("x", "v") = 2 and len(oCdS.@xData) = 1)
 chk("a key that is not a name is refused", _CdRefuses(oCdS, "9v", 1))
 chk("NEGATIVE: a value that is not a number is refused, and a good one accepted",
     _CdRefuses(oCdS, "w", "seven") and NOT _CdRefuses(oCdS, "w", 7))
@@ -13342,7 +13342,7 @@ chk("NEGATIVE: a value that is not a number is refused, and a good one accepted"
 # THE QUATERNION TABLE: a diagram with nothing to solve. Its 64 cells sit
 # where their data says; each is filled from a palette by WHICH element
 # its product is. The guard reads the group back out of the picture.
-oCq = StzMathScene29(AUFONT)
+oCq = StzMathScene29($AUFONT)
 chk("the table is lawful with nothing evaluated -- every name is data, and the on-canvas " +
     "terms it used to carry were constants, checked in Ring and not on a tape",
     oCq.IsFeasible() and oCq.Evaluations() = 0 and oCq.NumberOfConstraints() = 0)
@@ -13358,7 +13358,7 @@ chk("and every product agrees with an independent multiplication, all 64",
 
 # THE HEAT MAP: A . B = C, each cell on a ramp by its value over its own
 # matrix's range. The guard multiplies A and B itself from the cell data.
-oCh = StzMathScene30(AUFONT)
+oCh = StzMathScene30($AUFONT)
 chk("the heat map is lawful with nothing evaluated", oCh.IsFeasible() and oCh.Evaluations() = 0)
 chk("C's cells hold A . B, recomputed here from A's and B's cell data",
     _ChProductAgrees(oCh))
@@ -13444,7 +13444,7 @@ chk("NEGATIVE: without projection the same substance is twenty nodes -- the edge
 
 # A FOREIGN GRAPH: the graph plane's own org chart, never a substance,
 # made one under the caller's word for its nodes and edges, and drawn.
-oGsO = StzMathScene31(AUFONT)
+oGsO = StzMathScene31($AUFONT)
 oGsOS = StzSubstanceFromGraph(StzMathOrgChart(), StzGraphDomain(),
 	[ :nodeType = "Vertex", :edgeConstructor = "Arc" ])
 chk("six positions become six Vertex objects and five reporting lines five Arcs",
@@ -13484,7 +13484,7 @@ chk("NEGATIVE: the same style with its starts cleared, on the seed that crossed,
     _OdCrossings(_LsLatticeNoStart("thirtysix"), 12) > 0)
 
 # THE ORG CHART, DN8a's witness, fixed by the item it witnessed for.
-oLsO = StzMathScene31(AUFONT)
+oLsO = StzMathScene31($AUFONT)
 chk("the org chart starts hierarchical, first try, lawful, with no crossing",
     oLsO.StartUsed() = "hierarchical" and oLsO.StartsTried() = 1 and oLsO.IsFeasible() and
     _OdCrossingsOf(oLsO, "e", 5) = 0)
@@ -13510,7 +13510,7 @@ chk("a start that is not a start is refused", _LsRefusesStart())
 # the HARD style, measured and NOT kept -- Tutte's inner faces are too
 # tight for 26px separations and 90px edges, and the solver does not
 # recover planarity while opening them.
-oLsD = StzMathScene19(AUFONT)
+oLsD = StzMathScene19($AUFONT)
 chk("the dodecahedron keeps its planar start under the spring style: lawful, no crossing",
     oLsD.StartUsed() = "planar" and oLsD.IsFeasible() and _OdCrossingsOf(oLsD, "e", 30) = 0)
 chk("its picture reports no crossing rule left as unmet advice", oLsD.AdvisoryUnmet() = 0)
@@ -13570,7 +13570,7 @@ aOgP + [ "network/witness", StzNetworkSceneWitness(OPTNW2) ]
 for iOg = 1 to 31
 	cOgF = "StzMathScene" + iOg
 	if iOg < 10  cOgF = "StzMathScene0" + iOg  ok
-	aOgP + [ "math/" + iOg, call cOgF(AUFONT) ]
+	aOgP + [ "math/" + iOg, call cOgF($AUFONT) ]
 next
 # and one picture that stands on a rule's boundary: a graph with one
 # vertex unnamed among named ones, so the pair rule has a subject it
@@ -13593,41 +13593,41 @@ aOgP + [ "math/window/marked, no window", _OgWindowWitness(:none) ]
 # governance from the file that owns them, so with no molecule in this
 # corpus they would read as DEAD to the five questions below; with these
 # they are judged, and every lattice is the boundary they must not cross.
-aOgP + [ "chem/water", StzMathScene38(AUFONT) ]
-aOgP + [ "chem/benzene", StzMathScene39(AUFONT) ]
-aOgP + [ "chem/caffeine", StzMathScene40(AUFONT) ]
+aOgP + [ "chem/water", StzMathScene38($AUFONT) ]
+aOgP + [ "chem/benzene", StzMathScene39($AUFONT) ]
+aOgP + [ "chem/caffeine", StzMathScene40($AUFONT) ]
 aOgP + [ "chem/witness/three-bonded oxygen", _OgValenceWitness() ]
 aOgP + [ "chem/witness/stray hydrogen", _OgStrayWitness() ]
 # AND THE GANTT (DN14): the project, and the witness with one of each
 # mistake about time -- two backwards dependencies, a task ending before
 # it starts, and a double-booked lane reported on both its tasks.
-aOgP + [ "gantt/project", StzMathScene42(AUFONT) ]
-aOgP + [ "gantt/witness", StzMathGanttWitness(AUFONT) ]
+aOgP + [ "gantt/project", StzMathScene42($AUFONT) ]
+aOgP + [ "gantt/witness", StzMathGanttWitness($AUFONT) ]
 # AND THE TIMELINE (DN19): the history of computing, and the witness with
 # one of each mistake about time -- an era ending before it starts, a band
 # double-booked and reported on both its eras, an event outside its era.
-aOgP + [ "timeline/history", StzMathScene43(AUFONT) ]
-aOgP + [ "timeline/witness", StzMathTimelineWitness(AUFONT) ]
+aOgP + [ "timeline/history", StzMathScene43($AUFONT) ]
+aOgP + [ "timeline/witness", StzMathTimelineWitness($AUFONT) ]
 # AND THE FISHBONE (DN20): the coffee, and the witness with one of each
 # mistake about the analysis -- an empty bone, a cause listed twice and
 # reported on both listings, the effect among its own causes.
-aOgP + [ "fishbone/coffee", StzMathScene45(AUFONT) ]
-aOgP + [ "fishbone/witness", StzMathFishboneWitness(AUFONT) ]
+aOgP + [ "fishbone/coffee", StzMathScene45($AUFONT) ]
+aOgP + [ "fishbone/witness", StzMathFishboneWitness($AUFONT) ]
 # AND THE FLOOR PLAN (DN22): the flat, and the witness with one of each
 # mistake about the building -- an overlap on both rooms, a room with no
 # door, two rooms nobody can reach, a window onto a room.
-aOgP + [ "floorplan/flat", StzMathScene47(AUFONT) ]
-aOgP + [ "floorplan/witness", StzMathFloorPlanWitness(AUFONT) ]
+aOgP + [ "floorplan/flat", StzMathScene47($AUFONT) ]
+aOgP + [ "floorplan/witness", StzMathFloorPlanWitness($AUFONT) ]
 # AND THE SEATING PLAN (DN23): the wedding, and the witness with one of
 # each mistake a host makes -- an overbooked table, a guest seated twice
 # on both listings, a pair kept apart together, two tables that meet.
-aOgP + [ "seating/wedding", StzMathScene49(AUFONT) ]
-aOgP + [ "seating/witness", StzMathSeatingWitness(AUFONT) ]
+aOgP + [ "seating/wedding", StzMathScene49($AUFONT) ]
+aOgP + [ "seating/witness", StzMathSeatingWitness($AUFONT) ]
 # AND THE CHOROPLETH (DN24): the provinces, and the witness with one of
 # each mistake a map makes -- a hole, a value beyond the classes, a shade
 # out of order, a class colouring nothing.
-aOgP + [ "choropleth/provinces", StzMathScene51(AUFONT) ]
-aOgP + [ "choropleth/witness", StzMathChoroplethWitness(AUFONT) ]
+aOgP + [ "choropleth/provinces", StzMathScene51($AUFONT) ]
+aOgP + [ "choropleth/witness", StzMathChoroplethWitness($AUFONT) ]
 nOgT0 = StzEngineWatchTimestampMs()
 oOgRep = StzCheckPictures(aOgP)
 nOgMs = StzEngineWatchTimestampMs() - nOgT0
@@ -13670,7 +13670,7 @@ chkeq("the five math rules, the two chemistry rules, the three gantt, three time
 
 # THE INSTRUMENT DISCRIMINATES. A name moved by hand onto an edge is
 # caught by the rule that reads render facts, and by nothing else.
-oOgBad = StzMathScene20(AUFONT)
+oOgBad = StzMathScene20($AUFONT)
 oOgBad.Layout()
 _OgMoveNameOntoEdge(oOgBad, "Client", "l1")
 oOgG2 = StzMathGovernanceOf("proof")
@@ -13679,7 +13679,7 @@ aOgB = oOgG2.CheckPictures()
 chk("NEGATIVE: a name moved onto an edge IS caught, by name_off_ink and by name",
     len(aOgB) > 0 and aOgB[1][:rule] = "name_off_ink")
 chk("and the lawful network before the move was clean under the same rules",
-    len(_OgJudge(StzMathScene20(AUFONT))) = 0)
+    len(_OgJudge(StzMathScene20($AUFONT))) = 0)
 
 
 sec("-- 92. DN8d: COLOUR AS MEANING -- ROLES, THEMES, AND MEASURED TEXT -----")
@@ -13689,7 +13689,7 @@ discharges("DN8d")
 # gives a different colour for the same word, and the paper follows.
 oCmS = StzEulerStyle()
 oCm = new stzMathDiagram(StzSetTheoryDomain(), StzMathTreeSubstance(), oCmS)
-oCm.SetFont(AUFONT, 28)  oCm.SetVariation("PlumvilleCapybara104")
+oCm.SetFont($AUFONT, 28)  oCm.SetVariation("PlumvilleCapybara104")
 cCmPl = oCm._RoleColour("primary")
 cCmBl = oCm.Background()
 # the DIAGRAM'S copy of the style, not the guard's: a Ring object is
@@ -13768,7 +13768,7 @@ discharges("DN8e")
 # and a bounding box would call a name inside it while a corner hung out
 # over the paper; the polygon's own edges hold each name by its four
 # corners, re-read here by an independent point-in-polygon test.
-oPgB = StzMathScene13(AUFONT)
+oPgB = StzMathScene13($AUFONT)
 chk("Byrne with its three area labels is lawful", oPgB.IsFeasible())
 chk("every corner of a2 lies inside the square on AB, of b2 inside the square on AC, of c2 " +
     "inside the square on BC -- twelve corners, by an independent test",
@@ -13799,9 +13799,9 @@ chk("and the triangle was not moved by its labels: the right angle is still righ
 
 # THE COST, PRINTED: one contains(poly, text) term over derived vertices.
 nPgLen = 0
-for iPg = 1 to len(oPgB.@aConstraints)
-	if StzLower(oPgB.@aConstraints[iPg][1]) = "contains" and StzFindFirst("sqab", oPgB.@aConstraints[iPg][3]) > 0
-		nPgLen = len(oPgB.@aConstraints[iPg][2])
+for iPg = 1 to len(oPgB.@vConstraints)
+	if StzLower(oPgB.@vConstraints[iPg][1]) = "contains" and StzFindFirst("sqab", oPgB.@vConstraints[iPg][3]) > 0
+		nPgLen = len(oPgB.@vConstraints[iPg][2])
 	ok
 next
 ? "   [one contains(poly, text) term: " + nPgLen + " characters]"
@@ -13811,7 +13811,7 @@ chk("the term is long, and known to be: a derived vertex re-expands at every men
 # A NOTATION'S ICON HOLDS A FORMULA. The graph plane's DRAKON scene,
 # rendered; its rectangles carried as data; a glyph the substance says is
 # Inside the action icon, solved there by the polygon's edges.
-oPgI = StzMathScene33(AUFONT)
+oPgI = StzMathScene33($AUFONT)
 chk("the formula inside the DRAKON action icon is lawful", oPgI.IsFeasible())
 chk("all four of its corners are inside the icon, and off the icon's own name",
     _PgCornersIn(oPgI, "f.text", "icon_a.icon") = 4 and
@@ -13847,7 +13847,7 @@ chk("a substance of 5,000 objects and 10,000 data is built in under two seconds 
 # facts of Sierpinski's triangle: every point is inside the outer
 # triangle, and the central inverted triangle -- the hole -- holds none.
 nGnT0 = StzEngineWatchTimestampMs()
-oGnC = StzMathScene34(AUFONT)
+oGnC = StzMathScene34($AUFONT)
 oGnC.Layout()
 nGnT1 = StzEngineWatchTimestampMs()
 chk("5,000 dots compile to 5,000 shapes, no unknown, no constraint -- nothing to solve",
@@ -13866,7 +13866,7 @@ chk("compile under 15 s and draw under 30 s at five thousand (were 238 s and unf
 
 # THE NEPHROID: every circle passes through the cusp, read off the
 # solved geometry with an independent distance.
-oGnN = StzMathScene35(AUFONT)
+oGnN = StzMathScene35($AUFONT)
 chk("180 rings and the base centre compile with nothing to solve", oGnN.NumberOfShapes() = 181 and oGnN.NumberOfUnknowns() = 0)
 chk("every ring is tangent to the diameter through p: |cy - p.y| = r for all 180", _GnTangent(oGnN, 180) = 180)
 chk("NEGATIVE: exactly the two rings tangent to the diameter at its midpoint reach the base centre -- " +
@@ -13874,7 +13874,7 @@ chk("NEGATIVE: exactly the two rings tangent to the diameter at its midpoint rea
     _GnThroughCusp(oGnN, 180) = 2)
 
 # BROWNIAN PATHS: three thousand steps, each a definition bound once.
-oGnB = StzMathScene36(AUFONT)
+oGnB = StzMathScene36($AUFONT)
 chk("3,000 steps become 3,000 lines beside 3,003 dots -- 6,003 shapes, nothing to solve",
     oGnB.NumberOfShapes() = 6003 and oGnB.NumberOfUnknowns() = 0)
 chk("the matcher enumerated exactly three bindings per definition and one per dot -- " +
@@ -13911,7 +13911,7 @@ discharges("DN8g")
 
 # BYRNE, DRAGGED. The plate solved cold; A taken sixty pixels right and
 # thirty up; the figure re-solved warm around the held point.
-oLvB = StzMathScene13(AUFONT)
+oLvB = StzMathScene13($AUFONT)
 oLvB.Layout()
 nLvAx = oLvB.ValueOf("A.icon.cx")  nLvAy = oLvB.ValueOf("A.icon.cy")
 nLvBx = oLvB.ValueOf("B.icon.cx")  nLvBy = oLvB.ValueOf("B.icon.cy")
@@ -13984,10 +13984,10 @@ chk("a press on A's dot takes hold of A.icon", oLvB.UiState() = :Dragging and oL
 oLvB.OnMove(nLvAx - 20, nLvAy + 15)
 aLvPv = oLvB.DragPreview()
 chk("a move previews where the pointer is and re-solves nothing: A has not moved yet",
-    aLvPv[2] = nLvAx - 20 and aLvPv[3] = nLvAy + 15 and oLvB.ValueOf("A.icon.cx") = nLvAx)
+    fabs(aLvPv[2] - (nLvAx - 20)) < 0.000001 and fabs(aLvPv[3] - (nLvAy + 15)) < 0.000001 and oLvB.ValueOf("A.icon.cx") = nLvAx)
 oLvB.OnRelease(nLvAx - 20, nLvAy + 15)
 chk("the release is the one drag: A is there, the figure lawful, the gesture idle",
-    oLvB.ValueOf("A.icon.cx") = nLvAx - 20 and oLvB.ValueOf("A.icon.cy") = nLvAy + 15 and oLvB.IsFeasible() and
+    fabs(oLvB.ValueOf("A.icon.cx") - (nLvAx - 20)) < 0.000001 and fabs(oLvB.ValueOf("A.icon.cy") - (nLvAy + 15)) < 0.000001 and oLvB.IsFeasible() and
     oLvB.UiState() = :Idle and len(oLvB.DragPreview()) = 0)
 nLvAx = oLvB.ValueOf("A.icon.cx")
 oLvB.OnPress(5, 5)
@@ -14015,11 +14015,11 @@ chk("NEGATIVE: forty-one DIFFERENT subexpressions do not collapse -- sharing is 
 
 # BYRNE'S OWN TERMS, the shape that named this item: a polygon's vertices
 # re-expanding at every mention.
-oTpB = StzMathScene13(AUFONT)
+oTpB = StzMathScene13($AUFONT)
 oTpB.Layout()
 cTpBig = ""
-for iTp = 1 to len(oTpB.@aConstraints)
-	if len(oTpB.@aConstraints[iTp][2]) > len(cTpBig)  cTpBig = oTpB.@aConstraints[iTp][2]  ok
+for iTp = 1 to len(oTpB.@vConstraints)
+	if len(oTpB.@vConstraints[iTp][2]) > len(cTpBig)  cTpBig = oTpB.@vConstraints[iTp][2]  ok
 next
 pTpB = StzEngineGradCompile(cTpBig, oTpB._VarsText())
 nTpB = StzEngineGradNodes(pTpB)
@@ -14038,7 +14038,7 @@ chk("one mention and four mentions of a term agree to the last bit, times four",
 
 # A NAME'S WEDGE IS CHOSEN NOW, NOT DRAWN. The curved cube kept its planar
 # start on one seed of six before the names were given a second wedge.
-oTpC = StzMathScene25(AUFONT)
+oTpC = StzMathScene25($AUFONT)
 chk("the curved cube is lawful FROM ITS PLANAR START, in one start",
     oTpC.IsFeasible() and oTpC.StartedPlanar() and oTpC.StartsTried() = 1)
 # A COUNT OVER SEEDS, NOT ONE SEED. This line pinned "bulge2" keeping its
@@ -14092,9 +14092,9 @@ discharges("DN9b")
 
 # THE SHAPE, AND THAT IT IS ONE SHAPE. A mark that shows a fact and a
 # caption that quotes one must never learn which plane it came from.
-oFcM = StzMathScene16(AUFONT)
+oFcM = StzMathScene16($AUFONT)
 oFcM.Layout()
-oFcG = StzDrakonScene01([ :Font = AUFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 14 ])
+oFcG = StzDrakonScene01([ :Font = $AUFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 14 ])
 chk("a math fact and a notation fact carry the same six keys, in the same shape",
     _FcShaped(oFcM.Fact(:distance, [ "A.icon", "B.icon" ])) and
     _FcShaped(oFcG.Fact(:count, [ "nodes" ])))
@@ -14118,7 +14118,7 @@ chk("and both equal the radius the picture solved: A is ON the circle",
 oFcB = _FcOneWedge()
 nFcBad = oFcB.Fact(:distance, [ "v111.icon", "v111.text" ])[:value]
 nFcLeash = oFcB.Fact(:arg, [ "lessthan v111", 2 ])[:value]
-oFcOk = StzMathScene25XT(AUFONT, StzMathOneWedgeStorySeed())
+oFcOk = StzMathScene25XT($AUFONT, StzMathOneWedgeStorySeed())
 nFcGood = oFcOk.Fact(:distance, [ "v111.icon", "v111.text" ])[:value]
 ? "   [caption numbers, from facts: " + StzFactNumText(nFcBad) + " px, limit " +
   StzFactNumText(nFcLeash) + " px, then " + StzFactNumText(nFcGood) + " px]"
@@ -14140,7 +14140,7 @@ chk("NEGATIVE, and it caught its author: the hand-drawn caption said the leash a
 
 # The first diagram's numbers: how long an arithmetic is written out, and
 # how many nodes it becomes -- which are not the same thing (DN8h).
-oFcT = StzMathScene13(AUFONT)
+oFcT = StzMathScene13($AUFONT)
 oFcT.Layout()
 cFcBig = oFcT.ConstraintText("contains sqab")
 chk("a term is written out in tens of thousands of characters",
@@ -14185,7 +14185,7 @@ discharges("DN9c")
 # THE DIAGRAM OF 2026-09-06, REGENERATED. Every mark below is derived from
 # the picture's solved values or from a rule actually in force; not one
 # coordinate is written by a person, which is the whole plane's claim.
-oMkV = StzMathScene25(AUFONT)
+oMkV = StzMathScene25($AUFONT)
 oMkV.Layout()
 aMkWas = _MkPositions(oMkV)
 nMkShapes = oMkV.NumberOfShapes()
@@ -14236,7 +14236,7 @@ chk("clearing the marks gives back the shape count and leaves the figure untouch
     _MkSame(aMkWas, _MkPositions(oMkV)))
 
 # MEASURE, on the picture where a number is the point.
-oMkT = StzMathScene16(AUFONT)
+oMkT = StzMathScene16($AUFONT)
 oMkT.Layout()
 oMkT.Measure("A.icon", "K.icon", [])
 chk("a measure's number is the distance fact, and A really is a radius from the centre",
@@ -14261,7 +14261,7 @@ oWnB = _FcOneWedge()
 nWnD1 = oWnB.Fact(:distance, [ "v111.icon", "v111.text" ])[:value]
 oWnB.Show("lessthan v111")
 oWnB.WindowOn("v111.icon", 105)
-oWnA = StzMathScene25XT(AUFONT, StzMathOneWedgeStorySeed())
+oWnA = StzMathScene25XT($AUFONT, StzMathOneWedgeStorySeed())
 oWnA.Layout()
 oWnA.Show("lessthan v111")
 oWnA.WindowOn("v111.icon", 105)
@@ -14345,7 +14345,7 @@ StzEngineGradFree(pTgP)
 # AND IT IS A PICTURE, drawn by the two planes that draw everything else.
 oTgD = new stzMathDiagram(StzGraphDomain(), StzTapePicture("(x-y)^2 + (x-y)^2", "x,y", 1),
 	StzBoxArrowStyle())
-oTgD.SetFont(AUFONT, 17)
+oTgD.SetFont($AUFONT, 17)
 oTgD.SetVariation("tape")
 chk("the shared tape draws as a lawful picture, from a hierarchical start",
     oTgD.IsFeasible() and oTgD.StartUsed() = "hierarchical")
@@ -14365,7 +14365,7 @@ discharges("DN9f")
 
 # THE EXPLANATION OF 2026-09-06, AS ONE STORYBOARD: four frames over two
 # solves of one content, every number bound to a fact.
-oSbW = StzStoryOneWedge(AUFONT, "folio")
+oSbW = StzStoryOneWedge($AUFONT, "folio")
 ? "   [one-wedge: " + oSbW.NumberOfFrames() + " frames, " + oSbW.NumberOfHoles() +
   " numbers, none typed]"
 chk("four frames, three numbers, and the telling is clean",
@@ -14386,7 +14386,7 @@ chk("the gate DOES fault the picture those frames are about, and does not fault 
 chk("NEGATIVE: a frame that expects a finding and gets none is reported", _SbFalseExpect())
 
 # AND THE SAME FIVE MARKS WITH NO MATHEMATICS ANYWHERE.
-oSbO = StzStoryOrgChart(AUFONT, "folio")
+oSbO = StzStoryOrgChart($AUFONT, "folio")
 chk("an org chart tells three frames and is clean", oSbO.NumberOfFrames() = 3 and oSbO.IsClean())
 chk("its caption quotes the ORG plane's own finding, word for word, about a drawing " +
     "that never reached that verdict itself",
@@ -14420,10 +14420,10 @@ discharges("DN9g")
 # was asked for, standing up.
 pRnT = StzEngineGradCompileXT("(x-y)^2 + (x-y)^2", "x,y", 1)
 aRnThings = [
-	StzMathScene16(AUFONT),
-	StzDrakonScene01([ :Font = AUFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 14 ]),
+	StzMathScene16($AUFONT),
+	StzDrakonScene01([ :Font = $AUFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 14 ]),
 	StzTapeGraphXT(pRnT, [ :names = "x,y" ]),
-	StzStoryOrgChart(AUFONT, "folio") ]
+	StzStoryOrgChart($AUFONT, "folio") ]
 StzEngineGradFree(pRnT)
 aRnKinds = []
 for iRn = 1 to len(aRnThings)
@@ -14495,20 +14495,20 @@ discharges("DN10")
 # of labels.
 chk("a plain label carries no notation and comes back as one run",
     NOT StzHasNotation("Chief Executive") and
-    len(StzNotationRuns("Chief Executive", 24, AUFONT)[1]) = 1)
+    len(StzNotationRuns("Chief Executive", 24, $AUFONT)[1]) = 1)
 chk("and prose around the dollars is kept as prose",
-    _TxRunText(StzNotationRuns("the area is $a^2$", 24, AUFONT), 1) = "the area is ")
+    _TxRunText(StzNotationRuns("the area is $a^2$", 24, $AUFONT), 1) = "the area is ")
 
 # A SCRIPT IS SMALLER AND OFF THE BASELINE, and the box knows it.
-aTxS = StzNotationRuns("$a^2$", 24, AUFONT)
+aTxS = StzNotationRuns("$a^2$", 24, $AUFONT)
 chk("a superscript is drawn smaller than its base and above the baseline",
     _TxRunSize(aTxS, 2) < _TxRunSize(aTxS, 1) and _TxRunDy(aTxS, 2) < 0)
 chk("a subscript is smaller too, and below it",
-    _TxRunDy(StzNotationRuns("$x_1$", 24, AUFONT), 2) > 0)
+    _TxRunDy(StzNotationRuns("$x_1$", 24, $AUFONT), 2) > 0)
 chk("A SUPERSCRIPT MAKES THE BOX TALLER, which is what keeps the clearances honest",
-    StzNotationRuns("$a^2$", 24, AUFONT)[3] > StzNotationRuns("$a$", 24, AUFONT)[3])
+    StzNotationRuns("$a^2$", 24, $AUFONT)[3] > StzNotationRuns("$a$", 24, $AUFONT)[3])
 chk("and a subscript makes it deeper",
-    StzNotationRuns("$x_1$", 24, AUFONT)[4] > StzNotationRuns("$x$", 24, AUFONT)[4])
+    StzNotationRuns("$x_1$", 24, $AUFONT)[4] > StzNotationRuns("$x$", 24, $AUFONT)[4])
 
 # THE SYMBOLS, BY THEIR TeX NAMES.
 chk("Greek letters and the common relations map to their own characters",
@@ -14518,7 +14518,7 @@ chk("NEGATIVE: a name the table does not hold maps to nothing at all",
     StzNotationSymbol("frac") = "" and StzNotationSymbol("wobble") = "")
 
 # IT DRAWS, AND THE ONE GATE JUDGES THE PICTURE THAT CARRIES IT.
-oTxP = StzMathScene16(AUFONT)
+oTxP = StzMathScene16($AUFONT)
 oTxP.Layout()
 oTxP.Callout("K.icon", "$r^2 = x^2 + y^2$", [])
 chk("a picture whose callout carries notation is lawful and the gate finds nothing",
@@ -14592,7 +14592,7 @@ chk("NEGATIVE: a double bond's carbon stays trigonal -- ethylene is 120 througho
 # BENZENE IS A REGULAR HEXAGON BY CONSEQUENCE. Nothing says "hexagon":
 # equal bonds and a 120-degree ideal at each carbon, and the ring comes
 # out regular -- from the PLANAR start, first try, one round.
-oChB = StzMathScene39(AUFONT)
+oChB = StzMathScene39($AUFONT)
 oChB.Layout()
 ? "   benzene : " + oChB.NumberOfUnknowns() + " unknowns, " + oChB.NumberOfConstraints() +
   " constraints, " + oChB.Rounds() + " round(s), " + floor(oChB.LayoutMs()) + " ms, start " + oChB.StartUsed()
@@ -14622,7 +14622,7 @@ chk("the block parses to twelve atoms and twelve bonds, first a double",
     len(aChM[:elements]) = 12 and len(aChM[:bonds]) = 12 and aChM[:bonds][1][3] = 2 and
     aChM[:elements][1] = "C" and aChM[:elements][12] = "H")
 oChF = new stzMathDiagram(StzChemistryDomain(), StzMoleculeFromMol(StzMathBenzeneMol()), StzBallAndStickStyle())
-oChF.SetFont(AUFONT, 11)
+oChF.SetFont($AUFONT, 11)
 oChF.Layout()
 nChFile = _ChFileAngle(aChM[:coordinates], 6, 1, 2)
 ? "   the file's ring angle at C1 is " + nChFile + "; the solved one is " + _ChA(oChF, "a6", "a1", "a2")
@@ -14642,7 +14642,7 @@ chk("NEGATIVE: a block whose counts line promises more atoms than it holds is re
 # ring's free atoms into an arc squashed against the shared edge, and
 # from there the solve ended 26px unlawful. The PERIMETER is the outer
 # face now, with the shared edge a straight chord across it.
-oChC = StzMathScene40(AUFONT)
+oChC = StzMathScene40($AUFONT)
 oChC.Layout()
 ? "   caffeine : " + oChC.NumberOfUnknowns() + " unknowns, " + oChC.NumberOfConstraints() +
   " constraints, " + oChC.Rounds() + " round(s), " + floor(oChC.LayoutMs()) + " ms, start " + oChC.StartUsed()
@@ -14657,7 +14657,7 @@ chk("its two carbonyls are double and drawn so", len(oChC.ShapeOf("b11.l1")) > 0
 # AND THE STARTS THE PLANE ALREADY PINNED DID NOT MOVE. The perimeter
 # rule is taken only when the core is outerplanar; the cube and the
 # dodecahedron are not, and keep the faces DN8b measured them on.
-oChQ = StzMathScene23(AUFONT)
+oChQ = StzMathScene23($AUFONT)
 oChQ.Layout()
 chkeq("NEGATIVE: the cube still starts on a four-face -- it is not outerplanar", len(oChQ.OuterFace()), 4)
 chk("NEGATIVE: a chain with no ring cannot start planar and says so",
@@ -14669,7 +14669,7 @@ chk("NEGATIVE: a chain with no ring cannot start planar and says so",
 # HeavyAtom, leaves are stripped and hung after, and an object of another
 # type joined to the started graph begins a step from its anchor. Phenol
 # in water is that, seven times over: seven components in one substance.
-oChP = StzMathScene41(AUFONT)
+oChP = StzMathScene41($AUFONT)
 oChP.Layout()
 ? "   phenol in water : " + oChP.NumberOfUnknowns() + " unknowns, " + oChP.NumberOfConstraints() +
   " constraints, " + oChP.Rounds() + " round(s), " + floor(oChP.LayoutMs()) + " ms, start " + oChP.StartUsed()
@@ -14716,26 +14716,26 @@ discharges("DN12")
 # extents of the shaped string -- how far the glyphs reach above and below
 # the baseline -- beside the em box's ascender and descender. The cap
 # height is the ink top of an H: read, not guessed.
-aEmH = AUFONT.InkOf("H", 28)
-aEmG = AUFONT.InkOf("g", 28)
-aEmM = AUFONT.MetricsOf("H", 28)
-? "   at 28px: ascender " + aEmM[1] + ", descender " + aEmM[2] + ", cap " + AUFONT.CapHeightOf(28) +
+aEmH = $AUFONT.InkOf("H", 28)
+aEmG = $AUFONT.InkOf("g", 28)
+aEmM = $AUFONT.MetricsOf("H", 28)
+? "   at 28px: ascender " + aEmM[1] + ", descender " + aEmM[2] + ", cap " + $AUFONT.CapHeightOf(28) +
   ", g hangs " + aEmG[2] + " below"
 chk("an H has ink above the baseline and NONE below", aEmH[1] > 0 and aEmH[2] = 0)
 chk("a g has ink below the baseline -- the descender is the string's, not the font's",
     aEmG[2] > 0 and aEmG[1] < aEmH[1])
 chk("the cap height is the H's ink top, and it sits where a cap height sits: 0.6 to 0.8 of the size",
-    AUFONT.CapHeightOf(28) = aEmH[1] and AUFONT.CapHeightOf(28) > 0.6 * 28 and
-    AUFONT.CapHeightOf(28) < 0.8 * 28)
+    $AUFONT.CapHeightOf(28) = aEmH[1] and $AUFONT.CapHeightOf(28) > 0.6 * 28 and
+    $AUFONT.CapHeightOf(28) < 0.8 * 28)
 chk("NEGATIVE: the em box is the same for H and g; the ink is not",
-    AUFONT.MetricsOf("g", 28)[1] = aEmM[1] and aEmG[1] != aEmH[1])
+    $AUFONT.MetricsOf("g", 28)[1] = aEmM[1] and aEmG[1] != aEmH[1])
 
 # THE NUMBER THAT WAS WRONG, reproduced. The old baseline sat (asc - desc)/2
 # below cy; the cap centre sits cap/2 below it. The difference is what every
 # capital was drawn low by -- and it grows with the size, which is why it
 # was invisible on an 11px atom symbol and visible on a 28px set name.
-nEmBias11 = (AUFONT.MetricsOf("H", 11)[1] - AUFONT.MetricsOf("H", 11)[2] - AUFONT.CapHeightOf(11)) / 2
-nEmBias28 = (aEmM[1] - aEmM[2] - AUFONT.CapHeightOf(28)) / 2
+nEmBias11 = ($AUFONT.MetricsOf("H", 11)[1] - $AUFONT.MetricsOf("H", 11)[2] - $AUFONT.CapHeightOf(11)) / 2
+nEmBias28 = (aEmM[1] - aEmM[2] - $AUFONT.CapHeightOf(28)) / 2
 ? "   the em-box bias was " + nEmBias11 + "px at 11px and " + nEmBias28 + "px at 28px"
 chk("the bias the old formula carried was over half a pixel at 11px and over a pixel and a half at 28",
     nEmBias11 > 0.5 and nEmBias28 > 1.5)
@@ -14743,12 +14743,12 @@ chk("the bias the old formula carried was over half a pixel at 11px and over a p
 # THE INK IS CENTRED NOW, measured on the pixels the renderer wrote, inside
 # a circle the disc's rim cannot reach -- the first measurement of this
 # defect counted a rim as ink and was three times too large.
-oEmS = StzMathScene01(AUFONT)
+oEmS = StzMathScene01($AUFONT)
 oEmS.Layout()
 aEmB = _EmInkOff(oEmS, "B.text", 16)
 ? "   scene 1's B, 28px : ink centre off by " + aEmB[1] + "," + aEmB[2] + " px"
 chk("a 28px set name's ink is centred on its cy to within half a pixel", fabs(aEmB[2]) < 0.5)
-oEmC = StzMathScene39(AUFONT)
+oEmC = StzMathScene39($AUFONT)
 oEmC.Layout()
 aEmA = _EmInkOff(oEmC, "a1.text", 7)
 ? "   benzene's C, 11px : ink centre off by " + aEmA[1] + "," + aEmA[2] + " px"
@@ -14761,8 +14761,8 @@ chk("an 11px atom symbol's ink is centred on its cy to within half a pixel", fab
 sEmB = oEmS.ShapeOf("B.text")
 chk("the text's box is at least the em box tall", sEmB[:h] >= aEmM[1] + aEmM[2] - 0.01)
 chk("...and holds the drawn em box: the cap's top and the descender's bottom are both inside",
-    sEmB[:cy] + AUFONT.CapHeightOf(28) / 2 - aEmM[1] >= sEmB[:cy] - sEmB[:h] / 2 - 0.01 and
-    sEmB[:cy] + AUFONT.CapHeightOf(28) / 2 + aEmM[2] <= sEmB[:cy] + sEmB[:h] / 2 + 0.01)
+    sEmB[:cy] + $AUFONT.CapHeightOf(28) / 2 - aEmM[1] >= sEmB[:cy] - sEmB[:h] / 2 - 0.01 and
+    sEmB[:cy] + $AUFONT.CapHeightOf(28) / 2 + aEmM[2] <= sEmB[:cy] + sEmB[:h] / 2 + 0.01)
 chk("and both pictures stay lawful under the taller box", oEmS.IsFeasible() and oEmC.IsFeasible())
 
 
@@ -14774,7 +14774,7 @@ discharges("DN13")
 # two hidden half-chords. The curve leaves those chords by a constant
 # fraction of the edge's length -- constant because every edge bulges by
 # the same fraction, so the curve has the same shape at every size.
-oCsC = StzMathScene25(AUFONT)
+oCsC = StzMathScene25($AUFONT)
 oCsC.Layout()
 aCsG = _CsGap(oCsC)
 ? "   curved cube : longest edge " + floor(aCsG[3]) + "px, its spline leaves the chords by " +
@@ -14806,7 +14806,7 @@ chk("the catalogue's own curved cube stays lawful, planar-started and clean",
 # midpoint -- lawful to the OLD rule, since the chord is not ink -- is
 # caught against the spline by name_off_ink, because the gate reads what
 # is drawn.
-oCsBad = StzMathScene25(AUFONT)
+oCsBad = StzMathScene25($AUFONT)
 oCsBad.Layout()
 _CsMoveNameOntoChord(oCsBad, "v000", aCsG[2] + ".h1")
 aCsF = StzCheckPictures([ [ "name-on-chord", oCsBad ] ]).Findings()
@@ -14821,7 +14821,7 @@ discharges("DN14")
 # a lane -- and every pixel follows by arithmetic. The builder puts the
 # days on the objects for the rules and the pixels for the style, and the
 # solver reports it minted no unknown at all.
-oGtP = StzMathScene42(AUFONT)
+oGtP = StzMathScene42($AUFONT)
 oGtP.Layout()
 oGtS = oGtP.Substance()
 ? "   project : " + oGtP.NumberOfShapes() + " shapes, " + oGtP.NumberOfUnknowns() +
@@ -14854,7 +14854,7 @@ chk("and it answers Rendition() as a vector like every other picture",
 # gave them and say by how many days. The witness has one of each mistake
 # -- and the double booking is reported on BOTH tasks, because each of
 # them is double-booked.
-oGtW = StzMathGanttWitness(AUFONT)
+oGtW = StzMathGanttWitness($AUFONT)
 aGtF = StzCheckPictures([ [ "wrong", oGtW ] ]).Findings()
 ? "   witness : " + len(aGtF) + " findings -- " + _GtByRule(aGtF)
 chk("a dependency running backwards in time is caught, twice, and each names its tasks and its days",
@@ -14885,7 +14885,7 @@ chk("NEGATIVE: nothing in the lawful project is marked as a fault",
 
 # THE BOUNDARIES. Touching ends are not an overlap; a schedule that is
 # right raises nothing; and the builder refuses what it cannot draw.
-oGtT = StzGanttDiagram(AUFONT, [ [ "A", 0, 5, 1 ], [ "B", 5, 9, 1 ] ], [])
+oGtT = StzGanttDiagram($AUFONT, [ [ "A", 0, 5, 1 ], [ "B", 5, 9, 1 ] ], [])
 aGtT = StzCheckPictures([ [ "touching", oGtT ] ]).Findings()
 chk("NEGATIVE: two tasks meeting end to end on one lane are not double-booked",
     _PorHits(aGtT, "lane_not_double_booked") = 0)
@@ -14900,7 +14900,7 @@ chk("...and the name over its bar crosses a gridline that is a GUIDE, so nothing
     len(aGtT) = 0)
 oGtI = new stzMathDiagram(StzGanttDomain(), StzGanttFromTasks([ [ "A", 0, 5, 1 ], [ "B", 5, 9, 1 ] ], []),
                           StzGanttStyleXT(1, FALSE))
-oGtI.SetFont(AUFONT, 13)
+oGtI.SetFont($AUFONT, 13)
 chk("NEGATIVE: the same chart with its gridlines as INK has a name on one, by name",
     _PorHits(StzCheckPictures([ [ "gridlines as ink", oGtI ] ]).Findings(), "name_off_ink") > 0)
 chk("a dependency naming a task that is not in the list is refused, and named", _GtRefusesUnknown())
@@ -14922,7 +14922,7 @@ chk("the list the witness inherited still carries the author's first mistake",
 
 sec("-- 109. DN15: AN ENTITY-RELATIONSHIP DIAGRAM -- A SCHEMA WITH A PICTURE ---")
 discharges("DN15")
-OPTER = [ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
+OPTER = [ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
 
 # THE NOTATION: entities as boxes with attribute compartments, relations
 # as lines with their cardinality at BOTH ends and no arrowhead at all.
@@ -15036,7 +15036,7 @@ discharges("DN16")
 # THE NOTATION: places as circles with their names outside, transitions
 # as bars, arcs directed and read left to right. The inside of a place is
 # for its tokens, and the notation says so once, per kind.
-OPTPN = [ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
+OPTPN = [ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
 oPnM = StzPetriScene01(OPTPN)
 chk("the notation is directed and reads left to right",
     oPnM.NotationO().Name_() = "petri" and oPnM.NotationO().EdgesDirected())
@@ -15155,7 +15155,7 @@ chk("a name beside a mark has its capitals centred on the wire it stands beside"
     fabs(_PnLabelCapCentreY(oPnM, "e1") - _PnCentreY(oPnM, "e1")) < 0.5)
 chk("...so the wire passes through the letters, not over them: the cap box straddles the line",
     _PnLabelCapTop(oPnM, "key") < _PnCentreY(oPnM, "key") and
-    _PnLabelCapTop(oPnM, "key") + EFONT.CapHeightOf(13) > _PnCentreY(oPnM, "key"))
+    _PnLabelCapTop(oPnM, "key") + $EFONT.CapHeightOf(13) > _PnCentreY(oPnM, "key"))
 
 # IT ANSWERS THE DISPLAY CONTRACT LIKE EVERY OTHER PICTURE.
 chk("a Petri net answers Rendition() as a vector", oPnM.Rendition()[:kind] = "vector")
@@ -15167,8 +15167,8 @@ discharges("DN17")
 # THE NOTATION: a tree read top-down, no heads, gates read as values,
 # a basic event's inside for its number and its name beneath, and the
 # children of every parent declared peers.
-OPTFT = [ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
-oFtP = StzFaultScene01(OPTFT)
+$OPTFT = [ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
+oFtP = StzFaultScene01($OPTFT)
 chk("the notation reads top-down and draws no head", oFtP.NotationO().Name_() = "fault" and
     NOT oFtP.NotationO().EdgesDirected() and len(oFtP.RenderArrows()) = 0)
 chk("a gate's inputs are peers, by declaration, and a basic event's name is written outside",
@@ -15189,7 +15189,7 @@ chk("the cut sets give the same top as the gates when no event is repeated",
     fabs(oFtP.CutSetProbability() - oFtP.TopProbability()) < 0.000001)
 
 # A REPEATED EVENT: the gates overstate, the cut sets are exact.
-oFtR = StzFaultScene02(OPTFT)
+oFtR = StzFaultScene02($OPTFT)
 chk("with the sensor under both branches the gate arithmetic says 0.0494",
     fabs(oFtR.TopProbability() - 0.0494) < 0.000001)
 aFtC2 = oFtR.MinimalCutSets()
@@ -15204,7 +15204,7 @@ chk("NEGATIVE: a superset is dropped from the minimal sets -- an AND over an OR 
 # number shows a question mark and publishes minus one.
 chk("every basic event publishes its probability at its own centre",
     len(oFtP.RenderProbabilities()) = 3 and _FtDrawn(oFtP, "seized") = 0.05 and _FtProbsCentred(oFtP))
-oFtW = StzFaultSceneWitness(OPTFT)
+oFtW = StzFaultSceneWitness($OPTFT)
 chk("a leaf with no number publishes -1 -- the question mark on the paper",
     _FtDrawn(oFtW, "dust") = -1 and _FtDrawn(oFtW, "wear") = 0.02)
 
@@ -15322,7 +15322,7 @@ chk("the gate's left leaf stands on the ladder's column, and its right leaf as f
     fabs(_PnCentreX(oFtW, "jam.gate") - (_PnCentreX(oFtW, "dust") + _PnCentreX(oFtW, "wear")) / 2) < 0.5)
 chk("NEGATIVE: a gate with no ladder beside it keeps its leaves what they draw apart -- half of each name and one separation",
     fabs((_PnCentreX(oFtP, "battery") - _PnCentreX(oFtP, "mains")) -
-         ((oFtP._DrawnExtentOf("mains", 150, 56, 0, EFONT, 20) + oFtP._DrawnExtentOf("battery", 150, 56, 0, EFONT, 20)) / 2 +
+         ((oFtP._DrawnExtentOf("mains", 150, 56, 0, $EFONT, 20) + oFtP._DrawnExtentOf("battery", 150, 56, 0, $EFONT, 20)) / 2 +
           oFtP.NodeSeparation() * 96)) < 2)
 # A MARK GIVES ROOM BACK, AND A RETURN'S TARGET IS NOT A CHILD -- the
 # sixth round's two layout laws, both in the engine. Two leaves held a
@@ -15330,11 +15330,11 @@ chk("NEGATIVE: a gate with no ladder beside it keeps its leaves what they draw a
 # event, so the next cell stood a slot from Jam over nothing and the
 # fitter shrank the whole picture to a fifth less than asked.
 chk("two marks under one gate stand a mark's width apart, not a cell's -- the ladder's column apart here",
-    _PnCentreX(oFtW, "wear") - _PnCentreX(oFtW, "dust") < 2 * OPTFT[:NodeWidth])
+    _PnCentreX(oFtW, "wear") - _PnCentreX(oFtW, "dust") < 2 * $OPTFT[:NodeWidth])
 chk("the cell beside Jam stands one separation from it, not a slot over nothing",
     _PnRectX(oFtW, "bare") - (_PnRectX(oFtW, "jam") + _PnRectW(oFtW, "jam")) < 80)
 chk("...and the witness is drawn at the size it was asked -- 56px cells and 40px marks, nothing scaled away",
-    fabs(_PnRectOf(oFtW, "t1")[4] - OPTFT[:NodeHeight]) < 0.5 and _PnRectW(oFtW, "dust") > 39)
+    fabs(_PnRectOf(oFtW, "t1")[4] - $OPTFT[:NodeHeight]) < 0.5 and _PnRectW(oFtW, "dust") > 39)
 chk("the witness's one backward edge runs beside the picture and enters the top from its side, not through its floor",
     _PnPathEnd(oFtW, "jam.gate", "t1")[1] < _PnCentreX(oFtW, "t1") - 10 and
     fabs(_PnPathEnd(oFtW, "jam.gate", "t1")[2] - _PnCentreY(oFtW, "t1")) < 0.5 and _PnNoArcThroughCell(oFtW))
@@ -15351,15 +15351,15 @@ discharges("DN18")
 
 # THE NOTATION: a top-down tree read the other way, no heads, a union
 # as a dot between two people, the years as a band under the name.
-OPTFM = [ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
-oFmT = StzFamilyScene01(OPTFM)
+$OPTFM = [ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
+oFmT = StzFamilyScene01($OPTFM)
 chk("the notation reads top-down, draws no head, and declares every parent's children peers",
     oFmT.NotationO().Name_() = "family" and NOT oFmT.NotationO().EdgesDirected() and
     oFmT.NotationO().PeerChildren() and len(oFmT.RenderArrows()) = 0)
 chk("a person's years are a band under the name, read as the schema's compartments are",
     _ErInList("years", oFmT.NotationO().CompartmentKeys()) and
     _FmYearsAre(oFmT, "ali", "1940 - 2015") and _FmYearsAre(oFmT, "mona", "1944"))
-chk("NEGATIVE: a person with no year known carries no band", NOT isList(StzFamilySceneWitness(OPTFM).NodeProperty("f", "years")))
+chk("NEGATIVE: a person with no year known carries no band", NOT isList(StzFamilySceneWitness($OPTFM).NodeProperty("f", "years")))
 
 # KINSHIP, READ OFF THE TREE.
 chk("ancestors are read through the unions: Yara's are her parents and her father's parents",
@@ -15380,7 +15380,7 @@ chk("a single parent's child has one parent, and a union is answered whichever w
 aFmF = oFmT.GovernanceFindings()
 chk("the three generations pass, but for the single parent the tree draws on purpose -- a warning naming her",
     len(aFmF) = 1 and _ErFound(aFmF, "union_has_two_partners", "under 'Leila' has one partner"))
-oFmW = StzFamilySceneWitness(OPTFM)
+oFmW = StzFamilySceneWitness($OPTFM)
 aFmW = oFmW.GovernanceFindings()
 ? "   witness : " + len(aFmW) + " findings"
 chk("a union of three is caught", _ErFound(aFmW, "union_has_two_partners", "joins 3 people"))
@@ -15405,11 +15405,11 @@ chk("NEGATIVE: the witness carries an error, so not one of the four calls it sou
     NOT _FmRepSound(aFmW) and NOT StzFindingsAreSound(aFmW))
 chk("and the dial is real on both sides: the sound tree's one finding is a warning, the witness carries an error",
     _FmSeverities(aFmF) = "warning" and StzFindFirst("error", _FmSeverities(aFmW)) > 0)
-oFmC = StzFamilySceneCycle(OPTFM)
+oFmC = StzFamilySceneCycle($OPTFM)
 chk("a person born of their own grandchild is caught, on both ends of the cycle",
     _ErFound(oFmC.GovernanceFindings(), "no_one_is_own_ancestor", "'Pia' is among their own ancestors") and
     _ErFound(oFmC.GovernanceFindings(), "no_one_is_own_ancestor", "'Rae' is among their own ancestors"))
-oFmK = StzFamilySceneKin(OPTFM)
+oFmK = StzFamilySceneKin($OPTFM)
 chk("a father joined to his own daughter is caught, and nothing else is",
     len(oFmK.GovernanceFindings()) = 1 and
     _ErFound(oFmK.GovernanceFindings(), "partners_are_not_kin", "'Dana' is joined to their own ancestor 'Adam'"))
@@ -15457,7 +15457,7 @@ discharges("DN19")
 # every pixel follows by arithmetic. The builder puts the times on the
 # objects for the rules and the facts and the pixels for the style, and
 # the solver reports it minted no unknown at all.
-oTlH = StzMathScene43(AUFONT)
+oTlH = StzMathScene43($AUFONT)
 oTlH.Layout()
 oTlS = oTlH.Substance()
 ? "   history : " + oTlH.NumberOfShapes() + " shapes, " + oTlH.NumberOfUnknowns() +
@@ -15522,7 +15522,7 @@ chk("and it answers Rendition() as a vector like every other picture",
 # THE RULES ARE ABOUT TIME, and they name the things by the author's
 # names and say by how much. The witness has one of each mistake -- and
 # the double booking is reported on BOTH eras, because each is booked.
-oTlW = StzMathTimelineWitness(AUFONT)
+oTlW = StzMathTimelineWitness($AUFONT)
 aTlF = StzCheckPictures([ [ "wrong", oTlW ] ]).Findings()
 ? "   witness : " + len(aTlF) + " findings -- " + _GtByRule(aTlF)
 chk("an era that ends before it starts is caught, by name and by how much",
@@ -15554,14 +15554,14 @@ chk("NEGATIVE: nothing in the lawful history is marked as a fault",
 # THE BOUNDARIES. Touching eras are not an overlap; an event dated on an
 # era's very end is inside it; an era too short for its name writes the
 # name beside its band; and the builder refuses what it cannot mean.
-oTlT = StzTimelineDiagram(AUFONT, [ [ "A", 5, "X" ] ], [ [ "X", 0, 5 ], [ "Y", 5, 9 ] ])
+oTlT = StzTimelineDiagram($AUFONT, [ [ "A", 5, "X" ] ], [ [ "X", 0, 5 ], [ "Y", 5, 9 ] ])
 aTlT = StzCheckPictures([ [ "touching", oTlT ] ]).Findings()
 chk("NEGATIVE: two eras meeting end to end on one band are not double-booked, and share the band",
     _PorHits(aTlT, "band_not_double_booked") = 0 and
     oTlT.Substance().DataOf("r1", "band") = oTlT.Substance().DataOf("r2", "band"))
 chk("NEGATIVE: an event dated on the last year of its era is inside it",
     _PorHits(aTlT, "event_within_its_era") = 0 and len(aTlT) = 0)
-oTlB = StzTimelineDiagram(AUFONT, [ [ "A", 0 ], [ "B", 100 ] ], [ [ "A name far wider than its band", 40, 42 ] ])
+oTlB = StzTimelineDiagram($AUFONT, [ [ "A", 0 ], [ "B", 100 ] ], [ [ "A name far wider than its band", 40, 42 ] ])
 chk("an era too short for its name writes the name beside its band, clear of it, and the picture is clean",
     oTlB.Substance().Holds("Beside", [ "r1" ]) and
     oTlB.ShapeOf("r1.text")[:cx] - oTlB.ShapeOf("r1.text")[:w] / 2 > oTlB.Substance().DataOf("r1", "x1") + 2 and
@@ -15583,7 +15583,7 @@ discharges("DN20")
 # NOTHING TO SOLVE: a bone's length follows from how many causes it
 # carries, its place on the spine from how wide its neighbours are, and
 # every pixel from those by arithmetic.
-oFbC = StzMathScene45(AUFONT)
+oFbC = StzMathScene45($AUFONT)
 oFbC.Layout()
 oFbS = oFbC.Substance()
 ? "   coffee : " + oFbC.NumberOfShapes() + " shapes, " + oFbC.NumberOfUnknowns() +
@@ -15616,7 +15616,7 @@ chk("the head stands at the right of the last bone, the spine runs into its box,
     oFbS.DataOf("h", "x0") > oFbS.DataOf("c6", "sx") and
     fabs(oFbS.DataOf("s", "x1") - (oFbS.DataOf("h", "x0") - 1)) < 0.01 and
     fabs(oFbS.DataOf("s", "paperw") - (oFbS.DataOf("h", "x0") + oFbS.DataOf("h", "w") + 20)) < 0.01)
-oFbL = StzFishboneDiagram(AUFONT, "E", [ [ "Many", [ "a", "b", "c", "d", "e", "f" ] ], [ "One", [ "x" ] ] ])
+oFbL = StzFishboneDiagram($AUFONT, "E", [ [ "Many", [ "a", "b", "c", "d", "e", "f" ] ], [ "One", [ "x" ] ] ])
 chk("a bone grows with its causes: six ribs a row apart make a bone longer than the floor, one rib takes the floor",
     oFbL.Substance().DataOf("c1", "len") > 96 and
     fabs(oFbL.Substance().DataOf("c1", "len") - 7 * (StzFishboneCauseSize() * 1.35 + 8) / sin(60 * 3.14159265 / 180)) < 0.01 and
@@ -15633,7 +15633,7 @@ for iFb = 1 to len(aFbC)
 next
 chk("the analysis is lawful and the one gate finds nothing in it -- no name on a bone, no name on a name",
     oFbC.IsFeasible() and len(aFbC) = 0)
-oFbW2 = StzFishboneDiagram(AUFONT, "E", [
+oFbW2 = StzFishboneDiagram($AUFONT, "E", [
 	[ "A", [ "a very long cause name indeed", "another very long cause name" ] ],
 	[ "B", [ "x" ] ],
 	[ "C", [ "a third very long cause name here" ] ] ])
@@ -15647,7 +15647,7 @@ chk("and it answers Rendition() as a vector like every other picture",
 # THE RULES ARE ABOUT THE ANALYSIS, and they name things by the author's
 # names. The witness has one of each mistake -- and the cause listed
 # twice is reported on BOTH listings, because each is a listing.
-oFbW = StzMathFishboneWitness(AUFONT)
+oFbW = StzMathFishboneWitness($AUFONT)
 aFbF = StzCheckPictures([ [ "wrong", oFbW ] ]).Findings()
 ? "   witness : " + len(aFbF) + " findings -- " + _GtByRule(aFbF)
 chk("a category with nothing under it is caught, by name",
@@ -15678,7 +15678,7 @@ chk("NEGATIVE: nothing in the lawful analysis is marked as a fault",
 # THE BOUNDARIES. The same cause twice under ONE bone is a repeat, not
 # a cause named under two categories; the effect's name is matched
 # whatever its case; and the builder refuses what it cannot mean.
-oFbR = StzFishboneDiagram(AUFONT, "Late trains", [ [ "Track", [ "Ice", "Ice" ] ], [ "Crew", [ "late TRAINS" ] ] ])
+oFbR = StzFishboneDiagram($AUFONT, "Late trains", [ [ "Track", [ "Ice", "Ice" ] ], [ "Crew", [ "late TRAINS" ] ] ])
 aFbR = StzCheckPictures([ [ "repeat", oFbR ] ]).Findings()
 chk("NEGATIVE: one cause written twice under one bone is not a cause under two categories",
     _PorHits(aFbR, "a_cause_is_named_once") = 0 and len(_TlMarked(oFbR, "Cause", "Twice")) = 0)
@@ -15698,7 +15698,7 @@ discharges("DN21")
 
 # THE NOTATION: top-down from the cloud, no heads, the devices drawn as
 # the trade draws them with their names beneath, a subnet a frame.
-OPTNW = [ :Font = EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
+OPTNW = [ :Font = $EFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 20 ]
 oNwO = StzNetworkScene01(OPTNW)
 chk("the notation reads top-down, draws no head, and declares a switch's ports peers",
     oNwO.NotationO().Name_() = "network" and NOT oNwO.NotationO().EdgesDirected() and
@@ -15797,7 +15797,7 @@ discharges("DN22")
 
 # NOTHING TO SOLVE: a room is four numbers in metres, an opening a place
 # on a wall and a width, and every pixel follows by one scale.
-oFpF = StzMathScene47(AUFONT)
+oFpF = StzMathScene47($AUFONT)
 oFpF.Layout()
 oFpS = oFpF.Substance()
 ? "   flat : " + oFpF.NumberOfShapes() + " shapes, " + oFpF.NumberOfUnknowns() +
@@ -15843,7 +15843,7 @@ chk("and it answers Rendition() as a vector like every other picture",
 
 # THE RULES ARE ABOUT THE BUILDING. The witness has one of each mistake
 # -- the overlap reported on both rooms, the unreachable pair on both.
-oFpW = StzMathFloorPlanWitness(AUFONT)
+oFpW = StzMathFloorPlanWitness($AUFONT)
 aFpW = StzCheckPictures([ [ "wrong", oFpW ] ]).Findings()
 ? "   witness : " + len(aFpW) + " findings -- " + _GtByRule(aFpW)
 chk("two rooms sharing floor are caught on both, with the floor they share",
@@ -15896,7 +15896,7 @@ discharges("DN23")
 
 # NOTHING TO SOLVE: a table is a place and a number of seats, the seats
 # follow around it, the guests take them in order.
-oStW = StzMathScene49(AUFONT)
+oStW = StzMathScene49($AUFONT)
 oStW.Layout()
 oStS = oStW.Substance()
 ? "   wedding : " + oStW.NumberOfShapes() + " shapes, " + oStW.NumberOfUnknowns() +
@@ -15939,7 +15939,7 @@ chk("no two tables' extents -- disc, seats and the names hung beyond them -- mee
 chk("the host's arrangement is kept: Table 1 left of Table 2 left of Table 3, the top table above them and Table 4 below",
     oStS.DataOf("t2", "sx") < oStS.DataOf("t3", "sx") and oStS.DataOf("t3", "sx") < oStS.DataOf("t4", "sx") and
     oStS.DataOf("t1", "sy") < oStS.DataOf("t3", "sy") and oStS.DataOf("t3", "sy") < oStS.DataOf("t5", "sy"))
-oStFar = StzSeatingDiagram(AUFONT, [ [ "A", "round", 4, 0, 0 ], [ "B", "round", 4, 10, 0 ] ], [ [ "x", "A" ], [ "y", "B" ] ], [])
+oStFar = StzSeatingDiagram($AUFONT, [ [ "A", "round", 4, 0, 0 ], [ "B", "round", 4, 10, 0 ] ], [ [ "x", "A" ], [ "y", "B" ] ], [])
 chk("NEGATIVE: two tables that already clear each other keep the distance the host gave them",
     fabs(oStFar.Substance().DataOf("t2", "sx") - oStFar.Substance().DataOf("t1", "sx") - 10) < 0.001)
 chk("a long table's seats stand a name apart: the pitch holds its widest name at the scale drawn",
@@ -15963,7 +15963,7 @@ chk("and it answers Rendition() as a vector like every other picture",
 # THE RULES ARE ABOUT THE PLAN, and they name tables and guests by the
 # host's names. The witness has one of each mistake -- the double seat
 # on both listings, the colliding tables on both.
-oStB = StzMathSeatingWitness(AUFONT)
+oStB = StzMathSeatingWitness($AUFONT)
 aStB = StzCheckPictures([ [ "wrong", oStB ] ]).Findings()
 ? "   witness : " + len(aStB) + " findings -- " + _GtByRule(aStB)
 chk("a table given more guests than seats is caught, naming who found no seat",
@@ -16001,7 +16001,7 @@ chk("NEGATIVE: nothing in the lawful wedding is marked as a fault",
 # THE BOUNDARIES. Two tables whose seats just clear are clear; the
 # pairs' rule is about pairs and outside every table; and the builder
 # refuses what it cannot mean.
-oStT = StzSeatingDiagram(AUFONT, [ [ "A", "round", 6, 0, 0 ], [ "B", "round", 6, 3.2, 0 ] ], [ [ "x", "A" ] ], [])
+oStT = StzSeatingDiagram($AUFONT, [ [ "A", "round", 6, 0, 0 ], [ "B", "round", 6, 3.2, 0 ] ], [ [ "x", "A" ] ], [])
 chk("NEGATIVE: two six-seat tables 3.2 m apart clear each other -- their seats need 2.94 m",
     _PorHits(StzCheckPictures([ [ "clear", oStT ] ]).Findings(), "tables_stand_clear") = 0)
 chk("NEGATIVE: the pairs' rule governs pairs, and a table is outside it",
@@ -16022,7 +16022,7 @@ discharges("DN24")
 
 # NOTHING TO SOLVE: a region is a polygon and a value, a class two
 # edges, and every pixel and every fill follows by arithmetic.
-oChM = StzMathScene51(AUFONT)
+oChM = StzMathScene51($AUFONT)
 oChM.Layout()
 oChS = oChM.Substance()
 ? "   provinces : " + oChM.NumberOfShapes() + " shapes, " + oChM.NumberOfUnknowns() +
@@ -16078,7 +16078,7 @@ chk("and it answers Rendition() as a vector like every other picture",
     oChM.Rendition()[:kind] = "vector")
 
 # THE RULES ARE ABOUT THE MAP. The witness has one of each mistake.
-oChW = StzMathChoroplethWitness(AUFONT)
+oChW = StzMathChoroplethWitness($AUFONT)
 aChW = StzCheckPictures([ [ "wrong", oChW ] ]).Findings()
 ? "   witness : " + len(aChW) + " findings -- " + _GtByRule(aChW)
 # THE LEGEND SAYS WHY -- the Principal read the witness cold: the centre
@@ -16150,12 +16150,12 @@ chk("the choropleth rules govern every region of a map and not one object of a s
 # It wraps now, into the column the legend was already given.
 
 cChT2 = "Habitants par kilometre carre au dernier recensement"
-aChT2 = StzChoroplethTitleLines(EFONT, cChT2)
+aChT2 = StzChoroplethTitleLines($EFONT, cChT2)
 chk("a title too long for the column comes back as the LINES it will be drawn on",
     len(aChT2) = 2 and _ChLinesFit(aChT2))
 chk("NEGATIVE: a title that already fits is ONE line and is not touched",
-    len(StzChoroplethTitleLines(EFONT, "People per km2")) = 1 and
-    StzChoroplethTitleLines(EFONT, "People per km2")[1] = "People per km2")
+    len(StzChoroplethTitleLines($EFONT, "People per km2")) = 1 and
+    StzChoroplethTitleLines($EFONT, "People per km2")[1] = "People per km2")
 chk("no word is lost or invented in the wrapping -- the lines rejoin into the title",
     _ChRejoin(aChT2) = cChT2)
 
@@ -16163,7 +16163,7 @@ chk("no word is lost or invented in the wrapping -- the lines rejoin into the ti
 # A title is not a string with newlines in it: the style draws objects and
 # the rules judge them, so a title on two lines is two things on the paper
 # and each can be asked whether it is on it.
-oChT2 = StzChoroplethDiagram(EFONT, cChT2, _ChTwoRegions(), [ 0, 50, 150 ])
+oChT2 = StzChoroplethDiagram($EFONT, cChT2, _ChTwoRegions(), [ 0, 50, 150 ])
 oChT2.Layout()
 oChT2S = oChT2.Substance()
 chk("one Legend object per line, and the count is recorded where a rule can read it",
@@ -16179,7 +16179,7 @@ chk("THE WRAPPED TITLE IS A PICTURE THE RULES PASS -- the lines do not overlap "
 
 # A THIRD LINE MOVES EVERYTHING AGAIN, so the offset is arithmetic and not
 # a special case for two.
-oChT3 = StzChoroplethDiagram(EFONT,
+oChT3 = StzChoroplethDiagram($EFONT,
     "Densite de population par kilometre carre au recensement general de la population",
     _ChTwoRegions(), [ 0, 50, 150 ])
 oChT3.Layout()
@@ -16193,12 +16193,12 @@ chk("a three-line title pushes the swatches a third pitch further down, and stil
 # language's hyphens -- so the title stays whole and the picture REPORTS
 # the overflow. A title silently trimmed would be the picture asserting
 # something it cannot check, which is the one thing this plane refuses.
-oChT1 = StzChoroplethDiagram(EFONT, "Bevoelkerungsdichtemessungsergebnisse2026",
+oChT1 = StzChoroplethDiagram($EFONT, "Bevoelkerungsdichtemessungsergebnisse2026",
     _ChTwoRegions(), [ 0, 50, 150 ])
 oChT1.Layout()
 chk("NEGATIVE: one unbreakable word stays one line, and the picture SAYS it does not fit " +
     "rather than cutting it",
-    len(StzChoroplethTitleLines(EFONT, "Bevoelkerungsdichtemessungsergebnisse2026")) = 1 and
+    len(StzChoroplethTitleLines($EFONT, "Bevoelkerungsdichtemessungsergebnisse2026")) = 1 and
     _GtHas(StzCheckPictures([ [ "choropleth/one-word", oChT1 ] ]).Findings(), "lg.text"))
 
 # AND THE FONTLESS BUILDER IS UNTOUCHED. It is the one domain builder that
@@ -16413,7 +16413,7 @@ chk("a projection this file does not know is refused BY NAME", _GeoRefusesKind()
 # AND THE MAP IT PRODUCES IS A MAP THE RULES PASS -- the reader is not a
 # side door around the domain's own judgement.
 if StzGraphicsDevice()
-	oGeoM = StzChoroplethDiagram(EFONT, "Habitants par km2", _GeoProvinces(), [ 0, 50, 100, 200, 400 ])
+	oGeoM = StzChoroplethDiagram($EFONT, "Habitants par km2", _GeoProvinces(), [ 0, 50, 100, 200, 400 ])
 	oGeoM.Layout()
 	chk("a choropleth built from GeoJSON passes every rule the domain has",
 	    len(StzCheckPictures([ [ "geo/provinces", oGeoM ] ]).Findings()) = 0)
@@ -16642,13 +16642,13 @@ oG6Lm.SetSource("Invented, for a gate")
 oG6Lm.SetPaper(10, 10, 320, 390)
 oG6Cv = new stzCanvas(600, 400)
 oG6Cv.SetBackground("#FFFFFF")
-oG6Lm.DrawLabelsXT(oG6Cv, EFONT, 13, "#000000", FALSE)
+oG6Lm.DrawLabelsXT(oG6Cv, $EFONT, 13, "#000000", FALSE)
 aG6R1 = oG6Lm.LabelReport()
 oG6Cv2 = new stzCanvas(600, 400)
 oG6Cv2.SetBackground("#FFFFFF")
 oG6Lm.SetKeyBox(330, 20, 590, 380)
-oG6Lm.DrawLabelsXT(oG6Cv2, EFONT, 13, "#000000", FALSE)
-oG6Lm.DrawKeyOn(oG6Cv2, EFONT, 13, "#333333")
+oG6Lm.DrawLabelsXT(oG6Cv2, $EFONT, 13, "#000000", FALSE)
+oG6Lm.DrawKeyOn(oG6Cv2, $EFONT, 13, "#333333")
 aG6R2 = oG6Lm.LabelReport()
 chk("EVERY NAME IS ACCOUNTED FOR: named inside, numbered into the key, or " +
     "dropped and counted",
@@ -16683,7 +16683,7 @@ oG6CnM.Projection().FitToFeatures(oG6Cn, 400, 400, 20)
 oG6CnM.SetPaper(0, 0, 440, 440)
 oG6CnC = new stzCanvas(440, 440)
 oG6CnC.SetBackground("#FFFFFF")
-oG6CnM.DrawLabelsXT(oG6CnC, EFONT, 13, "#000000", FALSE)
+oG6CnM.DrawLabelsXT(oG6CnC, $EFONT, 13, "#000000", FALSE)
 chk("WHERE THERE IS ROOM, A NAME IS PRINTED AT THE AREA CENTROID of its " +
     "region -- derived here independently of the engine, so it cannot pass " +
     "by recomputing the engine's own arithmetic",
@@ -16701,8 +16701,8 @@ for iG6 = 1 to 3
 	oG6MdC = new stzCanvas(600, 400)
 	oG6MdC.SetBackground("#FFFFFF")
 	oG6Lm.SetLabelMode(oG6Md[iG6])
-	oG6Lm.DrawLabelsXT(oG6MdC, EFONT, 13, "#000000", FALSE)
-	oG6Lm.DrawKeyOn(oG6MdC, EFONT, 13, "#333333")
+	oG6Lm.DrawLabelsXT(oG6MdC, $EFONT, 13, "#000000", FALSE)
+	oG6Lm.DrawKeyOn(oG6MdC, $EFONT, 13, "#333333")
 	aG6MdR + oG6Lm.LabelReport()
 next
 oG6Lm.SetLabelMode(:Auto)
@@ -16729,8 +16729,8 @@ oG6In.SetPaper(0, 0, 320, 320)
 oG6In.AddInsetXT([ 0, 0, 2, 2 ], [ 340, 20, 580, 260 ], "The crowded corner")
 oG6InC = new stzCanvas(600, 400)
 oG6InC.SetBackground("#FFFFFF")
-oG6In.DrawLabelsXT(oG6InC, EFONT, 13, "#000000", FALSE)
-oG6In.DrawInsetsOn(oG6InC, EFONT, 13, "#000000")
+oG6In.DrawLabelsXT(oG6InC, $EFONT, 13, "#000000", FALSE)
+oG6In.DrawInsetsOn(oG6InC, $EFONT, 13, "#000000")
 aG6InP = oG6In.LabelReport()
 aG6InR = oG6In.InsetReports()
 chk("AN INSET TAKES ITS REGIONS OFF THE PARENT and the accounting still adds " +
@@ -17262,15 +17262,15 @@ sec("-- 78. THE TWO READINGS OF THE DECLARATIONS, BOTH FINISHED ------")
 # comparison of two readings is only a comparison once both have finished.
 aPcStat2 = StzSuiteDischargesOf([ "gg_adversarial.ring" ])
 chkeq("runtime and static declaration counts agree",
-      len(aDischarged), len(aPcStat2))
+      len($aDischarged), len(aPcStat2))
 bPcSame = TRUE
-nPcD = len(aDischarged)
+nPcD = len($aDischarged)
 for iPc = 1 to nPcD
 	bPcFound = FALSE
 	nPcS = len(aPcStat2)
 	for jPc = 1 to nPcS
-		if aPcStat2[jPc][1] = aDischarged[iPc][1] and
-		   aPcStat2[jPc][2] = aDischarged[iPc][2]
+		if aPcStat2[jPc][1] = $aDischarged[iPc][1] and
+		   aPcStat2[jPc][2] = $aDischarged[iPc][2]
 			bPcFound = TRUE
 			exit
 		ok
@@ -17286,12 +17286,12 @@ next
 chk("NEGATIVE: an item no section declares is ABSENT from the static parse",
     NOT bPcBogus)
 
-if nSecClock > 0
+if $nSecClock > 0
 	? "        [section took " +
-	  ((clock() - nSecClock) / clockspersecond()) + "s]"
+	  ((clock() - $nSecClock) / clockspersecond()) + "s]"
 ok
 ? "=============================================================="
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 ? "=============================================================="
 
 #---------------------------------------------------------------------------
@@ -17302,21 +17302,21 @@ ok
 # standalone probes, never by re-running this file.
 func sec cTitle
 	aKk = _StzGuardSectionKeys('sec("' + cTitle + '")')
-	if len(aKk) > 0  cCurSecKey = aKk[1] else cCurSecKey = "" ok
-	if nSecClock > 0
+	if len(aKk) > 0  $cCurSecKey = aKk[1] else $cCurSecKey = "" ok
+	if $nSecClock > 0
 		? "        [section took " +
-		  ((clock() - nSecClock) / clockspersecond()) + "s]"
+		  ((clock() - $nSecClock) / clockspersecond()) + "s]"
 	ok
-	nSecClock = clock()
+	$nSecClock = clock()
 	? cTitle
 
 func chk cWhat, bCond
 	if bCond
 		? "   ok   " + cWhat
-		nOk++
+		$nOk++
 	else
 		? "  FAIL  " + cWhat
-		nBad++
+		$nBad++
 	ok
 
 func chkeq cWhat, xGot, xWant
@@ -18588,9 +18588,9 @@ func _SqScene cName, bProfile
 # recorded paths, which is the ink, never off the model that asked for it.
 func _MsgYs oD
 	_sqYs_ = []
-	_sqNp_ = len(oD.@aEdgePaths)
+	_sqNp_ = len(oD.@vEdgePaths)
 	for _sqI_ = 1 to _sqNp_
-		_sqP_ = oD.@aEdgePaths[_sqI_]
+		_sqP_ = oD.@vEdgePaths[_sqI_]
 		if len(_sqP_[2]) >= 4  _sqYs_ + _sqP_[2][2]  ok
 	next
 	return _sqYs_
@@ -18598,12 +18598,12 @@ func _MsgYs oD
 # the turn column of each edge out of the source, read off the ink
 func TurnsOf oD, cSrc
 	aT = []
-	for i = 1 to len(oD.@aEdgePaths)
-		cK = StzLower("" + oD.@aEdgePaths[i][1])
+	for i = 1 to len(oD.@vEdgePaths)
+		cK = StzLower("" + oD.@vEdgePaths[i][1])
 		nPre = len(cSrc) + 1
 		if len(cK) < nPre  loop  ok
 		if StzSubStr(cK, 1, nPre) != cSrc + ">"  loop  ok
-		aF = oD.@aEdgePaths[i][2]
+		aF = oD.@vEdgePaths[i][2]
 		if len(aF) < 6  loop  ok
 		aT + aF[3]
 	next
@@ -18618,7 +18618,7 @@ func Scene cName, cShape
 	o.AddNodeXTT("b", "Down", [ :type = "box" ])
 	o.AddEdgeXT("src", "a", "first")
 	o.AddEdgeXT("src", "b", "second")
-	o.ToCanvasXT([ :Font = EFONT, :NodeWidth = 120, :NodeHeight = 50,
+	o.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 120, :NodeHeight = 50,
 		:FontSize = 13 ])
 	return o
 
@@ -18632,7 +18632,7 @@ func _GvComponent()
 	_o_.AddEdgeXTT("web", "api", "", [ :uml = :Dependency ])
 	_o_.AddEdgeXTT("api", "pay", "", [ :uml = :Dependency ])
 	_o_.AddEdgeXTT("api", "store", "", [ :uml = :Dependency ])
-	_o_.ToCanvasXT(OPTGOV)
+	_o_.ToCanvasXT($OPTGOV)
 	return _o_
 
 # bMiddle switches the label convention, which is the WITNESS for the
@@ -18649,10 +18649,10 @@ func _GvComm bMiddle
 	_o_.AddEdgeXT("c", "s", "2: reserve(item)")
 	_o_.AddEdgeXT("c", "p", "3: charge(total)")
 	if bMiddle
-		_o_.ToCanvasXT([ :Font = EFONT, :NodeWidth = 130, :NodeHeight = 52,
+		_o_.ToCanvasXT([ :Font = $EFONT, :NodeWidth = 130, :NodeHeight = 52,
 			:FontSize = 14, :LabelPlacement = :Middle ])
 	else
-		_o_.ToCanvasXT(OPTGOV)
+		_o_.ToCanvasXT($OPTGOV)
 	ok
 	return _o_
 
@@ -18667,7 +18667,7 @@ func _GvDecision()
 	_o_.AddEdge("start", "d")
 	_o_.AddEdgeXT("d", "yes", "yes")
 	_o_.AddEdgeXT("d", "no", "no")
-	_o_.ToCanvasXT(OPTGOV)
+	_o_.ToCanvasXT($OPTGOV)
 	return _o_
 
 # THE TWO LOGIC FORMULAS, added to the corpus because the rules about
@@ -18693,7 +18693,7 @@ func _GvDrakonAnd()
 	_o_.AddEdgeXTT("q2", "ok", "yes", [ :exit = :down ])
 	_o_.AddEdgeXTT("q2", "no", "no", [ :exit = :right ])
 	_o_.AddEdge("ok", "e")  _o_.AddEdge("no", "e")
-	_o_.ToCanvasXT(OPTGOV)
+	_o_.ToCanvasXT($OPTGOV)
 	return _o_
 
 # OR: each REFUSAL asks the next question, so the run steps out and
@@ -18727,7 +18727,7 @@ func _GvDrakonOr()
 	_o_.AddEdgeXTT("q3", "ok", "yes", [ :exit = :down ])
 	_o_.AddEdgeXTT("q3", "no", "no", [ :exit = :right ])
 	_o_.AddEdge("ok", "e")  _o_.AddEdge("no", "e")
-	_o_.ToCanvasXT(OPTGOV)
+	_o_.ToCanvasXT($OPTGOV)
 	return _o_
 
 func _GvChain()
@@ -18741,7 +18741,7 @@ func _GvChain()
 	_o_.AddEdge("a", "b")
 	_o_.AddEdge("b", "c")
 	_o_.AddEdge("b", "d")
-	_o_.ToCanvasXT(OPTGOV)
+	_o_.ToCanvasXT($OPTGOV)
 	return _o_
 
 # Does a path's last point lie on this rect's border (within a pad)?
@@ -18797,8 +18797,8 @@ func _TurnsIn aFlat
 # static rules in stzCodeRules.ring read the same lines from the source,
 # so the check works without running this 66-second suite.
 func discharges cItemId
-	if cCurSecKey != ""
-		aDischarged + [ cItemId, cCurSecKey ]
+	if $cCurSecKey != ""
+		$aDischarged + [ cItemId, $cCurSecKey ]
 	ok
 
 # Findings of one rule, counted. Prefixed, because this suite is one Ring
@@ -18869,7 +18869,7 @@ func _Wf76 cType, aOpts
 	_o_.AddStateXTT("done", "Shipped", [ :type = "terminal" ])
 	_o_.AddTransition("s", "recv", "")
 	_o_.AddTransition("recv", "done", "ok")
-	_a_ = [ :Font = AUFONT, :NodeWidth = 132, :NodeHeight = 52 ]
+	_a_ = [ :Font = $AUFONT, :NodeWidth = 132, :NodeHeight = 52 ]
 	_n_ = len(aOpts)
 	for _i_ = 1 to _n_
 		_a_ + aOpts[_i_]
@@ -18954,8 +18954,8 @@ func _Wf77 cWhich
 		_aE_ = [ [ "s", "g" ], [ "g", "e" ], [ "g", "q" ], [ "q", "r" ],
 		         [ "r", "t" ], [ "t", "e" ] ]
 	off
-	nCf77Seq++
-	_o_ = new stzWorkflow("cf77" + cWhich + nCf77Seq)
+	$nCf77Seq++
+	_o_ = new stzWorkflow("cf77" + cWhich + $nCf77Seq)
 	_o_.SetWorkflowType("bpmn")
 	_n_ = len(_aS_)
 	for _i_ = 1 to _n_
@@ -18983,7 +18983,7 @@ func _Cf77 cWhich, nExpand
 
 	_oR_ = _Wf77(cWhich)
 	if nExpand = 1  _oR_.ExpandEndingsPerArrival()  ok
-	_oR_.ToCanvasXT([ :Font = AUFONT, :NodeWidth = 132, :NodeHeight = 52 ])
+	_oR_.ToCanvasXT([ :Font = $AUFONT, :NodeWidth = 132, :NodeHeight = 52 ])
 	_aRen_ = _Cells77(_oR_.RenderNodeRects())
 
 	_nD_ = 0
@@ -19300,7 +19300,7 @@ func _MdPlainTriangle
 	_oS_.AutoLabelAll()
 	_oS_.Label("PQR", "")
 	_o_ = new stzMathDiagram(StzGeometryDomain(), _oS_, StzByrneStyle())
-	_o_.SetFont(AUFONT, 24)
+	_o_.SetFont($AUFONT, 24)
 	_o_.SetVariation("plain")
 	_o_.Layout()
 	return _o_
@@ -19325,7 +19325,7 @@ func _MdBoxProbe
 		# and no push can move it sideways again
 		[ :encourage, "near", [ "x.text", "x.icon", 130 ] ] ])
 	_o_ = new stzMathDiagram(StzSetTheoryDomain(), _oS_, _oSt_)
-	_o_.SetFont(AUFONT, 24)
+	_o_.SetFont($AUFONT, 24)
 	_o_.SetVariation("minkowski")
 	_o_.Layout()
 	_aT_ = _o_.ShapeOf("W.text")
@@ -19447,7 +19447,7 @@ func _ByRefuses pnWhich
 			_oT_.ForAll("Point p", [ [ :shape, "p.bad", :poly, [ :n = 2.5 ] ] ])
 		ok
 		_o_ = new stzMathDiagram(StzGeometryDomain(), StzMathByrneSubstance(), _oT_)
-		_o_.SetFont(AUFONT, 24)
+		_o_.SetFont($AUFONT, 24)
 		_o_.Layout()
 	catch
 		_b_ = TRUE
@@ -19475,7 +19475,7 @@ func _OdSeeded pcVar
 	_oSt_ = StzHasseStyle()
 	_oSt_.ClearPlanarStart()
 	_o_ = new stzMathDiagram(StzOrderDomain(), _oS_, _oSt_)
-	_o_.SetFont(AUFONT, 21)
+	_o_.SetFont($AUFONT, 21)
 	_o_.SetVariation(pcVar)
 	_o_.Layout()
 	return _o_
@@ -19558,7 +19558,7 @@ func _ThCosAtA poM
 # with the style's starts CLEARED: this helper shows what a seed alone
 # does, and since DN8b the style's own layout start decides first
 func _GrSeeded pnScene, pcVar
-	if pnScene = 20  _o_ = StzMathScene20(AUFONT)  else  _o_ = StzMathScene23(AUFONT)  ok
+	if pnScene = 20  _o_ = StzMathScene20($AUFONT)  else  _o_ = StzMathScene23($AUFONT)  ok
 	_o_.@oStyle.ClearPlanarStart()
 	_o_.SetVariation(pcVar)
 	_o_.Layout()
@@ -19631,17 +19631,17 @@ func _GrHighlighted poM, pcPfx, pnEdges
 func _GrCrossingTerms poM
 	poM.Layout()
 	_n_ = 0
-	for _i_ = 1 to len(poM.@aObjectives)
-		if StzLower(poM.@aObjectives[_i_][1]) = "notcrossing"  _n_++  ok
+	for _i_ = 1 to len(poM.@vObjectives)
+		if StzLower(poM.@vObjectives[_i_][1]) = "notcrossing"  _n_++  ok
 	next
 	return _n_
 
 # how many constraints of a kind name a given text fragment in their where
 func _GrCountWhere poM, pcFn, pcFrag
 	_n_ = 0
-	for _i_ = 1 to len(poM.@aConstraints)
-		if StzLower(poM.@aConstraints[_i_][1]) = StzLower(pcFn) and
-		   StzFindFirst(pcFrag, poM.@aConstraints[_i_][3]) > 0
+	for _i_ = 1 to len(poM.@vConstraints)
+		if StzLower(poM.@vConstraints[_i_][1]) = StzLower(pcFn) and
+		   StzFindFirst(pcFrag, poM.@vConstraints[_i_][3]) > 0
 			_n_++
 		ok
 	next
@@ -19680,8 +19680,8 @@ func _GrRefusesName pcName
 func _GrCrossingRules poM
 	poM.Layout()
 	_n_ = 0
-	for _i_ = 1 to len(poM.@aConstraints)
-		if StzLower(poM.@aConstraints[_i_][1]) = "notcrossing"  _n_++  ok
+	for _i_ = 1 to len(poM.@vConstraints)
+		if StzLower(poM.@vConstraints[_i_][1]) = "notcrossing"  _n_++  ok
 	next
 	return _n_
 
@@ -19689,7 +19689,7 @@ func _GrCrossingRules poM
 func _GrRandomStart poS, poSt, pnFont, pcVar
 	poSt.ClearPlanarStart()
 	_o_ = new stzMathDiagram(StzGraphDomain(), poS, poSt)
-	_o_.SetFont(AUFONT, pnFont)
+	_o_.SetFont($AUFONT, pnFont)
 	_o_.SetVariation(pcVar)
 	_o_.Layout()
 	return _o_
@@ -19711,7 +19711,7 @@ func _PlSymbolsOf poM, pcText, pnStage
 				_j_++
 			end
 			_k_ = 0 + _cNum_
-			if _k_ >= 1 and _k_ <= len(poM.@bLabelVar) and poM.@bLabelVar[_k_] = pnStage
+			if _k_ >= 1 and _k_ <= len(poM.@vLabelVar) and poM.@vLabelVar[_k_] = pnStage
 				_n_++
 			ok
 			_i_ = _j_
@@ -19862,7 +19862,7 @@ func _SpWobble poM, pcPath
 
 func _SpWobbleDiffers poM, pcPath
 	_o2_ = new stzMathDiagram(StzSetTheoryDomain(), StzMathTreeSubstance(), StzBlobStyle())
-	_o2_.SetFont(AUFONT, 26)
+	_o2_.SetFont($AUFONT, 26)
 	_o2_.SetVariation("another-seed")
 	_o2_.Layout()
 	return fabs(_SpWobble(poM, pcPath) - _SpWobble(_o2_, pcPath)) > 0.005
@@ -19990,16 +19990,16 @@ func _RyMinSpread poM, pnRays
 # paper and says nothing about optics
 func _RyRulesNamingFoci poM
 	_n_ = 0
-	for _i_ = 1 to len(poM.@aConstraints)
-		if StzLower(poM.@aConstraints[_i_][1]) = "oncanvas"  loop  ok
-		if StzFindFirst("f1", StzLower(poM.@aConstraints[_i_][3])) > 0 or
-		   StzFindFirst("f2", StzLower(poM.@aConstraints[_i_][3])) > 0
+	for _i_ = 1 to len(poM.@vConstraints)
+		if StzLower(poM.@vConstraints[_i_][1]) = "oncanvas"  loop  ok
+		if StzFindFirst("f1", StzLower(poM.@vConstraints[_i_][3])) > 0 or
+		   StzFindFirst("f2", StzLower(poM.@vConstraints[_i_][3])) > 0
 			_n_++
 		ok
 	next
-	for _i_ = 1 to len(poM.@aObjectives)
-		if StzFindFirst("f1", StzLower(poM.@aObjectives[_i_][3])) > 0 or
-		   StzFindFirst("f2", StzLower(poM.@aObjectives[_i_][3])) > 0
+	for _i_ = 1 to len(poM.@vObjectives)
+		if StzFindFirst("f1", StzLower(poM.@vObjectives[_i_][3])) > 0 or
+		   StzFindFirst("f2", StzLower(poM.@vObjectives[_i_][3])) > 0
 			_n_++
 		ok
 	next
@@ -20172,7 +20172,7 @@ func _LsLattice12 pcVar
 		  [ "n6", "n3" ], [ "n12", "n4" ], [ "n12", "n6" ] ],
 		[ [ "n2", "n3" ], [ "n4", "n6" ] ],
 		[ "1", "2", "3", "4", "6", "12" ]), StzHasseStyle())
-	_o_.SetFont(AUFONT, 21)
+	_o_.SetFont($AUFONT, 21)
 	_o_.SetVariation(pcVar)
 	_o_.Layout()
 	return _o_
@@ -20188,7 +20188,7 @@ func _LsSub36
 
 func _LsLattice36 pcVar
 	_o_ = new stzMathDiagram(StzOrderDomain(), _LsSub36(), StzHasseStyle())
-	_o_.SetFont(AUFONT, 20)
+	_o_.SetFont($AUFONT, 20)
 	_o_.SetVariation(pcVar)
 	_o_.Layout()
 	return _o_
@@ -20197,7 +20197,7 @@ func _LsLatticeNoStart pcVar
 	_oSt_ = StzHasseStyle()
 	_oSt_.ClearPlanarStart()
 	_o_ = new stzMathDiagram(StzOrderDomain(), _LsSub36(), _oSt_)
-	_o_.SetFont(AUFONT, 20)
+	_o_.SetFont($AUFONT, 20)
 	_o_.SetVariation(pcVar)
 	_o_.Layout()
 	return _o_
@@ -20223,7 +20223,7 @@ func _LsRightOf poM, pcLow, pcHigh
 func _LsNoStart
 	_oSt_ = StzEuclideanStyle()
 	_o_ = new stzMathDiagram(StzGeometryDomain(), StzMathRightIsoscelesSubstance(), _oSt_)
-	_o_.SetFont(AUFONT, 24)
+	_o_.SetFont($AUFONT, 24)
 	_o_.SetVariation("right-isosceles")
 	_o_.Layout()
 	return _o_
@@ -20240,7 +20240,7 @@ func _LsRefusesStart
 
 func _LsDodecaHard
 	_o_ = new stzMathDiagram(StzGraphDomain(), StzMathDodecahedronSubstance(), StzGraphStyle())
-	_o_.SetFont(AUFONT, 12)
+	_o_.SetFont($AUFONT, 12)
 	_o_.SetVariation("game")
 	_o_.Layout()
 	return _o_
@@ -20249,7 +20249,7 @@ func _LsHardPlanarLawful
 	_oSt_ = StzGraphStyle()
 	_oSt_.StartTrying([ :planar ], "Vertex", "icon", [ "Edge", "Arc" ])
 	_o_ = new stzMathDiagram(StzGraphDomain(), StzMathDodecahedronSubstance(), _oSt_)
-	_o_.SetFont(AUFONT, 12)
+	_o_.SetFont($AUFONT, 12)
 	_o_.SetVariation("game")
 	_o_.Layout()
 	return _o_.IsFeasible()
@@ -20257,7 +20257,7 @@ func _LsHardPlanarLawful
 # a frame zoomed on one vertex, with a mark either on that vertex or on
 # one the frame does not show
 func _OgWindowWitness pbInside
-	_o_ = StzMathScene25(AUFONT)
+	_o_ = StzMathScene25($AUFONT)
 	_o_.Layout()
 	if pbInside = :none
 		_o_.Emphasis("v111.icon", :ring)
@@ -20279,7 +20279,7 @@ func _OgWitness
 	_oS_.Label("Left", "Left")  _oS_.Label("Right", "Right")
 	_oS_.Label("w1", "")  _oS_.Label("w2", "")
 	_o_ = new stzMathDiagram(StzGraphDomain(), _oS_, StzGraphStyle())
-	_o_.SetFont(AUFONT, 16)
+	_o_.SetFont($AUFONT, 16)
 	_o_.SetVariation("witness")
 	return _o_
 
@@ -20308,7 +20308,7 @@ func _Gg3UploadsWhenNotDriven poMesh
 # every line of a wrapped title fits the column it was wrapped into
 func _ChLinesFit paL
 	for _i_ = 1 to len(paL)
-		if EFONT.WidthOf(paL[_i_], StzChoroplethTitleSize()) > StzChoroplethTitleRoom()  return FALSE  ok
+		if $EFONT.WidthOf(paL[_i_], StzChoroplethTitleSize()) > StzChoroplethTitleRoom()  return FALSE  ok
 	next
 	return TRUE
 
@@ -20356,14 +20356,14 @@ func _G2cPlainHasNoIdents poF
 func _G2cHaloRuns poM
 	_c_ = new stzCanvas(400, 200)
 	_c_.SetBackground("#FFFFFF")
-	poM.DrawHaloTextOn(_c_, EFONT, 13, "Niger", 100, 100, "#FFFFFF", "#000000", 1.4)
+	poM.DrawHaloTextOn(_c_, $EFONT, 13, "Niger", 100, 100, "#FFFFFF", "#000000", 1.4)
 	return len(StzFindCS("<path", _c_.ToSVG(), TRUE))
 
 func _G2cLegendOk poM
 	_c_ = new stzCanvas(700, 300)
 	_c_.SetBackground("#FFFFFF")
 	poM.SetOpenTop(TRUE)
-	_n_ = poM.DrawRampLegendOn(_c_, EFONT, 13, 40, 120, 400, 22, "#4A4A4A")
+	_n_ = poM.DrawRampLegendOn(_c_, $EFONT, 13, 40, 120, 400, 22, "#4A4A4A")
 	if _n_ <= 142  return FALSE  ok
 	return StzFindFirst("<polygon", _c_.ToSVG()) > 0
 
@@ -20595,8 +20595,8 @@ func _G6InsetFinding paWindow, paBox, pcRule, pcSeverity
 	_m_.AddInset(paWindow, paBox)
 	_c_ = new stzCanvas(600, 400)
 	_c_.SetBackground("#FFFFFF")
-	_m_.DrawLabelsXT(_c_, EFONT, 13, "#000000", FALSE)
-	_m_.DrawInsetsOn(_c_, EFONT, 13, "#000000")
+	_m_.DrawLabelsXT(_c_, $EFONT, 13, "#000000", FALSE)
+	_m_.DrawInsetsOn(_c_, $EFONT, 13, "#000000")
 	_a_ = _m_.Findings()
 	for _i_ = 1 to len(_a_)
 		if _a_[_i_][:rule] = pcRule and _a_[_i_][:severity] = pcSeverity
@@ -20703,8 +20703,8 @@ func _G6KeyOverflows poF
 	_m_.SetKeyBox(330, 20, 420, 60)
 	_c_ = new stzCanvas(600, 400)
 	_c_.SetBackground("#FFFFFF")
-	_m_.DrawLabelsXT(_c_, EFONT, 13, "#000000", FALSE)
-	_m_.DrawKeyOn(_c_, EFONT, 13, "#333333")
+	_m_.DrawLabelsXT(_c_, $EFONT, 13, "#000000", FALSE)
+	_m_.DrawKeyOn(_c_, $EFONT, 13, "#333333")
 	if _m_.LabelReport()[:unlisted] < 1  return FALSE  ok
 	_f_ = _m_.Findings()
 	for _i_ = 1 to len(_f_)
@@ -20862,7 +20862,7 @@ func _FmFlowKeepsTop
 	_o_.AddNodeXTT("s", "S", [ :type = "box" ])
 	_o_.AddEdge("a", "b")  _o_.AddEdge("b", "c")  _o_.AddEdge("s", "c")
 	_o_.SetSplines("ortho")
-	_o_.ToCanvasXT(OPTFM)
+	_o_.ToCanvasXT($OPTFM)
 	return fabs(_PnCentreY(_o_, "s") - _PnCentreY(_o_, "a")) < 0.5
 
 #-- DN17: the sixth round's helpers ------------------------------------------
@@ -20879,7 +20879,7 @@ func _FtOnArc poD, pcF, pcT
 # was this edge's stem corner published as a fork (drawn square)
 func _FtForkOf poD, pcF, pcT
 	_k_ = StzLower("" + pcF + ">" + pcT)
-	_a_ = poD.@aRenderForks
+	_a_ = poD.@vRenderForks
 	for _i_ = 1 to len(_a_)
 		if StzLower("" + _a_[_i_][3]) = _k_  return TRUE  ok
 	next
@@ -20887,7 +20887,7 @@ func _FtForkOf poD, pcF, pcT
 
 # the repeated tree drawn small: a 29px mark cannot hold two ports
 func _FtSmall
-	return StzFaultScene02([ :Font = EFONT, :NodeWidth = 120, :NodeHeight = 40, :FontSize = 12 ])
+	return StzFaultScene02([ :Font = $EFONT, :NodeWidth = 120, :NodeHeight = 40, :FontSize = 12 ])
 
 func _FtSmallCentred
 	_o_ = _FtSmall()
@@ -20971,7 +20971,7 @@ func _FtRefuses pnCase
 # diamond -- and no wider than a separation and a pixel
 func _FtPacked poD
 	_aR_ = poD.RenderNodeRects()
-	_aL_ = poD.@aRenderNodeLabels
+	_aL_ = poD.@vRenderNodeLabels
 	_nOpR_ = -1000000
 	for _i_ = 1 to len(_aR_)
 		if StzLower("" + _aR_[_i_][5]) = "operator"  _nOpR_ = _aR_[_i_][1] + _aR_[_i_][3]  ok
@@ -20995,7 +20995,7 @@ func _FtFlowLeans
 	_o_.AddNodeXTT("d", "D", [ :type = "box" ])
 	_o_.AddEdge("a", "b")  _o_.AddEdge("a", "c")  _o_.AddEdge("b", "d")
 	_o_.SetSplines("ortho")
-	_o_.ToCanvasXT(OPTFT)
+	_o_.ToCanvasXT($OPTFT)
 	return fabs(_PnCentreX(_o_, "a") - _PnCentreX(_o_, "b")) < 0.5
 
 #-- DN16: the Petri section's helpers ----------------------------------------
@@ -21074,7 +21074,7 @@ func _PnRefuses pnCase
 	return FALSE
 
 func _PnPathOf poD, pcF, pcT
-	_aP_ = poD.@aEdgePaths
+	_aP_ = poD.@vEdgePaths
 	_k_ = StzLower("" + pcF) + ">" + StzLower("" + pcT)
 	for _i_ = 1 to len(_aP_)
 		if StzLower("" + _aP_[_i_][1]) = _k_  return _aP_[_i_][2]  ok
@@ -21116,7 +21116,7 @@ func _PnRectW poD, pcId
 # plate, for a name written beside it
 func _PnPlateGap poD, pcId
 	_r_ = _PnRectOf(poD, pcId)
-	_a_ = poD.@aRenderNodeLabels
+	_a_ = poD.@vRenderNodeLabels
 	for _i_ = 1 to len(_a_)
 		if StzLower("" + _a_[_i_][1]) != StzLower("" + pcId)  loop  ok
 		return (_a_[_i_][2] - _a_[_i_][4] / 2) - (_r_[1] + _r_[3])
@@ -21127,15 +21127,15 @@ func _PnPlateGap poD, pcId
 # plate's centre; the text baseline is a third of the type below it, and
 # the cap height rises from there. Section 110 draws at 13pt with EFONT.
 func _PnLabelCapTop poD, pcId
-	_a_ = poD.@aRenderNodeLabels
+	_a_ = poD.@vRenderNodeLabels
 	for _i_ = 1 to len(_a_)
 		if StzLower("" + _a_[_i_][1]) != StzLower("" + pcId)  loop  ok
-		return _a_[_i_][3] + 13 / 3 - EFONT.CapHeightOf(13)
+		return _a_[_i_][3] + 13 / 3 - $EFONT.CapHeightOf(13)
 	next
 	return -1000000
 
 func _PnLabelCapCentreY poD, pcId
-	return _PnLabelCapTop(poD, pcId) + EFONT.CapHeightOf(13) / 2
+	return _PnLabelCapTop(poD, pcId) + $EFONT.CapHeightOf(13) / 2
 
 # does an axis-aligned segment [ x1, y1, x2, y2 ] pass through the
 # interior of the rect [ x, y, w, h, id ]?
@@ -21151,7 +21151,7 @@ func _PnSegmentThroughRect paS, paR
 # no drawn segment of any arc passes through a cell other than its own ends
 func _PnNoArcThroughCell poD
 	_aR_ = poD.RenderNodeRects()
-	_aP_ = poD.@aEdgePaths
+	_aP_ = poD.@vEdgePaths
 	if len(_aP_) = 0  return FALSE  ok
 	for _i_ = 1 to len(_aP_)
 		_cK_ = "" + _aP_[_i_][1]
@@ -21239,7 +21239,7 @@ func _ErOnBorder paR, pnX, pnY
 # every drawn path begins on its source's outline and ends on its target's
 func _ErAllTouch poD
 	_aR_ = poD.RenderNodeRects()
-	_aP_ = poD.@aEdgePaths
+	_aP_ = poD.@vEdgePaths
 	if len(_aP_) = 0  return FALSE  ok
 	for _i_ = 1 to len(_aP_)
 		_cK_ = "" + _aP_[_i_][1]
@@ -21682,13 +21682,13 @@ func _CsMoveNameOntoChord poM, pcVertex, pcChord
 	_l_ = poM.ShapeOf(pcChord)
 	_ix_ = poM._UnknownIndex(pcVertex + ".text.cx")
 	_iy_ = poM._UnknownIndex(pcVertex + ".text.cy")
-	poM.@aValue[_ix_] = (_l_[:x1] + _l_[:x2]) / 2
-	poM.@aValue[_iy_] = (_l_[:y1] + _l_[:y2]) / 2
+	poM.@xValue[_ix_] = (_l_[:x1] + _l_[:x2]) / 2
+	poM.@xValue[_iy_] = (_l_[:y1] + _l_[:y2]) / 2
 	poM.Touch()
 
 # the curved cube on a seed: lawful, and nothing found by the one gate
 func _CsClean pcSeed
-	_o_ = StzMathScene25XT(AUFONT, pcSeed)
+	_o_ = StzMathScene25XT($AUFONT, pcSeed)
 	_o_.Layout()
 	return _o_.IsFeasible() and len(StzCheckPictures([ [ pcSeed, _o_ ] ]).Findings()) = 0
 
@@ -21740,7 +21740,7 @@ func _GrTree
 	_oS_.AutoLabelAll()
 	for _i_ = 1 to 4  _oS_.Label("e" + _i_, "")  next
 	_o_ = new stzMathDiagram(StzGraphDomain(), _oS_, StzSpringGraphStyle())
-	_o_.SetFont(AUFONT, 15)
+	_o_.SetFont($AUFONT, 15)
 	_o_.Layout()
 	return _o_
 
@@ -21876,7 +21876,7 @@ func _ChRefusesShortMol
 func _ChTree
 	_o_ = new stzMathDiagram(StzChemistryDomain(),
 		StzMoleculeFromBonds([ "C", "C", "C" ], [ [1,2,1],[2,3,1] ]), StzBallAndStickStyle())
-	_o_.SetFont(AUFONT, 11)
+	_o_.SetFont($AUFONT, 11)
 	_o_.Layout()
 	return _o_
 
@@ -21885,14 +21885,14 @@ func _ChTree
 func _OgValenceWitness
 	_o_ = new stzMathDiagram(StzChemistryDomain(),
 		StzMoleculeFromBonds([ "O", "H", "H", "H" ], [ [1,2,1],[1,3,1],[1,4,1] ]), StzBallAndStickStyle())
-	_o_.SetFont(AUFONT, 11)
+	_o_.SetFont($AUFONT, 11)
 	return _o_
 
 # water and a hydrogen bonded to nothing
 func _OgStrayWitness
 	_o_ = new stzMathDiagram(StzChemistryDomain(),
 		StzMoleculeFromBonds([ "O", "H", "H", "H" ], [ [1,2,1],[1,3,1] ]), StzBallAndStickStyle())
-	_o_.SetFont(AUFONT, 11)
+	_o_.SetFont($AUFONT, 11)
 	return _o_
 
 func _OgAllFromAny poRep, pacNames
@@ -21935,14 +21935,14 @@ func _OgMoveNameOntoEdge poM, pcVertex, pcArc
 	_l_ = poM.ShapeOf(pcArc + ".icon")
 	_ix_ = poM._UnknownIndex(pcVertex + ".text.cx")
 	_iy_ = poM._UnknownIndex(pcVertex + ".text.cy")
-	poM.@aValue[_ix_] = (_l_[:x1] + _l_[:x2]) / 2
-	poM.@aValue[_iy_] = (_l_[:y1] + _l_[:y2]) / 2
+	poM.@xValue[_ix_] = (_l_[:x1] + _l_[:x2]) / 2
+	poM.@xValue[_iy_] = (_l_[:y1] + _l_[:y2]) / 2
 	poM.Touch()
 
 func _CmOnLight
 	_oSt_ = StzEulerStyle()
 	_o_ = new stzMathDiagram(StzSetTheoryDomain(), StzMathTreeSubstance(), _oSt_)
-	_o_.SetFont(AUFONT, 28)
+	_o_.SetFont($AUFONT, 28)
 	return _o_._Colour([ :on, "paper" ])
 
 # the names of a picture that fall under a contrast ratio against what
@@ -22185,7 +22185,7 @@ func _GnMixed
 	_oSt_.ForAll("Dot d", [ [ :shape, "d.icon", :circle, [ :cx = "d.x", :cy = "d.y", :r = 2 ] ] ])
 	_oSt_.ForAll("Ring c", [ [ :shape, "c.text", :text, [] ] ])
 	_o_ = new stzMathDiagram(StzDotDomain(), _oS_, _oSt_)
-	_o_.SetFont(AUFONT, 14)
+	_o_.SetFont($AUFONT, 14)
 	_o_.Layout()
 	return _o_
 
@@ -22218,7 +22218,7 @@ func _GnMixedPinned
 	_oSt_.ForAll("Dot d", [ [ :shape, "d.icon", :circle, [ :cx = "d.x", :cy = "d.y", :r = 2 ] ] ])
 	_oSt_.ForAll("Ring c", [ [ :shape, "c.text", :text, [ :cx = 300, :cy = 40 ] ] ])
 	_o_ = new stzMathDiagram(StzDotDomain(), _oS_, _oSt_)
-	_o_.SetFont(AUFONT, 14)
+	_o_.SetFont($AUFONT, 14)
 	_o_.Layout()
 	return _o_
 
@@ -22261,11 +22261,11 @@ func _TpProgVaried pnCount
 
 # the tape's own value at the solved point, against what the picture reports
 func _TpAgrees poM, pProg, pcTerm
-	_v_ = StzEngineGradValueAt(pProg, poM.@aValue)
+	_v_ = StzEngineGradValueAt(pProg, poM.@xValue)
 	if NOT isNumber(_v_)  return FALSE  ok
-	for _i_ = 1 to len(poM.@aConstraints)
-		if poM.@aConstraints[_i_][2] != pcTerm  loop  ok
-		_r_ = poM.@aViolations[_i_][3]
+	for _i_ = 1 to len(poM.@vConstraints)
+		if poM.@vConstraints[_i_][2] != pcTerm  loop  ok
+		_r_ = poM.@vViolations[_i_][3]
 		# the picture clamps a satisfied constraint to zero; the tape does not
 		if _r_ <= 0.01  return _v_ <= 0.01  ok
 		return fabs(_r_ - _v_) < 0.0001
@@ -22288,14 +22288,14 @@ func _TpFourfold
 
 func _TpSeedKeepsPlanar pcSeed
 	_o_ = new stzMathDiagram(StzGraphDomain(), StzMathCubeSubstance(), StzCurvedGraphStyle())
-	_o_.SetFont(AUFONT, 15)
+	_o_.SetFont($AUFONT, 15)
 	_o_.SetVariation(pcSeed)
 	return _o_.IsFeasible() and _o_.StartedPlanar()
 
 func _TpAllSeedsLawful
 	for _c_ in [ "curved", "bulge2", "gray", "seedA", "seedB", "one-wedge" ]
 		_o_ = new stzMathDiagram(StzGraphDomain(), StzMathCubeSubstance(), StzCurvedGraphStyle())
-		_o_.SetFont(AUFONT, 15)
+		_o_.SetFont($AUFONT, 15)
 		_o_.SetVariation(_c_)
 		if NOT _o_.IsFeasible()  return FALSE  ok
 	next
@@ -22352,7 +22352,7 @@ func _FcNear pn, pnWant
 # the one-wedge solve of the story's seed -- see StzMathOneWedgeStorySeed
 func _FcOneWedge
 	_o_ = new stzMathDiagram(StzGraphDomain(), StzMathCubeSubstance(), StzCurvedGraphStyle())
-	_o_.SetFont(AUFONT, 15)
+	_o_.SetFont($AUFONT, 15)
 	_o_.SetVariation(StzMathOneWedgeStorySeed())
 	_o_._Compile()
 	_o_._CompileViolationTapes()
@@ -22361,8 +22361,8 @@ func _FcOneWedge
 	_o_._SolveStage(1)
 	_o_._ReadViolations()
 	_o_._FreeViolationTapes()
-	_o_.@bLaidOut = 1
-	_o_.@aVCache = []
+	_o_.@bLaidOut = TRUE
+	_o_.@vVCache = []
 	return _o_
 
 func _FcVerdictIsTheFinding poM
@@ -22373,9 +22373,9 @@ func _FcVerdictIsTheFinding poM
 
 func _FcRefuses pnWhich
 	_b_ = FALSE
-	_o_ = StzMathScene16(AUFONT)
+	_o_ = StzMathScene16($AUFONT)
 	_o_.Layout()
-	_g_ = StzDrakonScene01([ :Font = AUFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 14 ])
+	_g_ = StzDrakonScene01([ :Font = $AUFONT, :NodeWidth = 150, :NodeHeight = 56, :FontSize = 14 ])
 	try
 		if pnWhich = 1
 			_o_.Fact(:distance, [ "A.icon", "ZZZ.icon" ])
@@ -22487,7 +22487,7 @@ func _MkMeasureShows poM, pcA, pcB
 
 func _MkRefuses pnWhich
 	_b_ = FALSE
-	_o_ = StzMathScene16(AUFONT)
+	_o_ = StzMathScene16($AUFONT)
 	_o_.Layout()
 	try
 		if pnWhich = 1
@@ -22551,7 +22551,7 @@ func _WnFoundForItsLeash poM
 	return FALSE
 
 func _WnAllVisibleWithout
-	_o_ = StzMathScene16(AUFONT)
+	_o_ = StzMathScene16($AUFONT)
 	_o_.Layout()
 	_n_ = 0
 	_ac_ = _o_.Shapes()
@@ -22563,7 +22563,7 @@ func _WnAllVisibleWithout
 
 # a mark on a vertex the window does not show is found by the fifth rule
 func _WnOffWindowFound
-	_o_ = StzMathScene25(AUFONT)
+	_o_ = StzMathScene25($AUFONT)
 	_o_.Layout()
 	_o_.Emphasis("v000.icon", :ring)
 	_o_.WindowOn("v111.icon", 105)
@@ -22576,7 +22576,7 @@ func _WnOffWindowFound
 	return FALSE
 
 func _WnTextUnscaled
-	_o_ = StzMathScene16(AUFONT)
+	_o_ = StzMathScene16($AUFONT)
 	_o_.Layout()
 	_a_ = _o_.ShapeOf("A.text")
 	_o_.WindowOn("A.icon", 90)
@@ -22620,11 +22620,11 @@ func _TgRootLabel pHandle, pcNames
 	return ""
 
 func _TgBigTape
-	_o_ = StzMathScene13(AUFONT)
+	_o_ = StzMathScene13($AUFONT)
 	_o_.Layout()
 	_c_ = ""
-	for _i_ = 1 to len(_o_.@aConstraints)
-		if len(_o_.@aConstraints[_i_][2]) > len(_c_)  _c_ = _o_.@aConstraints[_i_][2]  ok
+	for _i_ = 1 to len(_o_.@vConstraints)
+		if len(_o_.@vConstraints[_i_][2]) > len(_c_)  _c_ = _o_.@vConstraints[_i_][2]  ok
 	next
 	return [ _o_, _c_ ]
 
@@ -22694,7 +22694,7 @@ func _SbNoMaths poS
 
 # a frame that claims to show a flaw, over a picture that has none
 func _SbFalseExpect
-	_o_ = new stzStoryboard("false-expect", StzMathScene16(AUFONT), "folio")
+	_o_ = new stzStoryboard("false-expect", StzMathScene16($AUFONT), "folio")
 	_o_.Frame("nothing is wrong with this picture, and I say something is")
 	_o_.ExpectFindings()
 	for _f_ in _o_.Judge()
@@ -22703,7 +22703,7 @@ func _SbFalseExpect
 	return FALSE
 
 func _SbOpenHole
-	_o_ = new stzStoryboard("open-hole", StzMathScene16(AUFONT), "folio")
+	_o_ = new stzStoryboard("open-hole", StzMathScene16($AUFONT), "folio")
 	_o_.Frame("the radius is {r} px, and nobody said which fact that is")
 	for _f_ in _o_.Judge()
 		if "" + _f_[:rule] = "hole_left_open"  return TRUE  ok
@@ -22711,7 +22711,7 @@ func _SbOpenHole
 	return FALSE
 
 func _SbUnquoted
-	_o_ = new stzStoryboard("unquoted", StzMathScene16(AUFONT), "folio")
+	_o_ = new stzStoryboard("unquoted", StzMathScene16($AUFONT), "folio")
 	_o_.Frame("a sentence that quotes nothing at all")
 	_o_.Bind("r", :value, [ "K.icon.r" ])
 	for _f_ in _o_.Judge()
@@ -22722,7 +22722,7 @@ func _SbUnquoted
 func _SbMarkBeforeFrame
 	_b_ = FALSE
 	try
-		_o_ = new stzStoryboard("no-frame", StzMathScene16(AUFONT), "folio")
+		_o_ = new stzStoryboard("no-frame", StzMathScene16($AUFONT), "folio")
 		_o_.Emphasis("A.icon", :ring)
 	catch
 		_b_ = TRUE
@@ -22836,7 +22836,7 @@ func _RnRefusesUnreached
 func _RnRefusesKind
 	_b_ = FALSE
 	try
-		_o_ = StzMathScene16(AUFONT)
+		_o_ = StzMathScene16($AUFONT)
 		_o_.RenditionAs(:sculpture)
 	catch
 		_b_ = TRUE
@@ -22981,11 +22981,11 @@ func _TxBoxMatchesRuns poM
 		_c_ = "" + poM.PropOf(_m_[1], "string", "")
 		if NOT StzHasNotation(_c_)  loop  ok
 		_nSz_ = poM.PropOf(_m_[1], "size", 24)
-		_r_ = StzNotationRuns(_c_, _nSz_, AUFONT)
+		_r_ = StzNotationRuns(_c_, _nSz_, $AUFONT)
 		_s_ = poM.ShapeOf(_m_[1])
 		# the box is the runs' union, held symmetric about the cap centre
 		# (DN12): the taller of what reaches above it and what hangs below
-		_nCap_ = AUFONT.CapHeightOf(_nSz_)
+		_nCap_ = $AUFONT.CapHeightOf(_nSz_)
 		_nUp_ = _r_[3] - _nCap_ / 2
 		_nDn_ = _nCap_ / 2 + _r_[4]
 		_nH_ = 2 * _nUp_
@@ -22998,18 +22998,18 @@ func _TxRefuses pnWhich
 	_b_ = FALSE
 	try
 		if pnWhich = 1
-			StzNotationRuns("$" + char(92) + "frac{a}{b}$", 24, AUFONT)
+			StzNotationRuns("$" + char(92) + "nosuchcommand{a}$", 24, $AUFONT)
 		but pnWhich = 2
-			StzNotationRuns("unclosed $a^2", 24, AUFONT)
+			StzNotationRuns("unclosed $a^2", 24, $AUFONT)
 		but pnWhich = 3
-			StzNotationRuns("$x^{y$", 24, AUFONT)
+			StzNotationRuns("$x^{y$", 24, $AUFONT)
 		but pnWhich = 4
-			StzNotationRuns("$a^$", 24, AUFONT)
+			StzNotationRuns("$a^$", 24, $AUFONT)
 		but pnWhich = 5
-			StzNotationRuns("$" + char(92) + "angle$", 24, AUFONT)
+			StzNotationRuns("$" + char(92) + "angle$", 24, $AUFONT)
 		else
-			StzNotationRuns("$a^2 + b_1$", 24, AUFONT)
-			StzNotationRuns("$" + char(92) + "alpha " + char(92) + "le " + char(92) + "beta$", 24, AUFONT)
+			StzNotationRuns("$a^2 + b_1$", 24, $AUFONT)
+			StzNotationRuns("$" + char(92) + "alpha " + char(92) + "le " + char(92) + "beta$", 24, $AUFONT)
 		ok
 	catch
 		_b_ = TRUE
@@ -23022,7 +23022,7 @@ func _TxMissingCount
 	for _c_ in [ "angle", "perp", "parallel", "mapsto", "mp", "cong", "propto",
 	             "alpha", "le", "ge", "pi", "infty", "deg", "sqrt", "times" ]
 		try
-			StzNotationRuns("$" + char(92) + _c_ + "$", 24, AUFONT)
+			StzNotationRuns("$" + char(92) + _c_ + "$", 24, $AUFONT)
 		catch
 			_n_++
 		done
@@ -23041,9 +23041,9 @@ func _TxCanvasRight
 	_c_ = new stzCanvas(300, 80)
 	_c_.SetBackground("#FFFFFF")
 	_c_.AddText("BIG", 20, 50)
-	_c_.SetFont(AUFONT, 30)
+	_c_.SetFont($AUFONT, 30)
 	_c_.AddText("sml", 150, 50)
-	_c_.SetFont(AUFONT, 12)
+	_c_.SetFont($AUFONT, 12)
 	return _c_.ToSVG()
 
 # WITH A FLUSH BETWEEN THEM -- which SetSvgIdent does at the top of every
@@ -23053,10 +23053,10 @@ func _TxFlushedBothWays
 	_c_ = new stzCanvas(300, 80)
 	_c_.SetBackground("#FFFFFF")
 	_c_.SetSvgIdent("a", "")
-	_c_.SetFont(AUFONT, 30)
+	_c_.SetFont($AUFONT, 30)
 	_c_.AddText("BIG", 20, 50)
 	_c_.SetSvgIdent("b", "")
-	_c_.SetFont(AUFONT, 12)
+	_c_.SetFont($AUFONT, 12)
 	_c_.AddText("sml", 150, 50)
 	_c_.ClearSvgIdent()
 	return _TxHeightOf(_c_.ToSVG(), 1) > _TxHeightOf(_c_.ToSVG(), 2) * 1.8
@@ -23064,9 +23064,9 @@ func _TxFlushedBothWays
 func _TxCanvasWrong
 	_c_ = new stzCanvas(300, 80)
 	_c_.SetBackground("#FFFFFF")
-	_c_.SetFont(AUFONT, 30)
+	_c_.SetFont($AUFONT, 30)
 	_c_.AddText("BIG", 20, 50)
-	_c_.SetFont(AUFONT, 12)
+	_c_.SetFont($AUFONT, 12)
 	_c_.AddText("sml", 150, 50)
 	return _c_.ToSVG()
 
@@ -23415,7 +23415,7 @@ func _F10Refuses()
 	_m_.SetPaper(0, 0, 900, 900)
 	_c_ = new stzCanvas(600, 300)
 	_c_.SetBackground("#FFFFFF")
-	return _m_.DrawScaleBarOn(_c_, EFONT, 12, 40, 200, 140, 0, "#333333") = 0
+	return _m_.DrawScaleBarOn(_c_, $EFONT, 12, 40, 200, 140, 0, "#333333") = 0
 
 func _F10CityDraws()
 	_w_ = StzGeoFeaturesFromJson('{"type":"FeatureCollection","features":[{"type":"Feature",' +
@@ -23427,7 +23427,7 @@ func _F10CityDraws()
 	if _m_.ScaleVariation() > 1.05  return FALSE  ok
 	_c_ = new stzCanvas(600, 300)
 	_c_.SetBackground("#FFFFFF")
-	return _m_.DrawScaleBarOn(_c_, EFONT, 12, 40, 250, 140, 48.85, "#333333") > 0
+	return _m_.DrawScaleBarOn(_c_, $EFONT, 12, 40, 250, 140, 48.85, "#333333") > 0
 
 func _F10NorthTilt pnRoll
 	_w_ = StzGeoFeaturesFromJson('{"type":"FeatureCollection","features":[{"type":"Feature",' +

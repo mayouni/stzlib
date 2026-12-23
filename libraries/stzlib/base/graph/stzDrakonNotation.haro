@@ -95,24 +95,24 @@
 	is named in the plan.
 */
 
-func StzDrakonNotation()
-	_o_ = StzNotation("drakon")
-	if _o_.Name_() = "drakon"  return _o_  ok
-	_o_ = new stzNotation("drakon")
-	_o_.SetRankDir(:TopDown)
-	_o_.SetSplines(:ortho)
+func StzDrakonNotation
+	xO = stzNotation("drakon")
+	if xO.Name_() = "drakon"  return xO  end
+	xO = new stzNotation("drakon")
+	xO.SetRankDir(:topdown)
+	xO.SetSplines(:ortho)
 
 	# THE SKEWER. The happy path holds the main line -- the plane already
 	# owns that rule and DRAKON is where it is finally declared instead
 	# of inferred -- and every alternative stands to the RIGHT of it, so
 	# that distance from the line measures distance from the normal case.
-	_o_.SetSpine(:HappyPath)
-	_o_.SetBranchSide(:Right)
+	xO.SetSpine(:happypath)
+	xO.SetBranchSide(:right)
 
 	# THE ICONS, each mapped to a shape the renderer already draws.
-	_o_.AddKindXT("title", "ellipse", "#eef2ff")
-	_o_.AddKindXT("end", "ellipse", "#eef2ff")
-	_o_.AddKindXT("action", "box", "white")
+	xO.AddKindXT("title", "ellipse", "#eef2ff")
+	xO.AddKindXT("end", "ellipse", "#eef2ff")
+	xO.AddKindXT("action", "box", "white")
 	# THE QUESTION IS A HEXAGON, AND THE BOOK SAYS SO IN ONE SENTENCE:
 	# "Note that the If icon is a hexagon, not a diamond like its
 	# flowchart counterpart. The hexagon shape saves vertical space on
@@ -124,18 +124,18 @@ func StzDrakonNotation()
 	# DRAKON flowchart", with the diamonds on the left and the hexagons
 	# on the right. Every DRAKON diagram this plane has published so far
 	# announced itself as the thing being argued against.
-	_o_.AddKindXT("question", "hexagon", "#fff7e6")
+	xO.AddKindXT("question", "hexagon", "#fff7e6")
 	# ...AND THE SELECT IS NOT THE SAME ICON AS THE QUESTION. A Switch
 	# is "one Select icon that contains a question" and two or more Case
 	# icons; drawing the Select as an If says the reader may answer it
 	# yes or no.
-	_o_.AddKindXT("select", "parallelogram", "#fff7e6")
+	xO.AddKindXT("select", "parallelogram", "#fff7e6")
 	# THE QUESTION IS WRITTEN IN THE RHOMBUS, which is what makes it
 	# read as a decision rather than as a marker with a caption. The
 	# plane writes a name UNDER a diamond because a diamond is usually
 	# a small mark; DRAKON sizes it to the question, so it holds it.
-	_o_.SetNameInside("question")
-	_o_.SetNameInside("select")
+	xO.SetNameInside("question")
+	xO.SetNameInside("select")
 	# A CASE IS NOT AN ACTION, and drawn as one it claims to be.
 	#
 	# Both were rounded boxes, so a picture of a three-way choice read
@@ -144,7 +144,7 @@ func StzDrakonNotation()
 	# wires said which was which. DRAKON draws the case with its lower
 	# corners cut, so it reads as one of several openings beneath the
 	# selector -- narrower at the foot, where the one path out leaves.
-	_o_.AddKindXT("case", "invhouse", "#fff7e6")
+	xO.AddKindXT("case", "invhouse", "#fff7e6")
 	# AN INSERTION IS A CALL TO ANOTHER DIAGRAM, and DRAKON rules the
 	# box once near each end -- the shape every notation has used for a
 	# sub-routine since before flowcharts were printed. The rules say
@@ -156,7 +156,7 @@ func StzDrakonNotation()
 	# component reads as a deployable part rather than as a call, and
 	# its tabs sit OUTSIDE the body, so a wire arriving at the left
 	# border met a tab instead of the box.
-	_o_.AddKindXT("insertion", "insertion", "white")
+	xO.AddKindXT("insertion", "insertion", "white")
 	# A SHELF IS A BOX RULED ONCE ACROSS THE MIDDLE, holding two texts:
 	# what is produced, above the rule, and how it is produced, below
 	# it. That is a two-compartment node, which this plane already draws
@@ -164,13 +164,13 @@ func StzDrakonNotation()
 	# the right to name its second compartment. Reusing the house
 	# contract rather than inventing a parallel one is the perf plane's
 	# ninth law, and it applies to pictures.
-	_o_.AddKindXT("shelf", "box", "white")
-	_o_.AddCompartmentKey("value")
-	_o_.AddKindXT("input", "parallelogram", "white")
-	_o_.AddKindXT("output", "parallelogram", "white")
-	_o_.AddKindXT("timer", "timerglyph", "#f3f4f6")
-	_o_.AddKindXT("pause", "pauseglyph", "#f3f4f6")
-	_o_.AddKindXT("comment", "note", "#fffbe6")
+	xO.AddKindXT("shelf", "box", "white")
+	xO.AddCompartmentKey("value")
+	xO.AddKindXT("input", "parallelogram", "white")
+	xO.AddKindXT("output", "parallelogram", "white")
+	xO.AddKindXT("timer", "timerglyph", "#f3f4f6")
+	xO.AddKindXT("pause", "pauseglyph", "#f3f4f6")
+	xO.AddKindXT("comment", "note", "#fffbe6")
 
 	# THE SILHOUETTE'S TWO ICONS -- DN6b.
 	#
@@ -222,22 +222,22 @@ func StzDrakonNotation()
 	# to the line above the Begin For. Neither icon has a side exit --
 	# the book allows early exits from a loop, but they come from an If
 	# or a Switch inside the body, never from the loop icons.
-	_o_.AddKindXT("foreach", "trapezium", "#eef2ff")
-	_o_.AddKindXT("endforeach", "invtrapezium", "#eef2ff")
-	_o_.SetNameInside("endforeach")
+	xO.AddKindXT("foreach", "trapezium", "#eef2ff")
+	xO.AddKindXT("endforeach", "invtrapezium", "#eef2ff")
+	xO.SetNameInside("endforeach")
 	# ...AND IT HOLDS ITS OWN NAME. "for each line" is the loop, not a
 	# caption near it -- written outside it landed on the loop's own
 	# return wires, which is the same defect the question had.
-	_o_.SetNameInside("foreach")
-	_o_.AddKindXT("process", "box", "white")
-	_o_.AddKindXT("duration", "durationglyph", "#f3f4f6")
-	_o_.AddKindXT("par", "parallel", "#f5f3ff")
-	_o_.AddKindXT("parblock", "tab", "#f5f3ff")
-	_o_.AddKindXT("ctrlstart", "circle", "#eef2ff")
-	_o_.AddKindXT("ctrlend", "doublecircle", "#eef2ff")
+	xO.SetNameInside("foreach")
+	xO.AddKindXT("process", "box", "white")
+	xO.AddKindXT("duration", "durationglyph", "#f3f4f6")
+	xO.AddKindXT("par", "parallel", "#f5f3ff")
+	xO.AddKindXT("parblock", "tab", "#f5f3ff")
+	xO.AddKindXT("ctrlstart", "circle", "#eef2ff")
+	xO.AddKindXT("ctrlend", "doublecircle", "#eef2ff")
 	# the reference engine calls the two ends HEADER and END, and draws
 	# them alike; "title" is kept as the name this profile shipped with
-	_o_.AddKindXT("header", "ellipse", "#eef2ff")
+	xO.AddKindXT("header", "ellipse", "#eef2ff")
 
 	# EVERY ICON THAT CARRIES TEXT CARRIES IT INSIDE ITSELF.
 	#
@@ -254,22 +254,22 @@ func StzDrakonNotation()
 	# one is a note about it. So the question is not which icons happen
 	# to look wrong, it is which icons SAY something -- and the answer is
 	# all of them except the two control marks, which are punctuation.
-	_o_.SetNameInside("action")
-	_o_.SetNameInside("input")
-	_o_.SetNameInside("output")
-	_o_.SetNameInside("insertion")
-	_o_.SetNameInside("shelf")
-	_o_.SetNameInside("process")
-	_o_.SetNameInside("case")
-	_o_.SetNameInside("timer")
-	_o_.SetNameInside("pause")
-	_o_.SetNameInside("duration")
-	_o_.SetNameInside("par")
-	_o_.SetNameInside("parblock")
-	_o_.SetNameInside("comment")
-	_o_.SetNameInside("title")
-	_o_.SetNameInside("header")
-	_o_.SetNameInside("end")
+	xO.SetNameInside("action")
+	xO.SetNameInside("input")
+	xO.SetNameInside("output")
+	xO.SetNameInside("insertion")
+	xO.SetNameInside("shelf")
+	xO.SetNameInside("process")
+	xO.SetNameInside("case")
+	xO.SetNameInside("timer")
+	xO.SetNameInside("pause")
+	xO.SetNameInside("duration")
+	xO.SetNameInside("par")
+	xO.SetNameInside("parblock")
+	xO.SetNameInside("comment")
+	xO.SetNameInside("title")
+	xO.SetNameInside("header")
+	xO.SetNameInside("end")
 
 	# THE BRANCH ENTRY AND THE ADDRESS ARE THE TWO ENDS OF A BRANCH, and
 	# the icon table draws them as each other's mirror: the entry carries
@@ -278,17 +278,18 @@ func StzDrakonNotation()
 	# arrives before leaving the branch by name. A tab was this plane's
 	# nearest reading of "a header"; it is a folder, and says nothing
 	# about which way anything flows.
-	_o_.AddKindXT("branch", "invhouse", "#eef2ff")
-	_o_.AddKindXT("address", "house", "#eef2ff")
-	_o_.SetNameInside("branch")
-	_o_.SetNameInside("address")
+	xO.AddKindXT("branch", "invhouse", "#eef2ff")
+	xO.AddKindXT("address", "house", "#eef2ff")
+	xO.SetNameInside("branch")
+	xO.SetNameInside("address")
 
-	StzRegisterNotation(_o_)
-	return _o_
-
+	StzRegisterNotation(xO)
+	return xO
+end
 # THE ICONS THIS PROFILE KNOWS, answered from the profile rather than
 # listed a second time here -- the lesson DN3 paid for twice was that a
 # family written down in two places drifts.
-func StzDrakonIcons()
-	_o_ = StzDrakonNotation()
-	return _o_.Kinds()
+func StzDrakonIcons
+	xO = StzDrakonNotation()
+	return xO.Kinds()
+end

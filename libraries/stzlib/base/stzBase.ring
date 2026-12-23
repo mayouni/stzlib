@@ -412,7 +412,7 @@ ok
     # governance emits its findings in that gate's shape.
     load "graph/stzPlasticRule.haro"
     load "graph/stzPlasticGovernance.haro"
-    load "graph/stzPlasticRules.ring"
+    load "graph/stzPlasticRules.haro"
     load "meta/stzCodeRule.haro"
 
     load "graph/stzGraphQuery.haro"
@@ -422,35 +422,35 @@ ok
     load "graph/stzGraphGoal.haro"
     load "graph/stzKnowledgeGraph.haro"
 
-    load "graph/stzNotation.ring"
-    load "graph/stzDiagram.ring"
-    load "graph/stzDiagramColor.ring"
+    load "graph/stzNotation.haro"
+    load "graph/stzDiagram.haro"
+    load "graph/stzDiagramColor.haro"
 
-    load "graph/stzUmlNotation.ring"
-    load "graph/stzElectricNotation.ring"
+    load "graph/stzUmlNotation.haro"
+    load "graph/stzElectricNotation.haro"
     # a wiring harness as built on one board, judged by the eleven checks of its specification (HARNESS-REQS-01, REQ-03); Haro only
     load "harness/stzHarness.haro"
     load "harness/stzHarnessPlan.haro"      # what a sound harness implies: its steps and the expected observation of each (REQ-03 item 5)
     load "harness/stzHarnessDrawing.haro"   # the harness drawn to scale on its board, with its wiring table (REQ-10 item 1)
-    load "graph/stzDrakonNotation.ring"
-    load "graph/stzMathDiagram.ring"
+    load "graph/stzDrakonNotation.haro"
+    load "graph/stzMathDiagram.haro"
     # a narration is facts made visible, in an order (DN9f)
-    load "graph/stzStoryboard.ring"
+    load "graph/stzStoryboard.haro"
     # a molecule is a constraint problem over atoms (DN11); registers its
     # own rules into the math governance at load
-    load "graph/stzMoleculeDiagram.ring"
+    load "graph/stzMoleculeDiagram.haro"
     # a Gantt chart is a picture whose every position is a datum (DN14)
-    load "graph/stzGanttDiagram.ring"
+    load "graph/stzGanttDiagram.haro"
     # a timeline is a scale, and every mark on it is a datum (DN19)
-    load "graph/stzTimelineDiagram.ring"
+    load "graph/stzTimelineDiagram.haro"
     # a fishbone is an effect, its categories of cause, and the causes on them (DN20)
-    load "graph/stzFishboneDiagram.ring"
+    load "graph/stzFishboneDiagram.haro"
     # a floor plan is rooms to scale, doors and windows on their walls (DN22)
-    load "graph/stzFloorPlanDiagram.ring"
+    load "graph/stzFloorPlanDiagram.haro"
     # a seating plan is tables where they stand, seats around them, guests in the seats (DN23)
-    load "graph/stzSeatingDiagram.ring"
+    load "graph/stzSeatingDiagram.haro"
     # a choropleth map is regions coloured by a value, with a legend (DN24)
-    load "graph/stzChoroplethDiagram.ring"
+    load "graph/stzChoroplethDiagram.haro"
 
     # THE GEOSPATIAL PLANE IS ITS OWN MODULE, not a member of graph/.
     #

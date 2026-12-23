@@ -5354,10 +5354,10 @@ class stzGraph from stzObject
 		xK = StzLower(ring_trim(String(ptKind)))
 		if (IsString(xK) and xK = "graph")
 			return StzRendition(:graph, "text/vnd.graphviz", this.Dot(), "",
-				String(this.NumberOfNodes()) + " nodes and " + this.NumberOfEdges() + " edges")
+				String(this.NumberOfNodes()) + " nodes and " + String(this.NumberOfEdges()) + " edges")
 		elseif (IsString(xK) and xK = "text")
 			return StzRendition(:text, "text/plain",
-				String(this.NumberOfNodes()) + " nodes, " + this.NumberOfEdges() + " edges",
+				String(this.NumberOfNodes()) + " nodes, " + String(this.NumberOfEdges()) + " edges",
 				"", "what this graph holds")
 		end
 		StzRaise("stzGraph.RenditionAs: '" + String(xK) + "' is not a way a graph shows " +

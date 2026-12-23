@@ -375,7 +375,7 @@ class stzScopedRule from stzObject
 		nSub = Len(xSub)
 		for iSub = 1 to nSub
 			xV = call @xClaimFn(pxDg, xSub[iSub])
-			if IsList(xV) and Len(xV) = 2 and xV[1]  loop  end
+			if IsList(xV) and Len(xV) = 2 and StzIsTrue(xV[1])  loop  end
 			tWhy = ""
 			if IsList(xV) and Len(xV) = 2  tWhy = String(xV[2])  end
 			xF + [ [:rule, @tName], [:subject, :plastic],

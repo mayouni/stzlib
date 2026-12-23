@@ -38,46 +38,46 @@
 # primitives its own guard needs; domains grow the set as they arrive,
 # each primitive earning its place with a real domain's real refusal:
 #
-#   [ :Forbid = :SelfLink,     :Message = "..." ]
-#   [ :Forbid = :UnknownKind,  :Message = "..." ]   (implied by closing)
+#   [ :Forbid = :SelfLink,     [:Message, "..."] ]
+#   [ :Forbid = :UnknownKind,  [:Message, "..."] ]   (implied by closing)
 #-------------------------------------------------------------------------#
 
-$aStzNotations = []
+$vStzNotations = []
 
 # The registry. Asking for a name that is not registered answers the
 # DEFAULT profile rather than an error: a diagram always has a notation,
 # the way it always has a theme.
-func StzNotation(pcName)
-	_c_ = StzLower(ring_trim("" + pcName))
-	_n_ = len($aStzNotations)
-	for _i_ = 1 to _n_
-		if $aStzNotations[_i_][1] = _c_  return $aStzNotations[_i_][2]  ok
-	next
-	if _c_ != "default"  return StzNotation("default")  ok
-	_o_ = new stzNotation("default")
-	return _o_
-
-func StzRegisterNotation(poNotation)
-	if NOT isObject(poNotation)  return FALSE  ok
-	_c_ = StzLower("" + poNotation.Name_())
-	_n_ = len($aStzNotations)
-	for _i_ = 1 to _n_
-		if $aStzNotations[_i_][1] = _c_
-			$aStzNotations[_i_][2] = poNotation
-			return TRUE
-		ok
-	next
-	$aStzNotations + [ _c_, poNotation ]
-	return TRUE
-
-func StzNotations()
-	_a_ = [ "default" ]
-	_n_ = len($aStzNotations)
-	for _i_ = 1 to _n_
-		if $aStzNotations[_i_][1] != "default"  _a_ + $aStzNotations[_i_][1]  ok
-	next
-	return _a_
-
+func stzNotation(ptName)
+	xC = StzLower(ring_trim(String(ptName)))
+	nN = Len($vStzNotations)
+	for i = 1 to nN
+		if $vStzNotations[i][1] = xC  return $vStzNotations[i][2]  end
+	end
+	if not (IsString(xC) and xC = "default")  return stzNotation("default")  end
+	oO = new stzNotation("default")
+	return oO
+end
+func StzRegisterNotation(pxNotation)
+	if not IsObject(pxNotation)  return false  end
+	xC = StzLower(String(pxNotation.Name_()))
+	nN = Len($vStzNotations)
+	for i = 1 to nN
+		if $vStzNotations[i][1] = xC
+			$vStzNotations[i][2] = pxNotation
+			return true
+		end
+	end
+	$vStzNotations + [ xC, pxNotation ]
+	return true
+end
+func StzNotations
+	xA = [ "default" ]
+	nN = Len($vStzNotations)
+	for i = 1 to nN
+		if not (IsString($vStzNotations[i][1]) and $vStzNotations[i][1] = "default")  xA + $vStzNotations[i][1]  end
+	end
+	return xA
+end
 # Declares a diagram domain as data: its node kinds and glyphs, its colours, its well-formedness rules and its layout grammar.
 #
 # A notation is a profile over the one diagram foundation, not a second renderer. It declares a
@@ -87,7 +87,7 @@ func StzNotations()
 # grammar: direction, routing, arrowheads, one ink, layout mode, where names are written. Check
 # sweeps a diagram against the rules in the house rule shape [ :rule, :subject, :where, :severity,
 # :message ]; MayLink answers the same rules for one link, so an editor can refuse it at the
-# gesture. StzRegisterNotation puts a profile in the registry, StzNotation(name) fetches it, and a
+# gesture. StzRegisterNotation puts a profile in the registry, stzNotation(name) fetches it, and a
 # diagram takes one with SetNotation. A name that is not registered gives the default profile, not
 # an error. SetNameInside, SetNameOutside, SetPeerChildren and SetBranchSide return nothing, so a
 # chain stops at them. A picture of a diagram under a notation needs a font passed to ToPNGXT;
@@ -109,48 +109,48 @@ func StzNotations()
 class stzNotation from stzObject
 
 	@tName = "default"
-	@aKinds = []          # [ kind, glyph ] rows; authority when closed
-	@bClosed = 0          # 0 = open vocabulary: unknown kinds pass through
-	@aEdgeKinds = []      # named edge kinds (adornments arrive at DN4)
-	@aRules = []          # [ [ cForbid, cMessage ] ] over the primitives
-	@aKindRules = []      # [ [ cKind, cForbid, cMessage ] ] -- DN2: rules
+	@xKinds = []          # [ kind, glyph ] rows; authority when closed
+	@bClosed = false          # 0 = open vocabulary: unknown kinds pass through
+	@vEdgeKinds = []      # named edge kinds (adornments arrive at DN4)
+	@vRules = []          # [ [ cForbid, cMessage ] ] over the primitives
+	@vKindRules = []      # [ [ cKind, cForbid, cMessage ] ] -- DN2: rules
 	                      # scoped to a KIND (:Inbound into an initial
 	                      # state, :Outbound from a final one)
-	@cRankDir = ""        # "" = no amendment; the diagram's setting stands
-	@cSplines = ""
-	@cBranchSide = ""
-	@aNameInside = []
-	@aNameOutside = []    # kinds whose inside is spoken for -- a place's tokens
-	@bPeerChildren = 0    # a parent's children are peers: none continues it
-	@aCompartmentKeys = []
-	@bOneInk = 0
-	@cLayoutMode = ""     # "" = layered; :Ring for a domain with no flow
-	@cRankPolicy = ""     # "" = :Latest -- sinks line up at the last rank
-	@cSpine = ""          # "" = no principal path; the layout decides rows
-	@bEdgesDirected = 1   # a wire has no direction; a transition has
-	@cRegionFill = ""     # the tinted container a discovered region wears
-	@aKindScale = []      # [ kind, fraction-of-a-cell ] -- a mark is not a cell
+	@tRankDir = ""        # "" = no amendment; the diagram's setting stands
+	@tSplines = ""
+	@tBranchSide = ""
+	@vNameInside = []
+	@vNameOutside = []    # kinds whose inside is spoken for -- a place's tokens
+	@bPeerChildren = false    # a parent's children are peers: none continues it
+	@vCompartmentKeys = []
+	@bOneInk = false
+	@tLayoutMode = ""     # "" = layered; :Ring for a domain with no flow
+	@tRankPolicy = ""     # "" = :Latest -- sinks line up at the last rank
+	@tSpine = ""          # "" = no principal path; the layout decides rows
+	@bEdgesDirected = true   # a wire has no direction; a transition has
+	@tRegionFill = ""     # the tinted container a discovered region wears
+	@vKindScale = []      # [ kind, fraction-of-a-cell ] -- a mark is not a cell
 
 	# Builds an empty notation profile with a name, open to any kind and with no rule and no grammar of its own.
 	#
-	#   pcName     the notation's name
+	#   pxName     the notation's name
 	#   returns    nothing; the object is built
 	#   see        Name_, AddKind, StzRegisterNotation
-	def init(pcName)
-		@tName = StzLower(ring_trim("" + pcName))
-
+	def init(pxName)
+		@tName = StzLower(ring_trim(String(pxName)))
+	end
 	# Returns the notation's name, trimmed and in lower case.
 	#
 	#   returns    a text
 	#   note       the registry looks a notation up by this name
 	#   see        init, StzNotation
-	def Name_()
+	def Name_
 		return @tName
-
+	end
 	# Declares a kind of node and the glyph that draws it, replacing the glyph when the kind is already declared.
 	#
-	#   pcKind     the node kind, as the type property of a node
-	#   pcGlyph    the shape name the renderer draws, such as circle, rounded, box, diamond or
+	#   ptKind     the node kind, as the type property of a node
+	#   ptGlyph    the shape name the renderer draws, such as circle, rounded, box, diamond or
 	#              ellipse
 	#   returns    the notation itself, so calls chain
 	#   note       AddKindXT takes a third argument, a colour role such as Info.Solid, and
@@ -159,9 +159,9 @@ class stzNotation from stzObject
 	#              with the glyph and AddKindXTT adds a scale
 	#   see        AddKindXT, AddKindXTT, GlyphOf, Close
 	#@ aka  -- VOCABULARY -------------------------------------------------------
-	def AddKind(pcKind, pcGlyph)
-		return This.AddKindXT(pcKind, pcGlyph, "")
-
+	def AddKind(ptKind, ptGlyph)
+		return this.AddKindXT(ptKind, ptGlyph, "")
+	end
 	# ...AND ITS COLOUR, which is part of the glyph rather than a
 	# decoration: a domain that says "a state is a rounded box" is not
 	# finished until it says what colour a state IS. Named in the house
@@ -174,157 +174,157 @@ class stzNotation from stzObject
 	# waits -- it is punctuation. Drawn at cell size it reads as another
 	# state, and it dominated pictures where the real states were small.
 	# Every reference notation draws it as a dot a fifth the size.
-	def AddKindXTT(pcKind, pcGlyph, pcFill, pnScale)
-		This.AddKindXT(pcKind, pcGlyph, pcFill)
-		_k_ = StzLower(ring_trim("" + pcKind))
-		_n_ = len(@aKindScale)
-		for _i_ = 1 to _n_
-			if @aKindScale[_i_][1] = _k_
-				@aKindScale[_i_][2] = pnScale
-				return This
-			ok
-		next
-		@aKindScale + [ _k_, pnScale ]
-		return This
-
+	def AddKindXTT(ptKind, ptGlyph, ptFill, pnScale)
+		this.AddKindXT(ptKind, ptGlyph, ptFill)
+		xK = StzLower(ring_trim(String(ptKind)))
+		nN = Len(@vKindScale)
+		for i = 1 to nN
+			if @vKindScale[i][1] = xK
+				@vKindScale[i][2] = pnScale
+				return this
+			end
+		end
+		@vKindScale + [ xK, pnScale ]
+		return this
+	end
 	# Returns the fraction of a cell a kind is drawn at, 1 for a kind drawn as a full cell.
 	#
-	#   pcKind     the node kind to ask about, in any case
+	#   ptKind     the node kind to ask about, in any case
 	#   returns    a number, such as 0.2 for a dot-sized mark, or 1
 	#   note       an initial or final state is declared small with AddKindXTT, because it is a mark
 	#              and not a cell
 	#   see        AddKind, FillOf
 	#@ aka  The fraction of a cell this kind is drawn at, 1 when it is a cell.
-	def ScaleOf(pcKind)
-		_k_ = StzLower(ring_trim("" + pcKind))
-		_n_ = len(@aKindScale)
-		for _i_ = 1 to _n_
-			if @aKindScale[_i_][1] = _k_  return @aKindScale[_i_][2]  ok
-		next
+	def ScaleOf(ptKind)
+		xK = StzLower(ring_trim(String(ptKind)))
+		nN = Len(@vKindScale)
+		for i = 1 to nN
+			if @vKindScale[i][1] = xK  return @vKindScale[i][2]  end
+		end
 		return 1
-
-	def AddKindXT(pcKind, pcGlyph, pcFill)
-		_k_ = StzLower(ring_trim("" + pcKind))
-		_g_ = StzLower(ring_trim("" + pcGlyph))
-		_f_ = ring_trim("" + pcFill)
-		_n_ = len(@aKinds)
-		for _i_ = 1 to _n_
-			if @aKinds[_i_][1] = _k_
-				@aKinds[_i_][2] = _g_
-				@aKinds[_i_][3] = _f_
-				return This
-			ok
-		next
-		@aKinds + [ _k_, _g_, _f_ ]
-		return This
-
-		def AddKindXTQ(pcKind, pcGlyph, pcFill)
-			return This.AddKindXT(pcKind, pcGlyph, pcFill)
-
+	end
+	def AddKindXT(ptKind, ptGlyph, ptFill)
+		xK = StzLower(ring_trim(String(ptKind)))
+		xG = StzLower(ring_trim(String(ptGlyph)))
+		xF = ring_trim(String(ptFill))
+		nN = Len(@xKinds)
+		for i = 1 to nN
+			if @xKinds[i][1] = xK
+				@xKinds[i][2] = xG
+				@xKinds[i][3] = xF
+				return this
+			end
+		end
+		@xKinds + [ xK, xG, xF ]
+		return this
+	end
+		def AddKindXTQ(ptKind, ptGlyph, ptFill)
+			return this.AddKindXT(ptKind, ptGlyph, ptFill)
+		end
 	# Returns the colour role declared for a kind, or an empty text when the profile declares none.
 	#
-	#   pcKind     the node kind to ask about, in any case
+	#   ptKind     the node kind to ask about, in any case
 	#   returns    a text such as Info.Solid, or an empty text
 	#   note       an empty text leaves the renderer's own colour in force, and a node that names
 	#              its own colour outranks the profile
 	#   see        AddKind, GlyphOf
 	#@ aka  The fill this profile declares for a kind, or "" -- which leaves the renderer's own default in force. A node that names its own colour always outranks the profile: the author is closer.
-	def FillOf(pcKind)
-		_k_ = StzLower(ring_trim("" + pcKind))
-		_n_ = len(@aKinds)
-		for _i_ = 1 to _n_
-			if @aKinds[_i_][1] = _k_ and len(@aKinds[_i_]) >= 3
-				return @aKinds[_i_][3]
-			ok
-		next
+	def FillOf(ptKind)
+		xK = StzLower(ring_trim(String(ptKind)))
+		nN = Len(@xKinds)
+		for i = 1 to nN
+			if @xKinds[i][1] = xK and Len(@xKinds[i]) >= 3
+				return @xKinds[i][3]
+			end
+		end
 		return ""
-
+	end
 	# Declares the colour role a region is painted in, the tinted container drawn around the members of a region.
 	#
-	#   pcFill     a colour role such as Info.Subtle
+	#   ptFill     a colour role such as Info.Subtle
 	#   returns    the notation itself, so calls chain
 	#   see        RegionFill, FillOf
 	#@ aka  The colour a REGION is painted -- the tinted container step of the role its members carry. Declared with SetRegionFill, and left "" by a profile that draws no regions.
-	def SetRegionFill(pcFill)
-		@cRegionFill = "" + pcFill
-		return This
-
+	def SetRegionFill(ptFill)
+		@tRegionFill = String(ptFill)
+		return this
+	end
 	# Returns the colour role the notation paints a region in.
 	#
 	#   returns    a text; empty when none was set
 	#   see        SetRegionFill
-	def RegionFill()
-		return @cRegionFill
-
-		def AddKindQ(pcKind, pcGlyph)
-			return This.AddKind(pcKind, pcGlyph)
-
+	def RegionFill
+		return @tRegionFill
+	end
+		def AddKindQ(ptKind, ptGlyph)
+			return this.AddKind(ptKind, ptGlyph)
+		end
 	# Returns the declared node types, in lower case, in the order they were declared.
 	#
 	#   returns    a list of text; empty for a notation with none declared
 	#   see        AddKind, KnowsKind, IsClosed
-	def Kinds()
-		_a_ = []
-		_n_ = len(@aKinds)
-		for _i_ = 1 to _n_  _a_ + @aKinds[_i_][1]  next
-		return _a_
-
+	def Kinds
+		xA = []
+		nN = Len(@xKinds)
+		for i = 1 to nN  xA + @xKinds[i][1]  end
+		return xA
+	end
 	# Closes the vocabulary, so a node of an undeclared kind becomes a finding of Check instead of being drawn without comment.
 	#
 	#   returns    the notation itself, so calls chain
 	#   note       a node with no type at all is not a finding; an open notation, the default, lets
 	#              any kind through
 	#   see        IsClosed, Check, KnowsKind
-	def Close()
+	def Close
 		# a CLOSED vocabulary: a kind this profile did not declare is a
 		# finding, not a box. Open is the default because the default
 		# profile is the generic diagram, whose whole point is openness.
-		@bClosed = 1
-		return This
-
+		@bClosed = true
+		return this
+	end
 	# TRUE if the vocabulary was closed, so only the declared kinds are accepted.
 	#
 	#   returns    1 when closed, 0 when open
 	#   see        Close
-	def IsClosed()
+	def IsClosed
 		return @bClosed
-
+	end
 	# TRUE if a kind was declared, in any case.
 	#
-	#   pcKind     the node kind to ask about
+	#   ptKind     the node kind to ask about
 	#   returns    TRUE or FALSE
 	#   note       a kind the glyph table knows is still not declared here, so an open notation
 	#              answers FALSE
 	#   see        Kinds, GlyphOf
-	def KnowsKind(pcKind)
-		_k_ = StzLower(ring_trim("" + pcKind))
-		_n_ = len(@aKinds)
-		for _i_ = 1 to _n_
-			if @aKinds[_i_][1] = _k_  return TRUE  ok
-		next
-		return FALSE
-
+	def KnowsKind(ptKind)
+		xK = StzLower(ring_trim(String(ptKind)))
+		nN = Len(@xKinds)
+		for i = 1 to nN
+			if @xKinds[i][1] = xK  return true  end
+		end
+		return false
+	end
 	# Returns the shape that draws a kind: the declared glyph, else the shared shape table for an open notation, else an empty text.
 	#
-	#   pcKind     the node kind to ask about, in any case
+	#   ptKind     the node kind to ask about, in any case
 	#   returns    a text such as rounded; empty for an undeclared kind in a closed notation
 	#   note       in an open notation start answers ellipse, state answers circle and decision
 	#              answers diamond, from the shared table
 	#   see        AddKind, KnowsKind
 	#@ aka  The kind's glyph: the geometric shape the renderer draws. The DEFAULT profile answers through the SAME shared table both faces already read (StzNodeShapeForType), so expressing the diagram as a profile moves no pixel -- DN0's whole claim. A declared kind outranks the table; an unknown kind in an OPEN profile falls back to it; in a CLOSED one it answers "", and the renderer's existing fallback (a b
-	def GlyphOf(pcKind)
-		_k_ = StzLower(ring_trim("" + pcKind))
-		_n_ = len(@aKinds)
-		for _i_ = 1 to _n_
-			if @aKinds[_i_][1] = _k_  return @aKinds[_i_][2]  ok
-		next
-		if @bClosed  return ""  ok
-		return StzNodeShapeForType(_k_)
-
+	def GlyphOf(ptKind)
+		xK = StzLower(ring_trim(String(ptKind)))
+		nN = Len(@xKinds)
+		for i = 1 to nN
+			if @xKinds[i][1] = xK  return @xKinds[i][2]  end
+		end
+		if @bClosed  return ""  end
+		return StzNodeShapeForType(xK)
+	end
 	# Adds a well-formedness rule by the name of a check the notation knows, with the message to report when it is broken.
 	#
-	#   pcWhat      the check: SelfLink, SecondParent or Cycle
-	#   pcMessage   the text reported as the finding and given as the reason for a refused link
+	#   ptWhat      the check: SelfLink, SecondParent or Cycle
+	#   ptMessage   the text reported as the finding and given as the reason for a refused link
 	#   returns     the notation itself, so calls chain
 	#   note        SelfLink forbids an edge from a node to itself, SecondParent a node with two
 	#               incoming edges and Cycle an edge that closes a loop
@@ -332,81 +332,81 @@ class stzNotation from stzObject
 	#               error; the first rule of a name answers when it is repeated
 	#   see         Rules, ForbidFor, Check, MayLink
 	#@ aka  -- RULES ------------------------------------------------------------
-	def Forbid(pcWhat, pcMessage)
-		@aRules + [ StzLower(ring_trim("" + pcWhat)), "" + pcMessage ]
-		return This
-
-		def ForbidQ(pcWhat, pcMessage)
-			return This.Forbid(pcWhat, pcMessage)
-
+	def Forbid(ptWhat, ptMessage)
+		@vRules + [ StzLower(ring_trim(String(ptWhat))), String(ptMessage) ]
+		return this
+	end
+		def ForbidQ(ptWhat, ptMessage)
+			return this.Forbid(ptWhat, ptMessage)
+		end
 	# Returns the well-formedness checks added so far, each with the message to report.
 	#
 	#   returns    a list of [ check, message ] pairs, the check in lower case; empty when none was
 	#              added
 	#   see        Forbid, Check
-	def Rules()
-		return @aRules
-
-	def _Forbids(pcWhat)
-		_w_ = StzLower("" + pcWhat)
-		_n_ = len(@aRules)
-		for _i_ = 1 to _n_
-			if @aRules[_i_][1] = _w_  return @aRules[_i_][2]  ok
-		next
+	def Rules
+		return @vRules
+	end
+	def _Forbids(ptWhat)
+		xW = StzLower(String(ptWhat))
+		nN = Len(@vRules)
+		for i = 1 to nN
+			if @vRules[i][1] = xW  return @vRules[i][2]  end
+		end
 		return ""
-
+	end
 	# Adds a rule that belongs to one kind: nothing may enter a kind, or nothing may leave it.
 	#
-	#   pcKind      the node kind the rule is about
-	#   pcWhat      Inbound to forbid edges into the kind, or Outbound to forbid edges out of it
-	#   pcMessage   the text reported when the rule is broken
+	#   ptKind      the node kind the rule is about
+	#   ptWhat      Inbound to forbid edges into the kind, or Outbound to forbid edges out of it
+	#   ptMessage   the text reported when the rule is broken
 	#   returns     the notation itself, so calls chain
 	#   note        an initial state forbids Inbound and a final state forbids Outbound
 	#   see         Forbid, SourceKinds, SinkKinds, Check
 	#@ aka  A rule a KIND carries -- DN2. :Inbound forbidden for an initial pseudostate means nothing may transition INTO it; :Outbound for a final state means nothing leaves. The kind is the subject because that is how the domain speaks: "a final state has no exits" is a statement about final states, not about any edge.
-	def ForbidFor(pcKind, pcWhat, pcMessage)
-		@aKindRules + [ StzLower(ring_trim("" + pcKind)),
-			StzLower(ring_trim("" + pcWhat)), "" + pcMessage ]
-		return This
-
-		def ForbidForQ(pcKind, pcWhat, pcMessage)
-			return This.ForbidFor(pcKind, pcWhat, pcMessage)
-
-	def _KindForbids(pcKind, pcWhat)
-		_k_ = StzLower("" + pcKind)
-		_w_ = StzLower("" + pcWhat)
-		_n_ = len(@aKindRules)
-		for _i_ = 1 to _n_
-			if @aKindRules[_i_][1] = _k_ and @aKindRules[_i_][2] = _w_
-				return @aKindRules[_i_][3]
-			ok
-		next
+	def ForbidFor(ptKind, ptWhat, ptMessage)
+		@vKindRules + [ StzLower(ring_trim(String(ptKind))),
+			StzLower(ring_trim(String(ptWhat))), String(ptMessage) ]
+		return this
+	end
+		def ForbidForQ(ptKind, ptWhat, ptMessage)
+			return this.ForbidFor(ptKind, ptWhat, ptMessage)
+		end
+	def _KindForbids(ptKind, ptWhat)
+		xK = StzLower(String(ptKind))
+		xW = StzLower(String(ptWhat))
+		nN = Len(@vKindRules)
+		for i = 1 to nN
+			if @vKindRules[i][1] = xK and @vKindRules[i][2] = xW
+				return @vKindRules[i][3]
+			end
+		end
 		return ""
-
+	end
 	# The declared kind of a node in this diagram, from the same property
 	# the glyph dispatch reads. "" when the node is untyped or absent.
-	def _KindOfNode(poDiag, pcId)
-		_id_ = StzLower("" + pcId)
-		_aNd7_ = poDiag.Nodes()
-		_nNd7_ = len(_aNd7_)
-		for _iNd7_ = 1 to _nNd7_
-			_nd_ = _aNd7_[_iNd7_]
-			if StzLower("" + _nd_[:id]) != _id_  loop  ok
-			if HasKey(_nd_, "properties") and isList(_nd_["properties"])
-				if HasKey(_nd_["properties"], "type")
-					return StzLower("" + _nd_["properties"]["type"])
-				ok
-			ok
+	def _KindOfNode(poDiag, ptId)
+		xId = StzLower(String(ptId))
+		xNd7 = poDiag.Nodes()
+		nNd7 = Len(xNd7)
+		for iNd7 = 1 to nNd7
+			xNd = xNd7[iNd7]
+			if StzLower(String(xNd[:id])) != xId  loop  end
+			if StzIsTrue(HasKey(xNd, "properties")) and IsList(xNd["properties"])
+				if StzIsTrue(HasKey(xNd["properties"], "type"))
+					return StzLower(String(xNd["properties"]["type"]))
+				end
+			end
 			return ""
-		next
+		end
 		return ""
-
+	end
 	# TRUE if an edge from one node to another is allowed by the rules, so an editor can refuse the link before it is made.
 	#
-	#   poDiag     the diagram the link would join, or an empty text to test the self-link rule
+	#   pxDiag     the diagram the link would join, or an empty text to test the self-link rule
 	#              alone
-	#   pcFrom     the id of the source node
-	#   pcTo       the id of the target node
+	#   pxFrom     the id of the source node
+	#   pxTo       the id of the target node
 	#   returns    TRUE or FALSE
 	#   note       on a chain ceo, vp, mgr with SecondParent and Cycle forbidden, ceo to mgr and mgr
 	#              to ceo are refused and mgr to a new node is allowed
@@ -415,48 +415,48 @@ class stzNotation from stzObject
 	#              already holds
 	#   see        Check, Forbid, ForbidFor
 	#@ aka  May an edge from -> to exist under this profile? Consulted by the editor's Link and Rewire commands, so an illegal link is refused at the gesture -- the domain's rules become the editor's refusals with no editor code knowing any domain.
-	def MayLink(poDiag, pcFrom, pcTo)
-		_f_ = StzLower("" + pcFrom)
-		_t_ = StzLower("" + pcTo)
-		if _f_ = _t_
-			if This._Forbids(:SelfLink) != ""  return FALSE  ok
-		ok
-		if isObject(poDiag)
+	def MayLink(pxDiag, pxFrom, pxTo)
+		xF = StzLower(String(pxFrom))
+		xT = StzLower(String(pxTo))
+		if xF = xT
+			if this._Forbids(:selflink) != ""  return false  end
+		end
+		if IsObject(pxDiag)
 			# :SecondParent -- the target may hold at most one incoming
 			# edge. The TREE grammar's editor face: in an org chart this
 			# reads "one supervisor per position".
-			if This._Forbids(:SecondParent) != "" and _f_ != _t_
-				_aE6_ = poDiag.Edges()
-				_nE6_ = len(_aE6_)
-				for _iE6_ = 1 to _nE6_
-					_e_ = _aE6_[_iE6_]
-					if StzLower("" + _e_[:to]) = _t_  return FALSE  ok
-				next
-			ok
+			if this._Forbids(:secondparent) != "" and xF != xT
+				xE6 = pxDiag.Edges()
+				nE6 = Len(xE6)
+				for iE6 = 1 to nE6
+					xE = xE6[iE6]
+					if StzLower(String(xE[:to])) = xT  return false  end
+				end
+			end
 			# :Cycle -- the link may not close a loop. PathExists answers
 			# 1 for from=to, which :SelfLink already owns, so the guard
 			# above keeps the two rules from answering for each other.
-			if This._Forbids(:Cycle) != "" and _f_ != _t_
-				if poDiag.PathExists(pcTo, pcFrom)  return FALSE  ok
-			ok
+			if this._Forbids(:cycle) != "" and xF != xT
+				if StzIsTrue(pxDiag.PathExists(pxTo, pxFrom))  return false  end
+			end
 			# kind-scoped: into a kind that admits nothing, out of a
 			# kind that releases nothing
-			if len(@aKindRules) > 0
-				if This._KindForbids(This._KindOfNode(poDiag, pcTo),
-					:Inbound) != ""
-					return FALSE
-				ok
-				if This._KindForbids(This._KindOfNode(poDiag, pcFrom),
-					:Outbound) != ""
-					return FALSE
-				ok
-			ok
-		ok
-		return TRUE
-
+			if Len(@vKindRules) > 0
+				if this._KindForbids(this._KindOfNode(pxDiag, pxTo),
+					:inbound) != ""
+					return false
+				end
+				if this._KindForbids(this._KindOfNode(pxDiag, pxFrom),
+					:outbound) != ""
+					return false
+				end
+			end
+		end
+		return true
+	end
 	# Sweeps a diagram against the notation and returns one row per finding, in the house rule shape.
 	#
-	#   poDiagram   the diagram to check
+	#   pxDiagram   the diagram to check
 	#   returns     a list of rows [ :rule, :subject, :where, :severity, :message ]; empty when
 	#               nothing is wrong or when the argument is not an object
 	#   note        a node with two incoming edges is one finding, and each edge that closes a loop
@@ -466,178 +466,178 @@ class stzNotation from stzObject
 	#               (errors); where holds the notation's name
 	#   see         MayLink, Forbid, Close
 	#@ aka  The model swept against the profile, answered in the house rule shape -- one row per finding, ready for stzRuleReport.Ingest().
-	def Check(poDiagram)
-		_aOut_ = []
-		if NOT isObject(poDiagram)  return _aOut_  ok
+	def Check(pxDiagram)
+		xOut = []
+		if not IsObject(pxDiagram)  return xOut  end
 
 		if @bClosed
-			_aNd5_ = poDiagram.Nodes()
-			_nNd5_ = len(_aNd5_)
-			for _iNd5_ = 1 to _nNd5_
-				_nd_ = _aNd5_[_iNd5_]
-				_k_ = ""
-				if HasKey(_nd_, "properties") and isList(_nd_["properties"])
-					if HasKey(_nd_["properties"], "type")
-						_k_ = StzLower("" + _nd_["properties"]["type"])
-					ok
-				ok
-				if _k_ != "" and NOT This.KnowsKind(_k_)
-					_aOut_ + [ :rule = "notation-unknown-kind",
-						:subject = "" + _nd_[:id],
-						:where = @tName,
-						:severity = :warning,
-						:message = "'" + _nd_[:id] + "' is a '" + _k_ +
+			xNd5 = pxDiagram.Nodes()
+			nNd5 = Len(xNd5)
+			for iNd5 = 1 to nNd5
+				xNd = xNd5[iNd5]
+				xK = ""
+				if StzIsTrue(HasKey(xNd, "properties")) and IsList(xNd["properties"])
+					if StzIsTrue(HasKey(xNd["properties"], "type"))
+						xK = StzLower(String(xNd["properties"]["type"]))
+					end
+				end
+				if not StzIsTrue(StzIsNullValue(xK)) and not StzIsTrue(this.KnowsKind(xK))
+					xOut + [ [:rule, "notation-unknown-kind"],
+						[:subject, String(xNd[:id])],
+						[:where, @tName],
+						[:severity, :warning],
+						[:message, "'" + String(xNd[:id]) + "' is a '" + String(xK) +
 							"', which the " + @tName + " notation does " +
 							"not declare. Its kinds: " +
-							This._KindsLine() ]
-				ok
-			next
-		ok
+							this._KindsLine()] ]
+				end
+			end
+		end
 
-		_cSelfMsg_ = This._Forbids(:SelfLink)
-		if _cSelfMsg_ != ""
-			_aE4_ = poDiagram.Edges()
-			_nE4_ = len(_aE4_)
-			for _iE4_ = 1 to _nE4_
-				_e_ = _aE4_[_iE4_]
-				if StzLower("" + _e_[:from]) = StzLower("" + _e_[:to])
-					_aOut_ + [ :rule = "notation-self-link",
-						:subject = "" + _e_[:from],
-						:where = @tName,
-						:severity = :error,
-						:message = _cSelfMsg_ ]
-				ok
-			next
-		ok
+		tSelfMsg = this._Forbids(:selflink)
+		if tSelfMsg != ""
+			xE4 = pxDiagram.Edges()
+			nE4 = Len(xE4)
+			for iE4 = 1 to nE4
+				xE = xE4[iE4]
+				if StzLower(String(xE[:from])) = StzLower(String(xE[:to]))
+					xOut + [ [:rule, "notation-self-link"],
+						[:subject, String(xE[:from])],
+						[:where, @tName],
+						[:severity, :error],
+						[:message, tSelfMsg] ]
+				end
+			end
+		end
 
 		# :SecondParent over the MODEL: every node with two or more
 		# incoming edges is one finding, named once, however many edges
 		# it holds -- the finding is the node's, not each edge's.
-		_cPar_ = This._Forbids(:SecondParent)
-		if _cPar_ != ""
-			_aSeen_ = []
-			_aE3_ = poDiagram.Edges()
-			_nE3_ = len(_aE3_)
-			for _iE3_ = 1 to _nE3_
-				_e_ = _aE3_[_iE3_]
-				_t_ = StzLower("" + _e_[:to])
-				if _t_ = StzLower("" + _e_[:from])  loop  ok
-				_nAt_ = 0
-				_n_ = len(_aSeen_)
-				for _i_ = 1 to _n_
-					if _aSeen_[_i_][1] = _t_  _nAt_ = _i_  exit  ok
-				next
-				if _nAt_ = 0
-					_aSeen_ + [ _t_, 1 ]
+		tPar = this._Forbids(:secondparent)
+		if tPar != ""
+			xSeen = []
+			xE3 = pxDiagram.Edges()
+			nE3 = Len(xE3)
+			for iE3 = 1 to nE3
+				xE = xE3[iE3]
+				xT = StzLower(String(xE[:to]))
+				if xT = StzLower(String(xE[:from]))  loop  end
+				nAt = 0
+				nN = Len(xSeen)
+				for i = 1 to nN
+					if xSeen[i][1] = xT  nAt = i  exit  end
+				end
+				if nAt = 0
+					xSeen + [ xT, 1 ]
 				else
-					_aSeen_[_nAt_][2]++
-					if _aSeen_[_nAt_][2] = 2
-						_aOut_ + [ :rule = "notation-second-parent",
-							:subject = _t_,
-							:where = @tName,
-							:severity = :error,
-							:message = _cPar_ ]
-					ok
-				ok
-			next
-		ok
+					xSeen[nAt][2]++
+					if xSeen[nAt][2] = 2
+						xOut + [ [:rule, "notation-second-parent"],
+							[:subject, xT],
+							[:where, @tName],
+							[:severity, :error],
+							[:message, tPar] ]
+					end
+				end
+			end
+		end
 
 		# :Cycle over the MODEL: report each edge that closes a loop --
 		# the edge whose removal breaks it is the actionable subject.
-		_cCyc_ = This._Forbids(:Cycle)
-		if _cCyc_ != ""
-			_aE2_ = poDiagram.Edges()
-			_nE2_ = len(_aE2_)
-			for _iE2_ = 1 to _nE2_
-				_e_ = _aE2_[_iE2_]
-				_f_ = "" + _e_[:from]
-				_t_ = "" + _e_[:to]
-				if StzLower(_f_) = StzLower(_t_)  loop  ok
-				if poDiagram.PathExists(_t_, _f_)
-					_aOut_ + [ :rule = "notation-cycle",
-						:subject = _f_ + ">" + _t_,
-						:where = @tName,
-						:severity = :error,
-						:message = _cCyc_ ]
-				ok
-			next
-		ok
+		tCyc = this._Forbids(:cycle)
+		if tCyc != ""
+			xE2 = pxDiagram.Edges()
+			nE2 = Len(xE2)
+			for iE2 = 1 to nE2
+				xE = xE2[iE2]
+				tF = String(xE[:from])
+				xT = String(xE[:to])
+				if StzLower(tF) = StzLower(xT)  loop  end
+				if StzIsTrue(pxDiagram.PathExists(xT, tF))
+					xOut + [ [:rule, "notation-cycle"],
+						[:subject, tF + ">" + String(xT)],
+						[:where, @tName],
+						[:severity, :error],
+						[:message, tCyc] ]
+				end
+			end
+		end
 
 		# kind-scoped rules over the MODEL: each offending edge is a
 		# finding, because unlike :SecondParent the edge itself is the
 		# thing the domain refuses
-		if len(@aKindRules) > 0
-			_aE1_ = poDiagram.Edges()
-			_nE1_ = len(_aE1_)
-			for _iE1_ = 1 to _nE1_
-				_e_ = _aE1_[_iE1_]
-				_cIn_ = This._KindForbids(
-					This._KindOfNode(poDiagram, "" + _e_[:to]), :Inbound)
-				if _cIn_ != ""
-					_aOut_ + [ :rule = "notation-inbound",
-						:subject = "" + _e_[:from] + ">" + _e_[:to],
-						:where = @tName,
-						:severity = :error,
-						:message = _cIn_ ]
-				ok
-				_cOut_ = This._KindForbids(
-					This._KindOfNode(poDiagram, "" + _e_[:from]), :Outbound)
-				if _cOut_ != ""
-					_aOut_ + [ :rule = "notation-outbound",
-						:subject = "" + _e_[:from] + ">" + _e_[:to],
-						:where = @tName,
-						:severity = :error,
-						:message = _cOut_ ]
-				ok
-			next
-		ok
-		return _aOut_
-
-	def _KindsLine()
-		_c_ = ""
-		_n_ = len(@aKinds)
-		for _i_ = 1 to _n_
-			if _i_ > 1  _c_ += ", "  ok
-			_c_ += @aKinds[_i_][1]
-		next
-		return _c_
-
+		if Len(@vKindRules) > 0
+			xE1 = pxDiagram.Edges()
+			nE1 = Len(xE1)
+			for iE1 = 1 to nE1
+				xE = xE1[iE1]
+				tIn = this._KindForbids(
+					this._KindOfNode(pxDiagram, String(xE[:to])), :inbound)
+				if tIn != ""
+					xOut + [ [:rule, "notation-inbound"],
+						[:subject, String(xE[:from]) + ">" + String(xE[:to])],
+						[:where, @tName],
+						[:severity, :error],
+						[:message, tIn] ]
+				end
+				tOut = this._KindForbids(
+					this._KindOfNode(pxDiagram, String(xE[:from])), :outbound)
+				if tOut != ""
+					xOut + [ [:rule, "notation-outbound"],
+						[:subject, String(xE[:from]) + ">" + String(xE[:to])],
+						[:where, @tName],
+						[:severity, :error],
+						[:message, tOut] ]
+				end
+			end
+		end
+		return xOut
+	end
+	def _KindsLine
+		tC = ""
+		nN = Len(@xKinds)
+		for i = 1 to nN
+			if i > 1  tC += ", "  end
+			tC += @xKinds[i][1]
+		end
+		return tC
+	end
 	# Declares the direction the domain is read in, which a diagram takes over when this notation is set on it.
 	#
-	#   pcDir      a layout direction of the diagram: TopDown, BottomUp, LeftRight or RightLeft
+	#   ptDir      a layout direction of the diagram: TopDown, BottomUp, LeftRight or RightLeft
 	#   returns    the notation itself, so calls chain
 	#   note       with LeftRight a state machine is drawn from left to right
 	#   warning    the text is stored as given
 	#   see        RankDir, SetSplines
 	#@ aka  -- GRAMMAR ----------------------------------------------------------
-	def SetRankDir(pcDir)
-		@cRankDir = "" + pcDir
-		return This
-
+	def SetRankDir(ptDir)
+		@tRankDir = String(ptDir)
+		return this
+	end
 	# Returns the direction the notation declares.
 	#
 	#   returns    a text; empty when the notation amends nothing
 	#   see        SetRankDir
-	def RankDir()
-		return @cRankDir
-
+	def RankDir
+		return @tRankDir
+	end
 	# Declares the way edges are routed, which a diagram takes over when this notation is set on it.
 	#
-	#   pcSpl      an edge routing name such as ortho
+	#   ptSpl      an edge routing name such as ortho
 	#   returns    the notation itself, so calls chain
 	#   warning    the text is stored as given
 	#   see        Splines, SetRankDir
-	def SetSplines(pcSpl)
-		@cSplines = "" + pcSpl
-		return This
-
+	def SetSplines(ptSpl)
+		@tSplines = String(ptSpl)
+		return this
+	end
 	# Returns the edge routing the notation declares.
 	#
 	#   returns    a text; empty when the notation amends nothing
 	#   see        SetSplines
-	def Splines()
-		return @cSplines
-
+	def Splines
+		return @tSplines
+	end
 	# Declares whether an edge carries a direction, so whether it is drawn with an arrowhead.
 	#
 	#   pbYes      1 for edges with an arrowhead, the default
@@ -648,51 +648,51 @@ class stzNotation from stzObject
 	#@ aka  THE STRONGEST GRAMMAR AMENDMENT A DOMAIN CAN MAKE: which layout it is read in at all. Layered is right where the graph has a direction; a domain whose objects are PEERS -- a state machine's states, a network's nodes -- declares :Ring and is drawn in a space rather than in ranks. Graphviz makes the same split by shipping dot and circo as different programs; here it is one word in the profile. WHEN 
 	def SetEdgesDirected(pbYes)
 		@bEdgesDirected = pbYes
-		return This
-
+		return this
+	end
 	# Returns whether edges are drawn with a direction.
 	#
 	#   returns    1 for directed, the default, or 0
 	#   see        SetEdgesDirected
-	def EdgesDirected()
+	def EdgesDirected
 		return @bEdgesDirected
-
+	end
 	# Declares whether the layout straightens the main path: HappyPath forces it, None forbids it, and empty lets the layout decide.
 	#
-	#   pcKind     the mode, HappyPath, None or an empty text
+	#   ptKind     the mode, HappyPath, None or an empty text
 	#   returns    the notation itself, so calls chain
 	#   note       the parameter is named for a kind but the layout reads it as a mode; the setter
 	#              and getter were run, the layout's use of the mode was read in the code and not
 	#              drawn
 	#   see        Spine, SetBranchSide
-	def SetSpine(pcKind)
-		@cSpine = StzLower("" + pcKind)
-		return This
-
+	def SetSpine(ptKind)
+		@tSpine = StzLower(String(ptKind))
+		return this
+	end
 	# Returns the principal-path setting, in lower case.
 	#
 	#   returns    a text; empty when none was set
 	#   see        SetSpine
-	def Spine()
-		return @cSpine
-
+	def Spine
+		return @tSpine
+	end
 	# Declares when a node takes its rank: latest lines the endings up at the last rank, earliest places a node as soon as its sources allow.
 	#
-	#   pcPolicy   latest or earliest
+	#   ptPolicy   latest or earliest
 	#   returns    the notation itself, so calls chain
 	#   warning    an empty text means latest
 	#   see        RankPolicy, SetLayoutMode
-	def SetRankPolicy(pcPolicy)
-		@cRankPolicy = StzLower("" + pcPolicy)
-		return This
-
+	def SetRankPolicy(ptPolicy)
+		@tRankPolicy = StzLower(String(ptPolicy))
+		return this
+	end
 	# Returns the rank policy, in lower case.
 	#
 	#   returns    a text; empty when none was set, which the diagram reads as latest
 	#   see        SetRankPolicy
-	def RankPolicy()
-		return @cRankPolicy
-
+	def RankPolicy
+		return @tRankPolicy
+	end
 	# Declares that the outline of a node and the edges are one drawing, so both use the node ink and no lighter edge colour.
 	#
 	#   pbYes      1 for one ink, 0 for the usual lighter edges
@@ -702,81 +702,81 @@ class stzNotation from stzObject
 	#@ aka  ONE INK FOR THE OUTLINE AND THE WIRE.
 	def SetOneInk(pbYes)
 		@bOneInk = pbYes
-		return This
-
+		return this
+	end
 	# Returns whether outlines and edges share one ink.
 	#
 	#   returns    1 for one ink, or 0, the default
 	#   see        SetOneInk
-	def OneInk()
+	def OneInk
 		return @bOneInk
-
+	end
 	# Declares that a kind writes its name inside its glyph, even a glyph that would normally hold none, such as a diamond.
 	#
-	#   pcKind     the node kind, in any case
+	#   ptKind     the node kind, in any case
 	#   returns    nothing; it cannot be chained
 	#   note       a decision drawn as a diamond holds its question
 	#   warning    unlike the other setters it returns nothing, so a call chained after it fails
 	#   see        WritesNameInside, SetNameOutside
 	#@ aka  WHICH SIDE OF THE SPINE AN ALTERNATIVE STANDS ON.
-	def SetNameInside(pcKind)
-		_niK_ = StzLower("" + pcKind)
-		_nNi_ = len(@aNameInside)
-		for _iNi_ = 1 to _nNi_
-			if @aNameInside[_iNi_] = _niK_  return  ok
-		next
-		@aNameInside + _niK_
-
+	def SetNameInside(ptKind)
+		xNiK = StzLower(String(ptKind))
+		nNi = Len(@vNameInside)
+		for iNi = 1 to nNi
+			if @vNameInside[iNi] = xNiK  return  end
+		end
+		@vNameInside + xNiK
+	end
 	# Declares a property of a node as a compartment, a ruled section of the box that stacks under the name, in the order added.
 	#
-	#   pcKey      the property name, kept in lower case
+	#   ptKey      the property name, kept in lower case
 	#   returns    the notation itself, so calls chain
 	#   note       a class box in UML has attributes and operations
 	#   see        CompartmentKeys
 	#@ aka  THE PROPERTIES THIS NOTATION READS AS COMPARTMENTS, in the order they stack under the name.
-	def AddCompartmentKey(pcKey)
-		if @aCompartmentKeys = NULL  @aCompartmentKeys = []  ok
-		@aCompartmentKeys + StzLower("" + pcKey)
-		return This
-
+	def AddCompartmentKey(ptKey)
+		if StzIsTrue(StzIsNullValue(@vCompartmentKeys))  @vCompartmentKeys = []  end
+		@vCompartmentKeys + StzLower(String(ptKey))
+		return this
+	end
 	# Returns the compartment properties the notation declares, in the order added.
 	#
 	#   returns    a list of text; empty when none was added, in which case the renderer keeps its
 	#              own UML pair
 	#   see        AddCompartmentKey
-	def CompartmentKeys()
-		if @aCompartmentKeys = NULL  return []  ok
-		return @aCompartmentKeys
-
+	def CompartmentKeys
+		if StzIsTrue(StzIsNullValue(@vCompartmentKeys))  return []  end
+		return @vCompartmentKeys
+	end
 	# TRUE if the kind was declared to write its name inside its glyph.
 	#
-	#   pcKind     the node kind, in any case
+	#   ptKind     the node kind, in any case
 	#   returns    1 or 0
 	#   see        SetNameInside, WritesNameOutside
-	def WritesNameInside(pcKind)
-		_niK_ = StzLower("" + pcKind)
-		_nNi_ = len(@aNameInside)
-		for _iNi_ = 1 to _nNi_
-			if @aNameInside[_iNi_] = _niK_  return 1  ok
-		next
+	def WritesNameInside(ptKind)
+		xNiK = StzLower(String(ptKind))
+		nNi = Len(@vNameInside)
+		for iNi = 1 to nNi
+			if @vNameInside[iNi] = xNiK  return 1  end
+		end
 		return 0
-
+	end
 	# Declares that a kind keeps its inside for something else, so its name is written outside the glyph.
 	#
-	#   pcKind     the node kind, in any case
+	#   ptKind     the node kind, in any case
 	#   returns    nothing; it cannot be chained
 	#   note       a Petri place holds its tokens, and its name written over them is not readable
 	#   warning    unlike the other setters it returns nothing
 	#   see        WritesNameOutside, SetNameInside
 	#@ aka  THE OPPOSITE DECLARATION: a kind whose inside is spoken for. The renderer writes a name inside any glyph big enough to hold it, which is right until the glyph holds something else -- a Petri place holds its tokens, and "Key" written over one dot read as "K.y". Declared per kind, so a notation says it once.
-	def SetNameOutside(pcKind)
-		_noK_ = StzLower("" + pcKind)
-		_nNo_ = len(@aNameOutside)
-		for _iNo_ = 1 to _nNo_
-			if @aNameOutside[_iNo_] = _noK_  return  ok
-		next
-		@aNameOutside + _noK_
-
+	def SetNameOutside(ptKind)
+		xNoK = StzLower(String(ptKind))
+		nNo = Len(@vNameOutside)
+		for iNo = 1 to nNo
+			if @vNameOutside[iNo] = xNoK  return  end
+		end
+		@vNameOutside + xNoK
+	end
 	# Declares that the children of a parent are peers, so none of them is the line onward and the parent stands at their middle.
 	#
 	#   returns    nothing; it cannot be chained
@@ -784,87 +784,89 @@ class stzNotation from stzObject
 	#   warning    unlike the other setters it returns nothing, so a call chained after it fails
 	#   see        PeerChildren, SetBranchSide
 	#@ aka  A PARENT'S CHILDREN ARE PEERS. The layout gives a parent's column to the child that carries the longest continuation -- right for a flow, where the graph itself says "this way onward". A fault tree's gate has inputs, not a continuation: none of them is the line onward, so the gate stands at their middle whatever hangs beneath each. Declared by the notation, read by the layout.
-	def SetPeerChildren()
-		@bPeerChildren = 1
-
+	def SetPeerChildren
+		@bPeerChildren = true
+	end
 	# Returns whether the children of a parent are peers.
 	#
 	#   returns    1 when declared, or 0, the default
 	#   see        SetPeerChildren
-	def PeerChildren()
+	def PeerChildren
 		return @bPeerChildren
-
+	end
 	# TRUE if the kind was declared to write its name outside its glyph.
 	#
-	#   pcKind     the node kind, in any case
+	#   ptKind     the node kind, in any case
 	#   returns    1 or 0
 	#   see        SetNameOutside, WritesNameInside
-	def WritesNameOutside(pcKind)
-		_noK_ = StzLower("" + pcKind)
-		_nNo_ = len(@aNameOutside)
-		for _iNo_ = 1 to _nNo_
-			if @aNameOutside[_iNo_] = _noK_  return 1  ok
-		next
+	def WritesNameOutside(ptKind)
+		xNoK = StzLower(String(ptKind))
+		nNo = Len(@vNameOutside)
+		for iNo = 1 to nNo
+			if @vNameOutside[iNo] = xNoK  return 1  end
+		end
 		return 0
-
+	end
 	# Declares on which side of the main path an alternative stands, kept in lower case.
 	#
-	#   pcSide     a side such as right, kept in lower case
+	#   ptSide     a side such as right, kept in lower case
 	#   returns    nothing; it cannot be chained
 	#   note       DRAKON puts every branch to the right of the main line
 	#   warning    unlike the other setters it returns nothing
 	#   see        BranchSide, SetSpine
-	def SetBranchSide(pcSide)
-		@cBranchSide = StzLower("" + pcSide)
-
+	def SetBranchSide(ptSide)
+		@tBranchSide = StzLower(String(ptSide))
+	end
 	# Returns the side alternatives stand on.
 	#
 	#   returns    a text, both when none was declared
 	#   see        SetBranchSide
-	def BranchSide()
-		if @cBranchSide = ""  return "both"  ok
-		return @cBranchSide
-
+	def BranchSide
+		if @tBranchSide = ""  return "both"  end
+		return @tBranchSide
+	end
 	# Declares the layout the domain is read in, in place of ranks: ring for peers on a circle, and the other modes the diagram knows.
 	#
-	#   pcMode     a layout mode name such as ring, circular, modes, sequence, mesh or silhouette
+	#   ptMode     a layout mode name such as ring, circular, modes, sequence, mesh or silhouette
 	#   returns    the notation itself, so calls chain
 	#   note       a state machine of peer states can be read in a ring
 	#   warning    the text is stored as given, so a leading colon in it is kept and is not
 	#              understood by the diagram
 	#   see        LayoutMode, SetRankDir
-	def SetLayoutMode(pcMode)
-		@cLayoutMode = "" + pcMode
-		return This
-
+	def SetLayoutMode(ptMode)
+		@tLayoutMode = String(ptMode)
+		return this
+	end
 	# Returns the layout mode the notation declares.
 	#
 	#   returns    a text; empty for a layered layout
 	#   see        SetLayoutMode
-	def LayoutMode()
-		return @cLayoutMode
-
+	def LayoutMode
+		return @tLayoutMode
+	end
 	# Returns the kinds nothing may enter, taken from the Inbound rules of ForbidFor.
 	#
 	#   returns    a list of text, in lower case
 	#   see        SinkKinds, ForbidFor
 	#@ aka  The kinds this profile declares as SOURCES (nothing may enter) and SINKS (nothing may leave) -- derived from the kind rules rather than declared twice, so the placement that reads them can never disagree with the refusals that enforce them.
-	def SourceKinds()
-		_a_ = []
-		_n_ = len(@aKindRules)
-		for _i_ = 1 to _n_
-			if @aKindRules[_i_][2] = "inbound"  _a_ + @aKindRules[_i_][1]  ok
-		next
-		return _a_
-
+	def SourceKinds
+		xA = []
+		nN = Len(@vKindRules)
+		for i = 1 to nN
+			if (IsString(@vKindRules[i][2]) and @vKindRules[i][2] = "inbound")  xA + @vKindRules[i][1]  end
+		end
+		return xA
+	end
 	# Returns the kinds nothing may leave, taken from the Outbound rules of ForbidFor.
 	#
 	#   returns    a list of text, in lower case
 	#   see        SourceKinds, ForbidFor
-	def SinkKinds()
-		_a_ = []
-		_n_ = len(@aKindRules)
-		for _i_ = 1 to _n_
-			if @aKindRules[_i_][2] = "outbound"  _a_ + @aKindRules[_i_][1]  ok
-		next
-		return _a_
+	def SinkKinds
+		xA = []
+		nN = Len(@vKindRules)
+		for i = 1 to nN
+			if (IsString(@vKindRules[i][2]) and @vKindRules[i][2] = "outbound")  xA + @vKindRules[i][1]  end
+		end
+		return xA
+	end
+end

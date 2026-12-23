@@ -1,0 +1,425 @@
+#=====================================================================#
+#  STZFISHBONEDIAGRAM -- DN20: a fishbone is an effect, its categories #
+#  of cause, and the causes on them; every position a datum            #
+#=====================================================================#
+/*
+	ISHIKAWA'S DIAGRAM. One effect at the head, a spine running into it,
+	a bone for each category of cause leaning toward the head from above
+	and below by turns, and on each bone a rib for every cause, its name
+	at the rib's free end. Nothing in it is solved: a bone's length
+	follows from how many causes it carries, a bone's place on the spine
+	from how wide its neighbours are, and every pixel from those numbers
+	by arithmetic. The solver reports "nothing to lay out", and the
+	picture is still a mathematical diagram -- it carries marks, sits in a
+	storyboard, is judged by the one gate and renders through Rendition()
+	like everything else. The Gantt and the timeline are the precedent.
+
+	WHAT A FISHBONE IS HERE:
+
+	    DOMAIN     Effect, the head; Spine; Category, a bone; Cause, a rib
+	               on a bone. Up(Category) says which side of the spine a
+	               bone leans from.
+
+	    SUBSTANCE  built from the effect's name and a list of categories
+	               -- [ name, [ cause, cause, ... ] ] each. The builder
+	               gives every bone a length that seats its ribs a name's
+	               height apart, measures every name, spaces the bones so
+	               that two bones on one side never overlap in what they
+	               carry, leans them at sixty degrees toward the head, and
+	               puts every number on its object as data.
+
+	    STYLE      the spine as one line with a head into the effect's
+	               box; a bone as a line with a head at the spine; a rib as
+	               a short level line off its bone with the cause's name at
+	               its free end; a category's name past its bone's end.
+
+	WHAT THE DOMAIN OWES THE GATE -- the mistakes people make in a cause
+	analysis, and none of them is visible in a drawing that draws what it
+	is given:
+
+	    every_bone_carries_a_cause     a category with nothing under it
+	                                   is where the analysis stopped
+	    a_cause_is_named_once          one cause listed under two
+	                                   categories is one cause, not two
+	    the_effect_is_not_its_own_cause  the effect written among the
+	                                   causes explains nothing
+
+	Each names things by the names the author gave them, and each
+	registers itself into the math governance from this file.
+
+	WHAT IS SAID PLAINLY: causes have no sub-causes here -- a rib carries
+	a name and nothing hangs off a rib; the six Ms are a convention the
+	author may follow and this domain does not impose; weights, votes and
+	the "five whys" are not here.
+*/
+
+StzRegisterMathRuleSet("fishbone", StzFishboneRuleSet())
+
+#---------------------------------------------------------------------#
+#  THE DOMAIN                                                          #
+#---------------------------------------------------------------------#
+
+func StzFishboneDomain
+	oO = new stzMathDomain("fishbone")
+	oO.AddType("Effect")
+	oO.AddType("Spine")
+	oO.AddType("Category")
+	oO.AddType("Cause")
+	oO.AddPredicate("Up", [ "Category" ])
+	# A FAULT IS DRAWN, NOT HIDDEN: an empty bone in the colour of a
+	# fault; a cause listed twice, and the effect among the causes, named
+	# in it. The rules judge from the names; the gate holds the marks.
+	oO.AddPredicate("Empty", [ "Category" ])
+	oO.AddPredicate("Twice", [ "Cause" ])
+	oO.AddPredicate("Circular", [ "Cause" ])
+	return oO
+end
+# the geometry's constants: the bones lean at sixty degrees toward the
+# head, a rib is this long, a name stands this far from what it names
+func StzFishboneAngle
+	return 60
+end
+func StzFishboneRibLength
+	return 26
+end
+# THE ONE PLACE THE TYPE SIZE IS WRITTEN. The builder MEASURES a label to
+# space the picture and the style DRAWS it, and until 2026-09-12 each
+# carried its own number. Raising the type found them instantly: the
+# builder went on spacing names as if they were 11 points while the style
+# drew them at 17, so every name overlapped its neighbour by the
+# difference. Both read these now, and a size can no longer drift from the
+# thing it measures.
+func StzFishboneCauseSize
+	return 18
+end
+func StzFishboneCategorySize
+	return 20
+end
+#---------------------------------------------------------------------#
+#  THE SUBSTANCE, FROM THE EFFECT AND ITS CATEGORIES                   #
+#---------------------------------------------------------------------#
+
+# pcEffect: the effect's name. paCategories: [ name, [ cause, ... ] ]
+# each, in the order they stand along the spine from the tail. Objects
+# are h (the effect), s (the spine), c1..cN and u1..uM; a thing's LABEL
+# is the name given.
+func StzFishboneFromCauses(ptEffect, pxCategories)
+	return StzFishboneFromCausesXT("", ptEffect, pxCategories)
+end
+func StzFishboneFromCausesXT(poFont, ptEffect, pxCategories)
+	oS = new stzMathSubstance(StzFishboneDomain())
+	tEff = ring_trim(String(ptEffect))
+	if tEff = ""
+		StzRaise("StzFishboneFromCauses: a fishbone needs an effect to explain.")
+	end
+	nC = Len(pxCategories)
+	if nC = 0
+		StzRaise("StzFishboneFromCauses: a fishbone needs at least one category of cause.")
+	end
+	nSin = Sin(Float(StzFishboneAngle()) * 3.14159265f / 180.0f)
+	nCos = Cos(Float(StzFishboneAngle()) * 3.14159265f / 180.0f)
+	nRib = StzFishboneRibLength()
+	nRow = Float(StzFishboneCauseSize()) * 1.35f + 8.0f       # a name's height and air
+
+	# EVERY BONE IS MEASURED FIRST: its length seats its ribs a row apart,
+	# and its width is what it carries -- the bone's own reach along the
+	# spine, a rib, and the widest name at a rib's end, or half the
+	# category's name past the bone's end, whichever is wider
+	xLen = []
+	xWide = []
+	nWide = 0
+	for i = 1 to nC
+		xA = pxCategories[i]
+		if Len(xA) < 1 or ring_trim(String(xA[1])) = ""
+			StzRaise("StzFishboneFromCauses: category " + String(i) + " needs a name.")
+		end
+		xCz = []
+		if Len(xA) >= 2 and IsList(xA[2])  xCz = xA[2]  end
+		nK = Len(xCz)
+		nL = Float(nK + 1) * nRow / Float(nSin)
+		if Float(nL) < 96.0f  nL = 96  end
+		xLen + nL
+		nMaxN = 0
+		for j = 1 to nK
+			nNw = _FbWidth(poFont, String(xCz[j]), StzFishboneCauseSize())
+			if nNw > nMaxN  nMaxN = nNw  end
+		end
+		nW1 = Float(nL) * Float(nCos) + Float(nRib) + 6.0f + Float(nMaxN)
+		nW2 = Float(nL) * Float(nCos) + Float(_FbWidth(poFont, String(xA[1]), StzFishboneCategorySize())) / 2.0f
+		nW = nW1
+		if nW2 > Float(nW)  nW = nW2  end
+		xWide + nW
+		if Float(nW) > Float(nWide)  nWide = nW  end
+	end
+
+	# THE BONES ARE SPACED SO THAT TWO ON ONE SIDE NEVER MEET. Bones
+	# alternate sides, so a bone's neighbour on its own side is two
+	# places along; the pitch is half the widest carry and some air, and
+	# the first bone stands its own width from the tail.
+	nPitch = Float(nWide) / 2.0f + 18.0f
+	if Float(nPitch) < 110.0f  nPitch = 110  end
+	nTail = 30
+	nX1 = Float(nTail) + Float(nWide) + 4.0f
+	nUp = 0
+	nDown = 0
+	for i = 1 to nC
+		nReach = Float(xLen[i]) * Float(nSin) + Float(StzFishboneCategorySize()) * 1.35f + 22.0f
+		if i % 2 = 1
+			if nReach > Float(nUp)  nUp = nReach  end
+		else
+			if nReach > Float(nDown)  nDown = nReach  end
+		end
+	end
+	if Float(nDown) < 40.0f  nDown = 40  end
+	nMid = 16.0f + Float(nUp)
+	nH = Float(nMid) + Float(nDown) + 16.0f
+
+	# the head: the effect's name in a box the spine runs into
+	nHw = _FbWidth(poFont, tEff, StzFishboneCategorySize()) + 28
+	nHx0 = Float(nX1) + (Float(nC - 1) * Float(nPitch)) + Float(nPitch) / 2.0f + 12.0f
+	nW = nHx0 + Float(nHw) + 20.0f
+	oS.Declare("Effect", "h")
+	oS.Label("h", tEff)
+	oS.SetData("h", "x", nHx0 + Float(nHw) / 2.0f)
+	oS.SetData("h", "y", nMid)
+	oS.SetData("h", "w", nHw)
+	oS.SetData("h", "hh", 60)
+	oS.SetData("h", "x0", nHx0)
+	oS.Declare("Spine", "s")
+	oS.Label("s", "")
+	oS.SetData("s", "x0", nTail)
+	oS.SetData("s", "x1", nHx0 - 1.0f)
+	oS.SetData("s", "y", nMid)
+	oS.SetData("s", "paperw", nW)
+	oS.SetData("s", "paperh", nH)
+
+	# the bones and their ribs
+	nU = 0
+	for i = 1 to nC
+		xA = pxCategories[i]
+		xCz = []
+		if Len(xA) >= 2 and IsList(xA[2])  xCz = xA[2]  end
+		nK = Len(xCz)
+		nL = xLen[i]
+		bUp = (i % 2 = 1)
+		nSg = 1
+		if bUp  nSg = -1  end
+		nSx = Float(nX1) + (Float(i - 1) * Float(nPitch))
+		nEx = Float(nSx) - (Float(nL) * Float(nCos))
+		nEy = Float(nMid) + (Float(nSg) * Float(nL) * Float(nSin))
+		oS.Declare("Category", "c" + String(i))
+		oS.Label("c" + String(i), String(xA[1]))
+		if bUp  oS.Assert("Up", [ "c" + String(i) ])  end
+		oS.SetData("c" + String(i), "sx", nSx)
+		oS.SetData("c" + String(i), "sy", nMid)
+		oS.SetData("c" + String(i), "ex", nEx)
+		oS.SetData("c" + String(i), "ey", nEy)
+		oS.SetData("c" + String(i), "len", nL)
+		oS.SetData("c" + String(i), "causes", nK)
+		oS.SetData("c" + String(i), "nx", nEx)
+		oS.SetData("c" + String(i), "ny", Float(nEy) + Float(nSg) * (Float(StzFishboneCategorySize()) * 0.7f + 8.0f))
+		if nK = 0  oS.Assert("Empty", [ "c" + String(i) ])  end
+		# the ribs: evenly along the bone, the first cause outermost, each
+		# a level line off the bone toward the tail with its name at the end
+		for j = 1 to nK
+			nU++
+			tN = String(xCz[j])
+			nS = Float(nL) * Float(nK + 1 - j) / Float(nK + 1)
+			nPx = Float(nSx) - nS * Float(nCos)
+			nPy = Float(nMid) + Float(nSg) * nS * Float(nSin)
+			nNw = _FbWidth(poFont, tN, StzFishboneCauseSize())
+			oS.Declare("Cause", "u" + String(nU))
+			oS.Label("u" + String(nU), tN)
+			oS.SetData("u" + String(nU), "cat", i)
+			oS.SetData("u" + String(nU), "rank", j)
+			oS.SetData("u" + String(nU), "px", nPx)
+			oS.SetData("u" + String(nU), "py", nPy)
+			oS.SetData("u" + String(nU), "qx", nPx - Float(nRib))
+			oS.SetData("u" + String(nU), "nx", nPx - Float(nRib) - 5.0f - Float(nNw) / 2.0f)
+			oS.SetData("u" + String(nU), "nw", nNw)
+			if StzLower(ring_trim(tN)) = StzLower(tEff)
+				oS.Assert("Circular", [ "u" + String(nU) ])
+			end
+		end
+	end
+
+	# a cause listed under two categories is marked on every listing
+	xAc = oS.ObjectsOfType("Cause")
+	for i = 1 to Len(xAc)
+		for j = 1 to Len(xAc)
+			if i = j  loop  end
+			if oS.DataOf(xAc[i], "cat") = oS.DataOf(xAc[j], "cat")  loop  end
+			if StzLower(ring_trim(oS.LabelOf(xAc[i]))) = StzLower(ring_trim(oS.LabelOf(xAc[j])))
+				oS.Assert("Twice", [ xAc[i] ])
+				exit
+			end
+		end
+	end
+	return oS
+end
+# a name's drawn width and a little air, by the font when there is one
+func _FbWidth(pxFont, pxText, pnSize)
+	if IsObject(pxFont)  return pxFont.WidthOf(pxText, pnSize) + 6  end
+	return Float(StzLen(pxText) * pnSize) * 0.55f + 6.0f
+end
+func StzFishbonePaperOf(poSubstance)
+	return [ poSubstance.DataOf("s", "paperw"), poSubstance.DataOf("s", "paperh") ]
+end
+#---------------------------------------------------------------------#
+#  THE STYLE -- no constraint, no unknown, every position a datum      #
+#---------------------------------------------------------------------#
+
+func StzFishboneStyle(pnW, pnH)
+	oO = new stzMathStyle()
+	oO.SetCanvas(pnW, pnH)
+	oO.SetMargin(10)
+	# the spine runs from the tail into the head's box, with a head
+	oO.ForAll("Spine s", [
+		[ :shape, "s.icon", :line, [ [:x1, "s.x0"], [:y1, "s.y"], [:x2, "s.x1"], [:y2, "s.y"],
+		                             [:stroke, "neutral"], [:strokewidth, 2], [:arrow, "end"] ] ] ])
+	# the effect in its box, the box painted after the spine's head
+	oO.ForAll("Effect h", [
+		[ :shape, "h.box", :rect, [ [:cx, "h.x"], [:cy, "h.y"], [:w, "h.w"], [:h, "h.hh"],
+		                            [:fill, "primary"], [:stroke, "background"], [:strokewidth, 1] ] ],
+		[ :shape, "h.text", :text, [ [:cx, "h.x"], [:cy, "h.y"], [:size, StzFishboneCategorySize()],
+		                             [:fill, [ :on, "h.box" ]] ] ],
+		[ :layer, "h.text", :above, "h.box" ] ])
+	# a bone leans from its end to the spine, with a head at the spine;
+	# its category's name stands past its end
+	oO.ForAll("Category c", [
+		[ :shape, "c.icon", :line, [ [:x1, "c.ex"], [:y1, "c.ey"], [:x2, "c.sx"], [:y2, "c.sy"],
+		                             [:stroke, "neutral"], [:strokewidth, 1.5f], [:arrow, "end"] ] ],
+		[ :shape, "c.text", :text, [ [:cx, "c.nx"], [:cy, "c.ny"], [:size, StzFishboneCauseSize()],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	# a rib is a level line off its bone toward the tail, and its cause's
+	# name stands at its free end
+	oO.ForAll("Cause u", [
+		[ :shape, "u.icon", :line, [ [:x1, "u.qx"], [:y1, "u.py"], [:x2, "u.px"], [:y2, "u.py"],
+		                             [:stroke, "neutral"], [:strokewidth, 1] ] ],
+		[ :shape, "u.text", :text, [ [:cx, "u.nx"], [:cy, "u.py"], [:size, 18],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	# A FAULT IS DRAWN: an empty bone in the colour of a fault; a cause
+	# listed twice, and the effect among its own causes, named on it
+	oO.ForAllWhere("Category c", "Empty(c)", [
+		[ :delete, "c.icon" ],
+		[ :shape, "c.icon", :line, [ [:x1, "c.ex"], [:y1, "c.ey"], [:x2, "c.sx"], [:y2, "c.sy"],
+		                             [:stroke, "danger"], [:strokewidth, 1.5f], [:arrow, "end"] ] ] ])
+	# ...ON A PLATE, not in a coloured word: the colour of a fault against
+	# light paper is under the 3:1 the gate holds every name to, so the
+	# name stands on a plate of that colour in whichever of black and
+	# white reads on it -- the fault is seen and the name is read.
+	oO.ForAllWhere("Cause u", "Twice(u)", [
+		[ :delete, "u.text" ],
+		[ :shape, "u.plate", :rect, [ [:cx, "u.nx"], [:cy, "u.py"], [:w, "u.nw"], [:h, 18],
+		                              [:fill, "danger"], [:stroke, "danger"], [:strokewidth, 1] ] ],
+		[ :shape, "u.text", :text, [ [:cx, "u.nx"], [:cy, "u.py"], [:size, 18], [:fill, [ :on, "u.plate" ]] ] ],
+		[ :layer, "u.text", :above, "u.plate" ] ])
+	oO.ForAllWhere("Cause u", "Circular(u)", [
+		[ :delete, "u.text" ],
+		[ :shape, "u.plate", :rect, [ [:cx, "u.nx"], [:cy, "u.py"], [:w, "u.nw"], [:h, 18],
+		                              [:fill, "danger"], [:stroke, "danger"], [:strokewidth, 1] ] ],
+		[ :shape, "u.text", :text, [ [:cx, "u.nx"], [:cy, "u.py"], [:size, 18], [:fill, [ :on, "u.plate" ]] ] ],
+		[ :layer, "u.text", :above, "u.plate" ] ])
+	return oO
+end
+# the whole picture in one call
+func StzFishboneDiagram(pxFont, ptEffect, pxCategories)
+	oS = StzFishboneFromCausesXT(pxFont, ptEffect, pxCategories)
+	xP = StzFishbonePaperOf(oS)
+	oO = new stzMathDiagram(StzFishboneDomain(), oS, StzFishboneStyle(xP[1], xP[2]))
+	if IsObject(pxFont)  oO.SetFont(pxFont, 12)  end
+	return oO
+end
+#---------------------------------------------------------------------#
+#  THE RULES, INTO THE ONE GATE -- every one about the analysis        #
+#---------------------------------------------------------------------#
+
+func _FbIsFishbone(pxDg)
+	if not IsObject(pxDg)  return false  end
+	if StzLower(ClassName(pxDg)) != "stzmathdiagram"  return false  end
+	return StzLower(String(pxDg.Substance().DomainQ().Name_())) = "fishbone"
+end
+func _FbScope(poDg, ptType, ptPrefix)
+	xR = []
+	if not _FbIsFishbone(poDg)  return xR  end
+	xAc = poDg.Substance().ObjectsOfType(ptType)
+	for i = 1 to Len(xAc)  xR + (ptPrefix + xAc[i])  end
+	return xR
+end
+func _FbCounter(pxDg, ptPrefix)
+	xR = []
+	if not IsObject(pxDg) or _FbIsFishbone(pxDg)  return xR  end
+	if StzLower(ClassName(pxDg)) != "stzmathdiagram"  return xR  end
+	xAc = pxDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  xR + (ptPrefix + xAc[i])  end
+	return xR
+end
+func _FbName(poS, ptObj)
+	xC = poS.LabelOf(ptObj)
+	if StzIsTrue(StzIsNullValue(xC))  xC = ptObj  end
+	return xC
+end
+func StzFishboneRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("every_bone_carries_a_cause")
+	xO1.SetClaim("no category is left without a cause under it")
+	xO1.SetOrder(56)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _FbScope(oDg, "Category", "bone:") })
+	xO1.SetCounter(func(oDg) { return _FbCounter(oDg, "bone:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		tC = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		if oS.DataOf(tC, "causes") = 0
+			return [ false, "'" + _FbName(oS, tC) + "' carries no cause -- the analysis stopped at the bone" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("a_cause_is_named_once")
+	xO2.SetClaim("no cause is listed under two categories")
+	xO2.SetOrder(57)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) { return _FbScope(oDg, "Cause", "cause:") })
+	xO2.SetCounter(func(oDg) { return _FbCounter(oDg, "cause:") })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		tU = StzStringSection(tSub, 7, Len(tSub))
+		oS = oDg.Substance()
+		tN = StzLower(ring_trim(oS.LabelOf(tU)))
+		nCat = oS.DataOf(tU, "cat")
+		xAc = oS.ObjectsOfType("Cause")
+		for i = 1 to Len(xAc)
+			if xAc[i] = tU  loop  end
+			if oS.DataOf(xAc[i], "cat") = nCat  loop  end
+			if StzLower(ring_trim(oS.LabelOf(xAc[i]))) = tN
+				return [ false, "'" + _FbName(oS, tU) + "' is listed under '" +
+					_FbName(oS, "c" + String(nCat)) + "' and again under '" +
+					_FbName(oS, "c" + String(oS.DataOf(xAc[i], "cat"))) + "' -- one cause, named twice" ]
+			end
+		end
+		return [ true, "" ]
+	})
+	vAo + xO2
+
+	xO3 = StzPlasticRule("the_effect_is_not_its_own_cause")
+	xO3.SetClaim("the effect is not written among its causes")
+	xO3.SetOrder(58)
+	xO3.SetReads([ "substance" ])
+	xO3.SetScope(func(oDg) { return _FbScope(oDg, "Cause", "cause:") })
+	xO3.SetCounter(func(oDg) { return _FbCounter(oDg, "cause:") })
+	xO3.SetClaimCheck(func(oDg, tSub) {
+		tU = StzStringSection(tSub, 7, Len(tSub))
+		oS = oDg.Substance()
+		if StzLower(ring_trim(oS.LabelOf(tU))) = StzLower(ring_trim(oS.LabelOf("h")))
+			return [ false, "'" + _FbName(oS, tU) + "' under '" +
+				_FbName(oS, "c" + String(oS.DataOf(tU, "cat"))) +
+				"' is the effect itself -- it explains nothing" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO3
+
+	return vAo
+end

@@ -11,7 +11,7 @@ decimals(4)
 # not committed -- see atlas/README.md -- and the few assertions that want
 # it NAME WHAT THEY SKIPPED when it is absent.
 
-nOk = 0  nBad = 0
+$nOk = 0  $nBad = 0
 ? "=========================================================="
 ? " GE2: a map made of layers"
 ? "=========================================================="
@@ -87,8 +87,8 @@ oM.SetValues([ 4200, 9100 ])
 oM.SetClasses([ 0, 5000, 20000, 50000 ])
 oC = new stzCanvas(600, 400)
 oC.SetBackground("#FFFFFF")
-oFont = new stzFont("C:/Windows/Fonts/segoeui.ttf")
-nY = oM.DrawLegendOn(oC, oFont, 20, 40, "people")
+$oFont = new stzFont("C:/Windows/Fonts/segoeui.ttf")
+nY = oM.DrawLegendOn(oC, $oFont, 20, 40, "people")
 chk("the legend draws a row per class and returns where it ended", nY > 40 + 3 * 20)
 chk("a map with no source SAYS SO rather than saying nothing -- silence reads " +
     "as authority",
@@ -180,7 +180,7 @@ oLbM.SetSource("Invented, for a guard")
 oLbM.SetPaper(10, 10, 320, 390)
 oLbC = new stzCanvas(600, 400)
 oLbC.SetBackground("#FFFFFF")
-oLbM.DrawLabelsXT(oLbC, oFont, 13, "#000000", FALSE)
+oLbM.DrawLabelsXT(oLbC, $oFont, 13, "#000000", FALSE)
 rNoKey = oLbM.LabelReport()
 ? "   twelve crowded regions, no key box: named " + rNoKey[:named] +
   ", numbered " + rNoKey[:numbered] + ", dropped " + rNoKey[:dropped]
@@ -194,8 +194,8 @@ oLbC2 = new stzCanvas(600, 400)
 oLbC2.SetBackground("#FFFFFF")
 oLbM.SetKeyBox(330, 20, 590, 380)
 oLbM.SetKeyTitle("Numbered on the map")
-oLbM.DrawLabelsXT(oLbC2, oFont, 13, "#000000", FALSE)
-oLbM.DrawKeyOn(oLbC2, oFont, 13, "#333333")
+oLbM.DrawLabelsXT(oLbC2, $oFont, 13, "#000000", FALSE)
+oLbM.DrawKeyOn(oLbC2, $oFont, 13, "#333333")
 rKey = oLbM.LabelReport()
 ? "   the same, with a key box: named " + rKey[:named] + ", numbered " +
   rKey[:numbered] + ", dropped " + rKey[:dropped] + ", unlisted " + rKey[:unlisted]
@@ -211,7 +211,7 @@ chk("THE KEY IS NUMBERED IN READING ORDER -- rows down the sheet -- so a " +
     _KeyReadsInOrder(oLbM))
 chk("NEGATIVE: two labels never overlap -- every box is tested against every " +
     "box already placed, which is what makes this a placement and not a plotting",
-    _NoOverlap(oLbM, oFont, 13))
+    _NoOverlap(oLbM, $oFont, 13))
 chk("THE INK IS THE COLOUR SYSTEM'S ANSWER: the two ends of the ramp take " +
     "DIFFERENT ink, and each reaches the WCAG body-text floor against the " +
     "shade it is drawn on -- a drawing file has no opinion of its own here",
@@ -223,8 +223,8 @@ chk("THE INK IS THE COLOUR SYSTEM'S ANSWER: the two ends of the ramp take " +
 oLbC3 = new stzCanvas(600, 400)
 oLbC3.SetBackground("#FFFFFF")
 oLbM.SetKeyBox(330, 20, 420, 60)
-oLbM.DrawLabelsXT(oLbC3, oFont, 13, "#000000", FALSE)
-oLbM.DrawKeyOn(oLbC3, oFont, 13, "#333333")
+oLbM.DrawLabelsXT(oLbC3, $oFont, 13, "#000000", FALSE)
+oLbM.DrawKeyOn(oLbC3, $oFont, 13, "#333333")
 rTiny = oLbM.LabelReport()
 ? "   a key box too small: numbered " + rTiny[:numbered] + ", unlisted " + rTiny[:unlisted]
 chk("A KEY BOX WITH TOO LITTLE ROOM REPORTS WHAT IT COULD NOT LIST, and does " +
@@ -240,13 +240,13 @@ oLbM.SetKeyBox(330, 20, 590, 380)
 # French reader; a sequential "7" is an index into a key and nothing else.
 oLbC4 = new stzCanvas(600, 400)
 oLbC4.SetBackground("#FFFFFF")
-oLbM.DrawLabelsXT(oLbC4, oFont, 13, "#000000", FALSE)
+oLbM.DrawLabelsXT(oLbC4, $oFont, 13, "#000000", FALSE)
 chk("NUMBERS DRAWN AND NO KEY DRAWN IS AN ERROR when the marks are sequential",
     _HasFinding(oLbM.Findings(), "every_number_has_a_key", "error"))
 oLbM.SetKeyCodes("iso_3166_2")
 oLbC5 = new stzCanvas(600, 400)
 oLbC5.SetBackground("#FFFFFF")
-oLbM.DrawLabelsXT(oLbC5, oFont, 13, "#000000", FALSE)
+oLbM.DrawLabelsXT(oLbC5, $oFont, 13, "#000000", FALSE)
 chk("...but only a WARNING when they are OFFICIAL CODES, which a reader at " +
     "home in the country already knows -- this is how every road atlas of " +
     "France is printed",
@@ -264,7 +264,7 @@ oCnM.Projection().FitToFeatures(oCnF, 400, 400, 20)
 oCnM.SetPaper(0, 0, 440, 440)
 oCnC = new stzCanvas(440, 440)
 oCnC.SetBackground("#FFFFFF")
-oCnM.DrawLabelsXT(oCnC, oFont, 13, "#000000", FALSE)
+oCnM.DrawLabelsXT(oCnC, $oFont, 13, "#000000", FALSE)
 aCnB = oCnM.PlacedBoxes()
 aCnG = _TrueCentreOf(oCnM, 1)
 ? "   a region with room: its centre is " + StzFactNumText(aCnG[1]) + "," +
@@ -282,7 +282,7 @@ oCrM.Projection().FitToFeatures(oCr, 400, 400, 20)
 oCrM.SetPaper(0, 0, 440, 440)
 oCrC = new stzCanvas(440, 440)
 oCrC.SetBackground("#FFFFFF")
-oCrM.DrawLabelsXT(oCrC, oFont, 13, "#000000", FALSE)
+oCrM.DrawLabelsXT(oCrC, $oFont, 13, "#000000", FALSE)
 aCrB = oCrM.PlacedBoxes()
 aCrG = _TrueCentreOf(oCrM, 1)
 chk("NEGATIVE: ON A CRESCENT, WHOSE CENTRE IS NOT IN IT AT ALL, the name moves " +
@@ -306,8 +306,8 @@ for iMd = 1 to 3
 	oMdC = new stzCanvas(600, 400)
 	oMdC.SetBackground("#FFFFFF")
 	oLbM.SetLabelMode(aMd[iMd])
-	oLbM.DrawLabelsXT(oMdC, oFont, 13, "#000000", FALSE)
-	oLbM.DrawKeyOn(oMdC, oFont, 13, "#333333")
+	oLbM.DrawLabelsXT(oMdC, $oFont, 13, "#000000", FALSE)
+	oLbM.DrawKeyOn(oMdC, $oFont, 13, "#333333")
 	aRep + oLbM.LabelReport()
 	? "   " + aMd[iMd] + ": named " + aRep[iMd][:named] + ", numbered " +
 	  aRep[iMd][:numbered] + ", unlabelled " + aRep[iMd][:dropped]
@@ -335,8 +335,8 @@ for iMd = 1 to 3
 	oRmC = new stzCanvas(720, 440)
 	oRmC.SetBackground("#FFFFFF")
 	oRmM.SetLabelMode(aMd[iMd])
-	oRmM.DrawLabelsXT(oRmC, oFont, 13, "#000000", FALSE)
-	oRmM.DrawKeyOn(oRmC, oFont, 13, "#333333")
+	oRmM.DrawLabelsXT(oRmC, $oFont, 13, "#000000", FALSE)
+	oRmM.DrawKeyOn(oRmC, $oFont, 13, "#333333")
 	aRoom + oRmM.LabelReport()
 next
 oRmM.SetLabelMode(:Auto)
@@ -371,8 +371,8 @@ oInM.SetPaper(0, 0, 320, 320)
 oInM.AddInsetXT([ 0, 0, 2, 2 ], [ 340, 20, 580, 260 ], "The crowded corner")
 oInC = new stzCanvas(600, 400)
 oInC.SetBackground("#FFFFFF")
-oInM.DrawLabelsXT(oInC, oFont, 13, "#000000", FALSE)
-oInM.DrawInsetsOn(oInC, oFont, 13, "#000000")
+oInM.DrawLabelsXT(oInC, $oFont, 13, "#000000", FALSE)
+oInM.DrawInsetsOn(oInC, $oFont, 13, "#000000")
 rIn = oInM.LabelReport()
 aInR = oInM.InsetReports()
 ? "   parent: named " + rIn[:named] + ", numbered " + rIn[:numbered] + ", inset " +
@@ -467,7 +467,7 @@ oGrC = new stzCanvas(400, 400)
 oGrC.SetBackground("#FFFFFF")
 oGrM.SetLabelMode(:Names)
 oGrM.SetPaper(0, 0, 320, 320)
-oGrM.DrawLabelsXT(oGrC, oFont, 13, "#FFFFFF", FALSE)
+oGrM.DrawLabelsXT(oGrC, $oFont, 13, "#FFFFFF", FALSE)
 aGrR = oGrM.LabelReport()
 ? "   with one member of two regions: named " + aGrR[:named] + ", unlabelled " + aGrR[:dropped]
 chk("A MEMBERSHIP MAP NAMES ITS MEMBERS AND NOTHING ELSE -- labelling the " +
@@ -477,7 +477,7 @@ chk("A MEMBERSHIP MAP NAMES ITS MEMBERS AND NOTHING ELSE -- labelling the " +
 chk("...and the label rule JUDGES ONLY WHAT COULD BE LABELLED: before this " +
     "it accused every unlabelled region of a mis-placed label it never had",
     NOT _HasFinding(oGrM.Findings(), "a_label_sits_in_its_region", "warning"))
-nGrY = oGrM.DrawGroupKeyOn(oGrC, oFont, 13, 340, 30, "#111111")
+nGrY = oGrM.DrawGroupKeyOn(oGrC, $oFont, 13, 340, 30, "#111111")
 chk("the key is a row of NAMES with their swatches, and it says where it ended",
     nGrY > 30)
 chk("NEGATIVE: groups that are not [ label, colour, names ] are refused BY NAME",
@@ -546,7 +546,7 @@ chk("NEGATIVE: selecting no class clears it",
 oShC3 = new stzCanvas(700, 300)
 oShC3.SetBackground("#FFFFFF")
 oShM.SetOpenTop(TRUE)
-nShEnd = oShM.DrawRampLegendOn(oShC3, oFont, 13, 40, 120, 400, 22, "#4A4A4A")
+nShEnd = oShM.DrawRampLegendOn(oShC3, $oFont, 13, 40, 120, 400, 22, "#4A4A4A")
 cShLeg = oShC3.ToSVG()
 # TEXT REACHES THE SVG AS GLYPH OUTLINES, NOT AS WORDS. The canvas emits a
 # <path> per text run, which is the right choice -- it needs no font at the
@@ -572,10 +572,10 @@ chk("...and its open top is an ARROW and not a box, because '50 and over' " +
 
 oShC4 = new stzCanvas(400, 200)
 oShC4.SetBackground("#FFFFFF")
-oShM.DrawHaloTextOn(oShC4, oFont, 13, "Niger", 100, 100, "#FFFFFF", "#000000", 1.4)
+oShM.DrawHaloTextOn(oShC4, $oFont, 13, "Niger", 100, 100, "#FFFFFF", "#000000", 1.4)
 oShC5 = new stzCanvas(400, 200)
 oShC5.SetBackground("#FFFFFF")
-oShC5.SetFontQ(oFont, 13).AddTextQ("Niger", 100, 100).Fill("#000000")
+oShC5.SetFontQ($oFont, 13).AddTextQ("Niger", 100, 100).Fill("#000000")
 oShC5.Flush()
 ? "   the halo draws " + len(StzFindCS("<path", oShC4.ToSVG(), TRUE)) +
   " runs where a plain label draws " + len(StzFindCS("<path", oShC5.ToSVG(), TRUE))
@@ -597,7 +597,7 @@ chk("A LABEL OVER COLOUR GETS A HALO -- NINE runs of the same word, eight " +
 # laid over it.
 oLbC = new stzCanvas(400, 400)
 oLbC.SetBackground("#FFFFFF")
-bLbFits = oShM.DrawNamedLabelOn(oLbC, oFont, 11, 1, "Hi", "#FFFFFF", "#000000", 1.4)
+bLbFits = oShM.DrawNamedLabelOn(oLbC, $oFont, 11, 1, "Hi", "#FFFFFF", "#000000", 1.4)
 ? "   a two-letter label inside region 1: " + bLbFits
 chk("A LABEL IS PLACED BY THE ENGINE, which searches the region's anchors " +
     "for a box lying wholly INSIDE it -- the same test that stopped " +
@@ -606,7 +606,7 @@ chk("A LABEL IS PLACED BY THE ENGINE, which searches the region's anchors " +
     _LabelInsideRegion(oShM, oLbC, 1))
 oLbD = new stzCanvas(400, 400)
 oLbD.SetBackground("#FFFFFF")
-bLbWide = oShM.DrawNamedLabelOn(oLbD, oFont, 11,
+bLbWide = oShM.DrawNamedLabelOn(oLbD, $oFont, 11,
     1, "a name far wider than any region on this paper", "#FFFFFF", "#000000", 1.4)
 chk("NEGATIVE: A LABEL THAT WILL NOT FIT IS NOT DRAWN AT ALL, and the " +
     "caller is told. A name too wide for its region lands on a NEIGHBOUR, " +
@@ -621,7 +621,7 @@ chk("NEGATIVE: A LABEL THAT WILL NOT FIT IS NOT DRAWN AT ALL, and the " +
 oLbE = new stzCanvas(400, 400)
 oLbE.SetBackground("#FFFFFF")
 aLbB = oShM.PaperBoxOf(1)
-oShM.DrawHaloTextOn(oLbE, oFont, 11, "Hi",
+oShM.DrawHaloTextOn(oLbE, $oFont, 11, "Hi",
     aLbB[1] - 40, (aLbB[2] + aLbB[4]) / 2, "#FFFFFF", "#000000", 1.4)
 chk("NEGATIVE, ON THE INSTRUMENT ITSELF: a label placed by hand FORTY " +
     "PIXELS off its region is caught -- which is what makes the positive " +
@@ -953,15 +953,15 @@ ok
 
 ? ""
 ? "=========================================================="
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 ? "=========================================================="
 
 func chk pcWhat, pbOk
 	if pbOk
-		nOk++
+		$nOk++
 		? "  ok   " + pcWhat
 	else
-		nBad++
+		$nBad++
 		? "  FAIL " + pcWhat
 	ok
 
@@ -1168,8 +1168,8 @@ func _InsetProbe paWindow, paBox
 	_m_.AddInset(paWindow, paBox)
 	_c_ = new stzCanvas(600, 400)
 	_c_.SetBackground("#FFFFFF")
-	_m_.DrawLabelsXT(_c_, oFont, 13, "#000000", FALSE)
-	_m_.DrawInsetsOn(_c_, oFont, 13, "#000000")
+	_m_.DrawLabelsXT(_c_, $oFont, 13, "#000000", FALSE)
+	_m_.DrawInsetsOn(_c_, $oFont, 13, "#000000")
 	return _m_
 
 func _NamedJson pcName

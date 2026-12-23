@@ -30,7 +30,7 @@ $acDotOutputFormats = [
 $cDefaultDotOutputFormat = "svg"
 
 func DefaultDiagramOutputFormat()
-	return $cDefaultDiagramOutputFormat
+	return $tDefaultDiagramOutputFormat
 
 func StzDotCodeQ()
 	return new stzDotCode

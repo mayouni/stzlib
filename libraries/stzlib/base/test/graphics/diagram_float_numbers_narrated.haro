@@ -1,0 +1,185 @@
+# DIAGRAMS TAKE A NUMBER OF ANY KIND. Run from inside test/graphics on haro.exe:
+#   STZ_ENGINE_DIR=<engine> haro diagram_float_numbers_narrated.haro
+#
+# Haro keeps whole numbers, exact decimals (12.5) and floats (12.5f) apart, and refuses to add one to another when a
+# float is among them. A caller measuring a room in floats must get the same plan as one writing 12.5, so each
+# diagram below is built twice from the same data, once as written and once with every measure turned into a float,
+# and the two must give the same picture and the same findings.
+# The pictures need no graphics device: they are compared as SVG text.
+load "../../stzBase.ring"
+load "gg_math_scenes.ring"
+load "../_narrated.haro"
+
+# The same data with every number turned into a float, lists walked to any depth
+func DfFloats(pxData)
+	if IsNumber(pxData)  return Float(pxData)  end
+	if not IsList(pxData)  return pxData  end
+	xOut = []
+	nLen = Len(pxData)
+	for i = 1 to nLen
+		xOut + DfFloats(pxData[i])
+	end
+	return xOut
+end
+
+# The same rows with only the columns from pnFrom on turned into floats (a count of seats stays a count)
+func DfFloatsFrom(pxRows, pnFrom)
+	xOut = []
+	for i = 1 to Len(pxRows)
+		xRow = []
+		for j = 1 to Len(pxRows[i])
+			if j >= pnFrom
+				xRow + DfFloats(pxRows[i][j])
+			else
+				xRow + pxRows[i][j]
+			end
+		end
+		xOut + xRow
+	end
+	return xOut
+end
+
+# What a math diagram says: its findings, then its picture
+func DfSaid(poDiagram)
+	tSaid = ""
+	xFound = StzCheckPictures([ [ "plan", poDiagram ] ]).Findings()
+	for i = 1 to Len(xFound)
+		tSaid += String(xFound[i][:rule]) + " -- " + String(xFound[i][:message]) + Char(10)
+	end
+	return tSaid + poDiagram.ToSVG()
+end
+
+# One number, or one list of numbers, as the caller asked: bFloat turns it into floats
+func DfNum(pxData, bFloat)
+	if bFloat  return DfFloats(pxData)  end
+	return pxData
+end
+func DfRows(pxRows, pnFrom, bFloat)
+	if bFloat  return DfFloatsFrom(pxRows, pnFrom)  end
+	return pxRows
+end
+
+func DfDraw(tWhat, bFloat)
+	switch tWhat
+	case "a floor plan"
+		return DfSaid(StzFloorPlanDiagram("", DfNum(StzMathFlatRooms(), bFloat), DfNum(StzMathFlatDoors(), bFloat), DfNum(StzMathFlatWindows(), bFloat)))
+	case "a floor plan with mistakes"
+		return DfSaid(StzFloorPlanDiagram("", DfNum(StzMathFlatWrongRooms(), bFloat), DfNum(StzMathFlatWrongDoors(), bFloat), DfNum(StzMathFlatWrongWindows(), bFloat)))
+	case "a seating plan"
+		return DfSaid(StzSeatingDiagram("", DfRows(StzMathWeddingTables(), 4, bFloat), StzMathWeddingGuests(), StzMathWeddingApart()))
+	case "a seating plan with mistakes"
+		return DfSaid(StzSeatingDiagram("", DfRows(StzMathWeddingWrongTables(), 4, bFloat), StzMathWeddingWrongGuests(), StzMathWeddingApart()))
+	case "a map of provinces"
+		return DfSaid(StzChoroplethDiagram("", "People per km2", DfNum(StzMathProvinces(), bFloat), DfNum(StzMathProvinceEdges(), bFloat)))
+	case "a project"
+		return DfSaid(StzGanttDiagram("", DfNum(StzMathProjectTasks(), bFloat), StzMathProjectDeps()))
+	case "a project with mistakes"
+		return DfSaid(StzGanttDiagram("", DfNum(StzMathProjectWrongTasks(), bFloat), StzMathProjectWrongDeps()))
+	case "a history"
+		return DfSaid(StzTimelineDiagram("", DfNum(StzMathHistoryEvents(), bFloat), DfNum(StzMathHistoryEras(), bFloat)))
+	case "a history with mistakes"
+		return DfSaid(StzTimelineDiagram("", DfNum(StzMathHistoryWrongEvents(), bFloat), DfNum(StzMathHistoryWrongEras(), bFloat)))
+	case "a window and a pointer on a plan"
+		return DfHandle(bFloat)
+	case "a window on a seat"
+		return DfSeat(bFloat)
+	case "sizes, pens and a drag on a graph"
+		return DfStage(bFloat)
+	end
+	StzRaise("DfDraw: no drawing is called '" + tWhat + "'.")
+end
+
+# The drawing's text, or the error it raised
+func DfTry(tWhat, bFloat)
+	try
+		return DfDraw(tWhat, bFloat)
+	catch oError
+		return "RAISED: " + oError.Message()
+	end
+end
+
+func DfSame(tWhat)
+	tExact = DfTry(tWhat, false)
+	tFloat = DfTry(tWhat, true)
+	if Left(tExact, 7) = "RAISED:"  ? "        as written: " + tExact  end
+	if Left(tFloat, 7) = "RAISED:"  ? "        as floats:  " + tFloat  end
+	Then(tWhat + ": the data as written draws", Left(tExact, 7) != "RAISED:" and StzLen(tExact) > 500, true)
+	Then(tWhat + ": floats give the same picture and findings", tExact = tFloat, true)
+end
+
+# The same moves on one math diagram, every measure as written or as a float
+func DfHandle(bFloat)
+	oP = StzFloorPlanDiagram("", StzMathFlatRooms(), StzMathFlatDoors(), StzMathFlatWindows())
+	oP.Layout()
+	tSaid = DfPointed(oP, "r2.wall", bFloat)
+	oP.SetWindow(DfNum(400, bFloat), DfNum(300, bFloat), DfNum(500, bFloat), DfNum(400, bFloat))
+	tSaid += String(Len(oP.VisibleShapes())) + " shapes in the window" + Char(10) + oP.ToSVG()
+	oP.ClearWindow()
+	xPaths = [ "r2.wall", "r2.text", "d1.leaf", "d1.icon" ]
+	for i = 1 to Len(xPaths)
+		oP.WindowOn(xPaths[i], DfNum(120, bFloat))
+		tSaid += String(Len(oP.VisibleShapes())) + " shapes around " + xPaths[i] + Char(10) + oP.ToSVG()
+	end
+	return tSaid
+end
+# What is under the pointer at a shape's centre
+func DfPointed(poDiagram, ptPath, bFloat)
+	xAt = [ poDiagram.ValueOf(ptPath + ".cx"), poDiagram.ValueOf(ptPath + ".cy") ]
+	xHit = poDiagram.PickAt(DfNum(xAt[1], bFloat), DfNum(xAt[2], bFloat))
+	return String(Len(xHit)) + " under the pointer" + Char(10)
+end
+# A window on a round shape: a seat
+func DfSeat(bFloat)
+	oP = StzSeatingDiagram("", StzMathWeddingTables(), StzMathWeddingGuests(), StzMathWeddingApart())
+	oP.Layout()
+	oP.WindowOn("t1s1.icon", DfNum(90, bFloat))
+	return String(Len(oP.VisibleShapes())) + " shapes around a seat" + Char(10) + oP.ToSVG()
+end
+func DfStage(bFloat)
+	oG = new stzDiagram("stage")
+	oG.AddNodeXT("a", "Alpha")
+	oG.AddNodeXT("b", "Beta")
+	oG.AddNodeXT("c", "Gamma")
+	oG.Connect("a", "b")
+	oG.Connect("b", "c")
+	oG.Connect("a", "c")
+	oG.SetFontSize(DfNum(14, bFloat))
+	oG.SetPenWidth(DfNum(2, bFloat))
+	oG.SetNodePenWidth(DfNum(2, bFloat))
+	oG.SetEdgePenWidth(DfNum(3, bFloat))
+	tSaid = oG.ToSVG()
+	tSaid += String(Len(oG.PickAt(DfNum(60, bFloat), DfNum(40, bFloat)))) + "/" + String(Len(oG.PickAtXT(DfNum(60, bFloat), DfNum(40, bFloat), DfNum(4, bFloat)))) + Char(10)
+	oG.OnPress(DfNum(60, bFloat), DfNum(40, bFloat))
+	oG.OnMove(DfNum(90, bFloat), DfNum(70, bFloat))
+	oG.OnRelease(DfNum(90, bFloat), DfNum(70, bFloat))
+	return tSaid + oG.ToSVG()
+end
+Scenario("Plans drawn from measures")
+DfSame("a floor plan")
+DfSame("a floor plan with mistakes")
+DfSame("a seating plan")
+DfSame("a seating plan with mistakes")
+DfSame("a map of provinces")
+EndScenario()
+
+Scenario("Plans drawn from dates")
+DfSame("a project")
+DfSame("a project with mistakes")
+DfSame("a history")
+DfSame("a history with mistakes")
+EndScenario()
+
+Scenario("Settings and pointer moves")
+DfSame("a window and a pointer on a plan")
+DfSame("a window on a seat")
+DfSame("sizes, pens and a drag on a graph")
+EndScenario()
+
+Scenario("An area as a reader sees it")
+Then("a whole float", StzFloorPlanAreaText(20.0f), "20 m2")
+Then("a float with a fraction", StzFloorPlanAreaText(12.5f), "12.5 m2")
+Then("an exact decimal", StzFloorPlanAreaText(12.5), "12.5 m2")
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)
