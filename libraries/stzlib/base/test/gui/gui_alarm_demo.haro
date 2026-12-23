@@ -1,0 +1,16 @@
+load "../../stzBase.ring"
+
+# One .panel with no colour code in it, drawn in two themes (G6).
+#
+#     haro gui_alarm_demo.haro        writes gui_alarm_light.png, gui_alarm_dark.png
+
+vNames = [ "light", "dark" ]
+for i = 1 to 2
+	oDoc = new stzUiDocument("alarm.panel")
+	oDoc.UseFont("C:/Windows/Fonts/segoeui.ttf")
+	oDoc.UseTheme(vNames[i])
+	oPanel = oDoc.ToPanel()
+	oPanel.ToPNG("gui_alarm_" + vNames[i] + ".png")
+	oPanel.Free()
+	? "wrote gui_alarm_" + vNames[i] + ".png"
+end

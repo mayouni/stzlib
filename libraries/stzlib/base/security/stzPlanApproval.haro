@@ -1,0 +1,243 @@
+# stzPlanApproval -- a person's yes to one exact plan, used once (RADAR-NOCA-01 (c))
+#
+# An agent rehearses a change and hands over a plan (stzUpdatePlan). A yes given to "the plan" in general is a yes
+# to whatever the plan holds when it runs. Here the person signs a FORM that tells the plan operation by operation,
+# with the digest of every argument and the state of every file it was rehearsed on, and the plan compares that text
+# with the one it writes about itself at the commit. One different character and nothing crosses.
+#
+#   oDesk = new stzApprovalDesk("C:/work/approvals")      where used approvals are kept, shared by every process
+#   oDesk.RegisterApprover("amina", tX, tY)               the public half of the person's ES256 key
+#   StzRequirePlanApproval("agent-7", oDesk)              from now on no plan of agent-7 commits without one
+#
+#   tForm = oPlan.ApprovalForm("amina", 30)               what the person reads, valid 30 minutes
+#   tSig  = StzEngineCryptoSignEs256(tForm, ...)          made where the person's key is, never here
+#   oPlan.GiveApproval(tForm, tSig)
+#   oPlan.Execute()
+#
+# AN APPROVAL IS DROPPED when it is used, when the plan is not the one signed (an operation added, changed, rejected
+# or already done, another executor), when a file the plan names has changed since it was read, and when its time has
+# passed. The whole plan is then refused with one row, REFUSED-BY-APPROVAL, and approval.refused is written.
+#
+# WHAT THIS DOES NOT DO: code running in this process can take the requirement away, as it can write a file without
+# a plan; the operating system's boundary is what holds such code. What a spawned command reads is not in the form,
+# only the command. A person who signs without reading has signed.
+
+$vStzApprovalDesks = []        # [ the agent in lower case, the desk ]
+
+# From now on a plan commits only with an approval when this name is its executor, the author of one of its
+# operations, or the agent acting at the commit. A second call for the same name replaces the desk.
+func StzRequirePlanApproval(tActor, oDesk)
+    tWho = Lower(Trim("" + tActor))
+    if tWho = "" or not IsObject(oDesk)
+        StzRaise("stzPlanApproval: name an agent and give a stzApprovalDesk.")
+    end
+    vKeep = []
+    nN = Len($vStzApprovalDesks)
+    for i = 1 to nN
+        if $vStzApprovalDesks[i][1] != tWho
+            vKeep + $vStzApprovalDesks[i]
+        end
+    end
+    vKeep + [tWho, oDesk]
+    $vStzApprovalDesks = vKeep
+end
+
+# Takes the requirement away, on the word of an effectful, non-sandboxed actor; anyone else is refused and recorded.
+func StzNoPlanApproval(tActor, oBy)
+    bMay = false
+    tBy = "(anonymous)"
+    if IsObject(oBy)
+        tBy = "" + oBy.Name()
+        bMay = oBy.IsEffectful() and oBy.Posture() != "sandboxed"
+    end
+    if not bMay
+        StzNoteRefusal("capability.refused", tBy, "agent:" + tActor, "taking an approval requirement away is an effect -- the actor may not")
+        StzRaise("stzPlanApproval: only an effectful, non-sandboxed actor may take the requirement away from '" + tActor + "'.")
+    end
+    vKeep = []
+    nN = Len($vStzApprovalDesks)
+    for i = 1 to nN
+        if $vStzApprovalDesks[i][1] != Lower(Trim("" + tActor))
+            vKeep + $vStzApprovalDesks[i]
+        end
+    end
+    $vStzApprovalDesks = vKeep
+end
+
+# The position in the register of the first of these names that needs an approval, or 0.
+func StzApprovalDeskIndex(vNames)
+    nN = Len($vStzApprovalDesks)
+    for i = 1 to nN
+        if PiaInList(vNames, $vStzApprovalDesks[i][1])
+            return i
+        end
+    end
+    return 0
+end
+
+# The head of a form: [ approver, id, the second it ends ], or [] when the text does not open as one.
+func StzApprovalFormHead(tForm)
+    vL = Str2List("" + tForm)
+    if Len(vL) < 5
+        return []
+    end
+    if vL[1] != StzApprovalFormTitle() or Left(vL[2], 10) != "approver: " or Left(vL[3], 4) != "id: " or Left(vL[4], 7) != "until: "
+        return []
+    end
+    tId = SubStr(vL[3], 5, Len(vL[3]) - 4)
+    tEnd = SubStr(vL[4], 8, Len(vL[4]) - 7)
+    if Len(tId) != 32 or not ApprovalAllIn(tId, "0123456789abcdef")
+        return []
+    end
+    if Len(tEnd) < 1 or Len(tEnd) > 12 or not ApprovalAllIn(tEnd, "0123456789")
+        return []
+    end
+    return [SubStr(vL[2], 11, Len(vL[2]) - 10), tId, Number(tEnd)]
+end
+
+func StzApprovalFormTitle
+    return "APPROVAL OF ONE PLAN, USED ONCE"
+end
+
+# One line of a form: what could start a new line, or hide in one, is written as its code.
+func StzApprovalLine(tText)
+    tOut = ""
+    tIn = "" + tText
+    nN = Len(tIn)
+    for i = 1 to nN
+        nC = Ascii(tIn[i])
+        if nC < 32 or nC > 126 or nC = 37
+            tOut = tOut + "%" + SubStr("0123456789ABCDEF", (nC >> 4) + 1, 1) + SubStr("0123456789ABCDEF", (nC & 15) + 1, 1)
+        else
+            tOut = tOut + tIn[i]
+        end
+    end
+    return tOut
+end
+
+func ApprovalAllIn(tText, tSet)
+    nN = Len(tText)
+    for i = 1 to nN
+        if SubStr(tSet, tText[i]) = 0
+            return false
+        end
+    end
+    return true
+end
+
+func ApprovalNow
+    return Floor(StzEngineTimeNowMs() / 1000)
+end
+
+# Judges the approvals of plans: who may give one, for how long, and that each is used once.
+#
+# The desk holds the public keys of the people who may approve and a folder in which each used
+# approval leaves a mark. The mark is a folder created in one step by the operating system, so two
+# processes that present the same approval at the same moment cannot both use it.
+#
+#   receiver   o1 = new stzApprovalDesk("C:/work/approvals"); o1.RegisterApprover("amina", tX, tY)
+#   see        stzUpdatePlan, stzFederationAdmission
+class stzApprovalDesk from stzObject
+
+    tFolder = ""
+    vApprovers = []      # [ name in lower case, x, y ]
+    nLongest = 1440      # minutes
+
+    # Builds a desk with no approver, which keeps its used approvals in this folder.
+    #
+    #   tPath      the folder of the used approvals; it is made when absent
+    #   returns    nothing; the desk is built
+    #   warning    raises an error when the folder cannot be made; keep it where the agents cannot write
+    def init(tPath)
+        tFolder = "" + tPath
+        if tFolder = ""
+            StzRaise("stzApprovalDesk: name the folder of the used approvals.")
+        end
+        if StzEngineDirExists(tFolder) != 1
+            StzEngineDirCreatePath(tFolder)
+            if StzEngineDirExists(tFolder) != 1
+                StzRaise("stzApprovalDesk: '" + tFolder + "' could not be made.")
+            end
+        end
+    end
+
+    # Registers the public key of a person who may approve plans.
+    #
+    #   tName      the person's name, matched without regard to case
+    #   tX         the x coordinate of the ES256 public key (JWK), as a text
+    #   tY         the y coordinate of the ES256 public key (JWK), as a text
+    #   returns    this object, so calls chain
+    #   note       a second call for the same name replaces the key
+    #   warning    raises an error on an empty name or key; register before StzRequirePlanApproval,
+    #              which keeps a copy of the desk
+    #   see        Refusal
+    def RegisterApprover(tName, tX, tY)
+        tWho = Lower(Trim("" + tName))
+        if tWho = "" or StzApprovalLine(tWho) != tWho or "" + tX = "" or "" + tY = ""
+            StzRaise("stzApprovalDesk: an approver has a plain name and both halves of a public key.")
+        end
+        vKeep = []
+        nN = Len(vApprovers)
+        for i = 1 to nN
+            if vApprovers[i][1] != tWho
+                vKeep + vApprovers[i]
+            end
+        end
+        vKeep + [tWho, "" + tX, "" + tY]
+        vApprovers = vKeep
+        return this
+    end
+
+    # Sets the longest time an approval may be valid for.
+    #
+    #   nMinutes   a number of minutes, one day (1440) until this is called
+    #   returns    this object, so calls chain
+    def SetLongest(nMinutes)
+        nLongest = nMinutes
+        return this
+    end
+
+    # Judges the signature and the time of a form, and says why it is refused.
+    #
+    #   tForm      the form the person signed
+    #   tSig       the ES256 signature of the form
+    #   returns    a text, the reason of the refusal; empty when the form is in order
+    #   note       it does not use the approval up
+    #   see        Use
+    def Refusal(tForm, tSig)
+        vHead = StzApprovalFormHead(tForm)
+        if Len(vHead) = 0
+            return "the text given is not an approval form"
+        end
+        nAt = 0
+        nN = Len(vApprovers)
+        for i = 1 to nN
+            if vApprovers[i][1] = vHead[1]
+                nAt = i
+            end
+        end
+        if nAt = 0
+            return "no approver of that name is registered"
+        end
+        if "" + tSig = "" or StzEngineCryptoVerifyEs256("" + tForm, "" + tSig, vApprovers[nAt][2], vApprovers[nAt][3]) != 1
+            return "the signature is not '" + vHead[1] + "''s on this form"
+        end
+        nLeft = vHead[3] - ApprovalNow()
+        if nLeft <= 0
+            return "the approval's time has passed"
+        end
+        if nLeft > nLongest * 60
+            return "the approval is dated further ahead than this desk allows"
+        end
+        return ""
+    end
+
+    # Uses an approval up, in one step no second process can repeat.
+    #
+    #   tId        the id of the form
+    #   returns    1 when it was still unused, 0 when it was used before or could not be marked
+    #   see        Refusal
+    def Use(tId)
+        return StzEngineDirCreate(tFolder + "/" + tId)
+    end
+end

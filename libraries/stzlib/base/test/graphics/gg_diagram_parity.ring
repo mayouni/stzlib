@@ -12,7 +12,7 @@ load "../../stzBase.ring"
 	of the picture gets the SAME INFORMATION:
 
 	  the semantic COLOURS (executive gold, management blue, staff green,
-	  focus magenta) resolved through the SAME $aOrgColors the dot path uses
+	  focus magenta) resolved through the SAME $vOrgColors the dot path uses
 	  the LABEL inside the node, legible against its own fill
 	  the SHAPE the node declared
 	  ARROWS that show direction and stop at the node, not under it
@@ -44,20 +44,20 @@ chk("a font is available, so labels can be tested", isObject(oFont))
 ? "-- 1. The basic hierarchy (orgchart1.png) -------------------"
 #
 # Executive gold, management blue, staff green -- the SAME semantic colours
-# the dot path resolves, read from $aOrgColors rather than typed here.
+# the dot path resolves, read from $vOrgColors rather than typed here.
 #---------------------------------------------------------------------------
 
-? "   $aOrgColors executive = " + $aOrgColors[:executive] +
-  "   management = " + $aOrgColors[:management] +
-  "   staff = " + $aOrgColors[:staff]
+? "   $vOrgColors executive = " + $vOrgColors[:executive] +
+  "   management = " + $vOrgColors[:management] +
+  "   staff = " + $vOrgColors[:staff]
 
 oOrg = new stzDiagram("Basic_Hierarchy")
 oOrg.SetLayout("TD")
-oOrg.AddNodeXTT(:ceo,       "CEO",         [ :type = "box", :color = $aOrgColors[:executive] ])
-oOrg.AddNodeXTT(:vp_sales,  "VP Sales",    [ :type = "box", :color = $aOrgColors[:management] ])
-oOrg.AddNodeXTT(:vp_eng,    "VP Engineering", [ :type = "box", :color = $aOrgColors[:management] ])
-oOrg.AddNodeXTT(:sales_rep1,"Sales Rep 1", [ :type = "box", :color = $aOrgColors[:staff] ])
-oOrg.AddNodeXTT(:dev1,      "Developer 1", [ :type = "box", :color = $aOrgColors[:staff] ])
+oOrg.AddNodeXTT(:ceo,       "CEO",         [ :type = "box", :color = $vOrgColors[:executive] ])
+oOrg.AddNodeXTT(:vp_sales,  "VP Sales",    [ :type = "box", :color = $vOrgColors[:management] ])
+oOrg.AddNodeXTT(:vp_eng,    "VP Engineering", [ :type = "box", :color = $vOrgColors[:management] ])
+oOrg.AddNodeXTT(:sales_rep1,"Sales Rep 1", [ :type = "box", :color = $vOrgColors[:staff] ])
+oOrg.AddNodeXTT(:dev1,      "Developer 1", [ :type = "box", :color = $vOrgColors[:staff] ])
 oOrg.AddEdge(:ceo, :vp_sales)
 oOrg.AddEdge(:ceo, :vp_eng)
 oOrg.AddEdge(:vp_sales, :sales_rep1)
@@ -70,10 +70,10 @@ write("parity_1_hierarchy.svg", oOrg.ToSVGXT(aOpt))
 
 # THE SEMANTIC COLOURS MUST SURVIVE THE ROUND TRIP. "gold-" is a Softanza
 # colour EXPRESSION, not a hex string, and the whole point of reading
-# $aOrgColors is that the native tier resolves it the same way dot's
+# $vOrgColors is that the native tier resolves it the same way dot's
 # attribute writer does.
-cExec = oOrg.ContrastingTextColor(ResolveColor($aOrgColors[:executive]))
-cMgmt = oOrg.ContrastingTextColor(ResolveColor($aOrgColors[:management]))
+cExec = oOrg.ContrastingTextColor(ResolveColor($vOrgColors[:executive]))
+cMgmt = oOrg.ContrastingTextColor(ResolveColor($vOrgColors[:management]))
 ? "   text on executive gold : " + cExec
 ? "   text on management blue: " + cMgmt
 chk("the label colour ADAPTS to the fill (dark on gold, light on blue)",
@@ -84,20 +84,20 @@ chk("the label colour ADAPTS to the fill (dark on gold, light on blue)",
 ? "-- 2. Focus highlighting (orgchart2.png) --------------------"
 #
 # ViewPopulated() paints occupied positions in the focus colour and leaves
-# the rest white. Same semantics here, same $aOrgColors[:focus].
+# the rest white. Same semantics here, same $vOrgColors[:focus].
 #---------------------------------------------------------------------------
 
 oFoc = new stzDiagram("People_Management")
-oFoc.AddNodeXTT(:ceo, "ceo", [ :type = "box", :color = $aOrgColors[:focus] ])
-oFoc.AddNodeXTT(:vp,  "vp",  [ :type = "box", :color = $aOrgColors[:focus] ])
+oFoc.AddNodeXTT(:ceo, "ceo", [ :type = "box", :color = $vOrgColors[:focus] ])
+oFoc.AddNodeXTT(:vp,  "vp",  [ :type = "box", :color = $vOrgColors[:focus] ])
 oFoc.AddNodeXTT(:cto, "cto", [ :type = "box", :color = "white" ])
 oFoc.AddEdge(:ceo, :vp)
 oFoc.AddEdge(:ceo, :cto)
 oFoc.ToPNGXT("parity_2_focus.png",
 	[ :Width = 520, :Height = 380, :Font = oFont, :NodeWidth = 110, :NodeHeight = 48 ])
-? "   wrote parity_2_focus.png   (focus = " + $aOrgColors[:focus] + ")"
+? "   wrote parity_2_focus.png   (focus = " + $vOrgColors[:focus] + ")"
 chk("the focus colour resolves to a real colour",
-    len(ResolveColor($aOrgColors[:focus])) > 0)
+    len(ResolveColor($vOrgColors[:focus])) > 0)
 
 #---------------------------------------------------------------------------
 ? ""
@@ -105,9 +105,9 @@ chk("the focus colour resolves to a real colour",
 #---------------------------------------------------------------------------
 
 oDep = new stzDiagram("Department_Management")
-oDep.AddNodeXTT(:ceo,       "CEO",                  [ :type = "box", :color = $aOrgColors[:executive] ])
+oDep.AddNodeXTT(:ceo,       "CEO",                  [ :type = "box", :color = $vOrgColors[:executive] ])
 oDep.AddNodeXTT(:sales_mgr, "Sales Manager",        [ :type = "box", :color = "blue" ])
-oDep.AddNodeXTT(:eng_mgr,   "Engineering Manager",  [ :type = "box", :color = $aOrgColors[:staff] ])
+oDep.AddNodeXTT(:eng_mgr,   "Engineering Manager",  [ :type = "box", :color = $vOrgColors[:staff] ])
 oDep.AddEdge(:ceo, :sales_mgr)
 oDep.AddEdge(:ceo, :eng_mgr)
 oDep.AddClusterXTT(:exec,  "EXECUTIVE",   [ :ceo ],       "magenta")
@@ -128,14 +128,14 @@ oBank.SetLayout(:LeftRight)
 oBank.SetSplines("curved")
 oBank.AddNodeXTT(:board,  "Board of Directors", [ :type = "box", :color = "gold" ])
 oBank.AddNodeXTT(:ceo,    "CEO",                [ :type = "box", :color = "gold" ])
-oBank.AddNodeXTT(:audit,  "Director Internal Audit", [ :type = "box", :color = $aOrgColors[:management] ])
-oBank.AddNodeXTT(:risk,   "Chief Risk Officer", [ :type = "box", :color = $aOrgColors[:management] ])
-oBank.AddNodeXTT(:sales,  "VP Sales",           [ :type = "box", :color = $aOrgColors[:management] ])
-oBank.AddNodeXTT(:eng,    "VP Engineering",     [ :type = "box", :color = $aOrgColors[:management] ])
-oBank.AddNodeXTT(:repa,   "Sales Rep A",        [ :type = "box", :color = $aOrgColors[:staff] ])
-oBank.AddNodeXTT(:repb,   "Sales Rep B",        [ :type = "box", :color = $aOrgColors[:staff] ])
-oBank.AddNodeXTT(:deva,   "Developer A",        [ :type = "box", :color = $aOrgColors[:staff] ])
-oBank.AddNodeXTT(:devb,   "Developer B",        [ :type = "box", :color = $aOrgColors[:staff] ])
+oBank.AddNodeXTT(:audit,  "Director Internal Audit", [ :type = "box", :color = $vOrgColors[:management] ])
+oBank.AddNodeXTT(:risk,   "Chief Risk Officer", [ :type = "box", :color = $vOrgColors[:management] ])
+oBank.AddNodeXTT(:sales,  "VP Sales",           [ :type = "box", :color = $vOrgColors[:management] ])
+oBank.AddNodeXTT(:eng,    "VP Engineering",     [ :type = "box", :color = $vOrgColors[:management] ])
+oBank.AddNodeXTT(:repa,   "Sales Rep A",        [ :type = "box", :color = $vOrgColors[:staff] ])
+oBank.AddNodeXTT(:repb,   "Sales Rep B",        [ :type = "box", :color = $vOrgColors[:staff] ])
+oBank.AddNodeXTT(:deva,   "Developer A",        [ :type = "box", :color = $vOrgColors[:staff] ])
+oBank.AddNodeXTT(:devb,   "Developer B",        [ :type = "box", :color = $vOrgColors[:staff] ])
 oBank.AddEdge(:board, :ceo)
 oBank.AddEdge(:board, :audit)
 oBank.AddEdge(:board, :risk)
@@ -159,8 +159,8 @@ oBank.ToPNGXT("parity_4_bank_lr.png",
 
 oOrtho = new stzDiagram("Ortho")
 oOrtho.SetSplines("ortho")
-oOrtho.AddNodeXTT(:ceo, "ceo", [ :type = "box", :color = $aOrgColors[:focus] ])
-oOrtho.AddNodeXTT(:vp,  "vp",  [ :type = "box", :color = $aOrgColors[:focus] ])
+oOrtho.AddNodeXTT(:ceo, "ceo", [ :type = "box", :color = $vOrgColors[:focus] ])
+oOrtho.AddNodeXTT(:vp,  "vp",  [ :type = "box", :color = $vOrgColors[:focus] ])
 oOrtho.AddNodeXTT(:cto, "cto", [ :type = "box", :color = "white" ])
 oOrtho.AddEdge(:ceo, :vp)
 oOrtho.AddEdge(:ceo, :cto)

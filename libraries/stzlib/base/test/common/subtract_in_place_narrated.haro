@@ -1,0 +1,66 @@
+# TAKING AWAY FROM A VALUE HELD IN A VARIABLE. Run from inside test/common on haro.exe:
+#   STZ_ENGINE_DIR=<engine> haro subtract_in_place_narrated.haro
+#
+# On Haro up to v0.91, `x -= y` inside a function or a method forgets the old value of x when x is a decimal or a float,
+# and answers 0 - y. No error is raised. The library writes `x = x - y` instead, and the public answers that pass
+# through those lines are held here: matrices, systems of equations, inverses, the cut sets of a fault tree. The last
+# scenario reads the library's own files, so the short form cannot come back into a .haro file unseen.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func SipNear(pxA, pxB)
+	return Abs(Float(pxA) - Float(pxB)) < 0.000001f
+end
+
+func SipCells(pxGot, pxWant)
+	for i = 1 to Len(pxWant)
+		for j = 1 to Len(pxWant[i])
+			if not SipNear(pxGot[i][j], pxWant[i][j])
+				return false
+			end
+		end
+	end
+	return true
+end
+
+Scenario("matrices whose cells are decimals")
+	oM = new stzMatrix([ [ 5.5, 4.25 ], [ 3.5, 2.5 ] ])
+	oM.SubtractMatrix([ [ 1.5, 1.25 ], [ 0.5, 2.0 ] ])
+	Then("each cell keeps what is left", SipCells(oM.Content(), [ [ 4.0, 3.0 ], [ 3.0, 0.5 ] ]), true)
+	oS = new stzMatrix([ [ 2.5, 1.0 ], [ 1.0, 3.5 ] ])
+	xX = oS.SolveFor([ 6.0, 9.5 ])
+	Then("the solution satisfies the first equation", SipNear(2.5f * Float(xX[1]) + Float(xX[2]), 6.0), true)
+	Then("the solution satisfies the second equation", SipNear(Float(xX[1]) + 3.5f * Float(xX[2]), 9.5), true)
+	xI = new stzMatrix([ [ 4.5, 7.0 ], [ 2.0, 6.5 ] ]).Inverse()
+	Then("a matrix times its inverse has 1 in its first corner", SipNear(4.5f * Float(xI[1][1]) + 7.0f * Float(xI[2][1]), 1), true)
+	Then("... and 0 beside it", SipNear(4.5f * Float(xI[1][2]) + 7.0f * Float(xI[2][2]), 0), true)
+EndScenario()
+
+Scenario("a fault tree's cut sets")
+	oF = new stzFaultTree("pump")
+	oF.AddTop("top", "Pump fails to start")
+	oF.AddEvent("power", "No power")
+	oF.AddBasicXT("seized", "Motor seized", 0.05)
+	oF.AddBasicXT("mains", "Mains out", 0.1)
+	oF.AddBasicXT("battery", "Battery flat", 0.2)
+	oF.Develop("top", :Or, [ "power", "seized" ])
+	oF.Develop("power", :And, [ "mains", "battery" ])
+	Then("the cut sets give 0.069", SipNear(oF.CutSetProbability(), 0.069), true)
+	Then("the gates give the same", SipNear(oF.TopProbability(), 0.069), true)
+EndScenario()
+
+Scenario("the library's own files")
+	xFiles = [ "number/stzMatrix.haro", "number/stzRandom.haro", "graph/stzFaultTree.haro", "graph/stzGraphPlanner.haro",
+		"graph/stzDiagram.haro", "graph/stzMathDiagram.haro", "list/stzList.haro", "list/stzGrid.haro",
+		"list/stzListWalker.haro", "common/stzSplitter.haro", "meta/stzSelfDoc.haro", "string/stzString.haro" ]
+	xFound = []
+	for i = 1 to Len(xFiles)
+		if Len(StzFind(" " + "-= ", ring_read("../../" + xFiles[i]))) > 0
+			xFound + xFiles[i]
+		end
+	end
+	Then("none takes away with the short form", @@(xFound), "[ ]")
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

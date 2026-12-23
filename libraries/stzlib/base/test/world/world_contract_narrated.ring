@@ -11,7 +11,7 @@
 #   5  every refusal, each with a negative sibling that must NOT fire
 
 load "../../stzBase.ring"
-load "../../graph/stzWorldGraph.ring"
+load "../../graph/stzWorldGraph.haro"
 
 func Main()
 

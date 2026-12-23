@@ -1,11 +1,11 @@
 # SOFTANZA GUI PLAN — analysis and phased plan (G0–G6)
 
 Status: **PLAN OF RECORD**, written 2026-08-13 before any GUI code, and
-**reconciled 2026-08-14 against what was actually built.** G0, G1, G2, G3
-and G4a are DELIVERED, with a STATUS section each at the foot of this
-file; **G4b is BLOCKED on a decision recorded below**; G5 is HALF
-delivered ahead of its turn (see §4b); G6 is untouched. 291 guard
-assertions green across eight suites in `base/test/gui/`.
+**reconciled 2026-12-23 against what was actually built.** G0 to G5 are
+DELIVERED, with a STATUS section each at the foot of this file, and so is
+section 3's browser fixture. G6's FIRST STEP is built (last STATUS): a
+colour field names a meaning and the theme answers. 493 assertions in
+thirteen guards in `base/test/gui/`.
 
 **The phase list in §8 is the plan as WRITTEN; the STATUS sections are
 what HAPPENED.** Where they differ the STATUS section is right, and the
@@ -391,7 +391,7 @@ table is the one at the end of this section, which is kept current.
 hand-writing the meaning — which left the plane with **no text surface a
 person may write at all**. That gap is real: every other Softanza plane
 has one (`.stzgraf` for graphs, the material language for shaders, `.game`
-for scenes, `.zui` for intent), and a UI plane whose only authoring story
+for scenes, `.zane` for intent), and a UI plane whose only authoring story
 is "call Ring methods" fails the family's own contracts-are-the-substrate
 doctrine. `.panel` is that surface: **the file IS the contract, and RML/
 HTML are its projections.**
@@ -402,7 +402,7 @@ HTML are its projections.**
   It declares **no meanings** — there is no `:Danger` and there never may
   be. When the sense sheet lands (G6), colour fields learn to carry sense
   *references*; resolving them stays StzZui's.
-- `.zui` (StzZui) declares **intent** and remains untouched. The two
+- `.zane` (StzZui) declares **intent** and remains untouched. The two
   formats meet only when a later phase binds a panel to a flow.
 - **It conforms to the Grammar Commons (C6 v1.0)** — `DEFINE <KIND>
   <name> ( fields ) RATIONALE "…"`, `--` comments, case-sensitive
@@ -2425,3 +2425,106 @@ place in it.
   showcase reload still rebuild, because both replace the WHOLE document
   rather than a value in it. They are the right shape for what they do;
   what they were standing in for is now available beside them.
+
+---
+
+# STATUS — 2026-12-23. The plane on Haro, and G6's spelling decided
+
+Read at `origin/main` b3be7477a, run on `haro.exe` of 2026-12-23.
+
+## The guards
+
+Twelve guards, 471 assertions, 0 failed. Four of them (a11y, binding,
+profile, scene) had not run since Haro became the runtime: Haro refused
+their counters, which were globals read inside a function without `$`.
+The same four also ended without returning their failure count, so a
+failing run would have exited 0. Both are repaired.
+
+## The .panel reader: no change needed
+
+The October row said the reader copies the source for every character.
+That cost belonged to the retired runtime. On Haro 263 KB of `.panel`
+tokenizes in 0.06 s, linear in size, and a document of 800 boxes is read
+and judged in 0.37 s.
+
+## A labelled text keeps its words (RX2-LABELNAME-01)
+
+A LABEL takes the accessible name, by design. The CONTENT it replaced was
+then in no field of the tree; it is now `value`, in `ValueOf()` and in the
+JSON. The engine's bridge does not read `value` yet, so a screen reader
+does not receive it: one field in `a11y`, to be asked of the engine desk.
+
+## DECIDED: how a colour field names a meaning
+
+    BACKGROUND danger.surface
+    COLOR      danger.text
+    COLOR      on_danger
+
+**Unquoted, in lower case.** The reasons, in order of weight:
+
+1. The Grammar Commons already defines it: `ref = identifier { "."
+   identifier }` (section 3.4). `.panel` had not implemented that form.
+   No new kind of value is minted, which is the test G5 set.
+2. Quotes then mean one thing in a colour field: a literal. A reader sees
+   which colours are fixed and which follow the theme, and the court can
+   tell them apart without looking inside a string.
+3. Lower case is the commons' rule for identifiers, and it matches the
+   token names the theme already exports (`--stz-danger-surface`).
+
+StzZui published the form as `danger.Surface` and left the spelling to
+this plane; the difference is the case of the step and nothing else.
+
+**What was measured before deciding.** All five values (success, warning,
+danger, info, muted) answer all four steps and their pair in the light and
+the dark theme, so the gap StzZui warned about for `muted` is closed. A
+misspelled value or step answers empty rather than another colour.
+
+**A defect the measurement found, for G6's first step.** The court accepts
+any text as a colour. `"dangr.surface"` is reported clean and goes into
+the RCSS as it is, and an unquoted `danger` is dropped with no word.
+A colour field must be a literal the court can read or a reference that
+resolves; anything else is an error.
+
+**A question for the graphics desk before G6 ships.** In the dark theme
+the `surface` steps are pale (danger is #FFE9E5). A dark screen written
+with `danger.surface` would get a near-white box.
+
+
+---
+
+# G6 STATUS — 2026-12-23. First step built: the theme answers a colour name
+
+    BACKGROUND danger.surface      a role of the theme, at one step
+    COLOR      on_danger           what reads on that role's solid
+    BACKGROUND background          a role as it is
+
+`oDoc.UseTheme("dark")` before `ToPanel()` or `ToHtml()`; light is the
+default. The roles are the theme's eight and the steps are the colour
+plane's four, so this plane lists nothing of its own.
+
+**Built**
+- The reader has the commons' dotted name as its own token, so it can never
+  stand for a plain name. Outside a colour field it is MISPLACED_REFERENCE.
+- One resolver, `StzUiColourOf`, read by the native and the web projection.
+- UNREADABLE_COLOUR: a colour field that is neither a code nor a name the
+  theme has is an error, and the message gives the spelling to write. The
+  defect recorded above is closed.
+- `alarm.panel` has no colour code in it; `gui_alarm_demo.haro` draws it in
+  two themes. `gui_colour_narrated.haro`, 22 assertions, reads the painted
+  pixels as well as the RCSS.
+
+**A plan changed.** This document said a colour code would be REFUSED at G6.
+It stays a WARNING. The six other example screens hold 73 colour codes, and
+refusing them before they are converted breaks them and marks nothing new.
+The refusal is the last step, not the first.
+
+**Still to do, in order**
+1. Convert the six example screens.
+2. Change the theme of a living panel without rebuilding it, so that focus
+   survives as it does for a bound value. The panel's own background has no
+   element name today and needs one.
+3. Refuse colour codes.
+
+**Seen, and not this plane's.** In the dark theme the rows of `alarm.panel`
+are readable and glare: the surface step is pale in every theme. Asked of
+the graphics desk as GUI-DARKSURFACE-01.

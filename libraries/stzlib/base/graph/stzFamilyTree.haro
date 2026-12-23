@@ -1,0 +1,806 @@
+#=====================================================================#
+#  STZFAMILYTREE -- DN18: a family tree is a tree with two parents     #
+#=====================================================================#
+/*
+	THE SIXTH NEW DOMAIN, and the cheapest after the fault tree: the
+	same top-down tree, read the other way. A person is a box with a
+	name and, beneath it, the years; a UNION is a small dot between two
+	partners, and every child hangs from a union. Two parents per child
+	is what makes it a family tree and not an org chart, and the union
+	is what makes two parents drawable: the child has ONE line up, to
+	the dot, and the dot has one line to each partner.
+
+	WHAT IT IS HERE:
+
+	    NOTATION   "family": person (a box, the name in the first band
+	               and the years in a second), union (a dot), note. Top-
+	               down, no heads -- kinship has no arrow -- and every
+	               parent's children peers.
+
+	    TREE       stzFamilyTree from stzDiagram: AddPerson, AddPersonXT
+	               (id, name, born, died -- 0 for unknown), AddNote;
+	               Marry(a, b) -> the union's id; Child(union, person)
+	               and ChildOf(a, b, person), which marries them if they
+	               are not yet. Read back: PartnersOf, ChildrenOf,
+	               ParentsOf, SiblingsOf, AncestorsOf, DescendantsOf,
+	               GenerationOf.
+
+	    RULES      five, into the one report like the org chart's:
+
+	               no_one_is_own_ancestor    a person is not among their
+	                                         own ancestors
+	               union_has_two_partners    a union joins two people --
+	                                         one is a single parent and
+	                                         says so, three is not a union
+	               child_of_one_union        a person is born of one union
+	               parents_are_older         a child is born after both
+	                                         parents, where years are given
+	               partners_are_not_kin      a union does not join a person
+	                                         to their own ancestor or
+	                                         descendant
+
+	WHAT IS SAID PLAINLY: a single parent is drawn as a union with one
+	partner, which the second rule treats as a warning and not an error.
+	Adoption, step-relations and the ordering of siblings by birth are
+	not here; the years are numbers, not dates.
+*/
+
+#---------------------------------------------------------------------#
+#  THE NOTATION                                                        #
+#---------------------------------------------------------------------#
+
+func StzFamilyNotation
+	xO = stzNotation("family")
+	if xO.Name_() = "family"  return xO  end
+	xO = new stzNotation("family")
+	xO.SetRankDir(:topdown)
+	xO.SetSplines(:ortho)
+	xO.SetEdgesDirected(false)
+	xO.AddKindXT("person", "box", "white")
+	# a union is a point between two people, a sixth of a cell
+	xO.AddKindXTT("union", "dot", "#333333", 0.16f)
+	xO.AddKindXT("note", "note", "white")
+	# a person's years stack under the name as a second band
+	xO.AddCompartmentKey("years")
+	xO.SetPeerChildren()
+	StzRegisterNotation(xO)
+	return xO
+end
+#---------------------------------------------------------------------#
+#  THE RULES                                                           #
+#---------------------------------------------------------------------#
+
+func StzFamilyRuleSetQ
+	return new stzFamilyRuleSet()
+end
+func _FmKindOf(oGraph, pxId)
+	return StzLower(String(oGraph.NodeProperty(pxId, "kind")))
+end
+func _FmUp(oGraph, pxId)
+	xR = []
+	xA = oGraph.Edges()
+	for i = 1 to Len(xA)
+		if StzLower(String(xA[i][:to])) = StzLower(String(pxId))  xR + (String(xA[i][:from]))  end
+	end
+	return xR
+end
+func _FmDown(oGraph, pxId)
+	xR = []
+	xA = oGraph.Edges()
+	for i = 1 to Len(xA)
+		if StzLower(String(xA[i][:from])) = StzLower(String(pxId))  xR + (String(xA[i][:to]))  end
+	end
+	return xR
+end
+# every node reachable upward from pcId, itself excluded
+func _FmAbove(oGraph, pxId)
+	xSeen = []
+	xStack = _FmUp(oGraph, pxId)
+	while Len(xStack) > 0
+		xC = StzLower(String(xStack[Len(xStack)]))
+		Del(xStack, Len(xStack))
+		bSeen = false
+		for i = 1 to Len(xSeen)
+			if xSeen[i] = xC  bSeen = true  end
+		end
+		if bSeen  loop  end
+		xSeen + xC
+		xK = _FmUp(oGraph, xC)
+		for i = 1 to Len(xK)  xStack + xK[i]  end
+	end
+	return xSeen
+end
+func _FmIn(pxId, pxList)
+	for i = 1 to Len(pxList)
+		if StzLower(String(pxList[i])) = StzLower(String(pxId))  return true  end
+	end
+	return false
+end
+func _FmOfKind(oGraph, ptKind)
+	xR = []
+	xA = oGraph.NodesIds()
+	for i = 1 to Len(xA)
+		if _FmKindOf(oGraph, xA[i]) = ptKind  xR + (ptKind + ":" + StzLower(String(xA[i])))  end
+	end
+	return xR
+end
+func _FmNotOfKind(oGraph, ptKind)
+	xR = []
+	xA = oGraph.NodesIds()
+	for i = 1 to Len(xA)
+		xK = _FmKindOf(oGraph, xA[i])
+		if xK != ptKind  xR + (String(xK) + ":" + StzLower(String(xA[i])))  end
+	end
+	return xR
+end
+func _StzAddFamilyRules(poSet)
+
+	# NO ONE IS THEIR OWN ANCESTOR.
+	oO1 = new stzFamilyRule("no_one_is_own_ancestor")
+	oO1.SetSeverityQ("error")
+	oO1.SetMessageQ("no person is among their own ancestors")
+	oO1.SetOrderQ(10)
+	oO1.SetReadsQ([ "edge", "node.kind" ])
+	oO1.GovernsQ(func oGraph { return _FmOfKind(oGraph, "person") })
+	oO1.ExcludesQ(func oGraph { return _FmNotOfKind(oGraph, "person") })
+	oO1.UseCheckerQ(func oGraph {
+		xOut = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if _FmKindOf(oGraph, xA[i]) != "person"  loop  end
+			if StzIsTrue(_FmIn(xA[i], _FmAbove(oGraph, xA[i])))
+				xOut + [ [:where, xA[i]], [:message, "'" + oGraph.NodeProperty(xA[i], "name") +
+					"' is among their own ancestors"] ]
+			end
+		end
+		return xOut
+	})
+	poSet.AddRule(oO1)
+
+	# A UNION HAS TWO PARTNERS. One is a single parent, drawn as such and
+	# worth a word; three is not a union this tree can mean.
+	oO2 = new stzFamilyRule("union_has_two_partners")
+	oO2.SetSeverityQ("warning")
+	oO2.SetMessageQ("a union joins two people")
+	oO2.SetOrderQ(20)
+	oO2.SetReadsQ([ "edge", "node.kind" ])
+	oO2.GovernsQ(func oGraph { return _FmOfKind(oGraph, "union") })
+	oO2.ExcludesQ(func oGraph { return _FmNotOfKind(oGraph, "union") })
+	oO2.UseCheckerQ(func oGraph {
+		xOut = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if _FmKindOf(oGraph, xA[i]) != "union"  loop  end
+			nN = Len(_FmUp(oGraph, xA[i]))
+			if nN = 1
+				xOut + [ [:where, xA[i]], [:message, "the union under '" +
+					oGraph.NodeProperty(_FmUp(oGraph, xA[i])[1], "name") +
+					"' has one partner -- a single parent, if that is meant"] ]
+			elseif nN > 2
+				xOut + [ [:where, xA[i]], [:message, "a union joins " + String(nN) +
+					" people -- two is a union"] ]
+			elseif nN = 0
+				xOut + [ [:where, xA[i]], [:message, "a union joins nobody"] ]
+			end
+		end
+		return xOut
+	})
+	poSet.AddRule(oO2)
+
+	# A CHILD IS BORN OF ONE UNION.
+	oO3 = new stzFamilyRule("child_of_one_union")
+	oO3.SetSeverityQ("error")
+	oO3.SetMessageQ("a person is born of one union")
+	oO3.SetOrderQ(30)
+	oO3.SetReadsQ([ "edge", "node.kind" ])
+	oO3.GovernsQ(func oGraph { return _FmOfKind(oGraph, "person") })
+	oO3.ExcludesQ(func oGraph { return _FmNotOfKind(oGraph, "person") })
+	oO3.UseCheckerQ(func oGraph {
+		xOut = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if _FmKindOf(oGraph, xA[i]) != "person"  loop  end
+			nN = Len(_FmUp(oGraph, xA[i]))
+			if nN > 1
+				xOut + [ [:where, xA[i]], [:message, "'" + oGraph.NodeProperty(xA[i], "name") +
+					"' is born of " + String(nN) + " unions"] ]
+			end
+		end
+		return xOut
+	})
+	poSet.AddRule(oO3)
+
+	# PARENTS ARE OLDER, where the years are given.
+	oO4 = new stzFamilyRule("parents_are_older")
+	oO4.SetSeverityQ("warning")
+	oO4.SetMessageQ("a child is born after both parents")
+	oO4.SetOrderQ(40)
+	oO4.SetReadsQ([ "edge", "node.kind", "node.born" ])
+	# governs the people whose birth year AND a parent's are known
+	oO4.GovernsQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if _FmKindOf(oGraph, xA[i]) != "person"  loop  end
+			if StzIsTrue(_FmDatedPair(oGraph, xA[i]))  xR + ("person:" + StzLower(String(xA[i])))  end
+		end
+		return xR
+	})
+	oO4.ExcludesQ(func oGraph {
+		xR = _FmNotOfKind(oGraph, "person")
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if _FmKindOf(oGraph, xA[i]) != "person"  loop  end
+			if not StzIsTrue(_FmDatedPair(oGraph, xA[i]))  xR + ("person:" + StzLower(String(xA[i])))  end
+		end
+		return xR
+	})
+	oO4.UseCheckerQ(func oGraph {
+		xOut = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if _FmKindOf(oGraph, xA[i]) != "person"  loop  end
+			nB = oGraph.NodeProperty(xA[i], "born")
+			if not IsNumber(nB) or nB <= 0  loop  end
+			xU = _FmUp(oGraph, xA[i])
+			for u = 1 to Len(xU)
+				xP = _FmUp(oGraph, xU[u])
+				for p = 1 to Len(xP)
+					nPb = oGraph.NodeProperty(xP[p], "born")
+					if not IsNumber(nPb) or nPb <= 0  loop  end
+					if nPb >= nB
+						xOut + [ [:where, xA[i]], [:message, "'" + oGraph.NodeProperty(xA[i], "name") +
+							"' is born in " + String(nB) + " and their parent '" + oGraph.NodeProperty(xP[p], "name") +
+							"' in " + String(nPb)] ]
+					end
+				end
+			end
+		end
+		return xOut
+	})
+	poSet.AddRule(oO4)
+
+	# PARTNERS ARE NOT KIN, in the line: a union does not join a person to
+	# their own ancestor or descendant.
+	oO5 = new stzFamilyRule("partners_are_not_kin")
+	oO5.SetSeverityQ("error")
+	oO5.SetMessageQ("a union does not join a person to their own ancestor or descendant")
+	oO5.SetOrderQ(50)
+	oO5.SetReadsQ([ "edge", "node.kind" ])
+	oO5.GovernsQ(func oGraph { return _FmOfKind(oGraph, "union") })
+	oO5.ExcludesQ(func oGraph { return _FmNotOfKind(oGraph, "union") })
+	oO5.UseCheckerQ(func oGraph {
+		xOut = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if _FmKindOf(oGraph, xA[i]) != "union"  loop  end
+			xP = _FmUp(oGraph, xA[i])
+			for x = 1 to Len(xP)
+				for y = 1 to Len(xP)
+					if x = y  loop  end
+					if StzIsTrue(_FmIn(xP[y], _FmAbove(oGraph, xP[x])))
+						xOut + [ [:where, xA[i]], [:message, "'" + oGraph.NodeProperty(xP[x], "name") +
+							"' is joined to their own ancestor '" + oGraph.NodeProperty(xP[y], "name") + "'"] ]
+					end
+				end
+			end
+		end
+		return xOut
+	})
+	poSet.AddRule(oO5)
+end
+# does this person have a known birth year AND a parent with one?
+func _FmDatedPair(oGraph, pxId)
+	nB = oGraph.NodeProperty(pxId, "born")
+	if not IsNumber(nB) or nB <= 0  return false  end
+	xU = _FmUp(oGraph, pxId)
+	for u = 1 to Len(xU)
+		xP = _FmUp(oGraph, xU[u])
+		for p = 1 to Len(xP)
+			nPb = oGraph.NodeProperty(xP[p], "born")
+			if IsNumber(nPb) and nPb > 0  return true  end
+		end
+	end
+	return false
+end
+# CLASSES LAST, FUNCTIONS FIRST.
+
+#---------------------------------------------------------------------#
+#  THE TREE                                                            #
+#---------------------------------------------------------------------#
+
+# Draws a family tree and answers kinship questions: a person is a box with the years beneath the name, and every child hangs from a union dot.
+#
+# A union is a small dot between two partners and every child hangs from a union, which is what
+# makes two parents drawable: the child has one line up, to the dot, and the dot has one line to
+# each partner. Marry joins two people and answers the union's identifier, Child and ChildOf hang
+# children from it, and the kinship questions (PartnersOf, ChildrenOf, ParentsOf, SiblingsOf,
+# AncestorsOf, DescendantsOf, GenerationOf) are read off the tree. Five rules judge it. Not here:
+# adoption, step-relations, ordering siblings by birth, and dates (years are numbers). ToCanvasXT
+# draws the tree.
+#
+#   receiver   o1 = new stzFamilyTree("kin")
+#   example    o1.AddPersonXT("anna", "Anna", 1930, 2001)
+#              o1.AddPersonXT("boris", "Boris", 1928, 0)
+#              o1.AddPerson("carl", "Carl")
+#              o1.AddPerson("dora", "Dora")
+#              o1.AddPerson("eva", "Eva")
+#              o1.AddPerson("fred", "Fred")
+#              o1.ChildOf("anna", "boris", "carl")
+#              o1.ChildOf("anna", "boris", "dora")
+#              o1.ChildOf("carl", "eva", "fred")
+#              ? @@( o1.ChildrenOf("anna") )
+#              #--> [ "carl", "dora" ]
+#              ? @@( o1.SiblingsOf("carl") )
+#              #--> [ "dora" ]
+#              ? o1.GenerationOf("fred")
+#              #--> 3
+#              ? len(o1.AncestorsOf("fred"))
+#              #--> 4
+#              ? o1.GovernanceIsSound()
+#              #--> 1
+#   see        stzFamilyRuleSet, stzDiagram, stzFaultTree, stzPetriNet
+class stzFamilyTree from stzDiagram
+
+	# [ [ :id, :name, :born, :died ] ], 0 for an unknown year
+	@vPeople = []
+	# [ [ :id, :partners ] ]
+	@vUnions = []
+	# [ [ :union, :child ] ]
+	@vBirths = []
+	@vNotes = []
+
+	# Builds an empty family tree that draws top-down with the family notation, with a title.
+	#
+	#   pxTitle    the title of the diagram
+	#   returns    nothing; the object is built
+	#   see        AddPerson, Marry
+	def init(pxTitle)
+		super.init(pxTitle)
+		this.SetNotation(StzFamilyNotation())
+	end
+	# Declares a person, drawn as a box with a name; AddPersonXT adds the years of birth and death.
+	#
+	#   pxId       the person's identifier, which must be new in the tree
+	#   pxName     the name shown in the box
+	#   returns    the tree itself, so calls chain
+	#   note       AddPersonQ and AddPersonXTQ are the same calls
+	#   warning    an identifier already in the tree raises an error; a year that is not a number,
+	#              or a death before the birth when both are known, raises an error; the years are
+	#              numbers, not dates
+	#   see        Marry, AddNote
+	#@ aka  -- the people ----------------------------------------------------------
+	def AddPerson(pxId, pxName)
+		return this.AddPersonXT(pxId, pxName, 0, 0)
+	end
+	def AddPersonXT(pxId, pxName, pxBorn, pxDied)
+		this._FmNoNode(pxId)
+		if not IsNumber(pxBorn) or not IsNumber(pxDied)
+			StzRaise("stzFamilyTree: the years are numbers, 0 for unknown.")
+		end
+		if pxDied > 0 and pxBorn > 0 and pxDied < pxBorn
+			StzRaise("stzFamilyTree: '" + String(pxName) + "' dies in " + String(pxDied) + " before being born in " + String(pxBorn) + ".")
+		end
+		@vPeople + [ [:id, String(pxId)], [:name, String(pxName)], [:born, pxBorn], [:died, pxDied] ]
+		tY = this._FmYears(pxBorn, pxDied)
+		if tY = ""
+			this.AddNodeXTT(pxId, pxName, [ [:type, "person"] ])
+		else
+			this.AddNodeXTT(pxId, pxName, [ [:type, "person"], [:years, [ tY ]] ])
+		end
+		return this
+	end
+		def AddPersonQ(pxId, pxName)
+			return this.AddPerson(pxId, pxName)
+		end
+		def AddPersonXTQ(pxId, pxName, pxBorn, pxDied)
+			return this.AddPersonXT(pxId, pxName, pxBorn, pxDied)
+		end
+	# Adds a free note to the drawing; it is not a person of the tree.
+	#
+	#   pxId       the note's identifier
+	#   ptText     the text of the note
+	#   returns    the tree itself, so calls chain
+	#   warning    the rules and the kinship questions ignore a note
+	#   see        AddPerson
+	def AddNote(pxId, ptText)
+		@vNotes + (String(pxId))
+		this.AddNodeXTT(pxId, ptText, [ [:type, "note"] ])
+		return this
+	end
+	def _FmYears(pxBorn, pxDied)
+		if pxBorn <= 0 and pxDied <= 0  return ""  end
+		tC = ""
+		if pxBorn > 0  tC = String(pxBorn)  else  tC = "?"  end
+		if pxDied > 0  tC += " - " + String(pxDied)  end
+		return tC
+	end
+	# Joins two people in a union, a dot between the partners, and returns the union's identifier.
+	#
+	#   pxA        the identifier of the first partner
+	#   pxB        the identifier of the second partner
+	#   returns    a text, the union's identifier, u1 for the first union, u2 for the next
+	#   warning    marrying a pair already joined, in either order, answers the union they have and
+	#              adds none; an unknown person raises an error; the identifier is built from the
+	#              number of unions, so it repeats an identifier you gave AddUnion by hand: after
+	#              AddUnion("u2", ...) the next new pair also gets u2 and Unions lists two unions
+	#              with that identifier
+	#   see        UnionOf, Child, ChildOf, AddUnion
+	#@ aka  -- the unions -----------------------------------------------------------
+	def Marry(pxA, pxB)
+		tU = this.UnionOf(pxA, pxB)
+		if tU != ""  return tU  end
+		if not StzIsTrue(this._FmPersonIndex(pxA)) or not StzIsTrue(this._FmPersonIndex(pxB))
+			StzRaise("stzFamilyTree: a union joins two people of this tree -- '" + String(pxA) + "' and '" + String(pxB) + "'.")
+		end
+		tU = "u" + String(Len(@vUnions) + 1)
+		this._FmAddUnion(tU, [ String(pxA), String(pxB) ])
+		return tU
+	end
+	# Adds a union under an identifier you choose, with any number of partners.
+	#
+	#   pxId          the union's identifier, which must be new in the tree
+	#   pxPartners    the identifiers of the partners, as a list
+	#   returns       the tree itself, so calls chain
+	#   warning       one partner is a single parent and three or more is not a union: the rule
+	#                 union_has_two_partners reports both as a warning; an unknown partner raises an
+	#                 error
+	#   see           Marry, Child
+	#@ aka  a union with the partners named -- one for a single parent, or however many the author insists on, which the rules will judge
+	def AddUnion(pxId, pxPartners)
+		this._FmNoNode(pxId)
+		for i = 1 to Len(pxPartners)
+			if not StzIsTrue(this._FmPersonIndex(pxPartners[i]))
+				StzRaise("stzFamilyTree: '" + String(pxPartners[i]) + "' is not a person of this tree.")
+			end
+		end
+		this._FmAddUnion(String(pxId), pxPartners)
+		return this
+	end
+	def _FmAddUnion(pxId, pxPartners)
+		xP = []
+		for i = 1 to Len(pxPartners)  xP + (String(pxPartners[i]))  end
+		@vUnions + [ [:id, String(pxId)], [:partners, xP] ]
+		this.AddNodeXTT(pxId, "", [ [:type, "union"] ])
+		for i = 1 to Len(xP)
+			this.AddEdgeXTT(xP[i], pxId, "", [ [:type, "partner"] ])
+		end
+	end
+	# Returns the identifier of the union that joins two people, in either order.
+	#
+	#   pxA        the identifier of one partner
+	#   pxB        the identifier of the other
+	#   returns    a text; empty when the two are not joined
+	#   warning    only unions of exactly two partners are searched
+	#   see        Marry, PartnersOf
+	def UnionOf(pxA, pxB)
+		for i = 1 to Len(@vUnions)
+			if Len(@vUnions[i][:partners]) != 2  loop  end
+			xP1 = StzLower(@vUnions[i][:partners][1])
+			xP2 = StzLower(@vUnions[i][:partners][2])
+			if (xP1 = StzLower(String(pxA)) and xP2 = StzLower(String(pxB))) or
+			   (xP1 = StzLower(String(pxB)) and xP2 = StzLower(String(pxA)))
+				return @vUnions[i][:id]
+			end
+		end
+		return ""
+	end
+	# Hangs a person from a union as a child of its partners.
+	#
+	#   pxUnion    the identifier of the union
+	#   pxChild    the identifier of the person born of it
+	#   returns    the tree itself, so calls chain
+	#   warning    an unknown union or an unknown person raises an error; a person given two unions
+	#              is reported by the rule child_of_one_union
+	#   see        ChildOf, Marry, ParentsOf
+	def Child(pxUnion, pxChild)
+		if not StzIsTrue(this._FmUnionIndex(pxUnion))
+			StzRaise("stzFamilyTree: '" + String(pxUnion) + "' is not a union of this tree.")
+		end
+		if not StzIsTrue(this._FmPersonIndex(pxChild))
+			StzRaise("stzFamilyTree: '" + String(pxChild) + "' is not a person of this tree.")
+		end
+		@vBirths + [ [:union, String(pxUnion)], [:child, String(pxChild)] ]
+		this.AddEdgeXTT(pxUnion, pxChild, "", [ [:type, "child"] ])
+		return this
+	end
+	# Records a child of two parents, joining the parents in a union first if they are not joined yet.
+	#
+	#   pxA        the identifier of one parent
+	#   pxB        the identifier of the other parent
+	#   pxChild    the identifier of the child
+	#   returns    the tree itself, so calls chain
+	#   note       ChildOfQ is the same call
+	#   warning    an unknown person raises an error
+	#   see        Child, Marry
+	#@ aka  ChildOf(a, b, child): the two are married if they are not yet
+	def ChildOf(pxA, pxB, pxChild)
+		tU = this.Marry(pxA, pxB)
+		this.Child(tU, pxChild)
+		return this
+	end
+		def ChildOfQ(pxA, pxB, pxChild)
+			return this.ChildOf(pxA, pxB, pxChild)
+		end
+	# Returns the people of the tree, in the order they were added.
+	#
+	#   returns    a list of hashlists with the keys id, name, born and died; 0 stands for an
+	#              unknown year
+	#   see        Unions, AddPerson
+	def People
+		return @vPeople
+	end
+	# Returns the unions of the tree, in the order they were made.
+	#
+	#   returns    a list of hashlists with the keys id and partners, the partners being a list of
+	#              identifiers
+	#   see        People, Marry
+	def Unions
+		return @vUnions
+	end
+	# Returns the people a person is joined to in unions, in the order of the unions.
+	#
+	#   pxId       the identifier of the person, without regard to case
+	#   returns    a list of identifiers; empty for a person with no union or an unknown identifier
+	#   see        UnionOf, ChildrenOf
+	#@ aka  -- kinship, read off the tree ----------------------------------------
+	def PartnersOf(pxId)
+		xR = []
+		for i = 1 to Len(@vUnions)
+			xP = @vUnions[i][:partners]
+			if not StzIsTrue(_FmIn(pxId, xP))  loop  end
+			for k = 1 to Len(xP)
+				if StzLower(xP[k]) != StzLower(String(pxId))  xR + xP[k]  end
+			end
+		end
+		return xR
+	end
+	# Returns the children born of the unions a person belongs to, in the order the unions and births were made.
+	#
+	#   ptId       the identifier of the person, without regard to case
+	#   returns    a list of identifiers; empty when there is none
+	#   see        ParentsOf, DescendantsOf, SiblingsOf
+	def ChildrenOf(ptId)
+		xR = []
+		for i = 1 to Len(@vUnions)
+			if not StzIsTrue(_FmIn(ptId, @vUnions[i][:partners]))  loop  end
+			for b = 1 to Len(@vBirths)
+				if StzLower(@vBirths[b][:union]) = StzLower(@vUnions[i][:id])  xR + @vBirths[b][:child]  end
+			end
+		end
+		return xR
+	end
+	# Returns the partners of the union a person was born of.
+	#
+	#   pxId       the identifier of the person, without regard to case
+	#   returns    a list of identifiers, usually two; empty when no union was given for the person
+	#   see        ChildrenOf, AncestorsOf
+	def ParentsOf(pxId)
+		xR = []
+		for b = 1 to Len(@vBirths)
+			if StzLower(@vBirths[b][:child]) != StzLower(String(pxId))  loop  end
+			xU = this._FmUnionIndex(@vBirths[b][:union])
+			if xU = 0  loop  end
+			for k = 1 to Len(@vUnions[xU][:partners])  xR + @vUnions[xU][:partners][k]  end
+		end
+		return xR
+	end
+	# Returns the other children of the unions a person was born of.
+	#
+	#   pxId       the identifier of the person, without regard to case
+	#   returns    a list of identifiers, each once; empty when there is none
+	#   warning    only children of the same union count: half-siblings through another union are
+	#              not listed
+	#   see        ParentsOf, ChildrenOf
+	def SiblingsOf(pxId)
+		xR = []
+		for b = 1 to Len(@vBirths)
+			if StzLower(@vBirths[b][:child]) != StzLower(String(pxId))  loop  end
+			for c = 1 to Len(@vBirths)
+				if StzLower(@vBirths[c][:union]) != StzLower(@vBirths[b][:union])  loop  end
+				if StzLower(@vBirths[c][:child]) = StzLower(String(pxId))  loop  end
+				if not StzIsTrue(_FmIn(@vBirths[c][:child], xR))  xR + @vBirths[c][:child]  end
+			end
+		end
+		return xR
+	end
+	# Returns every ancestor of a person, parents first and then up each line.
+	#
+	#   pxId       the identifier of the person, without regard to case
+	#   returns    a list of identifiers, each once; empty when no parent is known
+	#   warning    the order is the walk's, not the generation's: the last parent comes first
+	#   see        ParentsOf, DescendantsOf, GenerationOf
+	def AncestorsOf(pxId)
+		xR = []
+		xStack = this.ParentsOf(pxId)
+		nN = 0
+		while Len(xStack) > 0 and nN < 10000
+			nN++
+			xC = xStack[Len(xStack)]
+			Del(xStack, Len(xStack))
+			if StzIsTrue(_FmIn(xC, xR))  loop  end
+			xR + xC
+			xP = this.ParentsOf(xC)
+			for k = 1 to Len(xP)  xStack + xP[k]  end
+		end
+		return xR
+	end
+	# Returns every descendant of a person, children and then down each line.
+	#
+	#   ptId       the identifier of the person, without regard to case
+	#   returns    a list of identifiers, each once; empty when there is no child
+	#   warning    the order is the walk's, not the generation's
+	#   see        ChildrenOf, AncestorsOf
+	def DescendantsOf(ptId)
+		xR = []
+		xStack = this.ChildrenOf(ptId)
+		nN = 0
+		while Len(xStack) > 0 and nN < 10000
+			nN++
+			xC = xStack[Len(xStack)]
+			Del(xStack, Len(xStack))
+			if StzIsTrue(_FmIn(xC, xR))  loop  end
+			xR + xC
+			xK = this.ChildrenOf(xC)
+			for k = 1 to Len(xK)  xStack + xK[k]  end
+		end
+		return xR
+	end
+	# Returns the generation of a person counted from the oldest known ancestor.
+	#
+	#   pxId       the identifier of the person, without regard to case
+	#   returns    a number: 1 for a person with no known parent, then one more for each step down
+	#              the longest line
+	#   warning    an identifier that is not in the tree answers 1
+	#   see        AncestorsOf, ParentsOf
+	#@ aka  the generation counted from the oldest ancestor: 1 for a person with no known parent, one more per step down
+	def GenerationOf(pxId)
+		xP = this.ParentsOf(pxId)
+		if Len(xP) = 0  return 1  end
+		nBest = 0
+		for k = 1 to Len(xP)
+			if StzIsTrue(_FmIn(pxId, this.AncestorsOf(xP[k])))  loop  end
+			xG = this.GenerationOf(xP[k])
+			if xG > nBest  nBest = xG  end
+		end
+		return nBest + 1
+	end
+	# Returns the tree as a plain graph that the five family rules read.
+	#
+	#   returns    a stzGraph with the people, unions and notes as nodes and the partner and child
+	#              lines as edges
+	#   see        GovernanceFindings
+	#@ aka  -- the projection the rules read ------------------------------------
+	def AsRuleGraph
+		oG = new stzGraph("family-rules")
+		for i = 1 to Len(@vPeople)
+			xP = @vPeople[i]
+			oG.AddNode(xP[:id])
+			oG.SetNodeProperty(xP[:id], "kind", "person")
+			oG.SetNodeProperty(xP[:id], "name", xP[:name])
+			oG.SetNodeProperty(xP[:id], "born", xP[:born])
+		end
+		for i = 1 to Len(@vUnions)
+			oG.AddNode(@vUnions[i][:id])
+			oG.SetNodeProperty(@vUnions[i][:id], "kind", "union")
+			oG.SetNodeProperty(@vUnions[i][:id], "name", @vUnions[i][:id])
+		end
+		for i = 1 to Len(@vNotes)
+			oG.AddNode(@vNotes[i])
+			oG.SetNodeProperty(@vNotes[i], "kind", "note")
+			oG.SetNodeProperty(@vNotes[i], "name", @vNotes[i])
+		end
+		for i = 1 to Len(@vUnions)
+			for k = 1 to Len(@vUnions[i][:partners])
+				if not StzIsTrue(oG.EdgeExists(@vUnions[i][:partners][k], @vUnions[i][:id]))
+					oG.AddEdgeXTT(@vUnions[i][:partners][k], @vUnions[i][:id], "", [ [:type, "partner"] ])
+				end
+			end
+		end
+		for i = 1 to Len(@vBirths)
+			if not StzIsTrue(oG.EdgeExists(@vBirths[i][:union], @vBirths[i][:child]))
+				oG.AddEdgeXTT(@vBirths[i][:union], @vBirths[i][:child], "", [ [:type, "child"] ])
+			end
+		end
+		return oG
+	end
+	# Returns what the five family rules find wrong with the tree, warnings included.
+	#
+	#   returns    a list of findings, each a hashlist with the keys rule, where, severity and
+	#              message; empty when the tree is sound
+	#   note       CheckRules is the same call
+	#   warning    the rules are no_one_is_own_ancestor, union_has_two_partners, child_of_one_union,
+	#              parents_are_older and partners_are_not_kin
+	#   see        GovernanceIsSound, AsRuleGraph
+	def GovernanceFindings
+		return StzFamilyRuleSetQ().Check(this.AsRuleGraph())
+	end
+	# TRUE if the rules found no error; warnings do not count against it.
+	#
+	#   returns    TRUE or FALSE
+	#   warning    RulesAreSound is the same call; a single parent is a warning, so such a tree is
+	#              still sound
+	#   see        GovernanceFindings
+	#@ aka  SOUND IS NO ERROR, not no finding: this family's rules set their severity deliberately, and a warning says the picture may stand. StzFindingsAreSound is the house's one answer; GovernanceFindings() is still every finding, warnings included, for a caller who wants them.
+	def GovernanceIsSound
+		return StzFindingsAreSound(this.GovernanceFindings())
+	end
+	def CheckRules
+		return this.GovernanceFindings()
+	end
+	def RulesAreSound
+		return this.GovernanceIsSound()
+	end
+	#-- helpers ---------------------------------------------------------------
+
+	def _FmPersonIndex(pxId)
+		xC = StzLower(String(pxId))
+		for i = 1 to Len(@vPeople)
+			if StzLower(@vPeople[i][:id]) = xC  return i  end
+		end
+		return 0
+	end
+	def _FmUnionIndex(pxId)
+		xC = StzLower(String(pxId))
+		for i = 1 to Len(@vUnions)
+			if StzLower(@vUnions[i][:id]) = xC  return i  end
+		end
+		return 0
+	end
+	def _FmNoNode(pxId)
+		if this._FmPersonIndex(pxId) > 0 or this._FmUnionIndex(pxId) > 0
+			StzRaise("stzFamilyTree: '" + String(pxId) + "' is already in this tree.")
+		end
+end
+	end
+# Holds one named check of the family-tree governance, run over the rule graph of a tree.
+#
+# It is a graph rule filed under the family domain. The five rules the library ships are built by
+# stzFamilyRuleSet and applied through the tree's GovernanceFindings; a rule of your own can be
+# added to a set the same way.
+#
+#   receiver   o1 = new stzFamilyRule("my_rule")
+#   example    ? o1.Name()
+#              #--> my_rule
+#              ? o1.Domain()
+#              #--> family
+#   see        stzFamilyRuleSet, stzFamilyTree, stzGraphRule
+class stzFamilyRule from stzGraphRule
+	# Builds a named rule of the family-tree governance, filed under the family domain.
+	#
+	#   pxName     the rule's name, such as parents_are_older
+	#   returns    nothing; the object is built
+	#   see        stzFamilyRuleSet, stzFamilyTree
+	def init(pxName)
+		super.init(pxName)
+		this.SetDomainQ("family")
+end
+	end
+# Holds the five rules a family tree is judged by: no one is their own ancestor, a union has two partners, a child has one union, parents are older, partners are not kin.
+#
+# Check takes the rule graph of a tree (AsRuleGraph) and answers the findings. A tree asks for this
+# through its own GovernanceFindings, so a rule set is built by hand only to add a rule of your own
+# or to run the rules on a graph. A single parent, a union with one partner, is a warning and not an
+# error.
+#
+#   receiver   o1 = new stzFamilyRuleSet()
+#   example    ? o1.Name()
+#              #--> family-governance
+#              ? o1.NumberOfRules()
+#              #--> 5
+#              ? o1.RuleNames()[1]
+#              #--> no_one_is_own_ancestor
+#   see        stzFamilyRule, stzFamilyTree, stzGraphRuleSet
+class stzFamilyRuleSet from stzGraphRuleSet
+	# Builds the family-tree governance, the set of five rules a family tree is judged by.
+	#
+	#   returns    nothing; the object is built
+	#   warning    the rules are no_one_is_own_ancestor, union_has_two_partners, child_of_one_union,
+	#              parents_are_older and partners_are_not_kin, in that order
+	#   see        stzFamilyRule, StzFamilyRuleSetQ, GovernanceFindings
+	def init
+		super.init("family-governance")
+		this.SetDomainQ("family")
+		_StzAddFamilyRules(this)
+	end
+end

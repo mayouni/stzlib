@@ -202,6 +202,26 @@ catch
 done
 chk("an unclean document is refused, not described", bRaised = 1)
 
+? ""
+? "-- Scene 10: a label takes the name, and the content is kept --"
+# RX2-LABELNAME-01, asked by the render desk: a labelled TEXT was named by
+# its LABEL and its CONTENT was in no field at all.
+oLab = new stzUiDocument('
+DEFINE PANEL p ( SIZE [200, 100], CHILDREN [tab, same, plain] ) RATIONALE "x"
+DEFINE TEXT tab ( CONTENT "Graphics tab", LABEL "Graphics" ) RATIONALE "x"
+DEFINE TEXT same ( CONTENT "Sound", LABEL "Sound" ) RATIONALE "x"
+DEFINE TEXT plain ( CONTENT "Locale" ) RATIONALE "x"
+')
+oLT = new stzAccessibilityTree(oLab, NULL)
+chk("the LABEL is still the name", oLT.NameOf("tab") = "Graphics")
+chk("...and the words on the screen are the value", oLT.ValueOf("tab") = "Graphics tab")
+chk("...in the JSON too",
+    StzFindFirst('"value": "Graphics tab"', oLT.ToJSON()) > 0)
+chk("a label equal to the content repeats nothing", oLT.ValueOf("same") = "")
+chk("a text with no label needs no value",
+    oLT.NameOf("plain") = "Locale" and oLT.ValueOf("plain") = "")
+chk("an unknown id answers empty", oLT.ValueOf("nobody") = "")
+
 oT.SaveTo("gui_form_a11y.json")
 oP.Free()
 

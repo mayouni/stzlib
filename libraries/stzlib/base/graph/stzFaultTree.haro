@@ -1,0 +1,1007 @@
+#=====================================================================#
+#  STZFAULTTREE -- DN17: a fault tree is a picture that computes       #
+#=====================================================================#
+/*
+	THE FIFTH NEW DOMAIN, and the first on the graph plane whose picture
+	answers a NUMBER. A fault tree says how an undesired event -- the
+	TOP -- comes about: through gates, AND and OR, down to the BASIC
+	events whose probabilities are known. Read up, it is a picture of
+	causes; computed up, it is the probability of the top event and the
+	minimal cut sets -- the smallest sets of basic events that bring the
+	top about -- which is what an analyst draws the tree to learn.
+
+	It lives on the GRAPH plane: events and gates are typed nodes, the
+	lines between them are edges, and the layout is the tree layout the
+	org chart already uses, read top-down. Nothing is directed in the
+	drawing -- a fault tree has no arrowheads -- and the edges are held
+	in the model from the event down to its gate and from the gate down
+	to its inputs, which is the order the layout wants.
+
+	WHAT IT IS HERE:
+
+	    NOTATION   "fault": top and event (boxes), basic (a circle with
+	               its probability inside and its name beneath),
+	               undeveloped (a diamond -- an event the analyst chose
+	               not to develop, and says so), and (the round-topped
+	               gate), or (the shield), note. Top-down, no heads.
+
+	    TREE       stzFaultTree from stzDiagram: AddTop, AddEvent,
+	               AddBasicXT(id, name, p), AddBasic (no probability yet),
+	               AddUndeveloped, AddNote; AddGate(id, :and | :or),
+	               Under(event, gate), Feed(gate, input) -- and
+	               Develop(event, kind, [ inputs ]), which is the three in
+	               one line. ProbabilityOf(id), TopProbability(),
+	               MinimalCutSets().
+
+	    RULES      five, into the one report like the org chart's:
+
+	               one_top_event                 exactly one event stands
+	                                             above every other, and it
+	                                             is the top
+	               gate_has_two_inputs           a gate with one input is a
+	                                             wire
+	               basic_event_has_probability   a leaf owes its number
+	               event_is_developed            an event above the leaves
+	                                             has one gate, or says it is
+	                                             undeveloped
+	               no_event_causes_itself        a cause is not among its
+	                                             own effects
+
+	    NUMBERS    an AND gate multiplies its inputs' probabilities, an OR
+	               gate takes one minus the product of their complements.
+	               Both assume the inputs independent; where a basic event
+	               appears under two gates the number is an approximation
+	               and the cut sets are the exact answer. The cut sets are
+	               found by expansion -- an OR unions, an AND crosses --
+	               and minimised.
+
+	WHAT IS SAID PLAINLY: NOT gates, voting gates (k of n), inhibit
+	gates, transfer symbols, common-cause groups and importance measures
+	are not here. The gates draw for a top-down tree only.
+*/
+
+#---------------------------------------------------------------------#
+#  THE NOTATION                                                        #
+#---------------------------------------------------------------------#
+
+func StzFaultNotation
+	xO = stzNotation("fault")
+	if xO.Name_() = "fault"  return xO  end
+	xO = new stzNotation("fault")
+	xO.SetRankDir(:topdown)
+	xO.SetSplines(:ortho)
+	# NO ARROWHEADS: a fault tree is read up and drawn down, and a head
+	# would pick one
+	xO.SetEdgesDirected(false)
+	xO.AddKindXT("top", "box", "white")
+	xO.AddKindXT("event", "box", "white")
+	xO.AddKindXTT("basic", "circle", "white", 0.72f)
+	xO.AddKindXTT("undeveloped", "diamond", "white", 0.80f)
+	xO.AddKindXTT("and", "andgate", "white", 0.52f)
+	xO.AddKindXTT("or", "orgate", "white", 0.52f)
+	xO.AddKindXT("note", "note", "white")
+	# a basic event's inside is its probability; a gate is its shape
+	xO.SetNameOutside("basic")
+	xO.SetNameOutside("undeveloped")
+	# a gate's inputs are peers: none of them continues the gate, so it
+	# stands at their middle however deep each one goes
+	xO.SetPeerChildren()
+	StzRegisterNotation(xO)
+	return xO
+end
+func StzFaultGateKinds
+	return [ "and", "or" ]
+end
+#---------------------------------------------------------------------#
+#  THE RULES                                                           #
+#---------------------------------------------------------------------#
+
+func StzFaultRuleSetQ
+	return new stzFaultRuleSet()
+end
+func _FtKindOf(oGraph, pxId)
+	return StzLower(String(oGraph.NodeProperty(pxId, "kind")))
+end
+func _FtIsEvent(oGraph, pxId)
+	xK = _FtKindOf(oGraph, pxId)
+	return (IsString(xK) and xK = "top") or (IsString(xK) and xK = "event") or (IsString(xK) and xK = "basic") or (IsString(xK) and xK = "undeveloped")
+end
+func _FtIsGate(oGraph, pxId)
+	xK = _FtKindOf(oGraph, pxId)
+	return (IsString(xK) and xK = "and") or (IsString(xK) and xK = "or")
+end
+func _FtParents(oGraph, pxId)
+	xR = []
+	xA = oGraph.Edges()
+	for i = 1 to Len(xA)
+		if StzLower(String(xA[i][:to])) = StzLower(String(pxId))  xR + (String(xA[i][:from]))  end
+	end
+	return xR
+end
+func _FtChildren(oGraph, pxId)
+	xR = []
+	xA = oGraph.Edges()
+	for i = 1 to Len(xA)
+		if StzLower(String(xA[i][:from])) = StzLower(String(pxId))  xR + (String(xA[i][:to]))  end
+	end
+	return xR
+end
+func _FtNodesWhere(oGraph, pxKinds, ptPrefixMode)
+	# pcPrefixMode "kind" prefixes each id with its own kind
+	xR = []
+	xA = oGraph.NodesIds()
+	for i = 1 to Len(xA)
+		xK = _FtKindOf(oGraph, xA[i])
+		bIn = false
+		for j = 1 to Len(pxKinds)
+			if pxKinds[j] = xK  bIn = true  end
+		end
+		if bIn  xR + (String(xK) + ":" + StzLower(String(xA[i])))  end
+	end
+	return xR
+end
+func _FtNodesNotWhere(oGraph, pxKinds)
+	xR = []
+	xA = oGraph.NodesIds()
+	for i = 1 to Len(xA)
+		xK = _FtKindOf(oGraph, xA[i])
+		bIn = false
+		for j = 1 to Len(pxKinds)
+			if pxKinds[j] = xK  bIn = true  end
+		end
+		if not bIn  xR + (String(xK) + ":" + StzLower(String(xA[i])))  end
+	end
+	return xR
+end
+# is pcId reachable from itself, walking the edges downward?
+func _FtOnACycle(oGraph, pxId)
+	xSeen = []
+	xStack = _FtChildren(oGraph, pxId)
+	tMe = StzLower(String(pxId))
+	while Len(xStack) > 0
+		xC = StzLower(String(xStack[Len(xStack)]))
+		Del(xStack, Len(xStack))
+		if xC = tMe  return true  end
+		bSeen = false
+		for i = 1 to Len(xSeen)
+			if xSeen[i] = xC  bSeen = true  end
+		end
+		if bSeen  loop  end
+		xSeen + xC
+		xK = _FtChildren(oGraph, xC)
+		for i = 1 to Len(xK)  xStack + xK[i]  end
+	end
+	return false
+end
+func _StzAddFaultRules(poSet)
+
+	# ONE TOP. The event nobody develops from above is the top, and there
+	# is one of it: a second root is a second tree drawn in the same
+	# frame, and a root that is not declared the top is a tree with no
+	# name for what it is about.
+	oO1 = new stzFaultRule("one_top_event")
+	oO1.SetSeverityQ("error")
+	oO1.SetMessageQ("exactly one event stands above every other, and it is the top")
+	oO1.SetOrderQ(10)
+	oO1.SetReadsQ([ "edge", "node.kind" ])
+	oO1.GovernsQ(func oGraph { return _FtNodesWhere(oGraph, [ "top", "event", "basic", "undeveloped" ], "kind") })
+	oO1.ExcludesQ(func oGraph { return _FtNodesNotWhere(oGraph, [ "top", "event", "basic", "undeveloped" ]) })
+	oO1.UseCheckerQ(func oGraph {
+		xOut = []
+		xA = oGraph.NodesIds()
+		nTop = 0
+		for i = 1 to Len(xA)
+			if not _FtIsEvent(oGraph, xA[i])  loop  end
+			xK = _FtKindOf(oGraph, xA[i])
+			bRoot = Len(_FtParents(oGraph, xA[i])) = 0
+			if (IsString(xK) and xK = "top")
+				nTop++
+				if not bRoot
+					xOut + [ [:where, xA[i]], [:message, "the top event '" +
+						oGraph.NodeProperty(xA[i], "name") + "' is developed under a gate -- a top has nothing above it"] ]
+				end
+			elseif bRoot
+				xOut + [ [:where, xA[i]], [:message, "'" + oGraph.NodeProperty(xA[i], "name") +
+					"' stands under no gate and is not the top event"] ]
+			end
+		end
+		if nTop = 0
+			xOut + [ [:where, "tree"], [:message, "the tree declares no top event"] ]
+		elseif nTop > 1
+			xOut + [ [:where, "tree"], [:message, "the tree declares " + String(nTop) + " top events -- one tree, one top"] ]
+		end
+		return xOut
+	})
+	poSet.AddRule(oO1)
+
+	# A GATE HAS TWO INPUTS. One input is a wire: AND of one thing is
+	# that thing, OR of one thing is that thing.
+	oO2 = new stzFaultRule("gate_has_two_inputs")
+	oO2.SetSeverityQ("warning")
+	oO2.SetMessageQ("every gate has at least two inputs")
+	oO2.SetOrderQ(20)
+	oO2.SetReadsQ([ "edge", "node.kind" ])
+	oO2.GovernsQ(func oGraph { return _FtNodesWhere(oGraph, [ "and", "or" ], "kind") })
+	oO2.ExcludesQ(func oGraph { return _FtNodesNotWhere(oGraph, [ "and", "or" ]) })
+	oO2.UseCheckerQ(func oGraph {
+		xOut = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if not _FtIsGate(oGraph, xA[i])  loop  end
+			nN = Len(_FtChildren(oGraph, xA[i]))
+			if nN < 2
+				tUp = ""
+				xVP = _FtParents(oGraph, xA[i])
+				if Len(xVP) > 0  tUp = " under '" + oGraph.NodeProperty(xVP[1], "name") + "'"  end
+				xOut + [ [:where, xA[i]], [:message, "the " + StzUpper(_FtKindOf(oGraph, xA[i])) +
+					" gate" + tUp + " has " + String(nN) + " input(s) -- a gate with one input is a wire"] ]
+			end
+		end
+		return xOut
+	})
+	poSet.AddRule(oO2)
+
+	# A BASIC EVENT HAS A PROBABILITY. The leaves are where the numbers
+	# come from; a leaf without one makes every gate above it silent.
+	oO3 = new stzFaultRule("basic_event_has_probability")
+	oO3.SetSeverityQ("error")
+	oO3.SetMessageQ("every basic event declares its probability")
+	oO3.SetOrderQ(30)
+	oO3.SetReadsQ([ "node.kind", "node.p" ])
+	oO3.GovernsQ(func oGraph { return _FtNodesWhere(oGraph, [ "basic" ], "kind") })
+	# an undeveloped event owes no number: it is the analyst saying so
+	oO3.ExcludesQ(func oGraph { return _FtNodesNotWhere(oGraph, [ "basic" ]) })
+	oO3.UseCheckerQ(func oGraph {
+		xOut = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if _FtKindOf(oGraph, xA[i]) != "basic"  loop  end
+			xP = oGraph.NodeProperty(xA[i], "p")
+			if not IsNumber(xP) or Float(xP) < 0.0f
+				xOut + [ [:where, xA[i]], [:message, "basic event '" +
+					oGraph.NodeProperty(xA[i], "name") + "' has no probability"] ]
+			end
+		end
+		return xOut
+	})
+	poSet.AddRule(oO3)
+
+	# AN EVENT IS DEVELOPED, OR SAYS IT IS NOT. A top or intermediate
+	# event has exactly one gate beneath it; with none it is undeveloped
+	# without saying so, with two it is two claims about one cause.
+	oO4 = new stzFaultRule("event_is_developed")
+	oO4.SetSeverityQ("warning")
+	oO4.SetMessageQ("every top or intermediate event has one gate beneath it")
+	oO4.SetOrderQ(40)
+	oO4.SetReadsQ([ "edge", "node.kind" ])
+	oO4.GovernsQ(func oGraph { return _FtNodesWhere(oGraph, [ "top", "event" ], "kind") })
+	# a basic event is a leaf and an undeveloped one declares itself so
+	oO4.ExcludesQ(func oGraph { return _FtNodesNotWhere(oGraph, [ "top", "event" ]) })
+	oO4.UseCheckerQ(func oGraph {
+		xOut = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			xK = _FtKindOf(oGraph, xA[i])
+			if not (IsString(xK) and xK = "top") and not (IsString(xK) and xK = "event")  loop  end
+			nN = Len(_FtChildren(oGraph, xA[i]))
+			if nN = 0
+				xOut + [ [:where, xA[i]], [:message, "'" + oGraph.NodeProperty(xA[i], "name") +
+					"' has no gate beneath it -- develop it, or declare it undeveloped"] ]
+			elseif nN > 1
+				xOut + [ [:where, xA[i]], [:message, "'" + oGraph.NodeProperty(xA[i], "name") +
+					"' has " + String(nN) + " gates beneath it -- one event, one gate"] ]
+			end
+		end
+		return xOut
+	})
+	poSet.AddRule(oO4)
+
+	# NO EVENT CAUSES ITSELF.
+	oO5 = new stzFaultRule("no_event_causes_itself")
+	oO5.SetSeverityQ("error")
+	oO5.SetMessageQ("no event is among its own causes")
+	oO5.SetOrderQ(50)
+	oO5.SetReadsQ([ "edge", "node.kind" ])
+	oO5.GovernsQ(func oGraph { return _FtNodesWhere(oGraph, [ "top", "event", "basic", "undeveloped" ], "kind") })
+	oO5.ExcludesQ(func oGraph { return _FtNodesNotWhere(oGraph, [ "top", "event", "basic", "undeveloped" ]) })
+	oO5.UseCheckerQ(func oGraph {
+		xOut = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if not _FtIsEvent(oGraph, xA[i])  loop  end
+			if StzIsTrue(_FtOnACycle(oGraph, xA[i]))
+				xOut + [ [:where, xA[i]], [:message, "'" + oGraph.NodeProperty(xA[i], "name") +
+					"' is among its own causes"] ]
+			end
+		end
+		return xOut
+	})
+	poSet.AddRule(oO5)
+end
+# a probability written the way an analyst reads it: two decimals, or
+# four when two would show nothing
+func _FtFormat(pnP)
+	nP = Float(pnP)
+	if nP >= 0.01f or StzNumbersAreEqual(nP, 0)
+		return StzValueTextXT(pnP, 2)
+	end
+	return StzValueTextXT(pnP, 4)
+end
+# CLASSES LAST, FUNCTIONS FIRST: everything after the first `class` in a
+# Ring file belongs to a class.
+
+#---------------------------------------------------------------------#
+#  THE TREE                                                            #
+#---------------------------------------------------------------------#
+
+# Draws a fault tree and computes it: the probability of the top event and the minimal cut sets, from gates and basic events.
+#
+# A fault tree says how an undesired event, the top, comes about through AND and OR gates down to
+# basic events of known probability. Read up it is a picture of causes; computed up it is the
+# probability of the top and the minimal cut sets, the smallest sets of basic events that bring the
+# top about. An AND gate multiplies its inputs and an OR gate takes one minus the product of their
+# complements, both assuming independence; where a basic event repeats under two gates that number
+# is an approximation and CutSetProbability gives the exact one. Five rules judge the tree. Not
+# here: NOT gates, voting gates, inhibit gates, transfer symbols, common-cause groups and importance
+# measures. ToCanvasXT draws the tree; the probability is written inside each basic event and its
+# name beneath.
+#
+#   receiver   o1 = new stzFaultTree("pump")
+#   example    o1.AddTop("top", "Pump fails to start")
+#              o1.AddEvent("power", "No power")
+#              o1.AddBasicXT("seized", "Motor seized", 0.05)
+#              o1.AddBasicXT("mains", "Mains out", 0.1)
+#              o1.AddBasicXT("battery", "Battery flat", 0.2)
+#              o1.Develop("top", :Or, [ "power", "seized" ])
+#              o1.Develop("power", :And, [ "mains", "battery" ])
+#              ? fabs(o1.ProbabilityOf("power") - 0.02) < 0.000001
+#              #--> 1
+#              ? fabs(o1.TopProbability() - 0.069) < 0.000001
+#              #--> 1
+#              ? @@( o1.MinimalCutSets() )
+#              #--> [ [ "seized" ], [ "mains", "battery" ] ]
+#              ? o1.GovernanceIsSound()
+#              #--> 1
+#   see        stzFaultRuleSet, stzDiagram, stzPetriNet, stzFamilyTree
+class stzFaultTree from stzDiagram
+
+	# [ [ :id, :name, :kind, :p ] ] -- kind top | event | basic | undeveloped;
+	# p is -1 until declared
+	@xEvents = []
+	# [ [ :id, :kind, :event ] ] -- the gate and the event it develops
+	@vGates = []
+	# [ [ :gate, :input ] ]
+	@vInputs = []
+	@vNotes = []
+	# what was written inside the basic events: [ id, p, x, y ]
+	@vRenderProbs = []
+
+	# Builds an empty fault tree that draws top-down with the fault notation, with a title.
+	#
+	#   pxTitle    the title of the diagram
+	#   returns    nothing; the object is built
+	#   see        AddTop, Develop
+	def init(pxTitle)
+		super.init(pxTitle)
+		this.SetNotation(StzFaultNotation())
+	end
+	# Declares the top event, the undesired event the whole tree explains.
+	#
+	#   pxId       the event's identifier, which must be new in the tree
+	#   pxName     the event's name, shown in its box
+	#   returns    the tree itself, so calls chain
+	#   warning    a second top is accepted here and refused by the rule one_top_event; an
+	#              identifier already in the tree raises an error
+	#   see        AddEvent, TopEvent
+	#@ aka  -- the events ---------------------------------------------------------
+	def AddTop(pxId, pxName)
+		this._FtAddEvent(pxId, pxName, "top", -1)
+		return this
+	end
+	# Declares an intermediate event, one that a gate develops into its causes.
+	#
+	#   pxId       the event's identifier, which must be new in the tree
+	#   pxName     the event's name, shown in its box
+	#   returns    the tree itself, so calls chain
+	#   warning    an identifier already in the tree raises an error
+	#   see        AddTop, Develop, AddBasic
+	def AddEvent(pxId, pxName)
+		this._FtAddEvent(pxId, pxName, "event", -1)
+		return this
+	end
+	# Declares a basic event, a leaf, whose probability is not known yet; AddBasicXT gives it one.
+	#
+	#   pxId       the event's identifier, which must be new in the tree
+	#   pxName     the event's name, shown beneath its circle
+	#   returns    the tree itself, so calls chain
+	#   warning    AddBasicXT(id, name, p) takes the probability as a number from 0 to 1 and raises
+	#              an error outside that range; without a probability the rule
+	#              basic_event_has_probability reports the leaf, the drawing shows a question mark
+	#              in its circle, and ProbabilityOf raises an error for it
+	#   see        AddUndeveloped, ProbabilityOf
+	#@ aka  a basic event whose probability is not yet known -- the third rule will say so
+	def AddBasic(pxId, pxName)
+		this._FtAddEvent(pxId, pxName, "basic", -1)
+		return this
+	end
+	def AddBasicXT(pxId, pxName, pxP)
+		if not IsNumber(pxP) or Float(pxP) < 0.0f or Float(pxP) > 1.0f
+			StzRaise("stzFaultTree: a probability is a number between 0 and 1, not '" + String(pxP) + "'.")
+		end
+		this._FtAddEvent(pxId, pxName, "basic", pxP)
+		return this
+	end
+	# Declares an event the analyst chose not to develop and says so, drawn as a diamond.
+	#
+	#   pxId       the event's identifier, which must be new in the tree
+	#   pxName     the event's name, shown beneath its diamond
+	#   returns    the tree itself, so calls chain
+	#   warning    it owes no probability and the rules leave it alone, but ProbabilityOf raises an
+	#              error for it
+	#   see        AddBasic, AddEvent
+	def AddUndeveloped(pxId, pxName)
+		this._FtAddEvent(pxId, pxName, "undeveloped", -1)
+		return this
+	end
+	# Adds a free note to the drawing; it is not an event of the tree.
+	#
+	#   pxId       the note's identifier
+	#   ptText     the text of the note
+	#   returns    the tree itself, so calls chain
+	#   warning    the rules and the numbers ignore a note
+	#   see        AddEvent
+	def AddNote(pxId, ptText)
+		@vNotes + (String(pxId))
+		this.AddNodeXTT(pxId, ptText, [ [:type, "note"] ])
+		return this
+	end
+	def _FtAddEvent(pxId, pxName, ptKind, pnP)
+		this._FtNoNode(pxId)
+		@xEvents + [ [:id, String(pxId)], [:name, String(pxName)], [:kind, ptKind], [:p, pnP] ]
+		this.AddNodeXTT(pxId, pxName, [ [:type, ptKind] ])
+	end
+	# Declares a gate, And or Or, not yet attached to any event.
+	#
+	#   pxId       the gate's identifier, which must be new in the tree
+	#   pxKind     And or Or, in any letter case, as a text or a symbol
+	#   returns    the tree itself, so calls chain
+	#   warning    any other kind, such as Xor, raises an error saying it is not a gate
+	#   see        Under, Feed, Develop
+	#@ aka  -- the gates ----------------------------------------------------------
+	def AddGate(pxId, pxKind)
+		this._FtNoNode(pxId)
+		xK = StzLower(ring_trim(String(pxKind)))
+		vtK = StzFaultGateKinds()
+		bK = false
+		for i = 1 to Len(vtK)
+			if vtK[i] = xK  bK = true  end
+		end
+		if not bK
+			StzRaise("stzFaultTree: '" + String(pxKind) + "' is not a gate -- And or Or.")
+		end
+		@vGates + [ [:id, String(pxId)], [:kind, xK], [:event, ""] ]
+		this.AddNodeXTT(pxId, "", [ [:type, xK] ])
+		return this
+	end
+	# Attaches a gate beneath an event, so the gate develops that event.
+	#
+	#   pxEvent    the identifier of the event to develop
+	#   pxGate     the identifier of the gate that develops it
+	#   returns    the tree itself, so calls chain
+	#   warning    an unknown event or an unknown gate raises an error; an event given two gates is
+	#              reported by the rule event_is_developed
+	#   see        Feed, Develop
+	#@ aka  Under(event, gate): the gate develops the event
+	def Under(pxEvent, pxGate)
+		if not StzIsTrue(this._FtEventIndex(pxEvent))
+			StzRaise("stzFaultTree: '" + String(pxEvent) + "' is not an event of this tree.")
+		end
+		xG = this._FtGateIndex(pxGate)
+		if xG = 0
+			StzRaise("stzFaultTree: '" + String(pxGate) + "' is not a gate of this tree.")
+		end
+		@vGates[xG][:event] = String(pxEvent)
+		this.AddEdgeXTT(pxEvent, pxGate, "", [ [:type, "develops"] ])
+		return this
+	end
+	# Makes an event an input of a gate, one of the causes the gate combines.
+	#
+	#   pxGate     the identifier of the gate
+	#   pxInput    the identifier of the event that feeds it
+	#   returns    the tree itself, so calls chain
+	#   warning    an input that is a gate raises an error, give it an event of its own; the same
+	#              event may feed several gates, which is what makes the cut sets differ from the
+	#              gate arithmetic
+	#   see        Under, Develop, InputsOf
+	#@ aka  Feed(gate, input): an event is an input of the gate. An event may feed several gates -- a repeated event -- which is why the cut sets are computed rather than read.
+	def Feed(pxGate, pxInput)
+		if not StzIsTrue(this._FtGateIndex(pxGate))
+			StzRaise("stzFaultTree: '" + String(pxGate) + "' is not a gate of this tree.")
+		end
+		if not StzIsTrue(this._FtEventIndex(pxInput))
+			if this._FtGateIndex(pxInput) > 0
+				StzRaise("stzFaultTree: a gate's input is an event -- '" + String(pxInput) +
+					"' is a gate; give it an event of its own.")
+			end
+			StzRaise("stzFaultTree: '" + String(pxInput) + "' is not an event of this tree.")
+		end
+		@vInputs + [ [:gate, String(pxGate)], [:input, String(pxInput)] ]
+		this.AddEdgeXTT(pxGate, pxInput, "", [ [:type, "feeds"] ])
+		return this
+	end
+	# Adds a gate beneath an event and feeds it a list of events, in one call.
+	#
+	#   pxEvent     the identifier of the event to develop
+	#   pxKind      And or Or
+	#   pxInputs    the identifiers of the events that feed the gate
+	#   returns     the tree itself, so calls chain
+	#   note        DevelopQ is the same call
+	#   warning     the gate is named after the event, event.gate; developing the same event twice
+	#               raises an error because that name is taken
+	#   see         AddGate, Under, Feed
+	#@ aka  Develop(event, kind, [ inputs ]): the gate is named after the event
+	def Develop(pxEvent, pxKind, pxInputs)
+		tG = String(pxEvent) + ".gate"
+		this.AddGate(tG, pxKind)
+		this.Under(pxEvent, tG)
+		for i = 1 to Len(pxInputs)
+			this.Feed(tG, pxInputs[i])
+		end
+		return this
+	end
+		def DevelopQ(pxEvent, pxKind, pxInputs)
+			return this.Develop(pxEvent, pxKind, pxInputs)
+		end
+	# Returns the events of the tree, in the order they were added.
+	#
+	#   returns    a list of hashlists with the keys id, name, kind (top, event, basic or
+	#              undeveloped) and p; p is -1 where no probability was given
+	#   see        Gates, Inputs
+	def Events
+		return @xEvents
+	end
+	# Returns the gates of the tree, in the order they were added.
+	#
+	#   returns    a list of hashlists with the keys id, kind (and or or) and event; event is empty
+	#              for a gate that develops nothing
+	#   see        Events, Inputs
+	def Gates
+		return @vGates
+	end
+	# Returns every feed of the tree, one entry per gate and input pair.
+	#
+	#   returns    a list of hashlists with the keys gate and input
+	#   see        InputsOf, Gates
+	def Inputs
+		return @vInputs
+	end
+	# Returns the identifier of the gate that develops an event.
+	#
+	#   pxEvent    the identifier of the event, without regard to case
+	#   returns    a text; empty when the event has no gate
+	#   see        InputsOf, Under
+	def GateOf(pxEvent)
+		xC = StzLower(String(pxEvent))
+		for i = 1 to Len(@vGates)
+			if StzLower(@vGates[i][:event]) = xC  return @vGates[i][:id]  end
+		end
+		return ""
+	end
+	# Returns the identifiers of the events that feed a gate, in the order added.
+	#
+	#   pxGate     the identifier of the gate, without regard to case
+	#   returns    a list of text; empty for an unknown gate
+	#   see        GateOf, Feed
+	def InputsOf(pxGate)
+		xR = []
+		xC = StzLower(String(pxGate))
+		for i = 1 to Len(@vInputs)
+			if StzLower(@vInputs[i][:gate]) = xC  xR + @vInputs[i][:input]  end
+		end
+		return xR
+	end
+	# Returns the identifier of the top event.
+	#
+	#   returns    a text; empty when no top was declared
+	#   warning    with several tops it answers the first one declared
+	#   see        AddTop, TopProbability
+	def TopEvent
+		for i = 1 to Len(@xEvents)
+			if (IsString(@xEvents[i][:kind]) and @xEvents[i][:kind] = "top")  return @xEvents[i][:id]  end
+		end
+		return ""
+	end
+	# Returns the probability of an event or a gate, computed up from the basic events.
+	#
+	#   pxId       the identifier of an event or a gate
+	#   returns    a number from 0 to 1
+	#   note       with a basic event repeated under two gates the answer is an approximation;
+	#              CutSetProbability is exact
+	#   warning    an AND gate multiplies its inputs and an OR gate takes 1 minus the product of
+	#              their complements, both assuming the inputs independent; it raises an error for a
+	#              basic event with no probability, for an undeveloped event, for an event with no
+	#              gate, for a gate with no input, for an unknown identifier and for an event among
+	#              its own causes
+	#   see        TopProbability, CutSetProbability
+	#@ aka  -- the numbers --------------------------------------------------------
+	def ProbabilityOf(pxId)
+		return this._FtProb(pxId, [])
+	end
+	def _FtProb(pxId, pxPath)
+		xC = StzLower(String(pxId))
+		for i = 1 to Len(pxPath)
+			if pxPath[i] = xC
+				StzRaise("stzFaultTree: '" + this._FtNameOf(pxId) + "' is among its own causes -- no probability.")
+			end
+		end
+		xPath = []
+		for i = 1 to Len(pxPath)  xPath + pxPath[i]  end
+		xPath + xC
+		xE = this._FtEventIndex(pxId)
+		if xE > 0
+			xK = @xEvents[xE][:kind]
+			if (IsString(xK) and xK = "basic")
+				if Float(@xEvents[xE][:p]) < 0.0f
+					StzRaise("stzFaultTree: basic event '" + @xEvents[xE][:name] + "' has no probability.")
+				end
+				return Float(@xEvents[xE][:p])
+			end
+			if (IsString(xK) and xK = "undeveloped")
+				StzRaise("stzFaultTree: '" + @xEvents[xE][:name] + "' is undeveloped -- it has no probability.")
+			end
+			tG = this.GateOf(pxId)
+			if tG = ""
+				StzRaise("stzFaultTree: '" + @xEvents[xE][:name] + "' has no gate beneath it -- no probability.")
+			end
+			return this._FtProb(tG, xPath)
+		end
+		xG = this._FtGateIndex(pxId)
+		if xG = 0
+			StzRaise("stzFaultTree: '" + String(pxId) + "' is not an event or a gate of this tree.")
+		end
+		xIn = this.InputsOf(pxId)
+		if Len(xIn) = 0
+			StzRaise("stzFaultTree: the gate '" + String(pxId) + "' has no input -- no probability.")
+		end
+		if (IsString(@vGates[xG][:kind]) and @vGates[xG][:kind] = "and")
+			xP = 1.0f
+			for i = 1 to Len(xIn)
+				xP = xP * this._FtProb(xIn[i], xPath)
+			end
+			return xP
+		end
+		xQ = 1.0f
+		for i = 1 to Len(xIn)
+			xQ = xQ * (1.0f - this._FtProb(xIn[i], xPath))
+		end
+		return 1.0f - xQ
+	end
+	# Returns the probability of the top event, computed up the tree.
+	#
+	#   returns    a number from 0 to 1
+	#   warning    it raises an error when no top is declared, and for every cause ProbabilityOf
+	#              refuses
+	#   see        ProbabilityOf, CutSetProbability, MinimalCutSets
+	def TopProbability
+		tT = this.TopEvent()
+		if tT = ""
+			StzRaise("stzFaultTree: the tree declares no top event.")
+		end
+		return this.ProbabilityOf(tT)
+	end
+	# Returns the smallest sets of basic events that bring the top event about.
+	#
+	#   returns    a list of lists of identifiers, the smallest sets first, each set in the order
+	#              its events were added
+	#   note       found by expansion: an OR unites the sets of its inputs, an AND crosses them,
+	#              then a set that holds another is dropped
+	#   warning    it raises an error when no top is declared or an event is among its own causes;
+	#              an undeveloped event or an event with no gate counts as a leaf of a set
+	#   see        CutSetProbability, TopProbability
+	#@ aka  THE MINIMAL CUT SETS of the top: the smallest sets of basic events that bring it about. Expanded down the tree -- an OR unions its inputs' sets, an AND crosses them -- then minimised: a set holding another is dropped, and duplicates fold. Each set is a list of basic ids in the order added; the sets come smallest first.
+	def MinimalCutSets
+		tT = this.TopEvent()
+		if tT = ""
+			StzRaise("stzFaultTree: the tree declares no top event.")
+		end
+		xS = this._FtCuts(tT, [])
+		return this._FtMinimise(xS)
+	end
+	# Returns the exact probability of the top event, summed over the minimal cut sets by inclusion and exclusion.
+	#
+	#   returns    a number from 0 to 1; 0 when there is no cut set
+	#   note       it differs from TopProbability when a basic event appears under two gates: 0.044
+	#              against 0.0494 for a sensor repeated under two branches
+	#   warning    it raises an error beyond twelve minimal cut sets and when no top is declared;
+	#              every basic event is taken independent of the others
+	#   see        TopProbability, MinimalCutSets
+	#@ aka  THE EXACT PROBABILITY OF THE TOP, from the minimal cut sets by inclusion and exclusion over their unions -- the one number the gate arithmetic cannot give when a basic event is repeated. Every basic is still taken independent of every other. Refused above twelve cut sets, where the subsets outrun what a picture can mean.
+	def CutSetProbability
+		xS = this.MinimalCutSets()
+		nN = Len(xS)
+		if nN = 0  return 0  end
+		if nN > 12
+			StzRaise("stzFaultTree: " + String(nN) + " minimal cut sets -- the exact sum is refused above twelve.")
+		end
+		nTot = 0.0f
+		nMax = 1
+		for i = 1 to nN  nMax = nMax * 2  end
+		for m = 1 to nMax - 1
+			xU = []
+			nK = 0
+			xB = m
+			for i = 1 to nN
+				if xB % 2 = 1
+					xU = this._FtUnion(xU, xS[i])
+					nK++
+				end
+				xB = Floor(xB / 2)
+			end
+			xP = 1.0f
+			for i = 1 to Len(xU)
+				xP = xP * this.ProbabilityOf(xU[i])
+			end
+			if nK % 2 = 1  nTot += xP  else  nTot = nTot - xP  end
+		end
+		return nTot
+	end
+	def _FtCuts(pxId, pxPath)
+		xC = StzLower(String(pxId))
+		for i = 1 to Len(pxPath)
+			if pxPath[i] = xC
+				StzRaise("stzFaultTree: '" + this._FtNameOf(pxId) + "' is among its own causes -- no cut sets.")
+			end
+		end
+		xPath = []
+		for i = 1 to Len(pxPath)  xPath + pxPath[i]  end
+		xPath + xC
+		xE = this._FtEventIndex(pxId)
+		if xE > 0
+			xK = @xEvents[xE][:kind]
+			if (IsString(xK) and xK = "basic") or (IsString(xK) and xK = "undeveloped")  return [ [ @xEvents[xE][:id] ] ]  end
+			tG = this.GateOf(pxId)
+			if tG = ""  return [ [ @xEvents[xE][:id] ] ]  end
+			return this._FtCuts(tG, xPath)
+		end
+		xG = this._FtGateIndex(pxId)
+		if xG = 0  return []  end
+		xIn = this.InputsOf(pxId)
+		if (IsString(@vGates[xG][:kind]) and @vGates[xG][:kind] = "or")
+			xR = []
+			for i = 1 to Len(xIn)
+				xVK = this._FtCuts(xIn[i], xPath)
+				for j = 1 to Len(xVK)  xR + xVK[j]  end
+			end
+			return xR
+		end
+		# AND: the cross product of the inputs' sets
+		xR = [ [] ]
+		for i = 1 to Len(xIn)
+			xVK = this._FtCuts(xIn[i], xPath)
+			xNew = []
+			for a = 1 to Len(xR)
+				for b = 1 to Len(xVK)
+					xNew + this._FtUnion(xR[a], xVK[b])
+				end
+			end
+			xR = xNew
+		end
+		return xR
+	end
+	def _FtUnion(pxA, pxB)
+		xR = []
+		for i = 1 to Len(pxA)  xR + pxA[i]  end
+		for i = 1 to Len(pxB)
+			bIn = false
+			for j = 1 to Len(xR)
+				if StzLower(String(xR[j])) = StzLower(String(pxB[i]))  bIn = true  end
+			end
+			if not bIn  xR + pxB[i]  end
+		end
+		return xR
+	end
+	def _FtContains(pxBig, pxSmall)
+		for i = 1 to Len(pxSmall)
+			bIn = false
+			for j = 1 to Len(pxBig)
+				if StzLower(String(pxBig[j])) = StzLower(String(pxSmall[i]))  bIn = true  end
+			end
+			if not bIn  return false  end
+		end
+		return true
+	end
+	def _FtMinimise(pxSets)
+		# smallest first, so a superset always meets its subset before it
+		# is kept
+		xS = []
+		for i = 1 to Len(pxSets)  xS + pxSets[i]  end
+		for i = 1 to Len(xS) - 1
+			for j = 1 to Len(xS) - i
+				if Len(xS[j]) > Len(xS[j + 1])
+					xT = xS[j]  xS[j] = xS[j + 1]  xS[j + 1] = xT
+				end
+			end
+		end
+		xR = []
+		for i = 1 to Len(xS)
+			bDrop = false
+			for j = 1 to Len(xR)
+				if StzIsTrue(this._FtContains(xS[i], xR[j]))  bDrop = true  exit  end
+			end
+			if not bDrop  xR + xS[i]  end
+		end
+		return xR
+	end
+	# Returns the tree as a plain graph that the five fault rules read.
+	#
+	#   returns    a stzGraph with the events, gates and notes as nodes carrying kind, name and p,
+	#              and the develop and feed lines as edges
+	#   see        GovernanceFindings
+	#@ aka  -- the projection the rules read --------------------------------------
+	def AsRuleGraph
+		oG = new stzGraph("fault-rules")
+		for i = 1 to Len(@xEvents)
+			xE = @xEvents[i]
+			oG.AddNode(xE[:id])
+			oG.SetNodeProperty(xE[:id], "kind", xE[:kind])
+			oG.SetNodeProperty(xE[:id], "name", xE[:name])
+			oG.SetNodeProperty(xE[:id], "p", xE[:p])
+		end
+		for i = 1 to Len(@vGates)
+			oG.AddNode(@vGates[i][:id])
+			oG.SetNodeProperty(@vGates[i][:id], "kind", @vGates[i][:kind])
+			oG.SetNodeProperty(@vGates[i][:id], "name", @vGates[i][:id])
+		end
+		for i = 1 to Len(@vNotes)
+			oG.AddNode(@vNotes[i])
+			oG.SetNodeProperty(@vNotes[i], "kind", "note")
+			oG.SetNodeProperty(@vNotes[i], "name", @vNotes[i])
+		end
+		for i = 1 to Len(@vGates)
+			if not StzIsTrue(StzIsNullValue(@vGates[i][:event])) and not StzIsTrue(oG.EdgeExists(@vGates[i][:event], @vGates[i][:id]))
+				oG.AddEdgeXTT(@vGates[i][:event], @vGates[i][:id], "", [ [:type, "develops"] ])
+			end
+		end
+		for i = 1 to Len(@vInputs)
+			if not StzIsTrue(oG.EdgeExists(@vInputs[i][:gate], @vInputs[i][:input]))
+				oG.AddEdgeXTT(@vInputs[i][:gate], @vInputs[i][:input], "", [ [:type, "feeds"] ])
+			end
+		end
+		return oG
+	end
+	# Returns what the five fault rules find wrong with the tree, warnings included.
+	#
+	#   returns    a list of findings, each a hashlist with the keys rule, where, severity and
+	#              message; empty when the tree is sound
+	#   note       CheckRules is the same call
+	#   warning    the rules are one_top_event, gate_has_two_inputs, basic_event_has_probability,
+	#              event_is_developed and no_event_causes_itself
+	#   see        GovernanceIsSound, AsRuleGraph
+	def GovernanceFindings
+		return StzFaultRuleSetQ().Check(this.AsRuleGraph())
+	end
+	# TRUE if the rules found no error; warnings do not count against it.
+	#
+	#   returns    TRUE or FALSE
+	#   warning    RulesAreSound is the same call
+	#   see        GovernanceFindings
+	#@ aka  SOUND IS NO ERROR, not no finding: this tree's rules set their severity deliberately, and a warning says the picture may stand. StzFindingsAreSound is the house's one answer; GovernanceFindings() is still every finding, warnings included, for a caller who wants them.
+	def GovernanceIsSound
+		return StzFindingsAreSound(this.GovernanceFindings())
+	end
+	def CheckRules
+		return this.GovernanceFindings()
+	end
+	def RulesAreSound
+		return this.GovernanceIsSound()
+	end
+	# Returns what the last drawing wrote inside each basic event.
+	#
+	#   returns    a list of [ id, p, x, y ] rows, p being -1 where none was declared; empty before
+	#              the first drawing
+	#   see        ProbabilityOf
+	#@ aka  -- the drawing ----------------------------------------------------------
+	def RenderProbabilities
+		return @vRenderProbs
+	end
+	# THE PROBABILITY, INSIDE THE BASIC EVENT. A leaf is read by its
+	# number; the name goes beneath. A leaf with no number shows a
+	# question mark, which is the rule's finding made visible.
+	def _DrawNodeMark(oC, pxId, pnX, pnY, pnW, pnH, xStroke, nStkW, oFont, nFsz)
+		xE = this._FtEventIndex(pxId)
+		if xE = 0  return  end
+		if not (IsString(@xEvents[xE][:kind]) and @xEvents[xE][:kind] = "basic")  return  end
+		xCx = Float(pnX) + Float(pnW) / 2.0f
+		xCy = Float(pnY) + Float(pnH) / 2.0f
+		if Len(@vRenderProbs) > 0 and @vRenderProbs[1][1] = StzLower(String(pxId))
+			@vRenderProbs = []
+		end
+		xP = @xEvents[xE][:p]
+		@vRenderProbs + [ StzLower(String(pxId)), xP, xCx, xCy ]
+		if not IsObject(oFont)  return  end
+		tT = "?"
+		if Float(xP) >= 0.0f  tT = _FtFormat(xP)  end
+		nSz = Float(nFsz) * 0.85f
+		nW = oFont.WidthOf(tT, nSz)
+		nCap = oFont.CapHeightOf(nSz)
+		oC.Flush()
+		oC.SetFont(oFont, nSz)
+		oC.FillQ(xStroke).AddText(tT, xCx - Float(nW) / 2.0f, xCy + Float(nCap) / 2.0f)
+	end
+	#-- helpers ----------------------------------------------------------------
+
+	def _FtEventIndex(pxId)
+		xC = StzLower(String(pxId))
+		for i = 1 to Len(@xEvents)
+			if StzLower(@xEvents[i][:id]) = xC  return i  end
+		end
+		return 0
+	end
+	def _FtGateIndex(pxId)
+		xC = StzLower(String(pxId))
+		for i = 1 to Len(@vGates)
+			if StzLower(@vGates[i][:id]) = xC  return i  end
+		end
+		return 0
+	end
+	def _FtNameOf(pxId)
+		xI = this._FtEventIndex(pxId)
+		if xI > 0  return @xEvents[xI][:name]  end
+		return String(pxId)
+	end
+	def _FtNoNode(pxId)
+		if this._FtEventIndex(pxId) > 0 or this._FtGateIndex(pxId) > 0
+			StzRaise("stzFaultTree: '" + String(pxId) + "' is already in this tree.")
+		end
+end
+	end
+# Holds one named check of the fault-tree governance, run over the rule graph of a tree.
+#
+# It is a graph rule filed under the fault domain. The five rules the library ships are built by
+# stzFaultRuleSet and applied through the tree's GovernanceFindings; a rule of your own can be added
+# to a set the same way.
+#
+#   receiver   o1 = new stzFaultRule("my_rule")
+#   example    ? o1.Name()
+#              #--> my_rule
+#              ? o1.Domain()
+#              #--> fault
+#   see        stzFaultRuleSet, stzFaultTree, stzGraphRule
+class stzFaultRule from stzGraphRule
+	# Builds a named rule of the fault-tree governance, filed under the fault domain.
+	#
+	#   pxName     the rule's name, such as one_top_event
+	#   returns    nothing; the object is built
+	#   see        stzFaultRuleSet, stzFaultTree
+	def init(pxName)
+		super.init(pxName)
+		this.SetDomainQ("fault")
+end
+	end
+# Holds the five rules a fault tree is judged by: one top, gates with two inputs, leaves with a probability, developed events, no event its own cause.
+#
+# Check takes the rule graph of a tree (AsRuleGraph) and answers the findings. A tree asks for this
+# through its own GovernanceFindings, so a rule set is built by hand only to add a rule of your own
+# or to run the rules on a graph.
+#
+#   receiver   o1 = new stzFaultRuleSet()
+#   example    ? o1.Name()
+#              #--> fault-governance
+#              ? o1.NumberOfRules()
+#              #--> 5
+#              ? o1.RuleNames()[1]
+#              #--> one_top_event
+#   see        stzFaultRule, stzFaultTree, stzGraphRuleSet
+class stzFaultRuleSet from stzGraphRuleSet
+	# Builds the fault-tree governance, the set of five rules a fault tree is judged by.
+	#
+	#   returns    nothing; the object is built
+	#   warning    the rules are one_top_event, gate_has_two_inputs, basic_event_has_probability,
+	#              event_is_developed and no_event_causes_itself, in that order
+	#   see        stzFaultRule, StzFaultRuleSetQ, GovernanceFindings
+	def init
+		super.init("fault-governance")
+		this.SetDomainQ("fault")
+		_StzAddFaultRules(this)
+	end
+end

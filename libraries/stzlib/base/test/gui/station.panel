@@ -1,0 +1,53 @@
+-- station.panel -- one step at a wiring station: the step, the verdict, and
+-- an empty box named picture, whose rectangle the program draws into.
+
+DEFINE PANEL station (
+  SIZE [960, 640],
+  DIRECTION column,
+  FONT "app",
+  BACKGROUND "#f4f6f8",
+  PADDING 20,
+  GAP 14,
+  CHILDREN [top, picture, verdict]
+) RATIONALE "What the operator looks at while laying one wire."
+
+DEFINE BOX top (
+  DIRECTION row,
+  HEIGHT 40,
+  GAP 24,
+  CHILDREN [step, order]
+) RATIONALE "Where we are in the work."
+
+DEFINE TEXT step (
+  CONTENT "Step {step_no} of {steps}: {instruction}",
+  SIZE 24,
+  COLOR "#1c2733",
+  ROLE heading
+) RATIONALE "The one thing to do now."
+
+DEFINE TEXT order (
+  CONTENT "Harness {harness}",
+  SIZE 16,
+  COLOR "#5b6b7b"
+) RATIONALE "Which piece is on the board."
+
+DEFINE BOX picture (
+  HEIGHT fill,
+  BACKGROUND "#ffffff",
+  ROLE image,
+  LABEL "The board, with the wire to lay"
+) RATIONALE "Left empty on purpose: the program draws the board here."
+
+DEFINE BOX verdict (
+  HEIGHT 64,
+  PADDING 16,
+  BACKGROUND "#5b6b7b",
+  CHILDREN [verdict_text]
+) RATIONALE "The answer, readable from across the station."
+
+DEFINE TEXT verdict_text (
+  CONTENT "{verdict}",
+  SIZE 24,
+  COLOR "#ffffff",
+  ROLE status
+) RATIONALE "Pass or fail, and where."

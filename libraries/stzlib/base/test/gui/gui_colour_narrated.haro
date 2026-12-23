@@ -1,0 +1,151 @@
+load "../../stzBase.ring"
+
+# G6, first step -- a colour field names a meaning, and the theme answers.
+#
+#     BACKGROUND danger.surface      COLOR on_danger
+#
+# WHAT IS AT RISK. A colour that is wrong looks like a colour that was chosen.
+# So each refusal here has its accepted sibling, and the last scene reads the
+# PAINTED pixels: that a name reached the RCSS does not show it was painted.
+
+$nPass = 0
+$nFail = 0
+
+? "-- 1. A name resolves through the theme, in both projections --"
+oDoc = ColOne("BACKGROUND danger.surface")
+ColChk("a colour name is clean, and raises no warning", StzIsTrue(oDoc.IsClean()) and Len(oDoc.Diagnostics()) = 0)
+tLight = StzThemeQ("light").StepOf("danger", "surface")
+tDark = StzThemeQ("dark").StepOf("danger", "surface")
+ColChk("the default theme is light", oDoc.Theme() = "light" and ColHolds(oDoc.ToRml(), "background: " + tLight))
+ColChk("the web projection carries the same colour", ColHolds(oDoc.ToHtml(), "background: " + tLight))
+oDoc.UseTheme("dark")
+ColChk("the same document in the dark theme carries the dark colour", ColHolds(oDoc.ToRml(), "background: " + tDark))
+ColChk("...in both projections", ColHolds(oDoc.ToHtml(), "background: " + tDark))
+ColChk("...and no longer the light one", tLight != tDark and not ColHolds(oDoc.ToRml(), tLight))
+ColChk("a role alone, and the pair of its solid", ColHolds(ColOne("BACKGROUND danger").ToRml(), StzThemeQ("light").ColorOf("danger")) and
+	ColHolds(ColOne("BACKGROUND on_danger").ToRml(), StzThemeQ("light").OnColorOf("danger")))
+nResolved = 0
+vRoles = StzThemeRoles()
+for i = 1 to Len(vRoles)
+	vSteps = StzUiColourSteps()
+	for j = 1 to 4
+		tName = Lower(vRoles[i]) + "." + vSteps[j]
+		if StzIsTrue(StzUiIsColourName(tName)) and StzIsTrue(StzUiIsColourLiteral(StzUiColourOf(tName, "light"))) and
+		   StzIsTrue(StzUiIsColourLiteral(StzUiColourOf(tName, "dark")))
+			nResolved++
+		end
+	end
+end
+ColChk("seven roles at four steps all answer a colour, in both themes", nResolved = 28)
+
+? ""
+? "-- 2. What is refused, and what the message says to write --"
+vBad = [ '"dangr.surface"', 'dangr.surface', 'danger.surfce', 'danger.surface.deep', 'background.surface', 'on_background',
+	'"red"', '"#12345"', '"#12345g"', '12', '[ danger ]' ]
+nRefused = 0
+for i = 1 to Len(vBad)
+	oBad = ColOne("BACKGROUND " + vBad[i])
+	if ColCount(oBad, "UNREADABLE_COLOUR") = 1 and not StzIsTrue(oBad.IsClean())
+		nRefused++
+	else
+		? "    accepted: " + vBad[i] + "  " + oBad.Report()
+	end
+end
+ColChk("eleven unreadable colours, each refused once", nRefused = 11)
+ColChk("a capital is refused, with the spelling to use", ColHolds(ColOne("BACKGROUND danger.Surface").Report(), "danger.surface"))
+ColChk("a quoted name is refused, with the spelling to use", ColHolds(ColOne('BACKGROUND "danger.surface"').Report(), "without the quotes"))
+ColChk("a dot with nothing after it is refused", not StzIsTrue(ColOne("BACKGROUND danger.").IsClean()))
+ColChk("COLOR is judged as BACKGROUND is", ColCount(new stzUiDocument('DEFINE PANEL p ( CHILDREN [t] ) RATIONALE "x"' + Char(10) +
+	'DEFINE TEXT t ( CONTENT "a", COLOR dangr.text ) RATIONALE "y"'), "UNREADABLE_COLOUR") = 1)
+ColChk("a dotted name is refused where it means nothing", ColCount(new stzUiDocument('DEFINE PANEL p ( CHILDREN [a.b] ) RATIONALE "x"'),
+	"MISPLACED_REFERENCE") = 1)
+nThemes = 0
+try
+	oDoc.UseTheme("drak")
+catch
+	nThemes = 1
+end
+ColChk("a theme that does not exist is refused, and the choice is kept", nThemes = 1 and oDoc.Theme() = "dark")
+
+? ""
+? "-- 3. A colour code still works, with a warning --"
+oLit = ColOne('BACKGROUND "#1b3a5c"')
+ColChk("a code is clean and warned about", StzIsTrue(oLit.IsClean()) and ColCount(oLit, "LITERAL_COLOUR") = 1)
+ColChk("...and goes through as written", ColHolds(oLit.ToRml(), "background: #1b3a5c"))
+ColChk("the short form and the form with transparency are codes too", StzIsTrue(ColOne('BACKGROUND "#fff"').IsClean()) and
+	StzIsTrue(ColOne('BACKGROUND "#11223344"').IsClean()))
+
+? ""
+? "-- 4. The document, printed and read again --"
+oAlarm = new stzUiDocument("alarm.panel")
+if not StzIsTrue(oAlarm.IsClean())
+	? oAlarm.Report()
+end
+ColChk("a screen with no colour code raises nothing", StzIsTrue(oAlarm.IsClean()) and Len(oAlarm.Diagnostics()) = 0)
+tPrint = oAlarm.ToText()
+oAgain = new stzUiDocument(tPrint)
+ColChk("it prints and reads back to the same text", oAgain.ToText() = tPrint and ColHolds(tPrint, "BACKGROUND danger.surface"))
+
+? ""
+? "-- 5. The pixels --"
+if StzIsTrue(StzGuiAvailable()) and StzIsTrue(StzGraphicsDevice())
+	oAlarm.UseFont("../gpu/fixtures/amiri_arabic_subset.ttf")
+	oAlarm.UseTheme("light")
+	ColChk("light: the box is painted in the theme's danger surface", ColPainted(oAlarm) = Upper(tLight))
+	oAlarm.UseTheme("dark")
+	ColChk("dark: the same box is painted in the other colour", ColPainted(oAlarm) = Upper(tDark))
+else
+	? "  SKIPPED: no layout engine or no graphics device, so no pixel was read"
+end
+
+? ""
+? String($nPass) + " ok, " + String($nFail) + " failed"
+Shutdown($nFail)
+
+func ColOne(tField)
+	return new stzUiDocument('DEFINE PANEL p ( SIZE [90, 60], CHILDREN [b] ) RATIONALE "x"' + Char(10) +
+		'DEFINE BOX b ( HEIGHT 20, ' + tField + ' ) RATIONALE "y"')
+end
+
+func ColHolds(tAll, tPart)
+	return StzFindFirst(tPart, tAll) > 0
+end
+
+func ColCount(oD, tCode)
+	nFound = 0
+	vD = oD.Diagnostics()
+	for i = 1 to Len(vD)
+		if vD[i][:code] = tCode
+			nFound++
+		end
+	end
+	return nFound
+end
+
+# the colour of one pixel of stop_row, near its right edge where no text is
+func ColPainted(oD)
+	oP = oD.ToPanel()
+	oC = new stzCanvas(oP.Width(), oP.Height())
+	oP.DrawInto(oC)
+	xPix = oC.ToPixels()
+	vB = oP.BoxOf("stop_row")
+	nX = Integer(vB[1]) + Integer(vB[3]) - 10
+	nY = Integer(vB[2]) + 10
+	nAt = (nY * oP.Width() + nX) * 4
+	tHex = "#"
+	for i = 1 to 3
+		tHex += Right("0" + Hex(Ascii(xPix[nAt + i])), 2)
+	end
+	oP.Free()
+	return Upper(tHex)
+end
+
+func ColChk(tLabel, bOk)
+	if bOk
+		$nPass++
+		? "  [OK] " + tLabel
+	else
+		$nFail++
+		? "  [FAIL] " + tLabel
+	end
+end

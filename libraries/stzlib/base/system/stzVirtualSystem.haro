@@ -58,6 +58,7 @@ class stzVirtualOperation from stzObject
 	@xParams = []
 	@tActor = "human"
 	@tIntent = ""
+	@tCaller = ""		# the agent acting when the operation was made, whatever name it goes by
 
 	# Builds one change as an object: a type and its parameters, to be rehearsed in a twin or committed through a bridge.
 	#
@@ -68,6 +69,7 @@ class stzVirtualOperation from stzObject
 	#   see        Type, Param, Describe
 	def init(pxType, pxParams)
 		@tType = StzLower(ring_trim("" + pxType))
+		@tCaller = "" + $tStzCaller
 		if IsList(pxParams)
 			@xParams = pxParams
 		end
@@ -106,6 +108,13 @@ class stzVirtualOperation from stzObject
 	#   see        SetActor, Intent
 	def Actor
 		return @tActor
+	end
+	# Returns the agent that was acting when the operation was made, whatever name SetActor gave it.
+	#
+	#   returns    a text; empty when no agent was acting, as when a person's code made it
+	#   see        Actor
+	def Caller
+		return @tCaller
 	end
 	# Sets who proposed the operation, which the history then shows.
 	#
@@ -364,6 +373,9 @@ class stzUpdatePlan from stzObject
 	@vStates = []		# [ key, state, path ]: what each path the plan touches is expected to hold now
 	@vStatus = []		# one text an operation: "", begun or ended
 	@tRecordPath = ""
+	@oDesk = ""			# the stzApprovalDesk this plan was told to answer to
+	@tForm = ""			# the approval given, dropped at the first Execute
+	@tFormSig = ""
 
 	# Builds a plan from rehearsed operations and the bridge that would commit them; nothing is committed until Execute.
 	#
@@ -785,12 +797,57 @@ class stzUpdatePlan from stzObject
 		return this
 	end
 
+	# Makes this plan commit only with a person's signed approval of it, whoever executes it.
+	#
+	#   poDesk     the stzApprovalDesk that knows the approvers
+	#   returns    the plan itself, so calls chain
+	#   note       StzRequirePlanApproval asks the same of every plan of an agent
+	#   see        ApprovalForm, GiveApproval
+	def RequireApprovalFrom(poDesk)
+		if not IsObject(poDesk)
+			StzRaise("stzUpdatePlan.RequireApprovalFrom: give a stzApprovalDesk.")
+		end
+		@oDesk = poDesk
+		return this
+	end
+
+	# Returns the text a person reads and signs to approve this plan as it is now, once.
+	#
+	#   ptApprover   the name the person is registered under at the desk
+	#   pnMinutes    how long the approval is valid for
+	#   returns      a text: the approver, an id, the end in seconds since 1970, the executor, each
+	#                operation with the digest of its arguments, and the state of each file read
+	#   note         anything done to the plan afterwards, or to a file it names, makes the approval void
+	#   see          GiveApproval, StatesRead
+	def ApprovalForm(ptApprover, pnMinutes)
+		tWho = StzLower(ring_trim("" + ptApprover))
+		if tWho = "" or StzApprovalLine(tWho) != tWho
+			StzRaise("stzUpdatePlan.ApprovalForm: name the approver as registered at the desk.")
+		end
+		return this._FormFor(tWho, StzLower(StzEngineCryptoRandomHex(16)), ApprovalNow() + Floor(pnMinutes * 60))
+	end
+
+	# Hands the plan the form a person signed; the next Execute judges it and uses it up.
+	#
+	#   ptForm     the text ApprovalForm returned, unchanged
+	#   ptSig      the person's ES256 signature of that text
+	#   returns    the plan itself, so calls chain
+	#   note       it is good for one Execute, whatever that one commits
+	#   see        ApprovalForm, Execute
+	def GiveApproval(ptForm, ptSig)
+		@tForm = "" + ptForm
+		@tFormSig = "" + ptSig
+		return this
+	end
+
 	# Commits every active operation through the bridge after its gates, and returns a summary with the log.
 	#
 	#   returns    a list [ [ committed, n ], [ skipped, n ], [ log, rows ] ], each row [ index,
 	#              status, text ] with a status COMMITTED, FAILED, REJECTED, REFUSED-BY-SCOPE,
 	#              REFUSED-BY-TARGET, REFUSED-BY-GOVERNANCE, REFUSED-BY-REVERSIBILITY,
-	#              REFUSED-BY-STALE-READ, ALREADY-COMMITTED, SETTLED-AS-COMMITTED or UNCERTAIN
+	#              REFUSED-BY-STALE-READ, ALREADY-COMMITTED, SETTLED-AS-COMMITTED or UNCERTAIN;
+	#              a plan refused whole has one row of index 0, REFUSED-BY-GOVERNANCE or
+	#              REFUSED-BY-APPROVAL
 	#   note       refusals reach the security ledger as scope.refused, capability.refused,
 	#              posture.refused, reversibility.refused, stale.refused and commit.uncertain; an
 	#              operation whose file changed since the twin read it is refused, so mirror it and
@@ -820,6 +877,17 @@ class stzUpdatePlan from stzObject
 					[ "log", [ [ 0, "REFUSED-BY-GOVERNANCE", @oGov.Why() ] ] ]
 				]
 			end
+		end
+		# APPROVAL (RADAR-NOCA-01 (c)): asked before the first operation, so a plan never crosses in part
+		tNoYes = this._ApprovalRefusal()
+		if tNoYes != ""
+			StzNoteRefusal("approval.refused", this._ActorName(),
+				"plan:" + SubStr(this._Print(), 1, 12), tNoYes)
+			return [
+				[ "committed", 0 ],
+				[ "skipped", Len(@xOps) ],
+				[ "log", [ [ 0, "REFUSED-BY-APPROVAL", tNoYes ] ] ]
+			]
 		end
 		nN = Len(@xOps)
 		for i = 1 to nN
@@ -957,6 +1025,138 @@ class stzUpdatePlan from stzObject
 			[ "skipped", nSkipped ],
 			[ "log", vLog ]
 		]
+	end
+
+	#-- the approval -----------------------------------------------------
+
+	# Who made this plan: the agent acting now, the authors its operations name, and the agents that made them.
+	def _Makers
+		vOut = [ StzLower(ring_trim("" + $tStzCaller)) ]
+		nN = Len(@xOps)
+		for i = 1 to nN
+			vOut + StzLower(ring_trim(@xOps[i].Actor()))
+			vOut + StzLower(ring_trim(@xOps[i].Caller()))
+		end
+		return vOut
+	end
+
+	# Why this plan may not start, or "". An approval that was given is used up here, whatever the answer.
+	def _ApprovalRefusal
+		oJudge = @oDesk
+		if not IsObject(oJudge)
+			vNames = this._Makers()
+			if IsObject(@oExecutor)
+				vNames + StzLower(ring_trim("" + @oExecutor.Name()))
+			end
+			nAt = StzApprovalDeskIndex(vNames)
+			if nAt = 0
+				return ""
+			end
+			oJudge = $vStzApprovalDesks[nAt][2]
+		end
+		if not this._HasWorkLeft()
+			return ""
+		end
+		tForm = @tForm
+		tSig = @tFormSig
+		@tForm = ""
+		@tFormSig = ""
+		if tForm = ""
+			return "this plan needs a person's approval and has none (ApprovalForm, then GiveApproval)"
+		end
+		tWhy = oJudge.Refusal(tForm, tSig)
+		if tWhy != ""
+			return tWhy
+		end
+		vHead = StzApprovalFormHead(tForm)
+		# the signature is good: from here the approval is spent, also when the plan is refused
+		if oJudge.Use(vHead[2]) != 1
+			return "this approval was used before, or its use cannot be recorded"
+		end
+		if PiaInList(this._Makers(), vHead[1])
+			return "'" + vHead[1] + "' cannot approve a plan of their own"
+		end
+		if this._FormFor(vHead[1], vHead[2], vHead[3]) != tForm
+			return "the approval is for another plan, or this one changed since"
+		end
+		tMoved = this._MovedSinceRead()
+		if tMoved != ""
+			return "'" + tMoved + "' changed since the plan read it: mirror it, rehearse and ask again"
+		end
+		StzNoteGrant("approval.used", vHead[1], "plan:" + SubStr(this._Print(), 1, 12))
+		return ""
+	end
+
+	def _HasWorkLeft
+		nN = Len(@xOps)
+		for i = 1 to nN
+			if @vStatus[i] != "ended" and not this.IsRejected(i)
+				return true
+			end
+		end
+		return false
+	end
+
+	# The first path that no longer holds what the plan read, or "". The paths of an operation left open are for
+	# Execute to settle.
+	def _MovedSinceRead
+		tOpen = Char(10)
+		nN = Len(@xOps)
+		for i = 1 to nN
+			if @vStatus[i] = "begun"
+				vKeys = this._KeysOf(@xOps[i])
+				nK = Len(vKeys)
+				for j = 1 to nK
+					tOpen += vKeys[j] + Char(10)
+				end
+			end
+		end
+		nN = Len(@vStates)
+		for i = 1 to nN
+			if StzFindFirst(Char(10) + @vStates[i][1] + Char(10), tOpen) = 0
+				if @oBridge.RealStateOf(@vStates[i][3]) != @vStates[i][2]
+					return @vStates[i][3]
+				end
+			end
+		end
+		return ""
+	end
+
+	# The form of this plan as it is now. It is compared whole with the one signed, so every line of it is checked.
+	def _FormFor(ptApprover, ptId, pnUntil)
+		tOut = StzApprovalFormTitle() + Char(10) +
+			"approver: " + ptApprover + Char(10) +
+			"id: " + ptId + Char(10) +
+			"until: " + String(pnUntil) + Char(10) +
+			"executor: " + StzApprovalLine(this._ActorName()) + Char(10) +
+			"plan: sha256:" + this._Print() + Char(10)
+		nN = Len(@xOps)
+		for i = 1 to nN
+			tHow = "do"
+			if this.IsRejected(i)
+				tHow = "NOT"
+			elseif @vStatus[i] = "ended"
+				tHow = "done"
+			elseif @vStatus[i] = "begun"
+				tHow = "open"
+			end
+			tOut += String(i) + ". " + tHow + ": " + StzApprovalLine(@xOps[i].Describe()) +
+				" by " + StzApprovalLine("" + @xOps[i].Actor())
+			if @xOps[i].Caller() != "" and StzLower(@xOps[i].Caller()) != StzLower("" + @xOps[i].Actor())
+				tOut += ", made by " + StzApprovalLine(@xOps[i].Caller())
+			end
+			tOut += Char(10)
+			vP = @xOps[i].Params()
+			nP = Len(vP)
+			for j = 1 to nP
+				tOut += "   " + StzApprovalLine("" + vP[j][1]) + " sha256:" + StzEngineCryptoSha256("" + vP[j][2]) + Char(10)
+			end
+		end
+		nN = Len(@vStates)
+		for i = 1 to nN
+			tOut += "read " + StzApprovalLine(@vStates[i][3]) + " = " + StzApprovalLine(@vStates[i][2]) + Char(10)
+		end
+		return tOut
 	end
 
 	#-- the states of the paths, and the record --------------------------

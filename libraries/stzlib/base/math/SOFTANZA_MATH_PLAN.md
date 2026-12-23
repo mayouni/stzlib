@@ -1512,12 +1512,57 @@ are that desk's:
     StzEngineOdeFree(h)
 
 The face is `base/math/stzOdeSolver.haro`: formulas and names in, a solve, the
-values at any time, the steps, and the largest defect, which the face computes
-from `DerivativeAt` and the tape's own value of f -- two paths that share no
-code. The guard is written first and frozen before the crate runs under it:
-the harmonic oscillator's energy over 1,000 periods against its closed form,
-exponential decay and the logistic equation against theirs, a stiff problem
-against a published table, and the defect.
+values at any time, the steps, and the largest defect. The guard is written
+first and frozen before the crate runs under it.
+
+**The guard and the face, written 2026-12-23, frozen before any engine code**:
+`base/test/math/ode_narrated.haro` (23 checks in six scenes) and its oracle
+`_gen_ode_reference.py`. The TRUTHS are closed forms (exponential decay to
+t = 5, the harmonic oscillator for 1,000 periods with its energy 1/2, the
+logistic curve to t = 10) and, for the stiff problem (Robertson's chemistry to
+t = 0.4), SciPy's Radau at rtol 1e-12, an implicit method sharing nothing with
+Dormand-Prince: (0.985172113860988, 3.386395378974919e-5, 0.01479402218522028).
+The table first named here is replaced by that run, because no digits were
+read from a printed table. The BOUNDS are sized on SciPy's RK45 at the same
+tolerances, a hundred times its error rounded up. The defect is the engine's
+own figure AND this guard's, by another route: the continuous extension's
+derivative against the tape's value of f at chosen times. A solution checked
+against the wrong equation (the decay against y' = -2y) shows a defect of 0.5,
+fifty thousand times the bound. The face is NOT loaded by stzBase until the
+engine has its calls; a dry run of the guard stops at the first one, passing
+nothing (exit 1), as it must. The face takes its options by NAMED ARGUMENTS,
+`Solve([ 1 ], From: 0, To: 5)`, `SetTolerances(Relative: ..., Absolute: ...)`,
+by stzlib-general's SYMBOLS_TO_NAMES.md.
+
+**The engine's contract, eight calls** (RUST-ODE-SEAM-01, updated: the defect is
+substance, so the engine computes it, and a refused solve says why):
+
+    StzEngineOdeSolve(vnPrograms, vfY0, fT0, fT1, fRtol, fAtol, nMaxSteps) -> a solution handle, 0 when refused
+    StzEngineOdeWhy()                     -> why the last solve was refused, a text
+    StzEngineOdeSteps(h)                  -> the accepted steps
+    StzEngineOdeTimes(h)                  -> the times of the accepted steps, t0 first and t1 last
+    StzEngineOdeAt(h, fT)                 -> y(t) from the continuous extension, t in [t0, t1]
+    StzEngineOdeDerivativeAt(h, fT)       -> y'(t) from the same extension
+    StzEngineOdeLargestDefect(h)          -> the largest scaled defect over the steps' midpoints
+    StzEngineOdeFree(h)
+
+- **The method**: Dormand-Prince 5(4), the 1980 tableau, first-same-as-last; the
+  step advances with the order-5 solution and the error estimate is its
+  difference from the order-4 one.
+- **The error norm and the control**: the root mean square over the
+  components of e_i / (atol + rtol * max(|y_i|, |y_new_i|)); a step is accepted
+  when it is at most 1; the next step is h * min(10, max(0.2, 0.9 * err^(-1/5)));
+  the first step is chosen as Hairer and Wanner choose it (SciPy's
+  `select_initial_step`), so the step counts the guard bounds are comparable.
+- **The continuous extension**: the order-4 interpolant of Dormand-Prince
+  (Shampine's, the one SciPy's RK45 keeps), stored per accepted step;
+  OdeDerivativeAt differentiates the same polynomial.
+- **The defect**: at the midpoint of every accepted step, the largest over the
+  components of |y'(t) - f(t, y(t))| / (|f_i(t, y(t))| + atol).
+- **The refusals**, each a 0 handle and a reason from OdeWhy: the step limit
+  reached ("stopped after N steps at t = x"), a step smaller than the spacing of
+  floats at t, a right-hand side that is not finite, a start of the wrong length,
+  an interval that does not run forward, a program that is not a tape.
 
 ### M8 -- A check of a composed formula (RADAR-TYPEDCOMPOSE-01, adapted 2026-12-15)
 

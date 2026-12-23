@@ -13585,7 +13585,7 @@ class stzDiagram from stzGraph
 				return [ vAout, [ xAbx, xAby ], [ xAtx, xAty ] ]
 			end
 			xArem = Float(xArem) - Float(nAseg)
-			xAi -= 2
+			xAi = xAi - 2
 		end
 		return [ pxFlat, [ pxFlat[1], pxFlat[2] ], [ xAtx, xAty ] ]
 	end

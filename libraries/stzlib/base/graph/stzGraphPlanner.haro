@@ -2488,7 +2488,7 @@ class stzGraphPlanner from stzObject
 			if tDirection = "minimize"
 				nCost += nWeight * xValue
 			else
-				nCost -= nWeight * xValue
+				nCost = nCost - (nWeight * xValue)
 			end
 		end
 		

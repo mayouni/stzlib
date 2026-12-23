@@ -1,0 +1,32 @@
+-- alarm.panel -- a screen with no colour code in it: every colour is a name
+-- the theme answers.
+
+DEFINE PANEL alarm (
+  SIZE [640, 360],
+  DIRECTION column,
+  FONT "app",
+  BACKGROUND background,
+  PADDING 24,
+  GAP 14,
+  CHILDREN [ok_row, warn_row, stop_row, info_row, actions]
+) RATIONALE "The state of four machines, readable in every theme."
+
+DEFINE STYLE row ( HEIGHT 48, PADDING 13 ) RATIONALE "One machine, one line."
+
+DEFINE BOX ok_row ( STYLE row, BACKGROUND success.surface, CHILDREN [ok_text] ) RATIONALE "Running."
+DEFINE TEXT ok_text ( CONTENT "Line 1 is running", SIZE 17, COLOR success.text ) RATIONALE "Running."
+
+DEFINE BOX warn_row ( STYLE row, BACKGROUND warning.surface, CHILDREN [warn_text] ) RATIONALE "Watch it."
+DEFINE TEXT warn_text ( CONTENT "Line 2 is low on tape", SIZE 17, COLOR warning.text ) RATIONALE "Watch it."
+
+DEFINE BOX stop_row ( STYLE row, BACKGROUND danger.surface, CHILDREN [stop_text] ) RATIONALE "Stopped."
+DEFINE TEXT stop_text ( CONTENT "Line 3 has stopped", SIZE 17, COLOR danger.text ) RATIONALE "Stopped."
+
+DEFINE BOX info_row ( STYLE row, BACKGROUND muted.surface, CHILDREN [info_text] ) RATIONALE "Idle on purpose."
+DEFINE TEXT info_text ( CONTENT "Line 4 is switched off", SIZE 17, COLOR muted.text ) RATIONALE "Idle on purpose."
+
+DEFINE BOX actions ( DIRECTION row, HEIGHT 48, GAP 14, CHILDREN [call, wait] ) RATIONALE "What a person can do."
+DEFINE BOX call ( WIDTH 200, PADDING 13, BACKGROUND danger.solid, FOCUSABLE yes, ROLE button, CHILDREN [call_text] ) RATIONALE "The act."
+DEFINE TEXT call_text ( CONTENT "Call the technician", SIZE 17, COLOR on_danger ) RATIONALE "Its name."
+DEFINE BOX wait ( WIDTH 140, PADDING 13, BACKGROUND neutral.solid, FOCUSABLE yes, ROLE button, CHILDREN [wait_text] ) RATIONALE "The way back."
+DEFINE TEXT wait_text ( CONTENT "Wait", SIZE 17, COLOR on_neutral ) RATIONALE "Its name."

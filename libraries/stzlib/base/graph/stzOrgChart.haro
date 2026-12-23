@@ -3,40 +3,40 @@
 #  All loop variables uniquely named to avoid collisions
 #=====================================================
 
-$aOrgColors = [
+$vOrgColors = [
 
-    :board = "gold",
-    :executive = "gold",      # Lighter gold
-    :management = "blue+",      # Mid-blue
-    :staff = "green-",          # Green
-    :operations = "blue",
-    :treasury = "green",
-    :risk = "orange",
-    :audit = "purple",
-    :hr = "pink",
-    :it = "cyan",
-    :sales = "blue",
-    :engineering = "green-",
-    :focus = "magenta+"
+    [:board, "gold"],
+    [:executive, "gold"],      # Lighter gold
+    [:management, "blue+"],      # Mid-blue
+    [:staff, "green-"],          # Green
+    [:operations, "blue"],
+    [:treasury, "green"],
+    [:risk, "orange"],
+    [:audit, "purple"],
+    [:hr, "pink"],
+    [:it, "cyan"],
+    [:sales, "blue"],
+    [:engineering, "green-"],
+    [:focus, "magenta+"]
 ]
 
-$acOrgChartDefaultValidators = ["bceao", "sod", "soc", "vacancy", "succession"]
+$vtOrgChartDefaultValidators = ["bceao", "sod", "soc", "vacancy", "succession"]
 
-func StzOrgChartDefaultValidators()
-	return $acOrgChartDefaultValidators
-
-	func OrgChartDefaultValidators()
+func StzOrgChartDefaultValidators
+	return $vtOrgChartDefaultValidators
+end
+	func OrgChartDefaultValidators
 		return StzOrgChartDefaultValidators()
-
-	func DefaultOrgChartValidators()
+	end
+	func DefaultOrgChartValidators
 		return StzOrgChartDefaultValidators()
-
-func IsStzOrgChart(pObj)
-	if isObject(pObj) and classname(pObj) = "stzorgchart"
+	end
+func IsStzOrgChart(pxObj)
+	if IsObject(pxObj) and ClassName(pxObj) = "stzorgchart"
 		return 1
-	ok
+	end
 	return 0
-
+end
 # THE ORG CHART'S NOTATION -- DN1, the first real domain profile.
 #
 # The profile lives HERE, beside the model it speaks for, and registers
@@ -61,33 +61,33 @@ func IsStzOrgChart(pObj)
 # The editor inherits the floor at the gesture: dragging a reporting
 # line onto a position that has a supervisor is refused before the
 # model hears about it, with no editor code knowing what an org is.
-func StzOrgChartNotation()
-	_o_ = StzNotation("orgchart")
-	if _o_.Name_() = "orgchart"  return _o_  ok
-	_o_ = new stzNotation("orgchart")
-	_o_.AddKind("position", "box")
-	_o_.AddKind("executive", "box")
-	_o_.AddKind("management", "box")
-	_o_.AddKind("staff", "box")
-	_o_.Forbid(:SelfLink,
+func StzOrgChartNotation
+	xO = stzNotation("orgchart")
+	if xO.Name_() = "orgchart"  return xO  end
+	xO = new stzNotation("orgchart")
+	xO.AddKind("position", "box")
+	xO.AddKind("executive", "box")
+	xO.AddKind("management", "box")
+	xO.AddKind("staff", "box")
+	xO.Forbid(:selflink,
 		"a position cannot report to itself. If the intent is that it " +
 		"reports to nobody, leave it unconnected: roots are how boards " +
 		"are drawn.")
-	_o_.Forbid(:SecondParent,
+	xO.Forbid(:secondparent,
 		"a position reports to ONE supervisor. For dotted-line or " +
 		"matrix reporting, model the second relation as its own edge " +
 		"kind when DN grows one -- a second solid line states a second " +
 		"boss, and the chart would be asserting it.")
-	_o_.Forbid(:Cycle,
+	xO.Forbid(:cycle,
 		"reporting lines flow one way. This link would make a position " +
 		"an indirect supervisor of its own supervisor, and the chart " +
 		"would have no top.")
-	StzRegisterNotation(_o_)
-	return _o_
-
-	func OrgChartNotation()
+	StzRegisterNotation(xO)
+	return xO
+end
+	func OrgChartNotation
 		return StzOrgChartNotation()
-
+	end
 # Models an organisation as positions, people and departments, draws its reporting lines, and checks them against governance rules.
 #
 # An org chart is a diagram whose nodes are positions and whose edges run from supervisor to
@@ -105,37 +105,37 @@ func StzOrgChartNotation()
 #   see        stzDiagram, stzGraph, stzOrgChartReporter, stzOrgChartSimulation
 class stzOrgChart from stzDiagram
 
-	@aPositions = []
-	@aPeople = []
-	@aDepartments = []
+	@vPositions = []
+	@vPeople = []
+	@vDepartments = []
 
-	@vtValidators = $acOrgChartDefaultValidators
+	@vtValidators = $vtOrgChartDefaultValidators
 
 	# Rule-base sources loaded via LoadRuleBase (file path, profile
 	# name, or rule-base object). Consumed by the future rule-eval
 	# engine; for now this is just a recorded list.
-	@aRuleBases = []
+	@vRuleBases = []
 
 	# Builds an empty org chart named by its title, kept in lowercase as the id, under the org chart layout preset and notation.
 	#
-	#   pcTitle    The chart name, as text without spaces or line breaks
+	#   pxTitle    The chart name, as text without spaces or line breaks
 	#   returns    nothing; the chart is built
 	#   note       the notation forbids a self-report, a second supervisor and a reporting cycle
 	#              when the chart is validated
 	#   warning    a title with a space or a line break raises an error
 	#   see        AddPosition, SetValidators
-	def init(pcTitle)
-		super.init(pcTitle)
+	def init(pxTitle)
+		super.init(pxTitle)
 		super.SetGraphType("structural")
 
 	        # Auto-apply orgchart preset
-	        This.SetLayoutPreset("orgchart")
+	        this.SetLayoutPreset("orgchart")
 
 		# born under its own notation (DN1): the tree grammar's rules
 		# reach Validate() and the editor's gestures from the first
 		# moment, not after somebody remembers to ask
-		This.SetNotation(StzOrgChartNotation())
-
+		this.SetNotation(StzOrgChartNotation())
+	end
 	#==========================#
 	#  POSITION MANAGEMENT     #
 	#==========================#
@@ -145,135 +145,138 @@ class stzOrgChart from stzDiagram
 	#   returns    nothing; the chart changes
 	#   warning    adding an id twice leaves two records and two nodes under it
 	#   see        AddExecutivePosition, AddManagementPosition, AddStaffPosition
-	def AddPosition(pcId)
-		This.AddPositionXTT(pcId, pcId, [])
+	def AddPosition(pxId)
+		this.AddPositionXTT(pxId, pxId, [])
+	end
+	def AddPositionXT(pxId, ptTitle)
+		this.AddPositionXTT(pxId, ptTitle, [])
+	end
+	def AddPositionXTT(pxId, ptTitle, pxAttributes)
+		if not (IsList(pxAttributes) and StzIsTrue(IsHashList(pxAttributes)))
+			StzRaise("Incorrect param type! paAttributes must be a hashlist.")
+		end
 
-	def AddPositionXT(pcId, pcTitle)
-		This.AddPositionXTT(pcId, pcTitle, [])
-
-	def AddPositionXTT(pcId, pcTitle, paAttributes)
-		if not (islist(paAttributes) and IsHashList(paAttributes))
-			stzraise("Incorrect param type! paAttributes must be a hashlist.")
-		ok
-
-		_aPosition_ = [
-			:id = pcId,
-			:title = pcTitle
+		xPosition = [
+			[:id, pxId],
+			[:title, ptTitle]
 		]
-		_nLen_ = len(paAttributes)
-		for i = 1 to _nLen_
-			_aPosition_ + paAttributes[i]
-		next
+		nLen = Len(pxAttributes)
+		for i = 1 to nLen
+			xPosition + pxAttributes[i]
+		end
 
-		@aPositions + _aPosition_
+		@vPositions + xPosition
 		
-		This.AddNodeXTT(pcId, pcTitle, [
-			:type = "box",
-			:color = "white",
-			:positionType = "position"
+		this.AddNodeXTT(pxId, ptTitle, [
+			[:type, "box"],
+			[:color, "white"],
+			[:positiontype, "position"]
 		])
 
 	    # Ensure attributes flow to node properties
-	    if isList(paAttributes) and len(paAttributes) > 0
-	        _acKeys_ = keys(paAttributes)
-	        _nKeyLen_ = len(_acKeys_)
-	        for i = 1 to _nKeyLen_
-	            This.SetNodeProperty(pcId, _acKeys_[i], paAttributes[_acKeys_[i]])
+	    if IsList(pxAttributes) and Len(pxAttributes) > 0
+	        xKeys = Keys(pxAttributes)
+	        nKeyLen = Len(xKeys)
+	        for i = 1 to nKeyLen
+	            this.SetNodeProperty(pxId, xKeys[i], pxAttributes[xKeys[i]])
 	        end
-	    ok
-
+	    end
+	end
 
 	# Adds a position of level executive whose title is its id; its node stays white until someone is assigned.
 	#
 	#   returns    nothing; the chart changes
 	#   see        AddPosition, AddManagementPosition
 	#---
-	def AddExecutivePosition(pcId)
-		This.AddExecutivePositionXT(pcId, pcId)
-
+	def AddExecutivePosition(pxId)
+		this.AddExecutivePositionXT(pxId, pxId)
+	end
 		# Adds a position of level executive whose title is its id; another spelling of the executive-position call.
 		#
 		#   returns    nothing; the chart changes
 		#   see        AddExecutivePosition
-		def AddExecutive(pcId)
-			This.AddExecutivePositionXT(pcId, pcId)
-
-	def AddExecutivePositionXT(pcId, pcTitle)
-	    	This.AddPositionXTT(pcId, pcTitle, [:level = "executive"])
+		def AddExecutive(pxId)
+			this.AddExecutivePositionXT(pxId, pxId)
+		end
+	def AddExecutivePositionXT(pxId, ptTitle)
+	    	this.AddPositionXTT(pxId, ptTitle, [[:level, "executive"]])
+	end
 	    	# Don't set color here - leave as white until person assigned	
 
-		def AddExecutiveXT(pcId, pcTitle)
-			This.AddPositionXTT(pcId, pcTitle, [:level = "executive"])
-
+		def AddExecutiveXT(pxId, ptTitle)
+			this.AddPositionXTT(pxId, ptTitle, [[:level, "executive"]])
+		end
 	# Adds a position of level management whose title is its id.
 	#
 	#   returns    nothing; the chart changes
 	#   see        AddPosition, AddStaffPosition
-	def AddManagementPosition(pcId)
-		This.AddManagementPositionXT(pcId, pcId)
-
+	def AddManagementPosition(pxId)
+		this.AddManagementPositionXT(pxId, pxId)
+	end
 		# Adds a position of level management whose title is its id; another spelling of the management-position call.
 		#
 		#   returns    nothing; the chart changes
 		#   see        AddManagementPosition
-		def AddManager(pcId)
-			This.AddManagementPositionXT(pcId, pcId)
-
-	def AddManagementPositionXT(pcId, pcTitle)
-	    	This.AddPositionXTT(pcId, pcTitle, [:level = "management"])
+		def AddManager(pxId)
+			this.AddManagementPositionXT(pxId, pxId)
+		end
+	def AddManagementPositionXT(pxId, ptTitle)
+	    	this.AddPositionXTT(pxId, ptTitle, [[:level, "management"]])
+	end
 	    	# Don't set color here
 
-		def AddManagerXT(pcId, pcTitle)
-			This.AddPositionXTT(pcId, pcTitle, [:level = "management"])
-
+		def AddManagerXT(pxId, ptTitle)
+			this.AddPositionXTT(pxId, ptTitle, [[:level, "management"]])
+		end
 	# Adds a position of level staff whose title is its id.
 	#
 	#   returns    nothing; the chart changes
 	#   see        AddPosition, AddManagementPosition
-	def AddStaffPosition(pcId)
+	def AddStaffPosition(pxId)
 		# Typo: pcIde -> pcId. Method was unreachable -- R24 every call.
-		This.AddStaffPositionXT(pcId, pcId)
-
+		this.AddStaffPositionXT(pxId, pxId)
+	end
 		# Adds a position of level staff whose title is its id; another spelling of the staff-position call.
 		#
 		#   returns    nothing; the chart changes
 		#   see        AddStaffPosition
-		def AddStaff(pcId)
+		def AddStaff(pxId)
 			# Same typo as parent. R24 every call.
-			This.AddStaffPositionXT(pcId, pcId)
-
-	def AddStaffPositionXT(pcId, pcTitle)
-	    	This.AddPositionXTT(pcId, pcTitle, [:level = "staff"])
+			this.AddStaffPositionXT(pxId, pxId)
+		end
+	def AddStaffPositionXT(pxId, ptTitle)
+	    	this.AddPositionXTT(pxId, ptTitle, [[:level, "staff"]])
+	end
 	    	# Don't set color here
 
-		def AddStaffXT(pcId, pcTitle)
-			This.AddPositionXTT(pcId, pcTitle, [:level = "staff"])
-
-	def AddStaffPositionXTT(pcId, pcTitle, paProp)
+		def AddStaffXT(pxId, ptTitle)
+			this.AddPositionXTT(pxId, ptTitle, [[:level, "staff"]])
+		end
+	def AddStaffPositionXTT(pxId, ptTitle, pxProp)
 	    # Typo: paprop -> paProp. Method was unreachable -- R24 every call.
-	    if NOT IsHashList(paProp)
-	        stzraise("Incorrect param type! paProp must be a hashlist.")
-	    ok
+	    if not StzIsTrue(IsHashList(pxProp))
+	        StzRaise("Incorrect param type! paProp must be a hashlist.")
+	    end
 	
-	    _bLevel_ = HasKey(paProp, "level")
+	    bLevel = StzIsTrue(HasKey(pxProp, "level"))
 	
-	    if NOT _bLevel_
-	        paProp + [ "level", "staff" ]
+	    if not bLevel
+	        pxProp + [ "level", "staff" ]
 	    else
-	        if NOT (isString(paProp[:level]) and paProp[:level] = "staff")
-	            stzraise("Incorrect param value! the value of the key 'level' should be 'staff'.")
-	        ok
-	    ok
+	        if not (IsString(pxProp[:level]) and pxProp[:level] = "staff")
+	            StzRaise("Incorrect param value! the value of the key 'level' should be 'staff'.")
+	        end
+	    end
 	
-	    This.AddPositionXTT(pcId, pcTitle, paProp)
-
-	    def AddStaffXTT(pcId, pcTitle, paProp)
-		This.AddStaffPositionXTT(pcId, pcTitle, paProp)
-
+	    this.AddPositionXTT(pxId, ptTitle, pxProp)
+	end
+	    def AddStaffXTT(pxId, ptTitle, pxProp)
+		this.AddStaffPositionXTT(pxId, ptTitle, pxProp)
+	    end
 	# Makes one position report to another: records the supervisor and draws an edge from supervisor to subordinate.
 	#
-	#   pcSubordinate   The id of the position that reports
-	#   pcSupervisor    The id of the position reported to
+	#   pxSubordinate   The id of the position that reports
+	#   pxSupervisor    The id of the position reported to
 	#   returns         nothing; the chart changes
 	#   warning         a missing id raises "Cannot add edge: one or both nodes do not exist!"; a
 	#                   second supervisor adds a second edge and the record keeps the last one, and
@@ -281,146 +284,147 @@ class stzOrgChart from stzDiagram
 	#                   is simple
 	#   see             ChangeReportingLine, DirectReports
 	#---
-	def ReportsTo(pcSubordinate, pcSupervisor)
-	    _nPosCount_ = len(@aPositions)
-	    for i = 1 to _nPosCount_
-	        if @aPositions[i][:id] = pcSubordinate
-	            @aPositions[i][:reportsTo] = pcSupervisor
+	def ReportsTo(pxSubordinate, pxSupervisor)
+	    nPosCount = Len(@vPositions)
+	    for i = 1 to nPosCount
+	        if @vPositions[i][:id] = pxSubordinate
+	            @vPositions[i][:reportsto] = pxSupervisor
 	            exit
-	        ok
+	        end
 	    end
 	    
 	    # Use standard connection - let Graphviz handle layout
-	    This.Connect(pcSupervisor, pcSubordinate)
-
+	    this.Connect(pxSupervisor, pxSubordinate)
+	end
 	    # Makes one position report to another; another spelling of the reporting call.
 	    #
-	    #   pcSubordinate   The id of the position that reports
-	    #   pcSupervisor    The id of the position reported to
+	    #   pxSubordinate   The id of the position that reports
+	    #   pxSupervisor    The id of the position reported to
 	    #   returns         nothing; the chart changes
 	    #   see             ReportsTo
-	    def RelatesTo(pcSubordinate, pcSupervisor)
-		This.ReportsTo(pcSubordinate, pcSupervisor)
-
+	    def RelatesTo(pxSubordinate, pxSupervisor)
+		this.ReportsTo(pxSubordinate, pxSupervisor)
+	    end
 	    # Makes one position report to another; another spelling of the reporting call.
 	    #
-	    #   pcSubordinate   The id of the position that reports
-	    #   pcSupervisor    The id of the position reported to
+	    #   pxSubordinate   The id of the position that reports
+	    #   pxSupervisor    The id of the position reported to
 	    #   returns         nothing; the chart changes
 	    #   see             ReportsTo
-	    def SubordinateOf(pcSubordinate, pcSupervisor)
-		This.ReportsTo(pcSubordinate, pcSupervisor)
-
+	    def SubordinateOf(pxSubordinate, pxSupervisor)
+		this.ReportsTo(pxSubordinate, pxSupervisor)
+	    end
 	# Sets the department of a position, in its record and as a node property; an unknown position id is ignored.
 	#
-	#   pcPositionId   The id of the position
-	#   pcDepartment   The department name, as text such as risk or audit
+	#   pxPositionId   The id of the position
+	#   ptDepartment   The department name, as text such as risk or audit
 	#   returns        nothing; the chart changes
 	#   warning        the department name is what the BCEAO and segregation validators and
 	#                  ColorByDepartment read
 	#   see            ColorByDepartment, ValidateBCEAOGovernance
 	#---
-	def SetPositionDepartment(pcPositionId, pcDepartment)
-		_nPosCount_ = len(@aPositions)
-		for i = 1 to _nPosCount_
-			if @aPositions[i][:id] = pcPositionId
-				@aPositions[i][:department] = pcDepartment
+	def SetPositionDepartment(pxPositionId, ptDepartment)
+		nPosCount = Len(@vPositions)
+		for i = 1 to nPosCount
+			if @vPositions[i][:id] = pxPositionId
+				@vPositions[i][:department] = ptDepartment
 				exit
-			ok
+			end
 		end
-		This.SetNodeProperty(pcPositionId, "department", pcDepartment)
-
+		this.SetNodeProperty(pxPositionId, "department", ptDepartment)
+	end
 	# Returns the record of a position as a hash list with id, title, level and any assignment, supervisor or department; [ ] when unknown.
 	#
+	#   ptId       The id of the position
 	#   returns    a hash list, or [ ]
 	#   warning    the keys are lowercase, such as reportsto and isvacant, and a position never
 	#              assigned has no incumbent key
 	#   see        Positions, Person
 	#---
-	def Position(pcId)
-		_nPosCount_ = len(@aPositions)
-		for i = 1 to _nPosCount_
-			if @aPositions[i][:id] = pcId
-				return @aPositions[i]
-			ok
+	def Position(ptId)
+		nPosCount = Len(@vPositions)
+		for i = 1 to nPosCount
+			if @vPositions[i][:id] = ptId
+				return @vPositions[i]
+			end
 		end
 		return []
-
+	end
 	# Returns the records of every position, in the order they were added.
 	#
 	#   returns    a list of hash lists
 	#   see        Position, VacantPositions
 	#@ aka  THERE IS NO Node() ALIAS HERE, AND THAT IS THE FIX.
-	def Positions()
+	def Positions
 		# Found 2026-08-29 by the scope governance on its first run over this
 		# domain, and not by any of the 22 assertions the org suite already
 		# passed: every one of them checks what the rules SAY, and a rule that
 		# governs nothing says nothing. The count of governed subjects is what
 		# made it visible -- no-self-report governs 0 positions in a chart of
 		# four, which no verdict-shaped test can express.
-		return @aPositions
-
+		return @vPositions
+	end
 	# Returns every position as an [ id, title, supervisor id ] triple, the supervisor being empty text for a root.
 	#
 	#   returns    a list of triples
 	#   warning    this is the input the SVG and PNG pictures are drawn from
 	#   see        ToSVG, ToPNG
 	#@ aka  -- the PIXEL tiers (GR6b, SOFTANZA_GRAPHICS_PLAN.md) -----------------
-	def ToTreeNodes()
-		_a_ = []
-		_nL_ = len(@aPositions)
-		for _i_ = 1 to _nL_
-			_cId_ = "" + @aPositions[_i_][:id]
-			_cTitle_ = _cId_
-			if HasKey(@aPositions[_i_], :title)
-				if ("" + @aPositions[_i_][:title]) != ""
-					_cTitle_ = "" + @aPositions[_i_][:title]
-				ok
-			ok
-			_cUp_ = ""
-			if HasKey(@aPositions[_i_], :reportsTo)
-				_cUp_ = "" + @aPositions[_i_][:reportsTo]
-			ok
-			_a_ + [ _cId_, _cTitle_, _cUp_ ]
-		next
-		return _a_
-
-	def ToCanvasQ(paOptions)
-		return StzTreeCanvasQ(This.ToTreeNodes(), paOptions)
-
+	def ToTreeNodes
+		xA = []
+		nL = Len(@vPositions)
+		for i = 1 to nL
+			tId = String(@vPositions[i][:id])
+			tTitle = tId
+			if StzIsTrue(HasKey(@vPositions[i], :title))
+				if String(@vPositions[i][:title]) != ""
+					tTitle = String(@vPositions[i][:title])
+				end
+			end
+			tUp = ""
+			if StzIsTrue(HasKey(@vPositions[i], :reportsto))
+				tUp = String(@vPositions[i][:reportsto])
+			end
+			xA + [ tId, tTitle, tUp ]
+		end
+		return xA
+	end
+	def ToCanvasQ(pxOptions)
+		return StzTreeCanvasQ(this.ToTreeNodes(), pxOptions)
+	end
 	# Returns the chart drawn as an SVG tree, with no graphviz or display device needed.
 	#
-	#   paOptions   Drawing options as a hash list, such as :Title, :Font, :NodeWidth, :NodeHeight,
+	#   pxOptions   Drawing options as a hash list, such as :Title, :Font, :NodeWidth, :NodeHeight,
 	#               :HGap, :VGap or :Background
 	#   returns     text, an svg document
 	#   warning     a :Title adds a title band above the tree
 	#   see         ToPNG, ToTreeNodes
-	def ToSVG(paOptions)
+	def ToSVG(pxOptions)
 		# the canvas is TRANSIENT: its engine scene (a target texture on the GPU
 		# tier, vertex buffers, the command list) is freed once the answer is taken --
 		# a picture per call used to leave a texture live per call (found 2026-09-11)
-		_oCv_ = This.ToCanvasQ(paOptions)
-		_cOut_ = _oCv_.ToSVG()
-		_oCv_.Free()
-		return _cOut_
-
+		oCv = this.ToCanvasQ(pxOptions)
+		tOut = oCv.ToSVG()
+		oCv.Free()
+		return tOut
+	end
 	# Draws the chart as a tree to a PNG file and returns the PNG bytes as text.
 	#
-	#   pcPath      The file to write, as text
-	#   paOptions   Drawing options as for ToSVG
+	#   ptPath      The file to write, as text
+	#   pxOptions   Drawing options as for ToSVG
 	#   returns     the PNG content, as a string of bytes
 	#   warning     the file is written where the path says; a relative path means the current
 	#               folder
 	#   see         ToSVG
-	def ToPNG(pcPath, paOptions)
+	def ToPNG(ptPath, pxOptions)
 		# the canvas is TRANSIENT: its engine scene (a target texture on the GPU
 		# tier, vertex buffers, the command list) is freed once the answer is taken --
 		# a picture per call used to leave a texture live per call (found 2026-09-11)
-		_oCv_ = This.ToCanvasQ(paOptions)
-		_cOut_ = _oCv_.ToPNG(pcPath)
-		_oCv_.Free()
-		return _cOut_
-
+		oCv = this.ToCanvasQ(pxOptions)
+		tOut = oCv.ToPNG(ptPath)
+		oCv.Free()
+		return tOut
+	end
 	# Returns a fresh stzGraph projecting the chart: one node per position and one supervises edge from supervisor to subordinate.
 	#
 	#   returns    a new stzGraph
@@ -428,34 +432,34 @@ class stzOrgChart from stzDiagram
 	#              reportsTo as properties; the chart itself is not touched
 	#   see        CheckCompliance, GovernanceFindings
 	#@ aka  -- the RULE-GRAPH projection (graph-rules plan, phase 2b) ------------
-	def AsRuleGraph()
-		_oG_ = new stzGraph("orgchart-rules")
-		_nP_ = len(@aPositions)
-		for _i_ = 1 to _nP_
-			_p_ = @aPositions[_i_]
-			_id_ = "" + _p_[:id]
-			if NOT _oG_.NodeExists(_id_)
-				_oG_.AddNode(_id_)
-			ok
-			_oG_.SetNodeProperty(_id_, "kind", "position")
-			_oG_.SetNodeProperty(_id_, "title", "" + _p_[:title])
-			if HasKey(_p_, :level)       _oG_.SetNodeProperty(_id_, "level", _p_[:level])            ok
-			if HasKey(_p_, :department)  _oG_.SetNodeProperty(_id_, "department", _p_[:department])   ok
-			if HasKey(_p_, :roles)       _oG_.SetNodeProperty(_id_, "roles", _p_[:roles])            ok
-			if HasKey(_p_, :reportsTo)   _oG_.SetNodeProperty(_id_, "reportsTo", "" + _p_[:reportsTo]) ok
-		next
+	def AsRuleGraph
+		oG = new stzGraph("orgchart-rules")
+		nP = Len(@vPositions)
+		for i = 1 to nP
+			xP = @vPositions[i]
+			tId = String(xP[:id])
+			if not StzIsTrue(oG.NodeExists(tId))
+				oG.AddNode(tId)
+			end
+			oG.SetNodeProperty(tId, "kind", "position")
+			oG.SetNodeProperty(tId, "title", String(xP[:title]))
+			if StzIsTrue(HasKey(xP, :level))       oG.SetNodeProperty(tId, "level", xP[:level])            end
+			if StzIsTrue(HasKey(xP, :department))  oG.SetNodeProperty(tId, "department", xP[:department])   end
+			if StzIsTrue(HasKey(xP, :roles))       oG.SetNodeProperty(tId, "roles", xP[:roles])            end
+			if StzIsTrue(HasKey(xP, :reportsto))   oG.SetNodeProperty(tId, "reportsTo", String(xP[:reportsto])) end
+		end
 		# edges: supervisor -> subordinate (outgoing = direct reports)
-		for _i_ = 1 to _nP_
-			_p_ = @aPositions[_i_]
-			if HasKey(_p_, :reportsTo) and ("" + _p_[:reportsTo]) != ""
-				_sup_ = "" + _p_[:reportsTo]
-				if _oG_.NodeExists(_sup_) and NOT _oG_.EdgeExists(_sup_, "" + _p_[:id])
-					_oG_.AddEdgeXTT(_sup_, "" + _p_[:id], "supervises", [ :type = "org" ])
-				ok
-			ok
-		next
-		return _oG_
-
+		for i = 1 to nP
+			xP = @vPositions[i]
+			if StzIsTrue(HasKey(xP, :reportsto)) and String(xP[:reportsto]) != ""
+				tSup = String(xP[:reportsto])
+				if StzIsTrue(oG.NodeExists(tSup)) and not StzIsTrue(oG.EdgeExists(tSup, String(xP[:id])))
+					oG.AddEdgeXTT(tSup, String(xP[:id]), "supervises", [ [:type, "org"] ])
+				end
+			end
+		end
+		return oG
+	end
 	# Runs a compliance rule base over the chart's graph projection and returns its findings.
 	#
 	#   poRuleBase   A rule base object such as stzSOXRuleBase
@@ -466,8 +470,8 @@ class stzOrgChart from stzDiagram
 	#   see          AsRuleGraph, GovernanceFindings
 	#@ aka  Run a compliance rule base over this org chart's projection. Returns unified findings [ :rule, :subject, :where, :severity, :message ].
 	def CheckCompliance(poRuleBase)
-		return poRuleBase.Check(This.AsRuleGraph())
-
+		return poRuleBase.Check(this.AsRuleGraph())
+	end
 	# Returns the findings of the four universal rules: self-report, reporting cycle, orphan position and excessive span of control.
 	#
 	#   returns    a list of hash lists [ :rule, :subject, :where, :severity, :message ]; [ ] when
@@ -476,80 +480,80 @@ class stzOrgChart from stzDiagram
 	#              report is an error; the span limit is 8 direct reports
 	#   see        GovernanceIsSound, CheckCompliance
 	#@ aka  The universal org-integrity rules (no-self-report / no-cyclic-reporting / no-orphan-position / span-of-control), regime-agnostic.
-	def GovernanceFindings()
-		return StzOrgRuleSetQ().Check(This.AsRuleGraph())
-
+	def GovernanceFindings
+		return StzOrgRuleSetQ().Check(this.AsRuleGraph())
+	end
 	# TRUE if the universal org rules find nothing of error severity; warnings do not count.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        GovernanceFindings
-	def GovernanceIsSound()
-		return StzOrgRuleSetQ().IsSound(This.AsRuleGraph())
-
+	def GovernanceIsSound
+		return StzOrgRuleSetQ().IsSound(this.AsRuleGraph())
+	end
 	# The uniform graph-owned verb (so an stzRuleReport can Collect an org chart
 	# like any other graph): the chart checks ITSELF over its projection.
-	def CheckRules()
-		return This.GovernanceFindings()
-
-	def RulesAreSound()
-		return This.GovernanceIsSound()
-
+	def CheckRules
+		return this.GovernanceFindings()
+	end
+	def RulesAreSound
+		return this.GovernanceIsSound()
+	end
 	# Returns the ids of the positions that have no incumbent, which includes every position never assigned.
 	#
 	#   returns    a list of ids
 	#   see        NonVacantPositions, VacancyRate
-	def VacantPositions()
-		_acVacant_ = []
-		_nPosCount_ = len(@aPositions)
-		for i = 1 to _nPosCount_
-			_aPos_ = @aPositions[i]
-			_bIsVacant_ = 1
-			if HasKey(_aPos_, :isVacant)
-				_bIsVacant_ = _aPos_[:isVacant]
-			ok
+	def VacantPositions
+		xVacant = []
+		nPosCount = Len(@vPositions)
+		for i = 1 to nPosCount
+			xPos = @vPositions[i]
+			bIsVacant = true
+			if StzIsTrue(HasKey(xPos, :isvacant))
+				bIsVacant = StzIsTrue(xPos[:isvacant])
+			end
 			
-			if _bIsVacant_ = 1
-				if HasKey(_aPos_, :id)
-					_acVacant_ + _aPos_[:id]
-				ok
-			ok
+			if bIsVacant = true
+				if StzIsTrue(HasKey(xPos, :id))
+					xVacant + xPos[:id]
+				end
+			end
 		end
-		return _acVacant_
-
-		def Vacant()
-			return This.VacantPositions()
-
-		def VacantNodes()
-			return This.VacantPositions()
-
+		return xVacant
+	end
+		def Vacant
+			return this.VacantPositions()
+		end
+		def VacantNodes
+			return this.VacantPositions()
+		end
 	# Returns the ids of the positions that have an incumbent.
 	#
 	#   returns    a list of ids
 	#   see        VacantPositions
-	def NonVacantPositions()
-		_acNonVacant_ = []
-		_nPosCount_ = len(@aPositions)
-		for i = 1 to _nPosCount_
-			_aPos_ = @aPositions[i]
-			_bIsVacant_ = 1
-			if HasKey(_aPos_, :isVacant)
-				_bIsVacant_ = _aPos_[:isVacant]
-			ok
+	def NonVacantPositions
+		xNonVacant = []
+		nPosCount = Len(@vPositions)
+		for i = 1 to nPosCount
+			xPos = @vPositions[i]
+			bIsVacant = true
+			if StzIsTrue(HasKey(xPos, :isvacant))
+				bIsVacant = StzIsTrue(xPos[:isvacant])
+			end
 			
-			if _bIsVacant_ = 0
-				if HasKey(_aPos_, :id)
-					_acNonVacant_ + _aPos_[:id]
-				ok
-			ok
+			if bIsVacant = false
+				if StzIsTrue(HasKey(xPos, :id))
+					xNonVacant + xPos[:id]
+				end
+			end
 		end
-		return _acNonVacant_
-
-		def NonVacant()
-			return This.NonVacantPositions()
-
-		def NonVacantNodes()
-			return This.NonVacantPositions()
-
+		return xNonVacant
+	end
+		def NonVacant
+			return this.NonVacantPositions()
+		end
+		def NonVacantNodes
+			return this.NonVacantPositions()
+		end
 	#==========================#
 	#  PEOPLE MANAGEMENT       #
 	#==========================#
@@ -559,25 +563,25 @@ class stzOrgChart from stzDiagram
 	#   returns    nothing; the chart changes
 	#   warning    adding an id twice leaves two records
 	#   see        AssignPerson, Person
-	def AddPerson(pcId)
-		This.AddPersonXTT(pcId, pcId, [])
-
-	def AddPersonXT(pcId, pcName)
-		This.AddPersonXTT(pcId, pcName, [])
-
-	def AddPersonXTT(pcId, pcName, paData)
-		_aPerson_ = [
-			:id = pcId,
-			:name = pcName,
-			:position = "",
-			:data = paData
+	def AddPerson(pxId)
+		this.AddPersonXTT(pxId, pxId, [])
+	end
+	def AddPersonXT(pxId, ptName)
+		this.AddPersonXTT(pxId, ptName, [])
+	end
+	def AddPersonXTT(ptId, ptName, pxData)
+		xPerson = [
+			[:id, ptId],
+			[:name, ptName],
+			[:position, ""],
+			[:data, pxData]
 		]
-		@aPeople + _aPerson_
-
+		@vPeople + xPerson
+	end
 	# Puts a person in a position: the position takes the person as incumbent and stops being vacant, and the person records the position.
 	#
-	#   pcPersonId     The id of the person
-	#   pcPositionId   The id of the position, or a pair such as :ToPosition = "ceo"
+	#   pxPersonId     The id of the person, or the pair :Person = "p1"
+	#   pxPositionId   The id of the position, or a pair such as :ToPosition = "ceo"
 	#   returns        nothing; the chart changes
 	#   warning        an unknown position or person id is not refused, it leaves the other record
 	#                  pointing at nothing; the node takes the colour of the level, gold for
@@ -585,150 +589,156 @@ class stzOrgChart from stzDiagram
 	#                  other level
 	#   see            ReassignPerson, VacantPositions
 	#---
-	def AssignPerson(pcPersonId, pcPositionId)
+	def AssignPerson(pxPersonId, pxPositionId)
 
-		if CheckParams()
-			if isList(pcPositionId) and IsToOrToPositionOrToNodeNamedParamList(pcPositionId)
-				pcPositionId = pcPositionId[2]
-			ok
-			if NOT isString(pcPositionId)
-				stzraise("Incorrect param type! pcPositionId must be a string.")
-			ok
-		ok
+		if IsList(pxPersonId) and Len(pxPersonId) = 2 and IsString(pxPersonId[1]) and StzLower(pxPersonId[1]) = "person"
+			pxPersonId = pxPersonId[2]
+		end
 
-		_nPosCount_ = len(@aPositions)
-		for i = 1 to _nPosCount_
-			if @aPositions[i][:id] = pcPositionId
-				@aPositions[i][:incumbent] = pcPersonId
-				@aPositions[i][:isVacant] = 0
+		if StzIsTrue(CheckParams())
+			if IsList(pxPositionId) and IsToOrToPositionOrToNodeNamedParamList(pxPositionId)
+				pxPositionId = pxPositionId[2]
+			end
+			if not IsString(pxPositionId)
+				StzRaise("Incorrect param type! pcPositionId must be a string.")
+			end
+		end
+
+		nPosCount = Len(@vPositions)
+		for i = 1 to nPosCount
+			if @vPositions[i][:id] = pxPositionId
+				@vPositions[i][:incumbent] = pxPersonId
+				@vPositions[i][:isvacant] = 0
 				exit
-			ok
+			end
 		end
 		
-		_nPplCount_ = len(@aPeople)
-		for i = 1 to _nPplCount_
-			if @aPeople[i][:id] = pcPersonId
-				@aPeople[i][:position] = pcPositionId
+		nPplCount = Len(@vPeople)
+		for i = 1 to nPplCount
+			if @vPeople[i][:id] = pxPersonId
+				@vPeople[i][:position] = pxPositionId
 				exit
-			ok
+			end
 		end
 		
-		_aPerson_ = This.PersonData(pcPersonId)
-		_aPosition_ = This.Position(pcPositionId)
-		_cLabel_ = _aPosition_[:title] + "\n" + _aPerson_[:name]
+		xPerson = this.PersonData(pxPersonId)
+		xPosition = this.Position(pxPositionId)
+		tLabel = String(xPosition[:title]) + "\n" + String(xPerson[:name])
 
 		# A filled position takes the colour of its level
-		This.SetNodeProperty(pcPositionId, "color", This._LevelColorOf(This.Position(pcPositionId)))
-
+		this.SetNodeProperty(pxPositionId, "color", this._LevelColorOf(this.Position(pxPositionId)))
+	end
 		# Puts a person in a position; another spelling of the assignment call.
 		#
-		#   pcPersonId     The id of the person
-		#   pcPositionId   The id of the position, or a pair such as :ToNode = "ceo"
+		#   pxPersonId     The id of the person
+		#   pxPositionId   The id of the position, or a pair such as :ToNode = "ceo"
 		#   returns        nothing; the chart changes
 		#   see            AssignPerson
-		def Assign(pcPersonId, pcPositionId)
-			This.AssignPerson(pcPersonId, pcPositionId)
-
+		def Assign(pxPersonId, pxPositionId)
+			this.AssignPerson(pxPersonId, pxPositionId)
+		end
 	# Returns the colour of the level of a position record, such as gold for executive; white when it has no known level.
 	#
-	#   paPosition   A position record, as Position returns it
+	#   pxPosition   A position record, as Position returns it
 	#   returns      a colour name, as text
 	#   see          AssignPerson, ResetAllNodeColors
-	def _LevelColorOf(paPosition)
-		_cColor_ = "white"
-		if isList(paPosition) and HasKey(paPosition, :level)
-			_cLevel_ = paPosition[:level]
-			if _cLevel_ = "executive"
-				_cColor_ = $aOrgColors[:executive]
-			but _cLevel_ = "management"
-				_cColor_ = $aOrgColors[:management]
-			but _cLevel_ = "staff"
-				_cColor_ = $aOrgColors[:staff]
-			ok
-		ok
-		return _cColor_
-
+	def _LevelColorOf(pxPosition)
+		tColor = "white"
+		if IsList(pxPosition) and StzIsTrue(HasKey(pxPosition, :level))
+			tLevel = pxPosition[:level]
+			if tLevel = "executive"
+				tColor = $vOrgColors[:executive]
+			elseif tLevel = "management"
+				tColor = $vOrgColors[:management]
+			elseif tLevel = "staff"
+				tColor = $vOrgColors[:staff]
+			end
+		end
+		return tColor
+	end
 	# Returns the record of a person as a hash list of id, name, position and data; [ ] when unknown.
 	#
-	#   pcPersonId   The id of the person
+	#   ptPersonId   The id of the person
 	#   returns      a hash list, or [ ]
 	#   warning      PersonData is the same call
 	#   see          People, AssignPerson
-	def Person(pcPersonId)
-		_nPplCount_ = len(@aPeople)
-		for i = 1 to _nPplCount_
-			if @aPeople[i][:id] = pcPersonId
-				return @aPeople[i]
-			ok
+	def Person(ptPersonId)
+		nPplCount = Len(@vPeople)
+		for i = 1 to nPplCount
+			if @vPeople[i][:id] = ptPersonId
+				return @vPeople[i]
+			end
 		end
 		return []
-
-		def PersonData(pcPersonId)
-			return This.Person(pcPersonId)
-
+	end
+		def PersonData(ptPersonId)
+			return this.Person(ptPersonId)
+		end
 	# Returns the records of every person, in the order they were added.
 	#
 	#   returns    a list of hash lists
 	#   see        Person
-	def People()
-		return @aPeople
-
+	def People
+		return @vPeople
+	end
 		# Returns the records of every person, in the order they were added; another spelling of the people call.
 		#
 		#   returns    a list of hash lists
 		#   see        People
-		def Persons()
-			return @aPeople
-
+		def Persons
+			return @vPeople
+		end
 	#==========================#
 	#  DEPARTMENT MANAGEMENT   #
 	#==========================#
 
 	# Adds a department record whose name is its id and which holds no position; no cluster is drawn for it.
 	#
+	#   ptId       The id of the department, which is its name too
 	#   returns    nothing; the chart changes
 	#   warning    to draw a cluster of positions give the positions when adding it, through
 	#              AddDepartmentXTT
 	#   see        Departments, SetPositionDepartment
-	def AddDepartment(pcId)
-		This.AddDepartmentXTT(pcId, pcId, [])
-
-	def AddDepartmentXT(pcId, pcName)
-		This.AddDepartmentXTT(pcId, pcName, [])
-
-	def AddDepartmentXTT(pcId, pcName, paPositions)
-		_aDept_ = [
-			:id = pcId,
-			:name = pcName,
-			:positions = paPositions,
-			:head = ""
+	def AddDepartment(ptId)
+		this.AddDepartmentXTT(ptId, ptId, [])
+	end
+	def AddDepartmentXT(ptId, ptName)
+		this.AddDepartmentXTT(ptId, ptName, [])
+	end
+	def AddDepartmentXTT(ptId, ptName, pxPositions)
+		xDept = [
+			[:id, ptId],
+			[:name, ptName],
+			[:positions, pxPositions],
+			[:head, ""]
 		]
-		@aDepartments + _aDept_
+		@vDepartments + xDept
 		
-		if len(paPositions) > 0
-			This.AddClusterXTT(pcId, pcName, paPositions, @tClusterColor)
-		ok
-
+		if Len(pxPositions) > 0
+			this.AddClusterXTT(ptId, ptName, pxPositions, @tClusterColor)
+		end
+	end
 	# Returns the record of a department as a hash list of id, name, positions and head; [ ] when unknown.
 	#
+	#   ptId       The id of the department
 	#   returns    a hash list, or [ ]
 	#   see        Departments
-	def Department(pcId)
-		_nDeptCount_ = len(@aDepartments)
-		for i = 1 to _nDeptCount_
-			if @aDepartments[i][:id] = pcId
-				return @aDepartments[i]
-			ok
+	def Department(ptId)
+		nDeptCount = Len(@vDepartments)
+		for i = 1 to nDeptCount
+			if @vDepartments[i][:id] = ptId
+				return @vDepartments[i]
+			end
 		end
 		return []
-
+	end
 	# Returns the records of every department, in the order they were added.
 	#
 	#   returns    a list of hash lists
 	#   see        Department
-	def Departments()
-		return @aDepartments
-
+	def Departments
+		return @vDepartments
+	end
 	#===========================#
 	#  COMPLIANCE & GOVERNANCE  #
 	#===========================#
@@ -737,27 +747,27 @@ class stzOrgChart from stzDiagram
 	#
 	#   returns    a list of texts
 	#   see        SetValidators, DefaultValidators
-	def Validators()
+	def Validators
 		return @vtValidators
-
+	end
 	# Returns the validator names a new chart starts with: bceao, sod, soc, vacancy and succession.
 	#
 	#   returns    a list of texts
 	#   see        Validators, SetValidators
-	def DefaultValidators()
-		return $acOrgChartDefaultValidators
-
+	def DefaultValidators
+		return $vtOrgChartDefaultValidators
+	end
 	# Chooses which validators Validate runs; the list is kept as given.
 	#
-	#   pacValidators   The validator names, as a list of text such as bceao, sod, soc, vacancy,
+	#   pxValidators    The validator names, as a list of text such as bceao, sod, soc, vacancy,
 	#                   succession, nonvacancy or banking
 	#   returns         nothing; the chart changes
 	#   warning         a single text instead of a list makes Validate answer with that validator's
 	#                   own verdict instead of the combined one
 	#   see             Validators, Validate
-	def SetValidators(pacValidators)
-		@vtValidators = pacValidators
-
+	def SetValidators(pxValidators)
+		@vtValidators = pxValidators
+	end
 	# Runs every chosen validator and returns a combined verdict with each validator's own result and the positions concerned.
 	#
 	#   returns    a hash list [ :status, :validatorsRun, :validatorsFailed, :totalIssues, :results,
@@ -765,175 +775,175 @@ class stzOrgChart from stzDiagram
 	#   warning    status is pass or fail; a validator name that is not known gives a result of
 	#              status error that does not count as a failure, so a list of unknown names passes
 	#   see        IsValid, SetValidators
-	def Validate()
-		return This.ValidateXT(@vtValidators)
-
-	def ValidateXT(pValidator)
-		if isString(pValidator)
-			return This._ValidateSingle(pValidator)
-		but isList(pValidator)
-			_aResults_ = []
-			_nFailed_ = 0
-			_nTotalIssues_ = 0
-			_acAllAffected_ = []
+	def Validate
+		return this.ValidateXT(@vtValidators)
+	end
+	def ValidateXT(pxValidator)
+		if IsString(pxValidator)
+			return this._ValidateSingle(pxValidator)
+		elseif IsList(pxValidator)
+			xResults = []
+			nFailed = 0
+			nTotalIssues = 0
+			xAllAffected = []
 			
-			_nLen_ = len(pValidator)
-			for i = 1 to _nLen_
-				_aResult_ = This._ValidateSingle(pValidator[i])
-				_aResults_ + _aResult_
-				if _aResult_[:status] = "fail"
-					_nFailed_++
-					_nTotalIssues_ += _aResult_[:issueCount]
-					_nAffLen_ = len(_aResult_[:affectedNodes])
-					for j = 1 to _nAffLen_
-						if StzFindFirst(_acAllAffected_, _aResult_[:affectedNodes][j]) = 0
-							_acAllAffected_ + _aResult_[:affectedNodes][j]
-						ok
+			nLen = Len(pxValidator)
+			for i = 1 to nLen
+				xResult = this._ValidateSingle(pxValidator[i])
+				xResults + xResult
+				if (IsString(xResult[:status]) and xResult[:status] = "fail")
+					nFailed++
+					nTotalIssues += xResult[:issuecount]
+					nAffLen = Len(xResult[:affectednodes])
+					for j = 1 to nAffLen
+						if StzFindFirst(xAllAffected, xResult[:affectednodes][j]) = 0
+							xAllAffected + xResult[:affectednodes][j]
+						end
 					end
-				ok
+				end
 			end
 			
 			return [
-				:status = iif(_nFailed_ = 0, "pass", "fail"),
-				:validatorsRun = len(pValidator),
-				:validatorsFailed = _nFailed_,
-				:totalIssues = _nTotalIssues_,
-				:results = _aResults_,
-				:affectedNodes = _acAllAffected_
+				[:status, iif(nFailed = 0, "pass", "fail")],
+				[:validatorsrun, Len(pxValidator)],
+				[:validatorsfailed, nFailed],
+				[:totalissues, nTotalIssues],
+				[:results, xResults],
+				[:affectednodes, xAllAffected]
 			]
-		ok
-
+		end
+	end
 	# TRUE if Validate finds every chosen validator passing.
 	#
 	#   returns    TRUE or FALSE (1 or 0)
 	#   see        Validate
-	def IsValid()
-		_aResult_ = This.Validate()
-		return _aResult_[:status] = "pass"
+	def IsValid
+		xResult = this.Validate()
+		return (IsString(xResult[:status]) and xResult[:status] = "pass")
+	end
+	def IsValidXT(pxValidator)
+		xResult = this.ValidateXT(pxValidator)
+		return (IsString(xResult[:status]) and xResult[:status] = "pass")
+	end
+	def _ValidateSingle(ptValidator)
+		switch StzLower(ptValidator)
 
-	def IsValidXT(pValidator)
-		_aResult_ = This.ValidateXT(pValidator)
-		return _aResult_[:status] = "pass"
+		case "bceao"
+			return this.ValidateBCEAOGovernance()
 
-	def _ValidateSingle(pcValidator)
-		switch StzLower(pcValidator)
+		case "spanofcontrol"
+			return this.ValidateSpanOfControl()
+		case "soc"
+			return this.ValidateSpanOfControl()
 
-		on "bceao"
-			return This.ValidateBCEAOGovernance()
+		case "separationofduties"
+			return this.ValidateSegregationOfDuties()
+		case "segregationofduties"
+			return this.ValidateSegregationOfDuties()
+		case "sod"
+			return this.ValidateSegregationOfDuties()
 
-		on "spanofcontrol"
-			return This.ValidateSpanOfControl()
-		on "soc"
-			return This.ValidateSpanOfControl()
+		case "vacancy"
+			return this.ValidateVacancy()
+		case "nonvacancy"
+			return this.ValidateNonVacancy()
 
-		on "separationofduties"
-			return This.ValidateSegregationOfDuties()
-		on "segregationofduties"
-			return This.ValidateSegregationOfDuties()
-		on "sod"
-			return This.ValidateSegregationOfDuties()
+		case "succession"
+			return this.ValidateSuccession()
 
-		on "vacancy"
-			return This.ValidateVacancy()
-		on "nonvacancy"
-			return This.ValidateNonVacancy()
+		case "banking"
+			return this.ValidateBanking()
 
-		on "succession"
-			return This.ValidateSuccession()
+		case "compliance"
+			return this.ValidateCompliance()
+		case "noncompliance"
+			return this.ValidateNonCompliance()
 
-		on "banking"
-			return This.ValidateBanking()
+		case "summary"
+			return this.ValidationSummary()
 
-		on "compliance"
-			return This.ValidateCompliance()
-		on "noncompliance"
-			return This.ValidateNonCompliance()
-
-		on "summary"
-			return This.ValidationSummary()
-
-		other
+		else
 		        return [
-		            :status = "error",
-		            :domain = pcValidator,
-		            :issues = ["Unknown validator for OrgChart: " + pcValidator]
+		            [:status, "error"],
+		            [:domain, ptValidator],
+		            [:issues, ["Unknown validator for OrgChart: " + ptValidator]]
 		        ]
-		off
-
+		end
+	end
 	# Checks three BCEAO rules: a board position, audit reporting to a board department and a risk department; returns the verdict.
 	#
 	#   returns    a hash list [ :status, :domain, :issueCount, :issues ]
 	#   warning    the board is found by the word board in a title, and audit and risk by the
 	#              department names audit, board and risk
 	#   see        Validate, ValidateSegregationOfDuties
-	def ValidateBCEAOGovernance()
-		_oValidator_ = new stzOrgChartBCEAOValidator(This)
-		return _oValidator_.Validate()
-
+	def ValidateBCEAOGovernance
+		oValidator = new stzOrgChartBCEAOValidator(this)
+		return oValidator.Validate()
+	end
 	# Fails when a position has more than 9 direct reports; returns the verdict and one issue per such position.
 	#
 	#   returns    a hash list [ :status, :domain, :issues ]
 	#   warning    this verdict has no issueCount and no affectedNodes keys
 	#   see        AverageSpanOfControl, DirectReportsCount
-	def ValidateSpanOfControl()
-		_aIssues_ = []
-		_nPosCount_ = len(@aPositions)
-		for i = 1 to _nPosCount_
-			_cPosId_ = @aPositions[i][:id]
-			_nDirectReports_ = This.DirectReportsCount(_cPosId_)
+	def ValidateSpanOfControl
+		xIssues = []
+		nPosCount = Len(@vPositions)
+		for i = 1 to nPosCount
+			tPosId = @vPositions[i][:id]
+			nDirectReports = this.DirectReportsCount(tPosId)
 			
-			if _nDirectReports_ > 9
-				_aIssues_ + ("Excessive span: " + _cPosId_ + " (" + _nDirectReports_ + " reports)" )
-			ok
+			if nDirectReports > 9
+				xIssues + ("Excessive span: " + tPosId + " (" + String(nDirectReports) + " reports)" )
+			end
 		end
 		
 		return [
-			:status = iif(len(_aIssues_) = 0, "pass", "fail"),
-			:domain = "span_of_control",
-			:issues = _aIssues_
+			[:status, iif(Len(xIssues) = 0, "pass", "fail")],
+			[:domain, "span_of_control"],
+			[:issues, xIssues]
 		]
-
+	end
 	# Fails when a position of the operations department reports directly to a position of the treasury department.
 	#
 	#   returns    a hash list [ :status, :domain, :issueCount, :issues ]
 	#   warning    only a direct supervisor is checked, though the message says through
 	#   see        Validate, ValidateBCEAOGovernance
-	def ValidateSegregationOfDuties()
-		_oValidator_ = new stzOrgChartSODValidator(This)
-		return _oValidator_.Validate()
-
+	def ValidateSegregationOfDuties
+		oValidator = new stzOrgChartSODValidator(this)
+		return oValidator.Validate()
+	end
 	# Fails when any position is vacant; returns the verdict with the vacant ids as the affected nodes.
 	#
 	#   returns    a hash list [ :status, :domain, :issueCount, :issues, :affectedNodes ]
 	#   warning    the issue text is a count such as Vacant positions: 3
 	#   see        VacantPositions, ValidateNonVacancy
-	def ValidateVacancy()
-		_acVacant_ = This.VacantPositions()
+	def ValidateVacancy
+		xVacant = this.VacantPositions()
 		
 		return [
-			:status = iif(len(_acVacant_) = 0, "pass", "fail"),
-			:domain = "vacancy",
-			:issueCount = len(_acVacant_),
-			:issues = iif(len(_acVacant_) > 0, ["Vacant positions: " + len(_acVacant_)], []),
-			:affectedNodes = _acVacant_
+			[:status, iif(Len(xVacant) = 0, "pass", "fail")],
+			[:domain, "vacancy"],
+			[:issuecount, Len(xVacant)],
+			[:issues, iif(Len(xVacant) > 0, ["Vacant positions: " + String(Len(xVacant))], [])],
+			[:affectednodes, xVacant]
 		]
-	
+	end
 	# Fails when any position is filled, the reverse of the vacancy check; the filled ids are the affected nodes.
 	#
 	#   returns    a hash list [ :status, :domain, :issueCount, :issues, :affectedNodes ]
 	#   warning    the issue text still says Vacant positions
 	#   see        ValidateVacancy, NonVacantPositions
-	def ValidateNonVacancy()
-		_acVacant_ = This.NonVacantPositions()
+	def ValidateNonVacancy
+		xVacant = this.NonVacantPositions()
 		
 		return [
-			:status = iif(len(_acVacant_) = 0, "pass", "fail"),
-			:domain = "vacancy",
-			:issueCount = len(_acVacant_),
-			:issues = iif(len(_acVacant_) > 0, ["Vacant positions: " + len(_acVacant_)], []),
-			:affectedNodes = _acVacant_
+			[:status, iif(Len(xVacant) = 0, "pass", "fail")],
+			[:domain, "vacancy"],
+			[:issuecount, Len(xVacant)],
+			[:issues, iif(Len(xVacant) > 0, ["Vacant positions: " + String(Len(xVacant))], [])],
+			[:affectednodes, xVacant]
 		]
-
+	end
 	# Fails when a filled position has no successor, with one issue per such position; those positions are the affected nodes.
 	#
 	#   returns    a hash list [ :status, :domain, :issueCount, :issues, :affectedNodes ]
@@ -941,67 +951,67 @@ class stzOrgChart from stzDiagram
 	#              successor, is not empty; a vacant position is not judged, and a chart with no
 	#              filled position passes
 	#   see        SuccessionRisk
-	def ValidateSuccession()
-		_acRisk_ = This.SuccessionRisk()
-		_aIssues_ = []
-		_nLen_ = len(_acRisk_)
-		for i = 1 to _nLen_
-			_aIssues_ + ("No successor: " + _acRisk_[i])
+	def ValidateSuccession
+		xRisk = this.SuccessionRisk()
+		xIssues = []
+		nLen = Len(xRisk)
+		for i = 1 to nLen
+			xIssues + ("No successor: " + String(xRisk[i]))
 		end
 		
 		return [
-			:status = iif(len(_aIssues_) = 0, "pass", "fail"),
-			:domain = "succession",
-			:issueCount = len(_aIssues_),
-			:issues = _aIssues_,
-			:affectedNodes = _acRisk_
+			[:status, iif(Len(xIssues) = 0, "pass", "fail")],
+			[:domain, "succession"],
+			[:issuecount, Len(xIssues)],
+			[:issues, xIssues],
+			[:affectednodes, xRisk]
 		]
-	
+	end
 	# Passes every time with no issue: a placeholder for banking rules not written yet.
 	#
 	#   returns    a hash list [ :status, :domain, :issueCount, :issues, :affectedNodes ]
 	#   see        Validate
-	def ValidateBanking()
+	def ValidateBanking
 		return [
-			:status = "pass",
-			:domain = "banking",
-			:issueCount = 0,
-			:issues = [],
-			:affectedNodes = []
+			[:status, "pass"],
+			[:domain, "banking"],
+			[:issuecount, 0],
+			[:issues, []],
+			[:affectednodes, []]
 		]
-	
-	def ValidateCompliance()
-		return This.ValidateBCEAOGovernance()
-
+	end
+	def ValidateCompliance
+		return this.ValidateBCEAOGovernance()
+	end
 	# Returns how many positions report straight to a position.
 	#
-	#   pcPositionId   The id of the supervisor position
+	#   ptPositionId   The id of the supervisor position
 	#   returns        a number
 	#   warning        DirectReportsN is the same call
 	#   see            DirectReports
-	def DirectReportsCount(pcPositionId)
-		return len(This.DirectReports(pcPositionId))
-
-		def DirectReportsN(pcPositionId)
-			return This.DirectReportsCount(pcPositionId)
-
+	def DirectReportsCount(ptPositionId)
+		return Len(this.DirectReports(ptPositionId))
+	end
+		def DirectReportsN(ptPositionId)
+			return this.DirectReportsCount(ptPositionId)
+		end
 	# Returns the ids of the positions that report straight to a position; [ ] when there are none or the id is unknown.
 	#
-	#   pcPositionId   The id of the supervisor position
+	#   ptPositionId   The id of the supervisor position
 	#   returns        a list of ids
 	#   warning        a root position record gains an empty reportsto key as a side effect of the
 	#                  lookup
 	#   see            DirectReportsCount, ReportsTo
-	def DirectReports(pcPositionId)
-		_acReports_ = []
-		_nPosCount_ = len(@aPositions)
-		for i = 1 to _nPosCount_
-			if @aPositions[i][:reportsTo] = pcPositionId
-				_acReports_ + @aPositions[i][:id]
-			ok
+	def DirectReports(ptPositionId)
+		xReports = []
+		nPosCount = Len(@vPositions)
+		for i = 1 to nPosCount
+			if @vPositions[i][:reportsto] = ptPositionId
+				xReports + @vPositions[i][:id]
+			end
 		end
-		return _acReports_
-
+		return xReports
+	end
 	#==========================#
 	#  ORGANIZATIONAL METRICS  #
 	#==========================#
@@ -1010,155 +1020,155 @@ class stzOrgChart from stzDiagram
 	#
 	#   returns    a number
 	#   see        ValidateSpanOfControl, DirectReportsCount
-	def AverageSpanOfControl()
-		_nTotal_ = 0
-		_nManagers_ = 0
-		_nPosCount_ = len(@aPositions)
-		for i = 1 to _nPosCount_
-			_cPosId_ = @aPositions[i][:id]
-			_nReports_ = This.DirectReportsCount(_cPosId_)
-			if _nReports_ > 0
-				_nTotal_ += _nReports_
-				_nManagers_++
-			ok
+	def AverageSpanOfControl
+		nTotal = 0
+		nManagers = 0
+		nPosCount = Len(@vPositions)
+		for i = 1 to nPosCount
+			tPosId = @vPositions[i][:id]
+			nReports = this.DirectReportsCount(tPosId)
+			if nReports > 0
+				nTotal += nReports
+				nManagers++
+			end
 		end
-		if _nManagers_ = 0
+		if nManagers = 0
 			return 0
-		ok
-		return _nTotal_ / _nManagers_
-
+		end
+		return StzQuotient(nTotal, nManagers)
+	end
 	# Returns the vacant positions as a percentage of all positions.
 	#
 	#   returns    a number from 0 to 100
 	#   warning    raises error R1 on a chart with no position, a division by zero
 	#   see        VacantPositions, Explain
-	def VacancyRate()	
-		_nResult_ = ( len(This.Vacant()) / len(This.Positions()) ) * 100
-		return _nResult_
-
+	def VacancyRate	
+		nResult = StzQuotient(Len(this.Vacant()) * 100, Len(this.Positions()))
+		return nResult
+	end
 	# Returns the position ids grouped by level, under the keys executive, management and staff.
 	#
 	#   returns    a hash list of three lists of ids
 	#   warning    a position of any other level, or with none, is left out
 	#   see        NumberOfPositionsByLevel
-	def PositionsByLevel()
-		_aResult_ = [
-			:executive = [],
-			:management = [],
-			:staff = []
+	def PositionsByLevel
+		xResult = [
+			[:executive, []],
+			[:management, []],
+			[:staff, []]
 		]
 
-		_nPosCount_ = len(@aPositions)
-		for i = 1 to _nPosCount_
-			_cLevel_ = "staff"
-			if HasKey(@aPositions[i], "level")
-				if haskey(_aResult_, @aPositions[i][:level])
-					_aResult_[@aPositions[i][:level]] + @aPositions[i][:id]
-				ok
-			ok
+		nPosCount = Len(@vPositions)
+		for i = 1 to nPosCount
+			tLevel = "staff"
+			if StzIsTrue(HasKey(@vPositions[i], "level"))
+				if StzIsTrue(HasKey(xResult, @vPositions[i][:level]))
+					xResult[@vPositions[i][:level]] + @vPositions[i][:id]
+				end
+			end
 			
 		end
-		return _aResult_
-
+		return xResult
+	end
 	# Returns how many positions each level holds, under the keys executive, management and staff.
 	#
 	#   returns    a hash list of three numbers
 	#   warning    PositionsCountByLevel and PositionsByLevelN are the same call; a position of
 	#              another level is not counted
 	#   see        PositionsByLevel
-	def NumberOfPositionsByLevel()
-		_aResult_ = [
-			:executive = 0,
-			:management = 0,
-			:staff = 0
+	def NumberOfPositionsByLevel
+		xResult = [
+			[:executive, 0],
+			[:management, 0],
+			[:staff, 0]
 		]
 
-		_nPosCount_ = len(@aPositions)
-		for i = 1 to _nPosCount_
-			_cLevel_ = "staff"
-			if HasKey(@aPositions[i], "level")
-				if haskey(_aResult_, @aPositions[i][:level])
-					_aResult_[@aPositions[i][:level]]++
-				ok
-			ok
+		nPosCount = Len(@vPositions)
+		for i = 1 to nPosCount
+			tLevel = "staff"
+			if StzIsTrue(HasKey(@vPositions[i], "level"))
+				if StzIsTrue(HasKey(xResult, @vPositions[i][:level]))
+					xResult[@vPositions[i][:level]]++
+				end
+			end
 			
 		end
-		return _aResult_
-
-		def PositionsCountByLevel()
-			return This.NumberOfPositionsByLevel()
-
-		def PositionsByLevelN()
-			return This.NumberOfPositionsByLevel()
-
+		return xResult
+	end
+		def PositionsCountByLevel
+			return this.NumberOfPositionsByLevel()
+		end
+		def PositionsByLevelN
+			return this.NumberOfPositionsByLevel()
+		end
 	# Returns the ids of the filled positions that have no successor, in the order they were added.
 	#
 	#   returns    a list of ids
 	#   warning    a successor is a node property successor set with SetNodeProperty, or a record
 	#              key successor, that is not empty; a vacant position is never at risk
 	#   see        ValidateSuccession, ViewAtRisk
-	def SuccessionRisk()
-	    _acRisk_ = []
-	    _nPosCount_ = len(@aPositions)
-	    for i = 1 to _nPosCount_
-	        _aPos_ = @aPositions[i]
-	        _bVacant_ = 1
-	        if HasKey(_aPos_, :isVacant)
-	            _bVacant_ = _aPos_[:isVacant]
-	        ok
+	def SuccessionRisk
+	    xRisk = []
+	    nPosCount = Len(@vPositions)
+	    for i = 1 to nPosCount
+	        xPos = @vPositions[i]
+	        bVacant = true
+	        if StzIsTrue(HasKey(xPos, :isvacant))
+	            bVacant = StzIsTrue(xPos[:isvacant])
+	        end
 	        
-	        if NOT _bVacant_
-	            _bHasSuccessor_ = This._PositionHasSuccessor(_aPos_)
+	        if not bVacant
+	            bHasSuccessor = StzIsTrue(this._PositionHasSuccessor(xPos))
 
-	            if NOT _bHasSuccessor_
-	                if HasKey(_aPos_, :id)
-	                    _acRisk_ + _aPos_[:id]
-	                ok
-	            ok
-	        ok
+	            if not bHasSuccessor
+	                if StzIsTrue(HasKey(xPos, :id))
+	                    xRisk + xPos[:id]
+	                end
+	            end
+	        end
 	    end
-	    return _acRisk_
-
+	    return xRisk
+	end
 	# Returns TRUE if a position record names a successor: its node property successor, or its record key successor, is not empty.
 	#
-	#   paPosition   A position record, as Position returns it
+	#   pxPosition   A position record, as Position returns it
 	#   returns      TRUE or FALSE (1 or 0)
 	#   see          SuccessionRisk
-	def _PositionHasSuccessor(paPosition)
-		if NOT HasKey(paPosition, :id)
+	def _PositionHasSuccessor(pxPosition)
+		if not StzIsTrue(HasKey(pxPosition, :id))
 			return 0
-		ok
+		end
 
-		if HasKey(paPosition, :successor)
-			if This._IsNotEmptyValue(paPosition[:successor])
+		if StzIsTrue(HasKey(pxPosition, :successor))
+			if StzIsTrue(this._IsNotEmptyValue(pxPosition[:successor]))
 				return 1
-			ok
-		ok
+			end
+		end
 
-		if This.NodeExists(paPosition[:id])
-			if This._IsNotEmptyValue(This.NodeProperty(paPosition[:id], "successor"))
+		if StzIsTrue(this.NodeExists(pxPosition[:id]))
+			if StzIsTrue(this._IsNotEmptyValue(this.NodeProperty(pxPosition[:id], "successor")))
 				return 1
-			ok
-		ok
+			end
+		end
 		return 0
-
+	end
 	# Returns TRUE if a value is a number, a text with something in it, or a list with an item.
 	#
-	#   pValue    Any value
+	#   pxValue   Any value
 	#   returns   TRUE or FALSE (1 or 0)
 	#   see       SuccessionRisk
-	def _IsNotEmptyValue(pValue)
-		if isNumber(pValue)
+	def _IsNotEmptyValue(pxValue)
+		if IsNumber(pxValue)
 			return 1
-		ok
-		if isString(pValue)
-			return ring_len(ring_trim(pValue)) > 0
-		ok
-		if isList(pValue)
-			return len(pValue) > 0
-		ok
+		end
+		if IsString(pxValue)
+			return ring_len(ring_trim(pxValue)) > 0
+		end
+		if IsList(pxValue)
+			return Len(pxValue) > 0
+		end
 		return 0
-
+	end
 	#==========================#
 	#  REPORTING & ANALYTICS   #
 	#==========================#
@@ -1168,53 +1178,53 @@ class stzOrgChart from stzDiagram
 	#   returns    a list of five hash lists
 	#   warning    Report is the same call; the other reports are each one call below
 	#   see        GenerateReportXT, GenerateSummaryReport
-	def GenerateReport()
+	def GenerateReport
 		# Reports generated --> [ "summary", "vacancy", "succession", "compliance", "spanofcontrol" ]
 
-		_oReporter_ = new stzOrgChartReporter(This)
-		return _oReporter_.Generate()
-
-		def Report()
-			return This.GenerateReport()
-
-	def GenerateReportXT(pcType)
+		oReporter = new stzOrgChartReporter(this)
+		return oReporter.Generate()
+	end
+		def Report
+			return this.GenerateReport()
+		end
+	def GenerateReportXT(ptType)
 		# pcType --> [ "summary", "vacancy", "succession", "compliance", "spanofcontrol" ]
 
-		_oReporter_ = new stzOrgChartReporter(This)
-		return _oReporter_.GenerateXT(pcType)
-
-		def ReportXT(pcType)
-			return This.GenerateReportXT(pcType)
-
+		oReporter = new stzOrgChartReporter(this)
+		return oReporter.GenerateXT(ptType)
+	end
+		def ReportXT(ptType)
+			return this.GenerateReportXT(ptType)
+		end
 	# Returns the summary report: totals, vacancy rate, average span and the position ids by level.
 	#
 	#   returns    a hash list [ :title, :date, :metrics ]
 	#   warning    metrics holds totalPositions, filledPositions, vacancyRate, avgSpan and levels
 	#   see        GenerateReport, VacancyRate
-	def GenerateSummaryReport()
-		return This.GenerateReportXT("summary")
-
+	def GenerateSummaryReport
+		return this.GenerateReportXT("summary")
+	end
 		# Returns the summary report; another spelling of the summary-report call.
 		#
 		#   returns    a hash list [ :title, :date, :metrics ]
 		#   see        GenerateSummaryReport
-		def GenerateSummary()
-			return This.GenerateReportXT("summary")
-
+		def GenerateSummary
+			return this.GenerateReportXT("summary")
+		end
 		# Returns the summary report; another spelling of the summary-report call.
 		#
 		#   returns    a hash list [ :title, :date, :metrics ]
 		#   see        GenerateSummaryReport
-		def Summary()
-			return This.GenerateReportXT("summary")
-
+		def Summary
+			return this.GenerateReportXT("summary")
+		end
 		# Returns the summary report; another spelling of the summary-report call.
 		#
 		#   returns    a hash list [ :title, :date, :metrics ]
 		#   see        GenerateSummaryReport
-		def SummaryReport()
-			return This.GenerateReportXT("summary")
-
+		def SummaryReport
+			return this.GenerateReportXT("summary")
+		end
 	# Returns the vacancy report: how many positions are vacant, the rate, and the title and department of each.
 	#
 	#   returns    a hash list [ :title, :vacancyCount, :vacancyRate, :details ]
@@ -1222,347 +1232,347 @@ class stzOrgChart from stzDiagram
 	#              for a position with none; raises error R1 on a chart with no position, a
 	#              division by zero
 	#   see        GenerateReport, VacantPositions
-	def GenerateVacancyReport()
-		return This.GenerateReportXT("Vacancy")
-
+	def GenerateVacancyReport
+		return this.GenerateReportXT("Vacancy")
+	end
 		# Returns the vacancy report; another spelling of the vacancy-report call.
 		#
 		#   returns    a hash list [ :title, :vacancyCount, :vacancyRate, :details ]
 		#   see        GenerateVacancyReport
-		def GenerateVacancy()
-			return This.GenerateReportXT("vacancy")
-
+		def GenerateVacancy
+			return this.GenerateReportXT("vacancy")
+		end
 		# Returns the vacancy report; another spelling of the vacancy-report call.
 		#
 		#   returns    a hash list [ :title, :vacancyCount, :vacancyRate, :details ]
 		#   see        GenerateVacancyReport
-		def Vacancy()
-			return This.GenerateReportXT("vacancy")
-
+		def Vacancy
+			return this.GenerateReportXT("vacancy")
+		end
 		# Returns the vacancy report; another spelling of the vacancy-report call.
 		#
 		#   returns    a hash list [ :title, :vacancyCount, :vacancyRate, :details ]
 		#   see        GenerateVacancyReport
-		def VacancyReport()
-			return This.GenerateReportXT("vacancy")
-
+		def VacancyReport
+			return this.GenerateReportXT("vacancy")
+		end
 	# Returns the succession report: each filled position without a successor, with its title, incumbent's name and a high risk level.
 	#
 	#   returns    a hash list [ :title, :date, :highRiskCount, :details ]
 	#   warning    a position with a successor, set with SetNodeProperty, is left out; the risk level
 	#              of each detail is always high
 	#   see        GenerateReport, SuccessionRisk
-	def GenerateSuccessionReport()
-		return This.GenerateReportXT("succession")
-
+	def GenerateSuccessionReport
+		return this.GenerateReportXT("succession")
+	end
 		# Returns the succession report; another spelling of the succession-report call.
 		#
 		#   returns    a hash list [ :title, :date, :highRiskCount, :details ]
 		#   see        GenerateSuccessionReport
-		def GenerateSuccession()
-			return This.GenerateReportXT("succession")
-
+		def GenerateSuccession
+			return this.GenerateReportXT("succession")
+		end
 		# Returns the succession report; another spelling of the succession-report call.
 		#
 		#   returns    a hash list [ :title, :date, :highRiskCount, :details ]
 		#   see        GenerateSuccessionReport
-		def Succession()
-			return This.GenerateReportXT("succession")
-
+		def Succession
+			return this.GenerateReportXT("succession")
+		end
 		# Returns the succession report; another spelling of the succession-report call.
 		#
 		#   returns    a hash list [ :title, :date, :highRiskCount, :details ]
 		#   see        GenerateSuccessionReport
-		def SuccessionReport()
-			return This.GenerateReportXT("succession")
-
+		def SuccessionReport
+			return this.GenerateReportXT("succession")
+		end
 	# Returns the compliance report: the BCEAO, span-of-control and segregation verdicts and whether the chart is compliant overall.
 	#
 	#   returns    a hash list [ :title, :date, :checks, :overallStatus, :failedChecks ]
 	#   warning    overallStatus is compliant or non-compliant
 	#   see        GenerateReport, Validate
-	def GenerateComplianceReport()
-		return This.GenerateReportXT("compliance")
-
+	def GenerateComplianceReport
+		return this.GenerateReportXT("compliance")
+	end
 		# Returns the compliance report; another spelling of the compliance-report call.
 		#
 		#   returns    a hash list [ :title, :date, :checks, :overallStatus, :failedChecks ]
 		#   see        GenerateComplianceReport
-		def GenerateCompliance()
-			return This.GenerateReportXT("compliance")
-
+		def GenerateCompliance
+			return this.GenerateReportXT("compliance")
+		end
 		# Returns the compliance report; another spelling of the compliance-report call.
 		#
 		#   returns    a hash list [ :title, :date, :checks, :overallStatus, :failedChecks ]
 		#   see        GenerateComplianceReport
-		def Compliance()
-			return This.GenerateReportXT("compliance")
-
+		def Compliance
+			return this.GenerateReportXT("compliance")
+		end
 		# Returns the compliance report; another spelling of the compliance-report call.
 		#
 		#   returns    a hash list [ :title, :date, :checks, :overallStatus, :failedChecks ]
 		#   see        GenerateComplianceReport
-		def ComplianceReport()
-			return This.GenerateReportXT("compliance")
-
+		def ComplianceReport
+			return this.GenerateReportXT("compliance")
+		end
 	# Returns the span report: each supervisor with its direct report count and a status of underutilized, optimal or excessive.
 	#
 	#   returns    a hash list [ :title, :date, :details ]
 	#   warning    fewer than 3 reports is underutilized and more than 9 excessive; a position with
 	#              no report is not listed
 	#   see        GenerateReport, AverageSpanOfControl
-	def GenerateSpanOfControlReport()
-		return This.GenerateReportXT("spanofcontrol")
-
+	def GenerateSpanOfControlReport
+		return this.GenerateReportXT("spanofcontrol")
+	end
 		# Returns the span-of-control report; another spelling of the span-report call.
 		#
 		#   returns    a hash list [ :title, :date, :details ]
 		#   see        GenerateSpanOfControlReport
-		def GenerateSpanOfControl()
-			return This.GenerateReportXT("spanofcontrol")
-
+		def GenerateSpanOfControl
+			return this.GenerateReportXT("spanofcontrol")
+		end
 		# Returns the span-of-control report; another spelling of the span-report call.
 		#
 		#   returns    a hash list [ :title, :date, :details ]
 		#   see        GenerateSpanOfControlReport
-		def SpanOfControl()
-			return This.GenerateReportXT("spanofcontrol")
-
+		def SpanOfControl
+			return this.GenerateReportXT("spanofcontrol")
+		end
 		# Returns the span-of-control report; another spelling of the span-report call.
 		#
 		#   returns    a hash list [ :title, :date, :details ]
 		#   see        GenerateSpanOfControlReport
-		def GenerateSOCReport()
-			return This.GenerateReportXT("spanofcontrol")
-
+		def GenerateSOCReport
+			return this.GenerateReportXT("spanofcontrol")
+		end
 		# Returns the span-of-control report; another spelling of the span-report call.
 		#
 		#   returns    a hash list [ :title, :date, :details ]
 		#   see        GenerateSpanOfControlReport
-		def GenerateSOC()
-			return This.GenerateReportXT("spanofcontrol")
-
+		def GenerateSOC
+			return this.GenerateReportXT("spanofcontrol")
+		end
 		# Returns the span-of-control report; another spelling of the span-report call.
 		#
 		#   returns    a hash list [ :title, :date, :details ]
 		#   see        GenerateSpanOfControlReport
-		def SOC()
-			return This.GenerateReportXT("spanofcontrol")
-
+		def SOC
+			return this.GenerateReportXT("spanofcontrol")
+		end
 		# Returns the span-of-control report; another spelling of the span-report call.
 		#
 		#   returns    a hash list [ :title, :date, :details ]
 		#   see        GenerateSpanOfControlReport
-		def SpanOfControlReport()
-			return This.GenerateReportXT("spanofcontrol")
-
+		def SpanOfControlReport
+			return this.GenerateReportXT("spanofcontrol")
+		end
 		# Returns the span-of-control report; another spelling of the span-report call.
 		#
 		#   returns    a hash list [ :title, :date, :details ]
 		#   see        GenerateSpanOfControlReport
-		def SOCReport()
-			return This.GenerateReportXT("spanofcontrol")
-
+		def SOCReport
+			return this.GenerateReportXT("spanofcontrol")
+		end
 	#==========================#
 	#  ORGANIZATIONAL CHANGES  #
 	#==========================#
 
 	# Moves a person to another position: the old position becomes vacant and the new one takes the person as incumbent.
 	#
-	#   pcPersonId        The id of the person
-	#   pcNewPositionId   The id of the new position, or a pair such as :ToPosition = "vp2"
+	#   ptPersonId        The id of the person
+	#   pxNewPositionId   The id of the new position, or a pair such as :ToPosition = "vp2"
 	#   returns           nothing; the chart changes
 	#   warning           an unknown new position still vacates the old one and leaves the person
 	#                     pointing at nothing
 	#   see               AssignPerson, VacantPositions
-	def ReassignPerson(pcPersonId, pcNewPositionId)
+	def ReassignPerson(ptPersonId, pxNewPositionId)
 
-		if CheckParams()
-			if isList(pcNewPositionId) and IsToOrToPositionNamedParamList(pcNewPositionId)
-				pcNewPositionId = pcNewPositionId[2]
-			ok
-			if NOT isString(pcNewPositionId)
-				stzraise("Incorrect param type! pcNewPositionId must be a string.")
-			ok
-		ok
-
-		_aPerson_ = This.PersonData(pcPersonId)
-		_cOldPosition_ = _aPerson_[:position]
-		
-		if _cOldPosition_ != ""
-			_nPosCount_ = len(@aPositions)
-			for i = 1 to _nPosCount_
-				if @aPositions[i][:id] = _cOldPosition_
-					@aPositions[i][:incumbent] = ""
-					@aPositions[i][:isVacant] = 1
-					exit
-				ok
+		if StzIsTrue(CheckParams())
+			if IsList(pxNewPositionId) and IsToOrToPositionNamedParamList(pxNewPositionId)
+				pxNewPositionId = pxNewPositionId[2]
 			end
-		ok
-		
-		This.AssignPerson(pcPersonId, pcNewPositionId)
+			if not IsString(pxNewPositionId)
+				StzRaise("Incorrect param type! pcNewPositionId must be a string.")
+			end
+		end
 
+		xPerson = this.PersonData(ptPersonId)
+		tOldPosition = xPerson[:position]
+		
+		if tOldPosition != ""
+			nPosCount = Len(@vPositions)
+			for i = 1 to nPosCount
+				if @vPositions[i][:id] = tOldPosition
+					@vPositions[i][:incumbent] = ""
+					@vPositions[i][:isvacant] = 1
+					exit
+				end
+			end
+		end
+		
+		this.AssignPerson(ptPersonId, pxNewPositionId)
+	end
 		# Moves a person to another position; another spelling of the reassignment call.
 		#
-		#   pcPersonId        The id of the person
-		#   pcNewPositionId   The id of the new position, or a pair such as :ToPosition = "vp2"
+		#   ptPersonId        The id of the person
+		#   pxNewPositionId   The id of the new position, or a pair such as :ToPosition = "vp2"
 		#   returns           nothing; the chart changes
 		#   see               ReassignPerson
-		def Reassign(pcPersonId, pcNewPositionId)
-			This.ReassignPerson(pcPersonId, pcNewPositionId)
-
+		def Reassign(ptPersonId, pxNewPositionId)
+			this.ReassignPerson(ptPersonId, pxNewPositionId)
+		end
 	# Removes a position and its node with the edges at it; its incumbent is left without a position; an unknown id is ignored.
 	#
-	#   pcPositionId   The id of the position to remove
+	#   pxPositionId   The id of the position to remove
 	#   returns        nothing; the chart changes
 	#   warning        positions that reported to it keep its id as their supervisor and are not
 	#                  reconnected
 	#   see            ChangeReportingLine, ReassignPerson
-	def RemovePosition(pcPositionId)
-		_nPosCount_ = len(@aPositions)
-		_nIndex_ = 0
+	def RemovePosition(pxPositionId)
+		nPosCount = Len(@vPositions)
+		nIndex = 0
 		
-		for i = 1 to _nPosCount_
-			if @aPositions[i][:id] = pcPositionId
-				_nIndex_ = i
+		for i = 1 to nPosCount
+			if @vPositions[i][:id] = pxPositionId
+				nIndex = i
 				exit
-			ok
+			end
 		end
 		
-		if _nIndex_ > 0
-			if NOT @aPositions[_nIndex_][:isVacant]
-				_cPersonId_ = @aPositions[_nIndex_][:incumbent]
-				_nPplCount_ = len(@aPeople)
-				for j = 1 to _nPplCount_
-					if @aPeople[j][:id] = _cPersonId_
-						@aPeople[j][:position] = ""
+		if nIndex > 0
+			if not StzIsTrue(@vPositions[nIndex][:isvacant])
+				tPersonId = @vPositions[nIndex][:incumbent]
+				nPplCount = Len(@vPeople)
+				for j = 1 to nPplCount
+					if @vPeople[j][:id] = tPersonId
+						@vPeople[j][:position] = ""
 						exit
-					ok
+					end
 				end
-			ok
-			del(@aPositions, _nIndex_)
-			This.RemoveNode(pcPositionId)
-		ok
-
+			end
+			Del(@vPositions, nIndex)
+			this.RemoveNode(pxPositionId)
+		end
+	end
 	# Moves a position under a new supervisor: removes the edge from its old supervisor, if any, and adds one from the new.
 	#
-	#   pcSubordinate     The id of the position that reports
-	#   pcNewSupervisor   The id of the new supervisor
+	#   pxSubordinate     The id of the position that reports
+	#   pxNewSupervisor   The id of the new supervisor
 	#   returns           nothing; the chart changes
 	#   warning           no check is made for a cycle: making the top position report to its own
 	#                     subordinate is accepted
 	#   see               ReportsTo
-	def ChangeReportingLine(pcSubordinate, pcNewSupervisor)
-		_nPosCount_ = len(@aPositions)
-		for i = 1 to _nPosCount_
-			if @aPositions[i][:id] = pcSubordinate
-				_cOldSupervisor_ = @aPositions[i][:reportsTo]
-				@aPositions[i][:reportsTo] = pcNewSupervisor
+	def ChangeReportingLine(pxSubordinate, pxNewSupervisor)
+		nPosCount = Len(@vPositions)
+		for i = 1 to nPosCount
+			if @vPositions[i][:id] = pxSubordinate
+				tOldSupervisor = @vPositions[i][:reportsto]
+				@vPositions[i][:reportsto] = pxNewSupervisor
 				
-				if _cOldSupervisor_ != ""
-					This.Disconnect(_cOldSupervisor_, pcSubordinate)
-				ok
-				This.Connect(pcNewSupervisor, pcSubordinate)
+				if tOldSupervisor != ""
+					this.Disconnect(tOldSupervisor, pxSubordinate)
+				end
+				this.Connect(pxNewSupervisor, pxSubordinate)
 				exit
-			ok
+			end
 		end
-
+	end
 	#-------------------------#
 	#  MANAGING VISUAL FOCUS  #
 	#-------------------------#
 	
 	# Sets the colour that the View calls give to the positions they highlight, resolved to a #rrggbb code.
 	#
-	#   pColor     A colour, such as :red, "red" or "#C94DC9"
+	#   pxColor    A colour, such as :red, "red" or "#C94DC9"
 	#   returns    nothing; the chart changes
 	#   warning    #C94DC9 is the default
 	#   see        FocusColor, ApplyFocusTo
-	def SetFocusColor(pColor)
-	    @tFocusColor = ResolveColor(pColor)
-	
+	def SetFocusColor(pxColor)
+	    @tFocusColor = ResolveColor(pxColor)
+	end
 	# Returns the highlight colour as a #rrggbb code; #C94DC9 until set.
 	#
 	#   returns    text
 	#   see        SetFocusColor, ApplyFocusTo
-	def FocusColor()
+	def FocusColor
 	    return @tFocusColor
-	
+	end
 	# Gives every node its original colour back: the level colour of a filled position, white for a vacant one or any other node.
 	#
 	#   returns    nothing; the chart changes
 	#   warning    the colours are gold for executive, blue+ for management and green- for staff; a
 	#              colour set by a View call or by ColorByDepartment is overwritten
 	#   see        ApplyFocusTo, ColorByDepartment
-	def ResetAllNodeColors()
-	    _aNodes_ = This.Nodes()
-	    _nLen_ = len(_aNodes_)
-	    for i = 1 to _nLen_
-	        _cNodeId_ = _aNodes_[i]["id"]
-	        _aPos_ = This.Position(_cNodeId_)
+	def ResetAllNodeColors
+	    xNodes = this.Nodes()
+	    nLen = Len(xNodes)
+	    for i = 1 to nLen
+	        tNodeId = xNodes[i]["id"]
+	        xPos = this.Position(tNodeId)
 	        
 	        # Restore original color: the level color when filled, white while vacant
-	        _cOriginalColor_ = "white"
-	        if len(_aPos_) > 0
-	            if HasKey(_aPos_, :isVacant)
-	                if _aPos_[:isVacant] = 0
-	                    _cOriginalColor_ = This._LevelColorOf(_aPos_)
-	                ok
-	            ok
-	        ok
+	        tOriginalColor = "white"
+	        if Len(xPos) > 0
+	            if StzIsTrue(HasKey(xPos, :isvacant))
+	                if xPos[:isvacant] = 0
+	                    tOriginalColor = this._LevelColorOf(xPos)
+	                end
+	            end
+	        end
 	        
-	        This.SetNodeProperty(_cNodeId_, "color", _cOriginalColor_)
+	        this.SetNodeProperty(tNodeId, "color", tOriginalColor)
 	    end
-	
+	end
 	# Gives every node its original colour back, then paints the listed positions with the focus colour.
 	#
-	#   acNodeIds   The ids of the positions to highlight, as a list
+	#   xNodeIds    The ids of the positions to highlight, as a list
 	#   returns     nothing; the chart changes
 	#   warning     the original colour is the level colour of a filled position and white otherwise;
 	#               an id that is not a node is ignored
 	#   see         SetFocusColor, ResetAllNodeColors
-	def ApplyFocusTo(acNodeIds)
+	def ApplyFocusTo(xNodeIds)
 	    # Reset all first
-	    This.ResetAllNodeColors()
+	    this.ResetAllNodeColors()
 	    
 	    # Apply focus to specified nodes
-	    _nLen_ = len(acNodeIds)
-	    for i = 1 to _nLen_
-	        This.SetNodeProperty(acNodeIds[i], "color", @tFocusColor)
+	    nLen = Len(xNodeIds)
+	    for i = 1 to nLen
+	        this.SetNodeProperty(xNodeIds[i], "color", @tFocusColor)
 	    end
-	
+	end
 	#=================#
 	#  VISUALIZATION  #
 	#=================#
 
 	# Sets the fill colour of department clusters added from now on, resolved to a #rrggbb code; existing clusters keep theirs.
 	#
-	#   pcColor    A colour, such as :red or "#FF0000"
+	#   pxColor    A colour, such as :red or "#FF0000"
 	#   returns    nothing; the chart changes
 	#   warning    call it before adding departments with their positions
 	#   see        AddDepartment, ColorByDepartment
-	def SetDepartmentColor(pcColor)
-		super.SetClusterColor(ResolveColor(pcColor))
-
+	def SetDepartmentColor(pxColor)
+		super.SetClusterColor(ResolveColor(pxColor))
+	end
 	# Highlights the positions named in the affectedNodes of a validation result and displays the chart.
 	#
-	#   aValidationResult   A verdict hash list, such as Validate or ValidateVacancy returns
+	#   xValidationResult   A verdict hash list, such as Validate or ValidateVacancy returns
 	#   returns             nothing; the chart is displayed
 	#   warning             a result without affectedNodes highlights nothing; the display needs
 	#                       graphviz and a viewer, so it was not run here
 	#   see                 ViewXT, Validate
 	#@ aka  --
-	def ViewValidation(aValidationResult)
+	def ViewValidation(xValidationResult)
 	    # Extract affected nodes and apply focus
-	    if HasKey(aValidationResult, :affectedNodes)
-	        This.ApplyFocusTo(aValidationResult[:affectedNodes])
-	    ok
-	    This.View()
-	
-	def ViewXT(pcValidator)
+	    if StzIsTrue(HasKey(xValidationResult, :affectednodes))
+	        this.ApplyFocusTo(xValidationResult[:affectednodes])
+	    end
+	    this.View()
+	end
+	def ViewXT(pxValidator)
 	    # Validate and view in one action
-	    _aResult_ = This.ValidateXT(pcValidator)
-	    This.ViewValidation(_aResult_)
-
+	    xResult = this.ValidateXT(pxValidator)
+	    this.ViewValidation(xResult)
+	end
 	# Highlights the vacant positions with the focus colour and displays the chart, under the subtitle Vacant Positions when a title is set.
 	#
 	#   returns    nothing; the chart is displayed
@@ -1570,59 +1580,59 @@ class stzOrgChart from stzDiagram
 	#              was checked with the display call replaced
 	#   see        ViewNonVacant, VacantPositions
 	#@ aka  --
-	def ViewVacant()
+	def ViewVacant
 
-	    If This.Title() != ""
-		This.SetSubtitle("Vacant Positions")
-	    ok
+	    if this.Title() != ""
+		this.SetSubtitle("Vacant Positions")
+	    end
 
-	    _acVacant_ = This.VacantPositions()
-	    This.ApplyFocusTo(_acVacant_)
-	    This.View()
-	
+	    xVacant = this.VacantPositions()
+	    this.ApplyFocusTo(xVacant)
+	    this.View()
+	end
 	    # Highlights the vacant positions and displays the chart; another spelling of the vacant view.
 	    #
 	    #   returns    nothing; the chart is displayed
 	    #   see        ViewVacant
-	    def ViewVacancies()
-	        This.ViewVacant()
-
+	    def ViewVacancies
+	        this.ViewVacant()
+	    end
 	# Highlights the filled positions with the focus colour and displays the chart, under the subtitle Non-Vacant Positions when a title is set.
 	#
 	#   returns    nothing; the chart is displayed
 	#   warning    the display needs graphviz and a viewer, so it was not run here
 	#   see        ViewVacant, NonVacantPositions
-	def ViewNonVacant()
+	def ViewNonVacant
 
-	    If This.Title() != ""
-		This.SetSubtitle("Non-Vacant Positions")
-	    ok
+	    if this.Title() != ""
+		this.SetSubtitle("Non-Vacant Positions")
+	    end
 
-	    _acVacant_ = This.NonVacantPositions()
-	    This.ApplyFocusTo(_acVacant_)
-	    This.View()
-
+	    xVacant = this.NonVacantPositions()
+	    this.ApplyFocusTo(xVacant)
+	    this.View()
+	end
 	    # Highlights the filled positions and displays the chart; another spelling of the filled view.
 	    #
 	    #   returns    nothing; the chart is displayed
 	    #   see        ViewNonVacant
-	    def ViewPopulated()
-		This.ViewNonVacant()
-
+	    def ViewPopulated
+		this.ViewNonVacant()
+	    end
 	    # Highlights the filled positions and displays the chart; another spelling of the filled view.
 	    #
 	    #   returns    nothing; the chart is displayed
 	    #   see        ViewNonVacant
-	    def ViewPeople()
-	        This.ViewNonVacant()
-	
+	    def ViewPeople
+	        this.ViewNonVacant()
+	    end
 	    # Highlights the filled positions and displays the chart; another spelling of the filled view.
 	    #
 	    #   returns    nothing; the chart is displayed
 	    #   see        ViewNonVacant
-	    def ViewWithPeople()
-	        This.ViewNonVacant()
-
+	    def ViewWithPeople
+	        this.ViewNonVacant()
+	    end
 	# Highlights the positions whose node property performance is 75 or more, and displays the chart.
 	#
 	#   returns    nothing; the chart is displayed
@@ -1631,237 +1641,237 @@ class stzOrgChart from stzDiagram
 	#   see        ViewNonPerformant, ViewMediumPerformers
 	#TODO// Add Performant() or PerformantPositions(),
 	#@ aka  --
-	def ViewPerformant()
+	def ViewPerformant
 
-	    If This.Title() != ""
-		This.SetSubtitle("Performant Positions")
-	    ok
+	    if this.Title() != ""
+		this.SetSubtitle("Performant Positions")
+	    end
 
-	    _acHigh_ = []
-	    _aNodes_ = This.Nodes()
-	    _nLen_ = len(_aNodes_)
+	    xHigh = []
+	    xNodes = this.Nodes()
+	    nLen = Len(xNodes)
 	    
-	    for i = 1 to _nLen_
-	        _aNode_ = _aNodes_[i]
-	        if HasKey(_aNode_["properties"], "performance")
-	            _nScore_ = _aNode_["properties"]["performance"]
-	            if _nScore_ >= 75
-	                _acHigh_ + _aNode_["id"]
-	            ok
-	        ok
+	    for i = 1 to nLen
+	        xNode = xNodes[i]
+	        if StzIsTrue(HasKey(xNode["properties"], "performance"))
+	            nScore = xNode["properties"]["performance"]
+	            if nScore >= 75
+	                xHigh + xNode["id"]
+	            end
+	        end
 	    end
 	    
-	    This.ApplyFocusTo(_acHigh_)
-	    This.View()
-	
+	    this.ApplyFocusTo(xHigh)
+	    this.View()
+	end
 	    # Highlights the high performers and displays the chart; another spelling of the performant view.
 	    #
 	    #   returns    nothing; the chart is displayed
 	    #   see        ViewPerformant
-	    def ViewHighPerformers()
-	        This.ViewPerformant()
-	
+	    def ViewHighPerformers
+	        this.ViewPerformant()
+	    end
 	# Highlights the positions whose node property performance is below 50, and displays the chart.
 	#
 	#   returns    nothing; the chart is displayed
 	#   warning    a node without a performance property is not highlighted
 	#   see        ViewPerformant, ViewMediumPerformers
-	def ViewNonPerformant()
+	def ViewNonPerformant
 
-	    If This.Title() != ""
-		This.SetSubtitle("Non-performant Positions")
-	    ok
+	    if this.Title() != ""
+		this.SetSubtitle("Non-performant Positions")
+	    end
 
-	    _acLow_ = []
-	    _aNodes_ = This.Nodes()
-	    _nLen_ = len(_aNodes_)
+	    xLow = []
+	    xNodes = this.Nodes()
+	    nLen = Len(xNodes)
 	    
-	    for i = 1 to _nLen_
-	        _aNode_ = _aNodes_[i]
-	        if HasKey(_aNode_["properties"], "performance")
-	            _nScore_ = _aNode_["properties"]["performance"]
-	            if _nScore_ < 50
-	                _acLow_ + _aNode_["id"]
-	            ok
-	        ok
+	    for i = 1 to nLen
+	        xNode = xNodes[i]
+	        if StzIsTrue(HasKey(xNode["properties"], "performance"))
+	            nScore = xNode["properties"]["performance"]
+	            if nScore < 50
+	                xLow + xNode["id"]
+	            end
+	        end
 	    end
 	    
-	    This.ApplyFocusTo(_acLow_)
-	    This.View()
-	
+	    this.ApplyFocusTo(xLow)
+	    this.View()
+	end
 	    # Highlights the low performers and displays the chart; another spelling of the non-performant view.
 	    #
 	    #   returns    nothing; the chart is displayed
 	    #   see        ViewNonPerformant
-	    def ViewLowPerformers()
-	        This.ViewNonPerformant()
-	
+	    def ViewLowPerformers
+	        this.ViewNonPerformant()
+	    end
 	# Highlights the positions whose node property performance is from 50 up to 75, and displays the chart.
 	#
 	#   returns    nothing; the chart is displayed
 	#   warning    a node without a performance property is not highlighted
 	#   see        ViewPerformant, ViewNonPerformant
 	#TODO // Add MediumPerformers()
-	def ViewMediumPerformers()
+	def ViewMediumPerformers
 
-	    If This.Title() != ""
-		This.SetSubtitle("Medium-performer Positions")
-	    ok
+	    if this.Title() != ""
+		this.SetSubtitle("Medium-performer Positions")
+	    end
 
-	    _acMedium_ = []
-	    _aNodes_ = This.Nodes()
-	    _nLen_ = len(_aNodes_)
+	    xMedium = []
+	    xNodes = this.Nodes()
+	    nLen = Len(xNodes)
 	    
-	    for i = 1 to _nLen_
-	        _aNode_ = _aNodes_[i]
-	        if HasKey(_aNode_["properties"], "performance")
-	            _nScore_ = _aNode_["properties"]["performance"]
-	            if _nScore_ >= 50 and _nScore_ < 75
-	                _acMedium_ + _aNode_["id"]
-	            ok
-	        ok
+	    for i = 1 to nLen
+	        xNode = xNodes[i]
+	        if StzIsTrue(HasKey(xNode["properties"], "performance"))
+	            nScore = xNode["properties"]["performance"]
+	            if nScore >= 50 and nScore < 75
+	                xMedium + xNode["id"]
+	            end
+	        end
 	    end
 	    
-	    This.ApplyFocusTo(_acMedium_)
-	    This.View()
-
+	    this.ApplyFocusTo(xMedium)
+	    this.View()
+	end
 	# Validates by the named norm and highlights the positions not named in its issues, or all of them on a pass; then displays the chart.
 	#
-	#   pcNorm     The validator name, as text such as vacancy, bceao or sod
+	#   pxNorm     The validator name, as text such as vacancy, bceao or sod
 	#   returns    nothing; the chart is displayed
 	#   warning    positions are recognised in the issue texts as words that are node ids; when no
 	#              issue names one, nothing is highlighted
 	#   see        ViewNonCompliant, ValidateXT
 	#TODO // Add Compliant() or CompliantPositions() and
 	#@ aka  --
-	def ViewCompliant(pcNorm)
+	def ViewCompliant(pxNorm)
 
-	    If This.Title() != ""
-		This.SetSubtitle("Compliant posisitions")
-	    ok
+	    if this.Title() != ""
+		this.SetSubtitle("Compliant posisitions")
+	    end
 
-	    _aResult_ = This.ValidateXT(pcNorm)
+	    xResult = this.ValidateXT(pxNorm)
 	    
-	    if isNumber(_aResult_)
-	        if _aResult_ = 1
-	            _acAll_ = []
-	            _aNodes_ = This.Nodes()
-	            _nLen_ = len(_aNodes_)
-	            for i = 1 to _nLen_
-	                _acAll_ + _aNodes_[i]["id"]
+	    if IsNumber(xResult)
+	        if xResult = 1
+	            xAll = []
+	            xNodes = this.Nodes()
+	            nLen = Len(xNodes)
+	            for i = 1 to nLen
+	                xAll + xNodes[i]["id"]
 	            end
-	            This.ApplyFocusTo(_acAll_)
+	            this.ApplyFocusTo(xAll)
 	        else
-	            This.ApplyFocusTo([])
-	        ok
-	        This.View()
-	        return
-	    ok
-	    
-	    if _aResult_[:status] = "pass"
-	        _acAll_ = []
-	        _aNodes_ = This.Nodes()
-	        _nLen_ = len(_aNodes_)
-	        for i = 1 to _nLen_
-	            _acAll_ + _aNodes_[i]["id"]
+	            this.ApplyFocusTo([])
 	        end
-	        This.ApplyFocusTo(_acAll_)
+	        this.View()
+	        return
+	    end
+	    
+	    if (IsString(xResult[:status]) and xResult[:status] = "pass")
+	        xAll = []
+	        xNodes = this.Nodes()
+	        nLen = Len(xNodes)
+	        for i = 1 to nLen
+	            xAll + xNodes[i]["id"]
+	        end
+	        this.ApplyFocusTo(xAll)
 	    else
 	        # For failures, only show focused nodes if issues mention specific nodes
-	        _acIssueNodes_ = This._ExtractNodesFromIssues(_aResult_[:issues])
-	        if len(_acIssueNodes_) > 0
+	        xIssueNodes = this._ExtractNodesFromIssues(xResult[:issues])
+	        if Len(xIssueNodes) > 0
 	            # Show compliant nodes (not in issues)
-	            _acAll_ = []
-	            _aNodes_ = This.Nodes()
-	            _nLen_ = len(_aNodes_)
-	            for i = 1 to _nLen_
-	                _cNodeId_ = _aNodes_[i]["id"]
-	                if StzFindFirst(_cNodeId_, _acIssueNodes_) = 0
-	                    _acAll_ + _cNodeId_
-	                ok
+	            xAll = []
+	            xNodes = this.Nodes()
+	            nLen = Len(xNodes)
+	            for i = 1 to nLen
+	                tNodeId = xNodes[i]["id"]
+	                if StzFindFirst(tNodeId, xIssueNodes) = 0
+	                    xAll + tNodeId
+	                end
 	            end
-	            This.ApplyFocusTo(_acAll_)
+	            this.ApplyFocusTo(xAll)
 	        else
 	            # Org-level failure - show nothing focused
-	            This.ApplyFocusTo([])
-	        ok
-	    ok
+	            this.ApplyFocusTo([])
+	        end
+	    end
 	    
-	    This.View()
-	
-	    def ViewCompliantXT(pcNorm)
-		This.ViewCompliant(pcNorm)
-
+	    this.View()
+	end
+	    def ViewCompliantXT(pxNorm)
+		this.ViewCompliant(pxNorm)
+	    end
 	# Validates by the named norm and highlights the positions named in its issues, none on a pass; then displays the chart.
 	#
-	#   pcNorm     The validator name, as text such as vacancy, bceao or sod
+	#   pxNorm     The validator name, as text such as vacancy, bceao or sod
 	#   returns    nothing; the chart is displayed
 	#   warning    positions are recognised in the issue texts as words that are node ids, so a norm
 	#              whose issues name none, such as the vacancy count, highlights nothing
 	#   see        ViewCompliant, ValidateXT
-	def ViewNonCompliant(pcNorm)
+	def ViewNonCompliant(pxNorm)
 
-	    If This.Title() != ""
-		This.SetSubtitle("Non Compliant posisitions")
-	    ok
+	    if this.Title() != ""
+		this.SetSubtitle("Non Compliant posisitions")
+	    end
 
-	    _aResult_ = This.ValidateXT(pcNorm)
+	    xResult = this.ValidateXT(pxNorm)
 
 	    # Handle boolean results
-	    if isNumber(_aResult_)
-	        if _aResult_ = 0  # FALSE = all non-compliant
-	            _acAll_ = []
-	            _aNodes_ = This.Nodes()
-	            _nLen_ = len(_aNodes_)
-	            for i = 1 to _nLen_
-	                _acAll_ + _aNodes_[i]["id"]
+	    if IsNumber(xResult)
+	        if xResult = 0  # FALSE = all non-compliant
+	            xAll = []
+	            xNodes = this.Nodes()
+	            nLen = Len(xNodes)
+	            for i = 1 to nLen
+	                xAll + xNodes[i]["id"]
 	            end
-	            This.ApplyFocusTo(_acAll_)
+	            this.ApplyFocusTo(xAll)
 	        else  # TRUE = none non-compliant
-	            This.ApplyFocusTo([])
-	        ok
-	        This.View()
+	            this.ApplyFocusTo([])
+	        end
+	        this.View()
 	        return
-	    ok
+	    end
 	    
 	    # Handle hashlist results
-	    if _aResult_[:status] = "fail"
-	        _acIssueNodes_ = This._ExtractNodesFromIssues(_aResult_[:issues])
-	        This.ApplyFocusTo(_acIssueNodes_)
+	    if (IsString(xResult[:status]) and xResult[:status] = "fail")
+	        xIssueNodes = this._ExtractNodesFromIssues(xResult[:issues])
+	        this.ApplyFocusTo(xIssueNodes)
 	    else
-	        This.ApplyFocusTo([])
-	    ok
+	        this.ApplyFocusTo([])
+	    end
 	    
-	    This.View()
-	
-	    def ViewNonCompliantXT(pcNorm)
-		This.ViewNonCompliant(pcNorm)
-
-	def _ExtractNodesFromIssues(acIssues)
-	    _acNodes_ = []
-	    _nLen_ = len(acIssues)
+	    this.View()
+	end
+	    def ViewNonCompliantXT(pxNorm)
+		this.ViewNonCompliant(pxNorm)
+	    end
+	def _ExtractNodesFromIssues(xIssues)
+	    xNodes = []
+	    nLen = Len(xIssues)
 	    
-	    for i = 1 to _nLen_
-	        _cIssue_ = acIssues[i]
+	    for i = 1 to nLen
+	        tIssue = xIssues[i]
 	        # Parse issue string to extract node IDs
 	        # Format: "BCEAO-002: Audit reports to non-board position"
 	        # or: "SOC-001: Position X has excessive span"
 	        
-	        _aWords_ = @split(_cIssue_, " ")
-	        _nWordLen_ = len(_aWords_)
-	        for j = 1 to _nWordLen_
-	            _cWord_ = _aWords_[j]
+	        xWords = @Split(tIssue, " ")
+	        nWordLen = Len(xWords)
+	        for j = 1 to nWordLen
+	            tWord = xWords[j]
 	            # Check if this word is a node ID
-	            if This.NodeExists(_cWord_)
-	                if StzFindFirst(_cWord_, _acNodes_) = 0
-	                    _acNodes_ + _cWord_
-	                ok
-	            ok
+	            if StzIsTrue(this.NodeExists(tWord))
+	                if StzFindFirst(tWord, xNodes) = 0
+	                    xNodes + tWord
+	                end
+	            end
 	        end
 	    end
 	    
-	    return _acNodes_
-
+	    return xNodes
+	end
 	# Highlights the filled positions without a successor and displays the chart, under the subtitle At risk positions when a title is set.
 	#
 	#   returns    nothing; the chart is displayed
@@ -1869,23 +1879,23 @@ class stzOrgChart from stzDiagram
 	#              display call replaced, so no window was opened
 	#   see        SuccessionRisk, ViewNotAtRisk
 	#@ aka  --
-	def ViewAtRisk()
+	def ViewAtRisk
 
-	    If This.Title() != ""
-		This.SetSubtitle("At risk posisitions")
-	    ok
+	    if this.Title() != ""
+		this.SetSubtitle("At risk posisitions")
+	    end
 
-	    _acRisk_ = This.SuccessionRisk()
-	    This.ApplyFocusTo(_acRisk_)
-	    This.View()
-	
+	    xRisk = this.SuccessionRisk()
+	    this.ApplyFocusTo(xRisk)
+	    this.View()
+	end
 	    # Highlights the positions at succession risk and displays the chart; another spelling of the at-risk view.
 	    #
 	    #   returns    nothing; the chart is displayed
 	    #   see        ViewAtRisk
-	    def ViewSuccessionRisk()
-	        This.ViewAtRisk()
-	
+	    def ViewSuccessionRisk
+	        this.ViewAtRisk()
+	    end
 	# Highlights every node that is not at succession risk and displays the chart.
 	#
 	#   returns    nothing; the chart is displayed
@@ -1893,190 +1903,190 @@ class stzOrgChart from stzDiagram
 	#              successor are at risk; a chart with a title gets the subtitle Not-at risk
 	#              posisitions
 	#   see        ViewAtRisk, SuccessionRisk
-	def ViewNotAtRisk()
+	def ViewNotAtRisk
 
-	    If This.Title() != ""
-		This.SetSubtitle("Not-at risk posisitions")
-	    ok
+	    if this.Title() != ""
+		this.SetSubtitle("Not-at risk posisitions")
+	    end
 
-	    _acRisk_ = This.SuccessionRisk()
-	    _acAll_ = []
-	    _aNodes_ = This.Nodes()
-	    _nLen_ = len(_aNodes_)
+	    xRisk = this.SuccessionRisk()
+	    xAll = []
+	    xNodes = this.Nodes()
+	    nLen = Len(xNodes)
 	    
-	    for i = 1 to _nLen_
-	        _cNodeId_ = _aNodes_[i]["id"]
-	        if StzFindFirst(_cNodeId_, _acRisk_) = 0
-	            _acAll_ + _cNodeId_
-	        ok
+	    for i = 1 to nLen
+	        tNodeId = xNodes[i]["id"]
+	        if StzFindFirst(tNodeId, xRisk) = 0
+	            xAll + tNodeId
+	        end
 	    end
 	    
-	    This.ApplyFocusTo(_acAll_)
-	    This.View()
-
+	    this.ApplyFocusTo(xAll)
+	    this.View()
+	end
 	# Highlights the positions of one department and displays the chart.
 	#
-	#   pcDepartmentId   The department name of the positions, as set by SetPositionDepartment
+	#   ptDepartmentId   The department name of the positions, as set by SetPositionDepartment
 	#   returns          nothing; the chart is displayed
 	#   warning          a chart with a title gets the subtitle Department followed by the name in
 	#                    quotes; a position with no department gains an empty department key as a
 	#                    side effect of the lookup
 	#   see              ViewAllDepartments, SetPositionDepartment
 	#@ aka  --
-	def ViewDepartment(pcDepartmentId)
+	def ViewDepartment(ptDepartmentId)
 
-	    If This.Title() != ""
-		This.SetSubtitle("Department '" + pcDepartmentId + "'")
-	    ok
+	    if this.Title() != ""
+		this.SetSubtitle("Department '" + ptDepartmentId + "'")
+	    end
 
-	    _acDeptNodes_ = []
-	    _nPosCount_ = len(@aPositions)
+	    xDeptNodes = []
+	    nPosCount = Len(@vPositions)
 	    
-	    for i = 1 to _nPosCount_
-	        if @aPositions[i][:department] = pcDepartmentId
-	            _acDeptNodes_ + @aPositions[i][:id]
-	        ok
+	    for i = 1 to nPosCount
+	        if @vPositions[i][:department] = ptDepartmentId
+	            xDeptNodes + @vPositions[i][:id]
+	        end
 	    end
 	    
-	    This.ApplyFocusTo(_acDeptNodes_)
-	    This.View()
-	
+	    this.ApplyFocusTo(xDeptNodes)
+	    this.View()
+	end
 	# Paints positions by their department colour and displays the chart.
 	#
 	#   returns    nothing; the chart is displayed
 	#   warning    only departments named in the colour table are painted
 	#   see        ColorByDepartment, ViewDepartment
-	def ViewAllDepartments()
-	    This.ResetAllNodeColors()
-	    This.ColorByDepartment()
-	    This.View()
-
+	def ViewAllDepartments
+	    this.ResetAllNodeColors()
+	    this.ColorByDepartment()
+	    this.View()
+	end
 	# Highlights the positions on the path between two positions and displays the chart.
 	#
-	#   pcFromId   The id of the position the path starts at
-	#   pcToId     The id of the position the path ends at
+	#   pxFromId   The id of the position the path starts at
+	#   pxToId     The id of the position the path ends at
 	#   returns    nothing; the chart is displayed
 	#   warning    the path is the one PathBetween finds; a chart with a title gets the subtitle
 	#              Path from the first id to the second, both in quotes
 	#   see        ViewReportingPath, HilightPath
 	#@ aka  --
-	def ViewPath(pcFromId, pcToId)
+	def ViewPath(pxFromId, pxToId)
 
-	    If This.Title() != ""
-		This.SetSubtitle("Path from '" + pcFromId + "' to '" + pcToId + "'" )
-	    ok
+	    if this.Title() != ""
+		this.SetSubtitle("Path from '" + String(pxFromId) + "' to '" + String(pxToId) + "'" )
+	    end
 
-	    _acPath_ = This.PathBetween(pcFromId, pcToId)
-	    This.ApplyFocusTo(_acPath_)
-	    This.View()
-	
+	    xPath = this.PathBetween(pxFromId, pxToId)
+	    this.ApplyFocusTo(xPath)
+	    this.View()
+	end
 	    # Highlights the path between two positions and displays the chart; another spelling of the path view.
 	    #
-	    #   pcFromId   The id of the position the path starts at
-	    #   pcToId     The id of the position the path ends at
+	    #   pxFromId   The id of the position the path starts at
+	    #   pxToId     The id of the position the path ends at
 	    #   returns    nothing; the chart is displayed
 	    #   see        ViewPath
-	    def ViewReportingPath(pcFromId, pcToId)
-	        This.ViewPath(pcFromId, pcToId)
-
+	    def ViewReportingPath(pxFromId, pxToId)
+	        this.ViewPath(pxFromId, pxToId)
+	    end
 	    # Highlights the path between two positions and displays the chart; another spelling of the path view.
 	    #
-	    #   pcFromId   The id of the position the path starts at
-	    #   pcToId     The id of the position the path ends at
+	    #   pxFromId   The id of the position the path starts at
+	    #   pxToId     The id of the position the path ends at
 	    #   returns    nothing; the chart is displayed
 	    #   see        ViewPath
-	    def HilightPath(pcFromId, pcToId)
-		This.ViewPath(pcFromId, pcToId)
-
+	    def HilightPath(pxFromId, pxToId)
+		this.ViewPath(pxFromId, pxToId)
+	    end
 	    # Highlights the path between two positions and displays the chart; another spelling of the path view.
 	    #
-	    #   pcFromId   The id of the position the path starts at
-	    #   pcToId     The id of the position the path ends at
+	    #   pxFromId   The id of the position the path starts at
+	    #   pxToId     The id of the position the path ends at
 	    #   returns    nothing; the chart is displayed
 	    #   see        ViewPath
-	    def FocusOnPath(pcFromId, pcToId)
-		This.ViewPath(pcFromId, pcToId)
-
+	    def FocusOnPath(pxFromId, pxToId)
+		this.ViewPath(pxFromId, pxToId)
+	    end
 	# Highlights the nodes whose property has a given value, any value when the value is empty text, and displays the chart.
 	#
-	#   pcKey      The property name to look for, as text
-	#   pValue     The value to match, or "" to match any node that has the property
+	#   pxKey      The property name to look for, as text
+	#   pxValue    The value to match, or "" to match any node that has the property
 	#   returns    nothing; the chart is displayed
 	#   warning    the property is read from the node, so level, department and any property set
 	#              with SetNodeProperty can be used
 	#   see        ViewNodesWithTag, SetNodeProperty
 	#@ aka  --
-	def ViewNodesWithProperty(pcKey, pValue)
+	def ViewNodesWithProperty(pxKey, pxValue)
 
-	    If This.Title() != ""
-		This.SetSubtitle("Nodes with property " + @@([ pcKey, pValue ]) )
-	    ok
+	    if this.Title() != ""
+		this.SetSubtitle("Nodes with property " + @@([ pxKey, pxValue ]) )
+	    end
 
-	    _acMatching_ = []
-	    _aNodes_ = This.Nodes()
-	    _nLen_ = len(_aNodes_)
+	    xMatching = []
+	    xNodes = this.Nodes()
+	    nLen = Len(xNodes)
 	    
-	    for i = 1 to _nLen_
-	        _aNode_ = _aNodes_[i]
-	        if HasKey(_aNode_["properties"], pcKey)
-	            if pValue = "" or _aNode_["properties"][pcKey] = pValue
-	                _acMatching_ + _aNode_["id"]
-	            ok
-	        ok
+	    for i = 1 to nLen
+	        xNode = xNodes[i]
+	        if StzIsTrue(HasKey(xNode["properties"], pxKey))
+	            if StzIsTrue(StzIsNullValue(pxValue)) or xNode["properties"][pxKey] = pxValue
+	                xMatching + xNode["id"]
+	            end
+	        end
 	    end
 	    
-	    This.ApplyFocusTo(_acMatching_)
-	    This.View()
-	
+	    this.ApplyFocusTo(xMatching)
+	    this.View()
+	end
 	# Does nothing: a placeholder for highlighting the nodes that hold several properties, not written yet.
 	#
-	#   pacProps   The property names to look for, as a list; it is not read
+	#   pxProps    The property names to look for, as a list; it is not read
 	#   returns    nothing; no node is highlighted and nothing is displayed
 	#   warning    placeholder with an empty body: no header, block or test says whether a node
 	#              must hold all the properties or any of them, so none was guessed; to highlight
 	#              by one property use ViewNodesWithProperty
 	#   see        ViewNodesWithProperty
-	def ViewNodeWithProperties(pacProps)
-
+	def ViewNodeWithProperties(pxProps)
+	end
 	# Highlights every position carrying the given label in its list of labels, then displays the chart.
 	#
-	#   pcTag      The tag to look for, as text
+	#   pxTag      The tag to look for, as text
 	#   returns    nothing; the chart is displayed
 	#   warning    tags is a list set with SetNodeProperty(id, "tags", [ ... ]); a node without tags
 	#              is not highlighted
 	#   see        ViewNodesWithProperty, SetNodeProperty
-	def ViewNodesWithTag(pcTag)
+	def ViewNodesWithTag(pxTag)
 
-	    If This.Title() != ""
-		This.SetSubtitle("Nodes with tag '" + pcTag + "'")
-	    ok
+	    if this.Title() != ""
+		this.SetSubtitle("Nodes with tag '" + String(pxTag) + "'")
+	    end
 
-	    _acMatching_ = []
-	    _aNodes_ = This.Nodes()
-	    _nLen_ = len(_aNodes_)
+	    xMatching = []
+	    xNodes = this.Nodes()
+	    nLen = Len(xNodes)
 	    
-	    for i = 1 to _nLen_
-	        _aNode_ = _aNodes_[i]
-	        if HasKey(_aNode_["properties"], "tags")
-	            if StzFindFirst(pcTag, _aNode_["properties"]["tags"]) > 0
-	                _acMatching_ + _aNode_["id"]
-	            ok
-	        ok
+	    for i = 1 to nLen
+	        xNode = xNodes[i]
+	        if StzIsTrue(HasKey(xNode["properties"], "tags"))
+	            if StzFindFirst(pxTag, xNode["properties"]["tags"]) > 0
+	                xMatching + xNode["id"]
+	            end
+	        end
 	    end
 	    
-	    This.ApplyFocusTo(_acMatching_)
-	    This.View()
-
+	    this.ApplyFocusTo(xMatching)
+	    this.View()
+	end
 	# Does nothing: a placeholder for highlighting the nodes that hold several tags, not written yet.
 	#
-	#   pacTags    The tags to look for, as a list; it is not read
+	#   pxTags     The tags to look for, as a list; it is not read
 	#   returns    nothing; no node is highlighted and nothing is displayed
 	#   warning    placeholder with an empty body: no header, block or test says whether a node
 	#              must hold all the tags or any of them, so none was guessed; to highlight by
 	#              one tag use ViewNodesWithTag
 	#   see        ViewNodesWithTag
-	def ViewNodesWithTags(pacTags)
-
+	def ViewNodesWithTags(pxTags)
+	end
 	# Paints each position in the shade assigned to its unit when the palette knows that unit, such as risk or audit.
 	#
 	#   returns    nothing; the chart changes
@@ -2085,17 +2095,17 @@ class stzOrgChart from stzDiagram
 	#              empty department key
 	#   see        ViewAllDepartments, SetPositionDepartment
 	#@ aka  --
-	def ColorByDepartment()
+	def ColorByDepartment
 
-	    _nPosCount_ = len(@aPositions)
-	    for i = 1 to _nPosCount_
-	        _cDept_ = @aPositions[i][:department]
-	        if _cDept_ != "" and HasKey($aOrgColors, _cDept_)
+	    nPosCount = Len(@vPositions)
+	    for i = 1 to nPosCount
+	        tDept = @vPositions[i][:department]
+	        if tDept != "" and StzIsTrue(HasKey($vOrgColors, tDept))
 	            # Use parent's color resolution (respects themes)
-	            This.SetNodeProperty(@aPositions[i][:id], "color", $aOrgColors[_cDept_])
-	        ok
+	            this.SetNodeProperty(@vPositions[i][:id], "color", $vOrgColors[tDept])
+	        end
 	    end
-
+	end
 	#==========================#
 	#  ORGANIZATIONAL EXPLAIN  #
 	#==========================#
@@ -2105,105 +2115,105 @@ class stzOrgChart from stzDiagram
 	#   returns    a hash list of texts and lists of texts
 	#   warning    raises error R1 on a chart with no position, a division by zero
 	#   see        GenerateReport, Validate
-	def Explain()
-		_aExplanation_ = [
-			:type = "Organization Chart",
-			:structure = "",
-			:hierarchy = [],
-			:staffing = [],
-			:compliance = [],
-			:risks = [],
-			:efficiency = []
+	def Explain
+		xExplanation = [
+			[:type, "Organization Chart"],
+			[:structure, ""],
+			[:hierarchy, []],
+			[:staffing, []],
+			[:compliance, []],
+			[:risks, []],
+			[:efficiency, []]
 		]
 		
 		# Structure overview
-		_nPos_ = len(@aPositions)
-		_nPeople_ = len(@aPeople)
-		_nDepts_ = len(@aDepartments)
-		_aExplanation_[:structure] = "Organization '" + @tId + "' has " + _nPos_ + 
-		                           " positions, " + _nPeople_ + " people, and " + 
-		                           _nDepts_ + " departments."
+		nPos = Len(@vPositions)
+		nPeople = Len(@vPeople)
+		nDepts = Len(@vDepartments)
+		xExplanation[:structure] = "Organization '" + @tId + "' has " + String(nPos) + 
+		                           " positions, " + String(nPeople) + " people, and " + 
+		                           String(nDepts) + " departments."
 		
 		# Hierarchy analysis
-		_aLevels_ = This.PositionsByLevel()
-		_nLvlLen_ = len(_aLevels_)
-		for i = 1 to _nLvlLen_
-			_aExplanation_[:hierarchy] + ( _aLevels_[i][1] + ": " + len(_aLevels_[i][2]) + " positions")
+		vLevels = this.PositionsByLevel()
+		nLvlLen = Len(vLevels)
+		for i = 1 to nLvlLen
+			xExplanation[:hierarchy] + ( vLevels[i][1] + ": " + String(Len(vLevels[i][2])) + " positions")
 		end
 		
-		_nAvgSpan_ = This.AverageSpanOfControl()
-		_aExplanation_[:hierarchy] + ("Average span of control: " + _nAvgSpan_)
+		nAvgSpan = this.AverageSpanOfControl()
+		xExplanation[:hierarchy] + ("Average span of control: " + StzValueText(nAvgSpan))
 		
 		# Staffing status
-		_nVacRate_ = This.VacancyRate()
-		_aExplanation_[:staffing] + ("Vacancy rate: " + _nVacRate_ + "%")
+		nVacRate = this.VacancyRate()
+		xExplanation[:staffing] + ("Vacancy rate: " + StzValueText(nVacRate) + "%")
 		
-		_acVacant_ = This.VacantPositions()
-		if len(_acVacant_) > 0
-			_aExplanation_[:staffing] + ("Vacant positions: " + JoinXT(_acVacant_, ", "))
+		xVacant = this.VacantPositions()
+		if Len(xVacant) > 0
+			xExplanation[:staffing] + ("Vacant positions: " + JoinXT(xVacant, ", "))
 		else
-			_aExplanation_[:staffing] + "All positions filled"
-		ok
+			xExplanation[:staffing] + "All positions filled"
+		end
 		
 		# Succession risk
-		_acRisk_ = This.SuccessionRisk()
-		if len(_acRisk_) > 0
-			_aExplanation_[:risks] + ("Succession risk: " + len(_acRisk_) + " positions without successor")
-			_aExplanation_[:risks] + ("At-risk positions: " + JoinXT(_acRisk_, ", "))
+		xRisk = this.SuccessionRisk()
+		if Len(xRisk) > 0
+			xExplanation[:risks] + ("Succession risk: " + String(Len(xRisk)) + " positions without successor")
+			xExplanation[:risks] + ("At-risk positions: " + JoinXT(xRisk, ", "))
 		else
-			_aExplanation_[:risks] + "No succession risks identified"
-		ok
+			xExplanation[:risks] + "No succession risks identified"
+		end
 		
 		# Compliance checks
-		_aBCEAO_ = This.ValidateBCEAOGovernance()
-		_aSOC_ = This.ValidateSpanOfControl()
-		_aSOD_ = This.ValidateSegregationOfDuties()
+		xBCEAO = this.ValidateBCEAOGovernance()
+		xSOC = this.ValidateSpanOfControl()
+		xSOD = this.ValidateSegregationOfDuties()
 		
-		_nIssues_ = 0
-		if _aBCEAO_[:status] = "fail"
-			_nIssues_ += len(_aBCEAO_[:issues])
-		ok
-		if _aSOC_[:status] = "fail"
-			_nIssues_ += len(_aSOC_[:issues])
-		ok
-		if _aSOD_[:status] = "fail"
-			_nIssues_ += len(_aSOD_[:issues])
-		ok
+		nIssues = 0
+		if (IsString(xBCEAO[:status]) and xBCEAO[:status] = "fail")
+			nIssues += Len(xBCEAO[:issues])
+		end
+		if (IsString(xSOC[:status]) and xSOC[:status] = "fail")
+			nIssues += Len(xSOC[:issues])
+		end
+		if (IsString(xSOD[:status]) and xSOD[:status] = "fail")
+			nIssues += Len(xSOD[:issues])
+		end
 		
-		if _nIssues_ = 0
-			_aExplanation_[:compliance] + "All compliance checks passed"
+		if nIssues = 0
+			xExplanation[:compliance] + "All compliance checks passed"
 		else
-			_aExplanation_[:compliance] + ("Found " + _nIssues_ + " compliance issues")
-			if _aBCEAO_[:status] = "fail"
-				_aExplanation_[:compliance] + ("BCEAO: " + joinXT(_aBCEAO_[:issues], "; "))
-			ok
-			if _aSOC_[:status] = "fail"
-				_aExplanation_[:compliance] + ("Span of Control: " + joinXT(_aSOC_[:issues], "; "))
-			ok
-			if _aSOD_[:status] = "fail"
-				_aExplanation_[:compliance] + ("Segregation of Duties: " + joinXT(_aSOD_[:issues], "; "))
-			ok
-		ok
+			xExplanation[:compliance] + ("Found " + String(nIssues) + " compliance issues")
+			if (IsString(xBCEAO[:status]) and xBCEAO[:status] = "fail")
+				xExplanation[:compliance] + ("BCEAO: " + JoinXT(xBCEAO[:issues], "; "))
+			end
+			if (IsString(xSOC[:status]) and xSOC[:status] = "fail")
+				xExplanation[:compliance] + ("Span of Control: " + JoinXT(xSOC[:issues], "; "))
+			end
+			if (IsString(xSOD[:status]) and xSOD[:status] = "fail")
+				xExplanation[:compliance] + ("Segregation of Duties: " + JoinXT(xSOD[:issues], "; "))
+			end
+		end
 		
 		# Efficiency metrics
-		if _nAvgSpan_ < 3
-			_aExplanation_[:efficiency] + "Span of control may be underutilized (< 3 reports average)"
-		but _nAvgSpan_ > 9
-			_aExplanation_[:efficiency] + "WARNING: Span of control exceeds recommended limit (> 9 reports average)"
+		if nAvgSpan < 3
+			xExplanation[:efficiency] + "Span of control may be underutilized (< 3 reports average)"
+		elseif nAvgSpan > 9
+			xExplanation[:efficiency] + "WARNING: Span of control exceeds recommended limit (> 9 reports average)"
 		else
-			_aExplanation_[:efficiency] + "Span of control within optimal range (3-9 reports)"
-		ok
+			xExplanation[:efficiency] + "Span of control within optimal range (3-9 reports)"
+		end
 		
-		if _nVacRate_ > 20
-			_aExplanation_[:efficiency] + "HIGH vacancy rate - may impact operations"
-		but _nVacRate_ > 10
-			_aExplanation_[:efficiency] + "Moderate vacancy rate - monitor staffing"
+		if nVacRate > 20
+			xExplanation[:efficiency] + "HIGH vacancy rate - may impact operations"
+		elseif nVacRate > 10
+			xExplanation[:efficiency] + "Moderate vacancy rate - monitor staffing"
 		else
-			_aExplanation_[:efficiency] + "Healthy staffing levels"
-		ok
+			xExplanation[:efficiency] + "Healthy staffing levels"
+		end
 		
-		return _aExplanation_
-
+		return xExplanation
+	end
 	#============================#
 	#  EXPORT TO .STZORG FORMAT  #
 	#============================#
@@ -2213,398 +2223,399 @@ class stzOrgChart from stzDiagram
 	#   returns    text, several lines
 	#   warning    the chart's id, in lowercase, is written as the name
 	#   see        WriteToStzOrgFile, ImportStzOrg
-	def ToStzOrg()
-		_cResult_ = 'orgchart "' +
-			  This.Id() + '"' + char(10) + char(10)
+	def ToStzOrg
+		tResult = 'orgchart "' +
+			  this.Id() + '"' + Char(10) + Char(10)
 		
 		# Positions
-		_cResult_ += "positions" + char(10)
-		_aPositions_ = This.Positions()
-		_nPosLen_ = len(_aPositions_)
-		for i = 1 to _nPosLen_
-			_aPos_ = _aPositions_[i]
-			_cResult_ += "    " + _aPos_[:id] + char(10)
-			_cResult_ += "        title: " + _aPos_[:title] + char(10)
-			_cResult_ += "        level: " + _aPos_[:level] + char(10)
-			_cResult_ += "        department: " + _aPos_[:department] + char(10)
-			_cResult_ += "        reportsTo: " + _aPos_[:reportsTo] + char(10)
-			_cResult_ += char(10)
+		tResult += "positions" + Char(10)
+		xPositions = this.Positions()
+		nPosLen = Len(xPositions)
+		for i = 1 to nPosLen
+			xPos = xPositions[i]
+			tResult += "    " + String(xPos[:id]) + Char(10)
+			tResult += "        title: " + String(xPos[:title]) + Char(10)
+			tResult += "        level: " + String(xPos[:level]) + Char(10)
+			tResult += "        department: " + String(xPos[:department]) + Char(10)
+			tResult += "        reportsTo: " + String(xPos[:reportsto]) + Char(10)
+			tResult += Char(10)
 		end
 		
 		# People
-		_cResult_ += "people" + char(10)
-		_aPeople_ = This.People()
-		_nPplLen_ = len(_aPeople_)
-		for i = 1 to _nPplLen_
-			_aPerson_ = _aPeople_[i]
-			_cResult_ += "    " + _aPerson_[:id] + char(10)
-			_cResult_ += "        name: " + _aPerson_[:name] + char(10)
-			_cResult_ += char(10)
+		tResult += "people" + Char(10)
+		xPeople = this.People()
+		nPplLen = Len(xPeople)
+		for i = 1 to nPplLen
+			xPerson = xPeople[i]
+			tResult += "    " + String(xPerson[:id]) + Char(10)
+			tResult += "        name: " + String(xPerson[:name]) + Char(10)
+			tResult += Char(10)
 		end
 		
 		# Assignments
-		_cResult_ += "assignments" + char(10)
-		for i = 1 to _nPosLen_
-			_aPos_ = _aPositions_[i]
-			if _aPos_[:incumbent] != ""
-				_cResult_ += "    " + _aPos_[:incumbent] + " -> " + _aPos_[:id] + char(10)
-			ok
+		tResult += "assignments" + Char(10)
+		for i = 1 to nPosLen
+			xPos = xPositions[i]
+			if not StzIsTrue(StzIsNullValue(xPos[:incumbent]))
+				tResult += "    " + String(xPos[:incumbent]) + " -> " + String(xPos[:id]) + Char(10)
+			end
 		end
-		_cResult_ += char(10)
+		tResult += Char(10)
 		
 		# Departments
-		_cResult_ += "departments" + char(10)
-		_aDepts_ = This.Departments()
-		_nDeptLen_ = len(_aDepts_)
-		for i = 1 to _nDeptLen_
-			_aDept_ = _aDepts_[i]
-			_cResult_ += "    " + _aDept_[:id] + char(10)
-			_cResult_ += "        name: " + _aDept_[:name] + char(10)
-			_cResult_ += "        positions: " + Q(_aDept_[:positions]).ToCode() + char(10)
-			_cResult_ += char(10)
+		tResult += "departments" + Char(10)
+		xDepts = this.Departments()
+		nDeptLen = Len(xDepts)
+		for i = 1 to nDeptLen
+			xDept = xDepts[i]
+			tResult += "    " + String(xDept[:id]) + Char(10)
+			tResult += "        name: " + String(xDept[:name]) + Char(10)
+			tResult += "        positions: " + Q(xDept[:positions]).ToCode() + Char(10)
+			tResult += Char(10)
 		end
 		
-		return _cResult_
-	
+		return tResult
+	end
 
 	# Writes the chart to a file in the .stzorg format, adding .stzorg to the name when it is missing.
 	#
-	#   pcFileName   The file to write, as text, with or without the .stzorg ending
+	#   ptFilename   The file to write, as text, with or without the .stzorg ending
 	#   returns      1
 	#   warning      an existing file is overwritten
 	#   see          ToStzOrg, WriteStzOrg
-	def WriteToStzOrgFile(pcFileName)
-		if StzRight(pcFileName, 7) != ".stzorg"
-			pcFileName += ".stzorg"
-		ok
+	def WriteToStzOrgFile(ptFilename)
+		if StzRight(ptFilename, 7) != ".stzorg"
+			ptFilename += ".stzorg"
+		end
 
-		write(pcfileName, This.ToStzOrg())
+		Write(ptFilename, this.ToStzOrg())
 		return 1
-	
+	end
 	# Writes the chart to a file in the .stzorg format, using the file name exactly as given.
 	#
-	#   pcFileName   The file to write, as text
+	#   ptFilename   The file to write, as text
 	#   returns      1
 	#   warning      an existing file is overwritten and no ending is added
 	#   see          ToStzOrg, WriteToStzOrgFile
-	def WriteStzOrg(pcFileName)
-		write(pcfileName, This.ToStzOrg())
+	def WriteStzOrg(ptFilename)
+		Write(ptFilename, this.ToStzOrg())
 			return 1
-
+	end
 	# Reads .stzorg text and adds its positions, people, assignments and departments to the chart; the name line is ignored.
 	#
-	#   cString    The .stzorg text, as ToStzOrg writes it
+	#   tString    The .stzorg text, as ToStzOrg writes it
 	#   returns    nothing; the chart changes
 	#   warning    the content is added to what the chart already holds; the positions listed for a
 	#              department come back wrapped in double quotes
 	#   see        ImportFromStzOrgFile, ToStzOrg
 	#@ aka  ===================================================== IMPORT FROM .STZORG FORMAT =====================================================
-	def ImportStzOrg(cString)
-		_acLines_ = @split(cString, char(10))
-		_cCurrentSection_ = ""
-		_cCurrentId_ = ""
-		_aCurrent_ = []
-		_cTitle_ = ""
+	def ImportStzOrg(tString)
+		xLines = @Split(tString, Char(10))
+		tCurrentSection = ""
+		tCurrentId = ""
+		xCurrent = []
+		tTitle = ""
 	
-		_nLen_ = len(_acLines_)
-		for i = 1 to _nLen_
-			_cLine_ = trim(_acLines_[i])
-			if _cLine_ = '' or StzLeft(_cLine_, 1) = "#"
+		nLen = Len(xLines)
+		for i = 1 to nLen
+			tLine = Trim(xLines[i])
+			if tLine = '' or StzLeft(tLine, 1) = "#"
 				loop
-			ok
+			end
 			
-			if StzFindFirst("orgchart ", _cLine_)
-				_cTitle_ = StzMid(_cLine_, 10, StzLen(_cLine_) - 10)
+			if StzIsTrue(StzFindFirst("orgchart ", tLine))
+				tTitle = StzMid(tLine, 10, StzLen(tLine) - 10)
 				
-			but _cLine_ = "positions"
+			elseif tLine = "positions"
 				# Flush previous section
-				if _cCurrentSection_ = "positions" and _cCurrentId_ != ""
-					This.AddPositionXTT(_cCurrentId_, _aCurrent_[:title], [ :level = _aCurrent_[:level] ])
-					if _aCurrent_[:department] != "" and
-					   trim(_aCurrent_[:department]) != ""
-						This.SetPositionDepartment(_cCurrentId_, _aCurrent_[:department])
-					ok
-					if _aCurrent_[:reportsTo] != "" and
-					   trim(_aCurrent_[:reportsTo]) != ""
-						This.ReportsTo(_cCurrentId_, _aCurrent_[:reportsTo])
-					ok
+				if tCurrentSection = "positions" and tCurrentId != ""
+					this.AddPositionXTT(tCurrentId, xCurrent[:title], [ [:level, xCurrent[:level]] ])
+					if not StzIsTrue(StzIsNullValue(xCurrent[:department])) and
+					   Trim(xCurrent[:department]) != ""
+						this.SetPositionDepartment(tCurrentId, xCurrent[:department])
+					end
+					if not StzIsTrue(StzIsNullValue(xCurrent[:reportsto])) and
+					   Trim(xCurrent[:reportsto]) != ""
+						this.ReportsTo(tCurrentId, xCurrent[:reportsto])
+					end
 
-				but _cCurrentSection_ = "people" and _cCurrentId_ != ""
-					This.AddPersonXT(_cCurrentId_, _aCurrent_[:name])
+				elseif tCurrentSection = "people" and tCurrentId != ""
+					this.AddPersonXT(tCurrentId, xCurrent[:name])
 
-				but _cCurrentSection_ = "departments" and _cCurrentId_ != ""
-					This.AddDepartmentXTT(_cCurrentId_, _aCurrent_[:name], _aCurrent_[:positions])
-				ok
+				elseif tCurrentSection = "departments" and tCurrentId != ""
+					this.AddDepartmentXTT(tCurrentId, xCurrent[:name], xCurrent[:positions])
+				end
 				
-				_cCurrentSection_ = "positions"
-				_cCurrentId_ = ""
+				tCurrentSection = "positions"
+				tCurrentId = ""
 				
-			but _cLine_ = "people"
+			elseif tLine = "people"
 				# Flush previous section
-				if _cCurrentSection_ = "positions" and _cCurrentId_ != ""
-					This.AddPositionXTT(_cCurrentId_, _aCurrent_[:title], [ :level = _aCurrent_[:level] ])
-					if _aCurrent_[:department] != "" and
-					   trim(_aCurrent_[:department]) != ""
-						This.SetPositionDepartment(_cCurrentId_, _aCurrent_[:department])
-					ok
-					if _aCurrent_[:reportsTo] != "" and
-					   trim(_aCurrent_[:reportsTo]) != ""
-						This.ReportsTo(_cCurrentId_, _aCurrent_[:reportsTo])
-					ok
+				if tCurrentSection = "positions" and tCurrentId != ""
+					this.AddPositionXTT(tCurrentId, xCurrent[:title], [ [:level, xCurrent[:level]] ])
+					if not StzIsTrue(StzIsNullValue(xCurrent[:department])) and
+					   Trim(xCurrent[:department]) != ""
+						this.SetPositionDepartment(tCurrentId, xCurrent[:department])
+					end
+					if not StzIsTrue(StzIsNullValue(xCurrent[:reportsto])) and
+					   Trim(xCurrent[:reportsto]) != ""
+						this.ReportsTo(tCurrentId, xCurrent[:reportsto])
+					end
 
-				but _cCurrentSection_ = "people" and _cCurrentId_ != ""
-					This.AddPersonXT(_cCurrentId_, _aCurrent_[:name])
+				elseif tCurrentSection = "people" and tCurrentId != ""
+					this.AddPersonXT(tCurrentId, xCurrent[:name])
 
-				but _cCurrentSection_ = "departments" and _cCurrentId_ != ""
-					This.AddDepartmentXTT(_cCurrentId_, _aCurrent_[:name], _aCurrent_[:positions])
-				ok
+				elseif tCurrentSection = "departments" and tCurrentId != ""
+					this.AddDepartmentXTT(tCurrentId, xCurrent[:name], xCurrent[:positions])
+				end
 				
-				_cCurrentSection_ = "people"
-				_cCurrentId_ = ""
+				tCurrentSection = "people"
+				tCurrentId = ""
 				
-			but _cLine_ = "assignments"
+			elseif tLine = "assignments"
 				# Flush previous section
-				if _cCurrentSection_ = "positions" and _cCurrentId_ != ""
-					This.AddPositionXTT(_cCurrentId_, _aCurrent_[:title], [ :level = _aCurrent_[:level] ])
-					if _aCurrent_[:department] != "" and
-					   trim(_aCurrent_[:department]) != ""
-						This.SetPositionDepartment(_cCurrentId_, _aCurrent_[:department])
-					ok
-					if _aCurrent_[:reportsTo] != "" and
-					   trim(_aCurrent_[:reportsTo]) != ""
-						This.ReportsTo(_cCurrentId_, _aCurrent_[:reportsTo])
-					ok
+				if tCurrentSection = "positions" and tCurrentId != ""
+					this.AddPositionXTT(tCurrentId, xCurrent[:title], [ [:level, xCurrent[:level]] ])
+					if not StzIsTrue(StzIsNullValue(xCurrent[:department])) and
+					   Trim(xCurrent[:department]) != ""
+						this.SetPositionDepartment(tCurrentId, xCurrent[:department])
+					end
+					if not StzIsTrue(StzIsNullValue(xCurrent[:reportsto])) and
+					   Trim(xCurrent[:reportsto]) != ""
+						this.ReportsTo(tCurrentId, xCurrent[:reportsto])
+					end
 
-				but _cCurrentSection_ = "people" and _cCurrentId_ != ""
-					This.AddPersonXT(_cCurrentId_, _aCurrent_[:name])
+				elseif tCurrentSection = "people" and tCurrentId != ""
+					this.AddPersonXT(tCurrentId, xCurrent[:name])
 
-				but _cCurrentSection_ = "departments" and _cCurrentId_ != ""
-					This.AddDepartmentXTT(_cCurrentId_, _aCurrent_[:name], _aCurrent_[:positions])
-				ok
+				elseif tCurrentSection = "departments" and tCurrentId != ""
+					this.AddDepartmentXTT(tCurrentId, xCurrent[:name], xCurrent[:positions])
+				end
 				
-				_cCurrentSection_ = "assignments"
-				_cCurrentId_ = ""
+				tCurrentSection = "assignments"
+				tCurrentId = ""
 				
-			but _cLine_ = "departments"
+			elseif tLine = "departments"
 				# Flush previous section
-				if _cCurrentSection_ = "positions" and _cCurrentId_ != ""
-					This.AddPositionXTT(_cCurrentId_, _aCurrent_[:title], [ :level = _aCurrent_[:level] ])
-					if _aCurrent_[:department] != "" and
-					   trim(_aCurrent_[:department]) != ""
-						This.SetPositionDepartment(_cCurrentId_, _aCurrent_[:department])
-					ok
-					if _aCurrent_[:reportsTo] != "" and
-					   trim(_aCurrent_[:reportsTo]) != ""
-						This.ReportsTo(_cCurrentId_, _aCurrent_[:reportsTo])
-					ok
+				if tCurrentSection = "positions" and tCurrentId != ""
+					this.AddPositionXTT(tCurrentId, xCurrent[:title], [ [:level, xCurrent[:level]] ])
+					if not StzIsTrue(StzIsNullValue(xCurrent[:department])) and
+					   Trim(xCurrent[:department]) != ""
+						this.SetPositionDepartment(tCurrentId, xCurrent[:department])
+					end
+					if not StzIsTrue(StzIsNullValue(xCurrent[:reportsto])) and
+					   Trim(xCurrent[:reportsto]) != ""
+						this.ReportsTo(tCurrentId, xCurrent[:reportsto])
+					end
 
-				but _cCurrentSection_ = "people" and _cCurrentId_ != ""
-					This.AddPersonXT(_cCurrentId_, _aCurrent_[:name])
+				elseif tCurrentSection = "people" and tCurrentId != ""
+					this.AddPersonXT(tCurrentId, xCurrent[:name])
 
-				but _cCurrentSection_ = "departments" and _cCurrentId_ != ""
-					This.AddDepartmentXTT(_cCurrentId_, _aCurrent_[:name], _aCurrent_[:positions])
-				ok
+				elseif tCurrentSection = "departments" and tCurrentId != ""
+					this.AddDepartmentXTT(tCurrentId, xCurrent[:name], xCurrent[:positions])
+				end
 				
-				_cCurrentSection_ = "departments"
-				_cCurrentId_ = ""
+				tCurrentSection = "departments"
+				tCurrentId = ""
 				
-			but _cCurrentSection_ = "positions"
-				if NOT StzFindFirst(":", _cLine_)
+			elseif tCurrentSection = "positions"
+				if StzFindFirst(":", tLine) = 0
 
 					# Flush previous position
-					if _cCurrentId_ != ""
-						This.AddPositionXTT(_cCurrentId_, _aCurrent_[:title], [ :level = _aCurrent_[:level] ])
-						if _aCurrent_[:department] != "" and
-						   trim(_aCurrent_[:department]) != ""
-							This.SetPositionDepartment(_cCurrentId_, _aCurrent_[:department])
-						ok
-						if _aCurrent_[:reportsTo] != "" and
-						   trim(_aCurrent_[:reportsTo]) != ""
-							This.ReportsTo(_cCurrentId_, _aCurrent_[:reportsTo])
-						ok
-					ok
+					if tCurrentId != ""
+						this.AddPositionXTT(tCurrentId, xCurrent[:title], [ [:level, xCurrent[:level]] ])
+						if not StzIsTrue(StzIsNullValue(xCurrent[:department])) and
+						   Trim(xCurrent[:department]) != ""
+							this.SetPositionDepartment(tCurrentId, xCurrent[:department])
+						end
+						if not StzIsTrue(StzIsNullValue(xCurrent[:reportsto])) and
+						   Trim(xCurrent[:reportsto]) != ""
+							this.ReportsTo(tCurrentId, xCurrent[:reportsto])
+						end
+					end
 
-					_cCurrentId_ = _cLine_
-					_aCurrent_ = [
-						:title = "",
-						:level = "",
-						:department = "",
-						:reportsTo = ""
+					tCurrentId = tLine
+					xCurrent = [
+						[:title, ""],
+						[:level, ""],
+						[:department, ""],
+						[:reportsto, ""]
 					]
 
-				but StzFindFirst("title:", _cLine_)
-					_aCurrent_[:title] = trim(StzMid(_cLine_, 7, StzLen(_cLine_) - 6))
+				elseif StzIsTrue(StzFindFirst("title:", tLine))
+					xCurrent[:title] = Trim(StzMid(tLine, 7, StzLen(tLine) - 6))
 					# Remove quotes if present
-					if StzLeft(_aCurrent_[:title], 1) = '"' and
-					   StzRight(_aCurrent_[:title], 1) = '"'
-						_aCurrent_[:title] = StzMid(_aCurrent_[:title], 2, StzLen(_aCurrent_[:title]) - 2)
-					ok
-
-				but StzFindFirst("level:", _cLine_)
-					_aCurrent_[:level] = trim(StzMid(_cLine_, 7, StzLen(_cLine_) - 6))
-
-				but StzFindFirst("department:", _cLine_)
-					_aCurrent_[:department] = trim(StzMid(_cLine_, 12, StzLen(_cLine_) - 11))
-
-				but StzFindFirst("reportsTo:", _cLine_)
-					_aCurrent_[:reportsTo] = trim(StzMid(_cLine_, 11, StzLen(_cLine_) - 10))
-				ok
-				
-			but _cCurrentSection_ = "people"
-				if NOT StzFindFirst(":", _cLine_)
-					# Flush previous person
-					if _cCurrentId_ != ""
-						This.AddPersonXT(_cCurrentId_, _aCurrent_[:name])
-					ok
-
-					_cCurrentId_ = _cLine_
-					_aCurrent_ = [ :name = "" ]
-
-				but StzFindFirst("name:", _cLine_)
-					_aCurrent_[:name] = trim(StzMid(_cLine_, 6, StzLen(_cLine_) - 5))
-				ok
-
-			but _cCurrentSection_ = "assignments"
-				if StzFindFirst(" -> ", _cLine_)
-					_aParts_ = @split(_cLine_, " -> ")
-					This.AssignPerson(trim(_aParts_[1]), trim(_aParts_[2]))
-				ok
-				
-			but _cCurrentSection_ = "departments"
-				if NOT StzFindFirst(":", _cLine_)
-					# Flush previous department
-					if _cCurrentId_ != ""
-						This.AddDepartmentXTT(_cCurrentId_, _aCurrent_[:name], _aCurrent_[:positions])
-					ok
-
-					_cCurrentId_ = _cLine_
-					_aCurrent_ = [ :name = "", :positions = [] ]
-
-				but StzFindFirst("name:", _cLine_)
-					_aCurrent_[:name] = trim(StzMid(_cLine_, 6, StzLen(_cLine_) - 5))
-
-				but StzFindFirst("positions:", _cLine_)
-					_cPosStr_ = trim(StzMid(_cLine_, 11, StzLen(_cLine_) - 10))
-					_cPosStr_ = replace(_cPosStr_, "[", "")
-					_cPosStr_ = replace(_cPosStr_, "]", "")
-					_aCurrent_[:positions] = @split(_cPosStr_, ",")
-					_nPosLen_ = len(_aCurrent_[:positions])
-					for j = 1 to _nPosLen_
-						_aCurrent_[:positions][j] = trim(_aCurrent_[:positions][j])
+					if StzLeft(xCurrent[:title], 1) = '"' and
+					   StzRight(xCurrent[:title], 1) = '"'
+						xCurrent[:title] = StzMid(xCurrent[:title], 2, StzLen(xCurrent[:title]) - 2)
 					end
-				ok
-			ok
+
+				elseif StzIsTrue(StzFindFirst("level:", tLine))
+					xCurrent[:level] = Trim(StzMid(tLine, 7, StzLen(tLine) - 6))
+
+				elseif StzIsTrue(StzFindFirst("department:", tLine))
+					xCurrent[:department] = Trim(StzMid(tLine, 12, StzLen(tLine) - 11))
+
+				elseif StzIsTrue(StzFindFirst("reportsTo:", tLine))
+					xCurrent[:reportsto] = Trim(StzMid(tLine, 11, StzLen(tLine) - 10))
+				end
+				
+			elseif tCurrentSection = "people"
+				if StzFindFirst(":", tLine) = 0
+					# Flush previous person
+					if tCurrentId != ""
+						this.AddPersonXT(tCurrentId, xCurrent[:name])
+					end
+
+					tCurrentId = tLine
+					xCurrent = [ [:name, ""] ]
+
+				elseif StzIsTrue(StzFindFirst("name:", tLine))
+					xCurrent[:name] = Trim(StzMid(tLine, 6, StzLen(tLine) - 5))
+				end
+
+			elseif tCurrentSection = "assignments"
+				if StzIsTrue(StzFindFirst(" -> ", tLine))
+					xParts = @Split(tLine, " -> ")
+					this.AssignPerson(Trim(xParts[1]), Trim(xParts[2]))
+				end
+				
+			elseif tCurrentSection = "departments"
+				if StzFindFirst(":", tLine) = 0
+					# Flush previous department
+					if tCurrentId != ""
+						this.AddDepartmentXTT(tCurrentId, xCurrent[:name], xCurrent[:positions])
+					end
+
+					tCurrentId = tLine
+					xCurrent = [ [:name, ""], [:positions, []] ]
+
+				elseif StzIsTrue(StzFindFirst("name:", tLine))
+					xCurrent[:name] = Trim(StzMid(tLine, 6, StzLen(tLine) - 5))
+
+				elseif StzIsTrue(StzFindFirst("positions:", tLine))
+					tPosStr = Trim(StzMid(tLine, 11, StzLen(tLine) - 10))
+					tPosStr = Replace(tPosStr, "[", "")
+					tPosStr = Replace(tPosStr, "]", "")
+					xCurrent[:positions] = @Split(tPosStr, ",")
+					nPosLen = Len(xCurrent[:positions])
+					for j = 1 to nPosLen
+						xCurrent[:positions][j] = Trim(xCurrent[:positions][j])
+					end
+				end
+			end
 		end
 		
 		# Flush last item
-		if _cCurrentSection_ = "positions" and _cCurrentId_ != ""
-			This.AddPositionXTT(_cCurrentId_, _aCurrent_[:title], [ :level = _aCurrent_[:level] ])
-			if _aCurrent_[:department] != "" and
-			   trim(_aCurrent_[:department]) != ""
-				This.SetPositionDepartment(_cCurrentId_, _aCurrent_[:department])
-			ok
-			if _aCurrent_[:reportsTo] != "" and
-			   trim(_aCurrent_[:reportsTo]) != ""
-				This.ReportsTo(_cCurrentId_, _aCurrent_[:reportsTo])
-			ok
+		if tCurrentSection = "positions" and tCurrentId != ""
+			this.AddPositionXTT(tCurrentId, xCurrent[:title], [ [:level, xCurrent[:level]] ])
+			if not StzIsTrue(StzIsNullValue(xCurrent[:department])) and
+			   Trim(xCurrent[:department]) != ""
+				this.SetPositionDepartment(tCurrentId, xCurrent[:department])
+			end
+			if not StzIsTrue(StzIsNullValue(xCurrent[:reportsto])) and
+			   Trim(xCurrent[:reportsto]) != ""
+				this.ReportsTo(tCurrentId, xCurrent[:reportsto])
+			end
 
-		but _cCurrentSection_ = "people" and _cCurrentId_ != ""
-			This.AddPersonXT(_cCurrentId_, _aCurrent_[:name])
+		elseif tCurrentSection = "people" and tCurrentId != ""
+			this.AddPersonXT(tCurrentId, xCurrent[:name])
 
-		but _cCurrentSection_ = "departments" and _cCurrentId_ != ""
-			This.AddDepartmentXTT(_cCurrentId_, _aCurrent_[:name], _aCurrent_[:positions])
-		ok
-
+		elseif tCurrentSection = "departments" and tCurrentId != ""
+			this.AddDepartmentXTT(tCurrentId, xCurrent[:name], xCurrent[:positions])
+		end
+	end
 	# Reads a .stzorg file and adds its content to the chart; a missing file raises error R35.
 	#
-	#   pcFileName   The path of the .stzorg file, as text
+	#   ptFilename   The path of the .stzorg file, as text
 	#   returns      nothing; the chart changes
 	#   see          ImportStzOrg, WriteToStzOrgFile
-	def ImportFromStzOrgFile(pcFileName)
-		_cContent_ = read(pcFileName)
-		This.ImportStzOrg(_cContent_)
-	
+	def ImportFromStzOrgFile(ptFilename)
+		tContent = Read(ptFilename)
+		this.ImportStzOrg(tContent)
+	end
 		# Reads a .stzorg file into the chart; another spelling of the file import.
 		#
-		#   pcFileName   The path of the .stzorg file, as text
+		#   ptFilename   The path of the .stzorg file, as text
 		#   returns      nothing; the chart changes
 		#   see          ImportFromStzOrgFile
-		def LoadStzOrg(pcFileName)
-			This.ImportFromStzOrgFile(pcFileName)
-
+		def LoadStzOrg(ptFilename)
+			this.ImportFromStzOrgFile(ptFilename)
+		end
 		# Reads a .stzorg file into the chart; another spelling of the file import.
 		#
-		#   pcFileName   The path of the .stzorg file, as text
+		#   ptFilename   The path of the .stzorg file, as text
 		#   returns      nothing; the chart changes
 		#   see          ImportFromStzOrgFile
-		def LoadOrg(pcFileName)
-			This.ImportFromStzOrgFile(pcFileName)
-
+		def LoadOrg(ptFilename)
+			this.ImportFromStzOrgFile(ptFilename)
+		end
 		# Reads a .stzorg file into the chart; another spelling of the file import.
 		#
-		#   pcFileName   The path of the .stzorg file, as text
+		#   ptFilename   The path of the .stzorg file, as text
 		#   returns      nothing; the chart changes
 		#   see          ImportFromStzOrgFile
-		def ImportOrg(pcFileName)
-			This.ImportFromStzOrgFile(pcFileName)
-
+		def ImportOrg(ptFilename)
+			this.ImportFromStzOrgFile(ptFilename)
+		end
 		# Reads a .stzorg file into the chart; another spelling of the file import.
 		#
-		#   pcFileName   The path of the .stzorg file, as text
+		#   ptFilename   The path of the .stzorg file, as text
 		#   returns      nothing; the chart changes
 		#   see          ImportFromStzOrgFile
-		def LoadOrgChart(pcFileName)
-			This.ImportFromStzOrgFile(pcFileName)
-
+		def LoadOrgChart(ptFilename)
+			this.ImportFromStzOrgFile(ptFilename)
+		end
 		# Reads a .stzorg file into the chart; another spelling of the file import.
 		#
-		#   pcFileName   The path of the .stzorg file, as text
+		#   ptFilename   The path of the .stzorg file, as text
 		#   returns      nothing; the chart changes
 		#   see          ImportFromStzOrgFile
-		def LoadStzOrgFile(pcFileName)
-			This.ImportFromStzOrgFile(pcFileName)
-
+		def LoadStzOrgFile(ptFilename)
+			this.ImportFromStzOrgFile(ptFilename)
+		end
 		# Reads a .stzorg file into the chart; another spelling of the file import.
 		#
-		#   pcFileName   The path of the .stzorg file, as text
+		#   ptFilename   The path of the .stzorg file, as text
 		#   returns      nothing; the chart changes
 		#   see          ImportFromStzOrgFile
-		def Load_(pcFileName)
-			This.ImportFromStzOrgFile(pcFileName)
-
+		def Load_(ptFilename)
+			this.ImportFromStzOrgFile(ptFilename)
+		end
 		# Reads a .stzorg file into the chart; another spelling of the file import.
 		#
-		#   pcFileName   The path of the .stzorg file, as text
+		#   ptFilename   The path of the .stzorg file, as text
 		#   returns      nothing; the chart changes
 		#   see          ImportFromStzOrgFile
-		def LoadFile(pcFileName)
-			This.ImportFromStzOrgFile(pcFileName)
-
+		def LoadFile(ptFilename)
+			this.ImportFromStzOrgFile(ptFilename)
+		end
 		# Reads a .stzorg file into the chart; another spelling of the file import.
 		#
-		#   pcFileName   The path of the .stzorg file, as text
+		#   ptFilename   The path of the .stzorg file, as text
 		#   returns      nothing; the chart changes
 		#   see          ImportFromStzOrgFile
-		def LoadFrom(pcFileName)
-			This.ImportFromStzOrgFile(pcFileName)
-
+		def LoadFrom(ptFilename)
+			this.ImportFromStzOrgFile(ptFilename)
+		end
 		# Records a rule-base source in the chart's list; nothing evaluates it yet, as the rule-base system is a stub.
 		#
-		#   pSource    A rule-base file path, profile name or rule-base object
+		#   pxSource   A rule-base file path, profile name or rule-base object
 		#   returns    nothing; the chart changes
 		#   warning    to run a rule base use CheckCompliance
 		#   see        RuleBases, CheckCompliance
 		#@ aka  LoadRuleBase: stub for the future rule-base validation system. Accepts a file path, a class instance, or a pre-built profile name (string). For now it just records the source -- the actual rule-evaluation engine will land with the dedicated stzRuleBase class.
-		def LoadRuleBase(pSource)
-			@aRuleBases + pSource
-
+		def LoadRuleBase(pxSource)
+			@vRuleBases + pxSource
+		end
 		# Returns the rule-base sources recorded by LoadRuleBase, in order.
 		#
 		#   returns    a list
 		#   see        LoadRuleBase
-		def RuleBases()
-			return @aRuleBases
-
+		def RuleBases
+			return @vRuleBases
+end
+		end
 # Stub rule-base classes that the narrative tests instantiate via
 # LoadRuleBase(new stzXxxRuleBase()). They land here as minimal
 # placeholders -- a real rule-evaluation engine will replace them
@@ -2624,22 +2635,23 @@ class stzOrgChart from stzDiagram
 class stzRuleBase from stzGraphRuleSet
 	# Builds a compliance rule base named for a regime, in the orgchart domain, with the four universal org rules; a non-text name gives "".
 	#
-	#   pcName     The rule base name, as text
+	#   pxName     The rule base name, as text
 	#   returns    nothing; the rule base is built
 	#   warning    the rules are self-report, reporting cycle, orphan position and span of control
 	#   see        CheckCompliance, AddRule
-	def init(pcName)
-		if isString(pcName)
-			super.init(pcName)
+	def init(pxName)
+		if IsString(pxName)
+			super.init(pxName)
 		else
 			super.init("")
-		ok
-		This.SetDomainQ("orgchart")
+		end
+		this.SetDomainQ("orgchart")
 		# every compliance base carries the universal org-integrity tier (phase
 		# 2b) -- broken reporting is a problem under any regime. Regime-specific
 		# rules are added by the subclasses (see stzSOXRuleBase).
-		_StzAddUniversalOrgRules(This)
-
+		_StzAddUniversalOrgRules(this)
+end
+	end
 # Holds the SOX compliance rules for an org chart, ready to pass to CheckCompliance.
 #
 # Holds the four universal org rules plus a separation-of-duties rule that flags a position holding
@@ -2654,11 +2666,12 @@ class stzSOXRuleBase from stzRuleBase
 	#
 	#   returns    nothing; the rule base is built
 	#   see        CheckCompliance, AddRule
-	def init()
+	def init
 		super.init("SOX")
 		# SOX exemplar: separation-of-duties (illustrative -- see stzOrgRule.ring)
-		StzAddSODRule(This)
-
+		StzAddSODRule(this)
+end
+	end
 # Holds the GDPR compliance rules for an org chart, ready to pass to CheckCompliance.
 #
 # Holds the four universal org rules and no rule of its own yet: only the name tells it from the
@@ -2674,9 +2687,10 @@ class stzGDPRRuleBase from stzRuleBase
 	#   returns    nothing; the rule base is built
 	#   warning    only the name tells the regimes apart today
 	#   see        CheckCompliance, AddRule
-	def init()
+	def init
 		super.init("GDPR")
-
+end
+	end
 # Holds the PCI-DSS compliance rules for an org chart, ready to pass to CheckCompliance.
 #
 # Holds the four universal org rules and no rule of its own yet: only the name tells it from the
@@ -2692,9 +2706,10 @@ class stzPCIDSSRuleBase from stzRuleBase
 	#   returns    nothing; the rule base is built
 	#   warning    only the name tells the regimes apart today
 	#   see        CheckCompliance, AddRule
-	def init()
+	def init
 		super.init("PCI-DSS")
-
+end
+	end
 # Holds the HIPAA compliance rules for an org chart, ready to pass to CheckCompliance.
 #
 # Holds the four universal org rules and no rule of its own yet: only the name tells it from the
@@ -2710,9 +2725,10 @@ class stzHIPAARuleBase from stzRuleBase
 	#   returns    nothing; the rule base is built
 	#   warning    only the name tells the regimes apart today
 	#   see        CheckCompliance, AddRule
-	def init()
+	def init
 		super.init("HIPAA")
-
+end
+	end
 # Holds the ISO 27001 compliance rules for an org chart, ready to pass to CheckCompliance.
 #
 # Holds the four universal org rules and no rule of its own yet: only the name tells it from the
@@ -2728,9 +2744,10 @@ class stzISO27001RuleBase from stzRuleBase
 	#   returns    nothing; the rule base is built
 	#   warning    only the name tells the regimes apart today
 	#   see        CheckCompliance, AddRule
-	def init()
+	def init
 		super.init("ISO 27001")
-
+end
+	end
 # Holds the Basel III compliance rules for an org chart, ready to pass to CheckCompliance.
 #
 # Holds the four universal org rules and no rule of its own yet: only the name tells it from the
@@ -2746,9 +2763,10 @@ class stzBaselIIIRuleBase from stzRuleBase
 	#   returns    nothing; the rule base is built
 	#   warning    only the name tells the regimes apart today
 	#   see        CheckCompliance, AddRule
-	def init()
+	def init
 		super.init("Basel III")
-
+end
+	end
 # Holds the BCEAO compliance rules for an org chart, ready to pass to CheckCompliance.
 #
 # Holds the four universal org rules and no rule of its own yet: only the name tells it from the
@@ -2764,9 +2782,10 @@ class stzBCEAORuleBase from stzRuleBase
 	#   returns    nothing; the rule base is built
 	#   warning    only the name tells the regimes apart today
 	#   see        CheckCompliance, AddRule
-	def init()
+	def init
 		super.init("BCEAO")
-
+end
+	end
 		# IsValid / Validate already exist on stzOrgChart above --
 		# the rule-base layer hooks into them when implemented.
 
@@ -2797,83 +2816,83 @@ class stzOrgChartBCEAOValidator from stzObject
 	#   see          Validate
 	def init(poOrgChart)
 		@oOrgChart = poOrgChart
-
+	end
 	# Checks three BCEAO rules: a board position, audit under a board department and a risk department; returns the verdict.
 	#
 	#   returns    a hash list [ :status, :domain, :issueCount, :issues ]
 	#   warning    codes BCEAO-001 to BCEAO-003; the board is found by the word board in a position
 	#              title, and audit and risk by the department names audit, board and risk
 	#   see        init
-	def Validate()
-		_aIssues_ = []
+	def Validate
+		xIssues = []
 		
 		# Rule 1: Board required
-		_bHasBoard_ = 0
-		_nPosCount_ = len(@oOrgChart.@aPositions)
-		for i = 1 to _nPosCount_
-			_aPos_ = @oOrgChart.@aPositions[i]
-			if HasKey(_aPos_, :title)
-				_cTitle_ = StzLower(_aPos_[:title])
-				if StzFindFirst("board", _cTitle_)
-					_bHasBoard_ = 1
+		bHasBoard = false
+		nPosCount = Len(@oOrgChart.@vPositions)
+		for i = 1 to nPosCount
+			xPos = @oOrgChart.@vPositions[i]
+			if StzIsTrue(HasKey(xPos, :title))
+				tTitle = StzLower(xPos[:title])
+				if StzIsTrue(StzFindFirst("board", tTitle))
+					bHasBoard = true
 					exit
-				ok
-			ok
+				end
+			end
 		end
 		
-		if NOT _bHasBoard_
-			_aIssues_ + "BCEAO-001: No Board of Directors found"
-		ok
+		if not bHasBoard
+			xIssues + "BCEAO-001: No Board of Directors found"
+		end
 		
 		# Rule 2: Audit independence
-		for i = 1 to _nPosCount_
-			_aPos_ = @oOrgChart.@aPositions[i]
-			_cDept_ = ""
-			if HasKey(_aPos_, :department)
-				_cDept_ = _aPos_[:department]
-			ok
+		for i = 1 to nPosCount
+			xPos = @oOrgChart.@vPositions[i]
+			tDept = ""
+			if StzIsTrue(HasKey(xPos, :department))
+				tDept = xPos[:department]
+			end
 			
-			if _cDept_ = "audit"
-				_cReportsTo_ = ""
-				if HasKey(_aPos_, :reportsTo)
-					_cReportsTo_ = _aPos_[:reportsTo]
-				ok
+			if tDept = "audit"
+				tReportsTo = ""
+				if StzIsTrue(HasKey(xPos, :reportsto))
+					tReportsTo = xPos[:reportsto]
+				end
 				
-				if _cReportsTo_ != ""
-					_aSuperPos_ = @oOrgChart.Position(_cReportsTo_)
-					if len(_aSuperPos_) > 0 and HasKey(_aSuperPos_, :department)
-						if _aSuperPos_[:department] != "board"
-							_aIssues_ + "BCEAO-002: Audit reports to non-board position"
-						ok
-					ok
-				ok
-			ok
+				if tReportsTo != ""
+					xSuperPos = @oOrgChart.Position(tReportsTo)
+					if Len(xSuperPos) > 0 and StzIsTrue(HasKey(xSuperPos, :department))
+						if not (IsString(xSuperPos[:department]) and xSuperPos[:department] = "board")
+							xIssues + "BCEAO-002: Audit reports to non-board position"
+						end
+					end
+				end
+			end
 		end
 		
 		# Rule 3: Risk function
-		_bHasRisk_ = 0
-		for i = 1 to _nPosCount_
-			_aPos_ = @oOrgChart.@aPositions[i]
-			if HasKey(_aPos_, :department)
-				if _aPos_[:department] = "risk"
-					_bHasRisk_ = 1
+		bHasRisk = false
+		for i = 1 to nPosCount
+			xPos = @oOrgChart.@vPositions[i]
+			if StzIsTrue(HasKey(xPos, :department))
+				if (IsString(xPos[:department]) and xPos[:department] = "risk")
+					bHasRisk = true
 					exit
-				ok
-			ok
+				end
+			end
 		end
 		
-		if NOT _bHasRisk_
-			_aIssues_ + "BCEAO-003: No dedicated Risk Management function"
-		ok
+		if not bHasRisk
+			xIssues + "BCEAO-003: No dedicated Risk Management function"
+		end
 		
 		return [
-			:status = iif(len(_aIssues_) = 0, "pass", "fail"),
-			:domain = "BCEAO_governance",
-			:issueCount = len(_aIssues_),
-			:issues = _aIssues_
+			[:status, iif(Len(xIssues) = 0, "pass", "fail")],
+			[:domain, "BCEAO_governance"],
+			[:issuecount, Len(xIssues)],
+			[:issues, xIssues]
 		]
-
-
+	end
+end
 #=====================================================
 #  stzOrgChartSODValidator
 #=====================================================
@@ -2901,50 +2920,50 @@ class stzOrgChartSODValidator from stzObject
 	#   see          Validate
 	def init(poOrgChart)
 		@oOrgChart = poOrgChart
-
+	end
 	# Fails when a position of the operations department reports directly to a position of the treasury department.
 	#
 	#   returns    a hash list [ :status, :domain, :issueCount, :issues ]
 	#   warning    one rule, code SOD-001; only a direct supervisor is checked, though the message
 	#              says through
 	#   see        init
-	def Validate()
-		_aIssues_ = []
+	def Validate
+		xIssues = []
 		
 		# SOD: Operations cannot report to Treasury
-		_nPosCount_ = len(@oOrgChart.@aPositions)
-		for i = 1 to _nPosCount_
-			_aPos_ = @oOrgChart.@aPositions[i]
-			_cDept_ = ""
-			if HasKey(_aPos_, :department)
-				_cDept_ = _aPos_[:department]
-			ok
+		nPosCount = Len(@oOrgChart.@vPositions)
+		for i = 1 to nPosCount
+			xPos = @oOrgChart.@vPositions[i]
+			tDept = ""
+			if StzIsTrue(HasKey(xPos, :department))
+				tDept = xPos[:department]
+			end
 			
-			if _cDept_ = "operations"
-				_cReportsTo_ = ""
-				if HasKey(_aPos_, :reportsTo)
-					_cReportsTo_ = _aPos_[:reportsTo]
-				ok
+			if tDept = "operations"
+				tReportsTo = ""
+				if StzIsTrue(HasKey(xPos, :reportsto))
+					tReportsTo = xPos[:reportsto]
+				end
 				
-				if _cReportsTo_ != ""
-					_aSuperPos_ = @oOrgChart.Position(_cReportsTo_)
-					if len(_aSuperPos_) > 0 and HasKey(_aSuperPos_, :department)
-						if _aSuperPos_[:department] = "treasury"
-							_aIssues_ + "SOD-001: Operations reports through Treasury"
-						ok
-					ok
-				ok
-			ok
+				if tReportsTo != ""
+					xSuperPos = @oOrgChart.Position(tReportsTo)
+					if Len(xSuperPos) > 0 and StzIsTrue(HasKey(xSuperPos, :department))
+						if (IsString(xSuperPos[:department]) and xSuperPos[:department] = "treasury")
+							xIssues + "SOD-001: Operations reports through Treasury"
+						end
+					end
+				end
+			end
 		end
 		
 		return [
-			:status = iif(len(_aIssues_) = 0, "pass", "fail"),
-			:domain = "segregation_of_duties",
-			:issueCount = len(_aIssues_),
-			:issues = _aIssues_
+			[:status, iif(Len(xIssues) = 0, "pass", "fail")],
+			[:domain, "segregation_of_duties"],
+			[:issuecount, Len(xIssues)],
+			[:issues, xIssues]
 		]
-
-
+	end
+end
 #=====================================================
 #  stzOrgChartReporter
 #=====================================================
@@ -2974,270 +2993,271 @@ class stzOrgChartReporter from stzObject
 	#   see          Generate, SummaryReport
 	def init(poOrgChart)
 		@oOrgChart = poOrgChart
-
+	end
 	# Returns the five standard reports in a list: summary, vacancy, succession, compliance and span of control.
 	#
 	#   returns    a list of five hash lists
 	#   see        SummaryReport, VacancyReport, SuccessionReport, ComplianceReport,
 	#              SpanOfControlReport
-	def Generate()
-		_aResult_ = []
+	def Generate
+		xResult = []
 
-		_aResult_ + This.SummaryReport()
-		_aResult_ + This.VacancyReport()
-		_aResult_ + This.SuccessionReport()
-		_aResult_ + This.ComplianceReport()
-		_aResult_ + This.SpanOfControlReport()
+		xResult + this.SummaryReport()
+		xResult + this.VacancyReport()
+		xResult + this.SuccessionReport()
+		xResult + this.ComplianceReport()
+		xResult + this.SpanOfControlReport()
 
-		return _aResult_
+		return xResult
+	end
+	def GenerateXT(ptType)
+		switch StzLower(ptType)
+		case "summary"
+			return this.SummaryReport()
 
-	def GenerateXT(pcType)
-		switch StzLower(pcType)
-		on "summary"
-			return This.SummaryReport()
+		case "vacancies"
+			return this.VacancyReport()
+		case "vacancy"
+			return this.VacancyReport()
+		case "vacant"
+			return this.VacancyReport()
 
-		on "vacancies"
-			return This.VacancyReport()
-		on "vacancy"
-			return This.VacancyReport()
-		on "vacant"
-			return This.VacancyReport()
+		case "succession"
+			return this.SuccessionReport()
 
-		on "succession"
-			return This.SuccessionReport()
+		case "compliance"
+			return this.ComplianceReport()
 
-		on "compliance"
-			return This.ComplianceReport()
+		case "span"
+			return this.SpanOfControlReport()
+		case "spanofcontrol"
+			return this.SpanOfControlReport()
 
-		on "span"
-			return This.SpanOfControlReport()
-		on "spanofcontrol"
-			return This.SpanOfControlReport()
-
-		other
+		else
 			return []
-		off
-
+		end
+	end
 
 	# Returns the summary report: totals, vacancy rate, average span and the position ids by level.
 	#
 	#   returns    a hash list [ :title, :date, :metrics ]
 	#   warning    metrics holds totalPositions, filledPositions, vacancyRate, avgSpan and levels
 	#   see        Generate, VacancyReport
-	def SummaryReport()
+	def SummaryReport
 		return [
-			:title = "Organizational Summary",
-			:date = Date(),
-			:metrics = [
-				:totalPositions = len(@oOrgChart.@aPositions),
-				:filledPositions = len(@oOrgChart.@aPositions) - len(@oOrgChart.VacantPositions()),
-				:vacancyRate = @oOrgChart.VacancyRate(),
-				:avgSpan = @oOrgChart.AverageSpanOfControl(),
-				:levels = @oOrgChart.PositionsByLevel()
-			]
+			[:title, "Organizational Summary"],
+			[:date, Date()],
+			[:metrics, [
+				[:totalpositions, Len(@oOrgChart.@vPositions)],
+				[:filledpositions, Len(@oOrgChart.@vPositions) - Len(@oOrgChart.VacantPositions())],
+				[:vacancyrate, @oOrgChart.VacancyRate()],
+				[:avgspan, @oOrgChart.AverageSpanOfControl()],
+				[:levels, @oOrgChart.PositionsByLevel()]
+			]]
 		]
-
-		def Summary()
-			return This.SummaryReport()
-
+	end
+		def Summary
+			return this.SummaryReport()
+		end
 	# Returns the vacancy report: how many positions are vacant, the rate, and the title and department of each.
 	#
 	#   returns    a hash list [ :title, :vacancyCount, :vacancyRate, :details ]
 	#   warning    each detail holds position, title, department and level, the level being staff
 	#              for a position with none
 	#   see        Generate, SummaryReport
-	def VacancyReport()
-		_acVacant_ = @oOrgChart.VacantPositions()
-		_aDetails_ = []
+	def VacancyReport
+		xVacant = @oOrgChart.VacantPositions()
+		xDetails = []
 		
-		_nVacCount_ = len(_acVacant_)
+		nVacCount = Len(xVacant)
 		
-		for iVac = 1 to _nVacCount_
-			_aPos_ = @oOrgChart.Position(_acVacant_[iVac])
-			if len(_aPos_) = 0 loop ok
+		for iVac = 1 to nVacCount
+			xPos = @oOrgChart.Position(xVacant[iVac])
+			if Len(xPos) = 0 loop end
 			
-			_cLevel_ = "staff"
-			_cDept_ = ""
-			_cTitle_ = ""
+			tLevel = "staff"
+			tDept = ""
+			tTitle = ""
 			
-			if HasKey(_aPos_, :title)
-				_cTitle_ = _aPos_[:title]
-			ok
+			if StzIsTrue(HasKey(xPos, :title))
+				tTitle = xPos[:title]
+			end
 			
-			if HasKey(_aPos_, :department)
-				_cDept_ = _aPos_[:department]
-			ok
+			if StzIsTrue(HasKey(xPos, :department))
+				tDept = xPos[:department]
+			end
 			
-			if HasKey(_aPos_, :level)
-				_cLevel_ = _aPos_[:level]
-			ok
+			if StzIsTrue(HasKey(xPos, :level))
+				tLevel = xPos[:level]
+			end
 			
-			_aDetails_ + [
-				:position = _acVacant_[iVac],
-				:title = _cTitle_,
-				:department = _cDept_,
-				:level = _cLevel_
+			xDetails + [
+				[:position, xVacant[iVac]],
+				[:title, tTitle],
+				[:department, tDept],
+				[:level, tLevel]
 			]
 		end
 		
-		_nVacRate_ = @oOrgChart.VacancyRate()
+		nVacRate = @oOrgChart.VacancyRate()
 		
-		_aReport_ = [
-			:title = "Vacancy Report",
-			:vacancyCount = _nVacCount_,
-			:vacancyRate = _nVacRate_,
-			:details = _aDetails_
+		vReport = [
+			[:title, "Vacancy Report"],
+			[:vacancycount, nVacCount],
+			[:vacancyrate, nVacRate],
+			[:details, xDetails]
 		]
 		
-		return _aReport_
-
-		def Vacancy()
-			return This.VacancyReport()
-
+		return vReport
+	end
+		def Vacancy
+			return this.VacancyReport()
+		end
 	# Returns the succession report: each filled position without a successor, with its title and the incumbent's name.
 	#
 	#   returns    a hash list [ :title, :date, :highRiskCount, :details ]
 	#   warning    a position with a successor, set with SetNodeProperty, is left out; each position
 	#              listed is marked with risk level high
 	#   see        Generate, ComplianceReport
-	def SuccessionReport()
-		_acRisk_ = @oOrgChart.SuccessionRisk()
-		_aDetails_ = []
+	def SuccessionReport
+		xRisk = @oOrgChart.SuccessionRisk()
+		xDetails = []
 		
-		_nRiskCount_ = len(_acRisk_)
-		for iRisk = 1 to _nRiskCount_
-			_aPos_ = @oOrgChart.Position(_acRisk_[iRisk])
-			if len(_aPos_) = 0 loop ok
+		nRiskCount = Len(xRisk)
+		for iRisk = 1 to nRiskCount
+			xPos = @oOrgChart.Position(xRisk[iRisk])
+			if Len(xPos) = 0 loop end
 			
-			_cPersonId_ = ""
-			_cPersonName_ = ""
-			_cTitle_ = ""
-			_cDept_ = ""
+			tPersonId = ""
+			tPersonName = ""
+			tTitle = ""
+			tDept = ""
 			
-			if HasKey(_aPos_, :incumbent)
-				_cPersonId_ = _aPos_[:incumbent]
-			ok
+			if StzIsTrue(HasKey(xPos, :incumbent))
+				tPersonId = xPos[:incumbent]
+			end
 			
-			if _cPersonId_ != ""
-				_aPerson_ = @oOrgChart.PersonData(_cPersonId_)
-				if len(_aPerson_) > 0 and HasKey(_aPerson_, :name)
-					_cPersonName_ = _aPerson_[:name]
-				ok
-			ok
+			if tPersonId != ""
+				xPerson = @oOrgChart.PersonData(tPersonId)
+				if Len(xPerson) > 0 and StzIsTrue(HasKey(xPerson, :name))
+					tPersonName = xPerson[:name]
+				end
+			end
 			
-			if HasKey(_aPos_, :title)
-				_cTitle_ = _aPos_[:title]
-			ok
+			if StzIsTrue(HasKey(xPos, :title))
+				tTitle = xPos[:title]
+			end
 			
-			if HasKey(_aPos_, :department)
-				_cDept_ = _aPos_[:department]
-			ok
+			if StzIsTrue(HasKey(xPos, :department))
+				tDept = xPos[:department]
+			end
 			
-			_aDetails_ + [
-				:position = _acRisk_[iRisk],
-				:title = _cTitle_,
-				:incumbent = _cPersonName_,
-				:department = _cDept_,
-				:riskLevel = "high"
+			xDetails + [
+				[:position, xRisk[iRisk]],
+				[:title, tTitle],
+				[:incumbent, tPersonName],
+				[:department, tDept],
+				[:risklevel, "high"]
 			]
 		end
 		
 		return [
-			:title = "Succession Risk Report",
-			:date = Date(),
-			:highRiskCount = _nRiskCount_,
-			:details = _aDetails_
+			[:title, "Succession Risk Report"],
+			[:date, Date()],
+			[:highriskcount, nRiskCount],
+			[:details, xDetails]
 		]
+	end
 
-
-		def Succession()
-			return This.SuccessionReport()
-
+		def Succession
+			return this.SuccessionReport()
+		end
 	# Returns the compliance report: the BCEAO, span-of-control and segregation verdicts and the overall status.
 	#
 	#   returns    a hash list [ :title, :date, :checks, :overallStatus, :failedChecks ]
 	#   warning    overallStatus is compliant or non-compliant
 	#   see        Generate, SpanOfControlReport
-	def ComplianceReport()
-		_aReport_ = [
-			:title = "Compliance Status Report",
-			:date = Date(),
-			:checks = []
+	def ComplianceReport
+		vReport = [
+			[:title, "Compliance Status Report"],
+			[:date, Date()],
+			[:checks, []]
 		]
 		
-		_aReport_[:checks] + @oOrgChart.ValidateBCEAOGovernance()
-		_aReport_[:checks] + @oOrgChart.ValidateSpanOfControl()
-		_aReport_[:checks] + @oOrgChart.ValidateSegregationOfDuties()
+		vReport[:checks] + @oOrgChart.ValidateBCEAOGovernance()
+		vReport[:checks] + @oOrgChart.ValidateSpanOfControl()
+		vReport[:checks] + @oOrgChart.ValidateSegregationOfDuties()
 		
-		_nFail_ = 0
-		_nCheckCount_ = len(_aReport_[:checks])
-		for iCheck = 1 to _nCheckCount_
-			if _aReport_[:checks][iCheck][:status] = "fail"
-				_nFail_++
-			ok
+		nFail = 0
+		nCheckCount = Len(vReport[:checks])
+		for iCheck = 1 to nCheckCount
+			if (IsString(vReport[:checks][iCheck][:status]) and vReport[:checks][iCheck][:status] = "fail")
+				nFail++
+			end
 		end
 		
-		_aReport_[:overallStatus] = iif(_nFail_ = 0, "compliant", "non-compliant")
-		_aReport_[:failedChecks] = _nFail_
+		vReport[:overallstatus] = iif(nFail = 0, "compliant", "non-compliant")
+		vReport[:failedchecks] = nFail
 		
-		return _aReport_
-
-		def Compliance()
-			return This.ComplianceReport()
-
+		return vReport
+	end
+		def Compliance
+			return this.ComplianceReport()
+		end
 	# Returns the span report: each supervisor with its direct report count and a status of underutilized, optimal or excessive.
 	#
 	#   returns    a hash list [ :title, :date, :details ]
 	#   warning    fewer than 3 reports is underutilized and more than 9 excessive; a position with
 	#              no report is not listed
 	#   see        Generate, ComplianceReport
-	def SpanOfControlReport()
-		_aReport_ = [
-			:title = "Span of Control Analysis",
-			:date = Date(),
-			:details = []
+	def SpanOfControlReport
+		vReport = [
+			[:title, "Span of Control Analysis"],
+			[:date, Date()],
+			[:details, []]
 		]
 		
-		_nPosCount_ = len(@oOrgChart.@aPositions)
-		for iPos = 1 to _nPosCount_
-			_aPos_ = @oOrgChart.@aPositions[iPos]
-			_cPosId_ = ""
-			_cTitle_ = ""
+		nPosCount = Len(@oOrgChart.@vPositions)
+		for iPos = 1 to nPosCount
+			xPos = @oOrgChart.@vPositions[iPos]
+			tPosId = ""
+			tTitle = ""
 			
-			if HasKey(_aPos_, :id)
-				_cPosId_ = _aPos_[:id]
-			ok
+			if StzIsTrue(HasKey(xPos, :id))
+				tPosId = xPos[:id]
+			end
 			
-			if HasKey(_aPos_, :title)
-				_cTitle_ = _aPos_[:title]
-			ok
+			if StzIsTrue(HasKey(xPos, :title))
+				tTitle = xPos[:title]
+			end
 			
-			if _cPosId_ != ""
-				_nReports_ = len(@oOrgChart.DirectReports(_cPosId_))
+			if tPosId != ""
+				nReports = Len(@oOrgChart.DirectReports(tPosId))
 				
-				if _nReports_ > 0
-					_cStatus_ = "optimal"
-					if _nReports_ > 9 _cStatus_ = "excessive" ok
-					if _nReports_ < 3 _cStatus_ = "underutilized" ok
+				if nReports > 0
+					tStatus = "optimal"
+					if nReports > 9 tStatus = "excessive" end
+					if nReports < 3 tStatus = "underutilized" end
 					
-					_aReport_[:details] + [
-						:position = _cPosId_,
-						:title = _cTitle_,
-						:directReports = _nReports_,
-						:status = _cStatus_
+					vReport[:details] + [
+						[:position, tPosId],
+						[:title, tTitle],
+						[:directreports, nReports],
+						[:status, tStatus]
 					]
-				ok
-			ok
+				end
+			end
 		end
 		
-		return _aReport_
-
-		def SpanOfControl()
-			return This.SpanOfControlReport()
-
-		def SOC()
-			return This.SpanOfControlReport()
-
+		return vReport
+	end
+		def SpanOfControl
+			return this.SpanOfControlReport()
+		end
+		def SOC
+			return this.SpanOfControlReport()
+end
+		end
 #=====================================================
 #  stzOrgChartSimulation
 #=====================================================
@@ -3262,9 +3282,9 @@ class stzOrgChartSimulation from stzObject
 
 	@oOriginalChart
 	@oSimulatedChart
-	@aChanges = []
-	@aResults = []
-	@aRejected = []
+	@xChanges = []
+	@vResults = []
+	@vRejected = []
 	@nApplied = 0
 
 	# Builds a what-if simulation over an org chart by copying its positions, people and departments into a second chart.
@@ -3276,23 +3296,23 @@ class stzOrgChartSimulation from stzObject
 	#   see          ApplyChanges, SimulatedChartQ
 	def init(poOrgChart)
 		@oOriginalChart = poOrgChart
-		@oSimulatedChart = This._CloneChart(poOrgChart)
-
+		@oSimulatedChart = this._CloneChart(poOrgChart)
+	end
 	def _CloneChart(poChart)
-		_oClone_ = new stzOrgChart(poChart.Id() + "_sim")
-		_oClone_.@aPositions = poChart.@aPositions
-		_oClone_.@aPeople = poChart.@aPeople
-		_oClone_.@aDepartments = poChart.@aDepartments
-		_oClone_.@xNodes = poChart.@xNodes
-		_oClone_.@xEdges = poChart.@xEdges
-		_oClone_.@bNodeIdxStale = true
-		_oClone_.@bEdgeIdxStale = true
-		_oClone_.@bEngineStale = true
-		return _oClone_
-
+		oClone = new stzOrgChart(poChart.Id() + "_sim")
+		oClone.@vPositions = poChart.@vPositions
+		oClone.@vPeople = poChart.@vPeople
+		oClone.@vDepartments = poChart.@vDepartments
+		oClone.@xNodes = poChart.@xNodes
+		oClone.@xEdges = poChart.@xEdges
+		oClone.@bNodeIdxStale = true
+		oClone.@bEdgeIdxStale = true
+		oClone.@bEngineStale = true
+		return oClone
+	end
 	# Applies a list of changes to the copy, never to the original, then records the before and after spans and vacancy rates.
 	#
-	#   paChanges   A list of hash lists, each with :type, one of reassign (:person, :newPosition),
+	#   pxChanges   A list of hash lists, each with :type, one of reassign (:person, :newPosition),
 	#               remove_position (:position), add_position (:id, :title) or change_reporting
 	#               (:subordinate, :supervisor); the type is read in any case
 	#   returns     nothing; the results are stored
@@ -3302,152 +3322,154 @@ class stzOrgChartSimulation from stzObject
 	#               changes that applied. A reporting line that would make a cycle is rejected
 	#   warning     a value that is not a list raises an error naming the call
 	#   see         Results, SimulatedChartQ
-	def ApplyChanges(paChanges)
-		if NOT isList(paChanges)
-			stzraise("stzOrgChartSimulation.ApplyChanges: the changes must be a list of hash lists.")
-		ok
-		@aChanges = paChanges
-		@aRejected = []
+	def ApplyChanges(pxChanges)
+		if not IsList(pxChanges)
+			StzRaise("stzOrgChartSimulation.ApplyChanges: the changes must be a list of hash lists.")
+		end
+		@xChanges = pxChanges
+		@vRejected = []
 		@nApplied = 0
 
-		_nChangeCount_ = len(paChanges)
-		for iChange = 1 to _nChangeCount_
-			_aChange_ = paChanges[iChange]
-			_cWhy_ = This._WhyNotApplicable(_aChange_)
-			if _cWhy_ = ""
+		nChangeCount = Len(pxChanges)
+		for iChange = 1 to nChangeCount
+			xChange = pxChanges[iChange]
+			tWhy = this._WhyNotApplicable(xChange)
+			if tWhy = ""
 				try
-					This._ApplyOne(_aChange_)
+					this._ApplyOne(xChange)
 					@nApplied++
 				catch
-					_cWhy_ = "the chart refused it: " + ring_trim("" + cCatchError)
-				done
-			ok
-			if _cWhy_ != ""
-				@aRejected + [ :index = iChange, :change = _aChange_, :reason = _cWhy_ ]
-			ok
+					tWhy = "the chart refused it: " + ring_trim(String(cCatchError))
+				end
+			end
+			if tWhy != ""
+				@vRejected + [ [:index, iChange], [:change, xChange], [:reason, tWhy] ]
+			end
 		end
 
-		This._AnalyzeResults()
-
-	def _TypeOfChange(paChange)
-		if NOT (isList(paChange) and HasKey(paChange, "type"))
+		this._AnalyzeResults()
+	end
+	def _TypeOfChange(pxChange)
+		if not (IsList(pxChange) and StzIsTrue(HasKey(pxChange, "type")))
 			return ""
-		ok
-		return StzLower(ring_trim("" + paChange[:type]))
-
-	def _FieldOf(paChange, pcKey)
-		if HasKey(paChange, pcKey)
-			return ring_trim("" + paChange[pcKey])
-		ok
+		end
+		return StzLower(ring_trim(String(pxChange[:type])))
+	end
+	def _FieldOf(pxChange, pxKey)
+		if StzIsTrue(HasKey(pxChange, pxKey))
+			return ring_trim(String(pxChange[pxKey]))
+		end
 		return ""
-
-	def _WhyNotApplicable(paChange)
-		_cType_ = This._TypeOfChange(paChange)
-		if _cType_ = ""
+	end
+	def _WhyNotApplicable(pxChange)
+		tType = this._TypeOfChange(pxChange)
+		if tType = ""
 			return "a change is a hash list with a :type"
-		ok
-		if _cType_ = "reassign"
-			_cPerson_ = This._FieldOf(paChange, "person")
-			_cPos_ = This._FieldOf(paChange, "newPosition")
-			if _cPerson_ = "" or _cPos_ = ""
+		end
+		if tType = "reassign"
+			tPerson = this._FieldOf(pxChange, "person")
+			tPos = this._FieldOf(pxChange, "newPosition")
+			if tPerson = "" or tPos = ""
 				return "reassign needs :person and :newPosition"
-			ok
-			if len(@oSimulatedChart.Person(_cPerson_)) = 0
-				return "the person '" + _cPerson_ + "' is not in the chart"
-			ok
-			if len(@oSimulatedChart.Position(_cPos_)) = 0
-				return "the position '" + _cPos_ + "' is not in the chart"
-			ok
-		but _cType_ = "remove_position"
-			_cPos_ = This._FieldOf(paChange, "position")
-			if _cPos_ = ""
+			end
+			if Len(@oSimulatedChart.Person(tPerson)) = 0
+				return "the person '" + tPerson + "' is not in the chart"
+			end
+			if Len(@oSimulatedChart.Position(tPos)) = 0
+				return "the position '" + tPos + "' is not in the chart"
+			end
+		elseif tType = "remove_position"
+			tPos = this._FieldOf(pxChange, "position")
+			if tPos = ""
 				return "remove_position needs :position"
-			ok
-			if len(@oSimulatedChart.Position(_cPos_)) = 0
-				return "the position '" + _cPos_ + "' is not in the chart"
-			ok
-		but _cType_ = "add_position"
-			_cId_ = This._FieldOf(paChange, "id")
-			_cTitle_ = This._FieldOf(paChange, "title")
-			if _cId_ = "" or _cTitle_ = ""
+			end
+			if Len(@oSimulatedChart.Position(tPos)) = 0
+				return "the position '" + tPos + "' is not in the chart"
+			end
+		elseif tType = "add_position"
+			tId = this._FieldOf(pxChange, "id")
+			tTitle = this._FieldOf(pxChange, "title")
+			if tId = "" or tTitle = ""
 				return "add_position needs :id and :title"
-			ok
-			if len(@oSimulatedChart.Position(_cId_)) > 0
-				return "the position '" + _cId_ + "' is already in the chart"
-			ok
-		but _cType_ = "change_reporting"
-			_cSub_ = This._FieldOf(paChange, "subordinate")
-			_cSup_ = This._FieldOf(paChange, "supervisor")
-			if _cSub_ = "" or _cSup_ = ""
+			end
+			if Len(@oSimulatedChart.Position(tId)) > 0
+				return "the position '" + tId + "' is already in the chart"
+			end
+		elseif tType = "change_reporting"
+			tSub = this._FieldOf(pxChange, "subordinate")
+			tSup = this._FieldOf(pxChange, "supervisor")
+			if tSub = "" or tSup = ""
 				return "change_reporting needs :subordinate and :supervisor"
-			ok
-			if len(@oSimulatedChart.Position(_cSub_)) = 0
-				return "the position '" + _cSub_ + "' is not in the chart"
-			ok
-			if len(@oSimulatedChart.Position(_cSup_)) = 0
-				return "the position '" + _cSup_ + "' is not in the chart"
-			ok
-			if _cSub_ = _cSup_
+			end
+			if Len(@oSimulatedChart.Position(tSub)) = 0
+				return "the position '" + tSub + "' is not in the chart"
+			end
+			if Len(@oSimulatedChart.Position(tSup)) = 0
+				return "the position '" + tSup + "' is not in the chart"
+			end
+			if tSub = tSup
 				return "a position cannot report to itself"
-			ok
-			_cUp_ = _cSup_
-			_nSteps_ = len(@oSimulatedChart.Positions())
-			while _cUp_ != "" and _nSteps_ >= 0
-				if _cUp_ = _cSub_
-					return "'" + _cSup_ + "' already reports, directly or not, to '" + _cSub_ + "': a cycle"
-				ok
-				_aUp_ = @oSimulatedChart.Position(_cUp_)
-				_cUp_ = ""
-				if len(_aUp_) > 0 and HasKey(_aUp_, "reportsTo")
-					_cUp_ = ring_trim("" + _aUp_[:reportsTo])
-				ok
-				_nSteps_--
+			end
+			tUp = tSup
+			nSteps = Len(@oSimulatedChart.Positions())
+			while tUp != "" and nSteps >= 0
+				if tUp = tSub
+					return "'" + tSup + "' already reports, directly or not, to '" + tSub + "': a cycle"
+				end
+				xUp = @oSimulatedChart.Position(tUp)
+				tUp = ""
+				if Len(xUp) > 0 and StzIsTrue(HasKey(xUp, "reportsTo"))
+					tUp = ring_trim(String(xUp[:reportsto]))
+				end
+				nSteps--
 			end
 		else
-			return "unknown type '" + _cType_ + "' (use reassign, remove_position, add_position or change_reporting)"
-		ok
+			return "unknown type '" + tType + "' (use reassign, remove_position, add_position or change_reporting)"
+		end
 		return ""
-
-	def _ApplyOne(paChange)
-		_cType_ = This._TypeOfChange(paChange)
-		if _cType_ = "reassign"
-			@oSimulatedChart.ReassignPerson(paChange[:person], paChange[:newPosition])
-		but _cType_ = "remove_position"
-			@oSimulatedChart.RemovePosition(paChange[:position])
-		but _cType_ = "add_position"
-			@oSimulatedChart.AddPositionXT(paChange[:id], paChange[:title])
-		but _cType_ = "change_reporting"
-			@oSimulatedChart.ChangeReportingLine(paChange[:subordinate], paChange[:supervisor])
-		ok
-
-	def _AnalyzeResults()
-		@aResults = [
-			:before = [
-				:spanOfControl = @oOriginalChart.AverageSpanOfControl(),
-				:vacancyRate = @oOriginalChart.VacancyRate()
-			],
-			:after = [
-				:spanOfControl = @oSimulatedChart.AverageSpanOfControl(),
-				:vacancyRate = @oSimulatedChart.VacancyRate()
-			],
-			:changes = @aChanges,
-			:rejected = @aRejected,
-			:applied = @nApplied
+	end
+	def _ApplyOne(pxChange)
+		tType = this._TypeOfChange(pxChange)
+		if tType = "reassign"
+			@oSimulatedChart.ReassignPerson(pxChange[:person], pxChange[:newposition])
+		elseif tType = "remove_position"
+			@oSimulatedChart.RemovePosition(pxChange[:position])
+		elseif tType = "add_position"
+			@oSimulatedChart.AddPositionXT(pxChange[:id], pxChange[:title])
+		elseif tType = "change_reporting"
+			@oSimulatedChart.ChangeReportingLine(pxChange[:subordinate], pxChange[:supervisor])
+		end
+	end
+	def _AnalyzeResults
+		@vResults = [
+			[:before, [
+				[:spanofcontrol, @oOriginalChart.AverageSpanOfControl()],
+				[:vacancyrate, @oOriginalChart.VacancyRate()]
+			]],
+			[:after, [
+				[:spanofcontrol, @oSimulatedChart.AverageSpanOfControl()],
+				[:vacancyrate, @oSimulatedChart.VacancyRate()]
+			]],
+			[:changes, @xChanges],
+			[:rejected, @vRejected],
+			[:applied, @nApplied]
 		]
-
+	end
 	# Returns the before and after average span of control and vacancy rate, the changes given and those rejected; [ ] before ApplyChanges.
 	#
 	#   returns    a hash list [ :before, :after, :changes, :rejected, :applied ], or [ ]; each
 	#              row of :rejected is a hash list [ :index, :change, :reason ]
 	#   see        ApplyChanges
-	def Results()
-		return @aResults
-
+	def Results
+		return @vResults
+	end
 	# Returns the what-if chart the changes were applied to; the original chart is not touched.
 	#
 	#   returns    a stzOrgChart
 	#   warning    the copy has records but no graph nodes
 	#   see        ApplyChanges, Results
 	#@ aka  The what-if chart produced by the simulation -- an OBJECT, hence Q.
-	def SimulatedChartQ()
+	def SimulatedChartQ
 		return @oSimulatedChart
+	end
+end

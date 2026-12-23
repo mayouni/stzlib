@@ -1344,7 +1344,7 @@ end
 		nMax = pxP2[2]
 		if bStrict
 			nMin += 1
-			nMax -= 1
+			nMax = nMax - 1
 			if nMin > nMax
 				return nMin - 1
 			end
