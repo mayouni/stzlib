@@ -71,7 +71,8 @@ end
 #   example    oWire = StzImageColorMask(oBoard, "#1F3FBF", 0.08)
 #   see        StzImageColorDistance, StzImageMeanColorIn
 func StzImageColorMask(oImage, pxColor, pnWithin)
-	if pnWithin < 0
+	# any kind of number: a caller that computes its distance holds a float, and no float compares with a whole 0
+	if not (Float(pnWithin) >= 0.0f)
 		StzRaise("StzImageColorMask: a distance is 0 or more, in Oklab units (black to white is 1).")
 	end
 	oFar = StzImageColorDistance(oImage, pxColor)
