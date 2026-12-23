@@ -14,6 +14,10 @@
 #        ("Steps in Constructing a u-Chart"): u-bar 1.2005 and both limits for
 #        every day, 60 numbers.
 #
+#   later samples on earlier limits (scene 6): the circuit-board c chart and the
+#        juice np chart of the same Nassaoui page, which prints the limits and the
+#        first ten later samples of each; and harness-vision's own check.
+#
 # Which points are BEYOND is printed by none of them. Those expectations are
 # computed outside this library in exact fractions (Python), as are the varying
 # sizes of the p chart in scene 5, for which no printed example was found.
@@ -24,6 +28,7 @@
 load "../../stzBase.ring"
 load "../_narrated.haro"
 
+fP2 = 0.005f
 fP3 = 0.0005f
 fP4 = 0.00005f
 fP6 = 0.0000005f
@@ -147,7 +152,78 @@ ThenNear("the lower limit of the sample of 120", vMix[:lcls][5], 0.045421425f, f
 ThenList("sample 5 is beyond", vMix[:beyond], [ 5 ])
 EndScenario()
 
-Scenario("6. what is refused")
+Scenario("6. new samples judged on limits fixed beforehand")
+
+# Each published case fixes its limits on an earlier period and prints them. The
+# later samples used here are the first ten the page prints of each series.
+Given("26 circuit-board samples with 516 defects, limits printed as 6.48 and 33.21, center 19.8")
+When("the ten later samples printed there are judged on that period's rate")
+oBoards = new stzAttributeChart([ 16, 18, 12, 15, 24, 21, 28, 20, 25, 19 ], 100)
+oBoards.UseRateOf(new stzAttributeChart([ 516 ], 2600))
+vB = oBoards.CChart()
+ThenNear("the center is the printed 19.8", vB[:center], 19.8f, 0.05f)
+ThenNear("the lower limit is the printed 6.48", vB[:lcl], 6.48f, fP2)
+ThenNear("the upper limit is the printed 33.21", vB[:ucl], 33.21f, fP2)
+Then("none of the ten is beyond", Len(vB[:beyond]), 0)
+Then("and the chart says whose rate it used", oBoards.RateSource(), "other chart")
+
+Given("ten later juice samples of 50, judged on the thirty of scene 3")
+When("the np chart is built on that rate")
+oLater = new stzAttributeChart([ 9, 6, 12, 5, 6, 4, 6, 3, 7, 6 ], 50)
+oLater.UseRateOf(oCans)
+vL = oLater.NpChart()
+ThenNear("the center is the thirty's printed 11.5667, not the ten's own 6.4", vL[:center], 11.5667f, fP4)
+ThenNear("the lower limit is the printed 2.621377", vL[:lcl], 2.621377f, fP6)
+Then("a count of 3 is still inside", Len(vL[:beyond]), 0)
+
+# harness-vision's invented shifts (0d1e33f, probes/stats/attribute_defects.haro),
+# whose expected answers were worked out there, apart from this library
+vMade = [ 44, 44, 37, 44, 37, 37, 37, 38, 44, 40, 44, 36, 41, 36, 40, 44 ]
+vFlaw = [ 7, 6, 6, 4, 9, 5, 1, 3, 5, 3, 6, 4, 6, 6, 5, 4 ]
+Given("sixteen stable shifts, then four made from a bad reel")
+When("the four are charted alone, then on the stable shifts' rate")
+oStable = new stzAttributeChart(vFlaw, vMade)
+oReel = new stzAttributeChart([ 19, 9, 16, 14 ], [ 36, 37, 43, 44 ])
+Then("alone, none is beyond: four bad shifts agree with each other", Len(oReel.UChart()[:beyond]), 0)
+oReel.UseRateOf(oStable)
+ThenList("on the stable rate, the first, third and fourth are beyond", oReel.UChart()[:beyond], [ 1, 3, 4 ])
+ThenNear("the center is 80 over 643", oReel.UChart()[:center], 80.0f / 643.0f, fP9)
+
+Given("a rate typed as a number, on the wafers of scene 1")
+When("16 is named as the rate, then 0.16 on wafers of 100 chips")
+oKnown = new stzAttributeChart(vWafers, 1)
+oKnown.UseRate(16)
+ThenNear("the limits are the page's 28 again", oKnown.CChart()[:ucl], 28.0f, fP9)
+Then("and the chart says the rate was given", oKnown.RateSource(), "given")
+oChips = new stzAttributeChart(vWafers, 100)
+oChips.UseRate(0.16)
+ThenList("a count exactly ON the limit is still not beyond it", oChips.UChart()[:beyond], [ 24 ])
+
+Given("rates no chart could use")
+When("0 is named, a chart that counted nothing is taken, and 1.5 is named for a p chart")
+nBad = 0
+try
+	oKnown.UseRate(0)
+catch oErr
+	nBad += 1
+end
+try
+	oKnown.UseRateOf(new stzAttributeChart([ 0, 0 ], 10))
+catch oErr
+	nBad += 1
+end
+oHigh = new stzAttributeChart([ 3, 4 ], 50)
+oHigh.UseRate(1.5)
+try
+	oHigh.PChart()
+catch oErr
+	nBad += 1
+end
+Then("all three are refused", nBad, 3)
+ThenNear("and a refused rate leaves the one before it in place", oKnown.Rate(), 16.0f, fP9)
+EndScenario()
+
+Scenario("7. what is refused")
 
 Given("counts and sizes that no chart could mean")
 When("each is passed")

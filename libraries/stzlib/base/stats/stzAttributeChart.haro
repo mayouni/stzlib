@@ -20,9 +20,23 @@
 
 	No unbiasing constant appears: the law of the count gives its own sigma.
 
+	LIMITS FIXED BEFOREHAND. By default the limits come from the samples being
+	judged. That is right for a first look and wrong for watching a process:
+	bad samples raise the rate, widen the limits, and can hide each other. So
+	set the rate on a period known to be stable and judge new samples on it:
+
+		oStable = new stzAttributeChart(vStableCounts, vStableSizes)
+		oNew    = new stzAttributeChart(vNewCounts, vNewSizes)
+		oNew.UseRateOf(oStable)     # or oNew.UseRate(0.15)
+		? oNew.UChart()[:beyond]
+
+	UseRateOf keeps the stable period as its two totals, 80 defects over 643
+	units, so the judgement below stays exact; a rate typed as a number is as
+	exact as the number.
+
 	A POINT IS JUDGED ON WHOLE NUMBERS, not on its rounded limit. With total
 	count T over total size N, a count c in a sample of size n is beyond the
-	limits exactly when
+	limits (T and N being the stable period's, where one was given) exactly when
 
 		(c * N - T * n)^2  >  9 * T * n * N              for c and u
 		(c * N - T * n)^2  >  9 * T * (N - T) * n        for p and np
@@ -65,6 +79,10 @@ class stzAttributeChart from stzObject
 	bAlike   = true
 	fCounted = 0.0f
 	fSized   = 0.0f
+	fRefCounted = 0.0f	# the rate the limits are drawn from, held as two totals
+	fRefSized   = 0.0f
+	fSlack      = 1.0f	# 1 for exact totals, a hair more for a rate typed as a number
+	tRateFrom   = "samples"
 
 	# Takes the count of each sample, and the size of the samples.
 	#
@@ -115,6 +133,65 @@ class stzAttributeChart from stzObject
 				bAlike = false
 			end
 		end
+		fRefCounted = fCounted
+		fRefSized   = fSized
+	end
+	# Draws the limits from a rate you name, instead of from the samples being judged.
+	#
+	#   pxRate     defects per unit for the c and u charts, or the fraction defective for np and p
+	#   returns    this object
+	#   warning    a rate of zero or less raises an error; a rate above 1 raises one when the np or p
+	#              chart is built, since no more than every item can be defective
+	#   note       it is a rate PER UNIT OF SIZE on every chart: with samples of 50 and 6 defective
+	#              expected in each, pass 0.12
+	#   see        UseRateOf, RateSource
+	def UseRate(pxRate)
+		fRate = Float(pxRate)
+		if fRate <= 0.0f
+			this._Refuse("UseRate", "Can't draw limits from a rate of " + String(fRate) + ".",
+				"With a rate of zero both limits are zero, and every defect would be a signal.",
+				"Pass a rate above zero, such as 0.15 defects per unit.")
+		end
+		fRefCounted = fRate
+		fRefSized   = 1.0f
+		fSlack      = 1.000000000001f
+		tRateFrom   = "given"
+		return this
+	end
+	# Draws the limits from the rate of another chart, usually a period known to be stable.
+	#
+	#   poOther    a stzAttributeChart whose sizes are in the same units as these
+	#   returns    this object
+	#   warning    a chart that counted nothing raises an error
+	#   note       if the other chart was itself given a rate, that rate is taken
+	#   see        UseRate, RateSource
+	def UseRateOf(poOther)
+		vTotals = poOther.RateTotals()
+		if vTotals[1] <= 0.0f
+			this._Refuse("UseRateOf", "Can't draw limits from a chart that counted nothing.",
+				"Its rate is zero, so both limits would be zero and every defect a signal.",
+				"Take a longer stable period, or give the rate you expect with UseRate().")
+		end
+		fRefCounted = vTotals[1]
+		fRefSized   = vTotals[2]
+		fSlack      = vTotals[3]
+		tRateFrom   = "other chart"
+		return this
+	end
+	# Returns where the limits come from: "samples", "given" by UseRate, or "other chart" by UseRateOf.
+	#
+	#   returns    a string
+	#   see        UseRate, UseRateOf
+	def RateSource
+		return tRateFrom
+	end
+	# Returns the rate as the totals it is held in, with the rounding slack its judgement allows.
+	#
+	#   returns    a list of three floats: counted, inspected, slack
+	#   note       this is what UseRateOf reads, so that 80 over 643 is never rounded to a fraction
+	#   see        Rate, UseRateOf
+	def RateTotals
+		return [ fRefCounted, fRefSized, fSlack ]
 	end
 	# Returns the counts as they are held, a list of floats.
 	#
@@ -137,14 +214,14 @@ class stzAttributeChart from stzObject
 	def HasEqualSizes
 		return bAlike
 	end
-	# Returns the overall rate: everything counted over everything inspected.
+	# Returns the rate the limits are drawn from: everything counted over everything inspected, unless one was given.
 	#
 	#   returns    a float -- the fraction defective for p and np, the defects per unit for c and u
 	#   note       it is the ratio of the totals and not the mean of the sample rates: with samples
 	#              of different sizes those differ, and only the ratio weighs every item alike
-	#   see        PChart, UChart
+	#   see        UseRate, UseRateOf, RateSource
 	def Rate
-		return fCounted / fSized
+		return fRefCounted / fRefSized
 	end
 	# Builds the c chart: the number of defects on each inspection unit, every unit alike.
 	#
@@ -191,7 +268,7 @@ class stzAttributeChart from stzObject
 
 	# The record of one chart. pbItems picks the binomial law, pbRate plots the count over its size.
 	def _Chart(tKind, pbItems, pbRate)
-		fRate   = fCounted / fSized
+		fRate   = this.Rate()
 		vPoints = []
 		vUpper  = []
 		vLower  = []
@@ -200,10 +277,10 @@ class stzAttributeChart from stzObject
 		for i = 1 to iMany
 			fExpect = fRate * vSizes[i]
 			fVar    = fExpect
-			fBound  = 9.0f * fCounted * vSizes[i] * fSized
+			fBound  = 9.0f * fRefCounted * vSizes[i] * fRefSized
 			if pbItems
 				fVar   = fExpect * (1.0f - fRate)
-				fBound = 9.0f * fCounted * (fSized - fCounted) * vSizes[i]
+				fBound = 9.0f * fRefCounted * (fRefSized - fRefCounted) * vSizes[i]
 			end
 			fScale = 1.0f
 			if pbRate
@@ -217,8 +294,8 @@ class stzAttributeChart from stzObject
 			vPoints + ( vCounts[i] / fScale )
 			vUpper + ( (fExpect + fHalf) / fScale )
 			vLower + ( fLow / fScale )
-			fAway = vCounts[i] * fSized - fCounted * vSizes[i]
-			if fAway * fAway > fBound
+			fAway = vCounts[i] * fRefSized - fRefCounted * vSizes[i]
+			if fAway * fAway > fBound * fSlack
 				vFlag + i
 			end
 		end
@@ -254,6 +331,11 @@ class stzAttributeChart from stzObject
 	end
 	# Refuses counts that cannot be counts of defective ITEMS.
 	def _NeedsItems(tCaller)
+		if fRefCounted > fRefSized
+			this._Refuse(tCaller, "Can't expect a fraction defective of " + String(this.Rate()) + ".",
+				"A sample cannot hold more defective items than items.",
+				"Give the fraction, between 0 and 1. For defects per unit use CChart() or UChart().")
+		end
 		iMany = Len(vCounts)
 		for i = 1 to iMany
 			if vCounts[i] > vSizes[i] or not this._IsWhole(vSizes[i])
