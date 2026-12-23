@@ -456,7 +456,8 @@ class stzPerfMonitor from stzObject
 				_nWait_ = 50
 			ok
 			if _nWait_ >= 1
-				StzEngineTimeSleepMs(_nWait_)
+				# The engine sleeps whole milliseconds and refuses a fraction; up, so the sample is due on waking.
+				StzEngineTimeSleepMs(ceil(_nWait_))
 			ok
 		end
 		return This
