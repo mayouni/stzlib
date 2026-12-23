@@ -131,7 +131,8 @@ The seven the Zig misses are the seam's input rule: a fraction, a text for a num
   programs in `camera/check/`; the Linux sizes and offsets are asserted when the crate is compiled.
 - **On a real webcam** (Windows, `camera_live.haro`, on the Principal's yes): 1280 by 720 at 30 a second, frames stamped
   by the camera, every exposure and gain asked for was held, and it turned off, on and off again. The run's one picture
-  was kept on the machine and not published, since it shows a person. The Principal's look at it is still owed.
+  was kept on the machine and not published, since it shows a person. The Principal
+  looked at it on 2026-12-23: "It looks right".
 - **Not run:** a real camera on Linux.
 
 Evidence: `guard/results/camera.txt`.

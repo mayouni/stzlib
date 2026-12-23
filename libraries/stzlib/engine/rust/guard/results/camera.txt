@@ -19,4 +19,5 @@ stz_camera, the Rust twin of src/camera.zig at stzlib c2a9de769 (RUST-CAMERA-01,
               The Zig's run that day also darkened step by step from 1/2 s and was also darker at 1 s than at 1/2 s.
               The two runs were hours apart in different light, so their brightness was not compared number for number.
               Gain was tried at 1/32 s, where the picture was black, so its effect on brightness was not shown.
+== seen       the kept picture, by the Principal, 2026-12-23: "It looks right"
 == not run    a real camera on Linux
