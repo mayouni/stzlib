@@ -245,7 +245,7 @@ EndScenario()
 
 # --- 10. the source ----------------------------------------------------------------------------
 Scenario("The source states the rule and no longer calls the trap open")
-	cSrc = read("../../geo/stzGeoFeatures.ring")
+	cSrc = read("../../geo/stzGeoFeatures.haro")
 	Then("no 'Defect:' line is left in the class", GfHas2(cSrc, "Defect:"), 0)
 	Then("no 'warning' line for the antimeridian is left", GfHas2(cSrc, "same antimeridian trap"), 0)
 	Then("the class paragraph says the trap is handled", GfHas2(cSrc, "The trap in the windows is handled"), 1)

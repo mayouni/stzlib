@@ -27,7 +27,7 @@ decimals(4)
 # equinoxes, and the subsolar longitude advances fifteen degrees an hour.
 # That is the discipline GE9's gallery used, for the same reason.
 
-nOk = 0  nBad = 0  nSec = 0
+$nOk = 0  $nBad = 0  $nSec = 0
 
 oSq = StzGeoFeaturesFromJson(_FSquare())
 oEE = StzGeoMap(new stzGeoProjection(:EqualEarth), oSq)
@@ -281,22 +281,22 @@ chk("THE THREE PERCEPTUALLY-UNIFORM RAMPS RESOLVE -- Viridis, Magma and " +
 
 ? ""
 ? "=========================================================="
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 ? "=========================================================="
 
 func chk pcWhat, pbOk
 	if pbOk
-		nOk++
+		$nOk++
 		? "  ok   " + pcWhat
 	else
-		nBad++
+		$nBad++
 		? "  FAIL " + pcWhat
 	ok
 
 func sec pcWhat
-	nSec++
+	$nSec++
 	? ""
-	? "-- " + nSec + ". " + pcWhat + " --"
+	? "-- " + $nSec + ". " + pcWhat + " --"
 
 func _FSquare()
 	return '{"type":"FeatureCollection","features":[{"type":"Feature",' +

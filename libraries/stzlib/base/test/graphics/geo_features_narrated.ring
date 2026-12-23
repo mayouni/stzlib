@@ -9,7 +9,7 @@ decimals(4)
 # is a real place: the geo plane's kill line is that this repository
 # vendors no boundary data, and a guard is not a way round it.
 
-nOk = 0  nBad = 0
+$nOk = 0  $nBad = 0
 ? "=========================================================="
 ? " GE1: boundary data, whole -- GeoJSON, TopoJSON, holes"
 ? "=========================================================="
@@ -101,15 +101,15 @@ chk("a topology without the object asked for is refused, and says what it holds"
 
 ? ""
 ? "=========================================================="
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 ? "=========================================================="
 
 func chk pcWhat, pbOk
 	if pbOk
-		nOk++
+		$nOk++
 		? "  ok   " + pcWhat
 	else
-		nBad++
+		$nBad++
 		? "  FAIL " + pcWhat
 	ok
 
