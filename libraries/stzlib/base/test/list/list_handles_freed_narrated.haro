@@ -1,0 +1,159 @@
+# A LIST METHOD GIVES ITS ENGINE HANDLE BACK. Run from inside test/list on haro.exe:
+#   STZ_ENGINE_DIR=<engine> haro list_handles_freed_narrated.haro
+#
+# These 20 methods ask the engine for a new list, read it, and must then free it. When they moved to .haro the handle
+# and the list read from it had been given one name, so the free was handed the list and the handle was never given
+# back: every call kept its result in memory for good. The answers were right, which is why no guard saw it.
+# Each method is therefore asked two things: the right answer on a small list, and no growth over many calls on a large
+# one. Four of them read a warm handle that the list keeps in a shared cache of bounded size; that list is warmed
+# before the count starts, so what is weighed is the result alone. Growth is the memory of the whole process, read from the engine, after the calls that warm it up.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# A list of pnCount texts, long enough that a kept result is seen in the process's memory
+func HfTexts(pnCount)
+	xOut = []
+	for i = 1 to pnCount
+		xOut + ("item number " + String(i) + " of a list that is long enough to be weighed")
+	end
+	return xOut
+end
+
+# One call of the method named, on a fresh object
+func HfCall(ptName, pxList)
+	if ptName = "IntersectWith"
+		return $oHfList.IntersectWith(pxList)
+	end
+	if ptName = "UnionWith"
+		return $oHfList.UnionWith([ "b", "z" ])
+	end
+	if ptName = "Classify"
+		return new stzListClassifier($oHfList).Classify()
+	end
+	if ptName = "ClassifyBy"
+		return new stzListClassifier($oHfList).ClassifyBy("@item")
+	end
+	if ptName = "Chunks"
+		return new stzListClassifier(new stzList(pxList)).Chunks(2)
+	end
+	if ptName = "SymmetricDifferenceCS"
+		return new stzListComparator(new stzList(pxList)).SymmetricDifferenceCS([ "b", "z" ], 1)
+	end
+	if ptName = "DeepFlattened"
+		return new stzListFlattener(new stzList([ pxList, [ pxList ] ])).DeepFlattened()
+	end
+	if ptName = "FlattenedToDepth"
+		return new stzListFlattener(new stzList([ pxList, [ pxList ] ])).FlattenedToDepth(1)
+	end
+	if ptName = "Paired"
+		return new stzListFlattener(new stzList(pxList)).Paired()
+	end
+	if ptName = "Chunked"
+		return new stzListFlattener(new stzList(pxList)).Chunked(2)
+	end
+	if ptName = "UniqueItemsCS"
+		return new stzListGetter(new stzList(pxList)).UniqueItemsCS(1)
+	end
+	if ptName = "SlidingWindow"
+		return new stzListGetter(new stzList(pxList)).SlidingWindow(2)
+	end
+	if ptName = "SplittedAtPositions"
+		return new stzListSplits(new stzList(pxList)).SplittedAtPositions([ 2 ])
+	end
+	if ptName = "SplittedBeforePosition"
+		return new stzListSplits(new stzList(pxList)).SplittedBeforePosition(2)
+	end
+	if ptName = "SplittedAfterPosition"
+		return new stzListSplits(new stzList(pxList)).SplittedAfterPosition(2)
+	end
+	if ptName = "SplittedToPartsOfNItems"
+		return new stzListSplits(new stzList(pxList)).SplittedToPartsOfNItems(2)
+	end
+	if ptName = "SplitAtPositions"
+		oS = new stzListSplits(new stzList(pxList))
+		oS.SplitAtPositions([ 2 ])
+		return oS.Content()
+	end
+	if ptName = "SplitBeforePosition"
+		oS = new stzListSplits(new stzList(pxList))
+		oS.SplitBeforePosition(2)
+		return oS.Content()
+	end
+	if ptName = "SplitAfterPosition"
+		oS = new stzListSplits(new stzList(pxList))
+		oS.SplitAfterPosition(2)
+		return oS.Content()
+	end
+	if ptName = "SplitToPartsOfNItems"
+		oS = new stzListSplits(new stzList(pxList))
+		oS.SplitToPartsOfNItems(2)
+		return oS.Content()
+	end
+	StzRaise("no such case: " + ptName)
+end
+
+# The bytes the process holds after pnTimes calls, less what it held after the calls that warm it up
+func HfGrowth(ptName, pxList, pnTimes)
+	for i = 1 to 15  HfCall(ptName, pxList)  end
+	nBefore = StzEnginePerfMemRss()
+	for i = 1 to pnTimes  HfCall(ptName, pxList)  end
+	return StzEnginePerfMemRss() - nBefore
+end
+
+# One method: its answer on a small list, then its growth on the large one
+func HfMethod(ptName, ptWanted)
+	$oHfList = new stzList([ "a", "b", "c" ])
+	Then(ptName + ": the answer", @@(HfCall(ptName, [ "a", "b", "c" ])), ptWanted)
+	$oHfList = new stzList($xHfLarge)
+	$oHfList._Engine()
+	nGrown = HfGrowth(ptName, $xHfLarge, 120)
+	? "      it grew by " + String(Integer(nGrown / 1024)) + " KB over 120 calls"
+	Then(ptName + ": it keeps nothing", nGrown < $nHfLimit, true)
+end
+
+$xHfLarge = HfTexts(600)
+$oHfList = new stzList($xHfLarge)
+# The smallest leak measured before the repair was 7,452 KB (SymmetricDifferenceCS), the largest 41,156 KB
+$nHfLimit = 3 * 1024 * 1024
+
+HfMain()
+Shutdown($nZstFail)
+
+func HfMain
+	Scenario("The set operations")
+		Given("the list a, b, c for the answer, and a list of 600 texts for the memory")
+		HfMethod("IntersectWith", '[ "a", "b", "c" ]')
+		HfMethod("UnionWith", '[ "a", "b", "c", "z" ]')
+		HfMethod("SymmetricDifferenceCS", '[ "a", "c", "z" ]')
+		HfMethod("UniqueItemsCS", '[ "a", "b", "c" ]')
+	EndScenario()
+	Scenario("Grouping")
+		Given("the list a, b, c for the answer, and a list of 600 texts for the memory")
+		HfMethod("Classify", '[ [ "a", [ 1 ] ], [ "b", [ 2 ] ], [ "c", [ 3 ] ] ]')
+		HfMethod("ClassifyBy", '[ [ "a", [ 1 ] ], [ "b", [ 2 ] ], [ "c", [ 3 ] ] ]')
+		HfMethod("Chunks", '[ [ "a", "b" ], [ "c" ] ]')
+		HfMethod("Chunked", '[ [ "a", "b" ], [ "c" ] ]')
+		HfMethod("Paired", '[ [ "a", "b" ], [ "c" ] ]')
+		HfMethod("SlidingWindow", '[ [ "a", "b" ], [ "b", "c" ] ]')
+	EndScenario()
+	Scenario("Flattening")
+		Given("the list a, b, c for the answer, and a list of 600 texts for the memory")
+		HfMethod("DeepFlattened", '[ "a", "b", "c", "a", "b", "c" ]')
+		HfMethod("FlattenedToDepth", '[ "a", "b", "c", [ "a", "b", "c" ] ]')
+	EndScenario()
+	Scenario("Splitting, the list unchanged")
+		Given("the list a, b, c for the answer, and a list of 600 texts for the memory")
+		HfMethod("SplittedAtPositions", '[ [ "a" ], [ "b", "c" ] ]')
+		HfMethod("SplittedBeforePosition", '[ [ "a" ], [ "b", "c" ] ]')
+		HfMethod("SplittedAfterPosition", '[ [ "a", "b" ], [ "c" ] ]')
+		HfMethod("SplittedToPartsOfNItems", '[ [ "a", "b" ], [ "c" ] ]')
+	EndScenario()
+	Scenario("Splitting, the list changed")
+		Given("the list a, b, c for the answer, and a list of 600 texts for the memory")
+		HfMethod("SplitAtPositions", '[ [ "a" ], [ "b", "c" ] ]')
+		HfMethod("SplitBeforePosition", '[ [ "a" ], [ "b", "c" ] ]')
+		HfMethod("SplitAfterPosition", '[ [ "a", "b" ], [ "c" ] ]')
+		HfMethod("SplitToPartsOfNItems", '[ [ "a", "b" ], [ "c" ] ]')
+	EndScenario()
+	Summary()
+end

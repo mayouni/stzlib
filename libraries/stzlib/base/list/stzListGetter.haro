@@ -264,9 +264,9 @@ class stzListGetter from stzObject
 	# The unique items of the list, in first-seen order.
 	def UniqueItemsCS(pxCaseSensitive)
 		xUiList = @oList._EngineListFromContent()
-		xUiResult = StzEngineListUniqueCS(xUiList, pxCaseSensitive)
-		xUiResult = StzEngineListContentToRingList(xUiResult)
-		StzEngineListFree(xUiResult)
+		nUiResultH = StzEngineListUniqueCS(xUiList, pxCaseSensitive)
+		xUiResult = StzEngineListContentToRingList(nUiResultH)
+		StzEngineListFree(nUiResultH)
 		StzEngineListFree(xUiList)
 		return xUiResult
 	end
@@ -512,9 +512,9 @@ class stzListGetter from stzObject
 	#   see        Pairs, Triplets
 	def SlidingWindow(xN)
 		xSwList = StzEngineMarshalList(@oList.Content())
-		xSwResult = StzEngineListSlidingWindow(xSwList, xN)
-		xSwResult = StzEngineListContentToRingList(xSwResult)
-		StzEngineListFree(xSwResult)
+		nSwResultH = StzEngineListSlidingWindow(xSwList, xN)
+		xSwResult = StzEngineListContentToRingList(nSwResultH)
+		StzEngineListFree(nSwResultH)
 		StzEngineListFree(xSwList)
 		return xSwResult
 	end

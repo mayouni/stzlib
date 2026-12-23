@@ -120,14 +120,14 @@ class stzListClassifier from stzObject
 	def Classify
 		# Residency-aware: reuse @oList's warm engine handle (do NOT free it).
 		xClList = @oList._Engine()
-		xClResult = StzEngineListClassifyCS(xClList, 0)
+		nClResultH = StzEngineListClassifyCS(xClList, 0)
 
 		# Engine now emits the FINAL nested shape [ [keyString, [pos...]], ... ]
 		# directly, so we just unmarshal once -- no Ring-side repackaging loop
 		# (which copied every position sublist, O(n) in interpreted Ring and the
 		# real cost of Classify() at scale).
-		xClResult = StzEngineListContentToRingList(xClResult)
-		StzEngineListFree(xClResult)
+		xClResult = StzEngineListContentToRingList(nClResultH)
+		StzEngineListFree(nClResultH)
 		return xClResult
 	end
 		def ClassifyQ
@@ -168,12 +168,12 @@ class stzListClassifier from stzObject
 		tCbMapExpr = "string(" + pxExpr + ")"
 		xCbMapped = StzEngineListMapExpr(xCbList, tCbMapExpr)
 
-		xCbResult = StzEngineListClassifyCS(xCbMapped, 1)
+		nCbResultH = StzEngineListClassifyCS(xCbMapped, 1)
 		StzEngineListFree(xCbMapped)
 
 		# Engine emits the final nested [ [keyString, [pos...]], ... ] shape.
-		xCbResult = StzEngineListContentToRingList(xCbResult)
-		StzEngineListFree(xCbResult)
+		xCbResult = StzEngineListContentToRingList(nCbResultH)
+		StzEngineListFree(nCbResultH)
 		return xCbResult
 	end
 	def PartsCS(pxCaseSensitive)
@@ -623,9 +623,9 @@ class stzListClassifier from stzObject
 	#   see        Partition, Bisect
 	def Chunks(xN)
 		xChList = @oList._EngineListFromContent()
-		xChResult = StzEngineListChunked(xChList, xN)
-		xChResult = StzEngineListContentToRingList(xChResult)
-		StzEngineListFree(xChResult)
+		nChResultH = StzEngineListChunked(xChList, xN)
+		xChResult = StzEngineListContentToRingList(nChResultH)
+		StzEngineListFree(nChResultH)
 		StzEngineListFree(xChList)
 		return xChResult
 	end

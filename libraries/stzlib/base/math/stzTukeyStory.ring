@@ -18,7 +18,7 @@
 	    ? oSt.IsHonest()
 	    #--> 1
 
-	Told on stzTranscript (the class stzNarration became, DN9a): each
+	Told on stzTranscript (DN9a): each
 	paragraph a system line, the verdict a verdict line with certainty 1,
 	because nothing here was guessed. There is NO LLM face: the plan's TK5
 	kill criterion says the LLM path does not ship if templated prose

@@ -1559,6 +1559,11 @@ func _StzMarkupLineParts(ptLine)
 		return [ false, false, false ]
 	end
 
+	# the + the caller looked for may stand inside a literal (a regular expression): then nothing is joined
+	if StzFindFirst("+", tSkel) = 0
+		return [ true, false, false ]
+	end
+
 	# an escaping face named anywhere on the line settles it
 	tLow = StzLower(tSkel)
 	bEsc = false
@@ -1608,7 +1613,8 @@ func _StzMarkupLineParts(ptLine)
 			loop
 		end
 		if tPL = "nl" or tPL = "_cnl_" or tPL = "cnl" or tPL = "_nl_" or
-		   tPL = "newline" or tPL = "crlf" or tPL = "$crlf" or tPL = "tab"
+		   tPL = "newline" or tPL = "crlf" or tPL = "$crlf" or tPL = "tab" or
+		   tPL = "tnl" or tPL = "tcrlf" or tPL = "ttab"
 			loop
 		end
 		if StzFindFirst("char", tPL) = 1 or StzFindFirst("ring_char", tPL) = 1

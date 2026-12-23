@@ -115,7 +115,7 @@ func GateBaseOf(aList, cPath)
 	next
 	return -1
 
-# every .ring file under cRoot, as a path relative to it, skipping the folders and files the census skips
+# every library file (.ring or .haro) under cRoot, as a path relative to it, skipping the folders and files the census skips
 func GateWalk(cRoot, cRel, aOut)
 	cDir = cRoot
 	if cRel != ""
@@ -142,8 +142,9 @@ func GateWalk(cRoot, cRel, aOut)
 				GateWalk(cRoot, cPath, aOut)
 			ok
 		else
-			if StzRight(cName, 5) = ".ring" and StzFindFirst("_monolithic", cName) = 0 and
-			   StzFindFirst("-copy.ring", cName) = 0
+			if (StzRight(cName, 5) = ".ring" or StzRight(cName, 5) = ".haro") and
+			   StzFindFirst("_monolithic", cName) = 0 and
+			   StzFindFirst("-copy.", cName) = 0
 				aOut + cPath
 			ok
 		ok

@@ -11344,9 +11344,9 @@ class stzList from stzObject
 	#   see        CommonItemsWith, UnionWith, DiffWith
 	#@ aka  Set-ops fetch the engine RESULT HANDLE from the merger (a number, no list copy) and unmarshal ONCE here -- one Ring method-return copy instead of two (merger return + this return).
 	def IntersectWith(pxOtherList)
-		xIsw = (new stzListMerger(this))._IntersectHandle(pxOtherList)
-		xIsw = StzEngineListContentToRingList(xIsw)
-		StzEngineListFree(xIsw)
+		nIswH = (new stzListMerger(this))._IntersectHandle(pxOtherList)
+		xIsw = StzEngineListContentToRingList(nIswH)
+		StzEngineListFree(nIswH)
 		return xIsw
 	end
 	# Returns the items of both lists, each once; the list is unchanged.
@@ -11360,9 +11360,9 @@ class stzList from stzObject
 	#                 #--> [ "a", "b", "c", "b" ]
 	#@ aka  Keep the UNION with the given list -- set semantics (mutating).
 	def UnionWith(pxOtherList)
-		xUw = (new stzListMerger(this))._UnionHandle(pxOtherList)
-		xUw = StzEngineListContentToRingList(xUw)
-		StzEngineListFree(xUw)
+		nUwH = (new stzListMerger(this))._UnionHandle(pxOtherList)
+		xUw = StzEngineListContentToRingList(nUwH)
+		StzEngineListFree(nUwH)
 		return xUw
 	end
 	  #-------------------------------#

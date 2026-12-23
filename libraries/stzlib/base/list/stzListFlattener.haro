@@ -521,10 +521,10 @@ class stzListFlattener from stzObject
 	#   see        DeepFlatten, FlattenedToDepth
 	def DeepFlattened
 		xDfdList = @oList._EngineListFromContent()
-		xDfdResult = StzEngineListDeepFlatten(xDfdList)
+		nDfdResultH = StzEngineListDeepFlatten(xDfdList)
 		StzEngineListFree(xDfdList)
-		xDfdResult = StzEngineListContentToRingList(xDfdResult)
-		StzEngineListFree(xDfdResult)
+		xDfdResult = StzEngineListContentToRingList(nDfdResultH)
+		StzEngineListFree(nDfdResultH)
 		return xDfdResult
 	end
 	  #=======================================#
@@ -557,10 +557,10 @@ class stzListFlattener from stzObject
 	#   see        FlattenToDepth, DeepFlattened
 	def FlattenedToDepth(xN)
 		xFtddList = @oList._EngineListFromContent()
-		xFtddResult = StzEngineListFlattenToDepth(xFtddList, xN)
+		nFtddResultH = StzEngineListFlattenToDepth(xFtddList, xN)
 		StzEngineListFree(xFtddList)
-		xFtddResult = StzEngineListContentToRingList(xFtddResult)
-		StzEngineListFree(xFtddResult)
+		xFtddResult = StzEngineListContentToRingList(nFtddResultH)
+		StzEngineListFree(nFtddResultH)
 		return xFtddResult
 	end
 	  #=======================================#
@@ -575,10 +575,10 @@ class stzListFlattener from stzObject
 	#   see        Chunked, AssociatedWith
 	def Paired
 		xPdList = @oList._EngineListFromContent()
-		xPdResult = StzEngineListPaired(xPdList)
+		nPdResultH = StzEngineListPaired(xPdList)
 		StzEngineListFree(xPdList)
-		xPdResult = StzEngineListContentToRingList(xPdResult)
-		StzEngineListFree(xPdResult)
+		xPdResult = StzEngineListContentToRingList(nPdResultH)
+		StzEngineListFree(nPdResultH)
 		return xPdResult
 	end
 	  #=======================================#
@@ -593,10 +593,10 @@ class stzListFlattener from stzObject
 	#   see        Paired, InterleavedWith
 	def Chunked(xN)
 		xCkList = @oList._EngineListFromContent()
-		xCkResult = StzEngineListChunked(xCkList, xN)
+		nCkResultH = StzEngineListChunked(xCkList, xN)
 		StzEngineListFree(xCkList)
-		xCkResult = StzEngineListContentToRingList(xCkResult)
-		StzEngineListFree(xCkResult)
+		xCkResult = StzEngineListContentToRingList(nCkResultH)
+		StzEngineListFree(nCkResultH)
 		return xCkResult
 	end
 	  #=======================================#

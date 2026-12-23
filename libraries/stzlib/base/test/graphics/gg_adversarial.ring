@@ -14475,16 +14475,16 @@ nRnRend = _RnCount("def Rendition(")
 chk("the family's display verb is attested past a hundred times, and it prints",
     nRnShow > 100)
 chk("THE RECOMMENDED NAME IS NOT FREE: Display() exists, and not at the count the ask reports",
-    nRnDisp = 6 and nRnDisp != 13)
-chk("AND NOT ONE OF THE SIX RETURNS ANYTHING -- the test that needs no list of verbs: " +
-    "no Display() body in this library contains a return at all",
-    _RnDisplayReturns() = 0)
-chk("they already mean two incompatible things: three print, three open an external program",
+    nRnDisp = 7 and nRnDisp != 13)
+chk("AND ONLY ONE OF THE SEVEN RETURNS ANYTHING -- the test that needs no list of verbs: " +
+    "an amount of money hands back its text, and no other Display() body contains a return",
+    _RnDisplayReturns() = 1)
+chk("the other six already mean two incompatible things: three print, three open an external program",
     _RnDisplayMeanings() = "3 print, 3 launch")
 chk("stzGraph holds ONE OF EACH, which is the sharpest form of the finding",
     _RnGraphHasBoth())
-chk("four classes answer the returning verb, and it is a different method from Display()",
-    nRnRend = 4)
+chk("five classes answer the returning verb, and it is a different method from Display()",
+    nRnRend = 5)
 
 
 sec("-- 104. DN10: NOTATION IN A LABEL ----------------------------------------")
@@ -22332,7 +22332,7 @@ func _TrRingFiles pcDir
 			if _c_ = "test" or _c_ = "doc"  loop  ok
 			_b_ = _TrRingFiles(pcDir + _c_ + "/")
 			for _k_ = 1 to len(_b_)  _a_ + _b_[_k_]  next
-		but StzRight(_c_, 5) = ".ring"
+		but StzRight(_c_, 5) = ".ring" or StzRight(_c_, 5) = ".haro"
 			_a_ + (pcDir + _c_)
 		ok
 	next
@@ -22852,7 +22852,7 @@ func _RnDisplayMeanings
 	_nL_ = 0
 	_ac_ = _TrRingFiles("../../")
 	for _i_ = 1 to len(_ac_)
-		_c_ = read(_ac_[_i_])
+		_c_ = _RnSource(_ac_[_i_])
 		_p_ = 1
 		while TRUE
 			_k_ = _FindFrom(_c_, "	def Display(", _p_)
@@ -22889,7 +22889,7 @@ func _RnDisplayReturns
 	_n_ = 0
 	_ac_ = _TrRingFiles("../../")
 	for _i_ = 1 to len(_ac_)
-		_c_ = read(_ac_[_i_])
+		_c_ = _RnSource(_ac_[_i_])
 		_p_ = 1
 		while TRUE
 			_k_ = _FindFrom(_c_, "	def Display(", _p_)
@@ -22928,7 +22928,7 @@ func _RnCodeAt pcText, pnAt
 	return _o_
 
 func _RnGraphHasBoth
-	_c_ = read("../../graph/stzGraph.ring")
+	_c_ = _RnSource("../../graph/stzGraph.haro")
 	_bL_ = FALSE
 	_bP_ = FALSE
 	_p_ = 1
@@ -22942,13 +22942,25 @@ func _RnGraphHasBoth
 	end
 	return _bL_ and _bP_
 
+# a library file's text, with the method lines these counts look for written one way:
+# a .haro method without parameters has no parentheses, and says this. where the
+# older files say This.
+func _RnSource pcFile
+	_c_ = read(pcFile)
+	if StzRight(pcFile, 5) != ".haro"  return _c_  ok
+	_c_ = StzReplace(_c_, char(13), "")
+	for _v_ in [ "Show", "Display", "Rendition" ]
+		_c_ = StzReplace(_c_, "	def " + _v_ + char(10), "	def " + _v_ + "()" + char(10))
+	next
+	return StzReplace(_c_, "this.Show()", "This.Show()")
+
 # how many times a verb is defined anywhere under base/, excluding the
 # suites and the prose
 func _RnCount pcWhat
 	_n_ = 0
 	_ac_ = _TrRingFiles("../../")
 	for _i_ = 1 to len(_ac_)
-		_c_ = read(_ac_[_i_])
+		_c_ = _RnSource(_ac_[_i_])
 		_p_ = 1
 		while TRUE
 			_k_ = _FindFrom(_c_, "	" + pcWhat, _p_)

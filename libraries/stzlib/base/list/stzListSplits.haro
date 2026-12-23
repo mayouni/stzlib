@@ -177,9 +177,9 @@ class stzListSplits from stzObject
 
 		xSapList = StzEngineMarshalList(@oList.Content())
 		xSapPos = StzEngineMarshalList(xSapAdj)
-		xSapResult = StzEngineListSplitAt(xSapList, xSapPos)
-		xSapResult = StzEngineListContentToRingList(xSapResult)
-		StzEngineListFree(xSapResult)
+		nSapResultH = StzEngineListSplitAt(xSapList, xSapPos)
+		xSapResult = StzEngineListContentToRingList(nSapResultH)
+		StzEngineListFree(nSapResultH)
 		StzEngineListFree(xSapPos)
 		StzEngineListFree(xSapList)
 
@@ -219,9 +219,9 @@ class stzListSplits from stzObject
 
 		xSadList = StzEngineMarshalList(@oList.Content())
 		xSadPos = StzEngineMarshalList(xSadAdj)
-		xSadResult = StzEngineListSplitAt(xSadList, xSadPos)
-		xSadResult = StzEngineListContentToRingList(xSadResult)
-		StzEngineListFree(xSadResult)
+		nSadResultH = StzEngineListSplitAt(xSadList, xSadPos)
+		xSadResult = StzEngineListContentToRingList(nSadResultH)
+		StzEngineListFree(nSadResultH)
 		StzEngineListFree(xSadPos)
 		StzEngineListFree(xSadList)
 
@@ -244,9 +244,9 @@ class stzListSplits from stzObject
 	def SplitBeforePosition(xN)
 		# Engine-backed: stz_list_split_before
 		xSbpList = StzEngineMarshalList(@oList.Content())
-		xSbpResult = StzEngineListSplitBefore(xSbpList, xN)
-		xSbpResult = StzEngineListContentToRingList(xSbpResult)
-		StzEngineListFree(xSbpResult)
+		nSbpResultH = StzEngineListSplitBefore(xSbpList, xN)
+		xSbpResult = StzEngineListContentToRingList(nSbpResultH)
+		StzEngineListFree(nSbpResultH)
 		StzEngineListFree(xSbpList)
 
 		@oList.UpdateWith(xSbpResult)
@@ -263,9 +263,9 @@ class stzListSplits from stzObject
 	#   see        SplitBeforePosition, SplittedAfterPosition
 	def SplittedBeforePosition(xN)
 		xSbdList = StzEngineMarshalList(@oList.Content())
-		xSbdResult = StzEngineListSplitBefore(xSbdList, xN)
-		xSbdResult = StzEngineListContentToRingList(xSbdResult)
-		StzEngineListFree(xSbdResult)
+		nSbdResultH = StzEngineListSplitBefore(xSbdList, xN)
+		xSbdResult = StzEngineListContentToRingList(nSbdResultH)
+		StzEngineListFree(nSbdResultH)
 		StzEngineListFree(xSbdList)
 
 		return xSbdResult
@@ -316,9 +316,9 @@ class stzListSplits from stzObject
 	def SplitAfterPosition(xN)
 		# Engine-backed: stz_list_split_after
 		xSfpList = StzEngineMarshalList(@oList.Content())
-		xSfpResult = StzEngineListSplitAfter(xSfpList, xN)
-		xSfpResult = StzEngineListContentToRingList(xSfpResult)
-		StzEngineListFree(xSfpResult)
+		nSfpResultH = StzEngineListSplitAfter(xSfpList, xN)
+		xSfpResult = StzEngineListContentToRingList(nSfpResultH)
+		StzEngineListFree(nSfpResultH)
 		StzEngineListFree(xSfpList)
 
 		@oList.UpdateWith(xSfpResult)
@@ -335,9 +335,9 @@ class stzListSplits from stzObject
 	#   see        SplitAfterPosition, SplittedBeforePosition
 	def SplittedAfterPosition(xN)
 		xSfdList = StzEngineMarshalList(@oList.Content())
-		xSfdResult = StzEngineListSplitAfter(xSfdList, xN)
-		xSfdResult = StzEngineListContentToRingList(xSfdResult)
-		StzEngineListFree(xSfdResult)
+		nSfdResultH = StzEngineListSplitAfter(xSfdList, xN)
+		xSfdResult = StzEngineListContentToRingList(nSfdResultH)
+		StzEngineListFree(nSfdResultH)
 		StzEngineListFree(xSfdList)
 
 		return xSfdResult
@@ -522,9 +522,9 @@ class stzListSplits from stzObject
 	def SplitToPartsOfNItems(xN)
 		# Engine-backed: stz_list_split_to_parts_of_n
 		xSpnList = StzEngineMarshalList(@oList.Content())
-		xSpnResult = StzEngineListSplitToPartsOfN(xSpnList, xN)
-		xSpnResult = StzEngineListContentToRingList(xSpnResult)
-		StzEngineListFree(xSpnResult)
+		nSpnResultH = StzEngineListSplitToPartsOfN(xSpnList, xN)
+		xSpnResult = StzEngineListContentToRingList(nSpnResultH)
+		StzEngineListFree(nSpnResultH)
 		StzEngineListFree(xSpnList)
 
 		@oList.UpdateWith(xSpnResult)
@@ -555,9 +555,9 @@ class stzListSplits from stzObject
 	#   see        SplitToPartsOfNItems, SplittedToNParts
 	def SplittedToPartsOfNItems(xN)
 		xSpdList = StzEngineMarshalList(@oList.Content())
-		xSpdResult = StzEngineListSplitToPartsOfN(xSpdList, xN)
-		xSpdResult = StzEngineListContentToRingList(xSpdResult)
-		StzEngineListFree(xSpdResult)
+		nSpdResultH = StzEngineListSplitToPartsOfN(xSpdList, xN)
+		xSpdResult = StzEngineListContentToRingList(nSpdResultH)
+		StzEngineListFree(nSpdResultH)
 		StzEngineListFree(xSpdList)
 
 		return xSpdResult
