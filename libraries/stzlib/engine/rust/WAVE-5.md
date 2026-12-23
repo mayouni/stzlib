@@ -104,3 +104,17 @@ the same bytes as the one perceived on 12-04 or as the Zig's. stz_sound's listen
 Principal and every sound is correct.**
 
 Evidence: `guard/results/wave5-rehearsal-evidence.txt`.
+
+## A seventh group, owed: stz_camera (RUST-CAMERA-01, 2026-12-23)
+
+stz_camera is new on main (stzlib 76eefea31, corrected at c2a9de769) and has no Rust. It belongs to this wave: it is a
+device, and its last check is a person who looks at a picture from a real camera.
+
+- **Size:** 979 lines of `src/camera.zig` and a bridge of 15 names. It vendors nothing: Media Foundation on Windows,
+  V4L2 on Linux, and a test camera that needs no device.
+- **Names:** `tools/names_check.haro` on main at c2a9de769 finds 3,199 names, 15 the Rust does not have. The 15 are this
+  library's; nothing else is missing.
+- **The switch until then:** stz_camera stays Zig in a mixed build, as every group not in `--rust=` does. Waves 1 to 4
+  do not wait for it. The build from e3d77d24a, passed for part 3a, is older than stz_camera and does not hold it.
+- **Its checks when ported:** a frozen guard on the test camera, run on the Zig and the Rust, with c2a9de769's case in it
+  (turning a camera off never holds the program); then a frame from the real webcam, on the Principal's yes.
