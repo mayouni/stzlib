@@ -1,0 +1,251 @@
+# stzOdeSolver -- a system of ordinary differential equations, solved in the engine
+# by Dormand-Prince 5(4) with error control and a continuous extension
+# (the mathematics plane, M7 row 5, MATH-RK45-01).
+#
+#   oS = new stzOdeSolver([ "y2", "-y1" ], [ "y1", "y2" ])   # y1' = y2, y2' = -y1
+#   oS.Solve([ 1, 0 ], From: 0, To: 6.283185307179586)
+#   ? oS.ValueAt(1.5707963267948966)                        #--> about [ 0, -1 ]
+#   ? oS.LargestDefect()                                     #--> a small number
+#
+# WHAT IT IS. Each right-hand side is a formula over the time t and the named
+# unknowns, compiled once to the engine's tape, so a whole solve is ONE crossing:
+# the engine takes its steps, keeps each accepted step's continuous extension,
+# and answers the solution at any time between them. The tolerances are relative
+# and absolute, as in every Runge-Kutta code: a step is accepted when its local
+# error estimate is within Absolute + Relative * |y| in every component.
+#
+# THE DEFECT. A computed solution put back into the equation misses it by
+# |y'(t) - f(t, y(t))|. The engine measures that at the midpoint of every
+# accepted step, scaled by |f| + Absolute, and LargestDefect answers the worst.
+# It needs no reference answer: it is a second measurement of the same truth
+# beside a comparison with a known solution (RADAR-PILNO-01).
+#
+# STATUS: the engine calls this face makes (StzEngineOde*) are proposed to the
+# stzlib-rust desk (RUST-ODE-SEAM-01) and written in the Rust stats crate after
+# the switch's wave 3a. Until then this file is not loaded by stzBase.
+
+# Holds a system of ordinary differential equations as formulas and solves it in the engine by Dormand-Prince with error control.
+#
+# Build one from the right-hand sides, one formula per unknown over t and the unknowns' names, then
+# Solve from a start; the solution is read at any time of the interval, between the steps included.
+#
+#   receiver   o1 = new stzOdeSolver([ "-y" ], [ "y" ])
+#   example    o1.Solve([ 1 ], From: 0, To: 5)
+#              ? o1.ValueAt(5)[1]
+#              #--> 0.006737946...
+#   see        stzMathFunction
+class stzOdeSolver from stzObject
+
+	@vtFormulas = []
+	@vtNames = []
+	@vnPrograms = []
+	@nSolution = 0
+	@fRelative = 0.00000001f
+	@fAbsolute = 0.0000000001f
+	@nMaxSteps = 1000000
+	@fFrom = 0.0f
+	@fTo = 0.0f
+
+	# Compiles the right-hand sides, one formula per unknown, each over the time t and the unknowns.
+	#
+	#   pvFormulas   the formulas f1 ... fn as texts, such as [ "y2", "-y1" ]
+	#   pvNames      the unknowns' names, one per formula, such as [ "y1", "y2" ]; t is the time
+	#   returns      nothing; the system is built
+	#   warning      a formula the tape cannot read, a name list of another length, or the name t
+	#                among the unknowns is refused by name
+	#   see          Solve
+	def init(pvFormulas, pvNames)
+		if not IsList(pvFormulas) or not IsList(pvNames)
+			StzRaise("Give the right-hand sides and the unknowns' names as two lists, as in new stzOdeSolver([ " + Char(34) + "-y" + Char(34) + " ], [ " + Char(34) + "y" + Char(34) + " ]).")
+		end
+		nN = Len(pvFormulas)
+		if nN = 0 or Len(pvNames) != nN
+			StzRaise("A system has one formula per unknown: " + StzTextOf(nN) + " formula(s) and " + StzTextOf(Len(pvNames)) + " name(s) were given.")
+		end
+		tVars = "t"
+		@vtNames = []
+		for i = 1 to nN
+			tName = Trim("" + pvNames[i])
+			if StzLower(tName) = "t"
+				StzRaise("The name t is the time; call the unknown something else.")
+			end
+			@vtNames + tName
+			tVars = tVars + "," + tName
+		end
+		@vtFormulas = []
+		@vnPrograms = []
+		for i = 1 to nN
+			tF = "" + pvFormulas[i]
+			nProg = StzEngineGradCompile(tF, tVars)
+			if StzIsNullValue(nProg)
+				this.Free()
+				StzRaise("Can't read the right-hand side " + StzTextOf(i) + ", '" + tF + "': " + StzEngineGradWhy() + ".")
+			end
+			@vtFormulas + tF
+			@vnPrograms + nProg
+		end
+	end
+
+	# Sets the tolerances a step must meet: its error estimate within Absolute + Relative * |y| in every component.
+	#
+	#   pnRelative   the relative tolerance, above 0; 1e-8 unless set
+	#   pnAbsolute   the absolute tolerance, above 0; 1e-10 unless set
+	#   returns      nothing
+	#   see          Solve, SetMaxSteps
+	def SetTolerances(pnRelative = 0.00000001, pnAbsolute = 0.0000000001)
+		fR = Float(pnRelative)
+		fA = Float(pnAbsolute)
+		if not (fR > 0.0f) or not (fA > 0.0f)
+			StzRaise("Both tolerances are above 0.")
+		end
+		@fRelative = fR
+		@fAbsolute = fA
+	end
+
+	# Sets how many steps a solve may take before it stops and says so.
+	#
+	#   pnMaxSteps   a whole number above 0; a million unless set
+	#   returns      nothing
+	#   see          Solve
+	def SetMaxSteps(pnMaxSteps)
+		@nMaxSteps = Integer(pnMaxSteps)
+		if @nMaxSteps < 1
+			StzRaise("A solve takes at least one step.")
+		end
+	end
+
+	# Solves the system from a start value over an interval, in the engine, keeping every step's continuous extension.
+	#
+	#   pvStart    the unknowns' values at the start, one per unknown
+	#   pnFrom     the time of the start; 0 unless given
+	#   pnTo       the time of the end, after the start; 1 unless given
+	#   returns    nothing; ValueAt, Steps and LargestDefect then read the solution
+	#   warning    a start of the wrong length, an end not after the start, or a solve that reaches its
+	#              maximum number of steps is refused by name
+	#   see        ValueAt, SetTolerances
+	def Solve(pvStart, pnFrom = 0, pnTo = 1)
+		if not IsList(pvStart) or Len(pvStart) != Len(@vnPrograms)
+			StzRaise("The start has one value per unknown: " + StzTextOf(Len(@vnPrograms)) + " expected.")
+		end
+		fT0 = Float(pnFrom)
+		fT1 = Float(pnTo)
+		if not (fT1 > fT0)
+			StzRaise("The end of the interval comes after its start.")
+		end
+		vfY0 = []
+		nN = Len(pvStart)
+		for i = 1 to nN
+			vfY0 + Float(pvStart[i])
+		end
+		this._FreeSolution()
+		@nSolution = StzEngineOdeSolve(@vnPrograms, vfY0, fT0, fT1, @fRelative, @fAbsolute, @nMaxSteps)
+		if StzIsNullValue(@nSolution)
+			StzRaise("The solve did not finish: " + StzEngineOdeWhy() + ".")
+		end
+		@fFrom = fT0
+		@fTo = fT1
+	end
+
+	# Returns the unknowns at a time of the solved interval, from the continuous extension between two steps.
+	#
+	#   pnTime     a time from the start to the end of the solved interval
+	#   returns    a list of floats, one per unknown
+	#   warning    a time outside the interval, or a call before Solve, is refused by name
+	#   see        DerivativeAt, Solve
+	def ValueAt(pnTime)
+		return StzEngineOdeAt(@nSolution, this._TimeIn(pnTime))
+	end
+
+	# Returns the unknowns' derivatives at a time, from the same continuous extension: what the defect compares with f.
+	#
+	#   pnTime     a time of the solved interval
+	#   returns    a list of floats, one per unknown
+	#   see        ValueAt, LargestDefect
+	def DerivativeAt(pnTime)
+		return StzEngineOdeDerivativeAt(@nSolution, this._TimeIn(pnTime))
+	end
+
+	# Returns how many steps the solve accepted.
+	#
+	#   returns    an integer
+	#   see        Times
+	def Steps
+		this._NeedSolution()
+		return StzEngineOdeSteps(@nSolution)
+	end
+
+	# Returns the times of the accepted steps, the start first and the end last.
+	#
+	#   returns    a list of floats, Steps() + 1 long
+	#   see        Steps
+	def Times
+		this._NeedSolution()
+		return StzEngineOdeTimes(@nSolution)
+	end
+
+	# Returns the largest defect of the solution: how far its derivative misses the equation, at every step's midpoint, scaled by |f| + Absolute.
+	#
+	#   returns    a float; small when the solution satisfies the equation
+	#   note       it needs no reference answer, so it is a second measurement beside a comparison
+	#              with a known solution
+	#   see        DerivativeAt
+	def LargestDefect
+		this._NeedSolution()
+		return StzEngineOdeLargestDefect(@nSolution)
+	end
+
+	# Returns the right-hand side's value at a time and a point, from the same tapes the solve used.
+	#
+	#   pnTime     the time
+	#   pvY        the unknowns' values, one per unknown
+	#   returns    a list of floats, one per unknown
+	#   see        DerivativeAt
+	def RightHandSideAt(pnTime, pvY)
+		vfX = [ Float(pnTime) ]
+		nN = Len(pvY)
+		for i = 1 to nN
+			vfX + Float(pvY[i])
+		end
+		vfF = []
+		nP = Len(@vnPrograms)
+		for i = 1 to nP
+			vfF + Float(StzEngineGradValueAt(@vnPrograms[i], vfX))
+		end
+		return vfF
+	end
+
+	# Releases the solution and the compiled formulas held by the engine.
+	#
+	#   returns    nothing
+	#   see        init
+	def Free
+		this._FreeSolution()
+		nP = Len(@vnPrograms)
+		for i = 1 to nP
+			StzEngineGradFree(@vnPrograms[i])
+		end
+		@vnPrograms = []
+	end
+
+	def _FreeSolution
+		if not StzIsNullValue(@nSolution)
+			StzEngineOdeFree(@nSolution)
+			@nSolution = 0
+		end
+	end
+
+	def _NeedSolution
+		if StzIsNullValue(@nSolution)
+			StzRaise("Solve the system first.")
+		end
+	end
+
+	def _TimeIn(pnTime)
+		this._NeedSolution()
+		fT = Float(pnTime)
+		if fT < @fFrom or fT > @fTo
+			StzRaise("The time " + StzTextOf(fT) + " is outside the solved interval, " + StzTextOf(@fFrom) + " to " + StzTextOf(@fTo) + ".")
+		end
+		return fT
+	end
+end
