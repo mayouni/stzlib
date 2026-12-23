@@ -129,13 +129,18 @@ class stzCamera
 	# Turns the camera off; every copy of the object is then off.
 	#
 	#   returns    true when it was on
+	#   warning    a driver that does not answer within three seconds raises; the system then takes the camera back when
+	#              the program ends
 	#   see        TurnOn
 	def TurnOff
 		if not this.IsOn()
 			return false
 		end
-		StzEngineCameraClose(@nOpen)
+		nDone = StzEngineCameraClose(@nOpen)
 		@nOpen = 0
+		if nDone = 0
+			StzRaise("stzCamera: " + StzEngineCameraLastError() + ".")
+		end
 		return true
 	end
 
@@ -245,6 +250,8 @@ class stzCamera
 	#
 	#   ptSetting  "exposure", "whitebalance", "gain" or "focus"
 	#   returns    a list of pairs, "value", "locked", "least", "most"; an empty list when the camera has no such setting
+	#   note       while a setting is not locked its value may be old: some cameras do not say what they adjusted it to.
+	#              To find an exposure, lock one and look at the picture
 	#   see        Lock, Settings
 	def Setting(ptSetting)
 		vS = StzEngineCameraSetting(@nOpen, this._Code(ptSetting))

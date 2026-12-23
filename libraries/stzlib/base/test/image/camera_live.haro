@@ -1,36 +1,70 @@
-# THE CAMERA OF THIS MACHINE, turned on by the person who runs this file (IM10). It is no guard: it needs a camera and
-# somebody in front of it, and it films. It takes three pictures, keeps them in the folder it names, and prints what the
-# camera answered. A person looks at the pictures: upright, colours right, exposure halved in the last one.
+# THE CAMERA OF THIS MACHINE, turned on by the person who runs this file (IM10). It is no guard: it needs a camera, and it
+# films. It turns the camera on twice. The first time it keeps ONE picture, then measures how bright the frames are at each
+# exposure and at five gains, keeping none of them. The second time only shows that a camera turned off can be turned on.
+# Each line is written to live.txt as it is known, so a run that stops half way still says where.
 #
 #   STZ_CAMERA_LIVE=<folder>,<camera number>,<width>,<height>  haro camera_live.haro
 
 load "../../stzBase.ring"
-vA = StzSplit(SysGet("STZ_CAMERA_LIVE"), ",")   # folder,camera,width,height
+vA = StzSplit(SysGet("STZ_CAMERA_LIVE"), ",")
 if Len(vA) != 4
 	? "Set STZ_CAMERA_LIVE to folder,camera,width,height -- for example C:/temp/live,1,1280,720"
 	Shutdown(2)
 end
-? "cameras: " + @@(StzCameraNames())
+$tLog = vA[1] + "/live.txt"
+oRec = new stzCameraRecorder(vA[1], [])
+Write($tLog, "")
+Tell("cameras: " + @@(StzCameraNames()))
 oCam = new stzCamera(Number(vA[2]))
 oCam.TurnOn(Number(vA[3]), Number(vA[4]), 30.0f)
+Tell("on, mode " + @@(oCam.Mode()))
 try
-	? "mode: " + @@(oCam.Mode())
 	oCam.SkipFrames(20)
-	? "settings, as the camera adjusts them: " + @@(oCam.Settings())
-	oRec = new stzCameraRecorder(vA[1], oCam.Settings())
-	oFirst = oCam.NextFrame(5000)
-	oRec.Keep(oFirst)
-	? "stamped by the camera: " + String(oFirst.IsTimedAtCapture()) + "; age when it reached us, ms: " + String((Integer(StzEngineTimeNowMs()) * 1000 - oFirst.TimeUs()) / 1000)
-	for fSeconds in [ 1.0f / 32.0f, 1.0f / 64.0f ]
-		? "exposure asked " + String(fSeconds) + ", held " + String(oCam.Lock("exposure", fSeconds))
-		oCam.SkipFrames(10)
-		oF = oCam.NextFrame(5000)
-		oRec.Keep(oF)
-		? "  mean of red, green, blue: " + @@(StzImageMeanColor(oF.Image()))
+	Tell("settings " + @@(oCam.Settings()))
+	oF = oCam.NextFrame(5000)
+	nAge = Integer(StzEngineTimeNowMs()) * 1000 - oF.TimeUs()
+	oRec.Keep(oF)
+	Tell("one picture kept; its age when it reached us " + String(nAge) + " microseconds, stamped by the camera " + String(oF.IsTimedAtCapture()))
+	Tell("as the camera adjusts it: brightness " + LightNow(oCam))
+	fLeast = Float(oCam.Setting("exposure")[3][2])
+	fNow = Float(oCam.Setting("exposure")[4][2])
+	while fNow >= fLeast * 0.9f
+		Tell("exposure " + String(fNow) + " held " + String(oCam.Lock("exposure", fNow)) + ": brightness " + LightNow(oCam))
+		fNow = fNow / 2.0f
+	end
+	oCam.Lock("exposure", 1.0f / 32.0f)
+	fLow = Float(oCam.Setting("gain")[3][2])
+	fHigh = Float(oCam.Setting("gain")[4][2])
+	for i = 0 to 4
+		fGain = fLow + (fHigh - fLow) * Float(i) / 4.0f
+		Tell("exposure 1/32, gain " + String(fGain) + " held " + String(oCam.Lock("gain", fGain)) + ": brightness " + LightNow(oCam))
 	end
 	oCam.Unlock("exposure")
-	? "missed: " + String(oCam.FramesMissed())
-finally
-	oCam.TurnOff()
+	Tell("exposure handed back: brightness " + LightNow(oCam))
+	Tell("missed " + String(oCam.FramesMissed()))
+catch
+	Tell("STOPPED: " + CatchError())
 end
-? "off; pictures in " + vA[1]
+Tell("turning off")
+oCam.TurnOff()
+Tell("off; turning on again")
+oCam.TurnOn(Number(vA[3]), Number(vA[4]), 30.0f)
+oCam.SkipFrames(3)
+oCam.TurnOff()
+Tell("off; open cameras " + String(StzEngineCameraOpenCount()))
+
+# The mean gray of a frame, after the camera had ten to follow its settings; the frame is not kept.
+func LightNow(oSource)
+	oSource.SkipFrames(10)
+	oSeen = oSource.NextFrame(5000)
+	tMean = @@(StzImageMeanColor(oSeen.Image()))
+	oSeen.Release()
+	return tMean
+end
+
+func Tell(tLine)
+	? tLine
+	hOut = FOpen($tLog, "ab")
+	FWrite(hOut, tLine + Char(10))
+	FClose(hOut)
+end

@@ -400,9 +400,18 @@ the oracle script from NumPy's numbers.
 
 Guard: `base/test/image/camera_narrated.haro`, 55 assertions on the test camera; 25 faults planted in the classes and 6 in
 the engine, each caught. The engine's own four tests pass on Windows and on Linux.
-**What no guard has run:** the Media Foundation and V4L2 readers on a real device. `base/test/image/camera_live.haro` does
-it on this machine's camera, started by a person, who then looks at the pictures. V4L2 waits for a Linux machine with a
-camera: the one here has none.
+**On a real camera** (2026-12-23, an ASUS FHD webcam, 1280 by 720 at 30 frames a second; `base/test/image/camera_live.haro`,
+started with the Principal's yes): the frames are upright, their colours right (the Principal, on one of them), and carry the camera's own stamp, and one reached the program 49 ms
+after it. Exposure and gain were locked at every value asked, and the picture darkens step by step from 1/2 s to 1/64 s, where
+this dim room is black. Two things it taught:
+
+- The first run never came back at its end. The thread that reads the camera now gives it back by itself, and `TurnOff`
+  waits three seconds at most, then raises; a test holds a camera that never answers. The second run turned the camera
+  off, on and off again.
+- While the camera adjusts its exposure it still reports 1/64 s, and its picture is as bright as one locked between 1/4
+  and 1/2 s. The value of a setting that is not locked may be old, and `Setting` says so.
+
+Not explained: locked at 1 s the picture was darker than at 1/2 s. V4L2 has read no camera: the Linux here has none.
 
 **The rest of IM10, in order:** the tie from the corners of codes; lens distortion; thinning;
 Code 39, then Data Matrix. Code 39 and Data Matrix leave the deferred table of section 5: the vision harness is the

@@ -172,7 +172,7 @@ const Frame = struct {
     number: u64 = 0,
 };
 
-const Kind = enum { none, demo, device };
+const Kind = enum { none, demo, device, lost };
 
 const Camera = struct {
     kind: Kind = .none,
@@ -180,7 +180,8 @@ const Camera = struct {
     w: u32 = 0,
     h: u32 = 0,
     fps: f64 = 0,
-    thread: ?std.Thread = null,
+    ended: std.Thread.ResetEvent = .{}, // the thread has given everything back and touches this camera no more
+    stuck: bool = false, // the test camera's way of being a driver that never answers
     stop: std.atomic.Value(bool) = .init(false),
     m: std.Thread.Mutex = .{},
     cv: std.Thread.Condition = .{},
@@ -219,7 +220,7 @@ var cams: [SLOTS]Camera = @splat(.{});
 fn get(h: i64) ?*Camera {
     if (h > 0) {
         const s: usize = @intCast(@mod(h, 16));
-        if (s < SLOTS and cams[s].kind != .none and cams[s].gen == @divFloor(h, 16)) return &cams[s];
+        if (s < SLOTS and cams[s].kind != .none and cams[s].kind != .lost and cams[s].gen == @divFloor(h, 16)) return &cams[s];
     }
     refuse("this camera is not open", .{});
     return null;
@@ -254,41 +255,57 @@ pub fn open(index: i64, w: u32, h: u32, fps: f64) i64 {
         if (!ok) return 0;
         c.kind = .device;
     }
-    c.thread = std.Thread.spawn(.{}, run, .{c}) catch {
+    const t = std.Thread.spawn(.{}, run, .{c}) catch {
         refuse("no thread for the camera", .{});
-        shut(c);
+        giveBack(c);
+        forget(c);
         return 0;
     };
+    t.detach();
     return @as(i64, gen) * 16 + @as(i64, @intCast(s));
 }
 
 fn run(c: *Camera) void {
-    if (c.kind == .demo) return Demo.loop(c);
-    if (is_windows) Win.loop(c) else if (is_linux) Lin.loop(c);
+    if (c.kind == .demo) Demo.loop(c) else if (is_windows) Win.loop(c) else if (is_linux) Lin.loop(c);
+    while (!c.stop.load(.acquire)) std.Thread.sleep(5 * std.time.ns_per_ms); // it failed: wait to be closed
+    giveBack(c);
+    c.ended.set();
 }
 
-fn shut(c: *Camera) void {
-    c.stop.store(true, .release);
-    if (c.kind == .device and is_windows) Win.unblock(c);
-    if (c.thread) |t| t.join();
-    if (c.kind == .device) {
-        if (is_windows) Win.turnOff(c) else if (is_linux) Lin.turnOff(c);
-    }
+fn giveBack(c: *Camera) void {
+    if (c.kind == .demo) return;
+    if (is_windows) Win.turnOff(c) else if (is_linux) Lin.turnOff(c);
+}
+
+fn forget(c: *Camera) void {
     c.newest.data.deinit(alloc);
     c.given.data.deinit(alloc);
     const gen = c.gen;
     c.* = .{ .gen = gen };
 }
 
+/// How long close() waits for the thread, which gives the camera back itself: between two frames it sees `stop` at once.
+/// A driver that never answers must not hold the program: its camera is then lost, and its place is not used again,
+/// because its thread may still wake and touch it.
+var patience_ns: u64 = 3 * std.time.ns_per_s;
+
+/// 1 when the camera was given back; 0 when it did not answer, or was not open.
 pub fn close(h: i64) i64 {
-    shut(get(h) orelse return 0);
+    const c = get(h) orelse return 0;
+    c.stop.store(true, .release);
+    c.ended.timedWait(patience_ns) catch {
+        c.kind = .lost;
+        refuse("the camera did not answer when it was turned off; it is released when this program ends", .{});
+        return 0;
+    };
+    forget(c);
     return 1;
 }
 
 pub fn openCount() i64 {
     var n: i64 = 0;
     for (&cams) |*c| {
-        if (c.kind != .none) n += 1;
+        if (c.kind != .none and c.kind != .lost) n += 1;
     }
     return n;
 }
@@ -423,6 +440,7 @@ const Demo = struct {
                 std.Thread.sleep(@min(due - now, 20 * std.time.ns_per_ms));
                 continue;
             }
+            while (c.stuck) std.Thread.sleep(std.time.ns_per_ms);
             due += step;
             if (due < now) due = now;
             c.m.lock();
@@ -626,10 +644,6 @@ const Win = struct {
         return false;
     }
 
-    fn unblock(c: *Camera) void {
-        // the thread may be waiting inside ReadSample: a source that is shut down lets it go
-        if (c.dev.source) |s| _ = s.lpVtbl.*.Shutdown.?(s);
-    }
     fn turnOff(c: *Camera) void {
         closeAll(c);
     }
@@ -946,4 +960,20 @@ test "the test camera, its newest frame, and a closed handle" {
     const h2 = open(0, 64, 32, 100);
     try std.testing.expect(h2 != h and get(h) == null);
     _ = close(h2);
+}
+
+test "a driver that never answers does not hold the program" {
+    const h = open(0, 64, 32, 100);
+    const c = get(h).?;
+    _ = grab(h, 2000);
+    c.stuck = true;
+    std.Thread.sleep(30 * std.time.ns_per_ms);
+    patience_ns = 50 * std.time.ns_per_ms;
+    defer patience_ns = 3 * std.time.ns_per_s;
+    try std.testing.expectEqual(@as(i64, 0), close(h));
+    try std.testing.expectEqual(@as(i64, 0), openCount());
+    const h2 = open(0, 64, 32, 100);
+    try std.testing.expect(h2 > 0 and get(h2).? != c);
+    c.stuck = false;
+    try std.testing.expectEqual(@as(i64, 1), close(h2));
 }
