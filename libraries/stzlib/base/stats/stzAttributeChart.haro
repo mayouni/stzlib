@@ -34,6 +34,20 @@
 	units, so the judgement below stays exact; a rate typed as a number is as
 	exact as the number.
 
+	A SHORT STABLE PERIOD GIVES A POOR RATE. The limits are only as good as
+	the period they are set on, and what counts is how much it COUNTED, not
+	how many samples it had. A rate of T defects over N units carries a
+	standard error of about
+
+		sqrt(T) / N         the rate divided by sqrt(T)
+
+	and for np and p that times sqrt(1 - rate). So 80 defects give the rate
+	to about 11 per cent, 400 to 5 per cent. The case that taught it: sixteen
+	stable shifts counted 80 over 643, a rate of 0.124 give or take 0.014,
+	where the rate that made them was 0.15. On 0.124 a later shift of 14
+	defects in 44 units is flagged; on 0.15 it is not. A rate that is too low
+	raises false alarms, and one that is too high misses real ones.
+
 	A POINT IS JUDGED ON WHOLE NUMBERS, not on its rounded limit. With total
 	count T over total size N, a count c in a sample of size n is beyond the
 	limits (T and N being the stable period's, where one was given) exactly when
@@ -164,6 +178,9 @@ class stzAttributeChart from stzObject
 	#   returns    this object
 	#   warning    a chart that counted nothing raises an error
 	#   note       if the other chart was itself given a rate, that rate is taken
+	#   note       the rate carries an error of about sqrt(T) / N, for T counted over N inspected: 80
+	#              over 643 is 0.124 give or take 0.014. A period that counted little gives limits
+	#              that are too tight or too loose, so prefer one that counted several hundred
 	#   see        UseRate, RateSource
 	def UseRateOf(poOther)
 		vTotals = poOther.RateTotals()
