@@ -477,25 +477,25 @@ ok
 load "geo/stzGeoEllipsoid.ring"
 load "geo/stzGeoProcess.ring"
 load "geo/stzGeoMany.haro"
-    load "graph/stzOrgChart.ring"
+    load "graph/stzOrgChart.haro"
     # org-governance rules over the org chart's graph projection (phase 2b):
     # the compliance bases carry these -- loaded after stzOrgChart (its bases
     # call the loaders at runtime)
-    load "graph/stzOrgRule.ring"
+    load "graph/stzOrgRule.haro"
     # an entity-relationship diagram: a schema with a picture, its rules
     # about keys (DN15)
-    load "graph/stzErDiagram.ring"
-    load "graph/stzPetriNet.ring"
-    load "graph/stzFaultTree.ring"
-    load "graph/stzFamilyTree.ring"
+    load "graph/stzErDiagram.haro"
+    load "graph/stzPetriNet.haro"
+    load "graph/stzFaultTree.haro"
+    load "graph/stzFamilyTree.haro"
     # a network topology is devices, links, subnets and addresses (DN21)
-    load "graph/stzNetworkDiagram.ring"
+    load "graph/stzNetworkDiagram.haro"
 
-    load "graph/stzWorkflow.ring"
+    load "graph/stzWorkflow.haro"
 
     # BPMN drawing, straight to SVG -- the first renderer here that needs no
     # graphviz. Implements the versioned BPMN layout law; see the file header.
-    load "graph/stzBpmnDiagram.ring"
+    load "graph/stzBpmnDiagram.haro"
 
 # Loading files related to the ENGINE WRAPPER modules
 
@@ -516,7 +516,7 @@ load "geo/stzGeoMany.haro"
     # stzRequestSigner moved to base/security/ (HMAC request signing is a
     # security primitive); loaded in the security block.
     load "common/stzTraceContext.haro"
-    load "graph/stzGridNav.ring"
+    load "graph/stzGridNav.haro"
 
 # Loading files related to the VISUAL module
 

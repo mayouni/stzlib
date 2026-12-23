@@ -1,7 +1,7 @@
 load "../../stzBase.ring"
 load "../_narrated.ring"
 
-# stzWorkflowSimulation (base/graph/stzWorkflow.ring) -- the three register rows, run on small workflows whose
+# stzWorkflowSimulation (base/graph/stzWorkflow.haro) -- the three register rows, run on small workflows whose
 # answers were worked out by hand BEFORE the code was run.
 #
 #   W  the diamond with a tail, five steps, durations in hours, actors in brackets
