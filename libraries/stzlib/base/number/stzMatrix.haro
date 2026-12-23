@@ -202,6 +202,18 @@ end
 #   example    ? @@( o1.Size() )
 #              #--> [ 2, 3 ]
 #   see        stzListOfLists, stzListOfNumbers, stzNumBuffer, stzComplex
+# the two families of the matrix cotangent and arccotangent: cot and acot for Circular, coth and acoth for Hyperbolic
+choice MatrixTrigFamily
+	Circular
+	Hyperbolic
+end
+
+# what _UpdateRegion does to each cell of a region: Add adds the value, Mul multiplies by it
+choice MatrixRegionOp
+	Add
+	Mul
+end
+
 class stzMatrix from stzListOfLists
 
 	# Matrix core attributes
@@ -320,9 +332,9 @@ class stzMatrix from stzListOfLists
 	# updateList dependency). Applies +nVal (:add) or *nVal (:mul) to the cells
 	# in rows nR1..nR2 x cols nC1..nC2 (1-based, inclusive) inside the Zig
 	# matrix engine, then syncs @vContent back.
-	def _UpdateRegion(tOp, nR1, nR2, nC1, nC2, nVal)
+	def _UpdateRegion(pkOp of MatrixRegionOp, nR1, nR2, nC1, nC2, nVal)
 		nOp = 0
-		if tOp = :mul
+		if pkOp = MatrixRegionOp.Mul
 			nOp = 1
 		end
 		this._EnsureEngineMatrix()
@@ -395,7 +407,7 @@ class stzMatrix from stzListOfLists
 			this.AddMatrix(xP)
 
 		elseif IsNumber(xP)
-			this._UpdateRegion(:add, 1, @nRows, 1, @nCols, xP)
+			this._UpdateRegion(MatrixRegionOp.Add, 1, @nRows, 1, @nCols, xP)
 			return
 
 		elseif IsList(xP) and StzIsTrue(@IsMatrix(xP))
@@ -414,11 +426,11 @@ class stzMatrix from stzListOfLists
 			    IsString(xP[2][1]) and IsNumber(xP[2][2])
 	
 
-				if xP[2][1] = :InCol
+				if StzLower(xP[2][1]) = "incol"
 		    			this.AddInCol(xP[2][2], xP[1])
 					return
 
-				elseif  xP[2][1] = :Inrow
+				elseif StzLower(xP[2][1]) = "inrow"
 		    			this.AddInRow(xP[2][2], xP[1])
 					return
 				end
@@ -524,11 +536,11 @@ class stzMatrix from stzListOfLists
 
 		if IsString(xP)
 
-			if xP = :InDiagonal or xP = :InDiagonal1
+			if StzLower(xP) = "indiagonal" or StzLower(xP) = "indiagonal1"
 				this.AddInDiagonal(pnValue)
 				return
 
-			elseif xP = :InDiagonal2
+			elseif StzLower(xP) = "indiagonal2"
 				this.AddInDiagonal2(pnValue)
 				return
 			end
@@ -572,7 +584,7 @@ class stzMatrix from stzListOfLists
 
 		# Using RingFastPro
 
-		this._UpdateRegion(:add, 1, @nRows, pnCol, pnCol, pnValue)
+		this._UpdateRegion(MatrixRegionOp.Add, 1, @nRows, pnCol, pnCol, pnValue)
 	end
 	# Adds a value to every element of one row, changing the matrix in place.
 	#
@@ -586,7 +598,7 @@ class stzMatrix from stzListOfLists
 
 		# Using RingFastPro
 
-		this._UpdateRegion(:add, pnRow, pnRow, 1, @nCols, pnValue)
+		this._UpdateRegion(MatrixRegionOp.Add, pnRow, pnRow, 1, @nCols, pnValue)
 	end
 	# Adds a value to every element of several columns, changing the matrix in place.
 	#
@@ -613,14 +625,14 @@ class stzMatrix from stzListOfLists
 		if Len(pxColumns) = 2 and
 
 		   IsList(pxColumns[1]) and Len(pxColumns[1]) = 2 and
-		   IsString(pxColumns[1][1]) and pxColumns[1][1] = :From and
+		   IsString(pxColumns[1][1]) and StzLower(pxColumns[1][1]) = "from" and
 		   IsNumber(pxColumns[1][2]) and
 
 		   IsList(pxColumns[2]) and Len(pxColumns[2]) = 2 and
-		   IsString(pxColumns[2][1]) and pxColumns[2][1] = :To and
+		   IsString(pxColumns[2][1]) and StzLower(pxColumns[2][1]) = "to" and
 		   IsNumber(pxColumns[2][2])
 
-			this._UpdateRegion(:add, 1, @nRows, pxColumns[1][2], pxColumns[2][2], pnValue)
+			this._UpdateRegion(MatrixRegionOp.Add, 1, @nRows, pxColumns[1][2], pxColumns[2][2], pnValue)
 			return
 		end
 
@@ -659,14 +671,14 @@ class stzMatrix from stzListOfLists
 		if Len(pxRows) = 2 and
 
 		   IsList(pxRows[1]) and Len(pxRows[1]) = 2 and
-		   IsString(pxRows[1][1]) and pxRows[1][1] = :From and
+		   IsString(pxRows[1][1]) and StzLower(pxRows[1][1]) = "from" and
 		   IsNumber(pxRows[1][2]) and
 
 		   IsList(pxRows[2]) and Len(pxRows[2]) = 2 and
-		   IsString(pxRows[2][1]) and pxRows[2][1] = :To and
+		   IsString(pxRows[2][1]) and StzLower(pxRows[2][1]) = "to" and
 		   IsNumber(pxRows[2][2])
 
-			this._UpdateRegion(:add, pxRows[1][2], pxRows[2][2], 1, @nCols, pnValue)
+			this._UpdateRegion(MatrixRegionOp.Add, pxRows[1][2], pxRows[2][2], 1, @nCols, pnValue)
 			return
 		end
 
@@ -742,14 +754,14 @@ class stzMatrix from stzListOfLists
 			    IsString(xP[1][1]) and IsNumber(xP[1][2]) and
 
 			    IsList(xP[2]) and Len(xP[2]) = 2 and
-			    IsString(xP[2][1]) and xP[2][1] = :By and
+			    IsString(xP[2][1]) and StzLower(xP[2][1]) = "by" and
 			    IsNumber(xP[2][2])
 
-				if xP[1][1] = :Col
+				if StzLower(xP[1][1]) = "col"
 					this.MultiplyCol(xP[1][2], xP[2][2])
 					return
 
-				elseif xP[1][1] = :Row
+				elseif StzLower(xP[1][1]) = "row"
 					this.MultiplyRow(xP[1][2], xP[2][2])
 					return
 
@@ -813,7 +825,7 @@ class stzMatrix from stzListOfLists
 			return
 		end
 
-		this._UpdateRegion(:mul, 1, @nRows, 1, @nCols, pxValue)
+		this._UpdateRegion(MatrixRegionOp.Mul, 1, @nRows, 1, @nCols, pxValue)
 	end
 		def MultiplyByQ(pxValue)
 			this.MultiplyBy(pxValue)
@@ -844,7 +856,7 @@ class stzMatrix from stzListOfLists
 			end
 		end
 
-		this._UpdateRegion(:mul, 1, @nRows, pnCol, pnCol, pxValue)
+		this._UpdateRegion(MatrixRegionOp.Mul, 1, @nRows, pnCol, pnCol, pxValue)
 	end
 		# Multiplies every element of one column by a number, changing the matrix in place.
 		#
@@ -894,14 +906,14 @@ class stzMatrix from stzListOfLists
 		if IsList(pxCols) and Len(pxCols) = 2 and
 
 		   IsList(pxCols[1]) and Len(pxCols[1]) = 2 and
-		   IsString(pxCols[1][1]) and pxCols[1][1] = :From and
+		   IsString(pxCols[1][1]) and StzLower(pxCols[1][1]) = "from" and
 		   IsNumber(pxCols[1][2]) and
 
 		   IsList(pxCols[2]) and Len(pxCols[2]) = 2 and
-		   IsString(pxCols[2][1]) and pxCols[2][1] = :To and
+		   IsString(pxCols[2][1]) and StzLower(pxCols[2][1]) = "to" and
 		   IsNumber(pxCols[2][2])
 
-			this._UpdateRegion(:mul, 1, @nRows, pxCols[1][2], pxCols[2][2], pxValue)
+			this._UpdateRegion(MatrixRegionOp.Mul, 1, @nRows, pxCols[1][2], pxCols[2][2], pxValue)
 			return
 		end
 
@@ -924,7 +936,7 @@ class stzMatrix from stzListOfLists
 		nLen = Len(pxCols)
 
 		for i = 1 to nLen
-			this._UpdateRegion(:mul, 1, @nRows, pxCols[i], pxCols[i], pxValue)
+			this._UpdateRegion(MatrixRegionOp.Mul, 1, @nRows, pxCols[i], pxCols[i], pxValue)
 		end
 	end
 	# Multiplies every element of one row by a number, changing the matrix in place.
@@ -952,7 +964,7 @@ class stzMatrix from stzListOfLists
 			end
 		end
 
-		this._UpdateRegion(:mul, pnRow, pnRow, 1, @nCols, pxValue)
+		this._UpdateRegion(MatrixRegionOp.Mul, pnRow, pnRow, 1, @nCols, pxValue)
 	end
 		# Multiplies every element of one row by a number, changing the matrix in place.
 		#
@@ -1004,14 +1016,14 @@ class stzMatrix from stzListOfLists
 		if IsList(pxRows) and Len(pxRows) = 2 and
 
 		   IsList(pxRows[1]) and Len(pxRows[1]) = 2 and
-		   IsString(pxRows[1][1]) and pxRows[1][1] = :From and
+		   IsString(pxRows[1][1]) and StzLower(pxRows[1][1]) = "from" and
 		   IsNumber(pxRows[1][2]) and
 
 		   IsList(pxRows[2]) and Len(pxRows[2]) = 2 and
-		   IsString(pxRows[2][1]) and pxRows[2][1] = :To and
+		   IsString(pxRows[2][1]) and StzLower(pxRows[2][1]) = "to" and
 		   IsNumber(pxRows[2][2])
 
-			this._UpdateRegion(:mul, pxRows[1][2], pxRows[2][2], 1, @nCols, pxValue)
+			this._UpdateRegion(MatrixRegionOp.Mul, pxRows[1][2], pxRows[2][2], 1, @nCols, pxValue)
 			return
 		end
 
@@ -1028,7 +1040,7 @@ class stzMatrix from stzListOfLists
 		nLen = Len(pxRows)
 
 		for i = 1 to nLen
-		 	this._UpdateRegion(:mul, pxRows[i], pxRows[i], 1, @nCols, pxValue)
+		 	this._UpdateRegion(MatrixRegionOp.Mul, pxRows[i], pxRows[i], 1, @nCols, pxValue)
 		end
 	end
 	# Multiplies the main diagonal, the cells from the top left down, by a number, changing the matrix in place.
@@ -2278,17 +2290,18 @@ class stzMatrix from stzListOfLists
 
 			if IsString(pxNewElm[1])
 
-				if ( pxNewElm[1] = :ByMany or
-			     	     pxNewElm[1] = :WithMany or 
-			     	     pxNewElm[1] = :UsingMany )
+				tWord = StzLower(pxNewElm[1])
+				if ( tWord = "bymany" or
+			     	     tWord = "withmany" or 
+			     	     tWord = "usingmany" )
 
-					pxNewElm[1] = :By
+					pxNewElm[1] = "by"
 
-				elseif ( pxNewElm[1] = :ByManyXT or
-			     	     pxNewElm[1] = :WithManyXT or 
-			     	     pxNewElm[1] = :UsingManyXT )
+				elseif ( tWord = "bymanyxt" or
+			     	     tWord = "withmanyxt" or 
+			     	     tWord = "usingmanyxt" )
 
-					pxNewElm[1] = :ByXT
+					pxNewElm[1] = "byxt"
 					bXT = true
 				end
 
@@ -3147,7 +3160,7 @@ class stzMatrix from stzListOfLists
 	#   see        MatrixTan, MatrixCoth
 	#@ aka  THE MATRIX COTANGENT, and its hyperbolic partner.
 	def MatrixCot
-		return this._Cotangent(:Circular)
+		return this._Cotangent(MatrixTrigFamily.Circular)
 	end
 		def MatrixCotQ
 			return new stzMatrix(this.MatrixCot())
@@ -3160,12 +3173,12 @@ class stzMatrix from stzListOfLists
 	#              because sinh(A) is singular at an eigenvalue 0
 	#   see        MatrixCot, MatrixTanh
 	def MatrixCoth
-		return this._Cotangent(:Hyperbolic)
+		return this._Cotangent(MatrixTrigFamily.Hyperbolic)
 	end
 		def MatrixCothQ
 			return new stzMatrix(this.MatrixCoth())
 		end
-	def _Cotangent(ptMode)
+	def _Cotangent(pkFamily of MatrixTrigFamily)
 		if @nRows = 0 or @nRows != @nCols
 			StzRaise("MatrixCot: this needs a square matrix.")
 		end
@@ -3173,7 +3186,7 @@ class stzMatrix from stzListOfLists
 		if StzIsNullValue(@nEngineMatrix)
 			return []
 		end
-		if ptMode = :Circular
+		if pkFamily = MatrixTrigFamily.Circular
 			nCtV = StzEngineMatrixCot(@nEngineMatrix)
 		else
 			nCtV = StzEngineMatrixCoth(@nEngineMatrix)
@@ -3365,7 +3378,7 @@ class stzMatrix from stzListOfLists
 	#   see        MatrixAtan, MatrixAcoth
 	#@ aka  THE MATRIX ARCCOTANGENT, and its hyperbolic partner.
 	def MatrixAcot
-		return this._Arccotangent(:Circular)
+		return this._Arccotangent(MatrixTrigFamily.Circular)
 	end
 		def MatrixAcotQ
 			return new stzMatrix(this.MatrixAcot())
@@ -3379,12 +3392,12 @@ class stzMatrix from stzListOfLists
 	#   see        MatrixAcot, MatrixAtanh
 	#@ aka  -- AND HERE THERE IS NO SUBTRACTION TO TAKE --
 	def MatrixAcoth
-		return this._Arccotangent(:Hyperbolic)
+		return this._Arccotangent(MatrixTrigFamily.Hyperbolic)
 	end
 		def MatrixAcothQ
 			return new stzMatrix(this.MatrixAcoth())
 		end
-	def _Arccotangent(ptMode)
+	def _Arccotangent(pkFamily of MatrixTrigFamily)
 		if @nRows = 0 or @nRows != @nCols
 			StzRaise("MatrixAcot: this needs a square matrix.")
 		end
@@ -3392,13 +3405,13 @@ class stzMatrix from stzListOfLists
 		if StzIsNullValue(@nEngineMatrix)
 			return []
 		end
-		if ptMode = :Circular
+		if pkFamily = MatrixTrigFamily.Circular
 			nAcV = StzEngineMatrixAcot(@nEngineMatrix)
 		else
 			nAcV = StzEngineMatrixAcoth(@nEngineMatrix)
 		end
 		if StzIsTrue(StzIsNullValue(nAcV))
-			if ptMode = :Circular
+			if pkFamily = MatrixTrigFamily.Circular
 				StzRaise("MatrixAcot: refused -- and only where MatrixAtan() is, since " +
 					"this is the subtraction (pi/2)I - atan(A) and not a second " +
 					"algorithm. A SINGULAR MATRIX IS NOT THE PROBLEM: acot(0) = pi/2, " +

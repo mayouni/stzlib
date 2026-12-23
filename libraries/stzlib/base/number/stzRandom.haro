@@ -68,7 +68,7 @@ func SetNo(pxRatio)
 
 	if StzIsTrue(CheckParams())
 		if IsList(pxRatio) and Len(pxRatio) = 2 and
-		   IsString(n[1]) and n[1] = :to
+		   IsString(n[1]) and StzLower(n[1]) = "to"
 
 			pxRatio = pxRatio[2]
 		end
@@ -287,7 +287,7 @@ func SetFew(pxRatio)
 
 	if StzIsTrue(CheckParams())
 		if IsList(pxRatio) and Len(pxRatio) = 2 and
-		   IsString(n[1]) and n[1] = :to
+		   IsString(n[1]) and StzLower(n[1]) = "to"
 
 			pxRatio = pxRatio[2]
 		end
@@ -410,7 +410,7 @@ func SetSome(pxRatio)
 
 	if StzIsTrue(CheckParams())
 		if IsList(pxRatio) and Len(pxRatio) = 2 and
-		   IsString(n[1]) and n[1] = :to
+		   IsString(n[1]) and StzLower(n[1]) = "to"
 
 			pxRatio = pxRatio[2]
 		end
@@ -539,7 +539,7 @@ func SetHalf(pxRatio)
 
 	if StzIsTrue(CheckParams())
 		if IsList(pxRatio) and Len(pxRatio) = 2 and
-		   IsString(n[1]) and n[1] = :to
+		   IsString(n[1]) and StzLower(n[1]) = "to"
 
 			pxRatio = pxRatio[2]
 		end
@@ -733,7 +733,7 @@ func SetMost(pxRatio)
 
 	if StzIsTrue(CheckParams())
 		if IsList(pxRatio) and Len(pxRatio) = 2 and
-		   IsString(n[1]) and n[1] = :to
+		   IsString(n[1]) and StzLower(n[1]) = "to"
 
 			pxRatio = pxRatio[2]
 		end
@@ -819,7 +819,7 @@ func SetAll(pxRatio)
 
 	if StzIsTrue(CheckParams())
 		if IsList(pxRatio) and Len(pxRatio) = 2 and
-		   IsString(n[1]) and n[1] = :to
+		   IsString(n[1]) and StzLower(n[1]) = "to"
 
 			pxRatio = pxRatio[2]
 		end
