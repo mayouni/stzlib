@@ -745,14 +745,17 @@ class stzOidcProvider from stzObject
 		next
 		@aCodes = _aNew_
 
+	# a request's names are read whatever their case: a .haro caller writes clientId, and :clientId
+	# in this file is the text clientid
 	def _Get(paList, pcKey)
 		if NOT isList(paList)
 			return ""
 		ok
+		_key_ = StzLower("" + pcKey)
 		_n_ = len(paList)
 		for _i_ = 1 to _n_
 			if isList(paList[_i_]) and len(paList[_i_]) >= 2
-				if ("" + paList[_i_][1]) = ("" + pcKey)
+				if StzLower("" + paList[_i_][1]) = _key_
 					return paList[_i_][2]
 				ok
 			ok

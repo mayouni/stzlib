@@ -69,9 +69,9 @@ vK = StzSplit(StzEngineCryptoEs384KeyPair(""), "|")
 tIn = StzB64UrlEncode('{"alg":"ES256","typ":"JWT"}') + "." + StzB64UrlEncode('{"sub":"dana"}')
 xJ = new stzJwt(tIn + "." + StzEngineCryptoSignEs384(tIn, vK[1]))
 Then("a P-384 signature under a header that says ES256 checks with its P-384 key", xJ.SignatureIsValidWith([[:kty, "EC"], [:x, vK[2]], [:y, vK[3]]]) = 1, true)
-v2 = StzSplit(StzEngineCryptoEs256KeyPair(""), "|")
-Then("...and not with a P-256 key, whatever the header says", xJ.SignatureIsValidWith([[:kty, "EC"], [:x, v2[2]], [:y, v2[3]]]) = 1, false)
-Then("half of a key is no key", xJ.SignatureIsValidWith([[:kty, "EC"], [:x, vK[2]], [:y, v2[3]]]) = 1, false)
+vSmall = StzSplit(StzEngineCryptoEs256KeyPair(""), "|")
+Then("...and not with a P-256 key, whatever the header says", xJ.SignatureIsValidWith([[:kty, "EC"], [:x, vSmall[2]], [:y, vSmall[3]]]) = 1, false)
+Then("half of a key is no key", xJ.SignatureIsValidWith([[:kty, "EC"], [:x, vK[2]], [:y, vSmall[3]]]) = 1, false)
 
 Scenario("6. SAML")
 $nNow = 1790000000
@@ -111,7 +111,7 @@ Shutdown($nFail)
 func Token(tNonce)
     vA = $xP.Authorize(["clientId": "app1", "redirectUri": $tCb, "nonce": tNonce], "dana")
     vT = $xP.ExchangeCode("app1", "invented-client-secret", vA[:code], $tCb, "")
-    return vT[:idToken]
+    return vT["idtoken"]
 end
 
 # a client that knows the published keys and nothing else

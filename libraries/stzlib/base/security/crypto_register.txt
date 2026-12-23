@@ -41,7 +41,7 @@ engine/src/ring_bridge_crypto.zig | P-384 | the doors of the ES384 calls | code 
 engine/rust/crypto/src/* | P-256 | the Rust side of the ES256 calls | code | move: ES384 beside these (crypto, webauthn, x509, xmldsig), by stzlib-rust
 
 # --- identity: formats two parties share ---
-base/security/stzOidc.ring | P-256 | checks an identity server's token; the server's key says ES256, ES384 or RS256 | standard: OpenID Connect | keep: the server's choice; ES384 is accepted
+base/security/stzOidc.ring | P-384 | checks an identity server's token; the server's key says ES256, ES384 or RS256 | standard: OpenID Connect | keep: the server's choice; the check itself is in stzSignature.haro
 base/security/stzOidc.ring | RSA | checks an identity server's token signed RS256 | standard: OpenID Connect | keep: until the servers in use offer better
 base/security/stzOidcProvider.ring | P-256 | signs identity tokens, ES256 by default | setting: UseEs384, UseRsaKey, UseNewRsaKey | move: es384 as the default, when the shared engine has it
 base/security/stzOidcProvider.ring | P-384 | signs identity tokens, ES384 when chosen | setting: UseEs384 | keep: until ML-DSA
