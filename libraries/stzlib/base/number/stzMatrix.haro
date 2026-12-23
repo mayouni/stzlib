@@ -1175,7 +1175,7 @@ class stzMatrix from stzListOfLists
 		end
 		for i = 1 to @nRows
 			for j = 1 to @nCols
-				@xContent[i][j] -= pxMatrix[i][j]
+				@xContent[i][j] = @xContent[i][j] - pxMatrix[i][j]
 			end
 		end
 		this._InvalidateEngineMatrix()
@@ -1228,7 +1228,7 @@ class stzMatrix from stzListOfLists
 		for i = 1 to @nRows
 			for j = 1 to @nCols
 				if pxMatrix[i][j] = 0
-					Raise("Division by zero at (" + i + ", " + j + ")")
+					Raise("Division by zero at (" + String(i) + ", " + String(j) + ")")
 				end
 				@xContent[i][j] /= pxMatrix[i][j]
 			end
@@ -1330,7 +1330,7 @@ class stzMatrix from stzListOfLists
 				end
 			end
 			if Abs(xM[nP][i]) < 0.000000000001
-				Raise("Singular system: no unique solution (pivot ~ 0 at column " + i + ")")
+				Raise("Singular system: no unique solution (pivot ~ 0 at column " + String(i) + ")")
 			end
 			if nP != i
 				xTmp = xM[i]
@@ -1345,7 +1345,7 @@ class stzMatrix from stzListOfLists
 				if k != i
 					nF = xM[k][i]
 					for j = i to nN + 1
-						xM[k][j] -= nF * xM[i][j]
+						xM[k][j] = xM[k][j] - (nF * xM[i][j])
 					end
 				end
 			end
@@ -5038,7 +5038,7 @@ class stzMatrix from stzListOfLists
 					nFactor = xAugmented[k][i]
 	
 					for j = i to nTwice
-						xAugmented[k][j] -= nFactor * xAugmented[i][j]
+						xAugmented[k][j] = xAugmented[k][j] - (nFactor * xAugmented[i][j])
 					end
 				end
 			end

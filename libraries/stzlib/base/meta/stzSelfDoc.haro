@@ -330,7 +330,7 @@ class stzSelfDoc from stzObject
 			nNb = 0.0f
 			if Lower(@xMethods[i][4]) = Lower(@tName) nNb = 0.05f end
 			nNb += _StzFormPreferenceBonus(@xMethods[i][1], tCue)
-			nNb -= 0.0002f * Float(Len(@xMethods[i][1]))
+			nNb = nNb - (0.0002f * Float(Len(@xMethods[i][1])))
 			vBonus + nNb
 		end
 		# HYBRID (measured): the curated-aka LEXICAL path is the STRONGEST for method

@@ -244,7 +244,7 @@ class stzListWalker from stzObject
 		iWnb = nWnbLen
 		while iWnb >= 1
 			@AddItem(viWnbResult, iWnb)
-			iWnb -= xN
+			iWnb = iWnb - xN
 		end
 
 		return viWnbResult
@@ -601,7 +601,7 @@ class stzListWalker from stzObject
 					bWzForward = false
 				end
 			else
-				iWz -= nStep
+				iWz = iWz - nStep
 				if iWz < 1
 					exit
 				end

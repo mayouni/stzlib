@@ -4051,7 +4051,7 @@ class stzString from stzObject
 			xP = pxPos[i]
 			if xP >= 1 and xP <= nLen
 				xRepIdx = i
-				while xRepIdx > nCL xRepIdx -= nCL end
+				while xRepIdx > nCL xRepIdx = xRepIdx - nCL end
 				xChars[xP] = pxChars[xRepIdx]
 			end
 		end
@@ -6432,7 +6432,7 @@ class stzString from stzObject
 			xN1 = xSec[1]; xN2 = xSec[2]
 			# Cycle replacements if more sections than replacements.
 			xRepIdx = xOrigIdx
-			while xRepIdx > nR xRepIdx -= nR end
+			while xRepIdx > nR xRepIdx = xRepIdx - nR end
 			tRep = pxReplacements[xRepIdx]
 			tBefore = ""
 			if xN1 > 1 tBefore = this._EngineSlice(tTxt, 1, xN1 - 1) end
@@ -8033,10 +8033,10 @@ class stzString from stzObject
 		iRtb = nRtbLen
 		while iRtb >= 1
 			vRtbSections + [ xRtbPos[iRtb], xRtbPos[iRtb] + nRtbB2Len - 1 ]
-			iRtb -= 1
+			iRtb = iRtb - 1
 			if iRtb >= 1
 				vRtbSections + [ xRtbPos[iRtb], xRtbPos[iRtb] + nRtbB1Len - 1 ]
-				iRtb -= 1
+				iRtb = iRtb - 1
 			end
 		end
 

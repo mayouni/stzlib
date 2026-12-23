@@ -533,7 +533,7 @@ class stzRegexuter from stzObject
 			while xJ >= 1
 				if vSorted[xJ][:position] > xE[:position]
 					vSorted[xJ + 1] = vSorted[xJ]
-					xJ -= 1
+					xJ = xJ - 1
 				else
 					exit
 				end
