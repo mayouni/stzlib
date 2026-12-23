@@ -112,9 +112,26 @@ func StzVerifyWithKey(tText, tSig, tX, tY)
     return StzEngineCryptoVerifyEs256(tText, tSig, tX, tY)
 end
 
+$nStzEs384 = -1    # not asked yet; 1 the engine has the calls, 0 it was built before them
+
+# 1 when the engine at hand has ES384, else 0. Asked once, by a call on empty texts.
+func StzHasEs384
+    if $nStzEs384 = -1
+        try
+            $nStzEs384 = 0
+            if StzEngineCryptoVerifyEs384("", "", "", "") = -1
+                $nStzEs384 = 1
+            end
+        catch
+            $nStzEs384 = 0
+        end
+    end
+    return $nStzEs384
+end
+
 # an engine built before ES384 says so, in place of a call to a function that is not there
 func StzNeedEs384
-    if not IsFunction("stzengineCryptoVerifyEs384")
+    if StzHasEs384() = 0
         StzRaise("This engine has no ES384: build stz_crypto again, or use an es256 key.")
     end
 end

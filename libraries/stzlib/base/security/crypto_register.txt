@@ -32,12 +32,13 @@ engine/rust/crypto/src/vectors.rs | * | published test vectors | none | keep: a 
 base/service/stzOidcSandbox.ring | P-256 | the identity server of the sandbox | none | keep: a sandbox; follows stzOidcProvider
 
 # --- signatures this library makes and checks ---
-base/security/stzSignature.haro | P-256 | signs packs, run records and approvals; the key text opens with es256: | code | move: es384: beside es256:, then ML-DSA
-base/security/stzFederationAdmission.haro | P-256 | signs a node's calls in the federation | code | move: with stzSignature
-base/security/stzPlanApproval.haro | P-256 | checks a person's approval of a plan | code | move: with stzSignature
-engine/src/crypto.zig | P-256 | makes ES256 keys, signs, checks | code | move: ES384 calls beside these
-engine/src/ring_bridge_crypto.zig | P-256 | the doors of the ES256 calls | code | move: with crypto.zig
-engine/rust/crypto/src/* | P-256 | the Rust side of the ES256 calls | code | move: with crypto.zig, by stzlib-rust
+base/security/stzSignature.haro | P-256 | signs packs, run records, approvals and node statements; the key decides the kind | setting: StzSignNewKeyOf | move: es384 as the default of a new key, when the shared engine has it
+base/security/stzSignature.haro | P-384 | the same, with an es384 key | setting: StzSignNewKeyOf | keep: until ML-DSA
+engine/src/crypto.zig | P-256 | makes ES256 keys, signs, checks | code | keep: what es256 signed stays checkable; ES384 stands beside it
+engine/src/crypto.zig | P-384 | makes ES384 keys, signs, checks | code | keep: until ML-DSA
+engine/src/ring_bridge_crypto.zig | P-256 | the doors of the ES256 calls | code | keep: with crypto.zig
+engine/src/ring_bridge_crypto.zig | P-384 | the doors of the ES384 calls | code | keep: with crypto.zig
+engine/rust/crypto/src/* | P-256 | the Rust side of the ES256 calls | code | move: the three ES384 calls of crypto.zig beside these, by stzlib-rust
 
 # --- identity: formats two parties share ---
 base/security/stzOidc.ring | P-256 | checks an identity server's token; the server's key says ES256 or RS256 | standard: OpenID Connect | move: accept ES384 as well
