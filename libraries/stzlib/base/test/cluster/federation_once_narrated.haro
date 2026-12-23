@@ -9,6 +9,7 @@
 #   Scenes 4-6    the key on the wire: in the signature, and apart from the nonce
 #   Scenes 7-10   a real host process, stopped at three moments, and asked again
 #   Scenes 11-12  what the caller refuses to send again
+#   Scenes 13-14  the body of a call, over plain HTTP and over mutual TLS
 #
 # RUNS ON haro.exe with the library. Loopback only. The work folder is %TEMP%\stz_once.
 
@@ -284,6 +285,45 @@ Then("no envelope", Len(oG.LastSignature()), 0)
 Then("a key", Len(oG.LastCallKey()), 32)
 Then("...that is open", oG.LastCallState(), "unanswered")
 
+Scenario("13. a body reaches the host")
+nJob = Host("h13", "never")
+oG = Grid("live", $nPort)
+tB = "line 1" + Char(13) + Char(10) + "é ♥ & ? = %20" + Char(0) + Char(255) + " end"
+Then("the host had every byte of it, in a POST", oG.FederatedCallWithKey("web", :math, "/work?q=b", tB, "b1"), Seen("b", tB))
+Then("...signed", oG.CallLastStatus(), 200)
+tBig = StzRepeatStr("0123456789abcdef", 65536)
+Then("a megabyte arrives whole", oG.FederatedCallWithKey("web", :math, "/work?q=m", tBig, "b2"), Seen("m", tBig))
+Then("a call without a body is a GET still", oG.FederatedCallWithKey("web", :math, "/work?q=g", "", "b3"), "done:g")
+oG2 = Grid("another process", $nPort)
+Then("the same key and body gives the first outcome", oG2.FederatedCallWithKey("web", :math, "/work?q=b", tB, "b1"), Seen("b", tB))
+oG3 = Grid("third", $nPort)
+oG3.FederatedCallWithKey("web", :math, "/work?q=b", tB + ".", "b1")
+Then("the same key with another body is refused", oG3.CallLastStatus(), 409)
+Then("a signed body changed on the way is refused", SentBody("/work?q=c&_key=b4", "pay 10", "pay 90"), 401)
+Then("...and one removed", SentBody("/work?q=c&_key=b4", "pay 10", ""), 401)
+Then("as it was signed, it runs", SentBody("/work?q=c&_key=b4", "pay 10", "pay 10"), 200)
+Then("each was done once", Worked("h13"), "b,m,g,c")
+StopHost(nJob)
+nJob = Host("h14", "settled")
+oG = Grid("live", $nPort)
+oG.FederatedCallWithKey("web", :math, "/work?q=r", tB, "b5")
+Then("a host stopped with the body in hand: unanswered", oG.CallState("web", "b5"), "unanswered")
+nJob = Restart("h14", "never")
+Then("...and the retry, which sends the body again, gives the first outcome", oG.RetryCall("web", "b5"), Seen("r", tB))
+Then("...once", Worked("h14"), "r")
+StopHost(nJob)
+
+Scenario("14. a body over mutual TLS")
+$tCerts = $tEngineDir + "/src/mtls_certs/"
+nJob = Host("h15", "tls")
+oG = Grid("secure", $nPort)
+oG.SetMutualTls($tCerts + "node.crt.pem", $tCerts + "node.key.pem", $tCerts + "ca.crt.pem")
+Then("the host had every byte", oG.FederatedCallWithKey("web", :math, "/work?q=t", tB, "t1"), Seen("t", tB))
+Then("...over TLS", Has(oG.Why(), "mTLS"), true)
+Then("a call without a body goes the same way", oG.FederatedCallWithKey("web", :math, "/work?q=u", "", "t2"), "done:u")
+Then("each was done once", Worked("h15"), "t,u")
+StopHost(nJob)
+
 $oWeb.Destroy()
 $oSpawner.Destroy()
 StzEngineDirDeleteTree($tW)
@@ -353,9 +393,16 @@ func Restart(tName, tStop)
 		$tW + "/" + tName + ".journal", $tW + "/" + tName + ".work", tStop ])
 	nUntil = StzEngineWatchTimestampMs() + 40000.0f
 	while StzEngineWatchTimestampMs() < nUntil
-		$oWeb.HttpGet("http://127.0.0.1:" + String($nPort) + "/health", 1000)
-		if $oWeb.HttpLastStatus() > 0
-			return nJob
+		if tStop = "tls"
+			$oWeb.TlsGet("127.0.0.1", $nPort, "/health", $tCerts + "node.crt.pem", $tCerts + "node.key.pem", $tCerts + "ca.crt.pem", 1)
+			if $oWeb.TlsClientStatus() = 0
+				return nJob
+			end
+		else
+			$oWeb.HttpGet("http://127.0.0.1:" + String($nPort) + "/health", 1000)
+			if $oWeb.HttpLastStatus() > 0
+				return nJob
+			end
 		end
 		Sleep(0.05f)
 	end
@@ -368,6 +415,20 @@ func Sent(tSigned, tPath)
 	oSg.AddKey("web", "a-guard-secret")
 	xE = oSg.SignNow("web", "GET", tSigned, "")
 	$oWeb.HttpGet("http://127.0.0.1:" + String($nPort) + tPath + "&_kid=web&_ts=" + String(xE[:ts]) + "&_nonce=" + xE[:nonce] + "&_sig=" + xE[:sig], 4000)
+	return $oWeb.HttpLastStatus()
+end
+
+# What the host answers when it had this body.
+func Seen(tName, tBody)
+	return "done:" + tName + ":POST:" + String(Len(tBody)) + ":" + StzEngineCryptoSha256(tBody)
+end
+
+# Signs a request with one body and sends it with another; the status the host answers.
+func SentBody(tPath, tSigned, tSent)
+	oSg = new stzRequestSigner("between")
+	oSg.AddKey("web", "a-guard-secret")
+	xE = oSg.SignNow("web", "POST", tPath, tSigned)
+	$oWeb.HttpPost("http://127.0.0.1:" + String($nPort) + tPath + "&_kid=web&_ts=" + String(xE[:ts]) + "&_nonce=" + xE[:nonce] + "&_sig=" + xE[:sig], tSent, 4000)
 	return $oWeb.HttpLastStatus()
 end
 

@@ -16,7 +16,20 @@ oSigner = new stzRequestSigner("host")
 oSigner.AddKey("web", "a-guard-secret")
 oServer = new stzAppServer()
 oServer.RequireSignedRequests(oSigner, 30000)
-oServer.Get_("/work", func(oReq, oResp) {
+oServer.Get_("/work", func(oReq, oResp) { Work(oReq, oResp) })
+oServer.Post("/work", func(oReq, oResp) { Work(oReq, oResp) })
+oServer.Get_("/busy", func(oReq, oResp) {
+	oResp.Status(503, "Busy").Text("later")
+})
+if $tStop = "tls"
+	tCerts = $tEngineDir + "/src/mtls_certs/"
+	oServer.StartTls($nPort, "127.0.0.1", tCerts + "node.crt.pem", tCerts + "node.key.pem", tCerts + "ca.crt.pem", 1)
+else
+	oServer.Start($nPort, "127.0.0.1")
+end
+oServer.RunFor(60000)
+
+func Work(oReq, oResp)
 	vC = $oJournal.Receive(oReq.Query("_kid"), oReq.Method(), oReq.Target(), oReq.Body())
 	if vC[:verdict] != "run"
 		oResp.Status(vC[:status], vC[:verdict]).Text(vC[:answer])
@@ -30,15 +43,14 @@ oServer.Get_("/work", func(oReq, oResp) {
 		Sleep(1.5f)
 	end
 	tAnswer = "done:" + oReq.Query("q")
+	if oReq.Body() != ""
+		# what arrived, so the caller can compare it with what it sent
+		tAnswer += ":" + oReq.Method() + ":" + String(Len(oReq.Body())) + ":" + StzEngineCryptoSha256(oReq.Body())
+	end
 	$oJournal.Settle(oReq.Query("_kid"), vC[:key], 200, tAnswer)
 	StopAt("settled")
 	oResp.Status(200, "OK").Text(tAnswer)
-})
-oServer.Get_("/busy", func(oReq, oResp) {
-	oResp.Status(503, "Busy").Text("later")
-})
-oServer.Start($nPort, "127.0.0.1")
-oServer.RunFor(60000)
+end
 
 func StopAt(tMoment)
 	if $tStop = tMoment

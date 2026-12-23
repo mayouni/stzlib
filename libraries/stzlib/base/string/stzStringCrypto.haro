@@ -120,7 +120,7 @@ class stzStringCrypto from stzObject
 		xR = StzEngineStringSha256(xH)
 		xC = StzEngineStringData(xR)
 		StzEngineStringFree(xR)
-		return xC
+		return this._Digest(xC)
 	end
 	  #===============================#
 	 #     MD5 (Engine-backed)       #
@@ -137,7 +137,7 @@ class stzStringCrypto from stzObject
 		xR = StzEngineStringMd5(xH)
 		xC = StzEngineStringData(xR)
 		StzEngineStringFree(xR)
-		return xC
+		return this._Digest(xC)
 	end
 	  #===============================#
 	 #     BLAKE3 (Engine-backed)    #
@@ -155,7 +155,7 @@ class stzStringCrypto from stzObject
 		xR = StzEngineStringBlake3(xH)
 		xC = StzEngineStringData(xR)
 		StzEngineStringFree(xR)
-		return xC
+		return this._Digest(xC)
 	end
 	  #=================================#
 	 #     HMAC-SHA256 (Engine-backed) #
@@ -175,8 +175,18 @@ class stzStringCrypto from stzObject
 		xR = StzEngineStringHmacSha256(xH, ptKey)
 		xC = StzEngineStringData(xR)
 		StzEngineStringFree(xR)
-		return xC
+		return this._Digest(xC)
 	end
+
+	# A digest is never empty: an empty one means the content was no text, and handing it on would make
+	# every such content equal to every other.
+	def _Digest(ptDigest)
+		if ptDigest = ""
+			StzRaise("stzStringCrypto: this content is not text, so it has no digest here -- StzEngineCryptoSha256 and StzEngineCryptoHmacSha256 take bytes.")
+		end
+		return ptDigest
+	end
+
 	  #===============================#
 	 #     XOR CIPHER (Engine)       #
 	#===============================#

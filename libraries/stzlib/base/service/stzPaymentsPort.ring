@@ -98,8 +98,7 @@ func StzWebhookQ()
 # the HMAC-SHA256 of a webhook body, in hex: the engine's, never Ring's. The twin SIGNS with it
 # and the port VERIFIES with it, so there is one definition of what "signed" means.
 func StzWebhookSignature(pcBody, pcSecret)
-	_oC_ = new stzStringCrypto("" + pcBody)
-	return _oC_.HmacSha256("" + pcSecret)
+	return StzEngineCryptoHmacSha256("" + pcSecret, "" + pcBody)
 
 # a status that will not change again
 func StzPaymentsIsFinal(pcStatut)

@@ -515,8 +515,7 @@ func _StzPiHookSecret(nHub, pnHook)
 	return $aPiHooks[pnHook]["_secret"]
 
 func _StzPiHmac(pcBody, pcSecret)
-	_oC_ = new stzStringCrypto("" + pcBody)
-	return _oC_.HmacSha256("" + pcSecret)
+	return StzEngineCryptoHmacSha256("" + pcSecret, "" + pcBody)
 
 func _StzPiHookWants(pnHook, pcCode)
 	_aEv_ = $aPiHooks[pnHook]["events"]

@@ -1,0 +1,100 @@
+# A SIGNATURE COVERS BYTES, AND AN EMPTY ONE NEVER VERIFIES -- SIGNER-EMPTYMAC-01, narrated
+#
+# Until 2026-12-23 the request signer computed its HMAC through a stzString, which holds text only. A message that was
+# no text -- a packed node message with a decimal or a negative number in it, a picture, any file -- had the empty
+# signature, and the empty signature verified: such a request could be forged by somebody without the secret.
+#
+#   Scenes 1-2   what is signed, against values computed by Python's own hmac module
+#   Scenes 3-5   the forgeries: a request, a node message, a webhook
+#
+# RUNS ON haro.exe with the library. No network, no model.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+$tRaw = "a" + Char(255) + "b"
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(500)
+
+Scenario("1. the bytes are what is signed")
+oS = new stzRequestSigner("here")
+oS.AddKey("web", "a-guard-secret")
+Then("a body of raw bytes has the signature Python gives", oS.Sign("web", "POST", "/w", $tRaw, 1000, "n1")[:sig], "e248394e0b88682291f621456f321822dd9eeaae49de8c317d76c581d8d6e30c")
+oKeys = new stzRequestSigner("k")
+oKeys.AddKey("k", "k")
+oKeys.AddKey("e", "é")
+Then("...a webhook body too", oKeys.SignBody("k", $tRaw), "1548cd470f07db0d162ca073d3f368756e2e17d8b394e2f02be536d8a190bb5c")
+tAll = ""
+for i = 0 to 255
+	tAll += Char(i)
+end
+Then("...every byte there is, under a key with an accent", oKeys.SignBody("e", tAll), "5c9a75e78bd5010e14309190582d1af957e070bcba20d1b49d9730ba5a74189e")
+Then("a text is signed as before", oKeys.SignBody("k", "abc"), "342e519ce0ad" + Right(StzEngineCryptoHmacSha256("k", "abc"), 52))
+Then("two raw bodies have two signatures", oS.Sign("web", "POST", "/w", $tRaw, 1000, "n1")[:sig] = oS.Sign("web", "POST", "/w", "a" + Char(254) + "b", 1000, "n1")[:sig], false)
+Then("...and one length says one thing", oS.Sign("web", "POST", "/w", $tRaw + "|1", 2, "n")[:sig] = oS.Sign("web", "POST", "/w", $tRaw, 1, "2|n")[:sig], false)
+
+Scenario("2. a digest of a text object is a digest, or an error")
+Then("of a text", (new stzStringCrypto("abc")).Sha256(), StzEngineCryptoSha256("abc"))
+Then("of an empty text", (new stzStringCrypto("")).Sha256(), StzEngineCryptoSha256(""))
+Then("Sha256 of raw bytes raises", Raises(func() { (new stzStringCrypto($tRaw)).Sha256() }), true)
+Then("...Md5 too", Raises(func() { (new stzStringCrypto($tRaw)).Md5() }), true)
+Then("...Blake3 too", Raises(func() { (new stzStringCrypto($tRaw)).Blake3() }), true)
+Then("...HmacSha256 too", Raises(func() { (new stzStringCrypto($tRaw)).HmacSha256("k") }), true)
+
+Scenario("3. a request signed by nobody")
+xE = oS.Sign("web", "POST", "/w", $tRaw, 1000, "n1")
+Then("the honest one verifies", StzIsTrue(oS.Verify("web", "POST", "/w", $tRaw, 1000, "n1", xE[:sig], 30000, 1000)), true)
+Then("with no signature it is refused", StzIsTrue(oS.Verify("web", "POST", "/w", $tRaw, 1000, "n2", "", 30000, 1000)), false)
+Then("...and the reason is the signature", StzFindFirst("signature mismatch", oS.Why()), 1)
+Then("...so is a text body", StzIsTrue(oS.Verify("web", "POST", "/w", "abc", 1000, "n3", "", 30000, 1000)), false)
+Then("another raw body under the honest signature: refused", StzIsTrue(oS.Verify("web", "POST", "/w", "a" + Char(254) + "b", 1000, "n4", xE[:sig], 30000, 1000)), false)
+Then("the ledger holds the three", Len(StzSecurityLedgerQ().OfKind("sig.signature.forged")), 3)
+oFed = new stzComputeFederation("grid")
+oFed.RegisterKey("web", "a-guard-secret")
+Then("a federation refuses it too", StzIsTrue(oFed.VerifyInbound("web", "POST", "/w?_key=a", $tRaw, StzEngineTimeNowMs(), "n5", "", 30000)), false)
+
+Scenario("4. a node message signed by nobody")
+for xM in [ [ "pay", 1.5f ], [ "pay", -1 ], [ "pay", 5 ], [ "pay", "text" ] ]
+	tB = StzEngineStzmPack(xM, 0, 0, 0)
+	xE = oS.SignNow("web", "STZM", "pay", tB)
+	Then("a message with " + @@(xM[2]) + " has a signature", Len(xE[:sig]), 64)
+	xF = [ [ :kid, "web" ], [ :ts, xE[:ts] ], [ :nonce, "forged" + @@(xM[2]) ], [ :sig, "" ] ]
+	Then("...without one it is refused", StzIsTrue(oS.VerifyEnvelope("STZM", "pay", tB, xF, 30000)), false)
+	Then("...with it, it is taken", StzIsTrue(oS.VerifyEnvelope("STZM", "pay", tB, xE, 30000)), true)
+end
+
+Scenario("5. a webhook signed by nobody")
+Then("a raw body under its own signature", StzIsTrue(oS.VerifyBody("web", $tRaw, oS.SignBody("web", $tRaw))), true)
+Then("...under none", StzIsTrue(oS.VerifyBody("web", $tRaw, "")), false)
+Then("...under another body's", StzIsTrue(oS.VerifyBody("web", $tRaw, oS.SignBody("web", $tRaw + "x"))), false)
+Then("the payment webhook signs bytes too", StzWebhookSignature($tRaw, "k"), "1548cd470f07db0d162ca073d3f368756e2e17d8b394e2f02be536d8a190bb5c")
+
+? ""
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+if $nFail > 0
+	Shutdown(1)
+end
+
+func Scenario(ptTitle)
+	? ""
+	? ptTitle
+end
+
+func Then(ptWhat, pxGot, pxWant)
+	if String(pxGot) = String(pxWant)
+		$nPass++
+		? "  [ok]   " + ptWhat
+	else
+		$nFail++
+		? "  [FAIL] " + ptWhat + " -- got " + String(pxGot) + ", wanted " + String(pxWant)
+	end
+end
+
+func Raises(xWhat)
+	try
+		call xWhat()
+	catch
+		return true
+	end
+	return false
+end

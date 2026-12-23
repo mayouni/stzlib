@@ -362,18 +362,24 @@ class stzRequestSigner from stzObject
 	# no two distinct requests can collide into the same signed bytes.
 	def _Canonical(pcMethod, pcPath, pcBody, pnTs, pcNonce)
 		_cM_ = "" + pcMethod  _cP_ = "" + pcPath  _cB_ = "" + pcBody
-		return "" + StzLen(_cM_) + ":" + _cM_ + "|" +
-		       StzLen(_cP_) + ":" + _cP_ + "|" +
-		       StzLen(_cB_) + ":" + _cB_ + "|" +
+		return "" + This._LengthOf(_cM_) + ":" + _cM_ + "|" +
+		       This._LengthOf(_cP_) + ":" + _cP_ + "|" +
+		       This._LengthOf(_cB_) + ":" + _cB_ + "|" +
 		       "" + pnTs + "|" + "" + pcNonce
 
-	# HMAC-SHA256 via the engine-backed string crypto (the canonical path:
-	# it builds a real stzString whose engine handle carries the content --
-	# the low-level StzEngineStringNew handle reads back EMPTY, so the MAC
-	# would silently ignore the message).
+	# The length a part is announced with: its characters, or b and its bytes when it is no text (a
+	# packed message, a file), for which StzLen answers 0 whatever the content.
+	def _LengthOf(pcPart)
+		_n_ = StzLen(pcPart)
+		if _n_ = 0 and ring_len(pcPart) > 0
+			return "b" + ring_len(pcPart)
+		ok
+		return "" + _n_
+
+	# HMAC-SHA256 over the BYTES of the message. A stzString holds text only: until 2026-12-23 the MAC
+	# went through one, and a message that was no text had the empty signature, which then verified.
 	def _Hmac(pcMsg, pcSecret)
-		_oC_ = new stzStringCrypto("" + pcMsg)
-		return _oC_.HmacSha256("" + pcSecret)
+		return StzEngineCryptoHmacSha256("" + pcSecret, "" + pcMsg)
 
 	# Constant-time equality via DOUBLE-HMAC: re-key both sides with a fresh
 	# random secret and compare the results. Equal inputs always match; for
@@ -381,6 +387,8 @@ class stzRequestSigner from stzObject
 	# early-exiting) '=' leaks no positional information about where they
 	# differ. Avoids a byte-by-byte loop (Ring in-class char-index VM trap).
 	def _SecureEq(pcA, pcB)
+		# an empty signature is no signature, whatever it is compared with
+		if "" + pcA = "" or "" + pcB = ""  return 0  ok
 		if StzLen("" + pcA) != StzLen("" + pcB)  return 0  ok
 		_k_ = StzEngineCryptoRandomHex(16)
 		return This._Hmac(pcA, _k_) = This._Hmac(pcB, _k_)

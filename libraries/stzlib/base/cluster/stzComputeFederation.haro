@@ -326,7 +326,8 @@ class stzComputeFederation from stzObject
 	#   ptBody     the request body, or an empty text
 	#   returns    the response body, a text; an empty text on refusal, with CallLastStatus below 0
 	#              and Why saying why
-	#   note       the call carries a key of its own, in _key, and LastCallKey gives it; with a
+	#   note       with a body the request is a POST, without one a GET, and it is signed as such. The
+	#              call carries a key of its own, in _key, and LastCallKey gives it; with a
 	#              registered key the request is signed, and with SetMutualTls it goes over a
 	#              mutually authenticated TLS channel instead of plain HTTP
 	#   warning    each call asks for a new effect: to send the same one again use RetryCall. Refuses
@@ -425,9 +426,15 @@ class stzComputeFederation from stzObject
 		# Unsigned when no secret is registered.
 		tEndpoint = this.EndpointOf(vHosts[1])
 		tWirePath = this._KeyedPath("" + ptPath, tKey)
+		# a body travels in a POST: a GET would leave it behind
+		tBody = "" + ptBody
+		tMethod = "GET"
+		if tBody != ""
+			tMethod = "POST"
+		end
 		@xLastSig = []
 		if StzIsTrue(@oSigner.HasKey(ptCaller))
-			xEnv = @oSigner.SignNow(ptCaller, "GET", tWirePath, "" + ptBody)
+			xEnv = @oSigner.SignNow(ptCaller, tMethod, tWirePath, tBody)
 			@xLastSig = [ [ :kid, xEnv[:kid] ], [ :ts, xEnv[:ts] ], [ :nonce, xEnv[:nonce] ], [ :sig, xEnv[:sig] ], [ :key, tKey ] ]
 			tWirePath = tWirePath + "&_kid=" + ptCaller +
 				"&_ts=" + String(xEnv[:ts]) + "&_nonce=" + xEnv[:nonce] + "&_sig=" + xEnv[:sig]
@@ -449,7 +456,7 @@ class stzComputeFederation from stzObject
 			# mutually-authenticated, encrypted mbedTLS channel
 			tHost = this._HostOf(tEndpoint)
 			nPort = this._PortOf(tEndpoint)
-			tRaw = @oReactor.TlsGet(tHost, nPort, tWirePath,
+			tRaw = @oReactor.TlsRequest(tHost, nPort, this._RawRequest(tMethod, tHost, tWirePath, tBody),
 				@tTlsCert, @tTlsKey, @tTlsCa, 1)
 			vRB = this._SplitHttpResponse(tRaw)
 			@nLastStatus = vRB[1]
@@ -457,7 +464,11 @@ class stzComputeFederation from stzObject
 			if @nLastStatus < 1  @nLastStatus = @oReactor.TlsClientStatus()  end
 		else
 			tUrl = "http://" + tEndpoint + tWirePath
-			nJob = @oReactor.SubmitHttp(0, tUrl, "" + ptBody)
+			nVerb = 0
+			if tMethod = "POST"
+				nVerb = 1
+			end
+			nJob = @oReactor.SubmitHttp(nVerb, tUrl, tBody)
 			tResp = @oReactor.AwaitHttp(nJob, @nAnswerMs)
 			@nLastStatus = @oReactor.HttpLastStatus()
 		end
@@ -597,6 +608,16 @@ class stzComputeFederation from stzObject
 			tSep = "&"
 		end
 		return ptPath + tSep + "_key=" + ptKey
+	end
+
+	# The request as text, for the TLS channel. The length is in bytes.
+	def _RawRequest(ptMethod, ptHost, ptPath, ptBody)
+		tEol = Char(13) + Char(10)
+		tOut = ptMethod + " " + ptPath + " HTTP/1.1" + tEol + "Host: " + ptHost + tEol + "Connection: close" + tEol
+		if ptBody != ""
+			tOut += "Content-Type: application/octet-stream" + tEol + "Content-Length: " + String(Len(ptBody)) + tEol
+		end
+		return tOut + tEol + ptBody
 	end
 
 	# What an answer tells of the call. No answer never undoes a receipt the host already gave.
