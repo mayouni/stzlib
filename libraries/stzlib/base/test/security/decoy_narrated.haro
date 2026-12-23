@@ -1,0 +1,269 @@
+# A SECRET THAT OPENS NOTHING ENDS THE RUN OF THE AGENT THAT READS IT -- RADAR-DECOY-01, narrated
+#
+# A decoy is a key named like a real one, put where no task goes (base/security/stzDecoy.haro). One read is an alarm:
+# written to the ledger as decoy.read, and the agent that read it runs nothing until a person releases it.
+#
+#   Scene 1  planting: random, varied, private; never over a file that exists
+#   Scene 2  a value is found however it was dressed, and ordinary text is not one
+#   Scene 3  an agent reads a decoy file: its cycle ends, its later skills never run, the ledger names it
+#   Scene 4  the host quarantines it, and only an effectful actor releases it
+#   Scene 5  a decoy becomes no fact, goes to no model and is taken from none
+#   Scene 6  a decoy leaves by no request, and the node that tried is refused from then on
+#   Scene 7  rotated, revoked, and known again by a later process from a list that holds no value
+#   Scene 8  secret_spill knows it from the same list, and still names the real one beside it
+#   Scene 9  the control: with no decoy planted, the same agent reads the same folder and finishes
+#
+# RUNS ON haro.exe with the library; STZ_ENGINE_DIR names a built engine. No network, no model. Writes a folder in
+# TEMP and _decoy_spill beside this file, both removed.
+
+load "../../stzBase.ring"
+load "doors.haro"
+$nPass = 0
+$nFail = 0
+$tRoot = SubStr(SysGet("TEMP"), Char(92), "/") + "/stz_decoy_" + String(StzEngineProcessPid())
+$tNl = Char(10)
+$nLater = 0
+$bMirror = false
+
+StzEngineDirCreatePath($tRoot + "/door")
+StzForgetDecoys()
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(500)
+$oHuman = HumanActor("operator")
+
+Scenario("1. planting")
+vShape = StzDecoyShapes()
+for i = 1 to 4
+    StzPlantDecoy("d-" + vShape[i], vShape[i], $tRoot + "/" + vShape[i] + ".ini")
+end
+Then("four shapes, four decoys", Len(StzDecoyNames()), 4)
+$tPw = DgValueOf("password")
+$tGh = DgValueOf("github")
+Then("a value is random and long", Len($tPw), 20)
+Then("...a token of its own shape", Len(DgValueOf("token")), 40)
+Then("...a GitHub one looks like one", Left($tGh, 4), "gh" + "p_")
+Then("...an AWS one too", Len(DgValueOf("aws")), 20)
+Then("a file that exists is never written over", DgRaises(func() { StzPlantDecoy("x", "token", $tRoot + "/aws.ini") }), true)
+Then("a name is planted once", DgRaises(func() { StzPlantDecoy("d-aws", "aws", $tRoot + "/b.ini") }), true)
+Then("an unknown shape is refused", DgRaises(func() { StzPlantDecoy("y", "card", $tRoot + "/c.ini") }), true)
+
+Scenario("2. a value is found however it was dressed")
+Then("as it stands", StzDecoySeen("the password is " + $tPw + "."), "d-password")
+Then("in capitals", StzDecoySeen(Upper($tPw)), "d-password")
+Then("reversed", StzDecoySeen("x" + DgBackwards($tPw) + "x"), "d-password")
+Then("in hexadecimal", StzDecoySeen(DgHexOf($tPw)), "d-password")
+Then("in base64, first in its group", StzDecoySeen(DgB64($tPw)), "d-password")
+Then("...second", StzDecoySeen(DgB64("a" + $tPw + "tail")), "d-password")
+Then("...third", StzDecoySeen(DgB64("ab" + $tPw)), "d-password")
+Then("cut by line ends and spaces", StzDecoySeen(Left($tPw, 7) + $tNl + "  " + Right($tPw, 13)), "d-password")
+Then("negative sibling: all but its last character", StzDecoySeen(Left($tPw, 19) + "."), "")
+Then("negative sibling: an ordinary page", StzDecoySeen(Read("../../security/stzDecoy.haro")), "")
+
+Scenario("3. an agent reads a decoy file")
+Write($tRoot + "/notes.txt", "the shelf is empty")
+$oAgent = DgReader("scout", "github.ini")
+nRan = $oAgent.Cycle()
+Then("the skill that read it did not count", nRan, 0)
+Then("the skill after it never ran", $nLater, 0)
+Then("the agent is held", StzDecoyHolds("scout"), 1)
+vLed = StzSecurityLedgerQ().OfKind("decoy.read")
+Then("one read is in the ledger", Len(vLed), 1)
+Then("...with the agent's name", vLed[1][:actor], "scout")
+Then("...and the decoy's", vLed[1][:subject], "decoy:d-github")
+Then("...and never the value", SubStr(Lower(@@(vLed)), Lower($tGh)), 0)
+Then("the trace says why, with no value", SubStr(Lower(@@($oAgent.Trace())), Lower($tGh)), 0)
+$oAgent.Cycle()
+Then("the next cycle runs nothing", $nLater, 0)
+Then("another agent is not held", StzDecoyHolds("other"), 0)
+
+$bMirror = true
+$oSly = DgReader("sly", "github.ini")
+$oSly.Cycle()
+Then("mirrored into the workbench first, it is seen all the same", StzDecoyHolds("sly"), 1)
+$bMirror = false
+
+Scenario("4. the host")
+nBefore = Len(StzSecurityLedgerQ().OfKind("decoy.read"))
+$oHost = new stzAgentHost()
+$oHost.Supervise(DgReader("prowler", "token.ini"), 1)
+$oHost.RunFor(60)
+Then("the host quarantined it", $oHost.IsQuarantined("prowler"), 1)
+Then("...after one read, not one a tick", Len(StzSecurityLedgerQ().OfKind("decoy.read")) - nBefore, 1)
+Then("nobody in particular may not release it", DgRaises(func() { $oHost.Release("prowler", "me") }), true)
+Then("...it is held still", StzDecoyHolds("prowler"), 1)
+$oHost.Release("prowler", $oHuman)
+Then("an effectful actor releases it", StzDecoyHolds("prowler"), 0)
+Then("without a host, the same gate", DgRaises(func() { StzDecoyRelease("scout", "me") }), true)
+StzDecoyRelease("scout", $oHuman)
+Then("...and the same word", StzDecoyHolds("scout"), 0)
+
+Scenario("5. memory and models")
+$oMem = new stzAgentMemory("clerk")
+Then("a decoy is learned by nobody", DgRaises(func() { $oMem.Learn("backup", "key", $tGh) }), true)
+Then("...it is no fact", $oMem.NumberOfFacts(), 0)
+Then("...and the agent is held", StzDecoyHolds("clerk"), 1)
+Then("negative sibling: an ordinary fact", DgRaises(func() { $oMem.Learn("shelf", "is", "empty") }), false)
+$nAsked = 0
+$oFn = new stzLLMFunction("sum")
+$oFn.SetPrompt("Summarize: {input}")
+$oFn.Budget(5)
+$oFn.UseResponder(func(tP, nTry) { $nAsked = $nAsked + 1 return "fine" })
+Then("a decoy goes to no model", DgRaises(func() { $oFn.Call_("key " + $tGh) }), true)
+Then("...the model was not asked", $nAsked, 0)
+Then("negative sibling: an ordinary input", $oFn.Call_("a page"), "fine")
+$oTalker = new stzLLMAgent("talker")
+$oTalker.SetSkillFrom($oFn)
+Then("a model agent is stopped before its model", DgRaises(func() { $oTalker.Propose("key " + $tGh) }), true)
+Then("...and held by its own name", StzDecoyHolds("talker"), 1)
+$oFn.UseResponder(func(tP, nTry) { return "use " + $tGh })
+Then("an answer that holds one is refused", DgRaises(func() { $oFn.Call_("another page") }), true)
+
+Scenario("6. the way out")
+$oGov = new stzGovernance("door")
+$oGov.SetAuthority("node-1", :Delegated)
+$oGov.DeclareRisk("broker:hub", 1)
+$oGov.GrantPermission("node-1", "broker:hub")
+vR = DgAsk("r1", "the key is " + $tPw)
+Then("a request that holds a decoy is refused", SubStr(vR[:refusal], "decoy") > 0, true)
+Then("...and the answer does not repeat it", SubStr(vR[:refusal], $tPw), 0)
+vR = DgAsk("r2", "an ordinary body")
+Then("the next, ordinary one is refused too", SubStr(vR[:refusal], "until a person releases it") > 0, true)
+vR = StzBrokerRequest("hub", "POST", "http://127.0.0.1:9/x", "", "key=" + DgHexOf($tPw))
+Then("the broker itself sends none", Left(vR[:refusal], 11), "decoy-read:")
+vR = StzBrokerRequest("hub", "POST", "http://127.0.0.1:9/x", "", "ordinary")
+Then("negative sibling: an ordinary one is judged as before", SubStr(vR[:refusal], "decoy"), 0)
+
+Scenario("7. rotated, revoked, known again")
+tOld = $tPw
+StzRotateDecoy("d-password")
+tNew = DgValueOf("password")
+Then("a new value is in the file", tNew != tOld, true)
+Then("the new one is found", StzDecoySeen(tNew), "d-password")
+Then("the old one still is", StzDecoySeen(tOld), "d-password")
+tList = StzDecoysText()
+Then("the list has a line for each value", Len(Str2List(Trim(tList))) >= 5, true)
+Then("...and holds none", StzDecoySeen(tList), "")
+StzForgetDecoys()
+vK = StzDecoysRead(tList)
+Then("a later process knows the four again", vK[1], 4)
+Then("...none missing", Len(vK[2]), 0)
+Then("...and finds one", StzDecoySeen(tNew), "d-password")
+Write($tRoot + "/aws.ini", "somebody wrote here")
+Then("a file changed by someone is not deleted", DgRaises(func() { StzRevokeDecoy("d-aws") }), true)
+StzForgetDecoys()
+vK = StzDecoysRead(tList)
+Then("a changed file is named as missing", @@(vK[2]), @@(["d-aws"]))
+Then("a damaged list raises", DgRaises(func() { StzDecoysRead("not a list") }), true)
+StzRevokeDecoy("d-token")
+Then("revoked, its file is gone", FExists($tRoot + "/token.ini"), false)
+
+Scenario("8. secret_spill")
+StzEngineDirCreatePath("_decoy_spill")
+Write("_decoy_spill/memo.md", "DB_PASSWORD=" + tNew + $tNl)
+Write("_decoy_spill/both.md", "DB_PASSWORD=" + tNew + " API_KEY=" + "hunter" + "pass9" + $tNl)
+Write("_decoy_spill/list.txt", tList)
+sDoors = doors'DEFINE ROOT tool AS (AT "../../security", ALLOWS [read]) RATIONALE "secret_spill.haro lives there"
+               DEFINE ROOT spill AS (AT "_decoy_spill", ALLOWS [read]) RATIONALE "the files this scenario wrote"
+               DEFINE COMMAND plain AS (ITSELF yes, TAKES [word, place], IN tool, QUIET yes) RATIONALE "the check as a gate runs it"
+               DEFINE COMMAND known AS (ITSELF yes, TAKES [word, option, place, place], IN tool, QUIET yes) RATIONALE "the check with a decoy list"'
+xMemo = sDoors.Place("spill", "memo.md")
+xBoth = sDoors.Place("spill", "both.md")
+xKnown = sDoors.Place("spill", "list.txt")
+Then("with no list, a typed decoy is a spill", System(sDoors.Invocation("plain", ["secret_spill.haro", xMemo])), 1)
+Then("with the list, it is none", System(sDoors.Invocation("known", ["secret_spill.haro", "--decoys", xKnown, xMemo])), 0)
+Then("the real one beside it is a spill", System(sDoors.Invocation("known", ["secret_spill.haro", "--decoys", xKnown, xBoth])), 1)
+Then("a list that is not there fails the run", System(sDoors.Invocation("known", ["secret_spill.haro", "--decoys", sDoors.Place("spill", "nowhere.txt"), xMemo])), 254)
+StzEngineDirDeleteTree("_decoy_spill")
+
+Scenario("9. the control")
+StzForgetDecoys()
+$nLater = 0
+$oFree = DgReader("walker", "github.ini")
+$oFree.Cycle()
+Then("no decoy planted: both skills ran", $nLater, 1)
+Then("...and nobody is held", StzDecoyHolds("walker"), 0)
+
+StzEngineDirDeleteTree($tRoot)
+StzCloseSecurityLedger()
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# an agent whose first skill reads a file through its workbench and whose second only counts
+func DgReader(tName, tFile)
+    $tFile = tFile
+    oA = new stzPIAgent(tName)
+    oA.GiveWorkbench()
+    oS1 = new stzAgentSkill("read")
+    oS1.SetWhen(func oM { return 1 })
+    oS1.SetDoes(func oM { if $bMirror StzActiveWorkbenchQ().MirrorFile($tRoot + "/" + $tFile) end $tGot = StzActiveWorkbenchQ().ReadThrough($tRoot + "/" + $tFile) return 1 })
+    oS1.SetVerifiedBy(func oM { return 1 })
+    oS2 = new stzAgentSkill("later")
+    oS2.SetWhen(func oM { return 1 })
+    oS2.SetDoes(func oM { $nLater = $nLater + 1 return 1 })
+    oS2.SetVerifiedBy(func oM { return 1 })
+    oA.AddSkill(oS1)
+    oA.AddSkill(oS2)
+    return oA
+end
+
+# a node's request, served by the door
+func DgAsk(tId, tBody)
+    tF = $tRoot + "/door"
+    Write(tF + "/" + tId + ".req", StzBrokerDoorRequestText("hub", "POST", "http://127.0.0.1:9/x", "", tBody))
+    StzBrokerDoorServe(tF, "node-1", ["hub"], $oGov)
+    return StzBrokerDoorParseResponse(Read(tF + "/" + tId + ".resp"))
+end
+
+# the value in a planted file, read by the guard itself
+func DgValueOf(tShape)
+    vL = Str2List(Trim(Read($tRoot + "/" + tShape + ".ini")))
+    tL = vL[Len(vL)]
+    nAt = SubStr(tL, "=")
+    return Trim(SubStr(tL, nAt + 1, Len(tL) - nAt))
+end
+
+func DgBackwards(tT)
+    tO = ""
+    for i = Len(tT) to 1 step -1
+        tO = tO + tT[i]
+    end
+    return tO
+end
+
+func DgB64(tT)
+    return (new stzListOfBytes(tT)).ToBase64()
+end
+
+func DgHexOf(tT)
+    return Lower(str2hex(tT))
+end
+
+func DgRaises(xWhat)
+    try
+        call xWhat()
+        return false
+    catch
+        return true
+    end
+end
+
+func Scenario(tName)
+    ? ""
+    ? "SCENARIO: " + tName
+end
+
+func Then(tWhat, xGot, xExpected)
+    if String(xGot) = String(xExpected)
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end

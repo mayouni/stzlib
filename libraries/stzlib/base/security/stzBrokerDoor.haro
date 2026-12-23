@@ -14,6 +14,7 @@
 #   - a request over 1 MB, or one whose file name is not <id>.req (id: 1 to 64 of A-Z a-z 0-9 _ -)
 #   - a grant the node's own grant does not list
 #   - every call when the door has no governance (it fails closed)
+#   - a request that holds a decoy secret, and every one after it from that node (stzDecoy.haro)
 #   - a call the governance refuses: the act it judges is "broker:<grant>", the actor the node
 # A refusal answers status -3 with the reason and is written to the ledger as broker.door.refused;
 # a call made is written as broker.door.call.
@@ -146,12 +147,19 @@ func _StzDoorServeOne(tFolder, tName, tNode, vGrants, oGov)
     tWhy = ""
     tGrant = ""
     nSize = StzEngineFileSize(tReq)
-    if nSize > StzBrokerDoorMaxBytes()
+    if StzDecoyHolds(tNode) = 1
+        tWhy = "the node " + StzDecoyHoldWhy(tNode) + "; it is refused until a person releases it"
+    elseif nSize > StzBrokerDoorMaxBytes()
         tWhy = "the request is " + String(nSize) + " bytes, over the door's " + String(StzBrokerDoorMaxBytes())
     else
-        vQ = StzBrokerDoorParseRequest(Read(tReq))
+        tRaw = Read(tReq)
+        vQ = StzBrokerDoorParseRequest(tRaw)
         tGrant = vQ[:grant]
-        if vQ[:ok] = 0
+        if StzDecoyTripped(tNode, "a request it sent", tRaw) = 1
+            # the grant's name is not repeated: it is the node's own text and may hold the decoy
+            tGrant = ""
+            tWhy = "the request holds a decoy secret"
+        elseif vQ[:ok] = 0
             tWhy = "not a door request: the first line must be " + StzBrokerDoorVersionLine() + " and the headers' length must match"
         elseif _StzDoorListed(vGrants, tGrant) = 0
             tWhy = "the grant '" + tGrant + "' is not given to node '" + tNode + "'"

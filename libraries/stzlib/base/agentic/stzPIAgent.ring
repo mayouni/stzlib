@@ -297,6 +297,11 @@ class stzPIAgent from stzObject
 	#   see        Pursue, Trace
 	#@ aka  ONE perceive-decide-act cycle over all skills. Each skill: perceive: PreconditionHolds over memory decide: (if governed) MayProceed -- else skip, refusal traced act: Apply, VERIFY, record Returns the number of skills that ran AND verified.
 	def Cycle()
+		# an agent that read a decoy secret runs nothing until a person releases it (stzDecoy)
+		if StzDecoyHolds(@tName) = 1
+			@aTrace + [ :skill = "(decoy)", :decision = "refused", :verified = 0, :why = StzDecoyHoldWhy(@tName) ]
+			return 0
+		ok
 		# The AMBIENT workbench: while THIS agent's skills fire, a ring:
 		# function's file writes land in this agent's twin. The previous
 		# ambient is restored on the way out, so cycles nested across
@@ -324,6 +329,8 @@ class stzPIAgent from stzObject
 			_nActed_ = 0
 			_nS_ = len(@aSkills)
 			for _i_ = 1 to _nS_
+				# the skill before this one read a decoy: the cycle ends, whatever that skill made of the error
+				if StzDecoyHolds(@tName) = 1  exit  ok
 				_oSk_ = @aSkills[_i_][1]
 				_cAction_ = @aSkills[_i_][2]
 				if _oSk_.PreconditionHolds(@oMem) = 0
@@ -435,6 +442,11 @@ class stzPIAgent from stzObject
 		done
 		$nStzActiveAgentWorkbench = _nPrevWb_
 		$tStzCaller = _cPrevCaller_
+		# held in this cycle: a refusal in the trace, not an error that stops the agent's host
+		if StzDecoyHolds(@tName) = 1
+			@aTrace + [ :skill = "(decoy)", :decision = "refused", :verified = 0, :why = StzDecoyHoldWhy(@tName) ]
+			return _nActed_
+		ok
 		if _cErr_ != ""
 			raise(_cErr_)
 		ok

@@ -65,6 +65,10 @@ class stzAgentMemory from stzObject
 	# Learn with the caller's provenance (e.g. [ :source = "sensor-3",
 	# :confidence = 0.8 ]); :source defaults to this agent, :learnedat to now.
 	def LearnXT(pcS, pcP, pcO, paMeta)
+		# a decoy secret never becomes a fact: the agent that carries one is held (stzDecoy)
+		_cWho_ = "" + $tStzCaller
+		if _cWho_ = ""  _cWho_ = "" + @cAgent  ok
+		StzDecoyGate(_cWho_, "a fact it learned", "" + pcS + char(10) + pcP + char(10) + pcO)
 		_aMeta_ = []
 		if isList(paMeta)
 			_n_ = len(paMeta)
