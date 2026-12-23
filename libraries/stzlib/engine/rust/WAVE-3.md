@@ -184,7 +184,13 @@ answers 0 (RUST-RULESLEFT-JUNCTION-01). Run on junctions made for it, each engin
 The Rust now follows a link, enters each real folder once, and passes over what it cannot open.
 `guard/process_links.haro` holds it: 21 of 21, where the staged Rust has 3 lines wrong and the Zig 10. The frozen
 `process_guard.haro` stays 230 of 230, and a tree of 16,448 entries with no link gives the same count in the same time.
-The library's three boundary tests pass on the Rust and on the Zig: 30 of 30, 36 of 36 and 36 of 36.
+The library's three boundary tests pass on the Rust now, on the Rust shared, and on the Zig: 30 of 30, 36 of 36 and
+36 of 36. (Commit 8e2c22d89 said this of the Zig before it was true: the folder taken for the Zig held the shared Rust.
+The Zig was run after, and alone. These tests use fixed names under TEMP, so two desks cannot run them at one time.)
+
+**The rebuild.** Staging's stz_process, built alone from 8e2c22d89, passes for sharing (2026-12-23): the bytes of this
+desk's clean build, sha256 5bbd788b2e393b5a, the one library of 98 that differs from the shared engine; process_links 21
+of 21 and process_guard 230 of 230 on it.
 
 **The build e3d77d24a, shared since 2026-12-23 16:43, holds the older stz_process** (the column "staged"). It needs one
 rebuild of that group to have this. A folder

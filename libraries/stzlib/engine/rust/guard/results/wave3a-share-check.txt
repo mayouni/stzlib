@@ -13,6 +13,14 @@ The check of the staging build from stzlib e3d77d24a, 73 Rust groups and 23 Zig 
               math/tutor_math              Zig 0 0 0 0    Rust 3 0 0 0
                  math-10-01, wrong/01-forgets-the-seed: 500 unseeded coins, the promise is 255 heads;
                  the chance of exactly 255 is 3.23 per cent
+== correction, the same evening: 15 of the 706 SAME had not run. Both sides stopped alike before any assertion.
+              7 could not load doors.haro on the pinned haro, 1 needs guilib.ring,
+              2 need HARO_EXE, 5 need models or pictures (their engine is stz_neural, Zig on both).
+              Run since on the installed haro, Zig then the shared build's stz_process:
+              kernel_records 50 50, os_boundary_spawn 48 48, boundary_env 14 14, policy_diff 41 41,
+              os_boundary_install 30 30, os_boundary_shared 36 36, node_supervisor_bounded 36 36: all pass.
+              models_check 14 of 15 on both, the same lines: it asks for a model that is not installed.
+              gpu_lease ran out of time on both; stz_gpu is Zig on both. Not run: the 5, and stzTextStream_defects.
 == k-means    learning_kmeans_gpu_narrated, CPU, 20000 x 256 into 64, ms, five rounds, engines alternated:
               Zig  686 840 814 731 783    median 783
               Rust 809 998 979 1019 952   median 979
