@@ -187,6 +187,21 @@ class stzAccessibilityTree from stzObject
 		ok
 		return _a_[:name]
 
+	# Returns the text a labelled text box shows when its name says something else.
+	#
+	#   pcId       the name of the declaration
+	#   returns    the CONTENT of a TEXT whose LABEL differs from it; an empty text when the name
+	#              already says it, for a box, and for an unknown id
+	#   note       a LABEL replaces the name, and without this the words on the screen were in no
+	#              field of the tree
+	#   see        NameOf, DescriptionOf
+	def ValueOf(pcId)
+		_a_ = This.NodeOf(pcId)
+		if len(_a_) = 0
+			return ""
+		ok
+		return _a_[:value]
+
 	# Returns the sentence saying why a node exists, taken from the declaration's RATIONALE.
 	#
 	#   pcId       the name of the declaration
@@ -252,6 +267,7 @@ class stzAccessibilityTree from stzObject
 			_c_ += '"id": ' + This._Q(_d_[:id]) + ", "
 			_c_ += '"role": ' + This._Q(_d_[:role]) + ", "
 			_c_ += '"name": ' + This._Q(_d_[:name]) + ", "
+			_c_ += '"value": ' + This._Q(_d_[:value]) + ", "
 			_c_ += '"description": ' + This._Q(_d_[:description]) + ", "
 			_c_ += '"depth": ' + _d_[:depth] + ", "
 			_aB_ = _d_[:bounds]
@@ -335,6 +351,7 @@ class stzAccessibilityTree from stzObject
 			:id = pDecl[:name],
 			:role = This._RoleFor(pDecl),
 			:name = This._NameFor(pDecl),
+			:value = This._ValueFor(pDecl),
 			# THE RATIONALE, which every declaration carries because the
 			# commons made it mandatory. A description per region, for
 			# free, in a format that never set out to provide one.
@@ -410,6 +427,18 @@ class stzAccessibilityTree from stzObject
 			return ""
 		ok
 		return ring_trim(This._TextUnder(pDecl, 0))
+
+	# What a TEXT shows when its LABEL took the name. The label is the name
+	# by design, as aria-label is; the content is not thrown away with it.
+	def _ValueFor(pDecl)
+		if strcmp(pDecl[:kind], "TEXT") != 0
+			return ""
+		ok
+		_c_ = @oDoc._StrField(@oDoc._EffectiveFields(pDecl), "CONTENT", "")
+		if strcmp(_c_, This._NameFor(pDecl)) = 0
+			return ""
+		ok
+		return _c_
 
 	# The roles ARIA names from their own content.
 	def _TakesNameFromContent(pcRole)

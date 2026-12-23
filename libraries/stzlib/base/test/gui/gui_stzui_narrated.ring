@@ -298,7 +298,7 @@ DEFINE STYLE bad ( SATISFIES anything ) RATIONALE "A style may not claim an inte
 chk("the slot survives the round-trip fixpoint",
     oI.ToText() = (new stzUiDocument(oI.ToText())).ToText())
 
-# NOTHING IS RESOLVED, and that is deliberate: there is no .zui to
+# NOTHING IS RESOLVED, and that is deliberate: there is no .zane to
 # resolve against from here, and resolution stays StzZui's.
 chk("an intent nobody has defined is NOT an error",
     (new stzUiDocument('

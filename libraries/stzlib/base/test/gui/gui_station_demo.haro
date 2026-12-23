@@ -1,0 +1,50 @@
+load "../../stzBase.ring"
+
+# A live station screen on one canvas: the .panel lays out the step and the
+# verdict and reserves a box, the harness drawing fills the box, and a new
+# verdict changes two elements of the same panel. Writes two PNGs.
+# Asked by harness-vision, REQ-10 item 3 (HARNESS-REQS-01).
+#
+#     haro gui_station_demo.haro
+
+oDoc = new stzUiDocument("station.panel")
+if not oDoc.IsClean()
+	? oDoc.Report()
+	Shutdown(1)
+end
+oDoc.UseFont("C:/Windows/Fonts/segoeui.ttf")
+oPanel = oDoc.ToPanel()
+oBind = new stzUiBindings(oDoc, oPanel)
+
+oHarness = new stzHarness(SubStr(Read("../harness/h-small.harness"), Char(13), ""), "h-small.harness")
+oDrawing = new stzHarnessDrawing(oHarness)
+vSize = oDrawing.Size()
+xPixels = oDrawing.ToPixels()
+
+oBind.SetMany([ [ "step_no", "3" ], [ "steps", "5" ], [ "instruction", "lay the red wire W1, XA.1 to XB.1" ],
+	[ "harness", "H-SMALL" ], [ "verdict", "Looking for the wire..." ] ])
+ShowStation(oPanel, vSize, xPixels, "gui_station_1_looking.png")
+
+oBind.Set("verdict", "Wrong cavity: XB.2 instead of XB.1")
+oBind.SetStyle("verdict", "background-color", "#b3261e")
+ShowStation(oPanel, vSize, xPixels, "gui_station_2_verdict.png")
+
+? "picture box: " + @@(oPanel.BoxOf("picture")) + "   drawing: " + @@(vSize)
+
+func ShowStation(oPnl, vDrawn, xRgba, tFile)
+	oCanvas = new stzCanvas(oPnl.Width(), oPnl.Height())
+	oPnl.DrawInto(oCanvas)
+	vBox = oPnl.BoxOf("picture")
+	# as large as the box allows, in proportion, centred
+	fW = Float(vDrawn[1])
+	fH = Float(vDrawn[2])
+	fScale = Float(vBox[3]) / fW
+	if Float(vBox[4]) / fH < fScale
+		fScale = Float(vBox[4]) / fH
+	end
+	fX = Float(vBox[1]) + (Float(vBox[3]) - fW * fScale) / 2.0f
+	fY = Float(vBox[2]) + (Float(vBox[4]) - fH * fScale) / 2.0f
+	oCanvas.AddImage(fX, fY, fW * fScale, fH * fScale, vDrawn[1], vDrawn[2], xRgba)
+	oCanvas.ToPNG(tFile)
+	? "wrote " + tFile
+end
