@@ -20,7 +20,8 @@ The check of the staging build from stzlib e3d77d24a, 73 Rust groups and 23 Zig 
               kernel_records 50 50, os_boundary_spawn 48 48, boundary_env 14 14, policy_diff 41 41,
               os_boundary_install 30 30, os_boundary_shared 36 36, node_supervisor_bounded 36 36: all pass.
               models_check 14 of 15 on both, the same lines: it asks for a model that is not installed.
-              gpu_lease ran out of time on both; stz_gpu is Zig on both. Not run: the 5, and stzTextStream_defects.
+              gpu_lease is NOT SETTLED: stopped at 400 s on both, with 6 failures before that on the Zig side (its
+              second process wrote nothing) and none on the other; stz_gpu is Zig on both, the card was in use. Not run: the 5, and stzTextStream_defects.
 == k-means    learning_kmeans_gpu_narrated, CPU, 20000 x 256 into 64, ms, five rounds, engines alternated:
               Zig  686 840 814 731 783    median 783
               Rust 809 998 979 1019 952   median 979
