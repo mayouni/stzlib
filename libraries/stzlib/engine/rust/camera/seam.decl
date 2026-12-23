@@ -1,0 +1,23 @@
+# stz_camera -- the names the library registers with Haro, the Rust function that answers each, and their types, in the
+# order of ring_bridge_camera.zig's Reg table.
+#
+# A camera is a number from the list, 0 the test camera; an open one is generation x 16 + slot. Sizes and milliseconds
+# are i64, since the bridge takes a value outside 0..4e9 as 0 where u32 would refuse it. The automatic flag of set is a
+# number, on when it is not 0.
+#
+# name                       function                             answer
+stzenginecameratier          camera::tier()                      -> i64
+stzenginecameralasterror     camera::last_error()                -> bytes
+stzenginecamerarefresh       camera::refresh()                   -> i64
+stzenginecameracount         camera::count()                     -> i64
+stzenginecameraname          camera::name_of(i64)                -> bytes
+stzenginecameraid            camera::id_of(i64)                  -> bytes
+stzenginecameraopen          camera::open(i64, i64, i64, f64)    -> i64
+stzenginecameraclose         camera::close(i64)                  -> i64
+stzenginecameraopencount     camera::open_count()                -> i64
+stzenginecameragrab          camera::grab(i64, i64)              -> i64
+stzenginecameraframe         camera::frame(i64)                  -> list
+stzenginecameraframebytes    camera::frame_bytes(i64)            -> bytes
+stzenginecameramode          camera::mode(i64)                   -> list
+stzenginecamerasetting       camera::setting(i64, i64)           -> list
+stzenginecameraset           camera::set(i64, i64, f64, f64)     -> i64

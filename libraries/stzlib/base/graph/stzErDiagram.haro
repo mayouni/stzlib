@@ -25,8 +25,8 @@
 
 	    DIAGRAM    stzErDiagram from stzDiagram: AddEntity, AddKey,
 	               AddAttribute, AddForeignKey, Relate(from, to, kind)
-	               with kind one of :OneToMany, :ManyToOne, :OneToOne,
-	               :ManyToMany. Attributes are shown prefixed PK and FK,
+	               with kind one of :onetomany, :manytoone, :onetoone,
+	               :manytomany. Attributes are shown prefixed PK and FK,
 	               the way a schema reads them.
 
 	    RULES      three, into the one report through GovernanceFindings
@@ -49,8 +49,8 @@
 	                                      declared mandatory by one that is
 	                                      not
 
-	    PARTICIPATION  RelateXT(from, to, kind, [ :from = :Optional,
-	               :to = :Mandatory ]) says, per end, whether the entity at
+	    PARTICIPATION  RelateXT(from, to, kind, [ :from = :optional,
+	               :to = :mandatory ]) says, per end, whether the entity at
 	               that end must take part -- "an order always has a
 	               customer" is Mandatory at the customer end, "a customer
 	               may have no order" is Optional at the order end. Drawn
@@ -59,7 +59,7 @@
 	               that declares nothing draws nothing more. Where the
 	               relation is backed by a foreign key, the declaration at
 	               the key's target end is a claim about that column --
-	               AddForeignKeyXT(..., [ :Nullable = 1 ]) -- and the fourth
+	               AddForeignKeyXT(..., [ :nullable = 1 ]) -- and the fourth
 	               rule holds the two to each other.
 
 	WHAT IS SAID PLAINLY: weak entities, inheritance and Chen's diamonds
@@ -69,318 +69,318 @@
 */
 
 # the two participations, as the words the author writes
-func StzErParticipations()
+func StzErParticipations
 	return [ "optional", "mandatory" ]
-
+end
 #---------------------------------------------------------------------#
 #  THE NOTATION                                                        #
 #---------------------------------------------------------------------#
 
-func StzErNotation()
-	_o_ = StzNotation("er")
-	if _o_.Name_() = "er"  return _o_  ok
-	_o_ = new stzNotation("er")
+func StzErNotation
+	xO = stzNotation("er")
+	if xO.Name_() = "er"  return xO  end
+	xO = new stzNotation("er")
 	# A SCHEMA READS ACROSS: the tables a reader traces first are the
 	# ones a row travels between, and a left-to-right layout keeps the
 	# attribute compartments tall and the relations short
-	_o_.SetRankDir(:LeftToRight)
-	_o_.SetSplines(:ortho)
+	xO.SetRankDir(:lefttoright)
+	xO.SetSplines(:ortho)
 	# NO ARROWHEADS. A relation carries its meaning at its ends, and a
 	# head would claim a direction a schema does not have.
-	_o_.SetEdgesDirected(0)
-	_o_.AddKindXT("entity", "box", "white")
-	_o_.AddKindXT("junction", "box", "white")
-	_o_.AddKindXT("note", "note", "white")
-	StzRegisterNotation(_o_)
-	return _o_
-
+	xO.SetEdgesDirected(false)
+	xO.AddKindXT("entity", "box", "white")
+	xO.AddKindXT("junction", "box", "white")
+	xO.AddKindXT("note", "note", "white")
+	StzRegisterNotation(xO)
+	return xO
+end
 # the four cardinalities, as the words the author writes
-func StzErRelationKinds()
+func StzErRelationKinds
 	return [ "onetomany", "manytoone", "onetoone", "manytomany" ]
-
+end
 #---------------------------------------------------------------------#
 #  THE RULES                                                           #
 #---------------------------------------------------------------------#
 
-func StzErRuleSetQ()
+func StzErRuleSetQ
 	return new stzErRuleSet()
-
+end
 # TRUE when entity pcE holds a foreign key naming pcTarget
-func _ErHasFkTo(oGraph, pcE, pcTarget)
-	_aF_ = oGraph.NodeProperty(pcE, "fks")
-	if NOT isList(_aF_)  return FALSE  ok
-	for _i_ = 1 to len(_aF_)
-		if StzLower("" + _aF_[_i_][2]) = StzLower("" + pcTarget)  return TRUE  ok
-	next
-	return FALSE
-
+func _ErHasFkTo(oGraph, pxE, pxTarget)
+	xF = oGraph.NodeProperty(pxE, "fks")
+	if not IsList(xF)  return false  end
+	for i = 1 to Len(xF)
+		if StzLower(String(xF[i][2])) = StzLower(String(pxTarget))  return true  end
+	end
+	return false
+end
 # the foreign-key row [ column, target, nullable ] of pcE naming pcTarget,
 # or [] -- the reader for a rule that must know the column's nullability
-func _ErFkTo(oGraph, pcE, pcTarget)
-	_aF_ = oGraph.NodeProperty(pcE, "fks")
-	if NOT isList(_aF_)  return []  ok
-	for _i_ = 1 to len(_aF_)
-		if StzLower("" + _aF_[_i_][2]) = StzLower("" + pcTarget)  return _aF_[_i_]  ok
-	next
+func _ErFkTo(oGraph, pxE, pxTarget)
+	xF = oGraph.NodeProperty(pxE, "fks")
+	if not IsList(xF)  return []  end
+	for i = 1 to Len(xF)
+		if StzLower(String(xF[i][2])) = StzLower(String(pxTarget))  return xF[i]  end
+	end
 	return []
-
-func _ErIsEntity(oGraph, pcId)
-	return StzLower("" + oGraph.NodeProperty(pcId, "kind")) = "entity"
-
+end
+func _ErIsEntity(oGraph, pxId)
+	return StzLower(String(oGraph.NodeProperty(pxId, "kind"))) = "entity"
+end
 func _StzAddErRules(poSet)
 
 	# ENTITY HAS KEY. A table without a primary key cannot be referred to,
 	# and a diagram is a set of references.
-	_o1_ = new stzErRule("entity_has_key")
-	_o1_.SetSeverityQ("error")
-	_o1_.SetMessageQ("every entity declares a primary key")
-	_o1_.SetOrderQ(10)
-	_o1_.SetReadsQ([ "node.keys" ])
-	_o1_.GovernsQ(func oGraph {
-		_r_ = []
-		_a_ = oGraph.NodesIds()
-		for _i_ = 1 to len(_a_)
-			if _ErIsEntity(oGraph, _a_[_i_])  _r_ + ("entity:" + StzLower("" + _a_[_i_]))  ok
-		next
-		return _r_
+	oO1 = new stzErRule("entity_has_key")
+	oO1.SetSeverityQ("error")
+	oO1.SetMessageQ("every entity declares a primary key")
+	oO1.SetOrderQ(10)
+	oO1.SetReadsQ([ "node.keys" ])
+	oO1.GovernsQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if _ErIsEntity(oGraph, xA[i])  xR + ("entity:" + StzLower(String(xA[i])))  end
+		end
+		return xR
 	})
 	# a note is a node and not an entity: it has no key and owes none
-	_o1_.ExcludesQ(func oGraph {
-		_r_ = []
-		_a_ = oGraph.NodesIds()
-		for _i_ = 1 to len(_a_)
-			if NOT _ErIsEntity(oGraph, _a_[_i_])  _r_ + ("note:" + StzLower("" + _a_[_i_]))  ok
-		next
-		return _r_
+	oO1.ExcludesQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if not _ErIsEntity(oGraph, xA[i])  xR + ("note:" + StzLower(String(xA[i])))  end
+		end
+		return xR
 	})
-	_o1_.UseCheckerQ(func oGraph {
-		_aOut_ = []
-		_a_ = oGraph.NodesIds()
-		for _i_ = 1 to len(_a_)
-			if NOT _ErIsEntity(oGraph, _a_[_i_])  loop  ok
-			_aK_ = oGraph.NodeProperty(_a_[_i_], "keys")
-			if NOT isList(_aK_) or len(_aK_) = 0
-				_aOut_ + [ :where = _a_[_i_], :message = "entity '" +
-					oGraph.NodeProperty(_a_[_i_], "name") + "' has no primary key" ]
-			ok
-		next
-		return _aOut_
+	oO1.UseCheckerQ(func oGraph {
+		xOut = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if not _ErIsEntity(oGraph, xA[i])  loop  end
+			xK = oGraph.NodeProperty(xA[i], "keys")
+			if not IsList(xK) or Len(xK) = 0
+				xOut + [ [:where, xA[i]], [:message, "entity '" +
+					oGraph.NodeProperty(xA[i], "name") + "' has no primary key"] ]
+			end
+		end
+		return xOut
 	})
-	poSet.AddRule(_o1_)
+	poSet.AddRule(oO1)
 
 	# FOREIGN KEY RESOLVES. A foreign key names an entity; one that names
 	# nothing in the diagram is a typo or a table that was never drawn.
-	_o2_ = new stzErRule("foreign_key_resolves")
-	_o2_.SetSeverityQ("error")
-	_o2_.SetMessageQ("every foreign key names an entity of this diagram")
-	_o2_.SetOrderQ(11)
-	_o2_.SetReadsQ([ "node.fks" ])
-	_o2_.GovernsQ(func oGraph {
-		_r_ = []
-		_a_ = oGraph.NodesIds()
-		for _i_ = 1 to len(_a_)
-			if NOT _ErIsEntity(oGraph, _a_[_i_])  loop  ok
-			_aF_ = oGraph.NodeProperty(_a_[_i_], "fks")
-			if isList(_aF_) and len(_aF_) > 0  _r_ + ("entity:" + StzLower("" + _a_[_i_]))  ok
-		next
-		return _r_
+	oO2 = new stzErRule("foreign_key_resolves")
+	oO2.SetSeverityQ("error")
+	oO2.SetMessageQ("every foreign key names an entity of this diagram")
+	oO2.SetOrderQ(11)
+	oO2.SetReadsQ([ "node.fks" ])
+	oO2.GovernsQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if not _ErIsEntity(oGraph, xA[i])  loop  end
+			xF = oGraph.NodeProperty(xA[i], "fks")
+			if IsList(xF) and Len(xF) > 0  xR + ("entity:" + StzLower(String(xA[i])))  end
+		end
+		return xR
 	})
 	# an entity with no foreign key can resolve none: outside the rule,
 	# not passing it -- and a note, which is not an entity at all
-	_o2_.ExcludesQ(func oGraph {
-		_r_ = []
-		_a_ = oGraph.NodesIds()
-		for _i_ = 1 to len(_a_)
-			if NOT _ErIsEntity(oGraph, _a_[_i_])
-				_r_ + ("note:" + StzLower("" + _a_[_i_]))
+	oO2.ExcludesQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if not _ErIsEntity(oGraph, xA[i])
+				xR + ("note:" + StzLower(String(xA[i])))
 				loop
-			ok
-			_aF_ = oGraph.NodeProperty(_a_[_i_], "fks")
-			if NOT isList(_aF_) or len(_aF_) = 0  _r_ + ("entity:" + StzLower("" + _a_[_i_]))  ok
-		next
-		return _r_
+			end
+			xF = oGraph.NodeProperty(xA[i], "fks")
+			if not IsList(xF) or Len(xF) = 0  xR + ("entity:" + StzLower(String(xA[i])))  end
+		end
+		return xR
 	})
-	_o2_.UseCheckerQ(func oGraph {
-		_aOut_ = []
-		_a_ = oGraph.NodesIds()
-		for _i_ = 1 to len(_a_)
-			if NOT _ErIsEntity(oGraph, _a_[_i_])  loop  ok
-			_aF_ = oGraph.NodeProperty(_a_[_i_], "fks")
-			if NOT isList(_aF_)  loop  ok
-			for _k_ = 1 to len(_aF_)
-				_cT_ = "" + _aF_[_k_][2]
-				if NOT oGraph.NodeExists(_cT_) or NOT _ErIsEntity(oGraph, _cT_)
-					_aOut_ + [ :where = _a_[_i_], :message = "'" +
-						oGraph.NodeProperty(_a_[_i_], "name") + "." + _aF_[_k_][1] +
-						"' refers to '" + _cT_ + "', which is not an entity of this diagram" ]
-				ok
-			next
-		next
-		return _aOut_
+	oO2.UseCheckerQ(func oGraph {
+		xOut = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if not _ErIsEntity(oGraph, xA[i])  loop  end
+			xF = oGraph.NodeProperty(xA[i], "fks")
+			if not IsList(xF)  loop  end
+			for k = 1 to Len(xF)
+				tT = String(xF[k][2])
+				if not StzIsTrue(oGraph.NodeExists(tT)) or not _ErIsEntity(oGraph, tT)
+					xOut + [ [:where, xA[i]], [:message, "'" +
+						oGraph.NodeProperty(xA[i], "name") + "." + String(xF[k][1]) +
+						"' refers to '" + tT + "', which is not an entity of this diagram"] ]
+				end
+			end
+		end
+		return xOut
 	})
-	poSet.AddRule(_o2_)
+	poSet.AddRule(oO2)
 
 	# RELATION BACKED BY KEY. A line between two entities is a claim that
 	# a key in one refers to the other; the schema must hold that key.
-	_o3_ = new stzErRule("relation_backed_by_key")
-	_o3_.SetSeverityQ("warning")
-	_o3_.SetMessageQ("every relation is backed by a foreign key: on the many side, on either " +
+	oO3 = new stzErRule("relation_backed_by_key")
+	oO3.SetSeverityQ("warning")
+	oO3.SetMessageQ("every relation is backed by a foreign key: on the many side, on either " +
 		"side of a one-to-one, or on a junction for a many-to-many")
-	_o3_.SetOrderQ(20)
-	_o3_.SetReadsQ([ "edge.type", "node.fks" ])
-	_o3_.GovernsQ(func oGraph {
-		_r_ = []
-		_aE_ = oGraph.Edges()
-		for _i_ = 1 to len(_aE_)
-			_r_ + ("relation:" + StzLower("" + _aE_[_i_][:from]) + ">" + StzLower("" + _aE_[_i_][:to]))
-		next
-		return _r_
+	oO3.SetOrderQ(20)
+	oO3.SetReadsQ([ "edge.type", "node.fks" ])
+	oO3.GovernsQ(func oGraph {
+		xR = []
+		xE = oGraph.Edges()
+		for i = 1 to Len(xE)
+			xR + ("relation:" + StzLower(String(xE[i][:from])) + ">" + StzLower(String(xE[i][:to])))
+		end
+		return xR
 	})
 	# a node that is not an entity is joined by no relation this rule
 	# reads; it is the boundary
-	_o3_.ExcludesQ(func oGraph {
-		_r_ = []
-		_a_ = oGraph.NodesIds()
-		for _i_ = 1 to len(_a_)
-			if NOT _ErIsEntity(oGraph, _a_[_i_])  _r_ + ("note:" + StzLower("" + _a_[_i_]))  ok
-		next
-		return _r_
+	oO3.ExcludesQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if not _ErIsEntity(oGraph, xA[i])  xR + ("note:" + StzLower(String(xA[i])))  end
+		end
+		return xR
 	})
-	_o3_.UseCheckerQ(func oGraph {
-		_aOut_ = []
-		_aE_ = oGraph.Edges()
-		for _i_ = 1 to len(_aE_)
-			_cA_ = "" + _aE_[_i_][:from]
-			_cB_ = "" + _aE_[_i_][:to]
-			_cK_ = StzLower("" + oGraph.EdgeProperty(_cA_, _cB_, "type"))
-			_cNa_ = "" + oGraph.NodeProperty(_cA_, "name")
-			_cNb_ = "" + oGraph.NodeProperty(_cB_, "name")
-			if _cK_ = "onetomany"
-				if NOT _ErHasFkTo(oGraph, _cB_, _cA_)
-					_aOut_ + [ :where = _cA_ + ">" + _cB_, :message = "'" + _cNb_ +
-						"' is the many side of '" + _cNa_ + "' and holds no foreign key to it" ]
-				ok
-			but _cK_ = "manytoone"
-				if NOT _ErHasFkTo(oGraph, _cA_, _cB_)
-					_aOut_ + [ :where = _cA_ + ">" + _cB_, :message = "'" + _cNa_ +
-						"' is the many side of '" + _cNb_ + "' and holds no foreign key to it" ]
-				ok
-			but _cK_ = "onetoone"
-				if NOT _ErHasFkTo(oGraph, _cA_, _cB_) and NOT _ErHasFkTo(oGraph, _cB_, _cA_)
-					_aOut_ + [ :where = _cA_ + ">" + _cB_, :message = "'" + _cNa_ + "' and '" +
-						_cNb_ + "' are one to one and neither holds a foreign key to the other" ]
-				ok
-			but _cK_ = "manytomany"
-				_bJ_ = FALSE
-				_aN_ = oGraph.NodesIds()
-				for _j_ = 1 to len(_aN_)
-					if _ErHasFkTo(oGraph, _aN_[_j_], _cA_) and _ErHasFkTo(oGraph, _aN_[_j_], _cB_)
-						_bJ_ = TRUE
-					ok
-				next
-				if NOT _bJ_
-					_aOut_ + [ :where = _cA_ + ">" + _cB_, :message = "'" + _cNa_ + "' and '" +
-						_cNb_ + "' are many to many and no entity holds keys to both -- " +
-						"a junction is owed" ]
-				ok
-			ok
-		next
-		return _aOut_
+	oO3.UseCheckerQ(func oGraph {
+		xOut = []
+		xE = oGraph.Edges()
+		for i = 1 to Len(xE)
+			tA = String(xE[i][:from])
+			tB = String(xE[i][:to])
+			tK = StzLower(String(oGraph.EdgeProperty(tA, tB, "type")))
+			tNa = String(oGraph.NodeProperty(tA, "name"))
+			tNb = String(oGraph.NodeProperty(tB, "name"))
+			if tK = "onetomany"
+				if not StzIsTrue(_ErHasFkTo(oGraph, tB, tA))
+					xOut + [ [:where, tA + ">" + tB], [:message, "'" + tNb +
+						"' is the many side of '" + tNa + "' and holds no foreign key to it"] ]
+				end
+			elseif tK = "manytoone"
+				if not StzIsTrue(_ErHasFkTo(oGraph, tA, tB))
+					xOut + [ [:where, tA + ">" + tB], [:message, "'" + tNa +
+						"' is the many side of '" + tNb + "' and holds no foreign key to it"] ]
+				end
+			elseif tK = "onetoone"
+				if not StzIsTrue(_ErHasFkTo(oGraph, tA, tB)) and not StzIsTrue(_ErHasFkTo(oGraph, tB, tA))
+					xOut + [ [:where, tA + ">" + tB], [:message, "'" + tNa + "' and '" +
+						tNb + "' are one to one and neither holds a foreign key to the other"] ]
+				end
+			elseif tK = "manytomany"
+				bJ = false
+				xN = oGraph.NodesIds()
+				for j = 1 to Len(xN)
+					if StzIsTrue(_ErHasFkTo(oGraph, xN[j], tA)) and StzIsTrue(_ErHasFkTo(oGraph, xN[j], tB))
+						bJ = true
+					end
+				end
+				if not bJ
+					xOut + [ [:where, tA + ">" + tB], [:message, "'" + tNa + "' and '" +
+						tNb + "' are many to many and no entity holds keys to both -- " +
+						"a junction is owed"] ]
+				end
+			end
+		end
+		return xOut
 	})
-	poSet.AddRule(_o3_)
+	poSet.AddRule(oO3)
 
 	# PARTICIPATION MATCHES NULLABILITY. "An order always has a customer"
 	# is a mark on a line and a NOT NULL on a column, and the two are one
 	# claim made twice. Where a relation is backed by a foreign key, the
 	# participation declared at the key's TARGET end is held to the
 	# column: optional wants nullable, mandatory wants not.
-	_o4_ = new stzErRule("participation_matches_nullability")
-	_o4_.SetSeverityQ("warning")
-	_o4_.SetMessageQ("participation declared at a foreign key's target end agrees with " +
+	oO4 = new stzErRule("participation_matches_nullability")
+	oO4.SetSeverityQ("warning")
+	oO4.SetMessageQ("participation declared at a foreign key's target end agrees with " +
 		"the column's nullability")
-	_o4_.SetOrderQ(30)
-	_o4_.SetReadsQ([ "edge.type", "edge.frompart", "edge.topart", "node.fks" ])
-	_o4_.GovernsQ(func oGraph {
-		_r_ = []
-		_aE_ = oGraph.Edges()
-		for _i_ = 1 to len(_aE_)
-			_aB_ = _ErParticipationBacking(oGraph, "" + _aE_[_i_][:from], "" + _aE_[_i_][:to])
-			if len(_aB_) > 0
-				_r_ + ("relation:" + StzLower("" + _aE_[_i_][:from]) + ">" + StzLower("" + _aE_[_i_][:to]))
-			ok
-		next
-		return _r_
+	oO4.SetOrderQ(30)
+	oO4.SetReadsQ([ "edge.type", "edge.frompart", "edge.topart", "node.fks" ])
+	oO4.GovernsQ(func oGraph {
+		xR = []
+		xE = oGraph.Edges()
+		for i = 1 to Len(xE)
+			xB = _ErParticipationBacking(oGraph, String(xE[i][:from]), String(xE[i][:to]))
+			if Len(xB) > 0
+				xR + ("relation:" + StzLower(String(xE[i][:from])) + ">" + StzLower(String(xE[i][:to])))
+			end
+		end
+		return xR
 	})
 	# THE BOUNDARY, in three parts: a relation that declares nothing at the
 	# key's target end makes no claim to hold, a relation no key backs has
 	# nothing to hold it to -- that one is relation_backed_by_key's -- and
 	# a note, which no relation joins
-	_o4_.ExcludesQ(func oGraph {
-		_r_ = []
-		_a_ = oGraph.NodesIds()
-		for _i_ = 1 to len(_a_)
-			if NOT _ErIsEntity(oGraph, _a_[_i_])  _r_ + ("note:" + StzLower("" + _a_[_i_]))  ok
-		next
-		_aE_ = oGraph.Edges()
-		for _i_ = 1 to len(_aE_)
-			_aB_ = _ErParticipationBacking(oGraph, "" + _aE_[_i_][:from], "" + _aE_[_i_][:to])
-			if len(_aB_) = 0
-				_r_ + ("relation:" + StzLower("" + _aE_[_i_][:from]) + ">" + StzLower("" + _aE_[_i_][:to]))
-			ok
-		next
-		return _r_
+	oO4.ExcludesQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if not _ErIsEntity(oGraph, xA[i])  xR + ("note:" + StzLower(String(xA[i])))  end
+		end
+		xE = oGraph.Edges()
+		for i = 1 to Len(xE)
+			xB = _ErParticipationBacking(oGraph, String(xE[i][:from]), String(xE[i][:to]))
+			if Len(xB) = 0
+				xR + ("relation:" + StzLower(String(xE[i][:from])) + ">" + StzLower(String(xE[i][:to])))
+			end
+		end
+		return xR
 	})
-	_o4_.UseCheckerQ(func oGraph {
-		_aOut_ = []
-		_aE_ = oGraph.Edges()
-		for _i_ = 1 to len(_aE_)
-			_cA_ = "" + _aE_[_i_][:from]
-			_cB_ = "" + _aE_[_i_][:to]
-			_aB_ = _ErParticipationBacking(oGraph, _cA_, _cB_)
-			if len(_aB_) = 0  loop  ok
+	oO4.UseCheckerQ(func oGraph {
+		xOut = []
+		xE = oGraph.Edges()
+		for i = 1 to Len(xE)
+			tA = String(xE[i][:from])
+			tB = String(xE[i][:to])
+			xB = _ErParticipationBacking(oGraph, tA, tB)
+			if Len(xB) = 0  loop  end
 			# [ holder, target, column, nullable, declared ]
-			_cWant_ = "mandatory"
-			if _aB_[4] = 1  _cWant_ = "optional"  ok
-			if _aB_[5] = _cWant_  loop  ok
-			_cNull_ = "is not nullable"
-			if _aB_[4] = 1  _cNull_ = "is nullable"  ok
-			_aOut_ + [ :where = _cA_ + ">" + _cB_, :message = "the '" +
-				oGraph.NodeProperty(_aB_[2], "name") + "' end is declared " + _aB_[5] +
-				" and the key behind it, '" + oGraph.NodeProperty(_aB_[1], "name") + "." +
-				_aB_[3] + "', " + _cNull_ ]
-		next
-		return _aOut_
+			tWant = "mandatory"
+			if xB[4] = 1  tWant = "optional"  end
+			if xB[5] = tWant  loop  end
+			tNull = "is not nullable"
+			if xB[4] = 1  tNull = "is nullable"  end
+			xOut + [ [:where, tA + ">" + tB], [:message, "the '" +
+				oGraph.NodeProperty(xB[2], "name") + "' end is declared " + String(xB[5]) +
+				" and the key behind it, '" + oGraph.NodeProperty(xB[1], "name") + "." +
+				xB[3] + "', " + tNull] ]
+		end
+		return xOut
 	})
-	poSet.AddRule(_o4_)
-
+	poSet.AddRule(oO4)
+end
 # For a relation A>B: which foreign key backs it, and what participation is
 # declared at that key's target end. [ holder, target, column, nullable,
 # declared ], or [] when no key backs it or nothing is declared there.
 # A one-to-many is backed on its many side; a one-to-one on whichever side
 # holds the key; a many-to-many by no single column, so never here.
-func _ErParticipationBacking(oGraph, pcA, pcB)
-	_cK_ = StzLower("" + oGraph.EdgeProperty(pcA, pcB, "type"))
-	_cPa_ = StzLower("" + oGraph.EdgeProperty(pcA, pcB, "frompart"))
-	_cPb_ = StzLower("" + oGraph.EdgeProperty(pcA, pcB, "topart"))
-	_cHold_ = ""  _cTgt_ = ""  _cDecl_ = ""
-	if _cK_ = "onetomany"
-		_cHold_ = pcB  _cTgt_ = pcA  _cDecl_ = _cPa_
-	but _cK_ = "manytoone"
-		_cHold_ = pcA  _cTgt_ = pcB  _cDecl_ = _cPb_
-	but _cK_ = "onetoone"
-		if len(_ErFkTo(oGraph, pcA, pcB)) > 0
-			_cHold_ = pcA  _cTgt_ = pcB  _cDecl_ = _cPb_
-		but len(_ErFkTo(oGraph, pcB, pcA)) > 0
-			_cHold_ = pcB  _cTgt_ = pcA  _cDecl_ = _cPa_
-		ok
-	ok
-	if _cHold_ = "" or _cDecl_ = ""  return []  ok
-	_aF_ = _ErFkTo(oGraph, _cHold_, _cTgt_)
-	if len(_aF_) = 0  return []  ok
-	_nNull_ = 0
-	if len(_aF_) >= 3 and _aF_[3] = 1  _nNull_ = 1  ok
-	return [ _cHold_, _cTgt_, _aF_[1], _nNull_, _cDecl_ ]
-
+func _ErParticipationBacking(oGraph, pxA, pxB)
+	tK = StzLower(String(oGraph.EdgeProperty(pxA, pxB, "type")))
+	tPa = StzLower(String(oGraph.EdgeProperty(pxA, pxB, "frompart")))
+	tPb = StzLower(String(oGraph.EdgeProperty(pxA, pxB, "topart")))
+	tHold = ""  tTgt = ""  tDecl = ""
+	if tK = "onetomany"
+		tHold = pxB  tTgt = pxA  tDecl = tPa
+	elseif tK = "manytoone"
+		tHold = pxA  tTgt = pxB  tDecl = tPb
+	elseif tK = "onetoone"
+		if Len(_ErFkTo(oGraph, pxA, pxB)) > 0
+			tHold = pxA  tTgt = pxB  tDecl = tPb
+		elseif Len(_ErFkTo(oGraph, pxB, pxA)) > 0
+			tHold = pxB  tTgt = pxA  tDecl = tPa
+		end
+	end
+	if tHold = "" or tDecl = ""  return []  end
+	xF = _ErFkTo(oGraph, tHold, tTgt)
+	if Len(xF) = 0  return []  end
+	nNull = 0
+	if Len(xF) >= 3 and xF[3] = 1  nNull = 1  end
+	return [ tHold, tTgt, xF[1], nNull, tDecl ]
+end
 # CLASSES LAST, FUNCTIONS FIRST: in a Ring file everything after the first
 # `class` belongs to a class, so a func written below one becomes a method
 # of it -- StzErRuleSetQ did, and _StzAddErRules was 'not defined' when the
@@ -422,103 +422,103 @@ func _ErParticipationBacking(oGraph, pcA, pcB)
 class stzErDiagram from stzDiagram
 
 	# [ [ :id, :name, :attrs ] ] with attrs [ [ :name, :key, :fk ] ]
-	@aEntities = []
+	@vEntities = []
 	# [ [ :from, :to, :kind, :frompart, :topart ] ] -- a participation is
 	# "optional", "mandatory" or "", the last meaning nothing was declared
-	@aRelations = []
-	@aNotes = []
+	@vRelations = []
+	@vNotes = []
 
 	# Builds an empty entity-relationship diagram that reads left to right with the er notation, under a title.
 	#
-	#   pcTitle    the title of the diagram
+	#   pxTitle    the title of the diagram
 	#   returns    nothing; the object is built
 	#   note       relations are drawn undirected and with orthogonal lines
 	#   see        AddEntity, Relate
-	def init(pcTitle)
-		super.init(pcTitle)
+	def init(pxTitle)
+		super.init(pxTitle)
 		# the notation declares its edges undirected: a relation carries
 		# its meaning at its ENDS, and a head would claim a direction a
 		# schema does not have
-		This.SetNotation(StzErNotation())
-
+		this.SetNotation(StzErNotation())
+	end
 	# Declares an entity, a table drawn as a box with a name band and a compartment of attributes.
 	#
-	#   pcId       the entity's identifier, which must be new in the diagram
-	#   pcName     the name shown in the box
+	#   pxId       the entity's identifier, which must be new in the diagram
+	#   pxName     the name shown in the box
 	#   returns    the diagram itself, so calls chain
 	#   note       AddEntityQ returns the diagram too
 	#   warning    an identifier already in the diagram, in any letter case, raises error
 	#              stzErDiagram: ... is already an entity of this diagram
 	#   see        AddJunction, AddKey, Relate
 	#@ aka  -- entities and their attributes ----------------------------------
-	def AddEntity(pcId, pcName)
-		This._ErNoEntity(pcId)
-		@aEntities + [ :id = "" + pcId, :name = "" + pcName, :attrs = [] ]
-		This.AddNodeXTT(pcId, pcName, [ :type = "entity", :attributes = [] ])
-		return This
-
-		def AddEntityQ(pcId, pcName)
-			return This.AddEntity(pcId, pcName)
-
+	def AddEntity(pxId, pxName)
+		this._ErNoEntity(pxId)
+		@vEntities + [ [:id, String(pxId)], [:name, String(pxName)], [:attrs, []] ]
+		this.AddNodeXTT(pxId, pxName, [ [:type, "entity"], [:attributes, []] ])
+		return this
+	end
+		def AddEntityQ(pxId, ptName)
+			return this.AddEntity(pxId, ptName)
+		end
 	# Declares an entity drawn for a many-to-many, which is meant to hold a key to each side.
 	#
-	#   pcId       the junction's identifier, which must be new in the diagram
-	#   pcName     the name shown in the box
+	#   pxId       the junction's identifier, which must be new in the diagram
+	#   pxName     the name shown in the box
 	#   returns    the diagram itself, so calls chain
 	#   note       the rules treat a junction like any entity; only the drawing tells it apart
 	#   warning    an identifier already in the diagram raises the same error as AddEntity
 	#   see        AddEntity, AddKeyReferencing
 	#@ aka  a junction is an entity drawn for a many-to-many: it holds a foreign key to each side
-	def AddJunction(pcId, pcName)
-		This._ErNoEntity(pcId)
-		@aEntities + [ :id = "" + pcId, :name = "" + pcName, :attrs = [] ]
-		This.AddNodeXTT(pcId, pcName, [ :type = "junction", :attributes = [] ])
-		return This
-
+	def AddJunction(pxId, pxName)
+		this._ErNoEntity(pxId)
+		@vEntities + [ [:id, String(pxId)], [:name, String(pxName)], [:attrs, []] ]
+		this.AddNodeXTT(pxId, pxName, [ [:type, "junction"], [:attributes, []] ])
+		return this
+	end
 	# Adds a free note to the drawing; it is not an entity and owes no key.
 	#
-	#   pcId       the note's identifier
-	#   pcText     the text of the note
+	#   pxId       the note's identifier
+	#   ptText     the text of the note
 	#   returns    the diagram itself, so calls chain
 	#   note       the rules skip a note, and it is not in Entities()
 	#   see        AddEntity
-	def AddNote(pcId, pcText)
+	def AddNote(pxId, ptText)
 		# parenthesised: `@aNotes + "" + pcId` is two appends, the first
 		# of an empty string -- found as a phantom note in the rule graph
-		@aNotes + ("" + pcId)
-		This.AddNodeXTT(pcId, pcText, [ :type = "note" ])
-		return This
-
+		@vNotes + (String(pxId))
+		this.AddNodeXTT(pxId, ptText, [ [:type, "note"] ])
+		return this
+	end
 	# Adds a primary-key column to an entity, shown prefixed PK.
 	#
-	#   pcEntity   the identifier of an entity already added
-	#   pcAttr     the name of the column
+	#   pxEntity   the identifier of an entity already added
+	#   pxAttr     the name of the column
 	#   returns    the diagram itself, so calls chain
 	#   note       primary-key columns are listed before the others in the box
 	#   warning    an entity that was not added first raises error stzErDiagram: ... is not an
 	#              entity of this diagram -- add it first
 	#   see        AddAttribute, AddKeyReferencing, AddForeignKey
-	def AddKey(pcEntity, pcAttr)
-		This._ErAddAttr(pcEntity, pcAttr, 1, "", 0)
-		return This
-
+	def AddKey(pxEntity, pxAttr)
+		this._ErAddAttr(pxEntity, pxAttr, 1, "", 0)
+		return this
+	end
 	# Adds an ordinary column to an entity, neither key nor reference.
 	#
-	#   pcEntity   the identifier of an entity already added
-	#   pcAttr     the name of the column
+	#   pxEntity   the identifier of an entity already added
+	#   pxAttr     the name of the column
 	#   returns    the diagram itself, so calls chain
 	#   warning    an entity that was not added first raises error stzErDiagram: ... is not an
 	#              entity of this diagram -- add it first
 	#   see        AddKey, AddForeignKey
-	def AddAttribute(pcEntity, pcAttr)
-		This._ErAddAttr(pcEntity, pcAttr, 0, "", 0)
-		return This
-
+	def AddAttribute(pxEntity, pxAttr)
+		this._ErAddAttr(pxEntity, pxAttr, 0, "", 0)
+		return this
+	end
 	# Adds a column to an entity that refers to another entity, shown as FK column -> target.
 	#
-	#   pcEntity   the identifier of the entity that holds the column
-	#   pcAttr     the name of the column
-	#   pcTarget   the identifier of the entity it refers to
+	#   pxEntity   the identifier of the entity that holds the column
+	#   pxAttr     the name of the column
+	#   pxTarget   the identifier of the entity it refers to
 	#   returns    the diagram itself, so calls chain
 	#   note       AddForeignKeyXT takes a fourth option [ :Nullable = 1 ] for a column that may be
 	#              empty
@@ -526,84 +526,84 @@ class stzErDiagram from stzDiagram
 	#              entity of this diagram -- add it first; a target that is not an entity is
 	#              accepted here and reported by the rule foreign_key_resolves
 	#   see        AddKeyReferencing, Relate
-	def AddForeignKey(pcEntity, pcAttr, pcTarget)
-		This._ErAddAttr(pcEntity, pcAttr, 0, "" + pcTarget, 0)
-		return This
-
+	def AddForeignKey(pxEntity, pxAttr, pxTarget)
+		this._ErAddAttr(pxEntity, pxAttr, 0, String(pxTarget), 0)
+		return this
+	end
 	# AddForeignKeyXT(entity, column, target, [ :Nullable = 1 ]): a column
 	# that may be empty -- the schema's word for "this row need not take
 	# part", which is what an Optional participation at the target end says
-	def AddForeignKeyXT(pcEntity, pcAttr, pcTarget, paOpt)
-		_n_ = 0
-		if isList(paOpt) and HasKey(paOpt, "nullable")
-			if paOpt[:nullable] = 1  _n_ = 1  ok
-		ok
-		This._ErAddAttr(pcEntity, pcAttr, 0, "" + pcTarget, _n_)
-		return This
-
+	def AddForeignKeyXT(pxEntity, pxAttr, pxTarget, pxOpt)
+		nN = 0
+		if IsList(pxOpt) and StzIsTrue(HasKey(pxOpt, "nullable"))
+			if pxOpt[:nullable] = 1  nN = 1  end
+		end
+		this._ErAddAttr(pxEntity, pxAttr, 0, String(pxTarget), nN)
+		return this
+	end
 	# Adds a column that is both part of the primary key and a reference, as a junction holds.
 	#
-	#   pcEntity   the identifier of the entity that holds the column
-	#   pcAttr     the name of the column
-	#   pcTarget   the identifier of the entity it points at
+	#   pxEntity   the identifier of the entity that holds the column
+	#   pxAttr     the name of the column
+	#   pxTarget   the identifier of the entity it points at
 	#   returns    the diagram itself, so calls chain
 	#   note       it is shown as PK FK column -> target
 	#   warning    an entity that was not added first raises error stzErDiagram: ... is not an
 	#              entity of this diagram -- add it first
 	#   see        AddForeignKey, AddJunction
 	#@ aka  a key that is also a reference -- what a junction's columns are: the primary key of ProductTag is the pair (product_id, tag_id), and each half names the entity it points at
-	def AddKeyReferencing(pcEntity, pcAttr, pcTarget)
-		This._ErAddAttr(pcEntity, pcAttr, 1, "" + pcTarget, 0)
-		return This
-
-	def _ErAddAttr(pcEntity, pcAttr, pnKey, pcFk, pnNull)
-		_i_ = This._ErIndex(pcEntity)
-		if _i_ = 0
-			stzraise("stzErDiagram: '" + pcEntity + "' is not an entity of this diagram -- " +
+	def AddKeyReferencing(pxEntity, pxAttr, pxTarget)
+		this._ErAddAttr(pxEntity, pxAttr, 1, String(pxTarget), 0)
+		return this
+	end
+	def _ErAddAttr(pxEntity, pxAttr, pnKey, ptFk, pnNull)
+		xI = this._ErIndex(pxEntity)
+		if xI = 0
+			StzRaise("stzErDiagram: '" + String(pxEntity) + "' is not an entity of this diagram -- " +
 				"add it first.")
-		ok
-		@aEntities[_i_][:attrs] + [ :name = "" + pcAttr, :key = pnKey, :fk = pcFk, :nullable = pnNull ]
+		end
+		@vEntities[xI][:attrs] + [ [:name, String(pxAttr)], [:key, pnKey], [:fk, ptFk], [:nullable, pnNull] ]
 		# the compartment reads as a schema does: PK first, then the
 		# columns, a foreign key naming what it points at
-		_ac_ = []
-		_aA_ = @aEntities[_i_][:attrs]
-		for _k_ = 1 to len(_aA_)
-			if _aA_[_k_][:key] != 1  loop  ok
-			if _aA_[_k_][:fk] != ""
-				_ac_ + ("PK FK " + _aA_[_k_][:name] + " -> " + _aA_[_k_][:fk])
+		xAc = []
+		xA = @vEntities[xI][:attrs]
+		for k = 1 to Len(xA)
+			if xA[k][:key] != 1  loop  end
+			if not StzIsTrue(StzIsNullValue(xA[k][:fk]))
+				xAc + ("PK FK " + String(xA[k][:name]) + " -> " + String(xA[k][:fk]))
 			else
-				_ac_ + ("PK " + _aA_[_k_][:name])
-			ok
-		next
-		for _k_ = 1 to len(_aA_)
-			if _aA_[_k_][:key] = 1  loop  ok
-			if _aA_[_k_][:fk] != ""
-				_cFk_ = "FK " + _aA_[_k_][:name] + " -> " + _aA_[_k_][:fk]
-				if _aA_[_k_][:nullable] = 1  _cFk_ += " (nullable)"  ok
-				_ac_ + _cFk_
+				xAc + ("PK " + String(xA[k][:name]))
+			end
+		end
+		for k = 1 to Len(xA)
+			if xA[k][:key] = 1  loop  end
+			if not StzIsTrue(StzIsNullValue(xA[k][:fk]))
+				tFk = "FK " + String(xA[k][:name]) + " -> " + String(xA[k][:fk])
+				if xA[k][:nullable] = 1  tFk += " (nullable)"  end
+				xAc + tFk
 			else
-				_ac_ + _aA_[_k_][:name]
-			ok
-		next
-		This.SetNodeProperty(pcEntity, "attributes", _ac_)
-
-	def _ErIndex(pcId)
-		_c_ = StzLower("" + pcId)
-		for _i_ = 1 to len(@aEntities)
-			if StzLower(@aEntities[_i_][:id]) = _c_  return _i_  ok
-		next
+				xAc + xA[k][:name]
+			end
+		end
+		this.SetNodeProperty(pxEntity, "attributes", xAc)
+	end
+	def _ErIndex(pxId)
+		xC = StzLower(String(pxId))
+		for i = 1 to Len(@vEntities)
+			if StzLower(@vEntities[i][:id]) = xC  return i  end
+		end
 		return 0
-
-	def _ErNoEntity(pcId)
-		if This._ErIndex(pcId) > 0
-			stzraise("stzErDiagram: '" + pcId + "' is already an entity of this diagram.")
-		ok
-
+	end
+	def _ErNoEntity(pxId)
+		if this._ErIndex(pxId) > 0
+			StzRaise("stzErDiagram: '" + String(pxId) + "' is already an entity of this diagram.")
+		end
+	end
 	# Draws a relation between two entities with a cardinality read from the first one.
 	#
-	#   pcFrom     the identifier of the first entity
-	#   pcTo       the identifier of the second entity
-	#   pcKind     OneToMany, ManyToOne, OneToOne or ManyToMany, in any letter case
+	#   pxFrom     the identifier of the first entity
+	#   pxTo       the identifier of the second entity
+	#   pxKind     OneToMany, ManyToOne, OneToOne or ManyToMany, in any letter case
 	#   returns    the diagram itself, so calls chain
 	#   note       RelateXT takes a fourth option [ :from = :Optional, :to = :Mandatory ] for the
 	#              participation of each end
@@ -612,108 +612,108 @@ class stzErDiagram from stzDiagram
 	#              entities of this diagram
 	#   see        RelateXT, AddForeignKey, GovernanceFindings
 	#@ aka  -- relations -------------------------------------------------------
-	def Relate(pcFrom, pcTo, pcKind)
-		return This.RelateXT(pcFrom, pcTo, pcKind, [])
-
+	def Relate(pxFrom, pxTo, pxKind)
+		return this.RelateXT(pxFrom, pxTo, pxKind, [])
+	end
 	# RelateXT(from, to, kind, [ :from = :Optional | :Mandatory, :to = ... ]):
 	# the participation of the entity at each end, "must it take part".
 	# Read at the END it names, whatever the relation's kind: :to = :Optional
 	# on Customer > Order says a customer may have no order.
-	def RelateXT(pcFrom, pcTo, pcKind, paOpt)
-		_cPa_ = This._ErParticipationWord(paOpt, "from")
-		_cPb_ = This._ErParticipationWord(paOpt, "to")
-		_k_ = StzLower(ring_trim("" + pcKind))
-		_acK_ = StzErRelationKinds()
-		_bK_ = 0
-		for _i_ = 1 to len(_acK_)
-			if _acK_[_i_] = _k_  _bK_ = 1  ok
-		next
-		if _bK_ = 0
-			stzraise("stzErDiagram: '" + pcKind + "' is not a cardinality -- OneToMany, " +
+	def RelateXT(pxFrom, pxTo, pxKind, pxOpt)
+		tPa = this._ErParticipationWord(pxOpt, "from")
+		tPb = this._ErParticipationWord(pxOpt, "to")
+		xK = StzLower(ring_trim(String(pxKind)))
+		vtK = StzErRelationKinds()
+		bK = false
+		for i = 1 to Len(vtK)
+			if vtK[i] = xK  bK = true  end
+		end
+		if not bK
+			StzRaise("stzErDiagram: '" + String(pxKind) + "' is not a cardinality -- OneToMany, " +
 				"ManyToOne, OneToOne or ManyToMany.")
-		ok
-		if This._ErIndex(pcFrom) = 0 or This._ErIndex(pcTo) = 0
-			stzraise("stzErDiagram: a relation joins two entities of this diagram -- '" +
-				pcFrom + "' to '" + pcTo + "'.")
-		ok
-		@aRelations + [ :from = "" + pcFrom, :to = "" + pcTo, :kind = _k_,
-			:frompart = _cPa_, :topart = _cPb_ ]
-		This.AddEdgeXTT(pcFrom, pcTo, "", [ :relation = _k_, :frompart = _cPa_, :topart = _cPb_ ])
-		return This
-
-		def RelateQ(pcFrom, pcTo, pcKind)
-			return This.Relate(pcFrom, pcTo, pcKind)
-
-		def RelateXTQ(pcFrom, pcTo, pcKind, paOpt)
-			return This.RelateXT(pcFrom, pcTo, pcKind, paOpt)
-
+		end
+		if not StzIsTrue(this._ErIndex(pxFrom)) or not StzIsTrue(this._ErIndex(pxTo))
+			StzRaise("stzErDiagram: a relation joins two entities of this diagram -- '" +
+				String(pxFrom) + "' to '" + String(pxTo) + "'.")
+		end
+		@vRelations + [ [:from, String(pxFrom)], [:to, String(pxTo)], [:kind, xK],
+			[:frompart, tPa], [:topart, tPb] ]
+		this.AddEdgeXTT(pxFrom, pxTo, "", [ [:relation, xK], [:frompart, tPa], [:topart, tPb] ])
+		return this
+	end
+		def RelateQ(pxFrom, pxTo, pxKind)
+			return this.Relate(pxFrom, pxTo, pxKind)
+		end
+		def RelateXTQ(pxFrom, pxTo, pxKind, pxOpt)
+			return this.RelateXT(pxFrom, pxTo, pxKind, pxOpt)
+		end
 	# the participation word for one end, "" when the end declares nothing,
 	# refused by name when it is neither of the two
-	def _ErParticipationWord(paOpt, pcEnd)
-		if NOT isList(paOpt) or NOT HasKey(paOpt, pcEnd)  return ""  ok
-		_w_ = StzLower(ring_trim("" + paOpt[pcEnd]))
-		if _w_ = ""  return ""  ok
-		_acW_ = StzErParticipations()
-		for _i_ = 1 to len(_acW_)
-			if _acW_[_i_] = _w_  return _w_  ok
-		next
-		stzraise("stzErDiagram: '" + paOpt[pcEnd] + "' is not a participation -- " +
+	def _ErParticipationWord(pxOpt, pxEnd)
+		if not IsList(pxOpt) or not StzIsTrue(HasKey(pxOpt, pxEnd))  return ""  end
+		xW = StzLower(ring_trim(String(pxOpt[pxEnd])))
+		if StzIsTrue(StzIsNullValue(xW))  return ""  end
+		vtW = StzErParticipations()
+		for i = 1 to Len(vtW)
+			if vtW[i] = xW  return xW  end
+		end
+		StzRaise("stzErDiagram: '" + String(pxOpt[pxEnd]) + "' is not a participation -- " +
 			"Optional or Mandatory.")
-
+	end
 	# Returns the entities declared so far, each with its id, name and attributes.
 	#
 	#   returns    a list of hash lists with the keys id, name and attrs; notes are not in it
 	#   note       each attribute carries name, key, fk and nullable
 	#   see        Relations, AsRuleGraph
-	def Entities()
-		return @aEntities
-
+	def Entities
+		return @vEntities
+	end
 	# Returns the relations declared so far, each with its two ends, its kind and its participations.
 	#
 	#   returns    a list of hash lists with the keys from, to, kind, frompart and topart
 	#   note       the kind is stored in lower case, such as onetomany; a participation is optional,
 	#              mandatory or an empty text when nothing was declared
 	#   see        Entities, Relate
-	def Relations()
-		return @aRelations
-
+	def Relations
+		return @vRelations
+	end
 	# Returns the diagram projected onto a plain stzGraph that the rules read, with keys and foreign keys as node properties.
 	#
 	#   returns    a stzGraph with one node per entity and note, and one edge per relation
 	#   note       a second relation between the same two entities adds no second edge
 	#   see        GovernanceFindings, Entities
 	#@ aka  -- the projection the rules read ------------------------------------
-	def AsRuleGraph()
-		_oG_ = new stzGraph("er-rules")
-		for _i_ = 1 to len(@aEntities)
-			_e_ = @aEntities[_i_]
-			_oG_.AddNode(_e_[:id])
-			_oG_.SetNodeProperty(_e_[:id], "kind", "entity")
-			_oG_.SetNodeProperty(_e_[:id], "name", _e_[:name])
-			_acK_ = []
-			_aF_ = []
-			for _k_ = 1 to len(_e_[:attrs])
-				if _e_[:attrs][_k_][:key] = 1  _acK_ + _e_[:attrs][_k_][:name]  ok
-				if _e_[:attrs][_k_][:fk] != ""
-					_aF_ + [ _e_[:attrs][_k_][:name], _e_[:attrs][_k_][:fk], _e_[:attrs][_k_][:nullable] ]
-				ok
-			next
-			_oG_.SetNodeProperty(_e_[:id], "keys", _acK_)
-			_oG_.SetNodeProperty(_e_[:id], "fks", _aF_)
-		next
-		for _i_ = 1 to len(@aNotes)
-			_oG_.AddNode(@aNotes[_i_])
-			_oG_.SetNodeProperty(@aNotes[_i_], "kind", "note")
-		next
-		for _i_ = 1 to len(@aRelations)
-			_r_ = @aRelations[_i_]
-			if NOT _oG_.EdgeExists(_r_[:from], _r_[:to])
-				_oG_.AddEdgeXTT(_r_[:from], _r_[:to], _r_[:kind], [ :type = _r_[:kind],
-					:frompart = _r_[:frompart], :topart = _r_[:topart] ])
-			ok
-		next
-		return _oG_
-
+	def AsRuleGraph
+		oG = new stzGraph("er-rules")
+		for i = 1 to Len(@vEntities)
+			xE = @vEntities[i]
+			oG.AddNode(xE[:id])
+			oG.SetNodeProperty(xE[:id], "kind", "entity")
+			oG.SetNodeProperty(xE[:id], "name", xE[:name])
+			xK = []
+			xF = []
+			for k = 1 to Len(xE[:attrs])
+				if xE[:attrs][k][:key] = 1  xK + xE[:attrs][k][:name]  end
+				if not StzIsTrue(StzIsNullValue(xE[:attrs][k][:fk]))
+					xF + [ xE[:attrs][k][:name], xE[:attrs][k][:fk], xE[:attrs][k][:nullable] ]
+				end
+			end
+			oG.SetNodeProperty(xE[:id], "keys", xK)
+			oG.SetNodeProperty(xE[:id], "fks", xF)
+		end
+		for i = 1 to Len(@vNotes)
+			oG.AddNode(@vNotes[i])
+			oG.SetNodeProperty(@vNotes[i], "kind", "note")
+		end
+		for i = 1 to Len(@vRelations)
+			xR = @vRelations[i]
+			if not StzIsTrue(oG.EdgeExists(xR[:from], xR[:to]))
+				oG.AddEdgeXTT(xR[:from], xR[:to], xR[:kind], [ [:type, xR[:kind]],
+					[:frompart, xR[:frompart]], [:topart, xR[:topart]] ])
+			end
+		end
+		return oG
+	end
 	# Returns every finding of the four schema rules, such as a missing key or a relation no foreign key backs.
 	#
 	#   returns    a list of findings, each a hash list with rule, subject, where, severity and
@@ -721,9 +721,9 @@ class stzErDiagram from stzDiagram
 	#   note       CheckRules gives the same list; a many-to-many with no junction is a warning, an
 	#              entity with no key is an error
 	#   see        GovernanceIsSound, AsRuleGraph
-	def GovernanceFindings()
-		return StzErRuleSetQ().Check(This.AsRuleGraph())
-
+	def GovernanceFindings
+		return StzErRuleSetQ().Check(this.AsRuleGraph())
+	end
 	# TRUE if the schema rules report no finding of severity error.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
@@ -731,15 +731,16 @@ class stzErDiagram from stzDiagram
 	#              an entity with no key answers 0; RulesAreSound is the same call
 	#   see        GovernanceFindings
 	#@ aka  SOUND IS NO ERROR, not no finding: this schema's rules set their severity deliberately, and a warning says the picture may stand. StzFindingsAreSound is the house's one answer; GovernanceFindings() is still every finding, warnings included, for a caller who wants them.
-	def GovernanceIsSound()
-		return StzFindingsAreSound(This.GovernanceFindings())
-
-	def CheckRules()
-		return This.GovernanceFindings()
-
-	def RulesAreSound()
-		return This.GovernanceIsSound()
-
+	def GovernanceIsSound
+		return StzFindingsAreSound(this.GovernanceFindings())
+	end
+	def CheckRules
+		return this.GovernanceFindings()
+	end
+	def RulesAreSound
+		return this.GovernanceIsSound()
+end
+	end
 # Holds one rule about an entity-relationship schema, a stzGraphRule that belongs to the er domain.
 #
 # The four built-in schema rules are stzErRule objects made by stzErRuleSet: entity_has_key,
@@ -756,14 +757,15 @@ class stzErDiagram from stzDiagram
 class stzErRule from stzGraphRule
 	# Builds a schema rule with the given name, in the er domain.
 	#
-	#   pcName     the name of the rule, such as entity_has_key
+	#   pxName     the name of the rule, such as entity_has_key
 	#   returns    nothing; the object is built
 	#   note       a stzGraphRule whose domain is set to er; the four built-in schema rules are made
 	#              this way
-	def init(pcName)
-		super.init(pcName)
-		This.SetDomainQ("er")
-
+	def init(pxName)
+		super.init(pxName)
+		this.SetDomainQ("er")
+end
+	end
 # Holds the four rules a schema must keep and judges a graph made from an entity-relationship diagram.
 #
 # The set carries entity_has_key and foreign_key_resolves as errors, relation_backed_by_key and
@@ -786,7 +788,9 @@ class stzErRuleSet from stzGraphRuleSet
 	#   note       the rules are entity_has_key, foreign_key_resolves, relation_backed_by_key and
 	#              participation_matches_nullability; Check(oGraph) judges a graph made by
 	#              AsRuleGraph
-	def init()
+	def init
 		super.init("er-governance")
-		This.SetDomainQ("er")
-		_StzAddErRules(This)
+		this.SetDomainQ("er")
+		_StzAddErRules(this)
+	end
+end

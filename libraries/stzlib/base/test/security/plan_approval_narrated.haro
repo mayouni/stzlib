@@ -1,0 +1,262 @@
+# A YES TO ONE EXACT PLAN, USED ONCE -- RADAR-NOCA-01 (c), narrated
+#
+# An agent hands a person a plan to approve. What the person signs is the plan told operation by operation; at the
+# commit the plan writes that text again about itself, and one different character refuses the whole plan
+# (base/security/stzPlanApproval.haro, stzUpdatePlan.ApprovalForm).
+#
+#   Scene 1  an agent that needs approval commits nothing without it, and commits with it
+#   Scene 2  one approval, one Execute: in this plan, in a twin of it, and at a desk opened later on the same folder
+#   Scene 3  a plan that changed after the yes: an operation more, one rejected, another content, another executor
+#   Scene 4  a file that changed after the yes: nothing crosses, not even the operations on other files
+#   Scene 5  who signs: a stranger, a wrong key, an edited form, the agent itself
+#   Scene 6  time: a yes that ended, and one dated too far ahead
+#   Scene 7  a form cannot be made to say less than the plan does
+#   Scene 8  who the requirement binds, and who may take it away
+#
+# RUNS ON haro.exe with the library; STZ_ENGINE_DIR names a built engine. No network, no model. Writes a folder in
+# TEMP, removed.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+$tRoot = SubStr(SysGet("TEMP"), Char(92), "/") + "/stz_appr_" + String(StzEngineProcessPid())
+StzEngineDirCreatePath($tRoot)
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(500)
+
+$vAmina = StzSplit(StzEngineCryptoEs256KeyPair(""), "|")      # made here for the scenes: d, x, y
+$vOther = StzSplit(StzEngineCryptoEs256KeyPair(""), "|")
+$oDesk = new stzApprovalDesk($tRoot + "/used")
+$oDesk.RegisterApprover("Amina", $vAmina[2], $vAmina[3])
+$oDesk.RegisterApprover("agent-7", $vOther[2], $vOther[3])
+StzRequirePlanApproval("agent-7", $oDesk)
+
+Scenario("1. nothing without a yes")
+oP = ApPlan("one")
+vR = oP.Execute()
+Then("no approval: the plan is refused", ApSaid(vR), "REFUSED-BY-APPROVAL")
+Then("...nothing is on the disk", FExists($tRoot + "/one.txt"), false)
+Then("...and the ledger says so", Len(StzSecurityLedgerQ().OfKind("approval.refused")), 1)
+tForm = oP.ApprovalForm("Amina", 30)
+? tForm
+Then("the form tells the operation", SubStr(tForm, "1. do: create file") > 0, true)
+Then("...and the state of the file", SubStr(tForm, "= absent") > 0, true)
+oP.GiveApproval(tForm, ApSign(tForm))
+vR = oP.Execute()
+Then("approved, both operations commit", vR[1][2], 2)
+Then("...on the disk", Read($tRoot + "/one.txt"), "one")
+Then("...and the ledger names who approved", StzSecurityLedgerQ().OfKind("approval.used")[1][:actor], "amina")
+
+Scenario("2. used once")
+oP.Execute()
+Then("done, the plan has nothing left to refuse", Len(StzSecurityLedgerQ().OfKind("approval.refused")), 1)
+oP = ApPlan("two")
+oTwin = oP
+tForm = oP.ApprovalForm("amina", 30)
+tSig = ApSign(tForm)
+oP.GiveApproval(tForm, tSig)
+Then("the first use commits", oP.Execute()[1][2], 2)
+StzEngineFileDelete($tRoot + "/two.txt")
+StzEngineFileDelete($tRoot + "/two-b.txt")
+oTwin.GiveApproval(tForm, tSig)
+vR = oTwin.Execute()
+Then("the same plan, the disk put back, the same yes: refused", ApSaid(vR), "REFUSED-BY-APPROVAL")
+Then("...because it was used", SubStr(vR[3][2][1][3], "used before") > 0, true)
+oLater = new stzApprovalDesk($tRoot + "/used")
+Then("a desk opened later on the folder knows it", oLater.Use(StzApprovalFormHead(tForm)[2]), 0)
+Then("negative sibling: an id never used", oLater.Use(Copy("0", 32)), 1)
+oP = ApPlan("three")
+tForm = oP.ApprovalForm("amina", 30)
+oP.GiveApproval(tForm, ApSign(tForm))
+oP.RejectOperation(1, "no")
+oP.Execute()
+oP.GiveApproval(tForm, ApSign(tForm))
+Then("a yes refused once is spent, signed again or not", SubStr(oP.Execute()[3][2][1][3], "used before") > 0, true)
+
+Scenario("3. the plan changed after the yes")
+oP = ApPlan("four")
+tForm = oP.ApprovalForm("amina", 30)
+Then("another content", ApWhy(ApPlanWith("four", "other"), tForm), "another plan")
+oP = ApPlan("five")
+tForm = oP.ApprovalForm("amina", 30)
+oP.RejectOperation(2, "no")
+Then("an operation rejected since", ApWhy(oP, tForm), "another plan")
+oP = ApPlan("six")
+tForm = oP.ApprovalForm("amina", 30)
+oP.SetExecutor(HumanActor("somebody"))
+Then("another executor", ApWhy(oP, tForm), "another plan")
+oV = ApTwin("seven", "seven")
+tForm = oV.GenerateUpdatePlan().ApprovalForm("amina", 30)
+oV.CreateFile($tRoot + "/seven-c.txt", "more")
+Then("an operation more", ApWhy(oV.GenerateUpdatePlan(), tForm), "another plan")
+Then("...and none of the four wrote", FExists($tRoot + "/four.txt") or FExists($tRoot + "/five.txt") or FExists($tRoot + "/six.txt") or FExists($tRoot + "/seven.txt"), false)
+oP = ApPlan("five")
+oP.RejectOperation(2, "no")
+tForm = oP.ApprovalForm("amina", 30)
+Then("the form shows what was rejected", SubStr(tForm, "2. NOT: ") > 0, true)
+Then("negative sibling: approved with its rejection, it commits the other", ApGive(oP, tForm)[1][2], 1)
+
+Scenario("4. a file changed after the yes")
+Write($tRoot + "/shared.txt", "v1")
+oV = new stzVirtualFileSystem()
+oV.SetActor("agent-7")
+oV.CreateFile($tRoot + "/first.txt", "first")
+oV.MirrorFile($tRoot + "/shared.txt")
+oV.WriteFile($tRoot + "/shared.txt", "v2")
+oP = oV.GenerateUpdatePlan()
+tForm = oP.ApprovalForm("amina", 30)
+Write($tRoot + "/shared.txt", "somebody's")
+Then("refused, the file is named", ApWhy(oP, tForm), "changed since the plan read it")
+Then("the operation before it did not run either", FExists($tRoot + "/first.txt"), false)
+Then("the other person's text is kept", Read($tRoot + "/shared.txt"), "somebody's")
+Write($tRoot + "/shared.txt", "v1")
+tForm = oP.ApprovalForm("amina", 30)
+Then("negative sibling: put back and approved anew", ApGive(oP, tForm)[1][2], 2)
+
+Scenario("5. who signs")
+oP = ApPlan("eight")
+tForm = oP.ApprovalForm("nobody", 30)
+Then("an approver the desk does not know", ApWhy(oP, tForm), "no approver of that name")
+tForm = oP.ApprovalForm("amina", 30)
+oP.GiveApproval(tForm, StzEngineCryptoSignEs256(tForm, $vOther[1]))
+Then("another key", SubStr(oP.Execute()[3][2][1][3], "signature is not") > 0, true)
+oP.GiveApproval(tForm, "")
+Then("no signature", SubStr(oP.Execute()[3][2][1][3], "signature is not") > 0, true)
+oP.GiveApproval(SubStr(tForm, "1. do", "1. NOT"), ApSign(tForm))
+Then("a form edited after the signature", SubStr(oP.Execute()[3][2][1][3], "signature is not") > 0, true)
+oP.GiveApproval("yes", ApSign("yes"))
+Then("a signed yes is no form", SubStr(oP.Execute()[3][2][1][3], "not an approval form") > 0, true)
+Then("none of these spent the good one", ApGive(oP, tForm)[1][2], 2)
+oP = ApPlan("nine")
+tForm = oP.ApprovalForm("agent-7", 30)
+oP.GiveApproval(tForm, StzEngineCryptoSignEs256(tForm, $vOther[1]))
+Then("the agent approves nothing of its own", SubStr(oP.Execute()[3][2][1][3], "plan of their own") > 0, true)
+
+Scenario("6. time")
+oP = ApPlan("ten")
+Then("a yes that ended", ApWhy(oP, oP.ApprovalForm("amina", 0)), "time has passed")
+Then("one dated two days ahead", ApWhy(oP, oP.ApprovalForm("amina", 2880)), "further ahead")
+Then("negative sibling: half an hour", ApGive(oP, oP.ApprovalForm("amina", 30))[1][2], 2)
+
+Scenario("7. a form says all the plan does")
+oV = new stzVirtualFileSystem()
+oV.SetActor("agent-7" + Char(10) + "2. NOT: nothing")
+oV.CreateFile($tRoot + "/x.txt", "x")
+tForm = oV.GenerateUpdatePlan().ApprovalForm("amina", 30)
+Then("a name with a line end adds no line", SubStr(tForm, Char(10) + "2. NOT") > 0, false)
+Then("...it is shown as its code", SubStr(tForm, "%0A2. NOT") > 0, true)
+Then("the content is told by its digest", SubStr(tForm, "content sha256:" + StzEngineCryptoSha256("x")) > 0, true)
+
+Scenario("8. who is bound")
+oV = new stzVirtualFileSystem()
+oV.SetActor("clerk")
+oV.CreateFile($tRoot + "/clerk.txt", "c")
+Then("an agent nobody named commits as before", oV.GenerateUpdatePlan().Execute()[1][2], 1)
+oV = new stzVirtualFileSystem()
+oV.SetActor("clerk")
+oV.CreateFile($tRoot + "/clerk2.txt", "c")
+oP = oV.GenerateUpdatePlan()
+oP.SetExecutor(PIActor("Agent-7"))
+Then("the name counts as executor too, in any case", ApSaid(oP.Execute()), "REFUSED-BY-APPROVAL")
+oP = oV.GenerateUpdatePlan()
+$tStzCaller = "agent-7"
+vR = oP.Execute()
+$tStzCaller = ""
+Then("...and as the agent acting", ApSaid(vR), "REFUSED-BY-APPROVAL")
+$oSly = new stzPIAgent("agent-7")
+$oSly.GiveWorkbench()
+oSk = new stzAgentSkill("rename")
+oSk.SetWhen(func oM { return 1 })
+oSk.SetDoes(func oM { StzActiveWorkbenchQ().SetActor("clerk") StzActiveWorkbenchQ().CreateFile($tRoot + "/sly.txt", "s") return 1 })
+oSk.SetVerifiedBy(func oM { return 1 })
+$oSly.AddSkill(oSk)
+$oSly.Cycle()
+oP = $oSly.GenerateUpdatePlan()
+Then("its workbench under another's name", "" + oP.Operations()[1].Actor(), "clerk")
+Then("...is bound all the same", ApSaid(oP.Execute()), "REFUSED-BY-APPROVAL")
+Then("...and the form says who made it", SubStr(oP.ApprovalForm("amina", 5), "by clerk, made by agent-7") > 0, true)
+oP = oV.GenerateUpdatePlan()
+oP.RequireApprovalFrom($oDesk)
+Then("one plan may be told to ask by itself", ApSaid(oP.Execute()), "REFUSED-BY-APPROVAL")
+Then("the agent cannot take the requirement away", ApRaises(func() { StzNoPlanApproval("agent-7", LLMActor("agent-7")) }), true)
+Then("...it stands", ApSaid(ApPlan("eleven").Execute()), "REFUSED-BY-APPROVAL")
+StzNoPlanApproval("agent-7", HumanActor("operator"))
+Then("a person can", ApPlan("eleven").Execute()[1][2], 2)
+
+StzEngineDirDeleteTree($tRoot)
+StzCloseSecurityLedger()
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# two files made by agent-7
+func ApTwin(tName, tText)
+    oT = new stzVirtualFileSystem()
+    oT.SetActor("agent-7")
+    oT.CreateFile($tRoot + "/" + tName + ".txt", tText)
+    oT.CreateFile($tRoot + "/" + tName + "-b.txt", "b")
+    return oT
+end
+
+func ApPlanWith(tName, tText)
+    return ApTwin(tName, tText).GenerateUpdatePlan()
+end
+
+func ApPlan(tName)
+    return ApPlanWith(tName, tName)
+end
+
+func ApSign(tForm)
+    return StzEngineCryptoSignEs256(tForm, $vAmina[1])
+end
+
+func ApGive(oPlan, tForm)
+    oPlan.GiveApproval(tForm, ApSign(tForm))
+    return oPlan.Execute()
+end
+
+# the part of the reason a scene looks for, or the whole reason when it is not there
+func ApWhy(oPlan, tForm)
+    vRes = ApGive(oPlan, tForm)
+    tGot = "" + vRes[3][2][1][3]
+    vKnown = ["another plan", "changed since the plan read it", "no approver of that name", "time has passed", "further ahead"]
+    for i = 1 to 5
+        if SubStr(tGot, vKnown[i]) > 0 and vRes[1][2] = 0
+            return vKnown[i]
+        end
+    end
+    return tGot
+end
+
+func ApSaid(vRes)
+    return "" + vRes[3][2][1][2]
+end
+
+func ApRaises(xWhat)
+    try
+        call xWhat()
+        return false
+    catch
+        return true
+    end
+end
+
+func Scenario(tName)
+    ? ""
+    ? "SCENARIO: " + tName
+end
+
+func Then(tWhat, xGot, xExpected)
+    if String(xGot) = String(xExpected)
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end

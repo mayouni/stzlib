@@ -384,6 +384,13 @@ class stzLLMFunction from stzObject
 		tPrompt = this._EffectivePrompt(ptInput)
 		tKey = StzEngineCryptoSha256(@tName + "|" + @tOutType + "|" + tPrompt)
 
+		# a decoy secret goes to no model, and none is taken from one (stzDecoy)
+		tWho = "" + $tStzCaller
+		if tWho = ""
+			tWho = @tName
+		end
+		StzDecoyGate(tWho, "a model's prompt", tPrompt)
+
 		# memo hit: deterministic, free
 		if StzIsTrue(HasKey(@vCache, tKey))
 			@tWhy = "memoized (content hash " + StzLeft(tKey, 12) +
@@ -412,6 +419,7 @@ class stzLLMFunction from stzObject
 			else
 				tRaw = this._AskModel(tPrompt, nTry)
 			end
+			StzDecoyGate(tWho, "a model's answer", "" + tRaw)
 			xVal = this._Validate(tRaw)
 			if xVal[1] = 1
 				@vCache[tKey] = xVal[2]

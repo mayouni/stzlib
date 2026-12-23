@@ -1,0 +1,352 @@
+#================================================================#
+#  STZORGRULE / STZORGRULESET -- org governance over the projection #
+#================================================================#
+
+/*--- Compliance rules over an org chart's graph (graph-rules plan, phase 2b)
+
+Phase 2 unified stzOrgChart's SOX/GDPR/... compliance stubs as rule sets but
+left them EMPTY, because an stzOrgChart is a POSITIONS model, not a graph. Phase
+2b gives it a projection (stzOrgChart.AsRuleGraph -- positions to nodes,
+reportsTo to "supervises" edges, level/department/roles to node properties) and
+these rules over it.
+
+TWO honest tiers:
+
+  UNIVERSAL org-integrity (every compliance base carries these -- broken
+  reporting is a problem under any regime):
+    no-self-report       -- a position that reports to itself
+    no-cyclic-reporting  -- a reporting cycle (A -> B -> A)
+    no-orphan-position   -- a non-executive position with no supervisor
+    span-of-control      -- a supervisor with too many direct reports
+
+  ONE regime exemplar, clearly illustrative (SOX):
+    separation-of-duties -- a position holding conflicting roles (approver AND
+                            executor -- the classic maker/checker control).
+
+Faithful per-regime coverage (GDPR data-owner rules, HIPAA access rules, ...) is
+DOMAIN-SPECIFICATION work, not fabricated here. The mechanism is real and the
+SOX exemplar shows the shape; the other bases carry the universal tier and are
+ready for their specifics.
+*/
+
+func StzOrgRuleQ(ptName)
+	return new stzOrgRule(ptName)
+end
+func StzOrgRuleSetQ
+	return new stzOrgRuleSet()
+end
+# Add the universal org-integrity rules to any rule set (so every compliance
+# base -- stzRuleBase and its subclasses -- carries them).
+func _StzAddUniversalOrgRules(poSet)
+	# no-self-report (error) -- reportsTo points at the position's own id.
+	oSelf = new stzOrgRule("no-self-report")
+	oSelf.SetSeverityQ("error")
+	oSelf.SetMessageQ("a position must not report to itself")
+	# A position that names a supervisor at all. One with no reportsTo
+	# cannot report to itself, so it is outside this rule rather than
+	# passing it -- a distinction nothing could previously express.
+	oSelf.SetOrderQ(10)
+	oSelf.SetReadsQ([ "node.reportsTo" ])
+	oSelf.GovernsQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if StzTrim(String(oGraph.NodeProperty(xA[i], "reportsTo"))) = ""
+				loop
+			end
+			xR + ("position:" + StzLower(String(xA[i])))
+		end
+		return xR
+	})
+	oSelf.ExcludesQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if StzTrim(String(oGraph.NodeProperty(xA[i], "reportsTo"))) != ""
+				loop
+			end
+			xR + ("position:" + StzLower(String(xA[i])))
+		end
+		return xR
+	})
+	oSelf.UseCheckerQ(func oGraph {
+		xOut = []
+		xIds = oGraph.NodesIds()
+		nN = Len(xIds)
+		for i = 1 to nN
+			if StzLower(String(oGraph.NodeProperty(xIds[i], "reportsTo"))) = StzLower(String(xIds[i]))
+				xOut + [ [:where, xIds[i]], [:message, "position '" + String(xIds[i]) + "' reports to itself"] ]
+			end
+		end
+		return xOut
+	})
+	poSet.AddRule(oSelf)
+
+	# no-cyclic-reporting (error) -- a MULTI-node reporting cycle (self-loops are
+	# the rule above). A position that can reach itself through supervises edges.
+	oCyc = new stzOrgRule("no-cyclic-reporting")
+	oCyc.SetSeverityQ("error")
+	oCyc.SetMessageQ("the reporting structure must be acyclic")
+	# THE BOUNDARY THIS RULE ALREADY KNEW AND NEVER STATED. Its checker
+	# carries the comment "a self-loop -- no-self-report owns it" and
+	# then loops past them, so the exclusion was real, deliberate, and
+	# invisible to everything outside the closure. Declared, it becomes a
+	# precedence two people can read.
+	oCyc.SetOrderQ(20)
+	oCyc.SetReadsQ([ "node.reportsTo", "graph.reachability" ])
+	oCyc.GovernsQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if StzLower(String(oGraph.NodeProperty(xA[i], "reportsTo"))) =
+			   StzLower(String(xA[i]))  loop  end
+			if oGraph.OutDegree(xA[i]) = 0  loop  end
+			xR + ("position:" + StzLower(String(xA[i])))
+		end
+		return xR
+	})
+	oCyc.ExcludesQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if StzLower(String(oGraph.NodeProperty(xA[i], "reportsTo"))) =
+			   StzLower(String(xA[i]))
+				xR + ("position:" + StzLower(String(xA[i])))
+			end
+		end
+		return xR
+	})
+	oCyc.UseCheckerQ(func oGraph {
+		xOut = []
+		xIds = oGraph.NodesIds()
+		nN = Len(xIds)
+		for i = 1 to nN
+			xId = xIds[i]
+			if StzLower(String(oGraph.NodeProperty(xId, "reportsTo"))) = StzLower(String(xId))
+				loop     # a self-loop -- no-self-report owns it
+			end
+			# a cycle of length >= 1: some direct report can reach _id_ again.
+			# (PathExists(A,A) is reflexively true, so check via successors.)
+			xRep = oGraph.Neighbors(xId)
+			nR = Len(xRep)
+			for k = 1 to nR
+				if StzIsTrue(oGraph.PathExists(xRep[k], xId))
+					xOut + [ [:where, xId], [:message, "position '" + String(xId) + "' is in a reporting cycle"] ]
+					exit
+				end
+			end
+		end
+		return xOut
+	})
+	poSet.AddRule(oCyc)
+
+	# no-orphan-position (warning) -- a non-executive position with no supervisor
+	# (no incoming supervises edge). An executive/root legitimately has none.
+	oOrph = new stzOrgRule("no-orphan-position")
+	oOrph.SetSeverityQ("warning")
+	oOrph.SetMessageQ("a non-executive position must have a supervisor")
+	# An executive legitimately has no supervisor, which is why the
+	# checker tests the level before the in-degree. That test IS the
+	# scope, and it was buried in the judgement.
+	oOrph.SetOrderQ(30)
+	oOrph.SetReadsQ([ "node.level", "graph.indegree" ])
+	oOrph.GovernsQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if StzLower(String(oGraph.NodeProperty(xA[i], "level"))) =
+			   "executive"  loop  end
+			xR + ("position:" + StzLower(String(xA[i])))
+		end
+		return xR
+	})
+	oOrph.ExcludesQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if StzLower(String(oGraph.NodeProperty(xA[i], "level"))) =
+			   "executive"
+				xR + ("position:" + StzLower(String(xA[i])))
+			end
+		end
+		return xR
+	})
+	oOrph.UseCheckerQ(func oGraph {
+		xOut = []
+		xIds = oGraph.NodesIds()
+		nN = Len(xIds)
+		for i = 1 to nN
+			xId = xIds[i]
+			if StzLower(String(oGraph.NodeProperty(xId, "level"))) != "executive"
+				if oGraph.InDegree(xId) = 0
+					xOut + [ [:where, xId], [:message, "position '" + String(xId) +
+						"' has no supervisor -- a broken reporting line"] ]
+				end
+			end
+		end
+		return xOut
+	})
+	poSet.AddRule(oOrph)
+
+	# span-of-control (warning) -- a supervisor with more than 8 direct reports.
+	oSpan = new stzOrgRule("span-of-control")
+	oSpan.SetSeverityQ("warning")
+	oSpan.SetMessageQ("a supervisor should not have an excessive span of control")
+	# Only a supervisor has a span. A position with no direct reports is
+	# not passing this rule -- it is outside it, and reporting the two as
+	# the same thing is what makes a coverage figure meaningless.
+	oSpan.SetOrderQ(40)
+	oSpan.SetReadsQ([ "graph.outdegree" ])
+	oSpan.GovernsQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if oGraph.OutDegree(xA[i]) = 0  loop  end
+			xR + ("position:" + StzLower(String(xA[i])))
+		end
+		return xR
+	})
+	oSpan.ExcludesQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if oGraph.OutDegree(xA[i]) > 0  loop  end
+			xR + ("position:" + StzLower(String(xA[i])))
+		end
+		return xR
+	})
+	oSpan.UseCheckerQ(func oGraph {
+		xOut = []
+		xIds = oGraph.NodesIds()
+		nN = Len(xIds)
+		for i = 1 to nN
+			xId = xIds[i]
+			nRep = oGraph.OutDegree(xId)
+			if nRep > 8
+				xOut + [ [:where, xId], [:message, "position '" + String(xId) + "' has " + String(nRep) +
+					" direct reports (> 8) -- excessive span of control"] ]
+			end
+		end
+		return xOut
+	})
+	poSet.AddRule(oSpan)
+	return poSet
+end
+# Add the SOX separation-of-duties exemplar: a position holding two conflicting
+# roles (approver AND executor -- maker/checker). Illustrative, not certified.
+func StzAddSODRule(poSet)
+	oSOD = new stzOrgRule("separation-of-duties")
+	oSOD.SetSeverityQ("error")
+	oSOD.SetMessageQ("a position must not hold conflicting duties (approver AND executor)")
+	# A position that carries a roles list at all. One with no roles
+	# cannot hold two conflicting ones, and counting it as compliant
+	# overstates what this rule has actually inspected -- which for a
+	# control that exists to be audited is the difference that matters.
+	oSOD.SetOrderQ(50)
+	oSOD.SetReadsQ([ "node.roles" ])
+	oSOD.GovernsQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if not IsList(oGraph.NodeProperty(xA[i], "roles"))  loop  end
+			if Len(oGraph.NodeProperty(xA[i], "roles")) = 0  loop  end
+			xR + ("position:" + StzLower(String(xA[i])))
+		end
+		return xR
+	})
+	oSOD.ExcludesQ(func oGraph {
+		xR = []
+		xA = oGraph.NodesIds()
+		for i = 1 to Len(xA)
+			if IsList(oGraph.NodeProperty(xA[i], "roles")) and
+			   Len(oGraph.NodeProperty(xA[i], "roles")) > 0  loop  end
+			xR + ("position:" + StzLower(String(xA[i])))
+		end
+		return xR
+	})
+	oSOD.UseCheckerQ(func oGraph {
+		xOut = []
+		xIds = oGraph.NodesIds()
+		nN = Len(xIds)
+		for i = 1 to nN
+			xId = xIds[i]
+			xRoles = oGraph.NodeProperty(xId, "roles")
+			if StzIsTrue(_StzRolesConflict(xRoles))
+				xOut + [ [:where, xId], [:message, "position '" + String(xId) +
+					"' holds both approver and executor roles -- separation-of-duties violation"] ]
+			end
+		end
+		return xOut
+	})
+	poSet.AddRule(oSOD)
+	return poSet
+end
+# TRUE when a roles list holds BOTH an approver-like and an executor-like role.
+func _StzRolesConflict(pxRoles)
+	if not IsList(pxRoles)
+		return 0
+	end
+	bApprove = false
+	bExecute = false
+	nN = Len(pxRoles)
+	for i = 1 to nN
+		xR = StzLower(String(pxRoles[i]))
+		if StzFindFirst("approv", xR) > 0  bApprove = true  end
+		if StzFindFirst("execut", xR) > 0  bExecute = true  end
+	end
+	return bApprove and bExecute
+end
+
+# Holds one rule about an organisation chart, a stzGraphRule that belongs to the orgchart domain.
+#
+# The four universal rules of stzOrgRuleSet are stzOrgRule objects: no-self-report, no-cyclic-
+# reporting, no-orphan-position and span-of-control. Build one yourself with a name, set its
+# severity, message and checker like any stzGraphRule, and add it to a stzOrgRuleSet or to a
+# compliance base.
+#
+#   receiver   o1 = new stzOrgRule("every_head_named")
+#   example    ? o1.Name()
+#              #--> every_head_named
+#              ? o1.Domain()
+#              #--> orgchart
+#   see        stzGraphRule, stzOrgRuleSet, stzOrgChart
+class stzOrgRule from stzGraphRule
+	# Builds an organisation rule with the given name, in the orgchart domain.
+	#
+	#   pxName     the name of the rule, such as no-self-report
+	#   returns    nothing; the object is built
+	#   note       a stzGraphRule whose domain is set to orgchart; the four universal org rules are
+	#              made this way
+	def init(pxName)
+		super.init(pxName)
+		this.SetDomainQ("orgchart")
+	end
+end
+# Holds the four universal rules an organisation chart must keep, as the set an org chart judges itself with.
+#
+# The set carries no-self-report and no-cyclic-reporting as errors, and no-orphan-position and span-
+# of-control as warnings, in the org-governance set of the orgchart domain. The compliance bases in
+# stzOrgChart carry the same universal tier. Use the set directly to add a rule of your own before
+# checking a graph.
+#
+#   receiver   o1 = new stzOrgRuleSet()
+#   example    ? o1.Name()
+#              #--> org-governance
+#              ? o1.Domain()
+#              #--> orgchart
+#              ? len(o1.Rules())
+#              #--> 4
+#   see        stzOrgChart, stzOrgRule, stzGraphRuleSet
+class stzOrgRuleSet from stzGraphRuleSet
+	# Builds the set of the four universal organisation rules, in the org-governance set.
+	#
+	#   returns    nothing; the object is built
+	#   note       the rules are no-self-report and no-cyclic-reporting as errors, and no-orphan-
+	#              position and span-of-control as warnings; it is the set stzOrgChart judges its
+	#              own graph with
+	def init
+		super.init("org-governance")
+		this.SetDomainQ("orgchart")
+		_StzAddUniversalOrgRules(this)
+	end
+end

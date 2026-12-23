@@ -1,7 +1,7 @@
 load "../../stzBase.ring"
 load "../_narrated.ring"
 
-# stzGridNav (base/graph/stzGridNav.ring) -- the five register rows, and everything the broken constructor was
+# stzGridNav (base/graph/stzGridNav.haro) -- the five register rows, and everything the broken constructor was
 # hiding behind them, run on grids whose answers were worked out by hand BEFORE the code was run.
 #
 # Cells are counted from 0, as the class and the engine count them. On the 3 by 4 grid (rows 0..2, columns 0..3):
@@ -234,13 +234,13 @@ Scenario("Moves (MoveUp, MoveDown, MoveLeft, MoveRight, MoveDirection)")
 	Then("2 is left", Pos(g), "1,1")
 	g.MoveDirection(3)
 	Then("3 is right", Pos(g), "1,2")
-	g.MoveDirection($STZ_GRID_DOWN)
+	g.MoveDirection($iSTZ_GRID_DOWN)
 	Then("the class constant for down moves down", Pos(g), "2,2")
-	g.MoveDirection($STZ_GRID_LEFT)
+	g.MoveDirection($iSTZ_GRID_LEFT)
 	Then("the class constant for left moves left", Pos(g), "2,1")
-	g.MoveDirection($STZ_GRID_UP)
+	g.MoveDirection($iSTZ_GRID_UP)
 	Then("the class constant for up moves up", Pos(g), "1,1")
-	g.MoveDirection($STZ_GRID_RIGHT)
+	g.MoveDirection($iSTZ_GRID_RIGHT)
 	Then("the class constant for right moves right", Pos(g), "1,2")
 
 	Given("a direction that is none of the four")

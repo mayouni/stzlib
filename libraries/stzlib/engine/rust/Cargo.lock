@@ -115,6 +115,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_camera"
+version = "0.1.0"
+dependencies = [
+ "stz_bridgegen",
+ "stz_seam",
+]
+
+[[package]]
 name = "stz_cbuild"
 version = "0.1.0"
 

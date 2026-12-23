@@ -123,6 +123,21 @@ stzenginecachesize	ring_bridge_cache.zig	scalar		num
 stzenginecachehitcount	ring_bridge_cache.zig	scalar		num
 stzenginecachemisscount	ring_bridge_cache.zig	scalar		num
 stzenginecachehitrate	ring_bridge_cache.zig	scalar		num
+stzenginecameratier	ring_bridge_camera.zig	scalar		num
+stzenginecameralasterror	ring_bridge_camera.zig	scalar		text
+stzenginecamerarefresh	ring_bridge_camera.zig	scalar		num
+stzenginecameracount	ring_bridge_camera.zig	scalar		num
+stzenginecameraname	ring_bridge_camera.zig	scalar	via id	text
+stzenginecameraid	ring_bridge_camera.zig	scalar	via id	text
+stzenginecameraopen	ring_bridge_camera.zig	scalar	via id,via u,via u,num	num
+stzenginecameraclose	ring_bridge_camera.zig	scalar	via id	num
+stzenginecameraopencount	ring_bridge_camera.zig	scalar		num
+stzenginecameragrab	ring_bridge_camera.zig	scalar	via id,via u	num
+stzenginecameraframe	ring_bridge_camera.zig	list	via id	num
+stzenginecameraframebytes	ring_bridge_camera.zig	scalar	via id	text
+stzenginecameramode	ring_bridge_camera.zig	list	via id	num
+stzenginecamerasetting	ring_bridge_camera.zig	list	via id,via id	num
+stzenginecameraset	ring_bridge_camera.zig	scalar	via id,via id,num,num	num
 stzengine_ccode_type_name	ring_bridge_ccode.zig	scalar	num	text
 stzengine_ccode_sizeof	ring_bridge_ccode.zig	scalar	num	num
 stzengine_ccode_is_keyword	ring_bridge_ccode.zig	scalar	text	num

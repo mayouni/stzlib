@@ -477,25 +477,25 @@ ok
 load "geo/stzGeoEllipsoid.ring"
 load "geo/stzGeoProcess.ring"
 load "geo/stzGeoMany.haro"
-    load "graph/stzOrgChart.ring"
+    load "graph/stzOrgChart.haro"
     # org-governance rules over the org chart's graph projection (phase 2b):
     # the compliance bases carry these -- loaded after stzOrgChart (its bases
     # call the loaders at runtime)
-    load "graph/stzOrgRule.ring"
+    load "graph/stzOrgRule.haro"
     # an entity-relationship diagram: a schema with a picture, its rules
     # about keys (DN15)
-    load "graph/stzErDiagram.ring"
-    load "graph/stzPetriNet.ring"
-    load "graph/stzFaultTree.ring"
-    load "graph/stzFamilyTree.ring"
+    load "graph/stzErDiagram.haro"
+    load "graph/stzPetriNet.haro"
+    load "graph/stzFaultTree.haro"
+    load "graph/stzFamilyTree.haro"
     # a network topology is devices, links, subnets and addresses (DN21)
-    load "graph/stzNetworkDiagram.ring"
+    load "graph/stzNetworkDiagram.haro"
 
-    load "graph/stzWorkflow.ring"
+    load "graph/stzWorkflow.haro"
 
     # BPMN drawing, straight to SVG -- the first renderer here that needs no
     # graphviz. Implements the versioned BPMN layout law; see the file header.
-    load "graph/stzBpmnDiagram.ring"
+    load "graph/stzBpmnDiagram.haro"
 
 # Loading files related to the ENGINE WRAPPER modules
 
@@ -516,7 +516,7 @@ load "geo/stzGeoMany.haro"
     # stzRequestSigner moved to base/security/ (HMAC request signing is a
     # security primitive); loaded in the security block.
     load "common/stzTraceContext.haro"
-    load "graph/stzGridNav.ring"
+    load "graph/stzGridNav.haro"
 
 # Loading files related to the VISUAL module
 
@@ -658,9 +658,11 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "security/stzBrokerDoor.haro"         # a bounded node asks; its supervisor's broker calls (R20, AGENTBOUND-01 a)
     load "security/stzPiaCheck.haro"           # what a .pia agent file says, judged at load (PIACHECK-01)
     load "security/stzRealPath.haro"           # a path confined to a folder by identity: links and junctions followed (GATESW49-01 b)
+    load "security/stzDecoy.haro"              # secrets that open nothing and end the run that reads one (RADAR-DECOY-01)
     load "security/stzSkillCheck.haro"         # an agent skill folder read before an agent loads it (AGENTACCESS-01 (2))
     # security/stzNodeBoundary.haro (a node's OS boundary installed and removed, OSBOUNDARY B2) is NOT loaded here: the
     # program that installs loads it, and it loads Haro's doors.haro, which a node inside its boundary cannot read
+    load "security/stzPlanApproval.haro"       # a person's yes to one exact plan, used once (RADAR-NOCA-01 (c))
     load "security/stzFederationAdmission.haro"  # a host admitted for what it runs (RADAR-FEDERATION-ADMIT-01)
     load "security/stzKernelRecords.haro"      # the kernel's CVE records brought to the folder harb reads (ONEHOUR-B2-FEED)
     load "security/stzSignature.haro"          # a text signed with a named key, verified with the public key alone (FOUNDRY-SIGN-01)

@@ -23,7 +23,7 @@
 # deleted the only thing that can say whether a BPMN picture is lawful.
 #
 # ONE THING TO KNOW BEFORE FEEDING IT. It reads Steps(), and stzWorkflow
-# carries TWO collections -- @aSteps for the process vocabulary and
+# carries TWO collections -- @vSteps for the process vocabulary and
 # @aStates for the state-machine one. A workflow built with AddStateXTT
 # leaves Steps() empty, EntryStep() answers "", and the digest comes back
 # with a header and no records. That is not a failure; it is the wrong
@@ -76,7 +76,7 @@
 
 func StzBpmnDiagramQ(poWorkflow)
 	return new stzBpmnDiagram(poWorkflow)
-
+end
 # Lays a stzWorkflow out by the BPMN layout law and emits the conformance digest that two implementations are held to.
 #
 # It no longer draws: the shared renderer does that. What it keeps is the law, a column, a row and
@@ -101,20 +101,20 @@ func StzBpmnDiagramQ(poWorkflow)
 #   see        stzWorkflow, stzDiagram
 class stzBpmnDiagram from stzObject
 
-	@oWf = NULL
+	@oWf = ""
 
-	@aEndings = []      # [ name, kind(:terminal|:suspension), outcome ]
-	@aResumes = []      # [ endingName, targetStep ]
+	@vEndings = []      # [ name, kind(:terminal|:suspension), outcome ]
+	@vResumes = []      # [ endingName, targetStep ]
 
 	# the placed model (law sections 3-5)
-	@aCol = []  @aRow = []
-	@aPlaced = []       # [ name, kind, col, row ]
-	@aStubs  = []       # [ id, name, kind, outcome, col, row ]
-	@aArrows = []       # [ from, label, toId, exceptional, class ]
+	@vCol = []  @xRow = []
+	@vPlaced = []       # [ name, kind, col, row ]
+	@vStubs  = []       # [ id, name, kind, outcome, col, row ]
+	@vArrows = []       # [ from, label, toId, exceptional, class ]
 
 	@nMaxCol = 1  @nMaxRow = 0  @nRet = 0
-	@bLaidOut = FALSE
-	@aArrCount = []     # arrivals counted per ending, for L8's suffixing
+	@bLaidOut = false
+	@vArrCount = []     # arrivals counted per ending, for L8's suffixing
 
 	# Builds a BPMN layout over a stzWorkflow, with no endings marked yet.
 	#
@@ -125,41 +125,41 @@ class stzBpmnDiagram from stzObject
 	#   see          MarkEnding, LayoutDigest
 	def init(poWorkflow)
 		@oWf = poWorkflow
-
+	end
 	#-----------------#
 	#  DECLARATIONS   #
 	#-----------------#
 
 	# Declares a step to be a process ending, drawn as a marker instead of a node.
 	#
-	#   pcName      the id of the step that ends the process
-	#   pcKind      terminal or suspension, case ignored
-	#   pcOutcome   the outcome label such as success or fail, case ignored
+	#   ptName      the id of the step that ends the process
+	#   pxKind      terminal or suspension, case ignored
+	#   pxOutcome   the outcome label such as success or fail, case ignored
 	#   returns     nothing; the ending is recorded. MarkEndingQ returns the diagram for chaining
 	#   note        the kind and outcome are stored in lower case; marking a name again adds a
 	#               second record and the first one is the one read back
 	#   see         MarkResume, IsEnding, EndingKind
-	def MarkEnding(pcName, pcKind, pcOutcome)
-		@aEndings + [pcName, StzLower("" + pcKind), StzLower("" + pcOutcome)]
-		@bLaidOut = FALSE
-
-		def MarkEndingQ(pcName, pcKind, pcOutcome)
-			This.MarkEnding(pcName, pcKind, pcOutcome)
-			return This
-
+	def MarkEnding(ptName, pxKind, pxOutcome)
+		@vEndings + [ptName, StzLower(String(pxKind)), StzLower(String(pxOutcome))]
+		@bLaidOut = false
+	end
+		def MarkEndingQ(ptName, pxKind, pxOutcome)
+			this.MarkEnding(ptName, pxKind, pxOutcome)
+			return this
+		end
 	# Declares that a suspension ending re-enters the process at a step.
 	#
-	#   pcEnding       the name of a suspension ending
-	#   pcTargetStep   the step where the process resumes
+	#   ptEnding       the name of a suspension ending
+	#   ptTargetStep   the step where the process resumes
 	#   returns        nothing; the resume is recorded
 	#   note           the return arrow only appears in the layout when some step arrives at that
 	#                  ending
 	#   see            MarkEnding, LayoutDigest
 	#@ aka  A suspension that re-enters the process at a step (law L10)
-	def MarkResume(pcEnding, pcTargetStep)
-		@aResumes + [pcEnding, pcTargetStep]
-		@bLaidOut = FALSE
-
+	def MarkResume(ptEnding, ptTargetStep)
+		@vResumes + [ptEnding, ptTargetStep]
+		@bLaidOut = false
+	end
 	# Places every step in a column and a row by the written BPMN layout law, once.
 	#
 	#   returns    nothing; the placement is kept inside the diagram
@@ -167,189 +167,189 @@ class stzBpmnDiagram from stzObject
 	#              entry step leaves the layout empty
 	#   see        LayoutDigest, EntryStep
 	#@ aka  An analyzer finding, drawn on the node it names (law L17)
-	def Layout()
-		if @bLaidOut  return ok
+	def Layout
+		if @bLaidOut  return end
 
-		@aCol = []  @aRow = []
-		@aPlaced = []  @aStubs = []  @aArrows = []
-		aOcc = []
+		@vCol = []  @xRow = []
+		@vPlaced = []  @vStubs = []  @vArrows = []
+		xOcc = []
 
-		cEntry = This.EntryStep()
-		if cEntry = ""
-			@bLaidOut = TRUE
+		tEntry = this.EntryStep()
+		if tEntry = ""
+			@bLaidOut = true
 			return
-		ok
+		end
 
 		# --- L3: the happy path --------------------------------------
-		aHappy = [cEntry]
-		cCur = cEntry
-		_nGuard_ = 0
-		while _nGuard_ < 500
-			_nGuard_++
-			if This.IsEnding(cCur)  exit ok
-			cNext = ""
-			aOut = This.ArrowsFrom(cCur)
-			for j = 1 to len(aOut)
-				if NOT aOut[j][3]
-					cNext = aOut[j][2]
+		vHappy = [tEntry]
+		tCur = tEntry
+		nGuard = 0
+		while nGuard < 500
+			nGuard++
+			if StzIsTrue(this.IsEnding(tCur))  exit end
+			tNext = ""
+			xOut = this.ArrowsFrom(tCur)
+			for j = 1 to Len(xOut)
+				if not StzIsTrue(xOut[j][3])
+					tNext = xOut[j][2]
 					exit
-				ok
-			next
-			if cNext = ""  exit ok
-			if StzFindFirst(cNext, aHappy) > 0  exit ok
-			aHappy + cNext
-			cCur = cNext
+				end
+			end
+			if tNext = ""  exit end
+			if StzFindFirst(tNext, vHappy) > 0  exit end
+			vHappy + tNext
+			tCur = tNext
 		end
 
 		# --- L4: the spine takes row 0 and strictly rising columns ----
-		_nHc_ = 0
-		for i = 1 to len(aHappy)
-			if NOT This.IsEnding(aHappy[i])
-				_nHc_++
-				This._SetKV(:col, aHappy[i], _nHc_)
-				This._SetKV(:row, aHappy[i], 0)
-				aOcc + ("" + _nHc_ + ":0")
-			ok
-		next
+		nHc = 0
+		for i = 1 to Len(vHappy)
+			if not StzIsTrue(this.IsEnding(vHappy[i]))
+				nHc++
+				this._SetKV(:col, vHappy[i], nHc)
+				this._SetKV(:row, vHappy[i], 0)
+				xOcc + (String(nHc) + ":0")
+			end
+		end
 
 		# --- L5: everything else ranks off the spine ------------------
-		aQueue = [cEntry]
-		_n_ = 1
-		while _n_ <= len(aQueue)
-			cFrom = aQueue[_n_]
-			_n_++
-			aOut = This.ArrowsFrom(cFrom)
-			for j = 1 to len(aOut)
-				cTo = aOut[j][2]
-				if This.IsEnding(cTo)  loop ok
-				if aOut[j][3]          loop ok
-				if This._GetKV(:col, cTo) < 0
-					This._SetKV(:col, cTo, This._GetKV(:col, cFrom) + 1)
-					aQueue + cTo
-				ok
-			next
+		vQueue = [tEntry]
+		nN = 1
+		while nN <= Len(vQueue)
+			tFrom = vQueue[nN]
+			nN++
+			xOut = this.ArrowsFrom(tFrom)
+			for j = 1 to Len(xOut)
+				tTo = xOut[j][2]
+				if StzIsTrue(this.IsEnding(tTo))  loop end
+				if StzIsTrue(xOut[j][3])          loop end
+				if this._GetKV(:col, tTo) < 0
+					this._SetKV(:col, tTo, this._GetKV(:col, tFrom) + 1)
+					vQueue + tTo
+				end
+			end
 		end
 		# reachable only through an exception: iterate to a fixed point
-		_nG2_ = 0
-		while _nG2_ < 30
-			_nG2_++
-			_bMoved_ = FALSE
-			aSteps = @oWf.Steps()
-			for i = 1 to len(aSteps)
-				cN = aSteps[i][:id]
-				if This.IsEnding(cN)  loop ok
-				if This._GetKV(:col, cN) >= 0  loop ok
-				for k = 1 to len(aSteps)
-					cS = aSteps[k][:id]
-					if This._GetKV(:col, cS) < 0  loop ok
-					aOut = This.ArrowsFrom(cS)
-					for j = 1 to len(aOut)
-						if aOut[j][2] = cN
-							This._SetKV(:col, cN, This._GetKV(:col, cS) + 1)
-							_bMoved_ = TRUE
+		nG2 = 0
+		while nG2 < 30
+			nG2++
+			bMoved = false
+			xSteps = @oWf.Steps()
+			for i = 1 to Len(xSteps)
+				tN = xSteps[i][:id]
+				if StzIsTrue(this.IsEnding(tN))  loop end
+				if this._GetKV(:col, tN) >= 0  loop end
+				for k = 1 to Len(xSteps)
+					tS = xSteps[k][:id]
+					if this._GetKV(:col, tS) < 0  loop end
+					xOut = this.ArrowsFrom(tS)
+					for j = 1 to Len(xOut)
+						if xOut[j][2] = tN
+							this._SetKV(:col, tN, this._GetKV(:col, tS) + 1)
+							bMoved = true
 							exit
-						ok
-					next
-					if This._GetKV(:col, cN) >= 0  exit ok
-				next
-			next
-			if NOT _bMoved_  exit ok
+						end
+					end
+					if this._GetKV(:col, tN) >= 0  exit end
+				end
+			end
+			if not bMoved  exit end
 		end
 
 		# --- L6: first free row below ---------------------------------
-		aSteps = @oWf.Steps()
-		for i = 1 to len(aSteps)
-			cN = aSteps[i][:id]
-			if This.IsEnding(cN)  loop ok
-			if This._GetKV(:row, cN) >= 0  loop ok
-			nC = This._GetKV(:col, cN)
+		xSteps = @oWf.Steps()
+		for i = 1 to Len(xSteps)
+			tN = xSteps[i][:id]
+			if StzIsTrue(this.IsEnding(tN))  loop end
+			if this._GetKV(:row, tN) >= 0  loop end
+			nC = this._GetKV(:col, tN)
 			if nC < 0
 				nC = 1
-				This._SetKV(:col, cN, 1)
-			ok
+				this._SetKV(:col, tN, 1)
+			end
 			nR = 1
-			while StzFindFirst("" + nC + ":" + nR, aOcc) > 0
+			while StzFindFirst(String(nC) + ":" + String(nR), xOcc) > 0
 				nR++
 			end
-			This._SetKV(:row, cN, nR)
-			aOcc + ("" + nC + ":" + nR)
-		next
+			this._SetKV(:row, tN, nR)
+			xOcc + (String(nC) + ":" + String(nR))
+		end
 
-		for i = 1 to len(aSteps)
-			cN = aSteps[i][:id]
-			if This.IsEnding(cN)  loop ok
-			@aPlaced + [cN, This.KindOf(cN), This._GetKV(:col, cN), This._GetKV(:row, cN)]
-		next
+		for i = 1 to Len(xSteps)
+			tN = xSteps[i][:id]
+			if StzIsTrue(this.IsEnding(tN))  loop end
+			@vPlaced + [tN, this.KindOf(tN), this._GetKV(:col, tN), this._GetKV(:row, tN)]
+		end
 
 		# --- L7/L8: endings, one marker per arrival -------------------
-		aArr = []
-		for i = 1 to len(aSteps)
-			cFrom = aSteps[i][:id]
-			if This.IsEnding(cFrom)  loop ok
-			aOut = This.ArrowsFrom(cFrom)
-			for j = 1 to len(aOut)
-				cLbl = aOut[j][1]
-				cTo  = aOut[j][2]
-				bExc = aOut[j][3]
+		xArr = []
+		for i = 1 to Len(xSteps)
+			tFrom = xSteps[i][:id]
+			if StzIsTrue(this.IsEnding(tFrom))  loop end
+			xOut = this.ArrowsFrom(tFrom)
+			for j = 1 to Len(xOut)
+				tLbl = xOut[j][1]
+				tTo  = xOut[j][2]
+				bExc = StzIsTrue(xOut[j][3])
 
-				if NOT This.IsEnding(cTo)
-					nDc = This._GetKV(:col, cTo) - This._GetKV(:col, cFrom)
-					cCls = "fwd"
-					if nDc = 0  cCls = "lat" ok
-					if nDc < 0  cCls = "ret" ok
-					@aArrows + [cFrom, cLbl, cTo, bExc, cCls]
+				if not StzIsTrue(this.IsEnding(tTo))
+					nDc = this._GetKV(:col, tTo) - this._GetKV(:col, tFrom)
+					tCls = "fwd"
+					if nDc = 0  tCls = "lat" end
+					if nDc < 0  tCls = "ret" end
+					@vArrows + [tFrom, tLbl, tTo, bExc, tCls]
 					loop
-				ok
+				end
 
-				nA = This._GetKV(:arr, cTo)
-				if nA < 0  nA = 0 ok
+				nA = this._GetKV(:arr, tTo)
+				if nA < 0  nA = 0 end
 				nA++
-				This._SetKV(:arr, cTo, nA)
-				cSid = This.EndingId(cTo, nA)
-				nC = This._GetKV(:col, cFrom) + 1
-				nR = This._GetKV(:row, cFrom)
-				if bExc  nR++ ok
-				while StzFindFirst("" + nC + ":" + nR, aOcc) > 0
+				this._SetKV(:arr, tTo, nA)
+				tSid = this.EndingId(tTo, nA)
+				nC = this._GetKV(:col, tFrom) + 1
+				nR = this._GetKV(:row, tFrom)
+				if bExc  nR++ end
+				while StzFindFirst(String(nC) + ":" + String(nR), xOcc) > 0
 					nR++
 				end
-				aOcc + ("" + nC + ":" + nR)
-				@aStubs + [cSid, cTo, This.EndingKind(cTo), This.EndingOutcome(cTo), nC, nR]
-				@aArrows + [cFrom, cLbl, cSid, bExc, "fwd"]
-			next
-		next
+				xOcc + (String(nC) + ":" + String(nR))
+				@vStubs + [tSid, tTo, this.EndingKind(tTo), this.EndingOutcome(tTo), nC, nR]
+				@vArrows + [tFrom, tLbl, tSid, bExc, "fwd"]
+			end
+		end
 
 		# --- L10: a suspension resumes --------------------------------
-		for i = 1 to len(@aResumes)
-			if This._GetKV(:arr, @aResumes[i][1]) > 0
-				@aArrows + [This.EndingId(@aResumes[i][1], 1), "resumes", @aResumes[i][2], TRUE, "ret"]
-			ok
-		next
+		for i = 1 to Len(@vResumes)
+			if this._GetKV(:arr, @vResumes[i][1]) > 0
+				@vArrows + [this.EndingId(@vResumes[i][1], 1), "resumes", @vResumes[i][2], true, "ret"]
+			end
+		end
 
 		# --- L9: an ending nothing arrives at is still drawn -----------
-		for i = 1 to len(@aEndings)
-			if This._GetKV(:arr, @aEndings[i][1]) < 0
-				@aStubs + [This.EndingId(@aEndings[i][1], 1), @aEndings[i][1],
-				           @aEndings[i][2], @aEndings[i][3], 1, 1]
-			ok
-		next
+		for i = 1 to Len(@vEndings)
+			if this._GetKV(:arr, @vEndings[i][1]) < 0
+				@vStubs + [this.EndingId(@vEndings[i][1], 1), @vEndings[i][1],
+				           @vEndings[i][2], @vEndings[i][3], 1, 1]
+			end
+		end
 
-		This._ComputeExtents()
-		@bLaidOut = TRUE
-
-	def _ComputeExtents()
+		this._ComputeExtents()
+		@bLaidOut = true
+	end
+	def _ComputeExtents
 		@nMaxCol = 1  @nMaxRow = 0  @nRet = 0
-		for i = 1 to len(@aPlaced)
-			if @aPlaced[i][3] > @nMaxCol  @nMaxCol = @aPlaced[i][3] ok
-			if @aPlaced[i][4] > @nMaxRow  @nMaxRow = @aPlaced[i][4] ok
-		next
-		for i = 1 to len(@aStubs)
-			if @aStubs[i][5] > @nMaxCol  @nMaxCol = @aStubs[i][5] ok
-			if @aStubs[i][6] > @nMaxRow  @nMaxRow = @aStubs[i][6] ok
-		next
-		for i = 1 to len(@aArrows)
-			if @aArrows[i][5] = "ret"  @nRet++ ok
-		next
-
+		for i = 1 to Len(@vPlaced)
+			if @vPlaced[i][3] > @nMaxCol  @nMaxCol = @vPlaced[i][3] end
+			if @vPlaced[i][4] > @nMaxRow  @nMaxRow = @vPlaced[i][4] end
+		end
+		for i = 1 to Len(@vStubs)
+			if @vStubs[i][5] > @nMaxCol  @nMaxCol = @vStubs[i][5] end
+			if @vStubs[i][6] > @nMaxRow  @nMaxRow = @vStubs[i][6] end
+		end
+		for i = 1 to Len(@vArrows)
+			if (IsString(@vArrows[i][5]) and @vArrows[i][5] = "ret")  @nRet++ end
+		end
+	end
 	#-----------------#
 	#  MODEL ACCESS   #
 	#-----------------#
@@ -360,212 +360,213 @@ class stzBpmnDiagram from stzObject
 	#              Steps()
 	#   see        ArrowsFrom, Layout
 	#@ aka  Projects stzWorkflow onto the law's section 1 model.
-	def EntryStep()
-		aSteps = @oWf.Steps()
-		if len(aSteps) = 0  return "" ok
+	def EntryStep
+		xSteps = @oWf.Steps()
+		if Len(xSteps) = 0  return "" end
 		# a step nothing points at, else the first declared
-		for i = 1 to len(aSteps)
-			if len(@oWf.Incoming(aSteps[i][:id])) = 0
-				return aSteps[i][:id]
-			ok
-		next
-		return aSteps[1][:id]
-
+		for i = 1 to Len(xSteps)
+			if Len(@oWf.Incoming(xSteps[i][:id])) = 0
+				return xSteps[i][:id]
+			end
+		end
+		return xSteps[1][:id]
+	end
 	# Returns the arrows leaving a step, each as label, target and exceptional flag.
 	#
-	#   pcStep     the id of the step the arrows leave
+	#   ptStep     the id of the step the arrows leave
 	#   returns    a list of [ label, target, exceptional ] triples; [ ] when none leave
 	#   note       it reads the transitions when the workflow has any, else its plain edges with
 	#              their label and a flag of 0
 	#   see        EntryStep, Layout
 	#@ aka  [ label, to, exceptional ] for each arrow out of a step
-	def ArrowsFrom(pcStep)
-		aOut = []
-		aT = @oWf.Transitions()
-		if len(aT) > 0
-			for i = 1 to len(aT)
-				if aT[i][:from] = pcStep
-					aOut + [aT[i][:event], aT[i][:to], aT[i][:exceptional]]
-				ok
-			next
-			return aOut
-		ok
+	def ArrowsFrom(ptStep)
+		xOut = []
+		xT = @oWf.Transitions()
+		if Len(xT) > 0
+			for i = 1 to Len(xT)
+				if xT[i][:from] = ptStep
+					xOut + [xT[i][:event], xT[i][:to], xT[i][:exceptional]]
+				end
+			end
+			return xOut
+		end
 		# a sequential workflow has edges but no transitions: every edge is
 		# intended, and the edge label is the arrow's label
-		aE = @oWf.Edges()
-		for i = 1 to len(aE)
-			if aE[i][:from] = pcStep
-				cL = ""
-				if HasKey(aE[i], :label)  cL = aE[i][:label] ok
-				aOut + [cL, aE[i][:to], FALSE]
-			ok
-		next
-		return aOut
-
+		xE = @oWf.Edges()
+		for i = 1 to Len(xE)
+			if xE[i][:from] = ptStep
+				tL = ""
+				if StzIsTrue(HasKey(xE[i], :label))  tL = xE[i][:label] end
+				xOut + [tL, xE[i][:to], false]
+			end
+		end
+		return xOut
+	end
 	# TRUE if a step has been declared a process ending.
 	#
-	#   pcName     the step id to test
+	#   ptName     the step id to test
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        MarkEnding, EndingKind
-	def IsEnding(pcName)
-		for i = 1 to len(@aEndings)
-			if @aEndings[i][1] = pcName  return TRUE ok
-		next
-		return FALSE
-
+	def IsEnding(ptName)
+		for i = 1 to Len(@vEndings)
+			if @vEndings[i][1] = ptName  return true end
+		end
+		return false
+	end
 	# Returns whether an ending is a terminal or a suspension.
 	#
-	#   pcName     the ending to ask about
+	#   ptName     the ending to ask about
 	#   returns    the kind as text; terminal for a name that is not an ending
 	#   note       the answer for an unknown name is terminal, not an empty text
 	#   see        MarkEnding, EndingOutcome
-	def EndingKind(pcName)
-		for i = 1 to len(@aEndings)
-			if @aEndings[i][1] = pcName  return @aEndings[i][2] ok
-		next
+	def EndingKind(ptName)
+		for i = 1 to Len(@vEndings)
+			if @vEndings[i][1] = ptName  return @vEndings[i][2] end
+		end
 		return "terminal"
-
+	end
 	# Returns the outcome label an ending was declared with.
 	#
-	#   pcName     the ending to ask about
+	#   ptName     the ending to ask about
 	#   returns    the outcome as text, in lower case; an empty text for a name that is not an
 	#              ending
 	#   see        MarkEnding, EndingKind
-	def EndingOutcome(pcName)
-		for i = 1 to len(@aEndings)
-			if @aEndings[i][1] = pcName  return @aEndings[i][3] ok
-		next
+	def EndingOutcome(ptName)
+		for i = 1 to Len(@vEndings)
+			if @vEndings[i][1] = ptName  return @vEndings[i][3] end
+		end
 		return ""
-
+	end
 	# Returns the element id of the nth marker drawn for an ending.
 	#
-	#   pcName     the ending name
-	#   n          the arrival number, from 1
+	#   ptName     the ending name
+	#   xN         the arrival number, from 1
 	#   returns    the id as text
 	#   note       the id is terminal_ or suspended_ followed by the name, with __n added from the
 	#              second arrival on
 	#   see        EndingKind, LayoutDigest
-	def EndingId(pcName, n)
-		cBase = "terminal_" + pcName
-		if This.EndingKind(pcName) = "suspension"
-			cBase = "suspended_" + pcName
-		ok
-		if n > 1  cBase += "__" + n ok
-		return cBase
-
+	def EndingId(ptName, xN)
+		tBase = "terminal_" + ptName
+		if this.EndingKind(ptName) = "suspension"
+			tBase = "suspended_" + ptName
+		end
+		if xN > 1  tBase += "__" + String(xN) end
+		return tBase
+	end
 	# Returns the BPMN node kind of a step from its type property.
 	#
-	#   pcStep     the step id to classify
+	#   pxStep     the step id to classify
 	#   returns    one of gateway, timer-wait, event-wait, compensate, human or invoke, as text
 	#   note       a decision or gateway type gives gateway, usertask or an assignedTo gives human,
 	#              and anything else is invoke
 	#   see        EndingKind, Layout
 	#@ aka  stzWorkflow's node `type` property -> the law's NodeKind
-	def KindOf(pcStep)
-		cT = StzLower("" + @oWf.NodeProperty(pcStep, "type"))
-		switch cT
-		on "decision"    return "gateway"
-		on "gateway"     return "gateway"
-		on "timer"       return "timer-wait"
-		on "event"       return "event-wait"
-		on "compensation" return "compensate"
-		on "human"       return "human"
-		on "usertask"    return "human"
-		off
-		if @oWf.NodeProperty(pcStep, "assignedTo") != ""
+	def KindOf(pxStep)
+		tT = StzLower(String(@oWf.NodeProperty(pxStep, "type")))
+		switch tT
+		case "decision"    return "gateway"
+		case "gateway"     return "gateway"
+		case "timer"       return "timer-wait"
+		case "event"       return "event-wait"
+		case "compensation" return "compensate"
+		case "human"       return "human"
+		case "usertask"    return "human"
+		end
+		if @oWf.NodeProperty(pxStep, "assignedTo") != ""
 			return "human"
-		ok
+		end
 		return "invoke"
-
+	end
 	# Returns the conformance record of the layout: entry, nodes, endings and arrows, one sorted line each.
 	#
 	#   returns    a multi-line text starting with LAWVER 1.0.0
 	#   note       lines are sorted by character code; a workflow with no steps gives the header and
 	#              an E line only
 	#   see        Layout, EntryStep
-	def LayoutDigest()
-		This.Layout()
-		_dg_ = "LAWVER 1.0.0" + char(10)
-		_dg_ += "E " + This.EntryStep() + char(10)
+	def LayoutDigest
+		this.Layout()
+		tDg = "LAWVER 1.0.0" + Char(10)
+		tDg += "E " + this.EntryStep() + Char(10)
 
-		aN = []
-		for i = 1 to len(@aPlaced)
-			p = @aPlaced[i]
-			aN + ("N " + p[1] + " " + p[2] + " " + p[3] + " " + p[4])
-		next
-		aN = This._Sorted(aN)
-		for i = 1 to len(aN)  _dg_ += aN[i] + char(10) next
+		xN = []
+		for i = 1 to Len(@vPlaced)
+			xP = @vPlaced[i]
+			xN + ("N " + String(xP[1]) + " " + String(xP[2]) + " " + String(xP[3]) + " " + String(xP[4]))
+		end
+		xN = this._Sorted(xN)
+		for i = 1 to Len(xN)  tDg += xN[i] + Char(10) end
 
-		aX = []
-		for i = 1 to len(@aStubs)
-			s = @aStubs[i]
-			cK = "terminal"
-			if s[3] = "suspension"  cK = "suspension" ok
-			aX + ("X " + s[1] + " " + s[2] + " " + cK + " " + s[5] + " " + s[6])
-		next
-		aX = This._Sorted(aX)
-		for i = 1 to len(aX)  _dg_ += aX[i] + char(10) next
+		xX = []
+		for i = 1 to Len(@vStubs)
+			xS = @vStubs[i]
+			tK = "terminal"
+			if (IsString(xS[3]) and xS[3] = "suspension")  tK = "suspension" end
+			xX + ("X " + String(xS[1]) + " " + String(xS[2]) + " " + tK + " " + String(xS[5]) + " " + String(xS[6]))
+		end
+		xX = this._Sorted(xX)
+		for i = 1 to Len(xX)  tDg += xX[i] + Char(10) end
 
-		aA = []
-		for i = 1 to len(@aArrows)
-			e = @aArrows[i]
-			cK = "spine"
-			if e[4]  cK = "exception" ok
-			aA + ("A " + e[1] + " " + e[2] + " " + e[3] + " " + cK + " " + e[5])
-		next
-		aA = This._Sorted(aA)
-		for i = 1 to len(aA)  _dg_ += aA[i] + char(10) next
+		xA = []
+		for i = 1 to Len(@vArrows)
+			xE = @vArrows[i]
+			tK = "spine"
+			if xE[4]  tK = "exception" end
+			xA + ("A " + String(xE[1]) + " " + String(xE[2]) + " " + String(xE[3]) + " " + tK + " " + String(xE[5]))
+		end
+		xA = this._Sorted(xA)
+		for i = 1 to Len(xA)  tDg += xA[i] + Char(10) end
 
-		return _dg_
-
-	def _GetKV(pcBag, pcKey)
-		aB = @aCol
-		if pcBag = :row  aB = @aRow ok
-		if pcBag = :arr  aB = @aArrCount ok
-		for i = 1 to len(aB)
-			if aB[i][1] = pcKey  return aB[i][2] ok
-		next
+		return tDg
+	end
+	def _GetKV(pxBag, ptKey)
+		xB = @vCol
+		if pxBag = :row  xB = @xRow end
+		if pxBag = :arr  xB = @vArrCount end
+		for i = 1 to Len(xB)
+			if xB[i][1] = ptKey  return xB[i][2] end
+		end
 		return -1
-
-	def _SetKV(pcBag, pcKey, nVal)
-		if pcBag = :col
-			for i = 1 to len(@aCol)
-				if @aCol[i][1] = pcKey  @aCol[i][2] = nVal  return ok
-			next
-			@aCol + [pcKey, nVal]
-		but pcBag = :row
-			for i = 1 to len(@aRow)
-				if @aRow[i][1] = pcKey  @aRow[i][2] = nVal  return ok
-			next
-			@aRow + [pcKey, nVal]
-		but pcBag = :arr
-			for i = 1 to len(@aArrCount)
-				if @aArrCount[i][1] = pcKey  @aArrCount[i][2] = nVal  return ok
-			next
-			@aArrCount + [pcKey, nVal]
-		ok
-
+	end
+	def _SetKV(pxBag, pxKey, nVal)
+		if pxBag = :col
+			for i = 1 to Len(@vCol)
+				if @vCol[i][1] = pxKey  @vCol[i][2] = nVal  return end
+			end
+			@vCol + [pxKey, nVal]
+		elseif pxBag = :row
+			for i = 1 to Len(@xRow)
+				if @xRow[i][1] = pxKey  @xRow[i][2] = nVal  return end
+			end
+			@xRow + [pxKey, nVal]
+		elseif pxBag = :arr
+			for i = 1 to Len(@vArrCount)
+				if @vArrCount[i][1] = pxKey  @vArrCount[i][2] = nVal  return end
+			end
+			@vArrCount + [pxKey, nVal]
+		end
+	end
 	# Ring's relational operators raise R41 on strings; ordering must be done
 	# on character codes.
-	def _Sorted(paL)
-		for i = 1 to len(paL) - 1
-			for j = 1 to len(paL) - i
-				if This._Gt(paL[j], paL[j+1])
-					_t_ = paL[j]  paL[j] = paL[j+1]  paL[j+1] = _t_
-				ok
-			next
-		next
-		return paL
-
-	def _Gt(pcA, pcB)
-		nA = len(pcA)  nB = len(pcB)
-		$n = nA
-		if nB < $n  $n = nB ok
-		for i = 1 to $n
-			kA = ascii(pcA[i])
-			kB = ascii(pcB[i])
-			if kA > kB  return TRUE ok
-			if kA < kB  return FALSE ok
-		next
+	def _Sorted(pxL)
+		for i = 1 to Len(pxL) - 1
+			for j = 1 to Len(pxL) - i
+				if this._Gt(pxL[j], pxL[j+1])
+					xT = pxL[j]  pxL[j] = pxL[j+1]  pxL[j+1] = xT
+				end
+			end
+		end
+		return pxL
+	end
+	def _Gt(ptA, ptB)
+		nA = Len(ptA)  nB = Len(ptB)
+		nMin = nA
+		if nB < nMin  nMin = nB end
+		for i = 1 to nMin
+			iKA = Ascii(ptA[i])
+			iKB = Ascii(ptB[i])
+			if iKA > iKB  return true end
+			if iKA < iKB  return false end
+		end
 		return nA > nB
-
+end
+	end

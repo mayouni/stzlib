@@ -4743,7 +4743,7 @@ class stzMathDiagram from stzObject
 		xI = pnI
 		if pbClosed
 			while xI < 1  xI += nN  end
-			while xI > nN  xI -= nN  end
+			while xI > nN  xI = xI - nN  end
 		else
 			if xI < 1  xI = 1  end
 			if xI > nN  xI = nN  end

@@ -21,6 +21,8 @@
 #     secretgate.haro      HARO_EXE      haro.exe; default: haro on PATH
 #     secretgate.stzlib    STZLIB        a stzlib clone; the gate reads origin/main from it
 #     secretgate.script    SECRET_SPILL  a secret_spill.haro file, used when no stzlib is named
+#     secretgate.decoys    STZ_DECOYS    the list of decoy secrets (StzDecoysText); optional. A list
+#                                        named and not readable stops the commit
 # In stzlib itself, origin/main of this repository is used.
 #
 # Install: copy this file to .git/hooks/pre-commit (or set core.hooksPath to its folder).
@@ -76,10 +78,15 @@ git checkout-index -z --stdin --prefix="$work/staged/" <"$list" || {
 
 # --- the run ------------------------------------------------------------------------------
 out="$work/out"
-"$haro" "$spill" "$work/staged" >"$out" 2>&1
+decoys=$(cfg secretgate.decoys STZ_DECOYS)
+if [ -n "$decoys" ]; then
+    "$haro" "$spill" --decoys "$decoys" "$work/staged" >"$out" 2>&1
+else
+    "$haro" "$spill" "$work/staged" >"$out" 2>&1
+fi
 code=$?
 # the paths it prints are the staged copies: show them as the repository's own paths
-sed -E -e "s#^(SPILL|SKIP) .*secret-gate\.$$[/\\\\]staged[/\\\\]#\1 #" -e '/^(SPILL|SKIP) /s#\\#/#g' "$out" >&2
+sed -E -e "s#^(SPILL|SKIP|DECOY) .*secret-gate\.$$[/\\\\]staged[/\\\\]#\1 #" -e '/^(SPILL|SKIP|DECOY) /s#\\#/#g' "$out" >&2
 
 summary=$(grep '^files read ' "$out" | tail -n 1)
 if [ -z "$summary" ]; then

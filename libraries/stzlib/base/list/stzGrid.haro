@@ -2624,8 +2624,8 @@ class stzGrid from stzObject
 			# Check for obstacle
 			if StzIsTrue(this.IsObstacle(nCurrentCol, nCurrentRow))
 				# Skip this position
-				nCurrentCol -= xDirections[nDirIndex + 1][1]
-				nCurrentRow -= xDirections[nDirIndex + 1][2]
+				nCurrentCol = nCurrentCol - xDirections[nDirIndex + 1][1]
+				nCurrentRow = nCurrentRow - xDirections[nDirIndex + 1][2]
 				
 				# Try turning
 				nDirIndex = (nDirIndex + 1) % 4
@@ -2792,7 +2792,7 @@ class stzGrid from stzObject
 						
 						# Check for obstacle
 						if StzIsTrue(this.IsObstacle(nCurrentCol, nCurrentRow))
-							nCurrentCol -= nHorizontalSteps
+							nCurrentCol = nCurrentCol - nHorizontalSteps
 							exit
 						end
 						
@@ -2899,7 +2899,7 @@ class stzGrid from stzObject
 						
 						# Check for obstacle
 						if StzIsTrue(this.IsObstacle(nCurrentCol, nCurrentRow))
-							nCurrentRow -= nVerticalSteps
+							nCurrentRow = nCurrentRow - nVerticalSteps
 							exit
 						end
 						

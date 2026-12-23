@@ -1,0 +1,396 @@
+# camera_guard.haro -- the frozen host guard of the camera group, on haro.exe, with no camera turned on
+#
+# WHAT THIS IS. The 15 names a stz_camera library registers, called as base/image/stzCamera.haro calls them, and compared
+# with values fixed BEFORE either library ran: read from engine/src/camera.zig and ring_bridge_camera.zig at stzlib
+# c2a9de769, and counted by hand.
+#
+# NOTHING HERE TURNS A CAMERA OF THIS MACHINE ON. Every scene opens camera 0, the test camera, which draws its frames.
+# Scene 1 reads the system's list of cameras, which opens none; it prints how many there are and never their names. The
+# machine's own camera is a separate run a person starts: base/test/image/camera_live.haro.
+#
+# The contract as camera.zig writes it. The test camera's picture is RGB, the top row first. Its top half is one gray,
+# 128 x (exposure x 64) x (1 + gain / 100), at most 255; its bottom half is the number of the frame in 16 squares, white
+# for a 1, the lowest bit at the left. An open camera is generation x 16 + slot, 8 slots. grab waits for a frame not given
+# before; the frames nobody took are counted, except before the first grab. An exposure is held at the nearest power of
+# two, a gain and a white balance at the nearest whole number. A call that cannot be done answers 0, an empty list or an
+# empty text, and lasterror says why.
+#
+# One divergence, asserted as the Rust library answers: the seam's input rule. A fraction where a whole number is wanted
+# (RUST-SWITCHREFUSAL-01), a text where a number is wanted, and a wrong number of arguments are refused; the Zig library
+# answers something in each case. Scene 6, 7 assertions: the Zig passes the other 104.
+#
+# THE LAW. This file and camera_refusal.haro are FROZEN at their first commit (stzlib-rust, RUST-CAMERA-01, 2026-12-23),
+# made before the Rust library existed; run unchanged against both; never edited to pass.
+#
+# RUN, from this folder:   STZ_CAMERA_DLL=<library under test> haro camera_guard.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 111 -- 15 for the seam, 10 in scene 1, 21 in scene 2, 9 in scene 3, 29 in scene 4, 14 in scene 5,
+# 13 in scene 6.
+
+load "doors.haro"
+
+$nPass = 0
+$nFail = 0
+$nExpected = 111
+$tDll = SysGet("STZ_CAMERA_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_CAMERA_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "camera guard -- library: " + $tDll
+
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scene 6, in a child process" + $tQ)
+
+Scene("0. the seam: every registered name answers a call", 0)
+Scene("1. the list of cameras, read and not opened", 1)
+Scene("2. a frame of the test camera", 2)
+Scene("3. the newest frame, and what was missed", 3)
+Scene("4. the settings", 4)
+Scene("5. handles, slots and what is refused", 5)
+Scene("6. the input rule, each case in a child process", 6)
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "camera guard: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected) + " assertions"
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN: " + String($nPass) + " of " + String($nExpected)
+end
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Scene(tTitle, nWhich)
+	? ""
+	? "-- Scene " + tTitle + " --"
+	nT0 = Clock()
+	try
+		if nWhich = 0
+			SceneSeam()
+		elseif nWhich = 1
+			SceneList()
+		elseif nWhich = 2
+			SceneFrame()
+		elseif nWhich = 3
+			SceneNewest()
+		elseif nWhich = 4
+			SceneSettings()
+		elseif nWhich = 5
+			SceneHandles()
+		else
+			SceneRefusals()
+		end
+	catch e
+		$nFail = $nFail + 1
+		? "  FAIL scene raised and stopped: " + e
+	end
+	? "  (scene wall time: " + String(Floor((Clock() - nT0) * 1000 / ClocksPerSecond())) + " ms)"
+	FFlush(stdout)
+end
+
+# compared as text, so an answer of another type fails the assertion instead of stopping the scene
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + String(xGot) + "], wanted [" + String(xWant) + "]"
+	end
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "camera_refusal.haro"), tCase]).Run()
+	tOut = rRun.tOutput
+	nNl = SubStr(tOut, Char(10))
+	if nNl > 0
+		tOut = Left(tOut, nNl - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "STOPPED: the child wrote nothing and ended with code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+func ChkRefused(tWhat, tCase)
+	tGot = Child(tCase)
+	if Left(tGot, 8) = "REFUSED " and SubStr(Lower(tGot), "camera") > 0 and SubStr(tGot, "(R3)") = 0
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got " + tGot + ", wanted a refusal naming the function"
+	end
+end
+
+func ChkAnswer(tWhat, tCase, tWant)
+	Chk(tWhat, Child(tCase), "ANSWER " + tWant)
+end
+
+# the value of the byte at column nX, row nY, channel nC (all from 0) of an RGB picture nW wide
+func PixelAt(tPx, nW, nX, nY, nC)
+	return Ascii(tPx[(nY * nW + nX) * 3 + nC + 1])
+end
+
+# the number the bottom half of a 64-wide test picture carries: 16 squares of 4 columns
+func NumberIn(tPx, nRow)
+	nOut = 0
+	nBit = 1
+	for k = 0 to 15
+		if PixelAt(tPx, 64, k * 4 + 1, nRow, 0) = 255
+			nOut = nOut + nBit
+		end
+		nBit = nBit * 2
+	end
+	return nOut
+end
+
+# the text of a list, its items as String writes them
+func Listed(vIn)
+	tOut = ""
+	nAll = Len(vIn)
+	for i = 1 to nAll
+		tOut = tOut + String(vIn[i]) + " "
+	end
+	return tOut
+end
+
+# a frame drawn after this moment: the second of two new ones
+func Fresh(nCam)
+	stzenginecameragrab(nCam, 2000)
+	stzenginecameragrab(nCam, 2000)
+	return stzenginecameraframebytes(nCam)
+end
+
+# ---- scene 0: the seam (15) -----------------------------------------------------------------------------------------------
+
+func SceneSeam
+	nCam = stzenginecameraopen(0, 64, 32, 100)
+	Chk("open", nCam > 0, true)
+	Chk("tier", stzenginecameratier() >= 0, true)
+	Chk("lasterror", Len(stzenginecameralasterror()), 0)
+	Chk("refresh", stzenginecamerarefresh() >= 0, true)
+	Chk("count", stzenginecameracount() >= 0, true)
+	Chk("name", stzenginecameraname(0), "test camera")
+	Chk("id", stzenginecameraid(0), "test")
+	Chk("opencount", stzenginecameraopencount(), 1)
+	Chk("grab", stzenginecameragrab(nCam, 2000), 1)
+	Chk("frame", Len(stzenginecameraframe(nCam)), 7)
+	Chk("framebytes", Len(stzenginecameraframebytes(nCam)), 6144)
+	Chk("mode", Len(stzenginecameramode(nCam)), 3)
+	Chk("setting", Len(stzenginecamerasetting(nCam, 1)), 6)
+	Chk("set", stzenginecameraset(nCam, 2, 10, 0), 1)
+	Chk("close", stzenginecameraclose(nCam), 1)
+end
+
+# ---- scene 1: the list (10) -----------------------------------------------------------------------------------------------
+
+func SceneList
+	nAll = stzenginecamerarefresh()
+	? "  this machine lists " + String(nAll) + " camera(s)"
+	Chk("refresh answers what count holds", stzenginecameracount(), nAll)
+	Chk("read again, the same number", stzenginecamerarefresh(), nAll)
+	bNamed = true
+	bIds = true
+	for i = 1 to nAll
+		if Len(stzenginecameraname(i)) = 0
+			bNamed = false
+		end
+		if Len(stzenginecameraid(i)) = 0
+			bIds = false
+		end
+	end
+	Chk("every camera listed has a name", bNamed, true)
+	Chk("...and an id", bIds, true)
+	Chk("the one after the last has no name", stzenginecameraname(nAll + 1), "")
+	Chk("...and no id", stzenginecameraid(nAll + 1), "")
+	Chk("camera -1 has no name", stzenginecameraname(-1), "")
+	Chk("...and no id", stzenginecameraid(-1), "")
+	Chk("reading the list opens none", stzenginecameraopencount(), 0)
+	nTier = 0
+	if IsWindows()
+		nTier = 2
+	elseif IsLinux()
+		nTier = 1
+	end
+	Chk("the tier of this system", stzenginecameratier(), nTier)
+end
+
+# ---- scene 2: a frame (21) ------------------------------------------------------------------------------------------------
+
+func SceneFrame
+	nCam = stzenginecameraopen(0, 64, 32, 50)
+	vMode = stzenginecameramode(nCam)
+	Chk("the mode's width", vMode[1], 64)
+	Chk("...height", vMode[2], 32)
+	Chk("...and frames a second", vMode[3], 50)
+	Chk("before a grab there is no frame", Len(stzenginecameraframe(nCam)), 0)
+	Chk("...and it says so", stzenginecameralasterror(), "no frame was taken from this camera yet")
+	Chk("...nor any bytes", Len(stzenginecameraframebytes(nCam)), 0)
+	Chk("a frame comes", stzenginecameragrab(nCam, 2000), 1)
+	vF = stzenginecameraframe(nCam)
+	tPx = stzenginecameraframebytes(nCam)
+	Chk("its width", vF[1], 64)
+	Chk("its height", vF[2], 32)
+	Chk("its kind, RGB", vF[3], 1)
+	# 1.7e15 microseconds is November 2023 and 4e15 is the year 2096
+	Chk("its time is epoch microseconds", vF[4] > 1700000000000000 and vF[4] < 4000000000000000, true)
+	Chk("...stamped at capture", vF[5], 1)
+	Chk("its number is 1 or more", vF[6] >= 1, true)
+	Chk("nothing is missed before the first grab", vF[7], 0)
+	Chk("64 x 32 x 3 bytes", Len(tPx), 6144)
+	Chk("gray 128 at the top left", PixelAt(tPx, 64, 0, 0, 0), 128)
+	bGray = true
+	for i = 1 to 3072
+		if Ascii(tPx[i]) != 128
+			bGray = false
+		end
+	end
+	Chk("...and in every byte of the top half", bGray, true)
+	Chk("the squares of row 16 are the frame's number", NumberIn(tPx, 16), Integer(vF[6]))
+	Chk("...and of the last row", NumberIn(tPx, 31), Integer(vF[6]))
+	bThree = true
+	for x = 0 to 63
+		if PixelAt(tPx, 64, x, 20, 0) != PixelAt(tPx, 64, x, 20, 2) or PixelAt(tPx, 64, x, 20, 1) != PixelAt(tPx, 64, x, 20, 2)
+			bThree = false
+		end
+	end
+	Chk("a square is the same in its three channels", bThree, true)
+	Chk("closed", stzenginecameraclose(nCam), 1)
+end
+
+# ---- scene 3: the newest (9) ----------------------------------------------------------------------------------------------
+
+func SceneNewest
+	nCam = stzenginecameraopen(0, 64, 32, 100)
+	stzenginecameragrab(nCam, 2000)
+	vA = stzenginecameraframe(nCam)
+	tA = stzenginecameraframebytes(nCam)
+	SysSleep(300)
+	Chk("a frame given is kept while others are drawn", stzenginecameraframebytes(nCam) = tA, true)
+	Chk("a frame after a pause", stzenginecameragrab(nCam, 2000), 1)
+	vB = stzenginecameraframe(nCam)
+	Chk("its number went up by more than 5 in 300 ms", vB[6] - vA[6] > 5, true)
+	Chk("the frames between are the missed ones", vB[7] - vA[7], vB[6] - vA[6] - 1)
+	Chk("its time went up by more than 200 ms", vB[4] - vA[4] > 200000, true)
+	Chk("its squares are its own number", NumberIn(stzenginecameraframebytes(nCam), 20), Integer(vB[6]))
+	bUp = true
+	vP = vB
+	for k = 1 to 10
+		stzenginecameragrab(nCam, 2000)
+		vN = stzenginecameraframe(nCam)
+		if vN[6] <= vP[6] or vN[4] <= vP[4]
+			bUp = false
+		end
+		vP = vN
+	end
+	Chk("ten more: numbers and times only go up", bUp, true)
+	Chk("the count of the missed fits the numbers", vP[7] - vB[7], vP[6] - vB[6] - 10)
+	Chk("closed", stzenginecameraclose(nCam), 1)
+end
+
+# ---- scene 4: the settings (29) -------------------------------------------------------------------------------------------
+
+func SceneSettings
+	nCam = stzenginecameraopen(0, 64, 32, 200)
+	Chk("exposure at the start", Listed(stzenginecamerasetting(nCam, 1)), Listed([0.015625f, 1, 0.0009765625f, 0.25f, 1, 1]))
+	Chk("gain at the start", Listed(stzenginecamerasetting(nCam, 2)), Listed([0, 0, 0, 100, 0, 1]))
+	Chk("white balance at the start", Listed(stzenginecamerasetting(nCam, 3)), Listed([5000, 1, 2800, 6500, 1, 1]))
+	Chk("no focus", Len(stzenginecamerasetting(nCam, 4)), 0)
+	Chk("...and it says so", stzenginecameralasterror(), "this camera has no such setting")
+	Chk("no setting 5", Len(stzenginecamerasetting(nCam, 5)), 0)
+	Chk("...by its number", stzenginecameralasterror(), "there is no setting 5")
+	Chk("no setting 0", Len(stzenginecamerasetting(nCam, 0)), 0)
+	Chk("exposure locked at 1/60 s", stzenginecameraset(nCam, 1, 1.0f / 60.0f, 0), 1)
+	Chk("...is held at 1/64 s, and not automatic", Listed(stzenginecamerasetting(nCam, 1)), Listed([0.015625f, 0, 0.0009765625f, 0.25f, 1, 1]))
+	Chk("exposure locked at 1/128 s", stzenginecameraset(nCam, 1, 0.0078125f, 0), 1)
+	Chk("...is half the gray", PixelAt(Fresh(nCam), 64, 5, 5, 0), 64)
+	Chk("a gain of 50", stzenginecameraset(nCam, 2, 50, 0), 1)
+	Chk("...is half as much again", PixelAt(Fresh(nCam), 64, 5, 5, 0), 96)
+	Chk("a gain of 33.4", stzenginecameraset(nCam, 2, 33.4f, 0), 1)
+	Chk("...is held at 33", stzenginecamerasetting(nCam, 2)[1], 33)
+	# 128 x 0.5 x 1.33 = 85.12
+	Chk("...a gray of 85", PixelAt(Fresh(nCam), 64, 5, 5, 0), 85)
+	stzenginecameraset(nCam, 1, 0.25f, 0)
+	Chk("the longest exposure is white", PixelAt(Fresh(nCam), 64, 5, 5, 0), 255)
+	Chk("exposure handed back", stzenginecameraset(nCam, 1, 0, 1), 1)
+	Chk("...is automatic, its value kept", Listed(stzenginecamerasetting(nCam, 1)), Listed([0.25f, 1, 0.0009765625f, 0.25f, 1, 1]))
+	Chk("a gain handed back", stzenginecameraset(nCam, 2, 0, 1), 0)
+	Chk("...is refused", stzenginecameralasterror(), "this camera does not adjust that setting by itself")
+	Chk("a gain of 101", stzenginecameraset(nCam, 2, 101, 0), 0)
+	Chk("...is out of range", stzenginecameralasterror(), "101 is outside what this camera takes: 0 to 100")
+	Chk("an exposure of half a second", stzenginecameraset(nCam, 1, 0.5f, 0), 0)
+	Chk("...is out of range, in seconds", stzenginecameralasterror(), "0.5 is outside what this camera takes: 0.0009765625 to 0.25")
+	Chk("a focus of 1", stzenginecameraset(nCam, 4, 1, 0), 0)
+	Chk("...has nowhere to go", stzenginecameralasterror(), "this camera has no such setting")
+	stzenginecameraclose(nCam)
+	Chk("a setting of a closed camera", Len(stzenginecamerasetting(nCam, 1)), 0)
+end
+
+# ---- scene 5: handles (14) ------------------------------------------------------------------------------------------------
+
+func SceneHandles
+	nA = stzenginecameraopen(0, 64, 32, 100)
+	nSlot = nA % 16
+	Chk("a frame that cannot come in 0 ms after one was taken", GrabTwice(nA), 0)
+	Chk("closed", stzenginecameraclose(nA), 1)
+	Chk("closed again", stzenginecameraclose(nA), 0)
+	Chk("...is not open", stzenginecameralasterror(), "this camera is not open")
+	nB = stzenginecameraopen(0, 64, 32, 100)
+	Chk("the next one takes the slot, one generation on", nB - nA, 16)
+	stzenginecameraclose(nB)
+	Chk("a frame of 15 by 32", stzenginecameraopen(0, 15, 32, 30), 0)
+	Chk("...is out of range", stzenginecameralasterror(), "a frame of 15 by 32 is out of range: 16 to 16384 each way")
+	stzenginecameraopen(0, -5, 32, 30)
+	Chk("a negative width counts as 0", stzenginecameralasterror(), "a frame of 0 by 32 is out of range: 16 to 16384 each way")
+	stzenginecameraopen(0, 64, 32, 0)
+	Chk("no frames a second", stzenginecameralasterror(), "frames per second must be above 0 and at most 1000")
+	nAll = stzenginecameracount()
+	stzenginecameraopen(nAll + 1, 64, 32, 30)
+	Chk("a camera past the list", stzenginecameralasterror(), "there is no camera " + String(nAll + 1) + ": this machine lists " + String(nAll))
+	vOpen = []
+	for k = 1 to 8
+		vOpen + stzenginecameraopen(0, 16, 16, 10)
+	end
+	Chk("eight are open", stzenginecameraopencount(), 8)
+	Chk("a ninth", stzenginecameraopen(0, 16, 16, 10), 0)
+	Chk("...is refused", stzenginecameralasterror(), "8 cameras are open already; close one first")
+	for k = 1 to 8
+		stzenginecameraclose(vOpen[k])
+	end
+	Chk("all closed", stzenginecameraopencount(), 0)
+end
+
+# a slow camera's second frame, asked for at once
+func GrabTwice(nUnused)
+	nSlow = stzenginecameraopen(0, 16, 16, 1)
+	stzenginecameragrab(nSlow, 2000)
+	nGot = stzenginecameragrab(nSlow, 0)
+	stzenginecameraclose(nSlow)
+	return nGot
+end
+
+# ---- scene 6: the input rule (13) -----------------------------------------------------------------------------------------
+# The cases are written in camera_refusal.haro; each is named here by its word.
+
+func SceneRefusals
+	ChkAnswer("name(1000000000000000000): no camera has that number", "hugeindex", "")
+	ChkAnswer("grab of 0, which is no open camera, answers 0", "nullgrab", "0")
+	ChkAnswer("mode of -1 is empty", "negmode", "0")
+	ChkAnswer("a second frame asked for in 50 ms of a slow camera: the reason", "timeout", "no frame came in 50 ms")
+	ChkAnswer("the program ends with a camera still open", "leftopen", "1")
+	ChkRefused("grab(1.5, 10): a fraction is no camera", "frachandle")
+	ChkRefused("grab(camera, 10.5): a fraction of a millisecond", "fracwait")
+	ChkRefused("name(" + $tQ + "abc" + $tQ + "): a text where a number is wanted", "textindex")
+	ChkRefused("open(0, 64, 32): one argument missing", "openmissing")
+	ChkRefused("open(0, 64, 32, 30, 1): one argument too many", "openextra")
+	ChkRefused("tier(1): one argument too many", "tierextra")
+	ChkRefused("close(): one argument missing", "closemissing")
+	ChkAnswer("after a refusal the library answers the next call", "after", "test")
+end

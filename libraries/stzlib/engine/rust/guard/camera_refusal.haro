@@ -1,0 +1,62 @@
+# camera_refusal.haro -- one case of scene 6 of camera_guard.haro, run as a child process
+#
+# FROZEN with the guard (stzlib-rust, RUST-CAMERA-01, 2026-12-23). It loads the library STZ_CAMERA_DLL names, runs the one
+# case its argument names, and writes ONE line:
+#   ANSWER <value>     the last call answered
+#   REFUSED <message>  a call raised an error Haro caught
+# and ends with code 0. A library that stops the host writes nothing, and the guard reads the exit code. Only the test
+# camera is opened.
+#
+#   haro camera_refusal.haro <case>
+
+LoadLib(SysGet("STZ_CAMERA_DLL"))
+tCase = sysargv[3]
+tOut = ""
+try
+	xA = 0
+	if tCase = "hugeindex"
+		xA = stzenginecameraname(1000000000000000000)
+	elseif tCase = "nullgrab"
+		xA = stzenginecameragrab(0, 10)
+	elseif tCase = "negmode"
+		xA = Len(stzenginecameramode(-1))
+	elseif tCase = "timeout"
+		nCam = stzenginecameraopen(0, 16, 16, 1)
+		stzenginecameragrab(nCam, 2000)
+		stzenginecameragrab(nCam, 50)
+		xA = stzenginecameralasterror()
+	elseif tCase = "leftopen"
+		stzenginecameraopen(0, 16, 16, 30)
+		xA = stzenginecameraopencount()
+	elseif tCase = "frachandle"
+		xA = stzenginecameragrab(1.5f, 10)
+	elseif tCase = "fracwait"
+		nCam = stzenginecameraopen(0, 16, 16, 30)
+		xA = stzenginecameragrab(nCam, 10.5f)
+	elseif tCase = "textindex"
+		xA = stzenginecameraname("abc")
+	elseif tCase = "openmissing"
+		xA = stzenginecameraopen(0, 64, 32)
+	elseif tCase = "openextra"
+		xA = stzenginecameraopen(0, 64, 32, 30, 1)
+	elseif tCase = "tierextra"
+		xA = stzenginecameratier(1)
+	elseif tCase = "closemissing"
+		xA = stzenginecameraclose()
+	elseif tCase = "after"
+		try
+			xA = stzenginecameraname("abc")
+		catch e
+			xA = 0
+		end
+		xA = stzenginecameraid(0)
+	else
+		Raise("camera_refusal: no case named " + tCase)
+	end
+	tOut = "ANSWER " + String(xA)
+catch e
+	tOut = "REFUSED " + e
+end
+? tOut
+FFlush(stdout)
+Shutdown(0)

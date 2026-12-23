@@ -2079,7 +2079,7 @@ class stzSplitter from stzListOfNumbers
 
 		if nLen = 1
 			if xSections[1][1] > 1
-				xSections[1][1] -= @nLenPart
+				xSections[1][1] = xSections[1][1] - @nLenPart
 			end
 
 			if xSections[1][2] < this.NumberOfItems()

@@ -16296,7 +16296,7 @@ class stzList from stzObject
 			nI = 0
 			while nStep > 0
 				nI++
-				nStep -= (xN * nI)
+				nStep = nStep - (xN * nI)
 				if nStep > 0
 					viPos + nStep
 				end

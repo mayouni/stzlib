@@ -17,28 +17,28 @@
 #=============#
 
 # Direction constants
-$STZ_GRID_UP    = 0
-$STZ_GRID_DOWN  = 1
-$STZ_GRID_LEFT  = 2
-$STZ_GRID_RIGHT = 3
+$iSTZ_GRID_UP    = 0
+$iSTZ_GRID_DOWN  = 1
+$iSTZ_GRID_LEFT  = 2
+$iSTZ_GRID_RIGHT = 3
 
-func StzGridNavQ(cName, nRows, nCols)
-	return new stzGridNav(cName, nRows, nCols)
-
-func IsStzGridNav(pObj)
-	if isObject(pObj) and classname(pObj) = "stzgridnav"
+func StzGridNavQ(pxName, pxRows, pxCols)
+	return new stzGridNav(pxName, pxRows, pxCols)
+end
+func IsStzGridNav(pxObj)
+	if IsObject(pxObj) and ClassName(pxObj) = "stzgridnav"
 		return 1
 	else
 		return 0
-	ok
+	end
+end
+	func @IsStzGridNav(pxObj)
+		return IsStzGridNav(pxObj)
+	end
 
-	func @IsStzGridNav(pObj)
-		return IsStzGridNav(pObj)
-
-
-  /////////////////
- ///   CLASS   ///
-/////////////////
+  #///////////////
+ #/   CLASS   ///
+#///////////////
 
 # Holds a named grid of rows and columns with a current cell that moves, and never leaves the grid.
 #
@@ -76,182 +76,182 @@ class stzGridNav from stzObject
 
 	# Builds a named grid of rows and columns with the current cell on row 0, column 0.
 	#
-	#   cName      the name of the grid, a non-empty text
-	#   nRows      the number of rows, a whole number from 1 to 2147483647
-	#   nCols      the number of columns, a whole number from 1 to 2147483647
+	#   xName      the name of the grid, a non-empty text
+	#   xRows      the number of rows, a whole number from 1 to 2147483647
+	#   xCols      the number of columns, a whole number from 1 to 2147483647
 	#   returns    nothing; the object is the grid
 	#   note       the engine keeps one grid with no name, so the name lives in the object; an empty
 	#              or non-text name, and a size that is not a whole number from 1 to 2147483647,
 	#              raise their own parameter errors before the engine is called
 	#   see        SetPosition, StzGridNavQ
-	def init(cName, nRows, nCols)
+	def init(xName, xRows, xCols)
 
-		if NOT isString(cName)
+		if not IsString(xName)
 			StzRaise("Can't create stzGridNav! cName must be a non-empty string.")
-		ok
-		if cName = ""
+		end
+		if StzIsTrue(StzIsNullValue(xName))
 			StzRaise("Can't create stzGridNav! cName must be a non-empty string.")
-		ok
-		if NOT This._GridIsSize(nRows)
+		end
+		if not StzIsTrue(this._GridIsSize(xRows))
 			StzRaise("Incorrect param! nRows must be a positive whole number, at most 2147483647.")
-		ok
-		if NOT This._GridIsSize(nCols)
+		end
+		if not StzIsTrue(this._GridIsSize(xCols))
 			StzRaise("Incorrect param! nCols must be a positive whole number, at most 2147483647.")
-		ok
+		end
 
-		@tName = cName
-		@nRows = nRows
-		@nCols = nCols
+		@tName = xName
+		@nRows = xRows
+		@nCols = xCols
 		@nRow  = 0
 		@nCol  = 0
 
-		_nResult_ = StzEngineGridCreate(nRows, nCols)
+		nResult = StzEngineGridCreate(xRows, xCols)
 
-		if _nResult_ < 0
+		if nResult < 0
 			StzRaise("Can't create stzGridNav! Engine returned error.")
-		ok
-
+		end
+	end
 	  #-------------------------------#
 	 #     POSITION                  #
 	#-------------------------------#
 
 	# Moves the current cell to a row and a column inside the grid.
 	#
-	#   nRow       the row, from 0
-	#   nCol       the column, from 0
+	#   pxRow       the row, from 0
+	#   pxCol       the column, from 0
 	#   returns    nothing; the position changes. SetPositionQ returns the object
 	#   note       a cell outside the grid raises Can't set position! Out of bounds, and the position
 	#              stays where it was; the bounds are checked by the class, since the engine does not
-	def SetPosition(nRow, nCol)
-		if NOT isNumber(nRow) or NOT isNumber(nCol)
+	def SetPosition(pxRow, pxCol)
+		if not IsNumber(pxRow) or not IsNumber(pxCol)
 			StzRaise("Incorrect params! nRow and nCol must be numbers.")
-		ok
-		if nRow != floor(nRow) or nCol != floor(nCol)
+		end
+		if not StzNumbersAreEqual(pxRow, Floor(pxRow)) or not StzNumbersAreEqual(pxCol, Floor(pxCol))
 			StzRaise("Incorrect params! nRow and nCol must be whole numbers.")
-		ok
+		end
 
-		if NOT This.IsValidPosition(nRow, nCol)
+		if not StzIsTrue(this.IsValidPosition(pxRow, pxCol))
 			StzRaise("Can't set position! Out of bounds.")
-		ok
+		end
 
-		@nRow = nRow
-		@nCol = nCol
-
-		def SetPositionQ(nRow, nCol)
-			This.SetPosition(nRow, nCol)
-			return This
-
+		@nRow = pxRow
+		@nCol = pxCol
+	end
+		def SetPositionQ(pxRow, pxCol)
+			this.SetPosition(pxRow, pxCol)
+			return this
+		end
 	# Returns the row of the current cell, counted from 0.
 	#
 	#   returns    a number from 0 to the number of rows less one
 	#   note       Row is the same call
 	#   see        CurrentCol, SetPosition
-	def CurrentRow()
-		This._GridSync()
+	def CurrentRow
+		this._GridSync()
 		return StzEngineGridGetRow()
-
-		def Row()
-			return This.CurrentRow()
-
+	end
+		def Row
+			return this.CurrentRow()
+		end
 	# Returns the column of the current cell, counted from 0.
 	#
 	#   returns    a number from 0 to the number of columns less one
 	#   note       Col is the same call
 	#   see        CurrentRow, SetPosition
-	def CurrentCol()
-		This._GridSync()
+	def CurrentCol
+		this._GridSync()
 		return StzEngineGridGetCol()
-
-		def Col()
-			return This.CurrentCol()
-
+	end
+		def Col
+			return this.CurrentCol()
+		end
 	  #-------------------------------#
 	 #     MOVEMENT                  #
 	#-------------------------------#
 
 	# Moves the current cell one step in a direction.
 	#
-	#   nDirection   0 for up, 1 for down, 2 for left, 3 for right
+	#   pxDirection   0 for up, 1 for down, 2 for left, 3 for right
 	#   returns      nothing; the position changes. MoveDirectionQ returns the object
 	#   note         a step off the grid raises Can't move! Would go out of bounds, and the position
 	#                stays where it was; any other direction raises its own parameter error
 	#   see          MoveUp, MoveDown, MoveLeft, MoveRight
-	def MoveDirection(nDirection)
-		if NOT isNumber(nDirection)
+	def MoveDirection(pxDirection)
+		if not IsNumber(pxDirection)
 			StzRaise("Incorrect param! nDirection must be 0-3 (up/down/left/right).")
-		ok
-		if NOT This._GridIsInt(nDirection) or nDirection < 0 or nDirection > 3
+		end
+		if not StzIsTrue(this._GridIsInt(pxDirection)) or pxDirection < 0 or pxDirection > 3
 			StzRaise("Incorrect param! nDirection must be 0-3 (up/down/left/right).")
-		ok
+		end
 
 		# the class order 0 up, 1 down, 2 left, 3 right, in the engine order 0 up, 1 right, 2 down, 3 left
-		_aEngineDir_ = [ 0, 2, 3, 1 ]
+		xEngineDir = [ 0, 2, 3, 1 ]
 
-		This._GridSync()
-		_nResult_ = StzEngineGridMove(_aEngineDir_[nDirection + 1])
-		if _nResult_ < 0
+		this._GridSync()
+		nResult = StzEngineGridMove(xEngineDir[pxDirection + 1])
+		if nResult < 0
 			StzRaise("Can't move! Would go out of bounds.")
-		ok
+		end
 
 		@nRow = StzEngineGridGetRow()
 		@nCol = StzEngineGridGetCol()
-
-		def MoveDirectionQ(nDirection)
-			This.MoveDirection(nDirection)
-			return This
-
+	end
+		def MoveDirectionQ(pxDirection)
+			this.MoveDirection(pxDirection)
+			return this
+		end
 	# Moves the current cell one row up.
 	#
 	#   returns    nothing; the position changes. MoveUpQ returns the object
 	#   note       it raises Can't move! Would go out of bounds on row 0
 	#   see        MoveDown, MoveDirection
-	def MoveUp()
-		_nDir_ = 0
-		This.MoveDirection(_nDir_)
-
-		def MoveUpQ()
-			This.MoveUp()
-			return This
-
+	def MoveUp
+		nDir = 0
+		this.MoveDirection(nDir)
+	end
+		def MoveUpQ
+			this.MoveUp()
+			return this
+		end
 	# Moves the current cell one row down.
 	#
 	#   returns    nothing; the position changes. MoveDownQ returns the object
 	#   note       it raises Can't move! Would go out of bounds on the last row
 	#   see        MoveUp, MoveDirection
-	def MoveDown()
-		_nDir_ = 1
-		This.MoveDirection(_nDir_)
-
-		def MoveDownQ()
-			This.MoveDown()
-			return This
-
+	def MoveDown
+		nDir = 1
+		this.MoveDirection(nDir)
+	end
+		def MoveDownQ
+			this.MoveDown()
+			return this
+		end
 	# Moves the current cell one column left.
 	#
 	#   returns    nothing; the position changes. MoveLeftQ returns the object
 	#   note       it raises Can't move! Would go out of bounds on column 0
 	#   see        MoveRight, MoveDirection
-	def MoveLeft()
-		_nDir_ = 2
-		This.MoveDirection(_nDir_)
-
-		def MoveLeftQ()
-			This.MoveLeft()
-			return This
-
+	def MoveLeft
+		nDir = 2
+		this.MoveDirection(nDir)
+	end
+		def MoveLeftQ
+			this.MoveLeft()
+			return this
+		end
 	# Moves the current cell one column right.
 	#
 	#   returns    nothing; the position changes. MoveRightQ returns the object
 	#   note       it raises Can't move! Would go out of bounds on the last column
 	#   see        MoveLeft, MoveDirection
-	def MoveRight()
-		_nDir_ = 3
-		This.MoveDirection(_nDir_)
-
-		def MoveRightQ()
-			This.MoveRight()
-			return This
-
+	def MoveRight
+		nDir = 3
+		this.MoveDirection(nDir)
+	end
+		def MoveRightQ
+			this.MoveRight()
+			return this
+		end
 	  #-------------------------------#
 	 #     QUERIES                   #
 	#-------------------------------#
@@ -261,55 +261,55 @@ class stzGridNav from stzObject
 	#   returns    a number: 2 in a corner, 3 on an edge, 4 inside; a 1 by 1 grid has 0 and a single
 	#              row or column has at most 2. NumberOfNeighbors is the same call
 	#   see        IsValidPosition, DistanceTo
-	def NeighborCount()
-		This._GridSync()
+	def NeighborCount
+		this._GridSync()
 		return StzEngineGridNeighborCount()
-
-		def NumberOfNeighbors()
-			return This.NeighborCount()
-
+	end
+		def NumberOfNeighbors
+			return this.NeighborCount()
+		end
 	# Tells whether a row and a column name a cell inside the grid.
 	#
-	#   nRow       the row, from 0
-	#   nCol       the column, from 0
+	#   pxRow       the row, from 0
+	#   pxCol       the column, from 0
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       a number that is not whole, or too large for the engine, names no cell and answers
 	#              0; a value that is not a number raises its own parameter error
 	#   see        SetPosition, DistanceTo
-	def IsValidPosition(nRow, nCol)
-		if NOT isNumber(nRow) or NOT isNumber(nCol)
+	def IsValidPosition(pxRow, pxCol)
+		if not IsNumber(pxRow) or not IsNumber(pxCol)
 			StzRaise("Incorrect params! nRow and nCol must be numbers.")
-		ok
-		if NOT This._GridIsInt(nRow) or NOT This._GridIsInt(nCol)
+		end
+		if not StzIsTrue(this._GridIsInt(pxRow)) or not StzIsTrue(this._GridIsInt(pxCol))
 			return 0
-		ok
+		end
 
-		This._GridSync()
-		_nResult_ = StzEngineGridIsValid(nRow, nCol)
-		if _nResult_ = 1
+		this._GridSync()
+		nResult = StzEngineGridIsValid(pxRow, pxCol)
+		if nResult = 1
 			return 1
 		else
 			return 0
-		ok
-
+		end
+	end
 	# Returns the Manhattan distance from the current cell to another cell of the grid.
 	#
-	#   nRow       the row of the other cell, from 0
-	#   nCol       the column of the other cell, from 0
+	#   xRow       the row of the other cell, from 0
+	#   xCol       the column of the other cell, from 0
 	#   returns    a number, the rows apart plus the columns apart; 0 for the current cell itself
 	#   note       a target outside the grid raises Can't measure! The target cell is outside the grid
 	#   see        IsValidPosition, NeighborCount
-	def DistanceTo(nRow, nCol)
-		if NOT isNumber(nRow) or NOT isNumber(nCol)
+	def DistanceTo(xRow, xCol)
+		if not IsNumber(xRow) or not IsNumber(xCol)
 			StzRaise("Incorrect params! nRow and nCol must be numbers.")
-		ok
-		if NOT This.IsValidPosition(nRow, nCol)
+		end
+		if not StzIsTrue(this.IsValidPosition(xRow, xCol))
 			StzRaise("Can't measure! The target cell is outside the grid.")
-		ok
+		end
 
-		This._GridSync()
-		return StzEngineGridDistance(StzEngineGridGetRow(), StzEngineGridGetCol(), nRow, nCol)
-
+		this._GridSync()
+		return StzEngineGridDistance(StzEngineGridGetRow(), StzEngineGridGetCol(), xRow, xCol)
+	end
 	  #-------------------------------#
 	 #     INFO AND RESET            #
 	#-------------------------------#
@@ -318,53 +318,55 @@ class stzGridNav from stzObject
 	#
 	#   returns    the label as text
 	#   see        init
-	def Name()
+	def Name
 		return @tName
-
+	end
 	# Puts the current cell back on row 0, column 0 and keeps the grid.
 	#
 	#   returns    nothing; the position changes. ResetPositionQ returns the object
 	#   note       the grid keeps its size, so every cell stays valid afterwards
 	#   see        SetPosition, CurrentRow
-	def ResetPosition()
+	def ResetPosition
 		@nRow = 0
 		@nCol = 0
-
-		def ResetPositionQ()
-			This.ResetPosition()
-			return This
-
+	end
+		def ResetPositionQ
+			this.ResetPosition()
+			return this
+		end
 	  #-------------------------------#
 	 #     PRIVATE                   #
 	#-------------------------------#
 
 	# Hands the engine this object's grid and position, because the engine holds one grid for all.
-	def _GridSync()
-		_nResult_ = StzEngineGridCreate(@nRows, @nCols)
-		if _nResult_ < 0
+	def _GridSync
+		nResult = StzEngineGridCreate(@nRows, @nCols)
+		if nResult < 0
 			StzRaise("Can't use stzGridNav! Engine returned error.")
-		ok
+		end
 		StzEngineGridSetPos(@nRow, @nCol)
-
+	end
 	# Tells whether a value is a whole number the engine can read as a 32-bit integer.
-	def _GridIsInt(nValue)
-		if NOT isNumber(nValue)
+	def _GridIsInt(pxValue)
+		if not IsNumber(pxValue)
 			return 0
-		ok
-		if nValue != floor(nValue)
+		end
+		if not StzNumbersAreEqual(pxValue, Floor(pxValue))
 			return 0
-		ok
-		if nValue < -2147483648 or nValue > 2147483647
+		end
+		if Float(pxValue) < -2147483648.0f or Float(pxValue) > 2147483647.0f
 			return 0
-		ok
+		end
 		return 1
-
+	end
 	# Tells whether a value is a whole number from 1 to 2147483647.
-	def _GridIsSize(nValue)
-		if NOT This._GridIsInt(nValue)
+	def _GridIsSize(pxValue)
+		if not StzIsTrue(this._GridIsInt(pxValue))
 			return 0
-		ok
-		if nValue < 1
+		end
+		if pxValue < 1
 			return 0
-		ok
+		end
 		return 1
+	end
+end
