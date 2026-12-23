@@ -12,4 +12,11 @@ stz_camera, the Rust twin of src/camera.zig at stzlib c2a9de769 (RUST-CAMERA-01,
 == names      tools/names_check.haro after: 3,199 names in the Zig bridges, 0 the Rust does not have (15 before)
 == download   rust-std-1.99.1-x86_64-unknown-linux-gnu.tar.xz from static.rust-lang.org (MIT or Apache-2.0),
               31,563,228 bytes, sha256 109b074225bf5b9ea3820890876bfdf4ed161adbfaf94b2b4b5984c85ee5d958, the published one
-== not run    a real camera, on either system
+== webcam     Windows, camera_live.haro, one run on the Rust, exit 0, nothing left open. ASUS FHD webcam, 1280x720 at 30.
+              The kept picture reached the program 46 ms after its capture stamp (the Zig's run: 49 ms).
+              9 exposures and 5 gains locked, each read back as asked. Lightness (Oklab) by exposure: 1 s 0.46,
+              1/2 0.79, 1/4 0.51, 1/8 0.29, 1/16 0.10, 1/32 and shorter 0.00.
+              The Zig's run that day also darkened step by step from 1/2 s and was also darker at 1 s than at 1/2 s.
+              The two runs were hours apart in different light, so their brightness was not compared number for number.
+              Gain was tried at 1/32 s, where the picture was black, so its effect on brightness was not shown.
+== not run    a real camera on Linux
