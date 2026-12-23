@@ -10,7 +10,8 @@
 #   Scene 4  signed by an environment reference: the same verdict
 #   Scene 5  a key given as a value is refused, and no refusal carries a key
 #   Scene 6  the key id: from the public key alone, stable, distinct
-#   Scene 7  the cost
+#   Scene 7  a P-384 key, es384: the same calls, and the key decides
+#   Scene 8  the cost
 #
 # RUNS ON haro.exe with the library. No network.
 
@@ -18,7 +19,7 @@ load "../../stzBase.ring"
 $nPass = 0
 $nFail = 0
 tBS = Char(92)
-tWork = SysGet("TEMP") + tBS + "stz_sign"
+tWork = SysGet("TEMP") + tBS + "stz_sign_" + String(StzEngineProcessPid())
 StzEngineDirDeleteTree(tWork)
 StzMakeDir(tWork)
 tKey = tWork + tBS + "packs.key"
@@ -76,7 +77,32 @@ Then("it is the same from the same public key", StzKeyId(StzSignPublicOfFile(tKe
 Then("another key has another id", StzKeyId(tPublic2) != tId, true)
 Then("no key, no id", StzKeyId("nothing"), "")
 
-Scenario("7. the cost")
+Scenario("7. a P-384 key")
+tKey4 = tWork + tBS + "next.key"
+tPublic4 = StzSignNewKeyOf(tKey4, "es384")
+Then("the public key reads es384:<x>.<y>", Left(tPublic4, 6) = "es384:" and Len(StzSignPublicParts(tPublic4)) = 2, true)
+tSig4 = StzSign(tDigest, "file:" + tKey4)
+Then("the same StzSign signs with it, 128 characters", Len(tSig4), 128)
+Then("...and the same StzVerify checks it", StzVerify(tDigest, tSig4, tPublic4), 1)
+Then("a changed text fails", StzVerify(tDigest + "0", tSig4, tPublic4), 0)
+Then("a P-256 signature does not pass for it", StzVerify(tDigest, tSig, tPublic4), 0)
+Then("...nor its signature for a P-256 key", StzVerify(tDigest, tSig4, tPublic), 0)
+Then("a P-384 key named es256 is no key", StzVerify(tDigest, tSig4, "es256:" + Right(tPublic4, Len(tPublic4) - 6)), 0)
+Then("...and a P-256 key named es384 is none", StzVerify(tDigest, tSig, "es384:" + Right(tPublic, Len(tPublic) - 6)), 0)
+Then("its id says its kind", Left(StzKeyId(tPublic4), 6) = "es384:" and Len(StzKeyId(tPublic4)) = 22, true)
+# made by OpenSSL 3.5.4, so the check does not rest on this engine's own signing
+Then("a signature OpenSSL made is valid", StzVerify("eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiJkYW5hIiwiaXNzIjoic29mdGFuemEifQ",
+    "vjkJ-XQCsVQ1Rw2_4aNPZ744dKjVNh6Fh-iMdd6WZX3IFdF-IDSB-hT-hHgv-sMyG_JqWm9dajKGE1sD2wZs4q9BP_T5THtdhDjYxPFYqo8x9zZiHQhAtCoTjVDaIQAk",
+    "es384:4pi0Hql6RYeJxCoMFm5XZTF3D-PzM96ViuHdomjKqXw1yYMHADk4TwJie-DxGBbC.0LxBzsGC94ryx1KrYrazyV5bomwrLjMNjqW22GmCvSwQdmZhJM7xqglaHvp-gmFC"), 1)
+tErr = ""
+try
+    StzSignNewKeyOf(tWork + tBS + "x.key", "es512")
+catch
+    tErr = cCatchError
+end
+Then("another kind is refused by name", Has(tErr, "es256 or es384"), true)
+
+Scenario("8. the cost")
 nN = 50
 nT = Clock()
 for i = 1 to nN
@@ -90,6 +116,19 @@ end
 nVerifyMs = (Clock() - nT) / nN
 Then("every signature of the run verifies", nOk, 1)
 ? "  a signature: " + String(nSignMs) + " ms (the key file read each time); a verification: " + String(nVerifyMs) + " ms"
+
+nT = Clock()
+for i = 1 to nN
+    tS = StzSign(tDigest, "file:" + tKey4)
+end
+nSignMs = (Clock() - nT) / nN
+nT = Clock()
+for i = 1 to nN
+    nOk = StzVerify(tDigest, tS, tPublic4)
+end
+nVerifyMs = (Clock() - nT) / nN
+Then("...with P-384 too", nOk, 1)
+? "  P-384: a signature " + String(nSignMs) + " ms; a verification " + String(nVerifyMs) + " ms"
 
 StzEngineDirDeleteTree(tWork)
 ? ""

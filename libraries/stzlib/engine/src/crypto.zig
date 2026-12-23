@@ -348,6 +348,89 @@ pub fn crypto_sign_es256(
     return @intCast(s64.len);
 }
 
+// ── ES384: the same three calls on P-384 with SHA-384 (RADAR-CRYPTOW50-01) ──
+//
+// 256-bit curves are reported weak (December 2026); P-384 is the step until the engine has ML-DSA. The ES256 calls
+// stay as they are: what they signed must stay checkable. Every part is base64url, as above; a coordinate and a
+// private key are 48 bytes (64 characters, where ES256 has 43), a signature is r||s in 96 bytes.
+
+const Ecdsa384 = std.crypto.sign.ecdsa.EcdsaP384Sha384;
+
+/// 1 = valid, 0 = invalid, -1 = malformed input.
+pub fn crypto_verify_es384(
+    msg_ptr: [*]const u8,
+    msg_len: usize,
+    sig_ptr: [*]const u8,
+    sig_len: usize,
+    x_ptr: [*]const u8,
+    x_len: usize,
+    y_ptr: [*]const u8,
+    y_len: usize,
+) callconv(.c) i32 {
+    var sig_buf: [128]u8 = undefined;
+    var x_buf: [64]u8 = undefined;
+    var y_buf: [64]u8 = undefined;
+    const sig = b64UrlDecode(sig_ptr[0..sig_len], &sig_buf) orelse return -1;
+    const x = b64UrlDecode(x_ptr[0..x_len], &x_buf) orelse return -1;
+    const y = b64UrlDecode(y_ptr[0..y_len], &y_buf) orelse return -1;
+    if (x.len != 48 or y.len != 48) return -1;
+    if (sig.len != 96) return 0;
+    var sec1: [97]u8 = undefined;
+    sec1[0] = 0x04; // uncompressed point
+    @memcpy(sec1[1..49], x);
+    @memcpy(sec1[49..97], y);
+    const pk = Ecdsa384.PublicKey.fromSec1(&sec1) catch return -1;
+    const s = Ecdsa384.Signature.fromBytes(sig[0..96].*);
+    s.verify(msg_ptr[0..msg_len], pk) catch return 0;
+    return 1;
+}
+
+/// "d|x|y", deterministic from a 48-byte seed (96 hex); an empty seed draws from the CSPRNG. -1 on a bad seed.
+pub fn crypto_es384_keypair(seed_ptr: [*]const u8, seed_len: usize, out: [*]u8) callconv(.c) i32 {
+    var seed: [48]u8 = undefined;
+    defer std.crypto.secureZero(u8, &seed);
+    if (seed_len == 0) {
+        std.crypto.random.bytes(&seed);
+    } else {
+        if (seed_len != 96) return -1;
+        for (&seed, 0..) |*b, i| {
+            const hi = hexNibble(seed_ptr[i * 2]) orelse return -1;
+            const lo = hexNibble(seed_ptr[i * 2 + 1]) orelse return -1;
+            b.* = (@as(u8, hi) << 4) | lo;
+        }
+    }
+    const kp = Ecdsa384.KeyPair.generateDeterministic(seed) catch return -1;
+    const d = kp.secret_key.toBytes();
+    const sec1 = kp.public_key.toUncompressedSec1();
+    const enc = std.base64.url_safe_no_pad.Encoder;
+    _ = enc.encode(out[0..64], &d);
+    out[64] = '|';
+    _ = enc.encode(out[65..129], sec1[1..49]);
+    out[129] = '|';
+    _ = enc.encode(out[130..194], sec1[49..97]);
+    return 194;
+}
+
+/// The signature of a text under a private key (base64url d), deterministic. Characters written, or -1 on a bad key.
+pub fn crypto_sign_es384(
+    msg_ptr: [*]const u8,
+    msg_len: usize,
+    d_ptr: [*]const u8,
+    d_len: usize,
+    out: [*]u8,
+) callconv(.c) i32 {
+    var d_buf: [64]u8 = undefined;
+    defer std.crypto.secureZero(u8, &d_buf);
+    const d = b64UrlDecode(d_ptr[0..d_len], &d_buf) orelse return -1;
+    if (d.len != 48) return -1;
+    const sk = Ecdsa384.SecretKey.fromBytes(d[0..48].*) catch return -1;
+    const kp = Ecdsa384.KeyPair.fromSecretKey(sk) catch return -1;
+    const sig = kp.sign(msg_ptr[0..msg_len], null) catch return -1;
+    const sig_bytes = sig.toBytes();
+    _ = std.base64.url_safe_no_pad.Encoder.encode(out[0..128], &sig_bytes);
+    return 128;
+}
+
 /// base64url -> the decoded bytes (for reading a JWT's header/payload JSON).
 /// Returns bytes written, or -1.
 pub fn crypto_b64url_decode(
@@ -395,6 +478,7 @@ pub export fn stz_crypto_pbkdf2_sha256(pw: [*]const u8, pl: usize, s: [*]const u
 pub export fn stz_crypto_random_hex(n: usize, o: [*]u8) callconv(.c) i32 { return crypto_random_hex(n, o); }
 pub export fn stz_crypto_totp(k: [*]const u8, kl: usize, c: u64, d: u32, a: u32, o: [*]u8) callconv(.c) i32 { return crypto_totp(k, kl, c, d, a, o); }
 pub export fn stz_crypto_verify_es256(m: [*]const u8, ml: usize, s: [*]const u8, sl: usize, x: [*]const u8, xl: usize, y: [*]const u8, yl: usize) callconv(.c) i32 { return crypto_verify_es256(m, ml, s, sl, x, xl, y, yl); }
+pub export fn stz_crypto_verify_es384(m: [*]const u8, ml: usize, s: [*]const u8, sl: usize, x: [*]const u8, xl: usize, y: [*]const u8, yl: usize) callconv(.c) i32 { return crypto_verify_es384(m, ml, s, sl, x, xl, y, yl); }
 pub export fn stz_crypto_verify_rs256(m: [*]const u8, ml: usize, s: [*]const u8, sl: usize, n: [*]const u8, nl: usize, e: [*]const u8, el: usize) callconv(.c) i32 { return crypto_verify_rs256(m, ml, s, sl, n, nl, e, el); }
 pub export fn stz_crypto_b64url_decode(s: [*]const u8, sl: usize, o: [*]u8, oc: usize) callconv(.c) i32 { return crypto_b64url_decode(s, sl, o, oc); }
 
@@ -664,6 +748,42 @@ test "crypto: verification rejects malformed input" {
     try std.testing.expectEqual(@as(i32, -1), crypto_verify_es256(msg.ptr, msg.len, "!!!".ptr, 3, good_x.ptr, good_x.len, good_x.ptr, good_x.len));
     // right encoding, wrong coordinate size
     try std.testing.expectEqual(@as(i32, -1), crypto_verify_es256(msg.ptr, msg.len, "AAAA".ptr, 4, "AAAA".ptr, 4, "AAAA".ptr, 4));
+}
+
+test "crypto: verify ES384 against a real OpenSSL signature" {
+    // OpenSSL 3.5.4: dgst -sha384 -sign over the JWS signing input; the key was made for this and thrown away
+    const msg = "eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiJkYW5hIiwiaXNzIjoic29mdGFuemEifQ";
+    const x = "4pi0Hql6RYeJxCoMFm5XZTF3D-PzM96ViuHdomjKqXw1yYMHADk4TwJie-DxGBbC";
+    const y = "0LxBzsGC94ryx1KrYrazyV5bomwrLjMNjqW22GmCvSwQdmZhJM7xqglaHvp-gmFC";
+    const sig = "vjkJ-XQCsVQ1Rw2_4aNPZ744dKjVNh6Fh-iMdd6WZX3IFdF-IDSB-hT-hHgv-sMyG_JqWm9dajKGE1sD2wZs4q9BP_T5THtdhDjYxPFYqo8x9zZiHQhAtCoTjVDaIQAk";
+    try std.testing.expectEqual(@as(i32, 1), crypto_verify_es384(msg.ptr, msg.len, sig.ptr, sig.len, x.ptr, x.len, y.ptr, y.len));
+    const bad = "eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiJldmlsIiwiaXNzIjoic29mdGFuemEifQ";
+    try std.testing.expectEqual(@as(i32, 0), crypto_verify_es384(bad.ptr, bad.len, sig.ptr, sig.len, x.ptr, x.len, y.ptr, y.len));
+    // a signature of another length, then a P-256 coordinate's length
+    try std.testing.expectEqual(@as(i32, 0), crypto_verify_es384(msg.ptr, msg.len, sig.ptr, 88, x.ptr, x.len, y.ptr, y.len));
+    try std.testing.expectEqual(@as(i32, -1), crypto_verify_es384(msg.ptr, msg.len, sig.ptr, sig.len, x.ptr, 43, y.ptr, 43));
+}
+
+test "crypto: ES384 keypair + sign + verify, and neither kind takes the other's key" {
+    const seed = "00112233445566778899aabbccddeeff" ** 3;
+    var a: [256]u8 = undefined;
+    var b: [256]u8 = undefined;
+    try std.testing.expectEqual(@as(i32, 194), crypto_es384_keypair(seed.ptr, seed.len, &a));
+    try std.testing.expectEqual(@as(i32, 194), crypto_es384_keypair(seed.ptr, seed.len, &b));
+    try std.testing.expectEqualStrings(a[0..194], b[0..194]);
+    const d = a[0..64];
+    const x = a[65..129];
+    const y = a[130..194];
+    const msg = "a pack's digest";
+    var sig: [128]u8 = undefined;
+    try std.testing.expectEqual(@as(i32, 128), crypto_sign_es384(msg.ptr, msg.len, d.ptr, d.len, &sig));
+    try std.testing.expectEqual(@as(i32, 1), crypto_verify_es384(msg.ptr, msg.len, &sig, 128, x.ptr, x.len, y.ptr, y.len));
+    try std.testing.expectEqual(@as(i32, 0), crypto_verify_es384(msg.ptr, msg.len - 1, &sig, 128, x.ptr, x.len, y.ptr, y.len));
+    try std.testing.expectEqual(@as(i32, -1), crypto_sign_es256(msg.ptr, msg.len, d.ptr, d.len, &sig));
+    const n = crypto_es256_keypair(seed.ptr, 64, &b);
+    try std.testing.expect(n > 43);
+    try std.testing.expectEqual(@as(i32, -1), crypto_sign_es384(msg.ptr, msg.len, &b, 43, &sig));
+    try std.testing.expectEqual(@as(i32, -1), crypto_es384_keypair(seed.ptr, 64, &b));
 }
 
 test "crypto: base64url decode reads a JWT payload" {
