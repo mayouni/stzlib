@@ -1,0 +1,93 @@
+# THE INVENTORY OF CRYPTOGRAPHY -- RADAR-CRYPTOW50-01, narrated
+#
+#   Scene 1  the planted files, written by an author who had not seen the tool: every use found, nothing else
+#            (its first score, before two repairs: 67 of 68 uses exact, one short of its lines, one false find)
+#   Scene 2  the gate: a use with no line in the register stops it, a line whose use is gone stops it, a path that is
+#            not there stops it, and a bad register stops it
+#   Scene 3  a "move" is printed as a task; the bill of materials is the same text twice
+#
+# RUNS ON haro.exe, on Windows, alone: it loads no library, and the tool runs as a child of the same haro. The register of the
+# library itself is held by the tool's own run over the sources (its header gives the line), about half a minute.
+
+load "doors.haro"
+$sDoors = doors'DEFINE COMMAND planted AS (ITSELF yes, TAKES [text, option, text]) RATIONALE "the tool on its planted files"
+                DEFINE COMMAND bare AS (ITSELF yes, TAKES [text, text]) RATIONALE "the tool on one path"
+                DEFINE COMMAND gate AS (ITSELF yes, TAKES [text, option, text, option, text, text]) RATIONALE "the tool with a register and a bill of materials"'
+$tTool = "../../security/crypto_inventory.haro"
+$nPass = 0
+$nFail = 0
+$tLast = ""
+tSep = Char(92)
+$tDir = SysGet("TEMP") + tSep + "stz_ci_" + String(Random(1000000)) + String(Clock())
+SysSet("STZ_CI_DIR", $tDir)
+SystemCmd("mkdir %STZ_CI_DIR%\proj")
+
+Scenario("1. the planted files")
+vR = Tool("planted", [$tTool, "--planted", "crypto_planted"])
+Then("no difference", vR[1], 0)
+Then("68 uses expected in 19 files", SubStr(vR[2], "planted: 19 files, 68 expected uses") > 0, true)
+
+Scenario("2. the gate")
+Write($tDir + tSep + "proj" + tSep + "a.py", "import hashlib" + Char(10) + "h = hashlib.md5(b)" + Char(10))
+Write($tDir + tSep + "proj" + tSep + "b.txt", "Ed25519")
+Then("a register that covers the use passes", Gate("proj/a.py | MD5 | an old checksum | code | keep: old format"), 0)
+Then("a use with no line stops it", Gate("proj/a.py | SHA-1 | wrong | none | keep: x"), 2)
+Then("...and is named with its line", SubStr($tLast, "UNDECIDED  proj/a.py  MD5  lines 2") > 0, true)
+Then("...and the line whose use is not there is named", SubStr($tLast, "STALE  proj/a.py | SHA-1") > 0, true)
+Then("a line that does not read stops it", Gate("proj/a.py | MD5 | an old checksum"), 254)
+Then("so does a switch it does not know", Gate("proj/a.py | MD5 | an old checksum | perhaps | keep: x"), 254)
+vR = Tool("bare", [$tTool, $tDir + tSep + "nowhere"])
+Then("a path that is not there stops it", vR[1], 254)
+vR = Tool("bare", [$tTool, $tDir + tSep + "proj"])
+Then("a file it does not read is counted, not dropped", SubStr(vR[2], "files txt 1") > 0, true)
+
+Scenario("3. tasks and the bill of materials")
+Gate("proj/a.py | * | an old checksum | setting: HASH | move: SHA-256")
+Then("a move is a task, with what changes it", SubStr($tLast, "TASK  proj/a.py  MD5  lines 2") > 0 and SubStr($tLast, "[setting: HASH]") > 0, true)
+Then("the agility figure counts it", SubStr($tLast, "agility: 1 of 1") > 0, true)
+tOne = Read($tDir + tSep + "cbom.json")
+Gate("proj/a.py | * | an old checksum | setting: HASH | move: SHA-256")
+Then("the same code gives the same bill of materials", Read($tDir + tSep + "cbom.json") = tOne, true)
+Then("...of CycloneDX 1.6, with the place", SubStr(tOne, "CycloneDX") > 0 and SubStr(tOne, "proj/a.py") > 0, true)
+
+SystemCmd("rmdir /s /q %STZ_CI_DIR%")
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# one register line over the small project; -> the exit code; $tLast is what was printed
+func Gate(tLine)
+    tS = Char(92)
+    tRoot = SubStr($tDir, tS, "/")
+    vP = Str2List(SubStr(tRoot, "/", Char(10)))
+    Write($tDir + tS + "reg.txt", "root: " + vP[Len(vP)] + Char(10) + tLine + Char(10))
+    vG = Tool("gate", [$tTool, "--register", $tDir + tS + "reg.txt", "--cbom", $tDir + tS + "cbom.json", $tDir + tS + "proj"])
+    $tLast = vG[2]
+    return vG[1]
+end
+
+# -> [exit code, what it printed]: run once for each, since a door answers one of the two
+func Tool(tCommand, vArgs)
+    hCall = $sDoors.Invocation(tCommand, vArgs)
+    tO = SystemCmd(hCall)
+    return [System(hCall), tO]
+end
+
+func Scenario(tTitle)
+    ? ""
+    ? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+    if String(xGot) = String(xExpected)
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end

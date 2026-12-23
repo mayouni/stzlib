@@ -1,0 +1,12 @@
+# Labels of the client screen (bcrypt and TLS live in the server)
+tTitle = "Liste des commandes"
+tHelp = "https://example.com/aide#des-clients"
+tColour = "#de5de5"
+nWidth = 384
+
+aLines = [ "Universal desk", "Readers and titles", "Adherence" ]
+tAuthor = "William Blake" # not BLAKE3
+
+for i = 1 to 3
+    ? aLines[i] + " #" + i
+end

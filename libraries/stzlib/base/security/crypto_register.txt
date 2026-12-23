@@ -1,0 +1,86 @@
+# crypto_register.txt -- every use of cryptography in stzlib, what changes it, and what was decided.
+# Read by crypto_inventory.haro, which says how a line is written. The first line that covers a use is the one that counts.
+#
+#   haro base/security/crypto_inventory.haro --register base/security/crypto_register.txt base engine/src engine/rust engine/tools engine/build.zig
+#
+# "move" is a task. The date for the moves is the first half of 2027 (RADAR-CRYPTOW50-01). The order: signatures get
+# ES384 beside ES256, a record may carry two signatures during the move, ML-DSA follows when the engine has it; key
+# exchange waits for a TLS library with ML-KEM, and is the more urgent of the two, because traffic recorded today can
+# be opened later while a signature cannot be forged into the past.
+
+root: stzlib
+
+# --- names that are not cryptography ---
+engine/src/gpu_render.zig | DSA | DepthStencilAttachment, a graphics structure | none | keep: not cryptography
+engine/rust/gpu/src/gpu_render.rs | DSA | DepthStencilAttachment, a graphics structure | none | keep: not cryptography
+engine/src/ring_bridge_datetime.zig | DH | the name of a date handle | none | keep: not cryptography
+base/data/stzRegexData.haro | * | patterns that recognise keys and hashes in a text | none | keep: recognises, does not use
+engine/tools/data/regex_patterns.zig | * | patterns that recognise keys and hashes in a text | none | keep: recognises, does not use
+engine/tools/security_gate.py | * | a pattern that recognises private keys | none | keep: recognises, does not use
+base/security/secret_spill.haro | RSA | a made-up key header of its self-test | none | keep: recognises, does not use
+engine/build.zig | RSA | the title of a test step | none | keep: not a use
+
+engine/build.zig | bcrypt | links bcrypt.dll, Windows' cryptographic library, for its random numbers | none | keep: not the password hash
+engine/rust/crypto/build.rs | bcrypt | links bcrypt.dll | none | keep: not the password hash
+engine/rust/http/tls/build.rs | bcrypt | links bcrypt.dll | none | keep: not the password hash
+
+# --- test programs that stand among the sources ---
+engine/src/fuzz_tls.zig | * | fuzzes the TLS reader | none | keep: a test
+engine/src/mtls_smoke.zig | * | tries TLS with both certificates | none | keep: a test
+engine/src/prop_crypto.zig | * | property tests of crypto.zig | none | keep: a test
+engine/rust/crypto/src/vectors.rs | * | published test vectors | none | keep: a test
+base/service/stzOidcSandbox.ring | P-256 | the identity server of the sandbox | none | keep: a sandbox; follows stzOidcProvider
+
+# --- signatures this library makes and checks ---
+base/security/stzSignature.haro | P-256 | signs packs, run records and approvals; the key text opens with es256: | code | move: es384: beside es256:, then ML-DSA
+base/security/stzFederationAdmission.haro | P-256 | signs a node's calls in the federation | code | move: with stzSignature
+base/security/stzPlanApproval.haro | P-256 | checks a person's approval of a plan | code | move: with stzSignature
+engine/src/crypto.zig | P-256 | makes ES256 keys, signs, checks | code | move: ES384 calls beside these
+engine/src/ring_bridge_crypto.zig | P-256 | the doors of the ES256 calls | code | move: with crypto.zig
+engine/rust/crypto/src/* | P-256 | the Rust side of the ES256 calls | code | move: with crypto.zig, by stzlib-rust
+
+# --- identity: formats two parties share ---
+base/security/stzOidc.ring | P-256 | checks an identity server's token; the server's key says ES256 or RS256 | standard: OpenID Connect | move: accept ES384 as well
+base/security/stzOidc.ring | RSA | checks an identity server's token signed RS256 | standard: OpenID Connect | keep: until the servers in use offer better
+base/security/stzOidcProvider.ring | P-256 | signs identity tokens, ES256 by default | setting: UseRsaKey, UseNewRsaKey | move: ES384 as a third choice
+base/security/stzOidcProvider.ring | RSA | signs identity tokens, RS256 when chosen | setting: UseRsaKey, UseNewRsaKey | keep: 3072 bits or more for a new key
+base/security/stzSamlProvider.ring | P-256 | signs SAML assertions, ECDSA by default | setting: UseRsaKey, UseNewRsaKey | move: P-384 as a third choice
+base/security/stzSamlProvider.ring | RSA | signs SAML assertions, RSA when chosen | setting: UseRsaKey, UseNewRsaKey | keep: 3072 bits or more for a new key
+base/security/stzCryptoFuncs.ring | RSA | signs and checks RS256; makes RSA keys | code | keep: serves the identity formats
+engine/src/webauthn.zig | P-256 | checks a passkey; the passkey's device chooses the key | standard: WebAuthn | move: accept ES384 as well
+engine/src/webauthn.zig | RSA | checks a passkey that holds an RSA key | standard: WebAuthn | keep: the device's choice
+engine/src/xmldsig.zig | P-256 | checks and writes XML signatures | standard: XML Signature | move: accept P-384 as well
+engine/src/xmldsig.zig | RSA | checks and writes XML signatures | standard: XML Signature | keep: serves the identity formats
+engine/src/xml.zig | RSA | the texts of its own tests | none | keep: a test
+engine/src/crypto.zig | RSA | checks RS256 | code | keep: serves the identity formats
+engine/src/x509.zig | RSA | reads certificates, makes RSA keys, signs RS256 | code | keep: serves the identity formats
+engine/src/ring_bridge_crypto.zig | RSA | the doors of the RSA calls | code | keep: with crypto.zig
+engine/rust/crypto/src/* | RSA | the Rust side of the RSA calls | code | keep: with crypto.zig
+
+# --- traffic: the key exchange is what a recording today loses later ---
+engine/src/reactor.zig | TLS | TLS of the application server and of calls between nodes, by Mbed TLS 3.6.8, which has no ML-KEM | negotiated: the two ends, among what Mbed TLS offers | move: hybrid ML-KEM key exchange; needs a TLS library that has it
+engine/src/ws_tls.zig | TLS | TLS of WebSocket connections, by Mbed TLS 3.6.8 | negotiated: the two ends, among what Mbed TLS offers | move: with reactor.zig
+engine/src/ws.zig | TLS | opens the connection ws_tls.zig secures | negotiated: the two ends, among what Mbed TLS offers | keep: follows ws_tls.zig
+engine/rust/http/tls/src/* | TLS | the Rust side of the same Mbed TLS | negotiated: the two ends, among what Mbed TLS offers | move: with reactor.zig, by stzlib-rust
+engine/rust/http/tls/src/lib.rs | P-256 | the certificate of its own tests | none | keep: a test
+engine/rust/reactor/src/tls.rs | P-256 | the certificate of its own tests | none | keep: a test
+engine/rust/ws/src/lib.rs | P-256 | the certificate of its own tests | none | keep: a test
+engine/src/curlcore.zig | TLS | HTTPS calls that leave this machine, by Windows' own TLS | negotiated: Windows and the server | keep: Windows brings ML-KEM; measure which exchange a call gets
+engine/build.zig | TLS | builds libcurl on Windows' own TLS | negotiated: Windows and the server | keep: with curlcore.zig
+
+# --- weak methods, and why each is still here ---
+base/security/stzTotp.ring | SHA-1 | one-time codes; HMAC-SHA1 is the only form every authenticator app reads, and SHA-1's collisions do not break it | setting: SetAlgo | keep: SHA-256 is offered
+engine/src/crypto.zig | SHA-1 | HMAC-SHA1 of one-time codes | standard: RFC 6238 | keep: with stzTotp
+engine/rust/crypto/src/* | SHA-1 | HMAC-SHA1 of one-time codes | standard: RFC 6238 | keep: with stzTotp
+engine/src/ws.zig | SHA-1 | the WebSocket greeting; it protects nothing | standard: RFC 6455 | keep: fixed by the format
+engine/rust/ws/src/util.rs | SHA-1 | the WebSocket greeting; it protects nothing | standard: RFC 6455 | keep: fixed by the format
+base/security/stzKernelRecords.haro | SHA-1 | reads commit names in the kernel's public feed | standard: Git | keep: a name, not a proof
+* | MD5 | a checksum offered to programs for old formats; no security part of the library calls it | code | keep: never for a password, a signature or a proof
+
+# --- not touched by the weaknesses of 2026, nor by a quantum computer at these sizes ---
+* | SHA-2 | digests: file contents, records, chains, signatures' input | code | keep: 256 bits
+* | HMAC | proof that a text came from a holder of the key | code | keep: with SHA-256
+* | BLAKE | digests offered to programs | code | keep: 256 bits
+* | ChaCha20 | seals secrets at rest, XChaCha20-Poly1305 with a 256-bit key | code | keep: 256 bits
+* | PBKDF2 | turns a password into a key | code | keep: Argon2 for new passwords
+* | Argon2 | keeps passwords, Argon2id | code | keep: the first choice
