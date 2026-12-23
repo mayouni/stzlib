@@ -38,19 +38,23 @@ engine/src/crypto.zig | P-256 | makes ES256 keys, signs, checks | code | keep: w
 engine/src/crypto.zig | P-384 | makes ES384 keys, signs, checks | code | keep: until ML-DSA
 engine/src/ring_bridge_crypto.zig | P-256 | the doors of the ES256 calls | code | keep: with crypto.zig
 engine/src/ring_bridge_crypto.zig | P-384 | the doors of the ES384 calls | code | keep: with crypto.zig
-engine/rust/crypto/src/* | P-256 | the Rust side of the ES256 calls | code | move: the three ES384 calls of crypto.zig beside these, by stzlib-rust
+engine/rust/crypto/src/* | P-256 | the Rust side of the ES256 calls | code | move: ES384 beside these (crypto, webauthn, x509, xmldsig), by stzlib-rust
 
 # --- identity: formats two parties share ---
-base/security/stzOidc.ring | P-256 | checks an identity server's token; the server's key says ES256 or RS256 | standard: OpenID Connect | move: accept ES384 as well
+base/security/stzOidc.ring | P-256 | checks an identity server's token; the server's key says ES256, ES384 or RS256 | standard: OpenID Connect | keep: the server's choice; ES384 is accepted
 base/security/stzOidc.ring | RSA | checks an identity server's token signed RS256 | standard: OpenID Connect | keep: until the servers in use offer better
-base/security/stzOidcProvider.ring | P-256 | signs identity tokens, ES256 by default | setting: UseRsaKey, UseNewRsaKey | move: ES384 as a third choice
+base/security/stzOidcProvider.ring | P-256 | signs identity tokens, ES256 by default | setting: UseEs384, UseRsaKey, UseNewRsaKey | move: es384 as the default, when the shared engine has it
+base/security/stzOidcProvider.ring | P-384 | signs identity tokens, ES384 when chosen | setting: UseEs384 | keep: until ML-DSA
 base/security/stzOidcProvider.ring | RSA | signs identity tokens, RS256 when chosen | setting: UseRsaKey, UseNewRsaKey | keep: 3072 bits or more for a new key
-base/security/stzSamlProvider.ring | P-256 | signs SAML assertions, ECDSA by default | setting: UseRsaKey, UseNewRsaKey | move: P-384 as a third choice
+base/security/stzSamlProvider.ring | P-256 | signs SAML assertions, ECDSA by default | setting: UseEs384, UseRsaKey, UseNewRsaKey | move: es384 as the default, when the shared engine has it
+base/security/stzSamlProvider.ring | P-384 | signs SAML assertions, ES384 when chosen | setting: UseEs384 | keep: until ML-DSA
 base/security/stzSamlProvider.ring | RSA | signs SAML assertions, RSA when chosen | setting: UseRsaKey, UseNewRsaKey | keep: 3072 bits or more for a new key
 base/security/stzCryptoFuncs.ring | RSA | signs and checks RS256; makes RSA keys | code | keep: serves the identity formats
-engine/src/webauthn.zig | P-256 | checks a passkey; the passkey's device chooses the key | standard: WebAuthn | move: accept ES384 as well
+engine/src/webauthn.zig | P-256 | checks a passkey; the passkey's device chooses the key | standard: WebAuthn | keep: the device's choice; ES384 is accepted
+engine/src/webauthn.zig | P-384 | checks a passkey that holds a P-384 key | standard: WebAuthn | keep: until ML-DSA
 engine/src/webauthn.zig | RSA | checks a passkey that holds an RSA key | standard: WebAuthn | keep: the device's choice
-engine/src/xmldsig.zig | P-256 | checks and writes XML signatures | standard: XML Signature | move: accept P-384 as well
+engine/src/xmldsig.zig | P-256 | checks and writes XML signatures | standard: XML Signature | keep: the key decides; P-384 is accepted and written
+engine/src/xmldsig.zig | P-384 | checks and writes XML signatures with a P-384 key | standard: XML Signature | keep: until ML-DSA
 engine/src/xmldsig.zig | RSA | checks and writes XML signatures | standard: XML Signature | keep: serves the identity formats
 engine/src/xml.zig | RSA | the texts of its own tests | none | keep: a test
 engine/src/crypto.zig | RSA | checks RS256 | code | keep: serves the identity formats

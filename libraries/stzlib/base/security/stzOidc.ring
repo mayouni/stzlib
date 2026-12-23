@@ -9,7 +9,7 @@ provider hands back an **id-token** (a JWT), and the app must decide whether to
 believe it. That decision is entirely local -- verify the signature against a
 PUBLIC key the provider publishes (its JWKS), then check the claims -- which is
 why this became possible the moment the engine grew public-key verification
-(StzEngineCryptoVerifyEs256 / ...Rs256).
+(StzVerifyWithKey, for ES256 and ES384, / StzEngineCryptoVerifyRs256).
 
 Two classes:
 
@@ -270,17 +270,17 @@ class stzJwt from stzObject
 	def Audience()
 		return This.Claim("aud")
 
-	# TRUE if the token's signature verifies against one public key given as a JWK, EC with ES256 or RSA with RS256.
+	# TRUE if the token's signature verifies against one public key given as a JWK, EC (ES256, ES384) or RSA (RS256).
 	#
 	#   paJwk      the public key as a list of [ name, value ] pairs: [ :kty, :x, :y ] for EC or [
 	#              :kty, :n, :e ] for RSA
 	#   returns    TRUE or FALSE; FALSE for a malformed token, a foreign key, an unknown key type or
 	#              a malformed key
-	#   note       the key type picks the algorithm; the alg of the header is ignored
+	#   note       the key picks the algorithm, ES384 for a P-384 one; the alg of the header is ignored
 	#   warning    a TRUE proves only that the key's owner signed the token, not that it is meant
 	#              for you, nor recent: check iss, aud and exp too, as VerifyIdToken does
 	#   see        stzOidcClient, Algorithm
-	#@ aka  verify the signature against ONE JWK -- [ :kty, :x, :y ] for EC (ES256) or [ :kty, :n, :e ] for RSA (RS256). TRUE only on a definite 1 from the engine (a malformed key answers -1, which is NOT a pass).
+	#@ aka  verify the signature against ONE JWK -- [ :kty, :x, :y ] for EC (ES256 or ES384, by the key) or [ :kty, :n, :e ] for RSA (RS256). TRUE only on a definite 1 from the engine (a malformed key answers -1, which is NOT a pass).
 	def SignatureIsValidWith(paJwk)
 		if NOT This.IsWellFormed()
 			return 0
@@ -289,8 +289,12 @@ class stzJwt from stzObject
 		_sig_ = This.SignatureB64()
 		_kty_ = "" + This._JwkField(paJwk, :kty)
 		if _kty_ = "EC"
-			return StzEngineCryptoVerifyEs256(_in_, _sig_,
-			           "" + This._JwkField(paJwk, :x),
+			_x_ = "" + This._JwkField(paJwk, :x)
+			# a P-384 key on an engine built before ES384: not checked, so not valid
+			if len(_x_) = 64 and StzHasEs384() = 0
+				return 0
+			ok
+			return StzVerifyWithKey(_in_, _sig_, _x_,
 			           "" + This._JwkField(paJwk, :y)) = 1
 		but _kty_ = "RSA"
 			return StzEngineCryptoVerifyRs256(_in_, _sig_,

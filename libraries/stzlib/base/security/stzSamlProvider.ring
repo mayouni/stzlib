@@ -39,7 +39,8 @@ func StzSamlIdentityProviderQ(pcEntityId)
 # Issues signed SAML assertions for registered services, so a service provider can be developed and tested without an external identity provider.
 #
 # Assertions are signed by the engine with ECDSA-SHA256 over a P-256 key (random, or derived from a
-# seed for repeatable tests) or with RSA-SHA256 over a key you supply or generate. Only a registered
+# seed for repeatable tests), with ECDSA-SHA384 over a P-384 key after UseEs384, or with RSA-SHA256
+# over a key you supply or generate. Only a registered
 # service can be the audience: an identity provider that vouches for any service that asks is an
 # open redirect for identity. Subject and audience are escaped for & < and > before they enter the
 # XML, so a subject holding markup cannot inject elements (checked with a quote, angle brackets and
@@ -60,7 +61,7 @@ func StzSamlIdentityProviderQ(pcEntityId)
 class stzSamlIdentityProvider from stzObject
 
 	@cEntityId = ""
-	@cAlg = "ES256"       # ES256 (an engine key) or RS256 (a PEM you supply)
+	@cAlg = "ES256"       # ES256 or ES384 (an engine key), or RS256 (a PEM you supply)
 	@cPem = ""            # the RSA private key, when signing RSA-SHA256
 	@cN = ""              # its public parts, for a service provider to verify with
 	@cE = ""
@@ -105,7 +106,24 @@ class stzSamlIdentityProvider from stzObject
 		This.UseSeedQ(pcSeedHex)
 
 	def UseSeedQ(pcSeedHex)
-		_t_ = StzEngineCryptoEs256KeyPair("" + pcSeedHex)
+		return This._TakeKeyQ("ES256", StzEngineCryptoEs256KeyPair("" + pcSeedHex))
+
+	# Switches signing to ES384 with a fresh P-384 key, for service providers that accept it.
+	#
+	#   returns    nothing; use UseEs384Q to chain
+	#   note       the service providers need the new public key: call TrustMeOn again for each
+	#   warning    raises an error on an engine built before ES384
+	#   see        UseSeed, UseRsaKey, SigningAlgorithm
+	#@ aka  256-bit curves are reported weak (December 2026); P-384 is the step until ML-DSA.
+	def UseEs384()
+		This.UseEs384Q()
+
+	def UseEs384Q()
+		StzNeedEs384()
+		return This._TakeKeyQ("ES384", StzEngineCryptoEs384KeyPair(""))
+
+	def _TakeKeyQ(pcAlg, pcMaterial)
+		_t_ = pcMaterial
 		if _t_ = ""
 			StzRaise("stzSamlIdentityProvider: could not generate a signing key.")
 		ok
@@ -116,12 +134,16 @@ class stzSamlIdentityProvider from stzObject
 		@cD = _a_[1]
 		@cX = _a_[2]
 		@cY = _a_[3]
+		@cAlg = pcAlg
+		@cPem = ""
+		@cN = ""
+		@cE = ""
 		return This
 
 	# Returns the signature algorithm in use.
 	#
-	#   returns    the text ES256, or RS256 after an RSA key was set
-	#   see        UseSeed, UseRsaKey
+	#   returns    the text ES256, ES384 after UseEs384, or RS256 after an RSA key was set
+	#   see        UseSeed, UseEs384, UseRsaKey
 	def SigningAlgorithm()
 		return @cAlg
 
@@ -172,7 +194,11 @@ class stzSamlIdentityProvider from stzObject
 		if @cAlg = "RS256"
 			return [ :kty = "RSA", :n = @cN, :e = @cE ]
 		ok
-		return [ :kty = "EC", :crv = "P-256", :x = @cX, :y = @cY ]
+		_crv_ = "P-256"
+		if @cAlg = "ES384"
+			_crv_ = "P-384"
+		ok
+		return [ :kty = "EC", :crv = _crv_, :x = @cX, :y = @cY ]
 
 	# Returns the x coordinate of the public EC key in base64url, or an empty text under RSA.
 	#

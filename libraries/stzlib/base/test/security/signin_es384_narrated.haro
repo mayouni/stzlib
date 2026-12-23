@@ -1,0 +1,158 @@
+# SIGN-IN ON P-384: IDENTITY TOKENS, SAML AND PASSKEYS -- RADAR-CRYPTOW50-01, narrated
+#
+#   Scene 1  the server moves to ES384: what it announces, and the token it signs
+#   Scene 2  the client checks it from the published keys alone, and refuses a changed one
+#   Scene 3  the move loses nobody: a token signed before it still checks
+#   Scene 4  a rotation stays on ES384, a seed gives the same key, a bad seed leaves the key in use
+#   Scene 5  the key decides: a header that names another algorithm changes nothing
+#   Scene 6  SAML: a service accepts an ES384 assertion, and refuses a changed one
+#   Scene 7  a passkey on P-384, its signature made by OpenSSL
+#
+# RUNS ON haro.exe with the library, on an engine that has ES384. No network.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+if StzHasEs384() = 0
+    ? "NOT RUN: this engine has no ES384"
+    Shutdown(1)
+end
+$tCb = "http://localhost:3000/cb"
+$xP = new stzOidcProvider("http://localhost:8099")
+$xP.RegisterClient("app1", "invented-client-secret", [$tCb])
+
+Scenario("1. the move")
+tOld = Token("n-0")
+Then("it begins on ES256", $xP.SigningAlgorithm(), "ES256")
+$xP.UseEs384()
+tKid = $xP.SigningKeyId()
+tNew = Token("n-1")
+Then("now ES384", $xP.SigningAlgorithm(), "ES384")
+Then("the discovery document says so", Has($xP.DiscoveryJson(), Quote("ES384")), true)
+Then("the published key is a P-384 one", Has($xP.JwksJson(), Quote("P-384")), true)
+Then("the token's header names ES384", (new stzJwt(tNew)).Algorithm(), "ES384")
+Then("its signature is the 128 characters of P-384", Len(Part(tNew, 3)), 128)
+
+Scenario("2. the client")
+Then("it accepts the token from the published keys", Check(tNew, "n-1"), true)
+Then("another nonce is refused", Check(tNew, "n-2"), false)
+Then("a changed payload is refused", Check(Part(tNew, 1) + "." + Part(tOld, 2) + "." + Part(tNew, 3), "n-0"), false)
+
+Scenario("3. a token signed before the move")
+Then("two keys are published", $xP.NumberOfPublishedKeys(), 2)
+Then("the ES256 token still checks", Check(tOld, "n-0"), true)
+
+Scenario("4. rotation")
+$xP.RotateKey("")
+Then("a rotation stays on ES384", $xP.SigningAlgorithm(), "ES384")
+Then("...with another key", $xP.SigningKeyId() != tKid, true)
+Then("the token of the key before still checks", Check(tNew, "n-1"), true)
+tSeed = Copy("00112233445566778899aabbccddeeff", 3)
+$xP.RotateKey(tSeed)
+tKidS = $xP.SigningKeyId()
+nKeys = $xP.NumberOfPublishedKeys()
+bRefused = false
+try
+    $xP.RotateKey(Left(tSeed, 64))
+catch
+    bRefused = true
+end
+Then("a seed of the wrong length is refused", bRefused, true)
+Then("...and the key in use is still the one", $xP.SigningKeyId() = tKidS and $xP.NumberOfPublishedKeys() = nKeys, true)
+tLast = Token("n-3")
+Then("...and signs", Check(tLast, "n-3"), true)
+$xP.RotateKey(tSeed)
+Then("the same seed gives the same key", $xP.SigningKeyId(), tKidS)
+
+Scenario("5. the key decides, not the header")
+vK = StzSplit(StzEngineCryptoEs384KeyPair(""), "|")
+tIn = StzB64UrlEncode('{"alg":"ES256","typ":"JWT"}') + "." + StzB64UrlEncode('{"sub":"dana"}')
+xJ = new stzJwt(tIn + "." + StzEngineCryptoSignEs384(tIn, vK[1]))
+Then("a P-384 signature under a header that says ES256 checks with its P-384 key", xJ.SignatureIsValidWith([[:kty, "EC"], [:x, vK[2]], [:y, vK[3]]]) = 1, true)
+v2 = StzSplit(StzEngineCryptoEs256KeyPair(""), "|")
+Then("...and not with a P-256 key, whatever the header says", xJ.SignatureIsValidWith([[:kty, "EC"], [:x, v2[2]], [:y, v2[3]]]) = 1, false)
+Then("half of a key is no key", xJ.SignatureIsValidWith([[:kty, "EC"], [:x, vK[2]], [:y, v2[3]]]) = 1, false)
+
+Scenario("6. SAML")
+$nNow = 1790000000
+xIdp = new stzSamlIdentityProvider("https://idp.test")
+xIdp.RegisterServiceProvider("https://sp.test", "https://sp.test/acs")
+xIdp.UseEs384()
+Then("the provider says ES384", xIdp.SigningAlgorithm(), "ES384")
+Then("its public key names P-384", xIdp.PublicKey()[:crv], "P-384")
+tXml = xIdp.IssueAssertionAt("dana", "https://sp.test", $nNow)
+Then("the assertion names the method", Has(tXml, "ecdsa-sha384"), true)
+Then("a service that trusts it accepts", Accepts(xIdp, tXml), true)
+Then("another name in it is refused", Accepts(xIdp, StzReplace(tXml, "dana", "dina")), false)
+xIdp.UseSeed("")
+Then("a seed key goes back to ES256", xIdp.SigningAlgorithm(), "ES256")
+Then("...whose assertion is accepted", Accepts(xIdp, xIdp.IssueAssertionAt("dana", "https://sp.test", $nNow)), true)
+Then("...and the one before is not: the key has changed", Accepts(xIdp, tXml), false)
+xIdp.UseNewRsaKey(2048)
+xIdp.UseSeed("")
+Then("after an RSA key too, a seed key signs ES256", xIdp.SigningAlgorithm(), "ES256")
+Then("...and is accepted", Accepts(xIdp, xIdp.IssueAssertionAt("dana", "https://sp.test", $nNow)), true)
+
+Scenario("7. a passkey on P-384")
+tX = "4pi0Hql6RYeJxCoMFm5XZTF3D-PzM96ViuHdomjKqXw1yYMHADk4TwJie-DxGBbC"
+tY = "0LxBzsGC94ryx1KrYrazyV5bomwrLjMNjqW22GmCvSwQdmZhJM7xqglaHvp-gmFC"
+tCd = "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWVdKaiIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3QifQ"
+tSig = "MGQCMALECICFqnURQq6hnAQl-Hr1EOM0daVdY-bbjlAjVpf1_aLibhoOQUMTXPBungwKXwIwHD-k8OZIinDqcAfnh3M6VpIL_nNnT54lChk5kk6F6X6YCjHxIkA9M-CYcTNDDLSz"
+Then("the login OpenSSL signed is accepted", StzEngineWebauthnVerify("SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw", tCd, tSig, "EC", tX, tY), 1)
+Then("with another counter it is refused", StzEngineWebauthnVerify("SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAACA", tCd, tSig, "EC", tX, tY), 0)
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# a user signs in; -> the id token
+func Token(tNonce)
+    vA = $xP.Authorize(["clientId": "app1", "redirectUri": $tCb, "nonce": tNonce], "dana")
+    vT = $xP.ExchangeCode("app1", "invented-client-secret", vA[:code], $tCb, "")
+    return vT[:idToken]
+end
+
+# a client that knows the published keys and nothing else
+func Check(tToken, tNonce)
+    xC = new stzOidcClient("http://localhost:8099", "app1")
+    xC.SetJwks($xP.JwksJson())
+    return xC.VerifyIdToken(tToken, tNonce)[:ok] = 1
+end
+
+# a service that trusts the provider's key of now and nothing else
+func Accepts(xProvider, tXml)
+    xSp = new stzSamlServiceProvider("https://sp.test", "https://sp.test/acs")
+    xProvider.TrustMeOn(xSp)
+    return xSp.ConsumeXmlAt(tXml, $nNow + 5)[:ok] = 1
+end
+
+func Part(tToken, nAt)
+    return StzSplit(tToken, ".")[nAt]
+end
+
+func Quote(tS)
+    return Char(34) + tS + Char(34)
+end
+
+func Has(tIn, tPart)
+    return SubStr(tIn, tPart) > 0
+end
+
+func Scenario(tTitle)
+    ? ""
+    ? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+    if String(xGot) = String(xExpected)
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end

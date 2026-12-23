@@ -36,7 +36,7 @@ WHAT MAKES THIS SAFE (each rule exists because of a real attack):
 Every refusal returns a REASON, and an OAuth error CODE (invalid_client,
 invalid_grant, ...) for the wire.
 
-The signing key is ES256 (engine-generated and engine-signed). Keys carry a kid
+The signing key is ES256, or ES384 after UseEs384 (engine-generated and engine-signed). Keys carry a kid
 and can be ROTATED: the new key signs, while the previous one stays published in
 the JWKS so tokens already in flight keep verifying.
 */
@@ -50,7 +50,7 @@ func StzOidcProviderQ(pcIssuer)
 # The authorization-code flow runs in two calls: Authorize hands a short-lived code to an exactly
 # registered redirect URI, and ExchangeCode, a back-channel call that authenticates the client by
 # its hashed secret, turns the code into a signed ID token and access token. A code is single-use
-# and bound to its client, redirect URI, nonce and PKCE challenge. Tokens are signed ES256 with an
+# and bound to its client, redirect URI, nonce and PKCE challenge. Tokens are signed ES256 or ES384 with an
 # engine key, or RS256 when you supply one, and RotateKey keeps the outgoing public key in the JWKS
 # so tokens in flight keep verifying. Every refusal gives a reason and an OAuth error code. It runs
 # inside the process: serving the endpoints over HTTP is the caller's job.
@@ -69,7 +69,7 @@ class stzOidcProvider from stzObject
 
 	@cIssuer = ""
 	@cKid = ""
-	@cAlg = "ES256"       # ES256 (an engine key) or RS256 (a PEM you supply)
+	@cAlg = "ES256"       # ES256 or ES384 (an engine key), or RS256 (a PEM you supply)
 	@cPem = ""            # the RSA private key, when signing RS256
 	@cN = ""              # its public modulus / exponent, for the JWKS
 	@cE = ""
@@ -127,10 +127,10 @@ class stzOidcProvider from stzObject
 	def SigningKeyId()
 		return @cKid
 
-	# Returns the algorithm of the signing key, ES256 or RS256.
+	# Returns the algorithm of the signing key, ES256, ES384 or RS256.
 	#
 	#   returns    a text
-	#   see        UseRsaKey, RotateKey
+	#   see        UseEs384, UseRsaKey, RotateKey
 	def SigningAlgorithm()
 		return @cAlg
 
@@ -175,21 +175,47 @@ class stzOidcProvider from stzObject
 	def UseNewRsaKeyQ(nBits)
 		return This.UseRsaKeyQ( StzRsaKeyPair(nBits)[:privateKey] )
 
-	# Starts signing with a new ES256 key, keeping the outgoing key published when it has signed anything.
+	# Starts signing with a new key of the same curve, ES256 after RSA, keeping the outgoing key published when it has signed anything.
 	#
-	#   pcSeedHex   a 64-hex-character seed that makes the key reproducible, or an empty text for a
-	#               random one
+	#   pcSeedHex   a 64-hex-character seed (96 for ES384) that makes the key reproducible, or an
+	#               empty text for a random one
 	#   returns     nothing; use RotateKeyQ to chain
 	#   note        a key that never signed is dropped rather than published, so rotating twice in a
 	#               row adds no key
-	#   see         UseRsaKey, NumberOfPublishedKeys, JwksJson
+	#   see         UseEs384, UseRsaKey, NumberOfPublishedKeys, JwksJson
 	#@ aka  Start signing with a NEW key. The previous public key stays in the JWKS, so tokens already issued keep verifying until they expire -- rotation without an outage. A 32-byte hex seed makes it deterministic ("" = random).
 	def RotateKey(pcSeedHex)
 		This.RotateKeyQ(pcSeedHex)
 
 	def RotateKeyQ(pcSeedHex)
-		This._RetireCurrentKey()
-		_t_ = StzEngineCryptoEs256KeyPair("" + pcSeedHex)
+		# an issuer moved to ES384 stays there: a rotation is never a step down
+		if @cAlg = "ES384"
+			return This._NewEcKeyQ("ES384", pcSeedHex)
+		ok
+		return This._NewEcKeyQ("ES256", pcSeedHex)
+
+	# Switches signing to ES384, with a new P-384 key, for clients that accept it.
+	#
+	#   returns    nothing; use UseEs384Q to chain
+	#   note       the key in use before stays published when it has signed something, and later
+	#              rotations stay ES384
+	#   warning    raises an error on an engine built before ES384
+	#   see        RotateKey, UseRsaKey, SigningAlgorithm
+	#@ aka  256-bit curves are reported weak (December 2026); P-384 is the step until ML-DSA.
+	def UseEs384()
+		This.UseEs384Q()
+
+	def UseEs384Q()
+		return This._NewEcKeyQ("ES384", "")
+
+	def _NewEcKeyQ(pcAlg, pcSeedHex)
+		# the new key first: a refusal leaves the key in use as it was
+		if pcAlg = "ES384"
+			StzNeedEs384()
+			_t_ = StzEngineCryptoEs384KeyPair("" + pcSeedHex)
+		else
+			_t_ = StzEngineCryptoEs256KeyPair("" + pcSeedHex)
+		ok
 		if _t_ = ""
 			StzRaise("stzOidcProvider: could not generate a signing key.")
 		ok
@@ -197,11 +223,12 @@ class stzOidcProvider from stzObject
 		if len(_a_) != 3
 			StzRaise("stzOidcProvider: malformed key material from the engine.")
 		ok
+		This._RetireCurrentKey()
 		@cD = _a_[1]
 		@cX = _a_[2]
 		@cY = _a_[3]
 		@cKid = "stz-" + StzLeft(StzEngineCryptoSha256(@cX), 16)
-		@cAlg = "ES256"
+		@cAlg = pcAlg
 		@cPem = ""
 		return This
 
@@ -217,7 +244,7 @@ class stzOidcProvider from stzObject
 		if @cAlg = "RS256" and @cN != ""
 			@aOldKeys + [ @cKid, "RS256", @cN, @cE ]
 		but @cX != ""
-			@aOldKeys + [ @cKid, "ES256", @cX, @cY ]
+			@aOldKeys + [ @cKid, @cAlg, @cX, @cY ]
 		ok
 
 	# Returns how many keys the JWKS publishes: the current one plus the retired ones.
@@ -658,7 +685,7 @@ class stzOidcProvider from stzObject
 		if @cAlg = "RS256"
 			return _in_ + "." + StzRsaSign(_in_, @cPem)
 		ok
-		return _in_ + "." + StzEngineCryptoSignEs256(_in_, @cD)
+		return _in_ + "." + StzSignWithKey(_in_, @cD)
 
 	# an access token is a signed JWT too, so a resource server can validate it
 	# with the same JWKS -- no introspection round-trip.
@@ -672,7 +699,12 @@ class stzOidcProvider from stzObject
 		       '"use":"sig","n":"' + pcN + '","e":"' + pcE + '"}'
 
 	def _JwkJson(pcKid, pcX, pcY)
-		return '{"kid":"' + pcKid + '","kty":"EC","crv":"P-256","alg":"ES256",' +
+		# the coordinates say the curve
+		_crv_ = '"crv":"P-256","alg":"ES256",'
+		if len(pcX) = 64
+			_crv_ = '"crv":"P-384","alg":"ES384",'
+		ok
+		return '{"kid":"' + pcKid + '","kty":"EC",' + _crv_ +
 		       '"use":"sig","x":"' + pcX + '","y":"' + pcY + '"}'
 
 	def _ClientIndex(pcId)
