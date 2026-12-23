@@ -105,16 +105,30 @@ Principal and every sound is correct.**
 
 Evidence: `guard/results/wave5-rehearsal-evidence.txt`.
 
-## A seventh group, owed: stz_camera (RUST-CAMERA-01, 2026-12-23)
+## A seventh group: stz_camera (RUST-CAMERA-01, ported 2026-12-23)
 
-stz_camera is new on main (stzlib 76eefea31, corrected at c2a9de769) and has no Rust. It belongs to this wave: it is a
-device, and its last check is a person who looks at a picture from a real camera.
+stz_camera is new on main since the wave was prepared (stzlib 76eefea31, corrected at c2a9de769). Its Rust is `camera/`,
+and it joins this wave: it is a device, and its last check is a person who looks at a picture from a real camera. The
+build's list gains `stz_camera`. The build from e3d77d24a is older than the camera and does not hold it.
 
-- **Size:** 979 lines of `src/camera.zig` and a bridge of 15 names. It vendors nothing: Media Foundation on Windows,
-  V4L2 on Linux, and a test camera that needs no device.
-- **Names:** `tools/names_check.haro` on main at c2a9de769 finds 3,199 names, 15 the Rust does not have. The 15 are this
-  library's; nothing else is missing.
-- **The switch until then:** stz_camera stays Zig in a mixed build, as every group not in `--rust=` does. Waves 1 to 4
-  do not wait for it. The build from e3d77d24a, passed for part 3a, is older than stz_camera and does not hold it.
-- **Its checks when ported:** a frozen guard on the test camera, run on the Zig and the Rust, with c2a9de769's case in it
-  (turning a camera off never holds the program); then a frame from the real webcam, on the Principal's yes.
+| Check | Zig | Rust |
+|---|---|---|
+| `guard/camera_guard.haro`, frozen before the Rust existed, 111 assertions on the test camera | 104 | 111 |
+| the library's own `camera_narrated`, three runs each | 55 of 55 | 55 of 55 |
+| the machine's list of cameras, names and ids | one camera | the same text |
+| 200 cameras opened, read and closed | none left open | none left open |
+| unit tests | 5 | 8 on Windows, 6 on Ubuntu |
+
+The seven the Zig misses are the seam's input rule: a fraction, a text for a number, a wrong number of arguments.
+
+- **How the camera is given back.** A device is shared by its slot and its reading thread, and `close` lets the slot's
+  share go first, so the driver is always told on the thread that reads it. A driver that never answers holds that
+  thread and not the program: `close` waits three seconds, as the Zig does since c2a9de769.
+- **One difference.** Media Foundation's three libraries are loaded on first use, since the toolchain has no import
+  library for them. On a Windows without them the Zig library does not load; this one loads, lists no camera, says why,
+  and keeps the test camera.
+- **What was written by hand** (vtable slots, structure offsets, ioctl numbers) was read from the headers by the two
+  programs in `camera/check/`; the Linux sizes and offsets are asserted when the crate is compiled.
+- **Not run:** a real camera, on Windows or on Linux. The Windows run is `camera_live.haro`, on the Principal's yes.
+
+Evidence: `guard/results/camera.txt`.

@@ -1,0 +1,15 @@
+stz_camera, the Rust twin of src/camera.zig at stzlib c2a9de769 (RUST-CAMERA-01, 2026-12-23)
+==========================================================================================
+== guard      camera_guard.haro, committed before the Rust library existed. Haro as built from its main that day.
+              Zig 104 of 111, six runs; the 7 are the input rule (scene 6).
+              Rust 110 of 111 on its first run, 111 of 111 on the five that followed. The one: fewer than 6 frames in
+              300 ms at 100 a second, on a machine at 99 per cent. Measured then, 12 times each, frames in about 300 ms:
+              Zig 24 to 28, Rust 28 to 31.
+== library    base/test/image/camera_narrated.haro on haro v0.91: 55 of 55, three runs on each engine
+== list       one camera on this machine; its name and id are the same bytes from both
+== stress     200 cameras opened, one frame each, closed: 0 failures, 0 left open, on both
+== unit       Windows 8 of 8. Linux 6 of 6, cross-compiled and run on Ubuntu (x86_64) with no camera attached
+== names      tools/names_check.haro after: 3,199 names in the Zig bridges, 0 the Rust does not have (15 before)
+== download   rust-std-1.99.1-x86_64-unknown-linux-gnu.tar.xz from static.rust-lang.org (MIT or Apache-2.0),
+              31,563,228 bytes, sha256 109b074225bf5b9ea3820890876bfdf4ed161adbfaf94b2b4b5984c85ee5d958, the published one
+== not run    a real camera, on either system
