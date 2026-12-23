@@ -928,7 +928,8 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "cluster/stzAppCluster.ring"
     load "cluster/stzClusterSupervisor.ring"
     load "cluster/stzComputePipeline.ring"
-    load "cluster/stzComputeFederation.ring"
+    load "cluster/stzCallJournal.haro"  # a call answered once, by its key (RADAR-AFP-01)
+    load "cluster/stzComputeFederation.haro"
 
     load "cluster/stzRequestClassifier.ring"
 

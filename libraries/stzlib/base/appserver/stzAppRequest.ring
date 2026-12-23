@@ -21,6 +21,7 @@
 class stzAppRequest from stzObject
 	@cMethod = ""
 	@cPath = ""
+	@cTarget = ""
 	@aHeaders = []
 	@cBody = ""
 	@aParams = []
@@ -38,6 +39,7 @@ class stzAppRequest from stzObject
 	def init(cMethodVal, cPathVal, aHeadersVal, cBodyVal)
 		@cMethod = cMethodVal
 		@cPath = cPathVal
+		@cTarget = cPathVal
 		@aHeaders = aHeadersVal
 		@cBody = cBodyVal
 		This.ParseQuery()
@@ -55,6 +57,14 @@ class stzAppRequest from stzObject
 	#   see        Query, Param
 	def Path()
 		return @cPath
+
+	# Returns the request target as it was received, its query string included.
+	#
+	#   returns    a text such as /users/42?page=2
+	#   note       this is what a signature has to cover: Path alone says nothing of the query
+	#   see        Path, Query
+	def Target()
+		return @cTarget
 
 	# Returns every header as a list of [ name, value ] pairs, in the order they arrived.
 	#

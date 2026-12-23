@@ -2401,7 +2401,8 @@ reusable), owned by the federation, tested in
   loop, so no timing leak AND no Ring in-class char-index VM trap.
 - Federation wiring: `RegisterKey(caller, secret)` opts a caller into
   signing; `FederatedCall` signs the request and carries the envelope on the
-  wire (`_caller/_ts/_nonce/_sig`). The receiver calls `VerifyInbound` /
+  wire (`_kid/_ts/_nonce/_sig`, the names `RequireSignedRequests` reads), with
+  the call's own `_key` in the signed path. The receiver calls `VerifyInbound` /
   `VerifyInboundEnvelope`. Signing is a SEPARATE gate from governance
   (defense in depth: a signable caller is still refused by an insufficient
   authority) -- and opt-in, so an unkeyed caller transports unsigned.

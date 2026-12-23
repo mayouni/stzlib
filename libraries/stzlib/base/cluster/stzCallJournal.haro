@@ -1,0 +1,307 @@
+# base/cluster/stzCallJournal.haro
+# -----------------------------------------------------------------------------
+# A HOST ANSWERS A KEY ONCE (RADAR-AFP-01). A federated call carries a key for the effect it asks
+# for. The host writes the key here before it starts the work, and the outcome when the work ends.
+# The same key again is answered from here:
+#
+#   run        never seen: do the work, then Settle
+#   settled    it ended: give the first outcome again, run nothing
+#   arrived    it began and no outcome is known: answer 202, run nothing
+#   refused    no key, a malformed one, or a key used for another request
+#
+# A host stopped between the two lines leaves a call that began and did not end. Nothing here can
+# tell whether its work was done, so it stays "arrived" until a person says: Settle when it was
+# done, Release when it was not.
+#
+#   oJournal = new stzCallJournal
+#   oJournal.KeepIn("calls.journal")
+#   ...in a route, behind RequireSignedRequests:
+#   vC = oJournal.Receive(oReq.Query("_kid"), oReq.Method(), oReq.Target(), oReq.Body())
+#   if vC[:verdict] = "run"
+#       tAnswer = DoTheWork()
+#       oJournal.Settle(oReq.Query("_kid"), vC[:key], 200, tAnswer)
+#       oResp.Status(200, "OK").Text(tAnswer)
+#   else
+#       oResp.Status(vC[:status], vC[:verdict]).Text(vC[:answer])
+#   end
+# -----------------------------------------------------------------------------
+
+func StzCallJournalQ
+	return new stzCallJournal
+end
+
+# TRUE if a text can be the key of a call: 1 to 128 letters, digits, points, dashes or underscores.
+func StzIsCallKey(ptKey)
+	nN = Len(ptKey)
+	if nN < 1 or nN > 128
+		return false
+	end
+	for i = 1 to nN
+		if StzFindFirst(ptKey[i], "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-_") = 0
+			return false
+		end
+	end
+	return true
+end
+
+# TRUE if the query of a path holds one of the names a federation writes itself.
+func StzHasEnvelopeParameter(ptPath)
+	vP = StzSplit(ptPath, "?")
+	if Len(vP) < 2
+		return false
+	end
+	for tPair in StzSplit(StzReplace(ptPath, "?", "&"), "&")
+		tName = StzSplit(tPair + "=", "=")[1]
+		if ring_find([ "_key", "_kid", "_ts", "_nonce", "_sig" ], tName) > 0
+			return true
+		end
+	end
+	return false
+end
+
+# Remembers each call a host accepted, by caller and key, so a call sent again gives the first outcome and runs nothing.
+#
+# Receive says what to do with a call and writes it as begun; Settle writes its outcome. With KeepIn the
+# journal is a file, written before the work begins, so a host that stopped takes it up again.
+#
+#   receiver   o1 = new stzCallJournal
+#   example    vC = o1.Receive("web", "GET", "/work?_key=order-7", "")
+#              ? vC[:verdict]
+#              #--> run
+#              o1.Settle("web", "order-7", 200, "done")
+#              vC = o1.Receive("web", "GET", "/work?_key=order-7", "")
+#              ? vC[:verdict]
+#              #--> settled
+#              ? vC[:answer]
+#              #--> done
+#   note       the caller's name must be proved first, by RequireSignedRequests or VerifyInbound:
+#              the journal believes what it is given
+#   warning    one process writes a journal file at a time; the file holds the answers, is readable
+#              by its owner alone, and grows by one answer a call
+#   see        stzComputeFederation, stzRequestSigner, stzAppServer
+class stzCallJournal from stzObject
+
+	@vMarks = []     # caller, tab, key
+	@vEntries = []       # [ caller, key, digest of the request, state, status, answer ]
+	@tFile = ""
+
+	# Keeps the journal in a file, and takes up the calls the file already holds.
+	#
+	#   ptPath     the file: absent, or a call journal
+	#   returns    the journal itself, so calls chain
+	#   warning    raises an error when the journal already holds a call, when the file cannot be
+	#              read, and when it is not a call journal, which is then left as it is
+	#   see        OpenCalls
+	def KeepIn(ptPath)
+		if Len(@vEntries) > 0 or @tFile != ""
+			StzRaise("stzCallJournal.KeepIn: name the file before the first call.")
+		end
+		tPath = "" + ptPath
+		tHead = "stz-call-journal:v1" + Char(9) + "."
+		tText = ""
+		if StzEngineFileExists(tPath) = 1
+			tText = StzEngineFileRead(tPath)
+			if tText = "" and StzEngineFileSize(tPath) > 0
+				StzRaise("stzCallJournal.KeepIn: '" + tPath + "' cannot be read.")
+			end
+		end
+		if tText = ""
+			if StzEngineFileWritePrivate(tPath, tHead + Char(10)) != 1
+				StzRaise("stzCallJournal.KeepIn: '" + tPath + "' cannot be written.")
+			end
+			@tFile = tPath
+			return this
+		end
+		vLines = StzSplit(tText, Char(10))
+		if vLines[1] != tHead
+			StzRaise("stzCallJournal.KeepIn: '" + tPath + "' is not a call journal; it is left as it is.")
+		end
+		nN = Len(vLines)
+		for i = 2 to nN
+			this._Fold(StzSplit(vLines[i], Char(9)))
+		end
+		@tFile = tPath
+		# a line cut short by a stop is closed, so the next one begins on its own
+		if Right(tText, 1) != Char(10)
+			this._Write(Char(10))
+		end
+		return this
+	end
+
+	# Says what to do with a call that came in, and writes a new one as begun before it answers.
+	#
+	#   ptCaller   the caller, already proved
+	#   ptMethod   the HTTP method
+	#   ptPath     the path as it was received, with its query
+	#   ptBody     the request body
+	#   returns    a hash-list [ :verdict, :key, :status, :answer ]: the verdict is run, settled,
+	#              arrived or refused, and the status and the answer are what to send when it is not run
+	#   warning    a refusal of a key used for another request is written to the security ledger as
+	#              federation.key.reused
+	#   see        Settle, Release
+	def Receive(ptCaller, ptMethod, ptPath, ptBody)
+		tCaller = "" + ptCaller
+		vKeys = []
+		tKept = ""
+		# the query is everything after the first "?", as stzAppRequest reads it
+		tBare = "" + ptPath
+		nQ = StzFindFirst("?", tBare)
+		if nQ > 0
+			tQuery = StzMidToEnd(tBare, nQ + 1)
+			tBare = StzLeft(tBare, nQ - 1)
+			for tPair in StzSplit(tQuery, "&")
+				tName = StzSplit(tPair + "=", "=")[1]
+				if tName = "_key"
+					vKeys + StzReplace(tPair, "_key=", "")
+				elseif ring_find([ "_kid", "_ts", "_nonce", "_sig" ], tName) = 0
+					tKept += "&" + tPair
+				end
+			end
+		end
+		if tCaller = "" or StzFindFirst(Char(9), tCaller) > 0
+			return this._Verdict("refused", "", 400, "the call names no caller")
+		end
+		if Len(vKeys) != 1 or not StzIsCallKey(vKeys[1])
+			return this._Verdict("refused", "", 400, "the call carries no single well-formed _key")
+		end
+		tKey = vKeys[1]
+		tDigest = StzEngineCryptoSha256(this._Sized("" + ptMethod) + this._Sized(tBare) + this._Sized(tKept) + this._Sized("" + ptBody))
+		nAt = this._At(tCaller, tKey)
+		if nAt = 0
+			this._Note([ "begun", tCaller, tKey, tDigest ])
+			return this._Verdict("run", tKey, 0, "")
+		end
+		if @vEntries[nAt][3] != tDigest
+			tWhy = "the key was already used for another request"
+			StzNoteRefusal("federation.key.reused", tCaller, "key:" + tKey, tWhy)
+			return this._Verdict("refused", tKey, 409, tWhy)
+		end
+		if @vEntries[nAt][4] = "ended"
+			return this._Verdict("settled", tKey, @vEntries[nAt][5], @vEntries[nAt][6])
+		end
+		if @vEntries[nAt][4] = "released"
+			this._Note([ "begun", tCaller, tKey, tDigest ])
+			return this._Verdict("run", tKey, 0, "")
+		end
+		return this._Verdict("arrived", tKey, 202, "received, no outcome yet")
+	end
+
+	# Writes the outcome of a call that began: the one every later call with this key is given.
+	#
+	#   ptCaller   the caller name
+	#   ptKey      the key of the call
+	#   pnStatus   the HTTP status to answer, 200 to 499 except 202
+	#   ptAnswer   the answer
+	#   returns    the journal itself, so calls chain
+	#   note       a person settles a call left open by a stop with this method too
+	#   warning    raises an error when the call did not begin or already ended
+	#   see        Receive, Release, OpenCalls
+	def Settle(ptCaller, ptKey, pnStatus, ptAnswer)
+		this._OpenAt(ptCaller, ptKey, "Settle")
+		if pnStatus < 200 or pnStatus > 499 or pnStatus = 202
+			StzRaise("stzCallJournal.Settle: an outcome has a status from 200 to 499, and not 202.")
+		end
+		this._Note([ "ended", "" + ptCaller, "" + ptKey, String(pnStatus), StzStr2Hex("" + ptAnswer) ])
+		return this
+	end
+
+	# Says that a call that began did no work, so the next one with this key runs.
+	#
+	#   ptCaller   the caller name
+	#   ptKey      the key of the call
+	#   returns    the journal itself, so calls chain
+	#   warning    raises an error when the call did not begin or already ended; when the work was
+	#              done after all, it will be done twice
+	#   see        Settle, OpenCalls
+	def Release(ptCaller, ptKey)
+		this._OpenAt(ptCaller, ptKey, "Release")
+		this._Note([ "released", "" + ptCaller, "" + ptKey ])
+		return this
+	end
+
+	# Returns the calls that began and have no outcome.
+	#
+	#   returns    a list of [ caller, key ], in order of arrival; [ ] when none
+	#   note       right after KeepIn these are the calls a stop cut short: a person settles them
+	#   see        Settle, Release
+	def OpenCalls
+		vOut = []
+		for vE in @vEntries
+			if vE[4] = "begun"
+				vOut + [ vE[1], vE[2] ]
+			end
+		end
+		return vOut
+	end
+
+	# Returns how many calls the journal holds.
+	#
+	#   returns    a number
+	#   see        OpenCalls
+	def NumberOfCalls
+		return Len(@vEntries)
+	end
+
+	def _Verdict(ptVerdict, ptKey, pnStatus, ptAnswer)
+		return [ [ :verdict, ptVerdict ], [ :key, ptKey ], [ :status, pnStatus ], [ :answer, ptAnswer ] ]
+	end
+
+	def _At(ptCaller, ptKey)
+		return ring_find(@vMarks, "" + ptCaller + Char(9) + ptKey)
+	end
+
+	def _OpenAt(ptCaller, ptKey, ptWhat)
+		nAt = this._At(ptCaller, ptKey)
+		if nAt = 0
+			StzRaise("stzCallJournal." + ptWhat + ": no call of '" + ptCaller + "' has the key '" + ptKey + "'.")
+		end
+		if @vEntries[nAt][4] != "begun"
+			StzRaise("stzCallJournal." + ptWhat + ": the call '" + ptKey + "' is not open.")
+		end
+	end
+
+	def _Sized(ptText)
+		return String(Len(ptText)) + ":" + ptText
+	end
+
+	# One row: the file first, so the journal in memory never knows more than the file.
+	def _Note(pvRow)
+		if @tFile != ""
+			tLine = ""
+			for tField in pvRow
+				tLine += tField + Char(9)
+			end
+			this._Write(tLine + "." + Char(10))
+		end
+		this._Fold(pvRow + ".")
+	end
+
+	def _Write(ptText)
+		if StzEngineFileAppend(@tFile, ptText) != 1
+			StzRaise("stzCallJournal: the journal '" + @tFile + "' cannot be written -- the call is not taken.")
+		end
+	end
+
+	# What one row changes. A row cut short has no point at its end, and is left out.
+	def _Fold(pvRow)
+		nN = Len(pvRow)
+		if nN < 4 or pvRow[nN] != "."
+			return
+		end
+		nAt = this._At(pvRow[2], pvRow[3])
+		if pvRow[1] = "begun" and nN = 5
+			if nAt = 0
+				@vMarks + (pvRow[2] + Char(9) + pvRow[3])
+				@vEntries + [ pvRow[2], pvRow[3], pvRow[4], "begun", 0, "" ]
+			else
+				@vEntries[nAt][4] = "begun"
+			end
+		elseif pvRow[1] = "ended" and nN = 6 and nAt > 0
+			@vEntries[nAt][4] = "ended"
+			@vEntries[nAt][5] = Number(pvRow[4])
+			@vEntries[nAt][6] = Hex2Str(pvRow[5])
+		elseif pvRow[1] = "released" and nN = 4 and nAt > 0
+			@vEntries[nAt][4] = "released"
+		end
+	end
+end

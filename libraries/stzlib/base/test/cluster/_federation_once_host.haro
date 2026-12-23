@@ -1,0 +1,47 @@
+# The host of federation_once_narrated.haro, a process of its own:
+#   haro _federation_once_host.haro <port> <journal> <work log> <the moment it stops, or never>
+#
+# Its work is one line added to the work log, so the log counts how often the work was really done.
+
+load "../../stzBase.ring"
+
+$nPort = Number(SysArgv[Len(SysArgv) - 3])
+$tJournal = SysArgv[Len(SysArgv) - 2]
+$tWork = SysArgv[Len(SysArgv) - 1]
+$tStop = SysArgv[Len(SysArgv)]
+
+$oJournal = new stzCallJournal
+$oJournal.KeepIn($tJournal)
+oSigner = new stzRequestSigner("host")
+oSigner.AddKey("web", "a-guard-secret")
+oServer = new stzAppServer()
+oServer.RequireSignedRequests(oSigner, 30000)
+oServer.Get_("/work", func(oReq, oResp) {
+	vC = $oJournal.Receive(oReq.Query("_kid"), oReq.Method(), oReq.Target(), oReq.Body())
+	if vC[:verdict] != "run"
+		oResp.Status(vC[:status], vC[:verdict]).Text(vC[:answer])
+		return
+	end
+	StopAt("accepted")
+	StzEngineFileAppend($tWork, oReq.Query("q") + Char(10))
+	StopAt("worked")
+	if $tStop = "slow"
+		$tStop = "never"
+		Sleep(1.5f)
+	end
+	tAnswer = "done:" + oReq.Query("q")
+	$oJournal.Settle(oReq.Query("_kid"), vC[:key], 200, tAnswer)
+	StopAt("settled")
+	oResp.Status(200, "OK").Text(tAnswer)
+})
+oServer.Get_("/busy", func(oReq, oResp) {
+	oResp.Status(503, "Busy").Text("later")
+})
+oServer.Start($nPort, "127.0.0.1")
+oServer.RunFor(60000)
+
+func StopAt(tMoment)
+	if $tStop = tMoment
+		Shutdown(9)
+	end
+end

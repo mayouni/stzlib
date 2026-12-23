@@ -1,0 +1,381 @@
+# A HOST STOPS AFTER IT ACCEPTED A CALL, AND THE RETRY RUNS NOTHING TWICE -- RADAR-AFP-01, narrated
+#
+# A caller sends work to another host and no answer comes. The work may have been done or not, and to send it again
+# could do it twice. So a call carries a key for the effect it asks for, the same on every sending; the host writes
+# the key before it works and the outcome after; and the caller tells "unanswered" and "arrived" from "accepted" and
+# "rejected".
+#
+#   Scenes 1-3    the host's journal: one outcome for one key, in memory and in a file
+#   Scenes 4-6    the key on the wire: in the signature, and apart from the nonce
+#   Scenes 7-10   a real host process, stopped at three moments, and asked again
+#   Scenes 11-12  what the caller refuses to send again
+#
+# RUNS ON haro.exe with the library. Loopback only. The work folder is %TEMP%\stz_once.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+$tW = StzReplace(SysGet("TEMP"), Char(92), "/") + "/stz_once"
+StzEngineDirDeleteTree($tW)
+StzMakeDir($tW)
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(500)
+$nPort = 41000 + Number(Right(String(Floor(StzEngineTimeNowMs())), 3)) * 7
+$oSpawner = new stzReactor()
+$oWeb = new stzReactor()
+
+Scenario("1. the journal answers a key once")
+oJ = new stzCallJournal
+vC = oJ.Receive("web", "GET", "/work?q=a&_key=k-1&_kid=web&_ts=1&_nonce=n1&_sig=s1", "")
+Then("a key never seen runs", vC[:verdict], "run")
+Then("...and the key is read from the path", vC[:key], "k-1")
+Then("it is open", Same(oJ.OpenCalls(), [ [ "web", "k-1" ] ]), true)
+vC = oJ.Receive("web", "GET", "/work?q=a&_key=k-1&_kid=web&_ts=2&_nonce=n2&_sig=s2", "")
+Then("again before the outcome, with a new nonce: arrived", vC[:verdict], "arrived")
+Then("...which is answered 202", vC[:status], 202)
+oJ.Settle("web", "k-1", 200, "one")
+vC = oJ.Receive("web", "GET", "/work?q=a&_key=k-1", "")
+Then("again after the outcome: settled", vC[:verdict], "settled")
+Then("...with the first status", vC[:status], 200)
+Then("...and the first answer", vC[:answer], "one")
+Then("nothing is open", Len(oJ.OpenCalls()), 0)
+Then("another caller's k-1 is another call", oJ.Receive("lab", "GET", "/work?q=a&_key=k-1", "")[:verdict], "run")
+Then("two calls are held", oJ.NumberOfCalls(), 2)
+
+Scenario("2. what the journal refuses")
+Then("a key used for another query", oJ.Receive("web", "GET", "/work?q=b&_key=k-1", "")[:verdict], "refused")
+Then("...answered 409", oJ.Receive("web", "GET", "/work?q=a&_key=k-1", "other")[:status], 409)
+Then("...by another method too", oJ.Receive("web", "PUT", "/work?q=a&_key=k-1", "")[:verdict], "refused")
+Then("...on another path too", oJ.Receive("web", "GET", "/pay?q=a&_key=k-1", "")[:verdict], "refused")
+Then("the ledger holds the four", Len(StzSecurityLedgerQ().OfKind("federation.key.reused")), 4)
+Then("a call with no key", oJ.Receive("web", "GET", "/work?q=a", "")[:verdict], "refused")
+Then("...with two keys", oJ.Receive("web", "GET", "/work?_key=x&_key=y", "")[:verdict], "refused")
+Then("...with a key holding a tab", oJ.Receive("web", "GET", "/work?_key=x" + Char(9) + "y", "")[:verdict], "refused")
+Then("...with no caller", oJ.Receive("", "GET", "/work?_key=x", "")[:verdict], "refused")
+Then("...with a caller holding a tab", oJ.Receive("w" + Char(9) + "b", "GET", "/work?_key=x", "")[:verdict], "refused")
+Then("none of these was written", oJ.NumberOfCalls(), 2)
+$oJ1 = new stzCallJournal
+$oJ1.Receive("web", "GET", "/w?_key=a", "")
+Then("an outcome for a key never seen raises", Raises(func() { $oJ1.Settle("web", "zz", 200, "") }), true)
+Then("202 is not an outcome", Raises(func() { $oJ1.Settle("web", "a", 202, "") }), true)
+Then("...nor is 500", Raises(func() { $oJ1.Settle("web", "a", 500, "") }), true)
+$oJ1.Settle("web", "a", 404, "")
+Then("an outcome is not written twice", Raises(func() { $oJ1.Settle("web", "a", 200, "") }), true)
+Then("...nor released", Raises(func() { $oJ1.Release("web", "a") }), true)
+Then("an empty answer and a refusal are outcomes", $oJ1.Receive("web", "GET", "/w?_key=a", "")[:status], 404)
+Then("a key of 128 letters is one", StzIsCallKey(StzRepeatStr("k", 128)), true)
+Then("...of 129 is not", StzIsCallKey(StzRepeatStr("k", 129)), false)
+Then("...nor an empty one", StzIsCallKey(""), false)
+
+Scenario("3. the journal in a file")
+tF = $tW + "/one.journal"
+oJ = new stzCallJournal
+oJ.KeepIn(tF)
+oJ.Receive("web", "GET", "/work?_key=s", "")
+oJ.Settle("web", "s", 200, "line 1" + Char(10) + "line" + Char(9) + "2 é " + Char(0) + "end")
+oJ.Receive("web", "GET", "/work?_key=e", "")
+oJ.Settle("web", "e", 404, "")
+oJ.Receive("web", "GET", "/work?_key=o", "")
+oJ.Receive("web", "GET", "/work?_key=r", "")
+oJ.Release("web", "r")
+oJ = new stzCallJournal
+oJ.KeepIn(tF)
+Then("another journal takes the four calls up", oJ.NumberOfCalls(), 4)
+vC = oJ.Receive("web", "GET", "/work?_key=s", "")
+Then("the settled one is settled", vC[:verdict], "settled")
+Then("...with its answer, byte for byte", vC[:answer] = "line 1" + Char(10) + "line" + Char(9) + "2 é " + Char(0) + "end", true)
+vC = oJ.Receive("web", "GET", "/work?_key=e", "")
+Then("an empty answer is settled too", vC[:verdict] + String(vC[:status]) + vC[:answer], "settled404")
+Then("the open one is open", Same(oJ.OpenCalls(), [ [ "web", "o" ] ]), true)
+Then("...and does not run", oJ.Receive("web", "GET", "/work?_key=o", "")[:verdict], "arrived")
+Then("the released one runs", oJ.Receive("web", "GET", "/work?_key=r", "")[:verdict], "run")
+Then("...once", oJ.Receive("web", "GET", "/work?_key=r", "")[:verdict], "arrived")
+StzEngineFileAppend(tF, "ended" + Char(9) + "web" + Char(9) + "o" + Char(9) + "200" + Char(9) + "6f" + Char(9))
+oJ = new stzCallJournal
+oJ.KeepIn(tF)
+Then("an outcome cut short while written is no outcome", oJ.Receive("web", "GET", "/work?_key=o", "")[:verdict], "arrived")
+oJ.Settle("web", "o", 200, "by a person")
+oJ = new stzCallJournal
+oJ.KeepIn(tF)
+Then("the line written after the cut is read", oJ.Receive("web", "GET", "/work?_key=o", "")[:answer], "by a person")
+$tOther = $tW + "/notes.txt"
+StzEngineFileWrite($tOther, "somebody's notes")
+Then("a file that is no journal is refused", Raises(func() { (new stzCallJournal).KeepIn($tOther) }), true)
+Then("...and left as it is", StzEngineFileRead($tOther), "somebody's notes")
+Then("a journal that cannot be written raises", Raises(func() { (new stzCallJournal).KeepIn($tW + "/none/x.journal") }), true)
+Then("...as does naming the file after a call", Raises(func() { $oJ1.KeepIn($tW + "/late.journal") }), true)
+
+Scenario("4. the key is in the signature")
+oA = Grid("a", 9)
+oB = new stzComputeFederation("b")
+oB.RegisterKey("web", "a-guard-secret")
+oA.SetAnswerWait(300)
+oA.FederatedCallWithKey("web", :math, "/work?q=1", "", "order-1")
+vE = oA.LastSignature()
+Then("the envelope names the key", vE[:key], "order-1")
+vX = vE
+vX[:key] = "order-2"
+Then("with another key it does not verify", oB.VerifyInboundEnvelope("GET", "/work?q=1", "", vX, 30000), 0)
+vX[:key] = ""
+Then("...nor with none", oB.VerifyInboundEnvelope("GET", "/work?q=1", "", vX, 30000), 0)
+Then("as it was signed, it does", oB.VerifyInboundEnvelope("GET", "/work?q=1", "", vE, 30000), 1)
+Then("...and the same nonce does not pass twice", oB.VerifyInboundEnvelope("GET", "/work?q=1", "", vE, 30000), 0)
+
+Scenario("5. a retry keeps the key and changes the nonce")
+Then("the call is unanswered, not failed", oA.CallState("web", "order-1"), "unanswered")
+oA.MarkAnswersOnce("farm")
+oA.RetryCall("web", "order-1")
+Then("the key is the same", oA.LastSignature()[:key], "order-1")
+Then("the nonce is not", oA.LastSignature()[:nonce] != vE[:nonce], true)
+Then("the retry verifies where the first one did", oB.VerifyInboundEnvelope("GET", "/work?q=1", "", oA.LastSignature(), 30000), 1)
+Then("still one open call", Same(oA.OpenCallKeys("web"), [ "order-1" ]), true)
+oA.FederatedCall("web", :math, "/work?q=1", "")
+tK = oA.LastCallKey()
+Then("a call with no key named gets one of its own", Len(tK), 32)
+oA.FederatedCall("web", :math, "/work?q=1", "")
+Then("...and the same request again is another call", oA.LastCallKey() != tK, true)
+Then("three are open", Len(oA.OpenCallKeys("web")), 3)
+
+Scenario("6. what never leaves")
+oA.FederatedCallWithKey("web", :math, "/work?q=2", "", "order-1")
+Then("a key already used for another request", Has(oA.Why(), "already used"), true)
+Then("...is refused", oA.CallLastStatus(), -1)
+oA.FederatedCallWithKey("web", :math, "/work", "", "a&_kid=root")
+Then("a key that would write a parameter", Has(oA.Why(), "a call key is"), true)
+for tP in [ "/work?_key=x", "/work?q=1&_kid=root", "/work?_sig=1", "/w?_ts=1", "/w?a=b&_nonce=2" ]
+	oA.FederatedCall("web", :math, tP, "")
+	Then("a path that writes one itself: " + tP, Has(oA.Why(), "writes itself"), true)
+end
+oA.FederatedCall("web", :math, "/work#x", "")
+Then("a path with a #, behind which the key would be lost", Has(oA.Why(), "unsafe path"), true)
+oA.RetryCall("web", "nothing")
+Then("a key never sent", Has(oA.Why(), "no call of"), true)
+Then("...and none of these is held as a call", Len(oA.OpenCallKeys("web")), 3)
+oA.Shutdown()
+
+Scenario("7. a host that answers")
+nJob = Host("h7", "never")
+oG = Grid("live", $nPort)
+tR = oG.FederatedCallWithKey("web", :math, "/work?q=seven", "", "k7")
+Then("a signed listener of the library takes the call", oG.CallLastStatus(), 200)
+Then("the work was done", tR, "done:seven")
+Then("the call is accepted", oG.LastCallState(), "accepted")
+Then("asked again here, the first outcome is given", oG.RetryCall("web", "k7"), "done:seven")
+Then("...and nothing was sent", Has(oG.Why(), "nothing was sent"), true)
+oG2 = Grid("another process", $nPort)
+Then("another caller object with the key gets the first outcome", oG2.FederatedCallWithKey("web", :math, "/work?q=seven", "", "k7"), "done:seven")
+Then("the work was done once", Worked("h7"), "seven")
+oG3 = Grid("third", $nPort)
+oG3.FederatedCallWithKey("web", :math, "/work?q=eight", "", "k7")
+Then("the host refuses the key for another request", oG3.CallLastStatus(), 409)
+Then("...which the caller holds as rejected", oG3.CallState("web", "k7"), "rejected")
+oG.FederatedCallWithKey("web", :math, "/busy", "", "kb")
+Then("a host that is busy leaves the call unanswered", oG.CallState("web", "kb"), "unanswered")
+tQ = "/work?q=nine&_key=kt"
+Then("a signed request whose query was changed on the way: refused", Sent(tQ, "/work?q=ten&_key=kt"), 401)
+Then("...whose key was changed", Sent(tQ, "/work?q=nine&_key=ku"), 401)
+Then("...with a parameter added", Sent(tQ, "/work?q=nine&_key=kt&x=1"), 401)
+Then("...with text behind a second ?", Sent(tQ, "/work?q=nine&_key=kt?x=1"), 401)
+Then("...with its query removed", Sent(tQ, "/work?"), 401)
+Then("...and none did any work", Worked("h7"), "seven")
+Then("as it was signed, it runs", Sent(tQ, tQ), 200)
+oG.RegisterKey("web", "a wrong secret")
+oG.FederatedCallWithKey("web", :math, "/work?q=x", "", "kw")
+Then("a wrong secret is rejected", oG.CallState("web", "kw"), "rejected")
+Then("...and did no work", Worked("h7"), "seven,nine")
+StopHost(nJob)
+
+Scenario("8. the host stops after it accepted, before the work")
+nJob = Host("h8", "accepted")
+oG = Grid("live", $nPort)
+tR = oG.FederatedCallWithKey("web", :math, "/work?q=eight", "", "k8")
+Then("no answer comes", tR, "")
+Then("the call is unanswered, not failed", oG.CallState("web", "k8"), "unanswered")
+nJob = Restart("h8", "never")
+oG.RetryCall("web", "k8")
+Then("the host is back and says it has the call", oG.CallLastStatus(), 202)
+Then("the call has arrived, with no outcome", oG.CallState("web", "k8"), "arrived")
+Then("the retry did no work", Worked("h8"), "")
+StopHost(nJob)
+oG.RetryCall("web", "k8")
+Then("silence later does not undo the receipt", oG.CallState("web", "k8"), "arrived")
+oJ = new stzCallJournal
+oJ.KeepIn($tW + "/h8.journal")
+Then("a person reads the open call on the host", Same(oJ.OpenCalls(), [ [ "web", "k8" ] ]), true)
+oJ.Release("web", "k8")
+nJob = Restart("h8", "never")
+Then("released, the retry runs it", oG.RetryCall("web", "k8"), "done:eight")
+Then("...once", Worked("h8"), "eight")
+StopHost(nJob)
+
+Scenario("9. the host stops after the work, before it wrote the outcome")
+nJob = Host("h9", "worked")
+oG = Grid("live", $nPort)
+oG.FederatedCallWithKey("web", :math, "/work?q=nine", "", "k9")
+nJob = Restart("h9", "never")
+oG.RetryCall("web", "k9")
+oG.RetryCall("web", "k9")
+Then("asked twice more, the call is arrived", oG.CallState("web", "k9"), "arrived")
+Then("the work was done once", Worked("h9"), "nine")
+StopHost(nJob)
+oJ = new stzCallJournal
+oJ.KeepIn($tW + "/h9.journal")
+oJ.Settle("web", "k9", 200, "done, says a person")
+nJob = Restart("h9", "never")
+Then("settled by a person, the retry is given that", oG.RetryCall("web", "k9"), "done, says a person")
+Then("still done once", Worked("h9"), "nine")
+StopHost(nJob)
+
+Scenario("10. the outcome is written and the answer is lost")
+nJob = Host("h10", "settled")
+oG = Grid("live", $nPort)
+oG.FederatedCallWithKey("web", :math, "/work?q=ten", "", "k10")
+Then("the caller knows nothing", oG.CallState("web", "k10"), "unanswered")
+nJob = Restart("h10", "never")
+Then("the retry gives the first outcome", oG.RetryCall("web", "k10"), "done:ten")
+Then("the call is accepted", oG.CallState("web", "k10"), "accepted")
+Then("the work was done once", Worked("h10"), "ten")
+StopHost(nJob)
+nJob = Host("h11", "slow")
+oG = Grid("live", $nPort)
+oG.SetAnswerWait(400)
+oG.FederatedCallWithKey("web", :math, "/work?q=slow", "", "ks")
+Then("a host slower than the wait: unanswered", oG.CallState("web", "ks"), "unanswered")
+oG.SetAnswerWait(8000)
+Then("...and the retry finds the work done", oG.RetryCall("web", "ks"), "done:slow")
+Then("...once", Worked("h11"), "slow")
+StopHost(nJob)
+
+Scenario("11. a call is not sent again where it could run twice")
+oG = new stzComputeFederation("two")
+oG.Join("farm", "127.0.0.1:9", [ :math ])
+oG.Join("spare", "127.0.0.1:9", [ :math ])
+Open(oG)
+oG.SetAnswerWait(300)
+oG.FederatedCallWithKey("web", :math, "/work", "", "k")
+oG.RetryCall("web", "k")
+Then("to a host not marked as answering once", Has(oG.Why(), "MarkAnswersOnce"), true)
+oG.FederatedCallWithKey("web", :math, "/work", "", "k")
+Then("...nor by naming the key again", oG.CallLastStatus(), -1)
+oG.MarkAnswersOnce("farm").MarkAnswersOnce("spare")
+Then("the mark is readable", oG.AnswersOnce("farm"), true)
+oG.Retire("farm")
+oG.RetryCall("web", "k")
+Then("nor to another host when the first is retired", Has(oG.Why(), "not sent to another host"), true)
+oG.Revive("farm")
+oG.RetryCall("web", "k")
+Then("the first host back, it is sent", Has(oG.Why(), "-> farm (unanswered)"), true)
+oG.GovDeclareRisk("use-math", 4)
+oG.RetryCall("web", "k")
+Then("governance is asked again", Has(oG.Why(), "governance refused"), true)
+Then("...and the call stays open", Same(oG.OpenCallKeys("web"), [ "k" ]), true)
+$oG = oG
+Then("a host that never joined cannot be marked", Raises(func() { $oG.MarkAnswersOnce("nobody") }), true)
+Then("a wait of nothing is refused", Raises(func() { $oG.SetAnswerWait(0) }), true)
+
+Scenario("12. an unsigned call has a key too")
+oG = new stzComputeFederation("plain")
+oG.Join("farm", "127.0.0.1:9", [ :math ])
+oG.Bond("web", :math)
+oG.GovDeclareRisk("use-math", 1).GovGrant("web", "use-math").GovSetAuthority("web", :Delegated)
+oG.SetAnswerWait(300)
+oG.FederatedCall("web", :math, "/work", "")
+Then("no envelope", Len(oG.LastSignature()), 0)
+Then("a key", Len(oG.LastCallKey()), 32)
+Then("...that is open", oG.LastCallState(), "unanswered")
+
+$oWeb.Destroy()
+$oSpawner.Destroy()
+StzEngineDirDeleteTree($tW)
+? Char(10) + "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+if $nFail > 0
+	Shutdown(1)
+end
+
+func Scenario(tName)
+	? Char(10) + tName
+end
+
+func Then(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass++
+		? "  [ok]   " + tWhat
+	else
+		$nFail++
+		? "  [FAIL] " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+func Same(xA, xB)
+	return @@(xA) = @@(xB)
+end
+
+func Has(tText, tPart)
+	return StzFindFirst(tPart, tText) > 0
+end
+
+func Raises(xWhat)
+	try
+		call xWhat()
+	catch
+		return true
+	end
+	return false
+end
+
+# A federation whose caller "web" may ask the host "farm" for :math.
+func Grid(tName, nPort)
+	oG = new stzComputeFederation(tName)
+	oG.Join("farm", "127.0.0.1:" + String(nPort), [ :math ])
+	Open(oG)
+	oG.MarkAnswersOnce("farm")
+	if tName = "a"
+		oG.SetAnswerWait(300)
+	end
+	return oG
+end
+
+func Open(oG)
+	oG.Bond("web", :math)
+	oG.GovDeclareRisk("use-math", 1).GovGrant("web", "use-math").GovSetAuthority("web", :Delegated)
+	oG.RegisterKey("web", "a-guard-secret")
+end
+
+# Starts a host process on a new port, and waits until it answers.
+func Host(tName, tStop)
+	$nPort++
+	return Restart(tName, tStop)
+end
+
+# Starts the host again on the same port, with the same journal and the same work log.
+func Restart(tName, tStop)
+	nJob = $oSpawner.SubmitSpawn([ StzInterpreterPath(), "_federation_once_host.haro", String($nPort),
+		$tW + "/" + tName + ".journal", $tW + "/" + tName + ".work", tStop ])
+	nUntil = StzEngineWatchTimestampMs() + 40000.0f
+	while StzEngineWatchTimestampMs() < nUntil
+		$oWeb.HttpGet("http://127.0.0.1:" + String($nPort) + "/health", 1000)
+		if $oWeb.HttpLastStatus() > 0
+			return nJob
+		end
+		Sleep(0.05f)
+	end
+	StzRaise("the host '" + tName + "' did not come up")
+end
+
+# Signs one request and sends another; the status the host answers.
+func Sent(tSigned, tPath)
+	oSg = new stzRequestSigner("between")
+	oSg.AddKey("web", "a-guard-secret")
+	xE = oSg.SignNow("web", "GET", tSigned, "")
+	$oWeb.HttpGet("http://127.0.0.1:" + String($nPort) + tPath + "&_kid=web&_ts=" + String(xE[:ts]) + "&_nonce=" + xE[:nonce] + "&_sig=" + xE[:sig], 4000)
+	return $oWeb.HttpLastStatus()
+end
+
+func StopHost(nJob)
+	$oSpawner.KillSpawn(nJob, 9)
+	$oSpawner.AwaitSpawn(nJob, 5000)
+end
+
+func Worked(tName)
+	return StzReplace(ring_trim(StzEngineFileRead($tW + "/" + tName + ".work")), Char(10), ",")
+end

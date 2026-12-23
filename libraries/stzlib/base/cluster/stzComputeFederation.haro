@@ -1,0 +1,839 @@
+# base/cluster/stzComputeFederation.haro
+# -----------------------------------------------------------------------------
+# R8.6 (the SCALE plane, FINALE) -- stzComputeFederation: the GOVERNED
+# MULTI-HOST CONSTELLATION. (SOFTANZA_INTELLIGENCE_ARCHITECTURE.md
+# section 7.)
+#
+# A cluster spanning MACHINES IS an stzSuperApp constellation: this is
+# that idea specialized for compute hosts. Member HOSTS each OFFER some
+# facets at an endpoint; a federated compute request is DISCOVERED (which
+# host offers the facet), GOVERNED (a bond must permit the caller, and
+# the governance capability lattice -- the doc's "SLA/quality guarantees"
+# -- must clear it: permission CAN + authority SHOULD vs the facet's risk
+# tier), and TRANSPORTED over the wire via the reactor's async curl (R7).
+# This closes the 2024 doc's "federated computational marketplace" on
+# REAL primitives -- governance (R4b) as the SLA layer, curl as the
+# transport, the facet catalog as the offering.
+#
+#   oFed = new stzComputeFederation("acme-grid")
+#   oFed.Join("gpu-farm", "10.0.0.7:8080", [ :neural, :vision ])
+#   oFed.Join("math-farm", "10.0.0.8:8080", [ :math ])
+#   oFed.GovDeclareRisk("use-neural", 2).GovGrant("web-host", "use-neural")
+#        .GovSetAuthority("web-host", :Delegated)
+#   oFed.Bond("web-host", :neural)
+#   ? oFed.FederatedCall("web-host", :neural, "/work?q=embed", "")  # governed + transported
+#
+# It is the SuperApp pattern (registry + bonds + governance) plus real
+# transport + facet discovery -- the doc's federation, made executable.
+#
+# A CALL HAS A KEY (RADAR-AFP-01). A host can take the work and stop before it answers. The caller
+# then knows nothing, and to send the work again could do it twice. So each call carries a key for
+# the effect it asks for, the same on every sending, where the nonce is new each time. The signature
+# covers the key. The host keeps a stzCallJournal, answers a key it has seen with the first outcome,
+# and the caller keeps what it knows of each call:
+#
+#   unanswered   it was sent and nothing usable came back: it may have run or not
+#   arrived      the host said it has it, and gave no outcome yet (HTTP 202)
+#   accepted     the host gave an outcome (HTTP 200 to 299, 202 apart)
+#   rejected     the host refused it (HTTP 300 to 499; 408, 425 and 429 leave it unanswered)
+# -----------------------------------------------------------------------------
+
+func StzComputeFederationQ(ptName)
+	return new stzComputeFederation(ptName)
+end
+
+# Governs a constellation of compute hosts: it discovers who offers a facet, clears the caller by bond and governance, then transports the call.
+#
+# Member hosts join with an endpoint and the facets they offer. A federated call to a facet is
+# discovered (an active host must offer it), governed (a bond must permit the caller, and the
+# governance lattice must clear the action use-facet against the caller's permission and authority)
+# and only then transported to the first offering host over the reactor, signed when the caller has
+# a registered key, and over mutual TLS when SetMutualTls was called. A refusal returns an empty
+# text, sets the status to -1, says why in Why and is noted to the security ledger. The receiver
+# side checks a signed request with VerifyInbound. Each call carries a key; RetryCall sends the same
+# key again, to the same host, when that host was marked with MarkAnswersOnce. The registry, bonds, governance and verification
+# read and run in memory; a call that clears all gates contacts the host, so this reference only ran
+# the refusal paths.
+#
+#   receiver   o1 = new stzComputeFederation("acme-grid"); o1.Join("gpu-farm", "10.0.0.7:8080", [
+#              :neural, :vision ]) o1.Join("math-farm", "10.0.0.8:8080", [ :math ]); o1.Bond("web-
+#              host", :neural)
+#   example    ? @@(o1.MembersOffering(:neural))
+#              #--> [ "gpu-farm" ]
+#              ? o1.AreBonded("web-host", :neural)
+#              #--> 1
+#              ? len(o1.FederatedCall("stranger", :neural, "/work", ""))
+#              #--> 0
+#              ? o1.Why()
+#              #--> no bond lets 'stranger' request facet 'neural'
+#              ? o1.CallLastStatus()
+#              #--> -1
+#   see        stzGovernance, stzReactor, stzRequestSigner, stzCallJournal, stzSuperApp
+class stzComputeFederation from stzObject
+
+	@tName = ""
+	@vMembers = []       # [ name, endpoint(host:port), [facets], active ]
+	@oGov = ""         # governance: who may invoke which facet (the SLA layer)
+	@vBonds = []         # [ caller, facet ]  a caller may request this facet
+	@oReactor = ""     # transport (curl to remote hosts)
+	@oSigner = ""      # HMAC request signing (authenticity + integrity)
+	@xLastSig = []       # the last outbound signature envelope (observability)
+	@nLastStatus = 0
+	@nLastCallMs = 0   # duration of the last FederatedCall (ms; perf P3)
+	@tWhy = ""
+	@vCalls = []         # [ mark, caller, key, facet, path, body, host, state, status, answer, sendings ]
+	@vMarks = []         # the marks of @vCalls, in the same order
+	@tLastKey = ""       # the key of the last call that was let through
+	@vOnceHosts = []     # the hosts that keep a call journal
+	@nKeepSettled = 1000 # how many settled calls are remembered
+	@nAnswerMs = 8000    # how long a call over plain HTTP waits
+	# wire mTLS: when set, FederatedCall transports over a MUTUALLY
+	# authenticated + encrypted mbedTLS channel instead of plain curl
+	@bMtls = false
+	@tTlsCert = ""       # this node's client cert (presented to the peer)
+	@tTlsKey = ""
+	@tTlsCa = ""         # trust anchor for validating the peer server cert
+
+	# Builds an empty federation of compute hosts with its own governance, reactor and request signer.
+	#
+	#   ptName     the federation name, also the name of its governance and signer
+	#   returns    nothing; the object is built
+	#   see        Join, FederatedCall
+	def init(ptName)
+		@tName = "" + ptName
+		@oGov = new stzGovernance(@tName)
+		@oReactor = new stzReactor()
+		@oSigner = new stzRequestSigner(@tName)
+	end
+
+	# Returns the name the federation was built with.
+	#
+	#   returns    a text
+	#   see        Join
+	def Name_
+		return @tName
+	end
+
+	# Returns the reason of the last federated call: why it was allowed, or why it was refused.
+	#
+	#   returns    a text; empty before the first call
+	#   see        FederatedCall, CallLastStatus
+	def Why
+		return @tWhy
+	end
+
+	# Returns the stzGovernance object that holds the permissions, risk tiers and authorities.
+	#
+	#   returns    the stzGovernance object
+	#   see        GovDeclareRisk, GovGrant
+	def GovernanceQ
+		return @oGov
+	end
+
+	# Returns the stzReactor object that carries the calls on the wire.
+	#
+	#   returns    the stzReactor object
+	#   see        FederatedCall, Shutdown
+	def ReactorQ
+		return @oReactor
+	end
+
+	# Registers a member host with its endpoint and the facets it offers; the host starts active.
+	#
+	#   ptName       the host name
+	#   ptEndpoint   the host:port address of the host
+	#   pxFacets     a list of facet names, or one name, kept in lower case
+	#   returns      the federation itself, so calls chain
+	#   note         the endpoint is stored, not contacted
+	#   warning      raises an error when a host of that name already joined
+	#   see          MembersOffering, Retire, EndpointOf
+	#@ aka  -- the registry: member hosts + what they offer -----------------------
+	def Join(ptName, ptEndpoint, pxFacets)
+		if this._IndexOf(ptName) > 0
+			StzRaise("stzComputeFederation: host '" + ptName + "' already joined.")
+		end
+		vF = []
+		if IsList(pxFacets)
+			nL = Len(pxFacets)
+			for i = 1 to nL
+				vF + StzLower("" + pxFacets[i])
+			end
+		else
+			vF + StzLower("" + pxFacets)
+		end
+		@vMembers + [ "" + ptName, "" + ptEndpoint, vF, 1 ]
+		return this
+	end
+
+	# Returns how many hosts have joined, retired ones included.
+	#
+	#   returns    a number
+	#   see        MemberNames, IsActive
+	def NumberOfMembers
+		return Len(@vMembers)
+	end
+
+	# Returns the names of the joined hosts, in order of joining.
+	#
+	#   returns    a list of text
+	#   see        NumberOfMembers, EndpointOf
+	def MemberNames
+		vA = []
+		nN = Len(@vMembers)
+		for i = 1 to nN
+			vA + @vMembers[i][1]
+		end
+		return vA
+	end
+
+	# TRUE if the host joined and is not retired.
+	#
+	#   ptName     the host name
+	#   returns    TRUE or FALSE; FALSE for an unknown host
+	#   see        Retire, Revive
+	def IsActive(ptName)
+		xI = this._IndexOf(ptName)
+		if xI = 0  return 0  end
+		return @vMembers[xI][4]
+	end
+
+	# Takes a host out of discovery without forgetting it.
+	#
+	#   ptName     the host name
+	#   returns    the federation itself, so calls chain
+	#   warning    raises an error for a host that never joined
+	#   see        Revive, MembersOffering
+	def Retire(ptName)
+		xI = this._IndexOf(ptName)
+		if xI = 0  StzRaise("No host '" + ptName + "'.")  end
+		@vMembers[xI][4] = 0
+		return this
+	end
+
+	# Puts a retired host back into discovery.
+	#
+	#   ptName     the host name
+	#   returns    the federation itself, so calls chain
+	#   warning    raises an error for a host that never joined
+	#   see        Retire, MembersOffering
+	def Revive(ptName)
+		xI = this._IndexOf(ptName)
+		if xI = 0  StzRaise("No host '" + ptName + "'.")  end
+		@vMembers[xI][4] = 1
+		return this
+	end
+
+	# Returns the active hosts that offer a facet, in order of joining.
+	#
+	#   ptFacet    the facet name, compared without regard to case
+	#   returns    a list of host names; [ ] when none
+	#   see        Join, FederatedCall
+	#@ aka  Every ACTIVE host offering a facet.
+	def MembersOffering(ptFacet)
+		tF = StzLower("" + ptFacet)
+		vA = []
+		nN = Len(@vMembers)
+		for i = 1 to nN
+			if @vMembers[i][4] = 1 and ring_find(@vMembers[i][3], tF) > 0
+				vA + @vMembers[i][1]
+			end
+		end
+		return vA
+	end
+
+	# Returns the host:port address a host registered.
+	#
+	#   ptName     the host name
+	#   returns    a text; empty for an unknown host
+	#   see        Join, MemberNames
+	def EndpointOf(ptName)
+		xI = this._IndexOf(ptName)
+		if xI = 0  return ""  end
+		return @vMembers[xI][2]
+	end
+
+	# Declares the risk tier of an action in the governance lattice.
+	#
+	#   ptAction   the action name, use- followed by the facet
+	#   nTier      the risk tier number
+	#   returns    the federation itself, so calls chain
+	#   note       a federated call is governed as the action use-facet
+	#   see        GovGrant, GovSetAuthority, FederatedCall
+	#@ aka  -- governance (the SLA layer; delegated -> one live @oGov) -------------
+	def GovDeclareRisk(ptAction, nTier)
+		@oGov.DeclareRisk(ptAction, nTier)
+		return this
+	end
+
+	# Grants a caller the permission to perform an action.
+	#
+	#   ptCaller   the caller name
+	#   ptAction   the action name, use- followed by the facet
+	#   returns    the federation itself, so calls chain
+	#   note       a call also needs a bond: the permission alone does not let it through
+	#   see        GovDeclareRisk, GovSetAuthority, Bond
+	def GovGrant(ptCaller, ptAction)
+		@oGov.GrantPermission(ptCaller, ptAction)
+		return this
+	end
+
+	# Sets the kind of authority a caller holds, which is weighed against the risk tier.
+	#
+	#   ptCaller   the caller name
+	#   ptType     the authority, such as :Delegated
+	#   returns    the federation itself, so calls chain
+	#   see        GovDeclareRisk, GovGrant
+	def GovSetAuthority(ptCaller, ptType)
+		@oGov.SetAuthority(ptCaller, ptType)
+		return this
+	end
+
+	# Declares that a caller may request a facet across the grid.
+	#
+	#   ptCaller   the caller name
+	#   ptFacet    the facet name, kept in lower case
+	#   returns    the federation itself, so calls chain
+	#   note       the bond is still checked against governance at call time
+	#   see        AreBonded, GovGrant, FederatedCall
+	#@ aka  A bond declares that ptCaller MAY request ptFacet across the grid (still governed at call time).
+	def Bond(ptCaller, ptFacet)
+		@vBonds + [ "" + ptCaller, StzLower("" + ptFacet) ]
+		return this
+	end
+
+	# TRUE if a bond lets the caller request the facet.
+	#
+	#   ptCaller   the caller name
+	#   ptFacet    the facet name, compared without regard to case
+	#   returns    TRUE or FALSE
+	#   see        Bond, FederatedCall
+	def AreBonded(ptCaller, ptFacet)
+		tF = StzLower("" + ptFacet)
+		nN = Len(@vBonds)
+		for i = 1 to nN
+			if @vBonds[i][1] = ptCaller and @vBonds[i][2] = tF
+				return 1
+			end
+		end
+		return 0
+	end
+
+	# Sends a request, under a new key, to the first host that offers the facet, once the bond and governance clear the caller.
+	#
+	#   ptCaller   the caller name
+	#   ptFacet    the facet to request
+	#   ptPath     the path on the host, which must start with a slash and hold no line break
+	#   ptBody     the request body, or an empty text
+	#   returns    the response body, a text; an empty text on refusal, with CallLastStatus below 0
+	#              and Why saying why
+	#   note       the call carries a key of its own, in _key, and LastCallKey gives it; with a
+	#              registered key the request is signed, and with SetMutualTls it goes over a
+	#              mutually authenticated TLS channel instead of plain HTTP
+	#   warning    each call asks for a new effect: to send the same one again use RetryCall. Refuses
+	#              an unsafe path, a facet no active host offers, a caller with no bond and
+	#              a caller governance refuses, and notes each refusal to the security ledger as
+	#              federation.call.refused; only the refusals were run, since a cleared call
+	#              contacts the host
+	#   see        FederatedCallWithKey, RetryCall, LastCallState, CallLastStatus, Why
+	#@ aka  -- the federated compute call -----------------------------------------
+	def FederatedCall(ptCaller, ptFacet, ptPath, ptBody)
+		return this.FederatedCallWithKey(ptCaller, ptFacet, ptPath, ptBody, StzEngineCryptoRandomHex(16))
+	end
+
+	# Sends a federated call under a key the caller chose for its effect, such as an order number.
+	#
+	#   ptCaller   the caller name
+	#   ptFacet    the facet to request
+	#   ptPath     the path on the host
+	#   ptBody     the request body, or an empty text
+	#   ptKey      1 to 128 letters, digits, points, dashes or underscores
+	#   returns    the response body; the first outcome, with nothing sent, when the call is settled
+	#   note       another process can ask again for the same effect with the same key; a key this
+	#              object already sent is a retry, under the rules of RetryCall
+	#   warning    refuses a key that is not of that shape, and a key already used by this caller for
+	#              another request. Two processes find the same first outcome only when the same host
+	#              is the first to offer the facet in both
+	#   see        FederatedCall, RetryCall, stzCallJournal
+	def FederatedCallWithKey(ptCaller, ptFacet, ptPath, ptBody, ptKey)
+		# perf P3: the whole crossing -- gates + signing + transport --
+		# is timed on the monotonic clock; read it via LastCallMs().
+		nPerfT0 = StzEngineWatchTimestampNs()
+		tFacet = StzLower("" + ptFacet)
+		tKey = "" + ptKey
+		if not StzIsCallKey(tKey)
+			return this._RefuseCall(ptCaller, tFacet, nPerfT0,
+				"a call key is 1 to 128 letters, digits, points, dashes or underscores")
+		end
+		nAt = this._CallAt(ptCaller, tKey)
+		if nAt > 0
+			vCall = @vCalls[nAt]
+			if vCall[4] != tFacet or vCall[5] != "" + ptPath or vCall[6] != "" + ptBody
+				return this._RefuseCall(ptCaller, tFacet, nPerfT0,
+					"the key '" + tKey + "' was already used for another request")
+			end
+			if vCall[8] = "accepted" or vCall[8] = "rejected"
+				@tLastKey = tKey
+				@nLastStatus = vCall[9]
+				@tWhy = "already " + vCall[8] + ": the first outcome is given again and nothing was sent"
+				@nLastCallMs = (StzEngineWatchTimestampNs() - nPerfT0) / 1000000
+				return vCall[10]
+			end
+		end
+		# SAFETY: a caller-controlled path must not override the target
+		# host (SSRF) or smuggle via CRLF -- it must be a real path.
+		if this._SafePath(ptPath) = 0
+			return this._RefuseCall(ptCaller, tFacet, nPerfT0,
+				"unsafe path rejected (must start with '/', no CRLF, no #): " + ptPath)
+		end
+		if StzHasEnvelopeParameter("" + ptPath)
+			return this._RefuseCall(ptCaller, tFacet, nPerfT0,
+				"the path holds a parameter the federation writes itself (_key, _kid, _ts, _nonce, _sig)")
+		end
+		# DISCOVERY
+		vHosts = this.MembersOffering(tFacet)
+		if nAt > 0
+			# the host that may already have run this call is the only one that can say so
+			if ring_find(vHosts, @vCalls[nAt][7]) = 0
+				return this._RefuseCall(ptCaller, tFacet, nPerfT0,
+					"the call may have run on '" + @vCalls[nAt][7] + "', which is not active for this facet: it is not sent to another host")
+			end
+			if ring_find(@vOnceHosts, @vCalls[nAt][7]) = 0
+				return this._RefuseCall(ptCaller, tFacet, nPerfT0,
+					"the host '" + @vCalls[nAt][7] + "' is not marked as answering a key once (MarkAnswersOnce): it could run the call twice")
+			end
+			vHosts = [ @vCalls[nAt][7] ]
+		end
+		if Len(vHosts) = 0
+			return this._RefuseCall(ptCaller, tFacet, nPerfT0,
+				"no active host offers facet '" + tFacet + "'")
+		end
+		# GOVERNANCE: a bond must permit the caller...
+		if this.AreBonded(ptCaller, tFacet) = 0
+			return this._RefuseCall(ptCaller, tFacet, nPerfT0,
+				"no bond lets '" + ptCaller + "' request facet '" + tFacet + "'")
+		end
+		# ...and the capability lattice must clear it
+		if @oGov.MayProceed(ptCaller, "use-" + tFacet) = 0
+			return this._RefuseCall(ptCaller, tFacet, nPerfT0,
+				"governance refused: " + @oGov.Why())
+		end
+		# SIGN (opt-in): if this caller has a registered shared key, sign the
+		# request and carry the envelope on the wire (_kid/_ts/_nonce/_sig, the
+		# names stzAppServer.RequireSignedRequests reads). The call's key is a
+		# part of the path that is signed. The receiver -- sharing the secret --
+		# proves the request is AUTHENTIC (really from ptCaller) and UNTAMPERED.
+		# Unsigned when no secret is registered.
+		tEndpoint = this.EndpointOf(vHosts[1])
+		tWirePath = this._KeyedPath("" + ptPath, tKey)
+		@xLastSig = []
+		if StzIsTrue(@oSigner.HasKey(ptCaller))
+			xEnv = @oSigner.SignNow(ptCaller, "GET", tWirePath, "" + ptBody)
+			@xLastSig = [ [ :kid, xEnv[:kid] ], [ :ts, xEnv[:ts] ], [ :nonce, xEnv[:nonce] ], [ :sig, xEnv[:sig] ], [ :key, tKey ] ]
+			tWirePath = tWirePath + "&_kid=" + ptCaller +
+				"&_ts=" + String(xEnv[:ts]) + "&_nonce=" + xEnv[:nonce] + "&_sig=" + xEnv[:sig]
+		end
+		# the call is known before it leaves, so nothing that happens after can hide it
+		if nAt = 0
+			this._ForgetOldest()
+			@vCalls + [ this._Mark(ptCaller, tKey), "" + ptCaller, tKey, tFacet, "" + ptPath, "" + ptBody,
+				vHosts[1], "unanswered", 0, "", 0 ]
+			@vMarks + this._Mark(ptCaller, tKey)
+			nAt = Len(@vCalls)
+		end
+		@vCalls[nAt][11] = @vCalls[nAt][11] + 1
+		@tLastKey = tKey
+		# TRANSPORT to the first offering host (round-robin/least-load is a
+		# later refinement). Over WIRE mTLS when configured, else plain curl.
+		tResp = ""
+		if @bMtls
+			# mutually-authenticated, encrypted mbedTLS channel
+			tHost = this._HostOf(tEndpoint)
+			nPort = this._PortOf(tEndpoint)
+			tRaw = @oReactor.TlsGet(tHost, nPort, tWirePath,
+				@tTlsCert, @tTlsKey, @tTlsCa, 1)
+			vRB = this._SplitHttpResponse(tRaw)
+			@nLastStatus = vRB[1]
+			tResp = vRB[2]
+			if @nLastStatus < 1  @nLastStatus = @oReactor.TlsClientStatus()  end
+		else
+			tUrl = "http://" + tEndpoint + tWirePath
+			nJob = @oReactor.SubmitHttp(0, tUrl, "" + ptBody)
+			tResp = @oReactor.AwaitHttp(nJob, @nAnswerMs)
+			@nLastStatus = @oReactor.HttpLastStatus()
+		end
+		this._NoteAnswer(nAt, @nLastStatus, tResp)
+		@oGov.RecordDecision("fedcall-" + ptCaller + "-" + tFacet + "-" + String(Len(@vBonds)),
+			"federated compute call cleared + transported", ptCaller, "use-" + tFacet)
+		@tWhy = "allowed: offered + bonded + governed" +
+			iff(@bMtls, " + mTLS", "") + " -> " + vHosts[1] + " (" + @vCalls[nAt][8] + ")"
+		@nLastCallMs = (StzEngineWatchTimestampNs() - nPerfT0) / 1000000
+		return tResp
+	end
+
+	# Sends a call again under its own key when its outcome is not known; a settled one gives its first outcome, unsent.
+	#
+	#   ptCaller   the caller name
+	#   ptKey      the key of the call, as LastCallKey gave it
+	#   returns    the response body, a text; an empty text on refusal, with Why saying why
+	#   note       the bond and governance are asked again, and the signature has a new nonce
+	#   warning    refuses a host not marked with MarkAnswersOnce, and a host that was retired: only the
+	#              host that may have run the call can say whether it did
+	#   see        LastCallKey, CallState, MarkAnswersOnce, OpenCallKeys
+	def RetryCall(ptCaller, ptKey)
+		nAt = this._CallAt(ptCaller, "" + ptKey)
+		if nAt = 0
+			return this._RefuseCall(ptCaller, "", StzEngineWatchTimestampNs(),
+				"no call of '" + ptCaller + "' has the key '" + ptKey + "'")
+		end
+		vCall = @vCalls[nAt]
+		return this.FederatedCallWithKey(ptCaller, vCall[4], vCall[5], vCall[6], vCall[3])
+	end
+
+	# States that a host keeps a stzCallJournal, so a call may be sent to it again under the same key.
+	#
+	#   ptName     the host name
+	#   returns    the federation itself, so calls chain
+	#   warning    raises an error for a host that never joined; the statement is the operator's and
+	#              is not checked, and a host that keeps no journal would run a retried call twice
+	#   see        AnswersOnce, RetryCall, stzCallJournal
+	def MarkAnswersOnce(ptName)
+		if this._IndexOf(ptName) = 0
+			StzRaise("stzComputeFederation.MarkAnswersOnce: no host '" + ptName + "'.")
+		end
+		if ring_find(@vOnceHosts, "" + ptName) = 0
+			@vOnceHosts + ("" + ptName)
+		end
+		return this
+	end
+
+	# TRUE if a host was marked as answering a key once.
+	#
+	#   ptName     the host name
+	#   returns    TRUE or FALSE
+	#   see        MarkAnswersOnce
+	def AnswersOnce(ptName)
+		return ring_find(@vOnceHosts, "" + ptName) > 0
+	end
+
+	# Returns the key of the last call that was let through.
+	#
+	#   returns    a text; empty before the first one
+	#   note       a refused call leaves it unchanged
+	#   see        RetryCall, LastCallState
+	def LastCallKey
+		return @tLastKey
+	end
+
+	# Returns what is known of the last call that was let through.
+	#
+	#   returns    "unanswered", "arrived", "accepted" or "rejected"; empty before the first one
+	#   see        CallState, LastCallKey
+	def LastCallState
+		nN = Len(@vCalls)
+		for i = nN to 1 step -1
+			if @vCalls[i][3] = @tLastKey
+				return @vCalls[i][8]
+			end
+		end
+		return ""
+	end
+
+	# Returns what is known of a call: whether it arrived, and whether it was accepted or rejected.
+	#
+	#   ptCaller   the caller name
+	#   ptKey      the key of the call
+	#   returns    "unanswered", "arrived", "accepted" or "rejected"; empty for a key never sent
+	#   note       unanswered does not mean failed: the work may have been done and its answer lost
+	#   see        RetryCall, OpenCallKeys
+	def CallState(ptCaller, ptKey)
+		nAt = this._CallAt(ptCaller, "" + ptKey)
+		if nAt = 0
+			return ""
+		end
+		return @vCalls[nAt][8]
+	end
+
+	# Returns the keys of the calls of a caller that have no outcome yet.
+	#
+	#   ptCaller   the caller name
+	#   returns    a list of keys, oldest first; [ ] when none
+	#   note       these are never forgotten; of the settled calls the last thousand are remembered
+	#   see        CallState, RetryCall
+	def OpenCallKeys(ptCaller)
+		vOut = []
+		for vCall in @vCalls
+			if vCall[2] = "" + ptCaller and (vCall[8] = "unanswered" or vCall[8] = "arrived")
+				vOut + vCall[3]
+			end
+		end
+		return vOut
+	end
+
+	# Sets how long a call over plain HTTP waits for its answer.
+	#
+	#   pnMs       the longest wait in milliseconds, at least 1; 8000 at first
+	#   returns    the federation itself, so calls chain
+	#   warning    a call whose wait ends stays unanswered: the host may still finish it
+	#   see        FederatedCall, CallState
+	def SetAnswerWait(pnMs)
+		if pnMs < 1
+			StzRaise("stzComputeFederation.SetAnswerWait: the wait must be at least 1 ms.")
+		end
+		@nAnswerMs = pnMs
+		return this
+	end
+
+	def _Mark(ptCaller, ptKey)
+		return "" + ptCaller + Char(9) + ptKey
+	end
+
+	def _CallAt(ptCaller, ptKey)
+		return ring_find(@vMarks, this._Mark(ptCaller, ptKey))
+	end
+
+	def _KeyedPath(ptPath, ptKey)
+		tSep = "?"
+		if StzFindFirst("?", ptPath) > 0
+			tSep = "&"
+		end
+		return ptPath + tSep + "_key=" + ptKey
+	end
+
+	# What an answer tells of the call. No answer never undoes a receipt the host already gave.
+	def _NoteAnswer(pnAt, pnStatus, ptAnswer)
+		@vCalls[pnAt][9] = pnStatus
+		if pnStatus = 202
+			@vCalls[pnAt][8] = "arrived"
+		elseif pnStatus >= 200 and pnStatus < 300
+			@vCalls[pnAt][8] = "accepted"
+			@vCalls[pnAt][10] = ptAnswer
+		elseif pnStatus >= 300 and pnStatus < 500 and pnStatus != 408 and pnStatus != 425 and pnStatus != 429
+			@vCalls[pnAt][8] = "rejected"
+			@vCalls[pnAt][10] = ptAnswer
+		end
+	end
+
+	# Keeps the memory of a long-lived caller bounded: the oldest settled call goes, an open one never.
+	def _ForgetOldest
+		if Len(@vCalls) < @nKeepSettled
+			return
+		end
+		nN = Len(@vCalls)
+		for i = 1 to nN
+			if @vCalls[i][8] = "accepted" or @vCalls[i][8] = "rejected"
+				Del(@vCalls, i)
+				Del(@vMarks, i)
+				return
+			end
+		end
+	end
+
+	# Returns the status of the last federated call.
+	#
+	#   returns    a number: the HTTP status of a transported call, -1 for a refusal, 0 before any
+	#              call
+	#   see        FederatedCall, Why
+	def CallLastStatus
+		return @nLastStatus
+	end
+
+	# Returns how long the last federated call took, gates and transport included, in milliseconds.
+	#
+	#   returns    a number
+	#   note       a refusal costs only what the gates cost
+	#   see        FederatedCall
+	#@ aka  Duration of the last FederatedCall, ms (gates + signing + transport; refusals cost what the gates cost).
+	def LastCallMs
+		return @nLastCallMs
+	end
+
+	# Shares a secret with a caller so that its federated calls are signed.
+	#
+	#   ptCaller   the caller name
+	#   ptSecret   the shared signing secret
+	#   returns    the federation itself, so calls chain
+	#   note       signing is opt in for each caller; with no key a call goes unsigned
+	#   see        LastSignature, VerifyInbound, SignerQ
+	#@ aka  -- request signing (authenticity + integrity, under governance) -------
+	def RegisterKey(ptCaller, ptSecret)
+		@oSigner.AddKey(ptCaller, ptSecret)
+		return this
+	end
+
+	# Returns the stzRequestSigner object that signs and verifies requests.
+	#
+	#   returns    the stzRequestSigner object
+	#   see        RegisterKey, VerifyInbound
+	def SignerQ
+		return @oSigner
+	end
+
+	# Makes every federated call run over a mutually authenticated, encrypted TLS channel.
+	#
+	#   ptCert     the path of this node certificate, presented to the peer
+	#   ptKey      the path of its private key
+	#   ptCa       the path of the trust anchor that validates the peer certificate
+	#   returns    the federation itself, so calls chain
+	#   note       the paths are only stored here; they are read when a call is made
+	#   see        IsMtls, FederatedCall
+	#@ aka  Run the federation transport over WIRE mTLS: every FederatedCall now goes over a mutually-authenticated, encrypted mbedTLS channel -- this node PRESENTS ptCert/ptKey and VALIDATES the peer's server cert against ptCa (slices 2-3). Combined with governance (SLA) + request signing (per-request auth), this is the full node-to-node security stack: encrypted + mutually cert-authenticated + signed + gove
+	def SetMutualTls(ptCert, ptKey, ptCa)
+		@bMtls = true
+		@tTlsCert = "" + ptCert
+		@tTlsKey = "" + ptKey
+		@tTlsCa = "" + ptCa
+		return this
+	end
+
+	# TRUE if calls are set to run over mutual TLS.
+	#
+	#   returns    TRUE or FALSE
+	#   see        SetMutualTls
+	def IsMtls
+		return @bMtls
+	end
+
+	# Returns the signature envelope of the last signed call.
+	#
+	#   returns    a hash-list [ :kid, :ts, :nonce, :sig, :key ]; [ ] when the last call was unsigned or
+	#              none was made
+	#   see        RegisterKey, VerifyInboundEnvelope
+	#@ aka  The envelope [ :kid, :ts, :nonce, :sig, :key ] of the most recent SIGNED FederatedCall (empty [] if the last call was unsigned).
+	def LastSignature
+		return @xLastSig
+	end
+
+	# TRUE if an inbound request is authentic, untampered, fresh and not a replay, as the receiving side checks it.
+	#
+	#   ptCaller      the caller the request claims to be from
+	#   ptMethod      the HTTP method, such as GET
+	#   ptPath        the request path as it was received, its _key included, without _kid, _ts,
+	#                 _nonce and _sig
+	#   ptBody        the request body
+	#   pnTs          the timestamp from the envelope
+	#   ptNonce       the nonce from the envelope
+	#   ptSig         the signature from the envelope
+	#   pnMaxSkewMs   the clock skew and replay window in milliseconds
+	#   returns       TRUE or FALSE
+	#   note          a changed path or body gives FALSE
+	#   see           VerifyInboundEnvelope, RegisterKey
+	#@ aka  The RECEIVER side: prove an inbound request is authentic + untampered + fresh + not replayed, before honoring it. pnMaxSkewMs bounds clock skew / replay window. Why() (via SignerQ) explains a rejection.
+	def VerifyInbound(ptCaller, ptMethod, ptPath, ptBody, pnTs, ptNonce, ptSig, pnMaxSkewMs)
+		return @oSigner.VerifyNow(ptCaller, ptMethod, ptPath, ptBody,
+			pnTs, ptNonce, ptSig, pnMaxSkewMs)
+	end
+
+	# TRUE if an inbound request is authentic, untampered, fresh and not a replay, judged from its whole envelope.
+	#
+	#   ptMethod      the HTTP method
+	#   ptPath        the request path
+	#   ptBody        the request body
+	#   pxEnvelope    the envelope as LastSignature gives it
+	#   pnMaxSkewMs   the clock skew and replay window in milliseconds
+	#   returns       TRUE or FALSE
+	#   note          verifying the same envelope a second time gives FALSE, since its nonce was
+	#                 used; the key of the envelope is covered, so an envelope whose key was
+	#                 changed or removed gives FALSE
+	#   see           VerifyInbound, LastSignature
+	#@ aka  Convenience: verify a whole envelope (as produced by LastSignature).
+	def VerifyInboundEnvelope(ptMethod, ptPath, ptBody, pxEnvelope, pnMaxSkewMs)
+		tPath = "" + ptPath
+		if "" + pxEnvelope[:key] != ""
+			tPath = this._KeyedPath(tPath, "" + pxEnvelope[:key])
+		end
+		return @oSigner.VerifyEnvelope(ptMethod, tPath, ptBody, pxEnvelope, pnMaxSkewMs)
+	end
+
+	# Destroys the reactor that carries the calls.
+	#
+	#   returns    the federation itself, so calls chain
+	#   note       calling it again changes nothing
+	#   see        ReactorQ
+	#@ aka  -- teardown -----------------------------------------------------------
+	def Shutdown
+		if IsObject(@oReactor)
+			@oReactor.Destroy()
+			@oReactor = ""
+		end
+		return this
+	end
+
+	#-- internals ----------------------------------------------------------
+
+	# The ONE refusal door for a federated call (incident I2). Four checks
+	# refuse here -- an SSRF-shaped path, a facet nobody offers, a missing
+	# bond, and the capability lattice -- and each used to write @cWhy and
+	# vanish. The first is an ATTACK signature rather than a
+	# misconfiguration, so it deserves to survive the next call more than
+	# any of them. Collapsing the four into one door also removed four
+	# copies of the timing bookkeeping.
+	def _RefuseCall(ptCaller, ptFacet, pnT0, ptWhy)
+		@tWhy = "" + ptWhy
+		@nLastStatus = -1
+		@nLastCallMs = (StzEngineWatchTimestampNs() - pnT0) / 1000000
+		StzNoteRefusal("federation.call.refused", "" + ptCaller,
+			"facet:" + ptFacet, @tWhy)
+		return ""
+	end
+
+	# A federated path is safe only if it starts with "/" (so a bare host
+	# / "@host" can never land in the URL authority -> no SSRF to an
+	# arbitrary host; the endpoint stays operator-controlled) and carries
+	# no CR/LF (no request smuggling). What follows a "#" is never sent, so
+	# the key and the signature behind it would be lost.
+	def _SafePath(ptPath)
+		tC = "" + ptPath
+		if tC = "" or StzLeft(tC, 1) != "/"
+			return 0
+		end
+		if StzFindFirst(Char(13), tC) > 0 or StzFindFirst(Char(10), tC) > 0 or StzFindFirst("#", tC) > 0
+			return 0
+		end
+		return 1
+	end
+
+	def _IndexOf(ptName)
+		tC = "" + ptName
+		nN = Len(@vMembers)
+		for i = 1 to nN
+			if @vMembers[i][1] = tC  return i  end
+		end
+		return 0
+	end
+
+	#-- mTLS transport helpers (host:port split + HTTP response parse) ------
+
+	def _HostOf(ptEndpoint)
+		xA = StzSplit("" + ptEndpoint, ":")
+		if Len(xA) >= 1  return xA[1]  end
+		return "127.0.0.1"
+	end
+
+	def _PortOf(ptEndpoint)
+		xA = StzSplit("" + ptEndpoint, ":")
+		if Len(xA) >= 2  return Number(xA[2])  end
+		return 0
+	end
+
+	# Split a raw HTTP response into [ statusCode, body ]. TlsGet returns the
+	# full response (status line + headers + body); the curl path returned
+	# just the body, so this restores that contract for the mTLS branch.
+	def _SplitHttpResponse(ptRaw)
+		tC = "" + ptRaw
+		if tC = ""  return [ -1, "" ]  end
+		nCode = this._HttpStatusCode(tC)
+		tSep = Char(13) + Char(10) + Char(13) + Char(10)
+		nHdrEnd = StzFindFirst(tSep, tC)
+		if nHdrEnd = 0  return [ nCode, tC ]  end
+		return [ nCode, StzMidToEnd(tC, nHdrEnd + 4) ]
+	end
+
+	def _HttpStatusCode(ptRaw)
+		nEol = StzFindFirst(Char(13), "" + ptRaw)
+		tLine = "" + ptRaw
+		if nEol > 0  tLine = StzLeft("" + ptRaw, nEol - 1)  end
+		xA = StzSplit(tLine, " ")   # [ "HTTP/1.1", "200", "OK" ]
+		if Len(xA) >= 2  return Number(xA[2])  end
+		return -1
+	end
+end

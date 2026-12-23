@@ -55,6 +55,7 @@ func StzReactor()
 class stzReactor from stzObject
 
 	@pHandle = ""
+	@bHttpSilent = 0     # the last wait for an HTTP answer ended without one
 	@bReady  = 0
 
 	# Builds a reactor and starts its event loop on a thread of its own, unless the loop already runs.
@@ -327,7 +328,7 @@ class stzReactor from stzObject
 	#   see          SubmitHttp, HttpLastStatus
 	def AwaitHttp(nId, nTimeoutMs)
 		This._Ensure()
-		return StzEngineReactorCurlAwait(@pHandle, nId, nTimeoutMs)
+		return This._AwaitHttpAnswer(nId, nTimeoutMs)
 
 	# Fetches the response body of an HTTP request without waiting; the text is empty while it still runs.
 	#
@@ -336,16 +337,30 @@ class stzReactor from stzObject
 	#   see        AwaitHttp, HttpLastStatus
 	def PollHttp(nId)
 		This._Ensure()
-		return StzEngineReactorCurlPoll(@pHandle, nId)
+		_cGot_ = StzEngineReactorCurlPoll(@pHandle, nId)
+		if _cGot_ != ""  @bHttpSilent = 0  ok
+		return _cGot_
 
-	# Returns the HTTP status code of the last request that was fetched, or a negative number when it failed to get an answer.
+	# Returns the HTTP status code of the last request that was fetched, or a negative number when no answer came.
 	#
 	#   returns    a status code such as 200, or -1 when the request failed
 	#   note       one value shared by the whole process, so read it right after the fetch
 	#   see        AwaitHttp, PollHttp
 	#@ aka  HTTP status code of the last drained request (or < 0 on error).
 	def HttpLastStatus()
+		if @bHttpSilent = 1  return -1  ok
 		return StzEngineReactorCurlLastStatus()
+
+	# The engine keeps the status of the last answer it fetched, and a wait that ends without one leaves
+	# the PREVIOUS request's status there: a silent host would read as whatever the last one answered.
+	def _AwaitHttpAnswer(nId, nTimeoutMs)
+		_nT0_ = StzEngineWatchTimestampMs()
+		_cGot_ = StzEngineReactorCurlAwait(@pHandle, nId, nTimeoutMs)
+		@bHttpSilent = 0
+		if _cGot_ = "" and StzEngineWatchTimestampMs() - _nT0_ >= nTimeoutMs - 1
+			@bHttpSilent = 1
+		ok
+		return _cGot_
 
 	# Fetches a web address with a GET and waits for the body in one call.
 	#
@@ -358,7 +373,7 @@ class stzReactor from stzObject
 		This._Ensure()
 		nId = StzEngineReactorSubmitCurl(@pHandle, 0, cUrl, "")
 		if nId < 1  return ""  ok
-		return StzEngineReactorCurlAwait(@pHandle, nId, nTimeoutMs)
+		return This._AwaitHttpAnswer(nId, nTimeoutMs)
 
 	# Sends a body to a web address with a POST and waits for the response body in one call.
 	#
@@ -372,7 +387,7 @@ class stzReactor from stzObject
 		This._Ensure()
 		nId = StzEngineReactorSubmitCurl(@pHandle, 1, cUrl, cBody)
 		if nId < 1  return ""  ok
-		return StzEngineReactorCurlAwait(@pHandle, nId, nTimeoutMs)
+		return This._AwaitHttpAnswer(nId, nTimeoutMs)
 
 	# Opens a raw TCP listener on the loop; each :data event carries a chunk of the stream, as it arrived.
 	#

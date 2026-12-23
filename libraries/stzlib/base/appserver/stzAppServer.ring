@@ -651,7 +651,8 @@ class stzAppServer from stzObject
 	#   poSigner      the stzRequestSigner that holds the shared secrets
 	#   pnMaxSkewMs   the clock-skew window in milliseconds, at least 1
 	#   returns       nothing; the server is changed in place
-	#   note          The signature travels in the query parameters _kid, _ts, _nonce and _sig; a
+	#   note          The signature covers the method, the path with every other query parameter, and
+	#                 the body. It travels in the query parameters _kid, _ts, _nonce and _sig; a
 	#                 replayed nonce and a wrong signature are refused too. The server keeps a copy
 	#                 of the signer, so its replay ledger is the server's own
 	#   see           RequiresSignedRequests, AuthWhy
@@ -860,7 +861,7 @@ class stzAppServer from stzObject
 		_cNonce_ = "" + oReq.Query("_nonce")
 		_nTs_ = ring_number("" + oReq.Query("_ts"))
 		_bOk_ = @oSigner.VerifyNow(_cKid_, oReq.Method(),
-		            This._PathWithoutAuth(oReq.Path()), oReq.Body(),
+		            This._PathWithoutAuth(oReq.Target()), oReq.Body(),
 		            _nTs_, _cNonce_, _cSig_, @nMaxSkewMs)
 		if _bOk_
 			@cAuthWhy = ""
@@ -880,10 +881,12 @@ class stzAppServer from stzObject
 	# The path the signature covers: everything EXCEPT the envelope params, so
 	# signing is not circular while any real query parameter stays covered.
 	def _PathWithoutAuth(pcPath)
-		_aParts_ = StzSplit("" + pcPath, "?")
-		if len(_aParts_) < 2
+		# the query is everything after the FIRST "?", as stzAppRequest reads it: a second one belongs to a value
+		_nQ_ = StzFindFirst("?", "" + pcPath)
+		if _nQ_ = 0
 			return "" + pcPath
 		ok
+		_aParts_ = [ StzLeft("" + pcPath, _nQ_ - 1), StzMidToEnd("" + pcPath, _nQ_ + 1) ]
 		_cKept_ = ""
 		_aPairs_ = StzSplit(_aParts_[2], "&")
 		_n_ = len(_aPairs_)

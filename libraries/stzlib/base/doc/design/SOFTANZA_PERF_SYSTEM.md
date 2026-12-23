@@ -529,7 +529,7 @@ the perf domain is where explanation has the highest industrial value.
 | Fleet percentiles | **reuse** `stzClusterTelemetry` unchanged | stzClusterTelemetry.ring:65,85 |
 | Backpressure | **reuse** `stzWorkerPool.Metrics()` | stzWorkerPool.ring:239 |
 | Pipeline stages | add durations to `Trace()` rows | stzComputePipeline.ring:111-140 |
-| Cross-world calls | bracket `CallAcross` / `FederatedCall` | stzSuperApp.ring:208 / stzComputeFederation.ring:167 |
+| Cross-world calls | bracket `CallAcross` / `FederatedCall` | stzSuperApp.ring:208 / stzComputeFederation.haro |
 | Closed-loop scaling | measured U feeds `ReportLoad()` | stzClusterSupervisor.ring:78 |
 
 Caveat carried from the code: inside `_HandleHttpEvent`, reactor and
