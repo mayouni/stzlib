@@ -667,8 +667,8 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     # tree, generate a narrated UpdatePlan, and commit through the ONE bridge
     # (engine file primitives). The twin holds no reference to reality; disk
     # changes only on Execute(). Core loads before the file specialization.
-    load "system/stzVirtualSystem.ring"
-    load "system/stzVirtualFileSystem.ring"
+    load "system/stzVirtualSystem.haro"
+    load "system/stzVirtualFileSystem.haro"
 
     # Phase 3: the Process/Environment twin -- rehearse env-var changes, a cwd
     # change, and a queue of process spawns; commit atomically through the one

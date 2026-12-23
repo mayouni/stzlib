@@ -1,0 +1,414 @@
+# A PLAN COMMITS ONLY ON THE FILES IT READ, AND NO OPERATION RUNS TWICE -- RADAR-NOCA-01, narrated
+#
+# A twin rehearses on files as they were when it read them. Between that reading and the commit, somebody else may
+# change one of them: the plan would then overwrite work it never saw. And a commit can be cut short between two
+# operations, or in the middle of one: run again, the plan would repeat what it had already done.
+#
+#   Scenes 1-6    (a) the state of each file is kept when it is read, and an operation whose file moved is refused
+#   Scenes 7-14   (b) each operation is recorded as begun and as ended, and a plan executed again takes up the record
+#
+# RUNS ON haro.exe with the library. No network, no model. The work folder is %TEMP%\stz_stale.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+$nCalls = 0        # how many operations reached a CutBridge
+$nCutAt = 0        # the call that is cut short
+$tCutHow = ""      # before, after, half or lie
+
+tW = StzReplace(SysGet("TEMP"), Char(92), "/") + "/stz_stale"
+StzEngineDirDeleteTree(tW)
+StzMakeDir(tW)
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(500)
+
+Scenario("1. a file edited between the rehearsal and the commit")
+tA = tW + "/a.txt"
+tB = tW + "/b.txt"
+Disk(tA, "one")
+oV = new stzVirtualFileSystem()
+oV.SetActor("agent-7")
+oV.MirrorFile(tA)
+oV.WriteFile(tA, "two")
+oV.CreateFile(tB, "bee")
+oP = oV.GenerateUpdatePlan()
+Disk(tA, "edited by somebody else")
+vRes = oP.Execute()
+Then("the write is refused", Status(vRes, 1), "REFUSED-BY-STALE-READ")
+Then("...the other person's text is still there", StzEngineFileRead(tA), "edited by somebody else")
+Then("...the reason names the file", Has(vRes[3][2][1][3], tA), true)
+Then("...and says what to do", Has(vRes[3][2][1][3], "mirror it and rehearse again"), true)
+Then("...and holds no content of the file", Has(vRes[3][2][1][3], "somebody"), false)
+Then("the operation on the untouched path commits", Status(vRes, 2), "COMMITTED")
+vLed = StzSecurityLedgerQ().OfKind("stale.refused")
+Then("the ledger holds one stale.refused", Len(vLed), 1)
+Then("...about the operation", "" + vLed[1][:subject], "op:write_file")
+Then("the plan's own trail says refused", oP.AuditTrail()[1][2], "refused")
+oV = new stzVirtualFileSystem()
+oV.MirrorFile(tA)
+oV.WriteFile(tA, oV.ContentOf(tA) + ", then by the agent")
+vRes = oV.GenerateUpdatePlan().Execute()
+Then("mirrored and rehearsed again, the write commits", Status(vRes, 1), "COMMITTED")
+Then("...on top of the other person's text", StzEngineFileRead(tA), "edited by somebody else, then by the agent")
+
+Scenario("2. a file that appears, one that goes, and one never mirrored")
+tN = tW + "/new.txt"
+oV = new stzVirtualFileSystem()
+oV.MirrorFile(tN)
+oV.CreateFile(tN, "mine")
+Disk(tN, "theirs")
+vRes = oV.GenerateUpdatePlan().Execute()
+Then("read as absent, now there: refused", Status(vRes, 1), "REFUSED-BY-STALE-READ")
+Then("...and theirs is kept", StzEngineFileRead(tN), "theirs")
+oV = new stzVirtualFileSystem()
+oV.MirrorFile(tN)
+oV.CopyFile(tN, tW + "/copy.txt")
+StzEngineFileDelete(tN)
+vRes = oV.GenerateUpdatePlan().Execute()
+Then("a source that went away: refused", Status(vRes, 1), "REFUSED-BY-STALE-READ")
+tU = tW + "/unread.txt"
+Disk(tU, "u1")
+oV = new stzVirtualFileSystem()
+oV.WriteFile(tU, "u2")
+oP = oV.GenerateUpdatePlan()
+Disk(tU, "u-other")
+Then("never mirrored, it counts as it was when the plan was generated: refused", Status(oP.Execute(), 1), "REFUSED-BY-STALE-READ")
+Disk(tU, "u1")
+oV = new stzVirtualFileSystem()
+oV.WriteFile(tU, "u2")
+Then("...and untouched since, it commits", Status(oV.GenerateUpdatePlan().Execute(), 1), "COMMITTED")
+
+Scenario("3. a plan is not made stale by its own writes")
+tC = tW + "/c.txt"
+tD = tW + "/d.txt"
+tE = tW + "/e.txt"
+Disk(tC, "c0")
+oV = new stzVirtualFileSystem()
+oV.MirrorFile(tC)
+oV.WriteFile(tC, "c1")
+oV.WriteFile(tC, "c2")
+oV.CopyFile(tC, tD)
+oV.MoveFile(tD, tE)
+oV.CreateFile(tD, "again")
+oV.DeleteFile(tC)
+vRes = oV.GenerateUpdatePlan().Execute()
+Then("six operations on three paths all commit", vRes[1][2], 6)
+Then("...the moved file holds the second write", StzEngineFileRead(tE), "c2")
+Then("...the path moved away is taken again", StzEngineFileRead(tD), "again")
+Then("...the deleted one is gone", StzEngineFileExists(tC), 0)
+
+Scenario("4. a folder read whole")
+tDir = tW + "/box"
+StzEngineDirCreatePath(tDir)
+Disk(tDir + "/in.txt", "in")
+Disk(tDir + "/empty.txt", "")
+Disk(tDir + "/still.txt", "still")
+oV = new stzVirtualFileSystem()
+oV.MirrorFrom(tDir)
+oV.WriteFile(tDir + "/in.txt", "in2")
+oV.WriteFile(tDir + "/empty.txt", "filled")
+oV.CreateFile(tDir + "/late.txt", "mine")
+oV.WriteFile(tDir + "/still.txt", "still2")
+Disk(tDir + "/in.txt", "theirs")
+Disk(tDir + "/late.txt", "theirs too")
+vRes = oV.GenerateUpdatePlan().Execute()
+Then("a file of the folder edited since: refused", Status(vRes, 1), "REFUSED-BY-STALE-READ")
+Then("an empty file nobody touched: committed", Status(vRes, 2), "COMMITTED")
+Then("a file with text nobody touched: committed", Status(vRes, 4), "COMMITTED")
+Then("a name the folder did not hold, taken since: refused", Status(vRes, 3), "REFUSED-BY-STALE-READ")
+Then("...and theirs is kept", StzEngineFileRead(tDir + "/late.txt"), "theirs too")
+
+Scenario("5. an agent's workbench reads through to the disk")
+tR = tW + "/r.txt"
+tQ = tW + "/q.txt"
+Disk(tR, "total 10")
+nW = StzOpenAgentWorkbench()
+oW = StzAgentWorkbenchQ(nW)
+tSeen = oW.ReadThrough(tR)
+Then("the agent reads the real text", tSeen, "total 10")
+Then("...and is told a file is absent", StzIsTrue(oW.ExistsThrough(tQ)), false)
+oW.WriteFile(tR, tSeen + ", checked")
+oW.WriteFile(tQ, "mine")
+Disk(tR, "total 12")
+Disk(tQ, "theirs")
+vRes = oW.GenerateUpdatePlan().Execute()
+Then("the file it read changed before the plan was made: refused", Status(vRes, 1), "REFUSED-BY-STALE-READ")
+Then("...the newer total is kept", StzEngineFileRead(tR), "total 12")
+Then("the file it was told is absent appeared: refused", Status(vRes, 2), "REFUSED-BY-STALE-READ")
+StzCloseAgentWorkbench(nW)
+
+Scenario("6. one path, two spellings")
+tS = tW + "/s.txt"
+Disk(tS, "s1")
+oV = new stzVirtualFileSystem()
+oV.MirrorFile(tW + "/./s.txt")
+oV.WriteFile(tS, "s2")
+Disk(tS, "s-other")
+Then("read under one spelling, written under the other: refused", Status(oV.GenerateUpdatePlan().Execute(), 1), "REFUSED-BY-STALE-READ")
+
+Scenario("7. cut after the write and before the record says ended")
+tRec = tW + "/plan.rec"
+$nCalls = 0
+$nCutAt = 2
+$tCutHow = "after"
+oP = ThreeFiles(tW + "/k").KeepRecordIn(tRec)
+Then("the execution stops in the middle", Stops(oP), true)
+Then("...the second file was written", StzEngineFileRead(tW + "/k2.txt"), "2")
+Then("...the record says the second began", Has(StzEngineFileRead(tRec), "begun" + Char(9) + "2"), true)
+Then("...and does not say it ended", Has(StzEngineFileRead(tRec), "ended" + Char(9) + "2"), false)
+$nCutAt = 0
+# another process: a new twin, a new plan, the same record
+oP = ThreeFiles(tW + "/k").KeepRecordIn(tRec)
+Then("the record shows one operation open", Len(oP.UncertainOperations()), 1)
+Then("...the second", oP.UncertainOperations()[1][1], 2)
+vRes = oP.Execute()
+Then("the first does not run again", Status(vRes, 1), "ALREADY-COMMITTED")
+Then("the second is found done on the disk", Status(vRes, 2), "SETTLED-AS-COMMITTED")
+Then("the third runs", Status(vRes, 3), "COMMITTED")
+Then("three operations reached the bridge, none twice", $nCalls, 3)
+Then("nothing stays open", Len(oP.UncertainOperations()), 0)
+
+Scenario("8. cut before the write")
+tRec = tW + "/plan8.rec"
+$nCalls = 0
+$nCutAt = 2
+$tCutHow = "before"
+oP = ThreeFiles(tW + "/m").KeepRecordIn(tRec)
+Then("the execution stops", Stops(oP), true)
+Then("...the second file is not there", StzEngineFileExists(tW + "/m2.txt"), 0)
+$nCutAt = 0
+vRes = ThreeFiles(tW + "/m").KeepRecordIn(tRec).Execute()
+Then("the disk shows it did not run, so it runs now", Status(vRes, 2), "COMMITTED")
+Then("...and the file is there", StzEngineFileRead(tW + "/m2.txt"), "2")
+Then("...the first was not repeated", Status(vRes, 1), "ALREADY-COMMITTED")
+
+Scenario("9. cut in the middle of a move: a person settles it")
+tRec = tW + "/plan9.rec"
+tF = tW + "/from.txt"
+tT = tW + "/to.txt"
+Disk(tF, "cargo")
+$nCalls = 0
+$nCutAt = 1
+$tCutHow = "half"
+oP = MoveThenNote(tF, tT, tW + "/note.txt").KeepRecordIn(tRec)
+Then("the execution stops", Stops(oP), true)
+$nCutAt = 0
+oP = MoveThenNote(tF, tT, tW + "/note.txt").KeepRecordIn(tRec)
+vRes = oP.Execute()
+Then("both files are there: neither done nor undone", Status(vRes, 1), "UNCERTAIN")
+Then("...it did not run again", StzEngineFileExists(tF), 1)
+Then("...the ledger says so", Len(StzSecurityLedgerQ().OfKind("commit.uncertain")), 1)
+Then("an operation on another path goes on", Status(vRes, 2), "COMMITTED")
+Then("it stays open", oP.UncertainOperations()[1][1], 1)
+Then("asked again, the answer is the same", Status(oP.Execute(), 1), "UNCERTAIN")
+StzEngineFileDelete(tF)
+oP.SettleOperation(1, true)
+Then("the person finished it by hand and says done", Status(oP.Execute(), 1), "ALREADY-COMMITTED")
+oP2 = MoveThenNote(tF, tT, tW + "/note.txt").KeepRecordIn(tRec)
+Then("...and the record keeps that word", Len(oP2.UncertainOperations()), 0)
+Then("an operation that is not open cannot be settled", Refuses(oP2), true)
+
+Scenario("10. a plan executed twice in one program")
+tX = tW + "/x.txt"
+oV = new stzVirtualFileSystem()
+oV.CreateFile(tX, "x1")
+oP = oV.GenerateUpdatePlan()
+oP.Execute()
+Disk(tX, "changed afterwards")
+vRes = oP.Execute()
+Then("the second time nothing runs", vRes[1][2], 0)
+Then("...the row says why", Status(vRes, 1), "ALREADY-COMMITTED")
+Then("...and what came after is kept", StzEngineFileRead(tX), "changed afterwards")
+
+Scenario("11. the record file")
+Then("the record of one plan is refused to another", RecordRefused(tW + "/plan8.rec"), true)
+tDoc = tW + "/letter.txt"
+Disk(tDoc, "Dear Sir")
+Then("a file that is no record is refused", RecordRefused(tDoc), true)
+Then("...and is left as it was", StzEngineFileRead(tDoc), "Dear Sir")
+tRec = tW + "/plan11.rec"
+ThreeFiles(tW + "/p").KeepRecordIn(tRec).Execute()
+tAll = StzEngineFileRead(tRec)
+nCut = StzFindFirst("ended" + Char(9) + "3", tAll)
+Disk(tRec, Left(tAll, nCut + 7))
+oP = ThreeFiles(tW + "/p").KeepRecordIn(tRec)
+Then("a last line cut short is not believed", Len(oP.UncertainOperations()), 1)
+Then("...the disk settles it", Status(oP.Execute(), 3), "SETTLED-AS-COMMITTED")
+oP = ThreeFiles(tW + "/p").KeepRecordIn(tRec)
+Then("...and the record is whole again", Len(oP.UncertainOperations()), 0)
+Disk(tRec, Left(tAll, 20))
+oP = ThreeFiles(tW + "/p").KeepRecordIn(tRec)
+Then("a record cut in its first line starts again", Len(oP.ExecutionRecord()) > 0, true)
+
+Then("a record that cannot be written stops the plan before it begins", RecordRefused(tW + "/no/such/folder/plan.rec"), true)
+
+Scenario("12. what leaves nothing to read is never guessed")
+oE = new stzVirtualEnvironment()
+oE.SetBridge(new CutEnvironment)
+oE.Spawn("a command")
+oP = oE.GenerateUpdatePlan()
+Then("a spawn is cut short", Stops(oP), true)
+vRes = oP.Execute()
+Then("it is not run again: a person settles it", Status(vRes, 1), "UNCERTAIN")
+oP.SettleOperation(1, false)
+Then("told it did not run, the plan runs it", Status(oP.Execute(), 1), "COMMITTED")
+
+Scenario("13. an operation left behind does not undo a later one")
+tO = tW + "/o.txt"
+oV = new stzVirtualFileSystem()
+oV.CreateFile(tO, "first")
+oV.WriteFile(tO, "second")
+oP = oV.GenerateUpdatePlan()
+oOnly = new stzCommitScope()
+oOnly.AllowType("write_file")
+oP.SetScope(oOnly)
+oP.Execute()
+Then("the scope let the second through alone", StzEngineFileRead(tO), "second")
+oP.SetScope(new stzCommitScope())
+Then("the first comes too late: refused", Status(oP.Execute(), 1), "REFUSED-BY-STALE-READ")
+Then("...the later text is kept", StzEngineFileRead(tO), "second")
+
+Scenario("14. a bridge that says yes and did nothing, and a limit that lasts")
+$nCalls = 0
+$nCutAt = 1
+$tCutHow = "lie"
+vRes = ThreeFiles(tW + "/l").Execute()
+Then("yes without the file on the disk is not a commit", Status(vRes, 1), "UNCERTAIN")
+Then("...the count says two", vRes[1][2], 2)
+$nCutAt = 0
+oP = ThreeFiles(tW + "/z")
+oTwo = new stzCommitScope()
+oTwo.SetMaxOperations(2)
+oP.SetScope(oTwo)
+oP.Execute()
+Then("a limit of two still holds the second time", Status(oP.Execute(), 3), "REFUSED-BY-SCOPE")
+Then("...the third file was never written", StzEngineFileExists(tW + "/z3.txt"), 0)
+
+StzEngineDirDeleteTree(tW)
+StzCloseSecurityLedger()
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+func Disk(ptPath, ptText)
+	StzEngineFileWrite(ptPath, ptText)
+end
+
+func Status(pvRes, pnIndex)
+	vLog = pvRes[3][2]
+	for i = 1 to Len(vLog)
+		if vLog[i][1] = pnIndex
+			return vLog[i][2]
+		end
+	end
+	return "(no row)"
+end
+
+func ThreeFiles(ptStem)
+	oV = new stzVirtualFileSystem()
+	oV.SetBridge(new CutBridge(""))
+	oV.CreateFile(ptStem + "1.txt", "1")
+	oV.CreateFile(ptStem + "2.txt", "2")
+	oV.CreateFile(ptStem + "3.txt", "3")
+	return oV.GenerateUpdatePlan()
+end
+
+func MoveThenNote(ptFrom, ptTo, ptNote)
+	oV = new stzVirtualFileSystem()
+	oV.SetBridge(new CutBridge(""))
+	oV.MoveFile(ptFrom, ptTo)
+	oV.CreateFile(ptNote, "n")
+	return oV.GenerateUpdatePlan()
+end
+
+func Stops(poPlan)
+	try
+		poPlan.Execute()
+	catch oErr
+		return Has(oErr.Message(), "power cut")
+	end
+	return false
+end
+
+func Refuses(poPlan)
+	try
+		poPlan.SettleOperation(1, true)
+	catch oErr
+		return Has(oErr.Message(), "is not open")
+	end
+	return false
+end
+
+func RecordRefused(ptPath)
+	try
+		ThreeFiles("other/path").KeepRecordIn(ptPath)
+	catch oErr
+		return Has(oErr.Message(), "record")
+	end
+	return false
+end
+
+func Has(ptText, ptPart)
+	return StzFindFirst(ptPart, "" + ptText) > 0
+end
+
+func Scenario(ptTitle)
+	? ""
+	? "-- " + ptTitle + " --"
+end
+
+func Then(ptWhat, pxGot, pxWant)
+	if "" + String(pxGot) = "" + String(pxWant)
+		$nPass++
+		? "  [OK] " + ptWhat
+	else
+		$nFail++
+		? "  [FAIL] " + ptWhat + " -- got " + String(pxGot) + ", expected " + String(pxWant)
+	end
+end
+
+# The real file bridge, cut short at one call: before it acts, after it acted, half way through a move, or lying.
+class CutBridge from stzFileSystemBridge
+
+	def ExecuteOperation(oOp)
+		$nCalls++
+		if $nCalls = $nCutAt
+			if $tCutHow = "before"
+				StzRaise("power cut")
+			end
+			if $tCutHow = "lie"
+				return true
+			end
+			if $tCutHow = "half"
+				StzEngineFileCopy(oOp.Param("from"), oOp.Param("to"))
+				StzRaise("power cut")
+			end
+			this._Do(oOp)
+			StzRaise("power cut")
+		end
+		return this._Do(oOp)
+	end
+
+	def _Do(oOp)
+		oReal = new stzFileSystemBridge("")
+		return oReal.ExecuteOperation(oOp)
+	end
+end
+
+# A bridge that reports no states, as the environment one: its first command is cut short.
+class CutEnvironment from stzObject
+
+	def ExecuteOperation(oOp)
+		$nCutAt++
+		if $nCutAt = 1
+			StzRaise("power cut")
+		end
+		return true
+	end
+
+	def VerifyOutcome(oOp)
+		return true
+	end
+end

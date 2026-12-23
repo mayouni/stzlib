@@ -1,6 +1,6 @@
 #--------------------------------------------------------------#
 #       SOFTANZA LIBRARY (V0.9) - STZVIRTUALFILESYSTEM         #
-#   An accelerative library for Ring applications, and more!   #
+#   An accelerative library for programs, and more!            #
 #--------------------------------------------------------------#
 #                                                              #
 #   Description  : Phase 2, the FILE specialization of the     #
@@ -26,9 +26,9 @@
  #  FUNCTIONS  #
 #=============#
 
-func StzVirtualFileSystemQ()
+func StzVirtualFileSystemQ
 	return new stzVirtualFileSystem()
-
+end
 
   #=================#
  #  STZFILETREE    #
@@ -60,148 +60,148 @@ func StzVirtualFileSystemQ()
 #   see        stzVirtualFileSystem, stzFileSystemBridge, stzEnvironmentState
 class stzFileTree from stzObject
 
-	@aNodes = []
+	@xNodes = []
 
 	# Builds an empty file tree: a flat map of paths to files and folders.
 	#
 	#   returns    nothing; the tree is built
 	#   see        PutFile, Clone
-	def init()
-
-	def _IndexOf(pcPath)
-		_n_ = len(@aNodes)
-		for _i_ = 1 to _n_
-			if @aNodes[_i_][1] = pcPath
-				return _i_
-			ok
-		next
+	def init
+	end
+	def _IndexOf(ptPath)
+		nN = Len(@xNodes)
+		for i = 1 to nN
+			if @xNodes[i][1] = ptPath
+				return i
+			end
+		end
 		return 0
-
+	end
 	# TRUE if the tree holds a file or folder at that path.
 	#
-	#   pcPath     the path, matched exactly and with case
+	#   ptPath     the path, matched exactly and with case
 	#   returns    TRUE or FALSE
 	#   see        IsFile, IsFolder
-	def Exists(pcPath)
-		return This._IndexOf(pcPath) > 0
-
+	def Exists(ptPath)
+		return this._IndexOf(ptPath) > 0
+	end
 	# TRUE if the tree holds a file at that path.
 	#
-	#   pcPath     the path, matched exactly
+	#   ptPath     the path, matched exactly
 	#   returns    TRUE or FALSE
 	#   see        IsFolder, Exists
-	def IsFile(pcPath)
-		_i_ = This._IndexOf(pcPath)
-		return _i_ > 0 and @aNodes[_i_][2] = "file"
-
+	def IsFile(ptPath)
+		nI = this._IndexOf(ptPath)
+		return nI > 0 and @xNodes[nI][2] = "file"
+	end
 	# TRUE if the tree holds a folder at that path.
 	#
-	#   pcPath     the path, matched exactly
+	#   ptPath     the path, matched exactly
 	#   returns    TRUE or FALSE
 	#   see        IsFile, Exists
-	def IsFolder(pcPath)
-		_i_ = This._IndexOf(pcPath)
-		return _i_ > 0 and @aNodes[_i_][2] = "folder"
-
+	def IsFolder(ptPath)
+		nI = this._IndexOf(ptPath)
+		return nI > 0 and @xNodes[nI][2] = "folder"
+	end
 	# Adds a file node or replaces the content of the node at that path.
 	#
-	#   pcPath      the path
-	#   pcContent   the content, as text
-	#   pcOrigin    mirrored or virtual, kept only when the node is new
+	#   ptPath      the path
+	#   ptContent   the content, as text
+	#   ptOrigin    mirrored or virtual, kept only when the node is new
 	#   returns     nothing
 	#   warning     a node that exists keeps the origin it first had, so a mirrored file stays
 	#               mirrored after its content is replaced; a folder at that path becomes a file
 	#   see         PutFolder, ContentOf
 	#@ aka  Insert or update a file node, PRESERVING an existing node's origin.
-	def PutFile(pcPath, pcContent, pcOrigin)
-		_i_ = This._IndexOf(pcPath)
-		if _i_ > 0
-			@aNodes[_i_][2] = "file"
-			@aNodes[_i_][3] = pcContent
+	def PutFile(ptPath, ptContent, ptOrigin)
+		nI = this._IndexOf(ptPath)
+		if nI > 0
+			@xNodes[nI][2] = "file"
+			@xNodes[nI][3] = ptContent
 		else
-			@aNodes + [ "" + pcPath, "file", pcContent, "" + pcOrigin ]
-		ok
-
+			@xNodes + [ "" + ptPath, "file", ptContent, "" + ptOrigin ]
+		end
+	end
 	# Adds a folder node; a path already in the tree changes nothing.
 	#
-	#   pcPath     the path
-	#   pcOrigin   mirrored or virtual
+	#   ptPath     the path
+	#   ptOrigin   mirrored or virtual
 	#   returns    nothing
 	#   see        PutFile, IsFolder
-	def PutFolder(pcPath, pcOrigin)
-		_i_ = This._IndexOf(pcPath)
-		if _i_ = 0
-			@aNodes + [ "" + pcPath, "folder", "", "" + pcOrigin ]
-		ok
-
+	def PutFolder(ptPath, ptOrigin)
+		nI = this._IndexOf(ptPath)
+		if nI = 0
+			@xNodes + [ "" + ptPath, "folder", "", "" + ptOrigin ]
+		end
+	end
 	# Removes the node at that path, whatever it is; an absent path changes nothing.
 	#
-	#   pcPath     the path
+	#   ptPath     the path
 	#   returns    nothing
 	#   note       nodes below a removed folder stay in the tree
 	#   see        PutFile, Exists
-	def Remove(pcPath)
-		_aNew_ = []
-		_n_ = len(@aNodes)
-		for _i_ = 1 to _n_
-			if @aNodes[_i_][1] != pcPath
-				_aNew_ + @aNodes[_i_]
-			ok
-		next
-		@aNodes = _aNew_
-
+	def Remove(ptPath)
+		vNew = []
+		nN = Len(@xNodes)
+		for i = 1 to nN
+			if @xNodes[i][1] != ptPath
+				vNew + @xNodes[i]
+			end
+		end
+		@xNodes = vNew
+	end
 	# Returns the content of a node.
 	#
-	#   pcPath     the path
+	#   ptPath     the path
 	#   returns    a text; an empty text for a folder or an absent path
 	#   see        SizeOf, PutFile
-	def ContentOf(pcPath)
-		_i_ = This._IndexOf(pcPath)
-		if _i_ > 0
-			return @aNodes[_i_][3]
-		ok
+	def ContentOf(ptPath)
+		nI = this._IndexOf(ptPath)
+		if nI > 0
+			return @xNodes[nI][3]
+		end
 		return ""
-
+	end
 	# Returns the size of the content of a node, in bytes.
 	#
-	#   pcPath     the path
+	#   ptPath     the path
 	#   returns    a number; 0 for a folder or an absent path
 	#   see        ContentOf
-	def SizeOf(pcPath)
-		return ring_len(This.ContentOf(pcPath))
-
+	def SizeOf(ptPath)
+		return ring_len(this.ContentOf(ptPath))
+	end
 	# Returns where a node came from.
 	#
-	#   pcPath     the path
+	#   ptPath     the path
 	#   returns    mirrored for one read from reality, virtual for one born in the twin; an empty
 	#              text when absent
 	#   see        PutFile, Paths
-	def OriginOf(pcPath)
-		_i_ = This._IndexOf(pcPath)
-		if _i_ > 0
-			return @aNodes[_i_][4]
-		ok
+	def OriginOf(ptPath)
+		nI = this._IndexOf(ptPath)
+		if nI > 0
+			return @xNodes[nI][4]
+		end
 		return ""
-
+	end
 	# Returns every path in the tree, in the order added.
 	#
 	#   returns    a list of text
 	#   see        NumberOfNodes, TreeView
-	def Paths()
-		_a_ = []
-		_n_ = len(@aNodes)
-		for _i_ = 1 to _n_
-			_a_ + @aNodes[_i_][1]
-		next
-		return _a_
-
+	def Paths
+		vOut = []
+		nN = Len(@xNodes)
+		for i = 1 to nN
+			vOut + @xNodes[i][1]
+		end
+		return vOut
+	end
 	# Returns how many nodes the tree holds.
 	#
 	#   returns    a number
 	#   see        Paths
-	def NumberOfNodes()
-		return len(@aNodes)
-
+	def NumberOfNodes
+		return Len(@xNodes)
+	end
 	# Applies one file operation to the tree: create, write, copy, move, delete a file, create or delete a folder; other types change nothing.
 	#
 	#   oOp        the stzVirtualOperation to apply
@@ -212,71 +212,71 @@ class stzFileTree from stzObject
 	#   see        stzVirtualFileSystem, Clone
 	#@ aka  Apply an operation to THIS tree -- the domain hook the generic twin calls.
 	def Apply(oOp)
-		_t_ = oOp.Type()
-		if _t_ = "create_file" or _t_ = "write_file"
-			This.PutFile(oOp.Param("path"), oOp.Param("content"), "virtual")
-		but _t_ = "create_folder"
-			This.PutFolder(oOp.Param("path"), "virtual")
-		but _t_ = "delete_file" or _t_ = "delete_folder"
-			This.Remove(oOp.Param("path"))
-		but _t_ = "copy_file"
-			This.PutFile(oOp.Param("to"), This.ContentOf(oOp.Param("from")), "virtual")
-		but _t_ = "move_file"
-			This.PutFile(oOp.Param("to"), This.ContentOf(oOp.Param("from")), "virtual")
-			This.Remove(oOp.Param("from"))
-		ok
-
+		tT = oOp.Type()
+		if tT = "create_file" or tT = "write_file"
+			this.PutFile(oOp.Param("path"), oOp.Param("content"), "virtual")
+		elseif tT = "create_folder"
+			this.PutFolder(oOp.Param("path"), "virtual")
+		elseif tT = "delete_file" or tT = "delete_folder"
+			this.Remove(oOp.Param("path"))
+		elseif tT = "copy_file"
+			this.PutFile(oOp.Param("to"), this.ContentOf(oOp.Param("from")), "virtual")
+		elseif tT = "move_file"
+			this.PutFile(oOp.Param("to"), this.ContentOf(oOp.Param("from")), "virtual")
+			this.Remove(oOp.Param("from"))
+		end
+	end
 	# Returns a copy of the node rows, so a clone does not share them.
 	#
 	#   returns    a list of [ path, type, content, origin ] rows
 	#   see        Clone, SetNodes
-	def NodesCopy()
-		_a_ = []
-		_n_ = len(@aNodes)
-		for _i_ = 1 to _n_
-			_a_ + [ @aNodes[_i_][1], @aNodes[_i_][2], @aNodes[_i_][3], @aNodes[_i_][4] ]
-		next
-		return _a_
-
+	def NodesCopy
+		vOut = []
+		nN = Len(@xNodes)
+		for i = 1 to nN
+			vOut + [ @xNodes[i][1], @xNodes[i][2], @xNodes[i][3], @xNodes[i][4] ]
+		end
+		return vOut
+	end
 	# Replaces all the node rows at once.
 	#
-	#   paNodes    a list of [ path, type, content, origin ] rows, the type file or folder
+	#   pxNodes    a list of [ path, type, content, origin ] rows, the type file or folder
 	#   returns    nothing
 	#   see        NodesCopy, Clone
-	def SetNodes(paNodes)
-		@aNodes = paNodes
-
+	def SetNodes(pxNodes)
+		@xNodes = pxNodes
+	end
 	# Returns an independent copy of the tree, which a snapshot or a rebuild starts from.
 	#
 	#   returns    a new stzFileTree
 	#   see        NodesCopy, SetNodes
-	def Clone()
-		_o_ = new stzFileTree()
-		_o_.SetNodes(This.NodesCopy())
-		return _o_
-
+	def Clone
+		oO = new stzFileTree()
+		oO.SetNodes(this.NodesCopy())
+		return oO
+	end
 	# Returns the tree as text, one line per node with its type, its path and its origin.
 	#
 	#   returns    a text, several lines
 	#   see        Show, Paths
-	def TreeView()
-		_c_ = ""
-		_n_ = len(@aNodes)
-		for _i_ = 1 to _n_
-			_c_ += "  " + @aNodes[_i_][2] + "  " + @aNodes[_i_][1] +
-			       "  [" + @aNodes[_i_][4] + "]" + char(10)
-		next
-		return _c_
-
+	def TreeView
+		tOut = ""
+		nN = Len(@xNodes)
+		for i = 1 to nN
+			tOut += "  " + @xNodes[i][2] + "  " + @xNodes[i][1] +
+			       "  [" + @xNodes[i][4] + "]" + Char(10)
+		end
+		return tOut
+	end
 	# Prints the number of nodes and the tree view.
 	#
 	#   returns    nothing; it prints
 	#   see        TreeView
-	def Show()
-		? "File tree (" + len(@aNodes) + " nodes):"
-		? This.TreeView()
-
-
+	def Show
+		? "File tree (" + String(Len(@xNodes)) + " nodes):"
+		? this.TreeView()
+	end
+end
   #========================#
  #  STZFILESYSTEMBRIDGE   #
 #========================#
@@ -303,92 +303,92 @@ class stzFileTree from stzObject
 #   see        stzVirtualFileSystem, stzFileTree, stzUpdatePlan, stzEnvironmentBridge
 class stzFileSystemBridge from stzObject
 
-	@cRoot = ""
+	@tRoot = ""
 
 	# Builds the bridge to the real disk, the only door by which the file twin reaches reality.
 	#
-	#   pcRoot     the root folder the bridge reports as its constraint
+	#   pxRoot     the root folder the bridge reports as its constraint
 	#   returns    nothing; the bridge is built
 	#   warning    the root is only reported by Constraints: it does not confine the paths an
 	#              operation names
 	#   see        Root, ExecuteOperation
-	def init(pcRoot)
-		@cRoot = "" + pcRoot
-
+	def init(pxRoot)
+		@tRoot = "" + pxRoot
+	end
 	# Returns the root folder the bridge was built with.
 	#
 	#   returns    a text
 	#   see        Constraints
-	def Root()
-		return @cRoot
-
+	def Root
+		return @tRoot
+	end
 	# TRUE if a real file exists at that path.
 	#
-	#   pcPath     the real path
+	#   ptPath     the real path
 	#   returns    TRUE or FALSE
 	#   note       it reads the disk and changes nothing
 	#   see        RealContent, RealSize
 	#@ aka  -- read reality (read-only sensing) -------------------
-	def RealExists(pcPath)
-		return StzEngineFileExists(pcPath) = 1
-
+	def RealExists(ptPath)
+		return StzEngineFileExists(ptPath) = 1
+	end
 	# Returns the content of a real file.
 	#
-	#   pcPath     the real path
+	#   ptPath     the real path
 	#   returns    a text; an empty text when the file is absent
 	#   see        RealExists, RealSize
-	def RealContent(pcPath)
-		return StzEngineFileRead(pcPath)
-
+	def RealContent(ptPath)
+		return StzEngineFileRead(ptPath)
+	end
 	# Returns the size of a real file.
 	#
-	#   pcPath     the real path
+	#   ptPath     the real path
 	#   returns    a number of bytes; -1 when the file is absent
 	#   see        RealContent
-	def RealSize(pcPath)
-		return StzEngineFileSize(pcPath)
-
+	def RealSize(ptPath)
+		return StzEngineFileSize(ptPath)
+	end
 	# Returns a new tree holding the files of one real folder, each with its content and marked as mirrored.
 	#
-	#   pcDir      the real folder to read, one level only
+	#   ptDir      the real folder to read, one level only
 	#   returns    a stzFileTree; an empty tree when the folder is absent
 	#   see        stzVirtualFileSystem, RealContent
 	#@ aka  Mirror one level of a real directory into a fresh tree (origin=mirrored).
-	def CurrentRealityState(pcDir)
-		_oTree_ = new stzFileTree()
-		_aEntries_ = StzEngineDirListFiles(pcDir)
-		if NOT isList(_aEntries_)
-			return _oTree_
-		ok
-		_n_ = len(_aEntries_)
-		for _i_ = 1 to _n_
-			_cEntry_ = "" + _aEntries_[_i_]
-			_cPath_ = _cEntry_
-			if StzEngineFileExists(_cEntry_) != 1
-				_cPath_ = pcDir + "/" + _cEntry_
-			ok
-			if StzEngineFileExists(_cPath_) = 1
-				_oTree_.PutFile(_cPath_, StzEngineFileRead(_cPath_), "mirrored")
-			ok
-		next
-		return _oTree_
-
+	def CurrentRealityState(ptDir)
+		oTree = new stzFileTree()
+		vEntries = StzEngineDirListFiles(ptDir)
+		if not IsList(vEntries)
+			return oTree
+		end
+		nN = Len(vEntries)
+		for i = 1 to nN
+			tEntry = "" + vEntries[i]
+			tPath = tEntry
+			if StzEngineFileExists(tEntry) != 1
+				tPath = ptDir + "/" + tEntry
+			end
+			if StzEngineFileExists(tPath) = 1
+				oTree.PutFile(tPath, StzEngineFileRead(tPath), "mirrored")
+			end
+		end
+		return oTree
+	end
 	# Returns the facts that bound what the bridge acts on, which is its root.
 	#
 	#   returns    a list [ [ root, folder ] ]
 	#   see        Root, Capabilities
-	def Constraints()
-		return [ [ "root", @cRoot ] ]
-
+	def Constraints
+		return [ [ "root", @tRoot ] ]
+	end
 	# Returns the operation types the bridge can commit.
 	#
 	#   returns    a list of text: create_file, write_file, create_folder, delete_file,
 	#              delete_folder, copy_file, move_file
 	#   see        ExecuteOperation, Constraints
-	def Capabilities()
+	def Capabilities
 		return [ "create_file", "write_file", "create_folder",
 			 "delete_file", "delete_folder", "copy_file", "move_file" ]
-
+	end
 	# Commits one file operation to the real disk.
 	#
 	#   oOp        the stzVirtualOperation to commit
@@ -401,25 +401,25 @@ class stzFileSystemBridge from stzObject
 	#   see        VerifyOutcome, stzUpdatePlan
 	#@ aka  -- change reality (the ONE door) ----------------------
 	def ExecuteOperation(oOp)
-		_t_ = oOp.Type()
-		if _t_ = "create_file" or _t_ = "write_file"
+		tT = oOp.Type()
+		if tT = "create_file" or tT = "write_file"
 			return StzEngineFileWrite(oOp.Param("path"), oOp.Param("content")) = 1
-		but _t_ = "create_folder"
+		elseif tT = "create_folder"
 			return StzEngineDirCreatePath(oOp.Param("path")) = 1
-		but _t_ = "delete_file"
+		elseif tT = "delete_file"
 			return StzEngineFileDelete(oOp.Param("path")) = 1
-		but _t_ = "delete_folder"
+		elseif tT = "delete_folder"
 			return StzEngineDirDelete(oOp.Param("path")) = 1
-		but _t_ = "copy_file"
+		elseif tT = "copy_file"
 			return StzEngineFileCopy(oOp.Param("from"), oOp.Param("to")) = 1
-		but _t_ = "move_file"
+		elseif tT = "move_file"
 			if StzEngineFileCopy(oOp.Param("from"), oOp.Param("to")) = 1
 				return StzEngineFileDelete(oOp.Param("from")) = 1
-			ok
-			return 0
-		ok
-		return 0
-
+			end
+			return false
+		end
+		return false
+	end
 	# Checks after a commit that the disk is as the operation asked.
 	#
 	#   oOp        the stzVirtualOperation that was committed
@@ -427,17 +427,126 @@ class stzFileSystemBridge from stzObject
 	#              for a folder creation
 	#   see        ExecuteOperation, RealExists
 	def VerifyOutcome(oOp)
-		_t_ = oOp.Type()
-		if _t_ = "create_file" or _t_ = "write_file" or _t_ = "copy_file"
-			return This.RealExists(oOp.Param("path")) or This.RealExists(oOp.Param("to"))
-		but _t_ = "move_file"
-			return This.RealExists(oOp.Param("to")) and NOT This.RealExists(oOp.Param("from"))
-		but _t_ = "delete_file" or _t_ = "delete_folder"
-			return NOT This.RealExists(oOp.Param("path"))
-		ok
-		return 1
+		tT = oOp.Type()
+		if tT = "create_file" or tT = "write_file"
+			return this.SameState(this.RealStateOf(oOp.Param("path")), this.StateOfContent(oOp.Param("content")))
+		elseif tT = "copy_file"
+			tFrom = this.RealStateOf(oOp.Param("from"))
+			return tFrom != "absent" and this.SameState(this.RealStateOf(oOp.Param("to")), tFrom)
+		elseif tT = "move_file"
+			return this.RealExists(oOp.Param("to")) and not this.RealExists(oOp.Param("from"))
+		elseif tT = "create_folder"
+			return this.RealStateOf(oOp.Param("path")) = "folder"
+		elseif tT = "delete_file" or tT = "delete_folder"
+			return this.RealStateOf(oOp.Param("path")) = "absent"
+		end
+		return true
+	end
 
+	# Returns the state of one real path, in a form two readings can be compared by.
+	#
+	#   ptPath     the real path
+	#   returns    absent, folder, sha256: and the digest of the content, or meta: with the size and the
+	#              time for a file that cannot be read whole
+	#   note       reading takes in files up to 64 MB; past that the size and the time stand for the
+	#              content
+	#   see        StateOfContent, SameState, WatchedPaths
+	def RealStateOf(ptPath)
+		if StzEngineDirExists(ptPath) = 1
+			return "folder"
+		end
+		if StzEngineFileExists(ptPath) != 1
+			return "absent"
+		end
+		tText = StzEngineFileRead(ptPath)
+		if tText = "" and StzEngineFileSize(ptPath) != 0
+			return "meta:" + String(StzEngineFileSize(ptPath)) + ":" + String(StzEngineFileMtime(ptPath))
+		end
+		return this.StateOfContent(tText)
+	end
 
+	# Returns the state a file holding this content has.
+	#
+	#   ptContent   the content
+	#   returns     sha256: and the digest
+	#   see         RealStateOf
+	def StateOfContent(ptContent)
+		return "sha256:" + StzEngineCryptoSha256("" + ptContent)
+	end
+
+	# TRUE if two states tell of the same file content.
+	#
+	#   ptOne      a state
+	#   ptOther    another state
+	#   returns    TRUE or FALSE
+	#   note       two files known by size and time are the same when their sizes agree, because a copy
+	#              has a time of its own
+	#   see        RealStateOf
+	def SameState(ptOne, ptOther)
+		if Left(ptOne, 5) = "meta:" and Left(ptOther, 5) = "meta:"
+			return StzSplit(ptOne, ":")[2] = StzSplit(ptOther, ":")[2]
+		end
+		return ptOne = ptOther
+	end
+
+	# Returns the text by which two spellings of one path are known to be the same.
+	#
+	#   ptPath     a path
+	#   returns    the path with forward slashes and no ./ steps, in lower case on Windows
+	#   note       it compares spellings only: a link or a short name is another path to it
+	#   see        WatchedPaths
+	def KeyOf(ptPath)
+		tKey = StzReplace("" + ptPath, Char(92), "/")
+		while StzFindFirst("/./", tKey) > 0
+			tKey = StzReplace(tKey, "/./", "/")
+		end
+		while Left(tKey, 2) = "./"
+			tKey = SubStr(tKey, 3)
+		end
+		if IsWindows()
+			tKey = StzLower(tKey)
+		end
+		return tKey
+	end
+
+	# Returns the file paths an operation was rehearsed on, whose change by somebody else makes it stale.
+	#
+	#   oOp        the stzVirtualOperation
+	#   returns    a list of text: both paths of a copy or a move, the path of a create, a write or a
+	#              delete; an empty list for a folder, which is made and removed only when empty
+	#   see        StatesAfter, RealStateOf
+	def WatchedPaths(oOp)
+		tT = oOp.Type()
+		if tT = "copy_file" or tT = "move_file"
+			return [ oOp.Param("from"), oOp.Param("to") ]
+		elseif tT = "create_file" or tT = "write_file" or tT = "delete_file"
+			return [ oOp.Param("path") ]
+		end
+		return []
+	end
+
+	# Returns the states an operation leaves behind when it ends.
+	#
+	#   oOp        the stzVirtualOperation
+	#   pvBefore   the [ path, state ] rows of its watched paths before it runs
+	#   returns    a list of [ path, state ] rows; an empty list for an operation it does not know
+	#   see        WatchedPaths, VerifyOutcome
+	def StatesAfter(oOp, pvBefore)
+		tT = oOp.Type()
+		if tT = "create_file" or tT = "write_file"
+			return [ [ oOp.Param("path"), this.StateOfContent(oOp.Param("content")) ] ]
+		elseif tT = "copy_file"
+			return [ pvBefore[1], [ oOp.Param("to"), pvBefore[1][2] ] ]
+		elseif tT = "move_file"
+			return [ [ oOp.Param("from"), "absent" ], [ oOp.Param("to"), pvBefore[1][2] ] ]
+		elseif tT = "create_folder"
+			return [ [ oOp.Param("path"), "folder" ] ]
+		elseif tT = "delete_file" or tT = "delete_folder"
+			return [ [ oOp.Param("path"), "absent" ] ]
+		end
+		return []
+	end
+end
   #========================#
  #  STZVIRTUALFILESYSTEM  #
 #========================#
@@ -470,191 +579,285 @@ class stzFileSystemBridge from stzObject
 #              StzVirtualFileSystemQ
 class stzVirtualFileSystem from stzVirtualSystem
 
+	@vFoldersRead = []	# the folders MirrorFrom listed, by key
+
 	# Builds a file twin with an empty in-memory tree, a bridge to the disk and no history.
 	#
 	#   returns    nothing; the twin is built
 	#   see        MirrorFrom, StzVirtualFileSystemQ
-	def init()
+	def init
 		@oState = new stzFileTree()
 		@oBaseState = @oState.Clone()
-		@aHistory = []
-		@aSnapshots = []
+		@xHistory = []
+		@vSnapshots = []
 		@oBridge = new stzFileSystemBridge("")
-		@cActor = "human"
-
+		@tActor = "human"
+	end
 	# Rehearses creating a file with its content; the disk is not touched.
 	#
-	#   pcPath      the path of the file
-	#   pcContent   the content, as text
+	#   ptPath      the path of the file
+	#   ptContent   the content, as text
 	#   returns     the twin itself, so calls chain
 	#   note        a path that already exists has its content replaced, without an error
 	#   see         WriteFile, DeleteFile
 	#@ aka  -- rehearsal verbs (record; touch NOTHING real) -------
-	def CreateFile(pcPath, pcContent)
-		This.ExecuteOperation(new stzVirtualOperation("create_file",
-			[ [ "path", "" + pcPath ], [ "content", "" + pcContent ] ]))
-		return This
-
+	def CreateFile(ptPath, ptContent)
+		this.ExecuteOperation(new stzVirtualOperation("create_file",
+			[ [ "path", "" + ptPath ], [ "content", "" + ptContent ] ]))
+		return this
+	end
 	# Rehearses writing content into a file; the disk is not touched.
 	#
-	#   pcPath      the path of the file
-	#   pcContent   the content, as text
+	#   ptPath      the path of the file
+	#   ptContent   the content, as text
 	#   returns     the twin itself, so calls chain
 	#   note        it is recorded as a write, so the narration says write rather than create
 	#   see         CreateFile, ContentOf
-	def WriteFile(pcPath, pcContent)
-		This.ExecuteOperation(new stzVirtualOperation("write_file",
-			[ [ "path", "" + pcPath ], [ "content", "" + pcContent ] ]))
-		return This
-
+	def WriteFile(ptPath, ptContent)
+		this.ExecuteOperation(new stzVirtualOperation("write_file",
+			[ [ "path", "" + ptPath ], [ "content", "" + ptContent ] ]))
+		return this
+	end
 	# Rehearses creating a folder; the disk is not touched.
 	#
-	#   pcPath     the path of the folder
+	#   ptPath     the path of the folder
 	#   returns    the twin itself, so calls chain
 	#   note       the folder that holds it is not required to exist
 	#   see        DeleteFolder, Exists
-	def CreateFolder(pcPath)
-		This.ExecuteOperation(new stzVirtualOperation("create_folder",
-			[ [ "path", "" + pcPath ] ]))
-		return This
-
+	def CreateFolder(ptPath)
+		this.ExecuteOperation(new stzVirtualOperation("create_folder",
+			[ [ "path", "" + ptPath ] ]))
+		return this
+	end
 	# Rehearses deleting a file; the disk is not touched.
 	#
-	#   pcPath     the path of the file
+	#   ptPath     the path of the file
 	#   returns    the twin itself, so calls chain
 	#   note       an absent path is recorded and changes nothing; the plan flags the delete as
 	#              destructive and Validate flags a target absent from the disk
 	#   see        CreateFile, GenerateUpdatePlan
-	def DeleteFile(pcPath)
-		This.ExecuteOperation(new stzVirtualOperation("delete_file",
-			[ [ "path", "" + pcPath ] ]))
-		return This
-
+	def DeleteFile(ptPath)
+		this.ExecuteOperation(new stzVirtualOperation("delete_file",
+			[ [ "path", "" + ptPath ] ]))
+		return this
+	end
 	# Rehearses deleting a folder; the disk is not touched.
 	#
-	#   pcPath     the path of the folder
+	#   ptPath     the path of the folder
 	#   returns    the twin itself, so calls chain
 	#   warning    the files below it stay in the twin; delete them first, as the real folder delete
 	#              refuses a folder that is not empty
 	#   see        CreateFolder, DeleteFile
-	def DeleteFolder(pcPath)
-		This.ExecuteOperation(new stzVirtualOperation("delete_folder",
-			[ [ "path", "" + pcPath ] ]))
-		return This
-
+	def DeleteFolder(ptPath)
+		this.ExecuteOperation(new stzVirtualOperation("delete_folder",
+			[ [ "path", "" + ptPath ] ]))
+		return this
+	end
 	# Rehearses copying a file to another path; the disk is not touched.
 	#
-	#   pcFrom     the path of the file to copy
-	#   pcTo       the path of the copy
+	#   ptFrom     the path of the file to copy
+	#   ptTo       the path of the copy
 	#   returns    the twin itself, so calls chain
 	#   warning    a source the twin does not hold makes an empty file at the destination, which the
 	#              disk would refuse; Validate catches it against the disk
 	#   see        MoveFile, ContentOf
-	def CopyFile(pcFrom, pcTo)
-		This.ExecuteOperation(new stzVirtualOperation("copy_file",
-			[ [ "from", "" + pcFrom ], [ "to", "" + pcTo ] ]))
-		return This
-
+	def CopyFile(ptFrom, ptTo)
+		this.ExecuteOperation(new stzVirtualOperation("copy_file",
+			[ [ "from", "" + ptFrom ], [ "to", "" + ptTo ] ]))
+		return this
+	end
 	# Rehearses moving a file to another path; the disk is not touched.
 	#
-	#   pcFrom     the path of the file to move
-	#   pcTo       the path it moves to
+	#   ptFrom     the path of the file to move
+	#   ptTo       the path it moves to
 	#   returns    the twin itself, so calls chain
 	#   warning    a source the twin does not hold makes an empty file at the destination, which the
 	#              disk would refuse; the plan flags a move as removing its source
 	#   see        CopyFile, DeleteFile
-	def MoveFile(pcFrom, pcTo)
-		This.ExecuteOperation(new stzVirtualOperation("move_file",
-			[ [ "from", "" + pcFrom ], [ "to", "" + pcTo ] ]))
-		return This
-
+	def MoveFile(ptFrom, ptTo)
+		this.ExecuteOperation(new stzVirtualOperation("move_file",
+			[ [ "from", "" + ptFrom ], [ "to", "" + ptTo ] ]))
+		return this
+	end
 	# Reads one real file into the twin, marked as mirrored, so a rehearsal starts from what the disk holds.
 	#
-	#   pcPath     the real path of the file
+	#   ptPath     the real path of the file
 	#   returns    the twin itself, so calls chain
 	#   note       it reads the disk and changes nothing; the mirrored file is not counted in the
 	#              history
-	#   warning    an absent file changes nothing
+	#   warning    an absent file leaves the tree as it is; that it was absent is kept, so a plan is
+	#              refused where somebody creates the file meanwhile
 	#   see        MirrorFrom, OriginOf
 	#@ aka  -- read reality INTO the twin -------------------------
-	def MirrorFile(pcPath)
-		if @oBridge.RealExists(pcPath)
-			@oState.PutFile(pcPath, @oBridge.RealContent(pcPath), "mirrored")
+	def MirrorFile(ptPath)
+		if @oBridge.RealExists(ptPath)
+			@oState.PutFile(ptPath, this.ReadReal(ptPath), "mirrored")
 			@oBaseState = @oState.Clone()
-		ok
-		return This
-
+		else
+			this.NoteRead(ptPath, "absent")
+		end
+		return this
+	end
 	# Replaces the twin tree with the files of one real folder, each marked as mirrored.
 	#
-	#   pcDir      the real folder to read, one level only
+	#   ptDir      the real folder to read, one level only
 	#   returns    the twin itself, so calls chain
 	#   warning    it reads the disk and changes nothing; whatever the twin held before is dropped
 	#   see        MirrorFile, stzFileSystemBridge
 	#@ aka  Mirror one level of a real directory.
-	def MirrorFrom(pcDir)
-		@oState = @oBridge.CurrentRealityState(pcDir)
+	def MirrorFrom(ptDir)
+		@oState = @oBridge.CurrentRealityState(ptDir)
 		@oBaseState = @oState.Clone()
-		return This
+		vPaths = @oState.Paths()
+		nN = Len(vPaths)
+		for i = 1 to nN
+			tText = @oState.ContentOf(vPaths[i])
+			if tText = ""
+				this.NoteRead(vPaths[i], @oBridge.RealStateOf(vPaths[i]))
+			else
+				this.NoteRead(vPaths[i], @oBridge.StateOfContent(tText))
+			end
+		end
+		@vFoldersRead + @oBridge.KeyOf(ptDir)
+		return this
+	end
 
+	# Returns the content of one real file and keeps the state it was read in; the twin tree does not change.
+	#
+	#   ptPath     the real path
+	#   returns    a text; empty when the file is absent
+	#   note       what an agent reads here it may write from, so a plan touching the path is refused if
+	#              somebody else changes the file meanwhile
+	#   see        MirrorFile, RealFileExists, Reads
+	def ReadReal(ptPath)
+		tText = @oBridge.RealContent(ptPath)
+		if tText = ""
+			this.NoteRead(ptPath, @oBridge.RealStateOf(ptPath))
+		else
+			this.NoteRead(ptPath, @oBridge.StateOfContent(tText))
+		end
+		return tText
+	end
+
+	# TRUE if the file is on the disk; when it is not, that absence is kept as a reading.
+	#
+	#   ptPath     the real path
+	#   returns    TRUE or FALSE
+	#   note       a file created by somebody else after this answer is not overwritten by the plan
+	#   see        ReadReal, Exists
+	def RealFileExists(ptPath)
+		if @oBridge.RealExists(ptPath)
+			return true
+		end
+		this.NoteRead(ptPath, "absent")
+		return false
+	end
+
+	# Returns a plan holding the history, the bridge and what the twin read of the files the plan touches.
+	#
+	#   returns    a stzUpdatePlan
+	#   note       a path neither mirrored nor read counts as it is on the disk now; one missing from a
+	#              folder that MirrorFrom read counts as absent
+	#   see        stzUpdatePlan, MirrorFile, MirrorFrom
+	def GenerateUpdatePlan
+		nN = Len(@xHistory)
+		for i = 1 to nN
+			vPaths = @oBridge.WatchedPaths(@xHistory[i])
+			nP = Len(vPaths)
+			for j = 1 to nP
+				if not this._WasRead(vPaths[j]) and this._FolderWasRead(vPaths[j])
+					this.NoteRead(vPaths[j], "absent")
+				end
+			end
+		end
+		oPlan = new stzUpdatePlan(@xHistory, @oBridge)
+		oPlan.UseReads(@vReads)
+		return oPlan
+	end
+
+	def _WasRead(ptPath)
+		tKey = @oBridge.KeyOf(ptPath)
+		nN = Len(@vReads)
+		for i = 1 to nN
+			if @oBridge.KeyOf(@vReads[i][1]) = tKey
+				return true
+			end
+		end
+		return false
+	end
+
+	def _FolderWasRead(ptPath)
+		tKey = @oBridge.KeyOf(ptPath)
+		nN = Len(@vFoldersRead)
+		for i = 1 to nN
+			tHead = @vFoldersRead[i] + "/"
+			if Left(tKey, Len(tHead)) = tHead and StzFindFirst("/", SubStr(tKey, Len(tHead) + 1)) = 0
+				return true
+			end
+		end
+		return false
+	end
 	# TRUE if the twin holds a file or folder at that path.
 	#
-	#   pcPath     the path
+	#   ptPath     the path
 	#   returns    TRUE or FALSE
 	#   note       it answers from the twin, not from the disk
 	#   see        ContentOf, Paths
 	#@ aka  -- free inspection (reads the TWIN, not disk) ---------
-	def Exists(pcPath)
-		return @oState.Exists(pcPath)
-
+	def Exists(ptPath)
+		return @oState.Exists(ptPath)
+	end
 	# Returns the content the twin holds at that path.
 	#
-	#   pcPath     the path
+	#   ptPath     the path
 	#   returns    a text; an empty text for a folder or an absent path
 	#   see        SizeOf, Exists
-	def ContentOf(pcPath)
-		return @oState.ContentOf(pcPath)
-
+	def ContentOf(ptPath)
+		return @oState.ContentOf(ptPath)
+	end
 	# Returns the size of the content the twin holds at that path, in bytes.
 	#
-	#   pcPath     the path
+	#   ptPath     the path
 	#   returns    a number; 0 for a folder or an absent path
 	#   see        ContentOf
-	def SizeOf(pcPath)
-		return @oState.SizeOf(pcPath)
-
+	def SizeOf(ptPath)
+		return @oState.SizeOf(ptPath)
+	end
 	# Returns where a path of the twin came from.
 	#
-	#   pcPath     the path
+	#   ptPath     the path
 	#   returns    mirrored for one read from the disk, virtual for one born in the twin; an empty
 	#              text when absent
 	#   see        MirrorFile, Exists
-	def OriginOf(pcPath)
-		return @oState.OriginOf(pcPath)
-
+	def OriginOf(ptPath)
+		return @oState.OriginOf(ptPath)
+	end
 	# Returns every path the twin holds, in the order added.
 	#
 	#   returns    a list of text
 	#   see        NumberOfNodes, TreeView
-	def Paths()
+	def Paths
 		return @oState.Paths()
-
+	end
 	# Returns how many files and folders the twin holds.
 	#
 	#   returns    a number
 	#   see        Paths
-	def NumberOfNodes()
+	def NumberOfNodes
 		return @oState.NumberOfNodes()
-
+	end
 	# Returns the twin as text, one line per node with its type, its path and its origin.
 	#
 	#   returns    a text, several lines
 	#   see        Show, Paths
-	def TreeView()
+	def TreeView
 		return @oState.TreeView()
-
+	end
 	# Prints the number of nodes of the twin and its tree view.
 	#
 	#   returns    nothing; it prints
 	#   see        TreeView
-	def Show()
+	def Show
 		@oState.Show()
+	end
+end

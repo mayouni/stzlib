@@ -445,7 +445,7 @@ low-level vision, minus the memory pillar which is its own foundation
 
 This is the Virtual System Framework, implemented, generalized beyond files.
 
-- `stzVirtualSystem` (root) — `@oState`, `@aHistory`, `@aSnapshots`,
+- `stzVirtualSystem` (root) — `@oState`, `@xHistory`, `@vSnapshots`,
   `@aBranches`; `ExecuteOperation`, `UndoLast`, `CreateSnapshot`, `RollbackTo`,
   `BranchFrom`, `CompareBranches`, `MirrorFrom(realTarget)` (read-only import),
   `GenerateUpdatePlan()`.
@@ -455,6 +455,17 @@ This is the Virtual System Framework, implemented, generalized beyond files.
 - `stzUpdatePlan` — the crossing artifact: `ShowNarration`, `ShowRisks`,
   `ShowAlternatives`, `Validate` (re-check against *current* reality),
   `RejectOperation(n, because)`, `Feedback`, `Execute` / `ExecuteStepByStep`.
+  Two rules hold at the commit (RADAR-NOCA-01, 2026-12-23). *The files it
+  read:* the twin keeps the digest of each real file when it reads it, and
+  `Execute` refuses an operation whose file changed since
+  (`REFUSED-BY-STALE-READ`): mirror it and rehearse again. *Once each:* every
+  operation is recorded as begun and as ended; `KeepRecordIn(file)` keeps that
+  record on disk, so an execution cut short is taken up by another process. An
+  ended operation never runs again, a begun one is settled from reality, and
+  one reality does not answer for waits for `SettleOperation`. A bridge takes
+  part by answering `RealStateOf`, `WatchedPaths`, `StatesAfter`, `SameState`
+  and `KeyOf`; the file bridge does, the environment one does not. Guard:
+  `commit_stale_read_narrated.haro` (78).
 - `iRealityBridge` — the connector to L1/L0: `CurrentRealityState`,
   `Constraints`, `Capabilities`, `ValidatePlan`, `ExecutePlan`, `VerifyOutcome`.
 
@@ -614,7 +625,7 @@ callers.
   Guard `virtual_environment_twin_narrated.ring` (38) proves P1 for env AND
   process (a queued spawn does not run — verified by a marker file it would
   create — until commit), scope refusal, reject, undo/snapshot, and a
-  committed-then-restored cwd change. The core file (`stzVirtualSystem.ring`)
+  committed-then-restored cwd change. The core file (`stzVirtualSystem.haro`)
   gained only additive `set_var`/`unset_var`/`change_dir`/`spawn_process` cases
   in Describe/Impact/Risks.
 - **Phase 3b — the full scope model (§2). SHIPPED (2026-07-20).**

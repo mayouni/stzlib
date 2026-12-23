@@ -288,7 +288,8 @@ class stzAgentWorkbench from stzObject
 	#
 	#   pcPath     the path to read
 	#   returns    a text
-	#   note       reading is free and never changes the workbench; only writes are confined to it
+	#   note       reading is free and never changes what the workbench holds; what was read from the
+	#              disk is remembered, so the plan is refused where somebody changed it meanwhile
 	#   see        ExistsThrough, ContentOf, MirrorFile
 	def ReadThrough(pcPath)
 		if This.Exists(pcPath) = 1
@@ -297,7 +298,7 @@ class stzAgentWorkbench from stzObject
 		if This.WasDeleted(pcPath) = 1
 			return ""
 		ok
-		return StzFileRead(pcPath)
+		return $aStzAgentWorkbenches[This._Slot()][2].ReadReal(pcPath)
 
 	# TRUE if the file exists as the agent should see it: held by the workbench, or not deleted and present on the real disk.
 	#
@@ -311,7 +312,7 @@ class stzAgentWorkbench from stzObject
 		if This.WasDeleted(pcPath) = 1
 			return 0
 		ok
-		if StzFileExists(pcPath) = 1
+		if $aStzAgentWorkbenches[This._Slot()][2].RealFileExists(pcPath)
 			return 1
 		ok
 		return 0

@@ -54,7 +54,7 @@ application code or the event bus (`stzAgentHost.SuperviseOnEvent`, 248).
   indistinguishable by source.
 - No gate -- `MayProceed`, `Cycle`, `Apply`, the commit gate -- calls `ProvenanceOf`.
 
-**One gate already sees concrete targets.** `stzUpdatePlan.Execute` (`base/system/stzVirtualSystem.ring:616-699`)
+**One gate already sees concrete targets.** `stzUpdatePlan.Execute` (`base/system/stzVirtualSystem.haro`)
 checks each rehearsed operation's executor posture, the reviewer, then `stzCommitScope.Reason(op)` against
 `op.Impact()` -- the path, the from/to pair, the environment name or the spawn command -- and only then executes
 (687). It covers file, environment and spawn operations made in the workbench. An operation carries its actor and

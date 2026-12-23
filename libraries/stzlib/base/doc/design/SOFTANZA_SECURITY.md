@@ -39,7 +39,7 @@ The factory actors (`stzSystemActor`) encode the doctrine directly:
 
 An `LLMActor`'s **effect set is empty**. `IsEffectful()` is false. So an LLM (or any agent driven by one) can design a whole rollout, rehearse a hundred file changes, and reference every secret in a plan — and **commit none of it, and read none of the keys**. This is enforced, not advised, at six checkpoints today:
 
-- **File/system commit** — `stzUpdatePlan.Execute()` refuses any operation whose required kind the executor lacks (`base/system/stzVirtualSystem.ring`).
+- **File/system commit** — `stzUpdatePlan.Execute()` refuses any operation whose required kind the executor lacks (`base/system/stzVirtualSystem.haro`).
 - **Secret reveal** — `stzSecret.IsRevealableBy(actor)` = `actor.IsEffectful() and posture != sandboxed`; `Reveal()` raises otherwise (`base/security/stzSecret.ring`).
 - **Central secret store** — `stzSecretStore.Reveal(name, actor)` applies the same gate and *audits* the attempt (`base/security/stzSecretStore.ring`).
 - **Deployment** — `stzDeployment.ResolveAuth(actor)` and `MayCommit()` (`base/system/stzDeployment.ring`).

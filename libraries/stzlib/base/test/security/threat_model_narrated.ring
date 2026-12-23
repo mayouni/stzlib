@@ -76,7 +76,7 @@ func RowsWithoutProof aRows
 	aOut = []
 	for i = 1 to len(aRows)
 		c = aRows[i]
-		if StzFindFirst("_narrated.ring", c) = 0 and StzFindFirst("sbom.py --check", c) = 0 and
+		if StzFindFirst("_narrated.ring", c) = 0 and StzFindFirst("_narrated.haro", c) = 0 and StzFindFirst("sbom.py --check", c) = 0 and
 		   StzFindFirst("zig build fuzz", c) = 0 and StzFindFirst("SECURITY.md` |", c) = 0 and
 		   StzFindFirst("_RUNBOOK.md` |", c) = 0
 			aOut + StzLeft(c, 8)
@@ -84,14 +84,14 @@ func RowsWithoutProof aRows
 	next
 	return aOut
 
-# every `base/test/....ring` path in the rows, deduplicated
+# every `base/test/...` guard path (.ring or .haro) in the rows, deduplicated
 func GuardPaths aRows
 	aOut = []
 	for i = 1 to len(aRows)
 		acParts = split(aRows[i], "`")
 		for j = 1 to len(acParts)
 			p = acParts[j]
-			if StzLeft(p, 10) = "base/test/" and StzRight(p, 5) = ".ring"
+			if StzLeft(p, 10) = "base/test/" and (StzRight(p, 5) = ".ring" or StzRight(p, 5) = ".haro")
 				if find(aOut, p) = 0  aOut + p  ok
 			ok
 		next

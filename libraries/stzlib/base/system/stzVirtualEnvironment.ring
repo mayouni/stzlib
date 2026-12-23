@@ -474,10 +474,10 @@ class stzVirtualEnvironment from stzVirtualSystem
 	def init()
 		@oState = new stzEnvironmentState()
 		@oBaseState = @oState.Clone()
-		@aHistory = []
-		@aSnapshots = []
+		@xHistory = []
+		@vSnapshots = []
 		@oBridge = new stzEnvironmentBridge()
-		@cActor = "human"
+		@tActor = "human"
 
 	# Rehearses setting a variable; the real environment is not touched.
 	#
