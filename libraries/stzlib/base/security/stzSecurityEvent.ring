@@ -133,6 +133,8 @@ func StzSecurityEventKinds()
 		[ "posture.refused",              "error",   "T1068",     "the executing posture was not admitted" ],
 		[ "reversibility.refused",        "error",   "T1068",     "an operation was refused at the commit: the executor's posture does not cover how undoable it is (stzUpdatePlan.Execute; IRIS-NEED-STZLIB-01 (e))" ],
 		[ "stale.refused",                "warning", "",          "an operation was refused at the commit: a file it touches changed since the rehearsal read it (stzUpdatePlan.Execute; RADAR-NOCA-01 (a))" ],
+		[ "approval.refused",             "warning", "",          "a plan was refused whole at the commit: it had no approval, or one that was not for this exact plan, was used before, or had ended (stzUpdatePlan.Execute; RADAR-NOCA-01 (c))" ],
+		[ "approval.used",                "info",    "",          "a person's signed approval of one exact plan was used up by the plan's commit (stzApprovalDesk)" ],
 		[ "commit.uncertain",             "warning", "",          "an operation began and reality does not show whether it ended: it does not run again and waits for a person (RADAR-NOCA-01 (b))" ],
 		[ "broker.door.call",             "info",    "",          "a bounded node's request was judged and called through its supervisor's credential broker; the value was attached outside the node (stzBrokerDoor; R20, RADAR-AGENTBOUND-01 (a))" ],
 		[ "broker.door.refused",          "warning", "",          "a bounded node's request was refused at its supervisor's door before anything was sent: not a request, too large, a grant not given, no governance, or the governance refused (stzBrokerDoor)" ],
