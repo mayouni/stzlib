@@ -1,0 +1,229 @@
+# THE ATTRIBUTE CHARTS GUARD -- c, u, np and p (stzAttributeChart), each judged
+# against answers PRINTED by somebody else.
+#
+#   c    NIST/SEMATECH e-Handbook, pmc331.htm (public domain): 25 wafers, and
+#        its printed c-bar 16, UCL 28, LCL 4.
+#   np   the 30 samples of 50 of the handbook's pmc332.htm. The page prints the
+#   p    data and the formula but NO answers. The same series is charted in
+#        A. Nassaoui's "Statistical Process Control" (anastassaoui.github.io/
+#        SPC_QCC_R/attribute-charts.html), which prints np center 11.5667, LCL
+#        2.621377, UCL 20.512, and p center 0.2313, limit 0.0524. That page shows
+#        the first ten counts, and they match; its total, 347, matches too. The
+#        p upper limit was not found printed, so scene 3 takes it from np / 50.
+#   u    Besterfield's 30 days with VARYING sizes, as printed by iSixSigma
+#        ("Steps in Constructing a u-Chart"): u-bar 1.2005 and both limits for
+#        every day, 60 numbers.
+#
+# Which points are BEYOND is printed by none of them. Those expectations are
+# computed outside this library in exact fractions (Python), as are the varying
+# sizes of the p chart in scene 5, for which no printed example was found.
+#
+#   cd libraries/stzlib/base/test/stats
+#   haro attribute_narrated.haro      (STZ_ENGINE_DIR names the engine root)
+
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+fP3 = 0.0005f
+fP4 = 0.00005f
+fP6 = 0.0000005f
+fP9 = 0.0000000005f
+
+Scenario("1. the c chart against the wafers of pmc331.htm")
+
+vWafers = [ 16, 14, 28, 16, 12, 20, 10, 12, 10, 17, 19, 17, 14,
+	16, 15, 13, 14, 16, 11, 20, 11, 19, 16, 31, 13 ]
+Given("25 wafers and their defects, 400 in all")
+When("the c chart is built")
+oWafer = new stzAttributeChart(vWafers, 1)
+vC = oWafer.CChart()
+ThenNear("the center is the page's 16", vC[:center], 16.0f, fP9)
+ThenNear("the upper limit is the page's 28", vC[:ucl], 28.0f, fP9)
+ThenNear("the lower limit is the page's 4", vC[:lcl], 4.0f, fP9)
+ThenList("wafer 24 (31 defects) is beyond, and wafer 3 (28, ON the limit) is not", vC[:beyond], [ 24 ])
+
+Given("the page prints a lower limit of 0.513 for a mean of 10, and none unless the mean is above 9")
+When("series of mean 10, 9 and 4 are charted")
+ThenNear("mean 10 gives the page's 0.513", (new stzAttributeChart([ 10, 10 ], 1)).CChart()[:lcl], 0.513f, fP3)
+ThenNear("mean 9 gives 0", (new stzAttributeChart([ 9, 9 ], 1)).CChart()[:lcl], 0.0f, fP9)
+ThenNear("mean 4 gives 0 and not -2", (new stzAttributeChart([ 4, 4 ], 1)).CChart()[:lcl], 0.0f, fP9)
+EndScenario()
+
+Scenario("2. the u chart against Besterfield's thirty days, every size different")
+
+vInspected = [ 110, 82, 96, 115, 108, 56, 120, 98, 102, 115,
+	88, 71, 95, 103, 113, 85, 101, 42, 97, 92,
+	100, 115, 99, 57, 89, 101, 122, 105, 98, 48 ]
+vDefects = [ 120, 94, 89, 162, 150, 82, 143, 134, 97, 145,
+	128, 83, 120, 116, 127, 92, 140, 60, 121, 108,
+	131, 119, 93, 88, 107, 105, 143, 132, 100, 60 ]
+vPubUcl = [ 1.513900448f, 1.563485937f, 1.535975424f, 1.507011595f, 1.51678903f,
+	1.639741695f, 1.500557911f, 1.532534517f, 1.525958845f, 1.507011595f,
+	1.550892833f, 1.59059276f, 1.537736483f, 1.524375074f, 1.509712226f,
+	1.55702269f, 1.527566079f, 1.707693252f, 1.534241668f, 1.543190862f,
+	1.529197361f, 1.507011595f, 1.530853298f, 1.635871613f, 1.548918751f,
+	1.527566079f, 1.498088223f, 1.521275681f, 1.532534517f, 1.674935581f ]
+vPubLcl = [ 0.887091405f, 0.837505915f, 0.865016429f, 0.893980258f, 0.884202823f,
+	0.761250158f, 0.900433942f, 0.868457335f, 0.875033008f, 0.893980258f,
+	0.850099019f, 0.810399092f, 0.86325537f, 0.876616779f, 0.891279627f,
+	0.843969162f, 0.873425774f, 0.693298601f, 0.866750185f, 0.857800991f,
+	0.871794491f, 0.893980258f, 0.870138554f, 0.76512024f, 0.852073102f,
+	0.873425774f, 0.90290363f, 0.879716172f, 0.868457335f, 0.726056271f ]
+Given("30 days, 2823 units inspected, 3389 defects, and 60 printed limits")
+When("the u chart is built")
+oDays = new stzAttributeChart(vDefects, vInspected)
+vU = oDays.UChart()
+ThenNear("u-bar is the printed 1.2005", vU[:center], 1.2005f, fP4)
+nUpper = 0
+nLower = 0
+for i = 1 to 30
+	if Abs(vU[:ucls][i] - vPubUcl[i]) <= 0.00000001f
+		nUpper += 1
+	end
+	if Abs(vU[:lcls][i] - vPubLcl[i]) <= 0.00000001f
+		nLower += 1
+	end
+end
+Then("all 30 upper limits match the page to eight decimals", nUpper, 30)
+Then("all 30 lower limits match the page to eight decimals", nLower, 30)
+Then("no day is beyond its own limits", Len(vU[:beyond]), 0)
+Then("the sizes are known to differ", oDays.HasEqualSizes(), false)
+Then("so the record holds no single limit: six keys and not eight", Len(vU), 6)
+
+Given("the same wafers seen as 100 chips each: the rate changes, the verdict must not")
+When("the u chart is built on them")
+vPer = (new stzAttributeChart(vWafers, 100)).UChart()
+ThenNear("the center is 16 / 100", vPer[:center], 0.16f, fP9)
+ThenNear("the upper limit is 28 / 100", vPer[:ucl], 0.28f, fP9)
+ThenList("and the same single wafer is beyond", vPer[:beyond], [ 24 ])
+EndScenario()
+
+Scenario("3. the np and p charts on the thirty samples of pmc332.htm")
+
+vCans = [ 12, 15, 8, 10, 4, 7, 16, 9, 14, 10, 5, 6, 17, 12, 22,
+	8, 10, 5, 13, 11, 20, 18, 24, 15, 9, 12, 7, 13, 9, 6 ]
+Given("30 samples of 50, 347 defective")
+When("both charts are built")
+oCans = new stzAttributeChart(vCans, 50)
+vNp = oCans.NpChart()
+vP  = oCans.PChart()
+ThenNear("the np center is the printed 11.5667", vNp[:center], 11.5667f, fP4)
+ThenNear("the np lower limit is the printed 2.621377", vNp[:lcl], 2.621377f, fP6)
+ThenNear("the np upper limit is the printed 20.512", vNp[:ucl], 20.512f, fP3)
+ThenNear("the p center is the printed 0.2313", vP[:center], 0.2313f, fP4)
+ThenNear("the p lower limit is the printed 0.0524", vP[:lcl], 0.0524f, fP4)
+ThenNear("the p upper limit is the printed np one over 50", vP[:ucl], 20.512f / 50.0f, 0.00001f)
+ThenList("samples 15 and 23 are beyond on the np chart", vNp[:beyond], [ 15, 23 ])
+ThenList("and the same two on the p chart", vP[:beyond], [ 15, 23 ])
+EndScenario()
+
+Scenario("4. defects and defectives follow different laws")
+
+Given("the same counts, read once as defects and once as defective items")
+When("the c and np charts are compared")
+vAsC = oCans.CChart()
+ThenNear("they share a center", vAsC[:center], vNp[:center], fP9)
+ThenNear("but the c upper limit is wider, 21.769607 against 20.511956: a Poisson variance is the larger",
+	vAsC[:ucl], 21.769607f, fP6)
+Given("a count of 21, which falls between those two limits")
+When("sample 1 is raised from 12 to 21 and sample 25 lowered from 9 to 0, so the total stays 347")
+vSwap = vCans
+vSwap[1] = 21
+vSwap[25] = 0
+oSwap = new stzAttributeChart(vSwap, 50)
+ThenList("sample 1 is beyond when the counts are items", oSwap.NpChart()[:beyond], [ 1, 15, 23, 25 ])
+ThenList("and within when they are defects", oSwap.CChart()[:beyond], [ 15, 23, 25 ])
+EndScenario()
+
+Scenario("5. a p chart with samples of different sizes")
+
+Given("six samples of 80 to 150 items, limits computed outside in exact fractions")
+When("the p chart is built")
+vMix = (new stzAttributeChart([ 12, 8, 20, 9, 30, 11 ], [ 100, 80, 150, 100, 120, 90 ])).PChart()
+ThenNear("the center is the ratio of the totals", vMix[:center], 0.140625f, fP9)
+ThenNear("the upper limit of the sample of 80", vMix[:ucls][2], 0.257225090f, fP9)
+ThenNear("the tighter upper limit of the sample of 150", vMix[:ucls][3], 0.225777666f, fP9)
+ThenNear("the lower limit of the sample of 120", vMix[:lcls][5], 0.045421425f, fP9)
+ThenList("sample 5 is beyond", vMix[:beyond], [ 5 ])
+EndScenario()
+
+Scenario("6. what is refused")
+
+Given("counts and sizes that no chart could mean")
+When("each is passed")
+nNo = 0
+try
+	new stzAttributeChart([], 1)
+catch oErr
+	nNo += 1
+end
+try
+	new stzAttributeChart([ 3, -1 ], 1)
+catch oErr
+	nNo += 1
+end
+try
+	new stzAttributeChart([ 0.24, 0.30 ], 50)
+catch oErr
+	nNo += 1
+end
+try
+	new stzAttributeChart([ 3, 4 ], 0)
+catch oErr
+	nNo += 1
+end
+try
+	new stzAttributeChart([ 3, 4, 5 ], [ 10, 10 ])
+catch oErr
+	nNo += 1
+end
+Then("no counts, a negative one, fractions, a size of 0 and too few sizes: all five refused", nNo, 5)
+
+Given("a chart that does not fit the data")
+When("plain counts are asked of varying sizes, and items of a sample with more defects than units")
+nMis = 0
+try
+	oDays.CChart()
+catch oErr
+	nMis += 1
+end
+try
+	oDays.PChart()
+catch oErr
+	nMis += 1
+end
+try
+	(new stzAttributeChart([ 1, 2 ], [ 10, 20 ])).NpChart()
+catch oErr
+	nMis += 1
+end
+try
+	(new stzControlChart([ 1, 2, 3 ])).RunsRules(vC)
+catch oErr
+	nMis += 1
+end
+Then("all four are refused, the runs rules on a c chart included", nMis, 4)
+EndScenario()
+
+Summary()
+
+# a published value against half a unit in its last printed place, both numbers shown
+func ThenNear(tText, fActual, fExpected, fHalfUnit)
+	Then(tText + "  [got " + String(fActual) + ", wanted " + String(fExpected) + "]",
+		Abs(fActual - fExpected) <= fHalfUnit, true)
+end
+# `=` between two lists does not compare their items, so positions are compared one by one
+func ThenList(tText, vGot, vWant)
+	bSame = Len(vGot) = Len(vWant)
+	tGot = ""
+	nGot = Len(vGot)
+	for i = 1 to nGot
+		tGot = tGot + " " + String(vGot[i])
+		if bSame
+			if vGot[i] != vWant[i]
+				bSame = false
+			end
+		end
+	end
+	Then(tText + "  [got" + tGot + "]", bSame, true)
+end

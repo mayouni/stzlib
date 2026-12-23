@@ -27,19 +27,10 @@
 	WHAT A CHART HERE DOES AND DOES NOT CLAIM. Each chart returns its
 	center line, its limits, the statistic it plots for every point, and
 	:beyond -- the positions of the points outside the limits. That is
-	Shewhart's rule 1 and nothing more. The RUNS RULES (the Western
-	Electric set: two of three beyond two sigma, four of five beyond one,
-	eight on one side) are NOT here. They are easy to write and they are
-	left out on purpose: a rule of that kind has no published worked
-	example on the pages this plane is guarded against, and a detection
-	rule that nothing checks is worse than no rule, because its silence
-	reads as a process in control. They are the next rung, with their own
-	guard.
-
-	Likewise ABSENT and named: the attribute charts p, np, c and u. Their
-	arithmetic is elementary -- there is no unbiasing constant in a p chart
-	at all -- which is exactly why shipping them unguarded would be cheap
-	and wrong.
+	Shewhart's rule 1 and nothing more. The Western Electric RUNS RULES are
+	read by RunsRules(), which hands a chart to stzRunsRules, and output that
+	is counted rather than measured -- the p, np, c and u charts -- belongs to
+	stzAttributeChart.
 
 	WHERE THE EXPECTED NUMBERS COME FROM. spc_narrated.haro checks the
 	individuals chart, the EWMA chart and the tabular CUSUM against the
@@ -458,34 +449,44 @@ class stzControlChart from stzObject
 	# so the zones are the chart's own -- on an X-bar chart a point is a subgroup mean and its
 	# spread is sigma / sqrt(n), which :sigmapoint already carries.
 	#
-	#   pxChart    a record from IndividualsChart, XbarRChart, XbarSChart or EwmaChart
+	#   pxChart    a record from IndividualsChart, XbarRChart or XbarSChart
 	#   returns    a stzRunsRules over that chart's points
-	#   example    ? (new stzControlChart([1,1,1,1,1,1,1,1])).RunsRules(
-	#                  (new stzControlChart([1,2,1,2,1,2,1,2])).EwmaChart(0, 1, 0.3, 3)
-	#              ).FirstSignal()
-	#   warning    a RANGE, MOVING RANGE or STANDARD DEVIATION chart raises an error: the runs
-	#              rules are zone rules, and the zone probabilities behind them assume a
-	#              symmetric normal statistic, which a spread is not
+	#   warning    any other chart raises an error. A spread or a count is skewed, and the zone
+	#              probabilities assume a symmetric normal statistic. EWMA points are not
+	#              independent: measured outside this library over 20,000 in-control runs with a
+	#              lambda of 0.3, the rules signal every 18.7 points there against 92.2 on
+	#              independent ones
 	#   see        stzRunsRules
 	def RunsRules(pxChart)
 		tKind = pxChart[:chart]
-		bSpread = false
-		if tKind = "range" or tKind = "moving range"
-			bSpread = true
+		if tKind = "ewma"
+			StzRaise([
+				[:where, "stzControlChart > RunsRules()"],
+				[:what, "Can't read runs rules on an EWMA chart."],
+				[:why, "The rules count points that are independent of each other, and each EWMA " +
+					"point carries most of the one before it. On a process in control, with a " +
+					"lambda of 0.3, they raise a false alarm about every 19 points and not every 92."],
+				[:todo, "Judge an EWMA chart by its limits, which already read the past. Read the " +
+					"runs rules on IndividualsChart, XbarRChart or XbarSChart."]
+			])
 		end
-		if tKind = "standard deviation"
-			bSpread = true
+		bLocation = false
+		if tKind = "individuals" or tKind = "xbar from range"
+			bLocation = true
 		end
-		if bSpread
+		if tKind = "xbar from standard deviation"
+			bLocation = true
+		end
+		if not bLocation
 			StzRaise([
 				[:where, "stzControlChart > RunsRules()"],
 				[:what, "Can't read runs rules on a " + tKind + " chart."],
 				[:why, "The runs rules count points in zones one, two and three sigma from the " +
 					"centre, and the probabilities that give those zones their meaning assume a " +
-					"symmetric normal statistic. The spread of a sample is skewed, so the same " +
+					"symmetric normal statistic. A spread or a count is skewed, so the same " +
 					"counts carry a different and unstated false alarm rate."],
 				[:todo, "Read the rules on the chart of the LOCATION -- IndividualsChart, " +
-					"XbarRChart, XbarSChart or EwmaChart. Judge a spread chart by its limits."]
+					"XbarRChart or XbarSChart. Judge the other charts by their limits."]
 			])
 		end
 		return new stzRunsRules( pxChart[:points], pxChart[:center], pxChart[:sigmapoint] )

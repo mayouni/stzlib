@@ -1,0 +1,276 @@
+/*
+	Softanza attribute charts -- p, np, c and u, for output that is COUNTED
+	rather than measured.
+
+		c    how many defects on each inspection unit, every unit alike
+		u    defects PER unit, when the units inspected vary in size
+		np   how many defective items in each sample, every sample alike
+		p    the FRACTION defective, when the samples may vary in size
+
+	Defects are not defectives. One wafer can carry thirty defects, so c and
+	u follow the Poisson law, whose variance is its mean; one can is either
+	good or bad, so p and np follow the binomial law. Choosing the wrong pair
+	gives limits of the wrong width, which is why the four have four names.
+
+		oA = new stzAttributeChart([ 16, 14, 28, 16, 12 ], 1)
+		? oA.CChart()[:ucl]
+
+		oB = new stzAttributeChart([ 120, 94, 89 ], [ 110, 82, 96 ])
+		? oB.UChart()[:ucls]        # one limit per sample: the sizes vary
+
+	No unbiasing constant appears: the law of the count gives its own sigma.
+
+	A POINT IS JUDGED ON WHOLE NUMBERS, not on its rounded limit. With total
+	count T over total size N, a count c in a sample of size n is beyond the
+	limits exactly when
+
+		(c * N - T * n)^2  >  9 * T * n * N              for c and u
+		(c * N - T * n)^2  >  9 * T * (N - T) * n        for p and np
+
+	which needs no square root and no division. It matters at the limit
+	itself: wafer 3 of the handbook's example counts 28 where the upper limit
+	is exactly 28, and a point ON the limit is not beyond it. Compared as
+	fractions, the last bit of a rounding could decide that.
+
+	A LOWER LIMIT OF 0 MEANS THERE IS NONE. When center - 3 sigma is negative
+	the handbook says there is no lower limit; it is held as 0 here, and a
+	count cannot fall below 0, so nothing is ever flagged by it.
+
+	WHERE THE LIMITS ARE TRUSTWORTHY. Three-sigma limits lean on the normal
+	law. The handbook (pmc331.htm) calls that adequate for a Poisson mean of 5
+	or more; below that the chart is skewed and its false alarm rate is not
+	the usual one in 371. Nothing is refused for it, and :center is there to
+	read. The RUNS RULES are not read on these charts for the same reason.
+*/
+
+func StzAttributeChart(pxCounts, pxSizes)
+	return new stzAttributeChart(pxCounts, pxSizes)
+end
+# Builds the four control charts of counted output: c and u for defects, np and p for defective items.
+#
+# Give it the count of each sample and the size of the samples: one number when they are all alike,
+# or a list with one size per sample. The c and np charts plot the counts and need equal sizes; the
+# u and p charts plot the rate and take either.
+#
+#   receiver   o1 = new stzAttributeChart([ 9, 9, 9, 30, 3, 9, 9, 9, 9, 9 ], 1)
+#   example    ? Len(o1.CChart()[:points])
+#              #--> 10
+#              ? o1.CChart()[:beyond][1]
+#              #--> 4
+#   see        stzControlChart, stzProcessCapability
+class stzAttributeChart from stzObject
+
+	vCounts  = []
+	vSizes   = []
+	bAlike   = true
+	fCounted = 0.0f
+	fSized   = 0.0f
+
+	# Takes the count of each sample, and the size of the samples.
+	#
+	#   pxCounts   a list of whole numbers, zero or more
+	#   pxSizes    one number when every sample has the same size, or a list with one per sample
+	#   returns    nothing; the object is built
+	#   warning    an empty list, a count that is negative or not whole, a size of zero or less, or
+	#              a list of sizes of another length raises an error
+	#   see        CChart, UChart, NpChart, PChart
+	def init(pxCounts, pxSizes)
+		if not IsList(pxCounts) or Len(pxCounts) = 0
+			this._Refuse("Init", "Can't build an attribute chart without counts.",
+				"The chart plots one point per sample, and no sample was given.",
+				"Pass a list of whole numbers, one count per sample.")
+		end
+		iMany  = Len(pxCounts)
+		bEach  = IsList(pxSizes)
+		if bEach
+			if Len(pxSizes) != iMany
+				this._Refuse("Init", "Can't match " + String(Len(pxSizes)) + " sizes to " +
+					String(iMany) + " counts.",
+					"Every sample has one count and one size.",
+					"Pass one size per count, or a single number when they are all alike.")
+			end
+		end
+		for i = 1 to iMany
+			fCount = Float(pxCounts[i])
+			if bEach
+				fSize = Float(pxSizes[i])
+			else
+				fSize = Float(pxSizes)
+			end
+			if fCount < 0.0f or not this._IsWhole(fCount)
+				this._Refuse("Init", "Can't chart a count of " + String(fCount) + ".",
+					"Sample " + String(i) + " must be a count: a whole number, zero or more.",
+					"Pass counts, not fractions. A fraction defective of 0.24 in a sample of 50 is a count of 12.")
+			end
+			if fSize <= 0.0f
+				this._Refuse("Init", "Can't chart a sample of size " + String(fSize) + ".",
+					"Sample " + String(i) + " must have a size above zero.",
+					"Pass the number of units inspected, or 1 when each point is one unit.")
+			end
+			vCounts + fCount
+			vSizes + fSize
+			fCounted = fCounted + fCount
+			fSized   = fSized + fSize
+			if Abs(fSize - vSizes[1]) > 0.0f
+				bAlike = false
+			end
+		end
+	end
+	# Returns the counts as they are held, a list of floats.
+	#
+	#   returns    a list of floats
+	#   see        Sizes
+	def Counts
+		return vCounts
+	end
+	# Returns the size of every sample, a list of floats as long as the counts.
+	#
+	#   returns    a list of floats
+	#   see        Counts, HasEqualSizes
+	def Sizes
+		return vSizes
+	end
+	# Returns TRUE when every sample has the same size, which the c and np charts need.
+	#
+	#   returns    a boolean
+	#   see        Sizes
+	def HasEqualSizes
+		return bAlike
+	end
+	# Returns the overall rate: everything counted over everything inspected.
+	#
+	#   returns    a float -- the fraction defective for p and np, the defects per unit for c and u
+	#   note       it is the ratio of the totals and not the mean of the sample rates: with samples
+	#              of different sizes those differ, and only the ratio weighs every item alike
+	#   see        PChart, UChart
+	def Rate
+		return fCounted / fSized
+	end
+	# Builds the c chart: the number of defects on each inspection unit, every unit alike.
+	#
+	#   returns    a record: :chart, :center, :points, :beyond, :ucls, :lcls, :ucl, :lcl
+	#   warning    samples of different sizes raise an error -- use UChart
+	#   see        UChart
+	def CChart
+		this._NeedsAlike("CChart", "UChart")
+		return this._Chart("c", false, false)
+	end
+	# Builds the u chart: the defects per unit of each sample, whose sizes may vary.
+	#
+	#   returns    a record: :chart, :center, :points, :beyond, :ucls, :lcls, and when the sizes are
+	#              equal :ucl and :lcl
+	#   note       :ucls and :lcls hold one limit per sample, since a larger sample has tighter
+	#              limits; with varying sizes there is no single :ucl to read, so it is left out
+	#   see        CChart
+	def UChart
+		return this._Chart("u", false, true)
+	end
+	# Builds the np chart: the number of defective items in each sample, every sample alike.
+	#
+	#   returns    a record: :chart, :center, :points, :beyond, :ucls, :lcls, :ucl, :lcl
+	#   warning    samples of different sizes, or more defectives than items, raise an error
+	#   see        PChart
+	def NpChart
+		this._NeedsAlike("NpChart", "PChart")
+		this._NeedsItems("NpChart")
+		return this._Chart("np", true, false)
+	end
+	# Builds the p chart: the fraction defective of each sample, whose sizes may vary.
+	#
+	#   returns    a record: :chart, :center, :points, :beyond, :ucls, :lcls, and when the sizes are
+	#              equal :ucl and :lcl
+	#   warning    a sample with more defectives than items, or a size that is not whole, raises an
+	#              error: defects can outnumber the units, defective items cannot
+	#   see        NpChart
+	def PChart
+		this._NeedsItems("PChart")
+		return this._Chart("p", true, true)
+	end
+
+	# -- inside --
+
+	# The record of one chart. pbItems picks the binomial law, pbRate plots the count over its size.
+	def _Chart(tKind, pbItems, pbRate)
+		fRate   = fCounted / fSized
+		vPoints = []
+		vUpper  = []
+		vLower  = []
+		vFlag   = []
+		iMany   = Len(vCounts)
+		for i = 1 to iMany
+			fExpect = fRate * vSizes[i]
+			fVar    = fExpect
+			fBound  = 9.0f * fCounted * vSizes[i] * fSized
+			if pbItems
+				fVar   = fExpect * (1.0f - fRate)
+				fBound = 9.0f * fCounted * (fSized - fCounted) * vSizes[i]
+			end
+			fScale = 1.0f
+			if pbRate
+				fScale = vSizes[i]
+			end
+			fHalf = 3.0f * Sqrt(fVar)
+			fLow  = fExpect - fHalf
+			if fLow < 0.0f
+				fLow = 0.0f
+			end
+			vPoints + ( vCounts[i] / fScale )
+			vUpper + ( (fExpect + fHalf) / fScale )
+			vLower + ( fLow / fScale )
+			fAway = vCounts[i] * fSized - fCounted * vSizes[i]
+			if fAway * fAway > fBound
+				vFlag + i
+			end
+		end
+		fCenter = fRate
+		if not pbRate
+			fCenter = fRate * vSizes[1]
+		end
+		vRecord = [
+			[ :chart,  tKind ],
+			[ :center, fCenter ],
+			[ :points, vPoints ],
+			[ :beyond, vFlag ],
+			[ :ucls,   vUpper ],
+			[ :lcls,   vLower ]
+		]
+		if bAlike
+			vRecord + [ :ucl, vUpper[1] ]
+			vRecord + [ :lcl, vLower[1] ]
+		end
+		return vRecord
+	end
+	# Whether a float holds a whole number.
+	def _IsWhole(pfX)
+		return not (Abs(pfX - Float(Floor(pfX))) > 0.0f)
+	end
+	# Refuses samples of different sizes where the chart plots plain counts.
+	def _NeedsAlike(tCaller, tInstead)
+		if not bAlike
+			this._Refuse(tCaller, "Can't plot plain counts from samples of different sizes.",
+				"A larger sample counts more for no other reason than its size.",
+				"Use " + tInstead + "(), which plots the rate and gives each sample its own limits.")
+		end
+	end
+	# Refuses counts that cannot be counts of defective ITEMS.
+	def _NeedsItems(tCaller)
+		iMany = Len(vCounts)
+		for i = 1 to iMany
+			if vCounts[i] > vSizes[i] or not this._IsWhole(vSizes[i])
+				this._Refuse(tCaller, "Can't read " + String(vCounts[i]) +
+					" defective items in a sample of " + String(vSizes[i]) + ".",
+					"Sample " + String(i) + " must hold a whole number of items, and no more defective ones than it holds.",
+					"If the counts are DEFECTS, several to a unit, use CChart() or UChart().")
+			end
+		end
+	end
+	# Raises one error in the library's shape.
+	def _Refuse(tCaller, tWhat, tWhy, tTodo)
+		StzRaise([
+			[:where, "stzAttributeChart > " + tCaller + "()"],
+			[:what, tWhat],
+			[:why, tWhy],
+			[:todo, tTodo]
+		])
+	end
+end

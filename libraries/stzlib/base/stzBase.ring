@@ -1108,6 +1108,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "stats/stzSpcFactors.haro"
     load "stats/stzControlChart.haro"
     load "stats/stzRunsRules.haro"
+    load "stats/stzAttributeChart.haro"
     load "stats/stzProcessCapability.haro"
 
     # optim/ -- DECISION PROGRAMMING (R4 step 5, section 5.5): the

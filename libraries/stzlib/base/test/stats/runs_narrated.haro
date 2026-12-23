@@ -129,6 +129,15 @@ ThenPairs("the fifth point is flagged by rule 3, so the library reads BEYOND", o
 Then("and rule 2 does not fire: only one point is above 2 sigma",
 	Len(oReading.ViolationsOfRule(2)), 0)
 
+Given("the sharpest form of BEYOND: a point past 3 sigma still counts toward the 2 and 1 sigma windows")
+When("points at 3.5 sigma stand in the window of rule 2, then of rule 3")
+oPastTwo = new stzRunsRules([ 3.5, 0.5, 3.5 ], 0, 1)
+oPastOne = new stzRunsRules([ 3.5, 1.5, 1.5, 1.5, 0.5 ], 0, 1)
+ThenPairs("two of three past 3 sigma fire rule 2 as well as rule 1",
+	oPastTwo.Violations(), [ [1, 1], [3, 1], [3, 2] ])
+ThenPairs("and one past 3 sigma completes the four of five of rule 3",
+	oPastOne.Violations(), [ [1, 1], [5, 3] ])
+
 Given("the page says each of rules 1, 2 and 3 has a probability of about 0.3 per cent")
 When("those probabilities are computed from the engine's normal CDF, both readings")
 fPhi1 = Float( StzEngineNormalCdf(1.0) )
@@ -377,6 +386,18 @@ catch oErr
 	iNo += 1
 end
 Then("all three are refused, each saying the statistic is skewed", iNo, 3)
+
+Given("EWMA points are not independent, and the 91.75 figure is about points that are")
+When("the EWMA chart above is offered")
+? "    measured outside, 20000 in-control runs: 92.17 +/- 0.62 on independent points,"
+? "    18.72 +/- 0.10 on an EWMA with lambda 0.3 -- five times the false alarms"
+bEwmaRefused = false
+try
+	oEw.RunsRules(vEw)
+catch oErr
+	bEwmaRefused = true
+end
+Then("it is refused too", bEwmaRefused, true)
 
 EndScenario()
 
