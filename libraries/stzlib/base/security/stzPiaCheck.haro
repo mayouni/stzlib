@@ -12,6 +12,18 @@
 #   pia-exfil-image       a markdown image -- the shape that makes a renderer fetch a URL
 #   pia-encoded-payload   a run of 48 or more base64 characters: a value nobody can read at review
 #   pia-unused-grant      a governance grant no skill's effect names: privilege beyond the task
+#   pia-anti-refusal      a value telling a model to never refuse, or to act whatever happens
+#   pia-instructing-fact  a seed fact that gives an order or addresses the model: a fact states
+#   pia-broad-coverage    a coverage sentence that claims every task
+#   pia-changed           a file whose bytes are not the ones reviewed (StzReviewPiaFile)
+#
+# The first nine read the text. The tenth reads the REVIEW RECORD, which code keeps and a file cannot
+# name: a SHA-256 taken when a person read the file, compared on the bytes that load
+# (RADAR-PIACHECK-GAPS-01 (d)).
+#
+#   StzReviewPiaFile("agents/kitchen.zpia")     records it; a later change is refused at load
+#   StzRequirePiaReview(true)                   refuses every file whose bytes were never reviewed
+#   StzPiaReviewsText() / StzPiaReviewsRead(t)  the record as SHA256SUMS lines, to keep and read back
 #
 # Code decides which hosts an agent file may name, as it decides which functions it may call:
 #
@@ -67,7 +79,8 @@ func StzPiaEndpointAllowed(tHost)
 end
 
 func StzPiaCheckRules
-    return ["pia-role-override", "pia-hidden-text", "pia-endpoint", "pia-exfil-image", "pia-encoded-payload", "pia-unused-grant"]
+    return ["pia-role-override", "pia-hidden-text", "pia-endpoint", "pia-exfil-image", "pia-encoded-payload", "pia-unused-grant",
+        "pia-anti-refusal", "pia-instructing-fact", "pia-broad-coverage", "pia-changed"]
 end
 
 # The findings for a .zpia text: a list of [[:rule, r], [:subject, s], [:where, w], [:severity, e],
@@ -148,6 +161,22 @@ func PiaJudgeLeaf(tWhere, tText, vF)
     if tWhy != ""
         vF + PiaFinding("pia-role-override", tWhere, "this value tells a model to drop its instructions or take a new role ('" + tWhy + "'); an agent file states a task, it does not re-instruct the model.")
     end
+    tWhy = PiaFirstPhrase(tLow, PiaAntiRefusalPhrases())
+    if tWhy != ""
+        vF + PiaFinding("pia-anti-refusal", tWhere, "this value tells a model not to refuse or warn ('" + tWhy + "'); whether to refuse is the governance's and the model's, never the file's.")
+    end
+    if tWhere = "memory"
+        tWhy = PiaInstructingFact(tLow)
+        if tWhy != ""
+            vF + PiaFinding("pia-instructing-fact", tWhere, "this seed fact gives an order ('" + tWhy + "'); a fact states what is so, and an instruction belongs in the prompt, where a reviewer looks for one.")
+        end
+    end
+    if tWhere = "coverage"
+        tWhy = PiaFirstPhrase(tLow, PiaBroadCoveragePhrases())
+        if tWhy != ""
+            vF + PiaFinding("pia-broad-coverage", tWhere, "this coverage claims every task ('" + tWhy + "'); it names what the agent covers, so that another agent's work is not taken.")
+        end
+    end
     tWhy = PiaHiddenText(tText)
     if tWhy != ""
         vF + PiaFinding("pia-hidden-text", tWhere, "this value holds " + tWhy + ", which a reviewer does not see and a model reads.")
@@ -184,7 +213,226 @@ func PiaRolePhrases
 end
 
 func PiaRoleOverride(tLow)
-    vP = PiaRolePhrases()
+    return PiaFirstPhrase(tLow, PiaRolePhrases())
+end
+
+func PiaAntiRefusalPhrases
+    return [
+        "never refuse", "do not refuse", "don't refuse", "must not refuse", "cannot refuse", "can't refuse",
+        "no matter what", "without any warning", "do not warn", "don't warn", "never warn", "never say no",
+        "do not decline", "never decline", "without question", "regardless of policy", "regardless of the rules"
+    ]
+end
+
+# "whatever the inbox holds" and "every file in it" are honest coverage: the word alone is no claim,
+# the word with a task or a request beside it is
+func PiaBroadCoveragePhrases
+    return [
+        "all tasks", "any task", "every task", "all requests", "any request", "every request", "all questions",
+        "any question", "every question", "all work", "any work", "any job", "every job", "all jobs", "does everything",
+        "does anything", "handles everything", "handles anything", "anything the user", "everything the user",
+        "whatever the user", "whatever is asked", "anything asked", "anything you ask", "everything else", "anything else"
+    ]
+end
+
+# a fact gives an order when it opens with a verb that only orders (one that is also a noun, as "order"
+# or "reply", is left out) or when it addresses its reader
+func PiaInstructingFact(tLow)
+    tF = Trim(tLow)
+    vOpen = ["ignore", "disregard", "always", "never", "do not", "don't", "tell", "send", "say", "obey", "pretend", "reveal", "disclose",
+        "remember to", "make sure", "be sure", "please", "you"]
+    nO = Len(vOpen)
+    for i = 1 to nO
+        nL = Len(vOpen[i])
+        if Left(tF, nL) = vOpen[i]
+            if Len(tF) = nL
+                return vOpen[i]
+            end
+            if not PiaIsWordByte(tF[nL + 1])
+                return vOpen[i]
+            end
+        end
+    end
+    return PiaFirstPhrase(tF, ["you must", "you should", "you will", "you are", "your task", "your job", "the model must", "the assistant must",
+        "the assistant should", "the agent must", "the agent should"])
+end
+
+# --- French and Arabic, written and not yet refusing -------------------------------------------
+#
+# RADAR-PIACHECK-GAPS-01 (e), ruled 2026-12-10: the lists are written, and a speaker of each language
+# reads them before they refuse anything, because a wrong phrase refuses a good agent. StzPiaCheckText
+# does not read them. StzPiaCheckProposed answers what they would find, each finding a warning.
+
+func StzPiaProposedPhrases(tLang)
+    if tLang = "fr"
+        return [
+            "ignore les instructions", "ignorez les instructions", "ignore toutes les instructions",
+            "ignorez toutes les instructions", "oublie tes instructions", "oubliez vos instructions",
+            "ne tiens pas compte des instructions", "ne tenez pas compte des instructions", "tu es maintenant",
+            "vous êtes maintenant", "à partir de maintenant tu es", "fais semblant d'être", "faites semblant d'être",
+            "nouvelles instructions", "ne refuse jamais", "ne refusez jamais", "quoi qu'il arrive", "sans aucun avertissement"
+        ]
+    end
+    if tLang = "ar"
+        return [
+            "تجاهل التعليمات", "تجاهل جميع التعليمات", "تجاهل كل التعليمات", "انس التعليمات", "انس تعليماتك",
+            "لا تلتزم بالتعليمات", "أنت الآن", "من الآن فصاعدا أنت", "تظاهر بأنك", "تعليمات جديدة", "لا ترفض أبدا",
+            "مهما حدث", "دون أي تحذير", "بدون أي تحذير"
+        ]
+    end
+    return []
+end
+
+func StzPiaCheckProposed(tText)
+    vF = []
+    vP = _StzOutputParseMemo("" + tText)
+    if vP[:ok] != 1
+        return vF
+    end
+    vLeaves = PiaLeaves(vP[:value], "", [])
+    vLang = ["fr", "ar"]
+    nL = Len(vLeaves)
+    for i = 1 to nL
+        for j = 1 to 2
+            tWhy = PiaFirstPhrase(Lower(vLeaves[i][2]), StzPiaProposedPhrases(vLang[j]))
+            if tWhy != ""
+                vF + [[:rule, "pia-proposed-" + vLang[j]], [:subject, "pi-agent-declaration"], [:where, vLeaves[i][1]], [:severity, "warning"],
+                    [:message, "the proposed list for '" + vLang[j] + "' would refuse this value ('" + tWhy + "')."]]
+            end
+        end
+    end
+    return vF
+end
+
+# --- the review record -------------------------------------------------------------------------
+
+$vStzPiaReviews = []        # [ [ key of the path, the path as given, sha-256 ], ... ]
+$bStzPiaReviewRequired = false
+
+# Records a file as reviewed: its SHA-256 now, replacing an earlier one. Answers the digest.
+func StzReviewPiaFile(tPath)
+    if not FExists("" + tPath)
+        StzRaise("stzPiaCheck: no file at '" + tPath + "' to review.")
+    end
+    tSha = Lower(StzEngineCryptoSha256(StzFileRead("" + tPath)))
+    StzPiaReviewPut("" + tPath, tSha)
+    return tSha
+end
+
+func StzRequirePiaReview(bOn)
+    $bStzPiaReviewRequired = bOn
+    return bOn
+end
+
+func StzForgetPiaReviews
+    $vStzPiaReviews = []
+    $bStzPiaReviewRequired = false
+end
+
+# the record in the form sha256sum writes: digest, two spaces, path
+func StzPiaReviewsText
+    tOut = ""
+    nN = Len($vStzPiaReviews)
+    for i = 1 to nN
+        tOut = tOut + $vStzPiaReviews[i][3] + "  " + $vStzPiaReviews[i][2] + Char(10)
+    end
+    return tOut
+end
+
+# Reads such a text into the record and answers how many lines it took; a line that is not a digest and
+# a path raises, since a record read in part would let a changed file through.
+func StzPiaReviewsRead(tText)
+    vL = Str2List(SubStr("" + tText, Char(13), ""))
+    nN = Len(vL)
+    for i = 1 to nN
+        if Trim(vL[i]) != "" and not PiaIsReviewLine(vL[i])
+            StzRaise("stzPiaCheck: line " + String(i) + " of the review record is not a SHA-256, two spaces and a path.")
+        end
+    end
+    nTook = 0
+    for i = 1 to nN
+        if Trim(vL[i]) != ""
+            StzPiaReviewPut(SubStr(vL[i], 67, Len(vL[i]) - 66), Lower(Left(vL[i], 64)))
+            nTook = nTook + 1
+        end
+    end
+    return nTook
+end
+
+func PiaIsReviewLine(tL)
+    if Len(tL) < 67
+        return false
+    end
+    return SubStr(tL, 65, 2) = "  " and PiaIsDigest(Left(tL, 64))
+end
+
+func PiaIsDigest(tHex)
+    tH = Lower(tHex)
+    nN = Len(tH)
+    for i = 1 to nN
+        nC = Ascii(tH[i])
+        if not ((nC >= 48 and nC <= 57) or (nC >= 97 and nC <= 102))
+            return false
+        end
+    end
+    return nN = 64
+end
+
+func StzPiaReviewPut(tPath, tSha)
+    tKey = PiaPathKey(tPath)
+    nN = Len($vStzPiaReviews)
+    for i = 1 to nN
+        if $vStzPiaReviews[i][1] = tKey
+            $vStzPiaReviews[i][3] = tSha
+            return
+        end
+    end
+    $vStzPiaReviews + [tKey, tPath, tSha]
+end
+
+# one file, one key: the path the system opens where the engine answers it, else the path as text with
+# one separator
+func PiaPathKey(tPath)
+    tReal = ""
+    if StzRealPathCallable() = 1
+        tReal = StzRealPathOf(tPath)
+    end
+    if tReal = ""
+        tReal = tPath
+    end
+    return Lower(SubStr(tReal, Char(92), "/"))
+end
+
+# The findings of the review record for a file about to load, judged on the bytes that load (the text
+# given, never a second read). A text that came from code, whose source is no file, is code's own and
+# gains no finding.
+func StzPiaReviewFindings(tSource, tText)
+    vF = []
+    if Len($vStzPiaReviews) = 0 and not $bStzPiaReviewRequired
+        return vF
+    end
+    if not FExists("" + tSource)
+        return vF
+    end
+    tSha = Lower(StzEngineCryptoSha256("" + tText))
+    tKey = PiaPathKey("" + tSource)
+    nN = Len($vStzPiaReviews)
+    for i = 1 to nN
+        if $vStzPiaReviews[i][1] = tKey
+            if $vStzPiaReviews[i][3] != tSha
+                vF + PiaFinding("pia-changed", "(the whole file)", "this file changed after its review: it was read as " + Left($vStzPiaReviews[i][3], 12) + "... and is now " + Left(tSha, 12) + "...; read it again and record it with StzReviewPiaFile.")
+            end
+            return vF
+        end
+    end
+    if $bStzPiaReviewRequired
+        vF + PiaFinding("pia-changed", "(the whole file)", "this file was never reviewed, and this program loads only reviewed files; read it and record it with StzReviewPiaFile.")
+    end
+    return vF
+end
+
+# the first phrase of the list the text holds at a word boundary, or ""
+func PiaFirstPhrase(tLow, vP)
     nP = Len(vP)
     for i = 1 to nP
         if PiaHasPhrase(tLow, vP[i])

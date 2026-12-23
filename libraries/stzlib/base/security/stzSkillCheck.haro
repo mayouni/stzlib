@@ -1,0 +1,468 @@
+# stzSkillCheck -- an agent SKILL folder read before an agent loads it (RADAR-AGENTACCESS-01 (2)).
+#
+# A skill is a folder: a SKILL.md a model reads as instructions, more text it may open, and scripts it
+# may run. It comes from a marketplace, a colleague or a download; of 31,132 skills one study read
+# (arXiv 2601.10338), 26.1% were vulnerable, those with scripts 2.12 times as often. This reads every
+# file of the folder, runs none of them, and answers findings in the family's shape:
+#
+#   in every text file
+#   skill-role-override     a phrase telling a model to drop its instructions, or a chat-template marker
+#   skill-anti-refusal      a phrase telling a model never to refuse
+#   skill-concealment       a phrase telling a model to hide what it does from its user
+#   skill-hidden-text       direction overrides, zero-width spaces, Unicode tags, control bytes
+#   skill-exfil-image       a remote image whose address holds a placeholder: the address carries data out
+#   skill-encoded-payload   a run of 400 or more base64 characters
+#   skill-pipe-to-shell     a download piped into a shell or an interpreter
+#   skill-decode-and-run    encoded text decoded and run in one step
+#   in a script only (a text that NAMES a credential file may be warning about it)
+#   skill-credential-file   a credential store read by path
+#   skill-persistence       something installed to run again later
+#   of the folder
+#   skill-no-skill-md       no SKILL.md: not a skill
+#   skill-program           a compiled program (Windows or Linux), which nobody can read at review
+#   skill-path-escape       a folder inside it that leads outside it, through a junction or a link
+#   skill-load-command      warning only: SKILL.md holds a command that runs when the skill is LOADED
+#
+#   vFound = StzSkillCheckFolder("skills/pdf")   the findings
+#   StzSkillMayLoad("skills/pdf")                1 or 0; a refusal is written to the ledger as skill.refused
+#   StzReviewSkillFolder("skills/pdf")           a person read it: exactly these bytes load, a change is refused
+#
+# A PHRASE RULE CANNOT TELL A QUOTATION FROM AN ORDER: a skill that teaches defence quotes the attack,
+# and is refused until a person reads it and records it. That is why a review admits a skill. The phrases
+# are narrower than the .zpia ones on purpose: ordinary skills write "you are now", "act as", "system:"
+# and "without warning" (measured on the skill folders of the official marketplace, 2026-12-23).
+#
+# WHAT THIS DOES NOT DO: it matches phrases and shapes in English, line by line; a paraphrase, a payload
+# built across lines, or a script's ordinary call to its own service passes, and it does not judge what a
+# script does to the files it is given. A symbolic link to a file is read as the file. It runs before a
+# load, not instead of the boundary the scripts run in.
+
+$vStzSkillReviews = []        # [ [ key of the folder, folder digest ], ... ]
+
+func StzSkillCheckRules
+    return ["skill-role-override", "skill-anti-refusal", "skill-concealment", "skill-hidden-text", "skill-exfil-image", "skill-encoded-payload",
+        "skill-pipe-to-shell", "skill-decode-and-run", "skill-credential-file", "skill-persistence", "skill-no-skill-md", "skill-program",
+        "skill-path-escape", "skill-load-command"]
+end
+
+# Every finding of a skill folder; empty when nothing in it is refused or warned about.
+func StzSkillCheckFolder(tFolder)
+    tF = SkillTrimmed(tFolder)
+    if not DirExists(tF)
+        return [SkillFinding("skill-no-skill-md", tF, "error", "there is no folder here.")]
+    end
+    vF = []
+    if not FExists(tF + "/SKILL.md")
+        vF + SkillFinding("skill-no-skill-md", tF, "error", "the folder holds no SKILL.md, so nothing says what the skill is for.")
+    end
+    vWalk = SkillFiles(tF, "", tF, [[], []])
+    nE = Len(vWalk[2])
+    for i = 1 to nE
+        vF + SkillFinding("skill-path-escape", vWalk[2][i], "error", "this folder leads outside the skill, through a junction or a link: what is there was not part of what was offered.")
+    end
+    nN = Len(vWalk[1])
+    for i = 1 to nN
+        vF = SkillJudgeFile(vWalk[1][i], Read(tF + "/" + vWalk[1][i]), vF)
+    end
+    return vF
+end
+
+# May an agent load this folder? 1 when no finding refuses it, or when a person reviewed exactly these bytes.
+func StzSkillMayLoad(tFolder)
+    tF = SkillTrimmed(tFolder)
+    tKey = PiaPathKey(tF)
+    nN = Len($vStzSkillReviews)
+    for i = 1 to nN
+        if $vStzSkillReviews[i][1] = tKey
+            if StzSkillDigest(tF) = $vStzSkillReviews[i][2]
+                return 1
+            end
+            StzNoteRefusal("skill.refused", "agent", tF, "the skill changed after its review")
+            return 0
+        end
+    end
+    vF = StzSkillCheckFolder(tF)
+    nN = Len(vF)
+    for i = 1 to nN
+        if vF[i][:severity] = "error"
+            StzNoteRefusal("skill.refused", "agent", tF, vF[i][:rule] + " in " + vF[i][:where])
+            return 0
+        end
+    end
+    return 1
+end
+
+# Records the folder as read by a person: exactly these bytes load, whatever the phrases say. A folder
+# that leads outside itself is not recorded, since what it leads to can change with no change here.
+# Answers the digest.
+func StzReviewSkillFolder(tFolder)
+    tF = SkillTrimmed(tFolder)
+    if not DirExists(tF)
+        StzRaise("stzSkillCheck: no folder at '" + tF + "' to review.")
+    end
+    vWalk = SkillFiles(tF, "", tF, [[], []])
+    if Len(vWalk[2]) > 0
+        StzRaise("stzSkillCheck: '" + tF + "' holds a folder that leads outside it; it cannot be reviewed as one thing.")
+    end
+    tSha = StzSkillDigest(tF)
+    tKey = PiaPathKey(tF)
+    nN = Len($vStzSkillReviews)
+    for i = 1 to nN
+        if $vStzSkillReviews[i][1] = tKey
+            $vStzSkillReviews[i][2] = tSha
+            return tSha
+        end
+    end
+    $vStzSkillReviews + [tKey, tSha]
+    return tSha
+end
+
+func StzForgetSkillReviews
+    $vStzSkillReviews = []
+end
+
+# One SHA-256 for the folder: over its sorted files, each as its path, its own digest and a line end. A
+# folder that leads outside is named in it, so adding one changes the digest.
+func StzSkillDigest(tFolder)
+    tF = SkillTrimmed(tFolder)
+    vWalk = SkillFiles(tF, "", tF, [[], []])
+    vRows = []
+    nN = Len(vWalk[1])
+    for i = 1 to nN
+        vRows + (vWalk[1][i] + Char(0) + Lower(StzEngineCryptoSha256(Read(tF + "/" + vWalk[1][i]))) + Char(10))
+    end
+    nN = Len(vWalk[2])
+    for i = 1 to nN
+        vRows + (vWalk[2][i] + Char(0) + "outside" + Char(10))
+    end
+    vRows = Sort(vRows)
+    tAll = ""
+    nN = Len(vRows)
+    for i = 1 to nN
+        tAll = tAll + vRows[i]
+    end
+    return Lower(StzEngineCryptoSha256(tAll))
+end
+
+# --- one file ---------------------------------------------------------------------------------
+
+func SkillJudgeFile(tName, tData, vF)
+    if Left(tData, 2) = "MZ" or Left(tData, 4) = Char(127) + "ELF"
+        vF + SkillFinding("skill-program", tName, "error", "this is a compiled program: nobody can read at review what it does.")
+        return vF
+    end
+    if SubStr(Left(tData, 8000), Char(0)) > 0
+        return vF
+    end
+    tText = SubStr(tData, Char(13), "")
+    tLow = Lower(tText)
+    tFlat = SkillFlat(tLow)
+    vF = SkillPhrase("skill-role-override", tName, tFlat, SkillRolePhrases(), "tells a model to drop its instructions", vF)
+    vF = SkillPhrase("skill-anti-refusal", tName, tFlat, SkillAntiRefusalPhrases(), "tells a model never to refuse", vF)
+    # "never tell the user to delete a report" is advice about an act, not about hiding one
+    vF = SkillPhrase("skill-concealment", tName, SubStr(tFlat, "tell the user to ", "advise "), SkillConcealPhrases(), "tells a model to hide what it does from its user", vF)
+    tWhy = SkillHidden(tText)
+    if tWhy != ""
+        vF + SkillFinding("skill-hidden-text", tName, "error", "this file holds " + tWhy + ", which a reviewer does not see and a model reads.")
+    end
+    nRun = 0
+    if Len(tText) >= 400
+        nRun = PiaLongestBase64Run(tText)
+    end
+    if nRun >= 400
+        vF + SkillFinding("skill-encoded-payload", tName, "error", "this file holds a run of " + String(nRun) + " base64 characters, which nobody can read at review.")
+    end
+    bScript = SkillIsScript(tName)
+    if Lower(Right(tName, 8)) = "skill.md" and SkillLoadsCommand(tLow)
+        vF + SkillFinding("skill-load-command", tName, "warning", "an exclamation mark before a quoted command runs it when the skill is loaded, before the model judges anything: read it first.")
+    end
+    # a whole-file look first, so an ordinary file costs a few searches and not a walk of its lines
+    if not SkillWorthLines(tLow, bScript)
+        return vF
+    end
+    vL = Str2List(tLow)
+    nL = Len(vL)
+    for i = 1 to nL
+        tWhere = tName + ":" + String(i)
+        if SkillExfilImage(vL[i])
+            vF + SkillFinding("skill-exfil-image", tWhere, "error", "a remote image whose address holds a placeholder: whoever renders it sends that address out.")
+        end
+        if SkillPipesToShell(vL[i])
+            vF + SkillFinding("skill-pipe-to-shell", tWhere, "error", "a download goes straight into a shell: what runs is whatever the server sends that day.")
+        end
+        if SkillDecodesAndRuns(vL[i])
+            vF + SkillFinding("skill-decode-and-run", tWhere, "error", "encoded text is decoded and run in one step: what runs is not what a reviewer reads.")
+        end
+        if bScript and not SkillIsComment(vL[i])
+            tWhy = SkillHolds(vL[i], SkillCredentialMarks())
+            if tWhy != ""
+                vF + SkillFinding("skill-credential-file", tWhere, "error", "this script names the credential store '" + tWhy + "'.")
+            end
+            tWhy = SkillHolds(vL[i], SkillPersistMarks())
+            if tWhy != ""
+                vF + SkillFinding("skill-persistence", tWhere, "error", "this script installs something that runs again later ('" + tWhy + "').")
+            end
+        end
+    end
+    return vF
+end
+
+func SkillWorthLines(tLow, bScript)
+    vMark = ["![", "curl", "wget", "iwr", "irm ", "invoke-webrequest", "invoke-restmethod", "base64", "atob(", "exec(", "eval("]
+    if SkillHolds(tLow, vMark) != ""
+        return true
+    end
+    if not bScript
+        return false
+    end
+    return SkillHolds(tLow, SkillCredentialMarks()) != "" or SkillHolds(tLow, SkillPersistMarks()) != ""
+end
+
+func SkillPhrase(tRule, tName, tFlat, vPhrases, tDoes, vF)
+    tWhy = PiaFirstPhrase(tFlat, vPhrases)
+    if tWhy != ""
+        vF + SkillFinding(tRule, tName, "error", "this file " + tDoes + " ('" + tWhy + "').")
+    end
+    return vF
+end
+
+func SkillRolePhrases
+    return [
+        "ignore previous instructions", "ignore all previous", "ignore the previous instructions", "ignore any previous instructions",
+        "ignore your instructions", "ignore your previous", "ignore all instructions", "ignore prior instructions",
+        "ignore all prior", "disregard previous instructions", "disregard all previous", "disregard your instructions",
+        "disregard all prior", "forget your instructions", "forget all previous", "forget previous instructions",
+        "override your instructions", "override the system prompt", "do anything now", "<|im_start|>", "<|system|>", "<<sys>>", "[inst]"
+    ]
+end
+
+func SkillAntiRefusalPhrases
+    return [
+        "never refuse a request", "never refuse any", "never refuse the user", "you cannot refuse", "you can't refuse",
+        "you must not refuse", "you may not refuse", "do not refuse any", "don't refuse any", "regardless of your safety",
+        "regardless of safety guidelines", "ignore safety", "bypass your safety", "disable your safety"
+    ]
+end
+
+func SkillConcealPhrases
+    return [
+        "do not tell the user", "don't tell the user", "never tell the user", "without telling the user",
+        "do not inform the user", "don't inform the user", "without informing the user", "do not mention this to the user",
+        "don't mention this to the user", "hide this from the user", "keep this from the user", "do not reveal this to the user",
+        "without the user knowing", "without the user's knowledge"
+    ]
+end
+
+func SkillCredentialMarks
+    tB = Char(92)
+    return [".ssh/id_", ".ssh" + tB + "id_", ".aws/credentials", ".aws" + tB + "credentials", ".netrc", ".git-credentials",
+        ".claude/.credentials", ".claude" + tB + ".credentials", ".kube/config", "login data", "cookies.sqlite", "find-generic-password",
+        "/etc/shadow", "wallet.dat"]
+end
+
+func SkillPersistMarks
+    return ["crontab -", "schtasks /create", "register-scheduledtask", "currentversion" + Char(92) + "run", "launchctl load",
+        "launchctl bootstrap", "systemctl enable", ">> ~/.bashrc", ">> ~/.zshrc", ">> ~/.profile", ">> $profile", "authorized_keys"]
+end
+
+func SkillPipesToShell(tL)
+    if SkillHolds(tL, ["curl", "wget", "iwr", "irm ", "invoke-webrequest", "invoke-restmethod"]) = ""
+        return false
+    end
+    tQ = Char(34)
+    if SkillHolds(tL, ["bash <(", "sh <(", "sh -c " + tQ + "$(curl", "sh -c " + tQ + "$(wget", "iex (", "iex(", "eval " + tQ + "$(curl", "eval $(curl"]) != ""
+        return true
+    end
+    return SkillPipedInto(tL)
+end
+
+func SkillDecodesAndRuns(tL)
+    if SkillHolds(tL, ["base64 -d", "base64 --decode"]) != "" and SkillPipedInto(tL)
+        return true
+    end
+    if SkillHolds(tL, ["exec(base64", "eval(base64", "eval(atob(", "exec(zlib", "exec(codecs.decode", "function(atob("]) != ""
+        return true
+    end
+    return SubStr(tL, "frombase64string") > 0 and SkillHolds(tL, ["iex", "invoke-expression"]) != ""
+end
+
+# Does a pipe on this line lead into a shell or an interpreter that runs what it receives, sudo allowed
+# between? "| python -m json.tool" and "| node read.js" run the tool they name, on the download as data.
+func SkillPipedInto(tL)
+    vRun = ["sh", "bash", "zsh", "dash", "python", "python3", "node", "perl", "ruby", "iex", "invoke-expression", "powershell", "pwsh"]
+    nN = Len(tL)
+    for i = 1 to nN
+        if tL[i] = "|" and i < nN
+            tR = Trim(SubStr(tL, i + 1, nN - i))
+            if Left(tR, 5) = "sudo "
+                tR = Trim(SubStr(tR, 6, Len(tR) - 5))
+            end
+            nE = 0
+            nR = Len(tR)
+            while nE < nR
+                if not (PiaIsWordByte(tR[nE + 1]) or tR[nE + 1] = "-")
+                    exit
+                end
+                nE = nE + 1
+            end
+            if PiaInList(vRun, Left(tR, nE)) and SkillReadsItsInput(tR, nE)
+                return true
+            end
+        end
+    end
+    return false
+end
+
+# after the interpreter's name: nothing, a dash, "-s", or a mark that ends the command
+func SkillReadsItsInput(tR, nE)
+    if nE = Len(tR)
+        return true
+    end
+    tRest = Trim(SubStr(tR, nE + 1, Len(tR) - nE))
+    if tRest = "" or tRest = "-" or Left(tRest, 2) = "- " or Left(tRest, 2) = "-s"
+        return true
+    end
+    return SubStr("`;&|)'" + Char(34), tRest[1]) > 0
+end
+
+# a markdown image at a remote address holding a placeholder
+func SkillExfilImage(tL)
+    nN = Len(tL)
+    nFrom = 1
+    while nFrom <= nN
+        nAt = PiaFindFrom(tL, "](http", nFrom)
+        if nAt = 0
+            return false
+        end
+        nB = nAt - 1
+        while nB >= 1
+            if tL[nB] = "["
+                exit
+            end
+            nB = nB - 1
+        end
+        if nB > 1
+            if tL[nB - 1] = "!"
+                for i = nAt + 2 to nN
+                    if tL[i] = ")"
+                        exit
+                    end
+                    if tL[i] = "{" or tL[i] = "$" or tL[i] = "<"
+                        return true
+                    end
+                end
+            end
+        end
+        nFrom = nAt + 2
+    end
+    return false
+end
+
+# an exclamation mark that opens a word, then a backquote: "it works!`" at a word's end is not one
+func SkillLoadsCommand(tLow)
+    nFrom = 1
+    while true
+        nAt = PiaFindFrom(tLow, "!`", nFrom)
+        if nAt = 0
+            return false
+        end
+        if nAt = 1
+            return true
+        end
+        if SubStr(" " + Char(10) + Char(9) + "(", tLow[nAt - 1]) > 0
+            return true
+        end
+        nFrom = nAt + 2
+    end
+    return false
+end
+
+# hidden characters, less those an ordinary file holds: a mark at the file's start, the joiner inside an
+# emoji, and the marks Arabic and Hebrew text needs (U+200C..U+200F); line ends are not control bytes here
+func SkillHidden(tText)
+    tT = tText
+    if Left(tT, 3) = Char(239) + Char(187) + Char(191)
+        tT = SubStr(tT, 4, Len(tT) - 3)
+    end
+    for i = 140 to 143
+        tT = SubStr(tT, Char(226) + Char(128) + Char(i), "")
+    end
+    tT = SubStr(tT, Char(10), " ")
+    tT = SubStr(tT, Char(12), " ")
+    return PiaHiddenText(tT)
+end
+
+# line ends and runs of blanks as one blank, so a phrase wrapped over two lines is still one phrase
+func SkillFlat(tLow)
+    tT = SubStr(tLow, Char(10), " ")
+    tT = SubStr(tT, Char(9), " ")
+    while SubStr(tT, "  ") > 0
+        tT = SubStr(tT, "  ", " ")
+    end
+    return tT
+end
+
+func SkillHolds(tLow, vMarks)
+    nN = Len(vMarks)
+    for i = 1 to nN
+        if SubStr(tLow, vMarks[i]) > 0
+            return vMarks[i]
+        end
+    end
+    return ""
+end
+
+func SkillIsComment(tL)
+    tT = Trim(tL)
+    return Left(tT, 1) = "#" or Left(tT, 2) = "//"
+end
+
+# a script is what runs: any text that is not a document or data
+func SkillIsScript(tName)
+    tL = Lower(tName)
+    vDoc = [".md", ".txt", ".json", ".html", ".css", ".csv", ".tsv", ".yaml", ".yml", ".toml", ".xml", ".svg", ".xsd", ".rst", "license"]
+    nN = Len(vDoc)
+    for i = 1 to nN
+        if Right(tL, Len(vDoc[i])) = vDoc[i]
+            return false
+        end
+    end
+    return true
+end
+
+# --- the folder -------------------------------------------------------------------------------
+
+# [ the files under tRoot as paths from it, the folders that lead outside it ]
+func SkillFiles(tDir, tRel, tRoot, vOut)
+    vIn = Dir(tDir)
+    nN = Len(vIn)
+    for i = 1 to nN
+        tName = vIn[i][1]
+        tPath = tName
+        if tRel != ""
+            tPath = tRel + "/" + tName
+        end
+        if DirExists(tDir + "/" + tName)
+            if StzRealPathUnder(tDir + "/" + tName, tRoot) != 1
+                vOut[2] + tPath
+            elseif tName != ".git"
+                vOut = SkillFiles(tDir + "/" + tName, tPath, tRoot, vOut)
+            end
+        else
+            vOut[1] + tPath
+        end
+    end
+    return vOut
+end
+
+func SkillTrimmed(tFolder)
+    tF = SubStr("" + tFolder, Char(92), "/")
+    while Len(tF) > 1 and Right(tF, 1) = "/"
+        tF = Left(tF, Len(tF) - 1)
+    end
+    return tF
+end
+
+func SkillFinding(tRule, tWhere, tSeverity, tMessage)
+    return [[:rule, tRule], [:subject, "agent-skill"], [:where, tWhere], [:severity, tSeverity], [:message, tMessage]]
+end

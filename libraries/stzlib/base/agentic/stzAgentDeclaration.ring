@@ -565,6 +565,14 @@ class stzAgentDeclaration from stzObject
 			@aFindings + _aPc_[_i_]
 		next
 
+		# and whether its bytes are the ones a person reviewed (RADAR-PIACHECK-GAPS-01 (d)):
+		# judged on @tText, the bytes just read, so nothing changes between check and use
+		_aPc_ = StzPiaReviewFindings(@cSource, @tText)
+		_nPc_ = len(_aPc_)
+		for _i_ = 1 to _nPc_
+			@aFindings + _aPc_[_i_]
+		next
+
 		if len(@aFindings) = 0
 			@bValid = 1
 		else
