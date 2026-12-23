@@ -1,0 +1,40 @@
+# Softanza Engine -- cameras (IM10; engine/src/camera.zig)
+#
+# Loads stz_camera.dll: Media Foundation on Windows, V4L2 on Linux, and a test camera that draws its frames on every
+# system. It vendors nothing. Its own library for the reason stz_audiodev and stz_voice are: a camera is a service of the
+# operating system, and stz_image stays portable. Bytes cross to stz_image, never a handle.
+#
+# ABSENT IS A LEGITIMATE STATE: no warning is printed, and stzCamera says so in its own words. Loading it opens nothing;
+# only StzEngineCameraOpen turns a camera on.
+#
+#   StzEngineCameraTier()                       2 Media Foundation, 1 V4L2, 0 the test camera alone
+#   StzEngineCameraRefresh() / Count()          reads the system's list again / how many it holds
+#   StzEngineCameraName(n) / Id(n)              n from 1; 0 is the test camera
+#   StzEngineCameraOpen(n, nW, nH, fFps)        a handle, or 0
+#   StzEngineCameraGrab(nH, nMs)                1 when a frame not given before came in that time
+#   StzEngineCameraFrame(nH)                    [ width, height, kind, epoch microseconds, at capture, number, missed ]
+#   StzEngineCameraFrameBytes(nH)               RGB rows from the top (kind 1), or a JPEG file (kind 2)
+#   StzEngineCameraMode(nH)                     [ width, height, frames per second ]
+#   StzEngineCameraSetting(nH, k)               [ value, automatic, least, most, can be automatic, can be locked ], or []
+#   StzEngineCameraSet(nH, k, fValue, nAuto)    k: 1 exposure in seconds, 2 gain, 3 white balance in kelvins, 4 focus
+#   StzEngineCameraClose(nH) / OpenCount() / LastError()
+
+if IsWindows()
+    $tStzCameraLib = $tEngineDir + "/zig-out/bin/stz_camera.dll"
+elseif IsLinux()
+    $tStzCameraLib = $tEngineDir + "/zig-out/lib/libstz_camera.so"
+else
+    $tStzCameraLib = $tEngineDir + "/zig-out/lib/libstz_camera.dylib"
+end
+$hStzCameraHandle = ""
+# the domain door (SOFTANZA_ONE_HOUR.md W7b): skipped when a manifest leaves it out or DENIED names it
+if not StzDomainWanted("camera")
+    $hStzCameraHandle = ""
+elseif FExists($tStzCameraLib)
+    $hStzCameraHandle = LoadLib($tStzCameraLib)
+end
+
+# Ask this before calling any StzEngineCamera* function: without the library they do not exist.
+func StzCameraEngineLoaded
+	return IsPointer($hStzCameraHandle)
+end

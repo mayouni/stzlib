@@ -28,6 +28,7 @@ const Domain = struct {
     needs_miniaudio_dec: bool = false, // miniaudio, decoders only (SN1 portable half)
     needs_miniaudio_dev: bool = false, // miniaudio, full device backends (SN1 per-OS half)
     needs_speech: bool = false, // the platform speech engine (VC1 -- SAPI on Windows)
+    needs_camera: bool = false, // the platform's cameras (IM10 -- Media Foundation on Windows, V4L2 on Linux)
     needs_rmlui: bool = false, // vendored RmlUi (G1 layout/markup) -- SEE addRmlUi
     // vendored AccessKit (G4b). HEADER ONLY: accesskit.dll is loaded at
     // runtime by name, never linked, exactly as needs_wgpu arranges for
@@ -187,6 +188,8 @@ const base_domains = [_]Domain{
     // It vendors NOTHING -- SAPI ships with the OS, so the only dependency is
     // ole32 for COM.
     .{ .name = "stz_voice", .entry = "src/stz_voice_entry.zig", .needs_ring = true, .needs_speech = true },
+    // IM10: frames from a camera. Its own DLL for the reason of the three above, and it vendors nothing.
+    .{ .name = "stz_camera", .entry = "src/stz_camera_entry.zig", .needs_ring = true, .needs_camera = true },
 };
 
 // VC1: the platform speech engine. Nothing is vendored and nothing is built --
@@ -1500,6 +1503,9 @@ pub fn build(b: *std.Build) void {
         if (dom.needs_miniaudio_dec) addMiniaudioDecode(mod, lib, b);
         if (dom.needs_miniaudio_dev) addMiniaudioDevice(mod, lib, b, target.result.os.tag);
         if (dom.needs_speech) addSpeech(lib, target.result.os.tag);
+        if (dom.needs_camera and target.result.os.tag == .windows) {
+            for ([_][]const u8{ "ole32", "mfplat", "mf", "mfreadwrite" }) |l| lib.linkSystemLibrary(l);
+        }
         if (dom.needs_boundary and target.result.os.tag == .windows) {
             for ([_][]const u8{ "userenv", "advapi32" }) |l| lib.linkSystemLibrary(l);
         }
