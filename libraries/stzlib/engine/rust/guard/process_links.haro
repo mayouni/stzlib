@@ -1,0 +1,96 @@
+# WHAT rules_left SEES THROUGH A LINK (RUST-RULESLEFT-JUNCTION-01).
+#
+# rules_left answers how many entries of a folder's tree still name a container; an uninstall is called clean when it
+# answers 0. So a rule it does not reach is a rule nobody hears of. This guard makes folders that hold junctions and
+# leaves a rule where a walk can lose it. Expected values are the count of real entries, each once:
+#   a junction is an entry; the folder it leads to and what is inside are counted once, however many ways lead there;
+#   a junction that leads back, or to nothing, does not end the walk.
+#
+# It writes under TEMP alone, gives rules to a capability name (no profile is made), revokes them and removes its folders.
+#   STZ_PROCESS_DLL=<path of stz_process.dll> haro process_links.haro      exit 0 when every line holds
+
+LoadLib(SysGet("STZ_PROCESS_DLL"))
+$tB = Char(92)
+$tCap = "cap:stz.rust.links"
+$tT = SysGet("TEMP") + $tB + "stz_rust_links"
+$nGood = 0
+$nBad = 0
+
+if DirExists($tT)
+	? "refused: " + $tT + " exists already; look at it and remove it"
+	Shutdown(2)
+end
+System("mkdir %TEMP%\stz_rust_links\out\deep")
+System("mkdir %TEMP%\stz_rust_links\link\plain")
+System("mkdir %TEMP%\stz_rust_links\loop\z")
+System("mkdir %TEMP%\stz_rust_links\dead\z")
+System("mkdir %TEMP%\stz_rust_links\two")
+System("mkdir %TEMP%\stz_rust_links\both\b_real\z")
+System("mkdir %TEMP%\stz_rust_links\gone")
+Write(Place("out/deep/f.txt"), "x")
+System("mklink /J %TEMP%\stz_rust_links\link\a_link %TEMP%\stz_rust_links\out >nul")
+System("mklink /J %TEMP%\stz_rust_links\loop\a_back %TEMP%\stz_rust_links\loop >nul")
+System("mklink /J %TEMP%\stz_rust_links\dead\a_dead %TEMP%\stz_rust_links\gone >nul")
+System("mklink /J %TEMP%\stz_rust_links\two\a %TEMP%\stz_rust_links\two >nul")
+System("mklink /J %TEMP%\stz_rust_links\two\b %TEMP%\stz_rust_links\two >nul")
+System("mklink /J %TEMP%\stz_rust_links\both\a_link %TEMP%\stz_rust_links\both\b_real >nul")
+System("rmdir %TEMP%\stz_rust_links\gone")
+for tDir in ["out", "loop/z", "dead/z", "both/b_real/z"]
+	Holds("a rule is left on " + tDir, stzengineboundarygrantpath($tCap, Place(tDir), 0), 1)
+end
+
+Walk("a junction to a folder that has the rule", "link", 0, 3, 6)
+Walk("a junction back to its own folder", "loop", 0, 1, 3)
+Walk("a junction to a folder that is gone", "dead", 0, 1, 3)
+Walk("two junctions back: no rule, and the walk ends", "two", 20000, 0, 3)
+Walk("a folder reached by a junction and by itself counts once", "both", 0, 1, 4)
+
+for tDir in ["out", "loop/z", "dead/z", "both/b_real/z"]
+	Holds("revoked from " + tDir, stzengineboundaryrevoke($tCap, Place(tDir)), 0)
+end
+Walk("after the revoke, through the junction", "link", 0, 0, 6)
+
+# rmdir takes a junction away and leaves the folder it leads to
+System("rmdir %TEMP%\stz_rust_links\link\a_link")
+System("rmdir %TEMP%\stz_rust_links\loop\a_back")
+System("rmdir %TEMP%\stz_rust_links\dead\a_dead")
+System("rmdir %TEMP%\stz_rust_links\two\a")
+System("rmdir %TEMP%\stz_rust_links\two\b")
+System("rmdir %TEMP%\stz_rust_links\both\a_link")
+System("rmdir /s /q %TEMP%\stz_rust_links")
+Holds("the folders are gone", String(DirExists($tT)), "false")
+? "process links: " + String($nGood) + " passed, " + String($nBad) + " failed"
+if $nBad > 0
+	Shutdown(1)
+end
+
+func Place(tDir)
+	tR = $tT
+	if tDir = ""
+		return tR
+	end
+	tR = tR + $tB
+	for tC in tDir
+		if tC = "/"
+			tR = tR + $tB
+		else
+			tR = tR + tC
+		end
+	end
+	return tR
+end
+
+func Holds(tWhat, xGot, xWanted)
+	if xGot = xWanted
+		$nGood = $nGood + 1
+		? "  ok   " + tWhat
+	else
+		$nBad = $nBad + 1
+		? "  FAIL " + tWhat + " -- got " + String(xGot) + ", wanted " + String(xWanted)
+	end
+end
+
+func Walk(tWhat, tDir, nMost, nRules, nEntries)
+	Holds(tWhat + ": rules", stzengineboundaryrulesleft($tCap, Place(tDir), nMost), nRules)
+	Holds(tWhat + ": entries", stzengineboundarywalked(), nEntries)
+end
