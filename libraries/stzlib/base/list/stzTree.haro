@@ -627,7 +627,7 @@ class stzTree from stzList
 			
 			nNodeContentLen2 = Len(xNodeContent)
 			for j = 1 to nNodeContentLen2
-				if pxCaseSensitive = 1
+				if StzIsTrue(pxCaseSensitive)
 					if StzIsTrue(AreBothEqualCS(xNodeContent[j], pxItem, 1))
 						nPos = j
 						exit
@@ -658,7 +658,7 @@ class stzTree from stzList
 		
 		nNodeContentLen = Len(vNodeContent)
 		for i = 1 to nNodeContentLen
-			if pxCaseSensitive = 1
+			if StzIsTrue(pxCaseSensitive)
 				if StzIsTrue(AreBothEqualCS(vNodeContent[i], pxItem, 1))
 					nPos = i
 					exit
@@ -1073,7 +1073,7 @@ class stzTree from stzList
 
 		bCaseOk = false
 		if IsNumber(pxCaseSensitive)
-			if pxCaseSensitive = 0 or pxCaseSensitive = 1
+			if StzIsFlag(pxCaseSensitive)
 				bCaseOk = true
 			end
 		end
@@ -1100,7 +1100,7 @@ class stzTree from stzList
 		end
 
 		if IsString(pxItem)
-			if pxCaseSensitive = 0
+			if not StzIsTrue(pxCaseSensitive)
 				return [ "s", StzLower(pxItem) ]
 			end
 			return [ "s", pxItem ]
@@ -1108,7 +1108,7 @@ class stzTree from stzList
 
 		if IsList(pxItem)
 			tList = @@(pxItem)
-			if pxCaseSensitive = 0
+			if not StzIsTrue(pxCaseSensitive)
 				tList = StzLower(tList)
 			end
 			return [ "l", tList ]

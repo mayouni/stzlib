@@ -170,7 +170,7 @@ class stzListFinder from stzObject
 			end
 			nFaoLen2 = Len(vtFaoContent)
 
-			if pxCaseSensitive = 0
+			if not StzIsTrue(pxCaseSensitive)
 				tFaoItem = StzLower(tFaoItem)
 
 				for iFao = 1 to nFaoLen2

@@ -99,13 +99,13 @@ class stzList from stzObject
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not (pxCaseSensitive = 0 or pxCaseSensitive = 1)
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param type! pCaseSensitive must be 1 (1) or 0 (0).")
 		end
 
 		xResult = []
 
-		if pxCaseSensitive = 1
+		if StzIsTrue(pxCaseSensitive)
 			xResult = @vContent
 
 		else
@@ -3383,12 +3383,7 @@ class stzList from stzObject
 			for kFsb = 1 to nFsbLen
 				xA = @vContent[iFsb + kFsb - 1]
 				xB = pxSubList[kFsb]
-				if not bFsbCase and IsString(xA) and IsString(xB)
-					if Lower(xA) != Lower(xB)
-						bFsbMatch = false
-						exit
-					end
-				elseif xA != xB
+				if not StzIsTrue(BothAreEqualCS(xA, xB, bFsbCase))
 					bFsbMatch = false
 					exit
 				end
@@ -9953,7 +9948,7 @@ class stzList from stzObject
 		viRes = []
 		if tMode = :equalmoves and nMoves > 1
 			for iEm = 0 to nMoves - 1
-				xP = nStart + Floor( iEm * (nEnd - nStart) / (nMoves - 1) )
+				xP = nStart + Floor(StzQuotient(iEm * (nEnd - nStart), nMoves - 1))
 				viRes + xP
 			end
 		else
@@ -12759,7 +12754,7 @@ class stzList from stzObject
 				viDoShare + 1
 			end
 		else
-			nDoN = Floor( nDoLenList / nDoLenBenef )
+			nDoN = Floor(StzQuotient(nDoLenList, nDoLenBenef))
 			for iDo = 1 to nDoLenBenef
 				viDoShare + nDoN
 			end
@@ -13999,7 +13994,7 @@ class stzList from stzObject
 					$bThese = false
 					return this.ManyAdded(pxValue.Content())
 				else
-					xOpVal = pxValue.Content()
+					xOpVal = StzOperandOf(pxValue)
 					if StzIsTrue(@IsStzNumber(pxValue))
 						xOpVal = pxValue.NumericValue()
 					end
@@ -14048,7 +14043,7 @@ class stzList from stzObject
 					$bAsObjectQ = false
 					return new stzList( this.ItemRemoved(pxValue) )
 				end
-				xOpVal = pxValue.Content()
+				xOpVal = StzOperandOf(pxValue)
 				if StzIsTrue(@IsStzNumber(pxValue))
 					xOpVal = pxValue.NumericValue()
 				end
@@ -14072,7 +14067,7 @@ class stzList from stzObject
 				if StzIsTrue(@IsStzNumber(pxValue))
 					xMulRhs = pxValue.NumericValue()
 				else
-					xMulRhs = pxValue.Content()
+					xMulRhs = StzOperandOf(pxValue)
 				end
 			end
 
@@ -14124,7 +14119,7 @@ class stzList from stzObject
 			if IsNumber(pxValue)
 				nParts = pxValue
 			elseif StzIsTrue(@IsStzObject(pxValue))
-				xDiv = pxValue.Content()
+				xDiv = StzOperandOf(pxValue)
 				if StzIsTrue(@IsStzNumber(pxValue))
 					xDiv = pxValue.NumericValue()
 				end
@@ -14142,7 +14137,7 @@ class stzList from stzObject
 			nParts = Floor(nParts)
 			vGroups = []
 			nCntLen = Len(@vContent)
-			nBase = Floor(nCntLen / nParts)
+			nBase = Floor(StzQuotient(nCntLen, nParts))
 			nRem = nCntLen % nParts
 			iCur = 1
 			for iP = 1 to nParts
@@ -14203,7 +14198,7 @@ class stzList from stzObject
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not ( pxCaseSensitive = 1 or pxCaseSensitive = 0 )
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param! pCaseSensitive must be a boolean (1 or 0).")
 		end
 
@@ -14216,7 +14211,7 @@ class stzList from stzObject
 
 		vtStr = []
 
-		if pxCaseSensitive = 1
+		if StzIsTrue(pxCaseSensitive)
 			for i = 1 to nLen
 				if IsNumber(xContent[i])
 					tItem = StzValueText(xContent[i])
@@ -14274,7 +14269,7 @@ class stzList from stzObject
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not ( pxCaseSensitive = 1 or pxCaseSensitive = 0 )
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param! pCaseSensitive must be a boolean (1 or 0).")
 		end
 
@@ -14287,7 +14282,7 @@ class stzList from stzObject
 
 		vtStr = []
 
-		if pxCaseSensitive = 1
+		if StzIsTrue(pxCaseSensitive)
 			for i = 1 to nLen
 				if IsNumber(xContent[i])
 					tItem = StzValueText(xContent[i])
@@ -14316,15 +14311,15 @@ class stzList from stzObject
 		end
 
 		vtSeen = [ vtStr[1] ]
-		viPos = [ [] ]
+		xPos = [ [] ]
 
 		for i = 1 to nLen
 			xN = StzFindFirst(vtSeen, vtStr[i])
 			if xN = 0
 				vtSeen + vtStr[i]
-				viPos + [ i ]
+				xPos + [ i ]
 			else
-				viPos[ xN ] + i
+				xPos[ xN ] + i
 			end
 		end
 
@@ -14332,9 +14327,9 @@ class stzList from stzObject
 		nLen = Len(vtSeen)
 
 		for i = 1 to nLen
-			Del(viPos[i], 1)
-			if Len(viPos[i]) > 0
-				xResult + [ xContent[viPos[i][1]], viPos[i] ]
+			Del(xPos[i], 1)
+			if Len(xPos[i]) > 0
+				xResult + [ xContent[xPos[i][1]], xPos[i] ]
 			end
 		end
 
@@ -14346,7 +14341,7 @@ class stzList from stzObject
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not ( pxCaseSensitive = 1 or pxCaseSensitive = 0 )
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param! pCaseSensitive must be a boolean (1 or 0).")
 		end
 
@@ -14359,7 +14354,7 @@ class stzList from stzObject
 
 		vtStr = []
 
-		if pxCaseSensitive = 1
+		if StzIsTrue(pxCaseSensitive)
 			for i = 1 to nLen
 				if IsNumber(xContent[i])
 					tItem = StzValueText(xContent[i])
@@ -14418,7 +14413,7 @@ class stzList from stzObject
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not ( pxCaseSensitive = 1 or pxCaseSensitive = 0 )
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param! pCaseSensitive must be a boolean (1 or 0).")
 		end
 
@@ -14431,7 +14426,7 @@ class stzList from stzObject
 
 		vtStr = []
 
-		if pxCaseSensitive = 1
+		if StzIsTrue(pxCaseSensitive)
 			for i = 1 to nLen
 				if IsNumber(xContent[i])
 					tItem = StzValueText(xContent[i])
@@ -14479,7 +14474,7 @@ class stzList from stzObject
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not ( pxCaseSensitive = 1 or pxCaseSensitive = 0 )
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param! pCaseSensitive must be a boolean (1 or 0).")
 		end
 
@@ -14492,7 +14487,7 @@ class stzList from stzObject
 
 		vtStr = []
 
-		if pxCaseSensitive = 1
+		if StzIsTrue(pxCaseSensitive)
 			for i = 1 to nLen
 				if IsNumber(xContent[i])
 					tItem = StzValueText(xContent[i])
@@ -14549,7 +14544,7 @@ class stzList from stzObject
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not ( pxCaseSensitive = 1 or pxCaseSensitive = 0 )
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param! pCaseSensitive must be a boolean (1 or 0).")
 		end
 
@@ -14605,7 +14600,7 @@ class stzList from stzObject
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not ( pxCaseSensitive = 1 or pxCaseSensitive = 0 )
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param! pCaseSensitive must be a boolean (1 or 0).")
 		end
 
@@ -14618,7 +14613,7 @@ class stzList from stzObject
 
 		vtStr = []
 
-		if pxCaseSensitive = 1
+		if StzIsTrue(pxCaseSensitive)
 			for i = 1 to nLen
 				if IsNumber(xContent[i])
 					tItem = StzValueText(xContent[i])
@@ -14696,7 +14691,7 @@ class stzList from stzObject
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not ( pxCaseSensitive = 1 or pxCaseSensitive = 0 )
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param! pCaseSensitive must be a boolean (1 or 0).")
 		end
 
@@ -14709,7 +14704,7 @@ class stzList from stzObject
 
 		vtStr = []
 
-		if pxCaseSensitive = 1
+		if StzIsTrue(pxCaseSensitive)
 			for i = 1 to nLen
 				if IsNumber(xContent[i])
 					tItem = StzValueText(xContent[i])
@@ -14793,13 +14788,13 @@ class stzList from stzObject
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not ( pxCaseSensitive = 1 or pxCaseSensitive = 0 )
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param! pCaseSensitive must be a boolean (1 or 0).")
 		end
 
 		xList = @vContent
 
-		if pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			xList = this.Lowercased()
 		end
 
@@ -15159,7 +15154,7 @@ class stzList from stzObject
 			return 0
 		end
 
-		if pxCaseSensitive = 1
+		if StzIsTrue(pxCaseSensitive)
 			return this.HasSameContentAs(pxOtherList)
 		end
 
@@ -15347,7 +15342,7 @@ class stzList from stzObject
 		end
 
 		xList = @vContent
-		if pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			xList = this.Lowercased()
 		end
 

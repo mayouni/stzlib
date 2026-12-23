@@ -583,7 +583,7 @@ class stzListReplacer from stzObject
 	end
 	#-- value equality honoring case-sensitivity (UTF-8 safe via the engine)
 	def _RpEq(pxA, pxB, pxCaseSensitive)
-		if IsString(pxA) and IsString(pxB) and pxCaseSensitive = 0
+		if IsString(pxA) and IsString(pxB) and not StzIsTrue(pxCaseSensitive)
 			return StzLower(pxA) = StzLower(pxB)
 		end
 		return pxA = pxB

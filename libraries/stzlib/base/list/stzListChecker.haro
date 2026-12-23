@@ -570,7 +570,7 @@ class stzListChecker from stzObject
 		if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
-		if IsNumber(pxCaseSensitive) and pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			nCicCs = 0
 		end
 

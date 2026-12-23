@@ -461,7 +461,7 @@ class stzStringReplacer from stzObject
 			return
 		end
 
-		if pxCaseSensitive = 1
+		if StzIsTrue(pxCaseSensitive)
 			xH = @oString.Engine()
 			xR = StzEngineStringRemoveNth(xH, ptSubStr, pxN - 1)
 			xC = StzEngineStringData(xR)

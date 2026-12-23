@@ -19448,7 +19448,7 @@ end
 				for c = 1 to nCols
 					xH + [ xNames[c], xRw[c] ]
 				end
-				if call pxCondition(xH)
+				if StzIsTrue(call pxCondition(xH))
 					xKeep + r
 				end
 			end

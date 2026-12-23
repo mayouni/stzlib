@@ -213,7 +213,7 @@ class stzCache from stzObject
 		for iLine = 1 to nLines
 			xFields = this._SplitCacheLine(xLines[iLine])
 			if ring_len(xFields) >= 3
-				if StrCmp(xFields[1], "" + pxFunc) = 0 and StrCmp(xFields[2], "" + pxParamValues) = 0
+				if StrCmp(xFields[1], StzTextOf(pxFunc)) = 0 and StrCmp(xFields[2], StzTextOf(pxParamValues)) = 0
 					return iLine
 				end
 			end
@@ -338,7 +338,7 @@ class stzCache from stzObject
 					if iItem > 1
 						tText += ","
 					end
-					tText += xPart[iItem]
+					tText += StzTextOf(xPart[iItem])
 				end
 				xPart = tText
 			elseif IsObject(xPart)
@@ -348,7 +348,7 @@ class stzCache from stzObject
 			if iPart > 1
 				tLine += "|"
 			end
-			tLine += this._EscapeCacheField("" + xPart)
+			tLine += this._EscapeCacheField(StzTextOf(xPart))
 		end
 		return tLine
 	end

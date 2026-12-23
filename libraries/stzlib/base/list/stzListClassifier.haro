@@ -303,7 +303,7 @@ class stzListClassifier from stzObject
 		xPartContent = this.Content()
 		nPartLen = Len(xPartContent)
 		xPartResult = []
-		nPartGroupSize = Ceil(nPartLen / xN)
+		nPartGroupSize = Ceil(StzQuotient(nPartLen, xN))
 		nPartStart = 1
 		for iPart = 1 to xN
 			xPartGroup = []

@@ -8,12 +8,12 @@
 
 # Split function
 
-func StkSplitCS(tStr, tSubStr, bCase)
+func StkSplitCS(tStr, tSubStr, xCase)
 	if tSubStr = "" return [tStr] end
 
 	tWork = tStr
 	tSep = tSubStr
-	if not bCase
+	if not StkIsOn(xCase)
 		tWork = Lower(tStr)
 		tSep = Lower(tSubStr)
 	end
@@ -99,11 +99,11 @@ class stzCoreString from stzCoreObject
 		end
 	#-- FINDING
 
-	def FindFirstCS(xSubstr, bCase)
+	def FindFirstCS(xSubstr, xCase)
 		if xSubstr = ""
 			return 0
 		end
-		if bCase
+		if StkIsOn(xCase)
 			nPos = StkEngineStringIndexOf(@hEngine, xSubstr)
 			if nPos >= 0 return nPos + 1 end
 			return 0
@@ -121,13 +121,13 @@ class stzCoreString from stzCoreObject
 	end
 	#--
 
-	def FindLastCS(tSub, bCase)
+	def FindLastCS(tSub, xCase)
 		if tSub = ""
 			return 0
 		end
 		tContent = this.Content()
 		tNeedle = tSub
-		if not bCase
+		if not StkIsOn(xCase)
 			tContent = Lower(tContent)
 			tNeedle = Lower(tSub)
 		end
@@ -151,14 +151,14 @@ class stzCoreString from stzCoreObject
 	end
 	#--
 
-	def FindCS(tSub, bCase)
+	def FindCS(tSub, xCase)
 		if tSub = ""
 			return [0]
 		end
 
 		tContent = this.Content()
 		tNeedle = tSub
-		if not bCase
+		if not StkIsOn(xCase)
 			tContent = Lower(tContent)
 			tNeedle = Lower(tSub)
 		end
@@ -176,8 +176,8 @@ class stzCoreString from stzCoreObject
 		end
 		return viResult
 	end
-		def FindAllCS(xSubstr, bCase)
-			return this.FindCS(xSubstr, bCase)
+		def FindAllCS(xSubstr, xCase)
+			return this.FindCS(xSubstr, xCase)
 		end
 	def Find(xSubstr)
 		return this.FindCS(xSubstr, true)
@@ -187,11 +187,11 @@ class stzCoreString from stzCoreObject
 		end
 	#--
 
-	def FindNthCS(xN, xSubstr, bCase)
+	def FindNthCS(xN, xSubstr, xCase)
 		if xN < 0 or xSubstr = ""
 			return 0
 		end
-		viAll = this.FindCS(xSubstr, bCase)
+		viAll = this.FindCS(xSubstr, xCase)
 		if xN <= Len(viAll) return viAll[xN] end
 		return 0
 	end
@@ -209,8 +209,8 @@ class stzCoreString from stzCoreObject
 	end
 	#== REPLACING
 
-	def ReplaceCS(xSubstr1, xSubstr2, bCase)
-		tResult = StkReplaceCS(this.Content(), xSubstr1, xSubstr2, bCase)
+	def ReplaceCS(xSubstr1, xSubstr2, xCase)
+		tResult = StkReplaceCS(this.Content(), xSubstr1, xSubstr2, xCase)
 		this.Update(tResult)
 	end
 	def Replace(xSubstr1, xSubstr2)
@@ -227,8 +227,8 @@ class stzCoreString from stzCoreObject
 	end
 	#== REMOVING
 
-	def RemoveCS(xSubstr, bCase)
-		this.ReplaceCS(xSubstr, "", bCase)
+	def RemoveCS(xSubstr, xCase)
+		this.ReplaceCS(xSubstr, "", xCase)
 	end
 	def Remove(xSubstr)
 		this.Replace(xSubstr, "")
@@ -244,8 +244,8 @@ class stzCoreString from stzCoreObject
 	end
 	#== SPLITTING
 
-	def SplitCS(tSubStr, bCase)
-		vtResult = StkSplitCS(this.Content(), tSubStr, bCase)
+	def SplitCS(tSubStr, xCase)
+		vtResult = StkSplitCS(this.Content(), tSubStr, xCase)
 		return vtResult
 	end
 	def Split(xSubstr)
@@ -263,11 +263,11 @@ class stzCoreString from stzCoreObject
 	end
 	#--
 
-	def ContainsCS(xSubstr, bCase)
+	def ContainsCS(xSubstr, xCase)
 		if xSubstr = ""
 			return false
 		end
-		if bCase
+		if StkIsOn(xCase)
 			return StkEngineStringContains(@hEngine, xSubstr) = 1
 		end
 		return SubStr(Lower(this.Content()), Lower(xSubstr)) > 0
@@ -280,11 +280,11 @@ class stzCoreString from stzCoreObject
 	end
 	#==
 
-	def StartsWithCS(xSubstr, bCase)
+	def StartsWithCS(xSubstr, xCase)
 		if xSubstr = ""
 			return false
 		end
-		if bCase
+		if StkIsOn(xCase)
 			return Left(this.Content(), Len(xSubstr)) = xSubstr
 		end
 		return Left(Lower(this.Content()), Len(xSubstr)) = Lower(xSubstr)
@@ -297,11 +297,11 @@ class stzCoreString from stzCoreObject
 	end
 	#--
 
-	def EndsWithCS(xSubstr, bCase)
+	def EndsWithCS(xSubstr, xCase)
 		if xSubstr = ""
 			return false
 		end
-		if bCase
+		if StkIsOn(xCase)
 			return Right(this.Content(), Len(xSubstr)) = xSubstr
 		end
 		return Right(Lower(this.Content()), Len(xSubstr)) = Lower(xSubstr)

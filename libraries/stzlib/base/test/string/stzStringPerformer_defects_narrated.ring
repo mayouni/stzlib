@@ -521,7 +521,7 @@ Scenario("CONTROL: the canary can be set -- a Ring eval inside a function reache
 	RunCanaryControl()
 	Then("the control sets the canary to 1, so a 0 later is a finding and not a blind instrument", $gnCanary, 1)
 	$gnCanary = 0
-	gcSrc = read("../../string/stzStringPerformer.ring")
+	gcSrc = read("../../string/stzStringPerformer.haro")
 	gnHasEval = substr(gcSrc, "eval(")
 	Then("the class source holds no eval( anywhere", gnHasEval, 0)
 	gnHasEvalSp = substr(gcSrc, "eval (")

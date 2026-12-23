@@ -486,7 +486,7 @@ class stzListSplits from stzObject
 		xN = Floor(xN)
 		xSrc = @oList.Content()
 		xSndResult = []
-		nBase = Floor(nSndLen / xN)
+		nBase = Floor(StzQuotient(nSndLen, xN))
 		nRem = nSndLen % xN
 		iCur = 1
 		for iSp = 1 to xN

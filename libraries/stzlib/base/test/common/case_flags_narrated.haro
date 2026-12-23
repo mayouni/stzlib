@@ -1,0 +1,326 @@
+# A FLAG IS 1 OR 0, OR true OR false: THE ANSWER IS THE SAME. Run from inside test/common on haro.exe:
+#   STZ_ENGINE_DIR=<engine> haro case_flags_narrated.haro
+#
+# Haro keeps a boolean apart from a number, so a method that compared its case flag with 1 stopped when a .haro caller
+# wrote true, and one method, ContainsItemCS, took false for "not given" and answered as if case mattered. Every method
+# below that had such a comparison is called four ways: 1 and true must agree, and 0 and false must agree. A stop counts
+# as an answer that differs, and a method that stops on both is reported as a failure too.
+# The second half holds what was found beside it: a text sought in a list, the text between two marks that are absent,
+# and an object that stands for a number beside an operator.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func CfTrim(ptMethod, pxFlag)
+	oL = new stzList([ "a", "A", "x", "A", "a" ])
+	oT = new stzListTrimmer(oL)
+	if ptMethod = "TrimItemFromLeftCS"
+		oT.TrimItemFromLeftCS("a", pxFlag)
+	else
+		oT.TrimItemFromRightCS("a", pxFlag)
+	end
+	return oT.Content()
+end
+
+func CfCall(pnCase, pxFlag)
+	if pnCase = 1
+		return new stzList([ "a", "B", "b", "A", "a" ]).ContentCS(pxFlag)
+	end
+	if pnCase = 2
+		return new stzList([ "a", "B", "b", "A", "a" ]).DuplicatesCS(pxFlag)
+	end
+	if pnCase = 3
+		return new stzList([ "a", "B", "b", "A", "a" ]).DuplicatesCSZ(pxFlag)
+	end
+	if pnCase = 4
+		return new stzList([ "a", "B", "b", "A", "a" ]).DuplicatesCSXTZ(pxFlag)
+	end
+	if pnCase = 5
+		return new stzList([ "a", "B", "b", "A", "a" ]).FindDuplicatesCS(pxFlag)
+	end
+	if pnCase = 6
+		return new stzList([ "a", "B", "b", "A", "a" ]).FindDuplicatesCSXT(pxFlag)
+	end
+	if pnCase = 7
+		return new stzList([ "a", "A" ]).ContainsNoDuplicatesCS(pxFlag)
+	end
+	if pnCase = 8
+		return new stzList([ "a", "B", "b", "A", "a" ]).NonDuplicatedItemsCS(pxFlag)
+	end
+	if pnCase = 9
+		return new stzList([ "a", "B", "b", "A", "a" ]).FindNonDuplicatedItemsCS(pxFlag)
+	end
+	if pnCase = 10
+		return new stzList([ "a", "B", "b", "A", "a" ]).FindItemsCS(pxFlag)
+	end
+	if pnCase = 11
+		return new stzList([ "a", "B", "b", "A", "a" ]).NumberOfOccurrenceOfItemsCS(pxFlag)
+	end
+	if pnCase = 12
+		return new stzList([ "a", "B", "b", "A", "a" ]).HasSameContentCS([ "A", "b", "b", "a", "a" ], pxFlag)
+	end
+	if pnCase = 13
+		return new stzList([ "a", "B", "b", "A", "a" ]).FindCS("b", pxFlag)
+	end
+	if pnCase = 14
+		return new stzListChecker(new stzList([ "a", "b" ])).ContainsItemCS("A", pxFlag)
+	end
+	if pnCase = 15
+		return new stzListFinder(new stzList([ "a", "b", "A" ])).FindAllOccurrencesCS("A", pxFlag)
+	end
+	if pnCase = 16
+		return new stzListFlattener(new stzList([ "a", "A", "x", "b", "B" ])).RepeatedLeadingItemsCS(pxFlag)
+	end
+	if pnCase = 17
+		return new stzListFlattener(new stzList([ "a", "A", "x", "b", "B" ])).RepeatedTrailingItemsCS(pxFlag)
+	end
+	if pnCase = 18
+		return AreBothEqualCS("a", "A", pxFlag)
+	end
+	if pnCase = 19
+		return AreEqualCS([ "a", "A", "a" ], pxFlag)
+	end
+	if pnCase = 20
+		return @FindAllCS_NbrOrStr([ "a", "A" ], "a", pxFlag)
+	end
+	if pnCase = 21
+		return @FindNthOccurrenceCS([ "a", "A" ], 2, "a", pxFlag)
+	end
+	if pnCase = 22
+		return @FindNthSTCS([ "b", "A" ], 1, "a", 1, pxFlag)
+	end
+	if pnCase = 23
+		return StzContainsCS([ "a", "b" ], "B", pxFlag)
+	end
+	if pnCase = 24
+		return StzFindAllCS("b", [ "a", "B", "b" ], pxFlag)
+	end
+	if pnCase = 25
+		return new stzListOfLists([ [ "a", "b" ], [ "A", "c" ] ]).IndexCS(pxFlag)
+	end
+	if pnCase = 26
+		return new stzListOfLists([ [ "a", "b" ], [ "A", "c" ] ]).IndexCSXT(pxFlag)
+	end
+	if pnCase = 27
+		return CfTrim("TrimItemFromLeftCS", pxFlag)
+	end
+	if pnCase = 28
+		return CfTrim("TrimItemFromRightCS", pxFlag)
+	end
+	if pnCase = 29
+		return new stzString("abAB ab").DuplicatesCS(pxFlag)
+	end
+	if pnCase = 30
+		return new stzString("aBbA").SubStringsCS(pxFlag)
+	end
+	if pnCase = 31
+		return new stzString("aBbA aab").FindNthOccurrenceCS(2, "b", pxFlag)
+	end
+	if pnCase = 32
+		return new stzString("aBbA aab").FindSubStringCS("b", pxFlag)
+	end
+	if pnCase = 33
+		return new stzString("aBbA aab").FindOccurrencesCS("b", pxFlag)
+	end
+	if pnCase = 34
+		return new stzString("aBbA aab").FindNextSTCS("b", 1, pxFlag)
+	end
+	if pnCase = 35
+		return new stzString("aBbA aab").BeginsWithOneOfTheseCS([ "x", "A" ], pxFlag)
+	end
+	if pnCase = 36
+		return new stzString("aBbA aab").EndsWithOneOfTheseCS([ "x", "B" ], pxFlag)
+	end
+	if pnCase = 37
+		return new stzString("aBbA aab").HasThisTrailingCharCS("B", pxFlag)
+	end
+	if pnCase = 38
+		return new stzString("aBbA aab").HasThisLeadingCharCS("A", pxFlag)
+	end
+	if pnCase = 39
+		return new stzString("aab").LeadingCharIsCS("A", pxFlag)
+	end
+	if pnCase = 40
+		return new stzString("abb").TrailingCharIsCS("B", pxFlag)
+	end
+	if pnCase = 41
+		return new stzString("aBbA aab").ContainsEachCS([ "ab", "AA" ], pxFlag)
+	end
+	if pnCase = 42
+		return new stzString("aBbA aab").UnicodeCompareWithCS("ABBA AAB", pxFlag)
+	end
+	if pnCase = 43
+		return new stzString("aBbA aab").SplitAroundCS("BB", pxFlag)
+	end
+	if pnCase = 44
+		return new stzString("aBbA aab").FindDupSecutiveCharsCS(pxFlag)
+	end
+	if pnCase = 45
+		return new stzString("aBbA aab").FindDupSecutiveSubStringCS("b", pxFlag)
+	end
+	if pnCase = 46
+		return new stzString("abAB").IsMultipleOfCS("ab", pxFlag)
+	end
+	StzRaise("no such case")
+end
+
+# The answer as text, or the reason it stopped
+func CfSaid(pnCase, pxFlag)
+	try
+		return @@(CfCall(pnCase, pxFlag))
+	catch
+		return "STOPPED: " + Left(cCatchError, 120)
+	end
+end
+
+func CfCheck(pnCase, ptName)
+	tOne = CfSaid(pnCase, 1)
+	tNil = CfSaid(pnCase, 0)
+	Then(ptName + ": it answers", Left(tOne, 8) != "STOPPED:" and Left(tNil, 8) != "STOPPED:", true)
+	Then(ptName + ": true is 1", CfSaid(pnCase, true), tOne)
+	Then(ptName + ": false is 0", CfSaid(pnCase, false), tNil)
+	if tOne = tNil
+		? "      note: " + ptName + ": the two flags give one answer here: " + Left(tOne, 90)
+	end
+end
+
+vtNames = [
+	"stzList.ContentCS",
+	"stzList.DuplicatesCS",
+	"stzList.DuplicatesCSZ",
+	"stzList.DuplicatesCSXTZ",
+	"stzList.FindDuplicatesCS",
+	"stzList.FindDuplicatesCSXT",
+	"stzList.ContainsNoDuplicatesCS",
+	"stzList.NonDuplicatedItemsCS",
+	"stzList.FindNonDuplicatedItemsCS",
+	"stzList.FindItemsCS",
+	"stzList.NumberOfOccurrenceOfItemsCS",
+	"stzList.HasSameContentCS",
+	"stzList.FindCS",
+	"stzListChecker.ContainsItemCS",
+	"stzListFinder.FindAllOccurrencesCS",
+	"stzListFlattener.RepeatedLeadingItemsCS",
+	"stzListFlattener.RepeatedTrailingItemsCS",
+	"AreBothEqualCS",
+	"AreEqualCS",
+	"@FindAllCS_NbrOrStr",
+	"@FindNthOccurrenceCS",
+	"@FindNthSTCS",
+	"StzContainsCS on a list",
+	"StzFindAllCS on a list",
+	"stzListOfLists.IndexCS",
+	"stzListOfLists.IndexCSXT",
+	"stzListTrimmer.TrimItemFromLeftCS",
+	"stzListTrimmer.TrimItemFromRightCS",
+	"stzString.DuplicatesCS",
+	"stzString.SubStringsCS",
+	"stzString.FindNthOccurrenceCS",
+	"stzString.FindSubStringCS",
+	"stzString.FindOccurrencesCS",
+	"stzString.FindNextSTCS",
+	"stzString.BeginsWithOneOfTheseCS",
+	"stzString.EndsWithOneOfTheseCS",
+	"stzString.HasThisTrailingCharCS",
+	"stzString.HasThisLeadingCharCS",
+	"stzString.LeadingCharIsCS",
+	"stzString.TrailingCharIsCS",
+	"stzString.ContainsEachCS",
+	"stzString.UnicodeCompareWithCS",
+	"stzString.SplitAroundCS",
+	"stzString.FindDupSecutiveCharsCS",
+	"stzString.FindDupSecutiveSubStringCS",
+	"stzString.IsMultipleOfCS" ]
+
+Scenario("The case flag as a number and as a boolean")
+	Given("one call per method, on data where case matters")
+	for i = 1 to Len(vtNames)
+		CfCheck(i, vtNames[i])
+	end
+EndScenario()
+
+Scenario("A text sought in a list")
+	Then("StzFindAll finds both places", @@(StzFindAll("b", [ "a", "b", "b" ])), "[ 2, 3 ]")
+	Then("an absent text answers nothing", @@(StzFindAll("z", [ "a", "b" ])), "[ ]")
+	Then("StzContains on a list", @@(StzContains([ "a", "b" ], "b")), "1")
+	Then("an absent item is not contained", @@(StzContains([ "a", "b" ], "z")), "0")
+EndScenario()
+
+Scenario("Finding the second, the third, and a run of items")
+	xL = [ 7, "a", "A", 7, "a" ]
+	Then("every place of a text", @@(@FindAllCS_NbrOrStr(xL, "a", true)), "[ 2, 5 ]")
+	Then("every place, case ignored, whatever the case asked for", @@(@FindAllCS_NbrOrStr(xL, "A", false)), "[ 2, 3, 5 ]")
+	Then("every place of a number", @@(@FindAllCS_NbrOrStr(xL, 7, true)), "[ 1, 4 ]")
+	Then("the second", @@(@FindNthOccurrenceCS(xL, 2, "a", true)), "5")
+	Then("there is no third", @@(@FindNthOccurrenceCS(xL, 3, "a", true)), "0")
+	Then("the first from position 3", @@(@FindNthSTCS(xL, 1, "a", 3, true)), "5")
+	Then("the second from position 2, case ignored", @@(@FindNthSTCS(xL, 2, "a", 2, false)), "3")
+	Then("none from there", @@(@FindNthSTCS(xL, 2, "a", 3, true)), "0")
+	Then("a run of items among numbers and texts", @@(new stzList(xL).FindSubList([ 7, "a" ])), "[ 1, 4 ]")
+	Then("a run that is absent", @@(new stzList(xL).FindSubList([ "a", 7 ])), "[ ]")
+	Then("a whole number and a decimal of one value are equal", StzIsTrue(AreBothEqual(2, 2.0)), true)
+EndScenario()
+
+Scenario("Dividing a list into parts that do not come out even")
+	Then("seven items in three", @@(Q([ 1, 2, 3, 4, 5, 6, 7 ]) / 3), "[ [ 1, 2, 3 ], [ 4, 5 ], [ 6, 7 ] ]")
+	Then("the same through the splits", @@(new stzListSplits(new stzList([ 1, 2, 3, 4, 5, 6, 7 ])).SplittedToNParts(3)), "[ [ 1, 2, 3 ], [ 4, 5 ], [ 6, 7 ] ]")
+	Then("in groups of one size", @@(new stzListClassifier(new stzList([ 1, 2, 3, 4, 5, 6, 7 ])).Partition(3)), "[ [ 1, 2, 3 ], [ 4, 5, 6 ], [ 7 ] ]")
+EndScenario()
+
+# A predicate as an older file writes it: it answers 1 or 0, not true or false
+func CfIsLong(pxItem)
+	if Len(pxItem) > 1
+		return 1
+	end
+	return 0
+end
+
+Scenario("A condition function may answer 1 or 0")
+	oW = new stzList([ "ab", "c", "de" ])
+	Then("FindWF", @@(oW.FindWF("CfIsLong")), "[ 1, 3 ]")
+	Then("ItemsWF", @@(oW.ItemsWF("CfIsLong")), '[ "ab", "de" ]')
+	Then("lists kept by a condition", @@(new stzListOfLists([ [ 1, 2 ], [ 3 ] ]).PositionsW("CfIsLong")), "[ 1 ]")
+EndScenario()
+
+Scenario("The text functions take both kinds of flag")
+	Then("StzReplaceCS", StzReplaceCS("aA", "a", "x", 0) + StzReplaceCS("aA", "a", "x", false) + StzReplaceCS("aA", "a", "x", 1) + StzReplaceCS("aA", "a", "x", true), "xxxxxAxA")
+	Then("StzSplitCS", @@([ StzSplitCS("1a2A3", "a", 0), StzSplitCS("1a2A3", "a", false) ]), '[ [ "1", "2", "3" ], [ "1", "2", "3" ] ]')
+	Then("StzStartsWithCS", @@([ StzIsTrue(StzStartsWithCS("Ab", "a", 0)), StzIsTrue(StzStartsWithCS("Ab", "a", false)), StzIsTrue(StzStartsWithCS("Ab", "a", 1)) ]), @@([ true, true, false ]))
+	Then("StzEndsWithCS", @@([ StzIsTrue(StzEndsWithCS("aB", "b", 0)), StzIsTrue(StzEndsWithCS("aB", "b", false)), StzIsTrue(StzEndsWithCS("aB", "b", 1)) ]), @@([ true, true, false ]))
+EndScenario()
+
+Scenario("The text between two marks")
+	Given("the text a(b)c(d)")
+	oB = new stzStringBounder(new stzString("a(b)c(d)"))
+	Then("the first", oB.FirstBetween("(", ")"), "b")
+	Then("the last", oB.LastBetween("(", ")"), "d")
+	Then("the second", oB.NthBetween(2, "(", ")"), "d")
+	Then("absent marks give the empty text, first", oB.FirstBetween("[", "]"), "")
+	Then("absent marks give the empty text, last", oB.LastBetween("[", "]"), "")
+	Then("there is no third", oB.NthBetween(3, "(", ")"), "")
+EndScenario()
+
+Scenario("An object that stands for a number beside an operator")
+	oYes = TrueObject()
+	oNo = AFalseObject()
+	Then("a list times the true object is the list once", @@((Q([ "A", "B" ]) * oYes).Content()), '[ "A", "B" ]')
+	Then("times the false object it is empty", @@((Q([ "A", "B" ]) * oNo).Content()), "[ ]")
+	Then("divided by the true object it is one part", @@((Q([ 1, 2 ]) / oYes).Content()), "[ [ 1, 2 ] ]")
+	Then("the true object added is the number 1", @@((Q([ 5 ]) + oYes).Content()), "[ 5, 1 ]")
+	Then("the true object removed is the number 1", @@((Q([ 5, 1 ]) - oYes).Content()), "[ 5 ]")
+	Then("a text plus the true object ends in 1", (Q("AB") + oYes).Content(), "AB1")
+EndScenario()
+
+Scenario("Positions may hold anything")
+	Then("a text among the positions is kept as given", @@(new stzOccurrences([ "x", 1 ], "ab", "abab").Occurrences()), '[ "x", 1 ]')
+	Then("and skipped when cutting", new stzOccurrences([ "x", 1 ], "ab", "abab").Removed(), "ab")
+EndScenario()
+
+Scenario("Positions read from the engine are whole numbers")
+	viP = new stzString("aBcD").FindCharsW("isUppercase(@char)")
+	Then("the capitals", @@(viP), "[ 2, 4 ]")
+	Then("each is a whole number", Type(viP[1]), "NUMBER")
+	Then("results for the capitals only", @@(new stzStringPerformer("aBcD").YieldW("isUppercase(@char)", "lower(@char)")), '[ "b", "d" ]')
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

@@ -715,7 +715,7 @@ class stzListOfLists from stzList
 		xPwLists = this.ListOfLists()
 		nPwLen = Len(xPwLists)
 		for i = 1 to nPwLen
-			if call pxCondition(xPwLists[i])
+			if StzIsTrue(call pxCondition(xPwLists[i]))
 				xResult + i
 			end
 		end
@@ -774,7 +774,7 @@ class stzListOfLists from stzList
 		xLwLists = this.ListOfLists()
 		nLwLen = Len(xLwLists)
 		for i = 1 to nLwLen
-			if call pxCondition(xLwLists[i])
+			if StzIsTrue(call pxCondition(xLwLists[i]))
 				xResult + xLwLists[i]
 			end
 		end
@@ -3201,13 +3201,13 @@ class stzListOfLists from stzList
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not ( IsNumber(pxCaseSensitive) and (pxCaseSensitive = 0 or pxCaseSensitive = 1) )
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param type! pCaseSensitive must be 1 or FALSE.")
 		end
 
 		xIxLists = @vContent
 
-		if pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			xIxLists = this.Lowercased()
 		end
 
@@ -3297,13 +3297,13 @@ class stzListOfLists from stzList
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not ( IsNumber(pxCaseSensitive) and (pxCaseSensitive = 0 or pxCaseSensitive = 1) )
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param type! pCaseSensitive must be 1 or FALSE.")
 		end
 
 		xIxxLists = @vContent
 
-		if pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			xIxxLists = this.Lowercased()
 		end
 
@@ -5769,18 +5769,18 @@ class stzListOfLists from stzList
 
 	# Removes several columns at once, in place.
 	#
-	#   _anColNumbers_   the column positions to remove
-	#   returns          nothing; the content changes
-	#   see              RemoveCol
-	def RemoveCols(viColNumbers)
+	#   xColNumbers   the column positions to remove, or [ :At, positions ]
+	#   returns       nothing; the content changes
+	#   see           RemoveCol
+	def RemoveCols(xColNumbers)
 		if StzIsTrue(CheckingParams())
-			if IsList(viColNumbers) and Len(viColNumbers) = 2 and IsString(viColNumbers[1]) and
-			   ( StzLower(viColNumbers[1]) = "at" or StzLower(viColNumbers[1]) = "atposition" or
-			     StzLower(viColNumbers[1]) = "atpositions" )
-				viColNumbers = viColNumbers[2]
+			if IsList(xColNumbers) and Len(xColNumbers) = 2 and IsString(xColNumbers[1]) and
+			   ( StzLower(xColNumbers[1]) = "at" or StzLower(xColNumbers[1]) = "atposition" or
+			     StzLower(xColNumbers[1]) = "atpositions" )
+				xColNumbers = xColNumbers[2]
 			end
 
-			if not ( IsList(viColNumbers) and StzIsTrue(@IsListOfNumbers(viColNumbers)) )
+			if not ( IsList(xColNumbers) and StzIsTrue(@IsListOfNumbers(xColNumbers)) )
 				StzRaise("Incorrect param type! anColNumbers must be a list of numbers.")
 			end
 		end
@@ -5788,13 +5788,13 @@ class stzListOfLists from stzList
 		xRcsContent = this.Content()
 		nRcsLen = Len(xRcsContent)
 
-		oChain = new stzList(viColNumbers)
+		oChain = new stzList(xColNumbers)
 
-		viColNumbers = oChain.Sorted()
-		nRcsLenCols = Len(viColNumbers)
+		xColNumbers = oChain.Sorted()
+		nRcsLenCols = Len(xColNumbers)
 
 		for iRcs = nRcsLenCols to 1 step -1
-			nRcsN = viColNumbers[iRcs]
+			nRcsN = xColNumbers[iRcs]
 			for iJRcs = 1 to nRcsLen
 				nRcsInner = Len(xRcsContent[iJRcs])
 				if nRcsN <= nRcsInner
@@ -5808,8 +5808,8 @@ class stzListOfLists from stzList
 
 		#< @FunctionFluentForm
 
-		def RemoveColsQ(viColNumbers)
-			this.RemoveCols(viColNumbers)
+		def RemoveColsQ(xColNumbers)
+			this.RemoveCols(xColNumbers)
 			return this
 		end
 		# Removes several columns at once, in place.
@@ -5819,8 +5819,8 @@ class stzListOfLists from stzList
 		#   see              RemoveCol
 		#>
 		#< @FunctionAlternativeForms
-		def RemoveTheseCols(viColNumbers)
-			this.RemoveCols(viColNumbers)
+		def RemoveTheseCols(xColNumbers)
+			this.RemoveCols(xColNumbers)
 		end
 			# Removes several columns and returns the object.
 			#
@@ -5828,16 +5828,16 @@ class stzListOfLists from stzList
 			#   returns          the object itself
 			#   note             a misspelling of RemoveTheseColsQ, kept as an alias
 			#   see              RemoveCol
-			def RemoveTheseColqQ(viColNumbers)
-				return this.RemoveColsQ(viColNumbers) ### Fixed: was passing bare `n` (undefined)
+			def RemoveTheseColqQ(xColNumbers)
+				return this.RemoveColsQ(xColNumbers) ### Fixed: was passing bare `n` (undefined)
 			end
 		# Removes several columns at once, in place.
 		#
 		#   _anColNumbers_   the column positions to remove
 		#   returns          nothing; the content changes
 		#   see              RemoveCol
-		def RemoveManyCols(viColNumbers)
-			this.RemoveCols(viColNumbers)
+		def RemoveManyCols(xColNumbers)
+			this.RemoveCols(xColNumbers)
 		end
 			# Removes several columns and returns the object.
 			#
@@ -5845,19 +5845,19 @@ class stzListOfLists from stzList
 			#   returns          the object itself
 			#   note             a misspelling of RemoveManyColsQ, kept as an alias
 			#   see              RemoveCol
-			def RemoveManyColqQ(viColNumbers)
-				return this.RemoveColsQ(viColNumbers) ### Fixed: was bare `n` (undefined)
+			def RemoveManyColqQ(xColNumbers)
+				return this.RemoveColsQ(xColNumbers) ### Fixed: was bare `n` (undefined)
 			end
 		# Removes several columns at once, in place.
 		#
 		#   _anColNumbers_   the column positions to remove
 		#   returns          nothing; the content changes
 		#   see              RemoveCol
-		def RemoveColumns(viColNumbers)
-			this.RemoveCols(viColNumbers)
+		def RemoveColumns(xColNumbers)
+			this.RemoveCols(xColNumbers)
 		end
-			def RemoveColumnsQ(viColNumbers)
-				this.RemoveColumns(viColNumbers)
+			def RemoveColumnsQ(xColNumbers)
+				this.RemoveColumns(xColNumbers)
 				return this
 			end
 		# Removes several columns at once, in place.
@@ -5865,22 +5865,22 @@ class stzListOfLists from stzList
 		#   _anColNumbers_   the column positions to remove
 		#   returns          nothing; the content changes
 		#   see              RemoveCol
-		def RemoveTheseColumns(viColNumbers)
-			this.RemoveTheseCols(viColNumbers)
+		def RemoveTheseColumns(xColNumbers)
+			this.RemoveTheseCols(xColNumbers)
 		end
-			def RemoveTheseColumnsQ(viColNumbers)
-				return this.RemoveColsQ(viColNumbers) ### Fixed: was RemoveCoslQ (typo)
+			def RemoveTheseColumnsQ(xColNumbers)
+				return this.RemoveColsQ(xColNumbers) ### Fixed: was RemoveCoslQ (typo)
 			end
 		# Removes several columns at once, in place.
 		#
 		#   _anColNumbers_   the column positions to remove
 		#   returns          nothing; the content changes
 		#   see              RemoveCol
-		def RemoveManyColumns(viColNumbers)
-			this.RemoveTheseCols(viColNumbers)
+		def RemoveManyColumns(xColNumbers)
+			this.RemoveTheseCols(xColNumbers)
 		end
-			def RemoveManyColumnsQ(viColNumbers)
-				return this.RemoveColsQ(viColNumbers) ### Fixed: was RemoveCoslQ (typo)
+			def RemoveManyColumnsQ(xColNumbers)
+				return this.RemoveColsQ(xColNumbers) ### Fixed: was RemoveCoslQ (typo)
 			end
 	# Returns a copy without several columns.
 	#
@@ -5888,26 +5888,26 @@ class stzListOfLists from stzList
 	#   returns          a list of lists
 	#   see              ColRemoved
 		#>
-	def ColsRemoved(viColNumbers)
-		xCrdResult = this.Copy().RemoveColsQ(viColNumbers).Content()
+	def ColsRemoved(xColNumbers)
+		xCrdResult = this.Copy().RemoveColsQ(xColNumbers).Content()
 		return xCrdResult
 	end
 		#< @FunctionAlternativeForms
 
-		def TheseColsRemoved(viColNumbers)
-			return this.ColsRemoved(viColNumbers)
+		def TheseColsRemoved(xColNumbers)
+			return this.ColsRemoved(xColNumbers)
 		end
-		def ManyColsRemoved(viColNumbers)
-			return this.ColsRemoved(viColNumbers)
+		def ManyColsRemoved(xColNumbers)
+			return this.ColsRemoved(xColNumbers)
 		end
-		def ColumnsRemoved(viColNumbers)
-			return this.ColsRemoved(viColNumbers)
+		def ColumnsRemoved(xColNumbers)
+			return this.ColsRemoved(xColNumbers)
 		end
-		def ManyColumnsRemoved(viColNumbers)
-			return this.ColsRemoved(viColNumbers)
+		def ManyColumnsRemoved(xColNumbers)
+			return this.ColsRemoved(xColNumbers)
 		end
-		def TheseColumnsRemoved(viColNumbers)
-			return this.ColsRemoved(viColNumbers)
+		def TheseColumnsRemoved(xColNumbers)
+			return this.ColsRemoved(xColNumbers)
 		end
 		#>
 

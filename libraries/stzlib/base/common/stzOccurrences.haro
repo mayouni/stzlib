@@ -18,7 +18,7 @@ end
 #              #--> bANANa
 #   see        stzString, stzItem
 class stzOccurrences from stzObject
-	@viOccurrences
+	@xOccurrences
 	@tSubStr
 	@tStr
 
@@ -40,7 +40,7 @@ class stzOccurrences from stzObject
 			pxStr = pxStr[2]
 		end
 
-		@viOccurrences = pxOccurr
+		@xOccurrences = pxOccurr
 		@tSubStr = pxSubStr
 		@tStr = pxStr
 	end
@@ -49,7 +49,7 @@ class stzOccurrences from stzObject
 	#   returns    a list of numbers
 	#   see        SubString, String
 	def Occurrences
-		return @viOccurrences
+		return @xOccurrences
 	end
 		def Content
 			return this.Occurrences()
@@ -95,16 +95,16 @@ class stzOccurrences from stzObject
 		bCase = @CaseSensitive(pxCaseSensitive)
 		vHits = []
 		nSubLen = StzLen(@tSubStr)
-		if nSubLen = 0 or not IsList(@viOccurrences)
+		if nSubLen = 0 or not IsList(@xOccurrences)
 			return vHits
 		end
 
 		nStrLen = StzLen(@tStr)
 		xNums = []
-		nAll = ring_len(@viOccurrences)
+		nAll = ring_len(@xOccurrences)
 		for i = 1 to nAll
-			if IsNumber(@viOccurrences[i])
-				xNums + @viOccurrences[i]
+			if IsNumber(@xOccurrences[i])
+				xNums + @xOccurrences[i]
 			end
 		end
 		xNums = Sort(xNums)

@@ -254,7 +254,7 @@ class stzListTrimmer from stzObject
 			return this
 		end
 	def TrimItemFromLeftCS(pxItem, pxCaseSensitive)
-		if IsString(pxItem) and pxCaseSensitive = 1
+		if IsString(pxItem) and StzIsTrue(pxCaseSensitive)
 			nTilList = @oList._EngineListFromContent()
 			if not StzIsTrue(StzIsNullValue(nTilList))
 				StzEngineListTrimLeadingString(nTilList, pxItem)
@@ -287,7 +287,7 @@ class stzListTrimmer from stzObject
 		this.TrimItemFromLeftCS(pxItem, 1)
 	end
 	def TrimItemFromRightCS(pxItem, pxCaseSensitive)
-		if IsString(pxItem) and pxCaseSensitive = 1
+		if IsString(pxItem) and StzIsTrue(pxCaseSensitive)
 			nTirList = @oList._EngineListFromContent()
 			if not StzIsTrue(StzIsNullValue(nTirList))
 				StzEngineListTrimTrailingString(nTirList, pxItem)

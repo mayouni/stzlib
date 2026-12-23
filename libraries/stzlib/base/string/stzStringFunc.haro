@@ -451,21 +451,21 @@ end
 #TODO Some of these functions should call their corresponding (same)
 # functions in the core layer
 
-func StzContainsCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+func StzContainsCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	if IsString(pxStrOrList)
-		return StzStringContainsCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+		return StzStringContainsCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 
 	elseif IsList(pxStrOrList)
-		return ListContainsCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+		return ListContainsCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	else
 		StzRaise("Can't proceed! pStrOrList must be a string or list.")
 	end
 end
-	func ContainsCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
-		return StzContainsCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	func ContainsCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+		return StzContainsCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	end
-	func @ContainsCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
-		return StzContainsCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	func @ContainsCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+		return StzContainsCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	end
 func StzContains(pxStrOrList, pxSubStrOrItem)
 	return StzContainsCS(pxStrOrList, pxSubStrOrItem, true)
@@ -476,21 +476,21 @@ end
 	func @Contains(pxStrOrList, pxSubStrOrItem)
 		return StzContains(pxStrOrList, pxSubStrOrItem)
 	end
-func StzContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+func StzContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	if IsString(pxStrOrList)
-		return StzStringContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+		return StzStringContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 
 	elseif IsList(pxStrOrList)
-		return ListContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+		return ListContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	else
 		StzRaise("Can't proceed! pStrOrList must be a string or list.")
 	end
 end
-	func ContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
-		return StzContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	func ContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+		return StzContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	end
-	func @ContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
-		return StzContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	func @ContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+		return StzContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	end
 func StzContainsOneOfThese(pxStrOrList, pxSubStrOrItem)
 	return StzContainsOneOfTheseCS(pxStrOrList, pxSubStrOrItem, true)
@@ -503,27 +503,27 @@ end
 	end
 #==
 
-func StzStartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+func StzStartsWithCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	if IsString(pxStrOrList) and IsString(pxSubStrOrItem)
-		bCase = StzIsTrue(CaseSensitive(bCaseSensitive))
+		bCase = StzIsTrue(CaseSensitive(pxCaseSensitive))
 		xStr = StzEngineString(pxStrOrList)
 		nResult = StzEngineStringStartsWithCS(xStr, pxSubStrOrItem, bCase)
 		StzEngineStringFree(xStr)
 		return nResult
 	end
-	return Q(pxStrOrList).StartsWithCS(pxSubStrOrItem, bCaseSensitive)
+	return Q(pxStrOrList).StartsWithCS(pxSubStrOrItem, pxCaseSensitive)
 end
-	func StartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
-		return StzStartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	func StartsWithCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+		return StzStartsWithCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	end
-	func BeginsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
-		return StzStartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	func BeginsWithCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+		return StzStartsWithCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	end
-	func @StartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
-		return StzStartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	func @StartsWithCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+		return StzStartsWithCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	end
-	func @BeginsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
-		return StzStartsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	func @BeginsWithCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+		return StzStartsWithCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	end
 func StzStartsWith(pxStrOrList, pxSubStrOrItem) # startsWith() seems to be reserved by Ring StdLib
 	if IsString(pxStrOrList) and IsString(pxSubStrOrItem)
@@ -545,21 +545,21 @@ end
 	end
 #--
 
-func StzEndsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+func StzEndsWithCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	if IsString(pxStrOrList) and IsString(pxSubStrOrItem)
-		bCase = StzIsTrue(CaseSensitive(bCaseSensitive))
+		bCase = StzIsTrue(CaseSensitive(pxCaseSensitive))
 		xStr = StzEngineString(pxStrOrList)
 		nResult = StzEngineStringEndsWithCS(xStr, pxSubStrOrItem, bCase)
 		StzEngineStringFree(xStr)
 		return nResult
 	end
-	return Q(pxStrOrList).EndsWithCS(pxSubStrOrItem, bCaseSensitive)
+	return Q(pxStrOrList).EndsWithCS(pxSubStrOrItem, pxCaseSensitive)
 end
-	func EndsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
-		return StzEndsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	func EndsWithCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+		return StzEndsWithCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	end
-	func @EndsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
-		return StzEndsWithCS(pxStrOrList, pxSubStrOrItem, bCaseSensitive)
+	func @EndsWithCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
+		return StzEndsWithCS(pxStrOrList, pxSubStrOrItem, pxCaseSensitive)
 	end
 func StzEndsWith(pxStrOrList, pxSubStrOrItem) # endsWith() seems to be reserved by Ring StdLib
 	if IsString(pxStrOrList) and IsString(pxSubStrOrItem)
@@ -600,14 +600,14 @@ func StzStringContainsCS(pxStr, pxSubStr, pxCaseSensitive)
 	StzEngineStringFree(xStr)
 	return nResult
 end
-	func StringContainsCS(ptStr, ptSubStr, bCaseSensitive)
-		return StzStringContainsCS(ptStr, ptSubStr, bCaseSensitive)
+	func StringContainsCS(ptStr, ptSubStr, pxCaseSensitive)
+		return StzStringContainsCS(ptStr, ptSubStr, pxCaseSensitive)
 	end
-	func @StringContainsCS(ptStr, ptSubStr, bCaseSensitive)
-		return StzStringContainsCS(ptStr, ptSubStr, bCaseSensitive)
+	func @StringContainsCS(ptStr, ptSubStr, pxCaseSensitive)
+		return StzStringContainsCS(ptStr, ptSubStr, pxCaseSensitive)
 	end
-	func @StzStringContainsCS(ptStr, ptSubStr, bCaseSensitive)
-		return StzStringContainsCS(ptStr, ptSubStr, bCaseSensitive)
+	func @StzStringContainsCS(ptStr, ptSubStr, pxCaseSensitive)
+		return StzStringContainsCS(ptStr, ptSubStr, pxCaseSensitive)
 	end
 func StzStringContains(ptStr, ptSubStr)
 	return StzStringContainsCS(ptStr, ptSubStr, 1)
@@ -651,14 +651,14 @@ func StzStringContainsOneOfTheseCS(pxStr, pxSubStr, pxCaseSensitive)
 
 	return bResult
 end
-	func StringContainsOneOfTheseCS(ptStr, ptSubStr, bCaseSensitive)
-		return StzStringContainsOneOfTheseCS(ptStr, ptSubStr, bCaseSensitive)
+	func StringContainsOneOfTheseCS(ptStr, ptSubStr, pxCaseSensitive)
+		return StzStringContainsOneOfTheseCS(ptStr, ptSubStr, pxCaseSensitive)
 	end
-	func @StringContainsOneOfTheseCS(ptStr, ptSubStr, bCaseSensitive)
-		return StzStringContainsOneOfTheseCS(ptStr, ptSubStr, bCaseSensitive)
+	func @StringContainsOneOfTheseCS(ptStr, ptSubStr, pxCaseSensitive)
+		return StzStringContainsOneOfTheseCS(ptStr, ptSubStr, pxCaseSensitive)
 	end
-	func @StzStringContainsOneOfTheseCS(ptStr, ptSubStr, bCaseSensitive)
-		return StzStringContainsOneOfTheseCS(ptStr, ptSubStr, bCaseSensitive)
+	func @StzStringContainsOneOfTheseCS(ptStr, ptSubStr, pxCaseSensitive)
+		return StzStringContainsOneOfTheseCS(ptStr, ptSubStr, pxCaseSensitive)
 	end
 func StzStringContainsOneOfThese(ptStr, ptSubStr)
 	return StzStringContainsOneOfTheseCS(ptStr, ptSubStr, 1)
@@ -2785,9 +2785,9 @@ end
 		return StzChars(pxStr)
 	end
 
-func _StrContainsCS(pxStr, pxSubStr, bCaseSensitive)
+func _StrContainsCS(pxStr, pxSubStr, pxCaseSensitive)
 	xStr = StzEngineString(pxStr)
-	nResult = StzEngineStringContainsCS(xStr, pxSubStr, bCaseSensitive)
+	nResult = StzEngineStringContainsCS(xStr, pxSubStr, CaseSensitive(pxCaseSensitive))
 	StzEngineStringFree(xStr)
 	return nResult
 end

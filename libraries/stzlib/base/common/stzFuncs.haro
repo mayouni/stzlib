@@ -479,7 +479,7 @@ func StzFindAllCS(pxThing, pxContainer, pxCaseSensitive)
 			xFacList = StzEngineMarshalList(pxContainer)
 			xFacResult = StzEngineListFindAllStringCS(xFacList, xVal, CaseSensitive(pxCaseSensitive))
 			StzEngineListFree(xFacList)
-			if xFacResult != ""
+			if xFacResult != 0
 				xFacPositions = StzEngineContentFromList(xFacResult)
 				StzEngineListFree(xFacResult)
 				return xFacPositions

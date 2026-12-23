@@ -95,13 +95,21 @@ end
 #     whole text away, and Haro's own SubStr raises "Bad parameter value!" on it;
 #   - not found is 0. The engine answers -1, and that number never leaves these functions.
 
+# A flag given as true / false, or as 1 / 0
+func StkIsOn(xFlag)
+	if IsNumber(xFlag)
+		return xFlag != 0
+	end
+	return xFlag
+end
+
 # The first position of tSubStr in tStr, in codepoints, or 0 when it is not there
-func StkFindFirstCS(tSubStr, tStr, bCase)
+func StkFindFirstCS(tSubStr, tStr, xCase)
 	if tSubStr = "" or tStr = ""
 		return 0
 	end
 	nCase = 0
-	if bCase
+	if StkIsOn(xCase)
 		nCase = 1
 	end
 	xH = StzEngineString(tStr)
@@ -117,12 +125,12 @@ func StkFindFirst(tSubStr, tStr)
 end
 # tStr with every tSubStr in it replaced by tNewSubStr. Case-insensitive matching keeps the text's
 # own case outside the matches (the core's replace used to lowercase the whole text first)
-func StkReplaceCS(tStr, tSubStr, tNewSubStr, bCase)
+func StkReplaceCS(tStr, tSubStr, tNewSubStr, xCase)
 	if tSubStr = "" or tStr = ""
 		return tStr
 	end
 	nCase = 0
-	if bCase
+	if StkIsOn(xCase)
 		nCase = 1
 	end
 	xH = StzEngineString(tStr)

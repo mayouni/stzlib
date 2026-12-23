@@ -350,7 +350,7 @@ class stzStringBounder from stzObject
 			bFbCase = @CaseSensitive(pxCaseSensitive)
 			xH = @oString.Engine()
 			xR = StzEngineStringBetweenFirstCS(xH, pxSubStrOrPos1, pxSubStrOrPos2, bFbCase)
-			if xR = "" return "" end
+			if xR = 0 return "" end
 			tFbResult = StzEngineStringData(xR)
 			StzEngineStringFree(xR)
 			return tFbResult
@@ -390,7 +390,7 @@ class stzStringBounder from stzObject
 			# Engine-backed: returns LAST match only
 			xH = @oString.Engine()
 			xR = StzEngineStringBetweenLast(xH, pxSubStrOrPos1, pxSubStrOrPos2)
-			if xR = "" return "" end
+			if xR = 0 return "" end
 			tLbResult = StzEngineStringData(xR)
 			StzEngineStringFree(xR)
 			return tLbResult
@@ -431,7 +431,7 @@ class stzStringBounder from stzObject
 			# Engine is 0-based for nth, Softanza is 1-based
 			xH = @oString.Engine()
 			xR = StzEngineStringBetweenNth(xH, pxSubStrOrPos1, pxSubStrOrPos2, pxN - 1)
-			if xR = "" return "" end
+			if xR = 0 return "" end
 			tNbResult = StzEngineStringData(xR)
 			StzEngineStringFree(xR)
 			return tNbResult

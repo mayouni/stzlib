@@ -408,14 +408,14 @@ class stzListFlattener from stzObject
 		end
 
 		tRliFirst = @@(xRliContent[1])
-		if pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			tRliFirst = StzLower(tRliFirst)
 		end
 
 		xRliResult = []
 		for iRli = 2 to nRliLen
 			tRliItem = @@(xRliContent[iRli])
-			if pxCaseSensitive = 0
+			if not StzIsTrue(pxCaseSensitive)
 				tRliItem = StzLower(tRliItem)
 			end
 
@@ -462,14 +462,14 @@ class stzListFlattener from stzObject
 		end
 
 		tRtiLast = @@(xRtiContent[nRtiLen])
-		if pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			tRtiLast = StzLower(tRtiLast)
 		end
 
 		xRtiResult = []
 		for iRti = nRtiLen - 1 to 1 step -1
 			tRtiItem = @@(xRtiContent[iRti])
-			if pxCaseSensitive = 0
+			if not StzIsTrue(pxCaseSensitive)
 				tRtiItem = StzLower(tRtiItem)
 			end
 

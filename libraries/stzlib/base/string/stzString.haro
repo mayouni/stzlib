@@ -92,9 +92,12 @@ class stzString from stzObject
 			elseif IsNumber(pxValue)
 				return this.Content() + (StzTextOf(pxValue))
 			elseif IsObject(pxValue)
-				xOpAdd = pxValue.Content()
+				xOpAdd = StzOperandOf(pxValue)
 				if StzIsTrue(@IsStzNumber(pxValue))
-					xOpAdd = StzTextOf(pxValue.NumericValue())
+					xOpAdd = pxValue.NumericValue()
+				end
+				if IsNumber(xOpAdd)
+					xOpAdd = StzTextOf(xOpAdd)
 				end
 				return new stzString( this.Content() + xOpAdd )
 			end
@@ -8956,7 +8959,7 @@ class stzString from stzObject
 	# monolith (ContainsNoCS(sub, cs) + NumberOfOccurrenceCS(sub, 1)).
 	def DuplicatesCS(pxCaseSensitive)
 		bCs = true
-		if pxCaseSensitive = 0 bCs = false end
+		if not StzIsTrue(pxCaseSensitive) bCs = false end
 		return this._DrainStrList( StzEngineStringSubStringsByCountCS(@nEngine, 2, 0, bCs) )
 	end
 	  #========================================#
@@ -10309,7 +10312,7 @@ class stzString from stzObject
 	# order. cs=1 exact, cs=0 case-insensitive. Retires the O(n^3) loop.
 	def SubStringsCS(pxCaseSensitive)
 		bCs = false
-		if pxCaseSensitive = 1 bCs = true end
+		if StzIsTrue(pxCaseSensitive) bCs = true end
 		return this._DrainStrList( StzEngineStringSubStringsUniqueCS(@nEngine, bCs) )
 	end
 	# How many substrings the string yields (case dial).
@@ -11032,7 +11035,7 @@ class stzString from stzObject
 		for i = 1 to nLen
 			for j = i to nLen
 				xSub = this._EngineSlice(tTxt, i, j - i + 1)
-				if ( call pxFunc(xSub) )
+				if StzIsTrue(call pxFunc(xSub))
 					vRes + [ i, j ]
 				end
 			end
@@ -11098,7 +11101,7 @@ class stzString from stzObject
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 		bCase = true
-		if pxCaseSensitive = 0 or pxCaseSensitive = 0 bCase = false end
+		if not StzIsTrue(pxCaseSensitive) bCase = false end
 		tTxt = this.Content()
 		nSubLen = this._EngineCount(ptSub)
 		nPos = 1; nCount = 0
@@ -11908,7 +11911,7 @@ class stzString from stzObject
 	end
 	def FindSubStringCS(ptSub, pxCaseSensitive)
 		bCase = true
-		if pxCaseSensitive = 0 or pxCaseSensitive = 0 bCase = false end
+		if not StzIsTrue(pxCaseSensitive) bCase = false end
 		return this.FindCS(ptSub, bCase)
 	end
 	# SubStringsW(pcCondition): every substring where the @SubString predicate is
@@ -14570,7 +14573,7 @@ class stzString from stzObject
 	end
 	def FindOccurrencesCS(ptSub, pxCaseSensitive)
 		bCase = true
-		if pxCaseSensitive = 0 or pxCaseSensitive = 0 bCase = false end
+		if not StzIsTrue(pxCaseSensitive) bCase = false end
 		vRes = []
 		nSubLen = this._EngineCount(ptSub)
 		nPos = 1
@@ -15940,7 +15943,7 @@ class stzString from stzObject
 			pxStartAt = pxStartAt[2]
 		end
 		bCase = true
-		if pxCaseSensitive = 0 or pxCaseSensitive = 0 bCase = false end
+		if not StzIsTrue(pxCaseSensitive) bCase = false end
 		return StzEngineStringFindFirstFromCS(@nEngine, ptSub,
 		       pxStartAt + 1, bCase)
 	end
@@ -16530,7 +16533,7 @@ class stzString from stzObject
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 		bCase = true
-		if pxCaseSensitive = 0 or pxCaseSensitive = 0 bCase = false end
+		if not StzIsTrue(pxCaseSensitive) bCase = false end
 		xAll = this.FindCS(ptSub, bCase)
 		nT = Len(xAll)
 		if nT = 0 return end
@@ -16587,7 +16590,7 @@ class stzString from stzObject
 	# content starts with any of the listed substrings.
 	def BeginsWithOneOfTheseCS(pvtSubStr, pxCaseSensitive)
 		bCase = true
-		if pxCaseSensitive = 0 or pxCaseSensitive = 0 bCase = false end
+		if not StzIsTrue(pxCaseSensitive) bCase = false end
 		tTxt = this.Content()
 		nL = Len(pvtSubStr)
 		for i = 1 to nL
@@ -16656,7 +16659,7 @@ class stzString from stzObject
 	# TRUE if the string ends with ANY of the given suffixes.
 	def EndsWithOneOfTheseCS(pvtSubStr, pxCaseSensitive)
 		bCase = true
-		if pxCaseSensitive = 0 or pxCaseSensitive = 0 bCase = false end
+		if not StzIsTrue(pxCaseSensitive) bCase = false end
 		tTxt = this.Content()
 		nTLen = this._EngineCount(tTxt)
 		nL = Len(pvtSubStr)
@@ -17643,7 +17646,7 @@ class stzString from stzObject
 		if nLen = 0 return false end
 		nLast = StzEngineStringCharAt(@nEngine, nLen)
 		nNeed = StzCodepoint(ptChar)
-		if pxCaseSensitive = 0 or pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			return StzCodepoint(StzLower(StzChar(nLast))) =
 			       StzCodepoint(StzLower(StzChar(nNeed)))
 		end
@@ -17661,7 +17664,7 @@ class stzString from stzObject
 		if this._EngineCount(this.Content()) = 0 return false end
 		nFirst = StzEngineStringCharAt(@nEngine, 1)
 		nNeed = StzCodepoint(ptChar)
-		if pxCaseSensitive = 0 or pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			return StzCodepoint(StzLower(StzChar(nFirst))) =
 			       StzCodepoint(StzLower(StzChar(nNeed)))
 		end
@@ -18682,14 +18685,14 @@ class stzString from stzObject
 	end
 	def LeadingCharIsCS(ptChar, pxCaseSensitive)
 		xL = this.LeadingChar()
-		if pxCaseSensitive = 0 or pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			return Lower(xL) = Lower(ptChar)
 		end
 		return xL = ptChar
 	end
 	def TrailingCharIsCS(ptChar, pxCaseSensitive)
 		xL = this.TrailingChar()
-		if pxCaseSensitive = 0 or pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			return Lower(xL) = Lower(ptChar)
 		end
 		return xL = ptChar
@@ -20486,7 +20489,7 @@ class stzString from stzObject
 		   (Lower(pxCaseSensitive[1]) = "cs" or Lower(pxCaseSensitive[1]) = "casesensitive")
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
-		if pxCaseSensitive = 0 or pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			oTmp = new stzString(Lower(this.Content()))
 			return oTmp.IsMultipleOf(Lower(pxUnit))
 		end
@@ -20776,7 +20779,7 @@ class stzString from stzObject
 	def ContainsEachCS(pxSubStr, pxCaseSensitive)
 		if not IsList(pxSubStr) return false end
 		bCase = true
-		if pxCaseSensitive = 0 or pxCaseSensitive = 0 bCase = false end
+		if not StzIsTrue(pxCaseSensitive) bCase = false end
 		nL = Len(pxSubStr)
 		for i = 1 to nL
 			xS = pxSubStr[i]
@@ -21310,7 +21313,7 @@ class stzString from stzObject
 		end
 		xA = this.Content()
 		xB = ptOther
-		if pxCaseSensitive = 0 or pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			xA = StzLower(xA)
 			xB = StzLower(xB)
 		end
@@ -22188,7 +22191,7 @@ class stzString from stzObject
 	def ExtractPatternCS(pxPattern, pxCaseSensitive)
 		if not IsString(pxPattern) return [] end
 		nExFlags = 0
-		if pxCaseSensitive = 0 nExFlags = 1 end
+		if not StzIsTrue(pxCaseSensitive) nExFlags = 1 end
 		# Bulk native-list bridge (O(n)); the per-item drain was O(n^2).
 		return StzEngineStringRegexExtractAllList(@nEngine, pxPattern, nExFlags)
 	end
@@ -22641,7 +22644,7 @@ class stzString from stzObject
 		vPos = []
 		nSubLen = this._EngineCount(ptSubStr)
 		nCsFlag = 1
-		if pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			nCsFlag = 0
 		end
 		nSearch = 1
@@ -23808,7 +23811,7 @@ class stzString from stzObject
 	# pCaseSensitive=0 compares case-insensitively (per-codepoint casefold).
 	def FindDupSecutiveCharsCS(pxCaseSensitive)
 		bCs = true
-		if pxCaseSensitive = 0 bCs = false end
+		if not StzIsTrue(pxCaseSensitive) bCs = false end
 		return this._DrainFind( StzEngineStringFindDupSecutiveCharsCS(@nEngine, bCs) )
 	end
 	# Returns the positions of the chars that repeat the one before them.
@@ -23829,7 +23832,7 @@ class stzString from stzObject
 	def FindDupSecutiveSubStringCS(pxSub, pxCaseSensitive)
 		if not IsString(pxSub) return [] end
 		bCs = true
-		if pxCaseSensitive = 0 bCs = false end
+		if not StzIsTrue(pxCaseSensitive) bCs = false end
 		return this._DrainFind( StzEngineStringFindDupSecutiveSubStringCS(@nEngine, pxSub, bCs) )
 	end
 	# Returns the positions where the given substring repeats right after itself.

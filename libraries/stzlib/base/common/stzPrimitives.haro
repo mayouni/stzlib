@@ -234,7 +234,7 @@ func _ParseCSVNumbers(tCSV)
 		tPcsvChar = tCSV[iPcsv]
 		if tPcsvChar = ","
 			if tPcsvCurrent != ""
-				viPcsvResult + (Decimal(tPcsvCurrent))
+				viPcsvResult + Integer(tPcsvCurrent)
 				tPcsvCurrent = ""
 			end
 		else
@@ -242,7 +242,7 @@ func _ParseCSVNumbers(tCSV)
 		end
 	end
 	if tPcsvCurrent != ""
-		viPcsvResult + (Decimal(tPcsvCurrent))
+		viPcsvResult + Integer(tPcsvCurrent)
 	end
 	return viPcsvResult
 end
@@ -469,7 +469,16 @@ func StzBoolAsNumber(bX)
 	end
 	return 0
 end
-func StzReplaceCS(tStr, tSubStr, tNewSubStr, bCaseSensitive)
+
+# What an object stands for beside an operator: its content, the true and false objects counting as 1 and 0
+func StzOperandOf(poValue)
+	xOperand = poValue.Content()
+	if ring_type(xOperand) = "BOOLEAN"
+		return StzBoolAsNumber(xOperand)
+	end
+	return xOperand
+end
+func StzReplaceCS(tStr, tSubStr, tNewSubStr, pxCaseSensitive)
 	if CheckParams()
 		if not ( IsString(tStr) and IsString(tSubStr) and IsString(tNewSubStr) )
 			StzRaise("Incorrect params types! cStr, cSubStr, and cNewSubStr must all be strings.")
@@ -480,7 +489,7 @@ func StzReplaceCS(tStr, tSubStr, tNewSubStr, bCaseSensitive)
 		return tStr
 	end
 
-	bCase = StzIsTrue(CaseSensitive(bCaseSensitive))
+	bCase = StzIsTrue(CaseSensitive(pxCaseSensitive))
 
 	# Use Engine for codepoint-safe replace
 	xStr = StzEngineString(tStr)
@@ -492,11 +501,11 @@ func StzReplaceCS(tStr, tSubStr, tNewSubStr, bCaseSensitive)
 end
 	#< @FunctionAlternativeForms
 
-	func @ReplaceCS(tStr, tSubStr, tNewSubStr, bCaseSensitive)
-		return StzReplaceCS(tStr, tSubStr, tNewSubStr, bCaseSensitive)
+	func @ReplaceCS(tStr, tSubStr, tNewSubStr, pxCaseSensitive)
+		return StzReplaceCS(tStr, tSubStr, tNewSubStr, pxCaseSensitive)
 	end
-	func ReplaceCS(tStr, tSubStr, tNewSubStr, bCaseSensitive)
-		return StzReplaceCS(tStr, tSubStr, tNewSubStr, bCaseSensitive)
+	func ReplaceCS(tStr, tSubStr, tNewSubStr, pxCaseSensitive)
+		return StzReplaceCS(tStr, tSubStr, tNewSubStr, pxCaseSensitive)
 	end
 	#>
 
@@ -513,8 +522,8 @@ end
  #  SPLIT (delegates to Core layer StkSplit)            #
 #------------------------------------------------------#
 
-func StzSplitCS(tStr, tSubStr, bCaseSensitive)
-	return StkSplitCS(tStr, tSubStr, bCaseSensitive)
+func StzSplitCS(tStr, tSubStr, pxCaseSensitive)
+	return StkSplitCS(tStr, tSubStr, pxCaseSensitive)
 end
 func StzSplit(tStr, tSubStr)
 	return StkSplit(tStr, tSubStr)

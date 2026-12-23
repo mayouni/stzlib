@@ -5642,7 +5642,8 @@ end
 
 func AreBothEqualCS(xP1, xP2, pxCaseSensitive)
 
-	if not Type(xP1) = Type(xP2)
+	# a whole number and a decimal of one value are equal: numbers are compared below whatever their kind
+	if not Type(xP1) = Type(xP2) and not (IsNumber(xP1) and IsNumber(xP2))
 		return 0
 	end
 
@@ -5650,7 +5651,7 @@ func AreBothEqualCS(xP1, xP2, pxCaseSensitive)
 		pxCaseSensitive = pxCaseSensitive[2]
 	end
 
-	if not ( IsNumber(pxCaseSensitive) and (pxCaseSensitive = 0 or pxCaseSensitive = 1) )
+	if not StzIsFlag(pxCaseSensitive)
 		StzRaise("Incorrect param! pCaseSensitive must be 1 or FALSE.")
 	end
 
@@ -5659,7 +5660,7 @@ func AreBothEqualCS(xP1, xP2, pxCaseSensitive)
 
 	elseif IsString(xP1)
 
-		if pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			xP1 = StzLower(xP1)
 			xP2 = StzLower(xP2)
 		end
@@ -5800,7 +5801,7 @@ end
 		pxCaseSensitive = pxCaseSensitive[2]
 	ok
 
-	if NOT ( isNumber(pxCaseSensitive) and (pxCaseSensitive = 0 or pxCaseSensitive = 1) )
+	if not StzIsFlag(pxCaseSensitive)
 		StzRaise("Incorrect param! pCaseSensitive must be 1 or FALSE.")
 	ok
 
@@ -5829,7 +5830,7 @@ end
 		return _bResult_
 
 	but isString(pxValues[1])
-		if pxCaseSensitive = 0
+		if not StzIsTrue(pxCaseSensitive)
 			for _i_ = 1 to _nLen_
 				pxValues[_i_] = StzLower(pxValues[_i_])
 			next
@@ -6504,65 +6505,18 @@ func @FindAllCS_NbrOrStr(pxList, pxItem, pxCaseSensitive)
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not ( IsNumber(pxCaseSensitive) and (pxCaseSensitive = 0 or pxCaseSensitive = 1) )
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param type! pCaseSensitive must be a boolean (1 or 0).")
 		end
 	end
 
-	xList = pxList
-	nLen = Len(xList)
-
-	if nLen = 0
-		return []
-	end
-
-	xItem = pxItem
-
-	if pxCaseSensitive = 0 
-		if IsString(xItem)
-			pxItem = StzLower(xItem)
-		end
-
-		xList = ListLowercased(xList)
-	end
-
-	#TODO #IMPORTANT // protect all local variables that are modified
-	# by any Softanza function or method, by enclosing them between
-	# two _s, like in _nPos_ in the fellowing code.
-
-	#~> // That's because when the calling Ring programm has also a
-	# gloabl variable of the same name, this will be accidently
-	# modified by the local Softanza code, and the user won't understand why!
-
 	viResult = []
-	nPos = -1
-
-	while true
-
-		# Trying to find the item using Ring find()
-
-		try
-			nPos = Find(xList, xItem)
-
-		catch
-			return -1
+	nLen = Len(pxList)
+	for i = 1 to nLen
+		if StzIsTrue(AreBothEqualCS(pxList[i], pxItem, pxCaseSensitive))
+			viResult + i
 		end
-
-		if nPos = 0
-			exit
-		end
-
-		viResult + nPos
-
-		# A touch of magic: to allow Ring's find() method
-		# in the try block above to continue searching
-		# through the remaining part of the list, we modify
-		# the item at the position it just found to ensure
-		# it is skipped.
-		
-		xList[ nPos ] += (String(xList[ nPos ]) + 1)
 	end
-
 	return viResult
 end
 
@@ -6661,48 +6615,22 @@ func @FindNthOccurrenceCS(pxList, xNth, pxItem, pxCaseSensitive)
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not ( IsNumber(pxCaseSensitive) and (pxCaseSensitive = 0 or pxCaseSensitive = 1) )
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param type! pCaseSensitive must be a boolean (1 or 0).")
 		end
 	end
 
-	if pxCaseSensitive = 0 
-
-		if IsString(pxItem)
-			pxItem = StzLower(pxItem)
-		end
-
-		pxList = ListLowercased(pxList)
-
-	end
-
-	xListCopy = pxList
-
-	nLen = Len(xListCopy)
-	nPos = -1
+	nLen = Len(pxList)
 	nN = 0
-
-	while true
-		try
-			nPos = Find(xListCopy, pxItem)
-		catch
-			return -1
+	for i = 1 to nLen
+		if StzIsTrue(AreBothEqualCS(pxList[i], pxItem, pxCaseSensitive))
+			nN++
+			if nN = xNth
+				return i
+			end
 		end
-
-		if nPos = 0
-			return 0
-		end
-
-		nN++
-		if nN = xNth
-			exit
-		end
-
-		xListCopy[nPos] += (String(xListCopy[nPos])+1)
-		
 	end
-
-	return nPos
+	return 0
 end
 
 	func @FindNthCS(xList, xNth, pxItem, pxCaseSensitive)
@@ -6743,57 +6671,22 @@ func @FindNthSTCS(xList, xNth, pxItem, xStart, pxCaseSensitive)
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if not ( IsNumber(pxCaseSensitive) and (pxCaseSensitive = 0 or pxCaseSensitive = 1) )
+		if not StzIsFlag(pxCaseSensitive)
 			StzRaise("Incorrect param type! pCaseSensitive must be a boolean (1 or 0).")
 		end
 	end
 
-	if pxCaseSensitive = 0 
-		if IsString(pxItem)
-			pxItem = StzLower(pxItem)
-		end
-
-		xList = ListLowercased(xList)
-	end
-
 	nLen = Len(xList)
-	xContent = []
-
-	for i = xStart to nLen
-		xContent + xList[i]
-	end
-
-	nPos = -1
 	nN = 0
-
-	while true
-		try
-			nPos = Find(xContent, pxItem)
-		catch
-			return -1
+	for i = xStart to nLen
+		if StzIsTrue(AreBothEqualCS(xList[i], pxItem, pxCaseSensitive))
+			nN++
+			if nN = xNth
+				return i
+			end
 		end
-
-		if nPos = 0
-			exit
-		end
-
-		nN++
-		if nN = xNth
-			exit
-		end
-
-		xContent[nPos] += (String(xContent[nPos])+1)
-		
 	end
-
-	nResult = 0
-
-	if nPos > 0
-
-		nResult = nPos + xStart - 1
-	end
-
-	return nResult
+	return 0
 end
 	#< @FunctionAlternativeForms
 
@@ -8196,14 +8089,14 @@ end
 		xRes = []
 		nLen = Len(xContent)
 		for i = 1 to nLen
-			if ( call pxFunc(xContent[i]) ) Add(xRes, i) end
+			if StzIsTrue(call pxFunc(xContent[i])) Add(xRes, i) end
 		end
 		return xRes
 	end
 	func _StzCheckWF(xContent, pxFunc)
 		nLen = Len(xContent)
 		for i = 1 to nLen
-			if not ( call pxFunc(xContent[i]) ) return 0 end
+			if not StzIsTrue(call pxFunc(xContent[i])) return 0 end
 		end
 		return 1
 	end
@@ -8212,7 +8105,7 @@ end
 		xRes = []
 		nLen = Len(xContent)
 		for i = 1 to nLen
-			if not ( call pxFunc(xContent[i]) ) Add(xRes, xContent[i]) end
+			if not StzIsTrue(call pxFunc(xContent[i])) Add(xRes, xContent[i]) end
 		end
 		return xRes
 	end
@@ -8221,7 +8114,7 @@ end
 		xRes = []
 		nLen = Len(xContent)
 		for i = 1 to nLen
-			if ( call pxFunc(xContent[i]) ) Add(xRes, pxNew) else Add(xRes, xContent[i]) end
+			if StzIsTrue(call pxFunc(xContent[i])) Add(xRes, pxNew) else Add(xRes, xContent[i]) end
 		end
 		return xRes
 	end
@@ -8240,7 +8133,7 @@ end
 		nLen = Len(xContent)
 		for i = 1 to nLen
 			xRes + xContent[i]
-			if ( call pxFunc(xContent[i]) ) Add(xRes, pxItem) end
+			if StzIsTrue(call pxFunc(xContent[i])) Add(xRes, pxItem) end
 		end
 		return xRes
 	end
@@ -8248,7 +8141,7 @@ end
 		xRes = []
 		nLen = Len(xContent)
 		for i = 1 to nLen
-			if ( call pxFunc(xContent[i]) ) Add(xRes, pxItem) end
+			if StzIsTrue(call pxFunc(xContent[i])) Add(xRes, pxItem) end
 			xRes + xContent[i]
 		end
 		return xRes
@@ -8260,7 +8153,7 @@ end
 		xRes = []
 		nLen = Len(xContent)
 		for i = 1 to nLen
-			if ( call pxCond(xContent[i]) )
+			if StzIsTrue(call pxCond(xContent[i]))
 				xRes + call pxAction(xContent[i])
 			else
 				xRes + xContent[i]
@@ -8275,7 +8168,7 @@ end
 		for i = 1 to nLen
 			xP = pviPos[i]
 			if xP >= 1 and xP <= nC
-				if not ( call pxFunc(xContent[xP]) ) return 0 end
+				if not StzIsTrue(call pxFunc(xContent[xP])) return 0 end
 			end
 		end
 		return 1

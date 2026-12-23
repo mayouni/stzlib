@@ -150,6 +150,7 @@ pxNewList	The new list.
 pviPos	A list of positions.
 viPos	A list of positions.
 viColNumbers	A list of column numbers; 1 is the first column.
+xColNumbers	A list of column numbers, or [ :At, numbers ]; 1 is the first column.
 nRow	The row, counted from 1.
 xRow	The row, counted from 1.
 nCol	The column, counted from 1.
