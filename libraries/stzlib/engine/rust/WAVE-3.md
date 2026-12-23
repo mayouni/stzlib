@@ -152,3 +152,20 @@ stz_gpu. The record is `guard/results/list-read.txt`.
   the Rust does not. It takes under a second. It reports the three names on the source of this build, and none now.
 
 The record is `guard/results/wave3a-verdict.txt`.
+
+### The verdict on the build from e3d77d24a: the 73 groups pass, one library line is owed first (2026-12-23)
+
+The build that would be shared, checked with a fixed copy of haro v0.90. Evidence: `guard/results/wave3a-share-check.txt`.
+
+- **Names:** 3,184 names in the Zig bridges, 0 the Rust does not have.
+- **Bytes:** 73 of 73 libraries equal this desk's own build from a clean copy of the commit.
+- **Guards:** the libraries changed since the last check are green, 2,898 assertions in 8 guards.
+- **Sweep:** 784 programs on the Zig and on the Rust; 706 the same, 76 differ, 2 print nothing. Of the 76, 73 differ in
+  measured times, ports, random values, folder names or last digits. The other three:
+  - `perf/metrics_monitor` stops on the Rust on every run. `stzPerfMonitor.RunFor` passes a fraction of a millisecond
+    to `StzEngineTimeSleepMs`, and the Rust refuses a fraction (RUST-SWITCHREFUSAL-01, ruled). **The library's line has
+    to round the wait before the build is shared**, or RunFor stops for every user (RUST-RUNFOR-01).
+  - `reactive/stzReactor_defects` crashes on some runs on either engine. stz_reactor is Zig on both sides.
+  - `math/tutor_math` failed once and passed three reruns on each engine. Its first wrong answer throws 500 unseeded
+    coins and is right by luck when 255 fall heads, 3.2% of runs (EDU-UNSEEDEDWRONG-01).
+- **Time:** k-means takes about 1.25 times the Zig's, median of five alternated rounds.

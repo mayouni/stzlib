@@ -1,0 +1,20 @@
+The check of the staging build from stzlib e3d77d24a, 73 Rust groups and 23 Zig domains (2026-12-23)
+===================================================================================================
+== program    a fixed copy of haro v0.90, sha256 c92dc95477669732...; the guards ran on the shared haro.exe of that morning
+== names      tools/names_check.haro: 3184 names in the Zig bridges, 0 the Rust does not have
+== bytes      73 of 73 identical to this desk's build from git archive of the commit. BUILT.txt the same before and after.
+== guards     similarity 63, file 239, file_realpath 33, graph 354, geo 370, compress 106, matrix 471, stats 1262: all green
+== sweep      784 programs; the Zig side is a Zig reference engine with the same stz_gpu and stz_image as staging.
+              SAME 706, DIFFER 76, NOTHING-TO-COMPARE 2.
+              Exit codes differ in three:
+              perf/metrics_monitor         Zig 0 0 0 0    Rust 1 1 1 1   (sweep, then three reruns)
+                 stzenginetimesleepms: argument 1 is 49.32650000000001, which is no whole number, from RunFor
+              reactive/stzReactor_defects  Zig 0 0 crash 0    Rust crash 0 crash crash   (stz_reactor is Zig on both)
+              math/tutor_math              Zig 0 0 0 0    Rust 3 0 0 0
+                 math-10-01, wrong/01-forgets-the-seed: 500 unseeded coins, the promise is 255 heads;
+                 the chance of exactly 255 is 3.23 per cent
+== k-means    learning_kmeans_gpu_narrated, CPU, 20000 x 256 into 64, ms, five rounds, engines alternated:
+              Zig  686 840 814 731 783    median 783
+              Rust 809 998 979 1019 952   median 979
+== open       RUST-RULESLEFT-JUNCTION-01, read and not run
+VERDICT       PASS for the 73 groups. Before the build is shared: RUST-RUNFOR-01, one line of base/perf/stzPerfMonitor.ring.
