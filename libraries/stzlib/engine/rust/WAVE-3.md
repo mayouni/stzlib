@@ -192,6 +192,6 @@ The Zig was run after, and alone. These tests use fixed names under TEMP, so two
 desk's clean build, sha256 5bbd788b2e393b5a, the one library of 98 that differs from the shared engine; process_links 21
 of 21 and process_guard 230 of 230 on it.
 
-**The build e3d77d24a, shared since 2026-12-23 16:43, holds the older stz_process** (the column "staged"). It needs one
-rebuild of that group to have this. A folder
+**Shared.** The build e3d77d24a was shared on 2026-12-23 at 16:43 with the older stz_process (the column "staged"); the
+corrected library replaced it, alone, at 23:12 the same day (RUST-RULESLEFT-SHARE-01). A folder
 that cannot be opened is still not reported: its own entry is counted, what is inside is not.
