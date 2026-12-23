@@ -14,6 +14,7 @@ ok
 # Loading files related tp the COMMON module
 
     load "common/stzIntSeq.haro"
+    load "common/stzChoices.haro"
     load "common/stzCounter.haro"
     load "common/stzFuncs.haro"
 
