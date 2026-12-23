@@ -69,6 +69,21 @@ Then("...under none", StzIsTrue(oS.VerifyBody("web", $tRaw, "")), false)
 Then("...under another body's", StzIsTrue(oS.VerifyBody("web", $tRaw, oS.SignBody("web", $tRaw + "x"))), false)
 Then("the payment webhook signs bytes too", StzWebhookSignature($tRaw, "k"), "1548cd470f07db0d162ca073d3f368756e2e17d8b394e2f02be536d8a190bb5c")
 
+Scenario("6. a secret nobody set (SIGNER-EMPTYSECRET-01)")
+Then("an empty secret is refused", Raises(func() { (new stzRequestSigner("g")).AddKey("web", "") }), true)
+Then("...a blank one too", Raises(func() { (new stzRequestSigner("g")).AddKey("web", "  ") }), true)
+$oHeld = new stzRequestSigner("held")
+$oHeld.AddKey("web", "a-guard-secret")
+Then("...in place of a good one too", Raises(func() { $oHeld.AddKey("web", "") }), true)
+Then("...and the good one is still the one held", $oHeld.SignBody("web", "abc"), StzEngineCryptoHmacSha256("a-guard-secret", "abc"))
+$oFedE = new stzComputeFederation("empty")
+Then("a federation refuses it too", Raises(func() { $oFedE.RegisterKey("web", "") }), true)
+Then("negative sibling: a one-letter secret is a secret", Raises(func() { (new stzRequestSigner("g")).AddKey("web", "k") }), false)
+
+Scenario("7. a zero byte ends nothing")
+Then("two bodies that differ after a zero byte have two signatures", $oHeld.SignBody("web", "a" + Char(0) + "b") = $oHeld.SignBody("web", "a" + Char(0) + "c"), false)
+Then("a secret is read past a zero byte", StzEngineCryptoHmacSha256("k" + Char(0) + "1", "abc") = StzEngineCryptoHmacSha256("k" + Char(0) + "2", "abc"), false)
+
 ? ""
 ? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
 if $nFail > 0

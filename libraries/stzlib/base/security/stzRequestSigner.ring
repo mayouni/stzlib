@@ -88,10 +88,16 @@ class stzRequestSigner from stzObject
 	#   returns    the signer itself, so calls chain
 	#   note       use an invented or generated secret in examples and tests, and keep real ones in
 	#              a secret store
+	#   warning    raises an error naming the key id when the secret is empty or blank, and keeps the
+	#              one held before: a secret read from a variable nobody set would let anyone sign
 	#   see        HasKey, RemoveKey, Sign
 	#@ aka  -- the keyring --------------------------------------------------------
 	def AddKey(pcKeyId, pcSecret)
 		_c_ = "" + pcKeyId
+		if ring_trim("" + pcSecret) = ""
+			stzraise("stzRequestSigner.AddKey: the secret of key '" + _c_ + "' is empty; " +
+				"anyone could sign with it. Is the variable or file it is read from set?")
+		ok
 		_i_ = This._KeyIndex(_c_)
 		if _i_ > 0
 			@aKeys[_i_][2] = "" + pcSecret
