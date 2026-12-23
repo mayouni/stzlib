@@ -921,6 +921,11 @@ class stzAgentHost from stzObject
 		return 0
 
 	def _Account(pcName, pnActs, pnNow)
+		# the cycle that just ended read a decoy secret (stzDecoy)
+		if StzDecoyHolds(pcName) = 1 and NOT This.IsQuarantined(pcName)
+			This.Quarantine(pcName, StzDecoyHoldWhy(pcName))
+			return
+		ok
 		if len(@aBudgets) = 0 or pnActs <= 0  return  ok
 		_i_ = This._BudgetIndex(StzLower("" + pcName))
 		if _i_ = 0  return  ok
@@ -1000,6 +1005,7 @@ class stzAgentHost from stzObject
 			stzraise("Refused: only an effectful, non-sandboxed actor may release '" + pcName + "' from quarantine.")
 		ok
 		This._DropQuarantine(pcName)
+		DecoyLetGo(pcName)
 		# a released agent starts a FRESH budget window -- the count that
 		# tripped it must not trip it again on its first act
 		_iB_ = This._BudgetIndex(StzLower("" + pcName))

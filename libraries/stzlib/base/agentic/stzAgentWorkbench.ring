@@ -241,7 +241,10 @@ class stzAgentWorkbench from stzObject
 	#   returns    a text; empty when the workbench holds no such path
 	#   see        ReadThrough, Exists
 	def ContentOf(pcPath)
-		return $aStzAgentWorkbenches[This._Slot()][2].ContentOf(pcPath)
+		_cText_ = "" + $aStzAgentWorkbenches[This._Slot()][2].ContentOf(pcPath)
+		# a decoy secret mirrored into the workbench is seen when its copy is read (stzDecoy)
+		StzDecoyGate("" + $tStzCaller, "a file in its workbench", _cText_)
+		return _cText_
 
 	# Returns how many operations have been rehearsed.
 	#
@@ -290,6 +293,8 @@ class stzAgentWorkbench from stzObject
 	#   returns    a text
 	#   note       reading is free and never changes what the workbench holds; what was read from the
 	#              disk is remembered, so the plan is refused where somebody changed it meanwhile
+	#   warning    raises an error when the file holds a decoy secret: the agent is held and the read
+	#              is written to the ledger as decoy.read
 	#   see        ExistsThrough, ContentOf, MirrorFile
 	def ReadThrough(pcPath)
 		if This.Exists(pcPath) = 1
@@ -298,7 +303,10 @@ class stzAgentWorkbench from stzObject
 		if This.WasDeleted(pcPath) = 1
 			return ""
 		ok
-		return $aStzAgentWorkbenches[This._Slot()][2].ReadReal(pcPath)
+		_cText_ = $aStzAgentWorkbenches[This._Slot()][2].ReadReal(pcPath)
+		# a decoy secret ends the run here, before its text reaches the agent (stzDecoy)
+		StzDecoyGate("" + $tStzCaller, "a file it read", _cText_)
+		return _cText_
 
 	# TRUE if the file exists as the agent should see it: held by the workbench, or not deleted and present on the real disk.
 	#

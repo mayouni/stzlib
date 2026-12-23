@@ -2233,7 +2233,12 @@ class stzDeclaredLLMAgent from stzLLMAgent
 			return 0
 		ok
 		_aV_ = ""
+		if StzDecoyHolds(This.Name_()) = 1
+			@cWhyTick = "held: " + StzDecoyHoldWhy(This.Name_())
+			return 0
+		ok
 		try
+			StzDecoyGate(This.Name_(), "its model's input", _cIn_)
 			_aV_ = @oProposer.Call_(_cIn_)
 		catch
 			@cWhyTick = "the proposal was REFUSED: " + StzLeft(cCatchError, 200)

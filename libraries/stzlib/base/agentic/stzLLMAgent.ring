@@ -83,6 +83,7 @@ class stzLLMAgent from stzObject
 		if @oFn = ""
 			stzraise("No LLM body -- SkillFrom(anStzLLMFunction) first.")
 		ok
+		StzDecoyGate(@tName, "its model's input", "" + pcInput)
 		return @oFn.Call_(pcInput)
 
 	# Returns 0 always: a language-model agent never holds the right to commit an effect.

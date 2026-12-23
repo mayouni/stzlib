@@ -1,0 +1,34 @@
+# The closed sets of words the library's functions take, each declared once as a choice (HARO-SYMBOL-RETIRE-01).
+#
+# A choice's name belongs to the whole program, so the library's begin with Stz, as its classes do: a
+# program may declare a Place or a Direction of its own. A set used by several modules is declared here
+# and nowhere else, since Haro refuses one name given two different sets.
+
+# Which end of a series: StzPlace.First or StzPlace.Last.
+choice StzPlace
+	First
+	Last
+end
+
+# The position a caller means, among pnMany: a number as it is, StzPlace.First or StzPlace.Last, or the
+# older words "first" and "last". It stands here and not in a class: inside a class of the library,
+# Type(x) calls the object's own Type method and not Haro's function.
+func StzNthOf(pxNth, pnMany)
+	if IsNumber(pxNth)
+		return pxNth
+	end
+	if IsString(pxNth)
+		if StzLower(pxNth) = "first"
+			return 1
+		end
+		if StzLower(pxNth) = "last"
+			return pnMany
+		end
+	elseif Type(pxNth) = "CHOICE"
+		if pxNth = StzPlace.First
+			return 1
+		end
+		return pnMany
+	end
+	StzRaise("Can't read which one you mean. Pass a position, StzPlace.First or StzPlace.Last.")
+end

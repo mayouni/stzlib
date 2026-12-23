@@ -20,18 +20,17 @@ end
 	func @IsCounterNamedParamList(pxParams)
 		return IsCounterNamedParamList(pxParams)
 	end
-func StzCounterQ(pxParams)
-	return new stzCounter(pxParams)
+func StzCounterQ(pxParams = [], pnStartAt = 1, pnStep = 1, pnWhenYouReach = 0, pnAfterYouSkip = 0, pnRestartAt = 0)
+	return new stzCounter(pxParams, pnStartAt, pnStep, pnWhenYouReach, pnAfterYouSkip, pnRestartAt)
 end
-# Counts in cycles: it starts at a number, steps by a number, and starts over when a limit is reached or after a number of values.
+# Counts in steps, and starts over when a limit is reached or after a number of values.
 #
-# Give it a hashlist of options and ask for the first N numbers. :WhenYouReach names the value at
-# which the count restarts, :AfterYouSkip names how many values to skip before it restarts, and
-# :RestartAt is the value it restarts from. The options :StartAt and :Step alone are not enough
-# today: without one of the two cycle options every number comes out as 0.
+# Name what you need: StartAt and Step say how it counts, WhenYouReach names the value at which it
+# restarts, AfterYouSkip how many values it gives before it restarts, and RestartAt the value it
+# restarts from. Without WhenYouReach or AfterYouSkip it counts straight on.
 #
-#   receiver   o1 = new stzCounter([ :StartAt = 1, :WhenYouReach = 4, :RestartAt = 0 ])
-#   example    ? @@( o1.Counting(10) )
+#   receiver   o1 = new stzCounter(StartAt: 1, WhenYouReach: 4, RestartAt: 0)
+#   example    ? @@( o1.Counting(To: 10) )
 #              #--> [ 1, 2, 3, 0, 1, 2, 3, 0, 1, 2 ]
 #   see        stzIntSeq
 class stzCounter from stzObject
@@ -41,13 +40,34 @@ class stzCounter from stzObject
 	@nRestartAt = 0
 	@nStep = 1
 
-	# Builds a cyclic counter from a hashlist of options that say where to start, how far to step and when to start over.
+	# Builds a counter from the options you name; the ones you leave out keep their defaults.
 	#
-	#   pxParams   a hashlist with any of :StartAt, :Step, :WhenYouReach, :AfterYouSkip and
-	#              :RestartAt, for example [ :StartAt = 1, :WhenYouReach = 4, :RestartAt = 0 ]
-	#   returns    nothing; the object is built
-	#   see        Counting
-	def init(pxParams)
+	#   pxParams         the older form: a hashlist of the same options, as .ring programs write it,
+	#                    [ :StartAt = 1, :WhenYouReach = 4 ]. Name the options instead
+	#   pnStartAt        the first number, 1 unless given
+	#   pnStep           how much is added each time, 1 unless given
+	#   pnWhenYouReach   the value at which the count restarts; that value is not itself given
+	#   pnAfterYouSkip   how many values are given before the count restarts
+	#   pnRestartAt      the value it restarts from, 0 unless given
+	#   returns          nothing; the object is built
+	#   warning          a misspelt name is refused with the list of the right ones, and options given
+	#                    both ways at once raise an error
+	#   see              Counting
+	def init(pxParams = [], pnStartAt = 1, pnStep = 1, pnWhenYouReach = 0, pnAfterYouSkip = 0, pnRestartAt = 0)
+
+		@nStartAt = pnStartAt
+		@nStep = pnStep
+		@nWhenYouReach = pnWhenYouReach
+		@nAfterYouSkip = pnAfterYouSkip
+		@nRestartAt = pnRestartAt
+
+		bNamed = pnStartAt != 1 or pnStep != 1 or pnWhenYouReach != 0
+		bNamed = bNamed or pnAfterYouSkip != 0 or pnRestartAt != 0
+		if bNamed and IsList(pxParams)
+			if Len(pxParams) > 0
+				StzRaise("Can't take the counter's options both as a list and by name. Name them all.")
+			end
+		end
 
 		if IsList(pxParams) and
 		   IsCounterNamedParamList(pxParams)
@@ -84,28 +104,28 @@ class stzCounter from stzObject
 	end
 	# Returns the first N numbers the counter produces, as a list, restarting at RestartAt each time a cycle ends.
 	#
-	#   _pxNumber_   how many numbers to produce, or [ :To = n ]
+	#   pxTo        how many numbers to produce; the older [ :To = n ] is still read
 	#   returns     a list of numbers
-	#   note        with :WhenYouReach = 4 and :RestartAt = 0 the count runs 1, 2, 3, 0, 1, 2, 3, 0;
-	#               with :AfterYouSkip = 2 it runs 1, 2, 0, 1, 2, 0
-	#   warning     without :WhenYouReach or :AfterYouSkip every number is 0 today, whatever
-	#               :StartAt and :Step say (checked with three different option sets)
+	#   example     ? @@( (new stzCounter(StartAt: 5, Step: 5)).Counting(To: 4) )
+	#               #--> [ 5, 10, 15, 20 ]
+	#   note        with WhenYouReach: 4 and RestartAt: 0 the count runs 1, 2, 3, 0, 1, 2, 3, 0; with
+	#               AfterYouSkip: 2 it runs 1, 2, 0, 1, 2, 0
 	#   see         init
 	#@ aka  -- Counting (engine-backed, Ring-list-shaped).
-	def Counting(pxNumber)
-		nHandle = this._CountingHandle(pxNumber)
+	def Counting(pxTo)
+		nHandle = this._CountingHandle(pxTo)
 		viResult = StzEngineIntSeqToRingList(nHandle)
 		StzEngineIntSeqFree(nHandle)
 		return viResult
 	end
-		def CountingTo(pxNumber)
-			return this.Counting(pxNumber)
+		def CountingTo(pxTo)
+			return this.Counting(pxTo)
 		end
-		def Count(pxNumber)
-			return this.Counting(pxNumber)
+		def Count(pxTo)
+			return this.Counting(pxTo)
 		end
-		def CountTo(pxNumber)
-			return this.Counting(pxNumber)
+		def CountTo(pxTo)
+			return this.Counting(pxTo)
 		end
 	# Internal: build the engine-side IntSeq and return its handle.
 	# Caller is responsible for either materialising via
@@ -120,7 +140,9 @@ class stzCounter from stzObject
 			StzRaise("Counting: pxNumber must be a number.")
 		end
 
-		nMode = 0
+		# with no limit asked for, mode 1 and a limit of 0 count straight on; mode 0 filled the
+		# list with zeros
+		nMode = 1
 		nCycleParam = 0
 		if @nWhenYouReach != 0
 			nMode = 1
@@ -140,36 +162,35 @@ class stzCounter from stzObject
 	# convention for "give me the wrapping object", same as
 	# StzStringQ etc. -- it is NOT engine-flavoured naming.
 
-	def CountingQ(pxNumber)
-		return new stzIntSeq( this._CountingHandle(pxNumber) )
+	def CountingQ(pxTo)
+		return new stzIntSeq( this._CountingHandle(pxTo) )
 	end
-		def CountQ(pxNumber)
-			return this.CountingQ(pxNumber)
+		def CountQ(pxTo)
+			return this.CountingQ(pxTo)
 		end
-		def CountToQ(pxNumber)
-			return this.CountingQ(pxNumber)
+		def CountToQ(pxTo)
+			return this.CountingQ(pxTo)
 		end
-		def CountingToQ(pxNumber)
-			return this.CountingQ(pxNumber)
+		def CountingToQ(pxTo)
+			return this.CountingQ(pxTo)
 		end
-	def CountingXT(pxNumber, pxReturnNth)
-		/* Example
-		oO1 = new stzCounter([
-			:startat = 1,
-			:whenyoureach = 5,
-			:restartat = 1
-		])
+	# Returns one of the numbers the counter produces: the one at a position, or the first or last.
+	#
+	#   pxTo          how many numbers to produce
+	#   pxReturnNth   the position to return, or StzPlace.First or StzPlace.Last; a .ring program may
+	#                 still write [ :ReturnNth = 7 ], :First or :Last
+	#   returns       a number
+	#   example       ? (new stzCounter(WhenYouReach: 5, RestartAt: 1)).CountToXT(9, ReturnNth: 7)
+	#                 #--> 3
+	#   see           Counting
+	def CountingXT(pxTo, pxReturnNth)
+		xMany = pxTo
+		if IsList(xMany) and StzIsTrue(Q(xMany).IsToNamedParam())
+			xMany = xMany[2]
+		end
 
-		? oO1.CountToXT(9, :returnnth = 7)
-		#--> 2
-		*/
-
-		if IsList(pxNumber) and StzIsTrue(Q(pxNumber).IsToNamedParam())
-			pxNumber = pxNumber[2]
-		end
-
-		if not IsNumber(pxNumber)
-			StzRaise("Incorrect param type! pxNumber must be a number.")
+		if not IsNumber(xMany)
+			StzRaise("Incorrect param type! To must be a number.")
 		end
 
 		if IsList(pxReturnNth) and
@@ -187,32 +208,25 @@ class stzCounter from stzObject
 			pxReturnNth = pxReturnNth[2]
 		end
 
-		if IsString(pxReturnNth)
-			if pxReturnNth = :first
-				pxReturnNth = 1
-
-			elseif pxReturnNth = :last
-				pxReturnNth = pxNumber
-			end
-		end
+		pxReturnNth = StzNthOf(pxReturnNth, xMany)
 
 		if not ( IsNumber(pxReturnNth) and pxReturnNth > 0 )
-			StzRaise("Incorrect param type! paReturnNth must be a non null number.")
+			StzRaise("Incorrect param type! ReturnNth must be a non null number.")
 		end
 
-		nResult = this.Counting(pxNumber)[ pxReturnNth ]
+		nResult = this.Counting(xMany)[ pxReturnNth ]
 		return nResult
 	end
 		#< @FunctionAlternativeForms
 
-		def CountingToXT(pxNumber, pxReturnNth)
-			return this.CountingXT(pxNumber, pxReturnNth)
+		def CountingToXT(pxTo, pxReturnNth)
+			return this.CountingXT(pxTo, pxReturnNth)
 		end
-		def CountXT(pxNumber, pxReturnNth)
-			return this.CountingXT(pxNumber, pxReturnNth)
+		def CountXT(pxTo, pxReturnNth)
+			return this.CountingXT(pxTo, pxReturnNth)
 		end
-		def CountToXT(pxNumber, pxReturnNth)
-			return this.CountingXT(pxNumber, pxReturnNth)
+		def CountToXT(pxTo, pxReturnNth)
+			return this.CountingXT(pxTo, pxReturnNth)
 end
 		end
 		#>

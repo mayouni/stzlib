@@ -28,7 +28,7 @@ end
 # CountValue read it directly, and ToList copies it out when a Ring list is needed. Positions count
 # from 1. The object owns the engine sequence and Release frees it; Disown hands the ownership away.
 #
-#   receiver   oC = new stzCounter([ :StartAt = 1, :WhenYouReach = 4, :RestartAt = 0 ]) o1 =
+#   receiver   oC = new stzCounter(StartAt: 1, WhenYouReach: 4, RestartAt: 0) o1 =
 #              oC.CountingQ(10)
 #   example    ? o1.NumberOfItems()
 #              #--> 10

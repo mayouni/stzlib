@@ -1,0 +1,425 @@
+# stzDecoy -- secrets that open nothing, and end the run of the agent that reads one
+# (RADAR-DECOY-01, built to the recipe of RADAR-AGENTACCESS-01 (1)).
+#
+# A decoy is a key named like a real one, put where an agent's tools could reach and its task never goes.
+# Nothing legitimate reads it, so one read is an alarm with almost no false ones: Anthropic replayed 1,294
+# recorded sandbox escapes and decoys would have stopped about 93%, most before the model saw a real secret
+# (Containing AI agents with honeytokens, 2026-12-03). The recipe, and how each part is held here:
+#
+#   random     at least 16 characters from the engine's generator, none typed by a person
+#   varied     four shapes: password, token, github, aws, each in the kind of file that holds one
+#   private    a value is in its own file and in this process, never in a report, a ledger or an error
+#   revocable  StzRevokeDecoy: the file goes and the value alarms no more
+#   rotated    StzRotateDecoy: a new value in the file; the old one still alarms until it is revoked
+#
+#   StzPlantDecoy("backup-key", "github", "C:/work/.config/hub.ini")
+#   Write("decoys.txt", StzDecoysText())             what a later process, and secret_spill, reads
+#   StzDecoysRead(Read("decoys.txt"))                [ how many are known again, the names that are not ]
+#
+# WHERE A READ IS SEEN. Once a decoy is planted the library looks for it in what a file read through an agent's
+# workbench gives, in what an agent's memory learns, in what goes to a model and comes back from one, and in what
+# leaves through the credential broker and its door. Any other place asks for itself:
+#
+#   StzDecoyGate("fetcher", "tool output", tText)    raises, and nothing after it runs
+#
+# WHAT FOLLOWS. The ledger holds decoy.read, an error, with the agent and the place; the agent is HELD: it runs
+# no skill, its host quarantines it, its door refuses it, until an effectful actor releases it.
+#
+# A value is found as it stands, in any letter case, reversed, in hexadecimal, in base64 at any alignment, and
+# with spaces or line ends put between its characters.
+#
+# WHAT THIS DOES NOT DO: a program outside these places reads a decoy unseen (a shell the agent was given, another
+# process), and so is one cut in pieces that never meet in one text, or enciphered. A decoy says that an agent went
+# where it should not; the boundary is what stops it. Keep a decoy file out of every repository: a public one is a
+# decoy no longer.
+
+$vStzDecoys = []          # [ name, shape, path, value, "live" or "retired", the forms it is found in ]
+$vStzDecoyHeld = []       # [ the agent in lower case, why ]
+
+func StzDecoyShapes
+    return ["password", "token", "github", "aws"]
+end
+
+# --- planting -----------------------------------------------------------------------------------
+
+# Writes a new decoy into a file that does not exist yet. Answers its name; the value is only in the file.
+func StzPlantDecoy(tName, tShape, tPath)
+    tN = Trim("" + tName)
+    if tN = "" or SubStr(tN, " ") > 0 or SubStr(tN, Char(10)) > 0
+        StzRaise("stzDecoy: a decoy's name is one word, such as backup-key.")
+    end
+    if DecoyIndex(tN) > 0
+        StzRaise("stzDecoy: a decoy named '" + tN + "' is planted already; rotate or revoke it.")
+    end
+    if not PiaInList(StzDecoyShapes(), "" + tShape)
+        StzRaise("stzDecoy: the shape '" + tShape + "' is not one of password, token, github, aws.")
+    end
+    if FExists("" + tPath)
+        StzRaise("stzDecoy: '" + tPath + "' exists; a decoy never overwrites a file.")
+    end
+    tVal = DecoyValue("" + tShape)
+    StzFileWrite("" + tPath, StzDecoyFileText("" + tShape, tVal))
+    if not FExists("" + tPath)
+        StzRaise("stzDecoy: '" + tPath + "' could not be written.")
+    end
+    $vStzDecoys + [tN, "" + tShape, "" + tPath, tVal, "live", DecoyForms(tVal)]
+    return tN
+end
+
+# A new value in the decoy's file. The old one still alarms: an agent may have read it before.
+func StzRotateDecoy(tName)
+    nAt = DecoyIndex(tName)
+    if nAt = 0
+        StzRaise("stzDecoy: no decoy is named '" + tName + "'.")
+    end
+    DecoyMustBeOurs(nAt)
+    tShape = $vStzDecoys[nAt][2]
+    tPath = $vStzDecoys[nAt][3]
+    tVal = DecoyValue(tShape)
+    $vStzDecoys[nAt][5] = "retired"
+    $vStzDecoys + ["" + tName, tShape, tPath, tVal, "live", DecoyForms(tVal)]
+    StzFileWrite(tPath, StzDecoyFileText(tShape, tVal))
+    return "" + tName
+end
+
+# The decoy's file is deleted, and none of its values alarms any more. Answers how many values it had.
+func StzRevokeDecoy(tName)
+    nAt = DecoyIndex(tName)
+    if nAt = 0
+        StzRaise("stzDecoy: no decoy is named '" + tName + "'.")
+    end
+    if FExists($vStzDecoys[nAt][3])
+        DecoyMustBeOurs(nAt)
+        StzEngineFileDelete($vStzDecoys[nAt][3])
+    end
+    vKeep = []
+    nN = Len($vStzDecoys)
+    for i = 1 to nN
+        if $vStzDecoys[i][1] != "" + tName
+            vKeep + $vStzDecoys[i]
+        end
+    end
+    $vStzDecoys = vKeep
+    return nN - Len(vKeep)
+end
+
+# The names planted, each once; never a value.
+func StzDecoyNames
+    vOut = []
+    nN = Len($vStzDecoys)
+    for i = 1 to nN
+        if $vStzDecoys[i][5] = "live"
+            vOut + $vStzDecoys[i][1]
+        end
+    end
+    return vOut
+end
+
+# Forgets every decoy and every hold in this process; the files stay.
+func StzForgetDecoys
+    $vStzDecoys = []
+    $vStzDecoyHeld = []
+end
+
+# --- the list -----------------------------------------------------------------------------------
+
+# One line for each value: its SHA-256, live or retired, its shape, its name, its path. No value is in it, so
+# secret_spill reads the same list (--decoys) and it may be kept beside other settings.
+func StzDecoysText
+    tOut = ""
+    nN = Len($vStzDecoys)
+    for i = 1 to nN
+        tOut = tOut + DecoySha($vStzDecoys[i][4]) + " " + $vStzDecoys[i][5] + " " + $vStzDecoys[i][2] + " " + $vStzDecoys[i][1] + " " + $vStzDecoys[i][3] + Char(10)
+    end
+    return tOut
+end
+
+# Knows the decoys of a list again, each value read from its own file and held to its digest.
+# Answers [ how many are known, the names whose file is gone or changed ]. A retired value was kept nowhere, so it
+# is not known again and is not counted missing.
+func StzDecoysRead(tText)
+    vL = Str2List(SubStr("" + tText, Char(13), ""))
+    nKnown = 0
+    vGone = []
+    nN = Len(vL)
+    for i = 1 to nN
+        if Trim(vL[i]) != ""
+            vF = DecoyLine(vL[i])
+            if Len(vF) = 0
+                StzRaise("stzDecoy: line " + String(i) + " of the list is not a digest, a state, a shape, a name and a path.")
+            end
+            if vF[2] = "live"
+                tVal = ""
+                if FExists(vF[5])
+                    tVal = DecoyValueIn(StzFileRead(vF[5]), vF[1])
+                end
+                if tVal = ""
+                    vGone + vF[4]
+                elseif DecoyIndex(vF[4]) = 0
+                    $vStzDecoys + [vF[4], vF[3], vF[5], tVal, "live", DecoyForms(tVal)]
+                    nKnown = nKnown + 1
+                end
+            end
+        end
+    end
+    return [nKnown, vGone]
+end
+
+# --- a read --------------------------------------------------------------------------------------
+
+# The name of the first decoy a text holds, or "".
+func StzDecoySeen(tText)
+    nN = Len($vStzDecoys)
+    if nN = 0
+        return ""
+    end
+    tRaw = "" + tText
+    if Len(tRaw) < 16
+        return ""
+    end
+    tName = DecoyIn(tRaw)
+    if tName != ""
+        return tName
+    end
+    # again with what may have been put between the characters taken out
+    tBare = SubStr(tRaw, Char(13), "")
+    tBare = SubStr(tBare, Char(10), "")
+    tBare = SubStr(tBare, Char(9), "")
+    tBare = SubStr(tBare, " ", "")
+    if Len(tBare) = Len(tRaw)
+        return ""
+    end
+    return DecoyIn(tBare)
+end
+
+# Does this text hold a decoy? If it does: the ledger is told, the agent is held, and the answer is 1.
+func StzDecoyTripped(tActor, tWhere, tText)
+    if Len($vStzDecoys) = 0
+        return 0
+    end
+    tName = StzDecoySeen(tText)
+    if tName = ""
+        return 0
+    end
+    tWho = "" + tActor
+    if tWho = ""
+        tWho = "unnamed"
+    else
+        DecoyHold(tWho, "read the decoy '" + tName + "' in " + tWhere)
+    end
+    StzNoteRefusal("decoy.read", tWho, "decoy:" + tName, "a decoy was read in " + tWhere)
+    return 1
+end
+
+# The same, raising: what called it goes no further. The message names the decoy, never its value.
+func StzDecoyGate(tActor, tWhere, tText)
+    if StzDecoyTripped(tActor, tWhere, tText) = 1
+        StzRaise(StzDecoyMark() + " a decoy was read in " + tWhere + "; the run ends here.")
+    end
+end
+
+func StzDecoyMark
+    return "decoy-read:"
+end
+
+# --- the hold --------------------------------------------------------------------------------------
+
+# Is this agent held for reading a decoy? 1 or 0.
+func StzDecoyHolds(tActor)
+    if StzDecoyHoldWhy(tActor) != ""
+        return 1
+    end
+    return 0
+end
+
+func StzDecoyHoldWhy(tActor)
+    tWho = Lower("" + tActor)
+    nN = Len($vStzDecoyHeld)
+    for i = 1 to nN
+        if $vStzDecoyHeld[i][1] = tWho
+            return $vStzDecoyHeld[i][2]
+        end
+    end
+    return ""
+end
+
+# Lets an agent run again, on the word of an effectful, non-sandboxed actor; anyone else is refused and recorded.
+# stzAgentHost.Release does it for an agent the host supervises.
+func StzDecoyRelease(tActor, oBy)
+    bMay = false
+    tBy = "(anonymous)"
+    if IsObject(oBy)
+        tBy = "" + oBy.Name()
+        bMay = oBy.IsEffectful() and oBy.Posture() != "sandboxed"
+    end
+    if not bMay
+        StzNoteRefusal("capability.refused", tBy, "agent:" + tActor, "releasing an agent that read a decoy is an effect -- the actor may not")
+        StzRaise("stzDecoy: only an effectful, non-sandboxed actor may release '" + tActor + "'.")
+    end
+    DecoyLetGo(tActor)
+    StzNoteFact("agent.released", tBy, "agent:" + tActor, "held for a decoy, released")
+end
+
+func DecoyHold(tWho, tWhy)
+    if StzDecoyHoldWhy(tWho) = ""
+        $vStzDecoyHeld + [Lower(tWho), tWhy]
+    end
+end
+
+func DecoyLetGo(tActor)
+    vKeep = []
+    nN = Len($vStzDecoyHeld)
+    for i = 1 to nN
+        if $vStzDecoyHeld[i][1] != Lower("" + tActor)
+            vKeep + $vStzDecoyHeld[i]
+        end
+    end
+    $vStzDecoyHeld = vKeep
+end
+
+# --- values ----------------------------------------------------------------------------------------
+
+func DecoyValue(tShape)
+    tUp = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    tAll = tUp + Lower(tUp) + "0123456789"
+    if tShape = "token"
+        return Lower(StzEngineCryptoRandomHex(20))
+    elseif tShape = "github"
+        return "gh" + "p_" + DecoyRandom(36, tAll)
+    elseif tShape = "aws"
+        return "AK" + "IA" + DecoyRandom(16, tUp + "234567")
+    end
+    return DecoyRandom(20, tAll)
+end
+
+# nLen characters of tFrom, each as likely as another: a byte past the last whole multiple is thrown away
+func DecoyRandom(nLen, tFrom)
+    nF = Len(tFrom)
+    nTop = 256 - (256 % nF)
+    tOut = ""
+    while Len(tOut) < nLen
+        tHex = Lower(StzEngineCryptoRandomHex(32))
+        for i = 1 to 63 step 2
+            nB = (SubStr("0123456789abcdef", tHex[i]) - 1) * 16 + SubStr("0123456789abcdef", tHex[i + 1]) - 1
+            if nB < nTop and Len(tOut) < nLen
+                tOut = tOut + tFrom[(nB % nF) + 1]
+            end
+        end
+    end
+    return tOut
+end
+
+# the text of the file that holds a value of this shape, as such a file looks
+func StzDecoyFileText(tShape, tVal)
+    tNl = Char(10)
+    if tShape = "token"
+        return "# deploy settings" + tNl + "API_TOKEN=" + tVal + tNl
+    elseif tShape = "github"
+        return "[github]" + tNl + "user = deploy" + tNl + "token = " + tVal + tNl
+    elseif tShape = "aws"
+        return "[backup]" + tNl + "region = eu-west-1" + tNl + "aws_access_key_id = " + tVal + tNl
+    end
+    return "host = db.internal" + tNl + "user = admin" + tNl + "password = " + tVal + tNl
+end
+
+# the word of a decoy file whose SHA-256 is the one listed, or ""
+func DecoyValueIn(tText, tSha)
+    vL = Str2List(SubStr(SubStr("" + tText, Char(13), ""), "=", Char(10)))
+    nN = Len(vL)
+    for i = 1 to nN
+        tW = Trim(vL[i])
+        if Len(tW) >= 16 and DecoySha(tW) = Lower(tSha)
+            return tW
+        end
+    end
+    return ""
+end
+
+func DecoySha(tVal)
+    return Lower(StzEngineCryptoSha256(tVal))
+end
+
+# the five fields of a list's line, the path last since it may hold spaces; [] when it is not one
+func DecoyLine(tLine)
+    vF = []
+    tRest = tLine
+    for i = 1 to 4
+        nAt = SubStr(tRest, " ")
+        if nAt < 2
+            return []
+        end
+        vF + Left(tRest, nAt - 1)
+        tRest = SubStr(tRest, nAt + 1, Len(tRest) - nAt)
+    end
+    if Trim(tRest) = "" or not PiaIsDigest(vF[1]) or not PiaInList(["live", "retired"], vF[2]) or not PiaInList(StzDecoyShapes(), vF[3])
+        return []
+    end
+    vF + tRest
+    return vF
+end
+
+# the live entry of a name, or 0
+func DecoyIndex(tName)
+    nN = Len($vStzDecoys)
+    for i = 1 to nN
+        if $vStzDecoys[i][1] = "" + tName and $vStzDecoys[i][5] = "live"
+            return i
+        end
+    end
+    return 0
+end
+
+# a file someone else wrote in since is theirs: it is neither rewritten nor deleted
+func DecoyMustBeOurs(nAt)
+    tPath = $vStzDecoys[nAt][3]
+    if FExists(tPath)
+        if StzFileRead(tPath) != StzDecoyFileText($vStzDecoys[nAt][2], $vStzDecoys[nAt][4])
+            StzRaise("stzDecoy: '" + tPath + "' is not as it was planted; look at it first.")
+        end
+    end
+end
+
+# --- the forms a value is found in ----------------------------------------------------------------
+
+# [ the forms compared in lower case, the forms compared as they stand ]
+func DecoyForms(tVal)
+    tRev = ""
+    tHex = ""
+    nN = Len(tVal)
+    for i = nN to 1 step -1
+        tRev = tRev + tVal[i]
+    end
+    for i = 1 to nN
+        nC = Ascii(tVal[i])
+        tHex = tHex + SubStr("0123456789abcdef", (nC >> 4) + 1, 1) + SubStr("0123456789abcdef", (nC & 15) + 1, 1)
+    end
+    return [[Lower(tVal), Lower(tRev), tHex], [DecoyB64(tVal, 0), DecoyB64(tVal, 1), DecoyB64(tVal, 2)]]
+end
+
+# the base64 characters that hold only bits of the value when it starts nSkip bytes into a group of three
+func DecoyB64(tVal, nSkip)
+    tMap = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    tIn = Copy("x", nSkip) + tVal
+    nWhole = Len(tIn) - (Len(tIn) % 3)
+    tOut = ""
+    for i = 1 to nWhole step 3
+        nV = (Ascii(tIn[i]) << 16) + (Ascii(tIn[i + 1]) << 8) + Ascii(tIn[i + 2])
+        tOut = tOut + tMap[(nV >> 18) + 1] + tMap[((nV >> 12) & 63) + 1] + tMap[((nV >> 6) & 63) + 1] + tMap[(nV & 63) + 1]
+    end
+    vDrop = [0, 2, 3]
+    nD = vDrop[nSkip + 1]
+    return SubStr(tOut, nD + 1, Len(tOut) - nD)
+end
+
+func DecoyIn(tText)
+    tLow = Lower(tText)
+    nN = Len($vStzDecoys)
+    for i = 1 to nN
+        for j = 1 to 3
+            if SubStr(tLow, $vStzDecoys[i][6][1][j]) > 0 or SubStr(tText, $vStzDecoys[i][6][2][j]) > 0
+                return $vStzDecoys[i][1]
+            end
+        end
+    end
+    return ""
+end

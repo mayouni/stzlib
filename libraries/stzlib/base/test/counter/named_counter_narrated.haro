@@ -1,0 +1,86 @@
+# STZCOUNTER BY NAME -- the first class of the library whose options are named
+# arguments and whose fixed words are a declared choice (HARO-SYMBOL-RETIRE-01).
+#
+# Every sequence is asked for twice: by name, and in the older list form that
+# .ring programs still write. The expected numbers are written out by hand.
+#
+#   cd libraries/stzlib/base/test/counter
+#   haro named_counter_narrated.haro      (STZ_ENGINE_DIR names the engine root)
+
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+Scenario("1. the options, named, give what the list gave")
+
+Given("a count from 1 that restarts at 0 after 9 values, and one that restarts at 2 on reaching 5")
+When("each is built by name and as a list")
+oSkip = new stzCounter(StartAt: 1, AfterYouSkip: 9, RestartAt: 0)
+oSkipList = new stzCounter([ [ "startat", 1 ], [ "afteryouskip", 9 ], [ "restartat", 0 ] ])
+oReach = new stzCounter(WhenYouReach: 5, RestartAt: 2)
+oReachList = new stzCounter([ [ "whenyoureach", 5 ], [ "restartat", 2 ] ])
+tSkip = "[ 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3 ]"
+tReach = "[ 1, 2, 3, 4, 2, 3, 4, 2, 3 ]"
+Then("skip 9, by name", @@(oSkip.Counting(To: 13)), tSkip)
+Then("skip 9, as a list", @@(oSkipList.Counting([ "to", 13 ])), tSkip)
+Then("reach 5, by name, the options left out keeping their defaults", @@(oReach.CountTo(9)), tReach)
+Then("reach 5, as a list", @@(oReachList.CountTo(9)), tReach)
+Then("StzCounterQ takes the same names", @@(StzCounterQ(RestartAt: 2, WhenYouReach: 5).CountTo(9)), tReach)
+EndScenario()
+
+Scenario("2. one value of the count, by position or by the choice StzPlace")
+
+Given("the count that restarts at 2")
+When("one value is asked for")
+Then("the 7th is 4", oReach.CountToXT(9, ReturnNth: 7), 4)
+Then("the last is 3, asked with StzPlace.Last", oReach.CountToXT(9, ReturnNth: StzPlace.Last), 3)
+Then("the first is 1, asked with StzPlace.First", oReach.CountingXT(To: 9, ReturnNth: StzPlace.First), 1)
+Then("the older words still answer", oReach.CountToXT(9, "last"), 3)
+EndScenario()
+
+Scenario("3. without a limit it counts straight on")
+
+Given("a counter with no WhenYouReach and no AfterYouSkip, which gave only zeros before")
+When("it is asked for numbers")
+Then("by fives from 5", @@((new stzCounter(StartAt: 5, Step: 5)).Counting(To: 4)), "[ 5, 10, 15, 20 ]")
+Then("downwards", @@((new stzCounter(StartAt: 3, Step: -1)).Counting(To: 5)), "[ 3, 2, 1, 0, -1 ]")
+Then("with nothing named", @@((new stzCounter()).Counting(To: 3)), "[ 1, 2, 3 ]")
+Then("and with the older empty list", @@((new stzCounter([])).Counting(3)), "[ 1, 2, 3 ]")
+EndScenario()
+
+Scenario("4. what is refused, in words that help")
+
+Given("a misspelt option, an option of the wrong type, and options given both ways")
+When("each is passed")
+tSaid = ""
+try
+	new stzCounter(StartsAt: 3)
+catch oErr
+	tSaid = String(oErr)
+end
+Then("the misspelt one is named", StzContains(tSaid, "StartsAt"), true)
+Then("with the right one beside it", StzContains(tSaid, "StartAt,"), true)
+nNo = 0
+try
+	new stzCounter(StartAt: "one")
+catch oErr
+	nNo += 1
+end
+try
+	new stzCounter([ [ "startat", 1 ] ], Step: 2)
+catch oErr
+	nNo += 1
+end
+try
+	oReach.CountToXT(9, ReturnNth: 0)
+catch oErr
+	nNo += 1
+end
+try
+	oReach.CountToXT(9, ReturnNth: "middle")
+catch oErr
+	nNo += 1
+end
+Then("a text for a number, options given both ways, position 0 and the word middle: all four refused", nNo, 4)
+EndScenario()
+
+Summary()
