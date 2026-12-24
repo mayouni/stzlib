@@ -1,0 +1,190 @@
+# crypto_es384.haro -- the frozen host guard of ES384 (ECDSA on P-384 with SHA-384) in the crypto group, on haro.exe
+#
+# WHAT THIS IS. The three ES384 names of a stz_crypto library, and P-384 in the calls that take a key of either curve:
+# WebAuthn, SAML and X.509 certificates. The contract is read from engine/src/crypto.zig, webauthn.zig, x509.zig and
+# xmldsig.zig at stzlib d0b965b0c. The expected values were fixed before either library ran, and come from none:
+#   - RFC 6979 A.2.6: a P-384 key and its SHA-384 signature of "sample";
+#   - signatures made by OpenSSL 3.5.4, from the Zig sources' own tests: a JWS signing input, and a sign-in;
+#   - the certificate ISRG Root X2, whose public key was read from its bytes and is a point of the curve;
+#   - keys, signatures, a SAML assertion and a passkey computed with Python's hashlib, hmac and integers: the algorithm
+#     of the Zig standard library (ecdsa.zig deterministicScalar) with 48-byte values. The same arithmetic verified the
+#     published signatures above, and its assertion, built for ES256, was the one crypto_guard.haro holds.
+#
+# ONE ASSERTION OF crypto_guard.haro IS OUT OF DATE since stzlib d0b965b0c: "ISRG Root X2 is P-384, which ES256 does
+# not read: key empty". The engine now reads P-384 certificates; scene 5 holds what it answers.
+#
+# FROZEN at its first commit, made before the Rust library had ES384; run unchanged against both libraries.
+#
+# RUN, from any folder:   STZ_CRYPTO_DLL=<library under test> haro crypto_es384.haro
+# The exit code is the number of assertions that failed or did not run.
+
+$nPass = 0
+$nFail = 0
+$nExpected = 51
+$tDll = SysGet("STZ_CRYPTO_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_CRYPTO_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "ES384 guard -- library: " + $tDll
+
+# ---- the values ---------------------------------------------------------------------------------------------------------
+
+# RFC 6979 A.2.6
+$tRfcD = "a509rS4bjBwFsZh1tmWfTeI8O2Z78pe6mqR3QHhxN9iW1XJOTHCoJfhyyepg0u31"
+$tRfcX = "7DpOQVtOGaRWhhgCn0J_pdqai8SukuAuBqrlKGswDGTe-PDqkFWGYGSiVFFUgLwT"
+$tRfcY = "gBXZty19VyROqO-awMYhiWcIpZNn-d-59UyoSz8cnbEoiyMcOuDU_nNE_SUzJkcg"
+$tRfcSig = "lO27kqXsuKrUc25WxpGRaz-IFAZmzp-nPWTE6pWtEzyBpkgVLkSs-W423R6A-r5Gme9K6xXxeM6h_kDbJgMTjxMOdAoZYkUmIDtjUdCjqU-jKcFFeG5nnnuCxxo4YorI"
+
+# OpenSSL: a key, a JWS signing input and its signature, and a sign-in signed with the same key
+$tOX = "4pi0Hql6RYeJxCoMFm5XZTF3D-PzM96ViuHdomjKqXw1yYMHADk4TwJie-DxGBbC"
+$tOY = "0LxBzsGC94ryx1KrYrazyV5bomwrLjMNjqW22GmCvSwQdmZhJM7xqglaHvp-gmFC"
+$tOMsg = "eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiJkYW5hIiwiaXNzIjoic29mdGFuemEifQ"
+$tOSig = "vjkJ-XQCsVQ1Rw2_4aNPZ744dKjVNh6Fh-iMdd6WZX3IFdF-IDSB-hT-hHgv-sMyG_JqWm9dajKGE1sD2wZs4q9BP_T5THtdhDjYxPFYqo8x9zZiHQhAtCoTjVDaIQAk"
+$tOAuth = "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw"
+$tOAuth8 = "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAACA"
+$tOCd = "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWVdKaiIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3QifQ"
+$tODer = "MGQCMALECICFqnURQq6hnAQl-Hr1EOM0daVdY-bbjlAjVpf1_aLibhoOQUMTXPBungwKXwIwHD-k8OZIinDqcAfnh3M6VpIL_nNnT54lChk5kk6F6X6YCjHxIkA9M-CYcTNDDLSz"
+
+# two seeds, their pairs "d|x|y", and signatures of $tMsg and of the empty text
+$tSeed = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+$tSeed2 = "010203040506070809101112131415161718192021222324252627282930313200112233445566778899aabbccddeeff"
+$tKp = "pQAdRPr2FQGim8zkk4ycp1kbmP4OXant-fMgDuJhoPWcKzrvjPvLev1Lqw7roXv0|e3sKCqKRaZ_s-eEi6s1r-ccMNMPyKaQt8x9vLqIC2y_N3oev0UJ0VqPpR9O0RS4F|w9Hc23NYku5DjGVa4iQcJvvWyhiHRaWukEzgSW1iH7IYvPsgNF1Jghf1orX4hsg3"
+$tKp2 = "QfNNjce0o-GhD24TufzzVhyvude3wDncuzO22rdfQZtjeF2Tz78LIuSK9P3WucPx|H7M_ofP54sGfg34RV6iFo4xkURI6zE24PZRD0ABmWgMK0CON4RJ5TqK1lL3zZhjz|NF17LdoyqgpoSRxpR_Innwc3bEEeIbIUSe5-8gusA61KZzxipqQj8o7LCJe-ILel"
+$tMsg = "a pack's digest"
+$tSig = "h1lV-gsCbTl6L-4eJR_vUKBRHXJ432Uo4jQGC0Ahojcn4zlkQP5c0tEi-6ZRU8uXbG5To3TmVOyRyrk7TcPgSFtxRptFYvYiCI8cWr7DKjuZ0MShpboMS05QKkZkjsEi"
+$tSigEmpty = "1ygSou6t16krgq2pcXfvWfhp2m6bKIEeVkG63vR_5kTuX1sNew0WI9N48dypIxcE1dKaCeDataxHvHQePhnl4_7ZNKqOYWBE7o8Eu1f5FAnJO6Ur9MBf9vXMWU4toTXb"
+$tSig2 = "gIU_-OCa8Bln7XlxNb7iC-oLpkfIFlfcwnBdmJClwi_VsPUT-uR_pVA61cgFRuushjJJpO-DxGwve_DAJsj6l0-EWo5lrCyjZgVbThuLX__i_QHMPSWpFNyZv9h8Te6S"
+
+# the order n of the curve, and n - 1
+$tN = "________________________________x2NNgfQ3Ld9YGg2ySLCneuzsGWrMxSlz"
+$tN1 = "________________________________x2NNgfQ3Ld9YGg2ySLCneuzsGWrMxSly"
+
+# an ES256 key, as crypto_guard.haro has it
+$tKp256 = "Ch9CnKSX1s-E2VG1JenuRplZydyfjuQ1Abl9boIMFtY|Y367HlxHp2XVSEVjq3Fq8cdPgx5nGDrJoXr7zqZYNNw|Mwpcu0pWkiGhAHs58-nE9vRIJPe_SzKd6E4QyE22IlY"
+
+# a passkey's attestation on the first pair, its record, and an assertion: signed raw, and the same signature in DER
+$tAtt = "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVi1SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAABAgMEBQYHCAkKCwwNDg-lAQIDOCIgAiFYMHt7CgqikWmf7PnhIurNa_nHDDTD8imkLfMfby6iAtsvzd6Hr9FCdFaj6UfTtEUuBSJYMMPR3NtzWJLuQ4xlWuIkHCb71soYh0WlrpBM4EltYh-yGLz7IDRdSYIX9aK1-IbINw"
+$tAttRec = "AAECAwQFBgcICQoLDA0ODw|EC|e3sKCqKRaZ_s-eEi6s1r-ccMNMPyKaQt8x9vLqIC2y_N3oev0UJ0VqPpR9O0RS4F|w9Hc23NYku5DjGVa4iQcJvvWyhiHRaWukEzgSW1iH7IYvPsgNF1Jghf1orX4hsg3|0|69"
+$tAuth = "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw"
+$tCd = "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWVdKaiIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3QifQ"
+$tRaw = "Pe_9-gKeWsjJcojfRclDjsYOJzV5qXSg_lF2FOpCDzpVMasvYT48YwGfqjDkkfLHVG9X2pQ5LPW9V1iDLDLilOQd_cViQD_psJP8_Q3RhwSew0C0NbKf0GFb6LtmaOYt"
+$tDer = "MGQCMD3v_foCnlrIyXKI30XJQ47GDic1eal0oP5RdhTqQg86VTGrL2E-PGMBn6ow5JHyxwIwVG9X2pQ5LPW9V1iDLDLilOQd_cViQD_psJP8_Q3RhwSew0C0NbKf0GFb6LtmaOYt"
+
+# an assertion, signed on P-384 with a SHA-384 digest, and with a SHA-256 one
+$tUnsigned = '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_x1" Version="2.0"><saml:Issuer>https://idp.local</saml:Issuer><saml:Subject><saml:NameID>bob@corp.com</saml:NameID></saml:Subject><saml:Conditions NotBefore="2026-01-01T00:00:00Z" NotOnOrAfter="2030-01-01T00:00:00Z"><saml:AudienceRestriction><saml:Audience>https://sp.local</saml:Audience></saml:AudienceRestriction></saml:Conditions></saml:Assertion>'
+$tS384 = '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_x1" Version="2.0"><saml:Issuer>https://idp.local</saml:Issuer><ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384"/><ds:Reference URI="#_x1"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#sha384"/><ds:DigestValue>LRA8irRLuZ5msdNgl4hR4VRxUfmPRuojTwo2ktcObgvFQJBcuGXHL1IO3INyBpJO</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>3nyO7h3Txg+4QPEuD2GPYKhhH1mYzsr4UUeSHHoDlfzKnQtVeEqnlI+E08mBkVoebXbd2Ih/OoZ/53cex7GlofxfesZYGyxRMCJB+/p6qIYAaS3I+/b8wNFYRoYZuuSR</ds:SignatureValue></ds:Signature><saml:Subject><saml:NameID>bob@corp.com</saml:NameID></saml:Subject><saml:Conditions NotBefore="2026-01-01T00:00:00Z" NotOnOrAfter="2030-01-01T00:00:00Z"><saml:AudienceRestriction><saml:Audience>https://sp.local</saml:Audience></saml:AudienceRestriction></saml:Conditions></saml:Assertion>'
+$tMixed = '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_x1" Version="2.0"><saml:Issuer>https://idp.local</saml:Issuer><ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384"/><ds:Reference URI="#_x1"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>WZsKEpdz3hToy3SlZLtxAkQ77n8b57uTIe1TY+60gHg=</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>qoWvs+bhHnjAcUvF2/BzgUmEo+3aZbK/kJbM7nb0dSH9hAI/DE/CljoP2Xmek7V9S48I766LxHcGnpbKBmsXAlTsfVWpLfMPVJrFZmNkORR9Zc6kd15JbOEVTksih8pa</ds:SignatureValue></ds:Signature><saml:Subject><saml:NameID>bob@corp.com</saml:NameID></saml:Subject><saml:Conditions NotBefore="2026-01-01T00:00:00Z" NotOnOrAfter="2030-01-01T00:00:00Z"><saml:AudienceRestriction><saml:Audience>https://sp.local</saml:Audience></saml:AudienceRestriction></saml:Conditions></saml:Assertion>'
+$tClaims = "1||https://idp.local|bob@corp.com|https://sp.local|2026-01-01T00:00:00Z|2030-01-01T00:00:00Z|"
+$tAltered = "0|the digest does not match -- the signed content was altered"
+$tNotKey = "0|the signature does not verify against the key"
+
+$tIsrgX2 = 'MIICGzCCAaGgAwIBAgIQQdKd0XLq7qeAwSxs6S+HUjAKBggqhkjOPQQDAzBPMQswCQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJuZXQgU2VjdXJpdHkgUmVzZWFyY2ggR3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBYMjAeFw0yMDA5MDQwMDAwMDBaFw00MDA5MTcxNjAwMDBaME8xCzAJBgNVBAYTAlVTMSkwJwYDVQQKEyBJbnRlcm5ldCBTZWN1cml0eSBSZXNlYXJjaCBHcm91cDEVMBMGA1UEAxMMSVNSRyBSb290IFgyMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEzZvVn4CDCuwJSvMWSj5cz3es3mcFDR0HttwW+1qLFNvicWDEukWVEYmO6gbf9yoWHKS5xcUy4APgHoIYOIvXRdgKam7mAHf7AlF9ItgKbppbd9/w+kHsOdx1ymgHDB/qo0IwQDAOBgNVHQ8BAf8EBAMCAQYwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUfEKWrt5LSDv6kviejM9ti6lyN5UwCgYIKoZIzj0EAwMDaAAwZQIwe3lORlCEwkSHRhtFcP9Ymd70/aTSVaYgLXTWNLxBo1BfASdWtL4ndQavEi51mI38AjEAi/V3bNTIZargCyzuFJ0nN6T5U6VR5CmD1/iQMVtCnwr1/q4AaOeMSQ+2b1tbFfLn'
+$tX2Key = "EC|zZvVn4CDCuwJSvMWSj5cz3es3mcFDR0HttwW-1qLFNvicWDEukWVEYmO6gbf9yoW|HKS5xcUy4APgHoIYOIvXRdgKam7mAHf7AlF9ItgKbppbd9_w-kHsOdx1ymgHDB_q"
+
+$tX = Part($tKp, 2)
+$tY = Part($tKp, 3)
+
+# ---- the scenes ---------------------------------------------------------------------------------------------------------
+
+? "-- 1. verification --"
+Chk("RFC 6979's signature is valid", stzenginecryptoverifyes384("sample", $tRfcSig, $tRfcX, $tRfcY), 1)
+Chk("...not for another text", stzenginecryptoverifyes384("Sample", $tRfcSig, $tRfcX, $tRfcY), 0)
+Chk("...not with another key", stzenginecryptoverifyes384("sample", $tRfcSig, $tOX, $tOY), 0)
+Chk("OpenSSL's signature is valid", stzenginecryptoverifyes384($tOMsg, $tOSig, $tOX, $tOY), 1)
+Chk("a signature of 66 bytes is invalid", stzenginecryptoverifyes384($tOMsg, Left($tOSig, 88), $tOX, $tOY), 0)
+Chk("an empty signature is invalid", stzenginecryptoverifyes384($tOMsg, "", $tOX, $tOY), 0)
+Chk("r = 0 is invalid", stzenginecryptoverifyes384("sample", Copy("A", 64) + Right($tRfcSig, 64), $tRfcX, $tRfcY), 0)
+Chk("s = 0 is invalid", stzenginecryptoverifyes384("sample", Left($tRfcSig, 64) + Copy("A", 64), $tRfcX, $tRfcY), 0)
+Chk("r = n is invalid", stzenginecryptoverifyes384("sample", $tN + Right($tRfcSig, 64), $tRfcX, $tRfcY), 0)
+Chk("s = n is invalid", stzenginecryptoverifyes384("sample", Left($tRfcSig, 64) + $tN, $tRfcX, $tRfcY), 0)
+Chk("x and y exchanged is no point: malformed", stzenginecryptoverifyes384("sample", $tRfcSig, $tRfcY, $tRfcX), -1)
+Chk("a coordinate above the field's prime: malformed", stzenginecryptoverifyes384("sample", $tRfcSig, Copy("_", 64), $tRfcY), -1)
+Chk("a P-256 key: malformed", stzenginecryptoverifyes384($tOMsg, $tOSig, Part($tKp256, 2), Part($tKp256, 3)), -1)
+Chk("a signature that is no base64url: malformed", stzenginecryptoverifyes384($tOMsg, "!!!", $tOX, $tOY), -1)
+Chk("ES256 does not take a P-384 key: malformed", stzenginecryptoverifyes256($tOMsg, $tOSig, $tOX, $tOY), -1)
+
+? "-- 2. keys --"
+Chk("the pair of a seed", stzenginecryptoes384keypair($tSeed), $tKp)
+Chk("the pair of another seed", stzenginecryptoes384keypair($tSeed2), $tKp2)
+Chk("a seed in capitals gives the same pair", stzenginecryptoes384keypair(Upper($tSeed)), $tKp)
+Chk("a seed of 32 bytes: empty", stzenginecryptoes384keypair(Left($tSeed, 64)), "")
+Chk("a seed that is no hexadecimal: empty", stzenginecryptoes384keypair(Copy("zz", 48)), "")
+tA = stzenginecryptoes384keypair("")
+tB = stzenginecryptoes384keypair("")
+Chk("without a seed: 194 characters, three parts of 64", String(Len(tA)) + "/" + String(Len(Part(tA, 1))) + "/" + String(Len(Part(tA, 2))) + "/" + String(Len(Part(tA, 3))), "194/64/64/64")
+Chk("...another pair each time", tA = tB, false)
+Chk("...which signs and verifies", stzenginecryptoverifyes384($tMsg, stzenginecryptosignes384($tMsg, Part(tA, 1)), Part(tA, 2), Part(tA, 3)), 1)
+Chk("...and does not verify under the other", stzenginecryptoverifyes384($tMsg, stzenginecryptosignes384($tMsg, Part(tA, 1)), Part(tB, 2), Part(tB, 3)), 0)
+
+? "-- 3. signing --"
+Chk("the signature of a text", stzenginecryptosignes384($tMsg, Part($tKp, 1)), $tSig)
+Chk("the signature of the empty text", stzenginecryptosignes384("", Part($tKp, 1)), $tSigEmpty)
+Chk("the signature under the other key", stzenginecryptosignes384($tMsg, Part($tKp2, 1)), $tSig2)
+Chk("RFC 6979's key signs, and its public key verifies", stzenginecryptoverifyes384("sample", stzenginecryptosignes384("sample", $tRfcD), $tRfcX, $tRfcY), 1)
+Chk("the key n - 1 signs", Len(stzenginecryptosignes384($tMsg, $tN1)), 128)
+Chk("the key n: empty", stzenginecryptosignes384($tMsg, $tN), "")
+Chk("the key 0: empty", stzenginecryptosignes384($tMsg, Copy("A", 64)), "")
+Chk("an ES256 key: empty", stzenginecryptosignes384($tMsg, Part($tKp256, 1)), "")
+Chk("ES256 signing with a P-384 key: empty", stzenginecryptosignes256($tMsg, Part($tKp, 1)), "")
+Chk("no key: empty", stzenginecryptosignes384($tMsg, ""), "")
+
+? "-- 4. passkeys --"
+Chk("a P-384 passkey's attestation", stzenginewebauthnparseattestation($tAtt), $tAttRec)
+Chk("OpenSSL's sign-in is accepted", stzenginewebauthnverify($tOAuth, $tOCd, $tODer, "EC", $tOX, $tOY), 1)
+Chk("...not with another counter", stzenginewebauthnverify($tOAuth8, $tOCd, $tODer, "EC", $tOX, $tOY), 0)
+Chk("...not with 60 characters of the signature", stzenginewebauthnverify($tOAuth, $tOCd, Left($tODer, 60), "EC", $tOX, $tOY), -1)
+Chk("a signature in 96 raw bytes is accepted", stzenginewebauthnverify($tAuth, $tCd, $tRaw, "EC", $tX, $tY), 1)
+Chk("the same one in DER is accepted", stzenginewebauthnverify($tAuth, $tCd, $tDer, "EC", $tX, $tY), 1)
+Chk("a raw signature of 64 bytes: malformed", stzenginewebauthnverify($tAuth, $tCd, Left($tRaw, 86), "EC", $tX, $tY), -1)
+Chk("a P-384 x with a P-256 y: malformed", stzenginewebauthnverify($tAuth, $tCd, $tRaw, "EC", $tX, Part($tKp256, 3)), -1)
+Chk("a P-256 x with a P-384 y: malformed", stzenginewebauthnverify($tAuth, $tCd, $tRaw, "EC", Part($tKp256, 2), $tY), -1)
+
+? "-- 5. certificates --"
+Chk("ISRG Root X2's key", stzenginecertificatekey($tIsrgX2), $tX2Key)
+
+? "-- 6. SAML --"
+Chk("signing with a P-384 key", stzenginesamlsign($tUnsigned, Part($tKp, 1)), $tS384)
+Chk("the claims, read with its public key", stzenginesamlverify($tS384, "EC", $tX, $tY), $tClaims)
+Chk("the same with a SHA-256 digest", stzenginesamlverify($tMixed, "EC", $tX, $tY), $tClaims)
+Chk("a changed name: refused", stzenginesamlverify(SubStr($tS384, "bob@", "rob@"), "EC", $tX, $tY), $tAltered)
+Chk("another P-384 key: refused", stzenginesamlverify($tS384, "EC", $tOX, $tOY), $tNotKey)
+Chk("a P-256 key: refused", stzenginesamlverify($tS384, "EC", Part($tKp256, 2), Part($tKp256, 3)), $tNotKey)
+Chk("a digest cut to 32 bytes: refused", stzenginesamlverify(CutDigest($tS384), "EC", $tX, $tY), $tAltered)
+
+? ""
+? "passed " + String($nPass) + ", failed " + String($nFail) + ", expected " + String($nExpected)
+Shutdown($nFail + Abs($nExpected - $nPass - $nFail))
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + Left(String(xGot), 300) + "], wanted [" + Left(String(xWant), 300) + "]"
+	end
+end
+
+func Part(tRec, nWhich)
+	tRest = tRec
+	for k = 1 to nWhich - 1
+		nAt = SubStr(tRest, "|")
+		if nAt = 0
+			return ""
+		end
+		tRest = SubStr(tRest, nAt + 1, Len(tRest) - nAt)
+	end
+	nAt = SubStr(tRest, "|")
+	if nAt = 0
+		return tRest
+	end
+	return Left(tRest, nAt - 1)
+end
+
+# the assertion with its DigestValue of 48 bytes (64 characters) cut to 32 (44 characters, the last one "=")
+func CutDigest(tXml)
+	nAt = SubStr(tXml, "<ds:DigestValue>") + 16
+	return Left(tXml, nAt + 41) + "A=" + SubStr(tXml, nAt + 64, Len(tXml) - nAt - 63)
+end
