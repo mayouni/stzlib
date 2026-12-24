@@ -41,6 +41,9 @@ stzenginecryptoverifyrs256           crypto::verify_rs256(bytes, bytes, bytes, b
 stzenginecryptob64urldecode          crypto::b64url_decode(bytes)                                               -> bytes
 stzenginecryptoes256keypair          crypto::es256_keypair(bytes)                                               -> bytes
 stzenginecryptosignes256             crypto::sign_es256(bytes, bytes)                                           -> bytes
+stzenginecryptoverifyes384           crypto::verify_es384(bytes, bytes, bytes, bytes)                           -> i32
+stzenginecryptoes384keypair          crypto::es384_keypair(bytes)                                               -> bytes
+stzenginecryptosignes384             crypto::sign_es384(bytes, bytes)                                           -> bytes
 stzenginewebauthnparseattestation    webauthn::parse_attestation(bytes)                                         -> bytes
 stzenginewebauthnverify              webauthn::verify(bytes, bytes, bytes, bytes, bytes, bytes)                 -> i32
 stzenginewebauthnparseauthdata       webauthn::parse_authdata(bytes)                                            -> bytes

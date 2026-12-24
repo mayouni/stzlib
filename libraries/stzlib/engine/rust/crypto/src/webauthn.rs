@@ -11,7 +11,7 @@
 
 use crate::codec;
 use crate::crypto;
-use crate::mbed;
+use crate::mbed::{self, P256};
 
 /// The minimal CBOR reader of webauthn.zig: only what COSE and WebAuthn use.
 struct Cbor<'a> {
@@ -183,8 +183,8 @@ fn parse_auth_data(b: &[u8]) -> Option<AuthData<'_>> {
     Some(ad)
 }
 
-/// ASN.1 DER {r, s} -> the raw 64-byte r||s.
-fn der_to_raw(der: &[u8]) -> Option<[u8; 64]> {
+/// ASN.1 DER {r, s} -> the raw r||s, each `size` bytes (32 on P-256, 48 on P-384).
+fn der_to_raw(der: &[u8], size: usize) -> Option<Vec<u8>> {
     if der.len() < 8 || der[0] != 0x30 {
         return None;
     }
@@ -194,14 +194,14 @@ fn der_to_raw(der: &[u8]) -> Option<[u8; 64]> {
     } else {
         i += 1;
     }
-    let mut out = [0u8; 64];
+    let mut out = vec![0u8; 2 * size];
     for half in 0..2 {
         if i + 2 > der.len() || der[i] != 0x02 {
             return None;
         }
         let l = usize::from(der[i + 1]);
         i += 2;
-        if i + l > der.len() || l == 0 || l > 33 {
+        if i + l > der.len() || l == 0 || l > size + 1 {
             return None;
         }
         let mut v = &der[i..i + l];
@@ -209,11 +209,11 @@ fn der_to_raw(der: &[u8]) -> Option<[u8; 64]> {
         while let Some((&0, rest)) = v.split_first() {
             v = rest;
         }
-        if v.len() > 32 {
+        if v.len() > size {
             return None;
         }
-        let base = half * 32;
-        out[base + 32 - v.len()..base + 32].copy_from_slice(v);
+        let base = half * size;
+        out[base + size - v.len()..base + size].copy_from_slice(v);
     }
     Some(out)
 }
@@ -281,19 +281,17 @@ pub fn verify(auth_b64: &[u8], cdata_b64: &[u8], sig_b64: &[u8], kty: &[u8], k1:
     let mut signed = auth;
     signed.extend_from_slice(&mbed::sha256(&cdata));
     if kty == b"EC" {
-        let raw = match <[u8; 64]>::try_from(sig.as_slice()) {
-            Ok(r) => r,
-            Err(_) => match der_to_raw(&sig) {
+        // the key says which curve: 64 characters a coordinate is P-384
+        let c = crypto::curve_of_key(k1);
+        let raw = if sig.len() == 2 * c.size {
+            sig
+        } else {
+            match der_to_raw(&sig, c.size) {
                 Some(r) => r,
                 None => return -1,
-            },
+            }
         };
-        let Some(x) = codec::url_decode_capped(k1, 64) else { return -1 };
-        let Some(y) = codec::url_decode_capped(k2, 64) else { return -1 };
-        if x.len() != 32 || y.len() != 32 {
-            return -1;
-        }
-        crypto::verify_point(&signed, &raw, &x, &y)
+        crypto::verify_jws(c, &signed, codec::url_encode(&raw).as_bytes(), k1, k2)
     } else if kty == b"RSA" {
         crypto::verify_rs256(&signed, codec::url_encode(&sig).as_bytes(), k1, k2)
     } else {
@@ -348,8 +346,8 @@ fn build_auth_data(rp: &[u8], cred_id: &[u8], x: &[u8], y: &[u8], flags: u8, cou
 /// Creates a credential as a security key would: "attObj|privD|credId", base64url, deterministic from a 32-byte hex
 /// seed ("" draws one).
 pub fn make_credential(rp: &[u8], seed_hex: &[u8]) -> Vec<u8> {
-    let Some(seed) = crypto::seed_from_hex(seed_hex) else { return Vec::new() };
-    let Some((d, sec1)) = crypto::keypair_from_seed(&seed) else { return Vec::new() };
+    let Some(seed) = crypto::seed_of(&P256, seed_hex) else { return Vec::new() };
+    let Some((d, sec1)) = crypto::keypair_from_seed(&P256, &seed) else { return Vec::new() };
     let cred_id = &mbed::sha256(&sec1)[..16];
     let ad = build_auth_data(rp, cred_id, &sec1[1..33], &sec1[33..65], 0x45, 0);
     // attestationObject = {"fmt":"none","attStmt":{},"authData":<bytes>}
@@ -366,13 +364,12 @@ pub fn make_credential(rp: &[u8], seed_hex: &[u8]) -> Vec<u8> {
 /// Produces an assertion as the authenticator would: "authData|sig", base64url, the signature raw r||s.
 pub fn make_assertion(rp: &[u8], cdata_b64: &[u8], d_b64: &[u8], count: u32) -> Vec<u8> {
     let Some(d) = codec::url_decode_capped(d_b64, 64) else { return Vec::new() };
-    // a secret outside [1, n-1] signs nothing (the Zig's fromSecretKey or sign refuses it): sign_raw answers None
-    let Ok(d) = <[u8; 32]>::try_from(d.as_slice()) else { return Vec::new() };
+    // a secret that is not 32 bytes, or outside [1, n-1], signs nothing (the Zig refuses it): sign_raw answers None
     let ad = build_auth_data(rp, &[], &[], &[], 0x05, count);
     let Some(cdata) = codec::url_decode_capped(cdata_b64, 4096) else { return Vec::new() };
     let mut msg = ad.clone();
     msg.extend_from_slice(&mbed::sha256(&cdata));
-    let Some(sig) = crypto::sign_raw(&msg, &d) else { return Vec::new() };
+    let Some(sig) = crypto::sign_raw(&P256, &msg, &d) else { return Vec::new() };
     format!("{}|{}", codec::url_encode(&ad), codec::url_encode(&sig)).into_bytes()
 }
 
@@ -386,6 +383,6 @@ mod tests {
         der.extend_from_slice(&[0x11; 32]);
         der.extend_from_slice(&[0x02, 32]);
         der.extend_from_slice(&[0x11; 32]);
-        assert_eq!(der_to_raw(&der).unwrap(), [0x11; 64]);
+        assert_eq!(der_to_raw(&der, 32).unwrap(), [0x11; 64]);
     }
 }

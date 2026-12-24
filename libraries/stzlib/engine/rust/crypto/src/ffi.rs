@@ -121,12 +121,14 @@ pub type FRng = unsafe extern "C" fn(p_rng: *mut c_void, output: *mut u8, len: u
 
 // md.h:48-53
 pub const MD_SHA256: c_int = 0x09;
+pub const MD_SHA384: c_int = 0x0a;
 // pk.h:73
 pub const PK_RSA: c_int = 1;
 pub const PK_ECKEY: c_int = 2;
 pub const PK_ECDSA: c_int = 4;
-// ecp.h:106 (MBEDTLS_ECP_DP_NONE = 0, then SECP192R1, SECP224R1, SECP256R1)
+// ecp.h:106 (MBEDTLS_ECP_DP_NONE = 0, then SECP192R1, SECP224R1, SECP256R1, SECP384R1)
 pub const ECP_DP_SECP256R1: c_int = 3;
+pub const ECP_DP_SECP384R1: c_int = 4;
 // ecp.h:428
 pub const ECP_PF_UNCOMPRESSED: c_int = 0;
 // x509.h:81
@@ -137,6 +139,8 @@ pub const CTR_DRBG_MAX_REQUEST: usize = 1024;
 unsafe extern "C" {
     // hashes, MAC, key derivation, stream cipher, one-time authenticator (one-shot forms)
     pub fn mbedtls_sha256(input: *const u8, ilen: usize, output: *mut u8, is224: c_int) -> c_int;
+    // sha512.h: 48 bytes written when is384 is 1, 64 when it is 0
+    pub fn mbedtls_sha512(input: *const u8, ilen: usize, output: *mut u8, is384: c_int) -> c_int;
     pub fn mbedtls_md5(input: *const u8, ilen: usize, output: *mut u8) -> c_int;
     pub fn mbedtls_md_info_from_type(md_type: c_int) -> *const c_void;
     pub fn mbedtls_md_hmac(

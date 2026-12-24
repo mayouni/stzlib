@@ -212,6 +212,9 @@ stzenginecryptoverifyrs256	ring_bridge_crypto.zig	scalar	text,text,text,text	num
 stzenginecryptob64urldecode	ring_bridge_crypto.zig	scalar	text	text
 stzenginecryptoes256keypair	ring_bridge_crypto.zig	scalar	text	text
 stzenginecryptosignes256	ring_bridge_crypto.zig	scalar	text,text	text
+stzenginecryptoverifyes384	ring_bridge_crypto.zig	scalar	text,text,text,text	num
+stzenginecryptoes384keypair	ring_bridge_crypto.zig	scalar	text	text
+stzenginecryptosignes384	ring_bridge_crypto.zig	scalar	text,text	text
 stzenginewebauthnparseattestation	ring_bridge_crypto.zig	scalar	text	text
 stzenginewebauthnverify	ring_bridge_crypto.zig	scalar	text,text,text,text,text,text	num
 stzenginewebauthnparseauthdata	ring_bridge_crypto.zig	scalar	text	text

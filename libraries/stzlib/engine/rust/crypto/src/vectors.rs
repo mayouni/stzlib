@@ -14,6 +14,14 @@ fn g(name: &str) -> String {
     rest[1..end].to_string()
 }
 
+/// The same, of the ES384 guard.
+fn g384(name: &str) -> String {
+    let src = include_str!("../../guard/crypto_es384.haro");
+    let head = format!("${name} = ");
+    let line = src.lines().find(|l| l.starts_with(&head)).unwrap_or_else(|| panic!("no {name} in the ES384 guard"));
+    line[head.len() + 1..line.trim_end().len() - 1].to_string()
+}
+
 fn part(rec: &str, n: usize) -> String {
     rec.split('|').nth(n - 1).unwrap_or("").to_string()
 }
@@ -113,7 +121,8 @@ fn certificates_are_read_by_mbedtls() {
         s(x509::certificate_describe(a.as_bytes())),
         "C=US, O=Amazon, CN=Amazon Root CA 3|2015-05-26T00:00:00Z|2040-05-26T00:00:00Z"
     );
-    assert_eq!(s(x509::certificate_key(g("tIsrgX2").as_bytes())), "");
+    // P-384, read since stzlib d0b965b0c
+    assert_eq!(s(x509::certificate_key(g("tIsrgX2").as_bytes())), g384("tX2Key"));
     assert_eq!(x509::certificate_key(b"AAAA"), b"");
 }
 
@@ -131,6 +140,47 @@ fn rsa_keys_sign_and_verify() {
     assert_eq!(crypto::verify_rs256(b"header.payloaD", sig.as_bytes(), n.as_bytes(), e.as_bytes()), 0);
     let signed = xmldsig::saml_sign_rsa(g("tUnsigned").as_bytes(), pem.as_bytes());
     assert_eq!(s(xmldsig::saml_verify(&signed, b"RSA", n.as_bytes(), e.as_bytes())), g("tLocalClaims"));
+}
+
+#[test]
+fn es384_keys_signatures_and_verification() {
+    let (kp, msg) = (g384("tKp"), g384("tMsg"));
+    assert_eq!(s(crypto::es384_keypair(g384("tSeed").as_bytes())), kp);
+    assert_eq!(s(crypto::es384_keypair(g384("tSeed2").as_bytes())), g384("tKp2"));
+    let d = part(&kp, 1);
+    assert_eq!(s(crypto::sign_es384(msg.as_bytes(), d.as_bytes())), g384("tSig"));
+    assert_eq!(s(crypto::sign_es384(b"", d.as_bytes())), g384("tSigEmpty"));
+    let v = |m: &str, sg: &str, x: &str, y: &str| crypto::verify_es384(m.as_bytes(), sg.as_bytes(), x.as_bytes(), y.as_bytes());
+    let (rs, rx, ry) = (g384("tRfcSig"), g384("tRfcX"), g384("tRfcY"));
+    assert_eq!(v("sample", &rs, &rx, &ry), 1);
+    assert_eq!(v("Sample", &rs, &rx, &ry), 0);
+    assert_eq!(v("sample", &rs, &ry, &rx), -1);
+    let (om, os, ox, oy) = (g384("tOMsg"), g384("tOSig"), g384("tOX"), g384("tOY"));
+    assert_eq!(v(&om, &os, &ox, &oy), 1);
+    assert_eq!(v(&om, &os[..88], &ox, &oy), 0);
+    assert_eq!(v(&om, &os, &ox[..43], &oy[..43]), -1);
+    // an ES256 key signs nothing here, and a P-384 one nothing there
+    assert_eq!(crypto::sign_es384(b"x", part(&g("tKp"), 1).as_bytes()), b"");
+    assert_eq!(crypto::sign_es256(b"x", d.as_bytes()), b"");
+    // n - 1 is the last key, n is none
+    assert_eq!(crypto::sign_es384(b"x", g384("tN1").as_bytes()).len(), 128);
+    assert_eq!(crypto::sign_es384(b"x", g384("tN").as_bytes()), b"");
+}
+
+#[test]
+fn a_p384_key_signs_in_and_signs_assertions() {
+    let (x, y) = (part(&g384("tKp"), 2), part(&g384("tKp"), 3));
+    let v = |sg: &str| {
+        webauthn::verify(g384("tAuth").as_bytes(), g384("tCd").as_bytes(), sg.as_bytes(), b"EC", x.as_bytes(), y.as_bytes())
+    };
+    assert_eq!(v(&g384("tRaw")), 1);
+    assert_eq!(v(&g384("tDer")), 1);
+    assert_eq!(v(&g384("tRaw")[..86]), -1);
+    let signed = s(xmldsig::saml_sign(g("tUnsigned").as_bytes(), part(&g384("tKp"), 1).as_bytes()));
+    assert_eq!(signed, g384("tS384"));
+    for doc in [signed, g384("tMixed")] {
+        assert_eq!(s(xmldsig::saml_verify(doc.as_bytes(), b"EC", x.as_bytes(), y.as_bytes())), g384("tClaims"));
+    }
 }
 
 #[test]

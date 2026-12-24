@@ -1,14 +1,14 @@
 //! The crypto group's digests, keys and signatures: engine/src/crypto.zig and its bridge, ported function by function.
 //!
 //! The digests, HMAC, PBKDF2, ChaCha20 and Poly1305 are Mbed TLS's (mbed.rs); Argon2 and HChaCha20 are written here
-//! from the Zig standard library's (argon2.rs, aead.rs); P-256 and RSA arithmetic is Mbed TLS's, with the Zig's own
-//! deterministic nonce for ES256 signing (its `deterministicScalar`, ported), so a signature is the one the Zig signs.
+//! from the Zig standard library's (argon2.rs, aead.rs); P-256, P-384 and RSA arithmetic is Mbed TLS's, with the Zig's
+//! own deterministic nonce for ES256 and ES384 signing (its `deterministicScalar`, ported), so a signature is the one the Zig signs.
 //!
 //! Where it is not the Zig: `b64urldecode` answers a payload past 8 KiB whole (Zig's buffer emptied it); nothing
 //! here stops the host.
 
 use crate::codec;
-use crate::mbed::{self, Group, Mpi, P256_N};
+use crate::mbed::{self, Curve, Group, Mpi, P256, P384};
 
 pub fn sha256(data: &[u8]) -> Vec<u8> {
     codec::hex(&mbed::sha256(data))
@@ -159,78 +159,89 @@ pub fn totp(key_hex: &[u8], counter: u64, digits: u32, algo: u32) -> Vec<u8> {
     out
 }
 
-// ---- ES256 ----------------------------------------------------------------------------------------------------------
+// ---- ES256 and ES384 ------------------------------------------------------------------------------------------------
+//
+// One code for both: the curve carries its size, its order and its digest (mbed.rs, Curve). Every value named here --
+// a coordinate, a private key, a digest, half a signature -- is `c.size` bytes: 32 on P-256, 48 on P-384.
 
-/// True when the 32 big-endian bytes are below the order of P-256 (a canonical scalar).
-fn below_n(b: &[u8; 32]) -> bool {
-    b.as_slice() < P256_N.as_slice()
+/// True when the big-endian bytes are below the order of the curve (a canonical scalar).
+fn below_n(c: &Curve, b: &[u8]) -> bool {
+    b < c.n
 }
 
-/// The Zig standard library's `deterministicScalar` for ECDSA over P-256 with HMAC-SHA256 (ecdsa.zig): the
-/// conservative scheme of the "deterministic ECDSA with additional randomness" draft, `noise` all zero when absent.
-fn deterministic_scalar(h: &[u8; 32], secret: &[u8; 32], noise: Option<&[u8; 32]>) -> [u8; 32] {
-    let mut k = [0u8; 32];
-    // m = V(32) || i(1) || Z(32) || x(32) || h(32)
-    let mut m = [0u8; 129];
-    m[..32].fill(0x01);
-    m[32] = 0x00;
+/// Overwrites a secret before its memory is given back.
+pub(crate) fn wipe(b: &mut [u8]) {
+    b.fill(0);
+    std::hint::black_box(b);
+}
+
+/// The Zig standard library's `deterministicScalar` for ECDSA with the curve's HMAC (ecdsa.zig): the conservative
+/// scheme of the "deterministic ECDSA with additional randomness" draft, `noise` all zero when absent.
+fn deterministic_scalar(c: &Curve, h: &[u8], secret: &[u8], noise: Option<&[u8]>) -> Vec<u8> {
+    let z = c.size;
+    let mut k = vec![0u8; z];
+    // m = V || i(1) || Z || x || h, each but i of the curve's size
+    let mut m = vec![0u8; 4 * z + 1];
+    m[..z].fill(0x01);
     if let Some(n) = noise {
-        m[33..65].copy_from_slice(n);
+        m[z + 1..2 * z + 1].copy_from_slice(n);
     }
-    m[65..97].copy_from_slice(secret);
-    m[97..129].copy_from_slice(h);
-    k = mbed::hmac_sha256(&k, &m);
-    let v = mbed::hmac_sha256(&k, &m[..32]);
-    m[..32].copy_from_slice(&v);
-    m[32] = 0x01;
-    k = mbed::hmac_sha256(&k, &m);
-    let v = mbed::hmac_sha256(&k, &m[..32]);
-    m[..32].copy_from_slice(&v);
-    loop {
-        let v = mbed::hmac_sha256(&k, &m[..32]);
-        m[..32].copy_from_slice(&v);
-        let t: [u8; 32] = v;
-        if below_n(&t) {
-            return t;
+    m[2 * z + 1..3 * z + 1].copy_from_slice(secret);
+    m[3 * z + 1..].copy_from_slice(h);
+    for i in [0x00, 0x01] {
+        m[z] = i;
+        k = c.hmac(&k, &m);
+        let v = c.hmac(&k, &m[..z]);
+        m[..z].copy_from_slice(&v);
+    }
+    let t = loop {
+        let v = c.hmac(&k, &m[..z]);
+        m[..z].copy_from_slice(&v);
+        if below_n(c, &v) {
+            break v;
         }
-        m[32] = 0x00;
-        k = mbed::hmac_sha256(&k, &m[..33]);
-        let v = mbed::hmac_sha256(&k, &m[..32]);
-        m[..32].copy_from_slice(&v);
-    }
+        m[z] = 0x00;
+        k = c.hmac(&k, &m[..z + 1]);
+        let v = c.hmac(&k, &m[..z]);
+        m[..z].copy_from_slice(&v);
+    };
+    wipe(&mut m);
+    wipe(&mut k);
+    t
 }
 
 /// The public point d*G of a secret scalar, uncompressed SEC1; None for d = 0 or d >= n.
-pub fn public_of(d: &[u8; 32]) -> Option<[u8; 65]> {
-    let mut grp = Group::p256()?;
-    grp.mul_base(&Mpi::from_be(d)?)
+pub fn public_of(c: &Curve, d: &[u8]) -> Option<Vec<u8>> {
+    let mut grp = Group::of(c)?;
+    grp.mul_base(&Mpi::from_be(d)?, c)
 }
 
 /// The Zig's `KeyPair.generateDeterministic(seed)`: d from the seed, and its public point.
-pub fn keypair_from_seed(seed: &[u8; 32]) -> Option<([u8; 32], [u8; 65])> {
-    let d = deterministic_scalar(&[0u8; 32], &[0x01; 32], Some(seed));
-    let q = public_of(&d)?;
+pub fn keypair_from_seed(c: &Curve, seed: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+    let d = deterministic_scalar(c, &vec![0u8; c.size], &vec![0x01; c.size], Some(seed));
+    let q = public_of(c, &d)?;
     Some((d, q))
 }
 
 /// The Zig's `KeyPair.sign(msg, null)`: r = x(kG) mod n, s = k^-1 (z + r d) mod n, k deterministic. None when d is 0
 /// or not below n (the Zig's NonCanonical and IdentityElement), or r or s is 0.
-pub fn sign_raw(msg: &[u8], d: &[u8; 32]) -> Option<[u8; 64]> {
-    if !below_n(d) || d.iter().all(|b| *b == 0) {
+pub fn sign_raw(c: &Curve, msg: &[u8], d: &[u8]) -> Option<Vec<u8>> {
+    if d.len() != c.size || !below_n(c, d) || d.iter().all(|b| *b == 0) {
         return None;
     }
-    let h = mbed::sha256(msg);
-    let k = deterministic_scalar(&h, d, None);
-    let n = Mpi::from_be(&P256_N)?;
+    let h = c.digest(msg);
+    let mut k = deterministic_scalar(c, &h, d, None);
+    let n = Mpi::from_be(c.n)?;
     let km = Mpi::from_be(&k)?;
-    let mut grp = Group::p256()?;
-    let kg = grp.mul_base(&km)?;
-    // r = x mod n; x is below p, and p < 2n, so one subtraction at most
-    let xm = Mpi::from_be(&kg[1..33])?;
+    wipe(&mut k);
+    let mut grp = Group::of(c)?;
+    let kg = grp.mul_base(&km, c)?;
+    // r = x mod n; x is below p, and p < 2n on both curves, so one subtraction at most
+    let xm = Mpi::from_be(&kg[1..1 + c.size])?;
     let zero = Mpi::new();
     let one = Mpi::from_be(&[1])?;
     let r = Mpi::mul_add_mod(&xm, &one, &zero, &n)?;
-    let rb = r.to_be(32)?;
+    let rb = r.to_be(c.size)?;
     if rb.iter().all(|b| *b == 0) {
         return None;
     }
@@ -239,11 +250,9 @@ pub fn sign_raw(msg: &[u8], d: &[u8; 32]) -> Option<[u8; 64]> {
     let dm = Mpi::from_be(d)?;
     // s = k^-1 (z + r d), blinded as Mbed TLS blinds its own: s = (b (z + r d)) / (b k), b random in [1, n-1]
     let b = loop {
-        let cand = mbed::random_bytes(32)?;
-        let mut arr = [0u8; 32];
-        arr.copy_from_slice(&cand);
-        if below_n(&arr) && arr.iter().any(|x| *x != 0) {
-            break Mpi::from_be(&arr)?;
+        let cand = mbed::random_bytes(c.size)?;
+        if below_n(c, &cand) && cand.iter().any(|x| *x != 0) {
+            break Mpi::from_be(&cand)?;
         }
     };
     let zrd = Mpi::mul_add_mod(&r, &dm, &z, &n)?;
@@ -251,40 +260,56 @@ pub fn sign_raw(msg: &[u8], d: &[u8; 32]) -> Option<[u8; 64]> {
     let bk = Mpi::mul_mod(&b, &km, &n)?;
     let bk_inv = Mpi::inv_mod(&bk, &n)?;
     let s = Mpi::mul_mod(&bk_inv, &bzrd, &n)?;
-    let sb = s.to_be(32)?;
+    let sb = s.to_be(c.size)?;
     if sb.iter().all(|b| *b == 0) {
         return None;
     }
-    let mut out = [0u8; 64];
-    out[..32].copy_from_slice(&rb);
-    out[32..].copy_from_slice(&sb);
+    let mut out = rb;
+    out.extend_from_slice(&sb);
     Some(out)
 }
 
-/// ECDSA P-256 verification of `msg` (SHA-256) against a public point given as x and y: 1 valid, 0 invalid, -1 the
-/// point is not one of the curve.
-pub fn verify_point(msg: &[u8], sig: &[u8; 64], x: &[u8], y: &[u8]) -> i32 {
-    let Some(mut grp) = Group::p256() else { return -1 };
-    let mut sec1 = [0u8; 65];
-    sec1[0] = 0x04;
-    sec1[1..33].copy_from_slice(x);
-    sec1[33..65].copy_from_slice(y);
+/// ECDSA verification of `msg` (the curve's digest) against a public point given as x and y: 1 valid, 0 invalid, -1
+/// the point is not one of the curve. `sig` is r||s, x and y are `c.size` bytes (the callers check).
+pub fn verify_point(c: &Curve, msg: &[u8], sig: &[u8], x: &[u8], y: &[u8]) -> i32 {
+    let Some(mut grp) = Group::of(c) else { return -1 };
+    let mut sec1 = vec![0x04];
+    sec1.extend_from_slice(x);
+    sec1.extend_from_slice(y);
     let Some(q) = grp.point(&sec1) else { return -1 };
-    let h = mbed::sha256(msg);
-    if grp.ecdsa_verify(&h, &q, &sig[..32], &sig[32..]) { 1 } else { 0 }
+    let h = c.digest(msg);
+    let (r, s) = sig.split_at(c.size);
+    if grp.ecdsa_verify(&h, &q, r, s) { 1 } else { 0 }
 }
 
-/// ES256 (ECDSA P-256 + SHA-256) of a JWS signing input: the 64-byte r||s signature and the JWK's x and y, base64url.
-/// 1 valid, 0 invalid, -1 malformed.
-pub fn verify_es256(msg: &[u8], sig: &[u8], x: &[u8], y: &[u8]) -> i32 {
+/// The characters of a P-384 coordinate or private key in base64url: 64, where P-256 has 43. The KEY's length decides
+/// the curve in WebAuthn and SAML, never a header or the signature.
+pub fn curve_of_key(k: &[u8]) -> &'static Curve {
+    if k.len() == 64 { &P384 } else { &P256 }
+}
+
+/// A JWS signing input against its r||s signature and the JWK's x and y, base64url: 1 valid, 0 invalid, -1 malformed.
+pub fn verify_jws(c: &Curve, msg: &[u8], sig: &[u8], x: &[u8], y: &[u8]) -> i32 {
     let Some(sig) = codec::url_decode_capped(sig, 128) else { return -1 };
     let Some(x) = codec::url_decode_capped(x, 64) else { return -1 };
     let Some(y) = codec::url_decode_capped(y, 64) else { return -1 };
-    if x.len() != 32 || y.len() != 32 {
+    if x.len() != c.size || y.len() != c.size {
         return -1;
     }
-    let Ok(raw) = <[u8; 64]>::try_from(sig.as_slice()) else { return 0 };
-    verify_point(msg, &raw, &x, &y)
+    if sig.len() != 2 * c.size {
+        return 0;
+    }
+    verify_point(c, msg, &sig, &x, &y)
+}
+
+/// ES256 (ECDSA P-256 + SHA-256): 1 valid, 0 invalid, -1 malformed.
+pub fn verify_es256(msg: &[u8], sig: &[u8], x: &[u8], y: &[u8]) -> i32 {
+    verify_jws(&P256, msg, sig, x, y)
+}
+
+/// ES384 (ECDSA P-384 + SHA-384): 1 valid, 0 invalid, -1 malformed.
+pub fn verify_es384(msg: &[u8], sig: &[u8], x: &[u8], y: &[u8]) -> i32 {
+    verify_jws(&P384, msg, sig, x, y)
 }
 
 /// The PKCS#1 v1.5 encoding of SHA-256(msg) in `em_len` bytes (RFC 8017 9.2), as Zig's EMSA_PKCS1_V1_5_ENCODE.
@@ -352,38 +377,55 @@ pub fn b64url_decode(src: &[u8]) -> Vec<u8> {
     codec::url_decode(src).unwrap_or_default()
 }
 
-fn seed_of(seed_hex: &[u8]) -> Option<[u8; 32]> {
-    let mut seed = [0u8; 32];
+/// A seed of the curve's size from its hex; "" draws one. None when it is not that.
+pub(crate) fn seed_of(c: &Curve, seed_hex: &[u8]) -> Option<Vec<u8>> {
     if seed_hex.is_empty() {
-        seed.copy_from_slice(&mbed::random_bytes(32)?);
-    } else {
-        if seed_hex.len() != 64 {
-            return None;
-        }
-        seed.copy_from_slice(&codec::unhex(seed_hex)?);
+        return mbed::random_bytes(c.size);
     }
-    Some(seed)
+    if seed_hex.len() != 2 * c.size {
+        return None;
+    }
+    codec::unhex(seed_hex)
+}
+
+/// "d|x|y", base64url.
+fn keypair(c: &Curve, seed_hex: &[u8]) -> Vec<u8> {
+    let Some(mut seed) = seed_of(c, seed_hex) else { return Vec::new() };
+    let pair = keypair_from_seed(c, &seed);
+    wipe(&mut seed);
+    let Some((mut d, q)) = pair else { return Vec::new() };
+    let (x, y) = q[1..].split_at(c.size);
+    let out = format!("{}|{}|{}", codec::url_encode(&d), codec::url_encode(x), codec::url_encode(y)).into_bytes();
+    wipe(&mut d);
+    out
+}
+
+/// r||s, base64url; "" when d is not a key of the curve.
+pub fn sign_jws(c: &Curve, msg: &[u8], d: &[u8]) -> Vec<u8> {
+    let Some(mut d) = codec::url_decode_capped(d, 64) else { return Vec::new() };
+    let sig = sign_raw(c, msg, &d);
+    wipe(&mut d);
+    sig.map(|s| codec::url_encode(&s).into_bytes()).unwrap_or_default()
 }
 
 /// An ES256 key pair, deterministic from a 32-byte hex seed ("" draws one): "d|x|y", base64url.
 pub fn es256_keypair(seed_hex: &[u8]) -> Vec<u8> {
-    let Some(seed) = seed_of(seed_hex) else { return Vec::new() };
-    let Some((d, q)) = keypair_from_seed(&seed) else { return Vec::new() };
-    format!("{}|{}|{}", codec::url_encode(&d), codec::url_encode(&q[1..33]), codec::url_encode(&q[33..65])).into_bytes()
+    keypair(&P256, seed_hex)
 }
 
 /// The ES256 signature of a JWS signing input under a private key (base64url d): r||s, base64url; "" on a bad key.
 pub fn sign_es256(msg: &[u8], d: &[u8]) -> Vec<u8> {
-    let Some(d) = codec::url_decode_capped(d, 64) else { return Vec::new() };
-    let Ok(d) = <[u8; 32]>::try_from(d.as_slice()) else { return Vec::new() };
-    match sign_raw(msg, &d) {
-        Some(sig) => codec::url_encode(&sig).into_bytes(),
-        None => Vec::new(),
-    }
+    sign_jws(&P256, msg, d)
 }
 
-pub(crate) fn seed_from_hex(seed_hex: &[u8]) -> Option<[u8; 32]> {
-    seed_of(seed_hex)
+/// An ES384 key pair, deterministic from a 48-byte hex seed ("" draws one): "d|x|y", base64url.
+pub fn es384_keypair(seed_hex: &[u8]) -> Vec<u8> {
+    keypair(&P384, seed_hex)
+}
+
+/// The ES384 signature of a text under a private key (base64url d): r||s, base64url; "" on a bad key.
+pub fn sign_es384(msg: &[u8], d: &[u8]) -> Vec<u8> {
+    sign_jws(&P384, msg, d)
 }
 
 #[cfg(test)]
@@ -403,7 +445,7 @@ mod tests {
     #[test]
     fn deterministic_scalar_and_signature_are_the_zigs() {
         let seed = codec::unhex(b"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff").unwrap();
-        let d = deterministic_scalar(&[0u8; 32], &[0x01; 32], Some(&<[u8; 32]>::try_from(seed.as_slice()).unwrap()));
+        let d = deterministic_scalar(&P256, &[0u8; 32], &[0x01; 32], Some(&seed));
         assert_eq!(codec::url_encode(&d), "Ch9CnKSX1s-E2VG1JenuRplZydyfjuQ1Abl9boIMFtY");
     }
 }

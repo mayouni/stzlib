@@ -3,7 +3,7 @@
 //! Mbed TLS 3.6.7, behind the seam Haro loads the Zig library through.
 //!
 //! Mbed TLS is built from the engine's vendor folder by stz_cbuild (build.rs), every library/*.c as build.zig's
-//! addMbedtls builds them; 57 names are generated from `seam.decl` by stz_bridgegen, and `stzenginesecretislocked`,
+//! addMbedtls builds them; 60 names are generated from `seam.decl` by stz_bridgegen, and `stzenginesecretislocked`,
 //! which reads a released secret as "not locked", is written by hand (native.rs). A secret crosses as a handle.
 
 mod aead;

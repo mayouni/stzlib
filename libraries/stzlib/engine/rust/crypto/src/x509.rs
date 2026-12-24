@@ -6,6 +6,7 @@
 //! a PEM key of more than 8,191 bytes, are unreadable as there.
 
 use crate::codec;
+use crate::crypto::wipe;
 use crate::ffi;
 use crate::mbed::{self, Pk, Rng};
 use std::ffi::c_int;
@@ -64,7 +65,8 @@ fn pk_kind(pk: &ffi::PkContext) -> c_int {
     unsafe { ffi::mbedtls_pk_get_type(pk) }
 }
 
-/// A certificate -> "RSA|n|e" or "EC|x|y" (base64url); "" when it does not parse or the key is not RSA or P-256.
+/// A certificate -> "RSA|n|e" or "EC|x|y" (base64url); "" when it does not parse or the key is not RSA, P-256
+/// or P-384.
 pub fn certificate_key(cert: &[u8]) -> Vec<u8> {
     let Some(der) = to_der(cert) else { return Vec::new() };
     let Some(crt) = Crt::parse(&der) else { return Vec::new() };
@@ -79,11 +81,12 @@ pub fn certificate_key(cert: &[u8]) -> Vec<u8> {
     }
     if kind == ffi::PK_ECKEY || kind == ffi::PK_ECDSA {
         let Some(pt) = mbed::ec_public(pk.pk_ctx) else { return Vec::new() };
-        // the ES256 verifier is P-256 only: 0x04 + 32 + 32
-        if pt.len() != 65 || pt[0] != 0x04 {
+        // P-256 (0x04 + 32 + 32) or P-384 (0x04 + 48 + 48); the length tells a verifier which
+        if !matches!(pt.len(), 65 | 97) || pt[0] != 0x04 {
             return Vec::new();
         }
-        return format!("EC|{}|{}", codec::url_encode(&pt[1..33]), codec::url_encode(&pt[33..65])).into_bytes();
+        let (x, y) = pt[1..].split_at((pt.len() - 1) / 2);
+        return format!("EC|{}|{}", codec::url_encode(x), codec::url_encode(y)).into_bytes();
     }
     Vec::new()
 }
@@ -246,7 +249,3 @@ pub fn rsa_sign(msg: &[u8], pem: &[u8]) -> Vec<u8> {
     codec::url_encode(&sig).into_bytes()
 }
 
-fn wipe(b: &mut [u8]) {
-    b.fill(0);
-    std::hint::black_box(b);
-}

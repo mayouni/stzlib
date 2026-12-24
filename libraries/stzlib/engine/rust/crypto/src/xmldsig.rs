@@ -97,9 +97,10 @@ fn verify_signature(doc: &Doc, kty: &[u8], k1: &[u8], k2: &[u8]) -> SigResult {
 
     // 1. the DIGEST, over the referenced element minus the Signature
     let c14n = canonicalize(doc, tgt, Some(sig), inclusive);
-    let digest = crate::mbed::sha256(&c14n);
     let Some(wd) = b64_std_decode(doc.text_of(dv), 64) else { return refused("DigestValue is not valid base64") };
-    if wd.len() != 32 || wd != digest {
+    // SHA-256 or SHA-384, by the digest's own length; any other length is refused
+    let same = if wd.len() == 48 { wd == crate::mbed::sha384(&c14n) } else { wd == crate::mbed::sha256(&c14n) };
+    if !same {
         return refused("the digest does not match -- the signed content was altered");
     }
 
@@ -108,7 +109,7 @@ fn verify_signature(doc: &Doc, kty: &[u8], k1: &[u8], k2: &[u8]) -> SigResult {
     let Some(rs) = b64_std_decode(doc.text_of(sv), 512) else { return refused("SignatureValue is not valid base64") };
     let sb = codec::url_encode(&rs);
     let v = if kty == b"EC" {
-        crypto::verify_es256(&signed_info, sb.as_bytes(), k1, k2)
+        crypto::verify_jws(crypto::curve_of_key(k1), &signed_info, sb.as_bytes(), k1, k2)
     } else if kty == b"RSA" {
         crypto::verify_rs256(&signed_info, sb.as_bytes(), k1, k2)
     } else {
@@ -187,7 +188,7 @@ pub fn saml_verify(xml: &[u8], kty: &[u8], k1: &[u8], k2: &[u8]) -> Vec<u8> {
 /// Signs an unsigned assertion: the digest of its canonical form, the SignedInfo committing to it, the signature of
 /// the canonical SignedInfo by `signer` (which answers base64url, "" on failure), spliced in after Issuer. "" when
 /// the document is not an Assertion with an ID and an Issuer, or the signer refuses.
-fn sign_with(xml: &[u8], alg: &[u8], signer: impl FnOnce(&[u8]) -> Vec<u8>) -> Vec<u8> {
+fn sign_with(xml: &[u8], alg: &[u8], sha384: bool, signer: impl FnOnce(&[u8]) -> Vec<u8>) -> Vec<u8> {
     let Ok(doc) = Doc::parse(xml) else { return Vec::new() };
     if doc.nodes[0].local != b"Assertion" {
         return Vec::new();
@@ -195,8 +196,12 @@ fn sign_with(xml: &[u8], alg: &[u8], signer: impl FnOnce(&[u8]) -> Vec<u8>) -> V
     let Some(id) = doc.attr_value(0, b"", b"ID") else { return Vec::new() };
 
     // 1. the digest of the assertion as it stands
-    let digest = crate::mbed::sha256(&canonicalize(&doc, 0, None, b""));
-    let digest_b64 = codec::std_encode(&digest);
+    let c14n = canonicalize(&doc, 0, None, b"");
+    let (digest_b64, digest_alg) = if sha384 {
+        (codec::std_encode(&crate::mbed::sha384(&c14n)), &b"http://www.w3.org/2001/04/xmldsig-more#sha384"[..])
+    } else {
+        (codec::std_encode(&crate::mbed::sha256(&c14n)), &b"http://www.w3.org/2001/04/xmlenc#sha256"[..])
+    };
 
     // 2. the SignedInfo that commits to it
     let mut si: Vec<u8> = Vec::new();
@@ -207,7 +212,9 @@ fn sign_with(xml: &[u8], alg: &[u8], signer: impl FnOnce(&[u8]) -> Vec<u8>) -> V
         alg,
         b"\"/><ds:Reference URI=\"#",
         id,
-        b"\"><ds:Transforms><ds:Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#enveloped-signature\"/><ds:Transform Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"/></ds:Transforms><ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha256\"/><ds:DigestValue>",
+        b"\"><ds:Transforms><ds:Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#enveloped-signature\"/><ds:Transform Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"/></ds:Transforms><ds:DigestMethod Algorithm=\"",
+        digest_alg,
+        b"\"/><ds:DigestValue>",
         digest_b64.as_bytes(),
         b"</ds:DigestValue></ds:Reference></ds:SignedInfo>",
     ] {
@@ -244,14 +251,22 @@ fn sign_with(xml: &[u8], alg: &[u8], signer: impl FnOnce(&[u8]) -> Vec<u8>) -> V
     out
 }
 
-/// Signs an unsigned assertion ECDSA-SHA256 with an ES256 private key (base64url d).
+/// Signs an unsigned assertion with an ES256 or ES384 private key (base64url d, 43 characters or 64: the length decides
+/// the curve, the signature method and the digest).
 pub fn saml_sign(xml: &[u8], d: &[u8]) -> Vec<u8> {
-    sign_with(xml, b"http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256", |m| crypto::sign_es256(m, d))
+    let c = crypto::curve_of_key(d);
+    let p384 = c.size == 48;
+    let alg: &[u8] = if p384 {
+        b"http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384"
+    } else {
+        b"http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256"
+    };
+    sign_with(xml, alg, p384, |m| crypto::sign_jws(c, m, d))
 }
 
 /// Signs an unsigned assertion RSA-SHA256 with a PEM private key.
 pub fn saml_sign_rsa(xml: &[u8], pem: &[u8]) -> Vec<u8> {
-    sign_with(xml, b"http://www.w3.org/2001/04/xmldsig-more#rsa-sha256", |m| x509::rsa_sign(m, pem))
+    sign_with(xml, b"http://www.w3.org/2001/04/xmldsig-more#rsa-sha256", false, |m| x509::rsa_sign(m, pem))
 }
 
 /// An IdP's metadata -> "entityID|ssoUrl|certificateBase64" ("" when it names no entity or no certificate).
