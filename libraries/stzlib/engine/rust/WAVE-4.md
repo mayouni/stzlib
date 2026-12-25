@@ -35,6 +35,9 @@ The three rows:
   the Zig answers -2, so `network/73_http_loopback` fails its overflow assertion; and a gzip body comes back as it came
   with status 200, where the Zig's libcurl (built without zlib) answers -1, so `network/72_http_features` passes one more
   assertion on Rust and still fails the decoded-body one, as it does on Zig.
+  **Corrected 2026-12-25:** the Zig's -1 was a fault, not a missing zlib. curl 8.24 had renamed the switch that turns
+  its zlib on, and build.zig still set the old name; repaired in stzlib 39e662415. From there the Zig decodes a gzip
+  body and the Rust does not, so decoding is owed by the Rust stz_http before part 4b switches it.
 - **stz_reactor: the version text**, the library desk's. `reactive/55_reactor` and `reactive/57_reactor_async_tcp`
   check that the version looks like libuv 1.x; the Rust answers "stz_reactor 1 (Rust standard library ...)". The kill
   before the child starts answers -4, as reactor.zig documents; the Zig's -4083 is a Zig defect, not copied.
