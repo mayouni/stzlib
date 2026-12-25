@@ -30,6 +30,11 @@ pub struct CLib<'a> {
     pub defines: &'a [&'a str],
 }
 
+/// The flags of a reader of outside files, stb_image and miniaudio (build.zig's reader_flags): signed arithmetic wraps
+/// instead of ending the program, and an index outside its array still ends it. Named after the sanitizer's own flags,
+/// so these win. Without them one odd picture or sound ended the program that opened it (RUST-READERFLAGS-01).
+pub const READER_FLAGS: [&str; 4] = ["-fwrapv", "-fno-sanitize=undefined", "-fsanitize=bounds", "-fsanitize-trap=bounds"];
+
 const TARGET: &str = "x86_64-windows-gnu";
 const CPU: &str = "x86_64_v2";
 
@@ -46,6 +51,11 @@ fn wait(c: Child, what: &str) {
 
 /// Builds `lib` into `$OUT_DIR/lib<name>.a` and tells cargo to link it.
 pub fn build(lib: &CLib) {
+    build_with(lib, &[]);
+}
+
+/// `build`, with flags of the library's own after the usual ones.
+pub fn build_with(lib: &CLib, extra: &[&str]) {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("set by cargo"));
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("set by cargo"));
     let src = manifest.join(lib.dir);
@@ -55,8 +65,8 @@ pub fn build(lib: &CLib) {
     let t0 = Instant::now();
     let archive = out.join(format!("lib{}.a", lib.name));
     match mode.as_str() {
-        "zigcc" => zig_cc(lib, &src, &out, &archive),
-        "zigbuildlib" => zig_build_lib(lib, &src, &out, &archive),
+        "zigcc" => zig_cc(lib, extra, &src, &out, &archive),
+        "zigbuildlib" => zig_build_lib(lib, extra, &src, &out, &archive),
         m => panic!("STZ_CBUILD={m}: the ways are zigcc and zigbuildlib"),
     }
     let secs = t0.elapsed().as_secs_f64();
@@ -81,10 +91,11 @@ fn flags(lib: &CLib, src: &Path) -> Vec<String> {
 }
 
 /// `zig cc -c` over each file, two compilers at a time (the machine's cap), then `zig ar rcs`.
-fn zig_cc(lib: &CLib, src: &Path, out: &Path, archive: &Path) {
+fn zig_cc(lib: &CLib, extra: &[&str], src: &Path, out: &Path, archive: &Path) {
     let obj_dir = out.join(format!("{}-obj", lib.name));
     std::fs::create_dir_all(&obj_dir).expect("object folder");
-    let base = flags(lib, src);
+    let mut base = flags(lib, src);
+    base.extend(extra.iter().map(|f| String::from(*f)));
     let mut objs = Vec::new();
     let mut running: Vec<(Child, String)> = Vec::new();
     for f in lib.files {
@@ -108,7 +119,7 @@ fn zig_cc(lib: &CLib, src: &Path, out: &Path, archive: &Path) {
 }
 
 /// One `zig build-lib -static` over every file, ReleaseSafe, with Zig's cache kept in OUT_DIR.
-fn zig_build_lib(lib: &CLib, src: &Path, out: &Path, archive: &Path) {
+fn zig_build_lib(lib: &CLib, extra: &[&str], src: &Path, out: &Path, archive: &Path) {
     let mut cmd = Command::new(zig());
     cmd.arg("build-lib")
         .arg("-static")
@@ -126,6 +137,9 @@ fn zig_build_lib(lib: &CLib, src: &Path, out: &Path, archive: &Path) {
         .arg(format!("-I{}", src.display()));
     for d in lib.defines {
         cmd.arg(format!("-D{d}"));
+    }
+    if !extra.is_empty() {
+        cmd.arg("-cflags").args(extra).arg("--");
     }
     for f in lib.files {
         cmd.arg(src.join(f));

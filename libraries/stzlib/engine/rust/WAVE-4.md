@@ -196,3 +196,11 @@ them from `stz_zmath::hypot`, the Zig's function, and every picture gives the sa
 has 515 assertions since that commit: 515 of 515 on the Rust.
 
 Evidence: `guard/results/image-c857ca2e3.txt`.
+
+### Files that lie, and the lens (RUST-READERFLAGS-01, 2026-12-25)
+
+One odd picture, sound or font could end or hang the program that opened it; the Zig was repaired in 191627a86 and the
+Rust in the commit that adds this section. Part 4a takes stz_gpu and stz_image, and part 4b stz_neural, from that commit
+or a later one: an earlier one would bring the faults back. stz_image also holds the lens of aa6357013 there. The record
+is `guard/results/readerflags.txt`; the check to add after the build is
+`base/test/security/untrusted_media_narrated.haro` (17 assertions), run on the whole folder.

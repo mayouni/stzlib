@@ -2,7 +2,7 @@
 // for stz_image (needs_zlib, needs_stb, needs_webp, needs_quirc), then the seam generated from seam.decl.
 //
 //   addZlib   every .c file of vendor/zlib, -DHAVE_UNISTD_H=0
-//   addStb    vendor/stb/stz_stb_impl.c with no flag; vendor/stb/stz_stb_write_impl.c with -fno-sanitize=undefined
+//   addStb    vendor/stb/stz_stb_impl.c with reader_flags; vendor/stb/stz_stb_write_impl.c with -fno-sanitize=undefined
 //   addQuirc  vendor/quirc/{decode,identify,quirc,version_db}.c and src/quirc_full.c with -fno-sanitize=undefined
 //   addWebp   every .c file of vendor/libwebp/src/dec, src/dsp and src/utils with -fno-sanitize=undefined
 //
@@ -64,8 +64,9 @@ fn main() {
     let zrefs: Vec<&str> = zfiles.iter().map(String::as_str).collect();
     stz_cbuild::build(&stz_cbuild::CLib { name: "z", dir: "../../vendor/zlib", files: &zrefs, defines: &["HAVE_UNISTD_H=0"] });
 
-    // stb_image and stb_truetype (addStb, with the sanitizer)
-    stz_cbuild::build(&stz_cbuild::CLib { name: "stb", dir: "../../vendor/stb", files: &["stz_stb_impl.c"], defines: &[] });
+    // stb_image and stb_truetype (addStb, a reader of outside files)
+    let stb = stz_cbuild::CLib { name: "stb", dir: "../../vendor/stb", files: &["stz_stb_impl.c"], defines: &[] };
+    stz_cbuild::build_with(&stb, &stz_cbuild::READER_FLAGS);
 
     // stb_image_write (addStb, without it)
     let w = nosan(&out, "stbw", &[vendor.join("stb/stz_stb_write_impl.c")]);

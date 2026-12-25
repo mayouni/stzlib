@@ -7,7 +7,7 @@
 //                 RTTI left ON (RmlUi's itlib/flat_map throws, Traits.h calls typeid)
 //   addTextShape  vendor/sheenbidi/Source/SheenBidi.c (-DSB_CONFIG_UNITY -I Source) and vendor/harfbuzz/harfbuzz.cc
 //                 (-fno-exceptions -fno-rtti)
-//   addStb        vendor/stb/stz_stb_impl.c; vendor/stb/stz_stb_write_impl.c with -fno-sanitize=undefined
+//   addStb        vendor/stb/stz_stb_impl.c with reader_flags; vendor/stb/stz_stb_write_impl.c with -fno-sanitize=undefined
 // with the module's include folders, all four, for every file. The engine's build is ReleaseSafe: -O2, and the
 // undefined-behaviour checks that trap, for every file but the one that turns them off.
 //
@@ -33,6 +33,10 @@ use std::process::{Child, Command};
 
 /// The undefined-behaviour checks of the engine's ReleaseSafe build, which trap.
 const UBSAN: [&str; 2] = ["-fsanitize=undefined", "-fsanitize-trap=undefined"];
+
+/// build.zig's reader_flags, for stb: signed arithmetic wraps, and an index outside its array still ends the program
+/// (stz_cbuild::READER_FLAGS says why; RUST-READERFLAGS-01).
+const READER: [&str; 4] = ["-fwrapv", "-fno-sanitize=undefined", "-fsanitize=bounds", "-fsanitize-trap=bounds"];
 
 /// Every file directly in `dir` (no subfolder) whose name ends with `ext`, sorted: build.zig's directory listing.
 fn files_in(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
@@ -70,7 +74,7 @@ fn main() {
     hb_flags.extend(UBSAN);
     let shaper = Part { compiler: "c++", flags: &hb_flags, files: vec![vendor.join("harfbuzz/harfbuzz.cc")] };
 
-    let stb = Part { compiler: "cc", flags: &UBSAN, files: vec![vendor.join("stb/stz_stb_impl.c")] };
+    let stb = Part { compiler: "cc", flags: &READER, files: vec![vendor.join("stb/stz_stb_impl.c")] };
     let stbw = Part { compiler: "cc", flags: &["-fno-sanitize=undefined"], files: vec![vendor.join("stb/stz_stb_write_impl.c")] };
 
     build(

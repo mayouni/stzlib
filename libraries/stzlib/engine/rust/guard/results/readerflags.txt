@@ -1,0 +1,33 @@
+The readers of outside files in the Rust engine (RUST-READERFLAGS-01), 2026-12-25, against the Zig of stzlib 1faa271eb
+
+What changed, as the Zig's 191627a86: stb_image and miniaudio are compiled with READER_FLAGS (stz_cbuild); a sound is
+read through callbacks whose seek refuses to pass the end; a decoder is believed for 64 MB at most before it delivers;
+a glyph's box and outline come from HarfBuzz, and stb_truetype only fills the shape. The HTTP/2 change has no
+counterpart: the Rust stz_http speaks HTTP/1.1 through its own client and holds no nghttp2.
+
+The new Rust libraries
+  stz_sound c3f03221d4a9c876   stz_audiodev aa683f349c11a96d   stz_image 815d7836477671eb
+  stz_gpu 7a1a4b90a3b0b73d   stz_gui c7152c3a23e5d0d0   stz_neural a323a7fcafc5ce8c
+
+The faults, on the Rust built from the commit before this one, then on the new one
+  a WAV in Microsoft ADPCM (ms.wav)             ends the program (illegal instruction)    opens, 1,000 frames
+  a WAV whose fact chunk is short of itself     never returns (stopped after 15 s)        refused, with its reason
+  a PSD whose numbers go below zero             ends the program (illegal instruction)    opens
+  a font whose offsets point outside it         nothing seen, on the old Rust, the old Zig or the new ones: the read
+                                                past the end is silent there, so no before and after is claimed
+  untrusted_media_narrated.haro                                                           17 of 17 (the new Zig: 17)
+
+The same answers as the new Zig
+  sounds: ten seed files and refusals, from a file and from memory: frames, channels, rate, peak and reason the same
+  glyphs: all 558,367 of 188 fonts at 24 px: every box the same; 376 bitmaps differ, by one grey level of 255 at most.
+    Older than this change: on 70 fonts, 54 of 137,736 differ between the earlier Rust and Zig, and 54 between the new.
+    Likely cause, not tested: the Zig is compiled for this processor and fuses multiply and add; the Rust's C is not.
+  text as SVG outlines: 188 fonts, Latin, Greek, Cyrillic, Arabic, Hebrew: 5,926,544 bytes, the same file
+  codes of 1,849 pictures: 1,630 codes, the same file (stz_image now holds aa6357013, the lens)
+
+The guards on the new Rust
+  sound_guard 754 of 754 -- image_guard 551 of 551 -- gui_guard 240 of 240
+  gpu_guard 1,800 of 1,800 (1,453 on the processor, 347 on the card), after REVISION 3 of part C: one line, see its head
+  audiodev_guard 73 passed, 0 failed, 40 not run (they play and need a listener)
+  neural_guard 1,319 passed, 0 failed, 19 not run (scene E7, a 6.2 GB model)
+  names_check.haro: 3,207 names, 0 the Rust does not have. Crate tests: sound and audiodev none failed, image 14 of 14.

@@ -5,7 +5,7 @@
 //
 // Part B's C, as engine/build.zig at stzlib 9f08c4dec builds it for stz_gpu (needs_zlib, needs_stb):
 //   addZlib   every .c file of vendor/zlib, -DHAVE_UNISTD_H=0
-//   addStb    vendor/stb/stz_stb_impl.c (stb_image and stb_truetype) with no flag; vendor/stb/stz_stb_write_impl.c
+//   addStb    vendor/stb/stz_stb_impl.c (stb_image and stb_truetype) with reader_flags; vendor/stb/stz_stb_write_impl.c
 //             with -fno-sanitize=undefined
 // stz_cbuild compiles every file with -fsanitize=undefined -fsanitize-trap=undefined (the Zig's ReleaseSafe for C) and
 // takes no per-file flag, so the file build.zig builds WITHOUT the sanitizer is compiled through a wrapper written into
@@ -64,7 +64,8 @@ fn part_b_c() {
     let zrefs: Vec<&str> = zfiles.iter().map(String::as_str).collect();
     stz_cbuild::build(&stz_cbuild::CLib { name: "z", dir: "../../vendor/zlib", files: &zrefs, defines: &["HAVE_UNISTD_H=0"] });
 
-    stz_cbuild::build(&stz_cbuild::CLib { name: "stb", dir: "../../vendor/stb", files: &["stz_stb_impl.c"], defines: &[] });
+    let stb = stz_cbuild::CLib { name: "stb", dir: "../../vendor/stb", files: &["stz_stb_impl.c"], defines: &[] };
+    stz_cbuild::build_with(&stb, &stz_cbuild::READER_FLAGS);
 
     let w = nosan(&out, "stbw", &[vendor.join("stb/stz_stb_write_impl.c")]);
     let wrefs: Vec<&str> = w.iter().map(String::as_str).collect();
