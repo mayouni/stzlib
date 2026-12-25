@@ -35,7 +35,7 @@
 
 func StzCanvasQ(pnW, pnH)
 	return new stzCanvas(pnW, pnH)
-
+end
 # The pixel tiers need a device; the vector tier never does. Rather than
 # make every caller remember to open one, the faces ask for it the first
 # time pixels are actually wanted -- and a machine without a GPU simply
@@ -43,17 +43,17 @@ func StzCanvasQ(pnW, pnH)
 # runtime must not pay the probe on every call. (The flag itself is set in
 # stzColor.ring, which loads first -- a global assigned AFTER a func in a
 # file becomes part of that func's body and never runs.)
-func StzGraphicsDevice()
+func StzGraphicsDevice
 	if StzEngineGpuIsAvailable() = 1
-		return TRUE
-	ok
-	if $bStzGraphicsDeviceTried
-		return FALSE
-	ok
-	$bStzGraphicsDeviceTried = TRUE
+		return true
+	end
+	if StzIsTrue($bStzGraphicsDeviceTried)
+		return false
+	end
+	$bStzGraphicsDeviceTried = true
 	StzEngineGpuInit($tStzGpuRuntime)
 	return StzEngineGpuIsAvailable() = 1
-
+end
 # Holds a 2D picture described once, as shapes and text, and gives it back as vector SVG or as pixels drawn on the graphics device.
 #
 # The Add methods remember the shape instead of posting it, so Fill, Stroke, Color and SetFont can
@@ -76,63 +76,63 @@ class stzCanvas from stzObject
 	@nW = 0
 	@nH = 0
 	@nFill = 0
-	@bFillNamed = FALSE
+	@bFillNamed = false
 	@nStroke = 0
 	@nStrokeW = 0
-	@oFont = NULL
+	@oFont = ""
 	@nFontSize = 16
-	@aPending = []
+	@vPending = []
 
 	# Builds an empty canvas of a width and a height in pixels; raises an error for a non-number or a size outside 1 to 16384.
 	#
-	#   pnW        The width of the canvas, in pixels
-	#   pnH        The height of the canvas, in pixels
+	#   pxW        The width of the canvas, in pixels
+	#   pxH        The height of the canvas, in pixels
 	#   returns    nothing; the canvas is built
 	#   note       the background is white until SetBackground says otherwise
 	#   see        Width, Height, Resize
-	def init(pnW, pnH)
-		if NOT (isNumber(pnW) and isNumber(pnH))
+	def init(pxW, pxH)
+		if not (IsNumber(pxW) and IsNumber(pxH))
 			StzRaise("stzCanvas: give a width and a height in pixels.")
-		ok
-		@nId = StzEngineGpuSceneNew(pnW, pnH)
+		end
+		@nId = StzEngineGpuSceneNew(pxW, pxH)
 		if @nId = 0
-			StzRaise("stzCanvas: refused a " + pnW + "x" + pnH + " canvas " +
+			StzRaise("stzCanvas: refused a " + String(pxW) + "x" + String(pxH) + " canvas " +
 				"(sizes run from 1 to 16384).")
-		ok
-		@nW = pnW
-		@nH = pnH
-		@nFill = StzColorToNumber(:White)
-
+		end
+		@nW = pxW
+		@nH = pxH
+		@nFill = StzColorToNumber(:white)
+	end
 	# Returns the engine's number for the scene behind the canvas, 0 once it has been released.
 	#
 	#   returns    a number
 	#   see        Free
 	#@ aka  -- identity ------------------------------------------------------------
-	def Id_()
+	def Id_
 		return @nId
-
+	end
 	# Returns how many pixels wide the canvas is, as last set by the constructor or Resize.
 	#
 	#   returns    a number
 	#   see        Height, Resize
-	def Width()
-		return @nW
-
+	def Width
+		return StzPlainNumber(@nW)
+	end
 	# Returns how many pixels tall the canvas is, as last set by the constructor or Resize.
 	#
 	#   returns    a number
 	#   see        Width, Resize
-	def Height()
-		return @nH
-
+	def Height
+		return StzPlainNumber(@nH)
+	end
 	# Returns how many shapes the canvas holds, after posting the pending one; the background does not count.
 	#
 	#   returns    a number
 	#   see        Stats, Flush
-	def ShapeCount()
-		This._Flush()
+	def ShapeCount
+		this._Flush()
 		return StzEngineGpuSceneCommandCount(@nId)
-
+	end
 	# Returns the engine's counters for the canvas, after posting the pending shape.
 	#
 	#   returns    a list of ten numbers, the first five being [ shapes, shapeVertices,
@@ -141,53 +141,53 @@ class stzCanvas from stzObject
 	#              not describe
 	#   see        ShapeCount
 	#@ aka  [ shapes, shapeVertices, textVertices, drawSegments, builds ]
-	def Stats()
-		This._Flush()
+	def Stats
+		this._Flush()
 		return StzEngineGpuSceneStats(@nId)
-
+	end
 	# Paints the whole canvas with one colour, under every shape; it stays after Clear.
 	#
-	#   pColor     The background colour: a name such as "red", a #rrggbb code or another colour
+	#   pxColor    The background colour: a name such as "red", a #rrggbb code or another colour
 	#              expression
 	#   returns    nothing; the canvas changes
 	#   note       the SVG output starts with a full-size rectangle of that colour, and has none
 	#              while the white default is untouched
 	#   see        SetBackgroundQ, Clear
 	#@ aka  -- canvas-wide state ---------------------------------------------------
-	def SetBackground(pColor)
-		StzEngineGpuSceneClear(@nId, StzColorToNumber(pColor))
-
-	def SetBackgroundQ(pColor)
-		This.SetBackground(pColor)
-		return This
-
+	def SetBackground(pxColor)
+		StzEngineGpuSceneClear(@nId, StzColorToNumber(pxColor))
+	end
+	def SetBackgroundQ(pxColor)
+		this.SetBackground(pxColor)
+		return this
+	end
 	# Chooses the font and size for the text added next; a text still pending takes them at once.
 	#
-	#   poFont     The stzFont to draw with, which raises an error when it is not an object
+	#   pxFont     The stzFont to draw with, which raises an error when it is not an object
 	#   pnSize     The font size, in pixels
 	#   returns    nothing; the canvas changes
 	#   note       the size stays at 16 until set
 	#   see        AddText, SetFontQ
-	def SetFont(poFont, pnSize)
-		if NOT isObject(poFont)
+	def SetFont(pxFont, pnSize)
+		if not IsObject(pxFont)
 			StzRaise("stzCanvas.SetFont: give an stzFont object.")
-		ok
-		if len(@aPending) > 0 and @aPending[1] = :text
-			@aPending[6] = poFont
-			@aPending[7] = pnSize
+		end
+		if Len(@vPending) > 0 and @vPending[1] = :text
+			@vPending[6] = pxFont
+			@vPending[7] = pnSize
 		else
-			@oFont = poFont
+			@oFont = pxFont
 			@nFontSize = pnSize
-		ok
-
+		end
+	end
 	def SetFontQ(poFont, pnSize)
-		This.SetFont(poFont, pnSize)
-		return This
-
+		this.SetFont(poFont, pnSize)
+		return this
+	end
 
 	# Adds a rectangle given by its top-left corner and size; Fill, Stroke and Color then reach it until the next shape is added.
 	#
-	#   pnX        The x position of the left edge, in pixels
+	#   pxX        The x position of the left edge, in pixels
 	#   pnY        The y position of the top edge, in pixels
 	#   pnW        The width, in pixels
 	#   pnH        The height, in pixels
@@ -196,53 +196,55 @@ class stzCanvas from stzObject
 	#              added or output is asked for
 	#   see        AddRectQ, Fill, Stroke
 	#@ aka  -- adding shapes -------------------------------------------------------
-	def AddRect(pnX, pnY, pnW, pnH)
-		This._Flush()
-		@aPending = [ :rect, pnX, pnY, pnW, pnH, @nFill, @nStroke, @nStrokeW, @bFillNamed ]
-
-	def AddRectQ(pnX, pnY, pnW, pnH)
-		This.AddRect(pnX, pnY, pnW, pnH)
-		return This
-
+	def AddRect(pxX, pnY, pnW, pnH)
+		this._Flush()
+		@vPending = [ :rect, pxX, pnY, pnW, pnH, @nFill, @nStroke, @nStrokeW, @bFillNamed ]
+	end
+	def AddRectQ(pxX, pnY, pnW, pnH)
+		this.AddRect(pxX, pnY, pnW, pnH)
+		return this
+	end
 	# Adds a rectangle whose fill runs from one colour to another; it is posted at once, so Fill and Stroke do not reach it.
 	#
 	#   pnX          The x position of the left edge, in pixels
 	#   pnY          The y position of the top edge, in pixels
 	#   pnW          The width, in pixels
 	#   pnH          The height, in pixels
-	#   pFrom        The colour at the start of the gradient
-	#   pTo          The colour at the end of the gradient
-	#   pbVertical   1 for a gradient running top to bottom, 0 for left to right
+	#   pxFrom       The colour at the start of the gradient
+	#   pxTo         The colour at the end of the gradient
+	#   pxVertical   1 for a gradient running top to bottom, 0 for left to right
 	#   returns      nothing; the shape is posted
 	#   note         the SVG output holds a linear gradient definition and a rectangle filled with
 	#                it
 	#   see          AddRect
 	#@ aka  A rectangle whose fill runs from one colour to another; bVertical picks the axis.
-	def AddGradientRect(pnX, pnY, pnW, pnH, pFrom, pTo, pbVertical)
-		This._Flush()
+	def AddGradientRect(pnX, pnY, pnW, pnH, pxFrom, pxTo, pxVertical)
+		this._Flush()
+		nVert = 0
+		if StzIsTrue(pxVertical)  nVert = 1  end
 		StzEngineGpuSceneRectGradient(@nId, pnX, pnY, pnW, pnH,
-			StzColorToNumber(pFrom), StzColorToNumber(pTo), pbVertical)
-
-	def AddGradientRectQ(pnX, pnY, pnW, pnH, pFrom, pTo, pbVertical)
-		This.AddGradientRect(pnX, pnY, pnW, pnH, pFrom, pTo, pbVertical)
-		return This
-
+			StzColorToNumber(pxFrom), StzColorToNumber(pxTo), nVert)
+	end
+	def AddGradientRectQ(pnX, pnY, pnW, pnH, pxFrom, pxTo, pxVertical)
+		this.AddGradientRect(pnX, pnY, pnW, pnH, pxFrom, pxTo, pxVertical)
+		return this
+	end
 	# Adds a circle given by its centre and radius; Fill and Stroke then reach it until the next shape is added.
 	#
-	#   pnCX       The x position of the centre, in pixels
+	#   pxCX       The x position of the centre, in pixels
 	#   pnCY       The y position of the centre, in pixels
 	#   pnR        The radius, in pixels
 	#   returns    nothing; the shape is pending
 	#   note       the SVG output draws a stroke as a separate polyline, not as a stroke attribute
 	#   see        AddCircleQ, AddEllipse
-	def AddCircle(pnCX, pnCY, pnR)
-		This._Flush()
-		@aPending = [ :circle, pnCX, pnCY, pnR, 0, @nFill, @nStroke, @nStrokeW, @bFillNamed ]
-
-	def AddCircleQ(pnCX, pnCY, pnR)
-		This.AddCircle(pnCX, pnCY, pnR)
-		return This
-
+	def AddCircle(pxCX, pnCY, pnR)
+		this._Flush()
+		@vPending = [ :circle, pxCX, pnCY, pnR, 0, @nFill, @nStroke, @nStrokeW, @bFillNamed ]
+	end
+	def AddCircleQ(pxCX, pnCY, pnR)
+		this.AddCircle(pxCX, pnCY, pnR)
+		return this
+	end
 	# Adds a rectangle with rounded corners; Fill and Stroke then reach it until the next shape is added.
 	#
 	#   pnX        The x position of the left edge, in pixels
@@ -255,17 +257,17 @@ class stzCanvas from stzObject
 	#   see        AddRect
 	#@ aka  A ROUNDED rectangle -- the visual signature of every diagram graphviz draws with style=rounded, which is what an org chart looks like.
 	def AddRoundRect(pnX, pnY, pnW, pnH, pnR)
-		This._Flush()
-		@aPending = [ :roundrect, pnX, pnY, pnW, pnH, @nFill, @nStroke,
+		this._Flush()
+		@vPending = [ :roundrect, pnX, pnY, pnW, pnH, @nFill, @nStroke,
 			@nStrokeW, @bFillNamed, pnR ]
-
+	end
 	def AddRoundRectQ(pnX, pnY, pnW, pnH, pnR)
-		This.AddRoundRect(pnX, pnY, pnW, pnH, pnR)
-		return This
-
+		this.AddRoundRect(pnX, pnY, pnW, pnH, pnR)
+		return this
+	end
 	# Adds an ellipse given by its centre and its two radii; Fill and Stroke then reach it until the next shape is added.
 	#
-	#   pnCX       The x position of the centre, in pixels
+	#   pxCX       The x position of the centre, in pixels
 	#   pnCY       The y position of the centre, in pixels
 	#   pnRX       The horizontal radius, in pixels
 	#   pnRY       The vertical radius, in pixels
@@ -273,14 +275,14 @@ class stzCanvas from stzObject
 	#   note       the SVG output holds it as a polygon of points
 	#   see        AddCircle
 	#@ aka  The primitive the DIAGRAM layer was missing. Of graphviz's 24 node shapes, twenty are a circle, a rect or a polygon -- all already here -- and the remaining four (ellipse, egg, cylinder, doublecircle) all need this one. Tessellated engine-side, on the same segment bound as the circle, so a stroked ellipse traces exactly the filled one.
-	def AddEllipse(pnCX, pnCY, pnRX, pnRY)
-		This._Flush()
-		@aPending = [ :ellipse, pnCX, pnCY, pnRX, pnRY, @nFill, @nStroke, @nStrokeW, @bFillNamed ]
-
-	def AddEllipseQ(pnCX, pnCY, pnRX, pnRY)
-		This.AddEllipse(pnCX, pnCY, pnRX, pnRY)
-		return This
-
+	def AddEllipse(pxCX, pnCY, pnRX, pnRY)
+		this._Flush()
+		@vPending = [ :ellipse, pxCX, pnCY, pnRX, pnRY, @nFill, @nStroke, @nStrokeW, @bFillNamed ]
+	end
+	def AddEllipseQ(pxCX, pnCY, pnRX, pnRY)
+		this.AddEllipse(pxCX, pnCY, pnRX, pnRY)
+		return this
+	end
 	# Draws a field of RGBA samples stretched over a box in one operation; raises an error when the buffer is not width x height x 4 bytes.
 	#
 	#   pnX        The x position of the left edge of the box, in pixels
@@ -289,113 +291,113 @@ class stzCanvas from stzObject
 	#   pnH        The height of the box, in pixels
 	#   pnImgW     The number of sample columns in the buffer
 	#   pnImgH     The number of sample rows in the buffer
-	#   pcRgba     The samples as bytes, 4 per sample (red, green, blue, alpha), row by row
+	#   ptRgba     The samples as bytes, 4 per sample (red, green, blue, alpha), row by row
 	#   returns    nothing; the shape is posted
 	#   note       the buffer is copied; the SVG output embeds it as a base64 PNG, so the file needs
 	#              no device
 	#   see        AddImageQ, AddImageXT
 	#@ aka  A FIELD OF SAMPLES, drawn in ONE operation.
-	def AddImage(pnX, pnY, pnW, pnH, pnImgW, pnImgH, pcRgba)
-		This._Flush()
-		_n_ = StzEngineGpuSceneImage(@nId, pnX, pnY, pnW, pnH,
-			pnImgW, pnImgH, pcRgba, StzColorToNumber(:White))
-		if _n_ != 0
+	def AddImage(pnX, pnY, pnW, pnH, pnImgW, pnImgH, ptRgba)
+		this._Flush()
+		xN = StzEngineGpuSceneImage(@nId, pnX, pnY, pnW, pnH,
+			pnImgW, pnImgH, ptRgba, StzColorToNumber(:white))
+		if xN != 0
 			StzRaise("stzCanvas.AddImage: refused -- the box needs area, " +
-				"and the pixel buffer must hold " + pnImgW + "x" + pnImgH +
-				"x4 = " + (pnImgW * pnImgH * 4) + " bytes (got " +
-				len(pcRgba) + ").")
-		ok
-
-	def AddImageQ(pnX, pnY, pnW, pnH, pnImgW, pnImgH, pcRgba)
-		This.AddImage(pnX, pnY, pnW, pnH, pnImgW, pnImgH, pcRgba)
-		return This
-
+				"and the pixel buffer must hold " + String(pnImgW) + "x" + String(pnImgH) +
+				"x4 = " + String((pnImgW * pnImgH * 4)) + " bytes (got " +
+				String(Len(ptRgba)) + ").")
+		end
+	end
+	def AddImageQ(pnX, pnY, pnW, pnH, pnImgW, pnImgH, ptRgba)
+		this.AddImage(pnX, pnY, pnW, pnH, pnImgW, pnImgH, ptRgba)
+		return this
+	end
 	# The same, TINTED: every sample multiplied by a colour expression. A
 	# white tint leaves the image untouched.
-	def AddImageXT(pnX, pnY, pnW, pnH, pnImgW, pnImgH, pcRgba, pTint)
-		This._Flush()
-		_n_ = StzEngineGpuSceneImage(@nId, pnX, pnY, pnW, pnH,
-			pnImgW, pnImgH, pcRgba, StzColorToNumber(pTint))
-		if _n_ != 0
+	def AddImageXT(pnX, pnY, pnW, pnH, pnImgW, pnImgH, ptRgba, pxTint)
+		this._Flush()
+		xN = StzEngineGpuSceneImage(@nId, pnX, pnY, pnW, pnH,
+			pnImgW, pnImgH, ptRgba, StzColorToNumber(pxTint))
+		if xN != 0
 			StzRaise("stzCanvas.AddImageXT: refused -- check the box has " +
-				"area and the buffer is " + pnImgW + "x" + pnImgH + "x4.")
-		ok
-
+				"area and the buffer is " + String(pnImgW) + "x" + String(pnImgH) + "x4.")
+		end
+	end
 	# Adds ready-made triangles with a colour for each vertex; raises an error when the lists do not describe at least one whole triangle.
 	#
-	#   paVerts     A flat list of numbers, six per vertex: x, y, red, green, blue, alpha, with
+	#   pxVerts     A flat list of numbers, six per vertex: x, y, red, green, blue, alpha, with
 	#               channels from 0 to 255
-	#   paIndices   A flat list of 0-based vertex numbers, three per triangle
+	#   pxIndices   A flat list of 0-based vertex numbers, three per triangle
 	#   returns     nothing; the shape is posted
 	#   note        the SVG output draws one polygon per triangle, filled with a single colour, so a
 	#               gradient mesh is only approximated there
 	#   see         AddMeshQ, AddPolygon
 	#@ aka  ALREADY-TESSELLATED triangles, with a colour PER VERTEX.
-	def AddMesh(paVerts, paIndices)
-		This._Flush()
-		_n_ = StzEngineGpuSceneMesh(@nId, paVerts, paIndices)
-		if _n_ != 0
+	def AddMesh(pxVerts, pxIndices)
+		this._Flush()
+		xN = StzEngineGpuSceneMesh(@nId, pxVerts, pxIndices)
+		if xN != 0
 			StzRaise("stzCanvas.AddMesh: refused -- give at least one " +
 				"triangle as 6 numbers per vertex (x, y, r, g, b, a) and a " +
 				"multiple of 3 indices, every one of them inside the " +
 				"vertex list.")
-		ok
-
-	def AddMeshQ(paVerts, paIndices)
-		This.AddMesh(paVerts, paIndices)
-		return This
-
+		end
+	end
+	def AddMeshQ(pxVerts, pxIndices)
+		this.AddMesh(pxVerts, pxIndices)
+		return this
+	end
 	# Adds a straight line between two points; Fill or Stroke then sets its colour, and Stroke its width.
 	#
-	#   pnX1       The x position of the start, in pixels
+	#   pxX1       The x position of the start, in pixels
 	#   pnY1       The y position of the start, in pixels
 	#   pnX2       The x position of the end, in pixels
 	#   pnY2       The y position of the end, in pixels
 	#   returns    nothing; the shape is pending
 	#   note       the line is 1 pixel wide and in the fill colour unless a stroke was given
 	#   see        AddLineQ, AddPolyline
-	def AddLine(pnX1, pnY1, pnX2, pnY2)
-		This._Flush()
-		@aPending = [ :line, pnX1, pnY1, pnX2, pnY2, @nFill, @nStroke, @nStrokeW, @bFillNamed ]
-
-	def AddLineQ(pnX1, pnY1, pnX2, pnY2)
-		This.AddLine(pnX1, pnY1, pnX2, pnY2)
-		return This
-
+	def AddLine(pxX1, pnY1, pnX2, pnY2)
+		this._Flush()
+		@vPending = [ :line, pxX1, pnY1, pnX2, pnY2, @nFill, @nStroke, @nStrokeW, @bFillNamed ]
+	end
+	def AddLineQ(pxX1, pnY1, pnX2, pnY2)
+		this.AddLine(pxX1, pnY1, pnX2, pnY2)
+		return this
+	end
 	# Adds an open line through a list of points; Fill or Stroke then sets its colour, and Stroke its width.
 	#
-	#   paPoints   A flat list of coordinates, [ x1, y1, x2, y2, ... ], in pixels
+	#   pxPoints   A flat list of coordinates, [ x1, y1, x2, y2, ... ], in pixels
 	#   returns    nothing; the shape is pending
 	#   note       the line is 1 pixel wide and in the fill colour unless a stroke was given
 	#   warning    seen in the gallery: a nested list of points [ [ x, y ], ... ] draws nothing and raises nothing; use a flat list
 	#   see        AddPolygon, AddLine
 	#@ aka  paPoints is flat: [ x1,y1, x2,y2, ... ]
-	def AddPolyline(paPoints)
-		This._Flush()
-		@aPending = [ :polyline, paPoints, 0, 0, 0, @nFill, @nStroke, @nStrokeW, @bFillNamed ]
-
-	def AddPolylineQ(paPoints)
-		This.AddPolyline(paPoints)
-		return This
-
+	def AddPolyline(pxPoints)
+		this._Flush()
+		@vPending = [ :polyline, pxPoints, 0, 0, 0, @nFill, @nStroke, @nStrokeW, @bFillNamed ]
+	end
+	def AddPolylineQ(pxPoints)
+		this.AddPolyline(pxPoints)
+		return this
+	end
 	# Adds a closed filled shape through a list of points; Fill and Stroke then reach it until the next shape is added.
 	#
-	#   paPoints   A flat list of coordinates, [ x1, y1, x2, y2, ... ], in pixels
+	#   pxPoints   A flat list of coordinates, [ x1, y1, x2, y2, ... ], in pixels
 	#   returns    nothing; the shape is pending
 	#   note       a stroke closes the outline back to the first point
 	#   warning    seen in the gallery: a nested list of points draws nothing and raises nothing; use a flat list
 	#   see        AddPolyline, AddMesh
-	def AddPolygon(paPoints)
-		This._Flush()
-		@aPending = [ :polygon, paPoints, 0, 0, 0, @nFill, @nStroke, @nStrokeW, @bFillNamed ]
-
-	def AddPolygonQ(paPoints)
-		This.AddPolygon(paPoints)
-		return This
-
+	def AddPolygon(pxPoints)
+		this._Flush()
+		@vPending = [ :polygon, pxPoints, 0, 0, 0, @nFill, @nStroke, @nStrokeW, @bFillNamed ]
+	end
+	def AddPolygonQ(pxPoints)
+		this.AddPolygon(pxPoints)
+		return this
+	end
 	# Adds a text whose baseline starts at a point, drawn with the font set earlier; Fill or Color then colours it.
 	#
-	#   pcText     The text to draw
+	#   ptText     The text to draw
 	#   pnX        The x position where the text starts, in pixels
 	#   pnY        The y position of the baseline, not of the top of the text, in pixels
 	#   returns    nothing; the text is pending
@@ -404,30 +406,30 @@ class stzCanvas from stzObject
 	#              next shape or output call, not by this call
 	#   see        SetFont, AddTextQ, AddVerticalText
 	#@ aka  (pnX, pnY) is the BASELINE origin -- where the text sits, not its box.
-	def AddText(pcText, pnX, pnY)
-		This._Flush()
-		@aPending = [ :text, pcText, pnX, pnY, @nFill, @oFont, @nFontSize, 0 ]
-
+	def AddText(ptText, pnX, pnY)
+		this._Flush()
+		@vPending = [ :text, ptText, pnX, pnY, @nFill, @oFont, @nFontSize, 0 ]
+	end
 	# Adds a text written down a column, the writing mode of Japanese and Chinese, using the font's vertical forms.
 	#
-	#   pcText     The text to draw
+	#   ptText     The text to draw
 	#   pnX        The x position of the column, in pixels
 	#   pnY        The y position where the column starts, in pixels
 	#   returns    nothing; the text is pending
 	#   note       a Latin word in a column stands upright, one letter under the next
 	#   see        AddText, SetFont
 	#@ aka  ...AND DOWN A COLUMN (GR2d). Vertical is the writing mode of Japanese and Chinese, not a rotated line: the shaper picks the font's vertical metrics and its vertical FORMS, so a comma sits in the corner a vertical reader expects and a bracket takes its upright shape. The same call serves both tiers.
-	def AddVerticalText(pcText, pnX, pnY)
-		This._Flush()
-		@aPending = [ :text, pcText, pnX, pnY, @nFill, @oFont, @nFontSize, 1 ]
-
-		def AddVerticalTextQ(pcText, pnX, pnY)
-			This.AddVerticalText(pcText, pnX, pnY)
-			return This
-
+	def AddVerticalText(ptText, pnX, pnY)
+		this._Flush()
+		@vPending = [ :text, ptText, pnX, pnY, @nFill, @oFont, @nFontSize, 1 ]
+	end
+		def AddVerticalTextQ(ptText, pnX, pnY)
+			this.AddVerticalText(ptText, pnX, pnY)
+			return this
+		end
 	# Adds a line stretched to fill a width: Arabic is lengthened inside its words by kashida, other scripts between the words.
 	#
-	#   pcText     The text to draw
+	#   ptText     The text to draw
 	#   pnX        The x position where the line starts, in pixels
 	#   pnY        The y position of the baseline, in pixels
 	#   pnWidth    The width the line must fill, in pixels
@@ -436,83 +438,83 @@ class stzCanvas from stzObject
 	#              compresses
 	#   see        AddText, SetFont
 	#@ aka  A LINE THAT FILLS A WIDTH, and in Arabic that is not a line with wider spaces in it. Latin justifies BETWEEN the words; Arabic justifies INSIDE them, by elongating the stroke that joins two letters -- the kashida. A column of Arabic stretched on its spaces alone has rivers of white running down it and reads as a page set by somebody who did not know the script.
-	def AddJustifiedText(pcText, pnX, pnY, pnWidth)
-		This._Flush()
-		@aPending = [ :text, pcText, pnX, pnY, @nFill, @oFont, @nFontSize, 0, pnWidth ]
-
-		def AddJustifiedTextQ(pcText, pnX, pnY, pnWidth)
-			This.AddJustifiedText(pcText, pnX, pnY, pnWidth)
-			return This
-
-	def AddTextQ(pcText, pnX, pnY)
-		This.AddText(pcText, pnX, pnY)
-		return This
-
+	def AddJustifiedText(ptText, pnX, pnY, pnWidth)
+		this._Flush()
+		@vPending = [ :text, ptText, pnX, pnY, @nFill, @oFont, @nFontSize, 0, pnWidth ]
+	end
+		def AddJustifiedTextQ(ptText, pnX, pnY, pnWidth)
+			this.AddJustifiedText(ptText, pnX, pnY, pnWidth)
+			return this
+		end
+	def AddTextQ(ptText, pnX, pnY)
+		this.AddText(ptText, pnX, pnY)
+		return this
+	end
 	# Paints the pending shape with a colour; with none pending it sets the colour of every shape added afterwards.
 	#
-	#   pColor     The fill colour: a name such as "red", a #rrggbb code or another colour
+	#   pxColor    The fill colour: a name such as "red", a #rrggbb code or another colour
 	#              expression
 	#   returns    nothing; the canvas changes
 	#   note       a shape given a stroke and no named fill is drawn as an outline only
 	#   see        Color, Stroke, FillQ
 	#@ aka  -- styling the last shape added ---------------------------------------
-	def Fill(pColor)
-		_n_ = StzColorToNumber(pColor)
-		if len(@aPending) = 0
-			@nFill = _n_
-			@bFillNamed = TRUE
+	def Fill(pxColor)
+		xN = StzColorToNumber(pxColor)
+		if Len(@vPending) = 0
+			@nFill = xN
+			@bFillNamed = true
 			return
-		ok
-		if @aPending[1] = :text
-			@aPending[5] = _n_
+		end
+		if @vPending[1] = :text
+			@vPending[5] = xN
 		else
-			@aPending[6] = _n_
-			@aPending[9] = TRUE
-		ok
-
-	def FillQ(pColor)
-		This.Fill(pColor)
-		return This
-
+			@vPending[6] = xN
+			@vPending[9] = true
+		end
+	end
+	def FillQ(pxColor)
+		this.Fill(pxColor)
+		return this
+	end
 	# Colours the pending shape or text; the same act as the fill call, named for text.
 	#
-	#   pColor     The colour: a name such as "red", a #rrggbb code or another colour expression
+	#   pxColor    The colour: a name such as "red", a #rrggbb code or another colour expression
 	#   returns    nothing; the canvas changes
 	#   see        Fill, ColorQ
 	#@ aka  Text reads better as Color(); same act.
-	def Color(pColor)
-		This.Fill(pColor)
-
-	def ColorQ(pColor)
-		This.Fill(pColor)
-		return This
-
+	def Color(pxColor)
+		this.Fill(pxColor)
+	end
+	def ColorQ(pxColor)
+		this.Fill(pxColor)
+		return this
+	end
 	# Gives the pending shape an outline of a colour and a width, drawn over the fill; with none pending it sets the outline of later shapes.
 	#
-	#   pColor     The outline colour: a name such as "red", a #rrggbb code or another colour
+	#   pxColor    The outline colour: a name such as "red", a #rrggbb code or another colour
 	#              expression
 	#   pnWidth    The outline width, in pixels
 	#   returns    nothing; the canvas changes
 	#   note       a text has no outline, so the call does nothing for it
 	#   see        Fill, StrokeQ
 	#@ aka  An outline in its own colour and width. On a filled shape it is drawn ON TOP of the fill, so the two agree on the silhouette.
-	def Stroke(pColor, pnWidth)
-		_n_ = StzColorToNumber(pColor)
-		if len(@aPending) = 0
-			@nStroke = _n_
+	def Stroke(pxColor, pnWidth)
+		xN = StzColorToNumber(pxColor)
+		if Len(@vPending) = 0
+			@nStroke = xN
 			@nStrokeW = pnWidth
 			return
-		ok
-		if @aPending[1] = :text
+		end
+		if @vPending[1] = :text
 			return   # text has no outline in this phase
-		ok
-		@aPending[7] = _n_
-		@aPending[8] = pnWidth
-
-	def StrokeQ(pColor, pnWidth)
-		This.Stroke(pColor, pnWidth)
-		return This
-
+		end
+		@vPending[7] = xN
+		@vPending[8] = pnWidth
+	end
+	def StrokeQ(pxColor, pnWidth)
+		this.Stroke(pxColor, pnWidth)
+		return this
+	end
 	# Sets the tag that the shapes added next carry, so a click can be traced back to what was drawn; 0 means no identity.
 	#
 	#   pnTag      A number naming what the next shapes are
@@ -521,48 +523,48 @@ class stzCanvas from stzObject
 	#   see        Pick, PickXT, SetSvgIdent
 	#@ aka  -- output: the two tiers of ONE model ---------------------------------
 	def SetPickTag(pnTag)
-		This._Flush()
+		this._Flush()
 		StzEngineGpuSceneSetPickTag(@nId, pnTag)
-		return This
-
+		return this
+	end
 	# Gives the shapes added next one element id and classes, for a reader of the SVG file; both texts empty clears them.
 	#
-	#   pcName      The element's id, which must be an XML name: a letter or underscore, then
+	#   ptName      The element's id, which must be an XML name: a letter or underscore, then
 	#               letters, digits, underscore, hyphen or dot
-	#   pcClasses   The element's classes, as names separated by spaces
+	#   ptClasses   The element's classes, as names separated by spaces
 	#   returns     the canvas, so calls can be chained
 	#   note        the next shapes come out of ToSVG wrapped in one group carrying that id and
 	#               those classes; a name that is not an XML name raises an error instead of being
 	#               escaped
 	#   see         ClearSvgIdent, SetPickTag, ToSVG
 	#@ aka  WHAT THE NEXT SHAPES ARE CALLED, to a reader of the FILE.
-	def SetSvgIdent(pcName, pcClasses)
-		This._Flush()
-		_cN_ = pcName
-		_cC_ = pcClasses
-		if NOT isString(_cN_)  _cN_ = ""  ok
-		if NOT isString(_cC_)  _cC_ = ""  ok
+	def SetSvgIdent(ptName, ptClasses)
+		this._Flush()
+		tN = ptName
+		tC = ptClasses
+		if not IsString(tN)  tN = ""  end
+		if not IsString(tC)  tC = ""  end
 		# ZERO IS OK HERE, as everywhere in this engine -- see AddImage.
 		# The first version read it the other way and refused every valid
 		# name, which at least fails loudly; the inverse would have
 		# accepted every invalid one in silence.
-		if StzEngineGpuSceneSetSvgIdent(@nId, _cN_, _cC_) != 0
+		if StzEngineGpuSceneSetSvgIdent(@nId, tN, tC) != 0
 			StzRaise("stzCanvas.SetSvgIdent: refused -- a name must be an " +
 				"XML name (a letter or underscore, then letters, digits, " +
 				"'_', '-' or '.'), and classes the same with spaces " +
-				"between them. Got name '" + _cN_ + "', classes '" +
-				_cC_ + "'.")
-		ok
-		return This
-
+				"between them. Got name '" + tN + "', classes '" +
+				tC + "'.")
+		end
+		return this
+	end
 	# Ends the current named element, so the shapes added next belong to none.
 	#
 	#   returns    the canvas, so calls can be chained
 	#   see        SetSvgIdent
 	#@ aka  Back to no identity -- the next shapes belong to no element.
-	def ClearSvgIdent()
-		return This.SetSvgIdent("", "")
-
+	def ClearSvgIdent
+		return this.SetSvgIdent("", "")
+	end
 	# Returns the tag of the topmost tagged shape under a point, looking up to 3 pixels around it, or 0 for bare paper.
 	#
 	#   pnX        The x position of the point, in pixels
@@ -571,14 +573,14 @@ class stzCanvas from stzObject
 	#   see        PickXT, SetPickTag
 	#@ aka  The tag of the TOPMOST tagged shape under a point, or 0 for bare paper. Read straight from the retained display list: the data is already engine-side, so a click costs one crossing and no copy.
 	def Pick(pnX, pnY)
-		return This.PickXT(pnX, pnY, 3)
-
+		return this.PickXT(pnX, pnY, 3)
+	end
 	# ...with a tolerance, because a one-pixel edge cannot be hit
 	# exactly and a reader aiming at a line means the line.
 	def PickXT(pnX, pnY, pnTol)
-		This._Flush()
+		this._Flush()
 		return StzEngineGpuScenePick(@nId, pnX, pnY, pnTol)
-
+	end
 	# Selects one rectangle of the canvas to render into an image of that size, so a picture larger than its medium can be drawn tile by tile.
 	#
 	#   pnX        The x position of the region's left edge, in pixels
@@ -591,79 +593,79 @@ class stzCanvas from stzObject
 	#@ aka  RENDER-REGION: draw one rectangle of this canvas, into an image of that size. Every output method below then answers the REGION -- ToPNG writes a page-sized PNG, ToPixels reads page-sized bytes.
 	def SetRegion(pnX, pnY, pnW, pnH)
 		StzEngineGpuSceneSetView(@nId, pnX, pnY, pnW, pnH)
-		return This
-
+		return this
+	end
 	# Goes back to rendering the whole picture.
 	#
 	#   returns    the canvas, so calls can be chained
 	#   see        SetRegion
 	#@ aka  Back to the whole picture.
-	def ClearRegion()
+	def ClearRegion
 		StzEngineGpuSceneSetView(@nId, 0, 0, 0, 0)
-		return This
-
+		return this
+	end
 	# Returns the picture as SVG text, the vector tier, which needs no graphics device.
 	#
 	#   returns    text, a complete SVG document
 	#   see        ToPNG, Content
 	#@ aka  Vector. Needs NO device -- always available, everywhere.
-	def ToSVG()
-		This._Flush()
+	def ToSVG
+		this._Flush()
 		return StzEngineGpuSceneToSvg(@nId)
-
+	end
 	# Renders the picture on the graphics device and returns the PNG bytes; a path also writes the file.
 	#
-	#   pcPath     Where to write the PNG file too
+	#   ptPath     Where to write the PNG file too
 	#   returns    the PNG bytes as a string; "" when no device is available
 	#   note       the compression level is 4, the measured knee; ToPNGXT takes the level, 1 to 9
 	#   see        ToPNGHiRes, ToSVG, CanDrawPixels
 	#@ aka  Pixels, through the GPU. Returns the PNG bytes; pass a path to also write the file. Answers "" when there is no device, and the refusal is COUNTED engine-side -- so a caller can fall back to ToSVG() knowing why. THE COMPRESSION LEVEL IS A MEASURED DEFAULT, NOT A CONSTANT.
-	def ToPNG(pcPath)
-		return This.ToPNGXT(pcPath, 4)
-
-	def ToPNGXT(pcPath, pnLevel)
-		return This._ToPNGSS(pcPath, pnLevel, 1)
-
+	def ToPNG(ptPath)
+		return this.ToPNGXT(ptPath, 4)
+	end
+	def ToPNGXT(ptPath, pxLevel)
+		return this._ToPNGSS(ptPath, pxLevel, 1)
+	end
 	# Renders the picture at twice the size and averages it back down, which makes thin diagonal lines even; returns the PNG bytes.
 	#
-	#   pcPath     Where to write the PNG file too
+	#   ptPath     Where to write the PNG file too
 	#   returns    the PNG bytes as a string; "" when no device is available
 	#   note       the image has the canvas's own size; ToPNGHiResXT takes the level and the scale,
 	#              1 to 4
 	#   see        ToPNG, ToPixelsHiRes
 	#@ aka  THE SAME PICTURE, SUPERSAMPLED -- rendered at pnScale times the size each way and box-averaged down, which is what turns a professional figure crisp.
-	def ToPNGHiRes(pcPath)
-		return This._ToPNGSS(pcPath, 4, 2)
-
-	def ToPNGHiResXT(pcPath, pnLevel, pnScale)
-		return This._ToPNGSS(pcPath, pnLevel, pnScale)
-
-	def _ToPNGSS(pcPath, pnLevel, pnScale)
-		_nLv_ = pnLevel
-		if NOT isNumber(_nLv_)  _nLv_ = 4  ok
-		if _nLv_ < 1 or _nLv_ > 9  _nLv_ = 4  ok
-		_nSs_ = pnScale
-		if NOT isNumber(_nSs_)  _nSs_ = 1  ok
-		if _nSs_ < 1  _nSs_ = 1  ok
-		if _nSs_ > 4  _nSs_ = 4  ok
-		This._Flush()
+	def ToPNGHiRes(ptPath)
+		return this._ToPNGSS(ptPath, 4, 2)
+	end
+	def ToPNGHiResXT(ptPath, pnLevel, pnScale)
+		return this._ToPNGSS(ptPath, pnLevel, pnScale)
+	end
+	def _ToPNGSS(pxPath, pnLevel, pnScale)
+		nLv = pnLevel
+		if not IsNumber(nLv)  nLv = 4  end
+		if nLv < 1 or nLv > 9  nLv = 4  end
+		nSs = pnScale
+		if not IsNumber(nSs)  nSs = 1  end
+		if nSs < 1  nSs = 1  end
+		if nSs > 4  nSs = 4  end
+		this._Flush()
 		StzGraphicsDevice()
-		_c_ = StzEngineGpuSceneToPngSS(@nId, _nLv_, _nSs_)
-		if _c_ != "" and isString(pcPath) and pcPath != ""
-			write(pcPath, _c_)
-		ok
-		return _c_
-
+		xC = StzEngineGpuSceneToPngSS(@nId, nLv, nSs)
+		if not StzIsTrue(StzIsNullValue(xC)) and IsString(pxPath) and pxPath != ""
+			Write(pxPath, xC)
+		end
+		return xC
+	end
 	# Renders the picture on the graphics device and returns the raw pixels, 4 bytes (red, green, blue, alpha) for each.
 	#
 	#   returns    a string of width x height x 4 bytes; of the region's size when a region is set
 	#   see        ToPNG, SetRegion, CanDrawPixels
 	#@ aka  Raw RGBA8 bytes of the GPU tier, for a caller that wants the pixels themselves (comparisons, compositing, tests).
-	def ToPixels()
-		This._Flush()
+	def ToPixels
+		this._Flush()
 		StzGraphicsDevice()
 		return StzEngineGpuSceneToPixels(@nId)
-
+	end
 	# Returns the pixels of a supersampled render, averaged down to the canvas's own size, the data behind the hi-res PNG.
 	#
 	#   pnScale    The supersampling factor, 2 by default and for a non-number
@@ -671,23 +673,23 @@ class stzCanvas from stzObject
 	#   see        ToPixels, ToPNGHiRes
 	#@ aka  ...and the supersampled pixels, box-averaged down: what ToPNGHiRes writes, for a caller that wants the bytes rather than a file.
 	def ToPixelsHiRes(pnScale)
-		_s_ = pnScale
-		if NOT isNumber(_s_)  _s_ = 2  ok
-		This._Flush()
+		xS = pnScale
+		if not IsNumber(xS)  xS = 2  end
+		this._Flush()
 		StzGraphicsDevice()
-		return StzEngineGpuSceneToPixelsSS(@nId, _s_)
-
+		return StzEngineGpuSceneToPixelsSS(@nId, xS)
+	end
 	# TRUE if a graphics device is available for the pixel outputs; it is probed once per process.
 	#
 	#   returns    TRUE or FALSE
 	#   see        ToPNG, ToSVG
-	def CanDrawPixels()
+	def CanDrawPixels
 		return StzGraphicsDevice()
-
+	end
 	# The canvas as its most portable content: the SVG text.
-	def Content()
-		return This.ToSVG()
-
+	def Content
+		return this.ToSVG()
+	end
 	# Posts the pending shape to the engine, which closes the group of shapes that Fill, Stroke and SetFont may still change.
 	#
 	#   returns    nothing
@@ -695,104 +697,104 @@ class stzCanvas from stzObject
 	#              caption from restyling the last shape of a group
 	#   see        FlushQ, ShapeCount
 	#@ aka  Post the pending shape by hand. Only a caller driving its own frame loop needs this (stzWindow.Draw does it); every Add* and every output method already calls it.
-	def Flush()
-		This._Flush()
-
-	def FlushQ()
-		This._Flush()
-		return This
-
+	def Flush
+		this._Flush()
+	end
+	def FlushQ
+		this._Flush()
+		return this
+	end
 	# Changes the canvas to a new width and height; raises an error for a non-number or a size below 1, and refuses a size the engine cannot hold.
 	#
-	#   pnW        The new width, in pixels
-	#   pnH        The new height, in pixels
+	#   pxW        The new width, in pixels
+	#   pxH        The new height, in pixels
 	#   returns    TRUE if the engine resized; FALSE if it refused, as for 99999, leaving the size
 	#              as it was
 	#   see        ResizeQ, Width, Height
 	#@ aka  Empty the display list, keeping the background and the GPU buffers. What an ANIMATED canvas calls at the top of each frame -- without it the list grows by a frame's worth of shapes forever. Change the canvas's extents. The engine scene and this face are resized by the SAME call, so Width()/Height() cannot drift from what is actually being drawn -- which they did, silently, the first time a window 
-	def Resize(pnW, pnH)
-		if NOT (isNumber(pnW) and isNumber(pnH))
+	def Resize(pxW, pxH)
+		if not (IsNumber(pxW) and IsNumber(pxH))
 			StzRaise("stzCanvas.Resize: give a width and a height in pixels.")
-		ok
-		if pnW < 1 or pnH < 1
+		end
+		if Float(pxW) < 1.0f or Float(pxH) < 1.0f
 			StzRaise("stzCanvas.Resize: a canvas needs a positive size.")
-		ok
-		if StzEngineGpuSceneResize(@nId, pnW, pnH) != 0
-			return FALSE
-		ok
-		@nW = pnW
-		@nH = pnH
-		return TRUE
-
-	def ResizeQ(pnW, pnH)
-		This.Resize(pnW, pnH)
-		return This
-
+		end
+		if StzEngineGpuSceneResize(@nId, pxW, pxH) != 0
+			return false
+		end
+		@nW = pxW
+		@nH = pxH
+		return true
+	end
+	def ResizeQ(pxW, pnH)
+		this.Resize(pxW, pnH)
+		return this
+	end
 	# Empties the display list and drops the pending shape, keeping the background and the fill and stroke settings.
 	#
 	#   returns    nothing
 	#   note       meant for the top of each frame of an animation, so the list does not grow
 	#              forever
 	#   see        ClearQ, SetBackground
-	def Clear()
-		@aPending = []
+	def Clear
+		@vPending = []
 		StzEngineGpuSceneReset(@nId)
-
-	def ClearQ()
-		This.Clear()
-		return This
-
+	end
+	def ClearQ
+		this.Clear()
+		return this
+	end
 	# Puts the picture in front of a person: in a window when there is one, else by writing a PNG or SVG file and asking the OS to open it.
 	#
 	#   returns    the frame count when a window opened; the file path when it fell back
 	#   note       not run here, as it opens a window or an external viewer; read from the body
 	#   see        ToPNG, ToSVG
 	#@ aka  Put the picture in front of a person. A real WINDOW when this machine has one (GR5) -- Escape or the X button closes it, and the picture never touches the disk. Otherwise the old path: write a PNG (or an SVG with no device) and ask the OS to open it, which is what a headless box or a machine without stz_window.dll still deserves. Returns the frame count when it opened a window, the file path when 
-	def Show()
-		This._Flush()
-		if StzWindowingAvailable() and StzGraphicsDevice()
-			_oW_ = new stzWindow(This.Width(), This.Height(), "Softanza Canvas")
-			if _oW_.CanDraw()
-				_n_ = _oW_.Show(This)
-				_oW_.Free()
-				return _n_
-			ok
-			_oW_.Free()
-		ok
+	def Show
+		this._Flush()
+		if StzIsTrue(StzWindowingAvailable()) and StzIsTrue(StzGraphicsDevice())
+			oW = new stzWindow(this.Width(), this.Height(), "Softanza Canvas")
+			if oW.CanDraw()
+				xN = oW.Show(this)
+				oW.Free()
+				return xN
+			end
+			oW.Free()
+		end
 
-		_cPath_ = "stzcanvas_show.png"
-		_c_ = This.ToPNG(_cPath_)
-		if _c_ = ""
-			_cPath_ = "stzcanvas_show.svg"
-			write(_cPath_, This.ToSVG())
-		ok
+		tPath = "stzcanvas_show.png"
+		xC = this.ToPNG(tPath)
+		if StzIsTrue(StzIsNullValue(xC))
+			tPath = "stzcanvas_show.svg"
+			Write(tPath, this.ToSVG())
+		end
 		# security R11: no shell sees the path (a `"` in it would end the
 		# quoting and run the rest). StzOpenInDefaultApp hands the path to
 		# ShellExecuteW / open / xdg-open as one argument, no shell.
-		StzOpenInDefaultApp(_cPath_)
-		return _cPath_
-
+		StzOpenInDefaultApp(tPath)
+		return tPath
+	end
 	# Releases the engine scene behind the canvas and sets its id to 0.
 	#
 	#   returns    nothing
 	#   see        Id_
-	def Free()
+	def Free
 		if @nId > 0
 			StzEngineGpuSceneFree(@nId)
 			@nId = 0
-		ok
-
+		end
+	end
 	#-- the pending shape ---------------------------------------------------
 
 	# Post the remembered shape to the engine's display list. Called by the
 	# next Add* and by every output method, so a caller never has to think
 	# about it.
-	def _Flush()
-		if len(@aPending) = 0
+	def _Flush
+		if Len(@vPending) = 0
 			return
-		ok
-		_a_ = @aPending
-		@aPending = []     # cleared FIRST: a raise below must not re-post
+		end
+		xA = @vPending
+		@vPending = []     # cleared FIRST: a raise below must not re-post
 
 		# STROKE-ONLY IS A SHAPE. A caller who names a stroke and never names
 		# a fill means an outline -- so the canvas's implicit starting fill
@@ -805,105 +807,107 @@ class stzCanvas from stzObject
 		# still wins: `.Fill(a).Stroke(b, w)` is filled AND outlined, and
 		# setting a canvas fill then stroking still fills. Only the fill
 		# nobody asked for steps aside.
-		if len(_a_) >= 9 and _a_[9] = FALSE and _a_[8] > 0
-			_a_[6] = 0        # transparent
-		ok
+		if xA[1] != :text and Len(xA) >= 9 and xA[9] = false and Float(xA[8]) > 0.0f
+			xA[6] = 0        # transparent
+		end
 
-		switch "" + _a_[1]
-		on "rect"
-			StzEngineGpuSceneRect(@nId, _a_[2], _a_[3], _a_[4], _a_[5], _a_[6])
-			if _a_[8] > 0
-				This._StrokePolygon([ _a_[2], _a_[3],
-					_a_[2]+_a_[4], _a_[3],
-					_a_[2]+_a_[4], _a_[3]+_a_[5],
-					_a_[2], _a_[3]+_a_[5] ], _a_[7], _a_[8])
-			ok
-		on "circle"
-			StzEngineGpuSceneCircle(@nId, _a_[2], _a_[3], _a_[4], _a_[6])
-			if _a_[8] > 0
+		switch String(xA[1])
+		case "rect"
+			StzEngineGpuSceneRect(@nId, xA[2], xA[3], xA[4], xA[5], xA[6])
+			if Float(xA[8]) > 0.0f
+				this._StrokePolygon([ xA[2], xA[3],
+					Float(xA[2])+Float(xA[4]), xA[3],
+					Float(xA[2])+Float(xA[4]), Float(xA[3])+Float(xA[5]),
+					xA[2], Float(xA[3])+Float(xA[5]) ], xA[7], xA[8])
+			end
+		case "circle"
+			StzEngineGpuSceneCircle(@nId, xA[2], xA[3], xA[4], xA[6])
+			if Float(xA[8]) > 0.0f
 				# The ENGINE generates the outline. This used to build
 				# circleSegments(r) points in a Ring loop and marshal them
 				# back -- 2,000 stroked circles cost 168 ms against 67 ms
 				# for the same circles filled, and the whole difference was
 				# Ring computing points the engine already knows.
-				StzEngineGpuSceneCircleStroke(@nId, _a_[2], _a_[3], _a_[4],
-					_a_[8], _a_[7])
-			ok
-		on "roundrect"
-			StzEngineGpuSceneRoundRect(@nId, _a_[2], _a_[3], _a_[4], _a_[5],
-				_a_[10], _a_[6])
-			if _a_[8] > 0
-				StzEngineGpuSceneRoundRectStroke(@nId, _a_[2], _a_[3], _a_[4],
-					_a_[5], _a_[10], _a_[8], _a_[7])
-			ok
-		on "ellipse"
-			StzEngineGpuSceneEllipse(@nId, _a_[2], _a_[3], _a_[4], _a_[5], _a_[6])
-			if _a_[8] > 0
-				StzEngineGpuSceneEllipseStroke(@nId, _a_[2], _a_[3], _a_[4],
-					_a_[5], _a_[8], _a_[7])
-			ok
-		on "line"
-			_nCol_ = _a_[6]
-			_nWid_ = 1
-			if _a_[8] > 0
-				_nCol_ = _a_[7]
-				_nWid_ = _a_[8]
-			ok
-			StzEngineGpuSceneLine(@nId, _a_[2], _a_[3], _a_[4], _a_[5], _nWid_, _nCol_)
-		on "polyline"
-			_nCol_ = _a_[6]
-			_nWid_ = 1
-			if _a_[8] > 0
-				_nCol_ = _a_[7]
-				_nWid_ = _a_[8]
-			ok
-			StzEngineGpuScenePolyline(@nId, _a_[2], _nWid_, _nCol_)
-		on "polygon"
-			StzEngineGpuScenePolygon(@nId, _a_[2], _a_[6])
-			if _a_[8] > 0
-				This._StrokePolygon(_a_[2], _a_[7], _a_[8])
-			ok
-		on "text"
-			if NOT isObject(_a_[6])
+				StzEngineGpuSceneCircleStroke(@nId, xA[2], xA[3], xA[4],
+					xA[8], xA[7])
+			end
+		case "roundrect"
+			StzEngineGpuSceneRoundRect(@nId, xA[2], xA[3], xA[4], xA[5],
+				xA[10], xA[6])
+			if Float(xA[8]) > 0.0f
+				StzEngineGpuSceneRoundRectStroke(@nId, xA[2], xA[3], xA[4],
+					xA[5], xA[10], xA[8], xA[7])
+			end
+		case "ellipse"
+			StzEngineGpuSceneEllipse(@nId, xA[2], xA[3], xA[4], xA[5], xA[6])
+			if Float(xA[8]) > 0.0f
+				StzEngineGpuSceneEllipseStroke(@nId, xA[2], xA[3], xA[4],
+					xA[5], xA[8], xA[7])
+			end
+		case "line"
+			nCol = xA[6]
+			nWid = 1
+			if Float(xA[8]) > 0.0f
+				nCol = xA[7]
+				nWid = xA[8]
+			end
+			StzEngineGpuSceneLine(@nId, xA[2], xA[3], xA[4], xA[5], nWid, nCol)
+		case "polyline"
+			nCol = xA[6]
+			nWid = 1
+			if Float(xA[8]) > 0.0f
+				nCol = xA[7]
+				nWid = xA[8]
+			end
+			StzEngineGpuScenePolyline(@nId, xA[2], nWid, nCol)
+		case "polygon"
+			StzEngineGpuScenePolygon(@nId, xA[2], xA[6])
+			if Float(xA[8]) > 0.0f
+				this._StrokePolygon(xA[2], xA[7], xA[8])
+			end
+		case "text"
+			if not IsObject(xA[6])
 				StzRaise("stzCanvas: AddText needs a font -- call " +
 					"SetFont(oFont, nSize) first, or SetFontQ() in the chain.")
-			ok
+			end
 			# the 8th slot is the writing mode and the 9th the width a
 			# justified line must fill; a pending shape written before
 			# either existed reads as horizontal and unjustified, which
 			# is what it was
-			_v_ = 0
-			if len(_a_) >= 8  _v_ = _a_[8]  ok
-			_jw_ = 0
-			if len(_a_) >= 9  _jw_ = _a_[9]  ok
-			if _jw_ > 0
-				StzEngineGpuSceneTextJustified(@nId, _a_[6].Id_(), _a_[2], _a_[3], _a_[4],
-					_a_[7], _a_[5], _jw_)
+			nV = 0
+			if Len(xA) >= 8  nV = xA[8]  end
+			nJw = 0
+			if Len(xA) >= 9  nJw = xA[9]  end
+			if Float(nJw) > 0.0f
+				StzEngineGpuSceneTextJustified(@nId, xA[6].Id_(), xA[2], xA[3], xA[4],
+					xA[7], xA[5], nJw)
 			else
-				StzEngineGpuSceneTextXT(@nId, _a_[6].Id_(), _a_[2], _a_[3], _a_[4],
-					_a_[7], _a_[5], _v_)
-			ok
-		off
-
+				StzEngineGpuSceneTextXT(@nId, xA[6].Id_(), xA[2], xA[3], xA[4],
+					xA[7], xA[5], nV)
+			end
+		end
+	end
 	# Close a point ring and stroke it, so an outline meets its own start.
-	def _StrokePolygon(paPoints, pnColor, pnWidth)
-		_a_ = paPoints
-		_n_ = len(_a_)
-		if _n_ < 4
+	def _StrokePolygon(pxPoints, pnColor, pnWidth)
+		xA = pxPoints
+		nN = Len(xA)
+		if nN < 4
 			return
-		ok
-		_a_ + _a_[1]
-		_a_ + _a_[2]
-		StzEngineGpuScenePolyline(@nId, _a_, pnWidth, pnColor)
-
+		end
+		xA + xA[1]
+		xA + xA[2]
+		StzEngineGpuScenePolyline(@nId, xA, pnWidth, pnColor)
+	end
 	# The SAME segment count the engine's tessellator uses, so a stroked
 	# circle traces exactly the filled one rather than almost tracing it.
 	def _CirclePoints(pnCX, pnCY, pnR)
-		_nSeg_ = StzEngineGpuCircleSegments(pnR)
-		_a_ = []
-		for _i_ = 0 to _nSeg_ - 1
-			_t_ = 2 * 3.141592653589793 * _i_ / _nSeg_
-			_a_ + (pnCX + pnR * cos(_t_))
-			_a_ + (pnCY + pnR * sin(_t_))
-		next
-		return _a_
+		nSeg = StzEngineGpuCircleSegments(pnR)
+		xA = []
+		for i = 0 to nSeg - 1
+			xT = 2.0f * 3.141592653589793f * Float(i) / Float(nSeg)
+			xA + (Float(pnCX) + (Float(pnR) * Float(Cos(xT))))
+			xA + (Float(pnCY) + (Float(pnR) * Float(Sin(xT))))
+		end
+		return xA
+	end
+end

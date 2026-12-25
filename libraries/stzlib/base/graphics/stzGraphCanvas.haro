@@ -42,9 +42,9 @@
 # with no device anywhere, ToPNG() through one. Same trick plots and org
 # charts used in GR6.
 
-func StzGraphCanvasQ(poGraph, paOptions)
-	return new stzGraphCanvas(poGraph, paOptions)
-
+func StzGraphCanvasQ(poGraph, pxOptions)
+	return new stzGraphCanvas(poGraph, pxOptions)
+end
 # Named so it reads as a question about the graph. Values are computed on
 # demand -- nothing is stored on the nodes, so a graph that changes gives a
 # different picture without anything being invalidated by hand.
@@ -66,68 +66,68 @@ func StzGraphCanvasQ(poGraph, paOptions)
 # The lesson is the one the house rule states: push the processing into the
 # engine -- and pushing the ALGORITHM while leaving the DATA in Ring only
 # moves the bottleneck.
-func StzGraphMetric(poGraph, cWhich)
-	_n_ = len(poGraph.NodesIds())
-	if _n_ = 0
+func StzGraphMetric(poGraph, tWhich)
+	nN = Len(poGraph.NodesIds())
+	if nN = 0
 		return []
-	ok
+	end
 
-	switch StzLower("" + cWhich)
-	on "impact"    return _StzGraphAllMetric(poGraph, :Impact, _n_)
-	on "depth"     return _StzGraphAllMetric(poGraph, :Depth, _n_)
-	on "degree"    return _StzGraphAllMetric(poGraph, :Degree, _n_)
-	on "indegree"  return _StzGraphAllMetric(poGraph, :InDegree, _n_)
-	on "outdegree" return _StzGraphAllMetric(poGraph, :OutDegree, _n_)
-	other
-		StzRaise("stzGraphCanvas: I do not compute '" + cWhich + "'. " +
+	switch StzLower(String(tWhich))
+	case "impact"    return _StzGraphAllMetric(poGraph, :impact, nN)
+	case "depth"     return _StzGraphAllMetric(poGraph, :depth, nN)
+	case "degree"    return _StzGraphAllMetric(poGraph, :degree, nN)
+	case "indegree"  return _StzGraphAllMetric(poGraph, :indegree, nN)
+	case "outdegree" return _StzGraphAllMetric(poGraph, :outdegree, nN)
+	else
+		StzRaise("stzGraphCanvas: I do not compute '" + tWhich + "'. " +
 			"Use :Impact, :Depth, :Degree, :InDegree or :OutDegree.")
-	off
-
+	end
+end
 # The engine returns [ [name, value], ... ] in NODE ORDER, the shape every
 # whole-graph metric in stz_graph already uses. Only the values are wanted
 # here; the names are the graph's own and already known.
-func _StzGraphAllMetric(poGraph, cWhich, nCount)
-	if NOT poGraph.HasEngine()
+func _StzGraphAllMetric(poGraph, tWhich, nCount)
+	if not StzIsTrue(poGraph.HasEngine())
 		StzRaise("stzGraphCanvas: this graph is not engine-backed, so its " +
 			"metrics cannot be computed. The engine is where the work " +
 			"belongs -- Ring is the face, not the tier that computes.")
-	ok
-	_h_ = poGraph.EngineHandle()
+	end
+	xH = poGraph.EngineHandle()
 
-	switch StzLower("" + cWhich)
-	on "impact"    _r_ = StzEngineGraphImpactAll(_h_)
-	on "depth"     _r_ = StzEngineGraphLayersAll(_h_)
-	on "degree"    _r_ = StzEngineGraphDegreeAll(_h_)
-	on "indegree"  _r_ = StzEngineGraphInDegreeAll(_h_)
-	on "outdegree" _r_ = StzEngineGraphOutDegreeAll(_h_)
-	off
+	switch StzLower(String(tWhich))
+	case "impact"    xR = StzEngineGraphImpactAll(xH)
+	case "depth"     xR = StzEngineGraphLayersAll(xH)
+	case "degree"    xR = StzEngineGraphDegreeAll(xH)
+	case "indegree"  xR = StzEngineGraphInDegreeAll(xH)
+	case "outdegree" xR = StzEngineGraphOutDegreeAll(xH)
+	end
 
-	if len(_r_) = 0
-		if StzLower("" + cWhich) = "impact"
+	if Len(xR) = 0
+		if StzLower(String(tWhich)) = "impact"
 			StzRaise("stzGraphCanvas: :Impact is exact transitive " +
 				"reachability and its bitset is O(n^2/8) -- refused above " +
 				"20,000 nodes. Use :Degree or :Depth on a graph that large.")
-		ok
+		end
 		# :Depth is longest-path layering, a propagation to a fixed point.
 		# On a CYCLE there is no fixed point -- every node is deeper than
 		# itself -- so the engine refuses rather than handing back the
 		# state its pass cap happened to stop at. Measured before the
 		# refusal existed: a 6-node cycle answered [42,37,38,39,40,41].
-		if StzLower("" + cWhich) = "depth"
+		if StzLower(String(tWhich)) = "depth"
 			StzRaise("stzGraphCanvas: :Depth is longest-path layering, and " +
 				"this graph has a CYCLE -- a node cannot be deeper than " +
 				"itself, so no layering exists. Break the cycle, or bind " +
 				":Degree or :Impact, which are defined on cyclic graphs.")
-		ok
-		StzRaise("stzGraphCanvas: the engine refused " + cWhich + ".")
-	ok
+		end
+		StzRaise("stzGraphCanvas: the engine refused " + tWhich + ".")
+	end
 
-	_o_ = []
-	for _i_ = 1 to len(_r_)
-		_o_ + _r_[_i_][2]
-	next
-	return _o_
-
+	xO = []
+	for i = 1 to Len(xR)
+		xO + xR[i][2]
+	end
+	return xO
+end
 # ---- layout inputs ------------------------------------------------------
 #
 # The LAYOUTS still take arrays, and that is legitimate: a sweep needs an
@@ -136,47 +136,47 @@ func _StzGraphAllMetric(poGraph, cWhich, nCount)
 # is paying O(n*e) to build them -- the id->index map is a HASHLIST lookup,
 # not a linear scan through every node for every endpoint.
 
-func _StzGraphEdgeArrays(poGraph, paIds)
-	_n_ = len(paIds)
-	_map_ = []
-	for _i_ = 1 to _n_
-		_map_ + [ "" + paIds[_i_], _i_ ]
-	next
-	_aE_ = poGraph.Edges()
-	_ne_ = len(_aE_)
-	_u_ = []  _v_ = []
-	for _e_ = 1 to _ne_
-		_a_ = _map_[ "" + _aE_[_e_][:from] ]
-		_b_ = _map_[ "" + _aE_[_e_][:to] ]
-		if isNumber(_a_) and isNumber(_b_) and _a_ > 0 and _b_ > 0
-			_u_ + (_a_ - 1)
-			_v_ + (_b_ - 1)
-		ok
-	next
-	return [ _u_, _v_ ]
-
+func _StzGraphEdgeArrays(poGraph, pxIds)
+	nN = Len(pxIds)
+	xMap = []
+	for i = 1 to nN
+		xMap + [ String(pxIds[i]), i ]
+	end
+	xE = poGraph.Edges()
+	nNe = Len(xE)
+	xU = []  xV = []
+	for xEz = 1 to nNe
+		xA = xMap[ String(xE[xEz][:from]) ]
+		xB = xMap[ String(xE[xEz][:to]) ]
+		if IsNumber(xA) and IsNumber(xB) and xA > 0 and xB > 0
+			xU + (xA - 1)
+			xV + (xB - 1)
+		end
+	end
+	return [ xU, xV ]
+end
 # CSR keyed by the FIRST array: _StzCsr(from, to, n) indexes, for each
 # `from`, the `to`s that leave it. Swap the arguments for the other
 # direction -- one builder, not two.
-func _StzCsr(paFrom, paTo, n)
-	_cnt_ = []
-	for _i_ = 1 to n  _cnt_ + 0  next
-	_ne_ = len(paFrom)
-	for _e_ = 1 to _ne_  _cnt_[paFrom[_e_] + 1]++  next
-	_off_ = []  _acc_ = 0
-	for _i_ = 1 to n  _off_ + _acc_  _acc_ += _cnt_[_i_]  next
-	_off_ + _acc_
-	_src_ = []
-	for _i_ = 1 to _acc_  _src_ + 0  next
-	_fill_ = []
-	for _i_ = 1 to n  _fill_ + 0  next
-	for _e_ = 1 to _ne_
-		_f_ = paFrom[_e_]
-		_src_[_off_[_f_ + 1] + _fill_[_f_ + 1] + 1] = paTo[_e_]
-		_fill_[_f_ + 1]++
-	next
-	return [ _off_, _src_ ]
-
+func _StzCsr(pxFrom, pxTo, xN)
+	xCnt = []
+	for i = 1 to xN  xCnt + 0  end
+	nNe = Len(pxFrom)
+	for xE = 1 to nNe  xCnt[pxFrom[xE] + 1]++  end
+	xOff = []  nEdgeSum = 0
+	for i = 1 to xN  xOff + nEdgeSum  nEdgeSum += xCnt[i]  end
+	xOff + nEdgeSum
+	vSrc = []
+	for i = 1 to nEdgeSum  vSrc + 0  end
+	vFill = []
+	for i = 1 to xN  vFill + 0  end
+	for xE = 1 to nNe
+		xF = pxFrom[xE]
+		vSrc[xOff[xF + 1] + vFill[xF + 1] + 1] = pxTo[xE]
+		vFill[xF + 1]++
+	end
+	return [ xOff, vSrc ]
+end
 # Draws a graph so that what each node looks like is computed from the graph's own shape, its impact, depth or degree.
 #
 # SizeBy and ColorBy bind to properties the graph computes about itself, not to attributes set by
@@ -211,19 +211,19 @@ class stzGraphCanvas from stzObject
 
 	# the MODE each node landed in, and how many modes exist -- a property
 	# of the graph, refilled by the modes layout
-	@aModeOf = []
+	@xModeOf = []
 	@nModeCount = 0
 
 	@oGraph = ""
-	@aOpt = []
+	@xOpt = []
 	@nW = 1000
 	@nH = 620
-	@aX = []
-	@aY = []
-	@aIds = []
-	@aSize = []
-	@aColor = []
-	@aIdMap = []
+	@xX = []
+	@xY = []
+	@xIds = []
+	@xSize = []
+	@vColor = []
+	@vIdMap = []
 
 	# What the layout KNEW before _Normalise stretched it to the canvas:
 	# the raw coordinate span, the layer count, and whether x is unit-true
@@ -234,19 +234,19 @@ class stzGraphCanvas from stzObject
 	@nRawSpanX = 0
 	@nRawSpanY = 0
 	@nLayerCount = 1
-	@bUnitX = 0
+	@bUnitX = false
 
 	# [ [ fromId, toId, [ [x,y], ... ] ], ... ] -- the route a long edge
 	# takes through the ranks it crosses, in the same coordinate space as
 	# Positions(). Empty for a graph whose edges are all rank-adjacent.
-	@aBendOf = []
-	@aDumEdge = []
+	@vBendOf = []
+	@vDumEdge = []
 	@nRealCount = 0
 
 	# The layout's own x per node, kept before _Normalise rewrites it into
 	# canvas pixels -- the space a pin lives in, and the one a cursor
 	# position must be translated back into for a drag to become a pin.
-	@aXRaw = []
+	@vXRaw = []
 
 	# The crossing count of the FINAL order -- after the engine sweep AND
 	# after cluster compaction, because that is the order that is drawn.
@@ -258,8 +258,8 @@ class stzGraphCanvas from stzObject
 
 	# Lays a graph out and works out the size and colour of every node from the graph's own shape.
 	#
-	#   poGraph     the stzGraph to draw
-	#   paOptions   a hash list, such as :Layout = :Hierarchical (also :Force, :Ring, :Modes,
+	#   pxGraph     the stzGraph to draw
+	#   pxOptions   a hash list, such as :Layout = :Hierarchical (also :Force, :Ring, :Modes,
 	#               :Sequence, :Mesh), :SizeBy and :ColorBy = :Impact, :Depth, :Degree, :InDegree or
 	#               :OutDegree, :Width, :Height, :Background, :EdgeColor, :Font, :LabelSize and
 	#               :LabelColor
@@ -271,21 +271,21 @@ class stzGraphCanvas from stzObject
 	#               binding :Depth on a graph with a cycle raises an error saying a node cannot be
 	#               deeper than itself
 	#   see         Positions, ToCanvas, SetSize
-	def init(poGraph, paOptions)
-		if NOT isObject(poGraph)
+	def init(pxGraph, pxOptions)
+		if not IsObject(pxGraph)
 			StzRaise("stzGraphCanvas: give me an stzGraph.")
-		ok
-		@oGraph = poGraph
-		@aOpt = paOptions
-		if NOT isList(@aOpt)  @aOpt = []  ok
-		@aIds = poGraph.NodesIds()
-		@aIdMap = []
-		for _i_ = 1 to len(@aIds)
-			@aIdMap + [ "" + @aIds[_i_], _i_ ]
-		next
-		if len(@aIds) = 0
+		end
+		@oGraph = pxGraph
+		@xOpt = pxOptions
+		if not IsList(@xOpt)  @xOpt = []  end
+		@xIds = pxGraph.NodesIds()
+		@vIdMap = []
+		for i = 1 to Len(@xIds)
+			@vIdMap + [ String(@xIds[i]), i ]
+		end
+		if Len(@xIds) = 0
 			StzRaise("stzGraphCanvas: that graph has no nodes to draw.")
-		ok
+		end
 
 		# :Width and :Height are OPTIONS like every other. They were not
 		# read here, so a caller passing them got the 1000x620 default and
@@ -293,26 +293,27 @@ class stzGraphCanvas from stzObject
 		# options list that silently ignores two of its keys, which is the
 		# port-knob trap: what the caller SENDS and what the face READS
 		# have to be the same list.
-		_w_ = This._Opt(:Width, 0)
-		_h_ = This._Opt(:Height, 0)
-		if isNumber(_w_) and _w_ >= 1  @nW = _w_  ok
-		if isNumber(_h_) and _h_ >= 1  @nH = _h_  ok
+		xW = this._Opt(:width, 0)
+		xH = this._Opt(:height, 0)
+		if IsNumber(xW) and Float(xW) >= 1.0f  @nW = xW  end
+		if IsNumber(xH) and Float(xH) >= 1.0f  @nH = xH  end
 
-		This._Compute()
-
+		this._Compute()
+	end
 	# Returns the width of the drawing, in pixels.
 	#
 	#   returns    a number, 1000 unless :Width or SetSize gave another
 	#   see        Height, SetSize
-	def Width()
-		return @nW
+	def Width
+		return StzPlainNumber(@nW)
+	end
 	# Returns the height of the drawing, in pixels.
 	#
 	#   returns    a number, 620 unless :Height or SetSize gave another
 	#   see        Width, SetSize
-	def Height()
-		return @nH
-
+	def Height
+		return StzPlainNumber(@nH)
+	end
 	# Returns the route each long edge takes through the ranks it crosses, in the same space as Positions.
 	#
 	#   returns    a list of [ from, to, [ [ x, y ], ... ] ]; [ ] when every edge joins neighbouring
@@ -320,55 +321,59 @@ class stzGraphCanvas from stzObject
 	#   note       an edge a to d over three ranks is one route with two bend points
 	#   see        Positions
 	#@ aka  The bend points of every edge that spans more than one rank, in the SAME normalised space as Positions() -- so a face transforms both with one rule and cannot place an edge in a different frame from the nodes it joins.
-	def EdgeRoutes()
-		return @aBendOf
-
+	def EdgeRoutes
+		return @vBendOf
+	end
 	# Returns how wide the layout was before it was fitted to the canvas.
 	#
 	#   returns    a number in layout units; 1 for one minimum separation
 	#   see        RawSpanY, IsUnitX
-	def RawSpanX()
-		return @nRawSpanX
+	def RawSpanX
+		return StzPlainNumber(@nRawSpanX)
+	end
 	# Returns how tall the layout was before it was fitted to the canvas.
 	#
 	#   returns    a number in layout units
 	#   see        RawSpanX, LayerCount
-	def RawSpanY()
-		return @nRawSpanY
+	def RawSpanY
+		return StzPlainNumber(@nRawSpanY)
+	end
 	# Returns how many layers, ranks from top to bottom, the layout has.
 	#
 	#   returns    a number; 1 for the layouts that have no layers
 	#   note       the chain mine, smelt, chip, car has 4
 	#   see        RawSpanY, Positions
-	def LayerCount()
+	def LayerCount
 		return @nLayerCount
+	end
 	# a node's signed demand in slot units, zero where none was sent
-	def _DemandOf(paXtra, nId)
-		if NOT isList(paXtra) or nId < 1 or nId > len(paXtra)  return 0  ok
-		if NOT isNumber(paXtra[nId])  return 0  ok
-		return paXtra[nId]
-
+	def _DemandOf(pxXtra, nId)
+		if not IsList(pxXtra) or nId < 1 or nId > Len(pxXtra)  return 0  end
+		if not IsNumber(pxXtra[nId])  return 0  end
+		return pxXtra[nId]
+	end
 	# TRUE if the horizontal positions of the layout are in true slot units, not ordinal.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       it is 1 for the hierarchical layout and 0 for the modes, sequence, mesh and ring
 	#              layouts
 	#   see        RawSpanX, RawPositions
-	def IsUnitX()
+	def IsUnitX
 		return @bUnitX
+	end
 	# Returns how many edge crossings the drawn order contains.
 	#
 	#   returns    a number; -1 when no hierarchical layout has run, as with the force layout
 	#   note       the count is of the order that is drawn, after the sweep and after clusters are
 	#              compacted
 	#   see        LayerCount
-	def LayoutCrossings()
+	def LayoutCrossings
 		return @nLayoutCrossings
-
+	end
 	# Changes the size of the drawing and lays the graph out again for it.
 	#
-	#   pnW        the new width in pixels, at least 1
-	#   pnH        the new height in pixels, at least 1
+	#   pxW        the new width in pixels, at least 1
+	#   pxH        the new height in pixels, at least 1
 	#   returns    nothing; the layout is recomputed. SetSizeQ returns the object for chaining
 	#   note       a window reports 0x0 while minimised, so skip that frame rather than call it
 	#   warning    a size below 1, such as 0 by 5, raises error stzGraphCanvas.SetSize: refused ...
@@ -376,26 +381,26 @@ class stzGraphCanvas from stzObject
 	#              stzGraphCanvas.SetSize: give a width and a height
 	#   see        Width, Height
 	#@ aka  Validate HERE. Passing 0 used to be accepted and then surfaced much later as "stzCanvas refused a 0x0 canvas" from inside ToCanvas -- an error naming a class the caller never touched, pointing away from the line responsible. A window reports 0x0 while mapping and while minimised, so this is an ordinary input, not an exotic one.
-	def SetSize(pnW, pnH)
-		if NOT (isNumber(pnW) and isNumber(pnH))
+	def SetSize(pxW, pxH)
+		if not (IsNumber(pxW) and IsNumber(pxH))
 			StzRaise("stzGraphCanvas.SetSize: give a width and a height.")
-		ok
-		if pnW < 1 or pnH < 1
-			StzRaise("stzGraphCanvas.SetSize: refused " + pnW + "x" + pnH +
+		end
+		if Float(pxW) < 1.0f or Float(pxH) < 1.0f
+			StzRaise("stzGraphCanvas.SetSize: refused " + String(pxW) + "x" + String(pxH) +
 				" -- a drawing needs area. A window reports 0x0 while it " +
 				"is minimised; skip the frame rather than lay out into it.")
-		ok
-		@nW = pnW
-		@nH = pnH
-		This._Compute()
-
+		end
+		@nW = pxW
+		@nH = pxH
+		this._Compute()
+	end
 	def SetSizeQ(pnW, pnH)
-		This.SetSize(pnW, pnH)
-		return This
-
+		this.SetSize(pnW, pnH)
+		return this
+	end
 	# Returns a property the graph computes about itself, one number per node, in node order.
 	#
-	#   cWhich     the property, one of :Impact, :Depth, :Degree, :InDegree or :OutDegree, in any
+	#   tWhich     the property, one of :Impact, :Depth, :Degree, :InDegree or :OutDegree, in any
 	#              letter case
 	#   returns    a list of numbers: :Impact counts the nodes that fail downstream, :Depth the
 	#              layer, :Degree the edges in or out, :InDegree and :OutDegree each side
@@ -404,38 +409,38 @@ class stzGraphCanvas from stzObject
 	#              compute ...; :Depth on a cyclic graph raises an error, since no layering exists
 	#   see        Positions, init
 	#@ aka  The computed values behind the picture, so a caller can ASSERT on them instead of squinting at pixels.
-	def MetricValues(cWhich)
-		return StzGraphMetric(@oGraph, cWhich)
-
+	def MetricValues(tWhich)
+		return StzGraphMetric(@oGraph, tWhich)
+	end
 	# Returns where every node sits on the canvas.
 	#
 	#   returns    a list of [ id, x, y ] in node order, in pixels
 	#   note       positions are fitted into the canvas with a margin, so they change with SetSize
 	#   see        RawPositions, EdgeRoutes
-	def Positions()
-		_a_ = []
-		_n_ = len(@aIds)
-		for _i_ = 1 to _n_
-			_a_ + [ @aIds[_i_], @aX[_i_], @aY[_i_] ]
-		next
-		return _a_
-
+	def Positions
+		xA = []
+		nN = Len(@xIds)
+		for i = 1 to nN
+			xA + [ @xIds[i], @xX[i], @xY[i] ]
+		end
+		return xA
+	end
 	# Returns the horizontal position each node had in the layout before it was fitted to the canvas.
 	#
 	#   returns    a list of [ id, x ] in node order
 	#   note       for the hierarchical layout this is the space a pin lives in
 	#   see        Positions, IsUnitX
 	#@ aka  The layout's OWN coordinates, before the fit to the canvas -- the space a pin is expressed in, and therefore the space a cursor position has to be translated back into.
-	def RawPositions()
-		_a_ = []
-		_n_ = len(@aIds)
-		for _i_ = 1 to _n_
-			_rv_ = 0
-			if _i_ <= len(@aXRaw)  _rv_ = @aXRaw[_i_]  ok
-			_a_ + [ @aIds[_i_], _rv_ ]
-		next
-		return _a_
-
+	def RawPositions
+		xA = []
+		nN = Len(@xIds)
+		for i = 1 to nN
+			nRv = 0
+			if i <= Len(@vXRaw)  nRv = @vXRaw[i]  end
+			xA + [ @xIds[i], nRv ]
+		end
+		return xA
+	end
 	# Builds a stzCanvas of the picture, edges first, then nodes sized and coloured by their metrics, then labels.
 	#
 	#   returns    a stzCanvas
@@ -443,118 +448,118 @@ class stzGraphCanvas from stzObject
 	#              a high one; ToCanvasQ is the same call
 	#   see        ToSVG, ToPNG
 	#@ aka  -- the two tiers, inherited by handing back an stzCanvas --------------
-	def ToCanvas()
-		_oC_ = new stzCanvas(@nW, @nH)
-		_oC_.SetBackground(This._Opt(:Background, "#0B1020"))
+	def ToCanvas
+		oC = new stzCanvas(@nW, @nH)
+		oC.SetBackground(this._Opt(:background, "#0B1020"))
 
 		# edges first, so nodes sit on top of them
-		_aE_ = @oGraph.Edges()
-		_ne_ = len(_aE_)
-		for _e_ = 1 to _ne_
-			_u_ = This._IndexOf(_aE_[_e_][:from])
-			_v_ = This._IndexOf(_aE_[_e_][:to])
-			if _u_ > 0 and _v_ > 0
-				_oC_.AddLineQ(@aX[_u_], @aY[_u_], @aX[_v_], @aY[_v_]).
-					Stroke(This._Opt(:EdgeColor, "#43558A"), 1)
-			ok
-		next
+		xE = @oGraph.Edges()
+		nNe = Len(xE)
+		for xEz = 1 to nNe
+			xU = this._IndexOf(xE[xEz][:from])
+			xV = this._IndexOf(xE[xEz][:to])
+			if xU > 0 and xV > 0
+				oC.AddLineQ(@xX[xU], @xY[xU], @xX[xV], @xY[xV])
+					.Stroke(this._Opt(:edgecolor, "#43558A"), 1)
+			end
+		end
 
-		_n_ = len(@aIds)
-		for _i_ = 1 to _n_
-			_oC_.AddCircleQ(@aX[_i_], @aY[_i_], @aSize[_i_]).
-				StrokeQ("#0B1020", 2).Fill(@aColor[_i_])
-		next
+		nN = Len(@xIds)
+		for i = 1 to nN
+			oC.AddCircleQ(@xX[i], @xY[i], @xSize[i])
+				.StrokeQ("#0B1020", 2).Fill(@vColor[i])
+		end
 
 		# labels are optional: they need a font, and a caller without one
 		# still gets the picture
-		_oF_ = This._Opt(:Font, "")
-		if isObject(_oF_)
-			_nS_ = This._Opt(:LabelSize, 13)
-			for _i_ = 1 to _n_
-				_w_ = _oF_.WidthOf("" + @aIds[_i_], _nS_)
-				_oC_.AddTextQ("" + @aIds[_i_],
-					@aX[_i_] - _w_ / 2,
-					@aY[_i_] + @aSize[_i_] + _nS_ + 4).
-					SetFontQ(_oF_, _nS_).Color(This._Opt(:LabelColor, "#9FB0D8"))
-			next
-		ok
-		return _oC_
-
-	def ToCanvasQ()
-		return This.ToCanvas()
-
+		oF = this._Opt(:font, "")
+		if IsObject(oF)
+			nS = this._Opt(:labelsize, 13)
+			for i = 1 to nN
+				xW = oF.WidthOf(String(@xIds[i]), nS)
+				oC.AddTextQ(String(@xIds[i]),
+					Float(@xX[i]) - Float(xW) / 2.0f,
+					(Float(@xY[i]) + Float(@xSize[i]) + Float(nS)) + 4.0f)
+					.SetFontQ(oF, nS).Color(this._Opt(:labelcolor, "#9FB0D8"))
+			end
+		end
+		return oC
+	end
+	def ToCanvasQ
+		return this.ToCanvas()
+	end
 	# Returns the picture as SVG text; no graphics device is needed.
 	#
 	#   returns    a text starting with <svg
 	#   see        ToCanvas, ToPNG
-	def ToSVG()
-		_o_ = This.ToCanvas()
-		return _o_.ToSVG()
-
+	def ToSVG
+		xO = this.ToCanvas()
+		return xO.ToSVG()
+	end
 	# Draws the picture on the graphics device and writes it to a PNG file.
 	#
-	#   pcPath     the path of the file to write
+	#   ptPath     the path of the file to write
 	#   returns    the PNG bytes as text; empty when no graphics device is available
 	#   note       it needs a device but opens no window, and the temporary canvas is freed; do not
 	#              print the answer, it is binary
 	#   see        ToSVG, ToCanvas
-	def ToPNG(pcPath)
-		_o_ = This.ToCanvas()
-		_c_ = _o_.ToPNG(pcPath)
-		_o_.Free()   # the transient canvas's scene, and its GPU target, go with it
-		return _c_
-
+	def ToPNG(ptPath)
+		xO = this.ToCanvas()
+		xC = xO.ToPNG(ptPath)
+		xO.Free()   # the transient canvas's scene, and its GPU target, go with it
+		return xC
+	end
 	#-- internals ----------------------------------------------------------
 
-	def _Opt(cKey, xDefault)
-		_n_ = len(@aOpt)
-		for _i_ = 1 to _n_
-			if isList(@aOpt[_i_]) and len(@aOpt[_i_]) = 2
-				if StzLower("" + @aOpt[_i_][1]) = StzLower("" + cKey)
-					return @aOpt[_i_][2]
-				ok
-			ok
-		next
+	def _Opt(tKey, xDefault)
+		nN = Len(@xOpt)
+		for i = 1 to nN
+			if IsList(@xOpt[i]) and Len(@xOpt[i]) = 2
+				if StzLower(String(@xOpt[i][1])) = StzLower(String(tKey))
+					return @xOpt[i][2]
+				end
+			end
+		end
 		return xDefault
-
+	end
 	# O(1). It was a linear scan over every node, called twice per edge --
 	# O(n*e), which on a 1,000-node chain was most of the frame and looked
 	# like the metric's fault.
-	def _IndexOf(cId)
-		_v_ = @aIdMap[ "" + cId ]
-		if isNumber(_v_)
-			return _v_
-		ok
+	def _IndexOf(tId)
+		xV = @vIdMap[ String(tId) ]
+		if IsNumber(xV)
+			return xV
+		end
 		return 0
+	end
+	def _Compute
+		nN = Len(@xIds)
+		tLay = StzLower(String(this._Opt(:layout, :hierarchical)))
 
-	def _Compute()
-		_n_ = len(@aIds)
-		_cLay_ = StzLower("" + This._Opt(:Layout, :Hierarchical))
-
-		if _cLay_ = "force"
-			This._LayoutForce()
-		but _cLay_ = "ring" or _cLay_ = "circular"
-			This._LayoutRing()
-		but _cLay_ = "modes"
-			This._LayoutModes()
-		but _cLay_ = "sequence"
-			This._LayoutSequence()
-		but _cLay_ = "mesh"
-			This._LayoutMesh()
+		if tLay = "force"
+			this._LayoutForce()
+		elseif tLay = "ring" or tLay = "circular"
+			this._LayoutRing()
+		elseif tLay = "modes"
+			this._LayoutModes()
+		elseif tLay = "sequence"
+			this._LayoutSequence()
+		elseif tLay = "mesh"
+			this._LayoutMesh()
 		else
-			This._LayoutHierarchical()
-		ok
-		This._Normalise()
-		This._ExtractRoutes()
+			this._LayoutHierarchical()
+		end
+		this._Normalise()
+		this._ExtractRoutes()
 
 		# SIZE and COLOUR come from a COMPUTED property, which is the whole
 		# claim of this class. Both default to :Degree so a caller who names
 		# neither still gets a picture that MEANS something.
-		_aS_ = StzGraphMetric(@oGraph, This._Opt(:SizeBy, :Degree))
-		_aC_ = StzGraphMetric(@oGraph, This._Opt(:ColorBy, :Degree))
+		xS = StzGraphMetric(@oGraph, this._Opt(:sizeby, :degree))
+		xC = StzGraphMetric(@oGraph, this._Opt(:colorby, :degree))
 
-		_sMin_ = This._Opt(:MinRadius, 7)
-		_sMax_ = This._Opt(:MaxRadius, 26)
+		xSizeMin = this._Opt(:minradius, 7)
+		xSizeMax = this._Opt(:maxradius, 26)
 
 		# FIT THE RADII TO THE ROOM THERE ACTUALLY IS. A node's size comes
 		# from the metric, but the space between layers comes from the
@@ -562,51 +567,51 @@ class stzGraphCanvas from stzObject
 		# a short canvas drew a node straight through the label beneath it
 		# and into the next layer. Found by looking at the picture; the
 		# numbers were all correct.
-		_gap_ = This._RowGap()
-		if _gap_ > 0
-			_need_ = 2 * _sMax_ + This._Opt(:LabelSize, 13) + 8
-			if _need_ > _gap_
-				_k_ = _gap_ / _need_
-				_sMax_ = _sMax_ * _k_
-				_sMin_ = _sMin_ * _k_
-				if _sMin_ < 2  _sMin_ = 2  ok
-				if _sMax_ < _sMin_ + 1  _sMax_ = _sMin_ + 1  ok
-			ok
-		ok
-		@aSize = _StzScaleList(_aS_, _sMin_, _sMax_)
+		xGap = this._RowGap()
+		if Float(xGap) > 0.0f
+			xNeed = 2.0f * Float(xSizeMax) + Float(this._Opt(:labelsize, 13)) + 8.0f
+			if Float(xNeed) > Float(xGap)
+				xK = Float(xGap) / Float(xNeed)
+				xSizeMax = Float(xSizeMax) * xK
+				xSizeMin = Float(xSizeMin) * xK
+				if Float(xSizeMin) < 2.0f  xSizeMin = 2  end
+				if Float(xSizeMax) < (Float(xSizeMin) + 1.0f)  xSizeMax = xSizeMin + 1  end
+			end
+		end
+		@xSize = _StzScaleList(xS, xSizeMin, xSizeMax)
 
 		# hue runs green (low) -> red (high): the convention every risk
 		# picture already uses, so the reader needs no legend to start
-		_h0_ = This._Opt(:HueLow, 140)
-		_h1_ = This._Opt(:HueHigh, 0)
-		_aH_ = _StzScaleList(_aC_, _h0_, _h1_)
-		@aColor = []
-		for _i_ = 1 to _n_
-			@aColor + StzColorFromHSL(_aH_[_i_], 62, 55)
-		next
-
+		xH0 = this._Opt(:huelow, 140)
+		xH1 = this._Opt(:huehigh, 0)
+		xH = _StzScaleList(xC, xH0, xH1)
+		@vColor = []
+		for i = 1 to nN
+			@vColor + StzColorFromHSL(xH[i], 62, 55)
+		end
+	end
 	# The tightest vertical gap between two rows that actually hold nodes.
 	# Returns 0 when there is only one row, or for a free-form layout where
 	# rows are not a meaningful idea.
-	def _RowGap()
-		_n_ = len(@aY)
-		if _n_ < 2  return 0  ok
-		_ys_ = []
-		for _i_ = 1 to _n_
-			_seen_ = 0
-			for _k_ = 1 to len(_ys_)
-				if fabs(_ys_[_k_] - @aY[_i_]) < 0.5  _seen_ = 1  exit  ok
-			next
-			if NOT _seen_  _ys_ + @aY[_i_]  ok
-		next
-		if len(_ys_) < 2  return 0  ok
-		_ys_ = ring_sort(_ys_)
-		_g_ = _ys_[2] - _ys_[1]
-		for _k_ = 3 to len(_ys_)
-			if _ys_[_k_] - _ys_[_k_-1] < _g_  _g_ = _ys_[_k_] - _ys_[_k_-1]  ok
-		next
-		return _g_
-
+	def _RowGap
+		nN = Len(@xY)
+		if nN < 2  return 0  end
+		xYs = []
+		for i = 1 to nN
+			nSeen = 0
+			for k = 1 to Len(xYs)
+				if Float(Abs(Float(xYs[k]) - Float(@xY[i]))) < 0.5f  nSeen = 1  exit  end
+			end
+			if not (nSeen != 0)  xYs + @xY[i]  end
+		end
+		if Len(xYs) < 2  return 0  end
+		xYs = ring_sort(xYs)
+		xG = Float(xYs[2]) - Float(xYs[1])
+		for k = 3 to Len(xYs)
+			if (Float(xYs[k]) - Float(xYs[k-1])) < Float(xG)  xG = Float(xYs[k]) - Float(xYs[k-1])  end
+		end
+		return xG
+	end
 	#-- MODES: what a state machine actually is -----------------------------
 	#
 	# The Principal, on the third try: "a state machine is not a life cycle.
@@ -645,94 +650,94 @@ class stzGraphCanvas from stzObject
 	#
 	# Tarjan, iteratively: a machine deep enough to matter is deep enough to
 	# blow a recursive stack.
-	def _LayoutModes()
+	def _LayoutModes
 		@nLayoutCrossings = 0
-		_n_ = len(@aIds)
-		if _n_ = 0  return  ok
+		nN = Len(@xIds)
+		if nN = 0  return  end
 
-		_aAdj_ = []
-		for _i_ = 1 to _n_  _aAdj_ + []  next
-		_aE2_ = @oGraph.Edges()
-		_nE2_ = len(_aE2_)
-		for _iE2_ = 1 to _nE2_
-			_e_ = _aE2_[_iE2_]
-			_u_ = This._IndexOf(_e_[:from])
-			_v_ = This._IndexOf(_e_[:to])
-			if _u_ < 1 or _v_ < 1 or _u_ = _v_  loop  ok
-			_aAdj_[_u_] + _v_
-		next
+		xAdj = []
+		for xI = 1 to nN  xAdj + []  end
+		xE2 = @oGraph.Edges()
+		nE2 = Len(xE2)
+		for iE2 = 1 to nE2
+			xE = xE2[iE2]
+			xU = this._IndexOf(xE[:from])
+			xV = this._IndexOf(xE[:to])
+			if xU < 1 or xV < 1 or xU = xV  loop  end
+			xAdj[xU] + xV
+		end
 
-		_aComp_ = This._Sccs(_aAdj_, _n_)
-		_nC_ = 0
-		for _i_ = 1 to _n_
-			if _aComp_[_i_] > _nC_  _nC_ = _aComp_[_i_]  ok
-		next
-		@aModeOf = _aComp_
-		@nModeCount = _nC_
+		xComp = this._Sccs(xAdj, nN)
+		nC = 0
+		for xI = 1 to nN
+			if xComp[xI] > nC  nC = xComp[xI]  end
+		end
+		@xModeOf = xComp
+		@nModeCount = nC
 
 		# THE CONDENSATION, RANKED: an edge between two modes is a one-way
 		# door, so a longest path over the quotient is honest where a
 		# longest path over the states was not
-		_aCE_ = []
-		for _i_ = 1 to _n_
-			_aV25_ = _aAdj_[_i_]
-			_nV25_ = len(_aV25_)
-			for _iV25_ = 1 to _nV25_
-				_v_ = _aV25_[_iV25_]
-				if _aComp_[_i_] != _aComp_[_v_]
-					_aCE_ + [ _aComp_[_i_], _aComp_[_v_] ]
-				ok
-			next
-		next
-		_aCLay_ = []
-		for _k_ = 1 to _nC_  _aCLay_ + 0  next
-		for _pass_ = 1 to _nC_
-			_bMoved_ = 0
-			_aCe24_ = _aCE_
-			_nCe24_ = len(_aCe24_)
-			for _iCe24_ = 1 to _nCe24_
-				_ce_ = _aCe24_[_iCe24_]
-				if _aCLay_[_ce_[2]] < _aCLay_[_ce_[1]] + 1
-					_aCLay_[_ce_[2]] = _aCLay_[_ce_[1]] + 1
-					_bMoved_ = 1
-				ok
-			next
-			if NOT _bMoved_  exit  ok
-		next
+		xVCE = []
+		for xI = 1 to nN
+			xV25 = xAdj[xI]
+			nV25 = Len(xV25)
+			for iV25 = 1 to nV25
+				xV = xV25[iV25]
+				if xComp[xI] != xComp[xV]
+					xVCE + [ xComp[xI], xComp[xV] ]
+				end
+			end
+		end
+		xCLay = []
+		for k = 1 to nC  xCLay + 0  end
+		for xAss = 1 to nC
+			bMoved = false
+			xCe24 = xVCE
+			nCe24 = Len(xCe24)
+			for iCe24 = 1 to nCe24
+				xCe = xCe24[iCe24]
+				if xCLay[xCe[2]] < xCLay[xCe[1]] + 1
+					xCLay[xCe[2]] = xCLay[xCe[1]] + 1
+					bMoved = true
+				end
+			end
+			if not bMoved  exit  end
+		end
 
 		# PLACEMENT. The rank axis carries the irreversible progression;
 		# across it, a mode's states are peers -- side by side, in
 		# declaration order, because no other order is defensible.
-		_aMembers_ = []
-		for _k_ = 1 to _nC_  _aMembers_ + []  next
-		for _i_ = 1 to _n_  _aMembers_[ _aComp_[_i_] ] + _i_  next
+		xMembers = []
+		for k = 1 to nC  xMembers + []  end
+		for xI = 1 to nN  xMembers[ xComp[xI] ] + xI  end
 
-		_nMaxL_ = 0
-		for _k_ = 1 to _nC_
-			if _aCLay_[_k_] > _nMaxL_  _nMaxL_ = _aCLay_[_k_]  ok
-		next
-		_aRankW_ = []
-		for _L_ = 0 to _nMaxL_  _aRankW_ + 0  next
-		for _k_ = 1 to _nC_
-			_aRankW_[ _aCLay_[_k_] + 1 ] += len(_aMembers_[_k_])
-		next
+		nMaxL = 0
+		for k = 1 to nC
+			if xCLay[k] > nMaxL  nMaxL = xCLay[k]  end
+		end
+		xRankW = []
+		for xL = 0 to nMaxL  xRankW + 0  end
+		for k = 1 to nC
+			xRankW[ xCLay[k] + 1 ] += Len(xMembers[k])
+		end
 
-		@aX = []  @aY = []
-		for _i_ = 1 to _n_  @aX + 0  @aY + 0  next
-		_aUsed_ = []
-		for _L_ = 0 to _nMaxL_  _aUsed_ + 0  next
-		for _k_ = 1 to _nC_
-			_L_ = _aCLay_[_k_]
-			_w_ = _aRankW_[_L_ + 1]
-			_at_ = _aUsed_[_L_ + 1]
-			_m_ = len(_aMembers_[_k_])
-			for _j_ = 1 to _m_
-				_i_ = _aMembers_[_k_][_j_]
-				@aX[_i_] = (_at_ + _j_ - 0.5) / max([ _w_, 1 ]) - 0.5
-				@aY[_i_] = _L_
-			next
-			_aUsed_[_L_ + 1] = _at_ + _m_
-		next
+		@xX = []  @xY = []
+		for xI = 1 to nN  @xX + 0  @xY + 0  end
+		vUsed = []
+		for xL = 0 to nMaxL  vUsed + 0  end
+		for k = 1 to nC
+			xL = xCLay[k]
+			xW = xRankW[xL + 1]
+			xAt = vUsed[xL + 1]
+			nM = Len(xMembers[k])
+			for j = 1 to nM
+				xI = xMembers[k][j]
+				@xX[xI] = (Float(xAt + j) - 0.5f) / Float(Max([ xW, 1 ])) - 0.5f
+				@xY[xI] = xL
+			end
+			vUsed[xL + 1] = xAt + nM
+		end
 
 		# ...AND ALIGNMENT IS THE LAST WORD HERE TOO. The modes layout
 		# placed every rank on its own even spread and stopped, so the
@@ -745,132 +750,132 @@ class stzGraphCanvas from stzObject
 		#
 		# All or nothing, and only when the column is free: a partial
 		# slide manufactures the near-miss this library forbids by name.
-		for _k_ = 1 to _nC_
-			if len(_aMembers_[_k_]) != 1  loop  ok
-			_i_ = _aMembers_[_k_][1]
-			_aNb_ = []
-			_aV23_ = _aAdj_[_i_]
-			_nV23_ = len(_aV23_)
-			for _iV23_ = 1 to _nV23_
-				_v_ = _aV23_[_iV23_]
-				if _aComp_[_v_] != _k_  _aNb_ + _v_  ok
-			next
-			for _j_ = 1 to _n_
-				if _aComp_[_j_] = _k_  loop  ok
-				_aW22_ = _aAdj_[_j_]
-				_nW22_ = len(_aW22_)
-				for _iW22_ = 1 to _nW22_
-					_w_ = _aW22_[_iW22_]
-					if _w_ = _i_  _aNb_ + _j_  ok
-				next
-			next
-			if len(_aNb_) != 1  loop  ok
-			_tgt_ = @aX[ _aNb_[1] ]
+		for k = 1 to nC
+			if Len(xMembers[k]) != 1  loop  end
+			xI = xMembers[k][1]
+			xNb = []
+			xV23 = xAdj[xI]
+			nV23 = Len(xV23)
+			for iV23 = 1 to nV23
+				xV = xV23[iV23]
+				if xComp[xV] != k  xNb + xV  end
+			end
+			for j = 1 to nN
+				if xComp[j] = k  loop  end
+				xW22 = xAdj[j]
+				nW22 = Len(xW22)
+				for iW22 = 1 to nW22
+					xW = xW22[iW22]
+					if xW = xI  xNb + j  end
+				end
+			end
+			if Len(xNb) != 1  loop  end
+			xTgt = @xX[ xNb[1] ]
 			# free? nothing else on this node's own rank may be there
-			_bFree_ = 1
-			for _j_ = 1 to _n_
-				if _j_ = _i_  loop  ok
-				if fabs(@aY[_j_] - @aY[_i_]) > 0.01  loop  ok
-				if fabs(@aX[_j_] - _tgt_) < 0.9 / max([ _n_, 1 ])
-					_bFree_ = 0
+			bFree = true
+			for j = 1 to nN
+				if j = xI  loop  end
+				if Float(Abs(@xY[j] - @xY[xI])) > 0.01f  loop  end
+				if Float(Abs(Float(@xX[j]) - Float(xTgt))) < 0.9f / Float(Max([ nN, 1 ]))
+					bFree = false
 					exit
-				ok
-			next
-			if _bFree_  @aX[_i_] = _tgt_  ok
-		next
+				end
+			end
+			if bFree  @xX[xI] = xTgt  end
+		end
 
-		@nLayerCount = _nMaxL_ + 1
-		@aBendOf = []
-		@nRealCount = _n_
-		@aDumEdge = []
-
+		@nLayerCount = nMaxL + 1
+		@vBendOf = []
+		@nRealCount = nN
+		@vDumEdge = []
+	end
 	# The strongly connected components, Tarjan, iteratively. Answers one
 	# component index per node, numbered from 1 in declaration order so a
 	# region's name is deterministic.
-	def _Sccs(paAdj, pnN)
-		_idx_ = []  _low_ = []  _onS_ = []  _comp_ = []
-		for _i_ = 1 to pnN  _idx_ + 0  _low_ + 0  _onS_ + 0  _comp_ + 0  next
-		_nNext_ = 1
-		_nComp_ = 0
-		_aS_ = []
-		for _root_ = 1 to pnN
-			if _idx_[_root_] != 0  loop  ok
-			_aW_ = [ [ _root_, 1 ] ]
-			_idx_[_root_] = _nNext_
-			_low_[_root_] = _nNext_
-			_nNext_++
-			_aS_ + _root_
-			_onS_[_root_] = 1
-			while len(_aW_) > 0
-				_top_ = _aW_[ len(_aW_) ]
-				_u_ = _top_[1]
-				_ci_ = _top_[2]
-				if _ci_ <= len(paAdj[_u_])
-					_aW_[ len(_aW_) ][2] = _ci_ + 1
-					_v_ = paAdj[_u_][_ci_]
-					if _idx_[_v_] = 0
-						_idx_[_v_] = _nNext_
-						_low_[_v_] = _nNext_
-						_nNext_++
-						_aS_ + _v_
-						_onS_[_v_] = 1
-						_aW_ + [ _v_, 1 ]
-					but _onS_[_v_]
-						if _idx_[_v_] < _low_[_u_]  _low_[_u_] = _idx_[_v_]  ok
-					ok
-					loop
-				ok
-				_aNew_ = []
-				for _q_ = 1 to len(_aW_) - 1  _aNew_ + _aW_[_q_]  next
-				_aW_ = _aNew_
-				if len(_aW_) > 0
-					_par_ = _aW_[ len(_aW_) ][1]
-					if _low_[_u_] < _low_[_par_]  _low_[_par_] = _low_[_u_]  ok
-				ok
-				if _low_[_u_] = _idx_[_u_]
-					_nComp_++
-					while len(_aS_) > 0
-						_w_ = _aS_[ len(_aS_) ]
-						_aNew2_ = []
-						for _q_ = 1 to len(_aS_) - 1  _aNew2_ + _aS_[_q_]  next
-						_aS_ = _aNew2_
-						_onS_[_w_] = 0
-						_comp_[_w_] = _nComp_
-						if _w_ = _u_  exit  ok
+	def _Sccs(pxAdj, pnN)
+		xIdx = []  xLow = []  xOnS = []  xComp = []
+		for i = 1 to pnN  xIdx + 0  xLow + 0  xOnS + 0  xComp + 0  end
+		nNext = 1
+		nComp = 0
+		xS = []
+		for xRoot = 1 to pnN
+			if xIdx[xRoot] != 0  loop  end
+			xVW = [ [ xRoot, 1 ] ]
+			xIdx[xRoot] = nNext
+			xLow[xRoot] = nNext
+			nNext++
+			xS + xRoot
+			xOnS[xRoot] = 1
+			while Len(xVW) > 0
+				xTop = xVW[ Len(xVW) ]
+				xU = xTop[1]
+				xCi = xTop[2]
+				if xCi <= Len(pxAdj[xU])
+					xVW[ Len(xVW) ][2] = xCi + 1
+					xV = pxAdj[xU][xCi]
+					if xIdx[xV] = 0
+						xIdx[xV] = nNext
+						xLow[xV] = nNext
+						nNext++
+						xS + xV
+						xOnS[xV] = 1
+						xVW + [ xV, 1 ]
+					elseif StzIsTrue(xOnS[xV])
+						if xIdx[xV] < xLow[xU]  xLow[xU] = xIdx[xV]  end
 					end
-				ok
+					loop
+				end
+				xNew = []
+				for xQ = 1 to Len(xVW) - 1  xNew + xVW[xQ]  end
+				xVW = xNew
+				if Len(xVW) > 0
+					xPar = xVW[ Len(xVW) ][1]
+					if xLow[xU] < xLow[xPar]  xLow[xPar] = xLow[xU]  end
+				end
+				if xLow[xU] = xIdx[xU]
+					nComp++
+					while Len(xS) > 0
+						xW = xS[ Len(xS) ]
+						xNew2 = []
+						for xQ = 1 to Len(xS) - 1  xNew2 + xS[xQ]  end
+						xS = xNew2
+						xOnS[xW] = 0
+						xComp[xW] = nComp
+						if xW = xU  exit  end
+					end
+				end
 			end
-		next
-		_aMap_ = []
-		for _k_ = 1 to _nComp_  _aMap_ + 0  next
-		_nSeen_ = 0
-		for _i_ = 1 to pnN
-			if _aMap_[ _comp_[_i_] ] = 0
-				_nSeen_++
-				_aMap_[ _comp_[_i_] ] = _nSeen_
-			ok
-		next
-		for _i_ = 1 to pnN  _comp_[_i_] = _aMap_[ _comp_[_i_] ]  next
-		return _comp_
-
+		end
+		vMap = []
+		for k = 1 to nComp  vMap + 0  end
+		nSeen = 0
+		for i = 1 to pnN
+			if vMap[ xComp[i] ] = 0
+				nSeen++
+				vMap[ xComp[i] ] = nSeen
+			end
+		end
+		for i = 1 to pnN  xComp[i] = vMap[ xComp[i] ]  end
+		return xComp
+	end
 	# Returns the mode each node landed in, for the modes layout.
 	#
 	#   returns    a list of mode numbers in node order; [ ] for the other layouts
 	#   note       a mode of two or more states is drawn as a region by the face
 	#   see        ModeCount
 	#@ aka  Which mode each node landed in, and how many there are -- read by the face, which turns a mode of two or more states into a drawn REGION.
-	def ModeOf()
-		return @aModeOf
-
+	def ModeOf
+		return @xModeOf
+	end
 	# Returns how many modes the modes layout found.
 	#
 	#   returns    a number; 0 for the other layouts
 	#   note       on the five-node supply chain with a branch the modes layout gave five modes of
 	#              one node each
 	#   see        ModeOf
-	def ModeCount()
+	def ModeCount
 		return @nModeCount
-
+	end
 	#-- THE RING: a space with states around its border ---------------------
 	#
 	# The Principal's correction, and it is the deep one: A STATE MACHINE IS
@@ -924,19 +929,19 @@ class stzGraphCanvas from stzObject
 	# So the mode is four lines, and that is the finding rather than an
 	# embarrassment: the hard half of a sequence diagram was never the
 	# placement.
-	def _LayoutSequence()
+	def _LayoutSequence
 		@nLayoutCrossings = 0
-		_n_ = len(@aIds)
-		@aX = []  @aY = []
-		for _i_ = 1 to _n_
-			@aX + ((_i_ - 1) * 100)
-			@aY + 0
-		next
+		nN = Len(@xIds)
+		@xX = []  @xY = []
+		for i = 1 to nN
+			@xX + ((i - 1) * 100)
+			@xY + 0
+		end
 		@nLayerCount = 1
-		@aBendOf = []
-		@nRealCount = _n_
-		@aDumEdge = []
-
+		@vBendOf = []
+		@nRealCount = nN
+		@vDumEdge = []
+	end
 	# THE MESH -- DN5b, and the word is the domain's own.
 	#
 	# A layered layout answers "what flows into what" and orients cycles
@@ -964,98 +969,98 @@ class stzGraphCanvas from stzObject
 	# rectangle and everything else hung off it, not interlocked sharing a
 	# branch the way a ladder network is drawn. Every canonical
 	# two-terminal example is single-mesh and comes out right.
-	def _LayoutMesh()
+	def _LayoutMesh
 		@nLayoutCrossings = 0
-		_n_ = len(@aIds)
-		@aX = []  @aY = []
-		for _i_ = 1 to _n_  @aX + 0  @aY + 0  next
+		nN = Len(@xIds)
+		@xX = []  @xY = []
+		for i = 1 to nN  @xX + 0  @xY + 0  end
 		@nLayerCount = 1
-		@aBendOf = []
-		@nRealCount = _n_
-		@aDumEdge = []
-		if _n_ = 0  return  ok
+		@vBendOf = []
+		@nRealCount = nN
+		@vDumEdge = []
+		if nN = 0  return  end
 
 		# adjacency, UNDIRECTED: a wire is joined at both ends, and which
 		# end the author typed first is not a fact about the circuit
-		_adj_ = []
-		for _i_ = 1 to _n_  _adj_ + []  next
-		_aE_ = @oGraph.Edges()
-		_nE_ = len(_aE_)
-		for _i_ = 1 to _nE_
-			_u_ = This._IndexOf(_aE_[_i_][:from])
-			_v_ = This._IndexOf(_aE_[_i_][:to])
-			if _u_ < 1 or _v_ < 1 or _u_ = _v_  loop  ok
-			_adj_[_u_] + _v_
-			_adj_[_v_] + _u_
-		next
+		vAdj = []
+		for i = 1 to nN  vAdj + []  end
+		xE = @oGraph.Edges()
+		nE = Len(xE)
+		for i = 1 to nE
+			xU = this._IndexOf(xE[i][:from])
+			xV = this._IndexOf(xE[i][:to])
+			if xU < 1 or xV < 1 or xU = xV  loop  end
+			vAdj[xU] + xV
+			vAdj[xV] + xU
+		end
 
 		# THE LOOP, by spanning tree: the first edge reaching a node
 		# already seen closes a fundamental cycle, and climbing both ends
 		# back to their meeting point IS that cycle.
-		_par_ = []
-		_seen_ = []
-		for _i_ = 1 to _n_  _par_ + 0  _seen_ + 0  next
-		_cyc_ = []
-		_q_ = [ 1 ]
-		_seen_[1] = 1
-		_qi_ = 1
-		while _qi_ <= len(_q_) and len(_cyc_) = 0
-			_u_ = _q_[_qi_]
-			_qi_++
-			_na_ = len(_adj_[_u_])
-			for _k_ = 1 to _na_
-				_v_ = _adj_[_u_][_k_]
-				if _v_ = _par_[_u_]  loop  ok
-				if _seen_[_v_] = 0
-					_seen_[_v_] = 1
-					_par_[_v_] = _u_
-					_q_ + _v_
+		xPar = []
+		xSeen = []
+		for i = 1 to nN  xPar + 0  xSeen + 0  end
+		vCyc = []
+		xQ = [ 1 ]
+		xSeen[1] = 1
+		nQi = 1
+		while nQi <= Len(xQ) and Len(vCyc) = 0
+			xU = xQ[nQi]
+			nQi++
+			nNa = Len(vAdj[xU])
+			for k = 1 to nNa
+				xV = vAdj[xU][k]
+				if xV = xPar[xU]  loop  end
+				if xSeen[xV] = 0
+					xSeen[xV] = 1
+					xPar[xV] = xU
+					xQ + xV
 					loop
-				ok
-				_pa_ = [ _u_ ]
-				_x_ = _u_
-				while _par_[_x_] != 0
-					_x_ = _par_[_x_]
-					_pa_ + _x_
 				end
-				_pb_ = [ _v_ ]
-				_y_ = _v_
-				while _par_[_y_] != 0
-					_y_ = _par_[_y_]
-					_pb_ + _y_
+				xPa = [ xU ]
+				xX = xU
+				while xPar[xX] != 0
+					xX = xPar[xX]
+					xPa + xX
 				end
-				_meet_ = 0
-				for _ia_ = 1 to len(_pa_)
-					for _ib_ = 1 to len(_pb_)
-						if _pa_[_ia_] = _pb_[_ib_]
-							_meet_ = _pa_[_ia_]
+				xPb = [ xV ]
+				xY = xV
+				while xPar[xY] != 0
+					xY = xPar[xY]
+					xPb + xY
+				end
+				xMeet = 0
+				for xIa = 1 to Len(xPa)
+					for xIb = 1 to Len(xPb)
+						if xPa[xIa] = xPb[xIb]
+							xMeet = xPa[xIa]
 							exit
-						ok
-					next
-					if _meet_ != 0  exit  ok
-				next
-				if _meet_ = 0  loop  ok
-				for _ia_ = 1 to len(_pa_)
-					_cyc_ + _pa_[_ia_]
-					if _pa_[_ia_] = _meet_  exit  ok
-				next
-				_tail_ = []
-				for _ib_ = 1 to len(_pb_)
-					if _pb_[_ib_] = _meet_  exit  ok
-					_tail_ + _pb_[_ib_]
-				next
-				for _ib_ = len(_tail_) to 1 step -1
-					_cyc_ + _tail_[_ib_]
-				next
+						end
+					end
+					if xMeet != 0  exit  end
+				end
+				if xMeet = 0  loop  end
+				for xIa = 1 to Len(xPa)
+					vCyc + xPa[xIa]
+					if xPa[xIa] = xMeet  exit  end
+				end
+				vTail = []
+				for xIb = 1 to Len(xPb)
+					if xPb[xIb] = xMeet  exit  end
+					vTail + xPb[xIb]
+				end
+				for xIb = Len(vTail) to 1 step -1
+					vCyc + vTail[xIb]
+				end
 				exit
-			next
+			end
 		end
 
 		# NO LOOP AT ALL is an OPEN circuit, which carries no current --
 		# a modelling mistake, not a picture to draw cleverly. It is laid
 		# in a line and left for the rules to report; drawing it as a
 		# rectangle would invent a return path the model does not have.
-		if len(_cyc_) < 3
+		if Len(vCyc) < 3
 			# ...AND THE LINE RUNS DOWN THE LAYOUT, not across it.
 			# This laid the chain along X, which is the axis a
 			# top-down picture does NOT read along and the one a
@@ -1064,12 +1069,12 @@ class stzGraphCanvas from stzObject
 			# "left-to-right" came out as a column. Laying it along Y
 			# puts each picture's chain on the axis its rank reads,
 			# because the transpose for LR/RL happens downstream.
-			for _i_ = 1 to _n_
-				@aX[_i_] = 0
-				@aY[_i_] = (_i_ - 1) * 100
-			next
+			for i = 1 to nN
+				@xX[i] = 0
+				@xY[i] = (i - 1) * 100
+			end
 			return
-		ok
+		end
 
 		# INTERLOCKING MESHES -- the ladder, and how a circuit says it
 		# has more than one.
@@ -1097,89 +1102,89 @@ class stzGraphCanvas from stzObject
 		# rails that carry several rungs each; this handles the parallel
 		# case, which is the one the shipped fixtures contain and the
 		# one that was drawing a short.
-		_bLadder_ = 0
-		_deg_ = []
-		for _i_ = 1 to _n_  _deg_ + len(_adj_[_i_])  next
-		_junc_ = []
-		for _i_ = 1 to _n_
-			if _deg_[_i_] >= 3  _junc_ + _i_  ok
-		next
-		if len(_junc_) = 2
-			_ja_ = _junc_[1]
-			_jb_ = _junc_[2]
+		bLadder = false
+		vDeg = []
+		for i = 1 to nN  vDeg + Len(vAdj[i])  end
+		vJunc = []
+		for i = 1 to nN
+			if vDeg[i] >= 3  vJunc + i  end
+		end
+		if Len(vJunc) = 2
+			xJa = vJunc[1]
+			xJb = vJunc[2]
 			# the busier junction is the bottom rail -- a ground and its
 			# returns hang there, and a schematic puts that at the foot
-			if _deg_[_ja_] > _deg_[_jb_]
-				_jt_ = _ja_   _ja_ = _jb_   _jb_ = _jt_
-			ok
-			_brs_ = []
-			_naJ_ = len(_adj_[_ja_])
-			for _k_ = 1 to _naJ_
-				_pth_ = []
-				_prv_ = _ja_
-				_cur_ = _adj_[_ja_][_k_]
-				_bReach_ = 0
-				while 1
-					if _cur_ = _jb_  _bReach_ = 1  exit  ok
-					if _deg_[_cur_] != 2  exit  ok
-					_pth_ + _cur_
-					_nx_ = 0
-					_naC_ = len(_adj_[_cur_])
-					for _q_ = 1 to _naC_
-						if _adj_[_cur_][_q_] != _prv_
-							_nx_ = _adj_[_cur_][_q_]
+			if vDeg[xJa] > vDeg[xJb]
+				xJt = xJa   xJa = xJb   xJb = xJt
+			end
+			vBrs = []
+			xAJ = Len(vAdj[xJa])
+			for k = 1 to xAJ
+				vPth = []
+				xPrv = xJa
+				xCur = vAdj[xJa][k]
+				bReach = false
+				while true
+					if xCur = xJb  bReach = true  exit  end
+					if vDeg[xCur] != 2  exit  end
+					vPth + xCur
+					xNx = 0
+					xAC = Len(vAdj[xCur])
+					for xQ = 1 to xAC
+						if vAdj[xCur][xQ] != xPrv
+							xNx = vAdj[xCur][xQ]
 							exit
-						ok
-					next
-					if _nx_ = 0  exit  ok
-					_prv_ = _cur_
-					_cur_ = _nx_
+						end
+					end
+					if xNx = 0  exit  end
+					xPrv = xCur
+					xCur = xNx
 				end
-				if _bReach_  _brs_ + _pth_  ok
-			next
-			if len(_brs_) >= 2
+				if bReach  vBrs + vPth  end
+			end
+			if Len(vBrs) >= 2
 				# LONGEST RUNG ON THE LEFT. The branch carrying the
 				# source is the longest one -- it holds the series
 				# elements -- and every textbook drawing puts it on the
 				# left, with the shunts to its right in the order a
 				# reader meets them.
-				_nbr_ = len(_brs_)
-				for _p_ = 1 to _nbr_ - 1
-					for _q_ = 1 to _nbr_ - _p_
-						if len(_brs_[_q_]) < len(_brs_[_q_ + 1])
-							_sw_ = _brs_[_q_]
-							_brs_[_q_] = _brs_[_q_ + 1]
-							_brs_[_q_ + 1] = _sw_
-						ok
-					next
-				next
-				_onCyc_ = []
-				for _i_ = 1 to _n_  _onCyc_ + 0  next
-				@aX[_ja_] = 0   @aY[_ja_] = 0
-				@aX[_jb_] = 0   @aY[_jb_] = 1
-				_onCyc_[_ja_] = 1
-				_onCyc_[_jb_] = 1
-				for _i_ = 1 to _nbr_
-					_bxx_ = (_i_ - 1) / max([ 1, _nbr_ - 1 ])
-					_pp_ = _brs_[_i_]
-					_mm_ = len(_pp_)
-					for _t_ = 1 to _mm_
-						@aX[ _pp_[_t_] ] = _bxx_
-						@aY[ _pp_[_t_] ] = 0.18 +
-							(_t_ - 0.5) / _mm_ * 0.64
-						_onCyc_[ _pp_[_t_] ] = 1
-					next
-				next
-				_bLadder_ = 1
-			ok
-		ok
+				nNbr = Len(vBrs)
+				for xP = 1 to nNbr - 1
+					for xQ = 1 to nNbr - xP
+						if Len(vBrs[xQ]) < Len(vBrs[xQ + 1])
+							xSw = vBrs[xQ]
+							vBrs[xQ] = vBrs[xQ + 1]
+							vBrs[xQ + 1] = xSw
+						end
+					end
+				end
+				xOnCyc = []
+				for i = 1 to nN  xOnCyc + 0  end
+				@xX[xJa] = 0   @xY[xJa] = 0
+				@xX[xJb] = 0   @xY[xJb] = 1
+				xOnCyc[xJa] = 1
+				xOnCyc[xJb] = 1
+				for i = 1 to nNbr
+					xBxx = Float(i - 1) / Float(Max([ 1, nNbr - 1 ]))
+					xPp = vBrs[i]
+					nMm = Len(xPp)
+					for xT = 1 to nMm
+						@xX[ xPp[xT] ] = xBxx
+						@xY[ xPp[xT] ] = 0.18f +
+							(Float(xT) - 0.5f) / Float(nMm) * 0.64f
+						xOnCyc[ xPp[xT] ] = 1
+					end
+				end
+				bLadder = true
+			end
+		end
 
-		if NOT _bLadder_
+		if not bLadder
 
-			_nc_ = len(_cyc_)
-			_onCyc_ = []
-			for _i_ = 1 to _n_  _onCyc_ + 0  next
-			for _i_ = 1 to _nc_  _onCyc_[ _cyc_[_i_] ] = 1  next
+			nNc = Len(vCyc)
+			xOnCyc = []
+			for i = 1 to nN  xOnCyc + 0  end
+			for i = 1 to nNc  xOnCyc[ vCyc[i] ] = 1  end
 
 			# THE RECTANGLE. Members walk the perimeter -- across the top,
 			# down the right, back along the bottom -- so the picture reads
@@ -1221,60 +1226,60 @@ class stzGraphCanvas from stzObject
 			# -- at six members it puts the second one exactly on t = 0.25.
 			# Corners are then bare elbows, which is how every schematic in
 			# the canon draws them.
-			_bestPh_ = 0
-			_bestD_ = -1
-			for _iPh_ = 0 to 50
-				_ph_ = _iPh_ / 50
-				_minD_ = 9
-				for _i_ = 1 to _nc_
-					_tt_ = (_i_ - 1 + _ph_) / _nc_
-					_tt_ = _tt_ - floor(_tt_)
-					_dd_ = 9
-					for _kk_ = 0 to 4
-						_d1_ = fabs(_tt_ - _kk_ / 4)
-						if _d1_ < _dd_  _dd_ = _d1_  ok
-					next
-					if _dd_ < _minD_  _minD_ = _dd_  ok
-				next
-				if _minD_ > _bestD_
-					_bestD_ = _minD_
-					_bestPh_ = _ph_
-				ok
-			next
+			xBestPh = 0
+			xBestD = -1
+			for iPh = 0 to 50
+				xPh = Float(iPh) / 50.0f
+				xMinD = 9
+				for i = 1 to nNc
+					xTt = (Float(i - 1) + xPh) / Float(nNc)
+					xTt = xTt - Float(Floor(xTt))
+					nDd = 9
+					for xKk = 0 to 4
+						nD1 = Abs(xTt - Float(xKk) / 4.0f)
+						if Float(nD1) < Float(nDd)  nDd = nD1  end
+					end
+					if Float(nDd) < Float(xMinD)  xMinD = nDd  end
+				end
+				if Float(xMinD) > Float(xBestD)
+					xBestD = xMinD
+					xBestPh = xPh
+				end
+			end
 
-			for _i_ = 1 to _nc_
-				_id_ = _cyc_[_i_]
-				_t_ = (_i_ - 1 + _bestPh_) / _nc_
-				_t_ = _t_ - floor(_t_)
-				if _t_ < 0.25
-					@aX[_id_] = _t_ * 4
-					@aY[_id_] = 0
-				but _t_ < 0.5
-					@aX[_id_] = 1
-					@aY[_id_] = (_t_ - 0.25) * 4
-				but _t_ < 0.75
-					@aX[_id_] = 1 - (_t_ - 0.5) * 4
-					@aY[_id_] = 1
+			for i = 1 to nNc
+				xId = vCyc[i]
+				xT = (Float(i - 1) + Float(xBestPh)) / Float(nNc)
+				xT = Float(xT) - Float(Floor(xT))
+				if Float(xT) < 0.25f
+					@xX[xId] = Float(xT) * 4.0f
+					@xY[xId] = 0
+				elseif Float(xT) < 0.5f
+					@xX[xId] = 1
+					@xY[xId] = (Float(xT) - 0.25f) * 4.0f
+				elseif Float(xT) < 0.75f
+					@xX[xId] = 1.0f - (Float(xT) - 0.5f) * 4.0f
+					@xY[xId] = 1
 				else
-					@aX[_id_] = 0
-					@aY[_id_] = 1 - (_t_ - 0.75) * 4
-				ok
-			next
-		ok
+					@xX[xId] = 0
+					@xY[xId] = 1.0f - (Float(xT) - 0.75f) * 4.0f
+				end
+			end
+		end
 
 
 		# ...AND WHAT HANGS OFF IT. A ground symbol is on no loop -- it is
 		# a stub on one node of one -- so it stands just outside the
 		# rectangle beside whatever it attaches to, rather than being
 		# given a rank of its own somewhere else entirely.
-		for _pass_ = 1 to 3
-			for _i_ = 1 to _n_
-				if _onCyc_[_i_]  loop  ok
-				if @aX[_i_] != 0 or @aY[_i_] != 0  loop  ok
-				_na_ = len(_adj_[_i_])
-				for _k_ = 1 to _na_
-					_v_ = _adj_[_i_][_k_]
-					if _onCyc_[_v_] = 0  loop  ok
+		for xAss = 1 to 3
+			for i = 1 to nN
+				if StzIsTrue(xOnCyc[i])  loop  end
+				if @xX[i] != 0 or @xY[i] != 0  loop  end
+				nNa = Len(vAdj[i])
+				for k = 1 to nNa
+					xV = vAdj[i][k]
+					if xOnCyc[xV] = 0  loop  end
 					# OUTWARD FROM THE LOOP, not simply downward.
 					# "Below its anchor" is right only for an anchor
 					# on the BOTTOM run; for one on a side arm, down
@@ -1297,269 +1302,269 @@ class stzGraphCanvas from stzObject
 					# asking about the side first sent the ground out
 					# to the left of the picture on a long wire. Down
 					# is where a ground goes when down is available.
-					if @aY[_v_] >= 0.999
-						@aX[_i_] = @aX[_v_]
-						@aY[_i_] = @aY[_v_] + 0.30
-					but @aX[_v_] >= 0.999
-						@aX[_i_] = @aX[_v_] + 0.30
-						@aY[_i_] = @aY[_v_] + 0.18
-					but @aX[_v_] <= 0.001
-						@aX[_i_] = @aX[_v_] - 0.30
-						@aY[_i_] = @aY[_v_] + 0.18
-					but @aY[_v_] <= 0.001
-						@aX[_i_] = @aX[_v_]
-						@aY[_i_] = @aY[_v_] - 0.30
+					if Float(@xY[xV]) >= 0.999f
+						@xX[i] = @xX[xV]
+						@xY[i] = Float(@xY[xV]) + 0.30f
+					elseif Float(@xX[xV]) >= 0.999f
+						@xX[i] = Float(@xX[xV]) + 0.30f
+						@xY[i] = Float(@xY[xV]) + 0.18f
+					elseif Float(@xX[xV]) <= 0.001f
+						@xX[i] = Float(@xX[xV]) - 0.30f
+						@xY[i] = Float(@xY[xV]) + 0.18f
+					elseif Float(@xY[xV]) <= 0.001f
+						@xX[i] = @xX[xV]
+						@xY[i] = Float(@xY[xV]) - 0.30f
 					else
-						@aX[_i_] = @aX[_v_]
-						@aY[_i_] = @aY[_v_] + 0.30
-					ok
-					_onCyc_[_i_] = 1
+						@xX[i] = @xX[xV]
+						@xY[i] = Float(@xY[xV]) + 0.30f
+					end
+					xOnCyc[i] = 1
 					exit
-				next
-			next
-		next
+				end
+			end
+		end
 
-		for _i_ = 1 to _n_
-			@aX[_i_] = @aX[_i_] * 1000
-			@aY[_i_] = @aY[_i_] * 1000
-		next
-
-	def _LayoutRing()
+		for i = 1 to nN
+			@xX[i] = Float(@xX[i]) * 1000.0f
+			@xY[i] = Float(@xY[i]) * 1000.0f
+		end
+	end
+	def _LayoutRing
 		@nLayoutCrossings = 0
-		_n_ = len(@aIds)
-		@aX = []  @aY = []
-		for _i_ = 1 to _n_  @aX + 0  @aY + 0  next
-		if _n_ = 0  return  ok
-		if _n_ = 1
-			@aX[1] = 0  @aY[1] = 0
+		nN = Len(@xIds)
+		@xX = []  @xY = []
+		for xI = 1 to nN  @xX + 0  @xY + 0  end
+		if nN = 0  return  end
+		if nN = 1
+			@xX[1] = 0  @xY[1] = 0
 			@nLayerCount = 1
-			@aBendOf = []
+			@vBendOf = []
 			@nRealCount = 1
-			@aDumEdge = []
+			@vDumEdge = []
 			return
-		ok
+		end
 
 		# undirected adjacency: an event relates two states whichever way
 		# it fires, and the ring is about relation, not direction
-		_aAdj_ = []
-		for _i_ = 1 to _n_  _aAdj_ + []  next
-		_aDeg_ = []
-		for _i_ = 1 to _n_  _aDeg_ + 0  next
-		_aIn_ = []
-		for _i_ = 1 to _n_  _aIn_ + 0  next
-		_aE1_ = @oGraph.Edges()
-		_nE1_ = len(_aE1_)
-		for _iE1_ = 1 to _nE1_
-			_e_ = _aE1_[_iE1_]
-			_u_ = This._IndexOf(_e_[:from])
-			_v_ = This._IndexOf(_e_[:to])
-			if _u_ < 1 or _v_ < 1 or _u_ = _v_  loop  ok
-			_bDup_ = 0
-			_aK21_ = _aAdj_[_u_]
-			_nK21_ = len(_aK21_)
-			for _iK21_ = 1 to _nK21_
-				_k_ = _aK21_[_iK21_]
-				if _k_ = _v_  _bDup_ = 1  exit  ok
-			next
-			if _bDup_  loop  ok
-			_aAdj_[_u_] + _v_
-			_aAdj_[_v_] + _u_
-			_aDeg_[_u_]++
-			_aDeg_[_v_]++
-			_aIn_[_v_]++
-		next
+		xAdj = []
+		for xI = 1 to nN  xAdj + []  end
+		xDeg = []
+		for xI = 1 to nN  xDeg + 0  end
+		xIn = []
+		for xI = 1 to nN  xIn + 0  end
+		xE1 = @oGraph.Edges()
+		nE1 = Len(xE1)
+		for iE1 = 1 to nE1
+			xE = xE1[iE1]
+			xU = this._IndexOf(xE[:from])
+			xV = this._IndexOf(xE[:to])
+			if xU < 1 or xV < 1 or xU = xV  loop  end
+			bDup = false
+			xK21 = xAdj[xU]
+			nK21 = Len(xK21)
+			for iK21 = 1 to nK21
+				xK = xK21[iK21]
+				if xK = xV  bDup = true  exit  end
+			end
+			if bDup  loop  end
+			xAdj[xU] + xV
+			xAdj[xV] + xU
+			xDeg[xU]++
+			xDeg[xV]++
+			xIn[xV]++
+		end
 
 		# THE MIDDLE: a hub talks to at least half the machine and to four
 		# states at least. Below that, the ring is the better place -- an
 		# interior node with two neighbours is not central to anything, it
 		# is just off the border where the reader's eye does not expect it.
-		_aInner_ = []
-		_aRing_ = []
-		for _i_ = 1 to _n_
-			if _aDeg_[_i_] >= 4 and _aDeg_[_i_] * 2 >= _n_ - 1
-				_aInner_ + _i_
+		xInner = []
+		xRing = []
+		for xI = 1 to nN
+			if xDeg[xI] >= 4 and xDeg[xI] * 2 >= nN - 1
+				xInner + xI
 			else
-				_aRing_ + _i_
-			ok
-		next
+				xRing + xI
+			end
+		end
 		# a ring of fewer than three is not a ring
-		if len(_aRing_) < 3
-			_aRing_ = []
-			_aInner_ = []
-			for _i_ = 1 to _n_  _aRing_ + _i_  next
-		ok
+		if Len(xRing) < 3
+			xRing = []
+			xInner = []
+			for xI = 1 to nN  xRing + xI  end
+		end
 
 		# THE ENTRY opens the ring: a state nothing transitions into is
 		# where reading starts, and it goes to the top
-		_nStart_ = _aRing_[1]
-		_aI20_ = _aRing_
-		_nI20_ = len(_aI20_)
-		for _iI20_ = 1 to _nI20_
-			_i_ = _aI20_[_iI20_]
-			if _aIn_[_i_] = 0  _nStart_ = _i_  exit  ok
-		next
+		nStart = xRing[1]
+		xI20 = xRing
+		nI20 = Len(xI20)
+		for iI20 = 1 to nI20
+			xI = xI20[iI20]
+			if xIn[xI] = 0  nStart = xI  exit  end
+		end
 
 		# THE ORDER: a traversal, so states that talk end up adjacent --
 		# the machine's own sequences become the ring's arcs
-		_aOrd_ = []
-		_aSeen_ = []
-		for _i_ = 1 to _n_  _aSeen_ + 0  next
-		_bOnRing_ = []
-		for _i_ = 1 to _n_  _bOnRing_ + 0  next
-		_aI6_ = _aRing_
-		_nI6_ = len(_aI6_)
-		for _iI6_ = 1 to _nI6_
-			_i_ = _aI6_[_iI6_]
-			_bOnRing_[_i_] = 1
-		next
-		_aStack_ = [ _nStart_ ]
-		_aSeen_[_nStart_] = 1
-		while len(_aStack_) > 0
-			_u_ = _aStack_[ len(_aStack_) ]
-			_aNew_ = []
-			for _k_ = 1 to len(_aStack_) - 1  _aNew_ + _aStack_[_k_]  next
-			_aStack_ = _aNew_
-			if _bOnRing_[_u_]  _aOrd_ + _u_  ok
+		xOrd = []
+		xSeen = []
+		for xI = 1 to nN  xSeen + 0  end
+		vOnRing = []
+		for xI = 1 to nN  vOnRing + 0  end
+		xI6 = xRing
+		nI6 = Len(xI6)
+		for iI6 = 1 to nI6
+			xI = xI6[iI6]
+			vOnRing[xI] = 1
+		end
+		xStack = [ nStart ]
+		xSeen[nStart] = 1
+		while Len(xStack) > 0
+			xU = xStack[ Len(xStack) ]
+			xNew = []
+			for xK = 1 to Len(xStack) - 1  xNew + xStack[xK]  end
+			xStack = xNew
+			if vOnRing[xU] = 1  xOrd + xU  end
 			# push neighbours in reverse so the first-declared is visited
 			# first: a machine reads in the order its author wrote it
-			for _k_ = len(_aAdj_[_u_]) to 1 step -1
-				_v_ = _aAdj_[_u_][_k_]
-				if _aSeen_[_v_]  loop  ok
-				_aSeen_[_v_] = 1
-				_aStack_ + _v_
-			next
+			for xK = Len(xAdj[xU]) to 1 step -1
+				xV = xAdj[xU][xK]
+				if StzIsTrue(xSeen[xV])  loop  end
+				xSeen[xV] = 1
+				xStack + xV
+			end
 		end
-		_aI19_ = _aRing_
-		_nI19_ = len(_aI19_)
-		for _iI19_ = 1 to _nI19_
-			_i_ = _aI19_[_iI19_]
-			if _aSeen_[_i_] = 0  _aOrd_ + _i_  ok
-		next
+		xI19 = xRing
+		nI19 = Len(xI19)
+		for iI19 = 1 to nI19
+			xI = xI19[iI19]
+			if xSeen[xI] = 0  xOrd + xI  end
+		end
 
 		# IMPROVE BY MEASUREMENT: adjacent swaps kept only when the counted
 		# crossing number falls. Bounded passes, deterministic order.
-		_nBest_ = This._RingCrossings(_aOrd_, _aAdj_)
-		_m_ = len(_aOrd_)
-		for _pass_ = 1 to 6
-			_bMoved_ = 0
-			for _k_ = 1 to _m_
-				_k2_ = _k_ + 1
-				if _k2_ > _m_  _k2_ = 1  ok
-				_t_ = _aOrd_[_k_]
-				_aOrd_[_k_] = _aOrd_[_k2_]
-				_aOrd_[_k2_] = _t_
-				_nTry_ = This._RingCrossings(_aOrd_, _aAdj_)
-				if _nTry_ < _nBest_
-					_nBest_ = _nTry_
-					_bMoved_ = 1
+		nBest = this._RingCrossings(xOrd, xAdj)
+		nM = Len(xOrd)
+		for xAss = 1 to 6
+			bMoved = false
+			for xK = 1 to nM
+				xK2 = xK + 1
+				if xK2 > nM  xK2 = 1  end
+				xT = xOrd[xK]
+				xOrd[xK] = xOrd[xK2]
+				xOrd[xK2] = xT
+				nTry = this._RingCrossings(xOrd, xAdj)
+				if nTry < nBest
+					nBest = nTry
+					bMoved = true
 				else
-					_t_ = _aOrd_[_k_]
-					_aOrd_[_k_] = _aOrd_[_k2_]
-					_aOrd_[_k2_] = _t_
-				ok
-			next
-			if NOT _bMoved_  exit  ok
-		next
-		@nLayoutCrossings = _nBest_
+					xT = xOrd[xK]
+					xOrd[xK] = xOrd[xK2]
+					xOrd[xK2] = xT
+				end
+			end
+			if not bMoved  exit  end
+		end
+		@nLayoutCrossings = nBest
 
 		# ...and the entry state is rotated to the top, where every
 		# convention puts it, without disturbing the order around it
-		_nAt_ = 0
-		for _k_ = 1 to _m_
-			if _aOrd_[_k_] = _nStart_  _nAt_ = _k_  exit  ok
-		next
-		if _nAt_ > 1
-			_aRot_ = []
-			for _k_ = _nAt_ to _m_  _aRot_ + _aOrd_[_k_]  next
-			for _k_ = 1 to _nAt_ - 1  _aRot_ + _aOrd_[_k_]  next
-			_aOrd_ = _aRot_
-		ok
+		nAt = 0
+		for xK = 1 to nM
+			if xOrd[xK] = nStart  nAt = xK  exit  end
+		end
+		if nAt > 1
+			xRot = []
+			for xK = nAt to nM  xRot + xOrd[xK]  end
+			for xK = 1 to nAt - 1  xRot + xOrd[xK]  end
+			xOrd = xRot
+		end
 
 		# THE SPACE. Radius 1 in layout units; _Normalise fits it to the
 		# canvas, and the diagram keeps the canvas square so a circle
 		# cannot arrive as an ellipse.
-		_pi2_ = 6.283185307179586
-		for _k_ = 1 to _m_
-			_ang_ = -1.5707963267948966 + (_k_ - 1) * _pi2_ / _m_
-			@aX[ _aOrd_[_k_] ] = cos(_ang_)
-			@aY[ _aOrd_[_k_] ] = sin(_ang_)
-		next
+		nPi2 = 6.283185307179586f
+		for xK = 1 to nM
+			xAng = -1.5707963267948966f + Float(xK - 1) * nPi2 / Float(nM)
+			@xX[ xOrd[xK] ] = Cos(xAng)
+			@xY[ xOrd[xK] ] = Sin(xAng)
+		end
 
 		# THE MIDDLE, placed where its own edges pull it, then pushed
 		# apart so two hubs never share a point
-		_aI18_ = _aInner_
-		_nI18_ = len(_aI18_)
-		for _iI18_ = 1 to _nI18_
-			_i_ = _aI18_[_iI18_]
-			_sx_ = 0  _sy_ = 0  _c_ = 0
-			_aV17_ = _aAdj_[_i_]
-			_nV17_ = len(_aV17_)
-			for _iV17_ = 1 to _nV17_
-				_v_ = _aV17_[_iV17_]
-				if NOT _bOnRing_[_v_]  loop  ok
-				_sx_ += @aX[_v_]
-				_sy_ += @aY[_v_]
-				_c_++
-			next
-			if _c_ > 0
-				@aX[_i_] = _sx_ / _c_ * 0.34
-				@aY[_i_] = _sy_ / _c_ * 0.34
+		xI18 = xInner
+		nI18 = Len(xI18)
+		for iI18 = 1 to nI18
+			xI = xI18[iI18]
+			xSx = 0  xSy = 0  xC = 0
+			xV17 = xAdj[xI]
+			nV17 = Len(xV17)
+			for iV17 = 1 to nV17
+				xV = xV17[iV17]
+				if vOnRing[xV] = 0  loop  end
+				xSx = Float(xSx) + Float(@xX[xV])
+				xSy = Float(xSy) + Float(@xY[xV])
+				xC++
+			end
+			if xC > 0
+				@xX[xI] = Float(xSx) / Float(xC) * 0.34f
+				@xY[xI] = Float(xSy) / Float(xC) * 0.34f
 			else
-				@aX[_i_] = 0
-				@aY[_i_] = 0
-			ok
-		next
-		_nI_ = len(_aInner_)
-		if _nI_ > 1
-			for _k_ = 1 to _nI_
-				_ang_ = (_k_ - 1) * _pi2_ / _nI_
-				@aX[ _aInner_[_k_] ] += cos(_ang_) * 0.22
-				@aY[ _aInner_[_k_] ] += sin(_ang_) * 0.22
-			next
-		ok
+				@xX[xI] = 0
+				@xY[xI] = 0
+			end
+		end
+		nI = Len(xInner)
+		if nI > 1
+			for xK = 1 to nI
+				xAng = Float(xK - 1) * nPi2 / Float(nI)
+				@xX[ xInner[xK] ] = Float(@xX[ xInner[xK] ]) + Float(Cos(xAng)) * 0.22f
+				@xY[ xInner[xK] ] = Float(@xY[ xInner[xK] ]) + Float(Sin(xAng)) * 0.22f
+			end
+		end
 
 		# a ring has no layers, and says so: nothing downstream may read
 		# rank meaning out of a picture that has none
 		@nLayerCount = 1
-		@aBendOf = []
-		@nRealCount = _n_
-		@aDumEdge = []
-
+		@vBendOf = []
+		@nRealCount = nN
+		@vDumEdge = []
+	end
 	# Chords (a,b) and (c,d) on a circle cross iff exactly one of c,d lies
 	# strictly between a and b going one way round. Counted over the ring
 	# order, which is the only geometry a circular layout has.
-	def _RingCrossings(paOrd, paAdj)
-		_m_ = len(paOrd)
-		_aPos_ = []
-		for _i_ = 1 to len(@aIds)  _aPos_ + 0  next
-		for _k_ = 1 to _m_  _aPos_[ paOrd[_k_] ] = _k_  next
-		_aCh_ = []
-		for _k_ = 1 to _m_
-			_u_ = paOrd[_k_]
-			_aV16_ = paAdj[_u_]
-			_nV16_ = len(_aV16_)
-			for _iV16_ = 1 to _nV16_
-				_v_ = _aV16_[_iV16_]
-				if _aPos_[_v_] = 0  loop  ok
-				if _aPos_[_v_] <= _k_  loop  ok
-				_aCh_ + [ _k_, _aPos_[_v_] ]
-			next
-		next
-		_nC_ = len(_aCh_)
-		_nX_ = 0
-		for _i_ = 1 to _nC_
-			for _j_ = _i_ + 1 to _nC_
-				_a_ = _aCh_[_i_][1]  _b_ = _aCh_[_i_][2]
-				_c_ = _aCh_[_j_][1]  _d_ = _aCh_[_j_][2]
+	def _RingCrossings(pxOrd, pxAdj)
+		nM = Len(pxOrd)
+		xPos = []
+		for i = 1 to Len(@xIds)  xPos + 0  end
+		for k = 1 to nM  xPos[ pxOrd[k] ] = k  end
+		xCh = []
+		for k = 1 to nM
+			xU = pxOrd[k]
+			xV16 = pxAdj[xU]
+			nV16 = Len(xV16)
+			for iV16 = 1 to nV16
+				xV = xV16[iV16]
+				if xPos[xV] = 0  loop  end
+				if xPos[xV] <= k  loop  end
+				xCh + [ k, xPos[xV] ]
+			end
+		end
+		nC = Len(xCh)
+		nX = 0
+		for i = 1 to nC
+			for j = i + 1 to nC
+				xA = xCh[i][1]  xB = xCh[i][2]
+				xC = xCh[j][1]  xD = xCh[j][2]
 				# share an endpoint: meeting, not crossing
-				if _a_ = _c_ or _a_ = _d_ or _b_ = _c_ or _b_ = _d_  loop  ok
-				_bC_ = (_c_ > _a_ and _c_ < _b_)
-				_bD_ = (_d_ > _a_ and _d_ < _b_)
-				if (_bC_ and NOT _bD_) or (_bD_ and NOT _bC_)  _nX_++  ok
-			next
-		next
-		return _nX_
-
+				if xA = xC or xA = xD or xB = xC or xB = xD  loop  end
+				bC = (xC > xA and xC < xB)
+				bD = (xD > xA and xD < xB)
+				if (bC and not bD) or (bD and not bC)  nX++  end
+			end
+		end
+		return nX
+	end
 	# THE RANK OF EVERY NODE, and cycles are a LAYOUT question here, not a
 	# metric one -- DN2, where the first cyclic domain arrived.
 	#
@@ -1578,39 +1583,39 @@ class stzGraphCanvas from stzObject
 	# state machine is tens of states), and crossing the seam would mean
 	# teaching the engine a second, weaker meaning of :Depth. The acyclic
 	# case keeps the engine's exact metric, so DAGs pay nothing.
-	def _Layering()
+	def _Layering
 		# back edges, by iterative DFS from every root (or node 1 when the
 		# cycle leaves no roots at all)
-		_n_ = len(@aIds)
-		_aAdj_ = []
-		for _i_ = 1 to _n_  _aAdj_ + []  next
-		_aIn_ = []
-		for _i_ = 1 to _n_  _aIn_ + 0  next
-		_aE_ = @oGraph.Edges()
-		_nE_ = len(_aE_)
-		_aFwd_ = []                    # [ u, v ] pairs kept for ranking
-		for _ei_ = 1 to _nE_
-			_u_ = This._IndexOf(_aE_[_ei_][:from])
-			_v_ = This._IndexOf(_aE_[_ei_][:to])
-			if _u_ < 1 or _v_ < 1 or _u_ = _v_  loop  ok
-			_aAdj_[_u_] + _v_
-			_aIn_[_v_]++
-		next
+		nN = Len(@xIds)
+		xAdj = []
+		for i = 1 to nN  xAdj + []  end
+		xIn = []
+		for i = 1 to nN  xIn + 0  end
+		xE = @oGraph.Edges()
+		nE = Len(xE)
+		xFwd = []                    # [ u, v ] pairs kept for ranking
+		for xEi = 1 to nE
+			xU = this._IndexOf(xE[xEi][:from])
+			xV = this._IndexOf(xE[xEi][:to])
+			if xU < 1 or xV < 1 or xU = xV  loop  end
+			xAdj[xU] + xV
+			xIn[xV]++
+		end
 
-		_aState_ = []                  # 0 unseen, 1 on stack, 2 done
-		for _i_ = 1 to _n_  _aState_ + 0  next
-		_bCyc_ = 0
-		for _root_ = 1 to _n_
-			if _aState_[_root_] != 0  loop  ok
-			if _aIn_[_root_] > 0 and _bCyc_ = 0  loop  ok
-			_bCyc_ = This._DfsOrient(_root_, _aAdj_, _aState_, _aFwd_) or _bCyc_
-		next
+		xState = []                  # 0 unseen, 1 on stack, 2 done
+		for i = 1 to nN  xState + 0  end
+		bCyc = false
+		for xRoot = 1 to nN
+			if xState[xRoot] != 0  loop  end
+			if xIn[xRoot] > 0 and not bCyc  loop  end
+			bCyc = this._DfsOrient(xRoot, xAdj, xState, xFwd) or bCyc
+		end
 		# a pure cycle has no roots; sweep whatever is still unseen
-		for _root_ = 1 to _n_
-			if _aState_[_root_] = 0
-				_bCyc_ = This._DfsOrient(_root_, _aAdj_, _aState_, _aFwd_) or _bCyc_
-			ok
-		next
+		for xRoot = 1 to nN
+			if xState[xRoot] = 0
+				bCyc = this._DfsOrient(xRoot, xAdj, xState, xFwd) or bCyc
+			end
+		end
 
 		# AS EARLY AS ITS SOURCES ALLOW, when the domain asks for it.
 		#
@@ -1628,103 +1633,103 @@ class stzGraphCanvas from stzObject
 		# The relaxation below is exactly that rule, and it is already
 		# written for the cyclic case; this only stops the acyclic case
 		# taking the other road.
-		_bAsap_ = 0
-		_cRp_ = StzLower("" + This._Opt(:RankPolicy, :Latest))
-		if _cRp_ = "earliest" or _cRp_ = "asap"  _bAsap_ = 1  ok
-		if NOT _bCyc_ and NOT _bAsap_
-			return This._SinkRanks(StzGraphMetric(@oGraph, :Depth))
-		ok
+		bAsap = false
+		tRp = StzLower(String(this._Opt(:rankpolicy, :latest)))
+		if tRp = "earliest" or tRp = "asap"  bAsap = true  end
+		if not bCyc and not bAsap
+			return this._SinkRanks(StzGraphMetric(@oGraph, :depth))
+		end
 
 		# longest-path ranks over the kept orientation: relax until fixed.
 		# Bounded by n passes -- the orientation is acyclic by construction.
-		_lay_ = []
-		for _i_ = 1 to _n_  _lay_ + 0  next
-		_nF_ = len(_aFwd_)
-		for _pass_ = 1 to _n_
-			_bMoved_ = 0
-			for _k_ = 1 to _nF_
-				if _lay_[_aFwd_[_k_][2]] < _lay_[_aFwd_[_k_][1]] + 1
-					_lay_[_aFwd_[_k_][2]] = _lay_[_aFwd_[_k_][1]] + 1
-					_bMoved_ = 1
-				ok
-			next
-			if NOT _bMoved_  exit  ok
-		next
-		return This._SinkRanks(_lay_)
-
+		vLay = []
+		for i = 1 to nN  vLay + 0  end
+		nF = Len(xFwd)
+		for xAss = 1 to nN
+			bMoved = false
+			for k = 1 to nF
+				if vLay[xFwd[k][2]] < vLay[xFwd[k][1]] + 1
+					vLay[xFwd[k][2]] = vLay[xFwd[k][1]] + 1
+					bMoved = true
+				end
+			end
+			if not bMoved  exit  end
+		end
+		return this._SinkRanks(vLay)
+	end
 	# SINKS SINK -- the lifecycle template's placement rule, from the
 	# rules the notation already declares: a kind that releases nothing
 	# closes the lifecycle, so its nodes take the LAST rank. The reader's
 	# rule it serves: the very last thing to happen sits at the very end
 	# of the reading direction. Nodes only ever move DOWN ranks, so no
 	# edge that was forward becomes backward.
-	def _LifecycleOrder(paOrder, paStarts)
-		_aSo_ = This._Opt(:Sources, [])
-		_aSk_ = This._Opt(:Sinks, [])
-		if (NOT isList(_aSo_) or len(_aSo_) = 0) and
-		   (NOT isList(_aSk_) or len(_aSk_) = 0)
-			return paOrder
-		ok
-		_n_ = len(@aIds)
-		_bSo_ = []
-		_bSk_ = []
-		for _i_ = 1 to _n_  _bSo_ + 0  _bSk_ + 0  next
-		if isList(_aSo_)
-			_aC15_ = _aSo_
-			_nC15_ = len(_aC15_)
-			for _iC15_ = 1 to _nC15_
-				_c_ = _aC15_[_iC15_]
-				_i_ = This._IndexOf(_c_)
-				if _i_ >= 1  _bSo_[_i_] = 1  ok
-			next
-		ok
-		if isList(_aSk_)
-			_aC14_ = _aSk_
-			_nC14_ = len(_aC14_)
-			for _iC14_ = 1 to _nC14_
-				_c_ = _aC14_[_iC14_]
-				_i_ = This._IndexOf(_c_)
-				if _i_ >= 1  _bSk_[_i_] = 1  ok
-			next
-		ok
-		_nL_ = len(paStarts) - 1
-		for _L_ = 1 to _nL_
-			_s_ = paStarts[_L_] + 1
-			_e_ = paStarts[_L_ + 1]
-			_aFront_ = []  _aMid_ = []  _aBack_ = []
-			for _k_ = _s_ to _e_
-				_v_ = paOrder[_k_]
+	def _LifecycleOrder(pxOrder, pxStarts)
+		xSo = this._Opt(:sources, [])
+		xSk = this._Opt(:sinks, [])
+		if (not IsList(xSo) or Len(xSo) = 0) and
+		   (not IsList(xSk) or Len(xSk) = 0)
+			return pxOrder
+		end
+		nN = Len(@xIds)
+		vSoFar = []
+		vSkipped = []
+		for xI = 1 to nN  vSoFar + 0  vSkipped + 0  end
+		if IsList(xSo)
+			xC15 = xSo
+			nC15 = Len(xC15)
+			for iC15 = 1 to nC15
+				xC = xC15[iC15]
+				xI = this._IndexOf(xC)
+				if xI >= 1  vSoFar[xI] = 1  end
+			end
+		end
+		if IsList(xSk)
+			xC14 = xSk
+			nC14 = Len(xC14)
+			for iC14 = 1 to nC14
+				xC = xC14[iC14]
+				xI = this._IndexOf(xC)
+				if xI >= 1  vSkipped[xI] = 1  end
+			end
+		end
+		nL = Len(pxStarts) - 1
+		for xL = 1 to nL
+			xS = pxStarts[xL] + 1
+			xE = pxStarts[xL + 1]
+			xFront = []  xMid = []  xBack = []
+			for xK = xS to xE
+				xV = pxOrder[xK]
 				# order entries are 0-based; dummies past _n_ stay mid
-				if _v_ + 1 <= _n_ and _bSo_[_v_ + 1]
-					_aFront_ + _v_
-				but _v_ + 1 <= _n_ and _bSk_[_v_ + 1]
-					_aBack_ + _v_
+				if xV + 1 <= nN and vSoFar[xV + 1] = 1
+					xFront + xV
+				elseif xV + 1 <= nN and vSkipped[xV + 1] = 1
+					xBack + xV
 				else
-					_aMid_ + _v_
-				ok
-			next
-			_k_ = _s_
-			_aV5_ = _aFront_
-			_nV5_ = len(_aV5_)
-			for _iV5_ = 1 to _nV5_
-				_v_ = _aV5_[_iV5_]
-				paOrder[_k_] = _v_  _k_++
-			next
-			_aV4_ = _aMid_
-			_nV4_ = len(_aV4_)
-			for _iV4_ = 1 to _nV4_
-				_v_ = _aV4_[_iV4_]
-				paOrder[_k_] = _v_  _k_++
-			next
-			_aV3_ = _aBack_
-			_nV3_ = len(_aV3_)
-			for _iV3_ = 1 to _nV3_
-				_v_ = _aV3_[_iV3_]
-				paOrder[_k_] = _v_  _k_++
-			next
-		next
-		return paOrder
-
+					xMid + xV
+				end
+			end
+			xK = xS
+			xV5 = xFront
+			nV5 = Len(xV5)
+			for iV5 = 1 to nV5
+				xV = xV5[iV5]
+				pxOrder[xK] = xV  xK++
+			end
+			xV4 = xMid
+			nV4 = Len(xV4)
+			for iV4 = 1 to nV4
+				xV = xV4[iV4]
+				pxOrder[xK] = xV  xK++
+			end
+			xV3 = xBack
+			nV3 = Len(xV3)
+			for iV3 = 1 to nV3
+				xV = xV3[iV3]
+				pxOrder[xK] = xV  xK++
+			end
+		end
+		return pxOrder
+	end
 	# A SOURCE SETTLES ONTO WHAT IT FEEDS, among peers. Longest-path
 	# ranking puts every node with no parent on the first rank, which is
 	# right for a flow -- a start is a start -- and wrong for a family
@@ -1734,34 +1739,34 @@ class stzGraphCanvas from stzObject
 	# the rank just above the earliest thing it feeds, which is where its
 	# partner already stands. Nodes only move DOWN, so no forward edge
 	# turns backward.
-	def _SettleSources(paLay)
-		if This._Opt(:PeerChildren, 0) != 1  return paLay  ok
-		_n_ = len(@aIds)
-		_aIn_ = []
-		for _i_ = 1 to _n_  _aIn_ + 0  next
-		_aE_ = @oGraph.Edges()
-		_aUV_ = []
-		for _ei_ = 1 to len(_aE_)
-			_u_ = This._IndexOf(_aE_[_ei_][:from])
-			_v_ = This._IndexOf(_aE_[_ei_][:to])
-			if _u_ < 1 or _v_ < 1 or _u_ = _v_  loop  ok
-			if paLay[_v_] <= paLay[_u_]  loop  ok      # a back edge ranks nothing
-			_aIn_[_v_]++
-			_aUV_ + [ _u_, _v_ ]
-		next
-		for _i_ = 1 to _n_
-			if _aIn_[_i_] > 0  loop  ok
-			_min_ = -1
-			for _k_ = 1 to len(_aUV_)
-				if _aUV_[_k_][1] != _i_  loop  ok
-				if _min_ < 0 or paLay[_aUV_[_k_][2]] < _min_  _min_ = paLay[_aUV_[_k_][2]]  ok
-			next
-			if _min_ > 0 and _min_ - 1 > paLay[_i_]  paLay[_i_] = _min_ - 1  ok
-		next
-		return paLay
-
-	def _SinkRanks(paLay)
-		paLay = This._SettleSources(paLay)
+	def _SettleSources(pxLay)
+		if not StzIsTrue(this._Opt(:peerchildren, 0))  return pxLay  end
+		nN = Len(@xIds)
+		xIn = []
+		for i = 1 to nN  xIn + 0  end
+		xE = @oGraph.Edges()
+		xUV = []
+		for xEi = 1 to Len(xE)
+			xU = this._IndexOf(xE[xEi][:from])
+			xV = this._IndexOf(xE[xEi][:to])
+			if xU < 1 or xV < 1 or xU = xV  loop  end
+			if pxLay[xV] <= pxLay[xU]  loop  end      # a back edge ranks nothing
+			xIn[xV]++
+			xUV + [ xU, xV ]
+		end
+		for i = 1 to nN
+			if xIn[i] > 0  loop  end
+			nMin = -1
+			for k = 1 to Len(xUV)
+				if xUV[k][1] != i  loop  end
+				if nMin < 0 or pxLay[xUV[k][2]] < nMin  nMin = pxLay[xUV[k][2]]  end
+			end
+			if nMin > 0 and nMin - 1 > pxLay[i]  pxLay[i] = nMin - 1  end
+		end
+		return pxLay
+	end
+	def _SinkRanks(pxLay)
+		pxLay = this._SettleSources(pxLay)
 		# SINKS SINK ONLY WHERE SINKING MEANS SOMETHING. This list is
 		# INFERRED from the profile's own rules -- a kind that may not
 		# release anything is a sink -- which is right for a lifecycle,
@@ -1776,66 +1781,66 @@ class stzGraphCanvas from stzObject
 		# already says which of the two a domain is. :Earliest means a
 		# node sits as early as its sources allow -- and a sink pushed
 		# to the last rank is the exact opposite of that.
-		_cSkRp_ = StzLower("" + This._Opt(:RankPolicy, :Latest))
-		if _cSkRp_ = "earliest" or _cSkRp_ = "asap"  return paLay  ok
-		_aSk_ = This._Opt(:Sinks, [])
-		if NOT isList(_aSk_) or len(_aSk_) = 0  return paLay  ok
-		_n_ = len(@aIds)
-		_max_ = 0
-		for _i_ = 1 to _n_
-			if paLay[_i_] > _max_  _max_ = paLay[_i_]  ok
-		next
-		_aCSk13_ = _aSk_
-		_nCSk13_ = len(_aCSk13_)
-		for _iCSk13_ = 1 to _nCSk13_
-			_cSk_ = _aCSk13_[_iCSk13_]
-			_i_ = This._IndexOf(_cSk_)
-			if _i_ >= 1 and _i_ <= _n_  paLay[_i_] = _max_  ok
-		next
-		return paLay
-
+		tSkRp = StzLower(String(this._Opt(:rankpolicy, :latest)))
+		if tSkRp = "earliest" or tSkRp = "asap"  return pxLay  end
+		xSk = this._Opt(:sinks, [])
+		if not IsList(xSk) or Len(xSk) = 0  return pxLay  end
+		nN = Len(@xIds)
+		nMax = 0
+		for xI = 1 to nN
+			if pxLay[xI] > nMax  nMax = pxLay[xI]  end
+		end
+		xCSk13 = xSk
+		nCSk13 = Len(xCSk13)
+		for iCSk13 = 1 to nCSk13
+			tSk = xCSk13[iCSk13]
+			xI = this._IndexOf(tSk)
+			if xI >= 1 and xI <= nN  pxLay[xI] = nMax  end
+		end
+		return pxLay
+	end
 	# One DFS from pnRoot: forward/cross edges join paFwd, back edges are
 	# dropped (they become the upward arrows). Answers whether it saw a
 	# back edge at all. Iterative -- a chain-shaped machine is as deep as
 	# it is long.
-	def _DfsOrient(pnRoot, paAdj, paState, paFwd)
-		_bCyc_ = 0
-		_aStack_ = [ [ pnRoot, 1 ] ]
-		paState[pnRoot] = 1
-		while len(_aStack_) > 0
-			_top_ = _aStack_[ len(_aStack_) ]
-			_u_ = _top_[1]
-			_k_ = _top_[2]
-			if _k_ > len(paAdj[_u_])
-				paState[_u_] = 2
-				_aNew_ = []
-				for _i_ = 1 to len(_aStack_) - 1  _aNew_ + _aStack_[_i_]  next
-				_aStack_ = _aNew_
+	def _DfsOrient(pnRoot, pxAdj, pxState, pxFwd)
+		bCyc = false
+		xStack = [ [ pnRoot, 1 ] ]
+		pxState[pnRoot] = 1
+		while Len(xStack) > 0
+			xTop = xStack[ Len(xStack) ]
+			xU = xTop[1]
+			xK = xTop[2]
+			if xK > Len(pxAdj[xU])
+				pxState[xU] = 2
+				xNew = []
+				for i = 1 to Len(xStack) - 1  xNew + xStack[i]  end
+				xStack = xNew
 				loop
-			ok
-			_aStack_[ len(_aStack_) ][2] = _k_ + 1
-			_v_ = paAdj[_u_][_k_]
-			if paState[_v_] = 1
-				_bCyc_ = 1               # back edge: dropped from ranking
-			but paState[_v_] = 0
-				paFwd + [ _u_, _v_ ]
-				paState[_v_] = 1
-				_aStack_ + [ _v_, 1 ]
+			end
+			xStack[ Len(xStack) ][2] = xK + 1
+			xV = pxAdj[xU][xK]
+			if pxState[xV] = 1
+				bCyc = true               # back edge: dropped from ranking
+			elseif pxState[xV] = 0
+				pxFwd + [ xU, xV ]
+				pxState[xV] = 1
+				xStack + [ xV, 1 ]
 			else
-				paFwd + [ _u_, _v_ ]     # cross/forward edge: kept
-			ok
+				pxFwd + [ xU, xV ]     # cross/forward edge: kept
+			end
 		end
-		return _bCyc_
-
-	def _LayoutHierarchical()
+		return bCyc
+	end
+	def _LayoutHierarchical
 		# a single rank, or a graph with no edges, crosses nothing
 		@nLayoutCrossings = 0
-		_lay_ = This._Layering()
-		_nReal_ = len(@aIds)
-		_max_ = 0
-		for _i_ = 1 to _nReal_
-			if _lay_[_i_] > _max_  _max_ = _lay_[_i_]  ok
-		next
+		xLay = this._Layering()
+		nReal = Len(@xIds)
+		nMax = 0
+		for i = 1 to nReal
+			if xLay[i] > nMax  nMax = xLay[i]  end
+		end
 
 		# DUMMY NODES FOR LONG EDGES -- the step of the Sugiyama pipeline
 		# that was missing, and the one whose absence is impossible to miss
@@ -1853,104 +1858,104 @@ class stzGraphCanvas from stzObject
 		# rather than over a box). The chain read back out is the edge's
 		# ROUTE -- which is also what turns a straight line into a curve
 		# that bends the way dot's do.
-		@aBendOf = []
-		_aE0_ = @oGraph.Edges()
-		_dumLay_ = []
-		_dumEdge_ = []          # [ eIndex, [ dummy indices, in rank order ] ]
-		_n_ = _nReal_
-		for _ei_ = 1 to len(_aE0_)
-			_u_ = This._IndexOf(_aE0_[_ei_][:from])
-			_v_ = This._IndexOf(_aE0_[_ei_][:to])
-			if _u_ < 1 or _v_ < 1  loop  ok
-			_span_ = _lay_[_v_] - _lay_[_u_]
-			if _span_ <= 1  loop  ok
-			_chain_ = []
-			for _dL_ = _lay_[_u_] + 1 to _lay_[_v_] - 1
-				_n_++
-				_dumLay_ + [ _n_, _dL_ ]
-				_chain_ + _n_
-			next
-			_dumEdge_ + [ _ei_, _chain_ ]
-		next
+		@vBendOf = []
+		xE0 = @oGraph.Edges()
+		xDumLay = []
+		xDumEdge = []          # [ eIndex, [ dummy indices, in rank order ] ]
+		xN = nReal
+		for xEi = 1 to Len(xE0)
+			xU = this._IndexOf(xE0[xEi][:from])
+			xV = this._IndexOf(xE0[xEi][:to])
+			if xU < 1 or xV < 1  loop  end
+			xSpan = xLay[xV] - xLay[xU]
+			if xSpan <= 1  loop  end
+			xChain = []
+			for dL = xLay[xU] + 1 to xLay[xV] - 1
+				xN++
+				xDumLay + [ xN, dL ]
+				xChain + xN
+			end
+			xDumEdge + [ xEi, xChain ]
+		end
 
 		# layers for the expanded node set
-		_layX_ = []
-		for _i_ = 1 to _nReal_  _layX_ + _lay_[_i_]  next
-		_aD2_ = _dumLay_
-		_nD2_ = len(_aD2_)
-		for _iD2_ = 1 to _nD2_
-			_d_ = _aD2_[_iD2_]
-			_layX_ + _d_[2]
-		next
+		xLayX = []
+		for i = 1 to nReal  xLayX + xLay[i]  end
+		xD2 = xDumLay
+		nD2 = Len(xD2)
+		for iD2 = 1 to nD2
+			xD = xD2[iD2]
+			xLayX + xD[2]
+		end
 
 		# group by layer, then let the ENGINE reduce crossings -- the same
 		# sweep the GG1 stress suite ran over eight topologies
-		_buck_ = []
-		for _L_ = 0 to _max_  _buck_ + []  next
-		for _i_ = 1 to _n_
-			_buck_[_layX_[_i_] + 1] + (_i_ - 1)
-		next
-		_order_ = []
-		_starts_ = []
-		_acc_ = 0
-		for _L_ = 1 to _max_ + 1
-			_starts_ + _acc_
-			for _k_ = 1 to len(_buck_[_L_])
-				_order_ + _buck_[_L_][_k_]
-			next
-			_acc_ += len(_buck_[_L_])
-		next
-		_starts_ + _acc_
+		vBuck = []
+		for xL = 0 to nMax  vBuck + []  end
+		for i = 1 to xN
+			vBuck[xLayX[i] + 1] + (i - 1)
+		end
+		xOrder = []
+		xStarts = []
+		nAcc = 0
+		for xL = 1 to nMax + 1
+			xStarts + nAcc
+			for k = 1 to Len(vBuck[xL])
+				xOrder + vBuck[xL][k]
+			end
+			nAcc += Len(vBuck[xL])
+		end
+		xStarts + nAcc
 
 		# the edge list the sweep sees is the CHAINED one: a long edge is
 		# its segments, so every rank it crosses has a node to order it
 		# against
-		_aE_ = _aE0_
-		_eu_ = []  _ev_ = []
-		for _e_ = 1 to len(_aE_)
-			_u_ = This._IndexOf(_aE_[_e_][:from])
-			_v_ = This._IndexOf(_aE_[_e_][:to])
-			if _u_ < 1 or _v_ < 1  loop  ok
-			_ch_ = []
-			_aDe12_ = _dumEdge_
-			_nDe12_ = len(_aDe12_)
-			for _iDe12_ = 1 to _nDe12_
-				_de_ = _aDe12_[_iDe12_]
-				if _de_[1] = _e_  _ch_ = _de_[2]  exit  ok
-			next
-			if len(_ch_) = 0
-				_eu_ + (_u_ - 1)
-				_ev_ + (_v_ - 1)
+		xE = xE0
+		vEu = []  xEv = []
+		for xEz = 1 to Len(xE)
+			xU = this._IndexOf(xE[xEz][:from])
+			xV = this._IndexOf(xE[xEz][:to])
+			if xU < 1 or xV < 1  loop  end
+			vCh = []
+			xDe12 = xDumEdge
+			nDe12 = Len(xDe12)
+			for iDe12 = 1 to nDe12
+				xDe = xDe12[iDe12]
+				if xDe[1] = xEz  vCh = xDe[2]  exit  end
+			end
+			if Len(vCh) = 0
+				vEu + (xU - 1)
+				xEv + (xV - 1)
 			else
-				_prev_ = _u_
-				_aDn11_ = _ch_
-				_nDn11_ = len(_aDn11_)
-				for _iDn11_ = 1 to _nDn11_
-					_dn_ = _aDn11_[_iDn11_]
-					_eu_ + (_prev_ - 1)
-					_ev_ + (_dn_ - 1)
-					_prev_ = _dn_
-				next
-				_eu_ + (_prev_ - 1)
-				_ev_ + (_v_ - 1)
-			ok
-		next
+				xPrev = xU
+				xDn11 = vCh
+				nDn11 = Len(xDn11)
+				for iDn11 = 1 to nDn11
+					xDn = xDn11[iDn11]
+					vEu + (xPrev - 1)
+					xEv + (xDn - 1)
+					xPrev = xDn
+				end
+				vEu + (xPrev - 1)
+				xEv + (xV - 1)
+			end
+		end
 
-		_lay0_ = []
-		for _i_ = 1 to _n_  _lay0_ + _layX_[_i_]  next
+		vLay0 = []
+		for i = 1 to xN  vLay0 + xLayX[i]  end
 
-		_aXe_ = []
-		if len(_eu_) > 0 and _max_ > 0
-			_csr_ = _StzCsr(_ev_, _eu_, _n_)          # predecessors of v
-			_order_ = StzEngineGraphLayoutSweep(_csr_[1], _csr_[2], _lay0_,
-				_order_, _starts_, 12, _eu_, _ev_)
+		xXe = []
+		if Len(vEu) > 0 and nMax > 0
+			xCsr = _StzCsr(xEv, vEu, xN)          # predecessors of v
+			xOrder = StzEngineGraphLayoutSweep(xCsr[1], xCsr[2], vLay0,
+				xOrder, xStarts, 12, vEu, xEv)
 
 			# SOURCES LEAD, SINKS CLOSE -- within their rank, after the
 			# sweep, because the lifecycle's reading order outranks a
 			# crossing or two: the entry belongs at the top of its
 			# column and the final at the bottom of its, whatever the
 			# crossing count would prefer.
-			_order_ = This._LifecycleOrder(_order_, _starts_)
+			xOrder = this._LifecycleOrder(xOrder, xStarts)
 
 			# ORDER IS NOT PLACEMENT. The sweep above settles who sits beside
 			# whom; it says nothing about WHERE. This face used to answer that
@@ -1978,39 +1983,39 @@ class stzGraphCanvas from stzObject
 			# INTERNAL order, so an inner block made contiguous first stays
 			# contiguous when the outer pass gathers its members. Going the
 			# other way, the outer pass would be undone by the inner one.
-			_cmd_ = This._ClusterMaxDepth()
-			if _cmd_ = 0
-				_clOf_ = This._ClusterOf(_n_, 0)
-				_order_ = This._ClusterCompact(_order_, _starts_, _max_, _clOf_)
+			xCmd = this._ClusterMaxDepth()
+			if xCmd = 0
+				xClOf = this._ClusterOf(xN, 0)
+				xOrder = this._ClusterCompact(xOrder, xStarts, nMax, xClOf)
 			else
-				for _dpt_ = _cmd_ to 1 step -1
-					_clOf_ = This._ClusterOf(_n_, _dpt_)
-					_order_ = This._ClusterCompact(_order_, _starts_, _max_,
-						_clOf_)
-				next
-			ok
+				for xDpt = xCmd to 1 step -1
+					xClOf = this._ClusterOf(xN, xDpt)
+					xOrder = this._ClusterCompact(xOrder, xStarts, nMax,
+						xClOf)
+				end
+			end
 
 			# the fact is measured on what will be DRAWN: the sweep's order
 			# as constrained by the clusters, not the sweep's optimum. A
 			# cluster gathering its members can buy contiguity with a
 			# crossing, and the honest count includes that price.
-			_aPosF_ = []
-			for _i_ = 1 to _n_  _aPosF_ + 0  next
-			for _L_ = 1 to _max_ + 1
-				for _k_ = _starts_[_L_] + 1 to _starts_[_L_ + 1]
-					_aPosF_[ _order_[_k_] + 1 ] = _k_ - _starts_[_L_]
-				next
-			next
-			@nLayoutCrossings = StzEngineGraphLayoutCrossings(_eu_, _ev_,
-				_lay0_, _aPosF_, _starts_)
+			xPosF = []
+			for i = 1 to xN  xPosF + 0  end
+			for xL = 1 to nMax + 1
+				for k = xStarts[xL] + 1 to xStarts[xL + 1]
+					xPosF[ xOrder[k] + 1 ] = k - xStarts[xL]
+				end
+			end
+			@nLayoutCrossings = StzEngineGraphLayoutCrossings(vEu, xEv,
+				vLay0, xPosF, xStarts)
 
-			_outc_ = _StzCsr(_eu_, _ev_, _n_)         # successors of u
+			xOutc = _StzCsr(vEu, xEv, xN)         # successors of u
 			# :NodeExtra is a per-node half-width demand in SLOT units --
 			# a node asking for more elbow room than a slot gives. The
 			# face that knows why (an edge label wider than the node it
 			# points at) computes it; this tier only carries it.
-			_xtra_ = This._Opt(:NodeExtra, [])
-			if NOT isList(_xtra_)  _xtra_ = []  ok
+			xXtra = this._Opt(:nodeextra, [])
+			if not IsList(xXtra)  xXtra = []  end
 			# THE DUMMIES DEMAND NOTHING, AND THE REAL NODES KEEP WHAT THEY
 			# ASKED. The face sends one demand per REAL node; this tier
 			# counts nodes WITH the dummies a long edge adds, and on any
@@ -2019,21 +2024,21 @@ class stzGraphCanvas from stzObject
 			# demands silently. A list the length of the real nodes is
 			# padded with zeros for the dummies; only a list of some other
 			# length is refused.
-			if len(_xtra_) = _nReal_ and _n_ > _nReal_
-				for _i_ = _nReal_ + 1 to _n_  _xtra_ + 0  next
-			ok
-			if len(_xtra_) != _n_
-				_xtra_ = []
-				for _i_ = 1 to _n_  _xtra_ + 0  next
-			ok
+			if Len(xXtra) = nReal and xN > nReal
+				for i = nReal + 1 to xN  xXtra + 0  end
+			end
+			if Len(xXtra) != xN
+				xXtra = []
+				for i = 1 to xN  xXtra + 0  end
+			end
 			# PINS: positions the layout may not argue with. The face
 			# that knows which cells a user has moved sends them in slot
 			# units, parallel to the nodes; -999999999 means free (a
 			# position no picture reaches, and one Ring can write --
 			# 1.0e18 is a parse error here). A batch picture sends none and is laid
 			# out exactly as before.
-			_apin_ = This._Opt(:Pins, [])
-			if NOT isList(_apin_)  _apin_ = []  ok
+			xApin = this._Opt(:pins, [])
+			if not IsList(xApin)  xApin = []  end
 			# PADDED, not discarded. The node set here is the REAL nodes
 			# plus one dummy per rank a long edge crosses, so a vector
 			# sized to the real nodes -- which is the only size the face
@@ -2041,15 +2046,15 @@ class stzGraphCanvas from stzObject
 			# for the mismatch threw every pin away and laid the picture
 			# out as if none had been set: a feature that silently did
 			# nothing. Dummies are never pinned, so the tail is free.
-			_apinN_ = []
-			for _i_ = 1 to _n_
-				if _i_ <= len(_apin_)
-					_apinN_ + _apin_[_i_]
+			xApinN = []
+			for i = 1 to xN
+				if i <= Len(xApin)
+					xApinN + xApin[i]
 				else
-					_apinN_ + (0 - 999999999)
-				ok
-			next
-			_apin_ = _apinN_
+					xApinN + (0 - 999999999)
+				end
+			end
+			xApin = xApinN
 
 			# A PIN DECIDES ORDER, NOT ONLY POSITION -- and without this
 			# it decided neither that anyone could see. The rank ORDER is
@@ -2070,62 +2075,62 @@ class stzGraphCanvas from stzObject
 			# Two layouts of a 100-node graph cost 0.02s together, which
 			# is the cheapest honest way to let a position outrank a
 			# heuristic.
-			_bAnyPin_ = 0
-			for _pi_ = 1 to _n_
-				if _apin_[_pi_] > (0 - 100000000)  _bAnyPin_ = 1  exit  ok
-			next
+			bAnyPin = false
+			for xI = 1 to xN
+				if Float(xApin[xI]) > Float(0 - 100000000)  bAnyPin = true  exit  end
+			end
 			# PEER CHILDREN, carried to the engine as it was declared. The
 			# notation says whether a parent's children are peers (no
 			# child continues it, so it stands at their middle) or a flow
 			# (the deeper branch takes its column). The engine decides
 			# both; this tier only carries the word, as it carries
 			# :NodeExtra and :ClusterAir.
-			_aPeers_ = []
-			if This._Opt(:PeerChildren, 0) = 1  _aPeers_ = [ 1 ]  ok
-			if _bAnyPin_
-				_aFree_ = StzEngineGraphLayoutCoords(_csr_[1], _csr_[2],
-					_outc_[1], _outc_[2], _order_, _starts_, 1.0, 8, _xtra_, [],
-					_aPeers_)
-				if len(_aFree_) = _n_
-					for _L2_ = 1 to _max_ + 1
-						_aKey_ = []
-						for _k2_ = _starts_[_L2_] + 1 to _starts_[_L2_ + 1]
-							_id2_ = _order_[_k2_] + 1
-							_kv_ = _aFree_[_id2_]
-							if _apin_[_id2_] > (0 - 100000000)
-								_kv_ = _apin_[_id2_]
-							ok
-							_aKey_ + [ _kv_, _order_[_k2_] ]
-						next
-						_aKey_ = sort(_aKey_, 1)
-						for _k3_ = 1 to len(_aKey_)
-							_order_[ _starts_[_L2_] + _k3_ ] = _aKey_[_k3_][2]
-						next
-					next
-				ok
-			ok
+			vPeers = []
+			if StzIsTrue(this._Opt(:peerchildren, 0))  vPeers = [ 1 ]  end
+			if bAnyPin
+				xFree = StzEngineGraphLayoutCoords(xCsr[1], xCsr[2],
+					xOutc[1], xOutc[2], xOrder, xStarts, 1.0f, 8, xXtra, [],
+					vPeers)
+				if Len(xFree) = xN
+					for xL2 = 1 to nMax + 1
+						xKeyz = []
+						for xK2 = xStarts[xL2] + 1 to xStarts[xL2 + 1]
+							xId2 = xOrder[xK2] + 1
+							xKv = xFree[xId2]
+							if Float(xApin[xId2]) > Float(0 - 100000000)
+								xKv = xApin[xId2]
+							end
+							xKeyz + [ xKv, xOrder[xK2] ]
+						end
+						xKeyz = Sort(xKeyz, 1)
+						for xK3 = 1 to Len(xKeyz)
+							xOrder[ xStarts[xL2] + xK3 ] = xKeyz[xK3][2]
+						end
+					end
+				end
+			end
 
-			_aXe_ = StzEngineGraphLayoutCoords(_csr_[1], _csr_[2],
-				_outc_[1], _outc_[2], _order_, _starts_, 1.0, 8, _xtra_,
-				_apin_, _aPeers_)
-		ok
+			xXe = StzEngineGraphLayoutCoords(xCsr[1], xCsr[2],
+				xOutc[1], xOutc[2], xOrder, xStarts, 1.0f, 8, xXtra,
+				xApin, vPeers)
+		end
 
 		# y from the layer; x from the engine when it answered
-		@aX = []  @aY = []
-		for _i_ = 1 to _n_  @aX + 0  @aY + 0  next
-		for _L_ = 1 to _max_ + 1
-			_w_ = _starts_[_L_ + 1] - _starts_[_L_]
-			_p_ = 1
-			for _k_ = _starts_[_L_] + 1 to _starts_[_L_ + 1]
-				_id_ = _order_[_k_] + 1
-				@aX[_id_] = _p_ / (_w_ + 1)
-				@aY[_id_] = (_L_ - 1) / (_max_ + 1)
-				_p_++
-			next
-		next
-		if len(_aXe_) = _n_
-			for _i_ = 1 to _n_  @aX[_i_] = _aXe_[_i_]  next
-			@bUnitX = 1
+		@xX = []  @xY = []
+		for i = 1 to xN  @xX + 0  @xY + 0  end
+		for xL = 1 to nMax + 1
+			xW = xStarts[xL + 1] - xStarts[xL]
+			nP = 1
+			for k = xStarts[xL] + 1 to xStarts[xL + 1]
+				xId = xOrder[k] + 1
+				@xX[xId] = Float(nP) / Float(xW + 1)
+				@xY[xId] = Float(xL - 1) / Float(nMax + 1)
+				nP++
+			end
+		end
+		if Len(xXe) = xN
+			for i = 1 to xN  @xX[i] = xXe[i]  end
+			@bUnitX = true
 
 			# A CLUSTER IS DRAWN WITH CHROME -- a padded border and a label
 			# above it -- and the placement knows only about node centres.
@@ -2137,16 +2142,16 @@ class stzGraphCanvas from stzObject
 			#
 			# Applied AFTER placement and only ever as a rightward shift, so
 			# the order and the minimum separation both survive it.
-			_cmd2_ = This._ClusterMaxDepth()
-			_clOf2_ = This._ClusterOf(_n_, 0)
-			_bAnyC_ = 0
-			_aV10_ = _clOf2_
-			_nV10_ = len(_aV10_)
-			for _iV10_ = 1 to _nV10_
-				_v_ = _aV10_[_iV10_]
-				if _v_ > 0  _bAnyC_ = 1  exit  ok
-			next
-			if _bAnyC_
+			xCmd2 = this._ClusterMaxDepth()
+			xClOf2 = this._ClusterOf(xN, 0)
+			bAnyC = false
+			xV10 = xClOf2
+			nV10 = Len(xV10)
+			for iV10 = 1 to nV10
+				xV = xV10[iV10]
+				if xV > 0  bAnyC = true  exit  end
+			end
+			if bAnyC
 				# COHESION FIRST. Contiguity puts a cluster's members next
 				# to each other in the ORDER; it does not bring them
 				# together on the page. Two databases still sat at opposite
@@ -2163,39 +2168,39 @@ class stzGraphCanvas from stzObject
 				# runs that way: pulling an outer cluster together moves
 				# whole inner blocks and leaves them tight, while the
 				# reverse would spread the inner ones back out.
-				for _dp2_ = max([ _cmd2_, 1 ]) to 1 step -1
-				_clOfD_ = _clOf2_
-				if _cmd2_ > 0  _clOfD_ = This._ClusterOf(_n_, _dp2_)  ok
-				for _L_ = 1 to _max_ + 1
-					_seen_ = []
-					for _k_ = _starts_[_L_] + 1 to _starts_[_L_ + 1]
-						_id_ = _order_[_k_] + 1
-						_key_ = _clOfD_[_id_]
-						if _key_ = 0  loop  ok
-						_dup_ = 0
-						_aSk9_ = _seen_
-						_nSk9_ = len(_aSk9_)
-						for _iSk9_ = 1 to _nSk9_
-							_sk_ = _aSk9_[_iSk9_]
-							if _sk_ = _key_  _dup_ = 1  exit  ok
-						next
-						if _dup_  loop  ok
-						_seen_ + _key_
-						_mem_ = []
-						for _k2_ = _starts_[_L_] + 1 to _starts_[_L_ + 1]
-							_i2_ = _order_[_k2_] + 1
-							if _clOfD_[_i2_] = _key_  _mem_ + _i2_  ok
-						next
-						_mn_ = len(_mem_)
-						if _mn_ < 2  loop  ok
-						_sum_ = 0
-						_aM1_ = _mem_
-						_nM1_ = len(_aM1_)
-						for _iM1_ = 1 to _nM1_
-							_m_ = _aM1_[_iM1_]
-							_sum_ += @aX[_m_]
-						next
-						_mid_ = _sum_ / _mn_
+				for xDp2 = Max([ xCmd2, 1 ]) to 1 step -1
+				xClOfD = xClOf2
+				if xCmd2 > 0  xClOfD = this._ClusterOf(xN, xDp2)  end
+				for xL = 1 to nMax + 1
+					xSeen = []
+					for k = xStarts[xL] + 1 to xStarts[xL + 1]
+						xId = xOrder[k] + 1
+						xKey = xClOfD[xId]
+						if xKey = 0  loop  end
+						nDup = 0
+						xSk9 = xSeen
+						nSk9 = Len(xSk9)
+						for iSk9 = 1 to nSk9
+							xSk = xSk9[iSk9]
+							if xSk = xKey  nDup = 1  exit  end
+						end
+						if nDup != 0  loop  end
+						xSeen + xKey
+						vMem = []
+						for xK2 = xStarts[xL] + 1 to xStarts[xL + 1]
+							xI2 = xOrder[xK2] + 1
+							if xClOfD[xI2] = xKey  vMem + xI2  end
+						end
+						nMn = Len(vMem)
+						if nMn < 2  loop  end
+						nSum = 0
+						xM1 = vMem
+						nM1 = Len(xM1)
+						for iM1 = 1 to nM1
+							xM = xM1[iM1]
+							nSum = Float(nSum) + Float(@xX[xM])
+						end
+						xMid = Float(nSum) / Float(nMn)
 						# AT THE MEMBERS' OWN PITCH, not a flat slot. This
 						# stood the members one slot apart whatever they
 						# had asked for, so two marks that had given room
@@ -2205,19 +2210,19 @@ class stzGraphCanvas from stzObject
 						# under two frames that overlapped. A neighbour's
 						# pitch is one slot plus what each of the two
 						# demands, signed, which is the engine's own law.
-						_aOffs_ = [ 0 ]
-						for _mi_ = 2 to _mn_
-							_aOffs_ + (_aOffs_[_mi_ - 1] + 1 +
-								This._DemandOf(_xtra_, _mem_[_mi_ - 1]) +
-								This._DemandOf(_xtra_, _mem_[_mi_]))
-						next
-						_nSpan_ = _aOffs_[_mn_]
-						for _mi_ = 1 to _mn_
-							@aX[ _mem_[_mi_] ] = _mid_ - _nSpan_ / 2 + _aOffs_[_mi_]
-						next
-					next
-				next
-				next
+						xOffs = [ 0 ]
+						for xMi = 2 to nMn
+							xOffs + (Float((Float(xOffs[xMi - 1]) + 1.0f) +
+								Float(this._DemandOf(xXtra, vMem[xMi - 1]))) +
+								Float(this._DemandOf(xXtra, vMem[xMi])))
+						end
+						nSpan = xOffs[nMn]
+						for xMi = 1 to nMn
+							@xX[ vMem[xMi] ] = xMid - Float(nSpan) / 2.0f + Float(xOffs[xMi])
+						end
+					end
+				end
+				end
 
 				# AIR AT EVERY BOUNDARY CROSSED, one helping per level.
 				# Two nodes in different OUTER clusters are also in
@@ -2225,22 +2230,22 @@ class stzGraphCanvas from stzObject
 				# outer boxes separate more than the inner ones do -- which
 				# is exactly what nesting has to look like, and it falls
 				# out of counting rather than being a second rule.
-				_air_ = This._Opt(:ClusterAir, 0.55)
-				if NOT isNumber(_air_)  _air_ = 0.55  ok
-				if _air_ < 0  _air_ = 0  ok
-				for _L_ = 1 to _max_ + 1
-					_sh_ = 0
-					_prevD_ = []
-					for _k_ = _starts_[_L_] + 1 to _starts_[_L_ + 1]
-						_id_ = _order_[_k_] + 1
-						_curD_ = []
-						for _dp3_ = 1 to max([ _cmd2_, 1 ])
-							if _cmd2_ = 0
-								_curD_ + _clOf2_[_id_]
+				xAir = this._Opt(:clusterair, 0.55f)
+				if not IsNumber(xAir)  xAir = 0.55f  end
+				if Float(xAir) < 0.0f  xAir = 0  end
+				for xL = 1 to nMax + 1
+					nSh = 0
+					xPrevD = []
+					for k = xStarts[xL] + 1 to xStarts[xL + 1]
+						xId = xOrder[k] + 1
+						xCurD = []
+						for xDp3 = 1 to Max([ xCmd2, 1 ])
+							if xCmd2 = 0
+								xCurD + xClOf2[xId]
 							else
-								_curD_ + This._ClusterOf(_n_, _dp3_)[_id_]
-							ok
-						next
+								xCurD + this._ClusterOf(xN, xDp3)[xId]
+							end
+						end
 						# ONE HELPING PER BOUNDARY, and the size of it is asked
 						# for rather than guessed at. This added 0.55 of a slot
 						# per LEVEL crossed, so leaving two nested clusters at
@@ -2258,17 +2263,17 @@ class stzGraphCanvas from stzObject
 						# same contract as :NodeExtra. Nesting is already paid for
 						# inside the padding, which grows per level, so the air is
 						# charged once per crossing and not once per level.
-						if len(_prevD_) > 0
-							_bnd_ = 0
-							for _dp4_ = 1 to len(_curD_)
-								if _curD_[_dp4_] != _prevD_[_dp4_]  _bnd_ = 1  ok
-							next
-							if _bnd_  _sh_ += _air_  ok
-						ok
-						@aX[_id_] += _sh_
-						_prevD_ = _curD_
-					next
-				next
+						if Len(xPrevD) > 0
+							nBnd = 0
+							for xDp4 = 1 to Len(xCurD)
+								if xCurD[xDp4] != xPrevD[xDp4]  nBnd = 1  end
+							end
+							if nBnd != 0  nSh = Float(nSh) + Float(xAir)  end
+						end
+						@xX[xId] = Float(@xX[xId]) + Float(nSh)
+						xPrevD = xCurD
+					end
+				end
 				# ...AND NOTHING STANDS CLOSER THAN ITS PITCH. Cohesion
 				# recentres each cluster's members on their mean, so the
 				# last of one cluster can be carried onto the first of
@@ -2276,18 +2281,18 @@ class stzGraphCanvas from stzObject
 				# passes and does not run again. One sweep along each
 				# level, left to right, pushes a node out to one slot
 				# plus the two demands from the one before it.
-				for _L_ = 1 to _max_ + 1
-					_prv_ = 0
-					for _k_ = _starts_[_L_] + 1 to _starts_[_L_ + 1]
-						_id_ = _order_[_k_] + 1
-						if _prv_ > 0
-							_nMin_ = @aX[_prv_] + 1 + This._DemandOf(_xtra_, _prv_) +
-								This._DemandOf(_xtra_, _id_)
-							if @aX[_id_] < _nMin_  @aX[_id_] = _nMin_  ok
-						ok
-						_prv_ = _id_
-					next
-				next
+				for xL = 1 to Float(nMax) + 1.0f
+					xPrv = 0
+					for k = xStarts[xL] + 1 to xStarts[xL + 1]
+						xId = xOrder[k] + 1
+						if xPrv > 0
+							nMin = (Float(@xX[xPrv]) + 1.0f + Float(this._DemandOf(xXtra, xPrv))) +
+								Float(this._DemandOf(xXtra, xId))
+							if Float(@xX[xId]) < Float(nMin)  @xX[xId] = nMin  end
+						end
+						xPrv = xId
+					end
+				end
 
 				# ALIGNMENT IS THE LAST WORD, so it speaks again HERE.
 				# The engine ends its coordinate pass with snapAlign, and
@@ -2300,20 +2305,20 @@ class stzGraphCanvas from stzObject
 				# it -- the duplicated-logic law) restores exactness over
 				# whatever the cluster passes chose.
 				if @bUnitX
-					_aXs_ = []
-					for _i_ = 1 to _n_  _aXs_ + @aX[_i_]  next
-					_aXs_ = StzEngineGraphLayoutSnapAlign(_csr_[1], _csr_[2],
-						_outc_[1], _outc_[2], _order_, _starts_, 1.0,
-						_xtra_, _aXs_, _aPeers_)
-					if len(_aXs_) = _n_
-						for _i_ = 1 to _n_  @aX[_i_] = _aXs_[_i_]  next
-					ok
-				ok
-			ok
+					vXs = []
+					for i = 1 to xN  vXs + @xX[i]  end
+					vXs = StzEngineGraphLayoutSnapAlign(xCsr[1], xCsr[2],
+						xOutc[1], xOutc[2], xOrder, xStarts, 1.0f,
+						xXtra, vXs, vPeers)
+					if Len(vXs) = xN
+						for i = 1 to xN  @xX[i] = vXs[i]  end
+					end
+				end
+			end
 		else
-			@bUnitX = 0
-		ok
-		@nLayerCount = _max_ + 1
+			@bUnitX = false
+		end
+		@nLayerCount = nMax + 1
 
 		# The dummies STAY IN @aX/@aY for now, and that ordering matters:
 		# _Normalise fits the bounding box to the canvas, so reading the
@@ -2322,80 +2327,80 @@ class stzGraphCanvas from stzObject
 		# through its top-left corner. Keeping them also makes _Normalise
 		# reserve room for the routes, which is the point of having them.
 		# _ExtractRoutes, called after, reads them back and trims.
-		@nRealCount = _nReal_
-		@aDumEdge = []
-		_aDe8_ = _dumEdge_
-		_nDe8_ = len(_aDe8_)
-		for _iDe8_ = 1 to _nDe8_
-			_de_ = _aDe8_[_iDe8_]
-			@aDumEdge + [ "" + _aE0_[_de_[1]][:from],
-			              "" + _aE0_[_de_[1]][:to], _de_[2] ]
-		next
-
+		@nRealCount = nReal
+		@vDumEdge = []
+		xDe8 = xDumEdge
+		nDe8 = Len(xDe8)
+		for iDe8 = 1 to nDe8
+			xDe = xDe8[iDe8]
+			@vDumEdge + [ String(xE0[xDe[1]][:from]),
+			              String(xE0[xDe[1]][:to]), xDe[2] ]
+		end
+	end
 	# The ENGINE lays this out. The face used to carry its own Ring copy of
 	# Fruchterman-Reingold: 443 ms for 40 nodes, 3.7 s for 120, 24.5 s for
 	# 300 -- while the tier below had already been measured doing 10,000
 	# nodes in 152 ms. A second implementation of what the layer beneath
 	# already does does not stay equal, and this one had diverged by three
 	# orders of magnitude on the path users actually take.
-	def _LayoutForce()
-		_n_ = len(@aIds)
+	def _LayoutForce
+		nN = Len(@xIds)
 
 		# a golden-angle seed: a FORMULA, so the layout reproduces
-		_seed_ = []
-		for _i_ = 1 to _n_
-			_a_ = (_i_ - 1) * 2.399963229728653
-			_r_ = 12 * sqrt(_i_)
-			_seed_ + (_r_ * cos(_a_))
-			_seed_ + (_r_ * sin(_a_))
-		next
+		xSeed = []
+		for i = 1 to nN
+			xA = Float(i - 1) * 2.399963229728653f
+			xR = 12.0f * Float(Sqrt(i))
+			xSeed + (Float(xR) * Float(Cos(xA)))
+			xSeed + (Float(xR) * Float(Sin(xA)))
+		end
 
 		# UNDIRECTED for layout: an edge pulls both ends together, so the
 		# engine is handed each edge in both directions. Feeding only the
 		# in-edges would let a node with no predecessors drift free of the
 		# graph it belongs to.
-		_aE_ = @oGraph.Edges()
-		_eu_ = []  _ev_ = []
-		for _e_ = 1 to len(_aE_)
-			_u_ = This._IndexOf(_aE_[_e_][:from])
-			_v_ = This._IndexOf(_aE_[_e_][:to])
-			if _u_ > 0 and _v_ > 0
-				_eu_ + (_u_ - 1)  _ev_ + (_v_ - 1)
-				_eu_ + (_v_ - 1)  _ev_ + (_u_ - 1)
-			ok
-		next
+		xE = @oGraph.Edges()
+		vEu = []  xEv = []
+		for xEz = 1 to Len(xE)
+			xU = this._IndexOf(xE[xEz][:from])
+			xV = this._IndexOf(xE[xEz][:to])
+			if xU > 0 and xV > 0
+				vEu + (xU - 1)  xEv + (xV - 1)
+				vEu + (xV - 1)  xEv + (xU - 1)
+			end
+		end
 
-		if len(_eu_) = 0
+		if Len(vEu) = 0
 			# no edges: the seed spiral IS the layout, and repulsion alone
 			# would only push it apart without saying anything
-			@aX = []  @aY = []
-			for _i_ = 1 to _n_
-				@aX + _seed_[_i_ * 2 - 1]
-				@aY + _seed_[_i_ * 2]
-			next
+			@xX = []  @xY = []
+			for i = 1 to nN
+				@xX + xSeed[i * 2 - 1]
+				@xY + xSeed[i * 2]
+			end
 			return
-		ok
+		end
 
-		_csr_ = _StzCsr(_ev_, _eu_, _n_)
-		_k_ = sqrt((1000 * 1000) / _n_)
+		xCsr = _StzCsr(xEv, vEu, nN)
+		nK = Sqrt(Float(1000 * 1000) / Float(nN))
 		# GS3: 0 lets the engine take the GPU above its line, 1 keeps the processor
-		_mode_ = 0
-		if StzLower("" + This._Opt(:Device, :Auto)) = "cpu"  _mode_ = 1  ok
+		nMode = 0
+		if StzLower(String(this._Opt(:device, :auto))) = "cpu"  nMode = 1  end
 		# an engine built before GS3 has no ForceOn: its layout is the processor's anyway
 		try
-			_out_ = StzEngineGraphLayoutForceOn(_csr_[1], _csr_[2], _seed_,
-				This._Opt(:Iterations, 160), _k_, _mode_)
+			xOut = StzEngineGraphLayoutForceOn(xCsr[1], xCsr[2], xSeed,
+				this._Opt(:iterations, 160), nK, nMode)
 		catch
-			_out_ = StzEngineGraphLayoutForce(_csr_[1], _csr_[2], _seed_,
-				This._Opt(:Iterations, 160), _k_)
-		done
+			xOut = StzEngineGraphLayoutForce(xCsr[1], xCsr[2], xSeed,
+				this._Opt(:iterations, 160), nK)
+		end
 
-		@aX = []  @aY = []
-		for _i_ = 1 to _n_
-			@aX + _out_[_i_ * 2 - 1]
-			@aY + _out_[_i_ * 2]
-		next
-
+		@xX = []  @xY = []
+		for i = 1 to nN
+			@xX + xOut[i * 2 - 1]
+			@xY + xOut[i * 2]
+		end
+	end
 	# Fit the raw layout into the canvas. Without this a caller gets
 	# coordinates in whatever range the layout happened to produce, which is
 	# not a picture -- and it is why every layout above may emit raw numbers
@@ -2417,48 +2422,48 @@ class stzGraphCanvas from stzObject
 	# Data-inside-Backend has one key at depth 1 (Backend) and another at
 	# depth 2 (Data), and the two constraints are applied separately.
 	def _ClusterOf(nCount, nDepth)
-		_co_ = []
-		for _i_ = 1 to nCount  _co_ + 0  next
-		_cls_ = This._Opt(:Clusters, [])
-		if NOT isList(_cls_)  return _co_  ok
-		_k_ = 0
-		_aCl7_ = _cls_
-		_nCl7_ = len(_aCl7_)
-		for _iCl7_ = 1 to _nCl7_
-			_cl_ = _aCl7_[_iCl7_]
-			if NOT (isList(_cl_) and len(_cl_) >= 2)  loop  ok
-			_k_++
+		vCo = []
+		for i = 1 to nCount  vCo + 0  end
+		xCls = this._Opt(:clusters, [])
+		if not IsList(xCls)  return vCo  end
+		nK = 0
+		xCl7 = xCls
+		nCl7 = Len(xCl7)
+		for iCl7 = 1 to nCl7
+			xCl = xCl7[iCl7]
+			if not (IsList(xCl) and Len(xCl) >= 2)  loop  end
+			nK++
 			if nDepth > 0
-				_d_ = 1
-				if len(_cl_) >= 3 and isNumber(_cl_[3])  _d_ = _cl_[3]  ok
-				if _d_ != nDepth  loop  ok
-			ok
-			_aId6_ = _cl_[2]
-			_nId6_ = len(_aId6_)
-			for _iId6_ = 1 to _nId6_
-				_id_ = _aId6_[_iId6_]
-				_ix_ = This._IndexOf("" + _id_)
-				if _ix_ >= 1 and _ix_ <= nCount  _co_[_ix_] = _k_  ok
-			next
-		next
-		return _co_
-
+				nD = 1
+				if Len(xCl) >= 3 and IsNumber(xCl[3])  nD = xCl[3]  end
+				if nD != nDepth  loop  end
+			end
+			xId6 = xCl[2]
+			nId6 = Len(xId6)
+			for iId6 = 1 to nId6
+				xId = xId6[iId6]
+				xIx = this._IndexOf(String(xId))
+				if xIx >= 1 and xIx <= nCount  vCo[xIx] = nK  end
+			end
+		end
+		return vCo
+	end
 	# The deepest nesting level any cluster declares.
-	def _ClusterMaxDepth()
-		_m_ = 0
-		_cls_ = This._Opt(:Clusters, [])
-		if NOT isList(_cls_)  return 0  ok
-		_aCl5_ = _cls_
-		_nCl5_ = len(_aCl5_)
-		for _iCl5_ = 1 to _nCl5_
-			_cl_ = _aCl5_[_iCl5_]
-			if NOT (isList(_cl_) and len(_cl_) >= 2)  loop  ok
-			_d_ = 1
-			if len(_cl_) >= 3 and isNumber(_cl_[3])  _d_ = _cl_[3]  ok
-			if _d_ > _m_  _m_ = _d_  ok
-		next
-		return _m_
-
+	def _ClusterMaxDepth
+		nM = 0
+		xCls = this._Opt(:clusters, [])
+		if not IsList(xCls)  return 0  end
+		xCl5 = xCls
+		nCl5 = Len(xCl5)
+		for iCl5 = 1 to nCl5
+			xCl = xCl5[iCl5]
+			if not (IsList(xCl) and Len(xCl) >= 2)  loop  end
+			nD = 1
+			if Len(xCl) >= 3 and IsNumber(xCl[3])  nD = xCl[3]  end
+			if nD > nM  nM = nD  end
+		end
+		return nM
+	end
 	# Reorder each layer so a cluster's members sit TOGETHER, keeping the
 	# sweep's sense of left-to-right.
 	#
@@ -2468,141 +2473,142 @@ class stzGraphCanvas from stzObject
 	# it. An unclustered node is its own group; merging them into one blob
 	# would be a constraint nobody asked for, and would push clusters apart
 	# for no reason.
-	def _ClusterCompact(paOrder, paStarts, nMax, paClusterOf)
-		_cc_ = 0
-		_aV4_ = paClusterOf
-		_nV4_ = len(_aV4_)
-		for _iV4_ = 1 to _nV4_
-			_v_ = _aV4_[_iV4_]
-			if _v_ > 0  _cc_ = 1  exit  ok
-		next
-		if _cc_ = 0  return paOrder  ok
+	def _ClusterCompact(pxOrder, pxStarts, nMax, pxClusterOf)
+		nCc = 0
+		xV4 = pxClusterOf
+		nV4 = Len(xV4)
+		for iV4 = 1 to nV4
+			xV = xV4[iV4]
+			if xV > 0  nCc = 1  exit  end
+		end
+		if nCc = 0  return pxOrder  end
 
-		_out_ = []
-		for _L_ = 1 to nMax + 1
-			_s_ = paStarts[_L_]
-			_e_ = paStarts[_L_ + 1]
-			_grp_ = []                      # [ key, [members], sumPos, count ]
-			for _k_ = _s_ + 1 to _e_
-				_v_ = paOrder[_k_] + 1
-				_key_ = 0
-				if _v_ >= 1 and _v_ <= len(paClusterOf)
-					_key_ = paClusterOf[_v_]
-				ok
-				_at_ = 0
-				if _key_ > 0
-					for _gi_ = 1 to len(_grp_)
-						if _grp_[_gi_][1] = _key_  _at_ = _gi_  exit  ok
-					next
-				ok
-				if _at_ = 0
-					_grp_ + [ _key_, [ paOrder[_k_] ], _k_, 1 ]
+		xOut = []
+		for xL = 1 to nMax + 1
+			xS = pxStarts[xL]
+			xE = pxStarts[xL + 1]
+			vGrp = []                      # [ key, [members], sumPos, count ]
+			for k = xS + 1 to xE
+				xV = pxOrder[k] + 1
+				xKey = 0
+				if xV >= 1 and xV <= Len(pxClusterOf)
+					xKey = pxClusterOf[xV]
+				end
+				nAt = 0
+				if xKey > 0
+					for xGi = 1 to Len(vGrp)
+						if vGrp[xGi][1] = xKey  nAt = xGi  exit  end
+					end
+				end
+				if nAt = 0
+					vGrp + [ xKey, [ pxOrder[k] ], k, 1 ]
 				else
-					_grp_[_at_][2] + paOrder[_k_]
-					_grp_[_at_][3] += _k_
-					_grp_[_at_][4]++
-				ok
-			next
-			_rank_ = []
-			for _gi_ = 1 to len(_grp_)
-				_rank_ + [ _grp_[_gi_][3] / _grp_[_gi_][4], _gi_ ]
-			next
-			_rank_ = sort(_rank_, 1)
-			_aR3_ = _rank_
-			_nR3_ = len(_aR3_)
-			for _iR3_ = 1 to _nR3_
-				_r_ = _aR3_[_iR3_]
-				_fgA_ = _grp_[ _r_[2] ][2]
-				_fgN_ = len(_fgA_)
-				for _fgI_ = 1 to _fgN_
-					_m_ = _fgA_[_fgI_]
-					_out_ + _m_
-				next
-			next
-		next
-		return _out_
-
-	def _ExtractRoutes()
-		@aBendOf = []
-		if len(@aDumEdge) = 0  return  ok
-		_aDe2_ = @aDumEdge
-		_nDe2_ = len(_aDe2_)
-		for _iDe2_ = 1 to _nDe2_
-			_de_ = _aDe2_[_iDe2_]
-			_pts_ = []
-			_aDn1_ = _de_[3]
-			_nDn1_ = len(_aDn1_)
-			for _iDn1_ = 1 to _nDn1_
-				_dn_ = _aDn1_[_iDn1_]
-				if _dn_ >= 1 and _dn_ <= len(@aX)
-					_pts_ + [ @aX[_dn_], @aY[_dn_] ]
-				ok
-			next
-			if len(_pts_) > 0
-				@aBendOf + [ _de_[1], _de_[2], _pts_ ]
-			ok
-		next
-		if @nRealCount > 0 and len(@aX) > @nRealCount
-			_kx_ = []  _ky_ = []
-			for _i_ = 1 to @nRealCount  _kx_ + @aX[_i_]  _ky_ + @aY[_i_]  next
-			@aX = _kx_
-			@aY = _ky_
-		ok
-
-	def _Normalise()
-		_n_ = len(@aX)
+					vGrp[nAt][2] + pxOrder[k]
+					vGrp[nAt][3] += k
+					vGrp[nAt][4]++
+				end
+			end
+			xRank = []
+			for xGi = 1 to Len(vGrp)
+				xRank + [ Float(vGrp[xGi][3]) / Float(vGrp[xGi][4]), xGi ]
+			end
+			xRank = Sort(xRank, 1)
+			xR3 = xRank
+			nR3 = Len(xR3)
+			for iR3 = 1 to nR3
+				xR = xR3[iR3]
+				xFgA = vGrp[ xR[2] ][2]
+				xFgN = Len(xFgA)
+				for xFgI = 1 to xFgN
+					xM = xFgA[xFgI]
+					xOut + xM
+				end
+			end
+		end
+		return xOut
+	end
+	def _ExtractRoutes
+		@vBendOf = []
+		if Len(@vDumEdge) = 0  return  end
+		xDe2 = @vDumEdge
+		nDe2 = Len(xDe2)
+		for iDe2 = 1 to nDe2
+			xDe = xDe2[iDe2]
+			xPts = []
+			xDn1 = xDe[3]
+			nDn1 = Len(xDn1)
+			for iDn1 = 1 to nDn1
+				xDn = xDn1[iDn1]
+				if xDn >= 1 and xDn <= Len(@xX)
+					xPts + [ @xX[xDn], @xY[xDn] ]
+				end
+			end
+			if Len(xPts) > 0
+				@vBendOf + [ xDe[1], xDe[2], xPts ]
+			end
+		end
+		if @nRealCount > 0 and Len(@xX) > @nRealCount
+			vKx = []  xKy = []
+			for i = 1 to @nRealCount  vKx + @xX[i]  xKy + @xY[i]  end
+			@xX = vKx
+			@xY = xKy
+		end
+	end
+	def _Normalise
+		nN = Len(@xX)
 		# THE LAYOUT'S OWN COORDINATE, kept before this pass rewrites it
 		# into canvas pixels. A live diagram has to turn a cursor
 		# position back into a layout position -- a drag only becomes a
 		# pin once someone can say which slot the cursor is over -- and
 		# that inverse needs the map this pass is about to discard.
-		@aXRaw = []
-		for _rk_ = 1 to _n_  @aXRaw + @aX[_rk_]  next
-		_x0_ = @aX[1]  _x1_ = @aX[1]
-		_y0_ = @aY[1]  _y1_ = @aY[1]
-		for _i_ = 2 to _n_
-			if @aX[_i_] < _x0_  _x0_ = @aX[_i_]  ok
-			if @aX[_i_] > _x1_  _x1_ = @aX[_i_]  ok
-			if @aY[_i_] < _y0_  _y0_ = @aY[_i_]  ok
-			if @aY[_i_] > _y1_  _y1_ = @aY[_i_]  ok
-		next
-		_mx_ = This._Opt(:Margin, 70)
-		_my_ = This._Opt(:Margin, 70)
-		_sw_ = _x1_ - _x0_
-		_sh_ = _y1_ - _y0_
-		@nRawSpanX = _sw_
-		@nRawSpanY = _sh_
-		for _i_ = 1 to _n_
-			if _sw_ > 0.000001
-				@aX[_i_] = _mx_ + (@aX[_i_] - _x0_) / _sw_ * (@nW - 2 * _mx_)
+		@vXRaw = []
+		for xRk = 1 to nN  @vXRaw + @xX[xRk]  end
+		xX0 = @xX[1]  xX1 = @xX[1]
+		xY0 = @xY[1]  xY1 = @xY[1]
+		for i = 2 to nN
+			if Float(@xX[i]) < Float(xX0)  xX0 = @xX[i]  end
+			if Float(@xX[i]) > Float(xX1)  xX1 = @xX[i]  end
+			if Float(@xY[i]) < Float(xY0)  xY0 = @xY[i]  end
+			if Float(@xY[i]) > Float(xY1)  xY1 = @xY[i]  end
+		end
+		xMx = this._Opt(:margin, 70)
+		xMy = this._Opt(:margin, 70)
+		xSw = Float(xX1) - Float(xX0)
+		xSh = Float(xY1) - Float(xY0)
+		@nRawSpanX = xSw
+		@nRawSpanY = xSh
+		for i = 1 to nN
+			if Float(xSw) > 0.000001f
+				@xX[i] = Float(xMx) + (Float(@xX[i]) - Float(xX0)) / Float(xSw) * (Float(@nW) - (2.0f * Float(xMx)))
 			else
-				@aX[_i_] = @nW / 2
-			ok
-			if _sh_ > 0.000001
-				@aY[_i_] = _my_ + (@aY[_i_] - _y0_) / _sh_ * (@nH - 2 * _my_)
+				@xX[i] = Float(@nW) / 2.0f
+			end
+			if Float(xSh) > 0.000001f
+				@xY[i] = Float(xMy) + (Float(@xY[i]) - Float(xY0)) / Float(xSh) * (Float(@nH) - (2.0f * Float(xMy)))
 			else
-				@aY[_i_] = @nH / 2
-			ok
-		next
-
+				@xY[i] = Float(@nH) / 2.0f
+			end
+		end
+	end
 #-- shared helpers ---------------------------------------------------------
 
-func _StzScaleList(paVals, nLo, nHi)
-	_n_ = len(paVals)
-	_min_ = paVals[1]  _max_ = paVals[1]
-	for _i_ = 2 to _n_
-		if paVals[_i_] < _min_  _min_ = paVals[_i_]  ok
-		if paVals[_i_] > _max_  _max_ = paVals[_i_]  ok
-	next
-	_o_ = []
-	for _i_ = 1 to _n_
-		if _max_ = _min_
+def _StzScaleList(pxVals, nLo, nHi)
+	nN = Len(pxVals)
+	xMin = pxVals[1]  xMax = pxVals[1]
+	for i = 2 to nN
+		if pxVals[i] < xMin  xMin = pxVals[i]  end
+		if pxVals[i] > xMax  xMax = pxVals[i]  end
+	end
+	xO = []
+	for i = 1 to nN
+		if xMax = xMin
 			# every node equal: the MIDPOINT, not the low end -- a flat
 			# metric should look deliberate, not look like the minimum
-			_o_ + ((nLo + nHi) / 2)
+			xO + (Float(nLo + nHi) / 2.0f)
 		else
-			_o_ + (nLo + (paVals[_i_] - _min_) / (_max_ - _min_) * (nHi - nLo))
-		ok
-	next
-	return _o_
-
+			xO + (Float(nLo) + Float(pxVals[i] - xMin) / Float(xMax - xMin) * (Float(nHi) - Float(nLo)))
+		end
+	end
+	return xO
+end
+end

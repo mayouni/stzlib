@@ -28,7 +28,7 @@
 
 func StzSceneQ(pnW, pnH)
 	return new stzScene(pnW, pnH)
-
+end
 # Holds a 3D scene, a camera, a light and meshes placed in space, and renders it to a picture.
 #
 # Add meshes with AddMesh, which places one instance each; every instance has a position, a rotation
@@ -66,74 +66,74 @@ class stzScene from stzObject
 	@nW = 0
 	@nH = 0
 	@nLast = 0          # the instance most recently added (what Q-styling hits)
-	@aCam = [ 0, 0, 5, 0, 0, 0, 45, 0.1, 200 ]
+	@xCam = [ 0, 0, 5, 0, 0, 0, 45, 0.1f, 200 ]
 	# TRANSFORM STATE, mirrored Ring-side so a partial change (move only,
 	# rotate only) can be written without losing the other parts. This is
 	# the CPU half of the separation the engine keeps on the GPU side.
-	@aTransforms = []
+	@vTransforms = []
 
 	# Creates an empty 3D scene of the given size in pixels, with the camera at 0, 0, 5 looking at the origin.
 	#
-	#   pnW        the width in pixels
-	#   pnH        the height in pixels
+	#   pxW        the width in pixels
+	#   pxH        the height in pixels
 	#   returns    nothing; the object is built
 	#   warning    Raises an error when the width or height is not a number and when the engine
 	#              refuses the size, as it does for 0 by 0
 	#   see        AddMesh, SetCamera, ToPNG
-	def init(pnW, pnH)
-		if NOT (isNumber(pnW) and isNumber(pnH))
+	def init(pxW, pxH)
+		if not (IsNumber(pxW) and IsNumber(pxH))
 			StzRaise("stzScene: give a width and a height in pixels.")
-		ok
-		@nId = StzEngineGpuScene3dNew(pnW, pnH)
+		end
+		@nId = StzEngineGpuScene3dNew(pxW, pxH)
 		if @nId = 0
-			StzRaise("stzScene: refused a " + pnW + "x" + pnH + " scene.")
-		ok
-		@nW = pnW
-		@nH = pnH
-		This.SetCamera(0, 0, 5, 0, 0, 0)
-
+			StzRaise("stzScene: refused a " + StzValueText(pxW) + "x" + StzValueText(pxH) + " scene.")
+		end
+		@nW = pxW
+		@nH = pxH
+		this.SetCamera(0, 0, 5, 0, 0, 0)
+	end
 	# Returns the engine's number for this scene, or 0 once it was freed.
 	#
 	#   returns    a number
 	#   see        Free
-	def Id_()
+	def Id_
 		return @nId
-
+	end
 	# Returns the width the scene believes it has, in pixels.
 	#
 	#   returns    a number
 	#   see        Height, Resize
-	def Width()
-		return @nW
-
+	def Width
+		return StzPlainNumber(@nW)
+	end
 	# Returns the height the scene believes it has, in pixels.
 	#
 	#   returns    a number
 	#   see        Width, Resize
-	def Height()
-		return @nH
-
+	def Height
+		return StzPlainNumber(@nH)
+	end
 	# Adopts a new viewport size on the scene object, so that Project and screen-to-ray maths use the size of a resized window.
 	#
-	#   pnW        the new width in pixels
-	#   pnH        the new height in pixels
+	#   pxW        the new width in pixels
+	#   pxH        the new height in pixels
 	#   returns    1 when taken, 0 when a size is not a positive number
 	#   warning    it changes only what the object reports; the engine retargets itself when the
 	#              scene is drawn into a target of another size
 	#   see        Project, Width
 	#@ aka  Adopt a new viewport size. The ENGINE already does this by itself when a scene is drawn into a differently-sized target (that is what makes a resizable window work at all) -- this keeps the FACE's idea of its size equal to the engine's, exactly as stzWindow.Draw already does for a canvas.
-	def Resize(pnW, pnH)
-		if NOT (isNumber(pnW) and isNumber(pnH) and pnW > 0 and pnH > 0)
-			return FALSE
-		ok
-		@nW = pnW
-		@nH = pnH
-		return TRUE
-
-	def ResizeQ(pnW, pnH)
-		This.Resize(pnW, pnH)
-		return This
-
+	def Resize(pxW, pxH)
+		if not (IsNumber(pxW) and IsNumber(pxH) and Float(pxW) > 0.0f and Float(pxH) > 0.0f)
+			return false
+		end
+		@nW = pxW
+		@nH = pxH
+		return true
+	end
+	def ResizeQ(pxW, pnH)
+		this.Resize(pxW, pnH)
+		return this
+	end
 	# Returns the counters of the scene: instances, meshes resident on the device, draw calls, geometry uploads and transform uploads.
 	#
 	#   returns    a list of five numbers; [ ] once freed
@@ -141,33 +141,33 @@ class stzScene from stzObject
 	#              geometry uploads where they were; before the first draw the last four are 0
 	#   see        InstanceCount
 	#@ aka  [ instances, meshesResident, drawCalls, geometryUploads, transformUploads ]
-	def Stats()
+	def Stats
 		return StzEngineGpuScene3dStats(@nId)
-
+	end
 	# Returns how many instances, placed meshes, the scene holds.
 	#
 	#   returns    a number
 	#   see        Stats, AddMesh
-	def InstanceCount()
-		_a_ = This.Stats()
-		if len(_a_) = 0
+	def InstanceCount
+		xA = this.Stats()
+		if Len(xA) = 0
 			return 0
-		ok
-		return _a_[1]
-
+		end
+		return xA[1]
+	end
 	# Sets the colour the scene is cleared to before it is drawn.
 	#
-	#   pColor     a colour name such as :Black or a hex text such as #0c0e14
+	#   pxColor    a colour name such as :Black or a hex text such as #0c0e14
 	#   returns    nothing; SetBackgroundQ returns the scene
 	#   see        SetLight
 	#@ aka  -- the frame -----------------------------------------------------------
-	def SetBackground(pColor)
-		StzEngineGpuScene3dClear(@nId, StzColorToNumber(pColor))
-
-	def SetBackgroundQ(pColor)
-		This.SetBackground(pColor)
-		return This
-
+	def SetBackground(pxColor)
+		StzEngineGpuScene3dClear(@nId, StzColorToNumber(pxColor))
+	end
+	def SetBackgroundQ(pxColor)
+		this.SetBackground(pxColor)
+		return this
+	end
 	# Places the eye and the point it looks at, in scene units, keeping the lens that was set.
 	#
 	#   pnEX       the eye's x
@@ -185,15 +185,15 @@ class stzScene from stzObject
 	def SetCamera(pnEX, pnEY, pnEZ, pnTX, pnTY, pnTZ)
 		# read the lens out BEFORE rebuilding the list -- reading @aCam[7]
 		# inside the literal that replaces @aCam is a trap
-		_aLens_ = This._Lens()
-		@aCam = [ pnEX, pnEY, pnEZ, pnTX, pnTY, pnTZ,
-			_aLens_[1], _aLens_[2], _aLens_[3] ]
-		This._ApplyCamera()
-
+		xLens = this._Lens()
+		@xCam = [ pnEX, pnEY, pnEZ, pnTX, pnTY, pnTZ,
+			xLens[1], xLens[2], xLens[3] ]
+		this._ApplyCamera()
+	end
 	def SetCameraQ(pnEX, pnEY, pnEZ, pnTX, pnTY, pnTZ)
-		This.SetCamera(pnEX, pnEY, pnEZ, pnTX, pnTY, pnTZ)
-		return This
-
+		this.SetCamera(pnEX, pnEY, pnEZ, pnTX, pnTY, pnTZ)
+		return this
+	end
 	# Sets the field of view in degrees and the near and far limits of the camera.
 	#
 	#   pnFovDegrees   the vertical field of view in degrees
@@ -206,43 +206,43 @@ class stzScene from stzObject
 	#                  (confirmed with 0 and 100, then 5 and 2)
 	#   see            SetCamera, Camera
 	def SetLens(pnFovDegrees, pnNear, pnFar)
-		@aCam[7] = pnFovDegrees
-		@aCam[8] = pnNear
-		@aCam[9] = pnFar
-		This._ApplyCamera()
-
+		@xCam[7] = pnFovDegrees
+		@xCam[8] = pnNear
+		@xCam[9] = pnFar
+		this._ApplyCamera()
+	end
 	def SetLensQ(pnFovDegrees, pnNear, pnFar)
-		This.SetLens(pnFovDegrees, pnNear, pnFar)
-		return This
-
+		this.SetLens(pnFovDegrees, pnNear, pnFar)
+		return this
+	end
 	# Returns the camera as eye, target and lens in one list.
 	#
 	#   returns    a list of nine numbers: the eye, the target, then the field of view, near and far
 	#   see        SetCamera, SetLens
-	def Camera()
-		return @aCam
-
+	def Camera
+		return @xCam
+	end
 	# Sets one directional light: the direction it shines in, its colour and the ambient light that fills the shadows.
 	#
 	#   pnDX       the x of the direction the light shines in
 	#   pnDY       the y of that direction, where 0, -1, 0 is noon
 	#   pnDZ       the z of that direction
-	#   pColor     the light's colour
-	#   pAmbient   the ambient colour
+	#   pxColor    the light's colour
+	#   pxAmbient  the ambient colour
 	#   returns    nothing; SetLightQ returns the scene
 	#   see        SetBackground, SetMaterial
 	#@ aka  A directional light: the direction it SHINES (so 0,-1,0 is noon), its colour, and the ambient that fills the shadows.
-	def SetLight(pnDX, pnDY, pnDZ, pColor, pAmbient)
+	def SetLight(pnDX, pnDY, pnDZ, pxColor, pxAmbient)
 		StzEngineGpuScene3dLight(@nId, pnDX, pnDY, pnDZ,
-			StzColorToNumber(pColor), StzColorToNumber(pAmbient))
-
-	def SetLightQ(pnDX, pnDY, pnDZ, pColor, pAmbient)
-		This.SetLight(pnDX, pnDY, pnDZ, pColor, pAmbient)
-		return This
-
+			StzColorToNumber(pxColor), StzColorToNumber(pxAmbient))
+	end
+	def SetLightQ(pnDX, pnDY, pnDZ, pxColor, pxAmbient)
+		this.SetLight(pnDX, pnDY, pnDZ, pxColor, pxAmbient)
+		return this
+	end
 	# Places a mesh in the scene at a position, as a new instance drawn white.
 	#
-	#   poMesh     an stzMesh that is still alive
+	#   pxMesh     an stzMesh that is still alive
 	#   pnX        the x position
 	#   pnY        the y position
 	#   pnZ        the z position
@@ -251,22 +251,22 @@ class stzScene from stzObject
 	#   warning    raises an error for anything that is not a mesh and for a mesh that was freed
 	#   see        LastIndex, SetColor, MoveTo
 	#@ aka  -- things in the scene -------------------------------------------------
-	def AddMesh(poMesh, pnX, pnY, pnZ)
-		if NOT isObject(poMesh)
+	def AddMesh(pxMesh, pnX, pnY, pnZ)
+		if not IsObject(pxMesh)
 			StzRaise("stzScene.AddMesh: give an stzMesh object.")
-		ok
-		_n_ = StzEngineGpuScene3dAdd(@nId, poMesh.Id_(), pnX, pnY, pnZ,
-			0, 1, 0, 0, 1, 1, 1, StzColorToNumber(:White))
-		if _n_ = 0
+		end
+		xN = StzEngineGpuScene3dAdd(@nId, pxMesh.Id_(), pnX, pnY, pnZ,
+			0, 1, 0, 0, 1, 1, 1, StzColorToNumber(:white))
+		if xN = 0
 			StzRaise("stzScene.AddMesh: the mesh was refused -- is it still " +
 				"alive (not Free()d)?")
-		ok
-		while len(@aTransforms) < _n_
-			@aTransforms + [ 0, 0, 0, 0, 1, 0, 0, 1, 1, 1 ]
 		end
-		@aTransforms[_n_] = [ pnX, pnY, pnZ, 0, 1, 0, 0, 1, 1, 1 ]
-		@nLast = _n_
-
+		while Len(@vTransforms) < xN
+			@vTransforms + [ 0, 0, 0, 0, 1, 0, 0, 1, 1, 1 ]
+		end
+		@vTransforms[xN] = [ pnX, pnY, pnZ, 0, 1, 0, 0, 1, 1, 1 ]
+		@nLast = xN
+	end
 	# Makes one instance the child of another, so that its transform becomes local to the parent and moving the parent moves the chain.
 	#
 	#   pnIndex         the child's instance number
@@ -280,11 +280,11 @@ class stzScene from stzObject
 	#@ aka  GG3: make one instance the CHILD of another. Its transform becomes LOCAL -- relative to the parent -- so moving the parent moves the whole chain.
 	def SetParent(pnIndex, pnParentIndex)
 		return StzEngineGpuScene3dSetParent(@nId, pnIndex, pnParentIndex) = 0
-
+	end
 	def SetParentQ(pnIndex, pnParentIndex)
-		This.SetParent(pnIndex, pnParentIndex)
-		return This
-
+		this.SetParent(pnIndex, pnParentIndex)
+		return this
+	end
 	# Detaches an instance from its parent, which keeps its local transform and becomes a root.
 	#
 	#   pnIndex    the instance's number
@@ -293,22 +293,22 @@ class stzScene from stzObject
 	#@ aka  Detach: the instance keeps its LOCAL transform and becomes a root.
 	def ClearParent(pnIndex)
 		return StzEngineGpuScene3dSetParent(@nId, pnIndex, -1) = 0
-
+	end
 	# Returns how many links the longest parent chain has.
 	#
 	#   returns    a number; 0 for a flat scene
 	#   see        SetParent, WorldPosition
 	#@ aka  How many links the longest chain has. 0 means the scene is flat -- the witness that a hierarchy is actually a hierarchy.
-	def HierarchyDepth()
+	def HierarchyDepth
 		return StzEngineGpuScene3dHierarchyDepth(@nId)
-
+	end
 	# Returns how many parent loops were broken instead of followed.
 	#
 	#   returns    a number
 	#   see        SetParent
-	def CyclesRefused()
+	def CyclesRefused
 		return StzEngineGpuScene3dCyclesRefused(@nId)
-
+	end
 	# Returns where an instance really sits once its parents are applied, the number to assert on.
 	#
 	#   pnIndex    the instance's number
@@ -317,21 +317,21 @@ class stzScene from stzObject
 	#@ aka  Where an instance ACTUALLY ended up, after its parents were applied. The number to assert on: a child that did not follow its parent shows up here, not in the picture.
 	def WorldPosition(pnIndex)
 		return StzEngineGpuScene3dWorldPosition(@nId, pnIndex)
-
+	end
 	def AddMeshQ(poMesh, pnX, pnY, pnZ)
-		This.AddMesh(poMesh, pnX, pnY, pnZ)
-		return This
-
+		this.AddMesh(poMesh, pnX, pnY, pnZ)
+		return this
+	end
 	# Returns the number of the instance added most recently, which Color, Move, Rotate and Scale act on.
 	#
 	#   returns    a number; 0 before any mesh is added
 	#   see        AddMesh
-	def LastIndex()
+	def LastIndex
 		return @nLast
-
+	end
 	# Sets the position of an instance and leaves its rotation and scale as they are.
 	#
-	#   pnIndex    the instance's number, from 1
+	#   pxIndex    the instance's number, from 1
 	#   pnX        the new x
 	#   pnY        the new y
 	#   pnZ        the new z
@@ -340,13 +340,13 @@ class stzScene from stzObject
 	#   warning    raises an error for a number below 1 and for an instance that does not exist
 	#   see        RotateTo, ScaleTo, Move
 	#@ aka  -- transform state (kept apart from what is drawn) ---------------------
-	def MoveTo(pnIndex, pnX, pnY, pnZ)
-		This._SetPart(pnIndex, [ pnX, pnY, pnZ ], "", "")
-
-	def MoveToQ(pnIndex, pnX, pnY, pnZ)
-		This.MoveTo(pnIndex, pnX, pnY, pnZ)
-		return This
-
+	def MoveTo(pxIndex, pnX, pnY, pnZ)
+		this._SetPart(pxIndex, [ pnX, pnY, pnZ ], "", "")
+	end
+	def MoveToQ(pxIndex, pnX, pnY, pnZ)
+		this.MoveTo(pxIndex, pnX, pnY, pnZ)
+		return this
+	end
 	# Sets the rotation of an instance as an angle around an axis, and leaves its position and scale as they are.
 	#
 	#   pnIndex     the instance's number, from 1
@@ -358,12 +358,12 @@ class stzScene from stzObject
 	#   warning     raises an error for an instance that does not exist
 	#   see         MoveTo, ScaleTo, Rotate
 	def RotateTo(pnIndex, pnAX, pnAY, pnAZ, pnDegrees)
-		This._SetPart(pnIndex, "", [ pnAX, pnAY, pnAZ, pnDegrees ], "")
-
+		this._SetPart(pnIndex, "", [ pnAX, pnAY, pnAZ, pnDegrees ], "")
+	end
 	def RotateToQ(pnIndex, pnAX, pnAY, pnAZ, pnDegrees)
-		This.RotateTo(pnIndex, pnAX, pnAY, pnAZ, pnDegrees)
-		return This
-
+		this.RotateTo(pnIndex, pnAX, pnAY, pnAZ, pnDegrees)
+		return this
+	end
 	# Sets the scale of an instance along each axis, and leaves its position and rotation as they are.
 	#
 	#   pnIndex    the instance's number, from 1
@@ -374,56 +374,56 @@ class stzScene from stzObject
 	#   warning    raises an error for an instance that does not exist
 	#   see        MoveTo, RotateTo, Scale
 	def ScaleTo(pnIndex, pnSX, pnSY, pnSZ)
-		This._SetPart(pnIndex, "", "", [ pnSX, pnSY, pnSZ ])
-
+		this._SetPart(pnIndex, "", "", [ pnSX, pnSY, pnSZ ])
+	end
 	def ScaleToQ(pnIndex, pnSX, pnSY, pnSZ)
-		This.ScaleTo(pnIndex, pnSX, pnSY, pnSZ)
-		return This
-
+		this.ScaleTo(pnIndex, pnSX, pnSY, pnSZ)
+		return this
+	end
 	# Sets the colour of one instance.
 	#
 	#   pnIndex    the instance's number
-	#   pColor     a colour name or a hex text
+	#   pxColor    a colour name or a hex text
 	#   returns    nothing; SetColorQ returns the scene
 	#   warning    raises an error naming the instance when it does not exist
 	#   see        Color, AddMesh
-	def SetColor(pnIndex, pColor)
-		_n_ = StzEngineGpuScene3dSetColor(@nId, pnIndex, StzColorToNumber(pColor))
-		if _n_ != 0
-			StzRaise("stzScene.SetColor: there is no instance " + pnIndex + ".")
-		ok
-
-	def SetColorQ(pnIndex, pColor)
-		This.SetColor(pnIndex, pColor)
-		return This
-
+	def SetColor(pnIndex, pxColor)
+		xN = StzEngineGpuScene3dSetColor(@nId, pnIndex, StzColorToNumber(pxColor))
+		if xN != 0
+			StzRaise("stzScene.SetColor: there is no instance " + String(pnIndex) + ".")
+		end
+	end
+	def SetColorQ(pnIndex, pxColor)
+		this.SetColor(pnIndex, pxColor)
+		return this
+	end
 	# Sets the colour of the instance added most recently, so that AddMeshQ and ColorQ chain.
 	#
-	#   pColor     a colour name or a hex text
+	#   pxColor    a colour name or a hex text
 	#   returns    nothing; ColorQ returns the scene
 	#   see        SetColor, LastIndex
 	#@ aka  The chain-friendly styling: acts on the instance most recently added, so AddMeshQ(...).ColorQ(...) reads the way it looks.
-	def Color(pColor)
-		This.SetColor(@nLast, pColor)
-
-	def ColorQ(pColor)
-		This.SetColor(@nLast, pColor)
-		return This
-
+	def Color(pxColor)
+		this.SetColor(@nLast, pxColor)
+	end
+	def ColorQ(pxColor)
+		this.SetColor(@nLast, pxColor)
+		return this
+	end
 	# Sets the position of the instance added most recently.
 	#
-	#   pnX        the new x
-	#   pnY        the new y
+	#   pxX        the new x
+	#   pxY        the new y
 	#   pnZ        the new z
 	#   returns    nothing; MoveQ returns the scene
 	#   see        MoveTo, LastIndex
-	def Move(pnX, pnY, pnZ)
-		This.MoveTo(@nLast, pnX, pnY, pnZ)
-
-	def MoveQ(pnX, pnY, pnZ)
-		This.MoveTo(@nLast, pnX, pnY, pnZ)
-		return This
-
+	def Move(pxX, pxY, pnZ)
+		this.MoveTo(@nLast, pxX, pxY, pnZ)
+	end
+	def MoveQ(pxX, pxY, pnZ)
+		this.MoveTo(@nLast, pxX, pxY, pnZ)
+		return this
+	end
 	# Sets the rotation of the instance added most recently, as an angle around an axis.
 	#
 	#   pnAX        the axis x
@@ -433,12 +433,12 @@ class stzScene from stzObject
 	#   returns     nothing; RotateQ returns the scene
 	#   see         RotateTo, LastIndex
 	def Rotate(pnAX, pnAY, pnAZ, pnDegrees)
-		This.RotateTo(@nLast, pnAX, pnAY, pnAZ, pnDegrees)
-
+		this.RotateTo(@nLast, pnAX, pnAY, pnAZ, pnDegrees)
+	end
 	def RotateQ(pnAX, pnAY, pnAZ, pnDegrees)
-		This.RotateTo(@nLast, pnAX, pnAY, pnAZ, pnDegrees)
-		return This
-
+		this.RotateTo(@nLast, pnAX, pnAY, pnAZ, pnDegrees)
+		return this
+	end
 	# Sets the scale of the instance added most recently along each axis.
 	#
 	#   pnSX       the x factor
@@ -447,12 +447,12 @@ class stzScene from stzObject
 	#   returns    nothing; ScaleQ returns the scene
 	#   see        ScaleTo, LastIndex
 	def Scale(pnSX, pnSY, pnSZ)
-		This.ScaleTo(@nLast, pnSX, pnSY, pnSZ)
-
+		this.ScaleTo(@nLast, pnSX, pnSY, pnSZ)
+	end
 	def ScaleQ(pnSX, pnSY, pnSZ)
-		This.ScaleTo(@nLast, pnSX, pnSY, pnSZ)
-		return This
-
+		this.ScaleTo(@nLast, pnSX, pnSY, pnSZ)
+		return this
+	end
 	# Turns a point of the scene into a pixel of the picture, using the camera and the size the scene reports.
 	#
 	#   pnX        the point's x
@@ -465,204 +465,208 @@ class stzScene from stzObject
 	#   see        Resize, Camera
 	#@ aka  -- where a 3D point lands on the picture -------------------------------
 	def Project(pnX, pnY, pnZ)
-		_aV_ = StzEngineGpuMat4LookAt(@aCam[1], @aCam[2], @aCam[3],
-			@aCam[4], @aCam[5], @aCam[6], 0, 1, 0)
-		_aP_ = StzEngineGpuMat4Perspective(@aCam[7], @nW / @nH, @aCam[8], @aCam[9])
-		_aVP_ = StzEngineGpuMat4Mul(_aP_, _aV_)
-		return StzEngineGpuMat4Project(_aVP_, pnX, pnY, pnZ, @nW, @nH)
-
+		xV = StzEngineGpuMat4LookAt(@xCam[1], @xCam[2], @xCam[3],
+			@xCam[4], @xCam[5], @xCam[6], 0, 1, 0)
+		xP = StzEngineGpuMat4Perspective(@xCam[7], Float(@nW) / Float(@nH), @xCam[8], @xCam[9])
+		xVP = StzEngineGpuMat4Mul(xP, xV)
+		return StzEngineGpuMat4Project(xVP, pnX, pnY, pnZ, @nW, @nH)
+	end
 	# Replaces the built-in shading of the whole scene with a material written by the material maker, bound to colours and numbers.
 	#
-	#   poMaterial   an stzMaterialMaker
-	#   paBindings   the values of its inputs, such as [ :tint = "#e0a030" ]
+	#   pxMaterial   an stzMaterialMaker
+	#   pxBindings   the values of its inputs, such as [ :tint = "#e0a030" ]
 	#   returns      nothing; SetMaterialQ returns the scene
 	#   note         the material applies to every instance, not to one
 	#   warning      raises an error for anything that is not a material maker and when the engine
 	#                or its textures are refused
 	#   see          ClearMaterial, HasMaterial, MaterialTextureCount
 	#@ aka  -- materials (GR4b) ----------------------------------------------------
-	def SetMaterial(poMaterial, paBindings)
-		if NOT isObject(poMaterial)
+	def SetMaterial(pxMaterial, pxBindings)
+		if not IsObject(pxMaterial)
 			StzRaise("stzScene.SetMaterial: give an stzMaterialMaker.")
-		ok
-		_n_ = StzEngineGpuScene3dSetMaterial(@nId, poMaterial.ToWGSL(),
-			poMaterial.ParamsFrom(paBindings))
-		if _n_ != 0
-			StzRaise("stzScene.SetMaterial: refused (status " + _n_ + ").")
-		ok
+		end
+		xN = StzEngineGpuScene3dSetMaterial(@nId, pxMaterial.ToWGSL(),
+			pxMaterial.ParamsFrom(pxBindings))
+		if xN != 0
+			StzRaise("stzScene.SetMaterial: refused (status " + String(xN) + ").")
+		end
 		# Textures ride SEPARATELY because they are handles, not values --
 		# and AFTER the shader, because setting a shader drops whatever
 		# textures the previous one had bound.
-		_aT_ = poMaterial.TexturesFrom(paBindings)
-		if len(_aT_) > 0
-			_n_ = StzEngineGpuScene3dSetMaterialTextures(@nId, _aT_)
-			if _n_ != 0
+		xT = pxMaterial.TexturesFrom(pxBindings)
+		if Len(xT) > 0
+			xN = StzEngineGpuScene3dSetMaterialTextures(@nId, xT)
+			if xN != 0
 				StzRaise("stzScene.SetMaterial: the material's textures were " +
-					"refused (status " + _n_ + "). A texture handle must be " +
+					"refused (status " + String(xN) + "). A texture handle must be " +
 					"live -- a freed or never-created one cannot be bound.")
-			ok
-		ok
-
-	def SetMaterialQ(poMaterial, paBindings)
-		This.SetMaterial(poMaterial, paBindings)
-		return This
-
+			end
+		end
+	end
+	def SetMaterialQ(poMaterial, pxBindings)
+		this.SetMaterial(poMaterial, pxBindings)
+		return this
+	end
 	# Removes the material so that the scene is shaded by the built-in forward lighting again.
 	#
 	#   returns    nothing; ClearMaterialQ returns the scene
 	#   see        SetMaterial, HasMaterial
-	def ClearMaterial()
+	def ClearMaterial
 		StzEngineGpuScene3dSetMaterial(@nId, "", [])
-
-	def ClearMaterialQ()
-		This.ClearMaterial()
-		return This
-
+	end
+	def ClearMaterialQ
+		this.ClearMaterial()
+		return this
+	end
 	# TRUE if the scene is shaded by a material set with SetMaterial.
 	#
 	#   returns    1 or 0
 	#   see        SetMaterial, ClearMaterial
-	def HasMaterial()
+	def HasMaterial
 		return StzEngineGpuScene3dHasMaterial(@nId) = 1
-
+	end
 	# Returns how many textures the material has bound.
 	#
 	#   returns    a number
 	#   see        SetMaterial
 	#@ aka  How many textures the material bound. Worth exposing because the binding is the part that cannot report its own mistakes: a texture that failed to bind does not draw wrong, it panics at submit.
-	def MaterialTextureCount()
+	def MaterialTextureCount
 		return StzEngineGpuScene3dMaterialTextureCount(@nId)
-
+	end
 	# Returns the engine's handle of the buffer that holds the instances' transforms, for a compute kernel to write.
 	#
 	#   returns    a number; the buffer exists once the scene was drawn
 	#   see        SetGpuDriven, InstanceStride
 	#@ aka  -- letting the GPU drive the transforms --------------------------------
-	def InstanceBuffer()
+	def InstanceBuffer
 		return StzEngineGpuScene3dInstanceBuffer(@nId)
-
+	end
 	# Returns how many bytes one instance takes in the instance buffer.
 	#
 	#   returns    a number, 36
 	#   see        InstanceBuffer
-	def InstanceStride()
+	def InstanceStride
 		return StzEngineGpuScene3dInstanceStride()
-
+	end
 	# Hands the instance buffer to a compute kernel, so that the scene draws whatever the kernel leaves there instead of its own transforms.
 	#
-	#   pbOn       1 to let the kernel drive the transforms, 0 to take them back
+	#   pxOn       1 to let the kernel drive the transforms, 0 to take them back
 	#   returns    nothing; SetGpuDrivenQ returns the scene
 	#   warning    draw the scene once first so that the buffer exists
 	#   see        IsGpuDriven, InstanceBuffer
-	def SetGpuDriven(pbOn)
-		StzEngineGpuScene3dSetGpuDriven(@nId, pbOn)
-
-	def SetGpuDrivenQ(pbOn)
-		This.SetGpuDriven(pbOn)
-		return This
-
+	def SetGpuDriven(pxOn)
+		nOn = 0
+		if StzIsTrue(pxOn)  nOn = 1  end
+		StzEngineGpuScene3dSetGpuDriven(@nId, nOn)
+	end
+	def SetGpuDrivenQ(pxOn)
+		this.SetGpuDriven(pxOn)
+		return this
+	end
 	# TRUE if the transforms are driven by a compute kernel.
 	#
 	#   returns    1 or 0
 	#   see        SetGpuDriven
-	def IsGpuDriven()
+	def IsGpuDriven
 		return StzEngineGpuScene3dIsGpuDriven(@nId) = 1
-
+	end
 	# Renders the scene and returns the PNG bytes, writing them to a file when a path is given.
 	#
-	#   pcPath     the file to write, or empty text to write nothing
+	#   pxPath     the file to write, or empty text to write nothing
 	#   returns    the PNG as a binary text; empty text when this machine has no graphics device
 	#   note       the returned text is the picture itself, so do not print it
 	#   warning    a scene has no vector fallback, so without a device nothing is drawn
 	#   see        ToPixels, Show
 	#@ aka  -- output --------------------------------------------------------------
-	def ToPNG(pcPath)
+	def ToPNG(pxPath)
 		StzGraphicsDevice()
-		_c_ = StzEngineGpuScene3dToPng(@nId, 1)
-		if _c_ != "" and isString(pcPath) and pcPath != ""
-			write(pcPath, _c_)
-		ok
-		return _c_
-
+		xC = StzEngineGpuScene3dToPng(@nId, 1)
+		if not StzIsTrue(StzIsNullValue(xC)) and IsString(pxPath) and pxPath != ""
+			Write(pxPath, xC)
+		end
+		return xC
+	end
 	# Renders the scene and returns its pixels.
 	#
 	#   returns    a binary text of the pixels, four bytes each, such as 480000 bytes for 400 by 300
 	#   see        ToPNG, CanDrawPixels
-	def ToPixels()
+	def ToPixels
 		StzGraphicsDevice()
 		return StzEngineGpuScene3dToPixels(@nId)
-
+	end
 	# TRUE if this machine has a graphics device that can render the scene.
 	#
 	#   returns    1 or 0
 	#   see        ToPNG
-	def CanDrawPixels()
+	def CanDrawPixels
 		return StzGraphicsDevice()
-
+	end
 	# Renders the scene to a PNG named stzscene_show.png in the current folder and opens it in the system's viewer.
 	#
 	#   returns    the path of the PNG
 	#   warning    raises an error when there is no graphics device
 	#   see        ToPNG
-	def Show()
-		_cPath_ = "stzscene_show.png"
-		if This.ToPNG(_cPath_) = ""
+	def Show
+		tPath = "stzscene_show.png"
+		if this.ToPNG(tPath) = ""
 			StzRaise("stzScene.Show: no GPU on this machine -- a 3D scene " +
 				"has no vector tier to fall back to (2D does: stzCanvas).")
-		ok
+		end
 		# security R11: no shell sees the path -- StzOpenInDefaultApp passes
 		# it to ShellExecuteW / open / xdg-open as one argument.
-		StzOpenInDefaultApp(_cPath_)
-		return _cPath_
-
+		StzOpenInDefaultApp(tPath)
+		return tPath
+	end
 	# Releases the scene in the engine, after which every query answers 0 or empty.
 	#
 	#   returns    nothing
 	#   note       call it when done, as the engine holds the scene until then
 	#   see        Id_
-	def Free()
+	def Free
 		if @nId > 0
 			StzEngineGpuScene3dFree(@nId)
 			@nId = 0
-		ok
-
+		end
+	end
 	#-- internals -----------------------------------------------------------
 
 	# The lens (fov, near, far), with the defaults if nothing set one yet.
-	def _Lens()
-		if len(@aCam) >= 9
-			return [ @aCam[7], @aCam[8], @aCam[9] ]
-		ok
-		return [ 45, 0.1, 200 ]
-
-	def _ApplyCamera()
-		_n_ = StzEngineGpuScene3dCamera(@nId, @aCam[1], @aCam[2], @aCam[3],
-			@aCam[4], @aCam[5], @aCam[6], @aCam[7], @aCam[8], @aCam[9])
-		if _n_ != 0
+	def _Lens
+		if Len(@xCam) >= 9
+			return [ @xCam[7], @xCam[8], @xCam[9] ]
+		end
+		return [ 45, 0.1f, 200 ]
+	end
+	def _ApplyCamera
+		xN = StzEngineGpuScene3dCamera(@nId, @xCam[1], @xCam[2], @xCam[3],
+			@xCam[4], @xCam[5], @xCam[6], @xCam[7], @xCam[8], @xCam[9])
+		if xN != 0
 			StzRaise("stzScene: that camera was refused -- near must be > 0 " +
 				"and far > near.")
-		ok
-
+		end
+	end
 	# The engine takes a whole transform at once, so a partial change reads
 	# what is there and writes it back with one part replaced.
-	def _SetPart(pnIndex, paPos, paRot, paScale)
+	def _SetPart(pnIndex, pxPos, pxRot, pxScale)
 		if pnIndex < 1
 			StzRaise("stzScene: instance numbers start at 1.")
-		ok
-		_a_ = This._TransformOf(pnIndex)
-		if isList(paPos)     _a_[1] = paPos[1]  _a_[2] = paPos[2]  _a_[3] = paPos[3]  ok
-		if isList(paRot)     _a_[4] = paRot[1]  _a_[5] = paRot[2]  _a_[6] = paRot[3]  _a_[7] = paRot[4]  ok
-		if isList(paScale)   _a_[8] = paScale[1]  _a_[9] = paScale[2]  _a_[10] = paScale[3]  ok
-		@aTransforms[pnIndex] = _a_
-		_n_ = StzEngineGpuScene3dSetTransform(@nId, pnIndex,
-			_a_[1], _a_[2], _a_[3], _a_[4], _a_[5], _a_[6], _a_[7],
-			_a_[8], _a_[9], _a_[10])
-		if _n_ != 0
-			StzRaise("stzScene: there is no instance " + pnIndex + ".")
-		ok
-
-	def _TransformOf(pnIndex)
-		while len(@aTransforms) < pnIndex
-			@aTransforms + [ 0, 0, 0, 0, 1, 0, 0, 1, 1, 1 ]
 		end
-		return @aTransforms[pnIndex]
+		xA = this._TransformOf(pnIndex)
+		if IsList(pxPos)     xA[1] = pxPos[1]  xA[2] = pxPos[2]  xA[3] = pxPos[3]  end
+		if IsList(pxRot)     xA[4] = pxRot[1]  xA[5] = pxRot[2]  xA[6] = pxRot[3]  xA[7] = pxRot[4]  end
+		if IsList(pxScale)   xA[8] = pxScale[1]  xA[9] = pxScale[2]  xA[10] = pxScale[3]  end
+		@vTransforms[pnIndex] = xA
+		xN = StzEngineGpuScene3dSetTransform(@nId, pnIndex,
+			xA[1], xA[2], xA[3], xA[4], xA[5], xA[6], xA[7],
+			xA[8], xA[9], xA[10])
+		if xN != 0
+			StzRaise("stzScene: there is no instance " + String(pnIndex) + ".")
+		end
+	end
+	def _TransformOf(pnIndex)
+		while Len(@vTransforms) < pnIndex
+			@vTransforms + [ 0, 0, 0, 0, 1, 0, 0, 1, 1, 1 ]
+		end
+		return @vTransforms[pnIndex]
+	end
+end

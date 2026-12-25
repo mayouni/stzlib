@@ -1,0 +1,510 @@
+#---------------------------------------------------------------------------#
+#  STZPLOTCANVAS -- the convergence: a plot's data, drawn as PIXELS.        #
+#---------------------------------------------------------------------------#
+#
+# The library has always been able to plot -- into a codepoint canvas, for
+# a terminal. This renders the SAME PLOT MODEL (the values, the labels, and
+# the semantic options: show the values? mark the average?) onto an
+# stzCanvas, which then answers ToSVG() with no GPU and ToPNG() through one.
+#
+#     oPlot = StzPlotQ(:VBar, [ 12, 30, 21, 44 ])
+#     oPlot.Show()                          # the terminal picture, as ever
+#     oPlot.ToPNG("sales.png", [ :Font = oFont ])
+#     oPlot.ToSVG([ :Font = oFont ])
+#
+# or directly, for data that is not wearing a plot object yet:
+#
+#     oC = StzPlotCanvasQ(:VBar, aValues, aLabels, [ :Font = oFont ])
+#
+# WHY THIS IS NOT DUPLICATION of the terminal renderer: the two share the
+# MODEL, not the layout. A character grid and a pixel canvas do not have a
+# common layout to share -- tick spacing in rows is not tick spacing in
+# pixels, and a bar 3 characters wide is not a bar 34 pixels wide. What
+# must never diverge is the MEANING (which values, which labels, whether
+# the average is marked), and that is read from the plot object, once.
+#
+# Options, all optional: [ :Width, :Height, :Title, :Font, :Color,
+#   :Background, :Grid, :ShowValues, :ShowAverage, :Min, :Max ]
+# Kinds: :VBar  :HBar  :Line  :Scatter
+#
+# Text needs a font: pass :Font = an stzFont. Without one the plot still
+# draws -- bars, axes, gridlines -- and simply carries no labels, which is
+# a legible chart rather than a refusal.
+
+func StzPlotCanvasQ(ptKind, pxValues, pxLabels, pxOptions)
+	return _StzPlotRender(ptKind, pxValues, pxLabels, pxOptions)
+end
+func _StzPlotOpt(pxOptions, ptName, pxDefault)
+	if not IsList(pxOptions)
+		return pxDefault
+	end
+	xV = _BindingValue(pxOptions, Lower(ptName))
+	if StzIsTrue(IsEmpty(xV))
+		return pxDefault
+	end
+	return xV
+end
+# A short, human number for an axis tick: no trailing ".0" on integers.
+func _StzPlotNum(pnV)
+	if StzNumbersAreEqual(pnV, Floor(pnV))
+		return String(Floor(pnV))
+	end
+	return "" + StzValueText(Float(Floor(Float(pnV) * 100.0f + 0.5f)) / 100.0f)
+end
+func _StzPlotRender(ptKind, pxValues, pxLabels, pxOptions)
+	tKind = Lower(String(ptKind))
+	if not IsList(pxValues) or Len(pxValues) = 0
+		StzRaise("stzPlotCanvas: there are no values to plot.")
+	end
+
+	nW    = _StzPlotOpt(pxOptions, "width", 900)
+	nH    = _StzPlotOpt(pxOptions, "height", 500)
+	tTitle= _StzPlotOpt(pxOptions, "title", "")
+	oFont = _StzPlotOpt(pxOptions, "font", "")
+	tCol  = _StzPlotOpt(pxOptions, "color", "#5a9ee6")
+	tBg   = _StzPlotOpt(pxOptions, "background", "#0e1016")
+	bGrid = StzIsTrue(_StzPlotOpt(pxOptions, "grid", 1))
+	bVals = StzIsTrue(_StzPlotOpt(pxOptions, "showvalues", 1))
+	bAvg  = StzIsTrue(_StzPlotOpt(pxOptions, "showaverage", 0))
+
+	tInk   = "#e6ebf5"
+	tMuted = "#8592ac"
+	tGrid  = "#2b3242"
+	tAxis  = "#5c6880"
+
+	oCanvas = new stzCanvas(nW, nH)
+	oCanvas.SetBackground(tBg)
+
+	# --- the numbers this plot spans
+	xFlat = _StzPlotFlatten(tKind, pxValues)
+	# A multi-series plot can arrive with series that carry no values at
+	# all: the outer list is not empty, so the earlier check passes, and
+	# the scale then has nothing to be computed from. Same refusal as an
+	# empty plot, because it IS one.
+	if Len(xFlat) = 0
+		StzRaise("stzPlotCanvas: there are no values to plot -- the data " +
+			"has rows, but none of them carry numbers.")
+	end
+	nMin = _StzPlotOpt(pxOptions, "min", "")
+	nMax = _StzPlotOpt(pxOptions, "max", "")
+	if StzIsTrue(IsEmpty(nMax))  nMax = _StzPlotMax(xFlat)  end
+	if StzIsTrue(IsEmpty(nMin))
+		nMin = _StzPlotMin(xFlat)
+		if Float(nMin) > 0.0f  nMin = 0  end      # bars are read from zero
+	end
+	if StzNumbersAreEqual(nMax, nMin)  nMax = Float(nMin) + 1.0f  end
+	# Round the top of the scale to a NICE number, so the ticks read 0/20/
+	# 40/60/80 rather than 0/17.6/35.2/52.8. An axis a reader has to decode
+	# is an axis that failed.
+	if StzIsTrue(IsEmpty(_StzPlotOpt(pxOptions, "max", "")))
+		nMax = _StzPlotNiceTop(nMax, 5)
+	end
+
+	# --- the frame
+	nL = 78   nR = Float(nW) - 34.0f
+	nT = 40   nB = Float(nH) - 62.0f
+	if tTitle != ""  nT = 84  end
+	if tKind = "hbar"  nL = 132  end
+
+	if tTitle != "" and IsObject(oFont)
+		oCanvas.SetFont(oFont, 27)
+		oCanvas.AddTextQ(tTitle, nL - 8, 50).ColorQ(tInk)
+	end
+
+	# --- a treemap has no axes to draw: it IS its own frame
+	if tKind = "treemap"
+		_StzPlotTreemap(oCanvas, pxValues, pxLabels, oFont, tInk,
+			nL, nR, nT, nB, bVals)
+		return oCanvas
+	end
+
+	# --- gridlines and their tick labels
+	nTicks = 5
+	for i = 0 to nTicks
+		nV = Float(nMin) + ((Float(nMax) - Float(nMin)) * Float(i)) / Float(nTicks)
+		if tKind = "hbar"
+			nX = Float(nL) + ((Float(nR) - Float(nL)) * Float(i)) / Float(nTicks)
+			if bGrid
+				oCanvas.AddRectQ(nX, nT, 1, Float(nB) - Float(nT)).FillQ(tGrid)
+			end
+			if IsObject(oFont)
+				oCanvas.SetFont(oFont, 14)
+				tT = _StzPlotNum(nV)
+				oCanvas.AddTextQ(tT, nX - Float(oFont.WidthOf(tT, 14)) / 2.0f, Float(nB) + 22.0f)
+				   .ColorQ(tMuted)
+			end
+		else
+			nY = Float(nB) - ((Float(nB) - Float(nT)) * Float(i)) / Float(nTicks)
+			if bGrid
+				oCanvas.AddRectQ(nL, nY, Float(nR) - Float(nL), 1).FillQ(tGrid)
+			end
+			if IsObject(oFont)
+				oCanvas.SetFont(oFont, 14)
+				tT = _StzPlotNum(nV)
+				oCanvas.AddTextQ(tT, nL - 12 - oFont.WidthOf(tT, 14), nY + 5.0f)
+				   .ColorQ(tMuted)
+			end
+		end
+	end
+
+	# --- the data
+	switch tKind
+	case "vbar"
+		_StzPlotVBars(oCanvas, pxValues, pxLabels, oFont, tCol, tInk, tMuted,
+			nL, nR, nT, nB, nMin, nMax, bVals)
+	case "hbar"
+		_StzPlotHBars(oCanvas, pxValues, pxLabels, oFont, tCol, tInk, tMuted,
+			nL, nR, nT, nB, nMin, nMax, bVals)
+	case "histogram"
+		# a histogram's bars TOUCH: the bins are contiguous, and a gap
+		# between them would draw a distribution that is not there
+		_StzPlotBins(oCanvas, pxValues, pxLabels, oFont, tCol, tInk,
+			tMuted, nL, nR, nT, nB, nMin, nMax, bVals)
+	case "multibar"
+		_StzPlotMulti(oCanvas, pxValues, pxLabels, oFont, tInk, tMuted,
+			nL, nR, nT, nB, nMin, nMax)
+	case "line"
+		_StzPlotLine(oCanvas, pxValues, tCol, nL, nR, nT, nB, nMin, nMax, true)
+	case "scatter"
+		_StzPlotLine(oCanvas, pxValues, tCol, nL, nR, nT, nB, nMin, nMax, false)
+	else
+		StzRaise("stzPlotCanvas: unknown kind '" + tKind + "' -- use " +
+			":VBar, :HBar, :Histogram, :MultiBar, :Line, :Scatter or :Treemap.")
+	end
+
+	# --- the average, marked where the model asked for it
+	if bAvg
+		nAvg = 0
+		nNf = Len(xFlat)
+		for i = 1 to nNf  nAvg = Float(nAvg) + Float(xFlat[i])  end
+		nAvg = Float(nAvg) / Float(nNf)
+		if tKind = "hbar"
+			nX = Float(nL) + ((Float(nR) - Float(nL)) * (Float(nAvg) - Float(nMin))) / (Float(nMax) - Float(nMin))
+			oCanvas.AddRectQ(nX, nT, 2, Float(nB) - Float(nT)).FillQ("#e0a030")
+		else
+			nY = Float(nB) - ((Float(nB) - Float(nT)) * (Float(nAvg) - Float(nMin))) / (Float(nMax) - Float(nMin))
+			oCanvas.AddRectQ(nL, nY, Float(nR) - Float(nL), 2).FillQ("#e0a030")
+		end
+		if IsObject(oFont)
+			# INSIDE the frame: at _nR_ the label ran off the canvas, which
+			# is the kind of thing only a rendered picture shows you
+			oCanvas.SetFont(oFont, 13)
+			tAvgT = "avg " + _StzPlotNum(nAvg)
+			if tKind = "hbar"
+				oCanvas.AddTextQ(tAvgT, nX + 6.0f, nT + 14).ColorQ("#e0a030")
+			else
+				oCanvas.AddTextQ(tAvgT,
+					(Float(nR) - Float(oFont.WidthOf(tAvgT, 13))) - 6.0f, nY - 7.0f)
+					.ColorQ("#e0a030")
+			end
+		end
+	end
+
+	# --- the axes, drawn last so nothing covers them
+	oCanvas.AddRectQ(nL, nT, 2, Float(nB) - Float(nT) + 2.0f).FillQ(tAxis)
+	oCanvas.AddRectQ(nL, nB, Float(nR) - Float(nL), 2).FillQ(tAxis)
+	return oCanvas
+end
+# Raise a maximum to the next multiple of a "nice" step (1, 2, 2.5 or 5
+# times a power of ten) so that nTicks divisions land on readable numbers.
+func _StzPlotNiceTop(pnMax, pnTicks)
+	if Float(pnMax) <= 0.0f  return pnMax  end
+	nRaw = Float(pnMax) / Float(pnTicks)
+	nMag = Pow(10, Floor(Log10(nRaw)))
+	nNorm = nRaw / Float(nMag)
+	if nNorm <= 1.0f
+		nStep = 1 * nMag
+	elseif nNorm <= 2.0f
+		nStep = 2.0f * Float(nMag)
+	elseif nNorm <= 2.5f
+		nStep = 2.5f * Float(nMag)
+	elseif nNorm <= 5.0f
+		nStep = 5.0f * Float(nMag)
+	else
+		nStep = 10.0f * Float(nMag)
+	end
+	return Float(Ceil(Float(pnMax) / Float(nStep))) * Float(nStep)
+end
+func _StzPlotFlatten(ptKind, pxValues)
+	xA = []
+	nL = Len(pxValues)
+	# a multi-bar's values arrive as [ seriesName, [v1, v2, ...] ] rows, so
+	# the scale must span every series, not the first one
+	if ptKind = "multibar"
+		for i = 1 to nL
+			if IsList(pxValues[i]) and Len(pxValues[i]) >= 2 and IsList(pxValues[i][2])
+				xV = pxValues[i][2]
+				for j = 1 to Len(xV)
+					xA + xV[j]
+				end
+			end
+		end
+		return xA
+	end
+	for i = 1 to nL
+		if IsList(pxValues[i])
+			if Len(pxValues[i]) >= 2
+				xA + pxValues[i][2]
+			end
+		else
+			xA + pxValues[i]
+		end
+	end
+	return xA
+end
+# A small, distinguishable series palette. Kept here rather than asked of
+# the caller so a multi-series chart is legible by default.
+func _StzPlotSeriesColor(pnIndex)
+	xA = [ "#5a9ee6", "#e0a030", "#68c8a0", "#c878d0", "#e07070",
+	        "#7ad8c8", "#b0a0e0", "#d8b060" ]
+	return xA[ ((pnIndex - 1) % Len(xA)) + 1 ]
+end
+func _StzPlotMax(pxV)
+	xM = pxV[1]
+	nL = Len(pxV)
+	for i = 2 to nL
+		if pxV[i] > xM  xM = pxV[i]  end
+	end
+	return xM
+end
+func _StzPlotMin(pxV)
+	xM = pxV[1]
+	nL = Len(pxV)
+	for i = 2 to nL
+		if pxV[i] < xM  xM = pxV[i]  end
+	end
+	return xM
+end
+# NOTE: a function SIGNATURE must sit on ONE line -- Ring's parser does not
+# continue it, and splitting one here made stzBase.ring die at load with no
+# message at all.
+func _StzPlotVBars(oCanvas, pxValues, pxLabels, oFont, tCol, xInk, xMuted, nLeft, nR, nT, nB, nMin, nMax, bVals)
+	nN = Len(pxValues)
+	nSlot = (Float(nR) - Float(nLeft)) / Float(nN)
+	nBW = nSlot * 0.62f
+	for i = 1 to nN
+		nV = pxValues[i]
+		nHt = ((Float(nB) - Float(nT)) * (Float(nV) - Float(nMin))) / (Float(nMax) - Float(nMin))
+		nX = Float(nLeft) + Float(i - 1) * nSlot + (nSlot - nBW) / 2.0f
+		nY = Float(nB) - nHt
+		if nHt > 0.0f
+			oCanvas.AddGradientRectQ(nX, nY, nBW, nHt, tCol, "#9a5ad0", 1)
+		end
+		if IsObject(oFont)
+			if bVals
+				oCanvas.SetFont(oFont, 14)
+				tT = _StzPlotNum(nV)
+				oCanvas.AddTextQ(tT, nX + (nBW - Float(oFont.WidthOf(tT, 14))) / 2.0f,
+					nY - 9.0f).ColorQ(xInk)
+			end
+			if IsList(pxLabels) and Len(pxLabels) >= i
+				oCanvas.SetFont(oFont, 15)
+				tLb = String(pxLabels[i])
+				oCanvas.AddTextQ(tLb, nX + (nBW - Float(oFont.WidthOf(tLb, 15))) / 2.0f,
+					Float(nB) + 26.0f).ColorQ(xMuted)
+			end
+		end
+	end
+end
+func _StzPlotHBars(oCanvas, pxValues, pxLabels, oFont, tCol, xInk, xMuted, nLeft, nR, nT, nB, nMin, nMax, bVals)
+	nN = Len(pxValues)
+	nSlot = (Float(nB) - Float(nT)) / Float(nN)
+	nBH = nSlot * 0.62f
+	for i = 1 to nN
+		nV = pxValues[i]
+		nWd = ((Float(nR) - Float(nLeft)) * (Float(nV) - Float(nMin))) / (Float(nMax) - Float(nMin))
+		nY = Float(nT) + Float(i - 1) * nSlot + (nSlot - nBH) / 2.0f
+		if nWd > 0.0f
+			oCanvas.AddGradientRectQ(nLeft, nY, nWd, nBH, tCol, "#9a5ad0", 0)
+		end
+		if IsObject(oFont)
+			if bVals
+				oCanvas.SetFont(oFont, 14)
+				oCanvas.AddTextQ(_StzPlotNum(nV), Float(nLeft) + nWd + 8.0f,
+					nY + nBH / 2.0f + 5.0f).ColorQ(xInk)
+			end
+			if IsList(pxLabels) and Len(pxLabels) >= i
+				oCanvas.SetFont(oFont, 15)
+				tLb = String(pxLabels[i])
+				oCanvas.AddTextQ(tLb, nLeft - 12 - oFont.WidthOf(tLb, 15),
+					nY + nBH / 2.0f + 5.0f).ColorQ(xMuted)
+			end
+		end
+	end
+end
+# A histogram: contiguous bins, so the bars touch. Only every other bin
+# label is drawn when they would collide -- a row of overlapping labels
+# tells a reader less than a sparse one.
+func _StzPlotBins(oC, pxValues, pxLabels, oFont, xCol, xInk, xMuted, nLeft, nR, nT, nB, nMin, nMax, bVals)
+	nN = Len(pxValues)
+	nBW = (Float(nR) - Float(nLeft)) / Float(nN)
+	nEvery = 1
+	if IsObject(oFont) and IsList(pxLabels) and Len(pxLabels) >= nN
+		nWide = 0
+		for i = 1 to nN
+			nWi = oFont.WidthOf(String(pxLabels[i]), 13)
+			if nWi > nWide  nWide = nWi  end
+		end
+		if Float(nWide + 6) > nBW
+			nEvery = Ceil(Float(nWide + 6) / nBW)
+		end
+	end
+	for i = 1 to nN
+		nV = pxValues[i]
+		nHt = ((Float(nB) - Float(nT)) * (Float(nV) - Float(nMin))) / (Float(nMax) - Float(nMin))
+		nX = Float(nLeft) + Float(i - 1) * nBW
+		nY = Float(nB) - nHt
+		if nHt > 0.0f
+			# a 1px inset keeps the bins visually separable without lying
+			# about them being adjacent
+			oC.AddRectQ(nX + 1.0f, nY, nBW - 1.0f, nHt).FillQ(xCol)
+		end
+		if IsObject(oFont)
+			if bVals and Float(nV) > 0.0f
+				oC.SetFont(oFont, 12)
+				tT = _StzPlotNum(nV)
+				oC.AddTextQ(tT, nX + (nBW - Float(oFont.WidthOf(tT, 12))) / 2.0f,
+					nY - 6.0f).ColorQ(xInk)
+			end
+			if IsList(pxLabels) and Len(pxLabels) >= i and (i - 1) % nEvery = 0
+				oC.SetFont(oFont, 13)
+				tLb = String(pxLabels[i])
+				oC.AddTextQ(tLb, nX + (nBW - Float(oFont.WidthOf(tLb, 13))) / 2.0f,
+					Float(nB) + 24.0f).ColorQ(xMuted)
+			end
+		end
+	end
+end
+# Grouped bars: one cluster per category, one bar per series, plus the
+# legend without which a multi-series chart cannot be read.
+func _StzPlotMulti(oC, pxSeries, pxCategories, oFont, xInk, xMuted, nLeft, nR, nT, nB, nMin, nMax)
+	nS = Len(pxSeries)
+	if nS = 0  return  end
+	nCat = 0
+	for i = 1 to nS
+		if IsList(pxSeries[i]) and Len(pxSeries[i]) >= 2 and IsList(pxSeries[i][2])
+			if Len(pxSeries[i][2]) > nCat  nCat = Len(pxSeries[i][2])  end
+		end
+	end
+	if nCat = 0  return  end
+
+	nSlot = (Float(nR) - Float(nLeft)) / Float(nCat)
+	nGroupW = nSlot * 0.74f
+	nBarW = nGroupW / Float(nS)
+	for xC = 1 to nCat
+		nGx = Float(nLeft) + Float(xC - 1) * nSlot + (nSlot - nGroupW) / 2.0f
+		for s = 1 to nS
+			xV = pxSeries[s][2]
+			if Len(xV) < xC  loop  end
+			nV = xV[xC]
+			nHt = ((Float(nB) - Float(nT)) * (Float(nV) - Float(nMin))) / (Float(nMax) - Float(nMin))
+			if nHt <= 0.0f  loop  end
+			oC.AddRectQ(nGx + Float(s - 1) * nBarW, Float(nB) - nHt,
+				nBarW - 1.0f, nHt).FillQ(_StzPlotSeriesColor(s))
+		end
+		if IsObject(oFont) and IsList(pxCategories) and Len(pxCategories) >= xC
+			oC.SetFont(oFont, 14)
+			tLb = String(pxCategories[xC])
+			oC.AddTextQ(tLb, nGx + (nGroupW - Float(oFont.WidthOf(tLb, 14))) / 2.0f,
+				Float(nB) + 24.0f).ColorQ(xMuted)
+		end
+	end
+
+	# the legend, top-right inside the frame
+	if IsObject(oFont)
+		nLy = nT + 6
+		for s = 1 to nS
+			tNm = String(pxSeries[s][1])
+			oC.SetFont(oFont, 13)
+			nTw = oFont.WidthOf(tNm, 13)
+			nLx = Float(nR) - Float(nTw) - 20.0f
+			oC.AddRectQ(nLx, nLy - 9, 12, 12).FillQ(_StzPlotSeriesColor(s))
+			oC.AddTextQ(tNm, Float(nLx) + 18.0f, nLy + 1).ColorQ(xInk)
+			nLy += 20
+		end
+	end
+end
+# A treemap: area is the value, so the picture IS the composition.
+# Slice-and-dice with an alternating split direction -- areas are exact,
+# and for the handful of parts a composition chart carries the aspect
+# ratios stay readable. (Squarified packing is the upgrade if a caller
+# ever brings dozens of slices.)
+func _StzPlotTreemap(oC, pxValues, pxLabels, oFont, tInk, nLeft, nR, nT, nB, bVals)
+	nN = Len(pxValues)
+	nTotal = 0
+	for i = 1 to nN  nTotal = Float(nTotal) + Float(pxValues[i])  end
+	if Float(nTotal) <= 0.0f
+		StzRaise("stzPlotCanvas: a treemap needs values that sum above zero.")
+	end
+	nX = nLeft   nY = nT
+	nW = Float(nR) - Float(nLeft)   nH = Float(nB) - Float(nT)
+	nRem = nTotal
+	for i = 1 to nN
+		nV = pxValues[i]
+		if i = nN
+			nRw = nW   nRh = nH        # the last slice takes the rest
+		elseif Float(nW) >= Float(nH)
+			nRw = Float(nW) * Float(nV) / Float(nRem)   nRh = nH
+		else
+			nRw = nW   nRh = Float(nH) * Float(nV) / Float(nRem)
+		end
+		oC.AddRectQ(nX, nY, Float(nRw) - 2.0f, Float(nRh) - 2.0f)
+		   .FillQ(_StzPlotSeriesColor(i))
+		if IsObject(oFont) and Float(nRw) > 46.0f and Float(nRh) > 26.0f
+			oC.SetFont(oFont, 15)
+			xLb = String(i)
+			if IsList(pxLabels) and Len(pxLabels) >= i
+				xLb = String(pxLabels[i])
+			end
+			if bVals
+				xLb += "  " + _StzPlotNum(100.0f * Float(nV) / Float(nTotal)) + "%"
+			end
+			xLb = _StzTreeFit(xLb, oFont, 15, Float(nRw) - 16.0f)
+			oC.AddTextQ(xLb, Float(nX) + 10.0f, Float(nY) + 24.0f).ColorQ("#12161f")
+		end
+		if Float(nW) >= Float(nH) and i < nN
+			nX = Float(nX) + Float(nRw)   nW = Float(nW) - Float(nRw)
+		elseif i < nN
+			nY = Float(nY) + Float(nRh)   nH = Float(nH) - Float(nRh)
+		end
+		nRem = Float(nRem) - Float(nV)
+	end
+end
+# Points as [x, y] pairs, or bare values taken as y against their index.
+# bLine draws the connecting polyline as well as the points.
+func _StzPlotLine(oCanvas, pxValues, xCol, nLeft, nR, nT, nB, nMin, nMax, bLine)
+	nN = Len(pxValues)
+	vXs = []
+	xYs = []
+	nXMin = 0
+	nXMax = nN - 1
+	if nN > 0 and IsList(pxValues[1]) and Len(pxValues[1]) >= 2
+		xTmp = []
+		for i = 1 to nN  xTmp + pxValues[i][1]  end
+		nXMin = _StzPlotMin(xTmp)
+		nXMax = _StzPlotMax(xTmp)
+		if StzNumbersAreEqual(nXMax, nXMin)  nXMax = Float(nXMin) + 1.0f  end
+	end
+	for i = 1 to nN
+		if IsList(pxValues[i])
+			nXv = pxValues[i][1]
+			nYv = pxValues[i][2]
+		else
+			nXv = i - 1
+			nYv = pxValues[i]
+		end
+		vXs + (Float(nLeft) + ((Float(nR) - Float(nLeft)) * (Float(nXv) - Float(nXMin))) / (Float(nXMax) - Float(nXMin)))
+		xYs + (Float(nB) - ((Float(nB) - Float(nT)) * (Float(nYv) - Float(nMin))) / (Float(nMax) - Float(nMin)))
+	end
+	if bLine and nN > 1
+		xPts = []
+		for i = 1 to nN
+			xPts + vXs[i]
+			xPts + xYs[i]
+		end
+		oCanvas.AddPolylineQ(xPts).StrokeQ(xCol, 3)
+	end
+	for i = 1 to nN
+		oCanvas.AddCircleQ(vXs[i], xYs[i], 5).FillQ(xCol)
+	end
+end

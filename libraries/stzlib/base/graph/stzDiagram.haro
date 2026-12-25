@@ -3957,7 +3957,7 @@ class stzDiagram from stzGraph
 			# the content width. The ordinal fallback (a diagram with no
 			# edges) is one even layer: n slots.
 			if StzIsTrue(oGC.IsUnitX())
-				xInX = oGC.RawSpanX() * xSlot
+				xInX = Float(oGC.RawSpanX()) * Float(xSlot)
 			else
 				xInX = Max([ 0, nN - 1 ]) * xSlot
 			end
@@ -4089,11 +4089,12 @@ class stzDiagram from stzGraph
 			end
 
 			xInY = xCumY[ Max([ xNlay2, 1 ]) ]
+			# a span is a rounded number: 394.0000000000001 is 394 wide, not 395
 			if bSwap
 				nW = Ceil(Float(xInY) + (2.0f * Float(xMx)))
-				nH = Ceil(Float(xInX) + (2.0f * Float(xMy)))
+				nH = Ceil(Float(xInX) + (2.0f * Float(xMy)) - 0.000001f)
 			else
-				nW = Ceil(Float(xInX) + (2.0f * Float(xMx)))
+				nW = Ceil(Float(xInX) + (2.0f * Float(xMx)) - 0.000001f)
 				nH = Ceil(Float(xInY) + (2.0f * Float(xMy)))
 			end
 			xXY = []
@@ -4648,8 +4649,8 @@ class stzDiagram from stzGraph
 					end
 					xRoute = xMovedR
 				end
-				nW = Ceil(Float(xEx1) + Float(xDx) + Float(nBor) + Float(nExLn))
-				nH = Ceil(Float(xEy1) + Float(xDy) + Float(nBor))
+				nW = Ceil(Float(xEx1) + Float(xDx) + Float(nBor) + Float(nExLn) - 0.000001f)
+				nH = Ceil(Float(xEy1) + Float(xDy) + Float(nBor) - 0.000001f)
 			end
 
 			# the named-size verdict: paper, or the fill path
@@ -5016,8 +5017,8 @@ class stzDiagram from stzGraph
 						end
 						xRoute = xMr2
 					end
-					nW = Ceil(Float(xVMx[3]) + Float(xDx2) + Float(nBor2))
-					nH = Ceil(Float(xVMx[4]) + Float(xDy2) + Float(nBor2))
+					nW = Ceil(Float(xVMx[3]) + Float(xDx2) + Float(nBor2) - 0.000001f)
+					nH = Ceil(Float(xVMx[4]) + Float(xDy2) + Float(nBor2) - 0.000001f)
 				end
 			end
 

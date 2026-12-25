@@ -1,0 +1,217 @@
+#---------------------------------------------------------------------------#
+#  STZTREECANVAS -- a HIERARCHY, laid out and drawn. No external binary.    #
+#---------------------------------------------------------------------------#
+#
+#     oC = StzTreeCanvasQ([
+#             [ "ceo",  "Chief Executive", "" ],
+#             [ "cto",  "CTO",             "ceo" ],
+#             [ "cfo",  "CFO",             "ceo" ],
+#             [ "dev",  "Engineering",     "cto" ]
+#          ], [ :Font = oFont ])
+#     oC.ToPNG("org.png")   oC.ToSVG()
+#
+# This is a TREE canvas, not an org-chart canvas -- org charts are its
+# first tenant, the way glyphs were the texture atlas's. Any parent/child
+# structure (a file tree, a taxonomy, a decision tree) is the same shape.
+#
+# WHY IT EXISTS: the diagram family reaches SVG by shelling out to an
+# external dot.exe. Graph LAYOUT is a deep specialty and stays there --
+# but a TREE does not need it. Laying a hierarchy out is a page of
+# arithmetic, and doing it here means an org chart needs no external
+# binary at all, and gains the PNG tier that rasterizing dot's SVG could
+# never have given us (this plane has no SVG parser).
+#
+# The layout is the classic tidy-tree pass, done ITERATIVELY: leaves take
+# consecutive slots left to right, and every parent centres over its
+# children. Iterative on purpose -- a recursive version would be shorter
+# and would put a caller's own deep hierarchy at the mercy of the
+# interpreter's stack.
+#
+# Nodes: [ id, label, parentId ] -- a parentId that is "" (or names
+# nothing) makes a root, and several roots simply stand side by side.
+
+func StzTreeCanvasQ(pxNodes, pxOptions)
+	return _StzTreeRender(pxNodes, pxOptions)
+end
+func _StzTreeRender(pxNodes, pxOptions)
+	if not IsList(pxNodes) or Len(pxNodes) = 0
+		StzRaise("stzTreeCanvas: there is no hierarchy to draw.")
+	end
+	nN = Len(pxNodes)
+
+	oFont  = _StzPlotOpt(pxOptions, "font", "")
+	nNodeW = _StzPlotOpt(pxOptions, "nodewidth", 168)
+	nNodeH = _StzPlotOpt(pxOptions, "nodeheight", 54)
+	nHGap  = _StzPlotOpt(pxOptions, "hgap", 26)
+	nVGap  = _StzPlotOpt(pxOptions, "vgap", 52)
+	nMarg  = _StzPlotOpt(pxOptions, "margin", 40)
+	tBg    = _StzPlotOpt(pxOptions, "background", "#0e1016")
+	tNode  = _StzPlotOpt(pxOptions, "nodecolor", "#243050")
+	tEdge  = _StzPlotOpt(pxOptions, "nodeborder", "#5a9ee6")
+	tLine  = _StzPlotOpt(pxOptions, "linecolor", "#5c6880")
+	tText  = _StzPlotOpt(pxOptions, "textcolor", "#e6ebf5")
+	tTitle = _StzPlotOpt(pxOptions, "title", "")
+	nFontSz= _StzPlotOpt(pxOptions, "fontsize", 15)
+
+	# --- index the ids, then the parent of each node
+	xIds = []
+	vLabels = []
+	for i = 1 to nN
+		xIds + (String(pxNodes[i][1]))
+		if Len(pxNodes[i]) >= 2 and not StzIsTrue(StzIsNullValue(pxNodes[i][2])) and String(pxNodes[i][2]) != ""
+			vLabels + (String(pxNodes[i][2]))
+		else
+			vLabels + (String(pxNodes[i][1]))
+		end
+	end
+
+	xParent = []
+	xRoots = []
+	for i = 1 to nN
+		nP = 0
+		if Len(pxNodes[i]) >= 3 and not StzIsTrue(StzIsNullValue(pxNodes[i][3]))
+			tP = String(pxNodes[i][3])
+			if tP != ""
+				for j = 1 to nN
+					if xIds[j] = tP and j != i
+						nP = j
+						exit
+					end
+				end
+			end
+		end
+		xParent + nP
+		if nP = 0
+			xRoots + i
+		end
+	end
+	if Len(xRoots) = 0
+		StzRaise("stzTreeCanvas: every node names a parent -- that is a " +
+			"cycle, not a tree.")
+	end
+
+	# --- children, in the order the nodes were given
+	xKids = []
+	for i = 1 to nN
+		xKids + []
+	end
+	for i = 1 to nN
+		if xParent[i] > 0
+			xKids[xParent[i]] + i
+		end
+	end
+
+	# --- pre-order, left to right, without recursion
+	xOrder = []
+	xStack = []
+	for i = Len(xRoots) to 1 step -1
+		xStack + xRoots[i]
+	end
+	while Len(xStack) > 0
+		xN = xStack[Len(xStack)]
+		Del(xStack, Len(xStack))
+		xOrder + xN
+		xK = xKids[xN]
+		for k = Len(xK) to 1 step -1
+			xStack + xK[k]
+		end
+	end
+
+	# --- depth, and the slot each node sits in
+	xDepth = []
+	xSlot = []
+	for i = 1 to nN
+		xDepth + 0
+		xSlot + 0
+	end
+	nLeaf = 0
+	nOrd = Len(xOrder)
+	for i = 1 to nOrd
+		xN = xOrder[i]
+		if xParent[xN] > 0
+			xDepth[xN] = xDepth[xParent[xN]] + 1
+		end
+		if Len(xKids[xN]) = 0
+			xSlot[xN] = nLeaf
+			nLeaf++
+		end
+	end
+	# parents centre over their children: REVERSE pre-order visits every
+	# child before its parent, which is the whole reason to walk it that way
+	for i = nOrd to 1 step -1
+		xN = xOrder[i]
+		xK = xKids[xN]
+		if Len(xK) > 0
+			xSlot[xN] = (Float(xSlot[xK[1]]) + Float(xSlot[xK[Len(xK)]])) / 2.0f
+		end
+	end
+
+	# --- the canvas, sized to what the layout actually needs
+	nMaxSlot = 0
+	nMaxDepth = 0
+	for i = 1 to nN
+		if Float(xSlot[i]) > Float(nMaxSlot)   nMaxSlot = xSlot[i]  end
+		if xDepth[i] > nMaxDepth nMaxDepth = xDepth[i] end
+	end
+	nTop = nMarg
+	if tTitle != ""  nTop = Float(nMarg) + 46.0f  end
+	nW = _StzPlotOpt(pxOptions, "width",
+		(Float(nMarg) * 2.0f + (Float(nMaxSlot) * (Float(nNodeW) + Float(nHGap)))) + Float(nNodeW))
+	nH = _StzPlotOpt(pxOptions, "height",
+		(Float(nTop) + Float(nMarg) + (Float(nMaxDepth) * Float(nNodeH + nVGap))) + Float(nNodeH))
+
+	oCanvas = new stzCanvas(nW, nH)
+	oCanvas.SetBackground(tBg)
+	if tTitle != "" and IsObject(oFont)
+		oCanvas.SetFont(oFont, 26)
+		oCanvas.AddTextQ(tTitle, nMarg, Float(nMarg) + 22.0f).ColorQ(tText)
+	end
+
+	# --- the connectors FIRST, so boxes sit on top of them
+	for i = 1 to nN
+		nP = xParent[i]
+		if nP = 0
+			loop
+		end
+		nPx = Float(nMarg) + (Float(xSlot[nP]) * (Float(nNodeW) + Float(nHGap))) + Float(nNodeW) / 2.0f
+		nPy = Float(nTop) + (Float(xDepth[nP]) * Float(nNodeH + nVGap)) + Float(nNodeH)
+		nCx = Float(nMarg) + (Float(xSlot[i]) * (Float(nNodeW) + Float(nHGap))) + Float(nNodeW) / 2.0f
+		nCy = Float(nTop) + (Float(xDepth[i]) * Float(nNodeH + nVGap))
+		nMid = Float(nPy) + (Float(nCy) - Float(nPy)) / 2.0f
+		# an orthogonal elbow reads as a reporting line; a diagonal does not
+		oCanvas.AddPolylineQ([ nPx, nPy, nPx, nMid,
+			nCx, nMid, nCx, nCy ]).StrokeQ(tLine, 2)
+	end
+
+	# --- the boxes and their labels
+	for i = 1 to nN
+		nX = Float(nMarg) + (Float(xSlot[i]) * (Float(nNodeW) + Float(nHGap)))
+		nY = Float(nTop) + (Float(xDepth[i]) * Float(nNodeH + nVGap))
+		oCanvas.AddRectQ(nX, nY, nNodeW, nNodeH)
+		   .FillQ(tNode).StrokeQ(tEdge, 2)
+		if IsObject(oFont)
+			oCanvas.SetFont(oFont, nFontSz)
+			xLb = _StzTreeFit(vLabels[i], oFont, nFontSz, Float(nNodeW) - 16.0f)
+			oCanvas.AddTextQ(xLb,
+				Float(nX) + (Float(nNodeW) - Float(oFont.WidthOf(xLb, nFontSz))) / 2.0f,
+				Float(nY) + Float(nNodeH) / 2.0f + Float(nFontSz) / 3.0f).ColorQ(tText)
+		end
+	end
+	return oCanvas
+end
+# Shorten a label until it fits its box, with an ellipsis to say so. A
+# label that silently overflows its box is a chart that lies about what
+# it contains.
+func _StzTreeFit(ptLabel, poFont, pnSize, pnMaxW)
+	tC = String(ptLabel)
+	if Float(poFont.WidthOf(tC, pnSize)) <= Float(pnMaxW)
+		return tC
+	end
+	while Len(tC) > 1
+		tC = Left(tC, Len(tC) - 1)
+		if Float(poFont.WidthOf(tC + "...", pnSize)) <= Float(pnMaxW)
+			return tC + "..."
+		end
+	end
+	return tC
+end

@@ -87,26 +87,26 @@ ok
 
     # graphics/ -- the declarative drawing surface (GR4,
     # SOFTANZA_GRAPHICS_PLAN.md). stzColor first: the others take colours.
-    load "graphics/stzColor.ring"
+    load "graphics/stzColor.haro"
     load "graphics/stzColorName.haro"     # the one colour distance and the nearest named colour of a caller's table (REQ-04)
-    load "graphics/stzFont.ring"
-    load "graphics/stzMesh.ring"
-    load "graphics/stzCanvas.ring"
+    load "graphics/stzFont.haro"
+    load "graphics/stzMesh.haro"
+    load "graphics/stzCanvas.haro"
     # graphviz's 24-shape node vocabulary, composed from canvas primitives
-    load "graphics/stzNodeShape.ring"
+    load "graphics/stzNodeShape.haro"
     # a theme is DATA: role steps resolved to hex, exportable to CSS/JSON/Ring
-    load "graphics/stzTheme.ring"
-    load "graphics/stzScene.ring"
-    load "graphics/stzPlotCanvas.ring"
-    load "graphics/stzTreeCanvas.ring"
-    load "graphics/stzMaterialMaker.ring"
+    load "graphics/stzTheme.haro"
+    load "graphics/stzScene.haro"
+    load "graphics/stzPlotCanvas.haro"
+    load "graphics/stzTreeCanvas.haro"
+    load "graphics/stzMaterialMaker.haro"
     # last: it takes a canvas or a scene, so both must already exist
     # a graph draws itself; needs stzCanvas above it
-    load "graphics/stzGraphCanvas.ring"
-    load "graphics/stzWindow.ring"
+    load "graphics/stzGraphCanvas.haro"
+    load "graphics/stzWindow.haro"
     # the frame graph: passes and resources as a graph. Uses stzGraph and
     # stzRuleReport at RUNTIME, so it may load before them.
-    load "graphics/stzFrameGraph.ring"
+    load "graphics/stzFrameGraph.haro"
 
     # gui/ -- the widget, layout and interaction layer (G1,
     # base/gui/SOFTANZA_GUI_PLAN.md). Loads AFTER graphics because a panel
@@ -161,7 +161,7 @@ ok
 
     # the material graph: a material AS a graph, emitting the material
     # language. Same runtime-only dependency on stzGraph and stzRuleReport.
-    load "graphics/stzMaterialGraph.ring"
+    load "graphics/stzMaterialGraph.haro"
     load "number/stzPolynomial.ring"
     load "number/stzMathFunction.haro"
     load "number/stzExactMatrix.haro"
