@@ -185,3 +185,14 @@ key was empty and is now read); revision 2 of that guard holds the new one, read
 this section lacks the three names: `tools/names_check.haro` says so.
 
 Evidence: `guard/results/crypto-es384.txt`.
+
+### The corner fit in stz_image (c857ca2e3, 2026-12-25)
+
+Part 4a takes stz_image as of the commit that adds this section, not of c857ca2e3 itself. c857ca2e3 brought the corner
+fit (`image/src/codefit.rs`) and the fix for a picture that made `Codes()` write past a buffer
+(HARNESS-CODES-WHOLEPICTURE-01), in the Zig and the Rust together, with no new name. Compared over 1,849 pictures, five
+differed in a corner's last bits, because the Rust fit took its distances from the C runtime's `hypot`; it now takes
+them from `stz_zmath::hypot`, the Zig's function, and every picture gives the same answer on both. `image_guard.haro`
+has 515 assertions since that commit: 515 of 515 on the Rust.
+
+Evidence: `guard/results/image-c857ca2e3.txt`.

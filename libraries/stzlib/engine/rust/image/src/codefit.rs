@@ -335,7 +335,7 @@ pub fn fit(gray: &[u8], w: usize, h: usize, n: usize, bits: &[u8], start: &[f64;
     let sq = Squares { bits, n };
     let mut round = 0.0f64;
     for k in 0..4 {
-        round += (c[2 * k] - c[(2 * k + 2) % 8]).hypot(c[2 * k + 1] - c[(2 * k + 3) % 8]);
+        round += stz_zmath::hypot(c[2 * k] - c[(2 * k + 2) % 8], c[2 * k + 1] - c[(2 * k + 3) % 8]);
     }
     let module = round / 4.0 / f64_of(n);
     if module.is_nan() || module <= 1.0 {
@@ -400,7 +400,7 @@ pub fn fit(gray: &[u8], w: usize, h: usize, n: usize, bits: &[u8], start: &[f64;
             }
             now[2 * k] = q[0];
             now[2 * k + 1] = q[1];
-            let far = (q[0] - c[2 * k]).hypot(q[1] - c[2 * k + 1]);
+            let far = stz_zmath::hypot(q[0] - c[2 * k], q[1] - c[2 * k + 1]);
             if far.is_nan() {
                 return None;
             }

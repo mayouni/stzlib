@@ -1452,6 +1452,50 @@ pub fn cbrt(x: f64) -> f64 {
     t + t * q
 }
 
+/// The spacing between x and its neighbour one bit away (std.math.floatEpsAt).
+fn eps_at(x: f64) -> f64 {
+    (x - f64::from_bits(x.to_bits() ^ 1)).abs()
+}
+
+/// hypotFused of hypot.zig: the f64 form, with fused multiply-adds.
+fn hypot_fused(x: f64, y: f64) -> f64 {
+    let r = x.mul_add(x, y * y).sqrt();
+    let rr = r * r;
+    let xx = x * x;
+    let z = (-y).mul_add(y, rr - xx) + r.mul_add(r, -rr) - x.mul_add(x, -xx);
+    r - z / (2.0 * r)
+}
+
+/// std.math.hypot on two f64 (hypot.zig), added 2026-12-25 for image's corner fit: sqrt(x^2 + y^2) without needless
+/// overflow or underflow. Rust's `f64::hypot` is the C runtime's, which may differ in the last bit.
+pub fn hypot(x: f64, y: f64) -> f64 {
+    let lower = f64::MIN_POSITIVE.sqrt();
+    let upper = (f64::MAX / 2.0).sqrt();
+    let incre = (f64::EPSILON / 2.0).sqrt();
+    let scale = eps_at(incre);
+    if x.is_infinite() || y.is_infinite() {
+        return f64::INFINITY;
+    }
+    if x.is_nan() || y.is_nan() {
+        return f64::NAN;
+    }
+    let mut major = x.abs();
+    let mut minor = y.abs();
+    if minor > major {
+        std::mem::swap(&mut major, &mut minor);
+    }
+    if major * incre >= minor {
+        return major;
+    }
+    if major > upper {
+        return hypot_fused(major * scale, minor * scale) / scale;
+    }
+    if minor < lower {
+        return hypot_fused(major / scale, minor / scale) * scale;
+    }
+    hypot_fused(major, minor)
+}
+
 /// The functions as methods, named apart from the standard library's (an inherent method wins over a trait's of the
 /// same name): `x.zsin()` where the Zig writes `@sin(x)`, `y.zatan2(x)` for `math.atan2(y, x)`.
 pub trait ZigMath {
@@ -1641,6 +1685,7 @@ mod tests {
         check1("acos", acos, Some(f64::acos), vectors::ACOS);
         check1("log10", log10, Some(f64::log10), vectors::LOG10);
         check1("cbrt", cbrt, Some(f64::cbrt), vectors::CBRT);
+        check2("hypot", hypot, f64::hypot, vectors::HYPOT);
     }
 
     #[test]

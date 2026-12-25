@@ -1,0 +1,24 @@
+stz_image at stzlib c857ca2e3 (a QR's corners fitted to a fraction of a pixel; HARNESS-CODES-WHOLEPICTURE-01), 2026-12-25
+
+Zig  stz_image.dll 427c1afcb17d42a8 (main of that day, Haro's build tool)
+Rust stz_image.dll d00f345f33fe77ba (with the exact hypot below; a second build from the committed files gives the same bytes)
+
+names_check.haro: 3,202 names, 0 the Rust does not have.
+The crate's tests: 14 of 14 (one ignored). stz_zmath's: 4 of 4.
+
+image_guard.haro (515 assertions):
+  Rust  515 of 515
+  Zig   466; the 49 are the ones its first run recorded (bad arguments it answers rather than refuses, and three limits)
+  "three finder patterns 700 pixels apart: no code, and the process goes on" passes on both.
+
+Every code of 1,849 pictures (the code sets, seven oracle pictures): 1,630 codes, 763 of them QR; kind, text, corners,
+error and borders written in full.
+  First build (c857ca2e3 as it stands): 5 pictures differ, by 3.6e-15 of a pixel at most.
+  Cause: the Rust called f64::hypot (the C runtime); the Zig calls std.math.hypot, whose last bit can differ.
+  Fix: stz_zmath::hypot, the Zig's function, checked on 600 answers printed by Zig 0.15.2 (Rust's own differs on 77).
+  After it: the two outputs are the same file, byte for byte.
+
+The library's image programs, on two engine folders that differ in stz_image alone, the same on both:
+  tie 47, codes_corners 28, difference 27, color 44, core 47, ops 29, geom 29, orientation 49, tiff 41, webp 10: all pass
+  quality: 32 pass, then it stops on both in the library, base/faculty/stzParcel.haro line 37: a text added to a number
+geom and quality need STZ_MODELS_DIR. The other image programs (search, vision, describe, the large code sets) were not run.
