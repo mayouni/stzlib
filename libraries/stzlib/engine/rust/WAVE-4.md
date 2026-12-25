@@ -193,6 +193,10 @@ this section lacks the three names: `tools/names_check.haro` says so.
 
 Evidence: `guard/results/crypto-es384.txt`.
 
+**Staged and checked, 2026-12-25** (2fc68d6d339bf89b, haro 0.96): the same bytes this desk had tested, 309 of 309 and
+51 of 51, and of 62 library programs none is worse than on the shared engine; four that stop there pass whole. It may be
+shared, on the Principal's word. It replaces a Zig stz_crypto, so it is the first group of part 4a to switch.
+
 ### The corner fit in stz_image (c857ca2e3, 2026-12-25)
 
 Part 4a takes stz_image as of the commit that adds this section, not of c857ca2e3 itself. c857ca2e3 brought the corner
