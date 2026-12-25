@@ -315,6 +315,13 @@ class stzLLMFunction from stzObject
 		@nMaxCalls = pxMaxCalls
 		return this
 	end
+	# Returns the most model calls the function may spend, as Budget set it.
+	#
+	#   returns    a number; 0 before Budget
+	#   see        Budget, CallsMade
+	def BudgetLimit
+		return @nMaxCalls
+	end
 	# Sets how many further attempts follow a refused reply.
 	#
 	#   pxN        the number of retries

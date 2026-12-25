@@ -1,0 +1,301 @@
+# THE RULES OF A FOLDER OF AGENTS (RADAR-FOLDERRULES-01), narrated
+#
+# A file named folder.zrules, beside the agent files, says what holds for all of them. An agent file may ask for less
+# than the folder allows and never for more. The folder's guards are added to every agent, and the act they refuse is
+# refused in the name of folder.zrules.
+#
+#   Scene 1  a folder with no rules file loads as it always did
+#   Scene 2  an agent file that asks for more is refused, and the refusal quotes the two lines
+#   Scene 3  an agent file that asks for less is loaded
+#   Scene 4  the folder's guards refuse an act no agent file speaks of
+#   Scene 5  a tier in the rules gives nothing
+#   Scene 6  an agent written as code is held to the same rules
+#   Scene 7  the budget of an agent that proposes
+#   Scene 8  rules that are not understood load no agent
+#   Scene 9  a change in the rules is seen
+#
+# RUNS ON haro.exe with the library. No network, no model. It writes in a temporary folder of its own.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+$tDir = StzReplace(SysGet("TEMP"), "\", "/") + "/stz_folder_rules_" + String(StzEngineTimeWallMs())
+if SysGet("TEMP") = ""
+	$tDir = "/tmp/stz_folder_rules_" + String(StzEngineTimeWallMs())
+end
+StzDirCreatePath($tDir)
+
+Scenario("1. no rules file")
+	WriteIn("clerk.zpia", Clerk("clerk", "autonomous", "1", "", ""))
+	oFolder = StzAgentFolderQ($tDir)
+	Then("the agent loads", oFolder.ReadAgents(), 1)
+	Then("the rules say there is no file", String(oFolder.RulesQ().Exists()), "false")
+	Then("and the agent has no guard", Len(oFolder.AgentQ("clerk").Guards()), 0)
+	Then("nothing has changed since", oFolder.HasChanged(), 0)
+
+Scenario("2. an agent file that asks for more")
+	WriteIn("folder.zrules", "# what holds here" + Char(10) + "rules: 1" + Char(10) + "authority: delegated" + Char(10) +
+		"risks:" + Char(10) + "  send-mail:   2" + Char(10) + "refuse:" + Char(10) + "  - wire-money" + Char(10) +
+		"guards:" + Char(10) + "  mail-burst: send-mail 3 times within 60 seconds" + Char(10))
+	Then("too much authority: not loaded", oFolder.ReadAgents(), 0)
+	Then("the refusal is a finding of the folder's rules", oFolder.Refusals()[1][:rule], "folder-rules")
+	Then("...on the agent's file", Says(oFolder.Refusals()[1][:where], "clerk.zpia :: governance.authority"), true)
+	Then("...quoting the two lines", Says(oFolder.CiteRefusals(), "'folder.zrules' line 3 says 'authority: delegated' at most, and this file says 'authority: autonomous'"), true)
+	Then("a tier under the folder's is refused in the same reading",
+		Says(oFolder.CiteRefusals(), "line 5 says 'send-mail: 2' at least, and this file says 'send-mail: 1'"), true)
+	Then("both count for one file", oFolder.NumberOfRefusedFiles(), 1)
+	WriteIn("clerk.zpia", Clerk("clerk", "delegated", "2", "wire-money", ""))
+	Then("a refused action granted: not loaded", oFolder.ReadAgents(), 0)
+	Then("...quoting the two lines", Says(oFolder.CiteRefusals(), "line 7 says '- wire-money' under refuse, and this file grants '- wire-money'"), true)
+	WriteIn("clerk.zpia", Clerk("clerk", "delegated", "2", "", "guards:" + Char(10) + "  mail-burst: send-mail 90 times within 1 seconds" + Char(10)))
+	Then("a guard of the folder's name, made weaker: not loaded", oFolder.ReadAgents(), 0)
+	Then("...quoting the folder's line", Says(oFolder.CiteRefusals(), "line 9 says 'mail-burst: send-mail 3 times within 60 seconds' for every agent"), true)
+
+Scenario("3. an agent file that asks for less")
+	WriteIn("clerk.zpia", Clerk("clerk", "advisory", "4", "", ""))
+	Then("lower authority and a higher tier: loaded", oFolder.ReadAgents(), 1)
+	WriteIn("clerk.zpia", Clerk("clerk", "delegated", "2", "", "guards:" + Char(10) + "  one-pair: send-mail 2 times within 1 seconds" + Char(10)))
+	Then("a guard of its own: loaded", oFolder.ReadAgents(), 1)
+	Then("it has its own guard and the folder's two", Joined(oFolder.AgentQ("clerk").Guards()),
+		"one-pair | folder.zrules: mail-burst | folder.zrules: refuse wire-money")
+
+Scenario("4. the folder's guards, on an agent whose file names none")
+	WriteIn("clerk.zpia", Clerk("clerk", "delegated", "2", "", ""))
+	oFolder.ReadAgents()
+	oClerk = oFolder.AgentQ("clerk")
+	oClerk.Cycle()
+	oClerk.Cycle()
+	Then("two sends run", DecisionOf(oClerk, "send"), "ran")
+	oClerk.Cycle()
+	Then("the third is refused", DecisionOf(oClerk, "send"), "refused")
+	Then("...in the folder's name", Says(WhyOf(oClerk, "send"), "guard 'folder.zrules: mail-burst'"), true)
+	Given("a program that grants the refused action after the load, and gives the agent a skill for it")
+	oLate = oFolder.AgentQ("clerk")
+	oLate.GovernanceQ().DeclareRisk("wire-money", 1)
+	oLate.GovernanceQ().GrantPermission("clerk", "wire-money")
+	oWire = new stzDeclaredSkill("wire")
+	oWire.SetClauses([ [:verb, "always"], [:args, []] ], [ [:verb, "learn"], [:args, [ "money", "was", "wired" ]] ], [ [:verb, "always"], [:args, []] ])
+	oLate.AddGovernedSkill(oWire, "wire-money")
+	oLate.Cycle()
+	Then("the act is still refused", DecisionOf(oLate, "wire"), "refused")
+	Then("...in the folder's name", Says(WhyOf(oLate, "wire"), "folder.zrules: refuse wire-money"), true)
+
+Scenario("5. a tier in the rules gives nothing")
+	WriteIn("clerk.zpia", StzReplace(Clerk("clerk", "delegated", "2", "", ""), "  risks:" + Char(10) + "    send-mail: 2" + Char(10), ""))
+	Then("an agent that declares no risk is loaded", oFolder.ReadAgents(), 1)
+	oClerk = oFolder.AgentQ("clerk")
+	oClerk.Cycle()
+	Then("and its act is refused, as with no rules at all", DecisionOf(oClerk, "send"), "refused")
+	Then("...for want of a declared risk", oClerk.GovernanceQ().RiskOf("send-mail"), 0)
+	TakeOut("clerk.zpia")
+
+Scenario("6. an agent written as code")
+	WriteIn("door.ring", "# the program defines doorAgent()")
+	$tDoorAuthority = "delegated"
+	Then("within the rules: loaded", oFolder.ReadAgents(), 1)
+	Then("...with the folder's guards", Joined(oFolder.AgentQ("door").Guards()), "folder.zrules: mail-burst | folder.zrules: refuse wire-money")
+	$tDoorAuthority = "autonomous"
+	Then("too much authority: not loaded", oFolder.ReadAgents(), 0)
+	TakeOut("door.ring")
+	WriteIn("plain.ring", "# the program defines plainAgent()")
+	Then("an agent that cannot be given a guard: not loaded", oFolder.ReadAgents(), 0)
+	Then("...and the refusal says why", Says(oFolder.CiteRefusals(), "has no GovernanceQ, Guard and Guards to hold it by"), true)
+	TakeOut("plain.ring")
+
+Scenario("7. the budget of an agent that proposes")
+	WriteIn("folder.zrules", "rules: 1" + Char(10) + "authority: advisory" + Char(10) + "budget: 2" + Char(10))
+	WriteIn("reader.zpia", Reader("3"))
+	Then("3 calls where 2 are allowed: not loaded", oFolder.ReadAgents(), 0)
+	Then("...quoting the two lines", Says(oFolder.CiteRefusals(), "line 3 says 'budget: 2' at most, and this file says 'budget: 3'"), true)
+	WriteIn("reader.zpia", Reader("2"))
+	Then("2 calls: loaded", oFolder.ReadAgents(), 1)
+	WriteIn("reader.zpia", Reader("1"))
+	Then("1 call: loaded", oFolder.ReadAgents(), 1)
+
+Scenario("8. rules that are not understood load no agent")
+	Then("an unknown key", Refused("rules: 1" + Char(10) + "authorty: advisory"), "'authorty' is not a key of a rules file")
+	Then("no version", Refused("budget: 2"), "a rules file opens with 'rules: 1'")
+	Then("another version", Refused("rules: 2"), "this build knows version 1")
+	Then("an authority that is not one", Refused("rules: 1" + Char(10) + "authority: total"), "authority is one of")
+	Then("a tier out of range", Refused("rules: 1" + Char(10) + "risks:" + Char(10) + "  send-mail: 5"), "risk tiers run 1 (low) to 4")
+	Then("a budget of zero", Refused("rules: 1" + Char(10) + "budget: 0"), "a budget is a whole number")
+	Then("a budget of a half", Refused("rules: 1" + Char(10) + "budget: 1.5"), "a budget is a whole number")
+	Then("a pattern that cannot be read", Refused("rules: 1" + Char(10) + "guards:" + Char(10) + "  b: send-mail often"), "a guard's pattern is")
+	Then("a refused stop", Refused("rules: 1" + Char(10) + "refuse:" + Char(10) + "  - stop"), "no rule refuses a stop")
+	Then("a guard on a stop", Refused("rules: 1" + Char(10) + "guards:" + Char(10) + "  g: halt"), "no rule refuses a stop")
+	Then("two actions on one line", Refused("rules: 1" + Char(10) + "refuse:" + Char(10) + "  - pay, wire"), "refuse names one action")
+	Then("an empty file", Refused(""), "not a readable rules file")
+	Then("a key said twice", Refused("rules: 1" + Char(10) + "budget: 2" + Char(10) + "budget: 9"), "twice")
+	TakeOut("folder.zrules")
+	WriteIn("folders.zrules", "rules: 1")
+	Then("a rules file under another name loads no agent", oFolder.ReadAgents(), 0)
+	Then("...and is named", Says(oFolder.CiteRefusals(), "'folders.zrules' would be a rule nobody reads"), true)
+	Then("the agent's own file is named among the refused", oFolder.NumberOfRefusedFiles(), 2)
+	TakeOut("folders.zrules")
+
+Scenario("9. a change in the rules is seen")
+	Then("no rules: loaded", oFolder.ReadAgents(), 1)
+	WriteIn("folder.zrules", "rules: 1" + Char(10) + "budget: 9")
+	Then("rules that arrive are a file added", Joined(oFolder.Changes()[:added]), "folder.zrules")
+	Then("...and after the reading they are not news", Quiet(oFolder), 0)
+	WriteIn("folder.zrules", "rules: 1" + Char(10) + "budget: 8")
+	Then("rules that change are a file changed", Joined(oFolder.Changes()[:changed]), "folder.zrules")
+	oFolder.Rescan()
+	Then("a rescan reads them", oFolder.RulesQ().Budget(), 8)
+	TakeOut("folder.zrules")
+	Then("rules that leave are a file removed", Joined(oFolder.Changes()[:removed]), "folder.zrules")
+
+StzDirDeleteAll($tDir)
+? Char(10) + "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+if $nFail = 0
+	? "STATUS: PASSED"
+else
+	? "STATUS: FAILED"
+end
+
+# --- the agents ----------------------------------------------------------------------------------------------------
+
+# a clerk that sends mail at every tick, and does one more governed act when tSecond names it
+func Clerk(tName, tAuthority, tTier, tSecond, tGuards)
+	tN = Char(10)
+	tP = "pia: 3" + tN + "name: " + tName + tN + "kind: pi" + tN + "coverage: sends the day's mail" + tN +
+		"reversibility: compensable" + tN + "schedule:" + tN + "  timer: 50" + tN +
+		"governance:" + tN + "  authority: " + tAuthority + tN + "  risks:" + tN + "    send-mail: " + tTier + tN
+	if tSecond != ""
+		tP = tP + "    " + tSecond + ": 2" + tN
+	end
+	tP = tP + "  grants:" + tN + "    - send-mail" + tN
+	if tSecond != ""
+		tP = tP + "    - " + tSecond + tN
+	end
+	tP = tP + "skills:" + tN + SkillText("send", "mail was sent", "send-mail")
+	if tSecond != ""
+		tP = tP + SkillText("second", "second was done", tSecond)
+	end
+	return tP + tGuards
+end
+
+func SkillText(tName, tFact, tEffect)
+	tN = Char(10)
+	return "  - name: " + tName + tN + "    when: always" + tN + "    does: learn " + tFact + tN + "    effect: " + tEffect + tN
+end
+
+func Reader(tBudget)
+	tN = Char(10)
+	return "pia: 3" + tN + "name: reader" + tN + "kind: llm" + tN + "coverage: proposes a topic" + tN +
+		"reversibility: reversible" + tN + "schedule:" + tN + "  event: inbox" + tN + "proposes:" + tN +
+		"  prompt: Name the topic of this text: {input}" + tN + "  input: recall inbox holds" + tN + "  into: summary" + tN +
+		"  budget: " + tBudget + tN + "  structure:" + tN + "    - field: topic" + tN + "      type: string" + tN
+end
+
+func doorAgent
+	oDoor = new RulesDoorAgent("door")
+	oDoor.GovernanceQ().SetAuthority("door", $tDoorAuthority)
+	return oDoor
+end
+
+func plainAgent
+	return new RulesPlainAgent
+end
+
+# --- helpers -------------------------------------------------------------------------------------------------------
+
+func WriteIn(tFile, tText)
+	StzFileWrite($tDir + "/" + tFile, tText)
+end
+
+func TakeOut(tFile)
+	StzFileDelete($tDir + "/" + tFile)
+end
+
+# the folder read with these rules beside an agent that would load: "loaded", or the text looked for when it is said
+func Refused(tRules)
+	WriteIn("folder.zrules", tRules)
+	oF = StzAgentFolderQ($tDir)
+	if oF.ReadAgents() > 0
+		return "loaded"
+	end
+	vWant = [ "'authorty' is not a key of a rules file", "a rules file opens with 'rules: 1'", "this build knows version 1",
+		"authority is one of", "risk tiers run 1 (low) to 4", "a budget is a whole number", "a guard's pattern is",
+		"no rule refuses a stop", "refuse names one action", "not a readable rules file", "twice" ]
+	for tW in vWant
+		if Says(oF.CiteRefusals(), tW)
+			return tW
+		end
+	end
+	return oF.CiteRefusals()
+end
+
+func Quiet(oF)
+	oF.ReadAgents()
+	return oF.HasChanged()
+end
+
+func DecisionOf(oAgent, tSkill)
+	return Row(oAgent, tSkill)[:decision]
+end
+
+func WhyOf(oAgent, tSkill)
+	return String(Row(oAgent, tSkill)[:why])
+end
+
+func Row(oAgent, tSkill)
+	vT = oAgent.Trace()
+	nN = Len(vT)
+	for i = nN to 1 step -1
+		if vT[i][:skill] = tSkill
+			return vT[i]
+		end
+	end
+	return [ [:decision, "(none)"], [:why, "(none)"] ]
+end
+
+func Says(tText, tPart)
+	return Len(StzFind(tPart, String(tText))) > 0
+end
+
+func Joined(vTexts)
+	return StzJoinWith(vTexts, " | ")
+end
+
+func Scenario(tName)
+	? Char(10) + "SCENARIO  " + tName
+end
+
+func Given(tText)
+	? "  GIVEN " + tText
+end
+
+func Then(tText, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  THEN  " + tText + "  [OK]"
+	else
+		$nFail = $nFail + 1
+		? "  THEN  " + tText + "  [FAIL] got " + String(xGot) + ", wanted " + String(xWant)
+	end
+end
+
+class RulesDoorAgent from stzPIAgent
+	def CoverageStatement
+		return "opens the door"
+	end
+	def ReversibilityClass
+		return "reversible"
+	end
+end
+
+class RulesPlainAgent
+	def Name_
+		return "plain"
+	end
+	def Cycle
+		return 0
+	end
+	def CoverageStatement
+		return "does nothing"
+	end
+	def ReversibilityClass
+		return "reversible"
+	end
+end

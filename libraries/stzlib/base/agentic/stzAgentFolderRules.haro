@@ -1,0 +1,535 @@
+# stzAgentFolderRules -- the rules of a folder of agents (RADAR-FOLDERRULES-01, adapted from Cohere's North Code)
+#
+# An agent file names its own authority, risks, guards and budget. One file beside the agents, folder.zrules, says what
+# holds for all of them:
+#
+#   rules: 1
+#   authority: delegated          the most an agent of this folder may be given
+#   risks:
+#     send-mail: 3                the lowest tier an agent file may give this action
+#   refuse:
+#     - wire-money                an action no agent of this folder takes
+#   guards:
+#     mail-burst: send-mail 4 times within 60 seconds
+#   budget: 2                     the most model calls an agent that proposes may declare
+#
+# An agent file may ask for less than the folder allows, and never for more: a file that asks for more is refused at
+# load, and the refusal quotes the two lines. The folder's guards, and one guard for each refused action, are ADDED to
+# every agent, so no agent file can leave one out; the act they refuse is refused in the name of folder.zrules.
+#
+# What this file never does is give. A tier here does not declare a risk for an agent that declared none: such an act is
+# refused by governance today, and stays refused. A rules file that is not understood loads no agent at all, and so does
+# a rules file under another name, since a rule nobody reads would look like a rule that holds.
+#
+# It binds the FILES of the folder. The program that loads the folder is above it: code that changes an agent's
+# governance after the load is the application's own act.
+
+# Returns the name of the file that holds a folder's rules.
+#
+#   returns    the text folder.zrules
+#   see        StzAgentFolderRulesIn
+func StzAgentFolderRulesFile
+	return "folder.zrules"
+end
+
+# Returns the names a rules file may use at its top level.
+#
+#   returns    a list of texts
+#   see        stzAgentFolderRules
+func StzAgentFolderRulesKeys
+	return [ "rules", "note", "authority", "risks", "refuse", "guards", "budget" ]
+end
+
+# Reads the rules of a folder of agents; a folder with no rules file gives rules that ask for nothing.
+#
+#   ptFolder   the folder that holds the agent files
+#   returns    a stzAgentFolderRules; IsValid is false when the file is not understood or bears another name
+#   see        stzAgentFolder.RulesQ
+func StzAgentFolderRulesIn(ptFolder)
+	oRules = new stzAgentFolderRules("", "")
+	vFiles = StzListFiles(ptFolder)
+	nFiles = Len(vFiles)
+	bThere = false
+	tStray = ""
+	for nF = 1 to nFiles
+		tFile = String(vFiles[nF])
+		if tFile = StzAgentFolderRulesFile()
+			bThere = true
+		elseif Right(StzLower(tFile), 7) = ".zrules"
+			tStray = tFile
+		end
+	end
+	if bThere
+		oRules = new stzAgentFolderRules(StzFileRead(ptFolder + "/" + StzAgentFolderRulesFile()), StzAgentFolderRulesFile())
+	end
+	if tStray != ""
+		oRules.AddFinding(tStray, "the rules of a folder are read from '" + StzAgentFolderRulesFile() +
+			"', in that spelling; '" + tStray + "' would be a rule nobody reads.")
+	end
+	return oRules
+end
+
+# Holds the rules that bind every agent of a folder: what an agent file may ask for at most, and the guards each agent is given.
+#
+# The text is judged when the object is built, and what is wrong in it becomes a finding. ApplyTo
+# holds one agent to the rules: it answers the findings that refuse the agent, or gives it the
+# folder's guards and answers an empty list.
+#
+#   receiver   o1 = new stzAgentFolderRules("rules: 1" + Char(10) + "authority: delegated" + Char(10) + "budget: 2", "folder.zrules")
+#   example    ? o1.IsValid()
+#              #--> true
+#              ? o1.Authority()
+#              #--> delegated
+#              ? o1.Budget()
+#              #--> 2
+#   see        stzAgentFolder, stzAgentDeclaration, stzGovernance
+class stzAgentFolderRules
+
+	@tText = ""
+	@tSource = ""
+	@vFindings = []
+	@tAuthority = ""
+	@vRisks = []         # [ action, tier ]
+	@vRefused = []       # actions
+	@vGuards = []        # [ name, pattern, detection ]
+	@nBudget = 0         # 0 when the file sets none
+
+	# Reads and judges the text of a rules file.
+	#
+	#   ptText     the text of the file; "" for a folder with no rules
+	#   ptSource   the file's name, quoted in a refusal; "" when there is no file
+	#   returns    nothing; the object is built
+	#   see        IsValid, Findings
+	def init(ptText, ptSource)
+		@tText = String(ptText)
+		@tSource = String(ptSource)
+		if @tSource != ""
+			this._Judge()
+		end
+	end
+
+	# TRUE if the rules were understood whole; a folder with no rules file answers TRUE.
+	#
+	#   returns    true or false
+	#   see        Findings
+	def IsValid
+		return Len(@vFindings) = 0
+	end
+
+	# TRUE if there is a rules file.
+	#
+	#   returns    true or false
+	#   see        StzAgentFolderRulesIn
+	def Exists
+		return @tSource != ""
+	end
+
+	# Returns what is wrong in the rules file, in the library's finding shape.
+	#
+	#   returns    a list of rows [ :rule, :subject, :where, :severity, :message ]
+	#   see        IsValid
+	def Findings
+		return @vFindings
+	end
+
+	# Returns the SHA-256 of the rules file, so a change in it is seen.
+	#
+	#   returns    a text; "" when there is no rules file
+	#   see        stzAgentFolder.Changes
+	def Hash
+		if @tSource = ""
+			return ""
+		end
+		return StzEngineCryptoSha256(@tText)
+	end
+
+	# Returns the most authority an agent file of the folder may ask for.
+	#
+	#   returns    a text such as delegated; "" when the rules set none
+	#   see        Risks
+	def Authority
+		return @tAuthority
+	end
+
+	# Returns the lowest risk tier an agent file may give each action.
+	#
+	#   returns    a list of [ action, tier ]
+	#   see        Authority
+	def Risks
+		return @vRisks
+	end
+
+	# Returns the actions no agent of the folder takes.
+	#
+	#   returns    a list of texts
+	#   see        GuardLines
+	def RefusedActions
+		return @vRefused
+	end
+
+	# Returns the guards every agent of the folder is given.
+	#
+	#   returns    a list of [ name, pattern ], as the file writes them
+	#   see        RefusedActions, stzPIAgent.Guard
+	def GuardLines
+		vOut = []
+		nN = Len(@vGuards)
+		for nG = 1 to nN
+			Add(vOut, [ @vGuards[nG][1], @vGuards[nG][2] ])
+		end
+		return vOut
+	end
+
+	# Returns the most model calls an agent that proposes may declare.
+	#
+	#   returns    a number; 0 when the rules set none
+	#   see        stzLLMFunction.BudgetLimit
+	def Budget
+		return @nBudget
+	end
+
+	# Holds an agent to the rules: gives it the folder's guards, or answers why it is refused.
+	#
+	#   poAgent    the agent, as its file built it
+	#   ptFile     the agent's file, named in a refusal
+	#   returns    a list of findings; [ ] when the agent keeps to the rules, which then has the guards
+	#   note       an agent that is refused is given nothing
+	#   see        Findings, stzAgentFolder.ReadAgents
+	def ApplyTo(poAgent, ptFile)
+		vOut = []
+		if @tSource = ""
+			return vOut
+		end
+		tName = String(poAgent.Name_())
+		bProposer = IsMethod(poAgent, "propose")
+
+		if @nBudget > 0 and bProposer
+			nAsked = 0
+			if IsMethod(poAgent, "functionq")
+				if IsObject(poAgent.FunctionQ())
+					nAsked = poAgent.FunctionQ().BudgetLimit()
+				end
+			end
+			if nAsked = 0
+				Add(vOut, this._Refusal("proposes.budget", this._Quote("budget: ", String(@nBudget)) +
+					" at most, and this agent shows no budget to compare."))
+			elseif nAsked > @nBudget
+				Add(vOut, this._Refusal("proposes.budget", this._Quote("budget: ", String(@nBudget)) +
+					" at most, and this file says 'budget: " + String(nAsked) + "'."))
+			end
+		end
+
+		# a proposer takes no act of its own, so only its budget is held
+		if bProposer
+			return vOut
+		end
+
+		bActs = @tAuthority != "" or Len(@vRisks) > 0 or Len(@vRefused) > 0 or Len(@vGuards) > 0
+		if not bActs
+			return vOut
+		end
+		if not (IsMethod(poAgent, "governanceq") and IsMethod(poAgent, "guard") and IsMethod(poAgent, "guards"))
+			Add(vOut, this._Refusal("(the agent)", "'" + @tSource + "' holds this folder's agents to its rules, and this agent has no " +
+				"GovernanceQ, Guard and Guards to hold it by."))
+			return vOut
+		end
+
+		oGov = poAgent.GovernanceQ()
+		if @tAuthority != ""
+			tAsked = StzLower(String(oGov.AuthorityOf(tName)))
+			if this._Level(tAsked) > this._Level(@tAuthority)
+				Add(vOut, this._Refusal("governance.authority", this._Quote("authority: ", @tAuthority) +
+					" at most, and this file says 'authority: " + tAsked + "'."))
+			end
+		end
+		nRisks = Len(@vRisks)
+		for nR = 1 to nRisks
+			nAsked = oGov.RiskOf(@vRisks[nR][1])
+			# 0 is an action the agent declares no risk for: governance refuses it, and no tier is given here
+			if nAsked > 0 and nAsked < @vRisks[nR][2]
+				Add(vOut, this._Refusal("governance.risks." + @vRisks[nR][1],
+					this._Quote(@vRisks[nR][1] + ": ", String(@vRisks[nR][2])) + " at least, and this file says '" +
+					@vRisks[nR][1] + ": " + String(nAsked) + "'."))
+			end
+		end
+		nRefused = Len(@vRefused)
+		for nR = 1 to nRefused
+			if StzIsTrue(oGov.HasPermission(tName, @vRefused[nR]))
+				Add(vOut, this._Refusal("governance.grants", this._Quote("- ", @vRefused[nR]) +
+					" under refuse, and this file grants '- " + @vRefused[nR] + "'."))
+			end
+		end
+		vOwn = poAgent.Guards()
+		nOwn = Len(vOwn)
+		nGuards = Len(@vGuards)
+		for nO = 1 to nOwn
+			for nG = 1 to nGuards
+				if StzLower(String(vOwn[nO])) = @vGuards[nG][1]
+					Add(vOut, this._Refusal("guards." + @vGuards[nG][1], this._Quote(@vGuards[nG][1] + ": ", @vGuards[nG][2]) +
+						" for every agent, and this file names a guard '" + @vGuards[nG][1] +
+						"' of its own. The folder's guard holds already; give this one another name, or leave it out."))
+				end
+			end
+		end
+		if Len(vOut) > 0
+			return vOut
+		end
+
+		for nG = 1 to nGuards
+			poAgent.Guard(@vGuards[nG][3])
+		end
+		# an act of a refused action is refused when it is tried too, whatever granted it after the load
+		for nR = 1 to nRefused
+			poAgent.Guard(StzDetection(@tSource + ": refuse " + @vRefused[nR]).WhenKind(@vRefused[nR]))
+		end
+		return vOut
+	end
+
+	# Adds a finding, which makes the rules invalid.
+	#
+	#   ptWhere    the line or the file it is about
+	#   ptMessage  what is wrong, as a sentence
+	#   returns    nothing
+	#   see        Findings
+	def AddFinding(ptWhere, ptMessage)
+		Add(@vFindings, [ [:rule, "folder-rules-file"], [:subject, "agent-folder-rules"], [:where, ptWhere],
+		                  [:severity, :error], [:message, ptMessage] ])
+	end
+
+	#-- the private half -------------------------------------------------
+
+	def _Refusal(ptWhere, ptMessage)
+		return [ [:rule, "folder-rules"], [:subject, "agent-folder-rules"], [:where, ptWhere],
+		         [:severity, :error], [:message, ptMessage] ]
+	end
+
+	# "'folder.zrules' line 4 says 'budget: 2'"
+	def _Quote(ptKey, ptValue)
+		tWanted = StzLower(ptKey + ptValue)
+		vLines = StzSplit(StzReplace(@tText, Char(13), ""), Char(10))
+		nLines = Len(vLines)
+		tAt = ""
+		for nL = 1 to nLines
+			# the words of the line, one blank between them
+			if StzLower(this._OneBlank(vLines[nL])) = tWanted
+				tAt = " line " + String(nL)
+				exit
+			end
+		end
+		return "'" + @tSource + "'" + tAt + " says '" + ptKey + ptValue + "'"
+	end
+
+	def _OneBlank(ptLine)
+		tLine = ring_trim(StzReplace(ptLine, Char(9), " "))
+		while Len(StzFind("  ", tLine)) > 0
+			tLine = StzReplace(tLine, "  ", " ")
+		end
+		return tLine
+	end
+
+	def _Level(ptWord)
+		vWords = [ "advisory", "delegated", "autonomous", "emergencyoverride" ]
+		if ptWord = "emergency_override"
+			return 4
+		end
+		for nW = 1 to 4
+			if vWords[nW] = ptWord
+				return nW
+			end
+		end
+		return 0
+	end
+
+	def _Judge
+		vRead = _StzOutputParseMemo(@tText)
+		if not StzIsTrue(vRead[:ok])
+			this.AddFinding("(the whole file)", "this is not a readable rules file: " + String(vRead[:why]))
+			return
+		end
+		vDoc = vRead[:value]
+		vSeen = []
+		nKeys = Len(vDoc)
+		for nK = 1 to nKeys
+			tKey = StzLower(ring_trim(String(vDoc[nK][1])))
+			xValue = vDoc[nK][2]
+			if Find(StzAgentFolderRulesKeys(), tKey) = 0
+				this.AddFinding(tKey, "'" + tKey + "' is not a key of a rules file; the whole of it is " +
+					StzJoinWith(StzAgentFolderRulesKeys(), ", ") + ".")
+				loop
+			end
+			if Find(vSeen, tKey) > 0
+				this.AddFinding(tKey, "'" + tKey + "' is said twice; which one holds is not a thing to guess.")
+				loop
+			end
+			Add(vSeen, tKey)
+			switch tKey
+			case "rules"
+				if IsList(xValue) or ring_trim(String(xValue)) != "1"
+					this.AddFinding("rules", "this build knows version 1 of a rules file: 'rules: 1'.")
+				end
+			case "authority"
+				this._JudgeAuthority(xValue)
+			case "risks"
+				this._JudgeRisks(xValue)
+			case "refuse"
+				this._JudgeRefused(xValue)
+			case "guards"
+				this._JudgeGuards(xValue)
+			case "budget"
+				this._JudgeBudget(xValue)
+			end
+		end
+		if Find(vSeen, "rules") = 0
+			this.AddFinding("rules", "a rules file opens with 'rules: 1'.")
+		end
+	end
+
+	def _JudgeAuthority(pxValue)
+		tWord = ""
+		if not IsList(pxValue)
+			tWord = StzLower(ring_trim(String(pxValue)))
+		end
+		if this._Level(tWord) = 0
+			this.AddFinding("authority", "authority is one of advisory, delegated, autonomous, emergencyoverride.")
+			return
+		end
+		@tAuthority = tWord
+	end
+
+	def _JudgeRisks(pxValue)
+		if not this._IsBlock(pxValue)
+			this.AddFinding("risks", "risks is a block of '<action>: <tier 1..4>' lines.")
+			return
+		end
+		nN = Len(pxValue)
+		for nR = 1 to nN
+			tAction = StzLower(ring_trim(String(pxValue[nR][1])))
+			tTier = ring_trim(String(pxValue[nR][2]))
+			nTier = Find([ "1", "2", "3", "4" ], tTier)
+			if nTier = 0
+				this.AddFinding("risks." + tAction, "risk tiers run 1 (low) to 4 (critical); the file says '" + tTier + "'.")
+				loop
+			end
+			nHad = Len(@vRisks)
+			for nH = 1 to nHad
+				if @vRisks[nH][1] = tAction
+					this.AddFinding("risks." + tAction, "'" + tAction + "' is given two tiers.")
+				end
+			end
+			Add(@vRisks, [ tAction, nTier ])
+		end
+	end
+
+	def _JudgeRefused(pxValue)
+		vActions = pxValue
+		if not IsList(vActions)
+			vActions = [ String(pxValue) ]
+		end
+		nN = Len(vActions)
+		if nN = 0
+			this.AddFinding("refuse", "refuse is a list of '- <action>' lines.")
+		end
+		for nA = 1 to nN
+			if IsList(vActions[nA])
+				this.AddFinding("refuse", "refuse is a list of '- <action>' lines.")
+				loop
+			end
+			tAction = StzLower(ring_trim(String(vActions[nA])))
+			if tAction = "" or Len(StzFind(" ", tAction)) > 0 or Len(StzFind(",", tAction)) > 0
+				this.AddFinding("refuse", "refuse names one action on each '- <action>' line; the file says '" + tAction + "'.")
+				loop
+			end
+			if this._IsStop(tAction, "refuse")
+				loop
+			end
+			Add(@vRefused, tAction)
+		end
+	end
+
+	def _JudgeGuards(pxValue)
+		if not this._IsBlock(pxValue)
+			this.AddFinding("guards", "guards is a block of '<name>: <pattern>' lines.")
+			return
+		end
+		# the patterns are read by the reader of agent files, so the two files say a pattern in the same words
+		oReader = new stzAgentDeclaration("", "")
+		nN = Len(pxValue)
+		for nG = 1 to nN
+			tName = StzLower(ring_trim(String(pxValue[nG][1])))
+			tLine = ring_trim(String(pxValue[nG][2]))
+			nHad = Len(@vGuards)
+			for nH = 1 to nHad
+				if @vGuards[nH][1] = tName
+					this.AddFinding("guards." + tName, "two guards are named '" + tName + "'; the name says which guard refused an act.")
+				end
+			end
+			vRead = oReader._ReadGuard(@tSource + ": " + tName, tLine)
+			if vRead[:why] != ""
+				this.AddFinding("guards." + tName, vRead[:why])
+				loop
+			end
+			bStops = false
+			nActions = Len(vRead[:actions])
+			for nA = 1 to nActions
+				if this._IsStop(vRead[:actions][nA], "guards." + tName)
+					bStops = true
+				end
+			end
+			if not bStops
+				Add(@vGuards, [ tName, tLine, vRead[:detection] ])
+			end
+		end
+	end
+
+	def _JudgeBudget(pxValue)
+		tValue = ""
+		if not IsList(pxValue)
+			tValue = ring_trim(String(pxValue))
+		end
+		nChars = Len(tValue)
+		bWhole = nChars > 0 and nChars < 10
+		for nC = 1 to nChars
+			if tValue[nC] < "0" or tValue[nC] > "9"
+				bWhole = false
+			end
+		end
+		if bWhole
+			@nBudget = Integer(tValue)
+		end
+		if @nBudget < 1
+			this.AddFinding("budget", "a budget is a whole number of model calls, 1 or more; the file says '" + tValue + "'.")
+		end
+	end
+
+	# stopping is always allowed (StzStopActions), so no rule of a folder may stand in its way
+	def _IsStop(ptAction, ptWhere)
+		if StzIsTrue(StzIsStopAction(ptAction))
+			this.AddFinding(ptWhere, "'" + ptAction + "' stops a machine or an agent, and no rule refuses a stop.")
+			return true
+		end
+		return false
+	end
+
+	# a list of [ name, value ] pairs whose values are texts
+	def _IsBlock(pxValue)
+		if not IsList(pxValue)
+			return false
+		end
+		nN = Len(pxValue)
+		if nN = 0
+			return false
+		end
+		for nI = 1 to nN
+			if not IsList(pxValue[nI])
+				return false
+			end
+			if Len(pxValue[nI]) != 2
+				return false
+			end
+			if IsList(pxValue[nI][2])
+				return false
+			end
+		end
+		return true
+	end
+end
