@@ -106,6 +106,11 @@ pub fn do_request(
             set_error(format!("{m} failed: {reason}").as_bytes());
             -1
         }
+        // curlcore.zig's status and words for a body past its limit
+        Err(Fail::TooLarge) => {
+            set_error(b"response body exceeds output buffer");
+            -2
+        }
         Err(Fail::Sink) => {
             set_error(b"request failed");
             -1

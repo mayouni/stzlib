@@ -357,6 +357,7 @@ name = "stz_http"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_cbuild",
  "stz_histcore",
  "stz_seam",
  "stz_sha256",

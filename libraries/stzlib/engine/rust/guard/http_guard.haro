@@ -20,6 +20,7 @@
 #   8  the credential broker (no seal)
 #   9  the input rule, and the broker's seal, each case in a child process (http_refusal.haro)
 #   10 https (revision 2)
+#   11 an answer said to be encoded (revision 3)
 #
 # A body is answered whole: a 5,000,000-byte body is 5,000,000 bytes (the Zig bridge copies a body into 4 MiB and
 # answers -2 past it). Scenes 0 to 9 exercise no https; scene 10 (revision 2) does.
@@ -36,6 +37,12 @@
 # CURLE_PEER_FAILED_VERIFICATION, "SSL peer certificate or SSH remote key was not OK" in lib/strerror.c); `verifyssl=0`
 # turns VERIFYPEER and VERIFYHOST off and the exchange completes.
 #
+# REVISION 3 (stzlib-rust, 2026-12-25). WHAT CHANGED: scene 11 is added, and with it the count, the scene list and the
+# dispatcher; scenes 0 to 10 are untouched. WHY: HTTP-GZIP-01 -- both libraries read compressed answers now. The Zig's
+# libcurl had lost its zlib switch from stzlib 53cc9c61a to 39e662415, and the Rust read none. Expected values are
+# libcurl 8.24's, from lib/content_encoding.c and lib/strerror.c, read before either library ran under the scene. THE
+# SERVER needs the route /encoded/, which testserver.zig and its Rust twin have from this revision's commit on.
+#
 # THE LAW. This file and http_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
 # before either library ran under them; run unchanged against both, with the same stz_testsrv; never edited to pass.
 #
@@ -43,14 +50,14 @@
 #   STZ_HTTP_DLL=<library under test> STZ_TESTSRV_DLL=<a stz_testsrv library, the server> haro http_guard.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 245 -- 36 in scene 0, 31 in 1, 22 in 2, 24 in 3, 13 in 4, 20 in 5, 14 in 6, 25 in 7, 36 in 8,
-# 18 in 9, 6 in 10.
+# ASSERTION COUNT: 267 -- 36 in scene 0, 31 in 1, 22 in 2, 24 in 3, 13 in 4, 20 in 5, 14 in 6, 25 in 7, 36 in 8,
+# 18 in 9, 6 in 10, 22 in 11.
 
 load "doors.haro"
 
 $nPass = 0
 $nFail = 0
-$nExpected = 245
+$nExpected = 267
 $tDll = SysGet("STZ_HTTP_DLL")
 $tSrvDll = SysGet("STZ_TESTSRV_DLL")
 if $tDll = "" or not FExists($tDll)
@@ -111,6 +118,7 @@ Scene("7. a download kept only with its recorded SHA-256", 7)
 Scene("8. the credential broker", 8)
 Scene("9. the input rule, and the broker's seal", 9)
 Scene("10. https: verification on by default, and the named way to turn it off", 10)
+Scene("11. an answer said to be encoded: gzip, deflate, and what is refused", 11)
 
 try
 	stzenginetestserverstop()
@@ -153,8 +161,10 @@ func Scene(tTitle, nWhich)
 			SceneBroker()
 		elseif nWhich = 9
 			SceneInputRule()
-		else
+		elseif nWhich = 10
 			SceneHttps()
+		else
+			SceneEncoded()
 		end
 	catch e
 		$nFail = $nFail + 1
@@ -925,4 +935,47 @@ func SceneHttps
 	Chk("...its head, read over TLS",                    Has(stzenginehttplastheaders(), "HTTP/1.1 400 Bad Request"), true)
 	Chk("https to a port nobody listens on: -1, refused before any TLS", stzenginehttpgetstatus("https://127.0.0.1:1/"), -1)
 	stzenginewsechostop()
+end
+
+# ---- scene 11: an answer said to be encoded (22, revision 3) -----------------------------------------------------------------
+# The server gives the request's own body back under the Content-Encoding the path names. The bytes are Python's
+# (python -I, zlib 1.3.1): gzip.compress and zlib.compress of "hello, gzip. " eight times, the raw stream inside the
+# second, the gzip of the second; and 66 MiB of zeros gzipped
+# twice, 238 bytes: small enough for the Zig server, which cuts a request at 64 KB.
+
+func Encoded(tNames, tBody, tOpts)
+	return stzenginehttprequestex(1, U("/encoded/" + tNames), "", "", tBody, 0, 0, tOpts)
+end
+
+func SceneEncoded
+	tText = Copy("hello, gzip. ", 8)
+	tGz = Hex2Str("1f8b08000000000002ffcb48cdc9c9d75148afca2cd053c8a01d0700e7d31aee68000000")
+	tZl = Hex2Str("789ccb48cdc9c9d75148afca2cd053c8a01d07004ec92341")
+	tRaw = Hex2Str("cb48cdc9c9d75148afca2cd053c8a01d0700")
+	tBoth = Hex2Str("1f8b08000000000002ffab9873dae3ecc993d7033dd69fd2b9107c62812c3b83df4965470032af6d2118000000")
+	tAll = "acceptencoding="
+	Chk("acceptencoding with no value asks for every encoding: deflate, gzip",
+		Has(stzenginehttprequestex(0, U("/reqheaders"), "", "", "", 0, 0, tAll), "Accept-Encoding: deflate, gzip" + $tCrlf), true)
+	Chk("...with a value, for that one",               Has(stzenginehttprequestex(0, U("/reqheaders"), "", "", "", 0, 0, "acceptencoding=gzip"), "Accept-Encoding: gzip" + $tCrlf), true)
+	Chk("...and without the option, for none",         Has(stzenginehttpget(U("/reqheaders")), "Accept-Encoding"), false)
+	Chk("gzip is read back",                           Encoded("gzip", tGz, tAll), tText)
+	Chk("...status 200",                               stzenginehttplaststatus(), 200)
+	Chk("x-gzip is gzip",                              Encoded("x-gzip", tGz, tAll), tText)
+	Chk("GZIP is gzip",                                Encoded("GZIP", tGz, tAll), tText)
+	Chk("deflate, a zlib stream",                      Encoded("deflate", tZl, tAll), tText)
+	Chk("deflate, a raw stream, as some servers send", Encoded("deflate", tRaw, tAll), tText)
+	Chk("deflate,gzip: undone from the last to the first", Encoded("deflate,gzip", tBoth, tAll), tText)
+	Chk("identity changes nothing",                    Encoded("identity", tText, tAll), tText)
+	Chk("without the option, a gzip body is given as it came", Encoded("gzip", tGz, "") = tGz, true)
+	Chk("an encoding nobody asked for and nobody knows, without the option: as it came", Encoded("br", "abc", ""), "abc")
+	Chk("with the option it is refused",               Encoded("br", "abc", tAll), "")
+	Chk("...status -1",                                stzenginehttplaststatus(), -1)
+	Chk("...in libcurl's words",                       stzenginehttplasterror(), "POST failed: Unrecognized or bad HTTP Content or Transfer-Encoding")
+	Chk("a gzip body cut before its end is refused",   Encoded("gzip", Left(tGz, Len(tGz) - 3), tAll) + String(stzenginehttplaststatus()), "-1")
+	Chk("bytes after its end are refused",             Encoded("gzip", tGz + "more", tAll) + String(stzenginehttplaststatus()), "-1")
+	Chk("...in libcurl's words",                       stzenginehttplasterror(), "POST failed: Failed writing received data to disk/application")
+	tBig = Hex2Str("1f8b08000000000002ffedd43b1940001840d1df63d0820a0aa820820416354c1a08e1b393c76af6e86073ce7413dc722ce2955ec756274fecf3d9f6453707f03b4d167199016006801900660098016006801900660098016006801900660098016006801900660098016006801900660098016006801900660098016006801900660098016006801900660098016006801900660098016006801900660098016006801900660098016006801900660098016006660066600660066600666006801900660098016006801900660098016006801900660098016006c01733c862989635a2ca6f2216265a6e0b0100")
+	Chk("238 bytes that hold 66 MiB, gzipped twice, are not taken: status -2", Encoded("gzip,gzip", tBig, tAll) + String(stzenginehttplaststatus()), "-2")
+	Chk("...the error says why",                       stzenginehttplasterror(), "response body exceeds output buffer")
+	Chk("and the library goes on: gzip is read back",  Encoded("gzip", tGz, tAll), tText)
 end

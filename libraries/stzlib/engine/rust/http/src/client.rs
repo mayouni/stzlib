@@ -22,14 +22,15 @@
 //!   takes a PFX file or a store path; Schannel's revocation check and its fetching of missing intermediate
 //!   certificates are not carried; through a proxy, https goes in a CONNECT tunnel, as libcurl's does;
 //! * a body and the header block are kept whole: curlcore.zig answers -2 past the bridge's 4 MiB, and stops keeping
-//!   headers past 64 KiB;
+//!   headers past 64 KiB. A body that is DECODED has a limit here too, DECODED_CAP, and answers -2 past it: a few
+//!   kilobytes of gzip can hold gigabytes;
 //! * authtype=digest, ntlm and negotiate are not carried, and authtype=any sends Basic at once where libcurl first
 //!   asks the server which scheme it takes (HTTP-AUTH-01);
-//! * a compressed body is answered as it came: the vendored libcurl of stz_http is built without zlib, so it decodes
-//!   none either, and acceptencoding only names what is asked for;
+//! * encodings are read as libcurl reads them when the `acceptencoding` option is given (decode.rs, HTTP-GZIP-01);
 //! * no Expect: 100-continue is sent before a large body.
 
 use crate::cookies::Jar;
+use crate::decode::{self, Bad, Decoder};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
@@ -43,6 +44,8 @@ const MAX_REDIRS: u32 = 10;
 const MAX_IDLE: usize = 8;
 /// A download gives up when a read waits this long for a byte (CURLOPT_LOW_SPEED_TIME, 60 s).
 const DOWNLOAD_STALL: Duration = Duration::from_secs(60);
+/// The most bytes a compressed answer may grow to. A download has its own check, the size it was asked for.
+const DECODED_CAP: usize = 64 * 1024 * 1024;
 
 /// The header block of the last request's answers.
 static HEADERS: Mutex<Vec<u8>> = Mutex::new(Vec::new());
@@ -245,6 +248,8 @@ pub enum Fail {
     Curl(String),
     /// the body's receiver refused a piece (a download past its size, or a file that cannot be written)
     Sink,
+    /// a compressed answer that grows past DECODED_CAP
+    TooLarge,
 }
 
 fn curl(s: &str) -> Fail {
@@ -780,6 +785,58 @@ fn read_body(
     }
 }
 
+/// A decoding that failed, as the request's failure.
+fn undecoded(b: Bad) -> Fail {
+    match b {
+        Bad::Encoding => curl("Unrecognized or bad HTTP Content or Transfer-Encoding"),
+        Bad::After => curl("Failed writing received data to disk/application"),
+        Bad::Timeout => curl("Timeout was reached"),
+        Bad::Sink => Fail::Sink,
+    }
+}
+
+/// `read_body` with its encodings undone. `capture` is false for a download, whose receiver counts for itself.
+fn read_decoded(
+    conn: &mut Conn,
+    framing: Framing,
+    clock: Clock,
+    capture: bool,
+    decoder: &mut Decoder,
+    sink: &mut dyn FnMut(&[u8]) -> bool,
+) -> Result<bool, Fail> {
+    let mut left = if capture && decoder.grows() { DECODED_CAP } else { usize::MAX };
+    let mut too_large = false;
+    let mut why: Option<Bad> = None;
+    let r = read_body(conn, framing, clock, capture, &mut |piece| {
+        let fed = decoder.feed(piece, &mut |out| match left.checked_sub(out.len()) {
+            Some(l) => {
+                left = l;
+                sink(out)
+            }
+            None => {
+                too_large = true;
+                false
+            }
+        });
+        match fed {
+            Ok(()) => true,
+            Err(b) => {
+                why = Some(b);
+                false
+            }
+        }
+    });
+    if too_large {
+        return Err(Fail::TooLarge);
+    }
+    if let Some(b) = why {
+        return Err(undecoded(b));
+    }
+    let at_boundary = r?;
+    decoder.finish().map_err(undecoded)?;
+    Ok(at_boundary)
+}
+
 // ---- the request -----------------------------------------------------------------------------------------------------------
 
 /// One request as curlcore.zig makes it.
@@ -906,8 +963,9 @@ fn build_request(t: &Target, hop: &Hop, opts: &Options, custom: &[Vec<u8>], firs
         push("Accept", b"*/*");
     }
     if let Some(enc) = &opts.accept_encoding {
-        if !enc.is_empty() && !has("accept-encoding") {
-            push("Accept-Encoding", enc);
+        if !has("accept-encoding") {
+            // named with no value: every encoding this client reads, as libcurl's CURLOPT_ACCEPT_ENCODING ""
+            push("Accept-Encoding", if enc.is_empty() { decode::ALL } else { enc });
         }
     }
     if proxied && !has("proxy-connection") {
@@ -1071,6 +1129,12 @@ fn run(
             }
         }
         let fr = framing(&head, method);
+        // libcurl looks at the encodings of an answer that may have a body, and only when the caller asked for some
+        let mut decoder = if opts.accept_encoding.is_some() && !matches!(fr, Framing::None) {
+            Some(Decoder::new(head.all("content-encoding"), clock.deadline).map_err(undecoded)?)
+        } else {
+            None
+        };
         let keep = keeps_alive(&head);
         let redirect = opts.follow
             && matches!(head.status, 300 | 301 | 302 | 303 | 307 | 308)
@@ -1100,7 +1164,10 @@ fn run(
             url = resolve_location(&t, &loc).into_bytes();
             continue;
         }
-        let at_boundary = read_body(&mut conn, fr, clock, capture, sink)?;
+        let at_boundary = match decoder.as_mut() {
+            Some(d) => read_decoded(&mut conn, fr, clock, capture, d, sink)?,
+            None => read_body(&mut conn, fr, clock, capture, sink)?,
+        };
         if at_boundary && keep && !(via_proxy && t.secure) {
             put_idle(&conn_host, conn_port, t.secure, conn);
         }
@@ -1247,6 +1314,9 @@ mod tests {
         port
     }
 
+    /// The captured headers and the counts belong to the process: the tests that make requests take turns.
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     fn call<'a>(method: i32, url: &'a [u8], body: &'a [u8], request_ms: u32) -> Call<'a> {
         Call { method, url, ct: b"", body, headers: b"", connect_ms: 2000, request_ms, opts: b"", download: false }
     }
@@ -1261,8 +1331,79 @@ mod tests {
         (r, out)
     }
 
+    /// One answer with these headers and body, given in pieces, then the connection closed.
+    fn once(head: &str, pieces: Vec<Vec<u8>>) -> (u16, std::thread::JoinHandle<String>) {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let head = head.to_string();
+        let h = std::thread::spawn(move || {
+            let (mut c, _) = l.accept().unwrap();
+            let mut req = Vec::new();
+            let mut b = [0u8; 4096];
+            while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = c.read(&mut b).unwrap();
+                req.extend_from_slice(&b[..n]);
+            }
+            let _ = c.write_all(format!("HTTP/1.1 200 OK\r\nConnection: close\r\n{head}\r\n").as_bytes());
+            for p in pieces {
+                if c.write_all(&p).is_err() {
+                    break;
+                }
+            }
+            String::from_utf8_lossy(&req).into_owned()
+        });
+        (port, h)
+    }
+
+    #[test]
+    fn an_encoded_answer_is_decoded_only_when_asked() {
+        let _turn = super::lock(&TURN);
+        let gz: Vec<u8> = vec![31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 203, 72, 205, 201, 201, 7, 0, 134, 166, 16, 54, 5, 0, 0, 0];
+        let ask = |opts: &[u8], head: &str, pieces: Vec<Vec<u8>>| {
+            let (port, h) = once(head, pieces);
+            let url = format!("http://127.0.0.1:{port}/");
+            let (r, b) = run(&Call { opts, ..call(0, url.as_bytes(), b"", 0) });
+            (r.map_err(|e| format!("{e:?}")), b, h.join().unwrap())
+        };
+        let len = format!("Content-Encoding: gzip\r\nContent-Length: {}\r\n", gz.len());
+        // not asked for: as it came
+        let (r, b, req) = ask(b"", &len, vec![gz.clone()]);
+        assert_eq!((r, b), (Ok(200), gz.clone()));
+        assert!(!req.contains("Accept-Encoding"), "{req}");
+        // asked for with no value: every encoding is named, and the body is read
+        let (r, b, req) = ask(b"acceptencoding=", &len, vec![gz.clone()]);
+        assert_eq!((r, b.as_slice()), (Ok(200), &b"hello"[..]));
+        assert!(req.contains("\r\nAccept-Encoding: deflate, gzip\r\n"), "{req}");
+        // chunked, the stream cut across two chunks
+        let chunk = |d: &[u8]| [format!("{:x}\r\n", d.len()).as_bytes(), d, b"\r\n"].concat();
+        let pieces = vec![chunk(&gz[..9]), chunk(&gz[9..]), b"0\r\n\r\n".to_vec()];
+        let (r, b, req) = ask(b"acceptencoding=gzip", "content-encoding: GZIP\r\nTransfer-Encoding: chunked\r\n", pieces);
+        assert_eq!((r, b.as_slice()), (Ok(200), &b"hello"[..]));
+        assert!(req.contains("\r\nAccept-Encoding: gzip\r\n"), "{req}");
+        // until the connection closes, and the stream is short of its end
+        let (r, _, _) = ask(b"acceptencoding=", "Content-Encoding: gzip\r\n", vec![gz[..12].to_vec()]);
+        assert!(r.unwrap_err().contains("Unrecognized or bad HTTP Content"));
+    }
+
+    #[test]
+    fn a_small_answer_may_not_grow_without_end() {
+        let _turn = super::lock(&TURN);
+        // python -I: zlib.compressobj(9, DEFLATED, -15) over 1 MiB of zeros with a full flush, 1,037 bytes; 80 of them
+        // after a gzip header: 82,970 bytes that hold 80 MiB
+        let unit = [&[236, 193, 49, 1, 0, 0, 0, 194, 160, 245, 79, 109, 8, 95, 160][..], &[0u8; 1016][..], &[62, 3, 0, 0, 255, 255][..]].concat();
+        let bomb = [&[31u8, 139, 8, 0, 0, 0, 0, 0, 2, 255][..], &unit.repeat(80)[..]].concat();
+        assert_eq!(bomb.len(), 82_970);
+        let (port, h) = once("Content-Encoding: gzip\r\n", vec![bomb]);
+        let url = format!("http://127.0.0.1:{port}/");
+        let (r, b) = run(&Call { opts: b"acceptencoding=", ..call(0, url.as_bytes(), b"", 0) });
+        assert!(matches!(r, Err(Fail::TooLarge)), "{r:?}");
+        assert!(b.len() <= super::DECODED_CAP);
+        h.join().unwrap();
+    }
+
     #[test]
     fn requests_against_a_loopback_server() {
+        let _turn = super::lock(&TURN);
         let port = server();
         let u = |p: &str| format!("http://127.0.0.1:{port}{p}");
         let url = u("/");

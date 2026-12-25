@@ -22,3 +22,5 @@ stz_histcore = { path = "../histcore" }
 
 [build-dependencies]
 stz_bridgegen = { path = "../bridgegen" }
+# compressed answers are read by zlib, the vendored copy build.zig's addZlib compiles into stz_http
+stz_cbuild = { path = "../cbuild" }

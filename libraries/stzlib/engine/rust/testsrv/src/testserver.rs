@@ -14,6 +14,7 @@
 //!   /setcookie      200, "Set-Cookie: sid=abc123"
 //!   /checkcookie    200, the request's Cookie header (or "none")
 //!   /reqheaders     200, the request's header block, and its X-Key header sent back as "X-Seen-Key"
+//!   /encoded/{e}    200, the request's body, "Content-Encoding: {e}" (HTTP-GZIP-01, 2026-12-25)
 //!   anything else   200 "ok"
 //!
 //! A number in a path or a Content-Length is read as Zig's `std.fmt.parseInt(usize, s, 10)` reads it (`parse_usize`).
@@ -215,6 +216,9 @@ fn handle(stream: &TcpStream) {
     } else if path == b"/checkcookie" {
         let cv = header_value(&req, b"cookie").unwrap_or(b"none");
         respond(stream, 200, cv, b"");
+    } else if let Some(names) = path.strip_prefix(b"/encoded/") {
+        let ce = [b"Content-Encoding: ", names, b"\r\n"].concat();
+        respond(stream, 200, body, &ce);
     } else {
         respond(stream, 200, b"ok", b"");
     }

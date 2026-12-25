@@ -10,6 +10,7 @@
 mod broker;
 mod client;
 mod cookies;
+mod decode;
 mod dns;
 mod loopback;
 pub mod http;
