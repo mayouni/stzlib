@@ -591,8 +591,7 @@ fn addLibcurl(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Buil
         "-DUSE_SCHANNEL",
         "-DUSE_NGHTTP2",
         "-DNGHTTP2_STATICLIB",
-        "-DHAVE_LIBZ",
-        "-DHAVE_ZLIB_H",
+        "-DCURL_HAVE_ZLIB", // curl 8.24 renamed HAVE_LIBZ; under the old name every gzip answer is refused
         // Trim to HTTP(S): drop protocols we don't ship (also avoids
         // pulling optional third-party deps).
         "-DCURL_DISABLE_LDAP",   "-DCURL_DISABLE_LDAPS",
@@ -600,7 +599,7 @@ fn addLibcurl(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Buil
         "-DCURL_DISABLE_FTP",    "-DCURL_DISABLE_GOPHER",
         "-DCURL_DISABLE_IMAP",   "-DCURL_DISABLE_MQTT",
         "-DCURL_DISABLE_POP3",   "-DCURL_DISABLE_RTSP",
-        "-DCURL_DISABLE_SMB",    "-DCURL_DISABLE_SMTP",
+        "-DCURL_DISABLE_SMTP",
         "-DCURL_DISABLE_TELNET", "-DCURL_DISABLE_TFTP",
     };
     lib.addCSourceFiles(.{ .files = files.items, .flags = &flags });
