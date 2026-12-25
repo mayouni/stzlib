@@ -298,7 +298,7 @@ func _MxDeclaration(pxSpec)
 				else
 					nS = 0
 					for k = 1 to Len(xB)
-						nS += xA[i][k] * xB[k][j]
+						nS = StzPlus(nS, StzTimes(xA[i][k], xB[k][j]))
 					end
 					xRow + nS
 				end
@@ -314,6 +314,7 @@ func _MxDeclaration(pxSpec)
 			if Len(xSh) != 2 or not IsNumber(xSh[1]) or not IsNumber(xSh[2])
 				StzRaise("StzMatrixFigure: :show is [ row, column ] of the product to light.")
 			end
+			xSh = [ StzPlainNumber(xSh[1]), StzPlainNumber(xSh[2]) ]
 			if xSh[1] < 1 or xSh[1] > Len(xA) or xSh[2] < 1 or xSh[2] > Len(xB[1]) or
 			   xSh[1] != Floor(xSh[1]) or xSh[2] != Floor(xSh[2])
 				StzRaise("StzMatrixFigure: there is no cell (" + StzTextOf(xSh[1]) + ", " + StzTextOf(xSh[2]) + ") in a " +

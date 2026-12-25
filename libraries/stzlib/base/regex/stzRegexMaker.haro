@@ -1660,6 +1660,7 @@ class stzRegexMaker from stzObject
 	#   see        CanContainADigitBetween, CanContainADigitAmong
 	#   status     internal
 	def pvtDigitText(pxValue)
+		pxValue = StzPlainNumber(pxValue)
 		if IsNumber(pxValue)
 			if pxValue >= 0
 				if pxValue <= 9

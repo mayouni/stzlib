@@ -61,7 +61,7 @@ class stzSortedList from stzList
 			# in the list DLL's handle table, so the old handle-based
 			# StzEngineListSortedInsert read garbage and was a silent no-op.)
 			if IsNumber(pxItem)
-				if Floor(pxItem) = pxItem
+				if StzNumbersAreEqual(Floor(pxItem), pxItem)
 					StzEngineListSortedInsertInt(nSlAdd, pxItem)
 				else
 					StzEngineListSortedInsertFloat(nSlAdd, pxItem)

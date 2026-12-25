@@ -174,7 +174,7 @@ end
 
 func StzChainUnitsSame(vA, vB)
 	for i = 1 to 9
-		if vA[i] != vB[i]
+		if not StzNumbersAreEqual(vA[i], vB[i])
 			return false
 		end
 	end
@@ -184,7 +184,7 @@ end
 # same powers of the base units, whatever the scale: km and m are one dimension at two scales
 func StzChainDimensionsSame(vA, vB)
 	for i = 1 to 7
-		if vA[i] != vB[i]
+		if not StzNumbersAreEqual(vA[i], vB[i])
 			return false
 		end
 	end

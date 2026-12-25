@@ -469,6 +469,7 @@ class TableDisplayConfig
         if Len(xColDimValues) > 0
             nGroups = Len(xColDimValues[1])
         end
+        pxDimIndex = StzPlainNumber(pxDimIndex)
         if not IsNumber(pxDimIndex) or pxDimIndex < 1 or pxDimIndex > nGroups or pxDimIndex != Floor(pxDimIndex)
             StzRaise("TableDisplayConfig.GetDimensionGroupWidth: the group must be a whole number from 1 to " +
                 String(nGroups) + ", the number of values of the first column dimension.")

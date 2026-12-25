@@ -135,6 +135,7 @@ func StzSeatingFromTablesXT(poFont, pxTables, pxGuests, pxApart)
 	nX0 = 0  nY0 = 0  nX1 = 0  nY1 = 0
 	xReach = []
 	for xI = 1 to nT
+		if Len(pxTables[xI]) >= 3  pxTables[xI][3] = StzPlainNumber(pxTables[xI][3])  end
 		xA = pxTables[xI]
 		if Len(xA) < 5 or not IsNumber(xA[3]) or not IsNumber(xA[4]) or not IsNumber(xA[5])
 			StzRaise("StzSeatingFromTables: table " + String(xI) + " needs a name, a kind, a number of seats and a place.")

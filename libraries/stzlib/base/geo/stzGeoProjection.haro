@@ -58,7 +58,7 @@ end
 # a latitude written for a caption: its absolute value, up to 4 decimals without trailing zeros, and N or S; the equator is 0N
 func _GeoLatitudeText(pnLat)
 	if Float(pnLat) < 0.0f
-		return _FfNum(0 - pnLat, 4) + "S"
+		return _FfNum(0.0f - Float(pnLat), 4) + "S"
 	end
 	return _FfNum(pnLat, 4) + "N"
 end

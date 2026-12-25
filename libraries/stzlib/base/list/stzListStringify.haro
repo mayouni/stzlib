@@ -326,12 +326,12 @@ class stzListStringify from stzObject
 		xTlsfC = this.Content()
 		nTlsfN = Len(xTlsfC)
 		if nTlsfN >= 2 and IsNumber(xTlsfC[1]) and IsNumber(xTlsfC[2])
-			nTlsfStep = xTlsfC[2] - xTlsfC[1]
-			if nTlsfStep = 1 or nTlsfStep = -1
+			nTlsfStep = StzMinus(xTlsfC[2], xTlsfC[1])
+			if StzNumbersAreEqual(nTlsfStep, 1) or StzNumbersAreEqual(nTlsfStep, -1)
 				bTlsfRange = true
 				for iTlsf = 2 to nTlsfN
 					if not ( IsNumber(xTlsfC[iTlsf]) and
-						 xTlsfC[iTlsf] = xTlsfC[iTlsf - 1] + nTlsfStep )
+						 StzNumbersAreEqual(xTlsfC[iTlsf], StzPlus(xTlsfC[iTlsf - 1], nTlsfStep)) )
 						bTlsfRange = false
 						exit
 					end

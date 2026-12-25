@@ -7056,7 +7056,7 @@ class stzMathDiagram from stzObject
 			# values. As with a curve and a polygon, nothing here is the
 			# curve itself: a constraint speaks to the points, and a blob's
 			# wobble is eight unknowns the solver owns.
-			nV = this._Prop(xP, "n", 0)
+			nV = StzPlainNumber(this._Prop(xP, "n", 0))
 			if not IsNumber(nV) or nV < 2 or nV > 64 or nV != Floor(nV)
 				StzRaise("stzMathDiagram: the spline '" + ptPath + "' needs a " +
 					"whole :n between 2 and 64 -- how many control points it has.")

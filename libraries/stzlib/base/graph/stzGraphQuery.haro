@@ -1337,7 +1337,7 @@ class stzGraphQuery from stzObject
 					xValue = xProps[tKey]
 					
 					if tKey = "id"
-						if xNode[:id] != xValue
+						if not StzIsTrue(_StzItemEqTyped(xNode[:id], xValue))
 							bMatch = false
 							exit
 						end

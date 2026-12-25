@@ -283,7 +283,7 @@ class stzGraphView from stzGraph
 				return 1
 			end
 			
-			if xProps1[tKey] != xProps2[tKey]
+			if not StzIsTrue(_StzItemEqTyped(xProps1[tKey], xProps2[tKey]))
 				return 1
 			end
 		end

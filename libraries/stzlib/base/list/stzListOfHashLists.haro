@@ -88,7 +88,7 @@ class stzListOfHashLists from stzList
 			bSeen = false
 			nResLen = Len(xRes)
 			for iJSo = 1 to nResLen
-				if xRes[iJSo] = xHl
+				if StzIsTrue(_StzItemEqTyped(xRes[iJSo], xHl))
 					bSeen = true
 					exit
 				end

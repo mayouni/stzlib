@@ -5363,8 +5363,8 @@ func euc_dist(xA,xB)
 
 	for i = 1 to nN
 
-		xDist = xA[i] - xB[i]
-		nS += xDist * xDist
+		xDist = StzMinus(xA[i], xB[i])
+		nS = StzPlus(nS, StzTimes(xDist, xDist))
 	end
 
 	return Sqrt(nS)

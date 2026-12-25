@@ -221,6 +221,7 @@ class stzPattern
 	#   see        Fast, Slow, Rev
 	#@ aka  On cycles 0, n, 2n, ... apply a transformation: :Rev, or [ :Fast, k ], or [ :Slow, k ]. The other cycles are left alone.
 	def Every(pxN, pxXform)
+		pxN = StzPlainNumber(pxN)
 		if not IsNumber(pxN) or pxN < 1 or pxN != Floor(pxN)
 			this._Refuse("Every: a whole number of cycles, 1 or more")
 			return this
@@ -651,6 +652,7 @@ class stzPattern
 		@tLastError = pxWhy
 	end
 	def _WholeFactor(xPn, pxWho)
+		xPn = StzPlainNumber(xPn)
 		if not IsNumber(xPn) or xPn < 1 or xPn != Floor(xPn)
 			this._Refuse(pxWho + ": a whole number, 1 or more (a fractional factor does not map cycles onto cycles)")
 			return false

@@ -398,7 +398,7 @@ func PathIsGreaterThan(pxPath1, pxPath2)
     	# Compare common positions first
 
 	for i = 1 to nMin
-		if pxPath1[i] != pxPath2[i]
+		if not StzIsTrue(_StzItemEqTyped(pxPath1[i], pxPath2[i]))
 			return pxPath1[i] > pxPath2[i]
 		end
 	end
@@ -422,7 +422,7 @@ func IsSubPathOf(pxShortPath, pxLongPath)
     	end
     
     	for i = 1 to nLenShort
-        	if pxShortPath[i] != pxLongPath[i]
+        	if not StzIsTrue(_StzItemEqTyped(pxShortPath[i], pxLongPath[i]))
             		return 0
         	end
     	end

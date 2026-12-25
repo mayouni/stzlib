@@ -2969,7 +2969,7 @@ class stzDiagram from stzGraph
 				return 0
 			end
 			if IsNumber(pxLeft)
-				return pxLeft = pxRight
+				return StzNumbersAreEqual(pxLeft, pxRight)
 			end
 			return StrCmp(pxLeft, pxRight) = 0
 		end
@@ -2984,13 +2984,13 @@ class stzDiagram from stzGraph
 			end
 			switch tOp
 			case "<"
-				return pxLeft < pxRight
+				return StzIsLess(pxLeft, pxRight)
 			case ">"
-				return pxLeft > pxRight
+				return StzIsLess(pxRight, pxLeft)
 			case "<="
-				return pxLeft <= pxRight
+				return StzIsAtMost(pxLeft, pxRight)
 			case ">="
-				return pxLeft >= pxRight
+				return StzIsAtMost(pxRight, pxLeft)
 			end
 		end
 		

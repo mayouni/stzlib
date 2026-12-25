@@ -194,7 +194,7 @@ class stzListTrimmer from stzObject
 	#-- "Empty"/trimmable test shared by TrimLeft/TrimRight (monolith parity):
 	#-- number 0, empty string, empty sublist, or a false-object.
 	def _TrimItemIsEmpty(pxItem)
-		if IsNumber(pxItem) and pxItem = 0
+		if IsNumber(pxItem) and StzNumbersAreEqual(pxItem, 0)
 			return 1
 		elseif IsString(pxItem) and ring_trim(pxItem) = ""
 			return 1

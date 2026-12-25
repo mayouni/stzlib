@@ -25,6 +25,18 @@ func ListsDeepEqual(pxA, pxB)
 	elseif IsList(pxA) or IsList(pxB)
 		return false
 	end
+	if IsNumber(pxA) and IsNumber(pxB)
+		# a float is compared with nothing by `=`, not even with a float
+		try
+			return pxA = pxB
+		catch
+			return Near(Float(pxA), Float(pxB), 0.0f)
+		end
+	end
+	# a number and a text are equal when they read the same
+	if IsNumber(pxA) != IsNumber(pxB) and (IsString(pxA) or IsString(pxB))
+		return String(pxA) = String(pxB)
+	end
 	return pxA = pxB
 end
 func ListContains(vList, pxItem)

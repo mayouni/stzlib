@@ -1371,7 +1371,7 @@ class stzText from stzStringText
 		if nEdN = 0 or Len(pvB) != nEdN return 0 end
 		nEdDot = 0
 		for iEd = 1 to nEdN
-			nEdDot += pvA[iEd] * pvB[iEd]
+			nEdDot = StzPlus(nEdDot, StzTimes(pvA[iEd], pvB[iEd]))
 		end
 		return nEdDot
 	end

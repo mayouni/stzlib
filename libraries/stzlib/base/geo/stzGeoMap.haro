@@ -3483,6 +3483,8 @@ class stzGeoMap from stzObject
 	end
 	def DrawStreamDensityOnXT(poCanvas, pxGrid, pxU, pxV, pnSepDeg, pxRamp, pxLineInk, pnClasses, pnContours, pnMaxLines)
 		if Len(pxGrid) < 6  return 0  end
+		pxGrid[5] = StzPlainNumber(pxGrid[5])
+		pxGrid[6] = StzPlainNumber(pxGrid[6])
 		xN = pxGrid[5] * pxGrid[6]
 		if Len(pxU) < xN or Len(pxV) < xN  return 0  end
 

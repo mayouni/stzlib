@@ -510,7 +510,7 @@ func StzGpuSaveCalibration(pxOps)
 	nS = Len($vStzGpuCalibShaped_)
 	for i = 1 to nS
 		xR = $vStzGpuCalibShaped_[i]
-		if Find(pxOps, xR[1]) > 0 and xR[4] > 0
+		if Find(pxOps, xR[1]) > 0 and Float(xR[4]) > 0.0f
 			tOut += "shape" + Char(9) + xR[1] + Char(9) + String(xR[2]) + Char(9) + String(xR[3]) + Char(9) + String(xR[4]) + Char(10)
 		end
 	end

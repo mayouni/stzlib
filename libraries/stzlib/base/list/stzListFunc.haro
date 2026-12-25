@@ -30,7 +30,7 @@
 		for i = 1 to nLen
 			xItem = xList[i]
 			if IsNumber(xItem)
-				if Floor(xItem) = xItem
+				if StzNumbersAreEqual(Floor(xItem), xItem)
 					xPItem = StzEngineValueNewInt(xItem)
 				else
 					xPItem = StzEngineValueNewFloat(xItem)
@@ -380,10 +380,10 @@ func _ListSortingOrder(pxList)
 	for i = 1 to nLen - 1
 		if IsNumber(pxList[i]) and IsNumber(pxList[i+1])
 			bAnyComparable = true
-			if pxList[i] > pxList[i+1]
+			if StzIsLess(pxList[i+1], pxList[i])
 				bAsc = false
 			end
-			if pxList[i] < pxList[i+1]
+			if StzIsLess(pxList[i], pxList[i+1])
 				bDesc = false
 			end
 		elseif IsString(pxList[i]) and IsString(pxList[i+1])
@@ -5630,14 +5630,38 @@ end
 #   pxA        the first number
 #   pxB        the second number
 #   returns    true or false
-#   note       two decimals compare exactly; any other pair compares as floats
+#   note       integers and decimals compare exactly; a pair that holds a float compares as floats
 func StzNumbersAreEqual(pxA, pxB)
-	if Type(pxA) = "DECIMAL" and Type(pxB) = "DECIMAL"
+	try
 		return pxA = pxB
+	catch
+		fA = Float(pxA)
+		fB = Float(pxB)
+		return fA - fB >= 0.0f and fA - fB <= 0.0f
 	end
-	fA = Float(pxA)
-	fB = Float(pxB)
-	return fA - fB >= 0.0f and fA - fB <= 0.0f
+end
+
+# Returns a number a program gave as a count or a position, in a kind that compares with whole numbers.
+#
+#   pxN        the number as given: an integer, a decimal or a float
+#   returns    an integer when the value is whole, a decimal when it is not; anything else as it is
+#   example    ? StzPlainNumber(3.0f)
+#              #--> 3
+#   note       a float mixes with no other number, so a count that may be a float passes here first.
+#              A float of 10^15 or more, an infinity or a NaN comes back unchanged
+#   see        StzNumbersAreEqual
+func StzPlainNumber(pxN)
+	if Type(pxN) != "NUMBER"
+		return pxN
+	end
+	fPn = Float(pxN)
+	if not (Abs(fPn) < 1000000000000000.0f)
+		return pxN
+	end
+	if Near(fPn % 1.0f, 0.0f, 0.0f)
+		return Integer(pxN)
+	end
+	return Decimal(pxN, 15)
 end
 
 func AreBothEqualCS(xP1, xP2, pxCaseSensitive)
@@ -5821,7 +5845,7 @@ end
 	if IsNumber(pxValues[1])
 
 		for _i_ = 2 to _nLen_
-			if pxValues[_i_] != pxValues[1]
+			if not StzIsTrue(_StzItemEqTyped(pxValues[_i_], pxValues[1]))
 				_bResult_ = 0
 				exit
 			ok
@@ -5837,7 +5861,7 @@ end
 		ok
 
 		for _i_ = 2 to _nLen_
-			if pxValues[_i_] != pxValues[1]
+			if not StzIsTrue(_StzItemEqTyped(pxValues[_i_], pxValues[1]))
 				_bResult_ = 0
 				exit
 			ok
@@ -6873,7 +6897,7 @@ func _StzListKeyToShortForm(ptKey)
 	end
 	bSfContig = true
 	for iSf = 2 to nSfN
-		if xSfNums[iSf] != xSfNums[iSf - 1] + 1
+		if not StzNumbersAreEqual(xSfNums[iSf], StzPlus(xSfNums[iSf - 1], 1))
 			bSfContig = false
 			exit
 		end
@@ -6922,7 +6946,7 @@ func FindNumberOrStringInNestedList(pxNbrOrStr, pxList) #ai #claude #chat-gpt
     for i = 1 to nLen
 
         if IsNumber(pxList[i]) or IsString(pxList[i])
-            if pxList[i] = pxNbrOrStr
+            if StzIsTrue(_StzItemEqTyped(pxList[i], pxNbrOrStr))
                 xPositions + [ nRootPos ]
             end
 
@@ -7754,7 +7778,7 @@ end
 	#-- type-sensitive item equality (distinguishes "1" from 1)
 	func _StzItemEqTyped(pxA, pxB)
 		if IsString(pxA) and IsString(pxB) return pxA = pxB end
-		if IsNumber(pxA) and IsNumber(pxB) return pxA = pxB end
+		if IsNumber(pxA) and IsNumber(pxB) return StzNumbersAreEqual(pxA, pxB) end
 		if IsList(pxA) and IsList(pxB) return _DplListEq(pxA, pxB) end
 		return 0
 	end

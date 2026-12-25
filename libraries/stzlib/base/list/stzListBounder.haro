@@ -532,10 +532,10 @@ class stzListBounder from stzObject
 		for iCl = 1 to nClLen
 			if IsNumber(xClContent[iCl])
 				nClN = xClContent[iCl]
-				if nClN < nMin
+				if StzIsLess(nClN, nMin)
 					nClN = nMin
 				end
-				if nClN > nMax
+				if StzIsLess(nMax, nClN)
 					nClN = nMax
 				end
 				@AddItem(xClResult, nClN)

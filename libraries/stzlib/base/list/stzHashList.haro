@@ -57,7 +57,7 @@ func _HlSameValue(pxA, pxB)
 	if IsNumber(pxA) != IsNumber(pxB)
 		return StzValueText(pxA) = StzValueText(pxB)
 	end
-	return pxA = pxB
+	return _StzItemEqTyped(pxA, pxB)
 end
 func IsHashList(pxList)
  	if not IsList(pxList)
@@ -2513,7 +2513,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 			nLen = Len(vVals)
 			for iFvoi = 1 to nLen
 				xVal = vVals[iFvoi]
-				if xVal = pxValue
+				if StzIsTrue(_StzItemEqTyped(xVal, pxValue))
 					viFvoiResult + iFvoi
 				elseif IsList(xVal) and ring_find(xVal, pxValue) > 0
 					viFvoiResult + iFvoi
@@ -2737,7 +2737,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 			elseif IsNumber(xFkbvVal)
 				# a number holds nothing but itself (Q(number).Contains
 				# answered 0 even for the number itself)
-				if IsNumber(pxValue) and xFkbvVal = pxValue
+				if IsNumber(pxValue) and IsNumber(xFkbvVal) and StzNumbersAreEqual(xFkbvVal, pxValue)
 					bFkbvHit = true
 				end
 

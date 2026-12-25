@@ -5184,7 +5184,7 @@ class stzObject
 			if not IsNumber(xValues[i])
 				StzRaise("Incorrect type! @number must be a number.")
 			end
-			nResult += xValues[i]
+			nResult = StzPlus(nResult, xValues[i])
 		end
 		return nResult
 	end

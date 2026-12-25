@@ -31,7 +31,7 @@ func _DplListEq(xA, xB)
 		elseif IsList(xA[i]) or IsList(xB[i])
 			return 0
 		else
-			if xA[i] != xB[i] return 0 end
+			if not StzIsTrue(_StzItemEqTyped(xA[i], xB[i])) return 0 end
 		end
 	end
 	return 1

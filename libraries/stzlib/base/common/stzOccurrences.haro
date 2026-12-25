@@ -117,7 +117,7 @@ class stzOccurrences from stzObject
 		nFree = 1
 		nNums = ring_len(xNums)
 		for i = 1 to nNums
-			nPos = xNums[i]
+			nPos = StzPlainNumber(xNums[i])
 			if nPos < nFree or nPos != Floor(nPos) or nPos + nSubLen - 1 > nStrLen
 				loop
 			end

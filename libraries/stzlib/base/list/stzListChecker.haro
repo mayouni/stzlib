@@ -629,7 +629,7 @@ class stzListChecker from stzObject
 				if IsList(xCicList[iCic]) and ring_len(xCicList[iCic]) = nCicNeedleLen
 					bCicSame = true
 					if nCicQuick = 1
-						if not (IsNumber(xCicList[iCic][1]) and xCicList[iCic][1] = xCicFirst)
+						if not (IsNumber(xCicList[iCic][1]) and StzIsTrue(StzNumbersAreEqual(xCicList[iCic][1], xCicFirst)))
 							bCicSame = false
 						end
 					elseif nCicQuick = 2

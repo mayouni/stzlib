@@ -2248,7 +2248,7 @@ class stzList from stzObject
 			end
 			xB1 = this.ContainsCS(pxItem1, pxCaseSensitive)
 			xB2 = this.ContainsCS(pxItem2, pxCaseSensitive)
-			if (xB1 = 1 and xB2 = 0) or (xB1 = 0 and xB2 = 1)
+			if StzIsTrue(xB1) != StzIsTrue(xB2)
 				return 1
 			else
 				return 0
@@ -2765,7 +2765,7 @@ class stzList from stzObject
 	def ContainsDupSecutiveItems
 		nLen = Len(@vContent)
 		for i = 2 to nLen
-			if @vContent[i] = @vContent[i - 1]
+			if StzIsTrue(_StzItemEqTyped(@vContent[i], @vContent[i - 1]))
 				return 1
 			end
 		end
@@ -2813,7 +2813,7 @@ class stzList from stzObject
 		nOther = Len(pxOther)
 		nIdx = 1
 		for i = 1 to nOther
-			if nIdx <= nThis and pxOther[i] = @vContent[nIdx]
+			if nIdx <= nThis and StzIsTrue(_StzItemEqTyped(pxOther[i], @vContent[nIdx]))
 				nIdx++
 			end
 		end
@@ -3082,7 +3082,7 @@ class stzList from stzObject
 			bDup = false
 			nSeenLen = Len(xSeen)
 			for j = 1 to nSeenLen
-				if xSeen[j] = xX
+				if StzIsTrue(_StzItemEqTyped(xSeen[j], xX))
 					bDup = true
 					exit
 				end
@@ -3722,7 +3722,7 @@ class stzList from stzObject
 		if bAllNum
 			nS = 0
 			for i = 1 to nL
-				nS += xL[i]
+				nS = StzPlus(nS, xL[i])
 			end
 			return nS
 		end
@@ -4271,7 +4271,7 @@ class stzList from stzObject
 			end
 		end
 		for i = 2 to nLen
-			if @vContent[i] != @vContent[i-1] + 1
+			if not StzNumbersAreEqual(@vContent[i], StzPlus(@vContent[i-1], 1))
 				return 0
 			end
 		end
@@ -4333,7 +4333,7 @@ class stzList from stzObject
 		nLen = Len(@vContent)
 		for i = 1 to nLen
 			for j = i + 1 to nLen
-				if @vContent[i] = @vContent[j]
+				if StzIsTrue(_StzItemEqTyped(@vContent[i], @vContent[j]))
 					return 0
 				end
 			end
@@ -4743,7 +4743,7 @@ class stzList from stzObject
 			bDup = false
 			nSL = Len(xSeen)
 			for j = 1 to nSL
-				if xSeen[j] = xX bDup = true exit end
+				if StzIsTrue(_StzItemEqTyped(xSeen[j], xX)) bDup = true exit end
 			end
 			if not bDup
 				xSeen + xX
@@ -4768,7 +4768,7 @@ class stzList from stzObject
 		nLen = Len(@vContent)
 		if nLen != Len(pxOther) return 0 end
 		for i = 1 to nLen
-			if @vContent[i] != pxOther[nLen - i + 1]
+			if not _StzItemEqTyped(@vContent[i], pxOther[nLen - i + 1])
 				return 0
 			end
 		end
@@ -4871,7 +4871,8 @@ class stzList from stzObject
 		if IsNumber(pxItem)
 			# Integer needle: engine dense find (scans the i64 array directly;
 			# needle passed as a plain number so no cross-module value handle).
-			if Floor(pxItem) = pxItem
+			if StzNumbersAreEqual(Floor(pxItem), pxItem)
+				pxItem = StzPlainNumber(pxItem)
 				xFaiH = this._Engine()
 				if not StzIsTrue(StzIsNullValue(xFaiH))
 					viFai = StzEngineListFindAllInt(xFaiH, pxItem)
@@ -5021,7 +5022,7 @@ class stzList from stzObject
 		for i = 1 to nL
 			xV = xL[i]
 			if IsNumber(xV)
-				xR + (xV + xN)
+				xR + StzPlus(xV, xN)
 			else
 				xR + xV
 			end
@@ -5037,7 +5038,7 @@ class stzList from stzObject
 		xL = this.List()
 		nL = Len(xL)
 		for i = 1 to nL
-			if IsNumber(xL[i]) xL[i] = xL[i] + xN end
+			if IsNumber(xL[i]) xL[i] = StzPlus(xL[i], xN) end
 		end
 		this._SetContent(xL)
 	end
@@ -5247,7 +5248,7 @@ class stzList from stzObject
 			if not IsString(xSbg[iSbg]) loop end
 			for iJSbg = 1 to nSbg
 				if iSbg != iJSbg and IsString(xSbg[iJSbg]) and
-				   xSbg[iSbg] != xSbg[iJSbg] and
+				   not StzIsTrue(_StzItemEqTyped(xSbg[iSbg], xSbg[iJSbg])) and
 				   StzFindFirst(xSbg[iJSbg], xSbg[iSbg]) > 0
 					# i is a SubStrong when it CONTAINS j -- so j is the
 					# NEEDLE and i the haystack. The two calls here and in
@@ -5272,7 +5273,7 @@ class stzList from stzObject
 			if not IsString(xSbk[iSbk]) loop end
 			for iJSbk = 1 to nSbk
 				if iSbk != iJSbk and IsString(xSbk[iJSbk]) and
-				   xSbk[iSbk] != xSbk[iJSbk] and
+				   not StzIsTrue(_StzItemEqTyped(xSbk[iSbk], xSbk[iJSbk])) and
 				   StzFindFirst(xSbk[iSbk], xSbk[iJSbk]) > 0
 					# ...and i is a SubStrink when it is CONTAINED IN j:
 					# i is the needle, j the haystack. The mirror.
@@ -5517,7 +5518,7 @@ class stzList from stzObject
 		xL = this.List()
 		nL = Len(xL)
 		for i = 1 to nL
-			if xL[i] = xP return 0 end
+			if StzIsTrue(_StzItemEqTyped(xL[i], xP)) return 0 end
 		end
 		return 1
 	end
@@ -5732,7 +5733,7 @@ class stzList from stzObject
 			bSeen = false
 			nRL = Len(xR)
 			for j = 1 to nRL
-				if xR[j] = xV bSeen = true exit end
+				if StzIsTrue(_StzItemEqTyped(xR[j], xV)) bSeen = true exit end
 			end
 			if not bSeen xR + xV end
 		end
@@ -5889,7 +5890,7 @@ class stzList from stzObject
 			return xR
 		end
 		for i = 1 to nL
-			if xL[i] = pxObj xR + i end
+			if StzIsTrue(_StzItemEqTyped(xL[i], pxObj)) xR + i end
 		end
 		return xR
 	end
@@ -6055,7 +6056,7 @@ class stzList from stzObject
 		if nL = 0 return end
 		xFirst = xL[1]
 		for i = 1 to nL
-			if xL[i] = xFirst xL[i] = xNew else exit end
+			if StzIsTrue(_StzItemEqTyped(xL[i], xFirst)) xL[i] = xNew else exit end
 		end
 		this._SetContent(xL)
 	end
@@ -6075,7 +6076,7 @@ class stzList from stzObject
 		if nL = 0 return end
 		xLast = xL[nL]
 		for i = nL to 1 step -1
-			if xL[i] = xLast xL[i] = xNew else exit end
+			if StzIsTrue(_StzItemEqTyped(xL[i], xLast)) xL[i] = xNew else exit end
 		end
 		this._SetContent(xL)
 	end
@@ -6098,7 +6099,7 @@ class stzList from stzObject
 		if nL = 0 return [] end
 		xR = []
 		for i = 1 to nL
-			if xL[i] = xL[1] xR + xL[i] else exit end
+			if StzIsTrue(_StzItemEqTyped(xL[i], xL[1])) xR + xL[i] else exit end
 		end
 		return xR
 	end
@@ -6112,7 +6113,7 @@ class stzList from stzObject
 		if nL = 0 return [] end
 		xR = []
 		for i = nL to 1 step -1
-			if xL[i] = xL[nL] xR + xL[i] else exit end
+			if StzIsTrue(_StzItemEqTyped(xL[i], xL[nL])) xR + xL[i] else exit end
 		end
 		return xR
 	end
@@ -6124,7 +6125,7 @@ class stzList from stzObject
 		xL = this.List()
 		nL = Len(xL)
 		if nL < 2 return 0 end
-		return xL[1] = xL[2]
+		return StzIsTrue(_StzItemEqTyped(xL[1], xL[2]))
 	end
 	# TRUE if the last two items are equal.
 	#
@@ -6134,7 +6135,7 @@ class stzList from stzObject
 		xL = this.List()
 		nL = Len(xL)
 		if nL < 2 return 0 end
-		return xL[nL] = xL[nL - 1]
+		return StzIsTrue(_StzItemEqTyped(xL[nL], xL[nL - 1]))
 	end
 	# Returns every pair of items, taken in order, as two-item lists.
 	#
@@ -6213,7 +6214,7 @@ class stzList from stzObject
 			bSeen = false
 			nRL = Len(xRes)
 			for j = 1 to nRL
-				if xRes[j][1] = xV xRes[j][2] = xRes[j][2] + 1 bSeen = true exit end
+				if StzIsTrue(_StzItemEqTyped(xRes[j][1], xV)) xRes[j][2] = xRes[j][2] + 1 bSeen = true exit end
 			end
 			if not bSeen xRes + [ xV, 1 ] end
 		end
@@ -11905,7 +11906,7 @@ class stzList from stzObject
 				xDrOut + this._DeepReplaceCS(xDrIt, pxOld, pxNew, pxCaseSensitive)
 			else
 				if bDrCase
-					if xDrIt = pxOld
+					if StzIsTrue(_StzItemEqTyped(xDrIt, pxOld))
 						xDrOut + pxNew
 					else
 						xDrOut + xDrIt
@@ -11914,7 +11915,7 @@ class stzList from stzObject
 					if IsString(xDrIt) and IsString(pxOld) and
 					   Lower(xDrIt) = Lower(pxOld)
 						xDrOut + pxNew
-					elseif xDrIt = pxOld
+					elseif StzIsTrue(_StzItemEqTyped(xDrIt, pxOld))
 						xDrOut + pxNew
 					else
 						xDrOut + xDrIt
@@ -11935,7 +11936,7 @@ class stzList from stzObject
 				end
 			else
 				if bCase
-					if xItem = pxItem
+					if StzIsTrue(_StzItemEqTyped(xItem, pxItem))
 						return 1
 					end
 				else
@@ -11943,7 +11944,7 @@ class stzList from stzObject
 						if Lower(xItem) = Lower(pxItem)
 							return 1
 						end
-					elseif xItem = pxItem
+					elseif StzIsTrue(_StzItemEqTyped(xItem, pxItem))
 						return 1
 					end
 				end
@@ -12023,7 +12024,7 @@ class stzList from stzObject
 				for iLoopRemove1 = 1 to nRemove1Len
 					xDfRm = pxRemove[iLoopRemove1]
 					if bDfCase
-						if xDfItem = xDfRm
+						if StzIsTrue(_StzItemEqTyped(xDfItem, xDfRm))
 							bDfDrop = true
 							exit
 						end
@@ -12033,7 +12034,7 @@ class stzList from stzObject
 								bDfDrop = true
 								exit
 							end
-						elseif xDfItem = xDfRm
+						elseif StzIsTrue(_StzItemEqTyped(xDfItem, xDfRm))
 							bDfDrop = true
 							exit
 						end
@@ -15176,7 +15177,7 @@ class stzList from stzObject
 		xAc1 = ring_sort(xAc1)
 		xAc2 = ring_sort(xAc2)
 		for i = 1 to nN1
-			if not xAc1[i] = xAc2[i]
+			if not StzIsTrue(_StzItemEqTyped(xAc1[i], xAc2[i]))
 				return 0
 			end
 		end
@@ -15359,7 +15360,7 @@ class stzList from stzObject
 			nN = 0
 			for j = 1 to nLenList
 				if ring_type(xItems[i]) = ring_type(xList[j]) and
-				   xItems[i] = xList[j]
+				   StzIsTrue(_StzItemEqTyped(xItems[i], xList[j]))
 					nN++
 				end
 			end

@@ -2700,7 +2700,7 @@ class stzPlanComparison from stzObject
 		if not bSamePath
 			nLen = @Min([ Len(xStates1), Len(xStates2) ])
 			for i = 1 to nLen
-				if xStates1[i] != xStates2[i]
+				if not StzIsTrue(_StzItemEqTyped(xStates1[i], xStates2[i]))
 					nDivergeStep = i
 					exit
 				end

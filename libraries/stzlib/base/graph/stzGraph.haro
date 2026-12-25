@@ -8356,13 +8356,16 @@ class stzGraphFinder from stzObject
 		tCond = StzLower(pxCondition)
 		
 		if tCond = "equals" or tCond = ":equals" or tCond = "="
+			if IsNumber(pxActual) and IsNumber(pxValue)
+				return StzNumbersAreEqual(pxActual, pxValue)
+			end
 			return pxActual = pxValue
 			
 		elseif tCond = "greaterthan" or tCond = ":greaterthan" or tCond = ">"
-			return IsNumber(pxActual) and IsNumber(pxValue) and pxActual > pxValue
+			return IsNumber(pxActual) and IsNumber(pxValue) and StzIsLess(pxValue, pxActual)
 			
 		elseif tCond = "lessthan" or tCond = ":lessthan" or tCond = "<"
-			return IsNumber(pxActual) and IsNumber(pxValue) and pxActual < pxValue
+			return IsNumber(pxActual) and IsNumber(pxValue) and StzIsLess(pxActual, pxValue)
 			
 		elseif tCond = "contains" or tCond = ":contains"
 			return IsString(pxActual) and IsString(pxValue) and 
@@ -8370,7 +8373,7 @@ class stzGraphFinder from stzObject
 			       
 		elseif tCond = "insection" or tCond = ":insection" or tCond = "between" or tCond = ":between"
 			return IsNumber(pxActual) and IsList(pxValue) and Len(pxValue) = 2 and
-			       pxActual >= pxValue[1] and pxActual <= pxValue[2]
+			       StzIsAtMost(pxValue[1], pxActual) and StzIsAtMost(pxActual, pxValue[2])
 		end
 		return 0
 	end

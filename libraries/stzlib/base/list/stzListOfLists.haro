@@ -3233,7 +3233,7 @@ class stzListOfLists from stzList
 				nIxInnerLen = Len(xIxLists[iJIx])
 				for wIx = 1 to nIxInnerLen
 					if ring_type(xIxLists[iJIx][wIx]) = ring_type(xIxItems[iIx]) and
-					   xIxLists[iJIx][wIx] = xIxItems[iIx]
+					   StzIsTrue(_StzItemEqTyped(xIxLists[iJIx][wIx], xIxItems[iIx]))
 
 						@AddItem(viIxPos, iJIx)
 					end
@@ -3329,7 +3329,7 @@ class stzListOfLists from stzList
 				nIxxInnerLen = Len(xIxxLists[iJIxx])
 				for wIxx = 1 to nIxxInnerLen
 					if ring_type(xIxxLists[iJIxx][wIxx]) = ring_type(xIxxItems[iIxx]) and
-					   xIxxLists[iJIxx][wIxx] = xIxxItems[iIxx]
+					   StzIsTrue(_StzItemEqTyped(xIxxLists[iJIxx][wIxx], xIxxItems[iIxx]))
 
 						@AddItem(xIxxPos, [ iJIxx, wIxx ])
 					end
@@ -3429,7 +3429,7 @@ class stzListOfLists from stzList
 						return xEpIndex[iEp][2]
 					end
 
-				elseif xEpIndex[iEp][1] = pxEntry
+				elseif StzIsTrue(_StzItemEqTyped(xEpIndex[iEp][1], pxEntry))
 					return xEpIndex[iEp][2]
 				end
 			end
@@ -6209,7 +6209,7 @@ class stzListOfLists from stzList
 				nTotSum = 0
 				nTotLen = Len(xTotList)
 				for iJTot = 1 to nTotLen
-					nTotSum += xTotList[iJTot]
+					nTotSum = StzPlus(nTotSum, xTotList[iJTot])
 				end
 
 				viTotals + nTotSum
@@ -6264,7 +6264,7 @@ class stzListOfLists from stzList
 
 				if StzIsTrue(@IsListOfNumbers(xAcList))
 					for iJAcN = 2 to nAcInner
-						if not xAcList[iJAcN] = xAcList[iJAcN-1] + 1
+						if not StzNumbersAreEqual(xAcList[iJAcN], StzPlus(xAcList[iJAcN-1], 1))
 							bAcResult = false
 							exit
 						end

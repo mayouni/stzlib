@@ -5967,6 +5967,7 @@ class stzString from stzObject
 		# remainder is front-loaded: the first (len mod n) parts get one
 		# extra char (numpy array_split convention). Codepoint-safe via
 		# Section() -- byte-based substr would corrupt UTF-8.
+		pxN = StzPlainNumber(pxN)
 		if not (IsNumber(pxN) and pxN > 0)
 			StzRaise("SplitToNParts: n must be a positive number.")
 		end
@@ -19340,10 +19341,10 @@ class stzString from stzObject
 				if nIdx <= nNL and IsNumber(pxN[nIdx])
 					xN = StzNumberOf(tNum)
 					xOp = ptOp
-					if xOp = "mul" xN = xN * pxN[nIdx]
-					elseif xOp = "div" and pxN[nIdx] != 0 xN = Floor(StzQuotient(xN, pxN[nIdx]))
-					elseif xOp = "add" xN = xN + pxN[nIdx]
-					elseif xOp = "sub" xN = xN - pxN[nIdx]
+					if xOp = "mul" xN = StzTimes(xN, pxN[nIdx])
+					elseif xOp = "div" and not StzNumbersAreEqual(pxN[nIdx], 0) xN = Floor(StzQuotient(xN, pxN[nIdx]))
+					elseif xOp = "add" xN = StzPlus(xN, pxN[nIdx])
+					elseif xOp = "sub" xN = StzMinus(xN, pxN[nIdx])
 					end
 					tOut += StzTextOf(xN)
 					nIdx++

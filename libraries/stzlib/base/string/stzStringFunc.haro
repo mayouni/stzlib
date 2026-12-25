@@ -34,6 +34,86 @@ func StzQuotient(pxA, pxB)
 	end
 end
 
+# Returns the sum of two numbers, whatever their kinds (integer, decimal or float).
+#
+#   pxA        the first number
+#   pxB        the second number
+#   returns    a number
+#   note       two numbers of kinds that mix are handled exactly, as the operator does; when one is a
+#              float and the other is not, both are read as floats
+#   see        StzMinus, StzTimes, StzQuotient
+func StzPlus(pxA, pxB)
+	try
+		return pxA + pxB
+	catch
+		return Float(pxA) + Float(pxB)
+	end
+end
+
+# Returns the first number less the second, whatever their kinds (integer, decimal or float).
+#
+#   pxA        the first number
+#   pxB        the second number
+#   returns    a number
+#   note       two numbers of kinds that mix are handled exactly, as the operator does; when one is a
+#              float and the other is not, both are read as floats
+#   see        StzPlus, StzTimes
+func StzMinus(pxA, pxB)
+	try
+		return pxA - pxB
+	catch
+		return Float(pxA) - Float(pxB)
+	end
+end
+
+# Returns the product of two numbers, whatever their kinds (integer, decimal or float).
+#
+#   pxA        the first number
+#   pxB        the second number
+#   returns    a number
+#   note       two numbers of kinds that mix are handled exactly, as the operator does; when one is a
+#              float and the other is not, both are read as floats
+#   see        StzPlus, StzQuotient
+func StzTimes(pxA, pxB)
+	try
+		return pxA * pxB
+	catch
+		return Float(pxA) * Float(pxB)
+	end
+end
+
+# TRUE if the first number is below the second, whatever their kinds (integer, decimal or float).
+#
+#   pxA        the first number
+#   pxB        the second number
+#   returns    true or false
+#   note       two numbers of kinds that mix are handled exactly, as the operator does; when one is a
+#              float and the other is not, both are read as floats
+#   see        StzIsAtMost, StzNumbersAreEqual
+func StzIsLess(pxA, pxB)
+	try
+		return pxA < pxB
+	catch
+		return Float(pxA) < Float(pxB)
+	end
+end
+
+# TRUE if the first number is below the second or equal to it, whatever their kinds.
+#
+#   pxA        the first number
+#   pxB        the second number
+#   returns    true or false
+#   note       two numbers of kinds that mix are handled exactly, as the operator does; when one is a
+#              float and the other is not, both are read as floats
+#   see        StzIsLess, StzNumbersAreEqual
+func StzIsAtMost(pxA, pxB)
+	try
+		return pxA <= pxB
+	catch
+		return Float(pxA) <= Float(pxB)
+	end
+end
+
 func StzIsNullValue(pxValue)
 	if StzIsTrue(StzIsFunctionValue(pxValue))
 		return false
@@ -42,7 +122,7 @@ func StzIsNullValue(pxValue)
 		return pxValue = ""
 	end
 	if IsNumber(pxValue)
-		return pxValue = 0
+		return StzNumbersAreEqual(pxValue, 0)
 	end
 	return false
 end
@@ -54,7 +134,7 @@ func StzIsFlag(pxValue)
 		return true
 	end
 	if IsNumber(pxValue)
-		return pxValue = 0 or pxValue = 1
+		return StzNumbersAreEqual(pxValue, 0) or StzNumbersAreEqual(pxValue, 1)
 	end
 	return false
 end

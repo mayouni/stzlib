@@ -941,6 +941,7 @@ class stzTable from stzList
 	#   see        FindColByName
 	def FindCol(pxCol)
 		if IsNumber(pxCol)
+			pxCol = StzPlainNumber(pxCol)
 			if pxCol >= 1 and pxCol <= Len(@vContent)
 				return pxCol
 			else
@@ -18746,7 +18747,7 @@ end
 		nResult = 0
 
 		for i = 1 to nLen
-			nResult += xCells[i]
+			nResult = StzPlus(nResult, xCells[i])
 		end
 
 		return nResult
@@ -18771,7 +18772,7 @@ end
 		nResult = 1
 
 		for i = 1 to nLen
-			nResult *= xCells[i]
+			nResult = StzTimes(nResult, xCells[i])
 		end
 
 		return nResult
@@ -18796,7 +18797,7 @@ end
 		nSum = 0
 
 		for i = 1 to nLen
-			nSum += xCells[i]
+			nSum = StzPlus(nSum, xCells[i])
 		end
 
 		nResult = StzQuotient(nSum, nLen)
@@ -19731,7 +19732,7 @@ end
 			case :sum
 
 				for v = 1 to nLenData
-					nResult += xColData[v]
+					nResult = StzPlus(nResult, xColData[v])
 				end
 
 			case :average
@@ -19739,7 +19740,7 @@ end
 				nSum = 0
 
 				for v = 1 to nLenData
-					nSum += xColData[v]
+					nSum = StzPlus(nSum, xColData[v])
 				end
 
 				nResult = StzQuotient(nSum, nLenData)
@@ -19752,7 +19753,7 @@ end
 				nResult = xColData[1]
 
 				for v = 2 to nLenData
-					if xColData[v] > nResult
+					if StzIsLess(nResult, xColData[v])
 						nResult = xColData[v]
 					end
 				end
@@ -19762,7 +19763,7 @@ end
 				nResult = xColData[1]
 
 				for v = 2 to nLenData
-					if xColData[v] < nResult
+					if StzIsLess(xColData[v], nResult)
 						nResult = xColData[v]
 					end
 				end
@@ -20114,7 +20115,7 @@ end
 					nResult = 0
 
 					for v = 1 to nLenVal
-						nResult += xValues[v]
+						nResult = StzPlus(nResult, xValues[v])
 					end
 
 				case :average
@@ -20122,7 +20123,7 @@ end
 						nSum = 0
 
 						for v = 1 to nLenVal
-							nSum += xValues[v]
+							nSum = StzPlus(nSum, xValues[v])
 						end
 
 						nResult = StzQuotient(nSum, nLenVal)
@@ -20134,7 +20135,7 @@ end
 					nResult = xValues[1]
 
 					for v = 2 to nLenVal
-						if xValues[v] > nResult
+						if StzIsLess(nResult, xValues[v])
 							nResult = xValues[v]
 						end
 					end
@@ -20143,7 +20144,7 @@ end
 					nResult = xValues[1]
 
 					for v = 2 to nLenVal
-						if xValues[v] < nResult
+						if StzIsLess(xValues[v], nResult)
 							nResult = xValues[v]
 						end
 					end

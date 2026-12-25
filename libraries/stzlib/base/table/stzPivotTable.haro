@@ -788,7 +788,7 @@ class stzPivotTable from stzList
 		
 		nA1Len = Len(xA1)
 		for i = 1 to nA1Len
-			if xA1[i] != xA2[i]
+			if not StzIsTrue(_StzItemEqTyped(xA1[i], xA2[i]))
 				return 0
 			end
 		end
@@ -1144,7 +1144,7 @@ class stzPivotTable from stzList
 				nLen = Len(xValues)
 
 				for i = 1 to nLen
-					nResult += xValues[i]
+					nResult = StzPlus(nResult, xValues[i])
 				end
 
 				return nResult
@@ -1155,7 +1155,7 @@ class stzPivotTable from stzList
 				nLen = Len(xValues)
 
 				for i = 1 to nLen
-					nResult += xValues[i]
+					nResult = StzPlus(nResult, xValues[i])
 				end
 
 				return StzQuotient(nResult, nLen)

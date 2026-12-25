@@ -1133,7 +1133,7 @@ class stzNeuralModel from stzNeural
 			if nLen = 0 or Len(xB) != nLen return 0 end
 			nDot = 0
 			for i = 1 to nLen
-				nDot += xA[i] * xB[i]
+				nDot = StzPlus(nDot, StzTimes(xA[i], xB[i]))
 			end
 			return nDot
 		end

@@ -622,6 +622,7 @@ class stzSet from stzList
 	#              #--> [ [ 1, 2 ], [ 1, 3 ], [ 2, 3 ] ]
 	#   see        Subsets, NumberOfSubsets
 	def SubSetsOfNElements(xN)
+		xN = StzPlainNumber(xN)
 		if not ( IsNumber(xN) and xN >= 0 and xN = Floor(xN) )
 			StzRaise(stzSetError(:cannotlistsubsetsofthissize))
 		end

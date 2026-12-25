@@ -184,6 +184,7 @@ class stzGeoSamples from stzObject
 	#   see        PlaceOf, Values
 	def ValueOf(pxI)
 		if not IsNumber(pxI)  return ""  end
+		pxI = StzPlainNumber(pxI)
 		if pxI < 1 or Float(pxI) > Float(this.Count()) or pxI != Floor(pxI)  return ""  end
 		return @xS[pxI * 3]
 	end
@@ -197,6 +198,7 @@ class stzGeoSamples from stzObject
 	#   see        ValueOf
 	def PlaceOf(pxI)
 		if not IsNumber(pxI)  return []  end
+		pxI = StzPlainNumber(pxI)
 		if pxI < 1 or Float(pxI) > Float(this.Count()) or pxI != Floor(pxI)  return []  end
 		return [ @xS[pxI * 3 - 2], @xS[pxI * 3 - 1] ]
 	end

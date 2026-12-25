@@ -49,8 +49,8 @@ end
 func _GeoFieldNodeRange(pxVals, pxGrid, pnLon, pnLat)
 	xNx = pxGrid[5]
 	xNy = pxGrid[6]
-	nCi = Floor(Float(pnLon - pxGrid[1]) / Float(pxGrid[3]))
-	nCj = Floor(Float(pnLat - pxGrid[2]) / Float(pxGrid[4]))
+	nCi = Floor(Float(StzMinus(pnLon, pxGrid[1])) / Float(pxGrid[3]))
+	nCj = Floor(Float(StzMinus(pnLat, pxGrid[2])) / Float(pxGrid[4]))
 	if nCi < 0  nCi = 0  end
 	if nCj < 0  nCj = 0  end
 	if nCi > xNx - 2  nCi = xNx - 2  end
@@ -214,6 +214,8 @@ class stzGeoField from stzObject
 		if not (IsList(pxGrid) and Len(pxGrid) = 6)
 			StzRaise("stzGeoField: the grid is [ lon0, lat0, dlon, dlat, nx, ny ].")
 		end
+		pxGrid[5] = StzPlainNumber(pxGrid[5])
+		pxGrid[6] = StzPlainNumber(pxGrid[6])
 		if pxGrid[5] < 2 or pxGrid[6] < 2
 			StzRaise("stzGeoField: a grid needs at least two nodes each way.")
 		end

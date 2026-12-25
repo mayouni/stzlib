@@ -818,7 +818,7 @@ class stzListReplacer from stzObject
 	def _RpHas(pxList, pxVal)
 		nN = Len(pxList)
 		for k = 1 to nN
-			if pxList[k] = pxVal return 1 end
+			if StzIsTrue(_StzItemEqTyped(pxList[k], pxVal)) return 1 end
 		end
 		return 0
 	end

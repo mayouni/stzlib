@@ -935,7 +935,7 @@ end
 						for r = 1 to nRows
 							for c = 1 to nCols
 								nVal = pxMatrix[r][c]
-								if nVal < nStart or nVal > nEnd
+								if StzIsLess(nVal, nStart) or StzIsLess(nEnd, nVal)
 									return false
 								end
 							end
@@ -949,7 +949,7 @@ end
 								nVal = pxMatrix[r][c]
 								nLenValues = Len(xValues)
 								for k = 1 to nLenValues
-									if nVal = (StzNumberOf(Trim(xValues[k])))
+									if StzNumbersAreEqual(nVal, StzNumberOf(Trim(xValues[k])))
 										bFound = true
 										exit
 									end
@@ -964,7 +964,7 @@ end
 						nTarget = xConstraint["value"]
 						for r = 1 to nRows
 							for c = 1 to nCols
-								if pxMatrix[r][c] != nTarget
+								if not StzNumbersAreEqual(pxMatrix[r][c], nTarget)
 									return false
 								end
 							end
@@ -1047,7 +1047,7 @@ end
 			end
 			for i = 1 to nRows
 				for j = 1 to nCols
-					if pxMatrix[i][j] != pxMatrix[j][i]
+					if not StzNumbersAreEqual(pxMatrix[i][j], pxMatrix[j][i])
 						return false
 					end
 				end
@@ -1060,7 +1060,7 @@ end
 			end
 			for i = 1 to nRows
 				for j = 1 to nCols
-					if i != j and pxMatrix[i][j] != 0
+					if i != j and not StzNumbersAreEqual(pxMatrix[i][j], 0)
 						return false
 					end
 				end
@@ -1074,11 +1074,11 @@ end
 			for i = 1 to nRows
 				for j = 1 to nCols
 					if i = j
-						if pxMatrix[i][j] != 1
+						if not StzNumbersAreEqual(pxMatrix[i][j], 1)
 							return false
 						end
 					else
-						if pxMatrix[i][j] != 0
+						if not StzNumbersAreEqual(pxMatrix[i][j], 0)
 							return false
 						end
 					end
@@ -1089,7 +1089,7 @@ end
 		elseif pxProperty = "zero"
 			for i = 1 to nRows
 				for j = 1 to nCols
-					if pxMatrix[i][j] != 0
+					if not StzNumbersAreEqual(pxMatrix[i][j], 0)
 						return false
 					end
 				end
@@ -1102,7 +1102,7 @@ end
 			end
 			for i = 1 to nRows
 				for j = 1 to i-1
-					if pxMatrix[i][j] != 0
+					if not StzNumbersAreEqual(pxMatrix[i][j], 0)
 						return false
 					end
 				end
@@ -1115,7 +1115,7 @@ end
 			end
 			for i = 1 to nRows
 				for j = i+1 to nCols
-					if pxMatrix[i][j] != 0
+					if not StzNumbersAreEqual(pxMatrix[i][j], 0)
 						return false
 					end
 				end
@@ -1173,7 +1173,7 @@ end
 		
 		for i = 1 to nRows
 			for j = 1 to nCols
-				nSum += pxMatrix[i][j]
+				nSum = StzPlus(nSum, pxMatrix[i][j])
 			end
 		end
 		
@@ -1236,7 +1236,7 @@ end
 		end
 		for i = 1 to nRows
 			for j = 1 to nCols
-				if pxMatrix[i][j] != pxMatrix[j][i]
+				if not StzNumbersAreEqual(pxMatrix[i][j], pxMatrix[j][i])
 					return false
 				end
 			end
@@ -1256,7 +1256,7 @@ end
 		end
 		for i = 1 to nRows
 			for j = 1 to nCols
-				if i != j and pxMatrix[i][j] != 0
+				if i != j and not StzNumbersAreEqual(pxMatrix[i][j], 0)
 					return false
 				end
 			end
@@ -1277,11 +1277,11 @@ end
 		for i = 1 to nRows
 			for j = 1 to nCols
 				if i = j
-					if pxMatrix[i][j] != 1
+					if not StzNumbersAreEqual(pxMatrix[i][j], 1)
 						return false
 					end
 				else
-					if pxMatrix[i][j] != 0
+					if not StzNumbersAreEqual(pxMatrix[i][j], 0)
 						return false
 					end
 				end
