@@ -147,8 +147,8 @@ Scenario("The registry measures both on golden set v2, per language, and chooses
 	Then("and its text holds a Russian key sentence", StzFindFirst("Настоящее руководство описывает подключение устройства и настройку его параметров.", o2.Text()) > 0, 1)
 	StzSaveMeasurementsOf("results/ocr.zmdl.txt", [ "ocr" ])
 	Then("the measurements are filed", fexists("results/ocr.zmdl.txt"), 1)
-	StzSaveCourtOf("results/ocr.court.txt", [ "ocr" ])
-	Then("and the court's evidence beside them (the default gate)", fexists("results/ocr.court.txt"), 1)
+	StzSaveCourtOf("results/ocr.zcrt", [ "ocr" ])
+	Then("and the court's evidence beside them (the default gate)", fexists("results/ocr.zcrt"), 1)
 EndScenario()
 
 if StzOcrPlatformHas("ar-SA")

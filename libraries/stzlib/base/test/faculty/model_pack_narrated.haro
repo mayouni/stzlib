@@ -25,7 +25,7 @@ $tPack = "support-quality"
 $tBoltFile = "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf"
 StzModelCatalogUseFile("../../../models/catalog.zcat")
 StzLoadMeasurements("results/measurements.zmdl.txt")
-StzLoadCourt("results/court.zcourt.txt")
+StzLoadCourt("results/court.zcrt")
 StzTicketAppDeclare()
 
 Scenario("1. the catalogue names the pack")

@@ -1,4 +1,4 @@
-# zcourt 1 -- the court's evidence per faculty and golden set (SOFTANZA_WEIGHT_SPACE_GOVERNANCE.md section 8)
+# zcrt 1 -- the court's evidence per faculty and golden set (SOFTANZA_WEIGHT_SPACE_GOVERNANCE.md section 8)
 # faculty|golden|challenger|other|gains|losses|p|verdict|date|note   (p and the verdict are recomputed from the counts on load)
 kind|v1|keyword-rules|bolt-e4b|4|6|0.83|refused|11/11/2026 15:24:36|RunGoldens
 kind|v1|keyword-rules|bolt-e4b-choice|4|8|0.93|refused|11/11/2026 15:24:36|RunGoldens

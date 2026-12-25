@@ -1,4 +1,4 @@
-# zcourt 1 -- the court's evidence per faculty and golden set (SOFTANZA_WEIGHT_SPACE_GOVERNANCE.md section 8; the default gate)
+# zcrt 1 -- the court's evidence per faculty and golden set (SOFTANZA_WEIGHT_SPACE_GOVERNANCE.md section 8; the default gate)
 # faculty|golden|challenger|other|gains|losses   -- recomputed into a verdict on load: upheld when gains > losses and
 # P(X >= gains | gains + losses, 1/2) <= 0.05. Every count was checked by _rig/court_merge.py: (gains - losses) / n = score(a) - score(b)
 # incumbent|faculty|golden|impl   -- who holds the faculty when the court sits; the burden is on every other implementation

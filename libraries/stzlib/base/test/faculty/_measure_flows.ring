@@ -19,7 +19,7 @@ if NOT direxists("results") system("mkdir results") ok
 nLoaded = StzLoadMeasurements(cStore)
 # the court's earlier counts too: a run REPLACES the pairs it scores and keeps the rest (saving without loading first
 # erased the other faculties' evidence, 2026-11-11)
-if fexists("results/court.zcourt.txt") StzLoadCourt("results/court.zcourt.txt") ok
+if fexists("results/court.zcrt") StzLoadCourt("results/court.zcrt") ok
 StzTicketAppDeclare()
 acBed = [ "retrieve", "rerank", "triage_extract", "brief", "kind", "route" ]
 
@@ -43,7 +43,7 @@ for i = 1 to len(aFacs)
 	# only the bed's own faculties: the library's other filed rows (the image plane's) load with it and are not this file's
 	StzSaveMeasurementsOf(cStore, acBed)
 	# the court's counts from this run (every ordered pair scored on the same tickets), beside the scores
-	StzSaveCourtOf("results/court.zcourt.txt", acBed)
+	StzSaveCourtOf("results/court.zcrt", acBed)
 next
 aSw = StzModelSwapCosts()
 for i = 1 to len(aSw)

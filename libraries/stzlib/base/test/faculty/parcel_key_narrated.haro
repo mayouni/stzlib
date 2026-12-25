@@ -45,7 +45,25 @@ Scenario("3. the memo of a faculty answers for its own input only")
 	Then("a parameter a thousandth away is another call", StzIsTrue($bStzMemoHit), false)
 EndScenario()
 
+Scenario("4. an exact answer is exact to the last digit")
+	Then("lists a thousandth apart differ", PkeyExact([ 0.121 ], [ 0.122 ]), false)
+	Then("floats too, and deeper down", PkeyExact([ "a", [ 0.121f ] ], [ "a", [ 0.122f ] ]), false)
+	Then("equal lists agree", PkeyExact([ "a", [ 0.121f, 7 ] ], [ "a", [ 0.121f, 7 ] ]), true)
+	Then("a float and the decimal of the same value agree", PkeyExact(0.5f, 0.5) and PkeyExact([ 0.5f ], [ 0.5 ]), true)
+	Then("two floats are compared, and not refused", PkeyExact(0.1f + 0.2f, 0.3f), false)
+	Then("a yes is a 1", PkeyExact(true, 1) and PkeyExact(false, 0) and not PkeyExact(true, 0), true)
+	Then("whole numbers past a float's digits differ", PkeyExact(9007199254740993, 9007199254740992), false)
+	Then("a shorter list is another list", PkeyExact([ 1, 2 ], [ 1 ]) or PkeyExact([ 1 ], [ 1, 2 ]), false)
+	Then("a number is not its text", PkeyExact([ 3 ], [ "3" ]), false)
+	Then("a text alone is compared without the spaces around it", PkeyExact(" odd ", "odd"), true)
+	Then("...and with its letters' case", PkeyExact("Odd", "odd"), false)
+EndScenario()
+
 Summary()
+
+func PkeyExact(pxGot, pxExpected)
+	return StzIsTrue(StzGoldenAgrees("exact", pxGot, pxExpected))
+end
 
 func PkeySame(pvA, pvB)
 	return StzParcelQ("list", pvA).Key() = StzParcelQ("list", pvB).Key()

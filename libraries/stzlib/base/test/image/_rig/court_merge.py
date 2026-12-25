@@ -40,8 +40,8 @@ def measurements(path):
 
 
 def main(base, tree):
-    plans = [(base + "/image/vision.zmdl.txt", base + "/image/vision.court.txt", glob.glob(tree + "/test/image/results/court_*.txt")),
-             (base + "/ocr/ocr.zmdl.txt", base + "/ocr/ocr.court.txt", [tree + "/test/ocr/results/ocr.court.txt"])]
+    plans = [(base + "/image/vision.zmdl.txt", base + "/image/vision.zcrt", glob.glob(tree + "/test/image/results/court_*.txt")),
+             (base + "/ocr/ocr.zmdl.txt", base + "/ocr/ocr.zcrt", [tree + "/test/ocr/results/ocr.zcrt"])]
     for zpath, cpath, sources in plans:
         meas = measurements(zpath)
         keys = {(f, g) for (f, g, i) in meas}
@@ -102,7 +102,7 @@ def main(base, tree):
         if bad:
             print("   NOT WRITTEN: a count that does not belong to its measurement is not evidence")
             continue
-        lines = ["# zcourt 1 -- the court's evidence per faculty and golden set (SOFTANZA_WEIGHT_SPACE_GOVERNANCE.md section 8; the default gate)",
+        lines = ["# zcrt 1 -- the court's evidence per faculty and golden set (SOFTANZA_WEIGHT_SPACE_GOVERNANCE.md section 8; the default gate)",
                  "# faculty|golden|challenger|other|gains|losses   -- recomputed into a verdict on load: upheld when gains > losses and",
                  "# P(X >= gains | gains + losses, 1/2) <= 0.05. Every count was checked by _rig/court_merge.py: (gains - losses) / n = score(a) - score(b)",
                  "# incumbent|faculty|golden|impl   -- who holds the faculty when the court sits; the burden is on every other implementation"]

@@ -251,11 +251,11 @@ on the regularized incomplete beta (`StzEngineBinomialUpperTail`, held to exact 
 proposed a fixed band of about nine pairs; the paired test replaces it, because both implementations answer the same items and the band ignored
 that. **The burden is on the change**: the court sits with an INCUMBENT; the incumbent must be upheld against the floor; every other
 implementation must be upheld against the incumbent AND the floor; a tie leaves things as they were. The verdict is DERIVED from the counts
-every time the court record is recorded or loaded (`base/image/vision.court.txt`); only the counts are evidence. The registry applies it as
+every time the court record is recorded or loaded (`base/image/vision.zcrt`); only the counts are evidence. The registry applies it as
 step 5b; a faculty with no court record is judged as before.
 
 **Read on the find-v1 record, the rule refuses both challengers.** The shift patch's 10 gains against 9 losses give P = 0.50; the warm rule's
-1 against 1 gives P = 0.75; `owlvit` over the floor, 76 against 11, is upheld. Those twelve counts are in `vision.court.txt` with the incumbent
+1 against 1 gives P = 0.75; `owlvit` over the floor, 76 against 11, is upheld. Those twelve counts are in `vision.zcrt` with the incumbent
 `owlvit`, so from this commit `:find` resolves to `owlvit` again on find-v1. The find-v1 verdict as first written ("chosen by one pair") stays
 in the record above; this is the court's reading of the same evidence, not a rewrite of it.
 
@@ -306,7 +306,7 @@ What it says, read honestly:
   952 pairs a challenger needed P <= 0.05, which the warm rule met with 11 discordant pairs because they were nearly all one way. Small,
   consistent effects pass; large, mixed ones do not -- which is the property wanted of a gate on weight edits.
 
-Records: `vision.zmdl.txt` (four find-v2 rows), `vision.court.txt` (twelve find-v2 counts, incumbent `owlvit`), `_golden/owl_find_v2_judged.tsv`
+Records: `vision.zmdl.txt` (four find-v2 rows), `vision.zcrt` (twelve find-v2 counts, incumbent `owlvit`), `_golden/owl_find_v2_judged.tsv`
 (every pair's four verdicts). Guards: `image_wsp_narrated.ring` 43 of 43 and `image_find_narrated.ring` 31 of 31 on rnxc. The page
 `_find-out/find_wsp.html` gains the fresh section: the eleven pairs, the incumbent's boxes dashed, the warm rule's solid. **The face, ruled by the author the same day:** `stzImage.FindByWords` now applies the warm rule itself (`FindByWordsThreshold()` says which threshold a picture gets; `FindByWordsXT` keeps an explicit threshold and no rule). The measured implementations `owlvit` and `owlvit+shift-patch` call the explicit form, so they still mean what was measured -- the guards re-run ten judged pairs of each live against their stored verdicts -- and `owlvit+warm-rule` delegates to the face: one source for the rule.
 

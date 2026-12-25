@@ -97,7 +97,7 @@ the questions alone, opening the pictures itself.
 - **Hearing is two faculties of the library** (`base/sound/stzHearing.haro`): `:transcribe` (audio -> text, call
   parameters `:language` and `:words`) and `:spoken-language` (audio -> label), declared in every process, Whisper small
   their implementation beside a floor. `measure.haro` runs both on their golden sets and files the evidence in
-  `base/sound/hearing.zmdl.txt` and `hearing.court.txt`: `:transcribe` on `hearing-v1` (the twelve key-word tasks of the
+  `base/sound/hearing.zmdl.txt` and `hearing.zcrt`: `:transcribe` on `hearing-v1` (the twelve key-word tasks of the
   two hearing clusters) 0.58 against 0 for the floor, 7 items gained and none lost; `:spoken-language` on
   `spoken-language-v1` (the first five FLEURS test recordings in French, English, Arabic and Hausa) 0.75 against 0.25
   for the floor that always answers French, 10 gained and none lost. The court upholds Whisper small on both, so the
