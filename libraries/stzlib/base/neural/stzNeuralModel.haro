@@ -808,8 +808,15 @@ end
 # TRUST a model as it is on disk now: record its digest in SHA256SUMS
 # beside it (replacing any earlier line for the same file), so this and
 # later processes may load it. Returns the digest. Do this for a file whose
-# origin you have checked -- it is a statement, not a formality.
+# origin you have checked -- it is a statement, not a formality. A GGUF
+# file with bytes it does not describe is refused and nothing is recorded
+# (security/stzModelFile.haro); StzModelFileText(path) says what it holds,
+# and shows any command or address its chat template carries: read it first.
 func StzTrustModel(ptPath)
+	vShape = StzModelFileShape(String(ptPath))
+	if vShape["ok"] = 0
+		StzRaise("Cannot trust '" + ptPath + "': " + vShape["why"] + ".")
+	end
 	tHex = StzModelDigest(ptPath)
 	if tHex = ""
 		StzRaise("Cannot trust '" + ptPath + "': the file cannot be read.")

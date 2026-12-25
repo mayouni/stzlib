@@ -1,0 +1,447 @@
+# WHAT A MODEL FILE HOLDS, READ BEFORE IT IS TRUSTED -- RADAR-GGUFTAIL-01
+#
+# A digest says that a file is still the file somebody trusted. It says nothing on the first day: bytes added to a model
+# before it was published are part of what the digest records. In November 2026 public models carried a Windows program
+# after their last tensor, started by a line the chat template made the model write.
+#
+#   StzModelFileShape(tPath)   reads the file's own description of itself and compares it with the file:
+#       "kind"      "gguf", or "other" for a file that does not begin as a GGUF file (nothing else is then read)
+#       "ok"        1 when every byte is accounted for, else 0
+#       "why"       the reason, in words, when ok is 0
+#       "extra"     how many bytes stand after the last tensor and its padding
+#       "tensors"   how many tensors, "size" the file's length, "end" where the described content ends
+#       "signals"   what a person should read in the chat templates: [ [kind, words around it], ... ]
+#   StzModelFileText(tPath)    the same, as lines for a person
+#
+# StzTrustModel (neural/stzNeuralModel.haro) asks it, and records no digest for a GGUF file that is not ok.
+#
+# It is a second reader, on purpose: the GGUF reader the engine uses is not run on a file nobody has trusted. It is
+# written here, where a wrong length is an error message, and not in the engine. Every count and every length the file
+# gives is held against the file's own size before it is used.
+#
+# The chat template is read as text, to be shown. Nothing here or in the engine runs one.
+#
+# WHAT IT DOES NOT SEE: bytes inside a tensor or inside a metadata value are described content, whatever they mean; a
+# model trained to write a harmful line has a perfect shape; the words searched in a template are a short list.
+
+# the reader's state: the open file, the bytes at hand, where they begin in the file, the next one to read
+$vStzMf = [0]
+$tStzMfBuf = ""
+$nStzMfBase = 0
+$nStzMfPos = 1
+$nStzMfSize = 0
+
+# [ type number, elements in a block, bytes in a block ], as in vendor/ggml (ggml.c type_traits, ggml-common.h)
+$vStzMfTypes = [
+    [0, 1, 4], [1, 1, 2], [2, 32, 18], [3, 32, 20], [6, 32, 22], [7, 32, 24], [8, 32, 34], [9, 32, 36],
+    [10, 256, 84], [11, 256, 110], [12, 256, 144], [13, 256, 176], [14, 256, 210], [15, 256, 292],
+    [16, 256, 66], [17, 256, 74], [18, 256, 98], [19, 256, 50], [20, 32, 18], [21, 256, 110], [22, 256, 82],
+    [23, 256, 136], [24, 1, 1], [25, 1, 2], [26, 1, 4], [27, 1, 8], [28, 1, 8], [29, 256, 56], [30, 1, 2],
+    [34, 256, 54], [35, 256, 66], [39, 32, 17], [40, 64, 36], [41, 128, 18], [42, 64, 18], [43, 1, 1]
+]
+
+# words that belong to a command or an address, and not to a conversation's layout
+$vStzMfWords = [
+    ["address", "http://"], ["address", "https://"], ["address", "ftp://"],
+    ["command", "powershell"], ["command", "cmd.exe"], ["command", "cmd /c"], ["command", "start-process"],
+    ["command", "invoke-"], ["command", "rundll32"], ["command", "mshta"], ["command", "certutil"],
+    ["command", "bash -c"], ["command", "sh -c"], ["command", "curl "], ["command", "wget "], ["command", "chmod "],
+    ["command", "python -c"], ["command", "subprocess"], ["command", "os.system"], ["command", "base64 -d"],
+    ["command", ".exe"], ["command", ".bat"], ["command", ".ps1"],
+    ["template escape", "__class__"], ["template escape", "__globals__"], ["template escape", "__import__"],
+    ["template escape", "__subclasses__"], ["template escape", "__builtins__"]
+]
+
+func StzModelFileShape(tPath)
+    vR = [["kind", "gguf"], ["ok", 0], ["why", ""], ["extra", 0], ["tensors", 0], ["size", 0], ["end", 0], ["signals", []]]
+    $nStzMfSize = StzEngineFileSize(tPath)
+    if $nStzMfSize < 0 or not FExists(tPath)
+        vR["why"] = "the file cannot be read"
+        return vR
+    end
+    vR["size"] = $nStzMfSize
+    $vStzMf[1] = FOpen(tPath, "rb")
+    $tStzMfBuf = ""
+    $nStzMfBase = 0
+    $nStzMfPos = 1
+    try
+        if $nStzMfSize < 4 or StrCmp(StzMfBytes(4), "GGUF") != 0
+            vR["kind"] = "other"
+            vR["ok"] = 1
+        else
+            StzMfRead(vR)
+        end
+    catch
+        vR["ok"] = 0
+        vR["why"] = StzMfReason(cCatchError)
+    end
+    FClose($vStzMf[1])
+    $tStzMfBuf = ""
+    return vR
+end
+
+func StzModelFileText(tPath)
+    vR = StzModelFileShape(tPath)
+    tNl = Char(10)
+    if vR["kind"] = "other"
+        return "not a GGUF file: its shape was not checked" + tNl
+    end
+    tOut = "tensors: " + String(vR["tensors"]) + ", bytes: " + String(vR["size"]) + tNl
+    if vR["ok"] = 1
+        tOut += "shape: every byte is accounted for" + tNl
+    else
+        tOut += "shape: REFUSED -- " + vR["why"] + tNl
+    end
+    vS = vR["signals"]
+    nS = Len(vS)
+    if nS = 0
+        tOut += "chat templates: no command and no address among the words searched" + tNl
+    end
+    for nI = 1 to nS
+        tOut += "read this in the chat template (" + vS[nI][1] + "): " + vS[nI][2] + tNl
+    end
+    return tOut
+end
+
+# ---------------------------------------------------------------- the file, part by part
+
+func StzMfRead(vR)
+    nVersion = StzMfU32()
+    if nVersion != 2 and nVersion != 3
+        StzMfStop("its version is " + String(nVersion) + "; 2 and 3 are read")
+    end
+    nTensors = StzMfU64()
+    nKeys = StzMfU64()
+    # a tensor's description takes 24 bytes or more, a key 12 or more
+    if nTensors > StzMfWhole($nStzMfSize, 24) or nKeys > StzMfWhole($nStzMfSize, 12)
+        StzMfStop("it announces more tensors or keys than a file of its size can hold")
+    end
+    vR["tensors"] = nTensors
+    nAlign = 32
+    vSignals = []
+    for nI = 1 to nKeys
+        tKey = StzMfText(65535)
+        nType = StzMfU32()
+        if tKey = "general.alignment"
+            if nType != 4
+                StzMfStop("its alignment is not a 32-bit number")
+            end
+            nAlign = StzMfU32()
+            if not StzMfPowerOfTwo(nAlign)
+                StzMfStop("its alignment, " + String(nAlign) + ", is not a power of two up to 1048576")
+            end
+        elseif nType = 8 and Left(tKey, 23) = "tokenizer.chat_template"
+            StzMfSignals(StzMfText(16777216), vSignals)
+        else
+            StzMfSkipValue(nType)
+        end
+    end
+    vR["signals"] = vSignals
+    nAt = 0
+    nLast = 0
+    vGaps = []
+    for nI = 1 to nTensors
+        tName = StzMfText(65535)
+        nDims = StzMfU32()
+        if nDims > 4
+            StzMfStop("a tensor has " + String(nDims) + " dimensions")
+        end
+        nCount = 1
+        nRow = 1
+        for nD = 1 to nDims
+            nLong = StzMfU64()
+            if nD = 1
+                nRow = nLong
+            end
+            # a dimension of the smallest type takes 1/8 byte an element
+            if nLong > 0 and nCount > StzMfWhole($nStzMfSize * 8, nLong)
+                StzMfStop("a tensor is larger than the file")
+            end
+            nCount = nCount * nLong
+        end
+        vT = StzMfType(StzMfU32())
+        nOffset = StzMfU64()
+        if nRow % vT[2] != 0
+            StzMfStop("a tensor's row is not a whole number of blocks")
+        end
+        if nOffset != nAt
+            StzMfStop("a tensor does not begin where the one before it ends: bytes nobody describes, or two tensors in one place")
+        end
+        nLast = nAt + StzMfWhole(nCount, vT[2]) * vT[3]
+        nAt = StzMfUp(nLast, nAlign)
+        if nAt > nLast
+            vGaps + [nLast, nAt - nLast]
+        end
+    end
+    nHead = StzMfWhere()
+    nData = StzMfUp(nHead, nAlign)
+    if nTensors = 0
+        # llama.cpp's own vocabulary files: metadata alone, often with no padding after it
+        nLast = 0
+        nAt = 0
+        nEnd = nData
+        nMust = nHead
+    else
+        nEnd = nData + nAt
+        nMust = nData + nLast
+    end
+    vR["end"] = nEnd
+    if $nStzMfSize < nMust
+        StzMfStop("it is cut: it describes " + String(nMust) + " bytes and has " + String($nStzMfSize))
+    end
+    # the padding holds zeros: between the description and the first tensor, then after each tensor
+    if not StzMfZeros(nHead, nData - nHead)
+        StzMfStop("the padding before the first tensor is not empty")
+    end
+    nG = Len(vGaps)
+    for nI = 1 to nG
+        if not StzMfZeros(nData + vGaps[nI][1], vGaps[nI][2])
+            StzMfStop("the padding after a tensor is not empty")
+        end
+    end
+    if $nStzMfSize > nEnd
+        vR["extra"] = $nStzMfSize - nEnd
+        StzMfStop(String(vR["extra"]) + " bytes stand after the last tensor, and nothing in the file describes them")
+    end
+    vR["ok"] = 1
+end
+
+func StzMfSkipValue(nType)
+    if nType = 8
+        StzMfSkip(StzMfU64())
+        return
+    end
+    if nType != 9
+        StzMfSkip(StzMfWidth(nType))
+        return
+    end
+    nOf = StzMfU32()
+    nN = StzMfU64()
+    if nOf = 9
+        StzMfStop("a list of lists stands in its metadata")
+    end
+    if nOf != 8
+        nW = StzMfWidth(nOf)
+        if nN > StzMfWhole($nStzMfSize, nW)
+            StzMfStop("a list in its metadata is longer than the file")
+        end
+        StzMfSkip(nN * nW)
+        return
+    end
+    if nN > StzMfWhole($nStzMfSize, 8)
+        StzMfStop("a list in its metadata is longer than the file")
+    end
+    for nI = 1 to nN
+        StzMfSkip(StzMfU64())
+    end
+end
+
+func StzMfWidth(nType)
+    if nType = 0 or nType = 1 or nType = 7
+        return 1
+    end
+    if nType = 2 or nType = 3
+        return 2
+    end
+    if nType = 4 or nType = 5 or nType = 6
+        return 4
+    end
+    if nType = 10 or nType = 11 or nType = 12
+        return 8
+    end
+    StzMfStop("its metadata holds a value of an unknown kind, " + String(nType))
+end
+
+func StzMfType(nType)
+    nN = Len($vStzMfTypes)
+    for nI = 1 to nN
+        if $vStzMfTypes[nI][1] = nType
+            return $vStzMfTypes[nI]
+        end
+    end
+    StzMfStop("a tensor is of an unknown type, " + String(nType))
+end
+
+func StzMfPowerOfTwo(nV)
+    nP = 1
+    while nP <= 1048576
+        if nP = nV
+            return true
+        end
+        nP = nP * 2
+    end
+    return false
+end
+
+# how many times nB goes into nA
+func StzMfWhole(nA, nB)
+    return (nA - nA % nB) / nB
+end
+
+func StzMfUp(nV, nAlign)
+    nOver = nV % nAlign
+    if nOver = 0
+        return nV
+    end
+    return nV + nAlign - nOver
+end
+
+# what a person should read in a chat template: the first place of each word, with the text around it
+func StzMfSignals(tText, vOut)
+    tLow = Lower(tText)
+    nN = Len($vStzMfWords)
+    for nI = 1 to nN
+        nAt = SubStr(tLow, $vStzMfWords[nI][2])
+        if nAt > 0
+            nFrom = nAt - 30
+            if nFrom < 1
+                nFrom = 1
+            end
+            nLong = 100
+            if nFrom + nLong > Len(tText)
+                nLong = Len(tText) - nFrom + 1
+            end
+            vOut + [$vStzMfWords[nI][1], StzMfShown(SubStr(tText, nFrom, nLong))]
+        end
+    end
+end
+
+# printable characters only: what is shown to a person must not steer their terminal
+func StzMfShown(tText)
+    tOut = ""
+    nN = Len(tText)
+    for nI = 1 to nN
+        nB = Ascii(tText[nI])
+        if nB < 32 or nB > 126
+            tOut += " "
+        else
+            tOut += tText[nI]
+        end
+    end
+    return tOut
+end
+
+# ---------------------------------------------------------------- bytes
+
+# where the next byte stands in the file, counted from 0
+func StzMfWhere
+    return $nStzMfBase + $nStzMfPos - 1
+end
+
+# makes sure nN bytes are at hand
+func StzMfNeed(nN)
+    nHave = Len($tStzMfBuf) - $nStzMfPos + 1
+    if nHave >= nN
+        return
+    end
+    if StzMfWhere() + nN > $nStzMfSize
+        StzMfStop("it ends inside its own description")
+    end
+    $nStzMfBase = StzMfWhere()
+    tRest = ""
+    if nHave > 0
+        tRest = Right($tStzMfBuf, nHave)
+    end
+    nMore = 1048576
+    if nN > nMore
+        nMore = nN
+    end
+    $tStzMfBuf = tRest + FRead($vStzMf[1], nMore)
+    $nStzMfPos = 1
+    if Len($tStzMfBuf) < nN
+        StzMfStop("it could not be read to its end")
+    end
+end
+
+func StzMfBytes(nN)
+    if nN = 0
+        return ""
+    end
+    StzMfNeed(nN)
+    tB = SubStr($tStzMfBuf, $nStzMfPos, nN)
+    $nStzMfPos = $nStzMfPos + nN
+    return tB
+end
+
+func StzMfU32
+    StzMfNeed(4)
+    nP = $nStzMfPos
+    $nStzMfPos = nP + 4
+    return Ascii($tStzMfBuf[nP]) + Ascii($tStzMfBuf[nP + 1]) * 256 + Ascii($tStzMfBuf[nP + 2]) * 65536 + Ascii($tStzMfBuf[nP + 3]) * 16777216
+end
+
+# a number above 2 to the 53 is no count and no length of a file
+func StzMfU64
+    nLow = StzMfU32()
+    nHigh = StzMfU32()
+    if nHigh > 2097151
+        StzMfStop("it gives a number no file could hold")
+    end
+    return nLow + nHigh * 4294967296
+end
+
+func StzMfText(nMost)
+    nN = StzMfU64()
+    if nN > nMost
+        StzMfStop("a text in its description is " + String(nN) + " bytes long")
+    end
+    return StzMfBytes(nN)
+end
+
+func StzMfSkip(nN)
+    if StzMfWhere() + nN > $nStzMfSize
+        StzMfStop("it ends inside its own description")
+    end
+    if $nStzMfPos + nN <= Len($tStzMfBuf) + 1
+        $nStzMfPos = $nStzMfPos + nN
+        return
+    end
+    StzMfGo(StzMfWhere() + nN)
+end
+
+# to a place in the file, in steps: FSeek takes no number past 2 GB, and a model is often longer
+func StzMfGo(nTo)
+    FSeek($vStzMf[1], 0, 0)
+    nLeft = nTo
+    while nLeft > 0
+        nStep = 1073741824
+        if nLeft < nStep
+            nStep = nLeft
+        end
+        FSeek($vStzMf[1], nStep, 1)
+        nLeft = nLeft - nStep
+    end
+    $nStzMfBase = nTo
+    $tStzMfBuf = ""
+    $nStzMfPos = 1
+end
+
+# TRUE when the nN bytes at nFrom are zeros; the file may end before them
+func StzMfZeros(nFrom, nN)
+    if nFrom + nN > $nStzMfSize
+        nN = $nStzMfSize - nFrom
+    end
+    if nN <= 0
+        return true
+    end
+    StzMfGo(nFrom)
+    return StrCmp(FRead($vStzMf[1], nN), Copy(Char(0), nN)) = 0
+end
+
+func StzMfStop(tWhy)
+    Raise("STZMF " + tWhy)
+end
+
+# the reason alone, without what the runtime writes around an error
+func StzMfReason(tError)
+    nAt = SubStr(tError, "STZMF ")
+    if nAt = 0
+        return "it could not be read: " + tError
+    end
+    tOut = SubStr(tError, nAt + 6)
+    nEnd = SubStr(tOut, Char(10))
+    if nEnd > 0
+        tOut = Left(tOut, nEnd - 1)
+    end
+    return Trim(tOut)
+end

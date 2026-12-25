@@ -665,6 +665,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "security/stzPlanApproval.haro"       # a person's yes to one exact plan, used once (RADAR-NOCA-01 (c))
     load "security/stzFederationAdmission.haro"  # a host admitted for what it runs (RADAR-FEDERATION-ADMIT-01)
     load "security/stzKernelRecords.haro"      # the kernel's CVE records brought to the folder harb reads (ONEHOUR-B2-FEED)
+    load "security/stzModelFile.haro"          # a model file accounted for byte by byte before it is trusted (GGUFTAIL-01)
     load "security/stzSignature.haro"          # a text signed with a named key, verified with the public key alone (FOUNDRY-SIGN-01)
 
     # Virtual System twin (Phase 2): rehearse file operations in an in-memory

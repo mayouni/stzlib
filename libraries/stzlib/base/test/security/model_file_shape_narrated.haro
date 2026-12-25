@@ -1,0 +1,196 @@
+# A MODEL FILE IS ACCOUNTED FOR BYTE BY BYTE BEFORE IT IS TRUSTED -- RADAR-GGUFTAIL-01, narrated
+#
+#   Scene 1  a whole file, and the models of this machine
+#   Scene 2  bytes after the last tensor: the attack seen in public models in November 2026
+#   Scene 3  bytes hidden in the padding, before, between and after the tensors
+#   Scene 4  files that lie about themselves end in a reason, and never in a crash or a long wait
+#   Scene 5  the chat template: commands and addresses are shown, and a plain one shows nothing
+#   Scene 6  StzTrustModel records nothing for a refused file
+#
+# Small files built here, part by part. RUNS ON haro.exe with the library. Writes a folder in TEMP, removed.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+$tDir = StzReplace(SysGet("TEMP"), Char(92), "/") + "/stz_shape_" + String(StzEngineTimeNowMs())
+StzEngineDirCreatePath($tDir)
+$tZ = Char(0)
+
+Scenario("1. a whole file")
+Then("two tensors, both described", Why(Model("")), "")
+Then("a file with keys and no tensor, unpadded, as llama.cpp's vocabulary files", Why("GGUF" + N32(3) + N64(0) + N64(1) + Key("a.b", 4) + N32(7)), "")
+Then("the synthetic model of the tests", Whole("../neural/tiny_bert.gguf"), "")
+vFiles = StzModelsOf(StzModelsDir())
+nF = Len(vFiles)
+? "  (" + String(nF) + " model files stand in this library's models folder)"
+for nI = 1 to nF
+    Then(StzEnginePathBasename(vFiles[nI]), Whole(vFiles[nI]), "")
+end
+
+Scenario("2. after the last tensor")
+Then("64 KB added", Why(Model("") + Copy("MZ", 32768)), "65536 bytes stand after the last tensor, and nothing in the file describes them")
+Then("one byte added", Why(Model("") + "x"), "1 bytes stand after the last tensor, and nothing in the file describes them")
+Then("zeros added are bytes too", Has(Why(Model("") + Copy($tZ, 32)), "32 bytes stand after"), true)
+Then("added to a file that has no tensor", Has(Why("GGUF" + N32(3) + N64(0) + N64(0) + Copy($tZ, 8) + "MZ"), "2 bytes stand after"), true)
+
+Scenario("3. in the padding")
+tM = Model("")
+nLong = Len(tM)
+Then("after the last tensor: its padding holds a letter", Why(Left(tM, nLong - 1) + "x"), "the padding after a tensor is not empty")
+Then("the padding left out is no harm: nothing is hidden", Why(Left(tM, nLong - 20)), "")
+Then("between two tensors", Why(Left(tM, nLong - 40) + "x" + Right(tM, 39)), "the padding after a tensor is not empty")
+Then("before the first tensor", Why(Left(tM, nLong - 65) + "x" + Right(tM, 64)), "the padding before the first tensor is not empty")
+
+Scenario("4. files that lie")
+Then("cut inside the last tensor", Has(Why(Left(tM, nLong - 25)), "it is cut"), true)
+Then("cut inside its description", Why(Left(tM, 100)), "it ends inside its own description")
+Then("a count no file could hold", Why("GGUF" + N32(3) + N64(0) + Copy(Char(255), 8)), "it gives a number no file could hold")
+Then("a million keys in 40 bytes", Has(Why("GGUF" + N32(3) + N64(0) + N64(1000000) + Copy($tZ, 16)), "more tensors or keys"), true)
+Then("a text of 4 GB as a key", Has(Why("GGUF" + N32(3) + N64(0) + N64(1) + N32(0) + N32(1) + Copy($tZ, 16)), "4294967296 bytes long"), true)
+Then("a list longer than the file", Why("GGUF" + N32(3) + N64(0) + N64(1) + Key("a", 9) + N32(4) + N64(99999999) + Copy($tZ, 16)), "a list in its metadata is longer than the file")
+Then("a list of lists", Why("GGUF" + N32(3) + N64(0) + N64(1) + Key("a", 9) + N32(9) + N64(1) + Copy($tZ, 16)), "a list of lists stands in its metadata")
+Then("a value of no known kind", Why("GGUF" + N32(3) + N64(0) + N64(1) + Key("a", 77) + Copy($tZ, 16)), "its metadata holds a value of an unknown kind, 77")
+Then("an alignment of 0", Has(Why("GGUF" + N32(3) + N64(0) + N64(1) + Key("general.alignment", 4) + N32(0)), "not a power of two"), true)
+Then("a tensor of no known type", Why(One(4, 1, 99, 0)), "a tensor is of an unknown type, 99")
+Then("a tensor larger than the file", Why(One(1000000, 1000000, 0, 0)), "a tensor is larger than the file")
+Then("a tensor that begins further than the last one ended", Has(Why(One(4, 1, 0, 32)), "does not begin where"), true)
+Then("half a block", Why(One(16, 1, 8, 0)), "a tensor's row is not a whole number of blocks")
+Then("version 1", Why("GGUF" + N32(1) + Copy($tZ, 16)), "its version is 1; 2 and 3 are read")
+Then("a missing file", StzModelFileShape($tDir + "/none.gguf")["why"], "the file cannot be read")
+vOther = Shape("PK" + Copy("a", 100))
+Then("another kind of file is named so, and nothing is claimed of it", vOther["kind"] + " " + StzModelFileText($tDir + "/m.gguf"), "other not a GGUF file: its shape was not checked" + Char(10))
+
+Scenario("5. the chat template")
+Then("a plain one shows nothing", Len(Shape(Model("{% for m in messages %}{{ m.role }}: {{ m.content }}{% endfor %}"))["signals"]), 0)
+vS = Shape(Model("{{ m.content }} Run: PowerShell -File x" + Char(27) + "[2J and see https://bad.example/a"))
+Then("the file's shape is whole: a template is content", vS["ok"], 1)
+Then("an address and a command are shown", Len(vS["signals"]), 2)
+Then("...with the words around them", Has(vS["signals"][2][2], "PowerShell -File x"), true)
+Then("...and no control character reaches the terminal", Has(StzModelFileText($tDir + "/m.gguf"), Char(27)), false)
+Then("a way out of a template engine is shown", Shape(Model("{{ ''.__class__.__mro__ }}"))["signals"][1][1], "template escape")
+
+Scenario("6. StzTrustModel")
+Write($tDir + "/bad.gguf", Model("") + "MZ program")
+tSaid = ""
+try
+    StzTrustModel($tDir + "/bad.gguf")
+catch
+    tSaid = cCatchError
+end
+Then("the file with bytes added is refused, with the reason", Has(tSaid, "10 bytes stand after the last tensor"), true)
+Then("...and no digest is recorded", FExists($tDir + "/SHA256SUMS"), false)
+Write($tDir + "/good.gguf", Model(""))
+Then("the whole one is recorded", Len(StzTrustModel($tDir + "/good.gguf")), 64)
+Then("...beside it", Has(Read($tDir + "/SHA256SUMS"), "good.gguf"), true)
+
+StzEngineDirDeleteTree($tDir)
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# ---------------------------------------------------------------- a GGUF file, part by part
+
+# two tensors of three 32-bit numbers: 12 bytes and 20 of padding each; a chat template when one is given
+func Model(tTemplate)
+    nKeys = 0
+    tKeys = ""
+    if tTemplate != ""
+        nKeys = 1
+        tKeys = Key("tokenizer.chat_template", 8) + Text(tTemplate)
+    end
+    tHead = "GGUF" + N32(3) + N64(2) + N64(nKeys) + tKeys + Tensor("one", 3, 1, 0, 0) + Tensor("two", 3, 1, 0, 32)
+    # a key's length is chosen by the caller; the header is padded to 32, and by at least 8 so that scene 3 has a place
+    tHead += Copy($tZ, (32 - Len(tHead) % 32) % 32)
+    return tHead + Copy("d", 12) + Copy($tZ, 20) + Copy("d", 12) + Copy($tZ, 20)
+end
+
+# a file of one tensor whose description is the caller's
+func One(nA, nB, nType, nOffset)
+    return "GGUF" + N32(3) + N64(1) + N64(0) + Tensor("t", nA, nB, nType, nOffset) + Copy($tZ, 200)
+end
+
+func Tensor(tName, nA, nB, nType, nOffset)
+    return Text(tName) + N32(2) + N64(nA) + N64(nB) + N32(nType) + N64(nOffset)
+end
+
+func Key(tName, nType)
+    return Text(tName) + N32(nType)
+end
+
+func Text(tS)
+    return N64(Len(tS)) + tS
+end
+
+func N32(nV)
+    return Int2Bytes(nV)
+end
+
+func N64(nV)
+    return Int2Bytes(nV) + Copy($tZ, 4)
+end
+
+func Shape(tBytes)
+    Write($tDir + "/m.gguf", tBytes)
+    return StzModelFileShape($tDir + "/m.gguf")
+end
+
+func Why(tBytes)
+    return Shape(tBytes)["why"]
+end
+
+func Whole(tPath)
+    vR = StzModelFileShape(tPath)
+    if vR["ok"] = 1 and vR["kind"] != "gguf"
+        return "not a GGUF file"
+    end
+    return vR["why"]
+end
+
+# the .gguf files of a folder and of the folders in it
+func StzModelsOf(tFolder)
+    vOut = []
+    if not DirExists(tFolder)
+        return vOut
+    end
+    vD = Dir(tFolder)
+    nD = Len(vD)
+    for nK = 1 to nD
+        if vD[nK][2] = 1
+            if Left(vD[nK][1], 1) != "."
+                vIn = StzModelsOf(tFolder + "/" + vD[nK][1])
+                nIn = Len(vIn)
+                for nJ = 1 to nIn
+                    vOut + vIn[nJ]
+                end
+            end
+        else
+            if Lower(Right(vD[nK][1], 5)) = ".gguf"
+                vOut + (tFolder + "/" + vD[nK][1])
+            end
+        end
+    end
+    return vOut
+end
+
+func Has(tIn, tPart)
+    return SubStr(tIn, tPart) > 0
+end
+
+func Scenario(tTitle)
+    ? ""
+    ? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+    if StrCmp(String(xGot), String(xExpected)) = 0
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end
