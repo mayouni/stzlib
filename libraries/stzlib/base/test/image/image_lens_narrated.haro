@@ -1,0 +1,353 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# A LENS THAT BENDS, MEASURED FROM A PRINTED SHEET AND REMOVED (IM10), narrated.
+#
+# A wide lens draws straight lines as curves. stzImageLens measures how, from pictures of a flat sheet of 40 QR codes, and
+# then gives pictures whose straight lines are straight; stzImageTie ties a picture to its board through it.
+#
+# THE TRUTH is in _oracle/lens_truth.csv: the lens and the board's camera, from which OpenCV drew the pictures
+# (_rig/make_lens_pictures.py). The codes in them were made by segno, which is not the reader. The points of scene 1 are
+# OpenCV's own projectPoints, by _rig/lens_points.py.
+#
+# RUNS ON haro.exe with STZ_ENGINE_DIR naming an engine whose stz_image knows lenses. No GPU, no network.
+# Run from base/test/image:  haro image_lens_narrated.haro
+
+func LensTruth(tName)
+	vLines = StzSplit(StzReplace(StzFileRead("_oracle/lens_truth.csv"), Char(13), ""), Char(10))
+	nLines = Len(vLines)
+	for nL = 1 to nLines
+		vCells = StzSplit(vLines[nL], ",")
+		if vCells[1] = tName
+			vOut = []
+			nCells = Len(vCells)
+			for nC = 2 to nCells
+				Add(vOut, Float(vCells[nC]))
+			end
+			return vOut
+		end
+	end
+	return []
+end
+
+func LensGap(vA, vB)
+	fX = Float(vA[1]) - Float(vB[1])
+	fY = Float(vA[2]) - Float(vB[2])
+	return Sqrt(fX * fX + fY * fY)
+end
+
+func LensSheet
+	vOut = []
+	for nR = 0 to 4
+		for nC = 1 to 8
+			nK = nR * 8 + nC
+			tK = String(nK)
+			if nK < 10
+				tK = "0" + tK
+			end
+			Add(vOut, [ "S" + tK, 6 + 34 * (nC - 1), 6 + 34 * nR, 24 ])
+		end
+	end
+	return vOut
+end
+
+func LensBoard
+	return new stzImageTie([ [ "BOARD-TL", 12, 12, 42 ], [ "BOARD-TR", 346, 12, 42 ],
+	                         [ "BOARD-BR", 346, 186, 42 ], [ "BOARD-BL", 12, 186, 42 ] ])
+end
+
+func LensTrue
+	oNew = new stzImageLens(1280, 720)
+	oNew.UseNumbers(LensTruth("lens"))
+	return oNew
+end
+
+# where a place of the board is in the camera's picture, by the truth: an image point
+func LensBoardAt(fX, fY)
+	vM = LensTruth("board")
+	fD = vM[7] * fX + vM[8] * fY + vM[9]
+	oNew = LensTrue()
+	return oNew.ToBent([ (vM[1] * fX + vM[2] * fY + vM[3]) / fD + 1.0f, (vM[4] * fX + vM[5] * fY + vM[6]) / fD + 1.0f ])
+end
+
+# the farthest a tie puts 45 places of the board from where they are, in millimetres
+func LensTieOff(oTie)
+	fFar = 0.0f
+	for nX = 0 to 8
+		for nY = 0 to 4
+			fGap = LensGap(oTie.ToBoard(LensBoardAt(Float(nX) * 50.0f, Float(nY) * 60.0f)), [ Float(nX) * 50.0f, Float(nY) * 60.0f ])
+			if fGap > fFar
+				fFar = fGap
+			end
+		end
+	end
+	return fFar
+end
+
+# How far a measured lens is from the true one: a grid of the camera's picture is straightened by both. Two lenses may
+# differ by how the camera was turned, which no flat sheet can tell and which bends nothing: so a perspective is allowed
+# between the two, and what is left is bend that is still there.
+func LensLeft(oMeasured)
+	oTrue = LensTrue()
+	vA = []
+	vB = []
+	for nX = 0 to 8
+		for nY = 0 to 4
+			vAt = [ 1.0f + Float(nX) * 159.875f, 1.0f + Float(nY) * 179.75f ]
+			Add(vA, oMeasured.ToStraight(vAt))
+			Add(vB, oTrue.ToStraight(vAt))
+		end
+	end
+	vM = _StzTieFit(vA, vB)
+	fFar = 0.0f
+	nN = Len(vA)
+	for nI = 1 to nN
+		fGap = LensGap(_StzTieMoved(vM, vA[nI][1], vA[nI][2]), vB[nI])
+		if fGap > fFar
+			fFar = fGap
+		end
+	end
+	return fFar
+end
+
+# how far from a straight line the board's upper edge runs in a picture, in pixels: it is found at 11 places, where the
+# picture turns bright, each the mean of 9 columns; a line is laid through its ends, and the farthest of the others is taken
+func LensSag(oPic, nFrom, nTo, nTop, nBottom)
+	vAt = []
+	for nK = 0 to 10
+		nX = nFrom + Integer(Floor(Float(nK * (nTo - nFrom)) / 10.0f))
+		fSum = 0.0f
+		for nColumn = nX - 4 to nX + 4
+			fBefore = 0.0f
+			fFound = -1.0f
+			for nY = nTop to nBottom
+				fNow = Float(oPic.Pixel(nColumn, nY)[1])
+				if fFound < 0.0f and nY > nTop and fBefore < 157.0f and fNow >= 157.0f
+					fFound = Float(nY) - (fNow - 157.0f) / (fNow - fBefore)
+				end
+				fBefore = fNow
+			end
+			fSum = fSum + fFound
+		end
+		Add(vAt, [ Float(nX), fSum / 9.0f ])
+	end
+	fFar = 0.0f
+	for nK = 2 to 10
+		fLine = vAt[1][2] + (vAt[11][2] - vAt[1][2]) * (vAt[nK][1] - vAt[1][1]) / (vAt[11][1] - vAt[1][1])
+		fGap = Abs(vAt[nK][2] - fLine)
+		if fGap > fFar
+			fFar = fGap
+		end
+	end
+	return fFar
+end
+
+# how far the sheet's codes in a picture are from a flat sheet's when seen through a lens, in pixels
+func LensSeenBy(oLens, oPic)
+	oSheet = new stzImageTie(LensSheet())
+	vNames = oSheet.Markers()
+	vCodes = oLens.CodesOf(oPic)
+	vFrom = []
+	vTo = []
+	nN = Len(vCodes)
+	for nC = 1 to nN
+		for nM = 1 to 40
+			if vNames[nM] = vCodes[nC][:text] and vCodes[nC][:borders] > 0
+				vPlace = oSheet._OnBoard(nM)
+				for nK = 1 to 4
+					Add(vFrom, vPlace[nK])
+					Add(vTo, vCodes[nC][:points][nK])
+				end
+			end
+		end
+	end
+	vM = _StzTieFit(vFrom, vTo)
+	fFar = 0.0f
+	nN = Len(vFrom)
+	for nI = 1 to nN
+		fGap = LensGap(_StzTieMoved(vM, vFrom[nI][1], vFrom[nI][2]), vTo[nI])
+		if fGap > fFar
+			fFar = fGap
+		end
+	end
+	return fFar
+end
+
+func LensHolds(tText, tPart)
+	return Len(StzFind(tPart, tText)) > 0
+end
+
+func LensRefusal(tWhat)
+	oNew = new stzImageLens(1280, 720)
+	try
+		if tWhat = "size"
+			oNew = new stzImageLens(1280, 0)
+		elseif tWhat = "early"
+			oNew.ToStraight([ 1, 1 ])
+		elseif tWhat = "other"
+			oNew.MeasureFrom([ StzImageQ("_oracle/codes_far_apart.png") ], LensSheet())
+		elseif tWhat = "seven"
+			oNew.UseNumbers([ 1, 2, 3, 4, 5, 6, 7 ])
+		elseif tWhat = "scale"
+			oNew.UseNumbers([ 0, 2, 3, 4, 5, 6, 7, 8 ])
+		elseif tWhat = "file"
+			oNew.LoadFrom("_oracle/lens_truth.csv")
+		elseif tWhat = "wrongsize"
+			oNew = new stzImageLens(640, 480)
+			oNew.LoadFrom("_lens_kept.zlns")
+		elseif tWhat = "picture"
+			oNew.ErrorAt(4)
+		end
+	catch oErr
+		return oErr.Message()
+	end
+	return "nothing was refused"
+end
+
+bLenses = false
+try
+	bLenses = Len(StzEngineImageLensPoints("0 0", "1 0 0 0 0 0 0 0", 0)) = 1
+catch oErr
+	bLenses = false
+end
+if not bLenses
+	? "NOT RUN: this engine's stz_image knows no lenses. Name a newer one in STZ_ENGINE_DIR."
+	Shutdown(2)
+end
+
+Scenario("1. the model is OpenCV's: a point goes where OpenCV puts it, and comes back")
+	oTrue = LensTrue()
+	Then("OpenCV puts (1, 1) at (93.237, 56.159)", LensGap(oTrue.ToBent([ 1, 1 ]), [ 93.2371650f, 56.1594118f ]) < 0.00001f, true)
+	Then("...and it comes back", LensGap(oTrue.ToStraight(oTrue.ToBent([ 1, 1 ])), [ 1, 1 ]) < 0.00001f, true)
+	Then("OpenCV puts (1280, 100) at (1186.713, 139.101)", LensGap(oTrue.ToBent([ 1280, 100 ]), [ 1186.7130509f, 139.1009083f ]) < 0.00001f, true)
+	Then("...and it comes back", LensGap(oTrue.ToStraight(oTrue.ToBent([ 1280, 100 ])), [ 1280, 100 ]) < 0.00001f, true)
+	Then("OpenCV puts (640, 720) at (639.444, 706.339)", LensGap(oTrue.ToBent([ 640, 720 ]), [ 639.4444145f, 706.3392292f ]) < 0.00001f, true)
+	Then("...and it comes back", LensGap(oTrue.ToStraight(oTrue.ToBent([ 640, 720 ])), [ 640, 720 ]) < 0.00001f, true)
+	Then("OpenCV puts (-150, 300) at (-22.937, 312.209)", LensGap(oTrue.ToBent([ -150, 300 ]), [ -22.9365021f, 312.2085785f ]) < 0.00001f, true)
+	Then("...and it comes back", LensGap(oTrue.ToStraight(oTrue.ToBent([ -150, 300 ])), [ -150, 300 ]) < 0.00001f, true)
+	Then("OpenCV puts (1400, 800) at (1246.990, 716.010)", LensGap(oTrue.ToBent([ 1400, 800 ]), [ 1246.9895831f, 716.0104596f ]) < 0.00001f, true)
+	Then("...and it comes back", LensGap(oTrue.ToStraight(oTrue.ToBent([ 1400, 800 ])), [ 1400, 800 ]) < 0.00001f, true)
+	Then("the middle of the lens stays where it is", LensGap(oTrue.ToBent([ 629, 372 ]), [ 629, 372 ]) < 0.000001f, true)
+	Then("a point far past what the lens can show has no answer", @@( oTrue.ToBent([ 9000, 9000 ]) ), "[ ]")
+
+Scenario("2. a lens measured from three pictures of the sheet")
+	vPics = [ StzImageQ("_oracle/lens_sheet_1.png"), StzImageQ("_oracle/lens_sheet_2.png"), StzImageQ("_oracle/lens_sheet_3.png") ]
+	oLens = new stzImageLens(1280, 720)
+	Then("nothing is measured before a picture", oLens.IsMeasured(), false)
+	Then("the three pictures give a lens", oLens.MeasureFrom(vPics, LensSheet()), true)
+	? "     " + oLens.Why()
+	fLeft = LensLeft(oLens)
+	? "     the bend that is left, at worst over the whole picture: " + String(fLeft) + " pixels"
+	Then("the lens moves the picture's corner by more than 150 pixels", LensGap(oTrue.ToStraight([ 1, 1 ]), [ 1, 1 ]) > 150.0f, true)
+	Then("...and of the bend less than a quarter of a pixel is left anywhere", fLeft < 0.25f, true)
+	vFound = oLens.Numbers()
+	Then("...its middle is found, to a quarter of a pixel across", Abs(vFound[2] - 628.0f) < 0.25f, true)
+	Then("codes were seen most of the way out", oLens.ReachPercent() >= 90, true)
+	? "     each picture, as the others see it: " + @@( [ oLens.ErrorAt(1), oLens.ErrorAt(2), oLens.ErrorAt(3) ] )
+	Then("each picture agrees with the lens the others give", oLens.WorstError() > 0.0f and oLens.WorstError() < 0.75f, true)
+	Then("a crowded picture is read to its end: at least 25 codes in each", oLens.CodesIn(1) >= 25 and oLens.CodesIn(2) >= 25 and oLens.CodesIn(3) >= 25, true)
+
+Scenario("3. what is straight is straight in the picture")
+	oBoardPic = StzImageQ("_oracle/lens_board.png")
+	oStraight = oLens.Straightened(oBoardPic)
+	fBefore = LensSag(oBoardPic, 200, 1000, 30, 125)
+	fAfter = LensSag(oStraight, 200, 1000, 10, 100)
+	? "     the board's upper edge is off a line by " + String(fBefore) + " pixels, and straightened by " + String(fAfter)
+	Then("the board's upper edge was a curve", fBefore > 5.0f, true)
+	# read so, in pixels blurred and rounded to 256 grays, the edge is off a line by 0.42 when OpenCV straightens the
+	# picture with the TRUE lens, and the two agree along it to 0.01
+	Then("...and is a line, as near as this edge can be read", fAfter < 0.5f, true)
+	Then("the picture keeps its size", @@( [ oStraight.Width(), oStraight.Height() ] ), "[ 1280, 720 ]")
+	oStraight.Release()
+
+Scenario("4. a board tied through the lens")
+	oTie = LensBoard()
+	oTie.TieTo(oBoardPic)
+	fWithout = LensTieOff(oTie)
+	Then("the board is tied through the lens", oTie.TieThrough(oBoardPic, oLens), true)
+	fThrough = LensTieOff(oTie)
+	? "     a place on the board is off by up to " + String(fWithout) + " mm without the lens, and " + String(fThrough) + " mm through it"
+	Then("without it, a place is off by more than 5 mm", fWithout > 5.0f, true)
+	Then("...and through it by less than 0.1 mm", fThrough < 0.1f, true)
+	vBack = oTie.ToImage(oTie.ToBoard([ 900, 200 ]))
+	Then("a point goes to the board and comes back", LensGap(vBack, [ 900, 200 ]) < 0.0001f, true)
+	oFlat = oTie.Flattened(oBoardPic, [ 0, 0 ], [ 400, 240 ], 3)
+	vFlat = oFlat.Codes()
+	fFar = 0.0f
+	vWant = [ [ "BOARD-TL", 12, 12 ], [ "BOARD-TR", 346, 12 ], [ "BOARD-BR", 346, 186 ], [ "BOARD-BL", 12, 186 ] ]
+	nFound = 0
+	for nW = 1 to 4
+		for nC = 1 to Len(vFlat)
+			if vFlat[nC][:text] = vWant[nW][1]
+				nFound = nFound + 1
+				fGap = LensGap(vFlat[nC][:points][1], [ Float(vWant[nW][2]) * 3.0f + 0.5f, Float(vWant[nW][3]) * 3.0f + 0.5f ])
+				if fGap > fFar
+					fFar = fGap
+				end
+			end
+		end
+	end
+	? "     in the flattened board the codes are off their places by up to " + String(fFar) + " pixels, at 3 pixels a millimetre"
+	Then("the flattened board shows its four codes", nFound, 4)
+	Then("...each where the board has it", fFar < 0.5f, true)
+	oFlat.Release()
+	oTie.TieTo(oBoardPic)
+	Then("tied again without the lens, the lens is forgotten", Abs(LensTieOff(oTie) - fWithout) < 0.000001f, true)
+
+Scenario("5. a lens is measured once and kept")
+	StzFileDelete("_lens_kept.zlns")
+	oLens.SaveTo("_lens_kept.zlns")
+	oKept = new stzImageLens(1280, 720)
+	oKept.LoadFrom("_lens_kept.zlns")
+	Then("it is read again to the last digit", @@( oKept.Numbers() ) = @@( oLens.Numbers() ), true)
+	Then("...with how far out it was measured", oKept.ReachPercent(), oLens.ReachPercent())
+	Then("a lens for another size of picture is refused", LensHolds(LensRefusal("wrongsize"), "for pictures of another size than 640 x 480"), true)
+	StzFileDelete("_lens_kept.zlns")
+
+Scenario("6. what cannot be measured is said")
+	oOne = new stzImageLens(1280, 720)
+	Then("one picture gives a lens", oOne.MeasureFrom([ vPics[2] ], LensSheet()), true)
+	Then("...and nothing to check it by", oOne.WorstError() < 0.0f, true)
+	Then("...yet less than 2 pixels of the bend are left", LensLeft(oOne) < 2.0f, true)
+	# picture 1 with its bend taken out is a picture of quite another lens, and with a little of it taken out, of another one
+	oOdd = oLens.Straightened(vPics[1])
+	Then("pictures of two lenses far apart give none", oOne.MeasureFrom([ oOdd, vPics[2] ], LensSheet()), false)
+	Then("...and it says what to look at", LensHolds(oOne.Why(), "and the pictures one camera's"), true)
+	oOdd.Release()
+	oOne.MeasureFrom([ vPics[2] ], LensSheet())
+	oLittle = new stzImageLens(1280, 720)
+	oLittle.UseNumbers([ 900, 628, 371, -0.03, 0, 0, 0, 0 ])
+	oOdd = oLittle.Straightened(vPics[1])
+	fOther = LensSeenBy(oOne, oOdd)
+	oTwo = new stzImageLens(1280, 720)
+	oTwo.MeasureFrom([ oOdd, vPics[2] ], LensSheet())
+	? "     a picture of another lens, through the lens of picture 2 alone: " + String(fOther) + " pixels; as ErrorAt says it: " + String(oTwo.ErrorAt(1))
+	Then("a picture of another lens is seen", oTwo.ErrorAt(1) > 2.0f, true)
+	Then("...and judged by the others only, never by itself", Abs(oTwo.ErrorAt(1) - fOther) < fOther * 0.1f, true)
+	oOdd.Release()
+	vTwice = [ [ "qr", "A" ], [ "qr", "B" ], [ "qr", "A" ] ]
+	Then("a code read twice in a picture is not used, one read once is", @@( [ _StzLensOnly([ "A", "B" ], vTwice, "A"), _StzLensOnly([ "A", "B" ], vTwice, "B") ] ), "[ 0, 2 ]")
+	Then("a picture without the sheet is left out", oOne.MeasureFrom([ vPics[2], oBoardPic ], LensSheet()), true)
+	Then("...and named", LensHolds(oOne.Why(), "Picture 2 shows 0 of the sheet's codes and is not used"), true)
+	Then("no picture of the sheet is no lens", oOne.MeasureFrom([ oBoardPic ], LensSheet()), false)
+	Then("...and none is kept from before", oOne.IsMeasured(), false)
+	vWrong = LensSheet()
+	vWrong[12][2] = vWrong[12][2] + 5
+	Then("a sheet whose list is wrong by 5 mm at one code", oOne.MeasureFrom(vPics, vWrong), true)
+	? "     its pictures, as the others see them: worst " + String(oOne.WorstError()) + " pixels"
+	Then("...shows it in the error", oOne.WorstError() > 5.0f, true)
+
+Scenario("7. what is refused, by name")
+	Then("a size of 0", LensHolds(LensRefusal("size"), "the width and the height"), true)
+	Then("a point before a lens", LensHolds(LensRefusal("early"), "ToStraight: there is no lens (no lens was measured yet)"), true)
+	Then("a picture of another size", LensHolds(LensRefusal("other"), "and the lens is for 1280 x 720"), true)
+	Then("seven numbers", LensHolds(LensRefusal("seven"), "a lens is eight numbers"), true)
+	Then("a scale of 0", LensHolds(LensRefusal("scale"), "more than 0"), true)
+	Then("a file that holds no lens", LensHolds(LensRefusal("file"), "holds no lens"), true)
+	Then("the error at a picture that was not given", LensHolds(LensRefusal("picture"), "measured from 0 picture(s)"), true)
+
+for nP = 1 to 3
+	vPics[nP].Release()
+end
+oBoardPic.Release()
+Summary()

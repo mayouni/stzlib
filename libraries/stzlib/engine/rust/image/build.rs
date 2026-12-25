@@ -3,7 +3,7 @@
 //
 //   addZlib   every .c file of vendor/zlib, -DHAVE_UNISTD_H=0
 //   addStb    vendor/stb/stz_stb_impl.c with no flag; vendor/stb/stz_stb_write_impl.c with -fno-sanitize=undefined
-//   addQuirc  vendor/quirc/{decode,identify,quirc,version_db}.c with -fno-sanitize=undefined
+//   addQuirc  vendor/quirc/{decode,identify,quirc,version_db}.c and src/quirc_full.c with -fno-sanitize=undefined
 //   addWebp   every .c file of vendor/libwebp/src/dec, src/dsp and src/utils with -fno-sanitize=undefined
 //
 // stz_cbuild compiles every file with -fsanitize=undefined -fsanitize-trap=undefined (the Zig's ReleaseSafe for C) and
@@ -75,7 +75,8 @@ fn main() {
     // quirc (addQuirc)
     let qsrc: Vec<PathBuf> =
         ["decode.c", "identify.c", "quirc.c", "version_db.c"].iter().map(|f| vendor.join("quirc").join(f)).collect();
-    let q = nosan(&out, "quirc", &qsrc);
+    let mut q = nosan(&out, "quirc", &qsrc);
+    q.extend(nosan(&out, "quirc_full", &[PathBuf::from("../../src/quirc_full.c")]));
     let qrefs: Vec<&str> = q.iter().map(String::as_str).collect();
     stz_cbuild::build(&stz_cbuild::CLib { name: "quirc", dir: "../../vendor/quirc", files: &qrefs, defines: &[] });
 

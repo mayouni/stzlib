@@ -13,6 +13,7 @@ pub mod fft;
 pub mod geom;
 pub mod image;
 pub mod imcore;
+pub mod lens;
 pub mod native;
 pub mod oned;
 pub mod ops;

@@ -1011,6 +1011,11 @@ stzengineimagegridmask	ring_bridge_image.zig	scalar	via id,num,num	num
 stzengineimageforeground	ring_bridge_image.zig	scalar	via id,via u	num
 stzengineimageforegroundtolerance	ring_bridge_image.zig	scalar		num
 stzengineimagewarp	ring_bridge_image.zig	variadic	via id,num,via u,via u,via u	num
+stzengineimagelensfit	ring_bridge_image.zig	list	via getStr,via u,via u	num
+stzengineimagelenspoints	ring_bridge_image.zig	list	via getStr,via getStr,num	num
+stzengineimagelenswarp	ring_bridge_image.zig	scalar	via id,via getStr,via getStr,via u,via u,via u	num
+stzengineimagelenscodes	ring_bridge_image.zig	list	via id,via getStr	num
+stzengineimagelensrefit	ring_bridge_image.zig	list	via id,via getStr,via getStr	num
 stzengineimageperspectivefrom	ring_bridge_image.zig	list	via getStr,via getStr	num
 stzengineimageaffinefrom	ring_bridge_image.zig	list	via getStr,via getStr	num
 stzengineimagerotationmatrix	ring_bridge_image.zig	list	num,num,num,num	num

@@ -13,6 +13,9 @@
 # HOW GOOD A TIE IS cannot be read from the corners it was made from: four corners always fit exactly. So the error at a
 # marker is measured by the OTHER markers: the picture is tied without it, and its corners are placed by that tie. One
 # marker alone therefore ties a picture and leaves nothing to check it by, and its error is said to be unknown.
+#
+# A WIDE LENS bends straight lines, and four corners cannot undo that. With the camera's lens measured (stzImageLens),
+# TieThrough ties the picture through it, and every point and flattened picture after that is right as well.
 
 # Ties pictures to a flat board by the QR codes printed on it, and says how far off the tie is at each marker.
 #
@@ -36,6 +39,7 @@ class stzImageTie
 	@vMatrix = []        # nine floats: a board point to an image point
 	@vBack = []          # nine floats: an image point to a board point
 	@vErrors = []        # for each marker its error, -1 when it is not known
+	@tLens = ""          # the lens of the tied picture, as the engine takes it; "" when it was tied without one
 	@tSuspect = ""
 	@tWhy = "no picture was tied yet"
 
@@ -82,6 +86,20 @@ class stzImageTie
 		return this.TieToCodes(poImage.Codes())
 	end
 
+	# Ties a picture to the board through the lens that took it, so that a lens that bends puts no error on a place.
+	#
+	#   poImage    a stzImage
+	#   poLens     a stzImageLens measured for this camera, at this size of picture
+	#   returns    TRUE when the picture is tied, as TieTo
+	#   note       ToBoard, ToImage and Flattened then speak of the picture as the camera gave it, bent as it is; the
+	#              lens is undone inside them
+	#   see        TieTo, stzImageLens
+	def TieThrough(poImage, poLens)
+		bTied = this.TieToCodes(poLens.CodesOf(poImage))
+		@tLens = poLens._Text()
+		return bTied
+	end
+
 	# Ties a picture by codes that were already read from it.
 	#
 	#   pvCodes    what stzImage.Codes answered
@@ -97,6 +115,7 @@ class stzImageTie
 		end
 		@vMatrix = []
 		@vBack = []
+		@tLens = ""
 		@tSuspect = ""
 		nCodes = Len(pvCodes)
 		for nC = 1 to nCodes
@@ -237,7 +256,14 @@ class stzImageTie
 	#   see        ToImage, StzImagePointFromCanvas
 	def ToBoard(pvPoint)
 		this._MustBeTied("ToBoard")
-		return _StzTieMoved(@vBack, Float(pvPoint[1]), Float(pvPoint[2]))
+		vAt = [ Float(pvPoint[1]), Float(pvPoint[2]) ]
+		if @tLens != ""
+			vAt = _StzLensMoved(@tLens, vAt, 1)
+			if Len(vAt) = 0
+				StzRaise("stzImageTie.ToBoard: the lens shows nothing at that point of the picture.")
+			end
+		end
+		return _StzTieMoved(@vBack, vAt[1], vAt[2])
 	end
 
 	# Returns where a point of the board is in the picture.
@@ -248,7 +274,14 @@ class stzImageTie
 	#   see        ToBoard
 	def ToImage(pvPoint)
 		this._MustBeTied("ToImage")
-		return _StzTieMoved(@vMatrix, Float(pvPoint[1]), Float(pvPoint[2]))
+		vAt = _StzTieMoved(@vMatrix, Float(pvPoint[1]), Float(pvPoint[2]))
+		if @tLens != ""
+			vAt = _StzLensMoved(@tLens, vAt, 0)
+			if Len(vAt) = 0
+				StzRaise("stzImageTie.ToImage: the lens cannot show that point of the board.")
+			end
+		end
+		return vAt
 	end
 
 	# Returns the picture seen straight on, a part of the board at a chosen scale.
@@ -274,6 +307,9 @@ class stzImageTie
 			end
 		end
 		vAll[9] = 1
+		if @tLens != ""
+			return _StzLensWarped(poImage, vAll, @tLens, nW, nH)
+		end
 		return poImage.Warped(vAll, nW, nH)
 	end
 

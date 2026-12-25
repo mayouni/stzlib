@@ -45,7 +45,7 @@ load "doors.haro"
 
 $nPass = 0
 $nFail = 0
-$nExpected = 515
+$nExpected = 551
 $tDll = SysGet("STZ_IMAGE_DLL")
 if $tDll = "" or not FExists($tDll)
 	? "GUARD CANNOT RUN: STZ_IMAGE_DLL does not name a library"
@@ -327,6 +327,64 @@ func QrImage(tMods)
 	end
 	tOut = tOut + Copy(tRow + tQuiet, 4) + Copy(tWhiteRow, 16)
 	return stzengineimagefromraw(116, 116, 1, tOut)
+end
+
+# a code drawn nSide by nSide times in one picture
+func QrMany(tMods, nSide)
+	nOne = QrImage(tMods)
+	tOne = stzengineimageraw(nOne)
+	tAll = ""
+	for nR = 1 to nSide
+		for nY = 0 to 115
+			tAll = tAll + Copy(SubStr(tOne, nY * 116 + 1, 116), nSide)
+		end
+	end
+	return stzengineimagefromraw(116 * nSide, 116 * nSide, 1, tAll)
+end
+
+# how many texts stand between the blanks
+func CellsIn(tText)
+	nCells = 1
+	nN = Len(tText)
+	for i = 1 to nN
+		if tText[i] = " "
+			nCells = nCells + 1
+		end
+	end
+	return nCells
+end
+
+# the farthest a list of points is from another, along one axis
+func FarFrom(vA, vB)
+	fFar = 0.0f
+	nN = Len(vB)
+	for i = 1 to nN
+		for j = 1 to 2
+			fOff = Abs(Float(vA[i][j]) - Float(vB[i][j]))
+			if fOff > fFar
+				fFar = fOff
+			end
+		end
+	end
+	return fFar
+end
+
+# 35 places of a sheet seen in two pictures through a lens, as lensfit takes them
+func LensViews(tLens)
+	tOut = ""
+	for nPic = 1 to 2
+		for nX = 0 to 6
+			for nY = 0 to 4
+				fD = 1.0f + Float(nX) * 0.03f * Float(nPic) - Float(nY) * 0.04f
+				fX = (60.0f + 190.0f * Float(nX) - 25.0f * Float(nY)) / fD
+				fY = (20.0f + 15.0f * Float(nX) + 150.0f * Float(nY)) / fD
+				vAt = stzengineimagelenspoints(String(fX) + " " + String(fY), tLens, 0)
+				tOut = tOut + String(nX) + " " + String(nY) + " " + String(vAt[1][1]) + " " + String(vAt[1][2]) + ";"
+			end
+		end
+		tOut = tOut + "|"
+	end
+	return tOut
 end
 
 # three finder patterns of 2 pixels a square and nothing else, 700 pixels apart: a grid of about 357 squares a side
@@ -809,6 +867,31 @@ func SceneSeam
 		Chk("stzengineimagewarp answers a handle", Positive(stzengineimagewarp(nS, 0, 3, 2, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1)), true)
 	catch e
 		Raised("stzengineimagewarp", e)
+	end
+	try
+		Chk("stzengineimagelensfit answers an empty list for no pairs", Flat(stzengineimagelensfit("", 64, 48)), "")
+	catch e
+		Raised("stzengineimagelensfit", e)
+	end
+	try
+		Chk("stzengineimagelenspoints answers a point", Flat(stzengineimagelenspoints("3 4", "1 0 0 0 0 0 0 0", 0)), "[3,4]")
+	catch e
+		Raised("stzengineimagelenspoints", e)
+	end
+	try
+		Chk("stzengineimagelenswarp answers a handle", Positive(stzengineimagelenswarp(nS, "1 0 0 0 1 0 0 0 1", "1 0 0 0 0 0 0 0", 3, 2, 0)), true)
+	catch e
+		Raised("stzengineimagelenswarp", e)
+	end
+	try
+		Chk("stzengineimagelenscodes answers an empty list for a picture with no code", Flat(stzengineimagelenscodes(nS, "1 0 0 0 0 0 0 0")), "")
+	catch e
+		Raised("stzengineimagelenscodes", e)
+	end
+	try
+		Chk("stzengineimagelensrefit answers a row for a text that is no code", Flat(stzengineimagelensrefit(nS, "1 0 0 0 0 0 0 0", "")), "[[],-1,0]")
+	catch e
+		Raised("stzengineimagelensrefit", e)
 	end
 	try
 		Chk("stzengineimageperspectivefrom answers 9 numbers", Len(stzengineimageperspectivefrom("0 0;1 0;1 1;0 1", "0 0;2 0;2 2;0 2")), 9)
@@ -1314,6 +1397,34 @@ func SceneWarps
 	Chk("affinefrom collinear points: []", Flat(stzengineimageaffinefrom("0 0;1 1;2 2", "0 0;1 0;0 1")), "")
 	Chk("affinefrom 2 pairs: []", Flat(stzengineimageaffinefrom("0 0;1 0", "0 0;1 0")), "")
 	Chk("rotationmatrix about (2, 3), 90 degrees, scale 1: cos(pi/2) is 6.123233995736766e-17", Flat(stzengineimagerotationmatrix(2, 3, 90, 1)), "0.00000000000000006123233995736766,1,-1.0000000000000002,-1,0.00000000000000006123233995736766,5,0,0,1")
+	# lenses: the points are OpenCV's, cv2.projectPoints with the same numbers
+	tLens = "900 628 371 -0.28 0.09 0.0006 -0.0009 -0.012"
+	Chk("lenspoints to the bent picture: OpenCV's places, to a billionth", FarFrom(stzengineimagelenspoints("0 0;1279 99;639 719", tLens, 0), [ [92.2371649587f, 55.1594117962f], [1185.7130508723f, 138.1009083452f], [638.4444144779f, 705.3392292418f] ]) < 0.000000001f, true)
+	Chk("lenspoints there and back", FarFrom(stzengineimagelenspoints("92.2371649587 55.1594117962;1185.7130508723 138.1009083452;638.4444144779 705.3392292418", tLens, 1), [ [0, 0], [1279, 99], [639, 719] ]) < 0.0000001f, true)
+	Chk("lenspoints past the fold: [] in the place of the point", Flat(stzengineimagelenspoints("628 371;1e5 0", "1000 628 371 -0.5 0 0 0 0", 0)), "[628,371],[]")
+	Chk("lenspoints to the straight picture where the lens shows nothing: []", Flat(stzengineimagelenspoints("1e5 0", "1000 628 371 -0.5 0 0 0 0", 1)), "[]")
+	Chk("lenspoints with seven numbers: []", Flat(stzengineimagelenspoints("0 0", "1 0 0 0 0 0 0", 0)), "")
+	Chk("lenspoints with a scale of 0: []", Flat(stzengineimagelenspoints("0 0", "0 0 0 0 0 0 0 0", 0)), "")
+	Chk("lenspoints with a word in the lens: []", Flat(stzengineimagelenspoints("0 0", "1 0 0 0 a 0 0 0", 0)), "")
+	Chk("lenswarp by a lens that does not bend: A", RawHex(stzengineimagelenswarp(nIA, "1 0 0 0 1 0 0 0 1", "3 1 1 0 0 0 0 0", 3, 2, 0)), "0a141e28323c")
+	Chk("lenswarp by a shift of 1: the fill comes in at the left", RawHex(stzengineimagelenswarp(nIA, "1 0 1 0 1 0 0 0 1", "3 1 1 0 0 0 0 0", 3, 2, 99)), "630a14632832")
+	Chk("lenswarp in perspective is warp's", RawHex(stzengineimagelenswarp(nIA, "1 0 0 0 1 0 0.1 0 1", "3 1 1 0 0 0 0 0", 3, 2, 7)), "0a1513282e1b")
+	Chk("lenswarp to 0 x 2: refused", Refusal(stzengineimagelenswarp(nIA, "1 0 0 0 1 0 0 0 1", "3 1 1 0 0 0 0 0", 0, 2, 0)), "0|image: a straightened picture needs a target size")
+	Chk("lenswarp by a singular matrix: refused", Refusal(stzengineimagelenswarp(nIA, "0 0 0 0 0 0 0 0 1", "3 1 1 0 0 0 0 0", 3, 2, 0)), "0|image: the matrix of a straightened picture is singular")
+	Chk("lenswarp by eight numbers for a matrix: refused", Refusal(stzengineimagelenswarp(nIA, "1 0 0 0 1 0 0 0", "3 1 1 0 0 0 0 0", 3, 2, 0)), "0|image: a matrix has nine finite numbers")
+	Chk("lenswarp by an infinite lens: refused", Refusal(stzengineimagelenswarp(nIA, "1 0 0 0 1 0 0 0 1", "3 1 1 inf 0 0 0 0", 3, 2, 0)), "0|image: a lens has eight finite numbers")
+	Chk("lenswarp by a scale of 0: refused", Refusal(stzengineimagelenswarp(nIA, "1 0 0 0 1 0 0 0 1", "0 1 1 0 0 0 0 0", 3, 2, 0)), "0|image: the scale of a lens is above 0")
+	Chk("lenswarp of no image: refused", Refusal(stzengineimagelenswarp(0, "1 0 0 0 1 0 0 0 1", "3 1 1 0 0 0 0 0", 3, 2, 0)), "0|image: no such image")
+	tViews = LensViews(tLens)
+	vLens = stzengineimagelensfit(tViews, 1280, 720)
+	Chk("lensfit of exact places in two pictures: eleven numbers", Len(vLens), 11)
+	Chk("  the fit is exact: a thousandth of a pixel at the worst corner", Float(vLens[10]) < 0.001f, true)
+	Chk("  the middle of the lens is found, to a hundredth of a pixel", Abs(Float(vLens[2]) - 628.0f) < 0.01f and Abs(Float(vLens[3]) - 371.0f) < 0.01f, true)
+	Chk("  k1 for the scale of 1280: -0.28 times (1280 / 900) squared", Abs(Float(vLens[4]) + 0.28f * (1280.0f / 900.0f) * (1280.0f / 900.0f)) < 0.0001f, true)
+	Chk("lensfit of eleven pairs: []", Flat(stzengineimagelensfit(Copy("1 2 3 4;", 11), 1280, 720)), "")
+	Chk("lensfit of one place many times: []", Flat(stzengineimagelensfit(Copy("1 2 3 4;", 20), 1280, 720)), "")
+	Chk("lensfit of a row of three: []", Flat(stzengineimagelensfit(tViews + "1 2 3", 1280, 720)), "")
+	Chk("lensfit with an infinite place: []", Flat(stzengineimagelensfit(tViews + "1 2 inf 3", 1280, 720)), "")
 	nCT = Img(7, 6, 1, "0000000000000000ffffff00000000ff00ff00000000ffffff000000000000000000ff0000000000ffff")
 	Chk("contours, simple: the corners of each outer border", Flat(stzengineimagecontours(nCT, 1)), "[[1,1],[1,3],[3,3],[3,1]],[[6,4],[5,5],[6,5]]")
 	Chk("contours, every point", Flat(stzengineimagecontours(nCT, 0)), "[[1,1],[1,2],[1,3],[2,3],[3,3],[3,2],[3,1],[2,1]],[[6,4],[5,5],[6,5]]")
@@ -1374,6 +1485,16 @@ func SceneCodes
 	Chk("  a 1D code is not fitted: its error is -1, on no border", String(Integer(vB[1][4])) + " " + String(Integer(vB[1][5])), "-1 0")
 	Chk("Code 128, set B", CodeText(BarImage("11010010000110001010001000011010011001101100111100101001100011101011")), "code128:Hi!")
 	Chk("Code 128, set C, 66 digits: read whole (the Zig drops a text past 64 characters)", CodeText(BarImage("11010011100110011011001110110111010111011000100001011001101101111011001101100111011011101011101100010000101100110110111101100110110011101101110101110110001000010110011011011110110011011001110110111010111011000100001011001101101111011001101100111011011101011101100010000101100110110111101100110110011101101110101110110001000010110011011011110110011011001110110111010111011000111100100101100011101011")), "code128:012345678901234567890123456789012345678901234567890123456789012345")
+	# quirc keeps 32 finder patterns: these are 48
+	Chk("sixteen codes in one picture: all of them", Len(stzengineimagecodes(QrMany("111111100101101111111;100000100111001000001;101110101101101011101;101110100101001011101;101110100010101011101;100000100000101000001;111111101010101111111;000000001101100000000;111011111111011000100;000100001000001000010;101000100010100011111;110010001010001000010;101001100110101010100;000000001101010100110;111111101001011100111;100000101111110110000;101110101001011100111;101110100010001100110;101110101110100010101;100000101100001010010;111111101100101100111", 4))), 16)
+	vT = stzengineimagelenscodes(nQ, "116 57.5 57.5 0 0 0 0 0")
+	Chk("lenscodes through a lens that does not bend: the code, where codes has it", vT[1][2] + " " + String(CornersOff(vT[1][3]) < 0.01f), "HELLO true")
+	Chk("  the sixth: its squares a side, their bits and its corners", Left(vT[1][6], 3) + String(CellsIn(vT[1][6])), "21 10")
+	vF = stzengineimagelensrefit(nQ, "116 57.5 57.5 0 0 0 0 0", vT[1][6] + ";21 zz")
+	Chk("lensrefit: the same place without looking for it", Flat(vF[1][1]), Flat(vT[1][3]))
+	Chk("  and an empty row for what is no code", Flat(vF[2]), "[],-1,0")
+	Chk("lenscodes with no lens: []", Flat(stzengineimagelenscodes(nQ, "")), "")
+	Chk("lensrefit of no image: []", Flat(stzengineimagelensrefit(0, "116 57.5 57.5 0 0 0 0 0", vT[1][6])), "")
 	Chk("a picture with no code: []", Flat(stzengineimagecodes(stzengineimagenew(40, 40, 1, 255))), "")
 	Chk("codes of no image: []", Flat(stzengineimagecodes(0)), "")
 	nFar = FarPatterns()

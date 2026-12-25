@@ -10,6 +10,7 @@ const img = @import("image.zig");
 const ops = @import("image_ops.zig");
 const colour = @import("image_color.zig");
 const geom = @import("image_geom.zig");
+const optics = @import("lens.zig");
 const codes = @import("codes.zig");
 const quality = @import("image_quality.zig");
 const R = @import("ring_api.zig");
@@ -118,7 +119,40 @@ fn ring_PHash(p: *anyopaque) callconv(.c) void {
 // the standard error of its least certain corner in pixels, -1 when they were not fitted, and the borders fitted (IM10); [] for none
 fn ring_Codes(p: *anyopaque) callconv(.c) void {
     const list = R.ring_vm_api_newlist(p) orelse return rn(p, 0);
-    if (codes.scan(id(p, 1))) |found| {
+    listCodes(p, list, null);
+}
+
+// (image, cLens, cKnown) -> [ [ points, sigma, edges ], ... ], one for each code between the ';' of cKnown
+fn ring_LensRefit(p: *anyopaque) callconv(.c) void {
+    const list = R.ring_vm_api_newlist(p) orelse return rn(p, 0);
+    if (numbersOf(8, getStr(p, 2))) |v| {
+        if (optics.lensOf(&v)) |l| {
+            var places: std.ArrayList(codes.Place) = .{};
+            defer places.deinit(alloc);
+            codes.refit(id(p, 1), l, getStr(p, 3), &places);
+            for (places.items) |a| {
+                const row = R.ring_list_newlist(list) orelse break;
+                const pts = R.ring_list_newlist(row) orelse break;
+                for (0..a.npts) |k| R.ring_list_adddouble(pts, a.pts[k]);
+                R.ring_list_adddouble(row, a.sigma);
+                R.ring_list_adddouble(row, @floatFromInt(a.edges));
+            }
+        }
+    }
+    R.ring_vm_api_retlist(p, list);
+}
+
+// (image, cLens) -> the same codes and, sixth, what lensrefit is given of each, their places in the picture the lens would have made without bending
+fn ring_LensCodes(p: *anyopaque) callconv(.c) void {
+    const list = R.ring_vm_api_newlist(p) orelse return rn(p, 0);
+    if (numbersOf(8, getStr(p, 2))) |v| {
+        if (optics.lensOf(&v)) |l| return listCodes(p, list, l);
+    }
+    R.ring_vm_api_retlist(p, list);
+}
+
+fn listCodes(p: *anyopaque, list: anytype, lens: ?optics.Lens) void {
+    if (codes.scan(id(p, 1), lens)) |found| {
         defer codes.freeAll(found);
         for (found) |cd| {
             const row = R.ring_list_newlist(list) orelse break;
@@ -129,6 +163,11 @@ fn ring_Codes(p: *anyopaque) callconv(.c) void {
             while (k < cd.npts) : (k += 1) R.ring_list_adddouble(pts, cd.pts[k]);
             R.ring_list_adddouble(row, cd.sigma);
             R.ring_list_adddouble(row, @floatFromInt(cd.edges));
+            if (lens != null) {
+                const t = codes.known(&cd) orelse continue;
+                defer alloc.free(t);
+                R.ring_list_addstring2(row, t.ptr, @intCast(t.len));
+            }
         }
     }
     R.ring_vm_api_retlist(p, list);
@@ -637,6 +676,53 @@ fn ring_Warp(p: *anyopaque) callconv(.c) void {
     retF(p, geom.warp(id(p, 1), m, gn(p, 2) != 0, u(p, 3), u(p, 4), @intCast(@min(u(p, 5), 255))));
 }
 
+// (cViews "sx sy x y;...|...", w, h) -> [ f, cx, cy, k1, k2, p1, p2, k3, rms, worst, reach ] ; [] when no lens is found
+fn ring_LensFit(p: *anyopaque) callconv(.c) void {
+    const list = R.ring_vm_api_newlist(p) orelse return rn(p, 0);
+    if (optics.fitText(getStr(p, 1), u(p, 2), u(p, 3))) |f| {
+        const l = f.lens;
+        for ([_]f64{ l.f, l.cx, l.cy, l.k1, l.k2, l.p1, l.p2, l.k3, f.rms, f.worst, f.reach }) |v| R.ring_list_adddouble(list, v);
+    }
+    R.ring_vm_api_retlist(p, list);
+}
+
+/// the eight numbers of a lens, or the nine of a matrix, from their text
+fn numbersOf(comptime n: usize, t: []const u8) ?[n]f64 {
+    var v: std.ArrayList(f64) = .{};
+    defer v.deinit(alloc);
+    if (!optics.numbers(t, &v) or v.items.len != n) return null;
+    for (v.items) |x| {
+        if (!std.math.isFinite(x)) return null;
+    }
+    return v.items[0..n].*;
+}
+
+// (cPoints, cLens, toStraight) -> [ [x, y], ... ], [] in the place of a point with no answer
+fn ring_LensPoints(p: *anyopaque) callconv(.c) void {
+    const list = R.ring_vm_api_newlist(p) orelse return rn(p, 0);
+    if (numbersOf(8, getStr(p, 2))) |v| {
+        if (optics.lensOf(&v)) |l| {
+            var pts = pointsOf(getStr(p, 1));
+            defer pts.deinit(alloc);
+            for (pts.items) |q| {
+                const sub = R.ring_list_newlist(list) orelse continue;
+                const a = (if (gn(p, 3) != 0) optics.toStraight(&l, q) else optics.toBent(&l, q)) orelse continue;
+                R.ring_list_adddouble(sub, a[0]);
+                R.ring_list_adddouble(sub, a[1]);
+            }
+        }
+    }
+    R.ring_vm_api_retlist(p, list);
+}
+
+// (image, cMatrix, cLens, dw, dh, fill) -> image
+fn ring_LensWarp(p: *anyopaque) callconv(.c) void {
+    const m = numbersOf(9, getStr(p, 2)) orelse return retF(p, img.fail("image: a matrix has nine finite numbers", .{}));
+    const v = numbersOf(8, getStr(p, 3)) orelse return retF(p, img.fail("image: a lens has eight finite numbers", .{}));
+    const l = optics.lensOf(&v) orelse return retF(p, img.fail("image: the scale of a lens is above 0", .{}));
+    retF(p, optics.warp(id(p, 1), &m, &l, u(p, 4), u(p, 5), @intCast(@min(u(p, 6), 255))));
+}
+
 // (cSrcPoints, cDstPoints) -> [ m0..m8 ] (4 pairs) ; [] when degenerate
 fn ring_PerspectiveFrom(p: *anyopaque) callconv(.c) void {
     var a = pointsOf(getStr(p, 1));
@@ -798,6 +884,11 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzengineimageforeground", .func = &ring_Foreground },
     .{ .name = "stzengineimageforegroundtolerance", .func = &ring_ForegroundTolerance },
     .{ .name = "stzengineimagewarp", .func = &ring_Warp },
+    .{ .name = "stzengineimagelensfit", .func = &ring_LensFit },
+    .{ .name = "stzengineimagelenspoints", .func = &ring_LensPoints },
+    .{ .name = "stzengineimagelenswarp", .func = &ring_LensWarp },
+    .{ .name = "stzengineimagelenscodes", .func = &ring_LensCodes },
+    .{ .name = "stzengineimagelensrefit", .func = &ring_LensRefit },
     .{ .name = "stzengineimageperspectivefrom", .func = &ring_PerspectiveFrom },
     .{ .name = "stzengineimageaffinefrom", .func = &ring_AffineFrom },
     .{ .name = "stzengineimagerotationmatrix", .func = &ring_RotationMatrix },

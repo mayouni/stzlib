@@ -638,7 +638,7 @@ fn addStb(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build) v
 fn addQuirc(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build) void {
     mod.addIncludePath(b.path("vendor/quirc"));
     lib.addCSourceFiles(.{
-        .files = &.{ "vendor/quirc/decode.c", "vendor/quirc/identify.c", "vendor/quirc/quirc.c", "vendor/quirc/version_db.c" },
+        .files = &.{ "vendor/quirc/decode.c", "vendor/quirc/identify.c", "vendor/quirc/quirc.c", "vendor/quirc/version_db.c", "src/quirc_full.c" },
         .flags = &.{"-fno-sanitize=undefined"},
     });
 }

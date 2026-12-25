@@ -1,4 +1,4 @@
-//! The fourteen natives of the group written by hand: each answers a LIST (of numbers, of points, of codes), which
+//! The eighteen natives of the group written by hand: each answers a LIST (of numbers, of points, of codes), which
 //! stz_seam does not answer yet. Their arguments are read through `stz_seam::call` like a generated native's -- the
 //! count is checked, a refusal names the native -- and the list is made through the host's own callbacks (haro
 //! vm/src/native.zig, HostApi), as db/src/native.rs makes its rows. A number crosses as list_push_num, which Haro keeps
@@ -6,7 +6,7 @@
 //!
 //! When the seam gains list answers, these natives become declarations in seam.decl and this file goes.
 
-use crate::{codes, geom, image, ops, pixcolor};
+use crate::{codes, geom, image, lens, ops, pixcolor};
 use std::ffi::c_int;
 use stz_seam::{Answer, Args, RppVal, TAG_LIST, call, host};
 
@@ -105,10 +105,104 @@ pub unsafe extern "C" fn codes(args: *const RppVal, argc: u32, out: *mut RppVal)
         listing("stzengineimagecodes", args, argc, out, |a| {
             a.expect(1)?;
             let id = a.i64(1)?;
-            let found = image::with(|s| codes::scan(s, id)).unwrap_or_default();
+            let found = image::with(|s| codes::scan(s, id, None)).unwrap_or_default();
             Ok(found
                 .into_iter()
                 .map(|c| Lv::List(vec![Lv::Text(c.kind.as_bytes().to_vec()), Lv::Text(c.text), Lv::List(nums(&c.pts)), Lv::Num(c.sigma), Lv::Num(crate::imcore::f64_of(c.edges))]))
+                .collect())
+        })
+    }
+}
+
+/// lensfit(views "sx sy x y;...|...", w, h) -> [f, cx, cy, k1, k2, p1, p2, k3, rms, worst, reach]; [] when no lens is found
+///
+/// # Safety
+/// As every native.
+pub unsafe extern "C" fn lens_fit(args: *const RppVal, argc: u32, out: *mut RppVal) -> c_int {
+    // SAFETY: as this function's contract says.
+    unsafe {
+        listing("stzengineimagelensfit", args, argc, out, |a| {
+            a.expect(3)?;
+            let (w, h) = (usize::try_from(a.u32(2)?).unwrap_or(0), usize::try_from(a.u32(3)?).unwrap_or(0));
+            let fit = lens::fit_text(a.bytes(1)?, w, h);
+            Ok(fit
+                .map(|f| {
+                    let l = f.lens;
+                    nums(&[l.f, l.cx, l.cy, l.k1, l.k2, l.p1, l.p2, l.k3, f.rms, f.worst, f.reach])
+                })
+                .unwrap_or_default())
+        })
+    }
+}
+
+/// lenspoints(points, lens, to straight) -> [[x, y], ...], [] in the place of a point with no answer
+///
+/// # Safety
+/// As every native.
+pub unsafe extern "C" fn lens_points(args: *const RppVal, argc: u32, out: *mut RppVal) -> c_int {
+    // SAFETY: as this function's contract says.
+    unsafe {
+        listing("stzengineimagelenspoints", args, argc, out, |a| {
+            a.expect(3)?;
+            let back = a.f64(3)? != 0.0;
+            let Some(l) = lens::finite::<8>(a.bytes(2)?).and_then(|v| lens::lens_of(&v)) else { return Ok(Vec::new()) };
+            Ok(geom::points_of(a.bytes(1)?)
+                .into_iter()
+                .map(|p| if back { lens::to_straight(&l, p) } else { lens::to_bent(&l, p) })
+                .map(|q| Lv::List(q.map(|v| nums(&v)).unwrap_or_default()))
+                .collect())
+        })
+    }
+}
+
+/// lenscodes(image, lens) -> the rows of codes, their places in the straight picture, and sixth what lensrefit is given
+///
+/// # Safety
+/// As every native.
+pub unsafe extern "C" fn lens_codes(args: *const RppVal, argc: u32, out: *mut RppVal) -> c_int {
+    // SAFETY: as this function's contract says.
+    unsafe {
+        listing("stzengineimagelenscodes", args, argc, out, |a| {
+            a.expect(2)?;
+            let id = a.i64(1)?;
+            let Some(l) = lens::finite::<8>(a.bytes(2)?).and_then(|v| lens::lens_of(&v)) else { return Ok(Vec::new()) };
+            let found = image::with(|s| codes::scan(s, id, Some(l))).unwrap_or_default();
+            Ok(found
+                .into_iter()
+                .map(|c| {
+                    let known = c.known().into_bytes();
+                    Lv::List(vec![
+                        Lv::Text(c.kind.as_bytes().to_vec()),
+                        Lv::Text(c.text),
+                        Lv::List(nums(&c.pts)),
+                        Lv::Num(c.sigma),
+                        Lv::Num(crate::imcore::f64_of(c.edges)),
+                        Lv::Text(known),
+                    ])
+                })
+                .collect())
+        })
+    }
+}
+
+/// lensrefit(image, lens, known) -> [[points, sigma, borders], ...], one for each code between the ';' of known
+///
+/// # Safety
+/// As every native.
+pub unsafe extern "C" fn lens_refit(args: *const RppVal, argc: u32, out: *mut RppVal) -> c_int {
+    // SAFETY: as this function's contract says.
+    unsafe {
+        listing("stzengineimagelensrefit", args, argc, out, |a| {
+            a.expect(3)?;
+            let id = a.i64(1)?;
+            let Some(l) = lens::finite::<8>(a.bytes(2)?).and_then(|v| lens::lens_of(&v)) else { return Ok(Vec::new()) };
+            let known = a.bytes(3)?;
+            Ok(image::with(|s| codes::refit(s, id, l, known))
+                .into_iter()
+                .map(|c| match c {
+                    Some(c) => Lv::List(vec![Lv::List(nums(&c.pts)), Lv::Num(c.sigma), Lv::Num(crate::imcore::f64_of(c.edges))]),
+                    None => Lv::List(vec![Lv::List(Vec::new()), Lv::Num(-1.0), Lv::Num(0.0)]),
+                })
                 .collect())
         })
     }

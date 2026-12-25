@@ -1,0 +1,546 @@
+# stzImageLens -- how a camera's lens bends its pictures, measured from a printed sheet of codes and removed (IM10)
+#
+#     oLens = new stzImageLens(1280, 720)                       # the size of the camera's pictures
+#     if oLens.MeasureFrom([ oPic1, oPic2, oPic3 ], vMarkers)   # the sheet's codes, each [ name, x, y, side ]
+#         oStraight = oLens.Straightened(oPicture)              # a picture whose straight lines are straight
+#         oTie.TieThrough(oPicture, oLens)                      # or a tie that undoes the lens by itself
+#         oLens.SaveTo("border-camera.zlns")
+#     end
+#
+# A wide lens draws a straight line as a curve, the more so the farther it is from the middle. The sheet is flat and says
+# where each of its codes is, so what is curved in its pictures is the lens. The measurement is the engine's (lens.zig): it
+# finds the lens that all the pictures share, and needs neither the camera's angle nor its distance.
+#
+# HOW TO TAKE THE PICTURES: the sheet flat, on a board; three pictures or more, from different angles; and the sheet as near
+# as it must be to fill the picture to its corners, for a lens is only known as far out as codes were seen. ReachPercent
+# says how far that was.
+#
+# HOW GOOD A LENS IS cannot be read from the pictures it was measured from. So each picture is checked by the lens the
+# OTHERS give: seen through it, the picture's codes must lie as a flat sheet's do. One picture leaves nothing to check by.
+
+# Measures how a camera's lens bends its pictures, and gives pictures and points without the bend.
+#
+# Built for one size of picture. MeasureFrom takes pictures of a flat sheet of QR codes whose places
+# on the sheet are known; Straightened, ToStraight and ToBent then use the lens found, and ErrorAt
+# says how far off it is at each picture, as the other pictures see it. A lens is saved with SaveTo
+# and read again with LoadFrom, so a camera is measured once.
+#
+#   receiver   o1 = new stzImageLens(1280, 720)
+#   example    ? o1.IsMeasured()
+#              #--> false
+#              ? o1.Why()
+#              #--> no lens was measured yet
+#   see        stzImageTie, stzImage.Codes, stzCamera
+class stzImageLens
+
+	@nWide = 0
+	@nHigh = 0
+	@vNumbers = []       # f, cx, cy, k1, k2, p1, p2, k3 : OpenCV's model; the first pixel's centre is 0
+	@vErrors = []        # for each picture of the measurement its error, -1 when it is not known
+	@vCounts = []        # for each picture how many of the sheet's codes were used
+	@fReach = 0.0f
+	@tWhy = "no lens was measured yet"
+
+	# Builds a lens for the pictures of one size.
+	#
+	#   pnWidth    the width of the camera's pictures, in pixels
+	#   pnHeight   their height
+	#   returns    nothing; the object is built
+	#   warning    a size under 2 pixels is refused
+	#   see        MeasureFrom, LoadFrom
+	def init(pnWidth, pnHeight)
+		if pnWidth < 2 or pnHeight < 2
+			StzRaise("stzImageLens: give the width and the height of the camera's pictures.")
+		end
+		@nWide = pnWidth
+		@nHigh = pnHeight
+	end
+
+	# Measures the lens from pictures of a flat sheet of codes.
+	#
+	#   pvImages   a list of stzImage, each a picture of the whole sheet or of a part of it, all of the size given
+	#   pvMarkers  the sheet's codes as a list of [ name, x, y, side ]: the text the code holds, where its upper left corner
+	#              is on the sheet, and its side without the quiet zone, all in one unit
+	#   returns    TRUE when a lens was found; FALSE when not, and Why says so
+	#   note       a picture that shows fewer than four of the codes clearly is not used, and Why names it
+	#   warning    a picture of another size is refused
+	#   see        ErrorAt, ReachPercent, Why
+	def MeasureFrom(pvImages, pvMarkers)
+		@vNumbers = []
+		@vErrors = []
+		@vCounts = []
+		@fReach = 0.0f
+		nPics = Len(pvImages)
+		for nP = 1 to nPics
+			this._MustFit(pvImages[nP], "MeasureFrom")
+		end
+		oSheet = new stzImageTie(pvMarkers)
+		vNames = oSheet.Markers()
+		# a lens that does not bend: the first look
+		vLens = [ Float(_StzLensLonger(@nWide, @nHigh)), Float(@nWide - 1) / 2.0f, Float(@nHigh - 1) / 2.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f ]
+		vUsed = []           # the pictures used
+		vKnown = []          # for each, what the engine needs to fit its codes again
+		vPlaces = []         # for each, the sheet's corners of those codes
+		vSeen = []           # for each, where they are in the picture as the camera gave it (counted from 0)
+		tLeft = ""
+		for nP = 1 to nPics
+			vCodes = StzEngineImageLensCodes(pvImages[nP].Handle(), _StzLensText(vLens))
+			vOnSheet = []
+			vAt = []
+			tKnown = ""
+			nCodes = Len(vCodes)
+			for nC = 1 to nCodes
+				# a code whose borders gave no fit has corners to a pixel or two, which would only spoil the others
+				if vCodes[nC][1] != "qr" or vCodes[nC][5] = 0
+					loop
+				end
+				nM = _StzLensOnly(vNames, vCodes, String(vCodes[nC][2]))
+				if nM = 0
+					loop
+				end
+				if tKnown != ""
+					tKnown = tKnown + ";"
+				end
+				tKnown = tKnown + vCodes[nC][6]
+				Add(vOnSheet, oSheet._OnBoard(nM))
+				Add(vAt, _StzLensCorners(vCodes[nC][3]))
+			end
+			Add(@vErrors, -1.0f)
+			Add(@vCounts, Len(vOnSheet))
+			if Len(vOnSheet) < 4
+				tLeft = tLeft + " Picture " + String(nP) + " shows " + String(Len(vOnSheet)) + " of the sheet's codes and is not used; it takes 4."
+				loop
+			end
+			Add(vUsed, nP)
+			Add(vKnown, tKnown)
+			Add(vPlaces, vOnSheet)
+			Add(vSeen, vAt)
+		end
+		nUsed = Len(vUsed)
+		if nUsed = 0
+			@tWhy = "not measured: no picture shows four codes of the sheet." + tLeft
+			return false
+		end
+		# A code's own sides are curves, and its corners are found as well as the lens is known: so the lens is measured, the
+		# codes are fitted again through it, and that twice more.
+		vFit = []
+		for nRound = 1 to 3
+			if nRound > 1
+				for nU = 1 to nUsed
+					vAgain = StzEngineImageLensRefit(pvImages[vUsed[nU]].Handle(), _StzLensText(vLens), vKnown[nU])
+					nCodes = Len(vAgain)
+					for nC = 1 to nCodes
+						if Len(vAgain[nC][1]) = 8 and Len(vSeen[nU]) >= nC
+							vAll = _StzLensMany(_StzLensText(vLens), _StzLensCorners(vAgain[nC][1]), 0)
+							if Len(vAll) = 4
+								vSeen[nU][nC] = vAll
+							end
+						end
+					end
+				end
+			end
+			vFit = this._Fit(vPlaces, vSeen, 0)
+			if Len(vFit) = 0
+				@tWhy = "not measured: the codes seen agree with no lens. The sheet must be flat, its codes where the list says, and the pictures one camera's." + tLeft
+				return false
+			end
+			vLens = []
+			for nI = 1 to 8
+				Add(vLens, Float(vFit[nI]))
+			end
+		end
+		@vNumbers = vLens
+		@fReach = Float(vFit[11])
+		if nUsed > 1
+			for nU = 1 to nUsed
+				@vErrors[vUsed[nU]] = this._Check(vPlaces, vSeen, nU)
+			end
+		end
+		@tWhy = "measured from " + String(nUsed) + " of " + String(nPics) + " picture(s), out to " + String(this.ReachPercent()) + " percent of the way to the corners." + tLeft
+		return true
+	end
+
+	# TRUE if a lens was measured or read from a file.
+	#
+	#   returns    true or false
+	#   see        MeasureFrom, LoadFrom, Why
+	def IsMeasured
+		return Len(@vNumbers) = 8
+	end
+
+	# Returns, in a sentence, how the last measurement went.
+	#
+	#   returns    a text
+	#   see        IsMeasured
+	def Why
+		return @tWhy
+	end
+
+	# Returns how far, in pixels, a picture's codes lie from a flat sheet's when seen through the lens the others give.
+	#
+	#   pnPicture  the picture's number in the list that was given to MeasureFrom
+	#   returns    a float in pixels, the worst of the picture's corners; -1 when it is not known, because the picture was not
+	#              used or is the only one that was
+	#   note       it holds the reader's own error at that corner too, a tenth or two of a pixel on small codes
+	#   warning    a number outside the list is refused
+	#   see        WorstError, ReachPercent
+	def ErrorAt(pnPicture)
+		if pnPicture < 1 or pnPicture > Len(@vErrors)
+			StzRaise("stzImageLens.ErrorAt: the lens was measured from " + String(Len(@vErrors)) + " picture(s).")
+		end
+		return @vErrors[pnPicture]
+	end
+
+	# Returns the largest error of the pictures, as ErrorAt gives them.
+	#
+	#   returns    a float in pixels; -1 when none is known
+	#   see        ErrorAt
+	def WorstError
+		fWorst = -1.0f
+		nN = Len(@vErrors)
+		for nP = 1 to nN
+			if @vErrors[nP] > fWorst
+				fWorst = @vErrors[nP]
+			end
+		end
+		return fWorst
+	end
+
+	# Returns how many of the sheet's codes were found in a picture of the measurement.
+	#
+	#   pnPicture  the picture's number in the list that was given to MeasureFrom
+	#   returns    a whole number
+	#   see        MeasureFrom
+	def CodesIn(pnPicture)
+		if pnPicture < 1 or pnPicture > Len(@vCounts)
+			StzRaise("stzImageLens.CodesIn: the lens was measured from " + String(Len(@vCounts)) + " picture(s).")
+		end
+		return @vCounts[pnPicture]
+	end
+
+	# Returns how far out codes were seen, in percent of the way from the lens's middle to the picture's farthest corner.
+	#
+	#   returns    a whole number from 0 to 100
+	#   note       past it the lens is a guess that continues the curve; bring the sheet nearer to raise it
+	#   see        MeasureFrom
+	def ReachPercent
+		return Integer(Floor(@fReach * 100.0f))
+	end
+
+	# Returns a picture with the bend taken out: what is straight before the camera is straight in it.
+	#
+	#   poImage    a stzImage of the size the lens was built for
+	#   returns    a new stzImage of the same size, its middle at the scale it had
+	#   note       a wide lens squeezes much into the corners; without the bend they no longer fit, and the picture loses them
+	#   warning    refused before a lens is measured, and for a picture of another size
+	#   see        ToStraight, stzImageTie.TieThrough
+	def Straightened(poImage)
+		this._MustBeMeasured("Straightened")
+		this._MustFit(poImage, "Straightened")
+		return _StzLensWarped(poImage, [ 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f ], this._Text(), @nWide, @nHigh)
+	end
+
+	# Returns where a point of the camera's picture is in the straightened one.
+	#
+	#   pvPoint    an image point [ x, y ], counted from 1
+	#   returns    an image point [ x, y ], floats, which may lie outside the picture; [ ] where the lens shows nothing
+	#   warning    refused before a lens is measured
+	#   see        ToBent, Straightened
+	def ToStraight(pvPoint)
+		this._MustBeMeasured("ToStraight")
+		return _StzLensMoved(this._Text(), [ Float(pvPoint[1]), Float(pvPoint[2]) ], 1)
+	end
+
+	# Returns where a point of the straightened picture is in the camera's own.
+	#
+	#   pvPoint    an image point [ x, y ], counted from 1
+	#   returns    an image point [ x, y ], floats; [ ] where the lens can show nothing
+	#   warning    refused before a lens is measured
+	#   see        ToStraight
+	def ToBent(pvPoint)
+		this._MustBeMeasured("ToBent")
+		return _StzLensMoved(this._Text(), [ Float(pvPoint[1]), Float(pvPoint[2]) ], 0)
+	end
+
+	# Returns the codes of a picture, with their places in the straightened one.
+	#
+	#   poImage    a stzImage of the size the lens was built for
+	#   returns    a list as stzImage.Codes answers
+	#   note       the codes are read in the camera's picture and only their corners are carried over, so none is lost at the
+	#              border of the straightened one
+	#   warning    refused before a lens is measured, and for a picture of another size
+	#   see        stzImage.Codes, stzImageTie.TieThrough
+	def CodesOf(poImage)
+		this._MustBeMeasured("CodesOf")
+		this._MustFit(poImage, "CodesOf")
+		vCodes = StzEngineImageLensCodes(poImage.Handle(), this._Text())
+		vOut = []
+		nN = Len(vCodes)
+		for nC = 1 to nN
+			# as stzImage.Codes: a QR's corners lie on pixel edges, a 1D code's ends at pixel centres, both counted from 0
+			fShift = 1.0f
+			if vCodes[nC][1] = "qr"
+				fShift = 0.5f
+			end
+			vPoints = []
+			nK = Len(vCodes[nC][3])
+			for nI = 1 to nK step 2
+				Add(vPoints, [ Float(vCodes[nC][3][nI]) + fShift, Float(vCodes[nC][3][nI + 1]) + fShift ])
+			end
+			Add(vOut, [ [:kind, vCodes[nC][1]], [:text, vCodes[nC][2]], [:points, vPoints], [:error, vCodes[nC][4]], [:borders, vCodes[nC][5]] ])
+		end
+		return vOut
+	end
+
+	# Returns the eight numbers of the lens, in OpenCV's order.
+	#
+	#   returns    [ f, cx, cy, k1, k2, p1, p2, k3 ], floats: the scale, the middle (the first pixel's centre is 0), and the
+	#              five of the bend; [ ] before a lens is measured
+	#   note       f is the scale the five go with, the picture's longer side, and is not the lens's focal length
+	#   see        UseNumbers
+	def Numbers
+		return @vNumbers
+	end
+
+	# Takes a lens that was measured elsewhere, with OpenCV for one.
+	#
+	#   pvNumbers  [ f, cx, cy, k1, k2, p1, p2, k3 ], the first pixel's centre being 0; f is the focal length in pixels
+	#   returns    nothing; the lens is in use
+	#   warning    anything but eight numbers, or a scale of 0 or less, is refused
+	#   see        Numbers
+	def UseNumbers(pvNumbers)
+		if Len(pvNumbers) != 8
+			StzRaise("stzImageLens.UseNumbers: a lens is eight numbers, [ f, cx, cy, k1, k2, p1, p2, k3 ].")
+		end
+		vTaken = []
+		for nI = 1 to 8
+			Add(vTaken, Float(pvNumbers[nI]))
+		end
+		if not (vTaken[1] > 0.0f)
+			StzRaise("stzImageLens.UseNumbers: the scale f of a lens is more than 0.")
+		end
+		@vNumbers = vTaken
+		@vErrors = []
+		@vCounts = []
+		@fReach = 0.0f
+		@tWhy = "the numbers were given."
+	end
+
+	# Writes the lens to a file, to be read again with LoadFrom.
+	#
+	#   ptFile     the file's path; its extension is .zlns
+	#   returns    nothing; the file is written
+	#   warning    refused before a lens is measured
+	#   see        LoadFrom
+	def SaveTo(ptFile)
+		this._MustBeMeasured("SaveTo")
+		tText = "lens: 1" + Char(10)
+		tText = tText + "size: " + String(@nWide) + " " + String(@nHigh) + Char(10)
+		tText = tText + "numbers: " + this._Text() + Char(10)
+		tText = tText + "reach: " + String(@fReach) + Char(10)
+		StzFileWrite(ptFile, tText)
+	end
+
+	# Reads a lens that SaveTo wrote.
+	#
+	#   ptFile     the file's path
+	#   returns    nothing; the lens is in use
+	#   warning    a file that is no lens, and a lens for another size of picture, are refused
+	#   see        SaveTo
+	def LoadFrom(ptFile)
+		vLines = StzSplit(StzReplace(StzFileRead(ptFile), Char(13), ""), Char(10))
+		vSize = _StzLensLine(vLines, "size: ")
+		vNumbers = _StzLensLine(vLines, "numbers: ")
+		vReach = _StzLensLine(vLines, "reach: ")
+		if Len(_StzLensLine(vLines, "lens: ")) != 1 or Len(vSize) != 2 or Len(vNumbers) != 8 or Len(vReach) != 1
+			StzRaise("stzImageLens.LoadFrom: '" + ptFile + "' holds no lens.")
+		end
+		if Abs(vSize[1] - Float(@nWide)) > 0.5f or Abs(vSize[2] - Float(@nHigh)) > 0.5f
+			StzRaise("stzImageLens.LoadFrom: the lens in '" + ptFile + "' is for pictures of another size than " + String(@nWide) + " x " + String(@nHigh) + ".")
+		end
+		this.UseNumbers(vNumbers)
+		@fReach = vReach[1]
+		@tWhy = "read from '" + ptFile + "'."
+	end
+
+	#-- the private half -------------------------------------------------
+
+	def _Text
+		return _StzLensText(@vNumbers)
+	end
+
+	def _MustBeMeasured(ptCall)
+		if Len(@vNumbers) != 8
+			StzRaise("stzImageLens." + ptCall + ": there is no lens (" + @tWhy + ").")
+		end
+	end
+
+	def _MustFit(poImage, ptCall)
+		if poImage.Width() != @nWide or poImage.Height() != @nHigh
+			StzRaise("stzImageLens." + ptCall + ": the picture is " + String(poImage.Width()) + " x " + String(poImage.Height()) + ", and the lens is for " + String(@nWide) + " x " + String(@nHigh) + ".")
+		end
+	end
+
+	# the engine's answer for the corners of the pictures, one of them left out (0 for none)
+	def _Fit(pvPlaces, pvSeen, pnLeft)
+		tViews = ""
+		nN = Len(pvPlaces)
+		for nU = 1 to nN
+			if nU = pnLeft
+				loop
+			end
+			if tViews != ""
+				tViews = tViews + "|"
+			end
+			nCodes = Len(pvPlaces[nU])
+			for nC = 1 to nCodes
+				for nK = 1 to 4
+					tViews = tViews + String(pvPlaces[nU][nC][nK][1]) + " " + String(pvPlaces[nU][nC][nK][2]) + " " + String(pvSeen[nU][nC][nK][1]) + " " + String(pvSeen[nU][nC][nK][2]) + ";"
+				end
+			end
+		end
+		return StzEngineImageLensFit(tViews, @nWide, @nHigh)
+	end
+
+	# how far a picture is from a flat sheet's when the lens is the one the others give; -1 when they give none
+	def _Check(pvPlaces, pvSeen, pnPicture)
+		vFit = this._Fit(pvPlaces, pvSeen, pnPicture)
+		if Len(vFit) = 0
+			return -1.0f
+		end
+		vLens = []
+		for nI = 1 to 8
+			Add(vLens, Float(vFit[nI]))
+		end
+		vFrom = []
+		vTo = []
+		nCodes = Len(pvPlaces[pnPicture])
+		for nC = 1 to nCodes
+			vAll = _StzLensMany(_StzLensText(vLens), pvSeen[pnPicture][nC], 1)
+			# a code that lens cannot show at all is passed over; the others say how far off the picture is
+			if Len(vAll) != 4
+				loop
+			end
+			for nK = 1 to 4
+				Add(vFrom, pvPlaces[pnPicture][nC][nK])
+				Add(vTo, vAll[nK])
+			end
+		end
+		if Len(vFrom) < 16
+			return -1.0f
+		end
+		vFlat = _StzTieFit(vFrom, vTo)
+		if Len(vFlat) = 0
+			return -1.0f
+		end
+		fWorst = 0.0f
+		nN = Len(vFrom)
+		for nI = 1 to nN
+			fWorst = _StzTieMore(fWorst, _StzTieGap(_StzTieMoved(vFlat, vFrom[nI][1], vFrom[nI][2]), vTo[nI]))
+		end
+		return fWorst
+	end
+end
+
+func _StzLensLonger(pnA, pnB)
+	if pnB > pnA
+		return pnB
+	end
+	return pnA
+end
+
+func _StzLensText(pvNumbers)
+	tOut = ""
+	nN = Len(pvNumbers)
+	for nI = 1 to nN
+		if nI > 1
+			tOut = tOut + " "
+		end
+		tOut = tOut + String(pvNumbers[nI])
+	end
+	return tOut
+end
+
+# which of the sheet's codes has this name; 0 for none, and for a name read twice, since one of the two is not where the list says
+func _StzLensOnly(pvNames, pvCodes, ptName)
+	nTimes = 0
+	nN = Len(pvCodes)
+	for nC = 1 to nN
+		if pvCodes[nC][1] = "qr" and String(pvCodes[nC][2]) = ptName
+			nTimes = nTimes + 1
+		end
+	end
+	if nTimes != 1
+		return 0
+	end
+	nN = Len(pvNames)
+	for nM = 1 to nN
+		if pvNames[nM] = ptName
+			return nM
+		end
+	end
+	return 0
+end
+
+# the engine's eight numbers on pixel edges as four points on pixel centres, both counted from 0
+func _StzLensCorners(pvEight)
+	vOut = []
+	for nK = 1 to 4
+		Add(vOut, [ Float(pvEight[2 * nK - 1]) - 0.5f, Float(pvEight[2 * nK]) - 0.5f ])
+	end
+	return vOut
+end
+
+# points counted from 0, moved to the straight picture (1) or to the bent one (0); [ ] when one of them has no answer
+func _StzLensMany(ptLens, pvPoints, pnToStraight)
+	tPoints = ""
+	nN = Len(pvPoints)
+	for nI = 1 to nN
+		tPoints = tPoints + String(pvPoints[nI][1]) + " " + String(pvPoints[nI][2]) + ";"
+	end
+	vMoved = StzEngineImageLensPoints(tPoints, ptLens, pnToStraight)
+	vOut = []
+	nN = Len(vMoved)
+	for nI = 1 to nN
+		if Len(vMoved[nI]) != 2
+			return []
+		end
+		Add(vOut, [ Float(vMoved[nI][1]), Float(vMoved[nI][2]) ])
+	end
+	return vOut
+end
+
+# one image point, counted from 1
+func _StzLensMoved(ptLens, pvPoint, pnToStraight)
+	vOut = _StzLensMany(ptLens, [ [ pvPoint[1] - 1.0f, pvPoint[2] - 1.0f ] ], pnToStraight)
+	if Len(vOut) = 0
+		return []
+	end
+	return [ vOut[1][1] + 1.0f, vOut[1][2] + 1.0f ]
+end
+
+# a picture straightened, then moved by a matrix, in one reading of its pixels
+func _StzLensWarped(poImage, pvMatrix, ptLens, pnWide, pnHigh)
+	return poImage._New(StzEngineImageLensWarp(poImage.Handle(), _StzLensText(pvMatrix), ptLens, pnWide, pnHigh, 0))
+end
+
+# the numbers of a line that begins with a name; [ ] when no line does, or it holds something else
+func _StzLensLine(pvLines, ptName)
+	nN = Len(pvLines)
+	for nL = 1 to nN
+		if Left(pvLines[nL], Len(ptName)) = ptName
+			vCells = StzSplit(Trim(SubStr(pvLines[nL], Len(ptName) + 1)), " ")
+			vOut = []
+			nCells = Len(vCells)
+			for nC = 1 to nCells
+				try
+					Add(vOut, Float(vCells[nC]))
+				catch oErr
+					return []
+				end
+			end
+			return vOut
+		end
+	end
+	return []
+end
