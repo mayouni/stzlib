@@ -3,7 +3,7 @@
 Status: **PLAN OF RECORD**, written 2026-08-13 before any GUI code, and
 **reconciled 2026-12-23 against what was actually built.** G0 to G5 are
 DELIVERED, with a STATUS section each at the foot of this file, and so is
-section 3's browser fixture. G6 is built but for its last step (last STATUS):
+section 3's browser fixture. G6 is BUILT, and with it every phase of this plan (last STATUS):
 a colour field names a meaning, the theme answers, and no example screen
 holds a colour code. 532 assertions in
 fourteen guards in `base/test/gui/`.
@@ -445,20 +445,20 @@ DEFINE PANEL main (
   SIZE [1000, 640],
   DIRECTION column,
   FONT "segoeui",
-  BACKGROUND "#0f1419",
+  BACKGROUND background,
   CHILDREN [bar, work]
 ) RATIONALE "The screen: a bar over a work area."
 
 DEFINE STYLE card (
-  WIDTH "30%", HEIGHT 92, MARGIN 9, BACKGROUND "#243040"
+  WIDTH "30%", HEIGHT 92, MARGIN 9, BACKGROUND primary.surface
 ) RATIONALE "One plane tile, reused by every card."
 
 DEFINE BOX bar (
-  DIRECTION row, HEIGHT 52, BACKGROUND "#2b6cb0", CHILDREN [t1]
+  DIRECTION row, HEIGHT 52, BACKGROUND primary.solid, CHILDREN [t1]
 ) RATIONALE "Top navigation."
 
 DEFINE TEXT t1 (
-  CONTENT "Softanza", SIZE 20, COLOR "#e8eef5", PADDING 14
+  CONTENT "Softanza", SIZE 20, COLOR on_primary, PADDING 14
 ) RATIONALE "The brand, top left."
 ```
 
@@ -2591,3 +2591,29 @@ the first; for one screen, in all ten themes. The largest, 41 colours, takes
 theme by being written again.
 
 **Still to do**: refuse colour codes.
+
+---
+
+# G6 STATUS — 2026-12-25, night. COMPLETE: a colour code is refused
+
+`BACKGROUND "#1b3a5c"` in a `.panel` is a LITERAL_COLOUR error. The message
+lists the names to write.
+
+**The order was the point.** It was a warning from August; then the names were
+built, the screens converted, the living theme made to follow; and only then
+the refusal. What was left to break was three test documents, one
+documentation example and the sample in this plan. No other repository on
+this machine holds a colour code in a `.panel`.
+
+**A code is still the program's to use**, through `SetStyle`: a brand's colour
+is no meaning of the theme's. The tier-agreement guard is the example: it
+declares meanings, then sets pure red, green and blue because it hunts pixels.
+
+**G0 to G6 are built.** What the plan still owes, none of it a phase:
+- the accessibility descriptions have not been heard on a real screen reader;
+- a live window has not been watched at camera speed;
+- the web projection changes theme by being written again;
+- with other desks: GUI-DARKSURFACE-01 (graphics) and GUI-A11YVALUE-01
+  (the engine bridge).
+
+532 assertions in fourteen guards, 0 failed.
