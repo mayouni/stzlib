@@ -3,10 +3,10 @@
 Status: **PLAN OF RECORD**, written 2026-08-13 before any GUI code, and
 **reconciled 2026-12-23 against what was actually built.** G0 to G5 are
 DELIVERED, with a STATUS section each at the foot of this file, and so is
-section 3's browser fixture. G6 is built but for its last two steps (last STATUS):
+section 3's browser fixture. G6 is built but for its last step (last STATUS):
 a colour field names a meaning, the theme answers, and no example screen
-holds a colour code. 507 assertions in
-thirteen guards in `base/test/gui/`.
+holds a colour code. 532 assertions in
+fourteen guards in `base/test/gui/`.
 
 **The phase list in §8 is the plan as WRITTEN; the STATUS sections are
 what HAPPENED.** Where they differ the STATUS section is right, and the
@@ -2559,3 +2559,35 @@ the graphics desk as GUI-DARKSURFACE-01.
 2. Refuse colour codes.
 
 507 assertions, 0 failed, on Haro 0.93.
+
+---
+
+# G6 STATUS — 2026-12-25. The theme of a living panel changes
+
+    oB = new stzUiBindings(oDoc, oPanel)
+    oB.UseTheme("dark")                                  the panel is not rebuilt
+    oB.SetStyle("verdict", "background-color", "danger.solid")
+
+- **It sits on the bindings**, beside `Set`, for the reason G5 gave: a rebuild
+  loses the user's place. Focus, bound values and layout are where they were.
+- **The program's own colours follow.** `SetStyle` takes a colour name and
+  keeps it as written, so the next theme is asked again; a code stays a code.
+  This closes what the court could not see in the last STATUS.
+- **`ClearStyle` gives back the declared colour in the theme worn now.** The
+  stylesheet still holds the theme the panel was built in, so lifting the
+  override alone would have brought the old theme back for one element.
+- **The panel's own background is reached without giving it an id.** The plan
+  said it needed one. RmlUi answers `#document` itself, and an id would have
+  changed what `ElementAt` says of empty space. The engine is unchanged.
+
+**The measure is the whole picture.** For seven screens, a panel changed while
+alive equals byte for byte one built in that theme, and changed back equals
+the first; for one screen, in all ten themes. The largest, 41 colours, takes
+8 ms a change. `gui_theme_live_narrated.haro`, 25 assertions;
+`gui_theme_live.png` is one living panel in the ten themes; key T in
+`gui_binding_window.ring` shows it live.
+
+**Not covered**: the web projection is a page written once, so it changes
+theme by being written again.
+
+**Still to do**: refuse colour codes.

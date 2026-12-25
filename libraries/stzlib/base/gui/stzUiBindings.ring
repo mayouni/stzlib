@@ -42,7 +42,15 @@
 #
 # THIS CLASS COMPUTES NO MEANINGS. It substitutes text and sets RCSS
 # properties. Which values exist, and which are refusable, is StzZui's --
-# there is no :Danger here and there may never be.
+# there is no :Danger here and there may never be. A colour name such as
+# danger.solid is the THEME'S, and this class only asks the theme for it.
+#
+# THE THEME OF A LIVING PANEL changes here too (G6), for the reason above: a
+# rebuild loses the user's place. UseTheme sets every colour again on the
+# elements that are already there. Two kinds of colour are on a screen, and
+# both follow: the ones the document declares, and the ones the program set
+# since with SetStyle, which this class remembers AS THEY WERE WRITTEN -- a
+# name is asked again of the new theme, a code stays the code it was.
 
 func StzUiBindingsQ(poDoc, poPanel)
 	return new stzUiBindings(poDoc, poPanel)
@@ -85,6 +93,8 @@ class stzUiBindings from stzObject
 	@aTemplates = []    # [ [ elementName, templateString, [names...] ], ... ]
 	@aValues = []       # [ [ name, value ], ... ]
 	@nApplied = 0
+	@cTheme = "light"   # the theme the panel wears now
+	@aOwnColours = []   # [ [ element, property, colour as written ], ... ]
 
 	# Reads every {name} placeholder out of the text declarations of a document, ready to be given values.
 	#
@@ -103,6 +113,7 @@ class stzUiBindings from stzObject
 		ok
 		@oDoc = poDoc
 		@oPanel = poPanel
+		@cTheme = poDoc.Theme()
 		This._Harvest()
 
 	# Returns every placeholder name the document mentions, in the order first met.
@@ -282,38 +293,154 @@ class stzUiBindings from stzObject
 
 	# Sets one style property of an element in the panel, directly.
 	#
-	#   pcElement    the name of the element
+	#   pcElement    the name of the element, or of the panel itself
 	#   pcProperty   the style property, such as color
-	#   pcValue      the value, such as #ff0000
-	#   returns      TRUE when the panel took it, FALSE for an element it does not know. SetStyleQ
-	#                returns the bindings for chaining
+	#   pcValue      the value, such as 12px; for a colour, a code such as #ff0000 or a name the theme
+	#                has, such as danger.solid
+	#   returns      TRUE when the panel took it, FALSE for an element it does not know or a value it
+	#                cannot read, which changes nothing. SetStyleQ returns the bindings for chaining
 	#   note         a style change is surgical: unlike a text change it does not re-shape the whole
-	#                document; each success adds one to TimesApplied
-	#   see          ClearStyle, Set
+	#                document; each success adds one to TimesApplied. A colour set by name follows
+	#                UseTheme, and one set by code stays
+	#   see          ClearStyle, UseTheme, Set
 	#@ aka  -- style, which IS surgical -------------------------------------------
 	def SetStyle(pcElement, pcProperty, pcValue)
-		if NOT @oPanel.SetStyleOf(pcElement, pcProperty, pcValue)
+		_cEl_ = "" + pcElement
+		_cPr_ = "" + pcProperty
+		_cVa_ = "" + pcValue
+		if NOT This._IsColourProperty(_cPr_)
+			return This._Push(_cEl_, _cPr_, _cVa_)
+		ok
+		if strcmp(_cPr_, "background") = 0
+			_cPr_ = "background-color"
+		ok
+		if _cVa_ = ""
+			return This._GiveBackColour(_cEl_, _cPr_)
+		ok
+		if NOT This._Push(_cEl_, _cPr_, This._ColourNow(_cVa_, @cTheme))
 			return FALSE
 		ok
-		@nApplied++
+		This._ForgetColour(_cEl_, _cPr_)
+		@aOwnColours + [ _cEl_, _cPr_, _cVa_ ]
 		return TRUE
 
 	def SetStyleQ(pcElement, pcProperty, pcValue)
 		This.SetStyle(pcElement, pcProperty, pcValue)
 		return This
 
-	# Hands a style property of an element back to the stylesheet.
+	# Hands a style property of an element back to what the document declares.
 	#
 	#   pcElement    the name of the element
 	#   pcProperty   the style property to give back
 	#   returns      TRUE when the panel took it, FALSE for an element it does not know
-	#   note         it sets the property to an empty text
-	#   see          SetStyle
+	#   note         a colour goes back to the declared one in the theme the panel wears now, which
+	#                need not be the theme it was built in
+	#   see          SetStyle, UseTheme
 	#@ aka  Hand the element back to the stylesheet.
 	def ClearStyle(pcElement, pcProperty)
 		return This.SetStyle(pcElement, pcProperty, "")
 
+	# Changes the theme of the living panel, every named colour at once, without rebuilding it.
+	#
+	#   pcName     the name of a theme, such as dark
+	#   returns    TRUE when every colour was taken. UseThemeQ returns the bindings for chaining
+	#   note       focus, bound values and the layout stay as they are. A colour set by name with
+	#              SetStyle follows, and a colour written as a code stays
+	#   warning    a name that is no theme raises an error listing the themes, and nothing changes.
+	#              The document given to the bindings keeps its own theme: call UseTheme on it too
+	#              before building another panel from it
+	#   see        Theme, SetStyle
+	def UseTheme(pcName)
+		_aCo_ = @oDoc.ColoursIn(pcName)
+		@cTheme = StzThemeQ(pcName).Name()
+		_bAll_ = TRUE
+		_nCo_ = len(_aCo_)
+		for _iCo_ = 1 to _nCo_
+			if This._OwnColourIndex(_aCo_[_iCo_][1], _aCo_[_iCo_][2]) > 0
+				loop
+			ok
+			if NOT This._Push(_aCo_[_iCo_][1], _aCo_[_iCo_][2], _aCo_[_iCo_][3])
+				_bAll_ = FALSE
+			ok
+		next
+		_nOw_ = len(@aOwnColours)
+		for _iOw_ = 1 to _nOw_
+			if NOT This._Push(@aOwnColours[_iOw_][1], @aOwnColours[_iOw_][2],
+			                  This._ColourNow(@aOwnColours[_iOw_][3], @cTheme))
+				_bAll_ = FALSE
+			ok
+		next
+		return _bAll_
+
+	def UseThemeQ(pcName)
+		This.UseTheme(pcName)
+		return This
+
+	# Returns the name of the theme the panel wears now.
+	#
+	#   returns    the name as text; the document's own theme until UseTheme is called
+	#   see        UseTheme
+	def Theme()
+		return @cTheme
+
 	#-- internals -----------------------------------------------------------
+
+	# The panel's own element carries no id in the projection -- giving it one
+	# would change what ElementAt answers for empty space. The engine names it
+	# itself: #document.
+	def _Push(pcElement, pcProperty, pcValue)
+		_cPu_ = pcElement
+		_dPu_ = @oDoc.PanelDecl()
+		if len(_dPu_) > 0 and strcmp(_dPu_[:name], _cPu_) = 0
+			_cPu_ = "#document"
+		ok
+		if NOT @oPanel.SetStyleOf(_cPu_, pcProperty, pcValue)
+			return FALSE
+		ok
+		@nApplied++
+		return TRUE
+
+	def _IsColourProperty(pcProperty)
+		return strcmp(pcProperty, "background") = 0 or right(pcProperty, 5) = "color"
+
+	def _ColourNow(pcValue, pcTheme)
+		if StzUiIsColourName(pcValue)
+			return StzUiColourOf(pcValue, pcTheme)
+		ok
+		return pcValue
+
+	# The stylesheet still holds the theme the panel was BUILT in, so lifting
+	# the override is only right where the document declares no colour.
+	def _GiveBackColour(pcElement, pcProperty)
+		_cGb_ = ""
+		_aGb_ = @oDoc.ColoursIn(@cTheme)
+		_nGb_ = len(_aGb_)
+		for _iGb_ = 1 to _nGb_
+			if strcmp(_aGb_[_iGb_][1], pcElement) = 0 and strcmp(_aGb_[_iGb_][2], pcProperty) = 0
+				_cGb_ = _aGb_[_iGb_][3]
+			ok
+		next
+		if NOT This._Push(pcElement, pcProperty, _cGb_)
+			return FALSE
+		ok
+		This._ForgetColour(pcElement, pcProperty)
+		return TRUE
+
+	def _OwnColourIndex(pcElement, pcProperty)
+		_nOi_ = len(@aOwnColours)
+		for _iOi_ = 1 to _nOi_
+			if strcmp(@aOwnColours[_iOi_][1], pcElement) = 0 and
+			   strcmp(@aOwnColours[_iOi_][2], pcProperty) = 0
+				return _iOi_
+			ok
+		next
+		return 0
+
+	def _ForgetColour(pcElement, pcProperty)
+		_iFc_ = This._OwnColourIndex(pcElement, pcProperty)
+		if _iFc_ > 0
+			del(@aOwnColours, _iFc_)
+		ok
 
 	def _Harvest()
 		@aTemplates = []

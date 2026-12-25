@@ -922,6 +922,38 @@ class stzUiDocument from stzObject
 	def Theme()
 		return @cTheme
 
+	# Returns every colour the document declares, as it is in a theme.
+	#
+	#   pcTheme    the name of a theme, such as dark
+	#   returns    a list of [ element name, style property, colour code ], the panel first when it
+	#              declares a background; a colour written as a code is the same in every theme
+	#   note       it answers for a theme without wearing it: UseTheme is what changes the document
+	#   warning    a name that is no theme raises an error listing the themes
+	#   see        UseTheme, Theme
+	def ColoursIn(pcTheme)
+		_cCi_ = StzThemeQ(pcTheme).Name()
+		_aCi_ = []
+		_nCi_ = len(@aDecls)
+		for _iCi_ = 1 to _nCi_
+			_dCi_ = @aDecls[_iCi_]
+			if strcmp(_dCi_[:kind], "STYLE") = 0
+				loop
+			ok
+			_aFi_ = This._EffectiveFields(_dCi_)
+			_cBi_ = This._ColourFieldIn(_aFi_, "BACKGROUND", "", _cCi_)
+			if _cBi_ != ""
+				_aCi_ + [ _dCi_[:name], "background-color", _cBi_ ]
+			ok
+			# COLOR is painted on a TEXT only, as in _CssOf
+			if strcmp(_dCi_[:kind], "TEXT") = 0
+				_cIi_ = This._ColourFieldIn(_aFi_, "COLOR", "", _cCi_)
+				if _cIi_ != ""
+					_aCi_ + [ _dCi_[:name], "color", _cIi_ ]
+				ok
+			ok
+		next
+		return _aCi_
+
 	# Records the font file that ToPanel loads for the document's FONT family.
 	#
 	#   pcPathOrBytes   the path of a font file, kept as given
@@ -1677,6 +1709,9 @@ class stzUiDocument from stzObject
 	# resolved through the theme. The ONE place it happens, so the native and
 	# the web tier cannot answer two colours for one name.
 	def _ColourField(paFields, pcName, pcDefault)
+		return This._ColourFieldIn(paFields, pcName, pcDefault, @cTheme)
+
+	def _ColourFieldIn(paFields, pcName, pcDefault, pcTheme)
 		_v_ = This._RawField(paFields, pcName)
 		if len(_v_) = 0 or NOT isList(_v_[2])
 			return pcDefault
@@ -1685,7 +1720,7 @@ class stzUiDocument from stzObject
 			return _v_[2][2]
 		ok
 		if strcmp(_v_[2][1], ":id") = 0 or strcmp(_v_[2][1], ":ref") = 0
-			return StzUiColourOf(_v_[2][2], @cTheme)
+			return StzUiColourOf(_v_[2][2], pcTheme)
 		ok
 		return pcDefault
 
