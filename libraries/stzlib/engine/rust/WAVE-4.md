@@ -88,7 +88,7 @@ list: a build without them would put their Zig back.
 
    | Guard | Library | Also needs |
    |---|---|---|
-   | crypto_guard | stz_crypto | One of its 309 is out of date (ISRG Root X2, below) |
+   | crypto_guard | stz_crypto | Revision 2 (ISRG Root X2, below) |
    | crypto_es384 | stz_crypto | |
    | image_guard | stz_image | |
    | testoor_t1 to t5_guard | stz_testoor | |
@@ -179,8 +179,9 @@ passkeys, SAML and certificates, where the length of the key decides the curve. 
 curve (`mbed.rs`, `Curve`), so the ES256 checks cover it too.
 
 `guard/crypto_es384.haro`: 51 of 51 on both libraries, with values from RFC 6979, OpenSSL, a published certificate and
-Python's integers. The frozen `crypto_guard.haro` holds one answer that the change made out of date (a P-384
-certificate's key was empty and is now read): 308 of 309 is its right result from now on. A stz_crypto built before
+Python's integers. The change made one answer of `crypto_guard.haro` out of date (a P-384 certificate's
+key was empty and is now read); revision 2 of that guard holds the new one, read from the certificate by OpenSSL: 309 of
+309 on the Rust. A stz_crypto built before
 this section lacks the three names: `tools/names_check.haro` says so.
 
 Evidence: `guard/results/crypto-es384.txt`.

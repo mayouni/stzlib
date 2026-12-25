@@ -10,6 +10,8 @@ crypto_guard.haro (309 assertions), on both:
   Rust  308: 1 is the line below
   The line: "ISRG Root X2 is P-384, which ES256 does not read: key empty". Out of date since d0b965b0c, which makes the
   engine read P-384 certificates. That guard is frozen and is left as it is; scene 5 of crypto_es384 holds the answer.
+  2026-12-25: revision 2 of crypto_guard holds the new answer, read by OpenSSL. Zig 293 (the 16 of the input rule), Rust
+  309 of 309.
 Unit tests: 21 of 21. names_check: 3,202 names in the Zig bridges, 0 the Rust does not have.
 
 Time of 300 calls, in ms, two runs each:
