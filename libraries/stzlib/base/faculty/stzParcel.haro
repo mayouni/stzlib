@@ -31,11 +31,23 @@ func StzRefusalParcelQ(ptWhere, ptRule, ptMessage)
 			     [:severity, :error], [:message, ptMessage] ] ])
 	return oP
 end
-# canonical text of any value, so equal values hash equal
+# canonical text of any value, so equal values hash equal and different ones do not.
+# A number keeps every digit: @@() writes two decimals, which gave [0.121] and [0.122] one key, and the memo then
+# answered the second with the first's parcel. A text inside a list carries its length, so no text can pass for two.
 func StzParcelCanonical(pxValue)
 	if IsString(pxValue) return "s:" + pxValue end
-	if IsNumber(pxValue) return "n:" + pxValue end
-	return "l:" + @@(pxValue)
+	if IsNumber(pxValue) return "n:" + String(pxValue) end
+	if not IsList(pxValue) return "l:" + @@(pxValue) end
+	tAll = "l" + String(Len(pxValue)) + ":["
+	nItems = Len(pxValue)
+	for i = 1 to nItems
+		if IsString(pxValue[i])
+			tAll += "s" + String(Len(pxValue[i])) + ":" + pxValue[i] + ","
+		else
+			tAll += StzParcelCanonical(pxValue[i]) + ","
+		end
+	end
+	return tAll + "]"
 end
 # Carries a value between the stages of a flow together with its provenance, certainty, cost and content key.
 #
