@@ -1,0 +1,268 @@
+# HOW MUCH PROTECTED DATA ONE IDENTITY MAY READ -- RADAR-READVOLUME-01 (a)
+#
+# A stolen account reads what the account may read, and every read looks allowed. What betrays it is the amount: in
+# December 2026 one attacker reported some 19 million records copied out of a company in nine minutes, too short for a
+# person to act. So the amount is bounded where the read is made, and the read past the bound does not happen.
+#
+#   xA = new stzReadAllowance("D:/app/state/reads.db")     the count, kept in a file every process of the program shares
+#   xA.Protect("customers", 5000, 3600000)                 5,000 rows an hour, for each identity
+#   xA.Allow("nightly-report", "customers", 200000, 3600000)   one identity's own ceiling
+#   vRows = xA.Rows("dana", "customers", xDb, "SELECT name FROM customer WHERE town = ?", ["Niamey"])
+#   xA.LeftFor("dana", "customers")
+#
+# One large read is bounded too, and not only the read after it: the query is asked for one row more than what is left,
+# and when that row comes nothing is handed over. The answer is counted again after it arrives, because a query's own
+# text can take the limit out of play.
+#
+# A row is not always one record: a query can pack a whole table into one cell. So an answer costs its number of rows,
+# or one for each 1,000 bytes begun, whichever is more.
+#
+# A refusal raises, hands over nothing, and writes data.volume.refused in the security ledger. A dataset nobody
+# declared is refused, and so is an empty identity: no limit is a decision somebody writes down.
+#
+# WHAT IT DOES NOT DO: it counts the reads made through it. Code that opens the database itself is not counted, so the
+# file belongs behind the operating system's boundary, and the count's file with it. The identity is the one the caller
+# gives, which must come from an authenticated session. The window is of wall-clock time: whoever moves the clock moves
+# it. Reads through one count wait for each other.
+
+class stzReadAllowance from stzObject
+
+	@xStore = ""
+	@vCeilings = []		# [ [ dataset, rows, window ms ], ... ]
+	@vOwn = []		# [ [ identity, dataset, rows, window ms ], ... ]
+	@nWaitMs = 5000
+	@tWhy = ""
+
+	# Opens the count, kept in a SQLite file that every process of the program shares.
+	#
+	#   pxPath     the file, out of the reach of whoever is counted; :memory: for this process alone
+	#   returns    nothing; the object is built
+	#   see        Protect, Rows
+	def init(pxPath)
+		@xStore = new stzDatabase("" + pxPath)
+		@xStore.Exec("CREATE TABLE IF NOT EXISTS stz_reads(who TEXT, what TEXT, at INTEGER, cost INTEGER)")
+		@xStore.Exec("CREATE INDEX IF NOT EXISTS stz_reads_i ON stz_reads(who, what, at)")
+	end
+	# Declares a dataset as protected, with the ceiling every identity has on it.
+	#
+	#   pxDataset   the name the reads will give
+	#   pnRows      how many rows one identity may read in the window
+	#   pnWindowMs  the window, in milliseconds
+	#   returns     the allowance itself, so calls chain
+	#   warning     raises when a number is under 1
+	#   see         Allow, LeftFor
+	def Protect(pxDataset, pnRows, pnWindowMs)
+		if pnRows < 1 or pnWindowMs < 1
+			StzRaise("stzReadAllowance.Protect: a ceiling and a window are 1 or more.")
+		end
+		nN = Len(@vCeilings)
+		for i = 1 to nN
+			if StrCmp(@vCeilings[i][1], "" + pxDataset) = 0
+				@vCeilings[i] = ["" + pxDataset, pnRows, pnWindowMs]
+				return this
+			end
+		end
+		@vCeilings + ["" + pxDataset, pnRows, pnWindowMs]
+		return this
+	end
+	# Gives one identity a ceiling of its own on a protected dataset, higher or lower than everybody's.
+	#
+	#   pxWho       the identity
+	#   pxDataset   a dataset declared with Protect
+	#   pnRows      how many rows it may read in the window; 0 lets it read none
+	#   pnWindowMs  the window, in milliseconds
+	#   returns     the allowance itself, so calls chain
+	#   warning     raises for a dataset that is not declared
+	#   see         Protect
+	def Allow(pxWho, pxDataset, pnRows, pnWindowMs)
+		if Len(this._Ceiling("" + pxWho, "" + pxDataset)) = 0
+			StzRaise("stzReadAllowance.Allow: '" + pxDataset + "' is not declared; say Protect first.")
+		end
+		if pnRows < 0 or pnWindowMs < 1
+			StzRaise("stzReadAllowance.Allow: a ceiling is 0 or more and a window 1 or more.")
+		end
+		nN = Len(@vOwn)
+		for i = 1 to nN
+			if StrCmp(@vOwn[i][1], "" + pxWho) = 0 and StrCmp(@vOwn[i][2], "" + pxDataset) = 0
+				@vOwn[i] = ["" + pxWho, "" + pxDataset, pnRows, pnWindowMs]
+				return this
+			end
+		end
+		@vOwn + ["" + pxWho, "" + pxDataset, pnRows, pnWindowMs]
+		return this
+	end
+	# Returns how many rows an identity may still read from a dataset now.
+	#
+	#   pxWho       the identity
+	#   pxDataset   the dataset
+	#   returns     a number; 0 for a dataset that is not declared
+	#   see         Rows
+	def LeftFor(pxWho, pxDataset)
+		vC = this._Ceiling("" + pxWho, "" + pxDataset)
+		if Len(vC) = 0
+			return 0
+		end
+		return this._Left("" + pxWho, "" + pxDataset, vC, StzEngineTimeNowMs())
+	end
+	# Reads rows for an identity when its allowance holds all of them, and counts them.
+	#
+	#   pxWho       the identity that reads, from an authenticated session
+	#   pxDataset   the protected dataset the query reads
+	#   poDb        the open stzDatabase that holds it
+	#   pxSql       one SELECT, with ? marks
+	#   pxParams    the values in order
+	#   returns     the rows, every cell as text, as stzDatabase.RowsWith gives them
+	#   warning     raises, and hands over nothing, when the answer is larger than what is left
+	#   see         LeftFor, WhyRefused
+	def Rows(pxWho, pxDataset, poDb, pxSql, pxParams)
+		@tWhy = ""
+		tWho = "" + pxWho
+		tWhat = "" + pxDataset
+		if Trim(tWho) = ""
+			this._Refuse("(nobody)", tWhat, "a read names the identity it is for")
+		end
+		vC = this._Ceiling(tWho, tWhat)
+		if Len(vC) = 0
+			this._Refuse(tWho, tWhat, "no ceiling is declared for this dataset")
+		end
+		# one read at a time through one count, from the sum to the record: two reads at once would each see the
+		# same rows left
+		if not this._Lock()
+			this._Refuse(tWho, tWhat, "another read held the count for " + String(@nWaitMs) + " ms")
+		end
+		nNow = StzEngineTimeNowMs()
+		nLeft = this._Left(tWho, tWhat, vC, nNow)
+		if nLeft < 1
+			@xStore.Rollback()
+			this._Refuse(tWho, tWhat, "its allowance of " + String(vC[1]) + " rows is used up")
+		end
+		vAsk = []
+		nP = Len(pxParams)
+		for i = 1 to nP
+			vAsk + pxParams[i]
+		end
+		vAsk + (nLeft + 1)
+		vGot = []
+		tFault = ""
+		try
+			# the line break ends a comment a query may finish with
+			vGot = poDb.RowsWith("SELECT * FROM (" + pxSql + Char(10) + ") LIMIT ?", vAsk)
+		catch
+			tFault = cCatchError
+		end
+		if tFault != ""
+			@xStore.Rollback()
+			StzRaise(tFault)
+		end
+		nCost = this._Cost(vGot)
+		if nCost > nLeft
+			vGot = []
+			@xStore.Rollback()
+			this._Refuse(tWho, tWhat, "the answer is larger than the " + String(nLeft) + " rows left of " + String(vC[1]))
+		end
+		@xStore.ExecWith("INSERT INTO stz_reads VALUES (?, ?, ?, ?)", [tWho, tWhat, nNow, nCost])
+		@xStore.Commit()
+		return vGot
+	end
+	# Returns why the last read was refused, an empty text when it was not.
+	#
+	#   returns    a text
+	#   see        Rows
+	def WhyRefused
+		return @tWhy
+	end
+	# Sets how long a read waits for another one that holds the count.
+	#
+	#   pnMs       milliseconds; 5000 until this is called
+	#   returns    the allowance itself, so calls chain
+	#   see        Rows
+	def WaitAtMost(pnMs)
+		@nWaitMs = pnMs
+		return this
+	end
+	# Forgets the reads older than a given age, so the file stays small.
+	#
+	#   pnMs       the age in milliseconds; keep it longer than the longest window
+	#   returns    how many records went
+	#   see        Protect
+	def ForgetOlderThan(pnMs)
+		return @xStore.ExecWith("DELETE FROM stz_reads WHERE at < ?", [StzEngineTimeNowMs() - pnMs])
+	end
+	# Closes the count's file.
+	#
+	#   returns    nothing
+	#   see        init
+	def Close
+		@xStore.Close()
+	end
+
+	def _Ceiling(tWho, tWhat)
+		nN = Len(@vOwn)
+		for i = 1 to nN
+			if StrCmp(@vOwn[i][1], tWho) = 0 and StrCmp(@vOwn[i][2], tWhat) = 0
+				return [@vOwn[i][3], @vOwn[i][4]]
+			end
+		end
+		nN = Len(@vCeilings)
+		for i = 1 to nN
+			if StrCmp(@vCeilings[i][1], tWhat) = 0
+				return [@vCeilings[i][2], @vCeilings[i][3]]
+			end
+		end
+		return []
+	end
+
+	def _Left(tWho, tWhat, vC, nNow)
+		tUsed = @xStore.ValueWith("SELECT COALESCE(SUM(cost), 0) FROM stz_reads WHERE who = ? AND what = ? AND at > ?", [tWho, tWhat, nNow - vC[2]])
+		nLeft = vC[1] - Number(tUsed)
+		if nLeft < 0
+			return 0
+		end
+		return nLeft
+	end
+
+	def _Cost(vRows)
+		nR = Len(vRows)
+		nBytes = 0
+		for i = 1 to nR
+			nC = Len(vRows[i])
+			for j = 1 to nC
+				nBytes = nBytes + Len("" + vRows[i][j])
+			end
+		end
+		nBy = (nBytes - nBytes % 1000) / 1000
+		if nBytes % 1000 > 0
+			nBy = nBy + 1
+		end
+		if nBy > nR
+			return nBy
+		end
+		return nR
+	end
+
+	def _Lock
+		nEnd = StzEngineTimeNowMs() + @nWaitMs
+		while true
+			bGot = false
+			try
+				@xStore.Begin()
+				bGot = true
+			catch
+				bGot = false
+			end
+			if bGot
+				return true
+			end
+			if StzEngineTimeNowMs() >= nEnd
+				return false
+			end
+			Sleep(0.02)
+		end
+	end
+
+	def _Refuse(tWho, tWhat, tWhy)
+		@tWhy = tWhy
+		StzNoteRefusal("data.volume.refused", tWho, "data:" + tWhat, tWhy)
+		StzRaise("Read refused for '" + tWho + "' on '" + tWhat + "': " + tWhy + ".")
+	end
+end

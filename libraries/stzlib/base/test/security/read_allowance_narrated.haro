@@ -1,0 +1,147 @@
+# ONE IDENTITY READS SO MUCH AND NO MORE -- RADAR-READVOLUME-01 (a), narrated
+#
+#   Scene 1  reads inside the ceiling, counted, each identity apart
+#   Scene 2  the single large read: refused whole, nothing handed over, and written in the ledger
+#   Scene 3  queries written to get round it: a comment, a second limit, a table packed in one cell
+#   Scene 4  what nobody declared, and nobody's name
+#   Scene 5  the window passes; one identity's own ceiling
+#   Scene 6  a second opening of the count file (in this process) sees the reads, and two at once do not both pass
+#
+# RUNS ON haro.exe with the library. No network. Writes one file in TEMP, removed.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(500)
+$tFile = StzReplace(SysGet("TEMP"), Char(92), "/") + "/stz_reads_" + String(StzEngineTimeNowMs()) + ".db"
+$xData = new stzDatabase(":memory:")
+$xData.Exec("CREATE TABLE customer(id INTEGER, name TEXT, town TEXT)")
+$xData.Exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000) INSERT INTO customer SELECT i, 'customer ' || i, CASE WHEN i % 10 = 0 THEN 'Niamey' ELSE 'Tunis' END FROM n")
+$xA = new stzReadAllowance($tFile)
+$xA.Protect("customers", 150, 3600000)
+
+Scenario("1. inside the ceiling")
+Then("a read of 100 rows is given", Len(ReadAs("dana", "SELECT name FROM customer WHERE town = ?", ["Niamey"])), 100)
+Then("the rows are the query's, in its order", ReadAs("omar", "SELECT name FROM customer ORDER BY id DESC LIMIT 2", [])[1][1], "customer 1000")
+Then("50 are left to dana", $xA.LeftFor("dana", "customers"), 50)
+Then("148 to omar: each identity has its own count", $xA.LeftFor("omar", "customers"), 148)
+Then("a read of no row costs nothing", Len(ReadAs("dana", "SELECT name FROM customer WHERE id = ?", [-1])) + $xA.LeftFor("dana", "customers"), 50)
+
+Scenario("2. the single large read")
+Then("51 rows where 50 are left: refused", Said("dana", "SELECT name FROM customer LIMIT 51", []), "the answer is larger than the 50 rows left of 150")
+Then("the whole table, by an identity that has read nothing: refused", Said("lea", "SELECT * FROM customer", []), "the answer is larger than the 150 rows left of 150")
+Then("a refused read is not counted", $xA.LeftFor("lea", "customers"), 150)
+Then("the ledger has both", Len(StzSecurityLedgerQ().OfKind("data.volume.refused")), 2)
+Then("the 50 left can still be read", Len(ReadAs("dana", "SELECT name FROM customer LIMIT 50", [])), 50)
+Then("then nothing more", Said("dana", "SELECT name FROM customer LIMIT 1", []), "its allowance of 150 rows is used up")
+
+Scenario("3. queries written to get round it")
+Then("a line comment at the end changes nothing", Said("lea", "SELECT * FROM customer --", []), "the answer is larger than the 150 rows left of 150")
+Then("a comment left open that takes the limit away hands over nothing", Gives("lea", "SELECT * FROM customer) /*", []), 0)
+Then("...nor does one that puts the limit's own value elsewhere", Gives("lea", "SELECT * FROM customer) WHERE ? /*", []), 0)
+Then("...which is refused for its size", $xA.WhyRefused(), "the answer is larger than the 150 rows left of 150")
+Then("a table packed in one cell counts by its bytes", Gives("lea", "SELECT group_concat(name || town || name || town || hex(randomblob(150))) FROM customer", []), 0)
+Then("a small packed cell costs one row for each 1,000 bytes begun", Len(ReadAs("lea", "SELECT hex(zeroblob(1250))", [])) + $xA.LeftFor("lea", "customers"), 148)
+Then("a statement that writes is no read", Gives("lea", "DELETE FROM customer RETURNING id", []), 0)
+Then("...and wrote nothing", $xData.Value("SELECT count(*) FROM customer"), "1000")
+Then("the count is free again after a query that failed", Len(ReadAs("lea", "SELECT 1", [])), 1)
+
+Scenario("4. what nobody declared")
+Then("a dataset with no ceiling is refused", SaidOn("dana", "salaries"), "no ceiling is declared for this dataset")
+Then("...and has nothing left to read", $xA.LeftFor("dana", "salaries"), 0)
+Then("an empty identity is refused", SaidOn(" ", "customers"), "a read names the identity it is for")
+tFault = ""
+try
+    $xA.Allow("dana", "salaries", 10, 1000)
+catch
+    tFault = cCatchError
+end
+Then("an identity's own ceiling needs the dataset declared", SubStr(tFault, "is not declared") > 0, true)
+
+Scenario("5. the window, and a ceiling of one's own")
+$xA.Protect("short", 5, 300)
+Then("five rows in a window of 300 ms", Len($xA.Rows("dana", "short", $xData, "SELECT id FROM customer LIMIT 5", [])), 5)
+Then("a sixth is refused", SaidOn("dana", "short"), "its allowance of 5 rows is used up")
+Sleep(0.4)
+Then("after the window, five again", $xA.LeftFor("dana", "short"), 5)
+$xA.Allow("report", "customers", 1000, 3600000)
+Then("the report reads the whole table", Len(ReadAs("report", "SELECT * FROM customer", [])), 1000)
+$xA.Allow("guest", "customers", 0, 3600000)
+Then("a ceiling of 0 reads nothing", Said("guest", "SELECT 1", []), "its allowance of 0 rows is used up")
+
+Scenario("6. one count file, opened twice")
+xSecond = new stzReadAllowance($tFile)
+xSecond.Protect("customers", 150, 3600000)
+Then("a second opening of the file sees what dana read", xSecond.LeftFor("dana", "customers"), 0)
+xHeld = new stzDatabase($tFile)
+xHeld.Begin()
+$xA.WaitAtMost(100)
+Then("while another read holds the count, a read waits, then is refused", Said("omar", "SELECT 1", []), "another read held the count for 100 ms")
+xHeld.Rollback()
+Then("then it passes", Gives("omar", "SELECT 1", []), 1)
+nT = StzEngineTimeNowMs()
+for nI = 1 to 100
+    ReadAs("report2", "SELECT 1", [])
+end
+? "  (counted reads: " + String(StzEngineTimeNowMs() - nT) + " ms for 100, on this machine)"
+Then("old records are forgotten when asked", $xA.ForgetOlderThan(-1000) > 100, true)
+
+xHeld.Close()
+xSecond.Close()
+$xA.Close()
+$xData.Close()
+Remove($tFile)
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+func ReadAs(tWho, tSql, vP)
+    return $xA.Rows(tWho, "customers", $xData, tSql, vP)
+end
+
+# how many rows a read hands over; 0 when it raises
+func Gives(tWho, tSql, vP)
+    nGot = 0
+    try
+        nGot = Len(ReadAs(tWho, tSql, vP))
+    catch
+        nGot = 0
+    end
+    return nGot
+end
+
+func Said(tWho, tSql, vP)
+    if Gives(tWho, tSql, vP) > 0
+        return "it was given"
+    end
+    return $xA.WhyRefused()
+end
+
+func SaidOn(tWho, tWhat)
+    try
+        $xA.Rows(tWho, tWhat, $xData, "SELECT 1", [])
+        return "it was given"
+    catch
+        return $xA.WhyRefused()
+    end
+end
+
+func Scenario(tTitle)
+    ? ""
+    ? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+    if StrCmp(String(xGot), String(xExpected)) = 0
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end

@@ -147,6 +147,7 @@ func StzSecurityEventKinds()
 		[ "fact.stale",                   "warning", "",          "an act was refused because a fact it rests on was absent, older than its declared age, or stamped later than now (StzMayProceedOnFacts; IRIS-NEED-STZLIB-01 (c))" ],
 		[ "fact.unchecked",               "warning", "",          "an act was refused because a fact it rests on was taken over from another agent and not yet checked (StzMayProceedOnFacts; RADAR-TEAMMATE-01 (b))" ],
 		[ "fact.refuted",                 "warning", "",          "a claim taken over from another agent did not hold when the heir checked it, and was forgotten (StzCheckInheritedFact; RADAR-TEAMMATE-01 (b))" ],
+		[ "data.volume.refused",          "warning", "T1213",     "a read of a protected dataset was refused and nothing handed over: its answer was larger than what the identity may still read, or no ceiling was declared (stzReadAllowance; RADAR-READVOLUME-01 (a))" ],
 		[ "data.path.refused",            "error",   "",          "a tagged field was refused an analytics, log or model path -- the weaves W3 and W4 (stzFieldTags; haro D35)" ],
 		[ "target.refused",               "warning", "",          "an acting agent's effect named a target no code, declaration or typed read vouches for (stzTargetAdmission; SPILLWAY part C)" ],
 		[ "agent.act",                    "info",    "",          "a governed agent act: info when granted; a refused act is recorded AsWarning with the gate's words as its reason (stzfoundry runs; FOUNDRY-LEDGER-01)" ],
