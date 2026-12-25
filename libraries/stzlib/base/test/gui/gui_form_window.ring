@@ -141,7 +141,7 @@ func main
 # reports on the panel rather than being part of it.
 func Paint oPanel, oCanvas, cStatus
 	oCanvas.Clear()
-	oCanvas.SetBackground("#12161c")
+	oCanvas.SetBackground(StzUiColourOf("background", "light"))
 	oPanel.DrawInto(oCanvas)
 	# a ring around whatever holds focus, so a keyboard user can SEE
 	# where they are -- which is the point of Rule 80, not a decoration
@@ -150,11 +150,11 @@ func Paint oPanel, oCanvas, cStatus
 		aB = oPanel.BoxOf(cF)
 		if len(aB) = 4
 			oCanvas.AddRectQ(aB[1] - 3, aB[2] - 3, aB[3] + 6, aB[4] + 6).
-				StrokeQ("#e6b45c", 2)
+				StrokeQ(StzUiColourOf("warning.solid", "light"), 2)
 		ok
 	ok
 	oCanvas.AddTextQ(cStatus, 18, oPanel.Height() - 12).
-		SetFontQ(TheFont(), 13).ColorQ("#7c9cbf")
+		SetFontQ(TheFont(), 13).ColorQ(StzUiColourOf("neutral.text", "light"))
 
 func TheFont
 	if $oFormFont = NULL

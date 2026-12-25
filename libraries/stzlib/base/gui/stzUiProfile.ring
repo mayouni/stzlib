@@ -33,6 +33,9 @@
 # compares is the one that cannot be argued with: the laid-out BOX of
 # every named element.
 
+# The contrast answers StzUiReadingOf keeps, one entry for each pair asked.
+$aStzUiReading = []
+
 #-- the closed property list -------------------------------------------
 #
 # What the emitter may put in a rule. A property RmlUi supports and this
@@ -211,8 +214,12 @@ func _StzUiProfileHas(paList, pcItem)
 #
 # The roles are the THEME'S and the steps are the colour plane's: nothing is
 # listed here that the resolver could disagree with, and no meaning is
-# computed. `background` is a slot and not a meaning, so it has no steps and
-# no pair, as the theme's own export has none for it.
+# computed. `background` is a slot and not a meaning, so it has no steps.
+#
+# It has a PAIR, `on_background`, which the theme's own export does not give:
+# a title sits on the panel itself, and no step of a role reads there in every
+# theme (neutral.text is 8.5 to 1 on the light ground and 1.5 on the dark).
+# It is measured from the theme's background, as on_danger is from its solid.
 
 # Returns the four steps a role's colour is offered at, from palest to deepest.
 func StzUiColourSteps()
@@ -229,11 +236,11 @@ func StzUiIsColourName(pcName)
 		if strcmp(_cCn_, _cR_) = 0
 			return TRUE
 		ok
-		if strcmp(_cR_, "background") = 0
-			loop
-		ok
 		if strcmp(_cCn_, "on_" + _cR_) = 0
 			return TRUE
+		ok
+		if strcmp(_cR_, "background") = 0
+			loop
 		ok
 		for _iCs_ = 1 to 4
 			if strcmp(_cCn_, _cR_ + "." + _aCs_[_iCs_]) = 0
@@ -273,10 +280,46 @@ func StzUiColourOf(pcName, pcTheme)
 	if _nDot_ > 0
 		return _oCo_.StepOf(left(_cCo_, _nDot_ - 1), substr(_cCo_, _nDot_ + 1))
 	ok
+	if strcmp(_cCo_, "on_background") = 0
+		return StzResolveColor(StzBestTextOn(_oCo_.ColorOf("background"))[1])
+	ok
 	if left(_cCo_, 3) = "on_"
 		return _oCo_.OnColorOf(substr(_cCo_, 4))
 	ok
 	return _oCo_.ColorOf(_cCo_)
+
+# Returns how well one colour reads on another in every theme, as a contrast ratio.
+#
+#   pcInk      the text's colour, a name or a code
+#   pcGround   the colour behind it, a name or a code
+#   returns    a list of [ theme name, ratio ] pairs, one for each theme there is
+#   see        StzUiColourOf
+#
+# The answers are kept: a screen of a hundred labels asks the same few pairs.
+func StzUiReadingOf(pcInk, pcGround)
+	_cKey_ = "" + pcInk + " on " + pcGround
+	_nRk_ = len($aStzUiReading)
+	for _iRk_ = 1 to _nRk_
+		if strcmp($aStzUiReading[_iRk_][1], _cKey_) = 0
+			return $aStzUiReading[_iRk_][2]
+		ok
+	next
+	_aRo_ = []
+	_aRt_ = StzColorThemes()
+	_nRt_ = len(_aRt_)
+	for _iRt_ = 1 to _nRt_
+		_cIk_ = "" + pcInk
+		if StzUiIsColourName(_cIk_)
+			_cIk_ = StzUiColourOf(_cIk_, _aRt_[_iRt_])
+		ok
+		_cGk_ = "" + pcGround
+		if StzUiIsColourName(_cGk_)
+			_cGk_ = StzUiColourOf(_cGk_, _aRt_[_iRt_])
+		ok
+		_aRo_ + [ "" + _aRt_[_iRt_], StzContrastOf(_cIk_, _cGk_) ]
+	next
+	$aStzUiReading + [ _cKey_, _aRo_ ]
+	return _aRo_
 
 # Returns the forms a colour name takes, as one sentence part for a message.
 func StzUiColourFormsText()
@@ -290,4 +333,4 @@ func StzUiColourFormsText()
 		_cCf_ += StzLower("" + _aCf_[_iCf_])
 	next
 	return _cCf_ + "; with .surface, .border, .solid or .text after it, or " +
-		"on_ before it (background alone takes neither)"
+		"on_ before it (background takes on_ and no step)"

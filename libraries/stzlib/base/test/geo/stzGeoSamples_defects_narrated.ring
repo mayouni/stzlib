@@ -193,7 +193,7 @@ Scenario("Beyond 200 gauges the probe is not run; a KrigeFields run is still rea
 	Then("a run of KrigeFields on the same 201 gauges leaves the data", nEstLo < oBig.MinValue() - 1000 or nEstHi > oBig.MaxValue() + 1000, 1)
 	Then("and from then on Findings reads it: flagged", HasRule(oBig.Findings(), "the_estimate_is_inside_the_data"), 1)
 	Then("and the set is not sound", oBig.IsSound(), 0)
-	cSrc = read("../../geo/stzGeoSamples.ring")
+	cSrc = read("../../geo/stzGeoSamples.haro")
 	Then("the source no longer carries a 'Defect:' line", Has(cSrc, "Defect:"), 0)
 	Then("NEGATIVE: it carries the honest limit: the estimate is not held to the measured range",
 		Has(cSrc, "NOT held to the measured range"), 1)

@@ -6,7 +6,7 @@ decimals(4)
 # each positive has the negative that keeps it honest. No atlas is read;
 # nothing here needs a device.
 
-nOk = 0  nBad = 0
+$nOk = 0  $nBad = 0
 
 ? "=========================================================="
 ? " GE0: the sphere -- projections, rotation, cutting, fitting"
@@ -281,15 +281,15 @@ chk("the caption carries the name, the parallels and the rotation",
 
 ? ""
 ? "=========================================================="
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 ? "=========================================================="
 
 func chk pcWhat, pbOk
 	if pbOk
-		nOk++
+		$nOk++
 		? "  ok   " + pcWhat
 	else
-		nBad++
+		$nBad++
 		? "  FAIL " + pcWhat
 	ok
 

@@ -149,7 +149,7 @@ Chk("a still redraw shapes nothing -- the cache is real",
 # STYLE: surgical, and this is the measurement that justifies keeping
 # SetStyle a separate verb from Set.
 n1 = oP.GenerateCalls()
-oB.SetStyle("line_one", "color", "#ff5050")
+oB.SetStyle("line_one", "color", StzUiColourOf("danger.text", "light"))
 oC.Clear()
 oP.DrawInto(oC)
 nColour = oP.GenerateCalls() - n1
@@ -157,7 +157,7 @@ nColour = oP.GenerateCalls() - n1
 Chk("a colour re-shapes exactly the string it touched", nColour = 1)
 
 n2 = oP.GenerateCalls()
-oB.SetStyle("fire", "background-color", "#207020")
+oB.SetStyle("fire", "background-color", StzUiColourOf("success.solid", "light"))
 oC.Clear()
 oP.DrawInto(oC)
 nBack = oP.GenerateCalls() - n2
@@ -247,7 +247,7 @@ Chk("the counter counts pushes, not hopes", oB.TimesApplied() > 0)
 
 oB.SetMany([ :bearing = "091.2", :range = "0.40", :mode = "TERMINAL",
 	     :drift = "high", :hull = "62" ])
-oB.SetStyle("line_one", "color", "#ffb020")
+oB.SetStyle("line_one", "color", StzUiColourOf("warning.text", "light"))
 oC.Clear()
 oP.DrawInto(oC)
 if oC.CanDrawPixels()

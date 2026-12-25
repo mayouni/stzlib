@@ -4,7 +4,7 @@ DEFINE PANEL form (
   SIZE [560, 360],
   DIRECTION column,
   FONT "app",
-  BACKGROUND "#12161c",
+  BACKGROUND background,
   PADDING 18,
   GAP 12,
   CHILDREN [title, row_one, row_two, actions, status]
@@ -13,7 +13,7 @@ DEFINE PANEL form (
 DEFINE STYLE field (
   HEIGHT 44,
   PADDING 12,
-  BACKGROUND "#1e2530",
+  BACKGROUND neutral.surface,
   FOCUSABLE yes,
   ROLE textbox
 ) RATIONALE "An input surface: focusable, because a keyboard must reach it."
@@ -22,7 +22,7 @@ DEFINE STYLE button (
   HEIGHT 44,
   WIDTH "46%",
   PADDING 12,
-  BACKGROUND "#2b6cb0",
+  BACKGROUND primary.solid,
   TEXT_ALIGN center,
   FOCUSABLE yes,
   ROLE button
@@ -30,13 +30,13 @@ DEFINE STYLE button (
 
 DEFINE STYLE caption (
   SIZE 14,
-  COLOR "#8aa4c0"
+  COLOR neutral.text
 ) RATIONALE "Quiet supporting text."
 
 DEFINE TEXT title (
   CONTENT "Transfer",
   SIZE 24,
-  COLOR "#eef4fb",
+  COLOR on_background,
   ROLE heading
 ) RATIONALE "What this form is for."
 
@@ -54,13 +54,14 @@ DEFINE BOX actions (
 ) RATIONALE "Two actions side by side; arrows move between them."
 
 DEFINE BOX confirm ( STYLE button, CHILDREN [confirm_text] ) RATIONALE "The act."
-DEFINE TEXT confirm_text ( CONTENT "Confirm", SIZE 16, COLOR "#ffffff" ) RATIONALE "button label"
+DEFINE TEXT confirm_text ( CONTENT "Confirm", SIZE 16, COLOR on_primary ) RATIONALE "button label"
 
-DEFINE BOX cancel ( STYLE button, BACKGROUND "#3a4450", CHILDREN [cancel_text] ) RATIONALE "The way back, which Rule 80 requires to exist."
-DEFINE TEXT cancel_text ( CONTENT "Cancel", SIZE 16, COLOR "#dce6f2" ) RATIONALE "button label"
+DEFINE BOX cancel ( STYLE button, BACKGROUND neutral.solid, CHILDREN [cancel_text] ) RATIONALE "The way back, which Rule 80 requires to exist."
+DEFINE TEXT cancel_text ( CONTENT "Cancel", SIZE 16, COLOR on_neutral ) RATIONALE "button label"
 
 DEFINE TEXT status (
   CONTENT "Tab moves between stops; arrows move within the action row.",
   STYLE caption,
+  COLOR on_background,
   ROLE status
 ) RATIONALE "Says how the keyboard works, on the screen itself."

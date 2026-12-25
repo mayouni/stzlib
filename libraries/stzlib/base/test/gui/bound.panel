@@ -11,7 +11,7 @@ DEFINE PANEL console (
   SIZE [512, 320],
   DIRECTION column,
   FONT "app",
-  BACKGROUND "#0d1219",
+  BACKGROUND background,
   PADDING 20,
   GAP 14,
   CHILDREN [header, readout, actions, footer]
@@ -27,7 +27,7 @@ DEFINE STYLE button (
 
 DEFINE BOX header (
   HEIGHT 44,
-  BACKGROUND "#1b3a5c",
+  BACKGROUND primary.solid,
   PADDING 10,
   CHILDREN [title]
 ) RATIONALE "The top edge."
@@ -35,13 +35,13 @@ DEFINE BOX header (
 DEFINE TEXT title (
   CONTENT "NAV CONSOLE - {mode}",
   SIZE 22,
-  COLOR "#cfe6ff",
+  COLOR on_primary,
   ROLE heading
 ) RATIONALE "Names the screen, and says which mode it is in."
 
 DEFINE BOX readout (
   HEIGHT 96,
-  BACKGROUND "#131c26",
+  BACKGROUND neutral.surface,
   PADDING 14,
   DIRECTION column,
   GAP 6,
@@ -51,13 +51,13 @@ DEFINE BOX readout (
 DEFINE TEXT line_one (
   CONTENT "BEARING {bearing}   RANGE {range} km",
   SIZE 17,
-  COLOR "#9fe0b0"
+  COLOR success.text
 ) RATIONALE "Two values on one line -- so a set of one must not disturb the other."
 
 DEFINE TEXT line_two (
   CONTENT "drift {drift} - hull {hull}%",
   SIZE 15,
-  COLOR "#6f8ba6"
+  COLOR neutral.text
 ) RATIONALE "Secondary state, bound the same way."
 
 DEFINE BOX actions (
@@ -70,7 +70,7 @@ DEFINE BOX actions (
 DEFINE BOX fire (
   STYLE button,
   WIDTH 200,
-  BACKGROUND "#a8322c",
+  BACKGROUND danger.solid,
   LABEL "Fire",
   CHILDREN [fire_text]
 ) RATIONALE "The act."
@@ -78,13 +78,13 @@ DEFINE BOX fire (
 DEFINE TEXT fire_text (
   CONTENT "FIRE",
   SIZE 18,
-  COLOR "#ffffff"
+  COLOR on_danger
 ) RATIONALE "An UNBOUND label, deliberately: a binding must not touch it."
 
 DEFINE BOX abort (
   STYLE button,
   WIDTH 120,
-  BACKGROUND "#33404e",
+  BACKGROUND neutral.solid,
   LABEL "Abort",
   CHILDREN [abort_text]
 ) RATIONALE "The way back, which Rule 80 requires to exist."
@@ -92,12 +92,12 @@ DEFINE BOX abort (
 DEFINE TEXT abort_text (
   CONTENT "ABORT",
   SIZE 18,
-  COLOR "#dce6f2"
+  COLOR on_neutral
 ) RATIONALE "Also unbound."
 
 DEFINE TEXT footer (
   CONTENT "use {} for a set - this brace is prose, not a binding",
   SIZE 13,
-  COLOR "#54697f",
+  COLOR on_background,
   ROLE status
 ) RATIONALE "A lone empty brace must survive a template language untouched."

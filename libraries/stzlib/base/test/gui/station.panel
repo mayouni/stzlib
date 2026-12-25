@@ -5,7 +5,7 @@ DEFINE PANEL station (
   SIZE [960, 640],
   DIRECTION column,
   FONT "app",
-  BACKGROUND "#f4f6f8",
+  BACKGROUND background,
   PADDING 20,
   GAP 14,
   CHILDREN [top, picture, verdict]
@@ -21,19 +21,19 @@ DEFINE BOX top (
 DEFINE TEXT step (
   CONTENT "Step {step_no} of {steps}: {instruction}",
   SIZE 24,
-  COLOR "#1c2733",
+  COLOR on_background,
   ROLE heading
 ) RATIONALE "The one thing to do now."
 
 DEFINE TEXT order (
   CONTENT "Harness {harness}",
   SIZE 16,
-  COLOR "#5b6b7b"
+  COLOR on_background
 ) RATIONALE "Which piece is on the board."
 
 DEFINE BOX picture (
   HEIGHT fill,
-  BACKGROUND "#ffffff",
+  BACKGROUND background,
   ROLE image,
   LABEL "The board, with the wire to lay"
 ) RATIONALE "Left empty on purpose: the program draws the board here."
@@ -41,13 +41,13 @@ DEFINE BOX picture (
 DEFINE BOX verdict (
   HEIGHT 64,
   PADDING 16,
-  BACKGROUND "#5b6b7b",
+  BACKGROUND neutral.solid,
   CHILDREN [verdict_text]
 ) RATIONALE "The answer, readable from across the station."
 
 DEFINE TEXT verdict_text (
   CONTENT "{verdict}",
   SIZE 24,
-  COLOR "#ffffff",
+  COLOR on_neutral,
   ROLE status
 ) RATIONALE "Pass or fail, and where."

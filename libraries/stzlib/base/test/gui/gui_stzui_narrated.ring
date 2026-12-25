@@ -228,7 +228,14 @@ oSP.Free()
 # values independently and drifted into three spellings. Warn now, refuse
 # at G6 -- so the corpus grows with a marked trail instead of a silent
 # one.
-oW = new stzUiDocument("showcase.panel")
+#
+# The showcase was the witness here until its colours became names
+# (2026-12-23), so the codes are written in the scene now.
+oW = new stzUiDocument('
+DEFINE PANEL p ( SIZE [100, 80], FONT "app", BACKGROUND "#0f1419", CHILDREN [b] ) RATIONALE "Three codes."
+DEFINE BOX b ( HEIGHT 40, BACKGROUND "#243040", CHILDREN [t] ) RATIONALE "The second."
+DEFINE TEXT t ( CONTENT "a", COLOR "#e8eef5" ) RATIONALE "The third."
+')
 nLit = 0
 aDg = oW.Diagnostics()
 nDg = len(aDg)
@@ -237,8 +244,8 @@ for i = 1 to nDg
 		nLit++
 	ok
 next
-? "  the showcase raises " + nLit + " literal-colour warnings"
-chk("the showcase raises them", nLit > 10)
+? "  the document raises " + nLit + " literal-colour warnings"
+chk("three codes raise three", nLit = 3)
 # THE POINT OF A WARNING: it does not refuse. A check that made every
 # existing document unclean would have been reverted within a day.
 chk("...and the document is STILL CLEAN", oW.IsClean())

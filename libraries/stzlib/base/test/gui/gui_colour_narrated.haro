@@ -40,7 +40,7 @@ ColChk("seven roles at four steps all answer a colour, in both themes", nResolve
 
 ? ""
 ? "-- 2. What is refused, and what the message says to write --"
-vBad = [ '"dangr.surface"', 'dangr.surface', 'danger.surfce', 'danger.surface.deep', 'background.surface', 'on_background',
+vBad = [ '"dangr.surface"', 'dangr.surface', 'danger.surfce', 'danger.surface.deep', 'background.surface',
 	'"red"', '"#12345"', '"#12345g"', '12', '[ danger ]' ]
 nRefused = 0
 for i = 1 to Len(vBad)
@@ -51,7 +51,7 @@ for i = 1 to Len(vBad)
 		? "    accepted: " + vBad[i] + "  " + oBad.Report()
 	end
 end
-ColChk("eleven unreadable colours, each refused once", nRefused = 11)
+ColChk("ten unreadable colours, each refused once", nRefused = 10)
 ColChk("a capital is refused, with the spelling to use", ColHolds(ColOne("BACKGROUND danger.Surface").Report(), "danger.surface"))
 ColChk("a quoted name is refused, with the spelling to use", ColHolds(ColOne('BACKGROUND "danger.surface"').Report(), "without the quotes"))
 ColChk("a dot with nothing after it is refused", not StzIsTrue(ColOne("BACKGROUND danger.").IsClean()))
@@ -87,7 +87,42 @@ oAgain = new stzUiDocument(tPrint)
 ColChk("it prints and reads back to the same text", oAgain.ToText() = tPrint and ColHolds(tPrint, "BACKGROUND danger.surface"))
 
 ? ""
-? "-- 5. The pixels --"
+? "-- 5. Can it be read, in every theme --"
+vThemes = StzColorThemes()
+nReads = 0
+vGround = StzUiReadingOf("on_background", "background")
+for i = 1 to Len(vGround)
+	if Float(vGround[i][2]) >= 4.5f
+		nReads++
+	end
+end
+ColChk("on_background reads on every theme's own ground (" + String(Len(vThemes)) + " themes)", Len(vThemes) > 1 and nReads = Len(vThemes))
+oHard = ColPair("background", "neutral.text", 14)
+ColChk("neutral.text on the panel is a warning, and names the dark theme", StzIsTrue(oHard.IsClean()) and
+	ColCount(oHard, "HARD_TO_READ") = 1 and ColHolds(oHard.Report(), "dark ("))
+ColChk("...and the light theme, where it reads, is not named", not ColHolds(oHard.Report(), "light ("))
+ColChk("its sibling on_background raises nothing", Len(ColPair("background", "on_background", 14).Diagnostics()) = 0)
+ColChk("two codes are measured as well", ColCount(ColPair('"#ffffff"', '"#eeeeee"', 14), "HARD_TO_READ") = 1)
+ColChk("large text is held to 3, small text to 4.5", ColCount(ColPair('"#ffffff"', '"#808080"', 24), "HARD_TO_READ") = 0 and
+	ColCount(ColPair('"#ffffff"', '"#808080"', 23), "HARD_TO_READ") = 1)
+ColChk("a text with nothing declared behind it is not judged", ColCount(new stzUiDocument(
+	'DEFINE PANEL p ( CHILDREN [t] ) RATIONALE "x"' + Char(10) +
+	'DEFINE TEXT t ( CONTENT "a", COLOR neutral.text ) RATIONALE "y"'), "HARD_TO_READ") = 0)
+
+? ""
+? "-- 6. Every screen here, with no colour code and readable in every theme --"
+vScreens = [ "alarm", "bound", "console", "form", "gallery", "showcase", "station" ]
+for i = 1 to Len(vScreens)
+	oScreen = new stzUiDocument(vScreens[i] + ".panel")
+	bNone = StzIsTrue(oScreen.IsClean()) and Len(oScreen.Diagnostics()) = 0
+	ColChk(vScreens[i] + ".panel raises nothing", bNone)
+	if not bNone
+		? oScreen.Report()
+	end
+end
+
+? ""
+? "-- 7. The pixels --"
 if StzIsTrue(StzGuiAvailable()) and StzIsTrue(StzGraphicsDevice())
 	oAlarm.UseFont("../gpu/fixtures/amiri_arabic_subset.ttf")
 	oAlarm.UseTheme("light")
@@ -105,6 +140,12 @@ Shutdown($nFail)
 func ColOne(tField)
 	return new stzUiDocument('DEFINE PANEL p ( SIZE [90, 60], CHILDREN [b] ) RATIONALE "x"' + Char(10) +
 		'DEFINE BOX b ( HEIGHT 20, ' + tField + ' ) RATIONALE "y"')
+end
+
+# a text of one colour and size, on a panel of another
+func ColPair(tGround, tInk, nSize)
+	return new stzUiDocument('DEFINE PANEL p ( BACKGROUND ' + tGround + ', CHILDREN [t] ) RATIONALE "x"' + Char(10) +
+		'DEFINE TEXT t ( CONTENT "a", SIZE ' + String(nSize) + ', COLOR ' + tInk + ' ) RATIONALE "y"')
 end
 
 func ColHolds(tAll, tPart)

@@ -466,16 +466,16 @@ ok
     # stzGeoRegions is DN24b's two-projection reader and comes with them
     # because it is named for the sphere, even though its one consumer is
     # the diagram plane's choropleth above.
-    load "geo/stzGeoRegions.ring"
-    load "geo/stzGeoProjection.ring"
-    load "geo/stzGeoFeatures.ring"
-    load "geo/stzGeoMap.ring"
-    load "geo/stzGeoPoints.ring"
-    load "geo/stzGeoField.ring"
-    load "geo/stzGeoSamples.ring"
-    load "geo/stzGeoAtlas.ring"
-load "geo/stzGeoEllipsoid.ring"
-load "geo/stzGeoProcess.ring"
+    load "geo/stzGeoRegions.haro"
+    load "geo/stzGeoProjection.haro"
+    load "geo/stzGeoFeatures.haro"
+    load "geo/stzGeoMap.haro"
+    load "geo/stzGeoPoints.haro"
+    load "geo/stzGeoField.haro"
+    load "geo/stzGeoSamples.haro"
+    load "geo/stzGeoAtlas.haro"
+load "geo/stzGeoEllipsoid.haro"
+load "geo/stzGeoProcess.haro"
 load "geo/stzGeoMany.haro"
     load "graph/stzOrgChart.haro"
     # org-governance rules over the org chart's graph projection (phase 2b):

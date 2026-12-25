@@ -48,30 +48,30 @@
 # 38.8 MB in, 60 KB out, under a second. The property is whatever the file
 # carries -- iso_a2, adm0_a3, admin -- and a number matches its own digits,
 # so an id written as 250 is found by "250".
-func StzGeoFeaturesFromJsonWhere(pcJson, pcKey, pcValue)
-	_c_ = StzEngineJsonFilterFeatures("" + pcJson, "" + pcKey, "" + pcValue)
-	if len(_c_) = 0
-		stzraise("StzGeoFeaturesFromJsonWhere: nothing came back -- is that a " +
-			"FeatureCollection, and does it carry a '" + pcKey + "' property?")
-	ok
-	return StzGeoFeaturesFromJson(_c_)
-
-func StzGeoFeaturesFromJson(pcJson)
-	_o_ = new stzGeoFeatures
-	_o_.ReadGeoJson(pcJson)
-	_o_._Box()
-	return _o_
-
-func StzGeoFeaturesFromTopoJson(pcJson, pcObject)
-	_o_ = new stzGeoFeatures
-	_o_.ReadTopoJson(pcJson, pcObject)
-	_o_._Box()
-	return _o_
-
+func StzGeoFeaturesFromJsonWhere(ptJson, ptKey, ptValue)
+	xC = StzEngineJsonFilterFeatures(String(ptJson), String(ptKey), String(ptValue))
+	if Len(xC) = 0
+		StzRaise("StzGeoFeaturesFromJsonWhere: nothing came back -- is that a " +
+			"FeatureCollection, and does it carry a '" + ptKey + "' property?")
+	end
+	return StzGeoFeaturesFromJson(xC)
+end
+func StzGeoFeaturesFromJson(pxJson)
+	oO = new stzGeoFeatures
+	oO.ReadGeoJson(pxJson)
+	oO._Box()
+	return oO
+end
+func StzGeoFeaturesFromTopoJson(pxJson, pxObject)
+	oO = new stzGeoFeatures
+	oO.ReadTopoJson(pxJson, pxObject)
+	oO._Box()
+	return oO
+end
 # the keys a boundary file is likely to call a name, in the order a reader
 # would try them. A file that uses none of them is not broken -- the caller
 # names their own key with PropertyOf().
-func StzGeoNameKeys()
+func StzGeoNameKeys
 	# geoBoundaries -- one of the most-used open boundary sources, and the
 	# UN's for humanitarian work -- calls the name shapeName, so a reader
 	# that did not know that key answered a country of blanks for the whole
@@ -79,6 +79,12 @@ func StzGeoNameKeys()
 	return [ "name", "NAME", "Name", "nom", "admin", "ADMIN", "NAME_EN",
 	         "NAME_LONG", "name_en", "shapeName", "shapeName_en",
 	         "title", "label", "id" ]
+end
+# Tells whether a value is a number that has a place on the line: true for an infinity, false for a NaN and for a text.
+func _GeoIsOrdered(pxValue)
+	if not IsNumber(pxValue)  return false  end
+	return Float(pxValue) <= 0.0f or Float(pxValue) >= 0.0f
+end
 
 # Holds the polygons, lines and points of a boundary file whole, every part and every hole, read from GeoJSON or TopoJSON, and answers what lies where.
 #
@@ -112,7 +118,7 @@ func StzGeoNameKeys()
 #              #--> 2
 #   see        stzGeoMap, stzGeoProjection, stzGeoAtlas, stzGeoPoints
 class stzGeoFeatures from stzObject
-	@aFeat = []      # each: [ cKind, cId, aProps, aParts ]
+	@xFeat = []      # each: [ cKind, cId, aProps, aParts ]
 	@nSkipped = 0
 	# THE ARCS, FLAT, AND NOT A PARAMETER. Ring assigns and passes lists BY
 	# VALUE, so handing the decoded arcs down through the reader copied ten
@@ -120,9 +126,9 @@ class stzGeoFeatures from stzObject
 	# read, and 0.6 after this. They live on the object now, as one flat
 	# list of numbers with an offset and a length per arc, so every read is
 	# of a NUMBER and nothing is ever copied.
-	@aArcXY = []
-	@aArcOff = []
-	@aArcLen = []
+	@vArcXY = []
+	@vArcOff = []
+	@vArcLen = []
 	# EVERY FEATURE'S BOX, computed once. A spatial join asks "is this point
 	# in that region" for every pair, and for 3,000 points over 23
 	# governorates that is 69,000 questions of which almost all are answered
@@ -134,573 +140,573 @@ class stzGeoFeatures from stzObject
 	#
 	# The first draft of this comment said "seventeen times", written before
 	# the measurement. It stands here as the number it actually is.
-	@aBox = []
+	@xBox = []
 
 	# Replaces the features with those of a GeoJSON text: a FeatureCollection, one Feature or a bare geometry; raises an error for anything else.
 	#
-	#   pcJson     the GeoJSON text to read
+	#   pxJson     the GeoJSON text to read
 	#   returns    nothing; the features are stored, and SkippedCount says how many geometries were
 	#              unusable
 	#   note       Called directly it does not compute the per-feature boxes that make Contains fast
 	#              (StzGeoFeaturesFromJson does); answers stay correct
 	#   see        ReadTopoJson, Count, SkippedCount
 	#@ aka  -- reading ------------------------------------------------------------
-	def ReadGeoJson(pcJson)
-		if NOT (isString(pcJson) and len(ring_trim(pcJson)) > 0)
-			stzraise("stzGeoFeatures: give the GeoJSON text to read.")
-		ok
-		_aJ_ = StzJsonToList(pcJson)
-		if NOT isList(_aJ_)
-			stzraise("stzGeoFeatures: that is not JSON this reader could parse.")
-		ok
-		@aFeat = []
+	def ReadGeoJson(pxJson)
+		if not (IsString(pxJson) and Len(ring_trim(pxJson)) > 0)
+			StzRaise("stzGeoFeatures: give the GeoJSON text to read.")
+		end
+		xJ = StzJsonToList(pxJson)
+		if not IsList(xJ)
+			StzRaise("stzGeoFeatures: that is not JSON this reader could parse.")
+		end
+		@xFeat = []
 		@nSkipped = 0
-		if HasKey(_aJ_, :features)
-			_aF_ = _aJ_[:features]
-			for _i_ = 1 to len(_aF_)
-				This._TakeFeature(_aF_[_i_])
-			next
-		but HasKey(_aJ_, :geometry)
-			This._TakeFeature(_aJ_)
-		but HasKey(_aJ_, :type) and HasKey(_aJ_, :coordinates)
-			This._TakeGeometry(_aJ_, "", [])
+		if StzIsTrue(HasKey(xJ, :features))
+			xF = xJ[:features]
+			for i = 1 to Len(xF)
+				this._TakeFeature(xF[i])
+			end
+		elseif StzIsTrue(HasKey(xJ, :geometry))
+			this._TakeFeature(xJ)
+		elseif StzIsTrue(HasKey(xJ, :type)) and StzIsTrue(HasKey(xJ, :coordinates))
+			this._TakeGeometry(xJ, "", [])
 		else
-			stzraise("stzGeoFeatures: no 'features' and no 'geometry' -- this reader " +
+			StzRaise("stzGeoFeatures: no 'features' and no 'geometry' -- this reader " +
 				"takes a GeoJSON FeatureCollection, a Feature, or a bare geometry.")
-		ok
-
-	def _TakeFeature(paF)
-		if NOT (isList(paF) and HasKey(paF, :geometry))
+		end
+	end
+	def _TakeFeature(pxF)
+		if not (IsList(pxF) and StzIsTrue(HasKey(pxF, :geometry)))
 			@nSkipped++
 			return
-		ok
-		_p_ = []
-		if HasKey(paF, :properties) and isList(paF[:properties])  _p_ = paF[:properties]  ok
-		_id_ = ""
-		if HasKey(paF, :id)  _id_ = "" + paF[:id]  ok
-		This._TakeGeometry(paF[:geometry], _id_, _p_)
-
-	def _TakeGeometry(paG, pcId, paProps)
-		if NOT (isList(paG) and HasKey(paG, :type))
+		end
+		xP = []
+		if StzIsTrue(HasKey(pxF, :properties)) and IsList(pxF[:properties])  xP = pxF[:properties]  end
+		tId = ""
+		if StzIsTrue(HasKey(pxF, :id))  tId = String(pxF[:id])  end
+		this._TakeGeometry(pxF[:geometry], tId, xP)
+	end
+	def _TakeGeometry(pxG, ptId, pvProps)
+		if not (IsList(pxG) and StzIsTrue(HasKey(pxG, :type)))
 			@nSkipped++
 			return
-		ok
-		_t_ = StzLower("" + paG[:type])
-		if _t_ = "geometrycollection"
-			if NOT HasKey(paG, :geometries)  @nSkipped++  return  ok
-			_ag_ = paG[:geometries]
-			for _i_ = 1 to len(_ag_)
-				This._TakeGeometry(_ag_[_i_], pcId, paProps)
-			next
+		end
+		xT = StzLower(String(pxG[:type]))
+		if (IsString(xT) and xT = "geometrycollection")
+			if not StzIsTrue(HasKey(pxG, :geometries))  @nSkipped++  return  end
+			xAg = pxG[:geometries]
+			for i = 1 to Len(xAg)
+				this._TakeGeometry(xAg[i], ptId, pvProps)
+			end
 			return
-		ok
-		if NOT HasKey(paG, :coordinates)  @nSkipped++  return  ok
-		_c_ = paG[:coordinates]
-		_aParts_ = []
-		_kind_ = ""
-		if _t_ = "polygon"
-			_kind_ = "polygon"
-			_aParts_ + This._Rings(_c_)
-		but _t_ = "multipolygon"
-			_kind_ = "polygon"
-			for _i_ = 1 to len(_c_)
-				_r_ = This._Rings(_c_[_i_])
-				if len(_r_) > 0  _aParts_ + _r_  ok
-			next
-		but _t_ = "linestring"
-			_kind_ = "line"
-			_aParts_ + [ This._Flat(_c_) ]
-		but _t_ = "multilinestring"
-			_kind_ = "line"
-			for _i_ = 1 to len(_c_)
-				_aParts_ + [ This._Flat(_c_[_i_]) ]
-			next
-		but _t_ = "point"
-			_kind_ = "point"
-			if isList(_c_) and len(_c_) >= 2  _aParts_ + [ [ _c_[1], _c_[2] ] ]  ok
-		but _t_ = "multipoint"
-			_kind_ = "point"
-			for _i_ = 1 to len(_c_)
-				if isList(_c_[_i_]) and len(_c_[_i_]) >= 2
-					_aParts_ + [ [ _c_[_i_][1], _c_[_i_][2] ] ]
-				ok
-			next
+		end
+		if not StzIsTrue(HasKey(pxG, :coordinates))  @nSkipped++  return  end
+		xC = pxG[:coordinates]
+		xParts = []
+		tKind = ""
+		if (IsString(xT) and xT = "polygon")
+			tKind = "polygon"
+			xParts + this._Rings(xC)
+		elseif (IsString(xT) and xT = "multipolygon")
+			tKind = "polygon"
+			for i = 1 to Len(xC)
+				xR = this._Rings(xC[i])
+				if Len(xR) > 0  xParts + xR  end
+			end
+		elseif (IsString(xT) and xT = "linestring")
+			tKind = "line"
+			xParts + [ this._Flat(xC) ]
+		elseif (IsString(xT) and xT = "multilinestring")
+			tKind = "line"
+			for i = 1 to Len(xC)
+				xParts + [ this._Flat(xC[i]) ]
+			end
+		elseif (IsString(xT) and xT = "point")
+			tKind = "point"
+			if IsList(xC) and Len(xC) >= 2  xParts + [ [ xC[1], xC[2] ] ]  end
+		elseif (IsString(xT) and xT = "multipoint")
+			tKind = "point"
+			for i = 1 to Len(xC)
+				if IsList(xC[i]) and Len(xC[i]) >= 2
+					xParts + [ [ xC[i][1], xC[i][2] ] ]
+				end
+			end
 		else
 			@nSkipped++
 			return
-		ok
-		if len(_aParts_) = 0
+		end
+		if Len(xParts) = 0
 			@nSkipped++
 			return
-		ok
-		@aFeat + [ _kind_, pcId, paProps, _aParts_ ]
-
+		end
+		@xFeat + [ tKind, ptId, pvProps, xParts ]
+	end
 	# a polygon's rings: the first is the outer edge, the rest are holes.
 	# EVERY RING IS CLOSED HERE, whichever file it came from. GeoJSON writes
 	# the first point again at the end and TopoJSON does not, so a reader
 	# that passed each through untouched would answer two different lists
 	# for the same border -- and the one property worth having of these two
 	# readers is that they cannot.
-	def _Rings(paC)
-		_a_ = []
-		if NOT isList(paC)  return _a_  ok
-		for _i_ = 1 to len(paC)
-			_f_ = _GeoCloseRing(This._Flat(paC[_i_]))
-			if len(_f_) >= 6  _a_ + _f_  ok
-		next
-		return _a_
-
-	def _Flat(paRing)
-		_a_ = []
-		if NOT isList(paRing)  return _a_  ok
-		for _i_ = 1 to len(paRing)
-			_p_ = paRing[_i_]
-			if isList(_p_) and len(_p_) >= 2 and isNumber(_p_[1]) and isNumber(_p_[2])
-				_a_ + _p_[1]
-				_a_ + _p_[2]
-			ok
-		next
-		return _a_
-
+	def _Rings(pxC)
+		xA = []
+		if not IsList(pxC)  return xA  end
+		for i = 1 to Len(pxC)
+			xF = _GeoCloseRing(this._Flat(pxC[i]))
+			if Len(xF) >= 6  xA + xF  end
+		end
+		return xA
+	end
+	def _Flat(pxRing)
+		xA = []
+		if not IsList(pxRing)  return xA  end
+		for i = 1 to Len(pxRing)
+			xP = pxRing[i]
+			if IsList(xP) and Len(xP) >= 2 and IsNumber(xP[1]) and IsNumber(xP[2])
+				xA + xP[1]
+				xA + xP[2]
+			end
+		end
+		return xA
+	end
 	# Replaces the features with those of one object of a TopoJSON topology, its shared arcs decoded and every ring closed.
 	#
-	#   pcJson     the TopoJSON text to read
-	#   pcObject   the name of the object to take, such as "countries", or "" for the only or first
+	#   pxJson     the TopoJSON text to read
+	#   pxObject   the name of the object to take, such as "countries", or "" for the only or first
 	#              one
 	#   returns    nothing; the features are stored
 	#   note       Raises an error that names the objects the file holds when pcObject is not one of
 	#              them. The two readers give the same closed rings for the same border
 	#   see        ReadGeoJson, Count
 	#@ aka  THE ARCS ARE SHARED AND THE NUMBERS ARE DELTAS. A TopoJSON stores each border once and every shape as the arcs that bound it; -1 means arc 0 walked backwards (the format writes ~i, which is -i-1). The positions inside an arc are cumulative sums on a quantised grid and become degrees through the transform.
-	def ReadTopoJson(pcJson, pcObject)
-		if NOT (isString(pcJson) and len(ring_trim(pcJson)) > 0)
-			stzraise("stzGeoFeatures: give the TopoJSON text to read.")
-		ok
-		_aJ_ = StzJsonToList(pcJson)
-		if NOT (isList(_aJ_) and HasKey(_aJ_, :arcs) and HasKey(_aJ_, :objects))
-			stzraise("stzGeoFeatures: that is not a TopoJSON topology -- it needs " +
+	def ReadTopoJson(pxJson, pxObject)
+		if not (IsString(pxJson) and Len(ring_trim(pxJson)) > 0)
+			StzRaise("stzGeoFeatures: give the TopoJSON text to read.")
+		end
+		xJ = StzJsonToList(pxJson)
+		if not (IsList(xJ) and StzIsTrue(HasKey(xJ, :arcs)) and StzIsTrue(HasKey(xJ, :objects)))
+			StzRaise("stzGeoFeatures: that is not a TopoJSON topology -- it needs " +
 				"'arcs' and 'objects'.")
-		ok
-		_sx_ = 1  _sy_ = 1  _tx_ = 0  _ty_ = 0
-		if HasKey(_aJ_, :transform)
-			_tr_ = _aJ_[:transform]
-			if HasKey(_tr_, :scale)  _sx_ = _tr_[:scale][1]  _sy_ = _tr_[:scale][2]  ok
-			if HasKey(_tr_, :translate)  _tx_ = _tr_[:translate][1]  _ty_ = _tr_[:translate][2]  ok
-		ok
+		end
+		xSx = 1  xSy = 1  xTx = 0  xTy = 0
+		if StzIsTrue(HasKey(xJ, :transform))
+			xTr = xJ[:transform]
+			if StzIsTrue(HasKey(xTr, :scale))  xSx = xTr[:scale][1]  xSy = xTr[:scale][2]  end
+			if StzIsTrue(HasKey(xTr, :translate))  xTx = xTr[:translate][1]  xTy = xTr[:translate][2]  end
+		end
 		# every arc, decoded once, into ONE flat list
-		@aArcXY = []
-		@aArcOff = []
-		@aArcLen = []
-		@aBox = []
-		_raw_ = _aJ_[:arcs]
-		_bT_ = HasKey(_aJ_, :transform)
-		for _i_ = 1 to len(_raw_)
-			_a_ = _raw_[_i_]
-			_x_ = 0  _y_ = 0
-			_n0_ = len(@aArcXY)
-			_cnt_ = 0
-			for _j_ = 1 to len(_a_)
-				_p_ = _a_[_j_]
-				if NOT (isList(_p_) and len(_p_) >= 2)  loop  ok
-				if _bT_
-					_x_ += _p_[1]
-					_y_ += _p_[2]
-					@aArcXY + (_x_ * _sx_ + _tx_)
-					@aArcXY + (_y_ * _sy_ + _ty_)
+		@vArcXY = []
+		@vArcOff = []
+		@vArcLen = []
+		@xBox = []
+		xRaw = xJ[:arcs]
+		bT = StzIsTrue(HasKey(xJ, :transform))
+		for i = 1 to Len(xRaw)
+			xA = xRaw[i]
+			xX = 0  xY = 0
+			nN0 = Len(@vArcXY)
+			nCnt = 0
+			for j = 1 to Len(xA)
+				xP = xA[j]
+				if not (IsList(xP) and Len(xP) >= 2)  loop  end
+				if bT
+					xX += xP[1]
+					xY += xP[2]
+					@vArcXY + (Float(xX) * Float(xSx) + Float(xTx))
+					@vArcXY + (Float(xY) * Float(xSy) + Float(xTy))
 				else
-					@aArcXY + _p_[1]
-					@aArcXY + _p_[2]
-				ok
-				_cnt_++
-			next
-			@aArcOff + _n0_
-			@aArcLen + _cnt_
-		next
+					@vArcXY + xP[1]
+					@vArcXY + xP[2]
+				end
+				nCnt++
+			end
+			@vArcOff + nN0
+			@vArcLen + nCnt
+		end
 
-		_objs_ = _aJ_[:objects]
-		_ob_ = []
-		if pcObject != NULL and isString(pcObject) and len(pcObject) > 0
-			if NOT HasKey(_objs_, pcObject)
-				stzraise("stzGeoFeatures: this topology has no object called '" + pcObject +
-					"' -- it holds " + _GeoKeyNames(_objs_) + ".")
-			ok
-			_ob_ = _objs_[pcObject]
+		xObjs = xJ[:objects]
+		xOb = []
+		if not StzIsTrue(StzIsNullValue(pxObject)) and IsString(pxObject) and Len(pxObject) > 0
+			if not StzIsTrue(HasKey(xObjs, pxObject))
+				StzRaise("stzGeoFeatures: this topology has no object called '" + String(pxObject) +
+					"' -- it holds " + _GeoKeyNames(xObjs) + ".")
+			end
+			xOb = xObjs[pxObject]
 		else
 			# the only object, when the caller does not say which
-			if len(_objs_) < 1
-				stzraise("stzGeoFeatures: this topology has no objects in it.")
-			ok
-			_ob_ = _objs_[1][2]
-		ok
+			if Len(xObjs) < 1
+				StzRaise("stzGeoFeatures: this topology has no objects in it.")
+			end
+			xOb = xObjs[1][2]
+		end
 
-		@aFeat = []
+		@xFeat = []
 		@nSkipped = 0
-		This._TakeTopoGeometry(_ob_, "", [])
-
-	def _TakeTopoGeometry(paG, pcId, paProps)
-		if NOT (isList(paG) and HasKey(paG, :type))  @nSkipped++  return  ok
-		_t_ = StzLower("" + paG[:type])
-		_id_ = pcId
-		if HasKey(paG, :id)  _id_ = "" + paG[:id]  ok
-		_pr_ = paProps
-		if HasKey(paG, :properties) and isList(paG[:properties])  _pr_ = paG[:properties]  ok
-		if _t_ = "geometrycollection"
-			if NOT HasKey(paG, :geometries)  @nSkipped++  return  ok
-			_ag_ = paG[:geometries]
-			for _i_ = 1 to len(_ag_)
-				This._TakeTopoGeometry(_ag_[_i_], _id_, _pr_)
-			next
+		this._TakeTopoGeometry(xOb, "", [])
+	end
+	def _TakeTopoGeometry(pxG, ptId, pvProps)
+		if not (IsList(pxG) and StzIsTrue(HasKey(pxG, :type)))  @nSkipped++  return  end
+		xT = StzLower(String(pxG[:type]))
+		xId = ptId
+		if StzIsTrue(HasKey(pxG, :id))  xId = String(pxG[:id])  end
+		xPr = pvProps
+		if StzIsTrue(HasKey(pxG, :properties)) and IsList(pxG[:properties])  xPr = pxG[:properties]  end
+		if (IsString(xT) and xT = "geometrycollection")
+			if not StzIsTrue(HasKey(pxG, :geometries))  @nSkipped++  return  end
+			xAg = pxG[:geometries]
+			for i = 1 to Len(xAg)
+				this._TakeTopoGeometry(xAg[i], xId, xPr)
+			end
 			return
-		ok
-		if NOT HasKey(paG, :arcs)  @nSkipped++  return  ok
-		_c_ = paG[:arcs]
-		_aParts_ = []
-		_kind_ = ""
-		if _t_ = "polygon"
-			_kind_ = "polygon"
-			_aParts_ + This._TopoRings(_c_)
-		but _t_ = "multipolygon"
-			_kind_ = "polygon"
-			for _i_ = 1 to len(_c_)
-				_r_ = This._TopoRings(_c_[_i_])
-				if len(_r_) > 0  _aParts_ + _r_  ok
-			next
-		but _t_ = "linestring"
-			_kind_ = "line"
-			_aParts_ + [ This._TopoRing(_c_) ]
-		but _t_ = "multilinestring"
-			_kind_ = "line"
-			for _i_ = 1 to len(_c_)
-				_aParts_ + [ This._TopoRing(_c_[_i_]) ]
-			next
+		end
+		if not StzIsTrue(HasKey(pxG, :arcs))  @nSkipped++  return  end
+		xC = pxG[:arcs]
+		xParts = []
+		tKind = ""
+		if (IsString(xT) and xT = "polygon")
+			tKind = "polygon"
+			xParts + this._TopoRings(xC)
+		elseif (IsString(xT) and xT = "multipolygon")
+			tKind = "polygon"
+			for i = 1 to Len(xC)
+				xR = this._TopoRings(xC[i])
+				if Len(xR) > 0  xParts + xR  end
+			end
+		elseif (IsString(xT) and xT = "linestring")
+			tKind = "line"
+			xParts + [ this._TopoRing(xC) ]
+		elseif (IsString(xT) and xT = "multilinestring")
+			tKind = "line"
+			for i = 1 to Len(xC)
+				xParts + [ this._TopoRing(xC[i]) ]
+			end
 		else
 			@nSkipped++
 			return
-		ok
-		if len(_aParts_) = 0  @nSkipped++  return  ok
-		@aFeat + [ _kind_, _id_, _pr_, _aParts_ ]
-
-	def _TopoRings(paRings)
-		_a_ = []
-		for _i_ = 1 to len(paRings)
-			_f_ = _GeoCloseRing(This._TopoRing(paRings[_i_]))
-			if len(_f_) >= 6  _a_ + _f_  ok
-		next
-		return _a_
-
+		end
+		if Len(xParts) = 0  @nSkipped++  return  end
+		@xFeat + [ tKind, xId, xPr, xParts ]
+	end
+	def _TopoRings(pxRings)
+		xA = []
+		for i = 1 to Len(pxRings)
+			xF = _GeoCloseRing(this._TopoRing(pxRings[i]))
+			if Len(xF) >= 6  xA + xF  end
+		end
+		return xA
+	end
 	# one ring, stitched out of the arcs it names. Every read below is of a
 	# NUMBER out of the flat table -- no arc is ever copied.
-	def _TopoRing(paIdx)
-		_out_ = []
-		if NOT isList(paIdx)  return _out_  ok
-		for _i_ = 1 to len(paIdx)
-			_k_ = paIdx[_i_]
-			if NOT isNumber(_k_)  loop  ok
-			_rev_ = FALSE
-			_n_ = _k_
-			if _n_ < 0
-				_rev_ = TRUE
-				_n_ = -_n_ - 1
-			ok
-			if _n_ < 0 or _n_ >= len(@aArcOff)  loop  ok
-			_off_ = @aArcOff[_n_ + 1]
-			_np_ = @aArcLen[_n_ + 1]
+	def _TopoRing(pxIdx)
+		xOut = []
+		if not IsList(pxIdx)  return xOut  end
+		for i = 1 to Len(pxIdx)
+			xK = pxIdx[i]
+			if not IsNumber(xK)  loop  end
+			xRev = false
+			xN = xK
+			if xN < 0
+				xRev = true
+				xN = -xN - 1
+			end
+			if xN < 0 or xN >= Len(@vArcOff)  loop  end
+			xOff = @vArcOff[xN + 1]
+			xNp = @vArcLen[xN + 1]
 			# the join point is written in both arcs; drop the repeat
-			_from_ = 1
-			if len(_out_) > 0  _from_ = 2  ok
-			for _j_ = _from_ to _np_
-				_at_ = _j_
-				if _rev_  _at_ = _np_ - _j_ + 1  ok
-				_out_ + @aArcXY[_off_ + _at_ * 2 - 1]
-				_out_ + @aArcXY[_off_ + _at_ * 2]
-			next
-		next
-		return _out_
-
+			nFrom = 1
+			if Len(xOut) > 0  nFrom = 2  end
+			for j = nFrom to xNp
+				xAt = j
+				if StzIsTrue(xRev)  xAt = xNp - j + 1  end
+				xOut + @vArcXY[xOff + xAt * 2 - 1]
+				xOut + @vArcXY[xOff + xAt * 2]
+			end
+		end
+		return xOut
+	end
 	# Returns how many features the set holds.
 	#
 	#   returns    a number, 8 for Niger's regions and 177 for the 110m world
 	#   see        SkippedCount, NameOf
 	#@ aka  -- what it holds -------------------------------------------------------
-	def Count()
-		return len(@aFeat)
-
+	def Count
+		return Len(@xFeat)
+	end
 	# Returns how many geometries the last read could not use and left out.
 	#
 	#   returns    a number, 0 for a clean file
 	#   see        ReadGeoJson, Count
 	#@ aka  how many geometries the reader could not use, counted rather than guessed at -- a record that drops counts what it dropped
-	def SkippedCount()
+	def SkippedCount
 		return @nSkipped
-
-	# Returns what kind of shape feature pn is.
+	end
+	# Returns what kind of shape feature xPn is.
 	#
-	#   pn         the position of the feature, from 1
+	#   xPn        the position of the feature, from 1
 	#   returns    one of the texts "polygon", "line" or "point"
 	#   see        PartsOf, DrawFeatureOn
-	def KindOf(pn)
-		return @aFeat[pn][1]
-
-	# Returns the id the file gives feature pn, as text.
+	def KindOf(xPn)
+		return @xFeat[xPn][1]
+	end
+	# Returns the id the file gives feature xPn, as text.
 	#
-	#   pn         the position of the feature, from 1
+	#   xPn        the position of the feature, from 1
 	#   returns    text, "" when the file gives none, "242" for Fiji in the 110m world
 	#   see        NameOf, IndexOfName
-	def IdOf(pn)
-		return @aFeat[pn][2]
-
-	# Returns the properties the file gives feature pn.
+	def IdOf(xPn)
+		return @xFeat[xPn][2]
+	end
+	# Returns the properties the file gives feature xPn.
 	#
-	#   pn         the position of the feature, from 1
+	#   xPn        the position of the feature, from 1
 	#   returns    a hash list of the file's own keys and values, [ ] when it has none
 	#   see        PropertyOf, NameOf
-	def PropertiesOf(pn)
-		return @aFeat[pn][3]
-
-	# Returns one property of feature pn, the value a map is coloured by.
+	def PropertiesOf(xPn)
+		return @xFeat[xPn][3]
+	end
+	# Returns one property of feature xPn, the value a map is coloured by.
 	#
-	#   pn         the position of the feature, from 1
-	#   pcKey      the property's key, case as in the file
+	#   xPn        the position of the feature, from 1
+	#   pxKey      the property's key, case as in the file
 	#   returns    the value as the file wrote it, a number or text; "" when the feature lacks the
 	#              key
 	#   see        HasProperty, PropertiesOf
-	def PropertyOf(pn, pcKey)
-		_p_ = @aFeat[pn][3]
-		if isList(_p_) and HasKey(_p_, pcKey)  return _p_[pcKey]  ok
+	def PropertyOf(xPn, pxKey)
+		xP = @xFeat[xPn][3]
+		if IsList(xP) and StzIsTrue(HasKey(xP, pxKey))  return xP[pxKey]  end
 		return ""
-
-	# TRUE if feature pn carries the property pcKey.
+	end
+	# TRUE if feature xPn carries the property pcKey.
 	#
-	#   pn         the position of the feature, from 1
-	#   pcKey      the property's key, case as in the file
+	#   xPn        the position of the feature, from 1
+	#   pxKey      the property's key, case as in the file
 	#   returns    TRUE or FALSE
 	#   see        PropertyOf
-	def HasProperty(pn, pcKey)
-		_p_ = @aFeat[pn][3]
-		return isList(_p_) and HasKey(_p_, pcKey)
-
-	# Returns what the file calls feature pn: the first of the usual name keys it carries, else its id.
+	def HasProperty(xPn, pxKey)
+		xP = @xFeat[xPn][3]
+		return IsList(xP) and StzIsTrue(HasKey(xP, pxKey))
+	end
+	# Returns what the file calls feature xPn: the first of the usual name keys it carries, else its id.
 	#
-	#   pn         the position of the feature, from 1
+	#   xPn        the position of the feature, from 1
 	#   returns    text; "Agadez" for Niger's first region, whose key is shapeName
 	#   note       The keys tried, in order: name, NAME, Name, nom, admin, ADMIN, NAME_EN,
 	#              NAME_LONG, name_en, shapeName, shapeName_en, title, label, id
 	#   see        IndexOfName, IdOf, StzGeoNameKeys
 	#@ aka  what the file calls it: the first of the usual name keys it carries, or its id, or "" -- and the caller who knows better says so themselves
-	def NameOf(pn)
-		_p_ = @aFeat[pn][3]
-		if isList(_p_)
-			_k_ = StzGeoNameKeys()
-			for _i_ = 1 to len(_k_)
-				if HasKey(_p_, _k_[_i_])  return "" + _p_[_k_[_i_]]  ok
-			next
-		ok
-		return @aFeat[pn][2]
-
+	def NameOf(xPn)
+		xP = @xFeat[xPn][3]
+		if IsList(xP)
+			xK = StzGeoNameKeys()
+			for i = 1 to Len(xK)
+				if StzIsTrue(HasKey(xP, xK[i]))  return String(xP[xK[i]])  end
+			end
+		end
+		return @xFeat[xPn][2]
+	end
 	# Returns the position of the feature the file calls pcName, ignoring case and surrounding blanks.
 	#
-	#   pcName     the name to look for, as NameOf would give it
+	#   ptName     the name to look for, as NameOf would give it
 	#   returns    a number from 1, or 0 when no feature has that name
 	#   note       Exact match only: no accents folded, no alias. The atlas does that
 	#   see        NameOf, StzGeoAtlas.IndexOf
-	def IndexOfName(pcName)
-		_c_ = StzLower(ring_trim("" + pcName))
-		for _i_ = 1 to len(@aFeat)
-			if StzLower(ring_trim(This.NameOf(_i_))) = _c_  return _i_  ok
-		next
+	def IndexOfName(ptName)
+		xC = StzLower(ring_trim(String(ptName)))
+		for i = 1 to Len(@xFeat)
+			if StzLower(ring_trim(this.NameOf(i))) = xC  return i  end
+		end
 		return 0
-
-	# Returns every part of feature pn, each part a list of rings.
+	end
+	# Returns every part of feature xPn, each part a list of rings.
 	#
-	#   pn         the position of the feature, from 1
+	#   xPn        the position of the feature, from 1
 	#   returns    a list of parts; each part is a list of flat lon, lat lists, the first the outer
 	#              edge and the rest holes
 	#   note       Every ring is closed, whichever file it came from
 	#   see        RingsOf, PartCount
-	def PartsOf(pn)
-		return @aFeat[pn][4]
-
-	# Returns how many parts feature pn has: 1 for a country in one piece, more with islands.
+	def PartsOf(xPn)
+		return @xFeat[xPn][4]
+	end
+	# Returns how many parts feature xPn has: 1 for a country in one piece, more with islands.
 	#
-	#   pn         the position of the feature, from 1
+	#   xPn        the position of the feature, from 1
 	#   returns    a number, 3 for France in the 110m world (Guyane, the mainland, Corsica)
 	#   see        PartsOf, LargestPartOf
-	def PartCount(pn)
-		return len(@aFeat[pn][4])
-
-	# Returns the rings of one part of feature pn.
+	def PartCount(xPn)
+		return Len(@xFeat[xPn][4])
+	end
+	# Returns the rings of one part of feature xPn.
 	#
-	#   pn         the position of the feature, from 1
+	#   xPn        the position of the feature, from 1
 	#   pnPart     the position of the part, from 1
 	#   returns    a list of flat lon, lat lists: the first is the outer edge and every one after it
 	#              is a hole
 	#   note       Raises an error when pnPart is past the last part
 	#   see        OuterRingOf, PartsOf
 	#@ aka  a part's rings: [1] is the outer edge, every one after it is a HOLE
-	def RingsOf(pn, pnPart)
-		return @aFeat[pn][4][pnPart]
-
-	# Returns the outer edge of one part of feature pn.
+	def RingsOf(xPn, pnPart)
+		return @xFeat[xPn][4][pnPart]
+	end
+	# Returns the outer edge of one part of feature xPn.
 	#
-	#   pn         the position of the feature, from 1
+	#   xPn        the position of the feature, from 1
 	#   pnPart     the position of the part, from 1
 	#   returns    a flat list lon, lat, lon, lat, ..., closed
 	#   see        RingsOf, LargestPartOf
-	def OuterRingOf(pn, pnPart)
-		return @aFeat[pn][4][pnPart][1]
-
-	# Returns how many holes feature pn has, over all its parts.
+	def OuterRingOf(xPn, pnPart)
+		return @xFeat[xPn][4][pnPart][1]
+	end
+	# Returns how many holes feature xPn has, over all its parts.
 	#
-	#   pn         the position of the feature, from 1
+	#   xPn        the position of the feature, from 1
 	#   returns    a number, 1 for South Africa in the 110m world, the hole being Lesotho
 	#   see        RingsOf, Contains
-	def HoleCountOf(pn)
-		_n_ = 0
-		_a_ = @aFeat[pn][4]
-		for _i_ = 1 to len(_a_)
-			_n_ += len(_a_[_i_]) - 1
-		next
-		return _n_
-
-	# Returns every place of feature pn, holes included, as one flat list.
+	def HoleCountOf(xPn)
+		nN = 0
+		xA = @xFeat[xPn][4]
+		for i = 1 to Len(xA)
+			nN += Len(xA[i]) - 1
+		end
+		return nN
+	end
+	# Returns every place of feature xPn, holes included, as one flat list.
 	#
-	#   pn         the position of the feature, from 1
+	#   xPn        the position of the feature, from 1
 	#   returns    a flat list lon, lat, lon, lat, ...
 	#   note       What the FitTo methods of stzGeoProjection take
 	#   see        AllPoints, BoundsOf
 	#@ aka  every lon/lat this feature holds, flat -- what FitToPoints takes
-	def PointsOf(pn)
-		_a_ = []
-		_p_ = @aFeat[pn][4]
-		for _i_ = 1 to len(_p_)
-			for _j_ = 1 to len(_p_[_i_])
-				_r_ = _p_[_i_][_j_]
-				for _k_ = 1 to len(_r_)  _a_ + _r_[_k_]  next
-			next
-		next
-		return _a_
-
+	def PointsOf(xPn)
+		xA = []
+		xP = @xFeat[xPn][4]
+		for i = 1 to Len(xP)
+			for j = 1 to Len(xP[i])
+				xR = xP[i][j]
+				for k = 1 to Len(xR)  xA + xR[k]  end
+			end
+		end
+		return xA
+	end
 	# Returns every place of every feature as one flat list.
 	#
 	#   returns    a flat list lon, lat, lon, lat, ...
 	#   see        PointsOf, Bounds
-	def AllPoints()
-		_a_ = []
-		for _i_ = 1 to len(@aFeat)
-			_p_ = This.PointsOf(_i_)
-			for _k_ = 1 to len(_p_)  _a_ + _p_[_k_]  next
-		next
-		return _a_
-
-	# Returns the box around feature pn, in longitude and latitude.
+	def AllPoints
+		xA = []
+		for i = 1 to Len(@xFeat)
+			xP = this.PointsOf(i)
+			for k = 1 to Len(xP)  xA + xP[k]  end
+		end
+		return xA
+	end
+	# Returns the box around feature xPn, in longitude and latitude.
 	#
-	#   pn         the position of the feature, from 1
+	#   xPn        the position of the feature, from 1
 	#   returns    a list [ lonMin, latMin, lonMax, latMax ] in degrees, [ 0, 0, 0, 0 ] for a
 	#              feature with no point
 	#   note       A feature that crosses the antimeridian, such as Fiji or Russia, has a box 360
 	#              degrees wide: its middle is then no place at all
 	#   see        Bounds, IndicesWithin
 	#@ aka  [ lonMin, latMin, lonMax, latMax ]
-	def BoundsOf(pn)
-		return _GeoLonLatBounds(This.PointsOf(pn))
-
+	def BoundsOf(xPn)
+		return _GeoLonLatBounds(this.PointsOf(xPn))
+	end
 	# Returns the box around the whole set, in longitude and latitude.
 	#
 	#   returns    a list [ lonMin, latMin, lonMax, latMax ] in degrees; [ 0.17, 11.70, 16.00, 23.53
 	#              ] for Niger
 	#   see        BoundsOf, AllPoints
-	def Bounds()
-		return _GeoLonLatBounds(This.AllPoints())
-
-	# Returns the area of feature pn in square kilometres, measured on WGS84, outer rings added and holes taken out.
+	def Bounds
+		return _GeoLonLatBounds(this.AllPoints())
+	end
+	# Returns the area of feature xPn in square kilometres, measured on WGS84, outer rings added and holes taken out.
 	#
-	#   pn         the position of the feature, from 1
+	#   xPn        the position of the feature, from 1
 	#   returns    a number of km2; 621917.6 for Niger's Agadez region
 	#   note       Meaningful for polygons only
 	#   see        AreasKm2, AreaKm2
 	#@ aka  the biggest part by point count -- the mainland, and the only thing DN24b's reader ever kept A FEATURE'S AREA ON THE SPHERE, km2, with its holes taken out and all its parts added in. This lived in stzGeoMap.ValuesFromArea and moved here when the point patterns (GE7a) needed a window's area and the map's own copy would have been a second one -- duplicated logic diverges, and it diverges in cost fir
-	def AreaKm2Of(pn)
-		_s_ = 0
-		for _k_ = 1 to This.PartCount(pn)
-			_r_ = This.RingsOf(pn, _k_)
-			if len(_r_) = 0  loop  ok
-			_s_ += StzGeoRingAreaKm2(_r_[1])
-			for _h_ = 2 to len(_r_)
-				_s_ -= StzGeoRingAreaKm2(_r_[_h_])
-			next
-		next
-		return _s_
-
+	def AreaKm2Of(xPn)
+		nS = 0
+		for k = 1 to this.PartCount(xPn)
+			xR = this.RingsOf(xPn, k)
+			if Len(xR) = 0  loop  end
+			nS = Float(nS) + Float(StzGeoRingAreaKm2(xR[1]))
+			for h = 2 to Len(xR)
+				nS = Float(nS) - Float(StzGeoRingAreaKm2(xR[h]))
+			end
+		end
+		return nS
+	end
 	# Returns the area of every feature, in the features' own order.
 	#
 	#   returns    a list of numbers in km2
 	#   see        AreaKm2Of, AreaKm2
 	#@ aka  every feature's area, in feature order
-	def AreasKm2()
-		_a_ = []
-		for _i_ = 1 to This.Count()  _a_ + This.AreaKm2Of(_i_)  next
-		return _a_
-
+	def AreasKm2
+		xA = []
+		for i = 1 to this.Count()  xA + this.AreaKm2Of(i)  end
+		return xA
+	end
 	# Returns the area of the whole set, the sum over its features, in square kilometres.
 	#
 	#   returns    a number of km2; 1183623.9 for Niger's eight regions
 	#   note       The window area a point pattern's density divides by
 	#   see        AreasKm2, stzGeoPoints.AreaKm2
 	#@ aka  the whole set's area: what a point pattern observed over all of it divides by
-	def AreaKm2()
-		_s_ = 0
-		for _i_ = 1 to This.Count()  _s_ += This.AreaKm2Of(_i_)  next
-		return _s_
-
-	# Returns the position of the part of feature pn whose outer ring has the most points: the mainland.
+	def AreaKm2
+		nS = 0
+		for i = 1 to this.Count()  nS = Float(nS) + Float(this.AreaKm2Of(i))  end
+		return nS
+	end
+	# Returns the position of the part of feature xPn whose outer ring has the most points: the mainland.
 	#
-	#   pn         the position of the feature, from 1
+	#   xPn        the position of the feature, from 1
 	#   returns    a number from 1
 	#   note       Counts points, not area
 	#   see        PartCount, OuterRingOf
-	def LargestPartOf(pn)
-		_a_ = @aFeat[pn][4]
-		_best_ = 1
-		_n_ = 0
-		for _i_ = 1 to len(_a_)
-			if len(_a_[_i_][1]) > _n_
-				_n_ = len(_a_[_i_][1])
-				_best_ = _i_
-			ok
-		next
-		return _best_
-
-	# TRUE if the place lies inside feature pn: in one of its parts and in none of that part's holes.
+	def LargestPartOf(xPn)
+		xA = @xFeat[xPn][4]
+		xBest = 1
+		nN = 0
+		for i = 1 to Len(xA)
+			if Len(xA[i][1]) > nN
+				nN = Len(xA[i][1])
+				xBest = i
+			end
+		end
+		return xBest
+	end
+	# TRUE if the place lies inside feature xPn: in one of its parts and in none of that part's holes.
 	#
-	#   pn         the position of the feature, from 1
-	#   pnLon      longitude of the place in degrees east
+	#   xPn        the position of the feature, from 1
+	#   pxLon      longitude of the place in degrees east
 	#   pnLat      latitude of the place in degrees north
 	#   returns    TRUE or FALSE
 	#   note       LONGITUDE FIRST. On the fixtures a point in Arda's lake answers FALSE
 	#   see        IndexAt, PartContains
 	#@ aka  is this place inside this feature? Any part counts; a hole excludes.
-	def Contains(pn, pnLon, pnLat)
-		if len(@aBox) >= pn
-			_bx_ = @aBox[pn]
-			if pnLon < _bx_[1] or pnLon > _bx_[3] or pnLat < _bx_[2] or pnLat > _bx_[4]
-				return FALSE
-			ok
-		ok
-		_a_ = @aFeat[pn][4]
-		for _i_ = 1 to len(_a_)
-			if StzGeoRingContains(_a_[_i_][1], pnLon, pnLat)
-				_bHole_ = FALSE
-				for _j_ = 2 to len(_a_[_i_])
-					if StzGeoRingContains(_a_[_i_][_j_], pnLon, pnLat)  _bHole_ = TRUE  ok
-				next
-				if NOT _bHole_  return TRUE  ok
-			ok
-		next
-		return FALSE
-
-	# TRUE if the place lies inside one part of feature pn and in none of that part's holes.
+	def Contains(xPn, pxLon, pnLat)
+		if Len(@xBox) >= xPn
+			xBx = @xBox[xPn]
+			if Float(pxLon) < Float(xBx[1]) or Float(pxLon) > Float(xBx[3]) or Float(pnLat) < Float(xBx[2]) or Float(pnLat) > Float(xBx[4])
+				return false
+			end
+		end
+		xA = @xFeat[xPn][4]
+		for i = 1 to Len(xA)
+			if StzGeoRingContains(xA[i][1], pxLon, pnLat)
+				bHole = false
+				for j = 2 to Len(xA[i])
+					if StzGeoRingContains(xA[i][j], pxLon, pnLat)  bHole = true  end
+				end
+				if not bHole  return true  end
+			end
+		end
+		return false
+	end
+	# TRUE if the place lies inside one part of feature xPn and in none of that part's holes.
 	#
-	#   pn         the position of the feature, from 1
+	#   xPn        the position of the feature, from 1
 	#   pnK        the position of the part, from 1
 	#   pnLon      longitude of the place in degrees east
 	#   pnLat      latitude of the place in degrees north
@@ -708,71 +714,71 @@ class stzGeoFeatures from stzObject
 	#   note       FALSE when pnK is past the last part
 	#   see        Contains
 	#@ aka  is this place inside ONE PART of this feature? What a label placer asks: a name belongs in the part it was measured against, not merely somewhere in the country.
-	def PartContains(pn, pnK, pnLon, pnLat)
-		_a_ = @aFeat[pn][4]
-		if pnK < 1 or pnK > len(_a_)  return FALSE  ok
-		if NOT StzGeoRingContains(_a_[pnK][1], pnLon, pnLat)  return FALSE  ok
-		for _j_ = 2 to len(_a_[pnK])
-			if StzGeoRingContains(_a_[pnK][_j_], pnLon, pnLat)  return FALSE  ok
-		next
-		return TRUE
-
+	def PartContains(xPn, pnK, pnLon, pnLat)
+		xA = @xFeat[xPn][4]
+		if pnK < 1 or pnK > Len(xA)  return false  end
+		if not StzGeoRingContains(xA[pnK][1], pnLon, pnLat)  return false  end
+		for j = 2 to Len(xA[pnK])
+			if StzGeoRingContains(xA[pnK][j], pnLon, pnLat)  return false  end
+		end
+		return true
+	end
 	# Returns the position of the first feature that contains a place: what a click asks.
 	#
-	#   pnLon      longitude of the place in degrees east
+	#   pxLon      longitude of the place in degrees east
 	#   pnLat      latitude of the place in degrees north
 	#   returns    a number from 1, or 0 for the sea or for nothing
 	#   note       LONGITUDE FIRST. A place on a shared border goes to the first feature that claims
 	#              it
 	#   see        Contains, stzGeoMap.FeatureAt
 	#@ aka  which feature is at this place, or 0 -- what a click will ask
-	def IndexAt(pnLon, pnLat)
-		for _i_ = 1 to len(@aFeat)
-			if This.Contains(_i_, pnLon, pnLat)  return _i_  ok
-		next
+	def IndexAt(pxLon, pnLat)
+		for i = 1 to Len(@xFeat)
+			if StzIsTrue(this.Contains(i, pxLon, pnLat))  return i  end
+		end
 		return 0
-
+	end
 	# Returns a new set made of the features at the given positions, in that order.
 	#
-	#   paIndices   a list of feature positions, from 1
+	#   pxIndices   a list of feature positions, from 1
 	#   returns     a stzGeoFeatures; positions out of range are skipped
 	#   see         Within, Adopt
 	#@ aka  -- taking part of a file ------------------------------------------------
-	def Subset(paIndices)
-		_o_ = new stzGeoFeatures
-		_a_ = []
-		for _i_ = 1 to len(paIndices)
-			_k_ = paIndices[_i_]
-			if _k_ < 1 or _k_ > len(@aFeat)  loop  ok
-			_a_ + @aFeat[_k_]
-		next
-		_o_.Adopt(_a_)
-		return _o_
-
+	def Subset(pxIndices)
+		oO = new stzGeoFeatures
+		xA = []
+		for i = 1 to Len(pxIndices)
+			xK = pxIndices[i]
+			if xK < 1 or xK > Len(@xFeat)  loop  end
+			xA + @xFeat[xK]
+		end
+		oO.Adopt(xA)
+		return oO
+	end
 	# Replaces the features with raw records and recomputes the boxes.
 	#
-	#   paFeat     a list of records [ kind, id, properties, parts ] as Subset builds them
+	#   pxFeat     a list of records [ kind, id, properties, parts ] as Subset builds them
 	#   returns    nothing; the features are stored
 	#   note       Used by Subset
 	#   see        Subset
-	def Adopt(paFeat)
-		@aFeat = paFeat
+	def Adopt(pxFeat)
+		@xFeat = pxFeat
 		@nSkipped = 0
-		This._Box()
-
+		this._Box()
+	end
 	# the boxes, once, after the features are in place
-	def _Box()
-		@aBox = []
-		for _i_ = 1 to len(@aFeat)
-			@aBox + This.BoundsOf(_i_)
-		next
-
+	def _Box
+		@xBox = []
+		for i = 1 to Len(@xFeat)
+			@xBox + this.BoundsOf(i)
+		end
+	end
 	# Returns the positions of the features whose bounding-box middle lies in a longitude and latitude window, which may cross the antimeridian.
 	#
-	#   pnLon0     western edge in degrees east; larger than pnLon1 for a window across the antimeridian
-	#   pnLat0     southern edge in degrees north
-	#   pnLon1     eastern edge in degrees east
-	#   pnLat1     northern edge in degrees north
+	#   pxLon0     western edge in degrees east; larger than pnLon1 for a window across the antimeridian
+	#   pxLat0     southern edge in degrees north
+	#   pxLon1     eastern edge in degrees east
+	#   pxLat1     northern edge in degrees north
 	#   returns    a list of numbers, in the features' own order; [ ] when none is taken
 	#   note       A feature's middle is its box middle, except that a box wider than 180 degrees is
 	#              taken to cross the antimeridian (Fiji, Russia, Antarctica): its middle is then that
@@ -788,59 +794,59 @@ class stzGeoFeatures from stzObject
 	#              error when an edge is not a number or is NaN; an infinite edge is allowed
 	#   see        Within, BoundsOf
 	#@ aka  THE FEATURES WHOSE MIDDLE FALLS IN A BOX, by index. What "metropolitan France" means to a file that also carries Réunion and Guyane: not a political statement, a WINDOW -- the caller says which piece of the world they are drawing, and the file is unchanged.
-	def IndicesWithin(pnLon0, pnLat0, pnLon1, pnLat1)
-		_bOk_ = isNumber(pnLon0) and isNumber(pnLat0) and isNumber(pnLon1) and isNumber(pnLat1)
-		if _bOk_
+	def IndicesWithin(pxLon0, pxLat0, pxLon1, pxLat1)
+		bOk = IsNumber(pxLon0) and IsNumber(pxLat0) and IsNumber(pxLon1) and IsNumber(pxLat1)
+		if bOk
 			# a NaN is the one number not equal to itself
-			_bOk_ = (pnLon0 = pnLon0) and (pnLat0 = pnLat0) and (pnLon1 = pnLon1) and (pnLat1 = pnLat1)
-		ok
-		if NOT _bOk_
-			stzraise("stzGeoFeatures: a window is four numbers -- western longitude, southern " +
+			bOk = _GeoIsOrdered(pxLon0) and _GeoIsOrdered(pxLat0) and _GeoIsOrdered(pxLon1) and _GeoIsOrdered(pxLat1)
+		end
+		if not bOk
+			StzRaise("stzGeoFeatures: a window is four numbers -- western longitude, southern " +
 				"latitude, eastern longitude, northern latitude.")
-		ok
-		_bAcross_ = (pnLon0 > pnLon1)
-		_a_ = []
-		for _i_ = 1 to len(@aFeat)
-			_b_ = This.BoundsOf(_i_)
-			if len(_b_) < 4  loop  ok
-			_cy_ = (_b_[2] + _b_[4]) / 2
-			if _cy_ < pnLat0 or _cy_ > pnLat1  loop  ok
-			_cx_ = This._MiddleLonOf(_i_, _b_)
-			if _bAcross_
-				if _cx_ >= pnLon0 or _cx_ <= pnLon1  _a_ + _i_  ok
+		end
+		bAcross = (Float(pxLon0) > Float(pxLon1))
+		xA = []
+		for i = 1 to Len(@xFeat)
+			xB = this.BoundsOf(i)
+			if Len(xB) < 4  loop  end
+			xCy = (Float(xB[2]) + Float(xB[4])) / 2.0f
+			if xCy < Float(pxLat0) or xCy > Float(pxLat1)  loop  end
+			xCx = this._MiddleLonOf(i, xB)
+			if bAcross
+				if Float(xCx) >= Float(pxLon0) or Float(xCx) <= Float(pxLon1)  xA + i  end
 			else
-				if _cx_ >= pnLon0 and _cx_ <= pnLon1  _a_ + _i_  ok
-			ok
-		next
-		return _a_
-
-	# the middle longitude of feature pn, given its box paB. A box 180 degrees wide or less keeps its plain
+				if Float(xCx) >= Float(pxLon0) and Float(xCx) <= Float(pxLon1)  xA + i  end
+			end
+		end
+		return xA
+	end
+	# the middle longitude of feature xPn, given its box paB. A box 180 degrees wide or less keeps its plain
 	# middle. A wider one is taken to cross the antimeridian: the feature's own longitudes are shifted
 	# by 360 where negative, the middle of that extent is taken and brought back into (-180, 180].
 	# BoundsOf and the stored boxes are left alone.
-	def _MiddleLonOf(pn, paB)
-		if (paB[3] - paB[1]) <= 180
-			return (paB[1] + paB[3]) / 2
-		ok
-		_p_ = This.PointsOf(pn)
-		_w_ = 1000
-		_e_ = -1000
-		for _k_ = 1 to len(_p_) - 1 step 2
-			_x_ = _p_[_k_]
-			if _x_ < 0  _x_ += 360  ok
-			if _x_ < _w_  _w_ = _x_  ok
-			if _x_ > _e_  _e_ = _x_  ok
-		next
-		_m_ = (_w_ + _e_) / 2
-		if _m_ > 180  _m_ -= 360  ok
-		return _m_
-
+	def _MiddleLonOf(xPn, pxB)
+		if (Float(pxB[3]) - Float(pxB[1])) <= 180.0f
+			return (Float(pxB[1]) + Float(pxB[3])) / 2.0f
+		end
+		xP = this.PointsOf(xPn)
+		nW = 1000
+		nE = -1000
+		for k = 1 to Len(xP) - 1 step 2
+			xX = xP[k]
+			if xX < 0  xX += 360  end
+			if xX < nW  nW = xX  end
+			if xX > nE  nE = xX  end
+		end
+		xM = Float(nW + nE) / 2.0f
+		if xM > 180.0f  xM = xM - 360.0f  end
+		return xM
+	end
 	# Returns a new set of the features whose bounding-box middle lies in a longitude and latitude window, which may cross the antimeridian.
 	#
-	#   pnLon0     western edge in degrees east; larger than pnLon1 for a window across the antimeridian
-	#   pnLat0     southern edge in degrees north
-	#   pnLon1     eastern edge in degrees east
-	#   pnLat1     northern edge in degrees north
+	#   pxLon0     western edge in degrees east; larger than pnLon1 for a window across the antimeridian
+	#   pxLat0     southern edge in degrees north
+	#   pxLon1     eastern edge in degrees east
+	#   pxLat1     northern edge in degrees north
 	#   returns    a stzGeoFeatures holding the taken features, in their own order; its Count is the
 	#              number of positions IndicesWithin gives
 	#   note       Metropolitan France is a window, not a political claim. A feature across the
@@ -848,52 +854,54 @@ class stzGeoFeatures from stzObject
 	#              window around Africa; the rules for edges, for a window across the line and for a
 	#              box wider than 180 degrees are those of IndicesWithin
 	#   see        IndicesWithin, Subset
-	def Within(pnLon0, pnLat0, pnLon1, pnLat1)
-		return This.Subset(This.IndicesWithin(pnLon0, pnLat0, pnLon1, pnLat1))
-
+	def Within(pxLon0, pxLat0, pxLon1, pxLat1)
+		return this.Subset(this.IndicesWithin(pxLon0, pxLat0, pxLon1, pxLat1))
+	end
 	# Returns the polygons as the regions the older choropleth builder takes, each from its largest part.
 	#
-	#   pcValueKey   the property that gives each region's value
+	#   pxValueKey   the property that gives each region's value
 	#   returns      a list of [ name, value, flat outer ring ]; the value is "" when the feature
 	#                lacks pcValueKey; lines and points are left out
 	#   see          PropertyOf, LargestPartOf
 	#@ aka  the regions the choropleth builder takes, so a file read here can go straight into DN24's picture: [ name, value, flatOuterRing ] each, from the LARGEST part of every feature
-	def AsRegions(pcValueKey)
-		_a_ = []
-		for _i_ = 1 to len(@aFeat)
-			if @aFeat[_i_][1] != "polygon"  loop  ok
-			_v_ = ""
-			if This.HasProperty(_i_, pcValueKey)  _v_ = This.PropertyOf(_i_, pcValueKey)  ok
-			_a_ + [ This.NameOf(_i_), _v_, This.OuterRingOf(_i_, This.LargestPartOf(_i_)) ]
-		next
-		return _a_
-
+	def AsRegions(pxValueKey)
+		xA = []
+		for i = 1 to Len(@xFeat)
+			if not (IsString(@xFeat[i][1]) and @xFeat[i][1] = "polygon")  loop  end
+			xValue = ""
+			if this.HasProperty(i, pxValueKey)  xValue = this.PropertyOf(i, pxValueKey)  end
+			xA + [ this.NameOf(i), xValue, this.OuterRingOf(i, this.LargestPartOf(i)) ]
+		end
+		return xA
+	end
 # the first point written again at the end, if it is not there already
-func _GeoCloseRing(paLonLat)
-	_n_ = len(paLonLat)
-	if _n_ < 6  return paLonLat  ok
-	if paLonLat[1] = paLonLat[_n_ - 1] and paLonLat[2] = paLonLat[_n_]  return paLonLat  ok
-	_a_ = paLonLat
-	_a_ + paLonLat[1]
-	_a_ + paLonLat[2]
-	return _a_
-
-func _GeoLonLatBounds(paLonLat)
-	if len(paLonLat) < 2  return [ 0, 0, 0, 0 ]  ok
-	_x0_ = paLonLat[1]  _x1_ = paLonLat[1]
-	_y0_ = paLonLat[2]  _y1_ = paLonLat[2]
-	for _i_ = 1 to len(paLonLat) - 1 step 2
-		if paLonLat[_i_] < _x0_  _x0_ = paLonLat[_i_]  ok
-		if paLonLat[_i_] > _x1_  _x1_ = paLonLat[_i_]  ok
-		if paLonLat[_i_ + 1] < _y0_  _y0_ = paLonLat[_i_ + 1]  ok
-		if paLonLat[_i_ + 1] > _y1_  _y1_ = paLonLat[_i_ + 1]  ok
-	next
-	return [ _x0_, _y0_, _x1_, _y1_ ]
-
-func _GeoKeyNames(paHash)
-	_c_ = ""
-	for _i_ = 1 to len(paHash)
-		if _i_ > 1  _c_ += ", "  ok
-		_c_ += "" + paHash[_i_][1]
-	next
-	return _c_
+def _GeoCloseRing(pxLonLat)
+	nN = Len(pxLonLat)
+	if nN < 6  return pxLonLat  end
+	if StzNumbersAreEqual(pxLonLat[1], pxLonLat[nN - 1]) and StzNumbersAreEqual(pxLonLat[2], pxLonLat[nN])  return pxLonLat  end
+	xA = pxLonLat
+	xA + pxLonLat[1]
+	xA + pxLonLat[2]
+	return xA
+end
+def _GeoLonLatBounds(pxLonLat)
+	if Len(pxLonLat) < 2  return [ 0, 0, 0, 0 ]  end
+	xX0 = pxLonLat[1]  xX1 = pxLonLat[1]
+	xY0 = pxLonLat[2]  xY1 = pxLonLat[2]
+	for i = 1 to Len(pxLonLat) - 1 step 2
+		if Float(pxLonLat[i]) < Float(xX0)  xX0 = pxLonLat[i]  end
+		if Float(pxLonLat[i]) > Float(xX1)  xX1 = pxLonLat[i]  end
+		if Float(pxLonLat[i + 1]) < Float(xY0)  xY0 = pxLonLat[i + 1]  end
+		if Float(pxLonLat[i + 1]) > Float(xY1)  xY1 = pxLonLat[i + 1]  end
+	end
+	return [ xX0, xY0, xX1, xY1 ]
+end
+def _GeoKeyNames(pxHash)
+	tC = ""
+	for i = 1 to Len(pxHash)
+		if i > 1  tC += ", "  end
+		tC += String(pxHash[i][1])
+	end
+	return tC
+end
+end

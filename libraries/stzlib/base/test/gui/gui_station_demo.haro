@@ -26,7 +26,7 @@ oBind.SetMany([ [ "step_no", "3" ], [ "steps", "5" ], [ "instruction", "lay the 
 ShowStation(oPanel, vSize, xPixels, "gui_station_1_looking.png")
 
 oBind.Set("verdict", "Wrong cavity: XB.2 instead of XB.1")
-oBind.SetStyle("verdict", "background-color", "#b3261e")
+oBind.SetStyle("verdict", "background-color", StzUiColourOf("danger.solid", oDoc.Theme()))
 ShowStation(oPanel, vSize, xPixels, "gui_station_2_verdict.png")
 
 ? "picture box: " + @@(oPanel.BoxOf("picture")) + "   drawing: " + @@(vSize)

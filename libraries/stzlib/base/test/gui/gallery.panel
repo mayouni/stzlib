@@ -4,32 +4,32 @@ DEFINE PANEL gallery (
   SIZE [960, 660],
   DIRECTION column,
   FONT "app",
-  BACKGROUND "#12161c",
+  BACKGROUND background,
   CHILDREN [head, body, foot]
 ) RATIONALE "A gallery: every layout shape this format can express, on one screen."
 
 -- ---------------------------------------------------------------- styles
 
 DEFINE STYLE panel_tile (
-  BACKGROUND "#1b2028",
+  BACKGROUND neutral.surface,
   PADDING 14,
   MARGIN 8
 ) RATIONALE "The common card surface."
 
 DEFINE STYLE label (
   SIZE 13,
-  COLOR "#8aa4c0"
+  COLOR muted.text
 ) RATIONALE "A quiet caption."
 
 DEFINE STYLE value (
   SIZE 30,
-  COLOR "#eef4fb"
+  COLOR neutral.text
 ) RATIONALE "A number worth reading first."
 
 DEFINE STYLE row_item (
   HEIGHT 34,
   PADDING 8,
-  BACKGROUND "#222a34",
+  BACKGROUND primary.surface,
   MARGIN 3
 ) RATIONALE "One line in a list."
 
@@ -40,19 +40,19 @@ DEFINE BOX head (
   HEIGHT 56,
   PADDING 16,
   GAP 22,
-  BACKGROUND "#1d3a5c",
+  BACKGROUND primary.solid,
   CHILDREN [brand, nav_one, nav_two, nav_three]
 ) RATIONALE "A title bar with a brand and three destinations."
 
 DEFINE TEXT brand (
   CONTENT "Softanza Gallery",
   SIZE 20,
-  COLOR "#ffffff"
+  COLOR on_primary
 ) RATIONALE "Says what this is."
 
-DEFINE TEXT nav_one   ( CONTENT "Overview", SIZE 15, COLOR "#b9d2ea" ) RATIONALE "nav"
-DEFINE TEXT nav_two   ( CONTENT "Planes",   SIZE 15, COLOR "#b9d2ea" ) RATIONALE "nav"
-DEFINE TEXT nav_three ( CONTENT "About",    SIZE 15, COLOR "#b9d2ea" ) RATIONALE "nav"
+DEFINE TEXT nav_one   ( CONTENT "Overview", SIZE 15, COLOR on_primary ) RATIONALE "nav"
+DEFINE TEXT nav_two   ( CONTENT "Planes",   SIZE 15, COLOR on_primary ) RATIONALE "nav"
+DEFINE TEXT nav_three ( CONTENT "About",    SIZE 15, COLOR on_primary ) RATIONALE "nav"
 
 -- ------------------------------------------------------------------ body
 
@@ -65,7 +65,7 @@ DEFINE BOX body (
 DEFINE BOX rail (
   WIDTH 200,
   PADDING 14,
-  BACKGROUND "#171c23",
+  BACKGROUND neutral.surface,
   CHILDREN [rail_title, r1, r2, r3, r4, r5]
 ) RATIONALE "200 means 200: the rail never shrinks under pressure."
 
@@ -77,11 +77,11 @@ DEFINE BOX r3 ( STYLE row_item, CHILDREN [r3t] ) RATIONALE "list row"
 DEFINE BOX r4 ( STYLE row_item, CHILDREN [r4t] ) RATIONALE "list row"
 DEFINE BOX r5 ( STYLE row_item, CHILDREN [r5t] ) RATIONALE "list row"
 
-DEFINE TEXT r1t ( CONTENT "Stat tiles",  SIZE 14, COLOR "#cfe0f2" ) RATIONALE "row label"
-DEFINE TEXT r2t ( CONTENT "Wrapping",    SIZE 14, COLOR "#cfe0f2" ) RATIONALE "row label"
-DEFINE TEXT r3t ( CONTENT "Paragraph",   SIZE 14, COLOR "#cfe0f2" ) RATIONALE "row label"
-DEFINE TEXT r4t ( CONTENT "Alignment",   SIZE 14, COLOR "#cfe0f2" ) RATIONALE "row label"
-DEFINE TEXT r5t ( CONTENT "Right to left", SIZE 14, COLOR "#cfe0f2" ) RATIONALE "row label"
+DEFINE TEXT r1t ( CONTENT "Stat tiles",  SIZE 14, COLOR primary.text ) RATIONALE "row label"
+DEFINE TEXT r2t ( CONTENT "Wrapping",    SIZE 14, COLOR primary.text ) RATIONALE "row label"
+DEFINE TEXT r3t ( CONTENT "Paragraph",   SIZE 14, COLOR primary.text ) RATIONALE "row label"
+DEFINE TEXT r4t ( CONTENT "Alignment",   SIZE 14, COLOR primary.text ) RATIONALE "row label"
+DEFINE TEXT r5t ( CONTENT "Right to left", SIZE 14, COLOR primary.text ) RATIONALE "row label"
 
 DEFINE BOX main (
   WIDTH fill,
@@ -120,7 +120,7 @@ DEFINE TEXT prose_title ( CONTENT "Line breaking", STYLE label ) RATIONALE "capt
 DEFINE TEXT prose_body (
   CONTENT "This paragraph is long enough to wrap more than once, which is the only way to see that lines break where the glyphs actually end rather than where a monospace guess would put them.",
   SIZE 15,
-  COLOR "#d5e2f0"
+  COLOR neutral.text
 ) RATIONALE "Long on purpose."
 
 -- the three alignments, side by side in one row
@@ -135,9 +135,9 @@ DEFINE BOX al_start  ( STYLE panel_tile, WIDTH "31%", CHILDREN [alt_start] ) RAT
 DEFINE BOX al_center ( STYLE panel_tile, WIDTH "31%", TEXT_ALIGN center, CHILDREN [alt_center] ) RATIONALE "tile"
 DEFINE BOX al_end    ( STYLE panel_tile, WIDTH "31%", TEXT_ALIGN end, CHILDREN [alt_end] ) RATIONALE "tile"
 
-DEFINE TEXT alt_start  ( CONTENT "start",  SIZE 16, COLOR "#e6b45c" ) RATIONALE "leading edge"
-DEFINE TEXT alt_center ( CONTENT "center", SIZE 16, COLOR "#e6b45c" ) RATIONALE "middle"
-DEFINE TEXT alt_end    ( CONTENT "end",    SIZE 16, COLOR "#e6b45c" ) RATIONALE "trailing edge"
+DEFINE TEXT alt_start  ( CONTENT "start",  SIZE 16, COLOR warning.text ) RATIONALE "leading edge"
+DEFINE TEXT alt_center ( CONTENT "center", SIZE 16, COLOR warning.text ) RATIONALE "middle"
+DEFINE TEXT alt_end    ( CONTENT "end",    SIZE 16, COLOR warning.text ) RATIONALE "trailing edge"
 
 -- an RTL island inside an otherwise left-to-right screen
 
@@ -152,7 +152,7 @@ DEFINE TEXT ar_title ( CONTENT "RIGHT TO LEFT", STYLE label ) RATIONALE "caption
 DEFINE TEXT ar_body (
   CONTENT "سوفتانزا",
   SIZE 30,
-  COLOR "#eef4fb"
+  COLOR neutral.text
 ) RATIONALE "Shaped and joined by the same pipeline that measured it."
 
 -- ------------------------------------------------------------------ foot
@@ -160,7 +160,7 @@ DEFINE TEXT ar_body (
 DEFINE BOX foot (
   HEIGHT 34,
   PADDING 9,
-  BACKGROUND "#171c23",
+  BACKGROUND neutral.surface,
   CHILDREN [foot_text]
 ) RATIONALE "A status strip that keeps its 34 pixels."
 
