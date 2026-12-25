@@ -13,6 +13,9 @@
 # (<subject>, <kind>); security/built_command.haro 1 and security/secret_spill.haro 1 are usage lines (<file>);
 # neural/stzNeuralModel.haro 2 are a chat template's turn marks: the user's text goes through StzChatSafeText, the
 # system text is the program's own.
+# Read and added 2026-12-25: agentic/stzAgentFolderRules.haro 1 is a refusal that quotes the line it expects
+# ('- <action>'), a placeholder.
+agentic/stzAgentFolderRules.haro 1
 agentic/stzAgentGuard.haro 1
 agentic/stzTargetClause.haro 1
 data/stzRegexData.haro 10
