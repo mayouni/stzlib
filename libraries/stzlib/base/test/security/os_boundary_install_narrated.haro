@@ -13,21 +13,23 @@
 #
 # RUNS ON haro.exe, on Windows, as a standard user. STZ_ENGINE_DIR names an engine whose stz_process carries B2;
 # HARO_EXE names haro.exe when it is not on the PATH. It grants this checkout's library tree to the container for the
-# length of the run and revokes it. The work folder is %TEMP%\stz_b2, the profile stz.b2.guard.
+# length of the run and revokes it. The folder and the profile are this run's
+# own (_boundary_run.haro), so two runs may go at once.
 
 load "../../stzBase.ring"
 load "../../security/stzNodeBoundary.haro"   # the installing side, loaded by the program that installs
+load "_boundary_run.haro"
 $nPass = 0
 $nFail = 0
 tBS = Char(92)
-tName = "stz.b2.guard"
+BgOpen("b2", [""])
+tName = $tBgName
 
-tWork = SysGet("TEMP") + tBS + "stz_b2"
+tWork = $tBgWork
 tBin = tWork + tBS + "bin"
 tNode = tWork + tBS + "node"
 tCache = tWork + tBS + "cache"
 tRuns = tWork + tBS + "runs"
-StzEngineDirDeleteTree(tWork)
 for tDir in [tBin, tNode, tCache, tRuns]
     StzMakeDir(tDir)
 end
@@ -46,7 +48,7 @@ tHaro = tBin + tBS + "haro.exe"
 tBase = Parent(Parent(Trim(SystemCmd("cd"))))
 tStzBase = tBase + tBS + "stzBase.ring"
 tLibRoot = Parent(tBase)
-StzEngineBoundaryDeleteProfile(tName)
+BgGrants([tLibRoot, tEngine])
 
 Write(tNode + tBS + "node.haro", "load " + Q(tStzBase) + Char(10) + "? " + Char(34) + "node up: " + Char(34) + " + String(StzLen(" + Char(34) + "hello" + Char(34) + "))" + Char(10))
 
@@ -131,14 +133,15 @@ nWalked = vR[:walked]
 ? "================================================"
 ? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
 ? "================================================"
+BgClose()
 Shutdown($nFail)
 
 # --- helpers -----------------------------------------------------------------------------------------------------------
 
 # the node's grant at a start: the same paths the install granted
 func NodeGrant(tTag)
-    tW = SysGet("TEMP") + Char(92) + "stz_b2"
-    nG = StzEngineBoundaryNew("stz.b2.guard")
+    tW = $tBgWork
+    nG = StzEngineBoundaryNew($tBgName)
     StzEngineBoundaryOutput(nG, OutPath(tTag), OutPath(tTag))
     StzEngineBoundaryRead(nG, tW + Char(92) + "bin")
     StzEngineBoundaryRead(nG, tW + Char(92) + "node")
@@ -148,7 +151,7 @@ func NodeGrant(tTag)
 end
 
 func OutPath(tTag)
-    return SysGet("TEMP") + Char(92) + "stz_b2" + Char(92) + "runs" + Char(92) + tTag + ".txt"
+    return $tBgWork + Char(92) + "runs" + Char(92) + tTag + ".txt"
 end
 
 func Out(tTag)

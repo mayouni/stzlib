@@ -13,6 +13,8 @@
 //!   infinite processor time when the run starts;
 //! * rules_left refuses a relative path when it would walk it, where Zig's openDirAbsolute asserts, which stops the
 //!   host;
+//! * rules_left goes through a link to a folder and enters each real folder once. Zig follows links too, but ends its
+//!   walk without a word at the first that leads back or nowhere, and so answers 0 for a rule left after it;
 //! * the error texts are kept whole; Zig formats them into 256 bytes, which every text it writes fits (paths are
 //!   clipped to 200 bytes and names to 80 inside the texts, as here).
 

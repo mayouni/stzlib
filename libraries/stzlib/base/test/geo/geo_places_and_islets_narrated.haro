@@ -1,0 +1,65 @@
+# PLACES THROWN INSIDE REGIONS, AND NAMES BESIDE ISLANDS TOO SMALL TO HOLD THEM. Run from inside test/geo on haro.exe:
+#   STZ_ENGINE_DIR=<engine> haro geo_places_and_islets_narrated.haro
+#
+# Two answers of the map that no other guard asks for. SamplePointsInside gives the same places for the same seed, so a
+# picture drawn from a seed can be drawn again: the places are held here to six digits. And a number that does not fit
+# inside its island is written beside it, on empty paper: five islands of a few pixels are named, and none is dropped.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func GpiNear(pxA, pxB)
+	return Abs(Float(pxA) - Float(pxB)) < 0.000001f
+end
+
+func GpiSquare(pnX, pnY, pnSide, ptName)
+	tX2 = String(pnX + pnSide)
+	tY2 = String(pnY + pnSide)
+	tX1 = String(pnX)
+	tY1 = String(pnY)
+	return '{"type":"Feature","id":"' + ptName + '","properties":{"name":"' + ptName + '"},"geometry":{"type":"Polygon","coordinates":[[[' +
+		tX1 + ',' + tY1 + '],[' + tX2 + ',' + tY1 + '],[' + tX2 + ',' + tY2 + '],[' + tX1 + ',' + tY2 + '],[' + tX1 + ',' + tY1 + ']]]}}'
+end
+
+func GpiMap(pxSquares)
+	tJson = '{"type":"FeatureCollection","features":['
+	for i = 1 to Len(pxSquares)
+		if i > 1  tJson += ","  end
+		tJson += GpiSquare(pxSquares[i][1], pxSquares[i][2], pxSquares[i][3], pxSquares[i][4])
+	end
+	oFeatures = StzGeoFeaturesFromJson(tJson + ']}')
+	oProjection = new stzGeoProjection("Mercator")
+	oProjection.FitFeaturesIn(oFeatures, 40, 60, 640, 620, 10)
+	return StzGeoMap(oProjection, oFeatures)
+end
+
+Scenario("the same seed gives the same places")
+	oMap = GpiMap([ [ 0, 0, 4, "West" ], [ 6, 1, 3, "East" ] ])
+	xA = oMap.SamplePointsInside(40, 20260914)
+	xB = oMap.SamplePointsInside(40, 20260914)
+	Then("forty places are found", Len(xA), 80)
+	Then("a second call gives them again", @@(xA) = @@(xB), true)
+	Then("the first place is the one the seed has always given", GpiNear(xA[1], 0.44928) and GpiNear(xA[2], 3.84896), true)
+	Then("and so is the last", GpiNear(xA[79], 3.23136) and GpiNear(xA[80], 1.74208), true)
+	xCounts = oMap.CountPointsIn(xA)
+	Then("every place is in one of the two regions", xCounts[1] + xCounts[2], 40)
+EndScenario()
+
+Scenario("islands of a few pixels")
+	oMap = GpiMap([ [ 0, 0, 3, "Great Island" ], [ 6, 1, 0.09, "Little Saint Barnaby" ], [ 9, 4, 0.12, "Farther Skerry" ],
+		[ 5, 7, 0.07, "North Holm of Aldersay" ], [ 1, 8, 0.1, "Outer Tern Rocks" ], [ 12, 9, 0.08, "Gannet Stack" ] ])
+	oMap.SetPaper(20, 40, 700, 660)
+	oMap.SetKeyBox(740, 60, 980, 300)
+	oCanvas = new stzCanvas(1000, 700)
+	oFont = new stzFont("C:/Windows/Fonts/segoeui.ttf")
+	oMap.DrawLabelsOn(oCanvas, oFont, 13, "#1B2B44")
+	oMap.DrawKeyOn(oCanvas, oFont, 13, "#333333")
+	xReport = oMap.LabelReport()
+	Then("the great island carries its name", xReport[:named], 1)
+	Then("the five small ones carry a number each", xReport[:numbered], 5)
+	Then("no name is lost", xReport[:dropped], 0)
+	xBox = oMap.PaperBoxOf(2)
+	Then("a small island is narrower than its number", Float(xBox[3]) - Float(xBox[1]) < 7.0f, true)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

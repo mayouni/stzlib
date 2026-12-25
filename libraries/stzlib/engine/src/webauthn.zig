@@ -103,7 +103,7 @@ const Cbor = struct {
     }
 };
 
-/// A COSE_Key -> the JWK pieces we store. kty: 2 = EC2 (ES256), 3 = RSA.
+/// A COSE_Key -> the JWK pieces we store. kty: 2 = EC2 (ES256, ES384), 3 = RSA.
 const CoseKey = struct {
     kty: i64 = 0,
     a: []const u8 = &.{}, // EC x  | RSA n
@@ -181,8 +181,9 @@ fn parseAuthData(b: []const u8) ?AuthData {
     return ad;
 }
 
-/// ASN.1 DER {r,s} -> the raw 64-byte r||s the verifier wants.
-fn derToRaw(der: []const u8, out: *[64]u8) bool {
+/// ASN.1 DER {r,s} -> the raw r||s the verifier wants: 64 bytes on P-256, 96 on P-384.
+fn derToRaw(der: []const u8, out: []u8) bool {
+    const size = out.len / 2;
     if (der.len < 8 or der[0] != 0x30) return false;
     var i: usize = 1;
     if (der[i] & 0x80 != 0) i += (der[i] & 0x7f) + 1 else i += 1;
@@ -192,13 +193,13 @@ fn derToRaw(der: []const u8, out: *[64]u8) bool {
         if (i + 2 > der.len or der[i] != 0x02) return false;
         const l: usize = der[i + 1];
         i += 2;
-        if (i + l > der.len or l == 0 or l > 33) return false;
+        if (i + l > der.len or l == 0 or l > size + 1) return false;
         var v = der[i .. i + l];
         i += l;
         while (v.len > 0 and v[0] == 0) v = v[1..]; // strip DER's sign padding
-        if (v.len > 32) return false;
-        const base = half * 32;
-        @memcpy(out[base + (32 - v.len) .. base + 32], v);
+        if (v.len > size) return false;
+        const base = half * size;
+        @memcpy(out[base + (size - v.len) .. base + size], v);
     }
     return true;
 }
@@ -324,7 +325,18 @@ pub fn webauthn_verify(
     const signed = msg[0 .. auth.len + 32];
 
     const kty = kty_ptr[0..kty_len];
-    if (std.mem.eql(u8, kty, "EC")) {
+    if (std.mem.eql(u8, kty, "EC") and k1_len == 64) {
+        // a P-384 key (64 base64url characters a coordinate): ES384. The KEY says so.
+        var raw: [96]u8 = undefined;
+        if (sig.len == 96) {
+            @memcpy(&raw, sig[0..96]);
+        } else if (!derToRaw(sig, &raw)) {
+            return -1;
+        }
+        var e1: [128]u8 = undefined;
+        const s = b64e(&raw, &e1);
+        return crypto.crypto_verify_es384(signed.ptr, signed.len, s.ptr, s.len, k1_ptr, k1_len, k2_ptr, k2_len);
+    } else if (std.mem.eql(u8, kty, "EC")) {
         var raw: [64]u8 = undefined;
         if (sig.len == 64) {
             @memcpy(&raw, sig[0..64]); // already raw r||s
@@ -677,4 +689,18 @@ test "webauthn: DER signatures (what a real key emits) are accepted" {
     var back: [64]u8 = undefined;
     try std.testing.expect(derToRaw(der[0..70], &back));
     try std.testing.expectEqualSlices(u8, &raw, &back);
+}
+
+test "webauthn: a P-384 key (ES384), signed by OpenSSL, is accepted and nothing near it" {
+    const x = "4pi0Hql6RYeJxCoMFm5XZTF3D-PzM96ViuHdomjKqXw1yYMHADk4TwJie-DxGBbC";
+    const y = "0LxBzsGC94ryx1KrYrazyV5bomwrLjMNjqW22GmCvSwQdmZhJM7xqglaHvp-gmFC";
+    const auth = "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAABw";
+    const cd = "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWVdKaiIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3QifQ";
+    const sig = "MGQCMALECICFqnURQq6hnAQl-Hr1EOM0daVdY-bbjlAjVpf1_aLibhoOQUMTXPBungwKXwIwHD-k8OZIinDqcAfnh3M6VpIL_nNnT54lChk5kk6F6X6YCjHxIkA9M-CYcTNDDLSz";
+    try std.testing.expectEqual(@as(i32, 1), webauthn_verify(auth, auth.len, cd, cd.len, sig, sig.len, "EC", 2, x, x.len, y, y.len));
+    // the counter 8 in place of 7: the authenticator did not sign that
+    const other = "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAACA";
+    try std.testing.expectEqual(@as(i32, 0), webauthn_verify(other, other.len, cd, cd.len, sig, sig.len, "EC", 2, x, x.len, y, y.len));
+    // half of the signature is no signature
+    try std.testing.expectEqual(@as(i32, -1), webauthn_verify(auth, auth.len, cd, cd.len, sig, 60, "EC", 2, x, x.len, y, y.len));
 }

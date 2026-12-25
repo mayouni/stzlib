@@ -2,18 +2,23 @@
 #
 # A pack carries a signature over its digest, a run record one over its body; whoever receives them checks both with
 # a PUBLIC key and nothing else. The ledger's seal is an HMAC, where whoever can verify can also forge: this is the
-# other kind, ES256 (ECDSA on P-256 with SHA-256), from the engine's crypto module.
+# other kind: ES256 (ECDSA on P-256 with SHA-256) or ES384 (P-384 with SHA-384), from the engine's crypto module.
+#
+# THE KEY DECIDES WHICH, never the text or the signature: a P-256 number is 43 characters and a P-384 one 64, so every
+# call below takes both kinds. 256-bit curves are reported weak (December 2026): make new keys es384 where whoever
+# checks has an engine with it (RADAR-CRYPTOW50-01). What es256 signed stays checkable.
 #
 #   tPublic = StzSignNewKey("D:\keys\packs.key")       # the private half written for its owner alone; the public
 #                                                      # half beside it, packs.key.pub, and answered
 #   tSig    = StzSign(tDigest, "file:D:\keys\packs.key")      # or "env:PACK_SIGNING_KEY"
 #   ? StzVerify(tDigest, tSig, tPublic)                #--> 1
+#   tPublic = StzSignNewKeyOf("D:\keys\next.key", "es384")   # a P-384 key
 #   ? StzKeyId(tPublic)                                #--> es256:3f9a0c...  (16 hex), the name a record carries
 #
 # THE PRIVATE KEY IS NAMED, NEVER TYPED (PRINCIPAL-SECRETNAME-01): StzSign takes a REFERENCE -- "env:NAME", an
 # environment variable, or "file:PATH", a file -- and reads the key when it signs. Anything else is refused before
 # anything is read, and no refusal ever carries a key's value. The public key travels in the clear, written
-# es256:<x>.<y> -- the two coordinates as the engine writes them.
+# es256:<x>.<y> or es384:<x>.<y> -- the two coordinates as the engine writes them.
 #
 # What a valid signature proves: the holder of that private key signed exactly this text. It says nothing of whether
 # the text is right, and a key that leaks signs for whoever holds it -- rotation and revocation are the owner's.
@@ -21,14 +26,27 @@
 # Makes a new key: the private half written to tFile for its owner alone, the public half to tFile + ".pub".
 # -> the public key, "es256:<x>.<y>"
 func StzSignNewKey(tFile)
-    vK = StzSplit(StzEngineCryptoEs256KeyPair(""), "|")
+    return StzSignNewKeyOf(tFile, "es256")
+end
+
+# The same, of the kind named: "es256" or "es384".
+func StzSignNewKeyOf(tFile, tKind)
+    if tKind = "es256"
+        tTriple = StzEngineCryptoEs256KeyPair("")
+    elseif tKind = "es384"
+        StzNeedEs384()
+        tTriple = StzEngineCryptoEs384KeyPair("")
+    else
+        StzRaise("StzSignNewKey: a key is es256 or es384, not '" + tKind + "'.")
+    end
+    vK = StzSplit(tTriple, "|")
     if Len(vK) != 3
         StzRaise("StzSignNewKey: the engine made no key pair.")
     end
     if StzEngineFileWritePrivate(tFile, vK[1]) != 1
         StzRaise("StzSignNewKey: the private key could not be written to " + tFile + ".")
     end
-    tPublic = "es256:" + vK[2] + "." + vK[3]
+    tPublic = tKind + ":" + vK[2] + "." + vK[3]
     Write(tFile + ".pub", tPublic + Char(10))
     return tPublic
 end
@@ -36,33 +54,33 @@ end
 # Signs a text with the private key a reference names ("env:NAME" or "file:PATH"). -> the signature
 func StzSign(tText, tKeyRef)
     tD = StzSignKeyOf(tKeyRef)
-    tSig = StzEngineCryptoSignEs256(tText, tD)
+    tSig = StzSignWithKey(tText, tD)
     tD = ""
     if tSig = ""
-        StzRaise("StzSign: the key " + StzSignRefName(tKeyRef) + " did not sign (not an ES256 private key?).")
+        StzRaise("StzSign: the key " + StzSignRefName(tKeyRef) + " did not sign (not an ES256 or ES384 private key?).")
     end
     return tSig
 end
 
-# 1 when tSig is the signature of tText by the private half of tPublic ("es256:<x>.<y>"), else 0
+# 1 when tSig is the signature of tText by the private half of tPublic ("es256:<x>.<y>" or "es384:<x>.<y>"), else 0
 func StzVerify(tText, tSig, tPublic)
     vXY = StzSignPublicParts(tPublic)
     if Len(vXY) != 2
         return 0
     end
-    if StzEngineCryptoVerifyEs256(tText, tSig, vXY[1], vXY[2]) = 1
+    if StzVerifyWithKey(tText, tSig, vXY[1], vXY[2]) = 1
         return 1
     end
     return 0
 end
 
-# The name of a public key: "es256:" and the first 16 hex of the SHA-256 of its two coordinates. -> "" for no key
+# The name of a public key: its kind and the first 16 hex of the SHA-256 of its two coordinates. -> "" for no key
 func StzKeyId(tPublic)
     vXY = StzSignPublicParts(tPublic)
     if Len(vXY) != 2
         return ""
     end
-    return "es256:" + Left(Lower(StzEngineCryptoSha256(vXY[1] + "." + vXY[2])), 16)
+    return Left(tPublic, 6) + Left(Lower(StzEngineCryptoSha256(vXY[1] + "." + vXY[2])), 16)
 end
 
 # The public key written beside a private key file by StzSignNewKey.
@@ -71,6 +89,51 @@ func StzSignPublicOfFile(tFile)
         return ""
     end
     return Trim(StzReplace(StzReplace(Read(tFile + ".pub"), Char(13), ""), Char(10), ""))
+end
+
+# --- the two kinds, told apart by the key ----------------------------------------------------------------------------
+
+# Signs with a private key given as the engine writes it (base64url). -> the signature, "" when it is no such key.
+# For code that holds the key already; StzSign, which takes a reference, is the one to call.
+func StzSignWithKey(tText, tD)
+    if Len(tD) = 64
+        StzNeedEs384()
+        return StzEngineCryptoSignEs384(tText, tD)
+    end
+    return StzEngineCryptoSignEs256(tText, tD)
+end
+
+# Checks with a public key given as its two coordinates (base64url). -> 1 valid, 0 not, -1 no such key
+func StzVerifyWithKey(tText, tSig, tX, tY)
+    if Len(tX) = 64
+        StzNeedEs384()
+        return StzEngineCryptoVerifyEs384(tText, tSig, tX, tY)
+    end
+    return StzEngineCryptoVerifyEs256(tText, tSig, tX, tY)
+end
+
+$nStzEs384 = -1    # not asked yet; 1 the engine has the calls, 0 it was built before them
+
+# 1 when the engine at hand has ES384, else 0. Asked once, by a call on empty texts.
+func StzHasEs384
+    if $nStzEs384 = -1
+        try
+            $nStzEs384 = 0
+            if StzEngineCryptoVerifyEs384("", "", "", "") = -1
+                $nStzEs384 = 1
+            end
+        catch
+            $nStzEs384 = 0
+        end
+    end
+    return $nStzEs384
+end
+
+# an engine built before ES384 says so, in place of a call to a function that is not there
+func StzNeedEs384
+    if StzHasEs384() = 0
+        StzRaise("This engine has no ES384: build stz_crypto again, or use an es256 key.")
+    end
 end
 
 # --- internals -------------------------------------------------------------------------------------------------------
@@ -106,12 +169,13 @@ func StzSignRefName(tKeyRef)
     return "(not a reference)"
 end
 
-# [ x, y ] of "es256:<x>.<y>", [] for anything else
+# [ x, y ] of "es256:<x>.<y>" or "es384:<x>.<y>", [] for anything else
 func StzSignPublicParts(tPublic)
     if not IsString(tPublic)
         return []
     end
-    if Left(tPublic, 6) != "es256:"
+    tKind = Left(tPublic, 6)
+    if tKind != "es256:" and tKind != "es384:"
         return []
     end
     vP = StzSplit(Right(tPublic, Len(tPublic) - 6), ".")
@@ -119,6 +183,10 @@ func StzSignPublicParts(tPublic)
         return []
     end
     if vP[1] = "" or vP[2] = ""
+        return []
+    end
+    # the name and the key must agree, or the name would say what the check did not do
+    if (tKind = "es384:") != (Len(vP[1]) = 64)
         return []
     end
     return vP

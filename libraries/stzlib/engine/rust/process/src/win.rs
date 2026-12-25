@@ -4,7 +4,9 @@
 //! declared here by hand from the Windows API and is the only unsafe code of the group, each with what makes it sound.
 
 use crate::boundary::{MAX_CAPS, MAX_MSGS, Slot, clip, text};
+use std::collections::HashSet;
 use std::ffi::c_void;
+use std::path::PathBuf;
 use std::ptr::{addr_of_mut, null, null_mut};
 use std::sync::Mutex;
 use std::time::Instant;
@@ -955,46 +957,61 @@ pub fn rules_left(name: &[u8], path: &[u8], max: i64, last: &mut Vec<u8>, walked
         *last = text(&[b"the folder ", clip(path, 200), b" cannot be walked"]);
         return -1;
     };
-    // a pre-order walk, as std.fs.Dir.Walker: an entry, then the folder it is, before its siblings; each entry's path
-    // relative to the root (None when a name on the way is not UTF-8, which Zig's conversion would refuse)
-    let mut stack: Vec<(std::fs::ReadDir, Option<String>)> = vec![(rd, Some(String::new()))];
-    loop {
-        let Some((it, prefix)) = stack.last_mut() else {
-            break;
-        };
-        let entry = match it.next() {
-            None => {
-                stack.pop();
-                continue;
-            }
-            Some(Err(_)) => break,
-            Some(Ok(e)) => e,
+    // A pre-order walk, each entry's path relative to the root (None when a name on the way is not UTF-8). It follows a
+    // link to a folder, since what lies behind it is reached through this tree, and it enters each real folder once, so
+    // a link that leads back cannot hold it. A folder that cannot be opened is counted and passed over. Zig's walk ends
+    // without a word at the first link that leads back or nowhere, and answers 0 for a rule left after it.
+    let here = std::fs::canonicalize(&base).unwrap_or_else(|_| PathBuf::from(&base));
+    let mut entered: HashSet<PathBuf> = HashSet::from([here.clone()]);
+    let mut stack: Vec<(std::fs::ReadDir, Option<String>, PathBuf)> = vec![(rd, Some(String::new()), here)];
+    while let Some((it, prefix, real)) = stack.last_mut() {
+        let Some(Ok(entry)) = it.next() else {
+            stack.pop(); // its end, or the rest of it cannot be listed
+            continue;
         };
         let name = entry.file_name();
         let rel: Option<String> = match (prefix.as_ref(), name.to_str()) {
             (Some(pre), Some(n)) => Some(format!("{pre}{n}")),
             _ => None,
         };
-        // the walker opens a folder when it yields it; a folder it cannot open ends the walk
-        if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-            match std::fs::read_dir(entry.path()) {
-                Ok(sub) => stack.push((sub, rel.as_ref().map(|r| format!("{r}\\")))),
-                Err(_) => break,
-            }
+        let kind = entry.file_type().ok();
+        let is_link = kind.is_some_and(|t| t.is_symlink());
+        // the real folder this entry is, or leads to
+        let folder = if is_link {
+            std::fs::canonicalize(entry.path()).ok().filter(|p| p.is_dir())
+        } else {
+            kind.filter(|t| t.is_dir()).map(|_| real.join(&name))
+        };
+        let known = folder.as_ref().is_some_and(|f| entered.contains(f));
+        if known && !is_link {
+            continue; // a link led here before: it is counted, and all it holds
         }
         if max > 0 && *walked >= max {
             break;
         }
-        let Some(rel) = rel else {
-            continue;
-        };
-        let Some(p) = w(format!("{base}\\{rel}").as_bytes()) else {
-            continue;
-        };
-        *walked += 1;
-        if rule_mask(&p, own.ptr()).unwrap_or(0) != 0 {
-            left += 1;
+        if let Some(p) = rel.as_ref().and_then(|r| w(format!("{base}\\{r}").as_bytes())) {
+            *walked += 1;
+            if rule_mask(&p, own.ptr()).unwrap_or(0) != 0 {
+                left += 1;
+            }
         }
+        let Some(folder) = folder.filter(|_| !known) else {
+            continue;
+        };
+        // the list read above is the link's own; the folder it leads to has another
+        if is_link && let Some(p) = folder.to_str().and_then(|t| w(t.as_bytes())) {
+            if max > 0 && *walked >= max {
+                break;
+            }
+            *walked += 1;
+            if rule_mask(&p, own.ptr()).unwrap_or(0) != 0 {
+                left += 1;
+            }
+        }
+        if let Ok(sub) = std::fs::read_dir(entry.path()) {
+            stack.push((sub, rel.map(|r| format!("{r}\\")), folder.clone()));
+        }
+        entered.insert(folder);
     }
     left
 }

@@ -33,7 +33,7 @@ decimals(4)
 #      rate. It is the check that caught the real defect in this plane --
 #      see section 6 -- and no amount of looking at output would have.
 
-nOk = 0  nBad = 0  nSec = 0
+$nOk = 0  $nBad = 0  $nSec = 0
 
 # ---------------------------------------------------------------------
 sec("THE SEVEN, and what makes each a MECHANISM rather than a shape")
@@ -259,22 +259,22 @@ chk("...and every surviving point is one of the originals, in order. A " +
 
 ? ""
 ? "=========================================================="
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 ? "=========================================================="
 
 func chk pcWhat, pbOk
 	if pbOk
-		nOk++
+		$nOk++
 		? "  ok   " + pcWhat
 	else
-		nBad++
+		$nBad++
 		? "  FAIL " + pcWhat
 	ok
 
 func sec pcWhat
-	nSec++
+	$nSec++
 	? ""
-	? "-- " + nSec + ". " + pcWhat + " --"
+	? "-- " + $nSec + ". " + pcWhat + " --"
 
 func _PJoin paList
 	_o_ = ""

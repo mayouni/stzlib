@@ -39,9 +39,9 @@ $nStzGeoSkipped = 0
 # what "from the data" decided rather than infer it
 $nStzGeoLat0 = 0
 
-func StzGeoProjections()
-	return [ :EqualArea, :Equirectangular ]
-
+func StzGeoProjections
+	return [ :equalarea, :equirectangular ]
+end
 # LAMBERT CYLINDRICAL EQUAL-AREA, which is the honest default for a map
 # that colours areas: x = lon * cos(lat0), y = sin(lat). Every region's
 # drawn area is proportional to its true area, so a reader comparing two
@@ -59,11 +59,11 @@ func StzGeoProjections()
 # Every polygon drew, two pixels tall, and every name collided with the
 # next. A projection's two axes must share a unit or it is not a
 # projection, and no test of the numbers alone would have said so.
-func StzGeoProject(pnLon, pnLat, pcKind, pnLat0)
-	_k_ = StzLower(ring_trim("" + pcKind))
-	_r_ = 3.141592653589793 / 180
-	_cs_ = cos(pnLat0 * _r_)
-	if _cs_ = 0  _cs_ = 0.000001  ok
+func StzGeoProject(pnLon, pnLat, ptKind, pnLat0)
+	xK = StzLower(ring_trim(String(ptKind)))
+	xR = 3.141592653589793f / 180.0f
+	xCs = Cos(Float(pnLat0) * xR)
+	if StzNumbersAreEqual(xCs, 0)  xCs = 0.000001f  end
 	# AND NORTH IS UP, which cost a second picture to learn. Latitude grows
 	# northward and a screen's y grows DOWNWARD, so a projection that hands
 	# back a rising y draws every map upside down -- the first render of a
@@ -71,32 +71,32 @@ func StzGeoProject(pnLon, pnLat, pcKind, pnLat0)
 	# the top, correct in every area and unreadable as a map. The builder
 	# takes its points in the drawing's own axis, as the catalogue's
 	# hand-written map always did, so the flip belongs HERE and once.
-	if _k_ = "equirectangular"
-		return [ pnLon * _r_ * _cs_, -pnLat * _r_ ]
-	but _k_ = "equalarea"
-		return [ pnLon * _r_ * _cs_, -sin(pnLat * _r_) / _cs_ ]
-	ok
-	stzraise("StzGeoProject: '" + _k_ + "' is not a projection this file " +
+	if (IsString(xK) and xK = "equirectangular")
+		return [ Float(pnLon) * xR * Float(xCs), Float(-pnLat) * xR ]
+	elseif (IsString(xK) and xK = "equalarea")
+		return [ Float(pnLon) * xR * Float(xCs), Float(-Sin(Float(pnLat) * xR)) / Float(xCs) ]
+	end
+	StzRaise("StzGeoProject: '" + String(xK) + "' is not a projection this file " +
 		"knows -- equalarea or equirectangular.")
-
+end
 # EVERY POINT OF ONE RING, projected. The ring arrives as GeoJSON writes
 # it, [ [lon, lat], ... ], and leaves as the flat [ x1, y1, x2, y2, ... ]
 # the choropleth builder takes.
-func StzGeoProjectRing(paRing, pcKind, pnLat0)
-	_a_ = []
-	_n_ = len(paRing)
-	for _i_ = 1 to _n_
-		_p_ = paRing[_i_]
-		if NOT (isList(_p_) and len(_p_) >= 2)  loop  ok
-		_xy_ = StzGeoProject(_p_[1], _p_[2], pcKind, pnLat0)
-		_a_ + _xy_[1]
-		_a_ + _xy_[2]
-	next
-	return _a_
-
-func StzGeoRegionsFromJson(pcJson, pcNameKey, pcValueKey)
-	return StzGeoRegionsFromJsonXT(pcJson, pcNameKey, pcValueKey, :EqualArea, :Auto)
-
+func StzGeoProjectRing(pxRing, ptKind, pnLat0)
+	xA = []
+	nN = Len(pxRing)
+	for i = 1 to nN
+		xP = pxRing[i]
+		if not (IsList(xP) and Len(xP) >= 2)  loop  end
+		xXy = StzGeoProject(xP[1], xP[2], ptKind, pnLat0)
+		xA + xXy[1]
+		xA + xXy[2]
+	end
+	return xA
+end
+func StzGeoRegionsFromJson(pxJson, pxNameKey, pxValueKey)
+	return StzGeoRegionsFromJsonXT(pxJson, pxNameKey, pxValueKey, :equalarea, :auto)
+end
 # A GeoJSON FeatureCollection as the regions the choropleth draws:
 # [ [ name, value, [ x1, y1, ... ] ], ... ]. The name and the value are
 # read from the feature's own properties by the keys the caller names,
@@ -110,22 +110,22 @@ func StzGeoRegionsFromJson(pcJson, pcNameKey, pcValueKey)
 # through its own holes. A feature with no geometry, fewer than three
 # points, or no name is SKIPPED and counted, never guessed at: the count
 # comes back so a caller knows their map is short before they look at it.
-func StzGeoRegionsFromJsonXT(pcJson, pcNameKey, pcValueKey, pcKind, pnLat0)
-	_aOut_ = []
-	_nSkip_ = 0
-	if NOT (isString(pcJson) and len(ring_trim(pcJson)) > 0)
-		stzraise("StzGeoRegionsFromJson: give the GeoJSON text to read.")
-	ok
-	_aJ_ = JsonToList(pcJson)
-	if NOT isList(_aJ_)
-		stzraise("StzGeoRegionsFromJson: that is not JSON this reader could parse.")
-	ok
-	if NOT HasKey(_aJ_, :features)
-		stzraise("StzGeoRegionsFromJson: no 'features' -- this reader takes a " +
+func StzGeoRegionsFromJsonXT(pxJson, pxNameKey, pxValueKey, ptKind, pxLat0)
+	xOut = []
+	nSkip = 0
+	if not (IsString(pxJson) and Len(ring_trim(pxJson)) > 0)
+		StzRaise("StzGeoRegionsFromJson: give the GeoJSON text to read.")
+	end
+	xJ = JsonToList(pxJson)
+	if not IsList(xJ)
+		StzRaise("StzGeoRegionsFromJson: that is not JSON this reader could parse.")
+	end
+	if not StzIsTrue(HasKey(xJ, :features))
+		StzRaise("StzGeoRegionsFromJson: no 'features' -- this reader takes a " +
 			"GeoJSON FeatureCollection, which is what an export gives you.")
-	ok
-	_aF_ = _aJ_[:features]
-	_nF_ = len(_aF_)
+	end
+	xVF = xJ[:features]
+	nF = Len(xVF)
 
 	# THE STANDARD PARALLEL, FROM THE DATA unless the caller names one.
 	# A cylindrical equal-area map is area-true everywhere and shape-true
@@ -134,81 +134,82 @@ func StzGeoRegionsFromJsonXT(pcJson, pcNameKey, pcValueKey, pcKind, pnLat0)
 	# quantity it encodes and wrong in every shape a reader recognises.
 	# The data's own middle latitude is the answer a caller would have
 	# given, so it is what they get when they say nothing.
-	_nLat0_ = pnLat0
-	if NOT isNumber(_nLat0_)
+	xLat0 = pxLat0
+	if not IsNumber(xLat0)
 		# FROM THE FEATURES THAT WILL BE KEPT, not from every feature in the
 		# file. A feature this reader skips -- no name, no geometry, too few
 		# points -- draws nothing, and letting one drag the standard parallel
 		# distorts the map that IS drawn. The guard caught this: one nameless
 		# feature near the equator pulled a country at fifty north down to a
 		# parallel of twenty-six.
-		_nLo_ = 91  _nHi_ = -91
-		for _i_ = 1 to _nF_
-			_f0_ = _aF_[_i_]
-			if NOT (isList(_f0_) and HasKey(_f0_, :geometry) and HasKey(_f0_, :properties))  loop  ok
-			_p0_ = _f0_[:properties]
-			if NOT (isList(_p0_) and HasKey(_p0_, pcNameKey))  loop  ok
-			_r0_ = _GeoOuterRing(_f0_[:geometry])
-			if len(_r0_) < 3  loop  ok
-			for _j_ = 1 to len(_r0_)
-				_pt_ = _r0_[_j_]
-				if NOT (isList(_pt_) and len(_pt_) >= 2)  loop  ok
-				if _pt_[2] < _nLo_  _nLo_ = _pt_[2]  ok
-				if _pt_[2] > _nHi_  _nHi_ = _pt_[2]  ok
-			next
-		next
-		_nLat0_ = 0
-		if _nHi_ >= _nLo_  _nLat0_ = (_nLo_ + _nHi_) / 2  ok
-	ok
-	$nStzGeoLat0 = _nLat0_
+		nLo = 91  nHi = -91
+		for i = 1 to nF
+			xF0 = xVF[i]
+			if not (IsList(xF0) and StzIsTrue(HasKey(xF0, :geometry)) and StzIsTrue(HasKey(xF0, :properties)))  loop  end
+			xP0 = xF0[:properties]
+			if not (IsList(xP0) and StzIsTrue(HasKey(xP0, pxNameKey)))  loop  end
+			xR0 = _GeoOuterRing(xF0[:geometry])
+			if Len(xR0) < 3  loop  end
+			for j = 1 to Len(xR0)
+				xPt = xR0[j]
+				if not (IsList(xPt) and Len(xPt) >= 2)  loop  end
+				if Float(xPt[2]) < Float(nLo)  nLo = xPt[2]  end
+				if Float(xPt[2]) > Float(nHi)  nHi = xPt[2]  end
+			end
+		end
+		xLat0 = 0
+		if Float(nHi) >= Float(nLo)  xLat0 = (Float(nLo) + Float(nHi)) / 2.0f  end
+	end
+	$nStzGeoLat0 = xLat0
 
-	for _i_ = 1 to _nF_
-		_f_ = _aF_[_i_]
-		if NOT isList(_f_)  _nSkip_++  loop  ok
-		if NOT (HasKey(_f_, :geometry) and HasKey(_f_, :properties))  _nSkip_++  loop  ok
-		_p_ = _f_[:properties]
-		if NOT (isList(_p_) and HasKey(_p_, pcNameKey))  _nSkip_++  loop  ok
-		_cName_ = "" + _p_[pcNameKey]
-		_val_ = ""
-		if HasKey(_p_, pcValueKey)  _val_ = _p_[pcValueKey]  ok
-		_aRing_ = _GeoOuterRing(_f_[:geometry])
-		if len(_aRing_) < 3  _nSkip_++  loop  ok
-		_aXY_ = StzGeoProjectRing(_aRing_, pcKind, _nLat0_)
-		if len(_aXY_) < 6  _nSkip_++  loop  ok
-		_aOut_ + [ _cName_, _val_, _aXY_ ]
-	next
-	$nStzGeoSkipped = _nSkip_
-	return _aOut_
-
+	for i = 1 to nF
+		xF = xVF[i]
+		if not IsList(xF)  nSkip++  loop  end
+		if not (StzIsTrue(HasKey(xF, :geometry)) and StzIsTrue(HasKey(xF, :properties)))  nSkip++  loop  end
+		xP = xF[:properties]
+		if not (IsList(xP) and StzIsTrue(HasKey(xP, pxNameKey)))  nSkip++  loop  end
+		tName = String(xP[pxNameKey])
+		xVal = ""
+		if StzIsTrue(HasKey(xP, pxValueKey))  xVal = xP[pxValueKey]  end
+		xRing = _GeoOuterRing(xF[:geometry])
+		if Len(xRing) < 3  nSkip++  loop  end
+		xXY = StzGeoProjectRing(xRing, ptKind, xLat0)
+		if Len(xXY) < 6  nSkip++  loop  end
+		xOut + [ tName, xVal, xXY ]
+	end
+	$nStzGeoSkipped = nSkip
+	return xOut
+end
 # how many features the last read could not use -- a record that drops
 # counts what it dropped
-func StzGeoSkippedCount()
+func StzGeoSkippedCount
 	return $nStzGeoSkipped
-
-func StzGeoStandardParallel()
+end
+func StzGeoStandardParallel
 	return $nStzGeoLat0
-
-func _GeoOuterRing(paGeom)
-	if NOT (isList(paGeom) and HasKey(paGeom, :type) and HasKey(paGeom, :coordinates))
+end
+func _GeoOuterRing(pxGeom)
+	if not (IsList(pxGeom) and StzIsTrue(HasKey(pxGeom, :type)) and StzIsTrue(HasKey(pxGeom, :coordinates)))
 		return []
-	ok
-	_t_ = StzLower("" + paGeom[:type])
-	_c_ = paGeom[:coordinates]
-	if NOT isList(_c_)  return []  ok
-	if _t_ = "polygon"
-		if len(_c_) = 0  return []  ok
-		return _c_[1]
-	but _t_ = "multipolygon"
+	end
+	xT = StzLower(String(pxGeom[:type]))
+	xC = pxGeom[:coordinates]
+	if not IsList(xC)  return []  end
+	if (IsString(xT) and xT = "polygon")
+		if Len(xC) = 0  return []  end
+		return xC[1]
+	elseif (IsString(xT) and xT = "multipolygon")
 		# the LARGEST part, by point count -- a proxy for area that needs no
 		# arithmetic and picks the mainland over its islands every time a
 		# mainland is drawn in more detail, which is every time
-		_best_ = []
-		for _i_ = 1 to len(_c_)
-			_part_ = _c_[_i_]
-			if NOT (isList(_part_) and len(_part_) > 0)  loop  ok
-			_ring_ = _part_[1]
-			if isList(_ring_) and len(_ring_) > len(_best_)  _best_ = _ring_  ok
-		next
-		return _best_
-	ok
+		xBest = []
+		for i = 1 to Len(xC)
+			xPart = xC[i]
+			if not (IsList(xPart) and Len(xPart) > 0)  loop  end
+			xRing = xPart[1]
+			if IsList(xRing) and Len(xRing) > Len(xBest)  xBest = xRing  end
+		end
+		return xBest
+	end
 	return []
+end

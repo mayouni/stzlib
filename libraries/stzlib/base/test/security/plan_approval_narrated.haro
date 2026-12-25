@@ -24,7 +24,7 @@ StzEngineDirCreatePath($tRoot)
 StzCloseSecurityLedger()
 StzOpenSecurityLedger(500)
 
-$vAmina = StzSplit(StzEngineCryptoEs256KeyPair(""), "|")      # made here for the scenes: d, x, y
+$vAmina = StzSplit(StzEngineCryptoEs384KeyPair(""), "|")      # made here for the scenes: d, x, y
 $vOther = StzSplit(StzEngineCryptoEs256KeyPair(""), "|")
 $oDesk = new stzApprovalDesk($tRoot + "/used")
 $oDesk.RegisterApprover("Amina", $vAmina[2], $vAmina[3])
@@ -210,7 +210,7 @@ func ApPlan(tName)
 end
 
 func ApSign(tForm)
-    return StzEngineCryptoSignEs256(tForm, $vAmina[1])
+    return StzEngineCryptoSignEs384(tForm, $vAmina[1])
 end
 
 func ApGive(oPlan, tForm)

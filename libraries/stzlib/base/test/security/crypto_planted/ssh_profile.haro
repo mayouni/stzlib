@@ -1,0 +1,11 @@
+# Profile for the backup host. Do not add 3des-cbc or arcfour.
+tHost = "backup.example.com"
+nPort = 22
+
+aKex = [ "curve25519-sha256", "ecdh-sha2-nistp256" ]
+aKexOld = [ "diffie-hellman-group14-sha256" ]
+aHostKeys = [ "ssh-ed25519", "rsa-sha2-512" ]
+aCiphers = [ "chacha20-poly1305@openssh.com", "aes256-ctr" ]
+aMacs = [ "hmac-sha2-256", "hmac-sha1" ] # hmac-md5 refused
+
+? "Port #" + nPort

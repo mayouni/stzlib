@@ -1,0 +1,847 @@
+# crypto_inventory.haro -- which cryptography this code uses, where, and what changes each one (RADAR-CRYPTOW50-01).
+#
+# The mathematics of 256-bit elliptic curves is reported weak (December 2026) and a quantum computer breaks every
+# public-key method of before 2024. Moving off them needs a list first. This tool reads source files, finds every
+# algorithm used, and holds the result against a REGISTER, one line a person wrote for each use: what it is for, what
+# changes its algorithm, and what was decided. A use with no line stops the check, so a new one cannot arrive unseen.
+#
+#   run:      haro crypto_inventory.haro [--register <file>] [--cbom <file>] [--all] <file or folder> ...
+#             haro crypto_inventory.haro --planted <folder>      (planted files against their expected.txt)
+#   prints:   UNDECIDED <file> <algorithm> lines ...   a use the register has no line for
+#             STALE <register line>                    a line whose use is gone
+#             TASK <file> <algorithm> ...              a use whose decision opens with "move"
+#             then the counts: by class, what was read and what was PASSED OVER, and the agility figure
+#   --cbom    writes a CycloneDX 1.6 bill of materials (a CBOM); no date in it, so the same code gives the same file
+#   exits:    undecided uses + stale lines (253 at most); 254 when a given path could not be read
+#
+# The register: <file, or a start ending in *> | <algorithm or *> | <purpose> | <switch> | <decision>
+#   switch:   setting: <name>       a setting changes the algorithm
+#             negotiated: <by whom>  the two ends choose at the handshake
+#             standard: <name>       a published format fixes it
+#             code                   only a change of code does
+#             none                   the name is no use of it: a test, another meaning, a pattern that recognises it
+#   The AGILITY figure is the share of uses that a setting or a handshake changes (RADAR-PQAGILITY-01), among what the
+#   other side and the library offer; "none" lines are not in it. Public-key methods and TLS are also counted alone.
+#
+# Radar's five rules (RADAR-CRYPTOSCAN-01) are kept: what was passed over is printed beside what was read; every
+# algorithm of a line is reported; what was not looked at is said, and enters no figure; the planted files were written
+# by an author who had not seen this tool; the output is CycloneDX 1.6.
+#
+# It reads names, so it does not see a use that names no algorithm, one inside a compiled library, or a key's own type
+# read at run time. Comments are left out. Tests, documents and vendored libraries are passed over, and counted so.
+
+$tNL = Char(10)
+$vRules = []
+$vFound = []        # [path, algorithm, [lines]]
+$vRead = []         # [extension, files]
+$vPassed = []       # [extension, files]
+$vFolders = []      # [folder name, times]
+$nLines = 0
+$nSkipped = 0
+$vReg = []          # [path, algorithm, purpose, switch, decision, times met]
+$tRoot = ""
+
+func main
+    $vRules = Rules()
+    vPaths = []
+    tReg = ""
+    tCbom = ""
+    tNext = ""
+    bAll = false
+    nArgs = Len(sysargv)
+    for nI = 3 to nArgs
+        tA = sysargv[nI]
+        if tNext = "register"
+            tReg = tA
+            tNext = ""
+        elseif tNext = "cbom"
+            tCbom = tA
+            tNext = ""
+        elseif tNext = "planted"
+            Shutdown(Planted(SubStr(tA, Char(92), "/")))
+        elseif tA = "--register"
+            tNext = "register"
+        elseif tA = "--cbom"
+            tNext = "cbom"
+        elseif tA = "--planted"
+            tNext = "planted"
+        elseif tA = "--all"
+            bAll = true
+        else
+            vPaths + SubStr(tA, Char(92), "/")
+        end
+    end
+    nP = Len(vPaths)
+    if nP = 0
+        Out("usage: haro crypto_inventory.haro [--register <file>] [--cbom <file>] [--all] <file or folder> ... | --planted <folder>")
+        Shutdown(254)
+    end
+    if tReg != "" and not ReadRegister(tReg)
+        Shutdown(254)
+    end
+    for nI = 1 to nP
+        Walk(vPaths[nI], true)
+    end
+    nBad = Report(bAll, tReg != "")
+    if tCbom != ""
+        Write(tCbom, Cbom())
+        Out("bill of materials: " + tCbom)
+    end
+    if $nSkipped > 0
+        Shutdown(254)
+    end
+    if nBad > 253
+        nBad = 253
+    end
+    Shutdown(nBad)
+end
+
+func Out(tLine)
+    FWrite(stdout, tLine + $tNL)
+end
+
+# --- what is looked for --------------------------------------------------------------------------------------------------
+#
+# [algorithm, how, text]. how: low = anywhere, any case; word = any case, no letter or digit on either side; nodigit =
+# any case, no digit after; start = any case, no letter or digit before; exact = anywhere, this case; casestart = this
+# case, no letter or digit before; caseword = this case, no letter or digit on either side.
+func Rules
+    vR = []
+    vR = AddRules(vR, "P-256", "low", "secp256r1 prime256v1 ecdsap256 ecdsa256 nistp256")
+    vR = AddRules(vR, "P-256", "word", "p-256 p256 p_256 es256")
+    vR = AddRules(vR, "P-256", "exact", "Es256 P256")
+    vR = AddRules(vR, "P-384", "low", "secp384r1 ecdsap384 ecdsa384 nistp384")
+    vR = AddRules(vR, "P-384", "word", "p-384 p384 p_384 es384")
+    vR = AddRules(vR, "P-384", "exact", "Es384 P384")
+    vR = AddRules(vR, "P-521", "low", "secp521r1 ecdsap521 nistp521")
+    vR = AddRules(vR, "P-521", "word", "p-521 p521 p_521 es512")
+    vR = AddRules(vR, "P-521", "exact", "Es512 P521")
+    vR = AddRules(vR, "other curve", "low", "secp256k1 brainpool secp192r1 secp224r1")
+    vR = AddRules(vR, "other curve", "word", "x448 ed448")
+    vR = AddRules(vR, "X25519", "low", "x25519 curve25519")
+    vR = AddRules(vR, "Ed25519", "low", "ed25519")
+    vR = AddRules(vR, "Ed25519", "word", "eddsa")
+    vR = AddRules(vR, "RSA", "word", "rsa rs256 rs384 rs512 ps256 ps384 ps512")
+    vR = AddRules(vR, "RSA", "exact", "Rsa Rs256 Ps256")
+    vR = AddRules(vR, "RSA", "casestart", "RSA")
+    vR = AddRules(vR, "DH", "low", "ffdhe diffiehellman diffie-hellman diffie_hellman")
+    vR = AddRules(vR, "DH", "caseword", "DH DHE")
+    vR = AddRules(vR, "DSA", "word", "dsa")
+    vR = AddRules(vR, "ML-KEM", "low", "ml-kem ml_kem mlkem kyber")
+    vR = AddRules(vR, "ML-DSA", "low", "ml-dsa ml_dsa mldsa dilithium")
+    vR = AddRules(vR, "SLH-DSA", "low", "slh-dsa slh_dsa slhdsa sphincs")
+    vR = AddRules(vR, "MD5", "start", "md5")
+    vR = AddRules(vR, "MD5", "exact", "Md5 MD5")
+    vR = AddRules(vR, "SHA-1", "nodigit", "sha1 sha-1 sha_1")
+    vR = AddRules(vR, "SHA-2", "low", "sha224 sha256 sha384 sha512 sha-224 sha-256 sha-384 sha-512 sha_224 sha_256 sha_384 sha_512")
+    vR = AddRules(vR, "SHA-2", "word", "sha2")
+    vR = AddRules(vR, "SHA-3", "nodigit", "sha3 sha-3 keccak")
+    vR = AddRules(vR, "SHA-3", "low", "shake128 shake256")
+    vR = AddRules(vR, "BLAKE", "low", "blake2 blake3")
+    vR = AddRules(vR, "DES", "low", "des_ede desede tripledes triple_des des-cbc des-ede")
+    vR = AddRules(vR, "DES", "word", "3des des3")
+    vR = AddRules(vR, "DES", "caseword", "DES")
+    vR = AddRules(vR, "RC4", "word", "rc4 arc4")
+    vR = AddRules(vR, "RC4", "low", "arcfour")
+    vR = AddRules(vR, "AES", "word", "aes aes128 aes192 aes256 aesgcm")
+    vR = AddRules(vR, "AES", "exact", "Aes")
+    vR = AddRules(vR, "AES", "casestart", "AES")
+    vR = AddRules(vR, "ChaCha20", "low", "chacha")
+    vR = AddRules(vR, "HMAC", "low", "hmac")
+    vR = AddRules(vR, "HMAC", "word", "hs256 hs384 hs512")
+    vR = AddRules(vR, "PBKDF2", "low", "pbkdf2")
+    vR = AddRules(vR, "Argon2", "low", "argon2")
+    vR = AddRules(vR, "scrypt", "start", "scrypt")
+    vR = AddRules(vR, "scrypt", "exact", "Scrypt")
+    vR = AddRules(vR, "bcrypt", "casestart", "bcrypt")
+    vR = AddRules(vR, "bcrypt", "exact", "BCrypt.")
+    vR = AddRules(vR, "HKDF", "low", "hkdf")
+    vR = AddRules(vR, "TLS", "low", "mbedtls_ssl_conf ssl_ctx_new ssl_ctx_set sslcontext ssl_context ssl.create_default createsecurecontext tls.connect tls.createserver https.createserver rustls curlopt_ssl tls_client_method tls_server_method tls_method tlsv1 tls1_2 tls1_3 native_tls tlsconnector tlsacceptor crypto.tls")
+    vR = AddRules(vR, "TLS", "exact", "Schannel SCHANNEL")
+    return vR
+end
+
+func AddRules(vR, tAlgo, tHow, tWords)
+    vW = Str2List(SubStr(tWords, " ", $tNL))
+    nW = Len(vW)
+    for nI = 1 to nW
+        vR + [tAlgo, tHow, vW[nI], Lower(vW[nI])]
+    end
+    return vR
+end
+
+func ClassOf(tAlgo)
+    switch tAlgo
+        case "MD5" return "weak now"
+        case "SHA-1" return "weak now"
+        case "DES" return "weak now"
+        case "RC4" return "weak now"
+        case "P-256" return "256-bit curve"
+        case "X25519" return "256-bit curve"
+        case "Ed25519" return "256-bit curve"
+        case "other curve" return "256-bit curve"
+        case "RSA" return "public key, before quantum"
+        case "P-384" return "public key, before quantum"
+        case "P-521" return "public key, before quantum"
+        case "DH" return "public key, before quantum"
+        case "DSA" return "public key, before quantum"
+        case "TLS" return "negotiated"
+        case "ML-KEM" return "quantum safe public key"
+        case "ML-DSA" return "quantum safe public key"
+        case "SLH-DSA" return "quantum safe public key"
+    end
+    return "no public key"
+end
+
+func Classes
+    return ["weak now", "256-bit curve", "public key, before quantum", "negotiated", "quantum safe public key", "no public key"]
+end
+
+# --- reading ------------------------------------------------------------------------------------------------------------
+
+# "#", "//" or "both" for a file type that is code; "" for one that is passed over
+func CommentOf(tExt)
+    switch tExt
+        case "haro" return "#"
+        case "py" return "#"
+        case "sh" return "#"
+        case "ps1" return "#"
+        case "ring" return "both"
+        case "zig" return "//"
+        case "rs" return "//"
+        case "c" return "//"
+        case "cc" return "//"
+        case "cpp" return "//"
+        case "h" return "//"
+        case "hpp" return "//"
+        case "js" return "//"
+        case "mjs" return "//"
+        case "ts" return "//"
+        case "go" return "//"
+        case "java" return "//"
+        case "cs" return "//"
+    end
+    return ""
+end
+
+func PassedFolder(tName)
+    tL = Lower(tName)
+    for tF in [".git", ".zig-cache", "zig-out", "node_modules", "target", "worktrees", "vendor", "test", "tests", "doc", "docs", "archive", "__pycache__", "guard"]
+        if tL = tF
+            return true
+        end
+    end
+    return false
+end
+
+func Tally(vT, tKey)
+    nT = Len(vT)
+    for nI = 1 to nT
+        if vT[nI][1] = tKey
+            vT[nI][2] = vT[nI][2] + 1
+            return vT
+        end
+    end
+    vT + [tKey, 1]
+    return vT
+end
+
+func Walk(tPath, bGiven)
+    if DirExists(tPath)
+        vIn = Dir(tPath)
+        vNames = []
+        nIn = Len(vIn)
+        for nI = 1 to nIn
+            vNames + vIn[nI][1]
+        end
+        # one order on every machine, so two bills of materials can be compared
+        vNames = Sort(vNames)
+        for nI = 1 to nIn
+            tFull = tPath + "/" + vNames[nI]
+            if DirExists(tFull) and PassedFolder(vNames[nI])
+                $vFolders = Tally($vFolders, Lower(vNames[nI]))
+            else
+                Walk(tFull, false)
+            end
+        end
+        return
+    end
+    if not FExists(tPath)
+        Out("SKIP " + tPath + " (no such file, or it could not be read)")
+        $nSkipped = $nSkipped + 1
+        return
+    end
+    tExt = ExtOf(tPath)
+    tCom = CommentOf(tExt)
+    if Right(tPath, 21) = "crypto_inventory.haro"
+        # this tool's own list of names is no use of them
+        $vPassed = Tally($vPassed, "crypto_inventory.haro")
+        return
+    end
+    if tCom = ""
+        $vPassed = Tally($vPassed, tExt)
+        if bGiven
+            Out("SKIP " + tPath + " (." + tExt + " is not a code file this tool reads)")
+            $nSkipped = $nSkipped + 1
+        end
+        return
+    end
+    $vRead = Tally($vRead, tExt)
+    vUses = UsesIn(Read(tPath), tExt)
+    nU = Len(vUses)
+    for nI = 1 to nU
+        $vFound + [tPath, vUses[nI][1], vUses[nI][2]]
+    end
+end
+
+func ExtOf(tPath)
+    nL = Len(tPath)
+    for nI = nL to 1 step -1
+        if tPath[nI] = "."
+            return Lower(SubStr(tPath, nI + 1, nL - nI))
+        end
+        if tPath[nI] = "/"
+            return "(none)"
+        end
+    end
+    return "(none)"
+end
+
+# -> [[algorithm, [lines]], ...] in the order of the rules
+func UsesIn(tText, tExt)
+    tText = SubStr(tText, Char(13), "")
+    vL = Str2List(tText)
+    $nLines = $nLines + Len(vL)
+    # the whole file first: most files hold none of the words, and a line is only looked at for words its file has
+    tLow = Lower(tText)
+    vHere = []
+    nR = Len($vRules)
+    for nI = 1 to nR
+        if SubStr(tLow, $vRules[nI][4]) > 0
+            vHere + $vRules[nI]
+        end
+    end
+    nH = Len(vHere)
+    if nH = 0
+        return []
+    end
+    vUses = []
+    bBlock = false
+    nL = Len(vL)
+    for nI = 1 to nL
+        tLine = vL[nI]
+        bLook = bBlock
+        if not bLook
+            tLL = Lower(tLine)
+            bLook = SubStr(tLine, "/*") > 0
+            nJ = 1
+            while nJ <= nH and not bLook
+                bLook = SubStr(tLL, vHere[nJ][4]) > 0
+                nJ = nJ + 1
+            end
+        end
+        if bLook
+            vC = CodeOf(tLine, tExt, bBlock)
+            bBlock = vC[2]
+            for nJ = 1 to nH
+                if Uses(vC[1], vHere[nJ])
+                    vUses = AddUse(vUses, vHere[nJ][1], nI)
+                end
+            end
+        end
+    end
+    return vUses
+end
+
+func AddUse(vUses, tAlgo, nLine)
+    nU = Len(vUses)
+    for nI = 1 to nU
+        if vUses[nI][1] = tAlgo
+            nK = Len(vUses[nI][2])
+            if vUses[nI][2][nK] != nLine
+                vUses[nI][2] + nLine
+            end
+            return vUses
+        end
+    end
+    vUses + [tAlgo, [nLine]]
+    return vUses
+end
+
+# the line without its comments; -> [code, still inside a /* block]
+func CodeOf(tLine, tExt, bBlock)
+    tCom = CommentOf(tExt)
+    bSlash = tCom != "#"
+    bHash = tCom != "//"
+    # a quote opened by ' is a text in these; in C, Zig and Rust it is one character, or a lifetime
+    bSingle = tExt = "py" or tExt = "js" or tExt = "mjs" or tExt = "ts" or tExt = "ring" or tExt = "sh" or tExt = "ps1"
+    bEscape = tExt != "haro" and tExt != "ring" and tExt != "ps1"
+    tOut = ""
+    tQuote = ""
+    nL = Len(tLine)
+    # a line of a Zig multi-line text opens with two backslashes and is text to its end
+    if tExt = "zig" and Left(Trim(tLine), 2) = Char(92) + Char(92)
+        return [tLine, false]
+    end
+    nI = 1
+    while nI <= nL
+        tC = tLine[nI]
+        tN = ""
+        if nI < nL
+            tN = tLine[nI + 1]
+        end
+        if bBlock
+            if tC = "*" and tN = "/"
+                bBlock = false
+                nI = nI + 1
+                tOut = tOut + " "
+            end
+        elseif tQuote != ""
+            tOut = tOut + tC
+            if tC = Char(92) and bEscape and tN != ""
+                tOut = tOut + tN
+                nI = nI + 1
+            elseif tC = tQuote
+                tQuote = ""
+            end
+        elseif bSlash and tC = "/" and tN = "/"
+            return [tOut, false]
+        elseif bSlash and tC = "/" and tN = "*"
+            bBlock = true
+            nI = nI + 1
+        elseif bHash and tC = "#"
+            return [tOut, false]
+        else
+            tOut = tOut + tC
+            if tC = Char(34) or tC = Char(96) and (tExt = "js" or tExt = "ts" or tExt = "mjs" or tExt = "ring")
+                tQuote = tC
+            elseif tC = "'"
+                if bSingle
+                    tQuote = tC
+                elseif tN = Char(34)
+                    # the character '"' opens no text
+                    tOut = tOut + tN
+                    nI = nI + 1
+                end
+            end
+        end
+        nI = nI + 1
+    end
+    return [tOut, bBlock]
+end
+
+func Uses(tCode, vRule)
+    tHow = vRule[2]
+    bCase = tHow = "exact" or tHow = "casestart" or tHow = "caseword"
+    tIn = tCode
+    tWord = vRule[3]
+    if not bCase
+        tIn = Lower(tCode)
+        tWord = vRule[4]
+    end
+    nW = Len(tWord)
+    nFrom = 1
+    nIn = Len(tIn)
+    while true
+        nAt = FindFrom(tIn, tWord, nFrom)
+        if nAt = 0
+            return false
+        end
+        tB = ""
+        if nAt > 1
+            tB = tIn[nAt - 1]
+        end
+        tA = ""
+        if nAt + nW <= nIn
+            tA = tIn[nAt + nW]
+        end
+        bOk = true
+        if tHow = "word" or tHow = "caseword"
+            bOk = not IsAlnum(tB) and not IsAlnum(tA)
+        elseif tHow = "nodigit"
+            bOk = not IsDigitChar(tA)
+        elseif tHow = "start" or tHow = "casestart"
+            bOk = not IsAlnum(tB)
+        end
+        if bOk and not Mistaken(vRule[1], tIn, nAt, tA)
+            return true
+        end
+        nFrom = nAt + 1
+    end
+    return false
+end
+
+# a name inside another algorithm's name, or a library of the same name
+func Mistaken(tAlgo, tIn, nAt, tAfter)
+    if tAlgo = "DSA" and nAt > 3
+        tP = Lower(SubStr(tIn, nAt - 3, 3))
+        return tP = "ml-" or tP = "ml_" or tP = "lh-" or tP = "lh_"
+    end
+    if tAlgo = "bcrypt"
+        # bcrypt.dll is Windows' whole cryptographic library, not the password hash
+        tL = Lower(tIn)
+        return SubStr(tL, "bcrypt.dll") > 0 or SubStr(tL, "bcrypt.lib") > 0 or SubStr(tL, "linksystemlibrary") > 0 or SubStr(tL, "link(") > 0
+    end
+    return false
+end
+
+func IsAlnum(tC)
+    if tC = ""
+        return false
+    end
+    nC = Ascii(tC)
+    return nC >= 48 and nC <= 57 or nC >= 65 and nC <= 90 or nC >= 97 and nC <= 122
+end
+
+func IsDigitChar(tC)
+    if tC = ""
+        return false
+    end
+    return Ascii(tC) >= 48 and Ascii(tC) <= 57
+end
+
+func FindFrom(tText, tWord, nFrom)
+    if nFrom = 1
+        return SubStr(tText, tWord)
+    end
+    nL = Len(tText)
+    if nFrom > nL
+        return 0
+    end
+    nAt = SubStr(SubStr(tText, nFrom, nL - nFrom + 1), tWord)
+    if nAt = 0
+        return 0
+    end
+    return nAt + nFrom - 1
+end
+
+# --- the register -------------------------------------------------------------------------------------------------------
+
+func ReadRegister(tFile)
+    if not FExists(tFile)
+        Out("SKIP " + tFile + " (the register could not be read)")
+        return false
+    end
+    vL = Str2List(SubStr(Read(tFile), Char(13), ""))
+    nL = Len(vL)
+    for nI = 1 to nL
+        tL = Trim(vL[nI])
+        if Left(tL, 5) = "root:"
+            $tRoot = Trim(SubStr(tL, 6, Len(tL) - 5))
+        elseif tL != "" and tL[1] != "#"
+            vC = Str2List(SubStr(tL, "|", $tNL))
+            if Len(vC) != 5
+                Out("SKIP " + tFile + ":" + String(nI) + " (a register line has five parts)")
+                return false
+            end
+            for nJ = 1 to 5
+                vC[nJ] = Trim(vC[nJ])
+            end
+            if not GoodSwitch(vC[4])
+                Out("SKIP " + tFile + ":" + String(nI) + " (the switch is setting:, negotiated:, standard:, code or none)")
+                return false
+            end
+            vC + 0
+            $vReg + vC
+        end
+    end
+    return true
+end
+
+func GoodSwitch(tS)
+    return tS = "code" or tS = "none" or Left(tS, 8) = "setting:" or Left(tS, 11) = "negotiated:" or Left(tS, 9) = "standard:"
+end
+
+# a path as the register writes it: from the root folder's name on
+func Short(tPath)
+    if $tRoot != ""
+        nAt = SubStr(tPath, "/" + $tRoot + "/")
+        if nAt > 0
+            nS = nAt + Len($tRoot) + 2
+            return SubStr(tPath, nS, Len(tPath) - nS + 1)
+        end
+    end
+    return tPath
+end
+
+# the first line that covers the use, or 0
+func RegisterLine(tPath, tAlgo)
+    tP = Short(tPath)
+    nR = Len($vReg)
+    for nI = 1 to nR
+        if $vReg[nI][2] = "*" or $vReg[nI][2] = tAlgo
+            tW = $vReg[nI][1]
+            nW = Len(tW)
+            if tW = tP or tW[nW] = "*" and Left(tP, nW - 1) = Left(tW, nW - 1)
+                return nI
+            end
+        end
+    end
+    return 0
+end
+
+# --- the report ---------------------------------------------------------------------------------------------------------
+
+func Report(bAll, bReg)
+    nU = Len($vFound)
+    nUndecided = 0
+    nTasks = 0
+    nSwitch = 0
+    nFixed = 0
+    nCode = 0
+    nNone = 0
+    vPublic = [0, 0]
+    vClasses = Classes()
+    nK = Len(vClasses)
+    vCount = []
+    for nKk = 1 to nK
+        nIn = 0
+        for nI = 1 to nU
+            if ClassOf($vFound[nI][2]) = vClasses[nKk]
+                nIn = nIn + 1
+                tWhere = Short($vFound[nI][1]) + "  " + $vFound[nI][2] + "  lines " + LinesOf($vFound[nI][3])
+                nR = 0
+                if bReg
+                    nR = RegisterLine($vFound[nI][1], $vFound[nI][2])
+                end
+                if nR = 0
+                    nUndecided = nUndecided + 1
+                    if bReg or bAll
+                        Out("UNDECIDED  " + tWhere + "  (" + vClasses[nKk] + ")")
+                    end
+                else
+                    $vReg[nR][6] = $vReg[nR][6] + 1
+                    tS = $vReg[nR][4]
+                    bPublic = nKk > 1 and nKk < nK
+                    if tS != "none" and bPublic
+                        vPublic[2] = vPublic[2] + 1
+                    end
+                    if tS = "code"
+                        nCode = nCode + 1
+                    elseif tS = "none"
+                        nNone = nNone + 1
+                    elseif Left(tS, 9) = "standard:"
+                        nFixed = nFixed + 1
+                    else
+                        nSwitch = nSwitch + 1
+                        if bPublic
+                            vPublic[1] = vPublic[1] + 1
+                        end
+                    end
+                    if Left($vReg[nR][5], 4) = "move"
+                        nTasks = nTasks + 1
+                        Out("TASK  " + tWhere + "  " + $vReg[nR][3] + "; " + $vReg[nR][5] + "  [" + tS + "]")
+                    elseif bAll
+                        Out("use   " + tWhere + "  " + $vReg[nR][3] + "; " + $vReg[nR][5] + "  [" + tS + "]")
+                    end
+                end
+            end
+        end
+        vCount + nIn
+    end
+    nStale = 0
+    nR = Len($vReg)
+    for nI = 1 to nR
+        if $vReg[nI][6] = 0
+            nStale = nStale + 1
+            Out("STALE  " + $vReg[nI][1] + " | " + $vReg[nI][2] + "  (no such use any more)")
+        end
+    end
+    Out("")
+    Out("uses (one algorithm in one file is one use): " + String(nU))
+    for nKk = 1 to nK
+        Out("  " + vClasses[nKk] + ": " + String(vCount[nKk]))
+    end
+    Out("read: " + TallyText($vRead) + "; " + String($nLines) + " lines")
+    Out("passed over, not assessed: files " + TallyText($vPassed) + "; folders " + TallyText($vFolders))
+    if bReg
+        Out("agility: " + String(nSwitch) + " of " + String(nSwitch + nCode + nFixed) + " uses change by a setting or a handshake; " + String(nCode) + " need code; " + String(nFixed) + " are fixed by a standard; " + String(nNone) + " are no use")
+        Out("  public-key methods and TLS alone: " + String(vPublic[1]) + " of " + String(vPublic[2]))
+        Out("tasks " + String(nTasks) + ", undecided " + String(nUndecided) + ", stale " + String(nStale) + ", paths skipped " + String($nSkipped))
+        return nUndecided + nStale
+    end
+    return 0
+end
+
+func TallyText(vT)
+    nT = Len(vT)
+    if nT = 0
+        return "none"
+    end
+    tO = ""
+    for nI = 1 to nT
+        if nI > 1
+            tO = tO + ", "
+        end
+        tO = tO + vT[nI][1] + " " + String(vT[nI][2])
+    end
+    return tO
+end
+
+func LinesOf(vN)
+    tO = ""
+    nN = Len(vN)
+    for nI = 1 to nN
+        if nI > 1
+            tO = tO + ","
+        end
+        tO = tO + String(vN[nI])
+    end
+    return tO
+end
+
+# --- the bill of materials ----------------------------------------------------------------------------------------------
+
+func Primitive(tAlgo)
+    switch tAlgo
+        case "RSA" return "signature"
+        case "P-256" return "signature"
+        case "P-384" return "signature"
+        case "P-521" return "signature"
+        case "Ed25519" return "signature"
+        case "DSA" return "signature"
+        case "ML-DSA" return "signature"
+        case "SLH-DSA" return "signature"
+        case "X25519" return "key-agree"
+        case "DH" return "key-agree"
+        case "ML-KEM" return "kem"
+        case "HMAC" return "mac"
+        case "AES" return "block-cipher"
+        case "DES" return "block-cipher"
+        case "RC4" return "stream-cipher"
+        case "ChaCha20" return "stream-cipher"
+        case "PBKDF2" return "kdf"
+        case "Argon2" return "kdf"
+        case "scrypt" return "kdf"
+        case "bcrypt" return "kdf"
+        case "HKDF" return "kdf"
+        case "other curve" return "unknown"
+    end
+    return "hash"
+end
+
+func Cbom
+    # a name the register calls no use is no material
+    vKeep = []
+    nU = Len($vFound)
+    for nI = 1 to nU
+        nR = RegisterLine($vFound[nI][1], $vFound[nI][2])
+        bUse = nR = 0
+        if nR > 0
+            bUse = $vReg[nR][4] != "none"
+        end
+        if bUse
+            vKeep + $vFound[nI]
+        end
+    end
+    $vFound = vKeep
+    tQ = Char(34)
+    vNames = []
+    nU = Len($vFound)
+    nR = Len($vRules)
+    for nI = 1 to nR
+        if Find(vNames, $vRules[nI][1]) = 0
+            for nJ = 1 to nU
+                if $vFound[nJ][2] = $vRules[nI][1]
+                    vNames + $vRules[nI][1]
+                    exit
+                end
+            end
+        end
+    end
+    tO = "{" + $tNL + "  " + Pair("bomFormat", "CycloneDX") + "," + $tNL + "  " + Pair("specVersion", "1.6") + "," + $tNL +
+         "  " + tQ + "version" + tQ + ": 1," + $tNL + "  " + tQ + "components" + tQ + ": [" + $tNL
+    nN = Len(vNames)
+    for nI = 1 to nN
+        tO = tO + "    {" + Pair("type", "cryptographic-asset") + ", " + Pair("bom-ref", "crypto/" + SubStr(Lower(vNames[nI]), " ", "-")) + ", " + Pair("name", vNames[nI]) + "," + $tNL
+        if vNames[nI] = "TLS"
+            tO = tO + "     " + tQ + "cryptoProperties" + tQ + ": {" + Pair("assetType", "protocol") + ", " + tQ + "protocolProperties" + tQ + ": {" + Pair("type", "tls") + "}}," + $tNL
+        else
+            tO = tO + "     " + tQ + "cryptoProperties" + tQ + ": {" + Pair("assetType", "algorithm") + ", " + tQ + "algorithmProperties" + tQ + ": {" + Pair("primitive", Primitive(vNames[nI])) + "}}," + $tNL
+        end
+        tO = tO + "     " + tQ + "properties" + tQ + ": [{" + Pair("name", "softanza:class") + ", " + Pair("value", ClassOf(vNames[nI])) + "}]," + $tNL
+        tO = tO + "     " + tQ + "evidence" + tQ + ": {" + tQ + "occurrences" + tQ + ": ["
+        bFirst = true
+        for nJ = 1 to nU
+            if $vFound[nJ][2] = vNames[nI]
+                nK = Len($vFound[nJ][3])
+                for nKk = 1 to nK
+                    if not bFirst
+                        tO = tO + ","
+                    end
+                    bFirst = false
+                    tO = tO + $tNL + "       {" + Pair("location", Short($vFound[nJ][1])) + ", " + tQ + "line" + tQ + ": " + String($vFound[nJ][3][nKk]) + "}"
+                end
+            end
+        end
+        tO = tO + "]}}"
+        if nI < nN
+            tO = tO + ","
+        end
+        tO = tO + $tNL
+    end
+    return tO + "  ]" + $tNL + "}" + $tNL
+end
+
+func Pair(tName, tValue)
+    tQ = Char(34)
+    tV = SubStr(SubStr(tValue, Char(92), Char(92) + Char(92)), tQ, Char(92) + tQ)
+    return tQ + tName + tQ + ": " + tQ + tV + tQ
+end
+
+# --- the planted files --------------------------------------------------------------------------------------------------
+
+# every row of expected.txt against what is found, both ways; -> the differences
+func Planted(tFolder)
+    if not FExists(tFolder + "/expected.txt")
+        Out("SKIP " + tFolder + "/expected.txt (not there)")
+        return 254
+    end
+    vL = Str2List(SubStr(Read(tFolder + "/expected.txt"), Char(13), ""))
+    vWant = []
+    vFiles = []
+    nL = Len(vL)
+    for nI = 1 to nL
+        tL = Trim(vL[nI])
+        if tL != "" and tL[1] != "#"
+            vC = Str2List(SubStr(tL, "|", $tNL))
+            tF = Trim(vC[1])
+            if Find(vFiles, tF) = 0
+                vFiles + tF
+            end
+            if Trim(vC[2]) != "nothing"
+                vWant + (tF + " | " + Trim(vC[2]) + " | " + SubStr(vC[3], " ", ""))
+            end
+        end
+    end
+    vGot = []
+    nF = Len(vFiles)
+    for nI = 1 to nF
+        if not FExists(tFolder + "/" + vFiles[nI])
+            Out("SKIP " + vFiles[nI] + " (not there)")
+            return 254
+        end
+        vU = UsesIn(Read(tFolder + "/" + vFiles[nI]), ExtOf(vFiles[nI]))
+        nU = Len(vU)
+        for nJ = 1 to nU
+            vGot + (vFiles[nI] + " | " + vU[nJ][1] + " | " + LinesOf(vU[nJ][2]))
+        end
+    end
+    nBad = 0
+    nW = Len(vWant)
+    for nI = 1 to nW
+        if Find(vGot, vWant[nI]) = 0
+            nBad = nBad + 1
+            Out("MISSED   " + vWant[nI])
+        end
+    end
+    nG = Len(vGot)
+    for nI = 1 to nG
+        if Find(vWant, vGot[nI]) = 0
+            nBad = nBad + 1
+            Out("UNWANTED " + vGot[nI])
+        end
+    end
+    Out("planted: " + String(nF) + " files, " + String(nW) + " expected uses, " + String(nW + nG) + " comparisons, " + String(nBad) + " differences")
+    return nBad
+end

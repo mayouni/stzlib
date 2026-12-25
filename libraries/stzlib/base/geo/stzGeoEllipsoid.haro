@@ -42,63 +42,63 @@
 # both: a method ending Km answers kilometres, one ending M answers metres,
 # and nothing answers "a number" without saying which.
 
-func StzGeoEllipsoid(pcName)
-	return new stzGeoEllipsoid(pcName)
-
-func StzGeoEllipsoidQ(pcName)
-	return new stzGeoEllipsoid(pcName)
-
+func StzGeoEllipsoid(ptName)
+	return new stzGeoEllipsoid(ptName)
+end
+func StzGeoEllipsoidQ(ptName)
+	return new stzGeoEllipsoid(ptName)
+end
 # THE NAMES THIS LIBRARY KNOWS, in the engine's own order. Asking the engine
 # rather than keeping a copy here is the point: a list of ellipsoids in a
 # Ring file would be a second place for the numbers to be wrong.
-func StzGeoEllipsoids()
-	_a_ = []
-	for _i_ = 1 to StzEngineGeoEllipsoidCount()
-		_a_ + StzEngineGeoEllipsoidName(_i_)
-	next
-	return _a_
-
+func StzGeoEllipsoids
+	xA = []
+	for i = 1 to StzEngineGeoEllipsoidCount()
+		xA + StzEngineGeoEllipsoidName(i)
+	end
+	return xA
+end
 # WGS84 IS THE DEFAULT EVERYWHERE, because it is what a GPS reports, what a
 # phone reports, and what almost every dataset published this century is on.
-func StzGeoWGS84()
-	return new stzGeoEllipsoid(:WGS84)
-
+func StzGeoWGS84
+	return new stzGeoEllipsoid(:wgs84)
+end
 # EXACTLY n DECIMAL PLACES, built rather than borrowed. Ring's `decimals()`
 # is a GLOBAL, so a library function that set it to format one number would
 # change how the caller's own numbers print for the rest of the program --
 # the clobbering hazard this repository has already paid for with NL and
 # TRUE. So the digits are assembled here and nothing global is touched.
 func _GeoFixed(pnValue, pnPlaces)
-	_p_ = pnPlaces
-	if _p_ < 0  _p_ = 0  ok
-	_neg_ = FALSE
-	_v_ = pnValue
-	if _v_ < 0
-		_neg_ = TRUE
-		_v_ = -_v_
-	ok
-	_scale_ = pow(10, _p_)
-	_r_ = floor(_v_ * _scale_ + 0.5)
-	_int_ = floor(_r_ / _scale_)
-	_frac_ = _r_ - _int_ * _scale_
-	_o_ = "" + _int_
-	if _p_ > 0
-		_fs_ = "" + _frac_
-		while len(_fs_) < _p_  _fs_ = "0" + _fs_  end
-		_o_ += "." + _fs_
-	ok
-	if _neg_  _o_ = "-" + _o_  ok
-	return _o_
-
-func _GeoEllipsoidNames()
-	_o_ = ""
-	_a_ = StzGeoEllipsoids()
-	for _i_ = 1 to len(_a_)
-		if _i_ > 1  _o_ += ", "  ok
-		_o_ += _a_[_i_]
-	next
-	return _o_
-
+	xP = pnPlaces
+	if xP < 0  xP = 0  end
+	xNeg = false
+	xV = pnValue
+	if xV < 0
+		xNeg = true
+		xV = -xV
+	end
+	nScale = Pow(10, xP)
+	nR = Floor(Float(xV * nScale) + 0.5f)
+	nInt = Floor(Float(nR) / Float(nScale))
+	xFrac = nR - nInt * nScale
+	xO = String(nInt)
+	if xP > 0
+		tFs = String(xFrac)
+		while Len(tFs) < xP  tFs = "0" + tFs  end
+		xO += "." + tFs
+	end
+	if StzIsTrue(xNeg)  xO = "-" + StzValueText(xO)  end
+	return xO
+end
+func _GeoEllipsoidNames
+	xO = ""
+	xA = StzGeoEllipsoids()
+	for i = 1 to Len(xA)
+		if i > 1  xO += ", "  end
+		xO += xA[i]
+	end
+	return xO
+end
 # EVERY FUNCTION IN THIS FILE SITS ABOVE THE CLASS, and that is Ring and
 # not taste: once `class` appears, what follows belongs to the class until
 # the file ends, so a `func` written underneath one is simply not there. It
@@ -130,44 +130,44 @@ func _GeoEllipsoidNames()
 # on their own, and StzDmsToDeg reads either form back.
 func StzDegToDms(pnDeg)
 	return StzDegToDmsXT(pnDeg, 2, "")
-
+end
 # ...with a hemisphere letter instead of a minus sign, which is how a chart
 # writes it: StzDegToDmsXT(-33.87, 1, "NS") gives 33 52' 12.0" S
-func StzDegToDmsXT(pnDeg, pnDecimals, pcHemi)
-	_v_ = pnDeg
-	_sign_ = ""
-	if _v_ < 0
-		_v_ = -_v_
-		_sign_ = "-"
-	ok
-	if pcHemi != "" and len(pcHemi) = 2
+func StzDegToDmsXT(pnDeg, pnDecimals, ptHemi)
+	xV = pnDeg
+	tSign = ""
+	if xV < 0
+		xV = -xV
+		tSign = "-"
+	end
+	if ptHemi != "" and Len(ptHemi) = 2
 		if pnDeg < 0
-			_sign_ = ""
-			pcHemi = StzRight(pcHemi, 1)
+			tSign = ""
+			ptHemi = StzRight(ptHemi, 1)
 		else
-			pcHemi = StzLeft(pcHemi, 1)
-		ok
-	ok
-	_d_ = floor(_v_)
-	_m_ = floor((_v_ - _d_) * 60)
-	_s_ = (_v_ - _d_ - _m_ / 60) * 3600
+			ptHemi = StzLeft(ptHemi, 1)
+		end
+	end
+	nD = Floor(xV)
+	nM = Floor((xV - nD) * 60)
+	xS = (Float(xV - nD) - Float(nM) / 60.0f) * 3600.0f
 	# ROUNDING THE SECONDS CAN CARRY, and a coordinate reading 59.9995"
 	# printed to three places must become the next minute rather than
 	# 60.000" -- which is not a time anybody writes and not a minute anybody
 	# reads.
-	_s_ = StzRoundTo(_s_, pnDecimals)
-	if _s_ >= 60
-		_s_ = 0
-		_m_++
-	ok
-	if _m_ >= 60
-		_m_ = 0
-		_d_++
-	ok
-	_o_ = _sign_ + _d_ + " " + _m_ + "' " + _GeoFixed(_s_, pnDecimals) + char(34)
-	if pcHemi != ""  _o_ += " " + pcHemi  ok
-	return _o_
-
+	xS = StzRoundTo(xS, pnDecimals)
+	if xS >= 60
+		xS = 0
+		nM++
+	end
+	if nM >= 60
+		nM = 0
+		nD++
+	end
+	xO = tSign + String(nD) + " " + String(nM) + "' " + _GeoFixed(xS, pnDecimals) + Char(34)
+	if ptHemi != ""  xO += " " + ptHemi  end
+	return xO
+end
 # "48 51' 23.76" N", "48:51:23.76", "48d51m23.76sN", "N 48 51 23.76" and
 # "-48 51 23.76" all read the same.
 #
@@ -175,9 +175,9 @@ func StzDegToDmsXT(pnDeg, pnDecimals, pcHemi)
 # because there is no agreed punctuation for this and never has been: the
 # degree mark alone appears as a ring, an 'o', a 'd', a colon or nothing at
 # all, depending on who typed it and on what keyboard.
-func StzDmsToDeg(pcText)
-	_c_ = StzTrim("" + pcText)
-	if _c_ = ""  return 0  ok
+func StzDmsToDeg(ptText)
+	xC = StzTrim(String(ptText))
+	if StzIsTrue(StzIsNullValue(xC))  return 0  end
 	# A HEMISPHERE LETTER SITS AT ONE END OR THE OTHER, and looking for it
 	# ANYWHERE is a bug this guard caught on its first run: "48d51m23.76s"
 	# writes the seconds with an s, and a parser scanning the whole string
@@ -186,10 +186,10 @@ func StzDmsToDeg(pcText)
 	# never a hemisphere. So only the first and last characters are asked --
 	# which is the only place "48 51 23.76 N" and "N 48 51 23.76" ever put
 	# it.
-	_neg_ = FALSE
-	_up_ = StzUpper(_c_)
-	_first_ = StzLeft(_up_, 1)
-	_last_ = StzRight(_up_, 1)
+	xNeg = false
+	xUp = StzUpper(xC)
+	xFirst = StzLeft(xUp, 1)
+	xLast = StzRight(xUp, 1)
 	# A TRAILING LOWERCASE s AFTER A DIGIT IS SECONDS, NOT SOUTH, and the
 	# whole of this branch is that one collision. "48d51m23.76s" is a
 	# northern latitude written with unit letters; a parser that read its
@@ -197,46 +197,46 @@ func StzDmsToDeg(pcText)
 	# and nothing about the string looked wrong. The two are told apart by
 	# what precedes them: a unit marker follows its NUMBER, a hemisphere
 	# follows a space, a quote mark or another unit.
-	if len(_c_) >= 2 and StzRight(_c_, 1) = "s"
-		_prev_ = ascii(_c_[len(_c_) - 1])
-		if (_prev_ >= 48 and _prev_ <= 57) or _c_[len(_c_) - 1] = "."
-			_last_ = ""
-		ok
-	ok
-	if _first_ = "S" or _first_ = "W" or _last_ = "S" or _last_ = "W"
-		_neg_ = TRUE
-	ok
-	if _first_ = "-"  _neg_ = TRUE  ok
-	_nums_ = []
-	_cur_ = ""
-	_n_ = len(_c_)
-	for _i_ = 1 to _n_
-		_ch_ = _c_[_i_]
-		_a_ = ascii(_ch_)
+	if Len(xC) >= 2 and StzRight(xC, 1) = "s"
+		nPrev = Ascii(xC[Len(xC) - 1])
+		if (nPrev >= 48 and nPrev <= 57) or (IsString(xC[Len(xC) - 1]) and xC[Len(xC) - 1] = ".")
+			xLast = ""
+		end
+	end
+	if (IsString(xFirst) and xFirst = "S") or (IsString(xFirst) and xFirst = "W") or (IsString(xLast) and xLast = "S") or (IsString(xLast) and xLast = "W")
+		xNeg = true
+	end
+	if (IsString(xFirst) and xFirst = "-")  xNeg = true  end
+	vNums = []
+	tCur = ""
+	nN = Len(xC)
+	for i = 1 to nN
+		xCh = xC[i]
+		nA = Ascii(xCh)
 		# ASCII CODES, NOT STRING COMPARISON: Ring reads `"5" >= "0"` as a
 		# comparison of two NUMBERS and raises R41 on the first letter it
 		# meets, which in a coordinate is always.
-		if (_a_ >= 48 and _a_ <= 57) or _ch_ = "."
-			_cur_ += _ch_
+		if (nA >= 48 and nA <= 57) or (IsString(xCh) and xCh = ".")
+			tCur += String(xCh)
 		else
-			if _cur_ != "" and _cur_ != "."
-				_nums_ + (0 + _cur_)
-			ok
-			_cur_ = ""
-		ok
-	next
-	if _cur_ != "" and _cur_ != "."  _nums_ + (0 + _cur_)  ok
-	if len(_nums_) = 0  return 0  ok
-	_v_ = _nums_[1]
-	if len(_nums_) > 1  _v_ += _nums_[2] / 60  ok
-	if len(_nums_) > 2  _v_ += _nums_[3] / 3600  ok
-	if _neg_  _v_ = -_v_  ok
-	return _v_
-
+			if tCur != "" and tCur != "."
+				vNums + StzNumberOf(tCur)
+			end
+			tCur = ""
+		end
+	end
+	if tCur != "" and tCur != "."  vNums + StzNumberOf(tCur)  end
+	if Len(vNums) = 0  return 0  end
+	xV = Float(vNums[1])
+	if Len(vNums) > 1  xV += Float(vNums[2]) / 60.0f  end
+	if Len(vNums) > 2  xV += Float(vNums[3]) / 3600.0f  end
+	if StzIsTrue(xNeg)  xV = -xV  end
+	return xV
+end
 # a position, written the way a chart writes it
 func StzLatLonToDms(pnLat, pnLon)
 	return StzDegToDmsXT(pnLat, 2, "NS") + "  " + StzDegToDmsXT(pnLon, 2, "EW")
-
+end
 # Holds one reference ellipsoid by name and measures on it: shortest and constant-bearing paths, destinations, meridian and parallel lengths, ECEF and ENU frames, areas.
 #
 # Fifteen ellipsoids are known (WGS84, GRS80, WGS72, GRS67, Airy1830, AiryModified, Bessel1841,
@@ -278,153 +278,153 @@ class stzGeoEllipsoid from stzObject
 
 	# Builds the ellipsoid called pcName (case ignored) or the one at that place in the catalogue; raises an error for an unknown name.
 	#
-	#   pcName     the ellipsoid's name such as WGS84, Airy1830 or Sphere, or its 1-based position
+	#   pxName     the ellipsoid's name such as WGS84, Airy1830 or Sphere, or its 1-based position
 	#              in StzGeoEllipsoids()
 	#   returns    nothing; the object is built
 	#   note       An empty text builds WGS84. The catalogue holds fifteen ellipsoids; the error
 	#              names them all
 	#   see        StzGeoEllipsoids, StzGeoWGS84
-	def init(pcName)
-		_c_ = "WGS84"
-		if isString(pcName) and pcName != ""  _c_ = pcName  ok
-		if isNumber(pcName)  _c_ = StzEngineGeoEllipsoidName(pcName)  ok
-		_i_ = 0
-		for _k_ = 1 to StzEngineGeoEllipsoidCount()
-			if StzLower(StzEngineGeoEllipsoidName(_k_)) = StzLower("" + _c_)
-				_i_ = _k_
+	def init(pxName)
+		tC = "WGS84"
+		if IsString(pxName) and pxName != ""  tC = pxName  end
+		if IsNumber(pxName)  tC = StzEngineGeoEllipsoidName(pxName)  end
+		xI = 0
+		for k = 1 to StzEngineGeoEllipsoidCount()
+			if StzLower(StzEngineGeoEllipsoidName(k)) = StzLower(String(tC))
+				xI = k
 				exit
-			ok
-		next
-		if _i_ = 0
+			end
+		end
+		if xI = 0
 			# A NAME NOBODY KNOWS IS NOT QUIETLY WGS84. A caller who asked
 			# for Bessel and silently got WGS84 would be a few hundred
 			# metres wrong across a country and would never be told; this
 			# plane's whole GE4 lesson was that a name which does not bind
 			# must be REPORTED and never guessed.
-			raise("Softanza: no reference ellipsoid is named '" + _c_ +
+			Raise("Softanza: no reference ellipsoid is named '" + tC +
 				"'. The ones this library knows are: " +
 				_GeoEllipsoidNames() + ".")
-		ok
-		@tName = StzEngineGeoEllipsoidName(_i_)
-		_v_ = StzEngineGeoEllipsoidAt(_i_)
-		@nA = _v_[1]
-		@nF = _v_[2]
-		@nB = _v_[3]
-		@nE2 = _v_[4]
-		@nEp2 = _v_[5]
-		@nN = _v_[6]
-		@nSurface = _v_[7]
-		@nAuthalic = _v_[8]
-		@nQuarter = _v_[9]
-
+		end
+		@tName = StzEngineGeoEllipsoidName(xI)
+		xV = StzEngineGeoEllipsoidAt(xI)
+		@nA = xV[1]
+		@nF = xV[2]
+		@nB = xV[3]
+		@nE2 = xV[4]
+		@nEp2 = xV[5]
+		@nN = xV[6]
+		@nSurface = xV[7]
+		@nAuthalic = xV[8]
+		@nQuarter = xV[9]
+	end
 	# Returns the catalogue name of this ellipsoid as the engine spells it.
 	#
 	#   returns    text, for example "WGS84"
 	#   see        Content, StzGeoEllipsoids
 	#@ aka  -- what it IS ----------------------------------------------------------
-	def Name()
+	def Name
 		return @tName
-
+	end
 	# Returns the name and the defining numbers of this ellipsoid, the lengths in metres.
 	#
 	#   returns    a hash list [ :name, :a, :f, :b ]: name, equatorial radius, flattening, polar
 	#              radius
 	#   see        EquatorialRadius, PolarRadius, Flattening
-	def Content()
-		return [ :name = @tName, :a = @nA, :f = @nF, :b = @nB ]
-
+	def Content
+		return [ [:name, @tName], [:a, @nA], [:f, @nF], [:b, @nB] ]
+	end
 	# Returns the radius at the equator, the semi-major axis a, in metres.
 	#
 	#   returns    a number of metres, 6378137 for WGS84
 	#   see        PolarRadius, Flattening
 	#@ aka  the equatorial radius, metres -- the one number every other follows from
-	def EquatorialRadius()
+	def EquatorialRadius
 		return @nA
-
+	end
 	# Returns the distance from the centre to a pole, the semi-minor axis b, in metres.
 	#
 	#   returns    a number of metres, 6356752.3142 for WGS84
 	#   see        EquatorialRadius, Flattening
-	def PolarRadius()
+	def PolarRadius
 		return @nB
-
+	end
 	# Returns how much the poles are flattened, (a - b) / a, a pure ratio.
 	#
 	#   returns    a number, 0.0033528 for WGS84 and 0 for the sphere
 	#   see        InverseFlattening, ThirdFlattening
-	def Flattening()
+	def Flattening
 		return @nF
-
+	end
 	# Returns one over the flattening, the form a geodesy table quotes.
 	#
 	#   returns    a number, 298.257224 for WGS84, and 0 for the sphere
 	#   see        Flattening
-	def InverseFlattening()
-		if @nF = 0  return 0  ok
-		return 1 / @nF
-
+	def InverseFlattening
+		if StzNumbersAreEqual(@nF, 0)  return 0  end
+		return 1.0f / Float(@nF)
+	end
 	# Returns the first eccentricity e, the square root of its square.
 	#
 	#   returns    a number, 0.081819 for WGS84
 	#   see        EccentricitySquared, SecondEccentricitySquared
-	def Eccentricity()
-		return sqrt(@nE2)
-
+	def Eccentricity
+		return Sqrt(@nE2)
+	end
 	# Returns the first eccentricity squared, e2 = f (2 - f).
 	#
 	#   returns    a number, 0.006694 for WGS84
 	#   see        Eccentricity
-	def EccentricitySquared()
+	def EccentricitySquared
 		return @nE2
-
+	end
 	# Returns the second eccentricity squared, e'2 = e2 / (1 - e2).
 	#
 	#   returns    a number, 0.006739 for WGS84
 	#   see        EccentricitySquared
-	def SecondEccentricitySquared()
+	def SecondEccentricitySquared
 		return @nEp2
-
+	end
 	# Returns n = (a - b) / (a + b), the quantity the meridian-arc series are written in.
 	#
 	#   returns    a number, 0.001679 for WGS84
 	#   see        Flattening
-	def ThirdFlattening()
+	def ThirdFlattening
 		return @nN
-
+	end
 	# TRUE if the flattening is zero, which only the catalogue entry Sphere has.
 	#
 	#   returns    TRUE or FALSE
 	#   see        Flattening
-	def IsSphere()
-		return @nF = 0
-
+	def IsSphere
+		return StzNumbersAreEqual(@nF, 0)
+	end
 	# Returns the area of the whole surface of the ellipsoid in square kilometres.
 	#
 	#   returns    a number, 510065621.7 for WGS84
 	#   see        AuthalicRadiusKm
-	def SurfaceAreaKm2()
-		return @nSurface / 1000000
-
+	def SurfaceAreaKm2
+		return Float(@nSurface) / 1000000.0f
+	end
 	# Returns the radius in km of the sphere that has the same surface area as this ellipsoid.
 	#
 	#   returns    a number of km, 6371.007181 for WGS84
 	#   see        SurfaceAreaKm2
 	#@ aka  THE SPHERE THAT HAS THE SAME SURFACE AREA. It is the right radius to use when a spherical formula must be used for an AREA -- and it is 6371.007 km, which is why the figure looks so like the sphere this plane used and is not the same number.
-	def AuthalicRadiusKm()
-		return @nAuthalic / 1000
-
+	def AuthalicRadiusKm
+		return Float(@nAuthalic) / 1000.0f
+	end
 	# Returns the distance from the equator to a pole along a meridian, in km.
 	#
 	#   returns    a number of km, 10001.965729 for WGS84
 	#   see        MeridianArcKm
 	#@ aka  THE DISTANCE FROM THE EQUATOR TO THE POLE, 10001.966 km on WGS84. The metre was defined in 1793 as a ten-millionth of exactly this, so the figure says how far out that first survey was: 1966 metres, about two hundredths of one per cent, over a length nobody had ever walked.
-	def QuarterMeridianKm()
-		return @nQuarter / 1000
-
+	def QuarterMeridianKm
+		return Float(@nQuarter) / 1000.0f
+	end
 	# Returns the length, both bearings and the arc of the shortest path between two places.
 	#
-	#   pnLat1     latitude of the start in degrees north
-	#   pnLon1     longitude of the start in degrees east
+	#   pxLat1     latitude of the start in degrees north
+	#   pxLon1     longitude of the start in degrees east
 	#   pnLat2     latitude of the end in degrees north
 	#   pnLon2     longitude of the end in degrees east
 	#   returns    a hash list [ :metres, :km, :azimuth, :finalAzimuth, :reducedLength, :arcDegrees
@@ -434,18 +434,18 @@ class stzGeoEllipsoid from stzObject
 	#              raises nothing
 	#   see        DistanceKm, Azimuth, FinalAzimuth
 	#@ aka  -- the geodesic --------------------------------------------------------
-	def Between(pnLat1, pnLon1, pnLat2, pnLon2)
-		_r_ = StzEngineGeoGeodesicInverse(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2)
-		if len(_r_) < 6  return []  ok
+	def Between(pxLat1, pxLon1, pnLat2, pnLon2)
+		xR = StzEngineGeoGeodesicInverse(@nA, @nF, pxLat1, pxLon1, pnLat2, pnLon2)
+		if Len(xR) < 6  return []  end
 		return [
-			:metres = _r_[1],
-			:km = _r_[1] / 1000,
-			:azimuth = _r_[2],
-			:finalAzimuth = _r_[3],
-			:reducedLength = _r_[4],
-			:arcDegrees = _r_[5]
+			[:metres, xR[1]],
+			[:km, Float(xR[1]) / 1000.0f],
+			[:azimuth, xR[2]],
+			[:finalazimuth, xR[3]],
+			[:reducedlength, xR[4]],
+			[:arcdegrees, xR[5]]
 		]
-
+	end
 	# Returns the length of the shortest path between two places on this ellipsoid, in kilometres.
 	#
 	#   pnLat1     latitude of the start in degrees north
@@ -456,8 +456,8 @@ class stzGeoEllipsoid from stzObject
 	#   note       Latitude first; the plain function StzGeoDistanceKm takes longitude first
 	#   see        DistanceM, Between, RhumbDistanceKm
 	def DistanceKm(pnLat1, pnLon1, pnLat2, pnLon2)
-		return StzEngineGeoGeodesicInverse(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2)[1] / 1000
-
+		return Float(StzEngineGeoGeodesicInverse(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2)[1]) / 1000.0f
+	end
 	# Returns the length of the shortest path between two places on this ellipsoid, in metres.
 	#
 	#   pnLat1     latitude of the start in degrees north
@@ -469,7 +469,7 @@ class stzGeoEllipsoid from stzObject
 	#   see        DistanceKm, Between
 	def DistanceM(pnLat1, pnLon1, pnLat2, pnLon2)
 		return StzEngineGeoGeodesicInverse(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2)[1]
-
+	end
 	# Returns the bearing the shortest path leaves the first place on, in degrees clockwise from north.
 	#
 	#   pnLat1     latitude of the start in degrees north
@@ -482,7 +482,7 @@ class stzGeoEllipsoid from stzObject
 	#@ aka  THE BEARING YOU LEAVE ON, degrees clockwise from north. It is NOT the bearing you arrive on and it is NOT constant along the way; see RhumbAzimuth for the one that is.
 	def Azimuth(pnLat1, pnLon1, pnLat2, pnLon2)
 		return StzEngineGeoGeodesicInverse(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2)[2]
-
+	end
 	# Returns the bearing the shortest path has on arriving at the second place, in degrees clockwise from north.
 	#
 	#   pnLat1     latitude of the start in degrees north
@@ -495,7 +495,7 @@ class stzGeoEllipsoid from stzObject
 	#   see        Azimuth
 	def FinalAzimuth(pnLat1, pnLon1, pnLat2, pnLon2)
 		return StzEngineGeoGeodesicInverse(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2)[3]
-
+	end
 	# Returns the place reached by following the shortest path from a start on a given bearing for pnKm km.
 	#
 	#   pnLat       latitude of the start in degrees north
@@ -508,10 +508,10 @@ class stzGeoEllipsoid from stzObject
 	#   see         DestinationM, DestinationXT, Between
 	#@ aka  WHERE YOU ARRIVE, going a distance on a bearing. Answers [ lat, lon ].
 	def DestinationKm(pnLat, pnLon, pnAzimuth, pnKm)
-		_r_ = StzEngineGeoGeodesicDirect(@nA, @nF, pnLat, pnLon, pnAzimuth, pnKm * 1000)
-		if len(_r_) < 2  return []  ok
-		return [ _r_[1], _r_[2] ]
-
+		xR = StzEngineGeoGeodesicDirect(@nA, @nF, pnLat, pnLon, pnAzimuth, Float(pnKm) * 1000.0f)
+		if Len(xR) < 2  return []  end
+		return [ xR[1], xR[2] ]
+	end
 	# Returns the place reached by following the shortest path from a start on a given bearing for pnM metres.
 	#
 	#   pnLat       latitude of the start in degrees north
@@ -522,10 +522,10 @@ class stzGeoEllipsoid from stzObject
 	#   note        Answers latitude first
 	#   see         DestinationKm
 	def DestinationM(pnLat, pnLon, pnAzimuth, pnM)
-		_r_ = StzEngineGeoGeodesicDirect(@nA, @nF, pnLat, pnLon, pnAzimuth, pnM)
-		if len(_r_) < 2  return []  ok
-		return [ _r_[1], _r_[2] ]
-
+		xR = StzEngineGeoGeodesicDirect(@nA, @nF, pnLat, pnLon, pnAzimuth, pnM)
+		if Len(xR) < 2  return []  end
+		return [ xR[1], xR[2] ]
+	end
 	# Returns the place reached, with the arrival bearing, the reduced length and the arc, for pnKm km on a bearing.
 	#
 	#   pnLat       latitude of the start in degrees north
@@ -536,11 +536,11 @@ class stzGeoEllipsoid from stzObject
 	#   note        Same solver as DestinationKm
 	#   see         DestinationKm, Between
 	def DestinationXT(pnLat, pnLon, pnAzimuth, pnKm)
-		_r_ = StzEngineGeoGeodesicDirect(@nA, @nF, pnLat, pnLon, pnAzimuth, pnKm * 1000)
-		if len(_r_) < 5  return []  ok
-		return [ :lat = _r_[1], :lon = _r_[2], :finalAzimuth = _r_[3],
-		         :reducedLength = _r_[4], :arcDegrees = _r_[5] ]
-
+		xR = StzEngineGeoGeodesicDirect(@nA, @nF, pnLat, pnLon, pnAzimuth, Float(pnKm) * 1000.0f)
+		if Len(xR) < 5  return []  end
+		return [ [:lat, xR[1]], [:lon, xR[2]], [:finalazimuth, xR[3]],
+		         [:reducedlength, xR[4]], [:arcdegrees, xR[5]] ]
+	end
 	# Returns pnPoints points along the shortest path between two places as [ lon, lat ] pairs, ready to draw.
 	#
 	#   pnLat1     latitude of the start in degrees north
@@ -554,9 +554,9 @@ class stzGeoEllipsoid from stzObject
 	#   see        GeodesicFlat, RhumbLineBetween, Between
 	#@ aka  THE PATH ITSELF, as lon/lat pairs ready for a projection. A geodesic drawn as a straight line between its endpoints is a lie on every projection but the gnomonic, and this is how a flight path or a boundary gets drawn honestly: sample the curve on the sphere, then let the projection bend it. The endpoints come back EXACTLY as given, so two segments that share a point still meet.
 	def GeodesicBetween(pnLat1, pnLon1, pnLat2, pnLon2, pnPoints)
-		_flat_ = StzEngineGeoGeodesicLine(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2, pnPoints)
-		return This._Pairs(_flat_)
-
+		xFlat = StzEngineGeoGeodesicLine(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2, pnPoints)
+		return this._Pairs(xFlat)
+	end
 	# Returns pnPoints points along the shortest path as one flat list lon, lat, lon, lat, ... that a projection takes.
 	#
 	#   pnLat1     latitude of the start in degrees north
@@ -570,7 +570,7 @@ class stzGeoEllipsoid from stzObject
 	#@ aka  the same as ONE flat list of lon,lat -- what the projection takes
 	def GeodesicFlat(pnLat1, pnLon1, pnLat2, pnLon2, pnPoints)
 		return StzEngineGeoGeodesicLine(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2, pnPoints)
-
+	end
 	# Returns the place halfway along the shortest path between two places.
 	#
 	#   pnLat1     latitude of the start in degrees north
@@ -581,10 +581,10 @@ class stzGeoEllipsoid from stzObject
 	#   note       Answers latitude first
 	#   see        Between, DestinationKm
 	def MidpointOf(pnLat1, pnLon1, pnLat2, pnLon2)
-		_r_ = StzEngineGeoGeodesicInverse(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2)
-		_d_ = StzEngineGeoGeodesicDirect(@nA, @nF, pnLat1, pnLon1, _r_[2], _r_[1] / 2)
-		return [ _d_[1], _d_[2] ]
-
+		xR = StzEngineGeoGeodesicInverse(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2)
+		xD = StzEngineGeoGeodesicDirect(@nA, @nF, pnLat1, pnLon1, xR[2], Float(xR[1]) / 2.0f)
+		return [ xD[1], xD[2] ]
+	end
 	# Returns the length and the constant bearing of the rhumb line between two places.
 	#
 	#   pnLat1     latitude of the start in degrees north
@@ -597,10 +597,10 @@ class stzGeoEllipsoid from stzObject
 	#   see        RhumbDistanceKm, RhumbAzimuth, Between
 	#@ aka  -- the rhumb line ------------------------------------------------------
 	def RhumbBetween(pnLat1, pnLon1, pnLat2, pnLon2)
-		_r_ = StzEngineGeoRhumbInverse(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2)
-		if len(_r_) < 2  return []  ok
-		return [ :metres = _r_[1], :km = _r_[1] / 1000, :azimuth = _r_[2] ]
-
+		xR = StzEngineGeoRhumbInverse(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2)
+		if Len(xR) < 2  return []  end
+		return [ [:metres, xR[1]], [:km, Float(xR[1]) / 1000.0f], [:azimuth, xR[2]] ]
+	end
 	# Returns the length of the constant-bearing path between two places, in kilometres.
 	#
 	#   pnLat1     latitude of the start in degrees north
@@ -611,8 +611,8 @@ class stzGeoEllipsoid from stzObject
 	#   note       Latitude first
 	#   see        DistanceKm, RhumbBetween
 	def RhumbDistanceKm(pnLat1, pnLon1, pnLat2, pnLon2)
-		return StzEngineGeoRhumbInverse(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2)[1] / 1000
-
+		return Float(StzEngineGeoRhumbInverse(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2)[1]) / 1000.0f
+	end
 	# Returns the one bearing that stays constant along the rhumb line between two places, in degrees from north.
 	#
 	#   pnLat1     latitude of the start in degrees north
@@ -625,7 +625,7 @@ class stzGeoEllipsoid from stzObject
 	#@ aka  THE ONE BEARING THAT DOES NOT CHANGE along the way, which is what makes this line steerable at all.
 	def RhumbAzimuth(pnLat1, pnLon1, pnLat2, pnLon2)
 		return StzEngineGeoRhumbInverse(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2)[2]
-
+	end
 	# Returns the place reached by holding one bearing for pnKm km.
 	#
 	#   pnLat       latitude of the start in degrees north
@@ -636,8 +636,8 @@ class stzGeoEllipsoid from stzObject
 	#   note        Answers latitude first
 	#   see         DestinationKm, RhumbBetween
 	def RhumbDestinationKm(pnLat, pnLon, pnAzimuth, pnKm)
-		return StzEngineGeoRhumbDirect(@nA, @nF, pnLat, pnLon, pnAzimuth, pnKm * 1000)
-
+		return StzEngineGeoRhumbDirect(@nA, @nF, pnLat, pnLon, pnAzimuth, Float(pnKm) * 1000.0f)
+	end
 	# Returns pnPoints points along the rhumb line between two places as [ lon, lat ] pairs.
 	#
 	#   pnLat1     latitude of the start in degrees north
@@ -650,8 +650,8 @@ class stzGeoEllipsoid from stzObject
 	#              longitude first
 	#   see        RhumbFlat, GeodesicBetween
 	def RhumbLineBetween(pnLat1, pnLon1, pnLat2, pnLon2, pnPoints)
-		return This._Pairs(StzEngineGeoRhumbLine(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2, pnPoints))
-
+		return this._Pairs(StzEngineGeoRhumbLine(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2, pnPoints))
+	end
 	# Returns pnPoints points along the rhumb line as one flat list lon, lat, lon, lat, ... that a projection takes.
 	#
 	#   pnLat1     latitude of the start in degrees north
@@ -664,7 +664,7 @@ class stzGeoEllipsoid from stzObject
 	#   see        RhumbLineBetween, GeodesicFlat
 	def RhumbFlat(pnLat1, pnLon1, pnLat2, pnLon2, pnPoints)
 		return StzEngineGeoRhumbLine(@nA, @nF, pnLat1, pnLon1, pnLat2, pnLon2, pnPoints)
-
+	end
 	# Returns the distance from the equator to a latitude along a meridian, in kilometres.
 	#
 	#   pnLat      the latitude in degrees north
@@ -673,16 +673,16 @@ class stzGeoEllipsoid from stzObject
 	#   see        LatitudeAtArcKm, QuarterMeridianKm
 	#@ aka  -- the meridian and the parallel ---------------------------------------
 	def MeridianArcKm(pnLat)
-		return StzEngineGeoMeridianArc(@nA, @nF, pnLat) / 1000
-
+		return Float(StzEngineGeoMeridianArc(@nA, @nF, pnLat)) / 1000.0f
+	end
 	# Returns the latitude lying pnKm km from the equator along a meridian, the inverse of the meridian arc.
 	#
 	#   pnKm       the distance from the equator along a meridian in kilometres
 	#   returns    a number of degrees, 45.1355 for 5000 km
 	#   see        MeridianArcKm
 	def LatitudeAtArcKm(pnKm)
-		return StzEngineGeoLatitudeAtArc(@nA, @nF, pnKm * 1000)
-
+		return StzEngineGeoLatitudeAtArc(@nA, @nF, Float(pnKm) * 1000.0f)
+	end
 	# Returns the length of the whole circle of one parallel of latitude, in kilometres.
 	#
 	#   pnLat      the latitude in degrees north
@@ -690,8 +690,8 @@ class stzGeoEllipsoid from stzObject
 	#   see        DegreeOfLongitudeKm, MeridianArcKm
 	#@ aka  the whole way round a parallel of latitude, km
 	def ParallelLengthKm(pnLat)
-		return StzEngineGeoParallelLength(@nA, @nF, pnLat) / 1000
-
+		return Float(StzEngineGeoParallelLength(@nA, @nF, pnLat)) / 1000.0f
+	end
 	# Returns the length in km of a one-degree step of latitude centred on pnLat.
 	#
 	#   pnLat      the latitude in degrees north at the middle of the degree
@@ -701,8 +701,8 @@ class stzGeoEllipsoid from stzObject
 	#   see        DegreeOfLongitudeKm
 	#@ aka  a degree of latitude, and a degree of longitude, AT a latitude -- the two numbers anybody converting a tolerance into degrees needs
 	def DegreeOfLatitudeKm(pnLat)
-		return This.DistanceKm(pnLat - 0.5, 0, pnLat + 0.5, 0)
-
+		return this.DistanceKm(Float(pnLat) - 0.5f, 0, Float(pnLat) + 0.5f, 0)
+	end
 	# Returns the length in km of a one-degree step of longitude along the parallel at pnLat.
 	#
 	#   pnLat      the latitude in degrees north of the parallel
@@ -711,8 +711,8 @@ class stzGeoEllipsoid from stzObject
 	#              at high latitudes
 	#   see        DegreeOfLatitudeKm, ParallelLengthKm
 	def DegreeOfLongitudeKm(pnLat)
-		return This.DistanceKm(pnLat, -0.5, pnLat, 0.5)
-
+		return this.DistanceKm(pnLat, -0.5f, pnLat, 0.5f)
+	end
 	# Returns the Earth-centred Cartesian coordinates, in metres, of a place at a height above the ellipsoid.
 	#
 	#   pnLat      latitude in degrees north
@@ -724,7 +724,7 @@ class stzGeoEllipsoid from stzObject
 	#@ aka  -- the frames ----------------------------------------------------------
 	def ToEcef(pnLat, pnLon, pnHeight)
 		return StzEngineGeoToEcef(@nA, @nF, pnLat, pnLon, pnHeight)
-
+	end
 	# Returns the latitude, longitude and height of a point given by Earth-centred Cartesian coordinates.
 	#
 	#   pnX        metres along the axis through the equator at 0 E
@@ -734,7 +734,7 @@ class stzGeoEllipsoid from stzObject
 	#   see        ToEcef, FromEnu
 	def FromEcef(pnX, pnY, pnZ)
 		return StzEngineGeoFromEcef(@nA, @nF, pnX, pnY, pnZ)
-
+	end
 	# Returns the east, north and up offsets in metres of a place from a local origin, in the origin's own frame.
 	#
 	#   pnLat0     latitude of the origin in degrees north
@@ -750,7 +750,7 @@ class stzGeoEllipsoid from stzObject
 	#@ aka  ENU: THE LOCAL FRAME A PERSON LIVES IN -- east, north and up in metres about a chosen origin. A radar bearing, a survey offset, a drone's position or a robot's odometry is naturally in this frame, and the trip back out through ECEF is how such a thing lands on a globe.
 	def ToEnu(pnLat0, pnLon0, pnH0, pnLat, pnLon, pnH)
 		return StzEngineGeoToEnu(@nA, @nF, pnLat0, pnLon0, pnH0, pnLat, pnLon, pnH)
-
+	end
 	# Returns the latitude, longitude and height of a point given as east, north and up metres from a local origin.
 	#
 	#   pnLat0     latitude of the origin in degrees north
@@ -763,64 +763,65 @@ class stzGeoEllipsoid from stzObject
 	#   see        ToEnu, FromEcef
 	def FromEnu(pnLat0, pnLon0, pnH0, pnEast, pnNorth, pnUp)
 		return StzEngineGeoFromEnu(@nA, @nF, pnLat0, pnLon0, pnH0, pnEast, pnNorth, pnUp)
-
+	end
 	# Returns the area enclosed by a ring whose edges are geodesics, in square kilometres.
 	#
-	#   paLonLat   the ring as one flat list lon, lat, lon, lat, ..., closed or not, wound either
+	#   pxLonLat   the ring as one flat list lon, lat, lon, lat, ..., closed or not, wound either
 	#              way
 	#   returns    a number of km2, 12308.78 for the one-degree cell at the equator
 	#   note       LONGITUDE FIRST here, unlike the point methods. A ring that encloses a pole is
 	#              measured as the cap, not as the rest of the world
 	#   see        PerimeterKm, PathLengthKm
 	#@ aka  -- the area ------------------------------------------------------------
-	def AreaKm2(paLonLat)
-		_r_ = StzEngineGeoGeodesicArea(@nA, @nF, paLonLat)
-		if len(_r_) < 2  return 0  ok
-		return _r_[1] / 1000000
-
+	def AreaKm2(pxLonLat)
+		xR = StzEngineGeoGeodesicArea(@nA, @nF, pxLonLat)
+		if Len(xR) < 2  return 0  end
+		return Float(xR[1]) / 1000000.0f
+	end
 	# Returns the length of the outline of a ring whose edges are geodesics, in kilometres.
 	#
-	#   paLonLat   the ring as one flat list lon, lat, lon, lat, ...
+	#   pxLonLat   the ring as one flat list lon, lat, lon, lat, ...
 	#   returns    a number of km, 443.77 for the one-degree cell at the equator
 	#   note       Longitude first, and the last point joins the first
 	#   see        AreaKm2, PathLengthKm
-	def PerimeterKm(paLonLat)
-		_r_ = StzEngineGeoGeodesicArea(@nA, @nF, paLonLat)
-		if len(_r_) < 2  return 0  ok
-		return _r_[2] / 1000
-
-	def AreaXT(paLonLat)
-		_r_ = StzEngineGeoGeodesicArea(@nA, @nF, paLonLat)
-		if len(_r_) < 2  return []  ok
-		return [ :km2 = _r_[1] / 1000000, :m2 = _r_[1],
-		         :perimeterKm = _r_[2] / 1000, :perimeterM = _r_[2] ]
-
+	def PerimeterKm(pxLonLat)
+		xR = StzEngineGeoGeodesicArea(@nA, @nF, pxLonLat)
+		if Len(xR) < 2  return 0  end
+		return Float(xR[2]) / 1000.0f
+	end
+	def AreaXT(pxLonLat)
+		xR = StzEngineGeoGeodesicArea(@nA, @nF, pxLonLat)
+		if Len(xR) < 2  return []  end
+		return [ [:km2, Float(xR[1]) / 1000000.0f], [:m2, xR[1]],
+		         [:perimeterkm, Float(xR[2]) / 1000.0f], [:perimeterm, xR[2]] ]
+	end
 	# Returns the length of an open path along geodesics through waypoints, in kilometres.
 	#
-	#   paLonLat   the waypoints as one flat list lon, lat, lon, lat, ...
+	#   pxLonLat   the waypoints as one flat list lon, lat, lon, lat, ...
 	#   returns    a number of km, 3919.43 for a path made of Niamey and Paris; 0 for fewer than two
 	#              points
 	#   note       Longitude first, unlike DistanceKm
 	#   see        AreaKm2, DistanceKm
 	#@ aka  the length of an open path along geodesics, km -- a river, a route, a flight plan with waypoints
-	def PathLengthKm(paLonLat)
-		_n_ = len(paLonLat) / 2
-		if _n_ < 2  return 0  ok
-		_t_ = 0
-		for _i_ = 1 to _n_ - 1
-			_t_ += StzEngineGeoGeodesicInverse(@nA, @nF,
-				paLonLat[_i_ * 2], paLonLat[_i_ * 2 - 1],
-				paLonLat[_i_ * 2 + 2], paLonLat[_i_ * 2 + 1])[1]
-		next
-		return _t_ / 1000
-
+	def PathLengthKm(pxLonLat)
+		nN = Float(Len(pxLonLat)) / 2.0f
+		if nN < 2.0f  return 0  end
+		nT = 0
+		for i = 1 to nN - 1.0f
+			nT = Float(nT) + Float(StzEngineGeoGeodesicInverse(@nA, @nF,
+				pxLonLat[i * 2], pxLonLat[i * 2 - 1],
+				pxLonLat[i * 2 + 2], pxLonLat[i * 2 + 1])[1])
+		end
+		return Float(nT) / 1000.0f
+	end
 	#-- helpers -------------------------------------------------------------
 
-	def _Pairs(paFlat)
-		_o_ = []
-		_n_ = len(paFlat) / 2
-		for _i_ = 1 to _n_
-			_o_ + [ paFlat[_i_ * 2 - 1], paFlat[_i_ * 2] ]
-		next
-		return _o_
-
+	def _Pairs(pxFlat)
+		xO = []
+		nN = Float(Len(pxFlat)) / 2.0f
+		for i = 1 to nN
+			xO + [ pxFlat[i * 2 - 1], pxFlat[i * 2] ]
+		end
+		return xO
+end
+	end

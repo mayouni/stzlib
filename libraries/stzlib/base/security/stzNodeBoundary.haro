@@ -41,6 +41,78 @@
 # LOADED BY THE PROGRAM THAT INSTALLS, never by stzBase: it loads Haro's doors.haro (haro's prefix runs as a declared
 # command, no shell), and a node inside its boundary reads the library tree but not Haro's own folder
 load "doors.haro"
+
+# --- one process at a time changes access rules -----------------------------------------------------------------------
+#
+# Windows has no "add one rule": the engine reads a path's list, adds to it and writes the whole list back. Two
+# processes doing that on one shared tree at the same moment lose one of the two rules, whatever their names. Every
+# grant and revoke of this file is therefore made under a lock: an exclusive transaction on a file in TEMP, which
+# Windows drops when the process ends, however it ends. (A rule the engine writes at a node's start, because no
+# install wrote it, is outside the lock: install first.)
+
+$nStzBoundaryLock = 0
+$nStzBoundaryDepth = 0
+
+# Waits up to nMs for the lock. -> 1 held, 0 another process kept it. Taken again by its holder, it only counts.
+func StzBoundaryLock(nMs)
+    if $nStzBoundaryDepth > 0
+        $nStzBoundaryDepth = $nStzBoundaryDepth + 1
+        return 1
+    end
+    nT0 = Clock()
+    while true
+        nDb = StzEngineDbOpen(SysGet("TEMP") + Char(92) + "stz_boundary_rules.lock")
+        if nDb > 0
+            if StzEngineDbExec(nDb, "BEGIN EXCLUSIVE") >= 0
+                $nStzBoundaryLock = nDb
+                $nStzBoundaryDepth = 1
+                return 1
+            end
+            StzEngineDbClose(nDb)
+        end
+        if Clock() - nT0 >= nMs
+            return 0
+        end
+        SysSleep(50)
+    end
+    return 0
+end
+
+func StzBoundaryUnlock
+    if $nStzBoundaryDepth = 0
+        return
+    end
+    $nStzBoundaryDepth = $nStzBoundaryDepth - 1
+    if $nStzBoundaryDepth = 0
+        StzEngineDbExec($nStzBoundaryLock, "ROLLBACK")
+        StzEngineDbClose($nStzBoundaryLock)
+        $nStzBoundaryLock = 0
+    end
+end
+
+# How long an install or a removal waits for another process's: revoking a library tree takes seconds.
+func StzBoundaryLockMs
+    return 120000
+end
+
+func StzBoundaryBusy
+    return "another process has been changing access rules for " + String(StzBoundaryLockMs() / 1000) + " s; nothing was changed"
+end
+
+# grants every path to a trustee under the lock; -> [rules written, "" or why it stopped]
+func StzBoundaryGrantAll(tTrustee, vPaths, nWrite)
+    nWrote = 0
+    nN = Len(vPaths)
+    for i = 1 to nN
+        nG = StzEngineBoundaryGrantPath(tTrustee, vPaths[i], nWrite)
+        if nG < 0
+            return [nWrote, StzEngineBoundaryError(0)]
+        end
+        nWrote = nWrote + nG
+    end
+    return [nWrote, ""]
+end
+
 func StzBoundaryInstall(vPlan)
     tName = StzBoundaryPlanText(vPlan, :name, "")
     tCache = StzBoundaryPlanText(vPlan, :cache, "")
@@ -71,29 +143,24 @@ func StzBoundaryInstall(vPlan)
         vR[:error] = StzEngineBoundaryError(0)
         return vR
     end
-    for tP in vReads
-        nG = StzEngineBoundaryGrantPath(tName, tP, 0)
-        if nG < 0
-            vR[:error] = StzEngineBoundaryError(0)
-            return vR
-        end
-        vR[:written] = vR[:written] + nG
+    if StzBoundaryLock(StzBoundaryLockMs()) = 0
+        vR[:error] = StzBoundaryBusy()
+        return vR
     end
-    for tP in vWrites
-        nG = StzEngineBoundaryGrantPath(tName, tP, 1)
-        if nG < 0
-            vR[:error] = StzEngineBoundaryError(0)
-            return vR
-        end
-        vR[:written] = vR[:written] + nG
+    vG = StzBoundaryGrantAll(tName, vReads, 0)
+    vR[:written] = vG[1]
+    if vG[2] = ""
+        vG = StzBoundaryGrantAll(tName, vWrites, 1)
+        vR[:written] = vR[:written] + vG[1]
     end
-    for tP in vShared
-        nG = StzEngineBoundaryGrantPath("cap:" + tCap, tP, 0)
-        if nG < 0
-            vR[:error] = StzEngineBoundaryError(0)
-            return vR
-        end
-        vR[:sharedWritten] = vR[:sharedWritten] + nG
+    if vG[2] = ""
+        vG = StzBoundaryGrantAll("cap:" + tCap, vShared, 0)
+        vR[:sharedWritten] = vG[1]
+    end
+    StzBoundaryUnlock()
+    if vG[2] != ""
+        vR[:error] = vG[2]
+        return vR
     end
     vR[:grantMs] = Clock() - nT
 
@@ -165,6 +232,10 @@ func StzBoundaryRemove(vPlan)
     end
     vR = [[:ok, 0], [:revoked, 0], [:rulesLeft, 0], [:walked, 0], [:revokeMs, 0], [:walkMs, 0], [:profileDeleted, 0], [:error, ""]]
     nT = Clock()
+    if StzBoundaryLock(StzBoundaryLockMs()) = 0
+        vR[:error] = StzBoundaryBusy()
+        return vR
+    end
     for tP in vPaths
         nE = StzEngineBoundaryRevoke(tName, tP)
         if nE = 0
@@ -173,6 +244,7 @@ func StzBoundaryRemove(vPlan)
             vR[:error] = "revoking " + tP + " answered " + String(nE)
         end
     end
+    StzBoundaryUnlock()
     vR[:revokeMs] = Clock() - nT
     nT = Clock()
     for tP in vPaths
@@ -197,6 +269,10 @@ end
 # revokes the shared trees from the capability and walks them; -> [:ok, :revoked, :rulesLeft, :walked, :error]
 func StzBoundaryRemoveShared(tCapability, vPaths)
     vR = [[:ok, 0], [:revoked, 0], [:rulesLeft, 0], [:walked, 0], [:error, ""]]
+    if StzBoundaryLock(StzBoundaryLockMs()) = 0
+        vR[:error] = StzBoundaryBusy()
+        return vR
+    end
     for tP in vPaths
         nE = StzEngineBoundaryRevoke("cap:" + tCapability, tP)
         if nE = 0
@@ -204,6 +280,9 @@ func StzBoundaryRemoveShared(tCapability, vPaths)
         else
             vR[:error] = "revoking " + tP + " answered " + String(nE)
         end
+    end
+    StzBoundaryUnlock()
+    for tP in vPaths
         nLeft = StzEngineBoundaryRulesLeft("cap:" + tCapability, tP, 0)
         if nLeft < 0
             vR[:error] = "the tree " + tP + " could not be walked"

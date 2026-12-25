@@ -1,7 +1,7 @@
 # ADMITTING A HOST FOR WHAT IT RUNS -- RADAR-FEDERATION-ADMIT-01 (stzradar, from NVIDIA FLARE 2.9.1's confidential computing)
 #
 # stzComputeFederation.Join admits a host on a name, an endpoint and facets. This admits it on WHAT IT RUNS: the host
-# signs a statement -- its engine build digest and the SHA-256 of every model it serves -- with its own ES256 key; the
+# signs a statement -- its engine build digest and the SHA-256 of every model it serves -- with its own key, ES256 or ES384; the
 # federation checks the signature against the key it registered for that host, checks a one-time challenge it issued
 # (so a statement cannot be replayed), and compares the digests with a reference list an approver signed. A host that
 # matches is joined; one that does not is refused, and the refusal goes to the security ledger. The check repeats on a
@@ -81,7 +81,7 @@ func StzFederationReference(vEngineDigests, vModelDigests)
 end
 
 func StzSignStatement(tText, tPrivateD)
-    return StzEngineCryptoSignEs256(tText, tPrivateD)
+    return StzSignWithKey(tText, tPrivateD)
 end
 
 func StzJoinLower(vL)
@@ -113,11 +113,11 @@ class stzFederationAdmission from stzObject
     def init
     end
 
-    # Registers the public key (ES256, JWK x and y) a host signs its statements with.
+    # Registers the public key (ES256 or ES384, JWK x and y) a host signs its statements with.
     #
     #   tHost      the host name the key belongs to, kept in lower case so it is matched without regard to case
-    #   tX         the x coordinate of the host public key (ES256, JWK), as a text
-    #   tY         the y coordinate of the host public key (ES256, JWK), as a text
+    #   tX         the x coordinate of the host public key (ES256 or ES384, JWK), as a text
+    #   tY         the y coordinate of the host public key (ES256 or ES384, JWK), as a text
     #   returns    this object, so calls chain
     def RegisterHostKey(tHost, tX, tY)
         vHostKeys + [Lower(tHost), tX, tY]
@@ -127,8 +127,8 @@ class stzFederationAdmission from stzObject
     # Registers the public key of an approver of the reference list.
     #
     #   tName      the name the approver is registered under, kept in lower case; ApproveReference matches it without regard to case
-    #   tX         the x coordinate of the approver public key (ES256, JWK), as a text
-    #   tY         the y coordinate of the approver public key (ES256, JWK), as a text
+    #   tX         the x coordinate of the approver public key (ES256 or ES384, JWK), as a text
+    #   tY         the y coordinate of the approver public key (ES256 or ES384, JWK), as a text
     #   returns    this object, so calls chain
     def RegisterApprover(tName, tX, tY)
         vApprovers + [Lower(tName), tX, tY]
@@ -138,7 +138,7 @@ class stzFederationAdmission from stzObject
     # Stores the list of accepted engine and model digests when the named signer's signature on it verifies.
     #
     #   tReference   the reference text built by StzFederationReference
-    #   tSig         the approver's ES256 signature over tReference
+    #   tSig         the approver's signature over tReference
     #   tApprover    the name the approver was registered under, matched without regard to case
     #   returns      1 when the list was stored, 0 when the approver is unknown or the signature does not verify; Why() says which
     #   note         a refusal goes to the security ledger as federation.admit.refused
@@ -150,7 +150,7 @@ class stzFederationAdmission from stzObject
             tWhy = "no approver '" + tApprover + "' is registered"
             return 0
         end
-        if StzEngineCryptoVerifyEs256(tReference, tSig, vK[2], vK[3]) != 1
+        if StzVerifyWithKey(tReference, tSig, vK[2], vK[3]) != 1
             tWhy = "the reference list's signature does not verify for approver '" + tApprover + "'"
             StzNoteRefusal("federation.admit.refused", tApprover, "reference", tWhy)
             return 0
@@ -185,7 +185,7 @@ class stzFederationAdmission from stzObject
     #   tEndpoint    the address the host is reached at
     #   vFacets      the facets the host offers, for example [ :neural ]
     #   tStatement   the statement the host built with StzHostStatement
-    #   tSig         the host's ES256 signature over tStatement
+    #   tSig         the host's signature over tStatement
     #   returns      1 when the host was joined, 0 when a check failed; Why() says which
     #   note         the host is recorded with the time of this check, so Due can find it later; a statement
     #                whose evidence line names any kind but declared is refused, since no other kind is verified
@@ -211,7 +211,7 @@ class stzFederationAdmission from stzObject
     #   oFed         the federation the member was joined to
     #   tHost        the member's name
     #   tStatement   the fresh statement, carrying a new challenge
-    #   tSig         the member's ES256 signature over tStatement
+    #   tSig         the member's signature over tStatement
     #   returns      1 when the statement still matches, 0 when it does not or the host was never admitted by this rule; Why() says which
     #   note         a passing check resets the member's clock, so it leaves Due for one more period
     #   warning      a failing check retires the member from oFed
@@ -301,7 +301,7 @@ class stzFederationAdmission from stzObject
             tWhy = "no key is registered for host '" + tHost + "'"
             return false
         end
-        if StzEngineCryptoVerifyEs256(tStatement, tSig, vK[2], vK[3]) != 1
+        if StzVerifyWithKey(tStatement, tSig, vK[2], vK[3]) != 1
             tWhy = "the statement's signature does not verify with the key of '" + tHost + "'"
             return false
         end

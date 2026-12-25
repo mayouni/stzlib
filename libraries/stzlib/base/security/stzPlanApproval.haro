@@ -6,11 +6,11 @@
 # with the one it writes about itself at the commit. One different character and nothing crosses.
 #
 #   oDesk = new stzApprovalDesk("C:/work/approvals")      where used approvals are kept, shared by every process
-#   oDesk.RegisterApprover("amina", tX, tY)               the public half of the person's ES256 key
+#   oDesk.RegisterApprover("amina", tX, tY)               the public half of the person's key, ES256 or ES384
 #   StzRequirePlanApproval("agent-7", oDesk)              from now on no plan of agent-7 commits without one
 #
 #   tForm = oPlan.ApprovalForm("amina", 30)               what the person reads, valid 30 minutes
-#   tSig  = StzEngineCryptoSignEs256(tForm, ...)          made where the person's key is, never here
+#   tSig  = StzSign(tForm, "file:...")                    made where the person's key is, never here
 #   oPlan.GiveApproval(tForm, tSig)
 #   oPlan.Execute()
 #
@@ -164,8 +164,8 @@ class stzApprovalDesk from stzObject
     # Registers the public key of a person who may approve plans.
     #
     #   tName      the person's name, matched without regard to case
-    #   tX         the x coordinate of the ES256 public key (JWK), as a text
-    #   tY         the y coordinate of the ES256 public key (JWK), as a text
+    #   tX         the x coordinate of the ES256 or ES384 public key (JWK), as a text
+    #   tY         the y coordinate of the ES256 or ES384 public key (JWK), as a text
     #   returns    this object, so calls chain
     #   note       a second call for the same name replaces the key
     #   warning    raises an error on an empty name or key; register before StzRequirePlanApproval,
@@ -200,7 +200,7 @@ class stzApprovalDesk from stzObject
     # Judges the signature and the time of a form, and says why it is refused.
     #
     #   tForm      the form the person signed
-    #   tSig       the ES256 signature of the form
+    #   tSig       the ES256 or ES384 signature of the form
     #   returns    a text, the reason of the refusal; empty when the form is in order
     #   note       it does not use the approval up
     #   see        Use
@@ -219,7 +219,7 @@ class stzApprovalDesk from stzObject
         if nAt = 0
             return "no approver of that name is registered"
         end
-        if "" + tSig = "" or StzEngineCryptoVerifyEs256("" + tForm, "" + tSig, vApprovers[nAt][2], vApprovers[nAt][3]) != 1
+        if "" + tSig = "" or StzVerifyWithKey("" + tForm, "" + tSig, vApprovers[nAt][2], vApprovers[nAt][3]) != 1
             return "the signature is not '" + vHead[1] + "''s on this form"
         end
         nLeft = vHead[3] - ApprovalNow()

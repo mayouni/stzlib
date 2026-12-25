@@ -1,0 +1,139 @@
+# ONE RUN OF A BOUNDARY GUARD (BOUNDARY-TESTS-FIXEDNAMES-01): its own names, its own folder, and a note of what it
+# grants outside that folder, so that two runs at once never meet and a run cut off is cleaned up by the next one.
+#
+#   BgOpen("b2", [""])           cleans up after dead runs, then makes $tBgWork and the names; $tBgName is stz.b2.<id>
+#   BgGrants([tLibRoot])         BEFORE the first grant: the paths outside $tBgWork this run will put a rule on
+#   BgClose()                    at the end: the folder goes, and the note with it
+#
+# A run holds an exclusive transaction on alive.db in its folder. Windows drops it when the process ends, however it
+# ends, so a folder whose alive.db can be taken belongs to a run that is over; no process number is trusted.
+#
+# Loaded after stzBase.ring and stzNodeBoundary.haro. Not a guard: boundary_run_narrated.haro is its guard.
+
+$tBgWork = ""
+$tBgName = ""
+$nBgAlive = 0
+$tBgNote = ""
+
+# vSuffixes: "" for one profile named $tBgName, ".a" for one named $tBgName + ".a", ...
+func BgOpen(tTag, vSuffixes)
+    BgSweep()
+    tId = Lower(StzEngineCryptoRandomHex(5))
+    $tBgName = "stz." + tTag + "." + tId
+    $tBgWork = SysGet("TEMP") + Char(92) + "stz_bg_" + tTag + "_" + tId
+    StzMakeDir($tBgWork)
+    $nBgAlive = BgTake($tBgWork)
+    if $nBgAlive = 0
+        ? "the run's folder " + $tBgWork + " could not be made and held"
+        Shutdown(1)
+    end
+    $tBgNote = "trustee cap:" + $tBgName + Char(10)
+    nN = Len(vSuffixes)
+    for i = 1 to nN
+        $tBgNote = $tBgNote + "profile " + $tBgName + vSuffixes[i] + Char(10)
+    end
+    Write($tBgWork + Char(92) + "run.txt", $tBgNote)
+end
+
+func BgGrants(vPaths)
+    nN = Len(vPaths)
+    for i = 1 to nN
+        $tBgNote = $tBgNote + "path " + vPaths[i] + Char(10)
+    end
+    Write($tBgWork + Char(92) + "run.txt", $tBgNote)
+end
+
+func BgClose
+    BgDrop($nBgAlive)
+    $nBgAlive = 0
+    StzEngineDirDeleteTree($tBgWork)
+end
+
+# Takes a run's folder: the handle that holds it, or 0 when a living run does.
+func BgTake(tFolder)
+    nDb = StzEngineDbOpen(tFolder + Char(92) + "alive.db")
+    if nDb = 0
+        return 0
+    end
+    if StzEngineDbExec(nDb, "BEGIN EXCLUSIVE") < 0
+        StzEngineDbClose(nDb)
+        return 0
+    end
+    return nDb
+end
+
+func BgDrop(nDb)
+    if nDb > 0
+        StzEngineDbExec(nDb, "ROLLBACK")
+        StzEngineDbClose(nDb)
+    end
+end
+
+# Undoes what dead runs left: their rules on shared paths, their profiles, their folders. -> how many runs
+func BgSweep
+    nDone = 0
+    tTemp = SysGet("TEMP")
+    vD = StzEngineDirListDirs(tTemp)
+    nN = Len(vD)
+    for i = 1 to nN
+        if Left(vD[i], 7) = "stz_bg_"
+            if BgSweepOne(tTemp + Char(92) + vD[i]) = 1
+                nDone = nDone + 1
+                ? "cleaned up after a run that was cut off: " + vD[i]
+            end
+        end
+    end
+    return nDone
+end
+
+func BgSweepOne(tFolder)
+    if not FExists(tFolder + Char(92) + "run.txt")
+        return 0
+    end
+    nDb = BgTake(tFolder)
+    if nDb = 0
+        return 0
+    end
+    vNames = []
+    vProfiles = []
+    vPaths = []
+    vL = Str2List(SubStr(Read(tFolder + Char(92) + "run.txt"), Char(13), ""))
+    nN = Len(vL)
+    for i = 1 to nN
+        # only names this helper makes: a note edited to name something else undoes nothing
+        if Left(vL[i], 16) = "trustee cap:stz."
+            vNames + SubStr(vL[i], 9, Len(vL[i]) - 8)
+        elseif Left(vL[i], 12) = "profile stz."
+            vNames + SubStr(vL[i], 9, Len(vL[i]) - 8)
+            vProfiles + SubStr(vL[i], 9, Len(vL[i]) - 8)
+        elseif Left(vL[i], 5) = "path "
+            vPaths + SubStr(vL[i], 6, Len(vL[i]) - 5)
+        end
+    end
+    nN = Len(vNames)
+    nP = Len(vPaths)
+    bClean = StzBoundaryLock(120000) = 1
+    if bClean
+        for i = 1 to nN
+            for j = 1 to nP
+                if StzEngineBoundaryHasRule(vNames[i], vPaths[j]) = 1
+                    if StzEngineBoundaryRevoke(vNames[i], vPaths[j]) != 0
+                        bClean = false
+                    end
+                end
+            end
+        end
+        StzBoundaryUnlock()
+    end
+    nN = Len(vProfiles)
+    for i = 1 to nN
+        StzEngineBoundaryDeleteProfile(vProfiles[i])
+    end
+    BgDrop(nDb)
+    if not bClean
+        # the note stays, so the next run tries again
+        return 0
+    end
+    StzEngineDirDeleteTree(tFolder)
+    return 1
+end

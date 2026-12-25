@@ -1,0 +1,160 @@
+# TWO RUNS OF A BOUNDARY GUARD NEVER MEET, AND A RUN CUT OFF LEAVES NOTHING -- BOUNDARY-TESTS-FIXEDNAMES-01, narrated
+#
+# The guards of the OS boundary used fixed profile names and folders: two desks running one at the same moment broke
+# each other in silence, and a run stopped by a time limit left its profile behind. Each run now has its own
+# (_boundary_run.haro). A second fault lay under the first: two processes that change the rules of ONE shared folder at
+# once lose a rule or bring a removed one back, whatever their names, so StzBoundaryInstall and StzBoundaryRemove take a lock.
+#
+#   Scene 1  two runs: two names, two folders, and the second does not clean up the first
+#   Scene 2  a run cut off: its rule on a shared folder, its profile and its folder are undone by the next one
+#   Scene 3  what the clean-up leaves alone: a living run, and a name the helper did not make
+#   Scene 4  the lock: one holder, counted for its holder, free when a process dies with it
+#   Scene 5  two processes, one folder: under the lock no rule is lost and no removed rule comes back
+#
+# RUNS ON haro.exe, on Windows. STZ_ENGINE_DIR names a built engine. It grants rules on its own folder only.
+
+load "../../stzBase.ring"
+load "../../security/stzNodeBoundary.haro"
+load "_boundary_run.haro"
+$nPass = 0
+$nFail = 0
+tBS = Char(92)
+tPk = SysGet("LOCALAPPDATA") + tBS + "Packages" + tBS
+tScene = SysGet("TEMP") + tBS + "stz_br_" + Lower(StzEngineCryptoRandomHex(5))
+$tScene = tScene
+StzMakeDir(tScene + tBS + "shared")
+SysSet("STZ_BR_DIR", tScene)
+
+Scenario("1. two runs at once")
+BgOpen("br", [""])
+tName1 = $tBgName
+tWork1 = $tBgWork
+nAlive1 = $nBgAlive
+BgOpen("br", [""])
+Then("two names", $tBgName != tName1, true)
+Then("two folders", $tBgWork != tWork1, true)
+Then("the first run's folder is still there", FExists(tWork1 + tBS + "run.txt"), true)
+BgClose()
+Then("a run that ends takes its folder away", StzEngineDirExists($tBgWork), 0)
+
+Scenario("2. a run cut off")
+SysSet("STZ_BR_MODE", "die")
+xR = new stzReactor()
+xR.SubmitSpawn([StzInterpreterPath(), "_boundary_run_child.haro"])
+WaitFor(tScene + tBS + "died.txt")
+vDied = Str2List(SubStr(Read(tScene + tBS + "died.txt"), " ", Char(10)))
+tDead = vDied[1]
+tDeadWork = SysGet("TEMP") + tBS + "stz_bg_brx_" + Right(tDead, 10)
+SysSleep(500)
+Then("it left a rule on the shared folder", StzEngineBoundaryHasRule(tDead, tScene + tBS + "shared"), 1)
+Then("...its profile", StzEngineDirExists(tPk + tDead), 1)
+Then("...and its folder", StzEngineDirExists(tDeadWork), 1)
+BgSweep()
+Then("the next run takes the rule away", StzEngineBoundaryHasRule(tDead, tScene + tBS + "shared"), 0)
+Then("...the profile", StzEngineDirExists(tPk + tDead), 0)
+Then("...and the folder", StzEngineDirExists(tDeadWork), 0)
+
+Scenario("3. what the clean-up leaves alone")
+Then("the living run of scene 1", FExists(tWork1 + tBS + "run.txt"), true)
+tOther = "other." + Right(tScene, 10)
+StzEngineBoundaryGrantPath(tOther, tScene + tBS + "shared", 0)
+tFake = SysGet("TEMP") + tBS + "stz_bg_brf_" + Right(tScene, 10)
+StzMakeDir(tFake)
+Write(tFake + tBS + "run.txt", "profile " + tOther + Char(10) + "path " + tScene + tBS + "shared" + Char(10))
+BgSweep()
+Then("a rule under a name the helper never makes", StzEngineBoundaryHasRule(tOther, tScene + tBS + "shared"), 1)
+StzEngineBoundaryRevoke(tOther, tScene + tBS + "shared")
+StzEngineBoundaryDeleteProfile(tOther)
+BgDrop(nAlive1)
+BgSweep()
+Then("the same run once it is over: gone", StzEngineDirExists(tWork1), 0)
+
+Scenario("4. the lock")
+Then("the process that died holding it does not keep it", vDied[2] + " " + String(StzBoundaryLock(1000)), "1 1")
+Then("its holder may take it again", StzBoundaryLock(0), 1)
+nOther = StzEngineDbOpen(SysGet("TEMP") + tBS + "stz_boundary_rules.lock")
+Then("another cannot", StzEngineDbExec(nOther, "BEGIN EXCLUSIVE") < 0, true)
+StzBoundaryUnlock()
+Then("...nor after one of the two is given back", StzEngineDbExec(nOther, "BEGIN EXCLUSIVE") < 0, true)
+StzBoundaryUnlock()
+Then("...and can after both", StzEngineDbExec(nOther, "BEGIN EXCLUSIVE") >= 0, true)
+Then("now this process waits, and is told no", StzBoundaryLock(200), 0)
+StzEngineDbExec(nOther, "ROLLBACK")
+StzEngineDbClose(nOther)
+
+Scenario("5. two processes, one folder")
+vB = Race("bare")
+? "  without the lock, in " + String(vB[1]) + " rounds: " + String(vB[2]) + " rules lost, " + String(vB[3]) + " removed rules back (told, not judged: chance)"
+vK = Race("locked")
+Then("both processes worked (" + String(vK[1]) + " rounds)", vK[1] > 20, true)
+Then("under the lock no rule is lost", vK[2], 0)
+Then("...and no removed rule comes back", vK[3], 0)
+
+StzEngineDirDeleteTree(tScene)
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+# two children change one folder's rules together; -> [rounds, rules lost, removed rules back], both children summed
+func Race(tMode)
+    tD = $tScene + Char(92)
+    SysSet("STZ_BR_MODE", tMode)
+    for tF in ["go.txt", "ready_a.txt", "ready_b.txt", "done_a.txt", "done_b.txt"]
+        StzEngineFileDelete(tD + tF)
+    end
+    StzEngineDirDeleteTree(tD + "first")
+    xA = new stzReactor()
+    xB = new stzReactor()
+    xA.SubmitSpawn([StzInterpreterPath(), "_boundary_run_child.haro"])
+    xB.SubmitSpawn([StzInterpreterPath(), "_boundary_run_child.haro"])
+    WaitFor(tD + "ready_a.txt")
+    WaitFor(tD + "ready_b.txt")
+    Write(tD + "go.txt", "go")
+    WaitFor(tD + "done_a.txt")
+    WaitFor(tD + "done_b.txt")
+    vSum = [0, 0, 0]
+    for tW in ["a", "b"]
+        vN = Str2List(Read(tD + "done_" + tW + ".txt"))
+        for i = 1 to 3
+            vSum[i] = vSum[i] + Number(vN[i])
+        end
+        tRule = "stz.br." + tW + "." + Right($tScene, 10)
+        StzEngineBoundaryRevoke(tRule, tD + "shared")
+        # granting to a name makes its profile, so the name is deleted too
+        StzEngineBoundaryDeleteProfile(tRule)
+    end
+    xA.Destroy()
+    xB.Destroy()
+    return vSum
+end
+
+func WaitFor(tPath)
+    nT0 = Clock()
+    while not FExists(tPath)
+        if Clock() - nT0 > 60000
+            ? "  (waited 60 s for " + tPath + ")"
+            Shutdown(1)
+        end
+        SysSleep(20)
+    end
+    SysSleep(50)
+end
+
+func Scenario(tTitle)
+    ? ""
+    ? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+    if String(xGot) = String(xExpected)
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end

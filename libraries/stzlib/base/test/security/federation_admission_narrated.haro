@@ -136,7 +136,7 @@ Shutdown($nFail)
 
 # an ES256 key pair as [d, x, y]
 func Keys
-    return StzSplit(StzEngineCryptoEs256KeyPair(""), "|")
+    return StzSplit(StzEngineCryptoEs384KeyPair(""), "|")
 end
 
 func Q(tS)

@@ -169,3 +169,29 @@ The build that would be shared, checked with a fixed copy of haro v0.90. Evidenc
   - `math/tutor_math` failed once and passed three reruns on each engine. Its first wrong answer throws 500 unseeded
     coins and is right by luck when 255 fall heads, 3.2% of runs (EDU-UNSEEDEDWRONG-01).
 - **Time:** k-means takes about 1.25 times the Zig's, median of five alternated rounds.
+
+## stz_process changed after the staged build: what an uninstall can miss behind a link (2026-12-23)
+
+`rules_left` counts the entries of a folder's tree that still name a container, and an uninstall is called clean when it
+answers 0 (RUST-RULESLEFT-JUNCTION-01). Run on junctions made for it, each engine called a folder clean that was not:
+
+| The tree holds a leftover rule and | Zig | Rust, staged | Rust, now |
+|---|---|---|---|
+| a junction to the folder that has the rule | found | **missed** | found |
+| a junction back to its own folder | **missed**, 4,672 entries walked | found | found |
+| a junction to a folder that is gone | **missed** | found | found |
+
+The Rust now follows a link, enters each real folder once, and passes over what it cannot open.
+`guard/process_links.haro` holds it: 21 of 21, where the staged Rust has 3 lines wrong and the Zig 10. The frozen
+`process_guard.haro` stays 230 of 230, and a tree of 16,448 entries with no link gives the same count in the same time.
+The library's three boundary tests pass on the Rust now, on the Rust shared, and on the Zig: 30 of 30, 36 of 36 and
+36 of 36. (Commit 8e2c22d89 said this of the Zig before it was true: the folder taken for the Zig held the shared Rust.
+The Zig was run after, and alone. These tests use fixed names under TEMP, so two desks cannot run them at one time.)
+
+**The rebuild.** Staging's stz_process, built alone from 8e2c22d89, passes for sharing (2026-12-23): the bytes of this
+desk's clean build, sha256 5bbd788b2e393b5a, the one library of 98 that differs from the shared engine; process_links 21
+of 21 and process_guard 230 of 230 on it.
+
+**Shared.** The build e3d77d24a was shared on 2026-12-23 at 16:43 with the older stz_process (the column "staged"); the
+corrected library replaced it, alone, at 23:12 the same day (RUST-RULESLEFT-SHARE-01). A folder
+that cannot be opened is still not reported: its own entry is counted, what is inside is not.

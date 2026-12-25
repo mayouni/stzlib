@@ -228,6 +228,38 @@ fn ring_SignEs256(p: *anyopaque) callconv(.c) void {
     if (n > 0) rs2(p, &buf, @intCast(n)) else rs2(p, &buf, 0);
 }
 
+// ES384 = ECDSA P-384 + SHA-384, the same three calls: StzEngineCryptoVerifyEs384 -> 1/0/-1,
+// StzEngineCryptoEs384KeyPair(cSeedHex96OrEmpty) -> "d|x|y", StzEngineCryptoSignEs384 -> the signature.
+fn ring_VerifyEs384(p: *anyopaque) callconv(.c) void {
+    const m: [*]const u8 = @ptrCast(gs(p, 1));
+    const ml: usize = @intCast(gss(p, 1));
+    const s: [*]const u8 = @ptrCast(gs(p, 2));
+    const sl: usize = @intCast(gss(p, 2));
+    const x: [*]const u8 = @ptrCast(gs(p, 3));
+    const xl: usize = @intCast(gss(p, 3));
+    const y: [*]const u8 = @ptrCast(gs(p, 4));
+    const yl: usize = @intCast(gss(p, 4));
+    rn(p, @floatFromInt(crypto.crypto_verify_es384(m, ml, s, sl, x, xl, y, yl)));
+}
+
+fn ring_Es384KeyPair(p: *anyopaque) callconv(.c) void {
+    const s: [*]const u8 = @ptrCast(gs(p, 1));
+    const sl: usize = @intCast(gss(p, 1));
+    var buf: [256]u8 = undefined;
+    const n = crypto.crypto_es384_keypair(s, sl, &buf);
+    if (n > 0) rs2(p, &buf, @intCast(n)) else rs2(p, &buf, 0);
+}
+
+fn ring_SignEs384(p: *anyopaque) callconv(.c) void {
+    const m: [*]const u8 = @ptrCast(gs(p, 1));
+    const ml: usize = @intCast(gss(p, 1));
+    const d: [*]const u8 = @ptrCast(gs(p, 2));
+    const dl: usize = @intCast(gss(p, 2));
+    var buf: [128]u8 = undefined;
+    const n = crypto.crypto_sign_es384(m, ml, d, dl, &buf);
+    if (n > 0) rs2(p, &buf, @intCast(n)) else rs2(p, &buf, 0);
+}
+
 // ── WebAuthn / passkeys ──────────────────────────────────────
 
 // StzEngineWebAuthnParseAttestation(cAttObjB64) -> "credId|kty|k1|k2|count|flags"
@@ -619,6 +651,9 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzenginecryptob64urldecode", .func = &ring_B64UrlDecode },
     .{ .name = "stzenginecryptoes256keypair", .func = &ring_Es256KeyPair },
     .{ .name = "stzenginecryptosignes256", .func = &ring_SignEs256 },
+    .{ .name = "stzenginecryptoverifyes384", .func = &ring_VerifyEs384 },
+    .{ .name = "stzenginecryptoes384keypair", .func = &ring_Es384KeyPair },
+    .{ .name = "stzenginecryptosignes384", .func = &ring_SignEs384 },
     .{ .name = "stzenginewebauthnparseattestation", .func = &ring_WaParseAtt },
     .{ .name = "stzenginewebauthnverify", .func = &ring_WaVerify },
     .{ .name = "stzenginewebauthnparseauthdata", .func = &ring_WaParseAuthData },

@@ -12,6 +12,8 @@
 # HARO_EXE names the haro.exe the node runs on. Loopback only. The "credential" is a random text made at run time.
 
 load "../../stzBase.ring"
+load "../../security/stzNodeBoundary.haro"
+load "_boundary_run.haro"
 $nPass = 0
 $nFail = 0
 tBS = Char(92)
@@ -25,11 +27,11 @@ tFixture = "fx-" + StzEngineCryptoRandomHex(12)
 SysSet("STZ_DOOR_CRED", tFixture)
 StzBrokerGrant("echo", "env:STZ_DOOR_CRED", "127.0.0.1", "X-Key", "")
 
-tW = SysGet("TEMP") + tBS + "stz_door"
+BgOpen("door", [""])
+tW = $tBgWork
 tBin = tW + tBS + "bin"
 tRuns = tW + tBS + "runs"
 tDoor = tRuns + tBS + "door"
-StzEngineDirDeleteTree(tW)
 StzMakeDir(tBin)
 StzMakeDir(tDoor)
 
@@ -86,8 +88,7 @@ StzEngineDirDeleteTree(tDoor)
 StzMakeDir(tDoor)
 
 Scenario("3. the node")
-tName = "stz.door.guard"
-StzEngineBoundaryDeleteProfile(tName)
+tName = $tBgName
 tHaroSrc = SysGet("HARO_EXE")
 if tHaroSrc = ""
     ? "HARO_EXE is not set: the node cannot run"
@@ -131,13 +132,13 @@ Then("the ledger holds a second broker.door.call, by the node", Len(StzSecurityL
 oS.Destroy()
 
 StzEngineBoundaryDeleteProfile(tName)
-StzEngineDirDeleteTree(tW)
 StzBrokerRevoke("echo")
 StzCloseSecurityLedger()
 ? ""
 ? "================================================"
 ? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
 ? "================================================"
+BgClose()
 Shutdown($nFail)
 
 # --- helpers -----------------------------------------------------------------------------------------------------------

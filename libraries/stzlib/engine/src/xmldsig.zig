@@ -33,6 +33,7 @@ const isSpace = xmlmod.isSpace;
 const MAX_DEPTH = xmlmod.MAX_DEPTH;
 
 const Sha256 = std.crypto.hash.sha2.Sha256;
+const Sha384 = std.crypto.hash.sha2.Sha384;
 
 // ── XML signature verification ───────────────────────────────
 
@@ -100,12 +101,16 @@ pub fn verifySignature(
     const half = scratch.len / 2;
     const c14n_len = canonicalize(doc, tgt, scratch[0..half], @intCast(doc.indexOf(sig)), inclusive) orelse
         return .{ .ok = false, .why = "could not canonicalise the referenced element" };
-    var digest: [32]u8 = undefined;
-    Sha256.hash(scratch[0..c14n_len], &digest, .{});
     var want_digest: [64]u8 = undefined;
     const wd = b64StdDecode(doc.textOf(dv), &want_digest) orelse
         return .{ .ok = false, .why = "DigestValue is not valid base64" };
-    if (wd.len != 32 or !std.mem.eql(u8, wd, &digest)) {
+    // SHA-256 or SHA-384, by the digest's own length; any other length is refused
+    var d256: [32]u8 = undefined;
+    var d384: [48]u8 = undefined;
+    Sha256.hash(scratch[0..c14n_len], &d256, .{});
+    Sha384.hash(scratch[0..c14n_len], &d384, .{});
+    const same = if (wd.len == 48) std.mem.eql(u8, wd, &d384) else std.mem.eql(u8, wd, &d256);
+    if (!same) {
         return .{ .ok = false, .why = "the digest does not match -- the signed content was altered" };
     }
 
@@ -122,7 +127,9 @@ pub fn verifySignature(
     const sb = std.base64.url_safe_no_pad.Encoder.encode(&sig_b64u, rs);
 
     var v: i32 = -1;
-    if (std.mem.eql(u8, kty, "EC")) {
+    if (std.mem.eql(u8, kty, "EC") and k1.len == 64) { // a P-384 key
+        v = crypto.crypto_verify_es384(signed_info.ptr, signed_info.len, sb.ptr, sb.len, k1.ptr, k1.len, k2.ptr, k2.len);
+    } else if (std.mem.eql(u8, kty, "EC")) {
         v = crypto.crypto_verify_es256(signed_info.ptr, signed_info.len, sb.ptr, sb.len, k1.ptr, k1.len, k2.ptr, k2.len);
     } else if (std.mem.eql(u8, kty, "RSA")) {
         v = crypto.crypto_verify_rs256(signed_info.ptr, signed_info.len, sb.ptr, sb.len, k1.ptr, k1.len, k2.ptr, k2.len);
@@ -320,7 +327,8 @@ fn b64StdEncode(src: []const u8, dest: []u8) []const u8 {
     return std.base64.standard.Encoder.encode(dest, src);
 }
 
-/// Sign an UNSIGNED SAML assertion with an ES256 private key (base64url 'd').
+/// Sign an UNSIGNED SAML assertion with an ES256 or ES384 private key (base64url
+/// 'd', 43 characters or 64: the length decides the curve and the hash).
 /// Returns the signed assertion XML, with the Signature placed after Issuer --
 /// the position the SAML profile requires. Returns 0 on failure.
 pub fn saml_sign(
@@ -341,25 +349,30 @@ pub fn saml_sign(
     //    precisely what the enveloped-signature transform reproduces on the
     //    verifying side)
     const c14n_len = canonicalize(&g_sign_doc, root, &g_c14n, -1, "") orelse return -1;
-    var digest: [32]u8 = undefined;
-    Sha256.hash(g_c14n[0..c14n_len], &digest, .{});
+    const p384 = d_len == 64;
+    var d256: [32]u8 = undefined;
+    var d384: [48]u8 = undefined;
+    Sha256.hash(g_c14n[0..c14n_len], &d256, .{});
+    Sha384.hash(g_c14n[0..c14n_len], &d384, .{});
     var db: [64]u8 = undefined;
-    const digest_b64 = b64StdEncode(&digest, &db);
+    const digest_b64 = if (p384) b64StdEncode(&d384, &db) else b64StdEncode(&d256, &db);
+    const sig_alg: []const u8 = if (p384) "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384" else "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256";
+    const dig_alg: []const u8 = if (p384) "http://www.w3.org/2001/04/xmldsig-more#sha384" else "http://www.w3.org/2001/04/xmlenc#sha256";
 
     // 2. the SignedInfo that commits to that digest
     const si = std.fmt.bufPrint(&g_si_buf,
         "<ds:SignedInfo xmlns:ds=\"{s}\">" ++
         "<ds:CanonicalizationMethod Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"/>" ++
-        "<ds:SignatureMethod Algorithm=\"http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256\"/>" ++
+        "<ds:SignatureMethod Algorithm=\"{s}\"/>" ++
         "<ds:Reference URI=\"#{s}\">" ++
         "<ds:Transforms>" ++
         "<ds:Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#enveloped-signature\"/>" ++
         "<ds:Transform Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"/>" ++
         "</ds:Transforms>" ++
-        "<ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha256\"/>" ++
+        "<ds:DigestMethod Algorithm=\"{s}\"/>" ++
         "<ds:DigestValue>{s}</ds:DigestValue>" ++
         "</ds:Reference></ds:SignedInfo>",
-        .{ DS, id, digest_b64 }) catch return -1;
+        .{ DS, sig_alg, id, dig_alg, digest_b64 }) catch return -1;
 
     // 3. sign the CANONICAL SignedInfo (never the literal bytes above)
     parse(&g_si_doc, si) catch return -1;
@@ -367,7 +380,10 @@ pub fn saml_sign(
     const si_c14n_len = canonicalize(&g_si_doc, si_root, &g_scratch, -1, "") orelse return -1;
 
     var sig_b64u: [256]u8 = undefined;
-    const sn = crypto.crypto_sign_es256(g_scratch[0..si_c14n_len].ptr, si_c14n_len, d_ptr, d_len, &sig_b64u);
+    const sn = if (p384)
+        crypto.crypto_sign_es384(&g_scratch, si_c14n_len, d_ptr, d_len, &sig_b64u)
+    else
+        crypto.crypto_sign_es256(&g_scratch, si_c14n_len, d_ptr, d_len, &sig_b64u);
     if (sn <= 0) return -1;
     // XML-DSig wants standard base64 of the RAW r||s, so round-trip the engine's
     // base64url form rather than inventing a second encoder
@@ -682,6 +698,49 @@ test "saml: issue a signed assertion, then verify it (IdP <-> SP round trip)" {
     try std.testing.expect(std.mem.startsWith(u8, rec, "1||"));
     try std.testing.expect(std.mem.indexOf(u8, rec, "bob@corp.com") != null);
     try std.testing.expect(std.mem.indexOf(u8, rec, "https://sp.local") != null);
+}
+
+test "saml: issue a signed assertion, then verify it with a P-384 key" {
+    // the IdP's key
+    var kp: [256]u8 = undefined;
+    const kn = crypto.crypto_es384_keypair("".ptr, 0, &kp);
+    var it = std.mem.splitScalar(u8, kp[0..@intCast(kn)], '|');
+    const d = it.next().?;
+    const x = it.next().?;
+    const y = it.next().?;
+
+    const unsigned =
+        "<saml:Assertion xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\" ID=\"_x1\" Version=\"2.0\">" ++
+        "<saml:Issuer>https://idp.local</saml:Issuer>" ++
+        "<saml:Subject><saml:NameID>bob@corp.com</saml:NameID></saml:Subject>" ++
+        "<saml:Conditions NotBefore=\"2026-01-01T00:00:00Z\" NotOnOrAfter=\"2030-01-01T00:00:00Z\">" ++
+        "<saml:AudienceRestriction><saml:Audience>https://sp.local</saml:Audience>" ++
+        "</saml:AudienceRestriction></saml:Conditions></saml:Assertion>";
+
+    var signed: [16384]u8 = undefined;
+    const n = saml_sign(unsigned.ptr, unsigned.len, d.ptr, d.len, &signed, signed.len);
+    try std.testing.expect(n > 0);
+    const doc_xml = signed[0..@intCast(n)];
+    try std.testing.expect(std.mem.indexOf(u8, doc_xml, "<ds:SignatureValue>") != null);
+
+    try std.testing.expect(std.mem.indexOf(u8, doc_xml, "xmldsig-more#ecdsa-sha384") != null);
+    try std.testing.expect(std.mem.indexOf(u8, doc_xml, "xmldsig-more#sha384") != null);
+    try std.testing.expect(std.mem.indexOf(u8, doc_xml, "sha256") == null);
+
+    // ... and our own SP verifies it
+    var out: [2048]u8 = undefined;
+    const vn = saml_verify(doc_xml.ptr, doc_xml.len, "EC".ptr, 2, x.ptr, x.len, y.ptr, y.len, &out, out.len);
+    const rec = out[0..@intCast(vn)];
+    try std.testing.expect(std.mem.startsWith(u8, rec, "1||"));
+    try std.testing.expect(std.mem.indexOf(u8, rec, "bob@corp.com") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rec, "https://sp.local") != null);
+
+    // one letter of the name changed: no claims
+    var bad: [16384]u8 = undefined;
+    @memcpy(bad[0..doc_xml.len], doc_xml);
+    bad[std.mem.indexOf(u8, doc_xml, "bob@").?] = 'r';
+    const bn = saml_verify(&bad, doc_xml.len, "EC".ptr, 2, x.ptr, x.len, y.ptr, y.len, &out, out.len);
+    try std.testing.expect(bn <= 0 or !std.mem.startsWith(u8, out[0..@intCast(bn)], "1||"));
 }
 
 test "saml: an issued assertion cannot be altered after signing" {

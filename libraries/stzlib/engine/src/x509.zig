@@ -124,12 +124,13 @@ pub fn x509_public_key(
         var pt: [256]u8 = undefined;
         var olen: usize = 0;
         if (c.mbedtls_ecp_point_write_binary(&grp, &Q, c.MBEDTLS_ECP_PF_UNCOMPRESSED, &olen, &pt, pt.len) != 0) return -1;
-        // our ES256 verifier is P-256 only: 0x04 + 32 + 32
-        if (olen != 65 or pt[0] != 0x04) return -1;
+        // P-256 (0x04 + 32 + 32) or P-384 (0x04 + 48 + 48); the length tells a verifier which
+        if ((olen != 65 and olen != 97) or pt[0] != 0x04) return -1;
+        const half = (olen - 1) / 2;
 
         var x64: [64]u8 = undefined;
         var y64: [64]u8 = undefined;
-        return writeRecord(out, out_cap, "EC", b64u(pt[1..33], &x64), b64u(pt[33..65], &y64));
+        return writeRecord(out, out_cap, "EC", b64u(pt[1 .. 1 + half], &x64), b64u(pt[1 + half .. olen], &y64));
     }
 
     return -1;
