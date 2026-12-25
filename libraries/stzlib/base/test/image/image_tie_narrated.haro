@@ -1,0 +1,292 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# A PICTURE TIED TO ITS BOARD BY THE CORNERS OF ITS CODES (IM10), narrated.
+#
+# stzImage.Codes places a QR's corners by fitting the borders of all its squares, to a few hundredths of a pixel, and
+# stzImageTie ties a picture to a board by them: a point of the picture is then a place in millimetres, each marker's
+# error is measured by the others, and a camera that moved is seen.
+#
+# THE TRUTH is in _oracle/tie_truth.csv: the camera's own perspective, written by _rig/make_tie_pictures.py, which drew
+# the pictures from it. The codes in them were made by segno 1.6.6, which is not the reader.
+#
+# RUNS ON haro.exe with STZ_ENGINE_DIR naming an engine whose stz_image fits the corners; on an older one it is NOT RUN.
+# No GPU, no network. Run from base/test/image:  haro image_tie_narrated.haro
+
+func TieTruth(tName)
+	vLines = StzSplit(StzReplace(StzFileRead("_oracle/tie_truth.csv"), Char(13), ""), Char(10))
+	nLines = Len(vLines)
+	for nL = 1 to nLines
+		vCells = StzSplit(vLines[nL], ",")
+		if vCells[1] = tName
+			vOut = []
+			for nC = 2 to 10
+				Add(vOut, Float(vCells[nC]))
+			end
+			return vOut
+		end
+	end
+	return []
+end
+
+func TieWhere(vM, fX, fY)
+	fD = vM[7] * fX + vM[8] * fY + vM[9]
+	return [ (vM[1] * fX + vM[2] * fY + vM[3]) / fD, (vM[4] * fX + vM[5] * fY + vM[6]) / fD ]
+end
+
+func TieGap(vA, vB)
+	fX = Float(vA[1]) - Float(vB[1])
+	fY = Float(vA[2]) - Float(vB[2])
+	return Sqrt(fX * fX + fY * fY)
+end
+
+func TieBoard
+	return new stzImageTie([ [ "BOARD-TL", 12, 12, 42 ], [ "BOARD-TR", 346, 12, 42 ],
+	                         [ "BOARD-BR", 346, 186, 42 ], [ "BOARD-BL", 12, 186, 42 ] ])
+end
+
+# the farthest a tie puts a grid of 45 places of the board from where they are, in millimetres
+func TieFarthestOff(oTie, vTruth)
+	fFar = 0.0f
+	for nX = 0 to 8
+		for nY = 0 to 4
+			vAt = TieWhere(vTruth, Float(nX) * 50.0f, Float(nY) * 60.0f)
+			fGap = TieGap(oTie.ToBoard(vAt), [ Float(nX) * 50.0f, Float(nY) * 60.0f ])
+			if fGap > fFar
+				fFar = fGap
+			end
+		end
+	end
+	return fFar
+end
+
+# codes whose corners are given, as stzImage.Codes answers them
+func TieAsCodes(vNames, vAllCorners)
+	vOut = []
+	nN = Len(vNames)
+	for nI = 1 to nN
+		Add(vOut, [ [:kind, "qr"], [:text, vNames[nI]], [:points, vAllCorners[nI]], [:error, 0.01f], [:borders, 300] ])
+	end
+	return vOut
+end
+
+# the corners of the board's markers, made larger from the board's upper left corner
+func TieEnlarged(fTimes)
+	vOut = []
+	vPlaces = [ [ 12.0f, 12.0f ], [ 346.0f, 12.0f ], [ 346.0f, 186.0f ], [ 12.0f, 186.0f ] ]
+	for nP = 1 to 4
+		fL = vPlaces[nP][1]
+		fT = vPlaces[nP][2]
+		Add(vOut, [ [ fL * fTimes, fT * fTimes ], [ (fL + 42.0f) * fTimes, fT * fTimes ],
+		            [ (fL + 42.0f) * fTimes, (fT + 42.0f) * fTimes ], [ fL * fTimes, (fT + 42.0f) * fTimes ] ])
+	end
+	return vOut
+end
+
+func TieRefusal(tWhat)
+	oNew = ""
+	try
+		if tWhat = "none"
+			oNew = new stzImageTie([])
+		elseif tWhat = "twice"
+			oNew = new stzImageTie([ [ "A", 0, 0, 10 ], [ "A", 50, 0, 10 ] ])
+		elseif tWhat = "side"
+			oNew = new stzImageTie([ [ "A", 0, 0, 0 ] ])
+		elseif tWhat = "short"
+			oNew = new stzImageTie([ [ "A", 0, 0 ] ])
+		elseif tWhat = "untied"
+			oNew = TieBoard()
+			oNew.ToBoard([ 1, 1 ])
+		elseif tWhat = "name"
+			oNew = TieBoard()
+			oNew.ErrorAt("BOARD-XX")
+		elseif tWhat = "shift"
+			oNew = TieBoard()
+			oNew.TieTo(StzImageQ("_oracle/tie_board.png"))
+			oNew.ShiftFrom(TieBoard())
+		end
+	catch oErr
+		return oErr.Message()
+	end
+	return "(taken)"
+end
+
+func TieMore(xA, xB)
+	if xB > xA
+		return xB
+	end
+	return xA
+end
+
+func TieHolds(tText, tPart)
+	return Len(StzFind(tPart, tText)) > 0
+end
+
+oBoardPic = StzImageQ("_oracle/tie_board.png")
+vCodes = oBoardPic.Codes()
+if Len(vCodes) = 0 or vCodes[1][:borders] = 0
+	? "NOT RUN: this engine's stz_image does not fit the corners of a code; it needs one built from this version."
+	Shutdown(2)
+end
+vTruth = TieTruth("tie_board")
+
+Scenario("1. the corners of a code, to a fraction of a pixel")
+	Then("four codes are read", Len(vCodes), 4)
+	vPlaces = [ [ "BOARD-TL", 12, 12 ], [ "BOARD-TR", 346, 12 ], [ "BOARD-BR", 346, 186 ], [ "BOARD-BL", 12, 186 ] ]
+	fFar = 0.0f
+	fSaid = 0.0f
+	nFewest = 100000
+	for nC = 1 to 4
+		for nP = 1 to 4
+			if vCodes[nC][:text] = vPlaces[nP][1]
+				fL = Float(vPlaces[nP][2])
+				fT = Float(vPlaces[nP][3])
+				vWant = [ [ fL, fT ], [ fL + 42.0f, fT ], [ fL + 42.0f, fT + 42.0f ], [ fL, fT + 42.0f ] ]
+				for nK = 1 to 4
+					fFar = TieMore(fFar, TieGap(vCodes[nC][:points][nK], TieWhere(vTruth, vWant[nK][1], vWant[nK][2])))
+				end
+			end
+		end
+		fSaid = TieMore(fSaid, Float(vCodes[nC][:error]))
+		nFewest = 0 - TieMore(0 - nFewest, 0 - vCodes[nC][:borders])
+	end
+	? "  (the farthest of the 16 corners is " + String(fFar) + " pixels off; the reader says " + String(fSaid) + ")"
+	Then("every corner is within 0.08 of a pixel of where the camera put it", fFar < 0.08f, true)
+	Then("the error it says for itself is of that size: more than a quarter of it, and under 0.1", fSaid > fFar / 4.0f and fSaid < 0.1f, true)
+	Then("each code rests on hundreds of borders", nFewest > 200, true)
+
+Scenario("2. a picture tied to its board")
+	oTie = TieBoard()
+	Then("before a picture, nothing is tied", oTie.IsTied(), false)
+	Then("the picture is tied", oTie.TieTo(oBoardPic), true)
+	Then("...by four markers of four", oTie.Why(), "tied by 4 of 4 marker(s).")
+	fOff = TieFarthestOff(oTie, vTruth)
+	? "  (over 45 places of the board, the farthest off is " + String(fOff) + " mm; the worst marker error is " + String(oTie.WorstError()) + " mm)"
+	Then("any place of the board is found within 0.03 mm, edge to edge", fOff < 0.03f, true)
+	Then("and a place of the board is found in the picture", TieGap(oTie.ToImage([ 200, 120 ]), TieWhere(vTruth, 200.0f, 120.0f)) < 0.05f, true)
+	Then("each marker is where the other three put it, within 0.2 mm", oTie.WorstError() > 0.0f and oTie.WorstError() < 0.2f, true)
+	Then("no marker is suspected", oTie.Suspect(), "")
+
+Scenario("3. one code half hidden, as by a hand")
+	oHidden = TieBoard()
+	Then("the picture is still tied", oHidden.TieTo(StzImageQ("_oracle/tie_hidden.png")), true)
+	Then("...by the three codes that are read", @@(oHidden.MarkersRead()), @@([ "BOARD-TL", "BOARD-TR", "BOARD-BL" ]))
+	Then("the hidden marker's error is not known", oHidden.ErrorAt("BOARD-BR") < 0.0f, true)
+	fOff = TieFarthestOff(oHidden, vTruth)
+	? "  (the farthest off is " + String(fOff) + " mm)"
+	Then("the board is found within 0.1 mm", fOff < 0.1f, true)
+
+	Given("a finger on the lower right corner of one code, which is still read")
+	vFinger = StzImageQ("_oracle/tie_finger.png").Codes()
+	nFinger = 0
+	for nC = 1 to Len(vFinger)
+		if vFinger[nC][:text] = "BOARD-BR"
+			nFinger = nC
+		end
+	end
+	Then("the code is read", nFinger > 0, true)
+	fOff = TieGap(vFinger[nFinger][:points][3], TieWhere(vTruth, 388.0f, 228.0f))
+	? "  (the corner under the finger is placed " + String(fOff) + " pixels off, the reader says " + String(vFinger[nFinger][:error]) + ")"
+	Then("the corner under the finger is placed within 0.15 of a pixel, by the borders that are seen", fOff < 0.15f, true)
+
+	Given("white tape over half of a code's last column, which puts that side's edge half a square inwards")
+	vTape = StzImageQ("_oracle/tie_tape.png").Codes()
+	fOff = 100.0f
+	for nC = 1 to Len(vTape)
+		if vTape[nC][:text] = "BOARD-BR"
+			fOff = TieMore(TieGap(vTape[nC][:points][2], TieWhere(vTruth, 388.0f, 186.0f)), TieGap(vTape[nC][:points][3], TieWhere(vTruth, 388.0f, 228.0f)))
+		end
+	end
+	? "  (its two corners under the tape are placed within " + String(fOff) + " pixels; the tape's edge is 2 pixels from the code's)"
+	Then("the corners stay the code's own, within 0.15 of a pixel: the edge that disagrees is not believed", fOff < 0.15f, true)
+
+Scenario("4. a marker that is not where the board says")
+	Given("the lower right marker stuck 3 mm too far to the right")
+	oOff = TieBoard()
+	oOff.TieTo(StzImageQ("_oracle/tie_marker_off.png"))
+	Then("it is named", oOff.Suspect(), "BOARD-BR")
+	Then("...with its 3 mm, within 0.2", Abs(oOff.ErrorAt("BOARD-BR") - 3.0f) < 0.2f, true)
+	Then("...and Why says it", TieHolds(oOff.Why(), "'BOARD-BR' does not agree with the others"), true)
+
+Scenario("5. a camera that moved")
+	oLater = TieBoard()
+	oLater.TieTo(StzImageQ("_oracle/tie_moved.png"))
+	vLater = TieTruth("tie_moved")
+	fTrue = 0.0f
+	for nP = 1 to 4
+		fL = Float(vPlaces[nP][2])
+		fT = Float(vPlaces[nP][3])
+		vCorners = [ [ fL, fT ], [ fL + 42.0f, fT ], [ fL + 42.0f, fT + 42.0f ], [ fL, fT + 42.0f ] ]
+		for nK = 1 to 4
+			fTrue = TieMore(fTrue, TieGap(TieWhere(vLater, vCorners[nK][1], vCorners[nK][2]), TieWhere(vTruth, vCorners[nK][1], vCorners[nK][2])))
+		end
+	end
+	? "  (moved " + String(oLater.ShiftFrom(oTie)) + " pixels; the truth is " + String(fTrue) + ")"
+	Then("its movement is measured within 0.1 pixel", Abs(oLater.ShiftFrom(oTie) - fTrue) < 0.1f, true)
+	Then("it has moved, by a limit of one pixel", oLater.HasMovedFrom(oTie, 1), true)
+	Then("a hidden code is not a movement", oHidden.HasMovedFrom(oTie, 0.5), false)
+	Then("nor is a second look at the same picture", oTie.HasMovedFrom(oTie, 0), false)
+
+Scenario("6. the board seen straight on")
+	oFlat = oTie.Flattened(oBoardPic, [ 0, 0 ], [ 400, 240 ], 3)
+	Then("3 pixels a millimetre give 1200 by 720", String(oFlat.Width()) + " x " + String(oFlat.Height()), "1200 x 720")
+	vFlat = oFlat.Codes()
+	Then("its four codes are read", Len(vFlat), 4)
+	fFar = 0.0f
+	for nC = 1 to Len(vFlat)
+		for nP = 1 to 4
+			if vFlat[nC][:text] = vPlaces[nP][1]
+				# a board point at 3 pixels a millimetre is a canvas point, and an image point is half a pixel more
+				fFar = TieMore(fFar, TieGap(vFlat[nC][:points][1], [ Float(vPlaces[nP][2]) * 3.0f + 0.5f, Float(vPlaces[nP][3]) * 3.0f + 0.5f ]))
+			end
+		end
+	end
+	? "  (the farthest upper left corner is " + String(fFar) + " pixels from its place)"
+	Then("each is where the board says, within a tenth of a pixel", fFar < 0.1f, true)
+	oFlat.Release()
+
+Scenario("7. little to go by")
+	oOne = new stzImageTie([ [ "BOARD-TL", 12, 12, 42 ] ])
+	Then("one marker ties a picture", oOne.TieTo(oBoardPic), true)
+	Then("...and its error is not known: four corners always fit", oOne.WorstError() < 0.0f, true)
+	oOther = new stzImageTie([ [ "ELSEWHERE", 0, 0, 42 ] ])
+	Then("a board whose markers are not there is not tied", oOther.TieTo(oBoardPic), false)
+	Then("...and says so", TieHolds(oOther.Why(), "none of the 1 marker(s) was read"), true)
+	vDouble = vCodes + [ [:kind, "qr"], [:text, "BOARD-TL"], [:points, vCodes[2][:points]], [:error, 0.01f], [:borders, 300] ]
+	oTwice = TieBoard()
+	oTwice.TieToCodes(vDouble)
+	Then("a name read twice is not used", Len(oTwice.MarkersRead()), 3)
+	Then("...and says so", TieHolds(oTwice.Why(), "'BOARD-TL' was read 2 times"), true)
+
+	Given("four small codes far apart, whose finder patterns together stand as those of one far larger code would")
+	oFar = StzImageQ("_oracle/codes_far_apart.png")
+	Then("the whole picture is read, and the four are found", Len(oFar.Codes()), 4)
+	Then("...and it is tied", oTie.TieTo(oFar), true)
+	oFar.Release()
+
+Scenario("8. rough corners: the fit is the one with the least squared distance")
+	Given("corners up to 3 pixels off and rounded; SciPy 'least_squares' and OpenCV 'findHomography' agree on their fit")
+	vNames = [ "BOARD-TL", "BOARD-TR", "BOARD-BR", "BOARD-BL" ]
+	oRough = TieBoard()
+	oRough.TieToCodes(TieAsCodes(vNames, [ [[258, 73], [302, 77], [287, 115], [238, 107]], [[595, 131], [633, 137], [656, 179], [612, 171]],
+	                                       [[715, 382], [782, 395], [849, 511], [770, 496]], [[151, 284], [225, 299], [190, 402], [104, 386]] ]))
+	Then("the board's upper left corner is where theirs puts it", TieGap(oRough.ToImage([ 0, 0 ]), [ 248.70431f, 60.68228f ]) < 0.001f, true)
+	Then("...its lower right corner too", TieGap(oRough.ToImage([ 400, 240 ]), [ 899.96506f, 558.50449f ]) < 0.001f, true)
+	Then("...and its middle", TieGap(oRough.ToImage([ 200, 120 ]), [ 458.88651f, 221.34507f ]) < 0.001f, true)
+	oPlain = TieBoard()
+	oPlain.TieToCodes(TieAsCodes(vNames, TieEnlarged(1.0f)))
+	oLarger = TieBoard()
+	oLarger.TieToCodes(TieAsCodes(vNames, TieEnlarged(1.01f)))
+	Then("a camera that came 1 percent nearer moved the farthest corner, at (388, 228), by 4.5003", Abs(oLarger.ShiftFrom(oPlain) - 4.5003f) < 0.001f, true)
+
+Scenario("9. what is refused, by name")
+	Then("no marker", TieHolds(TieRefusal("none"), "at least one marker"), true)
+	Then("two markers of one name", TieHolds(TieRefusal("twice"), "two markers are named 'A'"), true)
+	Then("a side of 0", TieHolds(TieRefusal("side"), "side of the marker 'A' is more than 0"), true)
+	Then("a marker with no side", TieHolds(TieRefusal("short"), "a list [ name, x, y, side ]"), true)
+	Then("a place asked before a picture", TieHolds(TieRefusal("untied"), "ToBoard: no picture is tied"), true)
+	Then("a marker the board does not have", TieHolds(TieRefusal("name"), "no marker 'BOARD-XX'"), true)
+	Then("a movement since no picture", TieHolds(TieRefusal("shift"), "the earlier tie holds no picture"), true)
+
+oBoardPic.Release()
+Summary()

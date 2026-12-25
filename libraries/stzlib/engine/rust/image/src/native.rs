@@ -95,7 +95,7 @@ unsafe fn listing(
     rc
 }
 
-/// codes(image) -> [ [kind, text, [x, y, ...]] ... ], 0-based points; [] for no code or no image
+/// codes(image) -> [ [kind, text, [x, y, ...], error, borders] ... ], 0-based points; [] for no code or no image
 ///
 /// # Safety
 /// As every native: `args`, `argc` and `out` as Haro passes them.
@@ -108,7 +108,7 @@ pub unsafe extern "C" fn codes(args: *const RppVal, argc: u32, out: *mut RppVal)
             let found = image::with(|s| codes::scan(s, id)).unwrap_or_default();
             Ok(found
                 .into_iter()
-                .map(|c| Lv::List(vec![Lv::Text(c.kind.as_bytes().to_vec()), Lv::Text(c.text), Lv::List(nums(&c.pts))]))
+                .map(|c| Lv::List(vec![Lv::Text(c.kind.as_bytes().to_vec()), Lv::Text(c.text), Lv::List(nums(&c.pts)), Lv::Num(c.sigma), Lv::Num(crate::imcore::f64_of(c.edges))]))
                 .collect())
         })
     }

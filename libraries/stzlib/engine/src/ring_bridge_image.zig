@@ -114,7 +114,8 @@ fn ring_PHash(p: *anyopaque) callconv(.c) void {
     retBytes(p, t);
 }
 
-// (image) -> [ [ kind, text, [ x, y, ... ] ] ... ]: every code in the picture, its points 0-based (IM9c); [] for none
+// (image) -> [ [ kind, text, [ x, y, ... ], error, borders ] ... ]: every code in the picture, its points 0-based (IM9c),
+// the standard error of its least certain corner in pixels, -1 when they were not fitted, and the borders fitted (IM10); [] for none
 fn ring_Codes(p: *anyopaque) callconv(.c) void {
     const list = R.ring_vm_api_newlist(p) orelse return rn(p, 0);
     if (codes.scan(id(p, 1))) |found| {
@@ -126,6 +127,8 @@ fn ring_Codes(p: *anyopaque) callconv(.c) void {
             const pts = R.ring_list_newlist(row) orelse break;
             var k: usize = 0;
             while (k < cd.npts) : (k += 1) R.ring_list_adddouble(pts, cd.pts[k]);
+            R.ring_list_adddouble(row, cd.sigma);
+            R.ring_list_adddouble(row, @floatFromInt(cd.edges));
         }
     }
     R.ring_vm_api_retlist(p, list);

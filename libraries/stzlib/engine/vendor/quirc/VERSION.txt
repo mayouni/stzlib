@@ -1,8 +1,13 @@
-quirc 1.2 -- the QR-code reader
+quirc 1.2 and the 16 commits after it -- the QR-code reader
 
-Source:   https://github.com/dlbeer/quirc , tag v1.2, the archive
-          https://github.com/dlbeer/quirc/archive/refs/tags/v1.2.tar.gz
-          (42,916 bytes), downloaded 2026-11-04 with the author's yes (IM9c).
+Source:   https://github.com/dlbeer/quirc , commit 92ebeb543 of 2026-12-08, the archive
+          https://github.com/dlbeer/quirc/archive/92ebeb5430247769c13c7836e6855fd75b75c850.tar.gz
+          (43,597 bytes), downloaded 2026-12-25. No tag holds these commits yet; v1.2 was vendored on 2026-11-04 with
+          the author's yes (IM9c). What they bring to the four files here: a bound on the search for an alignment
+          pattern, which a crafted picture could make almost endless; the arithmetic of a large picture's size; and the
+          last alignment pattern of version 21, which was misplaced.
+          Known and still there: a grid measured larger than version 40 is kept, and quirc_flip has no bound of its own,
+          so it writes past its squares. Our two callers (codes.zig, codes.rs) drop such a code before it.
 
 WHAT IS HERE (7 files): lib/decode.c, lib/identify.c, lib/quirc.c, lib/version_db.c and the two headers
 lib/quirc.h and lib/quirc_internal.h, flat, with LICENSE (ISC). Not one file is edited. Not vendored: the demo
@@ -17,9 +22,9 @@ be compared with an upstream value, and the tree below is the checked-in subset,
 
 --- SBOM record (read by engine/tools/sbom.py; keep the keys) ---
 Component:        quirc
-Version:          1.2
-Source:           https://github.com/dlbeer/quirc/archive/refs/tags/v1.2.tar.gz
+Version:          1.2+16.g92ebeb543
+Source:           https://github.com/dlbeer/quirc/archive/92ebeb5430247769c13c7836e6855fd75b75c850.tar.gz
 Licence:          ISC
-Purl:             pkg:github/dlbeer/quirc@v1.2
-Archive-SHA-256:  73c12ea33d337ec38fb81218c7674f57dba7ec0570bddd5c7f7a977c0deb64c5
-Tree-Digest:      20ce32e59798f1863632fae3ce056480b42b95f7aff1774ff23145c4729092e6
+Purl:             pkg:github/dlbeer/quirc@92ebeb5430247769c13c7836e6855fd75b75c850
+Archive-SHA-256:  8a4e32f6bcc16486529080e1fcb77ebebb4c66d55da61829bd976f8f3521822b
+Tree-Digest:      1befae6d178af1f58fc8c5815b8b7e69014a42d2f47393607759ccf58c299733

@@ -10,11 +10,15 @@
 //! 0-based here, in two frames: a QR's corners are quirc's, on pixel EDGES (the outer corners of the symbol; the left
 //! edge of pixel 0 is 0), and a 1D code's ends are sampled at pixel CENTRES (the centre of pixel 0 is 0). The face
 //! (stzImage.Codes) turns both into image points. A picture with no code answers an empty list.
+//!
+//! quirc's corners are whole pixels of the buffer it read. Each decoded QR is then fitted to the picture itself by the
+//! borders of all its squares (code_fit.zig), which places its corners to a fraction of a pixel and says how well.
 
 const std = @import("std");
 const image = @import("image.zig");
 const core = @import("image_core.zig");
 const one = @import("codes_1d.zig");
+const fitting = @import("code_fit.zig");
 const qr = @cImport({
     @cInclude("quirc.h");
 });
@@ -26,6 +30,8 @@ pub const Code = struct {
     text: []u8, // owned
     pts: [8]f64 = [_]f64{0} ** 8,
     npts: u8 = 0, // 8 numbers (4 corners) for a QR, 4 (two ends) for a 1D code
+    sigma: f64 = -1, // the standard error of the least certain corner, in pixels; -1 when the corners were not fitted
+    edges: usize = 0, // how many borders between squares the fit rests on
 };
 
 pub fn freeAll(list: []Code) void {
@@ -33,9 +39,12 @@ pub fn freeAll(list: []Code) void {
     alloc.free(list);
 }
 
+const Plane = struct { g: []const u8, w: usize, h: usize };
+
 /// one quirc pass over a gray buffer; every code it decodes is added unless the same text is already there from
-/// about the same place. `scale` is how many times larger this buffer is than the picture (corners are divided by it).
-fn scanQrPass(gray: []const u8, w: usize, h: usize, scale: f64, out: *std.ArrayList(Code)) void {
+/// about the same place. `scale` is how many times larger this buffer is than the picture `pic` (corners are divided by
+/// it, and then fitted to the picture itself, never to the enlarged or sharpened buffer).
+fn scanQrPass(gray: []const u8, w: usize, h: usize, scale: f64, pic: Plane, out: *std.ArrayList(Code)) void {
     const q = qr.quirc_new() orelse return;
     defer qr.quirc_destroy(q);
     if (qr.quirc_resize(q, @intCast(w), @intCast(h)) < 0) return;
@@ -48,7 +57,12 @@ fn scanQrPass(gray: []const u8, w: usize, h: usize, scale: f64, out: *std.ArrayL
         var code: qr.quirc_code = undefined;
         var data: qr.quirc_data = undefined;
         qr.quirc_extract(q, @intCast(i), &code);
+        // the finder patterns of three different codes can pass for one far larger than a QR ever is. quirc_extract then
+        // leaves its squares out, and quirc_flip would write past them (HARNESS-CODES-WHOLEPICTURE-01)
+        if (code.size < 21 or code.size > qr.QUIRC_MAX_GRID_SIZE) continue;
         var err = qr.quirc_decode(&code, &data);
+        // the squares as they lie between the corners: quirc_flip mirrors them in place, and leaves the corners
+        const squares = code.cell_bitmap;
         if (err != qr.QUIRC_SUCCESS) {
             qr.quirc_flip(&code);
             err = qr.quirc_decode(&code, &data);
@@ -74,6 +88,11 @@ fn scanQrPass(gray: []const u8, w: usize, h: usize, scale: f64, out: *std.ArrayL
             if (@abs(ox - cx) + @abs(oy - cy) < side) dup = true;
         }
         if (dup) continue;
+        if (fitting.fit(alloc, pic.g, pic.w, pic.h, @intCast(code.size), &squares, c.pts)) |f| {
+            c.pts = f.pts;
+            c.sigma = f.sigma;
+            c.edges = f.edges;
+        }
         c.text = alloc.dupe(u8, payload) catch continue;
         out.append(alloc, c) catch alloc.free(c.text);
     }
@@ -138,21 +157,22 @@ fn sharpen(gray: []const u8, w: usize, h: usize) ?[]u8 {
 /// and sharpened. A code any pass decodes is returned once; a pass never removes what another found. The enlarged passes are
 /// skipped for a picture too large to enlarge cheaply (the plain and sharpened passes still run).
 fn scanQr(gray: []const u8, w: usize, h: usize, out: *std.ArrayList(Code)) void {
-    scanQrPass(gray, w, h, 1.0, out);
+    const pic = Plane{ .g = gray, .w = w, .h = h };
+    scanQrPass(gray, w, h, 1.0, pic, out);
     const sh = sharpen(gray, w, h);
     defer if (sh) |x| alloc.free(x);
-    if (sh) |x| scanQrPass(x, w, h, 1.0, out);
+    if (sh) |x| scanQrPass(x, w, h, 1.0, pic, out);
     const factors = [_]usize{ 2, 3 };
     for (factors) |f| {
         if (w * h * f * f > 12_000_000) break;
         if (upscale(gray, w, h, f)) |big| {
             defer alloc.free(big);
-            scanQrPass(big, w * f, h * f, @floatFromInt(f), out);
+            scanQrPass(big, w * f, h * f, @floatFromInt(f), pic, out);
         }
         if (sh) |x| {
             if (upscale(x, w, h, f)) |big| {
                 defer alloc.free(big);
-                scanQrPass(big, w * f, h * f, @floatFromInt(f), out);
+                scanQrPass(big, w * f, h * f, @floatFromInt(f), pic, out);
             }
         }
     }

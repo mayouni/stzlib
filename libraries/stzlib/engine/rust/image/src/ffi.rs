@@ -101,6 +101,8 @@ unsafe extern "C" {
 
 /// quirc.h: `QUIRC_MAX_VERSION 40`, `QUIRC_MAX_GRID_SIZE (QUIRC_MAX_VERSION * 4 + 17)`,
 /// `QUIRC_MAX_BITMAP (((QUIRC_MAX_GRID_SIZE * QUIRC_MAX_GRID_SIZE) + 7) / 8)`
+/// the side of the largest QR there is, version 40
+pub const QUIRC_MAX_GRID_SIZE: c_int = 177;
 pub const QUIRC_MAX_BITMAP: usize = (177 * 177 + 7) / 8;
 /// quirc.h: `#define QUIRC_MAX_PAYLOAD 8896`
 pub const QUIRC_MAX_PAYLOAD: usize = 8896;

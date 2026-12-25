@@ -39,13 +39,13 @@
 # RUN, from this folder:   STZ_IMAGE_DLL=<library under test> haro image_guard.haro
 # The exit code is the number of assertions that failed or did not run. It leaves one empty folder under TEMP.
 #
-# ASSERTION COUNT: 509 -- 79 for the seam, 430 in scenes 1 to 13.
+# ASSERTION COUNT: 515 -- 79 for the seam, 436 in scenes 1 to 13.
 
 load "doors.haro"
 
 $nPass = 0
 $nFail = 0
-$nExpected = 509
+$nExpected = 515
 $tDll = SysGet("STZ_IMAGE_DLL")
 if $tDll = "" or not FExists($tDll)
 	? "GUARD CANNOT RUN: STZ_IMAGE_DLL does not name a library"
@@ -329,6 +329,35 @@ func QrImage(tMods)
 	return stzengineimagefromraw(116, 116, 1, tOut)
 end
 
+# three finder patterns of 2 pixels a square and nothing else, 700 pixels apart: a grid of about 357 squares a side
+func FarPatterns
+	vF = [ "1111111", "1000001", "1011101", "1011101", "1011101", "1000001", "1111111" ]
+	tWhite = Copy(Char(255), 760)
+	tOut = Copy(tWhite, 20)
+	for nBand = 1 to 2
+		for r = 1 to 7
+			tMark = ""
+			for c = 1 to 7
+				if vF[r][c] = "1"
+					tMark = tMark + Copy(Char(0), 2)
+				else
+					tMark = tMark + Copy(Char(255), 2)
+				end
+			end
+			tRow = Copy(Char(255), 20) + tMark + Copy(Char(255), 686) + tMark + Copy(Char(255), 26)
+			if nBand = 2
+				tRow = Copy(Char(255), 20) + tMark + Copy(Char(255), 726)
+			end
+			tOut = tOut + Copy(tRow, 2)
+		end
+		if nBand = 1
+			tOut = tOut + Copy(tWhite, 686)
+		end
+	end
+	tOut = tOut + Copy(tWhite, 26)
+	return stzengineimagefromraw(760, 760, 1, tOut)
+end
+
 # a 1D code's modules ("1" dark) drawn 2 pixels a module, 24 rows, a quiet zone of 20 pixels each side
 func BarImage(tMods)
 	tRow = Copy(Char(255), 20)
@@ -342,6 +371,25 @@ func BarImage(tMods)
 	end
 	tRow = tRow + Copy(Char(255), 20)
 	return stzengineimagefromraw(Len(tRow), 24, 1, Copy(tRow, 24))
+end
+
+# how far the farthest corner number of a code is from the square QrImage draws, 16 to 100 on pixel edges, whichever corner
+# comes first
+func CornersOff(vP)
+	fFar = 0.0f
+	for i = 1 to 8
+		fGap = Float(vP[i]) - 16.0f
+		if Float(vP[i]) > 58.0f
+			fGap = Float(vP[i]) - 100.0f
+		end
+		if fGap < 0.0f
+			fGap = 0.0f - fGap
+		end
+		if fGap > fFar
+			fFar = fGap
+		end
+	end
+	return fFar
 end
 
 # the codes of a picture as "kind:text" joined by ;
@@ -1310,18 +1358,27 @@ func SceneCodes
 	vQ = stzengineimagecodes(nQ)
 	Chk("a QR code (version 1, level L): one code, qr, HELLO", CodeText(nQ), "qr:HELLO")
 	Chk("  its place: four corners, eight numbers", Len(vQ[1][3]), 8)
+	Chk("  the corners are fitted to the edges it was drawn on, 16 and 100, within a hundredth", CornersOff(vQ[1][3]) < 0.01f, true)
+	Chk("  the error it says for itself: from 0 to a hundredth of a pixel", Float(vQ[1][4]) >= 0.0f and Float(vQ[1][4]) < 0.01f, true)
+	Chk("  the borders it rests on: hundreds", vQ[1][5] > 200, true)
 	vN = stzengineimagecodes(QrImage("111111100010101111111;100000100000101000001;101110101010001011101;101110100000101011101;101110100101101011101;100000100111001000001;111111101010101111111;000000001010000000000;111011111010111000100;011100010011010101010;111011100101011100101;001001001101110110000;110011111001011100101;000000001110001001010;111111101110100010011;100000101100001000010;101110101110101011011;101110100011010100110;101110101111011100001;100000101111110111010;111111101111011100111"))
 	Chk("a QR payload holding a NUL byte crosses whole: A NUL B ~", ToHex(vN[1][2]), "4100427e")
 	Chk("a mirrored QR code: read by the flip", CodeText(QrImage("111111101011101111111;100000101001001000001;101110101010101011101;101110100100001011101;101110101001001011101;100000101000101000001;111111101010101111111;000000001000000000000;001000111101011110111;111100011000110100111;010010101011100101100;111100011000011110000;101011110010100100101;000000001000011110000;111111101101101011011;100000100000011111001;101110100010100100110;101110100010000000000;101110101010111011101;100000100111011011011;111111100010001010101")), "qr:HELLO")
+	vM = stzengineimagecodes(QrImage("111111101011101111111;100000101001001000001;101110101010101011101;101110100100001011101;101110101001001011101;100000101000101000001;111111101010101111111;000000001000000000000;001000111101011110111;111100011000110100111;010010101011100101100;111100011000011110000;101011110010100100101;000000001000011110000;111111101101101011011;100000100000011111001;101110100010100100110;101110100010000000000;101110101010111011101;100000100111011011011;111111100010001010101"))
+	Chk("  its corners are fitted too, by its squares as they lie", CornersOff(vM[1][3]) < 0.01f and vM[1][5] > 200, true)
 	Chk("EAN-13", CodeText(BarImage("10100011010100111010111101111010001001011001101010100001010000101000010111010010000101100110101")), "ean13:4006381333931")
 	Chk("UPC-A (an EAN-13 whose first digit is 0)", CodeText(BarImage("10100011010111101010111100011010001101000110101010110110011101001100110101110010011101101100101")), "upca:036000291452")
 	Chk("EAN-8", CodeText(BarImage("1010001011010111101111010110111010101001110111001010001001011100101")), "ean8:96385074")
 	vB = stzengineimagecodes(BarImage("1010001011010111101111010110111010101001110111001010001001011100101"))
 	Chk("  a 1D code's place: the two ends of the scan line, four numbers", Len(vB[1][3]), 4)
+	Chk("  a 1D code is not fitted: its error is -1, on no border", String(Integer(vB[1][4])) + " " + String(Integer(vB[1][5])), "-1 0")
 	Chk("Code 128, set B", CodeText(BarImage("11010010000110001010001000011010011001101100111100101001100011101011")), "code128:Hi!")
 	Chk("Code 128, set C, 66 digits: read whole (the Zig drops a text past 64 characters)", CodeText(BarImage("11010011100110011011001110110111010111011000100001011001101101111011001101100111011011101011101100010000101100110110111101100110110011101101110101110110001000010110011011011110110011011001110110111010111011000100001011001101101111011001101100111011011101011101100010000101100110110111101100110110011101101110101110110001000010110011011011110110011011001110110111010111011000111100100101100011101011")), "code128:012345678901234567890123456789012345678901234567890123456789012345")
 	Chk("a picture with no code: []", Flat(stzengineimagecodes(stzengineimagenew(40, 40, 1, 255))), "")
 	Chk("codes of no image: []", Flat(stzengineimagecodes(0)), "")
+	nFar = FarPatterns()
+	Chk("three finder patterns 700 pixels apart: no code, and the process goes on", Flat(stzengineimagecodes(nFar)), "")
+	stzengineimagefree(nFar)
 end
 
 # ---- scene 12: the input rule ---------------------------------------------------------------------------------------------------

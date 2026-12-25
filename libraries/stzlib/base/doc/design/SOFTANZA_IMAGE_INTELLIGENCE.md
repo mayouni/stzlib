@@ -312,8 +312,7 @@ image points after:
 
 What remains is quirc's own geometry on a skewed code: its corners are whole pixels of the buffer it read (divided by
 2 or 3 when an enlarged pass read the code), and the corner far from the three finder patterns is estimated. Corners
-refined to a fraction of a pixel from the finder patterns' edges are the next cut, and belong to the tie from the
-corners of codes in the order below.
+refined to a fraction of a pixel came on 2026-12-25, below.
 
 **The picture of a difference (2026-12-22, the vision harness's REQ-05 item 4).** `stzImage.DifferenceWith` answers
 four figures; three calls in `base/image/stzImageDifference.haro` answer the picture they are counted from:
@@ -413,6 +412,48 @@ this dim room is black. Two things it taught:
 
 Not explained: locked at 1 s the picture was darker than at 1/2 s. V4L2 has read no camera: the Linux here has none.
 
-**The rest of IM10, in order:** the tie from the corners of codes; lens distortion; thinning;
+**The corners of a code to a fraction of a pixel, and the tie (2026-12-25).** quirc answers a corner in whole pixels, and
+guesses the fourth. A decoded code says which of its squares are dark, so the engine now looks for the border between
+every dark and light neighbour, where the brightness crosses half way, and fits one perspective to all of them
+(`engine/src/code_fit.zig`, and its Rust twin `codefit.rs`). Ink that spreads, or a camera's gamma, moves every border the
+same way: that one distance is fitted too. A border that disagrees (a finger, a scratch) loses its weight. When the borders
+do not agree on a place, the corners stay quirc's.
+
+`Codes()` gives two more facts for each code: `:error`, the standard error of the least certain corner in pixels (-1: not
+fitted), and `:borders`, how many it rests on. Drawn codes with corners known exactly, 12 cases of 10 (squares of 4 to 8
+pixels, skewed, blurred, noisy; numpy and segno 1.6.6):
+
+| the worst corner of a code | mean of a case | the worst case of all |
+|---|---|---|
+| quirc's | 0.9 to 2.1 px | 3.1 px |
+| fitted | 0.010 to 0.074 px | 0.095 px |
+
+The error it says for itself is one to two times smaller than its worst corner. A code takes 2 to 9 ms more.
+
+`stzImageTie` (`base/image/stzImageTie.haro`) ties a picture to a flat board by the codes on it: `TieTo`, then `ToBoard` and
+`ToImage` for a point, `Flattened` for the board seen straight on. All corners read go into one least-squares fit, so
+three codes tie a picture, and one does. **The error at a marker is measured by the others** (`ErrorAt`): the picture is
+tied without it and its corners placed by that tie, since a fit always agrees with the points it was made from. With one
+marker it is said to be unknown, and with one or two others it says far more than the tie is off, since they check it from
+afar (58 mm said for 0.2 mm true, on two small codes). `Suspect` names the marker that has moved, from three markers on, and `ShiftFrom` says in
+pixels how far the camera moved since an earlier tie.
+
+Guard: `base/test/image/image_tie_narrated.haro`, 47 assertions, on pictures drawn from a known perspective
+(`_rig/make_tie_pictures.py`). On a board of 400 by 240 mm in a picture of 960 by 600, the farthest of 45 places is
+0.008 mm off, and 0.006 with one code hidden; a marker stuck 3 mm aside is named; a camera moved by 3.16 pixels is measured
+at 3.14. On the harness's own board (`tie_by_codes.haro`, a copy
+run at `43a3ab0`), the worst corner went from 1.61 to 0.04 pixels with codes of 3 mm a module and from 3.48 to 0.04 with
+4 mm, and the six test places are within 0.02 mm; with one code half covered, where four centres could not tie the picture,
+three codes tie it within 0.05 mm. These pictures have no lens: a real one bends the board, which is the next item. 21 faults planted in the class
+and 6 in the reader, each caught.
+
+**A picture that stopped the process (HARNESS-CODES-WHOLEPICTURE-01).** The vision harness had seen `Codes()` stop haro on
+one whole picture and read it in quarters. Three finder patterns of three different codes can stand as those of one far
+larger code; quirc keeps such a grid without its squares, and our two callers then asked `quirc_flip` to mirror it, which
+wrote past its buffer. Any picture could do that. Both callers now drop a size no QR has, and three finder patterns alone
+are the check (`image_guard.haro`). quirc is 16 commits newer (92ebeb543), for its bound on a search that a crafted picture
+could make almost endless.
+
+**The rest of IM10, in order:** lens distortion; thinning;
 Code 39, then Data Matrix. Code 39 and Data Matrix leave the deferred table of section 5: the vision harness is the
 consumer its trigger names.

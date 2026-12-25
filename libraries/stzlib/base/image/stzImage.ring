@@ -1327,7 +1327,7 @@ class stzImage from stzObject
 
 	#@ aka  -- 10a2. THE CODES IN A PICTURE (IM9c) ------------------------------------
 
-	# Returns every code the picture holds: [ :kind, :text, :points ] each ([] when there is none).
+	# Returns every code the picture holds: [ :kind, :text, :points, :error, :borders ] each ([] when there is none).
 	#
 	#   :kind     "qr", "ean13", "ean8", "upca" or "code128"
 	#   :text     the payload: for a QR the bytes of its data (UTF-8 text comes back as it was written); for an EAN-13, EAN-8
@@ -1338,8 +1338,12 @@ class stzImage from stzObject
 	#             and last bar -- each [ x, y ] an image point (base/image/stzImagePoint.haro: pixels counted from 1, pixel k's
 	#             centre at k, its edges at k - 0.5 and k + 0.5). A QR whose pixels run from column 31 to 93 has its corners
 	#             at x 30.5 and 93.5.
+	#   :error    how sure a QR's corners are: the standard error of the least certain one, in pixels. They are fitted to the
+	#             borders between its dark and light squares, so it is a few hundredths on a clear picture; -1 when the borders
+	#             gave no fit and the corners are the reader's own, to a pixel or two, and for a 1D code
+	#   :borders  how many of those borders the fit rests on; 0 with none
 	#
-	#   returns    a list of [ :kind, :text, :points ] hash lists, [ ] when there is none
+	#   returns    a list of [ :kind, :text, :points, :error, :borders ] hash lists, [ ] when there is none
 	#   note      a read is a statement: a QR is accepted only when its Reed-Solomon codes decode, a 1D code only when its own
 	#             check digit agrees. A picture with no code answers [], and so does a code too damaged to be read.
 	def Codes()
@@ -1361,7 +1365,13 @@ class stzImage from stzObject
 			for _k_ = 1 to _m_ step 2
 				_aP_ + [ _r_[3][_k_] + _nShift_, _r_[3][_k_ + 1] + _nShift_ ]
 			next
-			_aOut_ + [ :kind = _r_[1], :text = _r_[2], :points = _aP_ ]
+			_nErr_ = -1
+			_nBor_ = 0
+			if len(_r_) >= 5	# an engine built before the fit answers three things
+				_nErr_ = _r_[4]
+				_nBor_ = _r_[5]
+			ok
+			_aOut_ + [ :kind = _r_[1], :text = _r_[2], :points = _aP_, :error = _nErr_, :borders = _nBor_ ]
 		next
 		return _aOut_
 

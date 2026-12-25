@@ -802,6 +802,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "image/stzImagePoint.haro"   # IM10: where a pixel's centre is, and a canvas point as an image point
     load "image/stzImageDifference.haro"   # IM10: the picture of how two images differ
     load "image/stzImageColor.haro"   # IM10: colour by pixel in Oklab, through the one colour distance
+    load "image/stzImageTie.haro"   # IM10: a picture tied to its board by the QR codes on it
     load "image/stzCamera.haro"   # IM10: frames from a camera, recorded and replayed
     StzHearingDeclare()    # WHISPER-CATALOG-01: :transcribe and :spoken-language, like the image faculties, exist in every process
     StzVisionDeclare("")   # IM9a: the image faculties exist in every process, so an agent or the registry can reach them (before this only a guard declared them)

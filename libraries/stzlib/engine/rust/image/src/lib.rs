@@ -3,6 +3,7 @@
 //! stzlib 9f08c4dec), behind the seam Haro loads the Zig library through, over the same vendored C: zlib, stb_image and
 //! stb_image_write, libwebp's decoder and quirc. Its names are generated from `seam.decl` by stz_bridgegen.
 
+pub mod codefit;
 pub mod codes;
 /// The engine's one colour module, stz_gpu's own source (as the Zig library compiles color.zig into both).
 #[path = "../../gpu/src/color.rs"]

@@ -1,8 +1,10 @@
 //! The codes in a picture, ported from engine/src/codes.zig (stzlib 9f08c4dec): QR read by the vendored quirc in passes
 //! whose results are merged (as it is, sharpened, at 2 and 3 times the size, plain and sharpened; a code quirc finds but
 //! cannot decode is tried once mirrored), and the 1D symbologies read natively (oned.rs). Each code: its kind, its
-//! text, and its place -- four corners for a QR, the two ends of the scan line for a 1D code -- 0-based.
+//! text, and its place -- four corners for a QR, the two ends of the scan line for a 1D code -- 0-based. A QR's corners
+//! are then fitted to the picture by the borders of its squares (codefit.rs).
 
+use crate::codefit;
 use crate::ffi;
 use crate::image::{State, try_vec};
 use crate::imcore;
@@ -13,11 +15,23 @@ pub struct Code {
     pub kind: &'static str,
     pub text: Vec<u8>,
     pub pts: Vec<f64>,
+    /// the standard error of the least certain corner, in pixels; -1 when the corners were not fitted
+    pub sigma: f64,
+    /// how many borders between squares the fit rests on
+    pub edges: usize,
+}
+
+/// The gray picture itself, whatever buffer a pass reads.
+#[derive(Clone, Copy)]
+struct Plane<'a> {
+    g: &'a [u8],
+    w: usize,
+    h: usize,
 }
 
 /// One quirc pass over a gray buffer; every decoded code is added unless the same text is there already from about the
-/// same place. `scale` is how many times larger this buffer is than the picture.
-fn scan_qr_pass(gray: &[u8], w: usize, h: usize, scale: f64, out: &mut Vec<Code>) {
+/// same place. `scale` is how many times larger this buffer is than the picture `pic`.
+fn scan_qr_pass(gray: &[u8], w: usize, h: usize, scale: f64, pic: Plane, out: &mut Vec<Code>) {
     let (Ok(wi), Ok(hi)) = (c_int::try_from(w), c_int::try_from(h)) else { return };
     // SAFETY: quirc_new allocates a decoder or answers null; it is destroyed below on every path.
     let q = unsafe { ffi::quirc_new() };
@@ -56,9 +70,17 @@ fn scan_qr_pass(gray: &[u8], w: usize, h: usize, scale: f64, out: &mut Vec<Code>
     });
     for i in 0..n {
         let Ok(ii) = c_int::try_from(i) else { break };
-        // SAFETY: q is live, i < quirc_count, and code and data are the structures quirc.h names, owned here.
+        // SAFETY: q is live, i < quirc_count, and code is the structure quirc.h names, owned here.
+        unsafe { ffi::quirc_extract(q, ii, &raw mut *code) };
+        // the finder patterns of three different codes can pass for one far larger than a QR ever is. quirc_extract then
+        // leaves its squares out, and quirc_flip would write past them (HARNESS-CODES-WHOLEPICTURE-01)
+        if code.size < 21 || code.size > ffi::QUIRC_MAX_GRID_SIZE {
+            continue;
+        }
+        // the squares as they lie between the corners: quirc_flip mirrors them in place, and leaves the corners
+        let squares = code.cell_bitmap;
+        // SAFETY: code and data are the structures quirc.h names, owned here.
         let err = unsafe {
-            ffi::quirc_extract(q, ii, &raw mut *code);
             let mut e = ffi::quirc_decode(&raw const *code, &raw mut *data);
             if e != ffi::QUIRC_SUCCESS {
                 ffi::quirc_flip(&raw mut *code);
@@ -71,7 +93,7 @@ fn scan_qr_pass(gray: &[u8], w: usize, h: usize, scale: f64, out: &mut Vec<Code>
         }
         let len = usize::try_from(data.payload_len).unwrap_or(0).min(ffi::QUIRC_MAX_PAYLOAD);
         let payload = &data.payload[..len];
-        let mut pts = vec![0.0f64; 8];
+        let mut pts = [0.0f64; 8];
         let (mut cx, mut cy) = (0.0f64, 0.0f64);
         for k in 0..4 {
             pts[k * 2] = f64::from(code.corners[k].x) / scale;
@@ -94,7 +116,10 @@ fn scan_qr_pass(gray: &[u8], w: usize, h: usize, scale: f64, out: &mut Vec<Code>
         if dup {
             continue;
         }
-        out.push(Code { kind: "qr", text: payload.to_vec(), pts });
+        let size = usize::try_from(code.size).unwrap_or(0);
+        let fitted = codefit::fit(pic.g, pic.w, pic.h, size, &squares, &pts);
+        let (at, sigma, edges) = fitted.map_or((pts, -1.0, 0), |f| (f.pts, f.sigma, f.edges));
+        out.push(Code { kind: "qr", text: payload.to_vec(), pts: at.to_vec(), sigma, edges });
     }
     // SAFETY: q is the live decoder, destroyed once.
     unsafe { ffi::quirc_destroy(q) };
@@ -162,21 +187,22 @@ fn sharpen(gray: &[u8], w: usize, h: usize) -> Option<Vec<u8>> {
 }
 
 fn scan_qr(gray: &[u8], w: usize, h: usize, out: &mut Vec<Code>) {
-    scan_qr_pass(gray, w, h, 1.0, out);
+    let pic = Plane { g: gray, w, h };
+    scan_qr_pass(gray, w, h, 1.0, pic, out);
     let sh = sharpen(gray, w, h);
     if let Some(x) = &sh {
-        scan_qr_pass(x, w, h, 1.0, out);
+        scan_qr_pass(x, w, h, 1.0, pic, out);
     }
     for f in [2usize, 3] {
         if w * h * f * f > 12_000_000 {
             break;
         }
         if let Some(big) = upscale(gray, w, h, f) {
-            scan_qr_pass(&big, w * f, h * f, imcore::f64_of(f), out);
+            scan_qr_pass(&big, w * f, h * f, imcore::f64_of(f), pic, out);
         }
         if let Some(x) = &sh {
             if let Some(big) = upscale(x, w, h, f) {
-                scan_qr_pass(&big, w * f, h * f, imcore::f64_of(f), out);
+                scan_qr_pass(&big, w * f, h * f, imcore::f64_of(f), pic, out);
             }
         }
     }
@@ -217,7 +243,7 @@ pub fn scan(s: &State, id: i64) -> Option<Vec<Code>> {
         if inside {
             continue;
         }
-        list.push(Code { kind: b.kind, text: b.text, pts: vec![b.x0, b.y0, b.x1, b.y1] });
+        list.push(Code { kind: b.kind, text: b.text, pts: vec![b.x0, b.y0, b.x1, b.y1], sigma: -1.0, edges: 0 });
     }
     Some(list)
 }

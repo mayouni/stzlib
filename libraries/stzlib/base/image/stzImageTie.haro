@@ -1,0 +1,527 @@
+# stzImageTie -- a picture tied to the board it shows, by the QR codes on the board (IM10, the tie from the corners of codes)
+#
+#     oTie = new stzImageTie([ [ "HV-B1-TL", 30, 30, 84 ], [ "HV-B1-TR", 1086, 30, 84 ],
+#                              [ "HV-B1-BR", 1086, 486, 84 ], [ "HV-B1-BL", 30, 486, 84 ] ])
+#     if oTie.TieTo(oPicture)
+#         ? @@( oTie.ToBoard([ 640, 360 ]) )      # where that pixel is on the board, in millimetres
+#     end
+#
+# Each code says its own name, so a code is a marker: the caller says where its upper left corner is on the board and how
+# long its side is. The board's axes are the picture's: x to the right, y down. The unit is the caller's; the names here
+# say millimetres. The four corners of every marker read (stzImage.Codes) are fitted by least squares, in the engine.
+#
+# HOW GOOD A TIE IS cannot be read from the corners it was made from: four corners always fit exactly. So the error at a
+# marker is measured by the OTHER markers: the picture is tied without it, and its corners are placed by that tie. One
+# marker alone therefore ties a picture and leaves nothing to check it by, and its error is said to be unknown.
+
+# Ties pictures to a flat board by the QR codes printed on it, and says how far off the tie is at each marker.
+#
+# Built from the markers' names and places on the board. TieTo reads the codes of a picture and
+# ties it; ToBoard and ToImage then move points between the picture and the board. ErrorAt gives
+# the error at a marker as the other markers see it, and ShiftFrom how far the camera has moved
+# since another tie of the same board.
+#
+#   receiver   o1 = new stzImageTie([ [ "LEFT", 0, 0, 40 ], [ "RIGHT", 200, 0, 40 ] ])
+#   example    ? @@( o1.Markers() )
+#              #--> [ "LEFT", "RIGHT" ]
+#              ? o1.IsTied()
+#              #--> false
+#              ? o1.Why()
+#              #--> no picture was tied yet
+#   see        stzImage.Codes, stzCamera, StzImagePointFromCanvas
+class stzImageTie
+
+	@vMarkers = []       # [ name, x, y, side ], floats
+	@vSeen = []          # for each marker its four corners in the picture, or [ ]
+	@vMatrix = []        # nine floats: a board point to an image point
+	@vBack = []          # nine floats: an image point to a board point
+	@vErrors = []        # for each marker its error, -1 when it is not known
+	@tSuspect = ""
+	@tWhy = "no picture was tied yet"
+
+	# Builds a tie from the markers of a board.
+	#
+	#   pvMarkers  a list of [ name, x, y, side ]: the text the code holds, where its upper left corner is on the
+	#              board, and the length of its side without the quiet zone, all in one unit
+	#   returns    nothing; the object is built
+	#   warning    two markers of one name, a side of 0 or less, and an empty list are refused by name
+	#   see        TieTo
+	def init(pvMarkers)
+		nN = Len(pvMarkers)
+		if nN = 0
+			StzRaise("stzImageTie: name at least one marker, as [ name, x, y, side ].")
+		end
+		for nM = 1 to nN
+			if not IsList(pvMarkers[nM])
+				StzRaise("stzImageTie: a marker is a list [ name, x, y, side ].")
+			end
+			if Len(pvMarkers[nM]) != 4
+				StzRaise("stzImageTie: a marker is a list [ name, x, y, side ].")
+			end
+			tName = String(pvMarkers[nM][1])
+			if this._IndexOf(tName) > 0
+				StzRaise("stzImageTie: two markers are named '" + tName + "'; a picture could not tell them apart.")
+			end
+			if not (Float(pvMarkers[nM][4]) > 0.0f)
+				StzRaise("stzImageTie: the side of the marker '" + tName + "' is more than 0.")
+			end
+			Add(@vMarkers, [ tName, Float(pvMarkers[nM][2]), Float(pvMarkers[nM][3]), Float(pvMarkers[nM][4]) ])
+			Add(@vSeen, [])
+			Add(@vErrors, -1.0f)
+		end
+	end
+
+	# Reads the markers of a picture and ties the picture to the board by them.
+	#
+	#   poImage    a stzImage
+	#   returns    TRUE when the picture is tied; FALSE when no marker was read, and Why says so
+	#   note       codes with other names are left alone; a marker read twice in one picture is not used, since only
+	#              one of the two is where the board says
+	#   see        ErrorAt, ToBoard, Why
+	def TieTo(poImage)
+		return this.TieToCodes(poImage.Codes())
+	end
+
+	# Ties a picture by codes that were already read from it.
+	#
+	#   pvCodes    what stzImage.Codes answered
+	#   returns    TRUE when the picture is tied
+	#   see        TieTo
+	def TieToCodes(pvCodes)
+		nMarkers = Len(@vMarkers)
+		vTimes = []
+		for nM = 1 to nMarkers
+			@vSeen[nM] = []
+			@vErrors[nM] = -1.0f
+			Add(vTimes, 0)
+		end
+		@vMatrix = []
+		@vBack = []
+		@tSuspect = ""
+		nCodes = Len(pvCodes)
+		for nC = 1 to nCodes
+			if pvCodes[nC][:kind] != "qr"
+				loop
+			end
+			nM = this._IndexOf(String(pvCodes[nC][:text]))
+			if nM = 0
+				loop
+			end
+			vTimes[nM] = vTimes[nM] + 1
+			vCorners = []
+			for nP = 1 to 4
+				Add(vCorners, [ Float(pvCodes[nC][:points][nP][1]), Float(pvCodes[nC][:points][nP][2]) ])
+			end
+			@vSeen[nM] = vCorners
+		end
+		tTwice = ""
+		for nM = 1 to nMarkers
+			if vTimes[nM] > 1
+				@vSeen[nM] = []
+				tTwice = tTwice + " '" + @vMarkers[nM][1] + "' was read " + String(vTimes[nM]) + " times and is not used."
+			end
+		end
+		vRead = this.MarkersRead()
+		nRead = Len(vRead)
+		if nRead = 0
+			@tWhy = "not tied: none of the " + String(nMarkers) + " marker(s) was read." + tTwice
+			return false
+		end
+		vFit = this._FitWithout(0)
+		if Len(vFit) = 0
+			@tWhy = "not tied: the corners read give no perspective." + tTwice
+			return false
+		end
+		@vMatrix = vFit
+		@vBack = _StzTieInverse(vFit)
+		@tWhy = "tied by " + String(nRead) + " of " + String(nMarkers) + " marker(s)." + tTwice
+		if nRead > 1
+			this._Check()
+		end
+		if @tSuspect != ""
+			@tWhy = @tWhy + " '" + @tSuspect + "' does not agree with the others: it, or its place on the board, has moved."
+		end
+		return true
+	end
+
+	# TRUE if the last picture was tied.
+	#
+	#   returns    true or false
+	#   see        TieTo, Why
+	def IsTied
+		return Len(@vMatrix) = 9
+	end
+
+	# Returns, in a sentence, how the last tie went.
+	#
+	#   returns    a text
+	#   see        IsTied
+	def Why
+		return @tWhy
+	end
+
+	# Returns the names of the markers of the board, in the order they were given.
+	#
+	#   returns    a list of texts
+	#   see        MarkersRead
+	def Markers
+		vOut = []
+		nN = Len(@vMarkers)
+		for nM = 1 to nN
+			Add(vOut, @vMarkers[nM][1])
+		end
+		return vOut
+	end
+
+	# Returns the names of the markers the last tie rests on.
+	#
+	#   returns    a list of texts; a marker that is hidden, or was read twice, is not in it
+	#   see        Markers, ErrorAt
+	def MarkersRead
+		vOut = []
+		nN = Len(@vMarkers)
+		for nM = 1 to nN
+			if Len(@vSeen[nM]) = 4
+				Add(vOut, @vMarkers[nM][1])
+			end
+		end
+		return vOut
+	end
+
+	# Returns how far the board's own place for a marker is from where the other markers put it.
+	#
+	#   ptName     the marker's name
+	#   returns    a float in the board's unit, the worst of its four corners; -1 when it is not known, because the
+	#              marker was not read or is the only one that was
+	#   note       it is how well the others can check this marker, not how far off the tie is: with one or two others the
+	#              check is made far from where they are, and says many times more than the tie is off
+	#   warning    a name the board does not have is refused
+	#   see        WorstError, Suspect
+	def ErrorAt(ptName)
+		nM = this._IndexOf(String(ptName))
+		if nM = 0
+			StzRaise("stzImageTie.ErrorAt: the board has no marker '" + String(ptName) + "'.")
+		end
+		return @vErrors[nM]
+	end
+
+	# Returns the largest error of the markers, as ErrorAt gives them.
+	#
+	#   returns    a float in the board's unit; -1 when none is known
+	#   see        ErrorAt
+	def WorstError
+		fWorst = -1.0f
+		nN = Len(@vErrors)
+		for nM = 1 to nN
+			if @vErrors[nM] > fWorst
+				fWorst = @vErrors[nM]
+			end
+		end
+		return fWorst
+	end
+
+	# Returns the marker that does not agree with the others, which has moved or was given a wrong place.
+	#
+	#   returns    a name; "" when the markers agree
+	#   note       it takes at least three markers read to say which one is off: two that differ accuse each other
+	#   see        ErrorAt, Why
+	def Suspect
+		return @tSuspect
+	end
+
+	# Returns where an image point is on the board.
+	#
+	#   pvPoint    an image point [ x, y ], counted from 1
+	#   returns    [ x, y ] in the board's unit, floats
+	#   warning    refused before a picture is tied
+	#   see        ToImage, StzImagePointFromCanvas
+	def ToBoard(pvPoint)
+		this._MustBeTied("ToBoard")
+		return _StzTieMoved(@vBack, Float(pvPoint[1]), Float(pvPoint[2]))
+	end
+
+	# Returns where a point of the board is in the picture.
+	#
+	#   pvPoint    a board point [ x, y ]
+	#   returns    an image point [ x, y ], counted from 1, floats
+	#   warning    refused before a picture is tied
+	#   see        ToBoard
+	def ToImage(pvPoint)
+		this._MustBeTied("ToImage")
+		return _StzTieMoved(@vMatrix, Float(pvPoint[1]), Float(pvPoint[2]))
+	end
+
+	# Returns the picture seen straight on, a part of the board at a chosen scale.
+	#
+	#   poImage    the picture that was tied
+	#   pvFrom     the board point [ x, y ] of the result's upper left corner
+	#   pvSize     the width and height of the part, in the board's unit
+	#   pnScale    how many pixels show one unit
+	#   returns    a new stzImage; what the picture does not show is black
+	#   see        ToBoard, stzImage.Warped
+	def Flattened(poImage, pvFrom, pvSize, pnScale)
+		this._MustBeTied("Flattened")
+		fS = Float(pnScale)
+		nW = Integer(Ceil(Float(pvSize[1]) * fS - 0.000001f))
+		nH = Integer(Ceil(Float(pvSize[2]) * fS - 0.000001f))
+		# engine points count from 0: an engine point is an image point less 1, and a canvas point less a half
+		vIn = [ 1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f ]
+		vPlace = [ fS, 0.0f, 0.0f - Float(pvFrom[1]) * fS - 0.5f, 0.0f, fS, 0.0f - Float(pvFrom[2]) * fS - 0.5f, 0.0f, 0.0f, 1.0f ]
+		vAll = _StzTieTimes(vPlace, _StzTieTimes(@vBack, vIn))
+		for nI = 1 to 9
+			if nI < 9
+				vAll[nI] = vAll[nI] / vAll[9]
+			end
+		end
+		vAll[9] = 1
+		return poImage.Warped(vAll, nW, nH)
+	end
+
+	# Returns how far the picture of the board has moved since another tie: the camera's own movement.
+	#
+	#   poEarlier  a stzImageTie of the same board, tied to an earlier picture
+	#   returns    a float in pixels: the farthest any corner of the board's markers moved between the two pictures,
+	#              whether or not the marker was read in both
+	#   warning    refused before both are tied
+	#   see        HasMovedFrom
+	def ShiftFrom(poEarlier)
+		this._MustBeTied("ShiftFrom")
+		if not StzIsTrue(poEarlier.IsTied())
+			StzRaise("stzImageTie.ShiftFrom: the earlier tie holds no picture (" + poEarlier.Why() + ").")
+		end
+		fFar = 0.0f
+		nN = Len(@vMarkers)
+		for nM = 1 to nN
+			vCorners = this._OnBoard(nM)
+			for nP = 1 to 4
+				vNow = this.ToImage(vCorners[nP])
+				vThen = poEarlier.ToImage(vCorners[nP])
+				fGap = _StzTieGap(vNow, vThen)
+				if fGap > fFar
+					fFar = fGap
+				end
+			end
+		end
+		return fFar
+	end
+
+	# TRUE if the camera, or the board, has moved since another tie.
+	#
+	#   poEarlier  a stzImageTie of the same board, tied to an earlier picture
+	#   pnWithin   how many pixels still count as standing still
+	#   returns    true or false
+	#   see        ShiftFrom
+	def HasMovedFrom(poEarlier, pnWithin)
+		return this.ShiftFrom(poEarlier) > Float(pnWithin)
+	end
+
+	#-- the private half -------------------------------------------------
+
+	def _MustBeTied(ptCall)
+		if Len(@vMatrix) != 9
+			StzRaise("stzImageTie." + ptCall + ": no picture is tied (" + @tWhy + ").")
+		end
+	end
+
+	def _IndexOf(ptName)
+		nN = Len(@vMarkers)
+		for nM = 1 to nN
+			if @vMarkers[nM][1] = ptName
+				return nM
+			end
+		end
+		return 0
+	end
+
+	# a marker's corners on the board, from the upper left, clockwise
+	def _OnBoard(pnMarker)
+		vM = @vMarkers[pnMarker]
+		return [ [ vM[2], vM[3] ], [ vM[2] + vM[4], vM[3] ], [ vM[2] + vM[4], vM[3] + vM[4] ], [ vM[2], vM[3] + vM[4] ] ]
+	end
+
+	# the fit of the markers read, one of them left out (0 for none)
+	def _FitWithout(pnLeft)
+		vFrom = []
+		vTo = []
+		nN = Len(@vMarkers)
+		for nM = 1 to nN
+			if nM != pnLeft and Len(@vSeen[nM]) = 4
+				vCorners = this._OnBoard(nM)
+				for nP = 1 to 4
+					Add(vFrom, vCorners[nP])
+					Add(vTo, @vSeen[nM][nP])
+				end
+			end
+		end
+		return _StzTieFit(vFrom, vTo)
+	end
+
+	# the mean square distance, in pixels, between the corners read and a fit, one marker left out
+	def _Scatter(pvFit, pnLeft)
+		fSum = 0.0f
+		nCount = 0
+		nN = Len(@vMarkers)
+		for nM = 1 to nN
+			if nM != pnLeft and Len(@vSeen[nM]) = 4
+				vCorners = this._OnBoard(nM)
+				for nP = 1 to 4
+					fGap = _StzTieGap(_StzTieMoved(pvFit, vCorners[nP][1], vCorners[nP][2]), @vSeen[nM][nP])
+					fSum = fSum + fGap * fGap
+					nCount = nCount + 1
+				end
+			end
+		end
+		return fSum / Float(nCount)
+	end
+
+	def _Check
+		nN = Len(@vMarkers)
+		nRead = Len(this.MarkersRead())
+		fAll = this._Scatter(@vMatrix, 0)
+		fBest = fAll
+		nBest = 0
+		for nM = 1 to nN
+			if Len(@vSeen[nM]) != 4
+				loop
+			end
+			vFit = this._FitWithout(nM)
+			if Len(vFit) = 0
+				loop
+			end
+			vBack = _StzTieInverse(vFit)
+			vCorners = this._OnBoard(nM)
+			fWorst = 0.0f
+			for nP = 1 to 4
+				fGap = _StzTieGap(_StzTieMoved(vBack, @vSeen[nM][nP][1], @vSeen[nM][nP][2]), vCorners[nP])
+				if fGap > fWorst
+					fWorst = fGap
+				end
+			end
+			@vErrors[nM] = fWorst
+			fWithout = this._Scatter(vFit, nM)
+			if fWithout < fBest
+				fBest = fWithout
+				nBest = nM
+			end
+		end
+		# one marker is off when the others agree among themselves at least four times better without it, and with it
+		# they miss by more than a reader's error of a few tenths of a pixel
+		if nRead >= 3 and nBest > 0
+			if fAll > 0.0625f and fBest * 16.0f < fAll
+				@tSuspect = @vMarkers[nBest][1]
+			end
+		end
+	end
+end
+
+# Where a matrix of nine floats moves a point.
+func _StzTieMoved(pvM, pfX, pfY)
+	fD = pvM[7] * pfX + pvM[8] * pfY + pvM[9]
+	return [ (pvM[1] * pfX + pvM[2] * pfY + pvM[3]) / fD, (pvM[4] * pfX + pvM[5] * pfY + pvM[6]) / fD ]
+end
+
+func _StzTieGap(pvA, pvB)
+	fX = pvA[1] - pvB[1]
+	fY = pvA[2] - pvB[2]
+	return Sqrt(fX * fX + fY * fY)
+end
+
+func _StzTieTimes(pvA, pvB)
+	vOut = []
+	for nR = 0 to 2
+		for nC = 1 to 3
+			Add(vOut, pvA[nR * 3 + 1] * pvB[nC] + pvA[nR * 3 + 2] * pvB[nC + 3] + pvA[nR * 3 + 3] * pvB[nC + 6])
+		end
+	end
+	return vOut
+end
+
+func _StzTieInverse(pvM)
+	vC = [ pvM[5] * pvM[9] - pvM[6] * pvM[8], pvM[3] * pvM[8] - pvM[2] * pvM[9], pvM[2] * pvM[6] - pvM[3] * pvM[5],
+	       pvM[6] * pvM[7] - pvM[4] * pvM[9], pvM[1] * pvM[9] - pvM[3] * pvM[7], pvM[3] * pvM[4] - pvM[1] * pvM[6],
+	       pvM[4] * pvM[8] - pvM[5] * pvM[7], pvM[2] * pvM[7] - pvM[1] * pvM[8], pvM[1] * pvM[5] - pvM[2] * pvM[4] ]
+	fDet = pvM[1] * vC[1] + pvM[2] * vC[4] + pvM[3] * vC[7]
+	vOut = []
+	for nI = 1 to 9
+		Add(vOut, vC[nI] / fDet)
+	end
+	return vOut
+end
+
+# The perspective that takes points to points with the least squared distance, as nine floats; [ ] when there is none.
+# Both sets are moved to their middle and scaled to about 1 first. The first solution is the linear one, and each step
+# after it solves for the change that lessens the distances themselves; the engine solves both.
+func _StzTieFit(pvFrom, pvTo)
+	nN = Len(pvFrom)
+	vA = _StzTieFrame(pvFrom)
+	vB = _StzTieFrame(pvTo)
+	vRows = []
+	vWant = []
+	for nI = 1 to nN
+		fU = (pvFrom[nI][1] - vA[1]) * vA[3]
+		fV = (pvFrom[nI][2] - vA[2]) * vA[3]
+		fX = (pvTo[nI][1] - vB[1]) * vB[3]
+		fY = (pvTo[nI][2] - vB[2]) * vB[3]
+		Add(vRows, [ fU, fV, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f - fU * fX, 0.0f - fV * fX ])
+		Add(vRows, [ 0.0f, 0.0f, 0.0f, fU, fV, 1.0f, 0.0f - fU * fY, 0.0f - fV * fY ])
+		Add(vWant, fX)
+		Add(vWant, fY)
+	end
+	try
+		vH = StzMatrixQ(vRows).LeastSquaresFor(vWant)
+		for nStep = 1 to 4
+			vRows = []
+			vWant = []
+			for nI = 1 to nN
+				fU = (pvFrom[nI][1] - vA[1]) * vA[3]
+				fV = (pvFrom[nI][2] - vA[2]) * vA[3]
+				fD = Float(vH[7]) * fU + Float(vH[8]) * fV + 1.0f
+				fPx = (Float(vH[1]) * fU + Float(vH[2]) * fV + Float(vH[3])) / fD
+				fPy = (Float(vH[4]) * fU + Float(vH[5]) * fV + Float(vH[6])) / fD
+				Add(vRows, [ fU / fD, fV / fD, 1.0f / fD, 0.0f, 0.0f, 0.0f, 0.0f - fPx * fU / fD, 0.0f - fPx * fV / fD ])
+				Add(vRows, [ 0.0f, 0.0f, 0.0f, fU / fD, fV / fD, 1.0f / fD, 0.0f - fPy * fU / fD, 0.0f - fPy * fV / fD ])
+				Add(vWant, (pvTo[nI][1] - vB[1]) * vB[3] - fPx)
+				Add(vWant, (pvTo[nI][2] - vB[2]) * vB[3] - fPy)
+			end
+			vD = StzMatrixQ(vRows).LeastSquaresFor(vWant)
+			for nK = 1 to 8
+				vH[nK] = Float(vH[nK]) + Float(vD[nK])
+			end
+		end
+	catch oErr
+		return []
+	end
+	vM = []
+	for nK = 1 to 8
+		Add(vM, Float(vH[nK]))
+	end
+	Add(vM, 1.0f)
+	vInA = [ vA[3], 0.0f, 0.0f - vA[1] * vA[3], 0.0f, vA[3], 0.0f - vA[2] * vA[3], 0.0f, 0.0f, 1.0f ]
+	vOutB = [ 1.0f / vB[3], 0.0f, vB[1], 0.0f, 1.0f / vB[3], vB[2], 0.0f, 0.0f, 1.0f ]
+	return _StzTieTimes(vOutB, _StzTieTimes(vM, vInA))
+end
+
+# [ the middle's x, its y, the scale ] of a set of points
+func _StzTieFrame(pvPoints)
+	nN = Len(pvPoints)
+	fX = 0.0f
+	fY = 0.0f
+	for nI = 1 to nN
+		fX = fX + pvPoints[nI][1]
+		fY = fY + pvPoints[nI][2]
+	end
+	fX = fX / Float(nN)
+	fY = fY / Float(nN)
+	fFar = 0.0f
+	for nI = 1 to nN
+		fFar = _StzTieMore(fFar, _StzTieMore(Abs(pvPoints[nI][1] - fX), Abs(pvPoints[nI][2] - fY)))
+	end
+	return [ fX, fY, 1.0f / fFar ]
+end
+
+func _StzTieMore(pfA, pfB)
+	if pfB > pfA
+		return pfB
+	end
+	return pfA
+end
